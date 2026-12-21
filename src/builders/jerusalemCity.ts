@@ -175,6 +175,8 @@ const LANDMARK_BOUNDS = [
   [-70, 24, 324, 362], // First Temple Rock-Cut Defensive Moat (Givati Parking Lot)
   [-74, 66, 314, 376], // Full-ridge Givati Moat eastern tie-in to HaMillo & sloped bedrock rim collars
   [56, 126, 358, 394], // Area G Stepped Stone glacis & House of Ahiel / Bullae terrace
+  [-524, -496, 86, 112], // Ein Eitam Upper City Siphon Header Chamber (Castellum)
+  [-566, -504, 102, 166], // Ein Eitam SW ridge contour aqueduct approach
 ] as const;
 
 const LANDMARK_ROADS = [
@@ -2985,7 +2987,7 @@ export function buildJerusalemCity(
 
   // Late-monarchy alternative. Keep its layout and random sequence independent
   // of the Herodian districts, regardless of the order visitors change eras.
-  let broadWallEnabled = false;
+  let broadWallEnabled = true;
   let rishonBroadWallGroup: THREE.Group | undefined;
   function buildRishonBroadWall(): THREE.Group {
     const district = new THREE.Group();
@@ -3723,21 +3725,113 @@ export function buildJerusalemCity(
       stash(water, allWater);
     }
 
-    // Ein Eitam (Yoma 31a). Use the exact north coping of kiponusGate,
-    // including its bearing and 2.55-amah cap. The final run enters the
-    // uphill ground. A slight fall carries the water east to the gate.
+    // Ein Eitam (Yoma 31a; Mikva'os 4:1). Use the exact north coping of kiponusGate,
+    // including its bearing and 2.55-amah cap, entering flush into the Western Wall portal.
+    // Along its outer north flank runs the sealed interlocking stone-block inverted siphon
+    // (silon avanim) fed by the elevated Western Hill Header Chamber (Castellum) & SW ridge contour.
     const [wx, wz] = HERODIAN_WORLD_METERS.wilson;
+    const dStart = -0.3 * AMAH;
+    const run = (556 + 0.3) * AMAH;
     const channel = (offset: number, width: number, base: number, top: number, into = stone) => {
-      const run = (556 - 1.5) * AMAH;
       const conduit = new THREE.BoxGeometry(width, top - base, run);
       const p = conduit.getAttribute('position');
       for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (p.getZ(i) + run / 2) * 0.001);
-      dressed(conduit.translate(-13.6 * AMAH + offset, (base + top) / 2 + 2.55 * AMAH, run / 2 + 1.5 * AMAH)
+      dressed(conduit.translate(-13.6 * AMAH + offset, (base + top) / 2 + 2.55 * AMAH, run / 2 + dStart)
         .rotateY(westStreetYaw).translate(wx, 0, wz), into);
     };
     channel(0, 0.84, -0.31, 0.08);
     for (const s of [-1, 1]) channel(s * 0.35, 0.14, 0.08, 0.41);
     channel(0, 0.56, 0.08, 0.32, water);
+
+    // Sealed interlocking stone-block inverted siphon (silon avanim) on a corbel bench outside the north parapet.
+    const siphonX = -15.7 * AMAH;
+    const siphonRun = 325.3 * AMAH;
+    const siphonZMid = siphonRun / 2 + dStart;
+    const siphonBaseY = 1.15 * AMAH;
+    const slopeAt = (localZ: number) => (localZ - dStart) * 0.001;
+    const benchGeo = new THREE.BoxGeometry(0.92, 0.38, siphonRun);
+    const bp = benchGeo.getAttribute('position');
+    for (let i = 0; i < bp.count; i++) bp.setY(i, bp.getY(i) + slopeAt(bp.getZ(i) + siphonZMid));
+    dressed(benchGeo.translate(siphonX, 0.05 * AMAH, siphonZMid).rotateY(westStreetYaw).translate(wx, 0, wz));
+    const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, siphonRun, 8).rotateX(Math.PI / 2);
+    const sp = barrelGeo.getAttribute('position');
+    for (let i = 0; i < sp.count; i++) sp.setY(i, sp.getY(i) + slopeAt(sp.getZ(i) + siphonZMid));
+    dressed(barrelGeo.translate(siphonX, siphonBaseY, siphonZMid).rotateY(westStreetYaw).translate(wx, 0, wz));
+    for (let lz = 0.6; lz < siphonRun - 0.5; lz += 1.8) {
+      dressed(new THREE.BoxGeometry(0.84, 0.84, 0.24)
+        .translate(siphonX, siphonBaseY + slopeAt(lz), lz + dStart)
+        .rotateY(westStreetYaw).translate(wx, 0, wz));
+    }
+    // Hillside masonry portal collar where the stone siphon enters the rising Western Hill toward the Castellum.
+    dressed(new THREE.BoxGeometry(1.75, 2.35, 1.35)
+      .translate(siphonX, siphonBaseY + slopeAt(siphonRun) + 0.35, siphonRun + dStart)
+      .rotateY(westStreetYaw).translate(wx, 0, wz));
+
+    // Western Hill Ein Eitam Header Chamber (Castellum at [-510, 99.5] m, higher than Beis HaTevilah).
+    const castellumX = -510, castellumZ = 99.5;
+    const castellumFloor = platform(castellumX, castellumZ, 9.6, 8.6, 0.5);
+    const castellumWaterY = castellumFloor + 1.55;
+    const cWallTop = castellumFloor + 2.6;
+    block(castellumX, castellumZ - 3.4, 8.4, 0.6, castellumFloor, cWallTop);
+    block(castellumX, castellumZ + 3.4, 8.4, 0.6, castellumFloor, cWallTop);
+    block(castellumX - 3.9, castellumZ, 0.6, 6.2, castellumFloor, cWallTop);
+    block(castellumX + 3.9, castellumZ, 0.6, 6.2, castellumFloor, cWallTop);
+    // Stepped marble coping rim around the open settling basin.
+    block(castellumX, castellumZ - 3.4, 8.7, 0.84, cWallTop, cWallTop + 0.28);
+    block(castellumX, castellumZ + 3.4, 8.7, 0.84, cWallTop, cWallTop + 0.28);
+    block(castellumX - 3.9, castellumZ, 0.84, 6.2, cWallTop, cWallTop + 0.28);
+    block(castellumX + 3.9, castellumZ, 0.84, 6.2, cWallTop, cWallTop + 0.28);
+    block(castellumX, castellumZ, 7.2, 6.2, castellumFloor + 0.1, castellumWaterY, water);
+    // Downward-sloping sealed siphon outlet plunging into a grounded stone entry shaft toward Wilson's Arch.
+    dressed(new THREE.BoxGeometry(1.6, 2.2, 1.6).translate(castellumX + 4.95, castellumFloor - 0.1, castellumZ));
+    dressed(new THREE.CylinderGeometry(0.32, 0.32, 1.8, 8).rotateZ(Math.PI / 2 - 0.55).translate(castellumX + 4.85, castellumFloor + 0.72, castellumZ));
+    block(castellumX + 5.75, castellumZ, 1.5, 1.8, castellumFloor - 2.6, castellumFloor + 1.05);
+
+    // SW ridge contour feeder from the Ein Eitam / Bethlehem direction flowing strictly downhill into the Castellum.
+    const feederPts: readonly [number, number][] = [
+      [-558, 152],
+      [-542, 134],
+      [-526, 118],
+      [-510, 103.2],
+    ];
+    const feederElev: number[] = feederPts.map(([fx, fz]) => terrainHeightAt(fx, fz) + 0.65);
+    feederElev[feederElev.length - 1] = castellumWaterY + 0.02;
+    for (let i = feederElev.length - 2; i >= 0; i--) {
+      feederElev[i] = Math.max(feederElev[i]!, feederElev[i + 1]! + 0.35);
+    }
+    for (let i = 0; i < feederPts.length - 1; i++) {
+      const [ax, az] = feederPts[i]!, [bx, bz] = feederPts[i + 1]!;
+      const ay = feederElev[i]!, by = feederElev[i + 1]!;
+      const segLen = Math.hypot(bx - ax, bz - az);
+      const yaw = Math.atan2(az - bz, bx - ax);
+      const midX = (ax + bx) * 0.5, midZ = (az + bz) * 0.5;
+      const foot = footprintTerrainMin(Math.min(ax, bx) - 1, Math.max(ax, bx) + 1, Math.min(az, bz) - 1, Math.max(az, bz) + 1) - 2.5;
+      const makeSlopedSeg = (wSeg: number, hBotOff: number, hTopOff: number, zOff: number, into = stone, isBase = false) => {
+        const g = new THREE.BoxGeometry(segLen, 1, wSeg);
+        const pos = g.getAttribute('position');
+        for (let vi = 0; vi < pos.count; vi++) {
+          const t = (pos.getX(vi) + segLen * 0.5) / segLen;
+          const surf = THREE.MathUtils.lerp(ay, by, t);
+          pos.setY(vi, pos.getY(vi) > 0 ? surf + hTopOff : (isBase ? foot : surf + hBotOff));
+        }
+        pos.needsUpdate = true;
+        g.computeVertexNormals();
+        dressed(g.translate(0, 0, zOff).rotateY(yaw).translate(midX, 0, midZ), into);
+      };
+      makeSlopedSeg(1.15, -0.35, -0.10, 0, stone, true);
+      makeSlopedSeg(0.28, -0.10, 0.38, -0.435);
+      makeSlopedSeg(0.28, -0.10, 0.38, 0.435);
+      makeSlopedSeg(0.56, -0.10, 0.14, 0, water);
+    }
+    // Covered stone tunnel portal headwall where the contour channel emerges from the SW Ein Eitam ridge.
+    const portalYaw = Math.atan2(feederPts[0]![1] - feederPts[1]![1], feederPts[1]![0] - feederPts[0]![0]);
+    const portalBase = terrainHeightAt(feederPts[0]![0], feederPts[0]![1]) - 1.5;
+    dressed(new THREE.BoxGeometry(2.6, (feederElev[0]! + 1.6) - portalBase, 2.2)
+      .translate(0, (feederElev[0]! + 1.6 + portalBase) * 0.5, 0)
+      .rotateY(portalYaw).translate(feederPts[0]![0], 0, feederPts[0]![1]));
+    // Grounded culvert collar where the SW contour conduit crosses the projected First Wall trace (~[-526, 118.8]).
+    dressed(new THREE.BoxGeometry(2.6, 1.9, 4.0).translate(-526, feederElev[2]! + 0.65, 118.8));
+
     stashSpan(stone, westStone, 'eitam_lower_aqueduct');
     stash(water, allWater);
 

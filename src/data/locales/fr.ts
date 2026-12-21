@@ -764,7 +764,11 @@ export const LOCALE_FR: LocalePack = {
     },
     lishkosHakodesh: {
       title: 'Chambres le long du Sanctuaire',
-      options: ['Deux rangées et un passage', 'Ram’hal · un bloc sur piliers'],
+      options: [
+        'Deux rangées et un passage',
+        'Ram’hal · un bloc sur piliers',
+        'Malbim / Gra · trois étages en retrait graduel sans piliers (Ézéchiel 42:1–6)',
+      ],
     },
     evenHashtiyah: {
       title: 'Emplacement d’Even HaChtiya et de l’Aron',
@@ -808,7 +812,11 @@ export const LOCALE_FR: LocalePack = {
     },
     menorahEmergency: {
       title: 'Matériau et ornements de la Ménora',
-      options: ['Or battu (mikcha) · Ornements complets', 'Urgence sans or · Creuse et unie'],
+      options: [
+        'Or battu (mikcha) · Ornements complets',
+        'Urgence sans or · Creuse et unie',
+        'R’ Yossé ben R’ Yéhouda · Ménora de bois en temps d’urgence (Roch Hachana 24b)',
+      ],
     },
     mishkanKerashim: {
       title: 'Épaisseur des planches du Michkan (Kérachim)',
@@ -1197,6 +1205,271 @@ export const LOCALE_FR: LocalePack = {
       options: [
         'Rambam · Strictement aucun bois apparent dans l’Azara',
         'Raavad · Lambris de cèdre dans Lichkath Parhédrin et balcons en bois d’Ezrat Nachim',
+      ],
+    },
+    sacredLiquidMeasures: {
+      title: 'Mesures sacrées pour liquides (Ména’hoth 9:2)',
+      options: [
+        'Tanna Kamma et Rambam · Sept mesures liquides distinctes sans graduation',
+        'R’ Éléazar bar Tsadok · Un unique Hin gradué à repères intérieurs',
+      ],
+    },
+    lishkasHaEtzLayout: {
+      title: 'Disposition de Lichkath HaEts (Middoth 5:4)',
+      options: [
+        'R’ Éliézer ben Yaakov · Alignée au sud aux côtés de HaGola et HaGazith',
+        'Abba Chaoul · Directement en retrait sous un même toit commun',
+      ],
+    },
+    beisHaMokedPishpesh: {
+      title: 'Porte sud et guichet Pichpech du Beith HaMoked (Middoth 1:7)',
+      options: [
+        'Tanna Kamma · Porte sud classique du Beith HaMoked',
+        'R’ Yéhouda · Porte sud dotée d’un guichet Pichpech pour la ronde de l’aube',
+      ],
+    },
+    pinchasChavitinPlacement: {
+      title: 'Chambres de Pin’has et des ‘Havitin (Middoth 1:4)',
+      options: [
+        'Tossefoth Yom Tov et Tiféreth Israël · Pavillons adossés au mur ouest d’Ezrat Nachim',
+        'Rambam et Aroukh HaChoul’han HaAtid · Loges encastrées dans l’épaisseur du portail de Nikanor',
+      ],
+    },
+    gazisPartitionSeating: {
+      title: 'Séparation Kodesh/’Hol et sièges de Lichkath HaGazith (Middoth 5:4)',
+      options: [
+        'Tiféreth Israël · Ligne de marbre incrustée au sol entre Kodesh et ‘Hol',
+        'Aroukh HaChoul’han HaAtid · Muret de pierre taillée et banc semi-circulaire du Sanhédrin',
+      ],
+    },
+    rishonMechonotProportions: {
+      title: 'Proportions des socles roulants Mékhonoth (Mélakhim I 7:27, 35)',
+      options: [
+        'Rachi · Structure étagée (1½ + 1 + ½ coudée) : châssis, coffre et collet circulaire',
+        'Ralbag · Armature cubique complète en bronze de 4 × 4 × 3 coudées',
+      ],
+    },
+    rishonYatziaStairs: {
+      title: 'Escaliers de l’annexe Yatsia du Premier Temple (Mélakhim I 6:8)',
+      options: [
+        'Rachi · Escalier en colimaçon (Loulim) dans la travée du Yatsia',
+        'Radak et Ralbag · Volées droites superposées en cèdre',
+      ],
+    },
+    shlishiCourtElevations: {
+      title: 'Niveaux des parvis du Troisième Temple (Ézéchiel 40:17–37)',
+      options: [
+        'Rabbi de Loubavitch et Rambam · Héikhal et Dévir de plain-pied avec degrés concentriques de 7 et 8 marches',
+        'Malbim · Parvis en terrasses à perrons de pierre de 7, 8 et 10 marches',
+      ],
+    },
+    kinnorStringsEra: {
+      title: 'Nombre de cordes du Kinnor selon l’époque (Arakhin 13b)',
+      options: [
+        'Époque du Temple · Kinnor à sept cordes',
+        'Yémoth HaMachia’h · Kinnor à huit cordes',
+        'Olam HaBa · Nével Assor à dix cordes',
+      ],
+    },
+    magrefahForm: {
+      title: 'Forme et registres de la Magréfa (Arakhin 10b)',
+      options: [
+        'Baraïta · Orgue à tuyaux 10 × 10 produisant cent sons',
+        'Chmouel · Sommier multi-rangs 100 × 10 produisant mille sons',
+        'Rachi · Lourde pelle de bronze coulé servant d’instrument à percussion',
+      ],
+    },
+    choshenPouchCutaway: {
+      title: 'Poche du ‘Hochen et Ourim VeToumim (Chémoth 28:30)',
+      options: [
+        'Rachi et Ramban · Pectoral double carré entièrement fermé',
+        'Vue en coupe · Poche repliée entrouverte dévoilant le parchemin des Ourim VeToumim',
+      ],
+    },
+    yomKippurGoralosMaterial: {
+      title: 'Matière des lots Goraloth de Yom Kippour (Yoma 3:9)',
+      options: [
+        'Époque ancienne · Lots sculptés en bois de buis pâle (Echkéroa)',
+        'Yéhochoua ben Gamla · Lots étincelants en or pur',
+      ],
+    },
+    yomKippurHeichalRoute: {
+      title: 'Parcours du Cohen Gadol dans le Héikhal à Yom Kippour (Yoma 51b)',
+      options: [
+        'R’ Yéhouda · Au sud, entre l’Autel d’or et la Ménora',
+        'R’ Méir · Au centre, entre l’Autel d’or et le Choul’han',
+        'R’ Yossé · Au nord, entre le Choul’han et le mur septentrional',
+      ],
+    },
+    yomKippurGoldenAltarSprinkling: {
+      title: 'Aspersions sur l’Autel d’or à Yom Kippour (Yoma 5:5)',
+      options: [
+        'Tanna Kamma · Fait le tour complet des quatre côtés pour chaque corne',
+        'R’ Éliézer · Reste immobile en un point et asperge les quatre cornes sur place',
+      ],
+    },
+    yomKippurUlamCrimsonStrip: {
+      title: 'Ruban cramoisi à la porte de l’Oulam à Yom Kippour (Yoma 6:8)',
+      options: [
+        'R’ Ichmaël · Bande de laine cramoisie à la porte de l’Oulam blanchissant au signal',
+        'Tanna Kamma et R’ Yéhouda · Sans ruban — relais de fanions sur les collines ou délai de 3 mil',
+      ],
+    },
+    birchasKohanimHeight: {
+      title: 'Hauteur des mains du Cohen Gadol lors de Birkath Cohanim (Téfila 14:9 ; Sota 38a)',
+      options: [
+        'Rambam · Mains élevées jusqu’au Tsits sans le dépasser',
+        'R’ Yéhouda · Mains élevées bien au-dessus du Tsits',
+      ],
+    },
+    terumasHaDeshenGarments: {
+      title: 'Vêtements sacerdotaux de Téroumath HaDéchen (Yoma 23b–24a)',
+      options: [
+        'R’ Yo’hanan · Les quatre Bigdéi Kéhouna complets',
+        'Rech Lakich · Seulement deux vêtements de lin usagés (Kétoneth et Mikhnasayim)',
+      ],
+    },
+    bigdeiLavanGrade: {
+      title: 'Qualité des Bigdéi Lavan de Yom Kippour (Yoma 3:7)',
+      options: [
+        'R’ Méir · 12 manés de Pélousin le matin et 800 zouz d’Hindouïn l’après-midi',
+        '‘Hakhamim · 18 manés le matin et 12 manés l’après-midi (30 manés au total)',
+      ],
+    },
+    hakhelBimahLocation: {
+      title: 'Emplacement de la Bima de Hakhel (Sota 41a–b ; Tossefta 7:8)',
+      options: [
+        'Tanna Kamma et Rambam · Estrade de bois dressée dans l’Azara',
+        'Rav ‘Hisda et Rachi · Estrade de bois dressée dans Ezrat Nachim',
+        'R’ Éliézer ben Yaakov · Estrade de bois sur l’esplanade du Har HaBayith',
+      ],
+    },
+    beisHaMokedLambsCorner: {
+      title: 'Angle de la chambre des agneaux dans Beith HaMoked (Middoth 1:6 ; Tamid 3:3)',
+      options: [
+        'Middoth 1:6 · Lichkath HaTélaïm dans l’angle sud-ouest de Beith HaMoked',
+        'Tamid 3:3 · Lichkath HaTélaïm dans l’angle nord-ouest de Beith HaMoked',
+      ],
+    },
+    heichalGreatGatePassage: {
+      title: 'Accès d’ouverture du Grand Portail du Héikhal (Middoth 4:2)',
+      options: [
+        'Tanna Kamma · Passe par le guichet nord Pichpech à l’intérieur du Héikhal',
+        'R’ Yéhouda · Emprunte un passage dans l’épaisseur de 6 coudées du mur entre les vantaux',
+      ],
+    },
+    thirteenVsFourteenProstrations: {
+      title: 'Treize ou quatorze prosternations au Temple (Chékalim 6:1–2)',
+      options: [
+        'Tanna Kamma · Treize prosternations habituelles dans le Sanctuaire',
+        'Maison de Rabban Gamliel · Quatorzième prosternation face à Dir HaEtsim et sa dalle surélevée',
+      ],
+    },
+    kodsheiKodashimAltarTop: {
+      title: 'Abattage des Kodchéi Kodachim au sommet de l’Autel (Zéva’him 6:1)',
+      options: [
+        'Tanna Kamma · Uniquement sur le dallage au nord de l’Autel',
+        'R’ Yossé · L’ensemble du plateau supérieur de l’Autel compte comme le nord',
+        'R’ Yossé ben R’ Yéhouda · Seule la moitié nord du sommet de l’Autel est valide',
+      ],
+    },
+    ezrasNashimInterior: {
+      title: 'Aménagement intérieur des chambres d’angle d’Ezrat Nachim (Middoth 2:5)',
+      options: [
+        'Tiféreth Israël · Chambres d’angle ouvertes munies d’un seul portail',
+        'Ezrat Cohanim · Chambres à double portail divisées par des cloisons intérieures en pierre',
+      ],
+    },
+    chalilPlayersIdentity: {
+      title: 'Identité des joueurs de flûte (‘Halil) au Sanctuaire (Arakhin 2:4)',
+      options: [
+        'R’ Yossé · Israëlim de lignage distingué (Beith HaPégarim et Beith Tsiporya)',
+        'R’ Méïr · Serviteurs des Cohanim (Avdéi Cohanim) jouant du ‘Halil',
+        'R’ ‘Hanina ben Antigonos · Léviim jouant du ‘Halil festif',
+      ],
+    },
+    kedushahGradesUlamAltar: {
+      title: 'Degrés de sainteté entre l’Oulam et l’Autel (Kélim 1:9)',
+      options: [
+        'Tanna Kamma · Dix degrés de sainteté',
+        'R’ Yossé · Onzième degré interdisant l’accès aux Cohanim aux mains et pieds non lavés',
+      ],
+    },
+    pesachShabbosFlaying: {
+      title: 'Dépouillement du Korban Pessa’h le Chabbat (Pessa’him 5:9)',
+      options: [
+        'Sages · Bâtons de bois lisses posés sur les épaules le Chabbat',
+        'R’ Éliézer · Sans bâtons, bras posés sur les épaules du compagnon',
+      ],
+    },
+    shofarosBirdChests: {
+      title: 'Troncs à offrandes d’oiseaux : Kinim et Gozléi Ola (Chékalim 6:5)',
+      options: [
+        'Sages · Kinim pour les paires obligatoires et Gozléi Ola pour les holocaustes volontaires',
+        'R’ Yéhouda · Les deux troncs réservés uniquement aux holocaustes volontaires',
+      ],
+    },
+    sukkosChantFormulas: {
+      title: 'Formule chantée lors des circuits de l’Autel à Soukkoth (Soukka 4:5, 5:4)',
+      options: [
+        'Tanna Kamma · « Ana Hachem hochi’a na, Ana Hachem hatsli’ha na »',
+        'R’ Yéhouda · « Ani VaHo hochi’a na » autour de l’Autel',
+      ],
+    },
+    metzoraExtraImmersion: {
+      title: 'Immersion supplémentaire du Métsora le huitième jour (Négaïm 14:8)',
+      options: [
+        'Tanna Kamma · Immersion diurne supplémentaire dans Lichkath HaMétsoraïm',
+        'R’ Yéhouda · Aucune immersion supplémentaire requise',
+      ],
+    },
+    bikkurimBasketTiming: {
+      title: 'Moment d’abaisser la corbeille des Bikkourim (Bikkourim 3:6)',
+      options: [
+        'Tanna Kamma · Corbeille gardée sur l’épaule durant la récitation',
+        'R’ Yéhouda · Abaissée dès « Arami oved avi » pour le balancement (Ténoufa)',
+      ],
+    },
+    altarFirewoodSpecies: {
+      title: 'Essences de bois interdites pour le bûcher de l’Autel (Tamid 29a–b)',
+      options: [
+        'Tanna Kamma · Seuls l’olivier et la vigne sont écartés du bûcher',
+        'R’ Éliézer · Sept essences de bois interdites sur les bûchers de l’Autel',
+      ],
+    },
+    ikkarShirahFocus: {
+      title: 'Essence du chant des Léviim sur le Doukhan (Arakhin 11a)',
+      options: [
+        'Principalement vocal (bapé) · Le chœur vocal est essentiel',
+        'Principalement instrumental (bikli) · L’orchestre d’instruments est essentiel',
+      ],
+    },
+    outerAltarFootprintStudy: {
+      title: 'Étude d’emprise au sol de l’Autel extérieur (Zéva’him 61b–62a)',
+      options: [
+        'Emprise standard · 28×28 coudées au Premier Temple et 32×32 au Second',
+        'Étude comparative · 20×20 en bronze (II Chroniques 4:1) et extension 60×60 selon Rav Yossef',
+      ],
+    },
+    pesachDoorsClosing: {
+      title: 'Fermeture des portes de l’Azara lors du Pessa’h (Pessa’him 64b)',
+      options: [
+        'Abayé · « Nin’alou » — fermeture miraculeuse d’elles-mêmes',
+        'Rava · « No’alin » — fermeture manuelle par les préposés',
+      ],
+    },
+    yomKippurMatzlifArc: {
+      title: 'Arc d’aspersion « kéMatslif » à Yom Kippour (Yoma 53b / 5:3)',
+      options: [
+        '‘Hiddouchéi HaGriz · Mouvement de fouet uniforme vers le bas pour les huit aspersions',
+        'Tiféreth Israël · Premier jet élevé vers le haut suivi de sept jets inférieurs',
+      ],
+    },
+    tamidMenorahInterleave: {
+      title: 'Entrelacement des lampes de la Ménora, du Tamid et de la Kétoreth (Tamid 3:9, 6:1–3)',
+      options: [
+        'Tiféreth Israël · Cinq lampes, pause pour l’aspersion du sang, puis deux lampes',
+        '‘Hiddouchéi HaGriz · Relais étroitement imbriqué avec l’offrande de la Kétoreth',
       ],
     },
   },

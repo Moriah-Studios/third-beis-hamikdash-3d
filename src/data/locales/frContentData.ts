@@ -101,6 +101,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   lishkosHakodesh: [
     'Une rangée de cent coudées et une rangée de cinquante se dressent de part et d’autre d’une allée de dix coudées. Les étages supérieurs se retirent en retrait derrière des galeries ouvertes.',
     'Un seul bloc de 100 × 50 coudées de chaque côté, sur trois étages, à cinq coudées de Beith Ha’Halifoth. Trois piliers se tiennent dans l’épaisseur de chaque long mur — un à chaque extrémité et un au milieu — et soutiennent l’étage supérieur plus étroit. Le Ram’hal nomme ces piliers Atikim. La cuisine des Kohanim se trouve uniquement au nord. Les hauteurs, le retrait et la dimension des piliers sont reconstitués.',
+    'Selon le Malbim et le Gra sur Ézéchiel 42:1–6, les trois étages des chambres saintes s’élèvent sans piliers de cour : chaque niveau supérieur recule en retrait graduel en s’appuyant directement sur le toit de l’étage inférieur.',
   ],
   evenHashtiyah: [
     'Place l’Even HaChtiya, l’Aron, la fiole de manne et le bâton d’Aharon au centre du Dvir de vingt coudées.',
@@ -145,6 +146,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   menorahEmergency: [
     'Façonnée d’un seul talent massif d’or battu avec 22 coupes, 11 boutons et 9 fleurs, comme prescrit pour la Ménora idéale du Mikdach.',
     'Lorsque l’or fait défaut (comme à l’époque des ‘Hachmonaïm), une Ménora valide peut être creuse et réalisée en étain ou en un autre métal, sans coupes, boutons ni fleurs.',
+    'Selon R’ Yossé ben R’ Yéhouda (Roch Hachana 24b ; Ména’hoth 28b), en situation d’urgence comme à l’époque des ‘Hachmonaïm, une Ménora valide pouvait même être confectionnée en bois (comme des broches de bois recouvertes d’étain).',
   ],
   mishkanKerashim: [
     'Chaque planche verticale conserve une épaisseur uniforme d’une coudée de la base au sommet, formant un mur extérieur vertical et plat.',
@@ -417,6 +419,160 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   sheniAzarahTimber: [
     'Selon le Rambam (Beith HaBé’hira 1:9), aucun bois apparent ne devait entrer dans la construction de l’Azara, uniquement la pierre, la brique et la chaux.',
     'Selon le Raavad sur Beith HaBé’hira 1:9, les lambris de cèdre de Lichkath Parhédrin et les galeries en bois (Guezouztraoth) d’Ezrat Nachim étaient autorisés.',
+  ],
+  sacredLiquidMeasures: [
+    'Selon le Tanna Kamma et le Rambam (Ména’hoth 9:2), le Sanctuaire disposait de sept récipients distincts sans graduation pour les libations liquides.',
+    'Selon R’ Éléazar bar Tsadok (Ména’hoth 9:2), une unique mesure de Hin comportait des repères de jauge gravés à l’intérieur pour chaque fraction.',
+  ],
+  lishkasHaEtzLayout: [
+    'Selon R’ Éliézer ben Yaakov (Middoth 5:4), Lichkath HaEts s’alignait dans la rangée sud aux côtés de Lichkath HaGola et de Lichkath HaGazith.',
+    'Selon Abba Chaoul (Middoth 5:4), Lichkath HaEts se situait directement derrière elles, toutes trois réunies sous un même toit continu.',
+  ],
+  beisHaMokedPishpesh: [
+    'Selon le Tanna Kamma (Middoth 1:7), la porte sud du Beith HaMoked ouvrait simplement vers l’Azara sans guichet annexe.',
+    'Selon R’ Yéhouda (Middoth 1:7), la porte sud du Beith HaMoked renfermait un petit guichet (Pichpech) par lequel les Cohanim entraient vérifier l’Azara à l’aube.',
+  ],
+  pinchasChavitinPlacement: [
+    'Selon Tossefoth Yom Tov et Tiféreth Israël (Middoth 1:4), les chambres de Pin’has et des ‘Havitin formaient deux pavillons adossés au mur ouest d’Ezrat Nachim.',
+    'Selon le Rambam et l’Aroukh HaChoul’han HaAtid (Middoth 1:4), elles étaient aménagées en loges encastrées dans l’épaisseur même du portail de Nikanor.',
+  ],
+  gazisPartitionSeating: [
+    'Selon Tiféreth Israël (Middoth 5:4), un filet de marbre incrusté dans le dallage marquait la limite entre la moitié Kodesh et la moitié ‘Hol de Lichkath HaGazith.',
+    'Selon l’Aroukh HaChoul’han HaAtid (Middoth 5:4), un muret bas en pierre taillée séparait les deux zones devant le banc semi-circulaire du Sanhédrin.',
+  ],
+  rishonMechonotProportions: [
+    'Selon Rachi sur Mélakhim I 7:27 et 35, chaque Mékhona s’étageait sur 1½ coudée de châssis à roues, 1 coudée de coffre et ½ coudée de collet circulaire.',
+    'Selon le Ralbag sur Mélakhim I 7:27 et 35, chaque Mékhona formait une armature cubique complète en bronze de 4 × 4 × 3 coudées.',
+  ],
+  rishonYatziaStairs: [
+    'Selon Rachi sur Mélakhim I 6:8, on montait aux étages de l’annexe Yatsia par un escalier hélicoïdal en colimaçon (Loulim).',
+    'Selon le Radak et le Ralbag sur Mélakhim I 6:8, des volées droites superposées en bois de cèdre reliaient les étages du Yatsia.',
+  ],
+  shlishiCourtElevations: [
+    'Selon le Rabbi de Loubavitch et le Rambam (Ézéchiel 40:17–37), le Héikhal et le Dévir demeurent de plain-pied au-delà de montées concentriques de 7 et 8 marches.',
+    'Selon le Malbim sur Ézéchiel 40:17–37, les parvis s’étagent en terrasses successives desservies par des perrons de pierre de 7, 8 et 10 marches.',
+  ],
+  kinnorStringsEra: [
+    'Selon Arakhin 13b, le Kinnor joué par les Léviim au Beith HaMikdach comptait sept cordes.',
+    'Selon Arakhin 13b, aux temps messianiques (Yémoth HaMachia’h), le Kinnor comptera huit cordes.',
+    'Selon Arakhin 13b, dans le Monde à venir (Olam HaBa), il s’agira d’un Nével Assor à dix cordes.',
+  ],
+  magrefahForm: [
+    'Selon la Baraïta d’Arakhin 10b, la Magréfa était un orgue de 10 tuyaux percés chacun de 10 trous, produisant cent sons distincts.',
+    'Selon Chmouel dans Arakhin 10b, son sommier comportait 100 conduits à 10 ouvertures chacun, délivrant mille sonorités.',
+    'Selon Rachi sur Arakhin 10b, la Magréfa était une lourde pelle en bronze coulé qui résonnait puissamment lorsqu’on la jetait entre l’Oulam et l’Autel.',
+  ],
+  choshenPouchCutaway: [
+    'Selon Rachi et le Ramban sur Chémoth 28:30, le ‘Hochen replié formait un carré double entièrement fermé renfermant les Ourim VeToumim.',
+    'La vue en coupe entrouvre le pli du pectoral pour laisser apercevoir le parchemin sacré des Ourim VeToumim à l’intérieur.',
+  ],
+  yomKippurGoralosMaterial: [
+    'Selon Michna Yoma 3:9, les deux lots de Yom Kippour étaient jadis sculptés dans du bois de buis pâle (Echkéroa).',
+    'Selon Michna Yoma 3:9, Yéhochoua ben Gamla fit façonner les lots de Yom Kippour en or pur étincelant, ce qui lui valut un souvenir louable.',
+  ],
+  yomKippurHeichalRoute: [
+    'Selon R’ Yéhouda (Yoma 51b), le Cohen Gadol traversait le Héikhal à Yom Kippour côté sud, entre l’Autel d’or et la Ménora.',
+    'Selon R’ Méir (Yoma 51b), le Cohen Gadol avançait au centre du Héikhal, entre l’Autel d’or et le Choul’han.',
+    'Selon R’ Yossé (Yoma 51b), le Cohen Gadol longeait le côté nord, entre le Choul’han et le mur septentrional du Héikhal.',
+  ],
+  yomKippurGoldenAltarSprinkling: [
+    'Selon le Tanna Kamma (Yoma 5:5), le Cohen Gadol faisait le tour des quatre côtés de l’Autel d’or pour appliquer le sang sur chacune de ses cornes.',
+    'Selon R’ Éliézer (Yoma 5:5), le Cohen Gadol demeurait immobile à sa place et appliquait le sang sur les quatre cornes sans faire le tour de l’Autel.',
+  ],
+  yomKippurUlamCrimsonStrip: [
+    'Selon R’ Ichmaël (Yoma 6:8), une bande de laine cramoisie attachée à la porte de l’Oulam blanchissait miraculeusement dès que le bouc atteignait le désert.',
+    'Selon le Tanna Kamma et R’ Yéhouda (Yoma 6:8), aucun ruban ne pendait à l’Oulam : des guetteurs agitaient des fanions de colline en colline, ou l’on comptait le temps de marche de trois mil jusqu’à Beith ‘Hiddoudo.',
+  ],
+  birchasKohanimHeight: [
+    'Selon le Rambam (Hilkhoth Téfila 14:9) et Sota 38a, le Cohen Gadol n’élevait ses mains lors de la bénédiction sacerdotale que jusqu’à la hauteur du Tsits, jamais au-dessus.',
+    'Selon R’ Yéhouda (Sota 38a), le Cohen Gadol élevait ses mains bien au-dessus du Tsits pendant Birkath Cohanim.',
+  ],
+  terumasHaDeshenGarments: [
+    'Selon R’ Yo’hanan (Yoma 23b–24a), le Cohen chargé de Téroumath HaDéchen revêtait l’ensemble des quatre vêtements sacerdotaux (Kétoneth, Mikhnasayim, Avnet et Migbaath).',
+    'Selon Rech Lakich (Yoma 23b–24a), il n’endossait pour le prélèvement des cendres que deux vêtements de lin usagés : la tunique (Kétoneth) et le pantalon (Mikhnasayim).',
+  ],
+  bigdeiLavanGrade: [
+    'Selon R’ Méir (Yoma 3:7), les vêtements de lin blanc du matin (Pélousin) valaient douze manés et ceux de l’après-midi (Hindouïn) huit cents zouz.',
+    'Selon les ‘Hakhamim (Yoma 3:7), les vêtements blancs du matin valaient dix-huit manés et ceux de l’après-midi douze manés, soit trente manés en tout.',
+  ],
+  hakhelBimahLocation: [
+    'Selon le Tanna Kamma et le Rambam (Sota 41a), l’estrade de bois du roi pour la lecture de Hakhel se dressait à l’intérieur de l’Azara.',
+    'Selon Rav ‘Hisda et Rachi (Sota 41b), la Bima en bois de la cérémonie de Hakhel était érigée dans Ezrat Nachim.',
+    'Selon R’ Éliézer ben Yaakov (Tossefta Sota 7:8), la Bima de Hakhel s’élevait sur la vaste esplanade du Har HaBayith.',
+  ],
+  beisHaMokedLambsCorner: [
+    'Selon Michna Middoth 1:6, la chambre des agneaux (Lichkath HaTélaïm) occupait l’angle sud-ouest de Beith HaMoked.',
+    'Selon Michna Tamid 3:3, la chambre des agneaux occupait l’angle nord-ouest de Beith HaMoked.',
+  ],
+  heichalGreatGatePassage: [
+    'Selon le Tanna Kamma (Middoth 4:2), le Cohen entrait par le petit guichet nord (Pichpech) dans le Héikhal et marchait à l’intérieur pour ouvrir le Grand Portail.',
+    'Selon R’ Yéhouda (Middoth 4:2), le Cohen circulait dans un étroit couloir aménagé dans l’épaisseur de six coudées du mur, entre les deux jeux de vantaux.',
+  ],
+  thirteenVsFourteenProstrations: [
+    'Selon Michna Chékalim 6:1, l’usage établi comptait treize prosternations au Sanctuaire face aux treize brèches du Soreg.',
+    'Selon Chékalim 6:1–2, les maisons de Rabban Gamliel et de R’ ‘Hanania S’gan HaCohanim observaient une quatorzième prosternation face à Dir HaEtsim, vers la dalle de marbre surélevée recouvrant l’Arche cachée.',
+  ],
+  kodsheiKodashimAltarTop: [
+    'Selon le Tanna Kamma (Zéva’him 6:1), l’abattage des offrandes très saintes (Kodchéi Kodachim) ne se faisait que sur le dallage au nord de l’Autel.',
+    'Selon R’ Yossé (Zéva’him 6:1), toute la surface supérieure de l’Autel possède le statut du nord et convient à l’abattage des Kodchéi Kodachim.',
+    'Selon R’ Yossé ben R’ Yéhouda (Zéva’him 6:1), seule la moitié septentrionale du sommet de l’Autel est valide, et non sa moitié méridionale.',
+  ],
+  ezrasNashimInterior: [
+    'Selon Tiféreth Israël sur Middoth 2:5, les quatre chambres d’angle d’Ezrat Nachim formaient des enceintes ouvertes pourvues chacune d’un unique portail.',
+    'Selon Ezrat Cohanim sur Middoth 2:5, chaque chambre d’angle possédait deux portails et des cloisons intérieures en pierre la partageant en travées.',
+  ],
+  chalilPlayersIdentity: [
+    'Selon R’ Yossé (Arakhin 2:4), les joueurs de flûte (‘Halil) au Sanctuaire étaient des Israëlim de familles distinguées (Beith HaPégarim et Beith Tsiporya) alliées par mariage aux Cohanim.',
+    'Selon R’ Méïr (Arakhin 2:4), ceux qui jouaient du ‘Halil lors des jours de fête étaient des serviteurs des Cohanim (Avdéi Cohanim).',
+    'Selon R’ ‘Hanina ben Antigonos (Arakhin 2:4), les joueurs de ‘Halil étaient des Léviim, comme les autres musiciens du Sanctuaire.',
+  ],
+  kedushahGradesUlamAltar: [
+    'Selon le Tanna Kamma (Kélim 1:6–9), on compte dix degrés de sainteté, l’espace entre l’Oulam et l’Autel excluant les Cohanim porteurs d’un défaut physique ou à la chevelure non taillée.',
+    'Selon R’ Yossé (Kélim 1:9), l’espace entre l’Oulam et l’Autel forme un onzième degré distinct en interdisant également l’accès aux Cohanim dont les mains et les pieds n’ont pas été lavés.',
+  ],
+  pesachShabbosFlaying: [
+    'Selon les Sages (Pessa’him 5:9), faute de crochets disponibles, on posait de fins bâtons de bois lisses sur les épaules pour suspendre et dépouiller le Korban Pessa’h, même le Chabbat.',
+    'Selon R’ Éliézer (Pessa’him 5:9), on n’utilisait pas de bâtons le Chabbat : chacun posait la main sur l’épaule de son compagnon pour suspendre et dépouiller l’agneau pascal.',
+  ],
+  shofarosBirdChests: [
+    'Selon les Sages (Chékalim 6:5), le tronc « Kinim » recevait les fonds des paires d’oiseaux obligatoires (moitié ‘Hatath, moitié Ola) et le tronc « Gozléi Ola » ceux des holocaustes volontaires.',
+    'Selon R’ Yéhouda (Chékalim 6:5), les deux troncs — Kinim et Gozléi Ola — étaient destinés uniquement aux holocaustes volontaires afin de ne pas mêler d’argent de ‘Hatath.',
+  ],
+  sukkosChantFormulas: [
+    'Selon le Tanna Kamma (Soukka 4:5), en faisant le tour de l’Autel à Soukkoth, les Cohanim proclamaient : « Ana Hachem hochi’a na, Ana Hachem hatsli’ha na ».',
+    'Selon R’ Yéhouda (Soukka 4:5, 5:4), ils prononçaient durant le circuit autour de l’Autel la formule particulière : « Ani VaHo hochi’a na ».',
+  ],
+  metzoraExtraImmersion: [
+    'Selon le Tanna Kamma (Négaïm 14:8), le Métsora devait effectuer une immersion diurne supplémentaire le huitième jour dans Lichkath HaMétsoraïm, bien qu’il se fût déjà immergé la veille au soir.',
+    'Selon R’ Yéhouda (Négaïm 14:8), aucune immersion supplémentaire n’était requise le huitième jour, celle du soir précédent étant suffisante.',
+  ],
+  bikkurimBasketTiming: [
+    'Selon le Tanna Kamma (Bikkourim 3:6), le fidèle gardait la corbeille de prémices sur son épaule pendant toute la récitation de la déclaration avant de l’abaisser pour la Ténoufa.',
+    'Selon R’ Yéhouda (Bikkourim 3:6), il abaissait la corbeille dès les mots « Arami oved avi », la tenant par les bords tandis que le Cohen plaçait les mains dessous pour la Ténoufa.',
+  ],
+  altarFirewoodSpecies: [
+    'Selon le Tanna Kamma (Tamid 29a–b ; Michna 2:3), toutes les essences de bois conviennent au bûcher de l’Autel, à l’exception de l’olivier et de la vigne.',
+    'Selon R’ Éliézer (Tamid 29a–b), cinq autres essences s’ajoutent à l’interdiction (micocoulier, chêne, palmier, caroubier et sycomore), portant à sept le nombre d’espèces exclues des bûchers de l’Autel.',
+  ],
+  ikkarShirahFocus: [
+    'Selon l’avis que l’essence du chant est vocale (Ikkar Chira bapé, Arakhin 11a), le chœur vocal des Léviim sur le Doukhan constitue le service essentiel, les instruments venant l’embellir.',
+    'Selon l’avis que l’essence du chant est instrumentale (Ikkar Chira bikli, Arakhin 11a), le jeu des instruments de l’orchestre des Léviim sur le Doukhan forme le cœur même du service.',
+  ],
+  outerAltarFootprintStudy: [
+    'Emprise en pierre standard de l’Autel extérieur (Zéva’him 61b–62a) : 28 × 28 coudées au Premier Temple et 32 × 32 coudées au Second et au Troisième Temple.',
+    'Étude comparative selon II Chroniques 4:1 (l’autel de bronze de 20 × 20 coudées du Premier Temple) et l’enseignement de Rav Yossef (Zéva’him 61b) admettant un espace d’autel allant jusqu’à 60 × 60 coudées au Troisième Temple.',
+  ],
+  pesachDoorsClosing: [
+    'Selon Abayé (Pessa’him 64b), la Michna se lit « nin’alou » : dès que l’Azara était pleine pour un groupe de Pessa’h, les portes se fermaient miraculeusement d’elles-mêmes.',
+    'Selon Rava (Pessa’him 64b), la Michna se lit « no’alin » : les préposés refermaient manuellement les portes de l’Azara une fois chaque groupe entré.',
+  ],
+  yomKippurMatzlifArc: [
+    'Selon ‘Hiddouchéi HaGriz (Yoma 53b / 5:3), le Cohen Gadol exécutait un mouvement de fouet uniforme vers le bas (kéMatslif) pour l’ensemble des huit aspersions.',
+    'Selon Tiféreth Israël (Yoma 5:3), le Cohen Gadol projetait d’abord un jet élevé vers le haut (« une en haut ») suivi de sept jets plus bas dirigés vers le sol (« sept en bas »).',
+  ],
+  tamidMenorahInterleave: [
+    'Selon Tiféreth Israël (Tamid 3:9, 6:1–3 ; Yoma 33a–b), le Cohen nettoyait cinq lampes de la Ménora, marquait une pause pour l’aspersion du sang du Tamid, puis revenait achever les deux dernières lampes.',
+    'Selon ‘Hiddouchéi HaGriz (Yoma 33a–b), l’achèvement des deux lampes et la remise de l’encens (Kétoreth) s’enchaînaient dans un relais étroitement imbriqué au sein du Héikhal.',
   ],
 };
 

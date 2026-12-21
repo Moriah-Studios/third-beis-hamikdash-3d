@@ -435,6 +435,12 @@ const NO_SHADOW = 1e-6;
 const LENT: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even_hashtiyah']);
 /** Sources that must stay in their own Mesh/group (copied by earlier Temples or toggled independently by Shittah). */
 const UNMERGED: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even_hashtiyah', 'paroches']);
+/**
+ * High-instance sculpted ornaments kept localized per wing/area instead of pooled across the entire mount or court.
+ * Keeping tight per-gate / per-facade bounds preserves frustum culling and prevents distant ceiling coffers from
+ * locking onto close-up sculpted LOD-0 when the camera is inside a giant merged AABB.
+ */
+const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette']);
 
 interface Span { end: number; source: string }
 interface SourceParts { source: string; parts: Part[] }
@@ -1349,18 +1355,22 @@ export class Kit {
           entries.push({ source, parts: list });
         }
       }
-      // Coalesce placed ornaments across all wings inside this section (preserves source, roof, variant & sector cap).
+      // Coalesce placed ornaments across wings inside this section (except spatially localized sculpted ornaments,
+      // which keep per-wing bounds so distant gates frustum-cull and drop LOD independently).
       const coalesced = new Map<string, THREE.Matrix4[]>();
       for (const [key, matrices] of placed) {
         const name = key.slice(0, key.indexOf('|'));
-        const list = coalesced.get(name);
+        const bucketKey = LOCALIZED_ORNAMENTS.has(name) ? key : name;
+        const list = coalesced.get(bucketKey);
         if (list) list.push(...matrices);
-        else coalesced.set(name, [...matrices]);
+        else coalesced.set(bucketKey, [...matrices]);
       }
-      for (const [name, matrices] of coalesced) {
+      for (const [bucketKey, matrices] of coalesced) {
+        const sep = bucketKey.indexOf('|');
+        const name = sep >= 0 ? bucketKey.slice(0, sep) : bucketKey;
         const ornament = this.ornaments(name);
         const allowOrnPool = !this.poolAllow || ornament.every((p) => this.poolAllow!.has(p.mat));
-        if (this.placedPool && allowOrnPool && !isRoof && variant.length === 0 && !UNMERGED.has(source)) {
+        if (this.placedPool && allowOrnPool && !LOCALIZED_ORNAMENTS.has(name) && !isRoof && variant.length === 0 && !UNMERGED.has(source)) {
           // Preserve per-instance shadow outlines inside this area's own shadow caster.
           for (const { shadow } of ornament) {
             if (shadow instanceof THREE.BufferGeometry) {
@@ -2445,7 +2455,15 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     mat: 'inCarved', geometry, coarse: coarse.map(([g, error]) => ({ geometry: g, error })), patina: hollow,
   }];
   const rosette = (mat: Mat): OrnamentPart => ({
-    mat, geometry: rosetteGeometry(), coarse: [{ geometry: rosetteGeometry(1), error: 0.12 }, { geometry: rosetteGeometry(2), error: 0.30 }],
+    mat,
+    geometry: rosetteGeometry(0),
+    coarse: [
+      // LOD-0 swaps to `temple_rosette_sculpt` on high/ultra; restrict it to close-up range
+      // before stepping down to the ~480-tri sculpted procedural rosette, then faceted silhouettes.
+      { geometry: rosetteGeometry(0), error: 0.028 },
+      { geometry: rosetteGeometry(1), error: 0.09 },
+      { geometry: rosetteGeometry(2), error: 0.24 },
+    ],
     gone: SPECK,
   });
   /** Coarser copies made by merging corners. */
@@ -2483,7 +2501,12 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     pomegranate: () => [{
       mat: 'inBronze',
       geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8),
-      coarse: [{ geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 }],
+      coarse: [
+        // LOD-0 swaps to `temple_pomegranate_sculpt` on high/ultra; keep it strictly close-up on the 400 Yachin & Boaz pomegranates
+        // before stepping down to the 112-tri procedural lathe, then the 48-tri silhouette.
+        { geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8), error: 0.055 },
+        { geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 },
+      ],
     }],
     curtainRing: () => {
       const fine = new THREE.TorusGeometry(1, 0.17, 5, 12);

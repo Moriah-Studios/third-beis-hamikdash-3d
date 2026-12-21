@@ -556,14 +556,15 @@ function robeShape(detail: MeshDetail): THREE.BufferGeometry {
         { y: 1.96, w: 0.028, d: 0.018, c: shade(WHITE, k * 0.94) },
       ], 6, { color: WHITE, dye: 0, trimMask: 0.95, base: true, at: spot(0.11 + dx, 0, 0.286 + dz) });
     }
+    addTzitzis(shape, 1.88, 1.46, 0.36, detail);
   }
   return shape.build();
 }
 
 /** An elder on a bench, wrapped in his Tallis mantle with crisp indigo border stripes & neckline collar hem. The bench is an amah high, and the origin is on the floor below him. */
 function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
-  const hem: RGB = linear(0x1f4b82);
-  const hemPin: RGB = linear(0x2e5e96);
+  const hem: RGB = TECHEILES_RGB;
+  const hemPin: RGB = TECHEILES_LIGHT;
   // Sculpted draped lap & shin wrap from left outer side -> thigh valley -> right outer side
   const rows: readonly P3[] = [
     [0.46, 1.12, 0.08],
@@ -613,13 +614,14 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
     const [a, b, c, d] = (s < 0 ? side : [side[1], side[0], side[3], side[2]]) as [P3, P3, P3, P3];
     shape.quad(a, b, c, d, shade(WHITE, 0.72)).facets(s < 0 ? [at(s, hip), at(s, shin), at(s, knee)] : [at(s, shin), at(s, hip), at(s, knee)], shade(WHITE, 0.8));
   }
+  if (detail !== 'far') addTzitzis(shape, 1.24, 0.88, 0.47, detail);
   return shape.build();
 }
 
 /** One who sits on the ground with his legs crossed below the robe, sculpted shoulders, folded arms, and knee contour. */
 function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 10, 14, 22);
-  return new Shape()
+  const gShape = new Shape()
     .loft([
       { y: 0.02, w: 0.68, d: 0.56, z: 0.16, c: shade(WHITE, 0.72) },
       { y: 0.18, w: 0.70, d: 0.58, z: 0.22, c: shade(WHITE, 0.94) },
@@ -651,8 +653,10 @@ function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
     .loft([
       { y: 1.48, w: 0.24, d: 0.18, z: -0.03, c: shade(WHITE, 0.88) },
       { y: 1.56, w: 0.21, d: 0.16, z: -0.03, c: WHITE },
-    ], detailSides(detail, 6, 10, 16), { color: WHITE, dye: 0.25, trimMask: 0.72 })
-    .build();
+    ], detailSides(detail, 6, 10, 16), { color: WHITE, dye: 0.25, trimMask: 0.72 });
+
+  if (detail !== 'far') addTzitzis(gShape, 0.44, 0.12, 0.56, detail);
+  return gShape.build();
 }
 
 const NECK: Ring = { y: -0.08, w: 0.135, d: 0.15, z: 0.01 };
@@ -1023,16 +1027,27 @@ function addTrouserLegs(shape: Shape, topY: number, detail: MeshDetail, color: R
   }
 }
 
-/** Dangling white braided tzitzis strings on both hips. */
+const TECHEILES_RGB: RGB = linear(0x142a5c);
+const TECHEILES_LIGHT: RGB = linear(0x1b3773);
+
+/** Dangling white braided tzitzis with canonical Techeiles (#234CA4) ptil cord & gedil knot band on both hips. */
 function addTzitzis(shape: Shape, topY: number, bottomY: number, xOff: number, detail: MeshDetail): void {
-  const offsets = detail === 'far' ? [0.02] : detail === 'hi' ? [-0.055, 0.0, 0.055] : [-0.04, 0.05];
+  const offsets = detail === 'far' ? [0.0, 0.032] : detail === 'hi' ? [-0.055, 0.0, 0.055] : [-0.04, 0.045];
   const sides = detail === 'hi' ? 6 : 4;
+  const knotBot = topY - Math.min(0.11, (topY - bottomY) * 0.28);
   for (const s of signs) {
-    for (const dz of offsets) {
+    // Wrapped upper gedil knot coil band (Techeiles)
+    shape.loft([
+      { y: knotBot, w: 0.022, d: 0.022, c: TECHEILES_RGB },
+      { y: topY, w: 0.020, d: 0.020, c: TECHEILES_LIGHT },
+    ], sides, { color: TECHEILES_RGB, dye: 0, at: spot(s * xOff, 0, offsets[0]!) });
+    for (let k = 0; k < offsets.length; k++) {
+      const dz = offsets[k]!;
+      const col = k === 0 ? TECHEILES_RGB : SHIRT_WHITE;
       shape.loft([
-        { y: bottomY, w: 0.024, d: 0.018, c: shade(SHIRT_WHITE, 0.92) },
-        { y: topY, w: 0.016, d: 0.014, c: SHIRT_WHITE },
-      ], sides, { color: SHIRT_WHITE, dye: 0, at: spot(s * xOff, 0, dz) });
+        { y: bottomY, w: 0.024, d: 0.018, c: shade(col, 0.92) },
+        { y: topY, w: 0.016, d: 0.014, c: col },
+      ], sides, { color: col, dye: 0, at: spot(s * xOff, 0, dz) });
     }
   }
 }
@@ -1231,6 +1246,7 @@ function modernSeatedSuitShape(detail: MeshDetail): THREE.BufferGeometry {
     const [a, b, c, d] = (s < 0 ? side : [side[1], side[0], side[3], side[2]]) as [P3, P3, P3, P3];
     shape.quad(a, b, c, d, shade(WHITE, 0.7)).facets(s < 0 ? [at(s, hip), at(s, shin), at(s, knee)] : [at(s, shin), at(s, hip), at(s, knee)], shade(WHITE, 0.78));
   }
+  if (detail !== 'far') addTzitzis(shape, 1.24, 0.88, 0.45, detail);
   return shape.build();
 }
 
@@ -1241,7 +1257,8 @@ function modernGroundedSuitShape(detail: MeshDetail): THREE.BufferGeometry {
     const f = frontAngle(side, sides);
     return (ring === 5 && f < 0.56) || (ring === 4 && f < 0.28);
   };
-  return new Shape()
+
+  const mgShape = new Shape()
     .loft([
       { y: 0.03, w: 0.70, d: 0.58, z: 0.14, c: shade(WHITE, 0.66) },
       { y: 0.20, w: 0.66, d: 0.54, z: 0.13, c: shade(WHITE, 0.76) },
@@ -1258,8 +1275,9 @@ function modernGroundedSuitShape(detail: MeshDetail): THREE.BufferGeometry {
     .loft([
       { y: 1.54, w: 0.185, d: 0.165, z: -0.015, c: shade(SHIRT_WHITE, 0.94) },
       { y: 1.69, w: 0.15, d: 0.145, z: -0.015, c: SHIRT_WHITE },
-    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 1.74, topAt: -0.015 })
-    .build();
+    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 1.74, topAt: -0.015 });
+  if (detail !== 'far') addTzitzis(mgShape, 0.46, 0.14, 0.56, detail);
+  return mgShape.build();
 }
 
 /** Modern Bayis Shlishi head with pinched Borsalino fedora, Homburg/Brisker flat hat, fur shtreimel, tall fur spodik, velvet kippah, or knitted kippah serugah. */
@@ -2038,6 +2056,10 @@ function upright(m: Matrices, slot: number, p: Spot, yaw: number, wide: number, 
   column(m, o + 4, 0, high, 0);
   column(m, o + 8, s, 0, c);
   column(m, o + 12, p[0]!, p[1]!, p[2]!);
+}
+/** Collapse and sink an instanced prop slot when a promoted near-hero renders its own sculpted prop. */
+function hideSlot(m: Matrices, slot: number): void {
+  upright(m, slot, spotAt(0, -999, 0), 0, 0);
 }
 /** The place, as an array. */
 function spotAt(x: number, y: number, z: number): Spot {
@@ -3897,6 +3919,7 @@ function torahCircles(stage: Stage, { circles }: Plan, m: Matrix): void {
         pose.nod += 0.12 * asked;
       },
       then: () => {
+        if (!pose.hasProp) { hideSlot(m('scroll'), sageScroll); return; }
         toMount(0.22, 1.15, 0.56);
         upright(m('scroll'), sageScroll, out, pose.yaw + 1.2, 0.82);
       },
@@ -4074,6 +4097,7 @@ function watch(
           }
         },
         then: !i || hasTorch ? (t) => {
+          if (!i && !pose.hasProp) { hideSlot(m('rod'), pole); return; }
           if (light) holdTorch(m, pole, light, t, i * 5);
           else {
             const strikeDown = torches && sinceStrike >= 0 && sinceStrike < 1.4
@@ -6045,7 +6069,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       p.promoted = nearHeroPool.updateCandidate(p, pose, viewDistM, heroVis);
       place(p, frustum, detailDepth, testedVisible);
       const heroOwnsProp = p.promoted && (p.personaId === 'ish_har_habayis' || p.kind === 'seated' || p.kind === 'sacredSeated');
-      if (p.then && !heroOwnsProp) p.then(actT);
+      pose.hasProp = p.then !== null && !heroOwnsProp;
+      if (p.then) p.then(actT);
     }
     nearHeroPool.endFrame();
     // Sleeves use the same dye and the same order as upper arms.

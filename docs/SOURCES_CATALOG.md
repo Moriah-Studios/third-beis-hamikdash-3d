@@ -693,7 +693,7 @@ Two great gold-covered olivewood figures span the Devir. The inner wings meet wh
 
 Six straight branches rise in pairs from a central shaft on the south side. The seven lamps run north–south.
 
-**18 tefachim · 3 amos · 1.44 m to seats. Model span 3.9 amos · 1.872 m**
+**18 tefachim · 3 amos · 1.44 m to seats. Model span 2 amos (12 tefachim) · 0.96 m**
 
 - Shmos 25:31–40 — Specifies one hammered work of gold, branches, ornaments, lamps and tools.
 - Shmos 37:17–24 — Recounts the making of the lampstand and its fittings.

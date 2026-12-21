@@ -833,6 +833,10 @@ export class VisibilitySet {
     this.invalidateShadows();
   }
 
+  getEra(): TempleEraId {
+    return this.eraId;
+  }
+
   /**
    * The amah standard: `scale` is `temples.scale` and `templeRoot` the group that it scales. Portal culling keeps
    * working at every scale. Rooms and portals, and the boxes of everything below `templeRoot`, are kept in canonical

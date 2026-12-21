@@ -472,12 +472,13 @@ export const ARON = {
   })),
 } as const
 const lampSource = 'Shemos 25:31–40, 37:17–24 • Menachos 28b–29a • Beis HaBechirah 3:1–12'
-const lampPos = pt(-99, F, 7.5)
-const onLamp = (height: number, offset = 0) => pt(lampPos[0], F + t(height), 7.5 + offset)
+const lampPos = pt(-99, F, 6.5)
+const lampPitch = 0.3
+const onLamp = (height: number, offset = 0) => pt(lampPos[0], F + t(height), lampPos[2] + offset)
 const branches = signs.flatMap((s) =>
   series(3, (i) => ({
     start: onLamp(8.5 + 2 * i),
-    end: onLamp(18, s * (3 - i) * 0.6),
+    end: onLamp(18, s * (3 - i) * lampPitch),
   })),
 )
 const onBranches = (f: number) =>
@@ -487,31 +488,35 @@ const onBranches = (f: number) =>
 /**
  * The stone with three steps before the Menorah, on which the Kohen stands to tend the lamps (Beis HaBechirah 3:11), from the top
  * step down. The top step is one amah deep and its middle is one amah east of the lamps, within reach of his hands. The stone is as
- * wide as his walk from the first lamp to the last. Its measures are the choice of this model, as no source gives them.
+ * wide as the 2-amah (12-tefach) Menorah, preserving 2½ amos clear to the south wall (Yoma 33b, Menachos 99a). Its measures are
+ * the choice of this model, as no source gives them.
  */
-const lampStone = [[-98.5, -97.5], [-97.5, -97], [-97, -96.5]].map(([x0, x1], i) => box(x0!, x1!, F, F + (3 - i) * 0.3, 5.85, 9.15))
+const lampStone = [[-98.5, -97.5], [-97.5, -97], [-97, -96.5]].map(([x0, x1], i) => box(x0!, x1!, F, F + (3 - i) * 0.3, 5.5, 7.5))
 const [lampStep, toolStep] = [lampStone[0]!, lampStone[1]!]
-const onToolStep = (z: number) => pt((toolStep.x[0] + toolStep.x[1]) / 2, toolStep.y[1], z)
+const onToolStep = (z: number, dx = 0) => pt((toolStep.x[0] + toolStep.x[1]) / 2 + dx, toolStep.y[1], z)
 export const MENORAH = {
-  ...item(lampPos, pt(0.8, 3, 3.9), 'gold', lampSource),
+  ...item(lampPos, pt(0.8, 3, 2), 'gold', lampSource),
   height: 3,
   heightTefachim: 18,
+  lampScale: 0.72,
+  wickOut: 0.13,
+  wickY: 0.128,
   branches,
-  lamps: series(7, (i) => onLamp(18, (i - 3) * 0.6)),
-  goblets: [...[5.2, 15.2, 15.8, 16.4].map((h) => onLamp(h)), ...[0.46, 0.58, 0.7].flatMap(onBranches)],
-  knops: [...[5.5, 8.5, 10.5, 12.5, 17].map((h) => onLamp(h)), ...onBranches(0.81)],
+  lamps: series(7, (i) => onLamp(18, (i - 3) * lampPitch)),
+  goblets: [...[5.2, 15.2, 15.8, 16.4].map((h) => onLamp(h)), ...[0.44, 0.56, 0.68].flatMap(onBranches)],
+  knops: [...[5.5, 8.5, 10.5, 12.5, 17].map((h) => onLamp(h)), ...onBranches(0.8)],
   flowers: [...[2.75, 5.8, 17.65].map((h) => onLamp(h)), ...onBranches(0.92)],
   evenHamaalos: lampStone,
   // On the second step he sets down the vessel of oil, the tongs and the pans (Beis HaBechirah 3:11). From north to south:
-  kuz: onToolStep(6.25),
-  oilMeasure: onToolStep(6.8),
-  teni: onToolStep(7.3),
-  scoop: item(onToolStep(7.95), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9 • Beis HaBechirah 3:11'),
-  tongs: item(onToolStep(8.65), pt(0.15, 0.08, 0.65), 'gold', 'Shemos 25:38 • Tamid 3:9 • Beis HaBechirah 3:11'),
+  kuz: onToolStep(5.74),
+  oilMeasure: onToolStep(6.13),
+  teni: onToolStep(6.49),
+  scoop: item(onToolStep(7.08, -0.11), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9 • Beis HaBechirah 3:11'),
+  tongs: item(onToolStep(7.12, 0.12), pt(0.15, 0.08, 0.65), 'gold', 'Shemos 25:38 • Tamid 3:9 • Beis HaBechirah 3:11'),
 } as const
 const tableSource = 'Shemos 25:23–30 • Vayikra 24:5–9 • Menachos 11 • Beis HaBechirah 3:12–16'
 /** The floor of the Heichal under the Shulchan, and the height of its top above it. */
-const [shulchanFloor, shulchanHeight] = [F, 1.5]
+const [shulchanFloor, shulchanHeight, shulchanZ] = [F, 1.5, -7]
 const shulchanTop = shulchanFloor + shulchanHeight
 /**
  * The stacks on the table. Each loaf takes 5 tefachim of its length of 12 and stands 7 fingers high (Temidin UMusafin 5:9). The outer
@@ -524,7 +529,7 @@ const coursePitch = loaf[1] + reed
 /** From the middle of the table to the middle of each stack: 1 - 5/12 = 7/12 of an amah. */
 const stackAt = 1 - loaf[0] / 2
 export const SHULCHAN = {
-  ...item(pt(-99, shulchanFloor, -7.5), pt(2, shulchanHeight, 1), 'gold', tableSource),
+  ...item(pt(-99, shulchanFloor, shulchanZ), pt(2, shulchanHeight, 1), 'gold', tableSource),
   core: 'acacia',
   stackOffset: stackAt,
   /** Height above the table top at which each of the five courses of reeds lies. */
@@ -532,12 +537,12 @@ export const SHULCHAN = {
   // The Senifim stand on the floor beside the long sides of the table and rise past its top to hold the stacks (Menachos 94b, 97a).
   senifim: signs.flatMap((i) =>
     signs.map((j) =>
-      item(pt(-99 + i * stackAt, shulchanFloor, -7.5 + j * 0.55), pt(0.08, shulchanHeight + 5 * coursePitch + loaf[1] + 0.03, 0.08), 'gold', 'Menachos 94b, 97a • Beis HaBechirah 3:13'),
+      item(pt(-99 + i * stackAt, shulchanFloor, shulchanZ + j * 0.55), pt(0.08, shulchanHeight + 5 * coursePitch + loaf[1] + 0.03, 0.08), 'gold', 'Menachos 94b, 97a • Beis HaBechirah 3:13'),
     ),
   ),
   loaves: signs.flatMap((s) =>
     series(6, (i) => ({
-      ...item(pt(-99 + s * stackAt, shulchanTop + i * coursePitch, -7.5), loaf, 'bread', tableSource + ' • Temidin UMusafin 5:9'),
+      ...item(pt(-99 + s * stackAt, shulchanTop + i * coursePitch, shulchanZ), loaf, 'bread', tableSource + ' • Temidin UMusafin 5:9'),
       profile: 'U',
     })),
   ),
@@ -545,7 +550,7 @@ export const SHULCHAN = {
     series(5, (i) =>
       series(i === 4 ? 2 : 3, (j) =>
         item(
-          pt(-99 + s * stackAt + (j - (i === 4 ? 0.5 : 1)) * 0.28, shulchanTop + loaf[1] + i * coursePitch, -7.5),
+          pt(-99 + s * stackAt + (j - (i === 4 ? 0.5 : 1)) * 0.28, shulchanTop + loaf[1] + i * coursePitch, shulchanZ),
           pt(0.06, reed, 1),
           'gold',
           tableSource,
@@ -555,7 +560,7 @@ export const SHULCHAN = {
   ),
   // Two bowls of frankincense, beside the stacks (Beis HaBechirah 3:14, Temidin UMusafin 5:2): they stand on the table on flat bases, in
   // the 2 tefachim between the stacks. Menachos 11:5 also discusses the reading that puts them on top of the loaves.
-  bazichim: signs.map((s) => item(pt(-99, shulchanTop, -7.5 + s * 0.25), pt(0.18, 0.25, 0.18), 'gold', 'Vayikra 24:7 • Menachos 11:5 • Beis HaBechirah 3:14 • Temidin UMusafin 5:2, 5:9')),
+  bazichim: signs.map((s) => item(pt(-99, shulchanTop, shulchanZ + s * 0.25), pt(0.18, 0.25, 0.18), 'gold', 'Vayikra 24:7 • Menachos 11:5 • Beis HaBechirah 3:14 • Temidin UMusafin 5:2, 5:9')),
 } as const
 export const MIZBEACH_HAZAHAV = {
   ...item(pt(-95, F, 0), pt(1, 2, 1), 'gold', 'Shemos 30:1–10 • Yoma 33b • Beis HaBechirah 3:17'),
@@ -820,7 +825,7 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   station('gadol', pt(-93.5, F, 0), west, 'incense_offering', 'kohen_gadol'),
   // On the top step of the stone, as he tends the lamps (Beis HaBechirah 3:11).
   station('lights', pt((lampStep.x[0] + lampStep.x[1]) / 2, lampStep.y[1], lampPos[2]), west, 'menorah_tending'),
-  station('bread', pt(-99, F, -5.8), north, 'shulchan_service'),
+  station('bread', pt(-99, F, -5.3), north, 'shulchan_service'),
   // North of the Kiyor (mirroring bayis_sheni) to clear the SW zerikah lane and rc_musaf trumpeter sightline.
   station('wash-east', pt(-24, 4, 12.9), south, 'kiyor_washing'),
   station('wash-south', pt(-24, 4, 19.1), north, 'kiyor_washing'),
@@ -953,7 +958,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'menorah',
     'The golden lampstand',
     'המנורה',
-    pt(-99, F + 2, 7.5),
+    pt(-99, F + 2, 6.5),
     'Six straight branches rise from a central shaft. The seven lights run north to south.',
     lampSource,
   ),
@@ -961,7 +966,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'table',
     'The table of showbread',
     'שולחן לחם הפנים',
-    pt(-99, F + 2, -7.5),
+    pt(-99, F + 2, -7),
     'Two stacks of six loaves rest on the northern table.',
     tableSource,
   ),
@@ -1056,16 +1061,16 @@ export const CAMERA_KEYS: readonly CameraKey[] = [
   // One sweep through the Heichal: south to the Menorah, east to the Kohen Gadol, who faces west
   // with the doors and the altar fire behind him, north to the Shulchan, and west to the curtains.
   key(51, -93.9, 13.1, 4.1, -97.2, 12.6, 5.4),
-  key(52.1, -98.7, 13.3, 0.7, -98.5, 13.1, 7.5),
-  key(54.2, -100, 13.3, 0.6, -98.6, 13.1, 7.5),
+  key(52.1, -98.7, 13.3, 0.7, -98.5, 13.1, 6.5),
+  key(54.2, -100, 13.3, 0.6, -98.6, 13.1, 6.5),
   key(55.9, -100.8, 13.4, 2.9, -95.9, 12.3, 4),
   key(57.3, -100.4, 13.4, 2.7, -94.2, 12.4, -0.2),
   key(59.2, -98.9, 13.2, 2.3, -93.7, 12.85, 0.1),
   key(60.3, -98.2, 13.15, 1.9, -93.6, 12.95, 0.05),
   key(61.1, -99.8, 13.3, 0.2, -95.8, 12.8, -4.6),
-  key(61.9, -102.1, 13.5, -1.9, -98.9, 12.4, -7),
-  key(62.5, -102.9, 13.6, -1.8, -100.9, 12.6, -7.1),
-  key(63.3, -104.2, 13.8, -1.2, -105.75, 13.2, -7),
+  key(61.9, -102.1, 13.5, -1.9, -98.9, 12.4, -6.5),
+  key(62.5, -102.9, 13.6, -1.8, -100.9, 12.6, -6.6),
+  key(63.3, -104.2, 13.8, -1.2, -105.75, 13.2, -6.5),
   key(64, -106.2, 13.95, -0.4, -109.5, 13.5, -2.7),
   key(64.8, -107.2, 14.2, 0, -121, 14.2, 0),
   key(66, -108.5, 14.3, 0, -125, 14.6, 0),

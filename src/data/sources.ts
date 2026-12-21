@@ -189,7 +189,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'eitam_lower_aqueduct', era: 'bayis_sheni', category: 'archaeology',
     certainty: archaeologicalContext,
     titleEn: 'Ein Eitam and the Lower Aqueduct · Archaeological Context', titleHe: 'עין עיטם ואמת המים התחתונה · רקע ארכיאולוגי',
-    summary: 'The Lower Aqueduct brought water from the region of Ein Eitam towards Har HaBayis. Its excavated channel was 0.40–0.58 m wide. The final approach across the bridge is reconstructed.',
+    summary: 'The Lower Aqueduct brought water from the region of Ein Eitam across Wilson’s Arch (Sha’ar Kiponus) to Har HaBayis’s cisterns; its excavated channel was 0.40–0.58 m wide. To depict pure gravity flow up to Beis HaTevilah (Yoma 31a), the model reconstructs a sealed stone-block inverted siphon (silon avanim; Mikva’os 4:1; Rambam, Hilchos Mikva’os 6:1) from an elevated Western Hill header rising at the SW Azarah wall into the south wall conduit.',
     citations: [
       cite('IAA, Lower Aqueduct', '8547', 'The excavated channel descended gradually towards Jerusalem.'),
       bavli('Yoma', '31a', 'The discussion of the elevation of Ein Eitam gives background to the water supply.'),
@@ -930,7 +930,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Rosh on Middos', '4:1–2', 'Explains the Great Gate of the Heichal, its wickets, and the sealing of the southern wicket.'),
       cite('Tzuras HaBayis', '4:1–7', 'Maps the plan of the Sanctuary halls, thickness of the walls, and the surrounding Ta’im.'),
     ],
-    reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film. Yoma 33b and Menachos 98b place the Shulchan and the Menorah 2½ amos from the north and south walls; the model measures to the centerline of each vessel. I Melachim 6:18 names peka’im (gourds) and p’turi tzitzim (open flowers) in the carved walls. They accompany the dual-profile Keruvim and palms of Yechezkel 41:18–19 in the wall motif.',
+    reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film. Yoma 33b and Menachos 99a place the Shulchan and the Menorah 2½ amos clear of the north and south walls; the model measures this 2½-amah clearance from each wall to the outer edge of each vessel. I Melachim 6:18 names peka’im (gourds) and p’turi tzitzim (open flowers) in the carved walls. They accompany the dual-profile Keruvim and palms of Yechezkel 41:18–19 in the wall motif.',
   },
   {
     id: 'clerestory_windows', category: 'architecture', titleEn: 'High, outward-splayed windows', titleHe: 'חלוני שקופים אטומים',
@@ -1302,8 +1302,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'menorah', category: 'vessels', titleEn: 'Menorah · seven lamps', titleHe: 'המנורה',
-    poiId: 'menorah', focusAmos: view([-94.6, 12.8, 4.5], [-99, 11.7, 7.5], 48),
-    dimension: '18 tefachim · 3 amos · 1.44 m to seats. Model span 3.9 amos · 1.872 m',
+    poiId: 'menorah', focusAmos: view([-94.6, 12.8, 3.5], [-99, 11.7, 6.5], 48),
+    dimension: '18 tefachim · 3 amos · 1.44 m to seats. Model span 2 amos (12 tefachim) · 0.96 m',
     summary: 'Six straight branches rise in pairs from a central shaft on the south side. The seven lamps run north–south.',
     citations: [
       ex('25:31–40', 'Specifies one hammered work of gold, branches, ornaments, lamps and tools.'),
@@ -1332,7 +1332,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'shulchan', category: 'vessels', titleEn: 'Shulchan and Lechem HaPanim', titleHe: 'שולחן ולחם הפנים',
-    poiId: 'table', focusAmos: view([-95, 13.3, -4], [-99, 12, -7.5], 49),
+    poiId: 'table', focusAmos: view([-95, 13.3, -3.5], [-99, 12, -7], 49),
     dimension: '2 × 1 × 1½ amos · 0.96 × 0.48 × 0.72 m',
     summary: 'Two stacks of six loaves stand on the northern table. Its long axis runs east–west.',
     citations: [
@@ -1996,7 +1996,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'ezra_hasmonean_menorah', era: 'bayis_sheni_ezra', category: 'vessels',
     titleEn: 'The Hasmonean Menorah · from iron to gold', titleHe: 'מנורת החשמונאים · מברזל לזהב',
-    dimension: 'Seven lamps · three successive materials', focusAmos: view([-94, 26, 1], [-100, 24, 7.5], 50),
+    dimension: 'Seven lamps · three successive materials', focusAmos: view([-94, 26, 0.5], [-100, 24, 6.5], 50),
     summary: 'The Sages describe iron spits coated with tin. When the Hasmoneans could afford it they made a silver Menorah, then one of pure gold.',
     citations: [
       bavli('Menachos', '28b', 'The debate over materials suitable for a Menorah.'),
@@ -3292,7 +3292,7 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     ],
     certainty: ['locked', 'The number of the parts is explicit. The shape of the loaf follows Rabbi Chanina in a dispute with Rabbi Yochanan.',
       'מניין החלקים מפורש. צורת החלה הולכת אחר רבי חנינא במחלוקתו עם רבי יוחנן.'],
-    focusAmos: view([-96, 13.3, -4.6], [-99, 12.4, -7.5], 42),
+    focusAmos: view([-96, 13.3, -4.1], [-99, 12.4, -7], 42),
   },
 
   // The earlier eras.

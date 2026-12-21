@@ -52,7 +52,7 @@ function enclosure(
 }
 
 function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpec {
-  const { courtyard: c, tent, parochesX, aron, altar, kiyor, vesselsX, vesselsZ, incenseX } = ERA_LAYOUT[id];
+  const { courtyard: c, tent, parochesX, aron, altar, kiyor, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT[id];
   const stone = id === 'shiloh';
   const courtSource = stone ? 'shiloh_kodashim_kalim' : postsSource;
   const houseSource = stone ? 'shiloh_stone_walls_curtains' : 'mishkan_kerashim_coverings';
@@ -78,8 +78,8 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
     [-4.5, -1.6, 1.6, 4.5].map((z) => [parochesX, z]), 0.23, [0, tent.height]);
   const eastOpening: MeasureSpan = stone ? [-5, 5] : [-10, 10];
   const vessels = {
-    menorah: { sourceId: 'menorah', at: [vesselsX, floor, vesselsZ], size: [2, { v: 18, unit: 'tefach' }, 3.4] },
-    shulchan: { sourceId: 'shulchan', at: [vesselsX, floor, -vesselsZ], size: [2, 1.5, 1] },
+    menorah: { sourceId: 'menorah', at: [vesselsX, floor, menorahZ], size: [0.8, { v: 18, unit: 'tefach' }, 2] },
+    shulchan: { sourceId: 'shulchan', at: [vesselsX, floor, shulchanZ], size: [2, 1.5, 1] },
     mizbeachHaZahav: { sourceId: 'mizbeach_hazahav', at: [incenseX, floor, 0], size: [1, 2, 1] },
     aron: { sourceId: 'aron_habris', at: aron, size: [1.5, 1.5, 2.5] },
   } as const satisfies EarlyEraArchitecturalSpec['vessels'];
@@ -157,8 +157,8 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
       collisionBounds: { x: [parochesX - 0.4, parochesX + 0.6] as const, z: mirrored(s, 1.45, 5), y: [floor, 9] as const },
       collider: 'noFloor' as const,
     })),
-    vessel('menorah', { x: [vesselsX - 1, vesselsX + 1], z: [vesselsZ - 1.7, vesselsZ + 1.7], y: [floor, floor + 3.4] }),
-    vessel('shulchan', { x: [vesselsX - 1.2, vesselsX + 1.2], z: [-vesselsZ - 0.8, -vesselsZ + 0.8], y: [floor, floor + 2.5] }),
+    vessel('menorah', { x: [vesselsX - 0.6, vesselsX + 0.6], z: [menorahZ - 1.05, menorahZ + 1.05], y: [floor, floor + 3.4] }),
+    vessel('shulchan', { x: [vesselsX - 1.05, vesselsX + 1.05], z: [shulchanZ - 0.58, shulchanZ + 0.58], y: [floor, floor + 2.5] }),
     vessel('mizbeachHaZahav', { x: [incenseX - 0.55, incenseX + 0.55], z: [-0.55, 0.55], y: [floor, floor + 2.2] }),
     vessel('aron', { x: [aron[0] - 0.9, aron[0] + 0.9], z: [-1.4, 1.4], y: [floor, 3] }),
     { ...slab('altar-walk-surface', altarSource, altarMaterial, [ax - 2.6, ax + 2.6], [-2.6, 2.6], [-10, 3.05], 'walkable'), collisionOnly: true },
@@ -277,13 +277,13 @@ class Plan {
     });
   }
 
-  /** The Menorah (2 × 3.4 amos, 3.4 high), the Shulchan (2.4 × 1.6, 2.5 high) and the golden altar (1.1 square, 2.2 high). */
+  /** The Menorah (1.2 × 2.1 amos, 3.4 high), the Shulchan (2.1 × 1.16, 2.5 high) and the golden altar (1.1 square, 2.2 high). */
   menorah(id: string, sourceId: string, x: number, z: number, y: number): Slab {
-    return this.body(id, sourceId, 'gold', x - 1, x + 1, z - 1.7, z + 1.7, y, y + 3.4);
+    return this.body(id, sourceId, 'gold', x - 0.6, x + 0.6, z - 1.05, z + 1.05, y, y + 3.4);
   }
 
   shulchan(id: string, sourceId: string, x: number, z: number, y: number): Slab {
-    return this.body(id, sourceId, 'gold', x - 1.2, x + 1.2, z - 0.8, z + 0.8, y, y + 2.5);
+    return this.body(id, sourceId, 'gold', x - 1.05, x + 1.05, z - 0.58, z + 0.58, y, y + 2.5);
   }
 
   censer(id: string, x: number, y: number): Slab {
@@ -294,7 +294,7 @@ class Plan {
 const zone = (sourceId: string, x: MeasureSpan, z: MeasureSpan, y: MeasureSpan) => ({ sourceId, bounds: { x, y, z } });
 
 function rishonSpec(): HouseEraArchitecturalSpec {
-  const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, vesselsX, vesselsZ, incenseX } =
+  const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, shulchanRowsZ, vesselsX, menorahZ, shulchanZ, incenseX } =
     ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
   const plan = new Plan();
@@ -340,11 +340,15 @@ function rishonSpec(): HouseEraArchitecturalSpec {
   for (const [j, z] of rowsZ.entries()) {
     for (const [i, x] of rowsX.entries()) {
       menoros.push(plan.menorah(`menorah-${j * rowsX.length + i + 1}`, 'rishon_ten_menoros_shulchanos', x, z, floor).id);
-      shulchanos.push(plan.shulchan(`shulchan-${j * rowsX.length + i + 1}`, 'rishon_ten_menoros_shulchanos', x, -z, floor).id);
     }
   }
-  menoros.push(plan.menorah('menorah-moshe', 'menorah', vesselsX, vesselsZ, floor).id);
-  shulchanos.push(plan.shulchan('shulchan-moshe', 'shulchan', vesselsX, -vesselsZ, floor).id);
+  for (const [j, z] of shulchanRowsZ.entries()) {
+    for (const [i, x] of rowsX.entries()) {
+      shulchanos.push(plan.shulchan(`shulchan-${j * rowsX.length + i + 1}`, 'rishon_ten_menoros_shulchanos', x, z, floor).id);
+    }
+  }
+  menoros.push(plan.menorah('menorah-moshe', 'menorah', vesselsX, menorahZ, floor).id);
+  shulchanos.push(plan.shulchan('shulchan-moshe', 'shulchan', vesselsX, shulchanZ, floor).id);
   const censer = plan.censer('mizbeach-hazahav', incenseX, floor);
   const aron = plan.body('aron', 'aron_habris', 'gold', -124.9, -123.1, -1.4, 1.4, floor, 3);
   const keruvim = plan.ids(() => {
@@ -393,8 +397,8 @@ function rishonSpec(): HouseEraArchitecturalSpec {
     },
     altar: { sourceId: 'rishon_bronze_altar', at: [ax, 0, 0], size: [28, 10, 28], topY: 9.05, construction: 'stone', primitiveIds: altar },
     vessels: {
-      menoros: { sourceId: 'rishon_ten_menoros_shulchanos', at: [vesselsX, floor, vesselsZ], primitiveIds: menoros },
-      shulchanos: { sourceId: 'rishon_ten_menoros_shulchanos', at: [vesselsX, floor, -vesselsZ], primitiveIds: shulchanos },
+      menoros: { sourceId: 'rishon_ten_menoros_shulchanos', at: [vesselsX, floor, menorahZ], primitiveIds: menoros },
+      shulchanos: { sourceId: 'rishon_ten_menoros_shulchanos', at: [vesselsX, floor, shulchanZ], primitiveIds: shulchanos },
       mizbeachHaZahav: { sourceId: 'mizbeach_hazahav', at: [incenseX, floor, 0], primitiveIds: [censer.id] },
       aron: { sourceId: 'aron_habris', at: [-124, floor, 0], primitiveIds: [aron.id] },
       keruvim: { sourceId: 'solomon_cheruvim', at: [-126, floor, 0], primitiveIds: keruvim },
@@ -506,15 +510,16 @@ function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep
     bounds: { x: [-113.05, -112.88], y: [ulam, top], z: [-10, 6.2] } }).id;
   const inner = plan.add({ kind: 'drape', id: 'paroches-inner', sourceId: 'paroches', material: 'tapestry', collider: 'noFloor',
     bounds: { x: [-114.12, -113.95], y: [ulam, top], z: [-6.2, 10] } }).id;
-  const menorah = plan.body('menorah', menorahSource, 'gold', -100.5, -99.5, 5.9, 9.1, floor, 26).id;
-  // The stone with three steps, as wide as the walk from the first lamp to the last. The Kohen stands on its top (Beis HaBechirah 3:11).
-  plan.body('menorah-step', 'menorah', 'judean', menorahStep[0], menorahStep[1], 5.85, 9.15, floor, floor + 0.9);
+  const { menorahZ, shulchanZ } = ERA_LAYOUT.bayis_sheni;
+  const menorah = plan.body('menorah', menorahSource, 'gold', -100.5, -99.5, menorahZ - 1, menorahZ + 1, floor, 26).id;
+  // The stone with three steps, as wide as the 2-amah Menorah. The Kohen stands on its top (Beis HaBechirah 3:11).
+  plan.body('menorah-step', 'menorah', 'judean', menorahStep[0], menorahStep[1], menorahZ - 1, menorahZ + 1, floor, floor + 0.9);
   // Two tables in the Ulam, of marble on the way in and of gold on the way out (Menachos 11:7, Beis HaBechirah 3:16).
   const tables = plan.ids(() => {
     plan.body('ulam-table-marble', 'ulam_tables', 'ashlar', -65, -63, -7.5, -6.5, ulam, ulam + 1.5);
     plan.body('ulam-table-gold', 'ulam_tables', 'gold', -63, -61, 6.5, 7.5, ulam, ulam + 1.5);
   });
-  const shulchan = plan.body('shulchan', 'shulchan', 'gold', -101.2, -98.8, -8.3, -6.7, floor, 25).id;
+  const shulchan = plan.body('shulchan', 'shulchan', 'gold', -101.05, -98.95, shulchanZ - 0.58, shulchanZ + 0.58, floor, 25).id;
   const censer = plan.body('mizbeach-hazahav', 'mizbeach_hazahav', 'gold', -95.55, -94.45, -0.55, 0.55, floor, 24.3).id;
   // The Devir is empty but for the Even HaShtiyah, three fingerbreadths high (Yoma 5:2). Its 3 × 3 footprint is illustrative.
   const height = { v: 3, unit: 'etzba' } as const;
@@ -528,8 +533,8 @@ function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep
       inner: { x: -114, open: -1 as const, primitiveIds: [inner] },
     },
     vessels: {
-      menoros: { sourceId: menorahSource, at: [-100, floor, 7.5] as const, primitiveIds: [menorah] },
-      shulchanos: { sourceId: 'shulchan', at: [-100, floor, -7.5] as const, primitiveIds: [shulchan] },
+      menoros: { sourceId: menorahSource, at: [-100, floor, menorahZ] as const, primitiveIds: [menorah] },
+      shulchanos: { sourceId: 'shulchan', at: [-100, floor, shulchanZ] as const, primitiveIds: [shulchan] },
       mizbeachHaZahav: { sourceId: 'mizbeach_hazahav', at: [-95, floor, 0] as const, primitiveIds: [censer] },
     },
     evenHaShtiyah: { sourceId: 'even_hashtiyah', at: ERA_LAYOUT.bayis_sheni.stone, height, primitiveIds: [stone] },

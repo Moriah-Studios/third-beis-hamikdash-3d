@@ -43,7 +43,8 @@ import {
   STUDIO_HEMISPHERE_SKY,
   createStudioEnvironmentScene,
 } from './studioEnvironment';
-import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
+import { ERA_SANCTUARY_RADIOSITY_SH, type SanctuaryRadiositySet } from '../data/sanctuaryRadiosity';
+import type { TempleEraId } from '../data/eras';
 import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
@@ -107,6 +108,9 @@ export function inHillClearing(x: number, z: number): boolean {
   if (x >= -175 && x <= 148 && z >= 134 && z <= 895) return true;
   if (x >= -265 && x <= -185 && z >= -285 && z <= -210) return true;
   if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
+  // Keep Ein Eitam Western Hill Castellum & SW ridge contour feeder clear of trees and boulders.
+  if (x >= -524 && x <= -496 && z >= 86 && z <= 112) return true;
+  if (x >= -566 && x <= -504 && z >= 102 && z <= 166) return true;
   return false;
 }
 
@@ -1663,7 +1667,8 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
           )) || (uBroadWallClear > 0.5 && (
             tbHerodInside(tbHerodAt, vec4(-510.0, 210.0, -240.0, 405.0)) ||
             tbHerodInside(tbHerodAt, vec4(-540.0, 220.0, -475.0, 435.0)) ||
-            tbHerodInside(tbHerodAt, vec4(-490.0, 400.0, -58.0, 490.0))
+            tbHerodInside(tbHerodAt, vec4(-490.0, 400.0, -58.0, 490.0)) ||
+            tbHerodInside(tbHerodAt, vec4(-96.0, 296.0, -74.0, 460.0))
           )) || (uModernUrban > 0.5 && length(tbHerodAt - vec2(-59.52, 0.0)) < 2200.0 && !(
             tbHerodInside(tbHerodAt, vec4(195.0, -420.0, 780.0, 380.0)) && length(tbHerodAt - vec2(450.5, -98.9)) > 48.0
           ))) {
@@ -2676,9 +2681,9 @@ export function buildJerusalemTerrain(
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
   // 1,020 round olives here and 720 wind-swept gnarled ones after the ledges: 1,740 near olives in all.
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear);
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear);
   scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
   scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
@@ -2724,7 +2729,8 @@ export function buildJerusalemTerrain(
   ledges.userData.sculptAsset = 'judean_bedrock_ledge_sculpt' satisfies SculptedOrnamentName;
   ledges.userData.sculptFoliagePalette = BEDROCK_PALETTE;
   ledges.receiveShadow = true;
-  ledges.castShadow = true;
+  // Shallow bedrock ledges sit flush against the base of the 500-amah retaining walls; skip shadow-map cost (~130k tris/pass).
+  ledges.castShadow = false;
   group.add(ledges);
   platform.push(ledges);
 
@@ -2732,7 +2738,7 @@ export function buildJerusalemTerrain(
   // `scatter` keeps every one of them off Har HaBayis at 48 and 57.6 cm, the Herodian enclosure (`inMountExclusion`),
   // the approaches and `keepClear` (CONSTITUTION.md Art. III §3; no planting by the Mikdash, Devarim 16:21).
   const gnarled1 = oliveGeometry(1);
-  scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.2], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
+  scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.10], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
     grove, olive, 0.25, detailNear);
   const slopeAt = (x: number, z: number): [number, number] => {
     const e = 2.5;
@@ -2770,7 +2776,7 @@ export function buildJerusalemTerrain(
     o.position.y = foot + 0.5 * sy - scarpSink;
     c.setScalar(0.86 + rand() * 0.24);
   };
-  karstScarps = scatter('karst-scarps', 200, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.3], [scarpGeometry(-1), 0.55]], 380, 155, 950,
+  karstScarps = scatter('karst-scarps', 200, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.14], [scarpGeometry(-1), 0.55]], 380, 155, 950,
     (x, z) => (gradeAt(x, z) > 0.35 ? 0.9 : 0), scarp, scarpSink, detailOpaque, seatLowest);
   // Talus collects at the foot of moderate to steep slopes.
   const scree = (o: THREE.Object3D, c: THREE.Color) => {
@@ -2780,7 +2786,7 @@ export function buildJerusalemTerrain(
     o.rotation.z = (rand() - 0.5) * 0.3;
     c.setScalar(0.88 + rand() * 0.22);
   };
-  talusScree = scatter('talus-scree', 150, [[rockGeometry(1), 0], [rockGeometry(0), 0.2], [farRockGeometry(), 0.36]], 420, 150, 720,
+  talusScree = scatter('talus-scree', 150, [[rockGeometry(1), 0], [rockGeometry(0), 0.10], [farRockGeometry(), 0.36]], 420, 150, 720,
     (x, z) => {
       const g = gradeAt(x, z);
       return g >= 0.16 && g <= 0.38 ? 0.85 : g > 0.1 && g < 0.5 ? 0.12 : 0;
@@ -2794,7 +2800,7 @@ export function buildJerusalemTerrain(
     c.setRGB(k * (0.94 + rand() * 0.12), k, k * (0.9 + rand() * 0.14));
   };
   maquisScrub = scatter('maquis-scrub', 90, [
-    [shrubGeometry(1, maquisLow, maquisHigh), 0], [shrubGeometry(0, maquisLow, maquisHigh), 0.08], [speckGeometry(maquisLow, maquisHigh, 1), 0.4],
+    [shrubGeometry(1, maquisLow, maquisHigh), 0], [shrubGeometry(0, maquisLow, maquisHigh), 0.045], [speckGeometry(maquisLow, maquisHigh, 1), 0.4],
   ], 1050, 148, 420,
   (x, z) => (gradeAt(x, z) > 0.45 ? 0.05 : 0.2 + 0.7 * THREE.MathUtils.smoothstep(fbm(x * 0.021 + 17, z * 0.021 - 3, 3), 0.1, 0.45)),
   scrub, 0.08, detailNear, seatLowest);
@@ -2805,7 +2811,7 @@ export function buildJerusalemTerrain(
     c.setScalar(0.85 + rand() * 0.3);
   };
   terraceGrass = scatter('terrace-grass', 90, [
-    [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.06], [speckGeometry(grassLow, grassHigh, 1), 0.35],
+    [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.035], [speckGeometry(grassLow, grassHigh, 1), 0.35],
   ], 950, 148, 380,
   (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
   tussock, 0.04, detailNear, seatLowest);
@@ -2936,7 +2942,6 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'distant-figures-batch',
   'distant-era-figures-batch',
   'kohanim-contact-shadows',
-  'har-habayis-life',
   'body-shadow',
   'living-shadow-caster',
   'palm',
@@ -2980,7 +2985,9 @@ function isNonContactObject(object: THREE.Object3D): boolean {
   const { name } = object;
   if (!name) return false;
   if (NON_CONTACT_NAMES.has(name)) return true;
-  return name.startsWith('har-habayis-far:')
+  return name.startsWith('har-habayis: ')
+    || name === 'har-habayis-contact-shadows'
+    || name.startsWith('har-habayis-far:')
     || name.startsWith('har-habayis-tiny:')
     || name.startsWith('har-habayis target:')
     || name.startsWith('era-shadow')
@@ -4436,9 +4443,7 @@ export class TempleEngine {
   /** Whether the probe grid's box spans the world (as built) or is parked out of reach. See `placeRadiosityGrid`. */
   private radiosityGridLit = true;
   private lastRadiosityKey = '';
-  private readonly shUlam: THREE.SphericalHarmonics3;
-  private readonly shHeichal: THREE.SphericalHarmonics3;
-  private readonly shDevir: THREE.SphericalHarmonics3;
+  private readonly shByEra: Readonly<Record<TempleEraId, { readonly ulam: THREE.SphericalHarmonics3; readonly heichal: THREE.SphericalHarmonics3; readonly devir: THREE.SphericalHarmonics3 }>>;
   private readonly floraSwapper: SculptedAssetSwapper | null;
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
@@ -4693,10 +4698,20 @@ export class TempleEngine {
       }
       return sh;
     };
-    this.shUlam = shFromTuples(SANCTUARY_RADIOSITY_SH.ulam);
-    this.shHeichal = shFromTuples(SANCTUARY_RADIOSITY_SH.heichal);
-    this.shDevir = shFromTuples(SANCTUARY_RADIOSITY_SH.devir);
-    this.interiorRadiositySh = this.shHeichal.clone();
+    const shSetFromTuples = (set: SanctuaryRadiositySet) => ({
+      ulam: shFromTuples(set.ulam),
+      heichal: shFromTuples(set.heichal),
+      devir: shFromTuples(set.devir),
+    });
+    this.shByEra = {
+      mishkan: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.mishkan),
+      shiloh: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.shiloh),
+      bayis_rishon: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_rishon),
+      bayis_sheni_ezra: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni_ezra),
+      bayis_sheni: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni),
+      bayis_shlishi: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_shlishi),
+    };
+    this.interiorRadiositySh = this.shByEra.bayis_shlishi.heichal.clone();
     // Three.js r188 replaced LightProbe with LightProbeGrid / LightProbeGridWebGL backed by a 1x1x21 HalfFloat Data3DTexture atlas.
     this.interiorRadiosityAtlas = new THREE.Data3DTexture(new Uint16Array(21 * 4), 1, 1, 21);
     this.interiorRadiosityAtlas.format = THREE.RGBAFormat;
@@ -5427,22 +5442,24 @@ export class TempleEngine {
     const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
     const x = camX ?? this.eye.x;
     const ulamX = heichal.x + (heichal.x - devir.x);
-    let a = this.shHeichal;
-    let b = this.shHeichal;
+    const era = this.visibility.getEra();
+    const eraSh = this.shByEra[era] ?? this.shByEra.bayis_shlishi;
+    let a = eraSh.heichal;
+    let b = eraSh.heichal;
     let t = 0;
     let seg = 'h';
     if (x > heichal.x) {
-      a = this.shHeichal;
-      b = this.shUlam;
+      a = eraSh.heichal;
+      b = eraSh.ulam;
       t = THREE.MathUtils.clamp((x - heichal.x) / Math.max(1e-3, ulamX - heichal.x), 0, 1);
       seg = 'u';
     } else {
-      a = this.shHeichal;
-      b = this.shDevir;
+      a = eraSh.heichal;
+      b = eraSh.devir;
       t = THREE.MathUtils.clamp((heichal.x - x) / Math.max(1e-3, heichal.x - devir.x), 0, 1);
       seg = 'd';
     }
-    const key = `${seg}:${Math.round(t * 200)}`;
+    const key = `${era}:${seg}:${Math.round(t * 200)}`;
     if (key !== this.lastRadiosityKey) {
       this.lastRadiosityKey = key;
       const coeffs = this.interiorRadiositySh.coefficients;

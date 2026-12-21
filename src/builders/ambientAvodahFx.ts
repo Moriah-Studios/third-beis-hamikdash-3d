@@ -163,8 +163,8 @@ export function createLampGlows([x, y, z]: Amos) {
     MENORAH.lamps.forEach((lamp, i) => {
       const inward = Math.sign(3 - i);
       const flicker = .92 + .08 * Math.sin(time * 8 + i * 4);
-      put(i, x - (inward ? 0 : .18), y + MENORAH.height + .22,
-        z + lamp[2] - MENORAH.position[2] + inward * .18, 1.24, 1.52, flicker);
+      put(i, x - (inward ? 0 : MENORAH.wickOut), y + MENORAH.height + MENORAH.wickY + 0.04,
+        z + lamp[2] - MENORAH.position[2] + inward * MENORAH.wickOut, 0.95, 1.20, flicker);
     });
   });
 }

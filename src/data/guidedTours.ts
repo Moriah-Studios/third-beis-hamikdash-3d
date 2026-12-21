@@ -101,7 +101,7 @@ function service(id: SequenceId, stage: string, ...later: readonly (readonly [nu
 const OVER_THE_SOUTH_WALL: EraCamera = { pos: [150, 120, 330], target: [70, 4, 40], fov: 52 };
 
 /** Inside the Heichal of Bayis Shlishi. Pulled back and widened so the Kohen's head clears the top bar and the base clears the tour bar. */
-const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-105.0, 13.7, 3.3], target: [-99, 12.1, 7.5], fov: 55 };
+const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-105.0, 13.7, 2.3], target: [-99, 12.1, 6.5], fov: 55 };
 
 /** Wide view inside the Devir of Bayis Shlishi (east wall x = -114, south wall z = +10) so both 10-amah Cheruvim heads clear the top bar and the Aron poles clear the tour bar. */
 const ARON_IN_DEVIR: EraCamera = { pos: [-114.6, 14.3, 9.0], target: [-124, 14.6, 0], fov: 72 };

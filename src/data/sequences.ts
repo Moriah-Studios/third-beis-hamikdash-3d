@@ -304,7 +304,7 @@ const tentPlaces: Record<RitePlace, PriestSpot> = {
   // Beside the altar on the east (Vayikra 1:16), by the foot of the ramp.
   ashes: standing(mishkan.altar[0] + 2.9, 0.04, 8.6, east),
   lamb: standing(mishkan.altar[0] - 0.6, 0.04, -7.6),
-  lamps: standing(mishkan.vesselsX - 0.8, 0.04, 1.4, 0),
+  lamps: standing(mishkan.vesselsX - 1.3, 0.04, 0.35, 0),
   ketores: standing(mishkan.incenseX + 0.6, 0.04, 1.9, 0),
   // Clear of the staves of the altar.
   wine: standing(mishkan.altar[0] - 5, 0.04, 5.2, bearing.southWest),
@@ -332,7 +332,7 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   // The morning lamb at the north-western rings and that of the afternoon at the north-eastern ones. Tamid 4:1.
   lamb: standing(second.altar[0] - 9.6, kohanim + 0.04, -23.5),
   lambLate: standing(second.altar[0] + 9.6, kohanim + 0.04, -23.5),
-  lamps: standing(-98.3, ulam + 0.08, 5.1, 0),
+  lamps: standing(-98.3, ulam + 0.08, 4.4, 0),
   ketores: standing(secondTempleSpots.default_heichal.pos[0] - 1.1, ulam + 0.08, 2, 0),
   wine: standing(second.altar[0] - 11.9, second.altarTopY, 11.9, bearing.southWest),
   watch: standing(-38, kohanim + 0.04, -31, bearing.northWest),
@@ -357,7 +357,7 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   shiloh: {
     ...tentPlaces,
     pan: standing(mishkan.aron[0] + 1.75, 0.06),
-    lamps: standing(mishkan.vesselsX - 0.8, 0.06, 1.4, 0),
+    lamps: standing(mishkan.vesselsX - 1.3, 0.06, 0.35, 0),
     ketores: standing(mishkan.incenseX + 0.6, 0.06, 1.9, 0),
     kindling: standing(-105.6, 0.06, 1.6, -1.9),
   },
@@ -369,7 +369,7 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     blood: standing(-111.4, 0.08, 1.2, 0),
     ashes: standing(first.altar[0] + 5.7, 0.06, 31, east),
     lamb: standing(first.altar[0], 0.06, -19.6),
-    lamps: standing(first.vesselsX - 0.5, 0.08, 2.4, 0),
+    lamps: standing(first.vesselsX - 0.5, 0.08, 1.4, 0),
     ketores: standing(first.incenseX + 0.4, 0.08, 2, 0),
     wine: standing(first.altar[0] - 15.8, 0.06, 15.8, bearing.southWest),
     watch: standing(-36, 0.06, -34, bearing.northWest),
@@ -404,7 +404,7 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     ashes: standing(9.4, 4, 36, east),
     lamb: standing(-9.6, 4, -23.5),
     lambLate: standing(9.6, 4, -23.5),
-    lamps: standing(-100.1, 10.08, 5.5, 0),
+    lamps: standing(-100.1, 10.08, 4.6, 0),
     ketores: standing(gadol.position[0] - 1.1, 10.08, 2, 0),
     wine: standing(-11.9, MIZBEACH_HAOLAH.topY, 11.9, bearing.southWest),
     watch: standing(-25, 4, -28, bearing.northWest),
@@ -535,7 +535,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   const third = era === 'bayis_shlishi'
   const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
   const [hx, hy] = priestSpots[era].default_heichal.pos
-  const [mx, mz] = tent ? [mishkan.vesselsX, 2.9] : sheni || third ? [-100, 7.5] : [first.vesselsX, first.vesselsZ]
+  const [mx, mz] = tent ? [mishkan.vesselsX, mishkan.menorahZ] : sheni || third ? [-100, second.menorahZ] : [first.vesselsX, first.menorahZ]
   const [kx, , kz] = mishkan.kiyor
   const lampsY = hy + (tent ? 1.9 : 1.3)
   return {

@@ -45,7 +45,7 @@ export const PARITY_VIEWS = {
   shulchan: {
     label: 'Shulchan & Lechem HaPanim (gilded interior + hero vessel)',
     time: 57,
-    camera: [[-44.63, 5.82, -2.12], [-47.52, 5.24, -3.28], 49],
+    camera: [[-44.63, 5.82, -1.88], [-47.52, 5.24, -3.04], 49],
   },
   devir: {
     label: 'Kodesh HaKodashim (Devir probe + Aron/Keruvim)',

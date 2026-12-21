@@ -547,6 +547,7 @@ const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   'Choshen stones': 'choshen_mishpat',
   'Choshen weave': 'choshen_mishpat',
   'Choshen settings': 'choshen_mishpat',
+  'Choshen Urim parchment': 'choshen_mishpat',
   Tzitz: 'tzitz',
   'Tzitz rim': 'tzitz',
   'Tzitz ribbons': 'tzitz',
@@ -613,7 +614,7 @@ const FIGURE_SOURCES: Partial<Readonly<Record<Activity, string>>> = {
   gate_guard: 'avodah_guards',
 };
 
-const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Ephod back vest|Avnet knot|Paamonim|Rimonim|Techeiles cords|Meil armhole|Meil binding)/;
+const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Ephod back vest|Avnet knot|Paamonim|Rimonim|Techeiles cords|Meil armhole|Meil binding|Kinor strings)/;
 
 // ---------------------------------------------------------------------------
 // The head
@@ -3111,6 +3112,8 @@ interface Regalia {
   ephodBackVest: Sculpt;
   /** Embroidered border and back of the Choshen. */
   choshen: Sculpt;
+  /** Warm cream-parchment & gold-trimmed Urim v'Tumim scroll edge peeking from the Choshen fold (zero Divine-Name glyphs). */
+  choshenPouch: Sculpt;
   /** Its field between the stones, "like the work of the Ephod". Shmos 28:15. */
   field: Sculpt;
   /** Ra'avad continuous unsplit Me'il. */
@@ -3135,6 +3138,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   const ephod = new Sculpt(3);
   const ephodBackVest = new Sculpt(3);
   const choshen = new Sculpt(3);
+  const choshenPouch = new Sculpt(3);
   const field = new Sculpt(3);
   const techeiles = new Sculpt(3);
   const techeilesSplit = new Sculpt(3);
@@ -3524,8 +3528,78 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     setStone(gems, index, basis, STONE_HALF, GIRDLE, detail);
     goldHouse(settings, basis, STONE_HALF, detail);
   });
-  for (const part of [gold, binding, settings, gems, shoham, ephod, ephodBackVest, choshen, field, techeiles, techeilesSplit, wool]) part.cling();
-  return { gold, binding, bells72, bells72Inside, rimonim72, bells36, bells36Inside, rimonim36, settings, gems, shoham, ephod, ephodBackVest, choshen, field, techeiles, techeilesSplit, wool };
+  // Urim v'Tumim parchment scroll peeking cleanly from the right/top fold of the double-square Choshen (Shemos 28:30; Rashi).
+  // Strictly blank warm cream parchment with gold-trimmed scroll border — zero Divine-Name glyphs written.
+  if (tier < 3) {
+    const pouchCols = by(detail, 8, 6, 4, 2);
+    const pouchRows = by(detail, 8, 6, 4, 2);
+    const x0 = 0.22 * CHOSHEN_SIZE;
+    const x1 = 0.565 * CHOSHEN_SIZE;
+    const y0 = CHOSHEN_Y - 0.16 * CHOSHEN_SIZE;
+    const y1 = CHOSHEN_Y + 0.555 * CHOSHEN_SIZE;
+    const liftFront = -0.0032;
+    const liftBack = -0.0068;
+    const cream = (u: number, v: number): RGB => {
+      // Gently warmer/shaded deeper inside the Choshen fold, brighter cream parchment along the peeking right/top edge.
+      const edge = smoothstep(Math.max(u, v), 0.35, 0.92);
+      return [lerp(0.84, 0.97, edge), lerp(0.75, 0.91, edge), lerp(0.56, 0.74, edge)];
+    };
+    const goldTrim: RGB = [0.92, 0.76, 0.34];
+    choshenPouch.grid(pouchRows, pouchCols, (i, j, v) => {
+      const u = j / pouchCols;
+      const t = i / pouchRows;
+      const x = lerp(x0, x1, u);
+      const y = lerp(y0, y1, t);
+      onChoshen(x, y, liftFront, p);
+      v.x = p.x; v.y = p.y; v.z = p.z; v.u = u; v.v = t;
+      const c = cream(u, t);
+      v.r = c[0]; v.g = c[1]; v.b = c[2];
+    }, { outward: v3(0, 0, 1) });
+    choshenPouch.grid(pouchRows, pouchCols, (i, j, v) => {
+      const u = j / pouchCols;
+      const t = i / pouchRows;
+      const x = lerp(x0, x1, u);
+      const y = lerp(y0, y1, t);
+      onChoshen(x, y, liftBack, p);
+      v.x = p.x; v.y = p.y; v.z = p.z; v.u = u; v.v = t;
+      const c = cream(u, t);
+      v.r = c[0] * 0.86; v.g = c[1] * 0.86; v.b = c[2] * 0.86;
+    }, { outward: v3(0, 0, -1) });
+    const rollSteps = by(detail, 10, 6, 4, 2);
+    const rollSides = by(detail, 8, 6, 4, 3);
+    // Rolled parchment scroll edge along the right peeking margin and top fold edge.
+    choshenPouch.tube(
+      Array.from({ length: rollSteps + 1 }, (_, k) =>
+        onChoshen(x1, lerp(y0, y1, k / rollSteps), (liftFront + liftBack) * 0.5, new THREE.Vector3())),
+      () => 0.0046,
+      rollSides,
+      { domeStart: true, domeEnd: true, color: () => [0.95, 0.88, 0.68] },
+    );
+    choshenPouch.tube(
+      Array.from({ length: rollSteps + 1 }, (_, k) =>
+        onChoshen(lerp(x0, x1, k / rollSteps), y1, (liftFront + liftBack) * 0.5, new THREE.Vector3())),
+      () => 0.0038,
+      rollSides,
+      { domeStart: true, domeEnd: true, color: () => [0.96, 0.89, 0.70] },
+    );
+    // Gold-trimmed scroll border strips along the emerging parchment rim (no glyphs).
+    choshenPouch.tube(
+      Array.from({ length: rollSteps + 1 }, (_, k) =>
+        onChoshen(x1 - 0.008, lerp(y0 + 0.006, y1 - 0.006, k / rollSteps), liftFront + 0.0012, new THREE.Vector3())),
+      () => 0.0016,
+      4,
+      { domeStart: true, domeEnd: true, color: () => goldTrim },
+    );
+    choshenPouch.tube(
+      Array.from({ length: rollSteps + 1 }, (_, k) =>
+        onChoshen(lerp(x0 + 0.006, x1 - 0.006, k / rollSteps), y1 - 0.007, liftFront + 0.0012, new THREE.Vector3())),
+      () => 0.0016,
+      4,
+      { domeStart: true, domeEnd: true, color: () => goldTrim },
+    );
+  }
+  for (const part of [gold, binding, settings, gems, shoham, ephod, ephodBackVest, choshen, choshenPouch, field, techeiles, techeilesSplit, wool]) part.cling();
+  return { gold, binding, bells72, bells72Inside, rimonim72, bells36, bells36Inside, rimonim36, settings, gems, shoham, ephod, ephodBackVest, choshen, choshenPouch, field, techeiles, techeilesSplit, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -4033,8 +4107,27 @@ interface HarpShape { height: number; half: number; strings: number; box: number
 const KINOR: HarpShape = { height: 0.56, half: 0.17, strings: 10, box: 0.115 };
 const NEVEL: HarpShape = { height: 0.7, half: 0.195, strings: 12, box: 0.165 };
 
+/** Build `count` taut strings and tuning pegs for a lyre/Kinnor into `target` (`matte` FrontSide sculpt). */
+function buildHarpStrings(target: Sculpt, detail: Detail, shape: HarpShape, m: THREE.Matrix4, count: number, spread = 0.68): void {
+  if (detail.tier >= 3) return;
+  const { height, half, box } = shape;
+  const at = (x: number, y: number, z: number): V3 => v3(x, y, z).applyMatrix4(m);
+  const yokeY = height * 0.885;
+  const bridgeY = box * 0.52;
+  const pegGold: RGB = [0.90, 0.75, 0.34];
+  for (let k = 0; k < count; k++) {
+    const x = (k / (count - 1)) * 2 - 1;
+    const top = at(x * half * spread, yokeY + x * 0.006, 0.012);
+    target.tube([top, at(x * half * 0.52, bridgeY, 0.0245)], () => 0.0009, 3, { color: () => [0.85, 0.76, 0.52] });
+    if (detail.tier < 2) {
+      const pegTop = at(x * half * spread, yokeY + x * 0.006 + 0.017, 0.004);
+      target.tube([pegTop, at(x * half * spread, yokeY + x * 0.006 - 0.004, 0.008)], () => 0.0023, 4, { domeStart: true, color: () => pegGold });
+    }
+  }
+}
+
 /** A lyre in its own plane: base at the origin, strings in X–Y, front towards +Z. */
-function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
+function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4, skipStrings = false): void {
   const gold = kit.of('gold');
   const wood = kit.of('wood');
   const { height, half, strings, box } = shape;
@@ -4097,7 +4190,7 @@ function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
   );
   const bridgeY = box * 0.52;
   gold.tube([at(-half * 0.56, bridgeY, 0.021), at(half * 0.56, bridgeY, 0.021)], () => 0.0042, kit.wire, { domeStart: true, domeEnd: true });
-  if (kit.detail.tier < 3) for (let k = 0; k < strings; k++) {
+  if (!skipStrings && kit.detail.tier < 3) for (let k = 0; k < strings; k++) {
     const x = (k / (strings - 1)) * 2 - 1;
     const top = at(x * half * 0.68, yokeY + x * 0.006, 0.012);
     kit.of('matte').tube([top, at(x * half * 0.5, bridgeY, 0.0245)], () => 0.0009, 3, { color: () => [0.82, 0.74, 0.55] });
@@ -4382,7 +4475,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
         body: { lean: 0.02 }, headPitch: 0.14, feet: STANCE, joint: false, carrier: 'body',
         right: { at: at(-shape.half * 0.74, shape.height * 0.5, 0.062), forward: v3(0.93, 0.16, -0.12), thumb: v3(-0.1, 0.95, 0.2), hand: 'pluck', pole: v3(-0.8, -0.6, -0.1) },
         left: { at: at(shape.half * 0.91, armY, 0.002), forward: v3(-0.45, 0.18, 0.86), thumb: v3(0.05, 1, 0), hand: 'grip', pole: v3(0.7, -0.6, -0.4), shaft: 0.0102 },
-        props: { name: shape === NEVEL ? 'Nevel' : 'Kinor', build: (kit) => harp(kit, shape, m) },
+        props: { name: shape === NEVEL ? 'Nevel' : 'Kinor', build: (kit) => harp(kit, shape, m, shape === KINOR) },
       };
     }
     case 'birchas_kohanim': {
@@ -5184,8 +5277,15 @@ export type MeilBellsPlacementOption = 'between_pomegranates' | 'inside_pomegran
 export type TzitzLinesOption = 'one_line' | 'two_lines';
 export type TzitzCordsOption = 'three_cords' | 'two_cords';
 export type ChoshenUrimModeOption = 'rambam_yah_bulging' | 'rashi_yeshurun_glow';
+export type ChoshenPouchOption = 'closed_breastplate' | 'urim_parchment_peek';
+export type KinnorStringsOption = 'seven_strings_temple' | 'eight_strings_mashiach' | 'ten_strings_asor';
 export type EphodSilhouetteOption = 'rashi_apron' | 'rambam_back_vest';
 export type MachtahGoldHueOption = 'zahav_yarok_daily' | 'zahav_parvayim_yk';
+export type BirchasKohanimHeightOption = 'rambam_below_tzitz' | 'r_yehudah_above_tzitz';
+export type TerumasHaDeshenGarmentsOption = 'four_bigdei_kehunah' | 'two_worn_linen';
+export type BigdeiLavanGradeOption = 'r_meir_pelusin_12' | 'chachamim_18_maneh';
+export type ChalilPlayersOption = 'r_yose_yisraelim' | 'r_meir_avdei_kohanim' | 'r_chanina_leviim';
+export type IkkarShirahOption = 'bapeh_vocal_primary' | 'bichli_instrumental_primary';
 
 export interface GarmentShittahOptions {
   kohenHedyotAvnet?: AvnetOption;
@@ -5196,8 +5296,15 @@ export interface GarmentShittahOptions {
   tzitzLines?: TzitzLinesOption;
   tzitzCords?: TzitzCordsOption;
   choshenUrimMode?: ChoshenUrimModeOption;
+  choshenPouchCutaway?: ChoshenPouchOption;
+  kinnorStringsEra?: KinnorStringsOption;
   ephodSilhouette?: EphodSilhouetteOption;
   machtahGoldHue?: MachtahGoldHueOption;
+  birchasKohanimHeight?: BirchasKohanimHeightOption;
+  terumasHaDeshenGarments?: TerumasHaDeshenGarmentsOption;
+  bigdeiLavanGrade?: BigdeiLavanGradeOption;
+  chalilPlayersIdentity?: ChalilPlayersOption;
+  ikkarShirahFocus?: IkkarShirahOption;
 }
 
 export type KohanimDressOptions = GarmentShittahOptions;
@@ -5210,6 +5317,7 @@ export interface KohenGadolShittahOptions extends GarmentShittahOptions {
 function applyGarmentMaterialShittah(
   mats: {
     techeiles?: THREE.Material;
+    lavan?: THREE.Material;
     ephod?: THREE.Material;
     wool?: THREE.Material;
     choshen?: THREE.Material;
@@ -5279,6 +5387,18 @@ function applyGarmentMaterialShittah(
       mats.machtahGold.roughness = 0.26;
     }
   }
+  if (opts.bigdeiLavanGrade && mats.lavan instanceof THREE.MeshStandardMaterial) {
+    if (opts.bigdeiLavanGrade === 'r_meir_pelusin_12') {
+      mats.lavan.color.setHex(0xf2efe6);
+      mats.lavan.roughness = 0.78;
+      if (mats.lavan instanceof THREE.MeshPhysicalMaterial) mats.lavan.sheen = 0.42;
+    } else {
+      mats.lavan.color.setHex(0xfcfbf7);
+      mats.lavan.roughness = 0.58;
+      if (mats.lavan instanceof THREE.MeshPhysicalMaterial) mats.lavan.sheen = 0.62;
+    }
+    mats.lavan.needsUpdate = true;
+  }
 }
 
 /**
@@ -5319,10 +5439,29 @@ export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShi
     if (opts.ephodSilhouette && obj.name === 'Ephod back vest') {
       obj.visible = opts.ephodSilhouette === 'rambam_back_vest';
     }
+    if (opts.choshenPouchCutaway && obj.name === 'Choshen Urim parchment') {
+      obj.visible = opts.choshenPouchCutaway === 'urim_parchment_peek';
+    }
+    if (opts.kinnorStringsEra) {
+      if (obj.name === 'Kinor strings 7') obj.visible = opts.kinnorStringsEra === 'seven_strings_temple';
+      else if (obj.name === 'Kinor strings 8') obj.visible = opts.kinnorStringsEra === 'eight_strings_mashiach';
+      else if (obj.name === 'Kinor strings 10') obj.visible = opts.kinnorStringsEra === 'ten_strings_asor';
+    }
     if (avnetMode && mats?.avnet && mats?.lavan && obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
       obj.material = avnetMode === 'rashi_linen' ? mats.lavan : mats.avnet;
     }
   });
+  const birchasHeight = opts.birchasKohanimHeight ?? (root.userData.birchasKohanimHeight as BirchasKohanimHeightOption | undefined) ?? 'rambam_below_tzitz';
+  root.userData.birchasKohanimHeight = birchasHeight;
+  if (opts.terumasHaDeshenGarments) root.userData.terumasHaDeshenGarments = opts.terumasHaDeshenGarments;
+  if (opts.bigdeiLavanGrade) root.userData.bigdeiLavanGrade = opts.bigdeiLavanGrade;
+  const motion = figureMotions.get(root);
+  if (motion) {
+    motion.birchasKohanimHeight = birchasHeight;
+    if (motion.activity === 'birchas_kohanim' || motion.activity === 'prayer') {
+      animate(motion, motion.lastT);
+    }
+  }
   if (mats) applyGarmentMaterialShittah(mats, opts);
 }
 
@@ -5816,7 +5955,17 @@ class FigureWorkshop {
             ? '|tzitz-crown'
             : piece.name === 'Ephod back vest'
               ? '|ephod-vest'
-              : '';
+              : piece.name === 'Choshen Urim parchment'
+                ? '|choshen-pouch'
+                : piece.name === 'Kinor strings 7'
+                  ? '|kinnor-7'
+                  : piece.name === 'Kinor strings 8'
+                    ? '|kinnor-8'
+                    : piece.name === 'Kinor strings 10'
+                      ? '|kinnor-10'
+                      : piece.name === 'Migbaas' && station.activity === 'altar_fire'
+                        ? '|migbaas'
+                        : '';
         const set = `${piece.hem ?? ''}|${piece.material}${sub}`;
         const list = sets.get(set);
         if (list) list.push(piece); else sets.set(set, [piece]);
@@ -5852,7 +6001,13 @@ class FigureWorkshop {
     const add = ({ material, name, geometry, hem }: GarmentMesh): void => {
       const m = material === 'distant' ? this.distant : material === 'shadow' ? this.caster : this.material(material, look);
       const mesh = new FigureMesh(name, geometry, m, skeleton);
-      if (name === 'Paamonim inside' || name === 'Ephod back vest') mesh.visible = false;
+      if (
+        name === 'Paamonim inside'
+        || name === 'Ephod back vest'
+        || name === 'Choshen Urim parchment'
+        || name === 'Kinor strings 8'
+        || name === 'Kinor strings 10'
+      ) mesh.visible = false;
       // The leather box and straps share one material batch at every detailed LOD.
       if (material === 'tefillinLeather') {
         mesh.userData.isKohenGadolTefillin = true;
@@ -6035,6 +6190,9 @@ class Sculptor {
         add('body', 'Ephod back vest', part('ephodBackVest'), 'ephod');
       }
       add('body', 'Choshen', part('choshen'), 'choshen');
+      if (tier < 3) {
+        add('body', 'Choshen Urim parchment', part('choshenPouch'), 'matte');
+      }
       add('body', 'Choshen weave', part('field'), 'ephod');
       add('body', 'Choshen stones', part('gems'), 'gem');
       add('body', 'Choshen settings', part('settings'), 'gold');
@@ -6180,6 +6338,16 @@ class Sculptor {
       }
     };
     if (spec.props) carry(spec.props.name, spec.carrier, spec.props.build);
+    if (spec.props?.name === 'Kinor' && tier < 3) {
+      const kinorMatrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.1, 0.16, -0.12)).setPosition(0.045, 0.88, 0.215);
+      for (const [count, spread] of [[7, 0.66], [8, 0.72], [10, 0.80]] as const) {
+        add('trunk', `Kinor strings ${count}`, this.make(`prop|Kinor-strings-${count}|${id}`, () => {
+          const s = new Sculpt();
+          buildHarpStrings(s, detail, KINOR, kinorMatrix, count, spread);
+          return s.build();
+        }), 'matte', { source: ACTIVITY_SOURCES[activity] });
+      }
+    }
     if (spec.second) carry(spec.second.name, spec.second.carrier, spec.second.build);
 
     return pieces;
@@ -6389,6 +6557,7 @@ export const plainSleeve = (t: number): number => sleeveRadius(t);
 // ---------------------------------------------------------------------------
 
 interface Figure {
+  readonly garment: Garb;
   readonly activity: Pose;
   readonly variant: number;
   readonly skeleton: Skeleton;
@@ -6401,7 +6570,13 @@ interface Figure {
   readonly blinkSeed: number;
   /** How far his head has turned to a viewer. All zero until `trackViewer` has a viewer for him. */
   readonly track: { yaw: number; pitch: number; weight: number; t: number };
+  /** Kohen Gadol Birchas Kohanim hand elevation (Sotah 38a: Rambam below/at Tzitz vs. R' Yehudah above Tzitz). */
+  birchasKohanimHeight: BirchasKohanimHeightOption;
+  /** Most recent animation timestamp so live Shittah switches re-pose immediately. */
+  lastT: number;
 }
+
+const figureMotions = new WeakMap<THREE.Object3D, Figure>();
 
 /** Sum of two slow waves. It never repeats obviously and stays inside −1..1. */
 const drift = (t: number, rate: number, phase: number): number =>
@@ -6481,8 +6656,8 @@ const CLIMB_PACE = 0.5;
 const LAMPS = [2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0, 1] as const;
 const LAMP_SECONDS = 4;
 const lampAt = (n: number): number => LAMPS[euclideanModulo(n, LAMPS.length)]!;
-/** Where he stands to reach a lamp. They are 0.288 m apart. Most of the way he steps, and the rest he reaches. */
-const standFor = (lamp: number): number => -0.56 + 0.1967 * lamp;
+/** Where he stands to reach a lamp. They are 0.144 m apart (0.3 amah, 12-tefach span). Both feet stay on the 2-amah Even HaMa’alos top step. */
+const standFor = (lamp: number): number => -0.24 + 0.08 * lamp;
 
 // He lifts the pan, holds it over the golden altar and empties the live coals on it, spreads them with the pan, steps back, and bows. Tamid 6:2–3.
 const KETORES_BOW: Track = [0, 0, 1.4, 0, 3.6, -0.05, 5.2, -0.05, 7.4, 0.25, 11.4, 0.25, 13.2, 0, 15.2, 0.3, 16.8, 0.3, 19, 0, 20, 0];
@@ -6568,6 +6743,7 @@ function sidestep(from: number, to: number, share: number): void {
 
 /** Set one figure for one moment. A pure function of `t`. */
 function animate(f: Figure, t: number): void {
+  f.lastT = t;
   const p = f.phase;
   const m = Object.assign(move, still);
   // He draws a breath faster than he lets it go (0.24-0.30 Hz, deterministic phase-staggered rate per figure).
@@ -6612,7 +6788,7 @@ function animate(f: Figure, t: number): void {
       const step = clamp(g / 1.3, 0, 1);
       sidestep(standFor(before), standFor(next), step);
       const lamp = lerp(before, next, smoothstep(step, 0, 1));
-      const reach = 0.1756 * lamp - 0.08;
+      const reach = 0.1231 * lamp + 0.1346;
       // He trims the wick with small strokes, lifts the tongs away, and then pours oil from the jug.
       const away = Math.max(1 - smoothstep(g, 0.5, 1.3), smoothstep(g, 2.2, 2.6) * (1 - 0.45 * smoothstep(g, 3.2, 3.8)));
       const trim = smoothstep(g, 1.2, 1.4) * (1 - smoothstep(g, 2.1, 2.3));
@@ -6805,9 +6981,12 @@ function animate(f: Figure, t: number): void {
     }
     case 'prayer': {
       const raise = play(PRAYER_ARMS, t) + 0.03 * drift(t, 0.9, p);
+      const aboveTzitz = (f.garment === 'kohen_gadol' || f.garment === 'kohen_gadol_lavan')
+        && f.birchasKohanimHeight === 'r_yehudah_above_tzitz';
       m.bow = play(PRAYER_BOW, t);
       m.pitch += play(PRAYER_HEAD, t);
-      m.rightX = m.leftX = raise;
+      m.rightX = m.leftX = raise - (aboveTzitz ? 0.34 : 0);
+      if (aboveTzitz) m.lift += 0.03;
       m.rightY = -0.45 * Math.max(0, -raise);
       m.leftY = -m.rightY;
       m.yaw *= 0.3;
@@ -6851,13 +7030,17 @@ function animate(f: Figure, t: number): void {
     }
     case 'birchas_kohanim': {
       // They move as one. The hands stay above the head until they bow.
+      // For the Kohen Gadol (Sotah 38a), R' Yehudah raises hands +0.34 rad higher above the Tzitz vs. Rambam at Tzitz level.
       const bow = play(BLESSING_BOW, t);
       const sway = Math.sin(t * 0.97) * (1 - bow * 5);
+      const aboveTzitz = (f.garment === 'kohen_gadol' || f.garment === 'kohen_gadol_lavan')
+        && f.birchasKohanimHeight === 'r_yehudah_above_tzitz';
       m.side = 0.075 * sway;
       m.tilt = 0.022 * sway;
       m.twist = -0.12 * sway;
       m.bow = bow;
-      m.rightX = m.leftX = -0.6 * bow + 0.03 * drift(t, 0.9, 1);
+      m.rightX = m.leftX = -0.6 * bow + 0.03 * drift(t, 0.9, 1) - (aboveTzitz ? 0.34 : 0);
+      if (aboveTzitz) m.lift += 0.03;
       m.rightY = -0.06 + 0.05 * Math.sin(t * 1.94);
       m.leftY = -m.rightY;
       m.pitch += 0.4 * bow;
@@ -7175,9 +7358,12 @@ function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: L
   figure.add(lod, skeleton.root);
   const spec = poseFor(role.activity, role.garment, variant);
   const motion: Figure = {
-    activity: role.activity, variant, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint, scale: height / MODEL_HEIGHT,
+    garment: role.garment, activity: role.activity, variant, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint, scale: height / MODEL_HEIGHT,
     blinkSeed, track: { yaw: 0, pitch: 0, weight: 0, t: -Infinity },
+    birchasKohanimHeight: 'rambam_below_tzitz',
+    lastT: 0,
   };
+  figureMotions.set(figure, motion);
   return { figure, motion, lod, role, variant, look, shadow, finest: FAR.tier };
 }
 
@@ -7258,8 +7444,15 @@ export function createKohenGadolFigure(
     tzitzLines?: TzitzLinesOption;
     tzitzCords?: TzitzCordsOption;
     choshenUrimMode?: ChoshenUrimModeOption;
+    choshenPouchCutaway?: ChoshenPouchOption;
+    kinnorStringsEra?: KinnorStringsOption;
     ephodSilhouette?: EphodSilhouetteOption;
     machtahGoldHue?: MachtahGoldHueOption;
+    birchasKohanimHeight?: BirchasKohanimHeightOption;
+    terumasHaDeshenGarments?: TerumasHaDeshenGarmentsOption;
+    bigdeiLavanGrade?: BigdeiLavanGradeOption;
+    chalilPlayersIdentity?: ChalilPlayersOption;
+    ikkarShirahFocus?: IkkarShirahOption;
   },
 ): BuiltKohanim {
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
@@ -7294,14 +7487,22 @@ export function createKohenGadolFigure(
     tzitzLines: options?.tzitzLines,
     tzitzCords: options?.tzitzCords ?? 'three_cords',
     choshenUrimMode: options?.choshenUrimMode,
+    choshenPouchCutaway: options?.choshenPouchCutaway ?? 'closed_breastplate',
+    kinnorStringsEra: options?.kinnorStringsEra,
     ephodSilhouette: options?.ephodSilhouette ?? 'rashi_apron',
     machtahGoldHue: options?.machtahGoldHue ?? 'zahav_yarok_daily',
+    birchasKohanimHeight: options?.birchasKohanimHeight ?? 'rambam_below_tzitz',
+    terumasHaDeshenGarments: options?.terumasHaDeshenGarments,
+    bigdeiLavanGrade: options?.bigdeiLavanGrade,
+    chalilPlayersIdentity: options?.chalilPlayersIdentity,
+    ikkarShirahFocus: options?.ikkarShirahFocus,
   };
   tagSource(figure, 'kohen_gadol');
   figure.userData.station = 'gadol';
   figure.userData.activity = pose;
   figure.userData.garment = garment;
   figure.userData.personKey = 'kohen:gadol';
+  figure.userData.birchasKohanimHeight = shittahOpts.birchasKohanimHeight;
   const allCached = workshop.has(workshop.key(role, variant, look, HERO))
     && workshop.has(workshop.key(role, variant, look, NEAR))
     && workshop.has(workshop.key(role, variant, look, MID));
@@ -7365,6 +7566,7 @@ export function createKohenGadolFigure(
   const update = (elapsed: number): void => animate(motion, elapsed);
   const dispose = (): void => {
     disposed = true;
+    figureMotions.delete(figure);
     asyncWorker?.terminate();
     asyncWorker = undefined;
   };
@@ -7428,6 +7630,7 @@ function trackViewer(station: StationFigure, t: number, viewer: V3 | undefined):
 }
 
 interface StationCast extends BuiltKohanim {
+  readonly userData?: Record<string, unknown>;
   /** `tier` is the detail level just installed (0 = HERO, 1 = NEAR, ...). One-argument callers stay valid. */
   onHydrated?: (figure: THREE.Group, tier?: number) => void;
   createWorker?: () => Worker;
@@ -7498,9 +7701,17 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     figures.push(built);
     const { figure } = built;
     figure.name = station.id;
-    figure.userData = { station: station.id, activity: station.activity, garment: station.garment, personKey: `kohen:${station.id}` };
+    figure.userData = {
+      station: station.id,
+      activity: station.activity,
+      garment: station.garment,
+      personKey: `kohen:${station.id}`,
+      birchasKohanimHeight: 'rambam_below_tzitz',
+      terumasHaDeshenGarments: 'four_bigdei_kehunah',
+    };
     tagSource(figure, gadol ? 'kohen_gadol' : FIGURE_SOURCES[station.activity] ?? (station.garment === 'levi' ? 'leviim_choir' : 'kohen_hedyot'));
     figure.position.set(...meters(station.position));
+    figure.userData.basePosition = figure.position.clone();
     figure.rotation.y = station.facing;
     if (station.activity === 'ascending_ramp') {
       // RampRound's +Z is uphill (north on South Ramp, west on East Ramp) and +X is left (west on South Ramp).
@@ -8039,6 +8250,36 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     }
   };
 
+  const cloneLeviAccentMat = (base: THREE.Material, name: string): THREE.MeshPhysicalMaterial => {
+    const copy = base.clone() as THREE.MeshPhysicalMaterial;
+    copy.name = name;
+    copy.onBeforeCompile = base.onBeforeCompile;
+    copy.customProgramCacheKey = base.customProgramCacheKey;
+    return copy;
+  };
+  const chalilLinen = cloneLeviAccentMat(wardrobe.leviLinen, 'chalil-robe');
+  const chalilSash = cloneLeviAccentMat(wardrobe.leviSash, 'chalil-sash');
+  const applyChalilPalette = (mode: ChalilPlayersOption): void => {
+    if (mode === 'r_yose_yisraelim') {
+      // Festive white-blue Yisrael mantle (Arachin 11a: prominent families Beis HaPegarim & Beis Tziparyah).
+      chalilLinen.color.setHex(0xfaf8f2);
+      chalilSash.color.setHex(0x3a6fb5);
+      chalilSash.sheenColor?.setHex(0xb8d4f5);
+    } else if (mode === 'r_meir_avdei_kohanim') {
+      // Warm ochre tunic (Arachin 11a: Avdei Kohanim).
+      chalilLinen.color.setHex(0xd8b17a);
+      chalilSash.color.setHex(0x8c5c30);
+      chalilSash.sheenColor?.setHex(0xc99c6b);
+    } else {
+      // R' Chanina ben Antigonus: Levitical cream-indigo.
+      chalilLinen.color.setHex(0xf7ead0);
+      chalilSash.color.setHex(0x2f5f95);
+      chalilSash.sheenColor?.setHex(0x9cc0e8);
+    }
+    chalilLinen.needsUpdate = true;
+    chalilSash.needsUpdate = true;
+  };
+
   let garmentShittah: GarmentShittahOptions = {
     kohenHedyotAvnet: 'rambam_shaatnez',
     meilCut: 'rambam_split',
@@ -8048,12 +8289,33 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     tzitzLines: 'two_lines',
     tzitzCords: 'three_cords',
     choshenUrimMode: 'rambam_yah_bulging',
+    choshenPouchCutaway: 'closed_breastplate',
+    kinnorStringsEra: 'seven_strings_temple',
     ephodSilhouette: 'rashi_apron',
     machtahGoldHue: 'zahav_yarok_daily',
+    birchasKohanimHeight: 'rambam_below_tzitz',
+    terumasHaDeshenGarments: 'four_bigdei_kehunah',
+    bigdeiLavanGrade: 'chachamim_18_maneh',
+    chalilPlayersIdentity: 'r_chanina_leviim',
+    ikkarShirahFocus: 'bapeh_vocal_primary',
   };
+  applyChalilPalette(garmentShittah.chalilPlayersIdentity ?? 'r_chanina_leviim');
+  group.userData.birchasKohanimHeight = garmentShittah.birchasKohanimHeight;
+  group.userData.terumasHaDeshenGarments = garmentShittah.terumasHaDeshenGarments;
+  group.userData.bigdeiLavanGrade = garmentShittah.bigdeiLavanGrade;
+  group.userData.chalilPlayersIdentity = garmentShittah.chalilPlayersIdentity;
+  group.userData.ikkarShirahFocus = garmentShittah.ikkarShirahFocus;
   const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {
     const garment = station.figure.userData.garment as Garment;
-    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement || opts.tzitzCords || opts.ephodSilhouette)) {
+    const birchasHeight = opts.birchasKohanimHeight ?? 'rambam_below_tzitz';
+    const terumasMode = opts.terumasHaDeshenGarments ?? 'four_bigdei_kehunah';
+    station.figure.userData.birchasKohanimHeight = birchasHeight;
+    station.figure.userData.terumasHaDeshenGarments = terumasMode;
+    station.motion.birchasKohanimHeight = birchasHeight;
+    if (garment === 'kohen_gadol' && (station.motion.activity === 'birchas_kohanim' || station.motion.activity === 'prayer')) {
+      animate(station.motion, station.motion.lastT);
+    }
+    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement || opts.tzitzCords || opts.ephodSilhouette || opts.choshenPouchCutaway)) {
       station.figure.traverse((obj) => {
         if (opts.meilCut) {
           if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
@@ -8069,12 +8331,61 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         if (opts.ephodSilhouette && obj.name === 'Ephod back vest') {
           obj.visible = opts.ephodSilhouette === 'rambam_back_vest';
         }
+        if (opts.choshenPouchCutaway && obj.name === 'Choshen Urim parchment') {
+          obj.visible = opts.choshenPouchCutaway === 'urim_parchment_peek';
+        }
       });
     }
-    if (garment === 'kohen_hedyot' && opts.kohenHedyotAvnet) {
+    if (garment === 'levi') {
+      const stationId = String(station.figure.userData.station ?? station.figure.name ?? '').toLowerCase();
+      const activity = station.figure.userData.activity as Activity | undefined;
+      const isDuchanChoir = activity === 'levite_harp' || /choir|levi|duchan|music/.test(stationId);
+      const chalilMode = opts.chalilPlayersIdentity ?? 'r_chanina_leviim';
+      const shirahFocus = opts.ikkarShirahFocus ?? 'bapeh_vocal_primary';
+      if (isDuchanChoir) {
+        station.figure.userData.chalilPlayersIdentity = chalilMode;
+        station.figure.userData.ikkarShirahFocus = shirahFocus;
+        // Shift Duchan stations forward toward Azarah (-X) idempotently from basePosition.
+        const basePos = (station.figure.userData.basePosition as THREE.Vector3 | undefined) ?? station.figure.position.clone();
+        station.figure.userData.basePosition = basePos;
+        const isVocalStation = /choir|vocal|singer/.test(stationId) && activity !== 'levite_harp';
+        const dxAmos = shirahFocus === 'bichli_instrumental_primary'
+          ? (isVocalStation ? 0 : -0.28)
+          : (isVocalStation ? -0.25 : 0);
+        station.figure.position.x = basePos.x + amah(dxAmos);
+        station.figure.updateMatrix();
+        station.figure.updateMatrixWorld(true);
+      }
+      const isChalilFluteSide = isDuchanChoir && (/chalil|flute/.test(stationId) || /^music--?1-0$/.test(stationId));
+      const useCustomChalilMat = isChalilFluteSide && chalilMode !== 'r_chanina_leviim';
       station.figure.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
+        if (opts.kinnorStringsEra) {
+          if (obj.name === 'Kinor strings 7') obj.visible = opts.kinnorStringsEra === 'seven_strings_temple';
+          else if (obj.name === 'Kinor strings 8') obj.visible = opts.kinnorStringsEra === 'eight_strings_mashiach';
+          else if (obj.name === 'Kinor strings 10') obj.visible = opts.kinnorStringsEra === 'ten_strings_asor';
+        }
+        if (isChalilFluteSide && obj instanceof THREE.Mesh) {
+          const mat = obj.material;
+          if (mat === wardrobe.leviLinen || mat === chalilLinen) {
+            obj.material = useCustomChalilMat ? chalilLinen : wardrobe.leviLinen;
+          } else if (mat === wardrobe.leviSash || mat === chalilSash) {
+            obj.material = useCustomChalilMat ? chalilSash : wardrobe.leviSash;
+          }
+        }
+      });
+    }
+    if (garment === 'kohen_hedyot') {
+      const stationId = String(station.figure.userData.station ?? station.figure.name ?? '').toLowerCase();
+      const activity = station.figure.userData.activity as Activity | undefined;
+      const isAltarAshWorker = activity === 'altar_fire' || /terumas|altar|deshen|ember|ash/.test(stationId);
+      const twoWornLinen = terumasMode === 'two_worn_linen';
+      station.figure.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        if (opts.kohenHedyotAvnet && obj.name.startsWith('Avnet')) {
           obj.material = opts.kohenHedyotAvnet === 'rashi_linen' ? wardrobe.lavan : wardrobe.avnet;
+        }
+        if (isAltarAshWorker && (obj.name.startsWith('Avnet') || obj.name === 'Migbaas')) {
+          obj.visible = !twoWornLinen;
         }
       });
     }
@@ -8106,7 +8417,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     cast.createWorker = undefined;
   };
   const cast: StationCast = {
-    group, update, updateSubset,
+    group, userData: group.userData, update, updateSubset,
     get createWorker() { return workshop.createWorker; },
     set createWorker(fn: (() => Worker) | undefined) { workshop.createWorker = fn; },
     setQuality(quality: QualityPreset) {
@@ -8139,10 +8450,22 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       rebuildDistantBatch();
     },
     setGarmentShittah(opts: GarmentShittahOptions) {
+      const shirahChanged = opts.ikkarShirahFocus !== undefined && opts.ikkarShirahFocus !== garmentShittah.ikkarShirahFocus;
       garmentShittah = { ...garmentShittah, ...opts };
+      applyChalilPalette(garmentShittah.chalilPlayersIdentity ?? 'r_chanina_leviim');
+      group.userData.birchasKohanimHeight = garmentShittah.birchasKohanimHeight;
+      group.userData.terumasHaDeshenGarments = garmentShittah.terumasHaDeshenGarments;
+      group.userData.bigdeiLavanGrade = garmentShittah.bigdeiLavanGrade;
+      group.userData.chalilPlayersIdentity = garmentShittah.chalilPlayersIdentity;
+      group.userData.ikkarShirahFocus = garmentShittah.ikkarShirahFocus;
       for (const station of figures) applyShittahToStation(station, garmentShittah);
+      if (shirahChanged) {
+        syncContactShadows();
+        rebuildDistantBatch(true);
+      }
       applyGarmentMaterialShittah({
         techeiles: wardrobe.techeiles,
+        lavan: wardrobe.lavan,
         ephod: wardrobe.ephod,
         wool: wardrobe.wool,
         choshen: wardrobe.choshen,
@@ -8242,6 +8565,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     },
     dispose() {
       stop();
+      for (const station of figures) figureMotions.delete(station.figure);
+      chalilLinen.dispose();
+      chalilSash.dispose();
       shadowGeo.dispose();
       shadowMat.dispose();
       shadowTex.dispose();

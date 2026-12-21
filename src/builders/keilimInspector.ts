@@ -74,15 +74,22 @@ import {
   setAronPoles,
   setAronZerCrown,
   setEvenHaMaalos,
+  setGoralosMaterial,
   setMenorahBase,
   setShulchanMisgeres,
   type AltarHornsOption,
   type AronZerCrownOption,
   type EvenHaMaalosOption,
+  type GoralosMaterialOption,
+  type KinnorStringsOption,
   type KiyorMuchniOption,
   type KiyorPedestalOption,
+  type KodsheiAltarTopOption,
+  type MagrefahFormOption,
+  type MenorahEmergencyOption,
   type MenorahGobletsOption,
   type NerMaaraviWicksOption,
+  type SacredLiquidMeasuresOption,
   type ShulchanDimensionsOption,
   type TecheilesOption,
   mapped,
@@ -108,7 +115,7 @@ import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, ty
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
-import type { EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
+import type { BigdeiLavanGradeOption, ChoshenPouchOption, EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -1213,6 +1220,7 @@ interface VesselBuildContext {
 type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
+  menorahEmergency?: MenorahEmergencyOption;
   menorahGoblets: MenorahGobletsOption;
   nerMaaraviWicks: NerMaaraviWicksOption;
   shulchanMisgeres: 'rambam_below' | 'rashi_above';
@@ -1228,6 +1236,13 @@ type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   evenHaMaalosPlacement?: EvenHaMaalosOption;
   kiyorPedestalShape?: KiyorPedestalOption;
   machtahGoldHue?: MachtahGoldHueOption;
+  sacredLiquidMeasures?: SacredLiquidMeasuresOption;
+  magrefahForm?: MagrefahFormOption;
+  yomKippurGoralosMaterial?: GoralosMaterialOption;
+  kinnorStringsEra?: KinnorStringsOption;
+  choshenPouchCutaway?: ChoshenPouchOption;
+  bigdeiLavanGrade?: BigdeiLavanGradeOption;
+  kodsheiKodashimAltarTop?: KodsheiAltarTopOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
 
@@ -1277,6 +1292,7 @@ function studioShittah(): StudioShittah {
     meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells,
     aronPoles: ext?.aronPoles ?? 'rashi_long',
     menorahBase: ext?.menorahBase ?? 'rambam_tripod',
+    menorahEmergency: ext?.menorahEmergency ?? DEFAULT_SHITTAH.menorahEmergency,
     menorahGoblets: ext?.menorahGoblets ?? 'inverted_rambam',
     nerMaaraviWicks: ext?.nerMaaraviWicks ?? 'middle_inward',
     shulchanMisgeres: ext?.shulchanMisgeres ?? 'rambam_below',
@@ -1292,6 +1308,13 @@ function studioShittah(): StudioShittah {
     evenHaMaalosPlacement: ext?.evenHaMaalosPlacement ?? 'broad_three_step',
     kiyorPedestalShape: ext?.kiyorPedestalShape ?? 'flared_trumpet',
     machtahGoldHue: ext?.machtahGoldHue ?? 'zahav_yarok_daily',
+    sacredLiquidMeasures: ext?.sacredLiquidMeasures ?? 'seven_separate',
+    magrefahForm: ext?.magrefahForm ?? 'hundred_sound_organ',
+    yomKippurGoralosMaterial: ext?.yomKippurGoralosMaterial ?? 'gold_yehoshua_ben_gamla',
+    kinnorStringsEra: ext?.kinnorStringsEra ?? 'seven_strings_temple',
+    choshenPouchCutaway: ext?.choshenPouchCutaway ?? 'closed_breastplate',
+    bigdeiLavanGrade: ext?.bigdeiLavanGrade ?? 'chachamim_18_maneh',
+    kodsheiKodashimAltarTop: ext?.kodsheiKodashimAltarTop ?? 'floor_north_only',
   };
 }
 
@@ -1883,6 +1906,28 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
 function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   const { materials: m } = ctx;
   const gold = chasedGold(m);
+  const shittah = studioShittah();
+  const menorahEmergencyMode: MenorahEmergencyOption = shittah.menorahEmergency ?? 'gold_mikshah';
+  const isEmergencyWood = menorahEmergencyMode === 'wood_r_yose';
+  const isEmergencyMetal = menorahEmergencyMode === 'non_gold_hollow';
+  const isEmergencyPlain = isEmergencyWood || isEmergencyMetal;
+  const menorahMat: THREE.Material = isEmergencyWood
+    ? ctx.finish({
+      name: 'Emergency wood Menorah',
+      color: 0x8e6238,
+      metalness: 0.06,
+      roughness: 0.78,
+      side: THREE.FrontSide,
+    })
+    : isEmergencyMetal
+      ? ctx.finish({
+        name: 'Emergency non-gold Menorah',
+        color: 0xc2c6cc,
+        metalness: 0.88,
+        roughness: 0.34,
+        side: THREE.FrontSide,
+      })
+      : gold;
   const partsInfo = PARTS_BY_KLI.menorah;
   const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
   const [ox, oy, oz] = MENORAH.position;
@@ -1981,20 +2026,20 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   // 2. Menorah Base (Rambam 3-legged tripod vs Rashi stepped box pedestal + ribbed bell & flower)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_base'));
-    const menorahBaseMode = studioShittah().menorahBase;
+    const menorahBaseMode = shittah.menorahBase;
     if (menorahBaseMode === 'rambam_tripod') {
       const baseTripod = at(g, origin, 'menorah_base_tripod');
       baseTripod.userData.menorahBase = 'rambam_tripod';
-      menorahFeet(baseTripod, gold);
+      menorahFeet(baseTripod, menorahMat);
     } else {
       const baseBox = at(g, origin, 'menorah_base_box');
       baseBox.userData.menorahBase = 'rashi_box';
-      menorahBoxBase(baseBox, gold);
+      menorahBoxBase(baseBox, menorahMat);
     }
     setMenorahBase(g, menorahBaseMode);
     mesh(
       g,
-      gold,
+      menorahMat,
       chased(
         [
           [0, 0.14, 0],
@@ -2013,40 +2058,44 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         (angle, r, y) => [r * (1 + 0.06 * ease(0.25, 0.3, y) * ease(0.45, 0.34, y) * Math.cos(12 * angle)), y],
       ),
     );
-    const baseFlower = at(g, rel(MENORAH.flowers[0]!));
-    baseFlower.scale.setScalar(1.54);
-    mesh(baseFlower, gold, perach.clone());
+    if (!isEmergencyPlain) {
+      const baseFlower = at(g, rel(MENORAH.flowers[0]!));
+      baseFlower.scale.setScalar(1.54);
+      mesh(baseFlower, menorahMat, perach.clone());
+    }
   }
 
-  // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers
+  // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers (omitted in plain emergency Menorah per Beis HaBechirah 3:4–5)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_shaft'));
-    rod(g, gold, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
-    for (let i = 0; i < 4; i++) {
-      const cup = at(g, rel(MENORAH.goblets[i]!));
-      if (i === 0) cup.scale.y = 0.53;
-      mesh(cup, gold, gevia.clone());
-    }
-    const shaftKnopScale = [0.39, 1, 1, 1, 0.56];
-    for (let i = 0; i < 5; i++) {
-      const knob = at(g, rel(MENORAH.knops[i]!));
-      knob.scale.y = shaftKnopScale[i]!;
-      mesh(knob, gold, kaftor.clone());
-    }
-    for (let i = 1; i <= 2; i++) {
-      const calyx = at(g, rel(MENORAH.flowers[i]!));
-      if (i === 1) calyx.scale.y = 0.4;
-      mesh(calyx, gold, perach.clone());
+    rod(g, menorahMat, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
+    if (!isEmergencyPlain) {
+      for (let i = 0; i < 4; i++) {
+        const cup = at(g, rel(MENORAH.goblets[i]!));
+        if (i === 0) cup.scale.y = 0.53;
+        mesh(cup, menorahMat, gevia.clone());
+      }
+      const shaftKnopScale = [0.39, 1, 1, 1, 0.56];
+      for (let i = 0; i < 5; i++) {
+        const knob = at(g, rel(MENORAH.knops[i]!));
+        knob.scale.y = shaftKnopScale[i]!;
+        mesh(knob, menorahMat, kaftor.clone());
+      }
+      for (let i = 1; i <= 2; i++) {
+        const calyx = at(g, rel(MENORAH.flowers[i]!));
+        if (i === 1) calyx.scale.y = 0.4;
+        mesh(calyx, menorahMat, perach.clone());
+      }
     }
   }
 
-  // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers
+  // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers (omitted in plain emergency Menorah)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_branches'));
     for (const arm of MENORAH.branches) {
       const a = rel(arm.start);
       const b = rel(arm.end);
-      const stem = rod(g, gold, a, b, 0.033, 0.026, 16);
+      const stem = rod(g, menorahMat, a, b, 0.033, 0.026, 16);
       const pos = stem.geometry.getAttribute('position');
       const angle = Math.atan2(b[2] - a[2], b[1] - a[1]);
       for (let i = 0; i < pos.count; i++) {
@@ -2054,34 +2103,38 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       }
       stem.geometry.computeVertexNormals();
     }
-    const orientOnBranch = (seat: THREE.Group, branchIdx: number) => {
-      const arm = MENORAH.branches[branchIdx]!;
-      const dir = new THREE.Vector3(
-        arm.end[0] - arm.start[0],
-        arm.end[1] - arm.start[1],
-        arm.end[2] - arm.start[2],
-      ).normalize();
-      seat.quaternion.setFromUnitVectors(upVec, dir);
-    };
-    const nBranches = MENORAH.branches.length;
-    for (let i = 4; i < MENORAH.goblets.length; i++) {
-      const seat = at(g, rel(MENORAH.goblets[i]!));
-      orientOnBranch(seat, (i - 4) % nBranches);
-      mesh(seat, gold, gevia.clone());
-    }
-    for (let i = 5; i < MENORAH.knops.length; i++) {
-      const seat = at(g, rel(MENORAH.knops[i]!));
-      orientOnBranch(seat, (i - 5) % nBranches);
-      seat.scale.setScalar(0.76);
-      mesh(seat, gold, kaftor.clone());
-    }
-    for (let i = 3; i < MENORAH.flowers.length; i++) {
-      const seat = at(g, rel(MENORAH.flowers[i]!));
-      orientOnBranch(seat, (i - 3) % nBranches);
-      mesh(seat, gold, perach.clone());
-      const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
-      const clearance = MENORAH.height - seat.position.y;
-      if (reach > 1e-4) seat.scale.setScalar(Math.min(1, clearance / reach));
+    if (!isEmergencyPlain) {
+      const orientOnBranch = (seat: THREE.Group, branchIdx: number) => {
+        const arm = MENORAH.branches[branchIdx]!;
+        const dir = new THREE.Vector3(
+          arm.end[0] - arm.start[0],
+          arm.end[1] - arm.start[1],
+          arm.end[2] - arm.start[2],
+        ).normalize();
+        seat.quaternion.setFromUnitVectors(upVec, dir);
+      };
+      const nBranches = MENORAH.branches.length;
+      for (let i = 4; i < MENORAH.goblets.length; i++) {
+        const seat = at(g, rel(MENORAH.goblets[i]!));
+        orientOnBranch(seat, (i - 4) % nBranches);
+        seat.scale.setScalar(0.8);
+        mesh(seat, menorahMat, gevia.clone());
+      }
+      for (let i = 5; i < MENORAH.knops.length; i++) {
+        const seat = at(g, rel(MENORAH.knops[i]!));
+        orientOnBranch(seat, (i - 5) % nBranches);
+        seat.scale.setScalar(0.66);
+        mesh(seat, menorahMat, kaftor.clone());
+      }
+      for (let i = 3; i < MENORAH.flowers.length; i++) {
+        const seat = at(g, rel(MENORAH.flowers[i]!));
+        orientOnBranch(seat, (i - 3) % nBranches);
+        seat.scale.setScalar(0.85);
+        mesh(seat, menorahMat, perach.clone());
+        const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
+        const clearance = MENORAH.height - seat.position.y;
+        if (reach > 1e-4) seat.scale.setScalar(Math.min(0.85, (0.85 * clearance) / reach));
+      }
     }
   }
 
@@ -2115,6 +2168,8 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       30,
       spout,
     );
+    const lampScale = MENORAH.lampScale;
+    bowl.scale(lampScale, lampScale, lampScale);
     const wickMode = studioShittah().nerMaaraviWicks;
     const perpetualIdx = wickMode === 'westernmost' ? 0 : wickMode === 'second_east' ? 5 : 3;
     MENORAH.lamps.forEach((p, i) => {
@@ -2125,7 +2180,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       const dz = isPerpetual ? 0 : Math.sign(perpetualIdx - i);
       const dx = isPerpetual ? -1 : 0;
       lamp.rotation.y = Math.atan2(dx, dz);
-      mesh(lamp, gold, bowl.clone());
+      mesh(lamp, menorahMat, bowl.clone());
       const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
       const pos = surface.getAttribute('position');
       for (let k = 1; k < pos.count; k++) {
@@ -2133,7 +2188,8 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         const [r] = spout(angle, 0.1335, 0.102);
         pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
       }
-      mesh(lamp, oil, surface, [0, 0.102, 0]);
+      surface.scale(lampScale, lampScale, lampScale);
+      mesh(lamp, oil, surface, [0, 0.102 * lampScale, 0]);
       const path = new THREE.CatmullRomCurve3(
         [
           [0, 0.07, 0.012],
@@ -2150,6 +2206,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
       }
       wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      wick.scale(lampScale, lampScale, lampScale);
       mesh(lamp, linen, wick);
 
       // Zero PointLight shader flame positioned in meters on the lamps part root so it moves during explode
@@ -2161,9 +2218,9 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       flame.object.userData.menorahLampIdx = i;
       flame.object.userData.menorahLampRole = 'flame';
       flame.object.position.set(
-        (rp[0] + dx * 0.18) * ctx.unitScale,
-        (rp[1] + 0.178) * ctx.unitScale,
-        (rp[2] + dz * 0.18) * ctx.unitScale,
+        (rp[0] + dx * MENORAH.wickOut) * ctx.unitScale,
+        (rp[1] + MENORAH.wickY) * ctx.unitScale,
+        (rp[2] + dz * MENORAH.wickOut) * ctx.unitScale,
       );
       root.add(flame.object);
       ctx.effects.push(flame);
@@ -2172,9 +2229,9 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   return {
-    pos: new THREE.Vector3(3.95, 2.24, 3.45),
-    target: new THREE.Vector3(0.28, 0.94, 0),
-    radius: 1.9,
+    pos: new THREE.Vector3(3.2, 1.95, 2.55),
+    target: new THREE.Vector3(0.22, 0.92, 0),
+    radius: 1.45,
   };
 }
 
@@ -2709,7 +2766,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Top Hearth Deck (Ma'arachah, 28⅔×28⅔ amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
+    const { root: hearthRoot, amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
     slab(g, lime, shiftBounds(a.top), 0.023);
     // Makom HaMa'arachah (BHB 2:8, Middos 3:1), as in the Third House: the 24⅔ × 24⅔ for the fires, with a low kerb of the same stone
     // and a bed darkened by the soot of the fires, inside the 1-amah walk of the Kohanim and the horns.
@@ -2748,6 +2805,37 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
         box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
         box(horn, hornShadow, [0, 0.39, 0], [0.576, 0.02, 0.576]);
         frame(horn, hornShadow, mid(0.40, size[1] - 0.025), 0.584, 0.584, size[1] - 0.425, 0.018);
+      }
+    }
+    const kodsheiTopMode = shittah.kodsheiKodashimAltarTop ?? 'floor_north_only';
+    hearthRoot.userData.kodsheiAltarTop = kodsheiTopMode;
+    if (kodsheiTopMode === 'whole_altar_top' || kodsheiTopMode === 'north_half_altar_top') {
+      const zoneCrimson = ctx.finish({ color: 0xa61c1c, roughness: 0.52, metalness: 0.08, side: THREE.FrontSide });
+      const zoneGold = ctx.finish({ color: 0xdcb24c, roughness: 0.34, metalness: 0.72, side: THREE.FrontSide });
+      zoneCrimson.userData.kodsheiAltarTop = kodsheiTopMode;
+      zoneGold.userData.kodsheiAltarTop = kodsheiTopMode;
+      const zoneHalf = 12.92;
+      const zoneSpan = zoneHalf * 2;
+      const trimY = a.topY - yOff + 0.025;
+      const zoneOverlay = at(g, [0, 0, zOff], kodsheiTopMode === 'whole_altar_top' ? 'Altar top kodshei whole' : 'Altar top kodshei north');
+      zoneOverlay.userData.kodsheiAltarTop = kodsheiTopMode;
+      if (kodsheiTopMode === 'whole_altar_top') {
+        frame(zoneOverlay, zoneCrimson, trimY, zoneSpan, zoneSpan, 0.028, 0.22);
+        frame(zoneOverlay, zoneGold, trimY + 0.004, zoneSpan + 0.28, zoneSpan + 0.28, 0.022, 0.045);
+        frame(zoneOverlay, zoneGold, trimY + 0.004, zoneSpan - 0.28, zoneSpan - 0.28, 0.022, 0.045);
+      } else {
+        for (const zLine of [-zoneHalf, 0]) {
+          box(zoneOverlay, zoneCrimson, [0, trimY, zLine], [zoneSpan + 0.22, 0.028, 0.22]);
+          for (const s of sides) {
+            box(zoneOverlay, zoneGold, [0, trimY + 0.004, zLine + s * 0.14], [zoneSpan + 0.32, 0.022, 0.045]);
+          }
+        }
+        for (const s of sides) {
+          box(zoneOverlay, zoneCrimson, [s * zoneHalf, trimY, -zoneHalf * 0.5], [0.22, 0.028, zoneHalf]);
+          for (const k of sides) {
+            box(zoneOverlay, zoneGold, [s * zoneHalf + k * 0.14, trimY + 0.004, -zoneHalf * 0.5], [0.045, 0.022, zoneHalf + 0.28]);
+          }
+        }
       }
     }
   }
@@ -3137,9 +3225,21 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
 
 function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const part = studioParts(ctx, 'bigdei_kehunah');
-  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: linen, meilTecheiles: baseBlue,
+  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: baseLinen, meilTecheiles: baseBlue,
     ephodFabric: brocade, avnetFabric: sash } = ctx.materials;
   const shittah = studioShittah();
+  const lavanGrade = shittah.bigdeiLavanGrade ?? 'chachamim_18_maneh';
+  const isPelusin = lavanGrade === 'r_meir_pelusin_12';
+  const linen = ctx.finish({
+    name: isPelusin ? 'studio-linen-pelusin-12' : 'studio-linen-royal-18',
+    color: isPelusin ? 0xf2efe6 : 0xfcfbf7,
+    map: baseLinen.map,
+    normalMap: baseLinen.normalMap,
+    roughness: isPelusin ? 0.78 : 0.58,
+    metalness: 0,
+    side: THREE.FrontSide,
+  });
+  linen.userData.bigdeiLavanGrade = lavanGrade;
   const techeilesHex = shittah.techeilesHue === 'radzyn_indigo' ? 0x142654 : 0x234ca4;
   const blue = ctx.finish({
     color: techeilesHex,
@@ -3251,6 +3351,14 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   for (const y of [2.083, 2.24]) ring(ephod, gold, [0, y, 0], 0.491, 0.009).scale.y = 0.76;
   const face = part('choshen');
   const inner = part('urim');
+  const isPouchPeek = (shittah.choshenPouchCutaway ?? 'closed_breastplate') === 'urim_parchment_peek';
+  const pouchTilt = isPouchPeek ? 0.24 : 0;
+  // Hinge the front leaf of the double-square Choshen along its bottom fold (y = 2.30, z = 0.436) when parted open.
+  const choshenFront = at(face, [0, 2.30, 0.436]);
+  choshenFront.rotation.x = pouchTilt;
+  const upperRingDy = 2.77 - 2.30;
+  const upperRingY = 2.30 + upperRingDy * Math.cos(pouchTilt);
+  const upperRingZ = 0.436 + upperRingDy * Math.sin(pouchTilt) + 0.002 * Math.cos(pouchTilt);
   for (const s of sides) {
     const x = s * 0.348;
     const strap = at(ephod, [x, 2.91, 0]);
@@ -3262,22 +3370,41 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     oval(ephod, onyx, [x, 3.067, 0.093], [0.087, 0.048, 0.12], 24);
     // The upper rings are on the border at the shoulder. The lower ones are on the inner edge that faces the Ephod,
     // behind the Choshen (Shemos 28:26 «עַל שְׂפָתוֹ אֲשֶׁר אֶל עֵבֶר הָאֵפוֹד בָּיְתָה»).
-    ring(face, gold, [s * 0.257, 2.77, 0.438], 0.029, 0.008, 'z');
+    ring(choshenFront, gold, [s * 0.257, upperRingDy, 0.002], 0.029, 0.008, 'z');
     ring(face, gold, [s * 0.257, 2.33, 0.42], 0.029, 0.008, 'z');
     for (let i = 0; i <= 17; i++) {
       const t = i / 17;
-      ring(face, gold, [s * (0.257 + t * 0.095), 2.789 + 0.261 * t, 0.436 - 0.267 * t * t],
+      const cz = upperRingZ + (0.169 - upperRingZ) * t * t;
+      const cy = upperRingY + 0.019 + (3.05 - (upperRingY + 0.019)) * t;
+      ring(face, gold, [s * (0.257 + t * 0.095), cy, cz],
         0.015, 0.005, i % 2 ? 'x' : 'z', 5, 10);
     }
     tube(face, blue, [[s * 0.257, 2.33, 0.42], [s * 0.322, 2.26, 0.34], [s * 0.342, 2.195, 0.253]], 0.014);
-    box(face, gold, [s * 0.24, 2.55, 0.456], [0.014, 0.474, 0.016], 0.004);
-    box(face, gold, [0, 2.55 + s * 0.24, 0.455], [0.486, 0.014, 0.019], 0.004);
+    box(choshenFront, gold, [s * 0.24, 0.25, 0.020], [0.014, 0.474, 0.016], 0.004);
+    box(choshenFront, gold, [0, 0.25 + s * 0.24, 0.019], [0.486, 0.014, 0.019], 0.004);
   }
   box(inner, brocade, [0, 2.55, 0.366], [0.5, 0.5, 0.028], 0.013);
-  const parchment = ctx.finish({ color: 0xffecb2, emissive: 0xffb34c, emissiveIntensity: 1.5, roughness: 0.87 });
-  box(inner, parchment, [0, 2.55, 0.397], [0.374, 0.332, 0.015], 0.007);
-  for (const s of sides) rod(inner, parchment, [-0.19, 2.55 + s * 0.16, 0.398], [0.19, 2.55 + s * 0.16, 0.398], 0.015);
-  box(face, brocade, [0, 2.55, 0.436], [0.5, 0.5, 0.032], 0.015);
+  const parchment = ctx.finish({
+    color: 0xffecb2,
+    emissive: 0xffb34c,
+    emissiveIntensity: isPouchPeek ? 0.55 : 1.5,
+    roughness: 0.87,
+  });
+  const scrollLiftY = isPouchPeek ? 0.095 : 0;
+  const scrollLiftZ = isPouchPeek ? 0.022 : 0;
+  box(inner, parchment, [0, 2.55 + scrollLiftY, 0.397 + scrollLiftZ], [0.374, 0.332, 0.015], 0.007);
+  for (const s of sides) {
+    rod(inner, parchment, [-0.19, 2.55 + scrollLiftY + s * 0.16, 0.398 + scrollLiftZ], [0.19, 2.55 + scrollLiftY + s * 0.16, 0.398 + scrollLiftZ], 0.015);
+    if (isPouchPeek) {
+      // Gold-bordered scroll trim & rolled end-caps peeking cleanly above the parted pouch (zero Divine-Name glyphs).
+      box(inner, gold, [0, 2.55 + scrollLiftY + s * 0.156, 0.405 + scrollLiftZ], [0.366, 0.011, 0.007], 0.002);
+      box(inner, gold, [s * 0.178, 2.55 + scrollLiftY, 0.405 + scrollLiftZ], [0.011, 0.322, 0.007], 0.002);
+      for (const end of sides) {
+        oval(inner, gold, [end * 0.196, 2.55 + scrollLiftY + s * 0.16, 0.398 + scrollLiftZ], [0.014, 0.020, 0.020], 12);
+      }
+    }
+  }
+  box(choshenFront, brocade, [0, 0.25, 0], [0.5, 0.5, 0.032], 0.015);
   const gems = ctx.finish({ vertexColors: true, roughness: 0.19, metalness: 0.16, flatShading: true });
   // 12 Avnei HaChoshen mineral hues (Shemos 28:17–20; Rambam Klei HaMikdash 9:6–7)
   const colors = [
@@ -3287,14 +3414,14 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     0x429ca8, 0x3c4045, 0x9c563a, // Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin)
   ];
   for (const [i, color] of colors.entries()) {
-    const x = (1 - i % 3) * 0.149, y = 2.55 + (1.5 - Math.floor(i / 3)) * 0.11;
-    box(face, gold, [x, y, 0.46], [0.133, 0.097, 0.028], 0.013);
+    const x = (1 - i % 3) * 0.149, y = 0.25 + (1.5 - Math.floor(i / 3)) * 0.11;
+    box(choshenFront, gold, [x, y, 0.024], [0.133, 0.097, 0.028], 0.013);
     const stone = new THREE.DodecahedronGeometry(1, 1).scale(0.058, 0.041, 0.032);
     const rgb = new THREE.Color(color);
     const tint = new THREE.BufferAttribute(new Float32Array(stone.attributes.position.count * 3), 3);
     for (let j = 0; j < tint.count; j++) tint.setXYZ(j, rgb.r, rgb.g, rgb.b);
     stone.setAttribute('color', tint);
-    mesh(face, gems, stone, [x, y, 0.477]);
+    mesh(choshenFront, gems, stone, [x, y, 0.041]);
   }
 
   const turban = part('mitznefes');
@@ -3457,10 +3584,17 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
+  const kinnorEra = studioShittah().kinnorStringsEra ?? 'seven_strings_temple';
   for (const nevel of [false, true]) {
     const instrument = at(part(nevel ? 'nevel' : 'kinnor'), [nevel ? 1.255 : -1.255, 0.362, -0.265]);
     instrument.rotation.y = nevel ? -0.18 : 0.18;
-    const count = nevel ? 12 : 7;
+    const count = nevel
+      ? 12
+      : kinnorEra === 'ten_strings_asor'
+        ? 10
+        : kinnorEra === 'eight_strings_mashiach'
+          ? 8
+          : 7;
     const yoke = (x: number) => nevel ? 1.583 + 0.11 * x : 1.56 + 0.51 * x + 0.25 * x * x;
     oval(instrument, cedar, [0, 0.345, 0], [0.598, 0.345, 0.229], 40);
     oval(instrument, nevel ? vellum : cedar, [0, 0.355, 0.173], [0.55, 0.314, 0.082], 36);
@@ -3476,13 +3610,21 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
       ring(instrument, gold, [s * 0.37, 0.413, 0.246], 0.065, 0.011, 'z');
       oval(instrument, ebony, [s * 0.37, 0.413, 0.241], [0.06, 0.06, 0.008]);
     }
-    tube(instrument, cedar, [-0.56, -0.28, 0, 0.28, 0.56].map((x) => [x, yoke(x), 0.16]), 0.066, 32);
+    const yokeHalf = !nevel && count === 10 ? 0.62 : !nevel && count === 8 ? 0.59 : 0.56;
+    tube(instrument, cedar, [-yokeHalf, -yokeHalf * 0.5, 0, yokeHalf * 0.5, yokeHalf].map((x) => [x, yoke(x), 0.16]), 0.066, 32);
+    if (!nevel && count === 10) {
+      for (const s of sides) {
+        ring(instrument, gold, [s * yokeHalf, yoke(s * yokeHalf), 0.16], 0.074, 0.015, 'x', 8, 20);
+      }
+    }
+    const stringSpread = nevel ? 0.397 : count === 10 ? 0.445 : count === 8 ? 0.418 : 0.397;
+    const bridgeSpread = nevel ? 0.28 : count === 10 ? 0.30 : 0.28;
     for (let i = 0; i < count; i++) {
       const f = 2 * i / (count - 1) - 1;
-      const x = f * 0.397, y = yoke(x);
+      const x = f * stringSpread, y = yoke(x);
       rod(instrument, gold, [x, y, 0.092], [x, y, 0.263], 0.022);
       oval(instrument, gold, [x, y, 0.266], [0.029, 0.038, 0.018]);
-      rod(instrument, nevel ? silver : gold, [0.28 * f, 0.28, 0.281], [x, y, 0.253], 0.006, 0.005, 6);
+      rod(instrument, nevel ? silver : gold, [bridgeSpread * f, 0.28, 0.281], [x, y, 0.253], 0.006, 0.005, 6);
     }
   }
 
@@ -3671,6 +3813,185 @@ export function resolveInspectableKliId(rawId: string | null | undefined): Inspe
     if (Object.hasOwn(KLI_ID_ALIASES, rawId)) return KLI_ID_ALIASES[rawId]!;
   }
   return INSPECTABLE_KEILIM[0]!.id;
+}
+
+function disposeGroupMeshes(group: THREE.Group): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  group.traverse((node) => {
+    if (node instanceof THREE.Mesh && node.geometry) geos.add(node.geometry);
+  });
+  group.clear();
+  for (const g of geos) g.dispose();
+}
+
+/**
+ * Apply Wave 5 Studio Shittah overrides to extra-service pack vessels (`sacred_measures`, `magrefah`, `kalpi_goralos`)
+ * while keeping all geometries/materials strictly `FrontSide`, `TB_NO_POINT_LIGHTS`, and tracked for clean `.dispose()`.
+ */
+function applyExtraServiceStudioShittah(
+  id: InspectableKliId,
+  partId: string,
+  solids: THREE.Group,
+  materials: MaterialLibrary,
+  ownedMats: THREE.Material[],
+  shittah: StudioShittah,
+): void {
+  const bronze = materials.corinthianBronze;
+  const gold = materials.pureGold;
+
+  if (id === 'sacred_measures' && shittah.sacredLiquidMeasures === 'single_graduated_hin') {
+    if (partId === 'liquid_set') {
+      disposeGroupMeshes(solids);
+      return;
+    }
+    if (partId === 'hin_vessel') {
+      disposeGroupMeshes(solids);
+      const CM = 0.01 / AMAH;
+      const r = 7.2;
+      const h = 28.5;
+      const wall = 0.55;
+      const R = r + wall;
+      const top = 1 + h;
+      const hin = at(solids, [0, 0.232, -0.1]);
+      hin.scale.setScalar(CM);
+      turned(hin, bronze, origin, [
+        [0, 0], [R * 0.93, 0], [R + wall * 1.6, 0.15], [R + wall * 1.6, 0.75], [R + wall * 0.4, 1.1], [R, 1.5], [R, top - 1.1],
+        [R + wall * 0.9, top - 0.55], [R + wall * 1.1, top - 0.15], [R + wall * 0.5, top], [r + wall * 0.2, top], [r, top - 0.12], [r, 1], [0, 1],
+      ], 48);
+      ring(hin, gold, [0, top - 0.5, 0], R + wall * 0.95, wall * 0.42, 'y', 8, 48);
+      ring(hin, gold, [0, 0.45, 0], R + wall * 1.6, wall * 0.4, 'y', 8, 48);
+      for (const turn of [-0.86, Math.PI - 0.86]) {
+        const earNode = at(hin, origin);
+        earNode.rotation.y = turn;
+        tube(earNode, gold, [[0, 1 + h * 0.8, R - 0.1], [0, 1 + h * 0.88, R + h * 0.12], [0, 1 + h * 0.66, R + h * 0.2], [0, 1 + h * 0.42, R + h * 0.13], [0, 1 + h * 0.34, R - 0.05]], 0.44, 24);
+      }
+      // 3 crisp raised interior + exterior graduation rings (R' Elazar bar Tzadok, Menachos 9:2: lamb 1/4, ram 1/3, bull 1/2 Hin).
+      for (const frac of [0.25, 1 / 3, 0.5]) {
+        const yMark = 1 + h * frac;
+        ring(hin, gold, [0, yMark, 0], r - 0.14, 0.24, 'y', 8, 48);
+        ring(hin, gold, [0, yMark, 0], R + 0.16, 0.22, 'y', 8, 48);
+      }
+      // Vertical golden interior gauge rail uniting the three graduation rings up to the full Hin rim.
+      rod(hin, gold, [0, 1.2, -(r - 0.18)], [0, top - 0.3, -(r - 0.18)], 0.22, 0.22, 10);
+      batchStudioGroup(solids);
+      return;
+    }
+  }
+
+  if (id === 'magrefah') {
+    const form = shittah.magrefahForm ?? 'hundred_sound_organ';
+    if (form === 'thousand_sound_pipes') {
+      if (partId === 'magrefah_windchest') {
+        disposeGroupMeshes(solids);
+        const [width, depth, bottom, top, wall] = [1.22, 0.60, 0.07, 0.38, 0.028];
+        const cx = -width / 2;
+        box(solids, bronze, [cx, bottom + wall / 2, 0], [width, wall, depth], 0.008);
+        const chestFrame = at(solids, [cx, 0, 0]);
+        frame(chestFrame, bronze, (bottom + top) / 2, width, depth, top - bottom, wall);
+        box(solids, bronze, [cx, top, 0], [width + 0.03, 0.026, depth + 0.03], 0.006);
+        for (const y of [bottom + 0.022, top - 0.03]) frame(chestFrame, gold, y, width + 0.024, depth + 0.024, 0.018, 0.016);
+        for (const sx of sides) {
+          for (const sz of sides) {
+            turned(solids, bronze, [cx + sx * (width / 2 - 0.08), 0, sz * (depth / 2 - 0.07)],
+              [[0, 0], [0.042, 0], [0.046, 0.014], [0.028, 0.032], [0.034, 0.056], [0.048, 0.074], [0, 0.078]], 20);
+          }
+        }
+        const back = at(solids, [0, 0.215, 0]);
+        back.rotation.z = 0.16 - Math.PI / 2;
+        turned(back, bronze, [0, -0.012, 0], [[0.046, 0], [0.082, 0], [0.08, 0.018], [0.061, 0.034], [0.057, 0.11], [0.065, 0.122], [0.063, 0.14], [0.046, 0.14], [0.046, 0]], 28);
+        ring(back, gold, [0, 0.062, 0], 0.06, 0.006, 'y', 8, 28);
+        batchStudioGroup(solids);
+        return;
+      }
+      if (partId === 'magrefah_pipes') {
+        disposeGroupMeshes(solids);
+        // Shmuel (Arachin 10b): 100 stepped sounding pipes arranged in 5 tiered ranks × 20 graduated bronze pipes.
+        const top = 0.39;
+        for (let rank = 0; rank < 5; rank++) {
+          const rz = (rank - 2) * 0.108;
+          const rankLift = (4 - rank) * 0.085;
+          for (let col = 0; col < 20; col++) {
+            const px = -1.16 + col * 0.056;
+            const r = 0.021 - col * 0.00032;
+            const pipeH = 0.34 + rankLift + (19 - col) * 0.012;
+            turned(solids, bronze, [px, top, rz], [
+              [r, 0],
+              [r, pipeH - 0.016],
+              [r + 0.005, pipeH],
+              [r - 0.004, pipeH],
+              [r - 0.005, pipeH - 0.016],
+              [r - 0.005, 0],
+            ], 10);
+            ring(solids, gold, [px, top + pipeH - 0.006, rz], r + 0.003, 0.0025, 'y', 5, 10);
+          }
+          box(solids, gold, [-0.61, top + 0.16 + rankLift * 0.45, rz - 0.024], [1.14, 0.012, 0.008], 0.002);
+        }
+        batchStudioGroup(solids);
+        return;
+      }
+    } else if (form === 'bronze_percussion_shovel') {
+      if (partId === 'magrefah_windchest') {
+        disposeGroupMeshes(solids);
+        // Rashi / Tanna Kamma (Tamid 5:6): heavy cast-bronze flanged ash shovel scoop.
+        box(solids, bronze, [-0.52, 0.105, 0], [1.02, 0.044, 0.68], 0.012);
+        for (const sz of sides) {
+          box(solids, bronze, [-0.50, 0.185, sz * 0.328], [0.98, 0.145, 0.038], 0.01);
+          box(solids, gold, [-0.50, 0.258, sz * 0.328], [0.98, 0.016, 0.042], 0.004);
+        }
+        box(solids, bronze, [-0.015, 0.195, 0], [0.048, 0.17, 0.68], 0.012);
+        for (const sz of [-0.22, -0.08, 0.08, 0.22]) {
+          oval(solids, gold, [0.012, 0.195, sz], [0.01, 0.014, 0.014], 10);
+        }
+        const back = at(solids, [0, 0.215, 0]);
+        back.rotation.z = 0.16 - Math.PI / 2;
+        turned(back, bronze, [0, -0.018, 0], [[0.046, 0], [0.088, 0], [0.084, 0.022], [0.064, 0.04], [0.058, 0.12], [0.066, 0.132], [0.063, 0.146], [0.046, 0.146], [0.046, 0]], 28);
+        ring(back, gold, [0, 0.068, 0], 0.062, 0.007, 'y', 8, 28);
+        batchStudioGroup(solids);
+        return;
+      }
+      if (partId === 'magrefah_airways') {
+        disposeGroupMeshes(solids);
+        // Interior cast-bronze reinforcing ribs & ash bolster inside the shovel bed.
+        for (const sz of [-0.18, 0, 0.18]) {
+          box(solids, bronze, [-0.48, 0.134, sz], [0.88, 0.018, 0.028], 0.005);
+        }
+        box(solids, gold, [-0.055, 0.155, 0], [0.04, 0.05, 0.60], 0.008);
+        batchStudioGroup(solids);
+        return;
+      }
+      if (partId === 'magrefah_pipes') {
+        disposeGroupMeshes(solids);
+        // Hammered beveled front bronze ash-scoop cutting lip & corner rivets.
+        box(solids, bronze, [-1.06, 0.095, 0], [0.10, 0.024, 0.67], 0.006);
+        box(solids, gold, [-1.01, 0.115, 0], [0.026, 0.014, 0.66], 0.004);
+        for (const sz of [-0.26, 0, 0.26]) {
+          oval(solids, gold, [-1.01, 0.124, sz], [0.014, 0.01, 0.014], 10);
+        }
+        batchStudioGroup(solids);
+        return;
+      }
+    }
+  }
+
+  if (id === 'kalpi_goralos' && partId === 'golden_goralos') {
+    const mode = shittah.yomKippurGoralosMaterial ?? 'gold_yehoshua_ben_gamla';
+    const lotMat = makeNoPointLightStd({
+      name: 'goralos-lots',
+      color: 0xf2c95c,
+      metalness: 0.94,
+      roughness: 0.20,
+      side: THREE.FrontSide,
+    });
+    lotMat.userData.goralosLotMat = true;
+    ownedMats.push(lotMat);
+    solids.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
+      if (node.material.transparent || node.material.name === 'Engraved letters') return;
+      node.material = lotMat;
+      node.userData.goralosLotMat = true;
+    });
+    setGoralosMaterial(solids, mode);
+  }
 }
 
 export function createKeilimInspector(
@@ -4622,6 +4943,7 @@ export function createKeilimInspector(
               node.material = liftedCollarWood;
             });
           }
+          applyExtraServiceStudioShittah(id, info.id, solids, materials, ownedMaterials, studioShittah());
           parts.push({ info, root, amosGroup: solids, mats: [] });
         };
         const addEffect = (fx: AnimatedEffect) => effects.push(fx);
@@ -4831,7 +5153,13 @@ export function createKeilimInspector(
       }
       if (secDisplay.children.length) secWrap.add(secDisplay);
     } else {
-      const reg = (_info: KliPartInfo, obj: THREE.Object3D) => secWrap.add(obj);
+      const reg = (info: KliPartInfo, obj: THREE.Object3D) => {
+        const solids = obj.children[0];
+        if (solids instanceof THREE.Group) {
+          applyExtraServiceStudioShittah(secId, info.id, solids, materials, compareOwnedMats, studioShittah());
+        }
+        secWrap.add(obj);
+      };
       const addFx = (fx: AnimatedEffect) => compareEffects.push(fx);
       const built = inPack(EXTRA_ARCH_KEILIM_IDS, secId)
         ? buildExtraArchVessel(secId, materials, reg, addFx)

@@ -243,6 +243,46 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   yechezkel47Stream: THIRD_ONLY,
   machtahGoldHue: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   sheniAzarahTimber: HEROD_ONLY,
+  // Wave 5 Shittos expansion.
+  sacredLiquidMeasures: EVERY_ERA,
+  lishkasHaEtzLayout: HEROD_ONLY,
+  beisHaMokedPishpesh: HEROD_ONLY,
+  pinchasChavitinPlacement: HEROD_ONLY,
+  gazisPartitionSeating: HEROD_ONLY,
+  rishonMechonotProportions: ['bayis_rishon'],
+  rishonYatziaStairs: ['bayis_rishon'],
+  shlishiCourtElevations: THIRD_ONLY,
+  kinnorStringsEra: ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  magrefahForm: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  choshenPouchCutaway: EVERY_ERA,
+  yomKippurGoralosMaterial: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  // Wave 6 Shittos expansion.
+  yomKippurHeichalRoute: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  yomKippurGoldenAltarSprinkling: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  yomKippurUlamCrimsonStrip: SECOND_HOUSE,
+  birchasKohanimHeight: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  terumasHaDeshenGarments: EVERY_ERA,
+  bigdeiLavanGrade: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  hakhelBimahLocation: SECOND_HOUSE,
+  beisHaMokedLambsCorner: HEROD_ONLY,
+  heichalGreatGatePassage: HEROD_ONLY,
+  thirteenVsFourteenProstrations: HEROD_ONLY,
+  kodsheiKodashimAltarTop: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  ezrasNashimInterior: ['bayis_sheni', 'bayis_shlishi'],
+  // Wave 7 Shittos expansion (Final Sweep).
+  chalilPlayersIdentity: SECOND_HOUSE,
+  kedushahGradesUlamAltar: ['bayis_sheni', 'bayis_shlishi'],
+  pesachShabbosFlaying: SECOND_HOUSE,
+  shofarosBirdChests: HEROD_ONLY,
+  sukkosChantFormulas: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  metzoraExtraImmersion: HEROD_ONLY,
+  bikkurimBasketTiming: SECOND_HOUSE,
+  altarFirewoodSpecies: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  ikkarShirahFocus: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  outerAltarFootprintStudy: ['bayis_rishon', 'bayis_shlishi'],
+  pesachDoorsClosing: SECOND_HOUSE,
+  yomKippurMatzlifArc: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  tamidMenorahInterleave: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -356,6 +396,43 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   yechezkel47Stream: ['prophetic_spring'],
   machtahGoldHue: ['mizbeach_hazahav', 'avodah_ketores', 'klei_shareis_ketores_aron'],
   sheniAzarahTimber: ['sheni_ezras_nashim', 'sheni_azarah_six_chambers'],
+  sacredLiquidMeasures: ['sacred_measures'],
+  lishkasHaEtzLayout: ['sheni_azarah_six_chambers'],
+  beisHaMokedPishpesh: ['sheni_beis_hamoked'],
+  pinchasChavitinPlacement: ['sheni_nikanor_chambers'],
+  gazisPartitionSeating: ['sheni_azarah_six_chambers'],
+  rishonMechonotProportions: ['rishon_ten_mechonot'],
+  rishonYatziaStairs: ['rishon_sanctuary_yatzia'],
+  shlishiCourtElevations: ['ulam_steps'],
+  kinnorStringsEra: ['musical_instruments', 'leviim_choir', 'duchan'],
+  magrefahForm: ['magrefah'],
+  choshenPouchCutaway: ['choshen_mishpat'],
+  yomKippurGoralosMaterial: ['kalpi_goralos'],
+  yomKippurHeichalRoute: ['paroches', 'avodah_ketores'],
+  yomKippurGoldenAltarSprinkling: ['mizbeach_hazahav'],
+  yomKippurUlamCrimsonStrip: ['ulam', 'heichal_doors'],
+  birchasKohanimHeight: ['tzitz', 'ulam_steps'],
+  terumasHaDeshenGarments: ['kohen_hedyot', 'mizbeach_haolah'],
+  bigdeiLavanGrade: ['kohen_gadol', 'bigdei_kehunah_maintenance'],
+  hakhelBimahLocation: ['sheni_ezras_nashim'],
+  beisHaMokedLambsCorner: ['sheni_beis_hamoked'],
+  heichalGreatGatePassage: ['heichal_doors', 'sheni_lion_sanctuary'],
+  thirteenVsFourteenProstrations: ['sheni_ezras_nashim', 'aron_habris'],
+  kodsheiKodashimAltarTop: ['mizbeach_haolah', 'beis_hamitbachayim'],
+  ezrasNashimInterior: ['sheni_ezras_nashim'],
+  chalilPlayersIdentity: ['musical_instruments', 'leviim_choir'],
+  kedushahGradesUlamAltar: ['ulam', 'mizbeach_haolah', 'kedushah_rishonah_eternal'],
+  pesachShabbosFlaying: ['pesach_sheni_rite', 'beis_hamitbachayim'],
+  shofarosBirdChests: ['shekalim_terumas_halishkah', 'thirteen_azarah_gates'],
+  sukkosChantFormulas: ['mizbeach_haolah', 'sheni_nikanor_doors'],
+  metzoraExtraImmersion: ['taharas_hametzora_rite', 'sheni_ezras_nashim'],
+  bikkurimBasketTiming: ['azarah', 'mizbeach_haolah'],
+  altarFirewoodSpecies: ['mizbeach_haolah', 'lebanon_cedar'],
+  ikkarShirahFocus: ['leviim_choir', 'duchan', 'musical_instruments'],
+  outerAltarFootprintStudy: ['mizbeach_haolah', 'rishon_bronze_altar'],
+  pesachDoorsClosing: ['thirteen_azarah_gates', 'sheni_nikanor_doors'],
+  yomKippurMatzlifArc: ['aron_habris', 'even_hashtiyah', 'paroches'],
+  tamidMenorahInterleave: ['avodah_menorah', 'avodah_ketores'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -383,11 +460,11 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 const lamps = (pos: EraCamera['pos'], target: EraCamera['target']): EraCamera => ({ pos, target, fov: 50 });
 /** From the side that is free of the Kohen who tends the lamps: the east at Shiloh and before Herod, and the west in the others. */
 const LAMP_VIEWS: Readonly<Record<EarlierEra, EraCamera>> = {
-  mishkan: lamps([-115.4, 2.7, -0.1], [ERA_LAYOUT.mishkan.vesselsX, 1.9, ERA_LAYOUT.mishkan.vesselsZ]),
-  shiloh: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.shiloh.vesselsX, 1.9, ERA_LAYOUT.shiloh.vesselsZ]),
+  mishkan: lamps([-115.4, 2.7, -0.1], [ERA_LAYOUT.mishkan.vesselsX, 1.9, ERA_LAYOUT.mishkan.menorahZ]),
+  shiloh: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.shiloh.vesselsX, 1.9, ERA_LAYOUT.shiloh.menorahZ]),
   bayis_rishon: lamps([-98.8, 3.2, 3], [-95, 2, 7.6]),
-  bayis_sheni_ezra: lamps([-96, 25.2, 3], [-100, 24.1, 7.5]),
-  bayis_sheni: lamps([-104, 25.2, 3], [-100, 24.1, 7.5]),
+  bayis_sheni_ezra: lamps([-96, 25.2, 2.5], [-100, 24.1, ERA_LAYOUT.bayis_sheni_ezra.menorahZ]),
+  bayis_sheni: lamps([-104, 25.2, 2.5], [-100, 24.1, ERA_LAYOUT.bayis_sheni.menorahZ]),
 };
 /** From his left, with the hem, the Choshen and the Tzitz in view. He faces west. */
 const kohenGadolView = (era: EarlierEra): EraCamera => {
@@ -451,7 +528,7 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
       if (era === 'mishkan') return { pos: [-105, 3.2, 0.2], target: [-108, 2.3, -3], fov: 48 };
       if (era === 'shiloh') return { pos: [-104.6, 3.4, 0.6], target: [-108, 1.5, -3], fov: 48 };
       if (era === 'bayis_rishon') return { pos: [-98.8, 3.8, -3], target: [-95, 2.8, -7.6], fov: 48 };
-      return { pos: [-95.6, 26, -3.2], target: [-100, 23.9, -7.5], fov: 48 };
+      return { pos: [-95.6, 26, -2.7], target: [-100, 23.9, ERA_LAYOUT.bayis_sheni.shulchanZ], fov: 48 };
     case 'beisHaMitbachayimGrid': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
     case 'roofMaakehHeight': return { pos: [-37, 129, 32], target: [-51, 120, 27], fov: 38 };
     case 'herodianMarbleCourses': return { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 };
@@ -480,6 +557,50 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'parochesThickness': return { pos: [-98, 28, 3.2], target: [-113.5, 29.5, 0], fov: 60 };
     case 'machtahGoldHue': return { pos: [-90.6, 25.8, 3.6], target: [-95, 23.6, 0], fov: 46 };
     case 'sheniAzarahTimber': return { pos: [74, 36, 44], target: [34, 18, 18], fov: 56 };
+    case 'sacredLiquidMeasures':
+      if (era === 'mishkan' || era === 'shiloh') return { pos: [-51, 5.5, 8], target: [-59, 2.2, 1], fov: 48 };
+      if (era === 'bayis_rishon') return { pos: [8, 12, 22], target: [-10, 6, 8], fov: 50 };
+      return { pos: [-28, 19.8, 31], target: [-31, 17.6, 28], fov: 44 };
+    case 'lishkasHaEtzLayout': return { pos: [-24, 34, 34], target: [-26, 20, 61], fov: 56 };
+    case 'beisHaMokedPishpesh': return { pos: [-74, 21.5, -42], target: [-78.5, 19.5, -57], fov: 48 };
+    case 'pinchasChavitinPlacement': return { pos: [6, 24, 0], target: [21, 17, -13], fov: 58 };
+    case 'gazisPartitionSeating': return { pos: [13, 28, 48], target: [13, 18.5, 67.5], fov: 54 };
+    case 'rishonMechonotProportions': return { pos: [-28, 9, 34], target: [-48, 3, 28], fov: 55 };
+    case 'rishonYatziaStairs': return { pos: [-46, 28, 44], target: [-88, 12, 14], fov: 54 };
+    case 'kinnorStringsEra':
+      if (era === 'bayis_rishon') return { pos: [24, 10, 18], target: [34, 6, 12], fov: 50 };
+      return { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 };
+    case 'magrefahForm': return { pos: [-38, 19.5, -5], target: [-42, 16.8, -8], fov: 38 };
+    case 'choshenPouchCutaway': return kohenGadolView(era);
+    case 'yomKippurGoralosMaterial': return { pos: [2, 19.5, -10], target: [8, 17.2, -15], fov: 44 };
+    case 'yomKippurHeichalRoute': return { pos: [-78, 30, 0], target: [-102, 23.5, 0], fov: 66 };
+    case 'yomKippurGoldenAltarSprinkling': return { pos: [-90.5, 25.8, 3.8], target: [-95, 23.8, 0], fov: 46 };
+    case 'yomKippurUlamCrimsonStrip': return { pos: [-26, 36, 12], target: [-51, 34, 0], fov: 56 };
+    case 'birchasKohanimHeight': return { pos: [-37, 27, 0], target: [-49, 23, 0], fov: 50 };
+    case 'terumasHaDeshenGarments':
+      if (era === 'mishkan' || era === 'shiloh') return { pos: [-49, 7.5, 10], target: [-59, 3.2, 0], fov: 50 };
+      if (era === 'bayis_rishon') return { pos: [10, 18, 18], target: [-13, 8, 0], fov: 52 };
+      return { pos: [8, 34, 24], target: [-13, 25, 0], fov: 52 };
+    case 'bigdeiLavanGrade': return kohenGadolView(era);
+    case 'hakhelBimahLocation': return { pos: [148, 56, 72], target: [76, 12, 0], fov: 58 };
+    case 'beisHaMokedLambsCorner': return { pos: [-54, 48, -96], target: [-84, 20, -68], fov: 54 };
+    case 'heichalGreatGatePassage': return { pos: [-57, 29, 2], target: [-69, 25, -6], fov: 58 };
+    case 'thirteenVsFourteenProstrations': return { pos: [118, 28, -22], target: [143, 6.5, -47], fov: 54 };
+    case 'kodsheiKodashimAltarTop': return { pos: [21, 40, -24], target: [-13, 24, -8], fov: 56 };
+    case 'ezrasNashimInterior': return { pos: [108, 30, -18], target: [142, 10, -47], fov: 54 };
+    case 'chalilPlayersIdentity': return { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 };
+    case 'kedushahGradesUlamAltar': return { pos: [-22, 28, 22], target: [-36, 19, 0], fov: 56 };
+    case 'pesachShabbosFlaying': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
+    case 'shofarosBirdChests': return { pos: [121, 14, -37], target: [108, 7, -54], fov: 56 };
+    case 'sukkosChantFormulas': return { pos: [24, 38, 29], target: [-13, 22, 0], fov: 56 };
+    case 'metzoraExtraImmersion': return { pos: [74, 24, -22], target: [46, 9, -42], fov: 56 };
+    case 'bikkurimBasketTiming': return { pos: [-35, 29.2, 22], target: [-26.5, 22, 13.5], fov: 50 };
+    case 'altarFirewoodSpecies': return { pos: [4, 37, 16], target: [-12, 26, 2], fov: 56 };
+    case 'ikkarShirahFocus': return { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 };
+    case 'outerAltarFootprintStudy': return { pos: [26, 30, 36], target: [-13, 6, 0], fov: 56 };
+    case 'pesachDoorsClosing': return { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 };
+    case 'yomKippurMatzlifArc': return { pos: [-116, 25.8, 3.2], target: [-123.5, 23.4, 0], fov: 54 };
+    case 'tamidMenorahInterleave': return { pos: [-90.5, 26.5, 4.5], target: [-97, 23.8, 3.2], fov: 56 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;
@@ -542,17 +663,17 @@ const VESSEL_VIEWS: Readonly<Partial<Record<EarlierEra, Readonly<Record<string, 
   ]),
   bayis_sheni_ezra: viewsOf([
     [['kiyor', 'avodah_kiyor'], [-28, 21.6, 13], [-35, 18, 16.5]],
-    [['shulchan', 'avodah_shulchan'], [-95.6, 26, -3.2], [-100, 23.9, -7.5]],
+    [['shulchan', 'avodah_shulchan'], [-95.6, 26, -2.7], [-100, 23.9, ERA_LAYOUT.bayis_sheni_ezra.shulchanZ]],
     [['mizbeach_hazahav'], [-90.6, 25.8, 3.6], [-95, 23.6, 0]],
     [['paroches'], [-91, 29, 3], [-113, 33, 0]],
     [['beis_hamitbachayim'], [8, 31, -20], [-13, 18, -38]],
     [['leviim_choir', 'musical_instruments'], [4.2, 20.4, 8], [10.5, 17.8, 14.5]],
     [['avodah_birchas_kohanim'], [-37, 27, 0], [-49, 23, 0]],
     [['avodah_guards'], [148, 11, 1], [160, 8.5, 5]],
-    [['lechem_hapanim'], [-97, 24.8, -4.6], [-100, 23.9, -7.5]],
+    [['lechem_hapanim'], [-97, 24.8, -4.1], [-100, 23.9, ERA_LAYOUT.bayis_sheni_ezra.shulchanZ]],
   ]),
   bayis_sheni: viewsOf([
-    [['lechem_hapanim'], [-97, 24.8, -4.6], [-100, 23.9, -7.5]],
+    [['lechem_hapanim'], [-97, 24.8, -4.1], [-100, 23.9, ERA_LAYOUT.bayis_sheni.shulchanZ]],
   ]),
 };
 /** The altar of the Second House is that of the Third, 13 amos west and 12 amos higher, so a camera moves with it. */

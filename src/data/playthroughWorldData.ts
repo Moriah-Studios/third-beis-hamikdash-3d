@@ -697,12 +697,12 @@ function aroundIncense(incenseX: number, dir: 'inward' | 'outward'): readonly (r
 }
 
 /**
- * Mishkan and Shiloh. Inside the tent the Menorah (south, z 0.8..4.2) and the Shulchan (north, z -3.3..-1.7) stand
- * at x -112 and the incense altar at x -110, so the only free lane past the altar is z = -1.12. The entrance post of
+ * Mishkan and Shiloh. Inside the tent the Menorah (south, z 0.45..2.55) and the Shulchan (north, z -2.58..-1.42) stand
+ * at x -112 and the incense altar at x -110 (|z| <= 0.55), so the lane past the altar runs at z = -0.99. The entrance post of
  * the Mishkan stands on the axis at x = -98.5, so the walk enters off-axis on the same lane, then rejoins the axis.
  */
-const TENT_TO_INCENSE: readonly (readonly [number, number])[] = [[-96, -1.12], [-111, -1.12], [-111, 0]];
-const TENT_FROM_INCENSE: readonly (readonly [number, number])[] = [[-111, -1.12], [-96, -1.12]];
+const TENT_TO_INCENSE: readonly (readonly [number, number])[] = [[-96, -0.99], [-111, -0.99], [-111, 0]];
+const TENT_FROM_INCENSE: readonly (readonly [number, number])[] = [[-111, -0.99], [-96, -0.99]];
 
 /**
  * Second Temple Kohen morning, from the Kiyor back to the Ulam: it must not cross the Kevesh ramp (x -21..-5), its

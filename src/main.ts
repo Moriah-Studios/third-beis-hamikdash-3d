@@ -15,7 +15,7 @@
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
  *   ?event=<id of a festival, see FESTIVAL_IDS in src/data/i18n.ts>   ?stage=<stage id, or 0-based stage>
  *   ?live=1 (opens what the sources place at this hour, also with the parameters below)   ?live=0 (opens free explore)
- *   ?broadWall=1 (Chizkiyahu's Broad Wall and the Western Hill around Bayis Rishon)
+ *   ?broadWall=0 (hide Chizkiyahu's Broad Wall, Mishneh, and Givati Channel 4473 around Bayis Rishon; on by default)
  *   ?liveDate=YYYY-MM-DDTHH:MM (takes that local time for the present)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
  *
@@ -600,6 +600,7 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('at')
   || params.has('today')
   || params.has('existingPlatform')
+  || params.has('broadWall')
   || params.has('era')
   || params.has('walk')
   || params.has('inspect')
@@ -1453,8 +1454,15 @@ async function boot(): Promise<Temple> {
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
+      choshenPouchCutaway: shittah.choshenPouchCutaway,
       ephodSilhouette: shittah.ephodSilhouette,
       machtahGoldHue: shittah.machtahGoldHue,
+      kinnorStringsEra: shittah.kinnorStringsEra,
+      birchasKohanimHeight: shittah.birchasKohanimHeight,
+      terumasHaDeshenGarments: shittah.terumasHaDeshenGarments,
+      bigdeiLavanGrade: shittah.bigdeiLavanGrade,
+      chalilPlayersIdentity: shittah.chalilPlayersIdentity,
+      ikkarShirahFocus: shittah.ikkarShirahFocus,
     });
     built.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
@@ -1504,8 +1512,15 @@ async function boot(): Promise<Temple> {
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
+      choshenPouchCutaway: shittah.choshenPouchCutaway,
       ephodSilhouette: shittah.ephodSilhouette,
       machtahGoldHue: shittah.machtahGoldHue,
+      kinnorStringsEra: shittah.kinnorStringsEra,
+      birchasKohanimHeight: shittah.birchasKohanimHeight,
+      terumasHaDeshenGarments: shittah.terumasHaDeshenGarments,
+      bigdeiLavanGrade: shittah.bigdeiLavanGrade,
+      chalilPlayersIdentity: shittah.chalilPlayersIdentity,
+      ikkarShirahFocus: shittah.ikkarShirahFocus,
     });
     kohanim.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
@@ -1740,6 +1755,14 @@ async function boot(): Promise<Temple> {
     evenHaMaalosPlacement: shittah.evenHaMaalosPlacement,
     kiyorPedestalShape: shittah.kiyorPedestalShape,
     machtahGoldHue: shittah.machtahGoldHue,
+    sacredLiquidMeasures: shittah.sacredLiquidMeasures,
+    magrefahForm: shittah.magrefahForm,
+    yomKippurGoralosMaterial: shittah.yomKippurGoralosMaterial,
+    kinnorStringsEra: shittah.kinnorStringsEra,
+    choshenPouchCutaway: shittah.choshenPouchCutaway,
+    bigdeiLavanGrade: shittah.bigdeiLavanGrade,
+    kodsheiKodashimAltarTop: shittah.kodsheiKodashimAltarTop,
+    menorahEmergency: shittah.menorahEmergency,
   });
   let reloadKeilimStudioForShittah: ((changedKlis: readonly InspectableKliId[]) => void) | undefined;
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
@@ -1891,6 +1914,7 @@ async function boot(): Promise<Temple> {
           evenHashtiyah: DEFAULT_SHITTAH.evenHashtiyah,
         });
         try {
+          controller.setRishonBroadWall(rishonBroadWall);
           controller.setEra(era);
         } finally {
           if (asBuilt) variants!.apply(shittah);
@@ -2109,7 +2133,7 @@ async function boot(): Promise<Temple> {
   let beforeMatmoniyos: { pos: Vec3; target: Vec3; fov: number | undefined } | undefined;
   let cutawayOn = initialCutaway.on;
   let cutawayTab: CutawayTab | null = initialCutaway.tab;
-  let rishonBroadWall = params.get('broadWall') === '1';
+  let rishonBroadWall = params.get('broadWall') !== '0';
   let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
   let playthroughWorld: PlaythroughWorld | undefined;
@@ -2184,6 +2208,9 @@ async function boot(): Promise<Temple> {
   const setRishonBroadWall = (on: boolean): void => {
     rishonBroadWall = on;
     jerusalemCity?.setRishonBroadWall(on);
+    earlier?.setRishonBroadWall(on);
+    film.setRishonBroadWall(on);
+    contextPins?.setRishonBroadWall(on);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
     engine.visibility.invalidateShadows();
@@ -2398,6 +2425,8 @@ async function boot(): Promise<Temple> {
     const ciSkirt = architecture.group.getObjectByName('chazon-ish-foundation-skirt');
     if (ciSkirt) ciSkirt.visible = era === 'bayis_shlishi' && temples.scale.x > 1.01 && today !== 'present_only' && !storyHidingTemple;
     film.setExistingPlatform(existingPlatformOn);
+    film.setRishonBroadWall(rishonBroadWall);
+    earlier?.setRishonBroadWall(rishonBroadWall);
     festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
@@ -2595,6 +2624,7 @@ async function boot(): Promise<Temple> {
     const prevMusaf = shittah.yomKippurMusafOrder;
     const prevAronPoles = shittah.aronPoles;
     const prevMenorahBase = shittah.menorahBase;
+    const prevMenorahEmergency = shittah.menorahEmergency;
     const prevMenorahGoblets = shittah.menorahGoblets;
     const prevNerMaaravi = shittah.nerMaaraviWicks;
     const prevAltarMaarachos = shittah.altarMaarachos;
@@ -2610,6 +2640,13 @@ async function boot(): Promise<Temple> {
     const prevEvenHaMaalos = shittah.evenHaMaalosPlacement;
     const prevKiyorPedestal = shittah.kiyorPedestalShape;
     const prevMachtahGoldHue = shittah.machtahGoldHue;
+    const prevLiquidMeasures = shittah.sacredLiquidMeasures;
+    const prevMagrefahForm = shittah.magrefahForm;
+    const prevGoralosMaterial = shittah.yomKippurGoralosMaterial;
+    const prevKinnorStrings = shittah.kinnorStringsEra;
+    const prevChoshenPouch = shittah.choshenPouchCutaway;
+    const prevBigdeiLavanGrade = shittah.bigdeiLavanGrade;
+    const prevKodsheiAltarTop = shittah.kodsheiKodashimAltarTop;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
@@ -2631,8 +2668,15 @@ async function boot(): Promise<Temple> {
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
+      choshenPouchCutaway: shittah.choshenPouchCutaway,
       ephodSilhouette: shittah.ephodSilhouette,
       machtahGoldHue: shittah.machtahGoldHue,
+      kinnorStringsEra: shittah.kinnorStringsEra,
+      birchasKohanimHeight: shittah.birchasKohanimHeight,
+      terumasHaDeshenGarments: shittah.terumasHaDeshenGarments,
+      bigdeiLavanGrade: shittah.bigdeiLavanGrade,
+      chalilPlayersIdentity: shittah.chalilPlayersIdentity,
+      ikkarShirahFocus: shittah.ikkarShirahFocus,
     });
     lens?.setEra(era, shittah);
     if (matmoniyos) {
@@ -2660,18 +2704,22 @@ async function boot(): Promise<Temple> {
     }
     const studioDirty: InspectableKliId[] = [];
     if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions) studioDirty.push('shulchan');
-    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette) studioDirty.push('bigdei_kehunah');
+    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette || shittah.choshenPouchCutaway !== prevChoshenPouch || shittah.bigdeiLavanGrade !== prevBigdeiLavanGrade) studioDirty.push('bigdei_kehunah');
     if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles || shittah.aronZerCrown !== prevAronZerCrown) studioDirty.push('aron_habris');
-    if (shittah.menorahBase !== prevMenorahBase || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi || shittah.evenHaMaalosPlacement !== prevEvenHaMaalos) studioDirty.push('menorah');
-    if (shittah.altarMaarachos !== prevAltarMaarachos || shittah.altarHornsHollow !== prevAltarHorns || shittah.altarWhitewashCadence !== prevAltarWhitewash) studioDirty.push('mizbeach_haolah');
+    if (shittah.menorahBase !== prevMenorahBase || shittah.menorahEmergency !== prevMenorahEmergency || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi || shittah.evenHaMaalosPlacement !== prevEvenHaMaalos) studioDirty.push('menorah');
+    if (shittah.altarMaarachos !== prevAltarMaarachos || shittah.altarHornsHollow !== prevAltarHorns || shittah.altarWhitewashCadence !== prevAltarWhitewash || shittah.kodsheiKodashimAltarTop !== prevKodsheiAltarTop) studioDirty.push('mizbeach_haolah');
     if (shittah.kiyorMuchni !== prevKiyorMuchni || shittah.kiyorPedestalShape !== prevKiyorPedestal) studioDirty.push('kiyor');
     if (shittah.machtahGoldHue !== prevMachtahGoldHue) studioDirty.push('mizbeach_hazahav');
     if (shittah.yamShelShlomoShape !== prevYamShape) studioDirty.push('yam_shel_shlomo');
+    if (shittah.sacredLiquidMeasures !== prevLiquidMeasures) studioDirty.push('sacred_measures');
+    if (shittah.magrefahForm !== prevMagrefahForm) studioDirty.push('magrefah');
+    if (shittah.yomKippurGoralosMaterial !== prevGoralosMaterial) studioDirty.push('kalpi_goralos');
+    if (shittah.kinnorStringsEra !== prevKinnorStrings) studioDirty.push('chatzotzros_instruments');
     if (studioDirty.length > 0) reloadKeilimStudioForShittah?.(studioDirty);
     if (started && (
       options.paroches !== undefined || options.cheruvimFacing !== undefined
-      || options.evenHashtiyah !== undefined || options.menorahBase !== undefined || options.lechemShape !== undefined
+      || options.evenHashtiyah !== undefined || options.menorahBase !== undefined || options.menorahEmergency !== undefined || options.lechemShape !== undefined
       || options.shulchanMisgeres !== undefined || options.shulchanDimensions !== undefined || options.aronPoles !== undefined
       || options.taimPlan !== undefined || options.devirCeiling !== undefined
       || options.sheniParochesCount !== undefined || options.mishkanYeriosSide !== undefined
@@ -3597,7 +3645,7 @@ async function boot(): Promise<Temple> {
   let keilimStage: KeilimInspectorStage | undefined;
   /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
   let keilimStageMadeFor = '';
-  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.aronZerCrown}|${shittah.menorahBase}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.evenHaMaalosPlacement}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${shittah.shulchanDimensions}|${shittah.yamShelShlomoShape}|${shittah.tzitzCords}|${shittah.ephodSilhouette}|${shittah.altarHornsHollow}|${shittah.kiyorMuchni}|${shittah.kiyorPedestalShape}|${shittah.altarWhitewashCadence}|${shittah.machtahGoldHue}|${engine.quality}`;
+  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.aronZerCrown}|${shittah.menorahBase}|${shittah.menorahEmergency}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.evenHaMaalosPlacement}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${shittah.shulchanDimensions}|${shittah.yamShelShlomoShape}|${shittah.tzitzCords}|${shittah.ephodSilhouette}|${shittah.altarHornsHollow}|${shittah.kiyorMuchni}|${shittah.kiyorPedestalShape}|${shittah.altarWhitewashCadence}|${shittah.machtahGoldHue}|${shittah.sacredLiquidMeasures}|${shittah.magrefahForm}|${shittah.yomKippurGoralosMaterial}|${shittah.kinnorStringsEra}|${shittah.choshenPouchCutaway}|${shittah.bigdeiLavanGrade}|${shittah.kodsheiKodashimAltarTop}|${engine.quality}`;
   const dropKeilimStage = (): void => {
     if (!keilimStage) return;
     engine.scene.remove(keilimStage.group);
@@ -4441,7 +4489,7 @@ async function boot(): Promise<Temple> {
     const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
     if (era !== 'bayis_shlishi') query.set('era', era);
     if (!existingPlatformOn) query.set('existingPlatform', '0');
-    if (rishonBroadWall) query.set('broadWall', '1');
+    if (!rishonBroadWall) query.set('broadWall', '0');
     if (today !== 'off') {
       query.set('today', today);
       query.set('todayOpacity', String(todayOpacity));
@@ -5322,12 +5370,14 @@ async function boot(): Promise<Temple> {
         onSelectEra: (nextEra) => { setEra(nextEra, true); },
       });
       contextPins.setEra(era);
+      contextPins.setRishonBroadWall(rishonBroadWall);
       contextPins.setLanguage(lang);
       engine.scene.add(contextPins.group);
       return contextPins;
     },
     (ctrl) => {
       ctrl.setEra(era);
+      ctrl.setRishonBroadWall(rishonBroadWall);
       ctrl.setLanguage(lang);
       ctrl.setPinsActive(findPinsOn);
       ctrl.setCompassActive(horizonCompassOn);

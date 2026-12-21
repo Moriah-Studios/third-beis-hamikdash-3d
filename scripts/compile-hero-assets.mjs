@@ -31,6 +31,40 @@ const TIERS = {
   lite: { maxTextureSize: 512, simplify: true },
   hd: { maxTextureSize: 2048, simplify: false },
 };
+/**
+ * Per-asset simplification targets for heavily instanced small ornaments so close-up views stay crisp
+ * without multi-million-triangle overhead across hundreds of repeated instances.
+ */
+const ASSET_TIER_SIMPLIFY = {
+  temple_rosette_sculpt: {
+    hd: { ratio: 0.20, error: 0.008 },
+    lite: { ratio: 0.12, error: 0.012 },
+  },
+  temple_pomegranate_sculpt: {
+    hd: { ratio: 0.17, error: 0.012 },
+    lite: { ratio: 0.10, error: 0.018 },
+  },
+  judean_tussock_grass_sculpt: {
+    hd: { ratio: 0.24, error: 0.02 },
+    lite: { ratio: 0.14, error: 0.03 },
+  },
+  judean_olive_gnarled_sculpt: {
+    hd: { ratio: 0.35, error: 0.015 },
+    lite: { ratio: 0.22, error: 0.025 },
+  },
+  judean_maquis_scrub_sculpt: {
+    hd: { ratio: 0.45, error: 0.018 },
+    lite: { ratio: 0.28, error: 0.028 },
+  },
+  judean_olive_sculpt: {
+    hd: { ratio: 0.65, error: 0.015 },
+    lite: { ratio: 0.45, error: 0.025 },
+  },
+  judean_cypress_sculpt: {
+    hd: { ratio: 0.68, error: 0.015 },
+    lite: { ratio: 0.45, error: 0.025 },
+  },
+};
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */
 const ARCHITECTURE_WORDS = new Set(`
@@ -52,6 +86,7 @@ Options:
   --externalize-textures   Strip embedded GLB textures into content-addressed shared files under <out>/textures/<sha256>.<ext>
   --lite-ratio=<n>         Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.60)
   --lite-error=<n>         Largest surface error of the lite tier, as a share of the mesh radius (default: 0.004)
+  --only=<names>           Comma-separated master basenames (without .glb) to compile
   --dry-run                Check and compile every master, but write nothing
   -h, --help               Show this help message
 `;
@@ -67,6 +102,7 @@ function parseCliArgs(argv) {
       'externalize-textures': { type: 'boolean', default: false },
       'lite-ratio': { type: 'string', default: '0.60' },
       'lite-error': { type: 'string', default: '0.004' },
+      only: { type: 'string' },
       'dry-run': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -90,6 +126,7 @@ function parseCliArgs(argv) {
     externalizeTextures: values['externalize-textures'],
     ratio: share('lite-ratio'),
     error: share('lite-error'),
+    only: values.only ? new Set(values.only.split(',').map((s) => s.trim()).filter(Boolean)) : null,
     dryRun: values['dry-run'],
   };
 }
@@ -211,8 +248,9 @@ async function createCompiler({ ratio, error }) {
       return { document, generator: String(asset.generator ?? '') };
     },
 
-    async compile(master, tier, { web, withMeshopt, externalize = false }) {
+    async compile(master, tier, { web, withMeshopt, externalize = false, assetName = '' }) {
       const { maxTextureSize, simplify: reduce } = TIERS[tier];
+      const override = ASSET_TIER_SIMPLIFY[assetName]?.[tier];
       const document = cloneDocument(master);
       document.setLogger(logger);
       const root = document.getRoot();
@@ -227,13 +265,15 @@ async function createCompiler({ ratio, error }) {
       const before = triangles(document);
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
-      const applySimplify = reduce && before >= 1500;
+      const applySimplify = Boolean(override) || (reduce && before >= 1500);
+      const targetRatio = override?.ratio ?? ratio;
+      const targetError = override?.error ?? error;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
       const clean = () => prune({ keepLeaves: true, keepExtras: true, keepAttributes: false, keepSolidTextures: false });
       await document.transform(
         dedup(), resample(), clean(), weld(),
         // Locked borders keep the parts of a mesh that use different materials from coming apart.
-        ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio, error, lockBorder: true }), clean()] : []),
+        ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio: targetRatio, error: targetError, lockBorder: true }), clean()] : []),
         ...(web ? webTextures(resize) : coreTextures(resize)),
         ...(withMeshopt ? [meshopt({ encoder: MeshoptEncoder, level: 'medium' })] : []),
       );
@@ -321,9 +361,10 @@ async function writeAtomically(file, data) {
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const shown = (file) => path.relative(ROOT, file) || '.';
-  const files = listMasters(opts.inDir);
+  const allFiles = listMasters(opts.inDir);
+  const files = opts.only ? allFiles.filter((file) => opts.only.has(file.replace(/\.glb$/i, ''))) : allFiles;
   if (!files.length) {
-    console.log(`No sculpted masters (*.glb) in ${shown(opts.inDir)}, so there is nothing to compile.`);
+    console.log(`No sculpted masters (*.glb) in ${shown(opts.inDir)}${opts.only ? ' matching --only' : ''}, so there is nothing to compile.`);
     return;
   }
 
@@ -364,7 +405,7 @@ async function main() {
       }
       for (const [file, format] of targets) {
         try {
-          const compiled = await compiler.compile(document, tier, format);
+          const compiled = await compiler.compile(document, tier, { ...format, assetName: name });
           const texRootDir = path.resolve(path.dirname(file), '..', 'textures');
           for (const extTex of compiled.externalTextures) {
             embeddedTextureRefs += 1;

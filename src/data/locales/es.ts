@@ -830,6 +830,7 @@ export const LOCALE_ES = {
       options: {
         two_rows: 'Dos hileras y un corredor',
         ramchal_pillars: 'Ramjal · un bloque sobre pilares',
+        malbim_stepped_setbacks: 'Malbim / Gra · tres pisos escalonados sin pilares (Ezequiel 42:1–6)',
       },
     },
     evenHashtiyah: {
@@ -907,6 +908,7 @@ export const LOCALE_ES = {
       options: {
         gold_mikshah: 'Oro batido (mikshá) · Ornamentos completos',
         non_gold_hollow: 'Emergencia sin oro · Hueca y lisa',
+        wood_r_yose: 'R. Yosé b. R. Yehudá · Menorah de madera en emergencia (Rosh Hashaná 24b)',
       },
     },
     mishkanKerashim: {
@@ -1380,6 +1382,271 @@ export const LOCALE_ES = {
       options: {
         rambam_zero_timber: 'Rambam · Estrictamente cero madera vista dentro de la Azará',
         raavad_wood_panel: 'Ra’avad · Revestimiento de cedro en Lishkat Parhedrín y balcones de madera en Ezrat Nashim',
+      },
+    },
+    sacredLiquidMeasures: {
+      title: 'Medidas sagradas para líquidos (Menajot 9:2)',
+      options: {
+        seven_separate: 'Tanna Kamma y Rambam · Siete vasijas líquidas independientes sin marcas',
+        single_graduated_hin: 'R. Elazar bar Tzadok · Un único Hin graduado con marcas interiores',
+      },
+    },
+    lishkasHaEtzLayout: {
+      title: 'Disposición de Lishkat HaEtz (Middot 5:4)',
+      options: {
+        inline_south_row: 'R. Eliézer ben Yaakov · En fila al sur junto a HaGolá y HaGazit',
+        shared_roof_rear: 'Abba Shaul · Directamente detrás de ellas bajo un único techo común',
+      },
+    },
+    beisHaMokedPishpesh: {
+      title: 'Puerta sur y postigo Pishpesh de Beit HaMoked (Middot 1:7)',
+      options: {
+        standard_south_gate: 'Tanna Kamma · Puerta sur ordinaria de Beit HaMoked',
+        dawn_wicket_pishpesh: 'R. Yehudá · Puerta sur con postigo Pishpesh integrado para la ronda del alba',
+      },
+    },
+    pinchasChavitinPlacement: {
+      title: 'Cámaras de Pinjás y de los Javitín (Middot 1:4)',
+      options: {
+        nashim_west_pavilions: 'Tosefot Yom Tov y Tiféret Israel · Pabellones adosados al muro oeste de Ezrat Nashim',
+        nikanor_gatehouse_bays: 'Rambam y Aruj HaShulján HaAtid · Recintos empotrados en el grosor del portal de Nikanor',
+      },
+    },
+    gazisPartitionSeating: {
+      title: 'División Kodesh/Jol y asientos en Lishkat HaGazit (Middot 5:4)',
+      options: {
+        inlaid_marble_line: 'Tiféret Israel · Línea de mármol incrustada en el pavimento entre Kodesh y Jol',
+        low_masonry_divider: 'Aruj HaShulján HaAtid · Murete bajo de piedra labrada y banco semicircular del Sanedrín',
+      },
+    },
+    rishonMechonotProportions: {
+      title: 'Proporciones de las bases rodantes Mejonot (Reyes I 7:27, 35)',
+      options: {
+        rashi_stepped_collar: 'Rashi · Cuerpo escalonado (1½ + 1 + ½ amá): bastidor, caja y collarín circular',
+        ralbag_cubic_frame: 'Ralbag · Armazón cúbico completo de bronce de 4 × 4 × 3 amot',
+      },
+    },
+    rishonYatziaStairs: {
+      title: 'Escaleras del anexo Yatzía en el Primer Templo (Reyes I 6:8)',
+      options: {
+        spiral_lulim: 'Rashi · Escalera de caracol (Lulim) en el hueco del Yatzía',
+        nested_flights: 'Radak y Ralbag · Tramos rectos superpuestos de madera de cedro',
+      },
+    },
+    shlishiCourtElevations: {
+      title: 'Niveles de los atrios del Tercer Templo (Yejezkel 40:17–37)',
+      options: {
+        coplanar_rebbe_rambam: 'Rebe de Lubavitch y Rambam · Heijal y Devir coplanares con ascensos concéntricos de 7 y 8 peldaños',
+        malbim_terraced_7_8_10: 'Malbim · Atrios escalonados con escalinatas de piedra de 7, 8 y 10 peldaños',
+      },
+    },
+    kinnorStringsEra: {
+      title: 'Número de cuerdas del Kinor según la era (Arajín 13b)',
+      options: {
+        seven_strings_temple: 'Época del Templo · Kinor de siete cuerdas',
+        eight_strings_mashiach: 'Yemot HaMashíaj · Kinor de ocho cuerdas',
+        ten_strings_asor: 'Olam HaBá · Nevel Asor de diez cuerdas',
+      },
+    },
+    magrefahForm: {
+      title: 'Forma y sonidos de la Magrefá (Arajín 10b)',
+      options: {
+        hundred_sound_organ: 'Baraita · Órgano de tubos 10 × 10 de cien sonidos',
+        thousand_sound_pipes: 'Shmuel · Caja multihileras 100 × 10 de mil sonidos',
+        bronze_percussion_shovel: 'Rashi · Pesada pala de bronce fundido usada como percusión',
+      },
+    },
+    choshenPouchCutaway: {
+      title: 'Bolsa del Jóshen y Urim VeTumim (Shemot 28:30)',
+      options: {
+        closed_breastplate: 'Rashi y Rambán · Pectoral doble cuadrado completamente cerrado',
+        urim_parchment_peek: 'Vista en corte · Bolsa plegada entreabierta mostrando el pergamino de Urim VeTumim',
+      },
+    },
+    yomKippurGoralosMaterial: {
+      title: 'Material de las suertes Goralot de Yom Kipur (Yomá 3:9)',
+      options: {
+        boxwood_early: 'Época anterior · Suertes talladas en madera pálida de boj (Eshkeroá)',
+        gold_yehoshua_ben_gamla: 'Yehoshúa ben Gamla · Suertes relucientes de oro puro',
+      },
+    },
+    yomKippurHeichalRoute: {
+      title: 'Recorrido del Cohén Gadol por el Heijal en Yom Kipur (Yomá 51b)',
+      options: {
+        south_altar_menorah: 'R. Yehudá · Por el sur, entre el Altar de Oro y la Menorá',
+        center_altar_shulchan: 'R. Meir · Por el centro, entre el Altar de Oro y el Shulján',
+        north_shulchan_wall: 'R. Yosé · Por el norte, entre el Shulján y el muro norte',
+      },
+    },
+    yomKippurGoldenAltarSprinkling: {
+      title: 'Asperjado sobre el Altar de Oro en Yom Kipur (Yomá 5:5)',
+      options: {
+        tanna_kamma_circuits: 'Tanna Kamma · Rodea los cuatro lados del Altar al aplicar la sangre en cada cuerno',
+        r_eliezer_stationary: 'R. Eliézer · Permanece quieto en un solo lugar aplicando la sangre en los cuatro cuernos',
+      },
+    },
+    yomKippurUlamCrimsonStrip: {
+      title: 'Cinta carmesí en el portal del Ulam en Yom Kipur (Yomá 6:8)',
+      options: {
+        r_ishmael_ulam_strip: 'R. Ishmael · Cinta de lana carmesí en la puerta del Ulam que se tornaba blanca',
+        relay_flags_no_strip: 'Tanna Kamma y R. Yehudá · Sin cinta — relevos con banderines en las colinas o espera de 3 mil',
+      },
+    },
+    birchasKohanimHeight: {
+      title: 'Altura de las manos del Cohén Gadol en Birkat Cohanim (Tefilá 14:9; Sotá 38a)',
+      options: {
+        rambam_below_tzitz: 'Rambam · Manos alzadas solo hasta la altura del Tzitz, sin sobrepasarlo',
+        r_yehudah_above_tzitz: 'R. Yehudá · Manos alzadas bien por encima del Tzitz',
+      },
+    },
+    terumasHaDeshenGarments: {
+      title: 'Vestiduras para Terumat HaDeshen (Yomá 23b–24a)',
+      options: {
+        four_bigdei_kehunah: 'R. Yojanán · Las cuatro vestiduras sacerdotales completas (Bigdei Kehuná)',
+        two_worn_linen: 'Reish Lakish · Solo dos prendas usadas de lino (Ketónet y Mijnasayim)',
+      },
+    },
+    bigdeiLavanGrade: {
+      title: 'Categoría de los Bigdei Laván de Yom Kipur (Yomá 3:7)',
+      options: {
+        r_meir_pelusin_12: 'R. Meir · 12 mané de Pelusín por la mañana y 800 zuz de Hinduín por la tarde',
+        chachamim_18_maneh: 'Jajamim · 18 mané por la mañana y 12 mané por la tarde (30 mané en total)',
+      },
+    },
+    hakhelBimahLocation: {
+      title: 'Ubicación de la Bimá de Hakhel (Sotá 41a–b; Tosefta 7:8)',
+      options: {
+        azarah_court: 'Tanna Kamma y Rambam · Tarima de madera erigida en la Azará',
+        ezras_nashim: 'Rav Jisdá y Rashi · Tarima de madera erigida en Ezrat Nashim',
+        har_habayis_plaza: 'R. Eliézer ben Yaakov · Tarima de madera en la explanada de Har HaBayit',
+      },
+    },
+    beisHaMokedLambsCorner: {
+      title: 'Esquina de la Cámara de los Corderos en Beit HaMoked (Middot 1:6; Tamid 3:3)',
+      options: {
+        middos_sw_corner: 'Middot 1:6 · Lishkat HaTlaim en la esquina suroeste de Beit HaMoked',
+        tamid_nw_corner: 'Tamid 3:3 · Lishkat HaTlaim en la esquina noroeste de Beit HaMoked',
+      },
+    },
+    heichalGreatGatePassage: {
+      title: 'Acceso para abrir el Gran Portal del Heijal (Middot 4:2)',
+      options: {
+        north_pishpesh_inside: 'Tanna Kamma · Ingresa por el postigo norte (Pishpesh) al interior del Heijal',
+        r_yehudah_wall_thickness: 'R. Yehudá · Camina dentro del grosor de 6 amot del muro entre ambos juegos de hojas',
+      },
+    },
+    thirteenVsFourteenProstrations: {
+      title: 'Trece frente a catorce prosternaciones en el Templo (Shekalim 6:1–2)',
+      options: {
+        thirteen_standard: 'Tanna Kamma · Trece prosternaciones habituales en el Santuario',
+        fourteen_dir_haetzim: 'Casa de Rabán Gamliel · Decimocuarta prosternación frente a Dir HaEtzim y su losa elevada',
+      },
+    },
+    kodsheiKodashimAltarTop: {
+      title: 'Degüello de Kodshei Kodashim sobre la cima del Altar (Zevajim 6:1)',
+      options: {
+        floor_north_only: 'Tanna Kamma · Solo sobre el pavimento al norte del Altar',
+        whole_altar_top: 'R. Yosé · Toda la superficie superior del Altar cuenta como norte',
+        north_half_altar_top: 'R. Yosé b. R. Yehudá · Solo la mitad norte de la cima del Altar es válida',
+      },
+    },
+    ezrasNashimInterior: {
+      title: 'Interior de las cámaras esquineras de Ezrat Nashim (Middot 2:5)',
+      options: {
+        tiferes_single_portal: 'Tiféret Israel · Cámaras esquineras abiertas con un solo portal de acceso',
+        ezras_kohanim_dual_bays: 'Ezrat Cohanim · Cámaras de doble portal divididas por tabiques interiores de piedra',
+      },
+    },
+    chalilPlayersIdentity: {
+      title: 'Identidad de los flautistas del Jalil en el Templo (Arajín 2:4)',
+      options: {
+        r_yose_yisraelim: 'R. Yosé · Israelim distinguidos de Beit HaPegarim y Beit Tziporya',
+        r_meir_avdei_kohanim: 'R. Meir · Siervos de los Cohanim (Avdei Cohanim) tocando el Jalil',
+        r_chanina_leviim: 'R. Janiná ben Antígonos · Leviim tocando la flauta festiva (Jalil)',
+      },
+    },
+    kedushahGradesUlamAltar: {
+      title: 'Grados de santidad entre el Ulam y el Altar (Keilim 1:9)',
+      options: {
+        ten_grades_tanna_kamma: 'Tanna Kamma · Diez grados de santidad',
+        eleven_grades_r_yose: 'R. Yosé · Undécimo grado que veda el paso a Cohanim sin lavarse manos y pies',
+      },
+    },
+    pesachShabbosFlaying: {
+      title: 'Desollado del Korbán Pésaj en Shabat (Pesajim 5:9)',
+      options: {
+        chachamim_staves: 'Sabios · Varas lisas de madera sobre los hombros en Shabat',
+        r_eliezer_shoulders: 'R. Eliézer · Sin varas, manos apoyadas sobre los hombros del compañero',
+      },
+    },
+    shofarosBirdChests: {
+      title: 'Arcas de ofrendas de aves: Kinim y Gozlei Olá (Shekalim 6:5)',
+      options: {
+        chachamim_kinim_gozlei: 'Sabios · Kinim para pares obligatorios y Gozlei Olá para holocaustos voluntarios',
+        r_yehudah_both_voluntary: 'R. Yehudá · Ambas arcas destinadas únicamente a holocaustos voluntarios',
+      },
+    },
+    sukkosChantFormulas: {
+      title: 'Fórmula cantada en los circuitos del Altar en Sucot (Sucá 4:5, 5:4)',
+      options: {
+        tanna_kamma_ana_hashem: 'Tanna Kamma · «Ana Hashem hoshía na, Ana Hashem hatzlija na»',
+        r_yehudah_ani_vaho: 'R. Yehudá · «Aní VaHo hoshía na» al rodear el Altar',
+      },
+    },
+    metzoraExtraImmersion: {
+      title: 'Inmersión adicional del Metzorá en el octavo día (Negaim 14:8)',
+      options: {
+        tanna_kamma_extra_tevilah: 'Tanna Kamma · Inmersión diurna adicional en Lishkat HaMetzoraim',
+        r_yehudah_no_extra: 'R. Yehudá · No requiere inmersión adicional',
+      },
+    },
+    bikkurimBasketTiming: {
+      title: 'Momento de bajar la cesta de Bikurim del hombro (Bikurim 3:6)',
+      options: {
+        tanna_kamma_on_shoulder: 'Tanna Kamma · Cesta sobre el hombro durante la recitación',
+        r_yehudah_lowered_arami: 'R. Yehudá · Se baja al llegar a «Aramí oved aví» para la Tenufá',
+      },
+    },
+    altarFirewoodSpecies: {
+      title: 'Especies de madera vedadas para la pira del Altar (Tamid 29a–b)',
+      options: {
+        tanna_kamma_olive_vine: 'Tanna Kamma · Solo olivo y vid están vedados para la pira',
+        r_eliezer_seven_banned: 'R. Eliézer · Siete especies de madera vedadas en las piras del Altar',
+      },
+    },
+    ikkarShirahFocus: {
+      title: 'Esencia del canto de los Leviim en el Duján (Arajín 11a)',
+      options: {
+        bapeh_vocal_primary: 'Principalmente vocal (bapé) · El coro vocal es lo esencial',
+        bichli_instrumental_primary: 'Principalmente instrumental (bijlí) · La orquesta instrumental es lo esencial',
+      },
+    },
+    outerAltarFootprintStudy: {
+      title: 'Estudio de planta del Altar exterior (Zevajim 61b–62a)',
+      options: {
+        standard_footprint: 'Planta estándar · 28×28 amot en el Primer Templo y 32×32 en el Segundo',
+        rav_yosef_alt_footprint: 'Estudio comparativo · 20×20 de bronce (II Crónicas 4:1) y margen de 60×60 de Rav Yosef',
+      },
+    },
+    pesachDoorsClosing: {
+      title: 'Cierre de las puertas de la Azará en Pésaj (Pesajim 64b)',
+      options: {
+        abaye_miraculous_ninalu: 'Abayé · «Nin’alú» — cierre milagroso por sí solas',
+        rava_manual_noalin: 'Rava · «Noalín» — cierre manual por los encargados',
+      },
+    },
+    yomKippurMatzlifArc: {
+      title: 'Arco de aspersión «keMatzlif» en Yom Kipur (Yomá 53b / 5:3)',
+      options: {
+        griz_uniform_whip: 'Jidushei HaGriz · Movimiento uniforme de látigo hacia abajo para las ocho aspersiones',
+        tiferes_high_then_seven: 'Tiféret Israel · Primer impulso alto seguido de siete aspersiones más bajas',
+      },
+    },
+    tamidMenorahInterleave: {
+      title: 'Secuencia de las lámparas de la Menorah, Tamid y Ketóret (Tamid 3:9, 6:1–3)',
+      options: {
+        tiferes_five_pause_two: 'Tiféret Israel · Cinco lámparas, pausa para la sangre del Tamid y luego dos lámparas',
+        griz_tight_ketores_handoff: 'Jidushei HaGriz · Relevo estrechamente entrelazado con la ofrenda del Ketóret',
       },
     },
   },

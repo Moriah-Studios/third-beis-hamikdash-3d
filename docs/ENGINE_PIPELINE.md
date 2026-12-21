@@ -43,8 +43,11 @@ npm run export:engine
 # Godot 4.3+ optimized export (dedup/prune + core JPEG/PNG textures, zero geometry/texture extensions)
 npm run export:engine -- --no-meshopt
 
-# Export all 6 historical & prophetic eras + all 6 Keilim (compressed)
+# Export all 6 historical & prophetic eras + core 6 Keilim (compressed)
 npm run export:engine -- --all-eras
+
+# Export all 51 Keilim Studio entries (sanctuary, service, music, & archaeological context)
+npm run export:engine -- --all-keilim
 
 # Uncompressed raw GLB export (disables both geometry & texture compression)
 npm run export:engine -- --no-compress
@@ -52,10 +55,10 @@ npm run export:engine -- --no-compress
 # WebP texture mode (EXT_texture_webp for Three.js / Web / Blender)
 npm run export:engine -- --textures=webp
 
-# Custom selection and output directory
+# Custom selection and output directory (--keilim accepts core, all, or comma-separated IDs)
 npm run export:engine -- \
   --eras=bayis_shlishi,bayis_rishon \
-  --keilim=aron_habris,menorah,shulchan \
+  --keilim=aron_habris,menorah,shulchan,magdala_stone_studio \
   --out=out/custom-pack
 
 # Eras only (skip Keilim Studio GLBs) on a custom local preview port

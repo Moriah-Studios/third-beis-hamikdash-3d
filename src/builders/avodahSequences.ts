@@ -1305,17 +1305,18 @@ class Troupe {
       }
       // Dangling soft ivory wool tzitzis tassel at each side corner (compact gathered knot + slender splayed cords,
       // angled slightly away from the trouser leg so they never read as vertical trouser stripes).
-      if (!isKapote || isYerushalmi) {
+      {
         const WOOL_IVORY = linear(0xe4ddce);
-        const tzTop = isShirtOnly ? 1.84 : isFrock ? (modern === 'brisk' ? 1.02 : 1.12) : isYerushalmi ? 0.92 : 1.50;
+        const TECHEILES = linear(0x142a5c);
+        const tzTop = isShirtOnly ? 1.84 : isFrock ? (modern === 'brisk' ? 1.02 : 1.12) : isYerushalmi ? 0.92 : isKapote ? 1.02 : 1.50;
         const tzLen = isFrock ? 0.27 : 0.22;
         const tzX = isFrock ? 0.38 : 0.35;
         const splay = isFrock ? [-0.026, -0.009, 0.009, 0.028] : [-0.02, 0.0, 0.02];
         for (const s of signs) {
           // Small tallis-katan corner fabric peeking cleanly below the jacket/frock edge.
           this.ball(s * tzX, tzTop + 0.015, 0.03, [0.028, 0.032, 0.042], tone(WOOL_IVORY, 0.94), 8);
-          // Wrapped knot neck gathering the four cords at the corner.
-          this.ball(s * (tzX + 0.012), tzTop - 0.03, 0.035, [0.011, 0.026, 0.011], WOOL_IVORY, 6);
+          // Wrapped gedil knot neck gathering the cords at the corner (Techeiles #234CA4).
+          this.ball(s * (tzX + 0.012), tzTop - 0.03, 0.035, [0.012, 0.026, 0.012], TECHEILES, 6);
           for (const [k, dz] of splay.entries()) {
             const outBow = 0.018 + 0.01 * (k % 2);
             const strand = [
@@ -1323,7 +1324,8 @@ class Troupe {
               v3(s * (tzX + 0.012 + outBow), tzTop - tzLen * 0.55, 0.042 + dz * 0.7),
               v3(s * (tzX + 0.01 + outBow * 1.4), tzTop - tzLen - 0.012 * (k % 2), 0.048 + dz),
             ].map((q) => onBody(q.x, q.y, q.z).clone());
-            this.tube(strand, () => 0.0042, 5, tone(WOOL_IVORY, 0.92 + 0.06 * (k % 2)), { domeEnd: true });
+            const strandColor = k === 1 ? TECHEILES : tone(WOOL_IVORY, 0.92 + 0.06 * (k % 2));
+            this.tube(strand, () => 0.0042, 5, strandColor, { domeEnd: true });
           }
         }
       }

@@ -33,6 +33,7 @@ export interface ContextPinsController {
   setStratigraphyActive(on: boolean): void;
   setJourneyActive(on: boolean): void;
   setEra(era: TempleEraId): void;
+  setRishonBroadWall(on: boolean): void;
   setLanguage(lang: Lang): void;
   setSuppressed(hidden: boolean): void;
   update(camera: THREE.PerspectiveCamera, viewportW: number, viewportH: number): void;
@@ -48,6 +49,7 @@ interface FindspotPin {
   readonly posM: readonly [number, number, number];
   readonly camPosM: readonly [number, number, number];
   readonly fov?: number;
+  readonly requiresBroadWall?: boolean;
   readonly title: LocalizedText;
   readonly note: LocalizedText;
 }
@@ -280,6 +282,7 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'rishon-broad-wall',
       sourceId: 'broad_wall',
+      requiresBroadWall: true,
       posM: [-390.8, 8, 222.3],
       camPosM: [-445, 58, 305],
       fov: 50,
@@ -316,6 +319,7 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'rishon-givati-channel',
       sourceId: 'givati_first_temple_channel',
+      requiresBroadWall: true,
       posM: [-80, -53, 389],
       camPosM: [-112, -32, 424],
       fov: 48,
@@ -1383,6 +1387,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   const { group, disposables } = buildStratigraphyGroup();
 
   let currentEra: TempleEraId = 'bayis_sheni';
+  let rishonBroadWall = true;
   let currentLang: 'en' | 'he' = 'en';
   let rawLang: Lang = 'en';
   let pinsOn = false;
@@ -1473,9 +1478,12 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   pinCard.append(cardHead, cardNote, cardActions);
   pinsLayer.appendChild(pinCard);
 
+  const visiblePinsForEra = (): readonly FindspotPin[] =>
+    ERA_PINS[currentEra].filter((p) => !p.requiresBroadWall || rishonBroadWall);
+
   const getOpenPin = (): FindspotPin | null => {
     if (!openPinId) return null;
-    return ERA_PINS[currentEra].find((p) => p.id === openPinId) ?? null;
+    return visiblePinsForEra().find((p) => p.id === openPinId) ?? null;
   };
 
   cardClose.addEventListener('click', (e) => {
@@ -1714,7 +1722,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncPinsForEraAndLang(): void {
-    const pins = ERA_PINS[currentEra];
+    const pins = visiblePinsForEra();
     const yi = getLocaleContent(rawLang)?.contextPins;
     for (let i = 0; i < MAX_PIN_POOL; i++) {
       const slot = pinSlots[i]!;
@@ -1890,6 +1898,12 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
           syncJourneyContent();
         }
       }
+    },
+
+    setRishonBroadWall(on: boolean) {
+      if (disposed || rishonBroadWall === on) return;
+      rishonBroadWall = on;
+      if (currentEra === 'bayis_rishon') syncPinsForEraAndLang();
     },
 
     setLanguage(lang: Lang) {
