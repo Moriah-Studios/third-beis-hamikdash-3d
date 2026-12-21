@@ -64,14 +64,23 @@ const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
 ];
 
 const SCULPTED_BEARD_ASSETS = {
+  stubbleTrim: 'beard_stubble_sculpt',
   neatTrimmed: 'beard_neat_sculpt',
   fullMedium: 'beard_full_sculpt',
-  teimaniCurled: 'beard_full_sculpt',
+  chassidicWide: 'beard_chassidic_sculpt',
+  sephardiSculpted: 'beard_sephardi_sculpt',
+  teimaniCurled: 'beard_teimani_sculpt',
+  ethiopianCoiled: 'beard_ethiopian_sculpt',
   longFlowing: 'beard_long_sculpt',
 } as const;
 const ALL_BEARD_ASSETS = [
+  'beard_stubble_sculpt',
   'beard_neat_sculpt',
   'beard_full_sculpt',
+  'beard_chassidic_sculpt',
+  'beard_sephardi_sculpt',
+  'beard_teimani_sculpt',
+  'beard_ethiopian_sculpt',
   'beard_long_sculpt',
 ] as const;
 
@@ -87,6 +96,7 @@ const SCULPTED_HEADWEAR_ASSETS = {
   bukharian: 'headwear_bukharian_sculpt',
   serugah: 'headwear_serugah_sculpt',
   kippah: 'headwear_serugah_sculpt',
+  ethiopianCap: 'headwear_serugah_sculpt',
   womanHat: 'headwear_beret_sculpt',
 } as const;
 const ALL_HEADWEAR_ASSETS = [
@@ -598,7 +608,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   };
 
   const faceTextureFor = (p: NearHeroPersonInfo, slot: PoolSlot): THREE.Texture | null => {
-    if (p.ageGroup === 'child' || p.isWoman) return ensureFaceTexture('mh-skin-woman') ?? slot.defaultFaceMap;
+    if (p.ageGroup === 'child' || p.isWoman || p.face === 'bare') return ensureFaceTexture('mh-skin-woman') ?? slot.defaultFaceMap;
     if (p.ageGroup === 'elder') return ensureFaceTexture('mh-skin-elder') ?? slot.defaultFaceMap;
     switch (p.heritage) {
       case 'ashkenazi': return ensureFaceTexture('mh-skin-ashkenazi') ?? slot.defaultFaceMap;
@@ -636,14 +646,46 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return null;
   };
 
-  const beardStyleFor = (p: NearHeroPersonInfo): 'none' | 'longFlowing' | 'fullMedium' | 'neatTrimmed' | 'teimaniCurled' => {
+  const beardStyleFor = (p: NearHeroPersonInfo): 'none' | keyof typeof SCULPTED_BEARD_ASSETS => {
     if (p.isWoman || p.ageGroup === 'child' || p.face === 'bare') return 'none';
-    if (!modern) return p.ageGroup === 'elder' ? 'longFlowing' : p.heritage === 'teimani' ? 'teimaniCurled' : 'fullMedium';
+    const h = hashKey(p.personKey) % 100;
+    if (!modern) {
+      if (p.ageGroup === 'elder') return h < 60 ? 'longFlowing' : 'chassidicWide';
+      if (p.heritage === 'teimani') return h < 70 ? 'teimaniCurled' : 'sephardiSculpted';
+      if (p.heritage === 'ethiopian') return h < 70 ? 'ethiopianCoiled' : 'neatTrimmed';
+      if (p.heritage === 'sefardi' || p.heritage === 'mizrachi') return h < 60 ? 'sephardiSculpted' : 'fullMedium';
+      return h < 45 ? 'fullMedium' : h < 75 ? 'sephardiSculpted' : 'chassidicWide';
+    }
     const s = p.groupStyle % 12;
-    if (p.ageGroup === 'elder' || p.face === 'elder' || p.face === 'spodik' || s === 2 || s === 6 || s === 8) return 'longFlowing';
-    if (p.heritage === 'teimani' || s === 10) return 'teimaniCurled';
-    if (p.face === 'serugah' || p.heritage === 'ethiopian' || s === 1 || s === 11) return 'neatTrimmed';
-    return 'fullMedium';
+    if (p.heritage === 'teimani' || s === 10) {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 65 ? 'longFlowing' : 'teimaniCurled';
+      return 'teimaniCurled';
+    }
+    if (p.heritage === 'ethiopian') {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 50 ? 'fullMedium' : 'ethiopianCoiled';
+      return h < 72 ? 'ethiopianCoiled' : 'stubbleTrim';
+    }
+    if (p.heritage === 'sefardi' || p.heritage === 'mizrachi' || s === 7 || s === 8 || s === 9) {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 65 ? 'longFlowing' : 'sephardiSculpted';
+      if (s === 8) return h < 65 ? 'sephardiSculpted' : 'fullMedium';
+      return h < 45 ? 'sephardiSculpted' : h < 75 ? 'neatTrimmed' : 'stubbleTrim';
+    }
+    if (s === 2 || s === 3 || s === 6 || p.face === 'spodik') {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 55 ? 'longFlowing' : 'chassidicWide';
+      if (p.ageGroup === 'youth') return 'fullMedium';
+      return h < 68 ? 'chassidicWide' : 'fullMedium';
+    }
+    if (s === 0 || s === 4 || s === 5) {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return 'longFlowing';
+      if (p.ageGroup === 'youth') return h < 50 ? 'stubbleTrim' : 'neatTrimmed';
+      return h < 40 ? 'fullMedium' : h < 75 ? 'neatTrimmed' : 'chassidicWide';
+    }
+    if (s === 1 || s === 11 || p.face === 'serugah') {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 55 ? 'neatTrimmed' : 'fullMedium';
+      return h < 55 ? 'stubbleTrim' : h < 85 ? 'neatTrimmed' : 'fullMedium';
+    }
+    if (p.ageGroup === 'elder' || p.face === 'elder') return 'longFlowing';
+    return h < 50 ? 'fullMedium' : 'neatTrimmed';
   };
 
   const stdMat = (key: string, params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => {
@@ -710,6 +752,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           mat.color.setHex(0x161922);
           mat.roughness = 0.90;
           mat.normalScale.set(0.18, 0.18);
+        } else if (key === 'ethiopianCap' && mat.name === 'serugah_mat') {
+          mat.color.setHex(0xf0ece0);
+          mat.roughness = 0.85;
+          mat.normalScale.set(0.24, 0.24);
         } else if (key === 'womanHat' && mat.name === 'beret_mat') mat.color.setHex(0x3b2434);
         mat.needsUpdate = true;
         headwearMats.set(mKey, mat);
@@ -947,8 +993,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
     if (!modern || p.isSacred) return p.face === 'bare' ? 'none' : 'turban';
     const s = p.groupStyle % 12;
+    if (p.heritage === 'ethiopian') return 'ethiopianCap';
     if (s === 9) return 'bukharian';
-    if (s === 11 && p.heritage === 'ethiopian') return 'ethiopianCap';
+    if (p.heritage === 'teimani' && (p.ageGroup === 'elder' || p.face === 'elder' || p.face === 'spodik')) return 'kippah';
+    if ((p.heritage === 'sefardi' || p.heritage === 'mizrachi') && (p.face === 'elder' || p.face === 'spodik')) {
+      return s === 8 ? 'borsalino' : 'kippah';
+    }
     switch (p.face) {
       case 'man': return 'borsalino';
       case 'flatHat': return 'flatHat';
@@ -1172,7 +1222,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         slot.skinMat.map = faceMap;
         slot.skinMat.needsUpdate = true;
       }
-      linearColor(p.skin, tmpColor).lerp(whiteColor, 0.65);
+      const isNeutralLight = p.ageGroup === 'child' || p.isWoman || p.face === 'bare' || p.ageGroup === 'elder';
+      const whiteMix = isNeutralLight
+        ? (p.heritage === 'ethiopian' ? 0.22 : p.heritage === 'teimani' ? 0.35 : (p.heritage === 'sefardi' || p.heritage === 'mizrachi') ? 0.48 : 0.65)
+        : (p.heritage === 'ethiopian' ? 0.42 : 0.68);
+      linearColor(p.skin, tmpColor).lerp(whiteColor, whiteMix);
       slot.skinMat.color.copy(tmpColor);
     }
     // Note: NEVER overwrite slot.eyeMat.map — eye_cornea_mat keeps its dedicated photoreal iris + sclera map!
@@ -1247,6 +1301,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
               attachHeroHairAniso(cloned);
               slot.beardMatCore = cloned;
               slot.clonedMaterials.push(cloned);
+            } else if (slot.beardMatCore.map !== srcMat.map || slot.beardMatCore.normalMap !== srcMat.normalMap) {
+              slot.beardMatCore.map = srcMat.map;
+              slot.beardMatCore.normalMap = srcMat.normalMap;
+              slot.beardMatCore.needsUpdate = true;
             }
             node.material = slot.beardMatCore;
           });
@@ -1581,7 +1639,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       slot.touched = true;
       slot.distM = viewDistM;
       if (slot.personKey !== p.personKey || slot.beardKey === '' || slot.headwearKey === '') applySlotStyle(slot, p);
-      else if (slot.skinMat && p.ageGroup !== 'child' && !p.isWoman) {
+      else if (slot.skinMat && p.ageGroup !== 'child' && !p.isWoman && p.face !== 'bare') {
         const wanted = faceTextureFor(p, slot);
         if (wanted && slot.skinMat.map !== wanted) {
           slot.skinMat.map = wanted;

@@ -3113,7 +3113,10 @@ async function checkPass111(vite) {
     bakuHumansSrc.includes("scene.cycles.device = 'CPU'") && bakuHumansSrc.includes('session.shutdown'),
     'scripts/baku/author-aaa-humans.mjs must enforce CPU Cycles and call session.shutdown',
   );
-  for (const beard of ['beard_neat_sculpt', 'beard_full_sculpt', 'beard_long_sculpt']) {
+  for (const beard of [
+    'beard_stubble_sculpt', 'beard_neat_sculpt', 'beard_full_sculpt', 'beard_chassidic_sculpt',
+    'beard_sephardi_sculpt', 'beard_teimani_sculpt', 'beard_ethiopian_sculpt', 'beard_long_sculpt',
+  ]) {
     const master = path.join(ROOT, 'assets-src/models', `${beard}.glb`);
     const lite = path.join(ROOT, 'public/models/lite', `${beard}.glb`);
     const hd = path.join(ROOT, 'public/models/hd', `${beard}.glb`);

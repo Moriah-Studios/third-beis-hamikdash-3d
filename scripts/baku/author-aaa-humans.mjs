@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Author 8 TRUE AAA sculpted, rigged, photoreal-portrait-projected MakeHuman CC0 character masters,
- * 3 skin-locked sculpted beard masters (`beard_{neat,full,long}_sculpt`), 8 fitted headwear masters,
+ * 8 skin-locked ethnicity-matched sculpted beard masters, 8 fitted headwear masters,
  * and 5 reusable 512x512 MakeHuman-UV heritage skin maps (`public/textures/mh-skin-*.webp`).
  *
  * Source anatomical base assets (cached by `scripts/baku/fetch-makehuman-cc0.mjs` in `/tmp/mh-cc0/`):
@@ -52,20 +52,58 @@ const PORTRAIT_LANDMARKS = {
 };
 
 const ARCHETYPES = [
-  { name: 'human_man_sculpt', kind: 'man', target: 'target_male_young.target', portrait: 'man', skinFile: 'mh-skin-ashkenazi.webp', garment: 'robe', skirtY: 0.25, sleeveEnd: 0.22, previewDye: [0.80, 0.74, 0.62, 1], previewTrim: [0.24, 0.34, 0.50, 1], hairCol: [0.10, 0.07, 0.05] },
-  { name: 'human_elder_sculpt', kind: 'elder', target: 'target_male_old.target', portrait: 'elder', skinFile: 'mh-skin-elder.webp', garment: 'robe', skirtY: 0.22, sleeveEnd: 0.22, previewDye: [0.30, 0.38, 0.52, 1], previewTrim: [0.58, 0.46, 0.30, 1], hairCol: [0.46, 0.44, 0.42] },
-  { name: 'human_woman_sculpt', kind: 'woman', target: 'target_female_young.target', portrait: 'woman', skinFile: 'mh-skin-woman.webp', garment: 'dress', skirtY: 0.11, sleeveEnd: 0.22, previewDye: [0.44, 0.24, 0.34, 1], previewTrim: [0.68, 0.60, 0.48, 1], hairCol: [0.12, 0.08, 0.06] },
-  { name: 'human_child_sculpt', kind: 'child', target: 'target_male_child.target', portrait: 'woman', skinFile: 'mh-skin-woman.webp', garment: 'robe', skirtY: 0.20, sleeveEnd: 0.24, previewDye: [0.26, 0.44, 0.34, 1], previewTrim: [0.62, 0.50, 0.32, 1], hairCol: [0.12, 0.08, 0.05] },
-  { name: 'human_man_suit_sculpt', kind: 'suit', target: 'target_male_young.target', portrait: 'man', skinFile: 'mh-skin-ashkenazi.webp', garment: 'suit', skirtY: 0.72, sleeveEnd: 0.06, previewDye: [0.14, 0.17, 0.24, 1], previewTrim: [0.10, 0.12, 0.18, 1], hairCol: [0.10, 0.07, 0.05] },
-  { name: 'human_man_kapote_sculpt', kind: 'kapote', target: 'target_male_young.target', portrait: 'man', skinFile: 'mh-skin-ashkenazi.webp', garment: 'kapote', skirtY: 0.30, sleeveEnd: 0.06, previewDye: [0.10, 0.10, 0.13, 1], previewTrim: [0.08, 0.08, 0.10, 1], hairCol: [0.10, 0.07, 0.05] },
-  { name: 'human_seated_sculpt', kind: 'seated', target: 'target_male_old.target', portrait: 'elder', skinFile: 'mh-skin-elder.webp', garment: 'seated_robe', skirtY: 0.13, sleeveEnd: 0.12, previewDye: [0.28, 0.35, 0.48, 1], previewTrim: [0.56, 0.44, 0.28, 1], hairCol: [0.46, 0.44, 0.42] },
-  { name: 'human_grounded_sculpt', kind: 'grounded', target: 'target_male_young.target', portrait: 'man', skinFile: 'mh-skin-sephardi.webp', garment: 'grounded_robe', skirtY: 0.04, sleeveEnd: 0.16, previewDye: [0.54, 0.42, 0.30, 1], previewTrim: [0.78, 0.72, 0.60, 1], hairCol: [0.10, 0.07, 0.05] },
+  { name: 'human_man_sculpt', kind: 'man', target: 'target_male_young.target', extraTargets: [], skinFile: 'mh-skin-ashkenazi.webp', garment: 'robe', skirtY: 0.25, sleeveEnd: 0.22, previewDye: [0.80, 0.74, 0.62, 1], previewTrim: [0.24, 0.34, 0.50, 1], hairCol: [0.10, 0.07, 0.05] },
+  { name: 'human_elder_sculpt', kind: 'elder', target: 'target_male_old.target', extraTargets: [], skinFile: 'mh-skin-elder.webp', garment: 'robe', skirtY: 0.22, sleeveEnd: 0.22, previewDye: [0.30, 0.38, 0.52, 1], previewTrim: [0.58, 0.46, 0.30, 1], hairCol: [0.46, 0.44, 0.42] },
+  { name: 'human_woman_sculpt', kind: 'woman', target: 'target_female_young.target', extraTargets: [], skinFile: 'mh-skin-woman.webp', garment: 'dress', skirtY: 0.11, sleeveEnd: 0.22, previewDye: [0.44, 0.24, 0.34, 1], previewTrim: [0.68, 0.60, 0.48, 1], hairCol: [0.12, 0.08, 0.06] },
+  { name: 'human_child_sculpt', kind: 'child', target: 'target_male_child.target', extraTargets: [], skinFile: 'mh-skin-woman.webp', garment: 'robe', skirtY: 0.20, sleeveEnd: 0.24, previewDye: [0.26, 0.44, 0.34, 1], previewTrim: [0.62, 0.50, 0.32, 1], hairCol: [0.12, 0.08, 0.05] },
+  { name: 'human_man_suit_sculpt', kind: 'suit', target: 'target_male_young.target', extraTargets: [], skinFile: 'mh-skin-ashkenazi.webp', garment: 'suit', skirtY: 0.72, sleeveEnd: 0.06, previewDye: [0.14, 0.17, 0.24, 1], previewTrim: [0.10, 0.12, 0.18, 1], hairCol: [0.10, 0.07, 0.05] },
+  { name: 'human_man_kapote_sculpt', kind: 'kapote', target: 'target_male_young.target', extraTargets: [], skinFile: 'mh-skin-ashkenazi.webp', garment: 'kapote', skirtY: 0.30, sleeveEnd: 0.06, previewDye: [0.10, 0.10, 0.13, 1], previewTrim: [0.08, 0.08, 0.10, 1], hairCol: [0.10, 0.07, 0.05] },
+  { name: 'human_seated_sculpt', kind: 'seated', target: 'target_male_old.target', extraTargets: [], skinFile: 'mh-skin-elder.webp', garment: 'seated_robe', skirtY: 0.13, sleeveEnd: 0.12, previewDye: [0.28, 0.35, 0.48, 1], previewTrim: [0.56, 0.44, 0.28, 1], hairCol: [0.46, 0.44, 0.42] },
+  { name: 'human_grounded_sculpt', kind: 'grounded', target: 'target_male_young.target', extraTargets: [['target_african_male_young.target', 0.35]], skinFile: 'mh-skin-sephardi.webp', garment: 'grounded_robe', skirtY: 0.04, sleeveEnd: 0.16, previewDye: [0.54, 0.42, 0.30, 1], previewTrim: [0.78, 0.72, 0.60, 1], hairCol: [0.10, 0.07, 0.05] },
+];
+
+const HERITAGE_FACE_SPECS = [
+  {
+    key: 'ashkenazi', outFile: 'mh-skin-ashkenazi.webp', srcFile: 'face-ashkenazi-man.webp',
+    target: 'target_male_young.target', extraTargets: [], isWoman: false,
+    cx: 512, halfIpd: 103, brow: 385, eye: 431, noseBase: 588, mouth: 660,
+    cheekRGB: [214, 156, 135], hairRootRGB: [72, 54, 42],
+  },
+  {
+    key: 'sephardi', outFile: 'mh-skin-sephardi.webp', srcFile: 'face-sephardi-man.webp',
+    target: 'target_male_young.target', extraTargets: [], isWoman: false,
+    cx: 511, halfIpd: 118, brow: 368, eye: 418, noseBase: 578, mouth: 672,
+    cheekRGB: [200, 133, 108], hairRootRGB: [56, 42, 34],
+  },
+  {
+    key: 'teimani', outFile: 'mh-skin-teimani.webp', srcFile: 'face-ethiopian-teimani-man.webp',
+    target: 'target_male_young.target', extraTargets: [['target_african_male_young.target', 0.35]], isWoman: false,
+    cx: 513, halfIpd: 108, brow: 385, eye: 431, noseBase: 588, mouth: 662,
+    cheekRGB: [169, 107, 78], hairRootRGB: [44, 34, 28],
+  },
+  {
+    key: 'elder', outFile: 'mh-skin-elder.webp', srcFile: 'face-elder-sage.webp',
+    target: 'target_male_old.target', extraTargets: [], isWoman: false,
+    cx: 511, halfIpd: 119, brow: 384, eye: 432, noseBase: 598, mouth: 682,
+    cheekRGB: [212, 156, 132], hairRootRGB: [152, 146, 138],
+  },
+  {
+    key: 'woman', outFile: 'mh-skin-woman.webp', srcFile: 'face-woman-modest.webp',
+    target: 'target_female_young.target', extraTargets: [], isWoman: true,
+    cx: 506, halfIpd: 121, brow: 366, eye: 416, noseBase: 580, mouth: 688,
+    cheekRGB: [224, 164, 143], hairRootRGB: [62, 46, 38],
+  },
 ];
 
 const BEARD_LIST = [
-  { name: 'beard_neat_sculpt', swell: 0.0085, hang: 0.006, taper: 0.85, lockAmp: 0.0012, lockFreq: 210, cheekRise: 0.026 },
-  { name: 'beard_full_sculpt', swell: 0.0175, hang: 0.048, taper: 0.72, lockAmp: 0.0028, lockFreq: 185, cheekRise: 0.036 },
-  { name: 'beard_long_sculpt', swell: 0.0235, hang: 0.108, taper: 0.50, lockAmp: 0.0040, lockFreq: 170, cheekRise: 0.040 },
+  { name: 'beard_stubble_sculpt',   swell: 0.0048, mustacheSwell: 0.0024, hang: 0.002, hangWidth: 0.076, taper: 0.30, bottomFlare: 0.00, lockAmp: 0.0007, lockFreq: 250, cheekRise: 0.014, cheekLineDrop: 0.008, curlMode: 'straight', tex: 'straight' },
+  { name: 'beard_neat_sculpt',      swell: 0.0095, mustacheSwell: 0.0038, hang: 0.010, hangWidth: 0.078, taper: 0.24, bottomFlare: 0.08, lockAmp: 0.0012, lockFreq: 215, cheekRise: 0.020, cheekLineDrop: 0.005, curlMode: 'straight', tex: 'straight' },
+  { name: 'beard_full_sculpt',      swell: 0.0175, mustacheSwell: 0.0054, hang: 0.044, hangWidth: 0.084, taper: 0.22, bottomFlare: 0.24, lockAmp: 0.0024, lockFreq: 185, cheekRise: 0.030, cheekLineDrop: 0.000, curlMode: 'wavy',     tex: 'straight' },
+  { name: 'beard_chassidic_sculpt', swell: 0.0235, mustacheSwell: 0.0072, hang: 0.080, hangWidth: 0.090, taper: 0.14, bottomFlare: 0.34, lockAmp: 0.0034, lockFreq: 165, cheekRise: 0.038, cheekLineDrop: -0.006, curlMode: 'wavy',    tex: 'straight' },
+  { name: 'beard_sephardi_sculpt',  swell: 0.0145, mustacheSwell: 0.0052, hang: 0.036, hangWidth: 0.074, taper: 0.40, bottomFlare: 0.08, lockAmp: 0.0018, lockFreq: 205, cheekRise: 0.018, cheekLineDrop: 0.008, curlMode: 'straight', tex: 'straight' },
+  { name: 'beard_teimani_sculpt',   swell: 0.0140, mustacheSwell: 0.0046, hang: 0.042, hangWidth: 0.076, taper: 0.30, bottomFlare: 0.16, lockAmp: 0.0025, lockFreq: 235, cheekRise: 0.020, cheekLineDrop: 0.006, curlMode: 'teimani',  tex: 'teimani', withSimanim: true },
+  { name: 'beard_ethiopian_sculpt', swell: 0.0115, mustacheSwell: 0.0040, hang: 0.016, hangWidth: 0.080, taper: 0.22, bottomFlare: 0.12, lockAmp: 0.0020, lockFreq: 310, cheekRise: 0.018, cheekLineDrop: 0.006, curlMode: 'coiled',   tex: 'coiled' },
+  { name: 'beard_long_sculpt',      swell: 0.0245, mustacheSwell: 0.0076, hang: 0.106, hangWidth: 0.088, taper: 0.18, bottomFlare: 0.28, lockAmp: 0.0038, lockFreq: 165, cheekRise: 0.036, cheekLineDrop: -0.004, curlMode: 'wavy',    tex: 'straight' },
 ];
 
 const HEADWEAR_LIST = [
@@ -294,7 +332,7 @@ function loadMakeHumanBase() {
   return { verts, uvs, bodyFaces, bodySet, vg, vWeights, exactHandSet, eyeV, eyeT, eyeF, eyeCloseDeltas, loadTarget };
 }
 
-function applyMacroTarget(base, targetFile) {
+function applyMacroTarget(base, targetFile, extraTargets = []) {
   const v = base.verts.map((p) => [p[0], p[1], p[2]]);
   const deltas = base.loadTarget(targetFile);
   for (const [idx, dx, dy, dz] of deltas) {
@@ -302,6 +340,17 @@ function applyMacroTarget(base, targetFile) {
       v[idx][0] += dx;
       v[idx][1] += dy;
       v[idx][2] += dz;
+    }
+  }
+  for (const [extraFile, wt] of extraTargets) {
+    if (!wt) continue;
+    const eDeltas = base.loadTarget(extraFile);
+    for (const [idx, dx, dy, dz] of eDeltas) {
+      if (idx < v.length) {
+        v[idx][0] += dx * wt;
+        v[idx][1] += dy * wt;
+        v[idx][2] += dz * wt;
+      }
     }
   }
   let minY = Infinity;
@@ -1123,18 +1172,15 @@ function extractScalpHairCap(verts, bodyFaces, vNormals, headPos, headTopY, isWo
     if (ry < -0.025 || ry > h + 0.02) return false;
     // Exclude ears sticking out at |rx| > 0.072, ry < 0.048, rz in [-0.015, 0.015]
     if (Math.abs(rx) > 0.070 && ry < 0.048 && rz > -0.018 && rz < 0.016) return false;
-    const hairLineFront = isWoman ? 0.092 : 0.088;
-    if (rz > 0.042) {
-      // Forehead arch dipping gently down at temples
-      const arch = hairLineFront - Math.pow(Math.abs(rx) / 0.075, 2) * 0.032;
-      return ry >= arch;
-    }
-    if (rz >= -0.015) {
-      // Temple & sideburn zone right in front of ears
-      return ry >= (isWoman ? 0.040 : 0.012);
-    }
-    // Back of skull curving down to nape
-    return ry >= (isWoman ? -0.015 : -0.012);
+    const arch = (isWoman ? 0.090 : 0.086) - Math.pow(Math.abs(rx) / 0.074, 2) * 0.030;
+    const sideY = isWoman ? 0.036 : 0.016;
+    const napeY = isWoman ? -0.012 : -0.014;
+    // Smooth continuous hairline: forehead arch -> temple/sideburn -> gentle arch over ear -> nape
+    const tFront = smoothstep(rz, 0.018, 0.056);
+    const tBack = smoothstep(-rz, 0.005, 0.045);
+    const earArch = Math.abs(rx) > 0.058 ? smoothstep(0.024 - Math.abs(rz + 0.002), 0.0, 0.020) * (isWoman ? 0.022 : 0.028) : 0;
+    const lineY = lerp(lerp(sideY, arch, tFront), napeY, tBack) + earArch;
+    return ry >= lineY;
   };
 
   const kept = [];
@@ -1180,6 +1226,30 @@ function extractScalpHairCap(verts, bodyFaces, vNormals, headPos, headTopY, isWo
     const nv = f.v.map((vi) => map.get(vi));
     mesh.faces.push({ v: nv, t: nv });
   }
+  // 2x gentle tangential fairing on hairline boundary only so temple curves read smoothly under hats
+  const sAdj = Array.from({ length: mesh.verts.length }, () => new Set());
+  const sEdges = new Map();
+  for (const f of mesh.faces) {
+    for (let k = 0; k < f.v.length; k++) {
+      const a = f.v[k], b = f.v[(k + 1) % f.v.length];
+      sAdj[a].add(b); sAdj[b].add(a);
+      const ek = a < b ? `${a}:${b}` : `${b}:${a}`;
+      sEdges.set(ek, (sEdges.get(ek) || 0) + 1);
+    }
+  }
+  const sBorder = new Set();
+  for (const [ek, cnt] of sEdges) if (cnt === 1) { const [a, b] = ek.split(':').map(Number); sBorder.add(a); sBorder.add(b); }
+  for (let it = 0; it < 2; it++) {
+    const next = mesh.verts.map((p) => [p[0], p[1], p[2]]);
+    for (const id of sBorder) {
+      const nbs = sAdj[id];
+      if (!nbs.size) continue;
+      let sx = 0, sy = 0, sz = 0;
+      for (const nb of nbs) { sx += mesh.verts[nb][0]; sy += mesh.verts[nb][1]; sz += mesh.verts[nb][2]; }
+      next[id] = [lerp(mesh.verts[id][0], sx / nbs.size, 0.30), lerp(mesh.verts[id][1], sy / nbs.size, 0.30), lerp(mesh.verts[id][2], sz / nbs.size, 0.30)];
+    }
+    for (const id of sBorder) mesh.verts[id] = next[id];
+  }
   return mesh;
 }
 
@@ -1193,59 +1263,51 @@ function extractScalpHairCap(verts, bodyFaces, vNormals, headPos, headTopY, isWo
 function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
   const hd = joints.head;
   const vNorm = computeVertexNormals(targetVerts, mhBase.bodyFaces);
-  // Precompute mouth parting & nostrils from exact measured male_young midline anatomy
-  const mouthY = -0.0255;
-  const lipBotY = -0.0335;
-  const nostrilY = -0.0095;
-  const chinY = -0.068;
-
-  const isBeardVert = (vi) => {
-    const p = targetVerts[vi];
-    const n = vNorm[vi];
-    const rx = p[0] - hd[0], ry = p[1] - hd[1], rz = p[2] - hd[2];
-    const ax = Math.abs(rx);
-    // Reject inner mouth cavity / inner throat / back of head / ears
-    if (rz < 0.008 || ax > 0.079) return false;
-    const radDir = norm3([rx * 1.15, (ry - 0.01) * 0.55, rz]);
-    if (dot3(n, radDir) < 0.12) return false;
-    // Reject ears & anything above mid-ear/sideburn
-    if (ry > 0.026) return false;
-
-    // 1. Upper-lip mustache framing (lush full mustache connecting smoothly across outer corners into beard!)
-    if (ax <= 0.040 && rz >= 0.084) {
-      const mTop = nostrilY + 0.002 - (ax / 0.040) * 0.008;
-      const mBot = ax <= 0.024 ? (mouthY + 0.001) : (lipBotY - 0.014);
-      if (ry <= mTop && ry >= mBot) return true;
+  // Face-centroid filtering on exact measured male_young anatomy (prevents philtrum culling & pinched ear tabs!)
+  const cheekDrop = cfg.cheekLineDrop ?? 0;
+  const isBeardFace = (f) => {
+    let sx = 0, sy = 0, sz = 0, nx = 0, ny = 0, nz = 0;
+    const cnt = f.v.length;
+    for (const vi of f.v) {
+      const p = targetVerts[vi];
+      const n = vNorm[vi];
+      sx += p[0] - hd[0]; sy += p[1] - hd[1]; sz += p[2] - hd[2];
+      nx += n[0]; ny += n[1]; nz += n[2];
     }
-    // 2. Mouth-parting cutout hole (keeps central lips cleanly visible and never swallowed!)
-    if (ax < 0.024 && rz > 0.095 && ry > lipBotY - 0.002 && ry < mouthY + 0.0045) return false;
+    const cx = sx / cnt, cy = sy / cnt, cz = sz / cnt;
+    const ax = Math.abs(cx);
+    if (cz < 0.012 || ax > 0.077 || cy > 0.024) return false;
+    const fn = norm3([nx, ny, nz]);
+    const radDir = norm3([cx * 1.15, (cy - 0.01) * 0.55, cz]);
+    if (dot3(fn, radDir) < 0.12) return false;
 
-    // 3. Diagonal natural cheekline from mouth corners sweeping up to sideburns in front of ears
-    if (rz >= 0.012 && ry <= cfg.cheekRise) {
-      // Smooth cheek curve: lowest near outer mustache/mouth corner, rising toward ear sideburn
-      const tSide = smoothstep(ax, 0.026, 0.068);
-      const tBack = smoothstep(0.092 - rz, 0.0, 0.065);
-      const cheekMax = lerp(lipBotY - 0.006, 0.018, Math.max(tSide * 0.65, tBack * 0.85));
-      // Submental neck cutoff rising smoothly from under-chin throat back to behind jaw angle
-      const neckMin = lerp(-0.088, -0.044, smoothstep(0.090 - rz, 0.020, 0.072));
-      // Soul patch stays right under lower lip midline
-      const soulOk = ax < 0.014 && rz > 0.096 && ry <= lipBotY - 0.001 && ry >= chinY;
-      // Exclude nose sides directly beside nostrils
-      if (rz > 0.114 && ry > lipBotY) return false;
-      // Sideburn strip right in front of ear (`|rx| > 0.064, rz < 0.042`)
-      const sideburnOk = ax > 0.060 && rz >= 0.012 && rz <= 0.044 && ry >= -0.030 && ry <= 0.024;
-      if (soulOk || sideburnOk) return true;
-      if (ry <= cheekMax && ry >= neckMin) {
-        // Keep central cheeks under eyes cleanly shaven
-        if (ax < 0.056 && rz > 0.062 && ry > lerp(-0.032, -0.010, smoothstep(ax, 0.028, 0.056))) return false;
-        return true;
-      }
+    // Reject inner mouth cavity faces behind the lips
+    if (ax < 0.028 && cz < 0.095 && cy > -0.038 && cy < -0.020) return false;
+
+    // 1. Smooth elliptical lip cutout matching measured mouth parting (ry = -31.5 mm)
+    const lipEll = Math.hypot(ax / 0.0225, (cy + 0.0315) / 0.0072);
+    if (cz > 0.092 && lipEll < 1.0) return false;
+
+    // 2. Connected full 3D mustache across philtrum (keeps 11 mm tall upper-lip quads cleanly!)
+    if (ax <= 0.044 && cz >= 0.082 && cy <= -0.0105 - (ax / 0.044) * 0.008 && cy >= (ax <= 0.023 ? -0.0255 : -0.046)) {
+      return true;
+    }
+
+    // 3. Single continuous cheek-to-sideburn curve (NO separate pinched sideburnOk box tab!)
+    if (cz >= 0.014 && cy <= cfg.cheekRise) {
+      if (cz > 0.114 && cy > -0.036) return false;
+      const tBack = smoothstep(0.096 - cz, 0.0, 0.068);
+      const tSide = smoothstep(ax, 0.024, 0.068);
+      const midCheek = smoothstep(ax, 0.028, 0.045) * (1 - smoothstep(ax, 0.054, 0.068));
+      const cheekMax = lerp(-0.028, 0.016, Math.max(tSide * 0.72, tBack * 0.88)) - cheekDrop * midCheek;
+      const neckMin = lerp(-0.090, -0.046, smoothstep(0.092 - cz, 0.020, 0.072));
+      if (cy <= cheekMax && cy >= neckMin) return true;
     }
     return false;
   };
 
-  // Extract connected outer beard faces (drop any isolated 1-2 quad islands)
-  const kept = mhBase.bodyFaces.filter((f) => f.v.every(isBeardVert));
+  // Extract connected outer beard faces
+  const kept = mhBase.bodyFaces.filter(isBeardFace);
   const edgeMap = new Map();
   for (const f of kept) {
     for (let k = 0; k < f.v.length; k++) {
@@ -1286,47 +1348,70 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
       if (!distBFS.has(nb)) { distBFS.set(nb, d0 + 1); queue.push(nb); }
     }
   }
-  let maxBFS = 1;
-  for (const d of distBFS.values()) if (d > maxBFS) maxBFS = d;
 
-  // Build solid FrontSide sculpted outer beard + subtle tucked-in border skirt so grazing angles never leak
+  // Build solid FrontSide sculpted outer beard with separate mustache volume & soft recessed borders
   const mesh = newMesh(false, true);
   const vMap = new Map();
   for (const vi of usedV) {
     const p = targetVerts[vi];
     const rx = p[0] - hd[0], ry = p[1] - hd[1], rz = p[2] - hd[2];
+    const ax = Math.abs(rx);
     const n = vNorm[vi];
-    const dNorm = clamp((distBFS.get(vi) || 0) / Math.min(5, maxBFS), 0, 1);
-    const edgeFeather = smoothstep(dNorm, 0.0, 0.72);
-    // Swell outward gently from skin-locked 0.4 mm border to plush chin/jaw volume
-    const chinFocus = smoothstep(ry, -0.025, -0.072) * smoothstep(rz, 0.045, 0.105);
-    const mustFocus = (ry > mouthY && rz > 0.095) ? 0.50 : 1.0;
-    const lockWave = (Math.sin(rx * cfg.lockFreq) * 0.65 + Math.sin(rx * cfg.lockFreq * 1.9 + 1.3) * 0.35) * cfg.lockAmp * edgeFeather * (0.35 + 0.65 * chinFocus);
-    const outDist = 0.0004 + edgeFeather * (cfg.swell * (0.42 + 0.58 * chinFocus) * mustFocus) + lockWave;
+    const isBorder = borderSet.has(vi);
+    const isLipEdge = isBorder && ax <= 0.028 && rz > 0.092 && ry >= -0.042 && ry <= -0.020;
+    const dNorm = clamp((distBFS.get(vi) || 0) / 3.5, 0, 1);
+    const edgeFeather = Math.pow(smoothstep(dNorm, 0.0, 0.85), 1.15);
 
-    // Gravity-tapered downward hang concentrated strictly on the chin & front jaw (never dragging cheekline down!)
+    const chinFocus = smoothstep(ry, -0.025, -0.072) * smoothstep(rz, 0.045, 0.105);
+    const mustDist = isBorder
+      ? (isLipEdge ? 0.0005 : -0.0003)
+      : (0.0018 + (cfg.mustacheSwell ?? 0.004) * (0.45 + 0.55 * (1 - ax / 0.044)));
+    const bodyDist = isBorder
+      ? (isLipEdge ? 0.0004 : -0.0006)
+      : (0.0004 + edgeFeather * cfg.swell * (0.42 + 0.58 * chinFocus));
+    const mustBlend = (ax <= 0.042 && rz > 0.084) ? smoothstep(ry, -0.028, -0.021) : 0;
+
+    let lockWave = 0;
+    if (cfg.curlMode === 'coiled') {
+      lockWave = Math.sin(rx * 340) * Math.cos(ry * 320) * cfg.lockAmp * edgeFeather;
+    } else if (cfg.curlMode === 'teimani') {
+      lockWave = Math.sin(rx * 240 + ry * 140) * cfg.lockAmp * edgeFeather * (0.45 + 0.55 * chinFocus);
+    } else if (cfg.curlMode === 'wavy') {
+      lockWave = (Math.sin(rx * cfg.lockFreq) * 0.65 + Math.sin(rx * cfg.lockFreq * 1.9 + 1.3) * 0.35) * cfg.lockAmp * edgeFeather * (0.35 + 0.65 * chinFocus);
+    } else {
+      lockWave = Math.sin(rx * cfg.lockFreq) * 0.55 * cfg.lockAmp * edgeFeather * (0.35 + 0.65 * chinFocus);
+    }
+    const outDist = lerp(bodyDist, mustDist, mustBlend) + lockWave;
+
+    // Gravity-tapered downward hang with broad rounded super-cosine silhouette (no sharp V-tip)
     const hangZone = smoothstep(ry, -0.038, -0.078) * smoothstep(rz, 0.052, 0.104) * edgeFeather;
-    const widthTaper = Math.pow(clamp(1 - Math.abs(rx) / 0.072, 0, 1), cfg.taper);
-    const hangDrop = cfg.hang * hangZone * (0.35 + 0.65 * widthTaper) * (1 + 0.14 * Math.sin(rx * cfg.lockFreq * 0.85));
+    const widthTaper = Math.pow(Math.max(0, Math.cos(clamp(ax / (cfg.hangWidth || 0.080), 0, 1) * Math.PI * 0.5)), cfg.taper);
+    const hemWave = cfg.curlMode === 'wavy'
+      ? (1 + 0.14 * Math.sin(rx * cfg.lockFreq * 0.85) + 0.07 * Math.cos(rx * cfg.lockFreq * 1.45))
+      : cfg.curlMode === 'teimani'
+        ? (1 + 0.10 * Math.sin(rx * cfg.lockFreq * 0.95))
+        : (1 + 0.06 * Math.sin(rx * cfg.lockFreq * 0.85));
+    const hangDrop = cfg.hang * hangZone * (0.35 + 0.65 * widthTaper) * hemWave;
     const tuckBack = -hangDrop * 0.12;
 
-    const localP = [rx + n[0] * outDist, ry + n[1] * outDist * 0.45 - hangDrop, rz + n[2] * outDist + tuckBack];
+    const lateralFlare = 1 + (cfg.bottomFlare ?? 0) * hangZone * (0.35 + 0.65 * smoothstep(ax, 0.006, 0.045));
+    const localP = [rx * lateralFlare + n[0] * outDist, ry + n[1] * outDist * 0.45 - hangDrop, rz + n[2] * outDist + tuckBack];
     const id = mesh.verts.length;
     vMap.set(vi, id);
     mesh.verts.push(localP);
-    // Vertical hair-growth UVs matching `beard-hair-cards-{albedo,normal}.webp`
+    // Vertical hair-growth UVs matching straight / wavy / coiled beard textures
     const u = rx * 9.5 + 0.5;
     const v = clamp((0.03 - localP[1]) / (0.12 + cfg.hang), 0, 1);
     mesh.uvs.push([u, 1 - v]);
     // Root-darkening vertex AO along skin junction + subtle tip highlights
-    const rootAO = lerp(0.56, 1.0, smoothstep(dNorm, 0.0, 0.55) * (0.78 + 0.22 * (1 - clamp(hangDrop / Math.max(0.01, cfg.hang), 0, 1) * 0.3)));
+    const rootAO = lerp(0.58, 1.0, smoothstep(dNorm, 0.0, 0.55) * (0.78 + 0.22 * (1 - clamp(hangDrop / Math.max(0.01, cfg.hang), 0, 1) * 0.3)));
     mesh.colors.push([rootAO, rootAO, rootAO]);
   }
   for (const f of kept) {
     const nv = f.v.map((vi) => vMap.get(vi));
     mesh.faces.push({ v: nv, t: nv });
   }
-  // 2x tangential Laplacian smooth on beard interior & cheekline boundary (keeps 0.0 mm gap!)
+  // 4x tangential fairing on beard interior & cheekline boundary (softens cutout edges)
   const bAdj = Array.from({ length: mesh.verts.length }, () => new Set());
   const bEdges = new Map();
   for (const f of mesh.faces) {
@@ -1339,17 +1424,40 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
   }
   const bBorder = new Set();
   for (const [ek, cnt] of bEdges) if (cnt === 1) { const [a, b] = ek.split(':').map(Number); bBorder.add(a); bBorder.add(b); }
-  for (let it = 0; it < 2; it++) {
+  for (let it = 0; it < 4; it++) {
     const next = mesh.verts.map((p) => [p[0], p[1], p[2]]);
     for (let id = 0; id < mesh.verts.length; id++) {
       const nbs = bAdj[id];
       if (!nbs.size) continue;
       let sx = 0, sy = 0, sz = 0;
       for (const nb of nbs) { sx += mesh.verts[nb][0]; sy += mesh.verts[nb][1]; sz += mesh.verts[nb][2]; }
-      const k = bBorder.has(id) ? 0.32 : 0.28;
+      const k = bBorder.has(id) ? 0.36 : 0.24;
       next[id] = [lerp(mesh.verts[id][0], sx / nbs.size, k), lerp(mesh.verts[id][1], sy / nbs.size, k), lerp(mesh.verts[id][2], sz / nbs.size, k)];
     }
     for (let id = 0; id < mesh.verts.length; id++) mesh.verts[id] = next[id];
+  }
+
+  // Authentic Teimani curled simanim (peyos) added AFTER fairing so tight spiral silhouette stays crisp
+  if (cfg.withSimanim) {
+    for (const s of [-1, 1]) {
+      const pts = [];
+      const widths = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        const baseX = lerp(0.075, 0.068, Math.pow(t, 1.05));
+        const baseZ = lerp(0.028, 0.036, t);
+        const spiral = t * TAU * 2.75;
+        pts.push([s * (baseX + 0.0028 * Math.sin(spiral)), lerp(0.046, -0.044, t), baseZ + 0.0038 * Math.cos(spiral)]);
+        widths.push(lerp(0.0115, 0.0075, t));
+      }
+      const startV = mesh.verts.length;
+      addStrapMesh(mesh, pts, widths, 0.0095, null, 8);
+      for (let vi = startV; vi < mesh.verts.length; vi++) {
+        const tCol = clamp((0.046 - mesh.verts[vi][1]) / 0.090, 0, 1);
+        const cVal = lerp(0.62, 0.92, tCol);
+        mesh.colors[vi] = [cVal, cVal, cVal];
+      }
+    }
   }
   return mesh;
 }
@@ -1362,61 +1470,77 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
 function buildAllHeadwearObjs(outDir) {
   const specs = {};
 
-  // 1. Borsalino fedora (rich jet-black wool felt, pinched teardrop crown, curved brim, silk grosgrain band)
+  // Measured MakeHuman skull + hair reference (relative to joint-head):
+  //   male_young (+5 mm hair): y=0.080 -> rx=0.076, rz=0.105, cz=+0.009; topY=0.1525
+  //   female_young (headScale=0.94): target male-scale rx=0.078, rz=0.102, cz=+0.008, topY=0.149
+
+  // 1. Borsalino fedora (closed 4 mm snap-brim, pinched teardrop crown, center-dent bash, ribbon bow)
   {
-    const crown = newMesh(false, false);
-    addRingLoft(crown, [
-      { c: [0, 0.080, 0.004], rx: 0.160, rz: 0.174, dy: (a) => -0.011 * Math.sin(a) * Math.sin(a) - 0.005 * Math.cos(a) * Math.cos(a) },
-      { c: [0, 0.073, 0.004], rx: 0.132, rz: 0.146, dy: (a) => -0.007 * Math.sin(a) },
-      { c: [0, 0.078, 0.002], rx: 0.095, rz: 0.107 },
-      { c: [0, 0.126, 0.002], rx: 0.090, rz: 0.103, shapeX: (a) => 1 - 0.12 * Math.max(0, Math.sin(a)) },
-      { c: [0, 0.174, 0.000], rx: 0.074, rz: 0.090, shapeX: (a) => 1 - 0.18 * Math.max(0, Math.sin(a)) },
-      { c: [0, 0.184, -0.002], rx: 0.056, rz: 0.074, dy: (a) => -0.010 * Math.cos(a) * Math.cos(a) },
-    ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
-    const brimBot = newMesh(false, false);
-    addRingLoft(brimBot, [
-      { c: [0, 0.076, 0.002], rx: 0.094, rz: 0.106 },
-      { c: [0, 0.070, 0.004], rx: 0.132, rz: 0.146, dy: (a) => -0.007 * Math.sin(a) },
-      { c: [0, 0.078, 0.004], rx: 0.160, rz: 0.174, dy: (a) => -0.011 * Math.sin(a) * Math.sin(a) - 0.005 * Math.cos(a) * Math.cos(a) },
-    ], 48, null, { uScale: 2.0, vScale: 2.0 });
+    const brimDy = (a) => -0.013 * Math.sin(a) + 0.009 * Math.max(0, -Math.sin(a)) - 0.003 * Math.cos(a) * Math.cos(a);
+    const hat = newMesh(false, false);
+    addRingLoft(hat, [
+      // Watertight underside -> rolled outer edge -> topside -> pinched crown -> teardrop bash
+      { c: [0, 0.080, 0.009], rx: 0.079, rz: 0.105, dy: (a) => -0.004 * Math.sin(a) },
+      { c: [0, 0.077, 0.009], rx: 0.112, rz: 0.128, dy: (a) => brimDy(a) * 0.55 },
+      { c: [0, 0.079, 0.009], rx: 0.138, rz: 0.152, dy: brimDy },
+      { c: [0, 0.081, 0.009], rx: 0.140, rz: 0.154, dy: brimDy },
+      { c: [0, 0.083, 0.009], rx: 0.138, rz: 0.152, dy: brimDy },
+      { c: [0, 0.081, 0.009], rx: 0.112, rz: 0.128, dy: (a) => brimDy(a) * 0.55 },
+      { c: [0, 0.082, 0.009], rx: 0.080, rz: 0.106, dy: (a) => -0.002 * Math.sin(a) },
+      { c: [0, 0.106, 0.009], rx: 0.079, rz: 0.105, shapeX: (a) => 1 - 0.03 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.138, 0.009], rx: 0.075, rz: 0.100, shapeX: (a) => 1 - 0.11 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.166, 0.008], rx: 0.068, rz: 0.092, shapeX: (a) => 1 - 0.16 * Math.max(0, Math.sin(a)), dy: (a) => -0.004 * Math.cos(a) * Math.cos(a) },
+      { c: [0, 0.176, 0.007], rx: 0.052, rz: 0.074, shapeX: (a) => 1 - 0.15 * Math.max(0, Math.sin(a)), dy: (a) => -0.011 * Math.cos(a) * Math.cos(a) + 0.004 * Math.sin(a) },
+      { c: [0, 0.168, 0.006], rx: 0.018, rz: 0.040 },
+    ], 64, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
     const band = newMesh(false, false);
     addRingLoft(band, [
-      { c: [0, 0.080, 0.002], rx: 0.097, rz: 0.109 },
-      { c: [0, 0.106, 0.002], rx: 0.095, rz: 0.107 },
-    ], 48, null, { uScale: 2.0, vScale: 1.0 });
+      { c: [0, 0.082, 0.009], rx: 0.0825, rz: 0.1085, dy: (a) => -0.002 * Math.sin(a) },
+      { c: [0, 0.105, 0.009], rx: 0.0815, rz: 0.1075, shapeX: (a) => 1 - 0.03 * Math.max(0, Math.sin(a)) },
+    ], 64, null, { uScale: 2.0, vScale: 1.0 });
+    // Folded satin grosgrain knot/bow on left side (+X)
+    addStrapMesh(band, [
+      [0.082, 0.093, -0.006],
+      [0.084, 0.093, 0.012],
+      [0.082, 0.093, 0.030],
+    ], [0.018, 0.024, 0.018], 0.008, null, 8);
     specs.headwear_borsalino_sculpt = [
-      { name: 'borsalino_crown', file: writeMesh(outDir, 'hw_borsalino_crown', crown), mat: 'hat_mat' },
-      { name: 'borsalino_under', file: writeMesh(outDir, 'hw_borsalino_under', brimBot), mat: 'hat_mat' },
+      { name: 'borsalino_crown', file: writeMesh(outDir, 'hw_borsalino_crown', hat), mat: 'hat_mat' },
       { name: 'borsalino_band', file: writeMesh(outDir, 'hw_borsalino_band', band), mat: 'band_mat' },
     ];
   }
 
-  // 2. Shtreimel (plush Russian sable fur crown + dark velvet dome cap + sculpted wavy peyos)
+  // 2. Shtreimel (proportionate plush sable fur halo, recessed velvet dome, cheek-hugging peyos)
   {
     const fur = newMesh(false, false);
     addRingLoft(fur, [
-      { c: [0, 0.068, 0.002], rx: 0.093, rz: 0.104 },
-      { c: [0, 0.078, 0.002], rx: 0.142, rz: 0.150, foldAmp: 0.006, foldFreq: 20, foldAmp2: 0.003, foldFreq2: 33 },
-      { c: [0, 0.114, 0.000], rx: 0.152, rz: 0.160, foldAmp: 0.008, foldFreq: 18, phase: 0.4, foldAmp2: 0.004, foldFreq2: 31 },
-      { c: [0, 0.150, -0.002], rx: 0.148, rz: 0.156, foldAmp: 0.007, foldFreq: 18, phase: 0.9, foldAmp2: 0.003, foldFreq2: 29 },
-      { c: [0, 0.174, -0.002], rx: 0.126, rz: 0.134, foldAmp: 0.004, foldFreq: 16, phase: 1.3 },
-      { c: [0, 0.178, -0.002], rx: 0.096, rz: 0.104 },
+      { c: [0, 0.076, 0.009], rx: 0.080, rz: 0.105 },
+      { c: [0, 0.080, 0.009], rx: 0.114, rz: 0.126, foldAmp: 0.003, foldFreq: 18 },
+      { c: [0, 0.106, 0.008], rx: 0.124, rz: 0.136, foldAmp: 0.005, foldFreq: 18, phase: 0.4, foldAmp2: 0.002, foldFreq2: 31 },
+      { c: [0, 0.136, 0.007], rx: 0.122, rz: 0.134, foldAmp: 0.005, foldFreq: 18, phase: 0.9, foldAmp2: 0.002, foldFreq2: 29 },
+      { c: [0, 0.160, 0.007], rx: 0.108, rz: 0.120, foldAmp: 0.003, foldFreq: 16, phase: 1.3 },
+      { c: [0, 0.166, 0.007], rx: 0.085, rz: 0.096 },
     ], 48, null, { capEnd: true, uScale: 3.0, vScale: 2.5 });
     const cap = newMesh(false, false);
     addRingLoft(cap, [
-      { c: [0, 0.176, -0.002], rx: 0.104, rz: 0.112 },
-      { c: [0, 0.192, -0.002], rx: 0.088, rz: 0.094 },
-      { c: [0, 0.200, -0.002], rx: 0.044, rz: 0.048 },
+      { c: [0, 0.164, 0.007], rx: 0.086, rz: 0.098 },
+      { c: [0, 0.175, 0.007], rx: 0.068, rz: 0.078 },
+      { c: [0, 0.180, 0.007], rx: 0.036, rz: 0.042 },
+      { c: [0, 0.181, 0.007], rx: 0.012, rz: 0.014 },
     ], 36, null, { capEnd: true });
     const peyos = newMesh(false, false);
     for (const s of [-1, 1]) {
       const pts = [];
-      for (let i = 0; i <= 12; i++) {
-        const t = i / 12;
-        const spiral = t * TAU * 1.5;
-        pts.push([s * (0.080 + 0.005 * Math.sin(spiral)), 0.072 - t * 0.108, 0.022 + 0.006 * Math.cos(spiral)]);
+      const widths = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        const baseX = lerp(0.075, 0.068, Math.pow(t, 1.05));
+        const baseZ = lerp(0.025, 0.034, t);
+        const spiral = t * TAU * 2.0;
+        pts.push([s * (baseX + 0.0025 * Math.sin(spiral)), lerp(0.074, -0.038, t), baseZ + 0.0030 * Math.cos(spiral)]);
+        widths.push(lerp(0.012, 0.007, t));
       }
-      addStrapMesh(peyos, pts, Array.from({ length: 13 }, (_, i) => lerp(0.017, 0.009, i / 12)), 0.013, null, 8);
+      addStrapMesh(peyos, pts, widths, 0.009, null, 8);
     }
     specs.headwear_shtreimel_sculpt = [
       { name: 'shtreimel_fur', file: writeMesh(outDir, 'hw_shtreimel_fur', fur), mat: 'fur_mat' },
@@ -1425,23 +1549,29 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 3. Turban (3 overlapping diagonal spiraled woven cloth bands + soft inner dome!)
+  // 3. Turban (snug linen Migba'as cap + 4 crisp flat-folded overlapping diagonal wrap bands)
   {
     const tb = newMesh(false, false);
     addRingLoft(tb, [
-      { c: [0, 0.074, 0.000], rx: 0.096, rz: 0.108 },
-      { c: [0, 0.118, -0.002], rx: 0.108, rz: 0.118 },
-      { c: [0, 0.162, -0.004], rx: 0.098, rz: 0.108 },
-      { c: [0, 0.192, -0.008], rx: 0.058, rz: 0.066 },
+      { c: [0, 0.080, 0.009], rx: 0.081, rz: 0.106 },
+      { c: [0, 0.112, 0.008], rx: 0.083, rz: 0.108 },
+      { c: [0, 0.146, 0.006], rx: 0.074, rz: 0.096 },
+      { c: [0, 0.168, 0.004], rx: 0.048, rz: 0.064 },
+      { c: [0, 0.172, 0.003], rx: 0.018, rz: 0.024 },
     ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.5 });
-    for (let b = 0; b < 3; b++) {
-      const yBase = 0.088 + b * 0.030;
-      const tilt = (b === 1 ? -0.18 : 0.16);
-      const rOff = b === 1 ? 0.122 : (b === 0 ? 0.116 : 0.110);
+    const bandSpecs = [
+      { y: 0.092, rx: 0.088, rz: 0.113, h: 0.014, tilt: 0.11, phase: 0.2 },
+      { y: 0.109, rx: 0.094, rz: 0.119, h: 0.015, tilt: -0.10, phase: 1.1 },
+      { y: 0.127, rx: 0.095, rz: 0.120, h: 0.015, tilt: 0.11, phase: 2.0 },
+      { y: 0.145, rx: 0.086, rz: 0.111, h: 0.013, tilt: -0.09, phase: 2.9 },
+    ];
+    for (const bs of bandSpecs) {
+      const bDy = (a) => Math.cos(a) * bs.tilt * 0.09;
       addRingLoft(tb, [
-        { c: [0, yBase - 0.018, -0.002], rx: rOff - 0.010, rz: rOff * 1.09 - 0.010, dy: (a) => Math.cos(a) * tilt * 0.10 },
-        { c: [0, yBase, -0.002], rx: rOff + 0.006, rz: rOff * 1.09 + 0.006, dy: (a) => Math.cos(a) * tilt * 0.10, foldAmp: 0.002, foldFreq: 14 },
-        { c: [0, yBase + 0.022, -0.002], rx: rOff - 0.008, rz: rOff * 1.09 - 0.008, dy: (a) => Math.cos(a) * tilt * 0.10 },
+        { c: [0, bs.y - bs.h, 0.009], rx: bs.rx - 0.009, rz: bs.rz - 0.009, dy: bDy },
+        { c: [0, bs.y - bs.h * 0.85, 0.009], rx: bs.rx, rz: bs.rz, dy: bDy, foldAmp: 0.0012, foldFreq: 14, phase: bs.phase },
+        { c: [0, bs.y + bs.h * 0.85, 0.009], rx: bs.rx, rz: bs.rz, dy: bDy, foldAmp: 0.0015, foldFreq: 16, phase: bs.phase + 0.5 },
+        { c: [0, bs.y + bs.h, 0.009], rx: bs.rx - 0.009, rz: bs.rz - 0.009, dy: bDy },
       ], 48, null, { uScale: 3.0, vScale: 2.0 });
     }
     specs.headwear_turban_sculpt = [
@@ -1449,69 +1579,142 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 4. Tichel (smooth forehead band + modest draped crown & nape tail — +10 mm wider than woman hair cap!)
+  // 4. Tichel (graceful draped headscarf + soft forehead twist band + gathered nape bun & short tails)
   {
+    const rimDy = (a) => 0.028 * Math.sin(a) - 0.004 * Math.cos(2 * a);
     const tc = newMesh(false, false);
     addRingLoft(tc, [
-      { c: [0, 0.068, -0.002], rx: 0.102, rz: 0.115 },
-      { c: [0, 0.098, -0.006], rx: 0.106, rz: 0.120 },
-      { c: [0, 0.132, -0.010], rx: 0.098, rz: 0.112 },
-      { c: [0, 0.158, -0.014], rx: 0.068, rz: 0.076 },
-      { c: [0, 0.168, -0.016], rx: 0.022, rz: 0.026 },
-    ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
-    const tail = newMesh(false, false);
-    addStrapMesh(tail, [
-      [0, 0.088, -0.084],
-      [0, 0.005, -0.102],
-      [0, -0.088, -0.088],
-    ], [0.142, 0.152, 0.120], 0.056, null, 16);
+      { c: [0, 0.050, 0.007], rx: 0.084, rz: 0.108, dy: rimDy },
+      { c: [0, 0.084, 0.007], rx: 0.086, rz: 0.109, dy: (a) => rimDy(a) * 0.55, foldAmp: 0.0018, foldFreq: 10 },
+      { c: [0, 0.118, 0.005], rx: 0.081, rz: 0.101, foldAmp: 0.0026, foldFreq: 10, phase: 0.4 },
+      { c: [0, 0.144, 0.003], rx: 0.058, rz: 0.072, foldAmp: 0.0014, foldFreq: 8 },
+      { c: [0, 0.155, 0.002], rx: 0.020, rz: 0.026 },
+    ], 48, null, { capEnd: true, uScale: 2.2, vScale: 2.2 });
+    // Softly twisted forehead wrap band framing hairline cleanly proud of scalp hair
+    const band = newMesh(false, false);
+    addRingLoft(band, [
+      { c: [0, 0.058, 0.007], rx: 0.084, rz: 0.108, dy: rimDy },
+      { c: [0, 0.070, 0.008], rx: 0.088, rz: 0.112, dy: (a) => rimDy(a) * 0.78 + 0.003 * Math.sin(a * 2), foldAmp: 0.0014, foldFreq: 12 },
+      { c: [0, 0.088, 0.008], rx: 0.087, rz: 0.111, dy: (a) => rimDy(a) * 0.62 - 0.002 * Math.sin(a * 2), foldAmp: 0.0012, foldFreq: 12, phase: 0.6 },
+      { c: [0, 0.095, 0.007], rx: 0.084, rz: 0.108, dy: (a) => rimDy(a) * 0.52 },
+    ], 48, null, { uScale: 2.5, vScale: 2.0 });
+    // Gathered knotted nape bun tucked organically against occiput
+    const bun = newMesh(false, false);
+    addRingLoft(bun, [
+      { c: [0, 0.022, -0.092], rx: 0.018, rz: 0.014 },
+      { c: [0, 0.036, -0.098], rx: 0.048, rz: 0.029, foldAmp: 0.002, foldFreq: 8 },
+      { c: [0, 0.052, -0.100], rx: 0.052, rz: 0.032, foldAmp: 0.002, foldFreq: 8, phase: 0.5 },
+      { c: [0, 0.068, -0.094], rx: 0.038, rz: 0.024 },
+      { c: [0, 0.078, -0.086], rx: 0.014, rz: 0.012 },
+    ], 24, null, { capStart: true, capEnd: true, uScale: 1.5, vScale: 1.5 });
+    // Two short soft draped scarf tails resting flush against the nape
+    for (const s of [-1, 1]) {
+      addStrapMesh(bun, [
+        [s * 0.018, 0.036, -0.095],
+        [s * 0.024, 0.002, -0.094],
+        [s * 0.020, -0.034, -0.089],
+      ], [0.028, 0.032, 0.022], 0.011, null, 10);
+    }
     specs.headwear_tichel_sculpt = [
       { name: 'tichel_crown', file: writeMesh(outDir, 'hw_tichel_crown', tc), mat: 'tichel_mat' },
-      { name: 'tichel_tail', file: writeMesh(outDir, 'hw_tichel_tail', tail), mat: 'tichel_mat' },
+      { name: 'tichel_band', file: writeMesh(outDir, 'hw_tichel_band', band), mat: 'tichel_mat' },
+      { name: 'tichel_tail', file: writeMesh(outDir, 'hw_tichel_tail', bun), mat: 'tichel_mat' },
     ];
   }
 
-  // 5. Sheitel (sleek dark espresso combed hair fall framing cheeks modestly — zero hair poke-through!)
+  // 5. Sheitel (snug center-parted hair dome + single continuous watertight U-shaped shoulder-length hair curtain)
   {
+    const partDip = (a) => -0.003 * Math.exp(-Math.pow(Math.cos(a) / 0.18, 2));
     const sh = newMesh(false, false);
     addRingLoft(sh, [
-      { c: [0, 0.070, -0.004], rx: 0.104, rz: 0.116 },
-      { c: [0, 0.112, -0.008], rx: 0.102, rz: 0.114 },
-      { c: [0, 0.148, -0.010], rx: 0.080, rz: 0.090 },
-      { c: [0, 0.164, -0.012], rx: 0.028, rz: 0.032 },
-    ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.0 });
-    for (const s of [-1, 1]) {
-      addStrapMesh(sh, [
-        [s * 0.088, 0.082, -0.004],
-        [s * 0.094, 0.005, -0.018],
-        [s * 0.092, -0.095, -0.030],
-      ], [0.056, 0.066, 0.054], 0.044, null, 14);
+      { c: [0, 0.084, 0.007], rx: 0.084, rz: 0.106, dy: (a) => 0.008 * Math.sin(a) - 0.003 * Math.exp(-Math.pow(Math.cos(a) / 0.18, 2)) },
+      { c: [0, 0.108, 0.007], rx: 0.084, rz: 0.105, foldAmp: 0.0012, foldFreq: 14 },
+      { c: [0, 0.134, 0.005], rx: 0.072, rz: 0.090, dy: partDip },
+      { c: [0, 0.151, 0.003], rx: 0.046, rz: 0.058, dy: partDip },
+      { c: [0, 0.155, 0.002], rx: 0.015, rz: 0.019 },
+    ], 48, null, { capEnd: true, uScale: 2.8, vScale: 4.0 });
+    // Continuous closed U-shaped curtain (proud of ears, tucked seamlessly into dome with zero ledge!)
+    const levels = [
+      { y: -0.095, rx: 0.090, rz: 0.096, cz: -0.002, t: 1.0 },
+      { y: -0.046, rx: 0.093, rz: 0.101, cz: 0.001, t: 0.75 },
+      { y: 0.006,  rx: 0.095, rz: 0.105, cz: 0.004, t: 0.50 },
+      { y: 0.048,  rx: 0.094, rz: 0.107, cz: 0.006, t: 0.28 },
+      { y: 0.084,  rx: 0.087, rz: 0.106, cz: 0.007, t: 0.11 },
+      { y: 0.106,  rx: 0.083, rz: 0.103, cz: 0.007, t: 0.0 },
+    ];
+    const aStart = Math.PI * 0.5 + 0.78;
+    const aEnd = Math.PI * 2.5 - 0.78;
+    const cols = 34;
+    const profN = (cols + 1) * 2;
+    const ringRows = [];
+    for (const lv of levels) {
+      const row = [];
+      // Outer surface: left cheek -> back -> right cheek
+      for (let j = 0; j <= cols; j++) {
+        const sFrac = j / cols;
+        const a = lerp(aStart, aEnd, sFrac);
+        const wave = 0.0035 * Math.sin(a * 14 + lv.t * 2.2) * lv.t + 0.0015 * Math.cos(a * 22 - lv.t * 1.6);
+        const x = Math.cos(a) * (lv.rx + wave);
+        const z = lv.cz + Math.sin(a) * (lv.rz + wave);
+        const id = sh.verts.length;
+        sh.verts.push([x, lv.y, z]);
+        sh.uvs.push([sFrac * 3.0, lv.t * 2.2]);
+        row.push(id);
+      }
+      // Inner surface (tucked 10 mm inside): right cheek -> back -> left cheek (closes ends & underside!)
+      for (let j = cols; j >= 0; j--) {
+        const sFrac = j / cols;
+        const a = lerp(aStart, aEnd, sFrac);
+        const x = Math.cos(a) * (lv.rx - 0.011);
+        const z = lv.cz + Math.sin(a) * (lv.rz - 0.011);
+        const id = sh.verts.length;
+        sh.verts.push([x, lv.y, z]);
+        sh.uvs.push([sFrac * 3.0, lv.t * 2.2]);
+        row.push(id);
+      }
+      ringRows.push(row);
     }
-    addStrapMesh(sh, [
-      [0, 0.086, -0.072],
-      [0, 0.000, -0.092],
-      [0, -0.102, -0.082],
-    ], [0.148, 0.162, 0.148], 0.056, null, 14);
+    for (let li = 0; li < ringRows.length - 1; li++) {
+      for (let j = 0; j < profN; j++) {
+        const jn = (j + 1) % profN;
+        const a = ringRows[li][j], b = ringRows[li][jn];
+        const c = ringRows[li + 1][jn], d = ringRows[li + 1][j];
+        sh.faces.push({ v: [a, d, c, b], t: [a, d, c, b] });
+      }
+    }
+    // Cap bottom & top curtain hems cleanly (zero open holes from low angles)
+    for (let j = 0; j <= cols - 1; j++) {
+      const o0 = ringRows[0][j], o1 = ringRows[0][j + 1];
+      const i0 = ringRows[0][profN - 1 - j], i1 = ringRows[0][profN - 2 - j];
+      sh.faces.push({ v: [o0, o1, i1, i0], t: [o0, o1, i1, i0] });
+    }
+    const last = ringRows.length - 1;
+    for (let j = 0; j <= cols - 1; j++) {
+      const o0 = ringRows[last][j], o1 = ringRows[last][j + 1];
+      const i0 = ringRows[last][profN - 1 - j], i1 = ringRows[last][profN - 2 - j];
+      sh.faces.push({ v: [o0, i0, i1, o1], t: [o0, i0, i1, o1] });
+    }
     specs.headwear_sheitel_sculpt = [
       { name: 'sheitel_hair', file: writeMesh(outDir, 'hw_sheitel_hair', sh), mat: 'sheitel_mat' },
     ];
   }
 
-  // 6. Bukharian kippah (lower & wider gold-trimmed rim covering hair cap cleanly + CLOSED top dome!)
+  // 6. Bukharian kippah (snug tilted embroidered pillbox + slim gold braid bands)
   {
+    const tilt = (a) => 0.010 * Math.sin(a);
     const bk = newMesh(false, false);
     addRingLoft(bk, [
-      { c: [0, 0.072, 0.004], rx: 0.098, rz: 0.112 },
-      { c: [0, 0.110, 0.003], rx: 0.096, rz: 0.110 },
-      { c: [0, 0.144, 0.000], rx: 0.088, rz: 0.098 },
-      { c: [0, 0.158, -0.002], rx: 0.058, rz: 0.064 },
-      { c: [0, 0.163, -0.002], rx: 0.016, rz: 0.018 },
+      { c: [0, 0.088, 0.006], rx: 0.079, rz: 0.102, dy: tilt },
+      { c: [0, 0.118, 0.005], rx: 0.077, rz: 0.099, dy: (a) => tilt(a) * 0.9 },
+      { c: [0, 0.146, 0.003], rx: 0.073, rz: 0.094, dy: (a) => tilt(a) * 0.7 },
+      { c: [0, 0.156, 0.002], rx: 0.048, rz: 0.062 },
+      { c: [0, 0.160, 0.001], rx: 0.016, rz: 0.018 },
     ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
     const braid = newMesh(false, false);
-    for (const [yy, rx, rz, zz] of [[0.076, 0.100, 0.114, 0.004], [0.140, 0.090, 0.100, 0.000]]) {
+    for (const [yy, rx, rz, zz, tf] of [[0.091, 0.0805, 0.1035, 0.006, 1.0], [0.143, 0.0745, 0.0955, 0.003, 0.72]]) {
       addRingLoft(braid, [
-        { c: [0, yy - 0.006, zz], rx, rz },
-        { c: [0, yy + 0.006, zz], rx, rz },
+        { c: [0, yy - 0.0035, zz], rx, rz, dy: (a) => tilt(a) * tf },
+        { c: [0, yy + 0.0035, zz], rx, rz, dy: (a) => tilt(a) * tf },
       ], 48, null, { uScale: 2.0, vScale: 1.0 });
     }
     specs.headwear_bukharian_sculpt = [
@@ -1520,31 +1723,80 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 7. Kippah Serugah (snug knitted dome proud of scalp hair — matches Bukharian clearance, zero hair clipping!)
+  // 7. Kippah Serugah (crown-hugging tilted ellipsoid kippah with tucked 3.5 mm rolled rim + polar knit UVs!)
   {
     const sr = newMesh(false, false);
-    addRingLoft(sr, [
-      { c: [0, 0.092, 0.000], rx: 0.097, rz: 0.110 },
-      { c: [0, 0.116, -0.001], rx: 0.094, rz: 0.106 },
-      { c: [0, 0.138, -0.002], rx: 0.080, rz: 0.090 },
-      { c: [0, 0.156, -0.002], rx: 0.052, rz: 0.058 },
-      { c: [0, 0.166, -0.002], rx: 0.014, rz: 0.016 },
-    ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.0 });
+    const C = [0, 0.068, 0.005];
+    const Rx = 0.082, Ry = 0.092, Rz = 0.111;
+    const tiltX = -0.20; // tilts apex ~11.5° backward so front stays off forehead & rear stays proud of hair!
+    const ct = Math.cos(tiltX), st = Math.sin(tiltX);
+    const xform = (lx, ly, lz) => [C[0] + lx, C[1] + ly * ct - lz * st, C[2] + ly * st + lz * ct];
+    const segs = 48;
+    // Ascending profile: tucked inner rim -> rolled edge -> outer dome rising up to apex
+    const phis = [
+      [0.98, -0.0020],
+      [1.02, 0.0010],
+      [1.00, 0.0032],
+      [0.82, 0.0026],
+      [0.62, 0.0024],
+      [0.42, 0.0022],
+      [0.20, 0.0020],
+      [0.04, 0.0018],
+    ];
+    const rows = [];
+    for (const [phi, dr] of phis) {
+      const sp = Math.sin(phi), cp = Math.cos(phi);
+      const row = [];
+      for (let j = 0; j < segs; j++) {
+        const a = (j / segs) * TAU;
+        const p = xform((Rx + dr) * sp * Math.cos(a), (Ry + dr) * cp, (Rz + dr) * sp * Math.sin(a));
+        const id = sr.verts.length;
+        sr.verts.push(p);
+        const rUv = clamp(phi / 1.02, 0, 1) * 0.48;
+        sr.uvs.push([0.5 + rUv * Math.cos(a), 0.5 + rUv * Math.sin(a)]);
+        row.push(id);
+      }
+      rows.push(row);
+    }
+    for (let i = 0; i < rows.length - 1; i++) {
+      for (let j = 0; j < segs; j++) {
+        const jn = (j + 1) % segs;
+        const a = rows[i][j], b = rows[i][jn];
+        const c = rows[i + 1][jn], d = rows[i + 1][j];
+        sr.faces.push({ v: [a, d, c, b], t: [a, d, c, b] });
+      }
+    }
+    const apexId = sr.verts.length;
+    sr.verts.push(xform(0, Ry + 0.0018, 0));
+    sr.uvs.push([0.5, 0.5]);
+    const topRow = rows[rows.length - 1];
+    for (let j = 0; j < segs; j++) {
+      const jn = (j + 1) % segs;
+      sr.faces.push({ v: [apexId, topRow[jn], topRow[j]], t: [apexId, topRow[jn], topRow[j]] });
+    }
     specs.headwear_serugah_sculpt = [
       { name: 'serugah_dome', file: writeMesh(outDir, 'hw_serugah_dome', sr), mat: 'serugah_mat' },
     ];
   }
 
-  // 8. Beret (smooth clean headband + pleated asymmetric modest beret — zero zigzag clipping!)
+  // 8. Beret (snug ribbed wool headband + soft rounded wool crown draped gently back-left + tiny top stem)
   {
     const br = newMesh(false, false);
+    const bTilt = (a) => 0.008 * Math.sin(a);
     addRingLoft(br, [
-      { c: [0.0, 0.078, -0.008], rx: 0.100, rz: 0.112 },
-      { c: [0.008, 0.098, -0.012], rx: 0.110, rz: 0.122 },
-      { c: [0.022, 0.126, -0.018], rx: 0.132, rz: 0.138, foldAmp: 0.003, foldFreq: 8 },
-      { c: [0.018, 0.152, -0.018], rx: 0.112, rz: 0.118, foldAmp: 0.002, foldFreq: 8 },
-      { c: [0.008, 0.166, -0.014], rx: 0.046, rz: 0.050 },
+      { c: [0.0,   0.080, 0.007],  rx: 0.077, rz: 0.101, dy: bTilt },
+      { c: [0.0,   0.094, 0.007],  rx: 0.078, rz: 0.102, dy: bTilt },
+      { c: [0.004, 0.099, 0.002],  rx: 0.096, rz: 0.109, dy: (a) => bTilt(a) * 0.5 },
+      { c: [0.011, 0.118, -0.006], rx: 0.104, rz: 0.112, foldAmp: 0.002, foldFreq: 9 },
+      { c: [0.012, 0.144, -0.008], rx: 0.096, rz: 0.104, foldAmp: 0.0018, foldFreq: 9, phase: 0.4 },
+      { c: [0.011, 0.155, -0.007], rx: 0.056, rz: 0.062 },
+      { c: [0.010, 0.158, -0.006], rx: 0.012, rz: 0.014 },
     ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
+    // Classic small wool beret stem tab on crown center
+    addRingLoft(br, [
+      { c: [0.010, 0.157, -0.006], rx: 0.0055, rz: 0.0055 },
+      { c: [0.010, 0.166, -0.006], rx: 0.0045, rz: 0.0045 },
+    ], 12, null, { capEnd: true });
     specs.headwear_beret_sculpt = [
       { name: 'beret_crown', file: writeMesh(outDir, 'hw_beret_crown', br), mat: 'beret_mat' },
     ];
@@ -1562,131 +1814,435 @@ function writeMesh(outDir, name, mesh) {
   return `${name}.obj`;
 }
 
-// ── Portrait Plate Calibration + MakeHuman UV Projection ───────────────────
-async function prepareCalibratedPortraitPlate(portraitKey, joints, outPath) {
-  const lm = PORTRAIT_LANDMARKS[portraitKey];
-  const srcPath = path.join(SRC_TEX_DIR, lm.file);
-  const orthoW = 0.24; // meters spanning full 512 px square
-  const mhIpd = Math.abs(joints.eyeL.center[0] - joints.eyeR.center[0]);
-  const mhEyeY = (joints.eyeL.center[1] + joints.eyeR.center[1]) * 0.5;
-  const mhJawY = joints.jaw[1];
-  const mhEyeToChin = Math.max(0.055, mhEyeY - mhJawY);
-  const targetZ = mhEyeY - mhEyeToChin * 0.35; // Blender Z at image center v=0.5
-
-  const pIpd = lm.rx - lm.lx;
-  const pEyeToChin = lm.cy - lm.ey;
-  const size = 512;
-  const scaleX = (mhIpd / orthoW) / pIpd;
-  const scaleY = (mhEyeToChin / orthoW) / pEyeToChin;
-
-  const wScaled = Math.round(size * scaleX);
-  const hScaled = Math.round(size * scaleY);
-  const resized = await sharp(srcPath).resize(wScaled, hScaled, { fit: 'fill' }).toBuffer();
-
-  const pEyeCenterX = ((lm.lx + lm.rx) * 0.5) * wScaled;
-  const pEyeCenterY = lm.ey * hScaled;
-  const destEyeX = size * 0.5;
-  const destEyeY = size * (0.5 - (mhEyeY - targetZ) / orthoW);
-  const left = Math.round(destEyeX - pEyeCenterX);
-  const top = Math.round(destEyeY - pEyeCenterY);
-
-  // Extract visible region safely inside 512x512 canvas over cheek background RGB
-  const srcX = Math.max(0, -left);
-  const srcY = Math.max(0, -top);
-  const dstX = Math.max(0, left);
-  const dstY = Math.max(0, top);
-  const copyW = Math.min(wScaled - srcX, size - dstX);
-  const copyH = Math.min(hScaled - srcY, size - dstY);
-
-  const cropped = await sharp(resized).extract({ left: srcX, top: srcY, width: copyW, height: copyH }).removeAlpha().toBuffer();
-  const basePlate = await sharp({
-    create: { width: size, height: size, channels: 3, background: { r: lm.cheekRGB[0], g: lm.cheekRGB[1], b: lm.cheekRGB[2] } },
-  })
-    .composite([{ input: cropped, left: dstX, top: dstY }])
-    .flatten({ background: { r: lm.cheekRGB[0], g: lm.cheekRGB[1], b: lm.cheekRGB[2] } })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-
-  // Flood-fill neutral light-gray studio backdrop from all 4 corners -> replace with warm cheek RGB (zero gray bleed behind ears/neck!)
-  const destChinY = Math.round(destEyeY + (mhEyeToChin / orthoW) * size);
-  const visited = new Uint8Array(size * size);
-  const stack = [0, size - 1, (size - 1) * size, size * size - 1];
-  for (const s of stack) visited[s] = 1;
-  while (stack.length > 0) {
-    const idx = stack.pop();
-    const o = idx * 3;
-    const r = basePlate[o], g = basePlate[o + 1], b = basePlate[o + 2];
-    const lum = (r + g + b) / 3;
-    const sat = Math.max(r, g, b) - Math.min(r, g, b);
-    if (sat < 26 && lum > 148) {
-      basePlate[o] = lm.cheekRGB[0];
-      basePlate[o + 1] = lm.cheekRGB[1];
-      basePlate[o + 2] = lm.cheekRGB[2];
-      const x = idx % size, y = (idx - x) / size;
-      if (x > 0 && !visited[idx - 1]) { visited[idx - 1] = 1; stack.push(idx - 1); }
-      if (x + 1 < size && !visited[idx + 1]) { visited[idx + 1] = 1; stack.push(idx + 1); }
-      if (y > 0 && !visited[idx - size]) { visited[idx - size] = 1; stack.push(idx - size); }
-      if (y + 1 < size && !visited[idx + size]) { visited[idx + size] = 1; stack.push(idx + size); }
+// ── Deterministic Head-Only UV Repack + Cylindrical Heritage Face Baker ────
+function curve(points) {
+  return (x) => {
+    if (x <= points[0][0]) return points[0][1];
+    for (let i = 1; i < points.length; i++) {
+      if (x <= points[i][0]) {
+        const [x0, y0] = points[i - 1];
+        const [x1, y1] = points[i];
+        return lerp(y0, y1, (x - x0) / (x1 - x0 || 1));
+      }
     }
-  }
-  // Smoothly blend below chin into warm cheek skin tone so T-shirt collar never projects onto neck/collarbone!
-  const blendStart = Math.max(0, destChinY + Math.round(size * 0.03));
-  const blendEnd = Math.min(size - 1, destChinY + Math.round(size * 0.11));
-  for (let y = blendStart; y < size; y++) {
-    const t = clamp((y - blendStart) / Math.max(1, blendEnd - blendStart), 0, 1);
-    for (let x = 0; x < size; x++) {
-      const o = (y * size + x) * 3;
-      basePlate[o] = Math.round(lerp(basePlate[o], lm.cheekRGB[0], t));
-      basePlate[o + 1] = Math.round(lerp(basePlate[o + 1], lm.cheekRGB[1], t));
-      basePlate[o + 2] = Math.round(lerp(basePlate[o + 2], lm.cheekRGB[2], t));
-    }
-  }
-  await sharp(basePlate, { raw: { width: size, height: size, channels: 3 } }).png().toFile(outPath);
-
-  return {
-    targetY: targetZ,
-    orthoW,
-    views: [
-      { image: outPath, eye: [0, targetZ, 1.5], target: [0, targetZ, 0], up: [0, 1, 0], ortho_width: orthoW },
-    ],
+    return points[points.length - 1][1];
   };
 }
 
-/** Generate 5 reusable 512x512 MakeHuman-UV heritage skin maps by filling unprojected texels cleanly. */
-async function finalizeHeritageSkins(projectedPaths) {
-  const fillSkin = async (srcPng, outWebp, cheekRGB, tint = { brightness: 1.0, saturation: 1.0 }, shift = [0, 0, 0]) => {
-    const raw = await sharp(srcPng).resize(512, 512).ensureAlpha().raw().toBuffer();
-    const out = Buffer.from(raw);
-    for (let i = 0; i < out.length; i += 4) {
-      const a = out[i + 3] / 255;
-      // Blend projected texel smoothly onto warm cheek skin base (zero gray/black seams!)
-      let r = out[i] * a + cheekRGB[0] * (1 - a);
-      let g = out[i + 1] * a + cheekRGB[1] * (1 - a);
-      let b = out[i + 2] * a + cheekRGB[2] * (1 - a);
-      // Detect light-gray studio backdrop leaked near hair edges & replace with skin/hair tone
-      const lum = (r + g + b) / 3;
-      const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      if (a > 0.2 && lum > 196 && sat < 18) { r = cheekRGB[0]; g = cheekRGB[1]; b = cheekRGB[2]; }
-      out[i] = clamp(Math.round(r + shift[0]), 0, 255);
-      out[i + 1] = clamp(Math.round(g + shift[1]), 0, 255);
-      out[i + 2] = clamp(Math.round(b + shift[2]), 0, 255);
-      out[i + 3] = 255;
+/**
+ * Repack MakeHuman head+neck UVs onto `[0, 1]^2` with positive Jacobian (upright +90° rotation,
+ * zero mirroring): forehead UP, chin DOWN, ~5.5x more face texels at 512x512.
+ * All 8 archetypes share `mh.uvs`, so runtime `mh-skin-*.webp` hot-swaps stay 100% aligned.
+ */
+function remapHeadUv([u, v]) {
+  if (u >= 0.56 && v >= 0.142) {
+    return [
+      0.03 + clamp((v - 0.1487) / 0.6689, 0, 1) * 0.94,
+      0.97 - clamp((u - 0.6412) / 0.3523, 0, 1) * 0.87,
+    ];
+  }
+  if (u >= 0.56 && v < 0.142) {
+    return [
+      0.03 + clamp((u - 0.750) / 0.180, 0, 1) * 0.42,
+      0.015 + clamp((v - 0.010) / 0.132, 0, 1) * 0.070,
+    ];
+  }
+  if (u >= 0.18 && u < 0.56 && v >= 0.80) {
+    return [
+      0.48 + clamp((u - 0.210) / 0.340, 0, 1) * 0.32,
+      0.015 + clamp((v - 0.830) / 0.150, 0, 1) * 0.070,
+    ];
+  }
+  if (u < 0.18) {
+    return [
+      0.83 + clamp((u - 0.010) / 0.145, 0, 1) * 0.14,
+      0.015 + clamp((v - 0.545) / 0.092, 0, 1) * 0.070,
+    ];
+  }
+  return [0.5, 0.05];
+}
+
+function sampleBilinearRGB(buf, w, h, ch, u, vTopDown) {
+  const fx = clamp(u, 0, 1) * (w - 1);
+  const fy = clamp(vTopDown, 0, 1) * (h - 1);
+  const x0 = Math.floor(fx), y0 = Math.floor(fy);
+  const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+  const tx = fx - x0, ty = fy - y0;
+  const o00 = (y0 * w + x0) * ch, o10 = (y0 * w + x1) * ch;
+  const o01 = (y1 * w + x0) * ch, o11 = (y1 * w + x1) * ch;
+  const out = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {
+    const top = lerp(buf[o00 + c], buf[o10 + c], tx);
+    const bot = lerp(buf[o01 + c], buf[o11 + c], tx);
+    out[c] = lerp(top, bot, ty);
+  }
+  return out;
+}
+
+function dilateGutter(buf, mask, S, ch, passes = 16) {
+  const nextBuf = new Float32Array(buf);
+  const nextMask = new Uint8Array(mask);
+  for (let pass = 0; pass < passes; pass++) {
+    let changed = 0;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const idx = y * S + x;
+        if (mask[idx]) continue;
+        let cnt = 0;
+        let sr = 0, sg = 0, sb = 0;
+        const x0 = Math.max(0, x - 1), x1 = Math.min(S - 1, x + 1);
+        const y0 = Math.max(0, y - 1), y1 = Math.min(S - 1, y + 1);
+        for (let ny = y0; ny <= y1; ny++) {
+          for (let nx = x0; nx <= x1; nx++) {
+            const ni = ny * S + nx;
+            if (!mask[ni]) continue;
+            const no = ni * ch;
+            sr += buf[no];
+            if (ch > 1) { sg += buf[no + 1]; sb += buf[no + 2]; }
+            cnt++;
+          }
+        }
+        if (cnt > 0) {
+          const o = idx * ch;
+          nextBuf[o] = sr / cnt;
+          if (ch > 1) { nextBuf[o + 1] = sg / cnt; nextBuf[o + 2] = sb / cnt; }
+          nextMask[idx] = 1;
+          changed++;
+        }
+      }
     }
-    await sharp(out, { raw: { width: 512, height: 512, channels: 4 } })
-      .removeAlpha()
-      .modulate(tint)
-      .webp({ quality: 86 })
-      .toFile(outWebp);
-    // Also write PNG copy for Blender embedding
-    await sharp(outWebp).png().toFile(path.join(TMP_DIR, path.basename(outWebp, '.webp') + '.png'));
+    buf.set(nextBuf);
+    mask.set(nextMask);
+    if (!changed) break;
+  }
+}
+
+function rasterizeHeadTriangles(S, headFaces, headUvs, origUvs, verts, vNorm, shadeFn) {
+  const ch = 3;
+  const accum = new Float32Array(S * S * ch);
+  const mask = new Uint8Array(S * S);
+
+  const drawTri = (i0, i1, i2, t0, t1, t2) => {
+    const uv0 = headUvs[t0], uv1 = headUvs[t1], uv2 = headUvs[t2];
+    if (!uv0 || !uv1 || !uv2) return;
+    // glTF / Three.js `flipY = false`: v=1 -> top row (py=0), v=0 -> bottom row (py=S-1).
+    const x0 = uv0[0] * (S - 1), y0 = (1 - uv0[1]) * (S - 1);
+    const x1 = uv1[0] * (S - 1), y1 = (1 - uv1[1]) * (S - 1);
+    const x2 = uv2[0] * (S - 1), y2 = (1 - uv2[1]) * (S - 1);
+    const denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
+    if (Math.abs(denom) < 1e-8) return;
+    const invD = 1 / denom;
+
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2) - 0.5));
+    const maxX = Math.min(S - 1, Math.ceil(Math.max(x0, x1, x2) + 0.5));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2) - 0.5));
+    const maxY = Math.min(S - 1, Math.ceil(Math.max(y0, y1, y2) + 0.5));
+
+    const p0 = verts[i0], p1 = verts[i1], p2 = verts[i2];
+    const n0 = vNorm[i0], n1 = vNorm[i1], n2 = vNorm[i2];
+    const ou0 = origUvs[t0]?.[0] ?? 0.5;
+    const ou1 = origUvs[t1]?.[0] ?? 0.5;
+    const ou2 = origUvs[t2]?.[0] ?? 0.5;
+    const ov0 = origUvs[t0]?.[1] ?? 0.5;
+    const ov1 = origUvs[t1]?.[1] ?? 0.5;
+    const ov2 = origUvs[t2]?.[1] ?? 0.5;
+
+    for (let py = minY; py <= maxY; py++) {
+      for (let px = minX; px <= maxX; px++) {
+        const w0 = ((y1 - y2) * (px - x2) + (x2 - x1) * (py - y2)) * invD;
+        const w1 = ((y2 - y0) * (px - x2) + (x0 - x2) * (py - y2)) * invD;
+        const w2 = 1 - w0 - w1;
+        if (w0 < -0.002 || w1 < -0.002 || w2 < -0.002) continue;
+        const P = [
+          p0[0] * w0 + p1[0] * w1 + p2[0] * w2,
+          p0[1] * w0 + p1[1] * w1 + p2[1] * w2,
+          p0[2] * w0 + p1[2] * w1 + p2[2] * w2,
+        ];
+        const N = norm3([
+          n0[0] * w0 + n1[0] * w1 + n2[0] * w2,
+          n0[1] * w0 + n1[1] * w1 + n2[1] * w2,
+          n0[2] * w0 + n1[2] * w1 + n2[2] * w2,
+        ]);
+        const uOrig = ou0 * w0 + ou1 * w1 + ou2 * w2;
+        const vOrig = ov0 * w0 + ov1 * w1 + ov2 * w2;
+        const col = shadeFn(P, N, uOrig, vOrig);
+        const idx = py * S + px;
+        const o = idx * ch;
+        accum[o] = col[0];
+        accum[o + 1] = col[1];
+        accum[o + 2] = col[2];
+        mask[idx] = 1;
+      }
+    }
   };
 
-  await fillSkin(projectedPaths.man, path.join(TEX_DIR, 'mh-skin-ashkenazi.webp'), [194, 152, 126], { brightness: 1.04, saturation: 0.96 }, [4, 2, 0]);
-  await fillSkin(projectedPaths.man, path.join(TEX_DIR, 'mh-skin-sephardi.webp'), [176, 132, 102], { brightness: 0.94, saturation: 1.08 }, [0, -4, -10]);
-  await fillSkin(projectedPaths.man, path.join(TEX_DIR, 'mh-skin-teimani.webp'), [146, 104, 76], { brightness: 0.82, saturation: 1.12 }, [-6, -12, -16]);
-  await fillSkin(projectedPaths.elder, path.join(TEX_DIR, 'mh-skin-elder.webp'), [186, 146, 120], { brightness: 1.0, saturation: 1.0 });
-  await fillSkin(projectedPaths.woman, path.join(TEX_DIR, 'mh-skin-woman.webp'), [198, 160, 134], { brightness: 1.02, saturation: 0.98 });
+  for (const f of headFaces) {
+    if (f.v.length === 3) {
+      drawTri(f.v[0], f.v[1], f.v[2], f.t[0], f.t[1], f.t[2]);
+    } else if (f.v.length >= 4) {
+      drawTri(f.v[0], f.v[1], f.v[2], f.t[0], f.t[1], f.t[2]);
+      drawTri(f.v[0], f.v[2], f.v[3], f.t[0], f.t[2], f.t[3]);
+    }
+  }
+  return { accum, mask };
+}
+
+/**
+ * Directly bake all 5 heritage MakeHuman-UV skin maps from the vetted 1024x1024 seamless
+ * cylindrical wraps in `public/textures/face-*.webp` (1024x1024 supersampled -> 512x512 Lanczos3),
+ * plus one shared 512x512 linear zone-roughness map (`mh_head_roughness.png`).
+ */
+async function bakeHeritageHeadSkins(mh, headUvs) {
+  const S = 1024;
+  for (const spec of HERITAGE_FACE_SPECS) {
+    const morph = applyMacroTarget(mh, spec.target, spec.extraTargets);
+    const j = morph.joints;
+    const collarY = j.neck[1] - 0.058;
+    const headFaces = mh.bodyFaces.filter((f) => {
+      const avgY = f.v.reduce((s, vi) => s + morph.verts[vi][1], 0) / f.v.length;
+      return avgY >= collarY;
+    });
+    const vNorm = computeVertexNormals(morph.verts, mh.bodyFaces);
+    const eyeY = (j.eyeL.center[1] + j.eyeR.center[1]) * 0.5;
+    const ipd = Math.max(0.045, Math.abs(j.eyeL.center[0] - j.eyeR.center[0]));
+    const normScale = 0.063 / ipd;
+    const scale = 0.063 / ((spec.halfIpd * 2) / 1024);
+    const vCurve = curve([
+      [-0.20, spec.mouth + (0.132 / scale) * 1024],
+      [-0.10, spec.mouth + (0.033 / scale) * 1024],
+      [-0.067, spec.mouth],
+      [-0.0465, spec.noseBase],
+      [0.0, spec.eye],
+      [0.017, spec.brow],
+      [0.05, spec.brow - (0.033 / scale) * 1024],
+      [0.118, 70],
+    ]);
+
+    const { data: srcBuf, info: srcInfo } = await sharp(path.join(TEX_DIR, spec.srcFile))
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const sw = srcInfo.width, sh = srcInfo.height, sch = srcInfo.channels;
+    const lidSkinL = sampleBilinearRGB(srcBuf, sw, sh, sch, (spec.cx + spec.halfIpd) / 1024, (spec.eye - 26) / 1024);
+    const lidSkinR = sampleBilinearRGB(srcBuf, sw, sh, sch, (spec.cx - spec.halfIpd) / 1024, (spec.eye - 26) / 1024);
+    const lidSkin = [
+      (lidSkinL[0] + lidSkinR[0]) * 0.45,
+      (lidSkinL[1] + lidSkinR[1]) * 0.45,
+      (lidSkinL[2] + lidSkinR[2]) * 0.45,
+    ];
+    const cleanU0 = (spec.cx + spec.halfIpd * 0.95) / 1024;
+    const cleanV0 = ((spec.eye + spec.noseBase) * 0.52) / 1024;
+    const avgCleanRGB = [0, 0, 0];
+    for (let gy = -2; gy <= 2; gy++) {
+      for (let gx = -2; gx <= 2; gx++) {
+        const s = sampleBilinearRGB(srcBuf, sw, sh, sch, clamp(cleanU0 + gx * 0.0075, 0.02, 0.98), clamp(cleanV0 + gy * 0.0075, 0.02, 0.98));
+        avgCleanRGB[0] += s[0]; avgCleanRGB[1] += s[1]; avgCleanRGB[2] += s[2];
+      }
+    }
+    avgCleanRGB[0] /= 25; avgCleanRGB[1] /= 25; avgCleanRGB[2] /= 25;
+    const cleanSkinSample = (P) => {
+      const nHash = Math.sin(P[0] * 3173 + P[1] * 5417 + P[2] * 7919) * 43758.5453;
+      const grain = ((nHash - Math.floor(nHash)) - 0.5) * 6.0;
+      const ryLoc = P[1] - j.head[1];
+      const upperW = smoothstep(ryLoc, -0.02, 0.06);
+      const neckFade = smoothstep(-0.06 - ryLoc, 0.0, 0.08);
+      return [
+        clamp((avgCleanRGB[0] + grain) * lerp(1.0, 1.02, upperW) * lerp(1.0, 0.94, neckFade), 0, 255),
+        clamp((avgCleanRGB[1] + grain) * lerp(1.0, 1.00, upperW) * lerp(1.0, 0.94, neckFade), 0, 255),
+        clamp((avgCleanRGB[2] + grain) * lerp(1.0, 0.98, upperW) * lerp(1.0, 0.96, neckFade), 0, 255),
+      ];
+    };
+    const hairLineFront = spec.isWoman ? 0.092 : 0.088;
+    const scalpBase = [
+      lerp(spec.cheekRGB[0], spec.hairRootRGB[0], 0.22),
+      lerp(spec.cheekRGB[1], spec.hairRootRGB[1], 0.22),
+      lerp(spec.cheekRGB[2], spec.hairRootRGB[2], 0.22),
+    ];
+
+    const { accum, mask } = rasterizeHeadTriangles(S, headFaces, headUvs, mh.uvs, morph.verts, vNorm, (P, N, uOrig, vOrig) => {
+      // 4. Inner eye-socket / cavity swatches -> dark shadowed skin
+      if (uOrig < 0.18) {
+        return [spec.cheekRGB[0] * 0.42, spec.cheekRGB[1] * 0.42, spec.cheekRGB[2] * 0.42];
+      }
+      // 5. Lower collar & nape UV islands -> smooth clean skin (zero beard/mouth bleed!)
+      if ((uOrig >= 0.56 && vOrig < 0.142) || (uOrig >= 0.18 && uOrig < 0.56 && vOrig >= 0.80)) {
+        return cleanSkinSample(P);
+      }
+      const rx = P[0] - j.head[0];
+      const ry = P[1] - j.head[1];
+      const rz = P[2] - j.head[2];
+      const ax = Math.abs(rx);
+      const dy = (P[1] - eyeY) * normScale;
+      const phi = Math.atan2(rx, rz);
+      const aPhi = Math.abs(phi);
+      // Monotonic forward-face projection (zero eyebrow backward-stretch across temples!)
+      const uFront = (ax * normScale) / scale;
+      const uOff = Math.min(uFront, 0.255);
+      const srcU = clamp(spec.cx / 1024 + Math.sign(rx || phi) * uOff, 0.002, 0.998);
+      const srcYpx = vCurve(dy);
+      let col = sampleBilinearRGB(srcBuf, sw, sh, sch, srcU, srcYpx / 1024);
+
+      // Blend upper temples, outer lower jaw/neck, and nape cleanly into photographic cheek-skin pores
+      const upperFactor = smoothstep(ry, -0.015, 0.005);
+      const upperTempleMask = upperFactor * smoothstep(aPhi, 0.56, 0.86);
+      const lowerSideMask = (1 - upperFactor) * Math.max(
+        smoothstep(aPhi, 0.95, 1.25),
+        smoothstep(-0.068 - ry, 0.0, 0.030),
+      );
+      const napeMask = smoothstep(-rz, -0.005, 0.032);
+      const cleanMask = Math.max(upperTempleMask, lowerSideMask, napeMask);
+      if (cleanMask > 0.001) {
+        const cs = cleanSkinSample(P);
+        col = [lerp(col[0], cs[0], cleanMask), lerp(col[1], cs[1], cleanMask), lerp(col[2], cs[2], cleanMask)];
+      }
+
+      // 1. Tight eye-slit cleanup (preserves natural upper-lid crease depth & crow's feet!)
+      for (const eyeC of [j.eyeL.center, j.eyeR.center]) {
+        if (P[2] <= eyeC[2] - 0.005) continue;
+        const eDist = Math.hypot((P[0] - eyeC[0]) / 0.0128, (P[1] - eyeC[1]) / 0.0058);
+        if (eDist < 1.0) {
+          const blend = 1 - smoothstep(eDist, 0.62, 1.00);
+          const upperLash = (P[1] >= eyeC[1] - 0.001 && eDist >= 0.66 && eDist <= 0.94)
+            ? lerp(1.0, 0.74, 1 - Math.abs(eDist - 0.80) / 0.14)
+            : 1.0;
+          col = [
+            lerp(col[0], lidSkin[0], blend) * upperLash,
+            lerp(col[1], lidSkin[1], blend) * upperLash,
+            lerp(col[2], lidSkin[2], blend) * upperLash,
+          ];
+        }
+      }
+
+      // 2. Clean scalp hairline (prevents 2D hair peeking behind 3D scalp_hair cap)
+      let hlDist;
+      if (rz > 0.042) {
+        const arch = hairLineFront - Math.pow(ax / 0.075, 2) * 0.032;
+        hlDist = ry - arch;
+      } else if (rz >= -0.015) {
+        hlDist = ry - (spec.isWoman ? 0.040 : 0.014);
+      } else {
+        hlDist = ry - (spec.isWoman ? -0.015 : -0.012);
+      }
+      if (hlDist > -0.006 && !(ax > 0.068 && ry < 0.050 && rz > -0.022 && rz < 0.018)) {
+        const hMask = smoothstep(hlDist, -0.006, 0.008);
+        col = [
+          lerp(col[0], scalpBase[0], hMask),
+          lerp(col[1], scalpBase[1], hMask),
+          lerp(col[2], scalpBase[2], hMask),
+        ];
+      }
+
+      // 3. Clean rosy ear skin with gentle concha cavity shading
+      if (ax > 0.065 && ry > -0.028 && ry < 0.055 && rz > -0.028 && rz < 0.024) {
+        const eX = smoothstep(ax, 0.065, 0.072);
+        const eY = smoothstep(ry, -0.028, -0.020) * (1 - smoothstep(ry, 0.048, 0.055));
+        const eZ = smoothstep(rz, -0.028, -0.020) * (1 - smoothstep(rz, 0.016, 0.024));
+        const earMask = eX * eY * eZ;
+        const concha = 0.84 + 0.16 * clamp(dot3(N, norm3([Math.sign(rx || 1), 0, 0.35])), 0, 1);
+        const earRGB = [
+          spec.cheekRGB[0] * 0.98 * concha,
+          spec.cheekRGB[1] * 0.91 * concha,
+          spec.cheekRGB[2] * 0.88 * concha,
+        ];
+        col = [
+          lerp(col[0], earRGB[0], earMask),
+          lerp(col[1], earRGB[1], earMask),
+          lerp(col[2], earRGB[2], earMask),
+        ];
+      }
+
+      return col;
+    });
+
+    dilateGutter(accum, mask, S, 3, 16);
+    const rawU8 = Buffer.alloc(S * S * 3);
+    for (let i = 0; i < S * S; i++) {
+      const o = i * 3;
+      if (mask[i]) {
+        rawU8[o] = clamp(Math.round(accum[o]), 0, 255);
+        rawU8[o + 1] = clamp(Math.round(accum[o + 1]), 0, 255);
+        rawU8[o + 2] = clamp(Math.round(accum[o + 2]), 0, 255);
+      } else {
+        rawU8[o] = spec.cheekRGB[0];
+        rawU8[o + 1] = spec.cheekRGB[1];
+        rawU8[o + 2] = spec.cheekRGB[2];
+      }
+    }
+    const outWebp = path.join(TEX_DIR, spec.outFile);
+    await sharp(rawU8, { raw: { width: S, height: S, channels: 3 } })
+      .resize(512, 512, { kernel: 'lanczos3' })
+      .webp({ quality: 86 })
+      .toFile(outWebp);
+    await sharp(outWebp).png().toFile(path.join(TMP_DIR, path.basename(spec.outFile, '.webp') + '.png'));
+    const st = await fs.stat(outWebp);
+    console.log(`   Baked ${spec.outFile} from ${spec.srcFile}: ${(st.size / 1024).toFixed(1)} kB`);
+  }
+
+  // Shared 512x512 linear zone-roughness map aligned to repacked head UVs
+  const SR = 512;
+  const rMorph = applyMacroTarget(mh, 'target_male_young.target', []);
+  const rj = rMorph.joints;
+  const rCollarY = rj.neck[1] - 0.058;
+  const rFaces = mh.bodyFaces.filter((f) => f.v.reduce((s, vi) => s + rMorph.verts[vi][1], 0) / f.v.length >= rCollarY);
+  const rNorm = computeVertexNormals(rMorph.verts, mh.bodyFaces);
+  const { accum: rAccum, mask: rMask } = rasterizeHeadTriangles(SR, rFaces, headUvs, mh.uvs, rMorph.verts, rNorm, (P, _N, uOrig) => {
+    if (uOrig < 0.18) return [0.72 * 255, 0.72 * 255, 0.72 * 255];
+    const rx = P[0] - rj.head[0], ry = P[1] - rj.head[1], rz = P[2] - rj.head[2];
+    const ax = Math.abs(rx);
+    let rough = 0.56;
+    if (ax > 0.068 || ry < -0.072 || rz < 0.01 || ry > 0.085) rough = 0.64;
+    const tFore = rz > 0.065 && ax < 0.036 && ry > 0.048 && ry < 0.086 ? (1 - smoothstep(ax, 0.018, 0.036)) : 0;
+    const tNose = rz > 0.095 && ax < 0.018 && ry > -0.014 && ry < 0.048 ? (1 - smoothstep(ax, 0.008, 0.018)) : 0;
+    rough = lerp(rough, 0.45, Math.max(tFore, tNose));
+    const lips = rz > 0.090 && ax < 0.024 && ry > -0.040 && ry < -0.020
+      ? (1 - smoothstep(Math.hypot(ax / 0.024, (ry + 0.030) / 0.010), 0.55, 1.0))
+      : 0;
+    rough = lerp(rough, 0.38, lips);
+    const g = rough * 255;
+    return [g, g, g];
+  });
+  dilateGutter(rAccum, rMask, SR, 3, 16);
+  const rU8 = Buffer.alloc(SR * SR);
+  for (let i = 0; i < SR * SR; i++) rU8[i] = rMask[i] ? clamp(Math.round(rAccum[i * 3]), 0, 255) : Math.round(0.60 * 255);
+  await sharp(rU8, { raw: { width: SR, height: SR, channels: 1 } })
+    .toColourspace('b-w')
+    .png()
+    .toFile(path.join(TMP_DIR, 'mh_head_roughness.png'));
+  console.log('   Baked shared linear zone-roughness map mh_head_roughness.png');
+}
+
+/** Generate seamless 256x256 high-key greyscale beard albedo + tangent-space normal map from height function. */
+async function writeBeardTexturePair(albPath, nrmPath, heightFn, normalScale = 5.0, baseVal = 140, span = 108) {
+  const S = 256;
+  const h = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      h[y * S + x] = heightFn(x, y, S);
+    }
+  }
+  const alb = Buffer.alloc(S * S * 3);
+  const nrm = Buffer.alloc(S * S * 3);
+  for (let y = 0; y < S; y++) {
+    const ym = (y - 1 + S) % S, yp = (y + 1) % S;
+    for (let x = 0; x < S; x++) {
+      const xm = (x - 1 + S) % S, xp = (x + 1) % S;
+      const hv = clamp(h[y * S + x], 0, 1);
+      const v = clamp(Math.round(baseVal + hv * span), 0, 255);
+      const o = (y * S + x) * 3;
+      alb[o] = v; alb[o + 1] = v; alb[o + 2] = v;
+
+      const dx = (h[y * S + xp] - h[y * S + xm]) * normalScale;
+      const dy = (h[yp * S + x] - h[ym * S + x]) * normalScale;
+      const inv = 1 / Math.hypot(-dx, -dy, 1);
+      nrm[o] = clamp(Math.round((-dx * inv * 0.5 + 0.5) * 255), 0, 255);
+      nrm[o + 1] = clamp(Math.round((dy * inv * 0.5 + 0.5) * 255), 0, 255);
+      nrm[o + 2] = clamp(Math.round((inv * 0.5 + 0.5) * 255), 0, 255);
+    }
+  }
+  await Promise.all([
+    sharp(alb, { raw: { width: S, height: S, channels: 3 } }).png().toFile(albPath),
+    sharp(nrm, { raw: { width: S, height: S, channels: 3 } }).png().toFile(nrmPath),
+  ]);
 }
 
 /** Convert PBR WebPs -> PNGs in `/tmp/baku-humans-work`, normalizing dark suit/kapote weaves to dyeable high-key grey! */
@@ -1694,18 +2250,147 @@ async function preparePbrTextures() {
   const highKeyWeave = async (src, dst) => {
     await sharp(src).resize(512, 512).greyscale().normalise().linear(0.28, 182).png().toFile(dst);
   };
+  const skinMicroTile = await sharp(path.join(TEX_DIR, 'skin-micro-detail-normal.webp'))
+    .resize(256, 256)
+    .png()
+    .toBuffer();
+
+  // Crop + brighten photoreal chestnut-brown iris & luminous warm sclera from bottom-left of brown_eye.png
+  const eyeRaw = await sharp(path.join(MH_DIR, 'brown_eye.png'))
+    .extract({ left: 40, top: 470, width: 510, height: 510 })
+    .flatten({ background: '#e8e4df' })
+    .removeAlpha()
+    .resize(256, 256)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const eyeBuf = Buffer.from(eyeRaw.data);
+  const ew = eyeRaw.info.width, eh = eyeRaw.info.height, ec = eyeRaw.info.channels;
+  for (let y = 0; y < eh; y++) {
+    for (let x = 0; x < ew; x++) {
+      const o = (y * ew + x) * ec;
+      let r = eyeBuf[o], g = eyeBuf[o + 1], b = eyeBuf[o + 2];
+      const rn = Math.hypot(x - 127.5, y - 127.5) / 127.5;
+      if (rn > 0.48) {
+        // Sclera: lift dull grey to natural warm white with subtle pink corner tinting
+        const sr = clamp(r * 1.38 + 2, 0, 240);
+        const sg = clamp(g * 1.36, 0, 236);
+        const sb = clamp(b * 1.34, 0, 230);
+        const corner = smoothstep(rn, 0.78, 1.0);
+        const blendS = smoothstep(rn, 0.48, 0.54);
+        r = lerp(r, lerp(sr, Math.min(242, sr + 8), corner), blendS);
+        g = lerp(g, lerp(sg, Math.max(0, sg - 10), corner), blendS);
+        b = lerp(b, lerp(sb, Math.max(0, sb - 12), corner), blendS);
+      } else if (rn >= 0.14 && rn <= 0.42) {
+        // Warm amber-chestnut mid-iris with crisp dark pupil & natural dark limbal ring
+        const innerFade = smoothstep(rn, 0.14, 0.19);
+        const limbal = 1 - 0.35 * smoothstep(rn, 0.39, 0.42);
+        const ir = clamp((r * 1.55 + 16) * limbal, 0, 255);
+        const ig = clamp((g * 2.40 + 26) * limbal, 0, 255);
+        const ib = clamp((b * 2.20 + 18) * limbal, 0, 255);
+        r = lerp(r, ir, innerFade);
+        g = lerp(g, ig, innerFade);
+        b = lerp(b, ib, innerFade);
+      } else if (rn > 0.42 && rn <= 0.48) {
+        // Natural dark limbal border ring transitioning softly into sclera
+        const lDip = lerp(0.58, 1.0, smoothstep(rn, 0.44, 0.48));
+        r *= lDip; g *= lDip; b *= lDip;
+      }
+      eyeBuf[o] = clamp(Math.round(r), 0, 255);
+      eyeBuf[o + 1] = clamp(Math.round(g), 0, 255);
+      eyeBuf[o + 2] = clamp(Math.round(b), 0, 255);
+    }
+  }
+
   await Promise.all([
-    // Crop clean photoreal chestnut-brown iris + veined white sclera from bottom-left of brown_eye.png (avoids transparent cutout at (0.93,0.08)!)
-    sharp(path.join(MH_DIR, 'brown_eye.png')).extract({ left: 40, top: 470, width: 510, height: 510 }).flatten({ background: '#e8e4df' }).removeAlpha().resize(256, 256).png().toFile(path.join(TMP_DIR, 'mh_brown_eye.png')),
-    sharp(path.join(TEX_DIR, 'skin-micro-detail-normal.webp')).resize(256, 256).png().toFile(path.join(TMP_DIR, 'skin_micro_normal.png')),
-    sharp(path.join(TEX_DIR, 'beard-hair-cards-albedo.webp')).resize(256, 256).png().toFile(path.join(TMP_DIR, 'beard_albedo.png')),
+    sharp(eyeBuf, { raw: { width: ew, height: eh, channels: ec } }).png().toFile(path.join(TMP_DIR, 'mh_brown_eye.png')),
+    sharp({ create: { width: 512, height: 512, channels: 3, background: { r: 128, g: 128, b: 255 } } })
+      .composite([
+        { input: skinMicroTile, left: 0, top: 0 },
+        { input: skinMicroTile, left: 256, top: 0 },
+        { input: skinMicroTile, left: 0, top: 256 },
+        { input: skinMicroTile, left: 256, top: 256 },
+      ])
+      .png()
+      .toFile(path.join(TMP_DIR, 'skin_micro_normal.png')),
+    // High-key neutral greyscale so all 9 HAIR_RANGE tones (black -> auburn -> silver) tint accurately
+    sharp(path.join(TEX_DIR, 'beard-hair-cards-albedo.webp')).resize(256, 256).greyscale().normalise().linear(0.42, 145).png().toFile(path.join(TMP_DIR, 'beard_albedo.png')),
     sharp(path.join(TEX_DIR, 'beard-hair-cards-normal.webp')).resize(256, 256).png().toFile(path.join(TMP_DIR, 'beard_normal.png')),
+    // Procedural Teimani S-wave curled lock strands (embedded directly in GLB)
+    writeBeardTexturePair(
+      path.join(TMP_DIR, 'beard_teimani_albedo.png'),
+      path.join(TMP_DIR, 'beard_teimani_normal.png'),
+      (x, y, S) => {
+        const u = (x / S) * TAU;
+        const v = (y / S) * TAU;
+        const warp = Math.sin(u * 5.7) * 2.4;
+        const fine = 0.5 + 0.5 * Math.sin(v * 9.0 + warp + Math.sin(u * 12) * 0.6);
+        const locks = 0.5 + 0.5 * Math.sin(u * 10 + Math.sin(v * 3) * 1.15);
+        const strand = 0.5 + 0.5 * Math.sin(u * 26 + Math.sin(v * 6) * 0.9);
+        return clamp(0.18 + 0.34 * fine + 0.28 * locks + 0.20 * strand, 0, 1);
+      },
+      6.0, 135, 115,
+    ),
+    // Procedural Ethiopian/tightly-coiled micro-curl beard texture (embedded directly in GLB)
+    writeBeardTexturePair(
+      path.join(TMP_DIR, 'beard_coiled_albedo.png'),
+      path.join(TMP_DIR, 'beard_coiled_normal.png'),
+      (x, y, S) => {
+        const cell = 8;
+        let maxRing = 0;
+        const warpX = Math.sin((y / S) * TAU * 9) * 1.4 + Math.cos((x / S) * TAU * 7) * 0.9;
+        const warpY = Math.cos((x / S) * TAU * 11) * 1.3 + Math.sin((y / S) * TAU * 6) * 0.8;
+        const sx = x + warpX, sy = y + warpY;
+        const cells = S / cell;
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            const cx = Math.floor(sx / cell) + ox;
+            const cy = Math.floor(sy / cell) + oy;
+            const wx = ((cx % cells) + cells) % cells;
+            const wy = ((cy % cells) + cells) % cells;
+            const h1 = Math.sin(wx * 12.9898 + wy * 78.233) * 43758.5453;
+            const h2 = Math.sin(wx * 39.3468 + wy * 11.135) * 24634.6345;
+            const h3 = Math.sin(wx * 73.156 + wy * 19.837) * 18541.321;
+            const jx = (h1 - Math.floor(h1)) * 0.78 + 0.11;
+            const jy = (h2 - Math.floor(h2)) * 0.78 + 0.11;
+            const phase = (h3 - Math.floor(h3)) * TAU;
+            const rad = cell * (0.48 + (h3 - Math.floor(h3)) * 0.22);
+            const dx = (sx - (cx + jx) * cell) / rad;
+            const dy = (sy - (cy + jy) * cell) / rad;
+            const r = Math.hypot(dx, dy);
+            const ang = Math.atan2(dy, dx);
+            const coil = (0.5 + 0.5 * Math.sin(r * 10.5 + ang + phase)) * Math.max(0, 1 - r * 0.78);
+            if (coil > maxRing) maxRing = coil;
+          }
+        }
+        const grain1 = 0.5 + 0.5 * Math.sin((x / S) * TAU * 44 + Math.cos((y / S) * TAU * 28) * 1.6);
+        const grain2 = 0.5 + 0.5 * Math.cos((y / S) * TAU * 52 - Math.sin((x / S) * TAU * 36) * 1.4);
+        return clamp(0.18 + 0.52 * maxRing + 0.16 * grain1 + 0.14 * grain2, 0, 1);
+      },
+      4.2, 138, 96,
+    ),
     highKeyWeave(path.join(TEX_DIR, 'aaa-suit-wool-albedo.webp'), path.join(TMP_DIR, 'suit_wool_albedo.png')),
     sharp(path.join(TEX_DIR, 'aaa-suit-wool-normal.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'suit_wool_normal.png')),
     highKeyWeave(path.join(TEX_DIR, 'aaa-silk-kapote-albedo.webp'), path.join(TMP_DIR, 'silk_kapote_albedo.png')),
     sharp(path.join(TEX_DIR, 'aaa-silk-kapote-normal.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'silk_kapote_normal.png')),
     sharp(path.join(TEX_DIR, 'aaa-judean-wool-albedo.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'judean_wool_albedo.png')),
     sharp(path.join(TEX_DIR, 'aaa-judean-wool-normal.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'judean_wool_normal.png')),
+    sharp(path.join(TEX_DIR, 'aaa-judean-wool-albedo.webp')).resize(512, 512).greyscale().normalise().linear(0.24, 198).png().toFile(path.join(TMP_DIR, 'linen_weave_albedo.png')),
+    // High-key interlocking knit V-stitch texture pair embedded directly in headwear_serugah_sculpt.glb
+    writeBeardTexturePair(
+      path.join(TMP_DIR, 'knit_albedo.png'),
+      path.join(TMP_DIR, 'knit_normal.png'),
+      (x, y, S) => {
+        const u = (x / S) * 16;
+        const v = (y / S) * 16;
+        const fx = u - Math.floor(u) - 0.5;
+        const fy = (v - Math.floor(v));
+        const chevron = Math.cos((Math.abs(fx) * 2.0 + fy) * TAU);
+        const rib = Math.cos(u * TAU);
+        const row = Math.cos(v * TAU);
+        return clamp(0.45 + 0.28 * chevron + 0.16 * rib + 0.11 * row, 0, 1);
+      },
+      3.8, 175, 70,
+    ),
     sharp(path.join(TEX_DIR, 'aaa-sable-fur-albedo.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'sable_fur_albedo.png')),
     sharp(path.join(TEX_DIR, 'aaa-sable-fur-normal.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'sable_fur_normal.png')),
     sharp(path.join(TEX_DIR, 'aaa-bukharian-fabric-albedo.webp')).resize(512, 512).png().toFile(path.join(TMP_DIR, 'bukharian_albedo.png')),
@@ -1758,7 +2443,7 @@ function loadImg(p, srgb = true) {
   img.colorspace_settings.name = srgb ? 'sRGB' : 'Non-Color';
   return img;
 }
-function makeMat(name, baseCol, metallic, roughness, albedoImg = null, normImg = null, normStr = 0.5, useVertCol = false) {
+function makeMat(name, baseCol, metallic, roughness, albedoImg = null, normImg = null, normStr = 0.5, useVertCol = false, roughImg = null) {
   const mat = D.materials.new(name);
   mat.use_nodes = true;
   mat.use_backface_culling = true;
@@ -1766,6 +2451,11 @@ function makeMat(name, baseCol, metallic, roughness, albedoImg = null, normImg =
   const bsdf = nt.nodes.get('Principled BSDF');
   bsdf.inputs.get('Metallic').default_value = metallic;
   bsdf.inputs.get('Roughness').default_value = roughness;
+  if (roughImg) {
+    const rTex = nt.nodes.new('ShaderNodeTexImage');
+    rTex.image = roughImg;
+    nt.links.new(rTex.outputs.get('Color'), bsdf.inputs.get('Roughness'));
+  }
   if (albedoImg) {
     const tex = nt.nodes.new('ShaderNodeTexImage');
     tex.image = albedoImg;
@@ -1930,20 +2620,6 @@ async function main() {
     bone_forearm_r: rotMatEulerXYZ(-0.18, 0, -0.08),
   };
 
-  // Export male_young head OBJ once for `ba.texture.project` across man/elder/woman
-  const projHeads = {};
-  for (const [pKey, tgt] of [['man', 'target_male_young.target'], ['elder', 'target_male_old.target'], ['woman', 'target_female_young.target']]) {
-    const m = applyMacroTarget(mh, tgt);
-    const headFaces = mh.bodyFaces.filter((f) => f.v.every((vi) => m.verts[vi][1] >= m.joints.neck[1] - 0.055));
-    const headObj = path.join(TMP_DIR, `proj_head_${pKey}.obj`);
-    writeSubMeshObj(headObj, m.verts, mh.uvs, headFaces);
-    const platePath = path.join(TMP_DIR, `plate_${pKey}.png`);
-    const cal = await prepareCalibratedPortraitPlate(pKey, m.joints, platePath);
-    const viewsPath = path.join(TMP_DIR, `views_${pKey}.json`);
-    fsSync.writeFileSync(viewsPath, JSON.stringify(cal.views, null, 2));
-    projHeads[pKey] = { headObj, viewsPath, platePath, targetZ: cal.targetZ };
-  }
-
   // Export 3 skin-locked sculpted beards directly from male_young face mesh!
   const maleRef = applyMacroTarget(mh, 'target_male_young.target');
   const elderRef = applyMacroTarget(mh, 'target_male_old.target');
@@ -1958,12 +2634,15 @@ async function main() {
   // Export 8 fitted headwear OBJs around exact MakeHuman skull bounds
   const hwSpecs = buildAllHeadwearObjs(TMP_DIR);
 
+  // Repacked head-only UVs shared identically across all 8 archetypes (limbs keep full-body UVs)
+  const headUvs = mh.uvs.map(remapHeadUv);
+
   // Build every archetype geometry in Node.js (blazing fast & mathematically exact!)
   const archManifests = [];
   const runArchs = opts.only === 'qa' ? [] : (opts.only ? ARCHETYPES.filter((a) => a.name === opts.only) : ARCHETYPES);
 
   for (const spec of ARCHETYPES) {
-    const baseMorph = applyMacroTarget(mh, spec.target);
+    const baseMorph = applyMacroTarget(mh, spec.target, spec.extraTargets);
     let posed;
     // Seated pose: upright sage on 0.48 m bench, bare soles flat at y=0, hands cradling open Sefer
     if (spec.kind === 'seated') {
@@ -2046,7 +2725,7 @@ async function main() {
       }
     }
 
-    const headRes = writeSubMeshObj(path.join(TMP_DIR, `${spec.name}_head.obj`), posed.verts, mh.uvs, headFaces, mh.vWeights);
+    const headRes = writeSubMeshObj(path.join(TMP_DIR, `${spec.name}_head.obj`), posed.verts, headUvs, headFaces, mh.vWeights);
     // Build blink shape-key vertex array in head OBJ order (transformed by head worldR!)
     const blinkVerts = new Array(headRes.vertCount);
     const deltaMap = new Map();
@@ -2081,9 +2760,9 @@ async function main() {
           const rotLv = mulMat3Vec(headR, [lx, ly, lz]);
           const id = eyeMesh.verts.length;
           eyeMesh.verts.push(add3(box.center, [rotLv[0], rotLv[1], rotLv[2] + 0.0022]));
-          // Front-facing planar UV mapping: anatomical iris fills central ~36% of sphere radius with crisp white sclera around it!
-          const u = clamp(0.5 + (lx / R) * 0.36, 0.04, 0.96);
-          const v = clamp(0.5 + (ly / R) * 0.36, 0.04, 0.96);
+          // Front-facing planar UV mapping: anatomical 11.5–12.0 mm iris exposes crisp white sclera around it!
+          const u = clamp(0.5 + (lx / R) * 0.50, 0.04, 0.96);
+          const v = clamp(0.5 + (ly / R) * 0.50, 0.04, 0.96);
           eyeMesh.uvs.push([u, v]);
           eyeMesh.weights.push({ bone_head: 1.0 });
           row.push(id);
@@ -2142,49 +2821,17 @@ async function main() {
   try {
     runBa(['session.reset']);
 
-    // 2) Calibrated `ba.texture.project` -> 5 MakeHuman-UV heritage skin maps!
+    // 2) Direct 3D-barycentric cylindrical bake -> 5 crisp repacked-UV heritage skin maps + zone roughness!
     if (!opts['skip-project'] && !opts.only) {
-      console.log('2) Projecting calibrated studio portraits onto MakeHuman head UVs via Baku...');
-      const projectedPngs = {};
-      for (const pKey of ['man', 'elder', 'woman']) {
-        const info = projHeads[pKey];
-        const outDirProj = path.join(TMP_DIR, `proj_out_${pKey}`);
-        await fs.mkdir(outDirProj, { recursive: true });
-        const glbPathProj = path.join(TMP_DIR, `proj_head_${pKey}.glb`);
-        const glbPrep = path.join(TMP_DIR, `prep_${pKey}.js`);
-        fsSync.writeFileSync(glbPrep, `${blenderHelpersJs()}
-clearScene();
-setupCyclesCpu();
-const obj = importObj(${JSON.stringify(info.headObj)}, 'mh_head');
-const mat = makeMat('Skin', [0.75, 0.58, 0.48], 0, 0.55);
-obj.data.materials.append(mat);
-exportGlb(${JSON.stringify(glbPathProj)}, [obj]);
-const prj = await ba.texture.project({
-  mesh: ${JSON.stringify(glbPathProj)},
-  out: ${JSON.stringify(outDirProj)},
-  views: ${JSON.stringify(info.viewsPath)},
-  delight: true,
-  pbr: true,
-  size: 512,
-  gutter: 16,
-});
-return prj;
-`);
-        const prjRes = runBa(['script.run', '--root', TMP_DIR, '--path', glbPrep, '--timeout_ms', '180000']);
-        const resObj = prjRes.result || {};
-        const files = resObj.files || [];
-        const albedo = files.find((f) => /albedo\.png$/i.test(f)) || path.join(outDirProj, 'albedo.png');
-        const resolved = path.isAbsolute(albedo) ? albedo : path.join(outDirProj, albedo);
-        projectedPngs[pKey] = resolved;
-        console.log(`   Projected ${pKey}: coverage=${resObj.coverage_pct}% -> ${resolved}`);
-      }
-      await finalizeHeritageSkins(projectedPngs);
-      console.log('   Saved 5 heritage MakeHuman-UV skin maps in public/textures/mh-skin-*.webp');
+      console.log('2) Baking 5 distinct heritage head skin maps + zone-roughness map onto repacked UVs...');
+      await bakeHeritageHeadSkins(mh, headUvs);
     } else {
-      // Ensure PNG copies exist if skipping projection
       for (const f of ['mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-teimani', 'mh-skin-elder', 'mh-skin-woman']) {
         const w = path.join(TEX_DIR, `${f}.webp`);
         if (fsSync.existsSync(w)) await sharp(w).png().toFile(path.join(TMP_DIR, `${f}.png`));
+      }
+      if (!fsSync.existsSync(path.join(TMP_DIR, 'mh_head_roughness.png'))) {
+        await bakeHeritageHeadSkins(mh, headUvs);
       }
     }
 
@@ -2201,6 +2848,7 @@ clearScene();
 setupCyclesCpu();
 const dir = ${JSON.stringify(TMP_DIR)};
 const skinImg = loadImg(dir + '/' + ${JSON.stringify(skinPng)}, true);
+const skinRough = loadImg(dir + '/mh_head_roughness.png', false);
 const skinMicro = loadImg(dir + '/skin_micro_normal.png', false);
 const eyeImg = loadImg(dir + '/mh_brown_eye.png', true);
 const hairAlb = loadImg(dir + '/beard_albedo.png', true);
@@ -2227,7 +2875,7 @@ for (let i = 0; i < headMeta.blink.length && i < headObj.data.vertices.length; i
   skBlink.data[i].co = headMeta.blink[i];
 }
 skBlink.value = 0.0;
-const skinMat = makeMat('skin_mat', [0.85, 0.72, 0.62], 0, 0.56, skinImg, skinMicro, 0.25);
+const skinMat = makeMat('skin_mat', [0.85, 0.72, 0.62], 0, 0.56, skinImg, skinMicro, 0.25, false, skinRough);
 headObj.data.materials.append(skinMat);
 bindToArmature(headObj, armObj);
 exportObjs.push(headObj);
@@ -2242,8 +2890,8 @@ bindToArmature(limbObj, armObj);
 exportObjs.push(limbObj);
 
 // Glossy MakeHuman eyeballs
-const eyeMat = makeMat('eye_cornea_mat', [1, 1, 1], 0, 0.06, eyeImg, null, 0);
-eyeMat.node_tree.nodes.get('Principled BSDF').inputs.get('Coat Weight').default_value = 0.85;
+const eyeMat = makeMat('eye_cornea_mat', [1, 1, 1], 0, 0.05, eyeImg, null, 0);
+eyeMat.node_tree.nodes.get('Principled BSDF').inputs.get('Coat Weight').default_value = 0.90;
 for (const ef of ${JSON.stringify(m.eyeFiles)}) {
   const eObj = importObj(dir + '/' + ef, ef.replace('.obj', ''));
   const eMeta = JSON.parse(await fs.read(dir + '/' + ef.replace('.obj', '.meta.json')));
@@ -2323,17 +2971,19 @@ return { ok: true, verts: headObj.data.vertices.length + gObj.data.vertices.leng
       console.log(`   Authored ${m.spec.name}.glb: ${(st.size / 1000).toFixed(1)} kB`, JSON.stringify(res.result));
     }
 
-    // 4) Export 3 skin-locked sculpted beard GLBs (`FrontSide` strictly!)
+    // 4) Export 8 skin-locked ethnicity-matched sculpted beard GLBs (`FrontSide` strictly!)
     if (!opts.only || opts.only === 'beards') {
-      console.log('4) Exporting 3 skin-locked sculpted beard GLBs...');
+      console.log(`4) Exporting ${beardObjs.length} skin-locked sculpted beard GLBs...`);
       for (const b of beardObjs) {
+        const albFile = b.tex === 'teimani' ? 'beard_teimani_albedo.png' : (b.tex === 'coiled' ? 'beard_coiled_albedo.png' : 'beard_albedo.png');
+        const nrmFile = b.tex === 'teimani' ? 'beard_teimani_normal.png' : (b.tex === 'coiled' ? 'beard_coiled_normal.png' : 'beard_normal.png');
         const jsPath = path.join(TMP_DIR, `export_${b.name}.js`);
         fsSync.writeFileSync(jsPath, `${blenderHelpersJs()}
 clearScene();
 setupCyclesCpu();
 const dir = ${JSON.stringify(TMP_DIR)};
-const bAlb = loadImg(dir + '/beard_albedo.png', true);
-const bNrm = loadImg(dir + '/beard_normal.png', false);
+const bAlb = loadImg(dir + '/' + ${JSON.stringify(albFile)}, true);
+const bNrm = loadImg(dir + '/' + ${JSON.stringify(nrmFile)}, false);
 const obj = importObj(dir + '/' + ${JSON.stringify(b.file)}, ${JSON.stringify(b.name)});
 const meta = JSON.parse(await fs.read(dir + '/' + ${JSON.stringify(b.file.replace('.obj', '.meta.json'))}));
 applyVertColors(obj, meta.colors);
@@ -2362,18 +3012,34 @@ const hwSpecs = ${JSON.stringify(hwSpecs)};
 const mats = {};
 const getMat = (name) => {
   if (mats[name]) return mats[name];
-  if (name === 'hat_mat') mats[name] = makeMat(name, [0.032, 0.032, 0.038], 0, 0.90, null, loadImg(dir + '/suit_wool_normal.png', false), 0.35);
-  else if (name === 'band_mat') mats[name] = makeMat(name, [0.02, 0.02, 0.025], 0, 0.34);
+  if (name === 'hat_mat') mats[name] = makeMat(name, [0.025, 0.025, 0.030], 0, 0.92, null, loadImg(dir + '/suit_wool_normal.png', false), 0.32);
+  else if (name === 'band_mat') mats[name] = makeMat(name, [0.018, 0.018, 0.022], 0, 0.32);
   else if (name === 'fur_mat') mats[name] = makeMat(name, [1, 1, 1], 0, 0.94, loadImg(dir + '/sable_fur_albedo.png', true), loadImg(dir + '/sable_fur_normal.png', false), 0.88);
-  else if (name === 'velvet_cap_mat') mats[name] = makeMat(name, [0.035, 0.035, 0.042], 0, 0.88);
+  else if (name === 'velvet_cap_mat') mats[name] = makeMat(name, [0.032, 0.032, 0.038], 0, 0.88);
   else if (name === 'peyos_mat') mats[name] = makeMat(name, [0.08, 0.052, 0.035], 0, 0.80, null, loadImg(dir + '/beard_normal.png', false), 0.72);
-  else if (name === 'turban_mat') mats[name] = makeMat(name, [0.92, 0.88, 0.78], 0, 0.86, loadImg(dir + '/judean_wool_albedo.png', true), loadImg(dir + '/judean_wool_normal.png', false), 0.95);
-  else if (name === 'tichel_mat') mats[name] = makeMat(name, [0.18, 0.28, 0.42], 0, 0.84, null, loadImg(dir + '/judean_wool_normal.png', false), 0.58);
-  else if (name === 'sheitel_mat') mats[name] = makeMat(name, [0.085, 0.052, 0.032], 0, 0.76, null, loadImg(dir + '/beard_normal.png', false), 0.90);
+  else if (name === 'turban_mat') mats[name] = makeMat(name, [0.95, 0.92, 0.84], 0, 0.88, loadImg(dir + '/judean_wool_albedo.png', true), loadImg(dir + '/judean_wool_normal.png', false), 0.70);
+  else if (name === 'tichel_mat') mats[name] = makeMat(name, [1, 1, 1], 0, 0.84, loadImg(dir + '/linen_weave_albedo.png', true), loadImg(dir + '/judean_wool_normal.png', false), 0.48);
+  else if (name === 'sheitel_mat') {
+    const shMat = makeMat(name, [1, 1, 1], 0, 0.72, loadImg(dir + '/beard_albedo.png', true), loadImg(dir + '/beard_normal.png', false), 0.85);
+    const ntS = shMat.node_tree;
+    const bsdfS = ntS.nodes.get('Principled BSDF');
+    const colIn = bsdfS.inputs.get('Base Color');
+    const lnk = colIn.links[0];
+    const fromNodeName = lnk.from_node.name;
+    const fromSockName = lnk.from_socket.name;
+    const bsdfName = bsdfS.name;
+    ntS.links.remove(lnk);
+    const mixS = ntS.nodes.new('ShaderNodeMix');
+    mixS.data_type = 'RGBA'; mixS.blend_type = 'MULTIPLY'; mixS.inputs.get('Factor').default_value = 1.0;
+    mixS.inputs.get('B').default_value = [0.16, 0.10, 0.06, 1.0];
+    ntS.links.new(ntS.nodes.get(fromNodeName).outputs.get(fromSockName), mixS.inputs.get('A'));
+    ntS.links.new(mixS.outputs.get('Result'), ntS.nodes.get(bsdfName).inputs.get('Base Color'));
+    mats[name] = shMat;
+  }
   else if (name === 'bukharian_mat') mats[name] = makeMat(name, [1, 1, 1], 0, 0.72, loadImg(dir + '/bukharian_albedo.png', true), loadImg(dir + '/bukharian_normal.png', false), 0.65);
   else if (name === 'bukharian_gold_mat') mats[name] = makeMat(name, [0.86, 0.66, 0.24], 0.72, 0.36);
-  else if (name === 'serugah_mat') mats[name] = makeMat(name, [0.16, 0.30, 0.56], 0, 0.88, null, loadImg(dir + '/judean_wool_normal.png', false), 0.72);
-  else if (name === 'beret_mat') mats[name] = makeMat(name, [0.24, 0.14, 0.21], 0, 0.86, null, loadImg(dir + '/suit_wool_normal.png', false), 0.42);
+  else if (name === 'serugah_mat') mats[name] = makeMat(name, [1, 1, 1], 0, 0.88, loadImg(dir + '/knit_albedo.png', true), loadImg(dir + '/knit_normal.png', false), 0.65);
+  else if (name === 'beret_mat') mats[name] = makeMat(name, [1, 1, 1], 0, 0.88, loadImg(dir + '/linen_weave_albedo.png', true), loadImg(dir + '/suit_wool_normal.png', false), 0.42);
   return mats[name];
 };
 const res = {};
@@ -2491,65 +3157,159 @@ for (let i = 0; i < archs.length; i++) {
 }
 await ba.render.contact_sheet({ path: dir + '/humans-sheet.png', preset: 'scene', tile_width: 360, tile_height: 460, views: aViews });
 
-// Sheet B: Portraits + skin-locked sculpted beards macro close-ups (front, 3/4, side profile, chin underside!)
+function swapSkinImage(objs, imgPath, tintRgba = null) {
+  const newImg = imgPath ? loadImg(imgPath, true) : null;
+  for (const o of objs) {
+    if (o.type !== 'MESH') continue;
+    for (const m of o.data.materials) {
+      if (m && m.name.startsWith('skin_mat') && m.node_tree) {
+        const nt = m.node_tree;
+        if (newImg) {
+          for (const n of nt.nodes) {
+            if (n.type === 'TEX_IMAGE' && n.image && n.image.colorspace_settings.name === 'sRGB') {
+              n.image = newImg;
+            }
+          }
+        }
+        if (tintRgba) {
+          const bsdf = nt.nodes.get('Principled BSDF');
+          const colIn = bsdf.inputs.get('Base Color');
+          if (colIn.is_linked) {
+            const lnk = colIn.links[0];
+            const fromNodeName = lnk.from_node.name;
+            const fromSockName = lnk.from_socket.name;
+            const bsdfName = bsdf.name;
+            nt.links.remove(lnk);
+            const mix = nt.nodes.new('ShaderNodeMix');
+            mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs.get('Factor').default_value = 1.0;
+            mix.inputs.get('B').default_value = tintRgba;
+            nt.links.new(nt.nodes.get(fromNodeName).outputs.get(fromSockName), mix.inputs.get('A'));
+            nt.links.new(mix.outputs.get('Result'), nt.nodes.get(bsdfName).inputs.get('Base Color'));
+          }
+        }
+      }
+    }
+  }
+}
+
+// Sheet B: ALL 8 ethnicity-matched skin-locked sculpted beards (front + 3/4 = 16 tiles!)
 clearScene(); setupStudio();
 const bViews = [];
 const bCases = [
-  ['man', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_neat_sculpt', [0.16, 0.10, 0.06, 1], 1.0, [0, 0, 0]],
-  ['man', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_full_sculpt', [0.14, 0.09, 0.05, 1], 1.0, [0, 0, 0]],
-  ['elder', 'human_elder_sculpt', ${JSON.stringify(elderRef.joints.head)}, 'beard_long_sculpt', [0.68, 0.66, 0.62, 1], 0.97, [0, 0.004, -0.003]],
+  ['ashk stubble', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_stubble_sculpt', [0.18, 0.12, 0.08, 1], 1.0, [0, 0, 0], null, null],
+  ['litvish neat', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_neat_sculpt', [0.28, 0.16, 0.09, 1], 1.0, [0, 0, 0], null, null],
+  ['ashk auburn', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_full_sculpt', [0.46, 0.19, 0.09, 1], 1.0, [0, 0, 0], null, null],
+  ['chassidic', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_chassidic_sculpt', [0.12, 0.08, 0.05, 1], 1.0, [0, 0, 0], null, null],
+  ['sephardi', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_sephardi_sculpt', [0.34, 0.31, 0.28, 1], 1.0, [0, 0, 0], dir + '/mh-skin-sephardi.png', null],
+  ['teimani', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_teimani_sculpt', [0.09, 0.06, 0.04, 1], 1.0, [0, 0, 0], dir + '/mh-skin-teimani.png', null],
+  ['ethiopian', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_ethiopian_sculpt', [0.06, 0.05, 0.04, 1], 1.0, [0, 0, 0], dir + '/mh-skin-teimani.png', [0.64, 0.56, 0.50, 1]],
+  ['elder long', 'human_elder_sculpt', ${JSON.stringify(elderRef.joints.head)}, 'beard_long_sculpt', [0.78, 0.76, 0.72, 1], 0.97, [0, 0.004, -0.003], null, null],
 ];
 for (let i = 0; i < bCases.length; i++) {
-  const [lbl, archName, hd, beardName, bCol, bScale, bOff] = bCases[i];
-  const xOff = (i - 1) * 0.95;
-  loadGlbAt(outDir + '/' + archName + '.glb', xOff, 0, 0);
+  const [lbl, archName, hd, beardName, bCol, bScale, bOff, skinSwap, skinTint] = bCases[i];
+  const xOff = (i - 3.5) * 1.20;
+  const objs = loadGlbAt(outDir + '/' + archName + '.glb', xOff, 0, 0);
+  if (skinSwap || skinTint) swapSkinImage(objs, skinSwap, skinTint);
   const bObjs = loadGlbAt(outDir + '/' + beardName + '.glb', xOff + bOff[0], -hd[2] + bOff[1], hd[1] + bOff[2]);
   for (const bo of bObjs) bo.scale = [bScale, bScale, bScale];
   tintMat(bObjs, 'beard_sculpt_mat', bCol);
   const cz = hd[1] - 0.025;
   const cy = -hd[2];
-  bViews.push({ label: lbl + ' ' + beardName.split('_')[1] + ' front', location: [xOff, cy - 0.56, cz + 0.02], target: [xOff, cy, cz], lens: 75 });
+  bViews.push({ label: lbl + ' front', location: [xOff, cy - 0.56, cz + 0.02], target: [xOff, cy, cz], lens: 75 });
   bViews.push({ label: '3/4', location: [xOff + 0.34, cy - 0.44, cz + 0.02], target: [xOff, cy, cz], lens: 75 });
-  bViews.push({ label: 'side', location: [xOff + 0.54, cy - 0.02, cz], target: [xOff, cy - 0.04, cz], lens: 75 });
-  bViews.push({ label: 'under', location: [xOff + 0.14, cy - 0.44, cz - 0.24], target: [xOff, cy - 0.03, cz - 0.03], lens: 75 });
 }
-await ba.render.contact_sheet({ path: dir + '/portraits-beard-fit-sheet.png', preset: 'scene', tile_width: 320, tile_height: 320, views: bViews });
+await ba.render.contact_sheet({ path: dir + '/portraits-beard-fit-sheet.png', preset: 'scene', tile_width: 300, tile_height: 320, views: bViews });
 
-// Sheet C: ALL 8 sculpted hats ON ACTUAL MakeHuman head + hair + beard!
+// Sheet C: ALL 8 sculpted hats ON ACTUAL MakeHuman head + smooth hair + paired beard (front 3/4 + side = 16 tiles!)
 clearScene(); setupStudio();
 const cViews = [];
 const hwNames = ${JSON.stringify(HEADWEAR_LIST)};
 const hdM = ${JSON.stringify(maleRef.joints.head)};
+const hdF = ${JSON.stringify(applyMacroTarget(mh, 'target_female_young.target').joints.head)};
+const hwBeards = {
+  headwear_borsalino_sculpt: 'beard_neat_sculpt',
+  headwear_shtreimel_sculpt: 'beard_chassidic_sculpt',
+  headwear_turban_sculpt: 'beard_full_sculpt',
+  headwear_bukharian_sculpt: 'beard_sephardi_sculpt',
+  headwear_serugah_sculpt: 'beard_stubble_sculpt',
+};
 for (let i = 0; i < hwNames.length; i++) {
   const hw = hwNames[i];
   const isF = hw.includes('tichel') || hw.includes('sheitel') || hw.includes('beret');
-  const xOff = (i - 3.5) * 0.72;
+  const xOff = (i - 3.5) * 1.10;
   const baseArch = isF ? 'human_woman_sculpt' : 'human_man_sculpt';
-  const hdPos = isF ? ${JSON.stringify(applyMacroTarget(mh, 'target_female_young.target').joints.head)} : hdM;
+  const hdPos = isF ? hdF : hdM;
   loadGlbAt(outDir + '/' + baseArch + '.glb', xOff, 0, 0);
-  if (!isF) {
-    const bo = loadGlbAt(outDir + '/beard_full_sculpt.glb', xOff, -hdPos[2], hdPos[1]);
+  if (!isF && hwBeards[hw]) {
+    const bo = loadGlbAt(outDir + '/' + hwBeards[hw] + '.glb', xOff, -hdPos[2], hdPos[1]);
     tintMat(bo, 'beard_sculpt_mat', [0.14, 0.09, 0.05, 1]);
   }
   const ho = loadGlbAt(outDir + '/' + hw + '.glb', xOff, -hdPos[2], hdPos[1]);
   if (isF) for (const o of ho) o.scale = [0.94, 0.94, 0.94];
+  if (hw === 'headwear_tichel_sculpt') tintMat(ho, 'tichel_mat', [0.20, 0.32, 0.48, 1]);
+  else if (hw === 'headwear_serugah_sculpt') tintMat(ho, 'serugah_mat', [0.14, 0.26, 0.50, 1]);
+  else if (hw === 'headwear_beret_sculpt') tintMat(ho, 'beret_mat', [0.24, 0.13, 0.20, 1]);
+  const shortLbl = hw.replace('headwear_', '').replace('_sculpt', '');
   cViews.push({
-    label: hw.replace('headwear_', '').replace('_sculpt', ''),
-    location: [xOff + 0.30, -hdPos[2] - 0.50, hdPos[1] + 0.14],
+    label: shortLbl + ' 3/4',
+    location: [xOff + 0.30, -hdPos[2] - 0.50, hdPos[1] + 0.13],
     target: [xOff, -hdPos[2], hdPos[1] + 0.06],
     lens: 65,
   });
+  cViews.push({
+    label: shortLbl + ' side',
+    location: [xOff + 0.54, -hdPos[2] - 0.02, hdPos[1] + 0.08],
+    target: [xOff, -hdPos[2] - 0.01, hdPos[1] + 0.06],
+    lens: 65,
+  });
 }
-await ba.render.contact_sheet({ path: dir + '/headwear-on-head-sheet.png', preset: 'scene', tile_width: 300, tile_height: 320, views: cViews });
+await ba.render.contact_sheet({ path: dir + '/headwear-on-head-sheet.png', preset: 'scene', tile_width: 280, tile_height: 290, views: cViews });
+
+// Sheet D: All 5 distinct heritage faces + child (clean-shaven, front / 3/4 / side!)
+clearScene(); setupStudio();
+const dViews = [];
+const dCases = [
+  ['ashkenazi', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, null],
+  ['sephardi', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, dir + '/mh-skin-sephardi.png'],
+  ['teimani', 'human_grounded_sculpt', ${JSON.stringify(applyMacroTarget(mh, 'target_male_young.target', [['target_african_male_young.target', 0.35]]).joints.head)}, dir + '/mh-skin-teimani.png'],
+  ['elder', 'human_elder_sculpt', ${JSON.stringify(elderRef.joints.head)}, null],
+  ['woman', 'human_woman_sculpt', ${JSON.stringify(applyMacroTarget(mh, 'target_female_young.target').joints.head)}, null],
+  ['child', 'human_child_sculpt', ${JSON.stringify(applyMacroTarget(mh, 'target_male_child.target').joints.head)}, null],
+];
+for (let i = 0; i < dCases.length; i++) {
+  const [lbl, archName, hdRaw, skinSwap] = dCases[i];
+  const xOff = (i - 2.5) * 1.65;
+  const objs = loadGlbAt(outDir + '/' + archName + '.glb', xOff, 0, 0);
+  if (skinSwap) swapSkinImage(objs, skinSwap);
+  let headObj = objs.find((o) => o.type === 'MESH' && o.name.startsWith('head_sculpt'));
+  let cz = hdRaw[1] - 0.015;
+  let cy = -hdRaw[2];
+  if (headObj && lbl === 'teimani') {
+    let maxZ = -1e9, minY = 1e9, maxY = -1e9;
+    for (const c of headObj.bound_box) {
+      const gz = c[2] + headObj.location[2];
+      const gy = c[1] + headObj.location[1];
+      if (gz > maxZ) maxZ = gz;
+      if (gy < minY) minY = gy;
+      if (gy > maxY) maxY = gy;
+    }
+    cz = maxZ - 0.13;
+    cy = (minY + maxY) * 0.5;
+  }
+  dViews.push({ label: lbl + ' front', location: [xOff, cy - 0.54, cz + 0.02], target: [xOff, cy, cz], lens: 75 });
+  dViews.push({ label: '3/4', location: [xOff + 0.32, cy - 0.43, cz + 0.02], target: [xOff, cy, cz], lens: 75 });
+  dViews.push({ label: 'side', location: [xOff + 0.52, cy - 0.02, cz], target: [xOff, cy - 0.04, cz], lens: 75 });
+}
+await ba.render.contact_sheet({ path: dir + '/heritage-faces-sheet.png', preset: 'scene', tile_width: 300, tile_height: 300, views: dViews });
 return { ok: true };
 `;
       const qaPath = path.join(TMP_DIR, 'render_qa.js');
       fsSync.writeFileSync(qaPath, qaJs);
       runBa(['script.run', '--root', TMP_DIR, '--path', qaPath, '--timeout_ms', '300000']);
-      for (const f of ['humans-sheet.png', 'portraits-beard-fit-sheet.png', 'headwear-on-head-sheet.png']) {
+      for (const f of ['humans-sheet.png', 'portraits-beard-fit-sheet.png', 'headwear-on-head-sheet.png', 'heritage-faces-sheet.png']) {
         await fs.copyFile(path.join(TMP_DIR, f), path.join(QA_DIR, f));
       }
-      console.log(`   Saved 3 Blender Cycles QA sheets to ${QA_DIR}`);
+      console.log(`   Saved 4 Blender Cycles QA sheets to ${QA_DIR}`);
     }
   } finally {
     try {
