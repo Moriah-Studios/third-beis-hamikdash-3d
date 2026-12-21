@@ -8763,7 +8763,16 @@ async function checkPass63(vite) {
     citySrc.includes('getSharedHorizonUniforms') && citySrc.includes('tbHorizon('),
     'jerusalemCity.ts must use getSharedHorizonUniforms and tbHorizon',
   );
+  const shadersSrc = read('src/materials/shaders.ts');
+  assert.ok(
+    shadersSrc.includes('d.xz / max(length(d), 1e-6)') && !shadersSrc.includes('d.xz / max(length(d.xz), 1e-6)'),
+    'shaders.ts tbHorizonCosine must divide d.xz by length(d) to avoid a nadir/zenith polar singularity',
+  );
   const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    tslSrc.includes('max(length(dir), float(1e-6))') && !tslSrc.includes('max(length(dir.xz), float(1e-6))'),
+    'tslShaders.ts horizonCosine must divide dir.xz by length(dir) to avoid a nadir/zenith polar singularity',
+  );
   const roofBlock = tslSrc.match(/case 'modern-aerial-roof': \{[\s\S]*?\n      \}/);
   const wallBlock = tslSrc.match(/case 'modern-aerial-wall': \{[\s\S]*?\n      \}/);
   assert.ok(

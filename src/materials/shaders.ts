@@ -342,7 +342,9 @@ uniform vec3 uGlowDirection;
 uniform vec3 uHorizonSun;
 uniform vec3 uHorizonAnti;
 float tbHorizonCosine(vec3 d) {
-  vec2 eye = d.xz / max(length(d.xz), 1e-6);
+  // Scale horizontal alignment by cos(pitch) (|d.xz| / |d|) so rays looking straight up/down
+  // smoothly approach 0 instead of forming a polar singularity cone directly beneath the camera.
+  vec2 eye = d.xz / max(length(d), 1e-6);
   vec2 glow = uGlowDirection.xz / max(length(uGlowDirection.xz), 1e-6);
   return clamp(dot(eye, glow), -1.0, 1.0);
 }

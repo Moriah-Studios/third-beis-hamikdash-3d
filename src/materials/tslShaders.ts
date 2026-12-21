@@ -923,9 +923,10 @@ export function createTslSceneBridge(options: {
   const mainSkyNodes = makeSkyNodes(options.skyUniforms);
 
   const horizonCosine = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
-    const eyeLen = max(length(dir.xz), float(1e-6));
+    // Scale horizontal alignment by cos(pitch) (|dir.xz| / |dir|) to prevent a nadir/zenith singularity cone.
+    const dirLen = max(length(dir), float(1e-6));
     const glowLen = max(length(skyNodes.uGlowDir.xz), float(1e-6));
-    return clamp(dot(dir.xz.div(eyeLen), skyNodes.uGlowDir.xz.div(glowLen)), float(-1.0), float(1.0));
+    return clamp(dot(dir.xz.div(dirLen), skyNodes.uGlowDir.xz.div(glowLen)), float(-1.0), float(1.0));
   };
   const horizonColorNode = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
     const g = horizonCosine(dir, skyNodes);
