@@ -28,6 +28,7 @@ const ASSET_CONTENT_TYPES = {
   webp: /^image\/webp$/,
   png: /^image\/png$/,
   svg: /^image\/svg\+xml$/,
+  mp3: /^audio\/mpeg$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };
@@ -39,6 +40,7 @@ function isImmutableAsset(pathname) {
 function isStaticResource(pathname) {
   return (
     pathname.startsWith('/textures/') ||
+    pathname.startsWith('/audio/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/data/') ||
     pathname === '/manifest.webmanifest'

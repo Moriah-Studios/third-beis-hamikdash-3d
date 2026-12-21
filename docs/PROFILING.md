@@ -138,3 +138,36 @@ The profiler automatically probes `gl.getExtension('EXT_disjoint_timer_query_web
 
 - **Headless SwiftShader (default without `--gpu`)**: SwiftShader usually does not expose `EXT_disjoint_timer_query_webgl2`, so `gpuTiming` gracefully reports `{ "status": "unavailable", "gpuMs": null, "reason": "EXT_disjoint_timer_query_webgl2 not exposed" }`. Even if a software driver exposes it, CPU rasterization timings do not reflect mobile/desktop GPU fill-rate costs — rely on the **overdraw heatmap**, **draw-call breakdown**, and **triangle counts** when running on SwiftShader.
 - **Real hardware GPU (`--gpu` on a workstation/laptop with ANGLE/Vulkan/Metal/D3D11)**: Chromium exposes hardware timestamp queries (subject to browser timer quantization and disjoint checks). Use `gpuTiming.gpuMs` alongside `overdraw.mean` / `overdraw.peak` to verify before/after shader and VFX optimizations on the target hardware tier.
+
+---
+
+## 6. Transition Hitch & Shader-Program Diff Profiling (`--mode=transitions`)
+
+To catch first-draw shader-compilation stalls across interactive transitions (era switches, lighting changes, Sanctuary cutaway, Matmoniyos vault, Shittah presets, Keilim Studio open/reopen, festival events, and 3D stories), run `profile-overdraw.mjs` in `transitions` mode:
+
+```bash
+# Run all interactive transition presets (writes transitions-report.json)
+npm run profile:transitions -- --quality=medium --out=/tmp/transitions-profile
+
+# Run a targeted subset of transitions
+node scripts/profile-overdraw.mjs --mode=transitions --transitions=era_bayis_sheni,studio_open_menorah,studio_reopen_menorah,story_chanukah --out=/tmp/transitions-subset
+```
+
+### Additional CLI Flag
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--transitions` | `all` | Comma-separated preset keys to execute in `--mode=transitions` (e.g. `era_bayis_sheni,cutaway_on,studio_reopen_menorah`). |
+
+### How to Read `transitions-report.json`
+
+| Field | Meaning |
+| --- | --- |
+| `transitionMs` | Wall-clock duration of the async transition API call itself (includes lazy imports and internal `settleScene()` renders). |
+| `firstRenderMs` / `steadyRenderMs` | Duration of the first explicit `renderFrame()` after the transition vs. the median of 3 subsequent steady-state frames. |
+| `firstFrameHitchMs` | `firstRenderMs - steadyRenderMs`; flags first-draw CPU/GPU spikes beyond steady-state cost. |
+| `totalCompileShader` / `totalLinkProgram` | Count of `gl.compileShader` and `gl.linkProgram` calls observed across both the transition call and the first explicit `renderFrame()`. |
+| `totalCompileMs` | Combined CPU time spent inside `compileShader` + `linkProgram` during the transition and first render. |
+| `deltaPrograms` | Change in `renderer.info.programs.length` (`programsAfter - programsBefore`). Persistent positive deltas on repeated toggles (e.g. `studio_reopen_menorah`) indicate unnecessary program recompilation. |
+| `addedPrograms` | Newly registered WebGL programs (`name`, `usedTimes`, extracted `keyTags` such as `TB_*` / `NUM_POINT_LIGHTS` / `customProgramCacheKey`, and truncated `cacheKey`). |
+| `addedMaterials` | Newly visible material signatures (`name`, `type`, `cacheKey`, sorted `defines`, `hasOBC`) capped at 40 entries per transition (`addedMaterialsTotal` holds the full count). |

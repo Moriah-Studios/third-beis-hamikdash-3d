@@ -13,6 +13,24 @@
  *  - Fixed transient voice cap (<= 24) + mandatory `onended` sub-chain disconnection.
  */
 import * as THREE from 'three';
+import { FoleySampleBank, type FoleySampleId } from './audioSamples';
+
+export type { FoleySampleId } from './audioSamples';
+
+export interface PlaySampleOptions {
+  bus?: AudioBusName;
+  destination?: AudioNode;
+  gain?: number;
+  playbackRate?: number;
+  offset?: number;
+  duration?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  startAt?: number;
+  reverb?: ReverbPreset | null;
+  reverbGain?: number;
+  filter?: { type: BiquadFilterType; frequency: number; Q?: number };
+}
 
 export type AudioBusName = 'ambient' | 'music' | 'sfx' | 'ui';
 export type ReverbPreset = 'courtyard' | 'heichal' | 'tunnel';
@@ -163,6 +181,7 @@ export class AudioEngine {
   readonly reverbs: Record<ReverbPreset, ConvolverNode>;
   readonly pinkNoise: AudioBuffer;
   readonly whiteNoise: AudioBuffer;
+  readonly samples: FoleySampleBank;
 
   private readonly userGains: Record<AudioBusName, GainNode>;
   private readonly duckGains: Record<AudioBusName, GainNode>;
@@ -231,6 +250,7 @@ export class AudioEngine {
 
     this.pinkNoise = makePinkNoise(this.ctx, 6);
     this.whiteNoise = makeWhiteNoise(this.ctx, 2);
+    this.samples = new FoleySampleBank(this.ctx);
 
     // Three tailored architectural reverb sends connected into the ambient/sfx domain
     const makeReverb = (
@@ -376,6 +396,7 @@ export class AudioEngine {
     const prev = this._state.enabled;
     this._state = { ...this._state, enabled: on };
     if (on) {
+      this.samples.preload();
       await this.resumeSilently();
     } else {
       this.suspendSilently();
@@ -504,6 +525,71 @@ export class AudioEngine {
     return true;
   }
 
+  /**
+   * Play a lazy-loaded CC0 micro-Foley sample routed into the shared mixer graph.
+   * Returns `false` when muted, unloaded, offline, or at the transient voice cap so callers
+   * can fall back seamlessly to procedural Web Audio synthesis.
+   */
+  playSample(id: FoleySampleId, opts: PlaySampleOptions = {}): boolean {
+    if (this.disposed || !this._state.enabled || this.ctx.state !== 'running') return false;
+    const buf = this.samples.get(id);
+    if (!buf) return false;
+
+    const ac = this.ctx;
+    const rate = Math.max(0.25, Math.min(4, opts.playbackRate ?? 1));
+    const offset = Math.max(0, Math.min(buf.duration - 0.01, opts.offset ?? 0));
+    const available = Math.max(0.01, buf.duration - offset);
+    const clipSec = opts.duration !== undefined ? Math.max(0.01, Math.min(available, opts.duration)) : available;
+    const playDur = clipSec / rate;
+    const startAt = opts.startAt !== undefined ? Math.max(ac.currentTime, opts.startAt) : ac.currentTime;
+    const peak = Math.max(0.0002, opts.gain ?? 0.5);
+    const fadeIn = Math.min(opts.fadeIn ?? 0.005, playDur * 0.25);
+    const fadeOut = Math.min(opts.fadeOut ?? 0.012, playDur * 0.35);
+
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.linearRampToValueAtTime(peak, startAt + fadeIn);
+    if (playDur > fadeIn + fadeOut) {
+      gain.gain.setValueAtTime(peak, startAt + playDur - fadeOut);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + playDur);
+
+    const nodes: AudioNode[] = [src, gain];
+    if (opts.filter) {
+      const flt = ac.createBiquadFilter();
+      flt.type = opts.filter.type;
+      flt.frequency.value = opts.filter.frequency;
+      if (opts.filter.Q !== undefined) flt.Q.value = opts.filter.Q;
+      src.connect(flt);
+      flt.connect(gain);
+      nodes.push(flt);
+    } else {
+      src.connect(gain);
+    }
+
+    const dest = opts.destination ?? this.buses[opts.bus ?? 'sfx'];
+    gain.connect(dest);
+
+    if (opts.reverb && (opts.reverbGain ?? 0) > 0) {
+      const wet = ac.createGain();
+      wet.gain.value = opts.reverbGain!;
+      gain.connect(wet);
+      wet.connect(this.reverbs[opts.reverb]);
+      nodes.push(wet);
+    }
+
+    if (!this.trackTransient(src, nodes)) {
+      for (const n of nodes) { try { n.disconnect(); } catch { /* ignore */ } }
+      return false;
+    }
+    src.start(startAt, offset, clipSec);
+    return true;
+  }
+
   /** Universal 6-surface barefoot/pilgrim footstep synthesizer for Walk, Playthroughs & VR. */
   playFootstep(
     surface: FootstepSurface,
@@ -514,94 +600,151 @@ export class AudioEngine {
     const now = ac.currentTime;
     const speedGain = Math.max(0.65, Math.min(1.25, (opts.speed ?? 2.4) / 2.6));
     const jitter = 0.88 + Math.random() * 0.24;
+    const rateJitter = 0.91 + Math.random() * 0.18;
     const stairBoost = opts.stair ? 1.18 : 1.0;
 
-    // 1. Surface impact texture (filtered noise burst)
-    const src = ac.createBufferSource();
-    src.buffer = surface === 'desert_sand' || surface === 'earth_grass' ? this.pinkNoise : this.whiteNoise;
-    const filter = ac.createBiquadFilter();
-    const gain = ac.createGain();
-    let dur = 0.075;
-    let peak = 0.08 * speedGain * stairBoost;
-    let reverbSend: ReverbPreset | null = null;
-    let sendGain = 0;
+    let sampleId: FoleySampleId = 'footstep_stone';
+    let sampleGain = 0.16 * speedGain * stairBoost;
+    let sampleFilter: PlaySampleOptions['filter'] | undefined;
+    let sampleReverb: ReverbPreset | null = null;
+    let sampleWet = 0;
 
     switch (surface) {
       case 'ashlar_stone':
-        filter.type = 'bandpass';
-        filter.frequency.value = 1150 * jitter * (opts.stair ? 1.14 : 1);
-        filter.Q.value = 2.1;
-        dur = 0.068;
-        peak = 0.085 * speedGain * stairBoost;
-        reverbSend = 'courtyard';
-        sendGain = 0.22;
+        sampleId = 'footstep_stone';
+        sampleGain = 0.17 * speedGain * stairBoost;
+        sampleFilter = { type: 'lowpass', frequency: opts.stair ? 3400 : 2900, Q: 0.7 };
+        sampleReverb = 'courtyard';
+        sampleWet = 0.22;
         break;
       case 'tunnel_stone':
-        filter.type = 'bandpass';
-        filter.frequency.value = 840 * jitter;
-        filter.Q.value = 2.6;
-        dur = 0.085;
-        peak = 0.105 * speedGain * stairBoost;
-        reverbSend = 'tunnel';
-        sendGain = 0.72;
+        sampleId = 'footstep_stone';
+        sampleGain = 0.20 * speedGain * stairBoost;
+        sampleFilter = { type: 'bandpass', frequency: 920 * jitter, Q: 1.1 };
+        sampleReverb = 'tunnel';
+        sampleWet = 0.72;
         break;
       case 'marble_sanctuary':
-        filter.type = 'bandpass';
-        filter.frequency.value = 1480 * jitter;
-        filter.Q.value = 2.8;
-        dur = 0.055;
-        peak = 0.055 * speedGain;
-        reverbSend = 'heichal';
-        sendGain = 0.45;
+        sampleId = 'footstep_marble';
+        sampleGain = 0.12 * speedGain;
+        sampleReverb = 'heichal';
+        sampleWet = 0.45;
         break;
       case 'desert_sand':
-        filter.type = 'bandpass';
-        filter.frequency.value = 1650 * jitter;
-        filter.Q.value = 0.9;
-        dur = 0.115;
-        peak = 0.095 * speedGain;
+        sampleId = 'footstep_sand';
+        sampleGain = 0.18 * speedGain;
         break;
       case 'earth_grass':
-        filter.type = 'lowpass';
-        filter.frequency.value = 620 * jitter;
-        dur = 0.095;
-        peak = 0.09 * speedGain;
+        sampleId = 'footstep_grass';
+        sampleGain = 0.16 * speedGain;
         break;
       case 'water_shallow':
-        filter.type = 'bandpass';
-        filter.frequency.value = 2100 * jitter;
-        filter.Q.value = 1.2;
-        dur = 0.145;
-        peak = 0.11 * speedGain;
-        reverbSend = 'courtyard';
-        sendGain = 0.25;
+        sampleId = 'footstep_water';
+        sampleGain = 0.20 * speedGain;
+        sampleReverb = 'courtyard';
+        sampleWet = 0.25;
         break;
     }
 
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.009);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    const playedSample = this.playSample(sampleId, {
+      bus: 'sfx',
+      gain: sampleGain,
+      playbackRate: rateJitter * (surface === 'tunnel_stone' ? 0.9 : opts.stair ? 1.06 : 1),
+      filter: sampleFilter,
+      reverb: sampleReverb,
+      reverbGain: sampleWet,
+      fadeIn: 0.004,
+      fadeOut: 0.018,
+    });
 
-    const nodes: AudioNode[] = [src, filter, gain];
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.buses.sfx);
+    if (!playedSample) {
+      // 1. Procedural fallback surface impact texture (filtered noise burst)
+      const src = ac.createBufferSource();
+      src.buffer = surface === 'desert_sand' || surface === 'earth_grass' ? this.pinkNoise : this.whiteNoise;
+      const filter = ac.createBiquadFilter();
+      const gain = ac.createGain();
+      let dur = 0.075;
+      let peak = 0.08 * speedGain * stairBoost;
+      let reverbSend: ReverbPreset | null = null;
+      let sendGain = 0;
 
-    if (reverbSend && sendGain > 0) {
-      const wet = ac.createGain();
-      wet.gain.value = sendGain;
-      gain.connect(wet);
-      wet.connect(this.reverbs[reverbSend]);
-      nodes.push(wet);
+      switch (surface) {
+        case 'ashlar_stone':
+          filter.type = 'bandpass';
+          filter.frequency.value = 1150 * jitter * (opts.stair ? 1.14 : 1);
+          filter.Q.value = 2.1;
+          dur = 0.068;
+          peak = 0.085 * speedGain * stairBoost;
+          reverbSend = 'courtyard';
+          sendGain = 0.22;
+          break;
+        case 'tunnel_stone':
+          filter.type = 'bandpass';
+          filter.frequency.value = 840 * jitter;
+          filter.Q.value = 2.6;
+          dur = 0.085;
+          peak = 0.105 * speedGain * stairBoost;
+          reverbSend = 'tunnel';
+          sendGain = 0.72;
+          break;
+        case 'marble_sanctuary':
+          filter.type = 'bandpass';
+          filter.frequency.value = 1480 * jitter;
+          filter.Q.value = 2.8;
+          dur = 0.055;
+          peak = 0.055 * speedGain;
+          reverbSend = 'heichal';
+          sendGain = 0.45;
+          break;
+        case 'desert_sand':
+          filter.type = 'bandpass';
+          filter.frequency.value = 1650 * jitter;
+          filter.Q.value = 0.9;
+          dur = 0.115;
+          peak = 0.095 * speedGain;
+          break;
+        case 'earth_grass':
+          filter.type = 'lowpass';
+          filter.frequency.value = 620 * jitter;
+          dur = 0.095;
+          peak = 0.09 * speedGain;
+          break;
+        case 'water_shallow':
+          filter.type = 'bandpass';
+          filter.frequency.value = 2100 * jitter;
+          filter.Q.value = 1.2;
+          dur = 0.145;
+          peak = 0.11 * speedGain;
+          reverbSend = 'courtyard';
+          sendGain = 0.25;
+          break;
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.009);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      const nodes: AudioNode[] = [src, filter, gain];
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.buses.sfx);
+
+      if (reverbSend && sendGain > 0) {
+        const wet = ac.createGain();
+        wet.gain.value = sendGain;
+        gain.connect(wet);
+        wet.connect(this.reverbs[reverbSend]);
+        nodes.push(wet);
+      }
+
+      if (this.trackTransient(src, nodes)) {
+        src.start(now, Math.random() * 0.8, dur + 0.02);
+      } else {
+        for (const n of nodes) { try { n.disconnect(); } catch { /* ignore */ } }
+      }
     }
 
-    if (this.trackTransient(src, nodes)) {
-      src.start(now, Math.random() * 0.8, dur + 0.02);
-    } else {
-      for (const n of nodes) { try { n.disconnect(); } catch { /* ignore */ } }
-    }
-
-    // 2. Soft low-end heel thump on solid stone / marble surfaces
+    // 2. Soft low-end heel thump on solid stone / marble surfaces (reduced blend when sampled)
     if (surface === 'ashlar_stone' || surface === 'tunnel_stone' || surface === 'marble_sanctuary') {
       const osc = ac.createOscillator();
       const thump = ac.createGain();
@@ -609,8 +752,9 @@ export class AudioEngine {
       const baseHz = surface === 'tunnel_stone' ? 92 : surface === 'marble_sanctuary' ? 132 : 112;
       osc.frequency.setValueAtTime(baseHz * jitter, now);
       osc.frequency.exponentialRampToValueAtTime(48, now + 0.055);
+      const blend = playedSample ? 0.45 : 1;
       thump.gain.setValueAtTime(0.0001, now);
-      thump.gain.linearRampToValueAtTime((surface === 'marble_sanctuary' ? 0.032 : 0.052) * speedGain, now + 0.006);
+      thump.gain.linearRampToValueAtTime((surface === 'marble_sanctuary' ? 0.032 : 0.052) * speedGain * blend, now + 0.006);
       thump.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
       osc.connect(thump);
       thump.connect(this.buses.sfx);
@@ -640,6 +784,16 @@ export class AudioEngine {
     const vol = Math.max(0.25, Math.min(1.2, intensity));
 
     if (kind === 'gold' || kind === 'bronze' || kind === 'part_tap') {
+      const sampleId: FoleySampleId = kind === 'bronze' ? 'foley_bronze' : 'foley_gold';
+      const played = this.playSample(sampleId, {
+        bus: 'ui',
+        gain: (kind === 'part_tap' ? 0.085 : 0.11) * vol,
+        playbackRate: (kind === 'part_tap' ? 1.24 : 1.0) * (0.97 + Math.random() * 0.06),
+        duration: kind === 'part_tap' ? 0.24 : undefined,
+        reverb: kind === 'bronze' ? 'courtyard' : 'heichal',
+        reverbGain: 0.18,
+      });
+      if (played) return;
       const freqs = kind === 'gold'
         ? [880, 1760, 2637]
         : kind === 'bronze'
@@ -668,6 +822,14 @@ export class AudioEngine {
     }
 
     if (kind === 'stone' || kind === 'cutaway_open' || kind === 'cutaway_close') {
+      const played = this.playSample('foley_stone', {
+        bus: 'ui',
+        gain: (kind === 'stone' ? 0.14 : 0.12) * vol,
+        playbackRate: kind === 'cutaway_open' ? 1.12 : kind === 'cutaway_close' ? 0.84 : 0.96 + Math.random() * 0.08,
+        reverb: 'courtyard',
+        reverbGain: 0.16,
+      });
+      if (played) return;
       const src = ac.createBufferSource();
       src.buffer = this.pinkNoise;
       const bp = ac.createBiquadFilter();
@@ -716,6 +878,14 @@ export class AudioEngine {
     }
 
     // 'tick' or 'slide' precision caliper detent
+    if (this.playSample('foley_wood_click', {
+      bus: 'ui',
+      gain: (kind === 'slide' ? 0.055 : 0.08) * vol,
+      playbackRate: kind === 'slide' ? 0.86 + vol * 0.36 : 1.1 + Math.random() * 0.08,
+      fadeOut: 0.015,
+    })) {
+      return;
+    }
     const osc = ac.createOscillator();
     const g = ac.createGain();
     osc.type = 'triangle';
@@ -788,6 +958,7 @@ export class AudioEngine {
     this.disposed = true;
     this.clearSuspendTimer();
     this.ac.abort();
+    this.samples.dispose();
     this.listeners.clear();
     this.panners.clear();
     void this.ctx.close().catch(() => {});

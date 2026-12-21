@@ -16,6 +16,7 @@
     "ratchet": "node scripts/ratchet.mjs",
     "verify:formal": "node scripts/verify-formal.mjs",
     "profile:overdraw": "node scripts/profile-overdraw.mjs",
+    "profile:transitions": "node scripts/profile-overdraw.mjs --mode=transitions",
     "visual:diff": "node scripts/visual-parity.mjs diff",
     "visual:parity": "node scripts/visual-parity.mjs parity"
   },

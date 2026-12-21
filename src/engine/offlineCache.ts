@@ -497,6 +497,7 @@ const ASSET_CONTENT_TYPES: Readonly<Record<string, RegExp>> = {
   webp: /^image\/webp$/,
   png: /^image\/png$/,
   svg: /^image\/svg\+xml$/,
+  mp3: /^audio\/mpeg$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };

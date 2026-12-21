@@ -634,13 +634,22 @@ class FestivalScene {
     if ((this.cue === 'night_fire' || this.cue === 'pyre') && now >= this.nextPop) {
       const pyre = this.cue === 'pyre'
       this.nextPop = now + (pyre ? 0.08 : 0.18) + Math.random() * (pyre ? 0.32 : 0.65)
-      this.burst(
-        now,
-        0.045 + Math.random() * 0.09,
-        (pyre ? 0.26 : 0.16) * (0.4 + Math.random() * 0.8),
-        'bandpass',
-        950 + Math.random() * 2300,
-      )
+      if (!this.engine.playSample('fire_crackle', {
+        bus: 'sfx',
+        destination: this.out,
+        gain: (pyre ? 0.24 : 0.15) * (0.45 + Math.random() * 0.75),
+        playbackRate: 0.85 + Math.random() * 0.4,
+        offset: Math.random() * 0.55,
+        duration: 0.12 + Math.random() * 0.14,
+      })) {
+        this.burst(
+          now,
+          0.045 + Math.random() * 0.09,
+          (pyre ? 0.26 : 0.16) * (0.4 + Math.random() * 0.8),
+          'bandpass',
+          950 + Math.random() * 2300,
+        )
+      }
     }
   }
 
@@ -722,6 +731,17 @@ class FestivalScene {
     if (this.stageId === 'sukkos_nisuch_hamayim') {
       // Alternating crystalline water & wine bowl droplets into the twin silver Sefalim.
       const isWater = step % 2 === 0
+      this.engine.playSample('water_pour', {
+        bus: 'sfx',
+        destination: this.out,
+        startAt: at,
+        gain: isWater ? 0.11 : 0.085,
+        playbackRate: isWater ? 1.04 + Math.random() * 0.12 : 0.86 + Math.random() * 0.1,
+        offset: Math.random() * 0.4,
+        duration: 0.24 + Math.random() * 0.12,
+        reverb: 'courtyard',
+        reverbGain: 0.22,
+      })
       this.note(
         'flute',
         { hz: isWater ? 880 + Math.random() * 640 : 520 + Math.random() * 340, at, length: 0.14, level: 0.032, attack: 0.005 },
@@ -733,7 +753,16 @@ class FestivalScene {
 
     if (this.stageId === 'chanukah_altar_stones') {
       // Heavy stone-clearing rumble & ashlar knocks as the defiled altar stones are carried away.
-      this.burst(at, 0.42, 0.24, 'lowpass', 190)
+      if (!this.engine.playSample('gate_thud', {
+        bus: 'sfx',
+        destination: this.out,
+        startAt: at,
+        gain: 0.26,
+        playbackRate: 0.82 + Math.random() * 0.14,
+        filter: { type: 'lowpass', frequency: 520, Q: 0.7 },
+      })) {
+        this.burst(at, 0.42, 0.24, 'lowpass', 190)
+      }
       this.burst(at + 0.09, 0.12, 0.18, 'bandpass', 540)
       return 2.4 + Math.random() * 1.4
     }
@@ -1094,6 +1123,7 @@ class FestivalScene {
 export class TempleAudio {
   private readonly engine: AudioEngine
   private readonly unsubscribeEngine: () => void
+  private unsubscribeFireLoop?: () => void
   private graph?: AmbientGraph
   private readonly spring: SpringSample = { point: [0, 0, 0], distance: Infinity, progress: 0 }
   private era: TempleEraId = 'bayis_shlishi'
@@ -1174,7 +1204,21 @@ export class TempleAudio {
   private ensureGraph(): AmbientGraph | undefined {
     if (this.disposed) return undefined
     if (!this.graph) {
-      this.graph = createAmbientGraph(this.engine)
+      const graph = createAmbientGraph(this.engine)
+      this.graph = graph
+      this.unsubscribeFireLoop?.()
+      this.unsubscribeFireLoop = this.engine.samples.onReady('fire_loop', (buf) => {
+        if (this.disposed || this.graph !== graph) return
+        const ctx = this.engine.ctx
+        const loopGain = makeGain(ctx, graph.fireGain, 0.36)
+        const src = ctx.createBufferSource()
+        src.buffer = buf
+        src.loop = true
+        src.connect(loopGain)
+        src.start(ctx.currentTime)
+        graph.sources.push(src)
+        graph.nodes.push(loopGain, src)
+      })
       const now = this.engine.ctx.currentTime
       this.nextMix = 0
       this.nextNote = now + 0.8
@@ -1595,6 +1639,18 @@ export class TempleAudio {
   }
 
   private spawnFireCrackle(dest: AudioNode, peak: number): void {
+    if (this.engine.playSample('fire_crackle', {
+      bus: 'ambient',
+      destination: dest,
+      gain: peak * 0.62,
+      playbackRate: 0.85 + Math.random() * 0.4,
+      offset: Math.random() * 0.55,
+      duration: 0.10 + Math.random() * 0.14,
+      fadeIn: 0.005,
+      fadeOut: 0.018,
+    })) {
+      return
+    }
     const ctx = this.engine.ctx
     const now = ctx.currentTime
     const dur = 0.055 + Math.random() * 0.095
@@ -1790,6 +1846,19 @@ export class TempleAudio {
   private triggerPaamonimBells(delaySec = 0, scale = 1): void {
     const ctx = this.engine.ctx
     const baseAt = ctx.currentTime + delaySec
+    let playedAny = false
+    for (let i = 0; i < 3; i++) {
+      const ok = this.engine.playSample('paamonim_bell', {
+        bus: 'sfx',
+        startAt: baseAt + i * 0.075 + Math.random() * 0.035,
+        gain: 0.045 * scale * (1 - i * 0.12),
+        playbackRate: 1.65 + Math.random() * 0.4,
+        reverb: 'heichal',
+        reverbGain: 0.35,
+      })
+      if (ok) playedAny = true
+    }
+    if (playedAny) return
     const freqs = [2637, 3136, 3520, 4186]
     freqs.forEach((hz, i) => {
       const t = baseAt + i * 0.065 + Math.random() * 0.03
@@ -1814,6 +1883,15 @@ export class TempleAudio {
 
   /** Mikveh immersion water splash for the Kohen Gadol's tevilah. */
   private triggerMikvehSplash(): void {
+    if (this.engine.playSample('water_splash', {
+      bus: 'sfx',
+      gain: 0.28,
+      playbackRate: 0.92 + Math.random() * 0.14,
+      reverb: 'courtyard',
+      reverbGain: 0.42,
+    })) {
+      return
+    }
     const ctx = this.engine.ctx
     const now = ctx.currentTime
     // Plunge body
@@ -2594,6 +2672,17 @@ export class TempleAudio {
   private triggerLiquidPour(delaySec = 0, scale = 1): void {
     const ctx = this.engine.ctx
     const at = ctx.currentTime + delaySec
+    if (this.engine.playSample('water_pour', {
+      bus: 'sfx',
+      startAt: at,
+      gain: 0.18 * scale,
+      playbackRate: 0.95 + Math.random() * 0.12,
+      duration: 0.85,
+      reverb: 'courtyard',
+      reverbGain: 0.28,
+    })) {
+      return
+    }
     const env = makeGain(ctx, this.engine.buses.sfx, 0)
     const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.28)
     env.connect(wet)
@@ -2661,6 +2750,8 @@ export class TempleAudio {
     for (const timer of this.pendingTimers) window.clearTimeout(timer)
     this.pendingTimers.clear()
     this.unsubscribeEngine()
+    this.unsubscribeFireLoop?.()
+    this.unsubscribeFireLoop = undefined
     if (this.studioDucked) {
       this.studioDucked = false
       this.engine.setDuck('ambient', 1, 0.1)

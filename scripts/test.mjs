@@ -13026,6 +13026,7 @@ async function main() {
     await checkPass131KorbanosActionDetail(vite);
     await checkKeilimStudioEnvironment(vite);
     await checkTopBarScrollLock(vite);
+    await checkPass126ShaderStabilityAndFoleyBank(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16470,6 +16471,61 @@ async function checkTopBarScrollLock(vite) {
   }
 
   console.log('  PASS  Top Bar Scroll-Lock: overflow:clip on html/body/#ui/.hud, --hud-vv-top wired, print reset, scrollGuard exports & zero raw .scrollIntoView()');
+}
+
+async function checkPass126ShaderStabilityAndFoleyBank(vite) {
+  console.log('\nPass #126: PointLight Shader Slot Stability, Person Halo Close Fix & CC0 Micro-Foley Bank');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Every entry in FOLEY_SAMPLE_PATHS exists in public/audio/, <= 65 KB, total < 500 KB, CC0 1.0 credited
+  const { FOLEY_SAMPLE_PATHS } = await vite.ssrLoadModule('/src/engine/audioSamples.ts');
+  const ids = Object.keys(FOLEY_SAMPLE_PATHS);
+  assert.ok(ids.length >= 15, `Expected >= 15 Foley samples, got ${ids.length}`);
+  let totalBytes = 0;
+  for (const id of ids) {
+    const rel = FOLEY_SAMPLE_PATHS[id];
+    assert.ok(rel.startsWith('/audio/') && rel.endsWith('.mp3'), `Unexpected sample path for ${id}: ${rel}`);
+    const full = path.join(ROOT, 'public', rel.slice(1));
+    assert.ok(fs.existsSync(full), `Missing Foley audio file: ${full}`);
+    const bytes = fs.statSync(full).size;
+    assert.ok(bytes > 500 && bytes <= 65 * 1024, `Foley file ${rel} out of bounds: ${bytes} bytes`);
+    totalBytes += bytes;
+  }
+  assert.ok(totalBytes < 500 * 1024, `Total public/audio/*.mp3 size ${totalBytes} exceeds 500 KB budget`);
+  const credits = read('public/audio/CREDITS.md');
+  assert.ok(credits.includes('CC0 1.0'), 'public/audio/CREDITS.md must document CC0 1.0 Universal license');
+
+  // 2. Service worker & offlineCache stay synced on mp3 & /audio/
+  const swSrc = read('public/sw.js');
+  const swVer = Number(swSrc.match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 67, `public/sw.js CACHE_NAME must be >= mikdash-v67 (got ${swVer})`);
+  assert.ok(swSrc.includes('mp3: /^audio\\/mpeg$/,') && swSrc.includes("pathname.startsWith('/audio/')"),
+    'public/sw.js must allowlist mp3 audio/mpeg and cache /audio/');
+  const ocSrc = read('src/engine/offlineCache.ts');
+  assert.ok(ocSrc.includes('mp3: /^audio\\/mpeg$/,'),
+    'src/engine/offlineCache.ts must stay synced with public/sw.js on mp3 audio/mpeg');
+
+  // 3. Kohen Gadol Menorah glow attaches to group (not figure) so NUM_POINT_LIGHTS stays locked at 6
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(
+    kohanimSrc.includes('gadolGlow = { light: glow, figure };')
+      && kohanimSrc.includes('const syncGadolGlow = (): void => {')
+      && !kohanimSrc.includes('figure.add(glow);'),
+    'kohanim.ts must attach Kohen Gadol PointLight to group and modulate intensity via syncGadolGlow()',
+  );
+
+  // 4. closeKeilimStudio hides personHaloMesh instead of disposing app-lifetime resources
+  const mainSrc = read('src/main.ts');
+  const closeFn = mainSrc.match(/const closeKeilimStudio = \(\): void => \{[\s\S]*?\n  \};/);
+  assert.ok(
+    closeFn
+      && closeFn[0].includes('dropKeilimStage();')
+      && closeFn[0].includes('personHaloMesh.visible = false;')
+      && !closeFn[0].includes('personHaloGeo.dispose()'),
+    'closeKeilimStudio must hide personHaloMesh without disposing app-lifetime geometry while keeping dropKeilimStage()',
+  );
+
+  console.log(`  PASS  Pass #126: ${ids.length} CC0 Foley clips (${(totalBytes / 1024).toFixed(1)} KB), sw mikdash-v${swVer}, gadolGlow locked to group & personHalo fix verified`);
 }
 
 main().catch((err) => {

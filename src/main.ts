@@ -3597,10 +3597,8 @@ async function boot(): Promise<Temple> {
       // Dispose the studio vessel & stage completely on close so cloned materials, geometries,
       // buffers and compiled shader programs do not remain pinned in GPU memory (especially on Safari/Metal).
       keilimStage.reset();
-      personHaloGeo.dispose();
-    personHaloMat.dispose();
-    personHaloMesh.removeFromParent();
-    dropKeilimStage();
+      personHaloMesh.visible = false;
+      dropKeilimStage();
     }
     if (keilimControls) {
       keilimControls.dispose();

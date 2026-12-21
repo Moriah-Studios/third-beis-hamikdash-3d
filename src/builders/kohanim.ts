@@ -7324,6 +7324,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   // intermediate parts go. Neither the workshop nor the cast retains this batch.
   const farBatch = new Sculptor();
   const climbers: { id: string; walker: RampWalk }[] = [];
+  let gadolGlow: { light: THREE.PointLight; figure: THREE.Object3D } | null = null;
   const kevesh = new RampRound(amah(KEVESH.foot[2] - KEVESH.head[2]), amah(KEVESH.head[1] - KEVESH.foot[1]), amah(3));
   KOHANIM_STATIONS.forEach((station, index) => {
     const variant = seen.get(station.activity) ?? 0;
@@ -7363,13 +7364,29 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     }
     if (gadol) {
       // The doors are behind him. The lamps of the Menorah, ahead on his left, light his face and the Choshen.
+      // Attach to `group` rather than `figure` so hiding the figure never drops NUM_POINT_LIGHTS from 6 -> 5.
       const glow = new THREE.PointLight(MENORAH_GLOW.color, MENORAH_GLOW.power, MENORAH_GLOW.reach, 2);
       glow.name = 'fill light: Menorah on the Kohen Gadol';
-      glow.position.set(...MENORAH_GLOW.at);
-      figure.add(glow);
+      const cosY = Math.cos(station.facing);
+      const sinY = Math.sin(station.facing);
+      const [lx, ly, lz] = MENORAH_GLOW.at;
+      glow.position.set(
+        figure.position.x + lx * cosY + lz * sinY,
+        figure.position.y + ly,
+        figure.position.z - lx * sinY + lz * cosY,
+      );
+      group.add(glow);
+      gadolGlow = { light: glow, figure };
     }
     group.add(figure);
   });
+
+  const syncGadolGlow = (): void => {
+    if (!gadolGlow) return;
+    const body = gadolGlow.figure.children.find((o) => o.name === 'body');
+    const active = gadolGlow.figure.visible && (!body || body.visible);
+    gadolGlow.light.intensity = active ? MENORAH_GLOW.power : 0;
+  };
 
   // Single instanced soft radial ground contact shadow layer covering all Kohanim & Leviim in 1 draw call.
   const shadowGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
@@ -7461,6 +7478,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         if (needed.has(climber.id) && !dormant.has(climber.id)) climber.walker.update(elapsed);
       }
       syncContactShadows();
+      syncGadolGlow();
       return;
     }
     for (const figure of figures) {
@@ -7473,6 +7491,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       if (!dormant.has(climber.id)) climber.walker.update(elapsed);
     }
     syncContactShadows();
+    syncGadolGlow();
   };
 
   const update = (elapsed: number, only?: ReadonlySet<string> | THREE.Vector3, viewerArg?: THREE.Vector3): void => {
@@ -7498,7 +7517,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   updateSubset(0);
   // The culling needs a box that holds each figure in every pose.
   group.updateMatrixWorld(true);
-  for (const figure of group.children) updateFigureBounds(figure);
+  for (const figure of group.children) {
+    if (!(figure as THREE.Light).isLight) updateFigureBounds(figure);
+  }
 
   // Indoor Sanctuary stations (inside windowless Heichal/Devir) never receive sunlight shadows.
   const INDOOR_ACTIVITIES: ReadonlySet<Pose> = new Set(['incense_offering', 'menorah_tending', 'shulchan_service']);
@@ -7875,6 +7896,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         }
       }
       syncContactShadows();
+      syncGadolGlow();
       rebuildDistantBatch();
     },
     setGarmentShittah(opts: GarmentShittahOptions) {

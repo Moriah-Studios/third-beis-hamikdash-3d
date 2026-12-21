@@ -19,6 +19,7 @@ import { existsSync } from 'node:fs';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { deflateSync } from 'node:zlib';
 
@@ -28,7 +29,32 @@ const DEFAULT_CHROMIUM_PATH =
   '/home/ml/.cache/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-linux64/chrome-headless-shell';
 
 const VALID_QUALITIES = new Set(['ultra_low', 'low', 'medium', 'high', 'ultra']);
-const VALID_MODES = new Set(['auto', 'overdraw', 'stats']);
+const VALID_MODES = new Set(['auto', 'overdraw', 'stats', 'transitions']);
+
+/** Ordered interactive transition presets for `--mode=transitions`. */
+const TRANSITION_PRESETS = {
+  era_bayis_sheni: 'Switch era -> bayis_sheni',
+  era_bayis_rishon: 'Switch era -> bayis_rishon',
+  era_mishkan: 'Switch era -> mishkan',
+  era_back_shlishi: 'Switch era -> bayis_shlishi',
+  lighting_twilight: 'Lighting -> twilight',
+  lighting_midday: 'Lighting -> midday',
+  cutaway_on: 'Sanctuary cutaway -> on',
+  cutaway_off: 'Sanctuary cutaway -> off',
+  matmoniyos_on: 'Matmoniyos vault -> on',
+  matmoniyos_off: 'Matmoniyos vault -> off',
+  shittah_rashi: 'Shittah preset -> rashi_middos',
+  shittah_rambam: 'Shittah preset -> rambam_yechezkel',
+  studio_open_menorah: 'Keilim Studio open (menorah)',
+  studio_close_1: 'Keilim Studio close (1st)',
+  studio_reopen_menorah: 'Keilim Studio reopen (menorah)',
+  studio_close_2: 'Keilim Studio close (2nd)',
+  event_sukkos: 'Festival event -> sukkos (0)',
+  event_exit: 'Festival event exit',
+  story_chanukah: 'Story -> chanukah_menorah (2)',
+  story_yoash: 'Story -> yehoyada_yoash (2)',
+  story_exit_shlishi: 'Story exit -> bayis_shlishi',
+};
 
 /** Canonical camera timeline presets (matching `src/data/dimensions.ts` film keyframes). */
 const VIEW_PRESETS = {
@@ -305,6 +331,10 @@ async function loadPlaywright() {
     return await import('playwright');
   } catch (error) {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    const pwPath = process.env.PLAYWRIGHT_PATH;
+    if (pwPath && existsSync(pwPath)) {
+      return await import(pathToFileURL(pwPath).href);
+    }
     throw new Error('Playwright not found. Install with: npm install --no-save playwright', { cause: error });
   }
 }
@@ -316,7 +346,29 @@ function resolveChromiumPath() {
   if (existsSync(DEFAULT_CHROMIUM_PATH)) {
     return DEFAULT_CHROMIUM_PATH;
   }
+  if (existsSync('/usr/bin/chromium')) {
+    return '/usr/bin/chromium';
+  }
   return undefined; // Fall back to Playwright's default bundled Chromium
+}
+
+function parseTransitions(arg) {
+  const trimmed = arg.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'all') {
+    return Object.keys(TRANSITION_PRESETS);
+  }
+  return trimmed
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((key) => {
+      if (!Object.hasOwn(TRANSITION_PRESETS, key)) {
+        throw new Error(
+          `Unknown transition '${key}'. Available presets: ${Object.keys(TRANSITION_PRESETS).join(', ')} (or 'all').`,
+        );
+      }
+      return key;
+    });
 }
 
 function parseViews(viewsArg) {
@@ -348,6 +400,7 @@ function installWebgl2Probe() {
     timerExt: null,
     rendererInfo: null,
     recording: false,
+    recordingCompile: false,
     counts: {
       totalDrawCalls: 0,
       opaqueDrawCalls: 0,
@@ -355,12 +408,24 @@ function installWebgl2Probe() {
       depthWriteOffDrawCalls: 0,
       instancedDrawCalls: 0,
     },
+    compileCounts: {
+      compileShader: 0,
+      linkProgram: 0,
+      compileMs: 0,
+      linkMs: 0,
+    },
     resetCounts() {
       this.counts.totalDrawCalls = 0;
       this.counts.opaqueDrawCalls = 0;
       this.counts.blendedDrawCalls = 0;
       this.counts.depthWriteOffDrawCalls = 0;
       this.counts.instancedDrawCalls = 0;
+    },
+    resetCompileCounts() {
+      this.compileCounts.compileShader = 0;
+      this.compileCounts.linkProgram = 0;
+      this.compileCounts.compileMs = 0;
+      this.compileCounts.linkMs = 0;
     },
     async measureGpuFrame(renderFn) {
       const gl = this.gl;
@@ -446,6 +511,30 @@ function installWebgl2Probe() {
           };
         }
       }
+
+      const origCompileShader = ctx.compileShader;
+      if (typeof origCompileShader === 'function') {
+        ctx.compileShader = function wrappedCompileShader(...args) {
+          if (!probe.recordingCompile) return origCompileShader.apply(this, args);
+          const t0 = performance.now();
+          const result = origCompileShader.apply(this, args);
+          probe.compileCounts.compileShader++;
+          probe.compileCounts.compileMs += performance.now() - t0;
+          return result;
+        };
+      }
+
+      const origLinkProgram = ctx.linkProgram;
+      if (typeof origLinkProgram === 'function') {
+        ctx.linkProgram = function wrappedLinkProgram(...args) {
+          if (!probe.recordingCompile) return origLinkProgram.apply(this, args);
+          const t0 = performance.now();
+          const result = origLinkProgram.apply(this, args);
+          probe.compileCounts.linkProgram++;
+          probe.compileCounts.linkMs += performance.now() - t0;
+          return result;
+        };
+      }
     }
     return ctx;
   };
@@ -460,6 +549,7 @@ async function main() {
       out: { type: 'string', default: '/tmp/overdraw' },
       quality: { type: 'string', default: 'medium' },
       views: { type: 'string', default: 'azarah,kiyor,heichal' },
+      transitions: { type: 'string', default: 'all' },
       mode: { type: 'string', default: 'auto' },
       width: { type: 'string', default: '960' },
       height: { type: 'string', default: '540' },
@@ -474,15 +564,17 @@ async function main() {
       'Usage: node scripts/profile-overdraw.mjs [options]',
       '',
       'Options:',
-      '  --port <n>          Port for vite preview (default: auto free port)',
-      '  --out <dir>         Output directory for heatmaps & report (default: /tmp/overdraw)',
-      '  --quality <tier>    low | medium | high (default: medium)',
-      '  --views <list>      Comma-separated views (default: azarah,kiyor,heichal)',
-      `                      Presets: ${Object.keys(VIEW_PRESETS).join(', ')} or numeric seconds (e.g. t=30)`,
-      '  --mode <mode>       auto | overdraw | stats (default: auto)',
-      '  --width <px>        Viewport width (default: 960)',
-      '  --height <px>       Viewport height (default: 540)',
-      '  --gpu               Use hardware GPU instead of SwiftShader',
+      '  --port <n>            Port for vite preview (default: auto free port)',
+      '  --out <dir>           Output directory for heatmaps & report (default: /tmp/overdraw)',
+      '  --quality <tier>      low | medium | high (default: medium)',
+      '  --views <list>        Comma-separated views (default: azarah,kiyor,heichal)',
+      `                        Presets: ${Object.keys(VIEW_PRESETS).join(', ')} or numeric seconds (e.g. t=30)`,
+      '  --transitions <list>  Comma-separated presets for --mode=transitions (default: all)',
+      `                        Presets: ${Object.keys(TRANSITION_PRESETS).join(', ')}`,
+      '  --mode <mode>         auto | overdraw | stats | transitions (default: auto)',
+      '  --width <px>          Viewport width (default: 960)',
+      '  --height <px>         Viewport height (default: 540)',
+      '  --gpu                 Use hardware GPU instead of SwiftShader',
     ].join('\n'));
     return;
   }
@@ -499,6 +591,7 @@ async function main() {
   const height = parsePositiveInt(values.height, 'height');
   const outDir = resolve(values.out);
   const views = parseViews(values.views);
+  const transitions = parseTransitions(values.transitions);
 
   await mkdir(outDir, { recursive: true });
   const { chromium } = await loadPlaywright();
@@ -547,18 +640,282 @@ async function main() {
       });
 
       const effectiveMode =
-        values.mode === 'stats'
-          ? 'stats'
-          : envInfo.hasSceneHook
-            ? 'overdraw'
-            : values.mode === 'overdraw'
-              ? (() => {
-                  throw new Error(
-                    'Requested --mode=overdraw, but window.__TEMPLE_APP__.debugProfileScene() is not exposed in dist/. ' +
-                      'See docs/PROFILING.md for the 3-line hook, or run with --mode=stats.',
-                  );
-                })()
-              : 'stats';
+        values.mode === 'transitions'
+          ? envInfo.hasSceneHook
+            ? 'transitions'
+            : (() => {
+                throw new Error(
+                  'Requested --mode=transitions, but window.__TEMPLE_APP__.debugProfileScene() is not exposed in dist/.',
+                );
+              })()
+          : values.mode === 'stats'
+            ? 'stats'
+            : envInfo.hasSceneHook
+              ? 'overdraw'
+              : values.mode === 'overdraw'
+                ? (() => {
+                    throw new Error(
+                      'Requested --mode=overdraw, but window.__TEMPLE_APP__.debugProfileScene() is not exposed in dist/. ' +
+                        'See docs/PROFILING.md for the 3-line hook, or run with --mode=stats.',
+                    );
+                  })()
+                : 'stats';
+
+      if (effectiveMode === 'transitions') {
+        console.log(
+          `[profile-transitions] Warming initial scene (quality=${values.quality}, ${width}x${height}, ${transitions.length} transitions)...`,
+        );
+        await page.evaluate(async () => {
+          const app = window.__TEMPLE_APP__;
+          app.seek(25.0);
+          await app.renderFrame();
+          await app.renderFrame();
+        });
+
+        const transitionResults = await page.evaluate(async (presetNames) => {
+          const app = window.__TEMPLE_APP__;
+          const probe = window.__OVERDRAW_PROBE__;
+          const ctx =
+            typeof app.debugProfileScene === 'function'
+              ? app.debugProfileScene()
+              : window.__TEMPLE_PROFILE_SCENE__;
+          const { THREE, renderer, scene } = ctx;
+
+          const actions = {
+            era_bayis_sheni: async (a) => a.setEra('bayis_sheni'),
+            era_bayis_rishon: async (a) => a.setEra('bayis_rishon'),
+            era_mishkan: async (a) => a.setEra('mishkan'),
+            era_back_shlishi: async (a) => a.setEra('bayis_shlishi'),
+            lighting_twilight: (a) => a.setLighting('twilight'),
+            lighting_midday: (a) => a.setLighting('midday'),
+            cutaway_on: async (a) => a.setSanctuaryCutaway(true),
+            cutaway_off: async (a) => a.setSanctuaryCutaway(false),
+            matmoniyos_on: async (a) => a.setMatmoniyos(true),
+            matmoniyos_off: async (a) => a.setMatmoniyos(false),
+            shittah_rashi: async (a) => a.setShittah('rashi_middos'),
+            shittah_rambam: async (a) => a.setShittah('rambam_yechezkel'),
+            studio_open_menorah: async (a) => a.openKeilimStudio('menorah', 0.4),
+            studio_close_1: (a) => a.closeKeilimStudio(),
+            studio_reopen_menorah: async (a) => a.openKeilimStudio('menorah', 0.4),
+            studio_close_2: (a) => a.closeKeilimStudio(),
+            event_sukkos: async (a) => a.startEvent('sukkos', 0),
+            event_exit: (a) => a.exitSequence(),
+            story_chanukah: async (a) => a.startStory('chanukah_menorah', 2),
+            story_yoash: async (a) => a.startStory('yehoyada_yoash', 2),
+            story_exit_shlishi: async (a) => a.setEra('bayis_shlishi'),
+          };
+
+          const round3 = (n) => Number(n.toFixed(3));
+          const median = (nums) => {
+            const sorted = [...nums].sort((a, b) => a - b);
+            const mid = Math.floor(sorted.length / 2);
+            return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+          };
+
+          const extractKeyTags = (rawKey) => {
+            const tags = new Set();
+            const tbMatches = rawKey.match(/TB_[A-Z0-9_]+/g);
+            if (tbMatches) for (const m of tbMatches) tags.add(m);
+            const nplMatch = rawKey.match(/NUM_POINT_LIGHTS[^\s,]*/g);
+            if (nplMatch) for (const m of nplMatch) tags.add(m);
+            const parts = rawKey.split(',').filter(Boolean);
+            for (const part of parts) {
+              if (
+                part.includes('customProgramCacheKey') ||
+                part.startsWith('tb-') ||
+                part.startsWith('kohanim-') ||
+                part.startsWith('chanukah-') ||
+                part.startsWith('present-day-') ||
+                part.startsWith('modern-aerial-') ||
+                part.startsWith('har-habayis-') ||
+                part.startsWith('living-avodah-')
+              ) {
+                tags.add(part.slice(0, 80));
+              }
+            }
+            return [...tags];
+          };
+
+          const snapshotPrograms = () => {
+            const list = renderer?.info?.programs ?? [];
+            return list.map((p) => ({
+              name: String(p?.name ?? ''),
+              cacheKey: String(p?.cacheKey ?? ''),
+              usedTimes: Number(p?.usedTimes ?? 0),
+            }));
+          };
+
+          const snapshotMaterials = () => {
+            const sigs = new Map();
+            const obcProto = THREE.Material.prototype.onBeforeCompile;
+            scene.traverse((obj) => {
+              if (!obj.visible || !(obj.isMesh || obj.isSprite || obj.isPoints) || !obj.material) return;
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) {
+                if (!m) continue;
+                let cacheKey = '';
+                try {
+                  cacheKey = typeof m.customProgramCacheKey === 'function' ? String(m.customProgramCacheKey()) : '';
+                } catch {
+                  cacheKey = '';
+                }
+                const sigObj = {
+                  name: m.name || '',
+                  type: m.type || '',
+                  cacheKey,
+                  defines: m.defines ? Object.keys(m.defines).sort() : [],
+                  hasOBC: m.onBeforeCompile !== obcProto,
+                };
+                const key = JSON.stringify(sigObj);
+                if (!sigs.has(key)) sigs.set(key, sigObj);
+              }
+            });
+            return sigs;
+          };
+
+          const results = [];
+          for (const name of presetNames) {
+            const runTransition = actions[name];
+            const beforeProgs = snapshotPrograms();
+            const beforeProgKeys = new Set(beforeProgs.map((p) => p.cacheKey));
+            const beforeProgCount = beforeProgs.length;
+            const beforeMats = snapshotMaterials();
+
+            probe.resetCompileCounts();
+            probe.recordingCompile = true;
+            const tTrans0 = performance.now();
+            await runTransition(app);
+            const transitionMs = round3(performance.now() - tTrans0);
+            const transitionCompile = {
+              compileShader: probe.compileCounts.compileShader,
+              linkProgram: probe.compileCounts.linkProgram,
+              compileMs: round3(probe.compileCounts.compileMs),
+              linkMs: round3(probe.compileCounts.linkMs),
+            };
+
+            probe.resetCompileCounts();
+            const tFirst0 = performance.now();
+            await app.renderFrame();
+            const firstRenderMs = round3(performance.now() - tFirst0);
+            const firstFrameCompile = {
+              compileShader: probe.compileCounts.compileShader,
+              linkProgram: probe.compileCounts.linkProgram,
+              compileMs: round3(probe.compileCounts.compileMs),
+              linkMs: round3(probe.compileCounts.linkMs),
+            };
+            probe.recordingCompile = false;
+
+            const steadySamples = [];
+            for (let i = 0; i < 3; i++) {
+              const ts0 = performance.now();
+              await app.renderFrame();
+              steadySamples.push(performance.now() - ts0);
+            }
+            const steadyRenderMs = round3(median(steadySamples));
+
+            const afterProgs = snapshotPrograms();
+            const afterMats = snapshotMaterials();
+            const addedPrograms = afterProgs
+              .filter((p) => !beforeProgKeys.has(p.cacheKey))
+              .map((p) => ({
+                name: p.name,
+                usedTimes: p.usedTimes,
+                keyTags: extractKeyTags(p.cacheKey),
+                cacheKey: p.cacheKey.length > 240 ? `${p.cacheKey.slice(0, 240)}...` : p.cacheKey,
+              }));
+
+            const allAddedMaterials = [];
+            for (const [k, sig] of afterMats.entries()) {
+              if (!beforeMats.has(k)) allAddedMaterials.push(sig);
+            }
+
+            const totalCompileShader = transitionCompile.compileShader + firstFrameCompile.compileShader;
+            const totalLinkProgram = transitionCompile.linkProgram + firstFrameCompile.linkProgram;
+            const totalCompileMs = round3(
+              transitionCompile.compileMs +
+                transitionCompile.linkMs +
+                firstFrameCompile.compileMs +
+                firstFrameCompile.linkMs,
+            );
+            const firstFrameHitchMs = round3(firstRenderMs - steadyRenderMs);
+
+            results.push({
+              transition: name,
+              transitionMs,
+              firstRenderMs,
+              steadyRenderMs,
+              firstFrameHitchMs,
+              transitionCompile,
+              firstFrameCompile,
+              totalCompileShader,
+              totalLinkProgram,
+              totalCompileMs,
+              programsBefore: beforeProgCount,
+              programsAfter: afterProgs.length,
+              deltaPrograms: afterProgs.length - beforeProgCount,
+              addedPrograms,
+              addedMaterialsTotal: allAddedMaterials.length,
+              addedMaterials: allAddedMaterials.slice(0, 40),
+              stats: app.getStats(),
+            });
+          }
+
+          return results;
+        }, transitions);
+
+        const pad = (s, n) => String(s).padEnd(n);
+        const lpad = (s, n) => String(s).padStart(n);
+        console.log(
+          `\n${pad('transition', 24)} ${lpad('transMs', 8)} ${lpad('1stMs', 8)} ${lpad('stdMs', 8)} ${lpad('hitchMs', 8)} ${lpad('sh/ln', 8)} ${lpad('compMs', 8)} ${pad('programs', 16)}`,
+        );
+        console.log('-'.repeat(96));
+        for (const r of transitionResults) {
+          const sign = r.deltaPrograms >= 0 ? `+${r.deltaPrograms}` : String(r.deltaPrograms);
+          console.log(
+            `${pad(r.transition, 24)} ${lpad(r.transitionMs.toFixed(1), 8)} ${lpad(r.firstRenderMs.toFixed(1), 8)} ${lpad(r.steadyRenderMs.toFixed(1), 8)} ${lpad(r.firstFrameHitchMs.toFixed(1), 8)} ${lpad(`${r.totalCompileShader}/${r.totalLinkProgram}`, 8)} ${lpad(r.totalCompileMs.toFixed(1), 8)} ${pad(`${r.programsBefore}->${r.programsAfter} (${sign})`, 16)}`,
+          );
+        }
+
+        const ranked = [...transitionResults].sort(
+          (a, b) =>
+            b.totalCompileMs - a.totalCompileMs ||
+            b.deltaPrograms - a.deltaPrograms ||
+            b.firstFrameHitchMs - a.firstFrameHitchMs,
+        );
+        console.log('\nTop transitions by compileMs / +programs / hitchMs:');
+        for (const r of ranked.slice(0, 8)) {
+          const sign = r.deltaPrograms >= 0 ? `+${r.deltaPrograms}` : String(r.deltaPrograms);
+          console.log(
+            `  - ${r.transition}: compileMs=${r.totalCompileMs.toFixed(1)}ms, deltaPrograms=${sign}, hitchMs=${r.firstFrameHitchMs.toFixed(1)}ms, sh/ln=${r.totalCompileShader}/${r.totalLinkProgram}, addedMats=${r.addedMaterialsTotal}`,
+          );
+        }
+
+        const report = {
+          generatedAt: new Date().toISOString(),
+          mode: 'transitions',
+          quality: values.quality,
+          viewport: { width, height },
+          gpuBackend: values.gpu ? 'hardware' : 'swiftshader',
+          chromiumPath: executablePath ?? 'playwright-default',
+          webgl: envInfo.webgl,
+          transitions: transitionResults.map((r) => ({
+            ...r,
+            label: TRANSITION_PRESETS[r.transition] ?? r.transition,
+          })),
+          rankedByImpact: ranked.map((r) => r.transition),
+          pageErrors,
+        };
+
+        const reportPath = join(outDir, 'transitions-report.json');
+        await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+        console.log(`\nReport written to ${reportPath}`);
+
+        if (pageErrors.length > 0) {
+          console.error(`Encountered ${pageErrors.length} page error(s):\n${pageErrors.join('\n')}`);
+          process.exitCode = 1;
+        }
+        return;
+      }
 
       if (effectiveMode === 'stats' && values.mode === 'auto') {
         console.log(
