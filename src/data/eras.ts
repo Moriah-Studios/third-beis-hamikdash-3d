@@ -251,26 +251,26 @@ const MISHKAN: TempleEraSpec = {
       id: 'mishkan-boards',
       en: {
         label: 'Boards, sockets and bars',
-        detail: '48 gold-plated boards, each 10 amos high and 1.5 wide, stand in 96 silver sockets, two under each board. Four gold-plated bars pass through golden rings in an upper and a lower line. The middle bar runs inside the boards from end to end, so only its tips show.',
+        detail: '48 gold-plated boards, each 10 amos high and 1.5 wide, stand in 96 silver sockets, two under each board. Four gold-plated bars pass through golden rings in an upper and a lower line. The middle bar runs inside the boards from end to end, so only its tips show. In full view the coverings conceal the outer walls and bars; open Sanctuary Cutaway to inspect them exposed.',
         citation: 'Shemos 26:15–30, with Rashi • Shabbos 98b',
       },
       he: {
         label: 'הקרשים, האדנים והבריחים',
-        detail: '48 קרשים מצופי זהב, כל אחד בגובה 10 אמות וברוחב אמה וחצי, עומדים ב־96 אדני כסף, שניים תחת כל קרש. ארבעה בריחים מצופי זהב עוברים בטבעות הזהב בשורה עליונה ובשורה תחתונה. הבריח התיכון עובר בתוך הקרשים מקצה אל קצה, ורק ראשיו נראים.',
+        detail: '48 קרשים מצופי זהב, כל אחד בגובה 10 אמות וברוחב אמה וחצי, עומדים ב־96 אדני כסף, שניים תחת כל קרש. ארבעה בריחים מצופי זהב עוברים בטבעות הזהב בשורה עליונה ובשורה תחתונה. הבריח התיכון עובר בתוך הקרשים מקצה אל קצה, ורק ראשיו נראים. בתצוגה המלאה הכיסויים מסתירים את הקרשים והבריחים מבחוץ; פתחו את חתך ההיכל כדי לראותם חשופים.',
         citation: `שמות ${hv(26, 15, 30)} ורש״י שם • שבת ${daf(98, 'b')}`,
       },
-      cameraAmos: { pos: [-100, 7, 20], target: [-112, 4.5, 6], fov: 55 },
+      cameraAmos: { pos: [-88, 6.5, 18], target: [-110, 4.2, 3.5], fov: 55 },
     },
     {
       id: 'mishkan-coverings',
       en: {
         label: 'The four coverings',
-        detail: 'From the inside outwards: the Yeri’os HaMishkan with their woven Cheruvim, the Yeri’os Izim of goat hair, the red-dyed ram skins and the many-coloured Tachash skins. The goat hair is one amah longer on each side and reaches the ground at the back. In the model the layers are drawn back in steps, and the cloth is tied up at one corner, so that each one shows.',
+        detail: 'From the inside outwards: the Yeri’os HaMishkan with their woven Cheruvim, the Yeri’os Izim of goat hair, the red-dyed ram skins and the many-coloured Tachash skins. In full view all four layers drape symmetrically at full length, with the goat hair hanging one amah lower on both sides to the top of the silver sockets and trailing on the ground at the back. Open Sanctuary Cutaway (4 Coverings) to roll back the south curtains and step back the skins to inspect each layer.',
         citation: 'Shemos 26:1–14, with Rashi • Shabbos 28a',
       },
       he: {
         label: 'ארבעת הכיסויים',
-        detail: 'מבפנים החוצה: יריעות המשכן ובהן כרובים ארוגים, יריעות העזים, עורות אילים מאדמים ועורות תחשים בגוונים רבים. יריעות העזים ארוכות באמה בכל צד ומגיעות מאחור עד הארץ. בדגם השכבות מוסטות במדרגות והיריעות קשורות בפינה אחת, כדי שכל שכבה תיראה.',
+        detail: 'מבפנים החוצה: יריעות המשכן ובהן כרובים ארוגים, יריעות העזים, עורות אילים מאדמים ועורות תחשים בגוונים רבים. בתצוגה המלאה כל ארבע השכבות תלויות בסימטריה ובאורך מלא — יריעות העזים יורדות אמה אחת נמוך יותר משני הצדדים עד ראש אדני הכסף ונגררות מאחור עד הארץ. במבט חתך ההיכל (4 הכיסויים) היריעות הדרומיות גלולות והעורות מוסטים במדרגות כדי לחשוף כל שכבה.',
         citation: `שמות ${hv(26, 1, 14)} ורש״י שם • שבת ${daf(28, 'a')}`,
       },
       cameraAmos: { pos: [-150, 18, 14], target: [-131.6, 6.5, 1], fov: 55 },

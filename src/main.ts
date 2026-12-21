@@ -564,7 +564,7 @@ function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab |
   if (!raw) return { on: false, tab: null };
   const value = raw.trim().toLowerCase();
   if (value === '1') return { on: true, tab: null };
-  if (value === 'stack' || value === 'traksin' || value === 'entries' || value === 'huldah') {
+  if (value === 'stack' || value === 'traksin' || value === 'entries' || value === 'huldah' || value === 'layers') {
     return { on: true, tab: value };
   }
   if (value === 'chuldah') return { on: true, tab: 'huldah' };

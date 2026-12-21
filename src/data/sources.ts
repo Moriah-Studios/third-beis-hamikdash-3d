@@ -3321,8 +3321,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       point(['Oros Techashim · Tachash skins', 'עורות תחשים'], [shemos('26:14', 'This cover lies above the others.', 'מכסה עורות תחשים מלמעלה.')]),
     ],
     reconciliation: [
-      'The model shows four separate layers and draws them back in steps at the west, so that each can be seen.',
-      'בדגם ארבע שכבות נפרדות, ובמערב הן מוסטות במדרגות כדי שכל אחת תיראה.',
+      'In normal view all four separate layers drape symmetrically at full length over the Mishkan. Sanctuary Cutaway (4 Coverings) rolls back the south curtains and steps back the upper skins at the west so each layer can be inspected.',
+      'בתצוגה הרגילה ארבע השכבות הנפרדות תלויות בסימטריה ובאורך מלא על המשכן. במבט חתך ההיכל (4 הכיסויים) היריעות הדרומיות גלולות והעורות מוסטים במדרגות במערב כדי שכל שכבה תיראה.',
     ],
     certainty: ['explicit', 'The Torah gives the materials, the order and the size of the curtains. Showing the skins as two covers follows one side of a dispute.',
       'בתורה מפורשים החומרים, הסדר ומידות היריעות. הצגת העורות כשני מכסאות הולכת אחר אחת הדעות.'],

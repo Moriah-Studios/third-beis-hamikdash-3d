@@ -3389,7 +3389,7 @@ class Workshop {
   finish(): BuiltEra {
     const variants = [...this.variants.values()];
     const sites = [this.home, this.land, this.roofSite, ...variants.map(({ site }) => site)];
-    const open = new Set([this.roofSite, ...variants.filter(({ roof }) => roof).map(({ site }) => site)]);
+    const open = new Set([this.roofSite, ...variants.filter(({ roof, site }) => roof || Boolean(site.group.userData.sanctuaryCutawayLayers)).map(({ site }) => site)]);
     for (const site of sites) {
       if (!site) continue;
       const screens = open.has(site) ? null : this.screens;
@@ -5133,11 +5133,12 @@ function pillarOfCloud(tall: number, radius: number): AnimatedEffect {
  * The four coverings of the Mishkan, one over the other. The ten Yeri'os end two amos above the ground, and the eleven of
  * goat hair one amah lower, at the top of the sockets. Their sixth is doubled over the front, and at the back they
  * reach the ground (Shemos 26:9–13, with Rashi). The skins lie on the roof alone, each a covering of its own: that is one of
- * the two opinions that Rashi brings on Shemos 26:14. On the south, and at the south end of the back, the cloth is rolled
- * and tied up, so that the eye finds each layer and the boards under it. `x0` and `x1` are the ends of the Tent, and `top` is
- * that of the boards.
+ * the two opinions that Rashi brings on Shemos 26:14. By default (`cutaway = false`) every layer drapes symmetrically at
+ * full halachic length; in Sanctuary Cutaway's 4 Coverings view (`cutaway = true`) the south cloth is rolled and tied up and
+ * the upper skins step back so the eye finds each layer and the boards under it. `x0` and `x1` are the ends of the Tent,
+ * and `top` is that of the boards.
  */
-function coverings(w: Workshop, x0: number, x1: number, top: number): void {
+function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = false): void {
   const { kit: k, m } = w;
   const roof = top + 0.07;
   const wrinkle = (x: number, z: number): number => 0.022 * Math.sin(x * 2.1 + z * 0.9) + 0.016 * Math.sin(z * 3.3 - x * 1.3);
@@ -5150,8 +5151,9 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
 
   // --- The Yeri'os ------------------------------------------------------------------------
   for (const s of signs) {
-    const hem = s > 0 ? 8.16 : hemOfWool;
-    k.add(m.yerios, sheetOf(5, s > 0 ? 60 : 24, v3(0, 0, s), (d, t, o) => {
+    const hem = cutaway && s > 0 ? 8.16 : hemOfWool;
+    const cols = cutaway ? (s > 0 ? 60 : 24) : 40;
+    k.add(m.yerios, sheetOf(5, cols, v3(0, 0, s), (d, t, o) => {
       const drop = d * (roof - hem);
       o.x = lerp(west - 0.04 - within(drop), x1 + 0.4, t);
       o.y = roof - 0.03 - drop;
@@ -5162,7 +5164,9 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
   }
   k.add(m.yerios, sheetOf(6, 40, v3(-1, 0, 0), (d, t, o) => {
     const drop = d * (roof - hemOfWool);
-    o.z = lerp(-half - 0.3, half + 0.02 + within(drop) * (1 - 0.6 * smoothstep(drop, 1.9, 2.6)), t);
+    o.z = cutaway
+      ? lerp(-half - 0.3, half + 0.02 + within(drop) * (1 - 0.6 * smoothstep(drop, 1.9, 2.6)), t)
+      : lerp(-half - 0.35, half + 0.35, t);
     o.x = west + 0.02 - within(drop) - 0.04 * folds(t, 9) * d;
     o.y = roof - 0.03 - drop;
     o.u = o.z / YERIAH;
@@ -5178,8 +5182,9 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
     o.v = o.z / YERIAH;
   }), false);
   for (const s of signs) {
-    const hem = s > 0 ? 9.0 : hemOfHair;
-    k.add(m.goat, sheetOf(s > 0 ? 5 : 14, 96, v3(0, 0, s), (d, t, o) => {
+    const hem = cutaway && s > 0 ? 9.0 : hemOfHair;
+    const rows = cutaway && s > 0 ? 5 : 14;
+    k.add(m.goat, sheetOf(rows, 96, v3(0, 0, s), (d, t, o) => {
       const drop = d * (roof - hem);
       o.x = lerp(west - 0.06 - out(drop), east + 0.02, t);
       o.z = s * (half + out(drop) + (0.05 + 0.16 * d) * folds(t, 22) * d);
@@ -5188,18 +5193,20 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
       o.v = (half + drop) / YERIAH;
     }), false);
   }
-  // The back: on the ground at the north, where the hem trails like that of a gown (Shabbos 98b), and tied up at the south.
+  // The back: trails evenly on the ground like the hem of a gown (Shabbos 98b), or tied up at the south in cutaway mode.
   k.add(m.goat, sheetOf(20, 72, v3(-1, 0.2, 0), (d, t, o) => {
     const reachOut = out(d * (roof - 1)) + 0.12;
-    const z = lerp(-half - reachOut, half + Math.min(0.56, reachOut), t);
-    const up = smoothstep(z, -2.2, 6.2);
-    const hem = 0.07 + 8.3 * up ** 1.25;
-    const trail = 1.5 * (1 - smoothstep(z, -4.5, 0.5));
+    const z = cutaway
+      ? lerp(-half - reachOut, half + Math.min(0.56, reachOut), t)
+      : lerp(-half - reachOut, half + reachOut, t);
+    const up = cutaway ? smoothstep(z, -2.2, 6.2) : 0;
+    const hem = cutaway ? 0.07 + 8.3 * up ** 1.25 : 0.07;
+    const trail = cutaway ? 1.5 * (1 - smoothstep(z, -4.5, 0.5)) : 1.5;
     const reach = d * (roof - hem + trail);
     const drop = Math.min(reach, roof - hem);
     const lies = reach - drop;
     const fold = folds(t, 10);
-    const gathered = smoothstep(z, 1.5, 6) * smoothstep(d, 0.25, 1);
+    const gathered = cutaway ? smoothstep(z, 1.5, 6) * smoothstep(d, 0.25, 1) : 0;
     o.z = z;
     o.x = west - out(drop) - (0.06 + 0.2 * d) * fold * smoothstep(d, 0, 0.3) - 0.3 * gathered * folds(t, 26) - lies;
     o.y = roof - drop + (lies > 0 ? 0.1 * fold * (1 - lies / 1.6) : 0);
@@ -5224,7 +5231,7 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
   // cloth with its hook across the seam. The skins above hide them where they lie, and the drops below the skins show them.
   {
     const seam = x1 - 22;
-    const drops = [[-1, roof - hemOfHair], [1, roof - 9.0]] as const;
+    const drops = [[-1, roof - hemOfHair], [1, roof - (cutaway ? 9.0 : hemOfHair)]] as const;
     /** A point of the seam, with the way the cloth faces there: (y, z) and its normal. */
     const line: { y: number; z: number; ny: number; nz: number }[] = [];
     const down = (s: -1 | 1, reach: number, upward: boolean): void => {
@@ -5260,51 +5267,69 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
     const clasp = new Sculpt();
     clasp.tube(spline([v3(-0.2, -0.01, 0), v3(-0.14, 0.03, 0), v3(0, 0.0, 0), v3(0.14, 0.03, 0), v3(0.2, -0.01, 0)], 12), () => 0.026, 6, { domeStart: true, domeEnd: true });
     clasp.blob(place(0, 0.015, 0, 0.045, 0.03, 0.04), 8);
-    batch(w, w.noPointLights(m.bronze), clasp.build(), places, 'mishkan-copper-clasps', { shadow: null });
+    batch(w, w.noPointLights(m.bronze), clasp.build(), places, cutaway ? 'mishkan-copper-clasps-cutaway' : 'mishkan-copper-clasps', { shadow: null });
   }
 
-  // --- The rolls along the south, with their ties -------------------------------------------
-  const roll = (mat: THREE.Material, y: number, z: number, r: number, [a, b]: readonly [number, number], turn: number): void => {
-    const bays = 8;
-    const path = range(bays * 6 + 1).map((i) => {
-      const t = i / (bays * 6);
-      return v3(lerp(a, b, t), y - 0.09 * Math.abs(Math.sin(t * bays * Math.PI)), z);
-    });
-    k.add(mat, new Sculpt().tube(path, (t, q) => r * (1 - 0.2 * Math.abs(Math.cos(t * bays * Math.PI)) ** 6) * (1 + 0.07 * Math.sin(q * 3 + t * 40)), 12, {
-      uv: (t, q) => [(lerp(a, b, t) - x1) / YERIAH, turn + (q / TAU) * ((TAU * r) / YERIAH)],
-    }).build(), false);
-    for (const i of range(bays + 1)) {
-      const x = lerp(a, b, clamp(i / bays, 0.008, 0.992));
-      k.add(m.rope, new THREE.TorusGeometry(r * 0.84, 0.035, 5, 12).rotateY(Math.PI / 2).translate(x, y, z), false);
-      k.rod(m.rope, [x, y - r * 0.8, z + r * 0.3], [x + 0.06, y - r * 0.8 - 0.4, z + r * 0.5], 0.025, 4);
-    }
-  };
-  roll(m.yerios, 8.12, half + 0.02 + within(roof - 8.16), 0.2, [x0 - 1.1, x1 + 0.4], 0.1);
-  roll(m.goat, 8.92, half + 0.16 + out(roof - 9), 0.24, [west - 0.35, east], 0);
+  // --- The rolls along the south, with their ties (cutaway layer reveal only) ---------------
+  if (cutaway) {
+    const roll = (mat: THREE.Material, y: number, z: number, r: number, [a, b]: readonly [number, number], turn: number): void => {
+      const bays = 8;
+      const path = range(bays * 6 + 1).map((i) => {
+        const t = i / (bays * 6);
+        return v3(lerp(a, b, t), y - 0.09 * Math.abs(Math.sin(t * bays * Math.PI)), z);
+      });
+      k.add(mat, new Sculpt().tube(path, (t, q) => r * (1 - 0.2 * Math.abs(Math.cos(t * bays * Math.PI)) ** 6) * (1 + 0.07 * Math.sin(q * 3 + t * 40)), 12, {
+        uv: (t, q) => [(lerp(a, b, t) - x1) / YERIAH, turn + (q / TAU) * ((TAU * r) / YERIAH)],
+      }).build(), false);
+      for (const i of range(bays + 1)) {
+        const x = lerp(a, b, clamp(i / bays, 0.008, 0.992));
+        k.add(m.rope, new THREE.TorusGeometry(r * 0.84, 0.035, 5, 12).rotateY(Math.PI / 2).translate(x, y, z), false);
+        k.rod(m.rope, [x, y - r * 0.8, z + r * 0.3], [x + 0.06, y - r * 0.8 - 0.4, z + r * 0.5], 0.025, 4);
+      }
+    };
+    roll(m.yerios, 8.12, half + 0.02 + within(roof - 8.16), 0.2, [x0 - 1.1, x1 + 0.4], 0.1);
+    roll(m.goat, 8.92, half + 0.16 + out(roof - 9), 0.24, [west - 0.35, east], 0);
+  }
 
   // --- The two coverings of skins -----------------------------------------------------------
-  // The hides keep their own outline along the edges. Each covering starts farther from the back than the one below it.
+  // Full 30-amah roof coverage in normal view; stepped back at the west in cutaway view so every layer shows.
   const outline = (c: number, hide: number): number => Math.abs(Math.sin((c * Math.PI) / hide)) ** 0.55;
-  const skins = (mat: THREE.Material, lift: number, from: number, lip: number, hide: number, shift: number): void => {
+  const skins = (mat: THREE.Material, lift: number, from: number, lip: number, hide: number, shift: number, layerPad = 0.05): void => {
     const [over, flat, end, long] = [3, 10, 2, 92];
     k.add(mat, new Sculpt().grid(over * 2 + flat, end * 2 + long, (i, j, o) => {
       const side = i < over ? i / over - 1 : Math.max(0, i - over - flat) / over;
       const tip = j < end ? j / end - 1 : Math.max(0, j - end - long) / end;
       const z = lerp(-half, half, clamp((i - over) / flat, 0, 1));
-      // At the back the edge lies on the layer below, at the front it hangs over.
-      const back = from - 0.55 * outline(z + shift, hide);
-      const x = lerp(back, east, clamp((j - end) / long, 0, 1));
-      const dz = Math.abs(side) * lip * (0.5 + 0.5 * outline(x + shift, hide));
-      const dx = Math.max(0, tip) * lip * (0.5 + 0.5 * outline(z + shift, hide));
-      o.x = x + (tip > 0 ? 0.04 + out(dx) * 0.6 : tip * 0.12);
-      o.z = z + Math.sign(side) * (0.05 + out(dz));
-      o.y = roof + lift + wrinkle(x, z) - Math.max(dx, dz) - (tip < 0 ? -tip * (lift * 0.9) : 0);
-      o.u = x / 8;
-      o.v = (z + side * dz) / 8;
+      if (cutaway) {
+        // At the back the edge lies on the layer below, at the front it hangs over.
+        const back = from - 0.55 * outline(z + shift, hide);
+        const x = lerp(back, east, clamp((j - end) / long, 0, 1));
+        const dz = Math.abs(side) * lip * (0.5 + 0.5 * outline(x + shift, hide));
+        const dx = Math.max(0, tip) * lip * (0.5 + 0.5 * outline(z + shift, hide));
+        o.x = x + (tip > 0 ? 0.04 + out(dx) * 0.6 : tip * 0.12);
+        o.z = z + Math.sign(side) * (0.05 + out(dz));
+        o.y = roof + lift + wrinkle(x, z) - Math.max(dx, dz) - (tip < 0 ? -tip * (lift * 0.9) : 0);
+        o.u = x / 8;
+        o.v = (z + side * dz) / 8;
+      } else {
+        const x = lerp(from, east, clamp((j - end) / long, 0, 1));
+        const dz = Math.abs(side) * lip * (0.5 + 0.5 * outline(x + shift, hide));
+        const dx = Math.abs(tip) * lip * (0.5 + 0.5 * outline(z + shift, hide));
+        o.x = tip > 0 ? x + layerPad + out(dx) * 0.6 : tip < 0 ? x - (layerPad + 0.04 + out(dx) * 1.15) : x;
+        o.z = z + Math.sign(side) * (layerPad + out(dz));
+        o.y = roof + lift + wrinkle(x, z) - Math.max(dx, dz);
+        o.u = x / 8;
+        o.v = (z + side * dz) / 8;
+      }
     }, { outward: v3(0, 1, 0) }).build(), false);
   };
-  skins(m.ram, 0.09, x0 + 1.5, 0.74, 2.1, 0.4);
-  skins(m.tachash, 0.18, x0 + 5.2, 0.4, 2.6, 1.1);
+  if (cutaway) {
+    skins(m.ram, 0.09, x0 + 1.5, 0.74, 2.1, 0.4);
+    skins(m.tachash, 0.18, x0 + 5.2, 0.4, 2.6, 1.1);
+  } else {
+    skins(m.ram, 0.09, west, 0.74, 2.1, 0.4, 0.05);
+    skins(m.tachash, 0.18, west, 0.4, 2.6, 1.1, 0.09);
+  }
 
   // --- Cords and pegs, so that the wind does not lift the cloth (Rashi, Shemos 35:18) ---------
   const cords: THREE.Matrix4[] = [];
@@ -5313,15 +5338,27 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
     cords.push(link(a, [b[0], 0.3, b[2]], 0.03));
     pegs.push(mx(b, [(b[2] - a[2]) * 0.16, 0, (a[0] - b[0]) * 0.16], [0.85, 0.85, 0.85]));
   };
-  for (const i of range(8)) {
-    const x = lerp(x0 - 0.8, x1 + 0.6, i / 7);
-    tie([x, hemOfHair + 0.05, -half - out(roof - hemOfHair) - 0.12], [x, 0, -half - 3.1]);
+  if (cutaway) {
+    for (const i of range(8)) {
+      const x = lerp(x0 - 0.8, x1 + 0.6, i / 7);
+      tie([x, hemOfHair + 0.05, -half - out(roof - hemOfHair) - 0.12], [x, 0, -half - 3.1]);
+    }
+    tie([west - 1.1, 1.6, 0.9], [west - 2.9, 0, 1.2]);
+    // The corner that is drawn up hangs from the roof.
+    cords.push(link([west - 0.98, 8.45, half + 0.32], [west - 0.1, roof + 0.02, half - 0.1], 0.04));
+  } else {
+    for (const s of signs) {
+      for (const i of range(8)) {
+        const x = lerp(x0 - 0.8, x1 + 0.6, i / 7);
+        tie([x, hemOfHair + 0.05, s * (half + out(roof - hemOfHair) + 0.12)], [x, 0, s * (half + 3.1)]);
+      }
+    }
+    for (const z of [-4.2, -1.4, 1.4, 4.2]) {
+      tie([west - out(roof - 1.6) - 0.12, 1.6, z], [west - 3.6, 0, z]);
+    }
   }
-  tie([west - 1.1, 1.6, 0.9], [west - 2.9, 0, 1.2]);
-  // The corner that is drawn up hangs from the roof.
-  cords.push(link([west - 0.98, 8.45, half + 0.32], [west - 0.1, roof + 0.02, half - 0.1], 0.04));
-  batch(w, m.rope, ropeGeometry(14, 4, 3), cords, 'tent-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
-  batch(w, w.noPointLights(m.bronze), pegGeometry(), pegs, 'tent-pegs');
+  batch(w, m.rope, ropeGeometry(14, 4, 3), cords, cutaway ? 'tent-cords-cutaway' : 'tent-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
+  batch(w, w.noPointLights(m.bronze), pegGeometry(), pegs, cutaway ? 'tent-pegs-cutaway' : 'tent-pegs');
 }
 
 /** The peg of a tent, with the cord wound round it. Its point is in the ground. */
@@ -6018,40 +6055,42 @@ function buildMishkan(store: Store): BuiltEra {
       add(socketSilver, block(0.69, 1.18, 0.86, 0, 0.44));
     });
 
+    const innerCeilingAndClasps = (rk: Kit, suffix = ''): void => {
+      // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
+      // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
+      const ceiling = by1 - 0.02;
+      // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
+      // Subtle catenary cloth sag (0.045 amah) between the 4-amah seam lines while pinned at wall rails & seams.
+      const woven = new THREE.PlaneGeometry(10, tentE - tentW, 10, 48).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
+      const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
+      for (let i = 0; i < at.count; i++) {
+        const px = at.getX(i), pz = at.getZ(i);
+        const span = (((tentE - px) % YERIAH) + YERIAH) % YERIAH;
+        const seamSag = Math.sin((span / YERIAH) * Math.PI);
+        const crossArch = Math.max(0, Math.cos((pz / 5) * Math.PI * 0.5));
+        at.setY(i, at.getY(i) - 0.045 * seamSag * crossArch);
+        uv.setXY(i, -pz / YERIAH, (px - tentE) / YERIAH);
+      }
+      woven.computeVertexNormals();
+      rk.add(m.yerios, woven, false);
+      for (let i = 1; i < 8; i++) {
+        const x = tentE - 4 * i;
+        if (Math.abs(x - L.parochesX) > 0.5) rk.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
+      }
+      const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
+      repeated(w, suffix ? 'kersim-cutaway' : 'kersim', clasps.map((p) => mx(p)), (add) => {
+        const clasp = new Sculpt();
+        clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
+        clasp.blob(place(0, -0.03, 0, 0.05, 0.035, 0.045), 8);
+        add(m.gold, clasp.build());
+        for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
+      });
+    };
+
     w.roof(() => {
       w.variant('mishkan-roof-flat', true, () => {
-        const rk = w.kit;
-        w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
-
-        // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
-        // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
-        const ceiling = by1 - 0.02;
-        // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
-        // Subtle catenary cloth sag (0.045 amah) between the 4-amah seam lines while pinned at wall rails & seams.
-        const woven = new THREE.PlaneGeometry(10, tentE - tentW, 10, 48).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
-        const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
-        for (let i = 0; i < at.count; i++) {
-          const px = at.getX(i), pz = at.getZ(i);
-          const span = (((tentE - px) % YERIAH) + YERIAH) % YERIAH;
-          const seamSag = Math.sin((span / YERIAH) * Math.PI);
-          const crossArch = Math.max(0, Math.cos((pz / 5) * Math.PI * 0.5));
-          at.setY(i, at.getY(i) - 0.045 * seamSag * crossArch);
-          uv.setXY(i, -pz / YERIAH, (px - tentE) / YERIAH);
-        }
-        woven.computeVertexNormals();
-        rk.add(m.yerios, woven, false);
-        for (let i = 1; i < 8; i++) {
-          const x = tentE - 4 * i;
-          if (Math.abs(x - L.parochesX) > 0.5) rk.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
-        }
-        const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
-        repeated(w, 'kersim', clasps.map((p) => mx(p)), (add) => {
-          const clasp = new Sculpt();
-          clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
-          clasp.blob(place(0, -0.03, 0, 0.05, 0.035, 0.045), 8);
-          add(m.gold, clasp.build());
-          for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
-        });
+        w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, false));
+        innerCeilingAndClasps(w.kit);
       });
 
       // Pitched/gabled ridge tent (shipei ohel — Ibn Ezra & Abarbanel on Shemos 26:1–14) with all 4 Torah layers:
@@ -6140,6 +6179,13 @@ function buildMishkan(store: Store): BuiltEra {
           }
         });
       });
+    });
+
+    // Cutaway-only layered reveal (rolled south curtains + stepped skins), hidden unless Sanctuary Cutaway's 4 Coverings tab is active.
+    w.variant('mishkan-roof-cutaway', false, () => {
+      w.group.userData.sanctuaryCutawayLayers = true;
+      w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, true));
+      innerCeilingAndClasps(w.kit, '-cutaway');
     });
 
     // Pillars of the entrance: five, cased in gold, with golden hooks, in copper sockets. Shemos 26:36–37 (ma'aseh rokem).

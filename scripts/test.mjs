@@ -13028,6 +13028,7 @@ async function main() {
     await checkTopBarScrollLock(vite);
     await checkPass126ShaderStabilityAndFoleyBank(vite);
     await checkPass126FullFrEsRuTranslationCoverage(vite);
+    await checkPass132MishkanFullAccuracyCoverings(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16749,6 +16750,112 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
   }
 
   console.log(`  PASS  Pass #126: ${totalStrings} FR/ES/RU strings, 100% parity across all 6 langs (${allCatalog.length} /translate entries), lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.34.0`);
+}
+
+async function checkPass132MishkanFullAccuracyCoverings(vite) {
+  console.log('\nPass #132: Mishkan full-accuracy symmetrical coverings outside cutaway + Cutaway 4 Coverings layer reveal');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  const mainSrc = read('src/main.ts');
+
+  // 1. coverings() defaults to cutaway = false and gates rolled-south / stepped-skins / asymmetric pegs strictly behind cutaway
+  assert.ok(erasSrc.includes('function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = false): void'),
+    'coverings() must default cutaway = false');
+  const covFn = erasSrc.match(/function coverings\([\s\S]*?\n\/\*\* The peg of a tent/)?.[0] ?? '';
+  assert.ok(covFn.length > 0, 'Could not slice coverings() in templeEras.ts');
+  assert.ok(covFn.includes('const hem = cutaway && s > 0 ? 8.16 : hemOfWool;')
+    && covFn.includes('const hem = cutaway && s > 0 ? 9.0 : hemOfHair;')
+    && covFn.includes('const drops = [[-1, roof - hemOfHair], [1, roof - (cutaway ? 9.0 : hemOfHair)]] as const;'),
+    'coverings() must drape symmetrically on north & south and space all 50 clasps evenly when !cutaway');
+  assert.ok(covFn.includes('if (cutaway) {\n    const roll ='),
+    'coverings() must gate south-side cloth rolls behind if (cutaway)');
+  assert.ok(covFn.includes('skins(m.ram, 0.09, west, 0.74, 2.1, 0.4, 0.05);')
+    && covFn.includes('skins(m.tachash, 0.18, west, 0.4, 2.6, 1.1, 0.09);'),
+    'coverings() must cover the full 30-amah roof from west with both skin layers when !cutaway');
+  assert.ok(covFn.includes('for (const s of signs) {\n      for (const i of range(8)) {')
+    && covFn.includes('for (const z of [-4.2, -1.4, 1.4, 4.2]) {'),
+    'coverings() must place symmetrical tent cords & pegs on north, south, and west when !cutaway');
+
+  // 2. buildMishkan wires normal flat coverings (cutaway=false) inside w.roof and cutaway reveal outside w.roof
+  assert.ok(erasSrc.includes("w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, false));"),
+    'mishkan-roof-flat must invoke coverings(..., false)');
+  assert.ok(erasSrc.includes("w.variant('mishkan-roof-cutaway', false, () => {")
+    && erasSrc.includes('w.group.userData.sanctuaryCutawayLayers = true;')
+    && erasSrc.includes("w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, true));")
+    && erasSrc.includes('Boolean(site.group.userData.sanctuaryCutawayLayers)'),
+    'templeEras.ts must register cutaway-only mishkan-roof-cutaway variant outside screen culling');
+
+  // 3. sanctuaryCutaway.ts & main.ts support 'layers' tab and toggle/restore sanctuaryCutawayLayers
+  assert.ok(cutSrc.includes("export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack' | 'layers';"),
+    'CutawayTab must include layers');
+  assert.ok(cutSrc.includes('const cutawayLayers: THREE.Object3D[] = [];')
+    && cutSrc.includes('obj.userData?.sanctuaryCutawayLayers')
+    && cutSrc.includes('for (const layerObj of cutawayLayers) layerObj.visible = showLayers;')
+    && cutSrc.includes('for (const layerObj of cutawayLayers) layerObj.visible = false;'),
+    'sanctuaryCutaway.ts must manage sanctuaryCutawayLayers visibility and restore on exit');
+  assert.ok(cutSrc.includes('function svgMishkanLayers('), 'sanctuaryCutaway.ts must define svgMishkanLayers');
+  assert.ok(mainSrc.includes("value === 'layers'"), 'main.ts parseCutawayParam must accept layers');
+
+  // 4. Pure Hebrew & pure Yiddish on updated copy, and zero stale non-cutaway claims
+  const erasMod = await vite.ssrLoadModule('/src/data/eras.ts');
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { YI_CUTAWAY } = await vite.ssrLoadModule('/src/data/locales/yiOverlays.ts');
+  const { YI_ERAS } = await vite.ssrLoadModule('/src/data/locales/yiContentData.ts');
+  const mishkanBoards = erasMod.TEMPLE_ERA_MAP.mishkan.highlights.find((h) => h.id === 'mishkan-boards');
+  const mishkanCoverings = erasMod.TEMPLE_ERA_MAP.mishkan.highlights.find((h) => h.id === 'mishkan-coverings');
+  const draperySrc = sourcesMod.SOURCE_LIBRARY.find((s) => s.id === 'mishkan_roof_drapery');
+  assert.ok(mishkanBoards && mishkanCoverings && draperySrc, 'Missing mishkan highlights or mishkan_roof_drapery source');
+  assertPureHebrewValue(mishkanBoards.he, 'mishkan-boards.he');
+  assertPureHebrewValue(mishkanCoverings.he, 'mishkan-coverings.he');
+  assertPureHebrewValue(draperySrc.hebrew.reconciliation, 'mishkan_roof_drapery.hebrew.reconciliation');
+  assert.ok(!/tied up at one corner/i.test(mishkanCoverings.en.detail), 'Stale tied-up corner copy in mishkan-coverings.en');
+  assert.ok(!/draws them back in steps at the west/i.test(draperySrc.reconciliation), 'Stale stepped-back non-cutaway copy in mishkan_roof_drapery');
+  for (const key of ['tabLayers', 'headingMishkanLayers', 'layersAria', 'layersSvgTitle', 'layersSvgFooter', 'layer1Label', 'layer2Label', 'layer3Label', 'layer4Label', 'layerSocketsLabel', 'noteMishkanLayers']) {
+    assert.ok(YI_CUTAWAY[key] && !/[A-Za-z]/.test(YI_CUTAWAY[key]), `YI_CUTAWAY.${key} missing or contains Latin`);
+  }
+  assert.ok(!/[A-Za-z]/.test(YI_ERAS.mishkan.highlights['mishkan-boards'].detail), 'YI_ERAS mishkan-boards contains Latin');
+  assert.ok(!/[A-Za-z]/.test(YI_ERAS.mishkan.highlights['mishkan-coverings'].detail), 'YI_ERAS mishkan-coverings contains Latin');
+
+  // 5. Regression check: setMenorahHeight must never overwrite child Menorah scale=AMAH inside copy: Menorah or double-scale
+  const THREE = await import('three');
+  const { setMenorahHeight } = await vite.ssrLoadModule('/src/builders/sacredVessels.ts');
+  const { AMAH, MENORAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const mockRoot = new THREE.Group();
+  const copyStand = new THREE.Group();
+  copyStand.name = 'copy: Menorah';
+  copyStand.position.y = 0.052 * AMAH;
+  const copyChild = new THREE.Group();
+  copyChild.name = 'Menorah';
+  copyChild.scale.setScalar(AMAH);
+  copyChild.position.y = -MENORAH.position[1] * AMAH;
+  copyStand.add(copyChild);
+  mockRoot.add(copyStand);
+
+  setMenorahHeight(mockRoot, 'shmuel_18');
+  assert.ok(Math.abs(copyChild.scale.y - AMAH) < 1e-6, `child Menorah.scale.y corrupted to ${copyChild.scale.y}`);
+  assert.ok(Math.abs(copyStand.scale.y - 1) < 1e-6, `copyStand.scale.y expected 1, got ${copyStand.scale.y}`);
+  setMenorahHeight(mockRoot, 'toras_haolah_17');
+  assert.ok(Math.abs(copyStand.scale.y - 17 / 18) < 1e-6, `copyStand.scale.y expected 17/18, got ${copyStand.scale.y}`);
+  assert.ok(Math.abs(copyStand.position.y - 0.052 * AMAH) < 1e-6, 'copyStand.position.y must stay anchored at floor');
+  assert.ok(Math.abs(copyChild.scale.y - AMAH) < 1e-6, `child Menorah.scale.y corrupted under toras_haolah_17: ${copyChild.scale.y}`);
+
+  const thirdRoot = new THREE.Group();
+  thirdRoot.name = 'Sacred vessels';
+  const straight = new THREE.Group();
+  straight.name = 'menorah_straight';
+  const body = new THREE.Group();
+  body.name = 'Menorah';
+  straight.add(body);
+  thirdRoot.add(straight);
+  setMenorahHeight(thirdRoot, 'toras_haolah_17');
+  assert.ok(Math.abs(straight.scale.y - 17 / 18) < 1e-6, `Bayis Shlishi menorah_straight.scale.y expected 17/18, got ${straight.scale.y}`);
+  assert.ok(Math.abs(body.scale.y - 1) < 1e-6, 'Bayis Shlishi child Menorah must not double-scale');
+  assert.ok(Math.abs(straight.position.y - MENORAH.position[1] * (1 - 17 / 18)) < 1e-6, 'Bayis Shlishi menorah_straight.position.y must compensate floor height');
+  setMenorahHeight(thirdRoot, 'shmuel_18');
+  assert.ok(Math.abs(straight.scale.y - 1) < 1e-6 && Math.abs(straight.position.y) < 1e-6, 'Bayis Shlishi Menorah must restore cleanly to shmuel_18');
+
+  console.log('  PASS  Pass #132: Mishkan symmetrical coverings outside cutaway, cutaway 4 Coverings tab, setMenorahHeight regression & pure EN/HE/YI copy');
 }
 
 main().catch((err) => {

@@ -1518,7 +1518,7 @@ const MENORAH_VARIANT_CONTAINERS: ReadonlySet<string> = new Set([
 export function setMenorahHeight(root: THREE.Object3D, mode: 'shmuel_18' | 'toras_haolah_17') {
   const sy = mode === 'toras_haolah_17' ? 17 / 18 : 1;
   const flameDropMeters = -amah(MENORAH.height * (1 - sy));
-  root.traverse((part) => {
+  const visit = (part: THREE.Object3D): void => {
     if (MENORAH_VARIANT_CONTAINERS.has(part.name)) {
       if (part.parent?.name === 'Sacred vessels') {
         // Solid container in amos: pivot vertically around MENORAH.position[1] (floor) so feet stay grounded and Ner HaMa'aravi scales once.
@@ -1540,7 +1540,7 @@ export function setMenorahHeight(root: THREE.Object3D, mode: 'shmuel_18' | 'tora
       return;
     }
     if (part.name === 'copy: Menorah') {
-      // Earlier-era exhibit stands on its local y = 0 floor origin.
+      // Earlier-era exhibit stands on its local y = 0 floor origin; do not descend into child `Menorah` (scaled to AMAH).
       if (Math.abs(part.scale.y - sy) > 1e-6) {
         part.scale.y = sy;
         part.updateMatrix();
@@ -1576,7 +1576,9 @@ export function setMenorahHeight(root: THREE.Object3D, mode: 'shmuel_18' | 'tora
         part.updateMatrixWorld(true);
       }
     }
-  });
+    for (const child of part.children) visit(child);
+  };
+  visit(root);
 }
 
 function cheruvim({ m, section, versions }: Workshop) {

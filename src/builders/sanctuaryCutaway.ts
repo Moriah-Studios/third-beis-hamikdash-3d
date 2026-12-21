@@ -25,7 +25,7 @@ import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
 import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
 
-export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack';
+export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack' | 'layers';
 
 export interface SanctuaryCutawayCallbacks {
   onJumpYomKippurStage(stageId: string): void;
@@ -407,6 +407,63 @@ function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: Ama
   </svg>`;
 }
 
+function svgMishkanLayers(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
+  const isHe = baseLang(lang) === 'he';
+  const yi = getLocaleContent(lang)?.cutaway;
+  const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
+  const title = yi?.layersSvgTitle ?? (isHe ? 'ארבעת כיסויי המשכן · חתך רוחב (שמות כו, א–יד)' : 'Mishkan Four Coverings · Cross-Section (Shemos 26:1–14)');
+  const aria = yi?.layersAria ?? (isHe ? 'חתך רוחב של ארבע שכבות הכיסוי על קרשי המשכן והאדנים' : 'Cross-section of the four stacked Mishkan coverings over the boards and sockets');
+  const layer4 = yi?.layer4Label ?? (isHe ? '4 · עורות תחשים (גג)' : '4 · Tachash skins (roof)');
+  const layer3 = yi?.layer3Label ?? (isHe ? '3 · עורות אילים מאדמים (גג)' : '3 · Red ram skins (roof)');
+  const layer2 = yi?.layer2Label ?? (isHe ? '2 · יריעות עזים · אמה למטה מכל צד' : '2 · Goat hair · 1 amah lower');
+  const layer1 = yi?.layer1Label ?? (isHe ? '1 · יריעות המשכן · 2 אמות מעל הארץ' : '1 · Yeri’os · 2 amos above ground');
+  const sockets = yi?.layerSocketsLabel ?? (isHe ? 'קרשי זהב (10 אמות) באדני כסף (אמה)' : 'Gilded boards (10 amos) in silver sockets (1 amah)');
+  const footer = yi
+    ? fmtYi(yi.layersSvgFooter, `<tspan direction="ltr">${amahCm}</tspan>`)
+    : isHe
+      ? `בתצוגה הרגילה כל ארבע השכבות פרושות בסימטריה · אמה = <tspan direction="ltr">${amahCm}</tspan> ס״מ`
+      : `Normal view drapes all 4 layers symmetrically · 1 amah = ${amahCm} cm`;
+  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${aria}">
+    <rect x="6" y="8" width="408" height="168" rx="8" fill="rgba(26,21,15,0.86)" stroke="rgba(243,201,107,0.45)"/>
+    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${title}</text>
+    <!-- Left cross-section frame (center x = 115) -->
+    <rect x="18" y="34" width="194" height="118" rx="5" fill="rgba(16,13,9,0.55)" stroke="rgba(214,179,106,0.22)"/>
+    <!-- Ground line -->
+    <line x1="34" y1="130" x2="196" y2="130" stroke="#8f7854" stroke-width="1.5"/>
+    <!-- Left & Right gilded Kerashim + silver Adonim -->
+    <rect x="58" y="64" width="10" height="58" fill="#d9ad4d" stroke="#f3c96b" stroke-width="1"/>
+    <rect x="162" y="64" width="10" height="58" fill="#d9ad4d" stroke="#f3c96b" stroke-width="1"/>
+    <rect x="56" y="122" width="14" height="8" fill="#cfd3d9" stroke="#f2f4f7" stroke-width="0.9"/>
+    <rect x="160" y="122" width="14" height="8" fill="#cfd3d9" stroke="#f2f4f7" stroke-width="0.9"/>
+    <!-- Layer 1: Yeri'os HaMishkan (stops 2 amos above ground -> y=114) -->
+    <path d="M 50 114 L 50 58 L 180 58 L 180 114" fill="none" stroke="#5378b5" stroke-width="3.8"/>
+    <!-- Layer 2: Goat hair (stops 1 amah above ground at socket tops -> y=122) -->
+    <path d="M 41 122 L 41 51 L 189 51 L 189 122" fill="none" stroke="#8b6f4e" stroke-width="3.8"/>
+    <!-- Layer 3: Red ram skins (roof) -->
+    <path d="M 35 45 L 195 45" stroke="#a63c32" stroke-width="4.2" stroke-linecap="round"/>
+    <!-- Layer 4: Tachash skins (roof top) -->
+    <path d="M 35 39 L 195 39" stroke="#6f7e91" stroke-width="4.2" stroke-linecap="round"/>
+    <!-- Interior height ticks -->
+    <line x1="78" y1="114" x2="78" y2="130" stroke="#8fb0e0" stroke-width="1" stroke-dasharray="2 2"/>
+    <line x1="152" y1="122" x2="152" y2="130" stroke="#cfd3d9" stroke-width="1" stroke-dasharray="2 2"/>
+    <text x="115" y="144" text-anchor="middle" fill="#f3e1b6" font-size="6.8">${sockets}</text>
+    <!-- Right 4-row color-coded legend (all labels centered at x = 316 for RTL/LTR parity) -->
+    <rect x="220" y="39" width="184" height="22" rx="4" fill="rgba(111,126,145,0.16)" stroke="rgba(111,126,145,0.55)" stroke-width="0.9"/>
+    <circle cx="229" cy="50" r="3.4" fill="#6f7e91"/>
+    <text x="316" y="53" text-anchor="middle" fill="#dce3ed" font-size="7.6">${layer4}</text>
+    <rect x="220" y="67" width="184" height="22" rx="4" fill="rgba(166,60,50,0.16)" stroke="rgba(166,60,50,0.55)" stroke-width="0.9"/>
+    <circle cx="229" cy="78" r="3.4" fill="#a63c32"/>
+    <text x="316" y="81" text-anchor="middle" fill="#f0b6af" font-size="7.6">${layer3}</text>
+    <rect x="220" y="95" width="184" height="22" rx="4" fill="rgba(139,111,78,0.18)" stroke="rgba(139,111,78,0.62)" stroke-width="0.9"/>
+    <circle cx="229" cy="106" r="3.4" fill="#8b6f4e"/>
+    <text x="316" y="109" text-anchor="middle" fill="#e6cfa9" font-size="7.4">${layer2}</text>
+    <rect x="220" y="123" width="184" height="22" rx="4" fill="rgba(83,120,181,0.18)" stroke="rgba(83,120,181,0.62)" stroke-width="0.9"/>
+    <circle cx="229" cy="134" r="3.4" fill="#5378b5"/>
+    <text x="316" y="137" text-anchor="middle" fill="#c3d7f5" font-size="7.4">${layer1}</text>
+    <text x="210" y="166" text-anchor="middle" fill="#f3c96b" font-size="9.0">${footer}</text>
+  </svg>`;
+}
+
 function svgHuldahSection(lang: Lang): string {
   const isHe = baseLang(lang) === 'he';
   const yi = getLocaleContent(lang)?.cutaway;
@@ -666,6 +723,7 @@ export function createSanctuaryCutaway(
   let builtEvenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center';
 
   const hiddenRoofs: { object: THREE.Object3D; prev: boolean }[] = [];
+  const cutawayLayers: THREE.Object3D[] = [];
   const defaultTabForEra = (era: TempleEraId): CutawayTab =>
     era === 'bayis_shlishi' ? 'stack' : 'traksin';
 
@@ -699,20 +757,25 @@ export function createSanctuaryCutaway(
   };
 
   const syncSection = (): void => {
-    const show = active && builtEra === 'bayis_sheni' && currentTab === 'stack';
-    if (show && !section) {
+    const showStack = active && builtEra === 'bayis_sheni' && currentTab === 'stack';
+    const showLayers = active && builtEra === 'mishkan' && currentTab === 'layers';
+    if (showStack && !section) {
       section = buildStackSection();
       group.add(section);
     }
-    if (section) section.visible = show;
-    pulseMesh.visible = !show;
-    if (tubeMesh) tubeMesh.visible = !show;
-    if (nodesMesh) nodesMesh.visible = !show;
+    if (section) section.visible = showStack;
+    for (const layerObj of cutawayLayers) layerObj.visible = showLayers;
+    const hidePath = showStack || showLayers;
+    pulseMesh.visible = !hidePath;
+    if (tubeMesh) tubeMesh.visible = !hidePath;
+    if (nodesMesh) nodesMesh.visible = !hidePath;
   };
 
   const restoreRoofs = (): void => {
     for (const entry of hiddenRoofs) entry.object.visible = entry.prev;
     hiddenRoofs.length = 0;
+    for (const layerObj of cutawayLayers) layerObj.visible = false;
+    cutawayLayers.length = 0;
   };
 
   const hideRoofs = (roots: readonly THREE.Object3D[]): void => {
@@ -721,6 +784,10 @@ export function createSanctuaryCutaway(
       root.traverse((obj) => {
         if (obj.userData?.sanctuaryRoof) {
           hiddenRoofs.push({ object: obj, prev: obj.visible });
+          obj.visible = false;
+        }
+        if (obj.userData?.sanctuaryCutawayLayers) {
+          cutawayLayers.push(obj);
           obj.visible = false;
         }
       });
@@ -777,6 +844,7 @@ export function createSanctuaryCutaway(
     const isEarlyEra = isFirstTemple || isMishkan || isShiloh;
     const stack = !isEarlyEra && currentTab === 'stack';
     const effectiveTab: CutawayTab = isEarlyEra && (currentTab === 'huldah' || currentTab === 'stack') ? 'traksin' : currentTab;
+    const activeTab: CutawayTab = !isMishkan && effectiveTab === 'layers' ? 'traksin' : effectiveTab;
     card.style.maxHeight = stack && builtEra === 'bayis_sheni' && window.innerWidth < 960
       ? 'min(36dvh, 430px)' : '';
     card.dir = isHe ? 'rtl' : 'ltr';
@@ -784,9 +852,18 @@ export function createSanctuaryCutaway(
     card.classList.toggle('is-minimized', minimized);
     document.body.classList.toggle('has-cutaway-expanded', active && !minimized && !hudHidden);
     const tabBtn = (id: CutawayTab, en: string, he: string, yiText?: string) =>
-      `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${effectiveTab === id}">${yiText ?? (isHe ? he : en)}</button>`;
+      `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${activeTab === id}">${yiText ?? (isHe ? he : en)}</button>`;
     let body = '';
-    if (currentTab === 'traksin' || effectiveTab === 'traksin') {
+    if (activeTab === 'layers' && isMishkan) {
+      const amahCm = fmtCm(AMAH_STANDARDS[currentAmah].meters * 100);
+      body = `
+        ${svgMishkanLayers(currentLang, currentAmah)}
+        <p class="cutaway-note">${yi
+          ? fmtYi(yi.noteMishkanLayers, `<span dir="ltr">${amahCm}</span>`)
+          : isHe
+            ? `במבט חתך זה היריעות הדרומיות גלולות ועורות הגג מוסטים במדרגות כדי לחשוף את ארבע השכבות ואת הקרשים, הבריחים והאדנים. בתצוגה הרגילה כל ארבעת הכיסויים תלויים בסימטריה מלאה משני הצדדים ומגיעים מאחור עד הארץ (שמות כו, א–יד; שבת צ״ח ע״ב · אמה = <span dir="ltr">${amahCm}</span> ס״מ).`
+            : `In this cutaway view the south curtains are rolled and the roof skins stepped back solely to inspect all four layers and the boards, bars, and sockets beneath. Outside cutaway view, every layer drapes symmetrically at full length on both sides and trails to the ground at the west (Shemos 26:1–14; Shabbos 98b · 1 amah = ${amahCm} cm).`}</p>`;
+    } else if (currentTab === 'traksin' || activeTab === 'traksin') {
       const amahCm = fmtCm(AMAH_STANDARDS[currentAmah].meters * 100);
       const etzba3Cm = fmtCm((AMAH_STANDARDS[currentAmah].meters * 100 * 3) / 24);
       if (!isEarlyEra) {
@@ -862,7 +939,9 @@ export function createSanctuaryCutaway(
       : isShiloh
         ? (yi?.headingShiloh ?? (isHe ? 'משכן שילה · בית אבנים ויריעות · פרוכת אחת' : 'Shiloh · Stone Enclosure & Woven Roof · Single Paroches'))
         : isMishkan
-          ? (yi?.headingMishkan ?? (isHe ? 'המשכן · קרשים בגובה עשר אמות · פרוכת אחת' : 'Mishkan · 10-Amah Kerashim · Single Paroches'))
+          ? (activeTab === 'layers'
+            ? (yi?.headingMishkanLayers ?? (isHe ? 'המשכן · ארבע שכבות הכיסוי · חשיפה להדגמה' : 'Mishkan · Four Coverings · Layered Inspection'))
+            : (yi?.headingMishkan ?? (isHe ? 'המשכן · קרשים בגובה עשר אמות · פרוכת אחת' : 'Mishkan · 10-Amah Kerashim · Single Paroches')))
           : stack
             ? (builtEra === 'bayis_shlishi'
               ? (yi?.headingStackShlishi ?? (isHe ? 'גובה ההיכל בבית שלישי · מאה אמה' : `Bayis Shlishi · ${STACK_HEIGHT} amos in height`))
@@ -888,6 +967,7 @@ export function createSanctuaryCutaway(
       <div class="cutaway-tabs" role="tablist">
         ${tabBtn('traksin', firstTabEn, firstTabHe, firstTabYi)}
         ${tabBtn('entries', '4 Entries', '4 כניסות', yi?.tabEntries)}
+        ${isMishkan ? tabBtn('layers', '4 Coverings', '4 הכיסויים', yi?.tabLayers) : ''}
         ${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה', yi?.tabHuldah)}
         ${tabBtn('stack', '100 Amos', 'מאה אמה', yi?.tabStack)}`}
       </div>
@@ -908,8 +988,9 @@ export function createSanctuaryCutaway(
       return;
     }
     const tab = target.dataset.cutawayTab as CutawayTab | undefined;
-    if (tab && (tab !== currentTab || tab === 'stack')) {
-      const changeView = builtEra === 'bayis_sheni' && (tab === 'stack' || currentTab === 'stack');
+    if (tab && (tab !== currentTab || tab === 'stack' || tab === 'layers')) {
+      const changeView = (builtEra === 'bayis_sheni' && (tab === 'stack' || currentTab === 'stack'))
+        || (builtEra === 'mishkan' && (tab === 'layers' || currentTab === 'layers'));
       currentTab = tab;
       syncSection();
       renderCard();
@@ -971,7 +1052,7 @@ export function createSanctuaryCutaway(
     setEra(era, roots, reading) {
       if (disposed) return;
       if (!active) return;
-      if (era !== builtEra && (currentTab === 'traksin' || currentTab === 'stack')) {
+      if (era !== builtEra && (currentTab === 'traksin' || currentTab === 'stack' || currentTab === 'layers')) {
         currentTab = defaultTabForEra(era);
       }
       rebuildPath(era, reading ?? builtEvenHashtiyah);
@@ -1013,6 +1094,9 @@ export function createSanctuaryCutaway(
       if (active) renderCard();
     },
     getCutawayCamera(era) {
+      if (currentTab === 'layers' && era === 'mishkan') {
+        return { pos: [-144, 12.5, 22], target: [-118, 5.8, 3], fov: 52 };
+      }
       if (currentTab === 'stack' && era === 'bayis_sheni') {
         // On narrow screens frame the section above the card.
         if (window.innerWidth < 960) {
@@ -1031,7 +1115,7 @@ export function createSanctuaryCutaway(
       };
     },
     update(elapsed) {
-      if (disposed || !active || !curve || section?.visible) return;
+      if (disposed || !active || !curve || section?.visible || (builtEra === 'mishkan' && currentTab === 'layers')) return;
       const u = (elapsed * 0.14) % 1;
       curve.getPointAt(u, pulsePos);
       pulseMesh.position.copy(pulsePos);
