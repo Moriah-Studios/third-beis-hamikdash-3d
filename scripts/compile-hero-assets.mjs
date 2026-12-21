@@ -30,6 +30,16 @@ const TIERS = {
   lite: { maxTextureSize: 512, simplify: true },
   hd: { maxTextureSize: 2048, simplify: false },
 };
+/**
+ * Per-asset simplification targets for heavily instanced small ornaments so close-up views stay crisp
+ * without multi-million-triangle overhead across hundreds of repeated instances.
+ */
+const ASSET_TIER_SIMPLIFY = {
+  temple_rosette_sculpt: {
+    hd: { ratio: 0.20, error: 0.008 },
+    lite: { ratio: 0.12, error: 0.012 },
+  },
+};
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */
 const ARCHITECTURE_WORDS = new Set(`
@@ -50,6 +60,7 @@ Options:
   --no-meshopt         Write the pack copies without Meshopt or quantization, as Godot needs. The web files keep them.
   --lite-ratio=<n>     Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.25)
   --lite-error=<n>     Largest surface error of the lite tier, as a share of the mesh radius (default: 0.01)
+  --only=<names>       Comma-separated master basenames (without .glb) to compile
   --dry-run            Check and compile every master, but write nothing
   -h, --help           Show this help message
 `;
@@ -64,6 +75,7 @@ function parseCliArgs(argv) {
       'no-meshopt': { type: 'boolean', default: false },
       'lite-ratio': { type: 'string', default: '0.60' },
       'lite-error': { type: 'string', default: '0.004' },
+      only: { type: 'string' },
       'dry-run': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -86,6 +98,7 @@ function parseCliArgs(argv) {
     packMeshopt: !values['no-meshopt'],
     ratio: share('lite-ratio'),
     error: share('lite-error'),
+    only: values.only ? new Set(values.only.split(',').map((s) => s.trim()).filter(Boolean)) : null,
     dryRun: values['dry-run'],
   };
 }
@@ -207,8 +220,9 @@ async function createCompiler({ ratio, error }) {
       return { document, generator: String(asset.generator ?? '') };
     },
 
-    async compile(master, tier, { web, withMeshopt }) {
+    async compile(master, tier, { web, withMeshopt, assetName = '' }) {
       const { maxTextureSize, simplify: reduce } = TIERS[tier];
+      const override = ASSET_TIER_SIMPLIFY[assetName]?.[tier];
       const document = cloneDocument(master);
       document.setLogger(logger);
       const root = document.getRoot();
@@ -223,13 +237,15 @@ async function createCompiler({ ratio, error }) {
       const before = triangles(document);
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
-      const applySimplify = reduce && before >= 1500;
+      const applySimplify = Boolean(override) || (reduce && before >= 1500);
+      const targetRatio = override?.ratio ?? ratio;
+      const targetError = override?.error ?? error;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
       const clean = () => prune({ keepLeaves: true, keepExtras: true, keepAttributes: false, keepSolidTextures: false });
       await document.transform(
         dedup(), resample(), clean(), weld(),
         // Locked borders keep the parts of a mesh that use different materials from coming apart.
-        ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio, error, lockBorder: true }), clean()] : []),
+        ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio: targetRatio, error: targetError, lockBorder: true }), clean()] : []),
         ...(web ? webTextures(resize) : coreTextures(resize)),
         ...(withMeshopt ? [meshopt({ encoder: MeshoptEncoder, level: 'medium' })] : []),
       );
@@ -267,9 +283,10 @@ async function writeAtomically(file, data) {
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const shown = (file) => path.relative(ROOT, file) || '.';
-  const files = listMasters(opts.inDir);
+  const allFiles = listMasters(opts.inDir);
+  const files = opts.only ? allFiles.filter((file) => opts.only.has(file.replace(/\.glb$/i, ''))) : allFiles;
   if (!files.length) {
-    console.log(`No sculpted masters (*.glb) in ${shown(opts.inDir)}, so there is nothing to compile.`);
+    console.log(`No sculpted masters (*.glb) in ${shown(opts.inDir)}${opts.only ? ' matching --only' : ''}, so there is nothing to compile.`);
     return;
   }
 
@@ -304,7 +321,7 @@ async function main() {
       }
       for (const [file, format] of targets) {
         try {
-          outputs.push({ file, ...await compiler.compile(document, tier, format) });
+          outputs.push({ file, ...await compiler.compile(document, tier, { ...format, assetName: name }) });
         } catch (error) {
           throw new Error(`${name} (${tier}): ${error.message}`, { cause: error });
         }

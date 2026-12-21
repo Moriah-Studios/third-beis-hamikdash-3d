@@ -12771,6 +12771,23 @@ async function checkStage3PbrAndRadiosity(vite) {
       && archSrc.includes('ornamentScale: AMAH'),
     'templeArchitecture.ts must tag sculpted ornaments in both Kit.finish() and pooled flusher, scale them by AMAH, and lazily swap them',
   );
+  // Gold rosette budget guardrail: keep exterior rosettes localized per gate/facade (not cross-mount pooled),
+  // step LOD-0 -> procedural sculpted LOD-1 -> simplified silhouettes, and keep compiled rosette GLBs lean.
+  assert.ok(
+    archSrc.includes("const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette']);")
+      && archSrc.includes('{ geometry: rosetteGeometry(0), error: 0.028 }'),
+    'templeArchitecture.ts must localize rosette batches per wing/area and keep the 4-tier rosette LOD ladder',
+  );
+  for (const [tier, maxTris] of [['lite', 1000], ['hd', 1600]]) {
+    const rel = `public/models/${tier}/temple_rosette_sculpt.glb`;
+    const buf = fs.readFileSync(path.join(ROOT, rel));
+    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
+    const tris = (gltf.meshes ?? []).reduce((sum, mesh) => sum + (mesh.primitives ?? []).reduce((n, pr) => {
+      const acc = gltf.accessors[pr.indices ?? pr.attributes.POSITION];
+      return n + (acc?.count ?? 0) / 3;
+    }, 0), 0);
+    assert.ok(tris > 0 && tris <= maxTris, `${rel}: expected <= ${maxTris} triangles, got ${tris}`);
+  }
   assert.ok(
     sceneSrc.includes("mesh.userData.sculptAsset = 'judean_olive_sculpt'")
       && sceneSrc.includes("mesh.userData.sculptAsset = 'judean_cypress_sculpt'")
