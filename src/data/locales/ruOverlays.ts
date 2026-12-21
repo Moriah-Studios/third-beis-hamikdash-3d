@@ -309,7 +309,7 @@ export const RU_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_rishon_givati_moat_title: 'Оборонительный ров Гивати',
   pin_rishon_givati_moat_note: 'Высеченный в скале ров эпохи Первого Храма, отделявший подступ к Офелю от нижней части гребня Города Давида.',
   pin_rishon_givati_channel_title: 'Водный канал Гивати',
-  pin_rishon_givati_channel_note: 'Оштукатуренный царский водный канал на западном склоне к северу от гребня Города Давида.',
+  pin_rishon_givati_channel_note: 'Каменный водный канал Первого Храма (канал 4473) с оштукатуренными боковыми водостоками, спускающийся по долине Тиропеон к западу от Города Давида.',
   pin_rishon_ketef_hinnom_title: 'Направление на Кетеф-Ином',
   pin_rishon_ketef_hinnom_note: 'К юго-западу за долиной Ином: серебряные свитки-амулеты конца эпохи Первого Храма с текстом Биркат Коаним.',
   // Pins — Bayis Sheni (Ezra)

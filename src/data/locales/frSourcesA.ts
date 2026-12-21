@@ -115,9 +115,9 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   givati_first_temple_channel: {
     title: 'Canal d’eau royal de Guivati · Contexte archéologique',
-    dimension: 'Environ 1,1 m de haut × 1,2 m de large · 156 m documentés',
+    dimension: 'Environ 1,1 m de haut × 1,2 m de large (intérieur) · 156 m documentés',
     summary:
-      'Les fouilles du stationnement Guivati ont mis au jour un canal couvert en pierre destiné aux eaux pluviales qui descendait la vallée du Tyropœon. Des rigoles latérales enduites desservaient les édifices d’un quartier aisé. Le canal remonte au début du VIIIe siècle av. è.c. ou plus tôt, vers les règnes de Yoach et d’Amatsia. Un réservoir proche du Chiloa’h, dont le barrage a été daté de 805–795 av. è.c., constitue un exutoire proposé.',
+      'Les fouilles du stationnement Guivati ont documenté 156 m du canal 4473, un conduit couvert en pierre destiné aux eaux pluviales descendant la vallée du Tyropœon avec des rigoles latérales enduites desservant un quartier aisé. Construit au plus tard au début du VIIIe siècle av. è.c. (vers les règnes de Yoach et d’Amatsia), il servit environ deux siècles jusqu’à la destruction babylonienne de 586 av. è.c. Sa redécouverte résolut une énigme de près de 160 ans en le reliant au passage souterrain relevé par Charles Warren en octobre 1867, marqué de flèches à la suie de bougie sur les dalles de couverture. Un réservoir proche du Chiloa’h (barrage daté de 805–795 av. è.c.) constitue un exutoire proposé.',
   },
   givati_first_temple_moat: {
     title: 'Fossé défensif taillé dans le roc du Premier Temple (Guivati) · Contexte archéologique',

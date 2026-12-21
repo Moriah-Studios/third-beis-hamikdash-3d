@@ -11757,6 +11757,49 @@ async function checkPass86(vite) {
   const jerusalemCitySrc = read('src/builders/jerusalemCity.ts');
   const presentDaySrc = read('src/builders/presentDayMount.ts');
   assert.ok(firstTempleArchSrc.includes("'givati_first_temple_moat'"), 'firstTempleArchaeology.ts missing givati_first_temple_moat tag');
+  // Givati Royal Water Channel (Channel 4473) regression checks
+  {
+    const idxMod = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+    const { FIRST_TEMPLE_GIVATI_CHANNEL } = await vite.ssrLoadModule('/src/builders/firstTempleArchaeology.ts');
+    const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+    const chEn = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'givati_first_temple_channel');
+    const chIdx = idxMod.SOURCE_INDEX_MAP.givati_first_temple_channel;
+    const chHe = sourcesHeMod.SOURCE_ENTRIES_HE.givati_first_temple_channel;
+    const chCert = certaintyMod.SOURCE_CERTAINTY.givati_first_temple_channel;
+    assert.ok(chEn && chIdx && chHe && chCert, 'givati_first_temple_channel missing from catalog/index/he/certainty');
+    assert.equal(chEn.citations.length, 4, 'givati_first_temple_channel must have 4 citations');
+    assert.equal(chIdx.citationCount, 4, 'SOURCE_INDEX_MAP.givati_first_temple_channel citationCount must be 4');
+    assert.equal(chHe.citations.length, 4, 'SOURCE_ENTRIES_HE.givati_first_temple_channel must have 4 citations');
+    assert.deepEqual(chIdx.focusAmos, chEn.focusAmos, 'SOURCE_INDEX_MAP.givati_first_temple_channel focusAmos out of sync');
+    assert.equal(chCert.level, 'reconstruction', 'givati_first_temple_channel certainty level must be reconstruction');
+    assertPureHebrewValue(chHe, 'SOURCE_ENTRIES_HE.givati_first_temple_channel');
+    assertPureHebrewValue(chCert.he, 'SOURCE_CERTAINTY.givati_first_temple_channel.he');
+    assert.equal(FIRST_TEMPLE_GIVATI_CHANNEL.zEndM - FIRST_TEMPLE_GIVATI_CHANNEL.zStartM, 156, 'Channel 4473 span must be 156 m');
+    assert.ok(FIRST_TEMPLE_GIVATI_CHANNEL.xCenterM <= -76, 'Channel 4473 must sit west of rishonMoatCarveDelta');
+    assert.ok(
+      terrainHeightAt(FIRST_TEMPLE_GIVATI_CHANNEL.xCenterM, FIRST_TEMPLE_GIVATI_CHANNEL.zStartM)
+        > terrainHeightAt(FIRST_TEMPLE_GIVATI_CHANNEL.xCenterM, FIRST_TEMPLE_GIVATI_CHANNEL.zEndM),
+      'Channel 4473 terrain must descend southward from zStartM to zEndM',
+    );
+    const channelSection = firstTempleArchSrc.slice(
+      firstTempleArchSrc.indexOf('// Channel 4473 —'),
+      firstTempleArchSrc.indexOf('flush(SOURCE_ID, group, true);'),
+    );
+    assert.ok(
+      firstTempleArchSrc.includes("const ironStone = linkedMat('evenHaShtiyah'")
+        && firstTempleArchSrc.includes("const capstoneStone = linkedMat('evenHaShtiyah'")
+        && !channelSection.includes('jerusalemLimestone')
+        && !/\b(?:box|slopedBox|slopedBoxX)\(stone\b/.test(channelSection),
+      'Channel 4473 & courtyard house must use Iron Age evenHaShtiyah rather than Herodian jerusalemLimestone',
+    );
+    assert.ok(firstTempleArchSrc.includes('flush(SOURCE_ID, group, true);'), 'Channel 4473 batch must enable castShadow');
+    assert.ok(firstTempleArchSrc.includes('applyBoxUV(geometry, tile)') && firstTempleArchSrc.includes('mapGeometry(mat, raw)'), 'Channel 4473 must apply box UVs to box and sloped geometries');
+    const slabMatch = channelSection.match(/const slabX0M = (-?\d+(?:\.\d+)?);/);
+    assert.ok(slabMatch && Number(slabMatch[1]) > FIRST_TEMPLE_GIVATI_CHANNEL.xCenterM + FIRST_TEMPLE_GIVATI_CHANNEL.innerHalfWidthM + FIRST_TEMPLE_GIVATI_CHANNEL.wallThickM,
+      'Displaced capstones must rest strictly east of Channel 4473 east wall');
+    const frOvSrc = read('src/data/locales/frOverlays.ts');
+    assert.ok(!frOvSrc.includes('de Givati'), 'frOverlays.ts must consistently spell Guivati (no de Givati drift)');
+  }
   assert.ok(jerusalemCitySrc.includes('[-70, 24, 324, 362]'), 'jerusalemCity.ts LANDMARK_BOUNDS missing [-70, 24, 324, 362]');
   assert.ok(jerusalemCitySrc.includes("stashSpan(stone, westStone, 'wilsons_arch_public_building')"), 'jerusalemCity.ts missing wilsons_arch_public_building tag');
   assert.ok(jerusalemCitySrc.includes("stashSpan(stone, westStone, 'western_wall_plaza_70ce_mikveh')"), 'jerusalemCity.ts missing western_wall_plaza_70ce_mikveh tag');

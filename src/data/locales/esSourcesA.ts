@@ -115,9 +115,9 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   givati_first_temple_channel: {
     title: 'Canal real de agua de Guivatí · Contexto arqueológico',
-    dimension: 'Aprox. 1.1 m de alto × 1.2 m de ancho · 156 m documentados',
+    dimension: 'Aprox. 1.1 m de alto × 1.2 m de ancho (interior) · 156 m documentados',
     summary:
-      'Las excavaciones en el estacionamiento de Guivatí siguieron un canal de piedra cubierto para agua de lluvia que descendía por el valle del Tiropeón. Desagües laterales enlucidos daban servicio a edificios de un barrio acomodado. El canal se data a principios del siglo VIII a. e. c. o antes, alrededor de los reinados de Yoash y Amatziá. Se ha propuesto como destino un embalse cercano a Shiloaj, cuya presa se fechó entre los años 805 y 795 a. e. c.',
+      'Las excavaciones en el estacionamiento de Guivatí documentaron 156 m del canal 4473, un conducto de piedra cubierto para agua de lluvia que descendía hacia el sur por el valle del Tiropeón con desagües laterales enlucidos al servicio de un barrio acomodado. Construido a más tardar a principios del siglo VIII a. e. c. (alrededor de los reinados de Yoash y Amatziá), siguió activo durante unos dos siglos hasta la destrucción babilónica del 586 a. e. c. Su redescubrimiento resolvió un enigma de casi 160 años al enlazar con el paso subterráneo cartografiado por Charles Warren en octubre de 1867, con flechas de hollín de vela en las losas del techo. Se ha propuesto como destino un embalse cercano a Shiloaj (presa fechada en 805–795 a. e. c.).',
   },
   givati_first_temple_moat: {
     title: 'Foso defensivo excavado en roca del Primer Templo (Guivatí) · Contexto arqueológico',

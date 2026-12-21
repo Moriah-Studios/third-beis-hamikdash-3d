@@ -309,7 +309,7 @@ export const ES_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_rishon_givati_moat_title: 'Foso defensivo de Guivatí',
   pin_rishon_givati_moat_note: 'Foso defensivo excavado en la roca del Primer Templo que separaba el acceso al Ofel de la cresta inferior de la Ciudad de David.',
   pin_rishon_givati_channel_title: 'Canal de agua de Guivatí',
-  pin_rishon_givati_channel_note: 'Canal real revestido de estuco que flanquea la ladera occidental al norte de la cresta de la Ciudad de David.',
+  pin_rishon_givati_channel_note: 'Canal de agua de piedra del Primer Templo (canal 4473) con desagües laterales enlucidos que desciende por el valle del Tiropeón al oeste de la Ciudad de David.',
   pin_rishon_ketef_hinnom_title: 'Dirección de Ketef Hinom',
   pin_rishon_ketef_hinnom_note: 'Al suroeste, cruzando el valle de Hinom: amuletos de plata de fines del Primer Templo inscritos con Birkat Kohanim.',
   // Marcadores — Segundo Templo (Ezra)

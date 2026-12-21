@@ -11,7 +11,7 @@
  * from `actions.state` and asks for changes through `actions`.
  */
 import {
-  AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, GATE, HAR_HABAYIS,
+  AMAH, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, GATE, HAR_HABAYIS,
   HEICHAL, INNER_GATES, KEVESH, KIYOR, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH,
   MIZBEACH_HAZAHAV, ARON, OUTER_CHAMBERS, OUTER_GATES, BUDGET_EW, PARTITION, POI_LIST, SHULCHAN, SPRING, ULAM,
   amah,
@@ -3487,16 +3487,24 @@ export class TempleHUD {
 
   /** Stay in the era in view when the thing stands there too. Otherwise go to the era of the source. */
   private flyToSource(id: string): void {
-    const { focusAmos, poiId, era = 'bayis_shlishi' } = SOURCE_INDEX_MAP[id]!;
+    const { focusAmos, poiId, era = 'bayis_shlishi', category } = SOURCE_INDEX_MAP[id]!;
+    const flySurveyed = (cam: EraCamera): void => {
+      if (category === 'archaeology' && cam === focusAmos) {
+        const { pos, target, fov } = cam;
+        this.film.flyTo([pos[0] * AMAH, pos[1] * AMAH, pos[2] * AMAH], [target[0] * AMAH, target[1] * AMAH, target[2] * AMAH], fov);
+      } else {
+        this.flyTo(cam);
+      }
+    };
     const here = sourceView(id, this.actions.state.era);
     if (here) {
       this.actions.playSequence(false);
-      this.flyTo(here);
+      flySurveyed(here);
       return;
     }
     if (!focusAmos && !poiId) return;
     this.enterEra(era);
-    if (focusAmos) this.flyTo(focusAmos);
+    if (focusAmos) flySurveyed(focusAmos);
     else this.film.flyToPoi(poiId!);
   }
 

@@ -169,10 +169,6 @@ const LANDMARK_BOUNDS = [
   [23, 109, -319, -275], // Breichas Yisrael, east of the northern approach
   [-118, -108, 510, 530], // Volume-standards table and drainage cutaway
   [-264, -204, -280, -220], // Open-Sky Struthion Pool (NW of Antonia, unvaulted in Bayis Sheni)
-  // Givati channel and courtyard, rounded outward after scaling amos by 0.48
-  // and applying the 15 m southward offset in templeEras.ts.
-  [-36.17, -34.5, 138.84, 219.48],
-  [-45.6, -35.93, 171.28, 178.01],
   [-206, -180, 112, 134], // Herodian Ceremonial Public Building West of Wilson's Arch
   [-204, -190, 152, 164], // Western Wall Plaza 70 CE Destruction-Sealed Mikveh
   [-70, 24, 324, 362], // First Temple Rock-Cut Defensive Moat (Givati Parking Lot)

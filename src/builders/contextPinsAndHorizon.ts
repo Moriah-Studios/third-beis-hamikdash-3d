@@ -316,13 +316,13 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'rishon-givati-channel',
       sourceId: 'givati_first_temple_channel',
-      posM: [-35.5, -18, 178],
-      camPosM: [-96, 18, 224],
+      posM: [-80, -53, 389],
+      camPosM: [-112, -32, 424],
       fov: 48,
       title: { en: 'Givati Water Channel', he: 'תעלת המים בגבעתי' },
       note: {
-        en: 'Plastered royal water channel flanking the western slope north of the City of David ridge.',
-        he: 'תעלת מים מטויחת מימי המלוכה במורד המערבי צפונית לעיר דוד.',
+        en: 'Stone-built First Temple water channel (Channel 4473) with plastered side drains descending the Tyropoeon Valley west of the City of David.',
+        he: 'תעלת מים בנויה באבן מימי בית ראשון (תעלה 4473) ובה פתחי ניקוז מטויחים היורדת בגיא המרכזי ממערב לעיר דוד.',
       },
     },
     {

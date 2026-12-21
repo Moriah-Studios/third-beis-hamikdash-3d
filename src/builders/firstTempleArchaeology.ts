@@ -3,17 +3,31 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials } from '../materials/textures';
+import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials, type MaterialName } from '../materials/textures';
 
 const SOURCE_ID = 'givati_first_temple_channel';
 const MOAT_SOURCE_ID = 'givati_first_temple_moat';
-const channelX = -74;
-const channelStart = 258;
-const slabLength = 2.4;
-const slabCount = 70;
-const inspection = 30;
-
 const FIRST_TEMPLE_Z_SHIFT_M = 15;
+
+/**
+ * Shared survey geometry for the First Temple Givati Royal Water Channel (Channel 4473)
+ * and adjacent elite courtyard house along the Tyropoeon Valley floor (world metres).
+ * Spans the full 156 m documented length outside the Givati moat carve (`x <= -74 m`)
+ * and west of the City of David western wall.
+ */
+export const FIRST_TEMPLE_GIVATI_CHANNEL = {
+  xCenterM: -80.0,
+  zStartM: 300.0,
+  zEndM: 456.0, // exact 156.0 m documented length
+  cutStartM: 384.0,
+  cutEndM: 394.0,
+  inletZM: 389.0,
+  houseBoundsM: [-92.0, -83.5, 382.0, 396.0] as const, // [x0, x1, z0, z1]
+  southDoorXM: [-86.8, -85.2] as const,
+  innerHalfWidthM: 0.60, // 1.20 m clear internal width
+  wallThickM: 0.42, // outer width 2.04 m
+  innerHeightM: 1.10, // 1.10 m clear internal height
+} as const;
 
 /** Shared geometry for the First Temple Givati rock-cut defensive moat & guarded timber crossing (world metres). */
 export const FIRST_TEMPLE_MOAT_BRIDGE = {
@@ -65,6 +79,55 @@ export function buildFirstTempleArchaeology(
     disposables.push(owned);
     return owned;
   };
+  const linkedMat = (
+    sourceName: MaterialName,
+    tint: number,
+    opts?: { roughness?: number; metalness?: number; normalScale?: number },
+  ): THREE.MeshStandardMaterial => {
+    const owned = mats[sourceName].clone();
+    owned.color.multiply(new THREE.Color(tint));
+    if (opts?.roughness !== undefined) owned.roughness = opts.roughness;
+    if (opts?.metalness !== undefined) owned.metalness = opts.metalness;
+    if (opts?.normalScale !== undefined) owned.normalScale.set(opts.normalScale, opts.normalScale);
+    owned.side = THREE.FrontSide;
+    owned.defines = { ...owned.defines, TB_NO_POINT_LIGHTS: '' };
+    const unlink = mats.linkClone(sourceName, owned, {
+      preserveColor: true,
+      preserveRoughness: opts?.roughness !== undefined,
+      preserveMetalness: opts?.metalness !== undefined,
+      preserveNormalScale: opts?.normalScale !== undefined,
+    });
+    disposables.push({ dispose: unlink }, owned);
+    return owned;
+  };
+
+  // Authentic rough-hewn Iron Age materials for Channel 4473 & adjacent courtyard house.
+  const ironStone = linkedMat('evenHaShtiyah', 0xdccdb3, { roughness: 0.92, metalness: 0, normalScale: 0.75 });
+  const capstoneStone = linkedMat('evenHaShtiyah', 0xe8dcc7, { roughness: 0.90, metalness: 0, normalScale: 0.65 });
+  const plasterMat = linkedMat('altarWhitewash', 0xc8bca6, { roughness: 0.90, metalness: 0, normalScale: 0.25 });
+  // Matte compacted earth (zero Third Temple Ritzpah octagons) for flat Iron Age roof & earth-banked shoulders.
+  const earthRoofMat = new THREE.MeshStandardMaterial({
+    color: 0xa69476, roughness: 0.97, metalness: 0, side: THREE.FrontSide,
+  });
+  earthRoofMat.defines = { ...earthRoofMat.defines, TB_NO_POINT_LIGHTS: '' };
+  disposables.push(earthRoofMat);
+  const channelEarth = new THREE.MeshStandardMaterial({
+    color: 0xb0a388, roughness: 0.98, metalness: 0, side: THREE.FrontSide,
+  });
+  channelEarth.defines = { ...channelEarth.defines, TB_NO_POINT_LIGHTS: '' };
+  disposables.push(channelEarth);
+  const courtyardPave = linkedMat('evenHaShtiyah', 0xe6dac5, { roughness: 0.90, metalness: 0, normalScale: 0.35 });
+  const timber = linkedMat('lebanonCedar', 0xbd9b77);
+  const runoffWater = new THREE.MeshStandardMaterial({
+    color: 0x345864, roughness: 0.50, metalness: 0.0, side: THREE.FrontSide,
+  });
+  runoffWater.defines = { ...runoffWater.defines, TB_NO_POINT_LIGHTS: '' };
+  disposables.push(runoffWater);
+  const ceramic = new THREE.MeshStandardMaterial({ color: 0x9c5d3c, roughness: 0.86, side: THREE.FrontSide });
+  ceramic.defines = { ...ceramic.defines, TB_NO_POINT_LIGHTS: '' };
+  disposables.push(ceramic);
+
+  // Materials preserved for the Givati Defensive Moat & Siloam Dam sections below.
   const stone = material(mats.jerusalemLimestone, 0xf2e8d8);
   const quarryLedge = material(mats.jerusalemLimestone, 0xd8cbb6);
   const darkBedrock = material(mats.jerusalemLimestone, 0x5c5246);
@@ -74,11 +137,6 @@ export function buildFirstTempleArchaeology(
   hillsideShoulder.metalness = 0;
   const damStone = mats.jerusalemLimestone;
   const floor = material(mats.altarWhitewash, 0x9e886d);
-  const lining = material(mats.altarWhitewash, 0x695f50);
-  const timber = material(mats.lebanonCedar, 0xbd9b77);
-  const ceramic = new THREE.MeshStandardMaterial({ color: 0x935a3b, roughness: 0.91 });
-  ceramic.defines = { ...ceramic.defines, TB_NO_POINT_LIGHTS: '' };
-  disposables.push(ceramic);
 
   const add = (mat: THREE.Material, geometry: THREE.BufferGeometry): void => {
     if (geometry.index) {
@@ -92,152 +150,72 @@ export function buildFirstTempleArchaeology(
   };
   const tileInAmos = ([u, v]: readonly [number, number]): [number, number] => [u / AMAH, v / AMAH];
   const limestoneTile = tileInAmos(TILE_METERS.jerusalemLimestone);
-  const hillsideTile = tileInAmos(TILE_METERS.altarWhitewash);
+  const ironStoneTile = tileInAmos(TILE_METERS.evenHaShtiyah);
+  const plasterTile = tileInAmos(TILE_METERS.altarWhitewash);
+  const cedarTile = tileInAmos(TILE_METERS.lebanonCedar);
+
+  const tileFor = (mat: THREE.Material): [number, number] | null => {
+    if (mat === stone || mat === quarryLedge || mat === darkBedrock || mat === damStone) return limestoneTile;
+    if (mat === ironStone || mat === capstoneStone || mat === courtyardPave) return ironStoneTile;
+    if (mat === plasterMat || mat === hillsideShoulder || mat === floor) return plasterTile;
+    if (mat === timber) return cedarTile;
+    return null;
+  };
+  const mapGeometry = (mat: THREE.Material, geometry: THREE.BufferGeometry): THREE.BufferGeometry => {
+    const tile = tileFor(mat);
+    return tile ? applyBoxUV(geometry, tile) : geometry.toNonIndexed();
+  };
   const box = (mat: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
+    if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
     const geometry = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)
       .translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    add(mat, mat === stone || mat === quarryLedge || mat === darkBedrock || mat === damStone ? applyBoxUV(geometry, limestoneTile) : geometry.toNonIndexed());
+    add(mat, mapGeometry(mat, geometry));
     geometry.dispose();
   };
-
-  // A shortened display trace west of the modeled Ophel wall and ridge houses.
-  // Recess the foundation skirts while keeping the inspection bed visible above the terrain.
-  const grade = (z: number): number => Math.max(
-    terrainY(channelX - 1.25, z), terrainY(channelX, z), terrainY(channelX + 1.25, z),
-  ) + 0.32;
-  for (let i = 0; i < slabCount; i++) {
-    const z0 = channelStart + i * slabLength;
-    const z1 = channelStart + (i + 1) * slabLength;
-    const mid = (z0 + z1) / 2;
-    const bed = Math.max(grade(z0), grade(mid), grade(z1));
-    const footing = Math.min(grade(z0), grade(mid), grade(z1)) - 1.4;
-    const west = channelX - 1.25;
-    const east = channelX + 1.25;
-
-    box(lining, west + 0.22, east - 0.22, footing, bed, z0, z1);
-    box(stone, east - 0.4, east, footing, bed + 1.85, z0, z1);
-    if (i === inspection + 1) {
-      // The branch has a real inlet through the west wall.
-      box(floor, west, west + 0.39, footing, bed + 0.08, z0, z1);
-    } else {
-      box(stone, west, west + 0.4, footing, bed + 1.85, z0, z1);
+  const slopedBox = (
+    mat: THREE.Material,
+    x0: number, x1: number,
+    z0: number, z1: number,
+    yBot0: number, yBot1: number,
+    yTop0: number, yTop1: number,
+  ): void => {
+    const w = x1 - x0;
+    const d = z1 - z0;
+    if (w <= 0 || d <= 0) return;
+    const raw = new THREE.BoxGeometry(w, 1, d);
+    const pos = raw.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const tz = (pos.getZ(i) + d * 0.5) / d;
+      if (pos.getY(i) > 0) pos.setY(i, yTop0 + (yTop1 - yTop0) * tz);
+      else pos.setY(i, yBot0 + (yBot1 - yBot0) * tz);
     }
-    if (i < inspection || i >= inspection + 4) {
-      box(stone, west - 0.09, east + 0.09, bed + 1.83, bed + 2.3, z0 + 0.018, z1 - 0.018);
-    } else if (i !== inspection + 1) {
-      // Three displaced slabs leave the conduit and branch visible.
-      const restX = east + 1.13;
-      const restZ = mid;
-      const restY = terrainY(restX, restZ);
-      box(stone, east - 0.21, restX + 1.34, restY - 0.21, restY + 0.26, z0 + 0.055, z1 - 0.055);
-    }
-  }
-
-  const inletZ = channelStart + (inspection + 1.5) * slabLength;
-  const z0 = inletZ - 8;
-  const z1 = inletZ + 6;
-  const x0 = -95;
-  const x1 = -80;
-  let terrace = -Infinity;
-  let foundation = Infinity;
-  for (let x = x0; x <= x1; x++) {
-    for (let z = z0; z <= z1; z++) {
-      const y = terrainY(x, z);
-      terrace = Math.max(terrace, y);
-      foundation = Math.min(foundation, y);
-    }
-  }
-  terrace = Math.max(terrace + 0.28, grade(inletZ) + 0.48);
-  box(stone, x0, x1, foundation - 1.2, terrace - 0.18, z0, z1);
-  for (let ix = 0; ix < 10; ix++) {
-    for (let iz = 0; iz < 7; iz++) {
-      box(floor, x0 + ix * 1.5 + 0.014, x0 + (ix + 1) * 1.5 - 0.014,
-        terrace - 0.21, terrace, z0 + iz * 2 + 0.014, z0 + (iz + 1) * 2 - 0.014);
-    }
-  }
-
-  // A west range of rooms beside an open east courtyard.
-  const roofX = x0 + 6;
-  const wall = (a: number, b: number, c: number, d: number, courses: number): void => {
-    const alongX = b - a > d - c;
-    const length = alongX ? b - a : d - c;
-    for (let row = 0; row < courses; row++) {
-      const bottom = terrace - 0.025 + row * 0.65;
-      for (let start = row % 2 ? -0.85 : 0; start < length; start += 1.7) {
-        const lo = Math.max(0, start) + 0.012;
-        const hi = Math.min(length, start + 1.7) - 0.012;
-        if (hi <= lo) continue;
-        box(stone, alongX ? a + lo : a, alongX ? a + hi : b,
-          bottom, bottom + 0.638, alongX ? c : c + lo, alongX ? d : c + hi);
-      }
-    }
+    raw.translate((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
+    raw.computeVertexNormals();
+    add(mat, mapGeometry(mat, raw));
+    raw.dispose();
   };
-  wall(x0, x0 + 0.65, z0, z1, 9);
-  wall(x0 + 0.65, x1, z0, z0 + 0.65, 4);
-  wall(x0 + 0.65, x1, z1 - 0.65, z1, 4);
-  wall(x0 + 0.65, roofX - 0.6, z0 + 0.65, z0 + 1.3, 8);
-  wall(x0 + 0.65, roofX - 0.6, z1 - 1.3, z1 - 0.65, 8);
-  for (const [a, b] of [[z0 + 0.65, z0 + 5.2], [z0 + 7.6, z1 - 0.65]] as const) {
-    wall(roofX - 0.6, roofX, a, b, 8);
-  }
-  for (let z = z0 + 1.1; z < z1 - 0.7; z += 1.25) {
-    box(timber, x0 + 0.57, roofX + 0.26, terrace + 4.88, terrace + 5.18, z, z + 0.23);
-  }
-  box(floor, x0 + 0.65, roofX + 0.22, terrace + 5.18, terrace + 5.48, z0 + 0.56, z1 - 0.56);
-  box(stone, roofX - 0.25, roofX + 0.22, terrace + 5.48, terrace + 5.92, z0 + 0.56, z1 - 0.56);
-  wall(x1 - 0.6, x1, z0 + 0.65, inletZ - 0.55, 4);
-  wall(x1 - 0.6, x1, inletZ + 0.55, z1 - 0.65, 4);
-
-  const gutterEnd = channelX - 0.86;
-  const outlet = grade(inletZ) + 0.14;
-  const gutter = (za: number, zb: number, depth: number, lip: number): void => {
-    const geometry = new THREE.BoxGeometry(gutterEnd - x1, depth, zb - za)
-      .translate((x1 + gutterEnd) / 2, terrace + lip - depth / 2, (za + zb) / 2);
-    const vertices = geometry.getAttribute('position');
-    for (let i = 0; i < vertices.count; i++) {
-      const t = (vertices.getX(i) - x1) / (gutterEnd - x1);
-      vertices.setY(i, vertices.getY(i) + (outlet - terrace) * t);
+  const slopedBoxX = (
+    mat: THREE.Material,
+    x0: number, x1: number,
+    z0: number, z1: number,
+    yBot0: number, yBot1: number,
+    yTop0: number, yTop1: number,
+  ): void => {
+    const w = x1 - x0;
+    const d = z1 - z0;
+    if (w <= 0 || d <= 0) return;
+    const raw = new THREE.BoxGeometry(w, 1, d);
+    const pos = raw.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const tx = (pos.getX(i) + w * 0.5) / w;
+      if (pos.getY(i) > 0) pos.setY(i, yTop0 + (yTop1 - yTop0) * tx);
+      else pos.setY(i, yBot0 + (yBot1 - yBot0) * tx);
     }
-    geometry.computeVertexNormals();
-    add(floor, geometry);
+    raw.translate((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
+    raw.computeVertexNormals();
+    add(mat, mapGeometry(mat, raw));
+    raw.dispose();
   };
-  gutter(inletZ - 0.42, inletZ + 0.42, 1.3, 0.035);
-  gutter(inletZ - 0.54, inletZ - 0.42, 1.3, 0.31);
-  gutter(inletZ + 0.42, inletZ + 0.54, 1.3, 0.31);
-
-  const profile = [[0, 0], [0.29, 0], [0.42, 0.28], [0.45, 0.69],
-    [0.31, 1.04], [0.18, 1.14], [0.18, 1.27], [0.23, 1.29],
-    [0.22, 1.36], [0.15, 1.36], [0.14, 1.24], [0, 1.17]];
-  for (let i = 0; i < 7; i++) {
-    add(ceramic, new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12)
-      .translate(roofX + 0.8 + (i % 2) * 0.93, terrace - 0.018, z0 + 1.4 + i * 1.65));
-  }
-
-  const flush = (sourceId: string, target: THREE.Group = group): void => {
-    for (const [mat, parts] of batches) {
-      const geometry = mergeGeometries(parts);
-      for (const part of parts) part.dispose();
-      if (!geometry) throw new Error('Could not batch First Temple archaeology geometry');
-      disposables.push(geometry);
-      const mesh = tagSource(new THREE.Mesh(geometry, mat), sourceId);
-      mesh.receiveShadow = true;
-      target.add(mesh);
-    }
-    batches.clear();
-  };
-  flush(SOURCE_ID);
-
-  // First Temple Givati dry rock-cut defensive moat sunken directly into the carved terrain ridge.
-  // Spans x ∈ [-59.5, 58.0] m from the Solomonic western blocking curtain wall straight to HaMillo's
-  // deepened western podium, with flush bedrock rim collars, northern acropolis parapet, western
-  // Tyropoeon rock-cut chute, and an Iron Age guarded cedar-timber trestle crossing.
-  const moatGroup = new THREE.Group();
-  moatGroup.name = 'givatiFirstTempleMoat';
-  tagSource(moatGroup, MOAT_SOURCE_ID);
-  group.add(moatGroup);
-
-  const mToAmah = (m: number): number => m / AMAH;
-  const mzToAmah = (zWorldM: number): number => (zWorldM - FIRST_TEMPLE_Z_SHIFT_M) / AMAH;
   const slopedCollar = (
     mat: THREE.Material,
     x0: number, x1: number,
@@ -264,12 +242,7 @@ export function buildFirstTempleArchaeology(
     }
     raw.translate((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
     raw.computeVertexNormals();
-    const mapped = mat === stone || mat === quarryLedge || mat === darkBedrock || mat === damStone
-      ? applyBoxUV(raw, limestoneTile)
-      : mat === hillsideShoulder
-        ? applyBoxUV(raw, hillsideTile)
-        : raw.toNonIndexed();
-    add(mat, mapped);
+    add(mat, mapGeometry(mat, raw));
     raw.dispose();
   };
   const slopedBeam = (
@@ -279,20 +252,366 @@ export function buildFirstTempleArchaeology(
     yTop0: number, yTop1: number,
     thickness: number,
   ): void => {
-    const d = z1 - z0;
-    if (x1 <= x0 || d <= 0) return;
-    const raw = new THREE.BoxGeometry(x1 - x0, thickness, d);
-    const pos = raw.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      const t = (pos.getZ(i) + d * 0.5) / d;
-      const top = yTop0 + (yTop1 - yTop0) * t;
-      pos.setY(i, pos.getY(i) > 0 ? top : top - thickness);
-    }
-    raw.translate((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
-    raw.computeVertexNormals();
-    add(mat, raw.toNonIndexed());
-    raw.dispose();
+    slopedBox(mat, x0, x1, z0, z1, yTop0 - thickness, yTop1 - thickness, yTop0, yTop1);
   };
+
+  const mToAmah = (m: number): number => m / AMAH;
+  const mzToAmah = (zWorldM: number): number => (zWorldM - FIRST_TEMPLE_Z_SHIFT_M) / AMAH;
+  const terrainM = (xWorldM: number, zWorldM: number): number => terrainY(mToAmah(xWorldM), mzToAmah(zWorldM)) * AMAH;
+  const smoothstep01 = (a: number, b: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+
+  // Channel 4473 — Full 156 m First Temple royal water channel along the Tyropoeon Valley floor
+  // directly west of the Givati Defensive Moat and City of David western wall.
+  // Smooth, strictly monotonic downhill slope draining southward toward the Siloam Dam.
+  {
+    const {
+      xCenterM, zStartM, zEndM, cutStartM, cutEndM,
+      houseBoundsM, southDoorXM, innerHalfWidthM, wallThickM, innerHeightM,
+    } = FIRST_TEMPLE_GIVATI_CHANNEL;
+    const segM = 2.0;
+    const segCount = Math.round((zEndM - zStartM) / segM); // 78 segments = exact 156 m
+    const cutStartIdx = Math.round((cutStartM - zStartM) / segM); // 42
+    const cutEndIdx = Math.round((cutEndM - zStartM) / segM); // 47 (exclusive -> i = 42..46)
+    const inletIdx = cutStartIdx + 2; // 44 (z = 388..390 m)
+    const capThickM = 0.32;
+
+    const gMaxM: number[] = [];
+    for (let k = 0; k <= segCount; k++) {
+      const z = zStartM + k * segM;
+      let hi = -Infinity;
+      for (const x of [xCenterM - 1.6, xCenterM, xCenterM + 1.6]) {
+        for (const dz of [-2.0, 0, 2.0]) {
+          hi = Math.max(hi, terrainM(x, z + dz));
+        }
+      }
+      gMaxM.push(hi);
+    }
+
+    const targetBedM = gMaxM.map((g, k) => {
+      let w = 0;
+      if (k >= cutStartIdx - 1 && k <= cutEndIdx + 1) w = 1;
+      else if (k >= cutStartIdx - 5 && k < cutStartIdx - 1) w = smoothstep01(cutStartIdx - 5, cutStartIdx - 1, k);
+      else if (k > cutEndIdx + 1 && k <= cutEndIdx + 5) w = 1 - smoothstep01(cutEndIdx + 1, cutEndIdx + 5, k);
+      // Covered stretches sit partially subterranean (-0.42 m); cutaway clears all terrain triangles (+0.36 m).
+      return g - 0.42 + w * 0.78;
+    });
+    const bedM = new Array<number>(segCount + 1);
+    bedM[segCount] = targetBedM[segCount]!;
+    for (let k = segCount - 1; k >= 0; k--) {
+      bedM[k] = Math.max(targetBedM[k]!, bedM[k + 1]! + 0.025);
+    }
+
+    const inWestM = xCenterM - innerHalfWidthM; // -80.60 m (1.20 m clear internal width)
+    const inEastM = xCenterM + innerHalfWidthM; // -79.40 m
+    const outWestM = inWestM - wallThickM; // -81.02 m
+    const outEastM = inEastM + wallThickM; // -78.98 m
+    const inWest = mToAmah(inWestM);
+    const inEast = mToAmah(inEastM);
+    const outWest = mToAmah(outWestM);
+    const outEast = mToAmah(outEastM);
+
+    const inletZ0M = 388.45;
+    const inletZ1M = 389.55;
+
+    for (let i = 0; i < segCount; i++) {
+      const z0M = zStartM + i * segM;
+      const z1M = z0M + segM;
+      const z0 = mzToAmah(z0M);
+      const z1 = mzToAmah(z1M);
+      const b0 = mToAmah(bedM[i]!);
+      const b1 = mToAmah(bedM[i + 1]!);
+      const foot = mToAmah(Math.min(bedM[i]!, bedM[i + 1]!) - 1.8);
+      const wallTop0 = mToAmah(bedM[i]! + innerHeightM);
+      const wallTop1 = mToAmah(bedM[i + 1]! + innerHeightM);
+
+      // Plastered conduit bed strictly between inner wall faces (zero overlap with walls).
+      slopedBox(plasterMat, inWest, inEast, z0, z1, mToAmah(bedM[i]! - 0.35), mToAmah(bedM[i + 1]! - 0.35), b0, b1);
+
+      // East channel wall.
+      slopedBox(ironStone, inEast, outEast, z0, z1, foot, foot, wallTop0, wallTop1);
+
+      // West channel wall (real plastered side-inlet opening at i = inletIdx).
+      if (i === inletIdx) {
+        const iz0 = mzToAmah(inletZ0M);
+        const iz1 = mzToAmah(inletZ1M);
+        const tMid = 0.5;
+        const bedMidM = bedM[i]! + (bedM[i + 1]! - bedM[i]!) * tMid;
+        // Solid jamb segments north and south of inlet hole.
+        const t0 = (inletZ0M - z0M) / segM;
+        const t1 = (inletZ1M - z0M) / segM;
+        slopedBox(ironStone, outWest, inWest, z0, iz0, foot, foot, wallTop0, mToAmah(bedM[i]! + (bedM[i + 1]! - bedM[i]!) * t0 + innerHeightM));
+        slopedBox(ironStone, outWest, inWest, iz1, z1, foot, foot, mToAmah(bedM[i]! + (bedM[i + 1]! - bedM[i]!) * t1 + innerHeightM), wallTop1);
+        // Plastered inlet sill & splash throat + overhead stone lintel.
+        const sillM = bedMidM + 0.14;
+        box(plasterMat, outWest, inWest, foot, mToAmah(sillM), iz0, iz1);
+        box(plasterMat, inWest - mToAmah(0.06), inWest + mToAmah(0.03), mToAmah(bedMidM - 0.02), mToAmah(sillM + 0.02), iz0, iz1);
+        box(ironStone, outWest, inWest, mToAmah(bedMidM + 0.85), mToAmah(bedMidM + innerHeightM), iz0, iz1);
+      } else {
+        slopedBox(ironStone, outWest, inWest, z0, z1, foot, foot, wallTop0, wallTop1);
+      }
+
+      const inCutaway = i >= cutStartIdx && i < cutEndIdx;
+      if (!inCutaway) {
+        // Sloped Iron Age flat limestone capstones with slight deterministic edge jitter & 2.5 cm joint gaps.
+        const jW = (((i * 7) % 5) - 2) * 0.018;
+        const jE = (((i * 11) % 5) - 2) * 0.018;
+        const zGap = mToAmah(0.0125);
+        const capB0 = mToAmah(bedM[i]! + innerHeightM - 0.02);
+        const capB1 = mToAmah(bedM[i + 1]! + innerHeightM - 0.02);
+        const capT0 = mToAmah(bedM[i]! + innerHeightM - 0.02 + capThickM);
+        const capT1 = mToAmah(bedM[i + 1]! + innerHeightM - 0.02 + capThickM);
+        slopedBox(capstoneStone, mToAmah(outWestM - 0.12 + jW), mToAmah(outEastM + 0.12 + jE), z0 + zGap, z1 - zGap, capB0, capB1, capT0, capT1);
+      } else if (i !== inletIdx) {
+        // 4 displaced capstones resting cleanly on the east bank, strictly east of outEastM (-78.98 m).
+        const slabX0M = -78.30;
+        const slabX1M = -76.02;
+        const slabW = mToAmah(slabX1M - slabX0M);
+        const slabD = mToAmah(segM - 0.08);
+        const slabH = mToAmah(0.34);
+        const cxM = (slabX0M + slabX1M) * 0.5 + (((i * 3) % 3) - 1) * 0.06;
+        const czM = z0M + segM * 0.5;
+        let cornerMaxM = -Infinity;
+        for (const sx of [slabX0M, slabX1M]) {
+          for (const sz of [z0M + 0.04, z1M - 0.04]) {
+            cornerMaxM = Math.max(cornerMaxM, terrainM(sx, sz));
+          }
+        }
+        const cy = mToAmah(cornerMaxM - 0.04 + 0.17);
+        const rotY = (((i * 13) % 7) - 3) * 0.022;
+        const raw = new THREE.BoxGeometry(slabW, slabH, slabD);
+        const mapped = applyBoxUV(raw, ironStoneTile);
+        mapped.rotateY(rotY);
+        mapped.translate(mToAmah(cxM), cy, mzToAmah(czM));
+        add(capstoneStone, mapped);
+        raw.dispose();
+      }
+
+      // Damp rainwater runoff trickle along the exposed cutaway trench.
+      if (i >= cutStartIdx - 1 && i <= cutEndIdx) {
+        slopedBox(
+          runoffWater,
+          mToAmah(xCenterM - 0.42), mToAmah(xCenterM + 0.42),
+          z0, z1,
+          mToAmah(bedM[i]! + 0.008), mToAmah(bedM[i + 1]! + 0.008),
+          mToAmah(bedM[i]! + 0.048), mToAmah(bedM[i + 1]! + 0.048),
+        );
+      }
+
+      // Earth-banked hillside shoulders burying the covered conduit smoothly into the Tyropoeon slope.
+      if (i < cutStartIdx - 1 || i >= cutEndIdx + 1) {
+        const zA = z0 - mToAmah(0.02);
+        const zB = z1 + mToAmah(0.02);
+        const shBot = foot;
+        const wOuterM = outWestM - 2.4;
+        const eOuterM = outEastM + 2.4;
+        // Taper collar crest softly at north/south portals and cutaway approaches so no vertical dirt walls appear.
+        const shoulderLift = (idx: number): number => {
+          if (idx === 0 || idx === segCount) return 0.35;
+          if (idx === cutStartIdx - 1 || idx === cutEndIdx + 1) return 0.22;
+          return 0.86;
+        };
+        const h0 = shoulderLift(i);
+        const h1 = shoulderLift(i + 1);
+        const wY0 = bedM[i]! + h0;
+        const wY1 = bedM[i + 1]! + h1;
+        slopedCollar(
+          channelEarth, mToAmah(wOuterM), outWest, zA, zB,
+          mToAmah(terrainM(wOuterM, z0M) - 0.65), mToAmah(wY0),
+          mToAmah(terrainM(wOuterM, z1M) - 0.65), mToAmah(wY1),
+          shBot,
+        );
+        slopedCollar(
+          channelEarth, outEast, mToAmah(eOuterM), zA, zB,
+          mToAmah(bedM[i]! + h0), mToAmah(terrainM(eOuterM, z0M) - 0.65),
+          mToAmah(bedM[i + 1]! + h1), mToAmah(terrainM(eOuterM, z1M) - 0.65),
+          shBot,
+        );
+      }
+    }
+
+    // Recessed subterranean portal throats & stone headwall collars at north (300 m) and south (456 m) ends.
+    for (const [zEnd, dir, bedEndM] of [[zStartM, 1, bedM[0]!], [zEndM, -1, bedM[segCount]!]] as const) {
+      const zFace = mzToAmah(zEnd);
+      const zIn = mzToAmah(zEnd + dir * 0.40);
+      const zHeadOut = mzToAmah(zEnd - dir * 0.18);
+      const zMinT = Math.min(zFace, zIn);
+      const zMaxT = Math.max(zFace, zIn);
+      const zMinH = Math.min(zFace, zHeadOut);
+      const zMaxH = Math.max(zFace, zHeadOut);
+      const pFoot = mToAmah(bedEndM - 1.8);
+      // Dark interior shadow plug suggesting continuous subterranean continuation.
+      box(darkBedrock, inWest, inEast, mToAmah(bedEndM + 0.02), mToAmah(bedEndM + innerHeightM - 0.02), zMinT, zMaxT);
+      // Keyed limestone portal framing collar.
+      box(ironStone, mToAmah(outWestM - 0.55), outWest, pFoot, mToAmah(bedEndM + innerHeightM + 0.34), zMinH, zMaxH);
+      box(ironStone, outEast, mToAmah(outEastM + 0.55), pFoot, mToAmah(bedEndM + innerHeightM + 0.34), zMinH, zMaxH);
+      box(capstoneStone, mToAmah(outWestM - 0.65), mToAmah(outEastM + 0.65), mToAmah(bedEndM + innerHeightM - 0.02), mToAmah(bedEndM + innerHeightM + 0.38), zMinH, zMaxH);
+    }
+
+    // Adjacent elite First Temple courtyard house (uphill west of the cutaway) with U-shaped plastered side drain.
+    const [hx0M, hx1M, hz0M, hz1M] = houseBoundsM;
+    let hMaxM = -Infinity;
+    let hMinM = Infinity;
+    for (let x = hx0M; x <= hx1M; x += 0.5) {
+      for (let z = hz0M; z <= hz1M; z += 0.5) {
+        const y = terrainM(x, z);
+        hMaxM = Math.max(hMaxM, y);
+        hMinM = Math.min(hMinM, y);
+      }
+    }
+    const bedInletM = bedM[inletIdx]!;
+    const terraceM = Math.max(hMaxM + 0.35, bedInletM + 0.75);
+    const terrace = mToAmah(terraceM);
+    const hFoot = mToAmah(hMinM - 1.5);
+    const hx0 = mToAmah(hx0M);
+    const hx1 = mToAmah(hx1M);
+    const hz0 = mzToAmah(hz0M);
+    const hz1 = mzToAmah(hz1M);
+    const wingX1M = -88.2;
+    const wingX1 = mToAmah(wingX1M);
+    const wallT = mToAmah(0.45);
+    const wingTop = mToAmah(terraceM + 3.3);
+    const courtWallTop = mToAmah(terraceM + 1.75);
+    const copingTop = mToAmah(terraceM + 1.87);
+
+    // Deep masonry foundation podium sealed flush to terrace level (zero perimeter slot) & limestone courtyard paving.
+    box(ironStone, hx0, hx1, hFoot, terrace, hz0, hz1);
+    box(courtyardPave, wingX1, mToAmah(hx1M - 0.45), mToAmah(terraceM - 0.04), mToAmah(terraceM + 0.02), mzToAmah(hz0M + 0.45), mzToAmah(hz1M - 0.45));
+
+    // West covered two-room residential wing (x = -92.0..-88.2 m), seated tightly on terrace.
+    const wingWallBase = mToAmah(terraceM - 0.02);
+    box(ironStone, hx0, hx0 + wallT, wingWallBase, wingTop, hz0, hz1); // west outer wall
+    box(ironStone, hx0 + wallT, wingX1, wingWallBase, wingTop, hz0, hz0 + wallT); // north outer wall
+    box(ironStone, hx0 + wallT, wingX1, wingWallBase, wingTop, hz1 - wallT, hz1); // south outer wall
+    // Interior partition dividing the wing into two rooms.
+    box(ironStone, hx0 + wallT, wingX1 - wallT, wingWallBase, mToAmah(terraceM + 3.02), mzToAmah(388.8), mzToAmah(389.2));
+    // East wing facade facing the courtyard, with two framed doorways (384.6..386.0 & 391.4..392.8).
+    const doorSpans: readonly [number, number][] = [[384.6, 386.0], [391.4, 392.8]];
+    const doorTop = mToAmah(terraceM + 2.15);
+    let cursorZ = hz0M + 0.45;
+    for (const [d0M, d1M] of doorSpans) {
+      box(ironStone, wingX1 - wallT, wingX1, wingWallBase, wingTop, mzToAmah(cursorZ), mzToAmah(d0M));
+      box(timber, wingX1 - wallT - mToAmah(0.03), wingX1 + mToAmah(0.03), doorTop, mToAmah(terraceM + 2.38), mzToAmah(d0M - 0.08), mzToAmah(d1M + 0.08));
+      box(ironStone, wingX1 - wallT, wingX1, mToAmah(terraceM + 2.38), wingTop, mzToAmah(d0M), mzToAmah(d1M));
+      cursorZ = d1M;
+    }
+    box(ironStone, wingX1 - wallT, wingX1, wingWallBase, wingTop, mzToAmah(cursorZ), mzToAmah(hz1M - 0.45));
+
+    // Projecting Lebanon-cedar rafters, solid stone rafter-pocket backing, compacted-earth flat roof & low parapet coping.
+    box(ironStone, wingX1 - wallT, wingX1, mToAmah(terraceM + 3.02), mToAmah(terraceM + 3.28), hz0, hz1);
+    for (let zM = hz0M + 0.75; zM < hz1M - 0.55; zM += 1.05) {
+      box(timber, mToAmah(hx0M + 0.35), mToAmah(wingX1M + 0.30), mToAmah(terraceM + 3.02), mToAmah(terraceM + 3.24), mzToAmah(zM), mzToAmah(zM + 0.20));
+    }
+    const rX0 = mToAmah(hx0M + 0.45);
+    const rX1 = mToAmah(wingX1M + 0.15);
+    const rZ0 = mzToAmah(hz0M + 0.35);
+    const rZ1 = mzToAmah(hz1M - 0.35);
+    box(earthRoofMat, rX0, rX1, mToAmah(terraceM + 3.24), mToAmah(terraceM + 3.44), rZ0, rZ1);
+    const roofParT = mToAmah(0.32);
+    const roofParTop = mToAmah(terraceM + 3.86);
+    box(ironStone, rX0, rX1, mToAmah(terraceM + 3.44), roofParTop, rZ0, rZ0 + roofParT);
+    box(ironStone, rX0, rX1, mToAmah(terraceM + 3.44), roofParTop, rZ1 - roofParT, rZ1);
+    box(ironStone, rX0, rX0 + roofParT, mToAmah(terraceM + 3.44), roofParTop, rZ0 + roofParT, rZ1 - roofParT);
+    box(ironStone, rX1 - roofParT, rX1, mToAmah(terraceM + 3.44), roofParTop, rZ0 + roofParT, rZ1 - roofParT);
+
+    // Courtyard perimeter walls (north, south with separate pedestrian entrance, east with drain opening).
+    box(ironStone, wingX1, hx1, wingWallBase, courtWallTop, hz0, hz0 + wallT);
+    box(capstoneStone, wingX1, hx1 + mToAmah(0.05), courtWallTop, copingTop, hz0 - mToAmah(0.04), hz0 + wallT + mToAmah(0.04));
+
+    const [sd0M, sd1M] = southDoorXM;
+    const sd0 = mToAmah(sd0M);
+    const sd1 = mToAmah(sd1M);
+    box(ironStone, wingX1, sd0, wingWallBase, courtWallTop, hz1 - wallT, hz1);
+    box(ironStone, sd1, hx1, wingWallBase, courtWallTop, hz1 - wallT, hz1);
+    box(capstoneStone, wingX1, sd0, courtWallTop, copingTop, hz1 - wallT - mToAmah(0.04), hz1 + mToAmah(0.04));
+    box(capstoneStone, sd1, hx1 + mToAmah(0.05), courtWallTop, copingTop, hz1 - wallT - mToAmah(0.04), hz1 + mToAmah(0.04));
+    // Taller framed doorway jamb pilasters + 6 grounded exterior limestone entry steps with stepped cheek walls.
+    const jambTop = mToAmah(terraceM + 2.08);
+    box(capstoneStone, sd0 - mToAmah(0.18), sd0 + mToAmah(0.06), wingWallBase, jambTop, hz1 - wallT - mToAmah(0.06), hz1 + mToAmah(0.06));
+    box(capstoneStone, sd1 - mToAmah(0.06), sd1 + mToAmah(0.18), wingWallBase, jambTop, hz1 - wallT - mToAmah(0.06), hz1 + mToAmah(0.06));
+    const stepCount = 6;
+    const stepRunM = 0.42;
+    const stepEndZM = hz1M + stepCount * stepRunM;
+    const stepGroundM = Math.min(terrainM(sd0M, stepEndZM), terrainM(sd1M, stepEndZM));
+    const stepFoot = mToAmah(stepGroundM - 0.8);
+    const stepRiseM = Math.max(0.20, (terraceM - stepGroundM) / stepCount);
+    for (let s = 0; s < stepCount; s++) {
+      const sz0 = mzToAmah(hz1M + s * stepRunM);
+      const sz1 = mzToAmah(hz1M + (s + 1) * stepRunM);
+      const treadTopM = terraceM - (s + 0.65) * stepRiseM;
+      const treadTop = mToAmah(treadTopM);
+      const cheekTop = mToAmah(treadTopM + 0.50);
+      box(courtyardPave, sd0, sd1, stepFoot, treadTop, sz0, sz1);
+      box(ironStone, sd0 - mToAmah(0.22), sd0, stepFoot, cheekTop, sz0, sz1);
+      box(ironStone, sd1, sd1 + mToAmah(0.22), stepFoot, cheekTop, sz0, sz1);
+    }
+
+    // East courtyard wall split cleanly around the drainage opening (388.45..389.55 m) with lintel above.
+    const drainZ0 = mzToAmah(inletZ0M);
+    const drainZ1 = mzToAmah(inletZ1M);
+    box(ironStone, hx1 - wallT, hx1, wingWallBase, courtWallTop, hz0 + wallT, drainZ0);
+    box(ironStone, hx1 - wallT, hx1, wingWallBase, courtWallTop, drainZ1, hz1 - wallT);
+    box(ironStone, hx1 - wallT, hx1, mToAmah(terraceM + 0.55), courtWallTop, drainZ0, drainZ1);
+    box(capstoneStone, hx1 - wallT - mToAmah(0.04), hx1 + mToAmah(0.05), courtWallTop, copingTop, hz0 + wallT, hz1 - wallT);
+
+    // Recessed courtyard catch-basin feeding the downhill U-shaped plastered side gutter.
+    const basinX0 = mToAmah(-84.95);
+    const basinX1 = hx1 - wallT;
+    box(plasterMat, basinX0, hx1, mToAmah(terraceM - 0.14), mToAmah(terraceM + 0.025), mzToAmah(388.45), mzToAmah(389.55));
+    box(ironStone, basinX0 - mToAmah(0.14), basinX1, wingWallBase, mToAmah(terraceM + 0.24), mzToAmah(388.25), mzToAmah(388.45));
+    box(ironStone, basinX0 - mToAmah(0.14), basinX1, wingWallBase, mToAmah(terraceM + 0.24), mzToAmah(389.55), mzToAmah(389.75));
+    box(ironStone, basinX0 - mToAmah(0.14), basinX0, wingWallBase, mToAmah(terraceM + 0.24), mzToAmah(388.45), mzToAmah(389.55));
+    box(runoffWater, basinX0 + mToAmah(0.08), hx1, mToAmah(terraceM + 0.026), mToAmah(terraceM + 0.050), mzToAmah(388.62), mzToAmah(389.38));
+
+    // True U-shaped hollow plastered side gutter sloping downhill from x = -83.5 to -80.60 m.
+    const gutterY0M = terraceM + 0.025;
+    const gutterY1M = bedInletM + 0.14;
+    const gX0 = hx1;
+    const gX1 = inWest;
+    slopedBoxX(plasterMat, gX0, gX1, mzToAmah(388.62), mzToAmah(389.38), mToAmah(gutterY0M - 0.90), mToAmah(gutterY1M - 0.90), mToAmah(gutterY0M), mToAmah(gutterY1M));
+    slopedBoxX(ironStone, gX0, gX1, mzToAmah(388.40), mzToAmah(388.62), mToAmah(gutterY0M - 0.90), mToAmah(gutterY1M - 0.90), mToAmah(gutterY0M + 0.30), mToAmah(gutterY1M + 0.30));
+    slopedBoxX(ironStone, gX0, gX1, mzToAmah(389.38), mzToAmah(389.60), mToAmah(gutterY0M - 0.90), mToAmah(gutterY1M - 0.90), mToAmah(gutterY0M + 0.30), mToAmah(gutterY1M + 0.30));
+    slopedBoxX(runoffWater, gX0, gX1, mzToAmah(388.72), mzToAmah(389.28), mToAmah(gutterY0M + 0.008), mToAmah(gutterY1M + 0.008), mToAmah(gutterY0M + 0.048), mToAmah(gutterY1M + 0.048));
+
+    // 7 terracotta pithos storage jars (echoing Building 100 wine jars) aligned along the inner veranda, clear of doorways.
+    const profile = [[0, 0], [0.29, 0], [0.42, 0.28], [0.45, 0.69],
+      [0.31, 1.04], [0.18, 1.14], [0.18, 1.27], [0.23, 1.29],
+      [0.22, 1.36], [0.15, 1.36], [0.14, 1.24], [0, 1.17]];
+    const jarZsM = [383.4, 386.8, 387.8, 388.9, 390.0, 393.6, 394.7];
+    for (let i = 0; i < jarZsM.length; i++) {
+      add(
+        ceramic,
+        new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12)
+          .translate(mToAmah(-87.6 + (i % 2) * 0.45), terrace - 0.018, mzToAmah(jarZsM[i]!)),
+      );
+    }
+  }
+
+  const flush = (sourceId: string, target: THREE.Group = group, castShadow = false): void => {
+    for (const [mat, parts] of batches) {
+      const geometry = mergeGeometries(parts);
+      for (const part of parts) part.dispose();
+      if (!geometry) throw new Error('Could not batch First Temple archaeology geometry');
+      disposables.push(geometry);
+      const mesh = tagSource(new THREE.Mesh(geometry, mat), sourceId);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      target.add(mesh);
+    }
+    batches.clear();
+  };
+  flush(SOURCE_ID, group, true);
+
+  // First Temple Givati dry rock-cut defensive moat sunken directly into the carved terrain ridge.
+  // Spans x ∈ [-59.5, 58.0] m from the Solomonic western blocking curtain wall straight to HaMillo's
+  // deepened western podium, with flush bedrock rim collars, northern acropolis parapet, western
+  // Tyropoeon rock-cut chute, and an Iron Age guarded cedar-timber trestle crossing.
+  const moatGroup = new THREE.Group();
+  moatGroup.name = 'givatiFirstTempleMoat';
+  tagSource(moatGroup, MOAT_SOURCE_ID);
+  group.add(moatGroup);
 
   const moatX0M = -59.5;
   const moatX1M = 58.0;

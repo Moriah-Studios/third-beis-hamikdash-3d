@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../builders/firstTempleArchaeology';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
@@ -1292,6 +1293,39 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions): Solid[] {
     drum(sea[0], sea[2], 6.1, 0, 8.4),
     ...[-28, 28].flatMap((z) => [-100, -85, -70, -55, -40].map((x) => body(x - 2.4, x + 2.4, z - 2.5, z + 2.5, 0, 4))),
     ...[[-20.5, -7.5], [7.5, 20.5]].flatMap(([a, b]) => [slope('x', 16.3, 18.1, 0, 1.53, a!, b!), slab(18.1, 21.8, a!, b!, 1.53)]),
+    ...(() => {
+      const { xCenterM, zStartM, zEndM, cutStartM, cutEndM, houseBoundsM, southDoorXM, innerHalfWidthM, wallThickM } = FIRST_TEMPLE_GIVATI_CHANNEL;
+      const wallBoxM = (x0: number, x1: number, z0: number, z1: number, padUp = 5.5): Solid => {
+        const yMin = Math.min(
+          terrainHeightAt(x0, z0), terrainHeightAt(x1, z0),
+          terrainHeightAt(x0, z1), terrainHeightAt(x1, z1),
+        ) - 4;
+        const yMax = Math.max(
+          terrainHeightAt(x0, z0), terrainHeightAt(x1, z0),
+          terrainHeightAt(x0, z1), terrainHeightAt(x1, z1),
+        ) + padUp;
+        return { x: [x0 / AMAH, x1 / AMAH], z: [z0 / AMAH, z1 / AMAH], base: yMin / AMAH, top: () => yMax / AMAH, noFloor: true };
+      };
+      const outW = xCenterM - innerHalfWidthM - wallThickM;
+      const inW = xCenterM - innerHalfWidthM;
+      const inE = xCenterM + innerHalfWidthM;
+      const outE = xCenterM + innerHalfWidthM + wallThickM;
+      const [hx0, hx1, hz0, hz1] = houseBoundsM;
+      const [sd0, sd1] = southDoorXM;
+      return [
+        // Channel 4473 covered north & south spans + cutaway side walls (noFloor keeps camera off tops).
+        wallBoxM(outW, outE, zStartM, cutStartM, 3.0),
+        wallBoxM(outW, outE, cutEndM, zEndM, 3.0),
+        wallBoxM(outW, inW, cutStartM, cutEndM, 2.5),
+        wallBoxM(inE, outE, cutStartM, cutEndM, 2.5),
+        // Elite courtyard house (west residential wing + perimeter walls with open south doorway).
+        wallBoxM(hx0, -88.2, hz0, hz1, 5.5),
+        wallBoxM(-88.2, hx1, hz0, hz0 + 0.45, 3.0),
+        wallBoxM(hx1 - 0.45, hx1, hz0 + 0.45, hz1 - 0.45, 3.0),
+        wallBoxM(-88.2, sd0, hz1 - 0.45, hz1, 3.0),
+        wallBoxM(sd1, hx1, hz1 - 0.45, hz1, 3.0),
+      ];
+    })(),
   ];
 }
 

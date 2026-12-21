@@ -306,7 +306,7 @@ export const YI_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_rishon_givati_moat_title: 'שוץ־גרוב ביי גבעתי',
   pin_rishon_givati_moat_note: 'אַ פעלז־גרוב פון בית ראשון וואָס טיילט אָפּ דעם וועג צום עופל פון דער עיר דוד באַרג־שפּיץ.',
   pin_rishon_givati_channel_title: 'וואַסער־קאַנאַל ביי גבעתי',
-  pin_rishon_givati_channel_note: 'אַ קאַלך־באַדעקטער קעניגליכער וואַסער־קאַנאַל אויפן מערב־אַראָפּגאַנג צפון פון עיר דוד.',
+  pin_rishon_givati_channel_note: 'אַ שטיינערנער מלוכה׳שער וואַסער־קאַנאַל פון בית ראשון (קאַנאַל 4473) מיט אויסגעפּלאַסטערטע זייטיגע אָפּלויפן וואָס גייט אַראָפּ אינעם טירופיאון טאָל מערב פון עיר דוד.',
   pin_rishon_ketef_hinnom_title: 'ריכטונג פון כתף הינום',
   pin_rishon_ketef_hinnom_note: 'דרום־מערב אַריבער גיא בן הינום: זילבערנע זעטלעך פון בית ראשון מיט ברכת כהנים.',
   // Pins — Bayis Sheni (Ezra)
