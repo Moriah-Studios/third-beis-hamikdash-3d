@@ -1418,16 +1418,19 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
           ], detail.robe);
         }
       }
-      // Dangling pure white wool tzitzis strings at both sides (extra-long & prominent for Brisk & Chazon Ish!).
-      if ((!isKapote || isYerushalmi) && tier !== 'tiny') {
-        m.take(SHIRT_WHITE);
+      // Dangling wool tzitzis with canonical Techeiles (#234CA4) ptil cord on all modern male styles
+      if (tier !== 'tiny') {
+        const TECHEILES = linear(0x142a5c);
         const extraLong = isFrock;
-        const tzTop = isShirtOnly ? 1.85 : isFrock ? (modern === 'brisk' ? 1.02 : 1.12) : isYerushalmi ? 0.90 : 1.52;
+        const tzTop = isShirtOnly ? 1.85 : isFrock ? (modern === 'brisk' ? 1.02 : 1.12) : isYerushalmi ? 0.90 : isKapote ? 1.02 : 1.52;
         const tzBot = tzTop - (extraLong ? 0.52 : 0.36);
-        const dzs = extraLong && !isFar(tier) ? [-0.03, 0.04] : [0.02];
+        const dzs = extraLong && !isFar(tier) ? [-0.03, 0.01, 0.05] : [0.0, 0.038];
         for (const s of [-1, 1]) {
-          for (const dz of dzs) {
-            m.limb([v3(s * (extraLong ? 0.37 : 0.34), tzTop, dz), v3(s * (extraLong ? 0.39 : 0.36), tzBot, dz + 0.02)], [0.015, 0.019], 3, SHIRT_WHITE, true);
+          for (let k = 0; k < dzs.length; k++) {
+            const dz = dzs[k]!;
+            const col = k === 0 ? TECHEILES : SHIRT_WHITE;
+            m.take(col);
+            m.limb([v3(s * (extraLong ? 0.37 : 0.34), tzTop, dz), v3(s * (extraLong ? 0.39 : 0.36), tzBot, dz + 0.02)], [0.015, 0.019], 3, col, true);
           }
         }
       }

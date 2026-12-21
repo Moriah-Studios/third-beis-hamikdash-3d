@@ -10572,7 +10572,7 @@ async function checkPass78(vite) {
   const hfSrc = read('src/builders/humanFigures.ts');
   assert.ok(
     /dress === 'civilian_mishkan'\s*\?\s*LINEN_WARM/.test(hfSrc)
-      && hfSrc.includes("const stripeRgb = isSage || dress === 'civilian_sheni' || dress === 'civilian_mishkan' ? TECHEILES : ARGAMAN;"),
+      && hfSrc.includes('const stripeRgb = TECHEILES;'),
     'humanFigures.ts civilian_mishkan must use LINEN_WARM tallit with TECHEILES stripe',
   );
   console.log('  PASS  humanFigures.ts civilian_mishkan LINEN_WARM + TECHEILES stripe');

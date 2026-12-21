@@ -189,6 +189,9 @@ interface PoolSlot {
   blinkMorphIndex?: number;
   smileMorphIndex?: number;
   talkMorphIndex?: number;
+  browMorphIndex?: number;
+  tallisMesh?: THREE.SkinnedMesh;
+  tallisMantleMesh?: THREE.SkinnedMesh;
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
   socketHandR?: THREE.Object3D;
@@ -1035,22 +1038,27 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return new THREE.Mesh(g, m);
   };
 
-  /** Open V-spread Sefer cradled cleanly across both seated hands (FrontSide, TB_NO_POINT_LIGHTS). */
+  /** Open bound folio Sefer (Bayis Shlishi) resting flush atop both supinated seated palms (FrontSide, TB_NO_POINT_LIGHTS). */
   const getSeferProp = (): THREE.Group => {
     let coverG = propGeoms.get('sefer-cover');
     if (!coverG) {
-      coverG = new THREE.BoxGeometry(0.118, 0.010, 0.165);
+      coverG = new THREE.BoxGeometry(0.145, 0.009, 0.185);
       propGeoms.set('sefer-cover', coverG);
     }
     let spineG = propGeoms.get('sefer-spine');
     if (!spineG) {
-      spineG = new THREE.BoxGeometry(0.022, 0.014, 0.166);
+      spineG = new THREE.BoxGeometry(0.022, 0.013, 0.187);
       propGeoms.set('sefer-spine', spineG);
     }
     let pageG = propGeoms.get('sefer-page');
     if (!pageG) {
-      pageG = new THREE.BoxGeometry(0.108, 0.016, 0.150);
+      pageG = new THREE.BoxGeometry(0.135, 0.015, 0.172);
       propGeoms.set('sefer-page', pageG);
+    }
+    let inkG = propGeoms.get('sefer-ink');
+    if (!inkG) {
+      inkG = new THREE.BoxGeometry(0.105, 0.002, 0.135);
+      propGeoms.set('sefer-ink', inkG);
     }
     let coverM = propMats.get('sefer-cover');
     if (!coverM) {
@@ -1064,22 +1072,102 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       pageM.defines = { ...pageM.defines, TB_NO_POINT_LIGHTS: '' };
       propMats.set('sefer-page', pageM);
     }
+    let inkM = propMats.get('sefer-ink');
+    if (!inkM) {
+      inkM = new THREE.MeshStandardMaterial({ name: 'hero-sefer-ink', color: 0xc9bda0, roughness: 0.95, metalness: 0, side: THREE.FrontSide });
+      inkM.defines = { ...inkM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('sefer-ink', inkM);
+    }
     const grp = new THREE.Group();
     grp.name = 'hero-open-sefer';
     grp.add(new THREE.Mesh(spineG, coverM));
     for (const side of [-1, 1]) {
       const wing = new THREE.Group();
       const board = new THREE.Mesh(coverG, coverM);
-      board.position.set(side * 0.062, 0.002, 0);
+      board.position.set(side * 0.075, 0.002, 0);
       const leaf = new THREE.Mesh(pageG, pageM);
-      leaf.position.set(side * 0.058, 0.013, 0);
-      wing.add(board, leaf);
+      leaf.position.set(side * 0.071, 0.013, 0);
+      const ink = new THREE.Mesh(inkG, inkM);
+      ink.position.set(side * 0.071, 0.0215, 0);
+      wing.add(board, leaf, ink);
       wing.rotation.z = side * 0.14;
       grp.add(wing);
     }
-    // `socket_hand_r` sits at palm in upright counter-rotated space; offset inward to center open Sefer across both hands.
-    grp.position.set(0.16, 0.02, 0.05);
-    grp.rotation.set(0.32, 0, 0);
+    // `socket_hand_r` sits directly at right palm (j.hnd3R); +0.150 centers folio resting atop both upward-facing palms.
+    grp.position.set(0.150, 0.020, 0.016);
+    grp.rotation.set(0.58, 0, 0);
+    return grp;
+  };
+
+  /** Authentic unrolled horizontal parchment scroll on wooden Atzei Chaim rollers for Bayis Sheni & earlier eras (Bava Basra 13b–14a). */
+  const getScrollProp = (): THREE.Group => {
+    let rodG = propGeoms.get('scroll-rod');
+    if (!rodG) {
+      rodG = new THREE.CylinderGeometry(0.009, 0.009, 0.245, 8);
+      rodG.rotateX(Math.PI / 2);
+      propGeoms.set('scroll-rod', rodG);
+    }
+    let flangeG = propGeoms.get('scroll-flange');
+    if (!flangeG) {
+      flangeG = new THREE.CylinderGeometry(0.017, 0.017, 0.010, 8);
+      flangeG.rotateX(Math.PI / 2);
+      propGeoms.set('scroll-flange', flangeG);
+    }
+    let rollG = propGeoms.get('scroll-roll');
+    if (!rollG) {
+      rollG = new THREE.CylinderGeometry(0.018, 0.018, 0.180, 10);
+      rollG.rotateX(Math.PI / 2);
+      propGeoms.set('scroll-roll', rollG);
+    }
+    let sheetG = propGeoms.get('scroll-sheet');
+    if (!sheetG) {
+      sheetG = new THREE.BoxGeometry(0.268, 0.004, 0.174);
+      propGeoms.set('scroll-sheet', sheetG);
+    }
+    let inkG = propGeoms.get('scroll-ink');
+    if (!inkG) {
+      inkG = new THREE.BoxGeometry(0.098, 0.002, 0.136);
+      propGeoms.set('scroll-ink', inkG);
+    }
+    let woodM = propMats.get('scroll-wood');
+    if (!woodM) {
+      woodM = new THREE.MeshStandardMaterial({ name: 'hero-scroll-wood', color: 0x6b4423, roughness: 0.78, metalness: 0, side: THREE.FrontSide });
+      woodM.defines = { ...woodM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('scroll-wood', woodM);
+    }
+    let klafM = propMats.get('scroll-klaf');
+    if (!klafM) {
+      klafM = new THREE.MeshStandardMaterial({ name: 'hero-scroll-klaf', color: 0xe8dcc0, roughness: 0.90, metalness: 0, side: THREE.FrontSide });
+      klafM.defines = { ...klafM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('scroll-klaf', klafM);
+    }
+    let inkM = propMats.get('scroll-ink');
+    if (!inkM) {
+      inkM = new THREE.MeshStandardMaterial({ name: 'hero-scroll-ink', color: 0xc8ba9c, roughness: 0.95, metalness: 0, side: THREE.FrontSide });
+      inkM.defines = { ...inkM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('scroll-ink', inkM);
+    }
+    const grp = new THREE.Group();
+    grp.name = 'hero-open-scroll';
+    for (const side of [-1, 1]) {
+      const rod = new THREE.Mesh(rodG, woodM);
+      rod.position.set(side * 0.138, 0.006, 0);
+      const roll = new THREE.Mesh(rollG, klafM);
+      roll.position.set(side * 0.138, 0.006, 0);
+      const fTop = new THREE.Mesh(flangeG, woodM);
+      fTop.position.set(side * 0.138, 0.006, -0.095);
+      const fBot = new THREE.Mesh(flangeG, woodM);
+      fBot.position.set(side * 0.138, 0.006, 0.095);
+      grp.add(rod, roll, fTop, fBot);
+      const ink = new THREE.Mesh(inkG, inkM);
+      ink.position.set(side * 0.060, 0.0145, 0);
+      grp.add(ink);
+    }
+    const sheet = new THREE.Mesh(sheetG, klafM);
+    sheet.position.set(0, 0.012, 0);
+    grp.add(sheet);
+    grp.position.set(0.150, 0.024, 0.018);
+    grp.rotation.set(0.58, 0, 0);
     return grp;
   };
 
@@ -1129,7 +1217,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           slot.blinkMorphIndex = dict ? dict.blink : 0;
           slot.smileMorphIndex = dict?.smile;
           slot.talkMorphIndex = dict?.talk;
+          slot.browMorphIndex = dict?.brow;
         }
+        if (node.name === 'tallis_tzitzis') slot.tallisMesh = node;
+        if (node.name === 'tallis_mantle') slot.tallisMantleMesh = node;
         const mat = node.material;
         if (mat instanceof THREE.MeshStandardMaterial) {
           const cloned = mat.clone();
@@ -1158,6 +1249,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           } else if (mat.name === 'scalp_hair_mat') {
             slot.scalpHairMat = cloned;
             attachHeroHairAniso(cloned);
+          } else if (mat.name === 'tallis_mat') {
+            attachHeroClothSheen(cloned, 0xf2eee4, 0.22);
+          } else if (mat.name === 'tallis_mantle_mat') {
+            attachHeroClothSheen(cloned, 0xf2eee4, 0.24);
           }
         }
       }
@@ -1278,11 +1373,17 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           const lift = Math.max(0, 0.024 - Math.max(slot.trimMat.color.r, slot.trimMat.color.g, slot.trimMat.color.b));
           if (lift > 0) slot.trimMat.color.setRGB(slot.trimMat.color.r + lift, slot.trimMat.color.g + lift, slot.trimMat.color.b + lift * 1.12);
         }
+      } else if (modern && !p.isSacred && (slot.archetype === 'human_seated_sculpt' || slot.archetype === 'human_grounded_sculpt')) {
+        linearColor(p.dye, slot.trimMat.color).multiplyScalar(0.82);
+        const lift = Math.max(0, 0.022 - Math.max(slot.trimMat.color.r, slot.trimMat.color.g, slot.trimMat.color.b));
+        if (lift > 0) slot.trimMat.color.setRGB(slot.trimMat.color.r + lift, slot.trimMat.color.g + lift, slot.trimMat.color.b + lift * 1.12);
       } else {
         linearColor(p.altColor, slot.trimMat.color);
       }
     }
     if (slot.shirtMat) slot.shirtMat.color.setHex(0xf6f4ee);
+    if (slot.tallisMesh) slot.tallisMesh.visible = !p.isWoman;
+    if (slot.tallisMantleMesh) slot.tallisMantleMesh.visible = !p.isWoman && (!modern || p.isSacred);
 
     // Headwear socket
     const hwKey = headwearKeyFor(p);
@@ -1340,9 +1441,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       );
     }
 
-    // Staff strictly for Ish Har HaBayis (Middos 1:2); open Sefer for seated Sanhedrin/Torah learners
+    // Staff strictly for Ish Har HaBayis (Middos 1:2); era-aware open Sefer (Bayis Shlishi) vs horizontal scroll (Bayis Sheni & earlier)
     const isSeatedHero = p.kind === 'seated' || p.kind === 'sacredSeated';
-    const pKey = p.personaId === 'ish_har_habayis' ? 'staff' : (isSeatedHero ? 'sefer' : 'none');
+    const pKey = p.personaId === 'ish_har_habayis'
+      ? 'staff'
+      : (isSeatedHero ? (modern ? 'sefer' : 'scroll') : 'none');
     if (slot.socketHandR && slot.propKey !== pKey) {
       if (slot.propMesh) { slot.propMesh.removeFromParent(); slot.propMesh = null; }
       if (pKey === 'staff') {
@@ -1353,6 +1456,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         const sf = getSeferProp();
         slot.socketHandR.add(sf);
         slot.propMesh = sf;
+      } else if (pKey === 'scroll') {
+        const sc = getScrollProp();
+        slot.socketHandR.add(sc);
+        slot.propMesh = sc;
       }
       slot.propKey = pKey;
     }
@@ -1517,8 +1624,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const weightShift = go < 0.05 && !isLowPosture ? Math.sin(elapsedTime * 0.38 + seed * TAU) * 0.016 : 0;
     // Dignified subtle shuckling / learning sway for seated scholars & cross-legged courtyard learners
     const learnSway = isLowPosture ? Math.sin(elapsedTime * (1.1 + seed * 0.4) + seed * TAU) * 0.045 : 0;
-    const talkWave = Math.sin(elapsedTime * (2.1 + seed * 0.6) + seed * 13.7);
-    const talkWave2 = Math.sin(elapsedTime * (1.5 + seed * 0.5) + seed * 5.2);
+    const seferLift = 0.022 * Math.sin(elapsedTime * (1.2 + seed * 0.35) + seed * 5.2);
 
     setBoneDelta('pelvis', pelvis, 0, hipYaw, hipRoll + weightShift);
     setBoneDelta('spine', spine, (pose.lean + p.stoop) * 0.55 + learnSway * 0.65, -hipYaw * 0.48, pose.side * 0.6 - weightShift * 0.6);
@@ -1534,11 +1640,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('shinR', shinR, 0, 0, 0);
       setBoneDelta('footL', footL, 0, 0, 0);
       setBoneDelta('footR', footR, 0, 0, 0);
-      const debate = 0.5 + 0.5 * Math.sin(elapsedTime * 0.45 + seed * 9.1);
-      setBoneDelta('armL', armL, -0.05 - 0.07 * debate * Math.max(0, talkWave), -0.04, 0.03);
-      setBoneDelta('armR', armR, -0.02 + 0.015 * talkWave2, 0.02, 0);
-      setBoneDelta('forearmL', forearmL, -0.04 - 0.09 * debate * Math.max(0, talkWave), 0.06 * debate * talkWave2, 0);
-      setBoneDelta('forearmR', forearmR, -0.02 + 0.02 * talkWave2, 0, 0);
+      setBoneDelta('armL', armL, -0.01 + seferLift, 0, 0);
+      setBoneDelta('armR', armR, -0.01 + seferLift, 0, 0);
+      setBoneDelta('forearmL', forearmL, -0.01 + seferLift * 0.8, 0, 0);
+      setBoneDelta('forearmR', forearmR, -0.01 + seferLift * 0.8, 0, 0);
     } else if (isGroundedHero) {
       // Cross-legged legs & hands stay serene and grounded at rest
       setBoneDelta('legL', legL, 0, 0, 0);
@@ -1634,6 +1739,15 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         const syllable = Math.max(0, Math.sin(elapsedTime * (5.2 + seed * 1.4) + seed * 11.7));
         const talkVal = isSpeaker ? Math.min(0.48, 0.48 * talkGate * (0.25 + 0.75 * syllable)) : 0;
         infl[slot.talkMorphIndex] = Math.max(0, Math.min(1, talkVal));
+      }
+      if (slot.browMorphIndex !== undefined && slot.browMorphIndex >= 0 && slot.browMorphIndex < infl.length) {
+        const isThinker = isSeatedHero || isGroundedHero || p.personaId === 'portico_questioner';
+        const browVal = p.personaId === 'hakafah_mourner'
+          ? 0.36
+          : isThinker
+            ? 0.14 + 0.28 * Math.max(0, Math.sin(elapsedTime * 0.55 + seed * 8.3))
+            : 0;
+        infl[slot.browMorphIndex] = Math.max(0, Math.min(1, browVal));
       }
     }
   };
