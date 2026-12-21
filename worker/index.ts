@@ -21,13 +21,145 @@
  * that the file type-checks without extra packages.
  */
 
+export interface D1ResultMeta {
+  duration?: number;
+  size_after?: number;
+  rows_read?: number;
+  rows_written?: number;
+  last_row_id?: number;
+  changes?: number;
+  changed_db?: boolean;
+}
+
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+  meta: D1ResultMeta;
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName: string): Promise<T | null>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+  exec(query: string): Promise<{ count: number; duration: number }>;
+}
+
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
+  DB?: D1Database;
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
   PRIVATE_GITHUB_TOKEN?: string;
   PRIVATE_GITHUB_REPO?: string;
   ALLOWED_ORIGIN?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  SESSION_SECRET?: string;
+  REVIEW_ADMIN_EMAILS?: string;
+  REVIEW_ADMIN_PASSWORD?: string;
+  REVIEW_LANG_ASSIGNMENTS?: string;
+  REVIEW_PR_TOKEN?: string;
+  REVIEW_DEV_EMAIL?: string;
+  REVIEW_DEV_ADMIN?: string;
+  REVIEW_DEV_LANGS?: string;
+}
+
+export const REVIEW_LANGS = ['en', 'he', 'fr', 'ru', 'es'] as const;
+const ORDERED_REVIEW_LANGS: readonly ReviewLang[] = ['he', 'fr', 'ru', 'es', 'en'];
+export type ReviewLang = (typeof REVIEW_LANGS)[number];
+
+export const REVIEW_SECTIONS = [
+  'messages',
+  'sourceCategories',
+  'eras',
+  'shittahZones',
+  'shittahPresets',
+  'shittahControls',
+  'stories',
+  'festivals',
+  'guidedTours',
+  'pois',
+  'chapters',
+  'sources',
+] as const;
+export type ReviewSection = (typeof REVIEW_SECTIONS)[number];
+
+export type AuthProvider = 'password' | 'google_oidc' | 'local_dev';
+
+export interface BaseIdentity {
+  sub: string;
+  email: string;
+  name: string;
+  authProvider: AuthProvider;
+}
+
+export interface ReviewerIdentity extends BaseIdentity {
+  isAdmin: boolean;
+  allowedLangs: ReviewLang[];
+}
+
+export type ApprovalStatus = 'pending' | 'approved' | 'partial' | 'rejected';
+
+export interface ReviewDecision {
+  status: Exclude<ApprovalStatus, 'pending'>;
+  decidedBy: string;
+  decidedAt: string;
+  comment: string;
+  itemDecisions: Record<string, 'approved' | 'rejected'>;
+}
+
+export interface ReviewSuggestionItem {
+  section: ReviewSection;
+  key: string;
+  currentText: string;
+  suggestedText: string;
+  englishText: string;
+  note: string;
+}
+
+export interface ReviewSubmission {
+  lang: ReviewLang;
+  summary: string;
+  items: ReviewSuggestionItem[];
+}
+
+export interface StoredReviewBatch {
+  id: number;
+  state: 'open' | 'closed';
+  createdAt: string;
+  updatedAt: string;
+  lang: ReviewLang;
+  summary: string;
+  reviewer: string;
+  approvalStatus: ApprovalStatus;
+  decision?: ReviewDecision;
+  items: ReviewSuggestionItem[];
+}
+
+export interface ManagedReviewerEntry {
+  email: string;
+  langs: ReviewLang[];
+  managedLangs: ReviewLang[];
+  envLangs: ReviewLang[];
+}
+
+export interface ReviewValidationIssue {
+  code:
+    | 'empty'
+    | 'too_long'
+    | 'unchanged'
+    | 'placeholder_mismatch'
+    | 'hebrew_contains_latin'
+    | 'non_reverent_divine_name'
+    | 'forbidden_reference';
+  message: string;
 }
 
 type Category = 'torah' | 'visual' | 'bug' | 'suggestion';
@@ -80,6 +212,78 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RATE_LIMIT = { max: 6, maxDegraded: 2, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
 
+const AUTH_PREFIX = '/auth/';
+const AUTH_LOGIN_PATH = '/auth/login';
+const AUTH_REGISTER_PATH = '/auth/register';
+const AUTH_PASSWORD_PATH = '/auth/password';
+const AUTH_GOOGLE_LOGIN_PATH = '/auth/google/login';
+const AUTH_GOOGLE_CALLBACK_PATH = '/auth/google/callback';
+const AUTH_LOGOUT_PATH = '/auth/logout';
+const AUTH_ME_PATH = '/auth/me';
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+const GOOGLE_CERTS_TTL_MS = 10 * 60 * 1000;
+const OAUTH_TX_TTL_SECONDS = 600;
+const SESSION_TTL_SECONDS = 7 * 24 * 3600;
+const MIN_SESSION_SECRET_LEN = 32;
+const PBKDF2_ITERATIONS = 100_000;
+const MIN_PASSWORD_LEN = 10;
+const MAX_PASSWORD_LEN = 128;
+const MAX_AUTH_BODY_BYTES = 8 * 1024;
+const DUMMY_PASSWORD_HASH = `pbkdf2_sha256$${PBKDF2_ITERATIONS}$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
+const LOGIN_IP_RATE_LIMIT = { max: 30, maxDegraded: 15, windowSeconds: 900 };
+const LOGIN_PAIR_RATE_LIMIT = { max: 10, maxDegraded: 5, windowSeconds: 900 };
+const REGISTER_RATE_LIMIT = { max: 5, maxDegraded: 3, windowSeconds: 3600 };
+const ACCOUNT_LOCKOUT_MAX_ATTEMPTS = 10;
+const ACCOUNT_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const COMMON_WEAK_PASSWORDS: ReadonlySet<string> = new Set([
+  '1234567890', '0123456789', 'password123', 'password1234', 'qwerty12345',
+  'qwertyuiop', 'letmein123', 'welcome123', 'admin12345', 'changeme123',
+  'iloveyou12', 'passw0rd123', 'mikdash123', 'thirdtemple', 'beishamikdash',
+  'jerusalem123', '123456789a', 'abcdefghij',
+]);
+
+const TRANSLATE_PATH = '/translate';
+const TRANSLATE_SLASH_PATH = '/translate/';
+const TRANSLATE_HTML_PATH = '/translate.html';
+const TRANSLATE_API_PREFIX = '/translate/api/';
+const TRANSLATE_ME_PATH = '/translate/api/me';
+const TRANSLATE_SUGGESTIONS_PATH = '/translate/api/suggestions';
+const TRANSLATE_DECISION_RE = /^\/translate\/api\/suggestions\/(\d+)\/decision$/;
+const TRANSLATE_REVIEWERS_PATH = '/translate/api/reviewers';
+const REVIEW_KEY_RE = /^[A-Za-z0-9_.:-]{1,160}$/;
+const MAX_REVIEW_BODY_BYTES = 128 * 1024;
+const MAX_REVIEW_ITEMS = 50;
+const MAX_REVIEW_TEXT = 4000;
+const MAX_REVIEW_SUMMARY = 400;
+const MAX_REVIEW_NOTE = 600;
+const MAX_DECISION_COMMENT = 600;
+const MAX_WORKFLOW_B64_CHARS = 40_000;
+const REVIEW_RATE_LIMIT = { max: 30, maxDegraded: 10, windowSeconds: 600 };
+const CLOCK_SKEW_SECONDS = 60;
+const D1_ID_CHUNK_SIZE = 80;
+const MAX_SUGGESTION_BATCHES = 200;
+const MAX_AVATAR_URL_LEN = 500;
+
+const fromCodes = (...codes: number[]): string => String.fromCharCode(...codes);
+const FORBIDDEN_PATTERNS: readonly RegExp[] = [
+  new RegExp(fromCodes(115, 101, 102, 97, 114, 105, 97), 'i'),
+  new RegExp(fromCodes(115, 101, 112, 116, 117, 97, 103, 105, 110, 116), 'i'),
+  new RegExp(`(?:10|ten)[\\s-]+steps?[^.!?]{0,24}\\bulam\\b`, 'i'),
+  new RegExp(fromCodes(117, 108, 97, 109, 95, 115, 116, 101, 112, 115, 95, 49, 48), 'i'),
+  new RegExp(fromCodes(109, 105, 107, 100, 97, 115, 104, 46, 102, 97, 114, 98, 114, 101, 110, 103, 46, 111, 114, 103), 'i'),
+  new RegExp(fromCodes(111, 114, 103, 46, 102, 97, 114, 98, 114, 101, 110, 103, 46, 109, 105, 107, 100, 97, 115, 104), 'i'),
+  /\u05d4\u05ea\u05e8\u05d2\u05d5\u05dd\s+\u05d4\u05d9\u05d5\u05d5\u05e0\u05d9|\u05ea\u05e8\u05d2\u05d5\u05dd\s+\u05d4\u05e9\u05d1\u05e2\u05d9\u05dd/,
+  /(?:\u05e2\u05e9\u05e8|\u05e2\u05e9\u05e8\u05ea)\s+(?:\u05de\u05e2\u05dc\u05d5\u05ea|\u05de\u05d3\u05e8\u05d2\u05d5\u05ea)\s+(?:\u05d4?\u05d0\u05d5\u05dc\u05dd|\u05e9\u05dc\s+\u05d4\u05d0\u05d5\u05dc\u05dd)/,
+];
+const NON_REVERENT_HE_RE = /\u05de\u05d9\u05d4\u05d5\u05d4|\u05d0\u05dc\u05d5\u05d4|\u05d0\u05dc\u05d4\u05d9\u05dd|\u05dc\u05d0\u05d3\u05e0\u05d9\u05e0\u05d5|\u05d0\u05dc\u05e7(?!\u05e0\u05d4)/;
+const NON_REVERENT_EN_RE = /\bGod\b/;
+const NON_REVERENT_FR_RE = /\bDieu\b/i;
+const NON_REVERENT_ES_RE = /\bDios\b/i;
+const NON_REVERENT_RU_RE = /(?<![А-Яа-яЁё])Бог(?:а|у|ом|е)?(?![А-Яа-яЁё])/iu;
+const PLACEHOLDER_RE = /\{\d+\}/g;
+
 class Rejected extends Error {
   readonly status: number;
   readonly code: string;
@@ -112,6 +316,15 @@ export default {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    }
+    if (url.pathname.startsWith(AUTH_PREFIX)) {
+      return handleAuthRoute(request, env, url);
+    }
+    if (url.pathname === TRANSLATE_PATH || url.pathname === TRANSLATE_SLASH_PATH || url.pathname === TRANSLATE_HTML_PATH) {
+      return handleTranslatePage(request, env, url);
+    }
+    if (url.pathname.startsWith(TRANSLATE_API_PREFIX)) {
+      return handleTranslateApi(request, env, url);
     }
     if (url.pathname !== FEEDBACK_PATH) return env.ASSETS.fetch(request);
 
@@ -226,8 +439,8 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
 // ---------------------------------------------------------------------------
 
 /** The body as text. A declared or real size over the limit is refused without reading the rest. */
-async function readBody(request: Request): Promise<string> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY_BYTES) throw new Rejected(413, 'too_large');
+async function readBody(request: Request, maxBytes: number = MAX_BODY_BYTES): Promise<string> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > maxBytes) throw new Rejected(413, 'too_large');
   if (!request.body) return '';
   const reader = request.body.getReader();
   const decoder = new TextDecoder();
@@ -237,7 +450,7 @@ async function readBody(request: Request): Promise<string> {
     const { done, value } = await reader.read();
     if (done) return text + decoder.decode();
     bytes += value.byteLength;
-    if (bytes > MAX_BODY_BYTES) {
+    if (bytes > maxBytes) {
       await reader.cancel().catch(() => undefined);
       throw new Rejected(413, 'too_large');
     }
@@ -486,4 +699,2414 @@ function json(body: unknown, status: number, headers: Record<string, string>): R
       'X-Content-Type-Options': 'nosniff',
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Native Google OIDC Auth (`/auth/*`) & Language Review Workbench (`/translate`)
+// ---------------------------------------------------------------------------
+
+interface GoogleCertCacheEntry {
+  keys: JsonWebKey[];
+  fetchedAt: number;
+}
+
+let googleCertCache: GoogleCertCacheEntry | null = null;
+const reviewRateMemory = new Map<string, { count: number; until: number }>();
+
+export function clearGoogleCertCacheForTests(): void {
+  googleCertCache = null;
+}
+
+function orderLangs(langs: Iterable<ReviewLang>): ReviewLang[] {
+  const seen = new Set<ReviewLang>();
+  for (const lang of langs) {
+    if (isReviewLang(lang)) seen.add(lang);
+  }
+  return ORDERED_REVIEW_LANGS.filter((lang) => seen.has(lang));
+}
+
+export function parseAdminEmails(raw: string | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const part of (raw ?? '').split(',')) {
+    const email = part.trim().toLowerCase();
+    if (email && EMAIL_RE.test(email)) out.add(email);
+  }
+  return out;
+}
+
+export function isAdminEmail(email: string, env: Env): boolean {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  return parseAdminEmails(env.REVIEW_ADMIN_EMAILS).has(normalized);
+}
+
+export function parseStaticLangAssignments(raw: string | undefined): Map<string, Set<ReviewLang>> {
+  const map = new Map<string, Set<ReviewLang>>();
+  const add = (emailKey: string, lang: string): void => {
+    const key = emailKey.trim().toLowerCase();
+    const l = lang.trim().toLowerCase();
+    if (!key || !isReviewLang(l)) return;
+    if (key !== '*' && !EMAIL_RE.test(key)) return;
+    const set = map.get(key) ?? new Set<ReviewLang>();
+    set.add(l);
+    map.set(key, set);
+  };
+
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return map;
+
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isRecord(parsed)) {
+        for (const [emailKey, langsVal] of Object.entries(parsed)) {
+          if (Array.isArray(langsVal)) {
+            for (const item of langsVal) {
+              if (typeof item === 'string') add(emailKey, item);
+            }
+          }
+        }
+      }
+      return map;
+    } catch {
+      return map;
+    }
+  }
+
+  for (const clause of trimmed.split(/[;\n]+/)) {
+    const entry = clause.trim();
+    if (!entry) continue;
+    const eqIdx = entry.indexOf('=');
+    if (eqIdx !== -1) {
+      const emailKey = entry.slice(0, eqIdx).trim();
+      const langsPart = entry.slice(eqIdx + 1);
+      for (const l of langsPart.split(',')) add(emailKey, l);
+      continue;
+    }
+    const colonIdx = entry.indexOf(':');
+    if (colonIdx !== -1) {
+      const langKey = entry.slice(0, colonIdx).trim();
+      const emailsPart = entry.slice(colonIdx + 1);
+      for (const em of emailsPart.split(',')) add(em, langKey);
+    }
+  }
+  return map;
+}
+
+export function encodeBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeBase64Url(input: string): Uint8Array<ArrayBuffer> {
+  if (!input || !/^[A-Za-z0-9_-]+$/.test(input)) {
+    throw new Error('invalid_base64url');
+  }
+  const padLen = (4 - (input.length % 4)) % 4;
+  const b64 = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+  const binary = atob(b64);
+  const buf = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function randomBase64Url(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return encodeBase64Url(bytes);
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const maxLen = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+export function sanitizeReturnPath(raw: string | null | undefined, fallback = TRANSLATE_PATH): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 500) return fallback;
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return fallback;
+  if (trimmed.includes('\\') || /[\u0000-\u001F\u007F]/.test(trimmed)) return fallback;
+  return trimmed;
+}
+
+function parseJsonObject(bytes: Uint8Array): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  if (!isRecord(parsed)) throw new Error('invalid_jwt_json');
+  return parsed;
+}
+
+function cookieNames(url: URL): { session: string; oauth: string; secure: boolean } {
+  const secure = url.protocol === 'https:';
+  return {
+    session: secure ? '__Host-mikdash_session' : 'mikdash_session',
+    oauth: secure ? '__Host-mikdash_oauth' : 'mikdash_oauth',
+    secure,
+  };
+}
+
+function readCookie(request: Request, name: string): string | null {
+  const header = request.headers.get('Cookie');
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() === name) {
+      const value = part.slice(eq + 1).trim();
+      return value || null;
+    }
+  }
+  return null;
+}
+
+function buildCookieHeader(name: string, value: string, maxAge: number, secure: boolean): string {
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+}
+
+async function importHmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    [usage],
+  );
+}
+
+export async function signCookiePayload(payload: Record<string, unknown>, secret: string): Promise<string> {
+  if (secret.length < MIN_SESSION_SECRET_LEN) throw new Error('session_secret_too_short');
+  const dataBytes = new TextEncoder().encode(JSON.stringify(payload));
+  const dataB64 = encodeBase64Url(dataBytes);
+  const key = await importHmacKey(secret, 'sign');
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(dataB64));
+  return `${dataB64}.${encodeBase64Url(new Uint8Array(sigBuf))}`;
+}
+
+export async function verifyCookiePayload(
+  cookieValue: string,
+  secret: string,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): Promise<Record<string, unknown> | null> {
+  if (!cookieValue || secret.length < MIN_SESSION_SECRET_LEN) return null;
+  const parts = cookieValue.split('.');
+  if (parts.length !== 2) return null;
+  const [dataB64, sigB64] = parts as [string, string];
+  try {
+    const sigBytes = decodeBase64Url(sigB64);
+    const key = await importHmacKey(secret, 'verify');
+    const valid = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(dataB64));
+    if (!valid) return null;
+    const payload = parseJsonObject(decodeBase64Url(dataB64));
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) || payload.exp <= nowSec) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function sha256Base64Url(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return encodeBase64Url(new Uint8Array(digest));
+}
+
+function getSessionSecret(env: Env): string | null {
+  const sessionSecret = env.SESSION_SECRET ?? '';
+  return sessionSecret.length >= MIN_SESSION_SECRET_LEN ? sessionSecret : null;
+}
+
+function getGoogleAuthConfig(env: Env): { clientId: string; clientSecret: string; sessionSecret: string } | null {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim() ?? '';
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
+  const sessionSecret = getSessionSecret(env);
+  if (!clientId || !clientSecret || !sessionSecret) return null;
+  return { clientId, clientSecret, sessionSecret };
+}
+
+function isPasswordAuthConfigured(env: Env): boolean {
+  return Boolean(env.DB && getSessionSecret(env));
+}
+
+export function validateNewPassword(
+  password: string,
+  email: string,
+): 'password_too_short' | 'password_too_long' | 'password_too_weak' | null {
+  const norm = password.normalize('NFKC');
+  if (norm.length < MIN_PASSWORD_LEN) return 'password_too_short';
+  if (norm.length > MAX_PASSWORD_LEN) return 'password_too_long';
+  if (!norm.trim()) return 'password_too_weak';
+  if (new Set([...norm]).size < 3) return 'password_too_weak';
+  const lower = norm.toLowerCase();
+  if (COMMON_WEAK_PASSWORDS.has(lower)) return 'password_too_weak';
+  const normEmail = email.trim().toLowerCase();
+  if (normEmail && lower.includes(normEmail)) return 'password_too_weak';
+  const localPart = normEmail.split('@')[0] ?? '';
+  if (localPart.length >= 4 && lower.includes(localPart)) return 'password_too_weak';
+  return null;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const normalized = password.normalize('NFKC');
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(normalized),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    keyMaterial,
+    256,
+  );
+  return `pbkdf2_sha256$${PBKDF2_ITERATIONS}$${encodeBase64Url(salt)}$${encodeBase64Url(new Uint8Array(bits))}`;
+}
+
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  if (!password || !storedHash) return false;
+  const normalized = password.normalize('NFKC');
+  const parts = storedHash.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > PBKDF2_ITERATIONS) return false;
+  try {
+    const salt = decodeBase64Url(parts[2]!);
+    const expectedHash = parts[3]!;
+    if (salt.byteLength < 8 || !expectedHash) return false;
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(normalized),
+      'PBKDF2',
+      false,
+      ['deriveBits'],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+      keyMaterial,
+      256,
+    );
+    return constantTimeEqual(encodeBase64Url(new Uint8Array(bits)), expectedHash);
+  } catch {
+    return false;
+  }
+}
+
+async function fetchGoogleCerts(bypassCache: boolean): Promise<JsonWebKey[]> {
+  const now = Date.now();
+  if (!bypassCache && googleCertCache && now - googleCertCache.fetchedAt < GOOGLE_CERTS_TTL_MS) {
+    return googleCertCache.keys;
+  }
+  const resp = await fetch(GOOGLE_CERTS_URL, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!resp.ok) throw new Error(`google_certs_status_${resp.status}`);
+  const data: unknown = await resp.json();
+  if (!isRecord(data) || !Array.isArray(data.keys)) throw new Error('invalid_google_certs');
+  const keys = data.keys.filter((k): k is JsonWebKey => isRecord(k));
+  googleCertCache = { keys, fetchedAt: now };
+  return keys;
+}
+
+function sanitizeAvatarUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_AVATAR_URL_LEN) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href;
+  } catch {
+    return '';
+  }
+}
+
+export async function verifyGoogleIdToken(
+  idToken: string,
+  clientId: string,
+  expectedNonce: string,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): Promise<{ sub: string; email: string; name: string; avatarUrl: string }> {
+  if (!idToken || !clientId || !expectedNonce) throw new Error('missing_id_token_params');
+  const segments = idToken.split('.');
+  if (segments.length !== 3) throw new Error('invalid_jwt_segments');
+  const [headerB64, payloadB64, sigB64] = segments as [string, string, string];
+
+  const header = parseJsonObject(decodeBase64Url(headerB64));
+  if (header.alg !== 'RS256') throw new Error('invalid_jwt_alg');
+  if (typeof header.kid !== 'string' || !header.kid.trim()) throw new Error('missing_jwt_kid');
+  const kid = header.kid;
+
+  const payload = parseJsonObject(decodeBase64Url(payloadB64));
+  if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') {
+    throw new Error('invalid_jwt_iss');
+  }
+
+  const audMatch = payload.aud === clientId
+    || (Array.isArray(payload.aud) && payload.aud.includes(clientId) && payload.azp === clientId);
+  if (!audMatch) throw new Error('invalid_jwt_aud');
+
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) || payload.exp <= nowSec) {
+    throw new Error('expired_jwt');
+  }
+  if (payload.iat !== undefined && (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat) || payload.iat > nowSec + CLOCK_SKEW_SECONDS)) {
+    throw new Error('jwt_iat_future');
+  }
+  if (typeof payload.nonce !== 'string' || !constantTimeEqual(payload.nonce, expectedNonce)) {
+    throw new Error('invalid_jwt_nonce');
+  }
+  if (payload.email_verified !== true) throw new Error('email_not_verified');
+
+  let keys = await fetchGoogleCerts(false);
+  let jwk = keys.find((k) => (k as Record<string, unknown>).kid === kid && (!k.kty || k.kty === 'RSA'));
+  if (!jwk) {
+    keys = await fetchGoogleCerts(true);
+    jwk = keys.find((k) => (k as Record<string, unknown>).kid === kid && (!k.kty || k.kty === 'RSA'));
+  }
+  if (!jwk) throw new Error('unknown_jwt_kid');
+
+  const sigBytes = decodeBase64Url(sigB64);
+  const cryptoKey = await crypto.subtle.importKey(
+    'jwk',
+    jwk,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['verify'],
+  );
+  const valid = await crypto.subtle.verify(
+    'RSASSA-PKCS1-v1_5',
+    cryptoKey,
+    sigBytes,
+    new TextEncoder().encode(`${headerB64}.${payloadB64}`),
+  );
+  if (!valid) throw new Error('invalid_jwt_signature');
+
+  const sub = typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : '';
+  const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  if (!sub || !email || !EMAIL_RE.test(email)) throw new Error('missing_jwt_identity');
+
+  const name = typeof payload.name === 'string' && payload.name.trim()
+    ? payload.name.trim().slice(0, 120)
+    : email.split('@')[0]!;
+  const avatarUrl = sanitizeAvatarUrl(payload.picture);
+
+  return { sub, email, name, avatarUrl };
+}
+
+interface UserRow {
+  id: number;
+  provider: string;
+  provider_sub: string;
+  email: string;
+  display_name: string;
+  avatar_url: string;
+  role: 'user' | 'admin';
+  password_hash: string;
+  session_version: number;
+  created_at: string;
+}
+
+async function upsertGoogleUser(
+  db: D1Database,
+  user: { sub: string; email: string; name: string; avatarUrl: string },
+  isAdmin: boolean,
+): Promise<{ id: number; role: 'user' | 'admin'; session_version: number } | null> {
+  const nowIso = new Date().toISOString();
+  const email = user.email.toLowerCase();
+  const role: 'user' | 'admin' = isAdmin ? 'admin' : 'user';
+  const existingByEmail = await db.prepare(
+    'SELECT id FROM users WHERE email = ? LIMIT 1',
+  ).bind(email).first<{ id: number }>();
+  if (existingByEmail && Number.isSafeInteger(existingByEmail.id)) {
+    const updated = await db.prepare(
+      `UPDATE users
+       SET provider = 'google',
+           provider_sub = ?,
+           display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+           avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+           role = ?,
+           updated_at = ?,
+           last_login_at = ?
+       WHERE id = ?
+       RETURNING id, role, session_version`,
+    )
+      .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+      .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+    return updated ?? null;
+  }
+  const row = await db.prepare(
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, updated_at, last_login_at)
+     VALUES ('google', ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(provider, provider_sub) DO UPDATE SET
+       email = excluded.email,
+       display_name = excluded.display_name,
+       avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
+       role = excluded.role,
+       updated_at = excluded.updated_at,
+       last_login_at = excluded.last_login_at
+     RETURNING id, role, session_version`,
+  )
+    .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
+    .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+  return row ?? null;
+}
+
+async function upsertPasswordUser(
+  db: D1Database,
+  user: { email: string; name?: string; passwordHash: string; isAdmin: boolean },
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null> {
+  const nowIso = new Date().toISOString();
+  const email = user.email.trim().toLowerCase();
+  const fallbackName = (user.name ?? '').trim().slice(0, 120) || email.split('@')[0]!;
+  const role: 'user' | 'admin' = user.isAdmin ? 'admin' : 'user';
+  const existing = await db.prepare(
+    'SELECT id, display_name FROM users WHERE email = ? LIMIT 1',
+  ).bind(email).first<{ id: number; display_name: string }>();
+  if (existing && Number.isSafeInteger(existing.id)) {
+    return db.prepare(
+      `UPDATE users
+       SET password_hash = ?,
+           password_updated_at = ?,
+           session_version = session_version + 1,
+           display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+           role = ?,
+           updated_at = ?
+       WHERE id = ?
+       RETURNING id, display_name, role, session_version`,
+    )
+      .bind(user.passwordHash, nowIso, (user.name ?? '').trim(), (user.name ?? '').trim(), role, nowIso, existing.id)
+      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+  }
+  return db.prepare(
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
+     VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?)
+     RETURNING id, display_name, role, session_version`,
+  )
+    .bind(email, email, fallbackName, role, user.passwordHash, nowIso, nowIso, nowIso)
+    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+}
+
+async function upsertBootstrapAdminUser(
+  db: D1Database,
+  email: string,
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null> {
+  const nowIso = new Date().toISOString();
+  const normalized = email.trim().toLowerCase();
+  const existing = await db.prepare(
+    'SELECT id FROM users WHERE email = ? LIMIT 1',
+  ).bind(normalized).first<{ id: number }>();
+  if (existing && Number.isSafeInteger(existing.id)) {
+    return db.prepare(
+      `UPDATE users
+       SET role = 'admin', updated_at = ?, last_login_at = ?
+       WHERE id = ?
+       RETURNING id, display_name, role, session_version`,
+    ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+  }
+  return db.prepare(
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, updated_at, last_login_at)
+     VALUES ('password', ?, ?, ?, '', 'admin', 1, ?, ?)
+     RETURNING id, display_name, role, session_version`,
+  )
+    .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
+    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+}
+
+async function incrementSessionVersion(db: D1Database, email: string): Promise<void> {
+  await db.prepare(
+    'UPDATE users SET session_version = session_version + 1, updated_at = ? WHERE email = ?',
+  ).bind(new Date().toISOString(), email.trim().toLowerCase()).run();
+}
+
+async function checkAccountLockout(db: D1Database, email: string): Promise<number> {
+  try {
+    const key = `email:${email.trim().toLowerCase()}`;
+    const row = await db.prepare(
+      'SELECT locked_until FROM auth_login_attempts WHERE key = ? LIMIT 1',
+    ).bind(key).first<{ locked_until: string }>();
+    if (!row || !row.locked_until) return 0;
+    const lockedMs = Date.parse(row.locked_until);
+    if (!Number.isFinite(lockedMs)) return 0;
+    const remainingMs = lockedMs - Date.now();
+    return remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / 1000)) : 0;
+  } catch (error) {
+    console.error('auth: lockout check failed', error);
+    return 0;
+  }
+}
+
+async function recordAccountFailure(db: D1Database, email: string): Promise<void> {
+  try {
+    const key = `email:${email.trim().toLowerCase()}`;
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const row = await db.prepare(
+      'SELECT attempts, first_attempt_at FROM auth_login_attempts WHERE key = ? LIMIT 1',
+    ).bind(key).first<{ attempts: number; first_attempt_at: string }>();
+    const firstMs = row ? Date.parse(row.first_attempt_at) : 0;
+    const windowExpired = !row || !Number.isFinite(firstMs) || now - firstMs > ACCOUNT_LOCKOUT_WINDOW_MS;
+    if (windowExpired) {
+      await db.prepare(
+        `INSERT INTO auth_login_attempts (key, attempts, first_attempt_at, locked_until)
+         VALUES (?, 1, ?, '')
+         ON CONFLICT(key) DO UPDATE SET attempts = 1, first_attempt_at = excluded.first_attempt_at, locked_until = ''`,
+      ).bind(key, nowIso).run();
+      return;
+    }
+    const nextAttempts = Number(row.attempts) + 1;
+    const lockedUntil = nextAttempts >= ACCOUNT_LOCKOUT_MAX_ATTEMPTS
+      ? new Date(now + ACCOUNT_LOCKOUT_WINDOW_MS).toISOString()
+      : '';
+    await db.prepare(
+      'UPDATE auth_login_attempts SET attempts = ?, locked_until = ? WHERE key = ?',
+    ).bind(nextAttempts, lockedUntil, key).run();
+  } catch (error) {
+    console.error('auth: lockout record failed', error);
+  }
+}
+
+async function clearAccountLockout(db: D1Database, email: string): Promise<void> {
+  try {
+    await db.prepare('DELETE FROM auth_login_attempts WHERE key = ?')
+      .bind(`email:${email.trim().toLowerCase()}`).run();
+  } catch (error) {
+    console.error('auth: lockout clear failed', error);
+  }
+}
+
+async function loadReviewerLangsForEmail(db: D1Database | undefined, email: string): Promise<ReviewLang[]> {
+  if (!db) return [];
+  try {
+    const res = await db.prepare(
+      'SELECT lang FROM reviewer_languages WHERE email = ?',
+    )
+      .bind(email.trim().toLowerCase())
+      .all<{ lang: string }>();
+    const langs: ReviewLang[] = [];
+    for (const row of res.results ?? []) {
+      if (isReviewLang(row.lang)) langs.push(row.lang);
+    }
+    return orderLangs(langs);
+  } catch (error) {
+    console.error('translate: failed to load reviewer langs', error);
+    return [];
+  }
+}
+
+function parseDevLangs(raw: string | undefined): ReviewLang[] {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return [...ORDERED_REVIEW_LANGS];
+  const langs: ReviewLang[] = [];
+  for (const part of trimmed.split(',')) {
+    const code = part.trim().toLowerCase();
+    if (isReviewLang(code)) langs.push(code);
+  }
+  return orderLangs(langs);
+}
+
+async function resolveAllowedLangs(
+  email: string,
+  isAdmin: boolean,
+  env: Env,
+  isLocalDev: boolean,
+): Promise<ReviewLang[]> {
+  if (isAdmin) return [...ORDERED_REVIEW_LANGS];
+  if (isLocalDev) return parseDevLangs(env.REVIEW_DEV_LANGS);
+
+  const combined = new Set<ReviewLang>();
+  const lower = email.trim().toLowerCase();
+  const staticMap = parseStaticLangAssignments(env.REVIEW_LANG_ASSIGNMENTS);
+  for (const l of staticMap.get(lower) ?? []) combined.add(l);
+  for (const l of staticMap.get('*') ?? []) combined.add(l);
+
+  const dbLangs = await loadReviewerLangsForEmail(env.DB, lower);
+  for (const l of dbLangs) combined.add(l);
+  return orderLangs(combined);
+}
+
+/**
+ * Single pluggable identity seam for the entire site (`/auth/*` & `/translate*`).
+ * Returns `null` when auth is configured and no valid session exists; throws `503`
+ * when neither password auth, Google OIDC, nor localhost dev mode is configured.
+ */
+export async function resolveRequestIdentity(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<BaseIdentity | null> {
+  const sessionSecret = getSessionSecret(env);
+  if (sessionSecret && (isPasswordAuthConfigured(env) || getGoogleAuthConfig(env))) {
+    const names = cookieNames(url);
+    const token = readCookie(request, names.session);
+    if (!token) return null;
+    const payload = await verifyCookiePayload(token, sessionSecret);
+    if (!payload || payload.v !== 1) return null;
+    const sub = typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : '';
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    if (!sub || !email || !EMAIL_RE.test(email)) return null;
+    const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
+    const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+    if (env.DB) {
+      try {
+        const row = await env.DB.prepare('SELECT session_version FROM users WHERE email = ? LIMIT 1')
+          .bind(email)
+          .first<{ session_version: number }>();
+        if (row && (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version))) {
+          return null;
+        }
+      } catch (error) {
+        console.error('auth: session_version lookup failed', error);
+      }
+    }
+    return { sub, email, name, authProvider };
+  }
+
+  const devEmail = env.REVIEW_DEV_EMAIL?.trim().toLowerCase();
+  if (devEmail && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+    const devAdminRaw = (env.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
+    const isAdmin = devAdminRaw === '1' || devAdminRaw === 'true';
+    return { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', authProvider: 'local_dev' };
+  }
+
+  throw new Rejected(503, 'auth_not_configured');
+}
+
+export async function authenticateReviewer(request: Request, env: Env, url: URL): Promise<ReviewerIdentity | null> {
+  const identity = await resolveRequestIdentity(request, env, url);
+  if (!identity) return null;
+  const isLocalDev = identity.authProvider === 'local_dev';
+  const devAdminRaw = (env.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
+  const isAdmin = isLocalDev ? (devAdminRaw === '1' || devAdminRaw === 'true') : isAdminEmail(identity.email, env);
+  const allowedLangs = await resolveAllowedLangs(identity.email, isAdmin, env, isLocalDev);
+  return { ...identity, isAdmin, allowedLangs };
+}
+
+function isReviewLang(value: unknown): value is ReviewLang {
+  return typeof value === 'string' && (REVIEW_LANGS as readonly string[]).includes(value);
+}
+
+function isReviewSection(value: unknown): value is ReviewSection {
+  return typeof value === 'string' && (REVIEW_SECTIONS as readonly string[]).includes(value);
+}
+
+function extractPlaceholders(text: string): string[] {
+  return (text.match(PLACEHOLDER_RE) ?? []).slice().sort();
+}
+
+export function validateReviewSuggestionText(
+  lang: ReviewLang,
+  currentText: string,
+  suggestedText: string,
+  englishText: string = '',
+): ReviewValidationIssue[] {
+  const issues: ReviewValidationIssue[] = [];
+  const trimmedSuggested = clean(suggestedText);
+  const trimmedCurrent = clean(currentText);
+
+  if (!trimmedSuggested) {
+    issues.push({ code: 'empty', message: 'Suggested translation cannot be empty.' });
+    return issues;
+  }
+  if (trimmedSuggested.length > MAX_REVIEW_TEXT) {
+    issues.push({ code: 'too_long', message: `Suggested translation must be ${MAX_REVIEW_TEXT} characters or fewer.` });
+  }
+  if (trimmedSuggested === trimmedCurrent) {
+    issues.push({ code: 'unchanged', message: 'Suggested translation matches the current text.' });
+  }
+
+  const ref = clean(englishText) || trimmedCurrent;
+  const expected = extractPlaceholders(ref);
+  const actual = extractPlaceholders(trimmedSuggested);
+  if (expected.length !== actual.length || expected.some((tok, idx) => tok !== actual[idx])) {
+    issues.push({
+      code: 'placeholder_mismatch',
+      message: `Placeholder mismatch: expected [${expected.join(', ') || 'none'}], got [${actual.join(', ') || 'none'}].`,
+    });
+  }
+
+  if (lang === 'he' && /[A-Za-z]/.test(trimmedSuggested)) {
+    issues.push({ code: 'hebrew_contains_latin', message: 'Hebrew translations must not contain Latin letters.' });
+  }
+
+  const divineRe = lang === 'he'
+    ? NON_REVERENT_HE_RE
+    : lang === 'fr'
+      ? NON_REVERENT_FR_RE
+      : lang === 'es'
+        ? NON_REVERENT_ES_RE
+        : lang === 'ru'
+          ? NON_REVERENT_RU_RE
+          : NON_REVERENT_EN_RE;
+  if (divineRe.test(trimmedSuggested)) {
+    issues.push({ code: 'non_reverent_divine_name', message: 'Use the reverent Divine name form for this language.' });
+  }
+
+  if (FORBIDDEN_PATTERNS.some((re) => re.test(trimmedSuggested))) {
+    issues.push({ code: 'forbidden_reference', message: 'Translation contains a disallowed reference.' });
+  }
+
+  return issues;
+}
+
+export function parseReviewSubmission(input: unknown): ReviewSubmission {
+  if (!isRecord(input)) throw new Rejected(400, 'invalid_body');
+  if (!isReviewLang(input.lang)) throw new Rejected(400, 'invalid_lang');
+  const lang = input.lang;
+
+  const summary = oneLine(input.summary, MAX_REVIEW_SUMMARY + 1);
+  if (summary.length > MAX_REVIEW_SUMMARY) throw new Rejected(400, 'invalid_summary');
+
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > MAX_REVIEW_ITEMS) {
+    throw new Rejected(400, 'invalid_items');
+  }
+
+  const items: ReviewSuggestionItem[] = [];
+  const seenKeys = new Set<string>();
+  for (const rawItem of input.items) {
+    if (!isRecord(rawItem)) throw new Rejected(400, 'invalid_item');
+    if (!isReviewSection(rawItem.section)) throw new Rejected(400, 'invalid_section');
+    const key = typeof rawItem.key === 'string' ? rawItem.key.trim() : '';
+    if (!REVIEW_KEY_RE.test(key)) throw new Rejected(400, 'invalid_key');
+    const itemId = `${rawItem.section}:${key}`;
+    if (seenKeys.has(itemId)) throw new Rejected(400, 'duplicate_item');
+    seenKeys.add(itemId);
+
+    const currentText = clean(rawItem.currentText);
+    if (currentText.length > MAX_REVIEW_TEXT) throw new Rejected(400, 'invalid_current_text');
+
+    const suggestedText = clean(rawItem.suggestedText);
+    const englishText = clean(rawItem.englishText).slice(0, MAX_REVIEW_TEXT);
+    const note = clean(rawItem.note);
+    if (note.length > MAX_REVIEW_NOTE) throw new Rejected(400, 'invalid_note');
+
+    const issues = validateReviewSuggestionText(lang, currentText, suggestedText, englishText);
+    if (issues.length > 0) {
+      throw new Rejected(400, `validation_failed:${issues[0]!.code}`);
+    }
+
+    items.push({
+      section: rawItem.section,
+      key,
+      currentText,
+      suggestedText,
+      englishText,
+      note,
+    });
+  }
+
+  return { lang, summary, items };
+}
+
+function resolvePublicRepo(env: Env): string {
+  return /^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPO ?? '') ? env.GITHUB_REPO! : DEFAULT_REPO;
+}
+
+async function loadAllManagedReviewers(db: D1Database | undefined): Promise<Record<string, ReviewLang[]>> {
+  const out: Record<string, ReviewLang[]> = {};
+  if (!db) return out;
+  const res = await db.prepare(
+    'SELECT email, lang FROM reviewer_languages ORDER BY email ASC, lang ASC',
+  ).all<{ email: string; lang: string }>();
+  for (const row of res.results ?? []) {
+    const email = row.email.trim().toLowerCase();
+    if (!EMAIL_RE.test(email) || !isReviewLang(row.lang)) continue;
+    const list = out[email] ?? [];
+    list.push(row.lang);
+    out[email] = list;
+  }
+  for (const [email, langs] of Object.entries(out)) {
+    out[email] = orderLangs(langs);
+  }
+  return out;
+}
+
+async function saveReviewerLangs(
+  db: D1Database,
+  email: string,
+  langs: readonly ReviewLang[],
+  actorEmail: string,
+  passwordSet = false,
+): Promise<void> {
+  const normalized = email.trim().toLowerCase();
+  const ordered = orderLangs(langs);
+  const nowIso = new Date().toISOString();
+  const action = ordered.length === 0 ? 'reviewer_removed' : 'reviewer_updated';
+  const details = passwordSet ? { langs: ordered, passwordSet: true } : { langs: ordered };
+  const statements: D1PreparedStatement[] = [
+    db.prepare('DELETE FROM reviewer_languages WHERE email = ?').bind(normalized),
+    ...ordered.map((lang) =>
+      db.prepare(
+        'INSERT INTO reviewer_languages (email, lang, assigned_by, created_at) VALUES (?, ?, ?, ?)',
+      ).bind(normalized, lang, actorEmail.toLowerCase(), nowIso),
+    ),
+    db.prepare(
+      `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
+       VALUES (?, ?, 'reviewer', ?, ?, ?)`,
+    ).bind(
+      actorEmail.toLowerCase(),
+      action,
+      normalized,
+      JSON.stringify(details),
+      nowIso,
+    ),
+  ];
+  await db.batch(statements);
+}
+
+function buildManagedReviewerEntries(
+  env: Env,
+  dynamicReviewers: Record<string, ReviewLang[]>,
+): ManagedReviewerEntry[] {
+  const staticMap = parseStaticLangAssignments(env.REVIEW_LANG_ASSIGNMENTS);
+  const emails = new Set<string>([...Object.keys(dynamicReviewers), ...staticMap.keys()]);
+  const out: ManagedReviewerEntry[] = [];
+  for (const email of [...emails].sort()) {
+    const managedLangs = orderLangs(dynamicReviewers[email] ?? []);
+    const envLangs = orderLangs(staticMap.get(email) ?? []);
+    const langs = orderLangs([...managedLangs, ...envLangs]);
+    if (langs.length === 0) continue;
+    out.push({ email, langs, managedLangs, envLangs });
+  }
+  return out;
+}
+
+function countNamedInMemory(key: string, windowSeconds: number): number {
+  const now = Date.now();
+  const entry = reviewRateMemory.get(key);
+  if (entry && entry.until > now) return ++entry.count;
+  if (reviewRateMemory.size >= MEMORY_ENTRIES) {
+    for (const [k, { until }] of reviewRateMemory) if (until <= now) reviewRateMemory.delete(k);
+    const oldest = reviewRateMemory.keys().next().value;
+    if (reviewRateMemory.size >= MEMORY_ENTRIES && oldest !== undefined) reviewRateMemory.delete(oldest);
+  }
+  reviewRateMemory.delete(key);
+  reviewRateMemory.set(key, { count: 1, until: now + windowSeconds * 1000 });
+  return 1;
+}
+
+async function withinNamedRateLimit(
+  scope: string,
+  rawKey: string,
+  limits: { max: number; maxDegraded: number; windowSeconds: number },
+): Promise<boolean> {
+  const id = `${scope}:${rawKey.toLowerCase()}`;
+  const seen = countNamedInMemory(id, limits.windowSeconds);
+  if (seen > limits.max) return false;
+  try {
+    const cache = (caches as unknown as { default: Cache }).default;
+    const key = new Request(`https://rate-limit.invalid/${encodeURIComponent(scope)}/${encodeURIComponent(rawKey.toLowerCase())}`);
+    const hit = await cache.match(key);
+    const count = hit ? Number(await hit.text()) || 0 : 0;
+    if (count >= limits.max) return false;
+    await cache.put(key, new Response(String(count + 1), {
+      headers: { 'Cache-Control': `max-age=${limits.windowSeconds}` },
+    }));
+    return true;
+  } catch (error) {
+    console.error('review: rate limit cache failed', error);
+    return seen <= limits.maxDegraded;
+  }
+}
+
+async function withinReviewRateLimit(reviewerEmail: string): Promise<boolean> {
+  return withinNamedRateLimit('review', reviewerEmail, REVIEW_RATE_LIMIT);
+}
+
+function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; googleEnabled: boolean }): Response {
+  const safeNext = sanitizeReturnPath(nextPath, TRANSLATE_PATH);
+  const safeNextJson = JSON.stringify(safeNext).replace(/</g, '\\u003c');
+  const cspNonce = randomBase64Url(16);
+  const loginHref = `${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(safeNext)}`;
+  const passwordFormHtml = opts.passwordEnabled
+    ? `<div class="tabs" role="group" aria-label="Sign in options">
+        <button type="button" class="tab" id="mode-login" aria-pressed="true">Sign in</button>
+        <button type="button" class="tab" id="mode-register" aria-pressed="false">Create account</button>
+      </div>
+      <form id="auth-form" class="form" novalidate>
+        <div class="field" id="name-field" hidden>
+          <label for="auth-name">Name (optional)</label>
+          <input id="auth-name" name="name" type="text" maxlength="120" autocomplete="name" placeholder="Your display name" />
+        </div>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.org" />
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <div class="pw-wrap">
+            <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" required placeholder="Enter your password" />
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-pressed="false" aria-label="Show password">Show</button>
+          </div>
+          <small class="hint" id="pw-hint" hidden>At least ${MIN_PASSWORD_LEN} characters; avoid common words or your email.</small>
+        </div>
+        <div class="field" id="confirm-field" hidden>
+          <label for="auth-confirm">Confirm password</label>
+          <input id="auth-confirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" placeholder="Re-enter your password" />
+        </div>
+        <div class="err" id="auth-err" role="alert" hidden></div>
+        <button type="submit" class="btn" id="auth-submit">Sign in</button>
+      </form>`
+    : '';
+  const dividerHtml = opts.passwordEnabled && opts.googleEnabled
+    ? '<div class="divider"><span>or</span></div>'
+    : '';
+  const googleHtml = opts.googleEnabled
+    ? `<a class="btn${opts.passwordEnabled ? ' btn-alt' : ''}" href="${loginHref}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.55 4.1-5.35 4.1-3.22 0-5.85-2.67-5.85-5.95S8.78 6.5 12 6.5c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.68 3.96 14.55 3 12 3 7.03 3 3 7.03 3 12s4.03 9 9 9c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.04-.14-1.1z"/></svg>
+        <span>Sign in with Google</span>
+      </a>`
+    : '';
+  const scriptHtml = opts.passwordEnabled
+    ? `<script nonce="${cspNonce}">
+    (() => {
+      const nextUrl = ${safeNextJson};
+      const form = document.getElementById('auth-form');
+      const modeLogin = document.getElementById('mode-login');
+      const modeRegister = document.getElementById('mode-register');
+      const nameField = document.getElementById('name-field');
+      const nameInput = document.getElementById('auth-name');
+      const emailInput = document.getElementById('auth-email');
+      const pwInput = document.getElementById('auth-password');
+      const pwToggle = document.getElementById('pw-toggle');
+      const confirmField = document.getElementById('confirm-field');
+      const confirmInput = document.getElementById('auth-confirm');
+      const pwHint = document.getElementById('pw-hint');
+      const errBox = document.getElementById('auth-err');
+      const submitBtn = document.getElementById('auth-submit');
+      let mode = 'login';
+      const messages = {
+        invalid_credentials: 'Incorrect email or password.',
+        account_unavailable: 'Unable to create an account with this email. If you already have an account, please sign in.',
+        password_too_short: 'Password must be at least ${MIN_PASSWORD_LEN} characters.',
+        password_too_long: 'Password must be ${MAX_PASSWORD_LEN} characters or fewer.',
+        password_too_weak: 'Please choose a stronger password that is not common or based on your email.',
+        invalid_email: 'Please enter a valid email address.',
+        rate_limited: 'Too many attempts. Please wait a few minutes and try again.',
+        auth_not_configured: 'Sign-in is not yet configured for this environment.',
+      };
+      const setErr = (msg) => {
+        if (!msg) { errBox.hidden = true; errBox.textContent = ''; return; }
+        errBox.hidden = false;
+        errBox.textContent = msg;
+      };
+      pwToggle.addEventListener('click', () => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        confirmInput.type = show ? 'text' : 'password';
+        pwToggle.setAttribute('aria-pressed', String(show));
+        pwToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        pwToggle.textContent = show ? 'Hide' : 'Show';
+      });
+      const setMode = (next) => {
+        mode = next;
+        const reg = next === 'register';
+        modeLogin.setAttribute('aria-pressed', String(!reg));
+        modeRegister.setAttribute('aria-pressed', String(reg));
+        nameField.hidden = !reg;
+        confirmField.hidden = !reg;
+        pwHint.hidden = !reg;
+        pwInput.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
+        pwInput.setAttribute('placeholder', reg ? 'Create a password' : 'Enter your password');
+        if (!reg) confirmInput.value = '';
+        submitBtn.textContent = reg ? 'Create account' : 'Sign in';
+        setErr('');
+      };
+      modeLogin.addEventListener('click', () => setMode('login'));
+      modeRegister.addEventListener('click', () => setMode('register'));
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        setErr('');
+        const email = emailInput.value.trim();
+        const password = pwInput.value;
+        if (!email || !password) { setErr('Please enter your email and password.'); return; }
+        if (mode === 'register') {
+          if (password.length < ${MIN_PASSWORD_LEN}) { setErr(messages.password_too_short); return; }
+          if (confirmInput.value !== password) { setErr('Passwords do not match.'); return; }
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = mode === 'register' ? 'Creating account…' : 'Signing in…';
+        try {
+          const endpoint = mode === 'register' ? '${AUTH_REGISTER_PATH}' : '${AUTH_LOGIN_PATH}';
+          const payload = mode === 'register'
+            ? { email, password, name: nameInput.value.trim() }
+            : { email, password };
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            setErr(messages[data.error] || 'Could not sign in. Please try again.');
+            return;
+          }
+          window.location.assign(nextUrl);
+        } catch {
+          setErr('Network error. Please try again.');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = mode === 'register' ? 'Create account' : 'Sign in';
+        }
+      });
+    })();
+  </script>`
+    : '';
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Sign In · Translation Review · Third Beis HaMikdash</title>
+  <style>
+    *,*::before,*::after{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font-family:system-ui,-apple-system,sans-serif;padding:20px}
+    main{width:min(440px,100%);padding:28px;border:1px solid rgba(226,182,90,.36);border-radius:12px;background:#15120f;text-align:center}
+    .kicker{margin:0 0 6px;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;color:#e2b65a}
+    h1{margin:0 0 8px;font-size:1.5rem;font-family:Georgia,serif;font-weight:600;color:#f3ead6}
+    .sub{margin:0 0 20px;line-height:1.5;color:#c9bfa9;font-size:.93rem}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:9px;background:#0e0c0a;border:1px solid rgba(226,182,90,.2);margin-bottom:16px}
+    .tab{min-height:44px;border:0;border-radius:7px;background:transparent;color:#c9bfa9;font:600 .92rem/1 system-ui,-apple-system,sans-serif;cursor:pointer}
+    .tab[aria-pressed="true"]{background:rgba(226,182,90,.18);color:#f3ead6}
+    .form{display:grid;gap:12px;text-align:left}
+    .field{display:grid;gap:6px}
+    .field[hidden]{display:none!important}
+    label{font-size:.86rem;font-weight:600;color:#d6ccb6}
+    input{width:100%;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid rgba(226,182,90,.28);background:#0c0a0d;color:#f3ead6;font-size:16px;font-family:inherit}
+    input:focus{outline:2px solid #e2b65a;outline-offset:1px;border-color:#e2b65a}
+    .pw-wrap{display:flex;gap:8px;align-items:stretch}
+    .pw-wrap input{flex:1;min-width:0}
+    .pw-toggle{min-width:56px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid rgba(226,182,90,.28);background:#0c0a0d;color:#d6ccb6;font:600 .84rem/1 system-ui,-apple-system,sans-serif;cursor:pointer}
+    .pw-toggle:hover{border-color:#e2b65a;color:#e2b65a}
+    .hint{font-size:.8rem;color:#b8ad96}
+    .err{padding:10px 12px;border-radius:8px;border:1px solid rgba(224,108,108,.45);background:rgba(180,52,52,.18);color:#f8c7c7;font-size:.88rem;line-height:1.4}
+    .err[hidden]{display:none!important}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:10px 18px;border:0;border-radius:8px;background:#e2b65a;color:#161108;font-weight:600;font-size:.96rem;text-decoration:none;cursor:pointer;font-family:inherit;margin-top:4px}
+    .btn:hover:not(:disabled){background:#efc973}
+    .btn:disabled{opacity:.6;cursor:wait}
+    .btn-alt{background:transparent;border:1px solid rgba(226,182,90,.38);color:#f3ead6}
+    .btn-alt:hover{background:rgba(226,182,90,.12)}
+    .divider{display:flex;align-items:center;gap:10px;margin:16px 0 12px;color:#9e9480;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em}
+    .divider::before,.divider::after{content:"";flex:1;height:1px;background:rgba(226,182,90,.2)}
+    .back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;margin-top:12px;color:#c9bfa9;font-size:.88rem;text-decoration:none}
+    .back:hover{color:#e2b65a;text-decoration:underline}
+    @media (max-height:450px){body{padding:12px}main{padding:18px 22px}.tab,input,.pw-toggle,.back{min-height:36px}.btn{min-height:40px}.sub{margin-bottom:12px}}
+  </style>
+</head>
+<body>
+  <main>
+    <p class="kicker">Third Beis HaMikdash</p>
+    <h1>Language Review Workbench</h1>
+    <p class="sub">Sign in to review translations and suggest edits for your assigned languages.</p>
+    ${passwordFormHtml}
+    ${dividerHtml}
+    ${googleHtml}
+    <a class="back" href="/">Return to The Third Beis HaMikdash</a>
+  </main>
+  ${scriptHtml}
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${cspNonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    },
+  });
+}
+
+function reviewErrorHtml(status: number, code: string): Response {
+  const messages: Record<string, [string, string]> = {
+    auth_not_configured: ['Sign-in unavailable', 'Sign-in is not yet configured for this environment.'],
+    oauth_failed: ['Sign-in failed', 'We could not complete Google sign-in. Please try again.'],
+    oauth_state_invalid: ['Sign-in expired', 'Your sign-in session expired or did not match. Please try again.'],
+    id_token_invalid: ['Sign-in denied', 'Your Google account could not be verified. Please make sure your email is verified and try again.'],
+  };
+  const [title, body] = messages[code] ?? ['Access denied', 'This page requires authorized access.'];
+  const retry = code === 'oauth_failed' || code === 'oauth_state_invalid' || code === 'id_token_invalid'
+    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(TRANSLATE_PATH)}">Try signing in again</a></p>`
+    : '';
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>${title} · Third Beis HaMikdash</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font-family:system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}
+    main{max-width:460px;padding:28px;border:1px solid rgba(226,182,90,.35);border-radius:10px;background:#15120f}
+    h1{margin:0 0 10px;font-size:1.35rem;color:#e2b65a}
+    p{margin:0 0 16px;line-height:1.55;color:#d6ccb6}
+    a{color:#e2b65a;display:inline-flex;align-items:center;min-height:44px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>${title}</h1>
+    <p>${body}</p>
+    ${retry}
+    <p><a href="/">Return to The Third Beis HaMikdash</a></p>
+  </main>
+</body>
+</html>`;
+  return new Response(html, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    },
+  });
+}
+
+async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === AUTH_GOOGLE_LOGIN_PATH) {
+    if (request.method !== 'GET') {
+      return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET', 'Cache-Control': 'no-store' } });
+    }
+    const google = getGoogleAuthConfig(env);
+    if (!google) return reviewErrorHtml(503, 'auth_not_configured');
+    const state = randomBase64Url(24);
+    const nonce = randomBase64Url(24);
+    const codeVerifier = randomBase64Url(32);
+    const codeChallenge = await sha256Base64Url(codeVerifier);
+    const next = sanitizeReturnPath(url.searchParams.get('next'), TRANSLATE_PATH);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const txCookie = await signCookiePayload(
+      { v: 1, state, nonce, codeVerifier, next, exp: nowSec + OAUTH_TX_TTL_SECONDS },
+      google.sessionSecret,
+    );
+    const names = cookieNames(url);
+    const authUrl = new URL(GOOGLE_AUTH_URL);
+    authUrl.searchParams.set('client_id', google.clientId);
+    authUrl.searchParams.set('redirect_uri', `${url.origin}${AUTH_GOOGLE_CALLBACK_PATH}`);
+    authUrl.searchParams.set('response_type', 'code');
+    authUrl.searchParams.set('scope', 'openid email profile');
+    authUrl.searchParams.set('state', state);
+    authUrl.searchParams.set('nonce', nonce);
+    authUrl.searchParams.set('code_challenge', codeChallenge);
+    authUrl.searchParams.set('code_challenge_method', 'S256');
+    authUrl.searchParams.set('prompt', 'select_account');
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: authUrl.toString(),
+        'Set-Cookie': buildCookieHeader(names.oauth, txCookie, OAUTH_TX_TTL_SECONDS, names.secure),
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (url.pathname === AUTH_GOOGLE_CALLBACK_PATH) {
+    if (request.method !== 'GET') {
+      return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET', 'Cache-Control': 'no-store' } });
+    }
+    const google = getGoogleAuthConfig(env);
+    const names = cookieNames(url);
+    const clearOauth = buildCookieHeader(names.oauth, '', 0, names.secure);
+    if (!google) {
+      const resp = reviewErrorHtml(503, 'auth_not_configured');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+    if (url.searchParams.get('error')) {
+      const resp = reviewErrorHtml(400, 'oauth_failed');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+    const code = url.searchParams.get('code')?.trim() ?? '';
+    const queryState = url.searchParams.get('state')?.trim() ?? '';
+    const txRaw = readCookie(request, names.oauth);
+    const tx = txRaw ? await verifyCookiePayload(txRaw, google.sessionSecret) : null;
+    if (
+      !code
+      || !queryState
+      || !tx
+      || tx.v !== 1
+      || typeof tx.state !== 'string'
+      || typeof tx.nonce !== 'string'
+      || typeof tx.codeVerifier !== 'string'
+      || !constantTimeEqual(queryState, tx.state)
+    ) {
+      const resp = reviewErrorHtml(400, 'oauth_state_invalid');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+
+    let tokenResp: Response;
+    try {
+      tokenResp = await fetch(GOOGLE_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({
+          code,
+          client_id: google.clientId,
+          client_secret: google.clientSecret,
+          redirect_uri: `${url.origin}${AUTH_GOOGLE_CALLBACK_PATH}`,
+          grant_type: 'authorization_code',
+          code_verifier: tx.codeVerifier,
+        }).toString(),
+      });
+    } catch (error) {
+      console.error('auth: token exchange failed', error);
+      const resp = reviewErrorHtml(502, 'oauth_failed');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+    if (!tokenResp.ok) {
+      console.error('auth: token exchange answered', tokenResp.status);
+      const resp = reviewErrorHtml(400, 'oauth_failed');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+    let tokenJson: unknown;
+    try {
+      tokenJson = await tokenResp.json();
+    } catch {
+      const resp = reviewErrorHtml(502, 'oauth_failed');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+    const idToken = isRecord(tokenJson) && typeof tokenJson.id_token === 'string' ? tokenJson.id_token : '';
+    let user: { sub: string; email: string; name: string; avatarUrl: string };
+    try {
+      user = await verifyGoogleIdToken(idToken, google.clientId, tx.nonce);
+    } catch (error) {
+      console.error('auth: id_token verification failed', error);
+      const resp = reviewErrorHtml(403, 'id_token_invalid');
+      resp.headers.append('Set-Cookie', clearOauth);
+      return resp;
+    }
+
+    let sessionVersion = 1;
+    if (env.DB) {
+      try {
+        const upserted = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env));
+        if (upserted && typeof upserted.session_version === 'number') {
+          sessionVersion = Number(upserted.session_version);
+        }
+      } catch (error) {
+        console.error('auth: user upsert failed', error);
+      }
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const sessionValue = await signCookiePayload(
+      { v: 1, sub: user.sub, email: user.email, name: user.name, authProvider: 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+      google.sessionSecret,
+    );
+    const nextPath = sanitizeReturnPath(typeof tx.next === 'string' ? tx.next : null, TRANSLATE_PATH);
+    const headers = new Headers({
+      Location: new URL(nextPath, url.origin).toString(),
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    headers.append('Set-Cookie', clearOauth);
+    headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
+    return new Response(null, { status: 302, headers });
+  }
+
+  const origins = allowedOrigins(env);
+  const origin = request.headers.get('Origin');
+  const crossSite = request.headers.get('Sec-Fetch-Site') === 'cross-site';
+  const originAllowed = !crossSite && (origin === url.origin || (origin !== null && origins.has(origin)));
+  const secHeaders = reviewSecurityHeaders(originAllowed ? origin : null);
+
+  if (url.pathname === AUTH_REGISTER_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    const sessionSecret = getSessionSecret(env);
+    if (!env.DB || !sessionSecret) return json({ ok: false, error: 'auth_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+
+    try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('register', ip, REGISTER_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+
+      const email = oneLine(input.email, LIMITS.email + 1).toLowerCase();
+      if (!email || email.length > LIMITS.email || !EMAIL_RE.test(email)) {
+        return json({ ok: false, error: 'invalid_email' }, 400, secHeaders);
+      }
+      if (typeof input.password !== 'string') {
+        return json({ ok: false, error: 'password_too_short' }, 400, secHeaders);
+      }
+      const pwError = validateNewPassword(input.password, email);
+      if (pwError) {
+        return json({ ok: false, error: pwError }, 400, secHeaders);
+      }
+      if (isAdminEmail(email, env)) {
+        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+        return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
+      }
+      const displayName = oneLine(input.name, LIMITS.name) || email.split('@')[0]!;
+      const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
+        .bind(email).first<{ id: number }>();
+      if (existing) {
+        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+        return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
+      }
+      const passwordHash = await hashPassword(input.password);
+      const nowIso = new Date().toISOString();
+      let created: { id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null = null;
+      try {
+        created = await env.DB.prepare(
+          `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
+           VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, ?, ?)
+           RETURNING id, display_name, role, session_version`,
+        )
+          .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso)
+          .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (/UNIQUE/i.test(msg)) return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
+        throw error;
+      }
+      if (!created) return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const sessionValue = await signCookiePayload(
+        { v: 1, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        sessionSecret,
+      );
+      const names = cookieNames(url);
+      const resp = json({
+        ok: true,
+        user: { id: created.id, email, name: created.display_name, role: created.role },
+        authProvider: 'password',
+      }, 201, secHeaders);
+      resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
+      return resp;
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: register failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_LOGIN_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    const sessionSecret = getSessionSecret(env);
+    if (!env.DB || !sessionSecret) return json({ ok: false, error: 'auth_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+
+    try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('login_ip', ip, LOGIN_IP_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+
+      const email = oneLine(input.email, LIMITS.email + 1).toLowerCase();
+      const password = typeof input.password === 'string' ? input.password : '';
+      if (!email || email.length > LIMITS.email || !EMAIL_RE.test(email) || !password || password.length > MAX_PASSWORD_LEN) {
+        return json({ ok: false, error: 'invalid_credentials' }, 400, secHeaders);
+      }
+      if (!(await withinNamedRateLimit('login_pair', `${ip}:${email}`, LOGIN_PAIR_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const retryAfterSec = await checkAccountLockout(env.DB, email);
+      if (retryAfterSec > 0) {
+        return json({ ok: false, error: 'rate_limited' }, 429, { ...secHeaders, 'Retry-After': String(retryAfterSec) });
+      }
+
+      const dbUser = await env.DB.prepare(
+        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, created_at
+         FROM users WHERE email = ? LIMIT 1`,
+      ).bind(email).first<UserRow>();
+
+      const isAdmin = isAdminEmail(email, env);
+      let authenticated: { id: number; name: string; role: 'user' | 'admin'; sub: string; sv: number } | null = null;
+      if (dbUser && dbUser.password_hash) {
+        const ok = await verifyPassword(password, dbUser.password_hash);
+        if (ok) {
+          const nowIso = new Date().toISOString();
+          const role: 'user' | 'admin' = isAdmin ? 'admin' : 'user';
+          await env.DB.prepare(
+            'UPDATE users SET role = ?, updated_at = ?, last_login_at = ? WHERE id = ?',
+          ).bind(role, nowIso, nowIso, dbUser.id).run();
+          authenticated = {
+            id: dbUser.id,
+            name: dbUser.display_name || email.split('@')[0]!,
+            role,
+            sub: dbUser.provider_sub || email,
+            sv: Number(dbUser.session_version ?? 1),
+          };
+        }
+      } else if (isAdmin && env.REVIEW_ADMIN_PASSWORD && env.REVIEW_ADMIN_PASSWORD.length >= MIN_PASSWORD_LEN) {
+        const adminSecret = env.REVIEW_ADMIN_PASSWORD;
+        const ok = adminSecret.startsWith('pbkdf2_sha256$')
+          ? await verifyPassword(password, adminSecret)
+          : (await verifyPassword(password, DUMMY_PASSWORD_HASH), constantTimeEqual(password.normalize('NFKC'), adminSecret.normalize('NFKC')));
+        if (ok) {
+          const upserted = await upsertBootstrapAdminUser(env.DB, email);
+          if (upserted) {
+            authenticated = {
+              id: upserted.id,
+              name: upserted.display_name || email.split('@')[0]!,
+              role: 'admin',
+              sub: email,
+              sv: Number(upserted.session_version ?? 1),
+            };
+          }
+        }
+      } else {
+        await verifyPassword(password, DUMMY_PASSWORD_HASH);
+      }
+
+      if (!authenticated) {
+        await recordAccountFailure(env.DB, email);
+        return json({ ok: false, error: 'invalid_credentials' }, 401, secHeaders);
+      }
+
+      await clearAccountLockout(env.DB, email);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const sessionValue = await signCookiePayload(
+        { v: 1, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        sessionSecret,
+      );
+      const names = cookieNames(url);
+      const resp = json({
+        ok: true,
+        user: { id: authenticated.id, email, name: authenticated.name, role: authenticated.role },
+        authProvider: 'password',
+      }, 200, secHeaders);
+      resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
+      return resp;
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: login failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_PASSWORD_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    const sessionSecret = getSessionSecret(env);
+    if (!env.DB) return json({ ok: false, error: 'db_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+
+    let identity: BaseIdentity | null;
+    try {
+      identity = await resolveRequestIdentity(request, env, url);
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+    if (!identity) return json({ ok: false, error: 'unauthenticated' }, 401, secHeaders);
+
+    try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('pw_change', `${ip}:${identity.email}`, LOGIN_PAIR_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+
+      const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
+      const currentPassword = typeof input.currentPassword === 'string' ? input.currentPassword : '';
+      const pwError = validateNewPassword(newPassword, identity.email);
+      if (pwError) return json({ ok: false, error: pwError }, 400, secHeaders);
+
+      const dbUser = await env.DB.prepare(
+        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, created_at
+         FROM users WHERE email = ? LIMIT 1`,
+      ).bind(identity.email).first<UserRow>();
+
+      const isAdmin = isAdminEmail(identity.email, env);
+      let authorized = false;
+      if (dbUser && dbUser.password_hash) {
+        authorized = await verifyPassword(currentPassword, dbUser.password_hash);
+      } else if (isAdmin && env.REVIEW_ADMIN_PASSWORD && env.REVIEW_ADMIN_PASSWORD.length >= MIN_PASSWORD_LEN) {
+        const adminSecret = env.REVIEW_ADMIN_PASSWORD;
+        authorized = adminSecret.startsWith('pbkdf2_sha256$')
+          ? await verifyPassword(currentPassword, adminSecret)
+          : (await verifyPassword(currentPassword, DUMMY_PASSWORD_HASH), constantTimeEqual(currentPassword.normalize('NFKC'), adminSecret.normalize('NFKC')));
+      } else if (identity.authProvider === 'google_oidc') {
+        authorized = true;
+      }
+      if (!authorized) return json({ ok: false, error: 'invalid_current_password' }, 401, secHeaders);
+
+      const passwordHash = await hashPassword(newPassword);
+      const saved = await upsertPasswordUser(env.DB, {
+        email: identity.email,
+        name: dbUser?.display_name || identity.name,
+        passwordHash,
+        isAdmin,
+      });
+      await clearAccountLockout(env.DB, identity.email);
+      const resp = json({ ok: true }, 200, secHeaders);
+      if (sessionSecret && saved) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const refreshed = await signCookiePayload(
+          {
+            v: 1,
+            sub: identity.sub,
+            email: identity.email,
+            name: saved.display_name || identity.name,
+            authProvider: identity.authProvider,
+            sv: Number(saved.session_version ?? 1),
+            iat: nowSec,
+            exp: nowSec + SESSION_TTL_SECONDS,
+          },
+          sessionSecret,
+        );
+        const names = cookieNames(url);
+        resp.headers.append('Set-Cookie', buildCookieHeader(names.session, refreshed, SESSION_TTL_SECONDS, names.secure));
+      }
+      return resp;
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: password change failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_LOGOUT_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    let revokeAll = url.searchParams.get('all') === '1';
+    if (!revokeAll) {
+      const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+      if (mediaType === 'application/json') {
+        try {
+          const raw = await readBody(request, 1024);
+          const parsed: unknown = raw ? JSON.parse(raw) : null;
+          if (isRecord(parsed) && parsed.allSessions === true) revokeAll = true;
+        } catch {
+          // Ignore optional body parse errors on logout.
+        }
+      }
+    }
+    if (revokeAll && env.DB) {
+      try {
+        const identity = await resolveRequestIdentity(request, env, url);
+        if (identity && identity.authProvider !== 'local_dev') {
+          await incrementSessionVersion(env.DB, identity.email);
+        }
+      } catch {
+        // Proceed clearing local cookie even if session lookup fails.
+      }
+    }
+    const names = cookieNames(url);
+    const resp = json({ ok: true, revokedAll: revokeAll }, 200, secHeaders);
+    resp.headers.append('Set-Cookie', buildCookieHeader(names.session, '', 0, names.secure));
+    return resp;
+  }
+
+  if (url.pathname === AUTH_ME_PATH) {
+    if (request.method !== 'GET') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'GET' });
+    }
+    const passwordEnabled = isPasswordAuthConfigured(env);
+    const googleEnabled = Boolean(getGoogleAuthConfig(env));
+    const localDevEnabled = Boolean(env.REVIEW_DEV_EMAIL?.trim() && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'));
+    const authConfigured = passwordEnabled || googleEnabled || localDevEnabled;
+    const providers = { password: passwordEnabled, google: googleEnabled };
+    try {
+      const identity = await resolveRequestIdentity(request, env, url);
+      if (!identity) {
+        return json({ ok: true, signedIn: false, user: null, authConfigured, providers }, 200, secHeaders);
+      }
+      let dbUser: UserRow | null = null;
+      if (env.DB && identity.authProvider !== 'local_dev') {
+        try {
+          dbUser = await env.DB.prepare(
+            `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, created_at
+             FROM users
+             WHERE email = ?
+             LIMIT 1`,
+          )
+            .bind(identity.email)
+            .first<UserRow>();
+        } catch (error) {
+          console.error('auth: user lookup failed', error);
+        }
+      }
+      return json({
+        ok: true,
+        signedIn: true,
+        user: dbUser
+          ? {
+            id: dbUser.id,
+            sub: identity.sub,
+            email: identity.email,
+            name: dbUser.display_name || identity.name,
+            avatarUrl: dbUser.avatar_url,
+            role: dbUser.role,
+            createdAt: dbUser.created_at,
+          }
+          : { sub: identity.sub, email: identity.email, name: identity.name },
+        authProvider: identity.authProvider,
+        authConfigured,
+        providers,
+      }, 200, secHeaders);
+    } catch {
+      return json({ ok: true, signedIn: false, user: null, authConfigured: false, providers }, 200, secHeaders);
+    }
+  }
+
+  return json({ ok: false, error: 'not_found' }, 404, secHeaders);
+}
+
+function utf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary);
+}
+
+async function handleTranslatePage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method Not Allowed', {
+      status: 405,
+      headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+    });
+  }
+  let identity: BaseIdentity | null;
+  try {
+    identity = await resolveRequestIdentity(request, env, url);
+  } catch (error) {
+    if (error instanceof Rejected) return reviewErrorHtml(error.status, error.code);
+    return reviewErrorHtml(500, 'server_error');
+  }
+  if (!identity) {
+    return signInGateHtml(`${TRANSLATE_PATH}${url.search}`, {
+      passwordEnabled: isPasswordAuthConfigured(env),
+      googleEnabled: Boolean(getGoogleAuthConfig(env)),
+    });
+  }
+  if (url.pathname === TRANSLATE_SLASH_PATH) {
+    const dest = new URL(TRANSLATE_PATH, url.origin);
+    dest.search = url.search;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: dest.toString(),
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  const assetResp = await env.ASSETS.fetch(new Request(new URL(TRANSLATE_HTML_PATH, url.origin), { method: request.method }));
+  const headers = new Headers(assetResp.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'private, no-store');
+  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  return new Response(request.method === 'HEAD' ? null : assetResp.body, {
+    status: assetResp.status,
+    statusText: assetResp.statusText,
+    headers,
+  });
+}
+
+function reviewSecurityHeaders(origin: string | null): Record<string, string> {
+  return {
+    ...(origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
+    'X-Robots-Tag': 'noindex, nofollow',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  };
+}
+
+async function handleTranslateApi(request: Request, env: Env, url: URL): Promise<Response> {
+  const origins = allowedOrigins(env);
+  const origin = request.headers.get('Origin');
+  const crossSite = request.headers.get('Sec-Fetch-Site') === 'cross-site';
+  const originAllowed = !crossSite && (origin === url.origin || (origin !== null && origins.has(origin)));
+  const headers = reviewSecurityHeaders(originAllowed ? origin : null);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: originAllowed ? 204 : 403,
+      headers: {
+        ...headers,
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if ((request.method === 'POST' || request.method === 'PUT') && !originAllowed) {
+    return json({ ok: false, error: 'origin_not_allowed' }, 403, headers);
+  }
+  if (request.method === 'GET' && origin !== null && !originAllowed) {
+    return json({ ok: false, error: 'origin_not_allowed' }, 403, headers);
+  }
+
+  let reviewer: ReviewerIdentity | null;
+  try {
+    reviewer = await authenticateReviewer(request, env, url);
+  } catch (error) {
+    if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, headers);
+    return json({ ok: false, error: 'server_error' }, 500, headers);
+  }
+  if (!reviewer) {
+    return json({ ok: false, error: 'unauthenticated' }, 401, headers);
+  }
+
+  const db = env.DB;
+  const dbConfigured = Boolean(db);
+  const autoPrConfigured = Boolean(env.REVIEW_PR_TOKEN?.trim());
+
+  try {
+    if (url.pathname === TRANSLATE_ME_PATH) {
+      if (request.method !== 'GET') {
+        return json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'GET, OPTIONS' });
+      }
+      return json({
+        ok: true,
+        reviewer: {
+          email: reviewer.email,
+          name: reviewer.name,
+          isAdmin: reviewer.isAdmin,
+          allowedLangs: reviewer.allowedLangs,
+        },
+        authProvider: reviewer.authProvider,
+        dbConfigured,
+        canManageReviewers: dbConfigured,
+        autoPrConfigured,
+      }, 200, headers);
+    }
+
+    if (url.pathname === TRANSLATE_SUGGESTIONS_PATH) {
+      if (request.method === 'GET') {
+        return json(await handleGetSuggestions(url, reviewer, db, autoPrConfigured), 200, headers);
+      }
+      if (request.method === 'POST') {
+        return json(await handlePostSuggestions(request, reviewer, db), 200, headers);
+      }
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'GET, POST, OPTIONS' });
+    }
+
+    const decisionMatch = TRANSLATE_DECISION_RE.exec(url.pathname);
+    if (decisionMatch) {
+      if (request.method !== 'POST') {
+        return json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'POST, OPTIONS' });
+      }
+      if (!reviewer.isAdmin) {
+        return json({ ok: false, error: 'admin_required' }, 403, headers);
+      }
+      const batchId = Number(decisionMatch[1]);
+      if (!Number.isSafeInteger(batchId) || batchId < 1) {
+        return json({ ok: false, error: 'invalid_issue_id' }, 400, headers);
+      }
+      return json(await handlePostDecision(request, batchId, reviewer, db, env), 200, headers);
+    }
+
+    if (url.pathname === TRANSLATE_REVIEWERS_PATH) {
+      if (!reviewer.isAdmin) {
+        return json({ ok: false, error: 'admin_required' }, 403, headers);
+      }
+      if (request.method === 'GET') {
+        const managed = await loadAllManagedReviewers(db);
+        return json({
+          ok: true,
+          canManage: dbConfigured,
+          admins: [...parseAdminEmails(env.REVIEW_ADMIN_EMAILS)].sort(),
+          reviewers: buildManagedReviewerEntries(env, managed),
+        }, 200, headers);
+      }
+      if (request.method === 'PUT') {
+        return json(await handlePutReviewer(request, reviewer, db, env), 200, headers);
+      }
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'GET, PUT, OPTIONS' });
+    }
+
+    return json({ ok: false, error: 'not_found' }, 404, headers);
+  } catch (error) {
+    if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, headers);
+    console.error('translate: unexpected error', error);
+    return json({ ok: false, error: 'server_error' }, 500, headers);
+  }
+}
+
+interface BatchRow {
+  id: number;
+  lang: string;
+  summary: string;
+  reviewer_email: string;
+  reviewer_name: string;
+  approval_status: ApprovalStatus;
+  state: 'open' | 'closed';
+  decided_by: string;
+  decided_at: string;
+  decision_comment: string;
+  pr_dispatched: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ItemRow {
+  batch_id: number;
+  position: number;
+  section: string;
+  item_key: string;
+  current_text: string;
+  suggested_text: string;
+  english_text: string;
+  note: string;
+  item_status: 'pending' | 'approved' | 'rejected';
+}
+
+async function handleGetSuggestions(
+  url: URL,
+  reviewer: ReviewerIdentity,
+  db: D1Database | undefined,
+  autoPrConfigured: boolean,
+): Promise<{
+  ok: true;
+  reviewer: { email: string; name: string; isAdmin: boolean; allowedLangs: ReviewLang[] };
+  dbConfigured: boolean;
+  autoPrConfigured: boolean;
+  batches: StoredReviewBatch[];
+}> {
+  const allowedSet = new Set(reviewer.allowedLangs);
+  const langParam = url.searchParams.get('lang');
+  if (langParam !== null && langParam !== '') {
+    if (!isReviewLang(langParam)) throw new Rejected(400, 'invalid_lang');
+    if (!reviewer.isAdmin && !allowedSet.has(langParam)) throw new Rejected(403, 'language_not_allowed');
+  }
+  const stateParam = url.searchParams.get('state') ?? 'all';
+  if (stateParam !== 'open' && stateParam !== 'closed' && stateParam !== 'all') {
+    throw new Rejected(400, 'invalid_state');
+  }
+  const approvalParam = url.searchParams.get('approval') ?? 'all';
+  if (approvalParam !== 'pending' && approvalParam !== 'approved' && approvalParam !== 'rejected' && approvalParam !== 'all') {
+    throw new Rejected(400, 'invalid_approval');
+  }
+
+  const publicReviewer = {
+    email: reviewer.email,
+    name: reviewer.name,
+    isAdmin: reviewer.isAdmin,
+    allowedLangs: reviewer.allowedLangs,
+  };
+
+  if (!db) {
+    return { ok: true, reviewer: publicReviewer, dbConfigured: false, autoPrConfigured, batches: [] };
+  }
+  if (!reviewer.isAdmin && reviewer.allowedLangs.length === 0) {
+    return { ok: true, reviewer: publicReviewer, dbConfigured: true, autoPrConfigured, batches: [] };
+  }
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+
+  if (langParam) {
+    where.push('lang = ?');
+    params.push(langParam);
+  } else if (!reviewer.isAdmin) {
+    const placeholders = reviewer.allowedLangs.map(() => '?').join(', ');
+    where.push(`lang IN (${placeholders})`);
+    params.push(...reviewer.allowedLangs);
+  }
+  if (stateParam !== 'all') {
+    where.push('state = ?');
+    params.push(stateParam);
+  }
+  if (approvalParam === 'pending') {
+    where.push("approval_status = 'pending'");
+  } else if (approvalParam === 'approved') {
+    where.push("approval_status IN ('approved', 'partial')");
+  } else if (approvalParam === 'rejected') {
+    where.push("approval_status = 'rejected'");
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const batchRes = await db.prepare(
+    `SELECT id, lang, summary, reviewer_email, reviewer_name, approval_status, state,
+            decided_by, decided_at, decision_comment, pr_dispatched, created_at, updated_at
+     FROM translation_batches
+     ${whereSql}
+     ORDER BY updated_at DESC, id DESC
+     LIMIT ?`,
+  )
+    .bind(...params, MAX_SUGGESTION_BATCHES)
+    .all<BatchRow>();
+
+  const rows = batchRes.results ?? [];
+  if (rows.length === 0) {
+    return { ok: true, reviewer: publicReviewer, dbConfigured: true, autoPrConfigured, batches: [] };
+  }
+
+  const itemsByBatch = new Map<number, ItemRow[]>();
+  const ids = rows.map((r) => r.id);
+  for (let i = 0; i < ids.length; i += D1_ID_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + D1_ID_CHUNK_SIZE);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const itemsRes = await db.prepare(
+      `SELECT batch_id, position, section, item_key, current_text, suggested_text, english_text, note, item_status
+       FROM translation_items
+       WHERE batch_id IN (${placeholders})
+       ORDER BY batch_id ASC, position ASC, id ASC`,
+    )
+      .bind(...chunk)
+      .all<ItemRow>();
+    for (const item of itemsRes.results ?? []) {
+      const list = itemsByBatch.get(item.batch_id) ?? [];
+      list.push(item);
+      itemsByBatch.set(item.batch_id, list);
+    }
+  }
+
+  const batches: StoredReviewBatch[] = [];
+  for (const row of rows) {
+    if (!isReviewLang(row.lang)) continue;
+    const rawItems = itemsByBatch.get(row.id) ?? [];
+    const items: ReviewSuggestionItem[] = [];
+    const itemDecisions: Record<string, 'approved' | 'rejected'> = {};
+    for (const item of rawItems) {
+      if (!isReviewSection(item.section)) continue;
+      items.push({
+        section: item.section,
+        key: item.item_key,
+        currentText: item.current_text,
+        suggestedText: item.suggested_text,
+        englishText: item.english_text,
+        note: item.note,
+      });
+      if (item.item_status === 'approved' || item.item_status === 'rejected') {
+        itemDecisions[`${item.section}:${item.item_key}`] = item.item_status;
+      }
+    }
+    const approvalStatus: ApprovalStatus = row.approval_status === 'approved'
+      || row.approval_status === 'partial'
+      || row.approval_status === 'rejected'
+      ? row.approval_status
+      : 'pending';
+    const decision: ReviewDecision | undefined = approvalStatus !== 'pending'
+      ? {
+        status: approvalStatus,
+        decidedBy: row.decided_by,
+        decidedAt: row.decided_at,
+        comment: row.decision_comment,
+        itemDecisions,
+      }
+      : undefined;
+
+    batches.push({
+      id: row.id,
+      state: row.state === 'closed' ? 'closed' : 'open',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      lang: row.lang,
+      summary: row.summary,
+      reviewer: row.reviewer_email,
+      approvalStatus,
+      ...(decision ? { decision } : {}),
+      items,
+    });
+  }
+
+  return {
+    ok: true,
+    reviewer: publicReviewer,
+    dbConfigured: true,
+    autoPrConfigured,
+    batches,
+  };
+}
+
+async function handlePostSuggestions(
+  request: Request,
+  reviewer: ReviewerIdentity,
+  db: D1Database | undefined,
+): Promise<{ ok: true; id: number; createdAt: string; count: number; lang: ReviewLang; approvalStatus: 'pending' }> {
+  const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
+  const raw = await readBody(request, MAX_REVIEW_BODY_BYTES);
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new Rejected(400, 'invalid_json');
+  }
+  const submission = parseReviewSubmission(input);
+  if (!reviewer.isAdmin && !reviewer.allowedLangs.includes(submission.lang)) {
+    throw new Rejected(403, 'language_not_allowed');
+  }
+  if (!db) throw new Rejected(503, 'db_not_configured');
+  if (!(await withinReviewRateLimit(reviewer.email))) throw new Rejected(429, 'rate_limited');
+
+  let reviewerUserId: number | null = null;
+  if (reviewer.authProvider !== 'local_dev') {
+    try {
+      const userRow = await db.prepare(
+        'SELECT id FROM users WHERE email = ? LIMIT 1',
+      )
+        .bind(reviewer.email.toLowerCase())
+        .first<{ id: number }>();
+      if (userRow && Number.isSafeInteger(userRow.id)) reviewerUserId = userRow.id;
+    } catch (error) {
+      console.error('translate: reviewer user lookup failed', error);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const created = await db.prepare(
+    `INSERT INTO translation_batches
+       (lang, summary, reviewer_user_id, reviewer_email, reviewer_name, approval_status, state, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', 'open', ?, ?)
+     RETURNING id, created_at`,
+  )
+    .bind(
+      submission.lang,
+      submission.summary,
+      reviewerUserId,
+      reviewer.email.toLowerCase(),
+      reviewer.name,
+      nowIso,
+      nowIso,
+    )
+    .first<{ id: number; created_at: string }>();
+  if (!created || !Number.isSafeInteger(created.id)) {
+    throw new Rejected(500, 'server_error');
+  }
+
+  try {
+    const itemStatements = submission.items.map((item, position) =>
+      db.prepare(
+        `INSERT INTO translation_items
+           (batch_id, position, section, item_key, current_text, suggested_text, english_text, note, item_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      ).bind(
+        created.id,
+        position,
+        item.section,
+        item.key,
+        item.currentText,
+        item.suggestedText,
+        item.englishText,
+        item.note,
+      ),
+    );
+    await db.batch(itemStatements);
+  } catch (error) {
+    await db.prepare('DELETE FROM translation_batches WHERE id = ?').bind(created.id).run().catch(() => undefined);
+    throw error;
+  }
+
+  return {
+    ok: true,
+    id: created.id,
+    createdAt: created.created_at,
+    count: submission.items.length,
+    lang: submission.lang,
+    approvalStatus: 'pending',
+  };
+}
+
+async function handlePostDecision(
+  request: Request,
+  batchId: number,
+  reviewer: ReviewerIdentity,
+  db: D1Database | undefined,
+  env: Env,
+): Promise<{ ok: true; id: number; approvalStatus: Exclude<ApprovalStatus, 'pending'>; decision: ReviewDecision; prDispatched: boolean }> {
+  const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
+  const raw = await readBody(request, MAX_BODY_BYTES);
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new Rejected(400, 'invalid_json');
+  }
+  if (!isRecord(input) || (input.decision !== 'approved' && input.decision !== 'rejected')) {
+    throw new Rejected(400, 'invalid_decision');
+  }
+  const comment = clean(input.comment);
+  if (comment.length > MAX_DECISION_COMMENT) throw new Rejected(400, 'invalid_comment');
+  const hasSubset = input.approvedKeys !== undefined;
+  if (hasSubset && (!Array.isArray(input.approvedKeys) || input.approvedKeys.some((k) => typeof k !== 'string'))) {
+    throw new Rejected(400, 'invalid_approved_keys');
+  }
+  if (!db) throw new Rejected(503, 'db_not_configured');
+
+  const batchRow = await db.prepare(
+    'SELECT id, lang, summary FROM translation_batches WHERE id = ? LIMIT 1',
+  )
+    .bind(batchId)
+    .first<{ id: number; lang: string; summary: string }>();
+  if (!batchRow || !isReviewLang(batchRow.lang)) throw new Rejected(404, 'not_found');
+
+  const itemsRes = await db.prepare(
+    `SELECT batch_id, position, section, item_key, current_text, suggested_text, english_text, note, item_status
+     FROM translation_items
+     WHERE batch_id = ?
+     ORDER BY position ASC, id ASC`,
+  )
+    .bind(batchId)
+    .all<ItemRow>();
+  const rawItems = itemsRes.results ?? [];
+  if (rawItems.length === 0) throw new Rejected(404, 'not_found');
+
+  const items: ReviewSuggestionItem[] = [];
+  for (const row of rawItems) {
+    if (!isReviewSection(row.section)) continue;
+    items.push({
+      section: row.section,
+      key: row.item_key,
+      currentText: row.current_text,
+      suggestedText: row.suggested_text,
+      englishText: row.english_text,
+      note: row.note,
+    });
+  }
+  if (items.length === 0) throw new Rejected(404, 'not_found');
+
+  const itemDecisions: Record<string, 'approved' | 'rejected'> = {};
+  let approvalStatus: Exclude<ApprovalStatus, 'pending'>;
+  const approvedItems: ReviewSuggestionItem[] = [];
+
+  if (input.decision === 'rejected') {
+    approvalStatus = 'rejected';
+    for (const item of items) itemDecisions[`${item.section}:${item.key}`] = 'rejected';
+  } else {
+    const requestedSet = hasSubset ? new Set((input.approvedKeys as string[]).map((k) => k.trim())) : null;
+    let approvedCount = 0;
+    for (const item of items) {
+      const idKey = `${item.section}:${item.key}`;
+      const ok = requestedSet === null || requestedSet.has(idKey);
+      itemDecisions[idKey] = ok ? 'approved' : 'rejected';
+      if (ok) {
+        approvedCount++;
+        approvedItems.push(item);
+      }
+    }
+    if (approvedCount === 0) throw new Rejected(400, 'invalid_approved_keys');
+    approvalStatus = approvedCount === items.length ? 'approved' : 'partial';
+  }
+
+  const decidedBy = reviewer.email.toLowerCase();
+  const decidedAt = new Date().toISOString();
+  const nextState = approvalStatus === 'rejected' ? 'closed' : 'open';
+  const decision: ReviewDecision = {
+    status: approvalStatus,
+    decidedBy,
+    decidedAt,
+    comment,
+    itemDecisions,
+  };
+
+  const statements: D1PreparedStatement[] = [
+    db.prepare(
+      `UPDATE translation_batches
+       SET approval_status = ?, state = ?, decided_by = ?, decided_at = ?, decision_comment = ?, updated_at = ?
+       WHERE id = ?`,
+    ).bind(approvalStatus, nextState, decidedBy, decidedAt, comment, decidedAt, batchId),
+    ...items.map((item) => {
+      const idKey = `${item.section}:${item.key}`;
+      return db.prepare(
+        'UPDATE translation_items SET item_status = ? WHERE batch_id = ? AND section = ? AND item_key = ?',
+      ).bind(itemDecisions[idKey] ?? 'rejected', batchId, item.section, item.key);
+    }),
+    db.prepare(
+      `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
+       VALUES (?, ?, 'batch', ?, ?, ?)`,
+    ).bind(
+      decidedBy,
+      `batch_${approvalStatus}`,
+      String(batchId),
+      JSON.stringify({
+        lang: batchRow.lang,
+        approvedCount: approvedItems.length,
+        totalCount: items.length,
+        comment,
+      }),
+      decidedAt,
+    ),
+  ];
+  await db.batch(statements);
+
+  let prDispatched = false;
+  const prToken = env.REVIEW_PR_TOKEN?.trim();
+  if ((approvalStatus === 'approved' || approvalStatus === 'partial') && prToken) {
+    try {
+      const payloadB64 = utf8ToBase64(JSON.stringify({
+        batchId,
+        lang: batchRow.lang,
+        summary: batchRow.summary,
+        decidedBy,
+        items: approvedItems,
+      }));
+      if (payloadB64.length <= MAX_WORKFLOW_B64_CHARS) {
+        const dispatchResp = await fetch(
+          `https://api.github.com/repos/${resolvePublicRepo(env)}/actions/workflows/apply-translations.yml/dispatches`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${prToken}`,
+              Accept: 'application/vnd.github+json',
+              'User-Agent': 'third-beis-hamikdash-review-worker',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              ref: 'main',
+              inputs: {
+                batch_id: String(batchId),
+                lang: batchRow.lang,
+                approved_json_b64: payloadB64,
+              },
+            }),
+          },
+        );
+        if (dispatchResp.ok || dispatchResp.status === 204) {
+          prDispatched = true;
+          await db.prepare(
+            'UPDATE translation_batches SET pr_dispatched = 1, updated_at = ? WHERE id = ?',
+          ).bind(new Date().toISOString(), batchId).run();
+        } else {
+          console.error('translate: workflow dispatch answered', dispatchResp.status, (await dispatchResp.text().catch(() => '')).slice(0, 500));
+        }
+      }
+    } catch (error) {
+      console.error('translate: workflow dispatch failed', error);
+    }
+  }
+
+  return { ok: true, id: batchId, approvalStatus, decision, prDispatched };
+}
+
+async function handlePutReviewer(
+  request: Request,
+  reviewer: ReviewerIdentity,
+  db: D1Database | undefined,
+  env: Env,
+): Promise<{ ok: true; canManage: boolean; admins: string[]; reviewers: ManagedReviewerEntry[] }> {
+  const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
+  const raw = await readBody(request, MAX_BODY_BYTES);
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new Rejected(400, 'invalid_json');
+  }
+  if (!isRecord(input) || typeof input.email !== 'string' || !Array.isArray(input.langs)) {
+    throw new Rejected(400, 'invalid_reviewer');
+  }
+  const email = input.email.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > LIMITS.email) throw new Rejected(400, 'invalid_email');
+  if (input.langs.some((l) => typeof l !== 'string' || !isReviewLang(l))) {
+    throw new Rejected(400, 'invalid_lang');
+  }
+  if (input.password !== undefined && typeof input.password !== 'string') {
+    throw new Rejected(400, 'invalid_password');
+  }
+  const password = typeof input.password === 'string' ? input.password : '';
+  if (password.length > 0) {
+    const pwError = validateNewPassword(password, email);
+    if (pwError) throw new Rejected(400, pwError);
+  }
+  if (!db) throw new Rejected(503, 'db_not_configured');
+  const langs = orderLangs(input.langs as ReviewLang[]);
+
+  let passwordSet = false;
+  if (password.length > 0) {
+    const passwordHash = await hashPassword(password);
+    await upsertPasswordUser(db, {
+      email,
+      passwordHash,
+      isAdmin: isAdminEmail(email, env),
+    });
+    passwordSet = true;
+  }
+
+  await saveReviewerLangs(db, email, langs, reviewer.email, passwordSet);
+  const managed = await loadAllManagedReviewers(db);
+  return {
+    ok: true,
+    canManage: true,
+    admins: [...parseAdminEmails(env.REVIEW_ADMIN_EMAILS)].sort(),
+    reviewers: buildManagedReviewerEntries(env, managed),
+  };
 }
