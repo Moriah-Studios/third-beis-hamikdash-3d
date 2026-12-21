@@ -91,97 +91,69 @@
       </header>
 
       <div class="callout">
-        <strong>Summary:</strong> You can explore The Third Beis HaMikdash 3D completely anonymously. We do not use
-        advertising networks, tracking pixels, cross-site tracking cookies, or third-party behavioral analytics,
-        and we never sell personal data.
+        <strong>In short:</strong> You can explore The Third Beis HaMikdash 3D without an account. We do not show
+        ads, do not use third-party tracking or behavioral analytics, and never sell personal information.
       </div>
 
-      <h2>1. Regular Visitors (No Account Required)</h2>
+      <h2>1. Visiting the Site</h2>
       <p>
-        When you browse <strong>mikdash.app</strong> without signing in or submitting feedback, we do not collect
-        personally identifiable information. Your preferences—such as selected language, graphics quality, active
-        Shittah opinions, audio volume/mute settings, walkthrough progress, and optional offline classroom pack
-        assets—are stored strictly on your own device using standard browser storage (<code>localStorage</code>,
-        <code>sessionStorage</code>, IndexedDB, and Cache Storage). You can clear this data at any time through
-        your browser settings.
+        When you browse <strong>mikdash.app</strong> without signing in or sending feedback, we do not collect
+        personal information about you. Your preferences—such as language, display quality, selected scholarly
+        opinions, audio settings, and optional offline study files—are saved only on your own device and can be
+        cleared anytime through your browser settings.
       </p>
 
-      <h2>2. Feedback Form Submissions (<code>/api/feedback</code>)</h2>
+      <h2>2. Feedback Submissions</h2>
       <ul>
         <li>
-          <strong>Public report content:</strong> Your message, feedback category, and (only if you leave the
-          context checkbox enabled) technical state such as the active era, camera position, Shittah selections,
-          app version, and basic browser/renderer diagnostics are submitted to our public GitHub issue tracker
-          (<a href="https://github.com/shliachtx/third-beis-hamikdash-3d" target="_blank" rel="noopener">shliachtx/third-beis-hamikdash-3d</a>)
-          so fixes can be tracked openly.
+          <strong>Public report details:</strong> Your message, topic, and (if you choose to include it) the
+          current scene and basic device information are recorded in our public project issue tracker so
+          improvements can be followed openly.
         </li>
         <li>
-          <strong>Optional contact details:</strong> If you choose to enter your name or email address so we can
-          follow up, those details are <strong>never</strong> posted publicly. They are sent separately to a
-          private maintainer repository solely to reply to your report. If private contact delivery is unavailable,
-          the form explicitly notifies you rather than silently dropping or exposing your contact info.
-        </li>
-        <li>
-          <strong>Abuse prevention:</strong> To prevent spam, transient rate-limiting keys derived from request
-          network metadata may be held briefly in Cloudflare edge cache.
+          <strong>Optional contact details:</strong> If you choose to include your name or email address for
+          follow-up, those details are kept private and are never posted publicly. If private delivery is
+          temporarily unavailable, the form lets you know.
         </li>
       </ul>
 
-      <h2>3. Optional Translation Reviewer Accounts (<code>/translate</code> &amp; <code>/auth/*</code>)</h2>
+      <h2>3. Translation Reviewer Accounts</h2>
       <p>
-        Invited contributors who sign in to review or suggest translations have an optional account stored in
-        <strong>Cloudflare D1</strong>. We store only what is needed to authenticate and audit reviews:
+        Invited editors who sign in to the translation review portal have an optional account storing only what is
+        necessary to sign in and manage reviews:
       </p>
       <ul>
-        <li>Email address, display name, assigned review languages, and email-verification / invite status.</li>
-        <li>
-          Authentication credentials: a salted PBKDF2-SHA256 password hash (if using email/password) or your
-          Google OAuth subject identifier (only if you explicitly choose Sign in with Google).
-        </li>
-        <li>
-          A single essential session cookie (<code>mikdash_session</code>, marked <code>HttpOnly</code>,
-          <code>Secure</code>, <code>SameSite=Lax</code>) to keep you signed in, plus security logs of login
-          lockouts, reviewer invites, and translation approvals/decisions.
-        </li>
+        <li>Your email address, display name, assigned languages, and invitation or verification status.</li>
+        <li>Your sign-in credentials (encrypted password or Google sign-in identifier, if you choose Google).</li>
+        <li>An essential sign-in cookie to keep your session active, along with records of review submissions and approvals.</li>
       </ul>
 
-      <h2>4. Hosting &amp; Optional External Resources</h2>
-      <ul>
-        <li>
-          <strong>Cloudflare Workers &amp; Assets:</strong> The site is hosted on Cloudflare. Like any web server,
-          Cloudflare processes standard connection metadata (such as IP address and User-Agent) transiently to
-          deliver content, enforce security headers, and mitigate DDoS or abuse.
-        </li>
-        <li>
-          <strong>Modern Jerusalem aerial mode:</strong> All 3D textures, models, fonts, and audio are served
-          directly from <code>mikdash.app</code>. Only if you explicitly enable an external modern aerial view
-          may imagery be requested from the external map source.
-        </li>
-      </ul>
-
-      <h2>5. Children &amp; Classroom Use</h2>
+      <h2>4. Hosting &amp; Optional Imagery</h2>
       <p>
-        The 3D sanctuary viewer and offline classroom mode are designed for schools and families without accounts,
-        ads, or behavioral tracking. Reviewer accounts at <code>/translate</code> are invitation-only and intended
-        for adult editors and educators.
+        Our hosting provider processes standard connection information (such as IP address) briefly to deliver the
+        site reliably and protect against spam or abuse. If you explicitly turn on the optional Modern Jerusalem
+        aerial overlay, your browser loads modern map imagery from an external provider.
       </p>
 
-      <h2>6. Data Retention, Deletion &amp; Contact</h2>
+      <h2>5. Schools &amp; Families</h2>
       <p>
-        Local browser storage remains on your device until you clear it. Public GitHub feedback issues remain part
-        of the project’s public history unless removed upon request. Private feedback contact notes and reviewer
-        accounts are retained only as long as needed for follow-up or active review participation.
-      </p>
-      <p>
-        To request deletion of your private feedback contact record or translation reviewer account, please submit
-        a request via the in-app Feedback form or contact the project maintainer at
-        <a href="https://github.com/shliachtx/third-beis-hamikdash-3d" target="_blank" rel="noopener">github.com/shliachtx/third-beis-hamikdash-3d</a>.
+        The 3D viewer and offline classroom mode are built for schools and families with no student accounts,
+        advertisements, or cross-site tracking. Translation reviewer accounts are invitation-only and intended for
+        adult educators and editors.
       </p>
 
-      <h2>7. Updates to This Policy</h2>
+      <h2>6. Retention, Deletion &amp; Contact</h2>
       <p>
-        We may update this Privacy Policy as the application evolves. Any changes will be posted on this page with
-        an updated effective date.
+        Preferences remain on your device until you clear your browser data. Private contact notes from feedback
+        and translation reviewer accounts are kept only as long as needed for follow-up or active review
+        participation. To request removal of your private contact details or reviewer account, please contact us
+        through the in-app Feedback form.
+      </p>
+
+      <h2>7. Updates</h2>
+      <p>
+        We may update this Privacy Policy as the site evolves. Any changes will appear on this page with an updated
+        effective date.
       </p>
 
       <nav aria-label="Legal and navigation links">
