@@ -1030,6 +1030,90 @@ export const LOCALE_FR: LocalePack = {
         'R’ Yéhouda · Coupes en plâtre blanchi à la chaux (noircies par le vin)',
       ],
     },
+    ephodSilhouette: {
+      title: 'Silhouette de l’Éfod (vêtements sacerdotaux)',
+      options: [
+        'Rachi · Tablier dorsal cintré à partir de la taille',
+        'Rambam · Vêtement dorsal rectangulaire des épaules aux talons',
+      ],
+    },
+    altarHornsHollow: {
+      title: 'Cornes de l’autel extérieur — creuses ou pleines',
+      options: [
+        'Rambam · Cornes d’angle creuses de 1 × 1 coudée ouvertes au sommet',
+        'Rachi · Blocs d’angle en pierre pleine évidés',
+      ],
+    },
+    chelGeometry: {
+      title: 'Géométrie du ‘Héil autour de la cour',
+      options: [
+        'Bartenoura et Roch · Terrasse-promenade plane large de 10 coudées',
+        'Rambam · Rempart vertical haut de 10 coudées',
+      ],
+    },
+    shkufimAtumimGlazing: {
+      title: 'Fenêtres Chékoufim Atoumim (Premier Temple)',
+      options: [
+        'Rachi et Radak · Embrasures ouvertes évasées rayonnant la lumière au-dehors',
+        'Ralbag · Panneaux scellés d’albâtre translucide',
+      ],
+    },
+    mishkanTwoAronos: {
+      title: 'Un ou deux Aronos dans le Michkan',
+      options: [
+        'Bavli Bava Batra · Un seul Aron pour les Lou’hoth entières et brisées',
+        'Yérouchalmi Chékalim · Deux Aronos (dont l’Aron mobile du camp)',
+      ],
+    },
+    mishkanMichbar: {
+      title: 'Emplacement du treillis Mikhbar (autel de bronze)',
+      options: [
+        'Rachi · Treillis de cuivre extérieur sur la moitié inférieure de l’autel',
+        '‘Hizkouni · Grille de cuivre intérieure retenant la terre',
+      ],
+    },
+    mishkanCornerKetzoos: {
+      title: 'Assemblage des planches d’angle (Ketsaoth du Michkan)',
+      options: [
+        'Malbim · Assemblage d’angle arrière affleurant',
+        'Netsiv · Coudes d’angle saillants d’½ coudée à double épaisseur et anneaux d’or',
+      ],
+    },
+    kiyorMuchni: {
+      title: 'Mécanisme du Moukhni de Ben Katin (Kiyor)',
+      options: [
+        'Rachi · Treuil en bois descendant le Kiyor dans une citerne souterraine',
+        'Rambam · Réservoir d’eau profane (‘Houlin) raccordé au Kiyor',
+      ],
+    },
+    shlishiAvEtz: {
+      title: 'Av Ets sur la façade de l’Oulam (Troisième Temple)',
+      options: [
+        'Rachi · Poutres-tirants intérieures en cèdre (Klonssaoth)',
+        'Radak · Corniche extérieure saillante en cèdre sculpté',
+      ],
+    },
+    shlishiWallFinish: {
+      title: 'Finition des murs en cèdre (Troisième Temple)',
+      options: [
+        'Radak · Boiseries de cèdre sculpté recouvertes de feuilles d’or',
+        'Sens littéral · Panneaux de cèdre du Liban sculpté et huilé',
+      ],
+    },
+    altarWhitewashCadence: {
+      title: 'Fréquence du blanchiment à la chaux de l’autel',
+      options: [
+        'Tanna Kamma · Deux fois par an (avant Pessa’h et Soukkoth)',
+        'Rabbi · Blanchi à neuf chaque Erev Chabbath',
+      ],
+    },
+    nikanorDoorsAlloy: {
+      title: 'Alliage des portes de Nikanor',
+      options: [
+        'R’ Éliézer ben Yaakov · Bronze corinthien à éclat doré (Né’hocheth Kalaniyta)',
+        'Tanna Kamma · Bronze cuivré poli',
+      ],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',

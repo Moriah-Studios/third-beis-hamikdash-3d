@@ -442,6 +442,54 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     silver_bowls: { en: 'Gleaming silver libation bowls on SW altar corner (Tanna Kamma & Rambam)', he: 'שני ספלי כסף מבהיקים בקרן דרומית־מערבית של המזבח (תנא קמא ורמב״ם)' },
     plaster_bowls: { en: 'Whitewashed plaster/limestone bowls darkened by wine (R’ Yehudah)', he: 'שני ספלי סיד שהשחירו מפני היין (רבי יהודה)' },
   },
+  ephodSilhouette: {
+    rashi_apron: { en: 'Curved riding-apron wrapping hips from waist down with Cheshev belt & shoulder straps (Rashi)', he: 'סינר מעוגל מן המותניים ומטה מאחור עם חשב וכתפות (רש״י)' },
+    rambam_back_vest: { en: 'Full rectangular shoulder-to-heel woven back vestment (Rambam)', he: 'יריעת גב מרובעת מכתף אל כתף עד העקבים (רמב״ם)' },
+  },
+  altarHornsHollow: {
+    rambam_hollow: { en: 'Four hollow open-topped 1 × 1 amah corner horn boxes (Rambam)', he: `ארבע תיבות קרן חלולות בנות ${ltr('1 × 1')} אמה (רמב״ם)` },
+    rashi_solid: { en: 'Four solid 1 × 1 amah stone cubes with narrow vertical bore (Rashi)', he: `ארבע קוביות אבן אטומות בנות ${ltr('1 × 1')} אמה עם נקב אנכי צר (רש״י)` },
+  },
+  chelGeometry: {
+    terrace_promenade: { en: '10-amah-wide level stone promenade terrace inside Soreg (Bartenura & Rosh)', he: 'טיילת אבן מפולסת ברוחב 10 אמות לפנים מן הסורג (ברטנורא ורא״ש)' },
+    rambam_rampart: { en: '10-amah-high vertical masonry rampart wall inside Soreg (Rambam)', he: 'חומת אבן זקופה בגובה 10 אמות לפנים מן הסורג (רמב״ם)' },
+  },
+  shkufimAtumimGlazing: {
+    open_splayed: { en: 'Open outward-splayed stone embrasures radiating light outward (Rashi & Radak)', he: 'פתחי אבן פתוחים ומתרחבים החוצה להוצאת האור (רש״י ורד״ק)' },
+    ralbag_sealed: { en: 'Sealed translucent alabaster/crystal clerestory window panes (Ralbag)', he: 'חלונות אטומים בלוחות אבן שקופה או בדולח (רלב״ג)' },
+  },
+  mishkanTwoAronos: {
+    single_aron: { en: 'Single golden Aron in Devir holding both whole & broken Luchos (Bavli)', he: 'ארון זהב אחד בדביר ובו הלוחות השלמים ושברי הלוחות (בבלי)' },
+    two_aronos: { en: 'Two Aronos: golden Devir Aron + second camp/battle Aron for broken Luchos (Yerushalmi)', he: 'שני ארונות: ארון הזהב בדביר וארון מחנה ומלחמה שני לשברי הלוחות (ירושלמי)' },
+  },
+  mishkanMichbar: {
+    rashi_exterior_net: { en: 'Exterior copper lattice mesh wrapping lower half of bronze altar (Rashi)', he: 'רשת נחושת חיצונית המקיפה את חציו התחתון של מזבח הנחושת (רש״י)' },
+    chizkuni_interior_grate: { en: 'Interior copper retaining grate recessed inside hollow earth-filled shaft (Chizkuni)', he: 'סורג נחושת פנימי הקבוע בתוך חלל מזבח הנחושת הממולא עפר (חזקוני)' },
+  },
+  mishkanCornerKetzoos: {
+    flush_joinery: { en: 'Flush outer beveled corner joinery at NW & SW corners (Malbim)', he: 'חיבור פינה מישורי ומלוטש בפינות צפון־מערב ודרום־מערב (מלבי״ם)' },
+    protruding_elbow: { en: '½-amah protruding double-thicknessed corner elbows locked by gold rings (Netziv)', he: 'מרפקי פינה כפולים הבולטים חצי אמה החוצה ונעולים בטבעות זהב (נצי״ב)' },
+  },
+  kiyorMuchni: {
+    rashi_winch_wheel: { en: 'Ben Katin’s wooden winch wheel lowering Kiyor into underground cistern overnight (Rashi)', he: 'גלגל כננת מעץ המשקיע את הכיור בבור בלילה (רש״י)' },
+    rambam_holding_tank: { en: 'Attached non-sacred (Chulin) holding reservoir continuously feeding Kiyor (Rambam)', he: 'מאגר חולין מחובר לצד הכיור המזין אותו בקביעות (רמב״ם)' },
+  },
+  shlishiAvEtz: {
+    rashi_interior_beams: { en: 'Interior cedar tie-beams (Klonsa’os) spanning Ulam walls (Rashi)', he: 'כלונסות ארז פנימיים המגשרים בין כתלי האולם (רש״י)' },
+    radak_exterior_cornice: { en: 'Exterior projecting carved cedar facade cornice over Ulam portal (Radak)', he: 'כרכוב ארז מגולף ובולט בחזית האולם מעל הפתח (רד״ק)' },
+  },
+  shlishiWallFinish: {
+    gilded_cedar: { en: 'Gold-leaf overlaid carved cedar paneling in Heichal & Devir (Radak)', he: 'לוחות ארז מגולפים ומצופים זהב טהור בהיכל ובדביר (רד״ק)' },
+    carved_cedar: { en: 'Warm oiled carved Lebanon cedar paneling without gold plating (Yechezkel)', he: 'לוחות ארז לבנון משומנים ומגולפים ללא ציפוי זהב (יחזקאל)' },
+  },
+  altarWhitewashCadence: {
+    twice_yearly: { en: 'Whitewashed twice yearly before Pesach & Sukkos — warm ivory plaster (Tanna Kamma)', he: 'סיוד פעמיים בשנה לפני פסח וסוכות — גוון שנהב חם (תנא קמא)' },
+    weekly_erev_shabbos: { en: 'Freshly whitewashed every Erev Shabbos — crisp bright gleaming lime (Rebbi)', he: 'סיוד רענן בכל ערב שבת — סיד לבן ומבהיק (רבי)' },
+  },
+  nikanorDoorsAlloy: {
+    corinthian_gold_sheen: { en: 'Corinthian bronze (Nechoshet Kalaniyta) with pale golden sheen (R’ Eliezer ben Yaakov)', he: 'נחושת קלוניתא המצהיבה בגוון זהב בהיר (רבי אליעזר בן יעקב)' },
+    burnished_copper: { en: 'Rich burnished reddish copper-bronze saved from the sea (Tanna Kamma)', he: 'נחושת ממורקת בגוון אדמדם־ברונזה שנצלה בים (תנא קמא)' },
+  },
 };
 
 /**
@@ -458,16 +506,21 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   mishkanYeriosSide: 'mishkan',
   mishkanRamTachash: 'mishkan',
   mishkanKlaimWeave: 'mishkan',
+  mishkanTwoAronos: 'mishkan',
+  mishkanMichbar: 'mishkan',
+  mishkanCornerKetzoos: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
   rishonTenVessels: 'bayis_rishon',
   yamShelShlomoShape: 'bayis_rishon',
   yachinBoazPlacement: 'bayis_rishon',
+  shkufimAtumimGlazing: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
   ezrasNashimGallery: 'bayis_sheni',
   ezrasNashimChambersRoof: 'bayis_sheni',
   beisHaMokedRoof: 'bayis_sheni',
   herodianMarbleCourses: 'bayis_sheni',
+  nikanorDoorsAlloy: 'bayis_sheni',
   soregMaterial: 'bayis_sheni',
   aronFateCutaway: 'bayis_sheni',
   sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },

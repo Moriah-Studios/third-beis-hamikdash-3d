@@ -1408,6 +1408,7 @@ async function boot(): Promise<Temple> {
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
+      ephodSilhouette: shittah.ephodSilhouette,
     });
     built.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
@@ -1457,6 +1458,7 @@ async function boot(): Promise<Temple> {
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
+      ephodSilhouette: shittah.ephodSilhouette,
     });
     kohanim.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
@@ -1682,6 +1684,12 @@ async function boot(): Promise<Temple> {
   let shiurStudio: ShiurStudio | undefined;
   let era: TempleEraId = 'bayis_shlishi';
   let keilimStudioSetShittah: ((options: Partial<ShittahOptions> | null) => void) | undefined;
+  const studioShittahPayload = (): ShittahOptions => ({
+    ...shittah,
+    ephodSilhouette: shittah.ephodSilhouette,
+    altarHornsHollow: shittah.altarHornsHollow,
+    kiyorMuchni: shittah.kiyorMuchni,
+  });
   let reloadKeilimStudioForShittah: ((changedKlis: readonly InspectableKliId[]) => void) | undefined;
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
   let sequence: { id: GuideId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice; hour: number | null } | null = null;
@@ -2538,6 +2546,10 @@ async function boot(): Promise<Temple> {
     const prevShulchanDimensions = shittah.shulchanDimensions;
     const prevYamShape = shittah.yamShelShlomoShape;
     const prevTzitzCords = shittah.tzitzCords;
+    const prevEphodSilhouette = shittah.ephodSilhouette;
+    const prevAltarHorns = shittah.altarHornsHollow;
+    const prevKiyorMuchni = shittah.kiyorMuchni;
+    const prevAltarWhitewash = shittah.altarWhitewashCadence;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
@@ -2559,6 +2571,7 @@ async function boot(): Promise<Temple> {
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
+      ephodSilhouette: shittah.ephodSilhouette,
     });
     lens?.setEra(era, shittah);
     if (matmoniyos) {
@@ -2577,7 +2590,7 @@ async function boot(): Promise<Temple> {
     syncFestivalShittah();
     film.setShittah(shittah);
     if (vr?.isPresenting) regroundVrForEra(era, era);
-    keilimStudioSetShittah?.(shittah);
+    keilimStudioSetShittah?.(studioShittahPayload());
     keilimUi?.setShittah?.(shittah);
     if (shittah.evenHashtiyah !== prevEven && sequence && openAvodah()) {
       startSequence(sequence.id, sequence.stage, sequence.playing);
@@ -2586,11 +2599,12 @@ async function boot(): Promise<Temple> {
     }
     const studioDirty: InspectableKliId[] = [];
     if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions) studioDirty.push('shulchan');
-    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.tzitzCords !== prevTzitzCords) studioDirty.push('bigdei_kehunah');
+    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette) studioDirty.push('bigdei_kehunah');
     if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles) studioDirty.push('aron_habris');
     if (shittah.menorahBase !== prevMenorahBase || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi) studioDirty.push('menorah');
-    if (shittah.altarMaarachos !== prevAltarMaarachos) studioDirty.push('mizbeach_haolah');
+    if (shittah.altarMaarachos !== prevAltarMaarachos || shittah.altarHornsHollow !== prevAltarHorns || shittah.altarWhitewashCadence !== prevAltarWhitewash) studioDirty.push('mizbeach_haolah');
+    if (shittah.kiyorMuchni !== prevKiyorMuchni) studioDirty.push('kiyor');
     if (shittah.yamShelShlomoShape !== prevYamShape) studioDirty.push('yam_shel_shlomo');
     if (studioDirty.length > 0) reloadKeilimStudioForShittah?.(studioDirty);
     if (started && (
@@ -2600,6 +2614,7 @@ async function boot(): Promise<Temple> {
       || options.taimPlan !== undefined || options.devirCeiling !== undefined
       || options.sheniParochesCount !== undefined || options.mishkanYeriosSide !== undefined
       || options.rishonTenVessels !== undefined || options.techeilesHue !== undefined
+      || options.shlishiWallFinish !== undefined || options.shkufimAtumimGlazing !== undefined
     )) {
       engine.bakeInteriorReflection();
     }
@@ -3519,7 +3534,7 @@ async function boot(): Promise<Temple> {
   let keilimStage: KeilimInspectorStage | undefined;
   /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
   let keilimStageMadeFor = '';
-  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${shittah.shulchanDimensions}|${shittah.yamShelShlomoShape}|${shittah.tzitzCords}|${engine.quality}`;
+  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${shittah.shulchanDimensions}|${shittah.yamShelShlomoShape}|${shittah.tzitzCords}|${shittah.ephodSilhouette}|${shittah.altarHornsHollow}|${shittah.kiyorMuchni}|${shittah.altarWhitewashCadence}|${engine.quality}`;
   const dropKeilimStage = (): void => {
     if (!keilimStage) return;
     engine.scene.remove(keilimStage.group);
@@ -3761,7 +3776,7 @@ async function boot(): Promise<Temple> {
       ]);
       if (!isCurrent()) return;
       keilimStudioSetShittah = setKeilimStudioShittah;
-      setKeilimStudioShittah(shittah);
+      setKeilimStudioShittah(studioShittahPayload());
       if (!studioSaved) {
         const wasMode = film.mode;
         const wasWalking = film.walking;
@@ -6514,7 +6529,7 @@ async function boot(): Promise<Temple> {
     exportKeilimGLB: (id, opts) => capture(async () => {
       const { createKeilimInspector, setKeilimStudioShittah } = await import('./builders/keilimInspector');
       keilimStudioSetShittah = setKeilimStudioShittah;
-      setKeilimStudioShittah(shittah);
+      setKeilimStudioShittah(studioShittahPayload());
       const stage = createKeilimInspector(materials, engine.renderer);
       try {
         stage.load(id);

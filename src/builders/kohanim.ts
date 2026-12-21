@@ -552,6 +552,7 @@ const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   'Tzitz ribbons': 'tzitz',
   'Tzitz crown cord': 'tzitz',
   Ephod: 'ephod',
+  'Ephod back vest': 'ephod',
   'Ephod rings and chains': 'ephod',
   'Shoham stones': 'ephod',
   Meil: 'meil',
@@ -612,7 +613,7 @@ const FIGURE_SOURCES: Partial<Readonly<Record<Activity, string>>> = {
   gate_guard: 'avodah_guards',
 };
 
-const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Avnet knot|Paamonim|Rimonim|Techeiles cords|Meil armhole|Meil binding)/;
+const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Ephod back vest|Avnet knot|Paamonim|Rimonim|Techeiles cords|Meil armhole|Meil binding)/;
 
 // ---------------------------------------------------------------------------
 // The head
@@ -3106,6 +3107,8 @@ interface Regalia {
   /** The two stones on the shoulders. */
   shoham: Sculpt;
   ephod: Sculpt;
+  /** Rambam full shoulder-to-heels rectangular back vest extension (Klei HaMikdash 9:9). */
+  ephodBackVest: Sculpt;
   /** Embroidered border and back of the Choshen. */
   choshen: Sculpt;
   /** Its field between the stones, "like the work of the Ephod". Shmos 28:15. */
@@ -3130,6 +3133,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   const gems = new Sculpt(3);
   const shoham = new Sculpt(3);
   const ephod = new Sculpt(3);
+  const ephodBackVest = new Sculpt(3);
   const choshen = new Sculpt(3);
   const field = new Sculpt(3);
   const techeiles = new Sculpt(3);
@@ -3303,6 +3307,15 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   drapeSheet(ephod, {
     ...common, from: 1.345, to: 1.12, out: (y) => ephodOut(y) + 0.003, theta: [Math.PI - panel, Math.PI + panel], uv: weave,
     rows: by(detail, 7, 5, 2, 1), cols: by(detail, 24, 16, 6, 3), fold: 0.6,
+  });
+  // Rambam back vest (Klei HaMikdash 9:9): full shoulder-to-shoulder upper back and full rectangular lower back extending behind the legs to the heels.
+  drapeSheet(ephodBackVest, {
+    ...common, from: 1.448, to: 1.12, out: (y) => ephodOut(y) + 0.0055, theta: [Math.PI - 1.14, Math.PI + 1.14], uv: weave,
+    rows: by(detail, 10, 7, 3, 2), cols: by(detail, 32, 20, 8, 4), fold: 0.55,
+  });
+  drapeSheet(ephodBackVest, {
+    ...common, from: 1.12, to: 0.14, out: (y) => ephodOut(y) + 0.0045, theta: [Math.PI - 1.02, Math.PI + 1.02], uv: weave,
+    rows: by(detail, 18, 12, 5, 3), cols: by(detail, 34, 22, 10, 5), fold: 0.85,
   });
   const onPanel = (theta: number, y: number): V3 =>
     garmentPoint(theta, y, pleats(theta, y, seed).out * 0.6 + ephodOut(y) + 0.002, new THREE.Vector3());
@@ -3511,8 +3524,8 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     setStone(gems, index, basis, STONE_HALF, GIRDLE, detail);
     goldHouse(settings, basis, STONE_HALF, detail);
   });
-  for (const part of [gold, binding, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool]) part.cling();
-  return { gold, binding, bells72, bells72Inside, rimonim72, bells36, bells36Inside, rimonim36, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool };
+  for (const part of [gold, binding, settings, gems, shoham, ephod, ephodBackVest, choshen, field, techeiles, techeilesSplit, wool]) part.cling();
+  return { gold, binding, bells72, bells72Inside, rimonim72, bells36, bells36Inside, rimonim36, settings, gems, shoham, ephod, ephodBackVest, choshen, field, techeiles, techeilesSplit, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -5151,6 +5164,7 @@ export type MeilBellsPlacementOption = 'between_pomegranates' | 'inside_pomegran
 export type TzitzLinesOption = 'one_line' | 'two_lines';
 export type TzitzCordsOption = 'three_cords' | 'two_cords';
 export type ChoshenUrimModeOption = 'rambam_yah_bulging' | 'rashi_yeshurun_glow';
+export type EphodSilhouetteOption = 'rashi_apron' | 'rambam_back_vest';
 
 export interface GarmentShittahOptions {
   kohenHedyotAvnet?: AvnetOption;
@@ -5161,6 +5175,7 @@ export interface GarmentShittahOptions {
   tzitzLines?: TzitzLinesOption;
   tzitzCords?: TzitzCordsOption;
   choshenUrimMode?: ChoshenUrimModeOption;
+  ephodSilhouette?: EphodSilhouetteOption;
 }
 
 export type KohanimDressOptions = GarmentShittahOptions;
@@ -5265,6 +5280,9 @@ export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShi
     }
     if (opts.tzitzCords && obj.name === 'Tzitz crown cord') {
       obj.visible = opts.tzitzCords !== 'two_cords';
+    }
+    if (opts.ephodSilhouette && obj.name === 'Ephod back vest') {
+      obj.visible = opts.ephodSilhouette === 'rambam_back_vest';
     }
     if (avnetMode && mats?.avnet && mats?.lavan && obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
       obj.material = avnetMode === 'rashi_linen' ? mats.lavan : mats.avnet;
@@ -5761,7 +5779,9 @@ class FigureWorkshop {
           ? '|inside'
           : piece.name === 'Tzitz crown cord'
             ? '|tzitz-crown'
-            : '';
+            : piece.name === 'Ephod back vest'
+              ? '|ephod-vest'
+              : '';
         const set = `${piece.hem ?? ''}|${piece.material}${sub}`;
         const list = sets.get(set);
         if (list) list.push(piece); else sets.set(set, [piece]);
@@ -5797,7 +5817,7 @@ class FigureWorkshop {
     const add = ({ material, name, geometry, hem }: GarmentMesh): void => {
       const m = material === 'distant' ? this.distant : material === 'shadow' ? this.caster : this.material(material, look);
       const mesh = new FigureMesh(name, geometry, m, skeleton);
-      if (name === 'Paamonim inside') mesh.visible = false;
+      if (name === 'Paamonim inside' || name === 'Ephod back vest') mesh.visible = false;
       // The leather box and straps share one material batch at every detailed LOD.
       if (material === 'tefillinLeather') {
         mesh.userData.isKohenGadolTefillin = true;
@@ -5976,6 +5996,9 @@ class Sculptor {
         add('body', 'Meil', part('techeilesSplit'), 'techeiles');
       }
       add('body', 'Ephod', part('ephod'), 'ephod');
+      if (tier < 3) {
+        add('body', 'Ephod back vest', part('ephodBackVest'), 'ephod');
+      }
       add('body', 'Choshen', part('choshen'), 'choshen');
       add('body', 'Choshen weave', part('field'), 'ephod');
       add('body', 'Choshen stones', part('gems'), 'gem');
@@ -7200,6 +7223,7 @@ export function createKohenGadolFigure(
     tzitzLines?: TzitzLinesOption;
     tzitzCords?: TzitzCordsOption;
     choshenUrimMode?: ChoshenUrimModeOption;
+    ephodSilhouette?: EphodSilhouetteOption;
   },
 ): BuiltKohanim {
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
@@ -7233,6 +7257,7 @@ export function createKohenGadolFigure(
     tzitzLines: options?.tzitzLines,
     tzitzCords: options?.tzitzCords ?? 'three_cords',
     choshenUrimMode: options?.choshenUrimMode,
+    ephodSilhouette: options?.ephodSilhouette ?? 'rashi_apron',
   };
   tagSource(figure, 'kohen_gadol');
   figure.userData.station = 'gadol';
@@ -7911,10 +7936,11 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     tzitzLines: 'two_lines',
     tzitzCords: 'three_cords',
     choshenUrimMode: 'rambam_yah_bulging',
+    ephodSilhouette: 'rashi_apron',
   };
   const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {
     const garment = station.figure.userData.garment as Garment;
-    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement || opts.tzitzCords)) {
+    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement || opts.tzitzCords || opts.ephodSilhouette)) {
       station.figure.traverse((obj) => {
         if (opts.meilCut) {
           if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
@@ -7926,6 +7952,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         }
         if (opts.tzitzCords && obj.name === 'Tzitz crown cord') {
           obj.visible = opts.tzitzCords !== 'two_cords';
+        }
+        if (opts.ephodSilhouette && obj.name === 'Ephod back vest') {
+          obj.visible = opts.ephodSilhouette === 'rambam_back_vest';
         }
       });
     }

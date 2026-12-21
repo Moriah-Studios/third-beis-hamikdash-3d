@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 78);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 90);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7580,12 +7580,12 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 28,
-    shiloh: 21,
-    bayis_rishon: 25,
-    bayis_sheni_ezra: 28,
-    bayis_sheni: 39,
-    bayis_shlishi: 57,
+    mishkan: 32,
+    shiloh: 22,
+    bayis_rishon: 27,
+    bayis_sheni_ezra: 31,
+    bayis_sheni: 45,
+    bayis_shlishi: 64,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -11400,7 +11400,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 78, 'Expected 78 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 90, 'Expected 90 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11583,7 +11583,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 78, 'Expected 78 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 90, 'Expected 90 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -13040,7 +13040,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 78, 'Expected 78 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 90, 'Expected 90 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -13359,6 +13359,7 @@ async function main() {
     await checkPass134StageCalloutAndChromeFade(vite);
     await checkPass135Wave1Shittos(vite);
     await checkPass136Wave2Shittos(vite);
+    await checkPass137Wave3Shittos(vite);
     await checkPass128DesktopPerf();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
@@ -14743,7 +14744,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 78, `Expected 78 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 90, `Expected 90 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -15286,7 +15287,7 @@ async function checkPass121AvodahComplete(vite) {
 
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
-  assert.equal(SHITTAH_CONTROLS.length, 78, `Expected 78 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 90, `Expected 90 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
   assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
   assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
   assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
@@ -15639,7 +15640,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     checkYi(`shittahPresets.${p.id}.name`, LOCALE_YI.shittahPresets[p.id]?.name);
     checkYi(`shittahPresets.${p.id}.summary`, LOCALE_YI.shittahPresets[p.id]?.summary);
   }
-  assert.equal(shMod.SHITTAH_CONTROLS.length, 78);
+  assert.equal(shMod.SHITTAH_CONTROLS.length, 90);
   for (const c of shMod.SHITTAH_CONTROLS) {
     const loc = LOCALE_YI.shittahControls[c.key];
     assert.ok(loc, `LOCALE_YI missing control ${c.key}`);
@@ -17575,6 +17576,51 @@ async function checkPass136Wave2Shittos(vite) {
   }
 
   console.log('  PASS  Pass #136: Wave 2 Shittos (78 controls, matzdadi Cheruvim, 3D setters & 6-lang parity)');
+}
+
+async function checkPass137Wave3Shittos(vite) {
+  console.log('\nPass #137 Wave 3 Shittos Expansion (90 controls, 3D variants, presets & 6-lang parity)');
+  const { SHITTAH_CONTROLS, SHITTAH_PRESETS, DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { diffShittahOptions } = await vite.ssrLoadModule('/src/data/shittahDiff.ts');
+  const { readingShownIn, SHITTAH_SOURCE_LINKS } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const vessels = await vite.ssrLoadModule('/src/builders/sacredVessels.ts');
+
+  const wave3Keys = [
+    'ephodSilhouette',
+    'altarHornsHollow',
+    'chelGeometry',
+    'shkufimAtumimGlazing',
+    'mishkanTwoAronos',
+    'mishkanMichbar',
+    'mishkanCornerKetzoos',
+    'kiyorMuchni',
+    'shlishiAvEtz',
+    'shlishiWallFinish',
+    'altarWhitewashCadence',
+    'nikanorDoorsAlloy',
+  ];
+  for (const key of wave3Keys) {
+    const ctrl = SHITTAH_CONTROLS.find((c) => c.key === key);
+    assert.ok(ctrl, `Missing Wave 3 control ${key}`);
+    assert.ok(SHITTAH_SOURCE_LINKS[key]?.length > 0, `Missing SHITTAH_SOURCE_LINKS for ${key}`);
+    const diffs = diffShittahOptions(DEFAULT_SHITTAH, { ...DEFAULT_SHITTAH, [key]: ctrl.values[1] });
+    assert.equal(diffs.rows.length, 1, `diffShittahOptions must report 1 diff for ${key}`);
+    assert.ok(!/[A-Za-z]/.test(diffs.rows[0].labelHe + diffs.rows[0].deltaHe + diffs.rows[0].optionLabelA.he + diffs.rows[0].optionLabelB.he), `Hebrew diff for ${key} must contain 0 Latin`);
+  }
+  const rambamRebbe = SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe');
+  assert.equal(rambamRebbe?.options.ephodSilhouette, 'rambam_back_vest');
+  assert.equal(rambamRebbe?.options.chelGeometry, 'rambam_rampart');
+  assert.equal(rambamRebbe?.options.kiyorMuchni, 'rambam_holding_tank');
+  assert.equal(SHITTAH_PRESETS.find((p) => p.id === 'rashi_middos')?.options.altarHornsHollow, 'rashi_solid');
+  assert.ok(readingShownIn('mishkanTwoAronos', 'mishkan') && !readingShownIn('mishkanTwoAronos', 'bayis_shlishi'));
+  assert.ok(readingShownIn('shkufimAtumimGlazing', 'bayis_rishon') && !readingShownIn('shkufimAtumimGlazing', 'bayis_sheni'));
+  assert.ok(readingShownIn('shlishiAvEtz', 'bayis_shlishi') && !readingShownIn('shlishiAvEtz', 'bayis_sheni'));
+  assert.ok(readingShownIn('nikanorDoorsAlloy', 'bayis_sheni') && !readingShownIn('nikanorDoorsAlloy', 'bayis_shlishi'));
+
+  for (const fn of ['setAltarHorns', 'setKiyorMuchni', 'setAltarWhitewashCadence']) {
+    assert.equal(typeof vessels[fn], 'function', `sacredVessels.ts must export ${fn}`);
+  }
+  console.log('  PASS  Pass #137: Wave 3 Shittos (90 controls, presets, 3D setters & 6-lang parity)');
 }
 
 function checkPass128DesktopPerf() {

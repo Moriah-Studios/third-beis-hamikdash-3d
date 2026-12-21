@@ -1777,10 +1777,92 @@ export function setShulchanTubes(root: THREE.Object3D, mode: 'chachamim_senifim'
   });
 }
 
+export type AltarHornsOption = 'rambam_hollow' | 'rashi_solid';
+
+/** Toggle the 4 Outer Altar horns between hollow open-topped stone boxes (Rambam BHB 2:8) and solid stone caps with a central bore hole (Rashi Zevachim 54b). */
+export function setAltarHorns(root: THREE.Object3D, mode: AltarHornsOption): void {
+  root.traverse((part) => {
+    if (part.userData.altarHorns) {
+      part.visible = part.userData.altarHorns === mode;
+    }
+  });
+}
+
+export type KiyorMuchniOption = 'rashi_winch_wheel' | 'rambam_holding_tank';
+
+/** Toggle Ben Katin's Muchni between Rashi's wooden windlass winch wheel over the cistern (Yoma 37a) and Rambam's adjacent chulin holding tank with feed pipe (Beis HaBechirah 3:18). */
+export function setKiyorMuchni(root: THREE.Object3D, mode: KiyorMuchniOption): void {
+  root.userData.kiyorMuchniMode = mode;
+  const spigotsHidden = root.userData.kiyorSpigotsMode === 'original_2';
+  root.traverse((part) => {
+    if (typeof part.userData.kiyorMuchni === 'string') {
+      part.visible = !spigotsHidden && part.userData.kiyorMuchni === mode;
+    }
+  });
+}
+
+export type AltarWhitewashCadenceOption = 'twice_yearly' | 'weekly_erev_shabbos';
+
+/**
+ * Toggle the Outer Altar & Kevesh whitewash finish between the Tanna Kamma twice-yearly cadence
+ * (warm ivory weathered plaster) and Rebbi's weekly Erev Shabbos cadence (crisp bright fresh lime; Middos 3:4).
+ */
+export function setAltarWhitewashCadence(root: THREE.Object3D, mode: AltarWhitewashCadenceOption): void {
+  const colorHex = mode === 'weekly_erev_shabbos' ? 0xfaf8f2 : 0xebe2d2;
+  const roughness = mode === 'weekly_erev_shabbos' ? 0.78 : 0.86;
+  const seen = new Set<THREE.Material>();
+  const clonedShared = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+  const applyMat = (mat: THREE.MeshStandardMaterial): void => {
+    if (seen.has(mat)) return;
+    seen.add(mat);
+    mat.color.setHex(colorHex);
+    mat.roughness = roughness;
+    mat.needsUpdate = true;
+  };
+  root.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const taggedPart = part.userData?.altarWhitewash === true;
+    const mats = Array.isArray(part.material) ? part.material : [part.material];
+    let replaced = false;
+    const nextMats = mats.map((mat) => {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+      if (mat.userData?.altarWhitewash === true) {
+        applyMat(mat);
+        return mat;
+      }
+      if (taggedPart || mat.name === 'altarWhitewash') {
+        let copy = clonedShared.get(mat);
+        if (!copy) {
+          copy = mat.clone();
+          copy.name = 'altarWhitewash';
+          copy.onBeforeCompile = mat.onBeforeCompile;
+          copy.customProgramCacheKey = mat.customProgramCacheKey;
+          copy.userData = { ...mat.userData, altarWhitewash: true };
+          clonedShared.set(mat, copy);
+        }
+        applyMat(copy);
+        replaced = true;
+        return copy;
+      }
+      return mat;
+    });
+    if (replaced) {
+      part.material = Array.isArray(part.material) ? nextMats : nextMats[0]!;
+    }
+  });
+}
+
 export function setKiyorSpigots(root: THREE.Object3D, mode: 'ben_katin_12' | 'original_2') {
+  const showMuchni = mode === 'ben_katin_12';
+  const activeMuchni = (root.userData.kiyorMuchniMode as KiyorMuchniOption | undefined) ?? 'rashi_winch_wheel';
+  root.userData.kiyorSpigotsMode = mode;
   root.traverse((part) => {
     if (part.userData.kiyorSpigots) part.visible = part.userData.kiyorSpigots === mode;
-    if (part.userData.kiyorMuchni) part.visible = mode === 'ben_katin_12';
+    if (typeof part.userData.kiyorMuchni === 'string') {
+      part.visible = showMuchni && part.userData.kiyorMuchni === activeMuchni;
+    } else if (part.userData.kiyorMuchni === true) {
+      part.visible = showMuchni;
+    }
   });
 }
 
@@ -3227,7 +3309,7 @@ export interface RampForm {
 export function buildRamp({ m, section }: Workshop, form: RampForm) {
   const g = section('Kevesh', 'kevesh');
   g.rotation.y = form.turn;
-  const lime = m.altarWhitewash;
+  const lime = altarWhitewashMaterial(m);
   const { profile, foot, head } = KEVESH;
   const { width } = form;
   const recess = form.opening === 'ravuvah' ? 0.48 : 1.6;
@@ -3350,6 +3432,26 @@ export function ashHeapGeometry(radius: number, height: number, seed: number): T
   return mendNormals(g);
 }
 
+const altarWhitewashes = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
+/** Dedicated outer-altar whitewash material so cadence toggles only affect the altar & Kevesh. */
+function altarWhitewashMaterial(m: MaterialLibrary): THREE.MeshStandardMaterial {
+  let mat = altarWhitewashes.get(m);
+  if (!mat) {
+    mat = m.altarWhitewash.clone();
+    mat.name = 'altarWhitewash';
+    mat.onBeforeCompile = m.altarWhitewash.onBeforeCompile;
+    mat.customProgramCacheKey = m.altarWhitewash.customProgramCacheKey;
+    mat.color.setHex(0xebe2d2);
+    mat.roughness = 0.86;
+    mat.userData = { ...m.altarWhitewash.userData, altarWhitewash: true };
+    if (typeof m.linkClone === 'function') {
+      m.linkClone('altarWhitewash', mat, { preserveColor: true, preserveRoughness: true });
+    }
+    altarWhitewashes.set(m, mat);
+  }
+  return mat;
+}
+
 const sootBeds = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
 /** The whitewash of the altar, darkened where the fires burn. */
 export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
@@ -3359,6 +3461,8 @@ export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMat
     bed.name = 'Makom HaMa’arachah soot';
     bed.onBeforeCompile = lime.onBeforeCompile;
     bed.customProgramCacheKey = lime.customProgramCacheKey;
+    bed.userData = { ...lime.userData };
+    delete bed.userData.altarWhitewash;
     bed.color.multiplyScalar(0.46);
     bed.defines = { ...bed.defines, TB_NO_POINT_LIGHTS: '' };
     sootBeds.set(lime, bed);
@@ -3369,7 +3473,7 @@ export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMat
 function exteriorAltar(w: Workshop) {
   const { m, section, effect } = w;
   const a = MIZBEACH_HAOLAH;
-  const lime = m.altarWhitewash;
+  const lime = altarWhitewashMaterial(m);
   const base = section('Yesod', 'mizbeach_haolah');
   // The south-west return contains both drains. Cut through the entire stone.
   for (const bounds of a.yesod.slice(0, -1)) slab(base, lime, bounds);
@@ -3503,6 +3607,47 @@ function exteriorAltar(w: Workshop) {
     const horn = at(tiers, position);
     frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
     box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
+  }
+  // Sibling corner horn-top sections toggled by setAltarHorns (Rambam BHB 2:8 hollow open-topped boxes vs. Rashi Zevachim 54b solid stone caps with a small central bore hole).
+  const cavityDark = finish(0x28211c, 0.96);
+  const hornsHollow = section('Altar horns hollow', 'mizbeach_haolah');
+  hornsHollow.userData.altarHorns = 'rambam_hollow';
+  hornsHollow.visible = true;
+  for (const { position, size } of a.karnos) {
+    const horn = at(hornsHollow, position);
+    // Dark shadowed hollow cavity floor & inner lining inside each 1×1-amah open-topped rimmed horn box.
+    box(horn, cavityDark, [0, 0.39, 0], [0.576, 0.02, 0.576]);
+    frame(horn, cavityDark, mid(0.40, size[1] - 0.025), 0.584, 0.584, size[1] - 0.425, 0.018);
+    frame(horn, lime, size[1] - 0.014, 0.64, 0.64, 0.028, 0.028);
+  }
+  const hornsSolid = section('Altar horns solid', 'mizbeach_haolah');
+  hornsSolid.userData.altarHorns = 'rashi_solid';
+  hornsSolid.visible = false;
+  for (const { position, size } of a.karnos) {
+    const horn = at(hornsSolid, position);
+    // Solid flush whitewashed infill filling the horn cavity up to the top rim, pierced by a narrow central bore hole.
+    const boreR = 0.09;
+    const plugShape = new THREE.Shape();
+    plugShape.moveTo(-0.305, -0.305).lineTo(0.305, -0.305).lineTo(0.305, 0.305).lineTo(-0.305, 0.305).closePath();
+    const plugHole = new THREE.Path();
+    plugHole.absarc(0, 0, boreR, 0, tau, false);
+    plugShape.holes.push(plugHole);
+    const plugGeo = new THREE.ExtrudeGeometry(plugShape, { depth: size[1] - 0.38, bevelEnabled: false, curveSegments: 16 });
+    plugGeo.rotateX(-Math.PI / 2).translate(0, 0.38, 0);
+    mesh(horn, lime, mapped(plugGeo, lime, position));
+    // Flush full-width whitewashed top cap veneer concealing the rim seam while keeping the central drilled bore hole crisp.
+    const capShape = new THREE.Shape();
+    const hw = size[0] * 0.494;
+    const hd = size[2] * 0.494;
+    capShape.moveTo(-hw, -hd).lineTo(hw, -hd).lineTo(hw, hd).lineTo(-hw, hd).closePath();
+    const capHole = new THREE.Path();
+    capHole.absarc(0, 0, boreR, 0, tau, false);
+    capShape.holes.push(capHole);
+    const capGeo = new THREE.ExtrudeGeometry(capShape, { depth: 0.022, bevelEnabled: false, curveSegments: 16 });
+    capGeo.rotateX(-Math.PI / 2).translate(0, size[1] - 0.02, 0);
+    mesh(horn, lime, mapped(capGeo, lime, position));
+    // Shadowed central bore shaft recessed below the flush cap.
+    rod(horn, cavityDark, [0, 0.385, 0], [0, size[1] - 0.032, 0], boreR - 0.004, boreR - 0.004, 16);
   }
   // Twin funnel-like libation bowls (Sefalim) seated on the SW horn rim draining toward the Shitin (Sukkah 4:9):
   // wider wine mouth on the west (0.22 amah diameter), narrower water mouth on the east (0.18 amah diameter).
@@ -3867,8 +4012,12 @@ function basin({ m, section, animate }: Workshop) {
     for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
   }
   const wheel = section('Muchni', 'kiyor', KIYOR.muchni.position);
-  wheel.userData.kiyorMuchni = true;
+  wheel.userData.kiyorMuchni = 'rashi_winch_wheel';
+  wheel.visible = true;
   const r = KIYOR.muchni.size[1] / 2;
+  const timber = m.lebanonCedar;
+  const ropeMat = finish(0x9a825e, 0.92);
+  // Spoked bronze crank wheel & handle on the east side of the windlass axle (Rashi Yoma 37a).
   ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
   ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');
   for (let i = 0; i < 12; i++) {
@@ -3876,9 +4025,18 @@ function basin({ m, section, animate }: Workshop) {
     rod(wheel, bronze, [0, r, 0], [0, r + (r - 0.1) * Math.cos(a), (r - 0.1) * Math.sin(a)], 0.051, 0.037);
   }
   rod(wheel, bronze, [-1.85, r, 0], [0.235, r, 0], 0.13, 0.13, 24);
+  // Crank handle projecting from the east wheel rim.
+  rod(wheel, bronze, [0.06, r + 0.68, 0], [0.38, r + 0.68, 0], 0.052, 0.048, 12);
+  // Wooden timber A-frame windlass trestles, sole-plates, cross-beams & bronze axle bearings.
   for (const x of [-1.75, -0.36]) {
-    for (const s of sides) rod(wheel, bronze, [x, 0.029, s * 0.58], [x, r, 0], 0.092);
+    box(wheel, timber, [x, 0.08, 0], [0.22, 0.16, 1.56], 0.02);
+    for (const s of sides) {
+      rod(wheel, timber, [x, 0.12, s * 0.62], [x, r + 0.08, s * 0.12], 0.105, 0.095, 8);
+    }
+    box(wheel, timber, [x, r * 0.48, 0], [0.16, 0.14, 0.88], 0.015);
+    box(wheel, bronze, [x, r + 0.02, 0], [0.24, 0.26, 0.32], 0.02);
   }
+  box(wheel, timber, [-1.055, r + 0.22, 0], [1.66, 0.14, 0.18], 0.018);
   const well = at(wheel, [-1.055, 0, 0]);
   turned(
     well,
@@ -3896,14 +4054,87 @@ function basin({ m, section, animate }: Workshop) {
     36,
   );
   mesh(well, pool, new THREE.CircleGeometry(0.575, 24).rotateX(-Math.PI / 2), [0, 0.074, 0]);
-  rod(well, bronze, [-0.23, r, 0], [0.23, r, 0], 0.234, 0.234, 24);
+  // Timber & bronze winding drum with coiled lowering rope descending into the cistern.
+  rod(well, timber, [-0.26, r, 0], [0.26, r, 0], 0.234, 0.234, 24);
   for (const s of sides) {
-    ring(well, bronze, [s * 0.21, r, 0], 0.269, 0.042, 'x');
-    for (let i = 0; i < 24; i++) {
-      const link = ring(well, bronze, [0, r - i * 0.072, s * 0.247], 0.032, 0.008, i % 2 ? 'x' : 'z', 4, 8);
-      link.scale.y = 1.62;
+    ring(well, bronze, [s * 0.24, r, 0], 0.272, 0.042, 'x');
+    for (let k = -2; k <= 2; k++) {
+      ring(well, ropeMat, [k * 0.068, r, 0], 0.248, 0.024, 'x', 6, 20);
     }
+    rod(well, ropeMat, [s * 0.11, r, s * 0.244], [s * 0.11, 0.14, s * 0.244], 0.026, 0.026, 10);
   }
+
+  // Sibling Rambam Muchni (Beis HaBechirah 3:18): adjacent stone-and-bronze chulin holding reservoir with stepped coping, bronze lid & horizontal feed pipe to the Kiyor.
+  const tank = section('Muchni holding tank', 'kiyor', KIYOR.muchni.position);
+  tank.userData.kiyorMuchni = 'rambam_holding_tank';
+  tank.visible = false;
+  const tankAt = at(tank, [-1.15, 0, 0]);
+  const stone = m.jerusalemLimestone;
+  const marble = m.avneiShish;
+  // Stepped masonry foundation plinth.
+  box(tankAt, marble, [0, 0.12, 0], [2.24, 0.24, 2.24], 0.024);
+  box(tankAt, stone, [0, 0.34, 0], [2.02, 0.2, 2.02], 0.02);
+  // Cylindrical stone chulin reservoir body with stepped marble coping rim.
+  turned(
+    tankAt,
+    stone,
+    origin,
+    [
+      [0, 0.44],
+      [0.92, 0.44],
+      [0.92, 2.28],
+      [0.86, 2.34],
+      [0, 2.34],
+    ],
+    36,
+  );
+  turned(
+    tankAt,
+    marble,
+    origin,
+    [
+      [0.82, 2.24],
+      [0.99, 2.24],
+      [1.04, 2.34],
+      [1.04, 2.52],
+      [0.96, 2.58],
+      [0.78, 2.58],
+      [0.78, 2.24],
+    ],
+    36,
+  );
+  // Three cast bronze structural reinforcement bands encircling the stone reservoir.
+  for (const y of [0.88, 1.48, 2.04]) {
+    ring(tankAt, bronze, [0, y, 0], 0.936, 0.036, 'y', 8, 36);
+  }
+  // Stepped domed bronze inspection lid with central lifting ring.
+  turned(
+    tankAt,
+    bronze,
+    origin,
+    [
+      [0, 2.56],
+      [0.86, 2.56],
+      [0.86, 2.63],
+      [0.74, 2.69],
+      [0.42, 2.78],
+      [0.14, 2.82],
+      [0, 2.84],
+    ],
+    32,
+  );
+  ring(tankAt, bronze, [0, 2.91, 0], 0.095, 0.022, 'z', 8, 20);
+  // Horizontal bronze feed pipe connecting the chulin reservoir directly into the west flank of the Kiyor basin.
+  const pipeY = 2.05;
+  rod(tank, bronze, [-0.26, pipeY, 0], [1.22, pipeY, 0], 0.092, 0.092, 20);
+  for (const fx of [-0.20, 0.28, 0.92]) {
+    ring(tank, bronze, [fx, pipeY, 0], 0.118, 0.032, 'x', 8, 20);
+  }
+  // Bronze shutoff valve stem & T-handle on the feed line plus dressed stone support pier outside the Kiyor gutter.
+  rod(tank, bronze, [0.28, pipeY, 0], [0.28, pipeY + 0.34, 0], 0.036, 0.032, 12);
+  rod(tank, bronze, [0.28, pipeY + 0.34, -0.18], [0.28, pipeY + 0.34, 0.18], 0.028, 0.028, 10);
+  box(tank, marble, [-0.04, 1.0, 0], [0.32, 2.0, 0.38], 0.02);
+  box(tank, bronze, [-0.04, pipeY - 0.06, 0], [0.26, 0.14, 0.28], 0.015);
 }
 
 function serviceAreas({ m, section }: Workshop) {
@@ -4435,8 +4666,8 @@ const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
 /** Sections never coalesced because they are Sanctuary interiors, Shittah variants, or festival/hero `hides:` targets. */
 const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   ...SANCTUARY_VESSEL_SECTIONS,
-  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Dadim', 'Dadim (2 spigots)', 'Kano',
-  'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim',
+  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)', 'Kano',
+  'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim', 'Altar horns hollow', 'Altar horns solid',
 ]);
 
 interface VesselSourceSpan { end: number; source: string }

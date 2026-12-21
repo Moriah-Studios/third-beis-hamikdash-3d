@@ -321,6 +321,54 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Tanna Kamma (Michna Soukka 4:9) et le Rambam, les deux coupes (Séfalim) de libation d’eau et de vin à l’angle sud-ouest de l’autel étaient en argent.',
     'Selon Rabbi Yéhouda (Michna Soukka 4:9), les deux coupes étaient en plâtre blanchi à la chaux (Sid), assombries par la teinte du vin.',
   ],
+  ephodSilhouette: [
+    'Selon Rachi sur Chémoth 28:6, l’Éfod formait un tablier dorsal cintré semblable à une jupe d’équitation, enveloppant le dos de la taille jusqu’aux pieds.',
+    'Selon le Rambam (Klei HaMikdach 9:9), l’Éfod était un vêtement dorsal rectangulaire descendant en droite ligne des épaules jusqu’aux talons.',
+  ],
+  altarHornsHollow: [
+    'Selon le Rambam (Beith HaBé’hira 2:8 ; Zéva’him 54b), les quatre cornes d’angle de l’autel (1 × 1 coudée) étaient creuses et ouvertes à leur sommet.',
+    'Selon Rachi (Zéva’him 54b), les quatre cornes étaient des blocs massifs en pierre pleine comportant un évidement foré.',
+  ],
+  chelGeometry: [
+    'Selon le Bartenoura et le Roch sur Middoth 2:3, le ‘Héil était une terrasse-promenade plane large de dix coudées s’étendant entre le Soreg et le mur de l’Azara.',
+    'Selon le Rambam (Beith HaBé’hira 5:3), le ‘Héil était un mur-rempart vertical haut de dix coudées entourant l’enceinte de l’Azara en retrait du Soreg.',
+  ],
+  shkufimAtumimGlazing: [
+    'Selon Rachi et le Radak sur Mélakhim I 6:4, les fenêtres « Chékoufim Atoumim » étaient des embrasures ouvertes, étroites à l’intérieur et évasées vers l’extérieur, diffusant la lumière du Sanctuaire vers le monde.',
+    'Selon le Ralbag sur Mélakhim I 6:4, les fenêtres étaient closes par de fines plaques d’albâtre translucide laissant passer la lumière tout en protégeant l’intérieur.',
+  ],
+  mishkanTwoAronos: [
+    'Selon le Talmud de Babylone (Bava Batra 14a–b), un seul Aron reposait dans le Kodesh HaKodachim, renfermant à la fois les Lou’hoth entières et les fragments des premières Lou’hoth.',
+    'Selon le Talmud de Jérusalem (Chékalim 6:1), il existait deux Aronos : l’Aron permanent des Lou’hoth entières et un second Aron portatif accompagnant le camp et les batailles avec les Lou’hoth brisées.',
+  ],
+  mishkanMichbar: [
+    'Selon Rachi sur Chémoth 27:5, le treillis de cuivre (Mikhbar) enveloppait l’extérieur de la moitié inférieure de l’autel de bronze, sous le rebord du Karkov.',
+    'Selon le ‘Hizkouni sur Chémoth 27:5, le Mikhbar formait une grille de cuivre intérieure destinée à retenir la terre au sein du corps creux de l’autel.',
+  ],
+  mishkanCornerKetzoos: [
+    'Selon le Malbim sur Chémoth 26:23–24, les deux planches d’angle arrière (Ketsaoth) s’ajustaient à fleur des parois latérales sans saillie extérieure.',
+    'Selon le Netsiv sur Chémoth 26:23–24, les planches d’angle formaient des coudes saillants d’une demi-coudée à double épaisseur verrouillés par des anneaux d’or.',
+  ],
+  kiyorMuchni: [
+    'Selon Rachi (Yoma 37a), le Moukhni de Ben Katin était une roue-treuil en bois permettant de descendre chaque nuit le Kiyor dans une citerne souterraine pour préserver son eau.',
+    'Selon le Rambam (Beith HaBé’hira 3:18), le Moukhni était un réservoir attenant non consacré (‘Houlin) conservant l’eau du Kiyor durant la nuit sans qu’elle ne devienne invalide.',
+  ],
+  shlishiAvEtz: [
+    'Selon Rachi sur Ézéchiel 41:25, l’« Av Ets » désignait des poutres-tirants intérieures en cèdre (Klonssaoth) ancrées dans la maçonnerie pour consolider les murs de l’Oulam.',
+    'Selon le Radak sur Ézéchiel 41:25, l’« Av Ets » était une corniche extérieure saillante en bois de cèdre sculpté couronnant la façade de l’Oulam.',
+  ],
+  shlishiWallFinish: [
+    'Selon le Radak sur Ézéchiel 41:16–20, les reliefs de chérubins et de palmiers sculptés dans le cèdre du Troisième Temple sont revêtus de feuilles d’or, comme dans le Temple de Chélomo.',
+    'Selon le sens littéral d’Ézéchiel 41:16–20, les parois présentent des panneaux apparents de cèdre du Liban finement sculpté et huilé, sans dorure.',
+  ],
+  altarWhitewashCadence: [
+    'Selon le Tanna Kamma (Michna Middoth 3:4), l’autel était blanchi à la chaux deux fois par an : une fois avant Pessa’h et une fois avant Soukkoth.',
+    'Selon Rabbi (Michna Middoth 3:4), l’autel était fraîchement blanchi au linge chaque vendredi (Erev Chabbath) en raison du sang des offrandes.',
+  ],
+  nikanorDoorsAlloy: [
+    'Selon Rabbi Éliézer ben Yaakov (Yoma 38a), les portes de Nikanor étaient coulées en bronze corinthien (Né’hocheth Kalaniyta) resplendissant d’un éclat d’or pâle.',
+    'Selon le Tanna Kamma (Yoma 38a), les portes de Nikanor étaient faites de bronze cuivré poli, demeuré sans placage d’or en souvenir de leur miracle.',
+  ],
 };
 
 export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

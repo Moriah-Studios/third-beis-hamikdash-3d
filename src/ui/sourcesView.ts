@@ -217,6 +217,19 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   nikanorStepsCurve: ['bayis_sheni', 'bayis_shlishi'],
   tzitzCords: EVERY_ERA,
   nisuchSefalimMaterial: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  // Wave 3 Shittos expansion.
+  ephodSilhouette: EVERY_ERA,
+  altarHornsHollow: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  chelGeometry: ['bayis_sheni', 'bayis_shlishi'],
+  shkufimAtumimGlazing: ['bayis_rishon'],
+  mishkanTwoAronos: ['mishkan'],
+  mishkanMichbar: ['mishkan'],
+  mishkanCornerKetzoos: ['mishkan'],
+  kiyorMuchni: ['bayis_sheni', 'bayis_shlishi'],
+  shlishiAvEtz: THIRD_ONLY,
+  shlishiWallFinish: THIRD_ONLY,
+  altarWhitewashCadence: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  nikanorDoorsAlloy: HEROD_ONLY,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -306,6 +319,18 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   nikanorStepsCurve: ['sheni_nikanor_fifteen_steps'],
   tzitzCords: ['tzitz'],
   nisuchSefalimMaterial: ['shitin', 'shitin_vault'],
+  ephodSilhouette: ['ephod', 'choshen_mishpat'],
+  altarHornsHollow: ['mizbeach_haolah'],
+  chelGeometry: ['sheni_soreg_chel'],
+  shkufimAtumimGlazing: ['rishon_sanctuary_yatzia'],
+  mishkanTwoAronos: ['aron_habris', 'mishkan_kerashim_coverings'],
+  mishkanMichbar: ['mishkan_bronze_altar'],
+  mishkanCornerKetzoos: ['mishkan_kerashim_coverings', 'mishkan_kerashim_taper'],
+  kiyorMuchni: ['kiyor'],
+  shlishiAvEtz: ['ulam', 'amaltraos_klonsaos', 'lebanon_cedar'],
+  shlishiWallFinish: ['heichal', 'pure_gold_relief', 'lebanon_cedar'],
+  altarWhitewashCadence: ['mizbeach_haolah'],
+  nikanorDoorsAlloy: ['sheni_nikanor_doors'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -347,6 +372,10 @@ const kohenGadolView = (era: EarlierEra): EraCamera => {
 const hemView = (era: EarlierEra): EraCamera => {
   const { pos: [x, y, z] } = getEraKohenGadolSpotAmos('default_heichal', era);
   return { pos: [x - 1, y + 1.1, z + 2.4], target: [x, y + 0.95, z], fov: 37 };
+};
+const ephodBackView = (era: EarlierEra): EraCamera => {
+  const { pos: [x, y, z] } = getEraKohenGadolSpotAmos('default_heichal', era);
+  return { pos: [x + 2.6, y + 2.9, z - 1.6], target: [x, y + 2.2, z], fov: 47 };
 };
 
 /** The Menorah and the Shulchan together, from the middle of the room. */
@@ -404,6 +433,16 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'nikanorStepsCurve': return { pos: [60, 17, 9], target: [29, 15, 0], fov: 55 };
     case 'tzitzCords': return kohenGadolView(era);
     case 'nisuchSefalimMaterial': return { pos: [-35, 29.2, 22], target: [-26.5, 25.4, 13.5], fov: 44 };
+    case 'ephodSilhouette': return ephodBackView(era);
+    case 'altarHornsHollow': return { pos: [8, 30.2, 21], target: [0.5, 25.4, 13.5], fov: 42 };
+    case 'chelGeometry': return { pos: [196, 16, 26], target: [170, 5, 10], fov: 56 };
+    case 'shkufimAtumimGlazing': return { pos: [-64, 30, -40], target: [-94, 23, -16], fov: 48 };
+    case 'mishkanTwoAronos': return { pos: [-119.4, 4.2, 1.4], target: [-124, 1.9, -0.1], fov: 60 };
+    case 'mishkanMichbar': return { pos: [-51, 5.5, 7.5], target: [-59, 1.6, 0], fov: 50 };
+    case 'mishkanCornerKetzoos': return { pos: [-136, 8.5, 13], target: [-129, 5, 5], fov: 46 };
+    case 'kiyorMuchni': return { pos: [-28, 21.6, 13], target: [-35, 18, 16.5], fov: 46 };
+    case 'altarWhitewashCadence': return { pos: [18, 27, 24], target: [-5, 20, 8], fov: 50 };
+    case 'nikanorDoorsAlloy': return { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;

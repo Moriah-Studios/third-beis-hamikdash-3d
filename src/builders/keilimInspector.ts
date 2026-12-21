@@ -73,6 +73,8 @@ import {
   setAronPoles,
   setMenorahBase,
   setShulchanMisgeres,
+  type AltarHornsOption,
+  type KiyorMuchniOption,
   type MenorahGobletsOption,
   type NerMaaraviWicksOption,
   type ShulchanDimensionsOption,
@@ -100,7 +102,7 @@ import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, ty
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
-import type { MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
+import type { EphodSilhouetteOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -1213,6 +1215,9 @@ type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   techeilesHue: TecheilesOption;
   meilBellsPlacement: MeilBellsPlacementOption;
   tzitzCords?: TzitzCordsOption;
+  ephodSilhouette?: EphodSilhouetteOption;
+  altarHornsHollow?: AltarHornsOption;
+  kiyorMuchni?: KiyorMuchniOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
 
@@ -1270,6 +1275,9 @@ function studioShittah(): StudioShittah {
     techeilesHue: ext?.techeilesHue ?? 'murex_sky',
     meilBellsPlacement: ext?.meilBellsPlacement ?? 'between_pomegranates',
     tzitzCords: ext?.tzitzCords ?? 'three_cords',
+    ephodSilhouette: ext?.ephodSilhouette ?? 'rashi_apron',
+    altarHornsHollow: ext?.altarHornsHollow ?? 'rambam_hollow',
+    kiyorMuchni: ext?.kiyorMuchni ?? 'rashi_winch_wheel',
   };
 }
 
@@ -2478,44 +2486,120 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 4. Muchni (Ben Katin's bronze pulley wheel, struts, water well & chains)
+  // 4. Muchni (Rashi wooden windlass wheel & rope over cistern vs. Rambam adjacent chulin holding reservoir + feed pipe)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('muchni'));
-    const wheel = at(g, rel(KIYOR.muchni.position));
-    const r = KIYOR.muchni.size[1] / 2;
-    ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
-    ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');
-    for (let i = 0; i < 12; i++) {
-      const a = (i * tau) / 12;
-      rod(wheel, bronze, [0, r, 0], [0, r + (r - 0.1) * Math.cos(a), (r - 0.1) * Math.sin(a)], 0.051, 0.037);
-    }
-    rod(wheel, bronze, [-1.85, r, 0], [0.235, r, 0], 0.13, 0.13, 24);
-    for (const x of [-1.75, -0.36]) {
-      for (const s of sides) rod(wheel, bronze, [x, 0.029, s * 0.58], [x, r, 0], 0.092);
-    }
-    const well = at(wheel, [-1.055, 0, 0]);
-    turned(
-      well,
-      m.avneiShish,
-      origin,
-      [
-        [0.58, 0],
-        [0.76, 0],
-        [0.76, 0.58],
-        [0.806, 0.633],
-        [0.806, 0.754],
-        [0.573, 0.754],
-        [0.573, 0],
-      ],
-      36,
-    );
-    mesh(well, pool, new THREE.CircleGeometry(0.575, 24).rotateX(-Math.PI / 2), [0, 0.074, 0]);
-    rod(well, bronze, [-0.23, r, 0], [0.23, r, 0], 0.234, 0.234, 24);
-    for (const s of sides) {
-      ring(well, bronze, [s * 0.21, r, 0], 0.269, 0.042, 'x');
-      for (let i = 0; i < 24; i++) {
-        const link = ring(well, bronze, [0, r - i * 0.072, s * 0.247], 0.032, 0.008, i % 2 ? 'x' : 'z', 4, 8);
-        link.scale.y = 1.62;
+    const shittah = studioShittah();
+    const muchniRoot = at(g, rel(KIYOR.muchni.position));
+    if (shittah.kiyorMuchni === 'rambam_holding_tank') {
+      const tankAt = at(muchniRoot, [-1.15, 0, 0]);
+      const stone = m.jerusalemLimestone;
+      const marble = m.avneiShish;
+      box(tankAt, marble, [0, 0.12, 0], [2.24, 0.24, 2.24], 0.024);
+      box(tankAt, stone, [0, 0.34, 0], [2.02, 0.2, 2.02], 0.02);
+      turned(
+        tankAt,
+        stone,
+        origin,
+        [
+          [0, 0.44],
+          [0.92, 0.44],
+          [0.92, 2.28],
+          [0.86, 2.34],
+          [0, 2.34],
+        ],
+        36,
+      );
+      turned(
+        tankAt,
+        marble,
+        origin,
+        [
+          [0.82, 2.24],
+          [0.99, 2.24],
+          [1.04, 2.34],
+          [1.04, 2.52],
+          [0.96, 2.58],
+          [0.78, 2.58],
+          [0.78, 2.24],
+        ],
+        36,
+      );
+      for (const y of [0.88, 1.48, 2.04]) {
+        ring(tankAt, bronze, [0, y, 0], 0.936, 0.036, 'y', 8, 36);
+      }
+      turned(
+        tankAt,
+        bronze,
+        origin,
+        [
+          [0, 2.56],
+          [0.86, 2.56],
+          [0.86, 2.63],
+          [0.74, 2.69],
+          [0.42, 2.78],
+          [0.14, 2.82],
+          [0, 2.84],
+        ],
+        32,
+      );
+      ring(tankAt, bronze, [0, 2.91, 0], 0.095, 0.022, 'z', 8, 20);
+      mesh(tankAt, pool, new THREE.CircleGeometry(0.76, 24).rotateX(-Math.PI / 2), [0, 2.18, 0]);
+      const pipeY = 2.05;
+      rod(muchniRoot, bronze, [-0.26, pipeY, 0], [1.22, pipeY, 0], 0.092, 0.092, 20);
+      for (const fx of [-0.20, 0.28, 0.92]) {
+        ring(muchniRoot, bronze, [fx, pipeY, 0], 0.118, 0.032, 'x', 8, 20);
+      }
+      rod(muchniRoot, bronze, [0.28, pipeY, 0], [0.28, pipeY + 0.34, 0], 0.036, 0.032, 12);
+      rod(muchniRoot, bronze, [0.28, pipeY + 0.34, -0.18], [0.28, pipeY + 0.34, 0.18], 0.028, 0.028, 10);
+      box(muchniRoot, marble, [-0.04, 1.0, 0], [0.32, 2.0, 0.38], 0.02);
+      box(muchniRoot, bronze, [-0.04, pipeY - 0.06, 0], [0.26, 0.14, 0.28], 0.015);
+    } else {
+      const wheel = muchniRoot;
+      const r = KIYOR.muchni.size[1] / 2;
+      const timber = m.lebanonCedar;
+      const ropeMat = ctx.finish({ color: 0x9a825e, roughness: 0.92 });
+      ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
+      ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');
+      for (let i = 0; i < 12; i++) {
+        const a = (i * tau) / 12;
+        rod(wheel, bronze, [0, r, 0], [0, r + (r - 0.1) * Math.cos(a), (r - 0.1) * Math.sin(a)], 0.051, 0.037);
+      }
+      rod(wheel, bronze, [-1.85, r, 0], [0.235, r, 0], 0.13, 0.13, 24);
+      rod(wheel, bronze, [0.06, r + 0.68, 0], [0.38, r + 0.68, 0], 0.052, 0.048, 12);
+      for (const x of [-1.75, -0.36]) {
+        box(wheel, timber, [x, 0.08, 0], [0.22, 0.16, 1.56], 0.02);
+        for (const s of sides) {
+          rod(wheel, timber, [x, 0.12, s * 0.62], [x, r + 0.08, s * 0.12], 0.105, 0.095, 8);
+        }
+        box(wheel, timber, [x, r * 0.48, 0], [0.16, 0.14, 0.88], 0.015);
+        box(wheel, bronze, [x, r + 0.02, 0], [0.24, 0.26, 0.32], 0.02);
+      }
+      box(wheel, timber, [-1.055, r + 0.22, 0], [1.66, 0.14, 0.18], 0.018);
+      const well = at(wheel, [-1.055, 0, 0]);
+      turned(
+        well,
+        m.avneiShish,
+        origin,
+        [
+          [0.58, 0],
+          [0.76, 0],
+          [0.76, 0.58],
+          [0.806, 0.633],
+          [0.806, 0.754],
+          [0.573, 0.754],
+          [0.573, 0],
+        ],
+        36,
+      );
+      mesh(well, pool, new THREE.CircleGeometry(0.575, 24).rotateX(-Math.PI / 2), [0, 0.074, 0]);
+      rod(well, timber, [-0.26, r, 0], [0.26, r, 0], 0.234, 0.234, 24);
+      for (const s of sides) {
+        ring(well, bronze, [s * 0.24, r, 0], 0.272, 0.042, 'x');
+        for (let k = -2; k <= 2; k++) {
+          ring(well, ropeMat, [k * 0.068, r, 0], 0.248, 0.024, 'x', 6, 20);
+        }
+        rod(well, ropeMat, [s * 0.11, r, s * 0.244], [s * 0.11, 0.14, s * 0.244], 0.026, 0.026, 10);
       }
     }
   }
@@ -2630,10 +2714,32 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     });
     slab(g, soot, { x: [fx0, fx1], y: [a.topY - yOff + 0.004, a.topY - yOff + 0.016], z: [fz0 + zOff, fz1 + zOff] });
     frame(at(g, [0, 0, zOff]), lime, a.topY - yOff + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
+    const shittah = studioShittah();
+    const hornShadow = ctx.finish({ color: 0x28211c, roughness: 0.96 });
+    const solidHorns = shittah.altarHornsHollow === 'rashi_solid';
     for (const { position, size } of a.karnos) {
       const horn = at(g, [position[0], position[1] - yOff, position[2] + zOff]);
-      frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
-      box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
+      if (solidHorns) {
+        // Rashi (Zevachim 54b): solid flush whitewashed corner stone block with a narrow central drilled bore hole.
+        const boreR = 0.09;
+        const blockShape = new THREE.Shape();
+        const hw = size[0] * 0.5;
+        const hd = size[2] * 0.5;
+        blockShape.moveTo(-hw, -hd).lineTo(hw, -hd).lineTo(hw, hd).lineTo(-hw, hd).closePath();
+        const boreHole = new THREE.Path();
+        boreHole.absarc(0, 0, boreR, 0, tau, false);
+        blockShape.holes.push(boreHole);
+        const solidGeo = new THREE.ExtrudeGeometry(blockShape, { depth: size[1], bevelEnabled: false, curveSegments: 16 });
+        solidGeo.rotateX(-Math.PI / 2);
+        mesh(horn, lime, mapped(solidGeo, lime, position));
+        rod(horn, hornShadow, [0, 0.38, 0], [0, size[1] - 0.032, 0], boreR - 0.004, boreR - 0.004, 16);
+      } else {
+        // Rambam (Beis HaBechirah 2:8): open-topped rimmed square stone box with dark shadowed hollow interior.
+        frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
+        box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
+        box(horn, hornShadow, [0, 0.39, 0], [0.576, 0.02, 0.576]);
+        frame(horn, hornShadow, mid(0.40, size[1] - 0.025), 0.584, 0.584, size[1] - 0.425, 0.018);
+      }
     }
   }
   {
@@ -3115,9 +3221,23 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     motif.clear();
   }
 
-  // Ephod hangs across the back. Its shoulder pieces turn over to the front.
-  cloth(ephod, brocade, [[0.597, 0.9], [0.616, 0.9], [0.58, 1.3], [0.495, 2.11],
-    [0.488, 2.24], [0.509, 2.72], [0.51, 2.91], [0.483, 2.91], [0.469, 2.24], [0.597, 0.9]], 0.76, 0.023, 1.34, tau - 2.68);
+  // Ephod silhouette: Rambam full shoulder-to-heels rectangular back vest (Klei HaMikdash 9:9) vs. Rashi waist-down curved riding apron (Shemos 28:6).
+  if (shittah.ephodSilhouette === 'rambam_back_vest') {
+    cloth(ephod, brocade, [[0.625, 0.28], [0.648, 0.28], [0.618, 0.85], [0.575, 1.45], [0.515, 2.11],
+      [0.506, 2.24], [0.528, 2.72], [0.532, 2.96], [0.498, 2.96], [0.484, 2.24], [0.595, 0.85], [0.625, 0.28]], 0.765, 0.018, 1.48, tau - 2.96);
+    for (const y of [0.295, 2.95]) {
+      const rx = y < 1 ? 0.648 : 0.532;
+      const pts: Vec3[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const a = 1.48 + (i / 16) * (tau - 2.96);
+        pts.push([rx * Math.sin(a), y, rx * 0.765 * Math.cos(a)]);
+      }
+      tube(ephod, gold, pts, 0.011, 20);
+    }
+  } else {
+    cloth(ephod, brocade, [[0.597, 0.9], [0.616, 0.9], [0.58, 1.3], [0.495, 2.11],
+      [0.49, 2.24], [0.465, 2.24], [0.47, 2.11], [0.555, 1.3], [0.597, 0.9]], 0.76, 0.023, 1.18, tau - 2.36);
+  }
   cloth(ephod, brocade, [[0.456, 2.08], [0.49, 2.08], [0.489, 2.244], [0.455, 2.244]], 0.76);
   for (const y of [2.083, 2.24]) ring(ephod, gold, [0, y, 0], 0.491, 0.009).scale.y = 0.76;
   const face = part('choshen');

@@ -99,6 +99,18 @@ export interface ShittahOptions {
   nikanorStepsCurve: 'convex_drum' | 'concave_bowl'
   tzitzCords: 'three_cords' | 'two_cords'
   nisuchSefalimMaterial: 'silver_bowls' | 'plaster_bowls'
+  ephodSilhouette: 'rashi_apron' | 'rambam_back_vest'
+  altarHornsHollow: 'rambam_hollow' | 'rashi_solid'
+  chelGeometry: 'terrace_promenade' | 'rambam_rampart'
+  shkufimAtumimGlazing: 'open_splayed' | 'ralbag_sealed'
+  mishkanTwoAronos: 'single_aron' | 'two_aronos'
+  mishkanMichbar: 'rashi_exterior_net' | 'chizkuni_interior_grate'
+  mishkanCornerKetzoos: 'flush_joinery' | 'protruding_elbow'
+  kiyorMuchni: 'rashi_winch_wheel' | 'rambam_holding_tank'
+  shlishiAvEtz: 'rashi_interior_beams' | 'radak_exterior_cornice'
+  shlishiWallFinish: 'gilded_cedar' | 'carved_cedar'
+  altarWhitewashCadence: 'twice_yearly' | 'weekly_erev_shabbos'
+  nikanorDoorsAlloy: 'corinthian_gold_sheen' | 'burnished_copper'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -182,6 +194,18 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   nikanorStepsCurve: 'convex_drum',
   tzitzCords: 'three_cords',
   nisuchSefalimMaterial: 'silver_bowls',
+  ephodSilhouette: 'rashi_apron',
+  altarHornsHollow: 'rambam_hollow',
+  chelGeometry: 'terrace_promenade',
+  shkufimAtumimGlazing: 'open_splayed',
+  mishkanTwoAronos: 'single_aron',
+  mishkanMichbar: 'rashi_exterior_net',
+  mishkanCornerKetzoos: 'flush_joinery',
+  kiyorMuchni: 'rashi_winch_wheel',
+  shlishiAvEtz: 'rashi_interior_beams',
+  shlishiWallFinish: 'gilded_cedar',
+  altarWhitewashCadence: 'twice_yearly',
+  nikanorDoorsAlloy: 'corinthian_gold_sheen',
 }
 
 interface PresetText {
@@ -219,7 +243,19 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'rambam_rebbe',
     parent: 'rambam_yechezkel',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper', menorahGoblets: 'inverted_rambam', tzitzCords: 'two_cords' },
+    options: {
+      ...DEFAULT_SHITTAH,
+      outerCourt: 'soreg_chel',
+      ezrasNashim: 'included',
+      evenHashtiyah: 'rambam_west',
+      taimPlan: 'rambam_nested',
+      lionFootprint: 'rambam_taper',
+      menorahGoblets: 'inverted_rambam',
+      tzitzCords: 'two_cords',
+      ephodSilhouette: 'rambam_back_vest',
+      chelGeometry: 'rambam_rampart',
+      kiyorMuchni: 'rambam_holding_tank',
+    },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
       summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion. The Ezras Nashim is a schematic adaptation, 86 × 135 amos, fitted into the court of Yechezkel’s vision.',
@@ -285,6 +321,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       mishkanAltarHeight: 'r_yose_10',
       ezrasNashimGallery: 'four_sides',
       soregMaterial: 'wooden_slats',
+      altarHornsHollow: 'rashi_solid',
     },
     en: {
       name: 'Rashi and Middos',
@@ -1754,6 +1791,174 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'חומר ספלי ניסוך המים והיין',
       optionA: choice('תנא קמא ורמב״ם · שני ספלים של כסף', 'שני ספלי כסף מבהיקים ניצבים בקרן דרומית־מערבית של המזבח לניסוך המים והיין היורדים אל השיתין.', 'משנה סוכה ד, ט · רמב״ם הלכות תמידין ומוספין י, ז'),
       optionB: choice('רבי יהודה · ספלי סיד שהשחירו מפני היין', 'רבי יהודה אומר ששני הספלים היו עשויים סיד לבן, אלא שהשחירו פניהם מפני היין.', 'משנה סוכה ד, ט (רבי יהודה) · בבלי סוכה מח ע״ב'),
+    },
+  },
+  {
+    key: 'ephodSilhouette', zone: 'vessels_garments', values: ['rashi_apron', 'rambam_back_vest'],
+    focusAmos: { pos: [-91, 13.7, -1.6], target: [-93.45, 12.65, 0], fov: 47 },
+    en: {
+      title: 'Silhouette of the Ephod',
+      optionA: choice('Rashi · Curved riding-apron from waist down', 'A woven apron-like garment wrapping the Kohen Gadol’s hips from behind from the waist down, held by the front Cheshev belt and twin shoulder straps.', 'Rashi on Shemos 28:6 · Shemos 28:6–8'),
+      optionB: choice('Rambam · Full shoulder-to-heel back vestment', 'A rectangular woven back vestment spanning shoulder to shoulder and descending all the way down the Kohen Gadol’s back to his heels.', 'Rambam, Hilchos Klei HaMikdash 9:9 · Shemos 28:6–8'),
+    },
+    he: {
+      title: 'צורת האפוד של הכהן הגדול',
+      optionA: choice('רש״י · סינר מעוגל מן המותניים ומטה', 'בגד ארוג כמין סינר רוכבים המקיף את אחורי הכהן הגדול מן המותניים ומטה, אחוז בחשב מלפנים ובשתי כתפות.', 'רש״י על שמות כח, ו · שמות כח, ו–ח'),
+      optionB: choice('רמב״ם · יריעת גב שלמה מן הכתפיים עד העקבים', 'יריעה ארוגה מרובעת מכתף אל כתף המכסה את כל אחורי הכהן הגדול מן הכתפיים ועד עקביו.', 'רמב״ם הלכות כלי המקדש ט, ט · שמות כח, ו–ח'),
+    },
+  },
+  {
+    key: 'altarHornsHollow', zone: 'azarah_altar', values: ['rambam_hollow', 'rashi_solid'],
+    focusAmos: { pos: [21, 18.2, 21], target: [13.5, 13.4, 13.5], fov: 42 },
+    en: {
+      title: 'Outer Altar Horns (Hollow Boxes vs. Solid Cubes)',
+      optionA: choice('Rambam · Hollow open-topped corner horn boxes', 'Four one-by-one-amah square corner horns built hollow and open inside, rising at the four corners of the Outer Altar hearth.', 'Rambam, Hilchos Beis HaBechirah 2:8 · Bavli Zevachim 54b · Mishnah Middos 3:1'),
+      optionB: choice('Rashi · Solid stone cubes with narrow vertical bore', 'Four solid one-by-one-amah stone corner cubes cast whole and bored vertically with a narrow central cavity.', 'Rashi on Zevachim 54b · Bavli Zevachim 54b · Mishnah Middos 3:1'),
+    },
+    he: {
+      title: 'קרנות המזבח החיצון (חלולות מול אטומות)',
+      optionA: choice('רמב״ם · תיבות קרן חלולות בנות אמה על אמה', 'ארבע קרנות מרובעות בנות אמה על אמה בפינות המזבח, בנויות חלולות ופתוחות מתוכן.', 'רמב״ם הלכות בית הבחירה ב, ח · בבלי זבחים נד ע״ב · משנה מדות ג, א'),
+      optionB: choice('רש״י · קוביות אבן אטומות עם נקב אנכי צר', 'ארבע קוביות אבן שלמות ואטומות בנות אמה על אמה, ובהן חלל אנכי צר במרכזן.', 'רש״י על זבחים נד ע״ב · בבלי זבחים נד ע״ב · משנה מדות ג, א'),
+    },
+  },
+  {
+    key: 'chelGeometry', zone: 'courts_gates', values: ['terrace_promenade', 'rambam_rampart'],
+    focusAmos: { pos: [148, 22, 34], target: [115, 4, 18], fov: 56 },
+    en: {
+      title: 'Form of the Chel Inside the Soreg',
+      optionA: choice('Bartenura & Rosh · 10-amah level stone promenade terrace', 'A level ten-amah-wide paved stone promenade terrace encircling the Azarah wall directly inside the ten-tefach Soreg lattice.', 'Bartenura & Rosh on Middos 2:3 · Mishnah Middos 2:3'),
+      optionB: choice('Rambam · 10-amah-high vertical masonry rampart wall', 'A ten-amah-high vertical stone rampart wall standing inside the Soreg surrounding the inner court enclosure.', 'Rambam, Hilchos Beis HaBechirah 5:3 · Mishnah Middos 2:3'),
+    },
+    he: {
+      title: 'צורת החיל שבתוך הסורג',
+      optionA: choice('ברטנורא ורא״ש · טיילת אבן מפולסת ברוחב עשר אמות', 'רחבה מרוצפת ומפולסת ברוחב עשר אמות המקיפה את חומת העזרה מיד לפנים מן הסורג.', 'ברטנורא ורא״ש על מדות ב, ג · משנה מדות ב, ג'),
+      optionB: choice('רמב״ם · חומה נמוכה בגובה עשר אמות', 'חומת אבן זקופה בגובה עשר אמות העומדת לפנים מן הסורג ומקיפה את העזרה.', 'רמב״ם הלכות בית הבחירה ה, ג · משנה מדות ב, ג'),
+    },
+  },
+  {
+    key: 'shkufimAtumimGlazing', zone: 'sanctuary', values: ['open_splayed', 'ralbag_sealed'],
+    focusAmos: { pos: [-64, 30, -40], target: [-94, 23, -16], fov: 48 },
+    en: {
+      title: 'First Temple Clerestory Windows (Shkufim Atumim)',
+      optionA: choice('Rashi & Radak · Open splayed masonry embrasures', 'Unsealed stone embrasures narrow inside and splayed wide outward so the Sanctuary’s spiritual light radiates out into the world.', 'I Melachim 6:4 · Rashi & Radak there · Bavli Menachos 86b'),
+      optionB: choice('Ralbag · Sealed translucent alabaster/crystal glazing', 'Clerestory openings sealed airtight with translucent stone or crystal panes (atumim) that admit light while shutting out wind and rain.', 'Ralbag on I Melachim 6:4 · I Melachim 6:4'),
+    },
+    he: {
+      title: 'חלוני שקופים אטומים בבית ראשון',
+      optionA: choice('רש״י ורד״ק · פתחי אבן פתוחים ומתרחבים כלפי חוץ', 'חלונות אבן פתוחים הצרים מבפנים ומתרחבים כלפי חוץ, כדי שיצא אור המקדש ויאיר לעולם.', 'מלכים א ו, ד · רש״י ורד״ק שם · בבלי מנחות פו ע״ב'),
+      optionB: choice('רלב״ג · חלונות אטומים בזכוכית או אבן שקופה', 'פתחי אורה אטומים בלוחות אבן שקופה או בדולח המעבירים אור ומונעים כניסת רוח וגשם.', 'רלב״ג על מלכים א ו, ד · מלכים א ו, ד'),
+    },
+  },
+  {
+    key: 'mishkanTwoAronos', zone: 'vessels_garments', values: ['single_aron', 'two_aronos'],
+    focusAmos: { pos: [-119.4, 4.2, 1.4], target: [-124, 1.9, -0.1], fov: 60 },
+    en: {
+      title: 'Number of Aronos in the Wilderness (One vs. Two)',
+      optionA: choice('Bavli (R’ Meir & R’ Yehudah) · Single Aron in the Devir', 'One single golden Aron HaBris stood in the Mishkan’s Kodesh HaKodashim, housing both the second whole Luchos and the fragments of the first Luchos.', 'Bavli Bava Basra 14a–b · Bavli Berachos 8b'),
+      optionB: choice('Yerushalmi (R’ Yehudah ben Lakish) · Two Aronos', 'Two Aronos accompanied Israel in the wilderness: Bezalel’s golden Aron inside the Devir and a second wooden camp-and-battle Aron carrying the broken Luchos.', 'Yerushalmi Shekalim 6:1 · Yerushalmi Sotah 8:3 · Rashi on Devarim 10:1'),
+    },
+    he: {
+      title: 'מספר הארונות במדבר (ארון אחד מול שניים)',
+      optionA: choice('בבלי (רבי מאיר ורבי יהודה) · ארון אחד בקודש הקודשים', 'ארון ברית אחד בלבד עמד בקודש הקודשים שבמשכן, ובו הונחו הן הלוחות השלמים והן שברי הלוחות.', 'בבלי בבא בתרא יד ע״א–ע״ב · בבלי ברכות ח ע״ב'),
+      optionB: choice('ירושלמי (רבי יהודה בן לקיש) · שני ארונות במדבר', 'שני ארונות היו לישראל במדבר: ארון הזהב של בצלאל בתוך הדביר, וארון עץ שני שהיה יוצא למלחמה ובו שברי הלוחות.', 'ירושלמי שקלים ו, א · ירושלמי סוטה ח, ג · רש״י על דברים י, א'),
+    },
+  },
+  {
+    key: 'mishkanMichbar', zone: 'azarah_altar', values: ['rashi_exterior_net', 'chizkuni_interior_grate'],
+    focusAmos: { pos: [-51, 5.5, 7.5], target: [-59, 1.6, 0], fov: 50 },
+    en: {
+      title: 'Mishkan Bronze Altar Michbar (Exterior Mesh vs. Interior Grate)',
+      optionA: choice('Rashi · Exterior copper lattice wrapping the lower half', 'A decorative copper-mesh lattice band (Michbar) wrapping the outside of the bronze altar’s lower walls up to its midpoint beneath the Karkov ledge.', 'Shemos 27:4–5 · Rashi there · Bavli Zevachim 62a'),
+      optionB: choice('Chizkuni · Interior copper retaining grate inside the shaft', 'A horizontal perforated copper grate set inside the hollow earth-filled shaft of the bronze altar to retain coals and allow ash ventilation.', 'Chizkuni on Shemos 27:4–5 · Shemos 27:4–5'),
+    },
+    he: {
+      title: 'מכבר מזבח הנחושת (רשת חיצונית מול סורג פנימי)',
+      optionA: choice('רש״י · רשת נחושת חיצונית סביב חציו התחתון', 'מכבר מעשה רשת נחושת המקיף את דפנות מזבח הנחושת מבחוץ עד חצי גובהו תחת הכרכוב.', 'שמות כז, ד–ה · רש״י שם · בבלי זבחים סב ע״א'),
+      optionB: choice('חזקוני · סורג נחושת פנימי בתוך חלל המזבח', 'רשת נחושת מחוררת הקבועה בפנים בתוך חלל מזבח הנחושת הממולא עפר להחזקת הגחלים ולאוורור האפר.', 'חזקוני על שמות כז, ד–ה · שמות כז, ד–ה'),
+    },
+  },
+  {
+    key: 'mishkanCornerKetzoos', zone: 'sanctuary', values: ['flush_joinery', 'protruding_elbow'],
+    focusAmos: { pos: [-136, 8.5, 13], target: [-129, 5, 5], fov: 46 },
+    en: {
+      title: 'Mishkan Western Corner Boards (Ketzoos Joinery)',
+      optionA: choice('Malbim · Flush outer beveled corner joinery', 'The two western corner boards interlock flush with the north and south walls via beveled joinery so the outer corners remain smooth and rectangular.', 'Malbim on Shemos 26:23–24 · Shemos 26:23–24'),
+      optionB: choice('Netziv · Half-amah protruding beveled corner elbows', 'Double-thicknessed beveled corner boards project half an amah outward at the NW and SW corners, clamped externally by heavy gold locking rings.', 'Netziv, Ha’amek Davar on Shemos 26:23–24 · Bavli Shabbos 98b'),
+    },
+    he: {
+      title: 'קרשי המקצועות במערב המשכן',
+      optionA: choice('מלבי״ם · חיבור פינה מישורי ומלוטש מבחוץ', 'שני קרשי המקצועות במערב משתלבים בקו ישר עם כתלי הצפון והדרום כך שפינות המשכן החיצוניות חלקות ומרובעות.', 'מלבי״ם על שמות כו, כג–כד · שמות כו, כג–כד'),
+      optionB: choice('נצי״ב · מרפקי פינה כפולים הבולטים חצי אמה החוצה', 'קרשי מקצועות כפולי עובי ומשופעים הבולטים חצי אמה החוצה בפינות צפון־מערב ודרום־מערב ואחוזים בטבעות זהב חיצוניות.', 'נצי״ב, העמק דבר על שמות כו, כג–כד · בבלי שבת צח ע״ב'),
+    },
+  },
+  {
+    key: 'kiyorMuchni', zone: 'vessels_garments', values: ['rashi_winch_wheel', 'rambam_holding_tank'],
+    focusAmos: { pos: [-16, 10, 23], target: [-24, 5.7, 16], fov: 46 },
+    en: {
+      title: 'Ben Katin’s Muchni Mechanism on the Kiyor',
+      optionA: choice('Rashi · Wooden winch wheel lowering Kiyor into cistern', 'A wheeled wooden winch device engineered by Ben Katin to submerge the Kiyor into an underground cistern each evening so its water would not invalidate overnight.', 'Rashi on Yoma 37a · Mishnah Yoma 3:10 · Bavli Zevachim 20a'),
+      optionB: choice('Rambam · Attached non-sacred (Chulin) holding reservoir', 'A large non-sacred (Chulin) holding tank connected beside the Kiyor so water stays valid overnight and continuously refills the sacred basin by morning.', 'Rambam, Hilchos Beis HaBechirah 3:18 · Hilchos Bi’as HaMikdash 5:14'),
+    },
+    he: {
+      title: 'מנגנון המוכני שעשה בן קטין לכיור',
+      optionA: choice('רש״י · גלגל כננת מעץ המשקיע את הכיור בבור בלילה', 'מכשיר גלגל עץ שהתקין בן קטין לשקע את הכיור בבור המים שמתחת לעזרה בלילה כדי שלא ייפסלו מימיו בלינה.', 'רש״י על יומא לז ע״א · משנה יומא ג, י · בבלי זבחים כ ע״א'),
+      optionB: choice('רמב״ם · מאגר חולין מחובר המזין את הכיור', 'כלי קיבול גדול של חולין המחובר לצד הכיור שמימיו אינם נפסלים בלינה והוא ממלא את הכיור המקודש לבוקר.', 'רמב״ם הלכות בית הבחירה ג, יח · הלכות ביאת המקדש ה, יד'),
+    },
+  },
+  {
+    key: 'shlishiAvEtz', zone: 'sanctuary', values: ['rashi_interior_beams', 'radak_exterior_cornice'],
+    focusAmos: { pos: [-22, 24, 14], target: [-54, 26, 0], fov: 58 },
+    en: {
+      title: 'Third Temple Ulam Av Etz (Interior Ties vs. Facade Cornice)',
+      optionA: choice('Rashi · Interior cedar tie-beams (Klonsa’os) across Ulam', 'Heavy horizontal Lebanon cedar tie-beams (Klonsa’os) spanning between the interior walls of the Ulam to brace its towering stone masonry.', 'Rashi on Yechezkel 41:25 · Mishnah Middos 3:8'),
+      optionB: choice('Radak · Exterior carved cedar facade cornice over portal', 'A bold projecting carved cedar architectural cornice crowning the exterior front face of the Ulam above its grand eastern entrance.', 'Radak on Yechezkel 41:25 · Yechezkel 41:25'),
+    },
+    he: {
+      title: 'עב העץ באולם הבית השלישי',
+      optionA: choice('רש״י · כלונסות ארז פנימיים המגשרים בין כתלי האולם', 'קורות ארז עבות (כלונסות) המתוחות מבפנים בין כתלי האולם כדי לחזק ולתמוך את הקירות הגבוהים.', 'רש״י על יחזקאל מא, כה · משנה מדות ג, ח'),
+      optionB: choice('רד״ק · כרכוב ארז מגולף ובולט בחזית האולם מבחוץ', 'עב עץ מגולף מן הארז הבולט החוצה בחזית פני האולם מעל הפתח המזרחי הגדול.', 'רד״ק על יחזקאל מא, כה · יחזקאל מא, כה'),
+    },
+  },
+  {
+    key: 'shlishiWallFinish', zone: 'sanctuary', values: ['gilded_cedar', 'carved_cedar'],
+    focusAmos: { pos: [-84, 18, 2], target: [-87, 19, 10], fov: 46 },
+    en: {
+      title: 'Third Temple Heichal & Devir Wall Finish',
+      optionA: choice('Radak · Gold-leaf overlaid carved cedar paneling', 'Carved cedar panels depicting palms, blossoms, lions, and clean-shaven Ravyah faces overlaid throughout the Heichal and Devir in gleaming pure gold leaf.', 'Radak on Yechezkel 41:18–19 · I Melachim 6:20 · Bavli Sukkah 5b'),
+      optionB: choice('Plain reading of Yechezkel · Warm oiled carved Lebanon cedar', 'Richly oiled natural Lebanon cedarwood wall paneling with carved palms, blossoms, lions, and Ravyah profiles left in warm exposed cedar without gold plating.', 'Yechezkel 41:16–20 · Bavli Sukkah 5b'),
+    },
+    he: {
+      title: 'ציפוי כתלי ההיכל והדביר בבית השלישי',
+      optionA: choice('רד״ק · גילופי ארז מצופים זהב טהור', 'לוחות ארז מגולפים בתמרים, פטורי ציצים, אריות ופני רביא המצופים כולם בציפוי זהב טהור בהיכל ובדביר.', 'רד״ק על יחזקאל מא, יח–יט · מלכים א ו, כ · בבלי סוכה ה ע״ב'),
+      optionB: choice('פשט יחזקאל · לוחות ארז לבנון מגולפים ללא ציפוי זהב', 'חיפוי עץ ארז לבנון טבעי ומשומן ובו גילופי תמרים, ציצים, אריות ופני רביא בעץ חם חשוף בלא ציפוי זהב.', 'יחזקאל מא, טז–כ · בבלי סוכה ה ע״ב'),
+    },
+  },
+  {
+    key: 'altarWhitewashCadence', zone: 'azarah_altar', values: ['twice_yearly', 'weekly_erev_shabbos'],
+    focusAmos: { pos: [31, 15, 24], target: [8, 8, 8], fov: 50 },
+    en: {
+      title: 'Outer Altar Whitewashing Cadence',
+      optionA: choice('Tanna Kamma · Twice yearly (before Pesach & Sukkos)', 'Fresh lime whitewash is applied twice each year ahead of Pesach and Sukkos, giving the altar a warm, lightly weathered ivory plaster finish between festivals.', 'Mishnah Middos 3:4 · Rambam, Hilchos Beis HaBechirah 1:17'),
+      optionB: choice('Rebbi · Freshly whitewashed every Erev Shabbos', 'Rebbi testifies that the Outer Altar was whitewashed afresh every Friday afternoon with a cloth before Shabbos, keeping its lime surface crisp and brilliantly bright.', 'Mishnah Middos 3:4 (Rebbi)'),
+    },
+    he: {
+      title: 'תדירות סיוד המזבח החיצון בסיד',
+      optionA: choice('תנא קמא · פעמיים בשנה (בפסח ובסוכות)', 'מסיידים את המזבח פעמיים בשנה לפני פסח וסוכות, כך שטיח הסיד מקבל גוון שנהב חם ומעודן בין הרגלים.', 'משנה מדות ג, ד · רמב״ם הלכות בית הבחירה א, יז'),
+      optionB: choice('רבי · בכל ערב שבת במפה', 'רבי מעיד שהיו מסיידים את המזבח בכל ערב שבת במפה מפני הדמים, והסיד נותר לבן, רענן ומבהיק.', 'משנה מדות ג, ד (רבי)'),
+    },
+  },
+  {
+    key: 'nikanorDoorsAlloy', zone: 'second_temple', values: ['corinthian_gold_sheen', 'burnished_copper'],
+    focusAmos: { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 },
+    en: {
+      title: 'Alloy & Sheen of the Nikanor Gate Doors',
+      optionA: choice('R’ Eliezer ben Yaakov · Corinthian bronze (pale golden sheen)', 'Legendary Corinthian bronze (Nechoshet Kalaniyta) whose radiant pale golden lustre shone like burnished gold, remaining ungilded in honor of the miracle.', 'Bavli Yoma 38a · Tosefta Yoma 2:4 · Mishnah Middos 2:3'),
+      optionB: choice('Tanna Kamma · Rich burnished reddish copper-bronze', 'Massive burnished reddish copper-bronze doors brought from Alexandria and miraculously saved from the sea, kept in their natural glowing copper tone.', 'Bavli Yoma 38a · Mishnah Middos 2:3 · Mishnah Yoma 3:10'),
+    },
+    he: {
+      title: 'סגסוגת וגוון דלתות שער ניקנור',
+      optionA: choice('רבי אליעזר בן יעקב · נחושת קלוניתא המצהיבה כזהב', 'נחושת קלוניתא נדירה שזוהרה מצהיב כזהב בהיר, ולכן לא ציפו אותן זהב לצד הנס שנעשה בהן.', 'בבלי יומא לח ע״א · תוספתא יומא ב, ד · משנה מדות ב, ג'),
+      optionB: choice('תנא קמא · נחושת ממורקת בגוון אדמדם־ברונזה', 'דלתות נחושת כבדות וממורקות בגוון נחושת אדמדם עמוק שהובאו מאלכסנדריה ונצלו בנס בים.', 'בבלי יומא לח ע״א · משנה מדות ב, ג · משנה יומא ג, י'),
     },
   },
 ]

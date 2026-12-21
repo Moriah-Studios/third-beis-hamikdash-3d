@@ -327,6 +327,54 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Tana Kama (Mishná Sucá 4:9) y el Rambam, las dos copas (Sefalim) para la libación de agua y vino en la esquina suroeste del altar eran de plata.',
     'Según Rabí Yehudá (Mishná Sucá 4:9), las dos copas eran de yeso encalado (Sid), oscurecidas por el color del vino.',
   ],
+  ephodSilhouette: [
+    'Según Rashi sobre Shemot 28:6, el Efod formaba un delantal dorsal curvado semejante a una falda de monta, que cubría la espalda desde la cintura hacia abajo.',
+    'Según el Rambam (Klei HaMikdash 9:9), el Efod era una vestidura dorsal rectangular completa que descendía desde los hombros hasta los talones.',
+  ],
+  altarHornsHollow: [
+    'Según el Rambam (Beit HaBejirá 2:8; Zevajim 54b), los cuatro cuernos esquineros del altar (1 × 1 amá) eran huecos y abiertos por la parte superior.',
+    'Según Rashi (Zevajim 54b), los cuatro cuernos eran bloques macizos de piedra sólida con una cavidad perforada.',
+  ],
+  chelGeometry: [
+    'Según Bartenura y el Rosh sobre Middot 2:3, el Jeil era una terraza-paseo nivelada de diez amot de ancho entre el Soreg y el muro de la Azará.',
+    'Según el Rambam (Beit HaBejirá 5:3), el Jeil era una muralla vertical defensiva de diez amot de altura que rodeaba la Azará por dentro del Soreg.',
+  ],
+  shkufimAtumimGlazing: [
+    'Según Rashi y el Radak sobre Reyes I 6:4, las ventanas «Shekufim Atumim» eran aberturas abocinadas —estrechas por dentro y anchas por fuera— que irradiaban la luz del Santuario al mundo.',
+    'Según el Ralbag sobre Reyes I 6:4, las ventanas estaban cerradas con finas láminas selladas de alabastro translúcido que dejaban pasar la luz.',
+  ],
+  mishkanTwoAronos: [
+    'Según el Talmud de Babilonia (Bavá Batrá 14a–b), había un único Arón en el Kodesh HaKodashim que guardaba tanto las Lujot enteras como los fragmentos de las primeras Lujot.',
+    'Según el Talmud de Jerusalén (Shekalim 6:1), existían dos Aronot: el Arón principal para las Lujot enteras y un segundo Arón portátil que salía con el campamento y a la batalla llevando las Lujot rotas.',
+  ],
+  mishkanMichbar: [
+    'Según Rashi sobre Shemot 27:5, la malla reticular de cobre (Mijbar) recubría el exterior de la mitad inferior del altar de bronce, por debajo del reborde del Karkov.',
+    'Según el Jizkuni sobre Shemot 27:5, el Mijbar era una rejilla interior de cobre dispuesta dentro del altar hueco para retener la tierra.',
+  ],
+  mishkanCornerKetzoos: [
+    'Según el Malbim sobre Shemot 26:23–24, los dos tablones esquineros traseros (Ketzaot) se ensamblaban a ras de las paredes laterales sin sobresalir.',
+    'Según el Netziv sobre Shemot 26:23–24, las esquinas formaban codos salientes de media amá de doble espesor asegurados mediante anillos de oro.',
+  ],
+  kiyorMuchni: [
+    'Según Rashi (Yomá 37a), el Mujní de Ben Katín era una rueda-torno de madera con la que se descendía cada noche el Kiyor a una cisterna subterránea para que su agua no se invalidara.',
+    'Según el Rambam (Beit HaBejirá 3:18), el Mujní era un depósito no consagrado (Julín) conectado al Kiyor que conservaba el agua durante la noche.',
+  ],
+  shlishiAvEtz: [
+    'Según Rashi sobre Yejezkel 41:25, el «Av Etz» consistía en vigas tirantes interiores de cedro (Klonsaot) empotradas para reforzar los muros del Ulam.',
+    'Según el Radak sobre Yejezkel 41:25, el «Av Etz» era una cornisa exterior saliente de cedro tallado sobre la fachada del Ulam.',
+  ],
+  shlishiWallFinish: [
+    'Según el Radak sobre Yejezkel 41:16–20, los relieves de querubines y palmeras tallados en cedro del Tercer Templo se revisten con pan de oro, al igual que en el Templo de Shlomó.',
+    'Según la lectura llana de Yejezkel 41:16–20, los muros lucen paneles vistos de cedro del Líbano finamente tallado y aceitado, sin revestimiento de oro.',
+  ],
+  altarWhitewashCadence: [
+    'Según el Tana Kama (Mishná Middot 3:4), el altar se blanqueaba con cal dos veces al año: antes de Pésaj y antes de Sucot.',
+    'Según Rabí (Mishná Middot 3:4), el altar se blanqueaba de nuevo con un paño cada viernes (Erev Shabat) debido a la sangre de las ofrendas.',
+  ],
+  nikanorDoorsAlloy: [
+    'Según Rabí Eliézer ben Yaakov (Yomá 38a), las puertas de Nikanor estaban fundidas en bronce corintio (Nejoshet Kalaniyta) con un resplandor dorado pálido semejante al oro.',
+    'Según el Tana Kama (Yomá 38a), las puertas de Nikanor eran de bronce cobrizo bruñido, dejadas sin chapado de oro en memoria de su milagro.',
+  ],
 };
 
 export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

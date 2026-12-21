@@ -1213,6 +1213,90 @@ export const LOCALE_ES = {
         plaster_bowls: 'R’ Yehudá · Copas de yeso encalado (oscurecidas por el vino)',
       },
     },
+    ephodSilhouette: {
+      title: 'Silueta del Efod (vestiduras sacerdotales)',
+      options: {
+        rashi_apron: 'Rashi · Delantal dorsal curvado desde la cintura',
+        rambam_back_vest: 'Rambam · Vestidura dorsal rectangular de los hombros a los talones',
+      },
+    },
+    altarHornsHollow: {
+      title: 'Cuernos del altar exterior — huecos o macizos',
+      options: {
+        rambam_hollow: 'Rambam · Cuernos esquineros huecos de 1 × 1 amá abiertos arriba',
+        rashi_solid: 'Rashi · Bloques esquineros de piedra maciza perforados',
+      },
+    },
+    chelGeometry: {
+      title: 'Geometría del Jeil alrededor del atrio',
+      options: {
+        terrace_promenade: 'Bartenura y Rosh · Terraza-paseo nivelada de 10 amot de ancho',
+        rambam_rampart: 'Rambam · Muralla vertical de 10 amot de altura',
+      },
+    },
+    shkufimAtumimGlazing: {
+      title: 'Ventanas Shekufim Atumim (Primer Templo)',
+      options: {
+        open_splayed: 'Rashi y Radak · Troneras abiertas abocinadas que irradian luz hacia afuera',
+        ralbag_sealed: 'Ralbag · Paneles sellados de alabastro translúcido',
+      },
+    },
+    mishkanTwoAronos: {
+      title: 'Uno o dos Aronot en el Mishkán',
+      options: {
+        single_aron: 'Bavlí Bavá Batrá · Un solo Arón para las Lujot enteras y rotas',
+        two_aronos: 'Yerushalmi Shekalim · Dos Aronot (incluido el Arón móvil de campaña)',
+      },
+    },
+    mishkanMichbar: {
+      title: 'Ubicación de la malla Mijbar (altar de bronce)',
+      options: {
+        rashi_exterior_net: 'Rashi · Malla exterior de cobre en la mitad inferior del altar',
+        chizkuni_interior_grate: 'Jizkuni · Rejilla interior de cobre que retiene la tierra',
+      },
+    },
+    mishkanCornerKetzoos: {
+      title: 'Ensamblaje de los tablones esquineros (Ketzaot del Mishkán)',
+      options: {
+        flush_joinery: 'Malbim · Ensamblaje esquinero trasero a ras',
+        protruding_elbow: 'Netziv · Codos esquineros salientes de ½ amá de doble grosor con anillos de oro',
+      },
+    },
+    kiyorMuchni: {
+      title: 'Mecanismo del Mujní de Ben Katín (Kiyor)',
+      options: {
+        rashi_winch_wheel: 'Rashi · Torno de madera que bajaba el Kiyor a la cisterna subterránea',
+        rambam_holding_tank: 'Rambam · Depósito auxiliar de agua común (Julín) acoplado al Kiyor',
+      },
+    },
+    shlishiAvEtz: {
+      title: 'Av Etz en la fachada del Ulam (Tercer Templo)',
+      options: {
+        rashi_interior_beams: 'Rashi · Vigas tirantes interiores de cedro (Klonsaot)',
+        radak_exterior_cornice: 'Radak · Cornisa exterior saliente de cedro tallado',
+      },
+    },
+    shlishiWallFinish: {
+      title: 'Acabado de los muros de cedro (Tercer Templo)',
+      options: {
+        gilded_cedar: 'Radak · Tallados de cedro revestidos con pan de oro',
+        carved_cedar: 'Lectura literal · Paneles aceitados de cedro del Líbano tallado',
+      },
+    },
+    altarWhitewashCadence: {
+      title: 'Frecuencia del encalado del altar',
+      options: {
+        twice_yearly: 'Tana Kama · Dos veces al año (antes de Pésaj y Sucot)',
+        weekly_erev_shabbos: 'Rabí · Encalado de nuevo cada Erev Shabat',
+      },
+    },
+    nikanorDoorsAlloy: {
+      title: 'Aleación de las puertas de Nikanor',
+      options: {
+        corinthian_gold_sheen: 'R’ Eliézer ben Yaakov · Bronce corintio de brillo dorado (Nejoshet Kalaniyta)',
+        burnished_copper: 'Tana Kama · Bronce cobrizo bruñido',
+      },
+    },
   },
 
   stories: {
