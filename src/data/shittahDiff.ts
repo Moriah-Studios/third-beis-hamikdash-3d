@@ -57,8 +57,13 @@ export const SHITTAH_GHOST_ERAS = {
   heichalVesselDepth: THIRD_ONLY,
   altarYesod: THIRD_ONLY,
   rishonUlamHeight: ['bayis_rishon'],
-  mishkanRoof: ['mishkan', 'shiloh'],
+  mishkanRoof: ['mishkan'],
   mishkanCourtyardMasach: ['mishkan'],
+  mishkanAltarHeight: ['mishkan', 'shiloh'],
+  duchanSteps: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  ezrasNashimGallery: ['bayis_sheni'],
+  ezrasNashimChambersRoof: ['bayis_sheni', 'bayis_shlishi'],
+  beisHaMokedRoof: ['bayis_sheni'],
   amahStandard: EVERY_ERA,
   masterLayout: THIRD_ONLY,
 } as const satisfies { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] };
@@ -289,35 +294,35 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     },
   },
   yomKippurMusafOrder: {
-    rambam_afternoon: { en: 'Outer Musaf goat & rams after Torah reading', he: 'שעיר המוסף החיצון והאילים אחר קריאת התורה' },
-    rashi_morning: { en: 'Musaf bull & 7 lambs offered with morning Tamid', he: 'פר המוסף ושבעת הכבשים עם תמיד של שחר' },
+    r_akiva_morning: { en: 'Musaf bull & 7 lambs offered with morning Tamid (R’ Akiva, Rashi & Rambam)', he: 'פר המוסף ושבעת הכבשים עם תמיד של שחר (רבי עקיבא, רש״י ורמב״ם)' },
+    r_eliezer_afternoon: { en: 'Musaf bull & 7 lambs offered after Torah reading (R’ Eliezer)', he: 'פר המוסף ושבעת הכבשים אחר קריאת התורה (רבי אליעזר)' },
   },
   mikdashShofar: {
     mishnah_ibex: { en: 'Straight ibex horn with gold rim away from lips', he: 'קרן יעל פשוטה בציפוי זהב שלא במקום הפה' },
     rambam_ram: { en: 'Bent ram’s horn between silver trumpets', he: 'קרן איל כפופה בין חצוצרות הכסף' },
   },
   sukkosAravahCircuit: {
-    rambam_lulav: { en: 'Altar circuits carried with Lulav & Esrog', he: 'הקפות המזבח בלולב ואתרוג' },
-    rashi_aravah: { en: 'Altar circuits carried with tall Aravah willows', he: 'הקפות המזבח במורביות ערבה גבוהות' },
+    rambam_lulav: { en: 'Altar circuits carried with Lulav & Esrog (R’ Elazar & Rambam)', he: 'הקפות המזבח בלולב ואתרוג (רבי אלעזר ורמב״ם)' },
+    rashi_aravah: { en: 'Altar circuits carried with tall Aravah willows (R’ Chanina & Rav Nachman)', he: 'הקפות המזבח במורביות ערבה גבוהות (רבי חנינא ורב נחמן)' },
   },
   duchanSteps: {
     r_eliezer: { en: '1-amah step + 3 half-amah Duchan steps (2½ amos rise)', he: 'מעלה אמה ושלוש מעלות בנות חצי אמה (עלייה של 2.5 אמות)' },
     tanna_kamma: { en: 'Cedar Rashei Pisfasin divider & raised platform with inner steps', he: 'ראשי פספסין של ארז ודוכן מוגבה שמעלותיו מבפנים' },
   },
   mishkanAltarHeight: {
-    r_yose_3: { en: '3 amos high (Karkov ledge at 1½ amos)', he: 'גובה שלוש אמות (כרכוב בחצי גובהו)' },
-    r_yehudah_10: { en: '10 amos high (Karkov ledge at 6 amos)', he: 'גובה עשר אמות (כרכוב בגובה שש אמות)' },
+    r_yehudah_3: { en: '3 amos high per R’ Yehudah (Karkov ledge at 1½ amos)', he: 'גובה שלוש אמות כרבי יהודה (כרכוב בחצי גובהו)' },
+    r_yose_10: { en: '10 amos high per R’ Yose & Rashi (Karkov ledge at 6 amos)', he: 'גובה עשר אמות כרבי יוסי ורש״י (כרכוב בגובה שש אמות)' },
   },
   kiyorSpigots: {
     ben_katin_12: { en: '12 bronze spigots & Ben Katin’s Muchni wheel', he: 'שנים עשר דדי נחושת וגלגל מוכני של בן קטין' },
     original_2: { en: '2 original bronze spigots without Muchni', he: 'שני דדי נחושת מקוריים ללא מוכני' },
   },
   menorahHeight: {
-    r_meir_18: { en: '18 tefachim (3 full amos) high', he: 'גובה שמונה עשר טפחים (שלוש אמות שלמות)' },
-    r_yehudah_17: { en: '17 tefachim (2⅚ amos) high', he: 'גובה שבעה עשר טפחים' },
+    shmuel_18: { en: '18 tefachim (3 full amos) per Shmuel & Rambam', he: 'גובה שמונה עשר טפחים (שלוש אמות שלמות) כשמואל ורמב״ם' },
+    toras_haolah_17: { en: '17 tefachim + fraction per Toras HaOlah & Arizal', he: 'גובה שבעה עשר טפחים ומשהו כתורת העולה והאר״י' },
   },
   ezrasNashimGallery: {
-    three_sides: { en: 'G’zuztra balcony on 3 walls (N, E, S)', he: 'גזוזטרה בשלוש רוחות (צפון, מזרח ודרום)' },
+    three_sides: { en: 'G’zuztra balcony on 3 walls (N, E, S — Tosefta Sukkah 4:1)', he: 'גזוזטרה בשלוש רוחות (צפון, מזרח ודרום — תוספתא סוכה ד, א)' },
     four_sides: { en: 'G’zuztra balcony enclosing all 4 walls', he: 'גזוזטרה מקיפה את ארבע רוחות עזרת הנשים' },
   },
   ezrasNashimChambersRoof: {
@@ -325,12 +330,12 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     roofed_perimeter: { en: 'Perimeter cedar cloister roofs with central skywell', he: 'גגוני ארז היקפיים ופתח מרכזי לשמים' },
   },
   beisHaMokedRoof: {
-    kipah_dome: { en: 'Monumental vaulted stone Kipah dome', he: 'כיפת אבן גדולה ומקומרת' },
-    flat_terrace: { en: 'Flat ashlar roof with 10-tefach Ma’akeh parapet', he: 'גג אבן שטוח ומעקה בן עשרה טפחים' },
+    kipah_dome: { en: 'Monumental vaulted stone Kipah dome (Middos 1:8)', he: 'כיפת אבן גדולה ומקומרת (מדות א, ח)' },
+    flat_terrace: { en: 'Flat ashlar terrace over interior vault with 10-tefach parapet', he: 'גג אבן שטוח מעל קמרון פנימי ומעקה בן עשרה טפחים' },
   },
   shulchanTubes: {
-    half_tubes: { en: '28 split half-reed gold tubes', he: 'עשרים ושמונה חצאי קני זהב חלולים' },
-    full_tubes: { en: '28 full cylindrical hollow gold tubes', he: 'עשרים ושמונה קני זהב עגולים שלמים' },
+    chachamim_senifim: { en: '4 forked gold Senifim uprights + 28 split half-reeds', he: 'ארבעה סניפי זהב מפוצלים ועשרים ושמונה חצאי קנים' },
+    r_yehudah_no_senifim: { en: '28 split half-reeds braced by Misgeres (no Senifim — R’ Yehudah)', he: 'עשרים ושמונה חצאי קנים בתמיכת המסגרת ללא סניפים (רבי יהודה)' },
   },
 };
 
@@ -350,6 +355,7 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   ezrasNashimGallery: 'bayis_sheni',
   ezrasNashimChambersRoof: 'bayis_sheni',
   beisHaMokedRoof: 'bayis_sheni',
+  duchanSteps: { era: 'bayis_sheni', pos: [30, 26, -24], target: [12, 16, -6] },
   lionFootprint: { era: 'bayis_sheni', pos: [-6, 168, 144], target: [-96, 65, 0] },
   sheniChambersOrder: { era: 'bayis_sheni', pos: [48, 112, 0], target: [-9, 20, 0] },
   ulamRovadin: { era: 'bayis_sheni', pos: [-24, 46, 34], target: [-51, 28, 0] },

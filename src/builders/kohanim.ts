@@ -7525,7 +7525,13 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const distantMaterial = workshop['distant'];
   const batchEntries: StaticFarEntry[] = [];
   for (const station of figures) {
-    if (isIndoorStation(station) || station.figure.name === 'lights' || station.figure.name === 'bread' || station.role.activity === 'ascending_ramp') continue;
+    if (
+      isIndoorStation(station)
+      || station.figure.name === 'lights'
+      || station.figure.name === 'bread'
+      || station.role.activity === 'ascending_ramp'
+      || station.role.activity === 'trumpet_blowing'
+    ) continue;
     const farSlot = station.lod.levels[FAR.tier]?.object;
     const farMesh = farSlot?.children.find((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && o.name === 'Figure');
     if (!farMesh) continue;

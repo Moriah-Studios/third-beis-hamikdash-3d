@@ -1492,9 +1492,12 @@ export function setShulchanMisgeres(root: THREE.Object3D, mode: 'rambam_below' |
   });
 }
 
-export function setShulchanTubes(root: THREE.Object3D, mode: 'half_tubes' | 'full_tubes') {
+export function setShulchanTubes(root: THREE.Object3D, mode: 'chachamim_senifim' | 'r_yehudah_no_senifim') {
+  const showSenifim = mode === 'chachamim_senifim';
   root.traverse((part) => {
-    if (part.userData.shulchanTubes) part.visible = part.userData.shulchanTubes === mode;
+    if (part.userData.shulchanSenifim || part.name === 'Senifim') {
+      part.visible = showSenifim;
+    }
   });
 }
 
@@ -1505,17 +1508,70 @@ export function setKiyorSpigots(root: THREE.Object3D, mode: 'ben_katin_12' | 'or
   });
 }
 
-export function setMenorahHeight(root: THREE.Object3D, mode: 'r_meir_18' | 'r_yehudah_17') {
-  const sy = mode === 'r_yehudah_17' ? 17 / 18 : 1;
+const MENORAH_VARIANT_CONTAINERS: ReadonlySet<string> = new Set([
+  'menorah_straight',
+  'menorah_curved',
+  'menorah_emergency_straight',
+  'menorah_emergency_curved',
+]);
+
+export function setMenorahHeight(root: THREE.Object3D, mode: 'shmuel_18' | 'toras_haolah_17') {
+  const sy = mode === 'toras_haolah_17' ? 17 / 18 : 1;
+  const flameDropMeters = -amah(MENORAH.height * (1 - sy));
   root.traverse((part) => {
-    if (
-      part.name === 'Menorah'
-      || part.name === 'copy: Menorah'
-      || part.name === 'menorah_straight'
-      || part.userData.isMenorahHeightTarget
-    ) {
+    if (MENORAH_VARIANT_CONTAINERS.has(part.name)) {
+      if (part.parent?.name === 'Sacred vessels') {
+        // Solid container in amos: pivot vertically around MENORAH.position[1] (floor) so feet stay grounded and Ner HaMa'aravi scales once.
+        const py = MENORAH.position[1] * (1 - sy);
+        if (Math.abs(part.scale.y - sy) > 1e-6 || Math.abs(part.position.y - py) > 1e-6) {
+          part.scale.y = sy;
+          part.position.y = py;
+          part.updateMatrix();
+          part.updateMatrixWorld(true);
+        }
+      } else {
+        // Effects container (flames & glow halo) in metres: lower cleanly by 1 tefach without squashing flame geometry.
+        if (Math.abs(part.position.y - flameDropMeters) > 1e-6) {
+          part.position.y = flameDropMeters;
+          part.updateMatrix();
+          part.updateMatrixWorld(true);
+        }
+      }
+      return;
+    }
+    if (part.name === 'copy: Menorah') {
+      // Earlier-era exhibit stands on its local y = 0 floor origin.
       if (Math.abs(part.scale.y - sy) > 1e-6) {
         part.scale.y = sy;
+        part.updateMatrix();
+        part.updateMatrixWorld(true);
+      }
+      return;
+    }
+    if (part.name === 'row: Menorah') {
+      // Bayis Rishon 11-Menorah Flock: pivot vertically around its Heichal floor height (metres).
+      const floorY = (part.userData.menorahFloorY as number | undefined) ?? 0;
+      const py = floorY * (1 - sy);
+      if (Math.abs(part.scale.y - sy) > 1e-6 || Math.abs(part.position.y - py) > 1e-6) {
+        part.scale.y = sy;
+        part.position.y = py;
+        part.updateMatrix();
+        part.updateMatrixWorld(true);
+      }
+      return;
+    }
+    if (part.name === 'lamps') {
+      if (Math.abs(part.position.y - flameDropMeters) > 1e-6) {
+        part.position.y = flameDropMeters;
+        part.updateMatrix();
+        part.updateMatrixWorld(true);
+      }
+      return;
+    }
+    if (typeof part.userData.menorahLightBaseY === 'number') {
+      const targetY = (part.userData.menorahLightBaseY as number) + flameDropMeters;
+      if (Math.abs(part.position.y - targetY) > 1e-6) {
+        part.position.y = targetY;
         part.updateMatrix();
         part.updateMatrixWorld(true);
       }
@@ -2621,31 +2677,21 @@ function showbread({ m, section }: Workshop) {
   beadedRim(rim, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
-  // Four uprights, forked at each course (Mishnah Menachos 11:6). Every fork ends in two prongs that hold a reed.
+  // Four uprights, forked at each course (Mishnah Menachos 11:6; omitted per R' Yehudah, Menachos 96a & Tosefta Menachos 11:3).
   // They stand on the floor beside the table on a small round foot (Menachos 94b, 97a), and the forks begin above its top.
   const stands = section('Senifim', 'shulchan');
+  stands.userData.shulchanSenifim = true;
   for (const { position, size } of SHULCHAN.senifim) {
     const top = SHULCHAN.position[1] + h - position[1];
     forkedStand(at(stands, position), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => top + y), 0);
   }
-  // Hollow reeds, split in half (Menachos 97a; Rambam) vs. full cylindrical tubes (Rashi; Tosefta).
+  // Twenty-eight hollow golden reeds split lengthwise into half-cylinders (Mishnah Menachos 11:6; Rashi Shemos 25:29; Tosefta Menachos 11:3).
   const tubes = section('Kanim', 'shulchan');
-  tubes.userData.shulchanTubes = 'half_tubes';
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
     const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
     // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
     halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x, y, z], 0);
-  }
-  const fullTubes = section('Kanim (full tubes)', 'shulchan');
-  fullTubes.userData.shulchanTubes = 'full_tubes';
-  fullTubes.visible = false;
-  for (const { position, size } of SHULCHAN.kanim) {
-    const [x, y, z] = position;
-    const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
-    const len = across > 0.1 ? 1.22 : size[2] + 0.03;
-    const r = Math.max(size[0], size[1]) * 0.62;
-    rod(fullTubes, gold, [x, y, z - len / 2], [x, y, z + len / 2], r, r, 10);
   }
   const bread = crustMaterial();
   registerInteriorEnvMaterial(bread, 'heichal');
@@ -3977,14 +4023,14 @@ const SANCTUARY_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
 /** Sections borrowed into earlier eras via templeEras.ts Store.parts(); hide originals rather than removing them. */
 const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
   'Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables',
-  'Kano', 'Kiyor', 'Dadim', 'Muchni', 'Taba’os', 'Nanasim and Ankalios',
+  'Kano', 'Kiyor', 'Dadim', 'Dadim (2 spigots)', 'Muchni', 'Taba’os', 'Nanasim and Ankalios',
   'Rinsing tables', 'Ulam bread tables', 'Tapuach',
 ]);
 
 /** Sections never coalesced because they are Sanctuary interiors, Shittah variants, or festival/hero `hides:` targets. */
 const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   ...SANCTUARY_VESSEL_SECTIONS,
-  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Dadim', 'Kano',
+  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Dadim', 'Dadim (2 spigots)', 'Kano',
 ]);
 
 interface VesselSourceSpan { end: number; source: string }

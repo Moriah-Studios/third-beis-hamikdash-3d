@@ -391,6 +391,76 @@ const DRAW: Readonly<Record<ShittahGhostKey, Draw>> = {
       s.box(boxOf(cx1 + 9.75, cx1 + 10.25, 0.14, 4.8, -10, 10));
     }
   },
+  mishkanAltarHeight: (s, { b }) => {
+    const [ax, , az] = ERA_LAYOUT.mishkan.altar;
+    if (b.mishkanAltarHeight === 'r_yose_10') {
+      s.box(boxOf(ax - 2.5, ax + 2.5, 0.04, 10.0, az - 2.5, az + 2.5));
+      s.ring({ x: [ax - 3.5, ax + 3.5], z: [az - 3.5, az + 3.5] }, 6.0);
+      s.prism('z', [[az + 2.5, 0.04], [az + 2.5, 9.0], [az + 20.5, 0.04]], ax - 1.5, 3.0);
+    } else {
+      s.box(boxOf(ax - 2.5, ax + 2.5, 0.04, 3.0, az - 2.5, az + 2.5));
+      s.ring({ x: [ax - 3.5, ax + 3.5], z: [az - 3.5, az + 3.5] }, 1.55);
+      s.prism('z', [[az + 2.5, 0.04], [az + 2.5, 3.0], [az + 11.5, 0.04]], ax - 1.4, 2.8);
+    }
+  },
+  duchanSteps: (s, { b, era }) => {
+    if (era === 'bayis_shlishi') {
+      for (const side of [-1, 1] as const) {
+        const [z0, z1] = side < 0 ? [-20, -6] : [6, 20];
+        if (b.duchanSteps === 'tanna_kamma') {
+          s.box(boxOf(38.2, 38.6, 4.0, 5.2, z0, z1));
+          s.box(boxOf(29.0, 32.0, 4.0, 5.5, z0, z1));
+        } else {
+          s.box(boxOf(38.0, 41.0, 4.0, 5.5, z0, z1));
+        }
+      }
+      return;
+    }
+    const lv = ERA_LAYOUT.bayis_sheni.levels;
+    const half = ERA_LAYOUT.bayis_sheni.azarah.halfWidth;
+    if (b.duchanSteps === 'tanna_kamma') {
+      for (const side of [-1, 1] as const) {
+        const [za, zb] = side < 0 ? [-half + 2, -6] : [6, half - 2];
+        s.box(boxOf(13.55, 13.95, lv.yisrael, lv.yisrael + 1.25, za, zb));
+        s.box(boxOf(10.6, 13.3, lv.kohanim, lv.kohanim + 1.5, za, zb));
+      }
+    } else {
+      s.box(boxOf(11.5, 14.0, lv.yisrael, lv.kohanim, -half, half));
+    }
+  },
+  ezrasNashimGallery: present('ezrasNashimGallery', 'four_sides', (s, _has, grow) => {
+    const nz = ERA_LAYOUT.bayis_sheni.nashim;
+    const half = ERA_LAYOUT.bayis_sheni.azarah.halfWidth;
+    const y = ERA_LAYOUT.bayis_sheni.levels.nashim + 12.0;
+    const north = half - 40;
+    for (const side of [-1, 1] as const) {
+      const [z0, z1] = side < 0 ? [-north, -(north - 5.4)] : [north - 5.4, north];
+      s.box(boxOf(nz.x0, nz.x0 + 45.4, y, y + 2.1, z0, z1), grow);
+      const [w0, w1] = side < 0 ? [-(north - 5.4), -14.5] : [14.5, north - 5.4];
+      s.box(boxOf(nz.x0, nz.x0 + 5.4, y, y + 2.1, w0, w1), grow);
+    }
+  }),
+  ezrasNashimChambersRoof: present('ezrasNashimChambersRoof', 'roofed_perimeter', (s, _has, grow) => {
+    const nz = ERA_LAYOUT.bayis_sheni.nashim;
+    const half = ERA_LAYOUT.bayis_sheni.azarah.halfWidth;
+    const ry = ERA_LAYOUT.bayis_sheni.levels.nashim + 10.4;
+    for (const x of [nz.x0, nz.x1 - 40]) {
+      for (const [z0c, z1c] of [[-half, -half + 40], [half - 40, half]] as const) {
+        s.box(boxOf(x + 0.8, x + 39.2, ry, ry + 0.55, z0c + 0.8, z0c + 8.8), grow);
+        s.box(boxOf(x + 0.8, x + 39.2, ry, ry + 0.55, z1c - 8.8, z1c - 0.8), grow);
+        s.box(boxOf(x + 0.8, x + 8.8, ry, ry + 0.55, z0c + 8.8, z1c - 8.8), grow);
+        s.box(boxOf(x + 31.2, x + 39.2, ry, ry + 0.55, z0c + 8.8, z1c - 8.8), grow);
+      }
+    }
+  }),
+  beisHaMokedRoof: (s, { b }) => {
+    const [x0, x1, z0, z1] = [-92, -68, -94, -71];
+    if (b.beisHaMokedRoof === 'flat_terrace') {
+      s.box(boxOf(x0, x1, 50.35, 52.02, z0, z1));
+    } else {
+      s.solid(new THREE.SphereGeometry(10.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(-80, 54.6, -82.5));
+    }
+  },
   amahStandard: (s, { a, b, era }) => {
     s.faint = true;
     envelope(s, era);

@@ -23,11 +23,23 @@ export interface FeedbackContext {
   /** A link that opens the exact camera view and scene. */
   shareUrl: string;
   era: string;
+  eraId?: string;
+  location?: string;
+  cameraAmos?: string;
+  cameraMeters?: string;
+  navigationMode?: string;
+  activeActivity?: string;
+  lighting?: string;
+  amahStandard?: string;
   shittahSummary: string;
+  shittahParam?: string;
   sequenceSummary: string;
+  overlays?: string;
   quality: string;
   renderer?: string;
   appVersion?: string;
+  pageUrl?: string;
+  timestamp?: string;
   lang: AppLang;
   sourceId?: string | null;
   sourceTitle?: string | null;
@@ -84,6 +96,13 @@ const WORDS = {
   attached: ['Attached', 'מצורף'],
   nothingAttached: ['Nothing will be attached.', 'לא יצורף דבר.'],
   viewLink: ['Camera view link', 'קישור לזווית המצלמה'],
+  location: ['Location', 'מיקום'],
+  mode: ['Mode', 'מצב'],
+  camera: ['Camera', 'מצלמה'],
+  lighting: ['Lighting', 'תאורה'],
+  activity: ['Active', 'פעיל'],
+  amah: ['Amah', 'שיעור אמה'],
+  overlays: ['Overlays', 'שכבות'],
   era: ['Era', 'תקופה'],
   shittah: ['Shittah', 'שיטה'],
   sequence: ['Sequence', 'סדר עבודה'],
@@ -143,7 +162,18 @@ const WORDS = {
   rDetail: ['Detail', 'פרט'],
   rView: ['3D view', 'זווית התלת־ממד'],
   rViewOpen: ['Open this exact view', 'פתיחת הזווית המדויקת'],
-  rContext: ['Scene', 'מצב התצוגה'],
+  rContext: ['Scene & Reproducibility', 'מצב התצוגה ונתוני שחזור'],
+  rLocation: ['Location', 'מיקום במקדש'],
+  rMode: ['Navigation mode', 'מצב ניווט'],
+  rActivity: ['Active experience', 'פעילות נוכחית'],
+  rCameraAmos: ['Camera (amos)', 'מצלמה (באמות)'],
+  rCameraMeters: ['Camera (meters)', 'מצלמה (במטרים)'],
+  rLighting: ['Time & lighting', 'שעה ותאורה'],
+  rAmah: ['Amah standard', 'שיעור אמה'],
+  rShittahParam: ['Shittah query', 'פרמטר שיטות'],
+  rOverlays: ['Active overlays', 'שכבות ומצבים פעילים'],
+  rPageUrl: ['Page URL', 'כתובת הדף'],
+  rTimestamp: ['Timestamp (UTC)', 'חותמת זמן'],
   rTech: ['Device & Version', 'מכשיר וגרסה'],
   rVersion: ['App version', 'גרסת האפליקציה'],
   rDevice: ['Device', 'מכשיר'],
@@ -659,10 +689,19 @@ export class FeedbackModal {
   private attachments(): [string, string][] {
     const { snapshot, lang } = this;
     if (!snapshot) return [];
-    const rows: [Key, string][] = [
-      ['era', snapshot.era], ['shittah', snapshot.shittahSummary], ['sequence', snapshot.sequenceSummary], ['quality', snapshot.quality],
+    const rows: [Key, string | undefined][] = [
+      ['era', snapshot.era],
+      ['location', snapshot.location],
+      ['mode', snapshot.navigationMode],
+      ['activity', snapshot.activeActivity],
+      ['lighting', snapshot.lighting],
+      ['amah', snapshot.amahStandard],
+      ['shittah', snapshot.shittahSummary],
+      ['sequence', snapshot.sequenceSummary],
+      ['overlays', snapshot.overlays],
+      ['quality', snapshot.quality],
     ];
-    return rows.filter(([, value]) => value.trim()).map(([key, value]) => [word(lang, key), oneLine(value, MAX_FIELD)]);
+    return rows.filter(([, value]) => Boolean(value?.trim())).map(([key, value]) => [word(lang, key), oneLine(value!, MAX_FIELD)]);
   }
 
   /** Names everything that `payload` puts into `context`. Keep the two in step. */
@@ -678,6 +717,7 @@ export class FeedbackModal {
       ...(subject ? [[word(lang, 'detail'), oneLine(subject.title, MAX_FIELD)] as [string, string]] : []),
       [word(lang, 'language'), word(lang, 'languageName')] as [string, string]];
     const techChips: [Key, string][] = [
+      ...(snapshot?.cameraAmos ? [['camera', oneLine(snapshot.cameraAmos, MAX_FIELD)] as [Key, string]] : []),
       ['version', deviceInfo.appVersion],
       ['device', deviceInfo.device],
       ...(snapshot?.renderer ? [['renderer', oneLine(snapshot.renderer, MAX_FIELD)] as [Key, string]] : []),
@@ -750,7 +790,17 @@ export class FeedbackModal {
     }
     if (this.attach && snapshot) {
       const scene = this.attachments();
-      if (scene.length) lines.push('', `### ${w('rContext')}`, ...scene.map(([label, value]) => `- ${label}: ${value}`));
+      const reproExtras: string[] = [
+        ...(snapshot.eraId ? [`- ${w('era')} ID: ${code(oneLine(snapshot.eraId, 64))}`] : []),
+        ...(snapshot.cameraAmos ? [`- ${w('rCameraAmos')}: ${code(oneLine(snapshot.cameraAmos, MAX_FIELD))}`] : []),
+        ...(snapshot.cameraMeters ? [`- ${w('rCameraMeters')}: ${code(oneLine(snapshot.cameraMeters, MAX_FIELD))}`] : []),
+        ...(snapshot.shittahParam ? [`- ${w('rShittahParam')}: ${code(oneLine(snapshot.shittahParam, MAX_FIELD))}`] : []),
+        ...(snapshot.pageUrl ? [`- ${w('rPageUrl')}: ${cut(snapshot.pageUrl, MAX_LINK)}`] : []),
+        ...(snapshot.timestamp ? [`- ${w('rTimestamp')}: ${code(oneLine(snapshot.timestamp, 40))}`] : []),
+      ];
+      if (scene.length || reproExtras.length) {
+        lines.push('', `### ${w('rContext')}`, ...scene.map(([label, value]) => `- ${label}: ${value}`), ...reproExtras);
+      }
       const { deviceInfo } = this;
       const techLines = [
         `- ${w('rVersion')}: ${code(deviceInfo.appVersion)}`,
@@ -808,8 +858,18 @@ export class FeedbackModal {
       data.context = {
         shareUrl: cut(snapshot.shareUrl, MAX_LINK),
         era: oneLine(snapshot.era, MAX_FIELD),
+        ...(snapshot.eraId ? { eraId: oneLine(snapshot.eraId, 64) } : {}),
+        ...(snapshot.location ? { location: oneLine(snapshot.location, MAX_FIELD) } : {}),
+        ...(snapshot.cameraAmos ? { cameraAmos: oneLine(snapshot.cameraAmos, MAX_FIELD) } : {}),
+        ...(snapshot.cameraMeters ? { cameraMeters: oneLine(snapshot.cameraMeters, MAX_FIELD) } : {}),
+        ...(snapshot.navigationMode ? { navigationMode: oneLine(snapshot.navigationMode, 120) } : {}),
+        ...(snapshot.activeActivity ? { activeActivity: oneLine(snapshot.activeActivity, MAX_FIELD) } : {}),
+        ...(snapshot.lighting ? { lighting: oneLine(snapshot.lighting, 160) } : {}),
+        ...(snapshot.amahStandard ? { amahStandard: oneLine(snapshot.amahStandard, 80) } : {}),
         shittahSummary: oneLine(snapshot.shittahSummary, MAX_FIELD),
+        ...(snapshot.shittahParam ? { shittahParam: oneLine(snapshot.shittahParam, MAX_FIELD) } : {}),
         sequenceSummary: oneLine(snapshot.sequenceSummary, MAX_FIELD),
+        ...(snapshot.overlays ? { overlays: oneLine(snapshot.overlays, MAX_FIELD) } : {}),
         quality: oneLine(snapshot.quality, MAX_FIELD),
         lang: this.lang,
         ...(subject ? { sourceId: subject.id, sourceTitle: oneLine(subject.title, MAX_FIELD) } : {}),
@@ -820,6 +880,8 @@ export class FeedbackModal {
         userAgent: deviceInfo.userAgent,
         screen: deviceInfo.screen,
         viewport: deviceInfo.viewport,
+        ...(snapshot.pageUrl ? { pageUrl: cut(snapshot.pageUrl, MAX_LINK) } : {}),
+        ...(snapshot.timestamp ? { timestamp: oneLine(snapshot.timestamp, 40) } : {}),
       };
     }
     return data;

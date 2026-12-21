@@ -1397,7 +1397,7 @@ const ERA_ZONE_GEOM: Record<TempleEraId, EraZoneGeometry> = {
     outerCourtAnchor: [55, 2, 0], azarahX1: 25, azarahHalfW: 68,
   },
   bayis_sheni_ezra: {
-    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -51, houseHalfW: 10, floor: 22, ceil: 62,
+    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -51, houseHalfW: 10, floor: 22, ceil: 52,
     courtyardFloor: 16,
     kiyor: ERA_LAYOUT.bayis_sheni_ezra.kiyor, altar: ERA_LAYOUT.bayis_sheni_ezra.altar,
     altarHalfFoot: 16, altarMidH: 4.8, altarTopY: 25.7,

@@ -499,14 +499,14 @@ function secondTempleAltar(plan: Plan, [ax, ay]: Vec3, topY: number, heaps: read
 }
 
 /** The House of Bayis Sheni from the Ulam inward: its rooms, the double Parochos and the vessels. */
-function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep: readonly [number, number]) {
+function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep: readonly [number, number], menorahSource = 'menorah') {
   const { ulam } = ERA_LAYOUT.bayis_sheni.levels;
   // Opposite-folded double Parochos (Amah Traksin, Yoma 5:1): the outer one open in the south (+Z), the inner one in the north (-Z).
   const outer = plan.add({ kind: 'drape', id: 'paroches-outer', sourceId: 'paroches', material: 'tapestry', collider: 'noFloor',
     bounds: { x: [-113.05, -112.88], y: [ulam, top], z: [-10, 6.2] } }).id;
   const inner = plan.add({ kind: 'drape', id: 'paroches-inner', sourceId: 'paroches', material: 'tapestry', collider: 'noFloor',
     bounds: { x: [-114.12, -113.95], y: [ulam, top], z: [-6.2, 10] } }).id;
-  const menorah = plan.body('menorah', 'ezra_hasmonean_menorah', 'gold', -100.5, -99.5, 5.9, 9.1, floor, 26).id;
+  const menorah = plan.body('menorah', menorahSource, 'gold', -100.5, -99.5, 5.9, 9.1, floor, 26).id;
   // The stone with three steps, as wide as the walk from the first lamp to the last. The Kohen stands on its top (Beis HaBechirah 3:11).
   plan.body('menorah-step', 'menorah', 'judean', menorahStep[0], menorahStep[1], 5.85, 9.15, floor, floor + 0.9);
   // Two tables in the Ulam, of marble on the way in and of gold on the way out (Menachos 11:7, Beis HaBechirah 3:16).
@@ -528,7 +528,7 @@ function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep
       inner: { x: -114, open: -1 as const, primitiveIds: [inner] },
     },
     vessels: {
-      menoros: { sourceId: 'ezra_hasmonean_menorah', at: [-100, floor, 7.5] as const, primitiveIds: [menorah] },
+      menoros: { sourceId: menorahSource, at: [-100, floor, 7.5] as const, primitiveIds: [menorah] },
       shulchanos: { sourceId: 'shulchan', at: [-100, floor, -7.5] as const, primitiveIds: [shulchan] },
       mizbeachHaZahav: { sourceId: 'mizbeach_hazahav', at: [-95, floor, 0] as const, primitiveIds: [censer] },
     },
@@ -550,14 +550,14 @@ function secondTempleCourts(cheil: boolean): EraCourt[] {
   ];
 }
 
-const sanctumZones = (sourceId: string, house: MeasureSpan, halfWidth: number, height: number, ulamHalf: number) => {
+const sanctumZones = (sourceId: string, house: MeasureSpan, halfWidth: number, height: number, ulamHalf: number, roomHeight = 40) => {
   const { levels: lv } = ERA_LAYOUT.bayis_sheni;
   const floor = lv.ulam + 0.08;
   return {
     ...zone(sourceId, house, [-halfWidth, halfWidth], [lv.kohanim, lv.kohanim + height]), floor,
-    ulam: zone('ulam', [-67, -56], [-ulamHalf, ulamHalf], [lv.ulam, lv.ulam + 40]),
-    heichal: zone('heichal', [-113, -73], [-10, 10], [floor, lv.ulam + 40]),
-    devir: zone('sheni_empty_devir', [-134, -114], [-10, 10], [floor, lv.ulam + 40]),
+    ulam: zone('ulam', [-67, -56], [-ulamHalf, ulamHalf], [lv.ulam, lv.ulam + roomHeight]),
+    heichal: zone('heichal', [-113, -73], [-10, 10], [floor, lv.ulam + roomHeight]),
+    devir: zone('sheni_empty_devir', [-134, -114], [-10, 10], [floor, lv.ulam + roomHeight]),
   };
 };
 
@@ -598,7 +598,8 @@ function ezraSpec(): HouseEraArchitecturalSpec {
   plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 12, -out, out, court);
   plan.wall('azarah-west', 'azarah', 'judean', 'z', -half, half, w0, az.x0, 0, 30);
   plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 30);
-  plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 30);
+  // Open Sha'ar HaMayim portal at x = -20 (matching buildEzra in templeEras.ts; Sukkah 4:9, Middos 1:4 / 2:6).
+  plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 30, [{ a: -25, b: -15, to: lv.kohanim + 10.5 }]);
   // Closed cedar leaves and projecting jambs before the solid side walls: three gates north and three south.
   const gates = (s: -1 | 1) => plan.ids(() => {
     for (const x of [-64, -39, -14]) {
@@ -627,11 +628,11 @@ function ezraSpec(): HouseEraArchitecturalSpec {
   }
   plan.wall('heichal-gate', 'heichal_doors', 'judean', 'z', -22, 22, -73, -67, lv.ulam, 76, [{ a: -5, b: 5, to: 42 }]);
   plan.body('heichal-west', 'ezra_sixty_sanctuary', 'judean', h.x0 - 0.6, -133.8, -10, 10, lv.kohanim, 76);
-  const sanctum = secondTempleSanctum(plan, floor, 52, [-102.5, -100.5]);
+  const sanctum = secondTempleSanctum(plan, floor, 52, [-102.5, -100.5], 'ezra_hasmonean_menorah');
 
   return {
     id: 'bayis_sheni_ezra', datum: ERA_LAYOUT.sacredPoint, primitives: plan.primitives, courts: secondTempleCourts(false),
-    house: sanctumZones('ezra_sixty_sanctuary', [h.x0 - 0.6, h.x1], h.halfWidth, h.height, 22),
+    house: sanctumZones('ezra_sixty_sanctuary', [h.x0 - 0.6, h.x1], h.halfWidth, h.height, 22, 30),
     partition: sanctum.partition,
     altar: { sourceId: 'ezra_altar_expansion', at: altar, size: [32, altarTopY - altar[1], 32], topY: altarTopY, construction: 'stone', primitiveIds: altarIds },
     kiyor: { sourceId: 'kiyor', at: [kx, ky, kz], primitiveIds: [kiyor] },

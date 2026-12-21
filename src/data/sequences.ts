@@ -104,13 +104,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...ordinary, kohenGadolSpot: 'mizbeach_top' },
       en: {
         title: 'The morning Tamid', subtitle: 'First immersion', garmentBadge: 'Bigdei Zahav',
-        narration: 'After immersing, the Kohen Gadol dons eight garments and sanctifies his hands and feet. He begins the daily offering, burns incense and tends the lamps.',
-        citations: [yoma('3:3–5', 'The first immersion and morning service.'), order('The day begins with the regular morning rites.')],
+        narration: 'After immersing, the Kohen Gadol dons eight garments and sanctifies his hands and feet. He begins the daily offering, burns incense, tends the lamps, and — per R’ Akiva, Rashi, and Rambam (Avodas Yom HaKippurim 4:1) — brings the Musaf bull and seven lambs right after the morning Tamid.',
+        citations: [yoma('3:3–5', 'The first immersion and morning service.'), order('Per R’ Akiva and Rambam (4:1), the Musaf bull and seven lambs accompany the morning Tamid.')],
       },
       he: {
         title: 'תמיד של שחר', subtitle: 'טבילה ראשונה', garmentBadge: 'בגדי זהב',
-        narration: 'הכהן הגדול טובל, לובש שמונה בגדים ומקדש את ידיו ורגליו. הוא מתחיל בעבודת התמיד, מקטיר קטורת ומיטיב את הנרות.',
-        citations: [yomaHe('ג, ג–ה', 'הטבילה הראשונה ועבודת הבוקר.'), orderHe('תחילת היום כסדר עבודת השחר בכל יום.')],
+        narration: 'הכהן הגדול טובל, לובש שמונה בגדים ומקדש את ידיו ורגליו. הוא מתחיל בעבודת התמיד, מקטיר קטורת ומיטיב את הנרות, ולדעת רבי עקיבא, רש״י והרמב״ם (עבודת יום הכיפורים ד, א) מקריב את פר המוסף ושבעת הכבשים מיד אחר תמיד של שחר.',
+        citations: [yomaHe('ג, ג–ה', 'הטבילה הראשונה ועבודת הבוקר.'), orderHe('לדעת רבי עקיבא והרמב״ם (ד, א) פר המוסף ושבעת הכבשים קרבים בשחרית.')],
       },
     },
     {
@@ -1374,13 +1374,13 @@ export function getSequenceForEra(
   sequenceId: SequenceId,
   era: TempleEraId,
   evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
-  yomKippurMusafOrder: ShittahOptions['yomKippurMusafOrder'] = 'rambam_afternoon',
+  yomKippurMusafOrder: ShittahOptions['yomKippurMusafOrder'] = 'r_akiva_morning',
 ): AvodahSequence {
   // Seder HaKorbanos & all 10 dedicated single-Korban sequences carry their own views and era text for all six eras.
   if (sequenceId === 'korbanos') return getKorbanosSequenceForEra(era)
   if (isIndividualKorbanSequenceId(sequenceId)) return getIndividualKorbanSequenceForEra(sequenceId, era)
   const applyMusafOrder = (seq: AvodahSequence): AvodahSequence => {
-    if (sequenceId !== 'yom_kippur' || yomKippurMusafOrder !== 'rashi_morning') return seq
+    if (sequenceId !== 'yom_kippur' || yomKippurMusafOrder !== 'r_eliezer_afternoon') return seq
     return {
       ...seq,
       stages: seq.stages.map((stage) => {
@@ -1389,15 +1389,15 @@ export function getSequenceForEra(
             ...stage,
             en: {
               ...stage.en,
-              subtitle: 'First immersion · Rashi / R’ Akiva: Musaf bull & 7 lambs in the morning',
-              narration: stage.en.narration + ' Following R’ Akiva (Yoma 70a) and Rashi, the Musaf bull and seven lambs are brought alongside the morning Tamid.',
-              citations: [...stage.en.citations, cite('Bavli Yoma', '70a', 'R’ Akiva places the Musaf bull and seven lambs with the morning Tamid.')],
+              subtitle: 'First immersion · R’ Eliezer: Musaf bull & 7 lambs postponed to afternoon',
+              narration: 'After immersing, the Kohen Gadol dons eight garments and sanctifies his hands and feet. He offers the morning Tamid, burns incense, and tends the lamps; following R’ Eliezer (Yoma 70a–b), the Musaf bull and seven lambs wait until after Torah reading.',
+              citations: [yoma('3:3–5', 'The first immersion and morning service.'), cite('Bavli Yoma', '70a–b', 'R’ Eliezer postpones the Musaf bull and seven lambs until after Torah reading.')],
             },
             he: {
               ...stage.he,
-              subtitle: 'טבילה ראשונה · שיטת רש״י ורבי עקיבא: פר ושבעה כבשי מוסף בשחרית',
-              narration: stage.he.narration + ' לפי שיטת רבי עקיבא (יומא ע ע״א) ורש״י, פר המוסף ושבעת הכבשים קרבים עם תמיד של שחר.',
-              citations: [...stage.he.citations, cite('בבלי יומא', 'ע ע״א', 'רבי עקיבא מציב את פר המוסף ושבעת הכבשים עם תמיד של שחר.')],
+              subtitle: 'טבילה ראשונה · שיטת רבי אליעזר: פר ושבעה כבשי מוסף נדחים לאחר קריאת התורה',
+              narration: 'הכהן הגדול טובל, לובש שמונה בגדים ומקדש את ידיו ורגליו. הוא מקריב תמיד של שחר, מקטיר קטורת ומיטיב את הנרות; לפי שיטת רבי אליעזר (יומא ע ע״א–ע״ב) פר המוסף ושבעת הכבשים נדחים לאחר קריאת התורה.',
+              citations: [yomaHe('ג, ג–ה', 'הטבילה הראשונה ועבודת הבוקר.'), cite('בבלי יומא', 'ע ע״א–ע״ב', 'רבי אליעזר דוחה את פר המוסף ושבעת הכבשים לאחר קריאת התורה.')],
             },
           }
         }
@@ -1406,15 +1406,15 @@ export function getSequenceForEra(
             ...stage,
             en: {
               ...stage.en,
-              subtitle: 'Third immersion · Rashi / R’ Akiva: outer goat & two rams remain',
-              narration: 'Holding a Torah scroll, the Kohen Gadol reads Acharei Mos and Ach BeAsor aloud, recites BeAsor (Bamidbar 29:7–11) by heart, and delivers eight blessings. He then immerses and dons the eight gold garments. In R’ Akiva’s / Rashi’s order (Yoma 70a), because the Musaf bull and seven lambs were offered in the morning, now he brings his ram, the people’s ram, the outer Musaf goat, the Emurim, and the afternoon Tamid.',
-              citations: [yoma('7:1–4', 'Torah reading, eight blessings, and R’ Akiva’s morning/afternoon split.'), cite('Bavli Yoma', '70a', 'Outer Musaf goat with the afternoon Tamid.')],
+              subtitle: 'Third immersion · R’ Eliezer: full Musaf bull, 7 lambs, outer goat & two rams',
+              narration: 'Holding a Torah scroll, the Kohen Gadol reads Acharei Mos and Ach BeAsor aloud, recites BeAsor (Bamidbar 29:7–11) by heart, and delivers eight blessings. He then immerses and dons the eight gold garments. In R’ Eliezer’s order (Yoma 70a–b), he now offers the Musaf bull and seven lambs together with the outer Musaf goat, his ram, the people’s ram, the Emurim, and the afternoon Tamid.',
+              citations: [yoma('7:1–4', 'Torah reading, eight blessings, and Musaf timing.'), cite('Bavli Yoma', '70a–b', 'R’ Eliezer places the Musaf bull and seven lambs after Torah reading.')],
             },
             he: {
               ...stage.he,
-              subtitle: 'טבילה שלישית · שיטת רש״י ורבי עקיבא: שעיר חיצון ושני אילים בלבד',
-              narration: 'הכהן הגדול קורא בספר תורה את פרשת אחרי מות ואך בעשור, אומר את פרשת בעשור (במדבר כט, ז–יא) בעל פה, ומברך שמונה ברכות. אחר כך הוא טובל וחוזר לשמונת בגדי הזהב. לפי סדר רבי עקיבא ורש״י (יומא ע ע״א), מאחר שפר המוסף ושבעת הכבשים קרבו בבוקר, כעת הוא מקריב את אילו, את איל העם, את שעיר המוסף החיצון, את האימורים ואת תמיד של בין הערביים.',
-              citations: [yomaHe('ז, א–ד', 'קריאת התורה, שמונה ברכות וחלוקת הבוקר והערב.'), cite('בבלי יומא', 'ע ע״א', 'שעיר המוסף החיצון עם תמיד של בין הערביים.')],
+              subtitle: 'טבילה שלישית · שיטת רבי אליעזר: פר המוסף, שבעת הכבשים, השעיר החיצון ושני האילים',
+              narration: 'הכהן הגדול קורא בספר תורה את פרשת אחרי מות ואך בעשור, אומר את פרשת בעשור (במדבר כט, ז–יא) בעל פה, ומברך שמונה ברכות. אחר כך הוא טובל וחוזר לשמונת בגדי הזהב. לפי סדר רבי אליעזר (יומא ע ע״א–ע״ב), כעת הוא מקריב את פר המוסף ושבעת הכבשים יחד עם שעיר המוסף החיצון, אילו, איל העם, האימורים ותמיד של בין הערביים.',
+              citations: [yomaHe('ז, א–ד', 'קריאת התורה, שמונה ברכות והמחלוקת בזמן המוסף.'), cite('בבלי יומא', 'ע ע״א–ע״ב', 'רבי אליעזר מקריב את פר המוסף ושבעת הכבשים אחר קריאת התורה.')],
             },
           }
         }
@@ -1425,7 +1425,7 @@ export function getSequenceForEra(
   const dx = evenHashtiyahDxFor(era, evenHashtiyah)
   const musafKey = sequenceId === 'yom_kippur' ? `:${yomKippurMusafOrder}` : ''
   if (era === 'bayis_shlishi') {
-    if (!dx && yomKippurMusafOrder === 'rambam_afternoon') return AVODAH_SEQUENCES[sequenceId]
+    if (!dx && yomKippurMusafOrder === 'r_akiva_morning') return AVODAH_SEQUENCES[sequenceId]
     const key = `${era}:${sequenceId}:${evenHashtiyah}${musafKey}`
     let cached = eraSequences.get(key)
     if (!cached) {

@@ -964,19 +964,19 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         korbanStage: 'korban_olah_zerikah',
         en: {
           title: 'Zerikah — two gifts that are four',
-          subtitle: 'NE & SW corners below the red line · Shirayim at SW Yesod',
-          narration: 'The Kohen carries the Mizrak to the northeast corner and throws blood below the red line so it wets the north and east walls, then repeats at the southwest corner to wet the south and west walls. Remaining blood is poured at the southwest Yesod.',
+          subtitle: 'NE & SW corners below the red line · Shirayim at southern Yesod',
+          narration: 'The Kohen carries the Mizrak to the northeast corner and throws blood below the red line so it wets the north and east walls, then repeats at the southwest corner to wet the south and west walls. Remaining blood is poured onto the southern Yesod (at the southwest corner).',
           citations: [
-            zevachim('5:4', 'Two gifts that are four, below the red line, and remnant at the southern Yesod.'),
+            zevachim('5:4', 'Two gifts that are four; Bavli Zevachim 53a–b & Ma’aseh HaKorbanos 5:6 detail below the red line and pouring the remnant at the southern Yesod.'),
             middos('3:2', 'Two holes at the southwest Yesod draining to Nachal Kidron.'),
           ],
         },
         he: {
           title: 'זריקת הדם — שתי מתנות שהן ארבע',
-          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד',
-          narration: 'הכהן מוליך את המזרק לקרן צפון־מזרח וזורק מן הכלי למטה מחוט הסיקרא כדי להרטיב את הכותל הצפוני והמזרחי, וחוזר על כך בקרן דרום־מערב לכותל הדרומי והמערבי. שירי הדם נשפכים ליסוד דרומי־מערבי.',
+          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד דרומי',
+          narration: 'הכהן מוליך את המזרק לקרן צפון־מזרח וזורק מן הכלי למטה מחוט הסיקרא כדי להרטיב את הכותל הצפוני והמזרחי, וחוזר על כך בקרן דרום־מערב לכותל הדרומי והמערבי. שירי הדם נשפכים אל היסוד הדרומי (שבקרן דרום־מערב).',
           citations: [
-            zevachimHe('ה, ד', 'טעונה שתי מתנות שהן ארבע ושיריים ביסוד דרומי.'),
+            zevachimHe('ה, ד', 'טעונה שתי מתנות שהן ארבע; ובזבחים נג ע״א–ע״ב ומעשה הקרבנות ה, ו: למטה מן החוט ושיריים ביסוד דרומי.'),
             middosHe('ג, ב', 'שני נקבים בקרן דרום־מערב היורדים לאמה.'),
           ],
         },
@@ -1078,7 +1078,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'Unlike an Olah, outer Chatas blood is never thrown from a bowl. The Kohen ascends the Kevesh, turns right onto the Sovev, and dips his right forefinger into the Mizrak before touching each upper horn in turn — SE, NE, NW, and SW — then pours the remnant at the southern Yesod.',
           citations: [
             vayikra('4:30, 34', 'Applying blood by finger to the horns and pouring the rest at the base.'),
-            zevachim('5:3', 'Four gifts on the four horns, walking right along the Sovev.'),
+            zevachim('5:3', 'Four gifts on the four horns; Bavli Zevachim 53a, 62b & Ma’aseh HaKorbanos 5:7–10 detail walking right along the Sovev and pouring Shirayim at the southern Yesod.'),
           ],
         },
         he: {
@@ -1087,7 +1087,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'בניגוד לעולה, דם החטאת אינו נזרק מן הכלי. הכהן עולה בכבש, פונה ימינה לסובב, טובל את אצבע ימינו במזרק לכל קרן ונותן בארבע הקרנות כסדרן — דרום־מזרח, צפון־מזרח, צפון־מערב ודרום־מערב — ושופך את השיריים ליסוד דרומי.',
           citations: [
             vayikraHe('ד, ל, לד', 'לקיחת הדם באצבע על הקרנות ושפיכת השיריים אל היסוד.'),
-            zevachimHe('ה, ג', 'טעונה ארבע מתנות על ארבע קרנות בהליכה דרך ימין.'),
+            zevachimHe('ה, ג', 'טעונה ארבע מתנות על ארבע קרנות; ובזבחים נג ע״א, סב ע״ב ומעשה הקרבנות ה, ז–י: הליכה דרך ימין ושיריים ביסוד דרומי.'),
           ],
         },
       },
@@ -1161,7 +1161,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         en: {
           title: 'Seven Paroches sprinklings & Golden Altar horns',
           subtitle: 'Inside the Heichal · Finger dipping for every stroke',
-          narration: 'Standing inside the Heichal before the Paroches, the Kohen dips his right forefinger anew for each stroke and sprinkles seven times toward the veil. He then applies blood to the four horns of the Golden Incense Altar — these forty-three inner strokes of Yom Kippur follow the same inner sanctum pattern.',
+          narration: 'Standing inside the Heichal before the Paroches, the Kohen dips his right forefinger anew for each stroke and sprinkles seven times toward the veil, then applies blood to the four horns of the Golden Incense Altar (11 inner strokes; on Yom Kippur, the Kohen Gadol expands this inner sanctum pattern to 43 strokes across the Devir, Paroches, and Golden Altar — Mishnah Yoma 5:3–5).',
           citations: [
             vayikra('4:6–7, 17–18', 'Seven sprinklings before the Paroches and blood on the four horns of the Golden Altar.'),
             zevachim('5:2', 'Their blood requires sprinkling toward the Paroches and on the Golden Altar.'),
@@ -1170,7 +1170,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         he: {
           title: 'שבע הזאות לפרוכת וארבע קרנות מזבח הזהב',
           subtitle: 'פנים ההיכל · טבילת אצבע לכל הזאה ומתנה',
-          narration: 'בעומדו בהיכל לפני הפרוכת טובל הכהן את אצבע ימינו מחדש לכל הזאה ומזה שבע פעמים כלפי הפרוכת. לאחר מכן הוא נותן מן הדם על ארבע קרנות מזבח הקטורת של זהב.',
+          narration: 'בעומדו בהיכל לפני הפרוכת טובל הכהן את אצבע ימינו מחדש לכל הזאה ומזה שבע פעמים כלפי הפרוכת, ואחר כך נותן מן הדם על ארבע קרנות מזבח הקטורת של זהב (אחת עשרה מתנות פנימיות; וביום הכיפורים מרחיב הכהן הגדול את סדר הפנים לארבעים ושלוש מתנות בדביר, בפרוכת ובמזבח הזהב — משנה יומא ה, ג–ה).',
           citations: [
             vayikraHe('ד, ו–ז, יז–יח', 'שבע הזאות את פני הפרוכת ומתן על קרנות מזבח הקטורת.'),
             zevachimHe('ה, ב', 'דמן טעון הזיה על הפרוכת ועל מזבח הזהב.'),
@@ -1187,7 +1187,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'Exiting the Heichal, the Kohen pours the remaining blood onto the outer altar’s western Yesod — the face directly opposite the Heichal entrance. The Emurim are burned on the outer altar, while the entire hide and flesh are carried out and burned at Beis HaDeshen outside Jerusalem.',
           citations: [
             vayikra('4:7–12, 6:23', 'Pouring remnant at the outer base; burning outside the camp; no inner Chatas may be eaten.'),
-            zevachim('5:2', 'Shirayim poured at the western Yesod; burned at Beis HaDeshen.'),
+            zevachim('5:2', 'Burned at Beis HaDeshen; Bavli Zevachim 51a–52b & Ma’aseh HaKorbanos 5:11 specify pouring Shirayim at the western Yesod.'),
           ],
         },
         he: {
@@ -1196,7 +1196,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'בצאתו מן ההיכל שופך הכהן את שירי הדם אל היסוד המערבי של מזבח החיצון — הפונה כנגד פתח ההיכל. האימורים מוקטרים על המזבח, וכל העור והבשר מוצאים ונשרפים בבית הדשן מחוץ לירושלים ואינם נאכלים.',
           citations: [
             vayikraHe('ד, ז–יב; ו, כג', 'שפיכת השיריים ביסוד, שריפה מחוץ למחנה ואיסור אכילת חטאת פנימית.'),
-            zevachimHe('ה, ב', 'שירי הדם ביסוד מערבי ושריפתן בבית הדשן.'),
+            zevachimHe('ה, ב', 'שריפתן בבית הדשן; ובזבחים נא ע״א–נב ע״ב ומעשה הקרבנות ה, יא: שירי הדם ביסוד מערבי.'),
           ],
         },
       },
@@ -1246,20 +1246,20 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         korbanStage: 'korban_olah_zerikah',
         en: {
           title: 'Zerikah — two gifts that are four',
-          subtitle: 'NE & SW corners below the red line · Shirayim at SW Yesod',
-          narration: 'Unlike a Chatas whose blood goes on the upper horns, the Asham shares the Olah’s blood service: two opposite throws from the Mizrak at the northeast and southwest corners below the red line, wetting all four walls, with the remnant poured into the southwest Yesod.',
+          subtitle: 'NE & SW corners below the red line · Shirayim at southern Yesod',
+          narration: 'Unlike a Chatas whose blood goes on the upper horns, the Asham shares the Olah’s blood service: two opposite throws from the Mizrak at the northeast and southwest corners below the red line, wetting all four walls, with the remnant poured onto the southern Yesod (at the southwest corner).',
           citations: [
             vayikra('7:2', 'Its blood is thrown upon the altar all around.'),
-            zevachim('5:5', 'Two gifts that are four, below the red line, and remnant at the southern Yesod.'),
+            zevachim('5:5', 'Two gifts that are four; Bavli Zevachim 53a–b & Ma’aseh HaKorbanos 5:6 detail below the red line and the southern Yesod.'),
           ],
         },
         he: {
           title: 'זריקת הדם — שתי מתנות שהן ארבע',
-          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד',
-          narration: 'בניגוד לחטאת שדמה ניתן על הקרנות העליונות, עבודת הדם של האשם זהה לעולה: שתי זריקות מן המזרק בקרנות צפון־מזרח ודרום־מערב למטה מחוט הסיקרא המגיעות לארבע רוחות, והשיריים ליסוד דרומי־מערבי.',
+          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד דרומי',
+          narration: 'בניגוד לחטאת שדמה ניתן על הקרנות העליונות, עבודת הדם של האשם זהה לעולה: שתי זריקות מן המזרק בקרנות צפון־מזרח ודרום־מערב למטה מחוט הסיקרא המגיעות לארבע רוחות, והשיריים אל היסוד הדרומי (שבקרן דרום־מערב).',
           citations: [
             vayikraHe('ז, ב', 'ואת דמו יזרוק על המזבח סביב.'),
-            zevachimHe('ה, ה', 'טעונים שתי מתנות שהן ארבע ושיריים ביסוד דרומי.'),
+            zevachimHe('ה, ה', 'טעונים שתי מתנות שהן ארבע; ובזבחים נג ע״א–ע״ב ומעשה הקרבנות ה, ו: למטה מן החוט ושיריים ביסוד דרומי.'),
           ],
         },
       },
@@ -1270,7 +1270,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         en: {
           title: 'Emurim & eating by male Kohanim',
           subtitle: 'Kodshei Kodashim · Inside the Azarah · 1 day & 1 night',
-          narration: 'The Emurim — tail fat (on sheep), internal fats, and kidneys — are salted and burned on the altar. Like the outer Chatas, the Asham’s meat is eaten strictly by male Kohanim inside the Azarah, prepared any way, for that day and the following night until midnight.',
+          narration: 'The Emurim — tail fat, internal fats, and kidneys — are salted and burned on the altar. Like the outer Chatas, the Asham’s meat is eaten strictly by male Kohanim inside the Azarah, prepared any way, for that day and the following night until midnight.',
           citations: [
             vayikra('7:3–7', 'Burning the Emurim; “Like the Chatas, so is the Asham” — eaten by male Kohanim in a holy place.'),
             zevachim('5:5', 'Eaten within the curtains by male Kohanim for one day and one night until midnight.'),
@@ -1332,20 +1332,20 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         korbanStage: 'korban_olah_zerikah',
         en: {
           title: 'Zerikah — two gifts that are four',
-          subtitle: 'NE & SW corners below the red line · Shirayim at SW Yesod',
-          narration: 'The Kohen throws the blood from the Mizrak onto two opposite corners — northeast and southwest — below the red line, wetting all four walls of the altar, and pours the remaining blood down the southwest Yesod.',
+          subtitle: 'NE & SW corners below the red line · Shirayim at southern Yesod',
+          narration: 'The Kohen throws the blood from the Mizrak onto two opposite corners — northeast and southwest — below the red line, wetting all four walls of the altar, and pours the remaining blood down the southern Yesod (at the southwest corner).',
           citations: [
             vayikra('3:2, 8', 'Throwing the blood of the Shelamim upon the altar all around.'),
-            zevachim('5:7', 'Two gifts that are four, below the red line, and Shirayim at the Yesod.'),
+            zevachim('5:7', 'Two gifts that are four; Bavli Zevachim 53a–b & Ma’aseh HaKorbanos 5:6 detail below the red line and the southern Yesod.'),
           ],
         },
         he: {
           title: 'זריקת הדם — שתי מתנות שהן ארבע',
-          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד',
-          narration: 'הכהן זורק את הדם מן המזרק בשתי הקרנות הנגדיות — צפון־מזרח ודרום־מערב — למטה מחוט הסיקרא כדי להרטיב את ארבע רוחות המזבח, ושופך את שירי הדם ליסוד דרומי־מערבי.',
+          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד דרומי',
+          narration: 'הכהן זורק את הדם מן המזרק בשתי הקרנות הנגדיות — צפון־מזרח ודרום־מערב — למטה מחוט הסיקרא כדי להרטיב את ארבע רוחות המזבח, ושופך את שירי הדם אל היסוד הדרומי (שבקרן דרום־מערב).',
           citations: [
             vayikraHe('ג, ב, ח', 'זריקת דם השלמים על המזבח סביב.'),
-            zevachimHe('ה, ז', 'דמן טעון שתי מתנות שהן ארבע ושיריים ביסוד.'),
+            zevachimHe('ה, ז', 'דמן טעון שתי מתנות שהן ארבע; ובזבחים נג ע״א–ע״ב ומעשה הקרבנות ה, ו: למטה מן החוט ושיריים ביסוד דרומי.'),
           ],
         },
       },
@@ -1381,7 +1381,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
     en: {
       title: 'Korban Todah · Thanksgiving Offering',
       subtitle: 'Kodashim Kalim · 3 stages · Forty loaves & one-day feast',
-      overview: 'Follow the Thanksgiving offering brought after surviving peril (sea, desert, illness, or prison): animal slaughter anywhere in the Azarah, two opposite blood throws, and waving alongside forty loaves — thirty matzah and ten chametz — eaten in Jerusalem within a single day and night.',
+      overview: 'Follow the Thanksgiving offering brought after surviving peril (sea, desert, illness, or prison): animal slaughter anywhere in the Azarah, two opposite blood throws, and waving four separated loaves out of forty — thirty matzah and ten chametz — eaten in Jerusalem within a single day and night.',
     },
     he: {
       title: 'קרבן תודה',
@@ -1418,20 +1418,20 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         korbanStage: 'korban_olah_zerikah',
         en: {
           title: 'Zerikah — two gifts that are four',
-          subtitle: 'NE & SW corners below the red line · Shirayim at SW Yesod',
-          narration: 'Just like Shelamim, the Kohen throws the Todah’s blood from the Mizrak onto the northeast and southwest corners below the red line so it reaches all four walls, and pours the remaining blood at the southwest Yesod.',
+          subtitle: 'NE & SW corners below the red line · Shirayim at southern Yesod',
+          narration: 'Just like Shelamim, the Kohen throws the Todah’s blood from the Mizrak onto the northeast and southwest corners below the red line so it reaches all four walls, and pours the remaining blood at the southern Yesod (at the southwest corner).',
           citations: [
             zevachim('5:6', 'Todah and the Nazir’s ram are Kodashim Kalim; two gifts that are four.'),
-            maaseh('9:12', 'Blood service of the Todah matches private Shelamim.'),
+            maaseh('5:6, 9:6', 'Blood service of the Todah matches private Shelamim (two gifts below the red line, Shirayim at the southern Yesod).'),
           ],
         },
         he: {
           title: 'זריקת הדם — שתי מתנות שהן ארבע',
-          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד',
-          narration: 'כדין השלמים, הכהן זורק את דם התודה מן המזרק בקרנות צפון־מזרח ודרום־מערב למטה מחוט הסיקרא כדי להגיע לארבע רוחות המזבח, ושופך את השיריים ליסוד דרומי־מערבי.',
+          subtitle: 'קרנות צפון־מזרח ודרום־מערב למטה מן החוט · שיריים ביסוד דרומי',
+          narration: 'כדין השלמים, הכהן זורק את דם התודה מן המזרק בקרנות צפון־מזרח ודרום־מערב למטה מחוט הסיקרא כדי להגיע לארבע רוחות המזבח, ושופך את השיריים אל היסוד הדרומי (שבקרן דרום־מערב).',
           citations: [
             zevachimHe('ה, ו', 'התודה ואיל נזיר קדשים קלים ודמן שתי מתנות שהן ארבע.'),
-            maasehHe('ט, יב', 'עבודת דם התודה זהה לשלמים.'),
+            maasehHe('ה, ו; ט, ו', 'עבודת דם התודה זהה לשלמים (שתי מתנות למטה מן החוט ושיריים ביסוד דרומי).'),
           ],
         },
       },
@@ -1508,7 +1508,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'The Kohen touches the Kli Shareis to the southwest corner of the altar (Hagashah). He then scoops a Kometz by folding his three middle fingers over the palm and leveling off excess flour with his thumb above and little finger below, transferring the exact handful into a second sacred vessel.',
           citations: [
             vayikra('2:2, 8', 'Bringing the Minchah to the altar and scooping a full Kometz.'),
-            menachos('1:2, 5:5', 'Three-finger Kemitzah and Hagashah at the southwest corner.'),
+            maaseh('13:12–13', 'Hagashah at the southwest corner (Menachos 19b; Zevachim 63b) and three-finger Kemitzah (Menachos 11a).'),
           ],
         },
         he: {
@@ -1517,7 +1517,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'הכהן מגיש את כלי השרת ונוגע בקרן דרום־מערב של המזבח (הגשה). אחר כך הוא קומץ בשלוש אצבעותיו האמצעיות ומוחק את העודף באגודל מלמעלה ובאצבע הקטנה מלמטה, ונותן את הקומץ בכלי שרת שני.',
           citations: [
             vayikraHe('ב, ב, ח', 'הגשת המנחה אל המזבח וקמיצת מלוא קומצו.'),
-            menachosHe('א, ב; ה, ה', 'קמיצה בשלוש אצבעות והגשה בקרן מערבית דרומית.'),
+            maasehHe('יג, יב–יג', 'הגשה בקרן מערבית דרומית (מנחות יט ע״ב; זבחים סג ע״ב) וקמיצה בשלוש אצבעות (מנחות יא ע״א).'),
           ],
         },
       },
@@ -1531,7 +1531,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'All of the frankincense is gathered onto the Kometz, salted, and burned on the altar fire. Once the Kometz is burned, the remaining flour (Shirayim) is eaten unleavened by male Kohanim inside the Azarah for that day and night. (A Kohen’s own Minchah, such as the daily Chavitin, is wholly burned.)',
           citations: [
             vayikra('6:7–16', 'Burning the memorial portion; eating unleavened remnants in the courtyard; Kohen’s Minchah wholly burned.'),
-            maaseh('12:9–10', 'Gathering the frankincense, salting, burning the Kometz, and eating the Shirayim.'),
+            maaseh('13:12–13', 'Gathering the frankincense, salting, burning the Kometz, and eating the Shirayim (Kohen’s Minchah: 12:9).'),
           ],
         },
         he: {
@@ -1540,7 +1540,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
           narration: 'מלקטים את כל הלבונה אל תוך הקומץ, מולחים ומקטירים על האש. משהוקטר הקומץ מותרים השיריים באכילה כמצות לזכרי כהונה בתוך העזרה לאותו יום וללילה. (מנחת כהן, כגון החביתין שבכל יום, כולה כליל לאש.)',
           citations: [
             vayikraHe('ו, ז–טז', 'הקטרת האזכרה, אכילת השיריים מצות בחצר ואיסור אכילת מנחת כהן.'),
-            maasehHe('יב, ט–י', 'ליקוט הלבונה, מליחת הקומץ והקטרתו ואכילת השיריים.'),
+            maasehHe('יג, יב–יג', 'ליקוט הלבונה, מליחת הקומץ והקטרתו ואכילת השיריים (מנחת כהן: יב, ט).'),
           ],
         },
       },
@@ -1568,7 +1568,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         en: {
           title: 'Melikah & Mitzui above the red line',
           subtitle: 'SE corner on the Sovev · Cutting both pipes by thumbnail',
-          narration: 'Ascending the Kevesh to the southeast corner of the Sovev — above the red line — the Kohen holds the turtledove or young pigeon and performs Melikah, piercing the back of the neck with his right thumbnail to sever both pipes. He presses the bird’s neck directly against the upper altar wall (Mitzui) so the blood drains downward.',
+          narration: 'Ascending the Kevesh to the southeast corner of the Sovev — above the red line — the Kohen holds the turtledove or young pigeon and performs Melikah, piercing the back of the neck with his right thumbnail to sever both pipes. He presses the bird’s head and body directly against the upper altar wall (Mitzui) so the blood drains downward.',
           citations: [
             vayikra('1:14–15', 'Melikah of the bird Olah and pressing out its blood upon the altar wall.'),
             zevachim('6:5', 'Olas HaOf is performed above the red line at the southeast corner, severing both pipes.'),
@@ -1719,7 +1719,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         en: {
           title: 'Single pouring opposite the Yesod & eating laws',
           subtitle: 'Matanah Achas · Bechor to Kohanim, Ma’aser to owners',
-          narration: 'Instead of two corner throws, the Kohen tilts the Mizrak for one single pouring (Matanah Achas) onto any altar wall resting directly above the Yesod — avoiding the southeast corner in Bayis Sheni, which lacked a Yesod. Emurim burn on the altar; Bechor is eaten by Kohanim and their families for two days and a night, while Ma’aser is eaten by its owners anywhere in Jerusalem for two days and a night (and Pesach on Seder night alone).',
+          narration: 'Instead of two corner throws, the Kohen tilts the Mizrak for one single pouring (Matanah Achas) onto any altar wall resting directly above the Yesod — avoiding the eastern and southern walls beyond their 1-amah corner returns (including the entire southeast corner) in Bayis Sheni, which lacked a Yesod. Emurim burn on the altar; Bechor is eaten by Kohanim and their families for two days and a night, while Ma’aser is eaten by its owners anywhere in Jerusalem for two days and a night (and Pesach on Seder night alone).',
           citations: [
             bamidbar('18:17–18', 'Throwing the blood of the Bechor, burning its fats, and giving its meat to the Kohanim.'),
             zevachim('5:8', 'One pouring opposite the Yesod; distinct eating rules for Bechor, Ma’aser, and Pesach.'),
@@ -1728,7 +1728,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         he: {
           title: 'שפיכה אחת כנגד היסוד ודיני האכילה',
           subtitle: 'מתנה אחת · הבכור לכהנים והמעשר לבעלים בירושלים',
-          narration: 'במקום שתי זריקות, הכהן מטה את המזרק לשפיכה אחת (מתנה אחת) על קיר המזבח שמעל היסוד — ולא בקרן דרום־מזרח בבית שני שחסר בה יסוד. האימורים מוקטרים; הבכור נאכל לכהנים ולנשיהם ולבניהם לשני ימים ולילה, המעשר נאכל לבעלים ולכל אדם בירושלים לשני ימים ולילה, והפסח נאכל בליל הסדר בלבד.',
+          narration: 'במקום שתי זריקות, הכהן מטה את המזרק לשפיכה אחת (מתנה אחת) על קיר המזבח שמעל היסוד — ולא על הכותל המזרחי והדרומי מעבר לאמת היסוד שבפינות (ובכללן קרן דרום־מזרח) בבית שני שחסר בהן יסוד. האימורים מוקטרים; הבכור נאכל לכהנים ולנשיהם ולבניהם לשני ימים ולילה, המעשר נאכל לבעלים ולכל אדם בירושלים לשני ימים ולילה, והפסח נאכל בליל הסדר בלבד.',
           citations: [
             bamidbarHe('יח, יז–יח', 'זריקת דם הבכור, הקטרת חלבו ונתינת בשרו לכהנים.'),
             zevachimHe('ה, ח', 'מתנה אחת ובלבד שייתן כנגד היסוד, והבדלי האכילה בין בכור, מעשר ופסח.'),

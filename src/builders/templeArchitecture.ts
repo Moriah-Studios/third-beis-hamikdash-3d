@@ -3358,7 +3358,9 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
       kit.box('marmora', x[0], x[1], h[1] - 0.2, h[1], z[0], z[1]);
       for (const c of bays(z[0], z[1], 5)) kit.box('kachal', x[0] + 0.04, x[0] + 0.12, h[0] + 0.35, h[1] - 0.4, c - 1.05, c + 1.05);
     }
-    for (const { x, y: h, z } of DUCHAN.steps) step(kit, 'shish', x[0], x[1], h[0], h[1], [[z[0], z[1]]]);
+    kit.variant('duchan_east_steps', () => {
+      for (const { x, y: h, z } of DUCHAN.steps) step(kit, 'shish', x[0], x[1], h[0], h[1], [[z[0], z[1]]]);
+    });
   });
 
   // Kipin al Gabei Kipin — staggered double-tier arches over hollow voids beneath the Azarah floor (Parah 3:3, Zevachim 88a, Rambam BHB 5:1).
@@ -4347,10 +4349,11 @@ function buildPillar(kit: Kit, [px, py, pz]: P3, seed: number): void {
         }), 0.045, 8, 4);
       }
     }
-    for (const [h, n, R] of [[0.22, 26, 1.86], [2.5, 26, 1.9]] as const) {
+    // Two rows of 100 bronze/gold pomegranates each = 200 per pillar (I Melachim 7:20, 42; II Divrei HaYamim 3:16).
+    for (const [h, n, R] of [[0.22, 100, 1.86], [2.5, 100, 1.9]] as const) {
       for (const i of range(n)) {
         const a = ((i + seed * 0.5) / n) * Math.PI * 2;
-        kit.put('pomegranate', [Math.cos(a) * R, shaft + h, Math.sin(a) * R], { s: 0.17 });
+        kit.put('pomegranate', [Math.cos(a) * R, shaft + h, Math.sin(a) * R], { s: 0.085 });
       }
     }
     // Lily petals in two rings, opening outwards.

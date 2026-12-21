@@ -131,7 +131,7 @@ import MarbleWorker from './materials/textures?worker&inline';
 import { loadPhotorealisticTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
-import { setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
+import { getKedushahZone, setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { WALKTHROUGH_KEY, Walkthrough, offersWalkthrough } from './ui/onboarding';
 import { SceneInspector } from './ui/sceneInspector';
@@ -4391,6 +4391,82 @@ async function boot(): Promise<Temple> {
     return `${window.location.origin}${window.location.pathname}?${text}`;
   };
 
+  /** Full location, camera, mode, lighting, and overlay state attached to Feedback reports for exact reproduction. */
+  const feedbackDiagnostics = () => {
+    const round1 = (n: number): string => String(Math.round(n * 10) / 10);
+    const round2 = (n: number): string => String(Math.round(n * 100) / 100);
+    const { position, target: look } = film.view;
+    const scale = temples.scale.x || 1;
+    const posAmos = worldMetersToTempleAmos(position.x, position.y, position.z, scale);
+    const lookAmos = worldMetersToTempleAmos(look.x, look.y, look.z, scale);
+    const camZone = getKedushahZone(posAmos[0], posAmos[2], era, posAmos[1]);
+    const lookZone = getKedushahZone(lookAmos[0], lookAmos[2], era, lookAmos[1]);
+    const locStr = camZone.id === lookZone.id
+      ? `${camZone.en.name} (Level ${camZone.level})`
+      : `${camZone.en.name} → looking at ${lookZone.en.name}`;
+    const modeParts: string[] = [];
+    if (vr?.isPresenting) modeParts.push('VR');
+    else if (keilimUi?.active) modeParts.push('Keilim 3D Studio');
+    else if (storyTheater?.active) modeParts.push('Story Theater');
+    else if (playthroughCtrl?.active) modeParts.push(`Playthrough (${playthroughCtrl.currentMode})`);
+    else if (guidedTour?.active) modeParts.push('Guided Tour');
+    else if (film.mode === 'cinematic') modeParts.push('Film');
+    else if (film.walking) modeParts.push('Walk');
+    else modeParts.push('Explore');
+    if (cutawayOn) modeParts.push('Cutaway');
+    if (classroom?.enabled) modeParts.push('Classroom');
+
+    const activityParts: string[] = [];
+    if (storyTheater?.active) {
+      const sv = storyTheater.getVrView();
+      activityParts.push(sv ? `Story ${sv.id} · scene ${sv.sceneIdx + 1}/${sv.totalScenes} (${storyTheater.currentSceneId ?? ''})` : `Story (${storyTheater.currentSceneId ?? ''})`);
+    }
+    if (playthroughCtrl?.active) {
+      const pv = playthroughCtrl.getVrView();
+      if (pv) activityParts.push(`Playthrough ${pv.id} (${pv.title}) · ${pv.stepLabel}${pv.stationName ? ` · ${pv.stationName}` : ''}`);
+    }
+    if (guidedTour?.active) activityParts.push('Guided Tour active');
+    if (keilimUi?.active && keilimStage?.currentId) activityParts.push(`Keilim Studio: ${keilimStage.currentId}`);
+    if (moment) activityParts.push(`Live: ${moment.hebrewDate} · ${moment.title.en} (following: ${following ? 'on' : 'off'})`);
+
+    const hr = film.solarHour;
+    const hh = Math.floor(((hr % 24) + 24) % 24);
+    const mm = Math.floor((((hr % 1) + 1) % 1) * 60);
+    const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    const lightingStr = `${clock} · ${film.lighting}${actions.state.isNight ? ' · Night' : ''}${liveHourOn ? ' · Live Jerusalem clock' : ''}`;
+
+    const amahStandard = AMAH_STANDARDS[shittah.amahStandard].label.en;
+
+    const overlayParts: string[] = [];
+    if (today !== 'off') overlayParts.push(`modernJerusalem:${today}(${Math.round(todayOpacity * 100)}%)`);
+    if (cutawayOn) overlayParts.push('cutaway');
+    if (kedushahOn) overlayParts.push('kedushah');
+    if (scaleRefOn) overlayParts.push('scaleRef');
+    if (existingPlatformOn) overlayParts.push('existingPlatform');
+    if (matmoniyosOn) overlayParts.push('matmoniyos');
+    if (rishonBroadWall) overlayParts.push('rishonBroadWall');
+    if (!showPeople) overlayParts.push('people:off');
+    if (realismMode !== 'classroom') overlayParts.push(`realism:${realismMode}`);
+    if (!immersiveUi) overlayParts.push('ui:full');
+    if (compareBar?.isOpen()) overlayParts.push('shittahCompare');
+    for (const [k, v] of Object.entries(actions.state.visualContext ?? {})) if (v) overlayParts.push(`lens:${k}`);
+
+    return {
+      eraId: era,
+      location: locStr,
+      cameraAmos: `pos (${posAmos.map(round1).join(', ')}) · look (${lookAmos.map(round1).join(', ')}) · fov ${round1(engine.camera.fov)}°`,
+      cameraMeters: `pos (${position.toArray().map(round2).join(', ')}) · look (${look.toArray().map(round2).join(', ')})`,
+      navigationMode: modeParts.join(' · '),
+      activeActivity: activityParts.join(' | '),
+      lighting: lightingStr,
+      amahStandard,
+      shittahParam: writeShittah(shittah),
+      overlays: overlayParts.join(', '),
+      pageUrl: window.location.href,
+      timestamp: new Date().toISOString(),
+    };
+  };
+
   /** The measuring ruler loads on first use. */
   let ruler: MeasureRuler | null = null;
   let rulerLoading: Promise<void> | null = null;
@@ -5492,7 +5568,7 @@ async function boot(): Promise<Temple> {
         else compareBar.close();
       }
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, setMeasure, templeMeters,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
     setRenderer(mode) {
       try {
         if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');

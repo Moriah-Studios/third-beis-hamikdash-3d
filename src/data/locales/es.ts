@@ -871,8 +871,8 @@ export const LOCALE_ES = {
     yomKippurMusafOrder: {
       title: 'Orden del Musaf de Yom Kipur',
       options: {
-        rambam_afternoon: 'Rambam · Musaf tras la lectura de la Torá',
-        rashi_morning: 'Rashi y R’ Akiva · Toro y 7 corderos en la mañana',
+        r_akiva_morning: 'R’ Akiva, Rashi y Rambam · Toro y 7 corderos en la mañana',
+        r_eliezer_afternoon: 'R’ Eliézer · Toro y 7 corderos tras la lectura de la Torá',
       },
     },
     mikdashShofar: {
@@ -885,8 +885,8 @@ export const LOCALE_ES = {
     sukkosAravahCircuit: {
       title: 'Circuito del altar en Sucot (Hoshanot)',
       options: {
-        rambam_lulav: 'Tanna Kamma y Rambam · Con Lulavim',
-        rashi_aravah: 'Abba Shaul y Rashi · Con Aravot',
+        rambam_lulav: 'R’ Elazar y Rambam · Con Lulavim',
+        rashi_aravah: 'R’ Janiná y Rav Najmán · Con Aravot',
       },
     },
     duchanSteps: {
@@ -899,8 +899,8 @@ export const LOCALE_ES = {
     mishkanAltarHeight: {
       title: 'Altura del altar de bronce y Karkov (Mishkán)',
       options: {
-        r_yose_3: 'R. Yosé · 3 amot (Karkov a media altura)',
-        r_yehudah_10: 'R. Yehudá y Rashi · 10 amot (Karkov a 6 amot)',
+        r_yehudah_3: 'R. Yehudá · 3 amot (Karkov a media altura)',
+        r_yose_10: 'R. Yosé y Rashi · 10 amot (Karkov a 6 amot)',
       },
     },
     kiyorSpigots: {
@@ -911,16 +911,16 @@ export const LOCALE_ES = {
       },
     },
     menorahHeight: {
-      title: 'Altura de la Menorá (18 frente a 17 tefajim)',
+      title: 'Altura de la Menorá (18 frente a 17+ tefajim)',
       options: {
-        r_meir_18: 'R. Meir y Rambam · 18 tefajim (3 amot)',
-        r_yehudah_17: 'R. Yehudá · 17 tefajim',
+        shmuel_18: 'Shmuel y Rambam · 18 tefajim (3 amot)',
+        toras_haolah_17: 'Torat HaOlá y Arizal · 17 tefajim y fracción',
       },
     },
     ezrasNashimGallery: {
       title: 'Galería Guezuztrá de Ezrat Nashim',
       options: {
-        three_sides: 'Middot y Rambam · Tres lados (N, E, S)',
+        three_sides: 'Tosefta Sucá y Rambam · Tres lados (N, E, S)',
         four_sides: 'Rashi y Tiféret Israel · Los cuatro lados completos',
       },
     },
@@ -935,14 +935,14 @@ export const LOCALE_ES = {
       title: 'Techo de Beit HaMoked (cúpula Kipá vs. techo plano)',
       options: {
         kipah_dome: 'Middot y Rambam · Gran cúpula abovedada (Kipá)',
-        flat_terrace: 'Rashi y Rosh · Techo plano con parapeto',
+        flat_terrace: 'Rosh y Tiféret Israel · Terraza plana sobre bóveda',
       },
     },
     shulchanTubes: {
-      title: 'Tubos Menakiot del Shulján (medios vs. completos)',
+      title: 'Soportes del Shulján (Senifim frente a solo Misguéret)',
       options: {
-        half_tubes: 'Menajot 97a y Rambam · Medias cañas huecas',
-        full_tubes: 'Rashi y Tosefta · Tubos cilíndricos completos',
+        chachamim_senifim: 'Sabios y Rambam · 4 Senifim bifurcados y 28 medias cañas',
+        r_yehudah_no_senifim: 'R. Yehudá · Medias cañas apoyadas en la Misguéret (sin Senifim)',
       },
     },
   },

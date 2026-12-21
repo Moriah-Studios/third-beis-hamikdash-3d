@@ -180,8 +180,18 @@ type Category = 'torah' | 'visual' | 'bug' | 'suggestion';
 interface Context {
   shareUrl?: string;
   era?: string;
+  eraId?: string;
+  location?: string;
+  cameraAmos?: string;
+  cameraMeters?: string;
+  navigationMode?: string;
+  activeActivity?: string;
+  lighting?: string;
+  amahStandard?: string;
   shittahSummary?: string;
+  shittahParam?: string;
   sequenceSummary?: string;
+  overlays?: string;
   quality?: string;
   lang?: string;
   sourceId?: string;
@@ -193,6 +203,8 @@ interface Context {
   userAgent?: string;
   screen?: string;
   viewport?: string;
+  pageUrl?: string;
+  timestamp?: string;
 }
 
 interface Report {
@@ -512,8 +524,18 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
   const context: Context = {
     shareUrl: siteLink(c.shareUrl, origins),
     era: oneLine(c.era, LIMITS.field),
+    eraId: oneLine(c.eraId, 64),
+    location: oneLine(c.location, LIMITS.field),
+    cameraAmos: oneLine(c.cameraAmos, LIMITS.field),
+    cameraMeters: oneLine(c.cameraMeters, LIMITS.field),
+    navigationMode: oneLine(c.navigationMode, 120),
+    activeActivity: oneLine(c.activeActivity, LIMITS.field),
+    lighting: oneLine(c.lighting, 160),
+    amahStandard: oneLine(c.amahStandard, 80),
     shittahSummary: oneLine(c.shittahSummary, LIMITS.field),
+    shittahParam: oneLine(c.shittahParam, LIMITS.field),
     sequenceSummary: oneLine(c.sequenceSummary, LIMITS.field),
+    overlays: oneLine(c.overlays, LIMITS.field),
     quality: oneLine(c.quality, LIMITS.field),
     lang: isReviewLang(c.lang) ? c.lang : '',
     sourceId: oneLine(c.sourceId, 120),
@@ -525,6 +547,8 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
     userAgent: oneLine(c.userAgent, 260),
     screen: oneLine(c.screen, 48),
     viewport: oneLine(c.viewport, 40),
+    pageUrl: siteLink(c.pageUrl, origins),
+    timestamp: oneLine(c.timestamp, 40),
   };
   return { title, details, category: category as Category, torahSource, name, email, context };
 }
@@ -579,16 +603,27 @@ function markdown(report: Report): string {
   if (report.torahSource) lines.push('', '### Torah Source (Mareh Makom)', inertLine(report.torahSource));
 
   const rows: [string, string | undefined][] = [
-    ['Era', inertLine(c.era ?? '')],
+    ['Era', c.era ? `${inertLine(c.era)}${c.eraId ? ` (${code(c.eraId)})` : ''}` : (c.eraId ? code(c.eraId) : '')],
+    ['Location', inertLine(c.location ?? '')],
+    ['Camera (amos)', c.cameraAmos ? code(c.cameraAmos) : ''],
+    ['Camera (meters)', c.cameraMeters ? code(c.cameraMeters) : ''],
+    ['Navigation mode', inertLine(c.navigationMode ?? '')],
+    ['Active experience', inertLine(c.activeActivity ?? '')],
+    ['Time & lighting', inertLine(c.lighting ?? '')],
+    ['Amah standard', inertLine(c.amahStandard ?? '')],
     ['Shittah', inertLine(c.shittahSummary ?? '')],
+    ['Shittah query', c.shittahParam ? code(c.shittahParam) : ''],
     ['Sequence', inertLine(c.sequenceSummary ?? '')],
+    ['Active overlays', c.overlays ? code(c.overlays) : ''],
     ['Quality', inertLine(c.quality ?? '')],
     ['Language', isReviewLang(c.lang) ? REVIEW_LANG_NAMES[c.lang] : ''],
     ['Selected detail', c.sourceId ? `${c.sourceTitle ? `${inertLine(c.sourceTitle)} ` : ''}(${code(c.sourceId)})` : ''],
+    ['Page URL', c.pageUrl ? `[${inertLine(c.pageUrl)}](${linkTarget(c.pageUrl)})` : ''],
+    ['Timestamp (UTC)', c.timestamp ? code(c.timestamp) : ''],
   ];
   const known = rows.filter(([, value]) => value);
   if (c.shareUrl || known.length) {
-    lines.push('', '### 3D Context');
+    lines.push('', '### 3D Context & Reproducibility');
     if (c.shareUrl) lines.push(`[Open this exact 3D view](${linkTarget(c.shareUrl)})`);
     for (const [label, value] of known) lines.push(`- **${label}:** ${value}`);
   }

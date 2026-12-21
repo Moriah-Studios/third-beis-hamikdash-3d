@@ -240,12 +240,12 @@ function shiftX(object: THREE.Object3D, dx: number, scaleXFactor = 1): void {
 /** Turn `object` by `angle` about the upright line through `pivot`, counted from where it was built. The pivot is in the units of its parent. */
 function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number, shiftZ = 0): void {
   const home = getHome(object);
+  const keepY = object.position.y;
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const [x, z] = [home.position.x - pivot.x, home.position.z - pivot.z];
-  if (angle) object.position.set(pivot.x + x * cos + z * sin, home.position.y, pivot.z - x * sin + z * cos + shiftZ);
+  if (angle) object.position.set(pivot.x + x * cos + z * sin, keepY, pivot.z - x * sin + z * cos + shiftZ);
   else {
-    object.position.copy(home.position);
-    if (shiftZ) object.position.z += shiftZ;
+    object.position.set(home.position.x, keepY, home.position.z + shiftZ);
   }
   object.rotation.y = home.turn + angle;
   // Fixed vessels do not renew their own matrices.
@@ -1579,9 +1579,14 @@ export function buildShittahVisuals(
   }
   // He stands back by as much as the wider altar comes forward, so his fire-pan stays clear of it.
   const back: Record<string, Move> = { gadol: { to: [-92.4, LEVELS.sanctuary, 0] } };
+  // Under Tanna Kamma's western Duchan ascent (x = 29..32), step the two silver-trumpet Kohanim west to x = 27.5 so they stay clear of the steps.
+  const duchanClear: Record<string, Move> = {
+    'silver--1': { to: [27.5, 4, -10] },
+    'silver-1': { to: [27.5, 4, 10] },
+  };
 
   const homes = new Map<string, { figure: THREE.Object3D; position: THREE.Vector3; turn: number }>();
-  for (const name of [eastward, back].flatMap(Object.keys)) {
+  for (const name of [eastward, back, duchanClear].flatMap(Object.keys)) {
     const figure = refs.kohanim.children.find((o) => o.name === name);
     if (!figure) throw new Error(`No figure is named "${name}"`);
     homes.set(name, { figure, position: figure.position.clone(), turn: figure.rotation.y });
@@ -1891,17 +1896,22 @@ export function buildShittahVisuals(
     }
   });
   const showNashimChambersRoof = lazyArea('nashim_chambers_roof', 'sheni_ezras_nashim', (kit) => {
-    const { x: [x0, x1], half, floor, height } = EZRAS_NASHIM_THIRD;
-    const ry = floor + height - 3.4;
-    const span = 34;
-    const roofD = 7.5;
-    for (const cx of [x0, x1 - span]) {
-      for (const cz of [-half, half - span]) {
-        kit.box('cedar', cx, cx + span, ry, ry + 0.5, cz, cz + roofD);
-        kit.box('cedar', cx, cx + span, ry, ry + 0.5, cz + span - roofD, cz + span);
-        kit.box('cedar', cx, cx + roofD, ry, ry + 0.5, cz + roofD, cz + span - roofD);
-        kit.box('cedar', cx + span - roofD, cx + span, ry, ry + 0.5, cz + roofD, cz + span - roofD);
-      }
+    // Seat perimeter cedar shed roofs flush atop the actual 22 × 22 corner Lishkos ([102.5, 124.5] & [161.5, 183.5], |z| ∈ [43, 65], wall h = 10.0)
+    // leaving a 12 × 12 central open skywell with zero overhang into the balconies or outer walls.
+    const ry = 10.0;
+    const roofH = 0.45;
+    const roofD = 5.0;
+    const boxes: readonly (readonly [number, number, number, number])[] = [
+      [102.5, 124.5, -65, -43],
+      [102.5, 124.5, 43, 65],
+      [161.5, 183.5, -65, -43],
+      [161.5, 183.5, 43, 65],
+    ];
+    for (const [cx0, cx1, cz0, cz1] of boxes) {
+      kit.box('cedar', cx0, cx1, ry, ry + roofH, cz0, cz0 + roofD);
+      kit.box('cedar', cx0, cx1, ry, ry + roofH, cz1 - roofD, cz1);
+      kit.box('cedar', cx0, cx0 + roofD, ry, ry + roofH, cz0 + roofD, cz1 - roofD);
+      kit.box('cedar', cx1 - roofD, cx1, ry, ry + roofH, cz0 + roofD, cz1 - roofD);
     }
   });
 
@@ -2000,7 +2010,12 @@ export function buildShittahVisuals(
     shulchanMisgeres: (v) => setShulchanMisgeres(refs.vessels, v),
     rishonUlamHeight: () => {},
     sheniAzarahGates: () => {},
-    duchanSteps: (v) => showDuchanTannaKamma(v === 'tanna_kamma'),
+    duchanSteps: (v) => {
+      const tk = v === 'tanna_kamma';
+      show(defaults, 'duchan_east_steps', !tk);
+      showDuchanTannaKamma(tk);
+      move(duchanClear, tk);
+    },
     mishkanAltarHeight: () => {},
     kiyorSpigots: (v) => setKiyorSpigots(refs.vessels, v),
     menorahHeight: (v) => { setMenorahHeight(refs.vessels, v); setMenorahHeight(group, v); },
@@ -2037,9 +2052,9 @@ export function buildShittahVisuals(
       show(defaults, 'menorah_straight', !curved && !emergency);
       menorahCurved = showMenorahCurved(curved && !emergency);
       menorahEmergencyStraight = showMenorahEmergencyStraight(!curved && emergency);
+      menorahEmergencyCurved = showMenorahEmergencyCurved(curved && emergency);
       const baseMode = (options as ShittahOptions & { menorahBase?: 'rambam_tripod' | 'rashi_box' }).menorahBase ?? 'rambam_tripod';
       setMenorahBase(group, baseMode);
-      menorahEmergencyCurved = showMenorahEmergencyCurved(curved && emergency);
       setMenorahHeight(group, options.menorahHeight);
     }
     // Synchronize Heichal vessel orientation + depth (inner ⅓ vs inner ½) + altar standback.
@@ -2192,7 +2207,7 @@ export function buildShittahVisuals(
     setKiyorSpigots(root, options.kiyorSpigots);
     setMenorahHeight(root, options.menorahHeight);
     if (era === 'mishkan' || era === 'shiloh') {
-      const tallAltar = options.mishkanAltarHeight === 'r_yehudah_10';
+      const tallAltar = options.mishkanAltarHeight === 'r_yose_10';
       for (const o of all('mishkan-altar-3')) o.visible = !tallAltar;
       for (const o of all('mishkan-altar-10')) o.visible = tallAltar;
     }

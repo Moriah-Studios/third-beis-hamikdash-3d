@@ -125,7 +125,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       off('yk_mt_kg', 2.2, 1.2, -1.6, 'Kohen Gadol · Bigdei Zahav', 'הכהן הגדול · בגדי זהב', 'gold'),
     ],
     shittos: [
-      shNote('yomKippurMusafOrder', 'Does the Musaf bull & seven lambs accompany the morning Tamid (Rashi / R’ Akiva) or follow Torah reading (Rambam)?', 'האם פר המוסף ושבעת הכבשים קרבים בשחרית (רש״י ורבי עקיבא) או אחר קריאת התורה (רמב״ם)?'),
+      shNote('yomKippurMusafOrder', 'Does the Musaf bull & seven lambs accompany the morning Tamid (R’ Akiva, Rashi & Rambam) or wait until after Torah reading (R’ Eliezer)?', 'האם פר המוסף ושבעת הכבשים קרבים בשחרית (רבי עקיבא, רש״י ורמב״ם) או אחר קריאת התורה (רבי אליעזר)?'),
       shNote('outerAltarHeight', 'Toggle between R’ Meir/Rambam (53/58 tefachim) and R’ Yehudah (54/60 tefachim) altar heights.', 'החלפה בין גובה המזבח לרבי מאיר והרמב״ם לבין רבי יהודה.'),
     ],
   },
@@ -317,7 +317,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       off('yk_tm_kg', 2.0, 1.3, -1.5, 'Kohen Gadol · 8 blessings', 'הכהן הגדול · שמונה ברכות', 'gold'),
     ],
     shittos: [
-      shNote('yomKippurMusafOrder', 'Toggle between Rambam’s order (outer goat & rams after Torah reading) and Rashi / R’ Akiva (bull & 7 lambs in morning).', 'החלפה בין סדר הרמב״ם לסדר רש״י ורבי עקיבא במוסף.'),
+      shNote('yomKippurMusafOrder', 'Toggle between R’ Akiva, Rashi & Rambam (bull & 7 lambs in morning) and R’ Eliezer (bull & 7 lambs after Torah reading).', 'החלפה בין סדר רבי עקיבא, רש״י ורמב״ם לסדר רבי אליעזר במוסף.'),
     ],
   },
   retrieve_vessels: {
@@ -1122,7 +1122,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       site('sk_ho_willow', 'altar', 0, 8.0, 0, '70 Musaf bulls across 7 days', 'שבעים פרי המוסף בשבעה ימים', 'water'),
     ],
     shittos: [
-      shNote('sukkosAravahCircuit', 'Swap the 3D marching Kohanim live between Lulav & Esrog (Tanna Kamma / Rambam) and tall Aravos (Abba Shaul / Rashi).', 'החלפת חפצי ההקפה בתלת־ממד בין לולב ואתרוג לערבות.'),
+      shNote('sukkosAravahCircuit', 'Swap the 3D marching Kohanim live between Lulav & Esrog (R’ Elazar / Rambam) and tall Aravos (R’ Chanina / Rav Nachman).', 'החלפת חפצי ההקפה בתלת־ממד בין לולב ואתרוג לערבות.'),
     ],
   },
   shabbos_bazichim_burning: {

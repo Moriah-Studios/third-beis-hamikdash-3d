@@ -196,10 +196,10 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   sukkosAravahCircuit: EVERY_ERA,
   duchanSteps: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   mishkanAltarHeight: ['mishkan', 'shiloh'],
-  kiyorSpigots: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  kiyorSpigots: ['bayis_sheni', 'bayis_shlishi'],
   menorahHeight: EVERY_ERA,
-  ezrasNashimGallery: SECOND_HOUSE,
-  ezrasNashimChambersRoof: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  ezrasNashimGallery: ['bayis_sheni'],
+  ezrasNashimChambersRoof: ['bayis_sheni', 'bayis_shlishi'],
   beisHaMokedRoof: ['bayis_sheni'],
   shulchanTubes: EVERY_ERA,
 };
@@ -1397,7 +1397,7 @@ export function stageBody(
     : undefined;
   const yiRashiAlt: { readonly title: string; readonly subtitle: string; readonly narration: string } | undefined =
     yiStage && 'rashiAlt' in yiStage ? (yiStage.rashiAlt as { readonly title: string; readonly subtitle: string; readonly narration: string } | undefined) : undefined;
-  const yiUseRashi = guideId === 'yom_kippur' && shittah?.yomKippurMusafOrder === 'rashi_morning' && Boolean(yiRashiAlt);
+  const yiUseRashi = guideId === 'yom_kippur' && shittah?.yomKippurMusafOrder === 'r_eliezer_afternoon' && Boolean(yiRashiAlt);
   const text = yiStage
     ? {
         ...baseText,

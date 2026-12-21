@@ -7583,7 +7583,7 @@ async function checkPass16(vite) {
     mishkan: 17,
     shiloh: 14,
     bayis_rishon: 14,
-    bayis_sheni_ezra: 19,
+    bayis_sheni_ezra: 16,
     bayis_sheni: 23,
     bayis_shlishi: 43,
   };
@@ -15006,10 +15006,10 @@ async function checkPass121AvodahComplete(vite) {
   }
 
   // yomKippurMusafOrder toggles morning_tamid and torah_musaf text
-  const ykRambam = getSequenceForEra('yom_kippur', 'bayis_shlishi', 'center', 'rambam_afternoon');
-  const ykRashi = getSequenceForEra('yom_kippur', 'bayis_shlishi', 'center', 'rashi_morning');
-  assert.notEqual(ykRambam.stages[1].en.narration, ykRashi.stages[1].en.narration, 'yomKippurMusafOrder must update morning_tamid');
-  assert.notEqual(ykRambam.stages[10].en.narration, ykRashi.stages[10].en.narration, 'yomKippurMusafOrder must update torah_musaf');
+  const ykAkiva = getSequenceForEra('yom_kippur', 'bayis_shlishi', 'center', 'r_akiva_morning');
+  const ykEliezer = getSequenceForEra('yom_kippur', 'bayis_shlishi', 'center', 'r_eliezer_afternoon');
+  assert.notEqual(ykAkiva.stages[1].en.narration, ykEliezer.stages[1].en.narration, 'yomKippurMusafOrder must update morning_tamid');
+  assert.notEqual(ykAkiva.stages[10].en.narration, ykEliezer.stages[10].en.narration, 'yomKippurMusafOrder must update torah_musaf');
 
   // Strict PointLight and TB_NO_POINT_LIGHTS invariants
   assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 6, 'festivalStaging.ts must keep strictly 6 TB_NO_POINT_LIGHTS');
@@ -15978,7 +15978,39 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   }
   assert.ok(read('src/ui/hud.ts').includes('hud-brand-he notranslate'), 'hud.ts brandHebrew must set notranslate');
 
-  console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.30.1`);
+  // 7. v1.33.0 All-6-Eras Accuracy & Primary Torah Source Guards
+  assert.ok(swVer >= 68, `public/sw.js CACHE_NAME must be >= mikdash-v68 (got ${swVer})`);
+  const cl33 = changelogMod.CHANGELOG_ENTRIES.find((e) => e.version === '1.33.0');
+  assert.ok(cl33, 'changelog.ts missing 1.33.0');
+  assert.equal(cl33.en.length, cl33.he.length, 'changelog 1.33.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl33.he, 'CHANGELOG_ENTRIES[1.33.0].he');
+  assert.ok(yc.YI_CHANGELOG['1.33.0'], 'YI_CHANGELOG missing 1.33.0');
+  assert.equal(yc.YI_CHANGELOG['1.33.0'].items.length, cl33.en.length, 'YI_CHANGELOG[1.33.0] length mismatch');
+  const mishkanCtrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'mishkanAltarHeight');
+  assert.deepEqual(mishkanCtrl.values, ['r_yehudah_3', 'r_yose_10'], 'mishkanAltarHeight must attribute 3 amos to R Yehudah & 10 to R Yose/Rashi');
+  const ykCtrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'yomKippurMusafOrder');
+  assert.deepEqual(ykCtrl.values, ['r_akiva_morning', 'r_eliezer_afternoon'], 'yomKippurMusafOrder must contrast R Akiva/Rambam (morning) vs R Eliezer (afternoon)');
+  const shulchanCtrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'shulchanTubes');
+  assert.deepEqual(shulchanCtrl.values, ['chachamim_senifim', 'r_yehudah_no_senifim'], 'shulchanTubes must model authentic Menachos 96a Senifim machlokes');
+  assert.ok(!read('src/data/shittos.ts').includes('Beis HaBechirah 1:12'), 'shittos.ts must cite BHB 1:18 (not 1:12) for metal vessels');
+  assert.ok(!read('src/data/shittos.ts').includes('Klei HaMikdash 3:14'), 'shittos.ts must cite BHB 3:18 (not Klei HaMikdash 3:14) for Kiyor');
+  assert.ok(!read('src/data/shittos.ts').includes('Rashi on Tamid 26b'), 'shittos.ts must not cite non-existent Rashi on Tamid 26b');
+
+  // 8. Feedback Reproducibility Diagnostics Guard
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('shareUrl: this.actions.viewUrl()'), 'feedbackContext must capture exact camera viewUrl()');
+  assert.ok(hudSrc.includes('this.actions.feedbackDiagnostics?.()'), 'feedbackContext must merge feedbackDiagnostics()');
+  const mainSrc = read('src/main.ts');
+  for (const field of ['cameraAmos:', 'cameraMeters:', 'navigationMode:', 'activeActivity:', 'amahStandard,', 'shittahParam:', 'overlays:', 'timestamp:']) {
+    assert.ok(mainSrc.includes(field), `main.ts feedbackDiagnostics must emit ${field}`);
+  }
+  const workerSrc = read('worker/index.ts');
+  assert.ok(workerSrc.includes('### 3D Context & Reproducibility'), 'worker/index.ts must render full 3D reproducibility section');
+  for (const field of ['cameraAmos', 'cameraMeters', 'navigationMode', 'activeActivity', 'lighting', 'amahStandard', 'shittahParam', 'overlays']) {
+    assert.ok(workerSrc.includes(field), `worker/index.ts must parse & render ${field}`);
+  }
+
+  console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.32.0`);
 }
 
 async function checkPass131KorbanosActionDetail(vite) {

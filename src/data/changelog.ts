@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.33.0',
+    released: '2026-12-21',
+    date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },
+    title: {
+      en: 'All-6-Eras Accuracy, 3D Architectural Fidelity, Primary Sources & Studio Lighting',
+      he: 'הידוק דיוק הלכתי, פירוט אדריכלי תלת־ממדי, מקורות תורה ותאורת סטודיו בכל שש התקופות',
+    },
+    en: [
+      'Mishkan & Shiloh fidelity: upgraded the 10-amah Bronze Altar (R’ Yose & Rashi) with full copper Machbar lattice, corner rings, carrying staves, sculpted horns, earth/stone ramp, and dynamic fire & Kohanim elevation; notched the Karkov cleanly around the south ramp; upgraded the pitched tent roof with all four Torah layers (Yerios + 50 gold clasps, draped goat-hair + 50 copper clasps, red ram skins, and Tachash skins); and cleanly mitered the tapered Kerashim west corner boards.',
+      'Bayis Rishon & Ezra fidelity: corrected the three-storey Yatzi’a to a plumb outer wall with inward-stepping Sanctuary ledges (I Melachim 6:6), recessed all timber flush with stone (Tamid 28b; Rambam BHB 1:9), gilded the Ulam interior (II Divrei HaYamim 3:4), prevented the 30-amah parapet from cutting inside the 120-amah Ulam tower, aligned Shlomo’s partial Yesod colliders, removed woody shrubs from Ezra’s consecrated 500 × 500 Har HaBayis (Devarim 16:21), and synced Ezra’s 30-amah Sanctuary ceiling and open Sha’ar HaMayim.',
+      'Bayis Sheni & Bayis Shlishi 3D detail fixes: fixed Ezras Nashim corner-chamber roofs to seat flush inward with zero overhang, rebuilt the 4-side western G’zuztra balcony in matching cedar bleachers continuously joined at y = 18.45, bridged the Tanna Kamma Duchan solidly with elevated western steps and unobstructed trumpet Kohanim, opened Beis HaMoked’s cornice ring so its vaulted Kipah dome is visible from within (with flush 10-tefach parapet on the flat-terrace option), fixed floor-pivoted Menorah height scaling (18 vs. 17+ tefachim) across all 6 eras including flames and Bayis Rishon’s 11 Menoros, wired Bayis Sheni’s 2-spigot Kiyor toggle, upgraded Yachin & Boaz to 200 pomegranates per pillar, and added 5 new 3D Shittah comparison ghosts.',
+      'Primary-source & halachic accuracy audit across all 55 Shittos, 10 Korban sequences, and 6 languages: corrected R’ Yehudah (3 amos) vs. R’ Yose/Rashi (10 amos) on the Mishkan altar, R’ Akiva/Rashi/Rambam (morning) vs. R’ Eliezer (afternoon) on Yom Kippur Musaf, R’ Elazar/Rambam vs. R’ Chanina/Rav Nachman on Sukkos circuits, Shmuel/Rambam (18 tefachim) vs. Toras HaOlah/Arizal (17+) on Menorah height, replaced unattested full Shulchan tubes with the authentic Tannaic Machlokes on forked Senifim vs. Misgeres-only support (Menachos 96a; Tosefta 11:3), and fixed Rambam/Mishnah citations across Kiyor, Golden Altar, Beis HaMoked, Ezras Nashim, and individual Korbanos.',
+      'Reproducible Feedback reports & Keilim 3D Studio lighting: Feedback submissions now automatically capture the exact camera link (position, look target, FOV in both Temple amos and meters), Temple Kedushah zone, navigation mode, active Story/Playthrough/Tour/Keilim Studio/Live schedule state, solar clock/lighting, amah standard, full Shittah query, and active overlays; Keilim 3D Studio now renders under a dedicated warm Sanctuary-rotunda softbox environment in both WebGL2 and WebGPU.',
+    ],
+    he: [
+      'דיוק המשכן ושילה: שדרוג מזבח הנחושת בן 10 האמות (רבי יוסי ורש״י) במכבר נחושת מלא, טבעות, בדים, קרנות מפוסלות, כבש עפר/אבנים והגבהת האש והכהנים; חריץ נקי בכרכוב סביב הכבש הדרומי; שדרוג הגג המשופע בכל ארבע שכבות התורה (יריעות ו־50 קרסי זהב, יריעות עזים משתלשלות ו־50 קרסי נחושת, עורות אילים מאדמים ותחשים); והתאמה מדויקת של קרשי המקצועות המשופעים.',
+      'דיוק בית ראשון ועזרא: תיקון היציע התלת־קומתי לכותל חיצון אנכי ומגרעות פנימיות בכותל הבית (מלכים א ו, ו), שיקוע קורות הארז בקו האבן (תמיד כח ע״ב; בית הבחירה א, ט), ציפוי זהב פנימי לאולם (דברי הימים ב ג, ד), מניעת חיתוך מעקה ה־30 בתוך מגדל האולם בן 120 האמות, התאמת היסוד החלקי של שלמה, הסרת שיחים מהר הבית המקודש בימי עזרא (דברים טז, כא) ותיאום תקרת ה־30 ושער המים.',
+      'תיקוני פירוט בבית שני ושלישי: השקעת גגוני לשכות עזרת נשים פנימה ללא חריגה מהכתלים, בניית אגפי הגזוזטרה המערביים מעץ ארז רציף בגובה המדויק, גישור מלא בדוכן תנא קמא עם מעלות מערביות מוגבהות והזזת כהני החצוצרות, פתיחת טבעת בית המוקד לצפייה פנימית בכיפת האבן ומעקה מדויק בן 10 טפחים בגג השטוח, תיקון שינוי גובה המנורה סביב הרצפה (כולל להבות ו־11 המנורות של בית ראשון), חיבור 2 דדי הכיור בבית שני, 200 רימונים בכל עמוד ביכין ובועז וחמישה שרטוטי השוואה תלת־ממדיים חדשים.',
+      'ביקורת מקורות והלכה בכל 55 השיטות, 10 סדרי הקרבנות ו־6 השפות: תיקון ייחוס רבי יהודה (3 אמות) מול רבי יוסי ורש״י (10 אמות) במזבח המשכן, רבי עקיבא רש״י ורמב״ם (בשחרית) מול רבי אליעזר (אחר הקריאה) במוסף יום הכיפורים, רבי אלעזר ורמב״ם מול רבי חנינא ורב נחמן בהקפות סוכות, שמואל ורמב״ם (18 טפחים) מול תורת העולה והאר״י (17 ומשהו) בגובה המנורה, החלפת קני השולחן למחלוקת התנאים האותנטית בסניפים מול תמיכת המסגרת (מנחות צו ע״א; תוספתא יא, ג) ותיקון מראי מקומות בכיור, מזבח הזהב, בית המוקד, עזרת נשים והקרבנות.',
+      'דיווחי משוב מלאים לשחזור מדויק ותאורת סטודיו כלים: טופס המשוב מצרף כעת אוטומטית את קישור המצלמה המדויק, המיקום באמות ובמטרים, מתחם הקדושה, מצב הניווט, הסיפור או הסיור הפעיל, השעה והתאורה, שיעור האמה, כל השיטות והשכבות הפעילות; סטודיו כלי המקדש מואר כעת בסביבת רוטונדה חמה ייעודית.',
+    ],
+  },
+  {
     version: '1.32.0',
     released: '2026-12-21',
     date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },

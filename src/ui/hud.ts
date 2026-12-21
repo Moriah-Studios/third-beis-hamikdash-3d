@@ -204,6 +204,8 @@ export interface HudActions {
   shareUrl(): string;
   /** A link that reopens exactly this view: era, hour, language, amah standard and the exact camera. */
   viewUrl(): string;
+  /** Full 3D location, camera, navigation mode, lighting, and overlay state for Feedback reproducibility. */
+  feedbackDiagnostics?(): Partial<FeedbackContext>;
   /** Turn the two-point measuring ruler on or off. The scene reports back through `setMeasuring`. */
   setMeasure(on: boolean): void;
   /** Duck ambient audio and music while stage voice narration is speaking. */
@@ -2629,7 +2631,7 @@ export class TempleHUD {
         const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
         const yiStage = yiSeqs?.[sequence.id]?.stages[currentStage.id]
           ?? yiEv?.[sequence.id]?.stages[currentStage.id];
-        const yiRashi = sequence.id === 'yom_kippur' && shittah.yomKippurMusafOrder === 'rashi_morning' && yiStage && 'rashiAlt' in yiStage && yiStage.rashiAlt;
+        const yiRashi = sequence.id === 'yom_kippur' && shittah.yomKippurMusafOrder === 'r_eliezer_afternoon' && yiStage && 'rashiAlt' in yiStage && yiStage.rashiAlt;
         const yiG = yiAv?.YI_AVODAH_GUIDES[sequence.id]?.[currentStage.id];
         const title = yiRashi ? yiStage.rashiAlt!.title : (yiStage?.title ?? currentStage[eff].title);
         const headline = yiG?.headline ?? stageGuide?.headline[eff] ?? (yiStage?.subtitle ?? currentStage[eff].subtitle);
@@ -4108,9 +4110,11 @@ export class TempleHUD {
     const stage = sequence ? this.sequenceOf(sequence.id) : null;
     const reading = this.drawerOpen && this.ref('drawer').dataset.view === 'detail' ? this.shownSource : null;
     const entry = reading && Object.hasOwn(SOURCE_INDEX_MAP, reading) ? SOURCE_INDEX_MAP[reading]! : null;
+    const diag = this.actions.feedbackDiagnostics?.() ?? {};
     return {
-      shareUrl: this.actions.shareUrl(),
+      shareUrl: this.actions.viewUrl(),
       era: localizeEraName(lang, TEMPLE_ERA_MAP[state.era]),
+      eraId: state.era,
       shittahSummary,
       sequenceSummary: sequence && stage ? `${stage[eff].title} · ${t(lang, 'stageOf', sequence.stage + 1, stage.stages.length)}` : '',
       quality: t(lang, state.quality),
@@ -4118,6 +4122,7 @@ export class TempleHUD {
       lang,
       sourceId: entry ? entry.id : null,
       sourceTitle: entry ? (getYiSourceTitle(lang, entry.id) ?? (eff === 'he' ? entry.titleHe : entry.titleEn)) : null,
+      ...diag,
     };
   }
 

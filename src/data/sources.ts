@@ -490,7 +490,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     citations: [
       cite('Nahman Avigad, Jewish Quarter excavations', '1969–1982', 'Documents the incised 32 × 32 cm lime-plaster Menorah sketch recovered in the Upper City.'),
       cite('Rambam, Hilchos Beis HaBechirah', '3:1–10', 'Primary halachic formulation of the Menorah’s form with straight diagonal branches (aligned with Rashi on Shmos 25:32); ancient sketches do not decide halachah.'),
-      cite('Ibn Ezra on Shmos', 'Short Commentary, 25:38', 'Classic commentary describing curved semicircular Menorah branches, contrasted with the straight diagonal branches of Rashi (Shmos 25:32) and the Rambam.'),
+      cite('Ibn Ezra on Shmos', 'Short Commentary, 25:32, 37', 'Classic commentary describing curved semicircular Menorah branches, contrasted with the straight diagonal branches of Rashi (Shmos 25:32) and the Rambam.'),
     ],
   },
   {
@@ -815,7 +815,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       tamid('7:3', 'Connects the Levites’ song with the signal at the libation.'),
       vessels('3:3', 'Describes the singers standing on the platform.'),
     ],
-    reconciliation: 'The wings and open central aisle accommodate the camera. The separate one-amah rise in Middos is omitted.',
+    reconciliation: 'In Bayis Shlishi the wings and open central aisle accommodate the camera, rising 1½ amos; Bayis Sheni models the full 2½-amah rise (1-amah step + three ½-amah Duchan steps per R’ Eliezer ben Yaakov & Rambam). The Duchan Shittah toggle switches to Tanna Kamma’s cedar Rashei Pisfasin boundary beams and inner-stepped platform.',
   },
   {
     id: 'ulam_steps', category: 'architecture', titleEn: 'Ascent to the Ulam', titleHe: 'מעלות האולם',
@@ -1363,7 +1363,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       bavli('Chagigah', '27a', 'Explicitly refutes bare exposed wood inside the Heichal (“Was it of wood? Was it not overlaid with gold?”), explaining why the verse refers to the gold-overlaid incense altar’s wooden core.'),
       cite('Radak on Yechezkel', '41:22', 'Identifies the 2 × 2 × 3 amos altar as the inner incense altar whose wooden core is wholly overlaid with pure gold.'),
       cite('Malbim on Yechezkel', '41:22', 'Explains the future 2 × 2 × 3 amos incense altar as a wooden core wholly overlaid with pure gold.'),
-      house('1:12', 'Codifies that the inner golden altar is overlaid in gold, leaving no exposed wood inside the Sanctuary.'),
+      house('1:18', 'Codifies that the inner golden altar and sacred vessels are made of metal, never bare exposed wood inside the Sanctuary.'),
     ],
     subDetails: [
       detail('Four horns and Zer Zahav', [ex('30:2–5', 'The horns are integral to the altar. A gold rim surrounds it, with rings below for poles.')]),
@@ -1851,7 +1851,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       bavli('Zevachim', '62b', 'The ascent to the altar is on its southern side.'),
       cite('Bamidbar', '17:3–4', 'Directs Elazar to hammer the 250 bronze censers of Korach’s assembly into memorial plating upon the altar.'),
     ],
-    reconciliation: 'The model fills the hollow frame with packed earth and does not cap it with a solid bronze plate. The Shiloh altar differs: it is filled with stones. The earthen ramp shows how a priest could ascend without steps. The source specifies the direction of ascent and leaves the surface unspecified.',
+    reconciliation: 'The model fills the hollow frame with packed earth, adds the 1-amah Karkov walkway ledge (Zevachim 62a), and does not cap it with a solid bronze plate. The Shiloh altar differs: it is filled with stones. The Mishkan Altar Height Shittah toggles between R’ Yehudah’s literal 3-amah height and R’ Yose & Rashi’s 10-amah height (Zevachim 59b–60a).',
   },
   {
     id: 'shiloh_stone_walls_curtains', era: 'shiloh', category: 'materials',
@@ -2040,7 +2040,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     dimension: '135 × 135 amos · four chambers of 40 × 40', focusAmos: view([147, 114, 35], [95, 6, 0], 55),
     summary: 'The four unroofed corner chambers, each forty by forty, are HaNezirim in the southeast, HaEtzim in the northeast, HaMetzora’im in the northwest and Beis Shemanim in the southwest. Women watched the festivities from a raised gallery, the Gezuztra.',
     citations: [
-      middos('2:5', 'The Mishnah gives the dimensions and uses of the four corners, open to the sky, and the gallery on three sides. Abba Shaul names the chamber of wine and oil.'),
+      middos('2:5', 'The Mishnah gives the dimensions and uses of the four corners, open to the sky, and the surrounding gallery (three sides per Tosefta Sukkah 4:1; four sides per Rashi & Tiferes Yisrael). Abba Shaul names the chamber of wine and oil.'),
+      cite('Tosefta Sukkah', '4:1', 'Specifies three raised galleries (Gezuztra’os) along three sides of Ezras Nashim.'),
       bavli('Sukkah', '51b', 'The Tikkun Gadol placed women above and men below during Simchas Beis HaSho’evah.'),
       cite('Rabbeinu Chananel on Sukkah', '51b', 'Describes the raised balcony (Gezuztra) built around Ezras Nashim for the Tikkun Gadol during Simchas Beis HaSho’evah.'),
       cite('Ritva on Sukkah', '51b', 'Explains how the balcony maintained clear separation and reverence during the night-long celebrations.'),
@@ -2067,7 +2068,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'sheni_azarah_six_chambers', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Six chambers of the Azarah · Lishkas HaGazis (Chamber of Hewn Stone)', titleHe: 'שש לשכות העזרה',
-    dimension: 'Three north · three south', focusAmos: view([-90, 46, 52], [-116, 22, 61], 55),
+    dimension: 'Three north · three south', focusAmos: view([16, 46, 36], [-10, 22, 61], 55),
     summary: 'HaMelach, HaParvah and HaMedichin served for salt, salting hides and washing entrails on the north. HaEtz, HaGolah and HaGazis stood on the south. The Great Sanhedrin sat in Lishkas HaGazis.',
     citations: [
       middos('5:3–4', 'The Kohen Gadol immersed on the roof of HaParvah. Water was drawn from the well in HaGolah.'),
@@ -3628,8 +3629,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       'The model raises the roof of HaParvah above the Azarah. The general rule for such roofs (Beis HaBechirah 6:7) does not establish the status of the immersion site described in Yoma. The winding Mesibah passage beneath Beis HaMoked and the vaulted Beis HaTevilah below the Birah are now modelled and walkable (see Beis HaMoked · underground passage and mikveh).',
       'בדגם גג הפרווה גבוה מקרקע העזרה. מהדין הכללי של גגות אלו (בית הבחירה ו, ז) אין ללמוד על קדושת מקום הטבילה המתואר ביומא. המסיבה היורדת מבית המוקד ובית הטבילה המקומר שתחת הבירה בנויים וניתנים להליכה בדגם.',
     ],
-    certainty: ['explicit', 'The Mishnah and the Gemara place all three baths. The small domed building over the gate is a reconstruction.',
-      'מקום שלוש הטבילות מפורש במשנה ובגמרא. הבניין הקטן שעל השער משוחזר.'],
+    certainty: ['explicit', 'The Mishnah and the Gemara place all three baths. The small flat-roofed chamber over the gate is a reconstruction.',
+      'מקום שלוש הטבילות מפורש במשנה ובגמרא. הלשכה הקטנה שעל השער משוחזרת.'],
     focusAmos: view([-40, 63, 41], [-20, 50, 69], 46),
   },
   {
