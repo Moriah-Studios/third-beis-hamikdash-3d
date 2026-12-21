@@ -2983,7 +2983,7 @@ export function buildJerusalemCity(
 
   // Late-monarchy alternative. Keep its layout and random sequence independent
   // of the Herodian districts, regardless of the order visitors change eras.
-  let broadWallEnabled = false;
+  let broadWallEnabled = true;
   let rishonBroadWallGroup: THREE.Group | undefined;
   function buildRishonBroadWall(): THREE.Group {
     const district = new THREE.Group();

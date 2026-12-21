@@ -339,7 +339,7 @@ const realismToggle = (lang: Lang, place: 'settings' | 'stage'): string => {
 
 /** The late-monarchy city around Bayis Rishon. `syncEra` shows it in that era only, in the settings and over the eras. */
 const broadWallToggle = (lang: Lang): string => `<div class="hud-broad-wall" data-broad-wall-row hidden>
-      <button type="button" class="hud-button" data-broad-wall aria-pressed="false">${escapeHtml(t(lang, 'broadWallToggle'))}</button>
+      <button type="button" class="hud-button" data-broad-wall aria-pressed="true">${escapeHtml(t(lang, 'broadWallToggle'))}</button>
       <span class="hud-realism-hint">${escapeHtml(t(lang, 'broadWallHint'))}</span>
     </div>`;
 
@@ -3487,6 +3487,9 @@ export class TempleHUD {
 
   /** Stay in the era in view when the thing stands there too. Otherwise go to the era of the source. */
   private flyToSource(id: string): void {
+    if ((id === 'givati_first_temple_channel' || id === 'broad_wall') && !this.actions.state.rishonBroadWall) {
+      this.actions.setRishonBroadWall(true);
+    }
     const { focusAmos, poiId, era = 'bayis_shlishi', category } = SOURCE_INDEX_MAP[id]!;
     const flySurveyed = (cam: EraCamera): void => {
       if (category === 'archaeology' && cam === focusAmos) {

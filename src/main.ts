@@ -15,7 +15,7 @@
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
  *   ?event=<id of a festival, see FESTIVAL_IDS in src/data/i18n.ts>   ?stage=<stage id, or 0-based stage>
  *   ?live=1 (opens what the sources place at this hour, also with the parameters below)   ?live=0 (opens free explore)
- *   ?broadWall=1 (Chizkiyahu's Broad Wall and the Western Hill around Bayis Rishon)
+ *   ?broadWall=0 (hide Chizkiyahu's Broad Wall, Mishneh, and Givati Channel 4473 around Bayis Rishon; on by default)
  *   ?liveDate=YYYY-MM-DDTHH:MM (takes that local time for the present)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
  *
@@ -590,6 +590,7 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('at')
   || params.has('today')
   || params.has('existingPlatform')
+  || params.has('broadWall')
   || params.has('era')
   || params.has('walk')
   || params.has('inspect')
@@ -1855,6 +1856,7 @@ async function boot(): Promise<Temple> {
           evenHashtiyah: DEFAULT_SHITTAH.evenHashtiyah,
         });
         try {
+          controller.setRishonBroadWall(rishonBroadWall);
           controller.setEra(era);
         } finally {
           if (asBuilt) variants!.apply(shittah);
@@ -2072,7 +2074,7 @@ async function boot(): Promise<Temple> {
   let beforeMatmoniyos: { pos: Vec3; target: Vec3; fov: number | undefined } | undefined;
   let cutawayOn = initialCutaway.on;
   let cutawayTab: CutawayTab | null = initialCutaway.tab;
-  let rishonBroadWall = params.get('broadWall') === '1';
+  let rishonBroadWall = params.get('broadWall') !== '0';
   let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
   let playthroughWorld: PlaythroughWorld | undefined;
@@ -2147,6 +2149,9 @@ async function boot(): Promise<Temple> {
   const setRishonBroadWall = (on: boolean): void => {
     rishonBroadWall = on;
     jerusalemCity?.setRishonBroadWall(on);
+    earlier?.setRishonBroadWall(on);
+    film.setRishonBroadWall(on);
+    contextPins?.setRishonBroadWall(on);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
     engine.visibility.invalidateShadows();
@@ -2360,6 +2365,8 @@ async function boot(): Promise<Temple> {
     const ciSkirt = architecture.group.getObjectByName('chazon-ish-foundation-skirt');
     if (ciSkirt) ciSkirt.visible = era === 'bayis_shlishi' && temples.scale.x > 1.01 && today !== 'present_only' && !storyHidingTemple;
     film.setExistingPlatform(existingPlatformOn);
+    film.setRishonBroadWall(rishonBroadWall);
+    earlier?.setRishonBroadWall(rishonBroadWall);
     festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
@@ -4404,7 +4411,7 @@ async function boot(): Promise<Temple> {
     const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
     if (era !== 'bayis_shlishi') query.set('era', era);
     if (!existingPlatformOn) query.set('existingPlatform', '0');
-    if (rishonBroadWall) query.set('broadWall', '1');
+    if (!rishonBroadWall) query.set('broadWall', '0');
     if (today !== 'off') {
       query.set('today', today);
       query.set('todayOpacity', String(todayOpacity));
@@ -5275,12 +5282,14 @@ async function boot(): Promise<Temple> {
         onSelectEra: (nextEra) => { setEra(nextEra, true); },
       });
       contextPins.setEra(era);
+      contextPins.setRishonBroadWall(rishonBroadWall);
       contextPins.setLanguage(lang);
       engine.scene.add(contextPins.group);
       return contextPins;
     },
     (ctrl) => {
       ctrl.setEra(era);
+      ctrl.setRishonBroadWall(rishonBroadWall);
       ctrl.setLanguage(lang);
       ctrl.setPinsActive(findPinsOn);
       ctrl.setCompassActive(horizonCompassOn);

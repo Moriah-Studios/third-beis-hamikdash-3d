@@ -11783,7 +11783,7 @@ async function checkPass86(vite) {
     );
     const channelSection = firstTempleArchSrc.slice(
       firstTempleArchSrc.indexOf('// Channel 4473 —'),
-      firstTempleArchSrc.indexOf('flush(SOURCE_ID, group, true);'),
+      firstTempleArchSrc.indexOf('flush(SOURCE_ID, channelGroup, true);'),
     );
     assert.ok(
       firstTempleArchSrc.includes("const ironStone = linkedMat('evenHaShtiyah'")
@@ -11792,13 +11792,61 @@ async function checkPass86(vite) {
         && !/\b(?:box|slopedBox|slopedBoxX)\(stone\b/.test(channelSection),
       'Channel 4473 & courtyard house must use Iron Age evenHaShtiyah rather than Herodian jerusalemLimestone',
     );
-    assert.ok(firstTempleArchSrc.includes('flush(SOURCE_ID, group, true);'), 'Channel 4473 batch must enable castShadow');
+    assert.ok(
+      firstTempleArchSrc.includes("channelGroup.name = 'givatiFirstTempleChannel'")
+        && firstTempleArchSrc.includes('flush(SOURCE_ID, channelGroup, true);')
+        && firstTempleArchSrc.includes('return { group, channelGroup, disposables };'),
+      'Channel 4473 batch must live in dedicated channelGroup with castShadow enabled',
+    );
     assert.ok(firstTempleArchSrc.includes('applyBoxUV(geometry, tile)') && firstTempleArchSrc.includes('mapGeometry(mat, raw)'), 'Channel 4473 must apply box UVs to box and sloped geometries');
     const slabMatch = channelSection.match(/const slabX0M = (-?\d+(?:\.\d+)?);/);
     assert.ok(slabMatch && Number(slabMatch[1]) > FIRST_TEMPLE_GIVATI_CHANNEL.xCenterM + FIRST_TEMPLE_GIVATI_CHANNEL.innerHalfWidthM + FIRST_TEMPLE_GIVATI_CHANNEL.wallThickM,
       'Displaced capstones must rest strictly east of Channel 4473 east wall');
     const frOvSrc = read('src/data/locales/frOverlays.ts');
     assert.ok(!frOvSrc.includes('de Givati'), 'frOverlays.ts must consistently spell Guivati (no de Givati drift)');
+
+    // Broad Wall defaults ON and gates Channel 4473 visuals, colliders, pins, and foliage clear.
+    const mainBroadSrc = read('src/main.ts');
+    const templeErasBroadSrc = read('src/builders/templeEras.ts');
+    const cityBroadSrc = read('src/builders/jerusalemCity.ts');
+    const pinsBroadSrc = read('src/builders/contextPinsAndHorizon.ts');
+    const sceneBroadSrc = read('src/engine/scene.ts');
+    const tslBroadSrc = read('src/materials/tslShaders.ts');
+    assert.ok(
+      mainBroadSrc.includes("params.get('broadWall') !== '0'")
+        && mainBroadSrc.includes("if (!rishonBroadWall) query.set('broadWall', '0');"),
+      'main.ts must default rishonBroadWall on and serialize off as ?broadWall=0',
+    );
+    assert.ok(
+      cityBroadSrc.includes('let broadWallEnabled = true;'),
+      'jerusalemCity.ts must default broadWallEnabled to true',
+    );
+    assert.ok(
+      templeErasBroadSrc.includes('built.setBroadWall = (on) => { archaeology.channelGroup.visible = on; };')
+        && templeErasBroadSrc.includes('setRishonBroadWall(on)'),
+      'templeEras.ts must wire setRishonBroadWall to archaeology.channelGroup.visible',
+    );
+    assert.ok(
+      pinsBroadSrc.includes('setRishonBroadWall(on: boolean): void;')
+        && /id:\s*'rishon-broad-wall',[\s\S]{0,120}requiresBroadWall:\s*true/.test(pinsBroadSrc)
+        && /id:\s*'rishon-givati-channel',[\s\S]{0,120}requiresBroadWall:\s*true/.test(pinsBroadSrc),
+      'contextPinsAndHorizon.ts must gate rishon-broad-wall and rishon-givati-channel with requiresBroadWall and expose setRishonBroadWall',
+    );
+    assert.ok(
+      sceneBroadSrc.includes('vec4(-96.0, 296.0, -74.0, 460.0)')
+        && tslBroadSrc.includes('inside(-96, 296, -74, 460)'),
+      'scene.ts and tslShaders.ts must both clear foliage over Channel 4473 (-96, 296, -74, 460) when broadWallClear is active',
+    );
+    const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+    const { AMAH: chAmah } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    const chGround = new WalkGround();
+    chGround.setEra('bayis_rishon');
+    const chFeetY = terrainHeightAt(-80, 350) / chAmah;
+    assert.equal(chGround.blocked(-80 / chAmah, 350 / chAmah, chFeetY), true,
+      'Channel 4473 must block WalkGround in bayis_rishon when Broad Wall is ON (default)');
+    chGround.setRishonBroadWall(false);
+    assert.equal(chGround.blocked(-80 / chAmah, 350 / chAmah, chFeetY), false,
+      'Channel 4473 must NOT block WalkGround in bayis_rishon when Broad Wall is OFF');
   }
   assert.ok(jerusalemCitySrc.includes('[-70, 24, 324, 362]'), 'jerusalemCity.ts LANDMARK_BOUNDS missing [-70, 24, 324, 362]');
   assert.ok(jerusalemCitySrc.includes("stashSpan(stone, westStone, 'wilsons_arch_public_building')"), 'jerusalemCity.ts missing wilsons_arch_public_building tag');

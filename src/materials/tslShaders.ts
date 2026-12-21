@@ -1631,7 +1631,8 @@ export function createTslSceneBridge(options: {
         const enclosure = inside(-190, -286, 152, 286)
           .or(inside(-225, 195, -150, 275)).or(inside(-430, 92, -155, 118));
         const mishneh = inside(-510, 210, -240, 405)
-          .or(inside(-540, 220, -475, 435)).or(inside(-490, 400, -58, 490));
+          .or(inside(-540, 220, -475, 435)).or(inside(-490, 400, -58, 490))
+          .or(inside(-96, 296, -74, 460));
         const harHaZeisim = inside(195, -420, 780, 380).and(distance(p, vec2(450.5, -98.9)).greaterThan(48.0));
         const urban = distance(p, vec2(-59.52, 0)).lessThan(2200).and(harHaZeisim.not());
         const cleared = herod.greaterThan(0.5).and(enclosure)

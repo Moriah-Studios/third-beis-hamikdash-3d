@@ -84,6 +84,7 @@ export interface TempleErasController {
   setMishkanCourtyardMasach: (mode: 'baraisa_offset' | 'inline_rolled') => void;
   setMishkanDegalim: (mode: 'bamidbar_rabbah_emblems' | 'rashi_colors') => void;
   setRishonUlamHeight: (mode: 'melachim_30' | 'divrei_hayamim_120') => void;
+  setRishonBroadWall: (on: boolean) => void;
   setSheniAzarahGates: (mode: 'middos_7' | 'abba_yosi_13') => void;
   /** World-space position of an active Kohen/Levi station in the current earlier era. */
   getStationWorldPos?: (stationId: string, out: THREE.Vector3) => boolean;
@@ -2689,6 +2690,8 @@ interface BuiltEra {
   update: (elapsed: number) => void;
   setAtmosphere: (state: AtmosphereState) => void;
   applyShittah: (options: ShittahOptions) => void;
+  /** Toggle late-monarchy Broad Wall context structures (Givati Channel 4473 & courtyard house). */
+  setBroadWall?: (on: boolean) => void;
   /** Stands before the golden altar on every day without a guided sequence. */
   kohenGadol: THREE.Group | null;
   /** Station IDs borrowed from the Third Temple kohanim cast (so only those need animation while this era is active). */
@@ -9475,6 +9478,7 @@ function buildRishon(store: Store): BuiltEra {
     terrainHeightAt(x * AMAH, z * AMAH + channelShift) / AMAH);
   archaeology.group.position.z = channelShift;
   built.survey = archaeology.group;
+  built.setBroadWall = (on) => { archaeology.channelGroup.visible = on; };
   const dispose = built.dispose;
   built.dispose = () => {
     archaeology.group.removeFromParent();
@@ -17456,6 +17460,7 @@ export function buildTempleEras(
   let era: TempleEraId = 'bayis_shlishi';
   let atmosphere: AtmosphereState | null = null;
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
+  let rishonBroadWall = true;
   let sequenceActive = false;
   const NONE: ReadonlySet<string> = new Set();
   const dormantNow = (): ReadonlySet<string> => (options.kohanimGroup?.userData.dormantStations as Set<string> | undefined) ?? NONE;
@@ -17584,6 +17589,7 @@ export function buildTempleEras(
       next.group.visible = false;
       if (atmosphere) next.setAtmosphere(atmosphere);
       next.applyShittah(shittah);
+      next.setBroadWall?.(rishonBroadWall);
       next.setHoldGadol(sequenceActive);
       next.syncAvodah(dormantNow());
       group.add(next.group);
@@ -17671,6 +17677,10 @@ export function buildTempleEras(
     setRishonUlamHeight(mode) {
       shittah = { ...shittah, rishonUlamHeight: mode } as ShittahOptions;
       for (const b of built.values()) b.applyShittah(shittah);
+    },
+    setRishonBroadWall(on) {
+      rishonBroadWall = on;
+      built.get('bayis_rishon')?.setBroadWall?.(on);
     },
     setSheniAzarahGates(mode) {
       shittah = { ...shittah, sheniAzarahGates: mode } as ShittahOptions;

@@ -63,7 +63,7 @@ export function buildFirstTempleArchaeology(
   mats: Materials,
   terrainY = (xAmos: number, zAmos: number) =>
     terrainHeightAt(xAmos * AMAH, zAmos * AMAH + FIRST_TEMPLE_Z_SHIFT_M) / AMAH,
-): { group: THREE.Group; disposables: Array<{ dispose(): void }> } {
+): { group: THREE.Group; channelGroup: THREE.Group; disposables: Array<{ dispose(): void }> } {
   const group = new THREE.Group();
   group.name = 'firstTempleArchaeologyGivati';
   group.scale.setScalar(AMAH);
@@ -602,7 +602,11 @@ export function buildFirstTempleArchaeology(
     }
     batches.clear();
   };
-  flush(SOURCE_ID, group, true);
+  const channelGroup = new THREE.Group();
+  channelGroup.name = 'givatiFirstTempleChannel';
+  tagSource(channelGroup, SOURCE_ID);
+  group.add(channelGroup);
+  flush(SOURCE_ID, channelGroup, true);
 
   // First Temple Givati dry rock-cut defensive moat sunken directly into the carved terrain ridge.
   // Spans x ∈ [-59.5, 58.0] m from the Solomonic western blocking curtain wall straight to HaMillo's
@@ -973,5 +977,5 @@ export function buildFirstTempleArchaeology(
   add(water, new THREE.PlaneGeometry(east - west - 4, damNorth - basinNorth - 2)
     .rotateX(-Math.PI / 2).translate((west + east) / 2, waterY, (basinNorth + 2 + damNorth) / 2));
   flush('siloam_first_temple_dam');
-  return { group, disposables };
+  return { group, channelGroup, disposables };
 }

@@ -1257,7 +1257,7 @@ function shilohGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
 const evenHashtiyahDx = (reading: ShittahOptions): number =>
   reading.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
 
-function rishonGround(_turns: VesselTurns, reading: ShittahOptions): Solid[] {
+function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true): Solid[] {
   const dx = evenHashtiyahDx(reading);
   const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, vesselsX, vesselsZ, incenseX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
@@ -1293,7 +1293,7 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions): Solid[] {
     drum(sea[0], sea[2], 6.1, 0, 8.4),
     ...[-28, 28].flatMap((z) => [-100, -85, -70, -55, -40].map((x) => body(x - 2.4, x + 2.4, z - 2.5, z + 2.5, 0, 4))),
     ...[[-20.5, -7.5], [7.5, 20.5]].flatMap(([a, b]) => [slope('x', 16.3, 18.1, 0, 1.53, a!, b!), slab(18.1, 21.8, a!, b!, 1.53)]),
-    ...(() => {
+    ...(rishonBroadWall ? (() => {
       const { xCenterM, zStartM, zEndM, cutStartM, cutEndM, houseBoundsM, southDoorXM, innerHalfWidthM, wallThickM } = FIRST_TEMPLE_GIVATI_CHANNEL;
       const wallBoxM = (x0: number, x1: number, z0: number, z1: number, padUp = 5.5): Solid => {
         const yMin = Math.min(
@@ -1325,7 +1325,7 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions): Solid[] {
         wallBoxM(-88.2, sd0, hz1 - 0.45, hz1, 3.0),
         wallBoxM(sd1, hx1, hz1 - 0.45, hz1, 3.0),
       ];
-    })(),
+    })() : []),
   ];
 }
 
@@ -2177,7 +2177,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   ];
 }
 
-const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns, reading: ShittahOptions) => Solid[]>> = {
+const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns, reading: ShittahOptions, rishonBroadWall?: boolean) => Solid[]>> = {
   mishkan: mishkanGround, shiloh: shilohGround, bayis_rishon: rishonGround, bayis_sheni_ezra: ezraGround, bayis_sheni: sheniGround,
 };
 /** Cache only the readings that move solids in this era. */
@@ -2285,6 +2285,7 @@ function groundOf(
   era: TempleEraId,
   reading: ShittahOptions = DEFAULT_SHITTAH,
   existingPlatformOn = true,
+  rishonBroadWall = true,
 ): readonly Solid[] {
   if (era === 'bayis_shlishi') return thirdGround(reading, existingPlatformOn);
   // The close rows of vessels in Bayis Rishon have no room to turn, and stay as they are (see `applyToEra` in builders/shittahVisuals.ts).
@@ -2295,9 +2296,10 @@ function groundOf(
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
   const mishkanExtra = era === 'mishkan' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
-  const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}`;
+  const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}` : '';
+  const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}${rishonExtra}`;
   let solids = eraGrounds.get(key);
-  if (!solids) eraGrounds.set(key, solids = ERA_GROUNDS[era](vesselTurns(orientation), reading));
+  if (!solids) eraGrounds.set(key, solids = ERA_GROUNDS[era](vesselTurns(orientation), reading, rishonBroadWall));
   return solids;
 }
 
@@ -2349,6 +2351,7 @@ export class WalkGround {
   private era: TempleEraId = 'bayis_shlishi';
   private reading: ShittahOptions = DEFAULT_SHITTAH;
   private existingPlatform = true;
+  private rishonBroadWall = true;
   private solids: readonly Solid[] = [];
   private readonly grid = new Map<number, Map<number, number[]>>();
   private readonly largeSolids: number[] = [];
@@ -2426,6 +2429,7 @@ export class WalkGround {
   /** The reading and the platform that this ground shows, for `groundElevationAt`. */
   get activeReading(): ShittahOptions { return this.reading; }
   get existingPlatformOn(): boolean { return this.existingPlatform; }
+  get rishonBroadWallOn(): boolean { return this.rishonBroadWall; }
   get activeAmahMeters(): number { return this.amahMeters; }
   get eyeHeightAmos(): number { return EYE_HEIGHT_METERS / this.amahMeters; }
   get walkSpeedAmosPerSec(): number { return WALK_SPEED_METERS_PER_SEC / this.amahMeters; }
@@ -2447,7 +2451,7 @@ export class WalkGround {
   amosX(x: number): number { return this.amahMeters === BASE_AMAH_METERS ? x / AMAH : (x - this.xOffset) / this.amahMeters; }
 
   private refreshSolids(): void {
-    const solids = groundOf(this.era, this.reading, this.existingPlatform);
+    const solids = groundOf(this.era, this.reading, this.existingPlatform, this.rishonBroadWall);
     if (this.amahMeters === BASE_AMAH_METERS) {
       this.indexSolids(solids);
       return;
@@ -2486,6 +2490,14 @@ export class WalkGround {
     if (this.existingPlatform === on) return;
     this.existingPlatform = on;
     if (this.era === 'bayis_shlishi') {
+      this.refreshSolids();
+    }
+  }
+
+  setRishonBroadWall(on: boolean): void {
+    if (this.rishonBroadWall === on) return;
+    this.rishonBroadWall = on;
+    if (this.era === 'bayis_rishon') {
       this.refreshSolids();
     }
   }
@@ -3596,6 +3608,14 @@ export class CinematicFlythrough {
     this.existingPlatformOn = on;
     this.ground.setExistingPlatform(on);
     if (this.isWalking && this.era === 'bayis_shlishi' && !this.ground.holds(this.feet)) {
+      this.setWalking(true);
+    }
+  }
+
+  /** Inform walk colliders whether Bayis Rishon's Broad Wall context structures (incl. Givati Channel 4473) are shown. */
+  setRishonBroadWall(on: boolean): void {
+    this.ground.setRishonBroadWall(on);
+    if (this.isWalking && this.era === 'bayis_rishon' && !this.ground.holds(this.feet)) {
       this.setWalking(true);
     }
   }

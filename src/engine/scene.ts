@@ -1648,7 +1648,8 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
           )) || (uBroadWallClear > 0.5 && (
             tbHerodInside(tbHerodAt, vec4(-510.0, 210.0, -240.0, 405.0)) ||
             tbHerodInside(tbHerodAt, vec4(-540.0, 220.0, -475.0, 435.0)) ||
-            tbHerodInside(tbHerodAt, vec4(-490.0, 400.0, -58.0, 490.0))
+            tbHerodInside(tbHerodAt, vec4(-490.0, 400.0, -58.0, 490.0)) ||
+            tbHerodInside(tbHerodAt, vec4(-96.0, 296.0, -74.0, 460.0))
           )) || (uModernUrban > 0.5 && length(tbHerodAt - vec2(-59.52, 0.0)) < 2200.0 && !(
             tbHerodInside(tbHerodAt, vec4(195.0, -420.0, 780.0, 380.0)) && length(tbHerodAt - vec2(450.5, -98.9)) > 48.0
           ))) {
