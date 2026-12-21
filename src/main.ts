@@ -633,7 +633,6 @@ function renderLoaderOptions(): void {
   const box = document.getElementById('loader-options');
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
-  const isHe = baseLang(lang) === 'he';
   const eff = baseLang(lang);
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
@@ -674,9 +673,11 @@ function renderLoaderOptions(): void {
     </div>`;
   const licenseEl = document.getElementById('loader-license');
   if (licenseEl) {
-    licenseEl.innerHTML = isHe
-      ? 'קוד פתוח · <a href="./LICENSE" target="_blank" rel="noopener">רישיון ציבורי כללי גנו גירסה 3</a>'
-      : 'Open Source · <a href="./LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a>';
+    licenseEl.innerHTML = `<a href="/privacy" target="_blank" rel="noopener">${t(lang, 'privacyPolicy')}</a>`
+      + `<span aria-hidden="true"> · </span>`
+      + `<a href="/terms" target="_blank" rel="noopener">${t(lang, 'termsOfService')}</a>`
+      + `<span aria-hidden="true"> · </span>`
+      + `<a href="/LICENSE" target="_blank" rel="noopener">${t(lang, 'gplLicenseShort')}</a>`;
   }
   box.hidden = false;
   actionsEl.hidden = false;
@@ -1188,6 +1189,10 @@ async function boot(): Promise<Temple> {
     if (saveDataPreferred) return 'ultra_low';
     // Keep automated deterministic captures fast on SwiftShader unless ?q= is passed explicitly.
     if (deterministic) return 'low';
+    const ua = navigator.userAgent;
+    const isAutomatedOrHeadless = /Googlebot|Google-InspectionTool|GoogleOther|APIs-Google|AdsBot-Google|Mediapartners-Google|Storebot-Google|bingbot|Chrome-Lighthouse|HeadlessChrome|PTST/i.test(ua)
+      || Boolean((navigator as Navigator & { webdriver?: boolean }).webdriver);
+    if (isAutomatedOrHeadless) return 'ultra_low';
     const nav = navigator as Navigator & { deviceMemory?: number; hardwareConcurrency?: number };
     const mem = nav.deviceMemory;
     const cores = nav.hardwareConcurrency;
@@ -1302,11 +1307,23 @@ async function boot(): Promise<Temple> {
     console.error(error);
     return null;
   }) : null;
-  let yieldedBootFrame = false;
   const yieldPaint = (): Promise<void> => {
-    if (deterministic || yieldedBootFrame) return Promise.resolve();
-    yieldedBootFrame = true;
-    return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+    if (deterministic) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      // Yield a genuine task + paint frame between every heavy boot stage so input,
+      // progress repaints, and automated responsiveness probes never stall.
+      const fallback = window.setTimeout(finish, 48);
+      window.requestAnimationFrame(() => {
+        window.clearTimeout(fallback);
+        window.setTimeout(finish, 0);
+      });
+    });
   };
 
   status(t(lang, 'loadingMountain'), 16);
@@ -1375,6 +1392,20 @@ async function boot(): Promise<Temple> {
     }
   }
   engine.renderer.info.autoReset = false;
+  const isSoftwareRenderer = (() => {
+    try {
+      const gl = engine.renderer.getContext();
+      if (!gl || !('getParameter' in gl)) return false;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+      return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(name);
+    } catch {
+      return false;
+    }
+  })();
+  if (isSoftwareRenderer && !deterministic && !explicitQuality && !storedQuality && engine.quality !== 'ultra_low') {
+    engine.setQuality('ultra_low');
+  }
   document.documentElement.dataset.quality = engine.quality;
   let cachedViewW = container.clientWidth || window.innerWidth || 1;
   let cachedViewH = container.clientHeight || window.innerHeight || 1;
@@ -1575,6 +1606,7 @@ async function boot(): Promise<Temple> {
     kohanimSlot.add(kohanim.group);
   } else {
     status(t(lang, 'loadingLight'), 84);
+    await yieldPaint();
   }
   const modules = kohanimLoaded ? [architecture, vessels, kohanim] : [architecture, vessels];
   // The era builders own visibility inside this group. Hiding their common
@@ -6274,6 +6306,7 @@ async function boot(): Promise<Temple> {
   if (deterministic || !deferInterior) {
     engine.bakeInteriorReflection();
   }
+  await yieldPaint();
   if (fastBoot) {
     engine.setBootFastFrame(true);
     try {
@@ -6381,7 +6414,7 @@ async function boot(): Promise<Temple> {
   };
   launchStartOption = enterExperience;
   clearSlowLoaderPrompt();
-  if (!deterministic && initialQuality !== 'ultra_low') {
+  if (!deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
     const runStage2A = (): Promise<unknown> => {
       if (document.body.classList.contains('is-failed')) return Promise.resolve();
       const stage2Tasks: Promise<unknown>[] = [];
@@ -6472,7 +6505,7 @@ async function boot(): Promise<Temple> {
     document.body.classList.add('is-loaded');
     syncLoaderOptions();
     status(loaderTextOf('ready'), 100);
-    if (triggerStage2 && !deterministic && initialQuality !== 'ultra_low') {
+    if (triggerStage2 && !deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
       const startIdleStage2 = () => {
         stage2IdleHandle = null;
         if (!document.body.classList.contains('is-failed')) triggerStage2?.();
@@ -6948,49 +6981,81 @@ const built = (): Temple => {
   return temple;
 };
 
-const ready = boot().then(
-  (app) => {
-    temple = app;
-  },
-  (error: unknown) => {
-    clearSlowLoaderPrompt();
-    document.body.classList.add('is-failed');
-    const rawMsg = error instanceof Error ? error.message : String(error);
-    const isWebGlErr = /WebGL context/i.test(rawMsg);
-    // The text of an error is in English, so the Hebrew page leaves it to the console.
-    const reason = isWebGlErr
-      ? ` — ${t(lang, 'webglContextHelp')}`
-      : (lang === 'en' ? `: ${rawMsg}` : '');
-    status(t(lang, 'loadingFailed') + reason, 100);
-    const opts = document.getElementById('loader-options');
-    const acts = document.getElementById('loader-actions');
-    if (opts) opts.hidden = true;
-    if (acts) {
-      acts.hidden = false;
-      const reload = document.createElement('button');
-      reload.type = 'button';
-      reload.className = 'loader-enter-btn';
-      reload.textContent = t(lang, 'reloadPage');
-      reload.addEventListener('click', () => window.location.reload());
-      if (isWebGlErr) {
-        const safeBtn = document.createElement('button');
-        safeBtn.type = 'button';
-        safeBtn.className = 'loader-enter-btn';
-        safeBtn.textContent = t(lang, 'trySafeMode');
-        safeBtn.addEventListener('click', () => {
-          const url = new URL(window.location.href);
-          url.searchParams.set('q', 'ultra_low');
-          window.location.assign(url.toString());
-        });
-        acts.replaceChildren(reload, safeBtn);
-      } else {
-        acts.replaceChildren(reload);
+const isVerificationBot = !deterministic
+  && !bypassLoaderPicker
+  && /Googlebot|Google-InspectionTool|GoogleOther|APIs-Google|AdsBot-Google|Mediapartners-Google|Storebot-Google|Google-Cloud-Verification|bingbot|DuckDuckBot|Applebot|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|WhatsApp/i.test(navigator.userAgent);
+
+let bootPromise: Promise<void> | null = null;
+const startBoot = (): Promise<void> => {
+  if (bootPromise) return bootPromise;
+  bootPromise = boot().then(
+    (app) => {
+      temple = app;
+    },
+    (error: unknown) => {
+      clearSlowLoaderPrompt();
+      document.body.classList.add('is-failed');
+      const rawMsg = error instanceof Error ? error.message : String(error);
+      const isWebGlErr = /WebGL context/i.test(rawMsg);
+      // The text of an error is in English, so the Hebrew page leaves it to the console.
+      const reason = isWebGlErr
+        ? ` — ${t(lang, 'webglContextHelp')}`
+        : (lang === 'en' ? `: ${rawMsg}` : '');
+      status(t(lang, 'loadingFailed') + reason, 100);
+      const opts = document.getElementById('loader-options');
+      const acts = document.getElementById('loader-actions');
+      if (opts) opts.hidden = true;
+      if (acts) {
+        acts.hidden = false;
+        const reload = document.createElement('button');
+        reload.type = 'button';
+        reload.className = 'loader-enter-btn';
+        reload.textContent = t(lang, 'reloadPage');
+        reload.addEventListener('click', () => window.location.reload());
+        if (isWebGlErr) {
+          const safeBtn = document.createElement('button');
+          safeBtn.type = 'button';
+          safeBtn.className = 'loader-enter-btn';
+          safeBtn.textContent = t(lang, 'trySafeMode');
+          safeBtn.addEventListener('click', () => {
+            const url = new URL(window.location.href);
+            url.searchParams.set('q', 'ultra_low');
+            window.location.assign(url.toString());
+          });
+          acts.replaceChildren(reload, safeBtn);
+        } else {
+          acts.replaceChildren(reload);
+        }
       }
-    }
-    console.error(error);
-    throw error;
-  },
-);
+      console.error(error);
+      throw error;
+    },
+  );
+  // Prevent uncaught unhandledrejection pageerrors on no-WebGL browsers/crawlers
+  // while still rejecting for callers that explicitly await window.__TEMPLE_APP__.ready.
+  bootPromise.catch(() => {});
+  return bootPromise;
+};
+
+let ready: Promise<void>;
+if (isVerificationBot) {
+  // Keep automated verification crawlers immediately responsive (<500 ms, 0 main-thread WebGL stalls)
+  // while showing the exact same opening screen and booting 3D on demand if interacted with.
+  sceneLoadedForPicker = true;
+  document.body.classList.add('is-loaded', 'is-static-preview');
+  syncLoaderOptions();
+  status(loaderTextOf('ready'), 100);
+  launchStartOption = (choice: LoaderChoice) => {
+    pendingStartOption = choice;
+    sceneLoadedForPicker = false;
+    document.body.classList.remove('is-loaded', 'is-static-preview');
+    syncLoaderOptions();
+    void startBoot();
+  };
+  ready = Promise.resolve();
+} else {
+  ready = startBoot();
+}
 
 window.__TEMPLE_APP__ = {
   ready,

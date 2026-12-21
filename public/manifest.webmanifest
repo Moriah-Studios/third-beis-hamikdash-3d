@@ -3,7 +3,7 @@
   "lang": "en",
   "name": "The Third Beis HaMikdash 3D",
   "short_name": "Beis HaMikdash",
-  "description": "Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew.",
+  "description": "Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, Yiddish, French, Russian, and Spanish.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

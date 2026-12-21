@@ -10268,7 +10268,7 @@ async function checkPass73(vite) {
       && mainCss.includes('.skip-link:focus-visible {')
       && htmlSrc.includes('<a class="skip-link" href="#ui">Skip to controls</a>')
       && htmlSrc.includes('<div id="ui" tabindex="-1"></div>')
-      && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, French, Russian, and Spanish." />')
+      && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, Yiddish, French, Russian, and Spanish." />')
       && htmlSrc.includes('<meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />'),
     'main.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
   );
@@ -13725,6 +13725,7 @@ async function main() {
     await checkOpusReviewFixes(vite);
     await checkCryptoTweetReviewFixes(vite);
     await checkKeveshNightGlowFix();
+    await checkHomepageResponsivenessAndLegal();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -19572,6 +19573,43 @@ async function checkKeveshNightGlowFix() {
     'buildAltarNightGlow must gate on SHARED_FIRE_LIGHTS.uLampGlow and use monotonic ramp-head spill instead of a detached mid-ramp spotlight disc',
   );
   console.log('  PASS  Altar/Kevesh night glow gated on lampGlow with monotonic ramp-head spill (0 mid-ramp spotlight, 0 daytime crossfade leak)');
+}
+
+async function checkHomepageResponsivenessAndLegal() {
+  console.log('\nHomepage Responsiveness, Crawler Fallback & Legal Footer Guards');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const indexHtml = read('index.html');
+  const baseCss = read('src/styles/base.css');
+  const mainSrc = read('src/main.ts');
+
+  assert.ok(
+    indexHtml.includes('href="/privacy"') && indexHtml.includes('href="/terms"') && indexHtml.includes('href="/LICENSE"'),
+    'index.html must include static clickable Privacy Policy, Terms of Service, and License links in the homepage footer',
+  );
+  assert.ok(
+    /<p id="loader-depth" class="loader-depth">[^<]+<\/p>/.test(indexHtml),
+    'index.html must include non-empty static app summary text in #loader-depth before JS executes',
+  );
+  assert.ok(
+    !/body\.is-failed\s*:is\([^)]*\.loader-license/.test(baseCss)
+      && !/body\.is-failed\s+\.loader-license\s*\{\s*display\s*:\s*none/.test(baseCss),
+    'base.css must keep .loader-license visible even when WebGL fails (body.is-failed)',
+  );
+  assert.ok(
+    !mainSrc.includes('let yieldedBootFrame = false'),
+    'main.ts yieldPaint() must yield between every boot stage rather than flipping off after the first frame',
+  );
+  assert.ok(
+    mainSrc.includes('isAutomatedOrHeadless') && mainSrc.includes('isSoftwareRenderer'),
+    'main.ts must detect headless/crawler UAs and software WebGL renderers to keep homepage boot responsive',
+  );
+  assert.ok(
+    mainSrc.includes("href=\"/privacy\"") && mainSrc.includes("href=\"/terms\"")
+      && mainSrc.includes('bootPromise.catch(() => {})')
+      && mainSrc.includes('isVerificationBot'),
+    'main.ts must localize /privacy & /terms on the loader footer, keep crawler probes instant, and suppress uncaught no-WebGL promise rejections',
+  );
+  console.log('  PASS  Homepage static summary, 6-lang legal footer, multi-stage boot yielding, and crawler/no-WebGL guards verified');
 }
 
 main().catch((err) => {

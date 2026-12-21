@@ -196,7 +196,7 @@ html:lang(he) #loader .status, html:lang(yi) #loader .status { font-family: var(
   transition: width 260ms ease;
 }
 body.is-loaded .loader-progress { opacity: 0; }
-body.is-loaded .loader-depth { display: none; }
+body.is-loaded:not(.is-static-preview) .loader-depth { display: none; }
 body.is-loaded .loader-status-row {
   opacity: 0;
   height: 0;
@@ -206,9 +206,15 @@ body.is-loaded .loader-status-row {
   pointer-events: none;
 }
 body.is-failed .loader-spinner,
-body.is-failed .loader-state-badge { display: none; }
-body.is-failed .loader-progress > i { background: #e87058; box-shadow: none; }
-body.is-failed :is(.loader-depth, .loader-lang, .loader-license) { display: none; }
+body.is-failed .loader-state-badge,
+body.is-failed .loader-progress { display: none; }
+body.is-failed .loader-status-row {
+  max-width: min(560px, 100%);
+  padding: 0.75rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 182, 90, 0.28);
+  background: rgba(24, 19, 15, 0.78);
+}
 
 .loader-lang {
   position: absolute;
@@ -231,7 +237,13 @@ body.is-failed :is(.loader-depth, .loader-lang, .loader-license) { display: none
 .loader-lang-btn:hover, .loader-more-btn:hover, .loader-more-btn[aria-expanded='true'] { color: var(--parchment); }
 
 .loader-options[hidden], .loader-actions[hidden], .loader-menu[hidden] { display: none; }
-.loader-actions { margin-top: 1.4rem; }
+.loader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
 .loader-enter-btn {
   min-height: 50px;
   min-width: 17.5rem;
