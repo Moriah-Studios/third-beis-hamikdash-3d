@@ -393,8 +393,8 @@ function collectDomAndPerformanceAssets(baseHref: string): string[] {
       for (const entry of entries) {
         const resolved = toSameOriginUrl(entry.name, baseHref);
         if (!resolved) continue;
-        // Include bundled JS/CSS/font/texture/model/data chunks already requested during this session.
-        if (/\.(?:js|mjs|css|woff2?|webp|ktx2|png|svg|glb|bin|webmanifest)(?:\?|$)/i.test(resolved)) {
+        // Include bundled JS/CSS/font/texture/audio/model/data chunks already requested during this session.
+        if (/\.(?:js|mjs|css|woff2?|webp|ktx2|png|svg|mp3|glb|json|bin|webmanifest)(?:\?|$)/i.test(resolved)) {
           urls.push(resolved);
         }
       }
@@ -406,34 +406,52 @@ function collectDomAndPerformanceAssets(baseHref: string): string[] {
   return urls;
 }
 
+function isCompactOfflineClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+      || window.innerWidth <= 820;
+  } catch {
+    return false;
+  }
+}
+
 async function fetchManifestData(
   manifestUrl: string,
   baseHref: string,
   signal?: AbortSignal,
-): Promise<{ version: string | null; urls: string[]; loaded: boolean }> {
+): Promise<{ version: string | null; urls: string[]; loaded: boolean; hasManifestTextures: boolean }> {
   const resolvedManifest = toSameOriginUrl(manifestUrl, baseHref);
-  if (!resolvedManifest) return { version: null, urls: [], loaded: false };
+  if (!resolvedManifest) return { version: null, urls: [], loaded: false, hasManifestTextures: false };
   try {
     const res = await fetch(resolvedManifest, { signal, credentials: 'same-origin', cache: 'no-cache' });
-    if (!res.ok) return { version: null, urls: [], loaded: false };
+    if (!res.ok) return { version: null, urls: [], loaded: false, hasManifestTextures: false };
     const data = (await res.json()) as unknown;
-    const version = data && typeof data === 'object' && typeof (data as { version?: unknown }).version === 'string'
-      ? (data as { version: string }).version
-      : null;
+    const obj = data && typeof data === 'object' ? (data as { version?: unknown; assets?: unknown; desktopAssets?: unknown; mobileAssets?: unknown }) : null;
+    const version = obj && typeof obj.version === 'string' ? obj.version : null;
+    const preferMobile = isCompactOfflineClient();
     const list = Array.isArray(data)
       ? data
-      : data && typeof data === 'object' && Array.isArray((data as { assets?: unknown }).assets)
-        ? (data as { assets: unknown[] }).assets
-        : [];
+      : preferMobile && obj && Array.isArray(obj.mobileAssets)
+        ? obj.mobileAssets
+        : obj && Array.isArray(obj.desktopAssets)
+          ? obj.desktopAssets
+          : obj && Array.isArray(obj.assets)
+            ? obj.assets
+            : [];
     const out: string[] = [];
+    let hasManifestTextures = false;
     for (const item of list) {
       if (typeof item !== 'string') continue;
       const u = toSameOriginUrl(item, baseHref);
-      if (u) out.push(u);
+      if (u) {
+        out.push(u);
+        if (item.includes('textures/')) hasManifestTextures = true;
+      }
     }
-    return { version, urls: out, loaded: true };
+    return { version, urls: out, loaded: true, hasManifestTextures };
   } catch {
-    return { version: null, urls: [], loaded: false };
+    return { version: null, urls: [], loaded: false, hasManifestTextures: false };
   }
 }
 
@@ -481,35 +499,39 @@ async function discoverClassroomAssetsWithMeta(
     add(fontUrl);
   }
 
-  // 4. Core icons, textures, and optional Modern Jerusalem data pack
-  for (const rel of CORE_ICON_ASSETS) add(rel);
-
+  // 4. Tier-matched build manifest (audio, GLB models, lazy chunks, and mobile/desktop textures)
   const includeModern = options.includeModernJerusalem !== false;
-  for (const rel of CORE_TEXTURE_ASSETS) {
-    if (!includeModern && (rel.includes('jerusalem-aerial-') || rel.includes('har-habayis-today-aerial'))) {
+  const manifestUrl = options.manifestUrl ?? DEFAULT_OFFLINE_MANIFEST_URL;
+  const manifest = manifestUrl
+    ? await fetchManifestData(manifestUrl, baseHref, options.signal)
+    : { version: null, urls: [], loaded: false, hasManifestTextures: false };
+  manifestVersion = manifest.version;
+  for (const url of manifest.urls) {
+    if (!includeModern && (url.includes('jerusalem-aerial-') || url.includes('har-habayis-today-aerial') || url.includes('jerusalem-3d-buildings.bin'))) {
       continue;
     }
-    add(rel);
+    add(url);
+  }
+
+  // 5. Core icons, textures (skip duplicate full-res textures when manifest already supplied tier-matched ones), and optional Modern Jerusalem data pack
+  for (const rel of CORE_ICON_ASSETS) add(rel);
+
+  if (!manifest.hasManifestTextures) {
+    for (const rel of CORE_TEXTURE_ASSETS) {
+      if (!includeModern && (rel.includes('jerusalem-aerial-') || rel.includes('har-habayis-today-aerial'))) {
+        continue;
+      }
+      add(rel);
+    }
   }
 
   if (includeModern) {
     for (const rel of CORE_DATA_ASSETS) add(rel);
   }
 
-  // 5. Caller-provided extras & build-time offline manifest (falls back cleanly in dev mode).
+  // 6. Caller-provided extras
   if (options.extraUrls) {
     for (const extra of options.extraUrls) add(extra);
-  }
-  const manifestUrl = options.manifestUrl ?? DEFAULT_OFFLINE_MANIFEST_URL;
-  if (manifestUrl) {
-    const manifestData = await fetchManifestData(manifestUrl, baseHref, options.signal);
-    manifestVersion = manifestData.version;
-    for (const url of manifestData.urls) {
-      if (!includeModern && (url.includes('jerusalem-aerial-') || url.includes('har-habayis-today-aerial') || url.includes('jerusalem-3d-buildings.bin'))) {
-        continue;
-      }
-      add(url);
-    }
   }
 
   return { urls: ordered, manifestVersion };
@@ -555,6 +577,7 @@ const ASSET_CONTENT_TYPES: Readonly<Record<string, RegExp>> = {
   svg: /^image\/svg\+xml$/,
   mp3: /^audio\/mpeg$/,
   glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
+  json: /^application\/json$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };

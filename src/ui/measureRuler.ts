@@ -15,7 +15,7 @@ import type { Lang } from '../data/i18n';
 import { escapeHtml, t } from './sourcesView';
 
 /** A press that moves further than this, in CSS pixels, is a drag and not a click. */
-const CLICK_SLOP = 6;
+const CLICK_SLOP = { mouse: 6, touch: 10 } as const;
 const GOLD = 0xd4af37;
 const MAIN_FILL = 0xffd24a;
 const LEG_HORIZONTAL = 0xf59e0b;
@@ -177,7 +177,7 @@ export class MeasureRuler {
     options.scene.add(this.group);
 
     this.element.className = 'measure-pill hud-panel';
-    this.element.hidden = true;
+    this.element.hidden = this.element.inert = true;
     this.element.setAttribute('role', 'status');
     this.element.setAttribute('aria-live', 'polite');
     this.element.addEventListener('click', (event) => {
@@ -195,20 +195,32 @@ export class MeasureRuler {
     }, { signal });
     canvas.addEventListener('pointermove', (event) => {
       const { press } = this;
-      if (press && event.pointerId === press.id && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= CLICK_SLOP) press.moved = true;
+      const slop = event.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.mouse;
+      if (press && event.pointerId === press.id && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= slop) press.moved = true;
     }, { signal });
     canvas.addEventListener('pointerup', (event) => {
       const { press } = this;
       this.press = null;
       if (!this.on || !press || event.pointerId !== press.id) return;
+      const slop = event.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.mouse;
       // The travel is checked again at release, so a drag that ended where it began is still a drag.
-      if (press.moved || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= CLICK_SLOP) return;
+      if (press.moved || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= slop) return;
       this.place(event.clientX, event.clientY);
     }, { signal });
     canvas.addEventListener('pointercancel', () => (this.press = null), { signal });
-    // Capture phase, so the keys of the film and the drawer never see the Escape that leaves the ruler.
+    // Capture phase, so the keys of the film never see the Escape that leaves the ruler,
+    // while yielding to any open dialog, drawer, menu, or takeover mode.
     window.addEventListener('keydown', (event) => {
-      if (!this.on || event.key !== 'Escape') return;
+      if (!this.on || event.defaultPrevented || event.key !== 'Escape') return;
+      if (
+        document.body.classList.contains('has-search')
+        || document.body.classList.contains('has-inline-review')
+        || document.body.classList.contains('story-active')
+        || document.body.classList.contains('pt-active')
+        || document.body.classList.contains('keilim-studio-active')
+        || document.querySelector('.hud.has-drawer, .hud.has-era-menu')
+        || document.querySelector('[role="dialog"][aria-modal="true"]:not([hidden]):not([inert])')
+      ) return;
       event.preventDefault();
       event.stopPropagation();
       this.setActive(false);
@@ -231,7 +243,7 @@ export class MeasureRuler {
       canvas.style.cursor = this.previousCursor;
       this.clear();
     }
-    this.element.hidden = !on;
+    this.element.hidden = this.element.inert = !on;
     this.shown = '';
     this.render();
     this.options.onActive(on);

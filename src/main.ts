@@ -143,7 +143,7 @@ import {
 } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
-import type { AudioBusName, AudioEngine, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
+import type { AudioBusName, AudioEngine, AudioMixerState, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
 import type { GpuAdapterReport } from './engine/gpuBackend';
 import type { VRController, VRSourceCard } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
@@ -394,9 +394,21 @@ function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): voi
   document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
   const title = document.querySelector<HTMLElement>('#loader h1');
   if (title) {
-    // The line above it already has the name in Hebrew.
-    title.hidden = lang === 'he';
+    // The line above it already has the name in Hebrew; keep one active h1 for assistive tech.
+    title.classList.toggle('sr-only', lang === 'he');
     title.textContent = t(lang, 'title');
+  }
+  const skipLink = document.querySelector<HTMLAnchorElement>('.skip-link');
+  if (skipLink) {
+    const skipLabels: Readonly<Record<Lang, string>> = {
+      en: 'Skip to controls',
+      he: 'דילוג אל כפתורי השליטה',
+      yi: 'אַריבערשפּרינגען צו די קנעפּלעך',
+      fr: 'Aller aux commandes',
+      ru: 'Перейти к управлению',
+      es: 'Ir a los controles',
+    };
+    skipLink.textContent = skipLabels[lang];
   }
 }
 labelPage();
@@ -487,10 +499,7 @@ type LoaderMenuId = 'play' | 'more';
 /** These load an activity that takes the screen. */
 const LOADER_ACTIVITIES: ReadonlySet<LoaderChoice> = new Set(['featured_story', 'oleh_regel', 'kohen_payis', 'keilim_studio']);
 
-interface LoaderText {
-  readonly en: string;
-  readonly he: string;
-}
+type LoaderText = Readonly<Record<Lang, string>>;
 interface LoaderItem {
   readonly title: LoaderText;
   readonly sub: LoaderText;
@@ -502,67 +511,248 @@ interface LoaderMenu {
 
 const LOADER_OPTIONS: Readonly<Record<Exclude<LoaderOptionId, 'featured_story'>, LoaderItem>> = {
   live: {
-    title: { en: 'Happening Right Now', he: 'עכשיו בבית המקדש' },
-    sub: { en: 'The Avodah of this very hour', he: 'העבודה של השעה הזו ממש' },
+    title: {
+      en: 'Happening Right Now',
+      he: 'עכשיו בבית המקדש',
+      yi: 'איצט אין בית המקדש',
+      fr: 'En ce moment au Temple',
+      ru: 'Прямо сейчас в Храме',
+      es: 'Ocurriendo ahora mismo',
+    },
+    sub: {
+      en: 'The Avodah of this very hour',
+      he: 'העבודה של השעה הזו ממש',
+      yi: 'די עבודה פון דער שעה ממש',
+      fr: 'L’Avodah de cette heure précise',
+      ru: 'Служба этого самого часа',
+      es: 'La Avodah de esta misma hora',
+    },
   },
   oleh_regel: {
-    title: { en: 'Oleh Regel on Pesach', he: 'עולה רגל בפסח' },
-    sub: { en: 'Bring your Korban Pesach to the Azarah', he: 'הבאת קרבן הפסח אל העזרה' },
+    title: {
+      en: 'Oleh Regel on Pesach',
+      he: 'עולה רגל בפסח',
+      yi: 'עולה רגל אום פסח',
+      fr: 'Pèlerin à Pessa’h',
+      ru: 'Паломник на Песах',
+      es: 'Peregrino en Pésaj',
+    },
+    sub: {
+      en: 'Bring your Korban Pesach to the Azarah',
+      he: 'הבאת קרבן הפסח אל העזרה',
+      yi: 'ברענגט אייער קרבן פסח אין עזרה',
+      fr: 'Apportez votre Korban Pessa’h à l’Azarah',
+      ru: 'Принесите Корбан Песах в Азару',
+      es: 'Traiga su Korbán Pésaj a la Azará',
+    },
   },
   kohen_payis: {
-    title: { en: 'Kohen on Watch', he: 'כהן במשמר' },
-    sub: { en: 'Win the morning Payis and offer the Ketores', he: 'זכייה בפיס השחרי והקטרת הקטורת' },
+    title: {
+      en: 'Kohen on Watch',
+      he: 'כהן במשמר',
+      yi: 'כהן אויף דער משמר',
+      fr: 'Kohen de garde',
+      ru: 'Коэн на страже',
+      es: 'Kohén de guardia',
+    },
+    sub: {
+      en: 'Win the morning Payis and offer the Ketores',
+      he: 'זכייה בפיס השחרי והקטרת הקטורת',
+      yi: 'געווינט דעם פרימאָרגן פיס און מקטיר זיין די קטורת',
+      fr: 'Remportez le Payis du matin et offrez le Ketores',
+      ru: 'Выиграйте утренний Пайс и воскурите Кеторес',
+      es: 'Gane el Payis matutino y ofrezca el Ketores',
+    },
   },
   keilim_studio: {
-    title: { en: 'Keilim 3D Studio', he: 'סטודיו כלי המקדש' },
-    sub: { en: 'Open up the sacred vessels', he: 'כלי הקודש מקרוב, מבחוץ ומבפנים' },
+    title: {
+      en: 'Keilim 3D Studio',
+      he: 'סטודיו כלי המקדש',
+      yi: 'סטודיאָ פון כלי המקדש',
+      fr: 'Studio 3D des Keilim',
+      ru: '3D-студия сосудов Храма',
+      es: 'Estudio 3D de los Keilim',
+    },
+    sub: {
+      en: 'Open up the sacred vessels',
+      he: 'כלי הקודש מקרוב, מבחוץ ומבפנים',
+      yi: 'די הייליגע כלים פון נאָנט, אינעווייניג און דרויסן',
+      fr: 'Explorez les ustensiles sacrés en détail',
+      ru: 'Изучите священные сосуды изнутри',
+      es: 'Abra y explore los vasos sagrados',
+    },
   },
   existing_platform: {
-    title: { en: 'Built on Today’s Platform', he: 'על הר הבית הקיים היום' },
-    sub: { en: 'Above the Kotel as it stands now', he: 'מעל הכותל המערבי כפי שהוא היום' },
+    title: {
+      en: 'Built on Today’s Platform',
+      he: 'על הר הבית הקיים היום',
+      yi: 'אויפן היינטיגן הר הבית',
+      fr: 'Sur l’esplanade actuelle',
+      ru: 'На сегодняшней платформе',
+      es: 'Sobre la plataforma actual',
+    },
+    sub: {
+      en: 'Above the Kotel as it stands now',
+      he: 'מעל הכותל המערבי כפי שהוא היום',
+      yi: 'העכער דעם כותל המערבי ווי ער שטייט היינט',
+      fr: 'Au-dessus du Kotel tel qu’il se dresse aujourd’hui',
+      ru: 'Над Стеной Плача в её нынешнем виде',
+      es: 'Sobre el Kótel tal como se alza hoy',
+    },
   },
   pilgrims_ascent: {
-    title: { en: 'Pilgrim’s Ascent', he: 'עליית עולה הרגל' },
-    sub: { en: 'Climb from the valley at eye level', he: 'עלייה מן הגיא בגובה העין' },
+    title: {
+      en: 'Pilgrim’s Ascent',
+      he: 'עליית עולה הרגל',
+      yi: 'אויפגאַנג פונעם עולה רגל',
+      fr: 'Ascension du pèlerin',
+      ru: 'Восхождение паломника',
+      es: 'Ascenso del peregrino',
+    },
+    sub: {
+      en: 'Climb from the valley at eye level',
+      he: 'עלייה מן הגיא בגובה העין',
+      yi: 'אַרויפגיין פונעם טאָל אין אויגן־הייך',
+      fr: 'Montez depuis la vallée à hauteur des yeux',
+      ru: 'Поднимитесь из долины на уровне глаз',
+      es: 'Suba desde el valle a la altura de los ojos',
+    },
   },
   explore: {
-    title: { en: 'Free Explore', he: 'סיור חופשי' },
-    sub: { en: 'Walk all six eras at your own pace', he: 'הליכה בכל שש התקופות בקצב שלך' },
+    title: {
+      en: 'Free Explore',
+      he: 'סיור חופשי',
+      yi: 'פרייער באַזוך',
+      fr: 'Exploration libre',
+      ru: 'Свободный осмотр',
+      es: 'Exploración libre',
+    },
+    sub: {
+      en: 'Walk all six eras at your own pace',
+      he: 'הליכה בכל שש התקופות בקצב שלך',
+      yi: 'גייט דורך אַלע זעקס תקופות לויט אייער קצב',
+      fr: 'Parcourez les six époques à votre rythme',
+      ru: 'Пройдите все шесть эпох в своём темпе',
+      es: 'Recorra las seis épocas a su propio ritmo',
+    },
   },
 };
 
 const LOADER_MENUS: Readonly<Record<LoaderMenuId, LoaderMenu>> = {
   play: {
-    title: { en: 'Interactive Play', he: 'מסלולי חוויה' },
-    sub: { en: 'Step into a role', he: 'להיכנס לתפקיד ולהשתתף' },
+    title: {
+      en: 'Interactive Play',
+      he: 'מסלולי חוויה',
+      yi: 'אינטעראַקטיווע וועגן',
+      fr: 'Parcours interactifs',
+      ru: 'Интерактивные сценарии',
+      es: 'Recorridos interactivos',
+    },
+    sub: {
+      en: 'Step into a role',
+      he: 'להיכנס לתפקיד ולהשתתף',
+      yi: 'טרעט אַריין אין אַ ראלע',
+      fr: 'Entrez dans un rôle',
+      ru: 'Войдите в роль',
+      es: 'Asuma un papel',
+    },
   },
   more: {
-    title: { en: 'Explore a Mode', he: 'בחירת מצב התחלה' },
+    title: {
+      en: 'Explore a Mode',
+      he: 'בחירת מצב התחלה',
+      yi: 'אויסקלייבן אַן אָנהייב־מאָדע',
+      fr: 'Choisir un mode',
+      ru: 'Выбрать режим',
+      es: 'Elegir un modo',
+    },
   },
 };
 
 /** What there is to explore, in two groups so that a narrow screen breaks the line between them. */
 const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
   [
-    { en: `${TEMPLE_ERAS.length} Eras`, he: `${TEMPLE_ERAS.length} תקופות` },
-    { en: `${STORY_MENU.length} Animated Stories`, he: `${STORY_MENU.length} סיפורים מונפשים` },
-    { en: 'Live Avodah', he: 'העבודה בזמן אמת' },
+    {
+      en: `${TEMPLE_ERAS.length} Eras`,
+      he: `${TEMPLE_ERAS.length} תקופות`,
+      yi: `${TEMPLE_ERAS.length} תקופות`,
+      fr: `${TEMPLE_ERAS.length} époques`,
+      ru: `${TEMPLE_ERAS.length} эпох`,
+      es: `${TEMPLE_ERAS.length} épocas`,
+    },
+    {
+      en: `${STORY_MENU.length} Animated Stories`,
+      he: `${STORY_MENU.length} סיפורים מונפשים`,
+      yi: `${STORY_MENU.length} אַנימירטע סיפורים`,
+      fr: `${STORY_MENU.length} récits animés`,
+      ru: `${STORY_MENU.length} анимированных историй`,
+      es: `${STORY_MENU.length} relatos animados`,
+    },
+    {
+      en: 'Live Avodah',
+      he: 'העבודה בזמן אמת',
+      yi: 'עבודה אין דער איצטיגער שעה',
+      fr: 'Avodah en direct',
+      ru: 'Служба в реальном времени',
+      es: 'Avodah en vivo',
+    },
   ],
   [
-    { en: 'Keilim 3D Studio', he: 'סטודיו כלי המקדש' },
+    {
+      en: 'Keilim 3D Studio',
+      he: 'סטודיו כלי המקדש',
+      yi: 'סטודיאָ פון כלי המקדש',
+      fr: 'Studio 3D des Keilim',
+      ru: '3D-студия сосудов',
+      es: 'Estudio 3D de Keilim',
+    },
     // Each control is one detail on which the opinions differ.
-    { en: `${SHITTAH_CONTROLS.length} Halachic Debates`, he: `${SHITTAH_CONTROLS.length} מחלוקות בהלכה` },
+    {
+      en: `${SHITTAH_CONTROLS.length} Halachic Debates`,
+      he: `${SHITTAH_CONTROLS.length} מחלוקות בהלכה`,
+      yi: `${SHITTAH_CONTROLS.length} הלכה־מחלוקות`,
+      fr: `${SHITTAH_CONTROLS.length} débats halachiques`,
+      ru: `${SHITTAH_CONTROLS.length} галахических споров`,
+      es: `${SHITTAH_CONTROLS.length} debates halájicos`,
+    },
   ],
 ];
 
-const LOADER_TEXT = {
+const LOADER_TEXT: Readonly<Record<'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon', { readonly en: string; readonly he: string }>> = {
   loadingBadge: { en: 'Loading…', he: 'טוען…' },
   loadingEnter: { en: 'Loading the Beis HaMikdash…', he: 'טוען את בית המקדש…' },
   enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
   ready: { en: 'Ready when you are', he: 'הכול מוכן' },
   chosen: { en: 'Selected — launching as soon as ready…', he: 'נבחר — ייפתח מיד עם סיום הטעינה…' },
   opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
-} as const satisfies Record<string, LoaderText>;
+};
+
+const WEBGPU_FALLBACK_MSG: Readonly<Record<Lang, string>> = {
+  en: 'WebGPU is unavailable on this browser — switched back to WebGL2.',
+  he: 'מצב זה אינו זמין בדפדפן זה — חזרנו למצב הרגיל.',
+  yi: 'דער הויכער מאָדע איז ניט פאַראַן אין דעם בלעטערער — מיר האָבן זיך צוריקגעקערט צום נאָרמאַלן מאָדע.',
+  fr: 'WebGPU n’est pas disponible sur ce navigateur — retour à WebGL2.',
+  ru: 'WebGPU недоступен в этом браузере — выполнено переключение на WebGL2.',
+  es: 'WebGPU no está disponible en este navegador — se volvió a WebGL2.',
+};
+
+const WEBGL_LOST_TEXT: Readonly<Record<Lang, { title: string; reload: string; ultraLow: string }>> = {
+  en: { title: 'Graphics context lost — the 3D view stopped responding.', reload: 'Reload Page', ultraLow: 'Retry in Ultra-Low Mode' },
+  he: { title: 'התצוגה הגרפית הופסקה — התלת־ממד אינו מגיב.', reload: 'טעינה מחדש', ultraLow: 'ניסיון מחדש במצב קל במיוחד' },
+  yi: { title: 'די גראַפיק איז אָפּגעשטעלט געוואָרן — די דריי־דימענסיע זעאונג ענטפערט ניט.', reload: 'לאָדן נאָכאַמאָל', ultraLow: 'פּרובירן אין גאָר־לייכטן מאָדע' },
+  fr: { title: 'Contexte graphique perdu — la vue 3D ne répond plus.', reload: 'Recharger', ultraLow: 'Réessayer en mode ultra-léger' },
+  ru: { title: 'Графический контекст потерян — 3D-вид перестал отвечать.', reload: 'Перезагрузить', ultraLow: 'Повторить в сверхлёгком режиме' },
+  es: { title: 'Se perdió el contexto gráfico — la vista 3D dejó de responder.', reload: 'Recargar', ultraLow: 'Reintentar en modo ultrabajo' },
+};
+
+const WEBGL_HW_HINT: Readonly<Record<Lang, string>> = {
+  en: 'Tip: enable hardware acceleration in browser settings, or try Ultra-Low Mode below.',
+  he: 'עצה: הפעילו האצת חומרה בהגדרות הדפדפן, או נסו את המצב הקל במיוחד למטה.',
+  yi: 'עצה: צינדט אָן האַרדווער־באַשנעלערונג אין די בלעטערער־איינשטעלונגען, אָדער פּרובירט דעם גאָר־לייכטן מאָדע אונטן.',
+  fr: 'Astuce : activez l’accélération matérielle dans les paramètres du navigateur ou essayez le mode ultra-léger ci-dessous.',
+  ru: 'Совет: включите аппаратное ускорение в настройках браузера или попробуйте сверхлёгкий режим ниже.',
+  es: 'Consejo: active la aceleración por hardware en los ajustes del navegador o pruebe el modo ultrabajo.',
+};
 
 const loaderTextOf = (
   key: 'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon',
@@ -637,8 +827,8 @@ function renderLoaderOptions(): void {
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
     <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
-      <span class="loader-opt-title">${LOADER_OPTIONS[id].title[eff]}</span>
-      <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[eff]}</span>
+      <span class="loader-opt-title">${LOADER_OPTIONS[id].title[lang]}</span>
+      <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[lang]}</span>
     </button>`;
   const featuredBtn = loaderFeaturedPromo ? `
     <button type="button" class="loader-featured-btn" data-loader-opt="featured_story" data-timing="${loaderFeaturedPromo.timing}" aria-pressed="false">
@@ -654,19 +844,19 @@ function renderLoaderOptions(): void {
   const depthEl = document.getElementById('loader-depth');
   if (depthEl) {
     depthEl.innerHTML = LOADER_DEPTH
-      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[eff]}</span>`).join('<i> · </i>')}</span>`)
+      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
       .join('<i class="loader-depth-break"> · </i>');
   }
   actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${loaderTextOf('enter')}</span></button>`;
   // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
   box.innerHTML = `
-    <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[eff]}${chevron}</button>
-    <div id="loader-menu-more" class="loader-menu loader-menu-grid" role="group" aria-label="${LOADER_MENUS.more.title[eff]}" hidden>
+    <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[lang]}${chevron}</button>
+    <div id="loader-menu-more" class="loader-menu loader-menu-grid" role="group" aria-label="${LOADER_MENUS.more.title[lang]}" hidden>
       ${featuredBtn}
       ${option('live')}
       ${option('keilim_studio')}
       <div class="loader-play-group" role="group" aria-labelledby="loader-play-label">
-        <p id="loader-play-label" class="loader-play-label">${play.title[eff]}</p>
+        <p id="loader-play-label" class="loader-play-label">${play.title[lang]}</p>
         <div class="loader-play-row">${option('oleh_regel')}${option('kohen_payis')}</div>
       </div>
       ${option('existing_platform')}${option('pilgrims_ascent')}${option('explore')}
@@ -706,7 +896,7 @@ function syncLoaderOptions(): void {
       continue;
     }
     const sub = button.querySelector('.loader-opt-sub');
-    if (sub) sub.textContent = chosen ? loaderTextOf('opensSoon') : LOADER_OPTIONS[id].sub[eff];
+    if (sub) sub.textContent = chosen ? loaderTextOf('opensSoon') : LOADER_OPTIONS[id].sub[lang];
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-menu]')) {
     const open = openLoaderMenu === button.dataset.loaderMenu;
@@ -1170,6 +1360,9 @@ async function boot(): Promise<Temple> {
   const container = document.getElementById('app');
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
+  const loaderEl = document.getElementById('loader');
+  ui.inert = !bypassLoaderPicker;
+  if (loaderEl) loaderEl.inert = bypassLoaderPicker;
 
   const explicitQuality = QUALITY_PRESETS.find((name) => name === (params.get('quality') ?? params.get('q')));
   const storedQuality = readStoredQuality();
@@ -1346,6 +1539,9 @@ async function boot(): Promise<Temple> {
     } catch (error) {
       webgpuFallbackReason = error instanceof Error ? error.message : String(error);
     }
+  }
+  if (webgpuRequested && webgpuFallbackReason) {
+    try { window.localStorage.removeItem('mikdash-renderer'); } catch { /* ignore */ }
   }
   const createEngine = (gpu: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null, reason: string | null) =>
     new TempleEngine({
@@ -1680,6 +1876,37 @@ async function boot(): Promise<Temple> {
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
   let audioEngine: AudioEngine | undefined;
+  const MIXER_STORAGE_KEY = 'beis-hamikdash:audio-mixer:v1';
+  const loadMixerPreview = (): AudioMixerState => {
+    const base: AudioMixerState = { enabled: false, master: 0.78, ambient: 0.85, music: 0.82, sfx: 0.9, ui: 0.65, hrtf: false };
+    try {
+      const raw = window.localStorage.getItem(MIXER_STORAGE_KEY);
+      if (!raw) return base;
+      const p = JSON.parse(raw) as Record<string, unknown>;
+      const num = (k: 'master' | 'ambient' | 'music' | 'sfx' | 'ui') =>
+        typeof p[k] === 'number' && Number.isFinite(p[k]) ? Math.max(0, Math.min(1, p[k] as number)) : base[k];
+      return {
+        enabled: false,
+        master: num('master'),
+        ambient: num('ambient'),
+        music: num('music'),
+        sfx: num('sfx'),
+        ui: num('ui'),
+        hrtf: typeof p.hrtf === 'boolean' ? p.hrtf : base.hrtf,
+      };
+    } catch {
+      return base;
+    }
+  };
+  let mixerPreview: AudioMixerState = loadMixerPreview();
+  const persistMixerPreview = (next: AudioMixerState): void => {
+    mixerPreview = next;
+    try {
+      window.localStorage.setItem(MIXER_STORAGE_KEY, JSON.stringify({
+        master: next.master, ambient: next.ambient, music: next.music, sfx: next.sfx, ui: next.ui, hrtf: next.hrtf,
+      }));
+    } catch { /* ignore storage restrictions */ }
+  };
   let audioInitTask: Promise<AudioEngine | null> | undefined;
   let userMutedAudio = false;
   let lastFootY = NaN;
@@ -1760,7 +1987,7 @@ async function boot(): Promise<Temple> {
     playthroughCtrl?.syncSound(eng.enabled);
     storyTheater?.syncSound(eng.enabled);
     if (started && eng.enabled === prevEnabled) hud.sync();
-    return eng.enabled;
+    return eng.enabled && !eng.autoplayBlocked;
   };
 
   const footstepSurfaceAt = (feetAmos: readonly [number, number, number], inTunnel: boolean): FootstepSurface => {
@@ -2405,6 +2632,7 @@ async function boot(): Promise<Temple> {
 
   // Lazy-loaded Sanctuary Cutaway (roof-off Heichal/Devir, glowing Amah Traksin Z-path & architectural schematics).
   let cutawayPrevCam: { pos: Vec3; target: Vec3; fov: number } | null = null;
+  let closeCompetingStartOverlays: (except: 'cutaway' | 'person' | 'compare' | 'kedushah') => void = () => {};
   let storyReturnFocus: HTMLElement | null = null;
   let storyToken = 0;
   let studioReturnFocus: HTMLElement | null = null;
@@ -2490,7 +2718,11 @@ async function boot(): Promise<Temple> {
     engine.visibility.setCutaway(on);
     film.setCutaway(on);
     classroom?.setCutawayActive(on);
-    if (on) hud.closeOverlays();
+    if (on) {
+      closeCompetingStartOverlays('cutaway');
+      hud.closeOverlays();
+    }
+    document.body.classList.toggle('has-cutaway', on);
     audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');
     syncCutaway(on);
   };
@@ -3335,6 +3567,9 @@ async function boot(): Promise<Temple> {
                 openSource(sourceId) {
                   hud.openSource(sourceId);
                 },
+                onNoVoice(msg) {
+                  hud.toast(msg, 5500);
+                },
                 playStoryCue(cue, sceneId) {
                   activeStoryCue = { cue, sceneId };
                   if (audioEngine?.enabled && !userMutedAudio) {
@@ -3382,6 +3617,7 @@ async function boot(): Promise<Temple> {
                     earlier?.syncAvodahVisibility();
                   }
                   leaveSequence();
+                  contextPins?.setSuppressed(hud.mode !== 'full');
                   hud.sync();
                   const back = storyReturnFocus;
                   storyReturnFocus = null;
@@ -3415,6 +3651,7 @@ async function boot(): Promise<Temple> {
         engine.renderer.info.reset();
         engine.render();
       }
+      contextPins?.setSuppressed(true);
       const soundReady = Boolean(audioEngine?.enabled) && !userMutedAudio;
       storyTheater.start(id, soundReady);
       storyTheater.syncSound(soundReady);
@@ -3608,6 +3845,7 @@ async function boot(): Promise<Temple> {
                   film.setWalkPerspective('first_person');
                   film.setWalking(false);
                   leaveSequence();
+                  contextPins?.setSuppressed(hud.mode !== 'full');
                   hud.sync();
                 },
               }, lang);
@@ -3623,12 +3861,14 @@ async function boot(): Promise<Temple> {
       if (eraTask) await eraTask;
       if (token !== playthroughToken || !playthroughCtrl) return;
       flushEraFrame();
+      contextPins?.setSuppressed(true);
       playthroughCtrl.start(id, eraOverride);
       playthroughCtrl.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);
       if (vr?.isPresenting) vr.openPanel('activity');
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
+      hud.notify('studyFailed');
     }).finally(() => pending.delete(task));
     pending.add(task);
   };
@@ -4169,6 +4409,23 @@ async function boot(): Promise<Temple> {
           onOpenSource(sourceId) {
             hud.openSource(sourceId);
           },
+          async onExportGlb(kliId) {
+            try {
+              const pivot = keilimStage?.group.getObjectByName('KeilimStudioPivot') ?? keilimStage?.group;
+              if (!pivot) throw new Error('Keilim stage unavailable');
+              const buf = await exportModel([pivot]);
+              const url = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = `${kliId}.glb`;
+              link.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+              hud.toast(t(lang, 'exported', (buf.byteLength / 1048576).toFixed(1)).replace('third-beis-hamikdash', kliId), 5000);
+            } catch (error) {
+              console.error('Keilim GLB export failed:', error);
+              hud.toast(t(lang, 'exportFailed'), 6000);
+            }
+          },
           onClose() {
             closeKeilimStudio();
           },
@@ -4201,6 +4458,7 @@ async function boot(): Promise<Temple> {
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
+      hud.notify('studyFailed');
     }).finally(() => pending.delete(task));
     pending.add(task);
   };
@@ -4212,6 +4470,7 @@ async function boot(): Promise<Temple> {
         if (schedule) goLive();
       }).catch((error: unknown) => {
         console.error(error);
+        hud.notify('eventFailed');
       }).finally(() => pending.delete(task));
       pending.add(task);
       return;
@@ -4419,8 +4678,12 @@ async function boot(): Promise<Temple> {
         onClose() {
           followPersonKey = null;
           personHaloMesh.visible = false;
+          document.body.classList.remove('has-person-card');
         },
         onSelectCallout(pk, sourceId) { void openPersonCard(pk, sourceId); },
+        onNoVoice(msg) { hud.toast(msg, 5500); },
+        getOverheardVoices: () => overheardVoices,
+        onToggleOverheardVoices() { setOverheardVoices(!overheardVoices); hud.sync(); },
         onSpeakingChange(speaking) {
           audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
           audioEngine?.setDuck('music', speaking ? 0.18 : 1);
@@ -4445,6 +4708,8 @@ async function boot(): Promise<Temple> {
       : livingPersonasMod.resolvePersonaForKey(personKey, fallbackSourceId);
     const phaseKey = personKey.startsWith('kohen:') ? resolveKohenPhaseKey(personKey) : (state?.phaseKey ?? 'default');
     guidedTour?.pause();
+    closeCompetingStartOverlays('person');
+    document.body.classList.add('has-person-card');
     film.pause();
     playSequence(false);
     personCardCtrl.show(personKey, persona, phaseKey, followPersonKey === personKey);
@@ -4561,7 +4826,7 @@ async function boot(): Promise<Temple> {
     guidedTour?.setLanguage(next);
     ruler?.setLanguage(next);
     classroom?.setLanguage(next);
-    lens?.setLanguage(baseLang(next));
+    lens?.setLanguage(next);
     subterraneanXray?.setLanguage(next);
     certaintyLens?.setLanguage(next);
     sightlinesOverlay?.setLanguage(next);
@@ -4601,12 +4866,20 @@ async function boot(): Promise<Temple> {
           scaleRef?.setLanguage(next);
           cutaway?.setLanguage(next);
           keilimUi?.setLanguage(next);
+          lens?.setLanguage(next);
+          subterraneanXray?.setLanguage(next);
           certaintyLens?.setLanguage(next);
+          sightlinesOverlay?.setLanguage(next);
+          eraGhostOverlay?.setLanguage(next);
           contextPins?.setLanguage(next);
+          walkthrough?.setLanguage(next);
+          ruler?.setLanguage(next);
           passportModal?.setLanguage(next);
           shiurStudio?.setLanguage(next);
+          personCardCtrl?.setLanguage(next);
           classroom?.setLanguage(next);
           palette?.setLang(next);
+          inlineReviewer?.setLanguage(next);
           compareBar?.setLang(next);
         }
       }).catch((error: unknown) => {
@@ -5191,6 +5464,10 @@ async function boot(): Promise<Temple> {
     teleportVrToAmos(pos, target, false);
   };
   const enterVR = async (): Promise<boolean> => {
+    if (engine.activeBackend === 'webgpu') {
+      hud.toast(t(lang, 'vrRequiresWebgl'), 6000);
+      return false;
+    }
     if (!navigator.xr) return false;
     if (!vr) {
       const [{ createVRController }] = await Promise.all([
@@ -5238,6 +5515,7 @@ async function boot(): Promise<Temple> {
             live: Boolean(moment && following && sequence !== null),
             playthrough: playthroughCtrl?.getVrView() ?? null,
             story: storyTheater?.getVrView() ?? null,
+            guidedTour: guidedTour?.getVrView() ?? null,
           }),
           resolveSource(id): VRSourceCard | null {
             const fullEntry = getLoadedSources()?.SOURCE_MAP[id];
@@ -5303,6 +5581,8 @@ async function boot(): Promise<Temple> {
           },
           startStory(id, sceneIdx = 0) { startStory(id, sceneIdx); },
           runStoryAction(action) { storyTheater?.runVrAction(action); },
+          startGuidedTour(id) { void ensureGuidedTour().then((ctrl) => ctrl.startTour(id)).catch(studyError); },
+          runGuidedTourAction(action) { guidedTour?.runVrAction(action); },
           playAweMoment(id) { playAweMoment(id); },
           playVrFoley(kind) { audioEngine?.playVrFoley(kind); },
         },
@@ -5395,6 +5675,7 @@ async function boot(): Promise<Temple> {
         });
       }
       prepareStudy();
+      closeCompetingStartOverlays('compare');
       openExplore();
       const a = currentPreset()?.id ?? 'rambam_yechezkel';
       const b = a === 'rambam_yechezkel' || a === 'rambam_rebbe' ? 'rashi_middos' : 'rambam_yechezkel';
@@ -5422,7 +5703,7 @@ async function boot(): Promise<Temple> {
       });
       addOverlay(lens.group);
       lens.setEra(era, shittah);
-      lens.setLanguage(baseLang(lang));
+      lens.setLanguage(lang);
       return lens;
     },
     (controller) => controller.setEnabled(kedushahOn),
@@ -5432,10 +5713,17 @@ async function boot(): Promise<Temple> {
     },
   );
   const setKedushah = (on: boolean): void => {
+    if (on) closeCompetingStartOverlays('kedushah');
     kedushahOn = on;
     classroom?.setKedushahActive(on);
     syncKedushah(on);
     hud.sync();
+  };
+  closeCompetingStartOverlays = (except) => {
+    if (except !== 'cutaway' && cutawayOn) setSanctuaryCutaway(false);
+    if (except !== 'person' && personCardCtrl?.openKey) personCardCtrl.close();
+    if (except !== 'compare' && compareBar?.isOpen()) compareBar.close();
+    if (except !== 'kedushah' && kedushahOn) setKedushah(false);
   };
 
   // --- Visual Context & Lenses (5 lazy-loaded overlay modules, 0 startup cost) ---
@@ -5565,7 +5853,7 @@ async function boot(): Promise<Temple> {
     if (deterministic && !exporting) refresh();
   };
 
-  const openGuidedTour = async (): Promise<void> => {
+  const ensureGuidedTour = async (): Promise<GuidedTourController> => {
     const [{ createGuidedTourController }] = await Promise.all([
       import('./ui/guidedTourBar'),
       isExtraLang(lang) ? ensureLocaleTours(lang).catch(() => {}) : Promise.resolve(),
@@ -5601,7 +5889,10 @@ async function boot(): Promise<Temple> {
         leaveSequence();
       },
     }, lang, shittah.amahStandard);
-    guidedTour.openPicker();
+    return guidedTour;
+  };
+  const openGuidedTour = async (): Promise<void> => {
+    (await ensureGuidedTour()).openPicker();
   };
 
   const printSheet = async (): Promise<void> => {
@@ -5631,6 +5922,8 @@ async function boot(): Promise<Temple> {
         setKedushah,
         setLanguage: actions.setLanguage,
         print: actions.printSheet,
+        openShiur: actions.openShiur,
+        openOffline: () => actions.openPassport({ focusOffline: true }),
         exit: () => actions.setClassroom(false),
       });
     }
@@ -5655,7 +5948,7 @@ async function boot(): Promise<Temple> {
     hud.sync();
   };
 
-  const openPassport = async (): Promise<void> => {
+  const openPassport = async (options?: { focusOffline?: boolean }): Promise<void> => {
     guidedTour?.pause();
     const { createPassportModal } = await import('./ui/passportModal');
     passportModal ??= createPassportModal(ui, {
@@ -5678,7 +5971,7 @@ async function boot(): Promise<Temple> {
       onFilteredNetworkChange() { jerusalemCity?.refreshNetwork(); },
       onClose: () => hud.sync(),
     }, lang);
-    passportModal.open();
+    passportModal.open(options);
   };
 
   const captureCurrentView = (): ShiurCapturedView => {
@@ -5771,6 +6064,30 @@ async function boot(): Promise<Temple> {
       case 'playthrough': startPlaythrough(action.id); break;
       case 'era': void setEra(action.id, true); break;
       case 'source': openSource(action.id); break;
+      case 'tool':
+        switch (action.id) {
+          case 'guided_tour': actions.openGuidedTour(); break;
+          case 'classroom_mode': actions.setClassroom(!actions.state.classroom); break;
+          case 'shiur_studio': actions.openShiur(); break;
+          case 'learning_passport': actions.openPassport(); break;
+          case 'offline_classroom': actions.openPassport({ focusOffline: true }); break;
+          case 'sanctuary_cutaway': actions.setSanctuaryCutaway(!actions.state.sanctuaryCutaway); break;
+          case 'keilim_studio': openKeilimStudio('aron_habris'); break;
+          case 'compare_shittos': actions.openShittahCompare?.(); break;
+          case 'kedushah_zones': actions.setKedushah(!actions.state.kedushah); break;
+          case 'present_day_overlay': actions.setPresentDay(today === 'off' ? 'overlay' : 'off'); break;
+          case 'lens_subterranean': setVisualContextLens('subterranean', !subterraneanOn); hud.sync(); break;
+          case 'lens_certainty': setVisualContextLens('certainty', !certaintyOn); hud.sync(); break;
+          case 'lens_sightlines': setVisualContextLens('sightlines', !sightlinesOn); hud.sync(); break;
+          case 'lens_era_ghost': setVisualContextLens('eraGhost', !eraGhostOn); hud.sync(); break;
+          case 'lens_find_pins': setVisualContextLens('findPins', !findPinsOn); hud.sync(); break;
+          case 'lens_horizon_compass': setVisualContextLens('horizonCompass', !horizonCompassOn); hud.sync(); break;
+          case 'lens_stratigraphy': setVisualContextLens('stratigraphy', !stratigraphyOn); hud.sync(); break;
+          case 'lens_stations_journey': setVisualContextLens('stationsJourney', !stationsJourneyOn); hud.sync(); break;
+          case 'measure_ruler': setMeasure(!(ruler?.active ?? false)); hud.sync(); break;
+          case 'print_sources': actions.printSheet(); break;
+        }
+        break;
     }
   };
 
@@ -5805,7 +6122,10 @@ async function boot(): Promise<Temple> {
           onOpenChange(open: boolean) { document.body.classList.toggle('has-search', open); },
         });
         palette.open();
-      }).catch((error: unknown) => console.error(error)).finally(() => { loadingPalette = false; });
+      }).catch((error: unknown) => {
+        console.error(error);
+        hud.notify('studyFailed');
+      }).finally(() => { loadingPalette = false; });
     },
     state: {
       get era() { return inEarlierEra() && !earlier ? builtEra : era; },
@@ -5838,7 +6158,8 @@ async function boot(): Promise<Temple> {
         return liveStateScratch;
       },
       get sound() { return audioEngine?.enabled ?? false; },
-      get audioMixer() { return audioEngine?.state; },
+      get soundAutoplayBlocked() { return Boolean(audioEngine?.autoplayBlocked); },
+      get audioMixer() { return audioEngine?.state ?? mixerPreview; },
       get scaleRef() { return scaleRefOn; },
       get existingPlatform() { return existingPlatformOn; },
       get matmoniyos() { return matmoniyosOn; },
@@ -5896,6 +6217,60 @@ async function boot(): Promise<Temple> {
     setClassroom(on) { void setClassroom(on).catch(studyError); },
     setKedushah,
     setVisualContextLens,
+    dismissTopOverlay() {
+      if (personCardCtrl?.isOpen) {
+        personCardCtrl.close();
+        followPersonKey = null;
+        hud.sync();
+        return true;
+      }
+      if (compareBar?.isOpen()) {
+        compareBar.close();
+        hud.sync();
+        return true;
+      }
+      if (cutawayOn) {
+        setSanctuaryCutaway(false);
+        hud.sync();
+        return true;
+      }
+      if (kedushahOn) {
+        setKedushah(false);
+        hud.sync();
+        return true;
+      }
+      if (eraGhostOn) {
+        setVisualContextLens('eraGhost', false);
+        hud.sync();
+        return true;
+      }
+      if (certaintyOn) {
+        setVisualContextLens('certainty', false);
+        hud.sync();
+        return true;
+      }
+      if (subterraneanOn) {
+        setVisualContextLens('subterranean', false);
+        hud.sync();
+        return true;
+      }
+      if (sightlinesOn) {
+        setVisualContextLens('sightlines', false);
+        hud.sync();
+        return true;
+      }
+      if (stationsJourneyOn) {
+        setVisualContextLens('stationsJourney', false);
+        hud.sync();
+        return true;
+      }
+      if (classroom?.enabled) {
+        void setClassroom(false).catch(studyError);
+        hud.sync();
+        return true;
+      }
+      return false;
+    },
     setRishonBroadWall(on) {
       setRishonBroadWall(on);
       hud.sync();
@@ -5921,8 +6296,9 @@ async function boot(): Promise<Temple> {
       refresh();
     },
     openShittahCompare() { void openComparison(); },
+    openArchStudio() { openKeilimStudio('soreg_warning_stone'); },
     printSheet() { void printSheet().catch(studyError); },
-    openPassport() { void openPassport().catch(studyError); },
+    openPassport(options) { void openPassport(options).catch(studyError); },
     openGuidedTour() { void openGuidedTour().catch(studyError); },
     openShiur() { void loadShiur().then((studio) => studio.openLibrary()).catch(studyError); },
     openSpotlight({ action, era: next, sourceId }) {
@@ -6012,10 +6388,15 @@ async function boot(): Promise<Temple> {
       return setUnifiedSound(!(audioEngine?.enabled ?? false));
     },
     setAudioVolume(target: 'master' | AudioBusName, value: number) {
-      audioEngine?.setVolume(target, value);
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+      persistMixerPreview({ ...mixerPreview, [target]: clamped });
+      audioEngine?.setVolume(target, clamped);
+      hud.sync();
     },
     setAudioHrtf(on: boolean) {
+      persistMixerPreview({ ...mixerPreview, hrtf: on });
       audioEngine?.setHrtf(on);
+      hud.sync();
     },
     onNarratorSpeakingChange(speaking) {
       audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
@@ -6385,11 +6766,21 @@ async function boot(): Promise<Temple> {
   let deferredLiveCancelled = false;
   let stage2Started = false;
   let triggerStage2: (() => void) | null = null;
+  let pendingWebgpuFallbackToast = webgpuRequested && Boolean(webgpuFallbackReason);
+  const flushWebgpuFallbackToast = (): void => {
+    if (!pendingWebgpuFallbackToast) return;
+    pendingWebgpuFallbackToast = false;
+    hud.toast(WEBGPU_FALLBACK_MSG[lang], 6500);
+  };
   const enterExperience = (choice: LoaderChoice): void => {
-    if (choice !== 'live') deferredLiveCancelled = true;
+    if (choice !== 'live' && !(choice === 'default' && startLive)) deferredLiveCancelled = true;
     document.body.classList.add('is-ready');
+    ui.inert = false;
+    if (loaderEl) loaderEl.inert = true;
+    flushWebgpuFallbackToast();
     if (choice === 'default') {
-      openExplore();
+      if (startLive) goLive();
+      else openExplore();
     } else if (choice === 'live') {
       goLive();
     } else if (choice === 'featured_story') {
@@ -6494,8 +6885,69 @@ async function boot(): Promise<Temple> {
       }
     };
   }
+  let webglLostTimer: number | undefined;
+  let webglLostBanner: HTMLElement | null = null;
+  const dismissWebglLostBanner = (): void => {
+    if (webglLostTimer !== undefined) {
+      window.clearTimeout(webglLostTimer);
+      webglLostTimer = undefined;
+    }
+    webglLostBanner?.remove();
+    webglLostBanner = null;
+  };
+  const retryUltraLow = (): void => {
+    try {
+      window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
+      window.localStorage.removeItem('mikdash-renderer');
+    } catch { /* ignore */ }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('quality', 'ultra_low');
+    nextUrl.searchParams.set('renderer', 'webgl');
+    window.location.replace(nextUrl);
+  };
+  engine.setContextLostHandler((lost) => {
+    if (!lost) {
+      dismissWebglLostBanner();
+      return;
+    }
+    if (webglLostTimer !== undefined || webglLostBanner) return;
+    webglLostTimer = window.setTimeout(() => {
+      webglLostTimer = undefined;
+      if (webglLostBanner) return;
+      const copy = WEBGL_LOST_TEXT[lang];
+      const banner = document.createElement('div');
+      banner.id = 'webgl-lost-banner';
+      banner.className = 'webgl-lost-banner';
+      banner.setAttribute('role', 'alert');
+      banner.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+      banner.lang = lang;
+      const msg = document.createElement('span');
+      msg.textContent = copy.title;
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'webgl-lost-actions';
+      const reloadBtn = document.createElement('button');
+      reloadBtn.type = 'button';
+      reloadBtn.className = 'webgl-lost-btn is-primary';
+      reloadBtn.textContent = copy.reload;
+      reloadBtn.addEventListener('click', () => window.location.reload());
+      const ultraBtn = document.createElement('button');
+      ultraBtn.type = 'button';
+      ultraBtn.className = 'webgl-lost-btn';
+      ultraBtn.textContent = copy.ultraLow;
+      ultraBtn.addEventListener('click', retryUltraLow);
+      actionsWrap.append(reloadBtn, ultraBtn);
+      banner.append(msg, actionsWrap);
+      document.body.appendChild(banner);
+      webglLostBanner = banner;
+    }, 2000);
+  });
+  window.addEventListener('pagehide', dismissWebglLostBanner);
+
   if (bypassLoaderPicker) {
     document.body.classList.add('is-ready');
+    ui.inert = false;
+    if (loaderEl) loaderEl.inert = true;
+    flushWebgpuFallbackToast();
     offerWalkthrough();
     triggerStage2?.();
   } else if (pendingStartOption) {
@@ -7010,6 +7462,9 @@ const startBoot = (): Promise<void> => {
       if (opts) opts.hidden = true;
       if (acts) {
         acts.hidden = false;
+        const hint = document.createElement('p');
+        hint.className = 'loader-error-hint';
+        hint.textContent = WEBGL_HW_HINT[lang];
         const reload = document.createElement('button');
         reload.type = 'button';
         reload.className = 'loader-enter-btn';
@@ -7018,16 +7473,21 @@ const startBoot = (): Promise<void> => {
         if (isWebGlErr) {
           const safeBtn = document.createElement('button');
           safeBtn.type = 'button';
-          safeBtn.className = 'loader-enter-btn';
+          safeBtn.className = 'loader-more-btn';
           safeBtn.textContent = t(lang, 'trySafeMode');
           safeBtn.addEventListener('click', () => {
+            try {
+              window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
+              window.localStorage.removeItem('mikdash-renderer');
+            } catch { /* ignore */ }
             const url = new URL(window.location.href);
             url.searchParams.set('q', 'ultra_low');
+            url.searchParams.set('renderer', 'webgl');
             window.location.assign(url.toString());
           });
-          acts.replaceChildren(reload, safeBtn);
+          acts.replaceChildren(hint, reload, safeBtn);
         } else {
-          acts.replaceChildren(reload);
+          acts.replaceChildren(hint, reload);
         }
       }
       console.error(error);

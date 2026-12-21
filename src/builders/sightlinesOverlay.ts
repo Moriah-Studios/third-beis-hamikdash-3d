@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
-import { baseLang, type Lang } from '../data/i18n';
+import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
 import { shilohElevationAt } from './templeEras';
 
@@ -42,7 +42,7 @@ type SightlineKind = 'shiloh' | 'parah' | 'mishkan' | 'rishon';
 const UP = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
 
-const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<'en' | 'he', CaptionCopy>>>> = {
+const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<Lang, CaptionCopy>>>> = {
   shiloh: {
     en: {
       title: 'Shiloh · Bechol HaRo’eh Viewshed',
@@ -60,6 +60,42 @@ const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<'en' | 'he', Capt
         { color: '#6ad99a', label: 'גלוי' },
         { color: '#525c6b', label: 'מוסתר' },
         { color: '#e6c15a', label: 'טבעת 600 מ׳' },
+      ],
+    },
+    yi: {
+      title: 'שילה · ״בכל הרואה״ אָנבליק',
+      body: 'קודשים קלים און מעשר שני האָט מען געמעגט עסן אומעטום וואו מען האָט געקענט זען דעם משכן שילה (זבחים י״ד:ו׳). גרין־גאָלד ווייזט אַן אָפן אָרט צו זען; גרוי ווייזט באַהאַלטענע פלעצער הינטער אַ באַרג.',
+      swatches: [
+        { color: '#6ad99a', label: 'זעבאַר' },
+        { color: '#525c6b', label: 'באַהאַלטן' },
+        { color: '#e6c15a', label: '600 מ׳ רינג' },
+      ],
+    },
+    fr: {
+      title: 'Chilo · Champ visuel « Békhol HaRoé »',
+      body: 'Les Kodachim Kalim et le Maasser Chéni pouvaient être consommés partout où Chilo restait visible (Zéva’him 14:6). Le vert émeraude indique une vue dégagée ; le gris ardoise indique le terrain masqué.',
+      swatches: [
+        { color: '#6ad99a', label: 'Visible' },
+        { color: '#525c6b', label: 'Masqué' },
+        { color: '#e6c15a', label: 'Anneau 600 m' },
+      ],
+    },
+    ru: {
+      title: 'Шило · Обзор «Бэхоль а-Роэ»',
+      body: 'Кодашим Калим и Маасер Шени можно было есть всюду, откуда был виден Шило (Звахим 14:6). Изумрудный отмечает прямую видимость с вершины; серый — скрытые склоны.',
+      swatches: [
+        { color: '#6ad99a', label: 'Видно' },
+        { color: '#525c6b', label: 'Скрыто' },
+        { color: '#e6c15a', label: 'Кольцо 600 м' },
+      ],
+    },
+    es: {
+      title: 'Shiló · Visibilidad «Bejol HaRoé»',
+      body: 'Kodashim Kalim y Maaser Shení podían comerse dondequiera que Shiló fuera visible (Zevajim 14:6). El verde esmeralda marca línea visual despejada; el gris pizarra indica terreno oculto.',
+      swatches: [
+        { color: '#6ad99a', label: 'Visible' },
+        { color: '#525c6b', label: 'Oculto' },
+        { color: '#e6c15a', label: 'Anillo 600 m' },
       ],
     },
   },
@@ -80,6 +116,42 @@ const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<'en' | 'he', Capt
         { color: '#f5be41', label: 'ציר פרה אדומה' },
         { color: '#ffe6a3', label: 'קרן שחר · תמיד' },
         { color: '#d89b2b', label: 'רום הכותל המזרחי' },
+      ],
+    },
+    yi: {
+      title: 'ליניע פון פרה אדומה און תמיד של שחר',
+      body: 'דער מזרח־מויער איז געווען נידעריגער כּדי דער כּהן אויפן הר המשחה זאָל קענען אַריינקוקן גלייך אין טיר פון היכל (מידות ב׳:ד׳; פרה ג׳:ו׳). די ליכטיגע שטראַל ווייזט די פאַרטאָגס־ליניע פאַרן תמיד.',
+      swatches: [
+        { color: '#f5be41', label: 'פרה אדומה ליניע' },
+        { color: '#ffe6a3', label: 'פאַרטאָגס־שטראַל' },
+        { color: '#d89b2b', label: 'מזרח־מויער שפּיץ' },
+      ],
+    },
+    fr: {
+      title: 'Axe de la Para Adouma et du Tamid',
+      body: 'Le mur est était abaissé afin que le Cohen sur le mont des Oliviers voie directement l’entrée du Héikhal (Middot 2:4 ; Para 3:6). Le rayon pâle indique l’alignement du Tamid à l’aube.',
+      swatches: [
+        { color: '#f5be41', label: 'Axe Para Adouma' },
+        { color: '#ffe6a3', label: 'Rayon de l’aube' },
+        { color: '#d89b2b', label: 'Crête mur est' },
+      ],
+    },
+    ru: {
+      title: 'Ось Пара Адума и утреннего Тамида',
+      body: 'Восточная стена была ниже, чтобы коэн на Масличной горе видел прямо вход в Эйхал (Мидот 2:4; Пара 3:6). Светлый луч отмечает линию утреннего Тамида.',
+      swatches: [
+        { color: '#f5be41', label: 'Ось Пара Адума' },
+        { color: '#ffe6a3', label: 'Луч рассвета' },
+        { color: '#d89b2b', label: 'Край восточной стены' },
+      ],
+    },
+    es: {
+      title: 'Eje de la Pará Adumá y del Tamid',
+      body: 'El muro oriental era más bajo para que el Cohén en el monte de los Olivos viera directamente la puerta del Heijal (Midot 2:4; Pará 3:6). El rayo pálido muestra la alineación del alba.',
+      swatches: [
+        { color: '#f5be41', label: 'Eje Pará Adumá' },
+        { color: '#ffe6a3', label: 'Rayo del alba' },
+        { color: '#d89b2b', label: 'Muro oriental bajo' },
       ],
     },
   },
@@ -106,6 +178,50 @@ const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<'en' | 'he', Capt
         { color: '#e5c77a', label: 'מחנה לויה (46 מ׳)' },
       ],
     },
+    yi: {
+      title: 'משכן · פיר דגלים און פיר זייטן',
+      body: 'די שבטים האָבן גערוט אַרום דעם משכן אין פיר דגלים אַרום מחנה לויה (במדבר ב׳:א׳–ל״ד): יהודה (מזרח), ראובן (דרום), אפרים (מערב) און דן (צפון).',
+      swatches: [
+        { color: '#3b6cb0', label: 'יהודה (מזרח)' },
+        { color: '#c85f3e', label: 'ראובן (דרום)' },
+        { color: '#7d9658', label: 'אפרים (מערב)' },
+        { color: '#4f6d9a', label: 'דן (צפון)' },
+        { color: '#e5c77a', label: 'מחנה לויה (46 מ׳)' },
+      ],
+    },
+    fr: {
+      title: 'Michkan · Quatre Dégalim et axes cardinaux',
+      body: 'Les tribus campaient sous quatre bannières autour du parvis et de Ma’hané Léviah (Bamidbar 2:1–34) : Yéhouda (E), Réouvène (S), Éphraïm (O) et Dan (N).',
+      swatches: [
+        { color: '#3b6cb0', label: 'Yéhouda (E)' },
+        { color: '#c85f3e', label: 'Réouvène (S)' },
+        { color: '#7d9658', label: 'Éphraïm (O)' },
+        { color: '#4f6d9a', label: 'Dan (N)' },
+        { color: '#e5c77a', label: 'Léviah (46 m)' },
+      ],
+    },
+    ru: {
+      title: 'Мишкан · Четыре знамени и стороны света',
+      body: 'Колена располагались под четырьмя знамёнами вокруг двора и Махане Левия (Бамидбар 2:1–34): Йегуда (В), Реувен (Ю), Эфраим (З) и Дан (С).',
+      swatches: [
+        { color: '#3b6cb0', label: 'Йегуда (В)' },
+        { color: '#c85f3e', label: 'Реувен (Ю)' },
+        { color: '#7d9658', label: 'Эфраим (З)' },
+        { color: '#4f6d9a', label: 'Дан (С)' },
+        { color: '#e5c77a', label: 'Левия (46 м)' },
+      ],
+    },
+    es: {
+      title: 'Mishkán · Cuatro Degalim y ejes cardinales',
+      body: 'Las tribus acampaban en cuatro estandartes alrededor del patio y Majané Leviá (Bamidbar 2:1–34): Yehudá (E), Reuvén (S), Efraim (O) y Dan (N).',
+      swatches: [
+        { color: '#3b6cb0', label: 'Yehudá (E)' },
+        { color: '#c85f3e', label: 'Reuvén (S)' },
+        { color: '#7d9658', label: 'Efraim (O)' },
+        { color: '#4f6d9a', label: 'Dan (N)' },
+        { color: '#e5c77a', label: 'Leviá (46 m)' },
+      ],
+    },
   },
   rishon: {
     en: {
@@ -122,6 +238,38 @@ const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<'en' | 'he', Capt
       swatches: [
         { color: '#f2c14e', label: 'ציר מזרח–מערב' },
         { color: '#58c9d4', label: 'גיחון ← עופל' },
+      ],
+    },
+    yi: {
+      title: 'בית ראשון · שלמה המלכס ליניע און גיחון',
+      body: 'די הייליגע מזרח־מערב ליניע פון הר הזיתים איבער נחל קדרון דורך גורן ארוונה אין דביר פון שלמה (שמואל ב׳ כ״ד:י״ח–כ״ה; מלכים א׳ ו׳:י״ט). די בלוי־גאָלדענע ליניע ווייזט דעם וועג פון מעיין הגיחון צום עופל.',
+      swatches: [
+        { color: '#f2c14e', label: 'מזרח–מערב ליניע' },
+        { color: '#58c9d4', label: 'גיחון ← עופל' },
+      ],
+    },
+    fr: {
+      title: 'Premier Temple · Axe de Salomon et Gui’hon',
+      body: 'Axe sacré est–ouest du mont des Oliviers au Dévir de Salomon par le Cédron et l’aire d’Aravna (Chmouel II 24:18–25 ; Mélakhim I 6:19). La ligne relie la source du Gui’hon à l’Ophel.',
+      swatches: [
+        { color: '#f2c14e', label: 'Axe sacré E–O' },
+        { color: '#58c9d4', label: 'Gui’hon → Ophel' },
+      ],
+    },
+    ru: {
+      title: 'Первый Храм · Ось Шломо и Гихон',
+      body: 'Священная ось с востока на запад от Масличной горы через Кедрон и гумно Аравны к Двиру Шломо (Шмуэль II 24:18–25; Млахим I 6:19). Линия отмечает направление Гихон → Офель.',
+      swatches: [
+        { color: '#f2c14e', label: 'Ось В–З' },
+        { color: '#58c9d4', label: 'Гихон → Офель' },
+      ],
+    },
+    es: {
+      title: 'Primer Templo · Eje de Shlomó y Guijón',
+      body: 'Eje sagrado este–oeste desde el monte de los Olivos cruzando Kidrón hasta el Devir de Shlomó (Shmuel II 24:18–25; Melajim I 6:19). La línea traza la fuente de Guijón → Ofel.',
+      swatches: [
+        { color: '#f2c14e', label: 'Eje sagrado E–O' },
+        { color: '#58c9d4', label: 'Guijón → Ofel' },
       ],
     },
   },
@@ -810,7 +958,7 @@ function createCaptionPill(): {
     display: 'none',
     position: 'fixed',
     zIndex: 'var(--z-kedushah, 30)',
-    insetInlineStart: 'max(12px, env(safe-area-inset-left))',
+    insetInlineStart: 'max(12px, var(--safe-inline-start, env(safe-area-inset-left, 0px)))',
     bottom: 'max(16px, calc(env(safe-area-inset-bottom) + 12px))',
     left: 'auto',
     transform: 'none',
@@ -881,11 +1029,11 @@ export function buildSightlinesOverlay(): SightlinesOverlayController {
 
   function renderCaption(): void {
     if (!pill || !titleEl || !bodyEl || !legendEl) return;
-    const bl = baseLang(currentLang);
-    const copy = CAPTIONS[kindForEra(currentEra)][bl];
-    pill.lang = bl;
-    pill.dir = bl === 'he' ? 'rtl' : 'ltr';
-    pill.style.textAlign = bl === 'he' ? 'right' : 'left';
+    const copy = CAPTIONS[kindForEra(currentEra)][currentLang] ?? CAPTIONS[kindForEra(currentEra)][baseLang(currentLang)];
+    const rtl = isRtlLang(currentLang);
+    pill.lang = currentLang;
+    pill.dir = rtl ? 'rtl' : 'ltr';
+    pill.style.textAlign = rtl ? 'right' : 'left';
     titleEl.textContent = copy.title;
     bodyEl.textContent = copy.body;
     legendEl.replaceChildren(...copy.swatches.map(({ color, label }) => {

@@ -357,13 +357,19 @@ export class AudioEngine {
     window.addEventListener('keydown', this.unlock, options);
   }
 
+  private _autoplayBlocked = false;
+  get autoplayBlocked(): boolean { return this._autoplayBlocked; }
+
   private async resumeSilently(): Promise<void> {
     this.clearSuspendTimer();
     if (this.ctx.state === 'closed') return;
     if (this.ctx.state !== 'running') {
       this.armUnlockListeners();
       try {
-        await this.ctx.resume();
+        await Promise.race([
+          this.ctx.resume(),
+          new Promise<void>((resolve) => { window.setTimeout(resolve, 350); }),
+        ]);
       } catch {
         // Fallback listeners are already armed above.
       }
@@ -377,13 +383,16 @@ export class AudioEngine {
       return;
     }
     if (this.ctx.state === 'running') {
+      this._autoplayBlocked = false;
       window.removeEventListener('pointerdown', this.unlock);
       window.removeEventListener('touchend', this.unlock);
       window.removeEventListener('click', this.unlock);
       window.removeEventListener('keydown', this.unlock);
+      const now = this.ctx.currentTime;
+      this.master.gain.setTargetAtTime(this._state.master * 0.48, now, 0.06);
+    } else {
+      this._autoplayBlocked = true;
     }
-    const now = this.ctx.currentTime;
-    this.master.gain.setTargetAtTime(this._state.master * 0.48, now, 0.06);
   }
 
   /** Keep audio running while a WebXR headset is presenting even if the host window blurs. */
@@ -400,10 +409,17 @@ export class AudioEngine {
     if (on) {
       this.samples.preload();
       await this.resumeSilently();
+      if (this.ctx.state !== 'running') {
+        this._state = { ...this._state, enabled: false };
+        this._autoplayBlocked = true;
+      } else {
+        this._autoplayBlocked = false;
+      }
     } else {
+      this._autoplayBlocked = false;
       this.suspendSilently();
     }
-    if (prev !== on) this.emit();
+    if (prev !== this._state.enabled) this.emit();
   }
 
   setVolume(target: 'master' | AudioBusName, value: number): void {

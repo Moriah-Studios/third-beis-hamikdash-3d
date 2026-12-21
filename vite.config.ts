@@ -100,7 +100,7 @@ async function collectPublicAssets(
   return out;
 }
 
-/** Emit `offline-manifest.json` listing all main runtime chunks, mobile textures, and public classroom assets. */
+/** Emit `offline-manifest.json` listing all main runtime chunks, tier-matched mobile/desktop textures & models, and public classroom assets. */
 function offlineManifest(): Plugin {
   let publicDir = '';
   return {
@@ -108,7 +108,8 @@ function offlineManifest(): Plugin {
     apply: 'build',
     configResolved(config) { publicDir = config.publicDir; },
     async generateBundle(_options, bundle) {
-      const assets = new Set<string>(['./', 'manifest.webmanifest']);
+      const shared = new Set<string>(['./', 'manifest.webmanifest']);
+      const emittedMobileTex = new Map<string, string>();
       const translateOnly = new Set<string>();
       for (const [fileName, item] of Object.entries(bundle)) {
         if (item.type === 'chunk' && item.isEntry && item.name === 'translate') {
@@ -117,24 +118,33 @@ function offlineManifest(): Plugin {
       }
       for (const [fileName, item] of Object.entries(bundle)) {
         if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'offline-manifest.json') continue;
-        if (translateOnly.has(fileName)) continue;
+        if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review)(?:[-./]|$)/i.test(fileName)) continue;
+        if (fileName.startsWith('textures/') && /-(?:512|1024)\.webp$/i.test(fileName)) {
+          emittedMobileTex.set(fileName.replace(/-(?:512|1024)\.webp$/i, '.webp'), fileName);
+          continue;
+        }
         if (item.type === 'chunk' || /\.(?:css|woff2?|webp|ktx2|png|svg|mp3|glb|bin)$/i.test(fileName)) {
-          assets.add(fileName);
+          shared.add(fileName);
         }
       }
-      for (const subdir of ['icons', 'textures', 'models', 'audio', 'data']) {
+      for (const subdir of ['icons', 'audio', 'data']) {
         for (const rel of await collectPublicAssets(this.fs, `${publicDir}/${subdir}`, subdir)) {
-          assets.add(rel);
+          shared.add(rel);
         }
       }
-      const sorted = [...assets].sort();
-      const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sorted.join('\n')));
+      const desktopTex = await collectPublicAssets(this.fs, `${publicDir}/textures`, 'textures');
+      const mobileTex = desktopTex.map((rel) => emittedMobileTex.get(rel) ?? rel);
+      const hdModels = await collectPublicAssets(this.fs, `${publicDir}/models/hd`, 'models/hd');
+      const liteModels = await collectPublicAssets(this.fs, `${publicDir}/models/lite`, 'models/lite');
+      const desktopAssets = [...new Set([...shared, ...desktopTex, ...hdModels])].sort();
+      const mobileAssets = [...new Set([...shared, ...mobileTex, ...(liteModels.length ? liteModels : hdModels)])].sort();
+      const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(desktopAssets.join('\n')));
       const digest = [...new Uint8Array(hashBuf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 8);
       const version = `${APP_VERSION}-${APP_COMMIT || digest}`;
       this.emitFile({
         type: 'asset',
         fileName: 'offline-manifest.json',
-        source: JSON.stringify({ version, assets: sorted }, null, 2),
+        source: JSON.stringify({ version, assets: desktopAssets, desktopAssets, mobileAssets }, null, 2),
       });
     },
   };

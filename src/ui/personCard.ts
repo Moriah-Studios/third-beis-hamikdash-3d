@@ -7,9 +7,9 @@
  * below `--z-drawer: 42` and `--z-modal: 52`), `display: none` / `inert` when hidden,
  * and portrait `>= 44×44` / landscape `>= 36×36` touch targets.
  */
-import { baseLang, t, type Lang } from '../data/i18n';
+import { baseLang, isRtlLang, t, type Lang } from '../data/i18n';
 import type { LivingPersona, LiveWorldCallout } from '../data/livingPersonas';
-import { createNarrator, type Narrator } from '../engine/narrator';
+import { createNarrator, formatNoVoiceNotice, type Narrator } from '../engine/narrator';
 
 export interface PersonCardCallbacks {
   onInteract(personKey: string): void;
@@ -18,6 +18,9 @@ export interface PersonCardCallbacks {
   onClose(): void;
   onSelectCallout(personKey: string, sourceId: string): void;
   onSpeakingChange?(speaking: boolean): void;
+  onNoVoice?(msg: string): void;
+  getOverheardVoices?(): boolean;
+  onToggleOverheardVoices?(): void;
   isDrawerOrModalOpen(): boolean;
 }
 
@@ -44,6 +47,8 @@ export function createPersonCardController(
   let isFollowing = false;
   let replied = false;
   let narrator: Narrator | null = null;
+  let returnFocus: HTMLElement | null = null;
+  let voiceNotice = '';
 
   // Floating overheard-voice pills (strictly z-index --z-hud-ambient = 10)
   const calloutLayer = document.createElement('div');
@@ -74,13 +79,14 @@ export function createPersonCardController(
   card.className = 'person-card hud-panel';
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'false');
+  card.setAttribute('aria-labelledby', 'person-card-title');
   card.hidden = true;
   card.inert = true;
   card.innerHTML = `
     <div class="person-card-head">
       <div class="person-card-titles">
         <span class="person-card-badge" data-pc="badge"></span>
-        <h3 class="person-card-name" data-pc="name"></h3>
+        <h3 class="person-card-name" id="person-card-title" data-pc="name"></h3>
         <div class="person-card-meta" data-pc="meta"></div>
       </div>
       <button type="button" class="person-card-close" data-pc="close" aria-label="Close">×</button>
@@ -88,11 +94,13 @@ export function createPersonCardController(
     <p class="person-card-phase"><strong data-pc="nowLabel"></strong> <span data-pc="phase"></span></p>
     <p class="person-card-monologue" data-pc="monologue"></p>
     <p class="person-card-reply" data-pc="reply" hidden></p>
+    <p class="person-card-reply" data-pc="voiceNotice" role="status" hidden></p>
     <div class="person-card-cite" data-pc="cite"></div>
     <div class="person-card-actions">
       <button type="button" class="person-card-btn person-card-primary" data-pc="interact"></button>
       <button type="button" class="person-card-btn" data-pc="follow"></button>
       <button type="button" class="person-card-btn" data-pc="speak"></button>
+      <button type="button" class="person-card-btn" data-pc="voices" hidden></button>
       <button type="button" class="person-card-btn" data-pc="source"></button>
     </div>
   `;
@@ -106,11 +114,13 @@ export function createPersonCardController(
   const elPhase = q<HTMLElement>('phase');
   const elMonologue = q<HTMLElement>('monologue');
   const elReply = q<HTMLElement>('reply');
+  const elVoiceNotice = q<HTMLElement>('voiceNotice');
   const elCite = q<HTMLElement>('cite');
   const btnClose = q<HTMLButtonElement>('close');
   const btnInteract = q<HTMLButtonElement>('interact');
   const btnFollow = q<HTMLButtonElement>('follow');
   const btnSpeak = q<HTMLButtonElement>('speak');
+  const btnVoices = q<HTMLButtonElement>('voices');
   const btnSource = q<HTMLButtonElement>('source');
 
   const stopSpeech = (): void => {
@@ -122,8 +132,8 @@ export function createPersonCardController(
   const render = (): void => {
     if (!activePersona) return;
     const b = baseLang(lang);
-    card.dir = b === 'he' ? 'rtl' : 'ltr';
-    card.lang = b;
+    card.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+    card.lang = lang;
     elBadge.hidden = !activePersona.isArchetype;
     elBadge.textContent = t(lang, 'personArchetypeBadge');
     elName.textContent = activePersona.name[b];
@@ -134,6 +144,8 @@ export function createPersonCardController(
     elMonologue.textContent = `“${activePersona.monologue[b]}”`;
     elReply.hidden = !replied;
     elReply.textContent = replied ? activePersona.interaction.reply[b] : '';
+    elVoiceNotice.hidden = !voiceNotice;
+    elVoiceNotice.textContent = voiceNotice;
     elCite.textContent = activePersona.citation[b];
     btnClose.setAttribute('aria-label', t(lang, 'personClose'));
     btnInteract.textContent = activePersona.interaction.label[b];
@@ -141,6 +153,10 @@ export function createPersonCardController(
     btnFollow.setAttribute('aria-pressed', String(isFollowing));
     btnSpeak.textContent = t(lang, narrator?.speaking ? 'personStopReading' : 'personReadAloud');
     btnSpeak.setAttribute('aria-pressed', String(Boolean(narrator?.speaking)));
+    const showVoicesCue = Boolean(cb.onToggleOverheardVoices && cb.getOverheardVoices && !cb.getOverheardVoices());
+    btnVoices.hidden = !showVoicesCue;
+    btnVoices.textContent = t(lang, 'overheardVoicesToggle');
+    btnVoices.title = t(lang, 'overheardVoicesHint');
     btnSource.textContent = t(lang, 'personFullSource');
   };
 
@@ -174,20 +190,36 @@ export function createPersonCardController(
       },
     });
     const b = baseLang(lang);
+    if (!narrator.canSpeak(b)) {
+      voiceNotice = formatNoVoiceNotice(lang, b);
+      elVoiceNotice.hidden = false;
+      elVoiceNotice.textContent = voiceNotice;
+      btnSpeak.setAttribute('aria-pressed', 'false');
+      btnSpeak.textContent = t(lang, 'personReadAloud');
+      cb.onNoVoice?.(voiceNotice);
+      return;
+    }
+    voiceNotice = '';
+    elVoiceNotice.hidden = true;
     const spokenText = `${activePersona.name[b]}. ${activePersona.monologue[b]}`;
     btnSpeak.setAttribute('aria-pressed', 'true');
     btnSpeak.textContent = t(lang, 'personStopReading');
-    narrator.speak(spokenText, lang, () => {
+    narrator.speak(spokenText, b, () => {
       btnSpeak.setAttribute('aria-pressed', 'false');
       btnSpeak.textContent = t(lang, 'personReadAloud');
     });
+  });
+  btnVoices.addEventListener('click', () => {
+    cb.onToggleOverheardVoices?.();
+    render();
   });
   btnSource.addEventListener('click', () => {
     if (activePersona) cb.onOpenSource(activePersona.sourceId);
   });
 
   const onKeyDown = (ev: KeyboardEvent): void => {
-    if (ev.key !== 'Escape' || !openKey || cb.isDrawerOrModalOpen()) return;
+    if (ev.defaultPrevented || ev.key !== 'Escape' || !openKey || cb.isDrawerOrModalOpen()) return;
+    ev.preventDefault();
     ev.stopPropagation();
     controller.close();
     cb.onClose();
@@ -198,7 +230,14 @@ export function createPersonCardController(
     get openKey() { return openKey; },
     get isOpen() { return openKey !== null; },
     show(personKey, persona, phaseKey, following) {
-      if (openKey !== personKey) stopSpeech();
+      if (!openKey) {
+        const focused = document.activeElement;
+        returnFocus = focused instanceof HTMLElement && focused !== document.body && !card.contains(focused) ? focused : null;
+      }
+      if (openKey !== personKey) {
+        stopSpeech();
+        voiceNotice = '';
+      }
       openKey = personKey;
       activePersona = persona;
       activePhase = phaseKey;
@@ -248,15 +287,27 @@ export function createPersonCardController(
       }
     },
     close() {
+      const hadOpen = openKey !== null;
       stopSpeech();
+      voiceNotice = '';
       openKey = null;
       activePersona = null;
       replied = false;
       card.hidden = true;
       card.inert = true;
+      if (hadOpen) {
+        const prev = returnFocus;
+        returnFocus = null;
+        const back = prev?.isConnected && !prev.closest('[hidden], [inert]') && prev.getClientRects().length
+          ? prev
+          : document.querySelector<HTMLElement>('[data-rail="explore"]');
+        back?.focus({ preventScroll: true });
+      }
     },
     dispose() {
       window.removeEventListener('keydown', onKeyDown);
+      returnFocus = null;
+      openKey = null;
       stopSpeech();
       narrator?.dispose();
       narrator = null;

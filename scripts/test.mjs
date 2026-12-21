@@ -4310,7 +4310,8 @@ async function checkPass34(vite) {
   assert.ok(audioSrc.includes('private armUnlockListeners(): void')
     && audioSrc.includes("window.addEventListener('touchend', this.unlock, options);")
     && audioSrc.includes("window.addEventListener('click', this.unlock, options);")
-    && audioSrc.indexOf('this.armUnlockListeners();') < audioSrc.indexOf('await this.ctx.resume();'),
+    && audioSrc.indexOf('this.armUnlockListeners();') > 0
+    && audioSrc.indexOf('this.armUnlockListeners();') < audioSrc.indexOf('this.ctx.resume()'),
     'audioEngine.ts must arm touchend/click unlock listeners before awaiting ctx.resume()');
   const sfxSrc = read('src/engine/playthroughSfx.ts');
   assert.ok(sfxSrc.includes('const launchPendingSceneIfReady = (): void =>')
@@ -4519,12 +4520,17 @@ async function checkPass36(vite) {
     && !baseCss.includes("@import '@fontsource-variable/cormorant-garamond';")
     && baseCss.includes('inter-latin-wght-normal.woff2')
     && baseCss.includes('inter-latin-ext-wght-normal.woff2')
+    && baseCss.includes('inter-cyrillic-wght-normal.woff2')
+    && baseCss.includes('inter-cyrillic-ext-wght-normal.woff2')
     && baseCss.includes('cormorant-garamond-latin-wght-normal.woff2')
     && baseCss.includes('cormorant-garamond-latin-ext-wght-normal.woff2')
-    && !/cyrillic|greek|vietnamese/i.test(baseCss.replace(/\/\*[\s\S]*?\*\//g, ''))
+    && baseCss.includes('cormorant-garamond-cyrillic-wght-normal.woff2')
+    && baseCss.includes('cormorant-garamond-cyrillic-ext-wght-normal.woff2')
+    && /--font-display:[^;]*'Cormorant Garamond Variable'/.test(baseCss)
+    && !/greek|vietnamese/i.test(baseCss.replace(/\/\*[\s\S]*?\*\//g, ''))
     && baseCss.includes("@import '@fontsource-variable/frank-ruhl-libre';"),
-    'src/styles/base.css must import only latin/latin-ext woff2 subsets for Inter & Cormorant Garamond while keeping Frank Ruhl Libre intact');
-  console.log('  PASS  Perf Round 9 visibility/boulder/behind-wall culling & latin-only font imports');
+    'src/styles/base.css must import latin/latin-ext/cyrillic/cyrillic-ext woff2 subsets for Inter & Cormorant Garamond (no Greek/Vietnamese) and keep Frank Ruhl Libre intact');
+  console.log('  PASS  Perf Round 9 visibility/boulder/behind-wall culling & latin+cyrillic font imports');
 
   // 5. Safari 3e8c280 guards intact in scene.ts
   const sceneSrc = read('src/engine/scene.ts');
@@ -8907,11 +8913,11 @@ async function checkPass62(vite) {
   const ptOverlaySrc = read('src/ui/playthroughOverlay.ts');
   const cssSrc = read('src/styles/main.css');
   assert.ok(
-    ptOverlaySrc.includes('compass.hidden = true;')
-      && ptOverlaySrc.includes('compass.hidden = false;')
+    ptOverlaySrc.includes('setElHidden(compass, true);')
+      && ptOverlaySrc.includes('setElHidden(compass, false);')
       && ptOverlaySrc.includes('class="pt-compass-obj" title="${esc(stepLabel)}"')
       && cssSrc.includes('.pt-compass[hidden] { display: none !important; }'),
-    'playthroughOverlay.ts / main.css missing compass.hidden toggling, title tooltip, or .pt-compass[hidden] rule',
+    'playthroughOverlay.ts / main.css missing setElHidden(compass) toggling, title tooltip, or .pt-compass[hidden] rule',
   );
   console.log('  PASS  playthroughOverlay.ts compass.hidden & main.css .pt-compass[hidden]');
 }
@@ -9204,10 +9210,14 @@ async function checkPass65(vite) {
     stSrc.includes("bar.setAttribute('role', 'region');")
       && stSrc.includes("bar.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
       && stSrc.includes("bar.setAttribute('aria-label', getLocaleMisc(next)?.storyTheaterLabel ?? (baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater'));")
-      && stSrc.includes('class="st-scene-title" aria-live="polite"')
-      && stSrc.includes('class="st-narration" aria-live="polite"')
+      && stSrc.includes('announcer.dataset.stAnnouncer')
+      && stSrc.includes("announcer.setAttribute('role', 'status')")
+      && stSrc.includes("announcer.setAttribute('aria-live', 'polite')")
+      && !stSrc.includes('class="st-subtitle-line" data-st-subtitle aria-live="polite"')
+      && !stSrc.includes('class="st-scene-title" aria-live="polite"')
+      && !stSrc.includes('class="st-narration" aria-live="polite"')
       && !stSrc.includes("bar.setAttribute('aria-live', 'polite');"),
-    'storyTheater.ts must use role="region", localized pure-Hebrew aria-label, and scope aria-live="polite" to title/narration',
+    'storyTheater.ts must use role="region", localized pure-Hebrew aria-label, and single persistent data-st-announcer',
   );
   console.log('  PASS  storyTheater.ts role="region", pure-Hebrew aria-label & scoped aria-live');
 
@@ -9583,11 +9593,11 @@ async function checkPass68(vite) {
   // 5. Synced live counts across docs & Unity package
   const readme = read('README.md');
   assert.ok(
-    readme.includes('23 animated Tanach & Gemara stories (94 scenes)')
-      && readme.includes('23 Animated 3D Stories (94 scenes)')
-      && readme.includes('145 Torah & Chazal entries in English and Hebrew, with 38 separate Archaeological Context entries (183 total)')
-      && readme.includes('32 artifacts'),
-    'README.md counts out of sync (expected 23/94 stories, 145/38/183 sources, 32 artifacts)',
+    readme.includes('77 animated Tanach & Gemara stories (308 scenes)')
+      && readme.includes('77 Animated 3D Stories (308 scenes)')
+      && readme.includes('192 Torah & Chazal entries across six languages, with 112 separate Archaeological Context entries (304 total)')
+      && readme.includes('51 artifacts'),
+    'README.md counts out of sync (expected 77/308 stories, 192/112/304 sources, 51 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
@@ -9597,24 +9607,24 @@ async function checkPass68(vite) {
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 183 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 183 entries)',
+    sourcesCatalog.includes('full in-app library of 304 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 304 entries)',
   );
   const enginePipeline = read('docs/ENGINE_PIPELINE.md');
   assert.ok(
-    enginePipeline.includes('sources.json             # Unified bilingual catalog (183 entries')
-      && enginePipeline.includes('stories.json             # TANACH_STORIES (23 multi-scene stories, 94 scenes)')
-      && enginePipeline.includes('183-entry Torah Sources Drawer'),
-    'docs/ENGINE_PIPELINE.md counts out of sync (expected 183/23/94)',
+    enginePipeline.includes('sources.json             # Unified bilingual catalog (304 entries')
+      && enginePipeline.includes('stories.json             # TANACH_STORIES (77 multi-scene stories, 308 scenes)')
+      && enginePipeline.includes('304-entry Torah Sources Drawer'),
+    'docs/ENGINE_PIPELINE.md counts out of sync (expected 304/77/308)',
   );
   const unityReadme = read('engines/unity/README.md');
   assert.ok(
-    unityReadme.includes('183-entry Torah Sources Drawer'),
-    'engines/unity/README.md count out of sync (expected 183-entry)',
+    unityReadme.includes('304-entry Torah Sources Drawer'),
+    'engines/unity/README.md count out of sync (expected 304-entry)',
   );
   const unityPkg = JSON.parse(read('engines/unity/package.json'));
   assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
-  console.log('  PASS  Synced docs & Unity counts (145/38/183 sources, 23/94 stories, 32 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (192/112/304 sources, 77/308 stories, 51 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -10259,20 +10269,21 @@ async function checkPass73(vite) {
   );
   console.log('  PASS  templeEras.ts early-4-era noPointLights/stripPointLights & scene.ts TB_NO_POINT_LIGHTS/NON_CONTACT_NAMES');
 
-  // 6. main.css & index.html: SW focus outline, skip-link, tabindex="-1", synced description & og:image:alt
+  // 6. main.css, base.css & index.html: SW focus outline, skip-link, tabindex="-1", synced description & og:image:alt
   const mainCss = read('src/styles/main.css');
+  const baseCss = read('src/styles/base.css');
   const htmlSrc = read('index.html');
   assert.ok(
     /\.sw-update-banner:focus-visible\s*\{[^}]*outline:\s*2px\s+solid\s+#e0be5a;/.test(mainCss)
-      && mainCss.includes('.skip-link {')
-      && mainCss.includes('.skip-link:focus-visible {')
+      && baseCss.includes('.skip-link {')
+      && baseCss.includes('.skip-link:focus-visible {')
       && htmlSrc.includes('<a class="skip-link" href="#ui">Skip to controls</a>')
       && htmlSrc.includes('<div id="ui" tabindex="-1"></div>')
       && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, Yiddish, French, Russian, and Spanish." />')
       && htmlSrc.includes('<meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />'),
-    'main.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
+    'main.css, base.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
   );
-  console.log('  PASS  main.css & index.html SW focus outline, skip-link, #ui tabindex, description & og:image:alt');
+  console.log('  PASS  main.css, base.css & index.html SW focus outline, skip-link, #ui tabindex, description & og:image:alt');
 }
 
 async function checkPass74(vite) {
@@ -10706,7 +10717,7 @@ function checkPass77() {
       && /\.hud \.hud-menu \.hud-extras \.hud-time-live\s*\{[\s\S]{0,120}min-width:\s*44px;\s*min-height:\s*44px;/.test(cssSrc)
       && cssSrc.includes('.src-filter input { height: 44px; min-height: 44px; }')
       && cssSrc.includes('.src-filter input { height: 36px; min-height: 36px; font-size: 0.85rem; }')
-      && cssSrc.includes('.src-pills button { min-height: 36px; padding: 4px 10px; font-size: 0.72rem; }')
+      && cssSrc.includes('.src-pills button { min-height: 36px; padding: 4px 10px; font-size: 0.75rem; }')
       && cssSrc.includes('.hud .src-pills-cue { width: 36px; min-width: 36px; min-height: 36px; padding-inline-end: 4px; }')
       && cssSrc.includes('.hud .hud-transport .hud-play { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }')
       && cssSrc.includes('.hud[data-sheet=\'tall\'] .hud-drawer,')
@@ -11414,14 +11425,13 @@ async function checkPass83(vite) {
   );
   const hudSrc = read('src/ui/hud.ts');
   assert.ok(
-    hudSrc.includes('<details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>')
+    hudSrc.includes('<details class="hud-sound-dropdown" data-ref="audioDropdown">')
       && hudSrc.includes('data-ref="audioDropdownSummary"')
       && hudSrc.includes('data-ref="audioDropdownLabel"')
       && hudSrc.includes('data-ref="audioMixer"')
-      && hudSrc.includes('dropdown.hidden = !state.sound;')
-      && hudSrc.includes('if (!state.sound) dropdown.open = false;')
+      && hudSrc.includes('data-mix-bus="master"')
       && hudSrc.includes("this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');"),
-    'hud.ts missing Track 83A audioDropdown wrapping audioMixer or state sync',
+    'hud.ts missing unlocked audioDropdown wrapping audioMixer with master bus or state sync',
   );
   const dropdownIdx = hudSrc.indexOf('data-ref="audioDropdown"');
   const mixerIdx = hudSrc.indexOf('data-ref="audioMixer"');
@@ -13726,6 +13736,10 @@ async function main() {
     await checkCryptoTweetReviewFixes(vite);
     await checkKeveshNightGlowFix();
     await checkHomepageResponsivenessAndLegal();
+    await checkUxAuditWave1(vite);
+    await checkUxAuditWave2(vite);
+    await checkUxAuditWave3(vite);
+    await checkUxAuditWave4(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -18594,7 +18608,7 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     mainSrc.includes("url.searchParams.set('q', quality);")
       && mainSrc.includes('if (nextHref === window.location.href) window.location.reload();')
       && mainSrc.includes('engine.webgpuFallbackReason')
-      && hudSrc.includes('data-ref="rendererStatus"'),
+      && hudSrc.includes('data-ref="rendererSummary"'),
     'Settings Quality must sync ?q= URL param, and Settings Renderer must reload/report WebGPU fallback & active backend summary',
   );
 
@@ -19610,6 +19624,440 @@ async function checkHomepageResponsivenessAndLegal() {
     'main.ts must localize /privacy & /terms on the loader footer, keep crawler probes instant, and suppress uncaught no-WebGL promise rejections',
   );
   console.log('  PASS  Homepage static summary, 6-lang legal footer, multi-stage boot yielding, and crawler/no-WebGL guards verified');
+}
+
+async function checkUxAuditWave1(vite) {
+  console.log('\nUX Audit Wave 1 Guardrails (VR pagination, Journey strip, Cyrillic fonts, TTS sync, z-index/toast, Escape & focus)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. VR panel layout bounds (UX-001, UX-002)
+  const vrMod = await vite.ssrLoadModule('/src/engine/vrController.ts');
+  const vrSrc = read('src/engine/vrController.ts');
+  assert.ok(!vrSrc.includes('Commentary Presets (8)') && !vrSrc.includes('מתכונות הפוסקים (8)'),
+    'vrController.ts must not hardcode preset count (8)');
+  const bounds = vrMod.computeVrTabLayoutBounds();
+  const maxBtnBottom = vrMod.VR_FOOTER_Y - 10;
+  const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  for (const [tabName, rects] of Object.entries({
+    presets: bounds.presets,
+    disputes: bounds.disputes,
+    playthroughs: bounds.playthroughs,
+    stories: bounds.stories,
+    awe: bounds.awe,
+    pager: bounds.pager,
+  })) {
+    assert.ok(rects.length > 0, `VR ${tabName} must emit at least one button rect`);
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      assert.ok(r.h >= 44, `VR ${tabName}[${i}] height ${r.h} < 44px`);
+      assert.ok(r.y >= 140 && r.y + r.h <= maxBtnBottom, `VR ${tabName}[${i}] y=${r.y}..${r.y + r.h} overflows footer limit ${maxBtnBottom}`);
+      for (let j = i + 1; j < rects.length; j++) {
+        assert.ok(!rectsOverlap(r, rects[j]), `VR ${tabName}[${i}] overlaps ${tabName}[${j}]`);
+      }
+      if (tabName === 'presets') {
+        assert.ok(!rectsOverlap(r, bounds.presetSummaryBox), `VR preset button ${i} overlaps summary box`);
+      }
+    }
+  }
+  assert.ok(bounds.presetSummaryBox.y + bounds.presetSummaryBox.h <= bounds.pager[0].y - 8,
+    'VR preset summary box must clear pager row');
+
+  // 2. Mobile .vc-journey-strip responsive width & takeover suppression (UX-004)
+  const pinsSrc = read('src/builders/contextPinsAndHorizon.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(pinsSrc.includes('@media (max-width: 900px)') && pinsSrc.includes('calc(100vw - 24px)') && !pinsSrc.includes('calc(100vw - 410px)'),
+    'contextPinsAndHorizon.ts must provide responsive mobile .vc-journey-strip width');
+  assert.ok(mainSrc.includes('contextPins?.setSuppressed(true);\n      const soundReady = Boolean(audioEngine?.enabled) && !userMutedAudio;\n      storyTheater.start(id, soundReady);')
+    && mainSrc.includes('contextPins?.setSuppressed(true);\n      playthroughCtrl.start(id, eraOverride);'),
+    'main.ts must suppress contextPins when launching Story Theater or Playthrough');
+
+  // 3. Cyrillic fonts in review.css (UX-003)
+  const reviewCss = read('src/styles/review.css');
+  assert.ok(reviewCss.includes('cormorant-garamond-cyrillic-wght-normal.woff2')
+    && reviewCss.includes('inter-cyrillic-wght-normal.woff2')
+    && /--rv-font-ui:[^;]*'Inter Variable'/.test(reviewCss),
+    'src/styles/review.css must bundle Cyrillic subsets for /translate');
+
+  // 4. TTS spoken-language matching & Story Voice/Sound sync (UX-005, UX-027)
+  const personSrc = read('src/ui/personCard.ts');
+  const storySrc = read('src/ui/storyTheater.ts');
+  assert.ok(personSrc.includes('narrator.speak(spokenText, b,'),
+    'personCard.ts must pass baseLang(lang) matching spokenText origin');
+  assert.ok(storySrc.includes('const spokenLang: Lang = locNarr ? lang : baseLang(lang);')
+    && storySrc.includes('const voiceActive = voiceOn && soundOn;'),
+    'storyTheater.ts must match spokenLang to text origin and gate Voice state on soundOn');
+
+  // 5. Z-index stacking, toast wrapping & SW banner font token (UX-042, UX-047)
+  const mainCss = read('src/styles/main.css');
+  assert.ok(mainCss.includes('--z-toast: 54;')
+    && /--z-tip:\s*22;/.test(mainCss)
+    && /\.hud-toast\s*\{[^}]*z-index:\s*var\(--z-toast\);[^}]*white-space:\s*normal;/s.test(mainCss)
+    && mainCss.includes('.hud-live-row:has(.hud-live:is(:hover, :focus-visible)) { z-index: calc(var(--z-overlay-bar) + 1); }')
+    && !/#sw-update-banner\s*\{\s*z-index:\s*70;/.test(mainCss)
+    && !mainCss.includes('var(--font-sans'),
+    'main.css missing Wave 1 z-index, toast wrap, live-row lift, SW banner z-index cleanup, or --font-ui fix');
+
+  // 6. Escape precedence, InlineReviewer focus trap & live focus fallbacks (UX-012..UX-015, UX-031)
+  const rulerSrc = read('src/ui/measureRuler.ts');
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  const hudSrc = read('src/ui/hud.ts');
+  const irSrc = read('src/ui/inlineReviewer.ts');
+  assert.ok(rulerSrc.includes("document.body.classList.contains('has-search')")
+    && rulerSrc.includes('[role="dialog"][aria-modal="true"]'),
+    'measureRuler.ts Escape listener must yield to open modals/drawers');
+  assert.ok(cutSrc.includes('ev.stopPropagation();') && hudSrc.includes('if (event.defaultPrevented) return;'),
+    'sanctuaryCutaway.ts must stopPropagation() and hud.ts must honor event.defaultPrevented on Escape');
+  assert.ok(hudSrc.includes('this.actions.dismissTopOverlay?.()') && mainSrc.includes('dismissTopOverlay()'),
+    'hud.ts and main.ts must wire unified dismissTopOverlay() Escape stack');
+  assert.ok(irSrc.includes("if (ev.key === 'Tab')") && irSrc.includes('IR_FOCUSABLE'),
+    'inlineReviewer.ts modal must trap Tab focus');
+  for (const rel of ['src/ui/passportModal.ts', 'src/ui/shiurStudio.ts', 'src/ui/storyTheater.ts']) {
+    assert.ok(!read(rel).includes('[data-ref="guide"]'), `${rel} must not reference dead [data-ref="guide"] selector`);
+  }
+  assert.ok(!read('src/ui/keilimInspectorUi.ts').includes('.hud-more'),
+    'keilimInspectorUi.ts must not reference dead .hud-more selector');
+
+  console.log('  PASS  UX Audit Wave 1 (VR bounds, Journey strip, Cyrillic fonts, TTS/Voice sync, z-index/toast, Escape & focus)');
+}
+
+async function checkUxAuditWave2(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. 6-language overlays & live date formatting (UX-006, UX-007, UX-009, UX-023, UX-024, UX-037)
+  const { formatHebrewDate } = await vite.ssrLoadModule('/src/data/liveSchedule.ts');
+  for (const code of ['en', 'he', 'yi', 'fr', 'ru', 'es']) {
+    const formatted = formatHebrewDate({ year: 5787, month: 10, day: 11, isLeapYear: false }, code);
+    assert.ok(formatted && formatted.length > 4, `formatHebrewDate(${code}) must be non-empty`);
+    if (code === 'he' || code === 'yi') assert.ok(!/[A-Za-z]/.test(formatted), `formatHebrewDate(${code}) must have zero Latin`);
+    if (code === 'ru') assert.ok(/[\u0400-\u04FF]/.test(formatted), 'formatHebrewDate(ru) must contain Cyrillic');
+  }
+  const kedSrc = read('src/builders/kedushahOverlay.ts');
+  assert.ok(kedSrc.includes('getLocaleKedushahRole') && kedSrc.includes('getLocaleKedushahLevel') && kedSrc.includes("panel.dir = isRtlLang(lang) ? 'rtl' : 'ltr'"),
+    'kedushahOverlay.ts must localize across all 6 languages');
+  for (const rel of ['src/builders/subterraneanXray.ts', 'src/builders/sightlinesOverlay.ts', 'src/builders/eraGhostOverlay.ts']) {
+    const src = read(rel);
+    assert.ok(src.includes('isRtlLang(') && src.includes("yi:") && src.includes("fr:") && src.includes("ru:") && src.includes("es:"),
+      `${rel} must provide 6-language UI copy and RTL handling`);
+  }
+  const minimapSrc = read('src/ui/minimap.ts');
+  assert.ok(/width:\s*190px/.test(minimapSrc), 'minimap.ts must widen header to avoid clipping French title');
+  const classroomSrc = read('src/ui/classroomBar.ts');
+  assert.ok(classroomSrc.includes('lastAltLang') && classroomSrc.includes('ALT_LANG_NAMES'),
+    'classroomBar.ts must remember non-Hebrew toggle target language');
+  const classroomCss = read('src/styles/classroom.css');
+  assert.ok(classroomCss.includes('var(--font-ui)') && classroomCss.includes(':lang(yi)'),
+    'classroom.css must use --font-ui with Hebrew/Yiddish font override');
+
+  // 2. Loader localization, contrast, Enter behavior, Walkthrough & Shittos default (UX-008, UX-010, UX-011, UX-039)
+  const mainSrc = read('src/main.ts');
+  const baseCss = read('src/styles/base.css');
+  assert.ok(mainSrc.includes("t(lang, 'privacyPolicy')") && mainSrc.includes("t(lang, 'gplLicenseShort')") && mainSrc.includes('skipLabels') && mainSrc.includes('if (startLive) goLive();')
+    && mainSrc.includes('WEBGPU_FALLBACK_MSG') && mainSrc.includes('WEBGL_HW_HINT') && mainSrc.includes('setContextLostHandler'),
+    'main.ts must localize loader/skip-link, honor startLive on Enter, and wire WebGPU/WebGL resilience');
+  assert.ok(baseCss.includes('body.is-ready .loader-lang') && /position:\s*fixed/.test(baseCss),
+    'base.css must pin .loader-lang and hide it once body.is-ready');
+  assert.ok(read('src/ui/onboarding.ts').includes("'[data-rail=\"shittos\"]'"),
+    'onboarding.ts must target [data-rail="shittos"]');
+  assert.ok(read('src/ui/sourcesView.ts').includes('data-shittos-mode="presets" aria-selected="true"')
+    && read('src/ui/sourcesView.ts').includes('const isOpen = zoneIdx++ === 0;'),
+    'sourcesView.ts must default to Presets and open only the first granular accordion');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-shittos-view="presets"') && hudSrc.includes("private shittosViewMode: ShittosViewMode = 'presets';")
+    && hudSrc.includes('data-ref="rendererSummary"') && hudSrc.includes('moment.hebrewDate.formatted[lang]')
+    && !hudSrc.includes("import { formatHebrewDate } from '../data/liveSchedule'")
+    && hudSrc.includes('data-retry-source') && hudSrc.includes('data-retry-comparison'),
+    'hud.ts must default Shittos to Presets, expose rendererSummary, use 6-lang hebrewDate.formatted without static liveSchedule import, and render load-error retry buttons');
+
+  // 3. Passport & Command Palette 6-lang completeness (UX-009, UX-023)
+  const passportSrc = read('src/ui/passportModal.ts');
+  assert.ok(passportSrc.includes("manifestUrl: 'offline-manifest.json'")
+    && passportSrc.includes('confirmClearCacheOpen')
+    && passportSrc.includes("setFeedback(w(lang, 'exportFailedMsg'))")
+    && passportSrc.includes('getLoadedLocale(lang)'),
+    'passportModal.ts must use offline-manifest.json, inline clear-cache confirm, export error message, and 6-lang labels');
+  assert.ok(read('src/data/searchIndex.ts').includes('sourceId')
+    && read('src/ui/commandPalette.ts').includes("action.kind === 'korban_seq'")
+    && read('src/ui/commandPalette.ts').includes("action.kind === 'kli'"),
+    'commandPalette.ts must localize korban_seq and kli entries');
+
+  // 4. Offline SW & build manifest (UX-032)
+  const swSrc = read('public/sw.js');
+  const viteSrc = read('vite.config.ts');
+  const offlineSrc = read('src/engine/offlineCache.ts');
+  const swVer = Number(/const CACHE_NAME = 'mikdash-v(\d+)';/.exec(swSrc)?.[1] ?? 0);
+  const glbRe = /glb:\s*\/\^\(\?:model\\\/gltf-binary\|application\\\/octet-stream\)\$\//;
+  assert.ok(swVer >= 87 && glbRe.test(swSrc) && swSrc.includes('json: /^application\\/json$/')
+    && swSrc.includes("pathname.startsWith('/models/')") && swSrc.includes("pathname === '/offline-manifest.json'"),
+    'public/sw.js must bump cache >= v87 and cache /models/ and /offline-manifest.json');
+  assert.ok(viteSrc.includes('function offlineManifest()') && viteSrc.includes("fileName: 'offline-manifest.json'"),
+    'vite.config.ts must emit offline-manifest.json');
+  assert.ok(offlineSrc.includes("manifestUrl = options.manifestUrl ?? DEFAULT_OFFLINE_MANIFEST_URL")
+    && glbRe.test(offlineSrc) && offlineSrc.includes('json: /^application\\/json$/'),
+    'offlineCache.ts must consume offline-manifest.json and validate glb/json');
+
+  // 5. Data safety & WebGL recovery (UX-034, UX-035, UX-036, UX-050, UX-052)
+  const shiurSrc = read('src/ui/shiurStudio.ts');
+  assert.ok(shiurSrc.includes('mikdash-shiur-draft-v1') && shiurSrc.includes('beforeunload')
+    && !shiurSrc.includes('window.confirm(') && shiurSrc.includes('shiur-confirm-bar'),
+    'shiurStudio.ts must persist drafts, warn on beforeunload, and use inline confirmation bars');
+  const reviewSrc = read('src/review/main.ts');
+  assert.ok(reviewSrc.includes('pendingConfirm') && reviewSrc.includes('rv-confirm-bar'),
+    'review/main.ts must guard destructive actions with inline confirmation');
+  const irSrc = read('src/ui/inlineReviewer.ts');
+  assert.ok(irSrc.includes('restore-pill') && irSrc.includes('discardConfirmOpen'),
+    'inlineReviewer.ts must provide a restore chip and dirty-close confirmation');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('setContextLostHandler(') && sceneSrc.includes("removeItem('mikdash-renderer')"),
+    'scene.ts must expose setContextLostHandler and clear sticky WebGPU preference on device loss');
+
+  // 6. Purity spot-check across new Wave 2 loader inline tables
+  const loaderBlock = mainSrc.slice(mainSrc.indexOf('const LOADER_OPTIONS'), mainSrc.indexOf('const LOADER_TEXT'));
+  assert.ok(loaderBlock.length > 0 && !/\b(?:God|Dieu|Dios|Бог)\b/.test(loaderBlock),
+    'LOADER_OPTIONS must honor Divine name reverence');
+  console.log('  PASS  UX Audit Wave 2 (6-lang overlays/loader, Shittos default, offline manifest, data safety & recovery)');
+}
+
+async function checkUxAuditWave3(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. SourcePicker intersectBatch preserves instanceId on >= 64 instanced crowds (UX-051)
+  const THREE = await vite.ssrLoadModule('three');
+  const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshBasicMaterial();
+  const inst = new THREE.InstancedMesh(geo, mat, 72);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 72; i++) {
+    dummy.position.set(i === 70 ? 0 : 100 + i * 2, 0, i === 70 ? -5 : 0);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  inst.userData.sourceId = 'har_habayis';
+  inst.userData.resolvePerson = (i) => `person:${i}`;
+  const group = new THREE.Group();
+  group.add(inst);
+  group.updateMatrixWorld(true);
+  const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  const picker = new SourcePicker([group], cam);
+  const hit = picker.pickRayHit(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1));
+  assert.ok(hit && hit.sourceId === 'har_habayis' && hit.personKey === 'person:70',
+    `SourcePicker must preserve instanceId on count=72 InstancedMesh, got ${JSON.stringify(hit)}`);
+  geo.dispose();
+  mat.dispose();
+
+  // 2. Narrator offline filter, formatNoVoiceNotice 6-lang purity & shared prefs (UX-029, UX-030)
+  const narratorMod = await vite.ssrLoadModule('/src/engine/narrator.ts');
+  for (const uiLang of ['en', 'he', 'yi', 'fr', 'ru', 'es']) {
+    const msg = narratorMod.formatNoVoiceNotice(uiLang, uiLang);
+    assert.ok(msg && msg.length > 8, `formatNoVoiceNotice(${uiLang}) empty`);
+    if (uiLang === 'he' || uiLang === 'yi') assert.ok(!/[A-Za-z]/.test(msg), `formatNoVoiceNotice(${uiLang}) has Latin: ${msg}`);
+  }
+  const narratorSrc = read('src/engine/narrator.ts');
+  assert.ok(narratorSrc.includes('!voice.localService') && narratorSrc.includes('getSharedNarratorPreferences')
+    && narratorSrc.includes('setSharedNarratorCaptions'),
+    'narrator.ts must filter non-local voices when offline and share preferences');
+
+  // 3. VR Guided Tour tab bounds & active HUD + WebGPU guard (UX-044)
+  const vrMod = await vite.ssrLoadModule('/src/engine/vrController.ts');
+  const vrBounds = vrMod.computeVrTabLayoutBounds();
+  assert.ok(Array.isArray(vrBounds.tours) && vrBounds.tours.length > 0, 'VR tours bounds must be non-empty');
+  const maxBottom = vrMod.VR_FOOTER_Y - 10;
+  for (let i = 0; i < vrBounds.tours.length; i++) {
+    const r = vrBounds.tours[i];
+    assert.ok(r.h >= 44 && r.y >= 140 && r.y + r.h <= maxBottom, `VR tour rect[${i}] out of bounds`);
+    for (let j = i + 1; j < vrBounds.tours.length; j++) {
+      const b = vrBounds.tours[j];
+      assert.ok(!(r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y), `VR tour rect ${i} overlaps ${j}`);
+    }
+  }
+  const mainSrc = read('src/main.ts');
+  assert.ok(read('src/engine/vrController.ts').includes("panelView === 'tour'")
+    && mainSrc.includes("vrRequiresWebgl") && mainSrc.includes('startGuidedTour'),
+    'VR controller and main.ts must wire Guided Tour HUD and WebGPU guard');
+
+  // 4. Search index 'tools' category & untouched 8 existing category counts (UX-041)
+  const searchMod = await vite.ssrLoadModule('/src/data/searchIndex.ts');
+  const allItems = await searchMod.buildSearchIndex();
+  const tools = allItems.filter((it) => it.category === 'tools');
+  assert.ok(tools.length >= 18, `Expected >= 18 tool items in searchIndex, got ${tools.length}`);
+  for (const item of tools) {
+    assertPureHebrewValue(item.titleHe, `searchIndex.tools.${item.id}.titleHe`);
+    assertPureHebrewValue(item.subtitleHe, `searchIndex.tools.${item.id}.subtitleHe`);
+  }
+
+  // 5. Key Wave 3 UI/ARIA/CSS/Follow-up invariants
+  assert.ok(read('src/builders/kedushahOverlay.ts').includes('BADGE_LABELS'),
+    'kedushahOverlay.ts must localize all 9 pill badges across 6 languages');
+  for (const cssRel of ['src/styles/base.css', 'src/styles/main.css', 'src/styles/guidedTour.css', 'src/styles/kedushah.css', 'src/styles/passport.css', 'src/styles/review.css', 'src/styles/shiur.css']) {
+    assert.ok(read(cssRel).includes('@media (forced-colors: active)'), `${cssRel} missing forced-colors rules`);
+  }
+  assert.ok(read('src/styles/base.css').includes('repeat(6, minmax(0, 1fr))'),
+    'base.css must use balanced 6-column .loader-menu-grid');
+  assert.ok(read('src/styles/main.css').includes('inset-inline-end: calc(var(--hud-rail-w) + max(6px, var(--safe-inline-end)) + 8px);'),
+    'main.css must clear --hud-rail-w on landscape .hud-stage / .hud-stage.is-compact');
+  assert.ok(read('src/ui/playthroughOverlay.ts').includes("ev.code === 'KeyR'"),
+    'playthroughOverlay.ts must rebind ask_dir to KeyR');
+  assert.ok(read('src/ui/keilimInspectorUi.ts').includes('data-ki-export'),
+    'keilimInspectorUi.ts must render GLB export button');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-mix-bus="master"') && hudSrc.includes('data-ref="walkMenu"')
+    && hudSrc.includes('hud-brand-heading') && hudSrc.includes('data-ref="offlineClassroom"')
+    && hudSrc.includes("event.code === 'KeyL'"),
+    'hud.ts missing Wave 3 master bus, walkMenu, active h1, offlineClassroom, or KeyL shortcut');
+  assert.ok(read('translate.html').includes('class="rv-skip-link"')
+    && read('src/review/main.ts').includes('<main id="rv-main" tabindex="-1">'),
+    '/translate must always expose rv-skip-link and <main id="rv-main" tabindex="-1">');
+  console.log('  PASS  UX Audit Wave 3 (SourcePicker instanceId, narrator offline/prefs, VR tour bounds, search tools, ARIA/forced-colors)');
+}
+
+async function checkUxAuditWave4(vite) {
+  console.log('\nUX Audit Wave 4 (Typography floor, dvh/overscroll, blur cleanup, metadata/doc parity, mobile wrapping & visual gate)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. UX-048: Mobile Playthrough era select width + Keilim wrapping
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    mainCss.includes('max-width: min(210px, 56vw);')
+      && /\.pt-compass\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/s.test(mainCss)
+      && /\.pt-compass-row\s*\{[^}]*min-width:\s*0;/s.test(mainCss)
+      && /\.ki-preset-chip\s*\{[^}]*white-space:\s*normal;/s.test(mainCss)
+      && /\.ki-dock-tab\s*\{[^}]*white-space:\s*normal;/s.test(mainCss),
+    'UX-048: .pt-era-select must widen on mobile, .pt-compass grid/row must constrain min-width, and .ki-preset-chip / .ki-dock-tab must wrap',
+  );
+
+  // 2. UX-053: HTML, manifest & LANGUAGE_REVIEW metadata parity
+  const indexHtml = read('index.html');
+  const manifest = JSON.parse(read('public/manifest.webmanifest'));
+  const langReview = read('docs/LANGUAGE_REVIEW.md');
+  assert.ok(
+    (indexHtml.match(/Yiddish/g) ?? []).length >= 3
+      && manifest.description.includes('Yiddish')
+      && manifest.id === '/'
+      && manifest.lang === 'en'
+      && langReview.includes('Chabad/Lubavitch')
+      && langReview.includes('Kehot orthography'),
+    'UX-053: index.html, manifest.webmanifest, or docs/LANGUAGE_REVIEW.md missing Yiddish/dialect parity',
+  );
+
+  // 3. UX-054: Dynamic live catalog count parity across README + 4 synced docs
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const grandeurMod = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const storiesMod = await vite.ssrLoadModule('/src/data/stories.ts');
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const idxMod = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const ptMod = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const keilimMod = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
+  const nControls = shittosMod.SHITTAH_CONTROLS.length;
+  const nPresets = shittosMod.SHITTAH_PRESETS.length;
+  const nPt = ptMod.PLAYTHROUGH_SUMMARIES.length;
+  const storyList = Object.values(storiesMod.TANACH_STORIES);
+  const nStories = storyList.length;
+  const nScenes = storyList.reduce((sum, st) => sum + st.scenes.length, 0);
+  const nAwe = grandeurMod.AWE_MOMENTS.length;
+  const nSrcTotal = idxMod.SOURCE_INDEX.length;
+  const nSrcTorah = idxMod.SOURCE_INDEX.filter((e) => e.category !== 'archaeology').length;
+  const nSrcArch = idxMod.SOURCE_INDEX.filter((e) => e.category === 'archaeology').length;
+  const nKeilim = keilimMod.INSPECTABLE_KEILIM.length;
+  assert.equal(
+    nSrcTotal,
+    [...sourcesMod.SOURCE_ENTRIES, ...Object.values(sourcesMod.SOURCE_MAP).filter((e) => !sourcesMod.SOURCE_ENTRIES.some((b) => b.id === e.id))].length,
+    'SOURCE_INDEX count must match merged sources catalog',
+  );
+  const readme = read('README.md');
+  assert.ok(
+    readme.includes(`${nPresets} presets and ${nControls} separate controls`)
+      && readme.includes(`${nPt} playable first-person/overhead walkthroughs`)
+      && readme.includes(`${nStories} animated Tanach & Gemara stories (${nScenes} scenes)`)
+      && readme.includes(`${nAwe} curated Awe moments`)
+      && readme.includes(`${nSrcTorah} Torah & Chazal entries across six languages, with ${nSrcArch} separate Archaeological Context entries (${nSrcTotal} total)`)
+      && readme.includes(`${nKeilim} artifacts up close`),
+    `UX-054: README.md out of sync with live SSR counts (${nPresets}/${nControls}/${nPt}/${nStories}/${nScenes}/${nAwe}/${nSrcTorah}/${nSrcArch}/${nSrcTotal}/${nKeilim})`,
+  );
+  assert.ok(
+    read('docs/TORAH_SPEC.md').includes(`${nSrcTorah} total with addenda`) && read('docs/TORAH_SPEC.md').includes(`${nSrcArch} total with addenda`)
+      && read('docs/SOURCES_CATALOG.md').includes(`${nSrcTotal} entries`)
+      && read('docs/ENGINE_PIPELINE.md').includes(`SHITTAH_CONTROLS (${nControls}), SHITTAH_PRESETS (${nPresets})`)
+      && read('docs/ENGINE_PIPELINE.md').includes(`${nKeilim} inspectable Keilim specs`)
+      && read('engines/unity/README.md').includes(`${nSrcTotal}-entry Torah Sources Drawer`),
+    'UX-054: Secondary docs out of sync with live SSR counts',
+  );
+
+  // 4. UX-055: Zero < 11px (0.6875rem) font-size declarations across all 8 stylesheets + 6 builder overlays
+  const fontFiles = [
+    'src/styles/base.css', 'src/styles/main.css', 'src/styles/classroom.css',
+    'src/styles/guidedTour.css', 'src/styles/kedushah.css', 'src/styles/passport.css',
+    'src/styles/review.css', 'src/styles/shiur.css',
+    'src/builders/contextPinsAndHorizon.ts', 'src/builders/eraGhostOverlay.ts',
+    'src/builders/sightlinesOverlay.ts', 'src/builders/subterraneanXray.ts',
+    'src/builders/sanctuaryCutaway.ts', 'src/builders/certaintyLens.ts',
+  ];
+  const under11 = [];
+  for (const rel of fontFiles) {
+    read(rel).split('\n').forEach((line, idx) => {
+      if (/^\s*\/\*/.test(line)) return;
+      for (const m of line.matchAll(/(?:font-size\s*:\s*|font\s*:[^;]*?\s)(\d*\.?\d+)(rem|px)\b/g)) {
+        const px = m[2] === 'rem' ? parseFloat(m[1]) * 16 : parseFloat(m[1]);
+        if (px > 0 && px < 11) under11.push(`${rel}:${idx + 1} (${m[1]}${m[2]})`);
+      }
+    });
+  }
+  assert.deepEqual(under11, [], `UX-055: Found font declarations < 11px:\n${under11.join('\n')}`);
+
+  // 5. UX-056: Layout vh rules paired with dvh + overscroll-behavior: contain
+  for (const rel of ['src/styles/base.css', 'src/styles/main.css', 'src/styles/shiur.css']) {
+    const lines = read(rel).split('\n');
+    const bare = [];
+    lines.forEach((line, idx) => {
+      if (/^\s*\/\*/.test(line) || /font-size/.test(line)) return;
+      if (!/\b\d*\.?\d+vh\b/.test(line)) return;
+      const next = lines[idx + 1] ?? '';
+      const hasInlinePair = /(height|max-height|--sheet-height|bottom|padding|padding-top|padding-block|padding-inline|border-inline-start-width)\s*:[^;}]*dvh\b/.test(line);
+      if (!hasInlinePair && !/dvh\b/.test(next)) bare.push(`${rel}:${idx + 1} ${line.trim()}`);
+    });
+    assert.deepEqual(bare, [], `UX-056: Unpaired layout vh rules:\n${bare.join('\n')}`);
+  }
+  assert.ok(
+    /\.person-card\s*\{[^}]*overscroll-behavior:\s*contain;/s.test(mainCss)
+      && /\.ir-body\s*\{[^}]*overscroll-behavior:\s*contain;/s.test(mainCss),
+    'UX-056: .person-card and .ir-body must declare overscroll-behavior: contain',
+  );
+
+  // 6. UX-057: .loader-slow & .loader-error-hint in base.css + cleaned low-quality blur-disable selectors
+  const baseCss = read('src/styles/base.css');
+  assert.ok(
+    baseCss.includes('.loader-slow {') && baseCss.includes('.loader-error-hint {')
+      && !mainCss.includes('.loader-slow {') && !mainCss.includes('.loader-error-hint {'),
+    'UX-057: .loader-slow and .loader-error-hint must live in base.css, not main.css',
+  );
+  const blurIdx = mainCss.indexOf(":is(html[data-quality='ultra_low'], html[data-quality='low'])");
+  const blurBlock = blurIdx >= 0 ? mainCss.slice(blurIdx, blurIdx + 700) : '';
+  assert.ok(
+    blurBlock.includes('.hud-rail') && blurBlock.includes('.hud-modes-float')
+      && blurBlock.includes('.hud-live') && blurBlock.includes('.hud-restore')
+      && !blurBlock.includes('.hud-bottom') && !blurBlock.includes('.hud-dock') && !blurBlock.includes('.hud-live-pill'),
+    'UX-057: low-quality blur-disable block must use current selectors (no legacy .hud-bottom/.hud-dock/.hud-live-pill)',
+  );
+
+  // 7. UX-058: Mobile .hud-restore stays 44x44px
+  assert.ok(
+    /\.hud\[data-mode='hidden'\]\s*>\s*\.hud-restore\s*\{[^}]*width:\s*44px;\s*height:\s*44px;/s.test(mainCss),
+    'UX-058: Mobile .hud-restore must be 44x44px',
+  );
+
+  // 8. UX-059: .hud-explore-subtabs disables scroll-fade mask
+  assert.ok(
+    /\.hud-explore-subtabs[\s\S]{0,120}mask-image:\s*none;/.test(mainCss)
+      && read('src/builders/kedushahOverlay.ts').includes('OUTSIDE_COPY'),
+    'UX-059: .hud-explore-subtabs must disable scroll fade mask and kedushahOverlay.ts must localize OUTSIDE_COPY',
+  );
+
+  // 9. UX-060: test-visual.mjs covers 5 viewports, 5 locales, Cyrillic, journey strip, single-layer Esc & Kedushah lang
+  const tvSrc = read('scripts/test-visual.mjs');
+  for (const token of ['1440', '1280', '768', '390', '844', 'lang=ru', 'lang=fr', 'lang=he', 'lang=yi', 'cyrillicFontsLoaded', 'vc-journey-strip', 'measure-pill', 'cutaway-card', 'kedushah-panel']) {
+    assert.ok(tvSrc.includes(token), `UX-060: scripts/test-visual.mjs missing coverage token "${token}"`);
+  }
+  console.log(`  PASS  UX Audit Wave 4 (0 <11px fonts, dvh/overscroll, blur cleanup, ${nSrcTotal} sources/${nStories} stories/${nKeilim} Keilim parity, 5×5 visual gate)`);
 }
 
 main().catch((err) => {

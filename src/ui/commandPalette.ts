@@ -57,6 +57,7 @@ const FALLBACK = {
   searchCatPlaythroughs: ['Playthroughs', 'מסלולי חוויה'],
   searchCatEras: ['Eras', 'תקופות'],
   searchCatSources: ['Sources', 'מקורות'],
+  searchCatTools: ['Tools & Views', 'כלים ותצוגות'],
   searchLoading: ['Loading…', 'טוען…'],
   searchLoadError: ['The search could not load. Close it and try again.', 'החיפוש לא נטען. סגרו אותו ונסו שוב.'],
   searchClear: ['Clear the search', 'ניקוי החיפוש'],
@@ -84,6 +85,7 @@ const CATEGORIES: readonly { readonly id: SearchCategory; readonly label: WordKe
   { id: 'playthroughs', label: 'searchCatPlaythroughs' },
   { id: 'eras', label: 'searchCatEras' },
   { id: 'sources', label: 'searchCatSources' },
+  { id: 'tools', label: 'searchCatTools' },
 ];
 
 const LABEL_OF = Object.fromEntries(CATEGORIES.map(({ id, label }) => [id, label])) as Record<SearchCategory, WordKey>;
@@ -118,6 +120,30 @@ const CATEGORY_SVG: Readonly<Record<SearchItem['category'], string>> = {
   eras: svg('<path d="M2 6l6-3.5L14 6zM3.5 6v6M6.5 6v6M9.5 6v6M12.5 6v6M2 13.5h12"/>'),
   // A closed book
   sources: svg('<path d="M3.5 3.5c0-.8.5-1.3 1.3-1.3h7.7v9.6H4.8c-.8 0-1.3.4-1.3 1s.5 1 1.3 1h7.7M3.5 3.5v9.3M6.5 5h3.5"/>'),
+  // Tool sliders
+  tools: svg('<path d="M3 4.5h10M3 8h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.4"/><circle cx="10.5" cy="8" r="1.4"/><circle cx="5.5" cy="11.5" r="1.4"/>'),
+};
+
+const TOOL_TITLE_KEYS: Partial<Record<string, string>> = {
+  guided_tour: 'guidedTour',
+  classroom_mode: 'classroomMode',
+  shiur_studio: 'shiurBuilder',
+  learning_passport: 'learningPassport',
+  offline_classroom: 'offlineClassroomBtn',
+  sanctuary_cutaway: 'sanctuaryCutaway',
+  keilim_studio: 'keilimStudio',
+  compare_shittos: 'compareShittos',
+  kedushah_zones: 'kedushahZones',
+  present_day_overlay: 'todayTitle',
+  lens_subterranean: 'lensSubterranean',
+  lens_certainty: 'lensCertainty',
+  lens_sightlines: 'lensSightlines',
+  lens_era_ghost: 'lensEraGhost',
+  lens_find_pins: 'lensFindPins',
+  lens_horizon_compass: 'lensHorizonCompass',
+  lens_stratigraphy: 'lensStratigraphy',
+  lens_stations_journey: 'lensStationsJourney',
+  print_sources: 'printSheet',
 };
 
 // ---------------------------------------------------------------------------
@@ -133,13 +159,18 @@ function localizeItems(items: readonly SearchItem[], lang: Lang): readonly Searc
     const { action } = item;
     const era = action.kind === 'era' ? pack.eras[action.id] : undefined;
     const pt = action.kind === 'playthrough' ? pack.playthroughs[action.id] : undefined;
-    const title = action.kind === 'story' ? pack.stories[action.id]
+    const toolKey = action.kind === 'tool' ? TOOL_TITLE_KEYS[action.id] : undefined;
+    const toolTitle = toolKey ? (() => { try { return t(lang, toolKey); } catch { return undefined; } })() : undefined;
+    const title = toolTitle
+      ?? (action.kind === 'story' ? pack.stories[action.id]
       : action.kind === 'ceremony' ? pack.festivals[action.id]
         : action.kind === 'shittah' ? pack.shittahPresets[action.id]?.name
           : action.kind === 'korban' ? pack.korbanos[item.id.slice(7)]
-            : action.kind === 'source' ? getLocaleSourceTitle(lang, action.id)
-              : pt ? pt.title
-                : era?.name;
+            : action.kind === 'korban_seq' ? pack.korbanos[action.id]
+              : action.kind === 'kli' ? getLocaleSourceTitle(lang, item.sourceId ?? action.id)
+                : action.kind === 'source' ? getLocaleSourceTitle(lang, action.id)
+                  : pt ? pt.title
+                    : era?.name);
     if (!title) return item;
     if (rtl) {
       const subtitle = pt?.subtitle ?? era?.subtitle ?? item.subtitleHe;

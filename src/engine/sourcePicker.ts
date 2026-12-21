@@ -277,8 +277,13 @@ export class SourcePicker {
       if (!this.local.intersectsSphere(spheres[i]!)) continue;
       mesh.getMatrixAt(i, this.instance);
       probe.matrixWorld.multiplyMatrices(mesh.matrixWorld, this.instance);
-      // pick() only needs the distance. The tag belongs to the original batch.
+      const before = this.hits.length;
       probe.raycast(this.raycaster, this.hits);
+      // Preserve the matched instance index so resolvePerson() works on >= 64 instanced crowds.
+      for (let h = before; h < this.hits.length; h++) {
+        this.hits[h]!.instanceId = i;
+        this.hits[h]!.object = mesh;
+      }
     }
   }
 

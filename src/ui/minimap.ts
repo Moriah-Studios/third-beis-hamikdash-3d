@@ -600,24 +600,24 @@ export class TempleMinimap {
     liveMaps.add(this)
     const style = document.createElement('style')
     style.textContent = `
-      .temple-minimap { position:absolute; left:var(--hud-edge,12px); bottom:112px; width:170px;
+      .temple-minimap { position:absolute; left:var(--hud-edge,12px); bottom:112px; width:190px;
         color:#f3ead6; background:#0b0a0de8; border:1px solid #d8b37166; border-radius:12px;
         box-shadow:0 6px 24px #0004; overflow:hidden; pointer-events:auto; font:12px/1.4 var(--font-ui,system-ui) }
       .temple-minimap:lang(he), .temple-minimap:lang(yi) { font:14px/1.35 var(--font-hebrew,serif) }
       .temple-minimap button { border:0; background:#d8b3710d; color:#e7bf75; width:100%; min-height:30px;
-        cursor:pointer; font:inherit; font-weight:600; letter-spacing:.04em }
+        cursor:pointer; font:inherit; font-weight:600; letter-spacing:.02em }
       .temple-minimap button:hover { background:#d8b37120 }
       .temple-minimap :focus-visible { outline:2px solid #e7bf75; outline-offset:-2px }
-      .temple-minimap canvas:not([hidden]) { display:block; width:168px; height:168px; cursor:crosshair }
+      .temple-minimap canvas:not([hidden]) { display:block; width:188px; height:188px; cursor:crosshair }
       .temple-minimap .kedushah-zone { border-top:1px solid #d8b37155; padding:8px 9px; text-align:center; text-wrap:pretty }
       .temple-minimap strong { display:block; color:#f0cb88; line-height:1.3; margin-bottom:4px; overflow-wrap:anywhere }
-      .temple-minimap small { display:block; color:#c7b797; margin-top:4px; font-size:.88em }
+      .temple-minimap small { display:block; color:#c7b797; margin-top:4px; font-size:max(11px,.88em) }
       .temple-minimap[data-collapsed=true] { width:fit-content }
       .temple-minimap[data-collapsed=true] button { padding:4px 12px }
-      .temple-minimap button { display:flex; align-items:center; justify-content:center; gap:7px }
+      .temple-minimap button { display:flex; align-items:center; justify-content:center; gap:5px }
       .temple-minimap [hidden] { display:none !important }
       .temple-minimap .mm-bar { display:flex }
-      .temple-minimap .mm-toggle { flex:1; min-width:0; padding-inline:8px }
+      .temple-minimap .mm-toggle { flex:1; min-width:0; padding-inline:6px }
       .temple-minimap .mm-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
       .temple-minimap .mm-toggle-icon { display:inline-grid; place-items:center; flex:none; width:18px; height:18px;
         margin-inline-start:auto; border:1px solid #d8b37155; border-radius:4px; background:#d8b37114;
@@ -625,7 +625,7 @@ export class TempleMinimap {
       .temple-minimap[data-collapsed=true] .mm-toggle-icon { margin-inline-start:0 }
       .temple-minimap[data-compact=true] .mm-toggle { padding-inline:6px; gap:5px }
       .temple-minimap[data-compact=true][data-collapsed=true] .mm-toggle-icon { display:none }
-      .temple-minimap .mm-zoom { flex:none; width:38px; padding:0; border-inline-start:1px solid #d8b37133 }
+      .temple-minimap .mm-zoom { flex:none; width:36px; padding:0; border-inline-start:1px solid #d8b37133 }
       .temple-minimap .mm-glyph { display:none; line-height:0 }
       .temple-minimap .mm-dot { display:none; flex:none; width:9px; height:9px; border-radius:50%; background:var(--zone-color,#8d9199);
         box-shadow:0 0 0 1.5px #0b0a0d, 0 0 0 2.5px #d8b37166 }
@@ -679,6 +679,7 @@ export class TempleMinimap {
   setCollapsed(collapsed: boolean) {
     this.collapsed = collapsed
     this.canvas.hidden = this.pill.hidden = collapsed
+    this.canvas.inert = this.pill.inert = collapsed
     this.element.dataset.collapsed = String(collapsed)
     this.paintDirty = true
     this.caption()
@@ -745,6 +746,13 @@ export class TempleMinimap {
   }
 
   private readonly move = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!this.presentOnly && !isTent(this.era)) this.magnify()
+      else this.onTeleport(this.named?.at.x ?? this.x, this.named?.at.z ?? this.z)
+      return
+    }
     const dx = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft')
     const dz = Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp')
     if (!dx && !dz) return

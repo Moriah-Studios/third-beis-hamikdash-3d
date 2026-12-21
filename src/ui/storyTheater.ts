@@ -14,7 +14,7 @@ import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
 import { STORY_COMMENTARIES } from '../data/storyCommentaries';
-import { createNarrator, type Narrator } from '../engine/narrator';
+import { createNarrator, formatNoVoiceNotice, type Narrator } from '../engine/narrator';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
 
 export interface VRStoryView {
@@ -38,6 +38,7 @@ export interface StoryTheaterHost {
   stopStoryAmbience?(): void;
   setSfxEnabled?(on: boolean): void;
   onSpeakingChange?(speaking: boolean): void;
+  onNoVoice?(msg: string): void;
   openSource(sourceId: string): void;
   onExit(): void;
 }
@@ -90,9 +91,14 @@ export function createStoryTheater(
   host: StoryTheaterHost,
   initialLang: Lang,
 ): StoryTheaterController {
+  const setElHidden = (el: HTMLElement, hide: boolean): void => {
+    el.hidden = hide;
+    el.inert = hide;
+  };
+
   const labelLayer = document.createElement('div');
   labelLayer.className = 'st-label-layer';
-  labelLayer.hidden = true;
+  setElHidden(labelLayer, true);
   parent.appendChild(labelLayer);
 
   const labelEls: HTMLDivElement[] = [];
@@ -106,7 +112,7 @@ export function createStoryTheater(
 
   const bar = document.createElement('section');
   bar.className = 'story-theater';
-  bar.hidden = true;
+  setElHidden(bar, true);
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
   parent.appendChild(bar);
@@ -114,10 +120,25 @@ export function createStoryTheater(
   const commentary = document.createElement('section');
   commentary.className = 'st-commentary';
   commentary.id = 'st-commentaries';
-  commentary.hidden = true;
+  setElHidden(commentary, true);
   commentary.tabIndex = 0;
   commentary.setAttribute('aria-labelledby', 'st-commentary-title');
   parent.appendChild(commentary);
+
+  const announcer = document.createElement('div');
+  announcer.className = 'sr-only';
+  announcer.dataset.stAnnouncer = '';
+  announcer.setAttribute('role', 'status');
+  announcer.setAttribute('aria-live', 'polite');
+  announcer.setAttribute('aria-atomic', 'true');
+  parent.appendChild(announcer);
+  let lastAnnounced = '';
+  const announce = (msg: string): void => {
+    const clean = msg.trim();
+    if (!clean || clean === lastAnnounced) return;
+    lastAnnounced = clean;
+    announcer.textContent = clean;
+  };
 
   let lang: Lang = initialLang;
   let spec: TanachStorySpec | null = null;
@@ -131,6 +152,7 @@ export function createStoryTheater(
   let currentChunk = '';
   let narrationDone = true;
   let narrator: Narrator | null = null;
+  let lastNoVoiceKey = '';
   const interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
   let progFill: HTMLElement | null = null;
   let opener: HTMLElement | null = null;
@@ -239,8 +261,15 @@ export function createStoryTheater(
     narrator.setMuted(false);
     narrationDone = false;
     currentChunk = '';
-    const text = sceneOverlay(spec, sceneIdx)?.narration ?? spec.scenes[sceneIdx]!.narration[baseLang(lang)];
-    narrator.speak(text, lang, () => {
+    const locNarr = sceneOverlay(spec, sceneIdx)?.narration;
+    const text = locNarr ?? spec.scenes[sceneIdx]!.narration[baseLang(lang)];
+    const spokenLang: Lang = locNarr ? lang : baseLang(lang);
+    const noVoiceKey = `${lang}:${spokenLang}`;
+    if (!narrator.canSpeak(spokenLang) && lastNoVoiceKey !== noVoiceKey) {
+      lastNoVoiceKey = noVoiceKey;
+      host.onNoVoice?.(formatNoVoiceNotice(lang, spokenLang));
+    }
+    narrator.speak(text, spokenLang, () => {
       narrationDone = true;
     });
     syncSubtitleLine();
@@ -249,22 +278,22 @@ export function createStoryTheater(
   let compact = false;
   const render = (): void => {
     if (!spec) {
-      bar.hidden = true;
+      setElHidden(bar, true);
       bar.innerHTML = '';
       bar.classList.remove('is-subtitle', 'is-compact');
-      labelLayer.hidden = true;
+      setElHidden(labelLayer, true);
       for (const el of labelEls) el.hidden = true;
       syncBodyClasses(false);
       progFill = null;
       return;
     }
-    bar.hidden = false;
+    setElHidden(bar, false);
     bar.classList.toggle('is-compact', compact);
     bar.classList.toggle('is-subtitle', subtitleMode && !compact);
     const scrollTop = bar.querySelector('.st-reading')?.scrollTop ?? 0;
     const sameScene = bar.dataset.scene === `${spec.id}-${sceneIdx}`;
     bar.dataset.scene = `${spec.id}-${sceneIdx}`;
-    labelLayer.hidden = labelsMode === 'off';
+    setElHidden(labelLayer, labelsMode === 'off');
     syncBodyClasses(true);
     const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
@@ -282,7 +311,8 @@ export function createStoryTheater(
     const toggleLabel = subtitleMode
       ? (misc?.read ?? (isHe ? 'קרא' : 'Read'))
       : (misc?.subtitles ?? (isHe ? 'כתוביות' : 'Subtitles'));
-    const voiceLabel = voiceOn
+    const voiceActive = voiceOn && soundOn;
+    const voiceLabel = voiceActive
       ? (misc?.voice ?? (isHe ? 'קריינות' : 'Voice'))
       : (misc?.voiceOff ?? (isHe ? 'ללא קול' : 'Voice Off'));
     const labelsText = labelsMode === 'brief'
@@ -296,7 +326,7 @@ export function createStoryTheater(
       : (misc ? t(lang, 'soundOff') : (isHe ? 'מושתק' : 'Muted'));
     const storyBadgeText = misc ? t(lang, 'searchCatStories') : (isHe ? 'סיפור בתלת־ממד' : '3D Story');
     bar.innerHTML = `
-      <p class="st-subtitle-line" data-st-subtitle aria-live="polite">${esc(subtitleText)}</p>
+      <p class="st-subtitle-line" data-st-subtitle>${esc(subtitleText)}</p>
       <div class="st-top">
         <div class="st-meta">
           <span class="st-badge">${esc(storyBadgeText)}</span>
@@ -307,7 +337,7 @@ export function createStoryTheater(
           <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.prev}</span><span class="st-label">${esc(t(lang, 'prev'))}</span></button>
           <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? t(lang, 'pause') : t(lang, 'play'))}</button>
           <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(soundLabel)}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundLabel)}</span></button>
-          <button type="button" class="pt-mini-btn${voiceOn ? ' is-sfx-on' : ''}" data-st-voice aria-pressed="${voiceOn}">${esc(voiceLabel)}</button>
+          <button type="button" class="pt-mini-btn${voiceActive ? ' is-sfx-on' : ''}" data-st-voice aria-pressed="${voiceActive}">${esc(voiceLabel)}</button>
           <button type="button" class="pt-mini-btn" data-st-labels aria-pressed="${labelsMode !== 'off'}">${esc(labelsText)}</button>
           <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(t(lang, 'next'))}</span></button>
           <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!subtitleMode}">${esc(toggleLabel)}</button>
@@ -315,9 +345,9 @@ export function createStoryTheater(
         </div>
       </div>
       <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(t(lang, 'filmTime'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
-      <h3 class="st-scene-title" aria-live="polite">${esc(sceneTitleText)}</h3>
+      <h3 class="st-scene-title">${esc(sceneTitleText)}</h3>
       <div class="st-reading" data-st-reading tabindex="0">
-        <p class="st-narration" aria-live="polite">${esc(sceneNarrText)}</p>
+        <p class="st-narration">${esc(sceneNarrText)}</p>
         <span class="pt-cite">${esc(scene.citation[eff])}</span>
       </div>
       <div class="st-foot">
@@ -352,11 +382,16 @@ export function createStoryTheater(
     currentChunk = '';
     render();
     startSceneNarration();
+    const locScene = sceneOverlay(spec, sceneIdx);
+    const sceneTitleText = locScene?.title ?? scene.title[baseLang(lang)];
+    const sceneNarrText = locScene?.narration ?? scene.narration[baseLang(lang)];
+    announce(`${sceneTitleText}. ${firstSentence(sceneNarrText)}`);
   };
 
   const start = (id: StoryId, initialSoundOn?: boolean): void => {
-    commentary.hidden = true;
+    setElHidden(commentary, true);
     resumeAfterReading = false;
+    lastNoVoiceKey = '';
     if (!spec) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     spec = TANACH_STORIES[id];
     playing = true;
@@ -374,12 +409,14 @@ export function createStoryTheater(
     }
     spec = null;
     playing = false;
-    commentary.hidden = true;
+    setElHidden(commentary, true);
     resumeAfterReading = false;
+    lastAnnounced = '';
+    announcer.textContent = '';
     render();
     host.onExit();
     const back = opener?.isConnected && opener !== document.body && !opener.closest('[hidden], [inert]') && opener.getClientRects().length
-      ? opener : document.querySelector<HTMLElement>('[data-ref="guide"]');
+      ? opener : document.querySelector<HTMLElement>('[data-rail="explore"]');
     back?.focus({ preventScroll: true });
     opener = null;
   };
@@ -427,7 +464,7 @@ export function createStoryTheater(
   };
 
   const closeCommentary = (resume: boolean): void => {
-    commentary.hidden = true;
+    setElHidden(commentary, true);
     if (resume && resumeAfterReading && spec) {
       playing = true;
       const sc = spec.scenes[sceneIdx]!;
@@ -447,7 +484,7 @@ export function createStoryTheater(
       }
       playing = false;
       renderCommentary();
-      commentary.hidden = false;
+      setElHidden(commentary, false);
       const body = commentary.querySelector<HTMLElement>('.st-commentary-body');
       if (body) body.scrollTop = 0;
       render();
@@ -512,15 +549,23 @@ export function createStoryTheater(
       return;
     }
     if ('stVoice' in btn.dataset) {
+      if (!soundOn) {
+        voiceOn = true;
+        lastNoVoiceKey = '';
+        toggleSound();
+        return;
+      }
       voiceOn = !voiceOn;
-      if (voiceOn && playing && soundOn) startSceneNarration();
-      else stopNarration();
+      if (voiceOn && playing && soundOn) {
+        lastNoVoiceKey = '';
+        startSceneNarration();
+      } else stopNarration();
       render();
       return;
     }
     if ('stLabels' in btn.dataset) {
       labelsMode = labelsMode === 'brief' ? 'on' : labelsMode === 'on' ? 'off' : 'brief';
-      labelLayer.hidden = labelsMode === 'off';
+      setElHidden(labelLayer, labelsMode === 'off');
       if (labelsMode === 'off') for (const el of labelEls) el.hidden = true;
       render();
       return;
@@ -816,6 +861,7 @@ export function createStoryTheater(
       labelLayer.remove();
       bar.remove();
       commentary.remove();
+      announcer.remove();
     },
   };
 }

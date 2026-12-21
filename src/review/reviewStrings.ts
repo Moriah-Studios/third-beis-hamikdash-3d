@@ -10,6 +10,7 @@ export type ReviewUiLang = 'en' | 'he';
 
 export const REVIEW_WORDS = {
   pageTitle: ['Language Review Workbench', 'סדנת סקירת תרגומים'],
+  skipToMain: ['Skip to main content', 'דילוג לתוכן הראשי'],
   kicker: ['Third Beis HaMikdash', 'בית המקדש השלישי'],
   subtitle: [
     'Review translations across all six languages and suggest improvements.',
@@ -245,6 +246,10 @@ export const REVIEW_WORDS = {
   langUntranslatedTooltip: ['{0} untranslated entries in {1}', '{0} ערכים חסרי תרגום בשפה {1}'],
   langCompleteTooltip: ['All loaded entries are translated in {0}', 'כל הערכים שנטענו מתורגמים בשפה {0}'],
   sectionMissingTooltip: ['{0} untranslated in this section', '{0} ערכים חסרי תרגום בתחום זה'],
+  confirmClearDrafts: ['Clear all unsent drafts for this language?', 'לנקות את כל הטיוטות שטרם נשלחו עבור שפה זו?'],
+  confirmRejectBatch: ['Reject batch #{0}?', 'לדחות את אצווה מס׳ {0}?'],
+  confirmRemoveReviewer: ['Remove managed language assignments for {0}?', 'להסיר את שיוך השפות המנוהל עבור {0}?'],
+  confirmActionBtn: ['Confirm', 'אישור'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type ReviewWordKey = keyof typeof REVIEW_WORDS;

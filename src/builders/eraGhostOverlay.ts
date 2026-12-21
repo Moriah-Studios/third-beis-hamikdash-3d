@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import { ERA_LAYOUT, TEMPLE_ERAS, type TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
-import { baseLang, type Lang } from '../data/i18n';
+import { baseLang, getLocaleEra, isRtlLang, type Lang } from '../data/i18n';
 
 export interface EraGhostOverlayController {
   readonly group: THREE.Group;
@@ -141,7 +141,9 @@ const ERA_FULL_NAMES: Readonly<Record<TempleEraId, { en: string; he: string }>> 
   TEMPLE_ERAS.map((spec) => [spec.id, { en: spec.en.name, he: spec.he.name }]),
 ) as Record<TempleEraId, { en: string; he: string }>;
 
-const UI_TEXT = {
+const UI_TEXT: Readonly<Record<Lang, {
+  title: string; current: string; ghost: string; opacity: string; close: string; anchor: string; sameEra: string;
+}>> = {
   en: {
     title: 'Era Footprint Overlay',
     current: 'Current',
@@ -160,7 +162,62 @@ const UI_TEXT = {
     anchor: 'נקודת אבן השתייה',
     sameEra: 'נבחרה אותה תקופה — בחרו תקופה אחרת להשוואה',
   },
-} as const;
+  yi: {
+    title: 'תקופות־פאַרגלייך אויפן פּלאַץ',
+    current: 'איצטיג',
+    ghost: 'פאַרגלייך',
+    opacity: 'דורכזיכטיגקייט',
+    close: 'פאַרמאַכן תקופות־פאַרגלייך',
+    anchor: 'אבן השתייה פּונקט',
+    sameEra: 'די זעלבע תקופה — קלייבט אויס אַן אַנדערע',
+  },
+  fr: {
+    title: 'Comparaison des empreintes',
+    current: 'Actuel',
+    ghost: 'Fantôme',
+    opacity: 'Opacité',
+    close: 'Fermer la comparaison des époques',
+    anchor: 'Repère Éven HaChtiya',
+    sameEra: 'Même époque sélectionnée — choisissez-en une autre',
+  },
+  ru: {
+    title: 'Сравнение контуров эпох',
+    current: 'Текущая',
+    ghost: 'Контур',
+    opacity: 'Прозрачность',
+    close: 'Закрыть сравнение эпох',
+    anchor: 'Точка Эвен а-Штия',
+    sameEra: 'Выбрана та же эпоха — выберите другую',
+  },
+  es: {
+    title: 'Superposición de huellas históricas',
+    current: 'Actual',
+    ghost: 'Contorno',
+    opacity: 'Opacidad',
+    close: 'Cerrar comparación de épocas',
+    anchor: 'Referencia Even HaShtiyá',
+    sameEra: 'Misma época seleccionada — elija otra para comparar',
+  },
+};
+
+const SHORT_ERA_LABELS: Partial<Record<Lang, Readonly<Record<TempleEraId, string>>>> = {
+  yi: {
+    mishkan: 'משכן', shiloh: 'שילה', bayis_rishon: 'ערשטער בית',
+    bayis_sheni_ezra: 'עזרא (2)', bayis_sheni: 'הורדוס (2)', bayis_shlishi: 'דריטער בית',
+  },
+  fr: {
+    mishkan: 'Michkan', shiloh: 'Chilo', bayis_rishon: '1er Temple',
+    bayis_sheni_ezra: 'Ezra (2e)', bayis_sheni: 'Hérode (2e)', bayis_shlishi: '3e Temple',
+  },
+  ru: {
+    mishkan: 'Мишкан', shiloh: 'Шило', bayis_rishon: '1-й Храм',
+    bayis_sheni_ezra: 'Эзра (2-й)', bayis_sheni: 'Ирод (2-й)', bayis_shlishi: '3-й Храм',
+  },
+  es: {
+    mishkan: 'Mishkán', shiloh: 'Shiló', bayis_rishon: '1.er Templo',
+    bayis_sheni_ezra: 'Ezra (2.º)', bayis_sheni: 'Herodes (2.º)', bayis_shlishi: '3.er Templo',
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Self-contained stylesheet (injected once, ref-counted across instances)
@@ -211,7 +268,7 @@ const OVERLAY_CSS = `
 }
 .vc-era-ghost-bar[dir='rtl'] .vc-era-ghost-title { letter-spacing: 0; }
 .vc-era-ghost-datum {
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 500;
   color: var(--hud-dim, #cdc2ac);
   opacity: 0.86;
@@ -225,7 +282,7 @@ const OVERLAY_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--hud-dim, #cdc2ac);
 }
 .vc-era-ghost-slider {
@@ -272,7 +329,7 @@ const OVERLAY_CSS = `
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--hud-dim, #cdc2ac);
-  font: 600 0.72rem/1.2 inherit;
+  font: 600 0.75rem/1.2 inherit;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
@@ -306,7 +363,7 @@ const OVERLAY_CSS = `
   gap: 8px 14px;
   padding-top: 5px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--hud-dim, #cdc2ac);
 }
 .vc-era-ghost-cmp {
@@ -321,7 +378,7 @@ const OVERLAY_CSS = `
 }
 .vc-era-ghost-note {
   color: var(--hud-gold, #e0be5a);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 .vc-era-ghost-bar :is(button, input):focus-visible {
   outline: 2px solid var(--hud-gold, #e0be5a);
@@ -334,8 +391,19 @@ const OVERLAY_CSS = `
     gap: 6px;
   }
   .vc-era-ghost-slider { width: 72px; }
-  .vc-era-ghost-pill { min-height: 26px; padding: 2px 8px; font-size: 0.69rem; }
   .vc-era-ghost-datum { display: none; }
+}
+@media (pointer: coarse), (max-width: 820px) {
+  .vc-era-ghost-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .vc-era-ghost-pill {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
 }
 `;
 
@@ -825,10 +893,10 @@ export function createEraGhostOverlay(onClose?: () => void): EraGhostOverlayCont
   const renderUi = (): void => {
     if (!bar) return;
     const bl = baseLang(lang);
-    const t = UI_TEXT[bl];
+    const t = UI_TEXT[lang] ?? UI_TEXT[bl];
     const ghostMeta = ERA_META[ghostEra];
-    bar.dir = bl === 'he' ? 'rtl' : 'ltr';
-    bar.lang = bl;
+    bar.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+    bar.lang = lang;
     bar.setAttribute('aria-label', t.title);
     bar.hidden = !active;
     bar.inert = !active;
@@ -844,12 +912,14 @@ export function createEraGhostOverlay(onClose?: () => void): EraGhostOverlayCont
     if (pctEl) pctEl.textContent = `${Math.round(opacity * 100)}%`;
     if (closeBtn) closeBtn.setAttribute('aria-label', t.close);
 
+    const shortLabel = (id: TempleEraId): string =>
+      SHORT_ERA_LABELS[lang]?.[id] ?? (bl === 'he' ? ERA_META[id].pillHe : ERA_META[id].pillEn);
+
     for (const id of ERA_ORDER) {
       const entry = pillButtons.get(id);
       if (!entry) continue;
-      const meta = ERA_META[id];
-      const fullName = ERA_FULL_NAMES[id][bl];
-      entry.label.textContent = bl === 'he' ? meta.pillHe : meta.pillEn;
+      const fullName = getLocaleEra(lang, id)?.name ?? ERA_FULL_NAMES[id][bl];
+      entry.label.textContent = shortLabel(id);
       entry.btn.title = fullName;
       entry.btn.classList.toggle('is-current', id === currentEra);
       entry.btn.classList.toggle('is-ghost', id === ghostEra);
@@ -868,7 +938,7 @@ export function createEraGhostOverlay(onClose?: () => void): EraGhostOverlayCont
         const role = document.createElement('span');
         role.textContent = `${roleLabel}:`;
         const name = document.createElement('strong');
-        name.textContent = bl === 'he' ? ERA_META[era].pillHe : ERA_META[era].pillEn;
+        name.textContent = shortLabel(era);
         const sep = document.createTextNode(' · ');
         const dims = document.createElement('span');
         appendDims(dims, era, bl);
@@ -967,7 +1037,10 @@ export function createEraGhostOverlay(onClose?: () => void): EraGhostOverlayCont
       'keydown',
       (e) => {
         e.stopPropagation();
-        if (e.key === 'Escape') onClose?.();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose?.();
+        }
       },
       { signal: events.signal },
     );

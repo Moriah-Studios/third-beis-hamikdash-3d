@@ -3,8 +3,9 @@ body.is-classroom .hud-license,
 body.is-classroom .hud a[href^="http"],
 body.is-classroom [class*="hud-"] a[href^="http"] { display: none !important; }
 .classroom-bar[hidden] { display: none; }
-.classroom-bar { position: fixed; z-index: var(--z-classroom, 34); bottom: 1rem; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; width: max-content; max-width: calc(100vw - 2rem); padding: .65rem; border: 2px solid #fff; border-radius: .75rem; background: #111; color: #fff; box-shadow: 0 4px 20px #0009; }
-.classroom-bar button { min-height: 3rem; padding: .55rem .85rem; border: 1px solid #fff; border-radius: .35rem; background: #252525; color: #fff; font: 700 1.05rem sans-serif; cursor: pointer; }
+.classroom-bar { position: fixed; z-index: var(--z-classroom, 34); bottom: max(1rem, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; width: max-content; max-width: calc(100vw - max(2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))); padding: .65rem; border: 2px solid #fff; border-radius: .75rem; background: #111; color: #fff; box-shadow: 0 4px 20px #0009; }
+.classroom-bar button { min-height: 3rem; padding: .55rem .85rem; border: 1px solid #fff; border-radius: .35rem; background: #252525; color: #fff; font: 700 1.05rem var(--font-ui); cursor: pointer; }
+.classroom-bar:lang(he) button, .classroom-bar:lang(yi) button { font-family: var(--font-hebrew); }
 .classroom-bar button[aria-pressed="true"] { background: #ffdf77; color: #111; }
 .classroom-bar button:focus-visible { outline: 3px solid #ffdf77; outline-offset: 2px; }
 @media (min-width: 960px) {
@@ -21,6 +22,7 @@ body.is-classroom [class*="hud-"] a[href^="http"] { display: none !important; }
     gap: .35rem;
     padding: .35rem .5rem;
     bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - max(16px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
     scrollbar-width: thin;
   }
   body.is-classroom .classroom-bar button {

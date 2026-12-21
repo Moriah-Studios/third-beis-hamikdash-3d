@@ -136,7 +136,7 @@ const STYLE_CSS = `
   background: rgba(255, 255, 255, .05);
   color: var(--hud-ivory, #f3ede2);
   font: inherit;
-  font-size: .72rem;
+  font-size: 0.75rem;
   line-height: 1;
   padding: 4px 9px;
   cursor: pointer;
@@ -150,7 +150,7 @@ const STYLE_CSS = `
 }
 .vc-legend.vc-certainty .vc-certainty-hint {
   margin: 0 0 8px;
-  font-size: .72rem;
+  font-size: 0.75rem;
   color: var(--hud-dim, rgba(243, 237, 226, .68));
 }
 .vc-legend.vc-certainty .vc-certainty-list {
@@ -207,7 +207,7 @@ const STYLE_CSS = `
   border-radius: 999px;
   background: rgba(0, 0, 0, .35);
   color: var(--hud-dim, rgba(243, 237, 226, .78));
-  font-size: .72rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -522,6 +522,7 @@ export function createCertaintyLens(): CertaintyLensController {
 
     root.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && selectedBucket !== null) {
+        event.preventDefault();
         event.stopPropagation();
         selectedBucket = null;
         applyFilterModes();

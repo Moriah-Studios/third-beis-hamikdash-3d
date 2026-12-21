@@ -4,7 +4,7 @@
 
 [![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.app)
 
-This is an interactive 3D model of the Beis HaMikdash that runs in the browser. Fly, walk or step in with a VR headset through **six Sanctuaries**, from the Mishkan in the wilderness to the Bayis Shlishi of *Yechezkel* 40–48. The site opens on the service that belongs to the present hour, and every part of the model leads to its Torah sources in English and Hebrew.
+This is an interactive 3D model of the Beis HaMikdash that runs in the browser. Fly, walk or step in with a VR headset through **six Sanctuaries**, from the Mishkan in the wilderness to the Bayis Shlishi of *Yechezkel* 40–48. The site opens on the service that belongs to the present hour, and every part of the model leads to its Torah sources in English, Hebrew, Yiddish, French, Russian and Spanish.
 
 > **How to read the reconstruction**  
 > Rambam explains in *Hilchos Beis HaBechirah* 1:4 that parts of the future House remain obscure. The model distinguishes the prophet’s measurements, precedents from earlier sanctuaries and choices made for the film. It offers no ruling about construction, entry or the order of the avodah.
@@ -20,9 +20,9 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | **10 Levels of *Kedushah*** | See where offerings may be slaughtered and eaten as you move. *Kodshei Kodashim* require *Tzafon* for animal slaughter, while *Kodashim Kalim* may be slaughtered anywhere in the Azarah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
-| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 23 animated Tanach & Gemara stories (94 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
-| [Shittos](#nine-shittos-and-twenty-six-controls) | 9 presets and 26 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 145 Torah & Chazal entries in English and Hebrew, with 38 separate Archaeological Context entries (183 total) |
+| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 77 animated Tanach & Gemara stories (308 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
+| [Shittos](#fifteen-shittos-and-139-controls) | 15 presets and 139 separate controls that change the 3D model (persisted locally and in share links) |
+| [Torah sources](#torah-source-explorer) | 192 Torah & Chazal entries across six languages, with 112 separate Archaeological Context entries (304 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -125,15 +125,15 @@ Stages change with the era in view. A note for each era says how it kept the day
 
 ### Interactive playthroughs, 3D stories and Awe moments
 
-- **5 Interactive Mini Playthroughs** (*Walk in Their Footsteps*): Playable in first-person, overhead follow camera, or story-card mode across eras — *Pesach Oleh Regel*, *Kohen’s Morning Payis*, *Shavuos Bikkurim*, *Yom Kippur Kohen Gadol*, and *Sukkos Simchas Beis HaSho’evah*.
-- **23 Animated 3D Stories (94 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
-- **Awe & Grandeur, Matmoniyos & Scale Reference**: 7 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
+- **8 Interactive Mini Playthroughs** (*Walk in Their Footsteps*): Playable in first-person, overhead follow camera, or story-card mode across eras — *Oleh Regel on Erev Pesach*, *Kohen on Watch: The Morning Payis*, *Bringing Bikkurim on Shavuos*, *Yom Kippur: In the Kohen Gadol’s Footsteps*, *Sukkos: Water Drawing & Torch Dance*, *Levite on the Duchan & Night Watch*, *Shabbos Watch Changeover & Lechem HaPanim*, and *Kohen of the Parah Adumah*.
+- **77 Animated 3D Stories (308 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
+- **Awe & Grandeur, Matmoniyos & Scale Reference**: 8 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
 
-### Nine shittos and twenty-six controls
+### Fifteen shittos and 139 controls
 
 Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
 
-**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim · Ramchal · Mishkanei Elyon (optional). A preset is a starting point for study. It is not a ruling by the named author on all twenty-six questions.
+**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Ra’avad (Hasagos on Rambam) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim · Ramchal · Mishkanei Elyon (optional) · Tiferes Yisrael · Rosh & R’ Shemayah · Ramban (Chumash & Mishkan Synthesis) · Vilna Gaon (Yechezkel 40–48 & Eliyahu Rabbah) · Abarbanel (Yechezkel 40–48 & Shemos 26). A preset is a starting point for study. It is not a ruling by the named author on all 139 controls. The table below highlights representative controls.
 
 | Control | First reading | Other readings |
 |---|---|---|
@@ -168,7 +168,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse **Torah & Chazal Sources** or **Archaeological Context** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
-**Keilim Studio** lets you inspect 32 artifacts up close, including the Magdala Stone.
+**Keilim Studio** lets you inspect 51 artifacts up close, including the Magdala Stone.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
@@ -311,7 +311,7 @@ The [station list](src/data/dimensions.ts) has 25 ordinary Kohanim, one Kohen Ga
 |---|---|
 | [Kohen Hedyot](docs/SOURCES_CATALOG.md#kohen_hedyot) | Kesones, Michnasayim, Migbaas and embroidered Avnet (Shmos 28:40–43, 39:27–29, Klei HaMikdash 8:1, 16–19). Bare feet touch the pavement (Zevachim 24a). |
 | [Kohen Gadol](docs/SOURCES_CATALOG.md#kohen_gadol) | The patterned Kesones, Michnasayim, Mitznefes and Avnet accompany the four additional garments below (Shmos 28:2–5, 39–43, Yoma 71b–72a, Klei HaMikdash 8:1–3). Vayikra 16:4 describes the separate white garments. |
-| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#nine-shittos-and-twenty-six-controls) can show. |
+| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#fifteen-shittos-and-139-controls) can show. |
 | [Ephod](docs/SOURCES_CATALOG.md#ephod) | Woven gold threads and two shoham shoulder stones with six names each (Shmos 28:6–14, 39:2–7, Klei HaMikdash 9:5, 9–11). |
 | [Choshen Mishpat](docs/SOURCES_CATALOG.md#choshen_mishpat) | A folded half-amah square (0.24 × 0.24 m), gold settings, chains, rings and blue ties (Shmos 28:15–30, Klei HaMikdash 9:6–8). |
 | [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קדש לה׳, spelled without the vav (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |
@@ -378,7 +378,7 @@ The scene combines different times of day and week. During the incense offering 
 | `matmoniyos` | `1` to open the subterranean *Matmoniyos* vault beneath *Even HaShtiyah* |
 | `at`, `look`, `fov`, `walk` | A camera position and target in metres, a field of view in degrees, and `1` to start on foot |
 | `t`, `autoplay` | Seconds in the film, and `0` to start paused |
-| `lang`, `q`, `hud`, `lighting` | `en` or `he`; `low`, `medium`, `high` or `ultra`; `full`, `cinema` or `hidden`; a time of day |
+| `lang`, `q`, `hud`, `lighting` | `en`, `he`, `yi`, `fr`, `ru` or `es`; `low`, `medium`, `high` or `ultra`; `full`, `cinema` or `hidden`; a time of day |
 
 Examples: [the Menorah at 53 seconds](https://mikdash.app/?t=53&autoplay=0) · [drawing water from the Shiloach](https://mikdash.app/?era=bayis_sheni&event=sukkos&stage=sukkos_shiloach_drawing) · [today’s Mount over the Second Beis HaMikdash](https://mikdash.app/?era=bayis_sheni&today=overlay).
 

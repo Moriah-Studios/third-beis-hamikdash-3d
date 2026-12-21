@@ -125,6 +125,7 @@ export interface SceneState {
   readonly rendererSummary?: string;
   readonly webgpuSupported?: boolean;
   readonly sound: boolean;
+  readonly soundAutoplayBlocked?: boolean;
   readonly audioMixer?: AudioMixerState;
   readonly scaleRef: boolean;
   readonly existingPlatform: boolean;
@@ -161,12 +162,15 @@ export interface HudActions {
   setExistingPlatform(on: boolean): void;
   setMatmoniyos(on: boolean): void;
   setSanctuaryCutaway(on: boolean): void;
+  /** Close the topmost non-modal overlay/lens/card on Escape. Returns true if one was closed. */
+  dismissTopOverlay?(): boolean;
   onHudModeChange?(mode: HudMode): void;
   openSpotlight(spotlight: WeeklyParshaSpotlight): void;
   openGuidedTour(): void;
   openShiur(): void;
-  openPassport(): void;
+  openPassport(options?: { focusOffline?: boolean }): void;
   openShittahCompare?(): void;
+  openArchStudio?(): void;
   printSheet(): void;
   setClassroom(on: boolean): void;
   setKedushah(on: boolean): void;
@@ -463,15 +467,17 @@ function template(lang: Lang): string {
 
 <header class="hud-top hud-panel">
   <div class="hud-brand notranslate" translate="no">
-    <button type="button" class="hud-brand-trigger notranslate" translate="no" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(getLocaleMisc(lang)?.eraTrigger ?? (lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'))}">
-      <span class="hud-brand-row notranslate" translate="no">
-        <span class="hud-brand-he notranslate" data-ref="brandHebrew" lang="he" dir="rtl" translate="no"></span>
-        <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
-        <svg class="hud-brand-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-      </span>
-      ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
-    </button>
-    <div class="hud-era-menu notranslate" translate="no" data-ref="eraMenu" role="menu" aria-label="${escapeHtml(getLocaleMisc(lang)?.eraMenu ?? (lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'))}" hidden>
+    <h1 class="hud-brand-heading">
+      <button type="button" class="hud-brand-trigger notranslate" translate="no" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(getLocaleMisc(lang)?.eraTrigger ?? (isRtlLang(lang) ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'))}">
+        <span class="hud-brand-row notranslate" translate="no">
+          <span class="hud-brand-he notranslate" data-ref="brandHebrew" lang="he" dir="rtl" translate="no"></span>
+          <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
+          <svg class="hud-brand-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </span>
+        ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
+      </button>
+    </h1>
+    <div class="hud-era-menu notranslate" translate="no" data-ref="eraMenu" role="menu" aria-label="${escapeHtml(getLocaleMisc(lang)?.eraMenu ?? (isRtlLang(lang) ? 'בחר תקופה או מקדש' : 'Choose Temple Era'))}" hidden inert>
       ${TEMPLE_ERAS.map((e) => {
         const heName = e.id === 'bayis_shlishi' ? t(lang, 'brandHebrew') : e.he.name;
         const enName = e.id === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, e).split(' (')[0]!;
@@ -487,6 +493,7 @@ function template(lang: Lang): string {
   </div>
   <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${amahBadgeHtml(lang, 'chazon_ish')}</span>
   <div class="hud-top-actions">
+    <button type="button" class="hud-button hud-walk-menu" data-ref="walkMenu" aria-label="${w('walkMenuBtn')}" title="${w('walkMenuBtn')}">${w('walkMenuBtn')}</button>
     <button type="button" class="hud-button hud-icon hud-search-btn" data-ref="searchOpen" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" aria-label="${translated('searchOpen', 'Search', 'חיפוש')}" title="${translated('searchOpenHint', 'Search', 'חיפוש')}">${ICONS.search}<kbd class="hud-search-kbd" aria-hidden="true">/</kbd></button>
     <button type="button" class="hud-button hud-icon hud-quick-sound" data-ref="soundQuick" aria-pressed="false" title="${w('soundQuickHint')}" aria-label="${w('soundOff')}">${ICONS.sound}</button>
     <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
@@ -578,7 +585,7 @@ function template(lang: Lang): string {
 
 <div class="hud-pad" data-ref="pad" role="application" aria-label="${w('movePad')}"><i data-ref="padKnob"></i></div>
 <button type="button" class="hud-walk-exit" data-ref="walkExit" hidden>${ICONS.exitWalk}<span>${w('exitWalk')}</span></button>
-<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${escapeHtml(getLocaleMisc(lang)?.todayPillAria ?? (lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'))}"><span data-ref="todayPillLabel">${escapeHtml(getLocaleMisc(lang)?.todayPillLabel ?? (lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'))}</span>${ICONS.close}</button>
+<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${escapeHtml(getLocaleMisc(lang)?.todayPillAria ?? (isRtlLang(lang) ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'))}"><span data-ref="todayPillLabel">${escapeHtml(getLocaleMisc(lang)?.todayPillLabel ?? (isRtlLang(lang) ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'))}</span>${ICONS.close}</button>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-now-playing" data-ref="nowPlaying" role="status" aria-live="polite" hidden>
@@ -656,7 +663,7 @@ function template(lang: Lang): string {
     <button type="button" class="src-back" data-ref="sourceBack"></button>
     <article data-ref="sourceDetail"></article>
   </div>
-  <div class="src-panel" data-panel="shittos" data-shittos-view="granular">${shittosPanel(lang)}</div>
+  <div class="src-panel" data-panel="shittos" data-shittos-view="presets">${shittosPanel(lang)}</div>
   <div class="src-panel" data-panel="eras">
     ${erasPanel(lang)}
   </div>
@@ -667,6 +674,7 @@ function template(lang: Lang): string {
       <h4 class="panel-group-title">${w('viewsGroupOverlays')}</h4>
       <section class="today-card" aria-label="${w('todayTitle')}">
         <h3>${w('todayTitle')}</h3>
+        <p class="hud-setting-hint">${w('todayOverlayNote')}</p>
         <div class="hud-segment" role="group" aria-label="${w('todayTitle')}">
           <button type="button" data-today="off">${w('todayOff')}</button>
           <button type="button" data-today="overlay">${w('todayOverlay')}</button>
@@ -714,7 +722,7 @@ function template(lang: Lang): string {
             <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => {
               const win = avodahWindowForHour(h);
               const winLabel = avodahWinLabel(win, lang);
-              return `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(winLabel)}"></button>`;
+              return `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" aria-label="${formatSolarHour(h)} · ${escapeHtml(winLabel)}" title="${formatSolarHour(h)} · ${escapeHtml(winLabel)}"></button>`;
             }).join('')}</span>
           </span>
           <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
@@ -734,18 +742,19 @@ function template(lang: Lang): string {
           <span class="hud-setting-label">${w('rendererLabel')}</span>
           <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
         </label>
-        <p class="hud-setting-note" data-ref="rendererStatus" dir="ltr" style="margin:-2px 0 6px;font-size:11px;opacity:.76;word-break:break-word"></p>
+        <p class="hud-renderer-summary" data-ref="rendererSummary" dir="ltr"></p>
         <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
         <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
         ${iconButton('hud', 'hud', 'hudHint')}
         ${group('settingsGroupAudio', 'Sound & Voices', 'צליל וקולות')}
         ${iconButton('sound', 'soundOff')}
-        <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
+        <details class="hud-sound-dropdown" data-ref="audioDropdown">
           <summary class="hud-sound-summary" data-ref="audioDropdownSummary">
             <span class="hud-sound-summary-label" data-ref="audioDropdownLabel">${w('soundSettings')}</span>
             <svg class="hud-sound-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </summary>
-          <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
+          <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}">
+            <label class="hud-mix-row"><span>${w('audioMaster')}</span><input type="range" min="0" max="1" step="0.05" value="0.78" data-mix-bus="master" /></label>
             <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
             <label class="hud-mix-row"><span>${w('audioMusic')}</span><input type="range" min="0" max="1" step="0.05" value="0.82" data-mix-bus="music" /></label>
             <label class="hud-mix-row"><span>${w('audioSfx')}</span><input type="range" min="0" max="1" step="0.05" value="0.90" data-mix-bus="sfx" /></label>
@@ -753,9 +762,13 @@ function template(lang: Lang): string {
             <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
           </div>
         </details>
-        <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
+        <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="false">${w('overheardVoicesToggle')}</button>
+        <p class="hud-setting-hint">${w('overheardVoicesHint')}</p>
         ${group('settingsGroupStudy', 'Study & Classroom', 'לימוד וכיתה')}
         <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
+        <button type="button" class="hud-button" data-ref="shiurSettings">${w('shiurBuilder')}</button>
+        <button type="button" class="hud-button" data-ref="passportSettings">${w('learningPassport')}</button>
+        <button type="button" class="hud-button" data-ref="offlineClassroom">${w('offlineClassroomBtn')}</button>
         <button type="button" class="hud-button" data-ref="compareShittos">${escapeHtml(uiText(lang, 'compareShittos'))}</button>
         <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
         ${group('settingsGroupTools', 'Tools & About', 'כלים ואודות')}
@@ -944,7 +957,7 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
 };
 
 /** The date without its year, which has no room in the pill. */
-const shortDate = (moment: LiveMikdashMoment, lang: Lang): string => moment.hebrewDate.formatted[baseLang(lang)].replace(/ \S+$/, '');
+const shortDate = (moment: LiveMikdashMoment, lang: Lang): string => moment.hebrewDate.formatted[lang].replace(/ \S+$/, '');
 
 const avodahWinLabel = (win: ReturnType<typeof avodahWindowForHour>, lang: Lang): string =>
   getLocaleMisc(lang)?.avodahWindows[win.id]?.label ?? win[baseLang(lang)].label;
@@ -1009,7 +1022,7 @@ const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, h
   const days = observances.map((one) => one[eff]).filter((name) => hideNightLabel || name !== heading[eff]);
   if (hideNightLabel) {
     return `
-  <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
+  <p class="live-day">${escapeHtml([hebrewDate.formatted[lang], ...days].join(' · '))}</p>
   <p>${escapeHtml(shirOf(moment, lang))}</p>
   ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
   }
@@ -1017,7 +1030,7 @@ const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, h
     ? getLocaleContent(lang)?.dailyAvodahSlots[moment.dailySlotId]?.detail
     : undefined;
   return `
-  <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
+  <p class="live-day">${escapeHtml([hebrewDate.formatted[lang], ...days].join(' · '))}</p>
   <h3>${escapeHtml(liveMomentTitle(moment, lang))}</h3>
   <p>${escapeHtml(`${headingText} · ${t(lang, 'liveHours', start, end)}`)}</p>
   <p>${escapeHtml(shirOf(moment, lang))}</p>
@@ -1303,14 +1316,23 @@ class ShortcutsModal extends HudWindow {
         <h3>${w('shortcutsGroupModes')}</h3>
         <dl>
           ${row(keycap('I'), 'scInspector')}
-          ${row(keycap('S'), 'scSources')}
+          ${row(`${keycap('L')}${keycap('S')}`, 'scSources')}
           ${row(keycap('H'), 'scHud')}
+        </dl>
+      </section>
+      <section class="sc-group">
+        <h3>${w('shortcutsGroupPlaythrough')}</h3>
+        <dl>
+          ${row(keycap('E'), 'scInteract')}
+          ${row(keycap('G'), 'scGreet')}
+          ${row(keycap('B'), 'scBow')}
+          ${row(keycap('R'), 'scAskWay')}
         </dl>
       </section>
       <section class="sc-group">
         <h3>${w('shortcutsGroupDialogs')}</h3>
         <dl>
-          ${row(keycap('/'), 'scSearch')}
+          ${row(`${keycap('/')}${keycap('Ctrl+K')}`, 'scSearch')}
           ${row(keycap('?'), 'scHelp')}
           ${row(keycap(w('scKeyEsc'), !isHe), 'scClose')}
         </dl>
@@ -1389,6 +1411,7 @@ export class TempleHUD {
   private stageLabelsOn = false;
   private stageVoiceOn = false;
   private stageNarrator: Narrator | null = null;
+  private formatNoVoiceNotice: ((uiLang: Lang, spokenLang?: Lang) => string) | null = null;
   private stageNarratorLoading = false;
   private activeStageGuide: AvodahStageGuide | null = null;
   private readonly projected = { x: 0, y: 0, visible: false };
@@ -1403,7 +1426,7 @@ export class TempleHUD {
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
   private lastExploreTab: ExploreSubTab = 'tour';
-  private shittosViewMode: ShittosViewMode = 'granular';
+  private shittosViewMode: ShittosViewMode = 'presets';
   private guideList: GuideList = 'daily';
   private category: CategoryFilter = 'all';
   private scope: EraScope = 'all';
@@ -1681,6 +1704,20 @@ export class TempleHUD {
       })
       .catch((error: unknown) => {
         console.error(error);
+        if (this.listeners.signal.aborted || this.shownSource !== id) return;
+        const retryMsg: Readonly<Record<Lang, { msg: string; retry: string }>> = {
+          en: { msg: 'Could not load source details.', retry: 'Retry' },
+          he: { msg: 'טעינת פרטי המקור נכשלה.', retry: 'ניסיון מחדש' },
+          yi: { msg: 'מען האָט ניט געקענט לאָדן די מקור־פרטים.', retry: 'פּרובירן נאָכאַמאָל' },
+          fr: { msg: 'Impossible de charger les détails de la source.', retry: 'Réessayer' },
+          ru: { msg: 'Не удалось загрузить сведения об источнике.', retry: 'Повторить' },
+          es: { msg: 'No se pudieron cargar los detalles de la fuente.', retry: 'Reintentar' },
+        };
+        const copy = retryMsg[this.lang];
+        detail.innerHTML = `<div class="src-load-error" role="alert"><p>${escapeHtml(copy.msg)}</p><button type="button" class="hud-button" data-retry-source>${escapeHtml(copy.retry)}</button></div>`;
+        detail.querySelector('[data-retry-source]')?.addEventListener('click', () => {
+          this.renderSourceDetail(id, this.lang, this.actions.state.shittah.amahStandard);
+        }, { once: true });
       });
   }
 
@@ -1951,7 +1988,11 @@ export class TempleHUD {
     const rendererMode = state.renderer ?? 'webgl';
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
     const rendererInfo = state.rendererSummary ?? (rendererMode === 'webgpu' ? 'WebGPU' : 'WebGL2');
-    if (this.changed('rendererSummary', rendererInfo)) this.ref('rendererStatus').textContent = rendererInfo;
+    if (this.changed('rendererSummary', rendererInfo)) {
+      const sumEl = this.ref('rendererSummary');
+      sumEl.textContent = rendererInfo;
+      sumEl.hidden = !rendererInfo;
+    }
     if (this.changed('sound', state.sound)) {
       const sound = this.ref('sound');
       const soundQuick = this.ref('soundQuick');
@@ -1963,28 +2004,25 @@ export class TempleHUD {
       soundQuick.setAttribute('aria-pressed', String(state.sound));
       soundQuick.setAttribute('aria-label', label);
       soundQuick.title = `${label} · ${t(lang, 'soundQuickHint')}`;
-      const dropdown = this.ref<HTMLDetailsElement>('audioDropdown');
-      dropdown.hidden = !state.sound;
-      if (!state.sound) dropdown.open = false;
       this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');
-      this.ref('audioMixer').hidden = !state.sound;
     }
     const mix = state.audioMixer;
     if (mix) {
       // Compared number by number against the last values written, so this per-frame check builds no string.
       const seen = this.mixSeen;
       if (
-        !seen.valid || seen.ambient !== mix.ambient || seen.music !== mix.music
+        !seen.valid || seen.master !== mix.master || seen.ambient !== mix.ambient || seen.music !== mix.music
         || seen.sfx !== mix.sfx || seen.ui !== mix.ui || seen.hrtf !== mix.hrtf
       ) {
         seen.valid = true;
+        seen.master = mix.master;
         seen.ambient = mix.ambient;
         seen.music = mix.music;
         seen.sfx = mix.sfx;
         seen.ui = mix.ui;
         seen.hrtf = mix.hrtf;
         for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
-          const bus = slider.dataset.mixBus as AudioBusName;
+          const bus = slider.dataset.mixBus as 'master' | AudioBusName;
           const nextVal = String(mix[bus]);
           if (slider.value !== nextVal) slider.value = nextVal;
         }
@@ -2289,22 +2327,48 @@ export class TempleHUD {
   /** Rows of the comparison of the eras. They load when that table is first shown. */
   private comparison: readonly ComparisonRow[] | null = null;
   private comparisonTask: Promise<void> | null = null;
+  private comparisonFailed = false;
 
   private loadComparison(): void {
     if (this.comparison || this.comparisonTask) return;
+    this.comparisonFailed = false;
     const task: Promise<void> = import('../data/erasProse').then(({ ERA_COMPARISON_ROWS }) => {
       this.comparison = ERA_COMPARISON_ROWS;
+      this.comparisonFailed = false;
       this.syncMatrix();
     }, (error: unknown) => {
-      // The next time the tab is shown tries again.
+      // Surface an explicit retry button instead of leaving "Loading…" stuck.
       console.error(error);
+      this.comparisonFailed = true;
+      this.syncMatrix();
     }).finally(() => { if (this.comparisonTask === task) this.comparisonTask = null; });
     this.comparisonTask = task;
   }
 
   private syncMatrix(): void {
     const rows = this.comparison;
-    this.ref('eraMatrix').innerHTML = rows ? comparisonTable(this.lang, rows) : `<p class="src-summary" role="status">${escapeHtml(t(this.lang, 'loadingComparison'))}</p>`;
+    const matrixEl = this.ref('eraMatrix');
+    if (rows) {
+      matrixEl.innerHTML = comparisonTable(this.lang, rows);
+    } else if (this.comparisonFailed) {
+      const retryCopy: Readonly<Record<Lang, { msg: string; retry: string }>> = {
+        en: { msg: 'Could not load era comparison.', retry: 'Retry' },
+        he: { msg: 'טעינת השוואת התקופות נכשלה.', retry: 'ניסיון מחדש' },
+        yi: { msg: 'מען האָט ניט געקענט לאָדן דעם תקופות־פאַרגלייך.', retry: 'פּרובירן נאָכאַמאָל' },
+        fr: { msg: 'Impossible de charger la comparaison des époques.', retry: 'Réessayer' },
+        ru: { msg: 'Не удалось загрузить сравнение эпох.', retry: 'Повторить' },
+        es: { msg: 'No se pudo cargar la comparación de épocas.', retry: 'Reintentar' },
+      };
+      const copy = retryCopy[this.lang];
+      matrixEl.innerHTML = `<div class="src-load-error" role="alert"><p>${escapeHtml(copy.msg)}</p><button type="button" class="hud-button" data-retry-comparison>${escapeHtml(copy.retry)}</button></div>`;
+      matrixEl.querySelector('[data-retry-comparison]')?.addEventListener('click', () => {
+        this.comparisonFailed = false;
+        this.syncMatrix();
+        this.loadComparison();
+      }, { once: true });
+    } else {
+      matrixEl.innerHTML = `<p class="src-summary" role="status">${escapeHtml(t(this.lang, 'loadingComparison'))}</p>`;
+    }
     this.write('comparisonCount', rows ? String(rows.length) : '');
     this.markCurrentColumn();
   }
@@ -2522,7 +2586,9 @@ export class TempleHUD {
     if (!panel) return;
     panel.dataset.shittosView = this.shittosViewMode;
     for (const btn of panel.querySelectorAll<HTMLElement>('[data-shittos-mode]')) {
-      btn.setAttribute('aria-selected', String(btn.dataset.shittosMode === this.shittosViewMode));
+      const selected = btn.dataset.shittosMode === this.shittosViewMode;
+      btn.setAttribute('aria-selected', String(selected));
+      btn.tabIndex = selected ? 0 : -1;
     }
   }
 
@@ -2552,7 +2618,8 @@ export class TempleHUD {
     if (this.stageNarratorLoading) return null;
     this.stageNarratorLoading = true;
     try {
-      const { createNarrator } = await import('../engine/narrator');
+      const { createNarrator, formatNoVoiceNotice } = await import('../engine/narrator');
+      this.formatNoVoiceNotice = formatNoVoiceNotice;
       this.stageNarrator = createNarrator({
         onSpeakingChange: (speaking) => {
           this.syncStageVoiceState();
@@ -2578,11 +2645,24 @@ export class TempleHUD {
     const locEv = getLocaleEvents(this.lang);
     const locStage = locAv?.sequences[sequence.id]?.stages[currentStage.id]
       ?? locEv?.[sequence.id]?.stages[currentStage.id];
-    const headline = locAv?.guides[sequence.id]?.[currentStage.id]?.headline ?? this.activeStageGuide?.headline[eff] ?? '';
-    const spoken = [locStage?.title ?? currentStage[eff].title, headline, locStage?.narration ?? currentStage[eff].narration].filter(Boolean).join('. ');
+    const locTitle = locStage?.title;
+    const locHeadline = locAv?.guides[sequence.id]?.[currentStage.id]?.headline;
+    const locNarr = locStage?.narration;
+    const titlePart = locTitle ?? currentStage[eff].title;
+    const headlinePart = locHeadline ?? this.activeStageGuide?.headline[eff] ?? '';
+    const narrPart = locNarr ?? currentStage[eff].narration;
+    const parts = [titlePart, headlinePart, narrPart].filter(Boolean);
+    const spoken = parts.join('. ');
+    const usedLocalized = Boolean(
+      (!titlePart || locTitle) && (!headlinePart || locHeadline) && (!narrPart || locNarr),
+    );
+    const spokenLang: Lang = usedLocalized ? this.lang : eff;
     void this.ensureStageNarrator().then((narrator) => {
       if (!narrator || !this.stageVoiceOn || !this.actions.state.sequence) return;
-      narrator.speak(spoken, this.lang, () => {
+      if (!narrator.canSpeak(spokenLang) && this.formatNoVoiceNotice) {
+        this.toast(this.formatNoVoiceNotice(this.lang, spokenLang), 5500);
+      }
+      narrator.speak(spoken, spokenLang, () => {
         this.syncStageVoiceState();
       });
       this.syncStageVoiceState();
@@ -3002,18 +3082,53 @@ export class TempleHUD {
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
     this.ref('eraTrigger').addEventListener('click', (event) => {
       event.stopPropagation();
-      this.setEraMenu(!this.element.classList.contains('has-era-menu'));
+      const opening = !this.element.classList.contains('has-era-menu');
+      this.setEraMenu(opening);
+      if (opening && event.detail === 0) {
+        const menu = this.ref('eraMenu');
+        (menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.querySelector<HTMLElement>('[role="menuitemradio"]'))?.focus({ preventScroll: true });
+      }
+    }, { signal });
+    this.ref('eraTrigger').addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.setEraMenu(true);
+      const menu = this.ref('eraMenu');
+      const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+      const target = menu.querySelector<HTMLElement>('[aria-checked="true"]')
+        ?? (event.key === 'ArrowUp' ? items.at(-1) : items[0]);
+      target?.focus({ preventScroll: true });
+    }, { signal });
+    this.ref('eraMenu').addEventListener('keydown', (event) => {
+      const items = [...this.ref('eraMenu').querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+      if (!items.length) return;
+      if (event.key === 'Tab') {
+        this.setEraMenu(false);
+        return;
+      }
+      const cur = items.indexOf(document.activeElement as HTMLElement);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        event.stopPropagation();
+        const nextIdx = event.key === 'Home' ? 0
+          : event.key === 'End' ? items.length - 1
+            : (cur + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[nextIdx]?.focus({ preventScroll: true });
+      }
     }, { signal });
     for (const item of this.element.querySelectorAll<HTMLElement>('[data-era-pick]')) {
-      click(item, () => {
+      item.addEventListener('click', (event) => {
         const picked = item.dataset.eraPick as TempleEraId | undefined;
         this.setEraMenu(false);
         if (picked && picked !== this.actions.state.era) {
           this.actions.setEra(picked, true);
           this.actions.refresh();
         }
-      });
+        if (event.detail === 0) this.ref('eraTrigger').focus({ preventScroll: true });
+      }, { signal });
     }
+    click(this.ref('walkMenu'), () => this.showTab(this.tab));
     document.addEventListener('pointerdown', (event) => {
       if (!this.element.classList.contains('has-era-menu')) return;
       const target = event.target as Element | null;
@@ -3040,7 +3155,7 @@ export class TempleHUD {
     click(this.ref('soundQuick'), () => void this.sound());
     for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
       slider.addEventListener('input', () => {
-        const bus = slider.dataset.mixBus as AudioBusName;
+        const bus = slider.dataset.mixBus as 'master' | AudioBusName;
         this.actions.setAudioVolume?.(bus, Number(slider.value));
       }, { signal });
     }
@@ -3051,6 +3166,10 @@ export class TempleHUD {
     });
     click(this.ref('vr'), async () => {
       this.setMore(false);
+      if (this.actions.state.renderer === 'webgpu') {
+        this.toast(t(this.lang, 'vrRequiresWebgl'), 6000);
+        return;
+      }
       const entered = await this.actions.enterVR().catch(() => false);
       if (!entered) this.toast(t(this.lang, 'vrUnavailable'), 5000);
     });
@@ -3135,7 +3254,10 @@ export class TempleHUD {
     });
     study('guidedTour', this.actions.openGuidedTour);
     study('shiur', this.actions.openShiur);
-    study('passport', this.actions.openPassport);
+    study('passport', () => this.actions.openPassport());
+    study('shiurSettings', this.actions.openShiur);
+    study('passportSettings', () => this.actions.openPassport());
+    study('offlineClassroom', () => this.actions.openPassport({ focusOffline: true }));
     study('compareShittos', () => this.actions.openShittahCompare?.());
     study('printSheet', this.actions.printSheet);
     study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));
@@ -3233,6 +3355,26 @@ export class TempleHUD {
       if (event.detail > 0) button.blur();
       if (!button.dataset.storyGroup) this.actions.refresh();
     }, { signal });
+    this.ref('drawer').addEventListener('keydown', (event) => {
+      const tab = (event.target as Element | null)?.closest<HTMLElement>('.shittos-mode-seg [role="tab"]');
+      if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const tabs = [...this.ref('drawer').querySelectorAll<HTMLElement>('.shittos-mode-seg [role="tab"]')];
+      const cur = tabs.indexOf(tab);
+      if (cur < 0 || !tabs.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const dir = isRtlLang(this.lang) ? -1 : 1;
+      const nextIdx = event.key === 'Home' ? 0
+        : event.key === 'End' ? tabs.length - 1
+          : (cur + (event.key === 'ArrowRight' ? dir : -dir) + tabs.length) % tabs.length;
+      const nextTab = tabs[nextIdx]!;
+      const mode = nextTab.dataset.shittosMode;
+      if (mode === 'presets' || mode === 'granular') {
+        this.shittosViewMode = mode;
+        this.syncShittosView();
+      }
+      nextTab.focus({ preventScroll: true });
+    }, { signal });
     // A `toggle` event does not bubble, so it is caught on the way down.
     this.ref('shittahGroups').addEventListener('toggle', (event) => {
       const details = event.target as HTMLDetailsElement;
@@ -3289,6 +3431,16 @@ export class TempleHUD {
     if (button.dataset.action === 'compareShittos') {
       this.setDrawer(false);
       this.actions.openShittahCompare?.();
+    } else if ('openArchSources' in button.dataset) {
+      this.category = 'archaeology';
+      this.scope = 'all';
+      this.showTab('sources');
+      this.listSources();
+      return false;
+    } else if ('openArchStudio' in button.dataset) {
+      actions.openArchStudio?.();
+      this.setDrawer(false);
+      return false;
     } else if ('scaleRef' in button.dataset) {
       actions.setScaleReference(!actions.state.scaleRef);
     } else if (button.dataset.lens) {
@@ -4075,6 +4227,7 @@ export class TempleHUD {
     this.element.classList.toggle('has-era-menu', open);
     this.ref('eraTrigger').setAttribute('aria-expanded', String(open));
     this.ref('eraMenu').hidden = !open;
+    this.ref('eraMenu').inert = !open;
   }
 
   /** Show a live "Now Playing" strip in the timeline naming the active Film or Avodah/Festival sequence. */
@@ -4093,8 +4246,14 @@ export class TempleHUD {
       const stage = stages[sequence.stage];
       const guideTitle = sequence.id === 'yom_kippur'
         ? t(lang, 'yom_kippur')
-        : isFestival(sequence.id) ? localizeFestivalTitle(lang, sequence.id, text.title) : text.title;
-      const stageTitle = stage ? stage[eff].title : '';
+        : isFestival(sequence.id)
+          ? localizeFestivalTitle(lang, sequence.id, text.title)
+          : (getLocaleAvodah(lang)?.sequences[sequence.id]?.title ?? text.title);
+      const stageTitle = stage
+        ? (isFestival(sequence.id)
+          ? (getLocaleEvents(lang)?.[sequence.id]?.stages[stage.id]?.title ?? stage[eff].title)
+          : (getLocaleAvodah(lang)?.sequences[sequence.id]?.stages[stage.id]?.title ?? stage[eff].title))
+        : '';
       title = stageTitle ? `${guideTitle} · ${stageTitle}` : guideTitle;
     } else if (film.mode === 'cinematic') {
       active = true;
@@ -4202,30 +4361,46 @@ export class TempleHUD {
       return;
     } else if (event.code === 'KeyC' && !event.repeat) {
       film.setMode(film.mode === 'cinematic' ? 'explore' : 'cinematic');
-    } else if (event.code === 'KeyF' && !event.repeat && film.mode === 'explore') {
-      film.setWalking(!film.walking);
+    } else if (event.code === 'KeyF' && !event.repeat) {
+      if (film.mode === 'cinematic') {
+        film.setMode('explore');
+        film.setWalking(true);
+      } else {
+        film.setWalking(!film.walking);
+      }
     } else if (event.code === 'KeyI' && !event.repeat && full) {
       this.toggleTab('tour');
+    } else if (event.code === 'KeyL' && !event.repeat && full) {
+      this.toggleTab('sources');
     } else if (event.code === 'KeyS' && !event.repeat && full && film.mode === 'cinematic') {
       this.toggleTab('sources');
     } else if ((event.key === '?' || (event.shiftKey && event.code === 'Slash')) && full) {
       event.preventDefault();
       this.openShortcuts();
     } else if (event.code === 'Escape') {
+      if (event.defaultPrevented) return;
       if (this.element.classList.contains('has-era-menu')) {
+        event.preventDefault();
         this.setEraMenu(false);
+        this.ref('eraTrigger').focus({ preventScroll: true });
       } else if (this.drawerOpen) {
+        event.preventDefault();
         if (this.ref('drawer').dataset.view === 'detail') this.backFromSource();
         else this.setDrawer(false);
+      } else if (this.actions.dismissTopOverlay?.()) {
+        event.preventDefault();
       } else if (this.actions.state.sanctuaryCutaway) {
         event.preventDefault();
         actions.setSanctuaryCutaway(false);
       } else if (sequence) {
+        event.preventDefault();
         actions.exitSequence();
       } else if (this.element.classList.contains('has-more')) {
         this.setMore(false);
+        event.preventDefault();
       }
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+      if (event.defaultPrevented || target?.closest?.('[role="tablist"], [role="menu"], [role="slider"]')) return;
       // On foot the arrows belong to the walker.
       if (film.walking) return;
       event.preventDefault();
@@ -4251,7 +4426,9 @@ export class TempleHUD {
   private async sound(): Promise<void> {
     const wanted = !this.actions.state.sound;
     const plays = await this.actions.toggleSound();
-    if (wanted && !plays) this.toast(t(this.lang, 'soundFailed'), 4000);
+    if (wanted && !plays) {
+      this.toast(t(this.lang, this.actions.state.soundAutoplayBlocked ? 'soundAutoplayBlocked' : 'soundFailed'), 4000);
+    }
     this.actions.refresh();
   }
 
@@ -4429,7 +4606,7 @@ export class TempleHUD {
   }
 
   /** The audio mixer values last written to the sliders. */
-  private readonly mixSeen = { valid: false, ambient: 0, music: 0, sfx: 0, ui: 0, hrtf: false };
+  private readonly mixSeen = { valid: false, master: 0, ambient: 0, music: 0, sfx: 0, ui: 0, hrtf: false };
 
   private changed(key: string, value: unknown): boolean {
     if (this.written.get(key) === value) return false;

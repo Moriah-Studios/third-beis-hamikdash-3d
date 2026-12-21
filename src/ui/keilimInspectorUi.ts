@@ -51,6 +51,7 @@ export interface KeilimInspectorUiOptions {
   onSelectPart(partId: string | null): void;
   onResetView(): void;
   onOpenSource(sourceId: string): void;
+  onExportGlb?(kliId: InspectableKliId): Promise<void> | void;
   onViewportBottomChange?(fraction: number): void;
   onClose(): void;
 }
@@ -77,6 +78,8 @@ const LABELS = {
     vesselSwitcher: 'Choose sacred vessel',
     resetView: 'Reset View',
     fullSource: 'Full Torah Source',
+    exportGlb: 'Export GLB',
+    exportingGlb: 'Exporting…',
     exitStudio: 'Exit Studio',
     controlsLabel: 'Inspection controls',
     presetsLabel: 'Quick view presets',
@@ -125,6 +128,8 @@ const LABELS = {
     vesselSwitcher: 'בחירת כלי מקדש',
     resetView: 'איפוס מבט',
     fullSource: 'מקורות מלאים',
+    exportGlb: 'ייצוא דגם',
+    exportingGlb: 'מייצא…',
     exitStudio: 'יציאה',
     controlsLabel: 'כלי בחינה וחתך',
     presetsLabel: 'מצבי תצוגה מהירים',
@@ -255,6 +260,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   let compareId: InspectableKliId | null = null;
   let selectedPartId: string | null = null;
   let partsCollapsed = false;
+  let exportingGlb = false;
   let mobileDock: MobileDockMode = 'quick';
   let lastBottomFraction = -1;
   let bottomSyncRaf = 0;
@@ -364,6 +370,12 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     const prevControlsScroll = root.querySelector<HTMLElement>('.ki-controls')?.scrollTop ?? 0;
     const prevPartsScroll = root.querySelector<HTMLElement>('.ki-parts-list')?.scrollTop ?? 0;
+    const prevFocusEl = document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const prevFocusAttr = prevFocusEl?.getAttributeNames().find((n) => n.startsWith('data-ki-')) ?? null;
+    const prevFocusVal = prevFocusAttr && prevFocusEl ? prevFocusEl.getAttribute(prevFocusAttr) : null;
+    const prevFocusId = prevFocusEl?.id ?? '';
 
     const { kli, parts } = state;
     const eff = baseLang(lang);
@@ -554,6 +566,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           </div>
           <div class="ki-header-actions">
             <button type="button" class="ki-action-btn ki-desktop-only" data-ki-reset>${esc(t.resetView)}</button>
+            ${options.onExportGlb ? `<button type="button" class="ki-action-btn ki-desktop-only" data-ki-export${exportingGlb ? ' disabled' : ''}>${esc(exportingGlb ? t.exportingGlb : t.exportGlb)}</button>` : ''}
             ${pairedKli ? `<button type="button" class="ki-action-btn ki-desktop-only${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
             <button type="button" class="ki-action-btn ki-action-gold ki-desktop-only" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             <button type="button" class="ki-close-btn" data-ki-close aria-label="${esc(t.exitStudio)}" title="${esc(t.exitStudio)}">
@@ -604,6 +617,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                   class="ki-dock-tab${mobileDock === 'controls' ? ' is-active' : ''}"
                   data-ki-dock-tab="controls"
                   aria-selected="${mobileDock === 'controls'}"
+                  tabindex="${mobileDock === 'parts' ? -1 : 0}"
                 >${esc(t.tabControls)}</button>
                 <button
                   type="button"
@@ -611,6 +625,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                   class="ki-dock-tab${mobileDock === 'parts' ? ' is-active' : ''}${selectedPartId ? ' has-selection' : ''}"
                   data-ki-dock-tab="parts"
                   aria-selected="${mobileDock === 'parts'}"
+                  tabindex="${mobileDock === 'parts' ? 0 : -1}"
                 >${esc(t.tabParts(parts.length))}</button>
               </div>
             </div>
@@ -710,6 +725,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
             <div class="ki-mobile-actions">
               <button type="button" class="ki-action-btn" data-ki-reset>${esc(t.resetView)}</button>
+              ${options.onExportGlb ? `<button type="button" class="ki-action-btn" data-ki-export${exportingGlb ? ' disabled' : ''}>${esc(exportingGlb ? t.exportingGlb : t.exportGlb)}</button>` : ''}
               <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             </div>
 
@@ -740,6 +756,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
             </div>
             <div class="ki-mobile-parts-bar">
               <button type="button" class="ki-action-btn" data-ki-reset>${esc(t.resetView)}</button>
+              ${options.onExportGlb ? `<button type="button" class="ki-action-btn" data-ki-export${exportingGlb ? ' disabled' : ''}>${esc(exportingGlb ? t.exportingGlb : t.exportGlb)}</button>` : ''}
               <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             </div>
             <div class="ki-parts-list">
@@ -760,6 +777,19 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     if (controlsEl && prevControlsScroll !== 0) controlsEl.scrollTop = prevControlsScroll;
     const partsListEl = root.querySelector<HTMLElement>('.ki-parts-list');
     if (partsListEl && prevPartsScroll !== 0) partsListEl.scrollTop = prevPartsScroll;
+    if (prevFocusEl) {
+      let restored: HTMLElement | null = null;
+      if (prevFocusId) restored = root.querySelector<HTMLElement>(`#${CSS.escape(prevFocusId)}`);
+      if (!restored && prevFocusAttr) {
+        const selector = prevFocusVal !== null && prevFocusVal !== ''
+          ? `[${prevFocusAttr}="${CSS.escape(prevFocusVal)}"]`
+          : `[${prevFocusAttr}]`;
+        restored = [...root.querySelectorAll<HTMLElement>(selector)].find((el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0)
+          ?? root.querySelector<HTMLElement>(selector);
+      }
+      if (restored && !restored.hasAttribute('disabled')) restored.focus({ preventScroll: true });
+      else (root.querySelector<HTMLElement>('.ki-close-btn') ?? root.querySelector<HTMLElement>('.ki-vessel-btn.is-active'))?.focus({ preventScroll: true });
+    }
     syncDockBottomFraction();
   };
 
@@ -793,6 +823,18 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     if (btn.hasAttribute('data-ki-close')) {
       options.onClose();
+      return;
+    }
+
+    if (btn.hasAttribute('data-ki-export') && state && options.onExportGlb) {
+      if (exportingGlb) return;
+      const targetKliId = state.kli.id;
+      exportingGlb = true;
+      render();
+      void Promise.resolve(options.onExportGlb(targetKliId)).finally(() => {
+        exportingGlb = false;
+        if (active) render();
+      });
       return;
     }
 
@@ -1053,6 +1095,30 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   // Escape key closes Studio Mode cleanly (yielding to open HUD drawers/modals via sceneKeysBlocked).
   const onKeyDown = (ev: KeyboardEvent): void => {
     if (!active || sceneKeysBlocked(ev)) return;
+    const target = ev.target as HTMLElement | null;
+    if (target?.closest?.('.ki-mobile-tab-pills[role="tablist"]') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) {
+      const tabs = [...root.querySelectorAll<HTMLButtonElement>('.ki-mobile-tab-pills [role="tab"]')];
+      const cur = tabs.indexOf(target.closest<HTMLButtonElement>('[role="tab"]')!);
+      if (cur >= 0 && tabs.length) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const dir = baseLang(lang) === 'he' ? -1 : 1;
+        const nextIdx = ev.key === 'Home' ? 0
+          : ev.key === 'End' ? tabs.length - 1
+            : (cur + (ev.key === 'ArrowRight' ? dir : -dir) + tabs.length) % tabs.length;
+        const nextTab = tabs[nextIdx]!;
+        const nextDock = nextTab.dataset.kiDockTab as 'controls' | 'parts' | undefined;
+        if (nextDock && nextDock !== mobileDock) {
+          mobileDock = nextDock;
+          render();
+          if (mobileDock === 'parts') scrollSelectedPartIntoView();
+          root.querySelector<HTMLButtonElement>(`.ki-mobile-tab-pills [data-ki-dock-tab="${nextDock}"]`)?.focus({ preventScroll: true });
+        } else {
+          nextTab.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
     if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
@@ -1075,7 +1141,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         const current = document.activeElement;
         returnFocus = current instanceof HTMLElement && isVisibleElement(current)
           ? current
-          : document.querySelector<HTMLElement>('.hud-more');
+          : document.querySelector<HTMLElement>('[data-rail="views"]');
       }
       active = true;
       state = nextState;
@@ -1141,7 +1207,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       if (isVisibleElement(back)) {
         back.focus({ preventScroll: true });
       } else {
-        const fallback = document.querySelector<HTMLElement>('.hud-more');
+        const fallback = document.querySelector<HTMLElement>('[data-rail="views"]');
         if (isVisibleElement(fallback)) fallback.focus({ preventScroll: true });
       }
     },

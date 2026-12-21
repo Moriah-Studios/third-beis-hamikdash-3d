@@ -10,7 +10,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v102';
+const CACHE_NAME = 'mikdash-v103';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates until its own version bumps.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
@@ -33,6 +33,7 @@ const ASSET_CONTENT_TYPES = {
   svg: /^image\/svg\+xml$/,
   mp3: /^audio\/mpeg$/,
   glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
+  json: /^application\/json$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };
@@ -48,6 +49,7 @@ function isStaticResource(pathname) {
     pathname.startsWith('/audio/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/data/') ||
+    pathname === '/offline-manifest.json' ||
     pathname === '/manifest.webmanifest'
   );
 }

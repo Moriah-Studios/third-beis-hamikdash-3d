@@ -1,4 +1,4 @@
-import { baseLang, getLocaleMisc, type Lang } from '../data/i18n'
+import { baseLang, getLocaleMisc, t, type Lang } from '../data/i18n'
 
 export interface ClassroomCallbacks {
   previous: () => void
@@ -7,6 +7,8 @@ export interface ClassroomCallbacks {
   setKedushah: (active: boolean) => void
   setLanguage: (lang: Lang) => void
   print: () => void
+  openShiur?: () => void
+  openOffline?: () => void
   exit?: () => void
 }
 
@@ -36,21 +38,35 @@ export function createClassroomController(container: HTMLElement, callbacks: Cla
   bar.setAttribute('aria-label', 'Classroom controls')
   bar.hidden = true; bar.inert = true
   container.append(bar)
-  let enabled = false, lang: Lang = 'en', lastLtrLang: Lang = 'en', cutaway = false, kedushah = false
-  const buttons = Array.from({ length: 7 }, () => document.createElement('button'))
+  let enabled = false, lang: Lang = 'en', lastAltLang: Lang = 'en', cutaway = false, kedushah = false
+  const ALT_LANG_NAMES: Readonly<Record<Lang, string>> = {
+    en: 'English', he: 'עברית', yi: 'אידיש', fr: 'Français', ru: 'Русский', es: 'Español',
+  }
+  const hasShiur = Boolean(callbacks.openShiur)
+  const hasOffline = Boolean(callbacks.openOffline)
+  const btnCount = 7 + Number(hasShiur) + Number(hasOffline)
+  const buttons = Array.from({ length: btnCount }, () => document.createElement('button'))
   buttons.forEach((button, i) => {
     button.type = 'button'
     if (i === 0 || i === 1) button.style.cssText = 'display:inline-flex;align-items:center;gap:.35rem'
     bar.append(button)
   })
+  const shiurIdx = hasShiur ? 6 : -1
+  const offlineIdx = hasOffline ? 6 + Number(hasShiur) : -1
+  const exitIdx = btnCount - 1
   const render = () => {
     const he = baseLang(lang) === 'he'
+    const isHeExact = lang === 'he'
     const loc = getLocaleMisc(lang)?.classroomLabels
+    const toggleTargetLabel = isHeExact ? ALT_LANG_NAMES[lastAltLang] : 'עברית'
     const labels = loc
-      ? [loc.prev, loc.next, loc.cutaway, loc.kedushah, loc.toggleLang, loc.print, loc.exit]
+      ? [loc.prev, loc.next, loc.cutaway, loc.kedushah, toggleTargetLabel, loc.print]
       : he
-        ? ['הקודם', 'הבא', 'חתך', 'קדושה', 'English', 'הדפסת מראי מקומות', 'יציאה ממצב שיעור']
-        : ['Prev', 'Next', 'Cutaway', 'Kedushah', 'עברית', 'Print Marei Mekomos', 'Exit Shiur Mode']
+        ? ['הקודם', 'הבא', 'חתך', 'קדושה', toggleTargetLabel, 'הדפסת מראי מקומות']
+        : ['Prev', 'Next', 'Cutaway', 'Kedushah', toggleTargetLabel, 'Print Marei Mekomos']
+    if (hasShiur) labels.push(t(lang, 'shiurBuilder'))
+    if (hasOffline) labels.push(t(lang, 'offlineClassroomBtn'))
+    labels.push(loc ? loc.exit : (he ? 'יציאה ממצב שיעור' : 'Exit Shiur Mode'))
     buttons[0]!.replaceChildren(chevronIcon(he ? 'right' : 'left'), labels[0]!)
     buttons[1]!.replaceChildren(labels[1]!, chevronIcon(he ? 'left' : 'right'))
     for (let i = 2; i < buttons.length; i++) buttons[i]!.textContent = labels[i]!
@@ -63,13 +79,15 @@ export function createClassroomController(container: HTMLElement, callbacks: Cla
   buttons[0]!.onclick = callbacks.previous; buttons[1]!.onclick = callbacks.next
   buttons[2]!.onclick = () => callbacks.setCutaway(!cutaway)
   buttons[3]!.onclick = () => callbacks.setKedushah(!kedushah)
-  buttons[4]!.onclick = () => callbacks.setLanguage(lang === 'he' ? lastLtrLang : 'he')
+  buttons[4]!.onclick = () => callbacks.setLanguage(lang === 'he' ? lastAltLang : 'he')
   buttons[5]!.onclick = callbacks.print
-  buttons[6]!.onclick = () => { setEnabled(false); callbacks.exit?.() }
+  if (shiurIdx >= 0) buttons[shiurIdx]!.onclick = () => callbacks.openShiur?.()
+  if (offlineIdx >= 0) buttons[offlineIdx]!.onclick = () => callbacks.openOffline?.()
+  buttons[exitIdx]!.onclick = () => { setEnabled(false); callbacks.exit?.() }
   render()
   return {
     get enabled() { return enabled }, setEnabled,
-    setLanguage(value: Lang) { lang = value; if (value !== 'he') lastLtrLang = value; render() },
+    setLanguage(value: Lang) { lang = value; if (value !== 'he') lastAltLang = value; render() },
     setCutawayActive(value: boolean) { cutaway = value; render() },
     setKedushahActive(value: boolean) { kedushah = value; render() },
     dispose() { setEnabled(false); bar.remove() },
