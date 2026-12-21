@@ -1,7 +1,8 @@
 /**
  * Lazy HD/Lite sculpted ornament and hillside flora swapper.
  *
- * Uses `loadHeroAsset()` from `src/engine/assetLibrary.ts` to upgrade tagged LOD-0
+ * Holds its models through `createHeroAssetScope()` from `src/engine/assetLibrary.ts` (not the shared
+ * `loadHeroAsset()` / `disposeHeroAsset()` pair, whose callers all count as one holder) to upgrade tagged LOD-0
  * `InstancedMesh` ornaments (`temple_rosette_sculpt`, `temple_pomegranate_sculpt`)
  * and hillside groves (`judean_olive_sculpt`, `judean_cypress_sculpt`), plus the Judean landscape set
  * (limestone crag, bedrock ledge, karst scarp, talus boulder, gnarled olive, batha scrub, tussock grass) on desktop
@@ -10,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
+import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
 import { applyBoxUV } from '../materials/textures';
 import { indexExact, refreshOrnament } from '../engine/visibility';
@@ -66,21 +67,7 @@ const VALID_ASSETS: ReadonlySet<string> = new Set<SculptedOrnamentName>([
 /** Woody and stone meshes take the bark palette (`aLeaf = 0`); every other mesh is canopy (`aLeaf = 1`). */
 const SOLID_MESH_RE = /bark|bedrock|rock|crag|scarp|ledge|boulder|talus/i;
 
-/**
- * In-flight `loadHeroAsset` requests from every swapper, counted by `${asset}:${tier}`. A request that
- * finishes stale or fails must not free a model that another request is still waiting for:
- * `loadHeroAsset` rejects a load whose cache entry was disposed while it ran.
- */
-const pendingLoads = new Map<string, number>();
 const slotKey = (asset: string, tier: HeroAssetTier) => `${asset}:${tier}`;
-function acquirePending(slot: string): void {
-  pendingLoads.set(slot, (pendingLoads.get(slot) ?? 0) + 1);
-}
-function releasePending(slot: string): void {
-  const left = (pendingLoads.get(slot) ?? 0) - 1;
-  if (left > 0) pendingLoads.set(slot, left);
-  else pendingLoads.delete(slot);
-}
 
 /**
  * The patch-compacted groves (`userData.patchCulled`) draw only the patches in view, so their `count`
@@ -307,6 +294,21 @@ export function createSculptedAssetSwapper(
   let currentTier: HeroAssetTier | null = null;
   const activeTiers = new Map<SculptedOrnamentName, HeroAssetTier>();
   const swappedGeos = new Map<string, THREE.BufferGeometry>();
+  const assets = createHeroAssetScope();
+  /**
+   * In-flight requests of this swapper, counted by `${asset}:${tier}`. A request that finishes stale or fails must
+   * not free a model that a newer request still waits for: the scope rejects a load that it released meanwhile.
+   * Other swappers have scopes of their own.
+   */
+  const pendingLoads = new Map<string, number>();
+  const acquirePending = (slot: string): void => {
+    pendingLoads.set(slot, (pendingLoads.get(slot) ?? 0) + 1);
+  };
+  const releasePending = (slot: string): void => {
+    const left = (pendingLoads.get(slot) ?? 0) - 1;
+    if (left > 0) pendingLoads.set(slot, left);
+    else pendingLoads.delete(slot);
+  };
 
   const collectTargets = (): THREE.InstancedMesh[] => {
     const out: THREE.InstancedMesh[] = [];
@@ -330,7 +332,7 @@ export function createSculptedAssetSwapper(
     }
     for (const g of swappedGeos.values()) g.dispose();
     swappedGeos.clear();
-    for (const [name, tier] of activeTiers) disposeHeroAsset(name, tier);
+    for (const [name, tier] of activeTiers) assets.release(name, tier);
     activeTiers.clear();
   };
 
@@ -371,7 +373,7 @@ export function createSculptedAssetSwapper(
       try {
         loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette, withPatina }]) => {
           try {
-            const group = await loadHeroAsset(asset, nextTier);
+            const group = await assets.load(asset, nextTier);
             const geo = palette
               ? extractFoliageGeometry(group, palette)
               : extractOrnamentGeometry(group, 1.2, ornamentScale, withPatina);
@@ -386,7 +388,7 @@ export function createSculptedAssetSwapper(
       /** Free `asset` at `nextTier` unless this swapper shows it or another request still waits for it. */
       const releaseUnused = (asset: SculptedOrnamentName, holders: ReadonlyMap<SculptedOrnamentName, HeroAssetTier>) => {
         if (holders.get(asset) === nextTier || pendingLoads.has(slotKey(asset, nextTier))) return;
-        disposeHeroAsset(asset, nextTier);
+        assets.release(asset, nextTier);
       };
 
       if (disposed || myToken !== token) {
@@ -431,7 +433,7 @@ export function createSculptedAssetSwapper(
         if (![...swappedGeos.values()].includes(oldGeo)) oldGeo.dispose();
       }
       for (const [name, tier] of prevAssets) {
-        if (activeTiers.get(name) !== tier && !pendingLoads.has(slotKey(name, tier))) disposeHeroAsset(name, tier);
+        if (activeTiers.get(name) !== tier && !pendingLoads.has(slotKey(name, tier))) assets.release(name, tier);
       }
       // A load whose extraction came back empty (or failed) is shown nowhere: free it unless it is still wanted.
       for (const [, asset, geo] of loaded) {
@@ -444,6 +446,7 @@ export function createSculptedAssetSwapper(
       disposed = true;
       ++token;
       restoreBases(collectTargets());
+      assets.releaseAll();
       currentTier = null;
     },
   };

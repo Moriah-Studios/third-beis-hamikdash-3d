@@ -31,6 +31,31 @@ interface LoadedAsset {
   readonly textureKeys: ReadonlySet<string>;
 }
 
+/** One model of one tier. It stays loaded while at least one owner holds it. */
+interface CacheEntry {
+  readonly key: string;
+  readonly owners: Set<symbol>;
+  /** Set once the load has finished. */
+  asset: LoadedAsset | null;
+  readonly loading: Promise<LoadedAsset>;
+}
+
+/**
+ * One holder of hero models. Several scopes may hold the same model: they share its geometry and textures, and the
+ * library frees them only when the last holder has let go. A scope can release only what it loaded itself.
+ */
+export interface HeroAssetScope {
+  /**
+   * Load `models/<tier>/<name>.glb` and hold it. Every call returns a new copy of the node tree. Loading the same
+   * model again adds no second hold. Rejects if this scope releases the model before the load has finished.
+   */
+  load(name: string, tier: HeroAssetTier, options?: SanitizeOptions): Promise<THREE.Group>;
+  /** Let go of one model, in one tier or in both. Take its copies out of the scene first. */
+  release(name: string, tier?: HeroAssetTier): void;
+  /** Let go of every model this scope holds. The scope can load again afterwards. */
+  releaseAll(): void;
+}
+
 interface SharedTextureEntry {
   readonly texture: THREE.Texture;
   refs: number;
@@ -62,7 +87,9 @@ interface GltfParserLike {
 const ASSET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const TIERS: readonly HeroAssetTier[] = ['lite', 'hd'];
 
-const cache = new Map<string, Promise<LoadedAsset>>();
+const cache = new Map<string, CacheEntry>();
+/** The holder behind `loadHeroAsset` and `disposeHeroAsset`. All of their callers share it. */
+const LEGACY_OWNER = Symbol('hero-assets:shared');
 const sharedTextures = new Map<string, SharedTextureEntry>();
 const sharedImages = new Map<string, SharedImageEntry>();
 const imageContentHashes = new WeakMap<object, string>();
@@ -558,57 +585,101 @@ function releaseLoadedAsset(root: THREE.Object3D, textureKeys: ReadonlySet<strin
   }
 }
 
-/**
- * Load `models/<tier>/<name>.glb`. Every call returns a new copy of the node tree, for the caller to place
- * and remove. Do not dispose of its geometry or materials, and clone a material before changing it: use
- * `disposeHeroAsset` once no copy is in a scene. A failed load is not kept, so a later call tries again.
- */
-export async function loadHeroAsset(
-  name: string, tier: HeroAssetTier, options?: SanitizeOptions,
+/** Free an entry that no one holds. While it still loads, it is freed when the load finishes. */
+function evictIfUnowned(entry: CacheEntry): void {
+  if (entry.owners.size > 0 || !entry.asset) return;
+  if (cache.get(entry.key) === entry) cache.delete(entry.key);
+  const { template, textureKeys } = entry.asset;
+  entry.asset = null;
+  releaseLoadedAsset(template, textureKeys);
+}
+
+function startLoad(key: string, name: string, options?: SanitizeOptions): CacheEntry {
+  const loading = loadToolchain().then(async ({ parse, clone }) => {
+    const { scene, holds } = await parse(`${import.meta.env.BASE_URL}models/${key}.glb`);
+    try {
+      scene.name = name;
+      const sanitized = sanitizeLoadedAsset(scene, options);
+      const textureKeys = deduplicateAssetTextures(sanitized);
+      return { template: sanitized, clone, textureKeys };
+    } finally {
+      releaseImageHolds(holds);
+    }
+  });
+  const entry: CacheEntry = { key, owners: new Set(), asset: null, loading };
+  cache.set(key, entry);
+  // Registered before any caller waits, so an entry that everyone let go of is freed before they look at it.
+  loading.then(
+    (asset) => {
+      entry.asset = asset;
+      evictIfUnowned(entry);
+    },
+    () => {
+      // A failed load is not kept, so a later call tries again.
+      entry.owners.clear();
+      if (cache.get(key) === entry) cache.delete(key);
+    },
+  );
+  return entry;
+}
+
+async function loadForOwner(
+  owner: symbol, name: string, tier: HeroAssetTier, options?: SanitizeOptions,
 ): Promise<THREE.Group> {
   if (!ASSET_NAME_RE.test(name)) throw new Error(`Invalid hero asset name ${JSON.stringify(name)}`);
   if (!TIERS.includes(tier)) throw new Error(`Invalid hero asset tier ${JSON.stringify(tier)}`);
   const key = `${tier}/${name}`;
-  let entry = cache.get(key);
-  if (!entry) {
-    entry = loadToolchain().then(async ({ parse, clone }) => {
-      const { scene, holds } = await parse(`${import.meta.env.BASE_URL}models/${key}.glb`);
-      try {
-        scene.name = name;
-        const sanitized = sanitizeLoadedAsset(scene, options);
-        const textureKeys = deduplicateAssetTextures(sanitized);
-        return { template: sanitized, clone, textureKeys };
-      } finally {
-        releaseImageHolds(holds);
-      }
-    });
-    cache.set(key, entry);
-    const started = entry;
-    started.catch(() => { if (cache.get(key) === started) cache.delete(key); });
-  }
-  const { template, clone } = await entry;
-  if (cache.get(key) !== entry) throw new Error(`Hero asset "${key}" was disposed while it loaded`);
+  // An entry that still loads after its last holder let go is taken up again here, without a second download.
+  const entry = cache.get(key) ?? startLoad(key, name, options);
+  entry.owners.add(owner);
+  const { template, clone } = await entry.loading;
+  if (!entry.asset || !entry.owners.has(owner)) throw new Error(`Hero asset "${key}" was disposed while it loaded`);
   return clone(template) as THREE.Group;
 }
 
-/** Free one model, in one tier or in both. Take its copies out of the scene first. */
-export function disposeHeroAsset(name: string, tier?: HeroAssetTier): void {
-  for (const t of tier ? [tier] : TIERS) {
-    const key = `${t}/${name}`;
-    const entry = cache.get(key);
-    if (!entry) continue;
-    cache.delete(key);
-    entry.then(
-      ({ template, textureKeys }) => releaseLoadedAsset(template, textureKeys),
-      () => { /* loadHeroAsset reports a failed load */ },
-    );
-  }
+function releaseForOwner(owner: symbol, key: string): void {
+  const entry = cache.get(key);
+  if (entry?.owners.delete(owner)) evictIfUnowned(entry);
 }
 
-/** Free every model. */
+/** Make an independent holder of hero models. See {@link HeroAssetScope}. */
+export function createHeroAssetScope(): HeroAssetScope {
+  const owner = Symbol('hero-assets:scope');
+  return {
+    load: (name, tier, options) => loadForOwner(owner, name, tier, options),
+    release(name, tier) {
+      for (const t of tier ? [tier] : TIERS) releaseForOwner(owner, `${t}/${name}`);
+    },
+    releaseAll() {
+      for (const key of [...cache.keys()]) releaseForOwner(owner, key);
+    },
+  };
+}
+
+/**
+ * Load `models/<tier>/<name>.glb`. Every call returns a new copy of the node tree, for the caller to place
+ * and remove. Do not dispose of its geometry or materials, and clone a material before changing it: use
+ * `disposeHeroAsset` once no copy is in a scene. A failed load is not kept, so a later call tries again.
+ * All callers of this function count as one holder: code with a lifetime of its own uses `createHeroAssetScope`.
+ */
+export function loadHeroAsset(name: string, tier: HeroAssetTier, options?: SanitizeOptions): Promise<THREE.Group> {
+  return loadForOwner(LEGACY_OWNER, name, tier, options);
+}
+
+/**
+ * Let go of one model that `loadHeroAsset` loaded, in one tier or in both. Take its copies out of the scene first.
+ * A model that a scope still holds stays loaded.
+ */
+export function disposeHeroAsset(name: string, tier?: HeroAssetTier): void {
+  for (const t of tier ? [tier] : TIERS) releaseForOwner(LEGACY_OWNER, `${t}/${name}`);
+}
+
+/** Free every model, whoever holds it. */
 export function disposeAssetLibrary(): void {
-  for (const key of [...cache.keys()]) {
-    const [tier, name] = key.split('/') as [HeroAssetTier, string];
-    disposeHeroAsset(name, tier);
+  for (const entry of [...cache.values()]) {
+    // Out of the cache at once, so that a load that begins now does not take up an entry about to be freed.
+    cache.delete(entry.key);
+    entry.owners.clear();
+    evictIfUnowned(entry);
   }
 }

@@ -2741,6 +2741,14 @@ const MITZNEFES_GADOL: TurbanStyle = {
   seed: MITZNEFES.seed,
 };
 
+/**
+ * Seat of the sculpted Mitznefes on the Kohen Gadol in Bigdei Zahav. As modelled, its front lip comes down to
+ * 0.086–0.090 m, behind the top of the Tefillin shel Rosh (0.0914 m). This brings the lip to 0.0935–0.0975 m, like the
+ * lip of `MITZNEFES_GADOL`, so his hair and Tefillin show between the Tzitz and the Mitznefes (Zevachim 19a).
+ * The lower scale keeps the crown at its height, under the Techeiles cord that passes over it.
+ */
+const GADOL_SCULPTED_MITZNEFES_FIT = { lift: 0.0143, scaleY: 0.944 } as const;
+
 /** The axis of a turban lies a little behind that of the head. */
 const TURBAN_Z = -0.0075;
 
@@ -7816,7 +7824,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         headwear: hwName,
         hairRgb: hairRgbForKohen(look),
         offset: gadol ? [0, -0.039, -0.010] : [0, -0.039, 0.002],
-        ...(gadol ? { skullScale: [1.0, 1.0, 0.94] as const } : {}),
+        ...(gadol ? { skullScale: [1.0, 1.0, 0.94] as const, headwearFit: GADOL_SCULPTED_MITZNEFES_FIT } : {}),
         scale: 1.0,
         seed: index * 17.3 + 1.1,
         isSpeaker: station.activity === 'birchas_kohanim' || station.activity === 'levite_harp',

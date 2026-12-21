@@ -27,7 +27,8 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AMAH } from '../data/dimensions';
 import type { QualityPreset } from '../engine/scene';
-import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
+import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
+import { attachHeroSkinSSS } from './sculptedHeadUpgrade';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 import type { Heritage } from './harHabayisLife';
 
@@ -56,19 +57,6 @@ export const ARCHETYPE_HEIGHT_M: Readonly<Record<SculptedArchetype, number>> = {
   human_grounded_sculpt: 1.026,
 };
 
-const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
-  'human_man_sculpt',
-  'human_elder_sculpt',
-  'human_woman_sculpt',
-  'human_child_sculpt',
-  'human_man_suit_sculpt',
-  'human_man_kapote_sculpt',
-  'human_seated_sculpt',
-  'human_seated_suit_sculpt',
-  'human_seated_woman_sculpt',
-  'human_grounded_sculpt',
-];
-
 const SCULPTED_BEARD_ASSETS = {
   stubbleTrim: 'beard_stubble_sculpt',
   neatTrimmed: 'beard_neat_sculpt',
@@ -79,16 +67,6 @@ const SCULPTED_BEARD_ASSETS = {
   ethiopianCoiled: 'beard_ethiopian_sculpt',
   longFlowing: 'beard_long_sculpt',
 } as const;
-const ALL_BEARD_ASSETS = [
-  'beard_stubble_sculpt',
-  'beard_neat_sculpt',
-  'beard_full_sculpt',
-  'beard_chassidic_sculpt',
-  'beard_sephardi_sculpt',
-  'beard_teimani_sculpt',
-  'beard_ethiopian_sculpt',
-  'beard_long_sculpt',
-] as const;
 
 const SCULPTED_HEADWEAR_ASSETS = {
   borsalino: 'headwear_borsalino_sculpt',
@@ -105,16 +83,6 @@ const SCULPTED_HEADWEAR_ASSETS = {
   ethiopianCap: 'headwear_serugah_sculpt',
   womanHat: 'headwear_beret_sculpt',
 } as const;
-const ALL_HEADWEAR_ASSETS = [
-  'headwear_borsalino_sculpt',
-  'headwear_shtreimel_sculpt',
-  'headwear_turban_sculpt',
-  'headwear_tichel_sculpt',
-  'headwear_sheitel_sculpt',
-  'headwear_bukharian_sculpt',
-  'headwear_serugah_sculpt',
-  'headwear_beret_sculpt',
-] as const;
 
 const PROMOTE_DIST_M = 20.0;
 const RELEASE_DIST_M = 24.0;
@@ -304,43 +272,6 @@ function archetypeFor(p: NearHeroPersonInfo, modern: boolean): SculptedArchetype
 
 function isEligibleKind(_kind: string): boolean {
   return true;
-}
-
-/** Attach hero skin SSS wrap + crimson-amber scatter + backlit translucency + pore micro-normal. */
-function attachHeroSkinSSS(mat: THREE.MeshStandardMaterial): void {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTbSkinMicro = SHARED_DETAIL_MAPS.skinMicroNormal;
-    shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
-    const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
-      'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
-      /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
-      {
-        float tbRawNL = dot( geometryNormal, directLight.direction );
-        float tbWrap = max( 0.0, ( tbRawNL + 0.38 ) / 1.38 );
-        float tbBand = smoothstep( -0.28, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.38, tbRawNL ) );
-        float tbExtra = max( 0.0, tbWrap - dotNL );
-        float tbBack = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );
-        reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.24 + tbExtra * 0.30 ) + vec3( 0.95, 0.32, 0.16 ) * ( tbBack * 0.16 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
-      }`,
-    );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uTbSkinMicro;\nuniform float uTbDetailReady;')
-      .replace('#include <lights_physical_pars_fragment>', physChunk)
-      .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps}
-        #ifdef USE_NORMALMAP_TANGENTSPACE
-          if (uTbDetailReady > 0.5) {
-            float tbFade = 1.0 - smoothstep(0.4, 4.5, length(vViewPosition));
-            if (tbFade > 0.01) {
-              vec3 tbSM = texture2D(uTbSkinMicro, vNormalMapUv * 6.0).xyz * 2.0 - 1.0;
-              tbSM.xy *= 0.24 * tbFade;
-              normal = normalize(normal + tbn[0] * tbSM.x + tbn[1] * tbSM.y);
-            }
-          }
-        #endif`);
-  };
-  mat.customProgramCacheKey = () => 'hero-skin-sss';
-  mat.userData.tsl = { sssWrap: 0.38, sssStrength: 0.24 };
-  mat.needsUpdate = true;
 }
 
 /** Attach Charlie/velvet grazing sheen + dark-silk lift + tangent-space cloth weave micro-normal. */
@@ -597,13 +528,16 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   let quality: QualityPreset = 'medium';
   let activeTier: HeroAssetTier | null = null;
   // Goes up at every change of tier. A load that began before the change answers to an older number: its models were
-  // given back to the library, so `loadHeroAsset` rejects it, and that rejection must not mark the model as failed.
+  // given back to the library, so `assets.load` rejects it, and that rejection must not mark the model as failed.
   let tierEpoch = 0;
   let modern = true;
   let elapsedTime = 0;
   let lastElapsedTime = 0;
   let disposed = false;
 
+  // This pool's own hold on its models. Unlike the shared `loadHeroAsset` / `disposeHeroAsset` pair, giving them back
+  // here never frees a headwear or beard model that the Kohanim or the story figures still wear.
+  const assets = createHeroAssetScope();
   const loading = new Set<string>();
   const failed = new Set<string>();
   const ready = new Set<string>();
@@ -697,7 +631,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     if (sculptedBeardLoading.has(cacheKey) || sculptedBeardFailed.has(cacheKey)) return null;
     sculptedBeardLoading.add(cacheKey);
     const epoch = tierEpoch;
-    loadHeroAsset(assetName, tier).then(
+    assets.load(assetName, tier).then(
       (grp) => {
         if (epoch !== tierEpoch) return;
         sculptedBeardLoading.delete(cacheKey);
@@ -778,7 +712,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     if (sculptedHwLoading.has(cacheKey) || sculptedHwFailed.has(cacheKey)) return null;
     sculptedHwLoading.add(cacheKey);
     const epoch = tierEpoch;
-    loadHeroAsset(assetName, tier).then(
+    assets.load(assetName, tier).then(
       (grp) => {
         if (epoch !== tierEpoch) return;
         sculptedHwLoading.delete(cacheKey);
@@ -1421,7 +1355,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     if (ready.has(key) || loading.has(key) || failed.has(key)) return;
     loading.add(key);
     const epoch = tierEpoch;
-    loadHeroAsset(archetype, tier).then(
+    assets.load(archetype, tier).then(
       (root) => {
         if (epoch === tierEpoch) loading.delete(key);
         if (disposed || epoch !== tierEpoch || activeTier !== tier) {
@@ -2045,12 +1979,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         allowedKeys.clear();
         // Every copy is out of the scene: give the models of the old tier back to the library, which frees their
         // geometry and textures on the GPU. Without this each change of tier kept 60–120 MiB that nothing drew.
-        // `prevTier` is always named: `disposeHeroAsset` without a tier would free the new tier as well.
-        if (prevTier) {
-          for (const name of ALL_ARCHETYPES) disposeHeroAsset(name, prevTier);
-          for (const name of ALL_HEADWEAR_ASSETS) disposeHeroAsset(name, prevTier);
-          for (const name of ALL_BEARD_ASSETS) disposeHeroAsset(name, prevTier);
-        }
+        // Nothing of the new tier has been asked for yet, so all that the pool holds is of the old one.
+        if (prevTier) assets.releaseAll();
       } else {
         const cast = next === 'ultra';
         for (const s of slots) for (const sm of s.skinnedMeshes) sm.castShadow = cast;
@@ -2150,9 +2080,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         hwTex.hairNormal.dispose();
         hwTex = null;
       }
-      for (const name of ALL_ARCHETYPES) disposeHeroAsset(name);
-      for (const name of ALL_HEADWEAR_ASSETS) disposeHeroAsset(name);
-      for (const name of ALL_BEARD_ASSETS) disposeHeroAsset(name);
+      assets.releaseAll();
     },
   };
 }

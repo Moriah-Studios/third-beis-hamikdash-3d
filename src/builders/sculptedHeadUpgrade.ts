@@ -5,12 +5,15 @@
  *
  * - Strictly zero startup bytes: loads only when `setQuality('high' | 'ultra')` is active
  *   (`high` -> `'lite'`, `ultra` -> `'hd'`; `ultra_low`/`low`/`medium` -> `null`).
- * - Reuses `loadHeroAsset()` / `disposeHeroAsset()` from `src/engine/assetLibrary.ts`.
+ * - Each manager holds its models through its own `createHeroAssetScope()` from `src/engine/assetLibrary.ts` and its
+ *   skin textures through a shared pool, so closing a story never frees what the Kohanim still wear.
+ * - At most `STORY_HEAD_CAP` story heads are sculpted at a time: the ones nearest to the camera, speakers first.
+ *   The Kohanim and Levi'im are not counted and never swapped out.
  * - Strictly `THREE.FrontSide`, `TB_NO_POINT_LIGHTS: ''`, zero second WebGL context.
  * - Clean disposal of all cloned materials, textures, and asset refs.
  */
 import * as THREE from 'three';
-import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
+import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 
@@ -55,15 +58,30 @@ export interface SculptedHeadTarget {
   readonly scale?: number;
   /** Non-uniform skull proportion multiplier (optional, defaults to `[1, 1, 1]`). */
   readonly skullScale?: readonly [number, number, number];
+  /** Seat of the headwear: metres to raise it, and a scale of its height (defaults `0` and `1`). */
+  readonly headwearFit?: { readonly lift: number; readonly scaleY: number };
   readonly seed: number;
-  readonly isSpeaker?: boolean;
+  /** Read in every update, so the owner may change it while the figure speaks. */
+  isSpeaker?: boolean;
   /** Called whenever sculpted overlay becomes active (`true`) or falls back to procedural (`false`). */
   readonly onActiveChange?: (active: boolean) => void;
 }
 
+/** A story figure and what the distance cap knows about it. */
+interface StoryHead {
+  readonly target: SculptedHeadTarget;
+  /** One of the at most `STORY_HEAD_CAP` heads that are sculpted, or whose models are on the way. */
+  wanted: boolean;
+  /** The world matrix of its parent has been computed since it came into the scene. */
+  placed: boolean;
+  /** Updates in a row that found it outside of the scene. */
+  orphanUpdates: number;
+  /** Lowest first. */
+  rank: number;
+}
+
 interface AttachedHead {
   readonly target: SculptedHeadTarget;
-  readonly tier: HeroAssetTier;
   readonly root: THREE.Group;
   readonly headMesh?: THREE.Mesh;
   readonly eyeL?: THREE.Object3D;
@@ -77,13 +95,13 @@ interface AttachedHead {
   readonly clonedMaterials: THREE.Material[];
   readonly skinMat?: THREE.MeshStandardMaterial;
   readonly defaultFaceMap: THREE.Texture | null;
-  readonly ownedAssets: string[];
 }
 
 export interface SculptedHeadManager {
   register(target: SculptedHeadTarget): () => void;
   setQuality(quality: QualityPreset): void;
-  update(elapsed: number): void;
+  /** `camWorldPos` picks which story heads are sculpted. Without it they are taken in the order they came. */
+  update(elapsed: number, camWorldPos?: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -98,6 +116,17 @@ const SKIN_FILES: Readonly<Record<SculptedHeadSkin, string>> = {
   woman: 'mh-skin-woman',
 };
 
+/** Most story heads sculpted at once. A gathering of 71 figures must not mount 71 heads. */
+const STORY_HEAD_CAP = 10;
+/** A story head is sculpted within this distance of the camera, in metres... */
+const STORY_HEAD_RANGE_M = 12;
+/** ...and goes back to the plain head only beyond this one. */
+const STORY_HEAD_KEEP_M = 14;
+/** How much nearer a new head must be to take the place of a sculpted one, so that two do not trade places in turn. */
+const STORY_HEAD_LEAD_M = 0.75;
+/** A story figure that is out of the scene for this many updates is not coming back. */
+const STORY_ORPHAN_UPDATES = 120;
+
 const TAU = Math.PI * 2;
 const tierForQuality = (q: QualityPreset): HeroAssetTier | null =>
   q === 'ultra' ? 'hd' : q === 'high' ? 'lite' : null;
@@ -107,7 +136,96 @@ const hashSeed = (seed: number): number => {
   return x - Math.floor(x);
 };
 
-function attachSkinSSS(mat: THREE.MeshStandardMaterial): void {
+const isStoryRole = (role: SculptedHeadRole): boolean => role.startsWith('story_');
+
+const DETACHED = 0;
+const HIDDEN = 1;
+const SHOWN = 2;
+/** Whether an object is in a scene, and whether anything above it hides it. */
+function standingOf(object: THREE.Object3D): number {
+  let shown = true;
+  let top = object;
+  for (;;) {
+    if (!top.visible) shown = false;
+    if (!top.parent) break;
+    top = top.parent;
+  }
+  if (!(top as THREE.Scene).isScene) return DETACHED;
+  return shown ? SHOWN : HIDDEN;
+}
+
+// ---------------------------------------------------------------------------
+// Skin textures, shared by every manager
+// ---------------------------------------------------------------------------
+
+interface SkinEntry {
+  readonly owners: Set<symbol>;
+  texture: THREE.Texture | null;
+  ready: Promise<THREE.Texture | null>;
+}
+
+/** By file name. A texture is freed when the last manager that asked for it lets go. */
+const skinPool = new Map<string, SkinEntry>();
+let skinLoader: THREE.TextureLoader | undefined;
+
+function acquireSkin(file: string, owner: symbol): Promise<THREE.Texture | null> {
+  const known = skinPool.get(file);
+  if (known) {
+    known.owners.add(owner);
+    return known.ready;
+  }
+  const entry: SkinEntry = { owners: new Set([owner]), texture: null, ready: Promise.resolve(null) };
+  skinPool.set(file, entry);
+  const base = typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : '/';
+  skinLoader ??= new THREE.TextureLoader();
+  const loader = skinLoader;
+  entry.ready = new Promise((resolve) => {
+    loader.load(
+      `${base}textures/${file}.webp`,
+      (tex) => {
+        if (entry.owners.size === 0) {
+          // Everyone let go while it loaded.
+          skinPool.delete(file);
+          tex.dispose();
+          resolve(null);
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        entry.texture = tex;
+        resolve(tex);
+      },
+      undefined,
+      () => {
+        // Not kept, so a later head tries again.
+        skinPool.delete(file);
+        resolve(null);
+      },
+    );
+  });
+  return entry.ready;
+}
+
+function releaseSkins(owner: symbol): void {
+  for (const [file, entry] of skinPool) {
+    if (!entry.owners.delete(owner) || entry.owners.size > 0 || !entry.texture) continue;
+    skinPool.delete(file);
+    entry.texture.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Materials
+// ---------------------------------------------------------------------------
+
+/**
+ * Attach hero skin SSS wrap + crimson-amber scatter + backlit translucency + pore micro-normal.
+ * `sculptedHumanLoader.ts` uses it too: three.js keys a WebGL program by `customProgramCacheKey`, so one key must
+ * always stand for one shader text. The same key selects the WebGPU version in `tslShaders.ts`.
+ */
+export function attachHeroSkinSSS(mat: THREE.MeshStandardMaterial): void {
   mat.side = THREE.FrontSide;
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
   mat.onBeforeCompile = (shader) => {
@@ -118,10 +236,11 @@ function attachSkinSSS(mat: THREE.MeshStandardMaterial): void {
       /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
       {
         float tbRawNL = dot( geometryNormal, directLight.direction );
-        float tbWrap = max( 0.0, ( tbRawNL + 0.36 ) / 1.36 );
-        float tbBand = smoothstep( -0.26, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.36, tbRawNL ) );
+        float tbWrap = max( 0.0, ( tbRawNL + 0.38 ) / 1.38 );
+        float tbBand = smoothstep( -0.28, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.38, tbRawNL ) );
         float tbExtra = max( 0.0, tbWrap - dotNL );
-        reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.90, 0.36, 0.20 ) * ( tbBand * 0.22 + tbExtra * 0.26 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+        float tbBack = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );
+        reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.24 + tbExtra * 0.30 ) + vec3( 0.95, 0.32, 0.16 ) * ( tbBack * 0.16 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
       }`,
     );
     shader.fragmentShader = shader.fragmentShader
@@ -133,13 +252,15 @@ function attachSkinSSS(mat: THREE.MeshStandardMaterial): void {
             float tbFade = 1.0 - smoothstep(0.4, 4.5, length(vViewPosition));
             if (tbFade > 0.01) {
               vec3 tbSM = texture2D(uTbSkinMicro, vNormalMapUv * 6.0).xyz * 2.0 - 1.0;
-              tbSM.xy *= 0.22 * tbFade;
+              tbSM.xy *= 0.24 * tbFade;
               normal = normalize(normal + tbn[0] * tbSM.x + tbn[1] * tbSM.y);
             }
           }
         #endif`);
   };
-  mat.customProgramCacheKey = () => 'sacred-head-skin-sss';
+  mat.customProgramCacheKey = () => 'hero-skin-sss';
+  mat.userData.tsl = { sssWrap: 0.38, sssStrength: 0.24 };
+  mat.needsUpdate = true;
 }
 
 function attachHairMat(mat: THREE.MeshStandardMaterial): void {
@@ -161,16 +282,25 @@ export function createSculptedHeadManager(): SculptedHeadManager {
   let generation = 0;
 
   const entries = new Set<SculptedHeadTarget>();
+  const storyHeads = new Map<SculptedHeadTarget, StoryHead>();
   const attached = new Map<SculptedHeadTarget, AttachedHead>();
+  const assets = createHeroAssetScope();
+  const skinOwner = Symbol('sculpted-head-skins');
   const templates = new Map<string, THREE.Group>();
   const loading = new Map<string, Promise<THREE.Group | null>>();
-  const skinTextures = new Map<string, THREE.Texture>();
-  const skinPending = new Map<string, Promise<THREE.Texture | null>>();
-  const texLoader = new THREE.TextureLoader();
+  /** Heads whose models are on the way, by the generation that asked for them. */
+  const mounting = new Map<SculptedHeadTarget, number>();
   const whiteColor = new THREE.Color(0xffffff);
   const tmpColor = new THREE.Color();
   const tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
   const tmpQ = new THREE.Quaternion();
+  const tmpPos = new THREE.Vector3();
+  const lastCam = new THREE.Vector3();
+  let camKnown = false;
+  let selectionQueued = false;
+  /** Used again in every update, so that an update makes no arrays. */
+  const ranked: StoryHead[] = [];
+  const byRank = (a: StoryHead, b: StoryHead): number => a.rank - b.rank;
 
   const ensureTemplate = (name: string, tier: HeroAssetTier): Promise<THREE.Group | null> => {
     const key = `${tier}:${name}`;
@@ -178,48 +308,26 @@ export function createSculptedHeadManager(): SculptedHeadManager {
     if (cached) return Promise.resolve(cached);
     const inflight = loading.get(key);
     if (inflight) return inflight;
-    const p = loadHeroAsset(name, tier)
-      .then((group) => {
-        loading.delete(key);
-        if (disposed || !group) return null;
+    const gen = generation;
+    const p: Promise<THREE.Group | null> = assets.load(name, tier).then(
+      (group) => {
+        if (loading.get(key) === p) loading.delete(key);
+        if (disposed || gen !== generation) return null;
         templates.set(key, group);
         return group;
-      })
-      .catch(() => {
-        loading.delete(key);
+      },
+      () => {
+        if (loading.get(key) === p) loading.delete(key);
         return null;
-      });
+      },
+    );
     loading.set(key, p);
     return p;
   };
 
-  const ensureSkin = (skin: SculptedHeadSkin): Promise<THREE.Texture | null> => {
-    const file = SKIN_FILES[skin];
-    const cached = skinTextures.get(file);
-    if (cached) return Promise.resolve(cached);
-    const inflight = skinPending.get(file);
-    if (inflight) return inflight;
-    const base = typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : '/';
-    const p = new Promise<THREE.Texture | null>((resolve) => {
-      texLoader.load(
-        `${base}textures/${file}.webp`,
-        (tex) => {
-          skinPending.delete(file);
-          if (disposed) { tex.dispose(); resolve(null); return; }
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.flipY = false;
-          tex.wrapS = THREE.ClampToEdgeWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
-          skinTextures.set(file, tex);
-          resolve(tex);
-        },
-        undefined,
-        () => { skinPending.delete(file); resolve(null); },
-      );
-    });
-    skinPending.set(file, p);
-    return p;
-  };
+  /** Still registered and, for a story figure, still among the nearest. */
+  const isWanted = (target: SculptedHeadTarget): boolean =>
+    entries.has(target) && (storyHeads.get(target)?.wanted ?? true);
 
   const detachOne = (target: SculptedHeadTarget): void => {
     const a = attached.get(target);
@@ -231,7 +339,8 @@ export function createSculptedHeadManager(): SculptedHeadManager {
   };
 
   const mountOne = async (target: SculptedHeadTarget, tier: HeroAssetTier, gen: number): Promise<void> => {
-    if (disposed || gen !== generation || !entries.has(target)) return;
+    if (disposed || gen !== generation || !isWanted(target) || mounting.get(target) === gen) return;
+    mounting.set(target, gen);
     const isFemaleOrChild = target.model !== 'human_head_male_sculpt';
     const beardName = isFemaleOrChild || target.beard === 'none' ? null : target.beard;
     const hwName = target.headwear === 'none' ? null : target.headwear;
@@ -240,9 +349,11 @@ export function createSculptedHeadManager(): SculptedHeadManager {
       ensureTemplate(target.model, tier),
       beardName ? ensureTemplate(beardName, tier) : Promise.resolve(null),
       hwName ? ensureTemplate(hwName, tier) : Promise.resolve(null),
-      ensureSkin(target.skin),
+      acquireSkin(SKIN_FILES[target.skin], skinOwner),
     ]);
-    if (disposed || gen !== generation || !entries.has(target) || !headTpl) return;
+    if (mounting.get(target) === gen) mounting.delete(target);
+    // A story figure may have left the range of the camera while its models loaded.
+    if (disposed || gen !== generation || !isWanted(target) || !headTpl) return;
     detachOne(target);
 
     const root = new THREE.Group();
@@ -313,7 +424,7 @@ export function createSculptedHeadManager(): SculptedHeadManager {
             cloned.map = skinTex;
             cloned.needsUpdate = true;
           }
-          attachSkinSSS(cloned);
+          attachHeroSkinSSS(cloned);
           if (target.skinRgb) {
             const mix = target.skin === 'ethiopian' || target.skin === 'kohen' || target.skin === 'gadol' ? 0.80 : 0.68;
             tmpColor.setRGB(target.skinRgb[0], target.skinRgb[1], target.skinRgb[2]).lerp(whiteColor, mix);
@@ -361,6 +472,10 @@ export function createSculptedHeadManager(): SculptedHeadManager {
     if (hwTpl) {
       const hwClone = hwTpl.clone(true);
       hwClone.name = `sculpted-hw-${hwName}`;
+      if (target.headwearFit) {
+        hwClone.position.y += target.headwearFit.lift;
+        hwClone.scale.y *= target.headwearFit.scaleY;
+      }
       hwClone.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
         node.castShadow = false;
@@ -379,39 +494,97 @@ export function createSculptedHeadManager(): SculptedHeadManager {
 
     target.parent.add(root);
     attached.set(target, {
-      target, tier, root, headMesh, eyeL, eyeR, eyeLRest, eyeRRest,
+      target, root, headMesh, eyeL, eyeR, eyeLRest, eyeRRest,
       blinkIdx, smileIdx, talkIdx, browIdx, clonedMaterials, skinMat, defaultFaceMap,
-      ownedAssets: [target.model, ...(beardName ? [beardName] : []), ...(hwName ? [hwName] : [])],
     });
     target.onActiveChange?.(true);
   };
 
   const releaseAll = (): void => {
     for (const target of [...attached.keys()]) detachOne(target);
-    const seen = new Set<string>();
-    for (const key of templates.keys()) {
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const sep = key.indexOf(':');
-      if (sep > 0) {
-        const tier = key.slice(0, sep) as HeroAssetTier;
-        const name = key.slice(sep + 1);
-        disposeHeroAsset(name, tier);
-      }
-    }
+    for (const head of storyHeads.values()) head.wanted = false;
     templates.clear();
+    loading.clear();
+    mounting.clear();
+    assets.releaseAll();
+  };
+
+  const forget = (target: SculptedHeadTarget): void => {
+    entries.delete(target);
+    storyHeads.delete(target);
+    mounting.delete(target);
+    detachOne(target);
+  };
+
+  /**
+   * Choose the story heads to sculpt: shown before hidden, speakers before listeners, near before far.
+   * The others go back to their plain heads and stay registered. `inUpdate` is false for the choice made right after
+   * figures register, when their stage may not have put them into the scene yet.
+   */
+  const selectStoryHeads = (inUpdate: boolean): void => {
+    ranked.length = 0;
+    let order = 0;
+    for (const head of storyHeads.values()) {
+      const { target } = head;
+      const standing = standingOf(target.parent);
+      if (standing === DETACHED) {
+        head.placed = false;
+        if (inUpdate) {
+          if (++head.orphanUpdates > STORY_ORPHAN_UPDATES) forget(target);
+          continue;
+        }
+      } else head.orphanUpdates = 0;
+      let distance = order++ * 1e-3;
+      if (camKnown && standing !== DETACHED) {
+        if (!head.placed) {
+          target.parent.updateWorldMatrix(true, false);
+          head.placed = inUpdate;
+        }
+        distance = tmpPos.setFromMatrixPosition(target.parent.matrixWorld).distanceTo(lastCam);
+        if (distance > (head.wanted ? STORY_HEAD_KEEP_M : STORY_HEAD_RANGE_M)) continue;
+      }
+      head.rank = distance
+        - (head.wanted ? STORY_HEAD_LEAD_M : 0)
+        + (target.isSpeaker ? 0 : 1e3)
+        + (standing === SHOWN ? 0 : standing === HIDDEN ? 1e4 : 1e5);
+      ranked.push(head);
+    }
+    if (!activeTier) return;
+    ranked.sort(byRank);
+    if (ranked.length > STORY_HEAD_CAP) ranked.length = STORY_HEAD_CAP;
+    // Make room first, so that there are never more than the cap.
+    for (const head of storyHeads.values()) {
+      if (!head.wanted || ranked.includes(head)) continue;
+      head.wanted = false;
+      detachOne(head.target);
+    }
+    for (const head of ranked) {
+      if (head.wanted) continue;
+      head.wanted = true;
+      void mountOne(head.target, activeTier, generation);
+    }
+  };
+
+  /** A stage registers all of its figures in one go. Choose among them once, when it has finished. */
+  const queueStorySelection = (): void => {
+    if (selectionQueued) return;
+    selectionQueued = true;
+    queueMicrotask(() => {
+      selectionQueued = false;
+      if (!disposed && activeTier) selectStoryHeads(false);
+    });
   };
 
   return {
     register(target) {
       entries.add(target);
-      if (activeTier && !disposed) {
+      if (isStoryRole(target.role)) {
+        storyHeads.set(target, { target, wanted: false, placed: false, orphanUpdates: 0, rank: 0 });
+        if (activeTier && !disposed) queueStorySelection();
+      } else if (activeTier && !disposed) {
         void mountOne(target, activeTier, generation);
       }
-      return () => {
-        entries.delete(target);
-        detachOne(target);
-      };
+      return () => forget(target);
     },
     setQuality(quality) {
       if (disposed) return;
@@ -421,25 +594,24 @@ export function createSculptedHeadManager(): SculptedHeadManager {
       releaseAll();
       activeTier = next;
       if (next) {
-        const g = generation;
         for (const target of entries) {
-          void mountOne(target, next, g);
+          if (!storyHeads.has(target)) void mountOne(target, next, generation);
         }
+        selectStoryHeads(false);
+      } else {
+        // Both tiers wear the same skins, so these are freed only when no head is sculpted any more.
+        releaseSkins(skinOwner);
       }
     },
-    update(elapsed) {
+    update(elapsed, camWorldPos) {
+      if (disposed) return;
+      if (camWorldPos) {
+        lastCam.copy(camWorldPos);
+        camKnown = true;
+      }
+      if (storyHeads.size > 0) selectStoryHeads(true);
       if (!activeTier || attached.size === 0) return;
-      const isAttachedToScene = (obj: THREE.Object3D): boolean => {
-        let cur: THREE.Object3D = obj;
-        while (cur.parent) cur = cur.parent;
-        return Boolean((cur as THREE.Scene).isScene);
-      };
-      for (const a of [...attached.values()]) {
-        if (a.target.role.startsWith('story_') && !isAttachedToScene(a.target.parent)) {
-          entries.delete(a.target);
-          detachOne(a.target);
-          continue;
-        }
+      for (const a of attached.values()) {
         const seed = hashSeed(a.target.seed);
         const infl = a.headMesh?.morphTargetInfluences;
         if (infl) {
@@ -485,11 +657,10 @@ export function createSculptedHeadManager(): SculptedHeadManager {
       disposed = true;
       generation += 1;
       releaseAll();
+      releaseSkins(skinOwner);
       entries.clear();
-      for (const tex of skinTextures.values()) tex.dispose();
-      skinTextures.clear();
-      skinPending.clear();
-      loading.clear();
+      storyHeads.clear();
+      ranked.length = 0;
     },
   };
 }

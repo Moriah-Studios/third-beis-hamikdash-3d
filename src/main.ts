@@ -2199,10 +2199,25 @@ async function boot(): Promise<Temple> {
   let jerusalemCity: JerusalemCityController | undefined;
   let setHumanQuality: ((quality: QualityPreset, mats?: typeof materials) => void) | undefined;
 
+  let setHumanCameraPos: ((position: THREE.Vector3) => void) | undefined;
+  const humanCameraScratch = new THREE.Vector3();
+  const toOverlayBase = new THREE.Matrix4();
+  /**
+   * Tell the story and playthrough figures where the viewer's eye is, so that the nearest ones get sculpted heads.
+   * `atBase` is for updates inside of `overlayAtBase`, where the figures stand at 1 amah = AMAH.
+   */
+  const syncHumanCamera = (atBase: boolean): void => {
+    if (!setHumanCameraPos) return;
+    humanCameraScratch.copy(vr?.isPresenting ? vrHeadPos : engine.camera.position);
+    if (atBase && temples.scale.x !== 1) humanCameraScratch.applyMatrix4(toOverlayBase.copy(temples.matrix).invert());
+    setHumanCameraPos(humanCameraScratch);
+  };
+
   const syncHumanQuality = async (quality: QualityPreset): Promise<void> => {
     if (!setHumanQuality) {
       const mod = await import('./builders/humanFigures');
       setHumanQuality = mod.setSharedHumanQuality;
+      setHumanCameraPos = mod.setHumanCameraPos;
     }
     setHumanQuality(quality, materials);
   };
@@ -3027,6 +3042,7 @@ async function boot(): Promise<Temple> {
   const syncPlaythroughFrame = (dt: number): void => {
     if (!playthroughCtrl?.active || !playthroughWorld) return;
     const walker = film.getWalkerState(walkerFrame);
+    syncHumanCamera(false);
     playthroughWorld.update(film.elapsed, dt, walker, standAt);
     if (walker.walking && playthroughCtrl.currentMode !== 'story') {
       stepWalkFootstep(walker.feetAmos, walker.speed, walker.stridePhase, film.isWalkerInTunnel());
@@ -3082,6 +3098,7 @@ async function boot(): Promise<Temple> {
   const syncPlaythroughVrFrame = (dt: number): void => {
     if (!vr?.isPresenting || !playthroughCtrl?.active || !playthroughWorld) return;
     if (dt <= 0) updateVrPose(0);
+    syncHumanCamera(false);
     playthroughWorld.update(vrElapsed, dt, vrWalkerFrame, standAt);
     proximity.callouts = [];
     proximity.feetAmos = vrFeetAmos;
@@ -3095,6 +3112,7 @@ async function boot(): Promise<Temple> {
   const syncStoryFrame = (): void => {
     if (!storyTheater?.active || !storyStage) return;
     const [stage, at] = [storyStage, storyTheater.sceneElapsed];
+    syncHumanCamera(true);
     overlayAtBase(stage.group, () => stage.update(film.elapsed, at));
     if (storyTheater.playing && storyTheater.currentSceneId) {
       playthroughSfx?.updateStoryScene(storyTheater.currentSceneId, storyTheater.sceneElapsed);
@@ -6528,6 +6546,7 @@ async function boot(): Promise<Temple> {
         ambientAvodah?.cast.update(vrElapsed);
         if (storyTheater?.active && storyStage) {
           const [stage, at] = [storyStage, storyTheater.sceneElapsed];
+          syncHumanCamera(true);
           overlayAtBase(stage.group, () => stage.update(vrElapsed, at));
           if (storyTheater.playing && storyTheater.currentSceneId) {
             playthroughSfx?.updateStoryScene(storyTheater.currentSceneId, storyTheater.sceneElapsed);

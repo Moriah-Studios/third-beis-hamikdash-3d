@@ -1026,6 +1026,8 @@ export function updateDetailedHumanMicroLife(
     rig.head.rotation.z += Math.sin(elapsed * 2.8 + seed * 0.7) * 0.028 * k;
     rig.rightArm.rotation.x -= (0.14 + 0.08 * Math.sin(elapsed * 3.2 + seed)) * k;
   }
+  const headTarget = sculptedHeadTargets.get(rig.head);
+  if (headTarget) headTarget.isSpeaker = speaking > 0.01;
   sharedHumanBank?.updateSculptedHeads(elapsed);
 }
 
@@ -1132,6 +1134,40 @@ let sharedHumanBankUsers = 0;
 let sharedHumanQuality: QualityPreset = 'medium';
 let sharedHumanMaterials: MaterialLibrary | undefined;
 const liveHumanBanks = new Set<HumanAssetBank>();
+/** The sculpted head of each figure, by its head bone, so that the cadence of speech reaches it. */
+const sculptedHeadTargets = new WeakMap<THREE.Object3D, SculptedHeadTarget>();
+const humanCameraPos = new THREE.Vector3();
+let humanCameraKnown = false;
+
+/**
+ * Tell the figures where the viewer's eye is, in the same world metres as the figures while they update.
+ * Call it before each update of a story or a playthrough: only the nearest story heads are sculpted.
+ */
+export function setHumanCameraPos(position: THREE.Vector3): void {
+  humanCameraPos.copy(position);
+  humanCameraKnown = true;
+}
+
+/**
+ * A mesh with the bank's `headShadowMat` colours nothing, but a pass that overrides every material, such as the normal
+ * prepass of the ambient occlusion, would still draw it. Draw no triangles there. Shadow passes are not affected: they
+ * use depth materials.
+ */
+function skipShadowHeadInNormalPass(
+  this: THREE.Object3D, _renderer: THREE.WebGLRenderer, _scene: THREE.Scene, _camera: THREE.Camera,
+  geometry: THREE.BufferGeometry, material: THREE.Material,
+): void {
+  const own = (this as THREE.Mesh).material as THREE.Material;
+  if (own.userData.shadowHead === true && (material as THREE.MeshNormalMaterial).isMeshNormalMaterial) {
+    geometry.setDrawRange(0, 0);
+  }
+}
+function restoreShadowHeadRange(
+  this: THREE.Object3D, _renderer: THREE.WebGLRenderer, _scene: THREE.Scene, _camera: THREE.Camera,
+  geometry: THREE.BufferGeometry,
+): void {
+  if (geometry.drawRange.count === 0) geometry.setDrawRange(0, Infinity);
+}
 
 /** Update rendering quality for all active and future shared/standalone detailed human figures. */
 export function setSharedHumanQuality(quality: QualityPreset, materials?: MaterialLibrary): void {
@@ -1166,9 +1202,12 @@ export class HumanAssetBank {
   private readonly liveMeshes = new Set<WeakRef<THREE.SkinnedMesh>>();
   private readonly sculptedHeads = createSculptedHeadManager();
   private lastHeadUpdateT = -1;
+  private readonly lastHeadCam = new THREE.Vector3(NaN, NaN, NaN);
   private castShadowEnabled = false;
   readonly clothMat: THREE.MeshStandardMaterial;
   readonly goldMat: THREE.MeshStandardMaterial;
+  /** Worn by a plain head under a sculpted one: it keeps casting its shadow and leaves the picture alone. */
+  readonly headShadowMat: THREE.MeshBasicMaterial;
   readonly contactShadow: THREE.MeshBasicMaterial;
   private readonly contactShadowTex: THREE.Texture;
 
@@ -1366,6 +1405,11 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
     });
     this.goldMat.defines = { ...this.goldMat.defines, TB_NO_POINT_LIGHTS: '' };
 
+    this.headShadowMat = new THREE.MeshBasicMaterial({
+      name: 'human-head-shadow-only', colorWrite: false, depthWrite: false, side: THREE.FrontSide,
+    });
+    this.headShadowMat.userData.shadowHead = true;
+
     this.contactShadowTex = createRadialContactShadowTex();
     this.contactShadow = new THREE.MeshBasicMaterial({
       name: 'human-contact-shadow',
@@ -1390,10 +1434,12 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
     return this.sculptedHeads.register(target);
   }
 
-  updateSculptedHeads(elapsed: number): void {
-    if (elapsed === this.lastHeadUpdateT) return;
+  /** Every figure calls this. Only the first call for a given time and eye does the work. */
+  updateSculptedHeads(elapsed: number, camWorldPos = humanCameraKnown ? humanCameraPos : undefined): void {
+    if (elapsed === this.lastHeadUpdateT && (!camWorldPos || this.lastHeadCam.equals(camWorldPos))) return;
     this.lastHeadUpdateT = elapsed;
-    this.sculptedHeads.update(elapsed);
+    if (camWorldPos) this.lastHeadCam.copy(camWorldPos);
+    this.sculptedHeads.update(elapsed, camWorldPos);
   }
 
   registerMesh(mesh: THREE.SkinnedMesh): void {
@@ -1484,6 +1530,7 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
     this.clothMat.bumpMap = null;
     this.clothMat.dispose();
     this.goldMat.dispose();
+    this.headShadowMat.dispose();
     this.contactShadow.dispose();
     this.contactShadowTex.dispose();
   }
@@ -2411,11 +2458,13 @@ export function buildDetailedHuman(
   bank.registerMesh(clothMesh);
   root.add(rootBone, clothMesh);
 
-  const headClothMesh = new THREE.SkinnedMesh(set.headClothGeo, bank.clothMat);
+  const headClothMesh = new THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>(set.headClothGeo, bank.clothMat);
   headClothMesh.name = 'proc-head-cloth';
   headClothMesh.bind(skeleton, new THREE.Matrix4());
   headClothMesh.boundingBox = HUMAN_BOUNDS_BOX.clone();
   headClothMesh.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+  headClothMesh.onBeforeRender = skipShadowHeadInNormalPass;
+  headClothMesh.onAfterRender = restoreShadowHeadRange;
   bank.registerMesh(headClothMesh);
   root.add(headClothMesh);
 
@@ -2509,7 +2558,9 @@ export function buildDetailedHuman(
       headHw = 'headwear_serugah_sculpt';
     }
   }
-  bank.registerSculptedHead({
+  // The sculpted meshes cast no shadow. The plain head goes on casting it while they cover it.
+  let plainHeadMat = headClothMesh.material;
+  const headTarget: SculptedHeadTarget = {
     parent: head,
     model: headModel,
     role: headRole,
@@ -2521,9 +2572,16 @@ export function buildDetailedHuman(
     scale: headScale,
     seed: seedVal,
     onActiveChange(active) {
-      headClothMesh.visible = !active;
+      const worn = headClothMesh.material;
+      if (active && worn !== bank.headShadowMat) {
+        // Not always `bank.clothMat`: WebGPU and some stories put their own version on the mesh.
+        plainHeadMat = worn;
+        headClothMesh.material = bank.headShadowMat;
+      } else if (!active && worn === bank.headShadowMat) headClothMesh.material = plainHeadMat;
     },
-  });
+  };
+  sculptedHeadTargets.set(head, headTarget);
+  bank.registerSculptedHead(headTarget);
 
   const handHold = new THREE.Group();
   handHold.position.set(0, -(MAN.foreArm + 0.04), 0.07);
