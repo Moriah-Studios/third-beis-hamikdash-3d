@@ -1181,16 +1181,16 @@ html[lang='he'], html[lang='yi'] {
 .sw-update-banner {
   position: fixed;
   z-index: var(--z-banner);
-  top: max(12px, env(safe-area-inset-top));
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 24px);
-  padding: 9px 18px;
+  padding: 8px 16px;
   border: 1px solid rgba(212, 175, 55, 0.72);
   border-radius: 999px;
   background: rgba(16, 13, 10, 0.94);
   color: #f4dfaa;
-  font: 500 0.82rem/1.3 var(--font-sans, system-ui, sans-serif);
+  font: 500 0.8rem/1.3 var(--font-sans, system-ui, sans-serif);
   letter-spacing: 0.02em;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
   cursor: pointer;
@@ -2608,6 +2608,11 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   body.story-active .hud > .temple-minimap { display: none !important; }
 
   .hud-toast { top: calc(var(--hud-top-y) + var(--hud-bar-h) + 10px); }
+  .sw-update-banner {
+    top: calc(max(6px, env(safe-area-inset-top)) + 106px + var(--hud-vv-top, 0px));
+    padding: 7px 14px;
+    font-size: 0.76rem;
+  }
 
   /* ---- hidden: one small eye, to bring it back ---- */
   .hud[data-mode='hidden'] > .hud-restore {

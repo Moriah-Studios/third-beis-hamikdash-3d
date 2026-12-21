@@ -451,16 +451,16 @@ function template(lang: Lang): string {
 <div class="hud-bar hud-bar-bottom" aria-hidden="true"></div>
 
 <header class="hud-top hud-panel">
-  <div class="hud-brand">
-    <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(getLocaleMisc(lang)?.eraTrigger ?? (lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'))}">
-      <span class="hud-brand-row">
+  <div class="hud-brand notranslate" translate="no">
+    <button type="button" class="hud-brand-trigger notranslate" translate="no" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(getLocaleMisc(lang)?.eraTrigger ?? (lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'))}">
+      <span class="hud-brand-row notranslate" translate="no">
         <span class="hud-brand-he notranslate" data-ref="brandHebrew" lang="he" dir="rtl" translate="no"></span>
         <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
         <svg class="hud-brand-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </span>
       ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
     </button>
-    <div class="hud-era-menu" data-ref="eraMenu" role="menu" aria-label="${escapeHtml(getLocaleMisc(lang)?.eraMenu ?? (lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'))}" hidden>
+    <div class="hud-era-menu notranslate" translate="no" data-ref="eraMenu" role="menu" aria-label="${escapeHtml(getLocaleMisc(lang)?.eraMenu ?? (lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'))}" hidden>
       ${TEMPLE_ERAS.map((e) => {
         const heName = e.id === 'bayis_shlishi' ? t(lang, 'brandHebrew') : e.he.name;
         const enName = e.id === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, e).split(' (')[0]!;

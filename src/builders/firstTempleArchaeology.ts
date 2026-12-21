@@ -69,14 +69,9 @@ export function buildFirstTempleArchaeology(
   const quarryLedge = material(mats.jerusalemLimestone, 0xd8cbb6);
   const darkBedrock = material(mats.jerusalemLimestone, 0x5c5246);
   darkBedrock.roughness = 0.95;
-  const hillsideShoulder = new THREE.MeshStandardMaterial({
-    color: 0x8f836e,
-    roughness: 0.97,
-    metalness: 0,
-    side: THREE.FrontSide,
-  });
-  hillsideShoulder.defines = { ...hillsideShoulder.defines, TB_NO_POINT_LIGHTS: '' };
-  disposables.push(hillsideShoulder);
+  const hillsideShoulder = material(mats.altarWhitewash, 0xb8aa8e);
+  hillsideShoulder.roughness = 0.97;
+  hillsideShoulder.metalness = 0;
   const damStone = mats.jerusalemLimestone;
   const floor = material(mats.altarWhitewash, 0x9e886d);
   const lining = material(mats.altarWhitewash, 0x695f50);
@@ -97,6 +92,7 @@ export function buildFirstTempleArchaeology(
   };
   const tileInAmos = ([u, v]: readonly [number, number]): [number, number] => [u / AMAH, v / AMAH];
   const limestoneTile = tileInAmos(TILE_METERS.jerusalemLimestone);
+  const hillsideTile = tileInAmos(TILE_METERS.altarWhitewash);
   const box = (mat: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
     const geometry = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)
       .translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -270,7 +266,9 @@ export function buildFirstTempleArchaeology(
     raw.computeVertexNormals();
     const mapped = mat === stone || mat === quarryLedge || mat === darkBedrock || mat === damStone
       ? applyBoxUV(raw, limestoneTile)
-      : raw.toNonIndexed();
+      : mat === hillsideShoulder
+        ? applyBoxUV(raw, hillsideTile)
+        : raw.toNonIndexed();
     add(mat, mapped);
     raw.dispose();
   };
