@@ -83,6 +83,8 @@ export interface TempleErasController {
   setMishkanCourtyardMasach: (mode: 'baraisa_offset' | 'inline_rolled') => void;
   setRishonUlamHeight: (mode: 'melachim_30' | 'divrei_hayamim_120') => void;
   setSheniAzarahGates: (mode: 'middos_7' | 'abba_yosi_13') => void;
+  /** World-space position of an active Kohen/Levi station in the current earlier era. */
+  getStationWorldPos?: (stationId: string, out: THREE.Vector3) => boolean;
 }
 
 export interface TempleErasOptions {
@@ -2127,6 +2129,7 @@ interface EraFarEntry {
   group: THREE.Object3D;
   man: Man;
   source: string;
+  personKey: string;
   mesh: THREE.SkinnedMesh;
   geo: THREE.BufferGeometry;
   pos: Float32Array;
@@ -2154,7 +2157,7 @@ class Crowd {
   private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private batchMesh: THREE.Mesh | null = null;
   private batchMat: THREE.Material | null = null;
-  private batchSpans: { end: number; source: string }[] = [];
+  private batchSpans: { end: number; source: string; personKey: string }[] = [];
   private lastSig = '';
   private dirty = false;
 
@@ -2254,9 +2257,10 @@ class Crowd {
   /** Register a copied man's simplified distant SkinnedMesh to be merged into one draw call at >= BATCH_FROM m. */
   registerBatch(group: THREE.Object3D, man: Man, mesh: THREE.SkinnedMesh, geo: THREE.BufferGeometry): void {
     const src = (group.userData.sourceId as string | undefined) ?? 'kohen_hedyot';
+    const personKey = (group.userData.personKey as string | undefined) ?? `kohen:${group.name}`;
     if (!this.batchMat) this.batchMat = Array.isArray(mesh.material) ? (mesh.material[0] ?? null) : mesh.material;
     this.entries.push({
-      group, man, source: src, mesh, geo,
+      group, man, source: src, personKey, mesh, geo,
       pos: new Float32Array(0), nrm: new Float32Array(0), col: new Float32Array(0),
       idx: new Uint16Array(0), triCount: 0,
     });
@@ -2307,7 +2311,7 @@ class Crowd {
     const nrm = new Float32Array(totalVerts * 3);
     const col = new Float32Array(totalVerts * 4);
     const idx = new Uint32Array(totalIdx);
-    const spans: { end: number; source: string }[] = [];
+    const spans: { end: number; source: string; personKey: string }[] = [];
     let vOff = 0;
     let iOff = 0;
     for (const e of active) {
@@ -2317,7 +2321,7 @@ class Crowd {
       for (let k = 0; k < e.idx.length; k++) idx[iOff + k] = e.idx[k]! + vOff;
       vOff += e.pos.length / 3;
       iOff += e.idx.length;
-      spans.push({ end: iOff / 3, source: e.source });
+      spans.push({ end: iOff / 3, source: e.source, personKey: e.personKey });
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -2420,9 +2424,11 @@ class Crowd {
       for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
       if (!nearest) return;
       const face = nearest.faceIndex ?? 0;
-      const source = this.batchSpans.find(({ end }) => face < end)?.source;
-      if (source) tagSource(batch, source);
+      const hitSpan = this.batchSpans.find(({ end }) => face < end);
+      if (hitSpan?.source) tagSource(batch, hitSpan.source);
       else delete batch.userData.sourceId;
+      if (hitSpan?.personKey) batch.userData.personKey = hitSpan.personKey;
+      else delete batch.userData.personKey;
     };
     this.batchMesh = batch;
     into.add(batch);
@@ -2681,6 +2687,8 @@ interface BuiltEra {
   setHoldGadol: (hold: boolean) => void;
   /** Hide the copies of the stations in `dormant`, and the Kohen Gadol when his Avodah is not at this hour. */
   syncAvodah: (dormant: ReadonlySet<string>) => void;
+  /** World-space position of a station copy (or the era's Kohen Gadol). */
+  getStationWorldPos: (stationId: string, out: THREE.Vector3) => boolean;
   /** Thoroughly dispose all era-owned geometries, InstancedMeshes, lights, and era-specific materials. */
   dispose: () => void;
 }
@@ -3544,6 +3552,17 @@ class Workshop {
       borrowedStations: this.borrowedStations,
       syncAvodah: (dormant) => this.syncAvodah(dormant),
       setHoldGadol: (hold) => { this.holdGadol = hold; },
+      getStationWorldPos: (stationId, out) => {
+        if (stationId === 'gadol') {
+          if (!this.kohenGadol || !this.kohenGadol.visible) return false;
+          this.kohenGadol.getWorldPosition(out);
+          return true;
+        }
+        const match = this.doubles.find((d) => d.station === stationId && d.group.visible);
+        if (!match) return false;
+        match.group.getWorldPosition(out);
+        return true;
+      },
       dispose: () => {
         this.kohenGadolBuilt?.dispose?.();
         this.kohenGadolBuilt = null;
@@ -4660,8 +4679,9 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
       k.ring(m.bronze, ax - 2.2, ax + 2.2, az - 2.2, az + 2.2, 0.3, 0.04, 3);
       k.slab(m.earth, ax - 2.2, ax + 2.2, 0.04, surface, az - 2.2, az + 2.2);
     }
-    k.ring(m.bronze, ax - 2.5, ax + 2.5, az - 2.5, az + 2.5, 0.36, 1.5, 1.6); // Karkov
-    k.ring(m.bronze, ax - 2.6, ax + 2.6, az - 2.6, az + 2.6, 0.2, 1.6, 1.68);
+    // Karkov: 1-amah-wide walkway ledge around the 5 × 5 bronze altar halfway up (Shemos 27:5; Zevachim 62a; Rashi).
+    k.ring(m.bronze, ax - 2.5, ax + 2.5, az - 2.5, az + 2.5, 1.0, 1.5, 1.62); // Karkov (1 amah wide)
+    k.ring(m.bronze, ax - 3.42, ax + 3.42, az - 3.42, az + 3.42, 0.12, 1.62, 1.72);
     if (stone) {
       k.ring(m.bronze, ax - 2.28, ax + 2.28, az - 2.28, az + 2.28, 0.32, 2.8, 3.05);
       k.slab(m.drystone, ax - 2.28, ax + 2.28, 2.8, 2.94, az - 2.28, az + 2.28);
@@ -8238,9 +8258,11 @@ function buildRishon(store: Store): BuiltEra {
       if (tile) ROOM_TILES.set(copy, tile);
       return copy;
     })();
-    // Yesod, one amah high and wide: all of the north and the west, and one amah of the east and of the south. Middos 3:1.
+    // Yesod, one amah high and wide: full North and West, eating 1 full amah along the East wall and 1 full amah along the South wall (Middos 3:1; Zevachim 54a).
     k.slab(altarStone, ax - 14, ax + 14, 0, 1, -14, -13);
+    k.slab(altarStone, ax + 13, ax + 14, 0, 1, -13, -12);
     k.slab(altarStone, ax - 14, ax - 13, 0, 1, -13, 14);
+    k.slab(altarStone, ax - 13, ax - 12, 0, 1, 13, 14);
     // Up to the Sovev, 26 × 26, with the red line round the middle of the altar.
     k.slab(altarStone, ax - 13, ax + 13, 0, 6, -13, 13);
     k.ring(w.noPointLights(m.redLine), ax - 13, ax + 13, -13, 13, 0.02, 4.92, 5.08);
@@ -8250,9 +8272,9 @@ function buildRishon(store: Store): BuiltEra {
     // Mekom HaMa'arachah, 20 × 20: a floor of ash inside a low edge of the same stone.
     k.slab(m.ash, ax - 9.8, ax + 9.8, 9, hearthY, -9.8, 9.8);
     k.ring(altarStone, ax - 9.8, ax + 9.8, -9.8, 9.8, 0.2, 9, 9.1);
-    // The Kevesh, 10 wide, has no steps (Shemos 20:23). It lies level over the Sovev and the line of the Yesod, with a hair of air before the altar (Zevachim 62b).
-    k.prismZY(altarStone, ax - 4.6, ax + 4.6, [[12.04, 0], [12.04, 9], [14, 9], [44, 0]]);
-    for (const s of signs) k.prismZY(altarStone, ax + s * 4.8 - 0.2, ax + s * 4.8 + 0.2, [[12.04, 0], [12.04, 9.35], [14, 9.35], [44, 0.35], [44, 0]]);
+    // The Kevesh, 10 wide, has no steps (Shemos 20:23). It bridges over the Sovev and Yesod without plugging the south ledge, leaving a hair of air before the altar (Zevachim 62b).
+    k.prismZY(altarStone, ax - 4.6, ax + 4.6, [[12.04, 6.06], [12.04, 9], [14, 9], [44, 0], [14.04, 0], [14.04, 1.06], [13.04, 1.06], [13.04, 6.06]]);
+    for (const s of signs) k.prismZY(altarStone, ax + s * 4.8 - 0.2, ax + s * 4.8 + 0.2, [[12.04, 6.06], [12.04, 9.35], [14, 9.35], [44, 0.35], [44, 0], [14.04, 0], [14.04, 1.06], [13.04, 1.06], [13.04, 6.06]]);
     w.fire([ax, hearthY, 2.2], 3.9, { smokeHeight: 55, seed: 31, range: 40 });
     w.addNightFloorGlow(ax, court + 0.06, 0, 38, 38, [0.42, 0.18, 0.045], 12);
     w.addNightFloorGlow(ax, hearthY + 0.06, 2.2, 9.0, 9.0, [0.42, 0.18, 0.045]);
@@ -15844,6 +15866,10 @@ export function buildTempleEras(
     setSheniAzarahGates(mode) {
       shittah = { ...shittah, sheniAzarahGates: mode } as ShittahOptions;
       for (const b of built.values()) b.applyShittah(shittah);
+    },
+    getStationWorldPos(stationId, out) {
+      if (era === 'bayis_shlishi') return false;
+      return built.get(era)?.getStationWorldPos(stationId, out) ?? false;
     },
   };
 }

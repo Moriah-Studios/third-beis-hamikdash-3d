@@ -264,6 +264,7 @@ export const LOCALE_YI: LocalePack = {
     loadingVessels: 'מען שטעלט אַוועק די כלי הקודש…',
     loadingKohanim: 'די כהנים שטעלן זיך אויף זייערע פּלעצער…',
     loadingLight: 'מען צינדט אָן דאָס מאָרגן־ליכט…',
+    loadingStory: 'מען לאָדט אָן די תלת־ממד מעשה…',
     loadingFailed: 'די אַנזיכט האָט זיך ניט געקענט לאָדן',
     qualityUltraLow: 'זייער לייכט (גיך · אָן פּערזאָנען)',
     showPeopleToggle: 'מענטשן אין דער סצענע',

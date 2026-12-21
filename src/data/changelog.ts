@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.29.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Responsive Loading, Instant Story Launch, Live Kohen Highlights, Smooth Stair Walking & Altar Ledge Fixes',
+      he: 'מסך טעינה זריז, פתיחת סיפורים מיידית, הדגשת עבודת הכהנים, הליכה חלקה במדרגות ותיקוני מדפי המזבח',
+    },
+    en: [
+      'Fixed story launches such as the Miracle of Nikanor’s Doors: selecting a story now gives immediate loading feedback, cleanly exits any active live sequence, opens sea/off-site opening scenes without waiting for a full Temple era build, and ignores accidental double-taps.',
+      'Kept the opening loading screen smooth and interactive on mobile and desktop by yielding paint frames between build steps and deferring heavy background crowds and city detail until after you enter.',
+      'Clicking any Kohen or Levi at any distance across all six eras now highlights him in the 3D scene and opens a live activity card explaining the exact Avodah he is performing at that hour; gate watch Kohanim now carry Mishmar watch torches and stay actively engaged with zero idle figures.',
+      'Fixed walking and low-level exploration so the camera stays cleanly at eye level above ground and rides over stone stair nosings without clipping through steps.',
+      'Corrected altar ledges across the eras: restored the symmetric one-amah East and South Yesod returns in the First, Second, and Third Temples, bridged the First Temple ramp cleanly over its Sovev ledge, and widened the Mishkan and Shiloh Karkov walkway ledge to a full amah.',
+    ],
+    he: [
+      'תיקון פתיחת סיפורים כגון נס דלתות ניקנור: בחירת סיפור מציגה מיד חיווי טעינה, סוגרת בצורה נקייה כל סדר עבודה פעיל, פותחת סצנות פתיחה שמחוץ למקדש בלי להמתין לבניית תקופה מלאה, ומונעת ביטול עצמי בלחיצה כפולה.',
+      'שמירה על מסך פתיחה וטעינה חלק ומגיב בנייד ובמחשב באמצעות פיצול שלבי הבנייה בין פריימים ודחיית טעינת ההמונים והעיר הכבדים עד לאחר הכניסה.',
+      'לחיצה על כל כהן או לוי מכל מרחק בכל שש התקופות מדגישה אותו כעת בזירה התלת־ממדית ופותחת כרטיס חי המפרט את העבודה המדויקת שהוא מקיים בשעה זו; שומרי השערים אוחזים באבוקות משמר וכל הכהנים עסוקים בעבודה פעילה ללא דמויות בטלות.',
+      'תיקון מצב ההליכה והסיור הנמוך כך שהמצלמה נשארת בגובה העין מעל הקרקע ועולה חלק מעל שולי המדרגות בלי לחדור דרך האבן.',
+      'תיקון מדפי המזבח בתקופות השונות: השבת יתרות אמה שלמות ביסוד במזרח ובדרום בבית ראשון, בית שני ובית שלישי, גישור הכבש בבית ראשון מעל הסובב בלי לחסום אותו, והרחבת הכרכוב במשכן ובשילה לרוחב אמה מלאה.',
+    ],
+  },
+  {
     version: '1.28.2',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

@@ -378,6 +378,7 @@ const messages: Record<string, readonly [string, string]> = {
   loadingVessels: ['Setting the sacred Keilim…', 'מציבים את כלי הקודש…'],
   loadingKohanim: ['The Kohanim take their places…', 'הכהנים נעמדים במקומותיהם…'],
   loadingLight: ['Kindling the morning light…', 'מאירים את אור השחר…'],
+  loadingStory: ['Loading 3D story…', 'טוען סיפור בתלת־ממד…'],
   loadingFailed: ['The view could not load', 'טעינת התצוגה נכשלה'],
   qualityUltraLow: ['Ultra Low (Fast · No People)', 'קל במיוחד (מהיר · ללא דמויות)'],
   showPeopleToggle: ['People in Scene', 'דמויות בסצנה'],

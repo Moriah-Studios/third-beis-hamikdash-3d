@@ -284,6 +284,7 @@ export const LOCALE_FR: LocalePack = {
     loadingVessels: 'Mise en place des Kéilim sacrés…',
     loadingKohanim: 'Les Kohanim prennent place…',
     loadingLight: 'Éveil de la lumière du matin…',
+    loadingStory: 'Chargement du récit 3D…',
     loadingFailed: 'Impossible de charger la vue',
     qualityUltraLow: 'Ultra-bas (Rapide · Sans personnages)',
     showPeopleToggle: 'Personnages dans la scène',

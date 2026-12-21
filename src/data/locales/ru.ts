@@ -278,6 +278,7 @@ export const LOCALE_RU = {
     loadingVessels: 'Расставляем священные кейлим…',
     loadingKohanim: 'Коэны занимают свои места…',
     loadingLight: 'Зажигаем утренний свет…',
+    loadingStory: 'Загрузка 3D-истории…',
     loadingFailed: 'Не удалось загрузить сцену',
     qualityUltraLow: 'Сверхнизкое (Быстро · без людей)',
     showPeopleToggle: 'Люди в сцене',

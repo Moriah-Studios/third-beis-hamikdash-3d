@@ -4351,7 +4351,50 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       const right: Hold = { at: v3(-0.118, 1.765, 0.185), forward: v3(0.2, 0.95, 0.16), thumb: v3(0.97, -0.2, 0.05), hand: 'blessing', pole: v3(-1, 0.1, 0.35) };
       return { body: { lean: 0.02 }, headPitch: 0.24, feet: STANCE, joint: false, carrier: 'body', right, left: mirrorHold(right) };
     }
-    case 'gate_guard':
+    case 'gate_guard': {
+      // Active Shmiras HaMikdash watch duty (Middos 1:1–2; Tamid 1:1): right hand grips a raised cedar-and-bronze watch torch-staff while surveying the gate.
+      const shaftDir = v3(0.06, 0.99, 0.12).normalize();
+      const grip = v3(-0.27, 1.18, 0.25);
+      const foot = grip.clone().addScaledVector(shaftDir, -0.78);
+      const head = grip.clone().addScaledVector(shaftDir, 0.62);
+      const right: Hold = {
+        at: grip,
+        forward: v3(0.28, -0.08, 0.95),
+        thumb: shaftDir,
+        hand: 'grip',
+        pole: v3(-0.85, -0.45, -0.2),
+        shaft: 0.014,
+      };
+      const left: Hold = {
+        at: v3(0.16, 1.04, 0.19),
+        forward: v3(-0.88, -0.14, 0.45),
+        thumb: v3(-0.1, 0.96, 0.22),
+        hand: 'rest',
+        pole: mirrorV(ELBOW_OUT),
+      };
+      return {
+        body: { lean: 0.01 },
+        headPitch: 0.01,
+        feet: { left: [0.12, 0.02, 0.22], right: [-0.12, -0.02, -0.22] },
+        joint: false,
+        carrier: 'right',
+        right,
+        left,
+        props: {
+          name: 'Mishmar Watch Torch',
+          build: (kit) => {
+            kit.of('wood').tube([foot, head], () => 0.0135, kit.rod, { domeStart: true });
+            kit.turned('bronze', [
+              [0.015, -0.03], [0.026, 0], [0.044, 0.055], [0.048, 0.09], [0.036, 0.095], [0.028, 0.045], [0.013, 0],
+            ], along(head, shaftDir));
+            kit.of('ember').tube([
+              head.clone().addScaledVector(shaftDir, 0.06),
+              head.clone().addScaledVector(shaftDir, 0.135),
+            ], (t) => 0.028 * (1 - 0.65 * t), kit.rod, { domeStart: true, domeEnd: true });
+          },
+        },
+      };
+    }
     case 'hands_lowered': {
       // One hand over the other wrist, at the waist.
       const z = garment === 'levi' ? 0.185 : 0.195;
@@ -6562,24 +6605,28 @@ function animate(f: Figure, t: number): void {
       m.side = 0.006 * drift(t, 0.5, p);
       break;
     }
-    case 'gate_guard':
-      // He watches the court, one side and then the other.
-      m.yaw = 0.05 * drift(t, 0.2, p) + 0.5 * gaze(t, 6.1, p);
-      m.twist = 0.24 * gaze(t - 0.35, 6.1, p);
-      m.tilt = 0.014 * gaze(t, 9.3, p + 5);
-      m.side = -0.02 * gaze(t, 9.3, p + 5);
+    case 'gate_guard': {
+      // Actively inspects the gate approach with his raised Mishmar watch torch-staff (Middos 1:1–2; Tamid 1:1).
+      const sweep = gaze(t, 5.4, p);
+      m.yaw = 0.06 * drift(t, 0.22, p) + 0.54 * sweep;
+      m.twist = 0.26 * gaze(t - 0.3, 5.4, p);
+      m.tilt = 0.016 * gaze(t, 8.2, p + 5);
+      m.side = -0.022 * gaze(t, 8.2, p + 5);
+      m.rightX = -0.12 - 0.07 * Math.sin(t * 1.15 + p);
+      m.rightY = 0.12 * sweep;
+      m.leftX = 0.04 * Math.sin(t * 0.9 + p);
       break;
+    }
     case 'carrying_mizrak': {
-      // One Kohen carries his own Mizrak steadily, and stirs the blood with a small turn of the bowl, so that it does not set.
-      // He does not turn from side to side to hand it on: the row that passed the bowls was only for the Korban Pesach (Pesachim 5:5-6).
-      const stir = gesture(t, 9.4, p, 0.62);
-      const steady = 0.012 * gaze(t, 7.1, p);
-      m.armsX += -0.03 - 0.1 * stir + 0.045 * stir * Math.cos(t * 4.4);
-      m.armsY = 0.075 * stir * Math.sin(t * 4.4);
-      m.armsZ = 0.085 * stir * Math.sin(t * 4.4 + 0.7);
-      m.twist = 0.02 * gaze(t, 7.1, p);
-      m.bow = 0.02 + 0.06 * stir;
-      m.yaw = m.yaw * 0.5 + 0.03 * gaze(t, 7.1, p);
+      // Continuously stirs the sacred Mizrak bowl with gentle circular wrist/forearm motion so the blood never congeals (Yoma 43b; Pesachim 5:5).
+      const stir = 0.45 + 0.55 * gesture(t, 6.2, p, 0.72);
+      const steady = 0.018 * gaze(t, 5.8, p);
+      m.armsX += -0.04 - 0.11 * stir + 0.055 * stir * Math.cos(t * 4.6 + p);
+      m.armsY = 0.095 * stir * Math.sin(t * 4.6 + p);
+      m.armsZ = 0.095 * stir * Math.sin(t * 4.6 + p + 0.7);
+      m.twist = 0.04 * gaze(t, 5.8, p);
+      m.bow = 0.03 + 0.065 * stir;
+      m.yaw = m.yaw * 0.5 + 0.05 * gaze(t, 5.8, p);
       m.tilt = steady;
       break;
     }
@@ -7105,6 +7152,10 @@ export function createKohenGadolFigure(
     choshenUrimMode: options?.choshenUrimMode,
   };
   tagSource(figure, 'kohen_gadol');
+  figure.userData.station = 'gadol';
+  figure.userData.activity = pose;
+  figure.userData.garment = garment;
+  figure.userData.personKey = 'kohen:gadol';
   const allCached = workshop.has(workshop.key(role, variant, look, HERO))
     && workshop.has(workshop.key(role, variant, look, NEAR))
     && workshop.has(workshop.key(role, variant, look, MID));
@@ -7519,7 +7570,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     });
   }
 
-  const batchSpans: { end: number; source: string }[] = [];
+  const batchSpans: { end: number; source: string; personKey: string }[] = [];
   const distantBatchMesh = new THREE.Mesh(new THREE.BufferGeometry(), distantMaterial);
   distantBatchMesh.name = 'distant-figures-batch';
   distantBatchMesh.castShadow = false;
@@ -7532,9 +7583,11 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
     if (!nearest) return;
     const face = nearest.faceIndex ?? 0;
-    const source = batchSpans.find(({ end }) => face < end)?.source;
-    if (source) tagSource(distantBatchMesh, source);
+    const hitSpan = batchSpans.find(({ end }) => face < end);
+    if (hitSpan?.source) tagSource(distantBatchMesh, hitSpan.source);
     else delete distantBatchMesh.userData.sourceId;
+    if (hitSpan?.personKey) distantBatchMesh.userData.personKey = hitSpan.personKey;
+    else delete distantBatchMesh.userData.personKey;
   };
   group.add(distantBatchMesh);
 
@@ -7652,11 +7705,13 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       iOff += srcIdx.length;
       endTri += e.triCount;
       const span = batchSpans[a];
+      const personKey = (e.station.figure.userData.personKey as string | undefined) ?? `kohen:${e.station.figure.name}`;
       if (span) {
         span.end = endTri;
         span.source = e.source;
+        span.personKey = personKey;
       } else {
-        batchSpans[a] = { end: endTri, source: e.source };
+        batchSpans[a] = { end: endTri, source: e.source, personKey };
       }
     }
     const geo = distantBatchMesh.geometry;

@@ -1252,7 +1252,13 @@ async function boot(): Promise<Temple> {
     console.error(error);
     return null;
   }) : null;
+  const yieldPaint = (): Promise<void> =>
+    deterministic
+      ? Promise.resolve()
+      : new Promise((resolve) => window.requestAnimationFrame(() => window.setTimeout(resolve, 0)));
+
   status(t(lang, 'loadingMountain'), 16);
+  await yieldPaint();
   const rendererParam = params.get('renderer');
   const storedRenderer = (() => {
     try { return deterministic ? null : window.localStorage.getItem('mikdash-renderer'); } catch { return null; }
@@ -1293,6 +1299,7 @@ async function boot(): Promise<Temple> {
   });
 
   status(t(lang, 'loadingMaterials'), 34);
+  await yieldPaint();
   const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = baseLang(lang) === 'he' ? ensureHebrewSources() : Promise.resolve();
   const deferInterior = !deterministic && !initialCutaway.on && !startClassroom && !startShiur && !point('at');
@@ -1328,16 +1335,14 @@ async function boot(): Promise<Temple> {
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
 
-  const yieldFrame = (): Promise<void> =>
-    deterministic ? Promise.resolve() : new Promise((resolve) => window.setTimeout(resolve, 0));
-
   // Build architecture & vessels concurrently while Stage 1 exterior photos & kohanim chunk download!
   status(t(lang, 'loadingHouse'), 54);
-  await yieldFrame();
+  await yieldPaint();
   const architecture = buildTempleArchitecture(materials);
   status(t(lang, 'loadingVessels'), 70);
-  await yieldFrame();
+  await yieldPaint();
   const vessels = buildSacredVessels(materials);
+  await yieldPaint();
   skinMaps = photos ? await photos : createPlaceholderSkinMaps();
   materials.syncLinked();
   setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
@@ -2939,16 +2944,24 @@ async function boot(): Promise<Temple> {
   };
 
   let activeStoryCue: { cue: StoryAudioCue; sceneId?: string } | null = null;
+  let inFlightStory: { id: StoryId; sceneIdx: number; task: Promise<void> } | null = null;
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): Promise<void> => {
+    if (inFlightStory && inFlightStory.id === id && inFlightStory.sceneIdx === sceneIdx) {
+      return inFlightStory.task;
+    }
     const token = ++storyToken;
+    deferredLiveCancelled = true;
     const preCtx = !deterministic && audioEngine?.enabled && !userMutedAudio ? createPreAudioContext() : undefined;
     storyReturnFocus = captureReturnFocus();
     guidedTour?.stop();
     shiurStudio?.close();
     hud.closeOverlays();
     playthroughCtrl?.close();
+    // Exit any active Avodah/Live sequence BEFORE switching eras so setEra() cannot re-launch it over the story.
+    if (sequence) leaveSequence();
+    if (!deterministic) hud.toast(t(lang, 'loadingStory'), 10000);
     const run = async (): Promise<void> => {
       const [{ TANACH_STORIES }] = await Promise.all([
         import('./data/stories'),
@@ -3029,7 +3042,9 @@ async function boot(): Promise<Temple> {
                     if (flush) flushEraFrame();
                     hud.sync();
                   };
-                  const eraTask = era !== scene.era ? ensureEraReadyAndFlush(scene.era, false) : undefined;
+                  const eraTask = era !== scene.era && (!scene.hideTemple || deterministic)
+                    ? ensureEraReadyAndFlush(scene.era, false)
+                    : undefined;
                   if (eraTask) {
                     const activeToken = storyToken;
                     void eraTask.then(() => {
@@ -3104,11 +3119,15 @@ async function boot(): Promise<Temple> {
       const spec = TANACH_STORIES[id];
       const clampedIdx = Math.max(0, Math.min(spec.scenes.length - 1, sceneIdx));
       const targetScene = spec.scenes[clampedIdx] ?? spec.scenes[0]!;
-      // Finish switching eras BEFORE revealing Story Theater chrome or floating actor labels.
+      // Finish switching eras BEFORE revealing Story Theater chrome — EXCEPT when the opening scene hides the Temple
+      // (e.g. Nikanor's Alexandria/Akko Harbor scene): paint frame 0 immediately, then warm the era in the background!
       if (today !== 'off') setPresentDay('off');
-      const eraTask = era !== targetScene.era
-        ? setEra(targetScene.era, false)
-        : (inEarlierEra() && !earlier ? syncEra(true) : undefined);
+      const deferHiddenEra = Boolean(targetScene.hideTemple && !deterministic && era !== targetScene.era);
+      const eraTask = deferHiddenEra
+        ? undefined
+        : (era !== targetScene.era
+          ? setEra(targetScene.era, false)
+          : (inEarlierEra() && !earlier ? syncEra(true) : undefined));
       if (eraTask) await eraTask;
       if (token !== storyToken || !storyTheater) return;
       if (eraTask && !exporting) {
@@ -3124,11 +3143,23 @@ async function boot(): Promise<Temple> {
       storyTheater.syncSound(soundReady);
       recordStoryWatched(id);
       if (clampedIdx > 0) storyTheater.jumpScene(clampedIdx);
+      if (deferHiddenEra) {
+        window.setTimeout(() => {
+          if (token === storyToken && storyTheater?.active && era !== targetScene.era) {
+            void setEra(targetScene.era, false);
+          }
+        }, 450);
+      }
       if (vr?.isPresenting) vr.openPanel('activity');
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
-    }).finally(() => pending.delete(task));
+      if (token === storyToken) hud.notify('studyFailed');
+    }).finally(() => {
+      pending.delete(task);
+      if (inFlightStory?.task === task) inFlightStory = null;
+    });
+    inFlightStory = { id, sceneIdx, task };
     pending.add(task);
     return task;
   };
@@ -3538,7 +3569,10 @@ async function boot(): Promise<Temple> {
       // Dispose the studio vessel & stage completely on close so cloned materials, geometries,
       // buffers and compiled shader programs do not remain pinned in GPU memory (especially on Safari/Metal).
       keilimStage.reset();
-      dropKeilimStage();
+      personHaloGeo.dispose();
+    personHaloMat.dispose();
+    personHaloMesh.removeFromParent();
+    dropKeilimStage();
     }
     if (keilimControls) {
       keilimControls.dispose();
@@ -3986,7 +4020,63 @@ async function boot(): Promise<Temple> {
   const followTargetTmp = new THREE.Vector3();
   const followCamGoal = new THREE.Vector3();
   const followLookGoal = new THREE.Vector3();
+  const selectedPersonPos = new THREE.Vector3();
   const calloutScratch: import('./data/livingPersonas').LiveWorldCallout[] = [];
+  // Lightweight 3D golden selection halo highlighting the currently clicked Kohen / person (zero PointLights, FrontSide).
+  const personHaloGeo = new THREE.RingGeometry(0.42, 0.58, 36);
+  personHaloGeo.rotateX(-Math.PI / 2);
+  const personHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd778,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const personHaloMesh = new THREE.Mesh(personHaloGeo, personHaloMat);
+  personHaloMesh.name = 'selected-person-highlight';
+  personHaloMesh.visible = false;
+  personHaloMesh.renderOrder = 4;
+  personHaloMesh.raycast = () => undefined;
+  engine.scene.add(personHaloMesh);
+  const getKohenWorldPos = (stationId: string, out: THREE.Vector3): boolean =>
+    (era === 'bayis_shlishi'
+      ? kohanim.getStationWorldPos?.(stationId, out)
+      : earlier?.getStationWorldPos?.(stationId, out)) ?? false;
+  const resolveKohenPhaseKey = (personKey: string): string => {
+    const id = personKey.slice('kohen:'.length);
+    if (id.startsWith('ramp-')) {
+      const idx = Number(id.slice('ramp-'.length));
+      return Number.isFinite(idx) && idx % 2 === 1 ? 'ramp_up' : 'ramp_down';
+    }
+    const hour = film.solarHour ?? hourForTimeOfDay(engine.timeOfDay);
+    return avodahWindowForHour(hour, liveSunsetHour()).id;
+  };
+  const syncSelectedPersonHighlight = (elapsedSec = 0): void => {
+    const pk = personCardCtrl?.openKey;
+    if (!pk || !showPeople || storyTheater?.active || playthroughCtrl?.active || keilimUi?.active) {
+      personHaloMesh.visible = false;
+      return;
+    }
+    let found = false;
+    if (pk.startsWith('kohen:')) {
+      found = getKohenWorldPos(pk.slice('kohen:'.length), selectedPersonPos);
+    } else {
+      const st = life?.getPersonWorldState(pk);
+      if (st) {
+        selectedPersonPos.set(st.x, st.y, st.z);
+        found = true;
+      }
+    }
+    personHaloMesh.visible = found;
+    if (found) {
+      personHaloMesh.position.set(selectedPersonPos.x, selectedPersonPos.y + 0.045, selectedPersonPos.z);
+      const pulse = 1 + 0.07 * Math.sin(elapsedSec * 4.2);
+      personHaloMesh.scale.set(pulse, 1, pulse);
+      personHaloMat.opacity = 0.68 + 0.22 * (0.5 + 0.5 * Math.sin(elapsedSec * 4.2));
+    }
+  };
   const ensurePersonCard = (): Promise<void> => {
     if (personCardCtrl && livingPersonasMod) return Promise.resolve();
     personCardLoad ??= Promise.all([
@@ -4002,12 +4092,15 @@ async function boot(): Promise<Temple> {
         onToggleFollow(pk) {
           followPersonKey = followPersonKey === pk ? null : pk;
           if (personCardCtrl?.openKey === pk) {
-            const st = life?.getPersonWorldState(pk);
-            personCardCtrl.updateLive(st?.phaseKey ?? 'default', followPersonKey === pk);
+            const phaseKey = pk.startsWith('kohen:') ? resolveKohenPhaseKey(pk) : (life?.getPersonWorldState(pk)?.phaseKey ?? 'default');
+            personCardCtrl.updateLive(phaseKey, followPersonKey === pk);
           }
         },
         onOpenSource(sourceId) { openSource(sourceId); },
-        onClose() { followPersonKey = null; },
+        onClose() {
+          followPersonKey = null;
+          personHaloMesh.visible = false;
+        },
         onSelectCallout(pk, sourceId) { void openPersonCard(pk, sourceId); },
         onSpeakingChange(speaking) {
           audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
@@ -4031,10 +4124,12 @@ async function boot(): Promise<Temple> {
     const persona = state
       ? (livingPersonasMod.getPersona(state.personaId) ?? livingPersonasMod.resolvePersonaForKey(personKey, state.stationId))
       : livingPersonasMod.resolvePersonaForKey(personKey, fallbackSourceId);
+    const phaseKey = personKey.startsWith('kohen:') ? resolveKohenPhaseKey(personKey) : (state?.phaseKey ?? 'default');
     guidedTour?.pause();
     film.pause();
     playSequence(false);
-    personCardCtrl.show(personKey, persona, state?.phaseKey ?? 'default', followPersonKey === personKey);
+    personCardCtrl.show(personKey, persona, phaseKey, followPersonKey === personKey);
+    syncSelectedPersonHighlight(film.elapsed);
     refresh();
   };
   const setOverheardVoices = (on: boolean): void => {
@@ -5483,6 +5578,9 @@ async function boot(): Promise<Temple> {
       keilimControls.dispose();
       keilimControls = undefined;
     }
+    personHaloGeo.dispose();
+    personHaloMat.dispose();
+    personHaloMesh.removeFromParent();
     dropKeilimStage();
   });
 
@@ -5543,6 +5641,7 @@ async function boot(): Promise<Temple> {
   engine.resize();
 
   status(t(lang, 'loadingLight'), 96);
+  await yieldPaint();
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
   engine.terrain?.setWestBridgeVisible(startEra === 'bayis_shlishi' && !existingPlatformOn);
   engine.terrain?.setRishonMoatCarve(startEra === 'bayis_rishon' && !storyHidingTemple);
@@ -5702,6 +5801,8 @@ async function boot(): Promise<Temple> {
     }
   };
   let deferredLiveCancelled = false;
+  let stage2Started = false;
+  let triggerStage2: (() => void) | null = null;
   const enterExperience = (choice: LoaderChoice): void => {
     if (choice !== 'live') deferredLiveCancelled = true;
     document.body.classList.add('is-ready');
@@ -5727,20 +5828,10 @@ async function boot(): Promise<Temple> {
       openKeilimStudio('aron_habris', 0);
     }
     if (!LOADER_ACTIVITIES.has(choice)) offerWalkthrough();
+    triggerStage2?.();
   };
   launchStartOption = enterExperience;
   clearSlowLoaderPrompt();
-  if (bypassLoaderPicker) {
-    document.body.classList.add('is-ready');
-    offerWalkthrough();
-  } else if (pendingStartOption) {
-    enterExperience(pendingStartOption);
-  } else {
-    sceneLoadedForPicker = true;
-    document.body.classList.add('is-loaded');
-    syncLoaderOptions();
-    status(LOADER_TEXT.ready[baseLang(lang)], 100);
-  }
   if (!deterministic && initialQuality !== 'ultra_low') {
     const runStage2A = (): Promise<unknown> => {
       if (document.body.classList.contains('is-failed')) return Promise.resolve();
@@ -5795,25 +5886,42 @@ async function boot(): Promise<Temple> {
         if (started) draw(false);
       });
     };
-    if (isIOS || isMobileDevice) {
-      // Stagger Stage-2 hydration on iOS/mobile so GC reclaims transient buffers between steps instead of spiking Jetsam RAM.
-      window.setTimeout(() => {
-        void runStage2A().finally(() => {
-          window.setTimeout(() => {
-            runStage2City();
-            window.setTimeout(runStage2Interior, 650);
-          }, 550);
-        });
-      }, 350);
-    } else {
-      requestAnimationFrame(() => {
-        void runStage2A();
-        requestAnimationFrame(() => {
-          runStage2City();
-          runStage2Interior();
-        });
-      });
-    }
+    // Defer heavy Stage-2 hydration until after the user dismisses #loader so Enter / Explore a Mode respond immediately.
+    triggerStage2 = (): void => {
+      if (stage2Started) return;
+      stage2Started = true;
+      if (isIOS || isMobileDevice) {
+        window.setTimeout(() => {
+          void runStage2A().finally(() => {
+            window.setTimeout(() => {
+              runStage2City();
+              window.setTimeout(runStage2Interior, 650);
+            }, 550);
+          });
+        }, 350);
+      } else {
+        window.setTimeout(() => {
+          void runStage2A().finally(() => {
+            window.setTimeout(() => {
+              runStage2City();
+              window.setTimeout(runStage2Interior, 300);
+            }, 180);
+          });
+        }, 120);
+      }
+    };
+  }
+  if (bypassLoaderPicker) {
+    document.body.classList.add('is-ready');
+    offerWalkthrough();
+    triggerStage2?.();
+  } else if (pendingStartOption) {
+    enterExperience(pendingStartOption);
+  } else {
+    sceneLoadedForPicker = true;
+    document.body.classList.add('is-loaded');
+    syncLoaderOptions();
+    status(LOADER_TEXT.ready[baseLang(lang)], 100);
   }
 
   if (!deterministic) {
@@ -5952,17 +6060,21 @@ async function boot(): Promise<Temple> {
         audio.update(vr?.isPresenting ? vrHeadPos : engine.camera.position, sound);
       }
       draw();
-      // Live Character Card phase tracking, Follow Camera & Overheard Voices callouts (strictly non-deterministic explore).
+      // Live Character Card phase tracking, 3D selection highlight, Follow Camera & Overheard Voices callouts.
       if (personCardCtrl?.openKey) {
-        const st = personCardCtrl.openKey.startsWith('kohen:') ? null : life?.getPersonWorldState(personCardCtrl.openKey) ?? null;
-        personCardCtrl.updateLive(st?.phaseKey ?? 'default', followPersonKey === personCardCtrl.openKey);
+        const pk = personCardCtrl.openKey;
+        const phaseKey = pk.startsWith('kohen:') ? resolveKohenPhaseKey(pk) : (life?.getPersonWorldState(pk)?.phaseKey ?? 'default');
+        personCardCtrl.updateLive(phaseKey, followPersonKey === pk);
+        syncSelectedPersonHighlight(film.elapsed);
+      } else if (personHaloMesh.visible) {
+        personHaloMesh.visible = false;
       }
       if (followPersonKey && !vr?.isPresenting) {
         let validFollow = false;
         let yaw = 0;
         if (followPersonKey.startsWith('kohen:')) {
           const stationId = followPersonKey.slice('kohen:'.length);
-          validFollow = Boolean(kohanim.getStationWorldPos?.(stationId, followTargetTmp));
+          validFollow = getKohenWorldPos(stationId, followTargetTmp);
         } else {
           const st = life?.getPersonWorldState(followPersonKey);
           if (st) {

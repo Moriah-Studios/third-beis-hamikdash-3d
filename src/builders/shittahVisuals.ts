@@ -149,13 +149,14 @@ function cedarAltar(w: Workshop): void {
  */
 function yesodAllRound(w: Workshop): void {
   const g = w.section('Yesod all round', 'mizbeach_haolah');
-  const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
-  const [bottom, top] = middle!.y;
-  const [inner, outer] = [middle!.x[1], corner!.z[1]];
+  const [bottom, top] = MIZBEACH_HAOLAH.yesod[0]!.y;
+  const inner = MIZBEACH_HAOLAH.sovev.x[1];
+  const outer = MIZBEACH_HAOLAH.yesod[MIZBEACH_HAOLAH.yesod.length - 1]!.z[1];
   const y = (bottom + top) / 2;
   const h = top - bottom;
-  box(g, w.m.altarWhitewash, [(inner + outer) / 2, y, (outer - inner) / 2], [outer - inner, h, outer + inner]);
-  box(g, w.m.altarWhitewash, [0, y, (inner + outer) / 2], [2 * inner, h, outer - inner]);
+  const returnEnd = -inner + 1;
+  box(g, w.m.altarWhitewash, [(inner + outer) / 2, y, (returnEnd + outer) / 2], [outer - inner, h, outer - returnEnd]);
+  box(g, w.m.altarWhitewash, [(returnEnd + inner) / 2, y, (inner + outer) / 2], [inner - returnEnd, h, outer - inner]);
 }
 
 /** What projects from the middle of the Aron: its long face to the east, clear of the poles on the two short sides. */

@@ -22,11 +22,12 @@ export const vesselTurns = (reading: ShittahOptions['vesselOrientation']): { rea
 /** Yechezkel 41:22: "the altar, of wood, three amos high and two amos long, with its corners". */
 export const CEDAR_ALTAR = { size: 2, height: 3 } as const;
 
-const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
-const [inner, outer] = [middle!.x[1], corner!.z[1]];
+const yesodY = MIZBEACH_HAOLAH.yesod[0]!.y;
+const inner = MIZBEACH_HAOLAH.sovev.x[1];
+const outer = MIZBEACH_HAOLAH.yesod[MIZBEACH_HAOLAH.yesod.length - 1]!.z[1];
 const yesod = spec('yesod_all_round', [
-  slab('east-yesod', 'mizbeach_haolah', 'altarWhitewash', { x: [inner, outer], y: middle!.y, z: [-inner, outer] }, 'walkable'),
-  slab('south-yesod', 'mizbeach_haolah', 'altarWhitewash', { x: [-inner, inner], y: middle!.y, z: [inner, outer] }, 'walkable'),
+  slab('east-yesod', 'mizbeach_haolah', 'altarWhitewash', { x: [inner, outer], y: yesodY, z: [-inner + 1, outer] }, 'walkable'),
+  slab('south-yesod', 'mizbeach_haolah', 'altarWhitewash', { x: [-inner + 1, inner], y: yesodY, z: [inner, outer] }, 'walkable'),
 ]);
 
 const [innerPartition, outerPartition] = PARTITION.bounds.x;

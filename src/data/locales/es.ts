@@ -276,6 +276,7 @@ export const LOCALE_ES = {
     loadingVessels: 'Disponiendo los Keilim sagrados…',
     loadingKohanim: 'Los Kohanim ocupan sus lugares…',
     loadingLight: 'Encendiendo la luz de la mañana…',
+    loadingStory: 'Cargando historia en 3D…',
     loadingFailed: 'No se pudo cargar la vista',
     qualityUltraLow: 'Ultrabaja (Rápido · Sin personas)',
     showPeopleToggle: 'Personas en la escena',

@@ -154,6 +154,7 @@ html:lang(he) .loader-depth :is(span, i), html:lang(yi) .loader-depth :is(span, 
   border: 2px solid rgba(226, 182, 90, 0.28);
   border-top-color: var(--gold);
   border-radius: 50%;
+  will-change: transform;
   animation: loader-spin 0.85s linear infinite;
 }
 @keyframes loader-spin { to { transform: rotate(360deg); } }

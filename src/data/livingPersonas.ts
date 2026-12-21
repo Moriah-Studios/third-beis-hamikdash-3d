@@ -1012,7 +1012,12 @@ const PERSONAS: readonly LivingPersona[] = [
     },
     citation: { en: 'Shemos 28:2–39 · Tamid 6:2–3', he: 'שמות כח:ב–לט · משנה תמיד ו:ב–ג' },
     phaseLabels: {
-      default: { en: 'Serving in the eight golden vestments', he: 'משמש בשמונת בגדי הזהב' },
+      default: { en: 'Offering Ketores in the eight golden vestments', he: 'מקטיר קטורת בשמונת בגדי זהב' },
+      tamid_morning: { en: 'Offering the morning Ketores on the Golden Altar', he: 'מקטיר קטורת של שחר על מזבח הזהב' },
+      midday_korbanos: { en: 'Ministering in the Heichal during midday offerings', he: 'משרת בהיכל בשעת קרבנות היום' },
+      tamid_afternoon: { en: 'Offering the afternoon Ketores on the Golden Altar', he: 'מקטיר קטורת בין הערביים על מזבח הזהב' },
+      evening_lamps: { en: 'Preparing the Heichal for the evening lighting', he: 'מכין את ההיכל להדלקת הנרות בערב' },
+      night_watch: { en: 'Standing watch in the Sanctuary', he: 'שומר בקודש במשמרת הלילה' },
     },
     interaction: {
       kind: 'inquire',
@@ -1077,6 +1082,8 @@ const PERSONAS: readonly LivingPersona[] = [
     citation: { en: 'Mishnah Tamid 7:3–4 · Arachin 2:3–6', he: 'משנה תמיד ז:ג–ד · ערכין ב:ג–ו' },
     phaseLabels: {
       default: { en: 'Performing the daily Psalm on the Duchan', he: 'מנגן ומשורר על הדוכן' },
+      tamid_morning: { en: 'Singing the Shir Shel Yom during the morning Tamid libation', he: 'משורר את שיר של יום בניסוך תמיד של שחר' },
+      tamid_afternoon: { en: 'Playing harp, lyre, and cymbals for the afternoon Tamid', he: 'מנגן בכינור, נבל ומצלתים לתמיד של בין הערביים' },
     },
     interaction: {
       kind: 'inquire',
@@ -1084,6 +1091,319 @@ const PERSONAS: readonly LivingPersona[] = [
       reply: {
         en: 'Each day of the week has its own psalm — from Sunday’s “La’Hashem Ha’Aretz” through Shabbos’s “Mizmor Shir LeYom HaShabbos.”',
         he: 'לכל יום בשבוע שיר מיוחד משלו — מ״לה׳ הארץ ומלואה״ בראשון ועד ״מזמור שיר ליום השבת״.',
+      },
+    },
+  },
+  {
+    id: 'kohen_menorah_tending',
+    sourceId: 'menorah',
+    isArchetype: true,
+    name: { en: 'Kohen Tending the Menorah', he: 'כהן המיטיב ומדליק את המנורה' },
+    role: { en: 'Heichal Lamp Service', he: 'עבודת המנורה בהיכל' },
+    origin: { en: 'Even HaMa’alos · South Heichal', he: 'אבן המעלות · דרום ההיכל' },
+    summary: {
+      en: 'Stands on the three-step marble stone before the golden Menorah, cleaning the cups, trimming wicks, and filling pure olive oil.',
+      he: 'עומד על אבן שלוש המעלות לפני המנורה, מדשן את הבזיכים, מתקן פתילות וממלא שמן זית זך.',
+    },
+    monologue: {
+      en: 'Each morning I clear the ash from five lamps, pause for the Ketores, and return to tend the last two. At dusk I kindle all seven flames toward the central shaft.',
+      he: 'בכל בוקר אני מיטיב חמשה נרות, ממתין לקטורת ושב להטיב את השנים הנותרים; ובבין הערביים מדליק את שבעת הנרות אל מול פני המנורה.',
+    },
+    ambientLine: {
+      en: 'Clear pure olive oil — every flame turned toward the center.',
+      he: 'שֶׁמֶן זַיִת זָךְ — כָּל שֶׁבַע הַנֵּרוֹת פּוֹנִים אֶל מוּל פְּנֵי הַמְּנוֹרָה.',
+    },
+    citation: { en: 'Shemos 30:7–8 · Tamid 3:9, 6:1 · Beis HaBechirah 3:11', he: 'שמות ל:ז–ח · משנה תמיד ג:ט, ו:א · בית הבחירה ג:יא' },
+    phaseLabels: {
+      default: { en: 'Tending the seven golden lamps on the three steps', he: 'מיטיב את שבעת נרות המנורה על שלוש המעלות' },
+      tamid_morning: { en: 'Cleaning ash & trimming wicks (Hatavas HaNeiros)', he: 'מיטיב את הנרות ומדשן את הבזיכים בשחר' },
+      evening_lamps: { en: 'Kindling the seven lamps of the Menorah at dusk', he: 'מדליק את שבעת נרות המנורה בין הערביים' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Lamps', he: 'שאל על הנרות' },
+      reply: {
+        en: 'The western lamp burns miraculously all day long, and from its flame the other six are kindled each evening.',
+        he: 'נר מערבי דולק בנס כל היום כולו, וממנו מדליקים את שאר הנרות בכל ערב.',
+      },
+    },
+  },
+  {
+    id: 'kohen_shulchan_service',
+    sourceId: 'shulchan',
+    isArchetype: true,
+    name: { en: 'Kohen at the Shulchan', he: 'כהן אצל שולחן לחם הפנים' },
+    role: { en: 'Lechem HaPanim Service', he: 'עבודת לחם הפנים' },
+    origin: { en: 'North Side of the Heichal', he: 'צפון ההיכל' },
+    summary: {
+      en: 'Inspects the twelve loaves of Showbread and two golden spoons of frankincense arrayed in two stacks of six on the northern golden Table.',
+      he: 'בודק את שתים־עשרה חלות לחם הפנים ושני בזיכי הלבונה הערוכים בשתי מערכות של שש על השולחן בצפון ההיכל.',
+    },
+    monologue: {
+      en: 'Every Shabbos four Kohanim enter together — two lifting the outgoing stacks, two setting the fresh warm loaves so bread is never absent from before G-d for even an instant.',
+      he: 'בכל שבת נכנסים ארבעה כהנים יחד — שנים נוטלים את המערכות היוצאות ושנים מסדרים את החדשות כדי שלא יחסר לחם מלפני ה׳ אף רגע.',
+    },
+    ambientLine: {
+      en: 'Bread shall remain before G-d continually.',
+      he: 'וְנָתַתָּ עַל הַשֻּׁלְחָן לֶחֶם פָּנִים לְפָנַי תָּמִיד.',
+    },
+    citation: { en: 'Vayikra 24:5–9 · Menachos 11:7 · Temidin 5:4', he: 'ויקרא כד:ה–ט · משנה מנחות יא:ז · תמידין ה:ד' },
+    phaseLabels: {
+      default: { en: 'Inspecting the twelve loaves & frankincense on the Shulchan', he: 'עורך ובודק את לחם הפנים והלבונה על השולחן' },
+      midday_korbanos: { en: 'Tending the Shulchan & golden frankincense spoons', he: 'מטפל בשולחן ובבזיכי הלבונה' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About Showbread', he: 'שאל על לחם הפנים' },
+      reply: {
+        en: 'When the loaves are removed on Shabbos a full week after baking, they are still as warm and fresh as the hour they left the oven.',
+        he: 'בשעה שנוטלים את החלות בשבת לאחר שבוע שלם הן חמות וטריות כיום אפייתן.',
+      },
+    },
+  },
+  {
+    id: 'kohen_kiyor_washing',
+    sourceId: 'kiyor',
+    isArchetype: true,
+    name: { en: 'Kohen Washing at the Kiyor', he: 'כהן המקדש ידיו ורגליו בכיור' },
+    role: { en: 'Kiddush Yadayim VeRaglayim', he: 'קידוש ידיים ורגליים' },
+    origin: { en: 'Between Ulam and Mizbeiach', he: 'בין האולם ולמזבח' },
+    summary: {
+      en: 'Rinses right hand with right foot and left hand with left foot simultaneously beneath the bronze spigots before beginning any Temple service.',
+      he: 'מקדש יד ימין ורגל ימין, יד שמאל ורגל שמאל בבת אחת תחת דדי הכיור קודם כל עבודה.',
+    },
+    monologue: {
+      en: 'No Kohen may begin the Avodah without sanctifying hands and feet together from the Kiyor. Twelve spigots let twelve of us wash at once before dawn.',
+      he: 'אין כהן רשאי להתחיל בעבודה בלא קידוש ידיים ורגליים בבת אחת מן הכיור. שנים־עשר דדים מאפשרים לשנים־עשר כהנים לקדש כאחד.',
+    },
+    ambientLine: {
+      en: 'Hands and feet sanctified together from the copper basin.',
+      he: 'קידוש ידיים ורגליים בבת אחת מכיור הנחושת.',
+    },
+    citation: { en: 'Shemos 30:18–21 · Zevachim 19b · Tamid 1:4', he: 'שמות ל:יח–כא · זבחים יט ע״ב · משנה תמיד א:ד' },
+    phaseLabels: {
+      default: { en: 'Sanctifying hands and feet together at the Kiyor', he: 'מקדש ידיים ורגליים בבת אחת בכיור' },
+      tamid_morning: { en: 'Washing hands and feet before the morning Tamid', he: 'מקדש ידיים ורגליים קודם תמיד של שחר' },
+      midday_korbanos: { en: 'Sanctifying hands and feet before midday offerings', he: 'מקדש ידיים ורגליים לפני קרבנות היום' },
+      tamid_afternoon: { en: 'Washing at the Kiyor for the afternoon Tamid', he: 'מקדש בכיור לעבודת תמיד של בין הערביים' },
+      evening_lamps: { en: 'Washing hands and feet before the evening Menorah lighting', he: 'מקדש ידיים ורגליים לפני הדלקת הנרות' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Kiyor', he: 'שאל על הכיור' },
+      reply: {
+        en: 'At night Ben Katin’s wheel lowers the Kiyor into the cistern below so its water stays connected to the spring and never becomes disqualified overnight.',
+        he: 'בלילה מורידים את הכיור במוכני של בן קטין אל הבור כדי שלא ייפסלו מימיו בלינה.',
+      },
+    },
+  },
+  {
+    id: 'kohen_altar_fire',
+    sourceId: 'mizbeach_haolah',
+    isArchetype: true,
+    name: { en: 'Kohen Tending the Altar Pyres', he: 'כהן עורך המערכות על המזבח' },
+    role: { en: 'Mizbeiach Hearth Service', he: 'עבודת מערכות האש על המזבח' },
+    origin: { en: 'Top of Mizbeiach HaOlah', he: 'ראש מזבח העולה' },
+    summary: {
+      en: 'Arranges inspected split logs on the three altar fires — the Great Pyre, the Ketores Coal Pyre, and the Perpetual Flame — and clears embers toward the Tapuach.',
+      he: 'עורך גזרי עצים בדוקים על שלוש המערכות — המערכה הגדולה, מערכת הקטורת ואש התמיד — ומסדר את הדשן סביב התפוח.',
+    },
+    monologue: {
+      en: 'Every log was inspected for worms in the Wood Chamber before reaching this hearth. Even through the night we keep the limbs and embers burning cleanly upon the altar.',
+      he: 'כל גזיר עץ נבדק מתולעים בלשכת העצים קודם שהועלה למזבח. גם כל הלילה אנו מקטירים את האיברים והפדרים על המערכה.',
+    },
+    ambientLine: {
+      en: 'A perpetual fire shall burn upon the altar; it shall never go out.',
+      he: 'אֵשׁ תָּמִיד תּוּקַד עַל הַמִּזְבֵּחַ לֹא תִכְבֶּה.',
+    },
+    citation: { en: 'Vayikra 6:2–6 · Tamid 2:1–5 · Yoma 45a', he: 'ויקרא ו:ב–ו · משנה תמיד ב:א–ה · יומא מה ע״א' },
+    phaseLabels: {
+      default: { en: 'Arranging firewood and tending the three Altar pyres', he: 'מסדר גזרי עצים ומתחזק את מערכות המזבח' },
+      tamid_morning: { en: 'Setting fresh logs & raking embers for the morning Tamid', he: 'עורך גזרי עצים וחותה גחלים לתמיד של שחר' },
+      midday_korbanos: { en: 'Burning midday Olah and Chatas portions on the Great Pyre', he: 'מקטיר אברי קרבנות היום על המערכה הגדולה' },
+      tamid_afternoon: { en: 'Offering the afternoon Tamid limbs upon the hearth', he: 'מקטיר את אברי תמיד של בין הערביים על האש' },
+      evening_lamps: { en: 'Keeping evening offerings burning steadily on the pyre', he: 'מסדר אברים ופדרים על המערכה לעת ערב' },
+      night_watch: { en: 'Tending the all-night burning of limbs and embers', he: 'מקטיר אברים ופדרים כל הלילה על המזבח' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Fires', he: 'שאל על המערכות' },
+      reply: {
+        en: 'Three distinct fires burn here: the Great Pyre for offerings, the southwestern pyre for Ketores coals, and the third to fulfill “a perpetual fire shall burn.”',
+        he: 'שלוש מערכות דולקות כאן: המערכה הגדולה לקרבנות, מערכת שנייה לגחלי הקטורת, ושלישית לקיום אש תמיד.',
+      },
+    },
+  },
+  {
+    id: 'kohen_kevesh_ramp',
+    sourceId: 'mizbeach_haolah',
+    isArchetype: true,
+    name: { en: 'Kohen on the Altar Ramp', he: 'כהן עולה ויורד בכבש המזבח' },
+    role: { en: 'Kevesh Ascent & Descent', he: 'עלייה וירידה בכבש' },
+    origin: { en: 'Southern Kevesh Ramp', he: 'הכבש בדרום המזבח' },
+    summary: {
+      en: 'Carries offerings, salt, and bowls up the eastern side of the smooth ramp and descends along the western side, turning always to the right.',
+      he: 'מעלה איברים, מלח ומזרקים בצד מזרח של הכבש ויורד בצד מערב, תוך פנייה דרך ימין בלבד.',
+    },
+    monologue: {
+      en: 'We never climb by steps here — only along this smooth ramp of unhewn stone. Those ascending keep to the east, and those returning descend to the west so no two Kohanim collide.',
+      he: 'אין עולים כאן במעלות אלא בכבש חלק. העולים פונים בצד מזרח והיורדים בצד מערב כדי שייעשה הכול בסדר ובכבוד.',
+    },
+    ambientLine: {
+      en: 'Ascend on the east, turn right around the altar, descend on the west.',
+      he: 'עולים במזרחו של כבש, סובבים דרך ימין ויורדים במערבו.',
+    },
+    citation: { en: 'Shemos 20:23 · Zevachim 62b · Beis HaBechirah 2:13', he: 'שמות כ:כג · זבחים סב ע״ב · בית הבחירה ב:יג' },
+    phaseLabels: {
+      default: { en: 'Ascending the east lane / descending the west lane of the Kevesh', he: 'עולה במזרח הכבש או יורד במערבו' },
+      ramp_up: { en: 'Ascending the eastern lane of the Kevesh with offerings', he: 'עולה בצד מזרח של הכבש עם אברי הקרבן' },
+      ramp_down: { en: 'Descending the western lane of the Kevesh back to the Azarah', he: 'יורד בצד מערב של הכבש אל העזרה' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About Ramp Law', he: 'שאל על דין הכבש' },
+      reply: {
+        en: 'Two small one-amah ramps branch from this main Kevesh: east to the Sovev ledge and west to the Yesod base.',
+        he: 'שני כבשים קטנים ברוחב אמה מסתעפים מן הכבש הגדול — מזרחה לסובב ומערבה ליסוד.',
+      },
+    },
+  },
+  {
+    id: 'kohen_trumpet_blowing',
+    sourceId: 'kohen_hedyot',
+    isArchetype: true,
+    name: { en: 'Kohen Sounding Silver Trumpets', he: 'כהן תוקע בחצוצרות הכסף' },
+    role: { en: 'Chatzotzros Blast Service', he: 'תקיעת החצוצרות בעזרה' },
+    origin: { en: 'Shulchan HaChelev · Azarah', he: 'אצל שולחן החלב בעזרה' },
+    summary: {
+      en: 'Sounds the hammered silver Chatzotzros in three-note fanfares (Tekiah–Teruah–Tekiah) during the daily Tamid wine libations and gate openings.',
+      he: 'תוקע בחצוצרות כסף מקשה תקיעה, תרועה ותקיעה בפתיחת השערים ובשעת ניסוך היין של התמיד.',
+    },
+    monologue: {
+      en: 'Only the sons of Aharon sound these silver trumpets in the Azarah. At every break in the Levites’ Psalm we blow Tekiah–Teruah–Tekiah, and all Israel bows in awe.',
+      he: 'בני אהרן הכהנים בלבד תוקעים בחצוצרות הכסף בעזרה. על כל פרק ופרק בשיר הלוויים אנו תוקעים וכל העם משתחווים.',
+    },
+    ambientLine: {
+      en: 'Tekiah, Teruah, Tekiah — heralding the wine libation!',
+      he: 'תְּקִיעָה, תְּרוּעָה וּתְקִיעָה — לְעֵת נִסּוּךְ הַיַּיִן!',
+    },
+    citation: { en: 'Bamidbar 10:2, 8–10 · Tamid 7:3 · Sukkah 5:5', he: 'במדבר י:ב, ח–י · משנה תמיד ז:ג · סוכה ה:ה' },
+    phaseLabels: {
+      default: { en: 'Sounding the silver Chatzotzros in the Azarah', he: 'תוקע בחצוצרות הכסף בעזרה' },
+      tamid_morning: { en: 'Sounding Tekiah–Teruah–Tekiah for the morning Tamid & Shir', he: 'תוקע תקיעה־תרועה־תקיעה לתמיד של שחר ולשיר' },
+      tamid_afternoon: { en: 'Sounding the silver trumpets for the afternoon Tamid libation', he: 'תוקע בחצוצרות הכסף בניסוך תמיד של בין הערביים' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Blasts', he: 'שאל על התקיעות' },
+      reply: {
+        en: 'At least twenty-one blasts are sounded every ordinary day — three for the gate opening, nine for the morning Tamid, and nine for the afternoon Tamid.',
+        he: 'אין פוחתין מעשרים ואחת תקיעות במקדש בכל יום — שלוש לפתיחת השערים, תשע לתמיד של שחר ותשע לתמיד של בין הערביים.',
+      },
+    },
+  },
+  {
+    id: 'kohen_birchas_kohanim',
+    sourceId: 'kohen_hedyot',
+    isArchetype: true,
+    name: { en: 'Kohen Reciting Birchas Kohanim', he: 'כהן מברך ברכת כהנים' },
+    role: { en: 'Priestly Blessing on the Ulam Steps', he: 'ברכת כהנים על מעלות האולם' },
+    origin: { en: 'Top Step of the Ulam', he: 'ראש מעלות האולם' },
+    summary: {
+      en: 'Stands on the Ulam steps facing the congregation with hands raised high above his head, pronouncing the threefold Priestly Blessing after the morning Ketores.',
+      he: 'עומד על מעלות האולם כשפניו אל העם וידיו נשואות למעלה מראשו, ומברך את ישראל בברכה המשולשת אחר הקטורת.',
+    },
+    monologue: {
+      en: 'In the Beis HaMikdash we raise our hands high above our heads and recite all three verses as one unbroken blessing, while the congregation answers “Baruch Shem Kevod Malchuso Le’olam Va’ed.”',
+      he: 'במקדש אנו מגביהים את ידינו למעלה מראשינו ומברכים את שלושת הפסוקים כברכה אחת, והעם עונים ברוך שם כבוד מלכותו לעולם ועד.',
+    },
+    ambientLine: {
+      en: 'May G-d bless you and guard you, and shine His countenance upon you.',
+      he: 'יְבָרֶכְךָ ה׳ וְיִשְׁמְרֶךָ, יָאֵר ה׳ פָּנָיו אֵלֶיךָ.',
+    },
+    citation: { en: 'Bamidbar 6:22–27 · Tamid 7:2 · Sotah 7:6', he: 'במדבר ו:כב–כז · משנה תמיד ז:ב · סוטה ז:ו' },
+    phaseLabels: {
+      default: { en: 'Raising hands above his head in Birchas Kohanim', he: 'נושא כפיו למעלה מראשו בברכת כהנים' },
+      tamid_morning: { en: 'Pronouncing the morning Birchas Kohanim on the Ulam steps', he: 'מברך את ישראל בברכת כהנים על מעלות האולם' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Blessing', he: 'שאל על הברכה' },
+      reply: {
+        en: 'Only the Kohen Gadol keeps his hands level with the golden Tzitz on his forehead; every other Kohen lifts his palms higher than his head.',
+        he: 'רק הכהן הגדול אינו מגביה ידיו למעלה מן הציץ שעל מצחו, ושאר הכהנים מגביהים כפיהם למעלה מראשיהם.',
+      },
+    },
+  },
+  {
+    id: 'kohen_mizrak_service',
+    sourceId: 'kohen_hedyot',
+    isArchetype: true,
+    name: { en: 'Kohen Carrying the Sacred Mizrak', he: 'כהן הנושא את המזרק הקדוש' },
+    role: { en: 'Kabbalah & Holachah Service', he: 'קבלת הדם והולכתו למזבח' },
+    origin: { en: 'Beis HaMitbachayim & Azarah', he: 'בית המטבחיים והעזרה' },
+    summary: {
+      en: 'Cradles a pointed-bottom golden Mizrak bowl, stirring the offering blood gently so it never congeals while bringing it from the northern slaughter rings to the Mizbeiach.',
+      he: 'אוחז במזרק זהב מחודד שוליים ומנענע את דם הקרבן בעדינות שלא ייקרש בהולכתו מבית המטבחיים אל המזבח.',
+    },
+    monologue: {
+      en: 'Notice the pointed base of this Mizrak — it cannot be set down flat, reminding me to keep it gently stirred at every step from the slaughter rings to the corners of the Mizbeiach.',
+      he: 'שוליו של המזרק מחודדים כדי שלא יניחוהו על הרצפה, ואנו מנענעים אותו בעדינות בכל פסיעה מן הטבעות אל קרנות המזבח.',
+    },
+    ambientLine: {
+      en: 'Keep the Mizrak in motion from the rings to the altar corners.',
+      he: 'מוליך את המזרק בתנועה מתמדת מן הטבעות אל המזבח.',
+    },
+    citation: { en: 'Pesachim 5:5 · Yoma 43b · Zevachim 5:4', he: 'משנה פסחים ה:ה · יומא מג ע״ב · זבחים ה:ד' },
+    phaseLabels: {
+      default: { en: 'Stirring & carrying the golden Mizrak toward the Mizbeiach', he: 'מנענע ומוליך את מזרק הזהב אל המזבח' },
+      tamid_morning: { en: 'Bringing the morning Tamid blood in the Mizrak for Zerikah', he: 'מוליך את דם תמיד של שחר במזרק לזריקה' },
+      midday_korbanos: { en: 'Carrying blood of midday offerings from the slaughter area', he: 'מוליך את דם קרבנות היום מבית המטבחיים' },
+      tamid_afternoon: { en: 'Bringing the afternoon Tamid Mizrak to the altar corners', he: 'מוליך את מזרק תמיד של בין הערביים למזבח' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Mizrak', he: 'שאל על המזרק' },
+      reply: {
+        en: 'Ninety-three gold and silver service vessels are brought out each morning from Lishkas HaKeilim for the day’s offerings.',
+        he: 'תשעים ושלושה כלי שרת של כסף וזהב מוציאים בכל בוקר מלשכת הכלים לעבודת היום.',
+      },
+    },
+  },
+  {
+    id: 'kohen_mishmar_guard',
+    sourceId: 'har_watch_24_posts',
+    isArchetype: true,
+    name: { en: 'Kohen on Mishmar Gate Watch', he: 'כהן בשמירת שער העזרה' },
+    role: { en: 'Shmiras HaMikdash Watch Post', he: 'מצוות שמירת המקדש' },
+    origin: { en: 'Inner Court Gate Watch', he: 'משמר שער העזרה' },
+    summary: {
+      en: 'Stands active guard at the Azarah gate with a Mishmar torch-staff, fulfilling the positive Torah mitzvah of guarding the Sanctuary day and night.',
+      he: 'עומד במשמר פעיל בשער העזרה ואבוקת השמירה בידו, לקיים מצוות עשה של שמירת המקדש.',
+    },
+    monologue: {
+      en: 'Guarding this gate is not for fear of thieves — it is the royal honor owed to the King’s palace. Three stations belong to the Kohanim within, and twenty-one to the Levi’im around.',
+      he: 'שמירת השער אינה מפחד גנבים אלא כבוד המלכות לבית המלך. שלוש משמרות לכהנים בפנים ועשרים ואחת ללוויים סביב.',
+    },
+    ambientLine: {
+      en: 'Peace be to you — the Mishmar watch stands ready at the gate.',
+      he: 'שָׁלוֹם עֲלֵיכֶם — מִשְׁמַר הַשַּׁעַר עוֹמֵד עַל מִשְׁמַרְתּוֹ.',
+    },
+    citation: { en: 'Bamidbar 18:1–5 · Middos 1:1–2 · Beis HaBechirah 8:1–4', he: 'במדבר יח:א–ה · משנה מדות א:א–ב · בית הבחירה ח:א–ד' },
+    phaseLabels: {
+      default: { en: 'Standing active Mishmar watch at the Azarah gate with watch torch', he: 'עומד במשמר פעיל בשער העזרה ואבוקת שמירה בידו' },
+      tamid_morning: { en: 'Guarding the open gate during the morning Tamid service', he: 'שומר בשער הפתוח בעת עבודת תמיד של שחר' },
+      midday_korbanos: { en: 'Directing Kohanim and checking entry at the Azarah gate', he: 'מכוון את הבאים ושומר בכבוד שער העזרה' },
+      tamid_afternoon: { en: 'Standing gate watch during the afternoon Tamid', he: 'שומר במשמרת השער בעת תמיד של בין הערביים' },
+      evening_lamps: { en: 'Preparing to lock the Azarah gates at dusk', he: 'נערך לנעילת שערי העזרה לעת ערב' },
+      night_watch: { en: 'Holding the night watch torch as Ish Har HaBayis makes rounds', he: 'מחזיק באבוקת משמר הלילה בעת סיור איש הר הבית' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About the Watch', he: 'שאל על השמירה' },
+      reply: {
+        en: 'At night the Officer of the Temple Mount tours all twenty-four posts with burning torches; every guard rises and greets him, “Peace to you, Officer of the Mount!”',
+        he: 'בלילה מחזר איש הר הבית על כל עשרים וארבע המשמרות ואבוקות לפניו, וכל שומר עומד ואומר לו: איש הר הבית, שלום עליך!',
       },
     },
   },
@@ -1367,7 +1687,19 @@ export function resolvePersonaForKey(personKey: string, stationId?: string): Liv
   if (personKey.startsWith('kohen:')) {
     const id = personKey.slice('kohen:'.length);
     if (id === 'gadol') return PERSONA_MAP.kohen_gadol_ketores!;
-    if (id.startsWith('music-') || id.startsWith('usher-')) return PERSONA_MAP.levi_musician!;
+    if (id === 'lights') return PERSONA_MAP.kohen_menorah_tending!;
+    if (id === 'bread') return PERSONA_MAP.kohen_shulchan_service!;
+    if (id.startsWith('wash-')) return PERSONA_MAP.kohen_kiyor_washing!;
+    if (id === 'wood' || id === 'embers' || id === 'watch-fire') return PERSONA_MAP.kohen_altar_fire!;
+    if (id.startsWith('ramp-')) return PERSONA_MAP.kohen_kevesh_ramp!;
+    if (id.startsWith('silver-')) return PERSONA_MAP.kohen_trumpet_blowing!;
+    if (id.startsWith('blessing-')) return PERSONA_MAP.kohen_birchas_kohanim!;
+    if (id.startsWith('entry-')) return PERSONA_MAP.kohen_mishmar_guard!;
+    if (id.startsWith('usher-')) return PERSONA_MAP.watch_levi!;
+    if (id.startsWith('music-')) return PERSONA_MAP.levi_musician!;
+    if (id.startsWith('service-') || id.startsWith('north-') || id.startsWith('court-') || id.startsWith('vessels-')) {
+      return PERSONA_MAP.kohen_mizrak_service!;
+    }
     return PERSONA_MAP.kohen_hedyot_service!;
   }
   switch (stationId) {

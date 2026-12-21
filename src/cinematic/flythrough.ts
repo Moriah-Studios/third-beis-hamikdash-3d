@@ -544,7 +544,7 @@ const wallBlock = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () =
 const around = ({ position: [x, y, z], size: [w, h, d] }: Item): Solid =>
   ({ x: [x - w / 2, x + w / 2], z: [z - d / 2, z + d / 2], base: y, top: () => y + h, noFloor: true });
 
-/** A flight of steps as one even slope, so that the eye rises smoothly. The steps run from the foot to the head. */
+/** A flight of steps as one even slope along the upper tread nosings, so that feet and camera never sink into stone risers. */
 function flight(steps: readonly Bounds[]): Solid {
   const [first, last] = [steps[0]!, steps[steps.length - 1]!];
   const axis = first.x[0] === last.x[0] ? 'z' : 'x';
@@ -552,12 +552,17 @@ function flight(steps: readonly Bounds[]): Solid {
   const foot = first[axis][up ? 0 : 1];
   const head = last[axis][up ? 1 : 0];
   const [low, high] = [first.y[0], last.y[1]];
+  const stepRise = Math.max(0, first.y[1] - first.y[0]);
   const span: Span = up ? [foot, head] : [head, foot];
   return {
     x: axis === 'x' ? span : first.x,
     z: axis === 'z' ? span : first.z,
     base: low,
-    top: (x, z) => low + ((high - low) * ((axis === 'x' ? x : z) - foot)) / (head - foot),
+    top: (x, z) => {
+      const frac = THREE.MathUtils.clamp(((axis === 'x' ? x : z) - foot) / (head - foot), 0, 1);
+      // Match the upper nosing envelope of rectangular treads so shoes ride on top of every step rather than 0.45 amos inside them.
+      return Math.min(high, low + stepRise * 0.85 + (high - low) * frac);
+    },
   };
 }
 
@@ -3387,11 +3392,13 @@ export class CinematicFlythrough {
     const zAmos = cam.z / this.amahMeters;
     const camYAmos = cam.y / this.amahMeters;
     if (this.era === 'mishkan' || this.era === 'shiloh') {
-      const clearanceM = 0.75;
+      const clearanceM = 1.45;
       const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / this.amahMeters + 0.05);
       const minY = Math.max(clearanceM, solidTop !== null ? solidTop * this.amahMeters + clearanceM : clearanceM);
       if (cam.y < minY) {
+        const lift = minY - cam.y;
         cam.y = minY;
+        tgt.y += lift;
         this.engine.camera.lookAt(tgt);
       }
       if (tgt.y < 0.2) tgt.y = 0.2;
@@ -3430,15 +3437,17 @@ export class CinematicFlythrough {
     } else if (Math.abs(cam.x) <= 134.5 && Math.abs(cam.z) <= 134.5) {
       floorY = Math.max(floorY, -1.68);
     }
-    // Never let the orbit/explore camera dip inside raised courtyards, stairs, the Kevesh ramp, or the Mizbeach!
-    const clearanceM = inTunnel ? 0.55 : 0.65;
+    // Never let the orbit/explore camera dip to ground level or clip inside raised courtyards, stairs, the Kevesh ramp, or the Mizbeach!
+    const clearanceM = inTunnel ? 1.15 : 1.55;
     const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / this.amahMeters + 0.05);
     if (solidTop !== null) {
       floorY = Math.max(floorY, solidTop * this.amahMeters);
     }
     const minY = floorY + clearanceM;
     if (cam.y < minY) {
+      const lift = minY - cam.y;
       cam.y = minY;
+      tgt.y += lift;
       this.engine.camera.lookAt(tgt);
     }
     const tGround = terrainHeightAt(tgt.x, tgt.z);
@@ -3683,6 +3692,10 @@ export class CinematicFlythrough {
       this.walkSpeed = 0;
       this.look = null;
       this.flight = null;
+      if (this.engine.camera.near !== 0.35 && !this.engine.renderer.xr.isPresenting) {
+        this.engine.camera.near = 0.35;
+        this.engine.camera.updateProjectionMatrix();
+      }
       this.controls.enabled = this.currentMode === 'explore';
       this.controls.update();
       this.applyExplore(1);
@@ -3738,6 +3751,10 @@ export class CinematicFlythrough {
     this.isWalking = true;
     this.feet = feet;
     this.eyeHeight = feet[1] + this.ground.eyeHeightAmos;
+    if (this.engine.camera.near !== 0.15 && !this.engine.renderer.xr.isPresenting) {
+      this.engine.camera.near = 0.15;
+      this.engine.camera.updateProjectionMatrix();
+    }
     this.yaw = Math.atan2(-forward.x, -forward.z);
     this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.35, 0.35);
     this.walkView();
@@ -4011,6 +4028,10 @@ export class CinematicFlythrough {
     this.autoWalk = null;
     this.walkSpeed = 0;
     this.look = null;
+    if (this.engine.camera.near !== 0.35 && !this.engine.renderer.xr.isPresenting) {
+      this.engine.camera.near = 0.35;
+      this.engine.camera.updateProjectionMatrix();
+    }
     this.controls.enabled = false;
     this.flight = null;
     this.glide = null;
@@ -4284,7 +4305,11 @@ export class CinematicFlythrough {
     if (this.walkSpeed > 0.15) {
       this.stridePhase += this.walkSpeed * dt * 1.85;
     }
-    this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + this.ground.eyeHeightAmos, 12, dt);
+    const desiredEye = this.feet[1] + this.ground.eyeHeightAmos;
+    const rising = desiredEye > this.eyeHeight;
+    this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, desiredEye, rising ? 24 : 14, dt);
+    // Never let upward stair climbs lag the camera below true eye height into stone steps.
+    if (this.eyeHeight < desiredEye - 0.12) this.eyeHeight = desiredEye - 0.12;
     this.walkView(dt);
     this.place(this.position, this.target);
   }
@@ -4383,16 +4408,17 @@ export class CinematicFlythrough {
     const inside = interiorAmount(this.modelMeters(camera.position), this.era) > 0.5;
     const base = inside || this.inVault ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
     move.multiplyScalar(base * (this.hurried ? 3 : 1) * dt);
-    if (inside && !this.cutawayOn) {
+    if (!this.cutawayOn) {
       const cx = this.ground.amosX(camera.position.x);
       const cy = camera.position.y / this.amahMeters;
       const cz = camera.position.z / this.amahMeters;
-      if (!this.ground.hitsTallWall(cx, cy, cz, 0.75)) {
+      const pad = inside ? 0.75 : 0.65;
+      if (!this.ground.hitsTallWall(cx, cy, cz, pad)) {
         const dx = move.x / this.amahMeters;
         const dz = move.z / this.amahMeters;
-        if (this.ground.hitsTallWall(cx + dx, cy, cz + dz, 0.75)) {
-          if (!this.ground.hitsTallWall(cx + dx, cy, cz, 0.75)) move.z = 0;
-          else if (!this.ground.hitsTallWall(cx, cy, cz + dz, 0.75)) move.x = 0;
+        if (this.ground.hitsTallWall(cx + dx, cy, cz + dz, pad)) {
+          if (!this.ground.hitsTallWall(cx + dx, cy, cz, pad)) move.z = 0;
+          else if (!this.ground.hitsTallWall(cx, cy, cz + dz, pad)) move.x = 0;
           else { move.x = 0; move.z = 0; }
         }
       }

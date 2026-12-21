@@ -616,10 +616,13 @@ export const MIZBEACH_HAOLAH = {
   widths: [32, 30 + t(2), 28 + t(4)],
   rambamWidths: [32, 30 + t(2), 28 + t(4)],
   topY: altarTop,
+  // Yesod runs full along North and West, eating 1 full amah along the East wall and 1 full amah along the South wall (Middos 3:1; Zevachim 54a; BHB 2:10).
+  // The SW return remains last because `sacredVessels.ts` cuts the twin Shitin drains into `yesod[yesod.length - 1]`.
   yesod: [
     box(-altarYesodHalf, altarYesodHalf, 4, 4 + t(5), -altarYesodHalf, -altarSovevHalf),
+    box(altarSovevHalf, altarYesodHalf, 4, 4 + t(5), -altarSovevHalf, -altarSovevHalf + 1),
     box(-altarYesodHalf, altarSovevHalf, 4, 4 + t(5), -altarSovevHalf, altarSovevHalf),
-    box(-altarYesodHalf, -15, 4, 4 + t(5), altarSovevHalf, altarYesodHalf),
+    box(-altarYesodHalf, -altarSovevHalf + 1, 4, 4 + t(5), altarSovevHalf, altarYesodHalf),
   ],
   sovev: box(-altarSovevHalf, altarSovevHalf, 4 + t(5), 4 + t(35), -altarSovevHalf, altarSovevHalf),
   top: box(-altarTopHalf, altarTopHalf, 4 + t(35), altarTop, -altarTopHalf, altarTopHalf),
