@@ -1,0 +1,762 @@
+/**
+ * Lazy-loaded in-app highlight-to-suggest translation overlay for signed-in reviewers.
+ *
+ * Loaded ONLY when `GET /auth/me` confirms a signed-in session and `GET /translate/api/me`
+ * returns a reviewer identity — zero bytes in the initial bundle for regular visitors.
+ */
+import { baseLang, isRtlLang, type Lang } from '../data/i18n';
+import { loadCoreCatalog, loadSourcesCatalog, type CatalogEntry } from '../review/catalog';
+import { reviewSectionLabel, reviewValidationMessage, type ReviewUiLang } from '../review/reviewStrings';
+import {
+  validateTranslationSuggestion,
+  type ReviewLang,
+  type ReviewSection,
+} from '../review/validation';
+
+export interface InlineReviewerIdentity {
+  readonly email: string;
+  readonly name?: string;
+  readonly isAdmin: boolean;
+  readonly allowedLangs: readonly ReviewLang[];
+}
+
+export interface InlineReviewContext {
+  readonly containerText?: string;
+  readonly shittahKey?: string;
+  readonly presetId?: string;
+  readonly eraId?: string;
+  readonly sourceId?: string;
+}
+
+export interface InlineMatchCandidate {
+  readonly entry: CatalogEntry;
+  readonly score: number;
+  readonly matchKind: 'exact' | 'template' | 'substring';
+}
+
+export interface InlineReviewerOptions {
+  readonly reviewer: InlineReviewerIdentity;
+  readonly mustChangePassword: boolean;
+  readonly dbConfigured: boolean;
+  readonly getLang: () => Lang;
+  readonly getEra: () => string;
+  readonly onSwitchLang?: (lang: Lang) => void;
+}
+
+export interface InlineReviewerController {
+  setLanguage(lang: Lang): void;
+  dispose(): void;
+}
+
+const BIDI_MARKS_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
+const PLACEHOLDER_TOKEN_RE = /\{\d+\}/g;
+const MAX_SELECTION_LEN = 2000;
+const SELECTION_DEBOUNCE_MS = 120;
+const MAX_CANDIDATES = 6;
+
+const LANG_BADGE: Readonly<Record<ReviewLang, { readonly short: string; readonly native: string; readonly dir: 'ltr' | 'rtl' }>> = {
+  en: { short: 'EN', native: 'English', dir: 'ltr' },
+  he: { short: 'HE', native: 'עברית', dir: 'rtl' },
+  yi: { short: 'YI', native: 'אידיש', dir: 'rtl' },
+  fr: { short: 'FR', native: 'Français', dir: 'ltr' },
+  ru: { short: 'RU', native: 'Русский', dir: 'ltr' },
+  es: { short: 'ES', native: 'Español', dir: 'ltr' },
+};
+
+const normText = (value: string): string =>
+  value.replace(BIDI_MARKS_RE, '').replace(/\s+/g, ' ').trim();
+
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+function templateToRegex(template: string): RegExp | null {
+  const normalized = normText(template);
+  if (!PLACEHOLDER_TOKEN_RE.test(normalized)) return null;
+  PLACEHOLDER_TOKEN_RE.lastIndex = 0;
+  let pattern = '^';
+  let lastIdx = 0;
+  for (const match of normalized.matchAll(PLACEHOLDER_TOKEN_RE)) {
+    const idx = match.index ?? 0;
+    pattern += escapeRegExp(normalized.slice(lastIdx, idx));
+    pattern += '.+';
+    lastIdx = idx + match[0].length;
+  }
+  pattern += escapeRegExp(normalized.slice(lastIdx));
+  pattern += '$';
+  try {
+    return new RegExp(pattern, 'i');
+  } catch {
+    return null;
+  }
+}
+
+function contextBoostFor(entry: CatalogEntry, context?: InlineReviewContext): number {
+  if (!context) return 0;
+  let boost = 0;
+  if (context.shittahKey && entry.section === 'shittahControls' && entry.key.startsWith(`${context.shittahKey}.`)) {
+    boost += 30;
+  }
+  if (context.presetId && entry.section === 'shittahPresets' && entry.key.startsWith(`${context.presetId}.`)) {
+    boost += 30;
+  }
+  if (context.eraId && entry.section === 'eras' && entry.key.startsWith(`${context.eraId}.`)) {
+    boost += 30;
+  }
+  if (context.sourceId && entry.section === 'sources' && entry.key.startsWith(`${context.sourceId}.`)) {
+    boost += 30;
+  }
+  return Math.min(30, boost);
+}
+
+/**
+ * Match a highlighted in-app string against catalog entries in `lang`, ranking exact,
+ * container-exact, placeholder-template, and substring matches with optional DOM context boost.
+ */
+export function matchHighlightedText(
+  entries: readonly CatalogEntry[],
+  lang: ReviewLang,
+  selectedText: string,
+  context?: InlineReviewContext,
+): readonly InlineMatchCandidate[] {
+  const sel = normText(selectedText);
+  if (!sel) return [];
+  const selLower = sel.toLowerCase();
+  const container = context?.containerText ? normText(context.containerText) : '';
+  const containerLower = container.toLowerCase();
+
+  const matches: InlineMatchCandidate[] = [];
+  for (const entry of entries) {
+    const rawVal = entry.values[lang]?.trim() || entry.values[baseLang(lang)]?.trim() || '';
+    if (!rawVal) continue;
+    const val = normText(rawVal);
+    const valLower = val.toLowerCase();
+    const boost = contextBoostFor(entry, context);
+
+    if (valLower === selLower) {
+      matches.push({ entry, score: 100 + boost, matchKind: 'exact' });
+      continue;
+    }
+
+    if (container && valLower === containerLower && valLower.includes(selLower)) {
+      matches.push({ entry, score: 95 + boost, matchKind: 'exact' });
+      continue;
+    }
+
+    if (entry.placeholders.length > 0) {
+      const re = templateToRegex(val);
+      if (re && (re.test(sel) || (container && re.test(container)))) {
+        matches.push({ entry, score: 90 + boost, matchKind: 'template' });
+        continue;
+      }
+    }
+
+    if (sel.length >= 3 && valLower.includes(selLower)) {
+      const ratio = Math.min(1, sel.length / Math.max(1, val.length));
+      matches.push({ entry, score: Math.round(60 + ratio * 25 + boost), matchKind: 'substring' });
+    }
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score || a.entry.key.localeCompare(b.entry.key))
+    .slice(0, MAX_CANDIDATES);
+}
+
+/** Deterministic `REVIEW_KEY_RE`-valid key (`highlight.<8-hex-fnv1a>`) for unmatched in-app text. */
+export function makeInAppKey(text: string): string {
+  const normalized = normText(text);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < normalized.length; i++) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `highlight.${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+interface CapturedSelection {
+  readonly selectedText: string;
+  readonly containerText: string;
+  readonly shittahKey?: string;
+  readonly presetId?: string;
+  readonly eraId?: string;
+  readonly sourceId?: string;
+  readonly inSourcesArea: boolean;
+  readonly rect: DOMRect;
+}
+
+const LABELS = {
+  suggestBtn: { en: 'Suggest translation', he: 'הצעת תרגום', yi: 'פאָרלייגן איבערזעצונג' },
+  reviewMode: { en: 'Review', he: 'סקירה', yi: 'סקירה' },
+  pause: { en: 'Pause highlighting', he: 'השהיית סימון', yi: 'אָפּשטעלן סימון' },
+  resume: { en: 'Resume highlighting', he: 'המשך סימון', yi: 'פאָרזעצן סימון' },
+  workbench: { en: 'Portal', he: 'סדנה', yi: 'פּאָרטאַל' },
+  pwRequiredTitle: {
+    en: 'Password change required before reviewing',
+    he: 'יש להחליף סיסמה לפני הסקירה',
+    yi: 'מען דאַרף בייטן דעם פּאַסוואָרד פאַרן סקירן',
+  },
+  pwRequiredAction: { en: 'Update password', he: 'עדכון סיסמה', yi: 'בייטן פּאַסוואָרד' },
+  dismiss: { en: 'Dismiss', he: 'סגירה', yi: 'פאַרמאַכן' },
+  modalTitle: { en: 'Suggest Translation', he: 'הצעת שיפור לתרגום', yi: 'פאָרלייגן אַן איבערזעצונג' },
+  matchedEntry: { en: 'Matched text entry', he: 'ערך תואם במאגר', yi: 'פּאַסיגער ווערט' },
+  customEntry: { en: 'Custom in-app text (manual review)', he: 'טקסט חופשי ביישום (סקירה ידנית)', yi: 'אַלגעמיינער טעקסט אינעם אַפּ' },
+  loadingMatches: { en: 'Matching highlighted text…', he: 'מאתר ערכים תואמים…', yi: 'זוכט פּאַסיגע ווערטן…' },
+  englishRef: { en: 'English reference', he: 'מקור באנגלית', yi: 'ענגלישער מקור' },
+  hebrewRef: { en: 'Hebrew reference', he: 'מקור בעברית', yi: 'העברעאישער מקור' },
+  currentLabel: { en: 'Current text', he: 'טקסט נוכחי', yi: 'איצטיגער טעקסט' },
+  suggestedLabel: { en: 'Suggested translation', he: 'תרגום מוצע', yi: 'פאָרגעלייגטע איבערזעצונג' },
+  noteLabel: { en: 'Optional note or context', he: 'הערה או הקשר (לא חובה)', yi: 'באַמערקונג (ניט געצווינגען)' },
+  notePlaceholder: { en: 'Why is this wording clearer?', he: 'מדוע ניסוח זה מדויק יותר?', yi: 'פאַרוואָס איז דאָס קלאָרער?' },
+  placeholders: { en: 'Keep placeholders', he: 'שמרו על סימני מיקום', yi: 'האַלט די פּלאַץ־סימנים' },
+  submit: { en: 'Submit suggestion', he: 'שליחת הצעה', yi: 'אַריינשיקן פאָרשלאָג' },
+  submitting: { en: 'Submitting…', he: 'שולח…', yi: 'שיקט…' },
+  cancel: { en: 'Cancel', he: 'ביטול', yi: 'ביטול' },
+  submittedOk: { en: 'Submitted for approval (#{0}).', he: 'נשלח לאישור (מס׳ {0}).', yi: 'אַריינגעשיקט צום אַפּרוו (#{0}).' },
+  viewInPortal: { en: 'View in Portal', he: 'צפייה בסדנה', yi: 'זען אינעם פּאָרטאַל' },
+  errGeneric: { en: 'Could not submit suggestion. Please try again.', he: 'שליחת ההצעה נכשלה. נסו שוב.', yi: 'מען האָט ניט געקענט אַריינשיקן. פּרובירט נאָכאַמאָל.' },
+  errPw: { en: 'Please change your temporary password in /translate first.', he: 'יש להחליף תחילה את הסיסמה הזמנית בסדנה.', yi: 'ביטע בייט ערשט דעם צייטווייליגן פּאַסוואָרד.' },
+  errLang: { en: 'You are not assigned to review this language.', he: 'אין לך הרשאת סקירה לשפה זו.', yi: 'איר האָט ניט קיין רשות צו סקירן די שפּראַך.' },
+  errRate: { en: 'Too many submissions. Please wait a few minutes.', he: 'שליחות מרובות מדי. נא להמתין מספר דקות.', yi: 'צו פיל פאָרשלאָגן. ביטע וואַרט אַ פּאָר מינוט.' },
+  errDb: { en: 'Review storage is not configured right now.', he: 'מסד הנתונים לסקירה אינו זמין כעת.', yi: 'די רעוויו דאַטאַבייס איז יעצט ניט גרייט.' },
+} as const;
+
+type LabelKey = keyof typeof LABELS;
+const uiLangOf = (lang: Lang): 'en' | 'he' | 'yi' => (lang === 'yi' ? 'yi' : lang === 'he' ? 'he' : 'en');
+const tr = (lang: Lang, key: LabelKey, ...args: readonly (string | number)[]): string => {
+  const raw = LABELS[key][uiLangOf(lang)];
+  return args.reduce<string>((out, val, i) => out.replace(`{${i}}`, String(val)), raw);
+};
+
+function isEditableOrReviewer(node: Node | null, root: HTMLElement): boolean {
+  const el = node instanceof Element ? node : node?.parentElement ?? null;
+  if (!el) return false;
+  if (root.contains(el)) return true;
+  return Boolean(el.closest('input, textarea, select, [contenteditable], .ir-root'));
+}
+
+function captureFromSelection(root: HTMLElement): CapturedSelection | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  if (isEditableOrReviewer(sel.anchorNode, root) || isEditableOrReviewer(sel.focusNode, root)) return null;
+  const selectedText = normText(sel.toString());
+  if (!selectedText || selectedText.length > MAX_SELECTION_LEN) return null;
+  const range = sel.getRangeAt(0);
+  const rect = range.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+  const anchorEl = range.commonAncestorContainer instanceof Element
+    ? range.commonAncestorContainer
+    : range.commonAncestorContainer.parentElement;
+  const containerEl = anchorEl?.closest('button, a, h1, h2, h3, h4, p, li, label, dt, dd, span, strong, cite') ?? anchorEl;
+  const containerText = containerEl ? normText(containerEl.textContent ?? '') : selectedText;
+  const shittahKey = anchorEl?.closest<HTMLElement>('[data-shittah]')?.dataset.shittah;
+  const presetId = anchorEl?.closest<HTMLElement>('[data-preset]')?.dataset.preset;
+  const eraId = anchorEl?.closest<HTMLElement>('[data-era-pick]')?.dataset.eraPick;
+  const srcHost = anchorEl?.closest<HTMLElement>('[data-source-id], [data-source], [data-item-shittos]');
+  const sourceId = srcHost?.dataset.sourceId ?? srcHost?.dataset.source ?? srcHost?.dataset.itemShittos;
+  const inSourcesArea = Boolean(anchorEl?.closest('.src-detail, .src-catalog'));
+  return {
+    selectedText,
+    containerText: containerText.length <= MAX_SELECTION_LEN ? containerText : selectedText,
+    shittahKey,
+    presetId,
+    eraId,
+    sourceId,
+    inSourcesArea,
+    rect,
+  };
+}
+
+export function createInlineReviewer(options: InlineReviewerOptions): InlineReviewerController {
+  const { reviewer, mustChangePassword, getLang, getEra } = options;
+  const listeners = new AbortController();
+  const { signal } = listeners;
+
+  let currentLang: Lang = getLang();
+  let paused = false;
+  let modalOpen = false;
+  let disposed = false;
+  let selectionTimer = 0;
+  let returnFocus: HTMLElement | null = null;
+  let captured: CapturedSelection | null = null;
+  let candidates: readonly InlineMatchCandidate[] = [];
+  let selectedCandidateId = '__custom__';
+  let suggestedText = '';
+  let noteText = '';
+  let matching = false;
+  let submitting = false;
+  let submitResult: { kind: 'ok' | 'error'; text: string; batchId?: number } | null = null;
+
+  const canReviewLang = (lang: Lang): boolean =>
+    !mustChangePassword && (reviewer.isAdmin || reviewer.allowedLangs.includes(lang));
+
+  const root = document.createElement('div');
+  root.className = 'ir-root';
+  document.body.appendChild(root);
+
+  // Forced password-change notice pill (never enables selection popup).
+  if (mustChangePassword) {
+    const notice = document.createElement('div');
+    notice.className = 'ir-pill ir-pill-warn';
+    const renderNotice = (): void => {
+      const lang = currentLang;
+      notice.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+      notice.lang = lang;
+      notice.innerHTML = `<span class="ir-pill-text">${escapeHtml(tr(lang, 'pwRequiredTitle'))}</span>`
+        + `<a class="ir-pill-link" href="/translate?lang=${encodeURIComponent(lang)}">${escapeHtml(tr(lang, 'pwRequiredAction'))}</a>`
+        + `<button type="button" class="ir-pill-btn" data-ir="dismiss-warn" aria-label="${escapeHtml(tr(lang, 'dismiss'))}">×</button>`;
+    };
+    notice.addEventListener('click', (ev) => {
+      if ((ev.target as Element | null)?.closest('[data-ir="dismiss-warn"]')) {
+        notice.remove();
+      }
+    }, { signal });
+    renderNotice();
+    root.appendChild(notice);
+    return {
+      setLanguage(next: Lang) {
+        currentLang = next;
+        if (notice.isConnected) renderNotice();
+      },
+      dispose() {
+        disposed = true;
+        listeners.abort();
+        root.remove();
+      },
+    };
+  }
+
+  if (!reviewer.isAdmin && reviewer.allowedLangs.length === 0) {
+    return {
+      setLanguage(next: Lang) { currentLang = next; },
+      dispose() {
+        disposed = true;
+        listeners.abort();
+        root.remove();
+      },
+    };
+  }
+
+  // --- DOM nodes ---
+  const pill = document.createElement('div');
+  pill.className = 'ir-pill';
+
+  const floatBtn = document.createElement('button');
+  floatBtn.type = 'button';
+  floatBtn.className = 'ir-float';
+  floatBtn.hidden = true;
+  floatBtn.inert = true;
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'ir-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.hidden = true;
+  backdrop.inert = true;
+
+  const modal = document.createElement('div');
+  modal.className = 'ir-modal';
+  backdrop.appendChild(modal);
+  root.append(pill, floatBtn, backdrop);
+
+  const syncReviewerBodyClass = (): void => {
+    document.body.classList.toggle('is-reviewer-active', !disposed && !paused && canReviewLang(currentLang));
+  };
+
+  const hideFloat = (): void => {
+    floatBtn.hidden = true;
+    floatBtn.inert = true;
+  };
+
+  const renderPill = (): void => {
+    const lang = currentLang;
+    const badge = LANG_BADGE[lang];
+    const allowed = canReviewLang(lang);
+    pill.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+    pill.lang = lang;
+    pill.classList.toggle('is-paused', paused || !allowed);
+    pill.innerHTML = `<span class="ir-pill-badge" dir="ltr">${badge.short}</span>`
+      + `<button type="button" class="ir-pill-btn" data-ir="toggle-pause" aria-pressed="${paused}" title="${escapeHtml(tr(lang, paused ? 'resume' : 'pause'))}">`
+      + `${escapeHtml(tr(lang, paused ? 'resume' : 'pause'))}</button>`
+      + `<a class="ir-pill-link" href="/translate?lang=${encodeURIComponent(lang)}">${escapeHtml(tr(lang, 'workbench'))}</a>`;
+    syncReviewerBodyClass();
+  };
+
+  const positionFloat = (rect: DOMRect): void => {
+    floatBtn.textContent = tr(currentLang, 'suggestBtn');
+    floatBtn.dir = isRtlLang(currentLang) ? 'rtl' : 'ltr';
+    floatBtn.lang = currentLang;
+    floatBtn.hidden = false;
+    floatBtn.inert = false;
+    const margin = 12;
+    const w = Math.max(150, floatBtn.offsetWidth || 168);
+    const h = Math.max(44, floatBtn.offsetHeight || 44);
+    const idealLeft = rect.left + rect.width / 2 - w / 2;
+    const left = Math.max(margin, Math.min(window.innerWidth - w - margin, idealLeft));
+    const above = rect.top - h - 8;
+    const rawTop = above >= margin ? above : rect.bottom + 8;
+    const top = Math.max(margin, Math.min(window.innerHeight - h - margin, rawTop));
+    floatBtn.style.left = `${Math.round(left)}px`;
+    floatBtn.style.top = `${Math.round(top)}px`;
+  };
+
+  const checkSelection = (): void => {
+    if (disposed || paused || modalOpen || !canReviewLang(currentLang)) {
+      hideFloat();
+      return;
+    }
+    const snap = captureFromSelection(root);
+    if (!snap) {
+      hideFloat();
+      return;
+    }
+    captured = snap;
+    positionFloat(snap.rect);
+  };
+
+  const scheduleSelectionCheck = (): void => {
+    window.clearTimeout(selectionTimer);
+    selectionTimer = window.setTimeout(checkSelection, SELECTION_DEBOUNCE_MS);
+  };
+
+  const activeCandidate = (): InlineMatchCandidate | null =>
+    selectedCandidateId === '__custom__'
+      ? null
+      : (candidates.find((c) => c.entry.id === selectedCandidateId) ?? null);
+
+  const currentItemData = (): {
+    section: ReviewSection;
+    key: string;
+    currentText: string;
+    englishText: string;
+    hebrewText: string;
+    placeholders: readonly string[];
+  } => {
+    const match = activeCandidate();
+    if (match) {
+      return {
+        section: match.entry.section,
+        key: match.entry.key,
+        currentText: match.entry.values[currentLang] || '',
+        englishText: match.entry.values.en || '',
+        hebrewText: match.entry.values.he || '',
+        placeholders: match.entry.placeholders,
+      };
+    }
+    const fallback = captured?.selectedText ?? '';
+    return {
+      section: 'inApp',
+      key: makeInAppKey(fallback),
+      currentText: fallback,
+      englishText: currentLang === 'en' ? fallback : '',
+      hebrewText: currentLang === 'he' ? fallback : '',
+      placeholders: [],
+    };
+  };
+
+  const updateValidationUi = (): void => {
+    const errEl = modal.querySelector<HTMLElement>('[data-ir="validation"]');
+    const submitBtn = modal.querySelector<HTMLButtonElement>('[data-ir="submit"]');
+    if (!errEl || !submitBtn) return;
+    const item = currentItemData();
+    const uiLang: ReviewUiLang = baseLang(currentLang) === 'he' ? 'he' : 'en';
+    const issues = validateTranslationSuggestion({
+      lang: currentLang,
+      currentText: item.currentText,
+      suggestedText,
+      englishText: item.englishText,
+    });
+    if (issues.length > 0 && suggestedText.trim().length > 0) {
+      errEl.hidden = false;
+      errEl.textContent = issues.map((i) => reviewValidationMessage(uiLang, i.code, i.expected, i.actual)).join(' · ');
+    } else {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+    submitBtn.disabled = submitting || matching || issues.length > 0 || !options.dbConfigured || Boolean(submitResult?.kind === 'ok');
+  };
+
+  const renderModal = (): void => {
+    const lang = currentLang;
+    const badge = LANG_BADGE[lang];
+    const dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+    const uiLang: ReviewUiLang = baseLang(lang) === 'he' ? 'he' : 'en';
+    const item = currentItemData();
+
+    backdrop.setAttribute('aria-label', tr(lang, 'modalTitle'));
+    modal.dir = dir;
+    modal.lang = lang;
+
+    const optionsHtml = candidates.map((c) => {
+      const label = `${reviewSectionLabel(uiLang, c.entry.section)} · ${c.entry.key}`;
+      return `<option value="${escapeHtml(c.entry.id)}"${selectedCandidateId === c.entry.id ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('')
+      + `<option value="__custom__"${selectedCandidateId === '__custom__' ? ' selected' : ''}>${escapeHtml(tr(lang, 'customEntry'))}</option>`;
+
+    const enRefHtml = lang !== 'en' && item.englishText
+      ? `<div class="ir-ref"><div class="ir-ref-label"><span>${escapeHtml(tr(lang, 'englishRef'))}</span><span dir="ltr">EN</span></div><p dir="ltr" lang="en">${escapeHtml(item.englishText)}</p></div>`
+      : '';
+    const heRefHtml = lang !== 'he' && lang !== 'en' && item.hebrewText
+      ? `<div class="ir-ref"><div class="ir-ref-label"><span>${escapeHtml(tr(lang, 'hebrewRef'))}</span><span dir="ltr">HE</span></div><p dir="rtl" lang="he">${escapeHtml(item.hebrewText)}</p></div>`
+      : '';
+    const phHtml = item.placeholders.length > 0
+      ? `<p class="ir-ph">${escapeHtml(tr(lang, 'placeholders'))}: <code dir="ltr">${escapeHtml(item.placeholders.join(' '))}</code></p>`
+      : '';
+
+    const statusHtml = submitResult
+      ? `<div class="ir-status" data-kind="${submitResult.kind}" role="status">${escapeHtml(submitResult.text)}${
+        submitResult.kind === 'ok'
+          ? ` <a class="ir-status-link" href="/translate?lang=${encodeURIComponent(lang)}">${escapeHtml(tr(lang, 'viewInPortal'))}</a>`
+          : ''
+      }</div>`
+      : (!options.dbConfigured ? `<div class="ir-status" data-kind="error" role="status">${escapeHtml(tr(lang, 'errDb'))}</div>` : '');
+
+    modal.innerHTML = `<header class="ir-head">
+        <div class="ir-head-title">
+          <h2>${escapeHtml(tr(lang, 'modalTitle'))}</h2>
+          <span class="ir-pill-badge" dir="ltr">${badge.short}</span>
+        </div>
+        <button type="button" class="ir-close" data-ir="close" aria-label="${escapeHtml(tr(lang, 'dismiss'))}">×</button>
+      </header>
+      <div class="ir-body">
+        ${matching ? `<p class="ir-matching">${escapeHtml(tr(lang, 'loadingMatches'))}</p>` : ''}
+        <div class="ir-field">
+          <label for="ir-candidate">${escapeHtml(tr(lang, 'matchedEntry'))}</label>
+          <select id="ir-candidate" class="ir-select" data-ir-input="candidate"${matching ? ' disabled' : ''}>${optionsHtml}</select>
+        </div>
+        ${enRefHtml}
+        ${heRefHtml}
+        <div class="ir-ref">
+          <div class="ir-ref-label"><span>${escapeHtml(tr(lang, 'currentLabel'))}</span><code dir="ltr">${escapeHtml(`${item.section}:${item.key}`)}</code></div>
+          <p dir="${badge.dir}" lang="${lang}">${escapeHtml(item.currentText || '—')}</p>
+        </div>
+        ${phHtml}
+        <div class="ir-field">
+          <label for="ir-suggested">${escapeHtml(tr(lang, 'suggestedLabel'))}</label>
+          <textarea id="ir-suggested" class="ir-textarea" rows="3" dir="${badge.dir}" lang="${lang}" data-ir-input="suggested">${escapeHtml(suggestedText)}</textarea>
+          <p class="ir-validation" data-ir="validation" role="alert" hidden></p>
+        </div>
+        <div class="ir-field">
+          <label for="ir-note">${escapeHtml(tr(lang, 'noteLabel'))}</label>
+          <input id="ir-note" type="text" class="ir-input" dir="${dir}" data-ir-input="note" placeholder="${escapeHtml(tr(lang, 'notePlaceholder'))}" value="${escapeHtml(noteText)}" />
+        </div>
+        ${statusHtml}
+      </div>
+      <footer class="ir-foot">
+        <button type="button" class="ir-btn" data-ir="close">${escapeHtml(tr(lang, 'cancel'))}</button>
+        <button type="button" class="ir-btn ir-btn-primary" data-ir="submit"${submitting ? ' disabled' : ''}>${escapeHtml(tr(lang, submitting ? 'submitting' : 'submit'))}</button>
+      </footer>`;
+    updateValidationUi();
+  };
+
+  const closeModal = (): void => {
+    if (!modalOpen) return;
+    modalOpen = false;
+    backdrop.hidden = true;
+    backdrop.inert = true;
+    document.body.classList.remove('has-inline-review');
+    const prev = returnFocus;
+    returnFocus = null;
+    if (prev?.isConnected && !prev.closest('[hidden], [inert]')) prev.focus({ preventScroll: true });
+  };
+
+  const openModal = async (): Promise<void> => {
+    if (!captured || !canReviewLang(currentLang)) return;
+    const focused = document.activeElement;
+    returnFocus = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+    hideFloat();
+    modalOpen = true;
+    matching = true;
+    submitting = false;
+    submitResult = null;
+    candidates = [];
+    selectedCandidateId = '__custom__';
+    suggestedText = captured.selectedText;
+    noteText = '';
+    backdrop.hidden = false;
+    backdrop.inert = false;
+    document.body.classList.add('has-inline-review');
+    renderModal();
+    modal.querySelector<HTMLElement>('[data-ir="close"]')?.focus({ preventScroll: true });
+
+    const snap = captured;
+    try {
+      const core = await loadCoreCatalog();
+      let pool: readonly CatalogEntry[] = core;
+      let matched = matchHighlightedText(pool, currentLang, snap.selectedText, snap);
+      if (snap.inSourcesArea || !matched.some((m) => m.matchKind === 'exact')) {
+        const sources = await loadSourcesCatalog().catch(() => []);
+        if (sources.length > 0) {
+          pool = [...core, ...sources];
+          matched = matchHighlightedText(pool, currentLang, snap.selectedText, snap);
+        }
+      }
+      if (disposed || !modalOpen) return;
+      candidates = matched;
+      if (matched.length > 0) {
+        selectedCandidateId = matched[0]!.entry.id;
+        suggestedText = matched[0]!.entry.values[currentLang] || snap.selectedText;
+      } else {
+        selectedCandidateId = '__custom__';
+        suggestedText = snap.selectedText;
+      }
+    } catch {
+      candidates = [];
+      selectedCandidateId = '__custom__';
+    } finally {
+      if (!disposed && modalOpen) {
+        matching = false;
+        renderModal();
+        modal.querySelector<HTMLTextAreaElement>('[data-ir-input="suggested"]')?.focus({ preventScroll: true });
+      }
+    }
+  };
+
+  const submitSuggestion = async (): Promise<void> => {
+    if (submitting || matching) return;
+    const item = currentItemData();
+    const issues = validateTranslationSuggestion({
+      lang: currentLang,
+      currentText: item.currentText,
+      suggestedText,
+      englishText: item.englishText,
+    });
+    if (issues.length > 0) {
+      updateValidationUi();
+      return;
+    }
+    const eraTag = `[era=${getEra()}, lang=${currentLang}]`;
+    const finalNote = item.section === 'inApp'
+      ? (noteText.includes('era=') ? noteText.trim() : `${noteText.trim()}${noteText.trim() ? ' ' : ''}${eraTag}`)
+      : noteText.trim();
+
+    submitting = true;
+    submitResult = null;
+    renderModal();
+    try {
+      const resp = await fetch('/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          lang: currentLang,
+          summary: 'In-app highlight suggestion',
+          items: [{
+            section: item.section,
+            key: item.key,
+            currentText: item.currentText,
+            suggestedText: suggestedText.trim(),
+            englishText: item.englishText,
+            note: finalNote,
+          }],
+        }),
+      });
+      const data = (await resp.json().catch(() => null)) as { ok?: boolean; id?: number; error?: string } | null;
+      if (!resp.ok || !data?.ok) {
+        const msgKey: LabelKey = data?.error === 'password_change_required'
+          ? 'errPw'
+          : data?.error === 'language_not_allowed'
+            ? 'errLang'
+            : data?.error === 'rate_limited'
+              ? 'errRate'
+              : data?.error === 'db_not_configured'
+                ? 'errDb'
+                : 'errGeneric';
+        submitResult = { kind: 'error', text: tr(currentLang, msgKey) };
+        return;
+      }
+      submitResult = {
+        kind: 'ok',
+        text: tr(currentLang, 'submittedOk', data.id ?? '?'),
+        batchId: data.id,
+      };
+    } catch {
+      submitResult = { kind: 'error', text: tr(currentLang, 'errGeneric') };
+    } finally {
+      submitting = false;
+      if (!disposed && modalOpen) renderModal();
+    }
+  };
+
+  // --- Events ---
+  floatBtn.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+  }, { signal });
+  floatBtn.addEventListener('click', () => {
+    void openModal();
+  }, { signal });
+
+  pill.addEventListener('click', (ev) => {
+    if ((ev.target as Element | null)?.closest('[data-ir="toggle-pause"]')) {
+      paused = !paused;
+      if (paused) hideFloat();
+      renderPill();
+    }
+  }, { signal });
+
+  backdrop.addEventListener('click', (ev) => {
+    if (ev.target === backdrop) {
+      closeModal();
+      return;
+    }
+    const action = (ev.target as Element | null)?.closest<HTMLElement>('[data-ir]')?.dataset.ir;
+    if (action === 'close') closeModal();
+    else if (action === 'submit') void submitSuggestion();
+  }, { signal });
+
+  modal.addEventListener('change', (ev) => {
+    const target = ev.target as HTMLSelectElement | null;
+    if (target?.dataset.irInput === 'candidate') {
+      selectedCandidateId = target.value;
+      const item = currentItemData();
+      suggestedText = item.currentText || (captured?.selectedText ?? '');
+      submitResult = null;
+      renderModal();
+    }
+  }, { signal });
+
+  modal.addEventListener('input', (ev) => {
+    const target = ev.target as HTMLInputElement | HTMLTextAreaElement | null;
+    if (!target) return;
+    if (target.dataset.irInput === 'suggested') {
+      suggestedText = target.value;
+      if (submitResult?.kind === 'error') submitResult = null;
+      updateValidationUi();
+    } else if (target.dataset.irInput === 'note') {
+      noteText = target.value;
+    }
+  }, { signal });
+
+  document.addEventListener('selectionchange', scheduleSelectionCheck, { signal });
+  document.addEventListener('mouseup', scheduleSelectionCheck, { signal });
+  document.addEventListener('touchend', scheduleSelectionCheck, { signal });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && modalOpen) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeModal();
+    }
+  }, { capture: true, signal });
+  window.addEventListener('resize', () => {
+    if (!floatBtn.hidden) hideFloat();
+  }, { signal });
+
+  renderPill();
+
+  return {
+    setLanguage(next: Lang) {
+      currentLang = next;
+      if (!canReviewLang(next)) hideFloat();
+      renderPill();
+      if (modalOpen) renderModal();
+    },
+    dispose() {
+      disposed = true;
+      window.clearTimeout(selectionTimer);
+      listeners.abort();
+      document.body.classList.remove('is-reviewer-active', 'has-inline-review');
+      root.remove();
+    },
+  };
+}

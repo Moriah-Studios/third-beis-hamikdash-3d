@@ -5,6 +5,7 @@
  * as long as a drawer, a window, a story or the film is open, and comes back at the same step. Skip, the last button
  * and Escape end it, and the browser remembers that.
  */
+import { isRtlLang } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { t } from './sourcesView';
 
@@ -242,7 +243,7 @@ export class Walkthrough {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       // The steps run in the direction of writing. The last card ends with its button, not with an arrow.
-      const delta = (event.key === 'ArrowRight') === (this.lang !== 'he') ? 1 : -1;
+      const delta = (event.key === 'ArrowRight') === (!isRtlLang(this.lang)) ? 1 : -1;
       if (this.step + delta < STEPS.length) this.go(delta);
     } else if (event.key === 'Enter' && target === this.card) {
       event.preventDefault();
@@ -255,7 +256,7 @@ export class Walkthrough {
     const { title, body } = STEPS[step]!;
     const last = step === STEPS.length - 1;
     this.element.lang = lang;
-    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
+    this.element.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
     const set = (selector: string, text: string): HTMLElement => {
       const node = this.card.querySelector<HTMLElement>(selector)!;
       node.textContent = text;

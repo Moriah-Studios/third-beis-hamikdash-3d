@@ -32,13 +32,14 @@ const PAGE_SIZE = 50;
 
 const LANG_META: Readonly<Record<ReviewLang, { readonly short: string; readonly native: string; readonly dir: 'ltr' | 'rtl' }>> = {
   he: { short: 'HE', native: 'עברית', dir: 'rtl' },
+  yi: { short: 'YI', native: 'אידיש', dir: 'rtl' },
   fr: { short: 'FR', native: 'Français', dir: 'ltr' },
   ru: { short: 'RU', native: 'Русский', dir: 'ltr' },
   es: { short: 'ES', native: 'Español', dir: 'ltr' },
   en: { short: 'EN', native: 'English', dir: 'ltr' },
 };
 
-const TARGET_LANG_ORDER: readonly ReviewLang[] = ['he', 'fr', 'ru', 'es', 'en'];
+const TARGET_LANG_ORDER: readonly ReviewLang[] = ['he', 'yi', 'fr', 'ru', 'es', 'en'];
 
 type TabId = 'translate' | 'drafts' | 'submitted' | 'reviewers';
 type StatusFilter = 'all' | 'drafts' | 'pending' | 'missing' | 'errors';
@@ -131,6 +132,7 @@ function loadDraftsFromStorage(): Record<ReviewLang, Record<string, DraftRecord>
   const empty: Record<ReviewLang, Record<string, DraftRecord>> = {
     en: {},
     he: {},
+    yi: {},
     fr: {},
     ru: {},
     es: {},
@@ -246,6 +248,7 @@ class LanguageReviewApp {
   private savingReviewer = false;
 
   private passwordPanelOpen = false;
+  private mustChangePassword = false;
   private currentPasswordInput = '';
   private newPasswordInput = '';
   private confirmPasswordInput = '';
@@ -282,8 +285,10 @@ class LanguageReviewApp {
     await Promise.all([
       this.loadCatalog(),
       this.loadReviewer(),
-      this.loadSuggestions(),
     ]);
+    if (!this.mustChangePassword) {
+      await this.loadSuggestions();
+    }
   }
 
   private async loadCatalog(): Promise<void> {
@@ -336,6 +341,7 @@ class LanguageReviewApp {
       const data = (await resp.json()) as {
         ok?: boolean;
         reviewer?: { email?: string; isAdmin?: boolean; allowedLangs?: ReviewLang[] };
+        mustChangePassword?: boolean;
         dbConfigured?: boolean;
         canManageReviewers?: boolean;
         autoPrConfigured?: boolean;
@@ -343,6 +349,7 @@ class LanguageReviewApp {
       if (data.ok && data.reviewer?.email) {
         this.reviewerEmail = data.reviewer.email;
         this.isAdmin = Boolean(data.reviewer.isAdmin);
+        this.mustChangePassword = Boolean(data.mustChangePassword);
         this.allowedLangs = Array.isArray(data.reviewer.allowedLangs)
           ? data.reviewer.allowedLangs
           : (this.isAdmin ? [...TARGET_LANG_ORDER] : []);
@@ -352,7 +359,9 @@ class LanguageReviewApp {
         if (this.allowedLangs.length > 0 && !this.allowedLangs.includes(this.targetLang)) {
           this.targetLang = this.allowedLangs[0]!;
         }
-        if (this.isAdmin) {
+        if (this.mustChangePassword) {
+          this.passwordPanelOpen = true;
+        } else if (this.isAdmin) {
           this.approvalFilter = 'pending';
           void this.loadReviewers();
         }
@@ -1215,17 +1224,25 @@ class LanguageReviewApp {
       if (!resp.ok || !data?.ok) {
         const key = data?.error === 'password_too_weak'
           ? 'passwordTooWeak'
-          : data?.error === 'password_too_short'
-            ? 'reviewerPasswordTooShort'
-            : 'passwordChangeFailed';
+          : data?.error === 'password_unchanged'
+            ? 'passwordUnchanged'
+            : data?.error === 'password_too_short'
+              ? 'reviewerPasswordTooShort'
+              : 'passwordChangeFailed';
         this.setBanner('error', reviewText(this.uiLang, key));
         return;
       }
+      const wasForced = this.mustChangePassword;
       this.currentPasswordInput = '';
       this.newPasswordInput = '';
       this.confirmPasswordInput = '';
+      this.mustChangePassword = false;
       this.passwordPanelOpen = false;
       this.setBanner('ok', reviewText(this.uiLang, 'passwordUpdated'));
+      if (wasForced) {
+        void this.loadSuggestions();
+        if (this.isAdmin) void this.loadReviewers();
+      }
     } catch {
       this.setBanner('error', reviewText(this.uiLang, 'passwordChangeFailed'));
     } finally {
@@ -1235,9 +1252,13 @@ class LanguageReviewApp {
   }
 
   private renderPasswordPanel(): string {
-    if (this.authState !== 'ok' || !this.passwordPanelOpen) return '';
+    if (this.authState !== 'ok' || (!this.passwordPanelOpen && !this.mustChangePassword)) return '';
     const u = this.uiLang;
-    return `<section class="rv-password-panel" aria-label="${escapeHtml(reviewText(u, 'changePassword'))}">
+    const forcedBanner = this.mustChangePassword
+      ? `<div class="rv-note-strip" role="alert"><strong>${escapeHtml(reviewText(u, 'mustChangePasswordTitle'))}:</strong> ${escapeHtml(reviewText(u, 'mustChangePasswordBody'))}</div>`
+      : '';
+    return `<section class="rv-password-panel" aria-label="${escapeHtml(reviewText(u, this.mustChangePassword ? 'mustChangePasswordTitle' : 'changePassword'))}">
+      ${forcedBanner}
       <div class="rv-password-grid">
         <div>
           <label class="rv-editor-label" for="rv-pw-current">${escapeHtml(reviewText(u, 'currentPasswordLabel'))}</label>
@@ -1254,7 +1275,7 @@ class LanguageReviewApp {
       </div>
       <div class="rv-action-group">
         <button type="button" class="rv-btn rv-btn-primary" data-rv-action="save-password"${this.savingPassword ? ' disabled' : ''}>${escapeHtml(reviewText(u, this.savingPassword ? 'updatingPassword' : 'updatePassword'))}</button>
-        <button type="button" class="rv-btn" data-rv-action="toggle-password-panel"${this.savingPassword ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'cancel'))}</button>
+        ${this.mustChangePassword ? '' : `<button type="button" class="rv-btn" data-rv-action="toggle-password-panel"${this.savingPassword ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'cancel'))}</button>`}
         <button type="button" class="rv-btn rv-btn-danger" data-rv-action="sign-out-all"${this.signingOut ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'signOutAll'))}</button>
       </div>
     </section>`;
@@ -1781,6 +1802,7 @@ class LanguageReviewApp {
           placeholder="${escapeHtml(reviewText(u, 'reviewerPasswordPlaceholder'))}"
           value="${escapeHtml(this.reviewerFormPassword)}"
         />
+        <small class="rv-subtitle">${escapeHtml(reviewText(u, 'reviewerPasswordFirstSignInHint'))}</small>
       </div>
       <div>
         <div class="rv-editor-label">${escapeHtml(reviewText(u, 'reviewerLangsLabel'))}</div>
@@ -1833,7 +1855,7 @@ class LanguageReviewApp {
     const noLangs = this.hasNoAssignedLangs();
     const counts = this.draftCounts(this.targetLang);
     const pendingTotal = this.submittedCount(this.targetLang);
-    const showSticky = !noLangs && this.tab === 'translate' && counts.total > 0;
+    const showSticky = !this.mustChangePassword && !noLangs && this.tab === 'translate' && counts.total > 0;
 
     const targetLangButtons = visibleLangs.map((code) => {
       const meta = LANG_META[code];
@@ -1847,14 +1869,16 @@ class LanguageReviewApp {
       </button>`;
     }).join('');
 
-    const langBarHtml = visibleLangs.length > 0
+    const langBarHtml = !this.mustChangePassword && visibleLangs.length > 0
       ? `<div class="rv-lang-bar" role="group" aria-label="${escapeHtml(reviewText(u, 'targetLangLabel'))}">
           <span class="rv-lang-bar-label">${escapeHtml(reviewText(u, 'targetLangLabel'))}:</span>
           ${targetLangButtons}
         </div>`
       : '';
 
-    const mainContent = noLangs
+    const mainContent = this.mustChangePassword
+      ? ''
+      : noLangs
       ? `<div class="rv-empty">
           <h2>${escapeHtml(reviewText(u, 'noLangsTitle'))}</h2>
           <p>${escapeHtml(reviewText(u, 'noLangsBody'))}</p>
@@ -1906,7 +1930,7 @@ class LanguageReviewApp {
               <button type="button" class="rv-pill" data-rv-action="set-ui-lang" data-lang="he" aria-pressed="${u === 'he'}">עברית</button>
             </div>
             <a class="rv-btn" href="/?lang=${encodeURIComponent(this.targetLang)}">${escapeHtml(reviewText(u, 'backToApp'))}</a>
-            ${this.authState === 'ok' ? `<button type="button" class="rv-btn" data-rv-action="toggle-password-panel" aria-expanded="${this.passwordPanelOpen}">${escapeHtml(reviewText(u, 'changePassword'))}</button>` : ''}
+            ${this.authState === 'ok' && !this.mustChangePassword ? `<button type="button" class="rv-btn" data-rv-action="toggle-password-panel" aria-expanded="${this.passwordPanelOpen}">${escapeHtml(reviewText(u, 'changePassword'))}</button>` : ''}
             ${this.authState === 'ok' ? `<button type="button" class="rv-btn" data-rv-action="sign-out"${this.signingOut ? ' disabled' : ''}>${escapeHtml(reviewText(u, this.signingOut ? 'signingOut' : 'signOut'))}</button>` : ''}
           </div>
         </div>

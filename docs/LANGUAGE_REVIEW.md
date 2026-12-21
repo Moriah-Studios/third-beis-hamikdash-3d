@@ -1,6 +1,6 @@
 # Translation Review Portal Setup & Operations
 
-The **Language Review Workbench** (`/translate`) lets authorized translators browse translatable strings across English (`en`), Hebrew (`he`), French (`fr`), Russian (`ru`), and Spanish (`es`), validate edits live against repository standards, and submit suggestions. Every suggestion stays **pending** until approved by a designated approver.
+The **Language Review Workbench** (`/translate`) lets authorized translators browse translatable strings across English (`en`), Hebrew (`he`), Yiddish (`yi`, Litvish/Chabad dialect), French (`fr`), Russian (`ru`), and Spanish (`es`), validate edits live against repository standards, and submit suggestions. Signed-in reviewers can also highlight text directly inside the main 3D app to submit translation suggestions without leaving their view. Every suggestion stays **pending** until approved by a designated approver.
 
 Authentication supports **native email-and-password accounts** (PBKDF2-SHA256 at 100,000 iterations with random salt + HMAC-SHA256 signed `HttpOnly` session cookie) backed by Cloudflare D1 (`migrations/0001_initial.sql`, `migrations/0002_password_auth.sql`), plus **optional Google OIDC** that activates automatically whenever Google credentials are set. Both `/auth/*`, `/translate`, and `/translate/api/*` are enforced server-side via `assets.run_worker_first`.
 
@@ -24,7 +24,7 @@ Set the three required Worker secrets:
 # Strong random signing secret (>= 32 characters)
 openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
 
-# Comma-separated approver email(s) (automatically granted all 5 languages)
+# Comma-separated approver email(s) (automatically granted all 6 languages)
 npx wrangler secret put REVIEW_ADMIN_EMAILS
 
 # Bootstrap password for approver email(s) (at least 10 characters, or a pbkdf2_sha256$ hash)
@@ -47,6 +47,7 @@ You manage reviewers in **one place** — no external dashboard needed:
 
 1. Open `https://mikdash.app/translate` and sign in with your approver email and `REVIEW_ADMIN_PASSWORD`.
 2. Switch to the **Reviewers** tab, enter the reviewer's email, toggle the language(s) they may review, optionally enter an initial/reset password (at least 10 characters), and click **Save reviewer**.
+   - Reviewers given an initial or reset password (as well as bootstrap admin logins using `REVIEW_ADMIN_PASSWORD`) are **required to change their password on first sign-in** before reviewing or submitting suggestions (`403 password_change_required` is enforced server-side on all other `/translate/api/*` routes until updated).
    - If you leave the password blank, the reviewer can click **Create account** at `/translate` and register their own password using that exact email.
    - Emails listed in `REVIEW_ADMIN_EMAILS` are blocked from public self-registration.
 3. Assignments are saved atomically in D1 (`reviewer_languages`) and recorded in `review_audit_log` (passwords are never logged). Changes take effect immediately.
@@ -120,7 +121,7 @@ When `REVIEW_PR_TOKEN` is unset (or for manual review), click **Export approved 
 # Safe dry-run preview
 node scripts/apply-translation-suggestions.mjs --file mikdash-translation-suggestions-approved.json --approved-only
 
-# Write validated French, Russian, and Spanish changes
+# Write validated Yiddish, French, Russian, and Spanish changes
 node scripts/apply-translation-suggestions.mjs --file mikdash-translation-suggestions-approved.json --approved-only --write
 ```
 

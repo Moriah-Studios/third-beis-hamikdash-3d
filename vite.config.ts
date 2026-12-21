@@ -115,7 +115,7 @@ interface DevRequest {
  * Supports `REVIEW_DEV_ADMIN=1` and `REVIEW_DEV_LANGS=fr,he`. Never active in production builds (`apply: 'serve'`).
  */
 function reviewDevRoute(): Plugin {
-  const allLangs = ['he', 'fr', 'ru', 'es', 'en'];
+  const allLangs = ['he', 'yi', 'fr', 'ru', 'es', 'en'];
   const devBatches: Array<Record<string, unknown>> = [];
   const devReviewers = new Map<string, string[]>();
   let nextId = 1;
@@ -134,6 +134,13 @@ function reviewDevRoute(): Plugin {
         }
         const envObj = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
         const devEmail = envObj?.REVIEW_DEV_EMAIL?.trim();
+        if (!devEmail && parsed.pathname === '/auth/me' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.statusCode = 200;
+          res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
+          return;
+        }
         if (!devEmail || (!parsed.pathname.startsWith('/translate/api/') && !parsed.pathname.startsWith('/auth/'))) {
           next();
           return;
@@ -154,6 +161,7 @@ function reviewDevRoute(): Plugin {
             signedIn: true,
             user: { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer' },
             authProvider: 'local_dev',
+            mustChangePassword: false,
             authConfigured: true,
             providers: { password: true, google: false },
           }));
@@ -193,6 +201,7 @@ function reviewDevRoute(): Plugin {
           res.end(JSON.stringify({
             ok: true,
             reviewer: { email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', isAdmin, allowedLangs },
+            mustChangePassword: false,
             dbConfigured: true,
             canManageReviewers: true,
             autoPrConfigured: false,
@@ -322,6 +331,20 @@ function reviewDevRoute(): Plugin {
             });
             return;
           }
+        }
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((rawReq, res, next) => {
+        const req = rawReq as unknown as DevRequest;
+        const parsed = new URL(req.url ?? '/', 'http://127.0.0.1');
+        if (parsed.pathname === '/auth/me' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.statusCode = 200;
+          res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
+          return;
         }
         next();
       });

@@ -3044,7 +3044,7 @@ async function checkPass111(vite) {
     'overheardVoicesToggle', 'personArchetypeBadge', 'personFollow', 'personFollowing',
     'personReadAloud', 'personStopReading', 'personFullSource', 'personClose', 'personDoingNow',
   ];
-  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
+  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/yi.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
     const locSrc = read(locPath);
     for (const k of newLocaleKeys) assert.ok(locSrc.includes(k), `${locPath} missing locale key ${k}`);
   }
@@ -4842,7 +4842,7 @@ async function checkPass41(vite) {
   const sourceLabelMatch = studioSrc.match(/const sourceLabel = \(id: string\): string => \{([\s\S]*?)\};/);
   assert.ok(sourceLabelMatch, 'Could not locate sourceLabel() in src/ui/shiurStudio.ts');
   assert.ok(
-    !sourceLabelMatch[1].includes('· ${id}') && sourceLabelMatch[1].includes("lang === 'he' ? entry.titleHe : entry.titleEn"),
+    !sourceLabelMatch[1].includes('· ${id}') && sourceLabelMatch[1].includes("baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn"),
     'shiurStudio.ts sourceLabel() must omit raw snake_case ID suffix'
   );
   assert.ok(
@@ -6723,7 +6723,7 @@ async function checkPass54(vite) {
   assert.ok(
     shiurStudioSrc.includes("' · ', summaryTitle")
       && shiurStudioSrc.includes('function fillEnglishFromHebrew(value: unknown): void {')
-      && shiurStudioSrc.includes("if (lang === 'he') fillEnglishFromHebrew(candidate);"),
+      && shiurStudioSrc.includes("if (baseLang(lang) === 'he') fillEnglishFromHebrew(candidate);"),
     'shiurStudio.ts must use · stop summary separator and Hebrew-only fillEnglishFromHebrew fallback',
   );
   console.log('  PASS  shiur.css opaque .shiur-actions footer, · separator & Hebrew-only Shiur fallback');
@@ -9014,8 +9014,8 @@ async function checkPass65(vite) {
   const stSrc = read('src/ui/storyTheater.ts');
   assert.ok(
     stSrc.includes("bar.setAttribute('role', 'region');")
-      && stSrc.includes("bar.setAttribute('aria-label', initialLang === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
-      && stSrc.includes("bar.setAttribute('aria-label', next === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
+      && stSrc.includes("bar.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
+      && stSrc.includes("bar.setAttribute('aria-label', baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
       && stSrc.includes('class="st-scene-title" aria-live="polite"')
       && stSrc.includes('class="st-narration" aria-live="polite"')
       && !stSrc.includes("bar.setAttribute('aria-live', 'polite');"),
@@ -9865,9 +9865,9 @@ async function checkPass72(vite) {
   );
   const shiurSrc = read('src/ui/shiurStudio.ts');
   assert.ok(
-    shiurSrc.includes("const linkDir = (val: string): 'ltr' | 'rtl' => (val.trim().length > 0 ? 'ltr' : (lang === 'he' ? 'rtl' : 'ltr'));")
-      && shiurSrc.includes("if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (lang === 'he' ? 'rtl' : 'ltr');")
-      && shiurSrc.includes("if (opts.auto && value.trim().length === 0) control.dir = lang === 'he' ? 'rtl' : 'ltr';"),
+    shiurSrc.includes("const linkDir = (val: string): 'ltr' | 'rtl' => (val.trim().length > 0 ? 'ltr' : (baseLang(lang) === 'he' ? 'rtl' : 'ltr'));")
+      && shiurSrc.includes("if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (baseLang(lang) === 'he' ? 'rtl' : 'ltr');")
+      && shiurSrc.includes("if (opts.auto && value.trim().length === 0) control.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';"),
     'shiurStudio.ts missing HE RTL empty placeholder dir handling',
   );
   const mainCss = read('src/styles/main.css');
@@ -10403,7 +10403,7 @@ function checkPass76() {
   const thSrc = read('src/ui/storyTheater.ts');
   assert.ok(
     thSrc.includes('class="st-commentary-close"')
-      && thSrc.includes("const closeLabel = lang === 'he' ? 'סגירת מפרשים' : 'Close commentaries';")
+      && thSrc.includes("const closeLabel = baseLang(lang) === 'he' ? 'סגירת מפרשים' : 'Close commentaries';")
       && !/[A-Za-z]/.test('סגירת מפרשים')
       && thSrc.includes("bar.querySelector<HTMLButtonElement>('[data-st-commentary]')?.focus({ preventScroll: true });"),
     'storyTheater.ts missing .st-commentary-close, pure HE label סגירת מפרשים, or focus return to [data-st-commentary]',
@@ -10692,13 +10692,14 @@ async function checkPass79(vite) {
   assert.ok(read('index.html').includes('id="loader-slow"'), 'index.html missing #loader-slow slow-load prompt');
   console.log("  PASS  'ultra_low' in QUALITY, KOHANIM/AVODAH/FESTIVAL/HAR_HABAYIS LOD scales & #loader-slow");
 
-  // 3. SUPPORTED_LANGS, detectBrowserLang, fr/ru/es locale packs, reverent Divine names, 0 missing keys, 0 forbidden refs
+  // 3. SUPPORTED_LANGS, detectBrowserLang, yi/fr/ru/es locale packs, reverent Divine names, 0 missing keys, 0 forbidden refs
   const i18nMod = await vite.ssrLoadModule('/src/data/i18n.ts');
-  assert.deepEqual([...i18nMod.SUPPORTED_LANGS], ['en', 'he', 'fr', 'ru', 'es'], 'SUPPORTED_LANGS mismatch');
+  assert.deepEqual([...i18nMod.SUPPORTED_LANGS], ['en', 'he', 'yi', 'fr', 'ru', 'es'], 'SUPPORTED_LANGS mismatch');
   assert.equal(typeof i18nMod.detectBrowserLang, 'function', 'detectBrowserLang must be exported from i18n.ts');
   const enMsgKeys = Object.keys(i18nMod.UI_STRINGS.en).sort();
   const forbiddenRe = /sefaria|septuagint|10[\s-]+steps?[^.!?]{0,24}\bulam\b|mikdash\.farbreng\.org/i;
   const packs = [
+    ['yi', '/src/data/locales/yi.ts', /(?<![\u05d0-\u05ea])\u05d2\u05d0\u05b8?\u05d8\u05e1?(?![\u05d0-\u05ea])/],
     ['fr', '/src/data/locales/fr.ts', /\bDieu\b/i],
     ['ru', '/src/data/locales/ru.ts', /(?<![А-Яа-яЁё])Бог(?:а|у|ом|е)?(?![А-Яа-яЁё])/iu],
     ['es', '/src/data/locales/es.ts', /\bDios\b/i],
@@ -11213,14 +11214,16 @@ async function checkPass83(vite) {
     'i18n.ts missing soundSettings EN/HE entry',
   );
   assertPureHebrewValue('הגדרות שמע', 'i18n.ts soundSettings HE');
+  const yiSrc = read('src/data/locales/yi.ts');
   const frSrc = read('src/data/locales/fr.ts');
   const ruSrc = read('src/data/locales/ru.ts');
   const esSrc = read('src/data/locales/es.ts');
   assert.ok(
-    frSrc.includes("soundSettings: 'Paramètres audio'")
+    yiSrc.includes("soundSettings: 'קלאַנג איינשטעלונגען'")
+      && frSrc.includes("soundSettings: 'Paramètres audio'")
       && ruSrc.includes("soundSettings: 'Настройки звука'")
       && esSrc.includes("soundSettings: 'Ajustes de sonido'"),
-    'One or more locales (fr/ru/es) missing soundSettings key',
+    'One or more locales (yi/fr/ru/es) missing soundSettings key',
   );
   const hudSrc = read('src/ui/hud.ts');
   assert.ok(
@@ -11395,10 +11398,11 @@ async function checkPass84(vite) {
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
   assertPureHebrewValue(raavadPreset.he, 'SHITTAH_PRESETS.raavad_hasagos.he');
 
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
   const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
-  for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+  for (const [locName, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
     for (const p of shittosMod.SHITTAH_PRESETS) {
       assert.ok(loc.shittahPresets[p.id], `${locName} missing shittahPreset ${p.id}`);
     }
@@ -11589,10 +11593,11 @@ async function checkPass85(vite) {
     assert.ok(p && p.parent === parent, `Missing sub-preset ${id} under parent ${parent}`);
     assertPureHebrewValue(p.he, `SHITTAH_PRESETS.${id}.he`);
   }
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
   const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
-  for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+  for (const [locName, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
     for (const p of shittosMod.SHITTAH_PRESETS) {
       assert.ok(loc.shittahPresets[p.id], `${locName} missing shittahPreset ${p.id}`);
     }
@@ -13013,6 +13018,7 @@ async function main() {
     await checkPass121ArchaeologyAndVisualContext(vite);
     await checkPass121AvodahComplete(vite);
     await checkPass122SubmittedIssues(vite);
+    await checkPass123YiddishInlineReviewAndFirstSignIn(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13275,7 +13281,7 @@ async function checkPass117LanguageReview(vite) {
   }
   const lechemOpt = coreEntries.find((e) => e.section === 'shittahControls' && e.key === 'lechemShape.option.rambam_box');
   assert.ok(lechemOpt, 'catalog.ts missing lechemShape.option.rambam_box');
-  for (const lang of ['en', 'he', 'fr', 'ru', 'es']) {
+  for (const lang of ['en', 'he', 'yi', 'fr', 'ru', 'es']) {
     assert.ok(lechemOpt.values[lang]?.trim(), `catalog.ts missing ${lang} value for lechemShape.option.rambam_box`);
   }
   console.log(`  PASS  catalog.ts: 12 sections, ${coreEntries.length} core + ${sourceEntries.length} source entries`);
@@ -13675,7 +13681,7 @@ async function checkPass117LanguageReview(vite) {
       authEnv,
     )).json();
     assert.equal(adminMe.reviewer.isAdmin, true);
-    assert.equal(adminMe.reviewer.allowedLangs.length, 5);
+    assert.equal(adminMe.reviewer.allowedLangs.length, 6);
     assert.equal(adminMe.autoPrConfigured, true);
     assert.equal(adminMe.dbConfigured, true);
     assert.equal(adminMe.canManageReviewers, true);
@@ -14201,7 +14207,7 @@ async function checkPass117LanguageReview(vite) {
       'Successful login must clear auth_login_attempts row',
     );
 
-    // Bootstrap admin logs in with REVIEW_ADMIN_PASSWORD -> role='admin' row created in users
+    // Bootstrap admin logs in with REVIEW_ADMIN_PASSWORD -> role='admin' row created with mustChangePassword=true
     const adminLoginResp = await worker.fetch(
       new Request('https://mikdash.app/auth/login', {
         method: 'POST',
@@ -14211,10 +14217,52 @@ async function checkPass117LanguageReview(vite) {
       pwOnlyEnv,
     );
     assert.equal(adminLoginResp.status, 200);
+    const adminLoginJson = await adminLoginResp.json();
+    assert.equal(adminLoginJson.mustChangePassword, true, 'Bootstrap admin must change password on first sign-in');
     const adminLoginCookies = adminLoginResp.headers.getSetCookie ? adminLoginResp.headers.getSetCookie() : [adminLoginResp.headers.get('Set-Cookie')];
-    const pwAdminCookie = adminLoginCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
-    const adminUserRow = testDb.sqlite.prepare("SELECT role FROM users WHERE email = 'pw-admin@mikdash.app'").get();
+    const pwAdminTempCookie = adminLoginCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    const adminUserRow = testDb.sqlite.prepare("SELECT role, must_change_password FROM users WHERE email = 'pw-admin@mikdash.app'").get();
     assert.equal(adminUserRow.role, 'admin');
+    assert.equal(Number(adminUserRow.must_change_password), 1);
+
+    // Server-side gate blocks /translate/api/* (except /me) until password is changed
+    const adminMeTemp = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: pwAdminTempCookie } }),
+      pwOnlyEnv,
+    )).json();
+    assert.equal(adminMeTemp.mustChangePassword, true);
+    const blockedRevList = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', { headers: { Cookie: pwAdminTempCookie } }),
+      pwOnlyEnv,
+    );
+    assert.equal(blockedRevList.status, 403);
+    assert.equal((await blockedRevList.json()).error, 'password_change_required');
+
+    // Reusing bootstrap password is rejected with 400 password_unchanged
+    const samePwResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwAdminTempCookie },
+        body: JSON.stringify({ currentPassword: 'AdminBootstrapPassword!9', newPassword: 'AdminBootstrapPassword!9' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(samePwResp.status, 400);
+    assert.equal((await samePwResp.json()).error, 'password_unchanged');
+
+    // Changing to a new permanent password clears mustChangePassword and unlocks API
+    const adminPwChangeResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwAdminTempCookie },
+        body: JSON.stringify({ currentPassword: 'AdminBootstrapPassword!9', newPassword: 'AdminPermanentPass!2026' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(adminPwChangeResp.status, 200);
+    assert.equal((await adminPwChangeResp.json()).mustChangePassword, false);
+    const adminFinalCookies = adminPwChangeResp.headers.getSetCookie ? adminPwChangeResp.headers.getSetCookie() : [adminPwChangeResp.headers.get('Set-Cookie')];
+    const pwAdminCookie = adminFinalCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
 
     // Admin assigns reviewer + sets initial password via PUT /translate/api/reviewers (audit log never stores password)
     const setRevResp = await worker.fetch(
@@ -14239,13 +14287,45 @@ async function checkPass117LanguageReview(vite) {
       pwOnlyEnv,
     );
     assert.equal(esLoginResp.status, 200);
+    assert.equal((await esLoginResp.json()).mustChangePassword, true, 'Admin-provisioned reviewer must change password on first sign-in');
     const esCookies = esLoginResp.headers.getSetCookie ? esLoginResp.headers.getSetCookie() : [esLoginResp.headers.get('Set-Cookie')];
-    const esSession = esCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    const esTempSession = esCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
     const esMe = await (await worker.fetch(
-      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: esSession } }),
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: esTempSession } }),
       pwOnlyEnv,
     )).json();
     assert.deepEqual(esMe.reviewer.allowedLangs, ['es']);
+    assert.equal(esMe.mustChangePassword, true);
+    const esBlockedPost = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: esTempSession },
+        body: JSON.stringify({ lang: 'es', items: [{ section: 'messages', key: 'close', currentText: 'Cerrar', suggestedText: 'Salir', englishText: 'Close', note: '' }] }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(esBlockedPost.status, 403);
+    assert.equal((await esBlockedPost.json()).error, 'password_change_required');
+
+    // Reviewer changes temporary password -> unlocks API
+    const esPwResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: esTempSession },
+        body: JSON.stringify({ currentPassword: 'ReviewerInitPass!42', newPassword: 'ReviewerOwnPass!2026' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(esPwResp.status, 200);
+    const esSession = (esPwResp.headers.getSetCookie ? esPwResp.headers.getSetCookie() : [esPwResp.headers.get('Set-Cookie')])
+      .find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/suggestions', { headers: { Cookie: esSession } }),
+        pwOnlyEnv,
+      )).status,
+      200,
+    );
 
     // Admin password reset revokes reviewer's prior session cookie immediately
     const resetRevResp = await worker.fetch(
@@ -14573,14 +14653,15 @@ async function checkPass115ImmersiveUi(vite) {
   }
 
   const newKeys = ['immersiveUiToggle', 'welcomeExploreToast', 'cardMore', 'cardLess'];
-  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
+  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/yi.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
     const locSrc = read(locPath);
     for (const k of newKeys) assert.ok(locSrc.includes(k), `${locPath} missing key ${k}`);
   }
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
   const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
-  for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+  for (const [locName, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
     for (const k of newKeys) {
       assert.ok(loc.messages[k], `${locName} missing message ${k}`);
       assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(loc.messages[k]),
@@ -14610,6 +14691,7 @@ async function checkPass118ToursAndNarrator(vite) {
   const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
   const narratorMod = await vite.ssrLoadModule('/src/engine/narrator.ts');
   const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
   const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
@@ -14628,6 +14710,7 @@ async function checkPass118ToursAndNarrator(vite) {
       assertPureHebrewValue(stop.simple.he, `guidedTours.${id}.${stop.id}.simple.he`);
       assertPureHebrewValue(stop.citation.he, `guidedTours.${id}.${stop.id}.citation.he`);
     }
+    assert.ok(LOCALE_YI.guidedTours[id], `yi.ts missing guidedTours.${id}`);
     assert.ok(LOCALE_FR.guidedTours[id], `fr.ts missing guidedTours.${id}`);
     assert.ok(LOCALE_ES.guidedTours[id], `es.ts missing guidedTours.${id}`);
     assert.ok(LOCALE_RU.guidedTours[id], `ru.ts missing guidedTours.${id}`);
@@ -14694,6 +14777,7 @@ async function checkPass120LocaleAndNativeParity(vite) {
   console.log('\nPass #120: 100% 5-Language Catalog Parity & Native/CI Release Polish');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
   const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
@@ -14706,7 +14790,7 @@ async function checkPass120LocaleAndNativeParity(vite) {
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
 
   const enMsgKeys = Object.keys(UI_STRINGS.en);
-  for (const [name, loc] of [['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+  for (const [name, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
     for (const k of enMsgKeys) assert.ok(k in loc.messages && loc.messages[k].trim(), `${name} missing message ${k}`);
     for (const s of STORY_MENU) assert.ok(loc.stories[s.id]?.trim(), `${name} missing story ${s.id}`);
     for (const e of FESTIVAL_EVENTS) assert.ok(loc.festivals[e.id]?.trim(), `${name} missing festival ${e.id}`);
@@ -14849,6 +14933,7 @@ async function checkPass121AvodahComplete(vite) {
   const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
   const { SHITTAH_CONTROLS, SHITTAH_ZONES, DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
   const { SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/sources.ts');
   const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
@@ -14933,7 +15018,7 @@ async function checkPass121AvodahComplete(vite) {
   assert.ok(!/שמונה/.test(UI_STRINGS.he.korbanosListNote), 'HE korbanosListNote must not say שמונה');
   assert.ok(!/\bfourteen\b/i.test(UI_STRINGS.en.festivalsNote) && UI_STRINGS.en.festivalsNote.includes('{0}'), 'EN festivalsNote must use {0}');
   assert.ok(!/ארבעה עשר/.test(UI_STRINGS.he.festivalsNote) && UI_STRINGS.he.festivalsNote.includes('{0}'), 'HE festivalsNote must use {0}');
-  for (const [name, loc] of [['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+  for (const [name, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
     assert.ok(loc.messages.festivalsNote.includes('{0}'), `${name} festivalsNote must use {0}`);
   }
 
@@ -15070,7 +15155,7 @@ async function checkPass122SubmittedIssues(vite) {
   assert.ok(flySrc.includes("cameraMoveKeysBlocked(event)") && flySrc.includes("activeEl.closest('.hud-drawer')"),
     'CinematicFlythrough must use cameraMoveKeysBlocked and blur .hud-drawer focus on canvas pointerdown');
 
-  // Issue #11: mishkanCourtyardMasach control, 5-language parity, builder variants & WalkGround collision (48 cm & 57.6 cm)
+  // Issue #11: mishkanCourtyardMasach control, 6-language parity, builder variants & WalkGround collision (48 cm & 57.6 cm)
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const ctrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'mishkanCourtyardMasach');
   assert.ok(ctrl, 'SHITTAH_CONTROLS missing mishkanCourtyardMasach');
@@ -15079,6 +15164,7 @@ async function checkPass122SubmittedIssues(vite) {
   assertPureHebrewValue(ctrl.he, 'SHITTAH_CONTROLS.mishkanCourtyardMasach.he');
 
   for (const [locPath, expName] of [
+    ['/src/data/locales/yi.ts', 'LOCALE_YI'],
     ['/src/data/locales/fr.ts', 'LOCALE_FR'],
     ['/src/data/locales/ru.ts', 'LOCALE_RU'],
     ['/src/data/locales/es.ts', 'LOCALE_ES'],
@@ -15130,6 +15216,172 @@ async function checkPass122SubmittedIssues(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.25.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.25.0].title.he');
   console.log('  PASS  Pass #122: #10 cameraMoveKeysBlocked, #11 mishkanCourtyardMasach (48/57.6 cm), #12 full 4-Degel wilderness encampment & changelog 1.25.0');
+}
+
+async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
+  console.log('\nPass #123: Litvish/Chabad Yiddish (yi), In-App Highlight-to-Suggest & Mandatory First-Sign-In Password Change');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const i18nMod = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const svMod = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const shMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const erasMod = await vite.ssrLoadModule('/src/data/eras.ts');
+  const grandeurMod = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const eventsMod = await vite.ssrLoadModule('/src/data/events.ts');
+  const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const korbanosMod = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const valMod = await vite.ssrLoadModule('/src/review/validation.ts');
+  const inlineMod = await vite.ssrLoadModule('/src/ui/inlineReviewer.ts');
+  const workerMod = await vite.ssrLoadModule('/worker/index.ts');
+  const changelogMod = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  // 1. RTL helpers, browser detection & countedShittos
+  assert.equal(i18nMod.isRtlLang('yi'), true);
+  assert.equal(i18nMod.isRtlLang('he'), true);
+  assert.equal(i18nMod.isRtlLang('fr'), false);
+  assert.equal(i18nMod.baseLang('yi'), 'he');
+  assert.equal(i18nMod.isLang('yi'), true);
+  assert.equal(svMod.countedShittos('yi', 1), '1 שיטה');
+  assert.equal(svMod.countedShittos('yi', 3), '3 שיטות');
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['yi-US'] }, configurable: true });
+    assert.equal(i18nMod.detectBrowserLang(), 'yi');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['ji'] }, configurable: true });
+    assert.equal(i18nMod.detectBrowserLang(), 'yi');
+  } finally {
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
+  }
+
+  // 2. Full 11-section parity for LOCALE_YI (including MORE_WORDS), 0 Latin, reverent Divine names, placeholders & forbidden refs
+  const nonRevYiRe = /(?<![\u05d0-\u05ea])\u05d2\u05d0\u05b8?\u05d8\u05e1?(?![\u05d0-\u05ea])|\u05de\u05d9\u05d4\u05d5\u05d4|\u05d0\u05dc\u05d5\u05d4|\u05d0\u05dc\u05d4\u05d9\u05dd|\u05dc\u05d0\u05d3\u05e0\u05d9\u05e0\u05d5|\u05d0\u05dc\u05e7(?!\u05e0\u05d4)/;
+  const forbiddenRe = /sefaria|septuagint|10[\s-]+steps?[^.!?]{0,24}\bulam\b|mikdash\.farbreng\.org/i;
+  const checkYi = (label, value) => {
+    assert.ok(typeof value === 'string' && value.trim().length > 0, `LOCALE_YI empty: ${label}`);
+    assert.ok(!/[A-Za-z]/.test(value), `LOCALE_YI Latin char in ${label}: ${value}`);
+    assert.ok(!nonRevYiRe.test(value), `LOCALE_YI non-reverent Divine name in ${label}: ${value}`);
+    assert.ok(!forbiddenRe.test(value), `LOCALE_YI forbidden reference in ${label}`);
+  };
+  const ph = (s) => (String(s).match(/\{\d+\}/g) ?? []).sort().join(',');
+  for (const [k, enVal] of Object.entries(i18nMod.UI_STRINGS.en)) {
+    checkYi(`messages.${k}`, LOCALE_YI.messages[k]);
+    assert.equal(ph(LOCALE_YI.messages[k]), ph(enVal), `LOCALE_YI placeholder mismatch for ${k}`);
+  }
+  const svSrc = read('src/ui/sourcesView.ts');
+  const moreBlock = svSrc.match(/const MORE_WORDS[\s\S]*?\n\};/)[0];
+  for (const [, k, enVal] of moreBlock.matchAll(/^\s*([a-zA-Z0-9_]+):\s*\['([^']*)',/gm)) {
+    if (k in i18nMod.UI_STRINGS.en) continue;
+    checkYi(`messages.${k}`, LOCALE_YI.messages[k]);
+    assert.equal(ph(LOCALE_YI.messages[k]), ph(enVal), `LOCALE_YI MORE_WORDS placeholder mismatch for ${k}`);
+  }
+  for (const c of ['architecture', 'materials', 'vessels', 'garments', 'avodah', 'archaeology']) {
+    checkYi(`sourceCategories.${c}`, LOCALE_YI.sourceCategories[c]);
+  }
+  for (const e of erasMod.TEMPLE_ERAS) {
+    checkYi(`eras.${e.id}.name`, LOCALE_YI.eras[e.id]?.name);
+    checkYi(`eras.${e.id}.subtitle`, LOCALE_YI.eras[e.id]?.subtitle);
+  }
+  for (const z of shMod.SHITTAH_ZONES) {
+    checkYi(`shittahZones.${z.id}.title`, LOCALE_YI.shittahZones[z.id]?.title);
+    checkYi(`shittahZones.${z.id}.subtitle`, LOCALE_YI.shittahZones[z.id]?.subtitle);
+  }
+  assert.equal(shMod.SHITTAH_ZONES.length, 7);
+  for (const p of shMod.SHITTAH_PRESETS) {
+    checkYi(`shittahPresets.${p.id}.name`, LOCALE_YI.shittahPresets[p.id]?.name);
+    checkYi(`shittahPresets.${p.id}.summary`, LOCALE_YI.shittahPresets[p.id]?.summary);
+  }
+  assert.equal(shMod.SHITTAH_CONTROLS.length, 47);
+  for (const c of shMod.SHITTAH_CONTROLS) {
+    const loc = LOCALE_YI.shittahControls[c.key];
+    assert.ok(loc, `LOCALE_YI missing control ${c.key}`);
+    checkYi(`shittahControls.${c.key}.title`, loc.title);
+    assert.equal(loc.options.length, c.values.length, `LOCALE_YI option count mismatch for ${c.key}`);
+    loc.options.forEach((opt, i) => checkYi(`shittahControls.${c.key}.options[${i}]`, opt));
+  }
+  for (const s of grandeurMod.STORY_MENU) checkYi(`stories.${s.id}`, LOCALE_YI.stories[s.id]);
+  assert.equal(eventsMod.FESTIVAL_EVENTS.length, 28);
+  for (const e of eventsMod.FESTIVAL_EVENTS) checkYi(`festivals.${e.id}`, LOCALE_YI.festivals[e.id]);
+  for (const t of toursMod.GUIDED_TOURS) checkYi(`guidedTours.${t.id}`, LOCALE_YI.guidedTours[t.id]);
+  for (const p of grandeurMod.PLAYTHROUGH_MENU) {
+    checkYi(`playthroughs.${p.id}.title`, LOCALE_YI.playthroughs[p.id]?.title);
+    checkYi(`playthroughs.${p.id}.subtitle`, LOCALE_YI.playthroughs[p.id]?.subtitle);
+  }
+  for (const ks of korbanosMod.KORBANOS_SEQUENCE.stages) checkYi(`korbanos.${ks.id}`, LOCALE_YI.korbanos[ks.id]);
+
+  // 3. validation.ts checks for Yiddish
+  const codes = (input) => valMod.validateTranslationSuggestion(input).map((i) => i.code);
+  assert.ok(codes({ lang: 'yi', currentText: 'בית המקדש', suggestedText: 'בית המקדש 3D' }).includes('hebrew_contains_latin'));
+  assert.ok(codes({ lang: 'yi', currentText: 'ה׳', suggestedText: 'דער \u05d2\u05d0\u05b8\u05d8' }).includes('non_reverent_divine_name'));
+  assert.deepEqual(codes({ lang: 'yi', currentText: 'אלטער טעקסט', suggestedText: 'מען באַוועגט דאָס נייע {0}', englishText: 'New {0}' }), []);
+
+  // 4. Migration 0004 preserves existing rows with PRAGMA foreign_keys = ON and enables 'yi' + must_change_password
+  const { DatabaseSync } = await import('node:sqlite');
+  const m1 = read('migrations/0001_initial.sql');
+  const m2 = read('migrations/0002_password_auth.sql');
+  const m3 = read('migrations/0003_auth_security.sql');
+  const m4 = read('migrations/0004_yiddish_and_password_reset.sql');
+  const migDb = new DatabaseSync(':memory:');
+  try {
+    migDb.exec('PRAGMA foreign_keys = ON;');
+    migDb.exec(m1);
+    migDb.exec(m2);
+    migDb.exec(m3);
+    migDb.exec(`
+      INSERT INTO users (provider, provider_sub, email, display_name, role) VALUES ('password', 'u1', 'u1@example.org', 'U1', 'user');
+      INSERT INTO reviewer_languages (email, lang, assigned_by) VALUES ('u1@example.org', 'fr', 'admin');
+      INSERT INTO translation_batches (lang, summary, reviewer_user_id, reviewer_email) VALUES ('fr', 'Old batch', 1, 'u1@example.org');
+      INSERT INTO translation_items (batch_id, position, section, item_key, current_text, suggested_text) VALUES (1, 0, 'messages', 'close', 'Fermer', 'Clore');
+    `);
+    migDb.exec(m4);
+    assert.equal(migDb.prepare('SELECT COUNT(*) AS c FROM reviewer_languages').get().c, 1);
+    assert.equal(migDb.prepare('SELECT COUNT(*) AS c FROM translation_batches').get().c, 1);
+    assert.equal(migDb.prepare('SELECT COUNT(*) AS c FROM translation_items').get().c, 1);
+    assert.equal(migDb.prepare('SELECT must_change_password FROM users WHERE id = 1').get().must_change_password, 0);
+    migDb.exec("INSERT INTO reviewer_languages (email, lang, assigned_by) VALUES ('u1@example.org', 'yi', 'admin');");
+    migDb.exec("INSERT INTO translation_batches (lang, summary, reviewer_user_id, reviewer_email) VALUES ('yi', 'Yiddish batch', 1, 'u1@example.org');");
+    assert.equal(migDb.prepare("SELECT COUNT(*) AS c FROM translation_batches WHERE lang = 'yi'").get().c, 1);
+  } finally {
+    migDb.close();
+  }
+
+  // 5. inlineReviewer.ts pure matchHighlightedText & makeInAppKey
+  const sampleEntries = [
+    { id: 'messages:close', section: 'messages', key: 'close', label: 'close', values: { en: 'Close', he: 'סגירה', yi: 'פאַרמאַכן', fr: 'Fermer', ru: 'Закрыть', es: 'Cerrar' }, placeholders: [] },
+    { id: 'messages:walkthroughStep', section: 'messages', key: 'walkthroughStep', label: 'walkthroughStep', values: { en: 'Step {0} of {1}', he: 'שלב {0} מתוך {1}', yi: 'שטאַפּל {0} פון {1}', fr: 'Étape {0} sur {1}', ru: 'Шаг {0} из {1}', es: 'Paso {0} de {1}' }, placeholders: ['{0}', '{1}'] },
+    { id: 'shittahControls:menorahBranches.title', section: 'shittahControls', key: 'menorahBranches.title', label: 'menorahBranches', values: { en: 'Menorah branches', he: 'קני המנורה', yi: 'קני המנורה', fr: 'Branches', ru: 'Ветви', es: 'Brazos' }, placeholders: [] },
+    { id: 'messages:menorahNote', section: 'messages', key: 'menorahNote', label: 'menorahNote', values: { en: 'Menorah branches detail', he: 'קני המנורה פירוט', yi: 'קני המנורה פּרטים', fr: 'Detail', ru: 'Деталь', es: 'Detalle' }, placeholders: [] },
+  ];
+  assert.equal(inlineMod.matchHighlightedText(sampleEntries, 'yi', 'פאַרמאַכן')[0]?.entry.id, 'messages:close');
+  assert.equal(inlineMod.matchHighlightedText(sampleEntries, 'yi', 'פאַרמאַכן')[0]?.matchKind, 'exact');
+  assert.equal(inlineMod.matchHighlightedText(sampleEntries, 'yi', 'שטאַפּל 2 פון 4')[0]?.entry.id, 'messages:walkthroughStep');
+  assert.equal(inlineMod.matchHighlightedText(sampleEntries, 'yi', 'שטאַפּל 2 פון 4')[0]?.matchKind, 'template');
+  assert.equal(inlineMod.matchHighlightedText(sampleEntries, 'en', 'Menorah branches', { shittahKey: 'menorahBranches' })[0]?.entry.id, 'shittahControls:menorahBranches.title');
+  assert.equal(inlineMod.matchHighlightedText(sampleEntries, 'yi', 'פּרטים')[0]?.entry.id, 'messages:menorahNote');
+  assert.match(inlineMod.makeInAppKey('Some dynamic text'), /^highlight\.[0-9a-f]{8}$/);
+
+  // 6. Worker accepts lang='yi' and sections 'inApp'/'playthroughs'/'korbanos', gate has #force-pw-form
+  const parsedSub = workerMod.parseReviewSubmission({
+    lang: 'yi',
+    summary: 'In-app test',
+    items: [
+      { section: 'inApp', key: inlineMod.makeInAppKey('Test snippet'), currentText: 'אלט', suggestedText: 'ניי', englishText: '', note: '[era=bayis_shlishi, lang=yi]' },
+      { section: 'playthroughs', key: 'oleh_regel_pesach.title', currentText: 'עולה רגל', suggestedText: 'עולה רגל ערב פסח', englishText: 'Oleh Regel', note: '' },
+      { section: 'korbanos', key: 'korban_asham', currentText: 'אשם', suggestedText: 'אשם קרבן', englishText: 'Asham', note: '' },
+    ],
+  });
+  assert.equal(parsedSub.lang, 'yi');
+  assert.equal(parsedSub.items.length, 3);
+  assert.ok(read('worker/index.ts').includes('id="force-pw-form"'), 'worker/index.ts sign-in gate missing #force-pw-form');
+
+  // 7. Changelog 1.26.0 & sw.js >= mikdash-v56
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 56, `public/sw.js CACHE_NAME must be >= mikdash-v56 (got ${swVer})`);
+  const cl = changelogMod.CHANGELOG_ENTRIES.find((e) => e.version === '1.26.0');
+  assert.ok(cl, 'changelog.ts missing 1.26.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.26.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.26.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.26.0].title.he');
+  console.log('  PASS  Pass #123: Litvish/Chabad Yiddish (yi), migration 0004, inline highlight matcher, force-pw gate, sw mikdash-v' + swVer + ' & changelog 1.26.0');
 }
 
 main().catch((err) => {

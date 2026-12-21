@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       lang:
-        description: 'Target language code (en, he, fr, ru, es)'
+        description: 'Target language code (en, he, yi, fr, ru, es)'
         required: true
         type: string
       approved_json_b64:
@@ -43,7 +43,7 @@ jobs:
             const lang = process.env.LANG_CODE ?? '';
             const b64 = process.env.APPROVED_JSON_B64 ?? '';
             if (!/^\d+$/.test(batchId)) throw new Error('Invalid batch_id');
-            if (!['en', 'he', 'fr', 'ru', 'es'].includes(lang)) throw new Error('Invalid lang');
+            if (!['en', 'he', 'yi', 'fr', 'ru', 'es'].includes(lang)) throw new Error('Invalid lang');
             const parsed = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
             if (!Array.isArray(parsed.items) || parsed.items.length === 0) throw new Error('Empty items');
             const payload = {
@@ -78,7 +78,7 @@ jobs:
             exit 0
           fi
           if ! [[ "$BATCH_ID" =~ ^[0-9]+$ ]]; then exit 1; fi
-          if ! [[ "$LANG_CODE" =~ ^(en|he|fr|ru|es)$ ]]; then exit 1; fi
+          if ! [[ "$LANG_CODE" =~ ^(en|he|yi|fr|ru|es)$ ]]; then exit 1; fi
           BRANCH="translations/batch-${BATCH_ID}-${LANG_CODE}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

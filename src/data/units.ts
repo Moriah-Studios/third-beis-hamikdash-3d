@@ -60,6 +60,7 @@ const DISPLAY_LABELS = {
 const numberFormat: Record<Lang, Intl.NumberFormat> = {
   en: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }),
   he: new Intl.NumberFormat('he', { maximumFractionDigits: 2 }),
+  yi: new Intl.NumberFormat('yi', { maximumFractionDigits: 2 }),
   fr: new Intl.NumberFormat('fr', { maximumFractionDigits: 2 }),
   ru: new Intl.NumberFormat('ru', { maximumFractionDigits: 2 }),
   es: new Intl.NumberFormat('es', { maximumFractionDigits: 2 }),

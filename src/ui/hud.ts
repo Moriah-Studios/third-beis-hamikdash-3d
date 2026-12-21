@@ -36,6 +36,7 @@ import {
   baseLang,
   ensureHebrewSources,
   isLang,
+  isRtlLang,
   localizeEraName,
   localizeFestivalTitle,
   localizeKorbanStageTitle,
@@ -355,7 +356,7 @@ function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'
     return { title: text.title, hebrew: he.title, dimension: text.dimension, caption: text.subtitle, source: text.citation };
   }
   const he = CHAPTER_HE[chapter.id]!;
-  return lang === 'he'
+  return baseLang(lang) === 'he'
     ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle ?? '', source: he.citation }
     : { title: chapter.title, hebrew: chapter.hebrew, dimension: DIMENSIONS[chapter.id] ?? '', caption: chapter.caption, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
 }
@@ -370,7 +371,7 @@ function template(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
   const envKind = isStagingEnv ? 'staging' : 'beta';
   const translated = (key: string, en: string, he: string): string =>
-    UI_STRINGS[baseLang(lang)][key] ? w(key) : escapeHtml(lang === 'he' ? he : en);
+    UI_STRINGS[baseLang(lang)][key] ? w(key) : escapeHtml(baseLang(lang) === 'he' ? he : en);
   const group = (key: string, en: string, he: string): string =>
     `<div class="hud-extras-group-label" role="heading" aria-level="2">${translated(key, en, he)}</div>`;
   const envLabel = isStagingEnv ? 'stagingBadge' : 'betaBadge';
@@ -393,7 +394,7 @@ function template(lang: Lang): string {
 
 <header class="hud-top hud-panel">
   <div class="hud-brand">
-    <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'}">
+    <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${lang === 'yi' ? 'בייטן תקופה / בית המקדש' : lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'}">
       <span class="hud-brand-row">
         <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
         <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
@@ -401,7 +402,7 @@ function template(lang: Lang): string {
       </span>
       ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
     </button>
-    <div class="hud-era-menu" data-ref="eraMenu" role="menu" aria-label="${lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'}" hidden>
+    <div class="hud-era-menu" data-ref="eraMenu" role="menu" aria-label="${lang === 'yi' ? 'קלייבט אַ תקופה אָדער בית המקדש' : lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'}" hidden>
       ${TEMPLE_ERAS.map((e) => {
         const heName = e.id === 'bayis_shlishi' ? t(lang, 'brandHebrew') : e.he.name;
         const enName = e.id === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, e).split(' (')[0]!;
@@ -416,7 +417,7 @@ function template(lang: Lang): string {
     </div>
   </div>
   <span class="hud-scale"><span data-ref="unit">${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
-  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${lang === 'he' ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
+  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${isRtlLang(lang) ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
   <div class="hud-menu" data-ref="menu" id="hud-menu">
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
@@ -436,7 +437,7 @@ function template(lang: Lang): string {
         <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
         <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[baseLang(lang)].label)}"></button>`).join('')}</span>
       </span>
-      <span class="hud-time-label" data-ref="timeLabel" dir="${lang === 'he' ? 'rtl' : 'ltr'}"></span>
+      <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
       <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
     </div>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
@@ -485,7 +486,7 @@ function template(lang: Lang): string {
   </div>
   <div class="hud-lang" role="group" aria-label="${w('langLabel')}">
     <select class="hud-select hud-lang-select" data-ref="langSelect" aria-label="${w('langLabel')}" title="${w('langLabel')}">
-      ${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${escapeHtml(code === 'he' ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`)}</option>`).join('')}
+      ${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${escapeHtml(LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`)}</option>`).join('')}
     </select>
   </div>
   </div>
@@ -560,7 +561,7 @@ function template(lang: Lang): string {
 
 <div class="hud-pad" data-ref="pad" role="application" aria-label="${w('movePad')}"><i data-ref="padKnob"></i></div>
 <button type="button" class="hud-walk-exit" data-ref="walkExit" hidden>${ICONS.exitWalk}<span>${w('exitWalk')}</span></button>
-<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'}"><span data-ref="todayPillLabel">${lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'}</span>${ICONS.close}</button>
+<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${lang === 'yi' ? 'אַרויסגיין פון היינטיגער שיכט' : lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'}"><span data-ref="todayPillLabel">${lang === 'yi' ? 'היינטיגע שיכט · אַרויס' : lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'}</span>${ICONS.close}</button>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-now-playing" data-ref="nowPlaying" role="status" aria-live="polite" hidden>
@@ -599,9 +600,9 @@ function template(lang: Lang): string {
       <article class="hud-parsha-card" data-ref="parshaCard" hidden>
         <div class="hud-parsha-head">
           <p class="hud-parsha-eyebrow" data-ref="parshaEyebrow"></p>
-          <div class="hud-parsha-loc" role="group" aria-label="${escapeHtml(lang === 'he' ? 'לוח הקריאה' : 'Reading schedule')}">
-            <button type="button" data-ref="parshaDiaspora" aria-pressed="true">${lang === 'he' ? 'חו״ל' : 'Diaspora'}</button>
-            <button type="button" data-ref="parshaIsrael" aria-pressed="false">${lang === 'he' ? 'ארץ ישראל' : 'Israel'}</button>
+          <div class="hud-parsha-loc" role="group" aria-label="${escapeHtml(isRtlLang(lang) ? 'לוח הקריאה' : 'Reading schedule')}">
+            <button type="button" data-ref="parshaDiaspora" aria-pressed="true">${isRtlLang(lang) ? 'חו״ל' : 'Diaspora'}</button>
+            <button type="button" data-ref="parshaIsrael" aria-pressed="false">${isRtlLang(lang) ? 'ארץ ישראל' : 'Israel'}</button>
           </div>
         </div>
         <h4 class="hud-parsha-title" data-ref="parshaTitle"></h4>
@@ -949,7 +950,7 @@ abstract class HudWindow {
   private render(): void {
     const { lang } = this;
     this.element.lang = lang;
-    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
+    this.element.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
     this.element.innerHTML = this.markup((key) => escapeHtml(t(lang, key)));
     this.element.querySelector<HTMLElement>('.apps-dialog')?.focus({ preventScroll: true });
   }
@@ -1078,7 +1079,7 @@ class ShortcutsModal extends HudWindow {
   protected markup(w: (key: string) => string): string {
     const keycap = (label: string, ltr = true): string => `<kbd dir="${ltr ? 'ltr' : 'rtl'}">${label}</kbd>`;
     const row = (keys: string, labelKey: string): string => `<div class="sc-row"><dt dir="ltr">${keys}</dt><dd>${w(labelKey)}</dd></div>`;
-    const isHe = this.lang === 'he';
+    const isHe = baseLang(this.lang) === 'he';
     return `
 <section class="apps-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" aria-describedby="shortcuts-lede" tabindex="-1">
   <header class="apps-head">
@@ -1552,7 +1553,7 @@ export class TempleHUD {
     tip.hidden = !entry || this.currentMode !== 'full';
     if (tip.hidden) return;
     this.write('tipHebrew', entry!.titleHe);
-    this.write('tipTitle', this.lang !== 'he' ? entry!.titleEn : '');
+    this.write('tipTitle', !isRtlLang(this.lang) ? entry!.titleEn : '');
     const { offsetWidth: w, offsetHeight: h } = tip;
     const left = x + 18 + w > window.innerWidth - 8 ? x - 14 - w : x + 18;
     const top = y + 20 + h > window.innerHeight - 8 ? y - 12 - h : y + 20;
@@ -1602,15 +1603,19 @@ export class TempleHUD {
         const isOnly = state.today === 'present_only';
         this.write(
           'todayPillLabel',
-          lang === 'he'
-            ? (isOnly ? 'המקום בימינו · יציאה' : 'שכבת ימינו · יציאה')
-            : (isOnly ? 'Present-Day Site · Exit' : 'Present-Day Overlay · Exit'),
+          lang === 'yi'
+            ? (isOnly ? 'היינטיגער אָרט · אַרויס' : 'היינטיגע שיכט · אַרויס')
+            : lang === 'he'
+              ? (isOnly ? 'המקום בימינו · יציאה' : 'שכבת ימינו · יציאה')
+              : (isOnly ? 'Present-Day Site · Exit' : 'Present-Day Overlay · Exit'),
         );
         todayPill.setAttribute(
           'aria-label',
-          lang === 'he'
-            ? (isOnly ? 'יציאה מתצוגת ימינו' : 'יציאה משכבת ימינו')
-            : (isOnly ? 'Exit present-day site' : 'Exit present-day overlay'),
+          lang === 'yi'
+            ? (isOnly ? 'אַרויסגיין פון היינטיגער אַנזיכט' : 'אַרויסגיין פון היינטיגער שיכט')
+            : lang === 'he'
+              ? (isOnly ? 'יציאה מתצוגת ימינו' : 'יציאה משכבת ימינו')
+              : (isOnly ? 'Exit present-day site' : 'Exit present-day overlay'),
         );
       }
       this.ref('opacityRow').hidden = state.today !== 'overlay';
@@ -1834,7 +1839,7 @@ export class TempleHUD {
     this.stageNarrator?.stop();
     this.stageVoiceOn = false;
     this.element.lang = this.lang;
-    this.element.dir = this.lang === 'he' ? 'rtl' : 'ltr';
+    this.element.dir = isRtlLang(this.lang) ? 'rtl' : 'ltr';
     this.element.innerHTML = template(this.lang);
     this.refs.clear();
     this.written.clear();
@@ -1958,7 +1963,7 @@ export class TempleHUD {
     const third = era === 'bayis_shlishi';
     this.write('brandHebrew', presentOnly ? t('he', 'presentOnlyTitle') : third ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name);
     // The bar is one row, so a long name goes without its second part in brackets. The eras tab has it in full.
-    if (lang !== 'he') this.write('brandTitle', presentOnly ? t('en', 'presentOnlyTitle') : third ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]).split(' (')[0]!);
+    if (lang !== 'he') this.write('brandTitle', presentOnly ? t(lang, 'presentOnlyTitle') : third ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]).split(' (')[0]!);
     const envBadge = this.ref('envBadge');
     envBadge.dataset.env = isStagingEnv ? 'staging' : 'beta';
     envBadge.textContent = t(lang, isStagingEnv ? 'stagingBadge' : 'betaBadge');
@@ -2502,13 +2507,13 @@ export class TempleHUD {
       const poi = POI_LIST.find((p) => p.id === place);
       if (!poi) return;
       const he = POI_HE[poi.id]!;
-      content = lang === 'he'
+      content = isRtlLang(lang)
         ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
         : { title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source };
     } else if (place) content = place.content(lang);
     else return;
     this.write('cardHebrew', content.hebrew);
-    this.write('cardTitle', lang === 'he' ? '' : content.title);
+    this.write('cardTitle', isRtlLang(lang) ? '' : content.title);
     this.write('cardDim', formatHalachicMetric(content.dimension, this.actions.state.shittah.amahStandard));
     this.write('cardCaption', content.caption);
     this.write('cardSource', content.source);
@@ -3594,13 +3599,15 @@ export class TempleHUD {
       const eraName = lang === 'he'
         ? (era === 'bayis_shlishi' ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name)
         : (era === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]).split(' (')[0]!);
-      const filmSuffix = lang === 'he' ? `סרט ${eraName}` : `${eraName} Film`;
+      const filmSuffix = lang === 'yi' ? `פילם: ${eraName}` : lang === 'he' ? `סרט ${eraName}` : `${eraName} Film`;
       const chapterTitle = 'en' in chapter ? chapterWords(chapter, lang).title : t(lang, chapter.id);
       title = chapterTitle ? `${filmSuffix} · ${chapterTitle}` : filmSuffix;
     }
-    const label = lang === 'he'
-      ? (isPlaying ? 'מנגן כעת' : 'מושהה')
-      : (isPlaying ? 'Now Playing' : 'Paused');
+    const label = lang === 'yi'
+      ? (isPlaying ? 'שפּילט יעצט' : 'אָפּגעשטעלט')
+      : lang === 'he'
+        ? (isPlaying ? 'מנגן כעת' : 'מושהה')
+        : (isPlaying ? 'Now Playing' : 'Paused');
     const key = `${active ? 1 : 0}|${isPlaying ? 1 : 0}|${label}|${title}`;
     if (!this.changed('nowPlaying', key)) return;
     const row = this.ref('nowPlaying');
@@ -3624,7 +3631,7 @@ export class TempleHUD {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (document.body.classList.contains('has-search')) return;
+    if (document.body.classList.contains('has-search') || document.body.classList.contains('has-inline-review')) return;
     const searchKey = (event.ctrlKey || event.metaKey) && (event.code === 'KeyK' || event.key.toLowerCase() === 'k');
     // On a Hebrew keyboard Q also writes a slash, but it doubles as the movement key.
     const slash = (!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ');
@@ -3713,7 +3720,7 @@ export class TempleHUD {
       if (film.walking) return;
       event.preventDefault();
       // The film and the stages run in the direction of writing.
-      const on = (event.code === 'ArrowRight') === (this.lang !== 'he') ? 1 : -1;
+      const on = (event.code === 'ArrowRight') === (!isRtlLang(this.lang)) ? 1 : -1;
       if (sequence) this.goToStage(on);
       else film.seek(film.time + on * 5);
     } else {

@@ -344,7 +344,7 @@ export function createGuidedTourController(
     if (disposed) return;
     const eff = baseLang(lang);
     const t = LABELS[eff];
-    const dir = lang === 'he' ? 'rtl' : 'ltr';
+    const dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     for (const root of [bar, picker]) {
       root.lang = lang;
       root.dir = dir;
@@ -366,7 +366,7 @@ export function createGuidedTourController(
     bar.classList.toggle('is-subtitle', subtitleMode && !compact);
     const hideCaptions = !showCaptions && readAloud && narrator.canSpeak(lang);
     bar.classList.toggle('is-captions-off', hideCaptions);
-    setText(ui('toggle'), compact ? (lang === 'he' ? 'קרא' : 'Read') : (subtitleMode ? t.details : t.subtitles));
+    setText(ui('toggle'), compact ? (baseLang(lang) === 'he' ? 'קרא' : 'Read') : (subtitleMode ? t.details : t.subtitles));
     ui('toggle').setAttribute('aria-expanded', String(!compact && !subtitleMode));
     const exitButton = ui('exit');
     const exitMode = compact ? 'icon' : 'text';

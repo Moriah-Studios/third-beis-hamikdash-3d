@@ -12,8 +12,8 @@ export const REVIEW_WORDS = {
   pageTitle: ['Language Review Workbench', 'סדנת סקירת תרגומים'],
   kicker: ['Third Beis HaMikdash', 'בית המקדש השלישי'],
   subtitle: [
-    'Review translations across all five languages and suggest improvements.',
-    'עיינו בתרגומים בחמש השפות והציעו שיפורים ודיוקים.',
+    'Review translations across all six languages and suggest improvements.',
+    'עיינו בתרגומים בשש השפות והציעו שיפורים ודיוקים.',
   ],
   backToApp: ['Back to 3D Temple', 'חזרה למקדש בתלת־ממד'],
   uiLangLabel: ['Interface language', 'שפת הממשק'],
@@ -30,6 +30,16 @@ export const REVIEW_WORDS = {
   updatingPassword: ['Updating…', 'מעדכן…'],
   passwordUpdated: ['Password updated. Other devices have been signed out.', 'הסיסמה עודכנה. מכשירים אחרים נותקו.'],
   passwordMismatch: ['New passwords do not match.', 'הסיסמאות החדשות אינן תואמות.'],
+  passwordUnchanged: ['New password must be different from your current password.', 'הסיסמה החדשה חייבת להיות שונה מהסיסמה הנוכחית.'],
+  mustChangePasswordTitle: ['Change your password to continue', 'יש להחליף סיסמה כדי להמשיך'],
+  mustChangePasswordBody: [
+    'You signed in with a temporary password. Choose a new password below before reviewing or submitting translations.',
+    'התחברתם באמצעות סיסמה זמנית. יש לבחור סיסמה חדשה לפני סקירת תרגומים או שליחת הצעות.',
+  ],
+  reviewerPasswordFirstSignInHint: [
+    'Reviewers given a password here will be required to change it on their first sign-in.',
+    'סוקרים שתינתן להם סיסמה כאן יחויבו להחליף אותה בכניסתם הראשונה.',
+  ],
   passwordTooWeak: ['Choose a stronger password that is not common or based on your email.', 'בחרו סיסמה חזקה יותר שאינה נפוצה ואינה מבוססת על כתובת הדוא״ל שלכם.'],
   passwordChangeFailed: ['Could not update password. Check your current password and try again.', 'לא ניתן לעדכן את הסיסמה. בדקו את הסיסמה הנוכחית ונסו שוב.'],
   cancel: ['Cancel', 'ביטול'],
@@ -191,7 +201,7 @@ export const REVIEW_WORDS = {
   errTooLong: ['Suggested translation must be 4,000 characters or fewer.', 'אורך התרגום המוצע מוגבל ל־4,000 תווים.'],
   errUnchanged: ['Suggested translation matches the current text.', 'התרגום המוצע זהה לטקסט הנוכחי.'],
   errPlaceholder: ['Keep the exact numeric placeholders ({0}). Got ({1}).', 'יש לשמור על סימני המיקום המדויקים ({0}). נמצאו ({1}).'],
-  errHebrewLatin: ['Hebrew translations must not contain Latin letters.', 'תרגום לעברית חייב להיות בעברית טהורה ללא אותיות לטיניות.'],
+  errHebrewLatin: ['Hebrew and Yiddish translations must not contain Latin letters.', 'תרגום לעברית או לאידיש חייב להיות ללא אותיות לטיניות.'],
   errReverence: ['Use the reverent Divine name form required for this language.', 'יש להשתמש בצורת הכבוד של שם ה׳ המקובלת בשפה זו.'],
   errForbidden: ['Contains a disallowed reference. Cite primary Torah sources only.', 'מכיל אזכור שאינו מאושר. יש לציין מקורות תורניים ראשוניים בלבד.'],
   // Section labels
@@ -204,9 +214,12 @@ export const REVIEW_WORDS = {
   sec_stories: ['3D Stories', 'סיפורים בתלת־ממד'],
   sec_festivals: ['Festivals & Ceremonies', 'מועדים ומעמדות'],
   sec_guidedTours: ['Guided Tours', 'סיורים מודרכים'],
+  sec_playthroughs: ['Interactive Playthroughs', 'מסלולי חוויה'],
+  sec_korbanos: ['Order of Offerings', 'סדר הקרבנות'],
   sec_pois: ['Landmarks', 'נקודות עניין'],
   sec_chapters: ['Film Chapters', 'פרקי הסרט'],
   sec_sources: ['Torah Sources', 'מקורות התורה'],
+  sec_inApp: ['In-App Highlighted Text', 'טקסט מסומן ביישום'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type ReviewWordKey = keyof typeof REVIEW_WORDS;

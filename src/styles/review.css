@@ -43,7 +43,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-html[lang='he'] body {
+html[lang='he'] body, html[lang='yi'] body {
   font-family: var(--rv-font-he);
   font-size: 1.04rem;
 }
@@ -93,7 +93,7 @@ html[lang='he'] body {
   color: var(--rv-gold);
 }
 
-html[lang='he'] .rv-kicker {
+html[lang='he'] .rv-kicker, html[lang='yi'] .rv-kicker {
   letter-spacing: 0;
   text-transform: none;
   font-size: 0.92rem;
@@ -108,7 +108,7 @@ html[lang='he'] .rv-kicker {
   color: var(--rv-ink);
 }
 
-html[lang='he'] .rv-title {
+html[lang='he'] .rv-title, html[lang='yi'] .rv-title {
   font-family: var(--rv-font-he);
   font-size: clamp(1.55rem, 3vw, 2.15rem);
 }

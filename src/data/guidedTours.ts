@@ -1106,12 +1106,12 @@ export function formatGuidedTourText(
   const mStr = Number.isInteger(mizbeachM) ? String(mizbeachM) : mizbeachM.toFixed(1);
   return text
     .replace(
-      lang === 'he' ? 'כארבעים ושמונה סנטימטרים' : 'about forty-eight centimetres',
-      lang === 'he' ? `כ־${cmStr} סנטימטרים` : `about ${cmStr} centimetres`,
+      baseLang(lang) === 'he' ? 'כארבעים ושמונה סנטימטרים' : 'about forty-eight centimetres',
+      baseLang(lang) === 'he' ? `כ־${cmStr} סנטימטרים` : `about ${cmStr} centimetres`,
     )
     .replace(
-      lang === 'he' ? 'יותר מחמישה עשר מטרים לכל צד' : 'more than fifteen metres',
-      lang === 'he' ? `יותר מ־${mStr} מטרים לכל צד` : `more than ${mStr} metres`,
+      baseLang(lang) === 'he' ? 'יותר מחמישה עשר מטרים לכל צד' : 'more than fifteen metres',
+      baseLang(lang) === 'he' ? `יותר מ־${mStr} מטרים לכל צד` : `more than ${mStr} metres`,
     );
 }
 

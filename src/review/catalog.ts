@@ -31,6 +31,8 @@ export const SECTION_ORDER: readonly ReviewSection[] = [
   'stories',
   'festivals',
   'guidedTours',
+  'playthroughs',
+  'korbanos',
   'pois',
   'chapters',
   'sources',
@@ -49,6 +51,8 @@ interface GenericLocalePack {
   readonly stories?: Readonly<Record<string, string>>;
   readonly festivals?: Readonly<Record<string, string>>;
   readonly guidedTours?: Readonly<Record<string, string>>;
+  readonly playthroughs?: Readonly<Record<string, { readonly title?: string; readonly subtitle?: string }>>;
+  readonly korbanos?: Readonly<Record<string, string>>;
 }
 
 function makeEntry(
@@ -91,21 +95,28 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
   if (corePromise) return corePromise;
   corePromise = (async () => {
     const [
+      yiMod,
       frMod,
       ruMod,
       esMod,
       storiesMod,
       eventsMod,
       toursMod,
+      grandeurMod,
+      korbanosMod,
     ] = await Promise.all([
+      import('../data/locales/yi'),
       import('../data/locales/fr'),
       import('../data/locales/ru'),
       import('../data/locales/es'),
       import('../data/stories'),
       import('../data/events'),
       import('../data/guidedTours'),
+      import('../data/grandeur'),
+      import('../data/korbanos'),
     ]);
 
+    const yi = yiMod.LOCALE_YI as GenericLocalePack;
     const fr = frMod.LOCALE_FR as GenericLocalePack;
     const ru = ruMod.LOCALE_RU as GenericLocalePack;
     const es = esMod.LOCALE_ES as GenericLocalePack;
@@ -117,6 +128,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('messages', key, key, {
         en: UI_STRINGS.en[key] ?? '',
         he: UI_STRINGS.he[key] ?? '',
+        yi: yi.messages?.[key] ?? '',
         fr: fr.messages?.[key] ?? '',
         ru: ru.messages?.[key] ?? '',
         es: es.messages?.[key] ?? '',
@@ -129,6 +141,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('sourceCategories', cat, cat, {
         en: UI_STRINGS.en[cat] ?? cat,
         he: SOURCE_CATEGORY_HE[cat] ?? '',
+        yi: yi.sourceCategories?.[cat] ?? '',
         fr: fr.sourceCategories?.[cat] ?? '',
         ru: ru.sourceCategories?.[cat] ?? '',
         es: es.sourceCategories?.[cat] ?? '',
@@ -140,6 +153,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('eras', `${era.id}.name`, `${era.en.name} · Name`, {
         en: era.en.name,
         he: era.he.name,
+        yi: yi.eras?.[era.id]?.name ?? '',
         fr: fr.eras?.[era.id]?.name ?? '',
         ru: ru.eras?.[era.id]?.name ?? '',
         es: es.eras?.[era.id]?.name ?? '',
@@ -148,6 +162,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('eras', `${era.id}.subtitle`, `${era.en.name} · Subtitle`, {
         en: era.en.subtitle,
         he: era.he.subtitle,
+        yi: yi.eras?.[era.id]?.subtitle ?? '',
         fr: fr.eras?.[era.id]?.subtitle ?? '',
         ru: ru.eras?.[era.id]?.subtitle ?? '',
         es: es.eras?.[era.id]?.subtitle ?? '',
@@ -159,6 +174,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('shittahZones', `${zone.id}.title`, `${zone.en.title} · Title`, {
         en: zone.en.title,
         he: zone.he.title,
+        yi: yi.shittahZones?.[zone.id]?.title ?? '',
         fr: fr.shittahZones?.[zone.id]?.title ?? '',
         ru: ru.shittahZones?.[zone.id]?.title ?? '',
         es: es.shittahZones?.[zone.id]?.title ?? '',
@@ -167,6 +183,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('shittahZones', `${zone.id}.subtitle`, `${zone.en.title} · Subtitle`, {
         en: zone.en.subtitle,
         he: zone.he.subtitle,
+        yi: yi.shittahZones?.[zone.id]?.subtitle ?? '',
         fr: fr.shittahZones?.[zone.id]?.subtitle ?? '',
         ru: ru.shittahZones?.[zone.id]?.subtitle ?? '',
         es: es.shittahZones?.[zone.id]?.subtitle ?? '',
@@ -178,6 +195,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('shittahPresets', `${preset.id}.name`, `${preset.en.name} · Name`, {
         en: preset.en.name,
         he: preset.he.name,
+        yi: yi.shittahPresets?.[preset.id]?.name ?? '',
         fr: fr.shittahPresets?.[preset.id]?.name ?? '',
         ru: ru.shittahPresets?.[preset.id]?.name ?? '',
         es: es.shittahPresets?.[preset.id]?.name ?? '',
@@ -186,17 +204,19 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('shittahPresets', `${preset.id}.summary`, `${preset.en.name} · Summary`, {
         en: preset.en.summary,
         he: preset.he.summary,
+        yi: yi.shittahPresets?.[preset.id]?.summary ?? '',
         fr: fr.shittahPresets?.[preset.id]?.summary ?? '',
         ru: ru.shittahPresets?.[preset.id]?.summary ?? '',
         es: es.shittahPresets?.[preset.id]?.summary ?? '',
       }, 'tab=shittos'));
     }
 
-    // 6. Shittah controls & options (normalizing FR array and RU/ES keyed-object options)
+    // 6. Shittah controls & options (normalizing FR/YI arrays and RU/ES keyed-object options)
     for (const control of SHITTAH_CONTROLS) {
       entries.push(makeEntry('shittahControls', `${control.key}.title`, `${control.en.title} · Title`, {
         en: control.en.title,
         he: control.he.title,
+        yi: yi.shittahControls?.[control.key]?.title ?? '',
         fr: fr.shittahControls?.[control.key]?.title ?? '',
         ru: ru.shittahControls?.[control.key]?.title ?? '',
         es: es.shittahControls?.[control.key]?.title ?? '',
@@ -218,6 +238,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
           {
             en: opt.label,
             he: heOpts[idx]?.label ?? '',
+            yi: readShittahOption(yi, control.key, valueKey, idx),
             fr: readShittahOption(fr, control.key, valueKey, idx),
             ru: readShittahOption(ru, control.key, valueKey, idx),
             es: readShittahOption(es, control.key, valueKey, idx),
@@ -232,6 +253,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('stories', id, story.title.en, {
         en: story.title.en,
         he: story.title.he,
+        yi: yi.stories?.[id] ?? '',
         fr: fr.stories?.[id] ?? '',
         ru: ru.stories?.[id] ?? '',
         es: es.stories?.[id] ?? '',
@@ -243,6 +265,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('festivals', ev.id, ev.en.title, {
         en: ev.en.title,
         he: ev.he.title,
+        yi: yi.festivals?.[ev.id] ?? '',
         fr: fr.festivals?.[ev.id] ?? '',
         ru: ru.festivals?.[ev.id] ?? '',
         es: es.festivals?.[ev.id] ?? '',
@@ -254,18 +277,52 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('guidedTours', tour.id, tour.title.en, {
         en: tour.title.en,
         he: tour.title.he,
+        yi: yi.guidedTours?.[tour.id] ?? '',
         fr: fr.guidedTours?.[tour.id] ?? '',
         ru: ru.guidedTours?.[tour.id] ?? '',
         es: es.guidedTours?.[tour.id] ?? '',
       }));
     }
 
-    // 10. Landmarks (POIs)
+    // 10. Interactive playthroughs
+    for (const pt of grandeurMod.PLAYTHROUGH_MENU) {
+      entries.push(makeEntry('playthroughs', `${pt.id}.title`, `${pt.en.title} · Title`, {
+        en: pt.en.title,
+        he: pt.he.title,
+        yi: yi.playthroughs?.[pt.id]?.title ?? '',
+        fr: fr.playthroughs?.[pt.id]?.title ?? '',
+        ru: ru.playthroughs?.[pt.id]?.title ?? '',
+        es: es.playthroughs?.[pt.id]?.title ?? '',
+      }));
+      entries.push(makeEntry('playthroughs', `${pt.id}.subtitle`, `${pt.en.title} · Subtitle`, {
+        en: pt.en.subtitle,
+        he: pt.he.subtitle,
+        yi: yi.playthroughs?.[pt.id]?.subtitle ?? '',
+        fr: fr.playthroughs?.[pt.id]?.subtitle ?? '',
+        ru: ru.playthroughs?.[pt.id]?.subtitle ?? '',
+        es: es.playthroughs?.[pt.id]?.subtitle ?? '',
+      }));
+    }
+
+    // 11. Korbanos stages
+    for (const ks of korbanosMod.KORBANOS_SEQUENCE.stages) {
+      entries.push(makeEntry('korbanos', ks.id, ks.en.title, {
+        en: ks.en.title,
+        he: ks.he.title,
+        yi: yi.korbanos?.[ks.id] ?? '',
+        fr: fr.korbanos?.[ks.id] ?? '',
+        ru: ru.korbanos?.[ks.id] ?? '',
+        es: es.korbanos?.[ks.id] ?? '',
+      }));
+    }
+
+    // 12. Landmarks (POIs)
     for (const poi of POI_LIST) {
       const hePoi = POI_HE[poi.id];
       entries.push(makeEntry('pois', `${poi.id}.title`, `${poi.title} · Title`, {
         en: poi.title,
         he: hePoi?.title ?? poi.hebrew,
+        yi: '',
         fr: '',
         ru: '',
         es: '',
@@ -273,18 +330,20 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('pois', `${poi.id}.caption`, `${poi.title} · Caption`, {
         en: poi.caption,
         he: hePoi?.subtitle ?? '',
+        yi: '',
         fr: '',
         ru: '',
         es: '',
       }));
     }
 
-    // 11. Film chapters
+    // 13. Film chapters
     for (const ch of FLYTHROUGH_CHAPTERS) {
       const heCh = CHAPTER_HE[ch.id];
       entries.push(makeEntry('chapters', `${ch.id}.title`, `${ch.title} · Title`, {
         en: ch.title,
         he: heCh?.title ?? ch.hebrew,
+        yi: '',
         fr: '',
         ru: '',
         es: '',
@@ -292,6 +351,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('chapters', `${ch.id}.caption`, `${ch.title} · Caption`, {
         en: ch.caption,
         he: heCh?.subtitle ?? '',
+        yi: '',
         fr: '',
         ru: '',
         es: '',
@@ -321,6 +381,7 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('sources', `${src.id}.title`, `${src.titleEn} · Title`, {
         en: src.titleEn,
         he: heEntry?.title ?? src.titleHe,
+        yi: '',
         fr: '',
         ru: '',
         es: '',
@@ -328,6 +389,7 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('sources', `${src.id}.summary`, `${src.titleEn} · Summary`, {
         en: src.summary,
         he: heEntry?.summary ?? '',
+        yi: '',
         fr: '',
         ru: '',
         es: '',
@@ -336,6 +398,7 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
         entries.push(makeEntry('sources', `${src.id}.reconciliation`, `${src.titleEn} · Reconciliation`, {
           en: src.reconciliation,
           he: heEntry?.reconciliation ?? '',
+          yi: '',
           fr: '',
           ru: '',
           es: '',

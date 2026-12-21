@@ -365,7 +365,7 @@ export function createPlaythroughOverlay(
     }
     if (inspectedLandmark && !stationOpen && !openBystander && mode !== 'story') {
       const loc = getLocalizedSource(inspectedLandmark.id, lang);
-      const title = lang === 'he' ? inspectedLandmark.titleHe : inspectedLandmark.titleEn;
+      const title = baseLang(lang) === 'he' ? inspectedLandmark.titleHe : inspectedLandmark.titleEn;
       return `${title}. ${loc.summary}`;
     }
     if (openBystander && !stationOpen && mode !== 'story') {
@@ -379,7 +379,7 @@ export function createPlaythroughOverlay(
   };
 
   const speakBtnHtml = (): string => {
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const speaking = Boolean(narrator?.speaking);
     return `<button type="button" class="pt-mini-btn${speaking ? ' is-sfx-on' : ''}" data-pt-speak aria-pressed="${speaking}">${esc(speaking ? (isHe ? 'עצור' : 'Stop') : (isHe ? 'האזנה' : 'Listen'))}</button>`;
   };
@@ -491,7 +491,7 @@ export function createPlaythroughOverlay(
     controlsHint.classList.toggle('is-dismissed', hintDismissed);
     const touch = isTouchDevice();
     if (!hintDismissed) scheduleHintDismiss(5000);
-    controlsHint.textContent = lang === 'he'
+    controlsHint.textContent = baseLang(lang) === 'he'
       ? (mode === 'overhead'
         ? (touch
           ? 'השתמש בכפתור התנועה להליכה · גרור לסיבוב הזווית · הקש על רצפה להליכה או על אנשים לשיחה'
@@ -515,7 +515,7 @@ export function createPlaythroughOverlay(
       return;
     }
     actionBar.hidden = false;
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const touch = isTouchDevice();
     const hasUsableProp = props.has('lamb') || props.has('bikkurim_basket') || props.has('shiloach_flask') || props.has('machtah');
     const propLabel = props.has('lamb')
@@ -553,7 +553,7 @@ export function createPlaythroughOverlay(
       return;
     }
     compass.hidden = false;
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
     const meta = PLAYTHROUGH_META[spec.id];
     const { step, interaction: interact } = current();
@@ -784,7 +784,7 @@ export function createPlaythroughOverlay(
       card.innerHTML = '';
       return;
     }
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
 
     card.classList.toggle('is-collapsed', collapsed);
@@ -1188,7 +1188,7 @@ export function createPlaythroughOverlay(
 
   const runQuickAction = (act: string): void => {
     if (!spec || completed) return;
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     if (act === 'greet') {
       host.playSfx('greet');
       host.triggerGesture('greet');
@@ -1248,8 +1248,8 @@ export function createPlaythroughOverlay(
       if (compassAutoBtn) {
         compassAutoBtn.classList.toggle('is-walking', isAutoWalking);
         compassAutoBtn.textContent = isAutoWalking
-          ? (lang === 'he' ? 'עצור' : 'Stop')
-          : (lang === 'he' ? 'הלך ליעד' : 'Walk There');
+          ? (baseLang(lang) === 'he' ? 'עצור' : 'Stop')
+          : (baseLang(lang) === 'he' ? 'הלך ליעד' : 'Walk There');
       }
     }
 
@@ -1260,8 +1260,8 @@ export function createPlaythroughOverlay(
       if (distKey !== lastDistKey) {
         lastDistKey = distKey;
         const html = isArrived
-          ? `${TARGET_DOT_SVG}<span>${esc(lang === 'he' ? 'הגעת!' : 'Arrived!')}</span>`
-          : `${navArrowSvg(angleDeg)}<span>${esc(lang === 'he' ? `${distM} מ׳` : `${distM} m`)}</span>`;
+          ? `${TARGET_DOT_SVG}<span>${esc(baseLang(lang) === 'he' ? 'הגעת!' : 'Arrived!')}</span>`
+          : `${navArrowSvg(angleDeg)}<span>${esc(baseLang(lang) === 'he' ? `${distM} מ׳` : `${distM} m`)}</span>`;
         lastDistHtml = html;
         compassDistEl.innerHTML = html;
       }
@@ -1271,7 +1271,7 @@ export function createPlaythroughOverlay(
     interactBtn.hidden = !showPill;
     if (showPill && nearest) {
       const { info } = nearest;
-      const pillText = lang === 'he'
+      const pillText = baseLang(lang) === 'he'
         ? `• ${formatInteractHe(info.verb.he, info.name.he)}`
         : (isTouchDevice() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
       if (pillText !== lastPillText) {
@@ -1577,7 +1577,7 @@ export function createPlaythroughOverlay(
 
   const getVrView = (): VRPlaythroughView | null => {
     if (!spec) return null;
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
     const meta = PLAYTHROUGH_META[spec.id];
     const { step, interaction: interactMeta } = current();

@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.26.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Yiddish Language Support, In-App Highlight Suggestions & First-Sign-In Password Security',
+      he: 'תרגום לאידיש, הצעות תרגום בסימון בתוך היישום ואבטחת סיסמה בכניסה ראשונה',
+    },
+    en: [
+      'Added full Litvish/Chabad Yiddish language support with right-to-left layout, traditional Torah spellings, and coverage across the interface, search, Shittos, stories, ceremonies, guided tours, interactive playthroughs, and the translation review portal.',
+      'Signed-in translation reviewers can now highlight text directly inside the 3D app to open a quick suggestion editor with live quality checks and submit improvements for maintainer approval without leaving their view.',
+      'Reviewer accounts given an initial or reset password — as well as bootstrap maintainer logins — are now required to choose a new password on first sign-in before accessing the review portal.',
+    ],
+    he: [
+      'נוסף תרגום מלא לאידיש בניב ליטאי־חב״די בכתיבה מסורתית מימין לשמאל, כולל כיסוי של הממשק, החיפוש, השיטות, הסיפורים, המעמדות, הסיורים המודרכים, המסלולים האינטראקטיביים וסדנת סקירת התרגומים.',
+      'סוקרי תרגומים מחוברים יכולים כעת לסמן טקסט ישירות בתוך היישום בתלת־ממד כדי לפתוח עורך הצעות מהיר עם בדיקות איכות בזמן אמת ולשלוח שיפורים לאישור בלי לעזוב את התצוגה.',
+      'חשבונות סוקרים שקיבלו סיסמה ראשונית או מאופסת — וכן כניסות מנהל ראשוניות — מחויבים כעת לבחור סיסמה חדשה בכניסה הראשונה לפני הגישה לסדנת התרגומים.',
+    ],
+  },
+  {
     version: '1.25.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

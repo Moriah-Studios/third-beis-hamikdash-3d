@@ -31,7 +31,7 @@ if (flags.help || !flags.file) {
     '',
     '  --file <path>      Path to exported JSON patch ({ lang, items } or { batches: [...] })',
     '  --approved-only    Skip pending/rejected batches and apply only approved items in partial batches',
-    '  --write            Write validated changes to src/data/locales/{fr,ru,es}.ts (default: dry-run)',
+    '  --write            Write validated changes to src/data/locales/{yi,fr,ru,es}.ts (default: dry-run)',
   ].join('\n'));
   process.exit(flags.help ? 0 : 1);
 }
@@ -48,6 +48,9 @@ const FORBIDDEN_PATTERNS = [
   /(?:\u05e2\u05e9\u05e8|\u05e2\u05e9\u05e8\u05ea)\s+(?:\u05de\u05e2\u05dc\u05d5\u05ea|\u05de\u05d3\u05e8\u05d2\u05d5\u05ea)\s+(?:\u05d4?\u05d0\u05d5\u05dc\u05dd|\u05e9\u05dc\s+\u05d4\u05d0\u05d5\u05dc\u05dd)/,
 ];
 const NON_REVERENT_HE_RE = /\u05de\u05d9\u05d4\u05d5\u05d4|\u05d0\u05dc\u05d5\u05d4|\u05d0\u05dc\u05d4\u05d9\u05dd|\u05dc\u05d0\u05d3\u05e0\u05d9\u05e0\u05d5|\u05d0\u05dc\u05e7(?!\u05e0\u05d4)/;
+const NON_REVERENT_YI_RE = new RegExp(
+  `${NON_REVERENT_HE_RE.source}|(?<![\\u05d0-\\u05ea])\\u05d2\\u05d0\\u05b8?\\u05d8\\u05e1?(?![\\u05d0-\\u05ea])`,
+);
 const NON_REVERENT_EN_RE = new RegExp(`\\b${fromCodes(71, 111, 100)}\\b`);
 const NON_REVERENT_FR_RE = new RegExp(`\\b${fromCodes(68, 105, 101, 117)}\\b`, 'i');
 const NON_REVERENT_ES_RE = new RegExp(`\\b${fromCodes(68, 105, 111, 115)}\\b`, 'i');
@@ -71,16 +74,18 @@ function validateItem(lang, item) {
   if (exp.length !== act.length || exp.some((tok, i) => tok !== act[i])) {
     errors.push(`placeholder_mismatch(expected=${exp.join(',') || 'none'},got=${act.join(',') || 'none'})`);
   }
-  if (lang === 'he' && /[A-Za-z]/.test(suggested)) errors.push('hebrew_contains_latin');
+  if ((lang === 'he' || lang === 'yi') && /[A-Za-z]/.test(suggested)) errors.push('hebrew_contains_latin');
   const divineRe = lang === 'he'
     ? NON_REVERENT_HE_RE
-    : lang === 'fr'
-      ? NON_REVERENT_FR_RE
-      : lang === 'es'
-        ? NON_REVERENT_ES_RE
-        : lang === 'ru'
-          ? NON_REVERENT_RU_RE
-          : NON_REVERENT_EN_RE;
+    : lang === 'yi'
+      ? NON_REVERENT_YI_RE
+      : lang === 'fr'
+        ? NON_REVERENT_FR_RE
+        : lang === 'es'
+          ? NON_REVERENT_ES_RE
+          : lang === 'ru'
+            ? NON_REVERENT_RU_RE
+            : NON_REVERENT_EN_RE;
   if (divineRe.test(suggested)) errors.push('non_reverent_divine_name');
   if (FORBIDDEN_PATTERNS.some((re) => re.test(suggested))) errors.push('forbidden_reference');
   return errors;
@@ -210,6 +215,9 @@ function manualTargetFor(lang, section) {
   if (section === 'stories') return 'src/data/stories*.ts';
   if (section === 'festivals') return 'src/data/events.ts';
   if (section === 'guidedTours') return 'src/data/guidedTours.ts';
+  if (section === 'playthroughs') return 'src/data/grandeur.ts';
+  if (section === 'korbanos') return 'src/data/korbanos.ts';
+  if (section === 'inApp') return 'in-app highlighted text (locate source file from note context)';
   return 'src/data/';
 }
 
@@ -218,13 +226,13 @@ function applyToLocaleFile(src, item, optionIndices) {
   const exportIdx = src.indexOf('export const LOCALE_');
   const baseIdx = exportIdx === -1 ? 0 : exportIdx;
 
-  if (['messages', 'sourceCategories', 'stories', 'festivals', 'guidedTours'].includes(section)) {
+  if (['messages', 'sourceCategories', 'stories', 'festivals', 'guidedTours', 'korbanos'].includes(section)) {
     const block = findObjectBlock(src, section, baseIdx);
     if (!block) return { updated: false, src };
     return replaceStringProperty(src, block, key, suggestedText);
   }
 
-  if (section === 'eras' || section === 'shittahZones' || section === 'shittahPresets') {
+  if (section === 'eras' || section === 'shittahZones' || section === 'shittahPresets' || section === 'playthroughs') {
     const dot = key.lastIndexOf('.');
     if (dot === -1) return { updated: false, src };
     const id = key.slice(0, dot);
@@ -310,7 +318,7 @@ function main() {
         console.log(`INVALID [${lang}] ${item.section}:${item.key} -> ${errs.join(', ')}`);
         continue;
       }
-      if (lang === 'fr' || lang === 'ru' || lang === 'es') {
+      if (lang === 'yi' || lang === 'fr' || lang === 'ru' || lang === 'es') {
         if (!localeSources.has(lang)) {
           localeSources.set(lang, fs.readFileSync(path.join(ROOT, `src/data/locales/${lang}.ts`), 'utf8'));
         }

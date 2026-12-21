@@ -216,7 +216,7 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
   };
   const render = (): void => {
     root.lang = lang;
-    root.dir = lang === 'he' ? 'rtl' : 'ltr';
+    root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     root.setAttribute('aria-label', word(lang, 'compareTitle'));
     setText(title, word(lang, 'compareTitle'));
     setName(collapse, word(lang, 'compareCollapse'));

@@ -37,7 +37,13 @@ export async function withServer(run) {
   const base = await realpath(dist);
   const server = createServer(async (req, res) => {
     try {
-      const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+      const reqUrl = new URL(req.url, 'http://127.0.0.1');
+      if (reqUrl.pathname === '/auth/me' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
+        return;
+      }
+      const path = decodeURIComponent(reqUrl.pathname);
       const file = await realpath(join(base, path === '/' ? 'index.html' : path));
       if (!file.startsWith(base + sep) || !(await stat(file)).isFile()) throw new Error('Invalid asset');
       res.setHeader('Content-Type', types[extname(file)] ?? 'application/octet-stream');

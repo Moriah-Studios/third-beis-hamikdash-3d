@@ -96,6 +96,7 @@ import {
   getLocalizedSource,
   isLang,
   isLocalePackLoaded,
+  isRtlLang,
   localizeEraName,
 } from './data/i18n';
 import type { Lang } from './data/i18n';
@@ -345,7 +346,7 @@ const templeName = (era: TempleEraId, presentOnly = false): string =>
 function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): void {
   const root = document.documentElement;
   root.lang = lang;
-  root.dir = lang === 'he' ? 'rtl' : 'ltr';
+  root.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
   document.title = templeName(era, presentOnly);
   document.querySelector('meta[name="description"]')?.setAttribute('content', t(lang, 'description'));
   document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
@@ -571,7 +572,7 @@ function renderLoaderOptions(): void {
   const box = document.getElementById('loader-options');
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
-  const isHe = lang === 'he';
+  const isHe = baseLang(lang) === 'he';
   const eff = baseLang(lang);
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
@@ -588,7 +589,7 @@ function renderLoaderOptions(): void {
 
   const langEl = document.getElementById('loader-lang');
   if (langEl) {
-    langEl.innerHTML = `<select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="${t(lang, 'langLabel')}">${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${code === 'he' ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`}</option>`).join('')}</select>`;
+    langEl.innerHTML = `<select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="${t(lang, 'langLabel')}">${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`}</option>`).join('')}</select>`;
   }
   const depthEl = document.getElementById('loader-depth');
   if (depthEl) {
@@ -687,8 +688,10 @@ function initLoaderPicker(): void {
       if (sceneLoadedForPicker) status(LOADER_TEXT.ready[baseLang(next)]);
       else status(pendingStartOption ? LOADER_TEXT.chosen[baseLang(next)] : t(next, 'loading'));
     };
-    if (next === 'he') void ensureHebrewSources();
-    if (!isLocalePackLoaded(next)) void ensureLocalePack(next).then(finish, finish);
+    const tasks: Promise<unknown>[] = [];
+    if (baseLang(next) === 'he' && !areHebrewSourcesLoaded()) tasks.push(ensureHebrewSources().catch(() => {}));
+    if (!isLocalePackLoaded(next)) tasks.push(ensureLocalePack(next).catch(() => {}));
+    if (tasks.length) void Promise.all(tasks).then(finish, finish);
     else finish();
   };
   loader.addEventListener('change', (ev) => {
@@ -1291,7 +1294,7 @@ async function boot(): Promise<Temple> {
 
   status(t(lang, 'loadingMaterials'), 34);
   const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
-  const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
+  const hebrewSourcesTask = baseLang(lang) === 'he' ? ensureHebrewSources() : Promise.resolve();
   const deferInterior = !deterministic && !initialCutaway.on && !startClassroom && !startShiur && !point('at');
   let realSkinMaps: PhotorealisticSkinMaps | null = null;
   let skinMaps!: PhotorealisticSkinMaps;
@@ -4089,10 +4092,14 @@ async function boot(): Promise<Temple> {
   let palette: CommandPaletteController | undefined;
   let loadingPalette = false;
   let paletteDisposed = false;
+  let inlineReviewer: import('./ui/inlineReviewer').InlineReviewerController | undefined;
+  let inlineReviewerDisposed = false;
+  let inlineReviewerTimer: number | undefined;
 
   const setLanguage = (next: Lang): void => {
     lang = next;
     palette?.setLang(lang);
+    inlineReviewer?.setLanguage(lang);
     compareBar?.setLang(lang);
     labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
@@ -4115,16 +4122,14 @@ async function boot(): Promise<Temple> {
     personCardCtrl?.setLanguage(next);
     syncStoryFrame();
     // Rebuild the drawer once its translations are available. Rendering it
-    // earlier leaves an open source card cached with the English fallback.
-    if (next === 'he' && !areHebrewSourcesLoaded()) {
-      const task = ensureHebrewSources().then(() => {
-        if (lang === 'he') hud.setLanguage('he');
-      }).catch((error: unknown) => {
-        console.error(error);
-      }).finally(() => pending.delete(task));
-      pending.add(task);
-    } else if (!isLocalePackLoaded(next)) {
-      const task = ensureLocalePack(next).then(() => {
+    // earlier leaves an open source card cached with the fallback language.
+    const needsHeSources = baseLang(next) === 'he' && !areHebrewSourcesLoaded();
+    const needsLocalePack = !isLocalePackLoaded(next);
+    if (needsHeSources || needsLocalePack) {
+      const loaders: Promise<void>[] = [];
+      if (needsHeSources) loaders.push(ensureHebrewSources());
+      if (needsLocalePack) loaders.push(ensureLocalePack(next));
+      const task = Promise.all(loaders).then(() => {
         if (lang === next) {
           labelPage(era, today === 'present_only');
           hud.setLanguage(next);
@@ -4601,7 +4606,7 @@ async function boot(): Promise<Temple> {
       const [{ createVRController }] = await Promise.all([
         import('./engine/vrController'),
         ensureFullSources().catch(() => {}),
-        lang === 'he' ? ensureHebrewSources().catch(() => {}) : Promise.resolve(),
+        baseLang(lang) === 'he' ? ensureHebrewSources().catch(() => {}) : Promise.resolve(),
       ]);
       vr ??= createVRController({
         renderer: engine.renderer, scene: engine.scene, camera: engine.camera,
@@ -5440,6 +5445,13 @@ async function boot(): Promise<Temple> {
     paletteDisposed = true;
     palette?.dispose();
     palette = undefined;
+    inlineReviewerDisposed = true;
+    if (inlineReviewerTimer !== undefined) {
+      window.clearTimeout(inlineReviewerTimer);
+      inlineReviewerTimer = undefined;
+    }
+    inlineReviewer?.dispose();
+    inlineReviewer = undefined;
     if (resizeRaf !== undefined) {
       window.cancelAnimationFrame(resizeRaf);
       resizeRaf = undefined;
@@ -5632,6 +5644,38 @@ async function boot(): Promise<Temple> {
     draw(deterministic);
   }
   syncLoaderLanguage = (next) => setLanguage(next);
+  // Lazily probe reviewer session only after initial scene setup; zero bytes loaded for regular visitors.
+  if (!deterministic || params.get('inlineReview') === '1') {
+    inlineReviewerTimer = window.setTimeout(() => {
+      inlineReviewerTimer = undefined;
+      if (inlineReviewerDisposed) return;
+      void fetch('/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(async (auth: { ok?: boolean; signedIn?: boolean } | null) => {
+          if (!auth?.ok || !auth.signedIn || inlineReviewerDisposed) return;
+          const meRes = await fetch('/translate/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+          if (!meRes.ok || inlineReviewerDisposed) return;
+          const me = (await meRes.json()) as {
+            ok?: boolean;
+            reviewer?: import('./ui/inlineReviewer').InlineReviewerIdentity;
+            mustChangePassword?: boolean;
+            dbConfigured?: boolean;
+          };
+          if (!me.ok || !me.reviewer || inlineReviewerDisposed) return;
+          const { createInlineReviewer } = await import('./ui/inlineReviewer');
+          if (inlineReviewerDisposed) return;
+          inlineReviewer = createInlineReviewer({
+            reviewer: me.reviewer,
+            mustChangePassword: Boolean(me.mustChangePassword),
+            dbConfigured: me.dbConfigured !== false,
+            getLang: () => lang,
+            getEra: () => era,
+            onSwitchLang: setLanguage,
+          });
+        })
+        .catch(() => {});
+    }, deterministic ? 0 : 600);
+  }
   /** Once, for a first visit: quiet toast instead of an auto-popping 4-card modal. Full walkthrough stays in Settings. */
   const offerWalkthrough = (): void => {
     if (!startShiur && !keilimUi?.active && !storyTheater?.active && !cutawayOn && !matmoniyosOn && !startTab && offersWalkthrough(params)) {
@@ -6276,14 +6320,14 @@ window.__TEMPLE_APP__ = {
 if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
   const showUpdateBanner = (): void => {
     if (document.getElementById('sw-update-banner')) return;
-    const isHe = document.documentElement.lang === 'he';
+    const activeLang = isLang(document.documentElement.lang) ? document.documentElement.lang : 'en';
     const banner = document.createElement('button');
     banner.id = 'sw-update-banner';
     banner.type = 'button';
     banner.className = 'sw-update-banner hud-panel';
     banner.setAttribute('role', 'status');
     banner.setAttribute('aria-live', 'polite');
-    banner.textContent = t(isHe ? 'he' : 'en', 'updateReady');
+    banner.textContent = t(activeLang, 'updateReady');
     banner.addEventListener('click', () => window.location.reload());
     document.body.appendChild(banner);
   };

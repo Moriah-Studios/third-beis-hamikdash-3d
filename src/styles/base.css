@@ -76,7 +76,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-:lang(he) { font-family: var(--font-hebrew); }
+:lang(he), :lang(yi) { font-family: var(--font-hebrew); }
 
 #app { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; background: var(--obsidian); }
 #app canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
@@ -124,6 +124,7 @@ body:not(.is-ready) #ui { visibility: hidden; }
   font: 500 clamp(1.02rem, 2vw, 1.5rem)/1.3 var(--font-display);
   letter-spacing: 0.06em;
 }
+html[lang='he'] #loader h1, html[lang='yi'] #loader h1 { letter-spacing: 0; }
 .loader-depth {
   display: flex;
   flex-wrap: wrap;
@@ -136,8 +137,8 @@ body:not(.is-ready) #ui { visibility: hidden; }
 .loader-depth-group { white-space: nowrap; }
 .loader-depth i { white-space: pre; font-style: normal; color: var(--gold); }
 /* The Hebrew font has small numerals, so the interface font draws them. It has no Hebrew letters. */
-html:lang(he) .loader-depth { font-size: 0.98rem; }
-html:lang(he) .loader-depth :is(span, i) { font-family: 'Inter Variable', var(--font-hebrew); }
+html:lang(he) .loader-depth, html:lang(yi) .loader-depth { font-size: 0.98rem; }
+html:lang(he) .loader-depth :is(span, i), html:lang(yi) .loader-depth :is(span, i) { font-family: 'Inter Variable', var(--font-hebrew); }
 .loader-status-row {
   display: inline-flex;
   flex-wrap: wrap;
@@ -163,14 +164,14 @@ html:lang(he) .loader-depth :is(span, i) { font-family: 'Inter Variable', var(--
   color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
-html:lang(he) .loader-state-badge {
+html:lang(he) .loader-state-badge, html:lang(yi) .loader-state-badge {
   font-family: var(--font-hebrew);
   font-size: 0.96rem;
   letter-spacing: 0;
   text-transform: none;
 }
 #loader .status { margin: 0; font: 400 1.06rem/1.35 var(--font-serif); color: var(--parchment); }
-html:lang(he) #loader .status { font-family: var(--font-hebrew); }
+html:lang(he) #loader .status, html:lang(yi) #loader .status { font-family: var(--font-hebrew); }
 .loader-progress {
   width: min(260px, 68vw);
   height: 4px;
@@ -220,7 +221,7 @@ body.is-failed :is(.loader-depth, .loader-lang, .loader-license) { display: none
   cursor: pointer;
   transition: color 160ms ease;
 }
-.loader-lang-btn:lang(he), html:lang(he) .loader-more-btn { font-family: var(--font-hebrew); font-size: 1.04rem; }
+.loader-lang-btn:lang(he), .loader-lang-btn:lang(yi), html:lang(he) .loader-more-btn, html:lang(yi) .loader-more-btn { font-family: var(--font-hebrew); font-size: 1.04rem; }
 .loader-lang-btn:hover, .loader-more-btn:hover, .loader-more-btn[aria-expanded='true'] { color: var(--parchment); }
 
 .loader-options[hidden], .loader-actions[hidden], .loader-menu[hidden] { display: none; }
@@ -238,7 +239,7 @@ body.is-failed :is(.loader-depth, .loader-lang, .loader-license) { display: none
   transition: background 400ms ease, color 400ms ease;
 }
 .loader-enter-btn:hover { background: #efc973; }
-html:lang(he) .loader-enter-btn { font-family: var(--font-hebrew); font-size: 1.16rem; }
+html:lang(he) .loader-enter-btn, html:lang(yi) .loader-enter-btn { font-family: var(--font-hebrew); font-size: 1.16rem; }
 /* It fills with gold when the scene is ready. Until then a press only chooses it. */
 body:not(.is-loaded, .is-failed) .loader-enter-btn { background: rgba(226, 182, 90, 0.1); color: var(--gold); }
 body:not(.is-loaded, .is-failed) .loader-enter-btn:hover { background: rgba(226, 182, 90, 0.18); }
@@ -274,8 +275,8 @@ body.is-loaded .loader-actions { margin-top: 1.6rem; }
 .loader-opt[aria-pressed='true'], .loader-quick:has(+ .loader-menu [aria-pressed='true']) [data-loader-menu] { border-color: var(--gold); background: rgba(226, 182, 90, 0.14); }
 .loader-opt-title { font: 600 0.96rem/1.3 var(--font-ui); }
 .loader-opt-sub { font: 400 0.82rem/1.4 var(--font-ui); color: var(--parchment-dim); }
-html:lang(he) .loader-opt-title { font-family: var(--font-hebrew); font-size: 1.12rem; }
-html:lang(he) .loader-opt-sub { font-family: var(--font-hebrew); font-size: 0.96rem; }
+html:lang(he) .loader-opt-title, html:lang(yi) .loader-opt-title { font-family: var(--font-hebrew); font-size: 1.12rem; }
+html:lang(he) .loader-opt-sub, html:lang(yi) .loader-opt-sub { font-family: var(--font-hebrew); font-size: 0.96rem; }
 .loader-chevron {
   width: 12px;
   height: 12px;
@@ -319,7 +320,7 @@ html:lang(he) .loader-opt-sub { font-family: var(--font-hebrew); font-size: 0.96
   letter-spacing: 0.04em;
   color: var(--gold);
 }
-html:lang(he) .loader-play-label { font-family: var(--font-hebrew); font-size: 0.94rem; letter-spacing: 0; }
+html:lang(he) .loader-play-label, html:lang(yi) .loader-play-label { font-family: var(--font-hebrew); font-size: 0.94rem; letter-spacing: 0; }
 .loader-play-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -337,7 +338,7 @@ html:lang(he) .loader-play-label { font-family: var(--font-hebrew); font-size: 0
   font: 400 0.76rem/1.35 var(--font-ui);
   color: var(--parchment-dim);
 }
-html:lang(he) .loader-license { font-family: var(--font-hebrew); font-size: 0.9rem; }
+html:lang(he) .loader-license, html:lang(yi) .loader-license { font-family: var(--font-hebrew); font-size: 0.9rem; }
 .loader-license a {
   color: inherit;
   text-decoration: underline;
@@ -364,12 +365,12 @@ html:lang(he) .loader-license { font-family: var(--font-hebrew); font-size: 0.9r
   .loader-more-btn:has(+ .loader-menu [aria-pressed='true']) { color: var(--gold); }
   .loader-menu .loader-opt { min-height: 46px; padding: 3px 12px; gap: 0; text-align: start; }
   .loader-play-label { margin: 4px 13px 2px; text-align: start; font: 500 0.82rem/1.4 var(--font-ui); color: var(--gold); }
-  html:lang(he) .loader-play-label { font-family: var(--font-hebrew); font-size: 0.98rem; }
+  html:lang(he) .loader-play-label, html:lang(yi) .loader-play-label { font-family: var(--font-hebrew); font-size: 0.98rem; }
   .loader-play-group { padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid rgba(243, 234, 214, 0.12); }
   .loader-license { padding-top: 0; }
   .loader-license a { display: inline-block; padding: 14px 0; }
-  html:lang(he) .loader-menu .loader-opt-title { font-size: 1.04rem; line-height: 1.25; }
-  html:lang(he) .loader-menu .loader-opt-sub { font-size: 0.9rem; line-height: 1.3; }
+  html:lang(he) .loader-menu .loader-opt-title, html:lang(yi) .loader-menu .loader-opt-title { font-size: 1.04rem; line-height: 1.25; }
+  html:lang(he) .loader-menu .loader-opt-sub, html:lang(yi) .loader-menu .loader-opt-sub { font-size: 0.9rem; line-height: 1.3; }
 }
 /* A phone on its side. */
 @media (max-height: 500px) and (pointer: coarse) {

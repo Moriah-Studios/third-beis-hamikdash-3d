@@ -71,9 +71,18 @@ interface Env {
   REVIEW_DEV_LANGS?: string;
 }
 
-export const REVIEW_LANGS = ['en', 'he', 'fr', 'ru', 'es'] as const;
-const ORDERED_REVIEW_LANGS: readonly ReviewLang[] = ['he', 'fr', 'ru', 'es', 'en'];
+export const REVIEW_LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'] as const;
+const ORDERED_REVIEW_LANGS: readonly ReviewLang[] = ['he', 'yi', 'fr', 'ru', 'es', 'en'];
 export type ReviewLang = (typeof REVIEW_LANGS)[number];
+
+const REVIEW_LANG_NAMES: Readonly<Record<ReviewLang, string>> = {
+  en: 'English',
+  he: 'Hebrew',
+  yi: 'Yiddish',
+  fr: 'French',
+  ru: 'Russian',
+  es: 'Spanish',
+};
 
 export const REVIEW_SECTIONS = [
   'messages',
@@ -85,9 +94,12 @@ export const REVIEW_SECTIONS = [
   'stories',
   'festivals',
   'guidedTours',
+  'playthroughs',
+  'korbanos',
   'pois',
   'chapters',
   'sources',
+  'inApp',
 ] as const;
 export type ReviewSection = (typeof REVIEW_SECTIONS)[number];
 
@@ -98,6 +110,7 @@ export interface BaseIdentity {
   email: string;
   name: string;
   authProvider: AuthProvider;
+  mustChangePassword: boolean;
 }
 
 export interface ReviewerIdentity extends BaseIdentity {
@@ -278,6 +291,9 @@ const FORBIDDEN_PATTERNS: readonly RegExp[] = [
   /(?:\u05e2\u05e9\u05e8|\u05e2\u05e9\u05e8\u05ea)\s+(?:\u05de\u05e2\u05dc\u05d5\u05ea|\u05de\u05d3\u05e8\u05d2\u05d5\u05ea)\s+(?:\u05d4?\u05d0\u05d5\u05dc\u05dd|\u05e9\u05dc\s+\u05d4\u05d0\u05d5\u05dc\u05dd)/,
 ];
 const NON_REVERENT_HE_RE = /\u05de\u05d9\u05d4\u05d5\u05d4|\u05d0\u05dc\u05d5\u05d4|\u05d0\u05dc\u05d4\u05d9\u05dd|\u05dc\u05d0\u05d3\u05e0\u05d9\u05e0\u05d5|\u05d0\u05dc\u05e7(?!\u05e0\u05d4)/;
+const NON_REVERENT_YI_RE = new RegExp(
+  `${NON_REVERENT_HE_RE.source}|(?<![\\u05d0-\\u05ea])\\u05d2\\u05d0\\u05b8?\\u05d8\\u05e1?(?![\\u05d0-\\u05ea])`,
+);
 const NON_REVERENT_EN_RE = /\bGod\b/;
 const NON_REVERENT_FR_RE = /\bDieu\b/i;
 const NON_REVERENT_ES_RE = /\bDios\b/i;
@@ -499,7 +515,7 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
     shittahSummary: oneLine(c.shittahSummary, LIMITS.field),
     sequenceSummary: oneLine(c.sequenceSummary, LIMITS.field),
     quality: oneLine(c.quality, LIMITS.field),
-    lang: c.lang === 'he' ? 'he' : c.lang === 'en' ? 'en' : '',
+    lang: isReviewLang(c.lang) ? c.lang : '',
     sourceId: oneLine(c.sourceId, 120),
     sourceTitle: oneLine(c.sourceTitle, LIMITS.field),
     appVersion: oneLine(c.appVersion, 64),
@@ -567,7 +583,7 @@ function markdown(report: Report): string {
     ['Shittah', inertLine(c.shittahSummary ?? '')],
     ['Sequence', inertLine(c.sequenceSummary ?? '')],
     ['Quality', inertLine(c.quality ?? '')],
-    ['Language', c.lang === 'he' ? 'Hebrew' : c.lang === 'en' ? 'English' : ''],
+    ['Language', isReviewLang(c.lang) ? REVIEW_LANG_NAMES[c.lang] : ''],
     ['Selected detail', c.sourceId ? `${c.sourceTitle ? `${inertLine(c.sourceTitle)} ` : ''}(${code(c.sourceId)})` : ''],
   ];
   const known = rows.filter(([, value]) => value);
@@ -1119,6 +1135,7 @@ interface UserRow {
   role: 'user' | 'admin';
   password_hash: string;
   session_version: number;
+  must_change_password?: number;
   created_at: string;
 }
 
@@ -1169,12 +1186,13 @@ async function upsertGoogleUser(
 
 async function upsertPasswordUser(
   db: D1Database,
-  user: { email: string; name?: string; passwordHash: string; isAdmin: boolean },
-): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null> {
+  user: { email: string; name?: string; passwordHash: string; isAdmin: boolean; mustChangePassword?: boolean },
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number } | null> {
   const nowIso = new Date().toISOString();
   const email = user.email.trim().toLowerCase();
   const fallbackName = (user.name ?? '').trim().slice(0, 120) || email.split('@')[0]!;
   const role: 'user' | 'admin' = user.isAdmin ? 'admin' : 'user';
+  const mustChange = user.mustChangePassword ? 1 : 0;
   const existing = await db.prepare(
     'SELECT id, display_name FROM users WHERE email = ? LIMIT 1',
   ).bind(email).first<{ id: number; display_name: string }>();
@@ -1184,28 +1202,29 @@ async function upsertPasswordUser(
        SET password_hash = ?,
            password_updated_at = ?,
            session_version = session_version + 1,
+           must_change_password = ?,
            display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
            role = ?,
            updated_at = ?
        WHERE id = ?
-       RETURNING id, display_name, role, session_version`,
+       RETURNING id, display_name, role, session_version, must_change_password`,
     )
-      .bind(user.passwordHash, nowIso, (user.name ?? '').trim(), (user.name ?? '').trim(), role, nowIso, existing.id)
-      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+      .bind(user.passwordHash, nowIso, mustChange, (user.name ?? '').trim(), (user.name ?? '').trim(), role, nowIso, existing.id)
+      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
   }
   return db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
-     VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?)
-     RETURNING id, display_name, role, session_version`,
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, must_change_password, updated_at, last_login_at)
+     VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?, ?)
+     RETURNING id, display_name, role, session_version, must_change_password`,
   )
-    .bind(email, email, fallbackName, role, user.passwordHash, nowIso, nowIso, nowIso)
-    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+    .bind(email, email, fallbackName, role, user.passwordHash, nowIso, mustChange, nowIso, nowIso)
+    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
 }
 
 async function upsertBootstrapAdminUser(
   db: D1Database,
   email: string,
-): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null> {
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number } | null> {
   const nowIso = new Date().toISOString();
   const normalized = email.trim().toLowerCase();
   const existing = await db.prepare(
@@ -1214,18 +1233,21 @@ async function upsertBootstrapAdminUser(
   if (existing && Number.isSafeInteger(existing.id)) {
     return db.prepare(
       `UPDATE users
-       SET role = 'admin', updated_at = ?, last_login_at = ?
+       SET role = 'admin',
+           must_change_password = CASE WHEN password_hash = '' THEN 1 ELSE must_change_password END,
+           updated_at = ?,
+           last_login_at = ?
        WHERE id = ?
-       RETURNING id, display_name, role, session_version`,
-    ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+       RETURNING id, display_name, role, session_version, must_change_password`,
+    ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
   }
   return db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, updated_at, last_login_at)
-     VALUES ('password', ?, ?, ?, '', 'admin', 1, ?, ?)
-     RETURNING id, display_name, role, session_version`,
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, must_change_password, updated_at, last_login_at)
+     VALUES ('password', ?, ?, ?, '', 'admin', 1, 1, ?, ?)
+     RETURNING id, display_name, role, session_version, must_change_password`,
   )
     .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
-    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
 }
 
 async function incrementSessionVersion(db: D1Database, email: string): Promise<void> {
@@ -1362,26 +1384,28 @@ export async function resolveRequestIdentity(
     if (!sub || !email || !EMAIL_RE.test(email)) return null;
     const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
     const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+    let mustChangePassword = false;
     if (env.DB) {
       try {
-        const row = await env.DB.prepare('SELECT session_version FROM users WHERE email = ? LIMIT 1')
+        const row = await env.DB.prepare('SELECT session_version, must_change_password FROM users WHERE email = ? LIMIT 1')
           .bind(email)
-          .first<{ session_version: number }>();
+          .first<{ session_version: number; must_change_password?: number }>();
         if (row && (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version))) {
           return null;
         }
+        mustChangePassword = Boolean(row && Number(row.must_change_password) === 1);
       } catch (error) {
         console.error('auth: session_version lookup failed', error);
       }
     }
-    return { sub, email, name, authProvider };
+    return { sub, email, name, authProvider, mustChangePassword };
   }
 
   const devEmail = env.REVIEW_DEV_EMAIL?.trim().toLowerCase();
   if (devEmail && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
     const devAdminRaw = (env.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
     const isAdmin = devAdminRaw === '1' || devAdminRaw === 'true';
-    return { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', authProvider: 'local_dev' };
+    return { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', authProvider: 'local_dev', mustChangePassword: false };
   }
 
   throw new Rejected(503, 'auth_not_configured');
@@ -1440,19 +1464,26 @@ export function validateReviewSuggestionText(
     });
   }
 
-  if (lang === 'he' && /[A-Za-z]/.test(trimmedSuggested)) {
-    issues.push({ code: 'hebrew_contains_latin', message: 'Hebrew translations must not contain Latin letters.' });
+  if ((lang === 'he' || lang === 'yi') && /[A-Za-z]/.test(trimmedSuggested)) {
+    issues.push({
+      code: 'hebrew_contains_latin',
+      message: lang === 'yi'
+        ? 'Yiddish translations must not contain Latin letters.'
+        : 'Hebrew translations must not contain Latin letters.',
+    });
   }
 
   const divineRe = lang === 'he'
     ? NON_REVERENT_HE_RE
-    : lang === 'fr'
-      ? NON_REVERENT_FR_RE
-      : lang === 'es'
-        ? NON_REVERENT_ES_RE
-        : lang === 'ru'
-          ? NON_REVERENT_RU_RE
-          : NON_REVERENT_EN_RE;
+    : lang === 'yi'
+      ? NON_REVERENT_YI_RE
+      : lang === 'fr'
+        ? NON_REVERENT_FR_RE
+        : lang === 'es'
+          ? NON_REVERENT_ES_RE
+          : lang === 'ru'
+            ? NON_REVERENT_RU_RE
+            : NON_REVERENT_EN_RE;
   if (divineRe.test(trimmedSuggested)) {
     issues.push({ code: 'non_reverent_divine_name', message: 'Use the reverent Divine name form for this language.' });
   }
@@ -1661,13 +1692,30 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         </div>
         <div class="err" id="auth-err" role="alert" hidden></div>
         <button type="submit" class="btn" id="auth-submit">Sign in</button>
+      </form>
+      <form id="force-pw-form" class="form" novalidate hidden>
+        <p class="sub" style="margin:0;text-align:left">For your security, please choose a new password before continuing.</p>
+        <div class="field">
+          <label for="force-pw-new">New password</label>
+          <div class="pw-wrap">
+            <input id="force-pw-new" name="newPassword" type="password" maxlength="128" autocomplete="new-password" required placeholder="Create a new password" />
+            <button type="button" class="pw-toggle" id="force-pw-toggle" aria-pressed="false" aria-label="Show password">Show</button>
+          </div>
+          <small class="hint">At least ${MIN_PASSWORD_LEN} characters; avoid common words, your email, or your temporary password.</small>
+        </div>
+        <div class="field">
+          <label for="force-pw-confirm">Confirm new password</label>
+          <input id="force-pw-confirm" name="confirmNewPassword" type="password" maxlength="128" autocomplete="new-password" required placeholder="Re-enter your new password" />
+        </div>
+        <div class="err" id="force-pw-err" role="alert" hidden></div>
+        <button type="submit" class="btn" id="force-pw-submit">Update password &amp; continue</button>
       </form>`
     : '';
   const dividerHtml = opts.passwordEnabled && opts.googleEnabled
-    ? '<div class="divider"><span>or</span></div>'
+    ? '<div class="divider" id="auth-divider"><span>or</span></div>'
     : '';
   const googleHtml = opts.googleEnabled
-    ? `<a class="btn${opts.passwordEnabled ? ' btn-alt' : ''}" href="${loginHref}">
+    ? `<a class="btn${opts.passwordEnabled ? ' btn-alt' : ''}" id="google-btn" href="${loginHref}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.55 4.1-5.35 4.1-3.22 0-5.85-2.67-5.85-5.95S8.78 6.5 12 6.5c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.68 3.96 14.55 3 12 3 7.03 3 3 7.03 3 12s4.03 9 9 9c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.04-.14-1.1z"/></svg>
         <span>Sign in with Google</span>
       </a>`
@@ -1689,6 +1737,16 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       const pwHint = document.getElementById('pw-hint');
       const errBox = document.getElementById('auth-err');
       const submitBtn = document.getElementById('auth-submit');
+      const tabsEl = document.querySelector('.tabs');
+      const dividerEl = document.getElementById('auth-divider');
+      const googleBtn = document.getElementById('google-btn');
+      const forceForm = document.getElementById('force-pw-form');
+      const forceNewInput = document.getElementById('force-pw-new');
+      const forceConfirmInput = document.getElementById('force-pw-confirm');
+      const forceToggle = document.getElementById('force-pw-toggle');
+      const forceErrBox = document.getElementById('force-pw-err');
+      const forceSubmit = document.getElementById('force-pw-submit');
+      let pendingCurrentPassword = '';
       let mode = 'login';
       const messages = {
         invalid_credentials: 'Incorrect email or password.',
@@ -1696,6 +1754,8 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         password_too_short: 'Password must be at least ${MIN_PASSWORD_LEN} characters.',
         password_too_long: 'Password must be ${MAX_PASSWORD_LEN} characters or fewer.',
         password_too_weak: 'Please choose a stronger password that is not common or based on your email.',
+        password_unchanged: 'Your new password must be different from your temporary password.',
+        invalid_current_password: 'Your session expired. Please sign in again.',
         invalid_email: 'Please enter a valid email address.',
         rate_limited: 'Too many attempts. Please wait a few minutes and try again.',
         auth_not_configured: 'Sign-in is not yet configured for this environment.',
@@ -1705,6 +1765,49 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         errBox.hidden = false;
         errBox.textContent = msg;
       };
+      const setForceErr = (msg) => {
+        if (!msg) { forceErrBox.hidden = true; forceErrBox.textContent = ''; return; }
+        forceErrBox.hidden = false;
+        forceErrBox.textContent = msg;
+      };
+      forceToggle.addEventListener('click', () => {
+        const show = forceNewInput.type === 'password';
+        forceNewInput.type = show ? 'text' : 'password';
+        forceConfirmInput.type = show ? 'text' : 'password';
+        forceToggle.setAttribute('aria-pressed', String(show));
+        forceToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        forceToggle.textContent = show ? 'Hide' : 'Show';
+      });
+      forceForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        setForceErr('');
+        const nextPw = forceNewInput.value;
+        if (nextPw.length < ${MIN_PASSWORD_LEN}) { setForceErr(messages.password_too_short); return; }
+        if (forceConfirmInput.value !== nextPw) { setForceErr('Passwords do not match.'); return; }
+        if (nextPw === pendingCurrentPassword) { setForceErr(messages.password_unchanged); return; }
+        forceSubmit.disabled = true;
+        forceSubmit.textContent = 'Updating password…';
+        try {
+          const resp = await fetch('${AUTH_PASSWORD_PATH}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ currentPassword: pendingCurrentPassword, newPassword: nextPw }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            setForceErr(messages[data.error] || 'Could not update password. Please try again.');
+            return;
+          }
+          pendingCurrentPassword = '';
+          window.location.assign(nextUrl);
+        } catch {
+          setForceErr('Network error. Please try again.');
+        } finally {
+          forceSubmit.disabled = false;
+          forceSubmit.textContent = 'Update password & continue';
+        }
+      });
       pwToggle.addEventListener('click', () => {
         const show = pwInput.type === 'password';
         pwInput.type = show ? 'text' : 'password';
@@ -1755,6 +1858,16 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || !data.ok) {
             setErr(messages[data.error] || 'Could not sign in. Please try again.');
+            return;
+          }
+          if (data.mustChangePassword) {
+            pendingCurrentPassword = password;
+            form.hidden = true;
+            if (tabsEl) tabsEl.hidden = true;
+            if (dividerEl) dividerEl.hidden = true;
+            if (googleBtn) googleBtn.hidden = true;
+            forceForm.hidden = false;
+            forceNewInput.focus();
             return;
           }
           window.location.assign(nextUrl);
@@ -2170,12 +2283,12 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       }
 
       const dbUser = await env.DB.prepare(
-        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, created_at
+        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, must_change_password, created_at
          FROM users WHERE email = ? LIMIT 1`,
       ).bind(email).first<UserRow>();
 
       const isAdmin = isAdminEmail(email, env);
-      let authenticated: { id: number; name: string; role: 'user' | 'admin'; sub: string; sv: number } | null = null;
+      let authenticated: { id: number; name: string; role: 'user' | 'admin'; sub: string; sv: number; mustChangePassword: boolean } | null = null;
       if (dbUser && dbUser.password_hash) {
         const ok = await verifyPassword(password, dbUser.password_hash);
         if (ok) {
@@ -2190,6 +2303,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
             role,
             sub: dbUser.provider_sub || email,
             sv: Number(dbUser.session_version ?? 1),
+            mustChangePassword: Number(dbUser.must_change_password ?? 0) === 1,
           };
         }
       } else if (isAdmin && env.REVIEW_ADMIN_PASSWORD && env.REVIEW_ADMIN_PASSWORD.length >= MIN_PASSWORD_LEN) {
@@ -2206,6 +2320,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
               role: 'admin',
               sub: email,
               sv: Number(upserted.session_version ?? 1),
+              mustChangePassword: true,
             };
           }
         }
@@ -2229,6 +2344,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         ok: true,
         user: { id: authenticated.id, email, name: authenticated.name, role: authenticated.role },
         authProvider: 'password',
+        mustChangePassword: authenticated.mustChangePassword,
       }, 200, secHeaders);
       resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
       return resp;
@@ -2297,6 +2413,9 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         authorized = true;
       }
       if (!authorized) return json({ ok: false, error: 'invalid_current_password' }, 401, secHeaders);
+      if (currentPassword && constantTimeEqual(newPassword.normalize('NFKC'), currentPassword.normalize('NFKC'))) {
+        return json({ ok: false, error: 'password_unchanged' }, 400, secHeaders);
+      }
 
       const passwordHash = await hashPassword(newPassword);
       const saved = await upsertPasswordUser(env.DB, {
@@ -2304,9 +2423,10 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         name: dbUser?.display_name || identity.name,
         passwordHash,
         isAdmin,
+        mustChangePassword: false,
       });
       await clearAccountLockout(env.DB, identity.email);
-      const resp = json({ ok: true }, 200, secHeaders);
+      const resp = json({ ok: true, mustChangePassword: false }, 200, secHeaders);
       if (sessionSecret && saved) {
         const nowSec = Math.floor(Date.now() / 1000);
         const refreshed = await signCookiePayload(
@@ -2417,6 +2537,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
           }
           : { sub: identity.sub, email: identity.email, name: identity.name },
         authProvider: identity.authProvider,
+        mustChangePassword: identity.mustChangePassword,
         authConfigured,
         providers,
       }, 200, secHeaders);
@@ -2550,10 +2671,15 @@ async function handleTranslateApi(request: Request, env: Env, url: URL): Promise
           allowedLangs: reviewer.allowedLangs,
         },
         authProvider: reviewer.authProvider,
+        mustChangePassword: reviewer.mustChangePassword,
         dbConfigured,
         canManageReviewers: dbConfigured,
         autoPrConfigured,
       }, 200, headers);
+    }
+
+    if (reviewer.mustChangePassword) {
+      return json({ ok: false, error: 'password_change_required' }, 403, headers);
     }
 
     if (url.pathname === TRANSLATE_SUGGESTIONS_PATH) {
@@ -3097,6 +3223,7 @@ async function handlePutReviewer(
       email,
       passwordHash,
       isAdmin: isAdminEmail(email, env),
+      mustChangePassword: true,
     });
     passwordSet = true;
   }

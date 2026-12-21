@@ -128,9 +128,9 @@
 }
 .kedushah-panel cite { margin-block: 6px; white-space: pre-line; font-style: normal; color: var(--hud-dim); }
 .kedushah-panel .kd-source { flex: none; font-weight: 600; }
-.kedushah-panel:lang(he) { font-size: .96rem; }
-.kedushah-panel:lang(he) :is(.kd-head, label, footer) { font-size: .9rem; }
-.kedushah-panel:lang(he) .kd-legend { font-size: .78rem; gap: 4px 9px; }
+.kedushah-panel:lang(he), .kedushah-panel:lang(yi) { font-size: .96rem; }
+.kedushah-panel:lang(he) :is(.kd-head, label, footer), .kedushah-panel:lang(yi) :is(.kd-head, label, footer) { font-size: .9rem; }
+.kedushah-panel:lang(he) .kd-legend, .kedushah-panel:lang(yi) .kd-legend { font-size: .78rem; gap: 4px 9px; }
 @media (max-width: 700px) {
   .kedushah-panel {
     top: calc(78px + env(safe-area-inset-top));

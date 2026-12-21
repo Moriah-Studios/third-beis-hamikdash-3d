@@ -520,7 +520,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         if (lang === lastLang) return;
         lastLang = lang;
         ctx.clearRect(0, 0, WRIST_W, WRIST_H);
-        ctx.direction = lang === 'he' ? 'rtl' : 'ltr';
+        ctx.direction = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
         ctx.fillStyle = 'rgba(18, 16, 14, 0.85)';
         ctx.strokeStyle = 'rgba(218, 185, 114, 0.72)';
         ctx.lineWidth = 3;
@@ -532,7 +532,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         ctx.font = 'bold 36px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(lang === 'he' ? 'תפריט' : 'Menu', WRIST_W / 2, WRIST_H / 2);
+        ctx.fillText(baseLang(lang) === 'he' ? 'תפריט' : 'Menu', WRIST_W / 2, WRIST_H / 2);
         texture.needsUpdate = true;
       },
       dispose() {
@@ -573,7 +573,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     lastWristBadgeKey = key;
 
     wristCtx.clearRect(0, 0, WRIST_W, WRIST_H);
-    wristCtx.direction = lang === 'he' ? 'rtl' : 'ltr';
+    wristCtx.direction = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     wristCtx.fillStyle = wristHovered ? 'rgba(42, 34, 22, 0.96)' : 'rgba(18, 16, 14, 0.9)';
     wristCtx.strokeStyle = wristHovered || menuOpen ? '#ffd166' : 'rgba(218, 185, 114, 0.72)';
     wristCtx.lineWidth = wristHovered ? 5 : 3;
@@ -587,12 +587,12 @@ export function createVRController(options: VRControllerOptions): VRController {
     wristCtx.textAlign = 'center';
     wristCtx.textBaseline = 'middle';
     const label = menuOpen
-      ? (lang === 'he' ? 'הסתר תפריט' : 'Hide Panel')
+      ? (baseLang(lang) === 'he' ? 'הסתר תפריט' : 'Hide Panel')
       : playthrough
-        ? (lang === 'he' ? 'חלון מסע' : 'Journey HUD')
+        ? (baseLang(lang) === 'he' ? 'חלון מסע' : 'Journey HUD')
         : story
-          ? (lang === 'he' ? 'חלון סיפור' : 'Story HUD')
-          : (lang === 'he' ? 'תפריט ראשי' : 'VR Menu');
+          ? (baseLang(lang) === 'he' ? 'חלון סיפור' : 'Story HUD')
+          : (baseLang(lang) === 'he' ? 'תפריט ראשי' : 'VR Menu');
     wristCtx.fillText(label, WRIST_W / 2, WRIST_H / 2 + 2);
     wristTex.needsUpdate = true;
   }
@@ -768,7 +768,7 @@ export function createVRController(options: VRControllerOptions): VRController {
 
   function drawPanel(): void {
     const state = currentSnapshot();
-    const isHe = state.lang === 'he';
+    const isHe = baseLang(state.lang) === 'he';
     panelCtx.direction = isHe ? 'rtl' : 'ltr';
     const ctx = panelCtx;
     rectList = [];

@@ -488,7 +488,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   ctx.textBaseline = 'middle'
   ctx.font = '600 10px system-ui'
   ctx.fillStyle = gold
-  const [n, e, s, w] = lang === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
+  const [n, e, s, w] = baseLang(lang) === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
   ctx.fillText(n, center, 7)
   ctx.fillText(e, size - 7, center, 12)
   ctx.fillText(s, center, size - 7)
@@ -545,7 +545,7 @@ export class TempleMinimap {
       .temple-minimap { position:absolute; left:var(--hud-edge,12px); bottom:112px; width:170px;
         color:#f3ead6; background:#0b0a0de8; border:1px solid #d8b37166; border-radius:12px;
         box-shadow:0 6px 24px #0004; overflow:hidden; pointer-events:auto; font:12px/1.4 var(--font-ui,system-ui) }
-      .temple-minimap:lang(he) { font:14px/1.35 var(--font-hebrew,serif) }
+      .temple-minimap:lang(he), .temple-minimap:lang(yi) { font:14px/1.35 var(--font-hebrew,serif) }
       .temple-minimap button { border:0; background:#d8b3710d; color:#e7bf75; width:100%; min-height:30px;
         cursor:pointer; font:inherit; font-weight:600; letter-spacing:.04em }
       .temple-minimap button:hover { background:#d8b37120 }
@@ -692,7 +692,7 @@ export class TempleMinimap {
   }
 
   private caption() {
-    const hebrew = this.lang === 'he'
+    const hebrew = baseLang(this.lang) === 'he'
     const name = hebrew
       ? (this.presentOnly ? 'הר הבית' : 'מפת המקדש')
       : (this.presentOnly ? 'Har HaBayis' : 'Temple map')
@@ -713,7 +713,7 @@ export class TempleMinimap {
 
   setLanguage(lang: Lang) {
     this.lang = this.element.lang = lang
-    this.element.dir = lang === 'he' ? 'rtl' : 'ltr'
+    this.element.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr'
     this.caption()
     this.current = undefined
     this.plan.width = 0
@@ -797,7 +797,7 @@ export class TempleMinimap {
       this.name.textContent = display.name
       this.rule.textContent = this.presentOnly
         ? display.entryRule
-        : (this.lang === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
+        : (baseLang(this.lang) === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
       this.source.textContent = display.source
       this.caption()
     }
@@ -866,7 +866,7 @@ export class TempleMinimap {
     const top = y > size - 34 ? 0 : size - 17
     ctx.fillStyle = '#0b0a0df0'
     ctx.fillRect(0, top, size, 17)
-    ctx.font = this.lang === 'he' ? '600 12px system-ui' : '600 11px system-ui'
+    ctx.font = baseLang(this.lang) === 'he' ? '600 12px system-ui' : '600 11px system-ui'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#f0cb88'

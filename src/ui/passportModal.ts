@@ -13,6 +13,7 @@ import '../styles/passport.css';
 import { topDialog } from '../cinematic/flythrough';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
+import { baseLang } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { ShittahOptions } from '../data/shittos';
 import type { InspectableKliId } from '../builders/keilimInspector';
@@ -238,7 +239,7 @@ function esc(text: string): string {
 }
 
 function w(lang: Lang, key: WordKey): string {
-  return WORDS[key][lang === 'he' ? 1 : 0];
+  return WORDS[key][baseLang(lang) === 'he' ? 1 : 0];
 }
 
 function formatRatio(completed: number, total: number, bare = false): string {
@@ -264,7 +265,7 @@ function formatDate(iso: string | null, lang: Lang): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   try {
-    return new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-US', {
+    return new Intl.DateTimeFormat(baseLang(lang) === 'he' ? 'he-IL' : 'en-US', {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -279,7 +280,7 @@ function formatShortDate(iso: string, lang: Lang): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   try {
-    return new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-US', {
+    return new Intl.DateTimeFormat(baseLang(lang) === 'he' ? 'he-IL' : 'en-US', {
       month: 'short',
       day: 'numeric',
     }).format(d);
@@ -289,7 +290,7 @@ function formatShortDate(iso: string, lang: Lang): string {
 }
 
 function formatAssetLabel(url: string, lang: Lang): string {
-  if (lang === 'he') {
+  if (baseLang(lang) === 'he') {
     if (url.includes('/textures/')) return w('he', 'assetTexture');
     if (url.includes('/icons/')) return w('he', 'assetIcon');
     if (url.includes('/data/')) return w('he', 'assetData');
@@ -306,7 +307,7 @@ function formatAssetLabel(url: string, lang: Lang): string {
 }
 
 function localizeBadge(rawBadge: string, lang: Lang): string {
-  if (lang === 'he') {
+  if (baseLang(lang) === 'he') {
     return MITZVAH_BADGE_HE[rawBadge] ?? rawBadge;
   }
   return rawBadge;
@@ -570,12 +571,12 @@ export function createPassportModal(
     const doneCount = items.filter((item) => completedSet.has(item.id)).length;
     const total = items.length;
     const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
-    const arrow = lang === 'he' ? '←' : '→';
+    const arrow = baseLang(lang) === 'he' ? '←' : '→';
 
     const listHtml = items
       .map((item) => {
         const done = completedSet.has(item.id);
-        const label = lang === 'he' ? item.he : item.en;
+        const label = baseLang(lang) === 'he' ? item.he : item.en;
         const statusHint = done ? w(lang, 'doneLabel') : w(lang, 'todoLabel');
         if (!clickable) {
           return `
@@ -626,7 +627,7 @@ export function createPassportModal(
     networkStatus = detectFilteredOrOfflineNetwork();
 
     root.lang = lang;
-    root.dir = lang === 'he' ? 'rtl' : 'ltr';
+    root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
 
     const erasSet = new Set<string>(passportState.erasVisited);
     const keilimSet = new Set<string>(passportState.keilimInspected);
@@ -649,7 +650,7 @@ export function createPassportModal(
             .map(
               (entry) => `
                 <li class="pp-shiur-row">
-                  <span class="pp-shiur-title">${esc((lang === 'he' ? entry.titleHe : entry.titleEn) ?? entry.title)}</span>
+                  <span class="pp-shiur-title">${esc((baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn) ?? entry.title)}</span>
                   <span class="pp-shiur-meta">
                     ${entry.total > 0 ? `<span class="pp-shiur-score">${formatRatio(entry.score, entry.total)}</span>` : ''}
                     <span>${esc(formatShortDate(entry.dateIso, lang))}</span>

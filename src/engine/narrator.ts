@@ -51,7 +51,7 @@ const CHUNK_LIMIT = 140;
 const VOICE_WAIT_MS = 1200;
 const START_LIMIT_MS = 4000;
 /** Characters per second at rate 1. Hebrew is written without vowels, so it has fewer letters for the same speech. */
-const CHARS_PER_SECOND: Readonly<Record<Lang, number>> = { en: 14.5, he: 11, fr: 15, ru: 14, es: 15 };
+const CHARS_PER_SECOND: Readonly<Record<Lang, number>> = { en: 14.5, he: 11, yi: 12.5, fr: 15, ru: 14, es: 15 };
 
 /** Split text at sentence ends, then join short sentences up to `limit` characters. A long sentence stays whole. */
 export function splitNarration(text: string, limit = CHUNK_LIMIT): string[] {
@@ -140,7 +140,7 @@ const hebrewTerms = new RegExp(`(?<![א-ת])([ובלמשכה]*?)(${Object.keys(e
 /** What the voice should say. The caption keeps its own spelling. */
 export function formatSpokenText(text: string, lang: Lang): string {
   const clean = text.replace(/\s*[·—]\s*/g, ', ');
-  if (lang === 'he') return clean.replace(hebrewTerms, (_, prefix, term) => prefix + expansions[term]);
+  if (lang === 'he' || lang === 'yi') return clean.replace(hebrewTerms, (_, prefix, term) => prefix + expansions[term]);
   if (lang === 'en') return clean.replace(englishTerms, word =>
     pronunciations[word.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ')]);
   return clean;
@@ -151,6 +151,8 @@ const VOICE_MATCH: Readonly<Record<Lang, RegExp>> = {
   en: /^en(-|$)/,
   // `iw` is the old code for Hebrew, still used by Android.
   he: /^(he|iw)(-|$)/,
+  // `ji` is the legacy code for Yiddish.
+  yi: /^(yi|ji)(-|$)/,
   fr: /^fr(-|$)/,
   ru: /^ru(-|$)/,
   es: /^es(-|$)/,
@@ -158,6 +160,7 @@ const VOICE_MATCH: Readonly<Record<Lang, RegExp>> = {
 const DEFAULT_VOICE_LANG: Readonly<Record<Lang, string>> = {
   en: 'en-US',
   he: 'he-IL',
+  yi: 'yi',
   fr: 'fr-FR',
   ru: 'ru-RU',
   es: 'es-ES',

@@ -277,7 +277,7 @@ const ENTRIES: readonly {
 const fmtCm = (v: number): string => String(Math.round(v * 10) / 10);
 
 function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
-  const isHe = lang === 'he';
+  const isHe = baseLang(lang) === 'he';
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   const etzba3Cm = fmtCm((AMAH_STANDARDS[amahStandard].meters * 100 * 3) / 24);
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? 'תרשים אמה טרקסין מול פרוכת אחת' : 'Amah Traksin plan comparison'}">
@@ -321,7 +321,7 @@ function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
 }
 
 function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
-  const isHe = lang === 'he';
+  const isHe = baseLang(lang) === 'he';
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? 'תרשים בית ראשון · קיר אמה טרקסין, ארון וכרובים' : 'First Temple plan · solid Amah Traksin wall, Aron and Cheruvim'}">
     <defs>
@@ -356,7 +356,7 @@ function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
 }
 
 function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
-  const isHe = lang === 'he';
+  const isHe = baseLang(lang) === 'he';
   const isShiloh = era === 'shiloh';
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   const title = isShiloh
@@ -397,7 +397,7 @@ function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: Ama
 }
 
 function svgHuldahSection(lang: Lang): string {
-  const isHe = lang === 'he';
+  const isHe = baseLang(lang) === 'he';
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_EXISTING_M} to ${HULDAH_RISE_RECONSTRUCTED_M} m modeled vertical rise`}">
     <defs>
       <marker id="tbClimbArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
@@ -459,7 +459,7 @@ const STACK_BASE = ERA_LAYOUT.bayis_sheni.levels.kohanim;
 const STACK_HEIGHT = STACK.reduce((total, layer) => total + layer.height, 0);
 
 function stackPanel(lang: Lang, era: TempleEraId | null): string {
-  const he = lang === 'he';
+  const he = baseLang(lang) === 'he';
   // A true-scale elevation beside expanded rows keeps the one-amah details legible.
   const colors = {
     blade: '#aab4c1', parapet: '#dbc9a8', lime: '#fff3d8', beams: '#bc7855', void: '#72d9fa',
@@ -745,7 +745,7 @@ export function createSanctuaryCutaway(
   let minimized = false;
 
   const renderCard = (): void => {
-    const isHe = currentLang === 'he';
+    const isHe = baseLang(currentLang) === 'he';
     const isFirstTemple = builtEra === 'bayis_rishon';
     const isMishkan = builtEra === 'mishkan';
     const isShiloh = builtEra === 'shiloh';

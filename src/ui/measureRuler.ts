@@ -59,6 +59,7 @@ interface End {
 const formats: Record<Lang, Intl.NumberFormat> = {
   en: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }),
   he: new Intl.NumberFormat('he', { maximumFractionDigits: 2 }),
+  yi: new Intl.NumberFormat('yi', { maximumFractionDigits: 2 }),
   fr: new Intl.NumberFormat('fr', { maximumFractionDigits: 2 }),
   ru: new Intl.NumberFormat('ru', { maximumFractionDigits: 2 }),
   es: new Intl.NumberFormat('es', { maximumFractionDigits: 2 }),
@@ -476,7 +477,7 @@ export class MeasureRuler {
       + `<p class="mr-note">${escapeHtml(t(lang, 'measureStandard', '@@NUM@@')).replace('@@NUM@@', `<bdi dir="ltr">${escapeHtml(formats[lang].format(Math.round(reading.amah * 1000) / 10))}</bdi>`)}</p>`
       : `<p class="mr-prompt">${w(this.ends.length === 0 ? 'measureFirst' : 'measureSecond')}</p>`;
     this.element.lang = lang;
-    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
+    this.element.dir = lang === 'he' || lang === 'yi' ? 'rtl' : 'ltr';
     this.element.innerHTML = `<div class="mr-body">${rows}</div>
 <div class="mr-actions">
   <button type="button" class="hud-button" data-measure="new"${this.ends.length ? '' : ' disabled'}>${w('measureNew')}</button>

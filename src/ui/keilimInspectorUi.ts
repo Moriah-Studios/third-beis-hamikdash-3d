@@ -214,7 +214,7 @@ function formatMeasure(
   const formatted = esc(text).replace(/[\d½⅓⅔¼¾⅛.,]+(?:\s*×\s*[\d½⅓⅔¼¾⅛.,]+)+/g, (tuple) => `<span dir="ltr">${tuple}</span>`);
   if (appendScaleTag && didScale && amahStandard === 'chazon_ish') {
     const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);
-    return lang === 'he'
+    return baseLang(lang) === 'he'
       ? `${formatted} · חזון איש <span dir="ltr">${amahCm}</span> ס״מ`
       : `${formatted} · Chazon Ish ${amahCm} cm`;
   }

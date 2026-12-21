@@ -699,38 +699,38 @@
 
 /* ----------------------------------------------------------- Hebrew RTL */
 
-.pp-modal:lang(he) :is(h2, h3, strong, button, p, span, li) {
+.pp-modal:lang(he) :is(h2, h3, strong, button, p, span, li), .pp-modal:lang(yi) :is(h2, h3, strong, button, p, span, li) {
   letter-spacing: 0;
   font-style: normal;
   text-transform: none;
 }
 
-.pp-modal:lang(he) .pp-kicker {
+.pp-modal:lang(he) .pp-kicker, .pp-modal:lang(yi) .pp-kicker {
   font-family: var(--font-hebrew, serif);
   font-size: 0.9rem;
 }
 
-.pp-modal:lang(he) .pp-head h2 {
+.pp-modal:lang(he) .pp-head h2, .pp-modal:lang(yi) .pp-head h2 {
   font-family: var(--font-hebrew, serif);
   font-size: 1.5rem;
 }
 
-.pp-modal:lang(he) :is(.pp-subtitle, .pp-empty, .pp-offline-desc) {
+.pp-modal:lang(he) :is(.pp-subtitle, .pp-empty, .pp-offline-desc), .pp-modal:lang(yi) :is(.pp-subtitle, .pp-empty, .pp-offline-desc) {
   font-family: var(--font-hebrew, serif);
   font-size: 1.06rem;
 }
 
-.pp-modal:lang(he) :is(.pp-mastery-label strong, .pp-cat-head h3, .pp-section-card h3, .pp-offline-head h3) {
+.pp-modal:lang(he) :is(.pp-mastery-label strong, .pp-cat-head h3, .pp-section-card h3, .pp-offline-head h3), .pp-modal:lang(yi) :is(.pp-mastery-label strong, .pp-cat-head h3, .pp-section-card h3, .pp-offline-head h3) {
   font-family: var(--font-hebrew, serif);
   font-size: 1.12rem;
 }
 
-.pp-modal:lang(he) :is(.pp-item-btn, .pp-btn, .pp-badge-chip, .pp-shiur-title, .pp-confirm-bar p, .pp-feedback) {
+.pp-modal:lang(he) :is(.pp-item-btn, .pp-btn, .pp-badge-chip, .pp-shiur-title, .pp-confirm-bar p, .pp-feedback), .pp-modal:lang(yi) :is(.pp-item-btn, .pp-btn, .pp-badge-chip, .pp-shiur-title, .pp-confirm-bar p, .pp-feedback) {
   font-family: var(--font-hebrew, serif);
   font-size: 0.96rem;
 }
 
-.pp-modal:lang(he) :is(.pp-rank-pill, .pp-stat-chip, .pp-pill, .pp-cat-count, .pp-mastery-ratio, .pp-privacy-note) {
+.pp-modal:lang(he) :is(.pp-rank-pill, .pp-stat-chip, .pp-pill, .pp-cat-count, .pp-mastery-ratio, .pp-privacy-note), .pp-modal:lang(yi) :is(.pp-rank-pill, .pp-stat-chip, .pp-pill, .pp-cat-count, .pp-mastery-ratio, .pp-privacy-note) {
   font-family: var(--font-hebrew, serif);
   font-size: 0.88rem;
 }

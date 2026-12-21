@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
+import { baseLang } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, templeAmosToWorldMeters, type AmahStandardId } from '../data/units';
 
@@ -321,7 +322,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
   disposables.push(lineGeo, lineMat);
 
   for (const spec of labels) {
-    const sprite = makeSpriteLabel(lang === 'he' ? spec.he : spec.en, spec.color, spec.scale ?? 1);
+    const sprite = makeSpriteLabel(baseLang(lang) === 'he' ? spec.he : spec.en, spec.color, spec.scale ?? 1);
     sprite.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
     root.add(sprite);
     disposables.push(sprite.material.map!, sprite.material);

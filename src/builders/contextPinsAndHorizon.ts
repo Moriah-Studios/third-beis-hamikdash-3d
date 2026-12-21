@@ -1081,7 +1081,8 @@ const OVERLAY_CSS = `
   gap: 6px;
 }
 
-.vc-root[lang='he'] :is(.vc-pin, .vc-pin-card, .vc-horizon-compass, .vc-legend, .vc-journey-strip) {
+.vc-root[lang='he'] :is(.vc-pin, .vc-pin-card, .vc-horizon-compass, .vc-legend, .vc-journey-strip),
+.vc-root[lang='yi'] :is(.vc-pin, .vc-pin-card, .vc-horizon-compass, .vc-legend, .vc-journey-strip) {
   font-family: var(--font-hebrew, inherit);
   letter-spacing: 0;
 }
@@ -1776,7 +1777,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncDirectionAndLang(): void {
-    const dir = currentLang === 'he' ? 'rtl' : 'ltr';
+    const dir = baseLang(currentLang) === 'he' ? 'rtl' : 'ltr';
     for (const el of [pinsLayer, compassEl, stratLegend, journeyStrip]) {
       el.setAttribute('lang', rawLang);
       el.setAttribute('dir', dir);

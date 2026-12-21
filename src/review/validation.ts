@@ -7,7 +7,7 @@
  * appears anywhere in `src/`.
  */
 
-export const REVIEW_LANGS = ['en', 'he', 'fr', 'ru', 'es'] as const;
+export const REVIEW_LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'] as const;
 export type ReviewLang = (typeof REVIEW_LANGS)[number];
 
 export const REVIEW_SECTIONS = [
@@ -20,9 +20,12 @@ export const REVIEW_SECTIONS = [
   'stories',
   'festivals',
   'guidedTours',
+  'playthroughs',
+  'korbanos',
   'pois',
   'chapters',
   'sources',
+  'inApp',
 ] as const;
 export type ReviewSection = (typeof REVIEW_SECTIONS)[number];
 
@@ -58,6 +61,9 @@ const FORBIDDEN_PATTERNS: readonly RegExp[] = [
 ];
 
 const NON_REVERENT_HE_RE = /\u05de\u05d9\u05d4\u05d5\u05d4|\u05d0\u05dc\u05d5\u05d4|\u05d0\u05dc\u05d4\u05d9\u05dd|\u05dc\u05d0\u05d3\u05e0\u05d9\u05e0\u05d5|\u05d0\u05dc\u05e7(?!\u05e0\u05d4)/;
+const NON_REVERENT_YI_RE = new RegExp(
+  `${NON_REVERENT_HE_RE.source}|(?<![\\u05d0-\\u05ea])\\u05d2\\u05d0\\u05b8?\\u05d8\\u05e1?(?![\\u05d0-\\u05ea])`,
+);
 const NON_REVERENT_EN_RE = new RegExp(`\\b${fromCodes(71, 111, 100)}\\b`);
 const NON_REVERENT_FR_RE = new RegExp(`\\b${fromCodes(68, 105, 101, 117)}\\b`, 'i');
 const NON_REVERENT_ES_RE = new RegExp(`\\b${fromCodes(68, 105, 111, 115)}\\b`, 'i');
@@ -101,19 +107,21 @@ export function validateTranslationSuggestion(input: {
     issues.push({ code: 'placeholder_mismatch', expected, actual });
   }
 
-  if (input.lang === 'he' && /[A-Za-z]/.test(suggested)) {
+  if ((input.lang === 'he' || input.lang === 'yi') && /[A-Za-z]/.test(suggested)) {
     issues.push({ code: 'hebrew_contains_latin' });
   }
 
   const divineRe = input.lang === 'he'
     ? NON_REVERENT_HE_RE
-    : input.lang === 'fr'
-      ? NON_REVERENT_FR_RE
-      : input.lang === 'es'
-        ? NON_REVERENT_ES_RE
-        : input.lang === 'ru'
-          ? NON_REVERENT_RU_RE
-          : NON_REVERENT_EN_RE;
+    : input.lang === 'yi'
+      ? NON_REVERENT_YI_RE
+      : input.lang === 'fr'
+        ? NON_REVERENT_FR_RE
+        : input.lang === 'es'
+          ? NON_REVERENT_ES_RE
+          : input.lang === 'ru'
+            ? NON_REVERENT_RU_RE
+            : NON_REVERENT_EN_RE;
   if (divineRe.test(suggested)) {
     issues.push({ code: 'non_reverent_divine_name' });
   }

@@ -345,14 +345,14 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   let printTimer: ReturnType<typeof setTimeout> | undefined;
   let returnFocus: HTMLElement | null = null;
 
-  const t = (key: StringKey, ...args: (string | number)[]): string => fmt(S[key][lang === 'he' ? 1 : 0], ...args);
+  const t = (key: StringKey, ...args: (string | number)[]): string => fmt(S[key][baseLang(lang) === 'he' ? 1 : 0], ...args);
 
   /** A bilingual element. The element carries its own language, so English text in a Hebrew page reads left to right. */
   const bi = <K extends keyof HTMLElementTagNameMap>(tag: K, text: ShiurText, cls = ''): HTMLElementTagNameMap[K] => {
-    const he = lang === 'he' && !!text.he;
+    const he = baseLang(lang) === 'he' && !!text.he;
     return h(tag, { class: cls, lang: he ? 'he' : 'en', dir: he ? 'rtl' : 'ltr' }, he ? text.he : text.en);
   };
-  const pick = (text: ShiurText): string => (lang === 'he' && text.he ? text.he : text.en);
+  const pick = (text: ShiurText): string => (baseLang(lang) === 'he' && text.he ? text.he : text.en);
 
   // ---- skeleton -----------------------------------------------------------
 
@@ -406,7 +406,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       }
     } else if (tabBar.contains(event.target as Node)) {
       const tabs = ['library', 'builder'] as const;
-      const direction = lang === 'he' ? -1 : 1;
+      const direction = baseLang(lang) === 'he' ? -1 : 1;
       let index = tabs.indexOf(tab);
       if (event.key === 'Home') index = 0;
       else if (event.key === 'End') index = tabs.length - 1;
@@ -472,7 +472,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   function renderModal(): void {
     const restore = rememberEditorFocus();
     root.lang = lang;
-    root.dir = lang === 'he' ? 'rtl' : 'ltr';
+    root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     const close = h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: closeLibrary }, '×');
     const tabButton = (id: 'library' | 'builder', label: string) =>
       h('button', {
@@ -497,7 +497,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   function renderLibrary(): HTMLElement {
-    const linkDir = (val: string): 'ltr' | 'rtl' => (val.trim().length > 0 ? 'ltr' : (lang === 'he' ? 'rtl' : 'ltr'));
+    const linkDir = (val: string): 'ltr' | 'rtl' => (val.trim().length > 0 ? 'ltr' : (baseLang(lang) === 'he' ? 'rtl' : 'ltr'));
     const linkInput = h('input', {
       type: 'url', class: 'shiur-input', placeholder: t('pasteLink'), 'aria-label': t('pasteLink'),
       dir: linkDir(''),
@@ -570,12 +570,12 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       ...(opts.auto ? {} : { lang: opts.he ? 'he' : 'en' }),
       oninput: (event: Event) => {
         const el = event.target as HTMLInputElement | HTMLTextAreaElement;
-        if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (lang === 'he' ? 'rtl' : 'ltr');
+        if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (baseLang(lang) === 'he' ? 'rtl' : 'ltr');
         onInput(el.value);
       },
     };
     const control = opts.area ? h('textarea', { ...attrs, rows: 3 }, value) : h('input', { ...attrs, type: 'text' });
-    if (opts.auto && value.trim().length === 0) control.dir = lang === 'he' ? 'rtl' : 'ltr';
+    if (opts.auto && value.trim().length === 0) control.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     return h('label', { class: 'shiur-field' }, h('span', {}, opts.labelText ?? t(labelKey)), control);
   }
 
@@ -595,7 +595,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   const sourceLabel = (id: string): string => {
     const entry = SOURCE_MAP[id];
-    return entry ? (lang === 'he' ? entry.titleHe : entry.titleEn) : id;
+    return entry ? (baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn) : id;
   };
 
   const sortedSources = [...SOURCE_LIBRARY].sort((a, b) => a.titleEn.localeCompare(b.titleEn));
@@ -664,12 +664,12 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   const keliLabel = (id: string): string => {
     const item = PASSPORT_CATALOG.keilim.find((k) => k.id === id);
-    return item ? (lang === 'he' ? item.he : item.en) : sourceLabel(id);
+    return item ? (baseLang(lang) === 'he' ? item.he : item.en) : sourceLabel(id);
   };
 
   function renderStopEditor(stop: ShiurStop, i: number): HTMLElement {
     const asRecord = stop as unknown as Record<string, unknown>;
-    const eraOptions = SHIUR_ERA_IDS.map((id) => ({ value: id, label: lang === 'he' ? TEMPLE_ERA_MAP[id].he.name : TEMPLE_ERA_MAP[id].en.name }));
+    const eraOptions = SHIUR_ERA_IDS.map((id) => ({ value: id, label: baseLang(lang) === 'he' ? TEMPLE_ERA_MAP[id].he.name : TEMPLE_ERA_MAP[id].en.name }));
     const keliOptions = [{ value: '', label: t('none') }, ...SHIUR_KEILIM_IDS.map((id) => ({ value: id, label: keliLabel(id) }))];
     const cam = stop.cameraAmos;
     const shittahCount = stop.shittah ? Object.keys(stop.shittah).length : 0;
@@ -828,8 +828,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   /** The draft as a clean lesson, or null after showing what is missing. */
   function cleanDraft(): ShiurLesson | null {
     if (hasLatinInHebrew(draft)) { showHebrewError(); return null; }
-    const candidate = lang === 'he' ? cloneShiurLesson(draft) : draft;
-    if (lang === 'he') fillEnglishFromHebrew(candidate);
+    const candidate = baseLang(lang) === 'he' ? cloneShiurLesson(draft) : draft;
+    if (baseLang(lang) === 'he') fillEnglishFromHebrew(candidate);
     const issues = shiurIssues(candidate, baseLang(lang));
     const first = issues[0];
     if (first) {
@@ -981,7 +981,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       } catch { /* Reporting must not break the summary. */ }
     }
     renderPlayer();
-    if (lang === 'he') void ensureHebrewSources().then(() => { if (phase === 'summary' && !disposed) renderPlayer(); }, () => undefined);
+    if (baseLang(lang) === 'he') void ensureHebrewSources().then(() => { if (phase === 'summary' && !disposed) renderPlayer(); }, () => undefined);
   }
 
   function endLesson(): void {
@@ -1057,7 +1057,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         const state = locked ? (k === c.correctIndex ? ' is-correct' : k === result.picked ? ' is-wrong' : '') : '';
         const button = bi('button', choice, 'shiur-choice' + state);
         button.type = 'button';
-        const mark = lang === 'he' ? (HE_CHOICE_MARKS[k] ?? String(k + 1)) : String.fromCharCode(65 + k);
+        const mark = baseLang(lang) === 'he' ? (HE_CHOICE_MARKS[k] ?? String(k + 1)) : String.fromCharCode(65 + k);
         button.prepend(h('span', { class: 'shiur-choice-mark', 'aria-hidden': 'true' }, mark));
         if (locked) button.setAttribute('aria-disabled', 'true');
         button.addEventListener('click', () => {
@@ -1099,7 +1099,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   /** Localize the exact built-in site author string in Hebrew UI and printouts (zero Latin leakage). */
   function localizeAuthor(author: string): string {
-    return lang === 'he' && author === 'Third Beis HaMikdash 3D'
+    return baseLang(lang) === 'he' && author === 'Third Beis HaMikdash 3D'
       ? 'בית המקדש השלישי בתלת־ממד'
       : author;
   }
@@ -1124,7 +1124,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   function renderPlayer(): void {
     if (!lesson) return;
     player.lang = lang;
-    player.dir = lang === 'he' ? 'rtl' : 'ltr';
+    player.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     player.setAttribute('aria-label', pick(lesson.title));
     player.classList.toggle('is-collapsed', collapsed && phase === 'stop');
     player.classList.toggle('is-summary', phase === 'summary');
@@ -1223,7 +1223,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (!lesson) return;
     cleanupPrint();
     const { score: got, total } = score();
-    const sheet = h('div', { class: 'shiur-print-root', lang, dir: lang === 'he' ? 'rtl' : 'ltr' },
+    const sheet = h('div', { class: 'shiur-print-root', lang, dir: baseLang(lang) === 'he' ? 'rtl' : 'ltr' },
       bi('h1', lesson.title),
       sharedNotice(lesson),
       lesson.author && !shared ? h('p', { class: 'shiur-print-by' }, t('by', localizeAuthor(lesson.author))) : null,
@@ -1277,7 +1277,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       lang = next;
       renderModal();
       renderPlayer();
-      if (lang === 'he' && phase === 'summary') void ensureHebrewSources().then(() => { if (!disposed && lesson) renderPlayer(); }, () => undefined);
+      if (baseLang(lang) === 'he' && phase === 'summary') void ensureHebrewSources().then(() => { if (!disposed && lesson) renderPlayer(); }, () => undefined);
     },
     dispose(): void {
       if (disposed) return;

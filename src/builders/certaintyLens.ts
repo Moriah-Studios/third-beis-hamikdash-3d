@@ -108,7 +108,8 @@ const STYLE_CSS = `
   font: 400 .8rem/1.38 var(--font-ui, system-ui, sans-serif);
   text-align: start;
 }
-.vc-legend.vc-certainty:lang(he) {
+.vc-legend.vc-certainty:lang(he),
+.vc-legend.vc-certainty:lang(yi) {
   font-family: var(--font-hebrew, var(--font-ui, system-ui, sans-serif));
   font-size: .88rem;
 }
@@ -125,7 +126,8 @@ const STYLE_CSS = `
   font-weight: 600;
   color: var(--hud-gold, #e0be5a);
 }
-.vc-legend.vc-certainty:lang(he) .vc-certainty-title {
+.vc-legend.vc-certainty:lang(he) .vc-certainty-title,
+.vc-legend.vc-certainty:lang(yi) .vc-certainty-title {
   font-size: .95rem;
 }
 .vc-legend.vc-certainty .vc-certainty-reset {

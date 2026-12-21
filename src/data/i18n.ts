@@ -4,20 +4,23 @@ import type { LocalePack } from './locales/fr'
 import { SOURCE_INDEX_MAP, getLoadedSources } from './sourcesIndex'
 import type { SourceCategory, TorahCitation } from './sourcesIndex'
 
-export type Lang = 'en' | 'he' | 'fr' | 'ru' | 'es'
+export type Lang = 'en' | 'he' | 'yi' | 'fr' | 'ru' | 'es'
 export type BaseLang = 'en' | 'he'
 export type { LocalePack }
 
-export const SUPPORTED_LANGS: readonly Lang[] = ['en', 'he', 'fr', 'ru', 'es']
+export const SUPPORTED_LANGS: readonly Lang[] = ['en', 'he', 'yi', 'fr', 'ru', 'es']
 
-export const baseLang = (lang: Lang): BaseLang => (lang === 'he' ? 'he' : 'en')
+export const isRtlLang = (lang: Lang): boolean => lang === 'he' || lang === 'yi'
+
+export const baseLang = (lang: Lang): BaseLang => (isRtlLang(lang) ? 'he' : 'en')
 
 export const isLang = (value: string | null | undefined): value is Lang =>
-  value === 'en' || value === 'he' || value === 'fr' || value === 'ru' || value === 'es'
+  value === 'en' || value === 'he' || value === 'yi' || value === 'fr' || value === 'ru' || value === 'es'
 
 export const LANG_LABELS: Readonly<Record<Lang, { readonly short: string; readonly native: string }>> = {
   en: { short: 'EN', native: 'English' },
   he: { short: 'עברית', native: 'עברית' },
+  yi: { short: 'אידיש', native: 'אידיש' },
   fr: { short: 'FR', native: 'Français' },
   ru: { short: 'RU', native: 'Русский' },
   es: { short: 'ES', native: 'Español' },
@@ -29,6 +32,7 @@ export function detectBrowserLang(): Lang {
   for (const raw of candidates) {
     const primary = raw.toLowerCase().split(/[-_]/)[0]
     if (primary === 'he' || primary === 'iw') return 'he'
+    if (primary === 'yi' || primary === 'ji') return 'yi'
     if (primary === 'fr') return 'fr'
     if (primary === 'ru') return 'ru'
     if (primary === 'es') return 'es'
@@ -505,11 +509,13 @@ export async function ensureLocalePack(lang: Lang): Promise<void> {
   if (lang === 'en' || lang === 'he' || loadedLocales[lang]) return
   if (localePromises[lang]) return localePromises[lang]
   const task = (
-    lang === 'fr'
-      ? import('./locales/fr').then((mod) => { loadedLocales.fr = mod.LOCALE_FR })
-      : lang === 'ru'
-        ? import('./locales/ru').then((mod) => { loadedLocales.ru = mod.LOCALE_RU })
-        : import('./locales/es').then((mod) => { loadedLocales.es = mod.LOCALE_ES })
+    lang === 'yi'
+      ? import('./locales/yi').then((mod) => { loadedLocales.yi = mod.LOCALE_YI })
+      : lang === 'fr'
+        ? import('./locales/fr').then((mod) => { loadedLocales.fr = mod.LOCALE_FR })
+        : lang === 'ru'
+          ? import('./locales/ru').then((mod) => { loadedLocales.ru = mod.LOCALE_RU })
+          : import('./locales/es').then((mod) => { loadedLocales.es = mod.LOCALE_ES })
   ).finally(() => {
     delete localePromises[lang]
   })
@@ -527,7 +533,7 @@ export function t(lang: Lang, key: string, ...values: readonly (string | number)
 export function localizeSourceCategory(lang: Lang, cat: SourceCategory): string {
   const localized = getLoadedLocale(lang)?.sourceCategories[cat]
   if (localized) return localized
-  return lang === 'he' ? SOURCE_CATEGORY_HE[cat] : (UI_STRINGS.en[cat] ?? cat)
+  return baseLang(lang) === 'he' ? SOURCE_CATEGORY_HE[cat] : (UI_STRINGS.en[cat] ?? cat)
 }
 
 export function localizeEraName(

@@ -67,7 +67,7 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   line-height: 1.4;
   white-space: nowrap;
 }
-.guided-tour-bar:lang(he) .gt-loc { font-size: 0.86rem; }
+.guided-tour-bar:lang(he) .gt-loc, .guided-tour-bar:lang(yi) .gt-loc { font-size: 0.86rem; }
 .gt-cite { color: var(--hud-dim); font-size: 0.74rem; line-height: 1.35; }
 /* Two lines are always reserved, so the bar does not jump from caption to caption. Large enough for the back of a classroom. */
 .gt-caption {
@@ -188,7 +188,7 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
 /* ---------------------------------------------------------------- Hebrew, touch and small screens */
 
 /* The Hebrew face is smaller on the line than the Latin one. */
-:is(.guided-tour-bar, .guided-tour-picker):lang(he) :is(.gt-btn, .gt-seg button, .gt-badge, .gt-cite) { font-size: 0.88rem; }
+:is(.guided-tour-bar, .guided-tour-picker):lang(he) :is(.gt-btn, .gt-seg button, .gt-badge, .gt-cite), :is(.guided-tour-bar, .guided-tour-picker):lang(yi) :is(.gt-btn, .gt-seg button, .gt-badge, .gt-cite) { font-size: 0.88rem; }
 .guided-tour-bar[dir='rtl'] .gt-transport :is([data-gt='prev'], [data-gt='next']) svg { transform: scaleX(-1); }
 .guided-tour-bar[dir='rtl'] .gt-dot[aria-current]::after { background-position: 100% 0; }
 

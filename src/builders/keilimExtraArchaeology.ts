@@ -1750,11 +1750,11 @@ function buildMenorahGraffito(b: ArchaeologyBuild): Layout {
         );
         tex.needsUpdate = true;
       };
-      let lastIsHe = document.documentElement.lang === 'he';
+      let lastIsHe = document.documentElement.dir === 'rtl';
       drawCaption(lastIsHe);
       if (typeof MutationObserver !== 'undefined') {
         const observer = new MutationObserver(() => {
-          const isHe = document.documentElement.lang === 'he';
+          const isHe = document.documentElement.dir === 'rtl';
           if (isHe !== lastIsHe) {
             lastIsHe = isHe;
             drawCaption(isHe);

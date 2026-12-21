@@ -121,10 +121,11 @@ const CATEGORY_SVG: Readonly<Record<SearchItem['category'], string>> = {
 // Localized titles
 // ---------------------------------------------------------------------------
 
-/** In French, Russian and Spanish, show the translated title where there is one. The English words still find it. */
+/** In Yiddish, French, Russian and Spanish, show the translated title where there is one. The base words still find it. */
 function localizeItems(items: readonly SearchItem[], lang: Lang): readonly SearchItem[] {
   const pack = getLoadedLocale(lang);
   if (!pack) return items;
+  const rtl = baseLang(lang) === 'he';
   return items.map((item) => {
     const { action } = item;
     const era = action.kind === 'era' ? pack.eras[action.id] : undefined;
@@ -136,6 +137,15 @@ function localizeItems(items: readonly SearchItem[], lang: Lang): readonly Searc
             : pt ? pt.title
               : era?.name;
     if (!title) return item;
+    if (rtl) {
+      const subtitle = pt?.subtitle ?? era?.subtitle ?? item.subtitleHe;
+      return {
+        ...item,
+        titleHe: title,
+        subtitleHe: subtitle,
+        keywords: normalizeSearchQuery(`${title} ${subtitle} ${item.titleHe} ${item.subtitleHe} ${item.keywords}`),
+      };
+    }
     const subtitle = pt?.subtitle ?? era?.subtitle ?? item.subtitleEn;
     return {
       ...item,

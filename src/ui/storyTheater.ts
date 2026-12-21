@@ -108,7 +108,7 @@ export function createStoryTheater(
   bar.className = 'story-theater';
   bar.hidden = true;
   bar.setAttribute('role', 'region');
-  bar.setAttribute('aria-label', initialLang === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
+  bar.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
   parent.appendChild(bar);
 
   const commentary = document.createElement('section');
@@ -165,13 +165,13 @@ export function createStoryTheater(
   barObserver.observe(bar);
   window.addEventListener('resize', onResize);
 
-  const commentaryTitle = (): string => lang === 'he' ? 'מפרשים' : 'Commentaries';
+  const commentaryTitle = (): string => baseLang(lang) === 'he' ? 'מפרשים' : 'Commentaries';
   const renderCommentary = (): void => {
     if (!spec) return;
     const eff = baseLang(lang);
     commentary.lang = lang;
-    commentary.dir = lang === 'he' ? 'rtl' : 'ltr';
-    const closeLabel = lang === 'he' ? 'סגירת מפרשים' : 'Close commentaries';
+    commentary.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
+    const closeLabel = baseLang(lang) === 'he' ? 'סגירת מפרשים' : 'Close commentaries';
     commentary.innerHTML = `
       <div class="st-commentary-head">
         <h3 class="st-commentary-title" id="st-commentary-title">${commentaryTitle()}</h3>
@@ -255,7 +255,7 @@ export function createStoryTheater(
     bar.dataset.scene = `${spec.id}-${sceneIdx}`;
     labelLayer.hidden = labelsMode === 'off';
     syncBodyClasses(true);
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
     const scene = spec.scenes[sceneIdx]!;
     const total = spec.scenes.length;
@@ -472,7 +472,7 @@ export function createStoryTheater(
       const rect = scrub.getBoundingClientRect();
       if (rect.width > 0) {
         const raw = (ev.clientX - rect.left) / rect.width;
-        const ratio = Math.max(0, Math.min(0.99, lang === 'he' ? 1 - raw : raw));
+        const ratio = Math.max(0, Math.min(0.99, baseLang(lang) === 'he' ? 1 - raw : raw));
         elapsed = ratio * spec.scenes[sceneIdx]!.durationSec;
         syncProgress(ratio);
       }
@@ -519,7 +519,7 @@ export function createStoryTheater(
       ev.preventDefault();
       ev.stopImmediatePropagation();
       const duration = spec.scenes[sceneIdx]!.durationSec;
-      const forward = ev.code === 'ArrowUp' || ev.code === (lang === 'he' ? 'ArrowLeft' : 'ArrowRight');
+      const forward = ev.code === 'ArrowUp' || ev.code === (baseLang(lang) === 'he' ? 'ArrowLeft' : 'ArrowRight');
       const ratio = ev.code === 'Home' ? 0 : ev.code === 'End' ? 1
         : Math.max(0, Math.min(1, elapsed / duration + (forward ? 0.05 : -0.05)));
       elapsed = duration * ratio;
@@ -537,7 +537,7 @@ export function createStoryTheater(
     } else if (ev.code === 'ArrowRight' || ev.code === 'ArrowLeft') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      const dir = (ev.code === 'ArrowRight') === (lang !== 'he') ? 1 : -1;
+      const dir = (ev.code === 'ArrowRight') === (baseLang(lang) !== 'he') ? 1 : -1;
       const next = sceneIdx + dir;
       if (next >= 0 && next < spec.scenes.length) enterScene(next);
     } else if (ev.code === 'Escape') {
@@ -708,7 +708,7 @@ export function createStoryTheater(
 
   const getVrView = (): VRStoryView | null => {
     if (!spec) return null;
-    const isHe = lang === 'he';
+    const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
     const scene = spec.scenes[sceneIdx]!;
     const totalScenes = spec.scenes.length;
@@ -744,7 +744,7 @@ export function createStoryTheater(
     close,
     setLanguage(next: Lang) {
       lang = next;
-      bar.setAttribute('aria-label', next === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
+      bar.setAttribute('aria-label', baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
       for (const m of labelMetrics) { m.w = 0; m.h = 0; }
       invalidateObstacles();
       currentChunk = '';

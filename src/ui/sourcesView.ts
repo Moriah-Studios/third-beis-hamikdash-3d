@@ -18,6 +18,7 @@ import {
   baseLang,
   getLoadedLocale,
   getLocalizedSource,
+  isRtlLang,
   localizeEraName,
   localizeEraSubtitle,
   localizePlaythrough,
@@ -536,8 +537,8 @@ export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c)
 /** Escaped text in which each Hebrew phrase has its own font and direction. */
 const mixed = (text: string): string =>
   escapeHtml(text).replace(/[֐-׿]+(?:[ ־׳״]+[֐-׿]+)*/g, (run) => `<bdi lang="he" dir="rtl">${run}</bdi>`);
-/** Text in the language of the page. Hebrew text on a Hebrew page needs no marks of its own. */
-const say = (lang: Lang, text: string): string => (lang === 'he' ? escapeHtml(text) : mixed(text));
+/** Text in the language of the page. Hebrew and Yiddish text on an RTL page needs no marks of its own. */
+const say = (lang: Lang, text: string): string => (isRtlLang(lang) ? escapeHtml(text) : mixed(text));
 
 /** 32 as לב. Chapters, verses and folios all stay below 400. */
 const hebrewNumeral = (n: number): string => {
@@ -551,16 +552,18 @@ const hebrewNumeral = (n: number): string => {
 const hebrewRef = (ref: string): string => ref
   .replace(/, (?=\d+:)/g, '; ').replace(/(\d):(?=\d)/g, '$1, ')
   .replace(/\d+/g, (n) => hebrewNumeral(Number(n)));
-const reference = (lang: Lang, ref: string): string => say(lang, lang === 'he' ? hebrewRef(ref) : ref);
+const reference = (lang: Lang, ref: string): string => say(lang, isRtlLang(lang) ? hebrewRef(ref) : ref);
 
 const counted = (lang: Lang, n: number, one: string, many: string): string => {
   if (n !== 1) return `${n} ${t(lang, many)}`;
+  if (lang === 'yi') return `1 ${t(lang, one)}`;
   return lang === 'he' ? `${t(lang, one)} אחד` : `1 ${t(lang, one)}`;
 };
 
-/** Counted Shittos label across all 5 languages (Hebrew "שיטה" is feminine: "שיטה אחת"). */
+/** Counted Shittos label across all 6 languages (Hebrew "שיטה" is feminine: "שיטה אחת"). */
 export const countedShittos = (lang: Lang, n: number): string => {
   if (lang === 'he') return n === 1 ? 'שיטה אחת' : `${n} שיטות`;
+  if (lang === 'yi') return n === 1 ? '1 שיטה' : `${n} שיטות`;
   if (lang === 'fr') return n === 1 ? '1 avis' : `${n} avis`;
   if (lang === 'es') return n === 1 ? '1 opinión' : `${n} opiniones`;
   if (lang === 'ru') return n === 1 ? '1 мнение' : `${n} мнений`;
@@ -720,7 +723,7 @@ export const sourcesScaleNote = (lang: Lang, amahStandard: AmahStandardId): stri
 /** The heading and the note above the archaeological context, in a list or after the Torah sources of a search. */
 const archaeologyHeading = (lang: Lang): string => `
     <li class="src-group-heading" data-kind="archaeology">
-      <h4>${escapeHtml(localizeSourceCategory(lang, 'archaeology'))}${lang !== 'he' ? ` <span lang="he" dir="rtl">${t('he', 'archaeology')}</span>` : ''}</h4>
+      <h4>${escapeHtml(localizeSourceCategory(lang, 'archaeology'))}${!isRtlLang(lang) ? ` <span lang="he" dir="rtl">${t('he', 'archaeology')}</span>` : ''}</h4>
       <p>${escapeHtml(t(lang, 'archaeologyNote'))}</p>
     </li>`;
 
@@ -740,7 +743,7 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
     return `${heading}
     <li${archaeology ? ' data-kind="archaeology"' : ''}>
       <button type="button" class="src-row" data-source="${e.id}"${archaeology ? ' data-kind="archaeology"' : ''}>
-        ${lang !== 'he' ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
+        ${!isRtlLang(lang) ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
         <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
         <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
           · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, citationCount, 'source', 'sourcePlural')}${
@@ -902,7 +905,7 @@ export function bindReportLinks(
     const id = button?.dataset.report;
     if (!onReportDetail || !id || !Object.hasOwn(SOURCE_INDEX_MAP, id)) return;
     const entry = SOURCE_INDEX_MAP[id]!;
-    onReportDetail(id, getLang() === 'he' ? entry.titleHe : entry.titleEn);
+    onReportDetail(id, isRtlLang(getLang()) ? entry.titleHe : entry.titleEn);
   }, { signal });
 }
 
@@ -1065,14 +1068,14 @@ export const tourRows = (
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const shittahCount = more ? shittahControlsForSource(more).length : 0;
-  const lines = lang === 'he'
+  const lines = isRtlLang(lang)
     ? { dim: formatHalachicMetric(he.dimension, amahStandard), caption: he.subtitle, source: he.citation }
     : { dim: formatHalachicMetric(dimensions[p.id] ?? '', amahStandard), caption: p.caption, source: p.source };
   return `
       <li>
         <button type="button" data-poi="${p.id}">
-          <span class="hud-poi-he" lang="he" dir="rtl">${lang === 'he' ? he.title : p.hebrew}</span>
-          ${lang !== 'he' ? `<span class="hud-poi-title">${p.title}</span>` : ''}
+          <span class="hud-poi-he" lang="he" dir="rtl">${isRtlLang(lang) ? he.title : p.hebrew}</span>
+          ${!isRtlLang(lang) ? `<span class="hud-poi-title">${p.title}</span>` : ''}
           <span class="hud-poi-dim">${lines.dim}</span>
           <span class="hud-poi-caption">${lines.caption}</span>
           <span class="hud-poi-source">${lines.source}${shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
@@ -1116,6 +1119,7 @@ function disputeCard(control: (typeof SHITTAH_CONTROLS)[number], lang: Lang, els
 const SUB_SHITTAH_LABEL: Readonly<Record<Lang, string>> = {
   en: 'Sub-opinions',
   he: 'שיטות משנה',
+  yi: 'אונטער־שיטות',
   fr: 'Sous-opinions',
   ru: 'Подомнения',
   es: 'Sub-opiniones',
