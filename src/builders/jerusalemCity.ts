@@ -3757,9 +3757,16 @@ export function buildJerusalemCity(
       dressed(conduit.translate(-13.6 * AMAH + offset, (base + top) / 2 + 2.55 * AMAH, run / 2 + dStart)
         .rotateY(westStreetYaw).translate(wx, 0, wz), into);
     };
-    channel(0, 0.84, -0.31, 0.08);
-    for (const s of [-1, 1]) channel(s * 0.35, 0.14, 0.08, 0.41);
-    channel(0, 0.56, 0.08, 0.32, water);
+    // Covered limestone conduit for the Lower Aqueduct across Wilson's Arch (capped with dressed
+    // stone slabs so water is never exposed on the pedestrian bridge; Mazar 2002; IAA Great Causeway).
+    channel(0, 0.88, -0.31, 0.08);
+    for (const s of [-1, 1]) channel(s * 0.36, 0.16, 0.08, 0.41);
+    channel(0, 0.94, 0.41, 0.56); // Continuous dressed capstone cover slabs sealing the bridge conduit
+    for (let lz = 1.2; lz < run - 0.8; lz += 2.4) {
+      dressed(new THREE.BoxGeometry(0.98, 0.06, 0.18)
+        .translate(-13.6 * AMAH, 2.55 * AMAH + 0.59 + (lz) * 0.001, lz + dStart)
+        .rotateY(westStreetYaw).translate(wx, 0, wz));
+    }
 
     // Sealed interlocking stone-block inverted siphon (silon avanim) on a corbel bench outside the north parapet.
     const siphonX = -15.7 * AMAH;

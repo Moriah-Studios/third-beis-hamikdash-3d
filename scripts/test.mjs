@@ -13757,6 +13757,7 @@ async function checkPass113WaveA(vite) {
   assert.ok(templeSrc.includes('traceSpanEW(-325.2, -251.4, 203.2)'), 'templeEras.ts missing flush esplanade cover-stone trace clearing 500x500 curb');
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('const dStart = -0.3 * AMAH;'), 'jerusalemCity.ts Wilson Lower Aqueduct must enter flush into Western Wall (dStart <= 0)');
+  assert.ok(!citySrc.includes('channel(0, 0.56, 0.08, 0.32, water)'), 'jerusalemCity.ts Wilson bridge Lower Aqueduct must be stone-covered (not exposed open water on the bridge)');
   assert.ok(citySrc.includes('const castellumX = -510, castellumZ = 99.5;'), 'jerusalemCity.ts missing Western Hill Castellum header');
   assert.ok(citySrc.includes('[-524, -496, 86, 112]'), 'jerusalemCity.ts LANDMARK_BOUNDS must protect Western Hill Castellum');
   assert.ok(citySrc.includes('[-566, -504, 102, 166]'), 'jerusalemCity.ts LANDMARK_BOUNDS must protect SW ridge contour feeder');
