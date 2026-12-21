@@ -2005,6 +2005,7 @@ export function buildShittahVisuals(
     mishkanKerashim: () => {},
     mishkanRoof: () => {},
     mishkanCourtyardMasach: () => {},
+    mishkanDegalim: () => {},
     aronPoles: (v) => setAronPoles(refs.vessels, v),
     menorahBase: (v) => { setMenorahBase(refs.vessels, v); setMenorahBase(group, v); },
     shulchanMisgeres: (v) => setShulchanMisgeres(refs.vessels, v),
@@ -2226,16 +2227,20 @@ export function buildShittahVisuals(
         mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
         mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
         mishkanCourtyardMasach?: 'baraisa_offset' | 'inline_rolled';
+        mishkanDegalim?: 'bamidbar_rabbah_emblems' | 'rashi_colors';
       };
       const taper = ext.mishkanKerashim === 'ramban_tapered';
       const pitched = ext.mishkanRoof === 'ibn_ezra_pitched';
       const inlineMasach = ext.mishkanCourtyardMasach === 'inline_rolled';
+      const solidDegalim = ext.mishkanDegalim === 'rashi_colors';
       for (const o of all('mishkan-kerashim-uniform')) o.visible = !taper;
       for (const o of all('mishkan-kerashim-tapered')) o.visible = taper;
       for (const o of all('mishkan-roof-flat')) o.visible = !pitched;
       for (const o of all('mishkan-roof-pitched')) o.visible = pitched;
       for (const o of all('mishkan-masach-baraisa')) o.visible = !inlineMasach;
       for (const o of all('mishkan-masach-inline')) o.visible = inlineMasach;
+      for (const o of all('mishkan-degalim-emblems')) o.visible = !solidDegalim;
+      for (const o of all('mishkan-degalim-solid')) o.visible = solidDegalim;
     }
     // Shlomo's House was gold throughout (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
     if (era === 'bayis_rishon') {

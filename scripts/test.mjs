@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 55);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 56);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7580,7 +7580,7 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 17,
+    mishkan: 18,
     shiloh: 14,
     bayis_rishon: 14,
     bayis_sheni_ezra: 16,
@@ -11390,7 +11390,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 55, 'Expected 55 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 56, 'Expected 56 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11573,7 +11573,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 55, 'Expected 55 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 56, 'Expected 56 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -12716,7 +12716,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 55, 'Expected 55 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 56, 'Expected 56 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -13029,6 +13029,7 @@ async function main() {
     await checkPass126ShaderStabilityAndFoleyBank(vite);
     await checkPass126FullFrEsRuTranslationCoverage(vite);
     await checkPass132MishkanFullAccuracyCoverings(vite);
+    await checkPass133MishkanCampDegalim(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -14412,7 +14413,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 55, `Expected 55 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 56, `Expected 56 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -14955,7 +14956,7 @@ async function checkPass121AvodahComplete(vite) {
 
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
-  assert.equal(SHITTAH_CONTROLS.length, 55, `Expected 55 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 56, `Expected 56 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
   assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
   assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
   assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
@@ -15300,7 +15301,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     checkYi(`shittahPresets.${p.id}.name`, LOCALE_YI.shittahPresets[p.id]?.name);
     checkYi(`shittahPresets.${p.id}.summary`, LOCALE_YI.shittahPresets[p.id]?.summary);
   }
-  assert.equal(shMod.SHITTAH_CONTROLS.length, 55);
+  assert.equal(shMod.SHITTAH_CONTROLS.length, 56);
   for (const c of shMod.SHITTAH_CONTROLS) {
     const loc = LOCALE_YI.shittahControls[c.key];
     assert.ok(loc, `LOCALE_YI missing control ${c.key}`);
@@ -16856,6 +16857,81 @@ async function checkPass132MishkanFullAccuracyCoverings(vite) {
   assert.ok(Math.abs(straight.scale.y - 1) < 1e-6 && Math.abs(straight.position.y) < 1e-6, 'Bayis Shlishi Menorah must restore cleanly to shmuel_18');
 
   console.log('  PASS  Pass #132: Mishkan symmetrical coverings outside cutaway, cutaway 4 Coverings tab, setMenorahHeight regression & pure EN/HE/YI copy');
+}
+
+async function checkPass133MishkanCampDegalim(vite) {
+  console.log('\nPass #133: Proportioned Mishkan Camp Flags, Binyamin 12-Color Yashfeh, Levi Barekes & mishkanDegalim Shittah');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const diffMod = await vite.ssrLoadModule('/src/data/shittahDiff.ts');
+  const { SHITTAH_SOURCE_LINKS, readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const erasMod = await vite.ssrLoadModule('/src/data/eras.ts');
+  const atlasMod = await vite.ssrLoadModule('/src/builders/mishkanDegalimAtlas.ts');
+  const yc = await vite.ssrLoadModule('/src/data/locales/yiContentData.ts');
+
+  const ctrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'mishkanDegalim');
+  assert.ok(ctrl, 'SHITTAH_CONTROLS missing mishkanDegalim');
+  assert.deepEqual(ctrl.values, ['bamidbar_rabbah_emblems', 'rashi_colors']);
+  assert.equal(shittosMod.DEFAULT_SHITTAH.mishkanDegalim, 'bamidbar_rabbah_emblems');
+  assert.equal(
+    shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'rashi_middos')?.options.mishkanDegalim,
+    'rashi_colors',
+    'rashi_middos preset must select rashi_colors for mishkanDegalim',
+  );
+  assertPureHebrewValue(ctrl.he, 'SHITTAH_CONTROLS.mishkanDegalim.he');
+  assert.ok(diffMod.diffShittahOptions && diffMod.diffShittahPresets, 'shittahDiff.ts loaded');
+  const diffRows = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos').rows;
+  assert.ok(diffRows.some((r) => r.key === 'mishkanDegalim'), 'diffShittahPresets must surface mishkanDegalim');
+  assert.equal(readingShownIn('mishkanDegalim', 'mishkan'), true, 'mishkanDegalim must show in mishkan');
+  assert.ok(SHITTAH_SOURCE_LINKS.mishkanDegalim?.length >= 1, 'SHITTAH_SOURCE_LINKS missing mishkanDegalim');
+  assert.equal(yc.YI_SHITTAH_SUMMARIES.mishkanDegalim?.length, 2, 'YI_SHITTAH_SUMMARIES missing mishkanDegalim');
+
+  for (const [locPath, expName] of [
+    ['/src/data/locales/yi.ts', 'LOCALE_YI'],
+    ['/src/data/locales/fr.ts', 'LOCALE_FR'],
+    ['/src/data/locales/ru.ts', 'LOCALE_RU'],
+    ['/src/data/locales/es.ts', 'LOCALE_ES'],
+  ]) {
+    const loc = (await vite.ssrLoadModule(locPath))[expName];
+    assert.ok(loc.shittahControls.mishkanDegalim, `${expName} missing mishkanDegalim`);
+  }
+
+  // 13 specs (12 outer tribes + Levi), realistic heights, matched crossbars & hanging clearance.
+  const specs = atlasMod.TRIBAL_DEGALIM_SPECS;
+  assert.equal(specs.length, 13, `Expected 13 tribal standards (12 + Levi), got ${specs.length}`);
+  assert.equal(specs.filter((s) => s.isLevi).length, 1, 'Expected exactly 1 Levi standard');
+  assert.equal(specs.filter((s) => !s.isLevi).length, 12, 'Expected 12 outer tribal standards');
+  assert.equal(new Set(specs.map((s) => s.atlasIndex)).size, 13, 'atlasIndex values must be unique');
+  for (const s of specs) {
+    assert.ok(s.poleH >= 10 && s.poleH <= 20, `${s.id} poleH out of realistic range: ${s.poleH}`);
+    assert.ok(s.crossW > s.bW + 0.8, `${s.id} crossbar (${s.crossW}) must extend beyond banner (${s.bW})`);
+    assert.ok(s.crossY - 0.12 < s.poleH && s.crossY - 0.12 - s.bH > 2, `${s.id} banner vertical fit invalid`);
+  }
+  assert.equal(atlasMod.BINYAMIN_YASHFEH_COLORS.length, 12, 'Binyamin Yashfeh must combine 12 colors');
+  assert.deepEqual(atlasMod.LEVI_BAREKES_COLORS, ['#eee9dc', '#202228', '#a62c28'], 'Levi Barekes must be white/black/red');
+
+  // Verify UV helper stays bounded inside [0,1] and Node fallback atlas builds cleanly.
+  for (const s of specs) {
+    const [u0, v0] = atlasMod.degelAtlasUV(s.atlasIndex, 0, 0);
+    const [u1, v1] = atlasMod.degelAtlasUV(s.atlasIndex, 1, 1);
+    assert.ok(u0 >= 0 && u1 <= 1 && u0 < u1, `${s.id} U bounds invalid`);
+    assert.ok(v0 >= 0 && v1 <= 1 && v0 < v1, `${s.id} V bounds invalid`);
+  }
+  const emblemTex = atlasMod.createDegalimBannerAtlas('emblems');
+  const solidTex = atlasMod.createDegalimBannerAtlas('solid');
+  assert.ok(emblemTex.isTexture && solidTex.isTexture, 'Atlas builders must return THREE.Texture in Node');
+  emblemTex.dispose();
+  solidTex.dispose();
+
+  const erasSrc = read('src/builders/templeEras.ts');
+  for (const marker of ["w.variant('mishkan-degalim-emblems', true,", "w.variant('mishkan-degalim-solid', false,", 'setMishkanDegalim', 'w.ownedTextures.push(emblemAtlas, solidAtlas)']) {
+    assert.ok(erasSrc.includes(marker), `templeEras.ts missing Pass #133 marker: ${marker}`);
+  }
+  const mishkanCamp = erasMod.TEMPLE_ERA_MAP.mishkan.highlights.find((h) => h.id === 'mishkan-camp');
+  assertPureHebrewValue(mishkanCamp.he, 'mishkan-camp.he');
+  assert.match(mishkanCamp.he.detail, /אלפיים אמה/, 'mishkan-camp.he must retain 2,000-amah separation');
+
+  console.log('  PASS  Pass #133: 13 proportioned Mishkan Degalim, Binyamin 12-color Yashfeh, Levi Barekes & mishkanDegalim Shittah');
 }
 
 main().catch((err) => {

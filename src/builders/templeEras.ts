@@ -60,6 +60,7 @@ import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
 import { buildLampstand, createWorkshop, setKiyorSpigots, setMenorahHeight, setShulchanTubes } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
+import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
 export interface TempleErasController {
   /** Photos start with the first earlier era. Read after setEra(). */
@@ -81,6 +82,7 @@ export interface TempleErasController {
   setMishkanKerashim: (mode: 'rashi_uniform' | 'ramban_tapered') => void;
   setMishkanRoof: (mode: 'rashi_flat' | 'ibn_ezra_pitched') => void;
   setMishkanCourtyardMasach: (mode: 'baraisa_offset' | 'inline_rolled') => void;
+  setMishkanDegalim: (mode: 'bamidbar_rabbah_emblems' | 'rashi_colors') => void;
   setRishonUlamHeight: (mode: 'melachim_30' | 'divrei_hayamim_120') => void;
   setSheniAzarahGates: (mode: 'middos_7' | 'abba_yosi_13') => void;
   /** World-space position of an active Kohen/Levi station in the current earlier era. */
@@ -3327,6 +3329,7 @@ class Workshop {
       mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
       mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
       mishkanCourtyardMasach?: 'baraisa_offset' | 'inline_rolled';
+      mishkanDegalim?: 'bamidbar_rabbah_emblems' | 'rashi_colors';
       rishonUlamHeight?: 'melachim_30' | 'divrei_hayamim_120';
       sheniAzarahGates?: 'middos_7' | 'abba_yosi_13';
     };
@@ -3350,6 +3353,11 @@ class Workshop {
       const inline = opts.mishkanCourtyardMasach === 'inline_rolled';
       setVariant('mishkan-masach-baraisa', !inline);
       setVariant('mishkan-masach-inline', inline);
+    }
+    if (opts.mishkanDegalim !== undefined) {
+      const solid = opts.mishkanDegalim === 'rashi_colors';
+      setVariant('mishkan-degalim-emblems', !solid);
+      setVariant('mishkan-degalim-solid', solid);
     }
     if (opts.rishonUlamHeight !== undefined) {
       const tallUlam = opts.rishonUlamHeight === 'divrei_hayamim_120';
@@ -5488,7 +5496,8 @@ function outerCampTentGeo(): THREE.BufferGeometry {
 
 /**
  * The four outer tribal camps (Machaneh Yisrael) beyond Rashi's 2,000-amah gap (Bamidbar 2:1–34; Rashi on 2:2),
- * three tribes per cardinal Degel under non-figurative stone-dyed banners per Bamidbar Rabbah 2:7.
+ * three tribes per cardinal Degel plus Levi's Barekes standard at campOfLevi. Banners toggle between
+ * Bamidbar Rabbah 2:7 woven emblems and Rashi's solid Choshen-stone dyed cloths.
  * Zero extra PointLights and zero shadow casting so mobile low-tier remains fast.
  */
 function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): void {
@@ -5497,42 +5506,33 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
   const rand = seededRandom(42073);
   const tents: THREE.Matrix4[] = [];
   const tentColors: number[] = [];
-  const poleMatrices: THREE.Matrix4[] = [];
+  const poleParts: THREE.BufferGeometry[] = [];
+  const finialParts: THREE.BufferGeometry[] = [];
   const bannerParts: THREE.BufferGeometry[] = [];
   const flameMatrices: THREE.Matrix4[] = [];
 
-  interface TribeSpec {
-    readonly x0: number; readonly x1: number;
-    readonly z0: number; readonly z1: number;
-    readonly lead: boolean;
-    readonly bannerHex: string;
-    readonly facing: number;
-    readonly flagX: number; readonly flagZ: number;
-  }
-  const tribes: readonly TribeSpec[] = [
+  const campBounds: readonly { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number }[] = [
     // East — Degel Yehudah (Yehudah center, Yissachar north, Zevulun south)
-    { x0: cx + 2000, x1: cx + 2660, z0: -175, z1: 175, lead: true, bannerHex: '#2e689c', facing: WEST, flagX: cx + 1982, flagZ: 0 },
-    { x0: cx + 2000, x1: cx + 2660, z0: -600, z1: -245, lead: false, bannerHex: '#1f2b5c', facing: WEST, flagX: cx + 1982, flagZ: -422 },
-    { x0: cx + 2000, x1: cx + 2660, z0: 245, z1: 600, lead: false, bannerHex: '#e8e3d6', facing: WEST, flagX: cx + 1982, flagZ: 422 },
+    { x0: cx + 2000, x1: cx + 2660, z0: -175, z1: 175 },
+    { x0: cx + 2000, x1: cx + 2660, z0: -600, z1: -245 },
+    { x0: cx + 2000, x1: cx + 2660, z0: 245, z1: 600 },
     // South — Degel Reuven (Reuven center, Shimon east, Gad west)
-    { x0: cx - 175, x1: cx + 175, z0: 2000, z1: 2660, lead: true, bannerHex: '#a8322c', facing: NORTH, flagX: cx, flagZ: 1982 },
-    { x0: cx + 245, x1: cx + 600, z0: 2000, z1: 2660, lead: false, bannerHex: '#3d7a47', facing: NORTH, flagX: cx + 422, flagZ: 1982 },
-    { x0: cx - 600, x1: cx - 245, z0: 2000, z1: 2660, lead: false, bannerHex: '#8c8a84', facing: NORTH, flagX: cx - 422, flagZ: 1982 },
+    { x0: cx - 175, x1: cx + 175, z0: 2000, z1: 2660 },
+    { x0: cx + 245, x1: cx + 600, z0: 2000, z1: 2660 },
+    { x0: cx - 600, x1: cx - 245, z0: 2000, z1: 2660 },
     // West — Degel Ephraim (Ephraim center, Binyamin north, Menasheh south)
-    { x0: cx - 2660, x1: cx - 2000, z0: -175, z1: 175, lead: true, bannerHex: '#26282e', facing: EAST, flagX: cx - 1982, flagZ: 0 },
-    { x0: cx - 2660, x1: cx - 2000, z0: -600, z1: -245, lead: false, bannerHex: '#9a5a7a', facing: EAST, flagX: cx - 1982, flagZ: -422 },
-    { x0: cx - 2660, x1: cx - 2000, z0: 245, z1: 600, lead: false, bannerHex: '#33363e', facing: EAST, flagX: cx - 1982, flagZ: 422 },
+    { x0: cx - 2660, x1: cx - 2000, z0: -175, z1: 175 },
+    { x0: cx - 2660, x1: cx - 2000, z0: -600, z1: -245 },
+    { x0: cx - 2660, x1: cx - 2000, z0: 245, z1: 600 },
     // North — Degel Dan (Dan center, Naftali east, Asher west)
-    { x0: cx - 175, x1: cx + 175, z0: -2660, z1: -2000, lead: true, bannerHex: '#325fa8', facing: SOUTH, flagX: cx, flagZ: -1982 },
-    { x0: cx + 245, x1: cx + 600, z0: -2660, z1: -2000, lead: false, bannerHex: '#8f3b58', facing: SOUTH, flagX: cx + 422, flagZ: -1982 },
-    { x0: cx - 600, x1: cx - 245, z0: -2660, z1: -2000, lead: false, bannerHex: '#9c8a48', facing: SOUTH, flagX: cx - 422, flagZ: -1982 },
+    { x0: cx - 175, x1: cx + 175, z0: -2660, z1: -2000 },
+    { x0: cx + 245, x1: cx + 600, z0: -2660, z1: -2000 },
+    { x0: cx - 600, x1: cx - 245, z0: -2660, z1: -2000 },
   ];
 
-  const col = new THREE.Color();
-  const trimCol = new THREE.Color('#d8c493');
   const stepLong = 52;
   const stepWide = 42;
-  for (const t of tribes) {
+  for (const t of campBounds) {
     const alongX = (t.x1 - t.x0) > (t.z1 - t.z0);
     const sx = alongX ? stepLong : stepWide;
     const sz = alongX ? stepWide : stepLong;
@@ -5552,36 +5552,6 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
       }
     }
 
-    // Tall non-figurative tribal Degel standard facing the Mishkan (pure dyed field + woven border hem, Bamidbar Rabbah 2:7).
-    const poleH = t.lead ? 54 : 42;
-    const bW = t.lead ? 28 : 22;
-    const bH = t.lead ? 22 : 17;
-    const fy = groundY(t.flagX, t.flagZ);
-    poleMatrices.push(mx([t.flagX, fy - 1.5, t.flagZ], [0, t.facing, 0], [1, (poleH + 1.5) / 54, 1]));
-    const banner = new THREE.PlaneGeometry(bW, bH, 6, 4);
-    const bp = banner.attributes.position!;
-    const bColors = new Float32Array(bp.count * 3);
-    col.set(t.bannerHex);
-    for (let i = 0; i < bp.count; i++) {
-      const lx = bp.getX(i);
-      const ly = bp.getY(i);
-      const u = (lx + bW / 2) / bW;
-      const v = (ly + bH / 2) / bH;
-      const wave = Math.sin(u * Math.PI * 1.6 + v * 0.7) * 1.15;
-      bp.setZ(i, wave);
-      const edge = u < 0.08 || u > 0.92 || v < 0.1 || v > 0.9;
-      const c = edge ? trimCol : col;
-      bColors[i * 3] = c.r;
-      bColors[i * 3 + 1] = c.g;
-      bColors[i * 3 + 2] = c.b;
-    }
-    banner.setAttribute('color', new THREE.BufferAttribute(bColors, 3));
-    banner.computeVertexNormals();
-    banner.translate(0, fy + poleH - bH * 0.54, bW * 0.02);
-    banner.rotateY(t.facing);
-    banner.translate(t.flagX, 0, t.flagZ);
-    bannerParts.push(banner);
-
     // Zero-PointLight campfires merged into era-night-floor-glow + warm distant flame beacons (18 organic fires per tribe = 216 total).
     for (let f = 0; f < 18; f++) {
       const lx = lerp(t.x0 + 36, t.x1 - 36, rand());
@@ -5594,6 +5564,73 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
     }
   }
 
+  // All 13 proportioned tribal standards (12 outer tribes + Levi at campOfLevi), facing inward toward the Mishkan.
+  for (const spec of TRIBAL_DEGALIM_SPECS) {
+    const fy = groundY(spec.flagX, spec.flagZ);
+    const rTop = spec.lead ? 0.16 : 0.13;
+    const rBot = spec.lead ? 0.24 : 0.19;
+    const totalPoleH = spec.poleH + 1.0;
+
+    const pole = new THREE.CylinderGeometry(rTop, rBot, totalPoleH, 8);
+    pole.translate(0, totalPoleH * 0.5 - 1.0, 0);
+    pole.rotateY(spec.facing);
+    pole.translate(spec.flagX, fy, spec.flagZ);
+    poleParts.push(pole);
+
+    const cross = new THREE.CylinderGeometry(0.11, 0.11, spec.crossW, 6);
+    cross.rotateZ(Math.PI / 2);
+    cross.translate(0, spec.crossY, 0.34);
+    cross.rotateY(spec.facing);
+    cross.translate(spec.flagX, fy, spec.flagZ);
+    poleParts.push(cross);
+
+    // Bronze top finial, crossbar end caps, and hanging rings along the top hem.
+    const capGeo = new THREE.SphereGeometry(rTop * 1.45, 8, 6);
+    capGeo.translate(0, spec.poleH + rTop * 0.85, 0);
+    capGeo.rotateY(spec.facing);
+    capGeo.translate(spec.flagX, fy, spec.flagZ);
+    finialParts.push(capGeo);
+
+    for (const side of signs) {
+      const endCap = new THREE.SphereGeometry(0.165, 7, 5);
+      endCap.translate(side * (spec.crossW * 0.5 + 0.05), spec.crossY, 0.34);
+      endCap.rotateY(spec.facing);
+      endCap.translate(spec.flagX, fy, spec.flagZ);
+      finialParts.push(endCap);
+    }
+
+    const ringCount = 5;
+    for (let r = 0; r < ringCount; r++) {
+      const rx = lerp(-spec.bW * 0.44, spec.bW * 0.44, r / (ringCount - 1));
+      const ring = new THREE.TorusGeometry(0.145, 0.032, 6, 10);
+      ring.rotateY(Math.PI / 2);
+      ring.translate(rx, spec.crossY - 0.04, 0.34);
+      ring.rotateY(spec.facing);
+      ring.translate(spec.flagX, fy, spec.flagZ);
+      finialParts.push(ring);
+    }
+
+    // Banner cloth hanging directly beneath crossbar (v = 1 pinned at crossY - 0.12; always clears vertical pole at z = 0).
+    const banner = new THREE.PlaneGeometry(spec.bW, spec.bH, 10, 6);
+    const bp = banner.attributes.position!;
+    const buv = banner.attributes.uv!;
+    for (let i = 0; i < bp.count; i++) {
+      const lx = bp.getX(i);
+      const ly = bp.getY(i);
+      const u = (lx + spec.bW * 0.5) / spec.bW;
+      const v = (ly + spec.bH * 0.5) / spec.bH;
+      const billow = (0.5 + 0.5 * Math.sin(u * Math.PI * 1.6 + (1 - v) * 0.9)) * (0.20 * Math.pow(1 - v, 0.75));
+      bp.setZ(i, billow);
+      const [au, av] = degelAtlasUV(spec.atlasIndex, u, v);
+      buv.setXY(i, au, av);
+    }
+    banner.computeVertexNormals();
+    banner.translate(0, spec.crossY - 0.12 - spec.bH * 0.5, 0.34);
+    banner.rotateY(spec.facing);
+    banner.translate(spec.flagX, fy, spec.flagZ);
+    bannerParts.push(banner);
+  }
+
   const outerGoat = w.ownMaterial(copyProgram((m.goat as THREE.MeshStandardMaterial).clone(), m.goat as THREE.MeshStandardMaterial));
   outerGoat.name = 'era-outer-camp-goat-hair';
   outerGoat.defines = { ...outerGoat.defines, TB_NO_POINT_LIGHTS: '' };
@@ -5603,32 +5640,70 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
     { from: 0, parts: [[outerGoat, outerCampTentGeo()]] },
   ], { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(tentColors) }] });
 
-  const poleGeo = new THREE.CylinderGeometry(0.45, 0.85, 54, 6).translate(0, 27, 0);
-  const crossGeo = new THREE.CylinderGeometry(0.32, 0.32, 24, 5).rotateZ(Math.PI / 2).translate(0, 52.8, 0);
-  const mergedPole = mergeGeometries([poleGeo, crossGeo], false)!;
-  poleGeo.dispose();
-  crossGeo.dispose();
-  flock(w, 'tribal degel poles', poleMatrices, [
-    { from: 0, parts: [[w.noPointLights(m.cedar), mergedPole]] },
-  ], { shadow: null });
+  const mergedPoles = mergeGeometries(poleParts, false);
+  for (const g of poleParts) g.dispose();
+  if (mergedPoles) {
+    const polesMesh = new THREE.Mesh(mergedPoles, w.noPointLights(m.cedar));
+    polesMesh.name = 'tribal degel poles';
+    polesMesh.castShadow = false;
+    polesMesh.receiveShadow = false;
+    polesMesh.matrixAutoUpdate = false;
+    w.solids.add(polesMesh);
+  }
+
+  const mergedFinials = mergeGeometries(finialParts, false);
+  for (const g of finialParts) g.dispose();
+  if (mergedFinials) {
+    const finialsMesh = new THREE.Mesh(mergedFinials, w.noPointLights(m.bronze));
+    finialsMesh.name = 'tribal degel finials';
+    finialsMesh.castShadow = false;
+    finialsMesh.receiveShadow = false;
+    finialsMesh.matrixAutoUpdate = false;
+    w.solids.add(finialsMesh);
+  }
 
   const mergedBanners = mergeGeometries(bannerParts, false);
   for (const g of bannerParts) g.dispose();
   if (mergedBanners) {
-    const bannerMat = w.ownMaterial(new THREE.MeshStandardMaterial({
-      name: 'era-tribal-degel-banners',
-      vertexColors: true,
-      roughness: 0.88,
+    const emblemAtlas = createDegalimBannerAtlas('emblems');
+    const solidAtlas = createDegalimBannerAtlas('solid');
+    w.ownedTextures.push(emblemAtlas, solidAtlas);
+
+    const emblemMat = w.ownMaterial(new THREE.MeshStandardMaterial({
+      name: 'era-tribal-degel-banners-emblems',
+      map: emblemAtlas,
+      roughness: 0.9,
       metalness: 0.02,
       side: THREE.DoubleSide,
     }));
-    bannerMat.defines = { ...bannerMat.defines, TB_NO_POINT_LIGHTS: '' };
-    const mesh = new THREE.Mesh(mergedBanners, bannerMat);
-    mesh.name = 'tribal-degel-banners';
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    mesh.matrixAutoUpdate = false;
-    w.solids.add(mesh);
+    emblemMat.defines = { ...emblemMat.defines, TB_NO_POINT_LIGHTS: '' };
+
+    const solidMat = w.ownMaterial(new THREE.MeshStandardMaterial({
+      name: 'era-tribal-degel-banners-solid',
+      map: solidAtlas,
+      roughness: 0.9,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }));
+    solidMat.defines = { ...solidMat.defines, TB_NO_POINT_LIGHTS: '' };
+
+    const solidGeo = mergedBanners.clone();
+    w.variant('mishkan-degalim-emblems', true, () => {
+      const mesh = new THREE.Mesh(mergedBanners, emblemMat);
+      mesh.name = 'tribal-degel-banners';
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.matrixAutoUpdate = false;
+      w.solids.add(mesh);
+    });
+    w.variant('mishkan-degalim-solid', false, () => {
+      const mesh = new THREE.Mesh(solidGeo, solidMat);
+      mesh.name = 'tribal-degel-banners-solid';
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.matrixAutoUpdate = false;
+      w.solids.add(mesh);
+    });
   }
 
   // Night campfire beacons (fog: false, faded in by setAtmosphere at twilight/night, zero PointLights).
@@ -16276,6 +16351,10 @@ export function buildTempleEras(
     },
     setMishkanCourtyardMasach(mode) {
       shittah = { ...shittah, mishkanCourtyardMasach: mode } as ShittahOptions;
+      for (const b of built.values()) b.applyShittah(shittah);
+    },
+    setMishkanDegalim(mode) {
+      shittah = { ...shittah, mishkanDegalim: mode } as ShittahOptions;
       for (const b of built.values()) b.applyShittah(shittah);
     },
     setRishonUlamHeight(mode) {

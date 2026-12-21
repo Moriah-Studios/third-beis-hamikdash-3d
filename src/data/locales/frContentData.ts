@@ -154,6 +154,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Se dresse sur ses quatre piliers à dix coudées à l’est de l’alignement du parvis (déduit de Bamidbar 4:26), entièrement abaissé pour masquer l’ouverture tandis que l’on entre en contournant ses extrémités.',
     'Se dresse dans l’alignement des deux tentures de lin de quinze coudées sur ses quatre piliers, rassemblé et enroulé horizontalement le long de la barre transversale supérieure au-dessus de l’ouverture (ou abaissé lorsqu’elle est fermée).',
   ],
+  mishkanDegalim: [
+    'Chacun des douze étendards tribaux ainsi que la bannière tricolore Baréketh de Lévi porte la teinte de sa pierre du ’Hochen (dont la mosaïque Yachfé aux douze couleurs de Binyamin) ornée de son emblème tissé selon Bamidbar Rabba 2:7.',
+    'Selon Rachi sur Bamidbar 2:2, chaque bannière est un drap uni teint à la couleur de sa pierre du ’Hochen (y compris la Yachfé de Binyamin et la Baréketh blanc-noir-rouge de Lévi), bordé d’un galon tissé sans emblèmes.',
+  ],
   aronPoles: [
     'Les anneaux sont fixés sur les deux côtés de 1,5 coudée et les barres les longent, si bien que la longueur de 2,5 coudées de l’Aron se trouve entre les barres. Deux hommes peuvent ainsi marcher entre elles à chaque extrémité. Dans le Temple, les barres pointent vers l’est et pressent la Parokheth.',
     'Les anneaux se trouvent sur les deux grands côtés, de sorte que toute la longueur de 2,5 coudées sépare un anneau du suivant et que les porteurs marchent dans cet espace. Le Ramban décrit l’Aron orienté en longueur vers l’est avec ses anneaux au nord et au sud. Le modèle conserve sa longueur du nord au sud, si bien que ces côtés font face à l’est et à l’ouest.',

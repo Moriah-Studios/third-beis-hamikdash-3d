@@ -160,6 +160,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Se alza sobre sus cuatro pilares diez amot al este de la línea del patio (derivado de Bamidbar 4:26), completamente bajada para cubrir la abertura mientras las personas entran por ambos extremos.',
     'Se alinea con los dos cortinajes de lino de quince amot sobre sus cuatro pilares, recogida y enrollada horizontalmente a lo largo del travesaño superior sobre la entrada (o bajada cuando se cierra).',
   ],
+  mishkanDegalim: [
+    'Cada uno de los doce estandartes tribales y la bandera tricolor Baréket de Leví llevan el color de su piedra del Joshen (incluido el mosaico Yashfé de doce colores de Binyamín) con su emblema tejido según Bamidbar Rabá 2:7.',
+    'Según Rashi sobre Bamidbar 2:2, cada estandarte es una tela lisa teñida del color de su piedra del Joshen (incluidos el Yashfé de Binyamín y el Baréket blanco, negro y rojo de Leví) con cenefa tejida y sin emblemas.',
+  ],
   aronPoles: [
     'Las argollas están en los dos extremos de 1½ amá y las varas corren a lo largo de ellos, de modo que la longitud de 2½ amot del Arón queda entre las varas; así pueden caminar dos hombres entre ellas en cada extremo. En el Templo, las varas apuntan al este y presionan sobre la Parojet.',
     'Las argollas están en los dos lados largos, de modo que toda la longitud de 2½ amot queda entre una argolla y la otra y los portadores caminan en ese espacio. El Rambán describe el Arón con su longitud hacia el este y las argollas al norte y al sur; el modelo mantiene su longitud de norte a sur, por lo que estos lados miran al este y al oeste.',

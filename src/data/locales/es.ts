@@ -924,6 +924,13 @@ export const LOCALE_ES = {
         inline_rolled: 'Rashi y Malbim · En línea, enrollada arriba',
       },
     },
+    mishkanDegalim: {
+      title: 'Estandartes de los campamentos (Degalim)',
+      options: {
+        bamidbar_rabbah_emblems: 'Bamidbar Rabá 2:7 · Colores de las piedras y emblemas',
+        rashi_colors: 'Rashi · Paños teñidos lisos sin emblemas',
+      },
+    },
     aronPoles: {
       title: 'Posición de las varas del Arca (Badim)',
       options: {

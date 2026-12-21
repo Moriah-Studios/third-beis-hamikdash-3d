@@ -335,12 +335,12 @@ const MISHKAN: TempleEraSpec = {
       id: 'mishkan-camp',
       en: {
         label: 'The camps of Levi and Yisrael',
-        detail: 'The families of Levi camp close round the court: Gershon on the west, Kehas on the south, Merari on the north, and Moshe, Aharon and his sons on the east before the gate. Beyond a broad 2,000-amah open gap (Rashi, Bamidbar 2:2) stand the four tribal Degalim, three tribes per side under their banners: Yehudah east, Reuven south, Ephraim west and Dan north. The tent shapes, counts and banner heights are a reconstruction.',
+        detail: 'The families of Levi camp close round the court: Gershon on the west, Kehas on the south, Merari on the north, and Moshe, Aharon and his sons on the east under Levi’s tri-color Barekes banner (white, black and red). Beyond a broad 2,000-amah open gap (Rashi, Bamidbar 2:2) stand the four tribal Degalim, three tribes per side under proportioned standards matching each tribe’s Choshen stone (including Binyamin’s 12-color Yashfeh): Yehudah east, Reuven south, Ephraim west and Dan north. Switch between Bamidbar Rabbah 2:7 woven emblems and Rashi’s solid dyed cloths in Shittos. The tent shapes, counts and banner heights are a reconstruction.',
         citation: 'Bamidbar 2:1–34, 3:23–38 • Rashi on Bamidbar 2:2 • Bamidbar Rabbah 2:7',
       },
       he: {
         label: 'מחנה לוויה ומחנה ישראל',
-        detail: 'משפחות הלוויים חונות סמוך לחצר: גרשון במערב, קהת בדרום, מררי בצפון ומשה, אהרן ובניו במזרח לפני השער. מעבר למרווח פתוח של אלפיים אמה (רש״י, במדבר ב, ב) חונים ארבעת הדגלים, שלושה שבטים בכל צד תחת דגליהם: יהודה במזרח, ראובן בדרום, אפרים במערב ודן בצפון. צורת האוהלים, מספרם וגובה הדגלים הם שחזור.',
+        detail: 'משפחות הלוויים חונות סמוך לחצר: גרשון במערב, קהת בדרום, מררי בצפון ומשה, אהרן ובניו במזרח תחת דגל לוי בן שלושת הצבעים (אבן ברקת: לבן, שחור ואדום). מעבר למרווח פתוח של אלפיים אמה (רש״י, במדבר ב, ב) חונים ארבעת הדגלים, שלושה שבטים בכל צד תחת דגליהם המידתיים בצבעי אבני החושן (כולל ישפה של בנימין בשנים עשר צבעים): יהודה במזרח, ראובן בדרום, אפרים במערב ודן בצפון. ניתן לעבור בשיטות בין סמלי במדבר רבה ב, ז לבין המפות הצבועות בלבד לפי רש״י. צורת האוהלים, מספרם וגובה הדגלים הם שחזור.',
         citation: `במדבר ${hv(2, 1, 34)}, ${hv(3, 23, 38)} • רש״י על במדבר ${hv(2, 2)} • במדבר רבה ${hv(2, 7)}`,
       },
       cameraAmos: { pos: [2050, 2950, 2450], target: [-89, 0, 0], fov: 60 },

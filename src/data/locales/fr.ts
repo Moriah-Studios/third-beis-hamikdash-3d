@@ -811,6 +811,10 @@ export const LOCALE_FR: LocalePack = {
       title: 'Voile d’entrée est du parvis (Masakh)',
       options: ['Baraita de-Mélekhet haMichkan · 10 coudées à l’est', 'Rachi et Malbim · Aligné, enroulé en haut'],
     },
+    mishkanDegalim: {
+      title: 'Bannières des camps au désert (Dégalim)',
+      options: ['Bamidbar Rabba 2:7 · Couleurs des pierres et emblèmes', 'Rachi · Draps teints unis sans emblèmes'],
+    },
     aronPoles: {
       title: 'Position des barres de l’Arche (Badim)',
       options: ['Rachi · Aux petits côtés (1½ coudée), 2½ coudées entre les barres', 'Ramban · Le long des grands côtés (2½ coudées)'],

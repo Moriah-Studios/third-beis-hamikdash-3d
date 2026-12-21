@@ -925,6 +925,13 @@ export const LOCALE_RU = {
         inline_rolled: 'Раши и Мальбим · в линии ограды, свёрнута сверху',
       },
     },
+    mishkanDegalim: {
+      title: 'Знамёна станов в пустыне (дегалим)',
+      options: {
+        bamidbar_rabbah_emblems: 'Бемидбар Раба 2:7 · цвета камней и эмблемы',
+        rashi_colors: 'Раши · однотонные окрашенные полотнища без эмблем',
+      },
+    },
     aronPoles: {
       title: 'Расположение шестов Ковчега (бадим)',
       options: {

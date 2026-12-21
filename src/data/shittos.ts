@@ -59,6 +59,7 @@ export interface ShittahOptions {
   mishkanKerashim: 'rashi_uniform' | 'ramban_tapered'
   mishkanRoof: 'rashi_flat' | 'ibn_ezra_pitched'
   mishkanCourtyardMasach: 'baraisa_offset' | 'inline_rolled'
+  mishkanDegalim: 'bamidbar_rabbah_emblems' | 'rashi_colors'
   aronPoles: 'rashi_long' | 'ramban_short'
   menorahBase: 'rambam_tripod' | 'rashi_box'
   shulchanMisgeres: 'rambam_below' | 'rashi_above'
@@ -119,6 +120,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   mishkanKerashim: 'rashi_uniform',
   mishkanRoof: 'rashi_flat',
   mishkanCourtyardMasach: 'baraisa_offset',
+  mishkanDegalim: 'bamidbar_rabbah_emblems',
   aronPoles: 'rashi_long',
   menorahBase: 'rambam_tripod',
   shulchanMisgeres: 'rambam_below',
@@ -235,6 +237,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
       sukkosAravahCircuit: 'rashi_aravah',
       mishkanCourtyardMasach: 'inline_rolled',
+      mishkanDegalim: 'rashi_colors',
       mishkanAltarHeight: 'r_yose_10',
       ezrasNashimGallery: 'four_sides',
     },
@@ -403,6 +406,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ...DEFAULT_SHITTAH,
       mishkanKerashim: 'ramban_tapered',
       mishkanCourtyardMasach: 'inline_rolled',
+      mishkanDegalim: 'rashi_colors',
       aronPoles: 'ramban_short',
       // Ramban rejects a robe like a shirt (Shemos 28:31): his has two panels, open in front. This is the nearer of the two cuts.
       meilCut: 'rambam_split',
@@ -1126,6 +1130,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'מיקום מסך שער החצר במשכן',
       optionA: choice('ברייתא דמלאכת המשכן · עשר אמות מזרחה', 'עומד על ארבעת עמודיו עשר אמות מזרחה מקו החצר (נלמד מבמדבר ד, כו), פרוש במלואו לפני הפתח והכניסה משני צדדיו.', 'ברייתא דמלאכת המשכן פרק ה · במדבר ד, כו · מלבי״ם על שמות כז, טז'),
       optionB: choice('רש״י ומלבי״ם · בקו הקלעים, מגולגל למעלה', 'עומד בקו אחד עם שתי כתפות קלעי השש בנות חמש עשרה האמות, מגולגל לרוחב העליון מעל הפתח (או מורד בעת סגירתו).', 'שמות כז, טז · רש״י ומלבי״ם שם'),
+    },
+  },
+  {
+    key: 'mishkanDegalim', zone: 'courts_gates', values: ['bamidbar_rabbah_emblems', 'rashi_colors'],
+    focusAmos: { pos: [1871, 195, 10], target: [1893, 196.2, 0], fov: 44 },
+    en: {
+      title: 'Wilderness camp banners (Degalim)',
+      optionA: choice('Bamidbar Rabbah 2:7 · Stone colors & emblems', 'Each of the twelve tribal banners and Levi’s tri-color Barekes standard bears its Choshen stone color (including Binyamin’s 12-color Yashfeh) woven with its traditional emblem (lion, sun and moon, ship, mandrakes, Shechem, camp, ox, wolf, wild ox, serpent, deer, olive tree, and Urim v’Tumim).', 'Bamidbar Rabbah 2:7 · Bamidbar 2:2'),
+      optionB: choice('Rashi · Solid dyed cloths only', 'Following Rashi on Bamidbar 2:2, each Degel is a pure dyed cloth matching its tribe’s Choshen stone (including Binyamin’s 12-color Yashfeh and Levi’s white, black, and red Barekes) with a woven border and no figures or emblems.', 'Rashi on Bamidbar 2:2 · Bamidbar Rabbah 2:7'),
+    },
+    he: {
+      title: 'דגלי המחנות במדבר',
+      optionA: choice('במדבר רבה ב, ז · צבעי האבנים וסמלי השבטים', 'כל אחד משנים עשר דגלי השבטים ודגל לוי בצבע אבן החושן שלו (כולל ישפה של בנימין בשנים עשר צבעים וברקת של לוי לבן שחור ואדום) עם הסמל המצויר עליו.', 'במדבר רבה ב, ז · במדבר ב, ב'),
+      optionB: choice('רש״י · מפות צבועות בלבד ללא ציור', 'לפי רש״י על במדבר ב, ב כל דגל הוא מפה צבועה בצבע אבן השבט שבחושן (כולל ישפה של בנימין וברקת של לוי) במסגרת ארוגה ללא ציורים או סמלים.', 'רש״י על במדבר ב, ב · במדבר רבה ב, ז'),
     },
   },
   {

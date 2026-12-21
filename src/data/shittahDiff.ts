@@ -263,6 +263,16 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
       to: { en: '10 amos farther west, rolled overhead', he: '10 אמות מערבה יותר, מגולגל למעלה' },
     },
   },
+  mishkanDegalim: {
+    bamidbar_rabbah_emblems: {
+      en: '12 tribal banners + Levi with Choshen stone colors and Bamidbar Rabbah emblems',
+      he: 'שנים עשר דגלי השבטים ודגל לוי בצבעי אבני החושן וסמלי במדבר רבה',
+    },
+    rashi_colors: {
+      en: '12 tribal banners + Levi as solid dyed Choshen-stone cloths without emblems',
+      he: 'שנים עשר דגלי השבטים ודגל לוי כמפות צבועות בלבד ללא ציורים',
+    },
+  },
   aronPoles: {
     rashi_long: { en: 'Poles at the 1½-amah ends, 2½ amos apart', he: 'בדים בצדי האמה וחצי, וביניהם אמתיים וחצי' },
     ramban_short: { en: 'Poles along the 2½-amah sides, 1½ amos apart', he: 'בדים לאורך אמתיים וחצי, וביניהם אמה וחצי' },
@@ -348,6 +358,7 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   mishkanKerashim: 'mishkan',
   mishkanRoof: 'mishkan',
   mishkanCourtyardMasach: 'mishkan',
+  mishkanDegalim: 'mishkan',
   mishkanAltarHeight: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
