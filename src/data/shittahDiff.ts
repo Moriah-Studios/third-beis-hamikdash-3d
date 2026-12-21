@@ -300,6 +300,38 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     rambam_lulav: { en: 'Altar circuits carried with Lulav & Esrog', he: 'הקפות המזבח בלולב ואתרוג' },
     rashi_aravah: { en: 'Altar circuits carried with tall Aravah willows', he: 'הקפות המזבח במורביות ערבה גבוהות' },
   },
+  duchanSteps: {
+    r_eliezer: { en: '1-amah step + 3 half-amah Duchan steps (2½ amos rise)', he: 'מעלה אמה ושלוש מעלות בנות חצי אמה (עלייה של 2.5 אמות)' },
+    tanna_kamma: { en: 'Cedar Rashei Pisfasin divider & raised platform with inner steps', he: 'ראשי פספסין של ארז ודוכן מוגבה שמעלותיו מבפנים' },
+  },
+  mishkanAltarHeight: {
+    r_yose_3: { en: '3 amos high (Karkov ledge at 1½ amos)', he: 'גובה שלוש אמות (כרכוב בחצי גובהו)' },
+    r_yehudah_10: { en: '10 amos high (Karkov ledge at 6 amos)', he: 'גובה עשר אמות (כרכוב בגובה שש אמות)' },
+  },
+  kiyorSpigots: {
+    ben_katin_12: { en: '12 bronze spigots & Ben Katin’s Muchni wheel', he: 'שנים עשר דדי נחושת וגלגל מוכני של בן קטין' },
+    original_2: { en: '2 original bronze spigots without Muchni', he: 'שני דדי נחושת מקוריים ללא מוכני' },
+  },
+  menorahHeight: {
+    r_meir_18: { en: '18 tefachim (3 full amos) high', he: 'גובה שמונה עשר טפחים (שלוש אמות שלמות)' },
+    r_yehudah_17: { en: '17 tefachim (2⅚ amos) high', he: 'גובה שבעה עשר טפחים' },
+  },
+  ezrasNashimGallery: {
+    three_sides: { en: 'G’zuztra balcony on 3 walls (N, E, S)', he: 'גזוזטרה בשלוש רוחות (צפון, מזרח ודרום)' },
+    four_sides: { en: 'G’zuztra balcony enclosing all 4 walls', he: 'גזוזטרה מקיפה את ארבע רוחות עזרת הנשים' },
+  },
+  ezrasNashimChambersRoof: {
+    unroofed: { en: '4 corner chambers completely open to the sky (Keturos)', he: 'ארבע הלשכות פתוחות לגמרי לשמים (קטורות)' },
+    roofed_perimeter: { en: 'Perimeter cedar cloister roofs with central skywell', he: 'גגוני ארז היקפיים ופתח מרכזי לשמים' },
+  },
+  beisHaMokedRoof: {
+    kipah_dome: { en: 'Monumental vaulted stone Kipah dome', he: 'כיפת אבן גדולה ומקומרת' },
+    flat_terrace: { en: 'Flat ashlar roof with 10-tefach Ma’akeh parapet', he: 'גג אבן שטוח ומעקה בן עשרה טפחים' },
+  },
+  shulchanTubes: {
+    half_tubes: { en: '28 split half-reed gold tubes', he: 'עשרים ושמונה חצאי קני זהב חלולים' },
+    full_tubes: { en: '28 full cylindrical hollow gold tubes', he: 'עשרים ושמונה קני זהב עגולים שלמים' },
+  },
 };
 
 /**
@@ -311,9 +343,13 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   mishkanKerashim: 'mishkan',
   mishkanRoof: 'mishkan',
   mishkanCourtyardMasach: 'mishkan',
+  mishkanAltarHeight: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
+  ezrasNashimGallery: 'bayis_sheni',
+  ezrasNashimChambersRoof: 'bayis_sheni',
+  beisHaMokedRoof: 'bayis_sheni',
   lionFootprint: { era: 'bayis_sheni', pos: [-6, 168, 144], target: [-96, 65, 0] },
   sheniChambersOrder: { era: 'bayis_sheni', pos: [48, 112, 0], target: [-9, 20, 0] },
   ulamRovadin: { era: 'bayis_sheni', pos: [-24, 46, 34], target: [-51, 28, 0] },

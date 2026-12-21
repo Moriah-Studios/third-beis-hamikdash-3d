@@ -1492,6 +1492,37 @@ export function setShulchanMisgeres(root: THREE.Object3D, mode: 'rambam_below' |
   });
 }
 
+export function setShulchanTubes(root: THREE.Object3D, mode: 'half_tubes' | 'full_tubes') {
+  root.traverse((part) => {
+    if (part.userData.shulchanTubes) part.visible = part.userData.shulchanTubes === mode;
+  });
+}
+
+export function setKiyorSpigots(root: THREE.Object3D, mode: 'ben_katin_12' | 'original_2') {
+  root.traverse((part) => {
+    if (part.userData.kiyorSpigots) part.visible = part.userData.kiyorSpigots === mode;
+    if (part.userData.kiyorMuchni) part.visible = mode === 'ben_katin_12';
+  });
+}
+
+export function setMenorahHeight(root: THREE.Object3D, mode: 'r_meir_18' | 'r_yehudah_17') {
+  const sy = mode === 'r_yehudah_17' ? 17 / 18 : 1;
+  root.traverse((part) => {
+    if (
+      part.name === 'Menorah'
+      || part.name === 'copy: Menorah'
+      || part.name === 'menorah_straight'
+      || part.userData.isMenorahHeightTarget
+    ) {
+      if (Math.abs(part.scale.y - sy) > 1e-6) {
+        part.scale.y = sy;
+        part.updateMatrix();
+        part.updateMatrixWorld(true);
+      }
+    }
+  });
+}
+
 function cheruvim({ m, section, versions }: Workshop) {
   const dualVersions = (part: Group, errors: readonly [number, number], build: (close: Group, room: Group) => void) => {
     let roomStash: Group | undefined;
@@ -2597,14 +2628,24 @@ function showbread({ m, section }: Workshop) {
     const top = SHULCHAN.position[1] + h - position[1];
     forkedStand(at(stands, position), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => top + y), 0);
   }
-  // Hollow reeds, split in half. They let the air pass between the loaves: three under each loaf, but two
-  // under the top one and none under the lowest, which lies on the table (Menachos 97a).
+  // Hollow reeds, split in half (Menachos 97a; Rambam) vs. full cylindrical tubes (Rashi; Tosefta).
   const tubes = section('Kanim', 'shulchan');
+  tubes.userData.shulchanTubes = 'half_tubes';
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
     const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
     // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
     halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x, y, z], 0);
+  }
+  const fullTubes = section('Kanim (full tubes)', 'shulchan');
+  fullTubes.userData.shulchanTubes = 'full_tubes';
+  fullTubes.visible = false;
+  for (const { position, size } of SHULCHAN.kanim) {
+    const [x, y, z] = position;
+    const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
+    const len = across > 0.1 ? 1.22 : size[2] + 0.03;
+    const r = Math.max(size[0], size[1]) * 0.62;
+    rod(fullTubes, gold, [x, y, z - len / 2], [x, y, z + len / 2], r, r, 10);
   }
   const bread = crustMaterial();
   registerInteriorEnvMaterial(bread, 'heichal');
@@ -3363,6 +3404,7 @@ function basin({ m, section, animate }: Workshop) {
   );
   mesh(stand, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
   const taps = section('Dadim', 'kiyor');
+  taps.userData.kiyorSpigots = 'ben_katin_12';
   const facing = (p: Vec3) => Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
   crowd(taps, KIYOR.spigots.map((p) => place(p, facing(p))), (tap) => {
     kiyorSpout(tap, bronze);
@@ -3374,7 +3416,22 @@ function basin({ m, section, animate }: Workshop) {
     tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
     for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
   }
+  const taps2 = section('Dadim (2 spigots)', 'kiyor');
+  taps2.userData.kiyorSpigots = 'original_2';
+  taps2.visible = false;
+  const twoSpigots = [KIYOR.spigots[0]!, KIYOR.spigots[Math.floor(KIYOR.spigots.length / 2)]!];
+  crowd(taps2, twoSpigots.map((p) => place(p, facing(p))), (tap) => {
+    kiyorSpout(tap, bronze);
+  });
+  for (const p of twoSpigots) {
+    const tap = at(taps2, p);
+    tap.rotation.y = facing(p);
+    const drop = p[1] - KIYOR.kano.position[1] - 0.124;
+    tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
+    for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
+  }
   const wheel = section('Muchni', 'kiyor', KIYOR.muchni.position);
+  wheel.userData.kiyorMuchni = true;
   const r = KIYOR.muchni.size[1] / 2;
   ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
   ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');

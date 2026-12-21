@@ -227,6 +227,13 @@ export const REVIEW_WORDS = {
   sec_chapters: ['Film Chapters', 'פרקי הסרט'],
   sec_sources: ['Torah Sources', 'מקורות התורה'],
   sec_inApp: ['In-App Highlighted Text', 'טקסט מסומן ביישום'],
+  coverageSummary: ['{0} of {1} translated ({2}%)', '{0} מתוך {1} מתורגמים ({2}%)'],
+  untranslatedCount: ['{0} untranslated', '{0} חסרי תרגום'],
+  allTranslated: ['100% translated', 'הכול מתורגם'],
+  showUntranslatedOnly: ['Untranslated only', 'חסרי תרגום בלבד'],
+  langUntranslatedTooltip: ['{0} untranslated entries in {1}', '{0} ערכים חסרי תרגום בשפה {1}'],
+  langCompleteTooltip: ['All loaded entries are translated in {0}', 'כל הערכים שנטענו מתורגמים בשפה {0}'],
+  sectionMissingTooltip: ['{0} untranslated in this section', '{0} ערכים חסרי תרגום בתחום זה'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type ReviewWordKey = keyof typeof REVIEW_WORDS;

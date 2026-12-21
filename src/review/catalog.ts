@@ -96,6 +96,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
   corePromise = (async () => {
     const [
       yiMod,
+      yiContentMod,
       frMod,
       ruMod,
       esMod,
@@ -106,6 +107,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       korbanosMod,
     ] = await Promise.all([
       import('../data/locales/yi'),
+      import('../data/locales/yiContent'),
       import('../data/locales/fr'),
       import('../data/locales/ru'),
       import('../data/locales/es'),
@@ -117,6 +119,8 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
     ]);
 
     const yi = yiMod.LOCALE_YI as GenericLocalePack;
+    const yiPois = yiContentMod.YI_POIS;
+    const yiChapters = yiContentMod.YI_CHAPTERS;
     const fr = frMod.LOCALE_FR as GenericLocalePack;
     const ru = ruMod.LOCALE_RU as GenericLocalePack;
     const es = esMod.LOCALE_ES as GenericLocalePack;
@@ -304,8 +308,10 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       }));
     }
 
-    // 11. Korbanos stages
+    // 11. Korbanos stages + dedicated single-Korban sequence titles
+    const seenKorbanKeys = new Set<string>();
     for (const ks of korbanosMod.KORBANOS_SEQUENCE.stages) {
+      seenKorbanKeys.add(ks.id);
       entries.push(makeEntry('korbanos', ks.id, ks.en.title, {
         en: ks.en.title,
         he: ks.he.title,
@@ -315,14 +321,27 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
         es: es.korbanos?.[ks.id] ?? '',
       }));
     }
+    for (const seq of Object.values(korbanosMod.INDIVIDUAL_KORBAN_SEQUENCES)) {
+      if (seenKorbanKeys.has(seq.id)) continue;
+      seenKorbanKeys.add(seq.id);
+      entries.push(makeEntry('korbanos', seq.id, seq.en.title, {
+        en: seq.en.title,
+        he: seq.he.title,
+        yi: yi.korbanos?.[seq.id] ?? '',
+        fr: fr.korbanos?.[seq.id] ?? '',
+        ru: ru.korbanos?.[seq.id] ?? '',
+        es: es.korbanos?.[seq.id] ?? '',
+      }, `seq=${encodeURIComponent(seq.id)}`));
+    }
 
     // 12. Landmarks (POIs)
     for (const poi of POI_LIST) {
       const hePoi = POI_HE[poi.id];
+      const yiPoi = yiPois[poi.id];
       entries.push(makeEntry('pois', `${poi.id}.title`, `${poi.title} · Title`, {
         en: poi.title,
         he: hePoi?.title ?? poi.hebrew,
-        yi: '',
+        yi: yiPoi?.title ?? '',
         fr: '',
         ru: '',
         es: '',
@@ -330,7 +349,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('pois', `${poi.id}.caption`, `${poi.title} · Caption`, {
         en: poi.caption,
         he: hePoi?.subtitle ?? '',
-        yi: '',
+        yi: yiPoi?.caption ?? '',
         fr: '',
         ru: '',
         es: '',
@@ -340,10 +359,11 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
     // 13. Film chapters
     for (const ch of FLYTHROUGH_CHAPTERS) {
       const heCh = CHAPTER_HE[ch.id];
+      const yiCh = yiChapters[ch.id];
       entries.push(makeEntry('chapters', `${ch.id}.title`, `${ch.title} · Title`, {
         en: ch.title,
         he: heCh?.title ?? ch.hebrew,
-        yi: '',
+        yi: yiCh?.title ?? '',
         fr: '',
         ru: '',
         es: '',
@@ -351,7 +371,7 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('chapters', `${ch.id}.caption`, `${ch.title} · Caption`, {
         en: ch.caption,
         he: heCh?.subtitle ?? '',
-        yi: '',
+        yi: yiCh?.caption ?? '',
         fr: '',
         ru: '',
         es: '',
@@ -371,17 +391,22 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
   if (sourcesCache) return Promise.resolve(sourcesCache);
   if (sourcesPromise) return sourcesPromise;
   sourcesPromise = (async () => {
-    const [srcMod, srcHeMod] = await Promise.all([
+    const [srcMod, srcHeMod, yiContentMod, yiSourcesMod] = await Promise.all([
       import('../data/sources'),
       import('../data/sourcesHe'),
+      import('../data/locales/yiContent'),
+      import('../data/locales/yiSources'),
     ]);
+    const yiTitles = yiContentMod.YI_SOURCE_TITLES;
+    const yiSources = yiSourcesMod.YI_SOURCES;
     const entries: CatalogEntry[] = [];
     for (const src of srcMod.SOURCE_ENTRIES) {
       const heEntry = srcHeMod.SOURCE_ENTRIES_HE[src.id];
+      const yiEntry = yiSources[src.id];
       entries.push(makeEntry('sources', `${src.id}.title`, `${src.titleEn} · Title`, {
         en: src.titleEn,
         he: heEntry?.title ?? src.titleHe,
-        yi: '',
+        yi: yiTitles[src.id] ?? '',
         fr: '',
         ru: '',
         es: '',
@@ -389,7 +414,7 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
       entries.push(makeEntry('sources', `${src.id}.summary`, `${src.titleEn} · Summary`, {
         en: src.summary,
         he: heEntry?.summary ?? '',
-        yi: '',
+        yi: yiEntry?.summary ?? '',
         fr: '',
         ru: '',
         es: '',
@@ -398,7 +423,7 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
         entries.push(makeEntry('sources', `${src.id}.reconciliation`, `${src.titleEn} · Reconciliation`, {
           en: src.reconciliation,
           he: heEntry?.reconciliation ?? '',
-          yi: '',
+          yi: yiEntry?.reconciliation ?? '',
           fr: '',
           ru: '',
           es: '',

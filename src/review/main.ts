@@ -300,6 +300,9 @@ class LanguageReviewApp {
     } finally {
       this.catalogLoading = false;
       this.render();
+      // Hydrate the Torah sources catalog immediately in the background so untranslated
+      // counts per language cover all 14 sections (including sources) right away.
+      void this.ensureSourcesCatalog();
     }
   }
 
@@ -506,6 +509,15 @@ class LanguageReviewApp {
 
   private submittedCount(lang: ReviewLang): number {
     return this.batches.filter((b) => b.lang === lang && (this.isAdmin ? b.approvalStatus === 'pending' : true)).length;
+  }
+
+  private missingCount(lang: ReviewLang): number {
+    const entries = this.allEntries();
+    let missing = 0;
+    for (const entry of entries) {
+      if (!entry.values[lang].trim()) missing++;
+    }
+    return missing;
   }
 
   private filteredEntries(): CatalogEntry[] {
@@ -955,6 +967,13 @@ class LanguageReviewApp {
             if (next === 'sources') void this.ensureSourcesCatalog();
             this.render();
           }
+          break;
+        }
+        case 'toggle-missing-only': {
+          this.statusFilter = this.statusFilter === 'missing' ? 'all' : 'missing';
+          this.page = 0;
+          if (!this.sourcesLoaded) void this.ensureSourcesCatalog();
+          this.render();
           break;
         }
         case 'prev-page':
@@ -1522,22 +1541,54 @@ class LanguageReviewApp {
 
   private renderTranslatePanel(): string {
     const u = this.uiLang;
+    const lang = this.targetLang;
     const entries = this.allEntries();
     const sectionCounts = new Map<ReviewSection, number>();
+    const sectionMissing = new Map<ReviewSection, number>();
+    let totalMissing = 0;
     for (const entry of entries) {
       sectionCounts.set(entry.section, (sectionCounts.get(entry.section) ?? 0) + 1);
+      if (!entry.values[lang].trim()) {
+        totalMissing++;
+        sectionMissing.set(entry.section, (sectionMissing.get(entry.section) ?? 0) + 1);
+      }
     }
+    const totalEntries = entries.length;
+    const translated = totalEntries - totalMissing;
+    const pct = totalEntries > 0 ? Math.round((translated / totalEntries) * 100) : 100;
+    const coverageBar = totalEntries > 0
+      ? `<div class="rv-coverage-bar" role="region" aria-label="${escapeHtml(reviewText(u, 'coverageSummary', translated, totalEntries, pct))}">
+          <div class="rv-coverage-stats">
+            <strong>${escapeHtml(LANG_META[lang].native)}</strong>
+            <span>${escapeHtml(reviewText(u, 'coverageSummary', translated, totalEntries, pct))}</span>
+            <div class="rv-coverage-track" aria-hidden="true"><div class="rv-coverage-fill" style="width:${pct}%"></div></div>
+            ${totalMissing > 0
+              ? `<span class="rv-badge is-missing">${escapeHtml(reviewText(u, 'untranslatedCount', totalMissing))}</span>`
+              : `<span class="rv-badge is-ok">${escapeHtml(reviewText(u, 'allTranslated'))}</span>`}
+          </div>
+          ${totalMissing > 0
+            ? `<button type="button" class="rv-pill" data-rv-action="toggle-missing-only" aria-pressed="${this.statusFilter === 'missing'}">
+                ${escapeHtml(reviewText(u, 'showUntranslatedOnly'))}
+                <span class="rv-count is-missing">${totalMissing}</span>
+              </button>`
+            : ''}
+        </div>`
+      : '';
 
     const sectionButtons = [
-      `<button type="button" class="rv-pill" data-rv-action="set-section" data-section="all" aria-pressed="${this.section === 'all'}">${escapeHtml(reviewText(u, 'allSections'))} <span class="rv-count">${entries.length}</span></button>`,
+      `<button type="button" class="rv-pill" data-rv-action="set-section" data-section="all" aria-pressed="${this.section === 'all'}">${escapeHtml(reviewText(u, 'allSections'))} <span class="rv-count">${entries.length}</span>${totalMissing > 0 ? `<span class="rv-count is-missing" title="${escapeHtml(reviewText(u, 'sectionMissingTooltip', totalMissing))}">${totalMissing}</span>` : ''}</button>`,
       ...SECTION_ORDER.map((sec) => {
         const count = sectionCounts.get(sec);
+        const miss = sectionMissing.get(sec) ?? 0;
         const countHtml = count !== undefined ? `<span class="rv-count">${count}</span>` : '';
-        return `<button type="button" class="rv-pill" data-rv-action="set-section" data-section="${sec}" aria-pressed="${this.section === sec}">${escapeHtml(reviewSectionLabel(u, sec))} ${countHtml}</button>`;
+        const missHtml = miss > 0
+          ? `<span class="rv-count is-missing" title="${escapeHtml(reviewText(u, 'sectionMissingTooltip', miss))}">${miss}</span>`
+          : '';
+        return `<button type="button" class="rv-pill" data-rv-action="set-section" data-section="${sec}" aria-pressed="${this.section === sec}">${escapeHtml(reviewSectionLabel(u, sec))} ${countHtml}${missHtml}</button>`;
       }),
     ].join('');
 
-    return `<div class="rv-controls">
+    return `${coverageBar}<div class="rv-controls">
       <div class="rv-sections" role="group" aria-label="${escapeHtml(reviewText(u, 'allSections'))}">${sectionButtons}</div>
       <div class="rv-filter-row">
         <div class="rv-field-grow">
@@ -1880,9 +1931,14 @@ class LanguageReviewApp {
       const meta = LANG_META[code];
       const dc = this.draftCounts(code).total;
       const pc = this.submittedCount(code);
-      return `<button type="button" class="rv-pill" data-rv-action="set-target-lang" data-lang="${code}" aria-pressed="${this.targetLang === code}">
+      const mc = !this.catalogLoading ? this.missingCount(code) : 0;
+      const missingTitle = mc > 0
+        ? reviewText(u, 'langUntranslatedTooltip', mc, meta.native)
+        : reviewText(u, 'langCompleteTooltip', meta.native);
+      return `<button type="button" class="rv-pill" data-rv-action="set-target-lang" data-lang="${code}" aria-pressed="${this.targetLang === code}" title="${escapeHtml(missingTitle)}">
         <span>${escapeHtml(meta.native)}</span>
         <span dir="ltr">${meta.short}</span>
+        ${mc > 0 ? `<span class="rv-count is-missing" title="${escapeHtml(missingTitle)}">${mc}</span>` : ''}
         ${dc > 0 ? `<span class="rv-count is-gold">${dc}</span>` : ''}
         ${pc > 0 ? `<span class="rv-count is-ok">${pc}</span>` : ''}
       </button>`;

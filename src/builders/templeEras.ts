@@ -58,7 +58,7 @@ import {
 import type { AnimatedEffect, AnimatedMaterial, AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
-import { buildLampstand, createWorkshop } from './sacredVessels';
+import { buildLampstand, createWorkshop, setKiyorSpigots, setMenorahHeight, setShulchanTubes } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 
 export interface TempleErasController {
@@ -3333,6 +3333,30 @@ class Workshop {
     if (opts.sheniAzarahGates !== undefined) {
       setVariant('sheni-azarah-13-gates', opts.sheniAzarahGates === 'abba_yosi_13');
     }
+    setShulchanTubes(this.group, options.shulchanTubes);
+    setKiyorSpigots(this.group, options.kiyorSpigots);
+    setMenorahHeight(this.group, options.menorahHeight);
+    if (options.mishkanAltarHeight !== undefined) {
+      const tall = options.mishkanAltarHeight === 'r_yehudah_10';
+      setVariant('mishkan-altar-3', !tall);
+      setVariant('mishkan-altar-10', tall);
+    }
+    if (options.duchanSteps !== undefined) {
+      const tk = options.duchanSteps === 'tanna_kamma';
+      setVariant('duchan-r-eliezer', !tk);
+      setVariant('duchan-tanna-kamma', tk);
+    }
+    if (options.ezrasNashimGallery !== undefined) {
+      setVariant('sheni-nashim-west-gallery', options.ezrasNashimGallery === 'four_sides');
+    }
+    if (options.ezrasNashimChambersRoof !== undefined) {
+      setVariant('sheni-nashim-chambers-roof', options.ezrasNashimChambersRoof === 'roofed_perimeter');
+    }
+    if (options.beisHaMokedRoof !== undefined) {
+      const flat = options.beisHaMokedRoof === 'flat_terrace';
+      setVariant('moked-dome', !flat);
+      setVariant('moked-flat', flat);
+    }
   }
 
   finish(): BuiltEra {
@@ -4668,10 +4692,12 @@ function poles(w: Workshop, zs: readonly number[], x: number, socket: THREE.Mate
  * The Mishkan and Shiloh have the same one. Their fill and ramp differ.
  */
 function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed: number): void {
-  const { kit: k, m } = w;
+  const { m } = w;
   const stone = ramp === 'stone';
   const surface = stone ? 3.05 : 2.9;
-  w.about('mishkan_bronze_altar', () => {
+  w.variant('mishkan-altar-3', true, () => {
+    const k = w.kit;
+    w.about('mishkan_bronze_altar', () => {
     // In Shiloh it was hollow and full of stones, as Rabbi Nasan holds (Zevachim 61b), and they show inside its rim.
     if (stone) k.slab(m.bronze, ax - 2.5, ax + 2.5, 0.04, 2.8, az - 2.5, az + 2.5);
     else {
@@ -4756,6 +4782,30 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
       }, { outward: v3(0, 1, 0) });
       k.add(m.earth, bank.build(), false);
     }
+    });
+  });
+  // R' Yehudah & Rashi (Zevachim 59b-60a; Rashi Shemos 27:1, 5): 10 amos tall with 1-amah Karkov ledge at 6 amos & tall ramp.
+  w.variant('mishkan-altar-10', false, () => {
+    const vk = w.kit;
+    w.about('mishkan_bronze_altar', () => {
+      vk.ring(m.bronze, ax - 2.2, ax + 2.2, az - 2.2, az + 2.2, 0.3, 0.04, 9.0);
+      vk.slab(stone ? m.drystone : m.earth, ax - 2.2, ax + 2.2, 0.04, 8.92, az - 2.2, az + 2.2);
+      // 1-amah Karkov walkway ledge at y = 6.0 amos (3 amos below the 9-amah top rim; Zevachim 59b).
+      vk.ring(m.bronze, ax - 2.5, ax + 2.5, az - 2.5, az + 2.5, 1.0, 5.9, 6.08);
+      vk.ring(m.bronze, ax - 3.42, ax + 3.42, az - 3.42, az + 3.42, 0.12, 6.08, 6.20);
+      vk.ring(m.bronze, ax - 2.55, ax + 2.55, az - 2.55, az + 2.55, 0.10, 8.82, 9.0);
+      // Corner horns rising from 9 to 10 amos.
+      for (const sx of signs) for (const sz of signs) {
+        vk.slab(m.bronze, ax + sx * 2.15 - 0.35, ax + sx * 2.15 + 0.35, 9.0, 10.0, az + sz * 2.15 - 0.35, az + sz * 2.15 + 0.35);
+      }
+      // Extended southern ramp rising gently to y = 9.0 amos (18 amos long).
+      vk.prismZY(stone ? m.fieldstone : m.earth, ax - 1.5, ax + 1.5, [[az + 2.5, 0.04], [az + 2.5, 9.0], [az + 20.5, 0.04]]);
+      for (const s of signs) {
+        vk.prismZY(stone ? m.whitewash : m.bronze, ax + s * 1.58 - 0.12, ax + s * 1.58 + 0.12, [[az + 2.5, 0.04], [az + 2.5, 9.12], [az + 2.75, 9.12], [az + 20.8, 0.04]]);
+      }
+    });
+  });
+  w.about('mishkan_bronze_altar', () => {
     w.fire([ax, surface, az], 1.35, { smokeHeight: 26, seed, range: 14 });
     ashMound(w, [ax + 4.9, 0.04, az - 1.6], 0.42);
   });
@@ -8698,9 +8748,25 @@ function buildEzra(store: Store): BuiltEra {
       chamber(w, x, x + 20, HALF - 12, HALF, lv.kohanim, 10.6, 'n', 'roof', m.old);
     }
   });
-  w.about('leviim_choir', () => {
-    duchanSteps(k, m.ashlar, lv.yisrael, HALF);
-    k.slab(m.old, 10, 11.5, lv.kohanim - 0.45, court, -HALF, HALF);
+  w.variant('duchan-r-eliezer', true, () => {
+    w.about('leviim_choir', () => {
+      duchanSteps(w.kit, m.ashlar, lv.yisrael, HALF);
+      w.kit.slab(m.old, 10, 11.5, lv.kohanim - 0.45, court, -HALF, HALF);
+    });
+  });
+  w.variant('duchan-tanna-kamma', false, () => {
+    const vk = w.kit;
+    w.about('duchan', () => {
+      // Tanna Kamma (Middos 2:6): cedar Rashei Pisfasin boundary beams + raised wooden Levite singing platform.
+      for (let z = -HALF + 3; z <= HALF - 3; z += 4.5) {
+        vk.slab(m.cedar, 13.55, 13.95, lv.yisrael, lv.yisrael + 1.15, z - 0.18, z + 0.18);
+      }
+      vk.slab(m.cedar, 13.65, 13.85, lv.yisrael + 0.85, lv.yisrael + 1.05, -HALF + 1, HALF - 1);
+      vk.slab(m.cedar, 10.6, 13.3, lv.yisrael, lv.kohanim, -HALF + 2, HALF - 2);
+      for (const [x0, x1, topY] of [[10.1, 10.6, lv.yisrael + 1.5], [9.6, 10.1, lv.yisrael + 0.75]] as const) {
+        vk.slab(m.cedar, x0, x1, lv.yisrael, topY, -HALF + 4, HALF - 4);
+      }
+    });
   });
 
   // --- The altar, for which the returnees added four amos in the south and the west -------------
@@ -14014,39 +14080,51 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   belt(top - 1.4, top - 0.6, 0.4);
   belt(top - 0.6, top + 0.2, 0.85);
   const middle = mid(z0, z1);
-  dome(w, x, top + 0.2, middle, 10.2, 4.4, 9.6, 12);
-  // 1. Pierced pendentive ring slab (y ∈ [48.2, 50.2]) with circular oculus rIn = 8.8.
-  const pendShape = new THREE.Shape().moveTo(-9.8, -9.0).lineTo(9.8, -9.0).lineTo(9.8, 9.0).lineTo(-9.8, 9.0).closePath();
-  const oculus = new THREE.Path().absarc(0, 0, 8.8, 0, TAU, true);
-  pendShape.holes.push(oculus);
-  k.add(m.limestone, new THREE.ExtrudeGeometry(pendShape, { depth: 2.0, bevelEnabled: false, curveSegments: 28 }).rotateX(-Math.PI / 2).translate(x, 48.2, middle), true);
-  const corniceRing = new THREE.Shape().absarc(0, 0, 9.15, 0, TAU, false);
-  corniceRing.holes.push(new THREE.Path().absarc(0, 0, 8.8, 0, TAU, true));
-  k.add(m.shish, new THREE.ExtrudeGeometry(corniceRing, { depth: 0.4, bevelEnabled: false, curveSegments: 28 }).rotateX(-Math.PI / 2).translate(x, 48.0, middle), true);
-  // 2. Hollow inner drum (y ∈ [50.2, 54.6], r = 8.8) — reversed profile top->bottom gives inward FrontSide normals.
-  k.lathe(m.limestone, x, 0, middle, [[8.8, 54.6], [8.8, 50.2]], 28, false);
-  for (let i = 0; i < 12; i++) {
-    const ang = ((i + 0.5) / 12) * TAU;
-    k.add(m.dark, block(0.85, 2.0, 0.14, 0, 0, -8.72).rotateY(ang).translate(x, 52.4, middle), false);
-  }
-  // 3. Hollow inner dome shell (y ∈ [54.6, 63.4], r = 8.8) — reversed profile apex->spring gives inward FrontSide normals.
-  const innerCurve: UV[] = range(11).map((i) => {
-    const theta = (Math.PI / 2) * (1 - i / 10);
-    return [Math.max(0.01, Math.cos(theta) * 8.8), 54.6 + Math.sin(theta) * 8.8];
-  });
-  k.lathe(m.shish, x, 0, middle, innerCurve, 28, false);
-  // 8 interior stone ribs meeting at central keystone boss (y = 63.2).
-  for (let i = 0; i < 8; i++) {
-    const ang = (i / 8) * TAU;
-    for (let j = 0; j < 6; j++) {
-      const th0 = (Math.PI / 2) * (j / 6);
-      const th1 = (Math.PI / 2) * ((j + 1) / 6);
-      const r0 = Math.cos(th0) * 8.68, y0r = 54.6 + Math.sin(th0) * 8.68;
-      const r1 = Math.cos(th1) * 8.68, y1r = 54.6 + Math.sin(th1) * 8.68;
-      k.rod(m.shish, [x + Math.cos(ang) * r0, y0r, middle + Math.sin(ang) * r0], [x + Math.cos(ang) * r1, y1r, middle + Math.sin(ang) * r1], 0.16, 6);
+  w.variant('moked-dome', true, () => {
+    const dk = w.kit;
+    dome(w, x, top + 0.2, middle, 10.2, 4.4, 9.6, 12);
+    // 1. Pierced pendentive ring slab (y ∈ [48.2, 50.2]) with circular oculus rIn = 8.8.
+    const pendShape = new THREE.Shape().moveTo(-9.8, -9.0).lineTo(9.8, -9.0).lineTo(9.8, 9.0).lineTo(-9.8, 9.0).closePath();
+    const oculus = new THREE.Path().absarc(0, 0, 8.8, 0, TAU, true);
+    pendShape.holes.push(oculus);
+    dk.add(m.limestone, new THREE.ExtrudeGeometry(pendShape, { depth: 2.0, bevelEnabled: false, curveSegments: 28 }).rotateX(-Math.PI / 2).translate(x, 48.2, middle), true);
+    const corniceRing = new THREE.Shape().absarc(0, 0, 9.15, 0, TAU, false);
+    corniceRing.holes.push(new THREE.Path().absarc(0, 0, 8.8, 0, TAU, true));
+    dk.add(m.shish, new THREE.ExtrudeGeometry(corniceRing, { depth: 0.4, bevelEnabled: false, curveSegments: 28 }).rotateX(-Math.PI / 2).translate(x, 48.0, middle), true);
+    // 2. Hollow inner drum (y ∈ [50.2, 54.6], r = 8.8) — reversed profile top->bottom gives inward FrontSide normals.
+    dk.lathe(m.limestone, x, 0, middle, [[8.8, 54.6], [8.8, 50.2]], 28, false);
+    for (let i = 0; i < 12; i++) {
+      const ang = ((i + 0.5) / 12) * TAU;
+      dk.add(m.dark, block(0.85, 2.0, 0.14, 0, 0, -8.72).rotateY(ang).translate(x, 52.4, middle), false);
     }
-  }
-  k.cyl(m.shish, x, 62.9, middle, 0.55, 0.35, 12);
+    // 3. Hollow inner dome shell (y ∈ [54.6, 63.4], r = 8.8) — reversed profile apex->spring gives inward FrontSide normals.
+    const innerCurve: UV[] = range(11).map((i) => {
+      const theta = (Math.PI / 2) * (1 - i / 10);
+      return [Math.max(0.01, Math.cos(theta) * 8.8), 54.6 + Math.sin(theta) * 8.8];
+    });
+    dk.lathe(m.shish, x, 0, middle, innerCurve, 28, false);
+    // 8 interior stone ribs meeting at central keystone boss (y = 63.2).
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * TAU;
+      for (let j = 0; j < 6; j++) {
+        const th0 = (Math.PI / 2) * (j / 6);
+        const th1 = (Math.PI / 2) * ((j + 1) / 6);
+        const r0 = Math.cos(th0) * 8.68, y0r = 54.6 + Math.sin(th0) * 8.68;
+        const r1 = Math.cos(th1) * 8.68, y1r = 54.6 + Math.sin(th1) * 8.68;
+        dk.rod(m.shish, [x + Math.cos(ang) * r0, y0r, middle + Math.sin(ang) * r0], [x + Math.cos(ang) * r1, y1r, middle + Math.sin(ang) * r1], 0.16, 6);
+      }
+    }
+    dk.cyl(m.shish, x, 62.9, middle, 0.55, 0.35, 12);
+  });
+  // Rashi (Tamid 26b) & Rosh (Middos 1:6): flat ashlar terrace roof crowned by a 10-tefach Ma'akeh parapet.
+  w.variant('moked-flat', false, () => {
+    const fk = w.kit;
+    w.about('sheni_beis_hamoked', () => {
+      fk.slab(m.limestone, x0, x1, top - 1.2, top + 0.35, z0, z1);
+      fk.ring(m.limestone, x0 + 0.4, x1 - 0.4, z0 + 0.4, z1 - 0.4, 0.65, top + 0.35, top + 2.05);
+      fk.ring(m.shish, x0 + 0.32, x1 - 0.32, z0 + 0.32, z1 - 0.32, 0.82, top + 2.05, top + 2.38);
+    });
+  });
   // The fire in the middle of the house: a round stone hearth with dark ash bed, glowing coals, and live wood fire (zero extra PointLights).
   const hearth: V3 = [x, floor + 0.05, middle];
   k.lathe(m.limestone, ...hearth, [[2.5, 0], [2.5, 0.8], [2.35, 1], [1.9, 1], [1.8, 0.65], [0.001, 0.65]], 20, true);
@@ -14942,6 +15020,36 @@ function buildSheni(store: Store): BuiltEra {
     galleryStairs(w, gallery, HALF, lv.nashim);
     lishkos(w, nz.x0, nz.x1, HALF, lv.nashim);
   });
+  // Rashi (Sukkah 51b) & Tiferes Yisrael: 4-side full perimeter G'zuztra adding western wings flanking Nikanor Gate.
+  w.variant('sheni-nashim-west-gallery', false, () => {
+    const gk = w.kit;
+    const deckY = lv.nashim + 10.4;
+    w.about('sheni_ezras_nashim', () => {
+      for (const s of signs) {
+        const za = s < 0 ? -HALF + 40 : 14.5;
+        const zb = s < 0 ? -14.5 : HALF - 40;
+        gk.slab(m.shish, nz.x0, nz.x0 + 5.2, deckY - 0.65, deckY, za, zb);
+        gk.slab(m.shish, nz.x0 + 4.75, nz.x0 + 5.2, deckY, deckY + 2.0, za, zb);
+        gk.slab(m.shish, nz.x0 + 4.65, nz.x0 + 5.3, deckY + 2.0, deckY + 2.25, za, zb);
+        for (let z = za + 2; z <= zb - 2; z += 5) {
+          gk.slab(m.limestone, nz.x0, nz.x0 + 4.8, deckY - 1.5, deckY - 0.65, z - 0.35, z + 0.35);
+        }
+      }
+    });
+  });
+  // Perimeter cedar cloister shed roofs lining the 4 corner chambers (leaving a 24×24 open skywell in each).
+  w.variant('sheni-nashim-chambers-roof', false, () => {
+    const rk = w.kit;
+    const ry = lv.nashim + 10.4;
+    w.about('sheni_ezras_nashim', () => {
+      for (const x of [nz.x0, nz.x1 - 40]) {
+        for (const [z0c, z1c] of [[-HALF, -HALF + 40], [HALF - 40, HALF]] as const) {
+          rk.ring(m.cedar, x + 0.4, x + 39.6, z0c + 0.4, z1c - 0.4, 8.0, ry, ry + 0.55);
+          rk.ring(m.shish, x + 0.3, x + 39.7, z0c + 0.3, z1c - 0.3, 0.5, ry + 0.55, ry + 1.0);
+        }
+      }
+    });
+  });
   for (const s of signs) w.person(`usher-${s}`, [nz.x1 - 3.4, lv.nashim + 0.04, s * 7.4], WEST);
 
   // --- Fifteen curved steps, half a threshing floor, up to the Nikanor gate. Middos 2:5 --------
@@ -15010,9 +15118,25 @@ function buildSheni(store: Store): BuiltEra {
     { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop, gates: [[-50, -1], [-20, -1], [-80, 1], [-50, 1], [-20, 1]] }, { x0: nz.x0, x1: wx1, top: nashimTop },
     gallery.stairs.map(({ landing, treads }): [number, number] => [Math.min(landing[0], ...treads.map(({ x }) => x[0])), Math.max(landing[1], ...treads.map(({ x }) => x[1]))])));
   // One step of an amah, and the three of the Duchan, each half an amah up and half an amah on. Middos 2:6, Beis HaBechirah 6:3.
-  w.about('duchan', () => {
-    duchanSteps(k, m.shish, 0, HALF);
-    k.slab(m.pave, 10, 11.5, lv.kohanim - 0.45, court, -HALF, HALF);
+  w.variant('duchan-r-eliezer', true, () => {
+    w.about('duchan', () => {
+      duchanSteps(w.kit, m.shish, 0, HALF);
+      w.kit.slab(m.pave, 10, 11.5, lv.kohanim - 0.45, court, -HALF, HALF);
+    });
+  });
+  // Tanna Kamma (Middos 2:6): cedar Rashei Pisfasin divider beams + raised wooden Levite choir platform.
+  w.variant('duchan-tanna-kamma', false, () => {
+    const vk = w.kit;
+    w.about('duchan', () => {
+      for (let z = -HALF + 3; z <= HALF - 3; z += 4.5) {
+        vk.slab(m.cedar, 13.55, 13.95, lv.yisrael, lv.yisrael + 1.2, z - 0.18, z + 0.18);
+      }
+      vk.slab(m.cedar, 13.65, 13.85, lv.yisrael + 0.9, lv.yisrael + 1.1, -HALF + 1, HALF - 1);
+      vk.slab(m.cedar, 10.6, 13.3, lv.yisrael, lv.kohanim, -HALF + 2, HALF - 2);
+      for (const [x0, x1, topY] of [[10.1, 10.6, lv.yisrael + 1.5], [9.6, 10.1, lv.yisrael + 0.75]] as const) {
+        vk.slab(m.cedar, x0, x1, lv.yisrael, topY, -HALF + 4, HALF - 4);
+      }
+    });
   });
   // Six additional Azarah gate portals completing the 13 Azarah gates (Shekalim 6:3; Abba Yosi ben Chanan).
   w.variant('sheni-azarah-13-gates', false, () => {

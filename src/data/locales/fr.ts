@@ -743,6 +743,38 @@ export const LOCALE_FR: LocalePack = {
       title: 'Circuit autour de l’autel à Soukkoth (Hochanoth)',
       options: ['Tanna Kamma et Rambam · Avec Loulavim', 'Abba Chaoul et Rachi · Avec Aravoth'],
     },
+    duchanSteps: {
+      title: 'Doukhan et limite d’Ezrat Israël / Cohanim',
+      options: ['R. Éliézer ben Yaakov et Rambam · Marches de 2½ coudées', 'Tanna Kamma et Roch · Poutres Rashei Pisfasin et estrade'],
+    },
+    mishkanAltarHeight: {
+      title: 'Hauteur de l’autel de bronze et Karkov (Michkan)',
+      options: ['R. Yossé · 3 coudées (Karkov à mi-hauteur)', 'R. Yéhouda et Rachi · 10 coudées (Karkov à 6 coudées)'],
+    },
+    kiyorSpigots: {
+      title: 'Robinets du Kiyor et roue Moukhni de Ben Katin',
+      options: ['Ben Katin · 12 robinets et roue Moukhni', 'Kiyor d’origine · 2 robinets sans Moukhni'],
+    },
+    menorahHeight: {
+      title: 'Hauteur de la Ménora (18 vs 17 téfa‘him)',
+      options: ['R. Méïr et Rambam · 18 téfa‘him (3 coudées)', 'R. Yéhouda · 17 téfa‘him'],
+    },
+    ezrasNashimGallery: {
+      title: 'Galerie Guezouztra d’Ezrat Nachim',
+      options: ['Midoth et Rambam · Trois côtés (N, E, S)', 'Rachi et Tiféret Israël · Quatre côtés complets'],
+    },
+    ezrasNashimChambersRoof: {
+      title: 'Toiture des quatre chambres d’angle d’Ezrat Nachim',
+      options: ['Midoth et Rambam · À ciel ouvert (Kétouroth)', 'Auvents périphériques en cèdre · Cour centrale ouverte'],
+    },
+    beisHaMokedRoof: {
+      title: 'Toit du Beit HaMoked (dôme Kippa vs toit plat)',
+      options: ['Midoth et Rambam · Grande coupole de pierre (Kippa)', 'Rachi et Roch · Toit plat à parapet de 10 téfa‘him'],
+    },
+    shulchanTubes: {
+      title: 'Tubes Ménakioth de la Table (demi-roseaux vs tubes pleins)',
+      options: ['Ména‘hoth 97a et Rambam · Demi-roseaux creux', 'Rachi et Tossefta · Tubes cylindriques complets'],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',

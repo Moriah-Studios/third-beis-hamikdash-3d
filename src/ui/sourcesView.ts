@@ -194,6 +194,14 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   yomKippurMusafOrder: EVERY_ERA,
   mikdashShofar: EVERY_ERA,
   sukkosAravahCircuit: EVERY_ERA,
+  duchanSteps: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  mishkanAltarHeight: ['mishkan', 'shiloh'],
+  kiyorSpigots: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  menorahHeight: EVERY_ERA,
+  ezrasNashimGallery: SECOND_HOUSE,
+  ezrasNashimChambersRoof: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  beisHaMokedRoof: ['bayis_sheni'],
+  shulchanTubes: EVERY_ERA,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -252,6 +260,14 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   yomKippurMusafOrder: ['avodah_mizbeach', 'kohen_gadol'],
   mikdashShofar: ['avodah_chatzotzros', 'inner_gates'],
   sukkosAravahCircuit: ['mizbeach_haolah', 'avodah_mizbeach'],
+  duchanSteps: ['duchan', 'azarah'],
+  mishkanAltarHeight: ['mishkan_bronze_altar'],
+  kiyorSpigots: ['kiyor'],
+  menorahHeight: ['menorah', 'avodah_menorah'],
+  ezrasNashimGallery: ['sheni_ezras_nashim', 'sheni_nikanor_fifteen_steps'],
+  ezrasNashimChambersRoof: ['sheni_ezras_nashim'],
+  beisHaMokedRoof: ['sheni_beis_hamoked'],
+  shulchanTubes: ['shulchan', 'lechem_hapanim'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();

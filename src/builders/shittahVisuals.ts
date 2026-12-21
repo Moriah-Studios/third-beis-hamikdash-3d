@@ -29,7 +29,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAronPoles, setBazichimPlacement, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres, tone } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAronPoles, setBazichimPlacement, setCheruvimFacing, setKiyorSpigots, setLechemShape, setMenorahBase, setMenorahHeight, setShulchanMisgeres, setShulchanTubes, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -1875,6 +1875,36 @@ export function buildShittahVisuals(
     }
   };
 
+  const showDuchanTannaKamma = lazyArea('duchan_tanna_kamma', 'duchan', (kit) => {
+    // Tanna Kamma & Rosh (Middos 2:6): cedar Rashei Pisfasin boundary posts + western inner ascent on the Duchan wings.
+    for (const s of signs) {
+      const z0 = s < 0 ? -20 : 6;
+      const z1 = s < 0 ? -6 : 20;
+      for (let z = z0 + 1; z <= z1 - 1; z += 3.2) {
+        kit.box('cedar', 38.2, 38.6, 4.0, 5.2, z - 0.2, z + 0.2);
+      }
+      kit.box('cedar', 38.29, 38.51, 4.94, 5.16, z0, z1);
+      for (let i = 0; i < 3; i++) {
+        const stepH = 1.5 - i * 0.5;
+        kit.box('shish', 31 - i, 32 - i, 4.0, 4.0 + stepH, z0, z1);
+      }
+    }
+  });
+  const showNashimChambersRoof = lazyArea('nashim_chambers_roof', 'sheni_ezras_nashim', (kit) => {
+    const { x: [x0, x1], half, floor, height } = EZRAS_NASHIM_THIRD;
+    const ry = floor + height - 3.4;
+    const span = 34;
+    const roofD = 7.5;
+    for (const cx of [x0, x1 - span]) {
+      for (const cz of [-half, half - span]) {
+        kit.box('cedar', cx, cx + span, ry, ry + 0.5, cz, cz + roofD);
+        kit.box('cedar', cx, cx + span, ry, ry + 0.5, cz + span - roofD, cz + span);
+        kit.box('cedar', cx, cx + roofD, ry, ry + 0.5, cz + roofD, cz + span - roofD);
+        kit.box('cedar', cx + span - roofD, cx + span, ry, ry + 0.5, cz + roofD, cz + span - roofD);
+      }
+    }
+  });
+
   /** One entry for each dispute. Layout-dependent variants are synchronized together in apply. */
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
     menorahBranches: () => {},
@@ -1970,6 +2000,14 @@ export function buildShittahVisuals(
     shulchanMisgeres: (v) => setShulchanMisgeres(refs.vessels, v),
     rishonUlamHeight: () => {},
     sheniAzarahGates: () => {},
+    duchanSteps: (v) => showDuchanTannaKamma(v === 'tanna_kamma'),
+    mishkanAltarHeight: () => {},
+    kiyorSpigots: (v) => setKiyorSpigots(refs.vessels, v),
+    menorahHeight: (v) => { setMenorahHeight(refs.vessels, v); setMenorahHeight(group, v); },
+    ezrasNashimGallery: () => {},
+    ezrasNashimChambersRoof: () => {},
+    beisHaMokedRoof: () => {},
+    shulchanTubes: (v) => setShulchanTubes(refs.vessels, v),
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -2002,6 +2040,7 @@ export function buildShittahVisuals(
       const baseMode = (options as ShittahOptions & { menorahBase?: 'rambam_tripod' | 'rashi_box' }).menorahBase ?? 'rambam_tripod';
       setMenorahBase(group, baseMode);
       menorahEmergencyCurved = showMenorahEmergencyCurved(curved && emergency);
+      setMenorahHeight(group, options.menorahHeight);
     }
     // Synchronize Heichal vessel orientation + depth (inner ⅓ vs inner ½) + altar standback.
     const heichalChanged =
@@ -2043,6 +2082,7 @@ export function buildShittahVisuals(
     showFence(soregOn && options.ezrasNashim === 'omitted');
     showExtendedFence(soregOn && options.ezrasNashim === 'included');
     showRear(soregOn && options.westernBuilding === 'open_yard');
+    showNashimChambersRoof(options.ezrasNashim === 'included' && options.ezrasNashimChambersRoof === 'roofed_perimeter');
     current = { ...options };
     update(last);
   };
@@ -2147,6 +2187,24 @@ export function buildShittahVisuals(
         if (dx || homesOf.has(stone)) { shiftX(stone, amah(dx)); stoneMoved = true; }
       }
       if (stoneMoved) controller.onMoved?.();
+    }
+    setShulchanTubes(root, options.shulchanTubes);
+    setKiyorSpigots(root, options.kiyorSpigots);
+    setMenorahHeight(root, options.menorahHeight);
+    if (era === 'mishkan' || era === 'shiloh') {
+      const tallAltar = options.mishkanAltarHeight === 'r_yehudah_10';
+      for (const o of all('mishkan-altar-3')) o.visible = !tallAltar;
+      for (const o of all('mishkan-altar-10')) o.visible = tallAltar;
+    }
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      const tk = options.duchanSteps === 'tanna_kamma';
+      for (const o of all('duchan-r-eliezer')) o.visible = !tk;
+      for (const o of all('duchan-tanna-kamma')) o.visible = tk;
+      for (const o of all('sheni-nashim-west-gallery')) o.visible = options.ezrasNashimGallery === 'four_sides';
+      for (const o of all('sheni-nashim-chambers-roof')) o.visible = options.ezrasNashimChambersRoof === 'roofed_perimeter';
+      const flatMoked = options.beisHaMokedRoof === 'flat_terrace';
+      for (const o of all('moked-dome')) o.visible = !flatMoked;
+      for (const o of all('moked-flat')) o.visible = flatMoked;
     }
     if (era === 'mishkan') {
       const ext = options as ShittahOptions & {

@@ -882,6 +882,62 @@ export const LOCALE_ES = {
         rashi_aravah: 'Abba Shaul y Rashi · Con Aravot',
       },
     },
+    duchanSteps: {
+      title: 'Duján y límite de Ezrat Israel / Kohanim',
+      options: {
+        r_eliezer: 'R. Eliézer ben Yaakov y Rambam · Escalones de 2½ amot',
+        tanna_kamma: 'Tanna Kamma y Rosh · Vigas Rashei Pisfasin y plataforma',
+      },
+    },
+    mishkanAltarHeight: {
+      title: 'Altura del altar de bronce y Karkov (Mishkán)',
+      options: {
+        r_yose_3: 'R. Yosé · 3 amot (Karkov a media altura)',
+        r_yehudah_10: 'R. Yehudá y Rashi · 10 amot (Karkov a 6 amot)',
+      },
+    },
+    kiyorSpigots: {
+      title: 'Grifos del Kiyor y rueda Mujní de Ben Katín',
+      options: {
+        ben_katin_12: 'Ben Katín · 12 grifos y rueda Mujní',
+        original_2: 'Kiyor original · 2 grifos sin Mujní',
+      },
+    },
+    menorahHeight: {
+      title: 'Altura de la Menorá (18 frente a 17 tefajim)',
+      options: {
+        r_meir_18: 'R. Meir y Rambam · 18 tefajim (3 amot)',
+        r_yehudah_17: 'R. Yehudá · 17 tefajim',
+      },
+    },
+    ezrasNashimGallery: {
+      title: 'Galería Guezuztrá de Ezrat Nashim',
+      options: {
+        three_sides: 'Middot y Rambam · Tres lados (N, E, S)',
+        four_sides: 'Rashi y Tiféret Israel · Los cuatro lados completos',
+      },
+    },
+    ezrasNashimChambersRoof: {
+      title: 'Techo de las cuatro cámaras de esquina de Ezrat Nashim',
+      options: {
+        unroofed: 'Middot y Rambam · Sin techo (Keturot)',
+        roofed_perimeter: 'Techados perimetrales de cedro · Centro abierto',
+      },
+    },
+    beisHaMokedRoof: {
+      title: 'Techo de Beit HaMoked (cúpula Kipá vs. techo plano)',
+      options: {
+        kipah_dome: 'Middot y Rambam · Gran cúpula abovedada (Kipá)',
+        flat_terrace: 'Rashi y Rosh · Techo plano con parapeto',
+      },
+    },
+    shulchanTubes: {
+      title: 'Tubos Menakiot del Shulján (medios vs. completos)',
+      options: {
+        half_tubes: 'Menajot 97a y Rambam · Medias cañas huecas',
+        full_tubes: 'Rashi y Tosefta · Tubos cilíndricos completos',
+      },
+    },
   },
 
   stories: {

@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.31.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Eight New Halachic Shittos (55 Total) & Untranslated Coverage in the Translate Workbench',
+      he: 'שמונה מחלוקות שיטות חדשות (55 בסך הכול) והצגת ערכים חסרי תרגום בסדנת התרגום',
+    },
+    en: [
+      'Expanded the interactive Shittos panel from 47 to 55 halachic disputes with live 3D geometry across all six eras: Duchan & Ezras Yisrael boundary (R’ Eliezer ben Yaakov vs. Tanna Kamma Rashei Pisfasin), Mishkan bronze altar height & Karkov (3 amos R’ Yose vs. 10 amos R’ Yehudah/Rashi), Kiyor spigots & Muchni (12 spigots Ben Katin vs. original 2), Menorah height (18 tefachim R’ Meir vs. 17 tefachim R’ Yehudah), Ezras Nashim G’zuztra wrap (3 sides vs. 4 sides), Ezras Nashim corner chambers roofing (unroofed Keturos vs. perimeter cedar sheds), Beis HaMoked roof (Kipah dome vs. flat terrace with parapet), and Shulchan Menakios (split half-reeds vs. full golden tubes).',
+      'Every new Shittah is also linked directly on its clickable 3D landmark or vessel card and localized across all six languages.',
+      'Upgraded the Translate Dashboard (/translate) to display live untranslated item counts for every language and every section (including Torah sources), add a coverage progress bar with a one-click Untranslated Only filter, and wire the new Yiddish POIs, chapters, sources, and individual Korban sequences into the catalog.',
+    ],
+    he: [
+      'הרחבת לוח השיטות מ־47 ל־55 מחלוקות הלכתיות עם שינוי תלת־ממדי חי בכל שש התקופות: הדוכן וגבול עזרת ישראל וכהנים (רבי אליעזר בן יעקב מול ראשי פספסין לתנא קמא), גובה מזבח הנחושת והכרכוב במשכן (3 אמות לרבי יוסי מול 10 אמות לרבי יהודה ורש״י), דדי הכיור והמוכני (12 דדים לבן קטין מול 2 דדים מקוריים), גובה המנורה (18 טפחים לרבי מאיר מול 17 לרבי יהודה), היקף הגזוזטרה בעזרת נשים (3 רוחות מול 4 רוחות), קירוי לשכות עזרת נשים (קטורות מול גגוני ארז היקפיים), גג בית המוקד (כיפה מול גג שטוח ומעקה), וקני המנקיות שבשולחן (חצאי קנים מול קנים שלמים).',
+      'כל שיטה חדשה מקושרת ישירות גם על כרטיס הפריט בלחיצה בתלת־ממד ומתורגמת לכל שש השפות.',
+      'שדרוג סדנת התרגום להצגת מניין הערכים חסרי התרגום בכל שפה ובכל תחום (כולל מקורות התורה), סרגל התקדמות תרגום וכפתור סינון מיידי לחסרי תרגום בלבד, וחיבור נתוני האידיש החדשים וסדרי הקרבנות לקטלוג.',
+    ],
+  },
+  {
     version: '1.30.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

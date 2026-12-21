@@ -266,6 +266,47 @@ html[lang='he'] .rv-title, html[lang='yi'] .rv-title {
   color: var(--rv-gold);
 }
 
+.rv-count.is-missing {
+  background: rgba(235, 165, 74, 0.22);
+  color: #f6c478;
+  border: 1px solid rgba(235, 165, 74, 0.42);
+}
+
+.rv-coverage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rv-border);
+  border-radius: 10px;
+  background: var(--rv-surface-2);
+}
+
+.rv-coverage-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 0.86rem;
+}
+
+.rv-coverage-track {
+  width: 140px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.rv-coverage-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b88a34, #efc973);
+}
+
 .rv-count.is-ok {
   background: var(--rv-ok-bg);
   color: var(--rv-ok);

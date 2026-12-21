@@ -68,6 +68,14 @@ export interface ShittahOptions {
   yomKippurMusafOrder: 'rambam_afternoon' | 'rashi_morning'
   mikdashShofar: 'mishnah_ibex' | 'rambam_ram'
   sukkosAravahCircuit: 'rambam_lulav' | 'rashi_aravah'
+  duchanSteps: 'r_eliezer' | 'tanna_kamma'
+  mishkanAltarHeight: 'r_yose_3' | 'r_yehudah_10'
+  kiyorSpigots: 'ben_katin_12' | 'original_2'
+  menorahHeight: 'r_meir_18' | 'r_yehudah_17'
+  ezrasNashimGallery: 'three_sides' | 'four_sides'
+  ezrasNashimChambersRoof: 'unroofed' | 'roofed_perimeter'
+  beisHaMokedRoof: 'kipah_dome' | 'flat_terrace'
+  shulchanTubes: 'half_tubes' | 'full_tubes'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -120,6 +128,14 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   yomKippurMusafOrder: 'rambam_afternoon',
   mikdashShofar: 'mishnah_ibex',
   sukkosAravahCircuit: 'rambam_lulav',
+  duchanSteps: 'r_eliezer',
+  mishkanAltarHeight: 'r_yose_3',
+  kiyorSpigots: 'ben_katin_12',
+  menorahHeight: 'r_meir_18',
+  ezrasNashimGallery: 'three_sides',
+  ezrasNashimChambersRoof: 'unroofed',
+  beisHaMokedRoof: 'kipah_dome',
+  shulchanTubes: 'half_tubes',
 }
 
 interface PresetText {
@@ -219,6 +235,10 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
       yomKippurMusafOrder: 'rashi_morning', sukkosAravahCircuit: 'rashi_aravah',
       mishkanCourtyardMasach: 'inline_rolled',
+      mishkanAltarHeight: 'r_yehudah_10',
+      ezrasNashimGallery: 'four_sides',
+      beisHaMokedRoof: 'flat_terrace',
+      shulchanTubes: 'full_tubes',
     },
     en: {
       name: 'Rashi and Middos',
@@ -1229,6 +1249,118 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'הקפות המזבח בסוכות (הושענות)',
       optionA: choice('תנא קמא ורמב״ם · בלולבים', 'הכהנים מקיפים את המזבח פעם אחת בכל יום ושבע פעמים בהושענא רבה ולולביהם ואתרוגיהם בידיהם.', 'משנה סוכה ד, ה · רמב״ם הלכות לולב ז, כ–כג'),
       optionB: choice('אבא שאול ורש״י · במורביות ערבה', 'לדעת אבא שאול ורש״י מקיפים הכהנים את המזבח כשמורביות ערבה גבוהות בידיהם.', 'בבלי סוכה מג ע״ב · רש״י שם · משנה סוכה ד, ה'),
+    },
+  },
+  {
+    key: 'duchanSteps', zone: 'azarah_altar', values: ['r_eliezer', 'tanna_kamma'],
+    focusAmos: { pos: [17, 12, -25], target: [35, 6, -13], fov: 50 },
+    en: {
+      title: 'Duchan & Ezras Yisrael Boundary',
+      optionA: choice('R’ Eliezer ben Yaakov & Rambam · 2½-amah stepped Duchan', 'A one-amah step topped by three half-amah Duchan steps raises Ezras Kohanim 2½ amos above Ezras Yisrael (eastern ascent in Bayis Shlishi).', 'Mishnah Middos 2:6 · Rambam, Hilchos Beis HaBechirah 6:3'),
+      optionB: choice('Tanna Kamma & Rosh · Rashei Pisfasin & western-stepped platform', 'Cedar boundary beams (Rashei Pisfasin) divide Ezras Yisrael and Ezras Kohanim on one plane, with a raised Levite Duchan platform ascended from the inner side.', 'Mishnah Middos 2:6 · Rosh & R’ Shemayah there · Tiferes Yisrael'),
+    },
+    he: {
+      title: 'הדוכן וגבול עזרת ישראל וכהנים',
+      optionA: choice('רבי אליעזר בן יעקב ורמב״ם · מעלה אמה ושלוש מעלות הדוכן', 'מעלה בת אמה ועליה שלוש מעלות בנות חצי אמה מגביהות את עזרת כהנים שתי אמות וחצי מעל עזרת ישראל.', 'משנה מדות ב, ו · רמב״ם הלכות בית הבחירה ו, ג'),
+      optionB: choice('תנא קמא ורא״ש · ראשי פספסין ודוכן נפרד', 'ראשי פספסין של עץ מבדילים בין עזרת ישראל לעזרת כהנים, ודוכן הלויים עומד כבימה מוגבהת שמעלותיה מצידה הפנימי.', 'משנה מדות ב, ו · רא״ש ורבנו שמעיה שם · תפארת ישראל'),
+    },
+  },
+  {
+    key: 'mishkanAltarHeight', zone: 'azarah_altar', values: ['r_yose_3', 'r_yehudah_10'],
+    focusAmos: { pos: [-44, 9, 14], target: [-59, 4, 0], fov: 54 },
+    en: {
+      title: 'Mishkan Bronze Altar Height & Karkov',
+      optionA: choice('R’ Yose · 3 amos high (Karkov at 1½ amos)', 'The portable bronze altar stands literally three amos high, with its one-amah Karkov walkway ledge halfway up and the copper lattice beneath.', 'Shemos 27:1, 5 · Bavli Zevachim 59b'),
+      optionB: choice('R’ Yehudah & Rashi · 10 amos high (Karkov at 6 amos)', 'Per R’ Yehudah and Rashi, the three amos are measured strictly above the Karkov rim (6 amos up), giving a ten-amah total height matching the taller curtain.', 'Bavli Zevachim 59b–60a · Rashi on Shemos 27:1, 5'),
+    },
+    he: {
+      title: 'גובה מזבח הנחושת והכרכוב במשכן',
+      optionA: choice('רבי יוסי · שלוש אמות (כרכוב בחצי גובהו)', 'מזבח הנחושת עומד בגובה שלוש אמות כפשוטו, והכרכוב ברוחב אמה מקיף אותו בחצי גובהו מעל המכבר.', 'שמות כז, א, ה · בבלי זבחים נט ע״ב'),
+      optionB: choice('רבי יהודה ורש״י · עשר אמות (כרכוב בגובה שש אמות)', 'לדעת רבי יהודה ורש״י שלוש האמות נמדדות משפת הכרכוב ומעלה, כך שגובה המזבח כולו עשר אמות.', 'בבלי זבחים נט ע״ב–ס ע״א · רש״י על שמות כז, א, ה'),
+    },
+  },
+  {
+    key: 'kiyorSpigots', zone: 'vessels_garments', values: ['ben_katin_12', 'original_2'],
+    focusAmos: { pos: [-16, 10, 23], target: [-24, 5.7, 16], fov: 46 },
+    en: {
+      title: 'Kiyor Spigots & Ben Katin’s Muchni',
+      optionA: choice('Ben Katin · 12 spigots & Muchni wheel', 'Ben Katin expanded the Kiyor to twelve bronze spigots (Dadim) for twelve Kohanim at once, and built the wooden Muchni winch to submerge it overnight.', 'Mishnah Yoma 3:10 · Bavli Yoma 37a · Rambam, Klei HaMikdash 3:14'),
+      optionB: choice('Original Kiyor · 2 spigots, no Muchni', 'Before Ben Katin’s innovation, the bronze Kiyor carried two spigots and had no overnight submersion wheel.', 'Bavli Yoma 37a · Mishnah Tamid 1:4'),
+    },
+    he: {
+      title: 'דדי הכיור והמוכני של בן קטין',
+      optionA: choice('בן קטין · שנים עשר דדים ומוכני', 'בן קטין עשה שנים עשר דדים לכיור כדי שיקדשו בו שנים עשר כהנים כאחת, והתקין מוכני להשקיעו בלילה.', 'משנה יומא ג, י · בבלי יומא לז ע״א · רמב״ם כלי המקדש ג, יד'),
+      optionB: choice('הכיור המקורי · שני דדים ללא מוכני', 'קודם תקנת בן קטין היו לכיור שני דדים בלבד ולא היה לו גלגל מוכני.', 'בבלי יומא לז ע״א · משנה תמיד א, ד'),
+    },
+  },
+  {
+    key: 'menorahHeight', zone: 'vessels_garments', values: ['r_meir_18', 'r_yehudah_17'],
+    focusAmos: { pos: [-94.6, 12.8, 4.5], target: [-99, 11.7, 7.5], fov: 48 },
+    en: {
+      title: 'Menorah Height (18 vs. 17 Tefachim)',
+      optionA: choice('R’ Meir & Rambam · 18 tefachim (3 amos)', 'The Menorah stands eighteen tefachim (three full amos) high from its feet to the rim of its seven golden lamps.', 'Bavli Menachos 28b · Rambam, Hilchos Beis HaBechirah 3:10'),
+      optionB: choice('R’ Yehudah · 17 tefachim (2⅚ amos)', 'Following R’ Yehudah’s count of the shaft intervals, the Menorah stands seventeen tefachim high.', 'Bavli Menachos 28b'),
+    },
+    he: {
+      title: 'גובה המנורה (18 מול 17 טפחים)',
+      optionA: choice('רבי מאיר ורמב״ם · 18 טפחים (3 אמות)', 'גובה המנורה שמונה עשר טפחים שהם שלוש אמות שלמות מן הרגליים ועד שפת שבעת הנרות.', 'בבלי מנחות כח ע״ב · רמב״ם הלכות בית הבחירה ג, י'),
+      optionB: choice('רבי יהודה · 17 טפחים (2 ו־5/6 אמות)', 'לפי מניין החלקים של רבי יהודה בגמרא, גובה המנורה שבעה עשר טפחים.', 'בבלי מנחות כח ע״ב'),
+    },
+  },
+  {
+    key: 'ezrasNashimGallery', zone: 'second_temple', values: ['three_sides', 'four_sides'],
+    focusAmos: { pos: [84, 34, 42], target: [42, 18, 0], fov: 54 },
+    en: {
+      title: 'Ezras Nashim G’zuztra Balcony Wrap',
+      optionA: choice('Middos & Rambam · Three sides (N, E, S)', 'The women’s balcony encircles the north, east, and south walls of Ezras Nashim, leaving the western Nikanor wall open above the fifteen steps.', 'Mishnah Middos 2:5 · Rambam, Hilchos Beis HaBechirah 5:9'),
+      optionB: choice('Rashi & Tiferes Yisrael · Full four-side perimeter', 'Additional western gallery wings flank the Nikanor Gate above the fifteen steps so the balcony surrounds Ezras Nashim on all four sides.', 'Bavli Sukkah 51b · Rashi there · Tiferes Yisrael on Middos 2:5'),
+    },
+    he: {
+      title: 'היקף הגזוזטרה בעזרת נשים',
+      optionA: choice('משנה מדות ורמב״ם · שלוש רוחות (צפון, מזרח ודרום)', 'הגזוזטרה מקיפה את עזרת הנשים מצפון, ממזרח ומדרום, וכותל שער ניקנור שבמערב נשאר פתוח מעל חמש עשרה המעלות.', 'משנה מדות ב, ה · רמב״ם הלכות בית הבחירה ה, ט'),
+      optionB: choice('רש״י ותפארת ישראל · ארבע רוחות סביב', 'אגפי גזוזטרה נוספים משני צדי שער ניקנור משלימים היקף מלא בארבע רוחות עזרת הנשים לשמחת בית השואבה.', 'בבלי סוכה נא ע״ב · רש״י שם · תפארת ישראל על מדות ב, ה'),
+    },
+  },
+  {
+    key: 'ezrasNashimChambersRoof', zone: 'second_temple', values: ['unroofed', 'roofed_perimeter'],
+    focusAmos: { pos: [147, 74, 45], target: [110, 14, -36], fov: 52 },
+    en: {
+      title: 'Ezras Nashim Corner Chambers Roofing',
+      optionA: choice('Middos Stam & Rambam · Unroofed open courts (Keturos)', 'All four 40 × 40 corner chambers stood completely open to the sky (Keturos) so wood, oil, and Nazarite smoke rose unimpeded.', 'Mishnah Middos 2:5 · Rambam, Hilchos Beis HaBechirah 5:7'),
+      optionB: choice('Perimeter cedar cloister roofs · Open central skywell', 'Cedar shed roofs line the inner walls of the four corner chambers to shelter wood, oil jars, and cauldrons while keeping the center open for smoke.', 'Yechezkel 46:22 · Meforshim on Middos 2:5'),
+    },
+    he: {
+      title: 'קירוי ארבע לשכות עזרת נשים',
+      optionA: choice('סתם משנה ורמב״ם · קטורות (אינן מקורות)', 'ארבע הלשכות שבפינות עזרת הנשים לא היו מקורות כלל כדי שיעלה העשן לשמים.', 'משנה מדות ב, ה · רמב״ם הלכות בית הבחירה ה, ז'),
+      optionB: choice('גגוני ארז היקפיים · חצר פתוחה במרכז', 'גגוני ארז היקפיים לאורך כתלי הלשכות מגינים על העצים, השמנים והדודים תוך הותרת פתח מרכזי לשמים ולעשן.', 'יחזקאל מו, כב · מפרשי משנה מדות ב, ה'),
+    },
+  },
+  {
+    key: 'beisHaMokedRoof', zone: 'second_temple', values: ['kipah_dome', 'flat_terrace'],
+    focusAmos: { pos: [-34, 76, -126], target: [-80, 47, -68], fov: 52 },
+    en: {
+      title: 'Beis HaMoked Roof (Kipah Dome vs. Flat Hall)',
+      optionA: choice('Middos & Rambam · Great vaulted stone dome (Kipah)', 'Middos 1:6–8 calls Beis HaMoked a Kipah — a monumental vaulted stone dome rising over the great hearth hall on the northern Azarah wall.', 'Mishnah Middos 1:6, 1:8 · Rambam, Hilchos Beis HaBechirah 5:10'),
+      optionB: choice('Rashi & Rosh · Flat stone roof with Ma’akeh parapet', 'Reads Kipah as an arched/vaulted interior hall crowned externally by a flat ashlar terrace and ten-tefach parapet matching the adjacent chambers.', 'Rashi on Tamid 26b · Rosh on Middos 1:6'),
+    },
+    he: {
+      title: 'גג בית המוקד (כיפה מול גג שטוח)',
+      optionA: choice('משנה מדות ורמב״ם · כיפת אבן גדולה', 'משנה מדות מתארת את בית המוקד ככיפה ובניין גדול — כיפת אבן מונומנטלית מעל היכל המדורה שבכותל הצפוני.', 'משנה מדות א, ו, ח · רמב״ם הלכות בית הבחירה ה, י'),
+      optionB: choice('רש״י ורא״ש · גג שטוח ומעקה בן עשרה טפחים', 'מפרשים את הכיפה כחלל מקומר פנימי שגגו החיצון שטוח ומוקף מעקה אבן כיתר לשכות העזרה.', 'רש״י תמיד כו ע״ב · רא״ש על מדות א, ו'),
+    },
+  },
+  {
+    key: 'shulchanTubes', zone: 'vessels_garments', values: ['half_tubes', 'full_tubes'],
+    focusAmos: { pos: [-96, 13.3, -4.6], target: [-99, 12.4, -7.5], fov: 42 },
+    en: {
+      title: 'Shulchan Menakios (Half-Reeds vs. Full Tubes)',
+      optionA: choice('Menachos 97a & Rambam · Split half-reeds', 'Twenty-eight hollow golden reeds split lengthwise into half-cylinders separate the Lechem HaPanim loaves so air circulates freely.', 'Bavli Menachos 97a · Rambam, Hilchos Beis HaBechirah 3:14'),
+      optionB: choice('Rashi & Tosefta · Full cylindrical gold tubes', 'Full round hollow golden tubes rest in the forked Senifim between every pair of loaves across both stacks.', 'Rashi on Shemos 25:29 & Menachos 96a · Tosefta Menachos 11'),
+    },
+    he: {
+      title: 'קני המנקיות שבשולחן (חצויים מול שלמים)',
+      optionA: choice('מנחות צז ע״א ורמב״ם · חצאי קנים חלולים', 'עשרים ושמונה קני זהב חלולים החצויים לאורכם מפרידים בין חלות לחם הפנים כדי שתיכנס בהן הרוח.', 'בבלי מנחות צז ע״א · רמב״ם הלכות בית הבחירה ג, יד'),
+      optionB: choice('רש״י ותוספתא · קני זהב עגולים שלמים', 'קני זהב עגולים שלמים וחלולים מונחים במזלגות הסניפים בין כל חלה לחלה בשתי המערכות.', 'רש״י על שמות כה, כט ומנחות צו ע״א · תוספתא מנחות יא'),
     },
   },
 ]
