@@ -9,7 +9,7 @@
  */
 import '../styles/guidedTour.css';
 import type { InspectableKliId } from '../builders/keilimInspector';
-import type { EraCamera } from '../data/eras';
+import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from '../data/eras';
 import {
   GUIDED_TOUR_MAP,
   GUIDED_TOURS,
@@ -22,10 +22,11 @@ import {
   type GuidedTourStop,
   type TourTextLevel,
 } from '../data/guidedTours';
-import { baseLang, localizeGuidedTourTitle } from '../data/i18n';
+import { baseLang, localizeEraName, localizeGuidedTourTitle } from '../data/i18n';
 import type { BaseLang, Lang } from '../data/i18n';
-import type { AmahStandardId } from '../data/units';
+import { worldMetersToTempleAmos, type AmahStandardId } from '../data/units';
 import { NARRATOR_RATES, createNarrator, type NarratorRate } from '../engine/narrator';
+import { getKedushahZone } from './minimap';
 
 export interface GuidedTourCallbacks {
   /**
@@ -74,6 +75,7 @@ export interface GuidedTourController {
   setReadAloud(on: boolean): void;
   setLanguage(lang: Lang): void;
   setAmahStandard(id: AmahStandardId): void;
+  setViewer?(position: { x: number; y: number; z: number }, yaw: number, era: TempleEraId, amahScale?: number): void;
   getVrView(): VRGuidedTourView | null;
   runVrAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
   /** A tour is on the screen, playing or paused. */
@@ -168,6 +170,7 @@ const BAR_HTML = `
   <div class="gt-top">
     <div class="gt-meta">
       <h3 class="gt-title" data-gt="title"></h3>
+      <span class="gt-loc" data-gt="loc" hidden></span>
       <span class="gt-badge" data-gt="done"></span>
       <span class="gt-cite" data-gt="cite"></span>
     </div>
@@ -263,6 +266,8 @@ export function createGuidedTourController(
 
   let lang: Lang = initialLang;
   let amahStandard: AmahStandardId = initialAmahStandard;
+  let lastLocSig = '';
+  const locBadge = ui('loc');
   let level: TourTextLevel = 'full';
   let readAloud = true;
   let subtitleMode = true;
@@ -755,6 +760,27 @@ export function createGuidedTourController(
       amahStandard = next;
       if (tour) narrate();
       sync();
+    },
+    setViewer(position, yaw, era, amahScale = 1) {
+      if (!tour || disposed) return;
+      const [xAmos, yAmos, zAmos] = worldMetersToTempleAmos(position.x, position.y, position.z, amahScale);
+      const zone = getKedushahZone(xAmos, zAmos, era, yAmos);
+      const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
+      const dirIdx = Math.round(deg / 45) % 8;
+      const COMPASS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+      const COMPASS_HE = ['צפון', 'צפון־מזרח', 'מזרח', 'דרום־מזרח', 'דרום', 'דרום־מערב', 'מערב', 'צפון־מערב'] as const;
+      const sig = `${lang}|${era}|${zone.id}|${dirIdx}`;
+      if (sig === lastLocSig) return;
+      lastLocSig = sig;
+      const eff = baseLang(lang);
+      const eraName = localizeEraName(lang, TEMPLE_ERA_MAP[era]);
+      const dir = eff === 'he' ? COMPASS_HE[dirIdx]! : COMPASS_EN[dirIdx]!;
+      const label = eff === 'he'
+        ? `${zone.he.name} · ${eraName} · מבט ${dir}`
+        : `${zone.en.name} · ${eraName} · Facing ${dir}`;
+      setText(locBadge, label);
+      locBadge.title = zone[eff].entryRule;
+      locBadge.hidden = false;
     },
     getVrView() {
       if (!tour) return null;

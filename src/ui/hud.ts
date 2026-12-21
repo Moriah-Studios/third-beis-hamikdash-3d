@@ -53,12 +53,12 @@ import type { ChangelogEntry } from '../data/changelog';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { AMAH_STANDARDS, BASE_AMAH_METERS, formatHalachicMetric, type AmahStandardId } from '../data/units';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, formatHalachicMetric, worldMetersToTempleAmos, type AmahStandardId } from '../data/units';
 import { CHAPTER_SOURCES, SOURCE_INDEX_MAP, areFullSourcesLoaded, ensureFullSources, getLoadedSources } from '../data/sourcesIndex';
 import type { SourceIndexEntry } from '../data/sourcesIndex';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
-import { TempleMinimap } from './minimap';
+import { TempleMinimap, getKedushahZone } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
@@ -591,6 +591,7 @@ function template(lang: Lang): string {
     ${playPanel(lang)}
     <p class="hud-related-note hud-related-play">${w('relatedProjectPrompt')} <a class="hud-related-link" href="https://nightfall-in-yericho.pages.dev/" target="_blank" rel="noopener noreferrer">${w('relatedProjectName')}</a></p>
   </div>
+  <div class="tour-here" data-ref="tourHere" aria-live="polite"></div>
   <ol class="src-tour" data-ref="tour"></ol>
   <div class="src-catalog">
     <p class="src-scale-note" data-ref="sourceScaleNote" role="note" hidden></p>
@@ -1260,19 +1261,98 @@ export class TempleHUD {
     this.viewerZ = position.z;
     this.viewerYaw = yaw;
     this.minimap.update(position, yaw);
+    this.syncTourLocation();
+  }
+
+  private lastTourLocSig = '';
+  private lastNearbyStop = '';
+
+  /** Live "You are here" location readout and nearest Tour stop indicator for the Tour drawer. */
+  private syncTourLocation(): void {
+    const box = this.refs.get('tourHere');
+    if (!box || !Number.isFinite(this.viewerX)) return;
+    const { era, shittah } = this.actions.state;
+    const scale = AMAH_STANDARDS[shittah.amahStandard].meters / BASE_AMAH_METERS;
+    const [xAmos, yAmos, zAmos] = worldMetersToTempleAmos(this.viewerX, this.viewerY, this.viewerZ, scale);
+    const zone = getKedushahZone(xAmos, zAmos, era, yAmos);
+    const deg = (((-this.viewerYaw * 180) / Math.PI) % 360 + 360) % 360;
+    const dirIdx = Math.round(deg / 45) % 8;
+    const COMPASS_EN = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'] as const;
+    const COMPASS_HE = ['צפונה', 'צפון־מזרחה', 'מזרחה', 'דרום־מזרחה', 'דרומה', 'דרום־מערבה', 'מערבה', 'צפון־מערבה'] as const;
+    const eff = baseLang(this.lang);
+    const facing = eff === 'he' ? COMPASS_HE[dirIdx]! : COMPASS_EN[dirIdx]!;
+    const modeWord = this.film.mode === 'cinematic'
+      ? t(this.lang, 'tourModeFilm')
+      : t(this.lang, this.film.walking ? 'tourModeWalking' : 'tourModeAerial');
+
+    let nearestKey = '';
+    let nearestLabel = '';
+    let bestDist = Infinity;
+    if (era === 'bayis_shlishi') {
+      for (const poi of POI_LIST) {
+        const [tx, , tz] = poi.position;
+        const d = Math.hypot(xAmos - tx, zAmos - tz);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestKey = `poi:${poi.id}`;
+          nearestLabel = eff === 'he' ? (POI_HE[poi.id]?.title ?? poi.hebrew) : poi.title;
+        }
+      }
+    } else {
+      for (const h of TEMPLE_ERA_MAP[era].highlights) {
+        const [tx, , tz] = h.cameraAmos.target;
+        const d = Math.hypot(xAmos - tx, zAmos - tz);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestKey = `hl:${h.id}`;
+          nearestLabel = h[eff].label;
+        }
+      }
+    }
+
+    const sig = `${this.lang}|${era}|${zone.id}|${dirIdx}|${modeWord}|${nearestKey}`;
+    if (sig === this.lastTourLocSig) return;
+    this.lastTourLocSig = sig;
+    const eraName = localizeEraName(this.lang, TEMPLE_ERA_MAP[era]);
+    const zoneText = zone[eff];
+    box.innerHTML = `
+      <div class="tour-here-top">
+        <span class="tour-here-eyebrow">${escapeHtml(t(this.lang, 'tourYouAreHere'))}</span>
+        <span class="tour-here-mode">${escapeHtml(modeWord)} · ${escapeHtml(t(this.lang, 'tourFacing', facing))}</span>
+      </div>
+      <div class="tour-here-zone">
+        <strong>${escapeHtml(zoneText.name)}</strong>
+        <span class="tour-here-era">${escapeHtml(eraName)}</span>
+      </div>
+      <p class="tour-here-rule">${escapeHtml(zoneText.entryRule)}</p>
+      ${nearestLabel ? `<p class="tour-here-nearest">${escapeHtml(t(this.lang, 'tourNearbyStop'))}: <strong>${escapeHtml(nearestLabel)}</strong></p>` : ''}`;
+
+    if (nearestKey !== this.lastNearbyStop) {
+      this.lastNearbyStop = nearestKey;
+      const tourList = this.refs.get('tour');
+      if (tourList) {
+        for (const item of tourList.querySelectorAll<HTMLElement>('[data-poi], [data-highlight]')) {
+          const itemKey = item.dataset.highlight ? `hl:${item.dataset.highlight}` : `poi:${item.dataset.poi ?? ''}`;
+          item.classList.toggle('is-nearby', itemKey === nearestKey);
+        }
+      }
+    }
   }
 
   /** Render a source detail card immediately if full prose is loaded, or show a slim preview while lazy-loading. */
   private renderSourceDetail(id: string, lang: Lang, amahStandard: AmahStandardId, opened?: boolean[]): void {
     const detail = this.ref('sourceDetail');
+    const era = this.actions.state.era;
     const fullEntry = getLoadedSources()?.SOURCE_MAP[id];
     const needsHe = baseLang(lang) === 'he' && !areHebrewSourcesLoaded();
     if (fullEntry) {
-      detail.innerHTML = sourceDetail(fullEntry, lang, amahStandard);
+      detail.innerHTML = sourceDetail(fullEntry, lang, amahStandard, era);
       detail.dataset.amah = amahStandard;
+      detail.dataset.era = era;
       detail.dataset.full = '1';
       if (opened) detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
       this.syncExpand();
+      this.syncShittah();
       if (needsHe && !this.hebrewSourcesLoading) {
         this.hebrewSourcesLoading = true;
         void ensureHebrewSources()
@@ -1291,9 +1371,11 @@ export class TempleHUD {
       return;
     }
     const meta = SOURCE_INDEX_MAP[id]!;
-    detail.innerHTML = sourceDetailPreview(meta, lang);
+    detail.innerHTML = sourceDetailPreview(meta, lang, era);
     detail.dataset.amah = amahStandard;
+    detail.dataset.era = era;
     detail.dataset.full = '0';
+    this.syncShittah();
     const tasks: Promise<unknown>[] = [ensureFullSources()];
     if (needsHe) tasks.push(ensureHebrewSources());
     void Promise.all(tasks)
@@ -1302,10 +1384,13 @@ export class TempleHUD {
         const loaded = getLoadedSources()?.SOURCE_MAP[id];
         if (!loaded) return;
         const curAmah = this.actions.state.shittah.amahStandard;
-        detail.innerHTML = sourceDetail(loaded, this.lang, curAmah);
+        const curEra = this.actions.state.era;
+        detail.innerHTML = sourceDetail(loaded, this.lang, curAmah, curEra);
         detail.dataset.amah = curAmah;
+        detail.dataset.era = curEra;
         detail.dataset.full = '1';
         this.syncExpand();
+        this.syncShittah();
       })
       .catch((error: unknown) => {
         console.error(error);
@@ -1317,8 +1402,9 @@ export class TempleHUD {
     if (!Object.hasOwn(SOURCE_INDEX_MAP, id) || this.currentMode !== 'full') return false;
     const article = this.ref('sourceDetail');
     const amahStandard = this.actions.state.shittah.amahStandard;
+    const era = this.actions.state.era;
     const expectedFull = areFullSourcesLoaded() ? '1' : '0';
-    if (this.shownSource !== id || article.dataset.amah !== amahStandard || article.dataset.full !== expectedFull) {
+    if (this.shownSource !== id || article.dataset.amah !== amahStandard || article.dataset.era !== era || article.dataset.full !== expectedFull) {
       this.renderSourceDetail(id, this.lang, amahStandard);
     }
     recordSourceRead(id);
@@ -1834,6 +1920,14 @@ export class TempleHUD {
     this.syncDaily();
     this.syncShittosGroups();
     if (this.tab === 'sources') this.listSources();
+    if (this.shownSource) {
+      const detail = this.ref('sourceDetail');
+      const opened = [...detail.querySelectorAll('details')].map((card) => card.open);
+      this.renderSourceDetail(this.shownSource, this.lang, amahStandard, opened);
+    }
+    this.lastTourLocSig = '';
+    this.lastNearbyStop = '';
+    this.syncTourLocation();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang, amahStandard);
     this.ref('eraDetail').dataset.amah = amahStandard;
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
@@ -2058,15 +2152,20 @@ export class TempleHUD {
   /** Press a button of the Shittos. If that changes the era, the lists are written anew, so follow the button to its new place. */
   private pressShittah(button: HTMLElement, run: () => void): void {
     const { shittah, option, shittahView } = button.dataset;
+    const inDetail = button.closest('[data-ref="sourceDetail"]') !== null;
     const keyboard = button.matches(':focus-visible');
     run();
     this.sync();
     if (button.isConnected || !this.drawerOpen) return;
-    const again = this.ref('shittahGroups').querySelector<HTMLElement>(
+    const scope = inDetail ? this.ref('sourceDetail') : this.ref('shittahGroups');
+    const again = scope.querySelector<HTMLElement>(
       shittah ? `[data-shittah="${shittah}"][data-option="${option}"]` : `[data-shittah-view="${shittahView}"]`);
     if (!again) return;
-    const panel = again.closest('.src-panel')!;
-    panel.scrollTop += again.closest('.dispute')!.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+    const panel = again.closest(inDetail ? '.src-detail' : '.src-panel');
+    const card = again.closest('.dispute');
+    if (panel && card) {
+      panel.scrollTop += card.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+    }
     if (keyboard) again.focus({ preventScroll: true });
   }
 
@@ -2076,8 +2175,8 @@ export class TempleHUD {
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-preset]')) card.setAttribute('aria-pressed', String(card.dataset.preset === preset?.id));
     this.ref('shittahCustom').hidden = preset !== undefined;
     for (const { key, values } of SHITTAH_CONTROLS) {
-      this.element.querySelectorAll<HTMLElement>(`[data-shittah="${key}"]`).forEach((card, i) => {
-        card.setAttribute('aria-pressed', String(values[i] === shittah[key]));
+      this.element.querySelectorAll<HTMLElement>(`[data-shittah="${key}"]`).forEach((card) => {
+        card.setAttribute('aria-pressed', String(values[Number(card.dataset.option)] === shittah[key]));
       });
     }
   }

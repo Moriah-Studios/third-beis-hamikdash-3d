@@ -5,9 +5,13 @@
 /* The bar takes the place of the timeline and of the cards at the bottom. */
 body.guided-tour-active :is(.hud-timeline, .hud-help, .hud-stage, .hud-card, .hud-live, .hud-live-more, .hud-pad),
 body.keilim-studio-active .guided-tour-bar { display: none !important; }
-/* Beside a bar of this width the map only fits on a large screen. */
-@media (max-width: 1499px) {
-  body.guided-tour-active .temple-minimap { display: none !important; }
+/* Keep the live minimap visible during Guided Tours so viewers always see where they are;
+   on medium desktop widths lift it neatly to the top-right clear of the bottom tour bar. */
+@media (min-width: 821px) and (max-width: 1499px) {
+  body.guided-tour-active .hud > .temple-minimap {
+    top: 68px;
+    bottom: auto;
+  }
 }
 
 .guided-tour-bar {
@@ -52,6 +56,18 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   font-weight: 600;
   line-height: 1.4;
 }
+.gt-loc {
+  padding: 2px 9px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.1);
+  color: #f3e4b8;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.guided-tour-bar:lang(he) .gt-loc { font-size: 0.86rem; }
 .gt-cite { color: var(--hud-dim); font-size: 0.74rem; line-height: 1.35; }
 /* Two lines are always reserved, so the bar does not jump from caption to caption. Large enough for the back of a classroom. */
 .gt-caption {

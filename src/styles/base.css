@@ -189,8 +189,7 @@ html:lang(he) #loader .status { font-family: var(--font-hebrew); }
   transition: width 260ms ease;
 }
 body.is-loaded .loader-progress { opacity: 0; }
-body.is-loaded .loader-depth,
-body.is-loaded .loader-enter-sub { display: none; }
+body.is-loaded .loader-depth { display: none; }
 body.is-loaded .loader-status-row {
   opacity: 0;
   height: 0;
