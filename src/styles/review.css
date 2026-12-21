@@ -827,6 +827,27 @@ html[lang='he'] .rv-title {
   text-decoration: underline;
 }
 
+.rv-password-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  margin-block-start: 10px;
+  border: 1px solid rgba(226, 182, 90, 0.32);
+  border-radius: 10px;
+  background: rgba(15, 13, 18, 0.92);
+}
+
+.rv-password-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.rv-password-grid > div {
+  display: grid;
+  gap: 6px;
+}
+
 @media (max-width: 760px) {
   .rv-shell {
     padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 130px max(12px, env(safe-area-inset-left));

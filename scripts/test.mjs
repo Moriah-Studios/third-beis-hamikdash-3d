@@ -13217,12 +13217,13 @@ async function checkPass117LanguageReview(vite) {
   const migrationFiles = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
   assert.ok(migrationFiles.includes('0001_initial.sql'), 'migrations/0001_initial.sql missing');
   assert.ok(migrationFiles.includes('0002_password_auth.sql'), 'migrations/0002_password_auth.sql missing');
+  assert.ok(migrationFiles.includes('0003_auth_security.sql'), 'migrations/0003_auth_security.sql missing');
   const migrationSql = migrationFiles.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n');
   assert.ok(fs.existsSync(path.join(ROOT, 'translate.html')), 'translate.html missing');
   assert.ok(!fs.existsSync(path.join(ROOT, 'review.html')), 'stale review.html should be removed');
   const swSrc = read('public/sw.js');
   const swVer = Number(swSrc.match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
-  assert.ok(swVer >= 38, `public/sw.js CACHE_NAME must be >= mikdash-v38 (got ${swVer})`);
+  assert.ok(swVer >= 51, `public/sw.js CACHE_NAME must be >= mikdash-v51 (got ${swVer})`);
   assert.ok(swSrc.includes("url.pathname === '/auth'") && swSrc.includes("url.pathname.startsWith('/auth/')"),
     'public/sw.js must bypass /auth and /auth/*');
   assert.ok(swSrc.includes("url.pathname === '/translate'") && swSrc.includes("url.pathname.startsWith('/translate/')"),
@@ -13363,12 +13364,13 @@ async function checkPass117LanguageReview(vite) {
   };
 
   const nowSec = Math.floor(Date.now() / 1000);
-  const makeSessionCookie = async (email, name, sub = `google-sub-${email}`) => {
+  const makeSessionCookie = async (email, name, sub = `google-sub-${email}`, sv = 1) => {
     const val = await workerMod.signCookiePayload({
       v: 1,
       sub,
       email,
       name,
+      sv,
       iat: nowSec - 10,
       exp: nowSec + 3600,
     }, sessionSecret);
@@ -13922,9 +13924,18 @@ async function checkPass117LanguageReview(vite) {
       REVIEW_ADMIN_PASSWORD: 'AdminBootstrapPassword!9',
     };
 
-    // Gate page renders email/password form and omits Google link when Google secrets are unset
-    const pwGateHtml = await (await worker.fetch(new Request('https://mikdash.app/translate'), pwOnlyEnv)).text();
+    // Gate page renders email/password form, strict CSP nonce, Referrer-Policy & omits Google link when unset
+    const pwGateResp = await worker.fetch(new Request('https://mikdash.app/translate'), pwOnlyEnv);
+    const pwGateCsp = pwGateResp.headers.get('Content-Security-Policy') ?? '';
+    const cspNonceMatch = /'nonce-([A-Za-z0-9_-]+)'/.exec(pwGateCsp);
+    assert.ok(cspNonceMatch, 'Sign-in gate must send nonce-based Content-Security-Policy');
+    assert.equal(pwGateResp.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.equal(pwGateResp.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+    const pwGateHtml = await pwGateResp.text();
+    assert.ok(pwGateHtml.includes(`<script nonce="${cspNonceMatch[1]}">`), 'Inline script must match CSP nonce');
     assert.ok(pwGateHtml.includes('id="auth-form"'), 'Password-only gate must render email/password form');
+    assert.ok(pwGateHtml.includes('id="pw-toggle"'), 'Sign-in gate must include Show/Hide password toggle');
+    assert.ok(pwGateHtml.includes('id="auth-confirm"'), 'Sign-in gate must include Confirm password field');
     assert.ok(!pwGateHtml.includes('/auth/google/login'), 'Password-only gate must omit Google button');
 
     // Dual-provider gate renders both form and Google button
@@ -13932,7 +13943,20 @@ async function checkPass117LanguageReview(vite) {
     assert.ok(dualGateHtml.includes('id="auth-form"'), 'Dual gate must render email/password form');
     assert.ok(dualGateHtml.includes('/auth/google/login'), 'Dual gate must render Google button');
 
-    // Public self-registration rejects short password, admin email hijack, and duplicate email
+    // CSRF Sec-Fetch-Site: cross-site rejected on POST/PUT
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'Sec-Fetch-Site': 'cross-site' },
+          body: JSON.stringify({ email: 'nobody@example.org', password: 'StrongPassword!123' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      403,
+    );
+
+    // Public self-registration rejects short & weak passwords (common, whitespace, repeated, email-based)
     assert.equal(
       (await worker.fetch(
         new Request('https://mikdash.app/auth/register', {
@@ -13944,6 +13968,27 @@ async function checkPass117LanguageReview(vite) {
       )).status,
       400,
     );
+    let weakIp = 10;
+    for (const [weakEmail, weakPw] of [
+      ['w@example.org', 'password123'],
+      ['w@example.org', '1234567890'],
+      ['w@example.org', '          '],
+      ['w@example.org', 'aaaaaaaaaa'],
+      ['moshe@example.org', 'MosheSecret!1'],
+    ]) {
+      const weakResp = await worker.fetch(
+        new Request('https://mikdash.app/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': `198.51.100.${weakIp++}` },
+          body: JSON.stringify({ email: weakEmail, password: weakPw }),
+        }),
+        pwOnlyEnv,
+      );
+      assert.equal(weakResp.status, 400, `Expected 400 for weak password ${JSON.stringify(weakPw)}`);
+      assert.equal((await weakResp.json()).error, 'password_too_weak');
+    }
+
+    // Reserved admin email returns identical 409 account_unavailable (zero enumeration)
     const adminHijack = await worker.fetch(
       new Request('https://mikdash.app/auth/register', {
         method: 'POST',
@@ -13952,46 +13997,46 @@ async function checkPass117LanguageReview(vite) {
       }),
       pwOnlyEnv,
     );
-    assert.equal(adminHijack.status, 403);
-    assert.equal((await adminHijack.json()).error, 'registration_not_allowed');
+    assert.equal(adminHijack.status, 409);
+    assert.equal((await adminHijack.json()).error, 'account_unavailable');
 
-    // Valid self-registration creates user with pbkdf2_sha256$100000$ hash & mints session cookie
+    // Valid self-registration with NFKC-decomposed Unicode creates user & mints session cookie with sv
     const regResp = await worker.fetch(
       new Request('https://mikdash.app/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.3' },
-        body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123', name: 'Regular User' }),
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'caf\u0065\u0301-Strong!9', name: 'Regular User' }),
       }),
       pwOnlyEnv,
     );
     assert.equal(regResp.status, 201);
     const regCookies = regResp.headers.getSetCookie ? regResp.headers.getSetCookie() : [regResp.headers.get('Set-Cookie')];
     const pwUserCookie = regCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
-    const pwUserRow = testDb.sqlite.prepare("SELECT id, email, role, password_hash FROM users WHERE email = 'pw-user@example.org'").get();
+    const pwUserRow = testDb.sqlite.prepare("SELECT id, email, role, password_hash, session_version FROM users WHERE email = 'pw-user@example.org'").get();
     assert.ok(pwUserRow, 'Password-registered user must exist in users table');
     assert.equal(pwUserRow.role, 'user');
+    assert.equal(Number(pwUserRow.session_version), 1);
     assert.ok(pwUserRow.password_hash.startsWith('pbkdf2_sha256$100000$'), 'Password must be stored with PBKDF2-SHA256 100k hash');
 
-    // Duplicate registration returns 409
-    assert.equal(
-      (await worker.fetch(
-        new Request('https://mikdash.app/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.4' },
-          body: JSON.stringify({ email: 'pw-user@example.org', password: 'AnotherPassword!456' }),
-        }),
-        pwOnlyEnv,
-      )).status,
-      409,
+    // Duplicate registration returns identical 409 account_unavailable
+    const dupReg = await worker.fetch(
+      new Request('https://mikdash.app/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.4' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'AnotherPassword!456' }),
+      }),
+      pwOnlyEnv,
     );
+    assert.equal(dupReg.status, 409);
+    assert.equal((await dupReg.json()).error, 'account_unavailable');
 
-    // Login enforces Origin, rejects bad password & nonexistent email, accepts valid credentials
+    // Login enforces Origin, rejects bad password & nonexistent email, accepts NFKC-composed equivalent
     assert.equal(
       (await worker.fetch(
         new Request('https://mikdash.app/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
-          body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123' }),
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'caf\u00e9-Strong!9' }),
         }),
         pwOnlyEnv,
       )).status,
@@ -14023,7 +14068,7 @@ async function checkPass117LanguageReview(vite) {
       new Request('https://mikdash.app/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
-        body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123' }),
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'caf\u00e9-Strong!9' }),
       }),
       pwOnlyEnv,
     );
@@ -14036,22 +14081,40 @@ async function checkPass117LanguageReview(vite) {
     assert.equal(pwMe.authProvider, 'password');
     assert.deepEqual(pwMe.providers, { password: true, google: false });
 
-    // Password change rotates hash: old password fails, new password succeeds
+    // Password change rotates hash + increments session_version: old cookie revoked (401), new cookie works, old pw fails
     const pwChangeResp = await worker.fetch(
       new Request('https://mikdash.app/auth/password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwUserCookie },
-        body: JSON.stringify({ currentPassword: 'StrongPassword!123', newPassword: 'RotatedPassword!999' }),
+        body: JSON.stringify({ currentPassword: 'caf\u00e9-Strong!9', newPassword: 'RotatedPassword!999' }),
       }),
       pwOnlyEnv,
     );
     assert.equal(pwChangeResp.status, 200);
+    const refreshedCookies = pwChangeResp.headers.getSetCookie ? pwChangeResp.headers.getSetCookie() : [pwChangeResp.headers.get('Set-Cookie')];
+    const pwNewCookie = refreshedCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: pwUserCookie } }),
+        pwOnlyEnv,
+      )).status,
+      401,
+      'Old session cookie must be revoked after password change',
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: pwNewCookie } }),
+        pwOnlyEnv,
+      )).status,
+      200,
+      'Refreshed session cookie returned by /auth/password must remain valid',
+    );
     assert.equal(
       (await worker.fetch(
         new Request('https://mikdash.app/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
-          body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123' }),
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'caf\u00e9-Strong!9' }),
         }),
         pwOnlyEnv,
       )).status,
@@ -14067,6 +14130,65 @@ async function checkPass117LanguageReview(vite) {
         pwOnlyEnv,
       )).status,
       200,
+    );
+
+    // Sign out all devices increments session_version and revokes pwNewCookie
+    const logoutAllResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwNewCookie },
+        body: JSON.stringify({ allSessions: true }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(logoutAllResp.status, 200);
+    assert.equal((await logoutAllResp.json()).revokedAll, true);
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: pwNewCookie } }),
+        pwOnlyEnv,
+      )).status,
+      401,
+      'Logout all devices must revoke active cookies',
+    );
+
+    // Global D1 brute-force lockout across rotating IPs -> 10 failures lock account (429 + Retry-After)
+    for (let i = 1; i <= 10; i++) {
+      const failResp = await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': `203.0.113.${i}` },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'BadAttemptPassword!0' }),
+        }),
+        pwOnlyEnv,
+      );
+      assert.equal(failResp.status, 401);
+    }
+    const lockedResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.99' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(lockedResp.status, 429, 'Account must be locked after 10 failed attempts across rotating IPs');
+    assert.ok(Number(lockedResp.headers.get('Retry-After')) >= 1, 'Lockout 429 must include Retry-After header');
+    // Clear lockout directly and verify successful login clears row
+    testDb.sqlite.prepare("UPDATE auth_login_attempts SET locked_until = '' WHERE key = 'email:pw-user@example.org'").run();
+    const afterUnlockResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.100' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(afterUnlockResp.status, 200);
+    assert.equal(
+      testDb.sqlite.prepare("SELECT COUNT(*) AS cnt FROM auth_login_attempts WHERE key = 'email:pw-user@example.org'").get().cnt,
+      0,
+      'Successful login must clear auth_login_attempts row',
     );
 
     // Bootstrap admin logs in with REVIEW_ADMIN_PASSWORD -> role='admin' row created in users
@@ -14114,6 +14236,25 @@ async function checkPass117LanguageReview(vite) {
       pwOnlyEnv,
     )).json();
     assert.deepEqual(esMe.reviewer.allowedLangs, ['es']);
+
+    // Admin password reset revokes reviewer's prior session cookie immediately
+    const resetRevResp = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwAdminCookie },
+        body: JSON.stringify({ email: 'es-reviewer@example.org', langs: ['es'], password: 'ReviewerResetPass!99' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(resetRevResp.status, 200);
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: esSession } }),
+        pwOnlyEnv,
+      )).status,
+      401,
+      'Admin password reset must revoke reviewer prior session cookie',
+    );
 
     // Future Google OIDC sign-in with same email links to existing users.id & preserves password_hash
     const hashBeforeLink = testDb.sqlite.prepare("SELECT id, password_hash FROM users WHERE email = 'pw-user@example.org'").get();

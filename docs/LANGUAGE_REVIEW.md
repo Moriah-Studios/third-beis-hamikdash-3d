@@ -52,7 +52,14 @@ You manage reviewers in **one place** — no external dashboard needed:
 
 Unassigned accounts can sign in cleanly, see "No languages assigned yet", and receive `403 language_not_allowed` from `/translate/api/suggestions`.
 
-Signed-in users can change their password via `POST /auth/password` (`{ currentPassword, newPassword }`).
+Signed-in users can change their password or sign out of all devices from the **Change password** button in the header (backed by `POST /auth/password` and `POST /auth/logout` with `{ allSessions: true }`).
+
+### Security Hardening (OWASP / NIST SP 800-63B)
+- **Password hashing & normalization:** `PBKDF2-SHA256` at `100,000` iterations with random 16-byte salt, Unicode `NFKC` normalization, constant-time comparison, and dummy-hash timing equalization on unknown emails / bootstrap admin checks.
+- **Password policy:** 10–128 characters, rejecting whitespace-only strings, repeated low-entropy strings, passwords containing the user's email/local-part, and common breached/project passwords.
+- **Global brute-force protection (`migrations/0003_auth_security.sql`):** Edge IP rate limits plus D1-backed per-account lockout (`auth_login_attempts`, 10 failed attempts → 15-minute lockout with `Retry-After`).
+- **Session revocation:** `users.session_version` (`sv` claim in the signed `HttpOnly` cookie) invalidates all other devices immediately on password change, admin password reset, or **Sign out all devices**.
+- **Anti-enumeration, CSRF & CSP:** Reserved admin emails and existing emails return an identical `409 account_unavailable` on self-registration; mutating routes reject `Sec-Fetch-Site: cross-site`; the sign-in gate uses a per-request nonce `Content-Security-Policy`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy: same-origin`.
 
 ---
 

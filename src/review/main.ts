@@ -245,6 +245,12 @@ class LanguageReviewApp {
   private reviewerFormLangs = new Set<ReviewLang>();
   private savingReviewer = false;
 
+  private passwordPanelOpen = false;
+  private currentPasswordInput = '';
+  private newPasswordInput = '';
+  private confirmPasswordInput = '';
+  private savingPassword = false;
+
   private drafts: Record<ReviewLang, Record<string, DraftRecord>> = loadDraftsFromStorage();
   private banner: { kind: 'ok' | 'error'; text: string } | null = null;
   private bannerTimer = 0;
@@ -1062,6 +1068,39 @@ class LanguageReviewApp {
             });
           break;
         }
+        case 'sign-out-all': {
+          if (this.signingOut) break;
+          this.signingOut = true;
+          this.render();
+          void fetch('/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ allSessions: true }),
+          })
+            .catch(() => undefined)
+            .finally(() => {
+              window.location.href = '/translate';
+            });
+          break;
+        }
+        case 'toggle-password-panel': {
+          this.passwordPanelOpen = !this.passwordPanelOpen;
+          if (!this.passwordPanelOpen) {
+            this.currentPasswordInput = '';
+            this.newPasswordInput = '';
+            this.confirmPasswordInput = '';
+          }
+          this.render();
+          if (this.passwordPanelOpen) {
+            this.root.querySelector<HTMLInputElement>('#rv-pw-current')?.focus();
+          }
+          break;
+        }
+        case 'save-password': {
+          void this.submitPasswordChange();
+          break;
+        }
       }
     }, { signal });
 
@@ -1087,6 +1126,18 @@ class LanguageReviewApp {
       }
       if (role === 'reviewer-password') {
         this.reviewerFormPassword = target.value;
+        return;
+      }
+      if (role === 'pw-current') {
+        this.currentPasswordInput = target.value;
+        return;
+      }
+      if (role === 'pw-new') {
+        this.newPasswordInput = target.value;
+        return;
+      }
+      if (role === 'pw-confirm') {
+        this.confirmPasswordInput = target.value;
         return;
       }
       if (role === 'decision-comment') {
@@ -1136,6 +1187,77 @@ class LanguageReviewApp {
         }
       }
     }, { signal });
+  }
+
+  private async submitPasswordChange(): Promise<void> {
+    if (this.savingPassword) return;
+    if (this.newPasswordInput.length < 10) {
+      this.setBanner('error', reviewText(this.uiLang, 'reviewerPasswordTooShort'));
+      return;
+    }
+    if (this.newPasswordInput !== this.confirmPasswordInput) {
+      this.setBanner('error', reviewText(this.uiLang, 'passwordMismatch'));
+      return;
+    }
+    this.savingPassword = true;
+    this.render();
+    try {
+      const resp = await fetch('/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          currentPassword: this.currentPasswordInput,
+          newPassword: this.newPasswordInput,
+        }),
+      });
+      const data = (await resp.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!resp.ok || !data?.ok) {
+        const key = data?.error === 'password_too_weak'
+          ? 'passwordTooWeak'
+          : data?.error === 'password_too_short'
+            ? 'reviewerPasswordTooShort'
+            : 'passwordChangeFailed';
+        this.setBanner('error', reviewText(this.uiLang, key));
+        return;
+      }
+      this.currentPasswordInput = '';
+      this.newPasswordInput = '';
+      this.confirmPasswordInput = '';
+      this.passwordPanelOpen = false;
+      this.setBanner('ok', reviewText(this.uiLang, 'passwordUpdated'));
+    } catch {
+      this.setBanner('error', reviewText(this.uiLang, 'passwordChangeFailed'));
+    } finally {
+      this.savingPassword = false;
+      this.render();
+    }
+  }
+
+  private renderPasswordPanel(): string {
+    if (this.authState !== 'ok' || !this.passwordPanelOpen) return '';
+    const u = this.uiLang;
+    return `<section class="rv-password-panel" aria-label="${escapeHtml(reviewText(u, 'changePassword'))}">
+      <div class="rv-password-grid">
+        <div>
+          <label class="rv-editor-label" for="rv-pw-current">${escapeHtml(reviewText(u, 'currentPasswordLabel'))}</label>
+          <input id="rv-pw-current" type="password" class="rv-input" dir="ltr" autocomplete="current-password" data-rv-input="pw-current" value="${escapeHtml(this.currentPasswordInput)}" />
+        </div>
+        <div>
+          <label class="rv-editor-label" for="rv-pw-new">${escapeHtml(reviewText(u, 'newPasswordLabel'))}</label>
+          <input id="rv-pw-new" type="password" class="rv-input" dir="ltr" autocomplete="new-password" data-rv-input="pw-new" value="${escapeHtml(this.newPasswordInput)}" />
+        </div>
+        <div>
+          <label class="rv-editor-label" for="rv-pw-confirm">${escapeHtml(reviewText(u, 'confirmPasswordLabel'))}</label>
+          <input id="rv-pw-confirm" type="password" class="rv-input" dir="ltr" autocomplete="new-password" data-rv-input="pw-confirm" value="${escapeHtml(this.confirmPasswordInput)}" />
+        </div>
+      </div>
+      <div class="rv-action-group">
+        <button type="button" class="rv-btn rv-btn-primary" data-rv-action="save-password"${this.savingPassword ? ' disabled' : ''}>${escapeHtml(reviewText(u, this.savingPassword ? 'updatingPassword' : 'updatePassword'))}</button>
+        <button type="button" class="rv-btn" data-rv-action="toggle-password-panel"${this.savingPassword ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'cancel'))}</button>
+        <button type="button" class="rv-btn rv-btn-danger" data-rv-action="sign-out-all"${this.signingOut ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'signOutAll'))}</button>
+      </div>
+    </section>`;
   }
 
   private renderAuthRow(): string {
@@ -1784,11 +1906,13 @@ class LanguageReviewApp {
               <button type="button" class="rv-pill" data-rv-action="set-ui-lang" data-lang="he" aria-pressed="${u === 'he'}">עברית</button>
             </div>
             <a class="rv-btn" href="/?lang=${encodeURIComponent(this.targetLang)}">${escapeHtml(reviewText(u, 'backToApp'))}</a>
+            ${this.authState === 'ok' ? `<button type="button" class="rv-btn" data-rv-action="toggle-password-panel" aria-expanded="${this.passwordPanelOpen}">${escapeHtml(reviewText(u, 'changePassword'))}</button>` : ''}
             ${this.authState === 'ok' ? `<button type="button" class="rv-btn" data-rv-action="sign-out"${this.signingOut ? ' disabled' : ''}>${escapeHtml(reviewText(u, this.signingOut ? 'signingOut' : 'signOut'))}</button>` : ''}
           </div>
         </div>
 
         ${this.renderAuthRow()}
+        ${this.renderPasswordPanel()}
         ${langBarHtml}
       </header>
 

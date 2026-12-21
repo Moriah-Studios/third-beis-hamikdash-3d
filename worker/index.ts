@@ -235,6 +235,14 @@ const DUMMY_PASSWORD_HASH = `pbkdf2_sha256$${PBKDF2_ITERATIONS}$AAAAAAAAAAAAAAAA
 const LOGIN_IP_RATE_LIMIT = { max: 30, maxDegraded: 15, windowSeconds: 900 };
 const LOGIN_PAIR_RATE_LIMIT = { max: 10, maxDegraded: 5, windowSeconds: 900 };
 const REGISTER_RATE_LIMIT = { max: 5, maxDegraded: 3, windowSeconds: 3600 };
+const ACCOUNT_LOCKOUT_MAX_ATTEMPTS = 10;
+const ACCOUNT_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const COMMON_WEAK_PASSWORDS: ReadonlySet<string> = new Set([
+  '1234567890', '0123456789', 'password123', 'password1234', 'qwerty12345',
+  'qwertyuiop', 'letmein123', 'welcome123', 'admin12345', 'changeme123',
+  'iloveyou12', 'passw0rd123', 'mikdash123', 'thirdtemple', 'beishamikdash',
+  'jerusalem123', '123456789a', 'abcdefghij',
+]);
 
 const TRANSLATE_PATH = '/translate';
 const TRANSLATE_SLASH_PATH = '/translate/';
@@ -931,12 +939,31 @@ function isPasswordAuthConfigured(env: Env): boolean {
   return Boolean(env.DB && getSessionSecret(env));
 }
 
+export function validateNewPassword(
+  password: string,
+  email: string,
+): 'password_too_short' | 'password_too_long' | 'password_too_weak' | null {
+  const norm = password.normalize('NFKC');
+  if (norm.length < MIN_PASSWORD_LEN) return 'password_too_short';
+  if (norm.length > MAX_PASSWORD_LEN) return 'password_too_long';
+  if (!norm.trim()) return 'password_too_weak';
+  if (new Set([...norm]).size < 3) return 'password_too_weak';
+  const lower = norm.toLowerCase();
+  if (COMMON_WEAK_PASSWORDS.has(lower)) return 'password_too_weak';
+  const normEmail = email.trim().toLowerCase();
+  if (normEmail && lower.includes(normEmail)) return 'password_too_weak';
+  const localPart = normEmail.split('@')[0] ?? '';
+  if (localPart.length >= 4 && lower.includes(localPart)) return 'password_too_weak';
+  return null;
+}
+
 export async function hashPassword(password: string): Promise<string> {
+  const normalized = password.normalize('NFKC');
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(password),
+    new TextEncoder().encode(normalized),
     'PBKDF2',
     false,
     ['deriveBits'],
@@ -951,6 +978,7 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   if (!password || !storedHash) return false;
+  const normalized = password.normalize('NFKC');
   const parts = storedHash.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
   const iterations = Number(parts[1]);
@@ -961,7 +989,7 @@ export async function verifyPassword(password: string, storedHash: string): Prom
     if (salt.byteLength < 8 || !expectedHash) return false;
     const keyMaterial = await crypto.subtle.importKey(
       'raw',
-      new TextEncoder().encode(password),
+      new TextEncoder().encode(normalized),
       'PBKDF2',
       false,
       ['deriveBits'],
@@ -1090,6 +1118,7 @@ interface UserRow {
   avatar_url: string;
   role: 'user' | 'admin';
   password_hash: string;
+  session_version: number;
   created_at: string;
 }
 
@@ -1097,7 +1126,7 @@ async function upsertGoogleUser(
   db: D1Database,
   user: { sub: string; email: string; name: string; avatarUrl: string },
   isAdmin: boolean,
-): Promise<{ id: number; role: 'user' | 'admin' } | null> {
+): Promise<{ id: number; role: 'user' | 'admin'; session_version: number } | null> {
   const nowIso = new Date().toISOString();
   const email = user.email.toLowerCase();
   const role: 'user' | 'admin' = isAdmin ? 'admin' : 'user';
@@ -1115,10 +1144,10 @@ async function upsertGoogleUser(
            updated_at = ?,
            last_login_at = ?
        WHERE id = ?
-       RETURNING id, role`,
+       RETURNING id, role, session_version`,
     )
       .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
-      .first<{ id: number; role: 'user' | 'admin' }>();
+      .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
     return updated ?? null;
   }
   const row = await db.prepare(
@@ -1131,17 +1160,17 @@ async function upsertGoogleUser(
        role = excluded.role,
        updated_at = excluded.updated_at,
        last_login_at = excluded.last_login_at
-     RETURNING id, role`,
+     RETURNING id, role, session_version`,
   )
     .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
-    .first<{ id: number; role: 'user' | 'admin' }>();
+    .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
   return row ?? null;
 }
 
 async function upsertPasswordUser(
   db: D1Database,
   user: { email: string; name?: string; passwordHash: string; isAdmin: boolean },
-): Promise<{ id: number; display_name: string; role: 'user' | 'admin' } | null> {
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null> {
   const nowIso = new Date().toISOString();
   const email = user.email.trim().toLowerCase();
   const fallbackName = (user.name ?? '').trim().slice(0, 120) || email.split('@')[0]!;
@@ -1154,28 +1183,29 @@ async function upsertPasswordUser(
       `UPDATE users
        SET password_hash = ?,
            password_updated_at = ?,
+           session_version = session_version + 1,
            display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
            role = ?,
            updated_at = ?
        WHERE id = ?
-       RETURNING id, display_name, role`,
+       RETURNING id, display_name, role, session_version`,
     )
       .bind(user.passwordHash, nowIso, (user.name ?? '').trim(), (user.name ?? '').trim(), role, nowIso, existing.id)
-      .first<{ id: number; display_name: string; role: 'user' | 'admin' }>();
+      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
   }
   return db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, updated_at, last_login_at)
-     VALUES ('password', ?, ?, ?, '', ?, ?, ?, ?, ?)
-     RETURNING id, display_name, role`,
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
+     VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?)
+     RETURNING id, display_name, role, session_version`,
   )
     .bind(email, email, fallbackName, role, user.passwordHash, nowIso, nowIso, nowIso)
-    .first<{ id: number; display_name: string; role: 'user' | 'admin' }>();
+    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
 }
 
 async function upsertBootstrapAdminUser(
   db: D1Database,
   email: string,
-): Promise<{ id: number; display_name: string; role: 'user' | 'admin' } | null> {
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null> {
   const nowIso = new Date().toISOString();
   const normalized = email.trim().toLowerCase();
   const existing = await db.prepare(
@@ -1186,16 +1216,78 @@ async function upsertBootstrapAdminUser(
       `UPDATE users
        SET role = 'admin', updated_at = ?, last_login_at = ?
        WHERE id = ?
-       RETURNING id, display_name, role`,
-    ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin' }>();
+       RETURNING id, display_name, role, session_version`,
+    ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
   }
   return db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, updated_at, last_login_at)
-     VALUES ('password', ?, ?, ?, '', 'admin', ?, ?)
-     RETURNING id, display_name, role`,
+    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, updated_at, last_login_at)
+     VALUES ('password', ?, ?, ?, '', 'admin', 1, ?, ?)
+     RETURNING id, display_name, role, session_version`,
   )
     .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
-    .first<{ id: number; display_name: string; role: 'user' | 'admin' }>();
+    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+}
+
+async function incrementSessionVersion(db: D1Database, email: string): Promise<void> {
+  await db.prepare(
+    'UPDATE users SET session_version = session_version + 1, updated_at = ? WHERE email = ?',
+  ).bind(new Date().toISOString(), email.trim().toLowerCase()).run();
+}
+
+async function checkAccountLockout(db: D1Database, email: string): Promise<number> {
+  try {
+    const key = `email:${email.trim().toLowerCase()}`;
+    const row = await db.prepare(
+      'SELECT locked_until FROM auth_login_attempts WHERE key = ? LIMIT 1',
+    ).bind(key).first<{ locked_until: string }>();
+    if (!row || !row.locked_until) return 0;
+    const lockedMs = Date.parse(row.locked_until);
+    if (!Number.isFinite(lockedMs)) return 0;
+    const remainingMs = lockedMs - Date.now();
+    return remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / 1000)) : 0;
+  } catch (error) {
+    console.error('auth: lockout check failed', error);
+    return 0;
+  }
+}
+
+async function recordAccountFailure(db: D1Database, email: string): Promise<void> {
+  try {
+    const key = `email:${email.trim().toLowerCase()}`;
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const row = await db.prepare(
+      'SELECT attempts, first_attempt_at FROM auth_login_attempts WHERE key = ? LIMIT 1',
+    ).bind(key).first<{ attempts: number; first_attempt_at: string }>();
+    const firstMs = row ? Date.parse(row.first_attempt_at) : 0;
+    const windowExpired = !row || !Number.isFinite(firstMs) || now - firstMs > ACCOUNT_LOCKOUT_WINDOW_MS;
+    if (windowExpired) {
+      await db.prepare(
+        `INSERT INTO auth_login_attempts (key, attempts, first_attempt_at, locked_until)
+         VALUES (?, 1, ?, '')
+         ON CONFLICT(key) DO UPDATE SET attempts = 1, first_attempt_at = excluded.first_attempt_at, locked_until = ''`,
+      ).bind(key, nowIso).run();
+      return;
+    }
+    const nextAttempts = Number(row.attempts) + 1;
+    const lockedUntil = nextAttempts >= ACCOUNT_LOCKOUT_MAX_ATTEMPTS
+      ? new Date(now + ACCOUNT_LOCKOUT_WINDOW_MS).toISOString()
+      : '';
+    await db.prepare(
+      'UPDATE auth_login_attempts SET attempts = ?, locked_until = ? WHERE key = ?',
+    ).bind(nextAttempts, lockedUntil, key).run();
+  } catch (error) {
+    console.error('auth: lockout record failed', error);
+  }
+}
+
+async function clearAccountLockout(db: D1Database, email: string): Promise<void> {
+  try {
+    await db.prepare('DELETE FROM auth_login_attempts WHERE key = ?')
+      .bind(`email:${email.trim().toLowerCase()}`).run();
+  } catch (error) {
+    console.error('auth: lockout clear failed', error);
+  }
 }
 
 async function loadReviewerLangsForEmail(db: D1Database | undefined, email: string): Promise<ReviewLang[]> {
@@ -1270,6 +1362,18 @@ export async function resolveRequestIdentity(
     if (!sub || !email || !EMAIL_RE.test(email)) return null;
     const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
     const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+    if (env.DB) {
+      try {
+        const row = await env.DB.prepare('SELECT session_version FROM users WHERE email = ? LIMIT 1')
+          .bind(email)
+          .first<{ session_version: number }>();
+        if (row && (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version))) {
+          return null;
+        }
+      } catch (error) {
+        console.error('auth: session_version lookup failed', error);
+      }
+    }
     return { sub, email, name, authProvider };
   }
 
@@ -1527,6 +1631,7 @@ async function withinReviewRateLimit(reviewerEmail: string): Promise<boolean> {
 function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; googleEnabled: boolean }): Response {
   const safeNext = sanitizeReturnPath(nextPath, TRANSLATE_PATH);
   const safeNextJson = JSON.stringify(safeNext).replace(/</g, '\\u003c');
+  const cspNonce = randomBase64Url(16);
   const loginHref = `${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(safeNext)}`;
   const passwordFormHtml = opts.passwordEnabled
     ? `<div class="tabs" role="group" aria-label="Sign in options">
@@ -1544,8 +1649,15 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         </div>
         <div class="field">
           <label for="auth-password">Password</label>
-          <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" required placeholder="Enter your password" />
-          <small class="hint" id="pw-hint" hidden>At least ${MIN_PASSWORD_LEN} characters.</small>
+          <div class="pw-wrap">
+            <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" required placeholder="Enter your password" />
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-pressed="false" aria-label="Show password">Show</button>
+          </div>
+          <small class="hint" id="pw-hint" hidden>At least ${MIN_PASSWORD_LEN} characters; avoid common words or your email.</small>
+        </div>
+        <div class="field" id="confirm-field" hidden>
+          <label for="auth-confirm">Confirm password</label>
+          <input id="auth-confirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" placeholder="Re-enter your password" />
         </div>
         <div class="err" id="auth-err" role="alert" hidden></div>
         <button type="submit" class="btn" id="auth-submit">Sign in</button>
@@ -1561,7 +1673,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       </a>`
     : '';
   const scriptHtml = opts.passwordEnabled
-    ? `<script>
+    ? `<script nonce="${cspNonce}">
     (() => {
       const nextUrl = ${safeNextJson};
       const form = document.getElementById('auth-form');
@@ -1571,16 +1683,19 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       const nameInput = document.getElementById('auth-name');
       const emailInput = document.getElementById('auth-email');
       const pwInput = document.getElementById('auth-password');
+      const pwToggle = document.getElementById('pw-toggle');
+      const confirmField = document.getElementById('confirm-field');
+      const confirmInput = document.getElementById('auth-confirm');
       const pwHint = document.getElementById('pw-hint');
       const errBox = document.getElementById('auth-err');
       const submitBtn = document.getElementById('auth-submit');
       let mode = 'login';
       const messages = {
         invalid_credentials: 'Incorrect email or password.',
-        email_already_registered: 'An account with this email already exists. Try signing in instead.',
-        registration_not_allowed: 'This email address cannot be self-registered. Please sign in.',
+        account_unavailable: 'Unable to create an account with this email. If you already have an account, please sign in.',
         password_too_short: 'Password must be at least ${MIN_PASSWORD_LEN} characters.',
         password_too_long: 'Password must be ${MAX_PASSWORD_LEN} characters or fewer.',
+        password_too_weak: 'Please choose a stronger password that is not common or based on your email.',
         invalid_email: 'Please enter a valid email address.',
         rate_limited: 'Too many attempts. Please wait a few minutes and try again.',
         auth_not_configured: 'Sign-in is not yet configured for this environment.',
@@ -1590,15 +1705,25 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         errBox.hidden = false;
         errBox.textContent = msg;
       };
+      pwToggle.addEventListener('click', () => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        confirmInput.type = show ? 'text' : 'password';
+        pwToggle.setAttribute('aria-pressed', String(show));
+        pwToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        pwToggle.textContent = show ? 'Hide' : 'Show';
+      });
       const setMode = (next) => {
         mode = next;
         const reg = next === 'register';
         modeLogin.setAttribute('aria-pressed', String(!reg));
         modeRegister.setAttribute('aria-pressed', String(reg));
         nameField.hidden = !reg;
+        confirmField.hidden = !reg;
         pwHint.hidden = !reg;
         pwInput.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
         pwInput.setAttribute('placeholder', reg ? 'Create a password' : 'Enter your password');
+        if (!reg) confirmInput.value = '';
         submitBtn.textContent = reg ? 'Create account' : 'Sign in';
         setErr('');
       };
@@ -1610,7 +1735,10 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         const email = emailInput.value.trim();
         const password = pwInput.value;
         if (!email || !password) { setErr('Please enter your email and password.'); return; }
-        if (mode === 'register' && password.length < ${MIN_PASSWORD_LEN}) { setErr(messages.password_too_short); return; }
+        if (mode === 'register') {
+          if (password.length < ${MIN_PASSWORD_LEN}) { setErr(messages.password_too_short); return; }
+          if (confirmInput.value !== password) { setErr('Passwords do not match.'); return; }
+        }
         submitBtn.disabled = true;
         submitBtn.textContent = mode === 'register' ? 'Creating account…' : 'Signing in…';
         try {
@@ -1663,6 +1791,10 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     label{font-size:.86rem;font-weight:600;color:#d6ccb6}
     input{width:100%;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid rgba(226,182,90,.28);background:#0c0a0d;color:#f3ead6;font-size:16px;font-family:inherit}
     input:focus{outline:2px solid #e2b65a;outline-offset:1px;border-color:#e2b65a}
+    .pw-wrap{display:flex;gap:8px;align-items:stretch}
+    .pw-wrap input{flex:1;min-width:0}
+    .pw-toggle{min-width:56px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid rgba(226,182,90,.28);background:#0c0a0d;color:#d6ccb6;font:600 .84rem/1 system-ui,-apple-system,sans-serif;cursor:pointer}
+    .pw-toggle:hover{border-color:#e2b65a;color:#e2b65a}
     .hint{font-size:.8rem;color:#b8ad96}
     .err{padding:10px 12px;border-radius:8px;border:1px solid rgba(224,108,108,.45);background:rgba(180,52,52,.18);color:#f8c7c7;font-size:.88rem;line-height:1.4}
     .err[hidden]{display:none!important}
@@ -1675,7 +1807,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     .divider::before,.divider::after{content:"";flex:1;height:1px;background:rgba(226,182,90,.2)}
     .back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;margin-top:12px;color:#c9bfa9;font-size:.88rem;text-decoration:none}
     .back:hover{color:#e2b65a;text-decoration:underline}
-    @media (max-height:450px){body{padding:12px}main{padding:18px 22px}.tab,input,.back{min-height:36px}.btn{min-height:40px}.sub{margin-bottom:12px}}
+    @media (max-height:450px){body{padding:12px}main{padding:18px 22px}.tab,input,.pw-toggle,.back{min-height:36px}.btn{min-height:40px}.sub{margin-bottom:12px}}
   </style>
 </head>
 <body>
@@ -1699,6 +1831,10 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       'X-Robots-Tag': 'noindex, nofollow',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${cspNonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
     },
   });
 }
@@ -1746,6 +1882,8 @@ function reviewErrorHtml(status: number, code: string): Response {
       'X-Robots-Tag': 'noindex, nofollow',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     },
   });
 }
@@ -1871,9 +2009,13 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       return resp;
     }
 
+    let sessionVersion = 1;
     if (env.DB) {
       try {
-        await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env));
+        const upserted = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env));
+        if (upserted && typeof upserted.session_version === 'number') {
+          sessionVersion = Number(upserted.session_version);
+        }
       } catch (error) {
         console.error('auth: user upsert failed', error);
       }
@@ -1881,7 +2023,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
 
     const nowSec = Math.floor(Date.now() / 1000);
     const sessionValue = await signCookiePayload(
-      { v: 1, sub: user.sub, email: user.email, name: user.name, authProvider: 'google_oidc', iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+      { v: 1, sub: user.sub, email: user.email, name: user.name, authProvider: 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
       google.sessionSecret,
     );
     const nextPath = sanitizeReturnPath(typeof tx.next === 'string' ? tx.next : null, TRANSLATE_PATH);
@@ -1898,7 +2040,8 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
 
   const origins = allowedOrigins(env);
   const origin = request.headers.get('Origin');
-  const originAllowed = origin === url.origin || (origin !== null && origins.has(origin));
+  const crossSite = request.headers.get('Sec-Fetch-Site') === 'cross-site';
+  const originAllowed = !crossSite && (origin === url.origin || (origin !== null && origins.has(origin)));
   const secHeaders = reviewSecurityHeaders(originAllowed ? origin : null);
 
   if (url.pathname === AUTH_REGISTER_PATH) {
@@ -1931,42 +2074,45 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (!email || email.length > LIMITS.email || !EMAIL_RE.test(email)) {
         return json({ ok: false, error: 'invalid_email' }, 400, secHeaders);
       }
-      if (typeof input.password !== 'string' || input.password.length < MIN_PASSWORD_LEN) {
+      if (typeof input.password !== 'string') {
         return json({ ok: false, error: 'password_too_short' }, 400, secHeaders);
       }
-      if (input.password.length > MAX_PASSWORD_LEN) {
-        return json({ ok: false, error: 'password_too_long' }, 400, secHeaders);
+      const pwError = validateNewPassword(input.password, email);
+      if (pwError) {
+        return json({ ok: false, error: pwError }, 400, secHeaders);
       }
       if (isAdminEmail(email, env)) {
-        return json({ ok: false, error: 'registration_not_allowed' }, 403, secHeaders);
+        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+        return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
       }
       const displayName = oneLine(input.name, LIMITS.name) || email.split('@')[0]!;
       const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
         .bind(email).first<{ id: number }>();
       if (existing) {
-        return json({ ok: false, error: 'email_already_registered' }, 409, secHeaders);
+        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+        return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
       }
       const passwordHash = await hashPassword(input.password);
       const nowIso = new Date().toISOString();
-      let created: { id: number; display_name: string; role: 'user' | 'admin' } | null = null;
+      let created: { id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null = null;
       try {
         created = await env.DB.prepare(
-          `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, updated_at, last_login_at)
-           VALUES ('password', ?, ?, ?, '', 'user', ?, ?, ?, ?)
-           RETURNING id, display_name, role`,
+          `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
+           VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, ?, ?)
+           RETURNING id, display_name, role, session_version`,
         )
           .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso)
-          .first<{ id: number; display_name: string; role: 'user' | 'admin' }>();
+          .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        if (/UNIQUE/i.test(msg)) return json({ ok: false, error: 'email_already_registered' }, 409, secHeaders);
+        if (/UNIQUE/i.test(msg)) return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
         throw error;
       }
       if (!created) return json({ ok: false, error: 'server_error' }, 500, secHeaders);
 
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: email, email, name: created.display_name, authProvider: 'password', iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -2018,14 +2164,18 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (!(await withinNamedRateLimit('login_pair', `${ip}:${email}`, LOGIN_PAIR_RATE_LIMIT))) {
         return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
       }
+      const retryAfterSec = await checkAccountLockout(env.DB, email);
+      if (retryAfterSec > 0) {
+        return json({ ok: false, error: 'rate_limited' }, 429, { ...secHeaders, 'Retry-After': String(retryAfterSec) });
+      }
 
       const dbUser = await env.DB.prepare(
-        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, created_at
+        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, created_at
          FROM users WHERE email = ? LIMIT 1`,
       ).bind(email).first<UserRow>();
 
       const isAdmin = isAdminEmail(email, env);
-      let authenticated: { id: number; name: string; role: 'user' | 'admin'; sub: string } | null = null;
+      let authenticated: { id: number; name: string; role: 'user' | 'admin'; sub: string; sv: number } | null = null;
       if (dbUser && dbUser.password_hash) {
         const ok = await verifyPassword(password, dbUser.password_hash);
         if (ok) {
@@ -2039,13 +2189,14 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
             name: dbUser.display_name || email.split('@')[0]!,
             role,
             sub: dbUser.provider_sub || email,
+            sv: Number(dbUser.session_version ?? 1),
           };
         }
       } else if (isAdmin && env.REVIEW_ADMIN_PASSWORD && env.REVIEW_ADMIN_PASSWORD.length >= MIN_PASSWORD_LEN) {
         const adminSecret = env.REVIEW_ADMIN_PASSWORD;
         const ok = adminSecret.startsWith('pbkdf2_sha256$')
           ? await verifyPassword(password, adminSecret)
-          : constantTimeEqual(password, adminSecret);
+          : (await verifyPassword(password, DUMMY_PASSWORD_HASH), constantTimeEqual(password.normalize('NFKC'), adminSecret.normalize('NFKC')));
         if (ok) {
           const upserted = await upsertBootstrapAdminUser(env.DB, email);
           if (upserted) {
@@ -2054,6 +2205,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
               name: upserted.display_name || email.split('@')[0]!,
               role: 'admin',
               sub: email,
+              sv: Number(upserted.session_version ?? 1),
             };
           }
         }
@@ -2062,12 +2214,14 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       }
 
       if (!authenticated) {
+        await recordAccountFailure(env.DB, email);
         return json({ ok: false, error: 'invalid_credentials' }, 401, secHeaders);
       }
 
+      await clearAccountLockout(env.DB, email);
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -2096,6 +2250,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
     }
     if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    const sessionSecret = getSessionSecret(env);
     if (!env.DB) return json({ ok: false, error: 'db_not_configured' }, 503, secHeaders);
     const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
     if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
@@ -2110,6 +2265,10 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     if (!identity) return json({ ok: false, error: 'unauthenticated' }, 401, secHeaders);
 
     try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('pw_change', `${ip}:${identity.email}`, LOGIN_PAIR_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
       const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
       let input: unknown;
       try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
@@ -2117,11 +2276,11 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
 
       const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
       const currentPassword = typeof input.currentPassword === 'string' ? input.currentPassword : '';
-      if (newPassword.length < MIN_PASSWORD_LEN) return json({ ok: false, error: 'password_too_short' }, 400, secHeaders);
-      if (newPassword.length > MAX_PASSWORD_LEN) return json({ ok: false, error: 'password_too_long' }, 400, secHeaders);
+      const pwError = validateNewPassword(newPassword, identity.email);
+      if (pwError) return json({ ok: false, error: pwError }, 400, secHeaders);
 
       const dbUser = await env.DB.prepare(
-        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, created_at
+        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, created_at
          FROM users WHERE email = ? LIMIT 1`,
       ).bind(identity.email).first<UserRow>();
 
@@ -2133,20 +2292,40 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         const adminSecret = env.REVIEW_ADMIN_PASSWORD;
         authorized = adminSecret.startsWith('pbkdf2_sha256$')
           ? await verifyPassword(currentPassword, adminSecret)
-          : constantTimeEqual(currentPassword, adminSecret);
+          : (await verifyPassword(currentPassword, DUMMY_PASSWORD_HASH), constantTimeEqual(currentPassword.normalize('NFKC'), adminSecret.normalize('NFKC')));
       } else if (identity.authProvider === 'google_oidc') {
         authorized = true;
       }
       if (!authorized) return json({ ok: false, error: 'invalid_current_password' }, 401, secHeaders);
 
       const passwordHash = await hashPassword(newPassword);
-      await upsertPasswordUser(env.DB, {
+      const saved = await upsertPasswordUser(env.DB, {
         email: identity.email,
         name: dbUser?.display_name || identity.name,
         passwordHash,
         isAdmin,
       });
-      return json({ ok: true }, 200, secHeaders);
+      await clearAccountLockout(env.DB, identity.email);
+      const resp = json({ ok: true }, 200, secHeaders);
+      if (sessionSecret && saved) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const refreshed = await signCookiePayload(
+          {
+            v: 1,
+            sub: identity.sub,
+            email: identity.email,
+            name: saved.display_name || identity.name,
+            authProvider: identity.authProvider,
+            sv: Number(saved.session_version ?? 1),
+            iat: nowSec,
+            exp: nowSec + SESSION_TTL_SECONDS,
+          },
+          sessionSecret,
+        );
+        const names = cookieNames(url);
+        resp.headers.append('Set-Cookie', buildCookieHeader(names.session, refreshed, SESSION_TTL_SECONDS, names.secure));
+      }
+      return resp;
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
       console.error('auth: password change failed', error);
@@ -2165,8 +2344,31 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
     }
     if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    let revokeAll = url.searchParams.get('all') === '1';
+    if (!revokeAll) {
+      const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+      if (mediaType === 'application/json') {
+        try {
+          const raw = await readBody(request, 1024);
+          const parsed: unknown = raw ? JSON.parse(raw) : null;
+          if (isRecord(parsed) && parsed.allSessions === true) revokeAll = true;
+        } catch {
+          // Ignore optional body parse errors on logout.
+        }
+      }
+    }
+    if (revokeAll && env.DB) {
+      try {
+        const identity = await resolveRequestIdentity(request, env, url);
+        if (identity && identity.authProvider !== 'local_dev') {
+          await incrementSessionVersion(env.DB, identity.email);
+        }
+      } catch {
+        // Proceed clearing local cookie even if session lookup fails.
+      }
+    }
     const names = cookieNames(url);
-    const resp = json({ ok: true }, 200, secHeaders);
+    const resp = json({ ok: true, revokedAll: revokeAll }, 200, secHeaders);
     resp.headers.append('Set-Cookie', buildCookieHeader(names.session, '', 0, names.secure));
     return resp;
   }
@@ -2274,6 +2476,8 @@ async function handleTranslatePage(request: Request, env: Env, url: URL): Promis
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   return new Response(request.method === 'HEAD' ? null : assetResp.body, {
     status: assetResp.status,
     statusText: assetResp.statusText,
@@ -2286,13 +2490,16 @@ function reviewSecurityHeaders(origin: string | null): Record<string, string> {
     ...(origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
     'X-Robots-Tag': 'noindex, nofollow',
     'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   };
 }
 
 async function handleTranslateApi(request: Request, env: Env, url: URL): Promise<Response> {
   const origins = allowedOrigins(env);
   const origin = request.headers.get('Origin');
-  const originAllowed = origin === url.origin || (origin !== null && origins.has(origin));
+  const crossSite = request.headers.get('Sec-Fetch-Site') === 'cross-site';
+  const originAllowed = !crossSite && (origin === url.origin || (origin !== null && origins.has(origin)));
   const headers = reviewSecurityHeaders(originAllowed ? origin : null);
 
   if (request.method === 'OPTIONS') {
@@ -2876,11 +3083,9 @@ async function handlePutReviewer(
     throw new Rejected(400, 'invalid_password');
   }
   const password = typeof input.password === 'string' ? input.password : '';
-  if (password.length > 0 && password.length < MIN_PASSWORD_LEN) {
-    throw new Rejected(400, 'password_too_short');
-  }
-  if (password.length > MAX_PASSWORD_LEN) {
-    throw new Rejected(400, 'password_too_long');
+  if (password.length > 0) {
+    const pwError = validateNewPassword(password, email);
+    if (pwError) throw new Rejected(400, pwError);
   }
   if (!db) throw new Rejected(503, 'db_not_configured');
   const langs = orderLangs(input.langs as ReviewLang[]);
