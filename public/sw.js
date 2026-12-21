@@ -9,10 +9,10 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v94';
+const CACHE_NAME = 'mikdash-v95';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
-// Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates.
-const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
+// Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates until its own version bumps.
+const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
 const NAV_TIMEOUT_MS = 4500;
 const APP_SHELL_URL = '/';
 const PRECACHE_ASSET_URLS = [
@@ -141,6 +141,35 @@ async function handleAppNavigation(request, event) {
 
 async function handleCacheFirst(request, event, revalidateInBackground) {
   const cache = await caches.open(CACHE_NAME);
+  const forceNetwork = request.cache === 'no-cache' || request.cache === 'reload';
+
+  if (forceNetwork) {
+    try {
+      const fresh = await fetch(request);
+      if (isCacheableAsset(request.url, fresh)) {
+        const shellCopy = fresh.clone();
+        const offlineCopy = fresh.clone();
+        event.waitUntil(
+          cache.put(request, shellCopy)
+            .then(async () => {
+              if (await caches.has(OFFLINE_CACHE_NAME)) {
+                const offlineCache = await caches.open(OFFLINE_CACHE_NAME);
+                if (await offlineCache.match(request)) {
+                  await offlineCache.put(request, offlineCopy);
+                }
+              }
+            })
+            .catch(() => undefined),
+        );
+      }
+      return fresh;
+    } catch {
+      const fallback = await matchAsset(cache, request);
+      if (fallback) return fallback;
+      throw new TypeError('Offline and no cached copy available.');
+    }
+  }
+
   const cached = await matchAsset(cache, request);
 
   if (cached) {
@@ -202,7 +231,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key.startsWith('mikdash-v') && key !== CACHE_NAME && key !== OFFLINE_CACHE_NAME).map((key) => caches.delete(key)),
+          keys
+            .filter((key) => (key.startsWith('mikdash-v') && key !== CACHE_NAME) || (key.startsWith('mikdash-classroom-offline-') && key !== OFFLINE_CACHE_NAME))
+            .map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -225,6 +256,13 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     if (isAppShellPath(url.pathname)) event.respondWith(handleAppNavigation(request, event));
+    return;
+  }
+
+  if (url.pathname === '/offline-manifest.json') {
+    event.respondWith(
+      fetch(new Request(request.url, { cache: 'no-cache' })).catch(() => caches.match(request, { cacheName: OFFLINE_CACHE_NAME }).then((hit) => hit ?? new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } }))),
+    );
     return;
   }
 

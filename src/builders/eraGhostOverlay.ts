@@ -184,8 +184,8 @@ const OVERLAY_CSS = `
   border: 1px solid var(--hud-hair, rgba(224, 190, 90, 0.42));
   border-radius: 10px;
   background: var(--hud-glass, rgba(13, 11, 8, 0.88));
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: var(--panel-blur-sat);
+  -webkit-backdrop-filter: var(--panel-blur-sat);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
   color: var(--hud-ivory, #f6efe0);
   font: 500 0.78rem/1.3 var(--font-ui, system-ui, sans-serif);

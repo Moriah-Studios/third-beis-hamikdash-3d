@@ -10,6 +10,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
@@ -248,6 +249,7 @@ function createPostProcessing(
     const baseRgb = contact?.shaded ?? safeColor.rgb;
     const depthTex = scenePass.getTextureNode('depth');
     let ssgiNode: ReturnType<typeof ssgi> | null = null;
+    let ssgiDenoiseNode: { dispose(): void; setSize?(w: number, h: number): void } | null = null;
     let ssrNode: ReturnType<typeof ssr> | null = null;
     let godraysNode: ReturnType<typeof godrays> | null = null;
     const godraysGain = uniform(0);
@@ -262,8 +264,22 @@ function createPostProcessing(
       ssgiNode.giIntensity.value = 0.75;
       ssgiNode.aoIntensity.value = 0;
       ssgiNode.radius.value = 4.2;
-      ssgiNode.useTemporalFiltering = true;
-      const giRgb = clamp(baseRgb.add(ssgiNode.getGINode().mul(0.65)), vec3(0.0), vec3(64.0));
+      // Temporal filtering requires TRAANode; without TRAA, filter single-frame GI spatially via r188 DenoiseNode.
+      ssgiNode.useTemporalFiltering = enableTraa;
+      let giSource: Node<'vec3'> = ssgiNode.getGINode();
+      if (!enableTraa) {
+        // three@0.188 DenoiseNode accepts `(inputNode, { depth, normal, camera })`; @types/three@0.187 lags behind.
+        const spatialDenoise = (denoise as unknown as (
+          input: Node,
+          options: { depth: Node; normal: Node; camera: THREE.Camera; quality?: 'fast' | 'quality' },
+        ) => { getTextureNode(): Node<'vec3'>; dispose(): void; setSize?(w: number, h: number): void })(
+          ssgiNode.getGINode(),
+          { depth: depthTex, normal: normalNode, camera, quality: 'fast' },
+        );
+        ssgiDenoiseNode = spatialDenoise;
+        giSource = spatialDenoise.getTextureNode();
+      }
+      const giRgb = clamp(baseRgb.add(giSource.mul(0.65)), vec3(0.0), vec3(64.0));
       const metalNode = mrtMetalRough ? mrtMetalRough.x : float(0);
       const roughNode = mrtMetalRough ? mrtMetalRough.y : float(0.8);
       ssrNode = ssr(vec4(giRgb, 1.0), depthTex, normalNode, {
@@ -271,7 +287,7 @@ function createPostProcessing(
         metalnessNode: metalNode,
         roughnessNode: roughNode,
         reflectNonMetals: true,
-        stochastic: true,
+        stochastic: enableTraa,
       });
       ssrNode.resolutionScale = 0.5;
       ssrNode.quality.value = 0.5;
@@ -330,7 +346,7 @@ function createPostProcessing(
        */
       park() {
         const sized: (Resizable | null | undefined)[] = [
-          scenePass, contact?.occlusion, contact?.terms, glow, ssgiNode as unknown as Resizable | null, ssrNode, godraysNode,
+          scenePass, contact?.occlusion, contact?.terms, glow, ssgiNode as unknown as Resizable | null, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
           aa as unknown as Resizable,
           'textureNode' in aa ? aa.textureNode as unknown as Resizable : null,
         ];
@@ -344,6 +360,7 @@ function createPostProcessing(
         aa.dispose();
         godraysNode?.dispose();
         ssrNode?.dispose();
+        ssgiDenoiseNode?.dispose();
         ssgiNode?.dispose();
         contact?.terms.dispose();
         contact?.occlusion.dispose();

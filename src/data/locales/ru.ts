@@ -350,6 +350,7 @@ export const LOCALE_RU = {
     lensStationsJourney: 'Путь Мишкана и Ковчега',
     lensStationsJourneyHint: 'Изучить девять исторических стоянок от Синая до Иерусалима',
     close: 'Закрыть',
+    sourceEnglishOnlyNotice: 'Краткое описание показано на английском',
     back: 'Назад',
     selected: 'Выбрано',
     avodahTitle: 'Седер а-Авода',

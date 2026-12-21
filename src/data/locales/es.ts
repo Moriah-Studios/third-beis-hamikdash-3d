@@ -348,6 +348,7 @@ export const LOCALE_ES = {
     lensStationsJourney: 'Ruta del Mishkán',
     lensStationsJourneyHint: 'Recorrer las nueve estaciones históricas desde Sinaí hasta Jerusalén',
     close: 'Cerrar',
+    sourceEnglishOnlyNotice: 'Resumen mostrado en inglés',
     back: 'Atrás',
     selected: 'Seleccionado',
     avodahTitle: 'Seder HaAvodá',

@@ -242,9 +242,36 @@ function countBoxShadowKeyframes(cssFiles) {
   return { total, byFile };
 }
 
+function countUntranslatedSourceSummaries() {
+  const idxSrc = readFileSync(join(ROOT, 'src/data/sourcesIndex.ts'), 'utf8');
+  const start = idxSrc.indexOf('const RAW_INDEX');
+  const end = idxSrc.indexOf('\n]\n', start);
+  const block = idxSrc.slice(start, end === -1 ? idxSrc.length : end);
+  const ids = [...new Set([...block.matchAll(/^\s*\["([a-z0-9_]+)"/gm)].map((m) => m[1]))];
+  let total = 0;
+  const byFile = [];
+  for (const lang of ['fr', 'ru', 'es']) {
+    const relA = `src/data/locales/${lang}SourcesA.ts`;
+    const relB = `src/data/locales/${lang}SourcesB.ts`;
+    const txt = `${readFileSync(join(ROOT, relA), 'utf8')}\n${readFileSync(join(ROOT, relB), 'utf8')}`;
+    const keys = new Set([...txt.matchAll(/^  '?([a-z0-9_]+)'?:\s*\{/gm)].map((m) => m[1]));
+    const missing = ids.filter((id) => !keys.has(id)).length;
+    if (missing > 0) {
+      total += missing;
+      byFile.push({ file: `src/data/locales/${lang}Sources{A,B}.ts`, count: missing });
+    }
+  }
+  return { total, byFile };
+}
+
 function measureAll() {
   const srcFiles = walkFiles(join(ROOT, 'src'), ['.ts', '.tsx', '.js', '.mjs']);
   const builderFiles = walkFiles(join(ROOT, 'src/builders'), ['.ts', '.tsx', '.js', '.mjs']);
+  const sculptedAssetFiles = [
+    ...builderFiles.filter((f) => /\/sculpted[^/]*\.ts$/.test(f)),
+    join(ROOT, 'src/engine/assetLibrary.ts'),
+    join(ROOT, 'src/engine/indexedGeometry.ts'),
+  ];
   const styleFiles = walkFiles(join(ROOT, 'src/styles'), ['.css']);
   const docFiles = walkFiles(join(ROOT, 'docs'), ['.md', '.txt']);
   const tslShadersFile = [join(ROOT, 'src/materials/tslShaders.ts')];
@@ -257,7 +284,7 @@ function measureAll() {
     },
     {
       name: 'tslFallbackSites',
-      description: 'tslFallback = true sites in src/materials/tslShaders.ts',
+      description: 'defensive default tslFallback = true guards in src/materials/tslShaders.ts (0 runtime fallbacks)',
       ...countPattern(tslShadersFile, /tslFallback\s*=\s*true/g),
     },
     {
@@ -291,6 +318,11 @@ function measureAll() {
       ...countPattern(builderFiles, /\.toNonIndexed\(/g),
     },
     {
+      name: 'toNonIndexedOnSculptedAssets',
+      description: '.toNonIndexed( calls in sculpted asset loaders/geometry utilities',
+      ...countPattern(sculptedAssetFiles, /\.toNonIndexed\(/g),
+    },
+    {
       name: 'rawSubarrayInBufferAttr',
       description: 'raw .subarray( views passed directly into new THREE.BufferAttribute( in src/ (excluding TypedArray.from copies)',
       ...countRawSubarrayInBufferAttr(srcFiles),
@@ -299,6 +331,11 @@ function measureAll() {
       name: 'infiniteBoxShadowKeyframes',
       description: '@keyframes blocks in src/styles/ that animate box-shadow',
       ...countBoxShadowKeyframes(styleFiles),
+    },
+    {
+      name: 'untranslatedSourceSummaries',
+      description: 'source entries falling back to English summary across fr/ru/es',
+      ...countUntranslatedSourceSummaries(),
     },
   ];
 }

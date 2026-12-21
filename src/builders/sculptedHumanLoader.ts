@@ -547,26 +547,32 @@ function createHeadwearTextures(): HeadwearTexPack | null {
 function mergeSimple(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   let vCount = 0;
   let iCount = 0;
-  const nonIdx = parts.map((g) => {
-    const n = g.index ? g.toNonIndexed() : g;
-    if (n !== g) g.dispose();
-    vCount += n.getAttribute('position').count;
-    iCount += n.getAttribute('position').count;
-    return n;
-  });
+  for (const g of parts) {
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const p = g.getAttribute('position');
+    vCount += p.count;
+    iCount += g.index ? g.index.count : p.count;
+  }
   const pos = new Float32Array(vCount * 3);
   const nor = new Float32Array(vCount * 3);
   const uv = new Float32Array(vCount * 2);
+  const idx = vCount > 65535 ? new Uint32Array(iCount) : new Uint16Array(iCount);
   let vo = 0;
-  for (const g of nonIdx) {
-    if (!g.getAttribute('normal')) g.computeVertexNormals();
+  let io = 0;
+  for (const g of parts) {
     const p = g.getAttribute('position');
     const nr = g.getAttribute('normal');
     const u = g.getAttribute('uv');
+    const base = vo;
     for (let i = 0; i < p.count; i++, vo++) {
       pos[vo * 3] = p.getX(i); pos[vo * 3 + 1] = p.getY(i); pos[vo * 3 + 2] = p.getZ(i);
       nor[vo * 3] = nr.getX(i); nor[vo * 3 + 1] = nr.getY(i); nor[vo * 3 + 2] = nr.getZ(i);
       uv[vo * 2] = u ? u.getX(i) : 0; uv[vo * 2 + 1] = u ? u.getY(i) : 0;
+    }
+    if (g.index) {
+      for (let i = 0; i < g.index.count; i++, io++) idx[io] = base + g.index.getX(i);
+    } else {
+      for (let i = 0; i < p.count; i++, io++) idx[io] = base + i;
     }
     g.dispose();
   }
@@ -574,7 +580,10 @@ function mergeSimple(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  if (iCount > 0) out.computeBoundingSphere();
+  if (iCount > 0) {
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    out.computeBoundingSphere();
+  }
   return out;
 }
 

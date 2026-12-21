@@ -2828,7 +2828,7 @@ async function checkPass93(vite) {
   assert.ok(!/[A-Za-z]/.test(e192.title.he + e192.he.join('')), 'changelog 1.9.2 Hebrew must contain 0 Latin characters');
   assert.doesNotMatch(e192.en.join(' '), /\b(?:WebGL|WebGPU|TSL|GLSL|PBR|POM|ORM|SSGI|TRAA|MSAA|PMREM|UV|JSON|GLB|HDR)\b/,
     'changelog 1.9.2 English must stay plain-language and jargon-free');
-  console.log('  PASS  Core invariants (6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 tslFallback, pure-HE jargon-free 1.9.2) verified');
+  console.log('  PASS  Core invariants (6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 runtime tslFallback (<= 3 default guards), pure-HE jargon-free 1.9.2) verified');
 }
 
 async function checkPass94(vite) {
@@ -9563,9 +9563,9 @@ async function checkPass68(vite) {
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
-    torahSpec.includes('**Torah & Chazal Sources** (145 entries)')
-      && torahSpec.includes('**Archaeological Context** (38 entries)'),
-    'docs/TORAH_SPEC.md counts out of sync (expected 145/38)',
+    torahSpec.includes('**Torah & Chazal Sources** (159 core entries, 192 total with addenda)')
+      && torahSpec.includes('**Archaeological Context** (42 core entries, 112 total with addenda)'),
+    'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
@@ -13694,6 +13694,7 @@ async function main() {
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
+    await checkOpusReviewFixes(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -14057,6 +14058,19 @@ async function checkPass117LanguageReview(vite) {
   };
 
   const testDb = createTestD1(migrationSql);
+  assert.ok(migrationFiles.includes('0005_email_verification_and_invites.sql'), 'migrations/0005_email_verification_and_invites.sql missing');
+  // Seed verified user rows for the pre-signed test cookies (SEC-3 fails closed on missing user rows).
+  for (const [sub, email, name, role] of [
+    ['google-sub-123', 'translator@example.org', 'FR Translator', 'user'],
+    ['google-sub-stranger@example.org', 'stranger@example.org', 'Unassigned User', 'user'],
+    ['google-sub-new-he@example.org', 'new-he@example.org', 'HE Reviewer', 'user'],
+    ['google-sub-owner@mikdash.app', 'owner@mikdash.app', 'Site Owner', 'admin'],
+  ]) {
+    testDb.sqlite.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, email_verified)
+       VALUES ('google', ?, ?, ?, '', ?, 1, 1)`,
+    ).run(sub, email, name, role);
+  }
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const publicJwk = { ...publicKey.export({ format: 'jwk' }), kid: 'google-kid-1', alg: 'RS256', use: 'sig' };
   const clientId = 'test-google-client-id.apps.googleusercontent.com';
@@ -14507,7 +14521,21 @@ async function checkPass117LanguageReview(vite) {
     const approveJson = await approveResp.json();
     assert.equal(approveJson.approvalStatus, 'partial');
     assert.equal(approveJson.prDispatched, true);
+    assert.equal(approveJson.prDispatchStatus, 'dispatched');
     assert.equal(dispatchedWorkflows.length, 1);
+
+    // Repeating a decision on an already-decided batch returns 409 already_decided with 0 extra dispatches (REV-1)
+    const repeatApprove = await worker.fetch(
+      new Request(`https://mikdash.app/translate/api/suggestions/${createdJson.id}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ decision: 'approved', comment: 'Duplicate' }),
+      }),
+      authEnv,
+    );
+    assert.equal(repeatApprove.status, 409);
+    assert.equal((await repeatApprove.json()).error, 'already_decided');
+    assert.equal(dispatchedWorkflows.length, 1, 'Duplicate approval must not dispatch workflow twice');
 
     const batch1After = testDb.sqlite.prepare('SELECT approval_status, state, decided_by, decision_comment, pr_dispatched FROM translation_batches WHERE id = ?').get(createdJson.id);
     assert.equal(batch1After.approval_status, 'partial');
@@ -14863,12 +14891,12 @@ async function checkPass117LanguageReview(vite) {
       'Logout all devices must revoke active cookies',
     );
 
-    // Global D1 brute-force lockout across rotating IPs -> 10 failures lock account (429 + Retry-After)
-    for (let i = 1; i <= 10; i++) {
+    // Per-(IP, email) progressive D1 lockout: 5 failures from IP A lock (IP A, email), IP B stays unblocked (SEC-4)
+    for (let i = 1; i <= 5; i++) {
       const failResp = await worker.fetch(
         new Request('https://mikdash.app/auth/login', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': `203.0.113.${i}` },
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.10' },
           body: JSON.stringify({ email: 'pw-user@example.org', password: 'BadAttemptPassword!0' }),
         }),
         pwOnlyEnv,
@@ -14878,29 +14906,45 @@ async function checkPass117LanguageReview(vite) {
     const lockedResp = await worker.fetch(
       new Request('https://mikdash.app/auth/login', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.10' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(lockedResp.status, 429, 'Account must be locked for the attacking IP after 5 failures');
+    assert.ok(Number(lockedResp.headers.get('Retry-After')) >= 1, 'Lockout 429 must include Retry-After header');
+    // A different IP is NOT locked out and clears its own pair key cleanly on success.
+    const otherIpFail = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.99' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'WrongPasswordOnce!0' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(otherIpFail.status, 401);
+    assert.equal(
+      testDb.sqlite.prepare("SELECT attempts FROM auth_login_attempts WHERE key = 'pair:203.0.113.99:pw-user@example.org'").get().attempts,
+      1,
+    );
+    const otherIpResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.99' },
         body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
       }),
       pwOnlyEnv,
     );
-    assert.equal(lockedResp.status, 429, 'Account must be locked after 10 failed attempts across rotating IPs');
-    assert.ok(Number(lockedResp.headers.get('Retry-After')) >= 1, 'Lockout 429 must include Retry-After header');
-    // Clear lockout directly and verify successful login clears row
-    testDb.sqlite.prepare("UPDATE auth_login_attempts SET locked_until = '' WHERE key = 'email:pw-user@example.org'").run();
-    const afterUnlockResp = await worker.fetch(
-      new Request('https://mikdash.app/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.100' },
-        body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
-      }),
-      pwOnlyEnv,
-    );
-    assert.equal(afterUnlockResp.status, 200);
+    assert.equal(otherIpResp.status, 200, 'Different IP must remain unblocked under per-(IP, email) lockout');
     assert.equal(
-      testDb.sqlite.prepare("SELECT COUNT(*) AS cnt FROM auth_login_attempts WHERE key = 'email:pw-user@example.org'").get().cnt,
+      testDb.sqlite.prepare("SELECT COUNT(*) AS cnt FROM auth_login_attempts WHERE key = 'pair:203.0.113.99:pw-user@example.org'").get().cnt,
       0,
-      'Successful login must clear auth_login_attempts row',
+      'Successful login must clear auth_login_attempts row for that (IP, email) pair',
     );
+    // Attacking IP row remains locked with attempts = 5.
+    const attackerRow = testDb.sqlite.prepare("SELECT attempts, locked_until FROM auth_login_attempts WHERE key = 'pair:203.0.113.10:pw-user@example.org'").get();
+    assert.equal(attackerRow.attempts, 5);
+    assert.ok(attackerRow.locked_until, 'Attacking IP pair must remain locked');
 
     // Bootstrap admin logs in with REVIEW_ADMIN_PASSWORD -> role='admin' row created with mustChangePassword=true
     const adminLoginResp = await worker.fetch(
@@ -15041,8 +15085,22 @@ async function checkPass117LanguageReview(vite) {
       'Admin password reset must revoke reviewer prior session cookie',
     );
 
-    // Future Google OIDC sign-in with same email links to existing users.id & preserves password_hash
-    const hashBeforeLink = testDb.sqlite.prepare("SELECT id, password_hash FROM users WHERE email = 'pw-user@example.org'").get();
+    // Future Google OIDC sign-in claiming an UNVERIFIED password account preserves users.id,
+    // clears password_hash, increments session_version, and records an audit entry (SEC-2).
+    const beforeLink = testDb.sqlite.prepare("SELECT id, session_version, email_verified FROM users WHERE email = 'pw-user@example.org'").get();
+    assert.equal(Number(beforeLink.email_verified), 0, 'Self-registered password account must start unverified');
+    const preClaimLogin = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.77' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(preClaimLogin.status, 200);
+    const squatterCookie = (preClaimLogin.headers.getSetCookie ? preClaimLogin.headers.getSetCookie() : [preClaimLogin.headers.get('Set-Cookie')])
+      .find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+
     const linkLogin = await worker.fetch(new Request('https://mikdash.app/auth/google/login?next=/translate'), authEnv);
     const linkUrl = new URL(linkLogin.headers.get('Location'));
     const linkOauthPair = linkLogin.headers.get('Set-Cookie').split(';')[0];
@@ -15067,11 +15125,32 @@ async function checkPass117LanguageReview(vite) {
       authEnv,
     );
     assert.equal(linkCb.status, 302);
-    const afterLink = testDb.sqlite.prepare("SELECT id, provider, provider_sub, password_hash FROM users WHERE email = 'pw-user@example.org'").get();
-    assert.equal(Number(afterLink.id), Number(hashBeforeLink.id), 'Google OIDC link must preserve existing users.id');
+    const afterLink = testDb.sqlite.prepare("SELECT id, provider, provider_sub, password_hash, session_version, email_verified FROM users WHERE email = 'pw-user@example.org'").get();
+    assert.equal(Number(afterLink.id), Number(beforeLink.id), 'Google OIDC claim must preserve existing users.id');
     assert.equal(afterLink.provider, 'google');
     assert.equal(afterLink.provider_sub, 'google-linked-sub-999');
-    assert.equal(afterLink.password_hash, hashBeforeLink.password_hash, 'Google OIDC link must preserve password_hash');
+    assert.equal(afterLink.password_hash, '', 'Google OIDC claim on unverified account must clear password_hash');
+    assert.equal(Number(afterLink.email_verified), 1, 'Google OIDC claim must mark email_verified = 1');
+    assert.ok(Number(afterLink.session_version) > Number(beforeLink.session_version), 'Google OIDC claim must bump session_version');
+    assert.equal(
+      (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: squatterCookie } }), authEnv)).status,
+      401,
+      'Squatter cookie must be revoked after Google OIDC claim',
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.78' },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      401,
+      'Squatter password must no longer work after Google OIDC claim',
+    );
+    const claimAudit = testDb.sqlite.prepare("SELECT action FROM review_audit_log WHERE action = 'google_claimed_unverified_account'").get();
+    assert.ok(claimAudit, 'Google OIDC claim must write google_claimed_unverified_account audit entry');
   } finally {
     globalThis.fetch = originalFetch;
     testDb.sqlite.close();
@@ -18656,6 +18735,451 @@ function checkPass142PerfGuardrails() {
   }
 
   console.log('  PASS  Pass #142: 10 performance guardrails, WebGL2/WebGPU parity, indexed geometry, SW/headers, CSS compositor & 5 new engine modules verified');
+}
+
+async function checkOpusReviewFixes(vite) {
+  console.log('\nOpus 5.6 Review Fixes: SEC-1..5, FB-1, REV-1..2, PWA-1..3, ENG-1..2, UI-1, I18N-1, CI-1, DOC-1..2');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const vm = await import('node:vm');
+  const os = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const { DatabaseSync } = await import('node:sqlite');
+
+  // 1. Worker behavioural tests (SEC-1, SEC-3, SEC-5, FB-1, REV-1)
+  const migrationsDir = path.join(ROOT, 'migrations');
+  const migrationSql = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()
+    .map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n');
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON;');
+  sqlite.exec(migrationSql);
+  const makeD1 = (db) => ({
+    prepare(query) {
+      const make = (params = []) => {
+        const exec = () => {
+          const stmt = db.prepare(query);
+          const isQuery = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(query) || /\bRETURNING\b/i.test(query);
+          if (isQuery) return { results: stmt.all(...params).map((r) => ({ ...r })), success: true, meta: { changes: 0 } };
+          const info = stmt.run(...params);
+          return { results: [], success: true, meta: { changes: Number(info.changes ?? 0), last_row_id: Number(info.lastInsertRowid ?? 0) } };
+        };
+        return {
+          bind: (...vals) => make(vals.map((v) => (v === undefined ? null : v))),
+          first: async (col) => { const r = exec().results[0] ?? null; return r && col !== undefined ? (r[col] ?? null) : r; },
+          all: async () => exec(),
+          run: async () => exec(),
+          _execSync: exec,
+        };
+      };
+      return make();
+    },
+    async batch(stmts) {
+      db.exec('BEGIN');
+      try { const out = stmts.map((s) => s._execSync()); db.exec('COMMIT'); return out; }
+      catch (err) { db.exec('ROLLBACK'); throw err; }
+    },
+    async exec(sql) { db.exec(sql); return { count: 1, duration: 0 }; },
+  });
+  const d1 = makeD1(sqlite);
+  const workerMod = await vite.ssrLoadModule('/worker/index.ts');
+  const worker = workerMod.default;
+  const sessionSecret = 'fedcba9876543210fedcba9876543210fedcba9876543210';
+  const mockAssets = {
+    async fetch() {
+      return new Response('<!doctype html><html><body>translate-ok</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    },
+  };
+  const env = {
+    ASSETS: mockAssets,
+    DB: d1,
+    GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d',
+    GITHUB_TOKEN: 'gh-test-token',
+    PRIVATE_GITHUB_REPO: 'shliachtx/private-feedback-test',
+    PRIVATE_GITHUB_TOKEN: 'gh-private-token',
+    REVIEW_PR_TOKEN: 'pr-test-token',
+    SESSION_SECRET: sessionSecret,
+    REVIEW_ADMIN_EMAILS: 'admin@mikdash.app,future-admin@example.org',
+    REVIEW_LANG_ASSIGNMENTS: 'fr:invited-fr@example.org',
+  };
+  const nowSec = Math.floor(Date.now() / 1000);
+  sqlite.prepare(
+    "INSERT INTO users (provider, provider_sub, email, display_name, role, session_version, email_verified) VALUES ('google', 'adm-1', 'admin@mikdash.app', 'Admin', 'admin', 1, 1)",
+  ).run();
+  const adminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'adm-1', email: 'admin@mikdash.app', name: 'Admin', authProvider: 'google_oidc', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+
+  // SEC-1: Self-registered unverified password account gets NO language or admin rights even if assigned/listed.
+  const squatReg = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.51' },
+    body: JSON.stringify({ email: 'invited-fr@example.org', password: 'SquatterStrongPassword!1' }),
+  }), env);
+  assert.equal(squatReg.status, 201);
+  const squatCookie = (squatReg.headers.getSetCookie ? squatReg.headers.getSetCookie() : [squatReg.headers.get('Set-Cookie')])[0].split(';')[0];
+  const squatMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: squatCookie } }), env)).json();
+  assert.equal(squatMe.emailVerified, false);
+  assert.equal(squatMe.reviewer.isAdmin, false);
+  assert.deepEqual(squatMe.reviewer.allowedLangs, [], 'Unverified registrant must not inherit assigned languages');
+  const squatPost = await worker.fetch(new Request('https://mikdash.app/translate/api/suggestions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: squatCookie },
+    body: JSON.stringify({ lang: 'fr', items: [{ section: 'messages', key: 'close', currentText: 'Fermer', suggestedText: 'Clore', englishText: 'Close', note: '' }] }),
+  }), env);
+  assert.equal(squatPost.status, 403);
+
+  // Also ensure an unverified account added later to REVIEW_ADMIN_EMAILS does not gain admin rights.
+  sqlite.prepare(
+    "INSERT INTO users (provider, provider_sub, email, display_name, role, session_version, email_verified) VALUES ('password', 'future-admin@example.org', 'future-admin@example.org', 'Future', 'user', 1, 0)",
+  ).run();
+  const futureAdminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'future-admin@example.org', email: 'future-admin@example.org', name: 'Future', authProvider: 'password', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+  const futureAdminMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: futureAdminCookie } }), env)).json();
+  assert.equal(futureAdminMe.reviewer.isAdmin, false, 'Unverified account must not gain admin rights when added to REVIEW_ADMIN_EMAILS');
+
+  // SEC-1: Admin creates one-time invite link -> redemption verifies email, revokes squatter, grants FR, rejects reuse.
+  const inviteResp = await worker.fetch(new Request('https://mikdash.app/translate/api/reviewers/invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+    body: JSON.stringify({ email: 'invited-fr@example.org' }),
+  }), env);
+  assert.equal(inviteResp.status, 201);
+  const inviteUrl = new URL((await inviteResp.json()).inviteUrl);
+  const inviteToken = inviteUrl.searchParams.get('invite');
+  assert.ok(inviteToken && inviteToken.length >= 20, 'Invite URL must contain opaque token');
+  const acceptResp = await worker.fetch(new Request('https://mikdash.app/auth/invite/accept', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.52' },
+    body: JSON.stringify({ token: inviteToken, password: 'RealOwnerStrongPassword!9' }),
+  }), env);
+  assert.equal(acceptResp.status, 200);
+  const ownerCookie = (acceptResp.headers.getSetCookie ? acceptResp.headers.getSetCookie() : [acceptResp.headers.get('Set-Cookie')])[0].split(';')[0];
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: squatCookie } }), env)).status, 401, 'Invite redemption must revoke squatter session');
+  const ownerMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: ownerCookie } }), env)).json();
+  assert.equal(ownerMe.emailVerified, true);
+  assert.deepEqual(ownerMe.reviewer.allowedLangs, ['fr']);
+  const reuseResp = await worker.fetch(new Request('https://mikdash.app/auth/invite/accept', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.53' },
+    body: JSON.stringify({ token: inviteToken, password: 'AnotherStrongPassword!9' }),
+  }), env);
+  assert.equal(reuseResp.status, 400, 'One-time invite must reject reuse');
+
+  // SEC-3: Deleted user row -> 401; throwing D1 lookup -> 503 (never 200).
+  const ghostCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'ghost', email: 'deleted@example.org', name: 'Ghost', authProvider: 'google_oidc', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: ghostCookie } }), env)).status, 401);
+  const brokenEnv = { ...env, DB: { prepare() { return { bind() { return { first: async () => { throw new Error('d1 outage'); } }; } }; } } };
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: adminCookie } }), brokenEnv)).status, 503);
+
+  // SEC-5: Enforced CSP on authenticated /translate and static public/_headers.
+  const trPage = await worker.fetch(new Request('https://mikdash.app/translate', { headers: { Cookie: adminCookie } }), env);
+  assert.ok((trPage.headers.get('Content-Security-Policy') ?? '').includes("default-src 'self'"), 'Authenticated /translate must send enforced CSP');
+  const headersRaw = read('public/_headers');
+  assert.ok(/^\s*Content-Security-Policy:/m.test(headersRaw) && !/Content-Security-Policy-Report-Only:/i.test(headersRaw), 'public/_headers must enforce Content-Security-Policy');
+
+  // FB-1 & REV-1: Mock upstream fetches for feedback private-contact delivery & manual/oversized translation batches.
+  const origFetch = globalThis.fetch;
+  let nextPrivateStatus = 500;
+  let dispatches = 0;
+  globalThis.fetch = async (input) => {
+    const u = String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (u.includes('private-feedback-test/issues')) return new Response('boom', { status: nextPrivateStatus });
+    if (u.includes('third-beis-hamikdash-3d/issues')) return new Response(JSON.stringify({ number: 77, html_url: 'https://github.com/example/77' }), { status: 201, headers: { 'Content-Type': 'application/json' } });
+    if (u.includes('/dispatches')) { dispatches++; return new Response(null, { status: 204 }); }
+    throw new Error(`Unexpected fetch in checkOpusReviewFixes: ${u}`);
+  };
+  try {
+    const fbFail = await (await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.80' },
+      body: JSON.stringify({ category: 'bug', title: 'Test report', details: 'Details', name: 'Alice', email: 'alice@example.org', context: {} }),
+    }), env)).json();
+    assert.equal(fbFail.ok, true);
+    assert.equal(fbFail.contactDelivered, false, 'Failed private-contact delivery must report contactDelivered: false');
+
+    nextPrivateStatus = 201;
+    const fbOk = await (await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.81' },
+      body: JSON.stringify({ category: 'bug', title: 'Test report 2', details: 'Details', name: 'Bob', email: 'bob@example.org', context: {} }),
+    }), env)).json();
+    assert.equal(fbOk.ok, true);
+    assert.equal(fbOk.contactDelivered, true);
+
+    // REV-1: Hebrew batch approval returns prDispatched: false, prDispatchStatus: 'manual_required' (0 dispatches).
+    const heBatch = await (await worker.fetch(new Request('https://mikdash.app/translate/api/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+      body: JSON.stringify({ lang: 'he', items: [{ section: 'messages', key: 'close', currentText: 'סגירה', suggestedText: 'לסגור', englishText: 'Close', note: '' }] }),
+    }), env)).json();
+    const heDec = await (await worker.fetch(new Request(`https://mikdash.app/translate/api/suggestions/${heBatch.id}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+      body: JSON.stringify({ decision: 'approved' }),
+    }), env)).json();
+    assert.equal(heDec.prDispatched, false);
+    assert.equal(heDec.prDispatchStatus, 'manual_required');
+    assert.equal(dispatches, 0);
+
+    // REV-1: Oversized FR payload returns prDispatchStatus: 'too_large' (0 dispatches).
+    const bigText = 'א'.repeat(3500);
+    const bigItems = Array.from({ length: 12 }, (_, idx) => ({
+      section: 'messages',
+      key: `big_${idx}`,
+      currentText: `old_${idx}`,
+      suggestedText: `${bigText}_${idx}`,
+      englishText: `en_${idx}`,
+      note: '',
+    }));
+    const bigBatch = await (await worker.fetch(new Request('https://mikdash.app/translate/api/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+      body: JSON.stringify({ lang: 'fr', items: bigItems }),
+    }), env)).json();
+    const bigDec = await (await worker.fetch(new Request(`https://mikdash.app/translate/api/suggestions/${bigBatch.id}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+      body: JSON.stringify({ decision: 'approved' }),
+    }), env)).json();
+    assert.equal(bigDec.prDispatched, false);
+    assert.equal(bigDec.prDispatchStatus, 'too_large');
+    assert.equal(dispatches, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+    sqlite.close();
+  }
+  console.log('  PASS  SEC-1..5, FB-1, REV-1: email_verified, invites, Google claim, fail-closed sessions, per-IP lockout, CSP, feedback contactDelivered, idempotent/honest decisions');
+
+  // 2. REV-2: apply-translation-suggestions.mjs conflict check & repo-sourced English placeholder validation
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mikdash-rev2-'));
+  try {
+    const staleFile = path.join(tmpDir, 'stale.json');
+    fs.writeFileSync(staleFile, JSON.stringify({
+      lang: 'fr',
+      items: [{ section: 'messages', key: 'close', currentText: 'OUTDATED TEXT', suggestedText: 'Clore', englishText: 'Close', note: '' }],
+    }));
+    const staleOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts/apply-translation-suggestions.mjs'), '--file', staleFile], { encoding: 'utf8' });
+    assert.ok(staleOut.includes('CONFLICT [fr] messages:close') && staleOut.includes('conflicts=1'), `Expected stale conflict in apply-translation-suggestions output, got:\n${staleOut}`);
+
+    const forgedFile = path.join(tmpDir, 'forged.json');
+    fs.writeFileSync(forgedFile, JSON.stringify({
+      lang: 'fr',
+      items: [{ section: 'messages', key: 'exported', currentText: 'Saved', suggestedText: 'Enregistré sans placeholder', englishText: 'Saved without placeholder', note: '' }],
+    }));
+    let forgedFailed = false;
+    let forgedOut = '';
+    try {
+      forgedOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts/apply-translation-suggestions.mjs'), '--file', forgedFile], { encoding: 'utf8' });
+    } catch (err) {
+      forgedFailed = true;
+      forgedOut = String(err.stdout ?? '');
+    }
+    assert.ok(forgedFailed && forgedOut.includes('placeholder_mismatch'), `Expected forged englishText missing {0} to fail placeholder_mismatch, got:\n${forgedOut}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  console.log('  PASS  REV-2: apply-translation-suggestions.mjs rejects stale currentText and forged englishText placeholders');
+
+  // 3. PWA-1: Real public/sw.js vm simulation
+  {
+    const store = new Map();
+    const openCache = (name) => {
+      if (!store.has(name)) store.set(name, new Map());
+      const m = store.get(name);
+      return {
+        async match(req) { const u = typeof req === 'string' ? req : req.url; return m.get(u)?.clone(); },
+        async put(req, res) { const u = typeof req === 'string' ? req : req.url; m.set(u, res.clone()); },
+        async delete(req) { const u = typeof req === 'string' ? req : req.url; return m.delete(u); },
+        async keys() { return [...m.keys()].map((u) => ({ url: u })); },
+      };
+    };
+    const fakeCaches = {
+      async open(name) { return openCache(name); },
+      async has(name) { return store.has(name); },
+      async keys() { return [...store.keys()]; },
+      async delete(name) { return store.delete(name); },
+      async match(req, opts) {
+        if (opts?.cacheName) return store.get(opts.cacheName)?.get(typeof req === 'string' ? req : req.url)?.clone();
+        for (const m of store.values()) { const hit = m.get(typeof req === 'string' ? req : req.url); if (hit) return hit.clone(); }
+        return undefined;
+      },
+    };
+    const listeners = {};
+    let netCalls = 0;
+    let netBody = 'v2-fresh';
+    const ctx = vm.createContext({
+      URL,
+      Request,
+      Response,
+      Headers,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      caches: fakeCaches,
+      self: {
+        location: { origin: 'https://mikdash.app', hostname: 'mikdash.app' },
+        skipWaiting: () => Promise.resolve(),
+        clients: { claim: () => Promise.resolve() },
+        registration: { unregister: () => Promise.resolve() },
+        addEventListener(type, fn) { listeners[type] = fn; },
+      },
+      fetch: async () => {
+        netCalls++;
+        return new Response(netBody, { status: 200, headers: { 'Content-Type': 'image/webp' } });
+      },
+    });
+    vm.runInContext(`${read('public/sw.js')}\n;globalThis.__sw={CACHE_NAME,OFFLINE_CACHE_NAME};`, ctx);
+    const { CACHE_NAME, OFFLINE_CACHE_NAME } = ctx.__sw;
+    const makeResponse = (body) => {
+      const r = new Response(body, { status: 200, headers: { 'Content-Type': 'image/webp' } });
+      Object.defineProperty(r, 'type', { value: 'basic' });
+      return r;
+    };
+    ctx.fetch = async () => { netCalls++; return makeResponse(netBody); };
+
+    // Seed stale offline cache v1, old shell cache, and current offline pack with v1-old asset.
+    store.set('mikdash-v1', new Map());
+    store.set('mikdash-classroom-offline-v1', new Map());
+    store.set(OFFLINE_CACHE_NAME, new Map([['https://mikdash.app/textures/test.webp', makeResponse('v1-old')]]));
+
+    // Activate must purge old shell and old offline pack, keeping current.
+    let waitPromise = Promise.resolve();
+    listeners.activate({ waitUntil: (p) => { waitPromise = p; } });
+    await waitPromise;
+    assert.ok(!store.has('mikdash-v1') && !store.has('mikdash-classroom-offline-v1'), 'activate must delete stale shell and offline caches');
+    assert.ok(store.has(OFFLINE_CACHE_NAME), 'activate must preserve current offline cache');
+
+    // Default request serves from offline cache (0 network calls).
+    let respondPromise;
+    listeners.fetch({
+      request: { url: 'https://mikdash.app/textures/test.webp', method: 'GET', cache: 'default', mode: 'cors' },
+      respondWith: (p) => { respondPromise = p; },
+      waitUntil: (p) => { waitPromise = p; },
+    });
+    assert.equal(await (await respondPromise).text(), 'v1-old');
+    assert.equal(netCalls, 0);
+
+    // cache: 'no-cache' MUST bypass cache, hit network, and update offline pack copy.
+    listeners.fetch({
+      request: { url: 'https://mikdash.app/textures/test.webp', method: 'GET', cache: 'no-cache', mode: 'cors' },
+      respondWith: (p) => { respondPromise = p; },
+      waitUntil: (p) => { waitPromise = p; },
+    });
+    assert.equal(await (await respondPromise).text(), 'v2-fresh');
+    await waitPromise;
+    assert.equal(netCalls, 1);
+    assert.equal(await store.get(OFFLINE_CACHE_NAME).get('https://mikdash.app/textures/test.webp').text(), 'v2-fresh');
+    assert.ok(CACHE_NAME !== 'mikdash-v92' && OFFLINE_CACHE_NAME !== 'mikdash-classroom-offline-v1');
+  }
+  console.log('  PASS  PWA-1: public/sw.js behavioural simulation (offline fallback, no-cache bypass, cache refresh, stale pack purge)');
+
+  // 4. PWA-2: Real offlineCache.ts completeness & staleness test
+  {
+    const prevWin = globalThis.window;
+    const prevFetch = globalThis.fetch;
+    const cacheMap = new Map();
+    const storageMap = new Map();
+    let manifestObj = { version: 'v1', assets: ['a.js', 'b.webp', 'c.glb'] };
+    const fakeWin = {
+      location: { origin: 'https://mikdash.app', pathname: '/' },
+      localStorage: {
+        getItem: (k) => storageMap.get(k) ?? null,
+        setItem: (k, v) => { storageMap.set(k, String(v)); },
+        removeItem: (k) => { storageMap.delete(k); },
+      },
+      caches: {
+        has: async (name) => cacheMap.has(name),
+        keys: async () => [...cacheMap.keys()],
+        delete: async (name) => cacheMap.delete(name),
+        open: async (name) => {
+          if (!cacheMap.has(name)) cacheMap.set(name, new Map());
+          const m = cacheMap.get(name);
+          return {
+            keys: async () => [...m.keys()].map((url) => ({ url })),
+            match: async (u) => m.get(typeof u === 'string' ? u : u.url)?.clone(),
+            put: async (u, r) => { m.set(typeof u === 'string' ? u : u.url, r.clone()); },
+            delete: async (u) => m.delete(typeof u === 'string' ? u : u.url),
+          };
+        },
+      },
+    };
+    globalThis.window = fakeWin;
+    globalThis.fetch = async (u) => {
+      if (String(u).includes('offline-manifest.json')) {
+        return new Response(JSON.stringify(manifestObj), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('ok', { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
+    };
+    try {
+      const oc = await vite.ssrLoadModule('/src/engine/offlineCache.ts');
+      const s0 = await oc.getOfflineCacheStatus();
+      assert.equal(s0.ready, false, 'Empty cache must not report ready');
+
+      // 1/3 cached must NOT report ready.
+      const c = await fakeWin.caches.open(oc.OFFLINE_CACHE_NAME);
+      await c.put('https://mikdash.app/a.js', new Response('js', { status: 200 }));
+      const s1 = await oc.getOfflineCacheStatus();
+      assert.equal(s1.ready, false, '1/3 cached manifest assets must not report ready');
+      assert.equal(s1.missingCount, 2);
+
+      // 3/3 cached at matching manifest version MUST report ready.
+      await c.put('https://mikdash.app/b.webp', new Response('webp', { status: 200 }));
+      await c.put('https://mikdash.app/c.glb', new Response('glb', { status: 200 }));
+      storageMap.set(oc.OFFLINE_CACHE_META_KEY, JSON.stringify({
+        cachedCount: 3,
+        expectedCount: 3,
+        expectedUrls: manifestObj.assets.map((a) => `https://mikdash.app/${a}`),
+        manifestVersion: 'v1',
+        lastCachedIso: new Date().toISOString(),
+        bytesEstimate: 100,
+      }));
+      const s3 = await oc.getOfflineCacheStatus();
+      assert.equal(s3.ready, true, '3/3 cached manifest assets at current version must report ready');
+
+      // Version bump MUST flip ready=false, stale=true.
+      manifestObj = { version: 'v2', assets: ['a.js', 'b.webp', 'c.glb'] };
+      const sStale = await oc.getOfflineCacheStatus();
+      assert.equal(sStale.ready, false, 'Mismatched manifest version must not report ready');
+      assert.equal(sStale.stale, true);
+    } finally {
+      globalThis.window = prevWin;
+      globalThis.fetch = prevFetch;
+    }
+  }
+  console.log('  PASS  PWA-2: offlineCache.ts behavioural completeness & version-staleness checks');
+
+  // 5. PWA-3, ENG-1, ENG-2, UI-1, CI-1, DOC-2
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes("addEventListener('vite:preloadError'"), 'src/main.ts must handle vite:preloadError');
+
+  const sceneSrc = stripComments(read('src/engine/scene.ts'));
+  const setTodMatch = /setTimeOfDay\s*\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/.exec(sceneSrc);
+  assert.ok(setTodMatch && !setTodMatch[1].includes('bakeInteriorReflection'), 'ENG-1: setTimeOfDay must not trigger synchronous bakeInteriorReflection');
+
+  const wgpuSrc = stripComments(read('src/engine/webgpuRuntime.ts'));
+  const termsLine = /const\s+terms\s*=\s*rtt\([^\n;]+;/.exec(wgpuSrc);
+  assert.ok(termsLine && /resolutionScale\s*:\s*0\.5/.test(termsLine[0]), 'ENG-2/TEST-1: createContactShade terms target must remain downscaled (resolutionScale: 0.5)');
+  assert.ok(wgpuSrc.includes('ssgiNode.useTemporalFiltering = enableTraa') && wgpuSrc.includes('stochastic: enableTraa') && wgpuSrc.includes('DenoiseNode'), 'ENG-2: WebGPU Ultra must gate temporal/stochastic behind enableTraa and denoise SSGI when TRAA is off');
+
+  for (const rel of ['src/styles/guidedTour.css', 'src/styles/passport.css', 'src/styles/shiur.css', 'src/builders/contextPinsAndHorizon.ts', 'src/builders/eraGhostOverlay.ts', 'src/builders/subterraneanXray.ts']) {
+    const src = read(rel);
+    assert.ok(!/backdrop-filter\s*:\s*blur\(/i.test(src), `UI-1: ${rel} must use var(--panel-blur-*) instead of raw backdrop-filter: blur()`);
+  }
+
+  assert.ok(read('.github/workflows/ci-guard.yml').includes('npm run build'), 'CI-1: ci-guard.yml must run npm run build');
+  assert.ok(read('.github/workflows/apply-translations.yml').includes('npm run build'), 'CI-1: apply-translations.yml must run npm run build');
+
+  const srcMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const coreArch = srcMod.SOURCE_ENTRIES.filter(srcMod.isArchaeologySource).length;
+  const coreTorah = srcMod.SOURCE_ENTRIES.length - coreArch;
+  const libArch = srcMod.SOURCE_LIBRARY.filter(srcMod.isArchaeologySource).length;
+  const libTorah = srcMod.SOURCE_LIBRARY.length - libArch;
+  const specMd = read('docs/TORAH_SPEC.md');
+  assert.ok(
+    specMd.includes(`(${coreTorah} core entries, ${libTorah} total with addenda)`)
+      && specMd.includes(`(${coreArch} core entries, ${libArch} total with addenda)`),
+    `DOC-2: docs/TORAH_SPEC.md counts must match live data (${coreTorah}/${libTorah} Torah, ${coreArch}/${libArch} Arch)`,
+  );
+  console.log('  PASS  PWA-3, ENG-1..2, UI-1, CI-1, DOC-2 verified');
 }
 
 main().catch((err) => {

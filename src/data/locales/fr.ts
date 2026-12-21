@@ -356,6 +356,7 @@ export const LOCALE_FR: LocalePack = {
     lensStationsJourney: 'Parcours du Michkan',
     lensStationsJourneyHint: 'Explorer les neuf étapes historiques du Sinaï à Jérusalem',
     close: 'Fermer',
+    sourceEnglishOnlyNotice: 'Résumé affiché en anglais',
     back: 'Retour',
     selected: 'Sélectionné',
     avodahTitle: 'Sédèr HaAvoda',

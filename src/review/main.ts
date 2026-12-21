@@ -246,6 +246,8 @@ class LanguageReviewApp {
   private reviewerFormPassword = '';
   private reviewerFormLangs = new Set<ReviewLang>();
   private savingReviewer = false;
+  private creatingInviteFor = '';
+  private lastInvite: { email: string; url: string } | null = null;
 
   private passwordPanelOpen = false;
   private mustChangePassword = false;
@@ -777,9 +779,16 @@ class LanguageReviewApp {
       });
       const data = (await resp.json().catch(() => null)) as {
         ok?: boolean;
+        error?: string;
         approvalStatus?: ApprovalStatus;
         prDispatched?: boolean;
+        prDispatchStatus?: string;
       } | null;
+      if (resp.status === 409 || data?.error === 'already_decided') {
+        this.setBanner('error', reviewText(this.uiLang, 'decisionAlreadyDecided'));
+        await this.loadSuggestions();
+        return;
+      }
       if (!resp.ok || !data?.ok) {
         this.setBanner('error', reviewText(this.uiLang, 'decisionFailed'));
         return;
@@ -788,10 +797,16 @@ class LanguageReviewApp {
         this.setBanner('ok', reviewText(this.uiLang, 'decisionRejectedOk', batchId));
       } else {
         const statusLabel = this.approvalStatusLabel(data.approvalStatus ?? 'approved');
-        this.setBanner(
-          'ok',
-          reviewText(this.uiLang, data.prDispatched ? 'decisionApprovedPrOk' : 'decisionApprovedOk', batchId, statusLabel),
-        );
+        const msgKey = data.prDispatchStatus === 'dispatched' || data.prDispatched
+          ? 'decisionApprovedPrOk'
+          : data.prDispatchStatus === 'manual_required'
+            ? 'decisionApprovedManualOk'
+            : data.prDispatchStatus === 'too_large'
+              ? 'decisionApprovedTooLargeOk'
+              : data.prDispatchStatus === 'failed'
+                ? 'decisionApprovedPrFailedOk'
+                : 'decisionApprovedOk';
+        this.setBanner('ok', reviewText(this.uiLang, msgKey, batchId, statusLabel));
       }
       this.batchComments.delete(batchId);
       await this.loadSuggestions();
@@ -868,6 +883,39 @@ class LanguageReviewApp {
       this.setBanner('error', reviewText(this.uiLang, 'reviewerSaveFailed'));
     } finally {
       this.savingReviewer = false;
+      this.render();
+    }
+  }
+
+  private async createInviteLink(email: string): Promise<void> {
+    if (!this.isAdmin || this.creatingInviteFor) return;
+    const normalized = email.trim().toLowerCase();
+    if (!normalized || !normalized.includes('@')) {
+      this.setBanner('error', reviewText(this.uiLang, 'reviewerInvalidEmail'));
+      this.render();
+      return;
+    }
+    this.creatingInviteFor = normalized;
+    this.render();
+    try {
+      const resp = await fetch('/translate/api/reviewers/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ email: normalized }),
+      });
+      const data = (await resp.json().catch(() => null)) as { ok?: boolean; inviteUrl?: string } | null;
+      if (!resp.ok || !data?.ok || !data.inviteUrl) {
+        this.setBanner('error', reviewText(this.uiLang, 'inviteFailedMsg'));
+        return;
+      }
+      this.lastInvite = { email: normalized, url: data.inviteUrl };
+      const copied = await copyToClipboard(data.inviteUrl);
+      this.setBanner('ok', reviewText(this.uiLang, copied ? 'inviteCopiedMsg' : 'inviteCreatedMsg', normalized));
+    } catch {
+      this.setBanner('error', reviewText(this.uiLang, 'inviteFailedMsg'));
+    } finally {
+      this.creatingInviteFor = '';
       this.render();
     }
   }
@@ -1102,6 +1150,11 @@ class LanguageReviewApp {
         case 'remove-reviewer': {
           const email = btn.dataset.email ?? '';
           if (email) void this.saveReviewerAssignment(email, [], true);
+          break;
+        }
+        case 'invite-reviewer': {
+          const email = btn.dataset.email ?? this.reviewerFormEmail;
+          if (email) void this.createInviteLink(email);
           break;
         }
         case 'sign-out': {
@@ -1897,10 +1950,18 @@ class LanguageReviewApp {
               </div>
             </div>
             <div class="rv-action-group">
+              <button type="button" class="rv-btn" data-rv-action="invite-reviewer" data-email="${escapeHtml(entry.email)}"${this.creatingInviteFor || !this.canManageReviewers ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'createInviteBtn'))}</button>
               <button type="button" class="rv-btn" data-rv-action="edit-reviewer" data-email="${escapeHtml(entry.email)}">${escapeHtml(reviewText(u, 'editReviewer'))}</button>
               <button type="button" class="rv-btn rv-btn-danger" data-rv-action="remove-reviewer" data-email="${escapeHtml(entry.email)}"${this.savingReviewer || !this.canManageReviewers || entry.managedLangs.length === 0 ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'removeReviewer'))}</button>
             </div>
           </article>`).join('')}</div>`;
+
+    const inviteBoxHtml = this.lastInvite
+      ? `<div class="rv-note-strip">
+          <strong>${escapeHtml(reviewText(u, 'inviteLinkLabel'))} (<span dir="ltr">${escapeHtml(this.lastInvite.email)}</span>):</strong>
+          <input type="text" class="rv-input" dir="ltr" readonly value="${escapeHtml(this.lastInvite.url)}" aria-label="${escapeHtml(reviewText(u, 'inviteLinkLabel'))}" />
+        </div>`
+      : '';
 
     return `<div class="rv-panel-head">
       <div>
@@ -1910,6 +1971,7 @@ class LanguageReviewApp {
     </div>
     <p class="rv-note-strip">${escapeHtml(reviewText(u, 'accessPolicyReminder'))}</p>
     ${unavailableNote}
+    ${inviteBoxHtml}
     ${adminsHtml}
     ${formHtml}
     ${listHtml}`;

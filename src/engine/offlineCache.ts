@@ -8,10 +8,11 @@
  * external map/aerial tiles may be blocked or internet connectivity is intermittent.
  */
 
-export const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
+export const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
 /** Shell caches of `public/sw.js`, of any version. */
 const SHELL_CACHE_RE = /^mikdash-v\d+$/;
-export const OFFLINE_CACHE_META_KEY = 'mikdash-offline-cache-meta-v1';
+export const DEFAULT_OFFLINE_MANIFEST_URL = 'offline-manifest.json';
+export const OFFLINE_CACHE_META_KEY = 'mikdash-offline-cache-meta-v2';
 export const FILTERED_NETWORK_KEY = 'mikdash-filtered-network-v1';
 
 const DEFAULT_CONCURRENCY = 4;
@@ -163,6 +164,9 @@ export interface OfflinePrecacheResult {
 export interface OfflineCacheStatus {
   readonly supported: boolean;
   readonly cachedCount: number;
+  readonly expectedCount: number;
+  readonly missingCount: number;
+  readonly stale: boolean;
   readonly lastCachedIso: string | null;
   readonly bytesEstimate: number;
   readonly ready: boolean;
@@ -186,6 +190,9 @@ export interface FilteredNetworkStatus {
 
 interface StoredCacheMeta {
   cachedCount: number;
+  expectedCount: number;
+  expectedUrls: string[];
+  manifestVersion: string | null;
   lastCachedIso: string | null;
   bytesEstimate: number;
 }
@@ -260,18 +267,25 @@ function toSameOriginUrl(raw: string, baseHref: string): string | null {
 
 function readStoredCacheMeta(): StoredCacheMeta {
   const storage = safeStorage();
-  if (!storage) return { cachedCount: 0, lastCachedIso: null, bytesEstimate: 0 };
+  if (!storage) {
+    return { cachedCount: 0, expectedCount: 0, expectedUrls: [], manifestVersion: null, lastCachedIso: null, bytesEstimate: 0 };
+  }
   try {
     const raw = storage.getItem(OFFLINE_CACHE_META_KEY);
-    if (!raw) return { cachedCount: 0, lastCachedIso: null, bytesEstimate: 0 };
+    if (!raw) {
+      return { cachedCount: 0, expectedCount: 0, expectedUrls: [], manifestVersion: null, lastCachedIso: null, bytesEstimate: 0 };
+    }
     const parsed = JSON.parse(raw) as Partial<StoredCacheMeta>;
     return {
       cachedCount: typeof parsed.cachedCount === 'number' && Number.isFinite(parsed.cachedCount) ? parsed.cachedCount : 0,
+      expectedCount: typeof parsed.expectedCount === 'number' && Number.isFinite(parsed.expectedCount) ? parsed.expectedCount : 0,
+      expectedUrls: Array.isArray(parsed.expectedUrls) ? parsed.expectedUrls.filter((u): u is string => typeof u === 'string') : [],
+      manifestVersion: typeof parsed.manifestVersion === 'string' && parsed.manifestVersion ? parsed.manifestVersion : null,
       lastCachedIso: typeof parsed.lastCachedIso === 'string' ? parsed.lastCachedIso : null,
       bytesEstimate: typeof parsed.bytesEstimate === 'number' && Number.isFinite(parsed.bytesEstimate) ? parsed.bytesEstimate : 0,
     };
   } catch {
-    return { cachedCount: 0, lastCachedIso: null, bytesEstimate: 0 };
+    return { cachedCount: 0, expectedCount: 0, expectedUrls: [], manifestVersion: null, lastCachedIso: null, bytesEstimate: 0 };
   }
 }
 
@@ -392,13 +406,20 @@ function collectDomAndPerformanceAssets(baseHref: string): string[] {
   return urls;
 }
 
-async function fetchManifestUrls(manifestUrl: string, baseHref: string, signal?: AbortSignal): Promise<string[]> {
+async function fetchManifestData(
+  manifestUrl: string,
+  baseHref: string,
+  signal?: AbortSignal,
+): Promise<{ version: string | null; urls: string[]; loaded: boolean }> {
   const resolvedManifest = toSameOriginUrl(manifestUrl, baseHref);
-  if (!resolvedManifest) return [];
+  if (!resolvedManifest) return { version: null, urls: [], loaded: false };
   try {
-    const res = await fetch(resolvedManifest, { signal, credentials: 'same-origin' });
-    if (!res.ok) return [];
+    const res = await fetch(resolvedManifest, { signal, credentials: 'same-origin', cache: 'no-cache' });
+    if (!res.ok) return { version: null, urls: [], loaded: false };
     const data = (await res.json()) as unknown;
+    const version = data && typeof data === 'object' && typeof (data as { version?: unknown }).version === 'string'
+      ? (data as { version: string }).version
+      : null;
     const list = Array.isArray(data)
       ? data
       : data && typeof data === 'object' && Array.isArray((data as { assets?: unknown }).assets)
@@ -410,22 +431,30 @@ async function fetchManifestUrls(manifestUrl: string, baseHref: string, signal?:
       const u = toSameOriginUrl(item, baseHref);
       if (u) out.push(u);
     }
-    return out;
+    return { version, urls: out, loaded: true };
   } catch {
-    return [];
+    return { version: null, urls: [], loaded: false };
   }
 }
 
 /**
  * Discover all core app shell files, scripts, stylesheets, fonts, textures, icons,
- * and optional manifest entries to prepare for offline classroom playback.
+ * and build-generated manifest entries to prepare for offline classroom playback.
  */
 export async function discoverClassroomAssets(
   options: Pick<OfflinePrecacheOptions, 'extraUrls' | 'manifestUrl' | 'includeModernJerusalem' | 'signal'> = {},
 ): Promise<string[]> {
+  const discovered = await discoverClassroomAssetsWithMeta(options);
+  return discovered.urls;
+}
+
+async function discoverClassroomAssetsWithMeta(
+  options: Pick<OfflinePrecacheOptions, 'extraUrls' | 'manifestUrl' | 'includeModernJerusalem' | 'signal'> = {},
+): Promise<{ urls: string[]; manifestVersion: string | null }> {
   const baseHref = getBaseUrl();
   const seen = new Set<string>();
   const ordered: string[] = [];
+  let manifestVersion: string | null = null;
 
   const add = (raw: string): void => {
     const resolved = toSameOriginUrl(raw, baseHref);
@@ -467,16 +496,23 @@ export async function discoverClassroomAssets(
     for (const rel of CORE_DATA_ASSETS) add(rel);
   }
 
-  // 5. Caller-provided extras & optional manifest
+  // 5. Caller-provided extras & build-time offline manifest (falls back cleanly in dev mode).
   if (options.extraUrls) {
     for (const extra of options.extraUrls) add(extra);
   }
-  if (options.manifestUrl) {
-    const manifestAssets = await fetchManifestUrls(options.manifestUrl, baseHref, options.signal);
-    for (const url of manifestAssets) add(url);
+  const manifestUrl = options.manifestUrl ?? DEFAULT_OFFLINE_MANIFEST_URL;
+  if (manifestUrl) {
+    const manifestData = await fetchManifestData(manifestUrl, baseHref, options.signal);
+    manifestVersion = manifestData.version;
+    for (const url of manifestData.urls) {
+      if (!includeModern && (url.includes('jerusalem-aerial-') || url.includes('har-habayis-today-aerial') || url.includes('jerusalem-3d-buildings.bin'))) {
+        continue;
+      }
+      add(url);
+    }
   }
 
-  return ordered;
+  return { urls: ordered, manifestVersion };
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +610,7 @@ export async function precacheForOfflineClassroom(
 
   const signal = options.signal;
   const concurrency = Math.max(1, Math.min(8, Math.floor(options.concurrency ?? DEFAULT_CONCURRENCY)));
-  const urls = await discoverClassroomAssets({
+  const { urls, manifestVersion } = await discoverClassroomAssetsWithMeta({
     extraUrls: options.extraUrls,
     manifestUrl: options.manifestUrl,
     includeModernJerusalem: options.includeModernJerusalem,
@@ -647,15 +683,35 @@ export async function precacheForOfflineClassroom(
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
   const aborted = Boolean(signal?.aborted);
+  const expectedSet = new Set(urls);
   let lastCachedIso: string | null = readStoredCacheMeta().lastCachedIso;
+  if (!aborted && failedCount === 0 && cachedCount > 0) {
+    // Prune obsolete entries from previous builds once the complete new pack is stored.
+    const existingKeys = await cache.keys();
+    await Promise.all(
+      existingKeys
+        .filter((req) => !expectedSet.has(req.url))
+        .map((req) => cache.delete(req)),
+    );
+  }
   if (!aborted && cachedCount > 0) {
     lastCachedIso = new Date().toISOString();
-    writeStoredCacheMeta({ cachedCount, lastCachedIso, bytesEstimate });
+    writeStoredCacheMeta({
+      cachedCount,
+      expectedCount: urls.length,
+      expectedUrls: urls,
+      manifestVersion,
+      lastCachedIso,
+      bytesEstimate,
+    });
   } else if (cachedCount > 0) {
     // Preserve partial progress count cleanly even if cancelled mid-way.
     const existingKeys = await cache.keys();
     writeStoredCacheMeta({
       cachedCount: existingKeys.length,
+      expectedCount: urls.length,
+      expectedUrls: urls,
+      manifestVersion,
       lastCachedIso,
       bytesEstimate,
     });
@@ -676,8 +732,8 @@ export async function precacheForOfflineClassroom(
 // Cache Status & Cleanup
 // ---------------------------------------------------------------------------
 
-/** Inspect the live Cache Storage count and last pre-cache timestamp. */
-export async function getOfflineCacheStatus(): Promise<OfflineCacheStatus> {
+/** Inspect the live Cache Storage completeness against the build manifest and last pre-cache metadata. */
+export async function getOfflineCacheStatus(options: { manifestUrl?: string } = {}): Promise<OfflineCacheStatus> {
   const supported = isCacheStorageSupported();
   const meta = readStoredCacheMeta();
   const swActive = Boolean(
@@ -690,6 +746,9 @@ export async function getOfflineCacheStatus(): Promise<OfflineCacheStatus> {
     return {
       supported: false,
       cachedCount: 0,
+      expectedCount: 0,
+      missingCount: 0,
+      stale: false,
       lastCachedIso: null,
       bytesEstimate: 0,
       ready: false,
@@ -703,6 +762,9 @@ export async function getOfflineCacheStatus(): Promise<OfflineCacheStatus> {
       return {
         supported: true,
         cachedCount: 0,
+        expectedCount: meta.expectedCount,
+        missingCount: meta.expectedCount,
+        stale: false,
         lastCachedIso: null,
         bytesEstimate: 0,
         ready: false,
@@ -711,22 +773,50 @@ export async function getOfflineCacheStatus(): Promise<OfflineCacheStatus> {
     }
     const cache = await window.caches.open(OFFLINE_CACHE_NAME);
     const keys = await cache.keys();
+    const cachedSet = new Set(keys.map((req) => req.url));
     const cachedCount = keys.length;
+
+    const baseHref = getBaseUrl();
+    const manifestUrl = options.manifestUrl ?? DEFAULT_OFFLINE_MANIFEST_URL;
+    const liveManifest = manifestUrl ? await fetchManifestData(manifestUrl, baseHref) : { version: null, urls: [], loaded: false };
+    const expectedUrls = liveManifest.loaded && liveManifest.urls.length > 0
+      ? [...new Set(liveManifest.urls)]
+      : meta.expectedUrls;
+    const expectedCount = expectedUrls.length > 0 ? expectedUrls.length : meta.expectedCount;
+    let missingCount = 0;
+    if (expectedUrls.length > 0) {
+      for (const u of expectedUrls) {
+        if (!cachedSet.has(u)) missingCount += 1;
+      }
+    } else if (expectedCount > cachedCount) {
+      missingCount = expectedCount - cachedCount;
+    }
+    const versionMismatch = Boolean(liveManifest.loaded && liveManifest.version && meta.manifestVersion && liveManifest.version !== meta.manifestVersion);
+    const stale = versionMismatch || (expectedCount > 0 && missingCount > 0);
+    const ready = expectedCount > 0 && cachedCount >= expectedCount && missingCount === 0 && !stale;
+
     return {
       supported: true,
       cachedCount,
+      expectedCount,
+      missingCount,
+      stale,
       lastCachedIso: cachedCount > 0 ? meta.lastCachedIso : null,
       bytesEstimate: cachedCount > 0 ? meta.bytesEstimate : 0,
-      ready: cachedCount > 0,
+      ready,
       swActive,
     };
   } catch {
+    const stale = meta.expectedCount > 0 && meta.cachedCount < meta.expectedCount;
     return {
       supported: true,
       cachedCount: meta.cachedCount,
+      expectedCount: meta.expectedCount,
+      missingCount: Math.max(0, meta.expectedCount - meta.cachedCount),
+      stale,
       lastCachedIso: meta.lastCachedIso,
       bytesEstimate: meta.bytesEstimate,
-      ready: meta.cachedCount > 0,
+      ready: meta.expectedCount > 0 && meta.cachedCount >= meta.expectedCount && !stale,
       swActive,
     };
   }

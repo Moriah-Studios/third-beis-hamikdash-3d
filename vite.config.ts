@@ -73,6 +73,73 @@ function mobileTextures(): Plugin {
   };
 }
 
+async function collectPublicAssets(
+  fsApi: { readdir(path: string): Promise<string[]>; stat(path: string): Promise<{ isDirectory(): boolean }> },
+  dir: string,
+  prefix = '',
+): Promise<string[]> {
+  const out: string[] = [];
+  let names: string[];
+  try {
+    names = await fsApi.readdir(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    if (name.startsWith('.')) continue;
+    const rel = prefix ? `${prefix}/${name}` : name;
+    const full = `${dir}/${name}`;
+    try {
+      const st = await fsApi.stat(full);
+      if (st.isDirectory()) out.push(...(await collectPublicAssets(fsApi, full, rel)));
+      else if (/\.(?:webp|ktx2|png|svg|mp3|glb|bin|webmanifest)$/i.test(name)) out.push(rel);
+    } catch {
+      // Skip unreadable entries.
+    }
+  }
+  return out;
+}
+
+/** Emit `offline-manifest.json` listing all main runtime chunks, mobile textures, and public classroom assets. */
+function offlineManifest(): Plugin {
+  let publicDir = '';
+  return {
+    name: 'offline-manifest',
+    apply: 'build',
+    configResolved(config) { publicDir = config.publicDir; },
+    async generateBundle(_options, bundle) {
+      const assets = new Set<string>(['./', 'manifest.webmanifest']);
+      const translateOnly = new Set<string>();
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type === 'chunk' && item.isEntry && item.name === 'translate') {
+          translateOnly.add(fileName);
+        }
+      }
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'offline-manifest.json') continue;
+        if (translateOnly.has(fileName)) continue;
+        if (item.type === 'chunk' || /\.(?:css|woff2?|webp|ktx2|png|svg|mp3|glb|bin)$/i.test(fileName)) {
+          assets.add(fileName);
+        }
+      }
+      for (const subdir of ['icons', 'textures', 'models', 'audio', 'data']) {
+        for (const rel of await collectPublicAssets(this.fs, `${publicDir}/${subdir}`, subdir)) {
+          assets.add(rel);
+        }
+      }
+      const sorted = [...assets].sort();
+      const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sorted.join('\n')));
+      const digest = [...new Uint8Array(hashBuf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 8);
+      const version = `${APP_VERSION}-${APP_COMMIT || digest}`;
+      this.emitFile({
+        type: 'asset',
+        fileName: 'offline-manifest.json',
+        source: JSON.stringify({ version, assets: sorted }, null, 2),
+      });
+    },
+  };
+}
+
 /**
  * Startup modules that only validate Torah source IDs (`Object.hasOwn(SOURCE_MAP, id)` or
  * `SOURCE_LIBRARY.map(({ id }) => id)`) are redirected to the slim `sourcesIndex.ts` catalog at build time
@@ -273,6 +340,11 @@ function reviewDevRoute(): Plugin {
               res.end(JSON.stringify({ ok: false, error: 'not_found' }));
               return;
             }
+            if (batch.approvalStatus !== 'pending') {
+              res.statusCode = 409;
+              res.end(JSON.stringify({ ok: false, error: 'already_decided' }));
+              return;
+            }
             const items = (batch.items as Array<{ section: string; key: string }>) ?? [];
             const itemDecisions: Record<string, 'approved' | 'rejected'> = {};
             let approvalStatus: 'approved' | 'partial' | 'rejected' = 'rejected';
@@ -299,8 +371,11 @@ function reviewDevRoute(): Plugin {
             batch.approvalStatus = approvalStatus;
             batch.state = approvalStatus === 'rejected' ? 'closed' : 'open';
             batch.decision = decision;
+            const prDispatchStatus = approvalStatus === 'rejected'
+              ? 'not_applicable'
+              : (batch.lang === 'en' || batch.lang === 'he' ? 'manual_required' : 'not_configured');
             res.statusCode = 200;
-            res.end(JSON.stringify({ ok: true, id: issueId, approvalStatus, decision, prDispatched: false }));
+            res.end(JSON.stringify({ ok: true, id: issueId, approvalStatus, decision, prDispatched: false, prDispatchStatus }));
           });
           return;
         }
@@ -361,7 +436,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __APP_COMMIT__: JSON.stringify(APP_COMMIT),
   },
-  plugins: [mobileTextures(), deferSourcesIndex(), reviewDevRoute()],
+  plugins: [mobileTextures(), offlineManifest(), deferSourcesIndex(), reviewDevRoute()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {

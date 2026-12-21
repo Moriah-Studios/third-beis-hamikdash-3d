@@ -385,6 +385,7 @@ const messages: Record<string, readonly [string, string]> = {
   granularDetails: ['Granular Details', 'פרטי המבנה והכלים'],
   detailsSources: ['Details & Their Sources', 'פרטים ומקורותיהם'],
   reconciliation: ['Halachic Reconciliation & Reconstruction Note', 'יישוב המקורות והערות לשחזור'],
+  sourceEnglishOnlyNotice: ['Summary shown in English', 'התקציר מוצג באנגלית'],
   halachicReconciliation: ['Halachic Reconciliation', 'יישוב השיטות בהלכה'],
   expandAll: ['Expand all', 'פתיחת הכול'], collapseAll: ['Collapse all', 'סגירת הכול'],
   exporting: ['Building the .glb model…', 'הכנת הדגם לייצוא…'],
@@ -955,6 +956,15 @@ export function ensureHebrewSources(): Promise<void> {
       heSourcesPromise = null
       throw err
     }))
+}
+
+export function isSourceSummaryEnglishFallback(id: string, lang: Lang): boolean {
+  if (lang === 'en' || lang === 'he' || lang === 'yi') return false;
+  if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) return false;
+  const entry = getLoadedSources()?.SOURCE_MAP[id];
+  if (!entry) return false;
+  const loc = getLocaleSources(lang)?.[id];
+  return !loc || loc.summary.trim() === entry.summary.trim();
 }
 
 export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry {

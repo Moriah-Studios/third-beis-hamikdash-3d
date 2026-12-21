@@ -30,6 +30,23 @@
  * Automation: window.__TEMPLE_APP__ (see TempleAppApi).
  */
 import './styles/main.css';
+
+// Recover once if an open tab requests a lazy chunk purged by a newer service worker deploy.
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const key = 'mikdash-preload-reload-ts';
+      const last = Number(window.sessionStorage.getItem(key) ?? '0');
+      if (!Number.isFinite(last) || Date.now() - last > 60_000) {
+        event.preventDefault();
+        window.sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      // Restricted sessionStorage; allow the normal preload error to surface.
+    }
+  });
+}
 import * as THREE from 'three';
 import { scrollIntoContainer } from './ui/scrollGuard';
 import { setVolumePlumeQuality, setVolumePlumeVr } from './materials/volumePlume';

@@ -28,6 +28,7 @@ import {
   getLocaleSources,
   getLocalizedSource,
   isRtlLang,
+  isSourceSummaryEnglishFallback,
   localizeEraName,
   localizeEraSubtitle,
   localizePlaythrough,
@@ -1190,6 +1191,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
     </p>
     ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, fmtDim(text.dimension))}</p>` : ''}
     ${scaleNoteHtml ? `<p class="src-scale-note src-detail-scale-note" role="note">${scaleNoteHtml}</p>` : ''}
+    ${isSourceSummaryEnglishFallback(e.id, lang) ? `<p class="src-lang-fallback" role="note">${escapeHtml(t(lang, 'sourceEnglishOnlyNotice'))}</p>` : ''}
     <p class="src-summary">${say(lang, text.summary)}</p>
     ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}

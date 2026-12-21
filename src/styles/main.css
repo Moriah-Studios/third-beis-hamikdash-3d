@@ -3112,6 +3112,8 @@ body.deterministic .hud-restore { display: none !important; }
 .fb-thanks-mark { color: var(--hud-gold); }
 .fb-thanks-title { margin: 0; font: 500 1.24rem/1.35 var(--font-display); color: var(--hud-ivory); }
 .fb-thanks-body { margin: 0 0 8px; max-width: 34em; font: 400 1.04rem/1.45 var(--font-serif); color: var(--hud-dim); }
+.fb-contact-warn { margin: 0 0 8px; max-width: 36em; padding: 8px 12px; border: 1px solid rgba(230, 160, 92, 0.55); border-radius: 6px; background: rgba(230, 160, 92, 0.12); font: 500 0.88rem/1.4 var(--font-ui); color: #ffd9a8; }
+.src-lang-fallback { display: inline-block; margin: 4px 0 6px; padding: 2px 8px; border: 1px solid rgba(224, 190, 90, 0.35); border-radius: 999px; background: rgba(224, 190, 90, 0.08); font: 500 0.72rem/1.35 var(--font-ui); color: var(--hud-dim); }
 .fb-thanks .fb-button { flex: none; min-width: 160px; }
 .fb-modal:lang(he) .fb-thanks-title, .fb-modal:lang(yi) .fb-thanks-title { font-family: var(--font-hebrew); font-size: 1.3rem; }
 .fb-modal:lang(he) .fb-thanks-body, .fb-modal:lang(yi) .fb-thanks-body { font-family: var(--font-hebrew); font-size: 1.1rem; }

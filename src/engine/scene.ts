@@ -4994,9 +4994,6 @@ export class TempleEngine {
     this.preset = name;
     this.solarHour = hourForTimeOfDay(name);
     this.applyPreset(PRESETS[name], name);
-    if (this.interiorBakedOnce && this.interiorProbeDirty && !isFastPreset(this.qualityPreset)) {
-      this.bakeInteriorReflection();
-    }
   }
 
   /** The hour of the solar clock, `[0, 24)`, as last set. */

@@ -1030,7 +1030,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       'border-radius:999px',
       'border:1px solid var(--hud-hair,rgba(224,190,90,0.42))',
       'background:var(--hud-glass,rgba(13,11,8,0.88))',
-      'backdrop-filter:blur(10px)',
+      'backdrop-filter:var(--panel-blur-md)',
       'color:var(--hud-ivory,#f6efe0)',
       'font-size:11.5px',
       'line-height:1.3',

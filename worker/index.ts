@@ -111,6 +111,7 @@ export interface BaseIdentity {
   name: string;
   authProvider: AuthProvider;
   mustChangePassword: boolean;
+  emailVerified: boolean;
 }
 
 export interface ReviewerIdentity extends BaseIdentity {
@@ -240,6 +241,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 const AUTH_PREFIX = '/auth/';
 const AUTH_LOGIN_PATH = '/auth/login';
 const AUTH_REGISTER_PATH = '/auth/register';
+const AUTH_INVITE_ACCEPT_PATH = '/auth/invite/accept';
 const AUTH_PASSWORD_PATH = '/auth/password';
 const AUTH_GOOGLE_LOGIN_PATH = '/auth/google/login';
 const AUTH_GOOGLE_CALLBACK_PATH = '/auth/google/callback';
@@ -260,8 +262,14 @@ const DUMMY_PASSWORD_HASH = `pbkdf2_sha256$${PBKDF2_ITERATIONS}$AAAAAAAAAAAAAAAA
 const LOGIN_IP_RATE_LIMIT = { max: 30, maxDegraded: 15, windowSeconds: 900 };
 const LOGIN_PAIR_RATE_LIMIT = { max: 10, maxDegraded: 5, windowSeconds: 900 };
 const REGISTER_RATE_LIMIT = { max: 5, maxDegraded: 3, windowSeconds: 3600 };
-const ACCOUNT_LOCKOUT_MAX_ATTEMPTS = 10;
+const ACCOUNT_LOCKOUT_THRESHOLD = 5;
 const ACCOUNT_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTO_APPLICABLE_SECTIONS: ReadonlySet<ReviewSection> = new Set([
+  'messages', 'sourceCategories', 'stories', 'festivals', 'guidedTours', 'korbanos',
+  'eras', 'shittahZones', 'shittahPresets', 'playthroughs', 'shittahControls',
+]);
+type PrDispatchStatus = 'not_applicable' | 'dispatched' | 'manual_required' | 'too_large' | 'not_configured' | 'failed';
 const COMMON_WEAK_PASSWORDS: ReadonlySet<string> = new Set([
   '1234567890', '0123456789', 'password123', 'password1234', 'qwerty12345',
   'qwertyuiop', 'letmein123', 'welcome123', 'admin12345', 'changeme123',
@@ -277,6 +285,7 @@ const TRANSLATE_ME_PATH = '/translate/api/me';
 const TRANSLATE_SUGGESTIONS_PATH = '/translate/api/suggestions';
 const TRANSLATE_DECISION_RE = /^\/translate\/api\/suggestions\/(\d+)\/decision$/;
 const TRANSLATE_REVIEWERS_PATH = '/translate/api/reviewers';
+const TRANSLATE_REVIEWERS_INVITE_PATH = '/translate/api/reviewers/invite';
 const REVIEW_KEY_RE = /^[A-Za-z0-9_.:-]{1,160}$/;
 const MAX_REVIEW_BODY_BYTES = 128 * 1024;
 const MAX_REVIEW_ITEMS = 50;
@@ -376,7 +385,7 @@ export default {
   },
 };
 
-async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<string>): Promise<{ ok: true }> {
+async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<string>): Promise<{ ok: true; contactDelivered?: boolean }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
   const raw = await readBody(request);
@@ -420,7 +429,9 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
   }
 
   // Deliver optional name/email privately ONLY to the owner's private repository.
-  if (report.name || report.email) {
+  const contactRequested = Boolean(report.name || report.email);
+  let contactDelivered: boolean | undefined = contactRequested ? false : undefined;
+  if (contactRequested) {
     let publicNumber: number | undefined;
     let publicUrl = '';
     try {
@@ -451,7 +462,9 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
             labels: ['private-contact', meta.label],
           }),
         });
-        if (priv.status !== 201) {
+        if (priv.status === 201) {
+          contactDelivered = true;
+        } else {
           console.error('feedback: private contact delivery answered', priv.status, (await priv.text().catch(() => '')).slice(0, 500));
         }
       } catch (error) {
@@ -459,7 +472,7 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
       }
     }
   }
-  return { ok: true };
+  return contactRequested ? { ok: true, contactDelivered } : { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -1171,7 +1184,18 @@ interface UserRow {
   password_hash: string;
   session_version: number;
   must_change_password?: number;
+  email_verified?: number;
   created_at: string;
+}
+
+function isMissingEmailVerifiedColumnError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return /email_verified/i.test(msg) && /no such column|has no column/i.test(msg);
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function upsertGoogleUser(
@@ -1182,41 +1206,196 @@ async function upsertGoogleUser(
   const nowIso = new Date().toISOString();
   const email = user.email.toLowerCase();
   const role: 'user' | 'admin' = isAdmin ? 'admin' : 'user';
-  const existingByEmail = await db.prepare(
-    'SELECT id FROM users WHERE email = ? LIMIT 1',
-  ).bind(email).first<{ id: number }>();
+
+  // 1. Match Google identity by (provider, provider_sub) first.
+  let existingBySub: { id: number } | null = null;
+  try {
+    existingBySub = await db.prepare(
+      "SELECT id FROM users WHERE provider = 'google' AND provider_sub = ? LIMIT 1",
+    ).bind(user.sub).first<{ id: number }>();
+  } catch (error) {
+    console.error('auth: provider_sub lookup failed', error);
+    throw error;
+  }
+  if (existingBySub && Number.isSafeInteger(existingBySub.id)) {
+    try {
+      return await db.prepare(
+        `UPDATE users
+         SET email = ?,
+             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+             role = ?,
+             email_verified = 1,
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?
+         RETURNING id, role, session_version`,
+      )
+        .bind(email, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
+        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+    } catch (error) {
+      if (!isMissingEmailVerifiedColumnError(error)) throw error;
+      return await db.prepare(
+        `UPDATE users
+         SET email = ?,
+             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+             role = ?,
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?
+         RETURNING id, role, session_version`,
+      )
+        .bind(email, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
+        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+    }
+  }
+
+  // 2. Otherwise check for an existing row with the same email (e.g., an unverified password squat).
+  let existingByEmail: { id: number; provider?: string; email_verified?: number; password_hash?: string } | null = null;
+  try {
+    existingByEmail = await db.prepare(
+      'SELECT id, provider, email_verified, password_hash FROM users WHERE email = ? LIMIT 1',
+    ).bind(email).first<{ id: number; provider?: string; email_verified?: number; password_hash?: string }>();
+  } catch (error) {
+    if (!isMissingEmailVerifiedColumnError(error)) throw error;
+    existingByEmail = await db.prepare(
+      'SELECT id, provider, password_hash FROM users WHERE email = ? LIMIT 1',
+    ).bind(email).first<{ id: number; provider?: string; password_hash?: string }>();
+  }
   if (existingByEmail && Number.isSafeInteger(existingByEmail.id)) {
-    const updated = await db.prepare(
-      `UPDATE users
-       SET provider = 'google',
-           provider_sub = ?,
-           display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
-           avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
-           role = ?,
-           updated_at = ?,
-           last_login_at = ?
-       WHERE id = ?
+    const wasVerified = existingByEmail.email_verified !== undefined
+      ? Number(existingByEmail.email_verified) === 1
+      : existingByEmail.provider === 'google';
+    if (!wasVerified) {
+      // Clear any unverified registrant's password and bump session_version to revoke their cookies.
+      let updated: { id: number; role: 'user' | 'admin'; session_version: number } | null = null;
+      try {
+        updated = await db.prepare(
+          `UPDATE users
+           SET provider = 'google',
+               provider_sub = ?,
+               display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+               avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+               role = ?,
+               email_verified = 1,
+               password_hash = '',
+               password_updated_at = '',
+               must_change_password = 0,
+               session_version = session_version + 1,
+               updated_at = ?,
+               last_login_at = ?
+           WHERE id = ?
+           RETURNING id, role, session_version`,
+        )
+          .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+          .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+      } catch (error) {
+        if (!isMissingEmailVerifiedColumnError(error)) throw error;
+        updated = await db.prepare(
+          `UPDATE users
+           SET provider = 'google',
+               provider_sub = ?,
+               display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+               avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+               role = ?,
+               password_hash = '',
+               password_updated_at = '',
+               session_version = session_version + 1,
+               updated_at = ?,
+               last_login_at = ?
+           WHERE id = ?
+           RETURNING id, role, session_version`,
+        )
+          .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+          .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+      }
+      if (updated) {
+        try {
+          await db.prepare(
+            `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
+             VALUES (?, 'google_claimed_unverified_account', 'user', ?, ?, ?)`,
+          ).bind(
+            email,
+            String(existingByEmail.id),
+            JSON.stringify({ clearedPassword: Boolean(existingByEmail.password_hash) }),
+            nowIso,
+          ).run();
+        } catch (auditErr) {
+          console.error('auth: audit log failed on google claim', auditErr);
+        }
+      }
+      return updated;
+    }
+    try {
+      return await db.prepare(
+        `UPDATE users
+         SET provider = 'google',
+             provider_sub = ?,
+             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+             role = ?,
+             email_verified = 1,
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?
+         RETURNING id, role, session_version`,
+      )
+        .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+    } catch (error) {
+      if (!isMissingEmailVerifiedColumnError(error)) throw error;
+      return await db.prepare(
+        `UPDATE users
+         SET provider = 'google',
+             provider_sub = ?,
+             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+             role = ?,
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?
+         RETURNING id, role, session_version`,
+      )
+        .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+    }
+  }
+
+  // 3. New verified Google account.
+  try {
+    return await db.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, email_verified, updated_at, last_login_at)
+       VALUES ('google', ?, ?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT(provider, provider_sub) DO UPDATE SET
+         email = excluded.email,
+         display_name = excluded.display_name,
+         avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
+         role = excluded.role,
+         email_verified = 1,
+         updated_at = excluded.updated_at,
+         last_login_at = excluded.last_login_at
        RETURNING id, role, session_version`,
     )
-      .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+      .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
       .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
-    return updated ?? null;
+  } catch (error) {
+    if (!isMissingEmailVerifiedColumnError(error)) throw error;
+    return await db.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, updated_at, last_login_at)
+       VALUES ('google', ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(provider, provider_sub) DO UPDATE SET
+         email = excluded.email,
+         display_name = excluded.display_name,
+         avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
+         role = excluded.role,
+         updated_at = excluded.updated_at,
+         last_login_at = excluded.last_login_at
+       RETURNING id, role, session_version`,
+    )
+      .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
+      .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
   }
-  const row = await db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, updated_at, last_login_at)
-     VALUES ('google', ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(provider, provider_sub) DO UPDATE SET
-       email = excluded.email,
-       display_name = excluded.display_name,
-       avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
-       role = excluded.role,
-       updated_at = excluded.updated_at,
-       last_login_at = excluded.last_login_at
-     RETURNING id, role, session_version`,
-  )
-    .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
-    .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
-  return row ?? null;
 }
 
 function isMissingMustChangeColumnError(error: unknown): boolean {
@@ -1231,13 +1410,14 @@ function isYiddishCheckConstraintError(error: unknown): boolean {
 
 async function upsertPasswordUser(
   db: D1Database,
-  user: { email: string; name?: string; passwordHash: string; isAdmin: boolean; mustChangePassword?: boolean },
+  user: { email: string; name?: string; passwordHash: string; isAdmin: boolean; mustChangePassword?: boolean; emailVerified?: boolean },
 ): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number } | null> {
   const nowIso = new Date().toISOString();
   const email = user.email.trim().toLowerCase();
   const fallbackName = (user.name ?? '').trim().slice(0, 120) || email.split('@')[0]!;
   const role: 'user' | 'admin' = user.isAdmin ? 'admin' : 'user';
   const mustChange = user.mustChangePassword ? 1 : 0;
+  const emailVerified = user.emailVerified ? 1 : 0;
   const trimmedName = (user.name ?? '').trim();
   const existing = await db.prepare(
     'SELECT id, display_name FROM users WHERE email = ? LIMIT 1',
@@ -1250,17 +1430,18 @@ async function upsertPasswordUser(
              password_updated_at = ?,
              session_version = session_version + 1,
              must_change_password = ?,
+             email_verified = CASE WHEN ? = 1 THEN 1 ELSE email_verified END,
              display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
              role = ?,
              updated_at = ?
          WHERE id = ?
          RETURNING id, display_name, role, session_version, must_change_password`,
       )
-        .bind(user.passwordHash, nowIso, mustChange, trimmedName, trimmedName, role, nowIso, existing.id)
+        .bind(user.passwordHash, nowIso, mustChange, emailVerified, trimmedName, trimmedName, role, nowIso, existing.id)
         .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
     } catch (error) {
-      if (!isMissingMustChangeColumnError(error)) throw error;
-      console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback UPDATE');
+      if (!isMissingMustChangeColumnError(error) && !isMissingEmailVerifiedColumnError(error)) throw error;
+      console.warn('auth: users migration 0004/0005 column missing; using fallback UPDATE');
       const row = await db.prepare(
         `UPDATE users
          SET password_hash = ?,
@@ -1279,15 +1460,15 @@ async function upsertPasswordUser(
   }
   try {
     return await db.prepare(
-      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, must_change_password, updated_at, last_login_at)
-       VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?, ?)
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, must_change_password, email_verified, updated_at, last_login_at)
+       VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?, ?, ?)
        RETURNING id, display_name, role, session_version, must_change_password`,
     )
-      .bind(email, email, fallbackName, role, user.passwordHash, nowIso, mustChange, nowIso, nowIso)
+      .bind(email, email, fallbackName, role, user.passwordHash, nowIso, mustChange, emailVerified, nowIso, nowIso)
       .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
   } catch (error) {
-    if (!isMissingMustChangeColumnError(error)) throw error;
-    console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback INSERT');
+    if (!isMissingMustChangeColumnError(error) && !isMissingEmailVerifiedColumnError(error)) throw error;
+    console.warn('auth: users migration 0004/0005 column missing; using fallback INSERT');
     const row = await db.prepare(
       `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
        VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?)
@@ -1313,6 +1494,7 @@ async function upsertBootstrapAdminUser(
       return await db.prepare(
         `UPDATE users
          SET role = 'admin',
+             email_verified = 1,
              must_change_password = CASE WHEN password_hash = '' THEN 1 ELSE must_change_password END,
              updated_at = ?,
              last_login_at = ?
@@ -1320,8 +1502,8 @@ async function upsertBootstrapAdminUser(
          RETURNING id, display_name, role, session_version, must_change_password`,
       ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
     } catch (error) {
-      if (!isMissingMustChangeColumnError(error)) throw error;
-      console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback admin UPDATE');
+      if (!isMissingMustChangeColumnError(error) && !isMissingEmailVerifiedColumnError(error)) throw error;
+      console.warn('auth: users migration 0004/0005 column missing; using fallback admin UPDATE');
       const row = await db.prepare(
         `UPDATE users
          SET role = 'admin',
@@ -1335,15 +1517,15 @@ async function upsertBootstrapAdminUser(
   }
   try {
     return await db.prepare(
-      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, must_change_password, updated_at, last_login_at)
-       VALUES ('password', ?, ?, ?, '', 'admin', 1, 1, ?, ?)
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, must_change_password, email_verified, updated_at, last_login_at)
+       VALUES ('password', ?, ?, ?, '', 'admin', 1, 1, 1, ?, ?)
        RETURNING id, display_name, role, session_version, must_change_password`,
     )
       .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
       .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
   } catch (error) {
-    if (!isMissingMustChangeColumnError(error)) throw error;
-    console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback admin INSERT');
+    if (!isMissingMustChangeColumnError(error) && !isMissingEmailVerifiedColumnError(error)) throw error;
+    console.warn('auth: users migration 0004/0005 column missing; using fallback admin INSERT');
     const row = await db.prepare(
       `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, updated_at, last_login_at)
        VALUES ('password', ?, ?, ?, '', 'admin', 1, ?, ?)
@@ -1361,9 +1543,13 @@ async function incrementSessionVersion(db: D1Database, email: string): Promise<v
   ).bind(new Date().toISOString(), email.trim().toLowerCase()).run();
 }
 
-async function checkAccountLockout(db: D1Database, email: string): Promise<number> {
+function lockoutKey(ip: string, email: string): string {
+  return `pair:${ip.trim().toLowerCase() || 'unknown'}:${email.trim().toLowerCase()}`;
+}
+
+async function checkAccountLockout(db: D1Database, ip: string, email: string): Promise<number> {
   try {
-    const key = `email:${email.trim().toLowerCase()}`;
+    const key = lockoutKey(ip, email);
     const row = await db.prepare(
       'SELECT locked_until FROM auth_login_attempts WHERE key = ? LIMIT 1',
     ).bind(key).first<{ locked_until: string }>();
@@ -1378,40 +1564,53 @@ async function checkAccountLockout(db: D1Database, email: string): Promise<numbe
   }
 }
 
-async function recordAccountFailure(db: D1Database, email: string): Promise<void> {
+async function recordAccountFailure(db: D1Database, ip: string, email: string): Promise<void> {
   try {
-    const key = `email:${email.trim().toLowerCase()}`;
+    const key = lockoutKey(ip, email);
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
-    const row = await db.prepare(
-      'SELECT attempts, first_attempt_at FROM auth_login_attempts WHERE key = ? LIMIT 1',
-    ).bind(key).first<{ attempts: number; first_attempt_at: string }>();
-    const firstMs = row ? Date.parse(row.first_attempt_at) : 0;
-    const windowExpired = !row || !Number.isFinite(firstMs) || now - firstMs > ACCOUNT_LOCKOUT_WINDOW_MS;
-    if (windowExpired) {
-      await db.prepare(
-        `INSERT INTO auth_login_attempts (key, attempts, first_attempt_at, locked_until)
-         VALUES (?, 1, ?, '')
-         ON CONFLICT(key) DO UPDATE SET attempts = 1, first_attempt_at = excluded.first_attempt_at, locked_until = ''`,
-      ).bind(key, nowIso).run();
-      return;
-    }
-    const nextAttempts = Number(row.attempts) + 1;
-    const lockedUntil = nextAttempts >= ACCOUNT_LOCKOUT_MAX_ATTEMPTS
-      ? new Date(now + ACCOUNT_LOCKOUT_WINDOW_MS).toISOString()
-      : '';
+    const windowStartIso = new Date(now - ACCOUNT_LOCKOUT_WINDOW_MS).toISOString();
+    const lockAt = (seconds: number): string => new Date(now + seconds * 1000).toISOString();
+    // Single atomic SQL statement prevents concurrent under-counting and keys by (IP, email)
+    // so attackers cannot globally lock an admin out from legitimate IPs.
     await db.prepare(
-      'UPDATE auth_login_attempts SET attempts = ?, locked_until = ? WHERE key = ?',
-    ).bind(nextAttempts, lockedUntil, key).run();
+      `INSERT INTO auth_login_attempts (key, attempts, first_attempt_at, locked_until)
+       VALUES (?, 1, ?, '')
+       ON CONFLICT(key) DO UPDATE SET
+         attempts = CASE WHEN first_attempt_at < ? THEN 1 ELSE attempts + 1 END,
+         first_attempt_at = CASE WHEN first_attempt_at < ? THEN excluded.first_attempt_at ELSE first_attempt_at END,
+         locked_until = CASE
+           WHEN first_attempt_at < ? THEN ''
+           WHEN attempts + 1 >= ${ACCOUNT_LOCKOUT_THRESHOLD + 5} THEN ?
+           WHEN attempts + 1 = ${ACCOUNT_LOCKOUT_THRESHOLD + 4} THEN ?
+           WHEN attempts + 1 = ${ACCOUNT_LOCKOUT_THRESHOLD + 3} THEN ?
+           WHEN attempts + 1 = ${ACCOUNT_LOCKOUT_THRESHOLD + 2} THEN ?
+           WHEN attempts + 1 = ${ACCOUNT_LOCKOUT_THRESHOLD + 1} THEN ?
+           WHEN attempts + 1 = ${ACCOUNT_LOCKOUT_THRESHOLD} THEN ?
+           ELSE ''
+         END`,
+    ).bind(
+      key,
+      nowIso,
+      windowStartIso,
+      windowStartIso,
+      windowStartIso,
+      lockAt(900),
+      lockAt(600),
+      lockAt(300),
+      lockAt(120),
+      lockAt(60),
+      lockAt(30),
+    ).run();
   } catch (error) {
     console.error('auth: lockout record failed', error);
   }
 }
 
-async function clearAccountLockout(db: D1Database, email: string): Promise<void> {
+async function clearAccountLockout(db: D1Database, ip: string, email: string): Promise<void> {
   try {
     await db.prepare('DELETE FROM auth_login_attempts WHERE key = ?')
-      .bind(`email:${email.trim().toLowerCase()}`).run();
+      .bind(lockoutKey(ip, email)).run();
   } catch (error) {
     console.error('auth: lockout clear failed', error);
   }
@@ -1490,27 +1689,46 @@ export async function resolveRequestIdentity(
     const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
     const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
     let mustChangePassword = false;
+    let emailVerified = authProvider === 'google_oidc';
     if (env.DB) {
+      let row: { session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
       try {
-        const row = await env.DB.prepare('SELECT session_version, must_change_password FROM users WHERE email = ? LIMIT 1')
-          .bind(email)
-          .first<{ session_version: number; must_change_password?: number }>();
-        if (row && (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version))) {
-          return null;
-        }
-        mustChangePassword = Boolean(row && Number(row.must_change_password) === 1);
+        row = await env.DB.prepare(
+          'SELECT session_version, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
+        ).bind(email).first<{ session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
       } catch (error) {
-        console.error('auth: session_version lookup failed', error);
+        if (isMissingEmailVerifiedColumnError(error) || isMissingMustChangeColumnError(error)) {
+          try {
+            row = await env.DB.prepare(
+              'SELECT session_version, provider, role FROM users WHERE email = ? LIMIT 1',
+            ).bind(email).first<{ session_version: number; provider?: string; role?: string }>();
+          } catch (fallbackErr) {
+            console.error('auth: session_version fallback lookup failed', fallbackErr);
+            throw new Rejected(503, 'auth_lookup_failed');
+          }
+        } else {
+          console.error('auth: session_version lookup failed', error);
+          throw new Rejected(503, 'auth_lookup_failed');
+        }
       }
+      // Fail closed: deleted users cannot keep using an old cookie.
+      if (!row) return null;
+      if (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version)) {
+        return null;
+      }
+      mustChangePassword = Number(row.must_change_password ?? 0) === 1;
+      emailVerified = row.email_verified !== undefined
+        ? Number(row.email_verified) === 1
+        : (row.provider === 'google' || row.role === 'admin');
     }
-    return { sub, email, name, authProvider, mustChangePassword };
+    return { sub, email, name, authProvider, mustChangePassword, emailVerified };
   }
 
   const devEmail = env.REVIEW_DEV_EMAIL?.trim().toLowerCase();
   if (devEmail && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
     const devAdminRaw = (env.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
     const isAdmin = devAdminRaw === '1' || devAdminRaw === 'true';
-    return { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', authProvider: 'local_dev', mustChangePassword: false };
+    return { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', authProvider: 'local_dev', mustChangePassword: false, emailVerified: true };
   }
 
   throw new Rejected(503, 'auth_not_configured');
@@ -1521,8 +1739,10 @@ export async function authenticateReviewer(request: Request, env: Env, url: URL)
   if (!identity) return null;
   const isLocalDev = identity.authProvider === 'local_dev';
   const devAdminRaw = (env.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
-  const isAdmin = isLocalDev ? (devAdminRaw === '1' || devAdminRaw === 'true') : isAdminEmail(identity.email, env);
-  const allowedLangs = await resolveAllowedLangs(identity.email, isAdmin, env, isLocalDev);
+  const isAdmin = isLocalDev ? (devAdminRaw === '1' || devAdminRaw === 'true') : (identity.emailVerified && isAdminEmail(identity.email, env));
+  const allowedLangs = (isLocalDev || identity.emailVerified)
+    ? await resolveAllowedLangs(identity.email, isAdmin, env, isLocalDev)
+    : [];
   return { ...identity, isAdmin, allowedLangs };
 }
 
@@ -1860,9 +2080,13 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       const forceSubmit = document.getElementById('force-pw-submit');
       let pendingCurrentPassword = '';
       let mode = 'login';
+      const urlParams = new URLSearchParams(window.location.search);
+      const inviteToken = (urlParams.get('invite') || '').trim();
+      const inviteEmail = (urlParams.get('email') || '').trim();
       const messages = {
         invalid_credentials: 'Incorrect email or password.',
         account_unavailable: 'Unable to create an account with this email. If you already have an account, please sign in.',
+        invalid_invite: 'This invite link is invalid, expired, or has already been used.',
         password_too_short: 'Password must be at least ${MIN_PASSWORD_LEN} characters.',
         password_too_long: 'Password must be ${MAX_PASSWORD_LEN} characters or fewer.',
         password_too_weak: 'Please choose a stronger password that is not common or based on your email.',
@@ -1944,6 +2168,11 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       };
       modeLogin.addEventListener('click', () => setMode('login'));
       modeRegister.addEventListener('click', () => setMode('register'));
+      if (inviteToken) {
+        if (inviteEmail) emailInput.value = inviteEmail;
+        setMode('register');
+        submitBtn.textContent = 'Accept invite & create account';
+      }
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         setErr('');
@@ -1959,7 +2188,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         try {
           const endpoint = mode === 'register' ? '${AUTH_REGISTER_PATH}' : '${AUTH_LOGIN_PATH}';
           const payload = mode === 'register'
-            ? { email, password, name: nameInput.value.trim() }
+            ? { email, password, name: nameInput.value.trim(), ...(inviteToken ? { inviteToken } : {}) }
             : { email, password };
           const resp = await fetch(endpoint, {
             method: 'POST',
@@ -2311,27 +2540,46 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
       }
       const displayName = oneLine(input.name, LIMITS.name) || email.split('@')[0]!;
-      const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-        .bind(email).first<{ id: number }>();
-      if (existing) {
-        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
-        return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
-      }
+      const inviteToken = typeof input.inviteToken === 'string' ? input.inviteToken.trim() : '';
+      let created: { id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null = null;
+      let emailVerified = false;
       const passwordHash = await hashPassword(input.password);
       const nowIso = new Date().toISOString();
-      let created: { id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null = null;
-      try {
-        created = await env.DB.prepare(
-          `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
-           VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, ?, ?)
-           RETURNING id, display_name, role, session_version`,
-        )
-          .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso)
-          .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        if (/UNIQUE/i.test(msg)) return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
-        throw error;
+
+      if (inviteToken) {
+        const redeemed = await redeemReviewerInvite(env.DB, inviteToken, email, passwordHash, displayName, isAdminEmail(email, env));
+        created = redeemed;
+        emailVerified = true;
+      } else {
+        const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
+          .bind(email).first<{ id: number }>();
+        if (existing) {
+          await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+          return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
+        }
+        try {
+          created = await env.DB.prepare(
+            `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, email_verified, updated_at, last_login_at)
+             VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, 0, ?, ?)
+             RETURNING id, display_name, role, session_version`,
+          )
+            .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso)
+            .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+        } catch (error) {
+          if (isMissingEmailVerifiedColumnError(error)) {
+            created = await env.DB.prepare(
+              `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
+               VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, ?, ?)
+               RETURNING id, display_name, role, session_version`,
+            )
+              .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso)
+              .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+          } else {
+            const msg = error instanceof Error ? error.message : String(error);
+            if (/UNIQUE/i.test(msg)) return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
+            throw error;
+          }
+        }
       }
       if (!created) return json({ ok: false, error: 'server_error' }, 500, secHeaders);
 
@@ -2345,12 +2593,84 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         ok: true,
         user: { id: created.id, email, name: created.display_name, role: created.role },
         authProvider: 'password',
+        emailVerified,
       }, 201, secHeaders);
       resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
       return resp;
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
       console.error('auth: register failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_INVITE_ACCEPT_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    const sessionSecret = getSessionSecret(env);
+    if (!env.DB || !sessionSecret) return json({ ok: false, error: 'auth_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+
+    try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('register', ip, REGISTER_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+      const token = typeof input.token === 'string' ? input.token.trim() : '';
+      if (!token) return json({ ok: false, error: 'invalid_invite' }, 400, secHeaders);
+      const requestedEmail = typeof input.email === 'string' ? oneLine(input.email, LIMITS.email + 1).toLowerCase() : '';
+      if (requestedEmail && (requestedEmail.length > LIMITS.email || !EMAIL_RE.test(requestedEmail))) {
+        return json({ ok: false, error: 'invalid_email' }, 400, secHeaders);
+      }
+      if (typeof input.password !== 'string') {
+        return json({ ok: false, error: 'password_too_short' }, 400, secHeaders);
+      }
+      const inviteHash = await sha256Hex(token);
+      const inviteRow = await env.DB.prepare(
+        "SELECT id, email, expires_at FROM reviewer_invites WHERE token_hash = ? AND used_at = '' LIMIT 1",
+      ).bind(inviteHash).first<{ id: number; email: string; expires_at: string }>();
+      if (!inviteRow || Date.parse(inviteRow.expires_at) <= Date.now()) {
+        return json({ ok: false, error: 'invalid_invite' }, 400, secHeaders);
+      }
+      const targetEmail = inviteRow.email.trim().toLowerCase();
+      if (requestedEmail && requestedEmail !== targetEmail) {
+        return json({ ok: false, error: 'invalid_invite' }, 400, secHeaders);
+      }
+      const pwError = validateNewPassword(input.password, targetEmail);
+      if (pwError) return json({ ok: false, error: pwError }, 400, secHeaders);
+      const displayName = oneLine(input.name, LIMITS.name) || targetEmail.split('@')[0]!;
+      const passwordHash = await hashPassword(input.password);
+      const redeemed = await redeemReviewerInvite(env.DB, token, targetEmail, passwordHash, displayName, isAdminEmail(targetEmail, env));
+      const nowSec = Math.floor(Date.now() / 1000);
+      const sessionValue = await signCookiePayload(
+        { v: 1, sub: targetEmail, email: targetEmail, name: redeemed.display_name, authProvider: 'password', sv: Number(redeemed.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        sessionSecret,
+      );
+      const names = cookieNames(url);
+      const resp = json({
+        ok: true,
+        user: { id: redeemed.id, email: targetEmail, name: redeemed.display_name, role: redeemed.role },
+        authProvider: 'password',
+        emailVerified: true,
+      }, 200, secHeaders);
+      resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
+      return resp;
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: invite accept failed', error);
       return json({ ok: false, error: 'server_error' }, 500, secHeaders);
     }
   }
@@ -2386,12 +2706,12 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (!email || email.length > LIMITS.email || !EMAIL_RE.test(email) || !password || password.length > MAX_PASSWORD_LEN) {
         return json({ ok: false, error: 'invalid_credentials' }, 400, secHeaders);
       }
-      if (!(await withinNamedRateLimit('login_pair', `${ip}:${email}`, LOGIN_PAIR_RATE_LIMIT))) {
-        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
-      }
-      const retryAfterSec = await checkAccountLockout(env.DB, email);
+      const retryAfterSec = await checkAccountLockout(env.DB, ip, email);
       if (retryAfterSec > 0) {
         return json({ ok: false, error: 'rate_limited' }, 429, { ...secHeaders, 'Retry-After': String(retryAfterSec) });
+      }
+      if (!(await withinNamedRateLimit('login_pair', `${ip}:${email}`, LOGIN_PAIR_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
       }
 
       let dbUser: UserRow | null;
@@ -2451,11 +2771,11 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       }
 
       if (!authenticated) {
-        await recordAccountFailure(env.DB, email);
+        await recordAccountFailure(env.DB, ip, email);
         return json({ ok: false, error: 'invalid_credentials' }, 401, secHeaders);
       }
 
-      await clearAccountLockout(env.DB, email);
+      await clearAccountLockout(env.DB, ip, email);
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
         { v: 1, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
@@ -2547,7 +2867,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         isAdmin,
         mustChangePassword: false,
       });
-      await clearAccountLockout(env.DB, identity.email);
+      await clearAccountLockout(env.DB, ip, identity.email);
       const resp = json({ ok: true, mustChangePassword: false }, 200, secHeaders);
       if (sessionSecret && saved) {
         const nowSec = Math.floor(Date.now() / 1000);
@@ -2660,10 +2980,14 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
           : { sub: identity.sub, email: identity.email, name: identity.name },
         authProvider: identity.authProvider,
         mustChangePassword: identity.mustChangePassword,
+        emailVerified: identity.emailVerified,
         authConfigured,
         providers,
       }, 200, secHeaders);
-    } catch {
+    } catch (error) {
+      if (error instanceof Rejected && error.status === 503 && error.code === 'auth_lookup_failed') {
+        return json({ ok: false, error: error.code }, 503, secHeaders);
+      }
       return json({ ok: true, signedIn: false, user: null, authConfigured: false, providers }, 200, secHeaders);
     }
   }
@@ -2721,6 +3045,10 @@ async function handleTranslatePage(request: Request, env: Env, url: URL): Promis
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self'; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  );
   return new Response(request.method === 'HEAD' ? null : assetResp.body, {
     status: assetResp.status,
     statusText: assetResp.statusText,
@@ -2794,6 +3122,7 @@ async function handleTranslateApi(request: Request, env: Env, url: URL): Promise
         },
         authProvider: reviewer.authProvider,
         mustChangePassword: reviewer.mustChangePassword,
+        emailVerified: reviewer.emailVerified,
         dbConfigured,
         canManageReviewers: dbConfigured,
         autoPrConfigured,
@@ -2827,6 +3156,16 @@ async function handleTranslateApi(request: Request, env: Env, url: URL): Promise
         return json({ ok: false, error: 'invalid_issue_id' }, 400, headers);
       }
       return json(await handlePostDecision(request, batchId, reviewer, db, env), 200, headers);
+    }
+
+    if (url.pathname === TRANSLATE_REVIEWERS_INVITE_PATH) {
+      if (request.method !== 'POST') {
+        return json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'POST, OPTIONS' });
+      }
+      if (!reviewer.isAdmin) {
+        return json({ ok: false, error: 'admin_required' }, 403, headers);
+      }
+      return json(await handleCreateReviewerInvite(request, reviewer, db, url), 201, headers);
     }
 
     if (url.pathname === TRANSLATE_REVIEWERS_PATH) {
@@ -3168,11 +3507,12 @@ async function handlePostDecision(
   if (!db) throw new Rejected(503, 'db_not_configured');
 
   const batchRow = await db.prepare(
-    'SELECT id, lang, summary FROM translation_batches WHERE id = ? LIMIT 1',
+    'SELECT id, lang, summary, approval_status FROM translation_batches WHERE id = ? LIMIT 1',
   )
     .bind(batchId)
-    .first<{ id: number; lang: string; summary: string }>();
+    .first<{ id: number; lang: string; summary: string; approval_status: ApprovalStatus }>();
   if (!batchRow || !isReviewLang(batchRow.lang)) throw new Rejected(404, 'not_found');
+  if (batchRow.approval_status !== 'pending') throw new Rejected(409, 'already_decided');
 
   const itemsRes = await db.prepare(
     `SELECT batch_id, position, section, item_key, current_text, suggested_text, english_text, note, item_status
@@ -3233,12 +3573,16 @@ async function handlePostDecision(
     itemDecisions,
   };
 
+  // Atomically claim the pending batch before updating items or dispatching workflows.
+  const claimed = await db.prepare(
+    `UPDATE translation_batches
+     SET approval_status = ?, state = ?, decided_by = ?, decided_at = ?, decision_comment = ?, pr_dispatched = 0, updated_at = ?
+     WHERE id = ? AND approval_status = 'pending'
+     RETURNING id`,
+  ).bind(approvalStatus, nextState, decidedBy, decidedAt, comment, decidedAt, batchId).first<{ id: number }>();
+  if (!claimed) throw new Rejected(409, 'already_decided');
+
   const statements: D1PreparedStatement[] = [
-    db.prepare(
-      `UPDATE translation_batches
-       SET approval_status = ?, state = ?, decided_by = ?, decided_at = ?, decision_comment = ?, updated_at = ?
-       WHERE id = ?`,
-    ).bind(approvalStatus, nextState, decidedBy, decidedAt, comment, decidedAt, batchId),
     ...items.map((item) => {
       const idKey = `${item.section}:${item.key}`;
       return db.prepare(
@@ -3264,52 +3608,153 @@ async function handlePostDecision(
   await db.batch(statements);
 
   let prDispatched = false;
+  let prDispatchStatus: PrDispatchStatus = 'not_applicable';
   const prToken = env.REVIEW_PR_TOKEN?.trim();
-  if ((approvalStatus === 'approved' || approvalStatus === 'partial') && prToken) {
-    try {
-      const payloadB64 = utf8ToBase64(JSON.stringify({
-        batchId,
-        lang: batchRow.lang,
-        summary: batchRow.summary,
-        decidedBy,
-        items: approvedItems,
-      }));
-      if (payloadB64.length <= MAX_WORKFLOW_B64_CHARS) {
-        const dispatchResp = await fetch(
-          `https://api.github.com/repos/${resolvePublicRepo(env)}/actions/workflows/apply-translations.yml/dispatches`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${prToken}`,
-              Accept: 'application/vnd.github+json',
-              'User-Agent': 'third-beis-hamikdash-review-worker',
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              ref: 'main',
-              inputs: {
-                batch_id: String(batchId),
-                lang: batchRow.lang,
-                approved_json_b64: payloadB64,
-              },
-            }),
-          },
-        );
-        if (dispatchResp.ok || dispatchResp.status === 204) {
-          prDispatched = true;
-          await db.prepare(
-            'UPDATE translation_batches SET pr_dispatched = 1, updated_at = ? WHERE id = ?',
-          ).bind(new Date().toISOString(), batchId).run();
+  const hasAutoApplicable = batchRow.lang !== 'en'
+    && batchRow.lang !== 'he'
+    && approvedItems.some((item) => AUTO_APPLICABLE_SECTIONS.has(item.section));
+  if (approvalStatus === 'approved' || approvalStatus === 'partial') {
+    if (!hasAutoApplicable) {
+      prDispatchStatus = 'manual_required';
+    } else if (!prToken) {
+      prDispatchStatus = 'not_configured';
+    } else {
+      try {
+        const payloadB64 = utf8ToBase64(JSON.stringify({
+          batchId,
+          lang: batchRow.lang,
+          summary: batchRow.summary,
+          decidedBy,
+          items: approvedItems,
+        }));
+        if (payloadB64.length > MAX_WORKFLOW_B64_CHARS) {
+          console.warn('translate: approved batch payload exceeds workflow dispatch limit', {
+            batchId,
+            lang: batchRow.lang,
+            length: payloadB64.length,
+            limit: MAX_WORKFLOW_B64_CHARS,
+          });
+          prDispatchStatus = 'too_large';
         } else {
-          console.error('translate: workflow dispatch answered', dispatchResp.status, (await dispatchResp.text().catch(() => '')).slice(0, 500));
+          const dispatchResp = await fetch(
+            `https://api.github.com/repos/${resolvePublicRepo(env)}/actions/workflows/apply-translations.yml/dispatches`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${prToken}`,
+                Accept: 'application/vnd.github+json',
+                'User-Agent': 'third-beis-hamikdash-review-worker',
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                ref: 'main',
+                inputs: {
+                  batch_id: String(batchId),
+                  lang: batchRow.lang,
+                  approved_json_b64: payloadB64,
+                },
+              }),
+            },
+          );
+          if (dispatchResp.ok || dispatchResp.status === 204) {
+            prDispatched = true;
+            prDispatchStatus = 'dispatched';
+            await db.prepare(
+              'UPDATE translation_batches SET pr_dispatched = 1, updated_at = ? WHERE id = ?',
+            ).bind(new Date().toISOString(), batchId).run();
+          } else {
+            prDispatchStatus = 'failed';
+            console.error('translate: workflow dispatch answered', dispatchResp.status, (await dispatchResp.text().catch(() => '')).slice(0, 500));
+          }
         }
+      } catch (error) {
+        prDispatchStatus = 'failed';
+        console.error('translate: workflow dispatch failed', error);
       }
-    } catch (error) {
-      console.error('translate: workflow dispatch failed', error);
     }
   }
 
-  return { ok: true, id: batchId, approvalStatus, decision, prDispatched };
+  return { ok: true, id: batchId, approvalStatus, decision, prDispatched, prDispatchStatus };
+}
+
+async function redeemReviewerInvite(
+  db: D1Database,
+  rawToken: string,
+  expectedEmail: string,
+  passwordHash: string,
+  displayName: string,
+  isAdmin: boolean,
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }> {
+  const tokenHash = await sha256Hex(rawToken);
+  const nowIso = new Date().toISOString();
+  const invite = await db.prepare(
+    "SELECT id, email, expires_at FROM reviewer_invites WHERE token_hash = ? AND used_at = '' LIMIT 1",
+  ).bind(tokenHash).first<{ id: number; email: string; expires_at: string }>();
+  if (!invite) throw new Rejected(400, 'invalid_invite');
+  if (Date.parse(invite.expires_at) <= Date.now()) throw new Rejected(400, 'invalid_invite');
+  const inviteEmail = invite.email.trim().toLowerCase();
+  if (expectedEmail.trim().toLowerCase() !== inviteEmail) throw new Rejected(400, 'invalid_invite');
+
+  const consumed = await db.prepare(
+    "UPDATE reviewer_invites SET used_at = ? WHERE id = ? AND used_at = '' RETURNING id",
+  ).bind(nowIso, invite.id).first<{ id: number }>();
+  if (!consumed) throw new Rejected(409, 'invalid_invite');
+
+  const saved = await upsertPasswordUser(db, {
+    email: inviteEmail,
+    name: displayName,
+    passwordHash,
+    isAdmin,
+    mustChangePassword: false,
+    emailVerified: true,
+  });
+  if (!saved) throw new Rejected(500, 'server_error');
+
+  await db.prepare(
+    `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
+     VALUES (?, 'reviewer_invite_accepted', 'reviewer', ?, ?, ?)`,
+  ).bind(inviteEmail, inviteEmail, JSON.stringify({ inviteId: invite.id }), nowIso).run();
+  return saved;
+}
+
+async function handleCreateReviewerInvite(
+  request: Request,
+  reviewer: ReviewerIdentity,
+  db: D1Database | undefined,
+  url: URL,
+): Promise<{ ok: true; email: string; inviteUrl: string; expiresAt: string }> {
+  const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
+  const raw = await readBody(request, MAX_BODY_BYTES);
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new Rejected(400, 'invalid_json');
+  }
+  if (!isRecord(input) || typeof input.email !== 'string') throw new Rejected(400, 'invalid_email');
+  const email = input.email.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > LIMITS.email) throw new Rejected(400, 'invalid_email');
+  if (!db) throw new Rejected(503, 'db_not_configured');
+
+  const token = randomBase64Url(32);
+  const tokenHash = await sha256Hex(token);
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const expiresAt = new Date(now + INVITE_TTL_MS).toISOString();
+
+  await db.batch([
+    db.prepare(
+      'INSERT INTO reviewer_invites (email, token_hash, created_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+    ).bind(email, tokenHash, reviewer.email.toLowerCase(), expiresAt, nowIso),
+    db.prepare(
+      `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
+       VALUES (?, 'reviewer_invite_created', 'reviewer', ?, ?, ?)`,
+    ).bind(reviewer.email.toLowerCase(), email, JSON.stringify({ expiresAt }), nowIso),
+  ]);
+
+  const inviteUrl = `${url.origin}${TRANSLATE_PATH}?invite=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
+  return { ok: true, email, inviteUrl, expiresAt };
 }
 
 async function handlePutReviewer(
@@ -3354,6 +3799,7 @@ async function handlePutReviewer(
       passwordHash,
       isAdmin: isAdminEmail(email, env),
       mustChangePassword: true,
+      emailVerified: true,
     });
     passwordSet = true;
   }

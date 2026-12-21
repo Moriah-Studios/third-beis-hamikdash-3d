@@ -57,3 +57,4 @@ jobs:
       - name: Validate blueprint
         run: |
           node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"
+      - run: npm run build

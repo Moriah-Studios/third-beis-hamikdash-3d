@@ -349,6 +349,7 @@ export const LOCALE_YI: LocalePack = {
     lensStationsJourney: 'רייזע פונעם משכן און ארון',
     lensStationsJourneyHint: 'דורכגיין די ניין היסטאָרישע אָפּשטעלן פון סיני דורך שילה ביז ירושלים',
     close: 'פאַרמאַכן',
+    sourceEnglishOnlyNotice: 'קיצור געוויזן אויף ענגליש',
     back: 'צוריק',
     selected: 'אויסגעקליבן',
     avodahTitle: 'סדר העבודה',

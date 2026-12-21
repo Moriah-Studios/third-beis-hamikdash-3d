@@ -61,11 +61,12 @@ const NON_REVERENT_RU_RE = new RegExp(
 
 const placeholders = (text) => (text.match(/\{\d+\}/g) ?? []).slice().sort();
 
-function validateItem(lang, item) {
+function validateItem(lang, item, repoEnglishText = '', liveText = '') {
   const errors = [];
   const suggested = String(item.suggestedText ?? '').replace(/\r\n?/g, '\n').trim();
   const current = String(item.currentText ?? '').replace(/\r\n?/g, '\n').trim();
-  const ref = String(item.englishText ?? '').replace(/\r\n?/g, '\n').trim() || current;
+  // Never trust client-supplied englishText alone: prefer repo-sourced English, then live file text.
+  const ref = String(repoEnglishText || liveText || item.englishText || current).replace(/\r\n?/g, '\n').trim();
   if (!suggested) errors.push('empty');
   if (suggested.length > 4000) errors.push('too_long');
   if (suggested && suggested === current) errors.push('unchanged');
@@ -93,6 +94,49 @@ function validateItem(lang, item) {
 
 const escapeRe = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const quoteSingle = (str) => `'${str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
+
+function unescapeJsString(raw) {
+  return raw.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)/g, (_, esc) => {
+    if (esc === 'n') return '\n';
+    if (esc === 'r') return '\r';
+    if (esc === 't') return '\t';
+    if (esc === '\\') return '\\';
+    if (esc === "'") return "'";
+    if (esc === '"') return '"';
+    if (esc.startsWith('u{')) return String.fromCodePoint(Number.parseInt(esc.slice(2, -1), 16));
+    if (esc.startsWith('u') && esc.length === 5) return String.fromCharCode(Number.parseInt(esc.slice(1), 16));
+    if (esc.startsWith('x') && esc.length === 3) return String.fromCharCode(Number.parseInt(esc.slice(1), 16));
+    return esc;
+  });
+}
+
+function normalizeText(value) {
+  return String(value ?? '').replace(/\r\n?/g, '\n').trim();
+}
+
+/** Load canonical English reference strings directly from repository source files (zero-dependency). */
+function loadRepoEnglishLookup() {
+  const map = new Map();
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/data/i18n.ts'), 'utf8');
+  // Pair entries like `key: ['English text', 'טקסט עברי']`
+  const pairRe = /(?:^|[\s,{])([A-Za-z_][A-Za-z0-9_]*)\s*:\s*\[\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")\s*,\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/g;
+  let m;
+  while ((m = pairRe.exec(i18nSrc)) !== null) {
+    const key = m[1];
+    const enVal = unescapeJsString(m[2] ?? m[3] ?? '');
+    if (!map.has(`messages:${key}`)) map.set(`messages:${key}`, enVal);
+    if (!map.has(`sourceCategories:${key}`)) map.set(`sourceCategories:${key}`, enVal);
+  }
+  const catBlock = findObjectBlock(i18nSrc, 'SOURCE_CATEGORY_LABELS');
+  if (catBlock) {
+    const body = i18nSrc.slice(catBlock.start, catBlock.end + 1);
+    const catRe = /([A-Za-z_][A-Za-z0-9_]*)\s*:\s*\[\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/g;
+    while ((m = catRe.exec(body)) !== null) {
+      map.set(`sourceCategories:${m[1]}`, unescapeJsString(m[2] ?? m[3] ?? ''));
+    }
+  }
+  return map;
+}
 
 /** Find matching closing brace index for `{` at `openIdx`, skipping string literals and comments. */
 function findMatchingDelim(src, openIdx, openCh, closeCh) {
@@ -151,19 +195,31 @@ function findArrayBlock(src, propName, fromIdx = 0) {
   return { start: bracketIdx, end: endIdx };
 }
 
-function replaceStringProperty(src, block, propKey, newValue) {
+function readStringProperty(src, block, propKey) {
   const body = src.slice(block.start, block.end + 1);
   const keyPat = `(?:${escapeRe(propKey)}|'${escapeRe(propKey)}'|\"${escapeRe(propKey)}\")`;
   const propRe = new RegExp(`(^|\\n)([ \\t]*${keyPat}\\s*:\\s*)(?:'((?:\\\\.|[^'\\\\])*)'|"((?:\\\\.|[^"\\\\])*)")`);
   const match = propRe.exec(body);
-  if (!match) return { updated: false, src };
+  if (!match) return null;
   const absStart = block.start + match.index + match[1].length + match[2].length;
-  const rawValLen = (match[3] ?? match[4] ?? '').length + 2;
-  const nextSrc = src.slice(0, absStart) + quoteSingle(newValue) + src.slice(absStart + rawValLen);
-  return { updated: true, src: nextSrc };
+  const rawInner = match[3] ?? match[4] ?? '';
+  const rawValLen = rawInner.length + 2;
+  return { absStart, rawValLen, value: unescapeJsString(rawInner) };
 }
 
-function replaceArrayElement(src, arrayBlock, index, newValue) {
+function replaceStringProperty(src, block, propKey, newValue, expectedCurrentText = '') {
+  const found = readStringProperty(src, block, propKey);
+  if (!found) return { updated: false, conflict: false, liveValue: '', src };
+  const expectedNorm = normalizeText(expectedCurrentText);
+  const liveNorm = normalizeText(found.value);
+  if (expectedNorm && liveNorm !== expectedNorm) {
+    return { updated: false, conflict: true, liveValue: found.value, src };
+  }
+  const nextSrc = src.slice(0, found.absStart) + quoteSingle(newValue) + src.slice(found.absStart + found.rawValLen);
+  return { updated: true, conflict: false, liveValue: found.value, src: nextSrc };
+}
+
+function replaceArrayElement(src, arrayBlock, index, newValue, expectedCurrentText = '') {
   const body = src.slice(arrayBlock.start + 1, arrayBlock.end);
   const items = [];
   let quote = null;
@@ -173,7 +229,8 @@ function replaceArrayElement(src, arrayBlock, index, newValue) {
     if (quote) {
       if (ch === '\\') { i++; continue; }
       if (ch === quote) {
-        items.push({ start: arrayBlock.start + 1 + itemStart, end: arrayBlock.start + 1 + i + 1 });
+        const rawInner = body.slice(itemStart + 1, i);
+        items.push({ start: arrayBlock.start + 1 + itemStart, end: arrayBlock.start + 1 + i + 1, value: unescapeJsString(rawInner) });
         quote = null;
         itemStart = -1;
       }
@@ -184,10 +241,15 @@ function replaceArrayElement(src, arrayBlock, index, newValue) {
       itemStart = i;
     }
   }
-  if (index < 0 || index >= items.length) return { updated: false, src };
+  if (index < 0 || index >= items.length) return { updated: false, conflict: false, liveValue: '', src };
   const target = items[index];
+  const expectedNorm = normalizeText(expectedCurrentText);
+  const liveNorm = normalizeText(target.value);
+  if (expectedNorm && liveNorm !== expectedNorm) {
+    return { updated: false, conflict: true, liveValue: target.value, src };
+  }
   const nextSrc = src.slice(0, target.start) + quoteSingle(newValue) + src.slice(target.end);
-  return { updated: true, src: nextSrc };
+  return { updated: true, conflict: false, liveValue: target.value, src: nextSrc };
 }
 
 function parseShittahOptionIndices() {
@@ -221,37 +283,47 @@ function manualTargetFor(lang, section) {
   return 'src/data/';
 }
 
-function applyToLocaleFile(src, item, optionIndices) {
-  const { section, key, suggestedText } = item;
+function applyToLocaleFile(src, item, optionIndices, validateFn = null) {
+  const { section, key, suggestedText, currentText } = item;
   const exportIdx = src.indexOf('export const LOCALE_');
   const baseIdx = exportIdx === -1 ? 0 : exportIdx;
+  const applyProp = (block, propKey) => {
+    const found = readStringProperty(src, block, propKey);
+    if (!found) return { updated: false, conflict: false, liveValue: '', errors: [], src };
+    if (validateFn) {
+      const errors = validateFn(found.value);
+      if (errors.length > 0) return { updated: false, conflict: false, liveValue: found.value, errors, src };
+    }
+    const res = replaceStringProperty(src, block, propKey, suggestedText, currentText);
+    return { ...res, errors: [] };
+  };
 
   if (['messages', 'sourceCategories', 'stories', 'festivals', 'guidedTours', 'korbanos'].includes(section)) {
     const block = findObjectBlock(src, section, baseIdx);
-    if (!block) return { updated: false, src };
-    return replaceStringProperty(src, block, key, suggestedText);
+    if (!block) return { updated: false, conflict: false, liveValue: '', errors: [], src };
+    return applyProp(block, key);
   }
 
   if (section === 'eras' || section === 'shittahZones' || section === 'shittahPresets' || section === 'playthroughs') {
     const dot = key.lastIndexOf('.');
-    if (dot === -1) return { updated: false, src };
+    if (dot === -1) return { updated: false, conflict: false, liveValue: '', errors: [], src };
     const id = key.slice(0, dot);
     const field = key.slice(dot + 1);
     const secBlock = findObjectBlock(src, section, baseIdx);
-    if (!secBlock) return { updated: false, src };
+    if (!secBlock) return { updated: false, conflict: false, liveValue: '', errors: [], src };
     const itemBlock = findObjectBlock(src, id, secBlock.start + 1);
-    if (!itemBlock || itemBlock.end > secBlock.end) return { updated: false, src };
-    return replaceStringProperty(src, itemBlock, field, suggestedText);
+    if (!itemBlock || itemBlock.end > secBlock.end) return { updated: false, conflict: false, liveValue: '', errors: [], src };
+    return applyProp(itemBlock, field);
   }
 
   if (section === 'shittahControls') {
     const secBlock = findObjectBlock(src, 'shittahControls', baseIdx);
-    if (!secBlock) return { updated: false, src };
+    if (!secBlock) return { updated: false, conflict: false, liveValue: '', errors: [], src };
     if (key.endsWith('.title')) {
       const controlKey = key.slice(0, -'.title'.length);
       const ctrlBlock = findObjectBlock(src, controlKey, secBlock.start + 1);
-      if (!ctrlBlock || ctrlBlock.end > secBlock.end) return { updated: false, src };
-      return replaceStringProperty(src, ctrlBlock, 'title', suggestedText);
+      if (!ctrlBlock || ctrlBlock.end > secBlock.end) return { updated: false, conflict: false, liveValue: '', errors: [], src };
+      return applyProp(ctrlBlock, 'title');
     }
     const optMarker = '.option.';
     const idx = key.indexOf(optMarker);
@@ -259,21 +331,28 @@ function applyToLocaleFile(src, item, optionIndices) {
       const controlKey = key.slice(0, idx);
       const valueKey = key.slice(idx + optMarker.length);
       const ctrlBlock = findObjectBlock(src, controlKey, secBlock.start + 1);
-      if (!ctrlBlock || ctrlBlock.end > secBlock.end) return { updated: false, src };
+      if (!ctrlBlock || ctrlBlock.end > secBlock.end) return { updated: false, conflict: false, liveValue: '', errors: [], src };
       const objOpts = findObjectBlock(src, 'options', ctrlBlock.start + 1);
       if (objOpts && objOpts.end <= ctrlBlock.end) {
-        return replaceStringProperty(src, objOpts, valueKey, suggestedText);
+        return applyProp(objOpts, valueKey);
       }
       const arrOpts = findArrayBlock(src, 'options', ctrlBlock.start + 1);
       if (arrOpts && arrOpts.end <= ctrlBlock.end) {
         const vals = optionIndices.get(controlKey) ?? [];
         const optIdx = vals.indexOf(valueKey);
-        if (optIdx !== -1) return replaceArrayElement(src, arrOpts, optIdx, suggestedText);
+        if (optIdx !== -1) {
+          const probe = replaceArrayElement(src, arrOpts, optIdx, suggestedText, currentText);
+          if (validateFn && probe.liveValue) {
+            const errors = validateFn(probe.liveValue);
+            if (errors.length > 0) return { updated: false, conflict: false, liveValue: probe.liveValue, errors, src };
+          }
+          return { ...probe, errors: [] };
+        }
       }
     }
   }
 
-  return { updated: false, src };
+  return { updated: false, conflict: false, liveValue: '', errors: [], src };
 }
 
 function main() {
@@ -284,12 +363,14 @@ function main() {
     : [{ lang: parsed.lang, items: Array.isArray(parsed.items) ? parsed.items : [] }];
 
   const optionIndices = parseShittahOptionIndices();
+  const repoEnglish = loadRepoEnglishLookup();
   const localeSources = new Map();
   const dirtyLocales = new Set();
 
   let applied = 0;
   let invalid = 0;
   let manual = 0;
+  let conflicts = 0;
   let skippedUnapproved = 0;
 
   for (const batch of batches) {
@@ -312,30 +393,47 @@ function main() {
           continue;
         }
       }
-      const errs = validateItem(lang, item);
-      if (errs.length > 0) {
-        invalid++;
-        console.log(`INVALID [${lang}] ${item.section}:${item.key} -> ${errs.join(', ')}`);
-        continue;
-      }
+      const repoEn = repoEnglish.get(`${item.section}:${item.key}`) ?? '';
       if (lang === 'yi' || lang === 'fr' || lang === 'ru' || lang === 'es') {
         if (!localeSources.has(lang)) {
           localeSources.set(lang, fs.readFileSync(path.join(ROOT, `src/data/locales/${lang}.ts`), 'utf8'));
         }
         const cur = localeSources.get(lang);
-        const res = applyToLocaleFile(cur, item, optionIndices);
+        const res = applyToLocaleFile(cur, item, optionIndices, (liveValue) => validateItem(lang, item, repoEn, liveValue));
+        if (res.errors.length > 0) {
+          invalid++;
+          console.log(`INVALID [${lang}] ${item.section}:${item.key} -> ${res.errors.join(', ')}`);
+          continue;
+        }
+        if (res.conflict) {
+          conflicts++;
+          console.log(`CONFLICT [${lang}] ${item.section}:${item.key} (live text changed since review)`);
+          continue;
+        }
         if (res.updated) {
           localeSources.set(lang, res.src);
           dirtyLocales.add(lang);
           applied++;
           console.log(`${flags.write ? 'UPDATED' : 'WOULD UPDATE'} [${lang}] ${item.section}:${item.key}`);
         } else {
-          manual++;
-          console.log(`MANUAL [${lang}] ${item.section}:${item.key} -> src/data/locales/${lang}.ts`);
+          const errs = validateItem(lang, item, repoEn);
+          if (errs.length > 0) {
+            invalid++;
+            console.log(`INVALID [${lang}] ${item.section}:${item.key} -> ${errs.join(', ')}`);
+          } else {
+            manual++;
+            console.log(`MANUAL [${lang}] ${item.section}:${item.key} -> src/data/locales/${lang}.ts`);
+          }
         }
       } else {
-        manual++;
-        console.log(`MANUAL [${lang}] ${item.section}:${item.key} -> ${manualTargetFor(lang, item.section)}`);
+        const errs = validateItem(lang, item, repoEn);
+        if (errs.length > 0) {
+          invalid++;
+          console.log(`INVALID [${lang}] ${item.section}:${item.key} -> ${errs.join(', ')}`);
+        } else {
+          manual++;
+          console.log(`MANUAL [${lang}] ${item.section}:${item.key} -> ${manualTargetFor(lang, item.section)}`);
+        }
       }
     }
   }
@@ -348,7 +446,7 @@ function main() {
     }
   }
 
-  console.log(`\nSummary (${flags.write ? 'write' : 'dry-run'}): applied=${applied}, manual=${manual}, skipped=${skippedUnapproved}, invalid=${invalid}`);
+  console.log(`\nSummary (${flags.write ? 'write' : 'dry-run'}): applied=${applied}, manual=${manual}, conflicts=${conflicts}, skipped=${skippedUnapproved}, invalid=${invalid}`);
   if (invalid > 0) process.exitCode = 1;
 }
 

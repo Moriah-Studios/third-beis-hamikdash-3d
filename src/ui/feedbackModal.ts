@@ -154,6 +154,10 @@ const WORDS = {
     'Every report helps make the model more accurate. We read each one with care.',
     'כל דיווח עוזר לדייק את הדגם. אנו קוראים כל דיווח בעיון.',
   ],
+  thanksContactNotDelivered: [
+    'Your feedback was saved, but your private contact details could not be delivered — please contact us directly if you need a reply.',
+    'המשוב שלך נשמר, אך לא ניתן היה להעביר את פרטי הקשר הפרטיים — אם נדרש מענה, נא ליצור קשר ישירות.',
+  ],
   done: ['Done', 'סגירה'],
   // Report text
   rTitle: ['Title', 'כותרת'],
@@ -349,6 +353,7 @@ export class FeedbackModal {
   private values = { title: '', details: '', source: '', name: '', email: '' };
   private sending = false;
   private sent = false;
+  private contactNotDelivered = false;
   private attach = true;
   private snapshot: FeedbackContext | null = null;
   /** The device, screen, browser, and app version snapshot when the dialog was opened. */
@@ -415,6 +420,7 @@ export class FeedbackModal {
     this.emailInvalid = false;
     // A report that was sent starts over. One that failed keeps the visitor's words.
     this.sent = false;
+    this.contactNotDelivered = false;
     this.setStatus(null);
     this.render();
     if (!this.opened) {
@@ -496,6 +502,7 @@ export class FeedbackModal {
     <svg class="fb-thanks-mark" viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m15 25 6 6 12-14"/></svg>
     <p class="fb-thanks-title">${w('thanksTitle')}</p>
     <p class="fb-thanks-body">${w('thanksBody')}</p>
+    ${this.contactNotDelivered ? `<p class="fb-contact-warn" role="alert">${w('thanksContactNotDelivered')}</p>` : ''}
     <button type="button" class="fb-button fb-primary" data-fb="done">${w('done')}</button>
   </div>
 </section>`;
@@ -899,10 +906,11 @@ export class FeedbackModal {
     this.syncSending();
     const outcome = await this.post(this.payload());
     this.sending = false;
-    if (outcome === 'ok') {
+    if (outcome === 'ok' || outcome === 'ok_no_contact') {
       this.values = { title: '', details: '', source: '', name: '', email: '' };
       this.emailInvalid = false;
       this.sent = true;
+      this.contactNotDelivered = outcome === 'ok_no_contact';
       this.setStatus(null);
       if (this.opened) {
         this.render();
@@ -916,7 +924,7 @@ export class FeedbackModal {
   }
 
   /** `unavailable`: no endpoint on this host or no network. `rate`: too many reports. `failed`: the endpoint had a problem. */
-  private async post(data: Record<string, unknown>): Promise<'ok' | 'unavailable' | 'rate' | 'failed'> {
+  private async post(data: Record<string, unknown>): Promise<'ok' | 'ok_no_contact' | 'unavailable' | 'rate' | 'failed'> {
     const abort = new AbortController();
     const timer = window.setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
     try {
@@ -929,8 +937,8 @@ export class FeedbackModal {
       if (response.status === 429) return 'rate';
       // 403: the endpoint does not accept reports from this host, such as a preview.
       if ([403, 404, 405, 501, 503].includes(response.status)) return 'unavailable';
-      const reply = (await response.json().catch(() => null)) as { ok?: unknown } | null;
-      if (response.ok && reply?.ok === true) return 'ok';
+      const reply = (await response.json().catch(() => null)) as { ok?: unknown; contactDelivered?: unknown } | null;
+      if (response.ok && reply?.ok === true) return reply.contactDelivered === false ? 'ok_no_contact' : 'ok';
       // A page that is not a JSON answer comes from a host without the endpoint.
       return reply ? 'failed' : 'unavailable';
     } catch {

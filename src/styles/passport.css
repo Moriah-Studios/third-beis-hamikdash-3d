@@ -15,8 +15,8 @@
     max(14px, env(safe-area-inset-bottom))
     max(14px, env(safe-area-inset-left));
   background: rgba(6, 5, 4, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: var(--panel-blur-md);
+  -webkit-backdrop-filter: var(--panel-blur-md);
   pointer-events: auto;
   overscroll-behavior: contain;
   opacity: 0;

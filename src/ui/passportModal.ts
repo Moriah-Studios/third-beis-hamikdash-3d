@@ -122,6 +122,7 @@ const WORDS = {
   filteredModeOn: ['Procedural Terrain: On', 'שטח מקומי (ללא אריחי רשת): פעיל'],
   filteredModeOff: ['Procedural Terrain: Auto', 'שטח מקומי: אוטומטי'],
   pillReady: ['Offline Ready', 'מוכן ללא רשת'],
+  pillIncomplete: ['Update Needed', 'נדרש עדכון'],
   pillNotCached: ['Not Pre-Cached', 'טרם נשמר למטמון'],
   pillUnsupported: ['Cache Unavailable', 'מטמון לא זמין'],
   pillOnline: ['Online', 'מחובר לרשת'],
@@ -349,6 +350,9 @@ export function createPassportModal(
   let cacheStatus: OfflineCacheStatus = {
     supported: true,
     cachedCount: 0,
+    expectedCount: 0,
+    missingCount: 0,
+    stale: false,
     lastCachedIso: null,
     bytesEstimate: 0,
     ready: false,
@@ -448,6 +452,11 @@ export function createPassportModal(
       const sizePart = cacheStatus.bytesEstimate > 0 ? ` · ${formatBytes(cacheStatus.bytesEstimate, lang)}` : '';
       const datePart = dateStr ? ` · ${esc(w(lang, 'cachedPrefix'))}: ${esc(dateStr)}` : '';
       cachePillText = `${esc(w(lang, 'pillReady'))} · ${countPart}${sizePart}${datePart}`;
+    } else if (cacheStatus.cachedCount > 0) {
+      const ratioPart = cacheStatus.expectedCount > 0
+        ? formatRatio(cacheStatus.cachedCount, cacheStatus.expectedCount)
+        : `<span dir="ltr">${cacheStatus.cachedCount}</span>`;
+      cachePillText = `${esc(w(lang, 'pillIncomplete'))} · ${ratioPart} ${esc(w(lang, 'assetsUnit'))}`;
     } else {
       cachePillText = esc(w(lang, 'pillNotCached'));
     }
@@ -513,7 +522,7 @@ export function createPassportModal(
             type="button"
             class="pp-btn"
             data-pp-action="clear-cache"
-            ${isCaching || !cacheStatus.ready ? 'disabled' : ''}
+            ${isCaching || cacheStatus.cachedCount === 0 ? 'disabled' : ''}
           >${esc(w(lang, 'clearCacheBtn'))}</button>
           <button type="button" class="pp-btn" data-pp-action="export">${EXPORT_SVG}<span>${esc(w(lang, 'exportBtn'))}</span></button>
           <button type="button" class="pp-btn" data-pp-action="import">${IMPORT_SVG}<span>${esc(w(lang, 'importBtn'))}</span></button>
@@ -776,6 +785,7 @@ export function createPassportModal(
 
     try {
       const result = await precacheForOfflineClassroom({
+        manifestUrl: 'offline-manifest.json',
         concurrency: 4,
         signal: controller.signal,
         onProgress: (prog) => {

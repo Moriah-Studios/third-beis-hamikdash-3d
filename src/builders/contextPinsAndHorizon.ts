@@ -741,8 +741,8 @@ const OVERLAY_CSS = `
   border: 1px solid rgba(224, 190, 90, 0.62);
   border-radius: 999px;
   background: rgba(13, 11, 8, 0.84);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: var(--panel-blur-md);
+  -webkit-backdrop-filter: var(--panel-blur-md);
   color: var(--hud-ivory, #f6efe0);
   font-size: 11.5px;
   font-weight: 600;
@@ -778,8 +778,8 @@ const OVERLAY_CSS = `
   border: 1px solid var(--hud-hair, rgba(224, 190, 90, 0.42));
   border-radius: 8px;
   background: rgba(13, 11, 8, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: var(--panel-blur-xl);
+  -webkit-backdrop-filter: var(--panel-blur-xl);
   color: var(--hud-ivory, #f6efe0);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
   pointer-events: auto;
@@ -861,8 +861,8 @@ const OVERLAY_CSS = `
   border: 1px solid var(--hud-hair, rgba(224, 190, 90, 0.42));
   border-radius: 999px;
   background: rgba(13, 11, 8, 0.76);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: var(--panel-blur-md);
+  -webkit-backdrop-filter: var(--panel-blur-md);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
   overflow: hidden;
   overflow: clip;
@@ -952,8 +952,8 @@ const OVERLAY_CSS = `
   border: 1px solid var(--hud-hair, rgba(224, 190, 90, 0.42));
   border-radius: 8px;
   background: var(--hud-glass, rgba(13, 11, 8, 0.84));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: var(--panel-blur-lg);
+  -webkit-backdrop-filter: var(--panel-blur-lg);
   color: var(--hud-ivory, #f6efe0);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
@@ -1000,8 +1000,8 @@ const OVERLAY_CSS = `
   border: 1px solid var(--hud-hair, rgba(224, 190, 90, 0.42));
   border-radius: 10px;
   background: rgba(13, 11, 8, 0.9);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: var(--panel-blur-xl);
+  -webkit-backdrop-filter: var(--panel-blur-xl);
   color: var(--hud-ivory, #f6efe0);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
 }

@@ -67,7 +67,11 @@ jobs:
           fi
           npm ci
           npm run typecheck
+          npm run ratchet
+          npm run verify:formal
           npm test
+          node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"
+          npm run build
       - name: Create pull request for approved translations
         env:
           GH_TOKEN: ${{ github.token }}
