@@ -122,6 +122,10 @@ class Stage {
     const set = bank.getDressSet(dress, true, 'grey');
     for (const part of rig.root.children) {
       if (!(part instanceof THREE.SkinnedMesh)) continue;
+      if (part.name === 'proc-head-cloth') {
+        part.geometry = set.headClothGeo;
+        continue;
+      }
       if (part.material === bank.clothMat) part.geometry = set.clothGeo;
       if (part.material === bank.goldMat && set.goldGeo) part.geometry = set.goldGeo;
     }

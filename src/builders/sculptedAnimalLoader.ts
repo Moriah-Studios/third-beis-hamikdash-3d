@@ -8,7 +8,7 @@
  * - Enforces `THREE.FrontSide`, `TB_NO_POINT_LIGHTS: ''`, and clean disposal of all cloned materials, split geometries & hero asset refs.
  */
 import * as THREE from 'three';
-import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
+import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
 
 export type SculptedAnimalAsset =
@@ -176,6 +176,7 @@ export function createSculptedAnimalManager(): SculptedAnimalManager {
   let disposed = false;
   let generation = 0;
 
+  const assetScope = createHeroAssetScope();
   const entries = new Map<SculptedAnimalTarget, readonly NestedOverlay[]>();
   const attached = new Map<SculptedAnimalTarget, AttachedAnimal>();
   const templates = new Map<string, THREE.Group>();
@@ -187,15 +188,19 @@ export function createSculptedAnimalManager(): SculptedAnimalManager {
     if (cached) return Promise.resolve(cached);
     const pending = inflight.get(key);
     if (pending) return pending;
-    const p = loadHeroAsset(asset, tier)
+    const p = assetScope.load(asset, tier)
       .then((grp) => {
         inflight.delete(key);
-        if (disposed || !grp) return null;
+        if (disposed || !grp) {
+          assetScope.release(asset, tier);
+          return null;
+        }
         templates.set(key, grp);
         return grp;
       })
       .catch(() => {
         inflight.delete(key);
+        assetScope.release(asset, tier);
         return null;
       });
     inflight.set(key, p);
@@ -283,12 +288,7 @@ export function createSculptedAnimalManager(): SculptedAnimalManager {
 
   const releaseAll = (): void => {
     for (const t of [...attached.keys()]) detachOne(t);
-    for (const key of templates.keys()) {
-      const sep = key.indexOf(':');
-      if (sep > 0) {
-        disposeHeroAsset(key.slice(sep + 1) as SculptedAnimalAsset, key.slice(0, sep) as HeroAssetTier);
-      }
-    }
+    assetScope.releaseAll();
     templates.clear();
   };
 

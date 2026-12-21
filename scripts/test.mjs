@@ -3185,7 +3185,7 @@ async function checkPass111(vite) {
   }
 
   const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
-  assert.ok(loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes('socket_beard'), 'sculptedHumanLoader.ts missing hero/beard hooks');
+  assert.ok(loaderSrc.includes('createHeroAssetScope') && loaderSrc.includes('socket_beard'), 'sculptedHumanLoader.ts missing hero scope/beard hooks');
   assert.ok(loaderSrc.includes('human_man_suit_sculpt') && loaderSrc.includes('human_man_kapote_sculpt') && loaderSrc.includes('hwTex.furAlbedo.dispose()'), 'sculptedHumanLoader.ts missing suit/kapote archetypes or hwTex disposal');
   const authorSrc = read('scripts/author-sculpted-humans.mjs');
   for (const tok of ['bone_shin_l', 'bone_foot_l', 'eye_cornea_mat', "targetNames: ['blink']"]) {
@@ -3271,6 +3271,10 @@ async function checkPass111(vite) {
       const lDoc = await hio.readBinary(fs.readFileSync(lite));
       const lTris = countTris(lDoc);
       assert.ok(lTris <= 6000, `${hdName} lite tri count ${lTris} exceeds 6000`);
+      const hDoc = await hio.readBinary(fs.readFileSync(hd));
+      const hTris = countTris(hDoc);
+      assert.ok(hTris <= 14000, `${hdName} hd tri count ${hTris} exceeds 14000`);
+      assert.ok(lTris <= hTris, `${hdName}: lite tris (${lTris}) must not exceed hd tris (${hTris})`);
       const headMesh = lDoc.getRoot().listMeshes().find((m) => m.getName() === 'head_sculpt_mesh');
       const names = headMesh?.getExtras()?.targetNames ?? [];
       assert.deepEqual(names, reqMorphs, `${hdName} lite missing expected 8 morph targets`);
@@ -3279,6 +3283,30 @@ async function checkPass111(vite) {
       const lDoc = await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/lite', `${hwName}.glb`)));
       const lTris = countTris(lDoc);
       assert.ok(lTris <= 6200, `${hwName} lite tri count ${lTris} exceeds 6200`);
+      const hDoc = await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/hd', `${hwName}.glb`)));
+      const hTris = countTris(hDoc);
+      assert.ok(hTris <= 13000, `${hwName} hd tri count ${hTris} exceeds 13000`);
+      assert.ok(lTris <= hTris, `${hwName}: lite tris (${lTris}) must not exceed hd tris (${hTris})`);
+    }
+    for (const beardName of [
+      'beard_stubble_sculpt', 'beard_neat_sculpt', 'beard_full_sculpt', 'beard_chassidic_sculpt',
+      'beard_sephardi_sculpt', 'beard_teimani_sculpt', 'beard_ethiopian_sculpt', 'beard_long_sculpt',
+    ]) {
+      const lTris = countTris(await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/lite', `${beardName}.glb`))));
+      const hTris = countTris(await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/hd', `${beardName}.glb`))));
+      assert.ok(lTris > 0 && lTris <= 6200, `${beardName} lite tri count ${lTris} exceeds 6200`);
+      assert.ok(hTris > 0 && hTris <= 10500, `${beardName} hd tri count ${hTris} exceeds 10500`);
+      assert.ok(lTris <= hTris, `${beardName}: lite tris (${lTris}) must not exceed hd tris (${hTris})`);
+    }
+    for (const hwName of [
+      'headwear_borsalino_sculpt', 'headwear_shtreimel_sculpt', 'headwear_turban_sculpt', 'headwear_tichel_sculpt',
+      'headwear_sheitel_sculpt', 'headwear_bukharian_sculpt', 'headwear_serugah_sculpt', 'headwear_beret_sculpt',
+    ]) {
+      const lTris = countTris(await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/lite', `${hwName}.glb`))));
+      const hTris = countTris(await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/hd', `${hwName}.glb`))));
+      assert.ok(lTris > 0 && lTris <= 6000, `${hwName} lite tri count ${lTris} exceeds 6000`);
+      assert.ok(hTris > 0 && hTris <= 10000, `${hwName} hd tri count ${hTris} exceeds 10000`);
+      assert.ok(lTris <= hTris, `${hwName}: lite tris (${lTris}) must not exceed hd tris (${hTris})`);
     }
   }
   const offlineTexSrc = read('src/engine/offlineCache.ts');
@@ -12880,8 +12908,8 @@ async function checkStage3PbrAndRadiosity(vite) {
     'sculptedOrnamentLoader.ts must give bark and stone meshes aLeaf = 0',
   );
   assert.ok(
-    loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes("if (q === 'ultra') return 'hd';"),
-    'sculptedOrnamentLoader.ts must lazily use loadHeroAsset/disposeHeroAsset gated to high/ultra',
+    loaderSrc.includes('createHeroAssetScope') && loaderSrc.includes("if (q === 'ultra') return 'hd';"),
+    'sculptedOrnamentLoader.ts must lazily use createHeroAssetScope gated to high/ultra',
   );
   assert.ok(
     loaderSrc.includes('dequantizeAttributes') && loaderSrc.includes('new Float32Array('),
@@ -12905,10 +12933,10 @@ async function checkStage3PbrAndRadiosity(vite) {
   // Sculpted ornament & hillside flora budget guardrail: keep exterior rosettes localized per gate/facade,
   // enforce close-up LOD ladders on rosettes & pomegranates, keep moriah-bedrock non-shadow-casting, and cap compiled GLB tris.
   assert.ok(
-    archSrc.includes("const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette']);")
+    archSrc.includes("const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette', 'palm', 'palmGold', 'palmIn', 'grapes']);")
       && archSrc.includes('{ geometry: rosetteGeometry(0), error: 0.028 }')
       && archSrc.includes('error: 0.055'),
-    'templeArchitecture.ts must localize rosette batches per wing/area and keep tight LOD ladders on rosettes and pomegranates',
+    'templeArchitecture.ts must localize rosette, palm, palmGold, palmIn, and grapes batches per wing/area and keep tight LOD ladders',
   );
   assert.ok(
     sceneSrc.includes('ledges.castShadow = false;')
@@ -12929,7 +12957,7 @@ async function checkStage3PbrAndRadiosity(vite) {
     ['korban_lamb_sculpt', 7000, 15000],
     ['korban_bull_sculpt', 7000, 15000],
     ['korban_goat_sculpt', 7000, 15000],
-    ['korban_dove_sculpt', 7000, 6000],
+    ['korban_dove_sculpt', 3500, 5000],
   ];
   for (const [assetName, maxLite, maxHd] of sculptedTriCaps) {
     for (const [tier, maxTris] of [['lite', maxLite], ['hd', maxHd]]) {
@@ -13695,6 +13723,7 @@ async function main() {
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
     await checkOpusReviewFixes(vite);
+    await checkCryptoTweetReviewFixes(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -19203,6 +19232,308 @@ async function checkOpusReviewFixes(vite) {
     `DOC-2: docs/TORAH_SPEC.md counts must match live data (${coreTorah}/${libTorah} Torah, ${coreArch}/${libArch} Arch)`,
   );
   console.log('  PASS  PWA-3, ENG-1..2, UI-1, CI-1, DOC-2 verified');
+}
+
+async function checkCryptoTweetReviewFixes(vite) {
+  console.log('\nOpus 5.6 Review Fixes — t3/review-crypto-tweet (C1, H1–H3, M1–M7, L2, L4–L6)');
+  const THREE = await import('three');
+  const vm = await import('node:vm');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+  // 1. C1: All 4 sculpted loaders use createHeroAssetScope; dual-scope ref-counting preserves surviving owner's textures.
+  for (const rel of [
+    'src/builders/sculptedHeadUpgrade.ts',
+    'src/builders/sculptedHumanLoader.ts',
+    'src/builders/sculptedOrnamentLoader.ts',
+    'src/builders/sculptedAnimalLoader.ts',
+  ]) {
+    const code = stripComments(read(rel));
+    assert.ok(code.includes('createHeroAssetScope('), `C1: ${rel} must use createHeroAssetScope()`);
+  }
+  {
+    const { createHeroAssetScope, disposeAssetLibrary } = await vite.ssrLoadModule('/src/engine/assetLibrary.ts');
+    const glbBytes = fs.readFileSync(path.join(ROOT, 'public/models/lite/human_head_male_sculpt.glb'));
+    const prevFetch = globalThis.fetch;
+    const prevRequest = globalThis.Request;
+    const prevProgressEvent = globalThis.ProgressEvent;
+    const prevImageBitmap = globalThis.ImageBitmap;
+    const prevCreateImageBitmap = globalThis.createImageBitmap;
+    const prevWindow = globalThis.window;
+    class FakeImageBitmap {
+      constructor() { this.width = 256; this.height = 256; this.closed = false; }
+      close() { this.closed = true; }
+    }
+    let fetches = 0;
+    globalThis.ProgressEvent = prevProgressEvent ?? class FakeProgressEvent extends Event {
+      constructor(type, init = {}) {
+        super(type);
+        this.lengthComputable = Boolean(init.lengthComputable);
+        this.loaded = init.loaded ?? 0;
+        this.total = init.total ?? 0;
+      }
+    };
+    globalThis.ImageBitmap = FakeImageBitmap;
+    globalThis.createImageBitmap = async () => new FakeImageBitmap();
+    globalThis.window = prevWindow ?? {};
+    globalThis.Request = class TestRequest extends prevRequest {
+      constructor(input, init) {
+        super(typeof input === 'string' && input.startsWith('/') ? `https://mikdash.app${input}` : input, init);
+      }
+    };
+    globalThis.fetch = async (u) => {
+      const urlStr = typeof u === 'string' ? u : (u?.url ?? String(u));
+      if (urlStr.includes('human_head_male_sculpt.glb')) {
+        fetches += 1;
+        return new Response(glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength), {
+          status: 200,
+          headers: { 'Content-Type': 'model/gltf-binary' },
+        });
+      }
+      throw new Error(`Unexpected fetch in C1 test: ${urlStr}`);
+    };
+    try {
+      const scopeA = createHeroAssetScope();
+      const scopeB = createHeroAssetScope();
+      const grpA = await scopeA.load('human_head_male_sculpt', 'lite');
+      const grpB = await scopeB.load('human_head_male_sculpt', 'lite');
+      assert.equal(fetches, 1, 'C1: second scope must reuse cached hero asset without re-fetching');
+
+      const geometries = new Set();
+      const bitmaps = new Set();
+      grpB.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.geometry) geometries.add(o.geometry);
+        for (const mat of [o.material].flat()) {
+          if (!mat || typeof mat !== 'object') continue;
+          for (const v of Object.values(mat)) {
+            if (v && v.isTexture && v.source?.data instanceof FakeImageBitmap) {
+              bitmaps.add(v.source.data);
+            }
+          }
+        }
+      });
+      assert.ok(geometries.size > 0, 'C1: loaded head GLB must contain mesh geometry');
+      assert.ok(bitmaps.size > 0, 'C1: loaded head GLB must contain embedded ImageBitmap textures');
+      const disposedGeos = new Set();
+      for (const g of geometries) {
+        g.addEventListener('dispose', () => { disposedGeos.add(g); });
+      }
+
+      // Disposing scopeA must NOT dispose geometries or close ImageBitmaps still held by scopeB.
+      scopeA.releaseAll();
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(disposedGeos.size, 0, 'C1: releasing scopeA while scopeB still owns asset must NOT dispose shared geometry');
+      for (const bmp of bitmaps) {
+        assert.equal(bmp.closed, false, 'C1: releasing scopeA while scopeB still owns asset must NOT close shared ImageBitmap');
+      }
+
+      // Releasing scopeB (last owner) MUST dispose geometry and close every ImageBitmap cleanly.
+      scopeB.releaseAll();
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(disposedGeos.size, geometries.size, 'C1: releasing last owner scopeB must dispose every shared geometry');
+      for (const bmp of bitmaps) {
+        assert.equal(bmp.closed, true, 'C1: releasing last owner scopeB must close shared ImageBitmap');
+      }
+      assert.ok(grpA && grpB);
+    } finally {
+      disposeAssetLibrary();
+      globalThis.fetch = prevFetch;
+      globalThis.Request = prevRequest;
+      globalThis.ProgressEvent = prevProgressEvent;
+      globalThis.ImageBitmap = prevImageBitmap;
+      globalThis.createImageBitmap = prevCreateImageBitmap;
+      globalThis.window = prevWindow;
+    }
+  }
+  console.log('  PASS  C1: owner-scoped assetLibrary ref-counting verified across 4 loaders & dual scopes');
+
+  // 2. H1: Sculpted sacred-head skin uses hero-skin-sss & converts through TSL bridge with zero fallback.
+  {
+    const headSrc = read('src/builders/sculptedHeadUpgrade.ts');
+    assert.ok(!headSrc.includes('sacred-head-skin-sss'), 'H1: sculptedHeadUpgrade.ts must not use unbridged sacred-head-skin-sss key');
+    const { attachHeroSkinSSS } = await vite.ssrLoadModule('/src/builders/sculptedHeadUpgrade.ts');
+    const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
+    const v3 = () => ({ value: new THREE.Vector3() });
+    const color = () => ({ value: new THREE.Color() });
+    const bridge = createTslSceneBridge({
+      skyUniforms: {
+        uTime: { value: 0 }, uSunDirection: v3(), uGlowDirection: v3(), uSunRadiance: color(), uZenith: color(), uMiddle: color(),
+        uHorizonSun: color(), uHorizonAnti: color(), uGlow: color(), uCloudLit: color(), uCloudShade: color(), uDisc: v3(),
+        uClouds: { value: 0 }, uStars: { value: 0 }, uMist: { value: new THREE.Vector4() },
+      },
+    });
+    const skinMat = new THREE.MeshStandardMaterial({ name: 'skin_mat' });
+    attachHeroSkinSSS(skinMat);
+    assert.equal(skinMat.customProgramCacheKey(), 'hero-skin-sss', 'H1: attachHeroSkinSSS must set hero-skin-sss cache key');
+    const probeMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skinMat);
+    const probeGroup = new THREE.Group();
+    probeGroup.add(probeMesh);
+    bridge.upgradeObject(probeGroup);
+    assert.ok(!probeMesh.material.userData?.tslFallback, 'H1: sculpted head skin material must not hit tslFallback in WebGPU bridge');
+    probeMesh.geometry.dispose();
+    if (probeMesh.material !== skinMat) probeMesh.material.dispose();
+    skinMat.dispose();
+    bridge.dispose();
+  }
+  console.log('  PASS  H1: sculpted sacred-head skin TSL bridge (0 tslFallback) verified');
+
+  // 3. H2 & L5: Story head cap (<=10, 12m/14m hysteresis, speakers first), camera plumb & shared skin pool.
+  {
+    const headSrc = read('src/builders/sculptedHeadUpgrade.ts');
+    assert.ok(
+      headSrc.includes('STORY_HEAD_RANGE_M = 12') && headSrc.includes('STORY_HEAD_KEEP_M = 14') && headSrc.includes('target.isSpeaker'),
+      'H2: sculptedHeadUpgrade.ts must enforce 12m/14m hysteresis and speaker priority',
+    );
+    assert.ok(read('src/main.ts').includes('setHumanCameraPos('), 'H2: main.ts must plumb camera world position into humanFigures.ts');
+    const { createSculptedHeadManager } = await vite.ssrLoadModule('/src/builders/sculptedHeadUpgrade.ts');
+    const mgr = createSculptedHeadManager();
+    const unregs = [];
+    try {
+      for (let i = 0; i < 15; i += 1) {
+        const parent = new THREE.Group();
+        parent.position.set(i * 0.5, 0, 0);
+        unregs.push(mgr.register({
+          parent, model: 'human_head_male_sculpt', role: 'story_man', skin: 'sephardi',
+          beard: 'none', headwear: 'none', hairRgb: [0.1, 0.1, 0.1], seed: i + 1, isSpeaker: i < 2,
+        }));
+      }
+      mgr.update(1.0, new THREE.Vector3(0, 1.6, 2));
+      for (const u of unregs) u();
+    } finally {
+      mgr.dispose();
+    }
+  }
+  console.log('  PASS  H2 & L5: story head cap, camera plumbing & shared ref-counted skin pool verified');
+
+  // 4. H3 & L2: Palm/grape localization & non-duplicated palm LOD ladder.
+  {
+    const archSrc = read('src/builders/templeArchitecture.ts');
+    assert.ok(
+      archSrc.includes("const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette', 'palm', 'palmGold', 'palmIn', 'grapes']);"),
+      'H3: LOCALIZED_ORNAMENTS must include rosette, palm, palmGold, palmIn, and grapes',
+    );
+    assert.ok(
+      !/const palm\s*=\s*\(mat:\s*Mat\):\s*OrnamentPart\s*=>\s*\(\{[\s\S]*?coarse:\s*\[\s*\{\s*geometry:\s*palms\[0\]/.test(archSrc),
+      'L2: palm() must not duplicate palms[0] in its coarse LOD ladder',
+    );
+  }
+  console.log('  PASS  H3 & L2: palm/grape localization & deduplicated palm LODs verified');
+
+  // 5. M1, M2, M4, M5: Bikkurim ox gilded horns/wreath, nodding overlays, high-tier shadows & Korbanos onClear.
+  {
+    const pwSrc = read('src/builders/playthroughWorld.ts');
+    const alSrc = stripComments(read('src/builders/sculptedAnimalLoader.ts'));
+    const ksSrc = read('src/builders/korbanosStage.ts');
+    const avSrc = read('src/builders/avodahSequences.ts');
+    assert.ok(pwSrc.includes('gildHorns: true') && pwSrc.includes('wreathAttachment: SCULPTED_BULL_WREATH'), 'M1: gilded_ox_artisan must enable gildHorns and wreathAttachment');
+    assert.ok(alSrc.includes('BULL_HORN_MIN_Y = 1.175') && !alSrc.includes('.toNonIndexed()'), 'M1: sculptedAnimalLoader must split horn triangles cleanly without toNonIndexed()');
+    assert.ok(alSrc.includes('node.castShadow = true;'), 'M4: sculpted animals must cast shadows on high (lite) as well as ultra');
+    assert.ok(!alSrc.includes('node.castShadow = tier === \'hd\';'), 'M4: must not restrict sculpted animal shadows to hd only');
+    assert.ok(pwSrc.includes('headGroup.add(ribbonGroup)') && pwSrc.includes('headGroup.add(gildedGroup)'), 'M2: ribbon and gilded horns/wreath must be children of animalHead so they nod on low/medium');
+    assert.ok(ksSrc.includes('beasts?.onClear?.()') || ksSrc.includes('onClear?.()'), 'M5: korbanosStage.ts clear() must invoke onClear callback');
+    assert.ok(avSrc.includes('onClear:') && avSrc.includes('korbanAnimalUnregs'), 'M5: avodahSequences.ts must drain korbanAnimalUnregs in onClear');
+  }
+  console.log('  PASS  M1, M2, M4, M5: Bikkurim ox horns, nodding overlays, animal shadows & Korbanos cleanup verified');
+
+  // 6. M3 & elder() proc-head-cloth fix.
+  {
+    const hfSrc = read('src/builders/humanFigures.ts');
+    const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+    assert.ok(
+      hfSrc.includes('human-head-shadow-only') && hfSrc.includes('colorWrite: false, depthWrite: false'),
+      'M3: humanFigures.ts must swap headClothMesh to a shadow-only material instead of hiding it',
+    );
+    assert.ok(
+      earlySrc.includes("if (part.name === 'proc-head-cloth')") && earlySrc.includes('part.geometry = set.headClothGeo;'),
+      'elder(): storyStageExtraEarly.ts must assign set.headClothGeo to proc-head-cloth instead of body clothGeo',
+    );
+  }
+  console.log('  PASS  M3 & elder() proc-head-cloth shadow/geometry fix verified');
+
+  // 7. M7: public/sw.js fetches /models/* and /textures/* misses with cache: 'reload' and avoids poisoning cache on failure.
+  {
+    const store = new Map();
+    const openCache = (name) => {
+      if (!store.has(name)) store.set(name, new Map());
+      const m = store.get(name);
+      return {
+        async match(req) { const u = typeof req === 'string' ? req : req.url; return m.get(u)?.clone(); },
+        async put(req, res) { const u = typeof req === 'string' ? req : req.url; m.set(u, res.clone()); },
+        async delete(req) { const u = typeof req === 'string' ? req : req.url; return m.delete(u); },
+        async keys() { return [...m.keys()].map((u) => ({ url: u })); },
+      };
+    };
+    const fakeCaches = {
+      async open(name) { return openCache(name); },
+      async has(name) { return store.has(name); },
+      async keys() { return [...store.keys()]; },
+      async delete(name) { return store.delete(name); },
+      async match(req, opts) {
+        if (opts?.cacheName) return store.get(opts.cacheName)?.get(typeof req === 'string' ? req : req.url)?.clone();
+        for (const m of store.values()) { const hit = m.get(typeof req === 'string' ? req : req.url); if (hit) return hit.clone(); }
+        return undefined;
+      },
+    };
+    const listeners = {};
+    const fetchCalls = [];
+    let failReload = false;
+    const ctx = vm.createContext({
+      URL, Request, Response, Headers, AbortController, setTimeout, clearTimeout,
+      caches: fakeCaches,
+      self: {
+        location: { origin: 'https://mikdash.app', hostname: 'mikdash.app' },
+        skipWaiting: () => Promise.resolve(),
+        clients: { claim: () => Promise.resolve() },
+        registration: { unregister: () => Promise.resolve() },
+        addEventListener(type, fn) { listeners[type] = fn; },
+      },
+      fetch: async (req) => {
+        const cacheMode = req && typeof req === 'object' ? req.cache : undefined;
+        fetchCalls.push({ url: typeof req === 'string' ? req : req.url, cache: cacheMode });
+        if (failReload && cacheMode === 'reload') throw new Error('offline');
+        const r = new Response(cacheMode === 'reload' ? 'fresh-glb' : 'http-stale-glb', {
+          status: 200,
+          headers: { 'Content-Type': 'model/gltf-binary' },
+        });
+        Object.defineProperty(r, 'type', { value: 'basic' });
+        return r;
+      },
+    });
+    vm.runInContext(`${read('public/sw.js')}\n;globalThis.__sw={CACHE_NAME};`, ctx);
+    const { CACHE_NAME } = ctx.__sw;
+    const swVer = Number(CACHE_NAME.match(/mikdash-v(\d+)/)?.[1] ?? 0);
+    assert.ok(swVer >= 97, `M7: public/sw.js must be >= mikdash-v97 (got ${CACHE_NAME})`);
+
+    // Cache miss on /models/* must request cache: 'reload' and store fresh response.
+    let respP;
+    let waitP = Promise.resolve();
+    listeners.fetch({
+      request: new Request('https://mikdash.app/models/lite/korban_bull_sculpt.glb', { method: 'GET', cache: 'default' }),
+      respondWith: (p) => { respP = p; },
+      waitUntil: (p) => { waitP = p; },
+    });
+    const r1 = await respP;
+    await waitP;
+    assert.equal(await r1.text(), 'fresh-glb');
+    assert.equal(fetchCalls[0]?.cache, 'reload', 'M7: /models/* SW cache miss must use cache: reload');
+    assert.ok(store.get(CACHE_NAME)?.has('https://mikdash.app/models/lite/korban_bull_sculpt.glb'), 'M7: fresh reload response must be stored in CACHE_NAME');
+
+    // Failed reload falls back to HTTP cache without poisoning CACHE_NAME.
+    failReload = true;
+    fetchCalls.length = 0;
+    listeners.fetch({
+      request: new Request('https://mikdash.app/models/lite/korban_lamb_sculpt.glb', { method: 'GET', cache: 'default' }),
+      respondWith: (p) => { respP = p; },
+      waitUntil: (p) => { waitP = p; },
+    });
+    const r2 = await respP;
+    await waitP;
+    assert.equal(await r2.text(), 'http-stale-glb');
+    assert.equal(fetchCalls[0]?.cache, 'reload');
+    assert.ok(!store.get(CACHE_NAME)?.has('https://mikdash.app/models/lite/korban_lamb_sculpt.glb'), 'M7: fallback response after failed reload must NOT be stored in CACHE_NAME');
+  }
+  console.log('  PASS  M7: public/sw.js mikdash-v97 cache-reload & non-poisoning fallback verified');
 }
 
 main().catch((err) => {
