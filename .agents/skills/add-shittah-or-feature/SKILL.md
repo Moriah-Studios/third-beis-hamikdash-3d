@@ -100,9 +100,12 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
    ```
    - Maintain the exact `6` `TB_NO_POINT_LIGHTS` guard entries in `src/builders/festivalStaging.ts` and add it to every new builder material outside the interior Sanctuary fill zone.
-3. **Instancing, batching & single WebGL context:**
+3. **Instancing, batching, sculpted GLB budgets & single WebGL context:**
    - Merge static geometry by material (`Kit` / `mergeGeometries`) and use `InstancedMesh` for repeating elements (columns, steps, crowds, stelae, props).
-   - Set `castShadow = false` on small/distant props, decorative clusters, and tunnel internals.
+   - **Never coalesce distant sculpted `InstancedMesh`es into one giant AABB:** If instances span `> 40 m` or sit inside occluded ceilings/tunnels, keep them spatially localized per wing/structure (`LOCALIZED_ORNAMENTS` in `src/builders/templeArchitecture.ts`) or patch-culled (`scatter()` in `src/engine/scene.ts`) so `box.distanceToPoint(eye)` never locks LOD-0 on across the mount.
+   - **Budget repeated sculpted GLBs by `tris × maxVisibleInstances` (not compressed KB):** Add explicit `ASSET_TIER_SIMPLIFY` targets in `scripts/compile-hero-assets.mjs` for any sculpted asset instanced `>= 50×` (small ornaments `< 0.7 m`: `lite <= 500–1,000`, `hd <= 800–1,600` tris; hillside groundcover/foliage `>= 300×`: `lite <= 500–1,100`, `hd <= 700–1,900` tris; remember flat-shaded split-normal meshes won't simplify in `MeshoptSimplifier` so author them lean in Blender).
+   - **Smooth LOD ladders with checked 1080p switch distances:** Verify `dist_m ≈ error * size * AMAH / 0.000767` (architecture) or `error / 0.000767` (world-metre scatter). Keep sculpted GLB LOD-0 strictly for close-up inspection (`~3–15 m` ornaments, `~45–60 m` grass/scrub, `~130–180 m` trees/scarps), bridging through a procedural sculpted mid-LOD before coarse silhouettes.
+   - Set `castShadow = false` on small/distant props, decorative clusters, tunnel internals, and un-LOD'd ground-flush perimeter rock/trim batches (e.g., `moriah-bedrock`).
    - Never create a second `THREE.WebGLRenderer` or `<canvas>`; never set `engine.scene.fog = null` (zero `fog.density = 0` instead).
 4. **WebGPU TSL parity & progressive features (`0` `tslFallback`):**
    - For **every** custom `customProgramCacheKey` added in `src/materials/` or any builder (e.g., `tb-macro` v3, `tb-hearth-*`, `tb-water-*`, `festival-film`, `tb-billboard-veil`, `present-day-glass`, `tb-skin-sss*`, `tb-cloth-sheen*`, `tb-human-surface`, `modern-aerial-wall`), add a **matching TSL node case** in `src/materials/tslShaders.ts`, syncing `SHARED_DETAIL_MAPS` and `SHARED_FIRE_LIGHTS` bindings.
@@ -173,6 +176,7 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
 1. **Add a regression check in `scripts/test.mjs`:**
    - Follow the existing naming sequence (currently through `checkPass122` — add the next sequential `checkPassXX()` function).
    - Enforce every new invariant in code per Constitution Article V: a rule not checked by code is only a request. Include pure-Hebrew, `sourceId`, reverence, forbidden-reference, Shittah collision/option count, `TB_NO_POINT_LIGHTS`, and TSL parity assertions as relevant.
+   - Whenever adding a new repeated sculpted GLB or high-count `InstancedMesh` (`count >= 50`), register its `(lite, hd)` triangle ceiling in `sculptedTriCaps` in `scripts/test.mjs` and audit main-view & close-up `tris × count`, active LOD level, and AABB span (flagging any single `InstancedMesh` with `span > 60 m` stuck at LOD-0 or `> 150k` triangles in the main view).
 2. **Add a user-facing entry in `src/data/changelog.ts`:**
    - Write plain-language EN and HE highlights for users — **zero** `Pass #` prefixes, zero internal filenames, zero dev tokens.
    - Keep `he` 100% pure Hebrew (zero `[A-Za-z]`).
@@ -242,7 +246,7 @@ Whenever adding or substantially editing ANY 3D story (`src/data/stories*.ts`, `
 - [ ] Gate 1: Primary Torah citations, Archaeological Context separated, 0 Avodah Zarah, `SOURCE_ENTRIES` + `certainty.ts`
 - [ ] Gate 2: Coordinates/normals, `floor = U + 0.08`, `validateBlueprint(240) === []`, 48 cm & 57.6 cm Amah, `WalkGround` & Shittah collisions
 - [ ] Gate 3: Macro/micro normals (tangent-space `tbn` / TSL cotangent frame; `inFloor` decoupled from `pureGold` patina + `beatenGoldNormal` + dual PMREM probes; 4-way PBR sync + 2×2 check), chamfers, contact AO discs, diffuse bounce (no flat emissive), `FrontSide`, `.dispose()` / `C3 - C2 = 0/0/0/0`
-- [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, `tslShaders.ts` parity (`0` `tslFallback`), `ultra_low` compatible
+- [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, localized sculpted AABBs & `ASSET_TIER_SIMPLIFY`/`sculptedTriCaps` budgets (no `span > 60 m` LOD-0 locks), `tslShaders.ts` parity (`0` `tslFallback`), `ultra_low` compatible
 - [ ] Gate 5: 100% pure Hebrew + `dir="ltr"` isolates, reverent names (`G-d` / `D.ieu` / `Б-г` / `Di-s` / `אלוק*`), RTL mirroring, `fr`/`ru`/`es` bundles updated if active
 - [ ] Gate 6: `ShittahZoneId` + `readingShownIn`, CSS z-index tokens, touch targets (`44×44` / `36×36`), `hScroll = false`, `display: none` / `inert`
 - [ ] Gate 7: `export-engine-pack.mjs --modular --data-only` & `validate-engine-pack.mjs` (or N/A justified)
