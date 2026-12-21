@@ -14,9 +14,9 @@ import type { TorahCitation } from './sources'
 
 // What the entry of the app needs before any stage is loaded lives in `sequencesMeta.ts`. This module is the whole of it and the stages.
 export * from './sequencesMeta'
-export type { KorbanStageKind } from './korbanos'
+export type { KorbanStageKind, KorbanSubView } from './korbanos'
 // The sequence of the Order of the Offerings is the only reader of these in the interface, and has this module loaded already.
-export { getKorbanNote, INDIVIDUAL_KORBAN_CLASSIFICATION, INDIVIDUAL_KORBAN_SEQUENCES, KORBAN_STAGE_INFO } from './korbanos'
+export { getKorbanNote, getKorbanSubViews, INDIVIDUAL_KORBAN_CLASSIFICATION, INDIVIDUAL_KORBAN_SEQUENCES, KORBAN_STAGE_INFO } from './korbanos'
 
 
 // Honour the same Jerusalem clock and optional liveDate/now preview as the live schedule in main.ts.

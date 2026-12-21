@@ -134,8 +134,8 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
       he: 'תצוגה לימודית: הקרבן מוצג כאברים נקיים שכבר נותחו, כדי שיהיה קל לעקוב אחר סדר העבודה.',
     },
     realisticNote: {
-      en: 'Realistic view: the skin is removed and the limbs are divided in the order of Mishnah Tamid, and every limb is salted before it goes on the fire.',
-      he: 'תצוגה מציאותית: מפשיטים את העור ומנתחים את האברים כסדר משנת תמיד, ועל כל אבר נותנים מלח לפני שהוא עולה לאש.',
+      en: 'Realistic view: watch the live flaying (Hefsheit) on the iron hooks, joint-by-joint cutting (Nituach), triple rinsing on the marble tables, salting on the lower western Kevesh, and Kohanim carrying limbs up to place them on the burning Ma’arachah Gedolah.',
+      he: 'תצוגה מציאותית: צפייה חיה בהפשט על האונקליות, בניתוח לאברים, בהדחה משולשת על שולחנות השיש, במליחה מחצי הכבש ולמטה במערבו, ובכהנים המעלים את האברים ומניחים אותם על המערכה הגדולה.',
     },
   },
   korban_shelamim_todah: {
@@ -773,6 +773,69 @@ const VIEWS_BY_ERA: Readonly<Record<TempleEraId, Readonly<Record<KorbanStageKind
   bayis_sheni_ezra: SHENI_VIEWS,
   bayis_sheni: SHENI_VIEWS,
   bayis_shlishi: SHLISHI_VIEWS,
+}
+
+/** Close-up camera sub-views within a stage so visitors can inspect every station cleanly. */
+export interface KorbanSubView {
+  readonly id: string
+  readonly labelKey: string
+  readonly cameraAmos: SequenceStage['cameraAmos']
+}
+
+const SEMI_SHECHITAH_VIEWS: Readonly<Record<TempleEraId, View>> = {
+  mishkan: view([-64.2, 3.2, -5.0], [-59.4, 1.9, -5.4], 44),
+  shiloh: view([-64.2, 3.2, -5.0], [-59.4, 1.9, -5.4], 44),
+  bayis_rishon: view([-17.8, 3.3, -17.0], [-12.8, 2.0, -17.4], 44),
+  bayis_sheni_ezra: view([-25.4, 19.2, -19.2], [-20.4, 17.9, -19.8], 44),
+  bayis_sheni: view([-25.4, 19.2, -19.2], [-20.4, 17.9, -19.8], 44),
+  bayis_shlishi: view([-12.4, 7.2, -19.2], [-7.4, 5.9, -19.8], 44),
+}
+
+const HEFSHEIT_WASHING_VIEWS: Readonly<Record<TempleEraId, View>> = {
+  mishkan: view([-73.0, 4.2, -3.5], [-77.4, 1.6, 2.2], 48),
+  shiloh: view([-73.0, 4.2, -3.5], [-77.4, 1.6, 2.2], 48),
+  bayis_rishon: view([-44.5, 4.8, 15.0], [-47.5, 2.2, 21.4], 50),
+  bayis_sheni_ezra: view([-7.2, 20.6, -26.5], [-13.4, 17.8, -34.2], 46),
+  bayis_sheni: view([-7.2, 20.6, -26.5], [-13.4, 17.8, -34.2], 46),
+  bayis_shlishi: view([5.8, 8.6, -26.5], [-0.4, 5.8, -34.2], 46),
+}
+
+const HEFSHEIT_SALTING_VIEWS: Readonly<Record<TempleEraId, View>> = {
+  mishkan: view([-64.2, 3.8, 11.4], [-59.6, 1.4, 9.0], 46),
+  shiloh: view([-64.2, 3.8, 11.4], [-59.6, 1.4, 9.0], 46),
+  bayis_rishon: view([-21.2, 5.4, 39.2], [-15.2, 2.7, 36.2], 46),
+  bayis_sheni_ezra: view([-24.2, 21.2, 41.2], [-17.0, 18.7, 38.2], 46),
+  bayis_sheni: view([-24.2, 21.2, 41.2], [-17.0, 18.7, 38.2], 46),
+  bayis_shlishi: view([-11.2, 9.2, 41.2], [-4.0, 6.7, 38.2], 46),
+}
+
+const HEFSHEIT_ALTAR_VIEWS: Readonly<Record<TempleEraId, View>> = {
+  mishkan: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
+  shiloh: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
+  bayis_rishon: view([4.8, 17.2, 16.8], [-13.0, 10.2, 1.8], 48),
+  bayis_sheni_ezra: view([7.5, 34.8, 16.8], [-11.8, 26.0, 5.2], 48),
+  bayis_sheni: view([7.5, 34.8, 16.8], [-11.8, 26.0, 6.2], 48),
+  bayis_shlishi: view([20.5, 22.8, 16.8], [5.8, 14.0, 0.8], 48),
+}
+
+/** Optional instant close-up station views for multi-station rites across all six eras. */
+export function getKorbanSubViews(kind: KorbanStageKind, era: TempleEraId): readonly KorbanSubView[] {
+  const base = VIEWS_BY_ERA[era][kind]
+  if (kind === 'korban_olah_semichah') {
+    return [
+      { id: 'semichah_overview', labelKey: 'korbanViewSemichah', cameraAmos: base },
+      { id: 'semichah_shechitah', labelKey: 'korbanViewShechitah', cameraAmos: SEMI_SHECHITAH_VIEWS[era] },
+    ]
+  }
+  if (kind === 'korban_hefsheit_tables') {
+    return [
+      { id: 'hefsheit_flaying', labelKey: 'korbanViewFlaying', cameraAmos: base },
+      { id: 'hefsheit_washing', labelKey: 'korbanViewWashing', cameraAmos: HEFSHEIT_WASHING_VIEWS[era] },
+      { id: 'hefsheit_salting', labelKey: 'korbanViewSalting', cameraAmos: HEFSHEIT_SALTING_VIEWS[era] },
+      { id: 'hefsheit_altar', labelKey: 'korbanViewAltar', cameraAmos: HEFSHEIT_ALTAR_VIEWS[era] },
+    ]
+  }
+  return []
 }
 
 /** The view of every stage in an era. */

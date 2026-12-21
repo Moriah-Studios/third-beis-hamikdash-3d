@@ -2951,6 +2951,8 @@ const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
   azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol', 'kohen_gadol_'],
+  korban_olah_semichah: ['service-'],
+  korban_hefsheit_tables: ['service-', 'vessels-', 'ramp-', 'wood'],
 } satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'oath_of_kohen_gadol' | 'azazel' | 'first_viduy', readonly string[]>>;
 /** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); locked-Heichal stages hide lights, bread, and gadol (Middos 1:1–2; Tamid 1:1–4, 3:6); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations; Korbanos stages clear conflicting static Kohanim. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
@@ -2964,6 +2966,8 @@ const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   oath_of_kohen_gadol: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol'],
+  korban_olah_semichah: ['service-'],
+  korban_hefsheit_tables: ['service-', 'vessels-', 'ramp-', 'wood'],
 } satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'oath_of_kohen_gadol', readonly string[]>>;
 
 /** The names of the models in ./templeEras.ts. */

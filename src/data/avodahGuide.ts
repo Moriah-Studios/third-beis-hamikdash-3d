@@ -702,6 +702,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       bi('Hang the offering on iron hooks and flay and divide into limbs.', 'תלייה באונקליות, הפשט וניתוח לאברים.'),
       bi('Rinse innards on the eight marble tables and wash the legs.', 'הדחת הקרביים ורחיצת הכרעיים.'),
       bi('Salt all limbs on the lower west half of the ramp.', 'מליחה מחצי הכבש ולמטה במערבו.'),
+      bi('Carry the salted limbs up the Kevesh and arrange them on the Ma’arachah Gedolah fire.', 'העלאת האברים הממולחים בכבש ועריכתם על אש המערכה הגדולה.'),
     ],
     callouts: [
       aim('kb_ht_tables', 'Marble rinsing tables', 'שולחנות השיש להדחה', 'linen'),

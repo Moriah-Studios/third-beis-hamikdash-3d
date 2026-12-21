@@ -676,8 +676,20 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
   limb: {
     stuff: (s) => {
       const meat = linear(0x8d3b30);
-      s.tube(spline([v3(-0.24, 0, 0), v3(-0.14, 0.015, 0.01), v3(0, 0.01, 0.02), v3(0.12, -0.005, 0), v3(0.27, 0, -0.03)], 16), (t) => lerp(0.085, 0.02, smoothstep(t, 0.12, 0.8)), 11,
-        { color: (t, a) => (Math.sin(a * 3 + t * 9) > 0.55 ? linear(0xd9c2a6) : shade(meat, 0.8 + 0.3 * Math.sin(a * 2 + t * 14))), domeStart: true, domeEnd: true });
+      const richMeat = linear(0x742a20);
+      const fat = linear(0xeadfc2);
+      const bone = linear(0xefe6d2);
+      const salt = linear(0xfaf7f0);
+      // Haunch with marbling & cream fat cap tapering into an exposed pale shank bone & knuckle.
+      s.tube(spline([v3(-0.24, 0, 0), v3(-0.14, 0.018, 0.01), v3(0, 0.012, 0.02), v3(0.11, -0.004, 0)], 16), (t) => lerp(0.088, 0.036, smoothstep(t, 0.16, 0.92)), 12,
+        { color: (t, a) => (Math.sin(a * 3 + t * 9) > 0.58 ? fat : shade(t < 0.45 ? richMeat : meat, 0.8 + 0.25 * Math.sin(a * 2 + t * 14))), domeStart: true, domeEnd: true });
+      s.tube([v3(0.08, -0.004, 0), v3(0.21, 0, -0.015), v3(0.29, 0.004, -0.024)], (t) => lerp(0.021, 0.019, t), 9,
+        { color: () => bone, domeEnd: true });
+      s.blob(new THREE.Matrix4().makeTranslation(0.302, 0.004, -0.025).scale(v3(0.028, 0.022, 0.026)), 8, bone);
+      // Fine white Melach Sedomis crystal flecks across the cut.
+      for (const [fx, fy, fz] of [[-0.14, 0.068, 0.015], [-0.08, 0.072, -0.02], [-0.02, 0.062, 0.03], [0.04, 0.046, 0.01], [-0.18, 0.056, -0.018]] as const) {
+        s.blob(new THREE.Matrix4().makeTranslation(fx, fy, fz).scale(v3(0.009, 0.008, 0.009)), 5, salt);
+      }
     },
     ...under(0.13, -0.06), hands: ['support', 'support'],
   },
@@ -1958,10 +1970,19 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       const wood = bundle || held.thing === THINGS.wood_log || held.thing === THINGS.one_log;
       // Wood goes on the right shoulder. For the last steps he takes it in both hands.
       const high = wood && (way.go > 0 || down > 0) ? 1 - smoothstep(down, 0, 0.5) : wood ? 1 : 0;
+      const isLimb = held.thing === THINGS.limb;
+      const placeLimb = isLimb && round && way.stop === round.high ? smoothstep(way.since, 0.35, way.stay * 0.45) : 0;
       const held1 = full ? 1 : smoothstep(deep, 0.75, 1);
       held.group.visible = full;
       if (man.second) man.second.group.visible = full;
-      held.put(lerp(0, bundle ? -0.2 : -0.165, high), lerp(wood ? 1.05 : 1.08, bundle ? 1.49 : 1.452, high), lerp(wood ? 0.33 : 0.3, 0.03, high), 0, (Math.PI / 2 - 0.12) * high, 0);
+      held.put(
+        lerp(0, bundle ? -0.2 : -0.165, high),
+        lerp(wood ? 1.05 : 1.08, bundle ? 1.49 : 1.452, high) - placeLimb * 0.18,
+        lerp(wood ? 0.33 : 0.3, 0.03, high) + placeLimb * 0.24,
+        -placeLimb * 0.35,
+        (Math.PI / 2 - 0.12) * high,
+        0,
+      );
       if (down > 0.4) held.group.position.y -= 0.1 * smoothstep(down, 0.4, 1);
       if (high > 0.02 && held1) {
         // His right hand lies on top of the wood.

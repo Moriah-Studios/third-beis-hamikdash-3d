@@ -177,7 +177,7 @@ function siteFor(era: TempleEraId): Site {
       lowBand: [1.2, 4.4], topY: 9.05, hornC: 11.5, hornR: 0.5, hornH: 0.95,
       ramp: { x: ax, zFoot: 44, zHead: 14, yFoot: base, yHead: 9.05, halfW: 5 },
       pyre: [ax, 9.05, 1.5], pyreR: 5.5, rings: null, tables: null, pillars: null, hookY: 0, keveshTable: null,
-      lavers: [[-40, base, 24.2], [-55, base, 24.2], [-70, base, 24.2]],
+      lavers: [[-40, base, 21.4], [-55, base, 21.4], [-70, base, 21.4]],
       holes: null, sideRamp: null, slaughter: getEraRitePlaceAmos('lamb', era).pos as P3,
       golden: [f.incenseX, 0.08, 0], paroches: { x: -114, floor: 0.08 },
     }
@@ -544,7 +544,9 @@ function makeMats(lib: MaterialLibrary) {
     hat: std({ name: 'korban modern fedora', color: 0x16171d, roughness: 0.92 }),
     hatBand: std({ name: 'korban fedora band', color: 0x0b0c10, roughness: 0.75 }),
     steel: std({ name: 'korban chalaf', color: 0xc9ced4, roughness: 0.2, metalness: 0.9 }),
+    woodHandle: std({ name: 'korban knife handle', color: 0x6b4628, roughness: 0.78 }),
     flesh: std({ name: 'eivarim', color: 0x8f3b2f, roughness: 0.5 }),
+    fleshRich: std({ name: 'eivarim deep', color: 0x6e2c22, roughness: 0.46 }),
     fat: std({ name: 'emurim', color: 0xeadfc2, roughness: 0.45 }),
     sikra: std({ name: 'red ochre', color: 0xb44426, roughness: 0.94 }),
     fleece: std({ name: 'fleece', color: 0xe6dabc, roughness: 0.97 }),
@@ -565,7 +567,9 @@ function makeMats(lib: MaterialLibrary) {
     bone: std({ name: 'etzem', color: 0xeee6d2, roughness: 0.55 }),
     ash: std({ name: 'deshen', color: 0x6b6761, roughness: 1 }),
     coal: std({ name: 'maarachah coals', color: 0x2a1d16, roughness: 0.9, emissive: 0xff4a10, emissiveIntensity: 1.3 }),
+    spark: std({ name: 'maarachah sparks', color: 0xffa834, roughness: 0.35, emissive: 0xff6a14, emissiveIntensity: 1.4 }),
     water: std({ name: 'water', color: 0x9ec6d6, roughness: 0.05, transparent: true, opacity: 0.8 }),
+    waterFoam: std({ name: 'rinse water', color: 0xdff1f7, roughness: 0.12, transparent: true, opacity: 0.78 }),
     hole: basic({ name: 'drain', color: 0x050302 }),
     smoke: basic({ name: 'smoke', color: 0xcfc4b0, transparent: true, opacity: 0.26, depthWrite: false }),
     plume: basic({ name: 'reiach nichoach', color: 0xe8b84a, transparent: true, opacity: 0.3, depthWrite: false }),
@@ -1136,6 +1140,404 @@ function shirayimPour(c: Ctx, where: 'sw' | 'west'): void {
 }
 
 // ---------------------------------------------------------------------------
+// Articulated Kohanim, tools & Mishnah Tamid 4:2–3 cuts
+// ---------------------------------------------------------------------------
+
+type CutKind = 'head_and_leg' | 'forelegs' | 'rump_and_left_leg' | 'breast_and_neck' | 'flanks' | 'innards'
+const TAMID_CUT_ORDER: readonly CutKind[] = ['head_and_leg', 'forelegs', 'rump_and_left_leg', 'breast_and_neck', 'flanks', 'innards']
+
+const _ikShoulder = new THREE.Vector3()
+const _ikWrist = new THREE.Vector3()
+const _ikHand = new THREE.Vector3()
+const _ikDir = new THREE.Vector3()
+const _ikInv = new THREE.Matrix4()
+const _ikMat = new THREE.Matrix4()
+const _ikX = new THREE.Vector3()
+const _ikY = new THREE.Vector3()
+const _ikZ = new THREE.Vector3()
+
+/** Build a mesh with manual matrix updates owned by the feature so disposal leaves nothing behind. */
+function makeDynamicMesh(c: Ctx, mat: THREE.Material, geo: THREE.BufferGeometry, parent: THREE.Object3D, name: string): THREE.Mesh {
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.name = `${c.f.id}:${name}`
+  mesh.castShadow = false
+  mesh.receiveShadow = false
+  mesh.matrixAutoUpdate = false
+  parent.add(mesh)
+  c.f.extra.push(() => { mesh.removeFromParent() })
+  return mesh
+}
+
+/** Bake a reusable prop group whose geometries are freed cleanly with the feature. */
+function makePropGroup(c: Ctx, name: string, draw: (b: Bake) => void): THREE.Group {
+  const g = new THREE.Group()
+  g.name = `${c.f.id}:${name}`
+  const b = new Bake()
+  draw(b)
+  b.flush(g, c.f.owned, `${c.f.id}:${name}`)
+  c.f.extra.push(() => { g.removeFromParent() })
+  return g
+}
+
+interface AnimatedKohen {
+  group: THREE.Group
+  rightGrip: THREE.Group
+  leftGrip: THREE.Group
+  setPose: (worldHandR: THREE.Vector3, worldHandL: THREE.Vector3, leanDelta?: number, yawOverride?: number) => void
+}
+
+/**
+ * A standing Kohen with live two-bone IK arms, wrist bridges, hands, and grip sockets that follow
+ * arbitrary world-space targets every frame (used for Bedikas HaSakin, Shechitah, Kabbalah, Hefsheit,
+ * Nituach, Hadachah, Melichah, and tending the Ma'arachah).
+ */
+function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' | 'carry'> & { baseLean?: number; yaw?: number }, into: THREE.Group): AnimatedKohen {
+  const { M, G } = c
+  const baseLean = o.baseLean ?? o.lean ?? 0
+  const baseYaw = o.yaw ?? 0
+  const { group } = person(c, { ...o, kohen: true, lean: baseLean, yaw: baseYaw, noArms: true }, into)
+  const rightGrip = new THREE.Group()
+  rightGrip.name = `${c.f.id}:gripR`
+  const leftGrip = new THREE.Group()
+  leftGrip.name = `${c.f.id}:gripL`
+  group.add(rightGrip, leftGrip)
+  c.f.extra.push(() => { rightGrip.removeFromParent(); leftGrip.removeFromParent() })
+
+  const armParts = ([-1, 1] as const).map((sx) => ({
+    sx,
+    shoulder: new THREE.Vector3(sx * 0.195, 1.365, 0),
+    shoulderBall: makeDynamicMesh(c, M.robe, G.sphere, group, sx < 0 ? 'shoulderR' : 'shoulderL'),
+    upper: makeDynamicMesh(c, M.robe, G.cyl, group, sx < 0 ? 'upperR' : 'upperL'),
+    elbowBall: makeDynamicMesh(c, M.robe, G.sphere, group, sx < 0 ? 'elbowR' : 'elbowL'),
+    fore: makeDynamicMesh(c, M.robe, G.cyl, group, sx < 0 ? 'foreR' : 'foreL'),
+    wrist: makeDynamicMesh(c, M.skin, G.cyl, group, sx < 0 ? 'wristR' : 'wristL'),
+    hand: makeDynamicMesh(c, M.skin, G.sphere, group, sx < 0 ? 'handR' : 'handL'),
+    grip: sx < 0 ? rightGrip : leftGrip,
+  }))
+
+  const setPose = (worldHandR: THREE.Vector3, worldHandL: THREE.Vector3, leanDelta = 0, yawOverride?: number): void => {
+    group.rotation.set(baseLean + leanDelta, yawOverride ?? baseYaw, 0, 'YXZ')
+    group.updateMatrixWorld(true)
+    _ikInv.copy(group.matrixWorld).invert()
+    for (const arm of armParts) {
+      _ikHand.copy(arm.sx < 0 ? worldHandR : worldHandL).applyMatrix4(_ikInv)
+      _ikShoulder.copy(arm.shoulder)
+      // Strictly clamp total arm reach so arms never stretch unnaturally toward low tables or the floor.
+      const reachVec = _ikHand.clone().sub(_ikShoulder)
+      if (reachVec.length() > 0.54) _ikHand.copy(_ikShoulder).addScaledVector(reachVec.normalize(), 0.54)
+      const elbow = elbowOf(_ikShoulder, _ikHand, arm.sx, 0.30, 0.27)
+      _ikDir.copy(_ikHand).sub(elbow)
+      const foreDist = Math.max(_ikDir.length(), 1e-3)
+      _ikDir.divideScalar(foreDist)
+      if (foreDist > 0.31) _ikHand.copy(elbow).addScaledVector(_ikDir, 0.31)
+      _ikWrist.copy(_ikHand).addScaledVector(_ikDir, -0.085)
+      arm.shoulderBall.matrix.copy(xf(_ikShoulder, 0.068))
+      arm.upper.matrix.copy(between(_ikShoulder, elbow, 0.06))
+      arm.elbowBall.matrix.copy(xf(elbow, 0.054))
+      arm.fore.matrix.copy(between(elbow, _ikWrist, 0.048))
+      arm.wrist.matrix.copy(between(_ikWrist, _ikHand.clone().addScaledVector(_ikDir, -0.045), 0.029))
+      arm.hand.matrix.copy(along(_ikHand.clone().addScaledVector(_ikDir, -0.05), _ikHand.clone().addScaledVector(_ikDir, 0.03), 0.038, 0.024, 0.088))
+      // Orient grip socket with +Z pointing along forearm direction.
+      _ikZ.copy(_ikDir).normalize()
+      _ikX.crossVectors(_u, _ikZ)
+      if (_ikX.lengthSq() < 1e-4) _ikX.set(1, 0, 0)
+      else _ikX.normalize()
+      _ikY.crossVectors(_ikZ, _ikX).normalize()
+      _ikMat.makeBasis(_ikX, _ikY, _ikZ)
+      arm.grip.position.copy(_ikHand)
+      arm.grip.quaternion.setFromRotationMatrix(_ikMat)
+    }
+  }
+  const initR = new THREE.Vector3(-0.22, 1.0, 0.28).applyAxisAngle(_u, baseYaw).add(o.at)
+  const initL = new THREE.Vector3(0.22, 1.0, 0.28).applyAxisAngle(_u, baseYaw).add(o.at)
+  setPose(initR, initL)
+  return { group, rightGrip, leftGrip, setPose }
+}
+
+interface WalkingKohen {
+  group: THREE.Group
+  heldGroup: THREE.Group
+  setTransform: (pos: THREE.Vector3, yaw: number, stridePhase: number, gradePitch?: number, holding?: boolean, toss?: number) => void
+}
+
+/**
+ * A walking Kohen who ascends the Kevesh with small, dignified heel-to-toe strides (Mechilta Yisro 11),
+ * carrying an offering cut forward in both hands and extending it down/forward onto the Ma'arachah fire.
+ */
+function walkingKohen(c: Ctx, into: THREE.Group, buildHeld: (b: Bake) => void): WalkingKohen {
+  const { M, G } = c
+  const group = new THREE.Group()
+  group.name = `${c.f.id}:walker`
+  const b = new Bake()
+  const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z)
+  const put = (mat: THREE.Material, g: THREE.BufferGeometry, p: P3, s: number | P3 = 1, rot: P3 = [0, 0, 0]): void => { b.put(mat, g, xf(v(...p), s, rot)) }
+  put(M.contactShadow, G.disc, [0, 0.008, 0.02], [0.34, 1, 0.28])
+  b.put(M.robe, G.robe, xf(v(0, 0, 0), [1.16, 1, 0.84]))
+  put(M.sash, G.ring, [0, 1.02, 0], [0.185, 0.42, 0.14])
+  put(M.sash, G.ring, [0, 1.09, 0], [0.19, 0.36, 0.142])
+  put(M.sash, G.box, [0.05, 0.8, 0.152], [0.065, 0.46, 0.014], [0, 0, 0.04])
+  put(M.skin, G.cyl, [0, 1.5, 0.01], [0.042, 0.1, 0.042])
+  put(M.skin, G.sphere, [0, 1.6, 0.012], [0.092, 0.115, 0.1])
+  for (const sx of [-1, 1]) {
+    put(M.skin, G.sphere, [sx * 0.092, 1.6, 0.0], [0.014, 0.03, 0.02])
+    put(M.doveEye, G.sphere, [sx * 0.037, 1.625, 0.099], [0.009, 0.007, 0.006])
+    put(M.beard, G.sphere, [sx * 0.04, 1.65, 0.094], [0.02, 0.004, 0.006], [0, 0, sx * 0.2])
+  }
+  put(M.skin, G.sphere, [0, 1.6, 0.112], [0.016, 0.026, 0.022])
+  put(M.beard, G.sphere, [0, 1.505, 0.05], [0.08, 0.07, 0.056])
+  put(M.beard, G.sphere, [0, 1.565, 0.102], [0.042, 0.011, 0.016])
+  put(M.beard, G.sphere, [0, 1.49, 0.09], [0.034, 0.042, 0.026])
+  put(M.hair, G.sphere, [0, 1.65, -0.012], [0.1, 0.085, 0.105])
+  put(M.turban, G.dome, [0, 1.69, 0.0], [0.118, 0.09, 0.12])
+  for (const [y, r, t] of [[1.69, 0.123, 0.36], [1.712, 0.116, 0.36], [1.734, 0.104, 0.36]] as const) put(M.turban, G.ring, [0, y, 0.0], [r, t, r * 1.02])
+  b.flush(group, c.f.owned, `${c.f.id}:walker-body`)
+
+  const feet = ([-1, 1] as const).map((sx) => {
+    const fg = new THREE.Group()
+    const fb = new Bake()
+    fb.put(M.skin, G.cyl, xf(v(0, 0.09, 0.0), [0.036, 0.14, 0.036]))
+    fb.put(M.skin, G.sphere, xf(v(0, 0.03, 0.055), [0.04, 0.03, 0.11]))
+    fb.put(M.skin, G.sphere, xf(v(0, 0.022, 0.15), [0.035, 0.02, 0.04]))
+    fb.flush(fg, c.f.owned, `${c.f.id}:walker-foot`)
+    fg.position.set(sx * 0.095, 0, 0)
+    group.add(fg)
+    return { sx, fg }
+  })
+
+  const arms = ([-1, 1] as const).map((sx) => ({
+    sx,
+    shoulder: v(sx * 0.195, 1.365, 0),
+    upper: makeDynamicMesh(c, M.robe, G.cyl, group, sx < 0 ? 'wUpperR' : 'wUpperL'),
+    fore: makeDynamicMesh(c, M.robe, G.cyl, group, sx < 0 ? 'wForeR' : 'wForeL'),
+    hand: makeDynamicMesh(c, M.skin, G.sphere, group, sx < 0 ? 'wHandR' : 'wHandL'),
+  }))
+
+  const heldGroup = makePropGroup(c, 'walker-held', buildHeld)
+  group.add(heldGroup)
+  into.add(group)
+  c.f.extra.push(() => { group.removeFromParent() })
+
+  const setTransform = (pos: THREE.Vector3, yaw: number, stridePhase: number, gradePitch = 0, holding = true, toss = 0): void => {
+    // Small heel-to-toe stride (<= 0.14 m) with calm vertical cadence.
+    const bob = holding ? 0.012 * Math.abs(Math.sin(stridePhase)) : 0.016 * Math.abs(Math.sin(stridePhase))
+    group.position.set(pos.x, pos.y + bob, pos.z)
+    group.rotation.set(gradePitch + toss * 0.34, yaw, 0, 'YXZ')
+    for (const f of feet) {
+      const s = Math.sin(stridePhase + (f.sx < 0 ? 0 : Math.PI))
+      f.fg.position.set(f.sx * 0.095, Math.max(0, s) * 0.032, s * 0.11)
+      f.fg.rotation.x = -s * 0.18
+    }
+    heldGroup.visible = holding
+    const hz = holding ? 0.34 + toss * 0.2 : 0.12
+    const hy = holding ? 1.07 + toss * 0.14 - toss * toss * 0.08 : 0.86
+    heldGroup.position.set(0, hy, hz)
+    heldGroup.rotation.set(-toss * 0.3, 0, 0)
+    for (const arm of arms) {
+      const swing = holding ? 0 : Math.sin(stridePhase + (arm.sx < 0 ? Math.PI : 0)) * 0.12
+      const target = holding
+        ? v(arm.sx * 0.15, hy - 0.01, hz - 0.02)
+        : v(arm.sx * 0.25, 0.85 + Math.abs(swing) * 0.06, 0.08 + swing)
+      const elbow = elbowOf(arm.shoulder, target, arm.sx, 0.31, 0.28)
+      arm.upper.matrix.copy(between(arm.shoulder, elbow, 0.06))
+      arm.fore.matrix.copy(between(elbow, target, 0.048))
+      arm.hand.matrix.copy(xf(target, [0.038, 0.026, 0.042]))
+    }
+  }
+  setTransform(new THREE.Vector3(), 0, 0, 0, true, 0)
+  return { group, heldGroup, setTransform }
+}
+
+/** Forged straight Chalaf knife (Chullin 17b): smooth double-length blade with square/rounded end, brass ferrule, olivewood handle. */
+function buildChalaf(c: Ctx, b: Bake): void {
+  const { M, G } = c
+  // Along +Z from grip center: olivewood handle behind, brass ferrule at guard, flat straight steel blade forward (zero point/serrations).
+  b.put(M.woodHandle, G.cyl, xf(new THREE.Vector3(0, 0, -0.055), [0.016, 0.13, 0.013], [Math.PI / 2, 0, 0]))
+  b.put(M.bronze, G.cyl, xf(new THREE.Vector3(0, 0, 0.016), [0.019, 0.022, 0.016], [Math.PI / 2, 0, 0]))
+  b.put(M.steel, G.box, xf(new THREE.Vector3(0, 0.0, 0.25), [0.005, 0.038, 0.45]))
+  // Rounded squared-off tip (non-pointed per halachic Chalaf design).
+  b.put(M.steel, G.cyl, xf(new THREE.Vector3(0, 0.0, 0.475), [0.019, 0.005, 0.019], [0, 0, Math.PI / 2]))
+}
+
+/** Shorter curved flaying / jointing knife (Sakin shel Hefsheit / Nituach) held along +Z from grip. */
+function buildCurvedKnife(c: Ctx, b: Bake): void {
+  const { M, G } = c
+  b.put(M.woodHandle, G.cyl, xf(new THREE.Vector3(0, 0, -0.04), [0.014, 0.11, 0.012], [Math.PI / 2, 0, 0]))
+  b.put(M.bronze, G.cyl, xf(new THREE.Vector3(0, 0, 0.018), [0.016, 0.018, 0.014], [Math.PI / 2, 0, 0]))
+  b.put(M.steel, G.box, xf(new THREE.Vector3(0, 0.004, 0.105), [0.004, 0.026, 0.16], [-0.05, 0, 0]))
+  b.put(M.steel, G.box, xf(new THREE.Vector3(0, 0.018, 0.205), [0.0035, 0.02, 0.068], [-0.28, 0, 0]))
+}
+
+/** Forged three-pronged bronze Tzinora pitchfork (Tamid 2:1) along +Z from rear grip. */
+function buildTzinora(c: Ctx, b: Bake): void {
+  const { M, G } = c
+  b.put(M.woodHandle, G.cyl, xf(new THREE.Vector3(0, 0, 0.48), [0.018, 1.35, 0.018], [Math.PI / 2, 0, 0]))
+  b.put(M.bronze, G.cyl, xf(new THREE.Vector3(0, 0, 1.15), [0.024, 0.08, 0.024], [Math.PI / 2, 0, 0]))
+  b.put(M.bronze, G.box, xf(new THREE.Vector3(0, 0, 1.2), [0.22, 0.022, 0.028]))
+  for (const sx of [-0.095, 0, 0.095]) {
+    b.put(M.bronze, G.cyl, xf(new THREE.Vector3(sx, 0.02, 1.36), [0.011, 0.34, 0.009], [Math.PI / 2 - 0.1, 0, 0]))
+  }
+}
+
+/**
+ * Six distinct, dignified anatomical offerings in Mishnah Tamid 4:2–3 order:
+ * head_and_leg, forelegs, rump_and_left_leg, breast_and_neck, flanks, innards.
+ */
+function sculptedCut(c: Ctx, b: Bake, kind: CutKind, p: THREE.Vector3, yaw: number, salted = false, scale = 1): void {
+  const { M, G } = c
+  const at = (x: number, y: number, z: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(x, y, z).multiplyScalar(scale).applyAxisAngle(_u, yaw))
+  const sc = (x: number, y: number, z: number): P3 => [x * scale, y * scale, z * scale]
+  const put = (mat: THREE.Material, g: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): void => {
+    b.put(mat, g, xf(at(x, y, z), sc(sx, sy, sz), [rx, yaw + ry, rz]))
+  }
+  switch (kind) {
+    case 'head_and_leg':
+      // Full haunch + shank bone paired with a sculpted ram/lamb head silhouette.
+      put(M.fleshRich, G.sphere, -0.04, 0.042, 0.0, 0.115, 0.042, 0.062)
+      put(M.flesh, G.sphere, 0.03, 0.056, 0.01, 0.068, 0.034, 0.046, 0, 0, 0.12)
+      put(M.fat, G.sphere, -0.06, 0.078, -0.008, 0.064, 0.02, 0.042)
+      put(M.bone, G.cyl, 0.175, 0.036, 0.0, 0.018, 0.21, 0.018, 0, 0, Math.PI / 2 - 0.04)
+      put(M.bone, G.sphere, 0.285, 0.036, 0.0, 0.026, 0.022, 0.024)
+      // Head piece resting beside the right hind leg (Tamid 4:3).
+      put(M.fleece, G.sphere, -0.05, 0.048, -0.115, 0.068, 0.048, 0.054)
+      put(M.hide, G.sphere, 0.025, 0.042, -0.12, 0.052, 0.032, 0.036, 0, -0.15, 0)
+      break
+    case 'forelegs':
+      // Paired forelimbs with broad scapulae and pale lower shin bones.
+      for (const s of [-1, 1]) {
+        put(M.flesh, G.sphere, -0.06, 0.032, s * 0.062, 0.092, 0.028, 0.042, 0, s * 0.16, 0)
+        put(M.fleshRich, G.sphere, 0.02, 0.03, s * 0.056, 0.065, 0.024, 0.032, 0, s * 0.1, 0)
+        put(M.bone, G.cyl, 0.145, 0.028, s * 0.048, 0.015, 0.18, 0.015, 0, s * 0.08, Math.PI / 2)
+        put(M.bone, G.sphere, 0.238, 0.028, s * 0.044, 0.02, 0.016, 0.018)
+      }
+      put(M.fat, G.sphere, -0.07, 0.054, 0, 0.05, 0.016, 0.042)
+      break
+    case 'rump_and_left_leg':
+      // Broad cream alyah fat-tail (Vayikra 3:9) joined to left hind haunch & kidney fat.
+      put(M.fat, G.sphere, -0.08, 0.046, 0.0, 0.085, 0.04, 0.078)
+      put(M.fat, G.sphere, -0.14, 0.036, -0.02, 0.058, 0.028, 0.06)
+      put(M.fleshRich, G.sphere, 0.035, 0.042, 0.025, 0.102, 0.038, 0.054)
+      put(M.bone, G.cyl, 0.19, 0.034, 0.032, 0.017, 0.17, 0.017, 0, 0, Math.PI / 2)
+      put(M.bone, G.sphere, 0.278, 0.034, 0.032, 0.023, 0.019, 0.02)
+      put(M.fat, G.sphere, 0.02, 0.068, -0.06, 0.048, 0.022, 0.036)
+      break
+    case 'breast_and_neck':
+      // Broad ribbed brisket plate with marbled fat and arched neck column.
+      put(M.flesh, G.sphere, 0.0, 0.038, 0.0, 0.135, 0.034, 0.078)
+      put(M.fat, G.sphere, 0.0, 0.064, 0.0, 0.095, 0.018, 0.048)
+      for (const rx of [-0.07, -0.02, 0.03, 0.08]) put(M.bone, G.box, rx, 0.056, 0.0, 0.009, 0.012, 0.11)
+      put(M.fleshRich, G.cyl, -0.14, 0.048, 0.0, 0.045, 0.14, 0.048, 0, 0, Math.PI / 2 - 0.18)
+      put(M.bone, G.sphere, -0.205, 0.058, 0.0, 0.028, 0.024, 0.024)
+      break
+    case 'flanks':
+      // Curved flank slabs with pale ivory rib arcs curving over deep meat and fat.
+      for (const s of [-1, 1]) {
+        put(M.fleshRich, G.sphere, 0.0, 0.032, s * 0.068, 0.125, 0.028, 0.056, s * 0.14, 0, 0)
+        put(M.fat, G.sphere, -0.02, 0.052, s * 0.05, 0.078, 0.015, 0.032)
+        for (let r = 0; r < 4; r++) {
+          put(M.bone, G.box, -0.075 + r * 0.05, 0.054, s * 0.068, 0.008, 0.012, 0.092, s * 0.18, 0, 0)
+        }
+      }
+      break
+    case 'innards':
+      // Silver rinsing basin with coiled washed kerevayim and four trimmed kera'ayim shanks.
+      put(M.silver, G.bowl, 0, 0, 0, 1.18, 1.05, 1.18)
+      put(M.water, G.disc, 0, 0.068, 0, 0.12, 1, 0.12)
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU + 0.4
+        put(M.fat, G.ring, Math.cos(a) * 0.028, 0.066 + i * 0.008, Math.sin(a) * 0.028, 0.034, 0.08, 0.034)
+        put(M.bone, G.cyl, Math.cos(a) * 0.075, 0.088, Math.sin(a) * 0.075, 0.01, 0.095, 0.01, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45)
+      }
+      break
+  }
+  if (salted) {
+    const n = kind === 'innards' ? 6 : 12
+    for (let i = 0; i < n; i++) {
+      const a = hash(i * 11 + yaw * 7) * TAU
+      const r = 0.03 + 0.11 * Math.sqrt(hash(i * 5 + 3))
+      put(M.salt, G.icos, Math.cos(a) * r, kind === 'innards' ? 0.082 : 0.074, Math.sin(a) * r * 0.65, 0.0085, 0.0085, 0.0085, a, a * 2, 0)
+    }
+  }
+}
+
+/**
+ * Dressed Olah lamb/ram carcass hung head-down by its hind hocks from a Nanas iron hook
+ * (Middos 3:5, Tamid 4:2). Returns the dynamic peeling wool hide group when `peeling` is true.
+ */
+function buildHangingCarcass(c: Ctx, hookTip: THREE.Vector3, into: THREE.Group, peeling: boolean): THREE.Group | null {
+  const { M, G } = c
+  const g = new THREE.Group()
+  g.name = `${c.f.id}:hanging-carcass`
+  g.position.copy(hookTip)
+  const b = new Bake()
+  // Tied hind hocks drawn closely together at the hook with a thin hemp cord ring.
+  b.put(M.steel, G.box, xf(new THREE.Vector3(0, 0, -0.06), [0.026, 0.026, 0.16]))
+  b.put(M.wicker, G.ring, xf(new THREE.Vector3(0, -0.055, 0.015), [0.065, 0.12, 0.042]))
+  for (const sx of [-1, 1]) {
+    b.put(M.bone, G.cyl, xf(new THREE.Vector3(sx * 0.052, -0.15, 0.018), [0.017, 0.26, 0.017], [0.04, 0, -sx * 0.14]))
+    b.put(M.fleshRich, G.sphere, xf(new THREE.Vector3(sx * 0.068, -0.32, 0.018), [0.062, 0.135, 0.062], [0, 0, -sx * 0.08]))
+    b.put(M.fat, G.sphere, xf(new THREE.Vector3(sx * 0.056, -0.25, 0.05), [0.036, 0.06, 0.026]))
+  }
+  // Sleek dressed ovine torso tapering from haunches through ribcage to shoulders and neck.
+  b.put(M.fleshRich, G.sphere, xf(new THREE.Vector3(0, -0.49, 0.018), [0.135, 0.23, 0.105]))
+  b.put(M.flesh, G.sphere, xf(new THREE.Vector3(0, -0.73, 0.02), [0.118, 0.185, 0.092]))
+  b.put(M.fat, G.sphere, xf(new THREE.Vector3(0, -0.42, 0.085), [0.088, 0.082, 0.028]))
+  b.put(M.bone, G.cyl, xf(new THREE.Vector3(0, -0.58, -0.062), [0.016, 0.56, 0.016]))
+  for (let i = 0; i < 5; i++) {
+    const y = -0.48 - i * 0.068
+    b.put(M.bone, G.ring, xf(new THREE.Vector3(0, y, 0.018), [0.128 - i * 0.007, 0.082, 0.088 - i * 0.004], [0, 0, 0]))
+  }
+  // Forelegs & neck hanging below the shoulders.
+  for (const sx of [-1, 1]) {
+    b.put(M.fleshRich, G.cyl, xf(new THREE.Vector3(sx * 0.088, -0.89, 0.05), [0.024, 0.21, 0.024], [0.16, 0, sx * 0.08]))
+    b.put(M.bone, G.cyl, xf(new THREE.Vector3(sx * 0.1, -1.03, 0.068), [0.012, 0.13, 0.012], [0.08, 0, sx * 0.05]))
+  }
+  b.put(M.fleshRich, G.cyl, xf(new THREE.Vector3(0, -0.93, 0.01), [0.048, 0.16, 0.048]))
+  b.put(M.bone, G.sphere, xf(new THREE.Vector3(0, -1.02, 0.01), [0.032, 0.025, 0.032]))
+  b.flush(g, c.f.owned, `${c.f.id}:carcass`)
+  into.add(g)
+  c.f.extra.push(() => { g.removeFromParent() })
+
+  if (!peeling) return null
+  // Draped wool fleece hugging the lower torso and peeling downward naturally.
+  const hideGroup = new THREE.Group()
+  hideGroup.name = `${c.f.id}:peeling-fleece`
+  const hb = new Bake()
+  hb.put(M.fleece, G.wool, xf(new THREE.Vector3(0, -0.05, 0.048), [0.142, 0.115, 0.072]))
+  hb.put(M.fleece, G.wool, xf(new THREE.Vector3(0, -0.22, 0.068), [0.132, 0.165, 0.076], [0.14, 0, 0]))
+  hb.put(M.fleece, G.wool, xf(new THREE.Vector3(-0.045, -0.34, 0.082), [0.085, 0.11, 0.055], [0.22, 0, 0.06]))
+  hb.put(M.fleece, G.wool, xf(new THREE.Vector3(0.045, -0.34, 0.082), [0.085, 0.11, 0.055], [0.22, 0, -0.06]))
+  hb.flush(hideGroup, c.f.owned, `${c.f.id}:peeling-fleece`)
+  hideGroup.position.set(0, -0.44, 0.01)
+  g.add(hideGroup)
+  return hideGroup
+}
+
+/** Dressed Olah carcass laid flat on a cedar preparation board for earlier eras without Nanasim hooks. */
+function buildBoardCarcass(c: Ctx, top: THREE.Vector3, yaw: number, into: THREE.Group): THREE.Group {
+  const { M, G } = c
+  const g = new THREE.Group()
+  g.position.copy(top)
+  g.rotation.y = yaw
+  const b = new Bake()
+  b.put(M.fleshRich, G.sphere, xf(new THREE.Vector3(0, 0.12, 0), [0.16, 0.11, 0.34]))
+  b.put(M.fat, G.sphere, xf(new THREE.Vector3(0, 0.19, 0.02), [0.12, 0.036, 0.22]))
+  for (let i = 0; i < 4; i++) b.put(M.bone, G.box, xf(new THREE.Vector3(0, 0.185, -0.14 + i * 0.09), [0.24, 0.012, 0.014]))
+  for (const sx of [-1, 1]) {
+    b.put(M.flesh, G.sphere, xf(new THREE.Vector3(sx * 0.14, 0.1, -0.2), [0.06, 0.055, 0.11]))
+    b.put(M.bone, G.cyl, xf(new THREE.Vector3(sx * 0.18, 0.09, -0.32), [0.016, 0.18, 0.016], [Math.PI / 2, 0, sx * 0.2]))
+  }
+  b.flush(g, c.f.owned, `${c.f.id}:board-carcass`)
+  const peel = makePropGroup(c, 'board-fleece', (pb) => {
+    pb.put(M.fleece, G.wool, xf(new THREE.Vector3(0, 0.05, 0), [0.19, 0.048, 0.18]))
+  })
+  peel.position.set(0.14, 0.14, 0.12)
+  g.add(peel)
+  into.add(g)
+  c.f.extra.push(() => { g.removeFromParent() })
+  return peel
+}
+
+// ---------------------------------------------------------------------------
 // The rites
 // ---------------------------------------------------------------------------
 
@@ -1172,7 +1574,8 @@ function buildSemichah(c: Ctx): void {
     handL: new THREE.Vector3(0.11, 1.04, 0.34).applyAxisAngle(_u, kohenYaw).add(kohen),
     carry: (b) => mizrak(c, b, bowlLocal, { metal: M.gold }),
   }, f.crew.g)
-  // Classroom: a soft ring of light round the northern place of slaughter, and a halo on each ring in the floor.
+  // Classroom: a soft ring of light round the northern place of slaughter, halo on each ring, Holachah VeHava'ah stroke arc & red Mizrak indicator.
+  const neck = m3(spot).add(new THREE.Vector3(0.06, 1.12, 1.18))
   if (ring && s.rings) {
     f.classroom.b.put(M.glow, G.ring, xf(m3([s.ax, s.base + 0.04, ring[2]]), [18 * A, Math.min(18 * A, 6.2 * A), 6.2 * A]))
     for (const r of s.rings) f.classroom.b.put(M.glow, G.ring, xf(m3([r[0], r[1] + 0.03, r[2]]), [0.6 * A, 0.6 * A, 0.6 * A]))
@@ -1180,31 +1583,115 @@ function buildSemichah(c: Ctx): void {
     f.classroom.b.put(M.glow, G.ring, xf(m3([spot[0] + 0.8, s.base + 0.04, spot[2] + 0.5]), [4.8 * A, 4.8 * A, 4.8 * A]))
     f.classroom.b.put(M.glowSoft, G.disc, xf(m3([spot[0] + 0.8, s.base + 0.03, spot[2] + 0.5]), [4.6 * A, 1, 4.6 * A]))
   }
-  // Realistic: the shochet with the Chalaf at the throat, a Mizrak with blood ready for Kabbalah, and the vessels on the northern table.
-  const shochet = m3([spot[0] - 0.9, spot[1], spot[2] + 1.55])
-  const neck = m3(spot).add(new THREE.Vector3(0.06, 1.12, 1.18))
+  const strokeA = neck.clone().add(new THREE.Vector3(-0.22, -0.1, 0.08))
+  const strokeB = neck.clone().add(new THREE.Vector3(0.14, -0.1, -0.06))
+  arcTube(c, f.classroom.b, strokeA, strokeB, -0.04, 0.012)
+  arcTube(c, f.classroom.b, strokeB, strokeA, -0.04, 0.012)
+  const strokeOrb = new THREE.Mesh(G.sphere, M.glow)
+  strokeOrb.scale.setScalar(0.042)
+  f.classroom.g.add(strokeOrb)
+  const classBlood = new THREE.Mesh(G.disc, M.blood)
+  classBlood.position.copy(kohen.clone().add(new THREE.Vector3(0, 1.12, 0.34).applyAxisAngle(_u, kohenYaw)))
+  classBlood.scale.set(0.085, 1, 0.085)
+  f.classroom.g.add(classBlood)
+  f.extra.push(() => { strokeOrb.removeFromParent(); classBlood.removeFromParent() })
+
+  // Realistic: articulated shochet performing Bedikas HaSakin + smooth Holachah VeHava'ah with forged Chalaf,
+  // and articulated blood-receiver performing Kabbalah with animated blood stream into rising Mizrak & anti-congeal swirl.
+  const shochet = m3([spot[0] - 0.95, spot[1], spot[2] + 1.2])
   const shochetYaw = facing(shochet, neck)
-  const shochetHandR = clampReach(shochet, shochetYaw, -1, neck.clone().add(new THREE.Vector3(-0.18, 0.04, -0.02)), 0.52)
-  const shochetHandL = clampReach(shochet, shochetYaw, 1, neck.clone().add(new THREE.Vector3(-0.08, 0.1, 0.12)), 0.52)
-  person(c, {
-    at: shochet, yaw: shochetYaw, kohen: true, handR: shochetHandR, handL: shochetHandL,
-    carry: (b) => {
-      const local = shochetHandR.clone().sub(shochet).applyAxisAngle(_u, -shochetYaw)
-      // A smooth, straight blade, longer than the width of the throat (Chullin 17b).
-      b.put(M.steel, G.box, xf(local.clone().add(new THREE.Vector3(0.0, 0, 0.24)), [0.014, 0.004, 0.48], [0, 0, 0]))
-      b.put(M.bronze, G.cyl, xf(local.clone().add(new THREE.Vector3(0.0, 0, -0.04)), [0.014, 0.12, 0.014], [Math.PI / 2, 0, 0]))
-    },
-  }, f.realistic.g)
-  // Offset the blood-receiver slightly west and south of the head so the owner performing Semichah stays unobstructed.
-  const receiver = m3([spot[0] - 0.45, spot[1], spot[2] + 3.55])
+  const shochetRig = animatedKohen(c, { at: shochet, yaw: shochetYaw, baseLean: 0.14 }, f.realistic.g)
+  const chalafGroup = makePropGroup(c, 'chalaf', (b) => buildChalaf(c, b))
+  shochetRig.rightGrip.add(chalafGroup)
+
+  const receiver = m3([spot[0] - 0.55, spot[1], spot[2] + 3.65])
   const receiverYaw = facing(receiver, neck)
-  const bowlRLocal = new THREE.Vector3(0, 0.96, 0.34)
-  person(c, {
-    at: receiver, yaw: receiverYaw, kohen: true,
-    handR: new THREE.Vector3(-0.1, 0.97, 0.34).applyAxisAngle(_u, receiverYaw).add(receiver),
-    handL: new THREE.Vector3(0.1, 0.95, 0.34).applyAxisAngle(_u, receiverYaw).add(receiver),
-    carry: (b) => mizrak(c, b, bowlRLocal, { metal: M.gold, blood: true }),
-  }, f.realistic.g)
+  const receiverRig = animatedKohen(c, { at: receiver, yaw: receiverYaw, baseLean: 0.12 }, f.realistic.g)
+  const mizrakMetal = c.s.stone || c.s.era === 'bayis_rishon' ? M.gold : M.bronze
+  const heldMizrak = makePropGroup(c, 'kabbalah-mizrak', (b) => mizrak(c, b, new THREE.Vector3(), { metal: mizrakMetal }))
+  const bloodFill = new THREE.Mesh(G.disc, M.blood)
+  bloodFill.position.set(0, 0.025, 0)
+  heldMizrak.add(bloodFill)
+  f.realistic.g.add(heldMizrak)
+  f.extra.push(() => { heldMizrak.removeFromParent() })
+
+  // 9.0 s loop offset +3.6 s so t = 0 stills capture peak Shechitah & Kabbalah flow.
+  const LOOP = 9.0
+  const OFFSET = 3.6
+  const streamFrom = neck.clone().add(new THREE.Vector3(-0.04, -0.08, 0.02))
+  const bowlLive = new THREE.Vector3()
+  const swirlPos = receiver.clone().add(new THREE.Vector3(0, 0.96, 0.34).applyAxisAngle(_u, receiverYaw))
+  const catchPos = neck.clone().add(new THREE.Vector3(-0.06, -0.34, 0.04))
+  const recSide = new THREE.Vector3(Math.cos(receiverYaw), 0, -Math.sin(receiverYaw))
+  const shoSide = new THREE.Vector3(Math.cos(shochetYaw), 0, -Math.sin(shochetYaw))
+  const shoFwd = new THREE.Vector3(Math.sin(shochetYaw), 0, Math.cos(shochetYaw))
+
+  const tick = (t: number): void => {
+    const u = ((t + OFFSET) % LOOP) / LOOP
+    // Calm bull breathing + gentle dip during Shechitah.
+    const dip = smoothstep(u, 0.22, 0.34) * (1 - smoothstep(u, 0.56, 0.72))
+    bull.scale.x = 1 + 0.008 * Math.sin(t * 1.5)
+    bull.rotation.x = 0.04 * dip
+
+    // Classroom motion indicator.
+    const cs = u < 0.5 ? smoothstep(u, 0.08, 0.45) : 1 - smoothstep(u, 0.5, 0.85)
+    strokeOrb.position.lerpVectors(strokeA, strokeB, cs)
+    classBlood.visible = u > 0.42
+
+    // Shochet IK: [0,0.20) Bedikas HaSakin · [0.20,0.48) Holachah VeHava'ah · [0.48,1.0) steady lowered guard.
+    const handR = new THREE.Vector3()
+    const handL = new THREE.Vector3()
+    if (u < 0.2) {
+      const check = Math.sin((u / 0.2) * Math.PI * 2) * 0.08
+      handR.copy(shochet).add(new THREE.Vector3(0, 1.12, 0)).addScaledVector(shoFwd, 0.34).addScaledVector(shoSide, -0.1)
+      handL.copy(handR).addScaledVector(shoFwd, 0.14 + check).add(new THREE.Vector3(0, 0.02, 0))
+    } else if (u < 0.48) {
+      const stroke = Math.sin(((u - 0.2) / 0.28) * Math.PI * 2)
+      handR.copy(neck).addScaledVector(shoSide, -0.16 + stroke * 0.11).addScaledVector(shoFwd, -0.12 + stroke * 0.06).add(new THREE.Vector3(0, -0.04, 0))
+      handL.copy(neck).addScaledVector(shoSide, 0.06).add(new THREE.Vector3(0, 0.08, 0.08))
+    } else {
+      const rest = smoothstep(u, 0.48, 0.62)
+      handR.copy(neck).addScaledVector(shoSide, -0.22 - rest * 0.08).add(new THREE.Vector3(0, -0.12 - rest * 0.18, -0.08))
+      handL.copy(neck).addScaledVector(shoSide, 0.08).add(new THREE.Vector3(0, 0.06 - rest * 0.12, 0.08))
+    }
+    shochetRig.setPose(handR, handL, u >= 0.2 && u < 0.48 ? 0.09 : 0)
+
+    // Receiver IK: reach Mizrak under throat during [0.30,0.84], then withdraw & swirl to prevent congealing.
+    const reachIn = smoothstep(u, 0.26, 0.38) * (1 - smoothstep(u, 0.78, 0.9))
+    const swirl = u > 0.76 ? Math.sin(t * 5.2) * 0.045 : 0
+    const swirlZ = u > 0.76 ? Math.cos(t * 5.2) * 0.04 : 0
+    bowlLive.lerpVectors(swirlPos, catchPos, reachIn)
+    bowlLive.x += swirl
+    bowlLive.z += swirlZ
+    heldMizrak.position.copy(bowlLive)
+    heldMizrak.rotation.set(u > 0.76 ? Math.sin(t * 5.2) * 0.07 : 0, receiverYaw, u > 0.76 ? Math.cos(t * 5.2) * 0.06 : 0)
+    const rHand = bowlLive.clone().addScaledVector(recSide, -0.115).add(new THREE.Vector3(0, 0.06, 0))
+    const lHand = bowlLive.clone().addScaledVector(recSide, 0.115).add(new THREE.Vector3(0, 0.05, 0))
+    receiverRig.setPose(rHand, lHand, reachIn * 0.14)
+
+    // Blood fill rises smoothly during Kabbalah [0.34, 0.86] and holds swirling through end of cycle.
+    const fill = clamp((u - 0.34) / 0.46, 0, 1)
+    bloodFill.visible = fill > 0.02
+    bloodFill.position.y = lerp(0.022, 0.076, fill)
+    bloodFill.scale.set(lerp(0.045, 0.104, fill), 1, lerp(0.045, 0.104, fill))
+  }
+  tick(0)
+  f.ticks.push(tick)
+
+  // Continuous Kabbalah stream from throat straight into the held Mizrak (zero drops hitting the floor, Zevachim 25a).
+  swarm(c, f.realistic.g, M.bloodFree, 22, (i, t, out, tangent) => {
+    const u = ((t + OFFSET) % LOOP) / LOOP
+    if (u < 0.33 || u > 0.85) return 0
+    const dropU = fract((t * 2.2) + i / 22)
+    out.set(
+      lerp(streamFrom.x, bowlLive.x, dropU) + (hash(i) - 0.5) * 0.014,
+      lerp(streamFrom.y, bowlLive.y + 0.06, dropU * dropU),
+      lerp(streamFrom.z, bowlLive.z, dropU) + (hash(i + 7) - 0.5) * 0.014,
+    )
+    tangent.set(bowlLive.x - streamFrom.x, (bowlLive.y + 0.06 - streamFrom.y) * 2 * Math.max(0.15, dropU), bowlLive.z - streamFrom.z)
+    return 0.015 * (1 - 0.25 * dropU)
+  }, G.sphere, 2.0)
+
   // The vessels wait on the marble table nearest to the place.
   const table: P3 = s.tables ? s.tables.reduce((best, r) => (Math.hypot(r[0] - spot[0], r[2] - spot[2]) < Math.hypot(best[0] - spot[0], best[2] - spot[2]) ? r : best)) : [spot[0] - 3.5, s.base, spot[2] - 2.4]
   if (!s.tables) {
@@ -1549,28 +2036,7 @@ function buildDevir(c: Ctx): void {
 function buildHefsheit(c: Ctx): void {
   const { s, f, M, G } = c
   const stations: P3[] = s.tables ? [...s.tables] : [...s.lavers]
-  const topOf = (p: P3): number => p[1] + (s.tables ? 1.5 : 0.76)
-  /**
-   * The Eivarim and the Emurim of one portion, laid out so that they read from the stage camera: a haunch 0.22 m long with the shank
-   * and its bone running on from it, a flank beside it, the cream fat on top and the fat of the kidneys by its side, each cut turned
-   * about its own way by `yaw`. About 0.34 m from the knuckle of the bone to the end of the haunch.
-   */
-  const portion = (b: Bake, p: THREE.Vector3, k: number, salted = false, scale = 1, yawIn?: number): void => {
-    const yaw = yawIn ?? ((hash(k * 3 + 1) - 0.5) * 1.5 + (k % 2) * 0.4)
-    const at = (x: number, y: number, z: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(x, y, z).multiplyScalar(scale).applyAxisAngle(_u, yaw))
-    const sc = (x: number, y: number, z: number): P3 => [x * scale, y * scale, z * scale]
-    b.put(M.flesh, G.sphere, xf(at(0, 0.036, 0), sc(0.115, 0.038, 0.055), [0, yaw, 0]))
-    b.put(M.flesh, G.sphere, xf(at(0.05, 0.05, 0.012), sc(0.07, 0.03, 0.04), [0, yaw, 0.12]))
-    b.put(M.flesh, G.cyl, xf(at(0.2, 0.034, 0), sc(0.021, 0.21, 0.021), [0, yaw, Math.PI / 2 - 0.05]))
-    b.put(M.bone, G.sphere, xf(at(0.31, 0.034, 0), sc(0.026, 0.02, 0.02), [0, yaw, 0]))
-    for (const z of [-0.016, 0.016]) b.put(M.bone, G.sphere, xf(at(0.325, 0.034, z), sc(0.015, 0.015, 0.015)))
-    b.put(M.flesh, G.sphere, xf(at(-0.04, 0.03, 0.12), sc(0.08, 0.026, 0.05), [0, yaw + 0.25, 0]))
-    for (const x of [-0.08, -0.04, 0]) b.put(M.bone, G.box, xf(at(x, 0.052, 0.12), sc(0.008, 0.008, 0.07), [0, yaw + 0.25, 0]))
-    b.put(M.fat, G.sphere, xf(at(-0.05, 0.068, -0.005), sc(0.065, 0.022, 0.042), [0, yaw, 0]))
-    b.put(M.fat, G.sphere, xf(at(0.0, 0.03, -0.11), sc(0.06, 0.024, 0.04), [0, yaw - 0.2, 0]))
-    b.put(M.fat, G.sphere, xf(at(0.1, 0.034, -0.1), sc(0.032, 0.022, 0.03)))
-    if (salted) for (let i = 0; i < 9; i++) b.put(M.salt, G.icos, xf(at((hash(k * 7 + i) - 0.35) * 0.3, 0.078, (hash(k * 5 + i) - 0.5) * 0.12), 0.008 * scale))
-  }
+  const topOf = (p: P3): number => p[1] + (s.tables ? 1.5 : 1.55)
   const bowl = (b: Bake, p: THREE.Vector3, water: boolean): void => {
     b.put(M.silver, G.bowl, xf(p, 1.15))
     if (water) b.put(M.water, G.disc, xf(p.clone().add(new THREE.Vector3(0, 0.07, 0)), [0.12, 1, 0.12]))
@@ -1578,29 +2044,62 @@ function buildHefsheit(c: Ctx): void {
   const linen = (b: Bake, p: THREE.Vector3, k: number): void => {
     for (let i = 0; i < 3; i++) b.put(M.robe, G.box, xf(p.clone().add(new THREE.Vector3(0, 0.012 + i * 0.022, 0)), [0.3 - i * 0.02, 0.02, 0.2 - i * 0.015], [0, k * 0.2 + i * 0.1, 0]))
   }
+  const salt = (b: Bake, at: THREE.Vector3, n: number): void => {
+    for (let i = 0; i < n; i++) {
+      const r = 0.11 * Math.sqrt(hash(i + 3))
+      const a = hash(i) * TAU
+      b.put(M.salt, G.icos, xf(at.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.03 + (0.11 - r) * 0.55, Math.sin(a) * r * 0.85)), [0.026, 0.03, 0.026], [a, a * 2, 0]))
+    }
+  }
+
+  // Static props on f.overlay / f.classroom (shared safely with daily Tamid Realistic overlay — ZERO Kohanim on f.overlay!).
   stations.forEach((st, i) => {
     if (!s.tables) {
-      // Beside a laver there is a small table of cedar. The Tamid shows its blood and its limbs on it as well.
+      // Beside each laver (Bayis Rishon Mechonos or Mishkan Kiyor) stands a waist-height cedar preparation table.
       for (const b of [f.classroom.b, f.overlay.b]) {
-        b.put(M.cedar, G.box, xf(m3([st[0], st[1] + 0.7, st[2]]), [2 * A, 0.12 * A, 1.1 * A]))
-        for (const dx of [-0.8, 0.8]) for (const dz of [-0.4, 0.4]) b.put(M.cedar, G.cyl, xf(m3([st[0] + dx, st[1] + 0.34, st[2] + dz]), [0.05 * A, 0.7 * A, 0.05 * A]))
+        b.put(M.cedar, G.box, xf(m3([st[0], st[1] + 1.49, st[2]]), [2 * A, 0.12 * A, 1.1 * A]))
+        for (const dx of [-0.8, 0.8]) for (const dz of [-0.4, 0.4]) b.put(M.cedar, G.cyl, xf(m3([st[0] + dx, st[1] + 0.72, st[2] + dz]), [0.05 * A, 1.44 * A, 0.05 * A]))
       }
     }
     const y = topOf(st) * A
     const c0 = new THREE.Vector3(st[0] * A, y, st[2] * A)
-    // Classroom: folded white linen and a silver bowl on every table. Realistic: the same bowl with water, and the portions of the work.
+    // Classroom: folded white linen and clean silver bowl.
     linen(f.classroom.b, c0.clone().add(new THREE.Vector3(-0.28, 0, 0)), i)
     bowl(f.classroom.b, c0.clone().add(new THREE.Vector3(0.3, 0, 0)), false)
-    bowl(f.overlay.b, c0.clone().add(new THREE.Vector3(0.38, 0, 0.0)), true)
-    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, -0.2)), i, false, 0.92)
-    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, 0.03)), i + 3, false, 0.92)
-    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, 0.24)), i + 5, false, 0.92)
+    // Overlay: sculpted Tamid 4:2–3 cuts and rinsing basin (no duplicate Kohanim on Tamid/YK overlays).
+    bowl(f.overlay.b, c0.clone().add(new THREE.Vector3(0.33, 0, 0.0)), true)
+    const cutA = TAMID_CUT_ORDER[(i * 2) % TAMID_CUT_ORDER.length]!
+    const cutB = TAMID_CUT_ORDER[(i * 2 + 1) % TAMID_CUT_ORDER.length]!
+    sculptedCut(c, f.overlay.b, cutA, c0.clone().add(new THREE.Vector3(-0.24, 0, -0.14)), (hash(i * 3) - 0.5) * 0.8, false, 0.86)
+    sculptedCut(c, f.overlay.b, cutB, c0.clone().add(new THREE.Vector3(-0.22, 0, 0.16)), (hash(i * 5 + 2) - 0.5) * 0.8, false, 0.84)
   })
-  // The fleeces hang from the iron hooks of the cedar pillars, each centred on its hook and drooping in front of the bar in locks of wool.
+
+  // Classroom workflow arrows: Beis HaMitbachayim / prep tables -> Kevesh -> Ma'arachah.
+  if (s.tables) {
+    for (let i = 0; i < 3; i++) {
+      f.classroom.b.put(M.glow, G.arrow, xf(m3([s.ax + 12 + i * 2.8, s.base + 0.06, -30.5]), [0.65 * A, 1, 1.4 * A], [0, Math.PI / 2, 0]))
+    }
+    const tableClassRig = animatedKohen(c, { at: m3([s.tables[3]![0], s.base, s.tables[3]![2] - 1.55]), yaw: 0, baseLean: 0.18 }, f.classroom.g)
+    const classBundle = makePropGroup(c, 'class-bundle', (b) => { b.put(M.gold, G.box, xf(new THREE.Vector3(), [0.16, 0.06, 0.12])) })
+    f.classroom.g.add(classBundle)
+    f.extra.push(() => { classBundle.removeFromParent() })
+    const tbY = topOf(s.tables[3]!) * A + 0.04
+    const tbX = s.tables[3]![0] * A
+    const tbZ = s.tables[3]![2] * A
+    f.ticks.push((t) => {
+      const k = 0.5 + 0.5 * Math.sin(t * 1.4)
+      classBundle.position.set(tbX + (k - 0.5) * 0.24, tbY, tbZ)
+      tableClassRig.setPose(new THREE.Vector3(tbX + (k - 0.5) * 0.24 - 0.08, tbY + 0.04, tbZ), new THREE.Vector3(tbX - 0.22, tbY + 0.06, tbZ - 0.06), 0.14)
+    })
+  }
+
+  // Hanging curled wool fleeces on Nanasim pillars (#0,#1,#2,#5,#6,#7); upper hooks on #3 & #4 hold live hanging carcasses!
   if (s.pillars) {
+    const activePillars = new Set([3, 4])
     for (const [i, p] of s.pillars.entries()) {
+      if (activePillars.has(i)) continue
       const hook = m3([p[0], s.hookY, p[2]]).add(new THREE.Vector3(0, 0, 0.17))
-      f.realistic.b.put(M.steel, G.box, xf(hook.clone().add(new THREE.Vector3(0, 0.0, 0.0)), [0.03, 0.03, 0.1]))
+      f.realistic.b.put(M.steel, G.box, xf(hook.clone(), [0.03, 0.03, 0.1]))
       const yaw = (hash(i) - 0.5) * 0.3
       const wool = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rz = 0): void => {
         f.realistic.b.put(M.fleece, G.wool, xf(hook.clone().add(new THREE.Vector3(x, y, z)), [sx, sy, sz], [0, yaw, rz]))
@@ -1610,30 +2109,247 @@ function buildHefsheit(c: Ctx): void {
       wool(-0.075, -0.43, 0.065, 0.12, 0.12, 0.062, 0.08)
       wool(0.08, -0.45, 0.065, 0.12, 0.13, 0.062, -0.08)
     }
-  }
-  // The marble table west of the Kevesh, and the salt (Melach Sedomis).
-  const salt = (b: Bake, at: THREE.Vector3, n: number): void => {
-    for (let i = 0; i < n; i++) {
-      const r = 0.1 * Math.sqrt(hash(i + 3))
-      const a = hash(i) * TAU
-      b.put(M.salt, G.icos, xf(at.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.03 + (0.1 - r) * 0.5, Math.sin(a) * r * 0.8)), [0.026, 0.03, 0.026], [a, a * 2, 0]))
+
+    // --- Station 1: Tliyah VeHefsheit (hanging carcasses + animated flaying & jointing Kohanim) ---
+    const p3 = s.pillars[3]!
+    const p4 = s.pillars[4]!
+    const upperHookY = s.base + 3.5
+    const hook3 = m3([p3[0], upperHookY, p3[2]]).add(new THREE.Vector3(0, 0, 0.18))
+    const hook4 = m3([p4[0], upperHookY, p4[2]]).add(new THREE.Vector3(0, 0, 0.18))
+    const peelHide = buildHangingCarcass(c, hook3, f.realistic.g, true)!
+    buildHangingCarcass(c, hook4, f.realistic.g, false)
+
+    // Offset Flayer #1 SW of Pillar #3 so the SE camera sees BOTH hanging carcass and animated knife/fleece!
+    const flayerPos = m3([p3[0] - 1.05, s.base, p3[2] + 1.35])
+    const flayer = animatedKohen(c, { at: flayerPos, yaw: facing(flayerPos, hook3), baseLean: 0.12 }, f.realistic.g)
+    flayer.rightGrip.add(makePropGroup(c, 'flay-knife', (b) => buildCurvedKnife(c, b)))
+
+    // Offset Carcass-cutter #2 slightly east-north of Pillar #4 so the hanging carcass stays unobstructed.
+    const cutter2Pos = m3([p4[0] + 1.38, s.base, p4[2] + 1.05])
+    const cutter2 = animatedKohen(c, { at: cutter2Pos, yaw: facing(cutter2Pos, hook4), baseLean: 0.1 }, f.realistic.g)
+    cutter2.rightGrip.add(makePropGroup(c, 'joint-knife', (b) => buildCurvedKnife(c, b)))
+
+    // --- Station 2: Nituach & Hadachas HaKerevayim (workers on NORTH side facing south so SE camera is 100% unobstructed!) ---
+    const t2 = s.tables![2]!
+    const t3 = s.tables![3]!
+    const t4 = s.tables![4]!
+    const tTop = topOf(t3) * A
+
+    // Display all 6 distinct Tamid 4:3 cuts cleanly on Table #2.
+    TAMID_CUT_ORDER.forEach((kind, idx) => {
+      const col = (idx % 3) - 1
+      const row = Math.floor(idx / 3) - 0.5
+      sculptedCut(c, f.realistic.b, kind, new THREE.Vector3(t2[0] * A + col * 0.28, tTop, t2[2] * A + row * 0.3), col * 0.22, false, 0.72)
+    })
+
+    // Dissection Kohen on NORTH side of Table #3 separating flank/foreleg cuts.
+    const disPos = m3([t3[0], s.base, t3[2] - 1.55])
+    const dissector = animatedKohen(c, { at: disPos, yaw: 0, baseLean: 0.22 }, f.realistic.g)
+    dissector.rightGrip.add(makePropGroup(c, 'nituach-knife', (b) => buildCurvedKnife(c, b)))
+    const slideCut = makePropGroup(c, 'sliding-cut', (b) => sculptedCut(c, b, 'flanks', new THREE.Vector3(), 0.2, false, 0.78))
+    f.realistic.g.add(slideCut)
+    f.extra.push(() => { slideCut.removeFromParent() })
+
+    // Triple-rinsing Kohen on NORTH side of Table #4 dipping kerevayim into silver basin with streaming water.
+    const washPos = m3([t4[0], s.base, t4[2] - 1.55])
+    const washer = animatedKohen(c, { at: washPos, yaw: 0, baseLean: 0.24 }, f.realistic.g)
+    const basinPos = new THREE.Vector3(t4[0] * A + 0.04, tTop, t4[2] * A + 0.04)
+    f.realistic.b.put(M.silver, G.bowl, xf(basinPos, 1.55))
+    f.realistic.b.put(M.water, G.disc, xf(basinPos.clone().add(new THREE.Vector3(0, 0.095, 0)), [0.165, 1, 0.165]))
+    // Tilted silver ewer pouring animated rinse water stream into the basin.
+    const ewerSpout = basinPos.clone().add(new THREE.Vector3(0.24, 0.28, -0.05))
+    f.realistic.b.put(M.silver, G.cyl, xf(ewerSpout.clone().add(new THREE.Vector3(0.06, 0.02, 0)), [0.055, 0.18, 0.055], [0, 0, Math.PI / 2 - 0.48]))
+    f.realistic.b.put(M.silver, G.cone, xf(ewerSpout.clone().add(new THREE.Vector3(0.01, -0.01, 0)), [0.022, 0.07, 0.022], [0, 0, Math.PI / 2 + 0.35]))
+    const rinseCut = makePropGroup(c, 'rinse-kerevayim', (b) => {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU
+        b.put(M.fat, G.ring, xf(new THREE.Vector3(Math.cos(a) * 0.028, 0.02, Math.sin(a) * 0.028), [0.036, 0.08, 0.036]))
+      }
+    })
+    f.realistic.g.add(rinseCut)
+    f.extra.push(() => { rinseCut.removeFromParent() })
+    swarm(c, f.realistic.g, M.waterFoam, 16, (i, t, out) => {
+      const u = fract(t * 2.0 + i / 16)
+      out.set(lerp(ewerSpout.x, basinPos.x + 0.03, u), lerp(ewerSpout.y - 0.02, basinPos.y + 0.1, u * u), basinPos.z + (hash(i) - 0.5) * 0.02)
+      return 0.013 * (1 - 0.2 * u)
+    })
+
+    // Northern Transfer Carrier walking along open Azarah lane (z = -30.5) and looping EAST of the altar (x = ax + 19.2).
+    const transfer = walkingKohen(c, f.realistic.g, (b) => sculptedCut(c, b, 'breast_and_neck', new THREE.Vector3(), Math.PI / 2, false, 0.9))
+    const loopPts: THREE.Vector3[] = [
+      m3([s.ax - 4, s.base, -30.5]),
+      m3([s.ax + 19.2, s.base, -30.5]),
+      m3([s.ax + 19.2, s.base, 48.5]),
+      m3([s.ax + 19.2, s.base, -30.5]),
+    ]
+    const segLens = loopPts.map((pt, i) => pt.distanceTo(loopPts[(i + 1) % loopPts.length]!))
+    const totalLen = segLens.reduce((acc, v) => acc + v, 0)
+
+    const pTmp = new THREE.Vector3()
+    const nTmp = new THREE.Vector3()
+    f.ticks.push((t) => {
+      // Flayer #1 (7 s cycle): downward peeling stroke drawing wool hide smoothly downward.
+      const fu = fract((t + 2.4) / 7.0)
+      const peelDrop = smoothstep(fu, 0.08, 0.72) * (1 - smoothstep(fu, 0.88, 0.99))
+      peelHide.position.set(0, -0.34 - peelDrop * 0.34, 0.02 + peelDrop * 0.04)
+      peelHide.rotation.x = 0.12 + peelDrop * 0.32
+      const seamY = hook3.y - 0.34 - peelDrop * 0.32
+      flayer.setPose(
+        new THREE.Vector3(hook3.x - 0.1, seamY + 0.03 * Math.sin(t * 7.5), hook3.z + 0.12),
+        new THREE.Vector3(hook3.x + 0.04, seamY - 0.16, hook3.z + 0.17),
+        peelDrop * 0.08,
+      )
+
+      // Cutter #2 (6 s cycle): rhythmic foreleg/head separation on Pillar #4.
+      const cu = Math.sin(t * 2.1)
+      cutter2.setPose(
+        new THREE.Vector3(hook4.x + 0.08, hook4.y - 0.76 + cu * 0.07, hook4.z + 0.14),
+        new THREE.Vector3(hook4.x - 0.04, hook4.y - 0.68, hook4.z + 0.12),
+        0.06 + Math.max(0, cu) * 0.05,
+      )
+
+      // Dissector #3 (6.5 s cycle): jointing strokes and sliding separated flank cut onto ready side.
+      const du = fract((t + 2.0) / 6.5)
+      const chop = Math.sin(du * Math.PI * 6) * (du < 0.65 ? 0.045 : 0)
+      const slide = smoothstep(du, 0.62, 0.88) * (1 - smoothstep(du, 0.92, 1.0))
+      slideCut.position.set(t3[0] * A + lerp(-0.18, 0.24, slide), tTop, t3[2] * A + 0.06)
+      dissector.setPose(
+        new THREE.Vector3(t3[0] * A - 0.08 + chop, tTop + 0.1 + Math.abs(chop), t3[2] * A + 0.02),
+        new THREE.Vector3(t3[0] * A + 0.06, tTop + 0.08, t3[2] * A + 0.08),
+        0.04,
+      )
+
+      // Rinser #4 (5 s cycle): triple dipping / rinsing kerevayim ("sholosh pe'amim", Tamid 4:2).
+      const dip3 = Math.sin(fract(t / 5.0) * Math.PI * 6)
+      rinseCut.position.set(basinPos.x - 0.02, basinPos.y + 0.12 + dip3 * 0.045, basinPos.z)
+      washer.setPose(
+        new THREE.Vector3(basinPos.x - 0.08, basinPos.y + 0.14 + dip3 * 0.045, basinPos.z + 0.02),
+        new THREE.Vector3(basinPos.x + 0.06, basinPos.y + 0.13 + dip3 * 0.045, basinPos.z - 0.02),
+        0.05 + Math.max(0, -dip3) * 0.04,
+      )
+
+      // Northern transfer carrier along east side of altar.
+      let d = fract(t / 38.0) * totalLen
+      let seg = 0
+      while (seg < segLens.length - 1 && d > segLens[seg]!) { d -= segLens[seg]!; seg++ }
+      const a0 = loopPts[seg]!
+      const a1 = loopPts[(seg + 1) % loopPts.length]!
+      const uSeg = d / Math.max(segLens[seg]!, 1e-4)
+      pTmp.lerpVectors(a0, a1, uSeg)
+      nTmp.copy(a1).sub(a0)
+      transfer.setTransform(pTmp, Math.atan2(nTmp.x, nTmp.z), t * 4.2, 0, seg < 2, 0)
+    })
+  } else if (s.era === 'bayis_rishon') {
+    // First Temple (Divrei HaYamim II 4:6): rinsing in Solomon's ten bronze lavers (zero Nanasim hooks or marble tables!).
+    const lav0 = s.lavers[0]!
+    const boardTop = new THREE.Vector3(lav0[0] * A, (lav0[1] + 1.55) * A, lav0[2] * A)
+    const peelR = buildBoardCarcass(c, boardTop, 0.1, f.realistic.g)
+    const rishFlay = animatedKohen(c, { at: m3([lav0[0], lav0[1], lav0[2] - 1.55]), yaw: 0, baseLean: 0.2 }, f.realistic.g)
+    rishFlay.rightGrip.add(makePropGroup(c, 'rish-knife', (b) => buildCurvedKnife(c, b)))
+    const lav1 = s.lavers[1]!
+    const washRTop = new THREE.Vector3(lav1[0] * A, (lav1[1] + 1.55) * A, lav1[2] * A)
+    f.realistic.b.put(M.bronze, G.bowl, xf(washRTop, 1.5))
+    f.realistic.b.put(M.water, G.disc, xf(washRTop.clone().add(new THREE.Vector3(0, 0.095, 0)), [0.16, 1, 0.16]))
+    const rishWash = animatedKohen(c, { at: m3([lav1[0], lav1[1], lav1[2] - 1.55]), yaw: 0, baseLean: 0.2 }, f.realistic.g)
+    f.ticks.push((t) => {
+      const k = 0.5 + 0.5 * Math.sin(t * 1.3)
+      peelR.position.set(0.14 + k * 0.08, 0.14 - k * 0.02, 0.12)
+      rishFlay.setPose(boardTop.clone().add(new THREE.Vector3(-0.08 + k * 0.12, 0.18, 0.02)), boardTop.clone().add(new THREE.Vector3(0.1, 0.16, 0.06)), 0.04)
+      const dip = Math.sin(t * 3.8) * 0.04
+      rishWash.setPose(washRTop.clone().add(new THREE.Vector3(-0.07, 0.14 + dip, 0)), washRTop.clone().add(new THREE.Vector3(0.07, 0.14 + dip, 0)), 0.04)
+    })
+  } else {
+    // Mishkan & Shiloh (Vayikra 1:6–9): waist-height cedar preparation board north of the copper altar (zero hooks or marble tables!).
+    const boardPos: P3 = [s.ax - 0.8, s.base, -6.2]
+    const bTop = m3([boardPos[0], boardPos[1] + 1.55, boardPos[2]])
+    for (const b of [f.base.b, f.realistic.b]) {
+      b.put(M.cedar, G.box, xf(m3([boardPos[0], boardPos[1] + 1.49, boardPos[2]]), [2.4 * A, 0.12 * A, 1.2 * A]))
+      for (const dx of [-0.95, 0.95]) for (const dz of [-0.45, 0.45]) b.put(M.cedar, G.cyl, xf(m3([boardPos[0] + dx, boardPos[1] + 0.72, boardPos[2] + dz]), [0.05 * A, 1.44 * A, 0.05 * A]))
     }
+    const peelT = buildBoardCarcass(c, bTop, 0.15, f.realistic.g)
+    const tFlay = animatedKohen(c, { at: m3([boardPos[0] - 0.85, s.base, boardPos[2] - 1.55]), yaw: 0.2, baseLean: 0.2 }, f.realistic.g)
+    tFlay.rightGrip.add(makePropGroup(c, 'tent-knife', (b) => buildCurvedKnife(c, b)))
+    const tCut = animatedKohen(c, { at: m3([boardPos[0] + 0.95, s.base, boardPos[2] - 1.55]), yaw: -0.25, baseLean: 0.2 }, f.realistic.g)
+    tCut.rightGrip.add(makePropGroup(c, 'tent-knife2', (b) => buildCurvedKnife(c, b)))
+    const kTop = m3([s.lavers[0]![0], s.lavers[0]![1] + 1.55, s.lavers[0]![2]])
+    const tWash = animatedKohen(c, { at: m3([s.lavers[0]![0], s.lavers[0]![1], s.lavers[0]![2] - 1.55]), yaw: 0, baseLean: 0.2 }, f.realistic.g)
+    f.ticks.push((t) => {
+      const k = 0.5 + 0.5 * Math.sin(t * 1.4)
+      peelT.position.set(0.14 + k * 0.09, 0.14 - k * 0.02, 0.12)
+      tFlay.setPose(bTop.clone().add(new THREE.Vector3(-0.14 + k * 0.12, 0.19, 0.02)), bTop.clone().add(new THREE.Vector3(0.06, 0.16, 0.08)), 0.04)
+      tCut.setPose(bTop.clone().add(new THREE.Vector3(0.24, 0.17 + Math.sin(t * 3.1) * 0.04, 0.0)), bTop.clone().add(new THREE.Vector3(0.38, 0.15, 0.05)), 0.04)
+      const dip = Math.sin(t * 3.6) * 0.04
+      tWash.setPose(kTop.clone().add(new THREE.Vector3(-0.08, 0.14 + dip, 0)), kTop.clone().add(new THREE.Vector3(0.08, 0.14 + dip, 0)), 0.04)
+    })
   }
-  const westRamp = rampAt(s, 0.3, -s.ramp.halfW * 0.7)
+
+  // --- Station 3: Melichah on the Kevesh table & lower western slope of the Kevesh (Tamid 4:3, Menachos 21a) ---
+  const westRamp = rampAt(s, 0.25, -s.ramp.halfW * 0.55)
   if (s.keveshTable) {
     const t = m3([s.keveshTable[0], s.keveshTable[1] + 1.5, s.keveshTable[2]])
     salt(f.base.b, t.clone().add(new THREE.Vector3(0.35, 0, 0)), 16)
-    for (let i = 0; i < 3; i++) portion(f.overlay.b, t.clone().add(new THREE.Vector3(-0.3 + i * 0.03, 0, (i - 1) * 0.2)), i + 9, true, 0.9)
+    sculptedCut(c, f.overlay.b, 'head_and_leg', t.clone().add(new THREE.Vector3(-0.26, 0, -0.14)), 0.25, true, 0.85)
+    sculptedCut(c, f.overlay.b, 'flanks', t.clone().add(new THREE.Vector3(-0.24, 0, 0.16)), -0.2, true, 0.84)
+    const stager = animatedKohen(c, { at: m3([s.keveshTable[0] - 1.6, s.base, s.keveshTable[2]]), yaw: Math.PI / 2, baseLean: 0.18 }, f.realistic.g)
+    f.ticks.push((tSec) => {
+      const sw = Math.sin(tSec * 1.9) * 0.1
+      stager.setPose(t.clone().add(new THREE.Vector3(-0.18, 0.09, sw)), t.clone().add(new THREE.Vector3(-0.12, 0.1, -0.16)), 0.04)
+    })
   } else {
     const t = m3([westRamp[0] - 1.6, westRamp[1], westRamp[2]])
     salt(f.base.b, t, 14)
   }
-  // The salted portions on the lower half of the ramp, on its west (Tamid 4:3).
-  for (let i = 0; i < 4; i++) {
-    const p = rampAt(s, 0.12 + i * 0.1, -s.ramp.halfW * 0.55)
-    portion(f.overlay.b, m3([p[0], p[1] + 0.02, p[2]]), i + 20, true, 0.85)
+
+  // Five distinct salted Tamid 4:3 portions resting on the lower western Kevesh slope (Tamid 4:3).
+  for (let i = 0; i < 5; i++) {
+    const p = rampAt(s, 0.12 + i * 0.085, -s.ramp.halfW * 0.55)
+    sculptedCut(c, f.overlay.b, TAMID_CUT_ORDER[i % TAMID_CUT_ORDER.length]!, m3([p[0], p[1] + 0.02, p[2]]), (hash(i + 20) - 0.5) * 0.6, true, 1.12)
   }
-  // The Great Pyre. A plume of the altar in the classroom view; the limbs burning in the realistic view.
+
+  // Animated Salting Kohen standing beside the lower western slope holding the limb at waist height while showering salt from a cedar-and-bronze trough (Menachos 21a).
+  const saltSpot = m3(rampAt(s, 0.24, -s.ramp.halfW * 0.26))
+  const saltPile = m3(rampAt(s, 0.22, -s.ramp.halfW * 0.44))
+  // Dark cedar-and-bronze salt trough (Kli Melach) so glistening white Melach Sedomis pops against pale ramp stone.
+  f.base.b.put(M.cedar, G.box, xf(saltPile.clone().add(new THREE.Vector3(0, 0.11, 0)), [0.46, 0.18, 0.34]))
+  f.base.b.put(M.bronze, G.box, xf(saltPile.clone().add(new THREE.Vector3(0, 0.205, 0)), [0.49, 0.026, 0.37]))
+  f.base.b.put(M.bronze, G.box, xf(saltPile.clone().add(new THREE.Vector3(0, 0.03, 0)), [0.48, 0.022, 0.36]))
+  salt(f.base.b, saltPile.clone().add(new THREE.Vector3(0, 0.19, 0)), 22)
+
+  const salterYaw = facing(saltSpot, saltPile)
+  const salterFwd = new THREE.Vector3(Math.sin(salterYaw), 0, Math.cos(salterYaw))
+  const salterSide = new THREE.Vector3(Math.cos(salterYaw), 0, -Math.sin(salterYaw))
+  const salter = animatedKohen(c, { at: saltSpot, yaw: salterYaw, baseLean: 0.14 }, f.realistic.g)
+  const heldCutPos = saltSpot.clone().add(new THREE.Vector3(0, 0.94, 0)).addScaledVector(salterFwd, 0.36)
+  const flippedCut = makePropGroup(c, 'salted-flip-cut', (b) => sculptedCut(c, b, 'forelegs', new THREE.Vector3(), 0, true, 0.9))
+  f.realistic.g.add(flippedCut)
+  f.extra.push(() => { flippedCut.removeFromParent() })
+  const dipTarget = heldCutPos.clone().addScaledVector(salterSide, -0.22).add(new THREE.Vector3(0, -0.06, 0.06))
+  f.ticks.push((t) => {
+    const u = fract((t + 1.8) / 5.5)
+    const dip = u < 0.28 ? Math.sin((u / 0.28) * Math.PI) : 0
+    const shake = u >= 0.3 && u < 0.84 ? Math.sin(t * 14) * 0.075 : 0
+    const flipAngle = smoothstep(u, 0.52, 0.68) * Math.PI
+    flippedCut.position.copy(heldCutPos).add(new THREE.Vector3(0, 0.04 * Math.sin(smoothstep(u, 0.48, 0.72) * Math.PI), 0))
+    flippedCut.rotation.set(0.08, salterYaw + 0.3, flipAngle)
+    const handR = dip > 0.05
+      ? dipTarget.clone().lerp(heldCutPos.clone().add(new THREE.Vector3(0, 0.22, 0)), 1 - dip)
+      : heldCutPos.clone().addScaledVector(salterSide, shake).add(new THREE.Vector3(0, 0.22, 0))
+    const handL = heldCutPos.clone().addScaledVector(salterSide, 0.08).add(new THREE.Vector3(0, -0.02, 0))
+    salter.setPose(handR, handL, dip * 0.08)
+  })
+  swarm(c, f.realistic.g, M.salt, 32, (i, t, out) => {
+    const u = fract((t + 1.8) / 5.5)
+    if (u < 0.3 || u > 0.86) return 0
+    const fallU = fract(t * 1.9 + i / 32)
+    out.set(
+      heldCutPos.x + (hash(i) - 0.5) * (0.09 + fallU * 0.16),
+      heldCutPos.y + 0.22 - fallU * fallU * 0.26,
+      heldCutPos.z + (hash(i + 13) - 0.5) * (0.09 + fallU * 0.16),
+    )
+    return 0.011 * (1 - 0.28 * fallU)
+  }, G.icos, 1.0)
+
+  // --- Station 4: Carrying limbs up the Kevesh & placing them on the Ma'arachah Gedolah (Tamid 4:3, 7:3; Zevachim 62b) ---
   const pyre = m3(s.pyre)
   riseStream(c, f.classroom.g, M.plume, pyre.clone().add(new THREE.Vector3(0, 0.2, 0)), { count: 10, height: 3.2, period: 6, size: 0.2, sway: 0.4 })
   const R = Math.min(s.pyreR * A * 0.5, 1.1)
@@ -1641,10 +2357,155 @@ function buildHefsheit(c: Ctx): void {
     const a = (i / 7) * TAU
     const p = pyre.clone().add(new THREE.Vector3(Math.cos(a) * R * (0.35 + 0.4 * hash(i)), 0.1, Math.sin(a) * R * (0.35 + 0.4 * hash(i + 4))))
     f.overlay.b.put(M.coal, G.sphere, xf(p, [0.16, 0.06, 0.13]))
-    portion(f.overlay.b, p.clone().add(new THREE.Vector3(0, 0.06, 0)), i + 30, false, 0.8, -a + Math.PI / 2 + (hash(i + 9) - 0.5) * 0.6)
+    sculptedCut(c, f.overlay.b, TAMID_CUT_ORDER[i % TAMID_CUT_ORDER.length]!, p.clone().add(new THREE.Vector3(0, 0.055, 0)), -a + Math.PI / 2, false, 0.78)
   }
   riseStream(c, f.overlay.g, M.smoke, pyre.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: 12, height: 4, period: 7, size: 0.16, sway: 0.5 })
   riseStream(c, f.overlay.g, M.plume, pyre.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: 8, height: 3, period: 5, size: 0.12, sway: 0.3 })
+
+  // Small Rosh HaMizbeiach salt dish beside the pyre (Menachos 21b).
+  const topSalt = s.stone || s.era === 'bayis_rishon'
+    ? m3([s.pyre[0] - 2.4, s.topY, s.pyre[2] + 3.2])
+    : m3([s.ax + s.half + 1.0, s.base + 0.05, 1.6])
+  salt(f.base.b, topSalt, 10)
+
+  // Staggered Kevesh ramp limb carriers (realistic sculpted cuts + clean golden classroom bundle).
+  const ascentLane = s.ramp.halfW * 0.42
+  const descentLane = -s.ramp.halfW * 0.42
+  const safeR = s.pyreR + 2.4
+  const topEdgeZ = Math.min(s.upperHalf - 1.2, s.pyre[2] + safeR)
+  const topEdge = m3([s.pyre[0] + (s.era === 'bayis_rishon' ? 2.4 : 0.6), s.topY, topEdgeZ])
+  const landAt = pyre.clone().add(new THREE.Vector3(0.0, s.stone || s.era === 'bayis_rishon' ? 0.95 : 0.65, 0.15))
+  const rampLen = Math.hypot(s.ramp.zFoot - s.ramp.zHead, s.ramp.yHead - s.ramp.yFoot)
+  const rampPitch = Math.atan2(s.ramp.yHead - s.ramp.yFoot, s.ramp.zFoot - s.ramp.zHead)
+
+  const makeCarrier = (kind: CutKind, phase: number, into: THREE.Group, isClassroom: boolean): void => {
+    const walker = walkingKohen(c, into, (b) => {
+      if (isClassroom) b.put(M.gold, G.box, xf(new THREE.Vector3(), [0.22, 0.08, 0.16]))
+      else sculptedCut(c, b, kind, new THREE.Vector3(), 0.25, true, 0.85)
+    })
+    const tossed = makePropGroup(c, `tossed-${kind}`, (b) => {
+      if (isClassroom) b.put(M.gold, G.box, xf(new THREE.Vector3(), [0.22, 0.08, 0.16]))
+      else sculptedCut(c, b, kind, new THREE.Vector3(), 0.25, true, 1.08)
+    })
+    tossed.visible = false
+    into.add(tossed)
+    f.extra.push(() => { tossed.removeFromParent() })
+
+    const footR = m3(rampAt(s, 0.0, ascentLane))
+    const headR = m3(rampAt(s, 1.0, ascentLane))
+    const headL = m3(rampAt(s, 1.0, descentLane))
+    const footL = m3(rampAt(s, 0.0, descentLane))
+    const launchPt = new THREE.Vector3()
+    const pos = new THREE.Vector3()
+    const dir = new THREE.Vector3()
+    const CYCLE = 22.0
+    const SPARK_START = 0.45
+    const SPARK_END = 0.56
+
+    f.ticks.push((t) => {
+      const u = fract(t / CYCLE + phase)
+      let yaw = Math.PI
+      let grade = 0
+      let holding = true
+      let toss = 0
+      let showTossed = false
+
+      if (u < 0.30) {
+        // Ascend right (east) lane of the Kevesh (Zevachim 62b).
+        const k = u / 0.30
+        pos.lerpVectors(footR, headR, k)
+        dir.copy(headR).sub(footR)
+        yaw = Math.atan2(dir.x, dir.z)
+        grade = -rampPitch * 0.3
+      } else if (u < 0.40) {
+        // Cross altar top to the edge of the Great Pyre.
+        const k = (u - 0.30) / 0.10
+        pos.lerpVectors(headR, s.stone || s.era === 'bayis_rishon' ? topEdge : m3([s.ax + s.half + 1.4, s.base, 1.2]), k)
+        dir.copy(s.stone || s.era === 'bayis_rishon' ? topEdge : m3([s.ax + s.half + 1.4, s.base, 1.2])).sub(headR)
+        yaw = Math.atan2(dir.x, dir.z)
+      } else if (u < 0.48) {
+        // Pause before the fire and extend/release the limb onto the burning Ma'arachah!
+        pos.copy(s.stone || s.era === 'bayis_rishon' ? topEdge : m3([s.ax + s.half + 1.4, s.base, 1.2]))
+        yaw = facing(pos, landAt)
+        const k = (u - 0.40) / 0.08
+        if (k < 0.45) {
+          toss = smoothstep(k, 0, 0.45)
+        } else {
+          holding = false
+          toss = 1 - smoothstep(k, 0.45, 1)
+          const flyU = clamp((k - 0.45) / 0.55, 0, 1)
+          launchPt.copy(pos).add(new THREE.Vector3(Math.sin(yaw) * 0.54, 1.13, Math.cos(yaw) * 0.54))
+          tossed.position.lerpVectors(launchPt, landAt, flyU)
+          tossed.position.y += 0.34 * 4 * flyU * (1 - flyU)
+          tossed.rotation.set(flyU * 0.4, yaw, flyU * 0.25)
+          showTossed = true
+        }
+      } else if (u < 0.59) {
+        // Limb settles onto the glowing coals while Kohen walks empty-handed to left lane.
+        holding = false
+        showTossed = true
+        tossed.position.copy(landAt)
+        tossed.rotation.set(0.1, yaw, 0)
+        const startPt = s.stone || s.era === 'bayis_rishon' ? topEdge : m3([s.ax + s.half + 1.4, s.base, 1.2])
+        const k = (u - 0.48) / 0.11
+        pos.lerpVectors(startPt, headL, k)
+        dir.copy(headL).sub(startPt)
+        yaw = Math.atan2(dir.x, dir.z)
+      } else if (u < 0.90) {
+        // Descend left (west) lane of the Kevesh empty-handed.
+        holding = false
+        const k = (u - 0.59) / 0.31
+        pos.lerpVectors(headL, footL, k)
+        dir.copy(footL).sub(headL)
+        yaw = Math.atan2(dir.x, dir.z)
+        grade = rampPitch * 0.25
+      } else {
+        // Return across foot of ramp to collect next salted limb.
+        holding = false
+        const k = (u - 0.90) / 0.10
+        pos.lerpVectors(footL, footR, k)
+        dir.copy(footR).sub(footL)
+        yaw = Math.atan2(dir.x, dir.z)
+      }
+      tossed.visible = showTossed
+      walker.setTransform(pos, yaw, t * (rampLen > 5 ? 4.4 : 3.2), grade, holding, toss)
+    })
+
+    // Fresh golden ember sparks bursting where each placed limb hits the coals.
+    if (!isClassroom) {
+      swarm(c, into, M.spark, 16, (i, t, out) => {
+        const u = fract(t / CYCLE + phase)
+        if (u < SPARK_START || u > SPARK_END) return 0
+        const k = (u - SPARK_START) / (SPARK_END - SPARK_START)
+        const a = hash(i * 19 + phase * 100) * TAU
+        const sp = 0.22 + 0.5 * hash(i + 7)
+        out.set(landAt.x + Math.cos(a) * sp * k, landAt.y + 0.08 + k * (0.65 + hash(i + 3) * 0.55) - k * k * 0.28, landAt.z + Math.sin(a) * sp * k)
+        return 0.018 * (1 - k * 0.85)
+      }, G.icos, 1.0)
+    }
+  }
+
+  // Two staggered Realistic ramp carriers (offset so at t = 0 one is placing a limb directly on the fire!).
+  makeCarrier('head_and_leg', 0.44, f.realistic.g, false)
+  makeCarrier('flanks', 0.94, f.realistic.g, false)
+  // One clean Classroom bundle carrier.
+  makeCarrier('forelegs', 0.44, f.classroom.g, true)
+
+  // Altar-top Ma'arachah tender holding a forged three-pronged bronze Tzinora pitchfork (Tamid 2:1; Vayikra 1:8, 1:12).
+  const tenderPos = s.stone || s.era === 'bayis_rishon'
+    ? m3([Math.max(s.ax - s.upperHalf + 1.6, s.pyre[0] - safeR), s.topY, Math.min(s.upperHalf - 1.4, s.pyre[2] + 2.6)])
+    : m3([s.ax + s.half + 1.5, s.base, 0.3])
+  const tenderYaw = facing(tenderPos, pyre)
+  const tender = animatedKohen(c, { at: tenderPos, yaw: tenderYaw, baseLean: 0.14 }, f.realistic.g)
+  tender.rightGrip.add(makePropGroup(c, 'tzinora', (b) => buildTzinora(c, b)))
+  const tSide = new THREE.Vector3(Math.cos(tenderYaw), 0, -Math.sin(tenderYaw))
+  const tFwd = new THREE.Vector3(Math.sin(tenderYaw), 0, Math.cos(tenderYaw))
+  f.ticks.push((t) => {
+    const stroke = Math.sin(t * 1.9) * 0.11
+    const baseR = tenderPos.clone().add(new THREE.Vector3(0, 1.08, 0)).addScaledVector(tFwd, 0.26 + stroke).addScaledVector(tSide, -0.1)
+    const baseL = tenderPos.clone().add(new THREE.Vector3(0, 1.14, 0)).addScaledVector(tFwd, 0.48 + stroke).addScaledVector(tSide, 0.05)
+    tender.setPose(baseR, baseL, 0.08 + stroke * 0.5)
+  })
 }
 
 function buildTodah(c: Ctx): void {

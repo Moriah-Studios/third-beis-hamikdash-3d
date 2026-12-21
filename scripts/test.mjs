@@ -13022,6 +13022,7 @@ async function main() {
     await checkPass130IndividualKorbanSequences(vite);
     await checkWalkingBiomechanics();
     await checkPass125SpokenChabadYiddishFullCoverage(vite);
+    await checkPass131KorbanosActionDetail(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -15978,6 +15979,197 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   assert.ok(read('src/ui/hud.ts').includes('hud-brand-he notranslate'), 'hud.ts brandHebrew must set notranslate');
 
   console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.30.1`);
+}
+
+async function checkPass131KorbanosActionDetail(vite) {
+  console.log('\nPass #131: Animated Shechitah, Kabbalah, Hefsheit, Nituach, Melichah & Altar Placement');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const THREE = await import('three');
+  const dims = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { ERA_LAYOUT, TEMPLE_ERAS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const korbanos = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const { buildKorbanosStage } = await vite.ssrLoadModule('/src/builders/korbanosStage.ts');
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const eras = TEMPLE_ERAS.map(({ id }) => id);
+
+  // 1. Sub-view camera clearance across all 6 eras
+  const third = ERA_LAYOUT.bayis_shlishi;
+  const sheni = (era) => ({
+    floor: ERA_LAYOUT[era].levels.kohanim,
+    altar: { c: ERA_LAYOUT[era].altar, x: [-20, 16], z: [-16, 20], top: ERA_LAYOUT[era].altarTopY },
+    kiyor: { c: ERA_LAYOUT[era].kiyor, r: 3, top: ERA_LAYOUT[era].kiyor[1] + 5 },
+    blocks: [
+      { name: 'Kevesh', x: [ERA_LAYOUT[era].altar[0] - 8, ERA_LAYOUT[era].altar[0] + 8], z: [16, 52], top: ERA_LAYOUT[era].altarTopY },
+      { name: 'Ulam steps', x: [-51, -32], z: [-25, 25], top: ERA_LAYOUT[era].levels.ulam },
+    ],
+  });
+  const tent = {
+    floor: 0,
+    altar: { c: ERA_LAYOUT.mishkan.altar, x: [-2.5, 2.5], z: [-2.5, 2.5], top: 3.05 },
+    kiyor: { c: ERA_LAYOUT.mishkan.kiyor, r: 2, top: 4 },
+    blocks: [{ name: 'ramp', x: [-63, -55], z: [2, 14], top: 3.2 }],
+  };
+  const GEOMETRY = {
+    mishkan: tent,
+    shiloh: tent,
+    bayis_rishon: {
+      floor: 0,
+      altar: { c: ERA_LAYOUT.bayis_rishon.altar, x: [-14, 14], z: [-14, 14], top: 10 },
+      kiyor: { c: ERA_LAYOUT.bayis_rishon.sea, r: 6, top: 6 },
+      blocks: [{ name: 'Kevesh', x: [-18, -8], z: [14, 44], top: 9.05 }],
+    },
+    bayis_sheni_ezra: sheni('bayis_sheni_ezra'),
+    bayis_sheni: sheni('bayis_sheni'),
+    bayis_shlishi: {
+      floor: third.azarahLevel,
+      altar: { c: third.altar, x: [-16, 16], z: [-16, 16], top: dims.MIZBEACH_HAOLAH.topY },
+      kiyor: { c: dims.KIYOR.position, r: 3, top: dims.KIYOR.position[1] + 4 },
+      blocks: [
+        { name: 'Kevesh', x: [-8, 8], z: [dims.KEVESH.foot[2] - 32, dims.KEVESH.foot[2]], top: dims.MIZBEACH_HAOLAH.topY },
+        { name: 'Ulam steps', x: [-50, -31], z: [-12, 12], top: third.azarahLevel + 6 },
+      ],
+    },
+  };
+  let subViewCount = 0;
+  for (const era of eras) {
+    const g = GEOMETRY[era];
+    for (const [kind, expectedCount] of [['korban_olah_semichah', 2], ['korban_hefsheit_tables', 4]]) {
+      const views = korbanos.getKorbanSubViews(kind, era);
+      assert.equal(views.length, expectedCount, `${era}/${kind} expected ${expectedCount} sub-views`);
+      for (const v of views) {
+        const { pos: [x, y, z], target, fov } = v.cameraAmos;
+        const at = `${era}/${kind}/${v.id} [${x}, ${y}, ${z}]`;
+        assert.ok(v.labelKey in UI_STRINGS.en, `missing labelKey ${v.labelKey}`);
+        assert.ok([x, y, z, ...target].every(Number.isFinite), `${at}: not finite`);
+        assert.ok(y >= g.floor + 1.5, `${at}: below floor + 1.5 (${g.floor})`);
+        assert.ok(Math.hypot(x - target[0], y - target[1], z - target[2]) > 2, `${at}: target too close`);
+        assert.ok(fov === undefined || (fov >= 30 && fov <= 75), `${at}: fov ${fov}`);
+        const { c, x: ax, z: az, top } = g.altar;
+        const inAltar = x >= c[0] + ax[0] - 0.5 && x <= c[0] + ax[1] + 0.5 && z >= c[2] + az[0] - 0.5 && z <= c[2] + az[1] + 0.5;
+        assert.ok(!inAltar || y > top + 1, `${at}: inside altar (top ${top})`);
+        assert.ok(Math.hypot(x - g.kiyor.c[0], z - g.kiyor.c[2]) > g.kiyor.r || y > g.kiyor.top + 1, `${at}: inside Kiyor`);
+        for (const b of g.blocks) {
+          const inside = x >= b.x[0] && x <= b.x[1] && z >= b.z[0] && z <= b.z[1];
+          assert.ok(!inside || y > b.top + 1, `${at}: inside ${b.name}`);
+        }
+        subViewCount++;
+      }
+    }
+  }
+  assert.equal(subViewCount, 36, 'expected 36 era-calibrated sub-views');
+
+  // 2. Instantiate buildKorbanosStage across all 6 eras × both realism modes × stages 0 & 4
+  const mkStd = (color) => {
+    const m = new THREE.MeshStandardMaterial({ color });
+    m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+    return m;
+  };
+  const mockLib = {
+    pureGold: mkStd(0xd4af37),
+    silverVessel: mkStd(0xc8cdd2),
+    corinthianBronze: mkStd(0xb08040),
+    lebanonCedar: mkStd(0x7a502c),
+    avneiShish: mkStd(0xe8e2d6),
+    tashbetzLinen: { map: null, normalMap: null },
+  };
+  const stage = buildKorbanosStage(mockLib, null);
+  try {
+    let pointLights = 0;
+    for (const era of eras) {
+      for (const realism of ['classroom', 'realistic']) {
+        for (const [stageIndex, korbanStage] of [[0, 'korban_olah_semichah'], [4, 'korban_hefsheit_tables']]) {
+          stage.apply({
+            active: true, sequenceId: 'korbanos', stageIndex,
+            lighting: 'tamid_morning', kohenGadolGarments: 'bigdei_zahav', kohenGadolSpot: 'default_heichal',
+            kalpiLotteryVisible: false, crimsonThread: 'none', holyOfHoliesIncense: false, showBullOfferings: false,
+            korbanStage,
+          }, era, realism);
+          stage.update(0);
+          stage.group.updateMatrixWorld(true);
+          const snap0 = [];
+          stage.group.traverse((o) => {
+            if (o.isPointLight) pointLights++;
+            if (o.visible && o.isMesh && o.matrixWorld) {
+              assert.ok(o.matrixWorld.elements.every(Number.isFinite), `${era}/${realism}/${korbanStage}: non-finite matrix`);
+              snap0.push(o.matrixWorld.elements.slice(12, 15).join(','));
+            }
+          });
+          stage.update(4.5);
+          stage.group.updateMatrixWorld(true);
+          const snap1 = [];
+          stage.group.traverse((o) => {
+            if (o.visible && o.isMesh && o.matrixWorld) {
+              assert.ok(o.matrixWorld.elements.every(Number.isFinite), `${era}/${realism}/${korbanStage}: non-finite matrix at t=4.5`);
+              snap1.push(o.matrixWorld.elements.slice(12, 15).join(','));
+            }
+          });
+          const moved = snap0.some((v, idx) => v !== snap1[idx]);
+          // Ensure animated meshes or instanced swarms advance cleanly.
+          let swarmCount = 0;
+          stage.group.traverse((o) => { if (o.isInstancedMesh && o.visible) swarmCount++; });
+          assert.ok(moved || swarmCount > 0, `${era}/${realism}/${korbanStage}: expected live motion or instanced animation`);
+        }
+      }
+    }
+    assert.equal(pointLights, 0, 'buildKorbanosStage must create 0 PointLights');
+    // Verify Tamid overlay mode keeps f.overlay strictly prop-only (no animated Kohanim duplicated on Tamid)
+    stage.apply({
+      active: true, sequenceId: 'tamid', stageIndex: 5,
+      lighting: 'tamid_morning', kohenGadolGarments: 'bigdei_zahav', kohenGadolSpot: 'default_heichal',
+      kalpiLotteryVisible: false, crimsonThread: 'none', holyOfHoliesIncense: false, showBullOfferings: false,
+    }, 'bayis_shlishi', 'realistic');
+    let overlayPeople = 0;
+    const visitVisible = (o) => {
+      if (!o.visible) return;
+      if (o.name === 'kohen' || o.name.includes(':walker')) overlayPeople++;
+      for (const ch of o.children) visitVisible(ch);
+    };
+    visitVisible(stage.group);
+    assert.equal(overlayPeople, 0, 'Tamid overlay must not duplicate Kohanim from hefsheit');
+  } finally {
+    stage.dispose();
+    for (const mat of [mockLib.pureGold, mockLib.silverVessel, mockLib.corinthianBronze, mockLib.lebanonCedar, mockLib.avneiShish]) mat.dispose();
+  }
+
+  // 3. Ambient suppression entries in MAKE_WAY & MAKE_WAY_THIRD
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  const mw = avodahSrc.slice(avodahSrc.indexOf('const MAKE_WAY:'), avodahSrc.indexOf('const MAKE_WAY_THIRD:'));
+  const mwt = avodahSrc.slice(avodahSrc.indexOf('const MAKE_WAY_THIRD:'), avodahSrc.indexOf('/** The names of the models'));
+  for (const [label, block] of [['MAKE_WAY', mw], ['MAKE_WAY_THIRD', mwt]]) {
+    assert.ok(/korban_hefsheit_tables:\s*\[[^\]]*'service-'[^\]]*'vessels-'[^\]]*'ramp-'[^\]]*'wood'/.test(block), `${label} must clear service-/vessels-/ramp-/wood for korban_hefsheit_tables`);
+    assert.ok(/korban_olah_semichah:\s*\[[^\]]*'service-'/.test(block), `${label} must clear service- for korban_olah_semichah`);
+  }
+
+  // 4. All 7 new UI keys across all 6 languages, pure Hebrew/Yiddish
+  const newKeys = ['korbanViewsLabel', 'korbanViewSemichah', 'korbanViewShechitah', 'korbanViewFlaying', 'korbanViewWashing', 'korbanViewSalting', 'korbanViewAltar'];
+  for (const k of newKeys) {
+    assert.ok(UI_STRINGS.en[k]?.trim(), `en missing ${k}`);
+    assert.ok(UI_STRINGS.he[k]?.trim() && !/[A-Za-z]/.test(UI_STRINGS.he[k]), `he invalid ${k}`);
+    for (const [name, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+      assert.ok(loc.messages[k]?.trim(), `${name} missing ${k}`);
+      if (name === 'yi') assert.ok(!/[A-Za-z]/.test(loc.messages[k]), `yi Latin char in ${k}`);
+    }
+  }
+
+  // 5. Changelog 1.32.0 plain-language EN/HE, Yiddish changelog parity & SW >= mikdash-v67
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.32.0');
+  assert.ok(cl, 'changelog.ts missing 1.32.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.32.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.32.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.32.0].title.he');
+  assert.doesNotMatch(cl.en.join(' '), /\bPass\s*#?\d+|\.ts\b|\.mjs\b/i, 'changelog 1.32.0 must stay plain-language');
+  const { YI_CHANGELOG } = await vite.ssrLoadModule('/src/data/locales/yiContentUi.ts');
+  assert.ok(YI_CHANGELOG['1.32.0'], 'YI_CHANGELOG missing 1.32.0');
+  assert.equal(YI_CHANGELOG['1.32.0'].items.length, cl.en.length, 'YI_CHANGELOG[1.32.0] length mismatch');
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 67, `public/sw.js CACHE_NAME must be >= mikdash-v67 (got ${swVer})`);
+
+  console.log(`  PASS  Pass #131: animated Shechitah/Kabbalah/Hefsheit/Nituach/Melichah/Ma'arachah, 36 sub-views, 6-era runtime checks, Tamid overlay safety, MAKE_WAY, 6 locales, sw mikdash-v${swVer} & changelog 1.32.0`);
 }
 
 main().catch((err) => {

@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.32.0',
+    released: '2026-12-21',
+    date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },
+    title: {
+      en: 'Live Offering Preparation, Flaying, Cutting, Salting & Altar Placement',
+      he: 'הפשט, ניתוח, הדחה, מליחה והעלאה חיה על המערכה',
+    },
+    en: [
+      'Animated the offering service across all six eras in Seder HaKorbanos: inspect the smooth Chalaf blade, the forward-and-back slaughter motion, and blood reception rising inside the Mizrak before being swirled to prevent congealing.',
+      'Brought the flaying and preparation area to life with hanging offerings peeled on the iron hooks, joint-by-joint cutting into distinct Mishnah Tamid portions, triple rinsing of the innards in streaming water, and live salting on the lower western ramp.',
+      'Added staggered Kohanim carrying the salted portions up the right side of the ramp, placing them onto the glowing Ma’arachah Gedolah with rising sparks and smoke, and arranging the fire with a three-pronged bronze fork.',
+      'Added instant close-up camera view chips for Semichah, Shechitah & Kabbalah, Flaying, Cutting & Washing, Salting on the ramp, and Placing on the Fire in all six languages.',
+    ],
+    he: [
+      'הנפשת סדר העבודה בכל שש התקופות בסדר הקרבנות: בדיקת החלף החלק, תנועת הולכה והבאה בשחיטה, וקבלת הדם העולה בתוך המזרק ונענועו שלא ייקרש.',
+      'החייאת בית המטבחיים ועבודת ההכנה: קרבנות תלויים המופשטים על האונקליות, ניתוח לנתחים מובחנים כסדר משנת תמיד, הדחה משולשת של הקרביים במי שטיפה זורמים ומליחה חיה מחצי הכבש ולמטה במערבו.',
+      'הוספת כהנים העולים בצד הימני של הכבש ומניחים את האברים הממולחים על המערכה הגדולה עם ניצוצות ועשן, וכהן העורך את האברים במזלג נחושת של שלוש שיניים.',
+      'הוספת לחצני זוויות צפייה מקרוב לסמיכה, שחיטה וקבלה, הפשט, ניתוח והדחה, מליחה על הכבש והקטרה על המערכה בכל שש השפות.',
+    ],
+  },
+  {
     version: '1.31.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

@@ -544,6 +544,7 @@ function template(lang: Lang): string {
       <button type="button" class="hud-button" data-ref="stageExit">${w('exitSequence')}</button>
     </div>
   </header>
+  <div class="korban-views-bar" data-ref="korbanViews" role="group" aria-label="${w('korbanViewsLabel')}" hidden></div>
   <div class="stage-body" data-ref="stageBody" aria-live="polite"></div>
   <footer>
     <button type="button" class="hud-button hud-icon" data-ref="stagePrev" title="${w('prevStage')}" aria-label="${w('prevStage')}">${ICONS.prev}</button>
@@ -2641,6 +2642,12 @@ export class TempleHUD {
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(currentStage, this.lang, stageGuide, shittah, sequence.id);
         if (isKorbanSequenceId(sequence.id)) body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang, this.actions.state.sequences!));
+        const viewsBar = this.ref('korbanViews');
+        const subViews = isKorbanSequenceId(sequence.id) && (currentStage as SequenceStage).sceneState.korbanStage
+          ? this.actions.state.sequences!.getKorbanSubViews((currentStage as SequenceStage).sceneState.korbanStage!, era)
+          : [];
+        viewsBar.hidden = subViews.length === 0;
+        viewsBar.innerHTML = subViews.map((v, i) => `<button type="button" data-korban-view="${escapeHtml(v.id)}" aria-pressed="${i === 0}">${escapeHtml(t(this.lang, v.labelKey))}</button>`).join('');
         if ('practice' in guide) {
           body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
           body.querySelector('.stage-narration')!.insertAdjacentHTML('afterend', eraNote(guide, this.lang));
@@ -2656,6 +2663,7 @@ export class TempleHUD {
         if (this.stageVoiceOn && (stageChanged || idChanged)) this.speakCurrentStage();
       } else {
         this.activeStageGuide = null;
+        this.ref('korbanViews').hidden = true;
       }
       this.syncStageLabels();
     }
@@ -3266,6 +3274,19 @@ export class TempleHUD {
         if (!ctrl) return;
         const val = ctrl.values[Number(stageOption)];
         if (val !== undefined) actions.setShittah({ [ctrl.key]: val } as Partial<ShittahOptions>);
+      } else if (button.dataset.korbanView) {
+        const lib = actions.state.sequences;
+        if (!lib || !isKorbanSequenceId(sequence.id)) return;
+        const guide = this.sequenceOf(sequence.id);
+        const kind = (guide.stages[sequence.stage] as SequenceStage | undefined)?.sceneState.korbanStage;
+        if (!kind) return;
+        const views = lib.getKorbanSubViews(kind, actions.state.era);
+        const targetView = views.find((v) => v.id === button.dataset.korbanView);
+        if (!targetView) return;
+        for (const chip of this.ref('stage').querySelectorAll<HTMLButtonElement>('[data-korban-view]')) {
+          chip.setAttribute('aria-pressed', String(chip.dataset.korbanView === targetView.id));
+        }
+        this.flyTo(targetView.cameraAmos);
       } else if (button.dataset.realism) actions.setRealismMode(button.dataset.realism as AvodahRealismMode);
       else if (ref === 'stageToggle') {
         this.stageExpanded = !this.stageExpanded;
