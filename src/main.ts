@@ -73,7 +73,7 @@ import {
 } from './data/progressStore';
 import { buildSacredVessels, setAronPoles, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
-import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
+import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls } from './cinematic/flythrough';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, MOUNTAIN_PYRE, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
@@ -3522,6 +3522,7 @@ async function boot(): Promise<Temple> {
   };
   let keilimUi: KeilimInspectorUi | undefined;
   let keilimControls: OrbitControls | undefined;
+  let keilimControlsListeners: AbortController | undefined;
   let studioElapsed = 0;
   let studioCamGoal: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
   let studioPlayerObserver: ResizeObserver | undefined;
@@ -3620,6 +3621,10 @@ async function boot(): Promise<Temple> {
       keilimStage.reset();
       personHaloMesh.visible = false;
       dropKeilimStage();
+    }
+    if (keilimControlsListeners) {
+      keilimControlsListeners.abort();
+      keilimControlsListeners = undefined;
     }
     if (keilimControls) {
       keilimControls.dispose();
@@ -3814,6 +3819,19 @@ async function boot(): Promise<Temple> {
         keilimControls.minPolarAngle = 0.08;
         keilimControls.maxPolarAngle = Math.PI - 0.1;
         keilimControls.addEventListener('start', () => { studioCamGoal = null; });
+        keilimControlsListeners?.abort();
+        keilimControlsListeners = new AbortController();
+        const { signal } = keilimControlsListeners;
+        const controls = keilimControls;
+        window.addEventListener('blur', () => {
+          resetStuckOrbitControls(controls, true);
+        }, { signal });
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) resetStuckOrbitControls(controls, true);
+        }, { signal });
+        engine.renderer.domElement.addEventListener('pointerdown', (ev) => {
+          if (!ev.ctrlKey) resetStuckOrbitControls(controls, false);
+        }, { signal, capture: true });
       }
       const loadVessel = (kliId: InspectableKliId, immediateCam: boolean, explodePreset = 0, reuse = false) => {
         if (!keilimStage) return null;
@@ -5729,6 +5747,10 @@ async function boot(): Promise<Temple> {
     cutaway = undefined;
     festival?.dispose?.();
     festival = undefined;
+    if (keilimControlsListeners) {
+      keilimControlsListeners.abort();
+      keilimControlsListeners = undefined;
+    }
     if (keilimControls) {
       keilimControls.dispose();
       keilimControls = undefined;

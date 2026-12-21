@@ -13039,6 +13039,7 @@ async function main() {
     await checkPass126FullFrEsRuTranslationCoverage(vite);
     await checkPass132MishkanFullAccuracyCoverings(vite);
     await checkPass133MishkanCampDegalim(vite);
+    await checkPass127PinchZoomResilience(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16941,6 +16942,137 @@ async function checkPass133MishkanCampDegalim(vite) {
   assert.match(mishkanCamp.he.detail, /אלפיים אמה/, 'mishkan-camp.he must retain 2,000-amah separation');
 
   console.log('  PASS  Pass #133: 13 proportioned Mishkan Degalim, Binyamin 12-color Yashfeh, Levi Barekes & mishkanDegalim Shittah');
+}
+
+async function checkPass127PinchZoomResilience(vite) {
+  console.log('\nPass #127: Pinch-to-Zoom Target Resilience, Stuck-Ctrl Reset, Wall-Clamp Exit & Overhead Touch Guard');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const {
+    computeExploreMinTargetDist,
+    normalizeWheelDeltaForPinch,
+    resolveSanctuaryWallZoomExit,
+    resetStuckOrbitControls,
+  } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+
+  // 1. computeExploreMinTargetDist across altitudes and interior
+  assert.equal(computeExploreMinTargetDist(0, true), 1.6);
+  assert.equal(computeExploreMinTargetDist(100, true), 1.6);
+  assert.equal(computeExploreMinTargetDist(0, false), 2.5);
+  assert.equal(computeExploreMinTargetDist(2, false), 2.5);
+  assert.equal(computeExploreMinTargetDist(20, false), 7.0);
+  assert.equal(computeExploreMinTargetDist(100, false), 20.0);
+
+  // 2. Simulate 20 consecutive pinch-in steps (scale = 0.5) at 20 m altitude toward a distant landmark
+  const alt = 20;
+  let camX = 120;
+  let tgtX = 100;
+  let minRadiusSeen = Infinity;
+  for (let i = 0; i < 20; i++) {
+    const minD = computeExploreMinTargetDist(alt, false);
+    if (camX - tgtX < minD) tgtX = camX - minD;
+    const prevR = camX - tgtX;
+    const nextR = Math.max(0.5, prevR * 0.5);
+    minRadiusSeen = Math.min(minRadiusSeen, nextR);
+    camX -= prevR - nextR;
+    tgtX = camX - nextR;
+  }
+  const totalAdvance = 120 - camX;
+  assert.ok(totalAdvance > 50, `Expected > 50 m progress across 20 pinch-in steps, got ${totalAdvance.toFixed(2)} m`);
+  assert.ok(minRadiusSeen >= 0.5, `Expected radius never below 0.5 m, got ${minRadiusSeen}`);
+  const minDOut = computeExploreMinTargetDist(alt, false);
+  if (camX - tgtX < minDOut) tgtX = camX - minDOut;
+  const rBeforeOut = camX - tgtX;
+  const pinchOutMove = Math.min(3200, rBeforeOut * 2.0) - rBeforeOut;
+  assert.ok(pinchOutMove >= 2.5, `Expected single 2x pinch-out to move >= 2.5 m, got ${pinchOutMove.toFixed(2)} m`);
+
+  // 3. normalizeWheelDeltaForPinch modes & Ctrl disambiguation
+  assert.equal(normalizeWheelDeltaForPinch(10, 0, true, false), 100);
+  assert.equal(normalizeWheelDeltaForPinch(10, 0, true, true), 10);
+  assert.equal(normalizeWheelDeltaForPinch(10, 1, false, false), 160);
+  assert.equal(normalizeWheelDeltaForPinch(10, 2, false, false), 1000);
+  assert.equal(normalizeWheelDeltaForPinch(10, 1, true, false), 1600);
+
+  // 4. resolveSanctuaryWallZoomExit pure orbit, tiny wiggle, and deliberate wall exit
+  const mTgt = { x: -48, y: 9.6, z: 0 };
+  const mCam = { x: -48, y: 9.6, z: 4 };
+  assert.equal(resolveSanctuaryWallZoomExit(mTgt, mCam, 4, 'bayis_shlishi', 4, 6, 1), 6);
+  assert.equal(resolveSanctuaryWallZoomExit(mTgt, mCam, 2, 'bayis_shlishi', 2, 4.9, 1.5), 4.9);
+  const exitDist = resolveSanctuaryWallZoomExit(mTgt, mCam, 4, 'bayis_shlishi', 4, 6, 1.5);
+  assert.ok(Math.abs(exitDist - (26 * 0.48 + 2.0)) < 1e-6, `Expected Sanctuary exit 14.48 m, got ${exitDist}`);
+
+  // 5. resetStuckOrbitControls cleanup semantics
+  const removed = [];
+  const interceptUp = () => {};
+  const onMove = () => {};
+  const onUp = () => {};
+  const mockControls = {
+    _controlActive: true,
+    _interceptControlUp: interceptUp,
+    _pointers: [1, 2],
+    _pointerPositions: { 1: { x: 0, y: 0 }, 2: { x: 1, y: 1 } },
+    _onPointerMove: onMove,
+    _onPointerUp: onUp,
+    state: 5,
+    domElement: {
+      ownerDocument: {
+        removeEventListener: (type, fn, opts) => removed.push([type, fn, Boolean(opts?.capture)]),
+      },
+    },
+  };
+  resetStuckOrbitControls(mockControls, false);
+  assert.equal(mockControls._controlActive, false);
+  assert.deepEqual(mockControls._pointers, [1, 2]);
+  assert.equal(mockControls.state, 5);
+  assert.deepEqual(removed, [['keyup', interceptUp, true]]);
+
+  mockControls._controlActive = true;
+  removed.length = 0;
+  resetStuckOrbitControls(mockControls, true);
+  assert.equal(mockControls._controlActive, false);
+  assert.equal(mockControls._pointers.length, 0);
+  assert.deepEqual(mockControls._pointerPositions, {});
+  assert.equal(mockControls.state, -1);
+  assert.deepEqual(removed, [
+    ['keyup', interceptUp, true],
+    ['pointermove', onMove, false],
+    ['pointerup', onUp, false],
+  ]);
+
+  // 6. Source invariants in flythrough.ts & main.ts
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(flySrc.includes('this.controls.minDistance = 0.5;'), 'flythrough.ts must set controls.minDistance = 0.5');
+  assert.ok(!flySrc.includes('this.controls.minDistance = 0.05;'), 'flythrough.ts must not leave minDistance = 0.05');
+  const preWheelIdx = flySrc.indexOf("canvas.addEventListener('wheel'");
+  const newOrbitIdx = flySrc.indexOf('this.controls = new OrbitControls(');
+  assert.ok(preWheelIdx > 0 && newOrbitIdx > preWheelIdx, 'Capture-phase pre-zoom wheel hook must register before new OrbitControls');
+  assert.ok(
+    flySrc.includes("canvas.addEventListener('pointerdown'")
+      && flySrc.indexOf("canvas.addEventListener('pointerdown'") < newOrbitIdx
+      && flySrc.includes("window.addEventListener(type, releasePointer, { signal })")
+      && flySrc.includes("canvas.addEventListener('lostpointercapture', releasePointer, { signal })")
+      && flySrc.includes("window.addEventListener('blur', resetInputState, { signal })")
+      && flySrc.includes("document.addEventListener('visibilitychange'")
+      && flySrc.includes('e.preventDefault();')
+      && flySrc.includes('{ signal, passive: false }')
+      && flySrc.includes('resolveSanctuaryWallZoomExit(')
+      && flySrc.includes('if (this.inVault && this.vaultBounds)'),
+    'flythrough.ts missing pinch-zoom capture hooks, window/blur/visibility cleanup, passive:false wheel guard, vault cap, or Sanctuary wall exit',
+  );
+
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('keilimControlsListeners')
+      && mainSrc.includes('resetStuckOrbitControls(controls, true)')
+      && mainSrc.includes('resetStuckOrbitControls(controls, false)'),
+    'main.ts must wire keilimControlsListeners and resetStuckOrbitControls for Keilim 3D Studio',
+  );
+  const closeFn = mainSrc.match(/const closeKeilimStudio = \(\): void => \{[\s\S]*?\n  \};/);
+  assert.ok(
+    closeFn && closeFn[0].includes('keilimControlsListeners.abort();') && closeFn[0].indexOf('keilimControlsListeners.abort();') < closeFn[0].indexOf('keilimControls.dispose();'),
+    'closeKeilimStudio must abort keilimControlsListeners before disposing keilimControls',
+  );
+
+  console.log('  PASS  Pass #127: explore min target distance, pinch-in progress, wheel Ctrl normalization, Sanctuary wall exit, OrbitControls reset & source invariants verified');
 }
 
 main().catch((err) => {

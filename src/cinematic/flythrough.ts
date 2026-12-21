@@ -2758,6 +2758,82 @@ function inSanctuaryOuter(position: THREE.Vector3Like, era: TempleEraId): boolea
   return x >= b.x[0] && x <= b.x[1] && y >= b.y[0] && y <= b.y[1] && z >= b.z[0] && z <= b.z[1];
 }
 
+/** Minimum camera-to-target distance in metres before zooming so OrbitControls zoom/pan never collapses into a crawl. */
+export function computeExploreMinTargetDist(altitudeMeters: number, insideSanctuary: boolean): number {
+  if (insideSanctuary) return 1.6;
+  return THREE.MathUtils.clamp(Math.max(0, altitudeMeters) * 0.35, 2.5, 20.0);
+}
+
+/** Normalize wheel deltaY for line/page modes and apply trackpad pinch 10× boost only when physical Ctrl is not held. */
+export function normalizeWheelDeltaForPinch(
+  deltaY: number,
+  deltaMode: number,
+  ctrlKey: boolean,
+  physicalCtrlDown: boolean,
+): number {
+  let normalized = deltaY;
+  if (deltaMode === 1) normalized *= 16;
+  else if (deltaMode === 2) normalized *= 100;
+  if (ctrlKey && !physicalCtrlDown) normalized *= 10;
+  return normalized;
+}
+
+/** On deliberate zoom-out while clamped inside a Sanctuary wall, jump directly past the outer wall envelope. */
+export function resolveSanctuaryWallZoomExit(
+  mTgt: THREE.Vector3Like,
+  mCam: THREE.Vector3Like,
+  liveDist: number,
+  era: TempleEraId,
+  clampedDist: number,
+  nextUnclamped: number,
+  zoomFactor: number,
+): number {
+  if (zoomFactor <= 1.001 || nextUnclamped < Math.max(clampedDist * 1.45, 5.0) || liveDist <= 1e-6) {
+    return nextUnclamped;
+  }
+  const b = SANCTUARY_OUTER[era];
+  let tExit = Infinity;
+  for (const k of ['x', 'y', 'z'] as const) {
+    const d = (mCam[k] - mTgt[k]) / liveDist;
+    if (Math.abs(d) <= 1e-6) continue;
+    const min = b[k][0] * AMAH;
+    const max = b[k][1] * AMAH;
+    const tAxis = ((d > 0 ? max : min) - mTgt[k]) / d;
+    if (tAxis < tExit) tExit = tAxis;
+  }
+  return Number.isFinite(tExit) && tExit > 0 && tExit > nextUnclamped ? tExit + 2.0 : nextUnclamped;
+}
+
+interface OrbitControlsInternals {
+  _controlActive?: boolean;
+  _interceptControlUp?: EventListener;
+  _pointers?: number[];
+  _pointerPositions?: Record<number, THREE.Vector2>;
+  _onPointerMove?: EventListener;
+  _onPointerUp?: EventListener;
+  state?: number;
+  domElement?: HTMLElement | null;
+}
+
+/** Clear stuck Ctrl-key and orphaned pointer state inside Three.js OrbitControls after blur or swallowed keyup. */
+export function resetStuckOrbitControls(controls: OrbitControls, clearPointers = false): void {
+  const raw = controls as unknown as OrbitControlsInternals;
+  const doc = raw.domElement?.ownerDocument;
+  if (raw._controlActive) {
+    raw._controlActive = false;
+    if (doc && raw._interceptControlUp) {
+      doc.removeEventListener('keyup', raw._interceptControlUp, { capture: true });
+    }
+  }
+  if (clearPointers && raw._pointers && raw._pointers.length > 0) {
+    raw._pointers.length = 0;
+    raw._pointerPositions = {};
+    raw.state = -1;
+    if (doc && raw._onPointerMove) doc.removeEventListener('pointermove', raw._onPointerMove);
+    if (doc && raw._onPointerUp) doc.removeEventListener('pointerup', raw._onPointerUp);
+  }
+}
+
 /** Walls between the rooms of the House, in world metres along x. */
 const PARTITION_X: Readonly<Record<TempleEraId, readonly number[]>> = {
   mishkan: [tent.x1 * AMAH, ERA_LAYOUT.mishkan.parochesX * AMAH],
@@ -2905,9 +2981,12 @@ export class CinematicFlythrough {
   private inVault = false;
   private exploreOrbitDist: number | null = null;
   private exploreClampedDist: number | null = null;
+  private exploreZooming = false;
+  private physicalCtrlDown = false;
   private hasExplorePrevCam = false;
   private readonly exploreDir = new THREE.Vector3();
   private readonly explorePrevCam = new THREE.Vector3();
+  private readonly overheadProbe = new THREE.Vector3();
   private readonly modelPoint = new THREE.Vector3();
   private readonly vaultMin = new THREE.Vector3();
   private readonly vaultMax = new THREE.Vector3();
@@ -2940,22 +3019,7 @@ export class CinematicFlythrough {
     this.deterministic = options.deterministic ?? false;
     this.manualLighting = options.lighting ?? null;
 
-    this.controls = new OrbitControls(engine.camera, engine.renderer.domElement);
-    this.controls.enabled = false;
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = this.ORBIT_DAMPING_60HZ;
-    this.controls.rotateSpeed = 0.6;
-    this.controls.minDistance = 0.05;
-    this.controls.maxDistance = 3200;
-    this.controls.zoomToCursor = true;
-
     const { signal } = this.listeners;
-    window.addEventListener('keydown', (e) => this.onKey(e), { signal });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal, capture: true });
-    window.addEventListener('blur', () => this.keys.clear(), { signal });
-    document.addEventListener('focusin', () => {
-      if (this.keys.size && cameraMoveKeysBlocked()) this.keys.clear();
-    }, { signal });
     const canvas = engine.renderer.domElement;
     const activeTouches = new Map<number, { x: number; y: number }>();
     let lastPinchDist = 0;
@@ -2963,6 +3027,77 @@ export class CinematicFlythrough {
       const pts = [...activeTouches.values()];
       return pts.length >= 2 ? Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y) : 0;
     };
+
+    // Capture-phase pre-zoom hooks MUST register before OrbitControls connects so target distance is refreshed first.
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!e.ctrlKey && this.controls) {
+        this.physicalCtrlDown = false;
+        resetStuckOrbitControls(this.controls, false);
+      }
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (
+        this.controls
+        && this.currentMode === 'explore'
+        && !this.isWalking
+        && this.controls.enabled
+        && ((e.pointerType === 'touch' && activeTouches.size >= 2) || e.button === 1)
+      ) {
+        this.exploreZooming = true;
+        this.ensureExploreZoomTargetDist();
+      }
+    }, { signal, capture: true });
+    canvas.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey) this.physicalCtrlDown = false;
+      if (this.controls && !this.physicalCtrlDown) {
+        resetStuckOrbitControls(this.controls, false);
+      }
+      if (this.controls && this.currentMode === 'explore' && !this.isWalking && this.controls.enabled) {
+        this.exploreZooming = true;
+        this.ensureExploreZoomTargetDist();
+      }
+    }, { signal, capture: true, passive: true });
+
+    this.controls = new OrbitControls(engine.camera, canvas);
+    this.controls.enabled = false;
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = this.ORBIT_DAMPING_60HZ;
+    this.controls.rotateSpeed = 0.6;
+    this.controls.minDistance = 0.5;
+    this.controls.maxDistance = 3200;
+    this.controls.zoomToCursor = true;
+    this.controls.addEventListener('change', () => {
+      if (this.exploreZooming) this.ensureExploreZoomTargetDist();
+    });
+    this.controls.addEventListener('end', () => {
+      this.exploreZooming = false;
+    });
+
+    const resetInputState = (): void => {
+      this.keys.clear();
+      this.physicalCtrlDown = false;
+      this.exploreZooming = false;
+      activeTouches.clear();
+      lastPinchDist = 0;
+      this.look = null;
+      resetStuckOrbitControls(this.controls, true);
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Control') this.physicalCtrlDown = true;
+      this.onKey(e);
+    }, { signal });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Control') this.physicalCtrlDown = false;
+      this.keys.delete(e.code);
+    }, { signal, capture: true });
+    window.addEventListener('blur', resetInputState, { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) resetInputState();
+    }, { signal });
+    document.addEventListener('focusin', () => {
+      if (this.keys.size && cameraMoveKeysBlocked()) this.keys.clear();
+    }, { signal });
     canvas.addEventListener('pointerdown', (e) => {
       this.cancelGlide();
       const activeEl = document.activeElement;
@@ -2983,18 +3118,23 @@ export class CinematicFlythrough {
       if (this.isWalking) e.preventDefault();
     }, { signal });
     canvas.addEventListener('wheel', (e) => {
+      this.exploreZooming = false;
       this.cancelGlide();
       if (this.isWalking && this.perspective === 'overhead') {
-        this.overheadDist = THREE.MathUtils.clamp(this.overheadDist + e.deltaY * 0.012, 4.5, 32);
+        e.preventDefault();
+        const normY = normalizeWheelDeltaForPinch(e.deltaY, e.deltaMode, e.ctrlKey, this.physicalCtrlDown);
+        const [minD, maxD] = this.overheadDistBounds();
+        this.overheadDist = THREE.MathUtils.clamp(Math.min(this.overheadDist, maxD) + normY * 0.012, minD, maxD);
       }
-    }, { signal, passive: true });
+    }, { signal, passive: false });
     canvas.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activeTouches.size === 2 && this.isWalking && this.perspective === 'overhead') {
           const d = pinchDist();
           if (lastPinchDist > 0 && d > 0) {
-            this.overheadDist = THREE.MathUtils.clamp(this.overheadDist - (d - lastPinchDist) * 0.045, 4.5, 32);
+            const [minD, maxD] = this.overheadDistBounds();
+            this.overheadDist = THREE.MathUtils.clamp(Math.min(this.overheadDist, maxD) - (d - lastPinchDist) * 0.045, minD, maxD);
           }
           lastPinchDist = d;
           return;
@@ -3002,13 +3142,18 @@ export class CinematicFlythrough {
       }
       this.onLook(e);
     }, { signal });
+    const releasePointer = (e: PointerEvent): void => {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) {
+        lastPinchDist = 0;
+        this.exploreZooming = false;
+      }
+      if (e.pointerId === this.look?.id) this.look = null;
+    };
     for (const type of ['pointerup', 'pointercancel'] as const) {
-      canvas.addEventListener(type, (e) => {
-        activeTouches.delete(e.pointerId);
-        if (activeTouches.size < 2) lastPinchDist = 0;
-        if (e.pointerId === this.look?.id) this.look = null;
-      }, { signal });
+      window.addEventListener(type, releasePointer, { signal });
     }
+    canvas.addEventListener('lostpointercapture', releasePointer, { signal });
 
     this.applyFilm();
   }
@@ -3165,7 +3310,7 @@ export class CinematicFlythrough {
     this.poiId = null;
     this.serial++;
     const pose = samplePose(this.pose, this.currentTime, false, this.era);
-    this.controls.target.set(...pose.target);
+    this.modelToWorld(this.controls.target.set(...pose.target));
     this.controls.enabled = true;
     this.controls.dampingFactor = this.ORBIT_DAMPING_60HZ;
     this.controls.update();
@@ -3809,6 +3954,84 @@ export class CinematicFlythrough {
     this.startFlight(this.position.toArray(), this.target.toArray());
   }
 
+  private overheadDistBounds(): readonly [number, number] {
+    const wx = this.ground.worldX(this.feet[0]);
+    const wy = this.feet[1] * this.amahMeters;
+    const wz = this.feet[2] * this.amahMeters;
+    this.overheadProbe.set(wx, wy + 1.05, wz);
+    const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
+    const esplanadeAmos = this.era === 'bayis_sheni' ? 0 : EXISTING_ESPLANADE_Y;
+    const inTunnel = wy / surveyUnit < esplanadeAmos - 0.5 && this.tunnelInfo(wx, wz) !== null;
+    const indoors = inTunnel ? 1 : interiorAmount(this.modelMeters(this.overheadProbe), this.era);
+    return [THREE.MathUtils.lerp(4.5, 2.8, indoors), THREE.MathUtils.lerp(32, 5.2, indoors)];
+  }
+
+  private ensureExploreZoomTargetDist(): void {
+    if (
+      this.currentMode !== 'explore'
+      || this.isWalking
+      || !this.controls.enabled
+      || this.flight
+      || this.glide
+      || this.inVault
+      || this.deterministic
+      || this.exploreClampedDist !== null
+    ) return;
+    const cam = this.engine.camera.position;
+    const tgt = this.controls.target;
+    this.exploreDir.subVectors(tgt, cam);
+    const curDist = this.exploreDir.length();
+    if (!Number.isFinite(curDist)) return;
+    const modelCam = this.modelMeters(cam);
+    const mcX = modelCam.x;
+    const mcZ = modelCam.z;
+    const inside = interiorAmount(modelCam, this.era) > 0.5;
+    let altitude = 0;
+    if (!inside) {
+      const solidTop = this.ground.cameraFloor(
+        this.ground.amosX(cam.x),
+        cam.z / this.amahMeters,
+        cam.y / this.amahMeters,
+        2.0 / this.amahMeters,
+      );
+      const surfaceY = Math.max(
+        terrainHeightAt(cam.x, cam.z),
+        Math.abs(mcX) <= 120.5 && Math.abs(mcZ) <= 120.5 ? 0 : -Infinity,
+        solidTop !== null ? solidTop * this.amahMeters : -Infinity,
+      );
+      altitude = Math.max(0, cam.y - surfaceY);
+    }
+    const desiredMin = computeExploreMinTargetDist(altitude, inside);
+    if (curDist >= desiredMin) return;
+    if (curDist > 1e-5) {
+      this.exploreDir.multiplyScalar(1 / curDist);
+    } else {
+      this.engine.camera.getWorldDirection(this.exploreDir).normalize();
+    }
+    let nextDist = desiredMin;
+    if (!this.cutawayOn) {
+      const endX = cam.x + this.exploreDir.x * desiredMin;
+      const endY = cam.y + this.exploreDir.y * desiredMin;
+      const endZ = cam.z + this.exploreDir.z * desiredMin;
+      const wallFrac = this.ground.rayWallClearFraction(
+        this.ground.amosX(cam.x),
+        cam.y / this.amahMeters,
+        cam.z / this.amahMeters,
+        this.ground.amosX(endX),
+        endY / this.amahMeters,
+        endZ / this.amahMeters,
+        0.45,
+      );
+      if (wallFrac < 1) {
+        nextDist = inside
+          ? Math.max(curDist, desiredMin * wallFrac)
+          : Math.max(curDist, Math.min(desiredMin, Math.max(1.5, desiredMin * wallFrac)));
+      }
+    }
+    if (nextDist <= curDist + 1e-4) return;
+    tgt.copy(cam).addScaledVector(this.exploreDir, nextDist);
+  }
+
   private walkView(dt = 0): void {
     const bob = !this.deterministic && this.perspective === 'first_person' && this.walkSpeed > 0.2
       ? Math.sin(this.stridePhase * 2) * 0.032 * Math.min(1, this.walkSpeed / WALK_SPEED_METERS_PER_SEC)
@@ -3986,7 +4209,24 @@ export class CinematicFlythrough {
             const zoomFactor = liveDist > this.exploreClampedDist + 1e-3
               ? liveDist / this.exploreClampedDist
               : 1;
-            const nextUnclamped = this.exploreOrbitDist * zoomFactor;
+            let nextUnclamped = this.exploreOrbitDist * zoomFactor;
+            if (this.inVault && this.vaultBounds) {
+              nextUnclamped = Math.min(nextUnclamped, Math.max(2, this.vaultMin.distanceTo(this.vaultMax)));
+            } else if (zoomFactor > 1.001) {
+              const mTgtRaw = this.modelMeters(tgt);
+              const mTgt = { x: mTgtRaw.x, y: mTgtRaw.y, z: mTgtRaw.z };
+              const mCamRaw = this.modelMeters(cam);
+              const mCam = { x: mCamRaw.x, y: mCamRaw.y, z: mCamRaw.z };
+              nextUnclamped = resolveSanctuaryWallZoomExit(
+                mTgt,
+                mCam,
+                liveDist,
+                this.era,
+                this.exploreClampedDist,
+                nextUnclamped,
+                zoomFactor,
+              );
+            }
             cam.copy(tgt).addScaledVector(this.exploreDir, nextUnclamped / liveDist);
           }
         } else {
