@@ -316,3 +316,111 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .gt-dot[aria-current]::after { transition: none; }
 }
+
+/* ------------------------------------------- subtitle-first immersion mode */
+
+.guided-tour-bar.is-captions-off .gt-caption { display: none; }
+
+.guided-tour-bar.is-subtitle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(740px, calc(100vw - 24px));
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.guided-tour-bar.is-subtitle :is(.gt-cite, .gt-badge, .gt-dots, .gt-rate, .gt-seg, [data-gt='tours'], [data-gt='vessel']) {
+  display: none;
+}
+
+.guided-tour-bar.is-subtitle .gt-caption {
+  order: -1;
+  min-height: 0;
+  max-width: min(680px, 100%);
+  margin: 0 auto 8px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(10, 9, 12, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  text-align: center;
+  font-size: clamp(0.95rem, 0.85rem + 0.3vw, 1.15rem);
+  line-height: 1.4;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+.guided-tour-bar.is-subtitle .gt-top,
+.guided-tour-bar.is-subtitle .gt-controls {
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  background: rgba(12, 10, 15, 0.80);
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+}
+
+.guided-tour-bar.is-subtitle .gt-top {
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 5px;
+}
+
+.guided-tour-bar.is-subtitle .gt-controls {
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.guided-tour-bar.is-subtitle .gt-title {
+  font-size: clamp(0.86rem, 0.8rem + 0.2vw, 1rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(320px, 54vw);
+}
+
+.guided-tour-bar.is-subtitle .gt-icon { width: 34px; height: 34px; }
+.guided-tour-bar.is-subtitle .gt-play { width: 40px; height: 40px; }
+
+@media (max-width: 820px) {
+  .guided-tour-bar.is-subtitle .gt-top,
+  .guided-tour-bar.is-subtitle .gt-controls {
+    border-radius: 14px;
+    flex-wrap: wrap;
+    width: auto;
+  }
+  .guided-tour-bar.is-subtitle .gt-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .guided-tour-bar.is-subtitle .gt-icon {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .guided-tour-bar.is-subtitle {
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .guided-tour-bar.is-subtitle .gt-caption {
+    margin-bottom: 4px;
+    padding: 3px 10px;
+    font-size: 0.82rem;
+    line-height: 1.28;
+  }
+  .guided-tour-bar.is-subtitle .gt-top { margin-bottom: 3px; padding: 3px 8px; }
+  .guided-tour-bar.is-subtitle .gt-controls { padding: 3px 8px; }
+  .guided-tour-bar.is-subtitle button.gt-btn,
+  .guided-tour-bar.is-subtitle .gt-icon {
+    min-width: 36px;
+    min-height: 36px;
+    height: 36px;
+  }
+}

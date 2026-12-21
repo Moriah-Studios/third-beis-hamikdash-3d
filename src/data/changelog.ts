@@ -21,7 +21,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
-    version: '1.17.0',
+    version: '1.22.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
     title: {
@@ -37,6 +37,239 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'לסוקרים מורשים זמינה כעת סדנת תרגומים ייעודית עם התחברות מאובטחת באמצעות דוא״ל וסיסמה או חשבון גוגל, המאפשרת לשייך כל סוקר לשפות מסוימות מבין עברית, אנגלית, צרפתית, רוסית וספרדית.',
       'בדיקות איכות בזמן אמת מוודאות עברית טהורה ללא אותיות לטיניות, שימוש בשמות קדושים בדרך כבוד, שמירה על סימני מיקום מספריים והקפדה על מקורות ראשוניים לפני כל שליחה.',
       'כל הצעה נשמרת בהמתנה עד לאישור מנהל האתר, עם אפשרות לאישור מלא או חלקי לכל שינוי, שמירת טיוטות בדפדפן וייצוא קובץ הצעות מסודר.',
+    ],
+  },
+  {
+    version: '1.21.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'iPhone Stability & Memory Fix, Plus Clear Loading Indicator',
+      he: 'יציבות משופרת וחיסכון בזיכרון באייפון ומחוון טעינה ברור',
+    },
+    en: [
+      'Fixed repeated page restarts on iPhone by dramatically lowering peak startup memory: sacred vessel meshes stay compactly indexed (cutting nearly 100 MB of combined memory), post-processing buffers stay unloaded on mobile presets, duplicate background workers are avoided on iOS, and secondary crowds, city buildings, and interior textures load in gentle staggered steps.',
+      'Made the loading screen unmistakably clear while the Beis HaMikdash builds, with a live gold spinner, percentage progress readout, brighter progress bar, and explicit loading button state until the scene is ready to enter.',
+    ],
+    he: [
+      'תוקנה תופעת האתחול החוזר באייפון באמצעות הפחתה משמעותית של צריכת הזיכרון בטעינה: כלי המקדש נשמרים דחוסים וחוסכים כמעט מאה מגה־בייט, שכבות עיבוד כבדות אינן נטענות בניידים, נמנע שכפול תהליכי רקע במכשירי אפל, והדמויות, העיר ומרקמי הפנים נטענים בהדרגה ובשלבים.',
+      'מסך הפתיחה מציג כעת חיווי טעינה ברור עם סמל טעינה מסתובב, אחוזי התקדמות, פס טעינה בולט וכפתור המציין שהדגם נטען עד לרגע שהמקדש מוכן לכניסה.',
+    ],
+  },
+  {
+    version: '1.21.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Lifelike Anatomically Sculpted People, Fitted Headwear & Ultra-Fast Startup',
+      he: 'דמויות ריאליסטיות מפוסלות, כיסויי ראש וזקנים מדויקים ופתיחה מהירה במיוחד',
+    },
+    en: [
+      'Upgraded people across Har HaBayis and the courtyards to eight lifelike, anatomically sculpted figures with photoreal portraits and eyes, tailored garments in rich wool, silk, sable fur, and Bukharian weave, seamless skin-locked sculpted beards, and eight fitted headwear styles (Borsalino, shtreimel, turban, tichel, sheitel, Bukharian cap, knitted kippah, and beret).',
+      'Ultra-fast startup (over 85% smaller initial download): Har HaBayis now opens in a fraction of the time while sculpted characters, headwear, foliage, and sanctuary interior detail stream smoothly in the background with zero interruption.',
+    ],
+    he: [
+      'דמויות משודרגות וריאליסטיות בהר הבית ובעזרות עם שמונה טיפוסים אנטומיים מפוסלים, תווי פנים ועיניים טבעיים, בגדים בעלי מרקמי צמר, משי, פרווה ואריגה בוכרית, זקנים מפוסלים צמודים לפנים ושמונה כיסויי ראש מותאמים (כובע, שטריימל, מצנפת, מטפחת, פאה, כיפה בוכרית, כיפה סרוגה וברט).',
+      'פתיחה מהירה במיוחד (הפחתה של למעלה מ־85% בנפח הטעינה הראשוני): הר הבית נפתח כעת בזריזות בזמן שהדמויות המפוסלות, הצמחייה ופרטי פנים ההיכל נטענים ברקע ללא הפרעה.',
+    ],
+  },
+  {
+    version: '1.20.5',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'True Sunken First Temple Moat, Iron Age Timber Bridge & Grounded Shiloach Pool',
+      he: 'חפיר שקוע בסלע מימי בית ראשון, גשר ארז ומגדלי שער ובריכת השילוח הקדומה',
+    },
+    en: [
+      'Carved the First Temple Givati defensive moat directly down into the bedrock ridge (while keeping later Second Temple and Third Temple eras naturally filled in), complete with battered stone piers, a Lebanon-cedar timber crossing, twin-towered Solomonic acropolis gatehouse, and full eastern and western city-wall tie-ins to HaMillo.',
+      'Grounded the First Temple and Ezra-era Shiloach Pool naturally into the southern slope with dark plastered basin walls, north entry steps, a seamless Ophel promenade connection, and expanded Torah, Talmudic, and historical citations for the moat.',
+    ],
+    he: [
+      'החפיר ההגנתי בגבעתי נחצב כעת לעומק הסלע ברכס עיר דוד בתקופת בית ראשון בלבד (ובתקופות המאוחרות יותר הוא ממולא בטבעיות), כולל עמודי אבן משופעים, גשר עץ ארז, שער כניסה דו־מגדלי וחיבור מלא לחומות העיר ולמילוא.',
+      'בריכת השילוח הקדומה בימי בית ראשון ועזרא שוקעה בטבעיות במדרון הדרומי עם קרקעית מטויחת, מדרגות ירידה בצפון, חיבור רציף לדרך העופל ומקורות מורחבים בתנ״ך, בתלמוד ובהיסטוריה לחפיר.',
+    ],
+  },
+  {
+    version: '1.20.4',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Restored Warm Gold Relief Walls Inside the First Temple & Ezra Sanctuary',
+      he: 'השבת זוהר הזהב המלא לקירות התבליט בהיכל בית ראשון ובית שני',
+    },
+    en: [
+      'Fixed a shading bug that caused the carved palm-and-cheruvim gold relief walls inside King Solomon’s Heichal and Kodesh HaKodashim (and the gold rosette frieze in Ezra’s Sanctuary) to render black instead of warm burnished gold, and kept those sanctuary relief walls synced when interior high-resolution textures finish streaming.',
+    ],
+    he: [
+      'תוקנה תקלת תאורה שגרמה לקירות התבליט המוזהבים של התימורות והכרובים בהיכל ובדביר של שלמה המלך (ולאפריז הזהב במקדש עזרא) להופיע כהים במקום זהב חם ומאיר, עם סנכרון מלא לטעינת מרקמי הפנים.',
+    ],
+  },
+  {
+    version: '1.20.3',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Completed First Temple Rock-Cut Defensive Moat & Ophel Stone Bridge',
+      he: 'השלמת החפיר החצוב וגשר האבן בדרך העופל בימי בית ראשון',
+    },
+    en: [
+      'Extended the First Temple rock-cut defensive moat across the full width of the City of David ridge to join HaMillo on the east and the Solomonic western city wall (anchored by twin flanking bastions), added terraced limestone embankment aprons blending smoothly into the slope, and built a three-arch stone causeway bridge carrying the Ophel promenade cleanly across the chasm.',
+    ],
+    he: [
+      'החפיר החצוב מימי בית ראשון הושלם לכל רוחב רכס עיר דוד עד חיבורו למילוא במזרח ולחומת שלמה במערב (עם צמד מגדלי פינה), נוספו מדרגות אבן הנטמעות במדרון ההר, ונבנה גשר אבן בעל שלוש קשתות המעביר את דרך העופל ברציפות מעל החפיר.',
+    ],
+  },
+  {
+    version: '1.20.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Device & Version Diagnostics in the Feedback Form',
+      he: 'פרטי מכשיר וגרסה בטופס המשוב',
+    },
+    en: [
+      'The in-app feedback form now automatically attaches app version, device and operating system, browser, screen resolution, and active 3D graphics details alongside the current camera view so visual and performance reports are much easier to reproduce and fix.',
+    ],
+    he: [
+      'טופס המשוב המובנה מצרף כעת אוטומטית את גרסת האפליקציה, פרטי המכשיר ומערכת ההפעלה, הדפדפן, גודל המסך ומנוע התצוגה יחד עם זווית המצלמה הנוכחית, כדי לאפשר שחזור וטיפול מהיר יותר בדיווחי נראות וביצועים.',
+    ],
+  },
+  {
+    version: '1.20.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Sculpted Realistic People & Headwear, Sacred Garment Relief & Faster Startup',
+      he: 'דמויות וכיסויי ראש מפוסלים, תבליטי בגדי כהונה וטעינה מהירה משמעותית',
+    },
+    en: [
+      'Upgraded people across Har HaBayis and the courtyards with sculpted, cloth-draped figures (including tailored suits and kapotes), modular sculpted headwear (Borsalino hats, shtreimels, turbans, and draped tichels), natural hair sheen, and subtle eye blinking.',
+      'Added finely woven relief detail to the Kohanim’s sacred garments — Tashbetz checkered linen, embroidered Avnet sash, and twelve-stone Choshen breastplate — alongside delicate stone, skin, and woven-fabric micro-detail.',
+      'Faster startup with two-stage exterior-first loading and streamlined texture compression, cutting initial texture download size by over half so Har HaBayis opens smoothly while interior sanctuary details finish streaming seamlessly in the background.',
+    ],
+    he: [
+      'דמויות משודרגות ומפוסלות בהר הבית ובעזרות עם קפלי בגדים טבעיים (כולל חליפות וקפוטות מחויטות), כיסויי ראש מפוסלים (כובעים, שטריימלים, מצנפות ומטפחות קשורות), ברק שיער טבעי ומצמוץ עדין.',
+      'תבליטי אריג ועומק חדשים לבגדי הכהונה — כותונת התשבץ, רקמת האבנט ואבני החושן — לצד מרקמי עומק עדינים לאבן, לעור ולאריג.',
+      'פתיחה מהירה הרבה יותר בזכות טעינה דו־שלבית המקדימה את החוץ ודחיסת מרקמים משופרת, המפחיתה ביותר ממחצית את נפח הטעינה הראשוני בזמן שפרטי פנים ההיכל נטענים ברקע ללא הפרעה.',
+    ],
+  },
+  {
+    version: '1.20.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Full Five-Language Catalog Parity & Cross-Engine Release Polish',
+      he: 'השלמת תרגום מלא בחמש שפות וסנכרון מהדורות המנועים',
+    },
+    en: [
+      'Complete five-language coverage (English, Hebrew, French, Spanish, and Russian) across every interactive Playthrough role and all ten Seder HaKorbanos stages — also searchable directly in your chosen language from the Quick Search bar.',
+      'Native Unity and Unreal Engine companion builds synced with all 43 scholarly Shittah controls, including the new Ramchal 334 × 329 Third Temple master layout.',
+      'Automated continuous verification now guards every architectural invariant, performance ceiling, and all fifteen exact-rational geometric proofs on every release.',
+    ],
+    he: [
+      'השלמת כיסוי מלא בחמש שפות (עברית, אנגלית, צרפתית, ספרדית ורוסית) לכל שמונת מסלולי החוויה בגוף ראשון ולכל עשרת שלבי סדר הקרבנות — כולל חיפוש מיידי בשפה שנבחרה.',
+      'סנכרון מלא של מהדורות המנועים העצמאיות עם כל 43 אפשרויות השיטות, כולל מתאר־העל של הרמח״ל (334 × 329 אמות) לבית השלישי.',
+      'הרחבת מערך הבקרה האוטומטי כך שכל גרסה תאמת באופן שוטף את מידות המקדש, תקרות הביצועים וחמישה־עשר משפטי ההוכחה הגאומטריים.',
+    ],
+  },
+  {
+    version: '1.19.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Wrap-Around Women’s Courtyard Gallery, Ramchal 334 × 329 Master Layout & Exact Geometric Verification',
+      he: 'גזוזטרא היקפית ומדרגות חיצוניות בעזרת נשים, תכנית הרמח״ל (334 × 329) ואימות מידות מדויק',
+    },
+    en: [
+      'Second Temple Women’s Courtyard (Ezras Nashim) gallery upgraded to a continuous three-sided wrap-around G’zuztra balcony following the inner walls of the four unroofed corner chambers (Middos 2:5; Sukkah 51b), reached by four exterior stone staircases rising from the Chel to upper arched doorways so women ascend without crossing the men’s floor (Tiferes Yisrael).',
+      'Full Ramchal Mishkanei Elyon (334 × 329 amos) Third Temple Master Layout: switch between the standard 500 × 500 Yechezkel square and the Ramchal’s 334 × 329 outer / 317 × 312 inner enclosure with 60-amah Eilim pillars, 50-amah gate towers, colonnaded galleries, and the 11-amah rear passage — also inspectable side-by-side in Shittah Compare Mode.',
+      'Exact mathematical verification across all six eras and 43 scholarly Shittah controls: fifteen formal geometric theorems now confirm every court span, vessel dimension, portal clearance, and scholarly combination with zero rounding error.',
+    ],
+    he: [
+      'עזרת הנשים בבית שני שודרגה לגזוזטרא היקפית רצופה לאורך שלוש רוחות החצר (מדות ב׳, ה׳; סוכה נ״א ע״ב), סביב ארבע לשכות הפינה הפתוחות לשמים, עם ארבע מערכות מדרגות אבן חיצוניות העולות מן החיל אל פתחים עליונים מקושתים (תפארת ישראל).',
+      'תכנית־על מלאה של הבית השלישי לשיטת הרמח״ל בספר משכני עליון (334 × 329 אמות חיצוניות, 317 × 312 פנימיות): ניתן לעבור בין מתאר יחזקאל של 500 × 500 לבין מתאר הרמח״ל הכולל אילים בגובה 60 אמה, מגדלי שערים בגובה 50 אמה, רצפות עמודים ומעבר אחורי בן 11 אמות — וגם להשוותם זה מול זה במצב השוואת השיטות.',
+      'אימות מתמטי מדויק לכל שש התקופות ולכל 43 אפשרויות השיטות: חמישה־עשר משפטים גאומטריים מאמתים כל אורך חצר, מידת כלי ומרווח פתח בדיוק מוחלט וללא סטיות עיגול.',
+    ],
+  },
+  {
+    version: '1.18.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Sculpted Temple Ornaments & Olive Groves, Baked Surface Relief & Sanctuary Warm Radiosity',
+      he: 'עיטורי מקדש ועצי זית מפוסלים, תבליטי אבן וזהב משודרגים ותאורת החזר חמימה בהיכל',
+    },
+    en: [
+      'Sculpted high-detail Temple ornaments & Judea foliage on High and Ultra settings: carved floral rosettes along the sanctuary piers and doors, closed six-petal pomegranates per Rambam (Hilchos Klei HaMikdash 9:4), and sculpted Judean olive and cypress trees along Har HaZeisim and the valleys — loaded lazily with zero extra download at startup.',
+      'Authored surface-relief maps across Jerusalem limestone ashlar, courtyard paving, marble courses, Corinthian bronze, Lebanon cedar, woven Paroches tapestries, and gilded palm-and-cheruvim reliefs for crisp stone joints, fabric weave, and beaten-gold depth.',
+      'Warm multi-bounce Sanctuary interior radiosity: a calibrated interior light probe bathes the Heichal and Kodesh HaKodashim in authentic golden bounce light while staying completely neutral outdoors, paired with upgraded WebGPU Ultra global illumination.',
+    ],
+    he: [
+      'עיטורי מקדש וצמחיית ירושלים מפוסלים באיכות גבוהה: ורדות אבן וזהב מגולפות, רימונים סגורים בעלי שישה עלי גביע כדעת הרמב״ם (הלכות כלי המקדש ט׳, ד׳), ועצי זית וברוש מפוסלים בהר הזיתים ובנחלים — נטענים רק בעת הצורך ללא הכבדה על הטעינה הראשונית.',
+      'מפות עומק ותבליט משודרגות לאבני הגזית, ריצוף העזרות, נדבכי השיש, הנחושת, ארז הלבנון, אריג הפרוכת ותבליטי הזהב לקבלת חיבורי אבן חדים ומרקם זהב מרוקע.',
+      'תאורת החזר פנימית חמימה בהיכל ובקודש הקדשים: הארה עקיפה מכוילת מעניקה לקירות הזהב ולכלים זוהר פנימי טבעי מבלי להשפיע על חוץ המקדש.',
+    ],
+  },
+  {
+    version: '1.18.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Three New Hands-Free Guided Tours & Upgraded Torah Pronunciation Narration',
+      he: 'שלושה סיורים מודרכים חדשים ושדרוג הגיית מונחי התורה והמקדש בקריינות',
+    },
+    en: [
+      'Maseches Middos Chapters 1–5 · Gate-by-Gate (7 stops in Bayis Sheni): walk step by step through the five gates of Har HaBayis, Beis HaMoked, the Soreg and Ezras Nashim’s four corner chambers, the fifteen semicircular steps of Sha’ar Nikanor, the Altar and rings, the Ulam and thirty-eight Ta’im, and Lishkas HaGazis.',
+      'Yechezkel 40–48 · The Six-Amah Measuring Reed (7 stops in Bayis Shlishi): follow the prophetic measurement from the eastern gatehouse and hewn-stone slaughter tables through the twelve Ulam steps, gold-overlaid incense altar, Lishkos HaKodesh, prophetic Altar, and the river flowing east to the Dead Sea.',
+      'Six Sanctuaries Across History · Mishkan to Bayis Shlishi (6 stops across every era): glide seamlessly from the desert Mishkan through Mishkan Shiloh, King Solomon’s First Temple, Ezra’s return from Bavel, Herod’s Second Temple, and Yechezkel’s Future Temple — each stop written in both full and Quick Read editions for children.',
+      'Upgraded Torah & Hebrew voice narration: over one hundred Temple and Torah terms (such as Beis HaMikdash, Kodesh HaKodashim, Kohen Gadol, Lechem HaPanim, Ketores, and Sha’ar Nikanor) plus Hebrew acronyms and numbers are now pronounced naturally during read-aloud narration without changing the written captions.',
+    ],
+    he: [
+      'מסכת מדות פרקים א׳–ה׳ · שער אחר שער (שבע תחנות בבית שני): סיור רציף בין חמשת שערי הר הבית, בית המוקד, הסורג וארבע לשכות עזרת הנשים, חמש־עשרה המעלות ושער ניקנור, המזבח והטבעות, האולם ושלושים ושמונה התאים, ולשכת הגזית.',
+      'חזון יחזקאל מ׳–מ״ח · קנה המידה (שבע תחנות בבית שלישי): מעקב אחר מדידת המקדש העתידי מן השער המזרחי ושולחנות אבני הגזית, דרך שתים־עשרה מעלות האולם, מזבח הקטורת המצופה זהב, לשכות הקודש, המזבח העתידי והמעיין הזורם מזרחה אל ים המלח.',
+      'שישה מקדשים לאורך הדורות · מהמשכן עד בית שלישי (שש תחנות בכל התקופות): מעבר חלק בין המשכן במדבר, משכן שילה, בית המקדש הראשון, בניין עזרא, בית שני ומקדש יחזקאל — כל תחנה בנוסח מלא ובנוסח קצר ומותאם לילדים.',
+      'שדרוג הקריינות הקולית למונחי התורה והמקדש: הרחבת הקריינות בעברית לקריאה שוטפת של ראשי תיבות ומספרים ושיפור הגיית מונחי המקדש באנגלית מבלי לשנות את הכתוביות המוצגות.',
+    ],
+  },
+  {
+    version: '1.17.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Immersive Quiet View, Voice Narration & Standalone Quest VR Performance Upgrade',
+      he: 'תצוגה שקטה וממוקדת, קריינות קולית ושדרוג ביצועים למשקפי מציאות מדומה',
+    },
+    en: [
+      'Minimal Interface mode (enabled by default, switchable anytime in Settings): a floating split top bar keeps only essential controls visible, softly fades peripheral bars while you explore, hides the film timeline during Free Explore and Walk modes, trims hover tooltips to the structure name, collapses the live-hour bar into a single compact pill, and keeps the title card compact until you tap Details.',
+      'Cleaner entry screen and quieter first visit: once the sanctuary finishes loading, the sunlit scene shines clearly behind one primary Enter button and a collapsible menu for starting modes, with a brief welcome message replacing the automatic four-card tutorial (Replay Walkthrough remains in Settings).',
+      'Cinema subtitles and read-aloud voice narration in 3D Stories, Guided Tours, and Interactive Playthroughs: translucent subtitle views keep the sanctuary unobstructed, background ambience ducks gently while narration plays, character labels fade smoothly after each scene opens, and Playthrough dialogue cards include one-tap Listen narration.',
+      'Standalone VR headset optimizations for Meta Quest 2: calibrated stereo detail distances, parented VR crowd culling, lightweight VR shadows and incense ray-marching, automatic standalone render scaling with foveation controls, and crisp mipmapped VR wrist panels.',
+    ],
+    he: [
+      'תצוגה נקייה (פעילה כברירת מחדל וניתנת להחלפה בכל עת בהגדרות): שורת כלים צפה ומפוצלת משאירה רק את הפקדים החיוניים, מעמעמת בעדינות את המסגרת בזמן הסיור, מסתירה את ציר הסרט במצב סיור חופשי והליכה, מקצרת חלוניות ריחוף לשם המבנה בלבד ומצמצמת את כרטיס הכותרת עד ללחיצה על פרטים.',
+      'מסך פתיחה נקי וביקור ראשון שקט: לאחר טעינת המקדש המראה המואר בולט מאחורי כפתור כניסה ראשי אחד ותפריט מתקפל לבחירת מצבים, והודעת ברוכים הבאים קצרה מחליפה את סדרת הכרטיסים האוטומטית (ההדרכה המלאה נשארת זמינה בהגדרות).',
+      'כתוביות קולנוע וקריינות קולית בסיפורים, בסיורים מודרכים ובמסלולי חוויה: תצוגת כתוביות שקופה משאירה את המקדש פתוח, רעשי הרקע נחלשים בעדינות בזמן הקריינות, תוויות דמויות נעלמות בהדרגה ובכרטיסי השיחה נוסף כפתור האזנה.',
+      'שיפורי ביצועים למשקפי מציאות מדומה עצמאיים: כיול מרחקי פירוט לתצוגה סטריאוסקופית, סינון קהל מדויק לתנועת הראש, הצללה ועשן קטורת מותאמים למציאות מדומה, קנה מידה אוטומטי עם בקרת מיקוד ולוח בקרה חד יותר.',
+    ],
+  },
+  {
+    version: '1.17.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Live Shittah Visual Compare Mode (3D Translucent Overlay & Exact Measurement Deltas)',
+      he: 'השוואת שיטות חיה בתלת־ממד (שכבה שקופה והבדלי מידות מדויקים)',
+    },
+    en: [
+      'Compare any two commentary presets side by side directly in 3D: open Shittos or Settings and click Compare Shittos to keep Opinion A as the solid stone and gold sanctuary while projecting Opinion B’s architectural differences as a translucent sapphire overlay with crisp edge outlines.',
+      'Instant Swap & Opacity Control: flip Opinion A and Opinion B with a single click to invert which commentary is solid and which is overlaid, and adjust overlay transparency smoothly from 0% to 85%.',
+      'Interactive Difference List across all 42 modelled disputes: inspect exact amos and tefachim differences (such as south vs. east altar ramp, Ezras Nashim, Soreg & Chel, Western Binyan, Devir ceiling height, incense altar dimensions, and amah standard) and click any row to spotlight its 3D overlay in gold and glide the camera straight to the dispute.',
+    ],
+    he: [
+      'השוואה ישירה של כל שתי שיטות פרשנים בתלת־ממד: פתחו את לשונית השיטות או ההגדרות ולחצו על השוואת שיטות כדי להציג שיטה אחת כבניין המוצק ואת ההבדלים האדריכליים של השיטה השנייה כשכבה שקופה כחולה עם קווי מתאר חדים.',
+      'החלפה מיידית ושליטה בשקיפות: החליפו בלחיצה אחת איזו שיטה מוצגת כבניין המוצק ואיזו כשכבה השקופה, וכווננו את עוצמת השקיפות בנוחות.',
+      'רשימת הבדלים אינטראקטיבית לכל 42 המחלוקות המודגמות: צפו בהפרשי האמות והטפחים המדויקים (כגון כבש בדרום מול מזרח, עזרת נשים, סורג וחיל, הבניין המערבי, גובה תקרת קודש הקדשים, מזבח הקטורת ושיעור האמה), ולחצו על כל שורה כדי להאיר אותה בזהב ולטוס ישר אל המקום.',
     ],
   },
   {

@@ -372,12 +372,16 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     titleEn: 'First Temple Rock-Cut Defensive Moat (Givati) · Archaeological Context',
     titleHe: 'החפיר החצוב מימי בית ראשון (חניון גבעתי) · רקע ארכיאולוגי',
     dimension: 'At least 9 m deep × 30 m wide · 70 m east–west documented',
-    focusAmos: view([12, 4, 765], [-48, -40, 715], 54),
-    summary: 'Reported in July 2024 by the Israel Antiquities Authority and Tel Aviv University (directed by Dr. Yiftah Shalev and Prof. Yuval Gadot), a monumental rock-cut defensive moat separates the southern City of David ridge from the royal Ophel and Temple Mount acropolis. Documented at least 9 m deep, 30 m wide, and 70 m east–west with steep vertical quarried limestone cliff faces, it offers archaeological terrain context alongside the Millo and Ophel described in Tanach and does not override primary Torah or Chazal sources.',
+    focusAmos: view([-75, -71, 808], [8, -119, 712], 50),
+    summary: 'Published by Yuval Gadot, Efrat Bocher, Liora Freud and Yiftah Shalev (Tel Aviv 50:2, 2023; IAA & TAU announcement July 2024), a monumental dry rock-cut defensive chasm (at least 9 m deep, ~30 m wide, and ≥70 m east–west linking Givati Parking Lot with Kathleen Kenyon’s 1960s cut) cuts across the ridge separating the southern City of David from the northern Ophel and Temple Mount acropolis. Originally shielding the vulnerable northern neck of the early city, it remained open throughout the Iron Age / First Temple period—separating the lower residential city from the royal and sacred acropolis—until it was deliberately backfilled in the Hasmonean (Late Hellenistic) period. No stone bridge has been excavated; the guarded cedar-timber trestle crossing and north gatehouse in the 3D scene are an interpretive Iron Age reconstruction. Archaeological finds supply terrain context alongside Tanach and Chazal without overriding primary Torah sources.',
     citations: [
-      cite('Israel Antiquities Authority and Tel Aviv University', '2024', 'Excavation at Givati Parking Lot directed by Dr. Yiftah Shalev and Prof. Yuval Gadot (July 2024) exposed the monumental quarried bedrock trench (at least 9 m deep, 30 m wide, and 70 m east–west) with steep vertical limestone cliff faces dividing the southern City of David ridge from the Ophel.'),
-      cite('Shmuel II', '5:9', 'Records Dovid HaMelech building from the Millo inward; the excavated trench supplies topographical context alongside the primary Tanach account.'),
-      cite('Melachim I', '9:15', 'Notes Shlomo HaMelech’s building of the Millo and the wall of Jerusalem; the moat illustrates terrain context rather than a halachic ruling.'),
+      cite('Israel Antiquities Authority and Tel Aviv University', '2023–2024', 'Gadot, Bocher, Freud & Shalev (Tel Aviv 50:2; July 2024 report) exposed the dry rock-cut moat (at least 9 m deep, ~30 m wide, and ≥70 m east–west joining Kathleen Kenyon’s 1960s cut) separating the southern City of David ridge from the northern Ophel/Temple Mount acropolis, kept open through the Iron Age and backfilled in the Hasmonean period; no stone bridge has been found (modeled timber crossing and gatehouse are an Iron Age reconstruction).'),
+      cite('Shmuel II', '5:9', 'Dovid HaMelech builds around from HaMillo inward — primary Tanach context for the northern seam of the City of David.'),
+      cite('Melachim I', '9:15; 11:27', 'Shlomo builds HaMillo and “sagar et peretz Ir David aviv” (“closed the breach of the City of David his father”).'),
+      bavli('Sanhedrin', '101b', 'Together with Rashi on Melachim I 11:27, Yerovam ben Nevat rebukes Shlomo for sealing the access breaches Dovid had left open for olei regel pilgrims, echoing the tension over restricted access between the lower city and the elevated royal and Temple acropolis.'),
+      cite('Melachim II', '12:21', 'Mentions “Beis Millo ha-yored Silla” — a stepped causeway or embankment descent at the Millo seam.'),
+      cite('Divrei HaYamim II', '32:5', 'Records Chizkiyahu fortifying HaMillo of the City of David ahead of Sancheriv’s siege.'),
+      cite('Josephus, Wars', '5.4.1 (§138–139)', 'Records a “broad valley” originally dividing the Temple hill from the adjacent Akra / Lower City hill until the Hasmoneans filled it in with earth to join the city to the Temple—matching the Hasmonean backfill uncovered in excavation.'),
     ],
   },
   {
@@ -2863,6 +2867,22 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       bavli('Yoma', '21b', 'Lists the Urim VeTumim among the five things absent in the Second Temple — the Choshen was still worn to complete the eight garments, though it no longer answered.'),
       vessels('10:10–12 & Bi’as HaMikdash 6:11', 'Codifies both the Sanhedrin’s priestly lineage court in Lishkas HaGazis and the halachic protocol of inquiring of the Urim VeTumim.'),
     ],
+  },
+  // Pass #119 Track 119C — Ramchal Mishkanei Elyon 334 × 329 Master Layout
+  {
+    id: 'ramchal_master_plan_334', era: 'bayis_shlishi', category: 'architecture',
+    titleEn: 'Ramchal Master Layout · 334 × 329 Envelope & 317 × 312 Court',
+    titleHe: 'מתאר־העל של הרמח״ל · מעטפת 334 × 329 וחצר 317 × 312',
+    dimension: '334 × 329 amos outer envelope · 317 × 312 amos court · 11-amah rear margin · 50-amah gatehouses · 60-amah Eilim',
+    summary: 'In Mishkanei Elyon, Rabbi Moshe Chaim Luzzatto (Ramchal) derives a compact, asymmetric master blueprint for the Third Beis HaMikdash that differs structurally from the standard 500 × 500 amos square of Mishnah Middos 2:1 and the classical commentators on Yechezkel 40–42. Measuring within the 500-reed (3,000-amah) Har HaBayis boundary (Yechezkel 42:15–20), Ramchal places the Soreg and Chel outside an outer court measuring 317 amos east–west by 312 amos north–south — yielding a 334 × 329 amos structural envelope once its perimeter wall thickness is included (Mishkanei Elyon 1:1–1:9). Along the eastern, northern, and southern walls stand fifty-amah-high gatehouses flanked by pairs of sixty-amah Eilim pillars carved with palms, with the raised Ritzpah gallery standing level with the gate porches and the three-storey Lishkos HaKodesh resting on wall-embedded Atikim pillars (Mishkanei Elyon 1:4–1:9, 2:2–2:5). Rather than placing a separate western Binyan Achorai behind the Sanctuary, Ramchal leaves an eleven-amah open margin directly behind the western wall of the House — echoing the eleven amos behind Beis HaKapores in Mishnah Middos 5:1.',
+    citations: [
+      cite('Ramchal, Mishkanei Elyon', '1:1–1:9', 'Sets forth the compact 317 × 312 amos outer court (334 × 329 amos with perimeter walls), external Soreg and Chel, raised Ritzpah gallery, 50-amah gates with 60-amah Eilim pillars, three-storey pillar-supported Lishkos HaKodesh, and the 11-amah rear margin behind the House.'),
+      cite('Ramchal, Mishkanei Elyon', '2:2–2:5', 'Details the symmetry of the inner and outer 50-amah gatehouses (outer porches inward, inner porches outward) and the continuous spatial geometry uniting the Azarah, Sanctuary, and flanking chambers.'),
+      vision('40:5–27', 'Records the measuring reed of six amos, the perimeter wall, the outer gatehouses, the sixty-amah Eilim, the thirty chambers on the Ritzpah, and the hundred-amah span between outer and inner gates.'),
+      vision('42:15–20', 'Measures the outer boundary of Har HaBayis as five hundred reeds on each of the four sides (3,000 × 3,000 amos in Ramchal’s reading), separating the sacred enclosure from the unconsecrated perimeter.'),
+      middos('2:1, 5:1', 'Provides the contrasting 500 × 500 amos Temple Mount square and the classic 11-amah measure behind Beis HaKapores that Ramchal harmonizes with Yechezkel’s rear boundary.'),
+    ],
+    focusAmos: view([220, 175, 220], [-20, 10, 0], 56),
   },
 ]
 

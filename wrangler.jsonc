@@ -5,7 +5,7 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/LICENSE", "/auth/*", "/translate", "/translate/", "/translate/*", "/translate.html"]
+    "run_worker_first": ["/", "/index.html", "/LICENSE", "/auth/*", "/translate", "/translate/*", "/translate.html"]
   },
   "vars": {
     "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",

@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 42);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 43);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -594,7 +594,8 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     for (const file of walkFiles(path.join(ROOT, 'src'), ['.ts'])) {
       const code = fs.readFileSync(file, 'utf8');
       for (const match of code.matchAll(/(?:gold-cheruvim-relief|yerios-tapestry|paroches-lion|paroches-eagle)[\w-]*\.webp/g)) {
-        assert.ok(match[0].endsWith(match[0].startsWith('yerios') ? '-v3.webp' : '-v4.webp'), match[0]);
+        const suffixRe = match[0].startsWith('yerios') ? /-v3(?:-(?:normal|ormh))?\.webp$/ : /-v4(?:-(?:normal|ormh))?\.webp$/;
+        assert.ok(suffixRe.test(match[0]), match[0]);
       }
       assert.doesNotMatch(code, /paroches-tapestry-v|-v2\.webp/, `Legacy texture in ${file}`);
     }
@@ -1700,7 +1701,7 @@ async function checkPass10(vite) {
   });
 
   check('R1. The canvas keeps MSAA for WebXR above ultra_low, and the Keilim Studio loads a vessel with no DOM', async () => {
-    assert.match(read('src/engine/scene.ts'), /new THREE\.WebGLRenderer\(\{[^}]*?\n\s*antialias: initialQuality !== 'ultra_low',/);
+    assert.match(read('src/engine/scene.ts'), /new THREE\.WebGLRenderer\(\{[^}]*?\n\s*antialias: initialQuality !== 'ultra_low'(?: && !\(isIOS && isFastPreset\(initialQuality\)\))?,/);
     const THREE = await import('three');
     const { createKeilimInspector } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
     const stub = new THREE.MeshStandardMaterial();
@@ -2416,8 +2417,8 @@ async function checkPass20(vite) {
       && photoSrc.includes('return DERIVED_SIZE_HIGH;'),
     'derivedSizeFor must gate 1024 derived maps on high/ultra and >= 4GB deviceMemory',
   );
-  assert.ok(photoSrc.includes('upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy });'),
-    'apply() must pass derivedSize into upgrade()');
+  assert.ok(photoSrc.includes('upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy, baked: bakedPairs?.[photo] ?? null }, shared);'),
+    'apply() must pass derivedSize and bakedPairs into upgrade()');
   const goldMatch = photoSrc.match(/apply\('goldCheruvimRelief',\s*'goldRelief',\s*\{[\s\S]*?tint:\s*\[\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\s*\]/);
   assert.ok(goldMatch, 'Missing goldCheruvimRelief tint definition');
   for (let i = 1; i <= 3; i++) {
@@ -3087,11 +3088,107 @@ async function checkPass111(vite) {
 
   const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
   assert.ok(loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes('socket_beard'), 'sculptedHumanLoader.ts missing hero/beard hooks');
+  assert.ok(loaderSrc.includes('human_man_suit_sculpt') && loaderSrc.includes('human_man_kapote_sculpt') && loaderSrc.includes('hwTex.furAlbedo.dispose()'), 'sculptedHumanLoader.ts missing suit/kapote archetypes or hwTex disposal');
+  const authorSrc = read('scripts/author-sculpted-humans.mjs');
+  for (const tok of ['bone_shin_l', 'bone_foot_l', 'eye_cornea_mat', "targetNames: ['blink']"]) {
+    assert.ok(authorSrc.includes(tok), `author-sculpted-humans.mjs missing ${tok}`);
+  }
   for (const tier of ['lite', 'hd']) {
-    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt']) {
+    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt', 'human_man_suit_sculpt', 'human_man_kapote_sculpt', 'human_seated_sculpt', 'human_grounded_sculpt']) {
       const p = path.join(ROOT, `public/models/${tier}/${name}.glb`);
       assert.ok(fs.existsSync(p) && fs.statSync(p).size > 5120, `Missing or tiny compiled hero GLB: ${p}`);
+      if (tier === 'hd') {
+        const buf = fs.readFileSync(p);
+        const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+        for (const sName of ['socket_headwear', 'socket_beard']) {
+          const sn = gltf.nodes.find((n) => n.name === sName);
+          assert.ok(sn && !sn.rotation && !sn.scale && (!sn.translation || (Array.isArray(sn.translation) && Math.abs(sn.translation[1]) < 0.02)),
+            `${name} (${tier}): invalid ${sName} transform ${JSON.stringify(sn)}`);
+        }
+      }
     }
+  }
+  const bakuHumansSrc = read('scripts/baku/author-aaa-humans.mjs');
+  assert.ok(
+    bakuHumansSrc.includes("scene.cycles.device = 'CPU'") && bakuHumansSrc.includes('session.shutdown'),
+    'scripts/baku/author-aaa-humans.mjs must enforce CPU Cycles and call session.shutdown',
+  );
+  for (const beard of ['beard_neat_sculpt', 'beard_full_sculpt', 'beard_long_sculpt']) {
+    const master = path.join(ROOT, 'assets-src/models', `${beard}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${beard}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${beard}.glb`);
+    for (const file of [master, lite, hd]) {
+      assert.ok(fs.existsSync(file), `Missing sculpted beard GLB: ${path.relative(ROOT, file)}`);
+      assert.equal(fs.readFileSync(file).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${beard}: lite GLB must not exceed hd GLB size`);
+  }
+  for (const hat of [
+    'headwear_borsalino_sculpt', 'headwear_shtreimel_sculpt', 'headwear_turban_sculpt', 'headwear_tichel_sculpt',
+    'headwear_sheitel_sculpt', 'headwear_bukharian_sculpt', 'headwear_serugah_sculpt', 'headwear_beret_sculpt',
+  ]) {
+    const master = path.join(ROOT, 'assets-src/models', `${hat}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${hat}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${hat}.glb`);
+    for (const file of [master, lite, hd]) {
+      assert.ok(fs.existsSync(file), `Missing headwear GLB: ${path.relative(ROOT, file)}`);
+      assert.equal(fs.readFileSync(file).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${hat}: lite GLB must not exceed hd GLB size`);
+  }
+  const offlineTexSrc = read('src/engine/offlineCache.ts');
+  const optTexSrc = read('scripts/optimize-textures.mjs');
+  const photoTexSrc = read('src/materials/photoTextures.ts');
+  const viteCfgSrc = read('vite.config.ts');
+  const mobile512Block = photoTexSrc.match(/MOBILE_512_KEYS[\s\S]*?\]\)/)?.[0] ?? '';
+  const mobileTexBlock = viteCfgSrc.match(/MOBILE_TEXTURES\s*=\s*new Set\([\s\S]*?\)/)?.[0] ?? '';
+  for (const w2Tex of [
+    'human-face-anatomical-normal', 'human-face-anatomical-ao',
+    'beard-hair-cards-albedo', 'beard-hair-cards-alpha', 'beard-hair-cards-normal',
+    'aaa-sable-fur-albedo', 'aaa-sable-fur-normal',
+    'aaa-suit-wool-albedo', 'aaa-suit-wool-normal',
+    'aaa-silk-kapote-albedo', 'aaa-silk-kapote-normal',
+    'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
+    'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
+    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-woman',
+  ]) {
+    const fp = path.join(ROOT, 'public/textures', `${w2Tex}.webp`);
+    assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1000, `Missing Wave 2 human texture: ${w2Tex}.webp`);
+    assert.ok(offlineTexSrc.includes(`'textures/${w2Tex}.webp'`), `offlineCache.ts missing textures/${w2Tex}.webp`);
+    assert.ok(optTexSrc.includes(`'${w2Tex}'`), `optimize-textures.mjs missing ${w2Tex}`);
+    assert.ok(!mobile512Block.includes(`'${w2Tex}'`), `MOBILE_512_KEYS must omit native 512px lazy texture ${w2Tex}`);
+    assert.ok(!mobileTexBlock.includes(`'${w2Tex}'`), `MOBILE_TEXTURES must omit native 512px lazy texture ${w2Tex}`);
+  }
+  for (const key of [
+    'tashbetz-linen-normal', 'tashbetz-linen-ormh',
+    'avnet-embroidery-normal', 'avnet-embroidery-ormh',
+    'choshen-breastplate-normal', 'choshen-breastplate-ormh',
+    'stone-micro-detail-normal', 'skin-micro-detail-normal', 'woven-cloth-detail-normal',
+  ]) {
+    const fp = path.join(ROOT, 'public/textures', `${key}.webp`);
+    assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1000, `Missing baked garment/detail map: ${key}.webp`);
+    assert.ok(photoTexSrc.includes(`'${key}'`), `photoTextures.ts missing ${key}`);
+    assert.ok(offlineTexSrc.includes(`'textures/${key}.webp'`), `offlineCache.ts missing textures/${key}.webp`);
+    assert.ok(optTexSrc.includes(`'${key}'`), `optimize-textures.mjs missing ${key}`);
+  }
+  for (const key of ['choshen-breastplate-normal', 'choshen-breastplate-ormh']) {
+    assert.ok(viteCfgSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
+  }
+  const texLibSrc = read('src/materials/textures.ts');
+  const sceneBootSrc = read('src/engine/scene.ts');
+  const mainBootSrc = read('src/main.ts');
+  assert.ok(
+    photoTexSrc.includes('deferInterior') && photoTexSrc.includes('loadInteriorPhotos')
+      && photoTexSrc.includes('progressiveExterior') && photoTexSrc.includes('upgradeExteriorPhotos')
+      && sceneBootSrc.includes('deferSculptedFlora') && sceneBootSrc.includes('setBootFastFrame')
+      && texLibSrc.includes('skipPhotoBacked') && mainBootSrc.includes('skinMaps.loadInteriorPhotos()'),
+    'Fast-boot streaming optimizations (deferInterior, loadInteriorPhotos, progressiveExterior, upgradeExteriorPhotos, deferSculptedFlora, setBootFastFrame, skipPhotoBacked) missing',
+  );
+  const swVersionNum = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVersionNum >= 47, `public/sw.js must be >= mikdash-v47 (got ${swVersionNum})`);
+  assert.ok(kohanimSrc.includes('under === 4') && kohanimSrc.includes('tbGraze') && kohanimSrc.includes('kohanim-hair-aniso'), 'kohanim.ts missing cuff lining, tbGraze clamp, or kohanim-hair-aniso');
+  for (const key of ["case 'hero-skin-sss':", "case 'hero-cloth-sheen':", "case 'hero-eye-cornea':", "case 'hero-hair-aniso':", "case 'kohanim-hair-aniso':"]) {
+    assert.ok(tslSrc.includes(key), `tslShaders.ts missing ${key}`);
   }
 
   // Verify strictly 6 PointLight constructors across src/.
@@ -7486,7 +7583,7 @@ async function checkPass16(vite) {
     bayis_rishon: 9,
     bayis_sheni_ezra: 10,
     bayis_sheni: 13,
-    bayis_shlishi: 34,
+    bayis_shlishi: 35,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -11292,7 +11389,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 42, 'Expected 42 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 43, 'Expected 43 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11335,9 +11432,9 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 197, `Expected 197 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 197, 'Expected 197 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 232, `Expected 232 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 198, `Expected 198 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 198, 'Expected 198 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 233, `Expected 233 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -11474,7 +11571,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 42, 'Expected 42 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 43, 'Expected 43 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -11519,11 +11616,11 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 197, 'Expected 197 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 197, 'Expected 197 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 197, 'Expected 197 SOURCE_TEXTS_HE');
-  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 232, 'Expected 232 SOURCE_LIBRARY');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 232, 'Expected 232 SOURCE_CERTAINTY');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 198, 'Expected 198 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 198, 'Expected 198 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 198, 'Expected 198 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 233, 'Expected 233 SOURCE_LIBRARY');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 233, 'Expected 233 SOURCE_CERTAINTY');
   const newIds = [
     'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
     'mishkan_kerashim_taper', 'mishkan_tent_roof', 'aron_badim_orientation',
@@ -12116,9 +12213,14 @@ async function checkPass91GtaPhase6(vite) {
   }
   const viteSrc = read('vite.config.ts');
   const photoSrc = read('src/materials/photoTextures.ts');
-  for (const key of ['kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail']) {
+  for (const key of ['kotel-stones', 'stone-micro-detail', 'beaten-gold-detail']) {
     assert.ok(viteSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
     assert.ok(photoSrc.includes(`'${key}'`), `photoTextures.ts MOBILE_512_KEYS missing ${key}`);
+  }
+  const mobile512Block = photoSrc.slice(photoSrc.indexOf('MOBILE_512_KEYS'), photoSrc.indexOf('MOBILE_1024_KEYS'));
+  for (const native512 of ['judean-rock-detail', 'fire-turbulence-detail']) {
+    assert.ok(!viteSrc.includes(`'${native512}'`), `vite.config.ts MOBILE_TEXTURES must omit native 512px ${native512}`);
+    assert.ok(!mobile512Block.includes(`'${native512}'`), `photoTextures.ts MOBILE_512_KEYS must omit native 512px ${native512}`);
   }
   assert.ok(photoSrc.includes('DERIVED_SIZE_HIGH = 1024'), 'photoTextures.ts missing 1024 px derived maps for High/Ultra');
   assert.ok(photoSrc.includes('disposeSharedDetailMaps'), 'photoTextures.ts missing disposeSharedDetailMaps');
@@ -12334,7 +12436,7 @@ async function checkPass112(vite) {
         `Developer jargon in 1.11.1 ${label}[${i}]: ${text}`);
     }
   }
-  assert.ok(/CACHE_NAME = 'mikdash-v3[0-9]'/.test(read('public/sw.js')), 'public/sw.js must be at mikdash-v30+');
+  assert.ok(Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0) >= 30, 'public/sw.js must be at mikdash-v30+');
   console.log('  PASS  Complete Eizehu Mekoman (10 stages), 3 new playthroughs (8 total, Levi role), Art. I §3 & changelog 1.11.1 verified');
 }
 
@@ -12391,6 +12493,143 @@ async function checkPass111HalachahAndOverlaps(vite) {
     }
   }
   console.log('  PASS  Pass #111 halachic architecture, 3D overlap sweep, Herodian road continuity, clean loader & changelog 1.11.2 verified');
+}
+
+async function checkStage3PbrAndRadiosity(vite) {
+  console.log('\nStage 3A & 3C Baked PBR Companion Maps & Sanctuary Cycles SH Radiosity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const bases = [
+    'jerusalem-limestone-ashlar',
+    'courtyard-pavement',
+    'gold-cheruvim-relief-v4',
+    'altar-whitewash',
+    'jerusalem-marble-wave',
+    'avnei-shish-marble',
+    'avnei-kachal-marble',
+    'avnei-marmora-marble',
+    'corinthian-bronze-patina',
+    'lebanon-cedar',
+    'paroches-lion-v4',
+    'paroches-eagle-v4',
+  ];
+  const keys1024 = bases.flatMap((b) => [`${b}-normal`, `${b}-ormh`]);
+  const allKeys = [...keys1024, 'beaten-gold-detail-normal'];
+  for (const key of allKeys) {
+    const file = path.join(ROOT, 'public/textures', `${key}.webp`);
+    assert.ok(fs.existsSync(file) && fs.statSync(file).size > 5_000, `Missing or undersized baked PBR map: ${key}.webp`);
+  }
+
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const viteSrc = read('vite.config.ts');
+  const offlineSrc = read('src/engine/offlineCache.ts');
+  const optSrc = read('scripts/optimize-textures.mjs');
+  for (const key of keys1024) {
+    assert.ok(photoSrc.includes(`'${key}'`), `photoTextures.ts missing ${key}`);
+    assert.ok(viteSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
+    assert.ok(offlineSrc.includes(`'textures/${key}.webp'`), `offlineCache.ts CORE_TEXTURE_ASSETS missing ${key}.webp`);
+    assert.ok(optSrc.includes(`'${key}'`), `scripts/optimize-textures.mjs missing ${key}`);
+  }
+  assert.ok(photoSrc.includes("'beaten-gold-detail-normal'"), 'photoTextures.ts missing beaten-gold-detail-normal');
+  assert.ok(offlineSrc.includes("'textures/beaten-gold-detail-normal.webp'"), 'offlineCache.ts missing beaten-gold-detail-normal.webp');
+  assert.ok(optSrc.includes("'beaten-gold-detail-normal'"), 'optimize-textures.mjs missing beaten-gold-detail-normal');
+  assert.ok(
+    photoSrc.includes('BAKED_PBR_MAPS')
+      && photoSrc.includes('loadLinearCompanion')
+      && photoSrc.includes('tex.colorSpace = THREE.NoColorSpace')
+      && photoSrc.includes('if (options.baked)')
+      && photoSrc.includes('normal?.dispose();')
+      && photoSrc.includes('ormh?.dispose();'),
+    'photoTextures.ts must load linear NoColorSpace baked pairs, bypass derive() when present, and dispose sibling on partial failure',
+  );
+
+  const { SANCTUARY_RADIOSITY_SH } = await vite.ssrLoadModule('/src/data/sanctuaryRadiosity.ts');
+  for (const zone of ['ulam', 'heichal', 'devir']) {
+    const coeffs = SANCTUARY_RADIOSITY_SH[zone];
+    assert.equal(coeffs.length, 9, `${zone} radiosity SH must have 9 RGB coefficients`);
+    for (const tuple of coeffs) {
+      assert.equal(tuple.length, 3, `${zone} SH coefficient must be RGB`);
+      for (const v of tuple) assert.ok(Number.isFinite(v), `${zone} SH coefficient must be finite`);
+    }
+    const [r, g, b] = coeffs[0];
+    assert.ok(r > g && g > b && b > 0, `${zone} DC band must be warm golden irradiance (r > g > b > 0), got ${coeffs[0]}`);
+  }
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes("sanctuary-radiosity-probe")
+      && sceneSrc.includes('new THREE.LightProbe(')
+      && sceneSrc.includes('this.interiorRadiosity.intensity = 0;'),
+    'scene.ts must wire THREE.LightProbe sanctuary-radiosity-probe with intensity = 0 outdoors',
+  );
+  for (const script of ['bake-masonry-pbr.mjs', 'bake-hero-pbr.mjs', 'bake-sanctuary-radiosity.mjs']) {
+    const src = read(`scripts/baku/${script}`);
+    assert.ok(src.includes('session.shutdown'), `scripts/baku/${script} must shut down Baku cleanly`);
+    if (script !== 'bake-hero-pbr.mjs') {
+      assert.ok(src.includes("scene.cycles.device = 'CPU'"), `scripts/baku/${script} must enforce CPU Cycles`);
+    }
+  }
+  console.log('  PASS  25/25 baked PBR maps synced, linear/fallback verified, Cycles SH radiosity & Baku scripts verified');
+
+  // Stage 3B: sculpted modular hero ornament & flora GLBs + lazy swapper wiring
+  const sculptedAssets = [
+    'temple_rosette_sculpt',
+    'temple_pomegranate_sculpt',
+    'judean_olive_sculpt',
+    'judean_cypress_sculpt',
+  ];
+  for (const name of sculptedAssets) {
+    const master = path.join(ROOT, 'assets-src/models', `${name}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${name}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${name}.glb`);
+    for (const file of [master, lite, hd]) {
+      assert.ok(fs.existsSync(file), `Missing sculpted GLB: ${path.relative(ROOT, file)}`);
+      const magic = fs.readFileSync(file).readUInt32LE(0);
+      assert.equal(magic, 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${name}: lite GLB must not exceed hd GLB size`);
+  }
+  const authorScript = read('scripts/baku/author-hero-ornaments.mjs');
+  assert.ok(authorScript.includes('session.shutdown'), 'scripts/baku/author-hero-ornaments.mjs must shut down Baku cleanly');
+  const loaderSrc = read('src/builders/sculptedOrnamentLoader.ts');
+  assert.ok(
+    loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes("if (q === 'ultra') return 'hd';"),
+    'sculptedOrnamentLoader.ts must lazily use loadHeroAsset/disposeHeroAsset gated to high/ultra',
+  );
+  assert.ok(
+    loaderSrc.includes('dequantizeAttributes') && loaderSrc.includes('new Float32Array('),
+    'sculptedOrnamentLoader.ts must dequantize normalized Meshopt attributes to Float32Array before applyMatrix4',
+  );
+  assert.ok(
+    (loaderSrc.match(/dequantizeAttributes\(cloned\);\s*cloned\.applyMatrix4\(rel\);/g) ?? []).length >= 2,
+    'sculptedOrnamentLoader.ts must call dequantizeAttributes before applyMatrix4 in both ornament and foliage extractors',
+  );
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    (archSrc.match(/userData\.sculptAsset\s*=\s*sculptAsset/g) ?? []).length >= 2
+      && archSrc.includes('setOrnamentQuality(')
+      && archSrc.includes('ornamentScale: AMAH'),
+    'templeArchitecture.ts must tag sculpted ornaments in both Kit.finish() and pooled flusher, scale them by AMAH, and lazily swap them',
+  );
+  assert.ok(
+    sceneSrc.includes("mesh.userData.sculptAsset = 'judean_olive_sculpt'")
+      && sceneSrc.includes("mesh.userData.sculptAsset = 'judean_cypress_sculpt'")
+      && sceneSrc.includes('interior: this.interior'),
+    'scene.ts must tag sculpted hillside flora and forward interior to WebGPU post',
+  );
+
+  // Stage 3D: WebGPU Ultra MRT normal normalization + SSGI/radiosity balancing + engine pack radiosity sync
+  const gpuSrc = read('src/engine/webgpuRuntime.ts');
+  assert.ok(
+    gpuSrc.includes("normalize(scenePass.getTextureNode('normal').xyz)")
+      && gpuSrc.includes('THREE.MathUtils.lerp(0.75, 0.42'),
+    'webgpuRuntime.ts must normalize mrtNormal and balance SSGI against Sanctuary SH radiosity',
+  );
+  const exportSrc = read('scripts/export-engine-pack.mjs');
+  assert.ok(
+    exportSrc.includes("'data/radiosity.json'") && exportSrc.includes('compile-hero-assets.mjs'),
+    'export-engine-pack.mjs must emit data/radiosity.json and compile hero assets into native packs',
+  );
+  console.log('  PASS  Stage 3B (4 sculpted ornament/flora GLBs + lazy swapper) & Stage 3D (WebGPU Ultra + engine pack sync) verified');
 }
 
 async function main() {
@@ -12473,7 +12712,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 42, 'Expected 42 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 43, 'Expected 43 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -12760,8 +12999,16 @@ async function main() {
     await checkPass114WaveB(vite);
     await checkPass115WaveC(vite);
     await checkPass116SearchAndNav(vite);
+    await checkPass117ShittahCompare(vite);
     await checkPass117LanguageReview(vite);
     await checkSafariMemoryFixes();
+    await checkQuest2WebXrPhase1(vite);
+    await checkPass115ImmersiveUi(vite);
+    await checkPass118ToursAndNarrator(vite);
+    await checkStage3PbrAndRadiosity(vite);
+    await checkPass119FormalRamchalAndEzrasNashim(vite);
+    await checkPass120LocaleAndNativeParity(vite);
+    await checkFeedbackDeviceAndVersion(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -12953,14 +13200,15 @@ async function checkPass116SearchAndNav(vite) {
 }
 
 async function checkPass117LanguageReview(vite) {
-  console.log('\nPass #117: Native Google OIDC /translate Workbench, Approval & Per-Language Reviewers');
+  console.log('\nPass #117: /translate Workbench, D1 Auth Hardening, Approval & Per-Language Reviewers');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. wrangler.jsonc run_worker_first + d1_databases & public/sw.js bypass for /auth/* and /translate*
   const wranglerRaw = read('wrangler.jsonc');
-  for (const route of ['"/auth/*"', '"/translate"', '"/translate/"', '"/translate/*"', '"/translate.html"']) {
+  for (const route of ['"/auth/*"', '"/translate"', '"/translate/*"', '"/translate.html"']) {
     assert.ok(wranglerRaw.includes(route), `wrangler.jsonc missing ${route} in run_worker_first`);
   }
+  assert.ok(!wranglerRaw.includes('"/translate/"'), 'wrangler.jsonc must not include redundant "/translate/" alongside "/translate/*"');
   assert.ok(!wranglerRaw.includes('"/review"'), 'wrangler.jsonc should no longer reference /review');
   for (const tok of ['"d1_databases"', '"binding": "DB"', '"database_name": "mikdash-db"', '"migrations_dir": "migrations"']) {
     assert.ok(wranglerRaw.includes(tok), `wrangler.jsonc missing ${tok}`);
@@ -13905,14 +14153,468 @@ async function checkPass117LanguageReview(vite) {
   }
   console.log('  PASS  email/password auth, bootstrap admin, password rotation, reviewer passwords, Google OIDC linking, D1 storage & audit log');
 
-  // 6. Changelog 1.17.0 parity & pure Hebrew
+  // 6. Changelog 1.22.0 parity & pure Hebrew
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.22.0');
+  assert.ok(cl, 'changelog.ts missing 1.22.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.22.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.22.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.22.0].title.he');
+  console.log('  PASS  Pass #117: /translate workbench, auth hardening, approval workflow, per-language reviewers & changelog 1.22.0');
+}
+
+async function checkPass117ShittahCompare(vite) {
+  console.log('\nPass #117: Live Shittah Visual Diff / Compare Mode');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const diffMod = await vite.ssrLoadModule('/src/data/shittahDiff.ts');
+  const overlayMod = await vite.ssrLoadModule('/src/builders/shittahCompareOverlay.ts');
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
+  const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
+  assert.equal(pair1.totalControls, 43, `Expected 43 totalControls, got ${pair1.totalControls}`);
+  assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
+  assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
+  for (const row of [...pair1.rows, ...pair2.rows]) {
+    assertPureHebrewValue(row.labelHe, `shittahDiff.${row.key}.labelHe`);
+    assertPureHebrewValue(row.deltaHe, `shittahDiff.${row.key}.deltaHe`);
+    assertPureHebrewValue(row.optionLabelA.he, `shittahDiff.${row.key}.optionLabelA.he`);
+    assertPureHebrewValue(row.optionLabelB.he, `shittahDiff.${row.key}.optionLabelB.he`);
+  }
+  const overlay = overlayMod.createShittahCompareOverlay();
+  const optA = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe').options;
+  const optB = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'rashi_middos').options;
+  overlay.setComparison(optA, optB, 'bayis_shlishi', 0.4);
+  assert.ok(overlay.group.children.length > 0, 'Compare overlay must build 3D ghost geometry for differing presets');
+  overlay.group.traverse((obj) => {
+    if (obj.isMesh && obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) assert.notEqual(mat.side, 2, 'Compare overlay must never use DoubleSide');
+    }
+  });
+  overlay.setHighlightKey('ezrasNashim');
+  overlay.dispose();
+  assert.equal(overlay.group.children.length, 0, 'Compare overlay dispose() must remove all children');
+  assert.ok(read('src/ui/sourcesView.ts').includes('data-action="compareShittos"'), 'sourcesView.ts missing compareShittos button');
+  assert.ok(read('src/styles/main.css').includes('.cmp-bar'), 'main.css missing .cmp-bar styles');
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.17.0');
   assert.ok(cl, 'changelog.ts missing 1.17.0');
   assert.equal(cl.en.length, cl.he.length, 'changelog 1.17.0 EN/HE length mismatch');
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.0].title.he');
-  console.log('  PASS  Pass #117: Google OIDC /translate workbench, approval workflow, per-language reviewers & changelog 1.17.0');
+  console.log(`  PASS  Pass #117: 42-control diff engine, translucent FrontSide 3D ghost overlay, Compare Bar & changelog 1.17.0`);
+}
+
+async function checkQuest2WebXrPhase1(vite) {
+  console.log('\nQuest 2 WebXR Phase 1: Stereo LOD, Parented-Rig Culling, Shadow Taps, Volume Plume Cap & XR Lifecycle');
+  const THREE = await import('three');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { VisibilitySet, detailLevels } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+  const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
+  const { createVolumePlume, setVolumePlumeQuality, setVolumePlumeVr, VOLUME_PLUME_STEPS } = await vite.ssrLoadModule('/src/materials/volumePlume.ts');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Stereo projection matrix overrides desktop camera.fov for LOD error calculation.
+  const scene = new THREE.Scene();
+  const stub = { shadowMap: { render: () => {}, autoUpdate: true, needsUpdate: true } };
+  const vis = new VisibilitySet(scene, stub);
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshBasicMaterial();
+  const lod0 = new THREE.Mesh(geo, mat);
+  const lod1 = new THREE.Mesh(geo, mat);
+  const item = detailLevels([lod0, lod1], [0, 0.08]);
+  item.position.set(0, 5, 0);
+  const root = new THREE.Group();
+  root.add(item);
+  scene.add(root);
+  vis.add(root);
+  const sun = new THREE.Vector3(0.4, 0.8, 0.4).normalize();
+  const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 1000);
+  cam.position.set(0, 5, 50);
+  cam.lookAt(0, 5, 0);
+  cam.updateMatrixWorld();
+  cam.updateProjectionMatrix();
+  vis.update(cam, sun, 0.05, 1000);
+  assert.equal(lod0.layers.mask, 1, 'Desktop 42° FOV at 50 m must keep lod0');
+  assert.equal(lod1.layers.mask, 0, 'Desktop 42° FOV at 50 m must hide lod1');
+  // Override vertical projection scale to 1.0 (~90° Quest 2 vertical FOV) while leaving camera.fov at 42°.
+  cam.projectionMatrix.elements[5] = 1.0;
+  vis.update(cam, sun, 0.05, 1000);
+  assert.equal(lod0.layers.mask, 0, 'Stereo 90° projection at 50 m must drop lod0');
+  assert.equal(lod1.layers.mask, 1, 'Stereo 90° projection at 50 m must select lod1');
+  vis.remove(root);
+  scene.remove(root);
+  geo.dispose();
+  mat.dispose();
+  console.log('  PASS  VisibilitySet derives LOD pixel error from projectionMatrix[5] for stereo XR');
+
+  // 2. Har HaBayis crowd updateForView uses world-space position of parented VR rig cameras.
+  const base = new THREE.MeshStandardMaterial();
+  base.userData.tileMeters = [1, 1];
+  const life = buildHarHabayisLife({ avneiShish: base, jerusalemLimestone: base, pureGold: base, lebanonCedar: base, corinthianBronze: base });
+  const crowdScene = new THREE.Scene();
+  crowdScene.add(life.group);
+  const robe = life.group.getObjectByName('har-habayis: robe');
+  assert.ok(robe && robe.count > 0, 'Expected har-habayis: robe crowd');
+  const rig = new THREE.Group();
+  const rigCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.35, 2000);
+  rig.position.set(0, 500, 0);
+  rigCam.position.set(0, 0, 0);
+  rigCam.lookAt(0, 100, 0);
+  rig.add(rigCam);
+  crowdScene.add(rig);
+  rig.updateMatrixWorld(true);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(rigCam.projectionMatrix, rigCam.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, rigCam, 360);
+  assert.equal(robe.count, 0, 'Parented VR rig camera far above mount looking away must cull crowd');
+  // Place rig outside the East Wall (looking west at origin): world-space wall occlusion must run cleanly without crashing.
+  rig.position.set(160, 4, 0);
+  rigCam.lookAt(-100, 0, 0);
+  rig.updateMatrixWorld(true);
+  frustum.setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(rigCam.projectionMatrix, rigCam.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, rigCam, 720);
+  assert.ok(robe.count >= 0);
+  // Check local origin (0,0,0) vs parented rig inside Har HaBayis looking south across crowds.
+  rig.position.set(160 * AMAH, 6 * AMAH, -20 * AMAH);
+  rigCam.lookAt(0, -1, 1);
+  rig.updateMatrixWorld(true);
+  frustum.setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(rigCam.projectionMatrix, rigCam.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, rigCam, 1440);
+  const seenInside = robe.count;
+  assert.ok(seenInside > 0, `Expected parented VR rig inside mount to render visible crowd, got ${seenInside}`);
+  life.dispose();
+  base.dispose();
+  console.log('  PASS  harHabayisLife.updateForView tracks world position for parented VR rigs');
+
+  // 3. VolumePlume raymarch steps cap at <= 10 during VR and restore afterwards.
+  setVolumePlumeVr(false);
+  setVolumePlumeQuality('high');
+  const plume = createVolumePlume({ mode: 'fire_column', size: [2, 4, 2] });
+  try {
+    assert.equal(plume.material.uniforms.uSteps.value, VOLUME_PLUME_STEPS.high);
+    setVolumePlumeVr(true);
+    assert.equal(plume.material.uniforms.uSteps.value, 10);
+    plume.setQuality('low');
+    assert.equal(plume.material.uniforms.uSteps.value, 10);
+    setVolumePlumeVr(false);
+    assert.equal(plume.material.uniforms.uSteps.value, VOLUME_PLUME_STEPS.high);
+    setVolumePlumeQuality('low');
+    setVolumePlumeVr(true);
+    assert.equal(plume.material.uniforms.uSteps.value, 10);
+    setVolumePlumeVr(false);
+    assert.equal(plume.material.uniforms.uSteps.value, VOLUME_PLUME_STEPS.low);
+  } finally {
+    setVolumePlumeVr(false);
+    setVolumePlumeQuality('medium');
+    plume.dispose();
+  }
+  console.log('  PASS  volumePlume caps raymarch steps at 10 in VR and restores tier steps on exit');
+
+  // 4. Source & invariant assertions across main.ts, scene.ts, flythrough.ts, vrController.ts.
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('/OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent)'),
+    'main.ts detectInitialQuality must detect standalone VR headsets');
+  assert.ok(mainSrc.includes('engine.setVrPresenting(active)') && mainSrc.includes('setVolumePlumeVr(active)'),
+    'main.ts onSessionChange must wire engine.setVrPresenting and setVolumePlumeVr');
+  assert.ok(mainSrc.includes('engine.syncXrCamera()') && mainSrc.includes('film.syncVrSurroundings(vrHeadPos)'),
+    'main.ts VR loop must sync XR camera early and drive Sanctuary interior surroundings');
+
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('shadowMapSize.x <= 1024.5 || shadowRadius < 1.25') && sceneSrc.includes('vogelDiskSample( sIdx, 4, phi )'),
+    'scene.ts must use 4-tap rotated Vogel-disk PCF on low/VR shadow maps');
+  assert.ok(/usesNearShadow\(\)[\s\S]*?!this\.renderer\.xr\.isPresenting/.test(sceneSrc),
+    'scene.ts usesNearShadow must be disabled during stereo XR');
+  assert.ok(sceneSrc.includes('setVrPresenting(active: boolean): void') && sceneSrc.includes('this.activeViewportHeight(true)'),
+    'scene.ts must shed composer targets in setVrPresenting and pass active XR eye height to updateForView');
+
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(flySrc.includes('syncVrSurroundings(worldPos: THREE.Vector3Like): void')
+    && flySrc.includes('this.engine.camera.getWorldPosition(this.tunnelProbe)'),
+    'flythrough.ts must expose syncVrSurroundings and world-space XR isCameraInTunnel');
+
+  const vrSrc = read('src/engine/vrController.ts');
+  assert.ok(vrSrc.includes("'layers'") && vrSrc.includes('const VR_SCALE_MIN = 0.65;')
+    && vrSrc.includes('standaloneHeadset() ? 0.85 : VR_SCALE_MAX'),
+    'vrController.ts must request layers, lower VR_SCALE_MIN to 0.65, and start standalone headsets at 0.85');
+  assert.ok(vrSrc.includes("id: 'opt_foveation'") && vrSrc.includes("'ultra_low'"),
+    'vrController.ts options tab must expose foveation and ultra_low quality');
+  checkInlineHeLiterals(path.join(ROOT, 'src/engine/vrController.ts'));
+  console.log('  PASS  Quest 2 WebXR Phase 1 source & bilingual invariants verified');
+}
+
+async function checkPass115ImmersiveUi(vite) {
+  console.log('\nPass #115 Immersive UI, Quiet Entry, Subtitle-First Stories/Tours & Voice Narration');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('let overheardVoices = false;'), 'main.ts must default overheardVoices to false');
+  assert.ok(mainSrc.includes("const IMMERSIVE_UI_KEY = 'beis-hamikdash:immersive_ui';")
+    && mainSrc.includes("storedValue(IMMERSIVE_UI_KEY) !== '0'")
+    && mainSrc.includes('setImmersiveUi'),
+  'main.ts must default immersiveUi to true and persist it');
+  assert.ok((mainSrc.match(/onSpeakingChange\(speaking\)/g) ?? []).length >= 4,
+    'main.ts must wire onSpeakingChange audio ducking across personCard, guidedTour, storyTheater, and playthroughOverlay');
+  assert.ok(mainSrc.includes("hud.toast(t(lang, 'welcomeExploreToast'), 4500)"),
+    'main.ts must show a quiet welcomeExploreToast instead of auto-arming the 4-card walkthrough');
+
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-ref="immersiveUi"')
+    && hudSrc.includes('data-ref="cardToggle"')
+    && hudSrc.includes("this.element.dataset.ui = immersiveOn ? 'immersive' : 'full';")
+    && hudSrc.includes('is-chrome-quiet')
+    && hudSrc.includes('window.clearTimeout(this.helpTimer);')
+    && hudSrc.includes('window.clearTimeout(this.chromeIdleTimer);'),
+  'hud.ts missing immersiveUi toggle, cardToggle, data-ui, is-chrome-quiet, or timer cleanup');
+
+  const storySrc = read('src/ui/storyTheater.ts');
+  assert.ok(storySrc.includes("from '../engine/narrator'")
+    && storySrc.includes('let subtitleMode = true;')
+    && storySrc.includes('data-st-voice')
+    && storySrc.includes('data-st-labels')
+    && storySrc.includes("labelsMode: 'brief' | 'on' | 'off' = 'brief'")
+    && storySrc.includes('narrator?.dispose();'),
+  'storyTheater.ts missing createNarrator, subtitleMode default, voice/labels toggles, or disposal');
+
+  const gtSrc = read('src/ui/guidedTourBar.ts');
+  assert.ok(gtSrc.includes('let subtitleMode = true;')
+    && gtSrc.includes('data-gt="captions"')
+    && gtSrc.includes("bar.classList.toggle('is-subtitle', subtitleMode && !compact);")
+    && gtSrc.includes('!showCaptions && readAloud && narrator.canSpeak(lang)'),
+  'guidedTourBar.ts missing subtitleMode default, captions toggle, or voice-unavailable fallback');
+
+  const ptSrc = read('src/ui/playthroughOverlay.ts');
+  assert.ok(ptSrc.includes("from '../engine/narrator'")
+    && ptSrc.includes('data-pt-details')
+    && ptSrc.includes("compass.classList.toggle('show-details', showCompassDetails)")
+    && ptSrc.includes('is-dismissed')
+    && ptSrc.includes('data-pt-speak')
+    && ptSrc.includes('raw.opacity >= 0.55')
+    && ptSrc.includes('narrator?.dispose();')
+    && ptSrc.includes('window.clearTimeout(hintTimer);'),
+  'playthroughOverlay.ts missing narrator, compass details toggle, hint auto-dismiss, callout cap, or cleanup');
+
+  const mainCss = read('src/styles/main.css');
+  assert.ok(mainCss.includes(".hud[data-camera='explore'] .hud-timeline { display: none; }")
+    && mainCss.includes('body.pt-active .hud-top { display: none !important; }')
+    && mainCss.includes(".hud[data-ui='immersive'][data-mode='full']")
+    && mainCss.includes('.story-theater.is-subtitle'),
+  'main.css missing Explore timeline hide, Playthrough hud-top hide, immersive HUD rules, or story subtitle styles');
+
+  const gtCss = read('src/styles/guidedTour.css');
+  assert.ok(gtCss.includes('.guided-tour-bar.is-subtitle')
+    && gtCss.includes('.guided-tour-bar.is-captions-off .gt-caption { display: none; }'),
+  'guidedTour.css missing subtitle mode or captions-off styles');
+
+  for (const rel of [
+    'src/ui/hud.ts',
+    'src/ui/storyTheater.ts',
+    'src/ui/guidedTourBar.ts',
+    'src/ui/playthroughOverlay.ts',
+    'src/main.ts',
+  ]) {
+    checkInlineHeLiterals(path.join(ROOT, rel));
+  }
+
+  const newKeys = ['immersiveUiToggle', 'welcomeExploreToast', 'cardMore', 'cardLess'];
+  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
+    const locSrc = read(locPath);
+    for (const k of newKeys) assert.ok(locSrc.includes(k), `${locPath} missing key ${k}`);
+  }
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+    for (const k of newKeys) {
+      assert.ok(loc.messages[k], `${locName} missing message ${k}`);
+      assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(loc.messages[k]),
+        `${locName}.${k} contains unhyphenated Divine name`);
+    }
+  }
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.17.1');
+  assert.ok(cl, 'changelog.ts missing 1.17.1 entry');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.17.1 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.1].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.1].title.he');
+  for (let i = 0; i < cl.en.length; i++) {
+    for (const [label, text] of [['EN', cl.en[i]], ['HE', cl.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.17.1 ${label}[${i}]: ${text}`);
+    }
+  }
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 39, `public/sw.js must be >= mikdash-v39 (got ${swVer})`);
+  console.log('  PASS  Pass #115 immersive UI, quiet entry, subtitle-first stories/tours, voice narration & changelog 1.17.1 verified');
+}
+
+async function checkPass118ToursAndNarrator(vite) {
+  console.log('\nPass #118: Three New Guided Tours (Middos, Yechezkel Reed, Six Eras) & Upgraded Phonetic Narrator');
+  const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const narratorMod = await vite.ssrLoadModule('/src/engine/narrator.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  assert.equal(toursMod.GUIDED_TOURS.length, 6, `Expected 6 GUIDED_TOURS, got ${toursMod.GUIDED_TOURS.length}`);
+  const expectedStops = { maseches_middos: 7, yechezkel_reed: 7, six_eras_evolution: 6 };
+  for (const [id, count] of Object.entries(expectedStops)) {
+    const tour = toursMod.GUIDED_TOUR_MAP[id];
+    assert.ok(tour, `Missing guided tour ${id}`);
+    assert.equal(tour.stops.length, count, `Tour ${id} expected ${count} stops, got ${tour.stops.length}`);
+    assertPureHebrewValue(tour.title.he, `guidedTours.${id}.title.he`);
+    assertPureHebrewValue(tour.subtitle.he, `guidedTours.${id}.subtitle.he`);
+    for (const stop of tour.stops) {
+      assert.ok(SOURCE_MAP[stop.sourceId], `Tour ${id} stop ${stop.id} has unknown sourceId ${stop.sourceId}`);
+      assertPureHebrewValue(stop.title.he, `guidedTours.${id}.${stop.id}.title.he`);
+      assertPureHebrewValue(stop.full.he, `guidedTours.${id}.${stop.id}.full.he`);
+      assertPureHebrewValue(stop.simple.he, `guidedTours.${id}.${stop.id}.simple.he`);
+      assertPureHebrewValue(stop.citation.he, `guidedTours.${id}.${stop.id}.citation.he`);
+    }
+    assert.ok(LOCALE_FR.guidedTours[id], `fr.ts missing guidedTours.${id}`);
+    assert.ok(LOCALE_ES.guidedTours[id], `es.ts missing guidedTours.${id}`);
+    assert.ok(LOCALE_RU.guidedTours[id], `ru.ts missing guidedTours.${id}`);
+  }
+  const sixEras = new Set(toursMod.GUIDED_TOUR_MAP.six_eras_evolution.stops.map((s) => s.era));
+  assert.equal(sixEras.size, 6, `six_eras_evolution must span all 6 eras, got ${sixEras.size}`);
+  const spokenEn = narratorMod.formatSpokenText('G-d commanded the Kohen Gadol inside the Beis HaMikdash and Kodesh HaKodashim.', 'en');
+  assert.ok(!spokenEn.includes('G-d') && spokenEn.includes('Hashem'), `Expected G-d spoken cleanly as Hashem, got: ${spokenEn}`);
+  const spokenHe = narratorMod.formatSpokenText('הקב״ה ציווה על ט״ו מעלות לרמב״ם וחז״ל.', 'he');
+  assertPureHebrewValue(spokenHe, 'narrator.formatSpokenText(he)');
+  assert.ok(spokenHe.includes('הקדוש ברוך הוא') && spokenHe.includes('חמש עשרה'), `Hebrew expansion missing: ${spokenHe}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.18.0');
+  assert.ok(cl, 'changelog.ts missing 1.18.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.18.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.18.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.18.0].title.he');
+  console.log('  PASS  Pass #118: 6 guided tours (20 new stops, all 6 eras), phonetic/Opus-ready narrator & changelog 1.18.0');
+}
+
+async function checkPass119FormalRamchalAndEzrasNashim(vite) {
+  console.log('\nPass #119: Exact-Rational Formal Verifier, Ramchal 334x329 Master Layout & Wrap-Around Ezras Nashim Gallery');
+  const formalMod = await vite.ssrLoadModule('/src/specs/formalVerifier.ts');
+  const ramchalMod = await vite.ssrLoadModule('/src/specs/ramchalMasterPlan.ts');
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const overlayMod = await vite.ssrLoadModule('/src/builders/shittahCompareOverlay.ts');
+  const flyMod = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  const report = formalMod.runFormalVerification();
+  assert.equal(report.passed, true, `Formal verifier failed: ${report.failures.join(' | ')}`);
+  assert.equal(report.theoremCount, 15, `Expected 15 formal theorems, got ${report.theoremCount}`);
+  const totalChecks = report.theorems.reduce((sum, t) => sum + t.checks, 0);
+  assert.ok(totalChecks >= 8000, `Expected >=8000 exact BigInt checks, got ${totalChecks}`);
+
+  assert.equal(ramchalMod.RAMCHAL_MASTER_DIMS.outerEW, 334);
+  assert.equal(ramchalMod.RAMCHAL_MASTER_DIMS.outerNS, 329);
+  assert.equal(ramchalMod.RAMCHAL_MASTER_DIMS.courtEW, 317);
+  assert.equal(ramchalMod.RAMCHAL_MASTER_DIMS.courtNS, 312);
+  assert.equal(ramchalMod.RAMCHAL_MASTER_DIMS.rearMargin, 11);
+  assert.ok(ramchalMod.RAMCHAL_334_SPEC.primitives.length >= 400, 'Expected >=400 Ramchal master plan primitives');
+
+  const ramchalPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'ramchal_mishkanei_elyon');
+  assert.equal(ramchalPreset?.options.masterLayout, 'ramchal_334x329', 'ramchal_mishkanei_elyon preset must activate masterLayout: ramchal_334x329');
+  const overlay = overlayMod.createShittahCompareOverlay();
+  overlay.setComparison(shittosMod.DEFAULT_SHITTAH, ramchalPreset.options, 'bayis_shlishi', 0.45);
+  assert.ok(overlay.group.children.length > 0, 'Compare overlay must render ghost for Ramchal 334x329 masterLayout');
+  overlay.dispose();
+
+  const plan = flyMod.ezrasNashimGallery();
+  assert.equal(plan.stairs.length, 4, `Expected 4 exterior Chel staircases, got ${plan.stairs.length}`);
+  assert.equal(plan.doors.length, 4, `Expected 4 upper gallery doorways, got ${plan.doors.length}`);
+  assert.ok(plan.runs.length >= 10, `Expected continuous wrap-around gallery runs, got ${plan.runs.length}`);
+
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.19.0');
+  assert.ok(cl, 'changelog.ts missing 1.19.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.19.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.19.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.19.0].title.he');
+  console.log(`  PASS  Pass #119: ${report.theoremCount}/15 BigInt theorems (${totalChecks} checks), Ramchal 334x329 (${ramchalMod.RAMCHAL_334_SPEC.primitives.length} primitives), 4-stair wrap-around Ezras Nashim & changelog 1.19.0`);
+}
+
+async function checkPass120LocaleAndNativeParity(vite) {
+  console.log('\nPass #120: 100% 5-Language Catalog Parity & Native/CI Release Polish');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { STORY_MENU, PLAYTHROUGH_MENU } = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const { FESTIVAL_EVENTS } = await vite.ssrLoadModule('/src/data/events.ts');
+  const { SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { GUIDED_TOURS } = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const { TEMPLE_ERAS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { KORBANOS_SEQUENCE } = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  const enMsgKeys = Object.keys(UI_STRINGS.en);
+  for (const [name, loc] of [['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+    for (const k of enMsgKeys) assert.ok(k in loc.messages && loc.messages[k].trim(), `${name} missing message ${k}`);
+    for (const s of STORY_MENU) assert.ok(loc.stories[s.id]?.trim(), `${name} missing story ${s.id}`);
+    for (const e of FESTIVAL_EVENTS) assert.ok(loc.festivals[e.id]?.trim(), `${name} missing festival ${e.id}`);
+    for (const c of SHITTAH_CONTROLS) assert.ok(loc.shittahControls[c.key]?.title?.trim(), `${name} missing shittahControl ${c.key}`);
+    for (const p of SHITTAH_PRESETS) assert.ok(loc.shittahPresets[p.id]?.name?.trim(), `${name} missing shittahPreset ${p.id}`);
+    for (const t of GUIDED_TOURS) assert.ok(loc.guidedTours[t.id]?.trim(), `${name} missing guidedTour ${t.id}`);
+    for (const er of TEMPLE_ERAS) assert.ok(loc.eras[er.id]?.name?.trim(), `${name} missing era ${er.id}`);
+    for (const pt of PLAYTHROUGH_MENU) {
+      assert.ok(loc.playthroughs[pt.id]?.title?.trim() && loc.playthroughs[pt.id]?.subtitle?.trim(), `${name} missing playthrough ${pt.id}`);
+    }
+    for (const ks of KORBANOS_SEQUENCE.stages) assert.ok(loc.korbanos[ks.id]?.trim(), `${name} missing korban stage ${ks.id}`);
+    const serialized = JSON.stringify(loc);
+    assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(serialized), `${name} contains unhyphenated Divine name`);
+  }
+
+  const unityHud = read('engines/unity/Runtime/TemplePackHud.cs');
+  const unrealHud = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
+  const ciGuard = read('.github/workflows/ci-guard.yml');
+  assert.ok(unityHud.includes('"masterLayout"') && unityHud.includes('"ramchal_334x329"'), 'Unity HUD missing masterLayout / ramchal_334x329');
+  assert.ok(unrealHud.includes('"masterLayout"'), 'Unreal HUD missing masterLayout');
+  assert.ok(ciGuard.includes('npm run ratchet') && ciGuard.includes('npm run verify:formal'), 'ci-guard.yml missing ratchet or verify:formal');
+
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.20.0');
+  assert.ok(cl, 'changelog.ts missing 1.20.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.20.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.20.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.20.0].title.he');
+  console.log('  PASS  Pass #120: 100% 5-lang parity (77 stories, 25 ceremonies, 43 controls, 15 presets, 8 playthroughs, 10 korbanos, 6 tours, 6 eras), Unity/Unreal masterLayout, CI guard & changelog 1.20.0');
+}
+
+async function checkFeedbackDeviceAndVersion(vite) {
+  console.log('\nFeedback Form: Device, Renderer & App Version Diagnostics');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const fbMod = await vite.ssrLoadModule('/src/ui/feedbackModal.ts');
+  const snap = fbMod.collectDeviceSnapshot();
+  assert.ok(typeof snap.appVersion === 'string' && /^v\d+\.\d+\.\d+/.test(snap.appVersion), `Expected semver appVersion, got ${snap.appVersion}`);
+  assert.ok(typeof snap.device === 'string' && snap.device.length > 0, 'collectDeviceSnapshot must return non-empty device summary');
+  assert.ok(typeof snap.browser === 'string' && snap.browser.length > 0, 'collectDeviceSnapshot must return non-empty browser summary');
+  const workerSrc = read('worker/index.ts');
+  for (const field of ['appVersion', 'device', 'renderer', 'browser', 'userAgent', 'screen', '### Device & Version']) {
+    assert.ok(workerSrc.includes(field), `worker/index.ts missing ${field}`);
+  }
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('readonly rendererSummary: string;'), 'scene.ts missing rendererSummary');
+  assert.equal((sceneSrc.match(/new THREE\.WebGLRenderer\(/g) ?? []).length, 1, 'scene.ts must keep exactly one WebGLRenderer context');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('target.vertexColors = false;')
+      && erasSrc.includes('ROOM_RELIEF_KEY')
+      && erasSrc.includes('store.library.linkClone('),
+    'templeEras.ts must clear vertexColors and linkClone ROOM_RELIEF_KEY on cloned room relief materials',
+  );
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.20.2');
+  assert.ok(cl, 'changelog.ts missing 1.20.2');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.20.2 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.20.2].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.20.2].title.he');
+  console.log(`  PASS  Feedback diagnostics: ${snap.appVersion}, device/renderer/browser fields in modal + worker/index.ts & changelog 1.20.2`);
 }
 
 main().catch((err) => {

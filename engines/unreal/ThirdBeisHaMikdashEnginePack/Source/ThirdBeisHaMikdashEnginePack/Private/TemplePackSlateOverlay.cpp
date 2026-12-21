@@ -41,7 +41,7 @@ bool ShittahAppliesToEra(const FString &Key, const FString &Era)
         return Era == "bayis_rishon" || Era == "bayis_sheni_ezra" || Era == "bayis_sheni" || Era == "bayis_shlishi";
     if (Key == "ulamRovadin")
         return Era == "bayis_sheni_ezra" || Era == "bayis_sheni";
-    if (Key == "gateEilim" || Key == "lishkosHakodesh")
+    if (Key == "gateEilim" || Key == "lishkosHakodesh" || Key == "masterLayout")
         return Era == "bayis_shlishi";
     return Era == "bayis_shlishi";
 }

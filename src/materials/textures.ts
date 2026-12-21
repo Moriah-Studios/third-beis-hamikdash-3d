@@ -1965,6 +1965,9 @@ const PAINTED_EARLY = [
   'avneiShish', 'avneiKachal', 'avneiMarmora', 'evenHaShtiyah', 'chutHaSikra',
   'pureGold', 'corinthianBronze', 'silverVessel', 'meilTecheiles', 'ephodFabric',
 ] as const satisfies readonly MaterialName[];
+const PAINTED_PROCEDURAL_ONLY = [
+  'evenHaShtiyah', 'chutHaSikra', 'pureGold', 'silverVessel', 'meilTecheiles', 'ephodFabric',
+] as const satisfies readonly MaterialName[];
 type EarlyMaterialName = (typeof PAINTED_EARLY)[number];
 
 const EARLY_PLACEHOLDER_RGB: Readonly<Record<EarlyMaterialName, RGB>> = {
@@ -1983,27 +1986,30 @@ const EARLY_PLACEHOLDER_RGB: Readonly<Record<EarlyMaterialName, RGB>> = {
 // A single worker shares one noise bank across the whole list. Transfer the
 // full-resolution buffers directly, without canvas conversion or readback.
 if (typeof document === 'undefined' && typeof self !== 'undefined') {
-  self.onmessage = ({ data }: MessageEvent<{ maxSize?: number } | null>) => {
+  self.onmessage = ({ data }: MessageEvent<{ maxSize?: number; skipPhotoBacked?: boolean } | null>) => {
     const maxSize = data?.maxSize;
-    const pixels = PAINTED_EARLY.map((name) => paintRecipe(name, maxSize));
+    const names = data?.skipPhotoBacked ? PAINTED_PROCEDURAL_ONLY : PAINTED_EARLY;
+    const pixels = names.map((name) => paintRecipe(name, maxSize));
     self.postMessage(pixels, { transfer: pixels.flat().map((a) => a.buffer) });
   };
 }
 
 /** Begin painting independently of WebGL. Without workers the deferred map
  * getters on the library continue to work as usual. */
-export function prepareMarbles(create: () => Worker, quality?: MaterialQuality) {
+export function prepareMarbles(create: () => Worker, quality?: MaterialQuality, options?: { skipPhotoBacked?: boolean }) {
   let worker: Worker;
   try { worker = create(); }
   catch { return () => Promise.resolve(); }
   const maxSize = textureCap(quality ?? activeQuality);
+  const skipPhotoBacked = Boolean(options?.skipPhotoBacked);
+  const names: readonly EarlyMaterialName[] = skipPhotoBacked ? PAINTED_PROCEDURAL_ONLY : PAINTED_EARLY;
   const pixels = new Promise<readonly MapPixels[] | null>((resolve) => {
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = worker.onmessageerror = () => resolve(null);
-    worker.postMessage(maxSize ? { maxSize } : null);
+    worker.postMessage({ ...(maxSize ? { maxSize } : {}), skipPhotoBacked });
   }).finally(() => worker.terminate());
   return (materials: MaterialLibrary, renderer: THREE.WebGLRenderer, attachQuality?: MaterialQuality) =>
-    attachPainted(materials, renderer, pixels, attachQuality ?? quality);
+    attachPainted(materials, renderer, pixels, attachQuality ?? quality, names);
 }
 
 /** Builders can clone the textures immediately. They share their Source,
@@ -2013,11 +2019,12 @@ async function attachPainted(
   renderer: THREE.WebGLRenderer,
   pixels: Promise<readonly MapPixels[] | null>,
   quality?: MaterialQuality,
+  names: readonly EarlyMaterialName[] = PAINTED_EARLY,
 ): Promise<void> {
   const forceRgba = isWebGpuRenderer(renderer);
   const { color: colorAniso, orm: ormAniso } = anisotropyFor(quality, getRendererMaxAnisotropy(renderer));
   const maxSize = textureCap(quality ?? activeQuality);
-  const targets = PAINTED_EARLY.map((name) => {
+  const targets = names.map((name) => {
     const material = materials[name];
     // Something has read this one already, so it has its maps.
     if (!Object.getOwnPropertyDescriptor(material, 'map')?.get) return null;
@@ -2029,7 +2036,7 @@ async function attachPainted(
   const painted = await pixels;
   targets.forEach((maps, i) => {
     if (!maps) return;
-    const name = PAINTED_EARLY[i]!;
+    const name = names[i]!;
     const recipe = RECIPES[name];
     const data = painted?.[i] ?? paintRecipe(name, maxSize);
     const texels = data[0].byteLength / 4;

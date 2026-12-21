@@ -848,11 +848,13 @@ function createSculptedHeadGeometry(
     o.y = p.y;
     o.z = p.z + (noseScale - 1) * 0.024 * noseMask;
     o.v = scan.v(h) - tuck * 0.06;
-    // Contact shade: inner eye corners, under the nose, under the jaw, below the turban.
+    // Contact shade: inner eye corners, upper lash-line, under the nose, under the jaw, below the turban.
     const a = Math.abs(p.x);
     let k = 1 - 0.3 * Math.exp(-(((a - 0.0155) / 0.006) ** 2) - ((h - 0.002) / 0.007) ** 2) * smoothstep(front, 0.4, 0.8);
+    k *= 1 - 0.18 * Math.exp(-(((a - EYE_X) / 0.0145) ** 2) - ((h - 0.0062) / 0.0028) ** 2) * smoothstep(front, 0.5, 0.85);
     k *= 1 - 0.28 * Math.exp(-((a / 0.012) ** 2) - ((h + 0.0495) / 0.003) ** 2) * smoothstep(front, 0.4, 0.8);
     k *= 1 - 0.45 * tuck;
+    k *= 1 - 0.16 * smoothstep(h, 0.022, 0.052) * smoothstep(front, 0.15, 0.6);
     k *= 1 - 0.18 * smoothstep(Math.abs(phi), 1.5, 2.1);
     // Behind the ears the photograph turns brown. Bring it to the tone of the face and neck.
     const behind = smoothstep(Math.abs(phi), 1.64, 1.95);
@@ -1688,7 +1690,9 @@ function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, for
     o.x = q.x * m; o.y = q.y; o.z = q.z;
     const uv = skinUV(a / Math.PI, (z + 0.1) * 5);
     o.u = uv[0]; o.v = uv[1];
-    // It grows dark inside the sleeve.
+    // Subtle palm hollow occlusion, dorsal knuckle warmth, and shadow inside the sleeve cuff.
+    k *= 1 - 0.08 * palm * Math.exp(-((x / 0.018) ** 2) - ((z - 0.048) / 0.024) ** 2);
+    rosy += 0.04 * palm * Math.exp(-(((Math.abs(x) - 0.022) / 0.016) ** 2) - ((z - 0.028) / 0.026) ** 2);
     k *= 1 - 0.5 * smoothstep(-z, 0.035, 0.085);
     o.r = k; o.g = k * (1 - rosy * 0.8); o.b = k * (1 - rosy);
   }, { closed: true });
@@ -1916,30 +1920,31 @@ const torsoBack = curve([
 const crest = (x: number): number => 2 * (0.5 + 0.5 * Math.cos(x)) ** 0.66 - 1;
 
 interface Drape { out: number; shade: number }
-/** Pleats that gather at the sash, then merge and deepen towards the hem. */
+/** Organic pleats gathered at the sash, softened against rigid fluting, merging gracefully toward the hem. */
 function pleats(theta: number, y: number, seed: number): Drape {
   const s = seed * 1.7;
   const t = clamp((1.06 - y) / 1.0, 0, 1);
-  const w = theta + 0.1 * Math.sin(2 * theta + s) + 0.055 * Math.sin(5 * theta + 2 * s) + 0.05 * Math.sin(3 * theta + y * 3.1 + s);
-  const wide = crest(10 * w + 0.8 * Math.sin(y * 2.3 + s));
-  const fine = crest(21 * w + s + 0.7 * Math.sin(y * 4.1));
-  const merge = smoothstep(t, 0.02, 0.55);
-  const fold = fine * (0.75 - 0.45 * merge) + wide * merge;
-  let out = fold * (0.003 + 0.0105 * t ** 0.85);
-  let shade = lerp(1, 0.52 + 0.48 * smoothstep(fold, -0.95, 0.35), 0.45 + 0.55 * smoothstep(t, 0, 0.35));
+  const w = theta + 0.12 * Math.sin(2 * theta + s) + 0.06 * Math.sin(5 * theta + 2 * s) + 0.055 * Math.sin(3 * theta + y * 2.9 + s);
+  const wide = crest(7 * w + 0.9 * Math.sin(y * 2.1 + s));
+  const fine = crest(15 * w + s + 0.75 * Math.sin(y * 3.8));
+  const merge = smoothstep(t, 0.04, 0.60);
+  const fold = fine * (0.68 - 0.42 * merge) + wide * merge;
+  const waistCinch = -0.0055 * bell(y, 1.11, 0.065);
+  let out = fold * (0.0028 + 0.0085 * t ** 0.85) + waistCinch;
+  let shade = lerp(1, 0.58 + 0.42 * smoothstep(fold, -0.95, 0.35), 0.42 + 0.58 * smoothstep(t, 0, 0.35));
   if (y > 1.06) {
-    // Cloth above the sash: gathers rising from the belt and long pulls from the shoulders.
-    const up = crest(17 * w + s);
-    const gather = bell(y, 1.17, 0.085);
-    const pull = Math.sin(7 * theta + y * 15 * Math.cos(theta) + s);
-    out = 0.0042 * up * gather + 0.0028 * pull * bell(y, 1.31, 0.085);
-    shade = 1 - 0.3 * gather * smoothstep(-up, -0.2, 0.9) - 0.1 * smoothstep(-pull, 0.2, 1) * bell(y, 1.31, 0.08);
+    // Cloth above the sash: gathers rising from the belt and natural tension pulls from the shoulders.
+    const up = crest(14 * w + s);
+    const gather = bell(y, 1.175, 0.085);
+    const pull = Math.sin(6 * theta + y * 14 * Math.cos(theta) + s);
+    out = 0.0040 * up * gather + 0.0026 * pull * bell(y, 1.31, 0.085) + waistCinch;
+    shade = 1 - 0.27 * gather * smoothstep(-up, -0.2, 0.9) - 0.09 * smoothstep(-pull, 0.2, 1) * bell(y, 1.31, 0.08);
   }
-  // The blouse spills a little over the sash.
-  out += 0.011 * bell(y, 1.222, 0.026) + 0.006 * bell(y, 1.02, 0.035);
-  shade *= 1 - 0.32 * bell(y, 1.055, 0.018) - 0.25 * bell(y, 1.197, 0.012);
+  // Richer overhang blousing spilling naturally over the Avnet sash.
+  out += 0.013 * bell(y, 1.224, 0.028) + 0.006 * bell(y, 1.02, 0.036);
+  shade *= 1 - 0.30 * bell(y, 1.055, 0.018) - 0.22 * bell(y, 1.198, 0.012);
   // Shade between the arm and the ribs.
-  shade *= 1 - 0.25 * smoothstep(Math.abs(Math.sin(theta)), 0.75, 1) * bell(y, 1.2, 0.17);
+  shade *= 1 - 0.24 * smoothstep(Math.abs(Math.sin(theta)), 0.75, 1) * bell(y, 1.2, 0.17);
   return { out, shade };
 }
 
@@ -2447,7 +2452,23 @@ function drapeSleeve(sculpt: Sculpt, hole: Armhole, o: SleeveOptions): void {
     for (const row of rows.slice(edge)) row.dyed = true;
     rows.splice(edge, 0, { f });
   }
-  for (let k = 1; k <= by(o.detail, 3, 2, 1, 0); k++) rows.push({ f: Math.max(0, 1 - (k - 1) * 0.05), under: k, dyed: !!o.cuff });
+  // Solid rounded folded cuff hem + deep shadowed inner sleeve lining (blocks back-wall bleed past the wrist).
+  const underCount = by(o.detail, 4, 3, 1, 0);
+  if (underCount === 1) rows.push({ f: 0.995, under: 1, dyed: !!o.cuff });
+  else if (underCount === 3) {
+    rows.push(
+      { f: 1.003, under: 1, dyed: !!o.cuff },
+      { f: 0.990, under: 2, dyed: !!o.cuff },
+      { f: 0.76, under: 4, dyed: !!o.cuff },
+    );
+  } else if (underCount === 4) {
+    rows.push(
+      { f: 1.003, under: 1, dyed: !!o.cuff },
+      { f: 0.992, under: 2, dyed: !!o.cuff },
+      { f: 0.94, under: 3, dyed: !!o.cuff },
+      { f: 0.72, under: 4, dyed: !!o.cuff },
+    );
+  }
   if (o.sewn && tier < 3) {
     // Behind the seam the cloth goes down under that of the trunk, gently at first, so no edge stands up.
     if (!tier) rows.splice(1, 0, { f: 0.011 });
@@ -2501,8 +2522,12 @@ function drapeSleeve(sculpt: Sculpt, hole: Armhole, o: SleeveOptions): void {
     const cuffWelt = tier < 2 && !under ? bell(t, 0.968, 0.016) * 0.0015 : 0;
     const cuffSeam = tier < 2 && !under ? bell(t, 0.934, 0.007) : 0;
     r += joined + free * depth * (0.0092 * bunch + 0.0052 * spiral + 0.0021 * fine + 0.0014 * gather) + cuffWelt;
-    const sag = 0.03 * below ** 1.4 * smoothstep(t, 0.15, 0.82) * o.wide * (1 + 0.16 * spiral) * free;
-    r -= under ? 0.0032 : [0, 0.0022, 0.012][tuck]!;
+    const sag = 0.03 * below ** 1.4 * smoothstep(t, 0.15, 0.82) * o.wide * (1 + 0.16 * spiral) * free * (under === 4 ? 0.15 : 1);
+    if (under === 1) r -= underCount === 1 ? 0.004 : 0.0022;
+    else if (under === 2) r -= 0.0048;
+    else if (under === 3) r -= 0.0075;
+    else if (under === 4) r = lerp(r, 0.015, 0.90);
+    else r -= [0, 0.0022, 0.012][tuck]!;
     const back = [0, 0.006, 0.01][tuck]!;
     v.x = middle.x + dir.x * r - tangent.x * back;
     v.y = middle.y + dir.y * r - tangent.y * back - sag;
@@ -2512,7 +2537,10 @@ function drapeSleeve(sculpt: Sculpt, hole: Armhole, o: SleeveOptions): void {
     let shade = (1 - 0.42 * free * smoothstep(-bunch, 0.02, 0.75)) * (1 - 0.24 * free * smoothstep(-spiral, 0, 1)) * (1 - 0.06 * smoothstep(-gather, 0, 1))
       * (1 - 0.18 * below) * (1 - 15 * filled);
     if (tier < 2) shade *= (1 - 0.16 * bell(t, 0.955, 0.006)) * (1 - 0.14 * cuffSeam) * (1 + 0.04 * bell(t, 0.972, 0.012));
-    if (under) shade *= under === 1 ? 0.85 : 0.45;
+    if (under === 1) shade *= 0.92;
+    else if (under === 2) shade *= 0.76;
+    else if (under === 3) shade *= 0.48;
+    else if (under === 4) shade *= 0.18;
     const c = dyed ? o.cuff! : WHITE;
     v.r = c[0] * shade; v.g = c[1] * shade * lerp(0.975, 1, shade); v.b = c[2] * shade * lerp(0.93, 1, shade);
   }, {
@@ -4689,10 +4717,11 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
               }
             }
           #endif
-          // Draped folds: a bump from derivatives of a procedural height, with no texture fetch. Fades out beyond about 7 m.
+          // Draped folds: a bump from derivatives of a procedural height, clamped at grazing cuff/collar rims.
           float tbFoldCrease = 0.0;
           {
-            float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, length( vViewPosition ) ) ) * vTbFoldK;
+            float tbGraze = smoothstep( 0.16, 0.44, abs( dot( normal, normalize( vViewPosition ) ) ) );
+            float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, length( vViewPosition ) ) ) * vTbFoldK * tbGraze;
             if ( tbFoldFade > 0.01 ) {
               float tbH = tbFoldHeight( vTbFoldP );
               vec3 tbDpx = dFdx( - vViewPosition );
@@ -4823,10 +4852,10 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   const eye = {} as Record<ScanName, THREE.Material>;
   for (const name of Object.keys(faces) as ScanName[]) {
     const map = faces[name];
-    const normalMap = maps.normalFromAlbedo(map, 1.4);
+    const normalMap = maps.faceAnatomicalNormal ?? maps.normalFromAlbedo(map, 1.4);
     const roughnessMap = createSkinRoughnessMap(SCANS[name]);
     skin[name] = skinTones[name].map(({ color, warm }, i) => applySkinSSS(physical({
-      name: `skin-${name}-${i}`, map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(color).multiply(neutral),
+      name: `skin-${name}-${i}`, map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.75, 0.75), color: new THREE.Color(color).multiply(neutral),
       roughness: 0.64, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc).lerp(new THREE.Color(0xff9a78), warm * 0.55),
     })));
     const gloss = physical({
@@ -4857,10 +4886,35 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     const strandNormal = createFibreNormal(fibres);
     const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: THREE.ColorRepresentation, color: THREE.ColorRepresentation = 0xffffff, shared?: THREE.Texture): HairSet => {
       const map = shared ?? createFibreColor(fibres, ground, palette);
-      const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => applyNightLift(physical({
-        name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.68, 0.68), side: THREE.DoubleSide,
-        roughness: 0.86, specularIntensity: 0.14, sheen: 0.08, sheenRoughness: 0.65, sheenColor: new THREE.Color(sheen), color, ...p,
-      }));
+      const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => {
+        const m = physical({
+          name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.68, 0.68), side: THREE.DoubleSide,
+          roughness: 0.86, specularIntensity: 0.14, sheen: 0.08, sheenRoughness: 0.65, sheenColor: new THREE.Color(sheen), color, ...p,
+        });
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+          shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
+            .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+              {
+                vec3 tbV = normalize(vViewPosition);
+                vec3 tbT = normalize(vec3(0.0, 1.0, 0.0) - normal * normal.y + vec3(1e-5));
+                vec3 tbH1 = normalize(tbV + normalize(vec3(0.35, 0.85, 0.40)));
+                float tbTdH = dot(tbT, tbH1);
+                float tbSpec1 = pow(sqrt(max(0.0, 1.0 - tbTdH * tbTdH)), 26.0) * 0.14;
+                vec3 tbH2 = normalize(tbV + normalize(vec3(0.35, 0.55, 0.55)));
+                float tbTdH2 = dot(tbT, tbH2);
+                float tbSpec2 = pow(sqrt(max(0.0, 1.0 - tbTdH2 * tbTdH2)), 10.0) * 0.08;
+                reflectedLight.directSpecular += max(diffuseColor.rgb, vec3(0.16)) * tbSpec2 + vec3(0.95, 0.86, 0.74) * tbSpec1;
+              }`)
+            .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+              totalEmissiveRadiance += diffuseColor.rgb * (uNightMoon * 0.85 + uNightWarm * 0.28);`);
+        };
+        m.customProgramCacheKey = () => 'kohanim-hair-aniso';
+        m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM };
+        return m;
+      };
       // One pass: the cards are already in order from the inside outwards.
       const soft = { transparent: true, depthWrite: false, forceSinglePass: true } as const;
       return {
@@ -4894,7 +4948,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     return sets;
   };
 
-  const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
+  const linenNormal = maps.tashbetzNormal ?? maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
   const linen = (name: string, color: number, noPointLights = false): THREE.Material => {
     const m = applyClothSheen(physical({
       name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
@@ -4922,6 +4976,9 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   ephod.name = 'ephod';
   ephod.vertexColors = true;
   ephod.color.setRGB(0.66, 0.62, 0.86);
+  // Subtle golden-thread metallic lift while preserving the 4-yarn woven base (Shemos 28:6–8).
+  ephod.metalness = 0.30;
+  ephod.roughness = 0.62;
   // The library's gold, shaded by the vertex colours in the recesses of a setting.
   const gold = materials.pureGold.clone();
   gold.name = 'figure-gold';
@@ -4967,7 +5024,14 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       roughness: 0.8, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x3d74c4),
     }), 0x447ec8, 0.30),
     ephod,
-    choshen: applyNightLift(standard({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 })),
+    choshen: applyNightLift(standard({
+      name: 'choshen',
+      map: maps.choshenBreastplate,
+      normalMap: maps.choshenNormal ?? maps.normalFromAlbedo(maps.choshenBreastplate, 1.6),
+      ...(maps.choshenOrmh ? { aoMap: maps.choshenOrmh, roughnessMap: maps.choshenOrmh, aoMapIntensity: 0.85 } : {}),
+      roughness: 0.36,
+      metalness: 0.42,
+    })),
     gem: cutStones(physical({ name: 'choshen-stones', roughness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.03, ior: 1.72 })),
     get tzitz(): THREE.Material {
       return (tzitzCache ??= createTzitzMaterial());
@@ -5564,8 +5628,7 @@ class FigureWorkshop {
     if (detail === FAR) {
       const geometry = this.make(key, () => join(pieces, restOf, (piece) => this.paint(piece, look)));
       result.push({ name: 'Figure', geometry, material: 'distant' });
-      // The finer tiers cast the original simplified silhouette. Share FAR's
-      // vertices, joint weights and morphs, filtering only the index buffer.
+      // Filter out fine ornaments so shadow proxies stay watertight without losing silhouette.
       const shadow = this.make('shadow|' + key, () => {
         const proxy = new THREE.BufferGeometry();
         for (const attr of ['position', 'skinIndex', 'skinWeight']) proxy.setAttribute(attr, geometry.getAttribute(attr));
@@ -5599,6 +5662,14 @@ class FigureWorkshop {
         const geometry = this.make(`${poseKey(station, variant, detail)}|${set}|${names}`, () => join(list, restOf));
         result.push({ name: list.length > 1 ? `${name} and more` : name, geometry, material, hem });
       }
+      // Build an articulated MID-detail shadow proxy so close-up hands, sleeves, vessels & turbans cast crisp self-shadows.
+      if (detail === MID) {
+        const midSolidPieces = pieces.filter((piece) => !CASTS_NOTHING.test(piece.name));
+        if (midSolidPieces.length) {
+          const midShadow = this.make('shadowMid|' + key, () => join(midSolidPieces, restOf));
+          result.push({ name: 'Shadow', geometry: midShadow, material: 'shadow' });
+        }
+      }
     }
     this.templates.set(key, result);
     return result;
@@ -5630,8 +5701,9 @@ class FigureWorkshop {
     };
     if (parts[0]!.material === 'distant') add(parts[0]!);
     else {
+      const hasOwnShadow = parts.some((p) => p.material === 'shadow');
       for (const part of parts) add(part);
-      add(shadow);
+      if (!hasOwnShadow) add(shadow);
     }
   }
 }
@@ -6885,6 +6957,7 @@ interface StationFigure {
   variant: number;
   look: Look;
   shadow: GarmentMesh;
+  shadowMid?: GarmentMesh;
   finest: number;
 }
 
@@ -6933,10 +7006,14 @@ function hydrate(workshop: FigureWorkshop, station: StationFigure, target: numbe
   for (let i = station.finest - 1; i >= target; i--) {
     const detail = LEVELS[i]![0];
     const level = workshop.level(workshop.job(role, variant, look, detail), look, motion.skeleton, parts);
+    const midShadow = detail === MID ? level.find((g) => g.material === 'shadow') : undefined;
+    if (midShadow) station.shadowMid = midShadow;
+    const renderParts = midShadow ? level.filter((g) => g.material !== 'shadow') : level;
     // In a synchronous jump skip the fallback copies that the next iteration would replace.
     const last = i === target ? 0 : i;
     for (let k = i; k >= last; k--) {
-      workshop.fill(lod.levels[k]!.object, level, shadow, look, motion.skeleton);
+      const activeShadow = k <= 1 && station.shadowMid ? station.shadowMid : shadow;
+      workshop.fill(lod.levels[k]!.object, renderParts, activeShadow, look, motion.skeleton);
     }
   }
   station.finest = target;

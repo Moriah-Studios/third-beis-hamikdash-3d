@@ -3669,7 +3669,8 @@ export function createTslSceneBridge(options: {
           const foldHang = float(0.55).add(sin(fp.y.mul(4.3).add(0.6)).mul(0.45));
           const foldH = foldCrease.mul(0.72).add(foldFine).mul(foldHang);
           const foldMask = float(1.0).sub(smoothstep(float(1.38), float(1.48), fp.y));
-          const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask);
+          const graze = smoothstep(float(0.16), float(0.44), abs(dot(geoN, normalize(positionViewDirection))));
+          const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask).mul(graze);
           const r1 = cross(dpy, geoN);
           const r2 = cross(geoN, dpx);
           const det = dot(dpx, r1);
@@ -3752,18 +3753,19 @@ export function createTslSceneBridge(options: {
           const baseN = materialNormal;
           mat.normalNode = Fn(() => {
             const camDist = length(positionWorld.sub(cameraPosition));
+            const geoN = normalize(normalViewGeometry);
+            const graze = smoothstep(float(0.16), float(0.44), abs(dot(geoN, normalize(positionViewDirection))));
             const fp = positionGeometry;
             const foldCrease = sin(fp.x.mul(58.0).add(sin(fp.y.mul(6.5).add(fp.z.mul(9.0))).mul(1.7)).add(fp.z.mul(31.0)));
             const foldFine = sin(fp.x.mul(131.0).sub(fp.z.mul(73.0)).add(fp.y.mul(11.0))).mul(0.28);
             const foldHang = float(0.55).add(sin(fp.y.mul(4.3).add(0.6)).mul(0.45));
             const foldH = foldCrease.mul(0.72).add(foldFine).mul(foldHang);
             const foldMask = select(isGarment, float(1.0).sub(smoothstep(float(1.38), float(1.48), fp.y)), float(0.0));
-            const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask);
+            const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask).mul(graze);
             const hairH = sin(hAng.mul(165.0).add(sin(fp.y.mul(28.0)).mul(1.4))).mul(0.70).add(sin(hAng.mul(340.0).sub(fp.y.mul(14.0))).mul(0.30));
-            const hairFade = select(isHair, float(1.0).sub(smoothstep(float(0.8), float(6.5), camDist)), float(0.0));
+            const hairFade = select(isHair, float(1.0).sub(smoothstep(float(0.8), float(6.5), camDist)), float(0.0)).mul(graze);
             const heightField = select(isHair, hairH, foldH);
             const strength = select(isHair, float(0.008).mul(hairFade), float(0.011).mul(foldFade));
-            const geoN = normalize(normalViewGeometry);
             const dpx = dFdx(positionView);
             const dpy = dFdy(positionView);
             const r1 = cross(dpy, geoN);
@@ -3773,7 +3775,15 @@ export function createTslSceneBridge(options: {
             const sgn = sign(det);
             const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
             const surfGrad = r1.mul(dFdx(heightField)).add(r2.mul(dFdy(heightField))).mul(sgn).div(safeDet);
-            return normalize(baseN.sub(surfGrad.mul(strength.mul(detOk))));
+            const microFade = float(1.0).sub(smoothstep(float(0.4), float(6.5), camDist)).mul(detailReadyNode).mul(graze).mul(detOk);
+            const cm = clothMicroTex.sample(fp.xy.mul(6.5).add(fp.zy.mul(2.5))).xyz.mul(2.0).sub(1.0);
+            const sm = skinMicroTex.sample(fp.xy.mul(9.0).add(fp.zy.mul(4.5))).xyz.mul(2.0).sub(1.0);
+            const microXY = select(isGarment, cm.xy.mul(0.14), select(isSkin, sm.xy.mul(0.12), vec2(0)));
+            const tRef = select(abs(geoN.y).lessThan(0.9), vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0));
+            const tBasis = normalize(cross(tRef, geoN));
+            const bBasis = cross(geoN, tBasis);
+            const microN = baseN.sub(surfGrad.mul(strength.mul(detOk))).add(tBasis.mul(microXY.x).add(bBasis.mul(microXY.y)).mul(microFade));
+            return normalize(microN);
           })();
         }
         break;
@@ -3867,7 +3877,8 @@ export function createTslSceneBridge(options: {
         break;
       }
       case 'kohanim-stones':
-      case 'kohanim-eye': {
+      case 'kohanim-eye':
+      case 'hero-eye-cornea': {
         // Scene environment maps bypass envMapIntensity in r187. Attenuate only
         // indirect specular, leaving the sun, lamp glints and diffuse light intact.
         if (key === 'kohanim-stones') {
@@ -3887,8 +3898,8 @@ export function createTslSceneBridge(options: {
               reflectedLight: Record<'directDiffuse' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
               radiance: Node<'vec3'>;
             };
-            if (key === 'kohanim-eye') {
-              reflectedLight.indirectSpecular.mulAssign(0.3);
+            if (key === 'kohanim-eye' || key === 'hero-eye-cornea') {
+              reflectedLight.indirectSpecular.mulAssign(key === 'hero-eye-cornea' ? 0.28 : 0.3);
               (model.clearcoatSpecularIndirect as Node<'vec3'> | null)?.mulAssign(0.22);
             } else {
               const entering = reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse);
@@ -3898,6 +3909,98 @@ export function createTslSceneBridge(options: {
           };
           return model;
         };
+        break;
+      }
+      case 'hero-skin-sss': {
+        attachSkinSSSModel(mat, key, 0.38, 0.24, 0.30);
+        if (src.normalMap && geo.hasAttribute('uv')) {
+          const baseN = materialNormal;
+          mat.normalNode = Fn(() => {
+            const camDist = length(positionWorld.sub(cameraPosition));
+            const fade = float(1.0).sub(smoothstep(float(0.4), float(4.5), camDist)).mul(detailReadyNode);
+            const geoN = normalize(normalViewGeometry);
+            const dpx = dFdx(positionView);
+            const dpy = dFdy(positionView);
+            const dux = dFdx(uv());
+            const duy = dFdy(uv());
+            const r1 = cross(dpy, geoN);
+            const r2 = cross(geoN, dpx);
+            const det = dot(dpx, r1);
+            const safeDet = max(abs(det), float(1e-6));
+            const sgn = sign(det);
+            const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
+            const tView = normalize(r1.mul(dux.x).add(r2.mul(duy.x)).mul(sgn).div(safeDet).add(vec3(1e-6, 0.0, 0.0)));
+            const bView = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
+            const sm = skinMicroTex.sample(uv().mul(6.0)).xyz.mul(2.0).sub(1.0);
+            const sAmt = float(0.24).mul(fade).mul(detOk);
+            return normalize(baseN.add(tView.mul(sm.x.mul(sAmt)).add(bView.mul(sm.y.mul(sAmt)))));
+          })();
+        }
+        break;
+      }
+      case 'hero-cloth-sheen': {
+        const tint = bindUniform(meta?.uSheenTint, new THREE.Color(0xede6da));
+        const strength = bindUniform(meta?.uSheenStrength, 0.28);
+        attachClothSheenModel(mat, key, tint, strength);
+        if (src.normalMap && geo.hasAttribute('uv')) {
+          const baseN = materialNormal;
+          mat.normalNode = Fn(() => {
+            const camDist = length(positionWorld.sub(cameraPosition));
+            const fade = float(1.0).sub(smoothstep(float(0.5), float(6.0), camDist)).mul(detailReadyNode);
+            const geoN = normalize(normalViewGeometry);
+            const dpx = dFdx(positionView);
+            const dpy = dFdy(positionView);
+            const dux = dFdx(uv());
+            const duy = dFdy(uv());
+            const r1 = cross(dpy, geoN);
+            const r2 = cross(geoN, dpx);
+            const det = dot(dpx, r1);
+            const safeDet = max(abs(det), float(1e-6));
+            const sgn = sign(det);
+            const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
+            const tView = normalize(r1.mul(dux.x).add(r2.mul(duy.x)).mul(sgn).div(safeDet).add(vec3(1e-6, 0.0, 0.0)));
+            const bView = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
+            const cm = clothMicroTex.sample(uv().mul(7.5)).xyz.mul(2.0).sub(1.0);
+            const cAmt = float(0.26).mul(fade).mul(detOk);
+            return normalize(baseN.add(tView.mul(cm.x.mul(cAmt)).add(bView.mul(cm.y.mul(cAmt)))));
+          })();
+        }
+        break;
+      }
+      case 'hero-hair-aniso':
+      case 'kohanim-hair-aniso': {
+        const isKohanim = key === 'kohanim-hair-aniso';
+        const baseKey = mat.customProgramCacheKey.bind(mat);
+        mat.customProgramCacheKey = () => key + '/' + baseKey();
+        const setup = mat.setupLightingModel.bind(mat);
+        mat.setupLightingModel = () => {
+          const model = setup();
+          const indirect = model.indirect.bind(model);
+          model.indirect = (builder) => {
+            indirect(builder);
+            const { reflectedLight } = builder.context as {
+              reflectedLight: Record<'directDiffuse' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
+            };
+            const vDir = normalize(positionViewDirection);
+            const n = normalize(normalView);
+            const tVec = normalize(vec3(0.0, 1.0, 0.0).sub(n.mul(n.y)).add(vec3(1e-5)));
+            const h1 = normalize(vDir.add(normalize(vec3(0.35, 0.85, 0.40))));
+            const tdh1 = dot(tVec, h1);
+            const spec1 = pow(sqrt(max(float(0.0), float(1.0).sub(tdh1.mul(tdh1)))), float(isKohanim ? 26.0 : 28.0)).mul(isKohanim ? 0.14 : 0.16);
+            const h2 = normalize(vDir.add(normalize(vec3(0.35, 0.55, 0.55))));
+            const tdh2 = dot(tVec, h2);
+            const spec2 = pow(sqrt(max(float(0.0), float(1.0).sub(tdh2.mul(tdh2)))), float(10.0)).mul(isKohanim ? 0.08 : 0.09);
+            reflectedLight.indirectSpecular.addAssign(
+              max(diffuseColor.rgb, vec3(isKohanim ? 0.16 : 0.18)).mul(spec2).add(vec3(0.95, 0.87, 0.76).mul(spec1)),
+            );
+          };
+          return model;
+        };
+        if (isKohanim) {
+          const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+          const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+          mat.emissiveNode = diffuseColor.rgb.mul(moon.mul(0.85).add(warm.mul(0.28)));
+        }
         break;
       }
       case 'machtah-coals': {

@@ -4045,14 +4045,14 @@ function coalesceStaticVessels(solids: THREE.Group): void {
         const idx = Math.min(level, versions.length - 1);
         const m = versions[idx]!;
         levelError = Math.max(levelError, errors[Math.min(level, errors.length - 1)]!);
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        const g = ensureIndexedGeometry(m.geometry.clone());
         for (const attr of Object.keys(g.attributes)) {
           if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color')) g.deleteAttribute(attr);
         }
         tmp.multiplyMatrices(invSolids, m.matrixWorld);
         g.applyMatrix4(tmp);
         geos.push(g);
-        faceOffset += g.getAttribute('position').count / 3;
+        faceOffset += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
         spans.push({ end: faceOffset, source });
         maxShadowWidth = Math.max(maxShadowWidth, (m.userData?.shadowWidth as number | undefined) ?? 0);
       }
@@ -4087,6 +4087,16 @@ function coalesceStaticVessels(solids: THREE.Group): void {
     }
     solids.add(mergedVersions.length > 1 ? detailLevels(mergedVersions, mergedErrors) : mergedVersions[0]!);
   }
+}
+
+/** Ensure a geometry has an index buffer so `mergeGeometries` keeps shared vertices indexed (~5x leaner RAM & VRAM). */
+function ensureIndexedGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (g.index) return g;
+  const count = g.getAttribute('position')?.count ?? 0;
+  const arr = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+  for (let i = 0; i < count; i++) arr[i] = i;
+  g.setIndex(new THREE.BufferAttribute(arr, 1));
+  return g;
 }
 
 const CHERUV_MERGE_SECTIONS: ReadonlySet<string> = new Set([
@@ -4165,7 +4175,7 @@ function coalesceHeroAndShelfSections(solids: THREE.Group): void {
       for (const { versions, errors } of entries) {
         const m = versions[Math.min(level, versions.length - 1)]!;
         levelError = Math.max(levelError, errors[Math.min(level, errors.length - 1)]!);
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        const g = ensureIndexedGeometry(m.geometry.clone());
         for (const attr of Object.keys(g.attributes)) {
           if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color')) g.deleteAttribute(attr);
         }
@@ -4241,9 +4251,9 @@ function coalesceHeroAndShelfSections(solids: THREE.Group): void {
         const idx = Math.min(level, lodGroup.children.length - 1);
         const inst = lodGroup.children[idx] as THREE.InstancedMesh;
         levelError = Math.max(levelError, errors[Math.min(level, errors.length - 1)]!);
-        const baseGeo = inst.geometry.index ? inst.geometry.toNonIndexed() : inst.geometry;
+        const baseGeo = inst.geometry;
         for (let i = 0; i < inst.count; i++) {
-          const g = baseGeo.clone();
+          const g = ensureIndexedGeometry(baseGeo.clone());
           for (const attr of Object.keys(g.attributes)) {
             if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') g.deleteAttribute(attr);
           }
@@ -4262,7 +4272,6 @@ function coalesceHeroAndShelfSections(solids: THREE.Group): void {
           g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
           geos.push(g);
         }
-        if (baseGeo !== inst.geometry) baseGeo.dispose();
       }
       const merged = mergeGeometries(geos, false);
       for (const g of geos) g.dispose();

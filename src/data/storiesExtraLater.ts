@@ -795,8 +795,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Mishnah Yoma 3:11, Bartenura · Yoma 38b', he: 'משנה יומא ג׳, י״א וברטנורא · יומא ל״ח ע״ב' },
         sourceId: 'tzitz',
         glide: [
-          { t: 0, pos: [120.5, 12.5, -17.5], target: [112, 8, -22.5], fov: 54 },
-          { t: 10, pos: [117, 10.2, -20.8], target: [112, 8.2, -22.8], fov: 46 },
+          { t: 0, pos: [117.5, 12.0, -16.0], target: [112, 8, -22.5], fov: 54 },
+          { t: 10, pos: [114.8, 10.0, -18.5], target: [112, 8.2, -22.8], fov: 46 },
         ],
       },
       {
@@ -1687,8 +1687,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'hakhel_bimah',
         glide: [
-          { t: 0, pos: [128, 22.0, 25], target: [95.5, 9.2, 0], fov: 54 },
-          { t: 10, pos: [118, 16.5, 22], target: [95.5, 9.5, 0], fov: 52 },
+          { t: 0, pos: [128, 22.5, 16.5], target: [95.5, 9.2, 0], fov: 54 },
+          { t: 10, pos: [116, 15.5, 13.5], target: [95.5, 9.5, 0], fov: 52 },
         ],
       },
       {

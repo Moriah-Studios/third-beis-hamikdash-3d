@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, KEVESH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, KEVESH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
 import type { SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
@@ -26,6 +26,8 @@ import { detailLevels, markShadowOnly } from '../engine/visibility';
 import type { AtmosphereState } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
+import { RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
+import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAronPoles, setBazichimPlacement, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
@@ -1536,6 +1538,15 @@ export function buildShittahVisuals(
   // Far from every lamp, so both use the materials without point lights.
   const showGateEilim = lazyArea('gate_eilim_60', 'ramchal_gate_eilim', buildGateEilim, true);
   const showLishkosRamchal = lazyArea('lishkos_ramchal', 'ramchal_lishkos_hakodesh', buildLishkosRamchal, true);
+  // In the compact court the conventional kitchen at x=-190…-150 would
+  // straddle the rear wall. Reuse its detailing in the free north-west bay.
+  const showCompactLishkos = lazyArea('lishkos_ramchal_compact', 'ramchal_lishkos_hakodesh', kit => {
+    const about = kit.about.bind(kit);
+    kit.about = (source, draw) => about(source, source === 'priestly_kitchens'
+      ? () => kit.within([...RAMCHAL_MASTER_DIMS.kitchenOffset], 0, draw) : draw);
+    try { buildLishkosRamchal(kit); }
+    finally { kit.about = about; }
+  }, true);
   const showOpenYard = lazyArea('open_yard', 'gizrah', openYard);
   const showDevir40 = lazyArea('devir_40', 'kodesh_hakodashim', upperDevir);
   // Not a part of the Ulam that starts hidden: the earlier Temples copy its doors whatever is hidden there, and would get both readings.
@@ -1783,7 +1794,87 @@ export function buildShittahVisuals(
   };
 
   const defaults = [refs.architecture, refs.vessels, refs.kohanim];
-  /** One entry for each dispute. It runs only when that answer changes. */
+  let master: ReturnType<typeof buildRamchalMasterLayout> | undefined;
+  let masterPaving: THREE.Mesh | undefined;
+  const restorePerimeter: (() => void)[] = [];
+  const restoreLayout = () => {
+    for (const undo of restorePerimeter.splice(0)) undo();
+    if (master) master.group.visible = false;
+    if (masterPaving) masterPaving.visible = false;
+  };
+  const replacePerimeter = (pillars: boolean) => {
+    if (!master) {
+      master = buildRamchalMasterLayout(materials);
+      // buildOuterCourt leaves three rectangular holes under the old gates.
+      // Restore just those floors, without duplicating the Har HaBayis deck.
+      const patches = OUTER_GATES.map(({ bounds: { x, z } }) =>
+        new THREE.BoxGeometry((x[1] - x[0]) * AMAH, .1 * AMAH, (z[1] - z[0]) * AMAH)
+          .translate((x[0] + x[1]) * AMAH / 2, -.05 * AMAH, (z[0] + z[1]) * AMAH / 2));
+      const floor = mergeGeometries(patches)!;
+      for (const patch of patches) patch.dispose();
+      const paving = tagSource(new THREE.Mesh(floor, materials.courtyardPavement), 'har_habayis');
+      paving.receiveShadow = true;
+      // A sibling owns this borrowed material separately from CompiledSpecGroup.
+      masterPaving = paving;
+      group.add(master.group, paving);
+    }
+    master.group.visible = true;
+    if (masterPaving) masterPaving.visible = true;
+    const hidden = new Set<THREE.Object3D>();
+    const hide = (object: THREE.Object3D) => {
+      if (hidden.has(object)) return;
+      hidden.add(object);
+      const was = object.visible;
+      object.visible = false;
+      restorePerimeter.push(() => { object.visible = was; });
+    };
+    for (const area of refs.architecture.children) {
+      if (/^outer-(east|north|south) gate$/.test(area.name) || area.name === 'Ezras HaChitzonah') hide(area);
+      if (area.name === 'Har HaBayis') {
+        for (const part of area.children) if (part.name === 'Har HaBayis: shadow') hide(part);
+      }
+      if (area.name !== 'Har HaBayis: outer-coalesced') continue;
+      // Kit batches the mount plinth, paving and perimeter together. Keep
+      // the original face numbers for Merged.raycast and every LOD.
+      area.traverse(mesh => {
+        if (!(mesh instanceof THREE.Mesh)) return;
+        const original: THREE.BufferGeometry = mesh.geometry;
+        const spans = (mesh as unknown as { spans?: { end: number; source: string }[] }).spans;
+        const pos = original.getAttribute('position');
+        const count = original.index?.count ?? pos.count;
+        const sources = spans ?? [{ end: count / 3, source: mesh.userData.sourceId }];
+        const keep = (source: string) => source === 'har_habayis' || (!pillars && source === 'lishkos_hakodesh');
+        if (sources.every(span => keep(span.source))) return;
+        if (!sources.some(span => keep(span.source) || span.source === 'outer_court_ritzpah')) {
+          // The visibility manager chooses a child of a detail group each frame.
+          const level = mesh.parent;
+          hide(level?.userData.detailErrors ? level : mesh);
+          return;
+        }
+        const indices = new Uint32Array(count);
+        let i = 0;
+        for (const { end, source } of sources) {
+          for (; i < end * 3; i += 3) {
+            const a = original.index?.getX(i) ?? i;
+            const b = original.index?.getX(i + 1) ?? i + 1;
+            const c = original.index?.getX(i + 2) ?? i + 2;
+            if (keep(source) || (source === 'outer_court_ritzpah' &&
+                Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) <= .001)) {
+              indices[i] = a;
+              indices[i + 1] = b;
+              indices[i + 2] = c;
+            }
+          }
+        }
+        const filtered = original.clone();
+        filtered.setIndex(new THREE.BufferAttribute(indices, 1));
+        mesh.geometry = filtered;
+        restorePerimeter.push(() => { mesh.geometry = original; filtered.dispose(); });
+      });
+    }
+  };
+
+  /** One entry for each dispute. Layout-dependent variants are synchronized together in apply. */
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
     menorahBranches: () => {},
     keveshDirection: (v) => {
@@ -1804,7 +1895,8 @@ export function buildShittahVisuals(
       show(defaults, 'inner_east_straight_steps', !on);
     },
     altarYesod: (v) => { showYesodAllRound(v === 'all_round'); },
-    ritzpah: (v) => { showRitzpahColumns(v === 'on_columns'); },
+    masterLayout: () => {},
+    ritzpah: () => {},
     lechemShape: (v) => setLechemShape(refs.vessels, v),
     cheruvimFacing: (v) => setCheruvimFacing(refs.vessels, v),
     paroches: (v) => {
@@ -1818,11 +1910,7 @@ export function buildShittahVisuals(
       toggleLowCeiling?.(!high);
       showDevir40(high);
     },
-    westernBuilding: (v) => {
-      const on = v === 'open_yard';
-      show(defaults, 'Gizrah and Binyan Achorai', !on);
-      showOpenYard(on);
-    },
+    westernBuilding: () => {},
     meilBells: (v) => {
       show([refs.kohanim], MEIL_HEMS.rambam_72, v === 'rambam_72');
       show([refs.kohanim], MEIL_HEMS.rashi_36, v === 'rashi_36');
@@ -1848,12 +1936,8 @@ export function buildShittahVisuals(
     lionFootprint: () => {},
     sheniChambersOrder: () => {},
     ulamRovadin: () => {},
-    gateEilim: (v) => { showGateEilim(v === 'sixty_amos'); },
-    lishkosHakodesh: (v) => {
-      const on = v === 'ramchal_pillars';
-      for (const name of LISHKOS_AREAS) show([refs.architecture], name, !on);
-      showLishkosRamchal(on);
-    },
+    gateEilim: () => {},
+    lishkosHakodesh: () => {},
     evenHashtiyah: (v) => {
       shiftEvenHashtiyah(v === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0);
     },
@@ -1929,7 +2013,28 @@ export function buildShittahVisuals(
       controller.onMoved?.();
     }
     // Harmonize Soreg & Chel with both Ezras Nashim (eastern expansion) and open_yard (rear closure).
-    const soregOn = options.outerCourt === 'soreg_chel';
+    const ramchal = options.masterLayout === 'ramchal_334x329';
+    const changed = options.masterLayout !== prev.masterLayout;
+    if (changed || (ramchal && options.lishkosHakodesh !== prev.lishkosHakodesh)) {
+      restoreLayout();
+      if (ramchal) replacePerimeter(options.lishkosHakodesh === 'ramchal_pillars');
+    }
+    if (changed || options.lishkosHakodesh !== prev.lishkosHakodesh) {
+      const pillars = options.lishkosHakodesh === 'ramchal_pillars';
+      if (options.lishkosHakodesh !== prev.lishkosHakodesh) {
+        for (const name of LISHKOS_AREAS) show([refs.architecture], name, !pillars);
+      }
+      showLishkosRamchal(pillars && !ramchal);
+      showCompactLishkos(pillars && ramchal);
+    }
+    if (changed || options.westernBuilding !== prev.westernBuilding) {
+      show(defaults, 'Gizrah and Binyan Achorai', !ramchal && options.westernBuilding === 'binyan');
+      showOpenYard(!ramchal && options.westernBuilding === 'open_yard');
+    }
+    if (changed || options.ritzpah !== prev.ritzpah) showRitzpahColumns(!ramchal && options.ritzpah === 'on_columns');
+    if (changed || options.gateEilim !== prev.gateEilim) showGateEilim(!ramchal && options.gateEilim === 'sixty_amos');
+    if (changed) controller.onMoved?.();
+    const soregOn = !ramchal && options.outerCourt === 'soreg_chel';
     showFence(soregOn && options.ezrasNashim === 'omitted');
     showExtendedFence(soregOn && options.ezrasNashim === 'included');
     showRear(soregOn && options.westernBuilding === 'open_yard');
@@ -2110,6 +2215,9 @@ export function buildShittahVisuals(
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      restoreLayout();
+      master?.group.removeFromParent();
+      master?.dispose();
       for (const m of aoMeshes) m.parent?.remove(m);
       aoMeshes.length = 0;
       const geos = new Set<THREE.BufferGeometry>([aoGeo]);

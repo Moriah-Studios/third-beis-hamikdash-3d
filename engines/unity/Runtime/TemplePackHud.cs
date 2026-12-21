@@ -1766,7 +1766,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             "lionFootprint" or "sheniChambersOrder" or "taimPlan" => era == "bayis_sheni",
             "evenHashtiyah" => era is "bayis_rishon" or "bayis_sheni_ezra" or "bayis_sheni" or "bayis_shlishi",
             "ulamRovadin" => era is "bayis_sheni_ezra" or "bayis_sheni",
-            "gateEilim" or "lishkosHakodesh" => era == "bayis_shlishi",
+            "gateEilim" or "lishkosHakodesh" or "masterLayout" => era == "bayis_shlishi",
             _ => era == "bayis_shlishi"
         };
 
@@ -2003,6 +2003,9 @@ namespace ThirdBeisHaMikdash.EnginePack
             "row_cells" => T("Row of chambers along the House", "טור חדרים לאורך הבית"),
             "rambam_nested" => T("Rambam · nested parallel spaces & Yetzi’im", "רמב״ם · תאים מקבילים ויציעים"),
             "thirdTempleCheruvim" => T("Standing Keruvim in the Kodesh HaKodashim", "הכרובים העומדים בקודש הקודשים"),
+            "masterLayout" => T("Third Temple master layout", "מתאר־העל של הבית השלישי"),
+            "yechezkel_500" => T("Yechezkel · 500 × 500 square", "יחזקאל · ריבוע 500 × 500"),
+            "ramchal_334x329" => T("Ramchal · 334 × 329 Mishkanei Elyon", "רמח״ל · משכני עליון 334 × 329"),
             _ => T(id, "אפשרות נוספת")
         };
 

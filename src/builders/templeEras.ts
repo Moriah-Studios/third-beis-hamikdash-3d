@@ -33,7 +33,8 @@ import {
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { AMAH_TRAKSIN, parochesEdgeAt } from '../cinematic/flythrough';
+import { AMAH_TRAKSIN, GALLERY, ezrasNashimGallery, parochesEdgeAt } from '../cinematic/flythrough';
+import type { GalleryPlan } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { indexGeometry, simplifyGeometry } from '../engine/visibility';
@@ -209,6 +210,8 @@ interface RoomMats { gold: THREE.Material; floor: THREE.Material; relief: THREE.
 /** Tile sizes in metres, where they differ from that of the library. The relief has registers of 6 amos, as in the Third model. */
 const ROOM_TILES = new WeakMap<THREE.Material, readonly [number, number]>();
 
+/** Material library key for the carved gold relief frieze/panels. */
+const ROOM_RELIEF_KEY: MaterialName = 'goldCheruvimRelief';
 /** Find them in the Third model, which makes them. Without it the plain ones serve. */
 function roomMats(m: Mats, roots: readonly THREE.Object3D[]): RoomMats {
   const found = new Set<THREE.MeshStandardMaterial>();
@@ -2970,6 +2973,7 @@ class Workshop {
     const even = (name: string, shade: number, roughness: number): THREE.MeshStandardMaterial => {
       const gold = this.ownMaterial(copyProgram(source.clone(), source));
       gold.name = name;
+      gold.vertexColors = false;
       // Keep normalMap null per MODELLING_LESSONS.md (avoids broad wave ripples on metallic gold floors).
       gold.normalMap = gold.aoMap = gold.metalnessMap = null;
       gold.map = map;
@@ -7553,22 +7557,35 @@ function buildRishon(store: Store): BuiltEra {
     const src = base as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${tag})`;
+    // Earlier-era relief panels & wall slabs carry no vertex-color attribute; clear `vertexColors` inherited from `inRelief`.
+    copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
-    if (opts?.maxMetalness !== undefined) copy.metalness = Math.min(copy.metalness, opts.maxMetalness);
-    if (opts?.maxRoughness !== undefined) copy.roughness = Math.min(copy.roughness, opts.maxRoughness);
-    if (opts?.minRoughness !== undefined) copy.roughness = Math.max(copy.roughness, opts.minRoughness);
-    if (opts?.flat) {
-      // Remove crumpled-foil hammered normalMap ripples on broad flat gold wall slabs while preserving warm satin gold sheen.
-      copy.normalMap = null;
-      if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
-      copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
-    } else if (opts?.normalScale !== undefined && copy.normalScale) {
-      copy.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
+    const applyFinish = (target: THREE.MeshStandardMaterial): void => {
+      target.vertexColors = false;
+      if (opts?.maxMetalness !== undefined) target.metalness = Math.min(target.metalness, opts.maxMetalness);
+      if (opts?.maxRoughness !== undefined) target.roughness = Math.min(target.roughness, opts.maxRoughness);
+      if (opts?.minRoughness !== undefined) target.roughness = Math.max(target.roughness, opts.minRoughness);
+      if (opts?.flat) {
+        // Remove crumpled-foil hammered normalMap ripples on broad flat gold wall slabs while preserving warm satin gold sheen.
+        target.normalMap = null;
+        if (target.normalScale) target.normalScale = new THREE.Vector2(0, 0);
+        target.defines = { ...target.defines, TB_NO_SHEET_WAVE: '' };
+      } else if (opts?.normalScale !== undefined && target.normalScale) {
+        target.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
+      }
+      if (opts?.aoMapIntensity !== undefined) target.aoMapIntensity = opts.aoMapIntensity;
+      target.emissive.setHex(0x000000);
+      target.emissiveIntensity = 0;
+    };
+    applyFinish(copy);
+    if (typeof store.library.linkClone === 'function') {
+      store.library.linkClone(base === room.relief ? ROOM_RELIEF_KEY : 'pureGold', copy, {
+        preserveNormalScale: true,
+        skipNormalMap: Boolean(opts?.flat),
+        onSync: (mat) => applyFinish(mat),
+      });
     }
-    if (opts?.aoMapIntensity !== undefined) copy.aoMapIntensity = opts.aoMapIntensity;
-    copy.emissive.setHex(0x000000);
-    copy.emissiveIntensity = 0;
     registerInteriorEnvMaterial(copy, tag.includes('devir') ? 'devir' : 'heichal');
     const tile = ROOM_TILES.get(base);
     if (tile) ROOM_TILES.set(copy, tile);
@@ -8420,14 +8437,25 @@ function buildEzra(store: Store): BuiltEra {
     const src = room.relief as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (ezra-frieze)`;
+    copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = 1.0;
-    copy.metalness = Math.min(Math.max(copy.metalness, 0.80), 0.90);
-    copy.roughness = Math.max(copy.roughness, 0.38);
-    if (copy.normalScale) copy.normalScale = new THREE.Vector2(0.65, 0.65);
-    copy.aoMapIntensity = 0.40;
-    copy.emissive.setHex(0x000000);
-    copy.emissiveIntensity = 0;
+    const applyEzraFinish = (target: THREE.MeshStandardMaterial): void => {
+      target.vertexColors = false;
+      target.metalness = Math.min(Math.max(target.metalness, 0.80), 0.90);
+      target.roughness = Math.max(target.roughness, 0.38);
+      if (target.normalScale) target.normalScale = new THREE.Vector2(0.65, 0.65);
+      target.aoMapIntensity = 0.40;
+      target.emissive.setHex(0x000000);
+      target.emissiveIntensity = 0;
+    };
+    applyEzraFinish(copy);
+    if (typeof store.library.linkClone === 'function') {
+      store.library.linkClone(ROOM_RELIEF_KEY, copy, {
+        preserveNormalScale: true,
+        onSync: (mat) => applyEzraFinish(mat),
+      });
+    }
     registerInteriorEnvMaterial(copy, 'heichal');
     const tile = ROOM_TILES.get(room.relief);
     if (tile) ROOM_TILES.set(copy, tile);
@@ -9429,53 +9457,61 @@ function sculptedLeaves(k: Kit, bronze: THREE.Material, relief: THREE.Material, 
   }
 }
 
-/** The women's gallery of the Tikun Gadol, round three sides of the court. Sukkah 51b, Middos 2:5. */
-function galleries(w: Workshop, x0: number, x1: number, half: number, floor: number): void {
+/**
+ * The women's gallery of the Tikun Gadol, round three sides of the court (Sukkah 51b, Middos 2:5), and the stone stairs outside the wall
+ * by which they went up to it. The plan is `ezrasNashimGallery` of the flythrough, so that the ground under the walker is the same.
+ * The four chambers in the corners stay open to the sky: the gallery passes 1.6 amos above their walls.
+ */
+function galleries(w: Workshop, plan: GalleryPlan, x0: number, x1: number, half: number, floor: number): void {
   const { kit: k, m } = w;
-  const deep = 7;
-  const y = floor + 12;
-  // The four unroofed corner chambers occupy forty amos at each end (Middos 2:5).
-  const corner = 40;
-  const span = x1 - x0 - 2 * corner;
-  const rail = half - corner;
-  const columns: THREE.Matrix4[] = [];
+  const { deep, lift, corner, gateHalf } = GALLERY;
+  const y = floor + lift;
+  const columns: THREE.Matrix4[] = plan.columns.map(([x, z]) => mx([x, floor, z]));
   const balusters: THREE.Matrix4[] = [];
   const joists: THREE.Matrix4[] = [];
-  const gateHalf = 5.5;
+  // The runs along the walls meet the gates at one end, and the one in the east, with the corner cell, is the old east run.
+  const span = x1 - x0 - 2 * corner;
+  const rail = half - corner;
   const nsSeg = span / 2 - gateHalf;
   const eastSeg = rail - gateHalf;
-  // Split the north, south, and east galleries cleanly around all three 10-amah gate doorways.
+  const [wall, east] = [plan.runs.find(({ id }) => id.startsWith('west-wall')), plan.runs.find(({ id }) => id.startsWith('east-wall-end'))];
+  if (!wall || !east || Math.abs(wall.length - nsSeg) > 1e-6 || Math.abs(east.length + deep - eastSeg) > 1e-6) throw new Error('The gallery plan does not meet the gates and the chambers');
+  // Split the north, south, and east galleries cleanly around all three 10-amah gate doorways, and round the corner chambers.
   const sides: Array<{ length: number; at: (u: number, d: number) => V3; yaw: number }> = [
-    { length: nsSeg, at: (u, d) => [x0 + corner + u, 0, -half + d], yaw: 0 },
-    { length: nsSeg, at: (u, d) => [x0 + corner + span / 2 + gateHalf + u, 0, -half + d], yaw: 0 },
-    { length: nsSeg, at: (u, d) => [x0 + corner + u, 0, half - d], yaw: 0 },
-    { length: nsSeg, at: (u, d) => [x0 + corner + span / 2 + gateHalf + u, 0, half - d], yaw: 0 },
-    { length: eastSeg, at: (u, d) => [x1 - d, 0, -rail + u], yaw: Math.PI / 2 },
-    { length: eastSeg, at: (u, d) => [x1 - d, 0, gateHalf + u], yaw: Math.PI / 2 },
+    ...plan.runs.map((run) => ({ length: run.length, yaw: run.yaw, at: (u: number, d: number): V3 => [run.at(u, d)[0], 0, run.at(u, d)[1]] })),
   ];
-  for (const { length, at, yaw } of sides) {
+  for (const [i, { length, at, yaw }] of sides.entries()) {
+    const { rail: edge, free, aisles, back } = plan.runs[i]!;
     const box = (mat: THREE.Material, u0: number, u1: number, d0: number, d1: number, lo: number, hi: number): void => {
       const [a, b] = [at(u0, d0), at(u1, d1)];
       k.slab(mat, Math.min(a[0], b[0]), Math.max(a[0], b[0]), y + lo, y + hi, Math.min(a[2], b[2]), Math.max(a[2], b[2]));
     };
-    box(m.cedar, 0, length, 0, deep + 0.3, 0.1, 0.45); // floor boards
-    box(m.cedar, 0, length, deep - 0.45, deep + 0.15, -0.75, -0.25); // beam on the columns
-    // Three rising steps, so that those behind see over those in front.
-    for (let i = 0; i < 3; i++) box(m.cedar, 0, length, 0, 4.2 - 1.3 * i, 0.45 + 0.6 * i, 1.05 + 0.6 * i);
-    box(m.cedar, 0, length, deep - 0.05, deep + 0.17, 1.95, 2.12); // handrail
-    box(m.cedar, 0, length, deep - 0.02, deep + 0.14, 0.45, 0.58);
-    // Return the rail at the two exposed gallery ends.
-    for (const u of [0.1, length - 0.1]) {
+    box(m.cedar, 0, length, 0, deep, 0.1, 0.45); // floor boards
+    box(m.cedar, edge[0], edge[1], deep, deep + 0.3, 0.1, 0.44); // the lip that carries the rail
+    box(m.cedar, edge[0], edge[1], deep - 0.45, deep + 0.15, -0.75, -0.25); // beam on the columns
+    // Three rising steps, so that those behind see over those in front. A door cuts through them.
+    let from = 0;
+    for (const [a, b] of [...aisles, [length, length] as const]) {
+      if (a > from) for (let i = 0; i < 3; i++) box(m.cedar, from, a, 0, 4.2 - 1.3 * i, 0.45 + 0.6 * i, 1.05 + 0.6 * i);
+      from = b;
+    }
+    box(m.cedar, edge[0], edge[1], deep - 0.05, deep + 0.17, 1.95, 2.12); // handrail
+    box(m.cedar, edge[0], edge[1], deep - 0.02, deep + 0.14, 0.45, 0.58);
+    // Return the rail at each exposed gallery end.
+    free.forEach((open, end) => {
+      if (!open) return;
+      const u = end ? length - 0.1 : 0.1;
       box(m.cedar, u - 0.08, u + 0.08, 0, deep, 1.95, 2.12);
       for (let d = 1.8; d < deep; d += 0.7) box(m.cedar, u - 0.06, u + 0.06, d - 0.06, d + 0.06, 0.45, 1.95);
+    });
+    for (let u = edge[0] + 0.35; u < edge[1]; u += 0.7) { const p = at(u, deep + 0.06); balusters.push(mx([p[0], y + 0.58, p[2]])); }
+    // Above the seats against the open top of a chamber, so that nobody falls in.
+    if (back) {
+      // Short posts on the coping of the chamber wall (1.25 below the boards) carry the edge of the floor.
+      for (let u = back[0] + 1; u < back[1]; u += 3.5) box(m.limestone, u - 0.25, u + 0.25, -0.55, 0.15, -1.25, -0.3);
+      box(m.cedar, back[0], back[1], -0.1, 0.12, 3.2, 3.37);
+      for (let u = back[0] + 0.35; u < back[1]; u += 0.7) { const p = at(u, 0.01); balusters.push(mx([p[0], y + 2.27, p[2]], [0, 0, 0], [1, 0.68, 1])); }
     }
-    const n = Math.round(length / 7);
-    for (let i = 0; i <= n; i++) {
-      const u = Math.min(length - 1, Math.max(1, (i * length) / n));
-      const p = at(u, deep - 0.15);
-      columns.push(mx([p[0], floor, p[2]]));
-    }
-    for (let u = 0.35; u < length; u += 0.7) { const p = at(u, deep + 0.06); balusters.push(mx([p[0], y + 0.58, p[2]])); }
     for (let u = 0.6; u < length; u += 2) { const p = at(u, deep / 2 + 0.2); joists.push(mx([p[0], y - 0.08, p[2]], [0, yaw, 0])); }
   }
   batch(w, m.limestone, dressed(w, columnGeometry(11.25, 0.5)), columns, 'gallery-columns', { far: [{ shape: dressed(w, plainColumn(11.25, 0.5)), from: 26 }, { shape: dressed(w, plainColumn(11.25, 0.5, 6)), from: 50 }] });
@@ -9485,6 +9521,46 @@ function galleries(w: Workshop, x0: number, x1: number, half: number, floor: num
   const joistGeo = block(0.36, 0.36, deep + 0.7);
   for (const mat4 of joists) k.add(m.cedar, joistGeo.clone().applyMatrix4(mat4));
   joistGeo.dispose();
+}
+
+/**
+ * The four stone stairs by which the women reached the gallery without crossing the court of the men (Sukkah 51b, Tiferes Yisrael Middos 2:5):
+ * 24 risers from the Chel up along the outer walls to a landing in front of each upper door. They stand on solid stone down to the Chel.
+ */
+function galleryStairs(w: Workshop, plan: GalleryPlan, half: number, floor: number): void {
+  const { kit: k, m } = w;
+  const { doorHalf, doorHigh, wall } = GALLERY;
+  const [sill, deck] = [floor + GALLERY.lift, plan.top];
+  for (const { landing, z: [z0, z1], treads, open, dir } of plan.stairs) {
+    // Stepped stone masses, 0.5 amah into the Chel steps so that nothing floats over them.
+    k.slab(m.limestone, landing[0], landing[1], 0.5, deck, z0, z1);
+    for (const { x, top } of treads) k.slab(m.limestone, x[0], x[1], 0.5, top, z0, z1);
+    // A parapet on the outer side that follows the treads, and one round the open end of the landing.
+    const [c0, c1] = z0 < 0 ? [z0 - 0.4, z0] : [z1, z1 + 0.4];
+    const parapet = (a: number, b: number, top: number, [lo, hi]: readonly [number, number] = [c0, c1]): void => {
+      k.slab(m.limestone, a, b, 0.5, top + 1, lo, hi);
+      k.slab(m.shish, a - 0.08, b + 0.08, top + 1, top + 1.15, lo - 0.08, hi + 0.08);
+    };
+    for (const { x, top } of treads) parapet(x[0], x[1], top);
+    parapet(landing[0], landing[1], deck);
+    parapet(Math.min(open, open - dir * 0.4), Math.max(open, open - dir * 0.4), deck, [Math.min(z0, c0), Math.max(z1, c1)]);
+  }
+  // A stone sill through the wall of 3 level with the boards, and posts and a lintel round each door on the outside.
+  for (const { x, side } of plan.doors) {
+    const [a, b] = side < 0 ? [-half - wall, -half] : [half, half + wall];
+    k.slab(m.limestone, x - doorHalf, x + doorHalf, sill, deck, a, b);
+    const [c, d] = side < 0 ? [a - 0.25, a] : [b, b + 0.25];
+    // The head is a low arch (rise 1.2): limestone fills the corners of the opening through the whole wall.
+    const face = new Face(k, [x, sill, side < 0 ? a : b], side < 0 ? NORTH : SOUTH);
+    const [r, rise] = [(doorHalf * doorHalf + 1.2 * 1.2) / 2.4, 1.2];
+    const arc = Array.from({ length: 9 }, (_, i): UV => {
+      const t = -Math.asin(doorHalf / r) * (1 - i / 8);
+      return [r * Math.sin(t), doorHigh - r + r * Math.cos(t)];
+    });
+    for (const e of signs) face.cut(m.limestone, polygon([[e * doorHalf, doorHigh], [e * doorHalf, doorHigh - rise], ...arc.map(([u, v]): UV => [e * -u, v])]), -wall, 0);
+    for (const e of signs) k.slab(m.shish, e < 0 ? x - doorHalf - 0.4 : x + doorHalf, e < 0 ? x - doorHalf : x + doorHalf + 0.4, deck, sill + doorHigh + 0.5, c, d);
+    k.slab(m.shish, x - doorHalf - 0.4, x + doorHalf + 0.4, sill + doorHigh, sill + doorHigh + 0.5, c, d);
+  }
 }
 
 /**
@@ -13899,7 +13975,7 @@ function einEitamAqueduct(w: Workshop, westWallX: number, azarahWestX: number, t
  * The outside of the walls round the Azarah and Ezras Nashim: flat piers under a cornice, and gates with frames of marble. The floor of the Azarah is
  * higher than the ground before its gates in the north and the south, so steps lead up on both sides of each. The sources do not describe these steps.
  */
-function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: number; x1: number; floor: number; top: number; gates: readonly (readonly [number, 1 | -1])[] }, nashim: { x0: number; x1: number; top: number }): void {
+function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: number; x1: number; floor: number; top: number; gates: readonly (readonly [number, 1 | -1])[] }, nashim: { x0: number; x1: number; top: number }, stairs: readonly (readonly [number, number])[] = []): void {
   const { kit: k, m } = w;
   const piers = new Map<number, THREE.Matrix4[]>([[azarah.top, []], [nashim.top, []]]);
   const pier = (x: number, z: number, yaw: number, top: number): void => { piers.get(top)!.push(mx([x, foot, z], [0, yaw, 0])); };
@@ -13913,7 +13989,8 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
     const taken: readonly UV[] = s > 0 ? [[2, 24]] : [[2, 24], [MOKED.x0 - 1, MOKED.x1 + 1]];
     const free = (x: number): boolean => taken.every(([a, b]) => x < a || x > b) && !azarah.gates.some(([g, side]) => side === s && Math.abs(x - g) < 8);
     for (let x = -160; x <= 20; x += 10) if (free(x)) pier(x, s * half, yaw, azarah.top);
-    for (let i = -6; i <= 6; i++) if (i) pier(middle + i * 10, s * half, yaw, nashim.top);
+    // No pier where a stair rises along the wall, or in front of a door of the gallery.
+    for (let i = -6; i <= 6; i++) if (i && !stairs.some(([a, b]) => middle + i * 10 + 1.5 > a && middle + i * 10 - 1.5 < b)) pier(middle + i * 10, s * half, yaw, nashim.top);
     const [c, d] = s > 0 ? [half - 0.1, half] : [-half, -half + 0.1];
     if (s > 0) cornice(azarah.x0, azarah.x1, c, d, azarah.top);
     else for (const [a, b] of [[azarah.x0, MOKED.x0], [MOKED.x1, azarah.x1]] as const) cornice(a, b, c, d, azarah.top);
@@ -14383,6 +14460,7 @@ function buildSheni(store: Store): BuiltEra {
   const wx0 = az.x0 - T;
   const wx1 = nz.x1 + T;
   const wz = HALF + T;
+  const gallery = ezrasNashimGallery(nz.x0, nz.x1, HALF, lv.nashim);
   w.about('sheni_soreg_chel', () => {
     for (let i = 0; i < 12; i++) {
       const d = 6 - 0.5 * i;
@@ -14404,8 +14482,11 @@ function buildSheni(store: Store): BuiltEra {
     pierced(k, m.pave, [nz.x0, nz.x1, -HALF, HALF], nashimSub, lv.nashim + 0.04, nashimLishkoHoles);
     const nashimGate = (c: number): Hole => ({ a: c - 5, b: c + 5, y0: lv.nashim, y1: lv.nashim + 20 });
     const gx = mid(nz.x0, nz.x1);
-    k.wall(m.limestone, 'x', nz.x0, wx1, -wz, -HALF, 0, nashimTop, [nashimGate(gx)]);
-    k.wall(m.limestone, 'x', nz.x0, wx1, HALF, wz, 0, nashimTop, [nashimGate(gx)]);
+    // High in the north and south walls, the doors from the stairs outside to the gallery (sill level with its floor, 6.4 high).
+    const galleryDoors = (side: -1 | 1): Hole[] => gallery.doors.filter((door) => door.side === side)
+      .map(({ x }): Hole => ({ a: x - GALLERY.doorHalf, b: x + GALLERY.doorHalf, y0: lv.nashim + GALLERY.lift, y1: lv.nashim + GALLERY.lift + GALLERY.doorHigh }));
+    k.wall(m.limestone, 'x', nz.x0, wx1, -wz, -HALF, 0, nashimTop, [nashimGate(gx), ...galleryDoors(-1)]);
+    k.wall(m.limestone, 'x', nz.x0, wx1, HALF, wz, 0, nashimTop, [nashimGate(gx), ...galleryDoors(1)]);
     k.wall(m.limestone, 'z', -HALF, HALF, nz.x1, wx1, 0, nashimTop, [nashimGate(0)]);
     for (const s of signs) k.slab(m.shish, nz.x0, wx1 + 0.3, nashimTop - 0.12, nashimTop + 0.8, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
     k.slab(m.shish, nz.x1 - 0.3, wx1 + 0.3, nashimTop - 0.12, nashimTop + 0.8, -HALF + 0.3, HALF - 0.3);
@@ -14427,7 +14508,8 @@ function buildSheni(store: Store): BuiltEra {
     batch(w, m.cedar, new THREE.CylinderGeometry(1, 1.06, 1, 9), logs, 'etzim-logs', { far: [{ shape: new THREE.CylinderGeometry(1, 1.06, 1, 5).toNonIndexed(), from: 34 }], shadow: null });
     // Each pile throws the shadow of one block.
     w.cast([block(4.4, 2.2, 3.8)], range(4).map((pile) => mx([nz.x1 - 31 + pile * 6.4, lv.nashim + 1.1, -HALF + 14.25])));
-    galleries(w, nz.x0, nz.x1, HALF, lv.nashim);
+    galleries(w, gallery, nz.x0, nz.x1, HALF, lv.nashim);
+    galleryStairs(w, gallery, HALF, lv.nashim);
     lishkos(w, nz.x0, nz.x1, HALF, lv.nashim);
   });
   for (const s of signs) w.person(`usher-${s}`, [nz.x1 - 3.4, lv.nashim + 0.04, s * 7.4], WEST);
@@ -14495,7 +14577,8 @@ function buildSheni(store: Store): BuiltEra {
     k.slab(m.shish, az.x0 - T - 0.3, az.x0 + 0.3, wallTop - 0.12, wallTop + 0.9, -HALF + 0.3, HALF - 0.3);
   });
   w.about('inner_gates', () => courtFronts(w, HALF + T, lv.nashim,
-    { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop, gates: [[-50, -1], [-20, -1], [-80, 1], [-50, 1], [-20, 1]] }, { x0: nz.x0, x1: wx1, top: nashimTop }));
+    { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop, gates: [[-50, -1], [-20, -1], [-80, 1], [-50, 1], [-20, 1]] }, { x0: nz.x0, x1: wx1, top: nashimTop },
+    gallery.stairs.map(({ landing, treads }): [number, number] => [Math.min(landing[0], ...treads.map(({ x }) => x[0])), Math.max(landing[1], ...treads.map(({ x }) => x[1]))])));
   // One step of an amah, and the three of the Duchan, each half an amah up and half an amah on. Middos 2:6, Beis HaBechirah 6:3.
   w.about('duchan', () => {
     duchanSteps(k, m.shish, 0, HALF);
@@ -14952,6 +15035,7 @@ function buildSheni(store: Store): BuiltEra {
     const src = room.gold as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${name})`;
+    copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
     copy.metalness = 0.90;
@@ -14961,6 +15045,15 @@ function buildSheni(store: Store): BuiltEra {
     copy.emissive.setHex(0x000000);
     copy.emissiveIntensity = 0;
     copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
+    if (typeof store.library.linkClone === 'function') {
+      store.library.linkClone('pureGold', copy, {
+        preserveRoughness: true,
+        preserveMetalness: true,
+        preserveNormalScale: true,
+        skipNormalMap: true,
+        onSync: (mat) => { mat.vertexColors = false; mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0; },
+      });
+    }
     registerInteriorEnvMaterial(copy, name.includes('devir') ? 'devir' : 'heichal');
     const tile = ROOM_TILES.get(room.gold);
     if (tile) ROOM_TILES.set(copy, tile);

@@ -1,17 +1,39 @@
 import sharp from 'sharp';
 import { defineConfig, type Plugin } from 'vite';
+import { CHANGELOG_ENTRIES } from './src/data/changelog';
+
+const APP_VERSION = CHANGELOG_ENTRIES[0]?.version ?? '0.1.0';
+const buildEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const APP_COMMIT = (buildEnv?.WORKERS_CI_COMMIT_SHA || buildEnv?.CF_PAGES_COMMIT_SHA || buildEnv?.GITHUB_SHA || '').slice(0, 7);
 
 /**
  * Photographs that phones get in a smaller copy, by the longest side in pixels. `materials/photoTextures.ts` asks for
  * these copies by name (`MOBILE_512_KEYS`, `MOBILE_1024_KEYS`). Keep the lists the same.
  */
-const MOBILE_TEXTURES: readonly { label: string; size: number; names: readonly string[] }[] = [
+const MOBILE_TEXTURES: readonly { label: string; size: number; linear?: boolean; names: readonly string[] }[] = [
   {
     label: 'opening surfaces', size: 512, names: [
       'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
       'tashbetz-linen', 'gold-cheruvim-relief-v4', 'paroches-lion-v4', 'paroches-eagle-v4',
-      'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+      'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail',
       'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
+    ],
+  },
+  {
+    label: 'baked PBR surface maps', size: 512, linear: true, names: [
+      'jerusalem-limestone-ashlar-normal', 'jerusalem-limestone-ashlar-ormh',
+      'courtyard-pavement-normal', 'courtyard-pavement-ormh',
+      'gold-cheruvim-relief-v4-normal', 'gold-cheruvim-relief-v4-ormh',
+      'altar-whitewash-normal', 'altar-whitewash-ormh',
+      'jerusalem-marble-wave-normal', 'jerusalem-marble-wave-ormh',
+      'avnei-shish-marble-normal', 'avnei-shish-marble-ormh',
+      'avnei-kachal-marble-normal', 'avnei-kachal-marble-ormh',
+      'avnei-marmora-marble-normal', 'avnei-marmora-marble-ormh',
+      'corinthian-bronze-patina-normal', 'corinthian-bronze-patina-ormh',
+      'lebanon-cedar-normal', 'lebanon-cedar-ormh',
+      'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
+      'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
+      'choshen-breastplate-normal', 'choshen-breastplate-ormh',
     ],
   },
   { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin', 'face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man'] },
@@ -28,12 +50,12 @@ function mobileTextures(): Plugin {
     async generateBundle() {
       const kB = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`;
       let total = 0;
-      for (const { label, size, names } of MOBILE_TEXTURES) {
+      for (const { label, size, linear, names } of MOBILE_TEXTURES) {
         const sizes = await Promise.all(names.map(async (name) => {
           const original = await this.fs.readFile(`${publicDir}/textures/${name}.webp`);
           const { data, info } = await sharp(original)
             .resize(size, size, { fit: 'inside', withoutEnlargement: true })
-            .webp({ quality: 82 })
+            .webp(linear ? { quality: 78, alphaQuality: 78, smartSubsample: false, effort: 6 } : { quality: 82 })
             .toBuffer({ resolveWithObject: true });
           if (Math.max(info.width, info.height) > size || data.byteLength >= original.byteLength) {
             this.error(`${name}-${size}.webp is not smaller than its original`);
@@ -311,6 +333,10 @@ function reviewDevRoute(): Plugin {
 // GitHub Pages sub-paths, a local static server and the dev server.
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_COMMIT__: JSON.stringify(APP_COMMIT),
+  },
   plugins: [mobileTextures(), deferSourcesIndex(), reviewDevRoute()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },

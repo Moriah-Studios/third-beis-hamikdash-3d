@@ -1,0 +1,346 @@
+/**
+ * What two study presets disagree about: one row for each control of `SHITTAH_CONTROLS` whose reading differs, with the
+ * difference in measures and a camera that shows the place of the dispute. Pure data, with no scene and no DOM.
+ */
+import type { Vec3 } from './dimensions';
+import type { TempleEraId } from './eras';
+import { SHITTAH_CONTROLS, SHITTAH_PRESETS, SHITTAH_ZONES, shittahChoice } from './shittos';
+import type { ShittahControl, ShittahOptions, ShittahPresetId, ShittahZone } from './shittos';
+
+export interface ShittahFocusCamera {
+  readonly pos: Vec3; // Temple amos
+  readonly target: Vec3; // Temple amos
+  readonly era?: TempleEraId;
+}
+
+export interface ShittahDiffRow {
+  readonly key: keyof ShittahOptions;
+  readonly zone: ShittahZone;
+  readonly labelEn: string;
+  readonly labelHe: string;
+  readonly valueA: string;
+  readonly valueB: string;
+  readonly optionLabelA: { readonly en: string; readonly he: string };
+  readonly optionLabelB: { readonly en: string; readonly he: string };
+  readonly deltaEn: string;
+  readonly deltaHe: string;
+  readonly has3dGhost: boolean;
+  readonly focusCamera?: ShittahFocusCamera;
+}
+
+export interface ShittahDiffSummary {
+  readonly presetA: ShittahPresetId;
+  readonly presetB: ShittahPresetId;
+  readonly rows: readonly ShittahDiffRow[];
+  readonly totalControls: number;
+}
+
+const EVERY_ERA: readonly TempleEraId[] = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+const THIRD_ONLY: readonly TempleEraId[] = ['bayis_shlishi'];
+
+/**
+ * The disputes that `builders/shittahCompareOverlay.ts` draws, and the eras in which it draws them. The builder has one
+ * entry for each key here, so a row cannot promise an overlay that does not exist.
+ */
+export const SHITTAH_GHOST_ERAS = {
+  keveshDirection: THIRD_ONLY,
+  ezrasNashim: THIRD_ONLY,
+  outerCourt: THIRD_ONLY,
+  westernBuilding: THIRD_ONLY,
+  harHaBayisScale: THIRD_ONLY,
+  devirCeiling: THIRD_ONLY,
+  ritzpah: THIRD_ONLY,
+  gateEilim: THIRD_ONLY,
+  outerAltarHeight: THIRD_ONLY,
+  incenseAltar: THIRD_ONLY,
+  evenHashtiyah: ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  heichalVesselDepth: THIRD_ONLY,
+  altarYesod: THIRD_ONLY,
+  rishonUlamHeight: ['bayis_rishon'],
+  mishkanRoof: ['mishkan', 'shiloh'],
+  amahStandard: EVERY_ERA,
+  masterLayout: THIRD_ONLY,
+} as const satisfies { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] };
+export type ShittahGhostKey = keyof typeof SHITTAH_GHOST_ERAS;
+
+/** A measure in words for one reading. `to` is what changes when this reading is the second of the two. */
+interface Fact {
+  readonly en: string;
+  readonly he: string;
+  readonly to?: { readonly en: string; readonly he: string };
+}
+
+/** Numbers joined by a sign keep their order inside Hebrew text. */
+const ltr = (text: string): string => `\u2066${text}\u2069`;
+
+const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOptions[K], Fact>> } = {
+  lechemShape: {
+    rambam_box: { en: 'Flat base, upright ends', he: 'תחתית שטוחה ושני ראשים זקופים' },
+    rashi_boat: { en: 'Base narrow below and wide above, raised ends', he: 'צרה מלמטה ורחבה מלמעלה, וראשיה גבוהים' },
+  },
+  menorahBranches: {
+    straight: { en: 'Six straight diagonal branches', he: 'שישה קנים ישרים באלכסון' },
+    curved: { en: 'six arched branches', he: 'שישה קנים מעוגלים בקשת', to: { en: 'same height of 18 tefachim', he: 'גובה שווה של 18 טפחים' } },
+  },
+  keveshDirection: {
+    south: { en: 'South Kevesh, 16 amos wide', he: 'כבש בדרום ברוחב 16 אמה', to: { en: 'same 32-amah length', he: 'אורך שווה של 32 אמה' } },
+    east: {
+      en: 'East Kevesh, 11.6 amos wide in the model', he: 'כבש במזרח ברוחב 11.6 אמה בדגם',
+      to: { en: 'same 32-amah length', he: 'אורך שווה של 32 אמה' },
+    },
+  },
+  incenseAltar: {
+    shmos_1x1x2: { en: '1 × 1 × 2 amos', he: `${ltr('1 × 1 × 2')} אמות`, to: { en: '1 amah less on each axis', he: 'אמה אחת פחות בכל מידה' } },
+    yechezkel_2x2x3: { en: '2 × 2 × 3 amos', he: `${ltr('2 × 2 × 3')} אמות`, to: { en: '1 amah more on each axis', he: 'אמה אחת יותר בכל מידה' } },
+  },
+  outerCourt: {
+    yechezkel_open: { en: 'Open court without a Soreg', he: 'חצר פתוחה בלא סורג' },
+    soreg_chel: { en: 'Soreg 10 tefachim high and Chel 10 amos wide', he: 'סורג בגובה 10 טפחים וחיל ברוחב 10 אמות' },
+  },
+  meilBells: {
+    rambam_72: { en: '72 bells, 36 on each side', he: '72 פעמונים, 36 מכל צד', to: { en: '36 more', he: '36 יותר' } },
+    rashi_36: { en: '36 bells, 18 on each side', he: '36 פעמונים, 18 מכל צד', to: { en: '36 fewer', he: '36 פחות' } },
+  },
+  harHaBayisScale: {
+    amos_500: { en: '500 × 500 amos', he: `${ltr('500 × 500')} אמה`, to: { en: 'one sixth of the length per side', he: 'שישית האורך בכל צלע' } },
+    kanim_500: { en: '3,000 × 3,000 amos', he: `${ltr('3,000 × 3,000')} אמה`, to: { en: '6 times the length per side', he: 'פי 6 באורך כל צלע' } },
+  },
+  altarYesod: {
+    partial: {
+      en: 'Yesod on the north and west, with 1 amah at the corners', he: 'יסוד בצפון ובמערב, ואמה אחת בקרנות',
+      to: { en: 'no ledge along the rest of the south and east', he: 'בלא יסוד בשאר הדרום והמזרח' },
+    },
+    all_round: {
+      en: 'Yesod of 1 amah on all four sides', he: 'יסוד של אמה אחת מכל ארבעת הצדדים',
+      to: { en: 'adds the south and east ledges', he: 'נוספים היסוד הדרומי והמזרחי' },
+    },
+  },
+  ritzpah: {
+    on_ground: { en: 'Pavement on the ground', he: 'ריצוף על הקרקע' },
+    on_columns: { en: 'Gallery on columns, with its deck 14 amos up in the model', he: 'גזוזטרה על עמודים, ורצפתה בגובה 14 אמה בדגם' },
+  },
+  cheruvimFacing: {
+    facing_each_other: { en: 'Faces toward each other (north–south)', he: 'פניהם איש אל אחיו (צפון ודרום)' },
+    facing_house: { en: 'Faces toward the House (east)', he: 'פניהם לבית (למזרח)' },
+  },
+  paroches: {
+    drawn: { en: 'Curtains drawn apart at a doorway 6 amos wide', he: 'פרוכות פתוחות לצדדים בפתח של 6 אמות' },
+    offset: { en: 'Two curtains, the outer open in the south and the inner in the north', he: 'שתי פרוכות, החיצונה פתוחה מן הדרום והפנימית מן הצפון' },
+  },
+  devirCeiling: {
+    amos_20: { en: 'Devir ceiling at 20 amos', he: 'תקרת הדביר בגובה 20 אמה', to: { en: '−20 amos', he: '20 אמה פחות' } },
+    amos_40: { en: 'Devir ceiling at 40 amos', he: 'תקרת הדביר בגובה 40 אמה', to: { en: '+20 amos', he: '20 אמה יותר' } },
+  },
+  westernBuilding: {
+    binyan: { en: 'Western Binyan of 70 × 90 amos', he: `בניין מערבי של ${ltr('70 × 90')} אמה` },
+    open_yard: { en: 'Open yard behind the House', he: 'חצר פתוחה מאחורי הבית' },
+  },
+  ezrasNashim: {
+    omitted: { en: 'No separate Ezras Nashim', he: 'בלא עזרת נשים נפרדת' },
+    included: {
+      en: 'Ezras Nashim of 86 × 135 amos, with 4 corner chambers and 15 steps',
+      he: `עזרת נשים של ${ltr('86 × 135')} אמה, ובה 4 לשכות ו־15 מעלות`,
+    },
+  },
+  amahStandard: {
+    rav_chaim_naeh: { en: '48.0 cm', he: '48.0 ס״מ', to: { en: '−16.7% scale', he: 'קנה מידה קטן ב־16.7 אחוז' } },
+    chazon_ish: { en: '57.6 cm', he: '57.6 ס״מ', to: { en: '+20% scale', he: 'קנה מידה גדול ב־20 אחוז' } },
+  },
+  vesselOrientation: {
+    rambam_mixed: { en: 'Menorah north–south, Shulchan east–west', he: 'מנורה בין צפון לדרום, שולחן בין מזרח למערב' },
+    east_west: { en: 'Menorah and Shulchan both east–west', he: 'המנורה והשולחן בין מזרח למערב' },
+    north_south: { en: 'Menorah and Shulchan both north–south', he: 'המנורה והשולחן בין צפון לדרום' },
+  },
+  seferTorahPosition: {
+    inside_rmeir: { en: 'Sefer Torah inside the Aron (amah of 6 tefachim)', he: 'ספר התורה בתוך הארון (אמה בת 6 טפחים)' },
+    outside_ryehudah: { en: 'Sefer Torah on an outer ledge (amah of 5 tefachim)', he: 'ספר התורה על דף מבחוץ (אמה בת 5 טפחים)' },
+  },
+  thirdTempleCheruvim: {
+    included: { en: 'Two standing Keruvim, 10 amos high', he: 'שני כרובים עומדים בגובה 10 אמות' },
+    omitted: { en: 'No standing Keruvim, only those on the walls and the Kapores', he: 'בלא כרובים עומדים, רק שבכתלים ושעל הכפורת' },
+  },
+  heichalDoors: {
+    tanna_kamma: { en: '4 leaves of 5 amos', he: '4 דלתות בנות 5 אמות' },
+    rabbi_yehudah: { en: '8 folding half-leaves of 2½ amos', he: '8 חצאי דלתות מתקפלים בני 2½ אמות' },
+  },
+  lionFootprint: {
+    stepped: { en: 'Stepped plan, 100 amos at the Ulam and 70 behind it', he: 'תבנית מדורגת, 100 אמה באולם ו־70 מאחוריו' },
+    rambam_taper: { en: 'Gradual taper from 100 amos to a reconstructed 94', he: 'היצרות הדרגתית מ־100 אמה ל־94 אמה משוחזרות' },
+  },
+  sheniChambersOrder: {
+    middos: { en: 'Lishkas HaGazis in the south', he: 'לשכת הגזית בדרום' },
+    rambam: { en: 'Lishkas HaGazis in the north', he: 'לשכת הגזית בצפון', to: { en: 'all 6 chambers change sides', he: 'כל 6 הלשכות מחליפות צד' } },
+  },
+  ulamRovadin: {
+    stair_landings: { en: 'Landings of 3, 3 and 4 amos in a 19-amah flight', he: 'רובדים של 3, 3 ו־4 אמות במעלות שאורכן 19 אמה' },
+    rambam_wall_bands: { en: '12 equal steps of 1 amah, with bands on the Ulam walls', he: '12 מעלות שוות בנות אמה, ורובדים בכותלי האולם' },
+  },
+  gateEilim: {
+    gatehouse: { en: 'Pillars within the 25-amah gatehouse', he: 'אילים בתוך בית השער שגובהו 25 אמה' },
+    sixty_amos: { en: 'Pillars 60 amos high', he: 'אילים בגובה 60 אמה', to: { en: '35 amos above the gatehouse height', he: '35 אמה יותר מגובה בית השער' } },
+  },
+  lishkosHakodesh: {
+    two_rows: { en: 'Rows of 100 and 50 amos beside a 10-amah walk', he: 'שורות של 100 ו־50 אמה ומהלך של 10 אמות' },
+    ramchal_pillars: { en: 'One block of 100 × 50 amos on pillars', he: `בניין אחד של ${ltr('100 × 50')} אמה על עמודים` },
+  },
+  evenHashtiyah: {
+    center: { en: 'Stone and Aron at the center of the Devir', he: 'האבן והארון במרכז הדביר', to: { en: '5 amos east in the model', he: '5 אמות מזרחה בדגם' } },
+    rambam_west: { en: 'Stone and Aron in the west of the Devir', he: 'האבן והארון במערב הדביר', to: { en: '5 amos west in the model', he: '5 אמות מערבה בדגם' } },
+  },
+  taimPlan: {
+    row_cells: { en: '38 cells in rows along the House', he: '38 תאים בשורות לאורך הבית' },
+    rambam_nested: { en: '38 cells in parallel spaces of 6, 6, 5, 3 and 5 amos', he: '38 תאים בחללים מקבילים של 6, 6, 5, 3 ו־5 אמות' },
+  },
+  kohenHedyotAvnet: {
+    rambam_shaatnez: { en: 'Avnet of dyed wool and linen', he: 'אבנט של צמר צבוע ופשתן' },
+    rashi_linen: { en: 'Avnet of white linen only', he: 'אבנט של פשתן לבן בלבד' },
+  },
+  meilCut: {
+    rambam_split: { en: '2 panels joined at the neck', he: '2 כנפיים המחוברות כנגד הגרון' },
+    raavad_unsplit: { en: 'one unsplit robe', he: 'מעיל אחד שלם שאינו חלוק' },
+  },
+  tzitzLines: {
+    one_line: { en: 'Inscription on 1 line', he: 'כתב בשיטה אחת' },
+    two_lines: { en: 'Inscription on 2 lines', he: 'כתב בשתי שיטין' },
+  },
+  // Hearth is compared with hearth and horns with horns, never the one with the other (see `showAltarHeight54`).
+  outerAltarHeight: {
+    rambam_58: {
+      en: '53 tefachim to the hearth and 58 with the horns', he: '53 טפחים עד המערכה ו־58 עם הקרנות',
+      to: { en: '−1 tefach at the hearth, −2 tefachim at the horns', he: 'טפח אחד פחות במערכה ו־2 טפחים פחות בקרנות' },
+    },
+    rashi_54: {
+      en: '54 tefachim to the hearth and 60 with the horns', he: '54 טפחים עד המערכה ו־60 עם הקרנות',
+      to: { en: '+1 tefach at the hearth, +2 tefachim at the horns', he: 'טפח אחד יותר במערכה ו־2 טפחים יותר בקרנות' },
+    },
+  },
+  bazichimPlacement: {
+    rambam_beside: { en: '2 bowls on the table, in the 2-tefach gap between the stacks', he: '2 בזיכים על השולחן, ברווח של 2 טפחים שבין המערכות' },
+    rashi_atop: { en: '2 bowls on the sixth loaf of each stack', he: '2 בזיכים על גבי החלה השישית של כל מערכה' },
+  },
+  heichalVesselDepth: {
+    rambam_third: { en: '13⅓ amos from the Paroches', he: '13⅓ אמות מן הפרוכת', to: { en: '6⅔ amos west', he: '6⅔ אמות מערבה' } },
+    raavad_half: { en: '20 amos from the Paroches', he: '20 אמה מן הפרוכת', to: { en: '6⅔ amos east', he: '6⅔ אמות מזרחה' } },
+  },
+  argamanHue: {
+    rambam_crimson: { en: 'Argaman of deep red', he: 'ארגמן אדום עמוק' },
+    raavad_purple: { en: 'Argaman of royal purple', he: 'ארגמן סגול מלכותי' },
+  },
+  choshenUrimMode: {
+    rambam_yah_bulging: { en: '“Shivtei Yah” and raised letters', he: '״שבטי יה״ ואותיות בולטות' },
+    rashi_yeshurun_glow: { en: '“Shivtei Yeshurun” and shining letters', he: '״שבטי ישורון״ ואותיות מאירות' },
+  },
+  menorahEmergency: {
+    gold_mikshah: { en: 'Beaten gold with 22 goblets, 11 knops and 9 flowers', he: 'זהב מקשה עם 22 גביעים, 11 כפתורים ו־9 פרחים' },
+    non_gold_hollow: { en: 'Another metal, hollow, without these ornaments', he: 'מתכת אחרת, חלולה ובלא עיטורים אלו' },
+  },
+  mishkanKerashim: {
+    rashi_uniform: { en: 'Planks 1 amah thick from base to top', he: 'קרשים בעובי אמה אחת מלמטה ועד למעלה' },
+    ramban_tapered: { en: 'Planks 1 amah thick at the base and 1 etzba at the top', he: 'קרשים בעובי אמה אחת למטה ואצבע אחת למעלה' },
+  },
+  mishkanRoof: {
+    rashi_flat: { en: 'Flat roof over the 10-amah width', he: 'גג שטוח על פני רוחב 10 אמות' },
+    ibn_ezra_pitched: {
+      en: 'Pitched roof with a central ridge', he: 'גג משופע ובו שדרה מרכזית',
+      to: { en: 'ridge 3.8 amos higher in the model', he: 'השדרה גבוהה ב־3.8 אמות בדגם' },
+    },
+  },
+  aronPoles: {
+    rashi_long: { en: 'Poles at the 1½-amah ends, 2½ amos apart', he: 'בדים בצדי האמה וחצי, וביניהם אמתיים וחצי' },
+    ramban_short: { en: 'Poles along the 2½-amah sides, 1½ amos apart', he: 'בדים לאורך אמתיים וחצי, וביניהם אמה וחצי' },
+  },
+  menorahBase: {
+    rambam_tripod: { en: 'Three-legged base', he: 'בסיס של שלוש רגליים' },
+    rashi_box: { en: 'Box-shaped base with three legs', he: 'בסיס כמין תיבה ושלוש רגליים' },
+  },
+  shulchanMisgeres: {
+    rambam_below: { en: 'Frame of 1 tefach below the tabletop', he: 'מסגרת של טפח מתחת לדף השולחן' },
+    rashi_above: { en: 'Frame of 1 tefach above the tabletop', he: 'מסגרת של טפח מעל דף השולחן' },
+  },
+  rishonUlamHeight: {
+    melachim_30: { en: 'Ulam of 30 amos', he: 'אולם בגובה 30 אמה', to: { en: '−90 amos', he: '90 אמה פחות' } },
+    divrei_hayamim_120: { en: 'Ulam of 120 amos', he: 'אולם בגובה 120 אמה', to: { en: '+90 amos', he: '90 אמה יותר' } },
+  },
+  sheniAzarahGates: {
+    middos_7: { en: '7 gates', he: '7 שערים', to: { en: '6 fewer', he: '6 פחות' } },
+    abba_yosi_13: { en: '13 gates', he: '13 שערים', to: { en: '6 more', he: '6 יותר' } },
+  },
+  masterLayout: {
+    yechezkel_500: {
+      en: '500 × 500 amos Yechezkel square',
+      he: `ריבוע יחזקאל של ${ltr('500 × 500')} אמה`,
+    },
+    ramchal_334x329: {
+      en: '334 × 329 amos Ramchal Mishkanei Elyon envelope (317 × 312 court, 11-amah rear margin, 50-amah gates)',
+      he: `מעטפת משכני עליון לרמח״ל של ${ltr('334 × 329')} אמה (חצר ${ltr('317 × 312')}, מרווח אחורי של 11 אמה, שערי 50 אמה)`,
+    },
+  },
+};
+
+/**
+ * The cameras are in the plan of one era. The default is Bayis Shlishi, and these controls show another House. The three
+ * with a camera use the same views as the Shittos panel (`sharedReadingView` in sourcesView.ts), since the Second House
+ * stands higher than the Third.
+ */
+const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & { readonly era: TempleEraId } | TempleEraId } = {
+  mishkanKerashim: 'mishkan',
+  mishkanRoof: 'mishkan',
+  rishonUlamHeight: 'bayis_rishon',
+  taimPlan: 'bayis_sheni',
+  sheniAzarahGates: 'bayis_sheni',
+  lionFootprint: { era: 'bayis_sheni', pos: [-6, 168, 144], target: [-96, 65, 0] },
+  sheniChambersOrder: { era: 'bayis_sheni', pos: [48, 112, 0], target: [-9, 20, 0] },
+  ulamRovadin: { era: 'bayis_sheni', pos: [-24, 46, 34], target: [-51, 28, 0] },
+};
+
+function focusOf({ key, focusAmos: { pos, target } }: ShittahControl): ShittahFocusCamera {
+  const other = ELSEWHERE[key];
+  return typeof other === 'object' ? other : { pos, target, era: other ?? 'bayis_shlishi' };
+}
+
+const ZONES = new Map(SHITTAH_ZONES.map((zone) => [zone.id, zone]));
+
+function deltaOf(a: Fact, b: Fact, lang: 'en' | 'he'): string {
+  const change = b.to?.[lang];
+  return `${a[lang]} ${lang === 'en' ? 'vs.' : 'לעומת'} ${b[lang]}${change ? ` (${change})` : ''}`;
+}
+
+export function diffShittahOptions(
+  a: ShittahOptions,
+  b: ShittahOptions,
+  presetA: ShittahPresetId,
+  presetB: ShittahPresetId,
+): ShittahDiffSummary {
+  const rows = SHITTAH_CONTROLS.filter(({ key }) => a[key] !== b[key]).map((control): ShittahDiffRow => {
+    const { key } = control;
+    const facts = FACTS[key] as Readonly<Record<string, Fact>>;
+    const [factA, factB] = [facts[a[key]]!, facts[b[key]]!];
+    const label = (options: ShittahOptions) =>
+      ({ en: shittahChoice(control, 'en', options).label, he: shittahChoice(control, 'he', options).label });
+    return {
+      key,
+      zone: ZONES.get(control.zone)!,
+      labelEn: control.en.title,
+      labelHe: control.he.title,
+      valueA: a[key],
+      valueB: b[key],
+      optionLabelA: label(a),
+      optionLabelB: label(b),
+      deltaEn: deltaOf(factA, factB, 'en'),
+      deltaHe: deltaOf(factA, factB, 'he'),
+      has3dGhost: Object.hasOwn(SHITTAH_GHOST_ERAS, key),
+      focusCamera: focusOf(control),
+    };
+  });
+  return { presetA, presetB, rows, totalControls: SHITTAH_CONTROLS.length };
+}
+
+function optionsOf(id: ShittahPresetId): ShittahOptions {
+  const preset = SHITTAH_PRESETS.find((p) => p.id === id);
+  if (!preset) throw new Error(`No Shittah preset "${id}"`);
+  return preset.options;
+}
+
+export function diffShittahPresets(presetA: ShittahPresetId, presetB: ShittahPresetId): ShittahDiffSummary {
+  return diffShittahOptions(optionsOf(presetA), optionsOf(presetB), presetA, presetB);
+}

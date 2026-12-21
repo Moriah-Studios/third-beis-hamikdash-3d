@@ -1,14 +1,16 @@
 /**
- * Three hands-free guided tours: a first visit, the sacred vessels, and one day of the service.
+ * Six hands-free guided tours: a first visit, the sacred vessels, one day of the service, Maseches Middos, the vision of
+ * Yechezkel, and the six sanctuaries in their order.
  *
- * Each tour stays in one era, so its coordinates and its facts agree:
+ * Each stop names its era, so its coordinates and its facts agree. Only `six_eras_evolution` moves from era to era:
  *  - `first_visit` is in Bayis Sheni, where Middos describes the southern gates, Ezras Nashim and the fifteen steps.
  *    Its Kodesh HaKodashim has no Aron.
  *  - `sacred_vessels` and `day_in_mikdash` are in Bayis Shlishi, where the model shows the Aron in its place.
+ *  - `maseches_middos` is in Bayis Sheni, and `yechezkel_reed` is in Bayis Shlishi.
  *
  * Camera poses come from the tables that the app already uses (era highlights, source cards, stages of the Tamid).
- * They are read here rather than copied, so a change of the model moves the tours with it. Only `OVER_THE_SOUTH_WALL`
- * and `MENORAH_FROM_THE_WEST` are poses of this file.
+ * They are read here rather than copied, so a change of the model moves the tours with it. The named
+ * constants below are the only poses of this file.
  *
  * `full` and `simple` are read aloud, so they hold no references. Those are in `citation`. Every `he` is pure Hebrew.
  * Lazy-loaded with `ui/guidedTourBar.ts`. Keep the import of keilimInspector a type, or the tours carry its 3D code.
@@ -24,7 +26,9 @@ import { getSequenceForEra, type SequenceId } from './sequences';
 import { SOURCE_MAP } from './sourcesIndex';
 import { AMAH_STANDARDS, type AmahStandardId } from './units';
 
-export type GuidedTourId = 'first_visit' | 'sacred_vessels' | 'day_in_mikdash';
+export type GuidedTourId =
+  | 'first_visit' | 'sacred_vessels' | 'day_in_mikdash'
+  | 'maseches_middos' | 'yechezkel_reed' | 'six_eras_evolution';
 /** `full` is the standard caption. `simple` is the Quick Read for ages 6 to 11. */
 export type TourTextLevel = 'full' | 'simple';
 
@@ -110,6 +114,32 @@ const ULAM_FACADE_WIDE: EraCamera = { pos: [48, 72, 62], target: [-52, 68, 0], f
  * so he stays fully inside 390×844 portrait phones without cropping off the left edge.
  */
 const TERUMAS_HADESHEN_VIEW: EraCamera = { pos: [18.0, 6.1, 40.0], target: [9.4, 6.0, 37.0], fov: 60 };
+
+// Views for the tours of Middos and Yechezkel. Each is clear in WalkGround, in both amah standards.
+
+/** The Azarah of Bayis Sheni from the south-east: the altar, and the gates of the northern wall. */
+const AZARAH_NORTH_GATES: EraCamera = { pos: [20, 60, 30], target: [-35, 26, -51], fov: 58 };
+
+/** Over Ezras Nashim: the fifteen steps, the gate of Nikanor, and the Azarah above them. */
+const NIKANOR_LEVELS: EraCamera = { pos: [96, 40, 40], target: [31, 18, 6], fov: 50 };
+
+/** North of the altar of Bayis Sheni: the rings, the short pillars and the marble tables. */
+const SHENI_RINGS: EraCamera = { pos: [6, 35, -18], target: [-13, 17, -29], fov: 61 };
+
+/** Between the altar and the Ulam of Bayis Sheni: the Kiyor and the ramp. */
+const SHENI_RAMP: EraCamera = { pos: [-42, 35, 46], target: [-13, 20.5, 29], fov: 58 };
+
+/** The whole Azarah of Bayis Sheni from above Nikanor, with the chambers on both sides. */
+const SHENI_AZARAH_ABOVE: EraCamera = { pos: [60, 150, 0], target: [-60, 20, 0], fov: 60 };
+
+/** The chambers of the eastern Azarah of Bayis Sheni. The order of their names follows the Shittah panel. */
+const SHENI_NORTH_CHAMBERS: EraCamera = { pos: [0, 48, -22], target: [3, 26, -53], fov: 62 };
+const SHENI_SOUTH_CHAMBERS: EraCamera = { pos: [0, 48, 22], target: [3, 26, 53], fov: 62 };
+
+/** The stream of Yechezkel: across the outer court, out below the eastern gate, and down into the valley. */
+const SPRING_IN_THE_COURT: EraCamera = { pos: [60, 40, 50], target: [170, 2, 0], fov: 58 };
+const SPRING_AT_THE_GATE: EraCamera = { pos: [330, 40, 60], target: [248, 4, 0], fov: 50 };
+const SPRING_IN_THE_VALLEY: EraCamera = { pos: [225, 45, 40], target: [420, -20, 0], fov: 55 };
 
 const SHENI = { era: 'bayis_sheni', lighting: 'midday' } as const;
 const SHLISHI = { era: 'bayis_shlishi', lighting: 'midday' } as const;
@@ -539,12 +569,512 @@ const DAY_IN_MIKDASH: GuidedTour = {
   ],
 };
 
-export const GUIDED_TOURS: readonly GuidedTour[] = [FIRST_VISIT, SACRED_VESSELS, DAY_IN_MIKDASH];
+// ---------------------------------------------------------------------------
+// 4. Maseches Middos
+// ---------------------------------------------------------------------------
+
+const MASECHES_MIDDOS: GuidedTour = {
+  id: 'maseches_middos',
+  title: { en: 'Maseches Middos Chapters 1–5 · Gate-by-Gate', he: 'מסכת מדות פרקים א׳–ה׳ · שער אחר שער' },
+  subtitle: {
+    en: 'The Mishnah’s own walk through Bayis Sheni, from the night watches to Lishkas HaGazis.',
+    he: 'דרכה של המשנה בבית שני, ממשמרות הלילה ועד לשכת הגזית.',
+  },
+  stops: [
+    {
+      era: 'bayis_sheni',
+      lighting: 'tamid_morning',
+      id: 'middos_watches_gates',
+      title: { en: 'The Night Watches and the Five Gates of Har HaBayis', he: 'משמרות הלילה וחמשת שערי הר הבית' },
+      full: {
+        en: 'Maseches Middos means the tractate of measurements. Yet it does not open with a number. It opens with people who stay awake. Kohanim kept watch in three places, in Beis Avtinas, in Beis HaNitzotz and in Beis HaMoked. Levi’im kept watch in twenty-one more. They stood at the gates and the corners of the Mount, at the gates and the corners of the Azarah, by two of its chambers, and behind the House. The officer of Har HaBayis made his rounds with torches before him, and every guard stood and greeted him: Shalom to you. Now first light is on the walls. The Mishnah counts five gates of Har HaBayis. The two gates of Chuldah in the south served for coming in and for going out. Kiponus was in the west. Tadi was in the north, and the Mishnah says that it was not used. On the eastern gate was a picture of Shushan, the capital. Through that gate went the Kohen who burned the red heifer, the heifer itself, and all who helped him, on their way to the Mount of Olives.',
+        he: 'מסכת מדות היא מסכת המידות והשיעורים. אבל היא אינה פותחת במספר. היא פותחת באנשים שנשארים ערים. הכהנים שמרו בשלושה מקומות, בבית אבטינס, בבית הניצוץ ובבית המוקד. הלויים שמרו בעשרים ואחד מקומות נוספים. הם עמדו על שערי הר הבית ועל פינותיו, על שערי העזרה ועל פינותיה, על שתיים מן הלשכות ומאחורי הבית. איש הר הבית היה מחזר ואבוקות דולקות לפניו, וכל שומר עמד ואמר לו: שלום עליך. עכשיו האור הראשון עולה על החומות. המשנה מונה חמישה שערים להר הבית. שני שערי חולדה בדרום שימשו לכניסה וליציאה. שער קיפונוס היה במערב. שער טדי היה בצפון, והמשנה אומרת שלא היה משמש כלום. על השער המזרחי הייתה צורת שושן הבירה. בו יצאו הכהן השורף את הפרה האדומה, הפרה עצמה וכל מסעדיה, בדרכם אל הר המשחה.',
+      },
+      simple: {
+        en: 'All night long, guards stood around the Beis HaMikdash. They stood in twenty-four places. An officer walked around with torches, and each guard said to him: Shalom to you! The mountain had five gates. Most people came in through the two big gates in the south, called the gates of Chuldah. The gate in the east had a picture of the city of Shushan on it.',
+        he: 'כל הלילה עמדו שומרים מסביב לבית המקדש. הם עמדו בעשרים וארבעה מקומות. ממונה עבר ביניהם עם אבוקות, וכל שומר אמר לו: שלום עליך! להר הבית היו חמישה שערים. רוב האנשים נכנסו בשני השערים הגדולים בדרום, שערי חולדה. על השער במזרח הייתה תמונה של העיר שושן.',
+      },
+      citation: {
+        en: 'Mishnah Middos 1:1–3 · Mishnah Tamid 1:1 · Beis HaBechirah 8:1–10',
+        he: 'משנה מדות א׳, א׳–ג׳ · משנה תמיד א׳, א׳ · הלכות בית הבחירה ח׳, א׳–י׳',
+      },
+      sourceId: 'har_watch_24_posts',
+      shots: shots(
+        TEMPLE_ERA_MAP.bayis_sheni.overviewCameraAmos,
+        [0.56, highlight('bayis_sheni', 'sheni-chuldah')],
+        [0.78, card('sheni_shushan_gate')],
+      ),
+    },
+    {
+      ...SHENI,
+      id: 'middos_moked',
+      title: { en: 'Beis HaMoked and the Seven Gates of the Azarah', he: 'בית המוקד ושבעת שערי העזרה' },
+      full: {
+        en: 'Seven gates led into the Azarah, three in the north, three in the south and one in the east. In the south were the Gate of Kindling, the Gate of the Firstborn and the Water Gate. In the east was the gate of Nikanor. In the north were the Gate of the Spark, the Gate of the Korban and the gate of Beis HaMoked. Here is Beis HaMoked itself, the House of the Hearth, a large domed hall. Four small rooms opened into it. Two stood on holy ground and two on ordinary ground, and a line of stones showed where one ended and the other began. In one room the Chashmonaim had stored the altar stones that the Greek kings defiled. Stone ledges ran around the hall. The elders of the family on duty slept on them, with the keys of the Azarah in their care. The young Kohanim slept on the ground, each on his own bedding. In the floor was a marble tablet with a ring. When it was time to lock up, they lifted the tablet by its ring and took the keys from the chain beneath it. A Kohen locked the gates from inside, and a Levi slept outside.',
+        he: 'שבעה שערים היו בעזרה, שלושה בצפון, שלושה בדרום ואחד במזרח. בדרום היו שער הדלק, שער הבכורות ושער המים. במזרח היה שער ניקנור. בצפון היו שער הניצוץ, שער הקרבן ושער בית המוקד. לפנינו בית המוקד עצמו, בית גדול ועליו כיפה. ארבע לשכות קטנות היו פתוחות אליו. שתיים מהן בקודש ושתיים בחול, וראשי פספסין הבדילו בין הקודש לחול. באחת הלשכות גנזו בני חשמונאי את אבני המזבח ששיקצו מלכי יוון. רובדים של אבן הקיפו את הבית. זקני בית האב ישנו עליהם ומפתחות העזרה בידם. הכהנים הצעירים ישנו על הארץ, כל אחד וכסתו. ברצפה הייתה טבלה של שיש וטבעת קבועה בה. כשהגיע זמן הנעילה, הגביהו את הטבלה בטבעת ונטלו את המפתחות מן השלשלת שתחתיה. הכהן נעל מבפנים, ובן לוי ישן מבחוץ.',
+      },
+      simple: {
+        en: 'Do you see the round dome? This is Beis HaMoked, the house of the warm fire. Kohanim walked barefoot on cold stone floors, so they came here to get warm. At night they slept here. The keys of the Beis HaMikdash were hidden in the floor, under a marble tablet with a ring. Seven gates led into the holy court.',
+        he: 'רואים את הכיפה העגולה? זה בית המוקד, הבית של האש החמה. הכהנים הלכו יחפים על רצפת אבן קרה, ולכן באו לכאן להתחמם. בלילה הם ישנו כאן. מפתחות המקדש היו מוסתרים ברצפה, מתחת לטבלת שיש עם טבעת. שבעה שערים הובילו אל העזרה הקדושה.',
+      },
+      citation: {
+        en: 'Mishnah Middos 1:4–9 · Mishnah Tamid 1:1 · Beis HaBechirah 5:10',
+        he: 'משנה מדות א׳, ד׳–ט׳ · משנה תמיד א׳, א׳ · הלכות בית הבחירה ה׳, י׳',
+      },
+      sourceId: 'sheni_beis_hamoked',
+      shots: shots(SHENI_AZARAH_ABOVE, [0.2, AZARAH_NORTH_GATES], [0.34, card('sheni_beis_hamoked')]),
+    },
+    {
+      ...SHENI,
+      id: 'middos_soreg_nashim',
+      title: { en: 'The Soreg, the Chel and the Four Corner Chambers', he: 'הסורג, החיל וארבע הלשכות שבמקצועות' },
+      full: {
+        en: 'Inside the Mount stood the Soreg, a lattice fence ten handbreadths high. The Greek kings broke through it in thirteen places. The breaches were closed again, and thirteen bows were instituted facing them. So a place of harm became a place of thanks. Inside the Soreg lay the Chel, ten amos wide, and twelve steps, each half an amah high and half an amah deep. Above them is the Ezras Nashim, one hundred and thirty-five amos on each side. It has an open chamber in every corner, forty amos by forty. In the southeast, the Nezirim cooked their peace offerings, cut their hair and put it under the pot. In the northeast, Kohanim who had a blemish searched the wood for the altar. Any piece with a worm in it was unfit. In the northwest was the chamber of the metzora’im. About the southwest, Rabbi Eliezer ben Yaakov said: I have forgotten what it was used for. Abba Shaul remembered. Wine and oil were kept there, and it was called the House of Oils. The Mishnah keeps even that moment of forgetting, because it wants to tell us only what is true.',
+        he: 'לפנים מן הר הבית היה הסורג, גדר של סבכה בגובה עשרה טפחים. מלכי יוון פרצו בו שלוש עשרה פרצות. חזרו וגדרו אותן, וגזרו כנגדן שלוש עשרה השתחוויות. כך נעשה מקום הפגיעה למקום של הודיה. לפנים מן הסורג היה החיל, עשר אמות, ושתים עשרה מעלות, רום כל מעלה חצי אמה ושלחה חצי אמה. מעליהן עזרת נשים, מאה שלושים וחמש אמה על מאה שלושים וחמש. בארבעת מקצועותיה ארבע לשכות פתוחות לשמיים, של ארבעים ארבעים אמה. בדרומית מזרחית בישלו הנזירים את שלמיהם, גילחו את שערם ושילחו תחת הדוד. במזרחית צפונית בדקו כהנים בעלי מומים את העצים למזבח. כל עץ שנמצא בו תולעת היה פסול. בצפונית מערבית הייתה לשכת המצורעים. על המערבית דרומית אמר רבי אליעזר בן יעקב: שכחתי מה הייתה משמשת. אבא שאול זכר. שם נתנו יין ושמן, והיא נקראה לשכת בית שמניא. גם את רגע השכחה שמרה לנו המשנה, כי אין היא רוצה לספר אלא אמת.',
+      },
+      simple: {
+        en: 'This low fence is called the Soreg. Enemies once broke thirteen holes in it. The Jewish people fixed every hole, and they bowed down to thank Hashem. Past the fence is a huge court with a room in each corner. In one room Kohanim checked every piece of wood. If they found even one little worm, the wood could not go on the Mizbeach.',
+        he: 'הגדר הנמוכה הזאת נקראת סורג. פעם אויבים פרצו בה שלושה עשר פתחים. עם ישראל תיקן את כולם, והשתחווה להודות לה׳. אחרי הגדר יש חצר ענקית עם חדר בכל פינה. באחד החדרים בדקו הכהנים כל עץ ועץ. אם מצאו אפילו תולעת קטנה אחת, העץ לא עלה על המזבח.',
+      },
+      citation: {
+        en: 'Mishnah Middos 2:1–5 · Beis HaBechirah 5:3, 5:7–8',
+        he: 'משנה מדות ב׳, א׳–ה׳ · הלכות בית הבחירה ה׳, ג׳; ה׳, ז׳–ח׳',
+      },
+      sourceId: 'sheni_ezras_nashim',
+      shots: shots(card('sheni_soreg_chel'), [0.3, card('sheni_ezras_nashim')], [0.78, highlight('bayis_sheni', 'sheni-nashim')]),
+    },
+    {
+      ...SHENI,
+      id: 'middos_nikanor_levels',
+      title: { en: 'Fifteen Steps, Sha’ar Nikanor and the Levels of the Azarah', he: 'חמש עשרה מעלות, שער ניקנור ומפלסי העזרה' },
+      full: {
+        en: 'Fifteen steps go up from Ezras Nashim. The Mishnah says that they were not straight. They were round, like half a threshing floor. They match the fifteen songs of ascent in Tehillim, and the Levi’im stood on them and sang. Beside the steps, low doors open into chambers beneath the court of Yisrael. There the Levi’im kept their harps, lyres, cymbals and all their instruments. At the top stands the gate of Nikanor. Every gate there was changed to gold except this one. Two small rooms stood beside it. In one, Pinchas kept the garments of the Kohanim. In the other, the daily griddle offering of the Kohen Gadol was made. Past the gate lies the court of Yisrael, one hundred and thirty-five amos long and only eleven wide. Next comes the court of the Kohanim, of the same size. Rabbi Eliezer ben Yaakov says that it stood two and a half amos higher, with the platform of the Levi’im on the way up. So a person who walked west was always climbing. From the pavement of the Mount to the floor of the House he rose twenty-two amos.',
+        he: 'חמש עשרה מעלות עולות מעזרת נשים. המשנה אומרת שלא היו טרוטות, ישרות, אלא מוקפות כחצי גורן עגולה. הן כנגד חמש עשרה שירי המעלות שבתהילים, ועליהן היו הלויים אומרים בשיר. ליד המעלות נפתחים פתחים נמוכים אל לשכות שמתחת לעזרת ישראל. שם נתנו הלויים כינורות ונבלים ומצלתיים וכל כלי שיר. למעלה עומד שער ניקנור. כל השערים שהיו שם נשתנו להיות של זהב, חוץ ממנו. שתי לשכות היו לו. באחת שמר פינחס המלביש את בגדי הכהונה. בשנייה עשו את חביתי הכהן הגדול שבכל יום. לפנים מן השער עזרת ישראל, אורכה מאה שלושים וחמש אמה ורוחבה אחת עשרה בלבד. אחריה עזרת הכהנים, באותה המידה. רבי אליעזר בן יעקב אומר שהייתה גבוהה ממנה שתי אמות ומחצה, והדוכן של הלויים בדרך העלייה. כך ההולך מערבה היה תמיד עולה. מרצפת הר הבית ועד רצפת ההיכל עלה עשרים ושתיים אמה.',
+      },
+      simple: {
+        en: 'Fifteen round steps go up to the gate of Nikanor. The Levi’im stood on them and sang songs to Hashem. Look for the little doors next to the steps. That is where the Levi’im kept their harps and cymbals! Every part of the Beis HaMikdash is higher than the part before it. Coming closer to Hashem means going up.',
+        he: 'חמש עשרה מדרגות עגולות עולות אל שער ניקנור. הלויים עמדו עליהן ושרו לה׳. חפשו את הדלתות הקטנות ליד המדרגות. שם שמרו הלויים את הכינורות ואת המצלתיים! כל חלק בבית המקדש גבוה יותר מהחלק שלפניו. להתקרב אל ה׳ פירושו לעלות.',
+      },
+      citation: {
+        en: 'Mishnah Middos 1:4, 2:3, 2:5–6 · Tehillim 120–134 · Beis HaBechirah 6:1–5',
+        he: 'משנה מדות א׳, ד׳; ב׳, ג׳; ב׳, ה׳–ו׳ · תהילים ק״כ–קל״ד · הלכות בית הבחירה ו׳, א׳–ה׳',
+      },
+      sourceId: 'sheni_nikanor_fifteen_steps',
+      shots: shots(
+        highlight('bayis_sheni', 'sheni-nikanor'),
+        [0.22, card('sheni_levite_vaults')],
+        [0.38, card('sheni_nikanor_chambers')],
+        [0.62, NIKANOR_LEVELS],
+      ),
+    },
+    {
+      ...SHENI,
+      id: 'middos_altar_rings',
+      title: { en: 'The Stepped Altar, the Ramp, the Rings and the Marble Tables', he: 'המזבח המדורג, הכבש, הטבעות ושולחנות השיש' },
+      full: {
+        en: 'The Mishnah builds the altar for us from the ground up. It is thirty-two amos by thirty-two. Go up one amah and in one amah, and that is the Yesod, the base. Go up five and in one, and that is the Sovev, the ledge on which the Kohanim walk. The horns and the path of the Kohanim take one amah more on each side, and so the place of the fire is twenty-four by twenty-four. The ramp on the south is thirty-two amos long and sixteen wide. Its stones and the stones of the altar came from the valley of Beis Kerem. The workers dug below untouched soil and brought up whole stones, and no iron ever touched them. At the southwest corner were two small holes, like two thin nostrils. Through them the blood went down to the channel and out to the Kidron valley. Now look to the north of the altar. Rings set in the floor held the animals for slaughter. Beside them stand eight short stone pillars, each with a block of cedar and rows of iron hooks. Between the pillars are tables of marble. Here the offerings were hung, skinned and washed. Everything has its place, and every place has its measure.',
+        he: 'המשנה בונה לפנינו את המזבח מן הארץ ומעלה. הוא שלושים ושתיים על שלושים ושתיים אמה. עלה אמה וכנס אמה, זה היסוד. עלה חמש וכנס אמה, זה הסובב, שעליו מהלכים הכהנים. מקום הקרנות ומקום הילוך רגלי הכהנים נוטלים עוד אמה אמה מכל צד, ונמצא מקום המערכה עשרים וארבע על עשרים וארבע. הכבש בדרום, אורכו שלושים ושתיים אמה ורוחבו שש עשרה. אבני הכבש ואבני המזבח באו מבקעת בית כרם. חפרו למטה מן הבתולה והביאו משם אבנים שלמות, שלא הונף עליהן ברזל. בקרן דרומית מערבית היו שני נקבים כמין שני חוטמין דקין. בהם ירדו הדמים אל האמה ויצאו לנחל קדרון. עכשיו הביטו צפונה מן המזבח. טבעות קבועות ברצפה, ועליהן שחטו את הקודשים. לידן שמונה עמודים נמוכים, ועליהם רביעים של ארז ושורות של אונקליות ברזל. בין העמודים שולחנות של שיש. כאן תלו את הקרבנות, הפשיטו והדיחו. לכל דבר יש מקום, ולכל מקום יש מידה.',
+      },
+      simple: {
+        en: 'The great Mizbeach is built like giant steps, and each level is smaller than the one below. The Kohanim walk up a long ramp. The stones were dug from deep in the ground, and no iron tool ever touched them. On the other side, see the rings in the floor and the marble tables? That is where the Kohanim got each korban ready for Hashem.',
+        he: 'המזבח הגדול בנוי כמו מדרגות ענק, וכל קומה קטנה מזו שמתחתיה. הכהנים עולים בכבש ארוך. את האבנים חפרו מעומק האדמה, ושום כלי ברזל לא נגע בהן. ובצד השני, רואים את הטבעות שברצפה ואת שולחנות השיש? שם הכינו הכהנים כל קרבן לה׳.',
+      },
+      citation: {
+        en: 'Mishnah Middos 3:1–8 · Mishnah Tamid 3:5 · Beis HaBechirah 2:5–16, 5:13–14',
+        he: 'משנה מדות ג׳, א׳–ח׳ · משנה תמיד ג׳, ה׳ · הלכות בית הבחירה ב׳, ה׳–ט״ז; ה׳, י״ג–י״ד',
+      },
+      sourceId: 'beis_hamitbachayim',
+      shots: shots(highlight('bayis_sheni', 'sheni-azarah'), [0.33, SHENI_RAMP], [0.66, SHENI_RINGS]),
+      vesselId: 'mizbeach_haolah',
+    },
+    {
+      ...SHENI,
+      id: 'middos_ulam_taim',
+      title: { en: 'The Ulam, the Great Doors, the Thirty-Eight Ta’im and the Mesibah', he: 'האולם, הדלתות הגדולות, שלושים ושמונה התאים והמסיבה' },
+      full: {
+        en: 'Twelve steps climb to the Ulam. Its doorway is forty amos high and twenty wide, under five carved beams. Within it is the doorway of the Heichal, twenty amos high and ten wide. It had four doors, two inside and two outside, and the whole House was covered with gold except behind the doors. On each side of the great gate was a small one. The small gate in the south was never entered by anyone. Each morning a Kohen took the key, went in by the small northern gate and through a cell, and opened the great gate from within. Around the House were thirty-eight small rooms, called Ta’im. There were fifteen in the north, fifteen in the south and eight in the west, on three storeys. A winding way called the Mesibah climbed along the northern side, went on along the west and then along the south, and reached the upper storey. From there, craftsmen were let down into the Kodesh HaKodashim in closed boxes, so that their eyes would not feast on the holy place. The House was one hundred amos long and one hundred high. The Mishnah says that it was narrow behind and wide in front, and that it was like a lion.',
+        he: 'שתים עשרה מעלות עולות אל האולם. פתחו גבוה ארבעים אמה ורחב עשרים, ועליו חמש מלתראות. לפנים ממנו פתח ההיכל, גובהו עשרים אמה ורוחבו עשר. ארבע דלתות היו לו, שתיים בפנים ושתיים בחוץ, וכל הבית היה טוח בזהב חוץ מאחר הדלתות. שני פשפשים היו לשער הגדול, אחד בצפון ואחד בדרום. בשל דרום לא נכנס בו אדם מעולם. בכל בוקר נטל הכהן את המפתח, נכנס בפשפש הצפוני ודרך התא, ופתח את השער הגדול מבפנים. סביב הבית היו שלושים ושמונה תאים. חמישה עשר בצפון, חמישה עשר בדרום ושמונה במערב, בשלוש קומות. דרך עולה ששמה מסיבה טיפסה לאורך צד הצפון, המשיכה לאורך המערב ואחר כך לאורך הדרום, והגיעה אל העלייה. משם שלשלו את האומנים אל קודש הקדשים בתיבות סגורות, כדי שלא יזונו עיניהם מבית קודש הקדשים. הבית היה מאה אמה באורך ומאה אמה ברום. המשנה אומרת שהיה צר מאחוריו ורחב מלפניו, ודומה לארי.',
+      },
+      simple: {
+        en: 'What a tall doorway! Behind it are giant golden doors. Every morning a Kohen took the key, went in by a small side gate and opened the big doors from inside. Thirty-eight little rooms are built around the House, in three rows, one above the other. The whole building is wide in front and narrow in back, just like a lion.',
+        he: 'איזה פתח גבוה! מאחוריו דלתות זהב ענקיות. בכל בוקר לקח כהן את המפתח, נכנס בשער צדדי קטן ופתח את הדלתות הגדולות מבפנים. שלושים ושמונה חדרים קטנים בנויים סביב הבית, בשלוש שורות, זו מעל זו. הבניין כולו רחב מלפנים וצר מאחור, בדיוק כמו אריה.',
+      },
+      citation: {
+        en: 'Mishnah Middos 3:6–7, 4:1–7 · Yechezkel 44:2 · Beis HaBechirah 4:3–13',
+        he: 'משנה מדות ג׳, ו׳–ז׳; ד׳, א׳–ז׳ · יחזקאל מ״ד, ב׳ · הלכות בית הבחירה ד׳, ג׳–י״ג',
+      },
+      sourceId: 'sheni_lion_sanctuary',
+      shots: shots(
+        highlight('bayis_sheni', 'sheni-facade'),
+        [0.14, highlight('bayis_sheni', 'sheni-heichal')],
+        [0.44, highlight('bayis_sheni', 'sheni-taim')],
+        [0.84, highlight('bayis_sheni', 'sheni-lion')],
+      ),
+    },
+    {
+      ...SHENI,
+      id: 'middos_six_chambers',
+      title: { en: 'The Six Chambers of the Azarah and Lishkas HaGazis', he: 'שש לשכות העזרה ולשכת הגזית' },
+      full: {
+        en: 'The whole Azarah was one hundred and eighty-seven amos long and one hundred and thirty-five wide. Six chambers stood in it, three in the north and three in the south. This is the order of our Mishnah. The Rambam reads the two sides the other way round. In the Chamber of Salt they kept salt for the offerings. In the Chamber of Parvah they salted the hides, and on its roof was the mikveh of the Kohen Gadol on Yom Kippur. In the Chamber of Rinsing they washed the inner parts of the offerings. Across the court was the Chamber of Wood. Beside it was the Chamber of the Golah, with a well and a wheel that gave water to the whole Azarah. And there was Lishkas HaGazis, the Chamber of Hewn Stone, where the Great Sanhedrin sat and judged the Kehunah. If a Kohen was found unfit, he dressed in black and went away. If he was found fit, he dressed in white and went in to serve with his brothers. On that day they made a celebration and said: Blessed is He who chose Aharon and his sons to stand and serve before Hashem. With those words of joy, Maseches Middos ends.',
+        he: 'כל העזרה הייתה מאה שמונים ושבע אמה באורך ומאה שלושים וחמש ברוחב. שש לשכות היו בה, שלוש בצפון ושלוש בדרום. כך הוא הסדר במשנה שלפנינו. הרמב״ם גורס את שני הצדדים להפך. בלשכת המלח נתנו מלח לקרבן. בלשכת הפרווה מלחו את עורות הקודשים, ועל גגה היה בית הטבילה לכהן הגדול ביום הכיפורים. בלשכת המדיחין הדיחו את קרבי הקודשים. מן הצד השני הייתה לשכת העץ. לידה לשכת הגולה, ובה בור וגלגל, ומשם סיפקו מים לכל העזרה. ושם לשכת הגזית, שבה ישבה הסנהדרין הגדולה ודנה את הכהונה. כהן שנמצא בו פסול לבש שחורים והלך לו. כהן שלא נמצא בו פסול לבש לבנים, ונכנס ושימש עם אחיו הכהנים. יום טוב היו עושים, וכך היו אומרים: ברוך הוא שבחר באהרן ובבניו לעמוד לשרת לפני ה׳. בדברי השמחה האלה נחתמת מסכת מדות.',
+      },
+      simple: {
+        en: 'Six special rooms stand around this court. One was for salt, one was for wood, and one had a deep well with a big wheel to pull up water. In the Chamber of Hewn Stone sat the Sanhedrin, the wisest judges of the Jewish people. When a new Kohen was ready to serve, he put on white clothes, and everyone was happy and thanked Hashem. Yasher koach! You have finished a whole masechta!',
+        he: 'שש לשכות מיוחדות עומדות סביב העזרה. אחת למלח, אחת לעצים, ובאחת יש בור עמוק וגלגל גדול להעלות מים. בלשכת הגזית ישבה הסנהדרין, הדיינים החכמים ביותר בעם ישראל. כשכהן חדש היה מוכן לעבודה הוא לבש בגדים לבנים, וכולם שמחו והודו לה׳. יישר כוח! סיימתם מסכת שלמה!',
+      },
+      citation: {
+        en: 'Mishnah Middos 5:1–4 · Yoma 25a · Beis HaBechirah 5:17',
+        he: 'משנה מדות ה׳, א׳–ד׳ · יומא כ״ה ע״א · הלכות בית הבחירה ה׳, י״ז',
+      },
+      sourceId: 'sheni_azarah_six_chambers',
+      shots: shots(SHENI_AZARAH_ABOVE, [0.25, SHENI_NORTH_CHAMBERS], [0.45, SHENI_SOUTH_CHAMBERS]),
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// 5. The measuring reed of Yechezkel
+// ---------------------------------------------------------------------------
+
+const YECHEZKEL_REED: GuidedTour = {
+  id: 'yechezkel_reed',
+  title: { en: 'Yechezkel 40–48 · The Six-Amah Measuring Reed', he: 'חזון יחזקאל מ׳–מ״ח · קנה המידה' },
+  subtitle: {
+    en: 'Follow the prophet through the future Beis HaMikdash, from the eastern gate to the living spring.',
+    he: 'בעקבות הנביא בבית המקדש העתיד, משער המזרח ועד המעיין החי.',
+  },
+  stops: [
+    {
+      ...SHLISHI,
+      id: 'reed_east_gate',
+      title: { en: 'The Eastern Gatehouse and the Outer Court', he: 'שער המזרח והחצר החיצונה' },
+      full: {
+        en: 'It is the fourteenth year after Yerushalayim fell. Yechezkel is in exile in Bavel. In a vision, Hashem brings him to the Land of Yisrael and sets him on a very high mountain. A man stands at the gate, and his look is like the look of copper. In his hand are a cord of linen and a measuring reed. The reed is six amos long, and each of these amos has an extra handbreadth. He tells the prophet: Look with your eyes, listen with your ears, and set your heart to all that I show you. First he measures the wall, one reed thick and one reed high. Then he goes up the steps of the eastern gate. It is fifty amos long and twenty-five wide, with three guardrooms on one side and three on the other, and palms are carved on its posts. Inside lies the outer court, with thirty chambers along its pavement. The gates in the north and in the south have the same measure, and seven steps lead up to them. From each outer gate to the inner gate that faces it are one hundred amos. A city lay in ruins, and Hashem was already showing its House, amah by amah.',
+        he: 'זו השנה הארבע עשרה אחרי שהוכתה ירושלים. יחזקאל בגלות בבל. במראות אלוקים מביא אותו ה׳ אל ארץ ישראל, ומניח אותו על הר גבוה מאוד. איש עומד בשער, ומראהו כמראה נחושת. בידו פתיל פשתים וקנה המידה. אורך הקנה שש אמות, וכל אמה יתרה בטפח. הוא אומר לנביא: ראה בעיניך ובאוזניך שמע, ושים לבך לכל אשר אני מראה אותך. תחילה הוא מודד את החומה, קנה אחד רוחבה וקנה אחד קומתה. אחר כך הוא עולה במעלות שער המזרח. אורכו חמישים אמה ורוחבו עשרים וחמש, שלושה תאים מפה ושלושה מפה, ותימורים על איליו. לפנים משתרעת החצר החיצונה, ושלושים לשכות אל הרצפה שלה. לשער הצפון ולשער הדרום אותה המידה, ושבע מעלות עולות אליהם. מכל שער חיצון אל השער הפנימי שכנגדו מאה אמה. העיר עמדה בחורבנה, וה׳ כבר הראה את ביתה, אמה אחר אמה.',
+      },
+      simple: {
+        en: 'The prophet Yechezkel lived far away in Bavel, after the first Beis HaMikdash was destroyed. Hashem showed him the Beis HaMikdash of the future! A man with a long measuring reed led him from place to place and measured everything. First came this big gate in the east. Inside is a wide court with thirty rooms around it.',
+        he: 'הנביא יחזקאל חי רחוק בבבל, אחרי שבית המקדש הראשון נחרב. ה׳ הראה לו את בית המקדש של העתיד! איש עם קנה מידה ארוך הוביל אותו ממקום למקום ומדד הכול. ראשון היה השער הגדול הזה במזרח. בפנים יש חצר רחבה ושלושים חדרים סביבה.',
+      },
+      citation: {
+        en: 'Yechezkel 40:1–27 with Rashi and Radak',
+        he: 'יחזקאל מ׳, א׳–כ״ז, רש״י ורד״ק שם',
+      },
+      sourceId: 'outer_gates',
+      shots: shots(highlight('bayis_shlishi', 'shlishi-skyline'), [0.44, card('outer_gates')], [0.7, card('outer_court_ritzpah')]),
+    },
+    {
+      ...SHLISHI,
+      id: 'reed_inner_gates',
+      title: { en: 'The Inner Gates, the Eight Stone Tables and the Four Corner Courts', he: 'השערים הפנימיים, שמונת שולחנות האבן וארבע חצרות המקצוע' },
+      full: {
+        en: 'The man leads Yechezkel inward, to the gates of the inner court. They have the same measure as the outer gates, but here eight steps go up, one more than before. At the northern gate is a room where the burnt offering is washed. Tables stand here, four on this side and four on that side, eight tables in all, and the offerings are slaughtered on them. The prophet also sees tables of hewn stone, an amah and a half long and wide and one amah high, where the tools are laid. Hooks a handbreadth long are fixed all around. Beside the inner gates are chambers for the Kohanim, some for those who guard the House and some for those who guard the altar. Then the man measures the inner court itself. It is a perfect square, one hundred amos by one hundred, and the altar stands before the House. Later in his vision Yechezkel is shown four more courts, one in each corner of the outer court. Each is forty amos by thirty, with hearths all around. There the offerings of the people are cooked, so that everyone who comes will have a place at the meal.',
+        he: 'האיש מוביל את יחזקאל פנימה, אל שערי החצר הפנימית. מידתם כמידת השערים החיצונים, אבל כאן עולות שמונה מעלות, אחת יותר מקודם. בשער הצפון לשכה, ושם ידיחו את העולה. כאן עומדים שולחנות, ארבעה מפה וארבעה מפה, שמונה שולחנות, ועליהם ישחטו. הנביא רואה גם שולחנות של אבני גזית, אמה וחצי אורכם ורוחבם ואמה אחת גובהם, ועליהם מניחים את הכלים. ווים של טפח קבועים סביב. ליד השערים הפנימיים לשכות לכהנים, אלו לשומרי משמרת הבית ואלו לשומרי משמרת המזבח. אחר כך מודד האיש את החצר הפנימית עצמה. היא ריבוע שלם, מאה אמה על מאה אמה, והמזבח לפני הבית. בהמשך החזון רואה יחזקאל עוד ארבע חצרות, אחת בכל מקצוע של החצר החיצונה. כל אחת ארבעים אמה על שלושים, ומקומות אש סביב. שם יבשלו את זבח העם, כדי שלכל הבאים יהיה מקום בסעודה.',
+      },
+      simple: {
+        en: 'Now we go up eight steps to the inner gates. In the northern gate stand eight stone tables, where the Kohanim prepare the korbanos. Inside is a square court with the Mizbeach in the middle, in front of Hashem’s House. And in each corner of the big outer court there is a giant kitchen! There they cook food for the families who come.',
+        he: 'עכשיו עולים שמונה מעלות אל השערים הפנימיים. בשער הצפוני עומדים שמונה שולחנות אבן, ושם הכהנים מכינים את הקרבנות. בפנים יש חצר מרובעת והמזבח באמצעה, לפני ביתו של ה׳. ובכל פינה של החצר החיצונה הגדולה יש מטבח ענק! שם מבשלים אוכל למשפחות שבאות.',
+      },
+      citation: {
+        en: 'Yechezkel 40:28–47, 46:21–24 with Rashi',
+        he: 'יחזקאל מ׳, כ״ח–מ״ז; מ״ו, כ״א–כ״ד, רש״י שם',
+      },
+      sourceId: 'north_inner_gate_porch',
+      shots: shots(
+        card('inner_gates'),
+        [0.17, card('north_inner_gate_porch')],
+        [0.6, card('azarah')],
+        [0.77, card('corner_kitchens')],
+      ),
+    },
+    {
+      ...SHLISHI,
+      id: 'reed_ulam_heichal',
+      title: { en: 'The Ulam, the Twelve Steps and the Golden Walls', he: 'האולם, שתים עשרה המעלות וקירות הזהב' },
+      full: {
+        en: 'Now they reach the House itself. The verse says that steps go up to the Ulam, but it does not say how many. Rashi counts twelve, as in the Mishnah, and so there are twelve in this model. Two columns stand beside the posts, as Yachin and Boaz stood in the House of Shlomo. The Ulam is twenty amos long and eleven wide. Beyond it is the doorway of the Heichal, ten amos wide, and then the Heichal itself, forty amos by twenty. Around the House rise the side chambers, on three levels. Each level is wider than the one below, because the wall steps back to hold its beams. Look at the walls inside. From the floor to above the doorway the prophet sees carved Keruvim and palms, a palm between one Keruv and the next. Every Keruv has two faces, the face of a person toward the palm on one side and the face of a young lion toward the palm on the other. In the House of Shlomo the wood was covered with gold, so that none of it was left bare. The model follows that here, and the carvings shine in gold on every side.',
+        he: 'עכשיו הם מגיעים אל הבית עצמו. הפסוק אומר שמעלות עולות אל האולם, ואינו אומר כמה. רש״י מונה שתים עשרה, כמו במשנה, ולכן יש בדגם שתים עשרה מעלות. שני עמודים עומדים אל האילים, כמו יכין ובועז בבית שלמה. אורך האולם עשרים אמה ורוחבו אחת עשרה. לפנים ממנו פתח ההיכל, רוחבו עשר אמות, ואחריו ההיכל עצמו, ארבעים אמה על עשרים. סביב הבית עולות הצלעות, בשלוש קומות. כל קומה רחבה מזו שתחתיה, כי הקיר נסוג לאחוז את הקורות. הביטו בקירות מבפנים. מן הארץ ועד מעל הפתח רואה הנביא כרובים ותימורים עשויים, ותימורה בין כרוב לכרוב. שניים פנים לכל כרוב, פני אדם אל התימורה מפה ופני כפיר אל התימורה מפה. בבית שלמה צופה העץ כולו זהב, ולא נשאר ממנו דבר גלוי. הדגם הולך כאן בדרך הזאת, והפיתוחים מאירים בזהב מכל צד.',
+      },
+      simple: {
+        en: 'We climb twelve wide steps to the House of Hashem. Two great pillars stand at the front. Inside, the walls shine with gold. Can you find the carvings of palm trees? Between the palms are Keruvim, and each one has two faces, the face of a person and the face of a young lion. Yechezkel saw all this long ago, and one day we will see it too.',
+        he: 'עולים שתים עשרה מעלות רחבות אל ביתו של ה׳. שני עמודים גדולים עומדים מלפנים. בפנים הקירות מבריקים בזהב. אפשר למצוא את הפיתוחים של עצי התמר? בין התמרים יש כרובים, ולכל כרוב שני פנים, פני אדם ופני אריה צעיר. יחזקאל ראה את כל זה לפני שנים רבות, ויום אחד נראה זאת גם אנחנו.',
+      },
+      citation: {
+        en: 'Yechezkel 40:48–41:20 with Rashi · Melachim I 6:21–22 · Mishnah Middos 3:6',
+        he: 'יחזקאל מ׳, מ״ח – מ״א, כ׳, רש״י שם · מלכים א׳ ו׳, כ״א–כ״ב · משנה מדות ג׳, ו׳',
+      },
+      sourceId: 'heichal',
+      shots: shots(
+        card('ulam_steps'),
+        [0.17, card('ulam')],
+        [0.32, card('heichal')],
+        [0.56, card('two_faced_cheruvim')],
+      ),
+    },
+    {
+      ...SHLISHI,
+      id: 'reed_incense_altar',
+      title: { en: 'The Golden Incense Altar and the Kodesh HaKodashim', he: 'מזבח הקטורת המצופה זהב וקודש הקדשים' },
+      full: {
+        en: 'Before the Kodesh HaKodashim the prophet sees an altar. The verse calls it an altar of wood, three amos high and two amos long. Is there bare wood inside the Heichal? The Gemara and the commentators teach us how to read the verse. The altar has a core of wood, and it is wholly covered with pure gold. This is the altar of the Ketores, the incense. You can choose between two measures of it in this model, the measure of Yechezkel and the smaller measure of the Torah, one amah square and two amos high. The same verse begins with an altar and ends with a table. This is the table that is before Hashem, the man says. Our Sages ask why, and they answer. While the Beis HaMikdash stands, the altar atones for a person. Now a person’s table atones for him, when he shares his bread with guests. Beyond the curtain is a room of twenty amos by twenty. The man says only a few words about it: This is the Kodesh HaKodashim. In our model the Aron rests there, beneath the wings of the Keruvim. On all the earth there is no holier place.',
+        he: 'לפני קודש הקדשים רואה הנביא מזבח. הפסוק קורא לו מזבח עץ, שלוש אמות גובהו ושתי אמות אורכו. האם יש עץ גלוי בתוך ההיכל? הגמרא והמפרשים מלמדים אותנו לקרוא את הפסוק. תוכו של המזבח עץ, וכולו מצופה זהב טהור. זה מזבח הקטורת. בדגם אפשר לבחור בין שתי מידות שלו, מידת יחזקאל והמידה הקטנה ממנה שבתורה, אמה על אמה וגובהו שתי אמות. אותו פסוק פותח במזבח ומסיים בשולחן. זה השולחן אשר לפני ה׳, אומר האיש. חכמינו שואלים מדוע, ומשיבים. בזמן שבית המקדש קיים, מזבח מכפר על אדם. עכשיו שולחנו של אדם מכפר עליו, כשהוא חולק את לחמו עם אורחים. מאחורי הפרוכת חדר של עשרים אמה על עשרים אמה. האיש אומר עליו מילים ספורות: זה קודש הקדשים. בדגם שלנו נח שם הארון, תחת כנפי הכרובים. בכל הארץ אין מקום קדוש ממנו.',
+      },
+      simple: {
+        en: 'This altar is made of wood on the inside, and pure gold covers all of it. Here the Kohen burns the sweet-smelling Ketores. Our Sages say that your table at home can be like an altar too, when you share your food with guests! Behind the curtain is the holiest room in the world, the Kodesh HaKodashim. There rests the Aron.',
+        he: 'המזבח הזה עשוי עץ מבפנים, וזהב טהור מכסה את כולו. כאן מקטיר הכהן את הקטורת הריחנית. חכמינו אומרים שגם השולחן בבית שלכם יכול להיות כמו מזבח, כשאתם חולקים את האוכל עם אורחים! מאחורי הפרוכת נמצא החדר הקדוש ביותר בעולם, קודש הקדשים. שם נח הארון.',
+      },
+      citation: {
+        en: 'Yechezkel 41:4, 41:21–26 with Radak and Malbim · Chagigah 27a · Shemos 30:1–3 · Beis HaBechirah 1:12, 3:17',
+        he: 'יחזקאל מ״א, ד׳; מ״א, כ״א–כ״ו, רד״ק ומלבי״ם שם · חגיגה כ״ז ע״א · שמות ל׳, א׳–ג׳ · הלכות בית הבחירה א׳, י״ב; ג׳, י״ז',
+      },
+      sourceId: 'mizbeach_hazahav',
+      shots: shots(card('mizbeach_hazahav'), [0.76, card('kodesh_hakodashim')]),
+      vesselId: 'mizbeach_hazahav',
+    },
+    {
+      ...SHLISHI,
+      id: 'reed_lishkos_hakodesh',
+      title: { en: 'Lishkos HaKodesh and the Western Building', he: 'לשכות הקודש והבניין המערבי' },
+      full: {
+        en: 'The man brings Yechezkel out again, to the sacred chambers beside the House. They face one another across a walk ten amos wide. They are built in three storeys, and the highest rooms are the narrowest, because the galleries take up part of their width. The verse adds that they have no pillars like the pillars of the courts. What are these rooms for? Here the Kohanim who come close to Hashem eat the most holy offerings. Here they lay the meal offering, the sin offering and the guilt offering. And here they leave the garments in which they served. Before they go out to the people they put on other clothes, for the garments of the service are holy. Behind the House, in the west, stands a large building. It is seventy amos by ninety, and its walls are five amos thick. Some commentators see it as a separate building, as it is in this model, and others count it with the House. Last of all, the man measures all four sides from outside. The wall around them was made to divide between the holy and the ordinary. It shows each person who comes where the holy ground begins.',
+        he: 'האיש מוציא את יחזקאל אל לשכות הקודש שליד הבית. הן עומדות זו מול זו, וביניהן מהלך של עשר אמות. הן בנויות בשלוש קומות, והלשכות העליונות קצרות מכולן, כי האתיקים נוטלים חלק מרוחבן. הפסוק מוסיף שאין להן עמודים כעמודי החצרות. למה משמשות הלשכות? כאן יאכלו הכהנים הקרובים לה׳ את קודשי הקודשים. כאן יניחו את המנחה, את החטאת ואת האשם. וכאן יניחו את הבגדים ששירתו בהם. לפני שיצאו אל העם ילבשו בגדים אחרים, כי בגדי השרת קודש הם. מאחורי הבית, במערב, עומד בניין גדול. הוא שבעים אמה על תשעים, ועובי קירותיו חמש אמות. יש מפרשים הרואים בו בניין נפרד, כמו בדגם שלנו, ויש המונים אותו עם הבית. בסוף מודד האיש את ארבע הרוחות מבחוץ. החומה סביב נעשתה להבדיל בין הקודש לחול. היא מראה לכל הבא היכן מתחיל המקום הקדוש.',
+      },
+      simple: {
+        en: 'These tall buildings are the holy chambers of the Kohanim. They have three floors, and the top floor is the smallest. Here the Kohanim eat the holy food and keep their special clothes. When they go out to the people, they change into other clothes. The man with the reed measures all four sides. The wall shows everyone where the holy place begins.',
+        he: 'הבניינים הגבוהים האלה הם לשכות הקודש של הכהנים. יש להם שלוש קומות, והקומה העליונה היא הקטנה ביותר. כאן אוכלים הכהנים את המאכלים הקדושים ושומרים את הבגדים המיוחדים. כשהם יוצאים אל העם הם מחליפים בגדים. האיש עם הקנה מודד את כל ארבעת הצדדים. החומה מראה לכולם היכן מתחיל המקום הקדוש.',
+      },
+      citation: {
+        en: 'Yechezkel 41:12–15, 42:1–20 with Rashi and the Gra',
+        he: 'יחזקאל מ״א, י״ב–ט״ו; מ״ב, א׳–כ׳, רש״י והגר״א שם',
+      },
+      sourceId: 'lishkos_hakodesh',
+      shots: shots(card('lishkos_hakodesh'), [0.58, card('binyan_achorai')], [0.8, card('har_habayis')]),
+    },
+    {
+      ...SHLISHI,
+      lighting: 'tamid_morning',
+      id: 'reed_kavod_altar',
+      title: { en: 'The Return of the Glory of Hashem and the Altar', he: 'שיבת כבוד ה׳ והמזבח' },
+      full: {
+        en: 'Years before, Yechezkel had seen the Glory of Hashem leave the first House and stop on the mountain to the east. Now he is brought back to the gate that faces east. The Glory of the G-d of Yisrael is coming from the way of the east. Its voice is like the voice of great waters, and the earth shines with it. It enters by this same gate, and the Glory of Hashem fills the House. A voice says: This is the place where I will dwell among the Children of Yisrael forever. Then Hashem tells Yechezkel to teach the people the form of the House and all its laws. Our Sages say that when we study its plan, Hashem counts it as if we were busy building it. Now comes the altar. It rises in tiers, and each is narrower than the one below. The place of the fire is called Ariel. The verse measures twelve amos, and our Sages explain that this is from the middle to each side, twenty-four in all. For seven days the altar is made holy. And from the eighth day on, says Hashem, the offerings will be brought, and I will accept you with favour.',
+        he: 'שנים קודם לכן ראה יחזקאל את כבוד ה׳ עולה מן הבית הראשון ועומד על ההר שממזרח. עכשיו מוליכים אותו שוב אל השער הפונה קדימה. כבוד אלוקי ישראל בא מדרך הקדים. קולו כקול מים רבים, והארץ האירה מכבודו. הוא בא דרך השער הזה, וכבוד ה׳ ממלא את הבית. קול אומר: זה המקום אשר אשכון שם בתוך בני ישראל לעולם. אז מצווה ה׳ את יחזקאל ללמד את העם את צורת הבית ואת כל תורותיו. חכמינו אומרים שכאשר אנו לומדים את צורת הבית, מעלה עלינו הקב״ה כאילו אנו עוסקים בבניינו. ועכשיו המזבח. הוא עולה מדרגות מדרגות, וכל אחת צרה מזו שתחתיה. מקום האש נקרא אריאל. הפסוק מודד שתים עשרה אמות, וחכמינו מבארים שמן האמצע הוא מודד לכל רוח, ובסך הכול עשרים וארבע. שבעה ימים יחנכו את המזבח. ומן היום השמיני והלאה, אומר ה׳, יעשו הכהנים את הקרבנות, ורציתי אתכם.',
+      },
+      simple: {
+        en: 'This is the most exciting moment in the whole vision! The Glory of Hashem comes back through the gate in the east. Its sound is like rushing water, and the whole earth shines. Hashem says: Here I will live among the Children of Yisrael forever. And when we learn about the Beis HaMikdash, Hashem counts it as if we are helping to build it!',
+        he: 'זה הרגע המרגש ביותר בכל החזון! כבוד ה׳ חוזר דרך השער שבמזרח. קולו כמו קול של מים רבים, וכל הארץ מאירה. ה׳ אומר: כאן אשכון בתוך בני ישראל לעולם. וכשאנחנו לומדים על בית המקדש, ה׳ מחשיב לנו כאילו אנחנו עוזרים לבנות אותו!',
+      },
+      citation: {
+        en: 'Yechezkel 11:23, 43:1–27 · Midrash Tanchuma, Tzav 14 · Mishnah Middos 3:1',
+        he: 'יחזקאל י״א, כ״ג; מ״ג, א׳–כ״ז · מדרש תנחומא, צו י״ד · משנה מדות ג׳, א׳',
+      },
+      sourceId: 'yechezkel_altar_tiers',
+      shots: shots(card('outer_gates'), [0.3, card('sanctuary_facade')], [0.6, card('mizbeach_haolah')]),
+      vesselId: 'mizbeach_haolah',
+    },
+    {
+      ...SHLISHI,
+      id: 'reed_spring',
+      title: { en: 'The Spring That Flows East to the Dead Sea', he: 'המעיין היוצא מזרחה אל ים המלח' },
+      full: {
+        en: 'The last thing we follow is not a wall but water. Yechezkel comes back to the door of the House, and a thin stream is flowing from under the threshold. It runs eastward and passes south of the altar. Follow it across the outer court and out beside the eastern gate. The man walks on with a line in his hand. He measures one thousand amos, and the water comes to the ankles. He measures another thousand, and it comes to the knees. Another thousand, and it comes to the waist. Another thousand, and it is a river that no one can cross on foot. Yet no other stream has joined it. It grew by itself, from the holy place. Trees rise on both its banks. Their leaves do not wither and their fruit does not end. The water goes down to the Aravah and reaches the Dead Sea, and the salt sea is healed. Fishermen will stand from Ein Gedi onward and spread their nets. The fruit of the trees will be food, and their leaves will be for healing. So the vision that began with a measuring reed ends with a blessing that no one can measure. May we see it soon.',
+        he: 'הדבר האחרון שאחריו נלך איננו קיר אלא מים. יחזקאל שב אל פתח הבית, ומים דקים יוצאים מתחת למפתן. הם זורמים קדימה, ועוברים מדרום למזבח. נלך אחריהם דרך החצר החיצונה, והחוצה ליד שער המזרח. האיש ממשיך וקו בידו. הוא מודד אלף אמה, והמים מגיעים עד הקרסוליים. עוד אלף, והם מגיעים עד הברכיים. עוד אלף, והם מגיעים עד המותניים. עוד אלף, והנה נחל אשר לא ייעבר ברגל. ושום נחל אחר לא נשפך אליו. הוא גדל מעצמו, מן המקום הקדוש. עצים עולים על שפתו מזה ומזה. עלם לא ייבול ופריים לא ייתום. המים יורדים אל הערבה ובאים אל ים המלח, ומי הים המלוחים נרפאים. דייגים יעמדו מעין גדי והלאה ויפרשו את רשתותיהם. פרי העצים יהיה למאכל, ועליהם לתרופה. כך החזון שהתחיל בקנה של מידה מסתיים בברכה שאין לה מידה. יהי רצון שנזכה לראותה בקרוב.',
+      },
+      simple: {
+        en: 'A tiny stream comes out from under the door of the Beis HaMikdash. It flows past the Mizbeach, through the gate and down the valley. The farther it goes, the deeper it gets, until it is a great river! Fruit trees grow on both sides. It flows all the way to the Dead Sea, and then even that salty sea is full of fish. May we see it soon!',
+        he: 'זרם קטן יוצא מתחת לדלת של בית המקדש. הוא זורם ליד המזבח, דרך השער ואל העמק. ככל שהוא מתקדם הוא נעשה עמוק יותר, עד שהוא נהר גדול! עצי פרי גדלים משני צדדיו. הוא מגיע עד ים המלח, ואז גם הים המלוח הזה מלא דגים. יהי רצון שנראה זאת בקרוב!',
+      },
+      citation: {
+        en: 'Yechezkel 47:1–12 with Rashi · Yoma 77b–78a',
+        he: 'יחזקאל מ״ז, א׳–י״ב, רש״י שם · יומא ע״ז ע״ב–ע״ח ע״א',
+      },
+      sourceId: 'prophetic_spring',
+      shots: shots(
+        card('prophetic_spring'),
+        [0.2, SPRING_IN_THE_COURT],
+        [0.28, SPRING_AT_THE_GATE],
+        [0.55, SPRING_IN_THE_VALLEY],
+      ),
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// 6. Six sanctuaries. The only tour that moves from era to era.
+// ---------------------------------------------------------------------------
+
+const SIX_ERAS_EVOLUTION: GuidedTour = {
+  id: 'six_eras_evolution',
+  title: { en: 'Six Sanctuaries Across History · Mishkan to Bayis Shlishi', he: 'שישה מקדשים לאורך הדורות · מהמשכן עד בית שלישי' },
+  subtitle: {
+    en: 'One promise in six buildings, from the tent in the wilderness to the House that Yechezkel saw.',
+    he: 'הבטחה אחת בשישה בניינים, מן האוהל שבמדבר ועד הבית שראה יחזקאל.',
+  },
+  stops: [
+    {
+      era: 'mishkan',
+      lighting: 'midday',
+      id: 'evolution_mishkan',
+      title: { en: 'The Mishkan in the Wilderness', he: 'המשכן במדבר' },
+      full: {
+        en: 'Our journey through time begins in the sand. Yisrael has just come out of Mitzrayim, and Hashem says: Let them make Me a sanctuary, and I will dwell among them. The people bring so much gold, silver, copper and wool that Moshe has to tell them to stop. Betzalel and Oholiav build a House that can travel. Forty-eight tall boards, covered with gold, stand in ninety-six silver sockets. Woven curtains lie over them, then goat hair, and then skins. A fence of white linen goes around the court, one hundred amos by fifty. Inside stand the Menorah, the Shulchan and the golden altar. Behind the Paroches rests the Aron with the Luchos. All of it was finished and set up on the first of Nissan, in the second year after the Exodus. Then the cloud covered the tent, and the Glory of Hashem filled the Mishkan. When the cloud rose, the Levi’im took everything apart and carried it on. Keep this plan in mind, the court, the Kodesh and the Kodesh HaKodashim. We will meet it again at every stop.',
+        he: 'המסע שלנו בזמן מתחיל בחול. ישראל יצאו זה עתה ממצרים, וה׳ אומר: ועשו לי מקדש ושכנתי בתוכם. העם מביא זהב, כסף, נחושת וצמר, כל כך הרבה, עד שמשה צריך לומר להם לחדול. בצלאל ואהליאב בונים בית שאפשר לשאת בדרך. ארבעים ושמונה קרשים גבוהים מצופים זהב עומדים בתשעים ושישה אדני כסף. יריעות ארוגות פרושות עליהם, ומעליהן יריעות עזים, ומעליהן עורות. קלעים של שש לבן מקיפים את החצר, מאה אמה על חמישים. בפנים עומדים המנורה, השולחן ומזבח הזהב. מאחורי הפרוכת נח הארון ובו הלוחות. הכול הושלם והוקם באחד בניסן, בשנה השנית לצאתם ממצרים. אז כיסה הענן את האוהל, וכבוד ה׳ מלא את המשכן. כשנעלה הענן פירקו הלויים הכול ונשאו אותו הלאה. זכרו את התבנית הזאת, החצר, הקודש וקודש הקדשים. נפגוש אותה שוב בכל תחנה.',
+      },
+      simple: {
+        en: 'Our trip through time starts in the desert! Hashem told the Jewish people to build Him a special tent, the Mishkan. It had golden walls and beautiful woven curtains. Hashem’s cloud rested on it. When the cloud went up, it was time to travel. The Levi’im took the whole Mishkan apart and carried it to the next place.',
+        he: 'המסע שלנו בזמן מתחיל במדבר! ה׳ ציווה את עם ישראל לבנות לו אוהל מיוחד, המשכן. היו לו קירות זהב ויריעות ארוגות ויפות. הענן של ה׳ נח עליו. כשהענן עלה, הגיע הזמן לנסוע. הלויים פירקו את כל המשכן ונשאו אותו אל המקום הבא.',
+      },
+      citation: {
+        en: 'Shemos 25:8, 26:15–30, 27:9–19, 36:5–7, 40:17–38 · Bamidbar 4:1–33',
+        he: 'שמות כ״ה, ח׳; כ״ו, ט״ו–ל׳; כ״ז, ט׳–י״ט; ל״ו, ה׳–ז׳; מ׳, י״ז–ל״ח · במדבר ד׳, א׳–ל״ג',
+      },
+      sourceId: 'mishkan_kerashim_coverings',
+      shots: shots(
+        TEMPLE_ERA_MAP.mishkan.overviewCameraAmos,
+        [0.32, highlight('mishkan', 'mishkan-boards')],
+        [0.5, highlight('mishkan', 'mishkan-kodesh')],
+        [0.7, highlight('mishkan', 'mishkan-cloud')],
+      ),
+    },
+    {
+      era: 'shiloh',
+      lighting: 'midday',
+      id: 'evolution_shiloh',
+      title: { en: 'Mishkan Shiloh: Stone Walls and a Tent Roof', he: 'משכן שילה: קירות אבן וגג של יריעות' },
+      full: {
+        en: 'Yisrael has entered the Land. For fourteen years the Mishkan stood at Gilgal, while the Land was conquered and divided. Then it came here, to Shiloh in the hills of Ephraim. Look what has changed. The boards are gone, and walls of stone have taken their place. But there is no solid roof. The curtains of the Mishkan are still spread on top. That is why Scripture calls Shiloh both a house and a tent. It stood for three hundred and sixty-nine years. Families came up here for the festivals. Here Channah stood and prayed for a child. Her lips moved and her voice was not heard, and our Sages learned from her how we should pray. Eli the Kohen sat on his chair by the doorpost and blessed her. Her son Shmuel grew up in this place, and here, at night, Hashem called him by his name. The time of Shiloh ended in sorrow. The Aron was taken out to battle, and the Plishtim captured it. It came back to Yisrael, but never to Shiloh. The people were still waiting for a lasting home.',
+        he: 'ישראל נכנסו לארץ. ארבע עשרה שנה עמד המשכן בגלגל, כל זמן שכבשו וחילקו. אחר כך בא לכאן, לשילה שבהרי אפרים. הביטו מה השתנה. הקרשים אינם, ובמקומם קירות של אבן. אבל אין תקרה. היריעות של המשכן עדיין פרושות מלמעלה. לכן קורא הכתוב לשילה גם בית וגם אוהל. הוא עמד שלוש מאות שישים ותשע שנה. משפחות עלו לכאן לרגל. כאן עמדה חנה והתפללה על ילד. שפתיה נעו וקולה לא נשמע, וחכמינו למדו ממנה כיצד להתפלל. עלי הכהן ישב על הכיסא על מזוזת ההיכל, ובירך אותה. בנה שמואל גדל במקום הזה, וכאן, בלילה, קרא לו ה׳ בשמו. ימי שילה נגמרו בצער. הארון הוצא למלחמה, והפלשתים לקחו אותו. הוא חזר לישראל, אבל לא לשילה. העם עדיין חיכה לבית של קבע.',
+      },
+      simple: {
+        en: 'Now we are in the Land of Israel, in a town called Shiloh. The Mishkan has stone walls now, and its roof is still made of curtains. It stood here for three hundred and sixty-nine years! Channah came here and prayed quietly for a baby. Hashem listened, and she had a son. He was the prophet Shmuel.',
+        he: 'עכשיו אנחנו בארץ ישראל, במקום ששמו שילה. למשכן יש קירות אבן, והגג עדיין עשוי יריעות. הוא עמד כאן שלוש מאות שישים ותשע שנה! חנה באה לכאן והתפללה בשקט על תינוק. ה׳ שמע את תפילתה, ונולד לה בן. הוא היה שמואל הנביא.',
+      },
+      citation: {
+        en: 'Shmuel I 1–4 · Mishnah Zevachim 14:5–6 · Zevachim 118a–b · Berachos 31a · Beis HaBechirah 1:2',
+        he: 'שמואל א׳ פרקים א׳–ד׳ · משנה זבחים י״ד, ה׳–ו׳ · זבחים קי״ח ע״א–ע״ב · ברכות ל״א ע״א · הלכות בית הבחירה א׳, ב׳',
+      },
+      sourceId: 'shiloh_stone_walls_curtains',
+      shots: shots(
+        TEMPLE_ERA_MAP.shiloh.overviewCameraAmos,
+        [0.18, highlight('shiloh', 'shiloh-walls')],
+        [0.5, highlight('shiloh', 'shiloh-doorpost')],
+        [0.8, highlight('shiloh', 'shiloh-hills')],
+      ),
+    },
+    {
+      era: 'bayis_rishon',
+      lighting: 'midday',
+      id: 'evolution_rishon',
+      title: { en: 'Bayis Rishon: King Shlomo’s Beis HaMikdash', he: 'בית ראשון: בית המקדש של שלמה המלך' },
+      full: {
+        en: 'At last, a House that does not travel. David bought this mountain, the threshing floor of Aravnah, and prepared everything. His son Shlomo began to build in the fourth year of his reign, four hundred and eighty years after Yisrael left Mitzrayim. The stones came ready from the quarry, and no hammer or iron tool was heard in the House while it was built. Seven years later it was complete. It is sixty amos long, twenty wide and thirty high. Two copper pillars, Yachin and Boaz, stand at the front. In the court is the great Sea, a huge basin on twelve copper oxen. Inside, ten golden Menoros and ten golden tables stood beside the Menorah and the Shulchan of Moshe. The walls are covered with gold, over carvings of Keruvim, palms and flowers. In the Devir two tall Keruvim spread their wings over the Aron. When the Kohanim came out, the cloud filled the House, as it once filled the Mishkan. Shlomo prayed that Hashem would hear every prayer offered toward this place, even the prayer of a stranger from a distant land. The House stood for four hundred and ten years.',
+        he: 'סוף סוף, בית שאינו נודד. דוד קנה את ההר הזה, גורן ארוונה, והכין את הכול. שלמה בנו התחיל לבנות בשנה הרביעית למלכותו, ארבע מאות ושמונים שנה אחרי שיצאו ישראל ממצרים. האבנים באו מוכנות מן המחצב, ומקבות וכל כלי ברזל לא נשמעו בבית בהיבנותו. אחרי שבע שנים נשלם. אורכו שישים אמה, רוחבו עשרים וגובהו שלושים. שני עמודי נחושת, יכין ובועז, עומדים מלפניו. בחצר ניצב הים, כיור עצום על שנים עשר בקר של נחושת. בפנים עמדו עשר מנורות זהב ועשרה שולחנות זהב לצד המנורה והשולחן של משה. הקירות מצופים זהב, על פיתוחי כרובים, תימורות וציצים. בדביר פורשים שני כרובים גבוהים את כנפיהם על הארון. כשיצאו הכהנים מילא הענן את הבית, כמו שמילא פעם את המשכן. שלמה התפלל שה׳ ישמע כל תפילה אל המקום הזה, גם תפילתו של נוכרי מארץ רחוקה. הבית עמד ארבע מאות ועשר שנים.',
+      },
+      simple: {
+        en: 'King Shlomo built the first Beis HaMikdash, here in Yerushalayim. It took seven years. The stones were made ready far away, so it was quiet here, with no banging of iron tools. Can you see the two big copper pillars? They have names, Yachin and Boaz! Shlomo asked Hashem to listen to everyone who prays toward this place.',
+        he: 'שלמה המלך בנה את בית המקדש הראשון, כאן בירושלים. זה לקח שבע שנים. את האבנים הכינו במקום רחוק, ולכן היה כאן שקט, בלי דפיקות של כלי ברזל. רואים את שני עמודי הנחושת הגדולים? יש להם שמות, יכין ובועז! שלמה ביקש מה׳ לשמוע כל מי שמתפלל אל המקום הזה.',
+      },
+      citation: {
+        en: 'Melachim I 6–8 · Divrei HaYamim II 3:1, 4:7–8 · Menachos 98b–99a · Yoma 9a',
+        he: 'מלכים א׳ פרקים ו׳–ח׳ · דברי הימים ב׳ ג׳, א׳; ד׳, ז׳–ח׳ · מנחות צ״ח ע״ב–צ״ט ע״א · יומא ט׳ ע״א',
+      },
+      sourceId: 'rishon_sanctuary_yatzia',
+      shots: shots(
+        TEMPLE_ERA_MAP.bayis_rishon.overviewCameraAmos,
+        [0.36, highlight('bayis_rishon', 'rishon-yachin-boaz')],
+        [0.5, highlight('bayis_rishon', 'rishon-heichal')],
+        [0.66, highlight('bayis_rishon', 'rishon-cheruvim')],
+      ),
+    },
+    {
+      era: 'bayis_sheni_ezra',
+      lighting: 'tamid_morning',
+      id: 'evolution_ezra',
+      title: { en: 'Bayis Sheni: The Return from Bavel', he: 'בית שני: שיבת ציון מבבל' },
+      full: {
+        en: 'The first House was burned, and Yisrael went into exile in Bavel. Seventy years of ruin passed. Then Koresh, king of Persia, let the people go home and build. Those who returned were few, and their neighbours were hostile. So they did the most urgent thing first. Before there was a House they built the altar on its place, and the fire of the daily offering burned again. Then they laid the foundation of the House. The young shouted for joy. The old, who had seen the first House, wept aloud. The verse says that no one could tell the sound of the joy from the sound of the weeping. Enemies stopped the work, and the prophets Chaggai and Zecharyah called on the people to begin again. The House was finished in Adar, in the sixth year of King Daryavesh. The decree of Koresh speaks of sixty amos in height, and it tells of courses of great stones with a course of timber. Inside, the Devir was empty. The Aron was no longer there, only the Even HaShtiyah, the foundation stone. It was a humbler House. But the lamps were lit, and Yisrael was home.',
+        he: 'הבית הראשון נשרף, וישראל גלו לבבל. שבעים שנות חורבן עברו. אז הרשה כורש מלך פרס לעם לשוב ולבנות. השבים היו מעטים, ושכניהם היו עוינים. לכן עשו תחילה את הדחוף ביותר. עוד לפני שהיה בית בנו את המזבח על מכונתו, ואש התמיד בערה שוב. אחר כך הניחו את יסוד הבית. הצעירים הריעו בשמחה. הזקנים, שראו את הבית הראשון, בכו בקול גדול. הכתוב אומר שאין העם מכירים קול תרועת השמחה לקול בכי העם. אויבים עצרו את המלאכה, והנביאים חגי וזכריה קראו לעם להתחיל מחדש. הבית נשלם בחודש אדר, בשנה השישית לדריוש המלך. פקודת כורש מדברת על שישים אמה גובה, ועל נדבכים של אבן גדולה ונדבך של עץ. בפנים היה הדביר ריק. הארון לא היה שם עוד, אלא אבן השתייה בלבד. זה היה בית צנוע יותר. אבל הנרות דלקו, וישראל שבו הביתה.',
+      },
+      simple: {
+        en: 'After seventy sad years, the Jewish people came home from Bavel. First of all they built the Mizbeach again. Then they started to build the second Beis HaMikdash. The young people shouted for joy. The old people cried, because they remembered the first one. It was not as grand as before. But the Menorah was shining again in Yerushalayim!',
+        he: 'אחרי שבעים שנים עצובות חזר עם ישראל הביתה מבבל. קודם כול הם בנו שוב את המזבח. אחר כך התחילו לבנות את בית המקדש השני. הצעירים צעקו משמחה. הזקנים בכו, כי הם זכרו את הבית הראשון. הוא לא היה מפואר כמו קודם. אבל המנורה שוב האירה בירושלים!',
+      },
+      citation: {
+        en: 'Ezra 1:1–4, 3:2–13, 5:1–2, 6:3–15 · Chaggai 1–2 · Mishnah Yoma 5:2',
+        he: 'עזרא א׳, א׳–ד׳; ג׳, ב׳–י״ג; ה׳, א׳–ב׳; ו׳, ג׳–ט״ו · חגי פרקים א׳–ב׳ · משנה יומא ה׳, ב׳',
+      },
+      sourceId: 'ezra_foundation_tears_joy',
+      shots: shots(
+        TEMPLE_ERA_MAP.bayis_sheni_ezra.overviewCameraAmos,
+        [0.2, highlight('bayis_sheni_ezra', 'ezra-altar')],
+        [0.4, card('ezra_foundation_tears_joy')],
+        [0.82, highlight('bayis_sheni_ezra', 'ezra-stone')],
+      ),
+    },
+    {
+      era: 'bayis_sheni',
+      lighting: 'midday',
+      id: 'evolution_herod',
+      title: { en: 'Bayis Sheni after Herod: The House of Maseches Middos', he: 'בית שני אחרי הורדוס: הבית של מסכת מדות' },
+      full: {
+        en: 'Hundreds of years have passed, and the same House now looks like this. Herod was a harsh king, and he had put many of the Sages to death. Afterwards he asked Bava ben Buta, a Sage who was left, how he could make amends. The answer was that he had put out the light of the world, so let him go and work for the light of the world. And so he rebuilt the Beis HaMikdash. The front now rises one hundred amos. Its courses of coloured marble go in and out. The king wanted to cover them with gold, and the Sages told him to leave them, because they looked like the waves of the sea. Our Sages say: Whoever has not seen the building of Herod has never seen a beautiful building. This is the House that Maseches Middos measures for us, with its gates, its fifteen steps and its great altar. From all over the world people came up to it on the festivals. And yet the Devir was still empty. In all, the second House stood for four hundred and twenty years. Our Sages teach that it was destroyed because of baseless hatred. So we know what can help to bring it back.',
+        he: 'מאות שנים עברו, ואותו הבית נראה עכשיו כך. הורדוס היה מלך אכזר, והוא הרג רבים מן החכמים. אחר כך שאל את בבא בן בוטא, חכם שנותר, מה תקנתו. התשובה הייתה: הוא כיבה אורו של עולם, ילך ויעסוק באורו של עולם. וכך בנה מחדש את בית המקדש. חזיתו מתנשאת עכשיו למאה אמה. נדבכי השיש הצבעוני יוצאים ונכנסים. המלך ביקש לצפותם בזהב, והחכמים אמרו לו להניח להם, כי הם נראים כגלי הים. חכמינו אומרים: מי שלא ראה בניין הורדוס, לא ראה בניין נאה מימיו. זה הבית שמסכת מדות מודדת לנו, על שעריו, חמש עשרה מעלותיו ומזבחו הגדול. מכל העולם עלו אליו לרגל. ובכל זאת עדיין היה הדביר ריק. בסך הכול עמד הבית השני ארבע מאות ועשרים שנה. חכמינו מלמדים שחרב בעוון שנאת חינם. כך אנו יודעים מה יכול לעזור להשיב אותו.',
+      },
+      simple: {
+        en: 'King Herod rebuilt the second Beis HaMikdash and made it huge. Its marble stones looked like waves in the sea. Our Sages said it was the most beautiful building anyone could see! People came from all over the world. But it was destroyed, because people did not love each other. When we are kind to one another, we help to bring the Beis HaMikdash back.',
+        he: 'המלך הורדוס בנה מחדש את בית המקדש השני, והבית היה ענק. אבני השיש שלו נראו כמו גלים בים. חכמינו אמרו שלא היה בניין יפה ממנו! אנשים באו מכל העולם. אבל הבית נחרב, כי אנשים לא אהבו זה את זה. כשאנחנו טובים זה לזה, אנחנו עוזרים להשיב את בית המקדש.',
+      },
+      citation: {
+        en: 'Bava Basra 3b–4a · Sukkah 51b · Mishnah Middos 4:6–7 · Yoma 9a–b, 21b',
+        he: 'בבא בתרא ג׳ ע״ב–ד׳ ע״א · סוכה נ״א ע״ב · משנה מדות ד׳, ו׳–ז׳ · יומא ט׳ ע״א–ע״ב, כ״א ע״ב',
+      },
+      sourceId: 'herod_vs_ezra_renovation',
+      shots: shots(
+        TEMPLE_ERA_MAP.bayis_sheni.overviewCameraAmos,
+        [0.34, ULAM_FACADE_WIDE],
+        [0.62, highlight('bayis_sheni', 'sheni-nikanor')],
+        [0.8, highlight('bayis_sheni', 'sheni-lion')],
+      ),
+    },
+    {
+      ...SHLISHI,
+      lighting: 'tamid_morning',
+      id: 'evolution_shlishi',
+      title: { en: 'Bayis Shlishi: The Future Beis HaMikdash', he: 'בית שלישי: בית המקדש העתיד' },
+      full: {
+        en: 'Our last stop has not happened yet. This is the House that Yechezkel saw in Bavel, while the first one lay in ruins. Every gate and every court has its measure, and the man with the reed told him to make it all known to Yisrael. The Mishkan is here, in the same court, Kodesh and Kodesh HaKodashim. The stone of Shiloh is here, and the two pillars of Shlomo, and the waves of marble that the Sages loved. The Aron is in its place again. The Rambam writes that King Moshiach will build the Beis HaMikdash and gather the scattered of Yisrael. Rashi writes that it will be revealed already built, and will come from Heaven. Later teachers explain how both words can be true. The prophet Yeshayahu says that this House will be called a house of prayer for all the nations. Six sanctuaries, one road, one promise. In the wilderness Hashem said: I will dwell among them. To Yechezkel He said: I will dwell there among the Children of Yisrael forever. May it be rebuilt speedily, in our days.',
+        he: 'התחנה האחרונה שלנו עדיין לא הייתה. זה הבית שראה יחזקאל בבבל, כשהבית הראשון עמד בחורבנו. לכל שער ולכל חצר יש מידה, והאיש עם הקנה אמר לו להגיד את הכול לבית ישראל. המשכן נמצא כאן, באותה תבנית של חצר, קודש וקודש הקדשים. האבן של שילה נמצאת כאן, ושני העמודים של שלמה, וגלי השיש שאהבו החכמים. הארון שוב במקומו. הרמב״ם כותב שהמלך המשיח יבנה את המקדש ויקבץ נידחי ישראל. רש״י כותב שהמקדש ייגלה בנוי ומשוכלל, ויבוא מן השמיים. מורי הדורות ביארו כיצד שני הדברים אמת. ישעיהו הנביא אומר שהבית הזה ייקרא בית תפילה לכל העמים. שישה מקדשים, דרך אחת, הבטחה אחת. במדבר אמר ה׳: ושכנתי בתוכם. ליחזקאל אמר: אשר אשכון שם בתוך בני ישראל לעולם. יהי רצון שייבנה במהרה בימינו.',
+      },
+      simple: {
+        en: 'This is the Beis HaMikdash of the future! The prophet Yechezkel saw it in a vision. It has something from every stop on our trip. It has a holy court like the Mishkan, stone walls like Shiloh, and two tall pillars like King Shlomo’s House. People from all the nations will come here to pray. We ask Hashem every day: Please build it soon!',
+        he: 'זה בית המקדש של העתיד! יחזקאל הנביא ראה אותו בחזון. יש בו משהו מכל תחנה במסע שלנו. יש בו חצר קדושה כמו במשכן, קירות אבן כמו בשילה, ושני עמודים גבוהים כמו בבית של שלמה המלך. אנשים מכל העמים יבואו לכאן להתפלל. בכל יום אנחנו מבקשים מה׳: בנה אותו בקרוב!',
+      },
+      citation: {
+        en: 'Yechezkel 40–48 · Yeshayahu 56:7 · Melachim UMilchamos 11:1 · Rashi, Sukkah 41a · Likkutei Sichos 11, 18',
+        he: 'יחזקאל פרקים מ׳–מ״ח · ישעיהו נ״ו, ז׳ · הלכות מלכים ומלחמות י״א, א׳ · רש״י סוכה מ״א ע״א · ליקוטי שיחות י״א, י״ח',
+      },
+      sourceId: 'har_habayis',
+      shots: shots(
+        TEMPLE_ERA_MAP.bayis_shlishi.overviewCameraAmos,
+        [0.22, card('sanctuary_facade')],
+        [0.4, card('kodesh_hakodashim')],
+        [0.66, highlight('bayis_shlishi', 'shlishi-skyline')],
+      ),
+    },
+  ],
+};
+
+export const GUIDED_TOURS: readonly GuidedTour[] = [
+  FIRST_VISIT, SACRED_VESSELS, DAY_IN_MIKDASH, MASECHES_MIDDOS, YECHEZKEL_REED, SIX_ERAS_EVOLUTION,
+];
 
 export const GUIDED_TOUR_MAP: Readonly<Record<GuidedTourId, GuidedTour>> = {
   first_visit: FIRST_VISIT,
   sacred_vessels: SACRED_VESSELS,
   day_in_mikdash: DAY_IN_MIKDASH,
+  maseches_middos: MASECHES_MIDDOS,
+  yechezkel_reed: YECHEZKEL_REED,
+  six_eras_evolution: SIX_ERAS_EVOLUTION,
 };
 
 /** The pause between the end of the narration and the next stop, to look at the view. */

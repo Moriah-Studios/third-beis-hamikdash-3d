@@ -44,6 +44,10 @@ export const LOCALE_ES = {
     tabEras: '6 épocas',
     todayTitle: 'Superposición del Monte actual',
     overheardVoicesToggle: 'Voces cercanas',
+    immersiveUiToggle: 'Interfaz mínima',
+    welcomeExploreToast: 'Arrastra para explorar · Pulsa una estructura para ver fuentes · ? para atajos',
+    cardMore: 'Detalles',
+    cardLess: 'Menos',
     personArchetypeBadge: 'Figura halájica representativa',
     personFollow: 'Caminar junto a',
     personFollowing: 'Dejar de seguir',
@@ -294,6 +298,18 @@ export const LOCALE_ES = {
     reset: 'Restablecer',
     resetDefaults: 'Restaurar valores predeterminados',
     viewDifference: 'Ver diferencia',
+    compareShittos: 'Comparar Shittot',
+    compareShittosHint: 'Comparar dos configuraciones de comentaristas lado a lado con una superposición translúcida en 3D',
+    compareTitle: 'Comparación visual de Shittot',
+    compareBaseLabel: 'Modelo sólido',
+    compareGhostLabel: 'Capa translúcida',
+    compareSwap: 'Intercambiar opiniones',
+    compareOpacity: 'Opacidad de la capa',
+    compareDiffCount: 'diferencias',
+    compareIdentical: 'Ambas configuraciones coinciden en todas las lecturas modeladas.',
+    compareGhostBadge: '3D',
+    compareCollapse: 'Mostrar u ocultar detalles',
+    compareClose: 'Salir de la comparación',
     close: 'Cerrar',
     back: 'Atrás',
     selected: 'Seleccionado',
@@ -459,7 +475,7 @@ export const LOCALE_ES = {
     },
     ramchal_mishkanei_elyon: {
       name: 'Ramjal · Mishkanei Elyón',
-      summary: 'El plano del Ramjal para la Casa futura: un monte de 3,000 amot, pilares de sesenta amot en cada puerta, Ritzpá elevada, rampa sur y cámaras de tres pisos sostenidas por pilares dentro de sus muros. No hay edificio separado al oeste. El modelo conserva su propio trazado de patios: él asigna 317 × 312 amot al patio exterior, ubica el Soreg y el Jeil fuera de él, eleva la Ritzpá a la altura de las puertas y deja once amot detrás de la Casa. Los puntos que no trata mantienen su valor predeterminado.',
+      summary: 'El plano del Ramjal para la Casa futura: activa el plano maestro dedicado de Mishkanei Elyón de 334 × 329 amot (patio exterior de 317 × 312 amot) con un margen posterior de 11 amot detrás de la Casa, puertas de 50 amot flanqueadas por pilares Eilim de 60 amot, Ritzpá elevada, un monte de 3,000 amot, Soreg y Jeil fuera del patio, rampa sur y cámaras de tres pisos sostenidas por pilares dentro de sus muros, sin edificio separado al oeste. Los puntos que no trata mantienen su valor predeterminado.',
     },
     tiferes_yisrael: {
       name: 'Tiféret Israel · Yajín uBoaz y Tzurat Beit HaMikdash',
@@ -779,6 +795,13 @@ export const LOCALE_ES = {
         abba_yosi_13: 'Abba Yosi ben Janán · 13 puertas',
       },
     },
+    masterLayout: {
+      title: 'Plano maestro del Tercer Templo',
+      options: {
+        yechezkel_500: 'Yejezkel · Cuadrado de 500 × 500',
+        ramchal_334x329: 'Ramjal · Mishkanei Elyón 334 × 329',
+      },
+    },
   },
 
   stories: {
@@ -893,6 +916,57 @@ export const LOCALE_ES = {
     first_visit: 'Primera visita: de Har HaBayit al Devir',
     sacred_vessels: 'Conozca los recipientes sagrados',
     day_in_mikdash: 'Un día en el Beit HaMikdash',
+    maseches_middos: 'Tratado Middot, capítulos 1–5 · Puerta por puerta',
+    yechezkel_reed: 'Yejezkel 40–48 · La caña de medir de seis amot',
+    six_eras_evolution: 'Seis Santuarios a través de la historia · Del Mishkán al Tercer Templo',
+  },
+
+  playthroughs: {
+    oleh_regel_pesach: {
+      title: 'Olé Réguel en víspera de Pésaj',
+      subtitle: 'Elija un cordero, estudie los sellos de Nesajim y presente el Pésaj con su grupo',
+    },
+    kohen_morning_payis: {
+      title: 'Kohén de guardia: el Payis matutino',
+      subtitle: 'Eche el primer Payis, santifique manos y pies y ofrezca el Ketóret',
+    },
+    bikkurim_shavuos: {
+      title: 'Llevar Bikurim en Shavuot',
+      subtitle: 'Seleccione las Siete Especies, marche tras el buey dorado y recite Arami Oved Avi ante el Mizbéaj',
+    },
+    yom_kippur_kohen_gadol: {
+      title: 'Yom Kipur: tras los pasos del Kohén Gadol',
+      subtitle: 'Vístase de lino blanco, eche las suertes y observe la señal del hilo carmesí',
+    },
+    sukkos_simchas_beis_hashoevah: {
+      title: 'Sukot: extracción del agua y danza de antorchas',
+      subtitle: 'Siga el frasco de oro desde el Shiloaj y celebre la alegría del agua',
+    },
+    levi_duchan_watch: {
+      title: 'Leví en el Duján y guardia nocturna',
+      subtitle: 'Cumpla la guardia nocturna, tome su instrumento, espere el címbalo y cante el salmo del día',
+    },
+    shabbos_watch_lechem: {
+      title: 'Relevo de Shabat y Léjem HaPanim',
+      subtitle: 'Reciba la bendición de la guardia saliente, cambie el pan sin pausa y comparta los panes cálidos',
+    },
+    parah_adumah_kohen: {
+      title: 'El Kohén de la Pará Adumá',
+      subtitle: 'Permanezca apartado siete días, conduzca la vaca roja por la calzada, rocíe siete veces y divida las cenizas',
+    },
+  },
+
+  korbanos: {
+    korban_olah_semichah: 'Olá · Semijá y degüello en el norte',
+    korban_olah_zerikah: 'Olá y Shelamim · dos aspersiones que equivalen a cuatro',
+    korban_chatas_karnos: 'Jatat exterior · cuatro cuernos sobre la línea roja',
+    korban_chatas_pnimis: 'Jatat interior · dentro del Heijal',
+    korban_hefsheit_tables: 'Desollado, corte y salado',
+    korban_shelamim_todah: 'Shelamim y Todá · mecido y los cuarenta panes',
+    korban_menachos: 'Menajot · acercamiento y puñado',
+    korban_haof: 'Ofrendas de aves · Meliká y escurrido',
+    korban_asham: 'Asham: ofrenda de culpa',
+    korban_bechor_maaser: 'Bejor y Maaser Behemá: una sola aspersión',
   },
 } as const;
 

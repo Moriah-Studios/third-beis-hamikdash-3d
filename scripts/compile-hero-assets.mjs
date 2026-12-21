@@ -62,8 +62,8 @@ function parseCliArgs(argv) {
       out: { type: 'string', default: 'public/models' },
       'out-pack': { type: 'string' },
       'no-meshopt': { type: 'boolean', default: false },
-      'lite-ratio': { type: 'string', default: '0.25' },
-      'lite-error': { type: 'string', default: '0.01' },
+      'lite-ratio': { type: 'string', default: '0.60' },
+      'lite-error': { type: 'string', default: '0.004' },
       'dry-run': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -222,12 +222,14 @@ async function createCompiler({ ratio, error }) {
 
       const before = triangles(document);
       const resize = [maxTextureSize, maxTextureSize];
+      // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
+      const applySimplify = reduce && before >= 1500;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
       const clean = () => prune({ keepLeaves: true, keepExtras: true, keepAttributes: false, keepSolidTextures: false });
       await document.transform(
         dedup(), resample(), clean(), weld(),
         // Locked borders keep the parts of a mesh that use different materials from coming apart.
-        ...(reduce ? [simplify({ simplifier: MeshoptSimplifier, ratio, error, lockBorder: true }), clean()] : []),
+        ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio, error, lockBorder: true }), clean()] : []),
         ...(web ? webTextures(resize) : coreTextures(resize)),
         ...(withMeshopt ? [meshopt({ encoder: MeshoptEncoder, level: 'medium' })] : []),
       );

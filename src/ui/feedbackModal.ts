@@ -24,6 +24,8 @@ export interface FeedbackContext {
   shittahSummary: string;
   sequenceSummary: string;
   quality: string;
+  renderer?: string;
+  appVersion?: string;
   lang: 'en' | 'he';
   sourceId?: string | null;
   sourceTitle?: string | null;
@@ -76,7 +78,7 @@ const WORDS = {
   sourceFeatured: ['Most helpful for this type of report', 'הכי מועיל בסוג פנייה זה'],
   regarding: ['About this detail', 'בנוגע לפרט'],
   removeSubject: ['Remove', 'הסרה'],
-  attach: ['Include current 3D view link & context', 'צירוף קישור לזווית המצלמה הנוכחית ופרטי המצב'],
+  attach: ['Include current 3D view link, device & version info', 'צירוף קישור לזווית המצלמה הנוכחית ופרטי מכשיר וגרסה'],
   attached: ['Attached', 'מצורף'],
   nothingAttached: ['Nothing will be attached.', 'לא יצורף דבר.'],
   viewLink: ['Camera view link', 'קישור לזווית המצלמה'],
@@ -84,6 +86,9 @@ const WORDS = {
   shittah: ['Shittah', 'שיטה'],
   sequence: ['Sequence', 'סדר עבודה'],
   quality: ['Quality', 'איכות'],
+  version: ['Version', 'גרסה'],
+  device: ['Device', 'מכשיר'],
+  renderer: ['Renderer', 'מנוע תצוגה'],
   detail: ['Detail', 'פרט'],
   language: ['Language', 'שפה'],
   languageName: ['English', 'עברית'],
@@ -137,7 +142,11 @@ const WORDS = {
   rView: ['3D view', 'זווית התלת־ממד'],
   rViewOpen: ['Open this exact view', 'פתיחת הזווית המדויקת'],
   rContext: ['Scene', 'מצב התצוגה'],
-  rTech: ['Technical', 'פרטים טכניים'],
+  rTech: ['Device & Version', 'מכשיר וגרסה'],
+  rVersion: ['App version', 'גרסת האפליקציה'],
+  rDevice: ['Device', 'מכשיר'],
+  rRenderer: ['Renderer', 'מנוע תצוגה'],
+  rScreen: ['Screen', 'מסך'],
   rViewport: ['Viewport', 'גודל החלון'],
   rBrowser: ['Browser', 'דפדפן'],
   rNone: ['No description was written.', 'לא נכתב תיאור.'],
@@ -173,11 +182,107 @@ const MAX_TITLE = 120;
 const MAX_DETAILS = 4000;
 const MAX_SOURCE = 300;
 const MAX_LINK = 1500;
-const MAX_AGENT = 180;
+const MAX_AGENT = 220;
 const MAX_FIELD = 300;
+const MAX_VERSION = 64;
 const MAX_NAME = 120;
 const MAX_EMAIL = 254;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface DeviceSnapshot {
+  appVersion: string;
+  device: string;
+  browser: string;
+  userAgent: string;
+  screen: string;
+  viewport: string;
+}
+
+/** Build-time version (`v1.20.2 (abc1234)`) injected by Vite from `changelog.ts` + git short SHA. */
+export function resolveAppVersion(): string {
+  const ver = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__.trim() : '';
+  const commit = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__.trim() : '';
+  if (!ver && !commit) return 'dev';
+  if (!ver) return commit;
+  return commit ? `v${ver} (${commit})` : `v${ver}`;
+}
+
+/** Collect concise, privacy-respecting device, OS, browser, screen, and viewport metadata. */
+export function collectDeviceSnapshot(): DeviceSnapshot {
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const win = typeof window !== 'undefined' ? window : undefined;
+  const ua = nav?.userAgent ?? '';
+  const uaData = nav as (Navigator & {
+    userAgentData?: { platform?: string; mobile?: boolean; brands?: { brand: string; version: string }[] };
+    deviceMemory?: number;
+  }) | undefined;
+
+  const touch = Boolean(
+    (nav && nav.maxTouchPoints > 0)
+    || (win && typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches),
+  );
+
+  // OS detection
+  let os = 'Unknown OS';
+  const rawPlat = uaData?.userAgentData?.platform || nav?.platform || '';
+  if (/iPhone|iPod/i.test(ua)) os = 'iOS';
+  else if (/iPad/i.test(ua) || (/Mac/i.test(rawPlat) && touch)) os = 'iPadOS';
+  else if (/Android/i.test(ua)) {
+    const m = ua.match(/Android\s+([\d.]+)/i);
+    os = m ? `Android ${m[1]}` : 'Android';
+  } else if (/CrOS/i.test(ua)) os = 'ChromeOS';
+  else if (/Windows/i.test(ua) || /Win/i.test(rawPlat)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua) || /Mac/i.test(rawPlat)) os = 'macOS';
+  else if (/Linux/i.test(ua) || /Linux/i.test(rawPlat)) os = 'Linux';
+  else if (rawPlat) os = rawPlat;
+
+  // Form factor
+  const isMobile = Boolean(uaData?.userAgentData?.mobile) || /Mobi|iPhone|iPod|Android.*Mobile/i.test(ua);
+  const isTablet = !isMobile && (/iPad|Tablet|Android/i.test(ua) || os === 'iPadOS');
+  const form = isMobile ? 'Mobile' : isTablet ? 'Tablet' : 'Desktop';
+
+  // Browser summary
+  let browser = '';
+  const brands = uaData?.userAgentData?.brands?.filter((b) => !/Not.?A|Chromium/i.test(b.brand));
+  if (brands && brands.length) {
+    browser = `${brands[0]!.brand} ${brands[0]!.version}`;
+  } else {
+    const matchers: readonly [RegExp, string][] = [
+      [/Edg(?:A|iOS)?\/([\d.]+)/, 'Edge'],
+      [/OPR\/([\d.]+)/, 'Opera'],
+      [/FxiOS\/([\d.]+)/, 'Firefox'],
+      [/Firefox\/([\d.]+)/, 'Firefox'],
+      [/CriOS\/([\d.]+)/, 'Chrome'],
+      [/Chrome\/([\d.]+)/, 'Chrome'],
+      [/Version\/([\d.]+).*Safari/, 'Safari'],
+      [/Safari\/([\d.]+)/, 'Safari'],
+    ];
+    for (const [re, label] of matchers) {
+      const m = ua.match(re);
+      if (m?.[1]) {
+        browser = `${label} ${m[1].split('.').slice(0, 2).join('.')}`;
+        break;
+      }
+    }
+  }
+  if (!browser) browser = 'Unknown browser';
+
+  const dpr = win && Number.isFinite(win.devicePixelRatio) ? Math.round(win.devicePixelRatio * 100) / 100 : 1;
+  const viewport = win ? `${win.innerWidth}×${win.innerHeight}` : '';
+  const screen = win?.screen ? `${win.screen.width}×${win.screen.height} @${dpr}x` : '';
+  const mem = typeof uaData?.deviceMemory === 'number' && uaData.deviceMemory > 0 ? `${uaData.deviceMemory}GB` : '';
+  const cores = typeof nav?.hardwareConcurrency === 'number' && nav.hardwareConcurrency > 0 ? `${nav.hardwareConcurrency}c` : '';
+
+  const deviceParts = [os, form, touch ? 'Touch' : '', browser, screen, mem || cores].filter(Boolean);
+  return {
+    appVersion: oneLine(resolveAppVersion(), MAX_VERSION),
+    device: oneLine(deviceParts.join(' · '), MAX_FIELD),
+    browser: oneLine(browser, 80),
+    userAgent: oneLine(ua, MAX_AGENT),
+    screen: oneLine(screen, 48),
+    viewport: oneLine(viewport, 40),
+  };
+}
 
 const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
@@ -212,8 +317,8 @@ export class FeedbackModal {
   private sent = false;
   private attach = true;
   private snapshot: FeedbackContext | null = null;
-  /** The window size when the dialog was opened, so that the preview and the report always agree. */
-  private viewport = '';
+  /** The device, screen, browser, and app version snapshot when the dialog was opened. */
+  private deviceInfo: DeviceSnapshot = collectDeviceSnapshot();
   private subject: { id: string; title: string } | null = null;
   private titleMissing = false;
   private emailInvalid = false;
@@ -267,7 +372,8 @@ export class FeedbackModal {
     const context = this.getContext();
     this.lang = context.lang;
     this.snapshot = context;
-    this.viewport = `${window.innerWidth}×${window.innerHeight}`;
+    this.deviceInfo = collectDeviceSnapshot();
+    if (context.appVersion?.trim()) this.deviceInfo.appVersion = oneLine(context.appVersion, MAX_VERSION);
     if (prefill.category) this.category = prefill.category;
     this.subject = prefill.sourceId ? { id: prefill.sourceId, title: prefill.sourceTitle ?? '' }
       : context.sourceId ? { id: context.sourceId, title: context.sourceTitle ?? '' } : null;
@@ -559,7 +665,7 @@ export class FeedbackModal {
   /** Names everything that `payload` puts into `context`. Keep the two in step. */
   private syncPreview(): void {
     const node = this.node('preview');
-    const { lang } = this;
+    const { lang, snapshot, deviceInfo } = this;
     if (!this.attach) {
       node.textContent = word(lang, 'nothingAttached');
       return;
@@ -568,8 +674,17 @@ export class FeedbackModal {
     const items = [[word(lang, 'viewLink'), ''] as [string, string], ...this.attachments(),
       ...(subject ? [[word(lang, 'detail'), oneLine(subject.title, MAX_FIELD)] as [string, string]] : []),
       [word(lang, 'language'), word(lang, 'languageName')] as [string, string]];
+    const techChips: [Key, string][] = [
+      ['version', deviceInfo.appVersion],
+      ['device', deviceInfo.device],
+      ...(snapshot?.renderer ? [['renderer', oneLine(snapshot.renderer, MAX_FIELD)] as [Key, string]] : []),
+      ['rViewport', deviceInfo.viewport],
+    ];
     node.innerHTML = `<b>${escapeHtml(word(lang, 'attached'))}:</b> ${items.map(([label, value]) =>
-      `<span class="fb-chip"><i>${escapeHtml(label)}</i>${value ? ` ${escapeHtml(value)}` : ''}</span>`).join('')}<span class="fb-chip"><i>${escapeHtml(word(lang, 'rViewport'))}</i> <span dir="ltr">${this.viewport}</span></span>`;
+      `<span class="fb-chip"><i>${escapeHtml(label)}</i>${value ? ` ${escapeHtml(value)}` : ''}</span>`).join('')}${techChips
+      .filter(([, value]) => Boolean(value))
+      .map(([key, value]) => `<span class="fb-chip"><i>${escapeHtml(word(lang, key))}</i> <span dir="ltr">${escapeHtml(value)}</span></span>`)
+      .join('')}`;
   }
 
   private syncTitle(): void {
@@ -633,10 +748,16 @@ export class FeedbackModal {
     if (this.attach && snapshot) {
       const scene = this.attachments();
       if (scene.length) lines.push('', `### ${w('rContext')}`, ...scene.map(([label, value]) => `- ${label}: ${value}`));
-      const agent = oneLine(navigator.userAgent, MAX_AGENT);
-      lines.push('', `### ${w('rTech')}`,
-        `- ${w('rViewport')}: ${code(this.viewport)}`,
-        `- ${w('rBrowser')}: ${code(agent)}`);
+      const { deviceInfo } = this;
+      const techLines = [
+        `- ${w('rVersion')}: ${code(deviceInfo.appVersion)}`,
+        `- ${w('rDevice')}: ${code(deviceInfo.device)}`,
+        ...(snapshot.renderer ? [`- ${w('rRenderer')}: ${code(oneLine(snapshot.renderer, MAX_FIELD))}`] : []),
+        ...(deviceInfo.screen ? [`- ${w('rScreen')}: ${code(deviceInfo.screen)}`] : []),
+        `- ${w('rViewport')}: ${code(deviceInfo.viewport)}`,
+        `- ${w('rBrowser')}: ${code(deviceInfo.userAgent || deviceInfo.browser)}`,
+      ];
+      lines.push('', `### ${w('rTech')}`, ...techLines);
     }
     return lines.join('\n');
   }
@@ -680,6 +801,7 @@ export class FeedbackModal {
       website: this.field('website').value,
     };
     if (this.attach && snapshot) {
+      const { deviceInfo } = this;
       data.context = {
         shareUrl: cut(snapshot.shareUrl, MAX_LINK),
         era: oneLine(snapshot.era, MAX_FIELD),
@@ -688,7 +810,13 @@ export class FeedbackModal {
         quality: oneLine(snapshot.quality, MAX_FIELD),
         lang: this.lang,
         ...(subject ? { sourceId: subject.id, sourceTitle: oneLine(subject.title, MAX_FIELD) } : {}),
-        viewport: this.viewport,
+        appVersion: deviceInfo.appVersion,
+        device: deviceInfo.device,
+        ...(snapshot.renderer ? { renderer: oneLine(snapshot.renderer, MAX_FIELD) } : {}),
+        browser: deviceInfo.browser,
+        userAgent: deviceInfo.userAgent,
+        screen: deviceInfo.screen,
+        viewport: deviceInfo.viewport,
       };
     }
     return data;

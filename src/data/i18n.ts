@@ -359,6 +359,10 @@ const messages: Record<string, readonly [string, string]> = {
   qualityUltraLow: ['Ultra Low (Fast · No People)', 'קל במיוחד (מהיר · ללא דמויות)'],
   showPeopleToggle: ['People in Scene', 'דמויות בסצנה'],
   overheardVoicesToggle: ['Overheard Voices', 'קולות מהסביבה'],
+  immersiveUiToggle: ['Minimal Interface', 'תצוגה נקייה'],
+  welcomeExploreToast: ['Drag to explore · Click any structure for Torah sources · ? for shortcuts', 'גררו לסיור · לחצו על כל מבנה למקורות · סימן שאלה לקיצורים'],
+  cardMore: ['Details', 'פרטים'],
+  cardLess: ['Less', 'מזער'],
   personArchetypeBadge: ['Representative Halachic Figure', 'דמות הלכתית מייצגת'],
   personFollow: ['Walk With Them', 'צעד עמו'],
   personFollowing: ['Stop Following', 'עצור מעקב'],
@@ -395,6 +399,18 @@ const messages: Record<string, readonly [string, string]> = {
   shittosEra_bayis_shlishi: ['Bayis Shlishi', 'בית שלישי'], shittosFor_bayis_shlishi: ['Bayis Shlishi', 'לבית שלישי'],
   reset: ['Reset', 'איפוס'],
   resetDefaults: ['Restore defaults', 'חזרה לברירת המחדל'], viewDifference: ['View Difference', 'הצגת ההבדל'],
+  compareShittos: ['Compare Shittos', 'השוואת שיטות'],
+  compareShittosHint: ['Compare two commentary presets side by side with a 3D translucent overlay', 'השוואת שתי שיטות פרשנים זו מול זו בשכבה שקופה בתלת־ממד'],
+  compareTitle: ['Shittah Visual Compare', 'השוואת שיטות בתלת־ממד'],
+  compareBaseLabel: ['Solid Model', 'דגם מוצק'],
+  compareGhostLabel: ['Ghost Overlay', 'שכבה שקופה'],
+  compareSwap: ['Swap opinions', 'החלפת השיטות'],
+  compareOpacity: ['Overlay opacity', 'שקיפות השכבה'],
+  compareDiffCount: ['differences', 'הבדלים'],
+  compareIdentical: ['Both presets agree on every modelled reading.', 'שתי השיטות שוות בכל הפרטים המודגמים.'],
+  compareGhostBadge: ['3D', 'תלת־ממד'],
+  compareCollapse: ['Toggle details', 'הצגה או הסתרה של הפירוט'],
+  compareClose: ['Exit compare', 'סגירת ההשוואה'],
   close: ['Close', 'סגירה'], back: ['Back', 'חזרה'], selected: ['Selected', 'נבחר'],
   avodahTitle: ['Seder HaAvodah', 'סדר העבודה'], chooseSequence: ['Choose a sequence', 'בחירת סדר עבודה'],
   yom_kippur: ['Yom Kippur', 'יום הכיפורים'], tamid: ['Korban Tamid', 'קרבן התמיד'],
@@ -568,6 +584,19 @@ export function localizeFestivalTitle(lang: Lang, id: string, fallback: string):
 
 export function localizeGuidedTourTitle(lang: Lang, id: string, fallback: string): string {
   return getLoadedLocale(lang)?.guidedTours[id] ?? fallback
+}
+
+export function localizePlaythrough<T extends { readonly title: string; readonly subtitle: string }>(
+  lang: Lang,
+  id: string,
+  fallback: T,
+): T {
+  const pack = getLoadedLocale(lang)?.playthroughs[id]
+  return pack ? { ...fallback, title: pack.title, subtitle: pack.subtitle } : fallback
+}
+
+export function localizeKorbanStageTitle(lang: Lang, id: string, fallback: string): string {
+  return getLoadedLocale(lang)?.korbanos[id] ?? fallback
 }
 
 const ltrTuple = (values: readonly number[]) => `\u2066${values.join('\u00A0×\u00A0')}\u2069`

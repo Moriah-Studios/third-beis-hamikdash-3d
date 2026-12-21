@@ -8,6 +8,8 @@ export interface LocalePack {
   readonly stories: Readonly<Record<string, string>>;
   readonly festivals: Readonly<Record<string, string>>;
   readonly guidedTours: Readonly<Record<string, string>>;
+  readonly playthroughs: Readonly<Record<string, { readonly title: string; readonly subtitle: string }>>;
+  readonly korbanos: Readonly<Record<string, string>>;
 }
 
 export const LOCALE_FR: LocalePack = {
@@ -50,6 +52,10 @@ export const LOCALE_FR: LocalePack = {
     tabEras: '6 époques',
     todayTitle: 'Superposition du Mont actuel',
     overheardVoicesToggle: 'Voix ambiantes',
+    immersiveUiToggle: 'Interface épurée',
+    welcomeExploreToast: 'Faites glisser pour explorer · Cliquez sur un édifice pour les sources · ? pour les raccourcis',
+    cardMore: 'Détails',
+    cardLess: 'Réduire',
     personArchetypeBadge: 'Figure halakhique représentative',
     personFollow: 'Marcher avec',
     personFollowing: 'Arrêter de suivre',
@@ -300,6 +306,18 @@ export const LOCALE_FR: LocalePack = {
     reset: 'Réinitialiser',
     resetDefaults: 'Rétablir les valeurs par défaut',
     viewDifference: 'Voir la différence',
+    compareShittos: 'Comparer les chittoth',
+    compareShittosHint: 'Comparer deux préréglages de commentateurs côte à côte avec une superposition translucide en 3D',
+    compareTitle: 'Comparaison visuelle des chittoth',
+    compareBaseLabel: 'Modèle solide',
+    compareGhostLabel: 'Calque translucide',
+    compareSwap: 'Inverser les avis',
+    compareOpacity: 'Opacité du calque',
+    compareDiffCount: 'différences',
+    compareIdentical: 'Les deux préréglages concordent sur chaque lecture modélisée.',
+    compareGhostBadge: '3D',
+    compareCollapse: 'Afficher ou masquer les détails',
+    compareClose: 'Quitter la comparaison',
     close: 'Fermer',
     back: 'Retour',
     selected: 'Sélectionné',
@@ -461,7 +479,7 @@ export const LOCALE_FR: LocalePack = {
     },
     ramchal_mishkanei_elyon: {
       name: 'Ram’hal · Michkanei Elyon',
-      summary: 'Le plan du Temple futur selon le Ram’hal : un mont de 3 000 coudées, des piliers de soixante coudées à chaque porte, une Ritsfa surélevée, une rampe au sud et des chambres de trois étages portées par des piliers intégrés à leurs murs, sans édifice distinct à l’ouest. Le modèle conserve son propre plan de parvis : le Ram’hal donne 317 × 312 coudées au parvis extérieur, place le Soreg et le ‘Héil à l’extérieur, élève la Ritsfa à hauteur des portes et laisse onze coudées derrière le Sanctuaire.',
+      summary: 'Le plan du Temple futur selon le Ram’hal : active le plan d’ensemble dédié de Michkanei Elyon (enveloppe de 334 × 329 coudées, parvis extérieur de 317 × 312 coudées) avec une marge arrière de 11 coudées derrière le Sanctuaire, des portes de 50 coudées encadrées de piliers Eilim de 60 coudées, une Ritsfa surélevée, un mont de 3 000 coudées, le Soreg et le ‘Héil hors du parvis, une rampe au sud et des chambres de trois étages portées par des piliers dans leurs murs, sans édifice distinct à l’ouest.',
     },
     tiferes_yisrael: {
       name: 'Tiféreth Israël · Yakhin ouBoaz et Tsourath Beith HaMikdach',
@@ -653,6 +671,10 @@ export const LOCALE_FR: LocalePack = {
       title: 'Nombre de portes de l’Azara au Second Temple',
       options: ['Midoth et Rambam · 7 portes', 'Abba Yossi ben ‘Hanan · 13 portes'],
     },
+    masterLayout: {
+      title: 'Plan d’ensemble du Troisième Temple',
+      options: ['Ézéchiel · Carré de 500 × 500', 'Ram’hal · Michkanei Elyon 334 × 329'],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',
@@ -764,6 +786,55 @@ export const LOCALE_FR: LocalePack = {
     first_visit: 'Première visite : du Har HaBayith au Dévir',
     sacred_vessels: 'À la rencontre des ustensiles sacrés',
     day_in_mikdash: 'Une journée au Beith HaMikdach',
+    maseches_middos: 'Traité Midoth, chapitres 1–5 · Porte après porte',
+    yechezkel_reed: 'Ézéchiel 40–48 · Le roseau de mesure de six coudées',
+    six_eras_evolution: 'Six Sanctuaires à travers l’histoire · Du Michkan au Troisième Temple',
+  },
+  playthroughs: {
+    oleh_regel_pesach: {
+      title: 'Olé Réguel la veille de Pessa’h',
+      subtitle: 'Choisissez un agneau, étudiez les sceaux des Nessa’him et apportez le Pessa’h avec votre groupe',
+    },
+    kohen_morning_payis: {
+      title: 'Kohen de garde : le Payis du matin',
+      subtitle: 'Tirez le premier Payis, sanctifiez mains et pieds et offrez la Ketoret',
+    },
+    bikkurim_shavuos: {
+      title: 'Apporter les Bikourim à Chavouoth',
+      subtitle: 'Choisissez les Sept Espèces, marchez derrière le bœuf aux cornes dorées et récitez Arami Oved Avi devant le Mizbéa’h',
+    },
+    yom_kippur_kohen_gadol: {
+      title: 'Yom Kippour : sur les pas du Kohen Gadol',
+      subtitle: 'Revêtez le lin blanc, tirez les sorts et étudiez le signe du fil écarlate',
+    },
+    sukkos_simchas_beis_hashoevah: {
+      title: 'Soukkoth : puisage de l’eau et danse aux flambeaux',
+      subtitle: 'Suivez la fiole d’or depuis le Chiloa’h et célébrez la joie du puisage',
+    },
+    levi_duchan_watch: {
+      title: 'Lévi sur le Dou’han et garde de nuit',
+      subtitle: 'Assurez la garde nocturne, prenez votre instrument, guettez la cymbale et chantez le psaume du jour',
+    },
+    shabbos_watch_lechem: {
+      title: 'Relève du Chabbath et Lé’hem HaPanim',
+      subtitle: 'Recevez la bénédiction de la garde sortante, remplacez les pains sans interruption et partagez les pains chauds',
+    },
+    parah_adumah_kohen: {
+      title: 'Le Kohen de la Para Adouma',
+      subtitle: 'Demeurez à l’écart sept jours, menez la vache rousse sur le pont à arches, aspergez sept fois et partagez les cendres',
+    },
+  },
+  korbanos: {
+    korban_olah_semichah: 'Ola · Semikha et abattage au nord',
+    korban_olah_zerikah: 'Ola et Chelamim · deux aspersions qui en valent quatre',
+    korban_chatas_karnos: '‘Hatath extérieure · quatre cornes au-dessus de la ligne rouge',
+    korban_chatas_pnimis: '‘Hatath intérieure · dans le Héikhal',
+    korban_hefsheit_tables: 'Dépouillement, découpe et salage',
+    korban_shelamim_todah: 'Chelamim et Toda · balancement et quarante pains',
+    korban_menachos: 'Mena’hoth · présentation et poignée',
+    korban_haof: 'Offrandes d’oiseaux · Mélika et pression du sang',
+    korban_asham: 'Acham : sacrifice de culpabilité',
+    korban_bechor_maaser: 'Békhor et Maasser Béhéma : une seule aspersion',
   },
 };
 

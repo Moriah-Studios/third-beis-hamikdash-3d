@@ -1,0 +1,303 @@
+/**
+ * Lazy HD/Lite sculpted ornament and hillside flora swapper.
+ *
+ * Uses `loadHeroAsset()` from `src/engine/assetLibrary.ts` to upgrade tagged LOD-0
+ * `InstancedMesh` ornaments (`temple_rosette_sculpt`, `temple_pomegranate_sculpt`)
+ * and hillside groves (`judean_olive_sculpt`, `judean_cypress_sculpt`) on desktop
+ * `high` (`lite` GLB) and `ultra` (`hd` GLB) tiers while keeping startup at 0 bytes
+ * and leaving `ultra_low`, `low`, and `medium` on their lean procedural fallbacks.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
+import type { QualityPreset } from '../engine/scene';
+import { applyBoxUV } from '../materials/textures';
+
+export type SculptedOrnamentName =
+  | 'temple_rosette_sculpt'
+  | 'temple_pomegranate_sculpt'
+  | 'judean_olive_sculpt'
+  | 'judean_cypress_sculpt';
+
+export interface SculptedFoliagePalette {
+  readonly canopyLow: readonly [number, number, number];
+  readonly canopyHigh: readonly [number, number, number];
+  readonly barkLow: readonly [number, number, number];
+  readonly barkHigh: readonly [number, number, number];
+}
+
+export interface SculptedAssetSwapper {
+  setQuality(q: QualityPreset): Promise<void>;
+  dispose(): void;
+}
+
+export interface SculptedSwapperOptions {
+  /** Uniform scale applied to extracted ornament geometries (e.g. `AMAH` for architectural ornaments). */
+  readonly ornamentScale?: number;
+}
+
+const VALID_ASSETS: ReadonlySet<string> = new Set<SculptedOrnamentName>([
+  'temple_rosette_sculpt',
+  'temple_pomegranate_sculpt',
+  'judean_olive_sculpt',
+  'judean_cypress_sculpt',
+]);
+
+function tierForQuality(q: QualityPreset): HeroAssetTier | null {
+  if (q === 'ultra') return 'hd';
+  if (q === 'high') return 'lite';
+  return null;
+}
+
+function keepAttributes(g: THREE.BufferGeometry, keep: ReadonlySet<string>): void {
+  for (const name of Object.keys(g.attributes)) {
+    if (!keep.has(name)) g.deleteAttribute(name);
+  }
+}
+
+/**
+ * Promote quantized / interleaved glTF attributes (e.g. Meshopt Int16Array in [-1, 1])
+ * into plain Float32Array buffers before `applyMatrix4` so node scales/translations never overflow.
+ */
+function dequantizeAttributes(geometry: THREE.BufferGeometry): void {
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    if (name !== 'position' && name !== 'normal' && name !== 'uv') continue;
+    const isInterleaved = attr instanceof THREE.InterleavedBufferAttribute;
+    if (!isInterleaved && !attr.normalized && attr.array instanceof Float32Array) continue;
+    const out = new Float32Array(attr.count * attr.itemSize);
+    for (let i = 0; i < attr.count; i++) {
+      const base = i * attr.itemSize;
+      out[base] = attr.getX(i);
+      if (attr.itemSize >= 2) out[base + 1] = attr.getY(i);
+      if (attr.itemSize >= 3) out[base + 2] = attr.getZ(i);
+      if (attr.itemSize >= 4) out[base + 3] = attr.getW(i);
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(out, attr.itemSize, false));
+  }
+}
+
+/**
+ * Extract and merge all mesh geometries under `group` with local transforms baked in,
+ * normalizing strictly to non-indexed `{ position, normal, uv }`.
+ */
+export function extractOrnamentGeometry(
+  group: THREE.Group,
+  boxUvTile = 1.2,
+  scale = 1,
+): THREE.BufferGeometry | null {
+  group.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const rel = new THREE.Matrix4();
+  const parts: THREE.BufferGeometry[] = [];
+  const keep = new Set(['position', 'normal', 'uv']);
+
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !(obj.geometry instanceof THREE.BufferGeometry)) return;
+    rel.multiplyMatrices(invRoot, obj.matrixWorld);
+    const cloned = obj.geometry.clone();
+    dequantizeAttributes(cloned);
+    cloned.applyMatrix4(rel);
+    const nonIdx = cloned.index ? cloned.toNonIndexed() : cloned;
+    if (nonIdx !== cloned) cloned.dispose();
+    if (!nonIdx.getAttribute('normal')) nonIdx.computeVertexNormals();
+    if (!nonIdx.getAttribute('uv')) applyBoxUV(nonIdx, boxUvTile);
+    keepAttributes(nonIdx, keep);
+    parts.push(nonIdx);
+  });
+
+  if (parts.length === 0) return null;
+  const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts, false);
+  if (parts.length > 1) for (const p of parts) p.dispose();
+  if (!merged) return null;
+  if (scale !== 1) merged.scale(scale, scale, scale);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Extract `bark` (`aLeaf = 0`) and `canopy` (`aLeaf = 1`) meshes under `group`,
+ * producing a non-indexed `{ position, normal, color, aLeaf }` geometry matching
+ * `createFoliageMaterial()` in `src/engine/scene.ts` on both WebGL2 and WebGPU.
+ */
+export function extractFoliageGeometry(
+  group: THREE.Group,
+  palette: SculptedFoliagePalette,
+): THREE.BufferGeometry | null {
+  group.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const rel = new THREE.Matrix4();
+  const parts: THREE.BufferGeometry[] = [];
+  const keep = new Set(['position', 'normal', 'color', 'aLeaf']);
+
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !(obj.geometry instanceof THREE.BufferGeometry)) return;
+    rel.multiplyMatrices(invRoot, obj.matrixWorld);
+    const cloned = obj.geometry.clone();
+    dequantizeAttributes(cloned);
+    cloned.applyMatrix4(rel);
+    const nonIdx = cloned.index ? cloned.toNonIndexed() : cloned;
+    if (nonIdx !== cloned) cloned.dispose();
+    if (!nonIdx.getAttribute('normal')) nonIdx.computeVertexNormals();
+    nonIdx.deleteAttribute('uv');
+    nonIdx.computeBoundingBox();
+    const box = nonIdx.boundingBox!;
+    const pos = nonIdx.getAttribute('position');
+    const isBark = obj.name.toLowerCase().includes('bark');
+    const low = isBark ? palette.barkLow : palette.canopyLow;
+    const high = isBark ? palette.barkHigh : palette.canopyHigh;
+    const leaf = isBark ? 0 : 1;
+    const colors = new Float32Array(pos.count * 3);
+    const span = Math.max(1e-6, box.max.y - box.min.y);
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getY(i) - box.min.y) / span;
+      colors[i * 3] = low[0] + (high[0] - low[0]) * t;
+      colors[i * 3 + 1] = low[1] + (high[1] - low[1]) * t;
+      colors[i * 3 + 2] = low[2] + (high[2] - low[2]) * t;
+    }
+    nonIdx.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    nonIdx.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(pos.count).fill(leaf), 1));
+    keepAttributes(nonIdx, keep);
+    parts.push(nonIdx);
+  });
+
+  if (parts.length === 0) return null;
+  const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts, false);
+  if (parts.length > 1) for (const p of parts) p.dispose();
+  if (!merged) return null;
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Find all `InstancedMesh`es tagged with `userData.sculptAsset` under `root` and swap
+ * their LOD-0 geometry lazily between procedural fallback (`ultra_low`/`low`/`medium`)
+ * and compiled Meshopt GLBs (`high` -> `'lite'`, `ultra` -> `'hd'`).
+ */
+export function createSculptedAssetSwapper(
+  root: THREE.Object3D,
+  options: SculptedSwapperOptions = {},
+): SculptedAssetSwapper {
+  const ornamentScale = options.ornamentScale ?? 1;
+  let token = 0;
+  let disposed = false;
+  let currentTier: HeroAssetTier | null = null;
+  const activeTiers = new Map<SculptedOrnamentName, HeroAssetTier>();
+  const swappedGeos = new Map<string, THREE.BufferGeometry>();
+
+  const collectTargets = (): THREE.InstancedMesh[] => {
+    const out: THREE.InstancedMesh[] = [];
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.InstancedMesh)) return;
+      const asset = obj.userData?.sculptAsset as string | undefined;
+      if (!asset || !VALID_ASSETS.has(asset)) return;
+      if (!obj.userData.baseGeometry) obj.userData.baseGeometry = obj.geometry;
+      out.push(obj);
+    });
+    return out;
+  };
+
+  const restoreBases = (targets: readonly THREE.InstancedMesh[]): void => {
+    for (const mesh of targets) {
+      const base = mesh.userData.baseGeometry as THREE.BufferGeometry | undefined;
+      if (base && mesh.geometry !== base) {
+        mesh.geometry = base;
+        if (mesh.count > 0) mesh.computeBoundingSphere();
+      }
+    }
+    for (const g of swappedGeos.values()) g.dispose();
+    swappedGeos.clear();
+    for (const [name, tier] of activeTiers) disposeHeroAsset(name, tier);
+    activeTiers.clear();
+  };
+
+  return {
+    async setQuality(q: QualityPreset): Promise<void> {
+      if (disposed) return;
+      const nextTier = tierForQuality(q);
+      const myToken = ++token;
+      const targets = collectTargets();
+      if (!nextTier) {
+        currentTier = null;
+        restoreBases(targets);
+        return;
+      }
+      if (nextTier === currentTier && targets.every((m) => m.geometry !== m.userData.baseGeometry)) {
+        return;
+      }
+
+      const unique = new Map<string, { asset: SculptedOrnamentName; palette?: SculptedFoliagePalette }>();
+      for (const mesh of targets) {
+        const asset = mesh.userData.sculptAsset as SculptedOrnamentName;
+        const palette = mesh.userData.sculptFoliagePalette as SculptedFoliagePalette | undefined;
+        const key = palette ? `${asset}:foliage` : `${asset}:ornament`;
+        if (!unique.has(key)) unique.set(key, { asset, palette });
+      }
+
+      const loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette }]) => {
+        try {
+          const group = await loadHeroAsset(asset, nextTier);
+          const geo = palette
+            ? extractFoliageGeometry(group, palette)
+            : extractOrnamentGeometry(group, 1.2, ornamentScale);
+          return [key, asset, geo] as const;
+        } catch {
+          return [key, asset, null] as const;
+        }
+      }));
+
+      if (disposed || myToken !== token) {
+        for (const [, asset, geo] of loaded) {
+          geo?.dispose();
+          if (!disposed) continue;
+          disposeHeroAsset(asset, nextTier);
+        }
+        return;
+      }
+
+      const prevGeos = new Set(swappedGeos.values());
+      const prevAssets = new Map(activeTiers);
+      const nextGeos = new Map<string, THREE.BufferGeometry>();
+      const nextAssets = new Map<SculptedOrnamentName, HeroAssetTier>();
+
+      for (const [key, asset, geo] of loaded) {
+        if (!geo) continue;
+        nextGeos.set(key, geo);
+        nextAssets.set(asset, nextTier);
+      }
+
+      for (const mesh of targets) {
+        const asset = mesh.userData.sculptAsset as SculptedOrnamentName;
+        const palette = mesh.userData.sculptFoliagePalette as SculptedFoliagePalette | undefined;
+        const key = palette ? `${asset}:foliage` : `${asset}:ornament`;
+        const geo = nextGeos.get(key);
+        if (geo && mesh.geometry !== geo) {
+          mesh.geometry = geo;
+          if (mesh.count > 0) mesh.computeBoundingSphere();
+        }
+      }
+
+      swappedGeos.clear();
+      for (const [k, g] of nextGeos) swappedGeos.set(k, g);
+      activeTiers.clear();
+      for (const [n, t] of nextAssets) activeTiers.set(n, t);
+      currentTier = nextTier;
+
+      for (const oldGeo of prevGeos) {
+        if (![...swappedGeos.values()].includes(oldGeo)) oldGeo.dispose();
+      }
+      for (const [name, tier] of prevAssets) {
+        if (activeTiers.get(name) !== tier) disposeHeroAsset(name, tier);
+      }
+    },
+
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      ++token;
+      restoreBases(collectTargets());
+      currentTier = null;
+    },
+  };
+}

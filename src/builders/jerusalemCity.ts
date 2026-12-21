@@ -23,6 +23,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
 import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { AMAH } from '../data/dimensions';
@@ -139,8 +140,19 @@ const HULDAH_APPROACH: readonly [number, number][] = [
   [huldahX - 11, 264.83],
 ];
 
-const PROMENADE_PATH: readonly [number, number][] = [[0, 244], [0, 310], [-10, 420], [-3, 564], [-3, 593]];
-const EZRA_PROMENADE_PATH: readonly [number, number][] = [[0, 218], [0, 310], [-10, 420], [-13, 607.6]];
+const SHILOACH_FIRST_RIM_Y = -70.0;
+
+const PROMENADE_PATH: readonly [number, number][] = [
+  [0, 244],
+  [-2.5, 308],
+  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.northZM],
+  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.southZM],
+  [-5.5, 382],
+  [-10, 420],
+  [-10, 564],
+  [-13, 608.6],
+];
+const EZRA_PROMENADE_PATH: readonly [number, number][] = [[0, 218], [0, 310], [-10, 420], [-13, 608.6]];
 
 const LANDMARK_BOUNDS = [
   [52, 152, 258, 358], // HaMillo, crest terrace and retaining wall
@@ -164,6 +176,7 @@ const LANDMARK_BOUNDS = [
   [-206, -180, 112, 134], // Herodian Ceremonial Public Building West of Wilson's Arch
   [-204, -190, 152, 164], // Western Wall Plaza 70 CE Destruction-Sealed Mikveh
   [-70, 24, 324, 362], // First Temple Rock-Cut Defensive Moat (Givati Parking Lot)
+  [-74, 66, 314, 376], // Full-ridge Givati Moat eastern tie-in to HaMillo & sloped bedrock rim collars
 ] as const;
 
 const LANDMARK_ROADS = [
@@ -833,6 +846,7 @@ interface LandmarkMaterials {
   shish: THREE.Material;
   cedar: THREE.Material;
   water: THREE.Material;
+  poolFloor: THREE.Material;
 }
 
 interface CityRoads {
@@ -1064,7 +1078,8 @@ function buildArchaeologicalLandmarks(
       const z0 = Math.max(za, pz0), z1 = Math.min(zb, pz1);
       if (z1 - z0 < 0.5) continue;
       const top = podiumTops[j]!;
-      const foot = Math.min(footprintTerrainMin(px0, px1, z0, z1) - 3, top - 1.5);
+      const moatExtra = zb > 312 ? 18 : 0;
+      const foot = Math.min(footprintTerrainMin(px0, px1, z0, z1) - 3 - moatExtra, top - 1.5);
       addBoxMeshPart(stone, px0, px1, foot, top, z0, z1, stoneTile);
     }
     // Low parapet around the terrace (west, north, south and east edges).
@@ -1119,7 +1134,8 @@ function buildArchaeologicalLandmarks(
         const baseTop = crestJ + (footJ - crestJ) * frac;
         // Hug the slope: keep each course 0.5..3.2 m (tapering seaward) above the ground it retains.
         const topY = Math.max(localGround + 0.5, Math.min(baseTop, localGround + 3.2 * (1 - frac) + 0.9));
-        const botY = Math.min(footprintTerrainMin(x0, x1, sz0, sz1) - 3, topY - 1.2);
+        const moatExtra = sz1 > 312 ? 18 : 0;
+        const botY = Math.min(footprintTerrainMin(x0, x1, sz0, sz1) - 3 - moatExtra, topY - 1.2);
         addBoxMeshPart(stone, x0, x1, botY, topY, sz0, sz1, stoneTile);
       }
     }
@@ -1194,12 +1210,41 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, -54, 136, -54, 222, 3.2, 10.5, stoneTile, 50);
     addWallSegment(stone, 92, 136, 92, 222, 3.2, 10.5, stoneTile, 50);
     addWallSegment(stone, 92, 222, 92, 268, 3.0, 9.5, stoneTile, 60);
-    // The stepped retaining face takes over the wall line across HaMillo.
+    // The stepped retaining face takes over the wall line across HaMillo; tie the eastern SE moat rim directly into it.
     addWallSegment(stone, 125, 350, 120, 480, 3.0, 9.0, stoneTile, 72);
+    addWallSegment(stone, 58.5, 359.0, 125, 350, 3.0, 9.0, stoneTile, 72);
     addWallSegment(stone, 120, 480, 78, 650, 2.8, 8.5, stoneTile, 80);
     addWallSegment(stone, 78, 650, -48, 680, 2.8, 8.0, stoneTile, 75);
     addWallSegment(stone, -48, 680, -64, 480, 2.8, 8.5, stoneTile, 80);
-    addWallSegment(stone, -64, 480, -54, 222, 3.0, 9.5, stoneTile, 80);
+    // Split western Solomonic city wall cleanly at the Givati defensive moat rims with twin flanking corner bastions
+    // and an SE moat corner bastion, all anchored deeply below the carved moat floor.
+    addWallSegment(stone, -64, 480, -59.5, 360.5, 3.0, 9.5, stoneTile, 75);
+    addWallSegment(stone, -58.5, 323.5, -54, 222, 3.0, 9.5, stoneTile, 75);
+    for (const [bx, bz] of [[-58.5, 323.5], [-59.5, 360.5], [58.5, 359.0]] as const) {
+      const bGround = terrainHeightAt(bx, bz);
+      const bFoot = footprintTerrainMin(bx - 4, bx + 4, bz - 4, bz + 4) - 20;
+      addBoxMeshPart(stone, bx - 3.6, bx + 3.6, bFoot, bGround + 11.2, bz - 3.6, bz + 3.6, stoneTile);
+      addFlatEarthRoof(bx - 3.6, bx + 3.6, bz - 3.6, bz + 3.6, bGround + 11.2, 0.9, 0.75, true);
+    }
+    // Stepped Solomonic western blocking curtain wall sealing the 32 m moat mouth from the Tyropoeon flank
+    // while keeping the recessed rock-cut moat interior open.
+    {
+      const wNorthY = terrainHeightAt(-58.5, 325.5);
+      const wSouthY = terrainHeightAt(-59.5, 358.5);
+      const wBot = wSouthY - 14.0;
+      const segs = 4;
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        const zA = 326 + t0 * 32;
+        const zB = 326 + t1 * 32;
+        const xMid = -58.5 - (t0 + t1) * 0.5;
+        const top = THREE.MathUtils.lerp(wNorthY + 2.6, wSouthY + 2.4, (t0 + t1) * 0.5);
+        addBoxMeshPart(stone, xMid - 1.5, xMid + 1.5, wBot, top, zA - 0.1, zB + 0.1, stoneTile);
+        // Battered lower Tyropoeon footing toe on outer west face.
+        addBoxMeshPart(stone, xMid - 2.6, xMid - 1.4, wBot, wSouthY - 2.0, zA - 0.1, zB + 0.1, stoneTile);
+      }
+    }
 
     // Shlomo's Royal Ophel Quarter / Large Stone Structure (Beis HaMelech south-east of the Mount, above the Millo)
     const palY = -25.5;
@@ -1219,8 +1264,18 @@ function buildArchaeologicalLandmarks(
     addBoxMeshPart(cedar, 24, 80, palY + 11.2, palY + 12.2, 178.4, 217.5, cedarTile);
     addFlatEarthRoof(24.2, 79.8, 178.6, 217.3, palY + 12.2, 0.95, 1.0, true);
 
-    // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate into Ir David
-    addRoadStrip(pave, stone, PROMENADE_PATH, 7.5, paveTile, stoneTile, 7, 0.35, 0.55, 14, { 0: gateY, 3: -65.03, 4: -65.03 });
+    // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate,
+    // crossing the sunken Givati moat via the Iron Age guarded cedar-timber trestle bridge, and descending
+    // flush into the north coping terrace of the terraced Shiloach reservoir.
+    const bridgeGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
+    addRoadStrip(pave, stone, PROMENADE_PATH.slice(0, 3), 7.5, paveTile, stoneTile, 5.0, 0.35, 0.55, 14, {
+      0: gateY,
+      2: bridgeGrades.northY,
+    });
+    addRoadStrip(pave, stone, PROMENADE_PATH.slice(3), 7.5, paveTile, stoneTile, 2.5, 0.35, 0.55, 14, {
+      0: bridgeGrades.southY,
+      4: SHILOACH_FIRST_RIM_Y,
+    });
 
     register(rishonOphel, makeMergedMesh('ir-david-rishon-stone', stone, mats.limestone, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-earth-roof', roof, mats.earthRoof, 'ir_david'));
@@ -1239,34 +1294,63 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, 82, 148, 86, 222, 2.5, 7.5, stoneTile, 65);
     addWallSegment(stone, 86, 222, 90, 272, 2.4, 7.5, stoneTile, 55);
     addWallSegment(stone, 110, 350, 104, 470, 2.4, 7.2, stoneTile, 65);
-    addWallSegment(stone, 104, 470, 72, 642, 2.4, 7.0, stoneTile, 65);
-    addWallSegment(stone, 72, 642, -30, 652, 2.4, 7.0, stoneTile, 55);
-    addWallSegment(stone, -30, 652, -46, 460, 2.4, 7.2, stoneTile, 75);
-    addWallSegment(stone, -46, 460, -44, 222, 2.4, 7.5, stoneTile, 75);
+    addWallSegment(stone, 104, 470, 72, 646, 2.4, 7.0, stoneTile, 65);
+    addWallSegment(stone, 72, 646, 4, 656, 2.4, 7.0, stoneTile, 55);
+    addWallSegment(stone, 4, 656, -40, 656, 2.4, 7.0, stoneTile, 55);
+    addWallSegment(stone, -40, 656, -48, 460, 2.4, 7.2, stoneTile, 75);
+    addWallSegment(stone, -48, 460, -44, 222, 2.4, 7.5, stoneTile, 75);
     // Projecting Northern Ophel Tower (E. Mazar excavation)
     const tGround = terrainHeightAt(82, 232);
     const tFoot = footprintTerrainMin(75, 92, 224, 240) - 16;
     addBoxMeshPart(stone, 75, 92, tFoot, tGround + 12.5, 224, 240, stoneTile);
     // Short courses keep the uphill edge clear of the terrain on the steep Ezra ridge.
-    addRoadStrip(pave, stone, EZRA_PROMENADE_PATH, 6.0, paveTile, stoneTile, 2, 0.35, 0.45, 12, { 3: -61.2 }, roads.ezra);
+    addRoadStrip(pave, stone, EZRA_PROMENADE_PATH, 6.0, paveTile, stoneTile, 2, 0.35, 0.45, 12, { 3: SHILOACH_FIRST_RIM_Y }, roads.ezra);
 
     register(ezraOphel, makeMergedMesh('ir-david-ezra-stone', stone, mats.limestone, 'ir_david'));
     register(ezraOphel, makeMergedMesh('ir-david-ezra-pave', pave, mats.pave, 'ir_david'));
   });
 
-  // 4. Ezra Rock-Cut Shiloach Reservoir (bayis_sheni_ezra only)
+  // 4. First Temple / Ezra Terraced Rock-Cut Shiloach Reservoir (bayis_rishon & bayis_sheni_ezra)
   const setShiloachFirst = lazyGroup('ir-david-shiloach-first', (shiloachFirst) => {
     const stone: THREE.BufferGeometry[] = [];
+    const poolFloor: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
     const x0 = -28, x1 = 2, z0 = 610, z1 = 642;
-    const rimY = -61.2, botY = -76;
-    addBoxMeshPart(stone, x0, x1, botY, rimY - 1.2, z0, z1, stoneTile);
+    const rimY = SHILOACH_FIRST_RIM_Y;
+    const floorY = rimY - 1.25;
+    const waterY = rimY - 0.55;
+    const botY = -78.5;
+    const rimW = 1.8;
+    // Dark wet-plaster basin floor seated strictly above stride-2 polar terrain (-71.44 m) so translucent water reads deep teal-blue.
+    addBoxMeshPart(stone, x0, x1, botY, floorY - 0.08, z0, z1, stoneTile);
+    addBoxMeshPart(poolFloor, x0 + 0.05, x1 - 0.05, floorY - 0.08, floorY, z0 + 0.05, z1 - 0.05, stoneTile);
+    // Low dressed perimeter coping rim (+1.6 m uphill, +3.8 m downhill).
     for (const s of [-1, 1] as const) {
-      addBoxMeshPart(stone, x0 - 2.4, x1 + 2.4, botY, rimY, s < 0 ? z0 - 2.4 : z1, s < 0 ? z0 : z1 + 2.4, stoneTile);
-      addBoxMeshPart(stone, s < 0 ? x0 - 2.4 : x1, s < 0 ? x0 : x1 + 2.4, botY, rimY, z0, z1, stoneTile);
+      addBoxMeshPart(stone, x0 - rimW, x1 + rimW, botY, rimY, s < 0 ? z0 - rimW : z1, s < 0 ? z0 : z1 + rimW, stoneTile);
+      addBoxMeshPart(stone, s < 0 ? x0 - rimW : x1, s < 0 ? x0 : x1 + rimW, botY, rimY, z0, z1, stoneTile);
     }
-    addWaterPlanePart(water, x0 + 0.1, x1 - 0.1, rimY - 0.65, z0 + 0.1, z1 - 0.1, paveTile);
+    // Stepped lower exterior retaining skirt on downhill south, west & east faces blending into the hillside.
+    const skirtW = rimW + 1.2;
+    const skirtTop = rimY - 1.4;
+    addBoxMeshPart(stone, x0 - skirtW, x1 + skirtW, botY, skirtTop, z1, z1 + skirtW, stoneTile);
+    addBoxMeshPart(stone, x0 - skirtW, x0 - rimW, botY, skirtTop, z0, z1, stoneTile);
+    addBoxMeshPart(stone, x1 + rimW, x1 + skirtW, botY, skirtTop, z0, z1, stoneTile);
+    // Four stepped stone entry benches descending inside the north end into the spring water.
+    for (let st = 0; st < 4; st++) {
+      addBoxMeshPart(
+        stone,
+        x0 + 0.05,
+        x1 - 0.05,
+        floorY,
+        rimY - 0.25 - st * 0.25,
+        z0 + st * 1.15,
+        z0 + (st + 1) * 1.15,
+        stoneTile,
+      );
+    }
+    addWaterPlanePart(water, x0 + 0.08, x1 - 0.08, waterY, z0 + 0.08, z1 - 0.08, paveTile);
     register(shiloachFirst, makeMergedMesh('ir-david-shiloach-first-stone', stone, mats.limestone, 'ir_david'));
+    register(shiloachFirst, makeMergedMesh('ir-david-shiloach-first-floor', poolFloor, mats.poolFloor, 'ir_david'));
     const ezraWaterMesh = makeMergedMesh('ir-david-shiloach-first-water', water, mats.water, 'ir_david', true);
     if (ezraWaterMesh) ezraWaterMesh.renderOrder = 4;
     register(shiloachFirst, ezraWaterMesh);
@@ -2470,6 +2554,16 @@ export function buildJerusalemCity(
   own({ dispose: materials.linkClone('courtyardPavement', rishonEarthRoofMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }) });
   own(rishonEarthRoofMat);
 
+  const darkPoolFloorMat = materials.jerusalemLimestone.clone();
+  darkPoolFloorMat.name = 'ir-david-shiloach-pool-floor';
+  darkPoolFloorMat.color.multiply(new THREE.Color(0x243b40));
+  darkPoolFloorMat.roughness = 0.92;
+  darkPoolFloorMat.metalness = 0;
+  darkPoolFloorMat.side = THREE.FrontSide;
+  noPtLights(darkPoolFloorMat);
+  own({ dispose: materials.linkClone('jerusalemLimestone', darkPoolFloorMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
+  own(darkPoolFloorMat);
+
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
   const landmarkMats: LandmarkMaterials = {
     limestone: distantMat(materials.jerusalemLimestone),
@@ -2478,6 +2572,7 @@ export function buildJerusalemCity(
     shish: distantMat(materials.avneiShish),
     cedar: distantMat(materials.lebanonCedar),
     water: waterMat,
+    poolFloor: distantMat(darkPoolFloorMat),
   };
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
   const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads, own);

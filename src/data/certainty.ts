@@ -583,8 +583,8 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'Archaeological context: covered First Temple stone drainage channel traced down the Tyropoeon Valley. Its destination near Shiloach is proposed.',
     'הקשר ארכאולוגי: תעלת ניקוז מקורה באבן מתקופת בית ראשון בגיא המרכזי. זרימתה אל מאגר השילוח משוערת.'),
   givati_first_temple_moat: badge('reconstruction',
-    'Archaeological context: July 2024 IAA & Tel Aviv University excavation of a monumental rock-cut defensive moat (at least 9 m deep, 30 m wide, 70 m east–west) separating the City of David ridge from the Ophel; illustrates terrain alongside Tanach without overriding Torah or Chazal.',
-    'הקשר ארכאולוגי: חפירת יולי 2024 של רשות העתיקות ואוניברסיטת תל אביב שחשפה חפיר הגנה חצוב בסלע (לפחות 9 מ׳ עומק, 30 מ׳ רוחב ו־70 מ׳ ממזרח למערב) המפריד בין שלוחת עיר דוד לעופל. ממחיש פני שטח לצד התנ״ך ואינו מכריע כנגד התורה וחז״ל.'),
+    'Archaeological context: Gadot, Bocher, Freud & Shalev (2023–2024) documented a dry rock-cut defensive moat (≥9 m deep, ~30 m wide, ≥70 m E–W) dividing the City of David ridge from the Ophel until Hasmonean backfilling. No stone bridge has been found; the guarded cedar-timber crossing and north gatehouse are an Iron Age interpretive reconstruction alongside Tanach, Chazal, and Josephus.',
+    'הקשר ארכאולוגי: גדות, בוחר, פרויד ושלו (2023–2024) תיעדו חפיר הגנה יבש החצוב בסלע (לפחות 9 מ׳ עומק, כ־30 מ׳ רוחב ולפחות 70 מ׳ ממזרח למערב) שהפריד בין עיר דוד לעופל עד שנסתם בתקופה החשמונאית. לא נמצא גשר אבן; גשר קורות הארז השמור ובית השער הם שחזור משוער מתקופת הברזל לצד התנ״ך, חז״ל ויוספוס.'),
   givati_babylonian_destruction: badge('reconstruction',
     'Archaeological context: 586 BCE destruction layer with charred beams and inscribed sealings excavated at Givati Parking Lot.',
     'הקשר ארכאולוגי: שכבת חורבן בבלית ובה קורות מפוחמות וטביעות חותם מחפירות חניון גבעתי.'),
@@ -682,6 +682,9 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'משנת מדות א, א–ב והרמב״ם (בית הבחירה ח, א–י) מפרטים שלושה משמרות כהנים, עשרים ואחד משמרות לוויים וסיור איש הר הבית באבוקות בלילה. המיקומים מותאמים לתכנית הדגם.'),
 
   // Backfilled inline-only entries from src/data/sources.ts
+  ramchal_master_plan_334: badge('explicit',
+    'Ramchal explicitly states the 317 × 312 amos court (334 × 329 amos outer envelope), 11-amah rear margin, 50-amah gatehouses, and 60-amah Eilim in Mishkanei Elyon 1:1–1:9, 2:2–2:5; it stands as a disputed interpretive blueprint alongside the classical 500 × 500 amos Yechezkel/Middos plan.',
+    'הרמח״ל מפרש במפורש את מידות החצר 317 על 312 אמה (מעטפת 334 על 329 אמה), המרווח האחורי של 11 אמה, שערי 50 אמה ואילי 60 אמה במשכני עליון א, א–ט וב, ב–ה; שיטה זו עומדת כחלופה פרשנית במחלוקת לצד מתאר 500 על 500 אמה הקלאסי ביחזקאל ובמשנת מדות.'),
   ramchal_gate_eilim: badge('explicit',
     'The height, thickness, palms and placement at the ends of the Ulam are stated. The form of the capital is reconstructed.',
     'הגובה, העובי, הדקלים והמקום בקצות האולם מפורשים. צורת הכותרת משוחזרת.'),

@@ -40,7 +40,11 @@
           <p class="hebrew" lang="he" dir="rtl">בית המקדש השלישי</p>
           <h1>The Third Beis HaMikdash</h1>
           <p id="loader-depth" class="loader-depth"></p>
-          <p class="status" id="loader-status" role="status" aria-live="polite">Doing a mitzvah…</p>
+          <div class="loader-status-row" id="loader-status-row">
+            <span class="loader-spinner" aria-hidden="true"></span>
+            <span class="loader-state-badge" id="loader-state-badge">Loading… 8%</span>
+            <p class="status" id="loader-status" role="status" aria-live="polite">Preparing the Beis HaMikdash…</p>
+          </div>
           <div class="loader-progress" id="loader-progress" role="progressbar" aria-labelledby="loader-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><i id="loader-progress-fill" style="width:8%"></i></div>
           <div id="loader-slow" class="loader-slow" hidden>
             <p id="loader-slow-hint" class="loader-slow-hint"></p>

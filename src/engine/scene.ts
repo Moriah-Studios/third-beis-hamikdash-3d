@@ -36,6 +36,8 @@ import type {
   WebGpuRuntimeHandle,
 } from './webgpuRuntime';
 import { tagSource } from './sourceTags';
+import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
+import { createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette } from '../builders/sculptedOrnamentLoader';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
@@ -216,11 +218,19 @@ patchChunk('shadowmap_pars_fragment', /vec2 texelSize = [\s\S]*?\) \* 0\.2;/, `v
         vec2 radius = ( shadowRadius * 1.15 ) * texelSize;
         float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
         shadow = 0.0;
-        for ( int sIdx = 0; sIdx < 12; sIdx ++ ) {
-          vec2 sOff = vogelDiskSample( sIdx, 12, phi ) * radius;
-          shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
-        }
-        shadow *= ( 1.0 / 12.0 );`);
+        if ( shadowMapSize.x <= 1024.5 || shadowRadius < 1.25 ) {
+          for ( int sIdx = 0; sIdx < 4; sIdx ++ ) {
+            vec2 sOff = vogelDiskSample( sIdx, 4, phi ) * radius;
+            shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
+          }
+          shadow *= 0.25;
+        } else {
+          for ( int sIdx = 0; sIdx < 12; sIdx ++ ) {
+            vec2 sOff = vogelDiskSample( sIdx, 12, phi ) * radius;
+            shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
+          }
+          shadow *= ( 1.0 / 12.0 );
+        }`);
 
 /**
  * Beaten sheets are never quite flat. Broad waves, longer than the hammer marks in the textures, bend what the
@@ -1070,6 +1080,12 @@ function rectDepressionWeight(
   return 1 - THREE.MathUtils.smoothstep(dist, 0, taper);
 }
 
+/** Era-scoped terrain depression (m) carving the Bayis Rishon Givati rock-cut defensive moat below natural hillside. */
+function rishonMoatCarveDelta(x: number, z: number): number {
+  if (x <= -74 || x >= 74 || z <= 318 || z >= 366) return 0;
+  return 16.5 * rectDepressionWeight(x, z, -66, 66, 324, 359, 6.0);
+}
+
 /** Ground height in metres at any point outside the platform. */
 export function terrainHeightAt(x: number, z: number): number {
   // A rounded square distance, so the valleys wrap the corners of the platform.
@@ -1757,6 +1773,8 @@ export interface JerusalemTerrain {
   setModernAerial(near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean): void;
   /** Clear cypress/olive trees & outcrops under Bayis Rishon's Broad Wall & Mishneh quarter when active. */
   setBroadWallClear(active: boolean): void;
+  /** Carve the Givati rock-cut defensive moat into the terrain mesh strictly during Bayis Rishon. */
+  setRishonMoatCarve(active: boolean): void;
   /** Live aerial uniform handles shared with the lazy TSL terrain shader in WebGPU mode. */
   readonly aerialUniforms?: GroundAerialUniformRefs;
   /** Live Herodian/modern clearing handles shared with the lazy TSL foliage shader in WebGPU mode. */
@@ -1890,17 +1908,17 @@ export function buildJerusalemTerrain(
   const natural = new Float32Array(positions.length / 3);
   for (let i = 0; i < natural.length; i++) natural[i] = positions[3 * i + 1]!;
   let grade: ReturnType<typeof modernPerimeter> | undefined;
+  let rishonMoatCarve = false;
   const gradedHeight = (x: number, z: number, h = terrainHeightAt(x, z)) =>
     applyRoadGrade(grade, x, z, h);
   const reseat: (() => void)[] = [];
-  const setGrade = (next: typeof grade) => {
-    if (grade === next) return;
-    grade = next;
-    activeTerrainGrade = next;
-    for (const update of reseat) update();
-    for (const notify of gradeListeners) notify();
+  const rebuildGroundSurface = () => {
     for (let i = 0; i < natural.length; i++) {
-      positions[3 * i + 1] = gradedHeight(positions[3 * i]!, positions[3 * i + 2]!, natural[i]);
+      const vx = positions[3 * i]!;
+      const vz = positions[3 * i + 2]!;
+      let h = gradedHeight(vx, vz, natural[i]);
+      if (rishonMoatCarve) h -= rishonMoatCarveDelta(vx, vz);
+      positions[3 * i + 1] = h;
     }
     whole.getAttribute('position').needsUpdate = true;
     // The immutable tile lists already contain every triangle.
@@ -1911,6 +1929,19 @@ export function buildJerusalemTerrain(
     }
     whole.computeVertexNormals();
     if (lastGroundLevels) compactGround(lastGroundLevels);
+  };
+  const setGrade = (next: typeof grade) => {
+    if (grade === next) return;
+    grade = next;
+    activeTerrainGrade = next;
+    for (const update of reseat) update();
+    for (const notify of gradeListeners) notify();
+    rebuildGroundSurface();
+  };
+  const setRishonMoatCarve = (active: boolean) => {
+    if (rishonMoatCarve === active) return;
+    rishonMoatCarve = active;
+    rebuildGroundSurface();
   };
 
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
@@ -2279,6 +2310,25 @@ export function buildJerusalemTerrain(
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
       mesh.receiveShadow = name === 'olives-near' || name === 'cypress-near' || name === 'outcrops';
+      if (level === 0) {
+        if (name === 'olives-near') {
+          mesh.userData.sculptAsset = 'judean_olive_sculpt';
+          mesh.userData.sculptFoliagePalette = {
+            canopyLow: [0.070, 0.082, 0.050],
+            canopyHigh: [0.255, 0.284, 0.184],
+            barkLow: [0.12, 0.092, 0.068],
+            barkHigh: [0.21, 0.17, 0.13],
+          } satisfies SculptedFoliagePalette;
+        } else if (name === 'cypress-near') {
+          mesh.userData.sculptAsset = 'judean_cypress_sculpt';
+          mesh.userData.sculptFoliagePalette = {
+            canopyLow: [0.042, 0.055, 0.032],
+            canopyHigh: [0.118, 0.148, 0.080],
+            barkLow: [0.12, 0.085, 0.06],
+            barkHigh: [0.16, 0.12, 0.085],
+          } satisfies SculptedFoliagePalette;
+        }
+      }
       mesh.visible = level === 0;
       grove.add(mesh);
       return mesh;
@@ -2440,13 +2490,16 @@ export function buildJerusalemTerrain(
     group,
     heightAt(x, z) {
       const road = grade?.nearest(x, z, 4.7);
-      return grade && road ? road.height + grade.deck : gradedHeight(x, z);
+      let h = grade && road ? road.height + grade.deck : gradedHeight(x, z);
+      if (rishonMoatCarve) h -= rishonMoatCarveDelta(x, z);
+      return h;
     },
     aerialUniforms,
     clearUniforms: { herodClear, modernUrban, broadWallClear },
     setBroadWallClear(active) {
       broadWallClear.value = active ? 1 : 0;
     },
+    setRishonMoatCarve,
     setMountMode,
     setPlatformVisible(visible) {
       setMountMode(visible ? 'square' : 'none');
@@ -3287,6 +3340,11 @@ const isWebKit = typeof navigator !== 'undefined'
   && /AppleWebKit/.test(navigator.userAgent)
   && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
 
+/** Detect iOS / iPadOS devices (which enforce strict WebKit Jetsam memory limits). */
+const isIOS = typeof navigator !== 'undefined'
+  && (/iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
 /** Tighter DPR ceiling on Safari/WebKit Retina to cut RGBA16F composer & shadow VRAM ~50–70%. */
 const SAFARI_PIXEL_RATIO_CAP: Record<QualityPreset, number> = {
   ultra_low: 0.85,
@@ -3307,18 +3365,23 @@ const DEFAULT_QUALITY: QualityPreset = 'low';
 const GOVERNOR_FLOOR = 0.85;
 const DESKTOP_GOVERNOR_FLOOR = 1.25;
 
-/** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
-function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+/** Read the GPU renderer string from the single primary WebGL context (zero extra GL contexts). */
+function readWebGLRendererName(renderer: THREE.WebGLRenderer): string {
   try {
     const gl = renderer.getContext() as WebGL2RenderingContext | null;
-    if (!gl) return false;
+    if (!gl) return '';
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
-    const raw = String(gl.getParameter(gl.RENDERER) ?? '');
-    return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(`${unmasked} ${raw}`);
+    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '').trim() : '';
+    const raw = String(gl.getParameter(gl.RENDERER) ?? '').trim();
+    return unmasked || raw;
   } catch {
-    return false;
+    return '';
   }
+}
+
+/** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
+function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+  return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(readWebGLRendererName(renderer));
 }
 /**
  * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
@@ -3454,6 +3517,8 @@ export interface TempleEngineOptions {
   webgpu?: WebGpuRuntimeHandle | null;
   /** Optional diagnostic reason recorded when `?renderer=webgpu` fell back to WebGL2. */
   webgpuFallbackReason?: string | null;
+  /** Defer initial sculpted flora GLB swap until `hydrateSculptedFlora()` is called after frame 1. */
+  deferSculptedFlora?: boolean;
 }
 
 function createRainStreaks() {
@@ -3555,18 +3620,21 @@ export class TempleEngine {
 
   readonly renderer: THREE.WebGLRenderer;
   readonly activeBackend: 'webgl2' | 'webgpu';
+  /** Human-readable backend & GPU summary from the single primary renderer context. */
+  readonly rendererSummary: string;
   readonly webgpuFallbackReason: string | null;
   readonly webgpuAdapterInfo: WebGpuRuntimeHandle['adapterInfo'] | undefined;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
-  readonly composer: EffectComposer | null;
-  readonly bloom: UnrealBloomPass;
+  composer: EffectComposer | null = null;
+  bloom: UnrealBloomPass;
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
-  readonly contactShade: GTAOPass | null;
-  private readonly particlePass: ParticleRenderPass | null = null;
-  private readonly contactPass: ContactShadePass | null;
-  private readonly godrays: GodraysPass | null;
-  private readonly filmicGrade: FilmicGradePass | null;
+  contactShade: GTAOPass | null = null;
+  private particlePass: ParticleRenderPass | null = null;
+  private contactPass: ContactShadePass | null = null;
+  private godrays: GodraysPass | null = null;
+  private filmicGrade: FilmicGradePass | null = null;
+  private readonly composerTargetFormat: THREE.RenderTargetOptions | null;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -3621,6 +3689,14 @@ export class TempleEngine {
   private interiorBakedOnce = false;
   private interiorProbeDirty = false;
   private lastInteriorBakeTime = -1e9;
+  private readonly interiorRadiosity: THREE.LightProbe;
+  private readonly shUlam: THREE.SphericalHarmonics3;
+  private readonly shHeichal: THREE.SphericalHarmonics3;
+  private readonly shDevir: THREE.SphericalHarmonics3;
+  private readonly floraSwapper: SculptedAssetSwapper | null;
+  private floraTask: Promise<void> = Promise.resolve();
+  private floraDeferred = false;
+  private bootFastFrame = false;
   private nearShadowTarget: THREE.WebGLRenderTarget | null = null;
   private nearShadowCam: THREE.OrthographicCamera | null = null;
   private nearDepthMaterial: THREE.MeshDepthMaterial | null = null;
@@ -3658,8 +3734,8 @@ export class TempleEngine {
   private readonly onPartRemoved = ({ child }: { child: THREE.Object3D }): void => this.release(child);
   /** The fill lights of the rooms, with the strength and the reach that their builders gave them. */
   private readonly roomLights = new Map<THREE.PointLight, { power: number; reach: number }>();
-  private readonly output: OutputPass | null;
-  private readonly fxaa: FXAAPass | null;
+  private output: OutputPass | null = null;
+  private fxaa: FXAAPass | null = null;
   private readonly eye = new THREE.Vector3();
   private readonly shadowView = new THREE.Matrix4();
   private readonly shadowSeen = new THREE.Box3();
@@ -3728,8 +3804,8 @@ export class TempleEngine {
       this.renderer = new THREE.WebGLRenderer({
         // Canvas MSAA is immutable, and any preset can switch to direct rendering. WebXR also reads this flag
         // for its own framebuffer, so without it a headset that starts above 'low' would get no MSAA.
-        // Disable on 'ultra_low' to minimize GPU bandwidth & VRAM on constrained devices.
-        antialias: initialQuality !== 'ultra_low',
+        // Disable on 'ultra_low' and on iOS fast presets to avoid ANGLE Metal 4x MSAA IOSurface memory pressure.
+        antialias: initialQuality !== 'ultra_low' && !(isIOS && isFastPreset(initialQuality)),
         // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
         // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
         preserveDrawingBuffer: isCapture(),
@@ -3770,6 +3846,15 @@ export class TempleEngine {
         this.render();
         if (rebakeInterior) this.bakeInteriorReflection();
       }, { signal });
+    }
+
+    if (this.webgpu) {
+      const info = this.webgpuAdapterInfo;
+      const adapterLabel = [info?.description, info?.vendor, info?.architecture].filter(Boolean).join(' · ');
+      this.rendererSummary = adapterLabel ? `WebGPU · ${adapterLabel}` : 'WebGPU';
+    } else {
+      const gpuName = readWebGLRendererName(this.renderer);
+      this.rendererSummary = gpuName ? `WebGL2 · ${gpuName}` : 'WebGL2';
     }
 
     this.renderer.toneMapping = USE_AGX ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
@@ -3820,7 +3905,7 @@ export class TempleEngine {
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, {
           ...options.terrain,
-          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : 1),
+          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : isIOS && isFastPreset(initialQuality) ? 0.45 : 1),
         });
 
     if (this.webgpu) {
@@ -3849,6 +3934,20 @@ export class TempleEngine {
     this.webgpuPost = this.webgpu ? this.webgpu.createPostProcessing(this.scene, this.camera, CONTACT_BOX, this.sun) : null;
     this.hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.2);
     this.scene.add(this.hemisphere);
+    const shFromTuples = (tuples: readonly (readonly [number, number, number])[]): THREE.SphericalHarmonics3 => {
+      const sh = new THREE.SphericalHarmonics3();
+      for (let i = 0; i < 9; i++) {
+        const [r, g, b] = tuples[i]!;
+        sh.coefficients[i]!.set(r, g, b);
+      }
+      return sh;
+    };
+    this.shUlam = shFromTuples(SANCTUARY_RADIOSITY_SH.ulam);
+    this.shHeichal = shFromTuples(SANCTUARY_RADIOSITY_SH.heichal);
+    this.shDevir = shFromTuples(SANCTUARY_RADIOSITY_SH.devir);
+    this.interiorRadiosity = new THREE.LightProbe(this.shHeichal.clone(), 0);
+    this.interiorRadiosity.name = 'sanctuary-radiosity-probe';
+    this.scene.add(this.interiorRadiosity);
 
     this.visibility = new VisibilitySet(this.scene, this.renderer);
     this.visibility.exact = isCapture();
@@ -3858,65 +3957,77 @@ export class TempleEngine {
       freezeStaticTransforms(this.terrain.group);
       this.visibility.add(this.terrain.group);
     }
+    this.floraSwapper = this.terrain ? createSculptedAssetSwapper(this.terrain.group) : null;
+    this.floraDeferred = Boolean(options.deferSculptedFlora);
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
-    if (this.webgpu) {
-      this.composer = null;
-      this.contactPass = null;
-      this.contactShade = null;
-      this.godrays = null;
-      this.filmicGrade = null;
-      this.output = null;
-      this.fxaa = null;
-      this.bloom = {
-        enabled: false,
-        strength: 0.25,
-        radius: 0.55,
-        threshold: 2.4,
-        dispose() {},
-      } as unknown as UnrealBloomPass;
-    } else {
-      const target = new THREE.WebGLRenderTarget(16, 16, {
-        ...targetFormat!, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
-      });
-      this.composer = new EffectComposer(this.renderer, target);
-      this.particlePass = new ParticleRenderPass(this.scene, this.camera);
-      this.composer.addPass(this.particlePass);
-      this.contactPass = new ContactShadePass(this.scene, this.camera);
-      this.contactShade = this.contactPass;
-      this.composer.addPass(this.contactPass);
-      this.godrays = new GodraysPass(this.contactPass, this.camera);
-      this.composer.addPass(this.godrays);
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
-      if (targetFormat!.type === THREE.UnsignedByteType) {
-        for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
-          ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
-          buffer.texture.type = THREE.UnsignedByteType;
-        }
-        this.contactShade.normalTexture.type = THREE.UnsignedByteType;
-      }
-      // Ease in above the threshold, so highlights do not pop while the camera moves.
-      (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
-      // A glow has no fine detail, so half of the resolution in each direction is enough.
-      const setBloomSize = this.bloom.setSize.bind(this.bloom);
-      this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
-      // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
-      // again, so that the halo keeps the width that it has at full size.
-      HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
-      this.composer.addPass(this.bloom);
-      this.filmicGrade = new FilmicGradePass();
-      this.composer.addPass(this.filmicGrade);
-      this.output = new OutputPass();
-      this.composer.addPass(this.output);
-      // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
-      this.fxaa = new FXAAPass();
-      this.composer.addPass(this.fxaa);
+    this.composerTargetFormat = targetFormat;
+    this.bloom = {
+      enabled: false,
+      strength: 0.25,
+      radius: 0.55,
+      threshold: 2.4,
+      dispose() {},
+    } as unknown as UnrealBloomPass;
+    if (!this.webgpu && !isFastPreset(initialQuality)) {
+      this.ensureComposer();
     }
 
     if (timeOfDay) this.setTimeOfDay(timeOfDay);
     this.setWeather('clear', false);
     this.setQuality(initialQuality);
     this.update(0, 0);
+  }
+
+  /** Lazily construct the WebGL2 EffectComposer pipeline only when medium/high/ultra quality is active. */
+  private ensureComposer(): void {
+    if (this.webgpu || this.composer || !this.composerTargetFormat) return;
+    const targetFormat = this.composerTargetFormat;
+    const target = new THREE.WebGLRenderTarget(16, 16, {
+      ...targetFormat, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
+    });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.particlePass = new ParticleRenderPass(this.scene, this.camera);
+    this.composer.addPass(this.particlePass);
+    this.contactPass = new ContactShadePass(this.scene, this.camera);
+    this.contactShade = this.contactPass;
+    this.composer.addPass(this.contactPass);
+    this.godrays = new GodraysPass(this.contactPass, this.camera);
+    this.composer.addPass(this.godrays);
+    const prevStrength = this.bloom.strength;
+    const prevThreshold = this.bloom.threshold;
+    const prevEnabled = this.bloom.enabled;
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), prevStrength, 0.55, prevThreshold);
+    this.bloom.enabled = prevEnabled;
+    if (targetFormat.type === THREE.UnsignedByteType) {
+      for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
+        ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
+        buffer.texture.type = THREE.UnsignedByteType;
+      }
+      this.contactShade.normalTexture.type = THREE.UnsignedByteType;
+    }
+    // Ease in above the threshold, so highlights do not pop while the camera moves.
+    (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
+    // A glow has no fine detail, so half of the resolution in each direction is enough.
+    const setBloomSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
+    // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
+    // again, so that the halo keeps the width that it has at full size.
+    HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
+    this.composer.addPass(this.bloom);
+    this.filmicGrade = new FilmicGradePass();
+    this.composer.addPass(this.filmicGrade);
+    this.output = new OutputPass();
+    this.composer.addPass(this.output);
+    // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
+    this.fxaa = new FXAAPass();
+    this.composer.addPass(this.fxaa);
+    // Sync current sun direction to freshly allocated passes.
+    const p = this.light;
+    const sunDir = this.skyUniforms.uSunDirection.value;
+    this.contactPass.setSunDirection(sunDir, p.moon);
+    const grStrength = p.moon > 0.5 ? 0 : (0.14 + 0.16 * p.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value);
+    this.godrays.setSun(sunDir, this.sun.color, grStrength);
   }
 
   get timeOfDay(): TimeOfDay { return this.preset; }
@@ -3988,8 +4099,10 @@ export class TempleEngine {
     }
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
+    if (this.floraSwapper && !this.floraDeferred) this.floraTask = this.floraSwapper.setQuality(preset);
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
+    if (!this.webgpu && !isFastPreset(preset)) this.ensureComposer();
     this.bloom.enabled = q.bloom;
     this.syncWebgpuPost(this.renderer.xr.isPresenting);
     if (this.contactShade && this.contactPass) {
@@ -3999,6 +4112,24 @@ export class TempleEngine {
       if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     }
     this.resize(...this.fixedSize);
+  }
+
+  /** Await any in-flight lazy sculpted flora swap (used by deterministic captures). */
+  waitForSculptedAssets(): Promise<void> {
+    return this.floraTask;
+  }
+
+  /** Trigger deferred sculpted flora GLB swap after the opening frame renders. */
+  hydrateSculptedFlora(): Promise<void> {
+    if (!this.floraDeferred) return this.floraTask;
+    this.floraDeferred = false;
+    if (this.floraSwapper) this.floraTask = this.floraSwapper.setQuality(this.qualityPreset);
+    return this.floraTask;
+  }
+
+  /** Skip expensive contact-shade (GTAO) and godray passes for the single fast opening paint frame. */
+  setBootFastFrame(on: boolean): void {
+    this.bootFastFrame = on;
   }
 
   /** Bring the WebGPU effects in step with the quality, the light and the headset. Nothing happens on WebGL2. */
@@ -4018,6 +4149,7 @@ export class TempleEngine {
       },
       sunDirection: this.skyUniforms.uSunDirection.value,
       moon: this.light.moon,
+      interior: this.interior,
       godrays: {
         enabled: !stereo && !isFastPreset(this.qualityPreset) && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5,
         strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value),
@@ -4213,9 +4345,11 @@ export class TempleEngine {
       const prevTargetExposure = this.targetExposure;
       const prevExposureSnapped = this.exposureSnapped;
       const prevToneExposure = this.renderer.toneMappingExposure;
+      const prevRadiosity = this.interiorRadiosity.intensity;
       try {
         this.visibility.withProbeVisibility(() => {
           this.setInterior(1);
+          this.interiorRadiosity.intensity = 0;
           setInteriorReflectionEnvMap(null);
           setDevirReflectionEnvMap(null);
           const baked = this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir);
@@ -4238,6 +4372,7 @@ export class TempleEngine {
         return false;
       } finally {
         this.setInterior(prevInterior);
+        this.interiorRadiosity.intensity = prevRadiosity;
         this.currentExposure = prevCurrentExposure;
         this.targetExposure = prevTargetExposure;
         this.exposureSnapped = prevExposureSnapped;
@@ -4262,6 +4397,7 @@ export class TempleEngine {
     const prevTargetExposure = this.targetExposure;
     const prevExposureSnapped = this.exposureSnapped;
     const prevToneExposure = this.renderer.toneMappingExposure;
+    const prevRadiosity = this.interiorRadiosity.intensity;
     const prevShadowBox = this.shadowBox.clone();
     const prevShadowFocused = this.shadowFocused;
     const prevSkyPos = this.sky.position.clone();
@@ -4277,6 +4413,7 @@ export class TempleEngine {
       this.visibility.withProbeVisibility(() => {
         // Match interior skylight/environment attenuation inside the sealed Sanctuary.
         this.setInterior(1);
+        this.interiorRadiosity.intensity = 0;
         // Seed with neutral goldenRoom during capture so repeated re-bakes never compound energy into themselves.
         setInteriorReflectionEnvMap(null);
         setDevirReflectionEnvMap(null);
@@ -4330,6 +4467,7 @@ export class TempleEngine {
       return false;
     } finally {
       this.setInterior(prevInterior);
+      this.interiorRadiosity.intensity = prevRadiosity;
       this.currentExposure = prevCurrentExposure;
       this.targetExposure = prevTargetExposure;
       this.exposureSnapped = prevExposureSnapped;
@@ -4364,6 +4502,36 @@ export class TempleEngine {
     // Always restore base exposure so callers (e.g. flythrough.applySurroundings) multiplying
     // by grade or cut factors are strictly idempotent and can never decay exposure toward 0.
     this.renderer.toneMappingExposure = this.currentExposure;
+    this.updateInteriorRadiosity();
+  }
+
+  /** Smoothly blend Cycles-baked L2 SH multi-bounce radiosity across Ulam, Heichal, and Devir. */
+  private updateInteriorRadiosity(camX?: number): void {
+    if (this.interior <= 0.001) {
+      this.interiorRadiosity.intensity = 0;
+      return;
+    }
+    const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
+    const x = camX ?? this.eye.x;
+    const ulamX = heichal.x + (heichal.x - devir.x);
+    let a = this.shHeichal;
+    let b = this.shHeichal;
+    let t = 0;
+    if (x > heichal.x) {
+      a = this.shHeichal;
+      b = this.shUlam;
+      t = THREE.MathUtils.clamp((x - heichal.x) / Math.max(1e-3, ulamX - heichal.x), 0, 1);
+    } else {
+      a = this.shHeichal;
+      b = this.shDevir;
+      t = THREE.MathUtils.clamp((heichal.x - x) / Math.max(1e-3, heichal.x - devir.x), 0, 1);
+    }
+    const coeffs = this.interiorRadiosity.sh.coefficients;
+    for (let i = 0; i < 9; i++) {
+      coeffs[i]!.lerpVectors(a.coefficients[i]!, b.coefficients[i]!, t);
+    }
+    const dayFactor = THREE.MathUtils.clamp(1 - this.light.stars, 0, 1);
+    this.interiorRadiosity.intensity = this.interior * (0.28 + 0.24 * dayFactor);
   }
 
   /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
@@ -4641,6 +4809,7 @@ export class TempleEngine {
 
   private usesNearShadow(): boolean {
     return !this.webgpu
+      && !this.renderer.xr.isPresenting
       && QUALITY[this.qualityPreset].shadows
       && (this.qualityPreset === 'high' || this.qualityPreset === 'ultra');
   }
@@ -4830,6 +4999,35 @@ export class TempleEngine {
     for (const item of this.animated) if (item.updateForCamera || item.eraGroup) item.update(elapsed, viewer);
   }
 
+  private activeViewportHeight(stereo: boolean): number {
+    if (!stereo) return this.renderer.domElement.height;
+    const xrEye = this.renderer.xr.getCamera().cameras[0] as (THREE.PerspectiveCamera & { viewport?: THREE.Vector4 }) | undefined;
+    return xrEye?.viewport && xrEye.viewport.w > 0 ? xrEye.viewport.w : (this.renderer.domElement.height || 1440);
+  }
+
+  /** Pull the latest XR headset pose before audio, LOD, and crowd visibility work runs. */
+  syncXrCamera(): void {
+    if (this.disposed || !this.renderer.xr.isPresenting) return;
+    this.camera.near = 0.08;
+    this.renderer.xr.updateCamera(this.camera);
+  }
+
+  /** Tune shadow taps, drop dormant desktop render targets, and sync WebGPU post-processing for XR sessions. */
+  setVrPresenting(active: boolean): void {
+    this.sun.shadow.radius = active ? 1.2 : 1.6;
+    if (active) {
+      if (this.composer && this.composerActive) {
+        this.composer.setPixelRatio(1);
+        this.composer.setSize(16, 16);
+        this.composerActive = false;
+      }
+      this.disposeNearShadow();
+      this.syncWebgpuPost(true);
+    } else {
+      this.syncWebgpuPost(false);
+    }
+  }
+
   private animateVisible(elapsed: number): void {
     const { frustum } = this.visibility;
     const viewer = !isCapture() ? this.eye : undefined;
@@ -4840,8 +5038,12 @@ export class TempleEngine {
       if (item.updateForCamera || item.eraGroup || item.getEra?.() === 'bayis_shlishi') continue;
       const root = item.group ?? item.object;
       if (root && !animationVisible(root, frustum)) continue;
-      if (item.updateForView && !this.renderer.xr.isPresenting) {
-        item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height, viewer);
+      if (item.updateForView) {
+        if (this.renderer.xr.isPresenting) {
+          item.updateForView(elapsed, frustum, this.camera, this.activeViewportHeight(true), viewer);
+        } else {
+          item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height, viewer);
+        }
       } else item.update(elapsed, viewer);
     }
     for (const { mesh } of this.beams) {
@@ -4859,6 +5061,7 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
+    if (this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
@@ -4876,7 +5079,7 @@ export class TempleEngine {
     const shadow = this.sun.shadow.camera;
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
     const visibilityShadows = this.visibility.update(
-      cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+      cam, this.skyUniforms.uSunDirection.value, texel, this.activeViewportHeight(stereo));
     const shadowsNeeded = QUALITY[this.qualityPreset].shadows && visibilityShadows;
     // WebGPURenderer reads the flags of the light. Never clear them here: three.js also asks for a new map by itself,
     // when it makes one, and takes the request back once the map is drawn.
@@ -4897,6 +5100,17 @@ export class TempleEngine {
     } else if (stereo || isFastPreset(this.qualityPreset)) {
       // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
       this.renderer.render(this.scene, cam);
+    } else if (this.bootFastFrame) {
+      // Frame 1 fast paint: keep lighting, sky, shadows, bloom & filmic output; skip GTAO/godrays until frame 2.
+      const prevContact = this.contactShade!.enabled;
+      this.contactShade!.enabled = false;
+      this.godrays?.prepare(false);
+      this.particlePass!.outdoors = this.visibility.exteriorVisible;
+      try {
+        this.composer!.render(0);
+      } finally {
+        this.contactShade!.enabled = prevContact;
+      }
     } else {
       // The shafts need the depth of the contact shade, and a sky to come from: a closed Heichal or Devir shows none.
       const outdoors = this.visibility.exteriorVisible;
@@ -5070,6 +5284,7 @@ export class TempleEngine {
     this.animated.clear();
     this.beams.clear();
     this.roomLights.clear();
+    this.floraSwapper?.dispose();
     this.terrain?.dispose();
     this.materials.dispose();
     for (const env of this.environments.values()) env.dispose();

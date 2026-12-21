@@ -32,7 +32,7 @@ import {
   plainSheet,
   plainSleeve,
 } from './kohanim';
-import { GLSL_FIRE_LIGHTS, SHARED_FIRE_LIGHTS } from '../materials/shaders';
+import { GLSL_FIRE_LIGHTS, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS } from '../materials/shaders';
 
 export type DetailedDress =
   | 'kohen'
@@ -695,16 +695,22 @@ function buildDrapedSleeveGeo(
     const f = i / rings;
     pts.push(v3(0, (isUpper ? 0.008 : 0.018) - f * (len + (isUpper ? 0.012 : 0.022)), 0));
   }
+  if (!isUpper) {
+    // Folded thick cuff lip tucked cleanly back inside the forearm sleeve.
+    const yEnd = pts[pts.length - 1]!.y;
+    pts.push(v3(0, yEnd - 0.002, 0), v3(0, yEnd + 0.014, 0));
+  }
   const scaleW = slimSuit ? 0.86 : 1.04;
   s.domeRows = 3;
   s.tube(
     pts,
     (t, a) => {
-      const fullT = isUpper ? t * 0.52 : 0.52 + t * 0.48;
+      const fullT = isUpper ? t * 0.52 : 0.52 + Math.min(t, 0.90) * 0.48;
       // Taper upper-sleeve root inward into the torso shoulder slope (no proud ball-joint cap).
       const rootTaper = isUpper ? THREE.MathUtils.lerp(0.64, 1.0, THREE.MathUtils.smoothstep(t, 0, 0.24)) : 1.0;
-      const baseR = plainSleeve(fullT) * scaleW * rootTaper;
-      const fold = 1 + 0.065 * Math.sin(a * 3 + t * 12) * Math.sin(t * Math.PI);
+      const cuffTuck = !isUpper && t > 0.91 ? THREE.MathUtils.lerp(1.0, 0.62, THREE.MathUtils.smoothstep(t, 0.91, 1.0)) : 1.0;
+      const baseR = plainSleeve(fullT) * scaleW * rootTaper * cuffTuck;
+      const fold = 1 + 0.065 * Math.sin(a * 3 + t * 12) * Math.sin(Math.min(t, 0.9) * Math.PI);
       return baseR * fold;
     },
     12,
@@ -712,9 +718,10 @@ function buildDrapedSleeveGeo(
       domeStart: !isUpper,
       domeEnd: !isUpper,
       color: (t, a) => {
-        if (!isUpper && cuffColor && t > 0.89) return shade(cuffColor, t < 0.915 ? 0.86 : 1.0);
-        const cuffSeam = !isUpper && !cuffColor ? (t > 0.90 && t < 0.93 ? -0.10 : t >= 0.93 ? 0.04 : 0) : 0;
-        const k = 0.88 + 0.12 * Math.sin(a * 2 + t * 14) - (isUpper ? 0 : 0.10 * THREE.MathUtils.smoothstep(t, 0.92, 1)) + cuffSeam;
+        if (!isUpper && t > 0.93) return shade(cuffColor ?? color, THREE.MathUtils.lerp(0.84, 0.34, THREE.MathUtils.smoothstep(t, 0.93, 1.0)));
+        if (!isUpper && cuffColor && t > 0.85) return shade(cuffColor, t < 0.875 ? 0.86 : 1.0);
+        const cuffSeam = !isUpper && !cuffColor ? (t > 0.86 && t < 0.89 ? -0.10 : t >= 0.89 ? 0.04 : 0) : 0;
+        const k = 0.88 + 0.12 * Math.sin(a * 2 + t * 14) - (isUpper ? 0 : 0.08 * THREE.MathUtils.smoothstep(t, 0.88, 0.93)) + cuffSeam;
         return shade(color, k);
       },
     },
@@ -730,7 +737,7 @@ function buildTrouserLegGeo(color: RGB): THREE.BufferGeometry {
   s.tube(
     pts,
     (t, a) => {
-      const baseR = THREE.MathUtils.lerp(0.104, 0.074, t ** 0.75);
+      const baseR = THREE.MathUtils.lerp(0.112, 0.084, t ** 0.75);
       const crease = 1 + 0.05 * Math.cos(a * 2) * Math.sin(t * Math.PI);
       return baseR * crease;
     },
@@ -1069,6 +1076,9 @@ export class HumanAssetBank {
       shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
       shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
       shader.uniforms.uTbHumanTime = SHARED_HUMAN_TIME;
+      shader.uniforms.uTbSkinMicro = SHARED_DETAIL_MAPS.skinMicroNormal;
+      shader.uniforms.uTbClothMicro = SHARED_DETAIL_MAPS.clothMicroNormal;
+      shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uTbHumanTime;\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\nvarying float vTbBlink;')
         // Folds run down a hang of cloth, so they stay off the head bone; lower garment hems carry gentle breeze sway.
@@ -1109,7 +1119,7 @@ vTbBlink = smoothstep( 0.0, 0.05, tbCycle ) * ( 1.0 - smoothstep( 0.07, 0.14, tb
         }`,
       );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\nvarying float vTbBlink;\n${GLSL_CLOTH_FOLDS}\n${GLSL_FIRE_LIGHTS}`)
+        .replace('#include <common>', `#include <common>\nuniform sampler2D uTbSkinMicro;\nuniform sampler2D uTbClothMicro;\nuniform float uTbDetailReady;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\nvarying float vTbBlink;\n${GLSL_CLOTH_FOLDS}\n${GLSL_FIRE_LIGHTS}`)
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
 if ( vSurf > 0.9 && vTbBlink > 0.01 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.25, 0.16 ), vTbBlink * 0.92 );
 if ( vSurf > 0.7 && vSurf < 0.9 ) {
@@ -1120,43 +1130,63 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
   diffuseColor.rgb *= 0.88 + 0.22 * tbStrandCrest;
 }`)
         .replace('#include <lights_physical_pars_fragment>', physChunk)
-        // Cloth, satin and velvet only: a bump of draped folds; hair/beard/peyos get fine vertical combed strand grooves.
+        // Cloth, satin and velvet get fold bump (grazing-clamped) + micro-weave; skin gets micro-pore relief; hair gets strand grooves.
         .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-          if ( vSurf < 0.5 ) {
-            float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, length( vViewPosition ) ) ) * vTbHumanK;
-            if ( tbFoldFade > 0.01 ) {
-              float tbH = tbHumanFolds( vTbHumanP );
-              vec3 tbDpx = dFdx( - vViewPosition );
-              vec3 tbDpy = dFdy( - vViewPosition );
-              vec3 tbR1 = cross( tbDpy, normal );
-              vec3 tbR2 = cross( normal, tbDpx );
-              float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
-              if ( abs( tbDet ) > 1e-12 ) {
-                vec3 tbGrad = sign( tbDet ) * ( dFdx( tbH ) * tbR1 + dFdy( tbH ) * tbR2 ) / abs( tbDet );
-                vec3 tbTilt = tbGrad * ( 0.0030 * tbFoldFade );
-                float tbTiltLen = length( tbTilt );
-                if ( tbTiltLen > 0.2 ) tbTilt *= 0.2 / tbTiltLen;
-                normal = normalize( normal - tbTilt );
+          {
+            float tbDist = length( vViewPosition );
+            float tbGraze = smoothstep( 0.16, 0.44, abs( dot( normal, normalize( vViewPosition ) ) ) );
+            if ( vSurf < 0.5 ) {
+              float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, tbDist ) ) * vTbHumanK * tbGraze;
+              if ( tbFoldFade > 0.01 ) {
+                float tbH = tbHumanFolds( vTbHumanP );
+                vec3 tbDpx = dFdx( - vViewPosition );
+                vec3 tbDpy = dFdy( - vViewPosition );
+                vec3 tbR1 = cross( tbDpy, normal );
+                vec3 tbR2 = cross( normal, tbDpx );
+                float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
+                if ( abs( tbDet ) > 1e-12 ) {
+                  vec3 tbGrad = sign( tbDet ) * ( dFdx( tbH ) * tbR1 + dFdy( tbH ) * tbR2 ) / abs( tbDet );
+                  vec3 tbTilt = tbGrad * ( 0.0030 * tbFoldFade );
+                  float tbTiltLen = length( tbTilt );
+                  if ( tbTiltLen > 0.2 ) tbTilt *= 0.2 / tbTiltLen;
+                  normal = normalize( normal - tbTilt );
+                }
+                diffuseColor.rgb *= 1.0 - 0.07 * ( 1.0 - smoothstep( -0.95, -0.2, tbH ) ) * tbFoldFade;
               }
-              // The hollows of a fold hold a little less light.
-              diffuseColor.rgb *= 1.0 - 0.07 * ( 1.0 - smoothstep( -0.95, -0.2, tbH ) ) * tbFoldFade;
-            }
-          } else if ( vSurf > 0.7 && vSurf < 0.9 ) {
-            float tbHairFade = 1.0 - smoothstep( 0.8, 6.5, length( vViewPosition ) );
-            if ( tbHairFade > 0.01 ) {
-              float tbAng = atan( vTbHumanP.x, vTbHumanP.z );
-              float tbHH = sin( tbAng * 165.0 + sin( vTbHumanP.y * 28.0 ) * 1.4 ) * 0.70 + sin( tbAng * 340.0 - vTbHumanP.y * 14.0 ) * 0.30;
-              vec3 tbDpx = dFdx( - vViewPosition );
-              vec3 tbDpy = dFdy( - vViewPosition );
-              vec3 tbR1 = cross( tbDpy, normal );
-              vec3 tbR2 = cross( normal, tbDpx );
-              float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
-              if ( abs( tbDet ) > 1e-12 ) {
-                vec3 tbGrad = sign( tbDet ) * ( dFdx( tbHH ) * tbR1 + dFdy( tbHH ) * tbR2 ) / abs( tbDet );
-                vec3 tbTilt = tbGrad * ( 0.008 * tbHairFade );
-                float tbTiltLen = length( tbTilt );
-                if ( tbTiltLen > 0.28 ) tbTilt *= 0.28 / tbTiltLen;
-                normal = normalize( normal - tbTilt );
+              if ( uTbDetailReady > 0.5 && tbDist < 6.5 ) {
+                float tbCF = ( 1.0 - smoothstep( 0.5, 6.5, tbDist ) ) * tbGraze;
+                vec3 tbCM = texture2D( uTbClothMicro, vTbHumanP.xy * 6.5 + vTbHumanP.zy * 2.5 ).xyz * 2.0 - 1.0;
+                vec3 tbRef = abs( normal.y ) < 0.9 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 );
+                vec3 tbTan = normalize( cross( tbRef, normal ) );
+                vec3 tbBit = cross( normal, tbTan );
+                normal = normalize( normal + ( tbTan * tbCM.x + tbBit * tbCM.y ) * ( 0.14 * tbCF ) );
+              }
+            } else if ( vSurf > 0.5 && vSurf < 0.7 ) {
+              if ( uTbDetailReady > 0.5 && tbDist < 4.5 ) {
+                float tbSF = ( 1.0 - smoothstep( 0.4, 4.5, tbDist ) ) * tbGraze;
+                vec3 tbSM = texture2D( uTbSkinMicro, vTbHumanP.xy * 9.0 + vTbHumanP.zy * 4.5 ).xyz * 2.0 - 1.0;
+                vec3 tbRef = abs( normal.y ) < 0.9 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 );
+                vec3 tbTan = normalize( cross( tbRef, normal ) );
+                vec3 tbBit = cross( normal, tbTan );
+                normal = normalize( normal + ( tbTan * tbSM.x + tbBit * tbSM.y ) * ( 0.12 * tbSF ) );
+              }
+            } else if ( vSurf > 0.7 && vSurf < 0.9 ) {
+              float tbHairFade = ( 1.0 - smoothstep( 0.8, 6.5, tbDist ) ) * tbGraze;
+              if ( tbHairFade > 0.01 ) {
+                float tbAng = atan( vTbHumanP.x, vTbHumanP.z );
+                float tbHH = sin( tbAng * 165.0 + sin( vTbHumanP.y * 28.0 ) * 1.4 ) * 0.70 + sin( tbAng * 340.0 - vTbHumanP.y * 14.0 ) * 0.30;
+                vec3 tbDpx = dFdx( - vViewPosition );
+                vec3 tbDpy = dFdy( - vViewPosition );
+                vec3 tbR1 = cross( tbDpy, normal );
+                vec3 tbR2 = cross( normal, tbDpx );
+                float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
+                if ( abs( tbDet ) > 1e-12 ) {
+                  vec3 tbGrad = sign( tbDet ) * ( dFdx( tbHH ) * tbR1 + dFdy( tbHH ) * tbR2 ) / abs( tbDet );
+                  vec3 tbTilt = tbGrad * ( 0.008 * tbHairFade );
+                  float tbTiltLen = length( tbTilt );
+                  if ( tbTiltLen > 0.28 ) tbTilt *= 0.28 / tbTiltLen;
+                  normal = normalize( normal - tbTilt );
+                }
               }
             }
           }`)
@@ -1193,6 +1223,11 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
             } else if ( vSurf > 0.7 ) {
               tbSheenStr = 0.18;
               tbSheenTint = vec3( 0.90, 0.80, 0.68 );
+              vec3 tbV = normalize( vViewPosition );
+              vec3 tbT = normalize( vec3( 0.0, 1.0, 0.0 ) - normal * normal.y + vec3( 1e-5 ) );
+              float tbTdH = dot( tbT, normalize( tbV + normalize( vec3( 0.35, 0.85, 0.40 ) ) ) );
+              float tbSpec = pow( sqrt( max( 0.0, 1.0 - tbTdH * tbTdH ) ), 24.0 ) * 0.12;
+              reflectedLight.directSpecular += vec3( 0.94, 0.84, 0.72 ) * tbSpec;
             } else if ( vSurf > 0.5 ) {
               tbSheenStr = 0.10;
               tbSheenTint = vec3( 1.0, 0.86, 0.76 );

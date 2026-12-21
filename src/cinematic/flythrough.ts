@@ -434,7 +434,11 @@ export function interiorAmount(position: THREE.Vector3Like, era: TempleEraId = '
 // ---------------------------------------------------------------------------
 
 /** Anything that stops a walker. `top` may slope. Vessels and fires are no floor: nobody stands on them. */
-interface Solid { x: Span; z: Span; base: number; top(x: number, z: number): number; noFloor?: boolean }
+interface Solid {
+  x: Span; z: Span; base: number; top(x: number, z: number): number; noFloor?: boolean;
+  /** A floor above the one that people stand on below it: walkers use it, but the ground at that spot is the one beneath. */
+  overhead?: boolean;
+}
 
 /** Eyes of a man of medium height above his feet: 1.65 m. */
 const EYE_HEIGHT_METERS = 1.65;
@@ -1276,21 +1280,176 @@ function soregSides(x0: number, x1: number, z: number, post: number): Solid[] {
   return enclosure(x0 + d, x1 - d, -z + d, z - d, post, 0, 10 / 6, { e: [{ a: -2.5, b: 2.5 }] });
 }
 
-/** Match the three runs in galleries(), leaving the gates and corner chambers clear. */
-function galleryColumns(x0: number, x1: number, half: number, floor: number): Solid[] {
-  const columns: Solid[] = [];
-  for (const side of [-1, 0, 1]) {
-    const length = (side ? x1 - x0 : 2 * half) - 80;
-    const n = Math.round(length / 7);
-    for (let i = 0; i <= n; i++) {
-      const u = THREE.MathUtils.clamp(i * length / n, 1, length - 1);
-      if (Math.abs(u - length / 2) < 6) continue;
-      const x = side ? x0 + 40 + u : x1 - 6.85;
-      const z = side ? side * (half - 6.85) : u - length / 2;
-      columns.push(drum(x, z, 0.5, floor, floor + 11.25));
+/**
+ * The women's gallery of Bayis Sheni (Middos 2:5, Sukkah 51b), round three sides of Ezras Nashim, with the stairs outside the wall
+ * by which the women went up without crossing the court of the men (Tiferes Yisrael, Middos 2:5). One plan serves the model in
+ * `builders/templeEras.ts` and the ground below, so that the doors, stairs, rails and columns are the same in both.
+ * The four corner chambers stay open to the sky. Their walls end 1.6 amos below the gallery, which passes over them.
+ */
+export const GALLERY = {
+  /** Width of the gallery, the corner chambers, and the half-width of the gate that it leaves clear (with a half amah beside it). */
+  deep: 7, corner: 40, gateHalf: 5.5,
+  /** The floor lies 12 amos above Ezras Nashim, on boards 0.45 thick. */
+  lift: 12, board: 0.45,
+  /** Upper doors in the north and south walls, each side of the gate; the seats are cut away 0.6 beyond each doorpost. */
+  doorOffset: 19, doorHalf: 1.8, doorHigh: 6.4, aisle: 0.6,
+  /** The stone stairs outside: 24 risers up from the Chel, 0.7 deep, 2 more treads at the foot, beside a wall that is 3 thick. */
+  stairWidth: 3.4, tread: 0.7, risers: 24, footTreads: 2, wall: 3,
+} as const;
+
+/** A straight run of the gallery. `u` goes along it and `d` out from its back, which is a wall or a chamber. */
+export interface GalleryRun {
+  readonly id: string;
+  readonly length: number;
+  /** Yaw of the joists, that lie across it. */
+  readonly yaw: number;
+  /** Its back is the wall of a chamber, not the wall of the court. */
+  readonly chamber: boolean;
+  readonly at: (u: number, d: number) => readonly [x: number, z: number];
+  /** The handrail along its open edge. */
+  readonly rail: Span;
+  /** Whether each end is a free end, with a return rail. The other ends meet a neighbour. */
+  readonly free: readonly [low: boolean, high: boolean];
+  /** Where the seats are cut away, for a door or for the turn at a corner. */
+  readonly aisles: readonly Span[];
+  /** The stretches of the open edge that the columns stand along. */
+  readonly posts: readonly Span[];
+  /** A rail along the back, above the seats, where it is the open top of a chamber. */
+  readonly back: Span | null;
+}
+
+export interface GalleryStair {
+  readonly side: -1 | 1;
+  /** The way down, west -1 or east +1. */
+  readonly dir: -1 | 1;
+  readonly door: number;
+  readonly landing: Span;
+  readonly z: Span;
+  /** Rises to the landing, and the wall of the gallery above the Chel. */
+  readonly treads: readonly { readonly x: Span; readonly top: number }[];
+  /** The far end of the landing, where there is no wall: it needs a rail. */
+  readonly open: number;
+}
+
+export interface GalleryPlan {
+  readonly runs: readonly GalleryRun[];
+  readonly columns: readonly (readonly [x: number, z: number])[];
+  readonly doors: readonly { readonly x: number; readonly side: -1 | 1 }[];
+  readonly stairs: readonly GalleryStair[];
+  /** Top of the boards, where the doors, the landings and the walker meet. */
+  readonly top: number;
+}
+
+export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: number): GalleryPlan {
+  const { deep, corner, gateHalf, lift, board, doorOffset, doorHalf, stairWidth, tread, risers, footTreads, wall, aisle } = GALLERY;
+  const gx = (x0 + x1) / 2;
+  const [west, east] = [x0 + corner, x1 - corner];
+  const north = half - corner;
+  const inset = deep - 0.15;
+  const top = floor + lift + board;
+  const join = 0.25;
+  const [doorWest, doorEast] = [gx - doorOffset, gx + doorOffset];
+  const cut = (door: number, from: number): Span => [door - doorHalf - aisle - from, door + doorHalf + aisle - from];
+  const runs: GalleryRun[] = [];
+  const doors: { x: number; side: -1 | 1 }[] = [];
+  const stairs: GalleryStair[] = [];
+  const columns: [number, number][] = [];
+  const seen = new Set<string>();
+  for (const s of [-1, 1] as const) {
+    const lane = half - deep;
+    const wing = lane - north;
+    const [edge, gap] = [gx - gateHalf - west, east - (gx + gateHalf)];
+    const southEnd = x1 - (east - deep);
+    runs.push(
+      // North (south) wall, west of the gate, with the corner cell of the west chamber.
+      { id: `west-wall-${s}`, length: edge, yaw: 0, chamber: false, at: (u, d) => [west + u, s * (half - d)], rail: [inset - join, edge], free: [false, true], aisles: [cut(doorWest, west)], posts: [[inset, edge - 1]], back: null },
+      // Along the east face of the west chamber. The gallery ends there, so that the west stays open for the steps and the gate of Nikanor.
+      { id: `west-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [west + d, s * (lane - u)], rail: [-0.15 - join, wing], free: [false, true], aisles: [], posts: [[-0.15, wing - 1]], back: [0, wing] },
+      // The same wall east of the gate, round the corner, and down the west face of the east chamber.
+      { id: `east-wall-${s}`, length: gap, yaw: 0, chamber: false, at: (u, d) => [gx + gateHalf + u, s * (half - d)], rail: [0, east - inset - (gx + gateHalf) + join], free: [true, false], aisles: [cut(doorEast, gx + gateHalf)], posts: [[1, east - inset - (gx + gateHalf)]], back: null },
+      { id: `east-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [east - d, s * (lane - u)], rail: [-0.15 - join, lane - (north - inset) + join], free: [false, false], aisles: [], posts: [[-0.15, lane - north + inset + 0.25]], back: [0, wing] },
+      // Under the south face of the east chamber, whose door below is kept clear of columns, and up the east wall to the gate.
+      { id: `east-south-${s}`, length: southEnd, yaw: 0, chamber: true, at: (u, d) => [east - deep + u, s * (north - d)], rail: [deep - inset - join, x1 - inset - (east - deep) + join], free: [false, false], aisles: [[0, deep]], posts: [[deep + 0.6, (east + x1) / 2 - 4 - (east - deep)], [(east + x1) / 2 + 4 - (east - deep), x1 - inset - (east - deep)]], back: [deep, southEnd] },
+      { id: `east-wall-end-${s}`, length: north - deep - gateHalf, yaw: Math.PI / 2, chamber: false, at: (u, d) => [x1 - d, s * (north - deep - u)], rail: [-0.15 - join, north - deep - gateHalf], free: [false, true], aisles: [], posts: [[-0.15, north - deep - gateHalf - 1]], back: null },
+    );
+    for (const door of [doorWest, doorEast]) doors.push({ x: door, side: s });
+    for (const dir of [-1, 1] as const) {
+      const door = dir < 0 ? doorWest : doorEast;
+      const landing: Span = [door - doorHalf, door + doorHalf];
+      const edgeX = dir < 0 ? landing[0] : landing[1];
+      const zWall = half + wall;
+      const z: Span = s < 0 ? [-zWall - stairWidth, -zWall] : [zWall, zWall + stairWidth];
+      // The last riser ends on the paving of the court (0.04 over the Chel, which is level with it against the wall). The two treads at the
+      // foot go down into the Chel, so that one can step on from the Chel steps beside the wall; they stay clear of the level of any step.
+      const rise = (top - (floor + 0.04)) / risers;
+      const treads = Array.from({ length: risers + footTreads }, (_, i) => {
+        const [a, b] = [edgeX + dir * tread * i, edgeX + dir * tread * (i + 1)];
+        return { x: [Math.min(a, b), Math.max(a, b)] as Span, top: i < risers ? top - rise * (i + 1) : floor - 0.6 - 0.5 * (i - risers) };
+      });
+      stairs.push({ side: s, dir, door, landing, z, treads, open: dir < 0 ? landing[1] : landing[0] });
     }
   }
-  return columns;
+  for (const run of runs) for (const [a, b] of run.posts) {
+    const n = Math.max(1, Math.round((b - a) / 7));
+    for (let i = 0; i <= n; i++) {
+      const [x, z] = run.at(a + (i * (b - a)) / n, inset);
+      const key = `${x.toFixed(2)},${z.toFixed(2)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      columns.push([x, z]);
+    }
+  }
+  // A post under each corner cell, beside the chamber that it joins: at the foot of the west wall run and under the south-east turn.
+  for (const s of [-1, 1] as const) columns.push([west + 1, s * (half - inset)], [x1 - inset, s * (north - 1)]);
+  return { runs, columns, doors, stairs, top };
+}
+
+/** Walkable floor, rails, seats, columns, doors and stairs of that plan, for `sheniGround`. */
+function galleryGround(x0: number, x1: number, half: number, floor: number): Solid[] {
+  const { deep, doorHalf } = GALLERY;
+  const plan = ezrasNashimGallery(x0, x1, half, floor);
+  const deck = plan.top;
+  const solids: Solid[] = [];
+  const span = (a: number, b: number): Span => (a < b ? [a, b] : [b, a]);
+  for (const run of plan.runs) {
+    const part = (u0: number, u1: number, d0: number, d1: number, y0: number, y1: number, extra: Partial<Solid> = {}): Solid => {
+      const [a, b] = [run.at(u0, d0), run.at(u1, d1)];
+      return { x: span(a[0], b[0]), z: span(a[1], b[1]), base: y0, top: () => y1, ...extra };
+    };
+    // The boards are thin, so that nobody under them is held by them, and are no ground for what stands below.
+    solids.push(part(0, run.length, 0, deep, deck - 0.8, deck, { overhead: true }));
+    // Handrail along the open edge, returns at free ends, and the rail along the open top of a chamber.
+    solids.push(part(run.rail[0], run.rail[1], deep - 0.05, deep + 0.17, deck - 0.2, deck + 1.7, { noFloor: true }));
+    run.free.forEach((free, end) => {
+      const u = end ? run.length : 0;
+      if (free) solids.push(part(u - 0.1, u + 0.1, 0, deep + 0.17, deck - 0.2, deck + 1.7, { noFloor: true }));
+    });
+    if (run.back) solids.push(part(run.back[0], run.back[1], -0.1, 0.15, deck - 0.2, deck + 3.2, { noFloor: true }));
+    // Three rising seats against the back, 4.2 deep (the lowest is a step of 0.6, but nobody sits on it as he walks); a door comes through an aisle.
+    let at = 0;
+    for (const [a, b] of [...run.aisles, [run.length, run.length] as Span]) {
+      if (a > at) solids.push(part(at, a, 0, 4.2, deck, deck + 1.4, { noFloor: true }));
+      at = b;
+    }
+  }
+  for (const [x, z] of plan.columns) solids.push(drum(x, z, 0.5, floor, floor + 11.25));
+  for (const stair of plan.stairs) {
+    const [z0, z1] = stair.z;
+    solids.push(slab(stair.landing[0], stair.landing[1], z0, z1, deck));
+    for (const { x, top } of stair.treads) solids.push(slab(x[0], x[1], z0, z1, top));
+    // Cheek wall on the outer side, that follows the treads, and a rail on the open end of the landing.
+    const [c0, c1] = z0 < 0 ? [z0 - 0.4, z0] : [z1, z1 + 0.4];
+    for (const { x, top } of stair.treads) solids.push(body(x[0], x[1], c0, c1, 0.5, top + 1.1));
+    const [o0, o1] = span(stair.open, stair.open + stair.dir * -0.4);
+    solids.push(body(o0, o1, Math.min(z0, c0), Math.max(z1, c1), 0.5, deck + 1.1));
+    solids.push(body(stair.landing[0], stair.landing[1], c0, c1, 0.5, deck + 1.1));
+  }
+  // The sill of each door in the wall of 3: level with the boards, above the lower wall.
+  for (const { x, side } of plan.doors) {
+    const [a, b] = side < 0 ? [-half - GALLERY.wall, -half] : [half, half + GALLERY.wall];
+    solids.push({ x: [x - doorHalf, x + doorHalf], z: [a, b], base: deck - 0.8, top: () => deck, overhead: true });
+  }
+  return solids;
 }
 
 /** Half-amah rises with a six-amah top landing, as in fifteenSteps(). */
@@ -1722,6 +1881,9 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
   const [nashim, yisrael, court, hall, floor] = [lv.nashim + 0.04, lv.yisrael + 0.04, lv.kohanim + 0.04, lv.ulam + 0.05, lv.ulam + 0.08];
   const gx = (nz.x0 + nz.x1) / 2;
+  // Stairs outside the walls of Ezras Nashim lead to doors at the floor of the gallery, 12 amos above the court.
+  const sill = lv.nashim + GALLERY.lift;
+  const upperDoors = [-1, 1].map((e) => ({ a: gx + e * GALLERY.doorOffset - GALLERY.doorHalf, b: gx + e * GALLERY.doorOffset + GALLERY.doorHalf, to: sill + GALLERY.doorHigh }));
   const { nw, ne, se, sw, bend, perimeter, wilson, robinson, shushan, tadi } = HERODIAN_AMOS;
   const southYaw = HERODIAN_WALLS_AMOS.southYaw;
   const cosS = Math.cos(southYaw), sinS = Math.sin(southYaw);
@@ -1871,11 +2033,15 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     },
     // Ezras Nashim with its four gates, its chambers and the columns of the gallery.
     slab(nz.x0, w1, -out, out, nashim),
-    ...wall('x', nz.x0, w1, -out, -half, 0, 31, [{ a: gx - 5, b: gx + 5, to: 26 }]), ...wall('x', nz.x0, w1, half, out, 0, 31, [{ a: gx - 5, b: gx + 5, to: 26 }]),
+    // The north and south walls: whole below the gallery floor except at the gate, and above it pierced by the four doors of the stairs outside.
+    ...[[-out, -half], [half, out]].flatMap(([c0, c1]) => [
+      ...wall('x', nz.x0, w1, c0!, c1!, 0, sill, [{ a: gx - 5, b: gx + 5 }]),
+      ...wall('x', nz.x0, w1, c0!, c1!, sill, 31, [upperDoors[0]!, { a: gx - 5, b: gx + 5, to: 26 }, upperDoors[1]!]),
+    ]),
     ...wall('z', -half, half, nz.x1, w1, 0, 31, [{ a: -5, b: 5, to: 26 }]),
     ...[nz.x1 - 40, nz.x0].flatMap((x) => [...room(x, x + 40, -half, -half + 40, lv.nashim, 10.4, 's'), ...room(x, x + 40, half - 40, half, lv.nashim, 10.4, 'n')]),
     body(nz.x1 - 34, nz.x1 - 8, -half + 12, -half + 16.5, nashim, 9),
-    ...galleryColumns(nz.x0, nz.x1, half, lv.nashim),
+    ...galleryGround(nz.x0, nz.x1, half, lv.nashim),
     // Half a round threshing floor of fifteen steps.
     nikanorSteps(nz.x0, lv.nashim),
     // The gate of Nikanor, split into two height bands so all 4 Levi'im vault arches (Middos 2:6) stay open!
@@ -2050,7 +2216,7 @@ export function groundElevationAt(
 ): number {
   let best: number = LEVELS.approach;
   for (const solid of groundOf(era, reading, existingPlatformOn)) {
-    if (solid.noFloor || x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1]) continue;
+    if (solid.noFloor || solid.overhead || x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1]) continue;
     const top = solid.top(x, z);
     if (top <= HIGHEST[era] && top > best) best = top;
   }
@@ -2273,7 +2439,7 @@ export class WalkGround {
   }
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
-  floor(x: number, z: number, feet: number): number {
+  floor(x: number, z: number, feet: number, overhead = true): number {
     const inMokedSub = this.era === 'bayis_sheni' && sheniMokedTunnelInfo(x, z, feet) !== null;
     const base = this.baseFloor(x, z);
     let best = !inMokedSub && base <= feet + STEP ? base : -Infinity;
@@ -2282,7 +2448,7 @@ export class WalkGround {
     for (const [dx, dz] of FOOT_PROBES) {
       for (let s = 0; s < count; s++) {
         const solid = this.solids[this.candidates[s]!]!;
-        if (solid.noFloor || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
+        if (solid.noFloor || (!overhead && solid.overhead) || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
         const top = solid.top(x + dx, z + dz);
         if (top <= feet + STEP && top > best) best = top;
       }
@@ -2483,7 +2649,10 @@ export class WalkGround {
         for (let s = 0; s < this.solids.length; s++) {
           const solid = this.solids[s]!;
           if (solid.noFloor || px <= solid.x[0] || px >= solid.x[1] || pz <= solid.z[0] || pz >= solid.z[1]) continue;
-          consider(solid.top(px, pz));
+          const top = solid.top(px, pz);
+          // Nobody is put on a gallery above the court, unless the eye is already up there.
+          if (solid.overhead && !(hasEye && top < eye && top > eye - 8)) continue;
+          consider(top);
         }
         const feet = bestNear > -Infinity ? bestNear : bestAny;
         if (feet > -Infinity) return [px, feet, pz];
@@ -2631,6 +2800,7 @@ export class CinematicFlythrough {
   private readonly pose = poseBuffer();
   private readonly position = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
+  private readonly tunnelProbe = new THREE.Vector3();
   private readonly rotation = new THREE.Euler(0, 0, 0, 'YXZ');
   private isWalking = false;
   private perspective: WalkPerspective = 'first_person';
@@ -2803,11 +2973,17 @@ export class CinematicFlythrough {
     return out;
   }
   /** True while the camera is inside a subterranean Huldah Gate tunnel vault. */
-  isCameraInTunnel(): boolean {
-    const cam = this.engine.camera.position;
+  isCameraInTunnel(worldPos?: THREE.Vector3Like): boolean {
+    const cam = worldPos ?? (this.engine.renderer.xr.isPresenting
+      ? this.engine.camera.getWorldPosition(this.tunnelProbe)
+      : this.engine.camera.position);
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
     const info = this.tunnelInfo(cam.x, cam.z);
     return info !== null && (info.openShaft || cam.y < esplanadeY);
+  }
+  /** Sync Sanctuary interior lighting/exposure and indoor shadow focus for a world-space VR head pose. */
+  syncVrSurroundings(worldPos: THREE.Vector3Like): void {
+    this.applySurroundings(1, worldPos);
   }
   /** True while the walker's feet are inside a navigable Huldah Gate tunnel vault. */
   isWalkerInTunnel(): boolean {
@@ -2837,7 +3013,8 @@ export class CinematicFlythrough {
     if (Math.abs(px) > OUTER_WALK || pz < -OUTER_WALK || pz > OUTER_WALK_SOUTH) {
       return this.engine.terrain?.heightAt(x, z) ?? null;
     }
-    const feet = this.ground.floor(px, pz, HIGHEST[this.era] - STEP);
+    // The ground, not a gallery above it: a spot under the gallery of Ezras Nashim is on the court.
+    const feet = this.ground.floor(px, pz, HIGHEST[this.era] - STEP, false);
     return this.ground.blocked(px, pz, feet) ? null : feet * this.amahMeters;
   }
   /** Return the closest unblocked walkable floor in world metres at or near `(x, z)`. */
@@ -3889,8 +4066,8 @@ export class CinematicFlythrough {
     this.bloomBase.threshold = this.engine.bloom.threshold;
   }
 
-  private applySurroundings(exposureFactor: number): void {
-    const interior = interiorAmount(this.modelMeters(this.engine.camera.position), this.era);
+  private applySurroundings(exposureFactor: number, worldPos: THREE.Vector3Like = this.engine.camera.position): void {
+    const interior = interiorAmount(this.modelMeters(worldPos), this.era);
     // `setInterior` rewrites the exposure, so the dip is applied after it.
     this.engine.setInterior(interior);
     // The grade. White marble clips in daylight, and the lamps and gold of the
