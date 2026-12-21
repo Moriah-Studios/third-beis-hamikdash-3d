@@ -43,7 +43,8 @@ import {
   STUDIO_HEMISPHERE_SKY,
   createStudioEnvironmentScene,
 } from './studioEnvironment';
-import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
+import { ERA_SANCTUARY_RADIOSITY_SH, type SanctuaryRadiositySet } from '../data/sanctuaryRadiosity';
+import type { TempleEraId } from '../data/eras';
 import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
@@ -2925,7 +2926,6 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'distant-figures-batch',
   'distant-era-figures-batch',
   'kohanim-contact-shadows',
-  'har-habayis-life',
   'body-shadow',
   'living-shadow-caster',
   'palm',
@@ -2969,7 +2969,9 @@ function isNonContactObject(object: THREE.Object3D): boolean {
   const { name } = object;
   if (!name) return false;
   if (NON_CONTACT_NAMES.has(name)) return true;
-  return name.startsWith('har-habayis-far:')
+  return name.startsWith('har-habayis: ')
+    || name === 'har-habayis-contact-shadows'
+    || name.startsWith('har-habayis-far:')
     || name.startsWith('har-habayis-tiny:')
     || name.startsWith('har-habayis target:')
     || name.startsWith('era-shadow')
@@ -4164,9 +4166,7 @@ export class TempleEngine {
   private readonly interiorRadiositySh: THREE.SphericalHarmonics3;
   private readonly interiorRadiosityScalars = new Float32Array(27);
   private lastRadiosityKey = '';
-  private readonly shUlam: THREE.SphericalHarmonics3;
-  private readonly shHeichal: THREE.SphericalHarmonics3;
-  private readonly shDevir: THREE.SphericalHarmonics3;
+  private readonly shByEra: Readonly<Record<TempleEraId, { readonly ulam: THREE.SphericalHarmonics3; readonly heichal: THREE.SphericalHarmonics3; readonly devir: THREE.SphericalHarmonics3 }>>;
   private readonly floraSwapper: SculptedAssetSwapper | null;
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
@@ -4423,10 +4423,20 @@ export class TempleEngine {
       }
       return sh;
     };
-    this.shUlam = shFromTuples(SANCTUARY_RADIOSITY_SH.ulam);
-    this.shHeichal = shFromTuples(SANCTUARY_RADIOSITY_SH.heichal);
-    this.shDevir = shFromTuples(SANCTUARY_RADIOSITY_SH.devir);
-    this.interiorRadiositySh = this.shHeichal.clone();
+    const shSetFromTuples = (set: SanctuaryRadiositySet) => ({
+      ulam: shFromTuples(set.ulam),
+      heichal: shFromTuples(set.heichal),
+      devir: shFromTuples(set.devir),
+    });
+    this.shByEra = {
+      mishkan: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.mishkan),
+      shiloh: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.shiloh),
+      bayis_rishon: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_rishon),
+      bayis_sheni_ezra: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni_ezra),
+      bayis_sheni: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni),
+      bayis_shlishi: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_shlishi),
+    };
+    this.interiorRadiositySh = this.shByEra.bayis_shlishi.heichal.clone();
     // Three.js r188 replaced LightProbe with LightProbeGrid / LightProbeGridWebGL backed by a 1x1x21 HalfFloat Data3DTexture atlas.
     this.interiorRadiosityAtlas = new THREE.Data3DTexture(new Uint16Array(21 * 4), 1, 1, 21);
     this.interiorRadiosityAtlas.format = THREE.RGBAFormat;
@@ -5110,22 +5120,24 @@ export class TempleEngine {
     const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
     const x = camX ?? this.eye.x;
     const ulamX = heichal.x + (heichal.x - devir.x);
-    let a = this.shHeichal;
-    let b = this.shHeichal;
+    const era = this.visibility.getEra();
+    const eraSh = this.shByEra[era] ?? this.shByEra.bayis_shlishi;
+    let a = eraSh.heichal;
+    let b = eraSh.heichal;
     let t = 0;
     let seg = 'h';
     if (x > heichal.x) {
-      a = this.shHeichal;
-      b = this.shUlam;
+      a = eraSh.heichal;
+      b = eraSh.ulam;
       t = THREE.MathUtils.clamp((x - heichal.x) / Math.max(1e-3, ulamX - heichal.x), 0, 1);
       seg = 'u';
     } else {
-      a = this.shHeichal;
-      b = this.shDevir;
+      a = eraSh.heichal;
+      b = eraSh.devir;
       t = THREE.MathUtils.clamp((heichal.x - x) / Math.max(1e-3, heichal.x - devir.x), 0, 1);
       seg = 'd';
     }
-    const key = `${seg}:${Math.round(t * 200)}`;
+    const key = `${era}:${seg}:${Math.round(t * 200)}`;
     if (key !== this.lastRadiosityKey) {
       this.lastRadiosityKey = key;
       const coeffs = this.interiorRadiositySh.coefficients;

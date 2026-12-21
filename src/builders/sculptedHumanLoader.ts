@@ -64,14 +64,23 @@ const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
 ];
 
 const SCULPTED_BEARD_ASSETS = {
+  stubbleTrim: 'beard_stubble_sculpt',
   neatTrimmed: 'beard_neat_sculpt',
   fullMedium: 'beard_full_sculpt',
-  teimaniCurled: 'beard_full_sculpt',
+  chassidicWide: 'beard_chassidic_sculpt',
+  sephardiSculpted: 'beard_sephardi_sculpt',
+  teimaniCurled: 'beard_teimani_sculpt',
+  ethiopianCoiled: 'beard_ethiopian_sculpt',
   longFlowing: 'beard_long_sculpt',
 } as const;
 const ALL_BEARD_ASSETS = [
+  'beard_stubble_sculpt',
   'beard_neat_sculpt',
   'beard_full_sculpt',
+  'beard_chassidic_sculpt',
+  'beard_sephardi_sculpt',
+  'beard_teimani_sculpt',
+  'beard_ethiopian_sculpt',
   'beard_long_sculpt',
 ] as const;
 
@@ -87,6 +96,7 @@ const SCULPTED_HEADWEAR_ASSETS = {
   bukharian: 'headwear_bukharian_sculpt',
   serugah: 'headwear_serugah_sculpt',
   kippah: 'headwear_serugah_sculpt',
+  ethiopianCap: 'headwear_serugah_sculpt',
   womanHat: 'headwear_beret_sculpt',
 } as const;
 const ALL_HEADWEAR_ASSETS = [
@@ -189,6 +199,12 @@ interface PoolSlot {
   boneRest: Record<string, { local: THREE.Quaternion; parentWorld: THREE.Quaternion; parentWorldInv: THREE.Quaternion }>;
   legMetrics?: LegRestMetrics;
   headMesh?: THREE.SkinnedMesh;
+  blinkMorphIndex?: number;
+  smileMorphIndex?: number;
+  talkMorphIndex?: number;
+  browMorphIndex?: number;
+  tallisMesh?: THREE.SkinnedMesh;
+  tallisMantleMesh?: THREE.SkinnedMesh;
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
   socketHandR?: THREE.Object3D;
@@ -364,11 +380,11 @@ function attachHeroHairAniso(mat: THREE.MeshStandardMaterial): void {
         vec3 tbH1 = normalize(tbV + normalize(vec3(0.35, 0.85, 0.40)));
         float tbTdH = dot(tbT, tbH1);
         float tbSinTH = sqrt(max(0.0, 1.0 - tbTdH * tbTdH));
-        float tbSpec1 = pow(tbSinTH, 28.0) * 0.16;
+        float tbSpec1 = pow(tbSinTH, 28.0) * 0.08;
         vec3 tbH2 = normalize(tbV + normalize(vec3(0.35, 0.55, 0.55)));
         float tbTdH2 = dot(tbT, tbH2);
         float tbSpec2 = pow(sqrt(max(0.0, 1.0 - tbTdH2 * tbTdH2)), 10.0) * 0.09;
-        reflectedLight.directSpecular += max(diffuseColor.rgb, vec3(0.18)) * tbSpec2 + vec3(0.95, 0.88, 0.78) * tbSpec1;
+        reflectedLight.directSpecular += max(diffuseColor.rgb, vec3(0.18)) * tbSpec2 + mix(vec3(0.95, 0.88, 0.78), max(diffuseColor.rgb, vec3(0.14)), 0.45) * tbSpec1;
       }`);
   };
   mat.customProgramCacheKey = () => 'hero-hair-aniso';
@@ -610,7 +626,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   };
 
   const faceTextureFor = (p: NearHeroPersonInfo, slot: PoolSlot): THREE.Texture | null => {
-    if (p.ageGroup === 'child' || p.isWoman) return ensureFaceTexture('mh-skin-woman') ?? slot.defaultFaceMap;
+    if (p.ageGroup === 'child' || p.isWoman || p.face === 'bare') return ensureFaceTexture('mh-skin-woman') ?? slot.defaultFaceMap;
     if (p.ageGroup === 'elder') return ensureFaceTexture('mh-skin-elder') ?? slot.defaultFaceMap;
     switch (p.heritage) {
       case 'ashkenazi': return ensureFaceTexture('mh-skin-ashkenazi') ?? slot.defaultFaceMap;
@@ -648,14 +664,46 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return null;
   };
 
-  const beardStyleFor = (p: NearHeroPersonInfo): 'none' | 'longFlowing' | 'fullMedium' | 'neatTrimmed' | 'teimaniCurled' => {
+  const beardStyleFor = (p: NearHeroPersonInfo): 'none' | keyof typeof SCULPTED_BEARD_ASSETS => {
     if (p.isWoman || p.ageGroup === 'child' || p.face === 'bare') return 'none';
-    if (!modern) return p.ageGroup === 'elder' ? 'longFlowing' : p.heritage === 'teimani' ? 'teimaniCurled' : 'fullMedium';
+    const h = hashKey(p.personKey) % 100;
+    if (!modern) {
+      if (p.ageGroup === 'elder') return h < 60 ? 'longFlowing' : 'chassidicWide';
+      if (p.heritage === 'teimani') return h < 70 ? 'teimaniCurled' : 'sephardiSculpted';
+      if (p.heritage === 'ethiopian') return h < 70 ? 'ethiopianCoiled' : 'neatTrimmed';
+      if (p.heritage === 'sefardi' || p.heritage === 'mizrachi') return h < 60 ? 'sephardiSculpted' : 'fullMedium';
+      return h < 45 ? 'fullMedium' : h < 75 ? 'sephardiSculpted' : 'chassidicWide';
+    }
     const s = p.groupStyle % 12;
-    if (p.ageGroup === 'elder' || p.face === 'elder' || p.face === 'spodik' || s === 2 || s === 6 || s === 8) return 'longFlowing';
-    if (p.heritage === 'teimani' || s === 10) return 'teimaniCurled';
-    if (p.face === 'serugah' || p.heritage === 'ethiopian' || s === 1 || s === 11) return 'neatTrimmed';
-    return 'fullMedium';
+    if (p.heritage === 'teimani' || s === 10) {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 65 ? 'longFlowing' : 'teimaniCurled';
+      return 'teimaniCurled';
+    }
+    if (p.heritage === 'ethiopian') {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 50 ? 'fullMedium' : 'ethiopianCoiled';
+      return h < 72 ? 'ethiopianCoiled' : 'stubbleTrim';
+    }
+    if (p.heritage === 'sefardi' || p.heritage === 'mizrachi' || s === 7 || s === 8 || s === 9) {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 65 ? 'longFlowing' : 'sephardiSculpted';
+      if (s === 8) return h < 65 ? 'sephardiSculpted' : 'fullMedium';
+      return h < 45 ? 'sephardiSculpted' : h < 75 ? 'neatTrimmed' : 'stubbleTrim';
+    }
+    if (s === 2 || s === 3 || s === 6 || p.face === 'spodik') {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 55 ? 'longFlowing' : 'chassidicWide';
+      if (p.ageGroup === 'youth') return 'fullMedium';
+      return h < 68 ? 'chassidicWide' : 'fullMedium';
+    }
+    if (s === 0 || s === 4 || s === 5) {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return 'longFlowing';
+      if (p.ageGroup === 'youth') return h < 50 ? 'stubbleTrim' : 'neatTrimmed';
+      return h < 40 ? 'fullMedium' : h < 75 ? 'neatTrimmed' : 'chassidicWide';
+    }
+    if (s === 1 || s === 11 || p.face === 'serugah') {
+      if (p.ageGroup === 'elder' || p.face === 'elder') return h < 55 ? 'neatTrimmed' : 'fullMedium';
+      return h < 55 ? 'stubbleTrim' : h < 85 ? 'neatTrimmed' : 'fullMedium';
+    }
+    if (p.ageGroup === 'elder' || p.face === 'elder') return 'longFlowing';
+    return h < 50 ? 'fullMedium' : 'neatTrimmed';
   };
 
   const stdMat = (key: string, params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => {
@@ -722,7 +770,17 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           mat.color.setHex(0x161922);
           mat.roughness = 0.90;
           mat.normalScale.set(0.18, 0.18);
+        } else if (key === 'ethiopianCap' && mat.name === 'serugah_mat') {
+          mat.color.setHex(0xf0ece0);
+          mat.roughness = 0.85;
+          mat.normalScale.set(0.24, 0.24);
         } else if (key === 'womanHat' && mat.name === 'beret_mat') mat.color.setHex(0x3b2434);
+        if (mat.name === 'sheitel_mat' || mat.name === 'fur_mat') attachHeroHairAniso(mat);
+        else if (mat.name === 'hat_mat') attachHeroClothSheen(mat, 0xd8dce4, 0.18);
+        else if (mat.name === 'tichel_mat') attachHeroClothSheen(mat, 0xeef0f4, 0.24);
+        else if (mat.name === 'turban_mat') attachHeroClothSheen(mat, 0xf6efe0, 0.20);
+        else if (mat.name === 'beret_mat') attachHeroClothSheen(mat, 0xe8d8e4, 0.22);
+        else if (mat.name === 'bukharian_mat') attachHeroClothSheen(mat, 0xf2e4c4, 0.26);
         mat.needsUpdate = true;
         headwearMats.set(mKey, mat);
       }
@@ -959,8 +1017,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
     if (!modern || p.isSacred) return p.face === 'bare' ? 'none' : 'turban';
     const s = p.groupStyle % 12;
+    if (p.heritage === 'ethiopian') return 'ethiopianCap';
     if (s === 9) return 'bukharian';
-    if (s === 11 && p.heritage === 'ethiopian') return 'ethiopianCap';
+    if (p.heritage === 'teimani' && (p.ageGroup === 'elder' || p.face === 'elder' || p.face === 'spodik')) return 'kippah';
+    if ((p.heritage === 'sefardi' || p.heritage === 'mizrachi') && (p.face === 'elder' || p.face === 'spodik')) {
+      return s === 8 ? 'borsalino' : 'kippah';
+    }
     switch (p.face) {
       case 'man': return 'borsalino';
       case 'flatHat': return 'flatHat';
@@ -989,22 +1051,27 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return new THREE.Mesh(g, m);
   };
 
-  /** Open V-spread Sefer cradled cleanly across both seated hands (FrontSide, TB_NO_POINT_LIGHTS). */
+  /** Open bound folio Sefer (Bayis Shlishi) resting flush atop both supinated seated palms (FrontSide, TB_NO_POINT_LIGHTS). */
   const getSeferProp = (): THREE.Group => {
     let coverG = propGeoms.get('sefer-cover');
     if (!coverG) {
-      coverG = new THREE.BoxGeometry(0.118, 0.010, 0.165);
+      coverG = new THREE.BoxGeometry(0.145, 0.009, 0.185);
       propGeoms.set('sefer-cover', coverG);
     }
     let spineG = propGeoms.get('sefer-spine');
     if (!spineG) {
-      spineG = new THREE.BoxGeometry(0.022, 0.014, 0.166);
+      spineG = new THREE.BoxGeometry(0.022, 0.013, 0.187);
       propGeoms.set('sefer-spine', spineG);
     }
     let pageG = propGeoms.get('sefer-page');
     if (!pageG) {
-      pageG = new THREE.BoxGeometry(0.108, 0.016, 0.150);
+      pageG = new THREE.BoxGeometry(0.135, 0.015, 0.172);
       propGeoms.set('sefer-page', pageG);
+    }
+    let inkG = propGeoms.get('sefer-ink');
+    if (!inkG) {
+      inkG = new THREE.BoxGeometry(0.105, 0.002, 0.135);
+      propGeoms.set('sefer-ink', inkG);
     }
     let coverM = propMats.get('sefer-cover');
     if (!coverM) {
@@ -1018,22 +1085,102 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       pageM.defines = { ...pageM.defines, TB_NO_POINT_LIGHTS: '' };
       propMats.set('sefer-page', pageM);
     }
+    let inkM = propMats.get('sefer-ink');
+    if (!inkM) {
+      inkM = new THREE.MeshStandardMaterial({ name: 'hero-sefer-ink', color: 0xc9bda0, roughness: 0.95, metalness: 0, side: THREE.FrontSide });
+      inkM.defines = { ...inkM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('sefer-ink', inkM);
+    }
     const grp = new THREE.Group();
     grp.name = 'hero-open-sefer';
     grp.add(new THREE.Mesh(spineG, coverM));
     for (const side of [-1, 1]) {
       const wing = new THREE.Group();
       const board = new THREE.Mesh(coverG, coverM);
-      board.position.set(side * 0.062, 0.002, 0);
+      board.position.set(side * 0.075, 0.002, 0);
       const leaf = new THREE.Mesh(pageG, pageM);
-      leaf.position.set(side * 0.058, 0.013, 0);
-      wing.add(board, leaf);
+      leaf.position.set(side * 0.071, 0.013, 0);
+      const ink = new THREE.Mesh(inkG, inkM);
+      ink.position.set(side * 0.071, 0.0215, 0);
+      wing.add(board, leaf, ink);
       wing.rotation.z = side * 0.14;
       grp.add(wing);
     }
-    // `socket_hand_r` sits at palm in upright counter-rotated space; offset inward to center open Sefer across both hands.
-    grp.position.set(0.28, 0.015, 0.04);
-    grp.rotation.set(0.32, 0, 0);
+    // `socket_hand_r` sits directly at right palm (j.hnd3R); +0.150 centers folio resting atop both upward-facing palms.
+    grp.position.set(0.150, 0.020, 0.016);
+    grp.rotation.set(0.58, 0, 0);
+    return grp;
+  };
+
+  /** Authentic unrolled horizontal parchment scroll on wooden Atzei Chaim rollers for Bayis Sheni & earlier eras (Bava Basra 13b–14a). */
+  const getScrollProp = (): THREE.Group => {
+    let rodG = propGeoms.get('scroll-rod');
+    if (!rodG) {
+      rodG = new THREE.CylinderGeometry(0.009, 0.009, 0.245, 8);
+      rodG.rotateX(Math.PI / 2);
+      propGeoms.set('scroll-rod', rodG);
+    }
+    let flangeG = propGeoms.get('scroll-flange');
+    if (!flangeG) {
+      flangeG = new THREE.CylinderGeometry(0.017, 0.017, 0.010, 8);
+      flangeG.rotateX(Math.PI / 2);
+      propGeoms.set('scroll-flange', flangeG);
+    }
+    let rollG = propGeoms.get('scroll-roll');
+    if (!rollG) {
+      rollG = new THREE.CylinderGeometry(0.018, 0.018, 0.180, 10);
+      rollG.rotateX(Math.PI / 2);
+      propGeoms.set('scroll-roll', rollG);
+    }
+    let sheetG = propGeoms.get('scroll-sheet');
+    if (!sheetG) {
+      sheetG = new THREE.BoxGeometry(0.268, 0.004, 0.174);
+      propGeoms.set('scroll-sheet', sheetG);
+    }
+    let inkG = propGeoms.get('scroll-ink');
+    if (!inkG) {
+      inkG = new THREE.BoxGeometry(0.098, 0.002, 0.136);
+      propGeoms.set('scroll-ink', inkG);
+    }
+    let woodM = propMats.get('scroll-wood');
+    if (!woodM) {
+      woodM = new THREE.MeshStandardMaterial({ name: 'hero-scroll-wood', color: 0x6b4423, roughness: 0.78, metalness: 0, side: THREE.FrontSide });
+      woodM.defines = { ...woodM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('scroll-wood', woodM);
+    }
+    let klafM = propMats.get('scroll-klaf');
+    if (!klafM) {
+      klafM = new THREE.MeshStandardMaterial({ name: 'hero-scroll-klaf', color: 0xe8dcc0, roughness: 0.90, metalness: 0, side: THREE.FrontSide });
+      klafM.defines = { ...klafM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('scroll-klaf', klafM);
+    }
+    let inkM = propMats.get('scroll-ink');
+    if (!inkM) {
+      inkM = new THREE.MeshStandardMaterial({ name: 'hero-scroll-ink', color: 0xc8ba9c, roughness: 0.95, metalness: 0, side: THREE.FrontSide });
+      inkM.defines = { ...inkM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('scroll-ink', inkM);
+    }
+    const grp = new THREE.Group();
+    grp.name = 'hero-open-scroll';
+    for (const side of [-1, 1]) {
+      const rod = new THREE.Mesh(rodG, woodM);
+      rod.position.set(side * 0.138, 0.006, 0);
+      const roll = new THREE.Mesh(rollG, klafM);
+      roll.position.set(side * 0.138, 0.006, 0);
+      const fTop = new THREE.Mesh(flangeG, woodM);
+      fTop.position.set(side * 0.138, 0.006, -0.095);
+      const fBot = new THREE.Mesh(flangeG, woodM);
+      fBot.position.set(side * 0.138, 0.006, 0.095);
+      grp.add(rod, roll, fTop, fBot);
+      const ink = new THREE.Mesh(inkG, inkM);
+      ink.position.set(side * 0.060, 0.0145, 0);
+      grp.add(ink);
+    }
+    const sheet = new THREE.Mesh(sheetG, klafM);
+    sheet.position.set(0, 0.012, 0);
+    grp.add(sheet);
+    grp.position.set(0.150, 0.024, 0.018);
+    grp.rotation.set(0.58, 0, 0);
     return grp;
   };
 
@@ -1077,7 +1224,16 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         node.receiveShadow = true;
         slot.skinnedMeshes.push(node);
         slot.skeletons.push(node.skeleton);
-        if (node.name === 'head_sculpt' && node.morphTargetInfluences?.length) slot.headMesh = node;
+        if (node.name === 'head_sculpt' && node.morphTargetInfluences?.length) {
+          slot.headMesh = node;
+          const dict = node.morphTargetDictionary;
+          slot.blinkMorphIndex = dict ? dict.blink : 0;
+          slot.smileMorphIndex = dict?.smile;
+          slot.talkMorphIndex = dict?.talk;
+          slot.browMorphIndex = dict?.brow;
+        }
+        if (node.name === 'tallis_tzitzis') slot.tallisMesh = node;
+        if (node.name === 'tallis_mantle') slot.tallisMantleMesh = node;
         const mat = node.material;
         if (mat instanceof THREE.MeshStandardMaterial) {
           const cloned = mat.clone();
@@ -1105,6 +1261,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
             attachHeroEyeCornea(cloned);
           } else if (mat.name === 'scalp_hair_mat') {
             slot.scalpHairMat = cloned;
+            attachHeroHairAniso(cloned);
+          } else if (mat.name === 'tallis_mat') {
+            attachHeroClothSheen(cloned, 0xf2eee4, 0.22);
+          } else if (mat.name === 'tallis_mantle_mat') {
+            attachHeroClothSheen(cloned, 0xf2eee4, 0.24);
           }
         }
       }
@@ -1200,13 +1361,21 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         slot.skinMat.map = faceMap;
         slot.skinMat.needsUpdate = true;
       }
-      linearColor(p.skin, tmpColor).lerp(whiteColor, 0.65);
+      const isNeutralLight = p.ageGroup === 'child' || p.isWoman || p.face === 'bare' || p.ageGroup === 'elder';
+      const whiteMix = isNeutralLight
+        ? (p.heritage === 'ethiopian' ? 0.22 : p.heritage === 'teimani' ? 0.35 : (p.heritage === 'sefardi' || p.heritage === 'mizrachi') ? 0.48 : 0.65)
+        : (p.heritage === 'ethiopian' ? 0.42 : 0.68);
+      linearColor(p.skin, tmpColor).lerp(whiteColor, whiteMix);
       slot.skinMat.color.copy(tmpColor);
     }
     // Note: NEVER overwrite slot.eyeMat.map — eye_cornea_mat keeps its dedicated photoreal iris + sclera map!
     if (slot.scalpHairMat) {
-      linearColor(p.hairRgb, tmpColor).lerp(whiteColor, 0.65);
-      slot.scalpHairMat.color.copy(tmpColor);
+      linearColor(p.hairRgb, tmpColor);
+      slot.scalpHairMat.color.setRGB(
+        Math.min(0.75, tmpColor.r * 0.68 + 0.016),
+        Math.min(0.72, tmpColor.g * 0.68 + 0.013),
+        Math.min(0.68, tmpColor.b * 0.68 + 0.011),
+      );
     }
     if (slot.limbsMat) {
       // Match face heritage skin tint cleanly so hands & bare feet never read pale or washed-out.
@@ -1236,11 +1405,17 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           const lift = Math.max(0, 0.024 - Math.max(slot.trimMat.color.r, slot.trimMat.color.g, slot.trimMat.color.b));
           if (lift > 0) slot.trimMat.color.setRGB(slot.trimMat.color.r + lift, slot.trimMat.color.g + lift, slot.trimMat.color.b + lift * 1.12);
         }
+      } else if (modern && !p.isSacred && (slot.archetype === 'human_seated_sculpt' || slot.archetype === 'human_grounded_sculpt')) {
+        linearColor(p.dye, slot.trimMat.color).multiplyScalar(0.82);
+        const lift = Math.max(0, 0.022 - Math.max(slot.trimMat.color.r, slot.trimMat.color.g, slot.trimMat.color.b));
+        if (lift > 0) slot.trimMat.color.setRGB(slot.trimMat.color.r + lift, slot.trimMat.color.g + lift, slot.trimMat.color.b + lift * 1.12);
       } else {
         linearColor(p.altColor, slot.trimMat.color);
       }
     }
     if (slot.shirtMat) slot.shirtMat.color.setHex(0xf6f4ee);
+    if (slot.tallisMesh) slot.tallisMesh.visible = !p.isWoman;
+    if (slot.tallisMantleMesh) slot.tallisMantleMesh.visible = !p.isWoman && (!modern || p.isSacred);
 
     // Headwear socket
     const hwKey = headwearKeyFor(p);
@@ -1274,6 +1449,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
               attachHeroHairAniso(cloned);
               slot.beardMatCore = cloned;
               slot.clonedMaterials.push(cloned);
+            } else if (slot.beardMatCore.map !== srcMat.map || slot.beardMatCore.normalMap !== srcMat.normalMap) {
+              slot.beardMatCore.map = srcMat.map;
+              slot.beardMatCore.normalMap = srcMat.normalMap;
+              slot.beardMatCore.needsUpdate = true;
             }
             node.material = slot.beardMatCore;
           });
@@ -1286,12 +1465,19 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       }
     }
     if (slot.beardMatCore) {
-      linearColor(p.hairRgb, slot.beardMatCore.color);
+      linearColor(p.hairRgb, tmpColor);
+      slot.beardMatCore.color.setRGB(
+        Math.min(1.0, tmpColor.r * 1.45 + 0.032),
+        Math.min(1.0, tmpColor.g * 1.45 + 0.026),
+        Math.min(1.0, tmpColor.b * 1.45 + 0.022),
+      );
     }
 
-    // Staff strictly for Ish Har HaBayis (Middos 1:2); open Sefer for seated Sanhedrin/Torah learners
+    // Staff strictly for Ish Har HaBayis (Middos 1:2); era-aware open Sefer (Bayis Shlishi) vs horizontal scroll (Bayis Sheni & earlier)
     const isSeatedHero = p.kind === 'seated' || p.kind === 'sacredSeated';
-    const pKey = p.personaId === 'ish_har_habayis' ? 'staff' : (isSeatedHero ? 'sefer' : 'none');
+    const pKey = p.personaId === 'ish_har_habayis'
+      ? 'staff'
+      : (isSeatedHero ? (modern ? 'sefer' : 'scroll') : 'none');
     if (slot.socketHandR && slot.propKey !== pKey) {
       if (slot.propMesh) { slot.propMesh.removeFromParent(); slot.propMesh = null; }
       if (pKey === 'staff') {
@@ -1302,6 +1488,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         const sf = getSeferProp();
         slot.socketHandR.add(sf);
         slot.propMesh = sf;
+      } else if (pKey === 'scroll') {
+        const sc = getScrollProp();
+        slot.socketHandR.add(sc);
+        slot.propMesh = sc;
       }
       slot.propKey = pKey;
     }
@@ -1506,8 +1696,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const weightShift = go < 0.05 && !isLowPosture ? Math.sin(elapsedTime * 0.38 + seed * TAU) * 0.016 : 0;
     // Dignified subtle shuckling / learning sway for seated scholars & cross-legged courtyard learners
     const learnSway = isLowPosture ? Math.sin(elapsedTime * (1.1 + seed * 0.4) + seed * TAU) * 0.045 : 0;
-    const talkWave = Math.sin(elapsedTime * (2.1 + seed * 0.6) + seed * 13.7);
-    const talkWave2 = Math.sin(elapsedTime * (1.5 + seed * 0.5) + seed * 5.2);
+    const seferLift = 0.022 * Math.sin(elapsedTime * (1.2 + seed * 0.35) + seed * 5.2);
 
     setBoneDelta('pelvis', pelvis, 0, hipYaw, hipRoll + weightShift);
     setBoneDelta('spine', spine, (pose.lean + p.stoop) * 0.55 + learnSway * 0.65, -hipYaw * 0.45, pose.side * 0.6 - weightShift * 0.6);
@@ -1523,11 +1712,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('shinR', shinR, 0, 0, 0);
       setBoneDelta('footL', footL, 0, 0, 0);
       setBoneDelta('footR', footR, 0, 0, 0);
-      const debate = 0.5 + 0.5 * Math.sin(elapsedTime * 0.45 + seed * 9.1);
-      setBoneDelta('armL', armL, -0.06 - 0.06 * debate * Math.max(0, talkWave), -0.28, 0.14);
-      setBoneDelta('armR', armR, -0.06 + 0.02 * talkWave2, 0.28, -0.14);
-      setBoneDelta('forearmL', forearmL, -0.04 - 0.08 * debate * Math.max(0, talkWave), 0.08 * debate * talkWave2, 0);
-      setBoneDelta('forearmR', forearmR, -0.02 + 0.02 * talkWave2, 0, 0);
+      setBoneDelta('armL', armL, -0.01 + seferLift, 0, 0);
+      setBoneDelta('armR', armR, -0.01 + seferLift, 0, 0);
+      setBoneDelta('forearmL', forearmL, -0.01 + seferLift * 0.8, 0, 0);
+      setBoneDelta('forearmR', forearmR, -0.01 + seferLift * 0.8, 0, 0);
     } else if (isGroundedHero) {
       // Cross-legged legs & hands stay serene and grounded at rest
       setBoneDelta('legL', legL, 0, 0, 0);
@@ -1536,8 +1724,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('shinR', shinR, 0, 0, 0);
       setBoneDelta('footL', footL, 0, 0, 0);
       setBoneDelta('footR', footR, 0, 0, 0);
-      setBoneDelta('armL', armL, 0.02 * breathWave, -0.12, 0.08);
-      setBoneDelta('armR', armR, 0.02 * breathWave, 0.12, -0.08);
+      setBoneDelta('armL', armL, 0.015 * breathWave, 0, 0);
+      setBoneDelta('armR', armR, 0.015 * breathWave, 0, 0);
       setBoneDelta('forearmL', forearmL, 0, 0, 0);
       setBoneDelta('forearmR', forearmR, 0, 0, 0);
     } else {
@@ -1580,7 +1768,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
 
     // Deterministic staggered 3D eyelid blink with occasional natural double-blink
-    if (slot.headMesh?.morphTargetInfluences) {
+    if (
+      slot.headMesh?.morphTargetInfluences
+      && slot.blinkMorphIndex !== undefined
+      && slot.blinkMorphIndex >= 0
+      && slot.blinkMorphIndex < slot.headMesh.morphTargetInfluences.length
+    ) {
       const period = 3.4 + seed * 2.6;
       const tMod = (elapsedTime + seed * 7.0) % period;
       let blink = 0;
@@ -1591,7 +1784,44 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         const dt2 = tMod - 0.22;
         blink = dt2 < 0.05 ? dt2 / 0.05 : 1 - (dt2 - 0.05) / 0.08;
       }
-      slot.headMesh.morphTargetInfluences[0] = Math.max(0, Math.min(1, blink));
+      slot.headMesh.morphTargetInfluences[slot.blinkMorphIndex] = Math.max(0, Math.min(1, blink));
+    }
+    if (slot.headMesh?.morphTargetInfluences) {
+      const infl = slot.headMesh.morphTargetInfluences;
+      if (slot.smileMorphIndex !== undefined && slot.smileMorphIndex >= 0 && slot.smileMorphIndex < infl.length) {
+        let greetW = 0;
+        if (liveCamWorld && go < 0.15) {
+          const dx = liveCamWorld.x - worldX;
+          const dz = liveCamWorld.z - worldZ;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.8 && d < 6.5) {
+            let rel = Math.atan2(dx, dz) - pose.yaw;
+            while (rel > Math.PI) rel -= TAU;
+            while (rel < -Math.PI) rel += TAU;
+            if (Math.abs(rel) < 1.15) greetW = THREE.MathUtils.clamp((6.5 - d) / 4.0, 0, 1);
+          }
+        }
+        const smileVal = p.personaId === 'hakafah_mourner'
+          ? 0
+          : 0.22 + 0.14 * Math.max(0, Math.sin(elapsedTime * 0.35 + seed * 9.3)) + 0.14 * greetW;
+        infl[slot.smileMorphIndex] = Math.max(0, Math.min(1, smileVal));
+      }
+      if (slot.talkMorphIndex !== undefined && slot.talkMorphIndex >= 0 && slot.talkMorphIndex < infl.length) {
+        const isSpeaker = isSeatedHero || p.personaId === 'portico_questioner' || (go < 0.05 && !isLowPosture && seed > 0.45);
+        const talkGate = 0.5 + 0.5 * Math.sin(elapsedTime * 0.72 + seed * 6.4);
+        const syllable = Math.max(0, Math.sin(elapsedTime * (5.2 + seed * 1.4) + seed * 11.7));
+        const talkVal = isSpeaker ? Math.min(0.48, 0.48 * talkGate * (0.25 + 0.75 * syllable)) : 0;
+        infl[slot.talkMorphIndex] = Math.max(0, Math.min(1, talkVal));
+      }
+      if (slot.browMorphIndex !== undefined && slot.browMorphIndex >= 0 && slot.browMorphIndex < infl.length) {
+        const isThinker = isSeatedHero || isGroundedHero || p.personaId === 'portico_questioner';
+        const browVal = p.personaId === 'hakafah_mourner'
+          ? 0.36
+          : isThinker
+            ? 0.14 + 0.28 * Math.max(0, Math.sin(elapsedTime * 0.55 + seed * 8.3))
+            : 0;
+        infl[slot.browMorphIndex] = Math.max(0, Math.min(1, browVal));
+      }
     }
   };
 
@@ -1644,7 +1874,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       slot.touched = true;
       slot.distM = viewDistM;
       if (slot.personKey !== p.personKey || slot.beardKey === '' || slot.headwearKey === '') applySlotStyle(slot, p);
-      else if (slot.skinMat && p.ageGroup !== 'child' && !p.isWoman) {
+      else if (slot.skinMat && p.ageGroup !== 'child' && !p.isWoman && p.face !== 'bare') {
         const wanted = faceTextureFor(p, slot);
         if (wanted && slot.skinMat.map !== wanted) {
           slot.skinMat.map = wanted;

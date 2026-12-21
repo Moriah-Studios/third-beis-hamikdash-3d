@@ -58,8 +58,8 @@ Options:
   --out=<dir>          Output folder for the web tiers (default: public/models)
   --out-pack=<dir>     Also write <dir>/models/assets/{lite,hd}/ for an engine pack
   --no-meshopt         Write the pack copies without Meshopt or quantization, as Godot needs. The web files keep them.
-  --lite-ratio=<n>     Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.25)
-  --lite-error=<n>     Largest surface error of the lite tier, as a share of the mesh radius (default: 0.01)
+  --lite-ratio=<n>     Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.60)
+  --lite-error=<n>     Largest surface error of the lite tier, as a share of the mesh radius (default: 0.004)
   --only=<names>       Comma-separated master basenames (without .glb) to compile
   --dry-run            Check and compile every master, but write nothing
   -h, --help           Show this help message

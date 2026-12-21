@@ -106,7 +106,7 @@ const lerpRgb = (a: RGB, b: RGB, t: number): RGB => [
 const LINEN = linear(0xf2ede0);
 const LINEN_WARM = linear(0xe4dac5);
 const LEVI_CLOTH = linear(0xd8ceb5);
-const TECHEILES = linear(0x1f568c);
+const TECHEILES = linear(0x142a5c);
 const ARGAMAN = linear(0x6b2248);
 const TOLAAS = linear(0xb02329);
 const ROYAL_CRIMSON = linear(0x8a1e24);
@@ -1700,8 +1700,8 @@ function buildDressSet(
     collarFold.rotateX(Math.PI / 2 + 0.08);
     collarFold.translate(0, 1.468, -0.004);
     torsoClothParts.push(normalizeGeo(collar, modernShirtRgb), normalizeGeo(collarFold, shade(modernShirtRgb, 0.92)));
-    // Hanging braided pure-white wool tzitzis strings at both sides (extra-long & prominent for Brisk & Chazon Ish!)
-    if (!seated && (modernStyle === 'chabad' || isDatiLeumi || isChassidish || isBrisk || isChazonIsh || isYerushalmi)) {
+    // Hanging braided wool tzitzis strings with canonical Techeiles (#234CA4) ptil cord on all standing modern males
+    if (!seated) {
       const extraLong = isBrisk || isChazonIsh;
       const tzLen = extraLong ? 0.34 : 0.24;
       const tzY = isBrisk
@@ -1713,12 +1713,13 @@ function buildDressSet(
             : isChassidish
               ? 0.56
               : 0.65;
-      const tzOffsets = extraLong ? [-0.032, 0.0, 0.036] : [-0.025, 0.035];
+      const tzOffsets = extraLong ? [-0.032, 0.0, 0.036] : [-0.025, 0.008, 0.038];
       for (const s of [-1, 1]) {
-        for (const dz of tzOffsets) {
+        for (let k = 0; k < tzOffsets.length; k++) {
+          const dz = tzOffsets[k]!;
           const tz = new THREE.CylinderGeometry(0.0065, 0.0115, tzLen, 6);
           tz.translate(s * (extraLong ? 0.212 : 0.205), tzY, dz);
-          torsoClothParts.push(normalizeGeo(tz, SHIRT_WHITE));
+          torsoClothParts.push(normalizeGeo(tz, k === 1 ? TECHEILES : SHIRT_WHITE));
         }
       }
     }
@@ -1991,8 +1992,8 @@ function buildDressSet(
             ? OCHRE
             : LINEN_WARM;
       const darkIndigo: RGB = linear(0x163663);
-      const stripeRgb = isSage || dress === 'civilian_sheni' || dress === 'civilian_mishkan' ? TECHEILES : ARGAMAN;
-      const pinStripeRgb = isSage || dress === 'civilian_sheni' || dress === 'civilian_ezra' ? darkIndigo : TECHEILES;
+      const stripeRgb = TECHEILES;
+      const pinStripeRgb = isSage || dress === 'civilian_sheni' || dress === 'civilian_ezra' ? darkIndigo : ARGAMAN;
       const sashRgb = isSage ? darkIndigo : LEATHER;
       torsoClothParts.push(
         addClothWeave(
@@ -2020,9 +2021,11 @@ function buildDressSet(
       );
       if (!seated) {
         for (const s of [-1, 1]) {
-          const tz = new THREE.CylinderGeometry(0.008, 0.013, 0.18, 6);
-          tz.translate(s * 0.215, 0.25, 0.05);
-          torsoClothParts.push(normalizeGeo(tz, TECHEILES));
+          for (const [dz, col] of [[-0.014, SHIRT_WHITE], [0.006, TECHEILES], [0.024, SHIRT_WHITE]] as const) {
+            const tz = new THREE.CylinderGeometry(0.0065, 0.010, 0.18, 6);
+            tz.translate(s * 0.215, 0.25, 0.05 + dz);
+            torsoClothParts.push(normalizeGeo(tz, col));
+          }
         }
         // Sculpted waist-sash knot + asymmetric hanging woven sash ends
         const sKnot = new THREE.SphereGeometry(0.024, 8, 6);

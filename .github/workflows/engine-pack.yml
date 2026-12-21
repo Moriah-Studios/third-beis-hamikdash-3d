@@ -102,7 +102,7 @@ jobs:
             'bayis_sheni',
             'bayis_shlishi',
           ];
-          const ALL_KEILIM = [
+          const CORE_KEILIM = [
             'aron_habris',
             'menorah',
             'shulchan',
@@ -110,6 +110,7 @@ jobs:
             'kiyor',
             'mizbeach_haolah',
           ];
+          const VALID_KEILIM_ID = /^[a-z0-9_]+$/;
           const VALID_TEXTURES = ['auto', 'webp', 'png', 'none'];
 
           function normalizeSelection(raw, allowed, fallback, name) {
@@ -144,7 +145,7 @@ jobs:
 
           if (eventName === 'release') {
             eras = 'all';
-            keilim = 'all';
+            keilim = 'core';
             dataOnly = 'false';
             textures = 'auto';
             compress = variant === 'godot' ? 'false' : 'true';
@@ -162,7 +163,27 @@ jobs:
             }
             textures = dataOnly === 'true' ? 'none' : rawTex;
             eras = normalizeSelection(process.env.INPUT_ERAS || '', ALL_ERAS, 'bayis_shlishi,bayis_sheni', 'eras');
-            keilim = normalizeSelection(process.env.INPUT_KEILIM || '', ALL_KEILIM, 'all', 'keilim');
+            const rawKeilim = (process.env.INPUT_KEILIM || '').trim();
+            if (/[\r\n]/.test(rawKeilim)) {
+              throw new Error('Input "keilim" must not contain newlines.');
+            }
+            if (rawKeilim === '' || rawKeilim === 'core') {
+              keilim = 'core';
+            } else if (rawKeilim === 'all' || rawKeilim === 'none') {
+              keilim = rawKeilim;
+            } else {
+              const parts = rawKeilim.split(',').map((s) => s.trim()).filter(Boolean);
+              if (parts.length === 0) {
+                keilim = 'none';
+              } else {
+                for (const id of parts) {
+                  if (!VALID_KEILIM_ID.test(id)) {
+                    throw new Error(`Invalid "keilim" value "${id}". Allowed: core, all, none, or comma-separated Studio IDs (e.g. ${CORE_KEILIM.join(',')})`);
+                  }
+                }
+                keilim = [...new Set(parts)].join(',');
+              }
+            }
             rawLabel = (process.env.SHORT_SHA || 'manual').slice(0, 7);
           }
 
@@ -245,7 +266,9 @@ jobs:
 
             if [ "$CFG_KEILIM" = "none" ]; then
               ARGS+=(--no-keilim)
-            elif [ "$CFG_KEILIM" != "all" ]; then
+            elif [ "$CFG_KEILIM" = "all" ]; then
+              ARGS+=(--all-keilim)
+            elif [ "$CFG_KEILIM" != "core" ]; then
               ARGS+=("--keilim=$CFG_KEILIM")
             fi
 
