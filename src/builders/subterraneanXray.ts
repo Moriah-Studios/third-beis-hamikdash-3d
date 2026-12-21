@@ -791,8 +791,8 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     [
       [-295, -14.2, 175],
       [-230, -13.1, 132],
-      [wilsonX - 22, -12.3, wilsonZ + 6],
-      [wilsonX + 2, -12.0, wilsonZ],
+      [wilsonX - 22, -12.3, wilsonZ - 6.5],
+      [wilsonX + 2, -12.0, wilsonZ - 6.5],
       [originX - 80, -12.8, 58], // #30
       [originX + 20, -12.8, 26], // Azarah cisterns
       [originX + 44, -12.8, 18], // #1
@@ -804,6 +804,35 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     1.15,
     14,
     0.18,
+  );
+  createHydroRibbon(
+    sheniHydroGroup,
+    'BeisHaTevilahSiphonRibbon',
+    [
+      [-556, 30.8, 150], // SW Ein Eitam ridge contour
+      [-510, 27.2, 99.5], // Western Hill Header Castellum
+      [-380, 11.5, 99.0], // Buried stone siphon descending hillside
+      [-308, 0.8, 98.5], // Entering Wilson's Arch north flank
+      [wilsonX - 8, 0.8, wilsonZ - 7.1], // Across Wilson's Arch
+      [wilsonX + 4, 0.5, wilsonZ - 6.5], // Sha'ar Kiponus intake chamber
+      [-156.5, -2.4, 97.5], // Diving below Har HaBayis esplanade
+      [-90.2, -2.4, 97.5], // Subterranean esplanade elbow
+      [-90.2, -2.4, 34.13], // Subterranean approach beneath Soreg/Chel
+      [-78.43, -2.4, 34.13], // Base of SW Azarah Siphon Riser Tower
+      [-78.43, 1.5, 34.13], // Anchor keeping vertical rise crisp
+      [-78.43, 12.0, 34.13], // Mid-rise inside stone siphon shaft
+      [-78.43, 21.5, 34.13], // Anchor near crest headbox
+      [-78.43, 23.47, 34.13], // Crest headbox at y = 48.90 amos
+      [-75.5, 23.47, 34.13], // Anchor exiting east weir notch
+      [-45.0, 23.40, 34.13], // South Azarah wall conduit
+      [-12.19, 23.34, 34.13], // Beis HaTevilah marble inlet spout
+      [-9.6, 23.20, 33.12], // Beis HaTevilah mikveh pool
+    ],
+    0x44dcff,
+    0x1ea8e8,
+    0.85,
+    18,
+    0.20,
   );
 
   const bethesdaGroup = new THREE.Group();

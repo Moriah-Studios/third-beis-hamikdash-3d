@@ -107,6 +107,9 @@ export function inHillClearing(x: number, z: number): boolean {
   if (x >= -175 && x <= 148 && z >= 134 && z <= 895) return true;
   if (x >= -265 && x <= -185 && z >= -285 && z <= -210) return true;
   if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
+  // Keep Ein Eitam Western Hill Castellum & SW ridge contour feeder clear of trees and boulders.
+  if (x >= -524 && x <= -496 && z >= 86 && z <= 112) return true;
+  if (x >= -566 && x <= -504 && z >= 102 && z <= 166) return true;
   return false;
 }
 

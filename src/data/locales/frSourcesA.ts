@@ -48,7 +48,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   eitam_lower_aqueduct: {
     title: 'Ein Éitam et aqueduc inférieur · Contexte archéologique',
     summary:
-      'L’aqueduc inférieur acheminait l’eau de la région d’Ein Éitam vers Har HaBayith. Son canal fouillé mesurait 0,40 à 0,58 m de large. L’approche finale traversant le pont est reconstituée.',
+      'L’aqueduc inférieur acheminait l’eau de la région d’Ein Éitam par l’arche de Wilson (Chaar Kiponous) vers les citernes de Har HaBayith ; son canal fouillé mesurait 0,40 à 0,58 m de large. Pour illustrer l’écoulement par gravité jusqu’à Beit HaTevila (Yoma 31a), le modèle reconstitue un siphon inversé en blocs de pierre scellés (silon avanim ; Mikvaoth 4:1 ; Rambam, Hilkhot Mikvaoth 6:1) depuis une chambre haute sur la Colline occidentale, montant à l’angle sud-ouest de l’Azara jusqu’au conduit du mur sud.',
   },
   broad_wall: {
     title: 'Mur large d’Ézéchias et quartier de la Michné · Contexte archéologique',

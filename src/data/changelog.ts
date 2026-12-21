@@ -702,13 +702,13 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     en: [
       'Shalosh Regalim pilgrimage ceremony (5 stages across all six sanctuaries): ascend with Olas Re’iyah and Shalmei Chagigah, behold the Kohanim lifting the golden Shulchan with warm Lechem HaPanim (“Re’u chibaschem lifnei HaMakom!”), celebrate festival Hallel, and witness post-festival immersion of the vessels.',
       'Pesach Sheni on 14 Iyar (3 stages), Shemini Atzeres (4 stages: from seventy bulls to one bull, the shared lottery of all twenty-four watches, and winter rain prayers), and Anshei Ma’amad & Public Fast-Day Avodah (4 stages with the Mishnah Rosh Hashanah 3:4 fast-day soundscape of two long silver trumpets in the middle flanked by short curved shofaros).',
-      'Ein Eitam Aqueduct (Amas HaMayim, Yoma 31a) in Bayis Sheni: an elevated stone-arched aqueduct now carries spring water from the western retaining wall across the esplanade and along the southern Azarah wall straight into Beis HaTevilah’s carved marble inlet spout by pure gravity flow.',
+      'Ein Eitam Aqueduct (Amas HaMayim, Yoma 31a) in Bayis Sheni: unified the Lower Aqueduct across Wilson’s Arch (Sha’ar Kiponus) with a sealed stone-block inverted siphon (silon avanim; Mikva’os 4:1) fed from the elevated Western Hill header chamber, running underground beneath a flush esplanade cover-stone trace to the SW Azarah riser and along the sloped southern Azarah wall straight into Beis HaTevilah’s marble inlet spout.',
       'Halachic stone chamber roofs in the Azarah: replaced exposed wooden chamber roofs across Bayis Sheni and Ezra with dressed stone terraces and white marble coping (Tamid 28b; Beis HaBechirah 1:9).',
     ],
     he: [
       'מעמד שלוש הרגלים (חמישה שלבים בכל ששת המקדשים): עולת ראייה ושלמי חגיגה, הגבהת שולחן הזהב ולחם הפנים החם לעיני עולי הרגל (״ראו חיבתכם לפני המקום״), שירת ההלל וטבילת הכלים לאחר הרגל.',
       'פסח שני בי״ד באייר (שלושה שלבים), שמיני עצרת (ארבעה שלבים: משבעים פרים לפר אחד, פייס עשרים וארבע המשמרות והזכרת גבורות גשמים) ומעמד אנשי המעמד ותעניות הציבור (ארבעה שלבים עם צליל שתי חצוצרות כסף ארוכות באמצע ושופרות קצרים מן הצדדים כמשנה ראש השנה ג׳, ד׳).',
-      'אמת המים מעין עיטם (יומא ל״א ע״א) בבית שני: אמת אבן על קשתות מוליכה מים חיים מן הכותל המערבי לאורך הכותל הדרומי של העזרה אל תוך בית הטבילה שמעל שער המים בזרימה טבעית.',
+      'אמת המים מעין עיטם (יומא ל״א ע״א) בבית שני: האמה התחתונה שמעל קשת וילסון (שער קיפונוס) חוברה לסילון אבנים אטום (מקואות ד׳, א׳) היוצא ממאגר עליון בגבעה המערבית, עובר מתחת לרחבת הר הבית לאורך תוואי מכסה־אבן מישורי, עולה במגדל עלייה בקרן דרומית־מערבית של העזרה ומזין בתעלת שיפוע לאורך הכותל הדרומי את בית הטבילה שמעל שער המים.',
       'גגות אבן כשרים ללשכות העזרה: הוחלפו גגות העץ החשופים בלשכות בית שני ובימי עזרא בריצוף אבן וגדר שיש לבן (תמיד כ״ח ע״ב; בית הבחירה א׳, ט׳).',
     ],
   },

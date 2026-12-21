@@ -189,7 +189,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'eitam_lower_aqueduct', era: 'bayis_sheni', category: 'archaeology',
     certainty: archaeologicalContext,
     titleEn: 'Ein Eitam and the Lower Aqueduct · Archaeological Context', titleHe: 'עין עיטם ואמת המים התחתונה · רקע ארכיאולוגי',
-    summary: 'The Lower Aqueduct brought water from the region of Ein Eitam towards Har HaBayis. Its excavated channel was 0.40–0.58 m wide. The final approach across the bridge is reconstructed.',
+    summary: 'The Lower Aqueduct brought water from the region of Ein Eitam across Wilson’s Arch (Sha’ar Kiponus) to Har HaBayis’s cisterns; its excavated channel was 0.40–0.58 m wide. To depict pure gravity flow up to Beis HaTevilah (Yoma 31a), the model reconstructs a sealed stone-block inverted siphon (silon avanim; Mikva’os 4:1; Rambam, Hilchos Mikva’os 6:1) from an elevated Western Hill header rising at the SW Azarah wall into the south wall conduit.',
     citations: [
       cite('IAA, Lower Aqueduct', '8547', 'The excavated channel descended gradually towards Jerusalem.'),
       bavli('Yoma', '31a', 'The discussion of the elevation of Ein Eitam gives background to the water supply.'),

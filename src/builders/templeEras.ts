@@ -15600,79 +15600,167 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
 }
 
 /**
- * Amas HaMayim — elevated stone aqueduct from Ein Eitam feeding Beis HaTevilah by pure gravity flow
- * (Yoma 31a: "Ein Eitam stands 23 amos higher than the Azarah floor"). Spans from the western retaining wall
- * across the western esplanade on dressed-limestone arches, then rides a corbeled stone conduit along the
- * outer crest of the southern Azarah wall straight into Beis HaTevilah's marble inlet spout.
+ * Amas HaMayim — unified Ein Eitam water system feeding Beis HaTevilah by pure gravity flow
+ * (Yoma 31a: "Ein Eitam stands 23 amos higher than the Azarah floor"; Mikva'os 4:1; Rambam Mikva'os 6:1).
+ * Enters Har HaBayis via Wilson's Arch / Sha'ar Kiponus (north-flank outer portal + inner settling
+ * chamber), runs underground across the western esplanade beneath a flush ashlar cover-stone trace
+ * (leaving the Western Stoa, sacred 500x500 border, and Soreg unobstructed), rises inside an engaged
+ * stone siphon riser tower (silon avanim) at the SW Azarah corner, and runs along a true gravity-sloped
+ * corbeled conduit on the southern Azarah wall straight into Beis HaTevilah's marble inlet spout.
  */
-function einEitamAqueduct(w: Workshop, westWallX: number, azarahWestX: number, tevilahWestX: number, southWallOuterZ: number, wallTop: number): void {
+function einEitamAqueduct(w: Workshop, azarahWestX: number, tevilahWestX: number, southWallOuterZ: number, wallTop: number): void {
   const { kit: k, m } = w;
-  const z0 = southWallOuterZ + 0.06;
-  const z1 = z0 + 1.72;
-  const zMid = mid(z0, z1);
-  const bedY = wallTop + 1.05;
-  const wallH = 1.45;
-  const topY = bedY + wallH;
-  const waterY = bedY + 1.08;
-  const parapetT = 0.38;
+  const tevilahY = wallTop + 0.9; // Matches beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2)
+  const zMid = southWallOuterZ - 1.5 + 2.10; // HALF + T / 2 + 2.10 = 71.10 (exact spout water center)
+  const z0 = zMid - 0.62; // 70.48
+  const z1 = zMid + 0.62; // 71.72
+  const innerHalf = 0.30; // 0.60 inner water channel width matching spout
+  const parapetT = (z1 - z0 - 2 * innerHalf) * 0.5; // 0.32
+  const riserEastX = azarahWestX + 3.2; // -161.8 (clears south pilaster at x = -160 -> -161.5..-158.5)
+  const stoneEndX = tevilahWestX - 0.15; // -25.55 (butts flush to spout stone start x0 - 0.15)
+  const conduitLen = stoneEndX - riserEastX;
+  const waterLen = tevilahWestX - riserEastX; // butts flush to spout water at x0 = -25.40
+  const gradeDrop = 0.28; // ~0.2% downhill gravity flow eastwards from riser to mikveh
 
-  // 1. Corbeled stone water conduit running along the southern Azarah wall crest (azarahWestX -> tevilahWestX).
-  const conduitLen = tevilahWestX - azarahWestX;
-  k.slab(m.limestone, azarahWestX, tevilahWestX, bedY - 0.55, bedY, z0, z1);
-  k.slab(m.limestone, azarahWestX, tevilahWestX, bedY, topY, z0, z0 + parapetT);
-  k.slab(m.limestone, azarahWestX, tevilahWestX, bedY, topY, z1 - parapetT, z1);
-  k.slab(m.shish, azarahWestX - 0.1, tevilahWestX, topY, topY + 0.22, z0 - 0.08, z0 + parapetT + 0.06);
-  k.slab(m.shish, azarahWestX - 0.1, tevilahWestX, topY, topY + 0.22, z1 - parapetT - 0.06, z1 + 0.08);
-  // Moulded stone corbel brackets every ~8 amos seating the conduit cleanly onto the south Azarah wall.
+  const slopedBox = (mat: THREE.Material, x0: number, x1: number, y0W: number, y1W: number, y0E: number, y1E: number, za: number, zb: number): void => {
+    const geo = new THREE.BoxGeometry(x1 - x0, 1, zb - za);
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getX(i) + (x1 - x0) * 0.5) / (x1 - x0);
+      const isTop = pos.getY(i) > 0;
+      const y = isTop ? lerp(y1W, y1E, t) : lerp(y0W, y0E, t);
+      pos.setY(i, y);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.translate(mid(x0, x1), 0, mid(za, zb));
+    k.add(mat, geo);
+  };
+
+  // 1. Gravity-sloped corbeled stone conduit along the southern Azarah wall crest (riserEastX -> tevilahWestX).
+  const bedBotE = tevilahY + 1.12; // 48.02 (cleanly above wall coping at 46.9)
+  const bedTopE = tevilahY + 1.62; // 48.52 (flush with spout floor top)
+  const curbTopE = tevilahY + 1.98; // 48.88 (flush with spout curb top)
+  const copeTopE = curbTopE + 0.16; // 49.04
+  const waterE = tevilahY + 1.72; // 48.62 (flush with spout water)
+
+  slopedBox(m.limestone, riserEastX, stoneEndX, bedBotE + gradeDrop, bedTopE + gradeDrop, bedBotE, bedTopE, z0, z1);
+  slopedBox(m.limestone, riserEastX, stoneEndX, bedTopE + gradeDrop, curbTopE + gradeDrop, bedTopE, curbTopE, z0, z0 + parapetT);
+  slopedBox(m.limestone, riserEastX, stoneEndX, bedTopE + gradeDrop, curbTopE + gradeDrop, bedTopE, curbTopE, z1 - parapetT, z1);
+  slopedBox(m.shish, riserEastX, stoneEndX, curbTopE + gradeDrop, copeTopE + gradeDrop, curbTopE, copeTopE, z0 - 0.06, z0 + parapetT + 0.04);
+  slopedBox(m.shish, riserEastX, stoneEndX, curbTopE + gradeDrop, copeTopE + gradeDrop, curbTopE, copeTopE, z1 - parapetT - 0.04, z1 + 0.06);
+
+  // Moulded stone corbel brackets every ~8 amos seating the sloped conduit onto the south Azarah wall.
   const corbelCount = Math.max(2, Math.round(conduitLen / 8));
   for (let i = 0; i <= corbelCount; i++) {
-    const cx = lerp(azarahWestX + 1.5, tevilahWestX - 1.5, i / corbelCount);
-    k.slab(m.limestone, cx - 0.45, cx + 0.45, bedY - 2.1, bedY - 0.55, z0 - 0.06, z1 - 0.25);
-    k.slab(m.shish, cx - 0.52, cx + 0.52, bedY - 0.85, bedY - 0.55, z0 - 0.06, z1 + 0.06);
+    const t = i / corbelCount;
+    const cx = lerp(riserEastX + 2.0, stoneEndX - 1.5, t);
+    const localBedBot = lerp(bedBotE + gradeDrop, bedBotE, (cx - riserEastX) / conduitLen);
+    k.slab(m.limestone, cx - 0.45, cx + 0.45, localBedBot - 1.55, localBedBot, southWallOuterZ - 0.04, z1 - 0.08);
+    k.slab(m.shish, cx - 0.52, cx + 0.52, localBedBot - 0.30, localBedBot, southWallOuterZ - 0.04, z1 + 0.04);
   }
-  // Flowing Ein Eitam spring water inside the open stone trough along the Azarah wall.
+
+  // Flowing Ein Eitam spring water inside the sloped open trough meeting the marble spout flush.
+  const waterGeo = new THREE.PlaneGeometry(waterLen, z1 - z0 - 2 * parapetT);
+  waterGeo.rotateX(-Math.PI / 2);
+  const wPos = waterGeo.getAttribute('position');
+  for (let i = 0; i < wPos.count; i++) {
+    const t = (wPos.getX(i) + waterLen * 0.5) / waterLen;
+    wPos.setY(i, lerp(waterE + gradeDrop, waterE, t));
+  }
+  wPos.needsUpdate = true;
+  waterGeo.computeVertexNormals();
+  waterGeo.translate(mid(riserEastX, tevilahWestX), 0, zMid);
+  k.add(w.water, waterGeo, false);
+
+  // 2. SW Azarah Wall Hydraulic Siphon Riser Tower (silon avanim) rising to crest headbox (Castellum).
+  const rx0 = azarahWestX; // -165.0
+  const rx1 = riserEastX; // -161.8
+  const rz0 = southWallOuterZ; // 70.5
+  const rz1 = southWallOuterZ + 2.0; // 72.5
+  const rMidX = mid(rx0, rx1);
+  // Grounded stone foundation from y = 0 through the Chel steps + stepped marble plinth at Chel top.
+  k.slab(m.limestone, rx0 - 0.15, rx1 + 0.15, 0, 6.0, rz0 - 0.05, rz1 + 0.15);
+  k.slab(m.shish, rx0 - 0.25, rx1 + 0.25, 6.0, 6.8, rz0 - 0.05, rz1 + 0.25);
+  // Dressed limestone pier shaft rising cleanly to the crest headbox base.
+  const headBaseY = 48.6;
+  k.slab(m.limestone, rx0, rx1, 6.8, headBaseY, rz0, rz1 - 0.1);
+  for (const sy of [16.0, 30.0]) {
+    k.slab(m.shish, rx0 - 0.16, rx1 + 0.16, sy - 0.45, sy + 0.35, rz0 - 0.04, rz1 + 0.08);
+  }
+  // Cornice band matching the Azarah wall crest.
+  k.slab(m.shish, rx0 - 0.22, rx1 + 0.22, wallTop - 1.2, wallTop - 0.6, rz0 - 0.04, rz1 + 0.12);
+  k.slab(m.shish, rx0 - 0.32, rx1 + 0.32, wallTop - 0.6, wallTop, rz0 - 0.04, rz1 + 0.22);
+  // Engaged vertical interlocking stone siphon pipe drum + collar rings along the south face.
+  const pipeZ = rz1 - 0.15;
+  k.add(m.limestone, new THREE.CylinderGeometry(0.62, 0.62, 40.5, 10).translate(rMidX, 27.0, pipeZ));
+  for (let cy = 7.0; cy <= 46.5; cy += 4.0) {
+    k.add(m.shish, new THREE.CylinderGeometry(0.84, 0.84, 0.48, 10).translate(rMidX, cy, pipeZ));
+  }
+  // Open-topped marble pressure headbox (Castellum) with east weir notch aligned to z ∈ [70.80, 71.40].
+  const headTopY = 49.85;
+  k.slab(m.shish, rx0 - 0.14, rx1 + 0.04, headBaseY - 0.25, headBaseY, rz0 - 0.08, rz1 + 0.12);
+  k.ring(m.shish, rx0 - 0.08, rx1, rz0 - 0.02, rz1 + 0.04, 0.34, headBaseY, headTopY, {
+    e: [{ a: zMid - innerHalf, b: zMid + innerHalf, y0: headBaseY, y1: waterE + gradeDrop + 0.26 }],
+  });
   k.add(
     w.water,
-    new THREE.PlaneGeometry(conduitLen, z1 - z0 - 2 * parapetT).rotateX(-Math.PI / 2).translate(mid(azarahWestX, tevilahWestX), waterY, zMid),
+    new THREE.PlaneGeometry(rx1 - rx0 - 0.6, rz1 - rz0 - 0.6).rotateX(-Math.PI / 2).translate(mid(rx0, rx1), waterE + gradeDrop + 0.04, mid(rz0, rz1)),
     false,
   );
 
-  // 2. Monumental elevated stone aqueduct arcade spanning from the western retaining wall across the western esplanade.
-  const arcadeSpan = azarahWestX - westWallX;
-  const bays = 8;
-  const bayW = arcadeSpan / bays;
-  const pierHalf = 1.35;
-  const archR = bayW / 2 - pierHalf;
-  const springY = bedY - archR - 1.35;
-  const zFace = new Face(k, [westWallX, 0, zMid], SOUTH);
-  const archList: Bay[] = [];
-  for (let i = 0; i < bays; i++) {
-    archList.push({ c: (i + 0.5) * bayW, r: archR, spring: springY });
+  // 3. Outer & Inner Sha'ar Kiponus / Wilson's Arch Water Intake (north flank of Wilson's Arch).
+  const { wilson } = HERODIAN_AMOS;
+  const wf = new Face(k, [wilson[0], 0, wilson[1]], HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI);
+  // Outer carved marble portal receiving BOTH the open Lower Aqueduct (u = -13.6) and stone siphon (u = -15.7).
+  const pU0 = -16.9, pU1 = -12.1;
+  wf.box(m.limestone, pU0, pU1, 0, 4.9, -0.35, 1.35);
+  wf.cut(m.shish, archedOutline(pU0 - 0.15, pU1 + 0.15, 0, 5.1, [{ c: mid(pU0, pU1), r: 1.9, spring: 2.3 }]), 1.15, 1.55, 10);
+  wf.box(m.shish, pU0 - 0.25, pU1 + 0.25, 5.1, 5.55, -0.25, 1.72);
+  wf.box(m.dark, -16.4, -12.6, 0.45, 3.6, 0.95, 1.25);
+
+  // Inner settling & distribution chamber (d = -11.2..-5.60, clear of stoa columns at d = -14 & -24).
+  const cu0 = -15.8, cu1 = -11.4, cd0 = -11.2, cd1 = -5.6;
+  wf.box(m.limestone, cu0, cu1, 0, 0.55, cd0, cd1);
+  wf.box(m.limestone, cu0, cu0 + 0.55, 0.55, 4.6, cd0, cd1);
+  wf.box(m.limestone, cu1 - 0.55, cu1, 0.55, 4.6, cd0, cd1);
+  wf.box(m.limestone, cu0, cu1, 0.55, 4.6, cd0, cd0 + 0.55);
+  wf.box(m.limestone, cu0, cu1, 0.55, 4.6, cd1 - 0.55, cd1);
+  wf.box(m.shish, cu0 - 0.15, cu1 + 0.15, 4.6, 4.95, cd0 - 0.15, cd1 + 0.15);
+  // Bronze-grated arched wall inlet on the inner Western Wall face.
+  wf.cut(m.dark, archedOutline(mid(cu0, cu1) - 1.35, mid(cu0, cu1) + 1.35, 0.55, 3.55, []), cd1 - 0.65, cd1 - 0.45, 8);
+  for (let gu = mid(cu0, cu1) - 1.0; gu <= mid(cu0, cu1) + 1.01; gu += 0.4) {
+    wf.box(m.darkBronze, gu - 0.05, gu + 0.05, 0.55, 3.3, cd1 - 0.68, cd1 - 0.52);
   }
-  // Continuous arched limestone arcade body from esplanade (y = 0) up to conduit bed (bedY).
-  zFace.cut(m.limestone, archedOutline(0, arcadeSpan, 0, bedY, archList), -0.92, 0.92, 12);
-  // Marble plinths, impost capitals, and archivolts on every pier & bay.
-  for (let i = 0; i <= bays; i++) {
-    const px = westWallX + i * bayW;
-    const xA = Math.max(westWallX, px - pierHalf - 0.22);
-    const xB = Math.min(azarahWestX, px + pierHalf + 0.22);
-    k.slab(m.shish, xA, xB, 0, 0.75, z0 - 0.16, z1 + 0.16);
-    k.slab(m.shish, xA, xB, springY - 0.55, springY + 0.12, z0 - 0.14, z1 + 0.14);
-  }
-  for (const bay of archList) {
-    zFace.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 0.55), -1.04, -0.88, 12);
-    zFace.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 0.55), 0.88, 1.04, 12);
-  }
-  // Upper water channel & coping riding continuously over the arcade into the Azarah wall conduit.
-  k.slab(m.limestone, westWallX, azarahWestX, bedY, topY, z0, z0 + parapetT);
-  k.slab(m.limestone, westWallX, azarahWestX, bedY, topY, z1 - parapetT, z1);
-  k.slab(m.shish, westWallX, azarahWestX, topY, topY + 0.22, z0 - 0.08, z0 + parapetT + 0.06);
-  k.slab(m.shish, westWallX, azarahWestX, topY, topY + 0.22, z1 - parapetT - 0.06, z1 + 0.08);
-  k.add(
+  // Open spring-water settling basin & heavy stone siphon manifold elbow plunging into the esplanade deck.
+  wf.add(
     w.water,
-    new THREE.PlaneGeometry(arcadeSpan, z1 - z0 - 2 * parapetT).rotateX(-Math.PI / 2).translate(mid(westWallX, azarahWestX), waterY + 0.06, zMid),
+    new THREE.PlaneGeometry(cu1 - cu0 - 1.2, 2.4).rotateX(-Math.PI / 2).translate(mid(cu0, cu1), 2.50, mid(cd1 - 0.6, cd1 - 3.0)),
     false,
   );
+  wf.add(m.limestone, new THREE.CylinderGeometry(0.75, 0.85, 2.3, 10).translate(mid(cu0, cu1) - 0.35, 1.15, -9.55));
+  wf.add(m.shish, new THREE.CylinderGeometry(1.0, 1.0, 0.36, 10).translate(mid(cu0, cu1) - 0.35, 2.12, -9.55));
+
+  // 4. Flush esplanade subterranean conduit cover-stone trace (zero visual/walking obstruction).
+  const traceSpanEW = (x0: number, x1: number, z: number): void => {
+    k.slab(m.ashlar, x0, x1, 0.015, 0.06, z - 1.2, z + 1.2);
+    for (let x = x0 + 9; x < x1 - 6; x += 18) {
+      k.slab(m.shish, x - 1.1, x + 1.1, 0.02, 0.072, z - 1.1, z + 1.1);
+    }
+  };
+  const traceSpanNS = (x: number, z0: number, z1: number): void => {
+    k.slab(m.ashlar, x - 1.2, x + 1.2, 0.015, 0.06, z0, z1);
+    for (let z = z0 + 9; z < z1 - 6; z += 18) {
+      k.slab(m.shish, x - 1.1, x + 1.1, 0.02, 0.072, z - 1.1, z + 1.1);
+    }
+  };
+  // East leg from inner Kiponus chamber (-325.2) to siphon elbow (-188.0), pausing across the 500x500 curb [-251.4, -248.6].
+  traceSpanEW(-325.2, -251.4, 203.2);
+  traceSpanEW(-248.6, -188.0, 203.2);
+  // North leg from (-188.0, 203.2) to 2.5 amos outside the Soreg (z = 83.0), passing beneath Soreg/Chel into the SW Azarah riser.
+  traceSpanNS(-188.0, 83.0, 203.2);
+  // East cistern feeder branch heading toward Bor HaGadol / Cistern #8 (well north of Huldah exit hoods).
+  traceSpanEW(-188.0, -118.0, 203.2);
 }
 
 /**
@@ -16771,7 +16859,7 @@ function buildSheni(store: Store): BuiltEra {
     const prev = w.m;
     w.m = exteriorMats;
     try {
-      einEitamAqueduct(w, -335, az.x0 - T, -25.4, HALF + T, wallTop);
+      einEitamAqueduct(w, az.x0 - T, -25.4, HALF + T, wallTop);
     } finally {
       w.m = prev;
     }

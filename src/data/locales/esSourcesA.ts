@@ -48,7 +48,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   eitam_lower_aqueduct: {
     title: 'Ein Eitam y el Acueducto Inferior · Contexto arqueológico',
     summary:
-      'El Acueducto Inferior llevaba agua desde la región de Ein Eitam hacia Har HaBayit. Su canal excavado tenía entre 0.40 y 0.58 m de anchura. El tramo final que cruza el puente está reconstruido.',
+      'El Acueducto Inferior llevaba agua desde la región de Ein Eitam por el Arco de Wilson (Sháar Kiponus) hacia las cisternas de Har HaBayit; su canal excavado tenía entre 0.40 y 0.58 m de anchura. Para mostrar el flujo por gravedad hacia Beit HaTevilá (Yomá 31a), el modelo reconstruye un sifón invertido de bloques de piedra sellados (silón avanim; Mikvaot 4:1; Rambam, Hiljot Mikvaot 6:1) desde una cámara elevada en la Colina Occidental que asciende en la esquina suroeste de la Azará hasta el conducto del muro sur.',
   },
   broad_wall: {
     title: 'Muralla Ancha de Jizkiyahu y el Mishné · Contexto arqueológico',

@@ -13508,8 +13508,27 @@ async function checkPass113WaveA(vite) {
     assert.ok(festSrc.includes(`function ${fn}(`), `festivalStaging.ts missing ${fn}`);
   }
   assert.ok(read('src/engine/templeAudio.ts').includes("case 'fast_trumpets':"), 'templeAudio.ts missing fast_trumpets cue');
-  assert.ok(read('src/builders/templeEras.ts').includes('function einEitamAqueduct('), 'templeEras.ts missing einEitamAqueduct');
-  assert.ok(!read('src/builders/templeEras.ts').includes("if (top === 'roof') k.slab(m.cedar,"), 'templeEras.ts chamber() must not use exposed cedar roof in Azarah');
+  const templeSrc = read('src/builders/templeEras.ts');
+  assert.ok(templeSrc.includes('function einEitamAqueduct('), 'templeEras.ts missing einEitamAqueduct');
+  assert.ok(!templeSrc.includes('einEitamAqueduct(w, -335'), 'templeEras.ts must not cut off einEitamAqueduct at x = -335');
+  assert.ok(templeSrc.includes('tevilahY + 1.72'), 'templeEras.ts einEitamAqueduct must align waterY flush to beisHaTevilah spout (tevilahY + 1.72)');
+  assert.ok(templeSrc.includes('SW Azarah Wall Hydraulic Siphon Riser Tower'), 'templeEras.ts missing SW Azarah siphon riser tower');
+  assert.ok(templeSrc.includes("Inner Sha'ar Kiponus / Wilson's Arch Water Intake"), 'templeEras.ts missing Sha’ar Kiponus water intake');
+  assert.ok(templeSrc.includes('traceSpanEW(-325.2, -251.4, 203.2)'), 'templeEras.ts missing flush esplanade cover-stone trace clearing 500x500 curb');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes('const dStart = -0.3 * AMAH;'), 'jerusalemCity.ts Wilson Lower Aqueduct must enter flush into Western Wall (dStart <= 0)');
+  assert.ok(citySrc.includes('const castellumX = -510, castellumZ = 99.5;'), 'jerusalemCity.ts missing Western Hill Castellum header');
+  assert.ok(citySrc.includes('[-524, -496, 86, 112]'), 'jerusalemCity.ts LANDMARK_BOUNDS must protect Western Hill Castellum');
+  assert.ok(citySrc.includes('[-566, -504, 102, 166]'), 'jerusalemCity.ts LANDMARK_BOUNDS must protect SW ridge contour feeder');
+  assert.ok(citySrc.includes('silon avanim'), 'jerusalemCity.ts missing stone-block inverted siphon along Wilson north flank');
+  assert.ok(read('src/builders/subterraneanXray.ts').includes("'BeisHaTevilahSiphonRibbon'"), 'subterraneanXray.ts missing BeisHaTevilahSiphonRibbon');
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(flySrc.includes('orientedBox(wilson, HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI, -15.8, -11.4, -11.2, -5.6, 0, 5.0, true)'), 'flythrough.ts missing Sha’ar Kiponus water chamber collider');
+  assert.ok(flySrc.includes('body(-165.0, -161.8, 70.5, 72.5, 0, 50.0), noFloor: true'), 'flythrough.ts missing noFloor SW Azarah siphon riser collider');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('x >= -524 && x <= -496 && z >= 86 && z <= 112'), 'scene.ts inHillClearing must clear Western Hill Castellum');
+  assert.ok(sceneSrc.includes('x >= -566 && x <= -504 && z >= 102 && z <= 166'), 'scene.ts inHillClearing must clear SW ridge contour feeder');
+  assert.ok(!templeSrc.includes("if (top === 'roof') k.slab(m.cedar,"), 'templeEras.ts chamber() must not use exposed cedar roof in Azarah');
   for (const sid of ['shalosh_regalim_reiyah', 'pesach_sheni_rite', 'shemini_atzeres_musaf']) {
     assert.ok(SOURCE_ENTRIES.some((s) => s.id === sid), `sources.ts missing ${sid}`);
     assertPureHebrewValue(SOURCE_ENTRIES_HE[sid], `SOURCE_ENTRIES_HE.${sid}`);

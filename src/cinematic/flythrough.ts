@@ -2028,6 +2028,10 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     { x: [wilson[0] - 548, wilson[0] + 6], z: [wilson[1] - 13, wilson[1] + 13], base: -66, top: () => 0 },
     body(wilson[0] - 546, wilson[0] - 2, wilson[1] + 13, wilson[1] + 14.5, -2, 2.6),
     body(wilson[0] - 546, wilson[0] - 2, wilson[1] - 14.5, wilson[1] - 13, -2, 2.6),
+    // Sha'ar Kiponus inner Ein Eitam water intake chamber (noFloor keeps camera from climbing roof).
+    orientedBox(wilson, HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI, -15.8, -11.4, -11.2, -5.6, 0, 5.0, true),
+    // SW Azarah Wall hydraulic siphon riser tower (noFloor keeps explore camera from snapping to y = 50 amos).
+    { ...body(-165.0, -161.8, 70.5, 72.5, 0, 50.0), noFloor: true },
   ];
 
   // Walkable Robinson's Arch bridge deck + descending southern staircase at the SW corner.
