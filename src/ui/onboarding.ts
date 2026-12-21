@@ -30,12 +30,12 @@ interface Step {
   readonly targets: readonly string[];
 }
 
-const MENU = '[data-ref="more"]';
+const MENU = '[data-rail="explore"]';
 const STEPS: readonly Step[] = [
   { title: 'walkthroughExploreTitle', body: 'walkthroughExploreBody', targets: ['.hud-modes button', MENU] },
-  { title: 'walkthroughErasTitle', body: 'walkthroughErasBody', targets: ['[data-open="shittos"], [data-open="eras"]', MENU] },
-  { title: 'walkthroughAvodahTitle', body: 'walkthroughAvodahBody', targets: ['[data-open="play"]', MENU] },
-  { title: 'walkthroughCutawayTitle', body: 'walkthroughCutawayBody', targets: ['[data-open="tour"]', MENU] },
+  { title: 'walkthroughErasTitle', body: 'walkthroughErasBody', targets: ['[data-rail="shittos"]', MENU] },
+  { title: 'walkthroughAvodahTitle', body: 'walkthroughAvodahBody', targets: ['[data-rail="avodah"]', MENU] },
+  { title: 'walkthroughCutawayTitle', body: 'walkthroughCutawayBody', targets: ['[data-rail="views"]', MENU] },
 ];
 
 export interface WalkthroughCounts {

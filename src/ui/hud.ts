@@ -65,7 +65,7 @@ import { TempleMinimap, getKedushahZone } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   VISUAL_CONTEXT_LENSES, bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceDetailPreview, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows,
+  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceDetailPreview, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows, viewsLensesSection, viewsStructureSection,
   type VisualContextLensState,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
@@ -255,15 +255,43 @@ const ramp = (from: number, to: number, x: number): number => {
   return u * u * (3 - 2 * u);
 };
 
-type DrawerTab = 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah';
-const TABS: readonly { id: DrawerTab; label: string; hint: string }[] = [
-  { id: 'play', label: 'tabPlay', hint: 'tabPlayHint' },
+type ExploreSubTab = 'tour' | 'eras' | 'play';
+type DrawerTab = 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah' | 'views' | 'settings';
+type RailId = 'explore' | 'shittos' | 'avodah' | 'views' | 'sources' | 'settings';
+type ShittosViewMode = 'presets' | 'granular';
+
+const EXPLORE_SUBTABS: readonly { id: ExploreSubTab; label: string; hint: string }[] = [
   { id: 'tour', label: 'tabTour', hint: 'inspectorHint' },
-  { id: 'sources', label: 'tabSources', hint: 'sourcesHint' },
-  { id: 'shittos', label: 'tabShittos', hint: 'shittosTabHint' },
   { id: 'eras', label: 'tabEras', hint: 'erasTabHint' },
-  { id: 'avodah', label: 'tabGuided', hint: 'tabGuidedHint' },
+  { id: 'play', label: 'tabPlay', hint: 'tabPlayHint' },
 ];
+
+const RAIL_ITEMS: readonly { id: RailId; label: string; hint: string; icon: 'compass' | 'scale' | 'flame' | 'layers' | 'book' | 'gear' }[] = [
+  { id: 'explore', label: 'railExplore', hint: 'inspectorHint', icon: 'compass' },
+  { id: 'shittos', label: 'railShittos', hint: 'shittosTabHint', icon: 'scale' },
+  { id: 'avodah', label: 'railAvodah', hint: 'tabGuidedHint', icon: 'flame' },
+  { id: 'views', label: 'railViews', hint: 'viewsNote', icon: 'layers' },
+  { id: 'sources', label: 'railSources', hint: 'sourcesHint', icon: 'book' },
+  { id: 'settings', label: 'railSettings', hint: 'settingsNote', icon: 'gear' },
+];
+
+const railForView = (view: string | undefined): RailId => {
+  if (view === 'tour' || view === 'eras' || view === 'play') return 'explore';
+  if (view === 'sources' || view === 'detail') return 'sources';
+  if (view === 'shittos' || view === 'avodah' || view === 'views' || view === 'settings') return view;
+  return 'explore';
+};
+const DRAWER_TITLE_KEYS: Readonly<Record<DrawerTab | 'detail', string>> = {
+  tour: 'railExplore',
+  eras: 'railExplore',
+  play: 'railExplore',
+  shittos: 'railShittos',
+  avodah: 'railAvodah',
+  views: 'viewsTitle',
+  sources: 'railSources',
+  detail: 'railSources',
+  settings: 'settingsTitle',
+};
 /** The two lists inside the avodah tab. */
 type GuideList = 'daily' | 'festivals';
 
@@ -346,6 +374,12 @@ const ICONS = {
   exitWalk: icon('<path d="M8.5 3.5H4.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/><path d="M12.5 13.5 16 10l-3.5-3.5"/><path d="M16 10H7.5"/>'),
   prev: icon('<path d="M12.5 4.5 7 10l5.5 5.5"/>'),
   next: icon('<path d="M7.5 4.5 13 10l-5.5 5.5"/>'),
+  compass: icon('<circle cx="10" cy="10" r="7"/><polygon points="8,8 13.8,6.2 12,12 6.2,13.8"/>'),
+  scale: icon('<path d="M10 3v14M5 17h10M4 7h12M6 7l-2 5h4zM14 7l-2 5h4z"/>'),
+  flame: icon('<path d="M10 3c2.5 3 4.5 5.4 4.5 8.5a4.5 4.5 0 1 1-9 0c0-2 .9-3.7 2-5.1.1 1.4.8 2.2 1.6 2.6C8.6 6.8 9.2 4.8 10 3z"/>'),
+  layers: icon('<path d="M10 3.5 16.5 7 10 10.5 3.5 7zM3.5 10.5 10 14l6.5-3.5M3.5 13.5 10 17l6.5-3.5"/>'),
+  book: icon('<path d="M3.5 4.5h5a2 2 0 0 1 1.5.7 2 2 0 0 1 1.5-.7h5v11h-5a1.8 1.8 0 0 0-1.5.8 1.8 1.8 0 0 0-1.5-.8h-5z"/>'),
+  gear: icon('<circle cx="10" cy="10" r="2.8"/><path d="M10 3v1.8M10 15.2V17M3 10h1.8M15.2 10H17M5 5l1.3 1.3M13.7 13.7L15 15M15 5l-1.3 1.3M6.3 13.7L5 15"/>'),
   sun: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.15 1.15M11.45 11.45l1.15 1.15M12.6 3.4l-1.15 1.15M4.55 11.45 3.4 12.6"/></svg>',
 };
 
@@ -376,7 +410,6 @@ function template(lang: Lang): string {
     `<div class="hud-extras-group-label" role="heading" aria-level="2">${translated(key, en, he)}</div>`;
   const envLabel = isStagingEnv ? 'stagingBadge' : 'betaBadge';
   const envTitle = isStagingEnv ? 'stagingBadgeTitle' : 'betaBadgeTitle';
-  const [unit, precinct] = t(lang, 'scale').split(' · ');
   const options = (values: readonly string[]): string => values.map((v) => `<option value="${v}">${w(v)}</option>`).join('');
   // A trailing parenthetical, such as the licence in "Export .glb (GPL v3)", stays on one line, so a narrow
   // button never leaves its last word and bracket alone on the second line.
@@ -416,85 +449,32 @@ function template(lang: Lang): string {
       }).join('')}
     </div>
   </div>
-  <span class="hud-scale"><span data-ref="unit">${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
   <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${isRtlLang(lang) ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
-  <div class="hud-menu" data-ref="menu" id="hud-menu">
+  <div class="hud-top-actions">
+    <button type="button" class="hud-button hud-icon hud-search-btn" data-ref="searchOpen" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" aria-label="${translated('searchOpen', 'Search', 'חיפוש')}" title="${translated('searchOpenHint', 'Search', 'חיפוש')}">${ICONS.search}<kbd class="hud-search-kbd" aria-hidden="true">/</kbd></button>
+    <button type="button" class="hud-button hud-icon hud-quick-sound" data-ref="soundQuick" aria-pressed="false" title="${w('soundQuickHint')}" aria-label="${w('soundOff')}">${ICONS.sound}</button>
+    <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
+  </div>
+</header>
+
+<div class="hud-modes-float hud-panel" data-ref="modesFloat">
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
     <button type="button" data-ref="modeExplore">${w('explore')}</button>
     <button type="button" data-walk data-ref="walk" title="${w('walkHint')}">${w('walk')}</button>
   </div>
-  <div class="hud-segment hud-tabs" role="group" aria-label="${w('guideLabel')}">
-    ${TABS.map(({ id, label, hint }) => `<button type="button" data-open="${id}" aria-expanded="false" title="${w(hint)}">${w(label)}</button>`).join('')}
-  </div>
-  <button type="button" class="hud-button hud-guide" data-ref="guide" aria-expanded="false">${w('guide')}</button>
-  <div class="hud-extras" data-ref="extras">
-    <button type="button" class="hud-button hud-walk" data-walk title="${w('walkHint')}">${w('walk')}</button>
-    ${group('settingsGroupView', 'Display & Lighting', 'תצוגה ותאורה')}
-    <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
-      <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
-      <span class="hud-time-track">
-        <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
-        <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[baseLang(lang)].label)}"></button>`).join('')}</span>
-      </span>
-      <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
-      <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
-    </div>
-    <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
-    <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
-    <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
-    <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
-    ${iconButton('hud', 'hud', 'hudHint')}
-    ${group('settingsGroupAudio', 'Sound & Voices', 'צליל וקולות')}
-    ${iconButton('sound', 'soundOff')}
-    <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
-      <summary class="hud-sound-summary" data-ref="audioDropdownSummary">
-        <span class="hud-sound-summary-label" data-ref="audioDropdownLabel">${w('soundSettings')}</span>
-        <svg class="hud-sound-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-      </summary>
-      <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
-        <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
-        <label class="hud-mix-row"><span>${w('audioMusic')}</span><input type="range" min="0" max="1" step="0.05" value="0.82" data-mix-bus="music" /></label>
-        <label class="hud-mix-row"><span>${w('audioSfx')}</span><input type="range" min="0" max="1" step="0.05" value="0.90" data-mix-bus="sfx" /></label>
-        <label class="hud-mix-row"><span>${w('audioUi')}</span><input type="range" min="0" max="1" step="0.05" value="0.65" data-mix-bus="ui" /></label>
-        <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
-      </div>
-    </details>
-    <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
-    ${group('settingsGroupStudy', 'Study & Classroom', 'לימוד וכיתה')}
-    <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
-    ${realismToggle(lang, 'settings')}
-    ${broadWallToggle(lang)}
-    <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
-    <div class="hud-lens-extras" role="group" aria-label="${w('visualContextHeading')}">
-      ${VISUAL_CONTEXT_LENSES.map((item) => `<button type="button" class="hud-button" data-lens="${item.key}" aria-pressed="false" title="${w(item.hintKey)}">${w(item.labelKey)}</button>`).join('')}
-    </div>
-    <button type="button" class="hud-button" data-ref="compareShittos">${escapeHtml(uiText(lang, 'compareShittos'))}</button>
-    <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
-    <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
-    ${group('settingsGroupTools', 'Tools & About', 'כלים ואודות')}
-    ${iconButton('vr', 'vr', 'vrHint')}
-    <button type="button" class="hud-button hud-text-button" data-ref="copyView" title="${w('copyViewLinkHint')}">${ICONS.share}<span>${w('copyViewLink')}</span></button>
-    <button type="button" class="hud-button hud-text-button" data-ref="measure" aria-pressed="false" title="${w('measureHint')}">${ICONS.ruler}<span>${w('measureTool')}</span></button>
-    <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
-    <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
-    <button type="button" class="hud-button hud-text-button" data-ref="whatsNew" aria-haspopup="dialog" title="${w('whatsNewHint')}">${ICONS.news}<span>${w('whatsNew')}</span></button>
-    <button type="button" class="hud-button hud-text-button" data-ref="shortcutsOpen" aria-haspopup="dialog" title="${w('shortcutsHint')}">${ICONS.keyboard}<span>${w('shortcutsTitle')}</span></button>
-    ${iconButton('feedback', 'feedback', 'feedbackHint')}
-    ${iconButton('export', 'export', 'exportHint')}
-    <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
-  </div>
-  <div class="hud-lang" role="group" aria-label="${w('langLabel')}">
-    <select class="hud-select hud-lang-select" data-ref="langSelect" aria-label="${w('langLabel')}" title="${w('langLabel')}">
-      ${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${escapeHtml(LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`)}</option>`).join('')}
-    </select>
-  </div>
-  </div>
-  <button type="button" class="hud-button hud-icon hud-search-btn" data-ref="searchOpen" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" aria-label="${translated('searchOpen', 'Search', 'חיפוש')}" title="${translated('searchOpenHint', 'Search', 'חיפוש')}">${ICONS.search}<kbd class="hud-search-kbd" aria-hidden="true">/</kbd></button>
-  <button type="button" class="hud-button hud-icon hud-quick" data-ref="feedbackQuick" title="${w('feedbackHint')}" aria-label="${w('feedback')}">${ICONS.feedback}</button>
-  <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
-  <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" aria-controls="hud-menu" title="${w('menu')}" aria-label="${w('menu')}">${ICONS.more}</button>
-</header>
+</div>
+
+<nav class="hud-rail hud-panel" data-ref="rail" aria-label="${w('railNavLabel')}">
+  ${RAIL_ITEMS.slice(0, 5).map((item) => {
+    const tip = item.id === 'sources'
+      ? (() => { const { torah, archaeology } = sourceLibraryCounts(); return escapeHtml(t(lang, 'sourcesTabHint', torah, archaeology)); })()
+      : w(item.hint);
+    return `<button type="button" class="hud-rail-btn" data-rail="${item.id}" aria-expanded="false" aria-pressed="false" title="${tip}" aria-label="${w(item.label)}">${ICONS[item.icon]}<span class="hud-rail-label">${w(item.label)}</span></button>`;
+  }).join('')}
+  <div class="hud-rail-spacer" aria-hidden="true"></div>
+  <button type="button" class="hud-rail-btn" data-rail="settings" aria-expanded="false" aria-pressed="false" title="${w('settingsNote')}" aria-label="${w('railSettings')}">${ICONS.gear}<span class="hud-rail-label">${w('railSettings')}</span></button>
+</nav>
 
 <div class="hud-live-row" data-ref="liveRow">
   <button type="button" class="hud-live" data-ref="live" aria-describedby="hud-live-more" hidden>
@@ -584,14 +564,12 @@ function template(lang: Lang): string {
 
 <aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" tabindex="-1" inert>
   <button type="button" class="hud-sheet-handle" data-ref="sheetHandle" aria-expanded="false" aria-label="${w('expandPanel')}" title="${w('expandPanel')}"></button>
-  <header>
-    <div class="src-tabs" role="group" aria-label="${w('inspectorLists')}">
-      ${TABS.map(({ id, label }) => {
-        if (id !== 'sources') return `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}</button>`;
-        const { torah, archaeology } = sourceLibraryCounts();
-        const tip = escapeHtml(t(lang, 'sourcesTabHint', torah, archaeology));
-        return `<button type="button" data-tab="${id}" aria-pressed="false" title="${tip}">${w(label)} <span>${torah}</span></button>`;
-      }).join('')}
+  <header class="hud-drawer-head">
+    <div class="hud-drawer-head-main">
+      <h2 class="hud-drawer-title" data-ref="drawerTitle">${w('railExplore')}</h2>
+      <div class="src-tabs hud-explore-subtabs" data-ref="exploreSubtabs" role="group" aria-label="${w('inspectorLists')}">
+        ${EXPLORE_SUBTABS.map(({ id, label, hint }) => `<button type="button" data-tab="${id}" aria-pressed="false" title="${w(hint)}">${w(label)}</button>`).join('')}
+      </div>
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>
@@ -641,40 +619,116 @@ function template(lang: Lang): string {
     <button type="button" class="src-back" data-ref="sourceBack"></button>
     <article data-ref="sourceDetail"></article>
   </div>
-  <div class="src-panel" data-panel="shittos">${shittosPanel(lang)}</div>
+  <div class="src-panel" data-panel="shittos" data-shittos-view="granular">${shittosPanel(lang)}</div>
   <div class="src-panel" data-panel="eras">
     ${erasPanel(lang)}
-    <section class="today-card" aria-label="${w('todayTitle')}">
-      <h3>${w('todayTitle')}</h3>
-      <div class="hud-segment" role="group" aria-label="${w('todayTitle')}">
-        <button type="button" data-today="off">${w('todayOff')}</button>
-        <button type="button" data-today="overlay">${w('todayOverlay')}</button>
-        <button type="button" data-today="present_only">${w('todayOnly')}</button>
-      </div>
-      <label class="today-opacity" data-ref="opacityRow" hidden>
-        ${w('todayOpacity')}
-        <input data-ref="todayOpacity" type="range" min="0" max="100" step="1" />
-        <span data-ref="opacityValue"></span>
-      </label>
-      <div class="today-landmarks">
-        ${['kotel', 'even-hashtiyah', 'huldah', 'golden-gate', 'mount-comparison'].map((id) =>
-          `<button class="hud-button" type="button" data-landmark="${id}">${w(id)}</button>`).join('')}
-      </div>
-    </section>
+  </div>
+  <div class="src-panel" data-panel="views">
+    ${viewsStructureSection(lang)}
     ${broadWallToggle(lang)}
+    <div class="panel-group">
+      <h4 class="panel-group-title">${w('viewsGroupOverlays')}</h4>
+      <section class="today-card" aria-label="${w('todayTitle')}">
+        <h3>${w('todayTitle')}</h3>
+        <div class="hud-segment" role="group" aria-label="${w('todayTitle')}">
+          <button type="button" data-today="off">${w('todayOff')}</button>
+          <button type="button" data-today="overlay">${w('todayOverlay')}</button>
+          <button type="button" data-today="present_only">${w('todayOnly')}</button>
+        </div>
+        <label class="today-opacity" data-ref="opacityRow" hidden>
+          ${w('todayOpacity')}
+          <input data-ref="todayOpacity" type="range" min="0" max="100" step="1" />
+          <span data-ref="opacityValue"></span>
+        </label>
+        <div class="today-landmarks">
+          ${['kotel', 'even-hashtiyah', 'huldah', 'golden-gate', 'mount-comparison'].map((id) =>
+            `<button class="hud-button" type="button" data-landmark="${id}">${w(id)}</button>`).join('')}
+        </div>
+      </section>
+      <div class="views-toggle-grid views-overlay-grid">
+        <button type="button" class="hud-button views-toggle-btn" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
+        <button type="button" class="hud-button views-toggle-btn" data-scale-ref aria-pressed="false" title="${w('scaleRefHint')}">${w('scaleRefToggle')}</button>
+        <button type="button" class="hud-button views-toggle-btn hud-text-button" data-ref="measure" aria-pressed="false" title="${w('measureHint')}">${ICONS.ruler}<span>${w('measureTool')}</span></button>
+      </div>
+    </div>
+    ${viewsLensesSection(lang)}
   </div>
   <div class="src-panel" data-panel="avodah" data-ref="guided">
     <div class="hud-segment guide-lists" role="group" aria-label="${w('tabGuided')}">
       <button type="button" data-list="daily">${w('listDaily')}</button>
       <button type="button" data-list="festivals">${w('listFestivals')}</button>
     </div>
+    ${realismToggle(lang, 'settings')}
     <div data-ref="avodah"></div>
     <div data-ref="festivals"></div>
   </div>
-  <footer class="hud-drawer-footer">
-    <button type="button" class="hud-button hud-text-button hud-apps-footer" data-ref="appsFooter" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
-    <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicense')}</a>
-  </footer>
+  <div class="src-panel" data-panel="settings">
+    <header class="panel-head">
+      <h3>${w('settingsTitle')}</h3>
+      <p>${w('settingsNote')}</p>
+    </header>
+    <div class="hud-menu" data-ref="menu" id="hud-menu">
+      <div class="hud-extras" data-ref="extras">
+        ${group('settingsGroupView', 'Display & Lighting', 'תצוגה ותאורה')}
+        <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
+          <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
+          <span class="hud-time-track">
+            <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
+            <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[baseLang(lang)].label)}"></button>`).join('')}</span>
+          </span>
+          <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
+          <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
+        </div>
+        <label class="hud-setting-row">
+          <span class="hud-setting-label">${w('langLabel')}</span>
+          <select class="hud-select hud-lang-select" data-ref="langSelect" aria-label="${w('langLabel')}" title="${w('langLabel')}">
+            ${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${escapeHtml(LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="hud-setting-row">
+          <span class="hud-setting-label">${w('quality')}</span>
+          <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
+        </label>
+        <label class="hud-setting-row">
+          <span class="hud-setting-label">${w('rendererLabel')}</span>
+          <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
+        </label>
+        <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
+        <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
+        ${iconButton('hud', 'hud', 'hudHint')}
+        ${group('settingsGroupAudio', 'Sound & Voices', 'צליל וקולות')}
+        ${iconButton('sound', 'soundOff')}
+        <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
+          <summary class="hud-sound-summary" data-ref="audioDropdownSummary">
+            <span class="hud-sound-summary-label" data-ref="audioDropdownLabel">${w('soundSettings')}</span>
+            <svg class="hud-sound-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </summary>
+          <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
+            <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
+            <label class="hud-mix-row"><span>${w('audioMusic')}</span><input type="range" min="0" max="1" step="0.05" value="0.82" data-mix-bus="music" /></label>
+            <label class="hud-mix-row"><span>${w('audioSfx')}</span><input type="range" min="0" max="1" step="0.05" value="0.90" data-mix-bus="sfx" /></label>
+            <label class="hud-mix-row"><span>${w('audioUi')}</span><input type="range" min="0" max="1" step="0.05" value="0.65" data-mix-bus="ui" /></label>
+            <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
+          </div>
+        </details>
+        <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
+        ${group('settingsGroupStudy', 'Study & Classroom', 'לימוד וכיתה')}
+        <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
+        <button type="button" class="hud-button" data-ref="compareShittos">${escapeHtml(uiText(lang, 'compareShittos'))}</button>
+        <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
+        ${group('settingsGroupTools', 'Tools & About', 'כלים ואודות')}
+        ${iconButton('vr', 'vr', 'vrHint')}
+        <button type="button" class="hud-button hud-text-button" data-ref="copyView" title="${w('copyViewLinkHint')}">${ICONS.share}<span>${w('copyViewLink')}</span></button>
+        ${iconButton('export', 'export', 'exportHint')}
+        <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
+        <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
+        <button type="button" class="hud-button hud-text-button" data-ref="whatsNew" aria-haspopup="dialog" title="${w('whatsNewHint')}">${ICONS.news}<span>${w('whatsNew')}</span></button>
+        <button type="button" class="hud-button hud-text-button hud-shortcuts-btn" data-ref="shortcutsOpen" aria-haspopup="dialog" title="${w('shortcutsHint')}">${ICONS.keyboard}<span>${w('shortcutsTitle')}</span></button>
+        ${iconButton('feedback', 'feedback', 'feedbackHint')}
+        <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
+      </div>
+    </div>
+  </div>
 </aside>
 
 <p class="hud-tip" data-ref="tip" aria-hidden="true" hidden>
@@ -1207,6 +1261,8 @@ export class TempleHUD {
   private readonly interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
+  private lastExploreTab: ExploreSubTab = 'tour';
+  private shittosViewMode: ShittosViewMode = 'granular';
   private guideList: GuideList = 'daily';
   private category: CategoryFilter = 'all';
   private scope: EraScope = 'all';
@@ -1293,6 +1349,7 @@ export class TempleHUD {
       this.renderSourceDetail(this.shownSource, lang, amahStandard, opened);
     }
     this.ref('drawer').dataset.view = view;
+    this.syncShittosView();
     this.setWide(wide);
     this.setDrawer(this.drawerOpen);
     this.syncTabs();
@@ -1494,7 +1551,8 @@ export class TempleHUD {
       && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
     const here = document.activeElement;
     if (here instanceof HTMLElement && visible(here)) return;
-    for (const candidate of [launcher, this.ref('more'), this.ref('guide')]) {
+    const activeRailBtn = this.element.querySelector<HTMLElement>(`[data-rail="${railForView(this.ref('drawer').dataset.view)}"]`);
+    for (const candidate of [launcher, activeRailBtn, ...this.element.querySelectorAll<HTMLElement>('[data-rail]')]) {
       if (!visible(candidate)) continue;
       candidate.focus({ preventScroll: true });
       return;
@@ -1517,7 +1575,9 @@ export class TempleHUD {
   }
 
   openShittah(key: keyof ShittahOptions): void {
+    this.shittosViewMode = 'granular';
     if (!this.openTab('shittos')) return;
+    this.syncShittosView();
     this.viewControl(key);
     // The view may be in another era, whose list puts this control at the top.
     this.sync();
@@ -1570,7 +1630,9 @@ export class TempleHUD {
     // The words state the length of the model at its own scale.
     if (this.changed('amah', state.shittah.amahStandard)) {
       const amahStandard = state.shittah.amahStandard;
-      this.write('unit', t(lang, 'scale').split(' · ')[0]!.replace(String(BASE_AMAH_METERS), String(AMAH_STANDARDS[amahStandard].meters)));
+      if (this.refs.has('unit')) {
+        this.write('unit', t(lang, 'scale').split(' · ')[0]!.replace(String(BASE_AMAH_METERS), String(AMAH_STANDARDS[amahStandard].meters)));
+      }
       const note = this.ref('sourceScaleNote');
       const noteHtml = sourcesScaleNote(lang, amahStandard);
       note.hidden = !noteHtml;
@@ -1656,7 +1718,9 @@ export class TempleHUD {
     }
     const walkingChanged = this.changed('walking', film.walking);
     if (walkingChanged || modeChanged) {
-      this.ref('walkExit').hidden = !(film.mode === 'explore' && film.walking);
+      const isWalking = film.mode === 'explore' && film.walking;
+      this.ref('walkExit').hidden = !isWalking;
+      this.element.classList.toggle('is-walking', isWalking);
     }
     if (walkingChanged) {
       for (const walk of this.element.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
@@ -1714,11 +1778,15 @@ export class TempleHUD {
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
     if (this.changed('sound', state.sound)) {
       const sound = this.ref('sound');
+      const soundQuick = this.ref('soundQuick');
       const label = t(lang, state.sound ? 'soundOn' : 'soundOff');
       sound.setAttribute('aria-pressed', String(state.sound));
       sound.setAttribute('aria-label', label);
       sound.title = label;
       sound.querySelector('.hud-icon-label')!.textContent = label;
+      soundQuick.setAttribute('aria-pressed', String(state.sound));
+      soundQuick.setAttribute('aria-label', label);
+      soundQuick.title = `${label} · ${t(lang, 'soundQuickHint')}`;
       const dropdown = this.ref<HTMLDetailsElement>('audioDropdown');
       dropdown.hidden = !state.sound;
       if (!state.sound) dropdown.open = false;
@@ -1859,6 +1927,7 @@ export class TempleHUD {
     if (this.helpDismissed) this.ref('help').classList.add('is-dismissed');
     this.syncMeasuring();
     this.syncCardExpanded();
+    this.syncShittosView();
     this.bind();
     this.observeStageHeight();
     this.observeLiveRowHeight();
@@ -1980,8 +2049,6 @@ export class TempleHUD {
       item.setAttribute('aria-checked', String(current));
       item.classList.toggle('is-current', current);
     }
-    // The mount of 500 amos is that of Bayis Sheni and Bayis Shlishi.
-    this.ref('precinct').hidden = !['bayis_sheni', 'bayis_shlishi'].includes(era);
     for (const row of this.element.querySelectorAll<HTMLElement>('[data-broad-wall-row]')) row.hidden = era !== 'bayis_rishon';
 
     const { chapters, duration } = film;
@@ -2249,6 +2316,15 @@ export class TempleHUD {
       panel.scrollTop += card.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
     }
     if (keyboard) again.focus({ preventScroll: true });
+  }
+
+  private syncShittosView(): void {
+    const panel = this.element.querySelector<HTMLElement>('[data-panel="shittos"]');
+    if (!panel) return;
+    panel.dataset.shittosView = this.shittosViewMode;
+    for (const btn of panel.querySelectorAll<HTMLElement>('[data-shittos-mode]')) {
+      btn.setAttribute('aria-selected', String(btn.dataset.shittosMode === this.shittosViewMode));
+    }
   }
 
   private syncShittah(): void {
@@ -2575,8 +2651,7 @@ export class TempleHUD {
       click(walk, () => {
         if (this.film.mode !== 'explore') this.film.setMode('explore');
         this.film.setWalking(!this.film.walking);
-        this.element.classList.remove('has-more');
-        this.ref('more').setAttribute('aria-expanded', 'false');
+        this.setMore(false);
       });
     }
     click(this.ref('walkExit'), () => {
@@ -2585,10 +2660,21 @@ export class TempleHUD {
     click(this.ref('todayPill'), () => {
       this.actions.setPresentDay('off');
     });
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-rail]')) {
+      click(button, () => {
+        const railId = button.dataset.rail as RailId;
+        const currentView = this.ref('drawer').dataset.view;
+        if (this.drawerOpen && railForView(currentView) === railId) {
+          this.setDrawer(false);
+          return;
+        }
+        const target: DrawerTab = railId === 'explore' ? this.lastExploreTab : railId;
+        this.showTab(target);
+      });
+    }
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-open]')) {
       click(button, () => this.toggleTab(button.dataset.open as DrawerTab));
     }
-    click(this.ref('guide'), () => (this.drawerOpen ? this.setDrawer(false) : this.showTab(this.tab)));
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
     this.ref('eraTrigger').addEventListener('click', (event) => {
       event.stopPropagation();
@@ -2610,37 +2696,24 @@ export class TempleHUD {
       if (target?.closest?.('.hud-brand')) return;
       this.setEraMenu(false);
     }, { signal });
-    click(this.ref('more'), () => this.setMore(!this.element.classList.contains('has-more')));
     click(this.ref('hud'), () => this.cycle());
     // On a phone the eye hides everything at once, and the small eye that stays brings it back.
     click(this.ref('hudQuick'), () => this.setMode('hidden'));
     click(this.ref('restore'), () => this.setMode('full'));
-    // Any choice in the menu of a phone closes it, except Sound & 3D HRTF so the Audio Mixer stays accessible.
-    this.ref('menu').addEventListener('click', (event) => {
-      const target = event.target as Element;
-      if (target.closest?.('.hud-sound-dropdown')) return;
-      const btn = target.closest<HTMLElement>('button');
-      if (!this.compact.matches || !btn) return;
-      if (btn.dataset.ref === 'sound' || btn.dataset.ref === 'audioHrtf') return;
-      // The window of the versions opens over the menu, and gives the focus back to this button.
-      if (btn.dataset.ref === 'whatsNew' || btn.dataset.ref === 'shortcutsOpen') return;
-      this.setMore(false);
-    }, { signal });
     this.bindSheet(signal);
     click(this.ref('export'), () => void this.download());
     click(this.ref('copyView'), () => void this.copyViewLink());
     click(this.ref('measure'), () => {
-      this.setMore(false);
       this.actions.setMeasure(!this.measuring);
+      if (this.compact.matches) this.setDrawer(false);
     });
     click(this.ref('searchOpen'), () => this.actions.openSearch?.());
     click(this.ref('appsOpen'), () => this.openApps());
-    click(this.ref('appsFooter'), () => this.openApps());
     click(this.ref('whatsNew'), () => void this.openWhatsNew());
     click(this.ref('shortcutsOpen'), () => this.openShortcuts());
     click(this.ref('feedback'), () => this.openFeedback());
-    click(this.ref('feedbackQuick'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
+    click(this.ref('soundQuick'), () => void this.sound());
     for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
       slider.addEventListener('input', () => {
         const bus = slider.dataset.mixBus as AudioBusName;
@@ -2738,22 +2811,14 @@ export class TempleHUD {
     });
     study('guidedTour', this.actions.openGuidedTour);
     study('shiur', this.actions.openShiur);
-    study('shiurExtras', this.actions.openShiur);
     study('passport', this.actions.openPassport);
     study('compareShittos', () => this.actions.openShittahCompare?.());
     study('printSheet', this.actions.printSheet);
     study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));
     study('kedushah', () => this.actions.setKedushah(!this.actions.state.kedushah));
     study('replayWalkthrough', this.actions.replayWalkthrough);
-    click(this.ref('extras').querySelector('[data-broad-wall]')!, () => this.actions.setRishonBroadWall(!this.actions.state.rishonBroadWall));
-    // The menu stays open, so the viewer sees the choice take hold.
-    this.ref('extras').addEventListener('click', (event) => {
-      const lensBtn = (event.target as Element).closest<HTMLElement>('[data-lens]');
-      const lensId = lensBtn?.dataset.lens as keyof VisualContextLensState | undefined;
-      if (lensBtn && lensId) {
-        this.actions.setVisualContextLens?.(lensId, !this.actions.state.visualContext?.[lensId]);
-        return;
-      }
+    // Avodah realism toggle lives inside the Avodah panel (and Stage bar); keep it synced live without closing the panel.
+    this.ref('drawer').addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLElement>('[data-realism]');
       const mode = button?.dataset.realism as AvodahRealismMode | undefined;
       if (!button || !mode) return;
@@ -2773,14 +2838,12 @@ export class TempleHUD {
       const target = e.target as Element;
       this.lastTap = { y: e.clientY, scene: !target.closest?.('.hud'), at: performance.now() };
       if (this.whatsNew?.isOpen || this.shortcuts?.isOpen) return;
-      // On a phone the whole menu is one sheet. Otherwise only the folded controls are.
-      if (!target.closest?.(this.compact.matches ? '.hud-menu, .hud-more' : '.hud-extras, .hud-more')) this.setMore(false);
-      if (target.closest?.('.hud-top, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
+      if (target.closest?.('.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
       else this.scheduleChromeQuiet();
     }, { signal, capture: true });
     window.addEventListener('pointermove', (e) => {
       const target = e.target as Element | null;
-      if (target?.closest?.('.hud-top, .hud-live-row, .temple-minimap')) {
+      if (target?.closest?.('.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap')) {
         this.wakeChrome();
         return;
       }
@@ -2802,7 +2865,7 @@ export class TempleHUD {
       }
     }, { signal, passive: true });
     this.element.addEventListener('focusin', (e) => {
-      if ((e.target as Element | null)?.closest?.('.hud-top, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
+      if ((e.target as Element | null)?.closest?.('.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
     }, { signal });
   }
 
@@ -2856,6 +2919,15 @@ export class TempleHUD {
       const target = this.ref(scrollPills);
       const dir = getComputedStyle(target).direction === 'rtl' ? -1 : 1;
       target.scrollBy({ left: dir * Math.max(120, Math.round(target.clientWidth * 0.65)), behavior: 'smooth' });
+      return false;
+    }
+    if (button.dataset.shittosMode === 'presets' || button.dataset.shittosMode === 'granular') {
+      this.shittosViewMode = button.dataset.shittosMode;
+      this.syncShittosView();
+      return false;
+    }
+    if (button.dataset.open) {
+      this.showTab(button.dataset.open as DrawerTab);
       return false;
     }
     if (button.dataset.action === 'compareShittos') {
@@ -3318,6 +3390,7 @@ export class TempleHUD {
   }
 
   private showTab(tab: DrawerTab): void {
+    if (tab === 'tour' || tab === 'eras' || tab === 'play') this.lastExploreTab = tab;
     if (tab === 'play') {
       void this.loadSpotlight();
       this.syncFeaturedPlay();
@@ -3327,6 +3400,7 @@ export class TempleHUD {
     if (tab === 'avodah') this.actions.loadEvents();
     if (tab === 'eras') this.loadComparison();
     if (tab === 'sources') this.listSources();
+    if (tab === 'shittos') this.syncShittosView();
     this.syncTabs();
     this.setDrawer(true);
   }
@@ -3338,26 +3412,30 @@ export class TempleHUD {
   }
 
   private syncTabs(): void {
-    const view = this.ref('drawer').dataset.view;
+    const view = this.ref('drawer').dataset.view as DrawerTab | 'detail' | undefined;
+    const isExplore = view === 'tour' || view === 'eras' || view === 'play';
+    this.ref('exploreSubtabs').hidden = !isExplore;
+    this.ref('drawerTitle').hidden = isExplore;
+    this.write('drawerTitle', t(this.lang, DRAWER_TITLE_KEYS[view ?? 'tour']));
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-tab]')) {
       const current = button.dataset.tab === (view === 'detail' ? 'sources' : view);
       button.setAttribute('aria-pressed', String(current));
-      // The row scrolls on a narrow phone. Keep the open tab in view, in either writing direction.
-      const row = button.parentElement!;
-      if (current && row.scrollWidth > row.clientWidth) {
-        const a = button.getBoundingClientRect(), b = row.getBoundingClientRect();
-        row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2;
-      }
     }
     this.write('sourceBack', t(this.lang, this.tab === 'tour' ? 'backTour' : 'backSources'));
     this.syncToggles();
   }
 
   private syncToggles(): void {
+    const view = this.ref('drawer').dataset.view;
+    const activeRail = this.drawerOpen ? railForView(view) : null;
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-open]')) {
       button.setAttribute('aria-expanded', String(this.drawerOpen && this.tab === button.dataset.open));
     }
-    this.ref('guide').setAttribute('aria-expanded', String(this.drawerOpen));
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-rail]')) {
+      const on = activeRail === button.dataset.rail;
+      button.setAttribute('aria-expanded', String(on));
+      button.setAttribute('aria-pressed', String(on));
+    }
   }
 
   private syncExpand(): void {
@@ -3519,7 +3597,8 @@ export class TempleHUD {
     this.ref('drawer').inert = !open;
     if (open) {
       this.wakeChrome();
-      this.setMore(false);
+      if (this.element.classList.contains('has-era-menu')) this.setEraMenu(false);
+      this.element.classList.remove('has-more');
       if (!wasOpen) {
         // Move focus into the drawer without drawing a focus ring on the Close button on touch taps.
         if (this.element.classList.contains('has-touch')) this.ref('drawer').focus({ preventScroll: true });
@@ -3533,7 +3612,8 @@ export class TempleHUD {
             && !opener.closest('[hidden], [inert]') && getComputedStyle(opener).visibility !== 'hidden') {
           opener.focus({ preventScroll: true });
         } else {
-          this.focusVisibleOpener(this.ref('guide'));
+          const fallback = this.element.querySelector<HTMLElement>(`[data-rail="${railForView(this.ref('drawer').dataset.view)}"]`);
+          if (fallback) this.focusVisibleOpener(fallback);
         }
       }
     }
@@ -3621,13 +3701,15 @@ export class TempleHUD {
     }
   }
 
-  /** The lighting, quality, sound, share and export controls, which fold away on narrow screens. */
+  /** Compatibility shim: routes the old More menu callers to the unified Settings rail panel. */
   private setMore(open: boolean): void {
-    if (open) this.wakeChrome();
-    if (open && this.drawerOpen) this.setDrawer(false, false);
-    if (open && this.element.classList.contains('has-era-menu')) this.setEraMenu(false);
-    this.element.classList.toggle('has-more', open);
-    this.ref('more').setAttribute('aria-expanded', String(open));
+    if (open) {
+      if (this.element.classList.contains('has-era-menu')) this.setEraMenu(false);
+      this.showTab('settings');
+      return;
+    }
+    this.element.classList.remove('has-more');
+    if (this.drawerOpen && this.ref('drawer').dataset.view === 'settings') this.setDrawer(false, false);
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -3713,8 +3795,9 @@ export class TempleHUD {
         actions.setSanctuaryCutaway(false);
       } else if (sequence) {
         actions.exitSequence();
+      } else if (this.element.classList.contains('has-more')) {
+        this.setMore(false);
       }
-      this.setMore(false);
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
       // On foot the arrows belong to the walker.
       if (film.walking) return;

@@ -412,8 +412,8 @@ export class FeedbackModal {
       back.focus({ preventScroll: true });
     } else {
       for (const fallback of [
-        document.querySelector<HTMLElement>('[data-ref="feedbackQuick"]'),
-        document.querySelector<HTMLElement>('[data-ref="more"]'),
+        document.querySelector<HTMLElement>('[data-ref="feedback"]'),
+        document.querySelector<HTMLElement>('[data-rail="settings"]'),
       ]) {
         if (isVisible(fallback)) {
           fallback.focus({ preventScroll: true });

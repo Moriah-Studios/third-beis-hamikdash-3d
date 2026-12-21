@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.27.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Unified Side Rail, Mobile Bottom Dock, Views Panel & Instant Shittos Switcher',
+      he: 'סרגל ניווט אחיד, סרגל תחתון לנייד, חלונית תצוגות ומעבר מהיר בין שיטות',
+    },
+    en: [
+      'Replaced the crowded top bar and corner dropdown with one calm navigation rail on desktop and landscape phones, grouping Explore, Shittos, Avodah, Views, Sources, and Settings in a single predictable place.',
+      'Added a thumb-friendly six-icon bottom dock on portrait phones whose panels rise smoothly above it, stepping aside automatically whenever you enter Walk mode.',
+      'Gathered Sanctuary cutaways, Keilim 3D Studio, present-day Temple Mount comparison, Kedushah zones, Scale Reference, Measure, and all eight research lenses into a dedicated Views & Overlays panel.',
+      'Added a Presets / Granular toggle at the top of Shittos so every architectural opinion and 3D camera button is one click away, moved Avodah Detail into the Avodah panel, added a Cinema mode restore button, and tightened Escape-key closing so only the topmost layer closes.',
+    ],
+    he: [
+      'סרגל הכלים הצפוף והתפריט הפינתי הוחלפו בסרגל ניווט יחיד ושקט במחשב ובטלפון לרוחב, המרכז את סיור, שיטות, עבודה, תצוגות, מקורות והגדרות במקום ברור אחד.',
+      'בטלפון לאורך נוסף סרגל תחתון נוח לאגודל עם שישה סמלים, שמתוכו עולות כל החלוניות — ונעלם אוטומטית בעת כניסה למצב הליכה.',
+      'חתכי המבנה, אולפן הכלים בתלת־ממד, ההשוואה להר הבית כיום, מעלות הקדושה, קנה המידה, כלי המדידה ושמונה עדשות המחקר רוכזו בחלונית תצוגות ושכבות ייעודית.',
+      'בראש חלונית השיטות נוסף מעבר מהיר בין תבניות לפירוט מלא כדי להגיע בלחיצה אחת לכל מחלוקת ולתצוגה שלה בתלת־ממד; בחירת רמת פירוט העבודה עברה לחלונית עבודה, נוסף כפתור יציאה ממצב קולנוע, ולחיצה על מקש הביטול סוגרת כעת שכבה אחת בלבד בכל פעם.',
+    ],
+  },
+  {
     version: '1.26.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

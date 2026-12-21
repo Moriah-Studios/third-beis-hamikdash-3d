@@ -2199,7 +2199,7 @@ async function boot(): Promise<Temple> {
       target.focus({ preventScroll: true });
       return;
     }
-    for (const sel of ['[data-ref="guide"]', '[data-open="study"]', '[data-ref="more"]']) {
+    for (const sel of ['[data-rail="explore"]', '[data-rail="settings"]', '[data-ref="searchOpen"]']) {
       const candidate = document.querySelector<HTMLElement>(sel);
       if (isVisible(candidate)) {
         candidate.focus({ preventScroll: true });

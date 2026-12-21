@@ -35,7 +35,7 @@ import type { SequenceLibrary } from '../data/sequencesMeta';
 import type { AvodahStageGuide } from '../data/avodahGuide';
 import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
-import { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_ZONES, subShittahPresetsOf } from '../data/shittos';
+import { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_PRESETS, SHITTAH_ZONES, subShittahPresetsOf } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { formatHalachicMetric, type AmahStandardId } from '../data/units';
 import {
@@ -1006,44 +1006,13 @@ export const VISUAL_CONTEXT_LENSES: readonly {
   { key: 'stationsJourney', labelKey: 'lensStationsJourney', hintKey: 'lensStationsJourneyHint' },
 ];
 
-/** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
-const aweSection = (
-  lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean, cutawayOn: boolean, todayOn: boolean,
-  lenses: VisualContextLensState = {},
-): string => `
+/** Clean Awe & Grandeur moments at the top of the Tour tab; 3D overlays & research lenses live in Views. */
+const aweSection = (lang: Lang): string => `
   <li class="awe-block">
     <div class="awe-head">
       <span class="awe-title">${t(lang, 'aweSectionTitle')}</span>
-      <div class="awe-toggles">
-        <button type="button" class="awe-scale-btn awe-platform-btn" data-existing-platform aria-pressed="${existingPlatformOn}" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'existingPlatformToggle')}
-        </button>
-        <button type="button" class="awe-scale-btn" data-keilim-studio title="${escapeHtml(t(lang, 'keilimStudioHint'))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'keilimStudio')}
-        </button>
-        <button type="button" class="awe-scale-btn" data-today-quick aria-pressed="${todayOn}" title="${escapeHtml(t(lang, 'todayQuickHint'))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'todayTitle')}
-        </button>
-        <button type="button" class="awe-scale-btn" data-sanctuary-cutaway aria-pressed="${cutawayOn}" title="${escapeHtml(t(lang, 'sanctuaryCutawayHint'))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'sanctuaryCutaway')}
-        </button>
-        <button type="button" class="awe-scale-btn" data-matmoniyos aria-pressed="${matmoniyosOn}" title="${escapeHtml(t(lang, 'matmoniyosSub'))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'matmoniyos')}
-        </button>
-        <button type="button" class="awe-scale-btn" data-scale-ref aria-pressed="${scaleOn}" title="${escapeHtml(t(lang, 'scaleRefHint'))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'scaleRefToggle')}
-        </button>
-      </div>
+      <button type="button" class="hud-button awe-views-link" data-open="views">${escapeHtml(t(lang, 'viewsTitle'))}</button>
     </div>
-    <details class="awe-lenses-details">
-      <summary class="awe-lenses-summary">${escapeHtml(t(lang, 'visualContextHeading'))}</summary>
-      <div class="awe-lenses-grid">
-        ${VISUAL_CONTEXT_LENSES.map((item) => `
-        <button type="button" class="awe-scale-btn awe-lens-btn" data-lens="${item.key}" aria-pressed="${Boolean(lenses[item.key])}" title="${escapeHtml(t(lang, item.hintKey))}">
-          <span class="awe-scale-dot" aria-hidden="true"></span>${escapeHtml(t(lang, item.labelKey))}
-        </button>`).join('')}
-      </div>
-    </details>
     <div class="awe-grid">
       ${AWE_MOMENTS.map((m) => {
         const mt = m[baseLang(lang)];
@@ -1060,11 +1029,36 @@ const aweSection = (
     <div class="awe-divider">${t(lang, 'tourStopsHeading')}</div>
   </li>`;
 
+/** Structure toggles and visual context lenses rendered inside the dedicated Views & Overlays panel. */
+export const viewsStructureSection = (lang: Lang): string => `
+  <header class="panel-head">
+    <h3>${escapeHtml(t(lang, 'viewsTitle'))}</h3>
+    <p>${escapeHtml(t(lang, 'viewsNote'))}</p>
+  </header>
+  <div class="panel-group">
+    <h4 class="panel-group-title">${escapeHtml(t(lang, 'viewsGroupStructure'))}</h4>
+    <div class="views-toggle-grid">
+      <button type="button" class="hud-button views-toggle-btn" data-sanctuary-cutaway aria-pressed="false" title="${escapeHtml(t(lang, 'sanctuaryCutawayHint'))}">${t(lang, 'sanctuaryCutaway')}</button>
+      <button type="button" class="hud-button views-toggle-btn" data-keilim-studio title="${escapeHtml(t(lang, 'keilimStudioHint'))}">${t(lang, 'keilimStudio')}</button>
+      <button type="button" class="hud-button views-toggle-btn" data-existing-platform aria-pressed="false" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">${t(lang, 'existingPlatformToggle')}</button>
+      <button type="button" class="hud-button views-toggle-btn" data-matmoniyos aria-pressed="false" title="${escapeHtml(t(lang, 'matmoniyosSub'))}">${t(lang, 'matmoniyos')}</button>
+    </div>
+  </div>`;
+
+export const viewsLensesSection = (lang: Lang): string => `
+  <div class="panel-group">
+    <h4 class="panel-group-title">${escapeHtml(t(lang, 'visualContextHeading'))}</h4>
+    <div class="views-lenses-grid">
+      ${VISUAL_CONTEXT_LENSES.map((item) => `
+      <button type="button" class="hud-button views-lens-btn" data-lens="${item.key}" aria-pressed="false" title="${escapeHtml(t(lang, item.hintKey))}">${escapeHtml(t(lang, item.labelKey))}</button>`).join('')}
+    </div>
+  </div>`;
+
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
 export const tourRows = (
-  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false, todayOn = false, amahStandard: AmahStandardId = 'rav_chaim_naeh',
-  lenses: VisualContextLensState = {},
-): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn, lenses) + (era !== 'bayis_shlishi' ? highlightRows(lang, era, amahStandard) : POI_LIST.map((p) => {
+  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, _scaleOn = false, _existingPlatformOn = false, _matmoniyosOn = false, _cutawayOn = false, _todayOn = false, amahStandard: AmahStandardId = 'rav_chaim_naeh',
+  _lenses: VisualContextLensState = {},
+): string => aweSection(lang) + (era !== 'bayis_shlishi' ? highlightRows(lang, era, amahStandard) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const shittahCount = more ? shittahControlsForSource(more).length : 0;
@@ -1125,7 +1119,7 @@ const SUB_SHITTAH_LABEL: Readonly<Record<Lang, string>> = {
   es: 'Sub-opiniones',
 };
 
-/** The presets, structured as a 2-level primary/sub-shittah tree. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
+/** The presets and granular zone controls behind a quick Presets | Granular switch. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
 export const shittosPanel = (lang: Lang): string => {
   const subLabel = escapeHtml(SUB_SHITTAH_LABEL[lang]);
   return `
@@ -1133,42 +1127,51 @@ export const shittosPanel = (lang: Lang): string => {
     <h3>${t(lang, 'shittosTitle')}</h3>
     <p>${t(lang, 'shittosNote')}</p>
   </header>
+  <div class="shittos-mode-bar">
+    <div class="hud-segment shittos-mode-seg" role="tablist" aria-label="${escapeHtml(t(lang, 'shittosTitle'))}">
+      <button type="button" role="tab" data-shittos-mode="presets" aria-selected="false">${escapeHtml(t(lang, 'shittosPresetsTab'))} <span dir="ltr">(${SHITTAH_PRESETS.length})</span></button>
+      <button type="button" role="tab" data-shittos-mode="granular" aria-selected="true">${escapeHtml(t(lang, 'shittosGranularTab'))} <span dir="ltr">(${SHITTAH_CONTROLS.length})</span></button>
+    </div>
+    <span class="panel-custom" data-ref="shittahCustom" hidden>${t(lang, 'custom')}</span>
+  </div>
   <button type="button" class="hud-button shittah-compare-btn" data-action="compareShittos">
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 2v20M9 5H3v14h6M15 5h6v14h-6"/><path d="M6 9v6m12-6v6"/>
     </svg>
     ${t(lang, 'compareShittos')}
   </button>
-  <h4>${t(lang, 'presets')} <span class="panel-custom" data-ref="shittahCustom" hidden>${t(lang, 'custom')}</span></h4>
-  ${PRIMARY_SHITTAH_PRESETS.map((root) => {
-    const rootText = localizeShittahPreset(lang, root);
-    const children = subShittahPresetsOf(root.id);
-    return `
-  <div class="shittah-preset-tree" data-root-preset="${root.id}">
-    <button type="button" class="choice choice-primary" data-preset="${root.id}" aria-pressed="false">
-      <strong>${say(lang, rootText.name)}</strong>
-      <span>${say(lang, rootText.summary)}</span>
-      <cite>${rootText.citations.map((c) => say(lang, c)).join(' · ')}</cite>
-    </button>${children.length ? `
-    <details class="shittah-sub-group" open>
-      <summary>
-        <span class="shittah-sub-label">${subLabel}</span>
-        <span class="shittah-zone-count shittah-sub-count" dir="ltr">${children.length}</span>
-      </summary>
-      <div class="shittah-sub-list" role="group" aria-label="${subLabel}">${children.map((child) => {
-        const childText = localizeShittahPreset(lang, child);
-        return `
-        <button type="button" class="choice choice-sub" data-preset="${child.id}" data-parent-preset="${root.id}" aria-pressed="false">
-          <strong>${say(lang, childText.name)}</strong>
-          <span>${say(lang, childText.summary)}</span>
-          <cite>${childText.citations.map((c) => say(lang, c)).join(' · ')}</cite>
-        </button>`;
-      }).join('')}
-      </div>
-    </details>` : ''}
-  </div>`;
-  }).join('')}
-  <div data-ref="shittahGroups"></div>`;
+  <div class="shittos-presets-wrap" data-shittos-pane="presets">
+    <h4>${t(lang, 'presets')}</h4>
+    ${PRIMARY_SHITTAH_PRESETS.map((root) => {
+      const rootText = localizeShittahPreset(lang, root);
+      const children = subShittahPresetsOf(root.id);
+      return `
+    <div class="shittah-preset-tree" data-root-preset="${root.id}">
+      <button type="button" class="choice choice-primary" data-preset="${root.id}" aria-pressed="false">
+        <strong>${say(lang, rootText.name)}</strong>
+        <span>${say(lang, rootText.summary)}</span>
+        <cite>${rootText.citations.map((c) => say(lang, c)).join(' · ')}</cite>
+      </button>${children.length ? `
+      <details class="shittah-sub-group" open>
+        <summary>
+          <span class="shittah-sub-label">${subLabel}</span>
+          <span class="shittah-zone-count shittah-sub-count" dir="ltr">${children.length}</span>
+        </summary>
+        <div class="shittah-sub-list" role="group" aria-label="${subLabel}">${children.map((child) => {
+          const childText = localizeShittahPreset(lang, child);
+          return `
+          <button type="button" class="choice choice-sub" data-preset="${child.id}" data-parent-preset="${root.id}" aria-pressed="false">
+            <strong>${say(lang, childText.name)}</strong>
+            <span>${say(lang, childText.summary)}</span>
+            <cite>${childText.citations.map((c) => say(lang, c)).join(' · ')}</cite>
+          </button>`;
+        }).join('')}
+        </div>
+      </details>` : ''}
+    </div>`;
+    }).join('')}
+  </div>
+  <div data-ref="shittahGroups" data-shittos-pane="granular"></div>`;
 };
 
 /** The controls that change the era in view grouped into collapsible architectural zones, and below them, folded away, those of the other eras grouped by zone. The choice itself is marked by hud.ts, with aria-pressed. */

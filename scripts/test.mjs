@@ -5956,8 +5956,9 @@ async function checkPass48(vite) {
     'hud.ts must define ShortcutsModal, More menu button, ? shortcut, and preserve / for sourceSearch',
   );
   assert.ok(
-    hudSrc.includes('if (open && this.drawerOpen) this.setDrawer(false, false);'),
-    'hud.ts setMore(true) must close open drawer for mutual exclusion',
+    hudSrc.includes("if (this.element.classList.contains('has-era-menu')) this.setEraMenu(false);")
+      && hudSrc.includes("this.showTab('settings');"),
+    'hud.ts setMore(true) must close era menu and route to the unified Settings rail panel',
   );
   const erasIdx = hudSrc.indexOf('${erasPanel(lang)}');
   const todayIdx = hudSrc.indexOf('<section class="today-card"');
@@ -9001,7 +9002,7 @@ async function checkPass65(vite) {
       && !/AppsModal[\s\S]{0,400}:focus-visible/.test(hudSrc)
       && hudSrc.includes('this.apps ??= new AppsModal(this.lang, () => {')
       && !fbSrc.includes("active.matches(':focus-visible')")
-      && fbSrc.includes("document.querySelector<HTMLElement>('[data-ref=\"feedbackQuick\"]')")
+      && fbSrc.includes("document.querySelector<HTMLElement>('[data-rail=\"settings\"]')")
       && kiUiSrc.includes('root.inert = true;')
       && kiUiSrc.includes('root.inert = false;')
       && kiUiSrc.includes("root.querySelector<HTMLElement>('.ki-close-btn')")
@@ -11233,9 +11234,8 @@ async function checkPass83(vite) {
       && hudSrc.includes('data-ref="audioMixer"')
       && hudSrc.includes('dropdown.hidden = !state.sound;')
       && hudSrc.includes('if (!state.sound) dropdown.open = false;')
-      && hudSrc.includes("this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');")
-      && hudSrc.includes("if (target.closest?.('.hud-sound-dropdown')) return;"),
-    'hud.ts missing Track 83A audioDropdown wrapping audioMixer, state sync, or #hud-menu click guard',
+      && hudSrc.includes("this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');"),
+    'hud.ts missing Track 83A audioDropdown wrapping audioMixer or state sync',
   );
   const dropdownIdx = hudSrc.indexOf('data-ref="audioDropdown"');
   const mixerIdx = hudSrc.indexOf('data-ref="audioMixer"');
@@ -13019,6 +13019,7 @@ async function main() {
     await checkPass121AvodahComplete(vite);
     await checkPass122SubmittedIssues(vite);
     await checkPass123YiddishInlineReviewAndFirstSignIn(vite);
+    await checkPass124UnifiedSideRail(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -15382,6 +15383,106 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.26.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.26.0].title.he');
   console.log('  PASS  Pass #123: Litvish/Chabad Yiddish (yi), migration 0004, inline highlight matcher, force-pw gate, sw mikdash-v' + swVer + ' & changelog 1.26.0');
+}
+
+async function checkPass124UnifiedSideRail(vite) {
+  console.log('\nPass #124: Unified Side Rail (Desktop & Landscape), Mobile Bottom Thumb Dock, Views Panel & Shittos Granular Switcher (v1.27.0)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const hudSrc = read('src/ui/hud.ts');
+  const svSrc = read('src/ui/sourcesView.ts');
+  const cssSrc = read('src/styles/main.css');
+
+  // 1. Exact 6-item rail order & dedicated panels
+  const railOrder = [...hudSrc.matchAll(/\{\s*id:\s*'([^']+)'[^}]*icon:/g)].map((m) => m[1]);
+  assert.deepEqual(
+    railOrder,
+    ['explore', 'shittos', 'avodah', 'views', 'sources', 'settings'],
+    `Expected exact 6 rail items, got: ${JSON.stringify(railOrder)}`,
+  );
+  assert.ok(
+    hudSrc.includes('class="hud-rail hud-panel" data-ref="rail"')
+      && hudSrc.includes('data-panel="views"')
+      && hudSrc.includes('data-panel="settings"')
+      && hudSrc.includes("this.shittosViewMode = 'granular';")
+      && hudSrc.includes("if (this.element.classList.contains('has-era-menu')) this.setEraMenu(false);")
+      && hudSrc.includes("this.element.classList.remove('has-more');"),
+    'hud.ts missing unified rail, Views/Settings panels, openShittah granular switch, or setDrawer self-close guard',
+  );
+  // Ensure Escape closes only one topmost layer without falling through to setMore(false)
+  assert.ok(
+    hudSrc.includes("} else if (this.element.classList.contains('has-more')) {\n        this.setMore(false);"),
+    'hud.ts Escape handler must guard setMore(false) inside else-if chain',
+  );
+  // Ensure Shittos Presets | Granular switch lives in sourcesView.ts
+  assert.ok(
+    svSrc.includes('data-shittos-mode="presets"')
+      && svSrc.includes('data-shittos-mode="granular"')
+      && svSrc.includes('data-shittos-pane="presets"')
+      && svSrc.includes('data-shittos-pane="granular"')
+      && svSrc.includes('export const viewsStructureSection')
+      && svSrc.includes('export const viewsLensesSection'),
+    'sourcesView.ts missing Shittos Presets/Granular switch or Views panel exports',
+  );
+
+  // 2. CSS invariants: cinema restore, undefined vars fixed, portrait bottom dock (44px), landscape rail (36px) & timeBox order
+  assert.ok(
+    cssSrc.includes(".hud:is([data-mode='hidden'], [data-mode='cinema']) > .hud-restore")
+      && !cssSrc.includes('var(--hud-text)')
+      && !cssSrc.includes('var(--hud-ink)')
+      && cssSrc.includes('grid-template-columns: repeat(6, minmax(0, 1fr));')
+      && cssSrc.includes('.hud.is-walking .hud-rail,')
+      && cssSrc.includes('.hud .hud-drawer .hud-explore-subtabs button')
+      && cssSrc.includes('--hud-rail-w: 62px;')
+      && /\.hud \.hud-drawer \[data-panel='settings'\] \.hud-time\s*\{[\s\S]{0,100}order:\s*0;/.test(cssSrc)
+      && /@media \(max-height: 500px\)[\s\S]*?\.hud\[data-ui='immersive'\]\[data-mode='full'\] \.hud-top/.test(cssSrc),
+    'main.css missing cinema restore, undefined token cleanup, portrait 6-col dock, Walk hide, landscape rail/top-bar, or timeBox order reset rules',
+  );
+
+  // 3. 6-language localization parity (en, he, yi, fr, ru, es), pure Hebrew/Yiddish (0 Latin), zero unhyphenated Divine names
+  const keys = [
+    'railExplore', 'railShittos', 'railAvodah', 'railViews', 'railSources', 'railSettings',
+    'railNavLabel', 'shittosPresetsTab', 'shittosGranularTab',
+    'viewsTitle', 'viewsNote', 'viewsGroupStructure', 'viewsGroupOverlays',
+    'settingsTitle', 'settingsNote', 'soundQuickHint',
+  ];
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  for (const k of keys) {
+    assert.ok(UI_STRINGS.en[k], `i18n EN missing ${k}`);
+    assert.ok(UI_STRINGS.he[k], `i18n HE missing ${k}`);
+    assertPureHebrewValue(UI_STRINGS.he[k], `i18n.he.${k}`);
+    assert.ok(LOCALE_YI.messages[k], `yi missing ${k}`);
+    assert.ok(!/[A-Za-z]/.test(LOCALE_YI.messages[k]), `yi.${k} contains Latin letters: ${LOCALE_YI.messages[k]}`);
+    for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+      assert.ok(loc.messages[k], `${locName} missing ${k}`);
+      assert.ok(
+        !/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(loc.messages[k]),
+        `${locName}.${k} contains unhyphenated Divine name`,
+      );
+    }
+  }
+
+  // 4. Changelog 1.27.0 & SW cache >= mikdash-v58
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.27.0');
+  assert.ok(cl, 'changelog.ts missing 1.27.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.27.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.27.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.27.0].title.he');
+  for (let i = 0; i < cl.en.length; i++) {
+    for (const [label, text] of [['EN', cl.en[i]], ['HE', cl.he[i]]]) {
+      assert.ok(
+        !/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.27.0 ${label}[${i}]: ${text}`,
+      );
+    }
+  }
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 58, `public/sw.js must be >= mikdash-v58 (got ${swVer})`);
+  console.log('  PASS  Pass #124: Unified Side Rail, bottom thumb dock, Views panel, Shittos switcher, 6 locales (incl. yi), cinema restore & v1.27.0 verified');
 }
 
 main().catch((err) => {
