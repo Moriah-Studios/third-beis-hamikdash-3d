@@ -15608,7 +15608,33 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.28.0].title.he');
   assert.doesNotMatch(cl.en.join(' '), /\bPass\s*#?\d+|\.ts\b|\.mjs\b/i, 'changelog 1.28.0 must stay plain-language');
 
-  console.log('  PASS  Pass #122: chronology, Hasmonean eras, handedness, Kohanim trumpets, halachic locations, safe helpers, SKILL.md gate & changelog 1.28.0');
+  // 7. Relative focal-point camera remapping across eras (v1.28.2)
+  const { remapCameraAcrossEras } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const startCam = [28, 22.8, 24];
+  const startTgt = [0, 8.8, 0];
+  const toSheni = remapCameraAcrossEras('bayis_shlishi', 'bayis_sheni', startCam, startTgt, 48);
+  assert.equal(toSheni.focal, 'altar');
+  assert.equal(toSheni.fov, 48);
+  assert.deepEqual(toSheni.target.map((n) => +n.toFixed(2)), [-13, 20.8, 0]);
+  assert.deepEqual(toSheni.pos.map((n) => +n.toFixed(2)), [15, 34.8, 24]);
+  const toRishon = remapCameraAcrossEras('bayis_sheni', 'bayis_rishon', toSheni.pos, toSheni.target, toSheni.fov);
+  assert.equal(toRishon.focal, 'altar');
+  assert.deepEqual(toRishon.target.map((n) => +n.toFixed(2)), [-13, 5, 0]);
+  const toMishkan = remapCameraAcrossEras('bayis_rishon', 'mishkan', toRishon.pos, toRishon.target, toRishon.fov);
+  assert.equal(toMishkan.focal, 'altar');
+  assert.deepEqual(toMishkan.target.map((n) => +n.toFixed(2)), [-59, 1.5, 0]);
+  const backToShlishi = remapCameraAcrossEras('mishkan', 'bayis_shlishi', toMishkan.pos, toMishkan.target, toMishkan.fov);
+  assert.equal(backToShlishi.focal, 'altar');
+  assert.deepEqual(backToShlishi.pos.map((n) => +n.toFixed(2)), startCam);
+  assert.deepEqual(backToShlishi.target.map((n) => +n.toFixed(2)), startTgt);
+  const tightToSheni = remapCameraAcrossEras('mishkan', 'bayis_sheni', [-51, 5.5, 6], [-59, 1.5, 0], 50);
+  assert.equal(tightToSheni.focal, 'altar');
+  assert.ok(Math.hypot(tightToSheni.pos[0] + 13, tightToSheni.pos[2]) >= 20, 'Close Mishkan->Sheni altar jump must clear 32x32 stone');
+  const heichalToMishkan = remapCameraAcrossEras('bayis_shlishi', 'mishkan', [-76, 15, 5], [-98, 13, 0], 54);
+  assert.equal(heichalToMishkan.focal, 'heichal');
+  assert.ok(heichalToMishkan.pos[0] >= -118 && heichalToMishkan.pos[0] <= -100 && Math.abs(heichalToMishkan.pos[2]) <= 4, 'Heichal->Mishkan must stay inside Kodesh');
+
+  console.log('  PASS  Pass #122: chronology, Hasmonean eras, handedness, Kohanim trumpets, halachic locations, safe helpers, SKILL.md gate, remapCameraAcrossEras & changelog 1.28.0');
 }
 
 main().catch((err) => {

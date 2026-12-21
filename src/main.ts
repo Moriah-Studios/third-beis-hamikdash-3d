@@ -79,7 +79,7 @@ import type { Vec3 } from './data/dimensions';
 import {
   AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
 } from './data/units';
-import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone, walkSpotForEraZone } from './data/eras';
+import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone, remapCameraAcrossEras, walkSpotForEraZone } from './data/eras';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
@@ -2374,9 +2374,9 @@ async function boot(): Promise<Temple> {
     }
     const wasWalking = film.walking;
     const prevView = film.view;
-    const unit = AMAH * temples.scale.x;
-    const prevCamAmos: Vec3 = [(prevView.position.x - temples.position.x) / unit, prevView.position.y / unit, prevView.position.z / unit];
-    const prevTargetAmos: Vec3 = [(prevView.target.x - temples.position.x) / unit, prevView.target.y / unit, prevView.target.z / unit];
+    const prevFov = film.heldFov ?? engine.camera.fov;
+    const prevCamAmos: Vec3 = templeAmos(prevView.position);
+    const prevTargetAmos: Vec3 = templeAmos(prevView.target);
     if (changed) {
       era = next;
       subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
@@ -2439,9 +2439,11 @@ async function boot(): Promise<Temple> {
       startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
     } else if (fly && !wasWalking) {
       playSequence(false);
-      // Preserve the current sanctuary room/zone (Heichal, Devir, Ulam, Kiyor, Azarah, Outer Court) when changing eras!
-      const zone = changed && started ? classifyEraZone(prevEra, prevCamAmos, prevTargetAmos) : 'overview';
-      const { pos, target, fov } = cameraForEraZone(next, zone);
+      // Preserve the user's exact relative camera distance, angle, zoom & focal landmark across eras
+      // (e.g., switching eras while inspecting the Mizbeiach keeps the same framing on the next era's Mizbeiach).
+      const { pos, target, fov } = changed && started
+        ? remapCameraAcrossEras(prevEra, next, prevCamAmos, prevTargetAmos, prevFov)
+        : TEMPLE_ERA_MAP[next].overviewCameraAmos;
       if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     }
     if (changed && started) syncViewerMinimap();

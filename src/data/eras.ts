@@ -1363,36 +1363,59 @@ interface EraZoneGeometry {
   readonly houseHalfW: number
   readonly floor: number
   readonly ceil: number
+  readonly courtyardFloor: number
   readonly kiyor: readonly [number, number, number]
   readonly altar: readonly [number, number, number]
+  readonly altarHalfFoot: number
+  readonly altarMidH: number
+  readonly altarTopY: number
+  readonly outerCourtAnchor: readonly [number, number, number]
   readonly azarahX1: number
   readonly azarahHalfW: number
 }
 
 const ERA_ZONE_GEOM: Record<TempleEraId, EraZoneGeometry> = {
   mishkan: {
-    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 6.5, floor: 0, ceil: 12,
-    kiyor: ERA_LAYOUT.mishkan.kiyor, altar: ERA_LAYOUT.mishkan.altar, azarahX1: -39, azarahHalfW: 26,
+    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 5, floor: 0, ceil: 10,
+    courtyardFloor: 0,
+    kiyor: ERA_LAYOUT.mishkan.kiyor, altar: ERA_LAYOUT.mishkan.altar,
+    altarHalfFoot: 2.5, altarMidH: 1.5, altarTopY: 3,
+    outerCourtAnchor: [-39, 1.5, 0], azarahX1: -39, azarahHalfW: 26,
   },
   shiloh: {
-    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 6.5, floor: 0, ceil: 12,
-    kiyor: ERA_LAYOUT.shiloh.kiyor, altar: ERA_LAYOUT.shiloh.altar, azarahX1: -39, azarahHalfW: 26,
+    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 5, floor: 0, ceil: 10,
+    courtyardFloor: 0,
+    kiyor: ERA_LAYOUT.shiloh.kiyor, altar: ERA_LAYOUT.shiloh.altar,
+    altarHalfFoot: 2.5, altarMidH: 1.5, altarTopY: 3,
+    outerCourtAnchor: [-39, 1.5, 0], azarahX1: -39, azarahHalfW: 26,
   },
   bayis_rishon: {
-    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -56, houseHalfW: 13, floor: 0, ceil: 32,
-    kiyor: ERA_LAYOUT.bayis_rishon.sea, altar: ERA_LAYOUT.bayis_rishon.altar, azarahX1: 25, azarahHalfW: 68,
+    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -56, houseHalfW: 10, floor: 0, ceil: 30,
+    courtyardFloor: 0,
+    kiyor: ERA_LAYOUT.bayis_rishon.sea, altar: ERA_LAYOUT.bayis_rishon.altar,
+    altarHalfFoot: 14, altarMidH: 5, altarTopY: 10,
+    outerCourtAnchor: [55, 2, 0], azarahX1: 25, azarahHalfW: 68,
   },
   bayis_sheni_ezra: {
-    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -51, houseHalfW: 13, floor: 22, ceil: 64,
-    kiyor: ERA_LAYOUT.bayis_sheni_ezra.kiyor, altar: ERA_LAYOUT.bayis_sheni_ezra.altar, azarahX1: 25, azarahHalfW: 68,
+    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -51, houseHalfW: 10, floor: 22, ceil: 62,
+    courtyardFloor: 16,
+    kiyor: ERA_LAYOUT.bayis_sheni_ezra.kiyor, altar: ERA_LAYOUT.bayis_sheni_ezra.altar,
+    altarHalfFoot: 16, altarMidH: 4.8, altarTopY: 25.7,
+    outerCourtAnchor: [95, 8, 0], azarahX1: 25, azarahHalfW: 68,
   },
   bayis_sheni: {
-    devirX0: -140, parochesX: -113, heichalEast: -68, houseEast: -51, houseHalfW: 13, floor: 22, ceil: 64,
-    kiyor: ERA_LAYOUT.bayis_sheni.kiyor, altar: ERA_LAYOUT.bayis_sheni.altar, azarahX1: 25, azarahHalfW: 68,
+    devirX0: -140, parochesX: -113, heichalEast: -68, houseEast: -51, houseHalfW: 10, floor: 22, ceil: 62,
+    courtyardFloor: 16,
+    kiyor: ERA_LAYOUT.bayis_sheni.kiyor, altar: ERA_LAYOUT.bayis_sheni.altar,
+    altarHalfFoot: 16, altarMidH: 4.8, altarTopY: 25.7,
+    outerCourtAnchor: [95, 8, 0], azarahX1: 25, azarahHalfW: 68,
   },
   bayis_shlishi: {
-    devirX0: -142, parochesX: -114, heichalEast: -68, houseEast: -50, houseHalfW: 13, floor: 10, ceil: 51,
-    kiyor: KIYOR.position, altar: ERA_LAYOUT.bayis_shlishi.altar, azarahX1: 50, azarahHalfW: 52,
+    devirX0: -142, parochesX: -114, heichalEast: -68, houseEast: -50, houseHalfW: 10, floor: 10, ceil: 50,
+    courtyardFloor: 4,
+    kiyor: KIYOR.position, altar: ERA_LAYOUT.bayis_shlishi.altar,
+    altarHalfFoot: 16, altarMidH: 4.8, altarTopY: 13.7,
+    outerCourtAnchor: [115, 2, 0], azarahX1: 50, azarahHalfW: 52,
   },
 }
 
@@ -1462,13 +1485,13 @@ export function classifyEraZone(
   const viewDist = dist3(camAmos, targetAmos)
 
   const inDevir = (x: number, y: number, z: number): boolean =>
-    x >= g.devirX0 - 3 && x <= g.parochesX + 1.5 && Math.abs(z) <= g.houseHalfW && y >= g.floor - 2 && y <= g.ceil
+    x >= g.devirX0 - 3 && x <= g.parochesX + 1.5 && Math.abs(z) <= g.houseHalfW + 2 && y >= g.floor - 2 && y <= g.ceil + 2
   if ((inDevir(cx, cy, cz) || inDevir(tx, ty, tz)) && viewDist < 42 && cx <= g.parochesX + 18 && cy <= g.ceil + 4) {
     return 'devir'
   }
 
   const inHeichal = (x: number, y: number, z: number): boolean =>
-    x >= g.parochesX - 1 && x <= g.heichalEast + 2 && Math.abs(z) <= g.houseHalfW && y >= g.floor - 2 && y <= g.ceil
+    x >= g.parochesX - 1 && x <= g.heichalEast + 2 && Math.abs(z) <= g.houseHalfW + 2 && y >= g.floor - 2 && y <= g.ceil + 2
   if ((inHeichal(cx, cy, cz) || inHeichal(tx, ty, tz)) && viewDist < 65 && cx <= g.houseEast + 24 && Math.abs(cz) <= 24 && cy <= g.ceil + 6) {
     return 'heichal'
   }
@@ -1515,6 +1538,137 @@ export function cameraForEraZone(toEra: TempleEraId, zone: SanctuaryZone): EraCa
   const entry = ERA_ZONE_HIGHLIGHTS[toEra][zone]
   if (typeof entry !== 'string') return entry
   return spec.highlights.find((h) => h.id === entry)?.cameraAmos ?? spec.overviewCameraAmos
+}
+
+export type EraFocalLandmark = 'devir' | 'heichal' | 'ulam' | 'kiyor' | 'altar' | 'outer_court' | 'overview'
+
+const clampVal = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+
+function focalAnchorFor(era: TempleEraId, landmark: EraFocalLandmark): readonly [number, number, number] {
+  const g = ERA_ZONE_GEOM[era]
+  switch (landmark) {
+    case 'devir': return [-124, g.floor + 2, 0]
+    case 'heichal': return [(g.parochesX + g.heichalEast) / 2, g.floor + 2.5, 0]
+    case 'ulam': return [g.houseEast, g.floor + 3, 0]
+    case 'kiyor': return [g.kiyor[0], g.kiyor[1] + 2, g.kiyor[2]]
+    case 'altar': return [g.altar[0], g.altar[1] + g.altarMidH, g.altar[2]]
+    case 'outer_court': return g.outerCourtAnchor
+    case 'overview': return [(g.devirX0 + g.azarahX1) / 2, g.courtyardFloor + 4, 0]
+  }
+}
+
+/** Identify which semantic Temple landmark the camera is focused on in `era`, and whether the camera is inside a Sanctuary room. */
+export function detectFocalLandmark(
+  era: TempleEraId,
+  camAmos: readonly [number, number, number],
+  targetAmos: readonly [number, number, number],
+): { readonly landmark: EraFocalLandmark; readonly insideRoom: boolean } {
+  const g = ERA_ZONE_GEOM[era]
+  const [cx, cy, cz] = camAmos
+  const viewDist = dist3(camAmos, targetAmos)
+
+  const camInDevir = cx >= g.devirX0 - 1.5 && cx <= g.parochesX + 1 && Math.abs(cz) <= g.houseHalfW + 1 && cy >= g.floor - 1 && cy <= g.ceil + 1
+  if (camInDevir && viewDist < 42) return { landmark: 'devir', insideRoom: true }
+
+  const camInHeichal = cx >= g.parochesX - 1 && cx <= g.heichalEast + 1.5 && Math.abs(cz) <= g.houseHalfW + 1 && cy >= g.floor - 1 && cy <= g.ceil + 1
+  if (camInHeichal && viewDist < 65) return { landmark: 'heichal', insideRoom: true }
+
+  if (viewDist > 165) return { landmark: 'overview', insideRoom: false }
+
+  const candidates: readonly EraFocalLandmark[] = ['altar', 'kiyor', 'ulam', 'heichal', 'devir', 'outer_court']
+  let best: EraFocalLandmark = 'overview'
+  let bestDist = 110
+  for (const key of candidates) {
+    const d = dist3(targetAmos, focalAnchorFor(era, key))
+    if (d < bestDist) {
+      bestDist = d
+      best = key
+    }
+  }
+  return { landmark: best, insideRoom: false }
+}
+
+/**
+ * Remap the viewer's exact camera pose (distance, azimuth, elevation, target offset, and FOV)
+ * from `fromEra` to `toEra` relative to the focal landmark in view (e.g., jumping from one era's
+ * Mizbeiach, Kiyor, Heichal, Devir, or overview straight to the next era's matching landmark).
+ */
+export function remapCameraAcrossEras(
+  fromEra: TempleEraId,
+  toEra: TempleEraId,
+  camAmos: readonly [number, number, number],
+  targetAmos: readonly [number, number, number],
+  fov?: number,
+): EraCamera & { readonly focal: EraFocalLandmark } {
+  const { landmark, insideRoom } = detectFocalLandmark(fromEra, camAmos, targetAmos)
+  const oldAnchor = focalAnchorFor(fromEra, landmark)
+  const newAnchor = focalAnchorFor(toEra, landmark)
+  const nextG = ERA_ZONE_GEOM[toEra]
+
+  const camOffset: [number, number, number] = [
+    camAmos[0] - oldAnchor[0],
+    camAmos[1] - oldAnchor[1],
+    camAmos[2] - oldAnchor[2],
+  ]
+  const tgtOffset: [number, number, number] = [
+    targetAmos[0] - oldAnchor[0],
+    targetAmos[1] - oldAnchor[1],
+    targetAmos[2] - oldAnchor[2],
+  ]
+
+  let pos: [number, number, number] = [
+    newAnchor[0] + camOffset[0],
+    newAnchor[1] + camOffset[1],
+    newAnchor[2] + camOffset[2],
+  ]
+  let target: [number, number, number] = [
+    newAnchor[0] + tgtOffset[0],
+    newAnchor[1] + tgtOffset[1],
+    newAnchor[2] + tgtOffset[2],
+  ]
+
+  if (insideRoom && (landmark === 'devir' || landmark === 'heichal')) {
+    const xMin = (landmark === 'devir' ? nextG.devirX0 : nextG.parochesX) + 1.2
+    const xMax = (landmark === 'devir' ? nextG.parochesX : nextG.heichalEast) - 1.2
+    const zMax = Math.max(1.5, nextG.houseHalfW - 1.2)
+    const yMin = nextG.floor + 1.2
+    const yMax = Math.max(yMin + 1, nextG.ceil - 1.2)
+    pos = [clampVal(pos[0], xMin, xMax), clampVal(pos[1], yMin, yMax), clampVal(pos[2], -zMax, zMax)]
+    target = [clampVal(target[0], xMin, xMax), clampVal(target[1], yMin, yMax), clampVal(target[2], -zMax, zMax)]
+    // Prevent collapsed camera/target if both hit the same room wall.
+    if (dist3(pos, target) < 1.5) {
+      pos = [Math.min(xMax, target[0] + 4), clampVal(target[1] + 0.5, yMin, yMax), target[2]]
+    }
+  } else {
+    // Keep exterior cameras above the new era's ground / courtyard level.
+    const inCourt = pos[0] >= nextG.devirX0 - 10 && pos[0] <= nextG.azarahX1 + 8 && Math.abs(pos[2]) <= nextG.azarahHalfW + 8
+    const minGroundY = (inCourt ? nextG.courtyardFloor : 0) + 1.2
+    if (pos[1] < minGroundY) pos[1] = minGroundY
+
+    // If jumping from a smaller altar close-up (e.g. Mishkan 5×5) to a larger altar (e.g. 32×32),
+    // push outward along the exact same viewing ray so the camera never lands inside solid stone.
+    const [ax, , az] = nextG.altar
+    const clearFoot = nextG.altarHalfFoot + 2.5
+    if (Math.abs(pos[0] - ax) < clearFoot && Math.abs(pos[2] - az) < clearFoot && pos[1] < nextG.altarTopY + 2.2) {
+      const rx = pos[0] - target[0]
+      const ry = pos[1] - target[1]
+      const rz = pos[2] - target[2]
+      const horiz = Math.hypot(rx, rz)
+      const neededHoriz = nextG.altarHalfFoot + 4.5
+      if (horiz > 0.1) {
+        const scale = Math.max(1, neededHoriz / horiz)
+        pos = [
+          target[0] + rx * scale,
+          Math.max(minGroundY, target[1] + ry * scale),
+          target[2] + rz * scale,
+        ]
+      } else {
+        pos[1] = Math.max(pos[1], nextG.altarTopY + 5)
+      }
+    }
+  }
+
+  return fov !== undefined ? { pos, target, fov, focal: landmark } : { pos, target, focal: landmark }
 }
 
 /** Return a walkable eye-level spot `[x, z]` and look direction for preserving walking location across eras. */

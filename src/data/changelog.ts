@@ -21,6 +21,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.28.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Consistent Camera Framing & Zoom When Switching Eras',
+      he: 'שמירת זווית המבט והזום במעבר בין תקופות המקדש',
+    },
+    en: [
+      'Switching between the Mishkan, Shiloh, First Temple, Second Temple, and Third Temple now preserves your exact viewing angle, distance, and zoom relative to the landmark in view — so you can compare the Mizbeiach, Kiyor, Ulam, Heichal, or Devir side by side across eras without the camera resetting.',
+    ],
+    he: [
+      'המעבר בין המשכן, שילה, בית ראשון, בית שני ובית שלישי שומר כעת על זווית המבט, המרחק והזום המדויקים ביחס למוקד הצפייה — כך שניתן להשוות ישירות בין המזבח, הכיור, האולם, ההיכל או הדביר מתקופה לתקופה בלי שהמצלמה תאפס את המיקום.',
+    ],
+  },
+  {
     version: '1.28.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
