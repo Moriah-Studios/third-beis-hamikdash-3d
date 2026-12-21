@@ -175,8 +175,77 @@ function countLatinInHebrewData() {
   return { total, byFile };
 }
 
+/**
+ * Count raw `.subarray(` views passed into `new THREE.BufferAttribute(...)`,
+ * excluding exact-sized copies such as `Uint16Array.from(buf.subarray(...))`.
+ */
+function countRawSubarrayInBufferAttr(files) {
+  let total = 0;
+  const byFile = [];
+  const ctorRe = /new THREE\.BufferAttribute\(/g;
+  const safeCopyWrapRe = /(?:Int|Uint|Float)\d+(?:Clamped)?Array\.from\(\s*[\w$.]+$/;
+  for (const file of files) {
+    const text = stripComments(readFileSync(file, 'utf8'));
+    let count = 0;
+    let m;
+    while ((m = ctorRe.exec(text)) !== null) {
+      const start = m.index + m[0].length;
+      let i = start;
+      let depth = 1;
+      while (i < text.length && depth > 0) {
+        if (text[i] === '(') depth++;
+        else if (text[i] === ')') depth--;
+        i++;
+      }
+      const args = text.slice(start, i - 1);
+      const subRe = /\.subarray\(/g;
+      let sm;
+      while ((sm = subRe.exec(args)) !== null) {
+        const prefix = args.slice(0, sm.index);
+        if (!safeCopyWrapRe.test(prefix)) count++;
+      }
+    }
+    if (count > 0) {
+      total += count;
+      byFile.push({ file: relative(ROOT, file), count });
+    }
+  }
+  return { total, byFile };
+}
+
+/** Count `@keyframes` blocks in CSS files whose body animates `box-shadow`. */
+function countBoxShadowKeyframes(cssFiles) {
+  let total = 0;
+  const byFile = [];
+  const kfRe = /@keyframes\s+[\w-]+\s*\{/g;
+  for (const file of cssFiles) {
+    const text = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    let count = 0;
+    let m;
+    while ((m = kfRe.exec(text)) !== null) {
+      const start = m.index + m[0].length;
+      let i = start;
+      let depth = 1;
+      while (i < text.length && depth > 0) {
+        if (text[i] === '{') depth++;
+        else if (text[i] === '}') depth--;
+        i++;
+      }
+      const body = text.slice(start, i - 1);
+      if (/\bbox-shadow\s*:/i.test(body)) count++;
+    }
+    if (count > 0) {
+      total += count;
+      byFile.push({ file: relative(ROOT, file), count });
+    }
+  }
+  return { total, byFile };
+}
+
 function measureAll() {
   const srcFiles = walkFiles(join(ROOT, 'src'), ['.ts', '.tsx', '.js', '.mjs']);
+  const builderFiles = walkFiles(join(ROOT, 'src/builders'), ['.ts', '.tsx', '.js', '.mjs']);
+  const styleFiles = walkFiles(join(ROOT, 'src/styles'), ['.css']);
   const docFiles = walkFiles(join(ROOT, 'docs'), ['.md', '.txt']);
   const tslShadersFile = [join(ROOT, 'src/materials/tslShaders.ts')];
 
@@ -215,6 +284,21 @@ function measureAll() {
       name: 'tsIgnoreDirectives',
       description: '@ts-ignore / @ts-nocheck directives in src/',
       ...countPattern(srcFiles, /@ts-ignore|@ts-nocheck/g),
+    },
+    {
+      name: 'toNonIndexedInBuilders',
+      description: '.toNonIndexed( calls in src/builders/',
+      ...countPattern(builderFiles, /\.toNonIndexed\(/g),
+    },
+    {
+      name: 'rawSubarrayInBufferAttr',
+      description: 'raw .subarray( views passed directly into new THREE.BufferAttribute( in src/ (excluding TypedArray.from copies)',
+      ...countRawSubarrayInBufferAttr(srcFiles),
+    },
+    {
+      name: 'infiniteBoxShadowKeyframes',
+      description: '@keyframes blocks in src/styles/ that animate box-shadow',
+      ...countBoxShadowKeyframes(styleFiles),
     },
   ];
 }

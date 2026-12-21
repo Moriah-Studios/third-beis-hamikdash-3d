@@ -114,7 +114,7 @@ import type { Lang } from './data/i18n';
 import type { FeaturedStoryPromo, LiveMikdashMoment, LiveTimeZone } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
-import type { LivingCast } from './builders/livingAvodah';
+import type { LivingCast, LivingView } from './builders/livingAvodah';
 import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, SEQUENCE_IDS } from './data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
 import type { SequenceStage } from './data/sequences';
@@ -2007,6 +2007,13 @@ async function boot(): Promise<Temple> {
     async () => {
       const outdoors = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
       outdoors.setQuality(engine.quality);
+      // Live WebGL2 frames place the far crowd in the vertex shader from one small float texture (two vertex samplers).
+      // Exact capture keeps the CPU path with its fixed numbers, and so does WebGPU, where the material is a TSL node.
+      outdoors.setGpuCrowd(
+        !deterministic
+        && engine.activeBackend === 'webgl2'
+        && engine.renderer.capabilities.maxVertexTextures >= 4,
+      );
       engine.onAtmosphere(() => syncLifeNight());
       return outdoors;
     },
@@ -3665,14 +3672,19 @@ async function boot(): Promise<Temple> {
   // Lazy-Loaded 3D Keilim Studio (Exploded View, Cutaway Slicing & X-Ray)
   // ------------------------------------------------------------------------
   let keilimStage: KeilimInspectorStage | undefined;
-  /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
-  let keilimStageMadeFor = '';
-  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.aronZerCrown}|${shittah.menorahBase}|${shittah.menorahEmergency}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.evenHaMaalosPlacement}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${shittah.shulchanDimensions}|${shittah.yamShelShlomoShape}|${shittah.tzitzCords}|${shittah.ephodSilhouette}|${shittah.altarHornsHollow}|${shittah.kiyorMuchni}|${shittah.kiyorPedestalShape}|${shittah.altarWhitewashCadence}|${shittah.machtahGoldHue}|${shittah.sacredLiquidMeasures}|${shittah.magrefahForm}|${shittah.yomKippurGoralosMaterial}|${shittah.kinnorStringsEra}|${shittah.choshenPouchCutaway}|${shittah.bigdeiLavanGrade}|${shittah.kodsheiKodashimAltarTop}|${engine.quality}`;
+  /** The quality at which the stage and its vessel were built. A stage of another quality is freed and built again. */
+  let keilimStageQuality: QualityPreset | undefined;
+  /**
+   * A Shittah that shapes the parked vessel changed while the Studio was closed (`reloadKeilimStudioForShittah`).
+   * The vessel is then built again when the Studio next opens. The shell of the Studio stays.
+   */
+  let keilimParkedStale = false;
   const dropKeilimStage = (): void => {
     if (!keilimStage) return;
     engine.scene.remove(keilimStage.group);
     keilimStage.dispose();
     keilimStage = undefined;
+    keilimParkedStale = false;
   };
   let keilimUi: KeilimInspectorUi | undefined;
   let keilimControls: OrbitControls | undefined;
@@ -3770,14 +3782,15 @@ async function boot(): Promise<Temple> {
     engine.camera.clearViewOffset();
     keilimUi?.close();
     if (keilimStage) {
-      // Dispose the active vessel mesh; keep the lightweight studio shell warm on desktop
-      // and dispose it fully on iOS/low-memory devices or when pausing the GPU in a hidden tab.
-      keilimStage.reset();
       personHaloMesh.visible = false;
       if (isIOS || lowMemory()) {
+        // iOS and low-memory devices: free the stage with every buffer, texture and program of its vessel.
         dropKeilimStage();
       } else {
-        keilimStage.group.visible = false;
+        // Desktop: keep the vessel that was open, hidden and at rest, so that the same vessel opens again with no
+        // new buffer and no shader compile. It is freed when another vessel is loaded, when a Shittah that shapes
+        // it changes, when the quality changes, and when the tab has been hidden for ten seconds.
+        keilimStage.park();
       }
     }
     if (keilimControlsListeners) {
@@ -3826,12 +3839,17 @@ async function boot(): Promise<Temple> {
   const studioAspect = (): number => engine.camera.aspect || (cachedViewW / Math.max(1, cachedViewH));
 
   reloadKeilimStudioForShittah = (changedKlis) => {
-    if (!keilimUi?.active || !keilimStage) return;
+    if (!keilimStage) return;
     const currentKli = keilimStage.currentId;
+    if (!keilimUi?.active) {
+      // The Studio is closed. A parked vessel that this Shittah shapes is built again when the Studio next opens.
+      if (currentKli && changedKlis.includes(currentKli)) keilimParkedStale = true;
+      return;
+    }
     if (currentKli && changedKlis.includes(currentKli)) {
       const prevExplode = keilimUi.explode;
       const st = keilimStage.load(currentKli, studioAspect());
-      keilimStageMadeFor = keilimStageKey();
+      keilimParkedStale = false;
       keilimUi.open(st, prevExplode);
       if (prevExplode > 0) {
         keilimStage.setExplode(prevExplode);
@@ -3958,10 +3976,11 @@ async function boot(): Promise<Temple> {
         engine.camera.fov = 42;
         engine.camera.updateProjectionMatrix();
       }
-      if (keilimStage && keilimStageMadeFor !== keilimStageKey()) dropKeilimStage();
+      // A parked stage of another quality holds materials of that tier: free it whole and build it again.
+      if (keilimStage && keilimStageQuality !== engine.quality) dropKeilimStage();
       if (!keilimStage) {
         keilimStage = createKeilimInspector(materials, engine.renderer);
-        keilimStageMadeFor = keilimStageKey();
+        keilimStageQuality = engine.quality;
       }
       keilimStage.group.visible = true;
       contextPins?.setSuppressed(true);
@@ -3996,11 +4015,12 @@ async function boot(): Promise<Temple> {
       const loadVessel = (kliId: InspectableKliId, immediateCam: boolean, explodePreset = 0, reuse = false) => {
         if (!keilimStage) return null;
         const aspect = studioAspect();
-        // A parked stage that still holds this vessel opens as it is. Another vessel replaces and frees the old one.
-        const reused = reuse && keilimStage.currentId === kliId ? keilimStage.reset(aspect) : null;
+        // A parked stage that still holds this vessel, built under the Shittos in force now, opens as it is: `reset`
+        // only puts camera, explode, cutaway and x-ray back to rest. Another vessel replaces and frees the old one.
+        const reused = reuse && !keilimParkedStale && keilimStage.holds(kliId) ? keilimStage.reset(aspect) : null;
         const st = reused ?? keilimStage.load(kliId, aspect);
-        // Whatever vessel the stage holds now was built under the Shittos and quality in force now.
-        if (!reused) keilimStageMadeFor = keilimStageKey();
+        // Whatever vessel the stage holds now was built under the Shittos in force now.
+        keilimParkedStale = false;
         const resolvedId = st.kli.id;
         recordKeliInspected(resolvedId);
         if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(resolvedId));
@@ -4406,6 +4426,8 @@ async function boot(): Promise<Temple> {
     engine.setQuality(quality);
     document.documentElement.dataset.quality = engine.quality;
     persistQuality(quality);
+    // A vessel that was parked at a higher quality has no place on a tier that counts as low on memory.
+    if (keilimStage && !keilimUi?.active && lowMemory()) dropKeilimStage();
     if (quality !== 'ultra_low') {
       if (!kohanimLoaded && !showPeople) {
         // Leaving ultra_low automatically brings people & photo textures back online.
@@ -4877,6 +4899,32 @@ async function boot(): Promise<Temple> {
     if (guidedTour?.active) guidedTour.setViewer?.(engine.camera.position, yaw, era, temples.scale.x);
     if (sequence) hud.syncStageLabels();
   };
+  // What the next frame shows, for the living cast of free roam. A man whom the camera does not see, and whose shadow
+  // it does not see either, is then posed only four times a second. All of these are reused: no frame makes garbage.
+  const avodahViewMatrix = new THREE.Matrix4();
+  const avodahCameraWorld = new THREE.Matrix4();
+  const avodahFrustum = new THREE.Frustum();
+  const avodahSun = new THREE.Vector3();
+  const avodahViewLit: LivingView = { frustum: avodahFrustum, sun: avodahSun };
+  const avodahViewUnlit: LivingView = { frustum: avodahFrustum, shadows: false };
+  const avodahView = (): LivingView | undefined => {
+    // Exact capture poses every man in every frame. So does a headset: it draws two eyes, and this is the frustum of neither.
+    if (deterministic || vr?.isPresenting) return undefined;
+    // The film has placed the camera for the next frame, but its world matrix is renewed only when that frame is drawn.
+    // Work the frustum out from the placement itself, and leave the matrices of the camera as the renderer expects them.
+    const camera = engine.camera;
+    avodahCameraWorld.compose(camera.position, camera.quaternion, camera.scale);
+    if (camera.parent) avodahCameraWorld.premultiply(camera.parent.matrixWorld);
+    avodahFrustum.setFromProjectionMatrix(
+      avodahViewMatrix.copy(avodahCameraWorld).invert().premultiply(camera.projectionMatrix),
+      camera.coordinateSystem,
+      camera.reversedDepth,
+    );
+    // No shadow map: only the frustum counts. With one, the path of each shadow counts too, so no shadow in view stands still.
+    if (!engine.renderer.shadowMap.enabled || !engine.sun.castShadow) return avodahViewUnlit;
+    avodahSun.copy(engine.atmosphere.sunDirection).normalize();
+    return avodahViewLit;
+  };
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = (dt = 0) => {
     syncAvodahClock();
@@ -4884,7 +4932,7 @@ async function boot(): Promise<Temple> {
     if (film.mode === 'cinematic') exitSequence();
     engine.update(deterministic ? 0 : dt, film.elapsed);
     animateFestival(film.elapsed);
-    ambientAvodah?.cast.update(film.elapsed);
+    if (ambientAvodah) ambientAvodah.cast.update(film.elapsed, avodahView());
     syncPlaythroughFrame(dt);
     syncStoryFrame();
     if (kedushahOn) updateKedushah();

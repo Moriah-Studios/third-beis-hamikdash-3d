@@ -273,6 +273,14 @@ export interface KeilimInspectorStage {
    * rebuilding it, so a parked Studio can open again with no new buffers or programs. Returns null while no vessel is loaded.
    */
   reset(aspect?: number): KliInspectionState | null;
+  /** True while the vessel with this id, or the one that an alias of it stands for, is built and loaded (shown or parked). */
+  holds(id: InspectableKliId): boolean;
+  /**
+   * Hide the stage and keep the loaded vessel with its buffers, textures and programs, for the next time that the
+   * Studio opens. The vessel is put back to rest first (see `reset`), and a second vessel shown for comparison is freed.
+   * `reset()` shows the same vessel again with nothing new to build. `load()` of any vessel frees this one.
+   */
+  park(): void;
   getCameraPreset(aspect?: number, explodeFactor?: number): KliCameraPreset;
   pickPart(ndcX: number, ndcY: number, camera: THREE.Camera): string | null;
   setExplode(t: number): void;
@@ -5237,6 +5245,16 @@ export function createKeilimInspector(
     };
   }
 
+  function holds(id: InspectableKliId): boolean {
+    return currentId !== null && parts.length > 0 && resolveInspectableKliId(id) === currentId;
+  }
+
+  function park(): void {
+    // Rest state, no cutaway plane left on the renderer, no second vessel. Nothing of the vessel itself is freed.
+    reset();
+    group.visible = false;
+  }
+
   function setExplode(t: number): void {
     targetExplode = clamp01(t);
   }
@@ -5399,6 +5417,8 @@ export function createKeilimInspector(
     load,
     setCompare,
     reset,
+    holds,
+    park,
     getCameraPreset,
     pickPart,
     setExplode,

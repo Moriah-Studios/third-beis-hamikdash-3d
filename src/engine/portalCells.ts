@@ -38,7 +38,9 @@ import {
   type Bounds,
 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
-import { HERODIAN_AMOS } from '../data/herodianMount';
+import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
+import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import { templeAmosToWorldMeters } from '../data/units';
 
 export const CELL_EXTERIOR_MOUNT = 0;
@@ -106,12 +108,35 @@ const MATMONIYOS_AMOS: Bounds = {
   z: [-6.8, 13.5],
 };
 
-/** Beis HaMoked northern tunnel & mikveh descent bounds in amos. */
-const MOKED_AMOS: Bounds = {
-  x: [-108, -72],
-  y: [-10, 16.5],
-  z: [-106, -62],
-};
+// Keep the vault, Moked hall, winding stairs, mikveh and Tadi legs
+// separate. Their enclosing AABB also contains courtyards and the Heichal.
+const [tadiX, tadiZ] = HERODIAN_AMOS.tadi;
+const MOKED_AMOS: Bounds[] = [
+  { x: [-89.8, -70.2], y: [16.05, 49], z: [-77.2, -59.2] },
+  { x: [-88.8, -86.2], y: [12.45, 15.2], z: [-79, -71.75] },
+  { x: [-86.2, -73], y: [2.85, 14.8], z: [-79, -76.4] },
+  { x: [-73, -70.4], y: [2.85, 8.8], z: [-79, -73.6] },
+  { x: [-91, -73], y: [-8.55, 8.8], z: [-76.2, -73.6] },
+  { x: [-91, -87.4], y: [-8.55, -2.2], z: [-249.6, -76.2] },
+  { x: [-98, -87.4], y: [-8.55, -2.2], z: [-99.6, -96] },
+  { x: [-108, -96], y: [-8.55, -2.2], z: [-106, -92] },
+  { x: [-106, -103], y: [-8.55, -2.6], z: [-109.6, -106] },
+  { x: [-87.4, tadiX + 1.8], y: [-8.55, -2.2], z: [-249.6, -246] },
+  { x: [tadiX - 1.8, tadiX + 1.8], y: [-8.55, -2.2], z: [tadiZ + 2, -249.6] },
+];
+
+interface Tunnel {
+  layout: ReturnType<typeof huldahLayout>;
+  inverse: THREE.Matrix4;
+  shell: THREE.Box3;
+  entry: PortalEdge;
+  exit: PortalEdge;
+}
+
+const OPEN_CELLS = cellBit(CELL_EXTERIOR_MOUNT) | cellBit(CELL_HAR_HABAYIS)
+  | cellBit(CELL_EZRAS_NASHIM) | cellBit(CELL_AZARAH);
+const HOUSE_CELLS = [CELL_DEVIR, CELL_HEICHAL, CELL_ULAM] as const;
+const HOUSE_MASK = cellBit(CELL_ULAM) | cellBit(CELL_HEICHAL) | cellBit(CELL_DEVIR);
 
 export interface PortalCellDef {
   readonly id: PortalCellId;
@@ -149,6 +174,11 @@ export interface PortalGraphConfig {
   readonly ezrasNashimIncluded?: boolean;
   /** Second Temple Shittah toggle: opposite-folded double Parochos (default true). */
   readonly doubleParoches?: boolean;
+  /** Surveyed, unscaled Herodian platform beneath Bayis Shlishi. */
+  readonly existingPlatform?: boolean;
+  /** Terrain-derived Double and Triple Gate thresholds in canonical metres. */
+  readonly doubleLandingY?: number;
+  readonly tripleLandingY?: number;
 }
 
 export interface ScreenRect {
@@ -238,26 +268,8 @@ function rectIntersection(a: ScreenRect, b: ScreenRect): ScreenRect | null {
   const minY = Math.max(a.minY, b.minY);
   const maxX = Math.min(a.maxX, b.maxX);
   const maxY = Math.min(a.maxY, b.maxY);
-  if (minX >= maxX - 1e-5 || minY >= maxY - 1e-5) return null;
+  if (minX > maxX || minY > maxY) return null;
   return { minX, minY, maxX, maxY };
-}
-
-function rectUnion(a: ScreenRect, b: ScreenRect): ScreenRect {
-  return {
-    minX: Math.min(a.minX, b.minX),
-    minY: Math.min(a.minY, b.minY),
-    maxX: Math.max(a.maxX, b.maxX),
-    maxY: Math.max(a.maxY, b.maxY),
-  };
-}
-
-function rectContains(outer: ScreenRect, inner: ScreenRect): boolean {
-  return (
-    inner.minX >= outer.minX - 1e-5 &&
-    inner.minY >= outer.minY - 1e-5 &&
-    inner.maxX <= outer.maxX + 1e-5 &&
-    inner.maxY <= outer.maxY + 1e-5
-  );
 }
 
 const FULL_NDC_RECT: ScreenRect = { minX: -1, minY: -1, maxX: 1, maxY: 1 };
@@ -275,7 +287,9 @@ const _clipPolyB: THREE.Vector4[] = Array.from({ length: 12 }, () => new THREE.V
 
 /**
  * Project a 3D quad to NDC `[minX, minY, maxX, maxY]` clipped cleanly against
- * the near plane (`w + z >= 0`, i.e., `z_ndc >= -1`) and frustum bounds.
+ * the eye plane and frustum bounds. Do not reject portals between eye and
+ * near plane: something beyond the opening can still be in the image.
+ * This works for WebGL, WebGPU and reversed depth alike.
  * Returns `null` if completely behind the camera or outside the frustum.
  */
 function projectQuadToNdcRect(
@@ -289,13 +303,13 @@ function projectQuadToNdcRect(
   }
   let count = 4;
 
-  // Clip against near plane: w + z >= 0 (standard WebGL clip space [-w, w])
+  // Clip in homogeneous coordinates before dividing by w.
   let outCount = 0;
   for (let i = 0; i < count; i++) {
     const curr = _clipPolyA[i]!;
     const prev = _clipPolyA[(i + count - 1) % count]!;
-    const currDist = curr.w + curr.z;
-    const prevDist = prev.w + prev.z;
+    const currDist = curr.w - 1e-6;
+    const prevDist = prev.w - 1e-6;
     const currIn = currDist >= 0;
     const prevIn = prevDist >= 0;
 
@@ -316,40 +330,13 @@ function projectQuadToNdcRect(
   count = outCount;
   if (count < 3) return null;
 
-  // Also clip against far plane: w - z >= 0
-  outCount = 0;
-  for (let i = 0; i < count; i++) {
-    const curr = _clipPolyB[i]!;
-    const prev = _clipPolyB[(i + count - 1) % count]!;
-    const currDist = curr.w - curr.z;
-    const prevDist = prev.w - prev.z;
-    const currIn = currDist >= 0;
-    const prevIn = prevDist >= 0;
-
-    if (currIn !== prevIn) {
-      const denom = prevDist - currDist;
-      const t = Math.abs(denom) > 1e-12 ? prevDist / denom : 0.5;
-      _clipPolyA[outCount++]!.set(
-        prev.x + (curr.x - prev.x) * t,
-        prev.y + (curr.y - prev.y) * t,
-        prev.z + (curr.z - prev.z) * t,
-        prev.w + (curr.w - prev.w) * t,
-      );
-    }
-    if (currIn) {
-      _clipPolyA[outCount++]!.copy(curr);
-    }
-  }
-  count = outCount;
-  if (count < 3) return null;
-
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
 
   for (let i = 0; i < count; i++) {
-    const v = _clipPolyA[i]!;
+    const v = _clipPolyB[i]!;
     const invW = Math.abs(v.w) > 1e-6 ? 1 / v.w : 1e6;
     const nx = v.x * invW;
     const ny = v.y * invW;
@@ -361,10 +348,10 @@ function projectQuadToNdcRect(
 
   return rectIntersection(
     {
-      minX: Math.max(-1, minX),
-      minY: Math.max(-1, minY),
-      maxX: Math.min(1, maxX),
-      maxY: Math.min(1, maxY),
+      minX: Math.max(-1, minX - 1e-4),
+      minY: Math.max(-1, minY - 1e-4),
+      maxX: Math.min(1, maxX + 1e-4),
+      maxY: Math.min(1, maxY + 1e-4),
     },
     FULL_NDC_RECT,
   );
@@ -386,14 +373,29 @@ export class PortalVisibilityGraph {
   private portals: PortalEdge[] = [];
   private adjacency: PortalEdge[][] = Array.from({ length: CELL_COUNT }, () => []);
 
-  private readonly bestRects: (ScreenRect | null)[] = Array.from({ length: CELL_COUNT }, () => null);
-  private readonly frustum = new THREE.Frustum();
+  private readonly eye = new THREE.Vector3();
+  private readonly local = new THREE.Vector3();
+  private readonly localBox = new THREE.Box3();
+  private readonly tunnels: Tunnel[] = [];
+  private readonly moked: THREE.Box3[] = [];
+  private readonly mokedShells: THREE.Box3[] = [];
+  private readonly houseShell = new THREE.Box3();
+  private readonly lowCourt = new THREE.Box3();
+  private readonly portalBounds: THREE.Box3[] = [];
+  private readonly vault = new THREE.Box3();
+  private existingPlatform: boolean;
+  private doubleLandingY: number;
+  private tripleLandingY: number;
+  revision = 0;
 
   constructor(config: PortalGraphConfig = {}) {
     this.era = config.era ?? 'bayis_shlishi';
-    this.amahScale = config.amahScale ?? 1;
+    this.amahScale = config.amahScale && config.amahScale > 0 && Number.isFinite(config.amahScale) ? config.amahScale : 1;
     this.ezrasNashimIncluded = config.ezrasNashimIncluded ?? false;
     this.doubleParoches = config.doubleParoches ?? true;
+    this.existingPlatform = config.existingPlatform ?? false;
+    this.doubleLandingY = config.doubleLandingY ?? -20.5;
+    this.tripleLandingY = config.tripleLandingY ?? -20.5;
     this.rebuild();
   }
 
@@ -403,6 +405,9 @@ export class PortalVisibilityGraph {
       amahScale: this.amahScale,
       ezrasNashimIncluded: this.ezrasNashimIncluded,
       doubleParoches: this.doubleParoches,
+      existingPlatform: this.existingPlatform,
+      doubleLandingY: this.doubleLandingY,
+      tripleLandingY: this.tripleLandingY,
     };
   }
 
@@ -413,12 +418,16 @@ export class PortalVisibilityGraph {
       : this.amahScale;
     const nextNashim = config.ezrasNashimIncluded ?? this.ezrasNashimIncluded;
     const nextDouble = config.doubleParoches ?? this.doubleParoches;
+    const platform = config.existingPlatform ?? this.existingPlatform;
+    const doubleY = config.doubleLandingY ?? this.doubleLandingY;
+    const tripleY = config.tripleLandingY ?? this.tripleLandingY;
 
     if (
       nextEra === this.era &&
       nextScale === this.amahScale &&
       nextNashim === this.ezrasNashimIncluded &&
-      nextDouble === this.doubleParoches
+      nextDouble === this.doubleParoches &&
+      platform === this.existingPlatform && doubleY === this.doubleLandingY && tripleY === this.tripleLandingY
     ) {
       return;
     }
@@ -427,6 +436,9 @@ export class PortalVisibilityGraph {
     this.amahScale = nextScale;
     this.ezrasNashimIncluded = nextNashim;
     this.doubleParoches = nextDouble;
+    this.existingPlatform = platform;
+    this.doubleLandingY = doubleY;
+    this.tripleLandingY = tripleY;
     this.rebuild();
   }
 
@@ -445,6 +457,20 @@ export class PortalVisibilityGraph {
   private rebuild(): void {
     const s = this.amahScale;
     const era = this.era;
+    this.revision++;
+    this.tunnels.length = this.moked.length = this.mokedShells.length = this.portalBounds.length = 0;
+    this.lowCourt.makeEmpty();
+    this.vault.makeEmpty();
+    if (era !== 'mishkan' && era !== 'shiloh') this.vault.copy(amosBoxToWorld(MATMONIYOS_AMOS, s));
+    const matmoniyosBox = this.vault.clone();
+    if (era === 'bayis_sheni') for (const b of MOKED_AMOS) {
+      const box = amosBoxToWorld(b, s);
+      this.moked.push(box);
+      const shell = box.clone().expandByScalar(3 * AMAH * s);
+      if (b === MOKED_AMOS[0]) shell.max.y = 65 * AMAH * s; // include the dome and its lining
+      this.mokedShells.push(shell);
+      matmoniyosBox.union(box);
+    }
 
     const scaleY = (amosY: number): number => amosY * AMAH * s;
     const addCell = (
@@ -471,16 +497,47 @@ export class PortalVisibilityGraph {
       if (edge.enabled) edges.push(edge);
     };
 
+    const huldahBox = new THREE.Box3();
+    const existing = era === 'bayis_shlishi' && this.existingPlatform;
+    if (existing || era === 'bayis_sheni') {
+      // These are the same sloping vaults as the builder and WalkGround.
+      // Local -d is inward. The open stairwell begins at the shaft, not the
+      // last tread. Today's platform is outside the scaled Temple root.
+      const scale = existing ? 1 : s;
+      for (const bays of [2, 3] as const) {
+        const gate = bays === 2 ? HERODIAN_AMOS.doubleGate : HERODIAN_AMOS.tripleGate;
+        const layout = huldahLayout(existing, bays, existing ? -20.5 : bays === 2 ? this.doubleLandingY : this.tripleLandingY);
+        const world = new THREE.Matrix4().makeRotationY(HERODIAN_WALLS_AMOS.southYaw)
+          .scale(new THREE.Vector3().setScalar(scale)).setPosition(amosPtToWorld(gate[0], 0, gate[1], scale));
+        const point = (u: number, y: number, d: number) => new THREE.Vector3(u, y, d).applyMatrix4(world);
+        const half = layout.half + 0.3;
+        const opening = (d: number, target: PortalCellId, end: string): PortalEdge => {
+          const y = layout.floor(d);
+          return {
+            id: `${existing ? 'existing' : 'sheni'}-huldah-${bays === 2 ? 'double' : 'triple'}-${end}`,
+            a: CELL_HULDAH_TUNNELS, b: target, enabled: true,
+            polygon: [point(-half, y - 0.5, d), point(half, y - 0.5, d),
+              point(half, y + 8, d), point(-half, y + 8, d)],
+          };
+        };
+        const entry = opening(layout.start, CELL_EXTERIOR_MOUNT, 'south');
+        const exit = opening(layout.shaft, CELL_HAR_HABAYIS, 'exit');
+        const shell = new THREE.Box3().setFromPoints([...entry.polygon, ...exit.polygon]).expandByScalar(1.5 * scale);
+        this.tunnels.push({ layout, inverse: world.invert(), shell, entry, exit });
+        huldahBox.union(shell);
+        addEdge(entry);
+        addEdge(exit);
+      }
+    }
+
     if (era === 'bayis_shlishi') {
       const nashimOn = this.ezrasNashimIncluded;
       const harBox = amosBoxToWorld(
         { x: [-HAR_HABAYIS.half, HAR_HABAYIS.half], y: [LEVELS.approach, 115], z: [-HAR_HABAYIS.half, HAR_HABAYIS.half] },
         s,
       );
-      const nashimBox = amosBoxToWorld(
-        { x: [100, 186], y: [0, 22], z: [-67.5, 67.5] },
-        s,
-      );
+      const { x, half, height, eastGate, sideGate } = EZRAS_NASHIM_THIRD;
+      const nashimBox = nashimOn ? amosBoxToWorld({ x, y: [0, height], z: [-half, half] }, s) : new THREE.Box3();
       const azarahBox = amosBoxToWorld(
         { x: [-50, 100], y: [0, 110], z: [-54, 54] },
         s,
@@ -488,15 +545,10 @@ export class PortalVisibilityGraph {
       const ulamBox = amosBoxToWorld(ULAM.interior, s);
       const heichalBox = amosBoxToWorld(HEICHAL.interior, s);
       const devirBox = amosBoxToWorld(KODESH_HAKODASHIM.interior, s);
-      // Huldah tunnels belong to Second Temple Herodian mount; keep tiny empty placeholder in Shlishi
-      const huldahBox = new THREE.Box3();
-      const matmoniyosBox = amosBoxToWorld(MATMONIYOS_AMOS, s);
-      matmoniyosBox.union(amosBoxToWorld(MOKED_AMOS, s));
-
       this.cells = [
         addCell(CELL_EXTERIOR_MOUNT, 'EXTERIOR_MOUNT', exteriorBox, true, 0),
         addCell(CELL_HAR_HABAYIS, 'HAR_HABAYIS', harBox, true, HAR_HABAYIS.wallHeight),
-        addCell(CELL_EZRAS_NASHIM, 'EZRAS_NASHIM', nashimBox, true, 14),
+        addCell(CELL_EZRAS_NASHIM, 'EZRAS_NASHIM', nashimBox, true, height),
         addCell(CELL_AZARAH, 'AZARAH', azarahBox, true, 16),
         addCell(CELL_ULAM, 'ULAM', ulamBox, false, 50),
         addCell(CELL_HEICHAL, 'HEICHAL', heichalBox, false, 50),
@@ -521,26 +573,34 @@ export class PortalVisibilityGraph {
       }
 
       if (nashimOn) {
-        // Har HaBayis <-> Ezras Nashim (East + North/South gates of Ezras Nashim)
+        // Only low objects well clear of the walls can be hidden behind this
+        // perimeter. The western gap is wider than the Inner East passage.
+        this.lowCourt.copy(nashimBox).expandByScalar(-(EZRAS_NASHIM_THIRD.wall + 1) * AMAH * s);
+        this.lowCourt.min.y = 0;
+        const west = EZRAS_NASHIM_THIRD.westOpening;
+        addEdge({
+          id: 'shlishi-nashim-west', a: CELL_HAR_HABAYIS, b: CELL_EZRAS_NASHIM,
+          polygon: makeYZPortal(x[0], 0, height, -west, west, s), enabled: true,
+        });
         addEdge({
           id: 'shlishi-nashim-east',
           a: CELL_HAR_HABAYIS,
           b: CELL_EZRAS_NASHIM,
-          polygon: makeYZPortal(186, 0, 11, -6, 6, s),
+          polygon: makeYZPortal(x[1], 0, eastGate.top, -eastGate.half, eastGate.half, s),
           enabled: true,
         });
         addEdge({
           id: 'shlishi-nashim-north',
           a: CELL_HAR_HABAYIS,
           b: CELL_EZRAS_NASHIM,
-          polygon: makeXYPortal(140, 148, 0, 10, -67.5, s),
+          polygon: makeXYPortal(...sideGate.x, 0, sideGate.top, -half, s),
           enabled: true,
         });
         addEdge({
           id: 'shlishi-nashim-south',
           a: CELL_HAR_HABAYIS,
           b: CELL_EZRAS_NASHIM,
-          polygon: makeXYPortal(140, 148, 0, 10, 67.5, s),
+          polygon: makeXYPortal(...sideGate.x, 0, sideGate.top, half, s),
           enabled: true,
         });
       }
@@ -586,17 +646,13 @@ export class PortalVisibilityGraph {
         id: 'shlishi-partition-paroches',
         a: CELL_HEICHAL,
         b: CELL_DEVIR,
-        polygon: makeYZPortal(PARTITION.opening.x[1], PARTITION.opening.y[0], PARTITION.opening.y[1], -2, 2, s),
+        polygon: makeYZPortal(PARTITION.opening.x[1], PARTITION.opening.y[0], PARTITION.opening.y[1], ...PARTITION.opening.z, s),
         enabled: true,
       });
 
-      // Subterranean Matmoniyos & Moked shaft
-      addEdge({
-        id: 'shlishi-moked-shaft',
-        a: CELL_AZARAH,
-        b: CELL_MATMONIYOS_MOKED,
-        polygon: makeXZPortal(-88, -76, 4, -54, -46, s),
-        enabled: true,
+      for (const [i, w] of HEICHAL.windows.entries()) addEdge({
+        id: `shlishi-window-${i}`, a: CELL_AZARAH, b: CELL_HEICHAL, enabled: true,
+        polygon: makeXYPortal(...w.x, ...w.y, w.z[0] < 0 ? w.z[1] : w.z[0], s),
       });
     } else if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const sheni = ERA_LAYOUT.bayis_sheni;
@@ -618,22 +674,10 @@ export class PortalVisibilityGraph {
         { x: [sheni.azarah.x0, sheni.azarah.x1], y: [lv.yisrael, ceilTop + 40], z: [-sheni.azarah.halfWidth, sheni.azarah.halfWidth] },
         s,
       );
-      const ulamBox = amosBoxToWorld({ x: [-67, -51], y: [lv.ulam, ceilTop], z: [-10, 10] }, s);
+      const hall = isHerod ? 45 : 22;
+      const ulamBox = amosBoxToWorld({ x: [-67, -56], y: [lv.ulam, ceilTop], z: [-hall, hall] }, s);
       const heichalBox = amosBoxToWorld({ x: [-113.05, -73], y: [lv.ulam, ceilTop], z: [-10, 10] }, s);
       const devirBox = amosBoxToWorld({ x: [-134, -113.95], y: [lv.ulam, ceilTop], z: [-10, 10] }, s);
-
-      const huldahBox = isHerod
-        ? amosBoxToWorld(
-            {
-              x: [HERODIAN_AMOS.doubleGate[0] - 24, HERODIAN_AMOS.tripleGate[0] + 24],
-              y: [-28, 2],
-              z: [HERODIAN_AMOS.doubleGate[1] - 88, HERODIAN_AMOS.tripleGate[1] + 8],
-            },
-            s,
-          )
-        : new THREE.Box3();
-      const matmoniyosBox = amosBoxToWorld(MATMONIYOS_AMOS, s);
-      matmoniyosBox.union(amosBoxToWorld(MOKED_AMOS, s));
 
       this.cells = [
         addCell(CELL_EXTERIOR_MOUNT, 'EXTERIOR_MOUNT', exteriorBox, true, 0),
@@ -661,35 +705,6 @@ export class PortalVisibilityGraph {
           a: CELL_EXTERIOR_MOUNT,
           b: CELL_HAR_HABAYIS,
           polygon: makeYZPortal(HERODIAN_AMOS.wilson[0], -2, 18, HERODIAN_AMOS.wilson[1] - 5, HERODIAN_AMOS.wilson[1] + 5, s),
-          enabled: true,
-        });
-        // Double & Triple Huldah Tunnels (Southern Steps -> Tunnels -> Esplanade)
-        addEdge({
-          id: 'sheni-huldah-double-south',
-          a: CELL_EXTERIOR_MOUNT,
-          b: CELL_HULDAH_TUNNELS,
-          polygon: makeXYPortal(HERODIAN_AMOS.doubleGate[0] - 12, HERODIAN_AMOS.doubleGate[0] + 12, -26, -12, HERODIAN_AMOS.doubleGate[1], s),
-          enabled: true,
-        });
-        addEdge({
-          id: 'sheni-huldah-double-exit',
-          a: CELL_HULDAH_TUNNELS,
-          b: CELL_HAR_HABAYIS,
-          polygon: makeXZPortal(HERODIAN_AMOS.doubleGate[0] - 12, HERODIAN_AMOS.doubleGate[0] + 12, 0.1, HERODIAN_AMOS.doubleGate[1] - 84, HERODIAN_AMOS.doubleGate[1] - 62, s),
-          enabled: true,
-        });
-        addEdge({
-          id: 'sheni-huldah-triple-south',
-          a: CELL_EXTERIOR_MOUNT,
-          b: CELL_HULDAH_TUNNELS,
-          polygon: makeXYPortal(HERODIAN_AMOS.tripleGate[0] - 16, HERODIAN_AMOS.tripleGate[0] + 16, -26, -12, HERODIAN_AMOS.tripleGate[1], s),
-          enabled: true,
-        });
-        addEdge({
-          id: 'sheni-huldah-triple-exit',
-          a: CELL_HULDAH_TUNNELS,
-          b: CELL_HAR_HABAYIS,
-          polygon: makeXZPortal(HERODIAN_AMOS.tripleGate[0] - 16, HERODIAN_AMOS.tripleGate[0] + 16, 0.1, HERODIAN_AMOS.tripleGate[1] - 84, HERODIAN_AMOS.tripleGate[1] - 62, s),
           enabled: true,
         });
       } else {
@@ -748,6 +763,13 @@ export class PortalVisibilityGraph {
         enabled: true,
       });
 
+      if (isHerod) for (const z of [-31.25, -21, 21, 31.25]) {
+        addEdge({
+          id: `sheni-ulam-window-${z}`, a: CELL_AZARAH, b: CELL_ULAM, enabled: true,
+          polygon: makeYZPortal(sheni.heichalEast, lv.ulam + 24, lv.ulam + 29, z - 2, z + 2, s),
+        });
+      }
+
       // Era-specific offset double Parochos (*Amah Traksin*, Yoma 5:1)
       if (this.doubleParoches) {
         const edge = TRAKSIN_CLEAR_EDGE - TRAKSIN_GATHER;
@@ -755,10 +777,10 @@ export class PortalVisibilityGraph {
           id: 'sheni-paroches-traksin',
           a: CELL_HEICHAL,
           b: CELL_DEVIR,
-          polygon: makeYZPortal(TRAKSIN_OUTER_X, lv.ulam, lv.ulam + 30, edge, 10, s),
-          secondaryPolygon: makeYZPortal(TRAKSIN_INNER_X, lv.ulam, lv.ulam + 30, -10, -edge, s),
+          polygon: makeYZPortal(TRAKSIN_OUTER_X, lv.ulam, ceilTop, edge, 10, s),
+          secondaryPolygon: makeYZPortal(TRAKSIN_INNER_X, lv.ulam, ceilTop, -10, -edge, s),
           corridorBox: amosBoxToWorld(
-            { x: [TRAKSIN_INNER_X - 0.1, TRAKSIN_OUTER_X + 0.1], y: [lv.ulam, lv.ulam + 30], z: [-10, 10] },
+            { x: [TRAKSIN_INNER_X - 0.1, TRAKSIN_OUTER_X + 0.1], y: [lv.ulam, ceilTop], z: [-10, 10] },
             s,
           ),
           enabled: true,
@@ -768,19 +790,25 @@ export class PortalVisibilityGraph {
           id: 'sheni-paroches-single',
           a: CELL_HEICHAL,
           b: CELL_DEVIR,
-          polygon: makeYZPortal(TRAKSIN_OUTER_X, lv.ulam, lv.ulam + 30, -2, 2, s),
+          polygon: makeYZPortal(-113.5, lv.ulam, ceilTop, TRAKSIN_CLEAR_EDGE - TRAKSIN_GATHER, 10, s),
           enabled: true,
         });
       }
 
-      // Beis HaMoked & Matmoniyos subterranean link
-      addEdge({
-        id: 'sheni-moked-tunnel',
-        a: CELL_AZARAH,
-        b: CELL_MATMONIYOS_MOKED,
-        polygon: makeXYPortal(-88, -74, lv.kohanim - 2, lv.kohanim + 8, -sheni.azarah.halfWidth, s),
-        enabled: true,
-      });
+      if (isHerod) {
+        addEdge({
+          id: 'sheni-moked-gate', a: CELL_AZARAH, b: CELL_MATMONIYOS_MOKED, enabled: true,
+          polygon: makeXYPortal(-85.2, -74.8, lv.kohanim, lv.kohanim + 18.2, -57, s),
+        });
+        addEdge({
+          id: 'sheni-moked-tunnel', a: CELL_AZARAH, b: CELL_MATMONIYOS_MOKED, enabled: true,
+          polygon: makeXZPortal(-89, -86, lv.kohanim, -77, -71.5, s),
+        });
+        addEdge({
+          id: 'sheni-moked-tadi', a: CELL_EXTERIOR_MOUNT, b: CELL_MATMONIYOS_MOKED, enabled: true,
+          polygon: makeXYPortal(tadiX - 2, tadiX + 2, -9, -1.8, tadiZ + 2, s),
+        });
+      }
     } else if (era === 'bayis_rishon') {
       const rishon = ERA_LAYOUT.bayis_rishon;
       const outer = rishon.outerCourt;
@@ -789,10 +817,9 @@ export class PortalVisibilityGraph {
 
       const harBox = amosBoxToWorld({ x: [outer.x0, outer.x1], y: [-4, 45], z: [outer.z0, outer.z1] }, s);
       const azarahBox = amosBoxToWorld({ x: [inner.x0, inner.x1], y: [0, 45], z: [inner.z0, inner.z1] }, s);
-      const ulamBox = amosBoxToWorld({ x: [-68, house.x1], y: [0, house.height], z: [-10, 10] }, s);
+      const ulamBox = amosBoxToWorld({ x: [house.x1, -56], y: [0, house.height], z: [-10, 10] }, s);
       const heichalBox = amosBoxToWorld({ x: [-114, -68], y: [0, house.height], z: [-10, 10] }, s);
       const devirBox = amosBoxToWorld({ x: [-134, -114], y: [0, 20], z: [-10, 10] }, s);
-      const matmoniyosBox = amosBoxToWorld(MATMONIYOS_AMOS, s);
 
       this.cells = [
         addCell(CELL_EXTERIOR_MOUNT, 'EXTERIOR_MOUNT', exteriorBox, true, 0),
@@ -824,7 +851,7 @@ export class PortalVisibilityGraph {
         id: 'rishon-ulam-opening',
         a: CELL_AZARAH,
         b: CELL_ULAM,
-        polygon: makeYZPortal(house.x1, 0, 20, -10, 10, s),
+        polygon: makeYZPortal(-56, 0, 30, -10, 10, s),
         enabled: true,
       });
       addEdge({
@@ -833,6 +860,10 @@ export class PortalVisibilityGraph {
         b: CELL_HEICHAL,
         polygon: makeYZPortal(-68, 0, 20, -5, 5, s),
         enabled: true,
+      });
+      for (const side of [-1, 1]) for (let i = 0; i < 5; i++) addEdge({
+        id: `rishon-window-${side}-${i}`, a: CELL_AZARAH, b: CELL_HEICHAL, enabled: true,
+        polygon: makeXYPortal(-111.5 + i * 8, -108.5 + i * 8, 20, 26, side * 10, s),
       });
       addEdge({
         id: 'rishon-devir-doors',
@@ -886,208 +917,189 @@ export class PortalVisibilityGraph {
       });
     }
 
+    this.houseShell.makeEmpty();
+    for (const id of HOUSE_CELLS) this.houseShell.union(this.cells[id]!.bounds);
+    // Include both faces of reveals, the full width of the Ulam and the
+    // passages into the wings. Only strictly interior boxes get a single bit.
+    this.houseShell.expandByVector(new THREE.Vector3(7, 3, this.era === 'bayis_shlishi' ? 40 : 4).multiplyScalar(AMAH * s));
     this.portals = edges;
     this.adjacency = Array.from({ length: CELL_COUNT }, () => []);
     for (const edge of edges) {
+      const bounds = new THREE.Box3().setFromPoints([...edge.polygon]);
+      if (edge.corridorBox) bounds.union(edge.corridorBox);
+      this.portalBounds.push(bounds);
       this.adjacency[edge.a]!.push(edge);
       this.adjacency[edge.b]!.push(edge);
     }
   }
 
-  /**
-   * Locate the innermost Halachic cell containing `worldPos` (in metres).
-   * Enclosed cells (Devir -> Heichal -> Ulam -> Tunnels/Matmoniyos) take precedence
-   * over concentric open-air courtyards (`Azarah` -> `EzrasNashim` -> `HarHaBayis` -> `Exterior`).
-   */
-  locateCell(worldPos: THREE.Vector3): PortalCellId {
-    const priority: readonly PortalCellId[] = [
-      CELL_DEVIR,
-      CELL_HEICHAL,
-      CELL_ULAM,
-      CELL_HULDAH_TUNNELS,
-      CELL_MATMONIYOS_MOKED,
-      CELL_AZARAH,
-      CELL_EZRAS_NASHIM,
-      CELL_HAR_HABAYIS,
-      CELL_EXTERIOR_MOUNT,
-    ];
-    for (const id of priority) {
-      const box = this.cells[id]!.bounds;
-      if (!box.isEmpty() && box.containsPoint(worldPos)) return id;
+  private tunnelAt(point: THREE.Vector3): Tunnel | undefined {
+    for (const tunnel of this.tunnels) {
+      if (!tunnel.shell.containsPoint(point)) continue;
+      const { layout } = tunnel;
+      const { x, y, z } = this.local.copy(point).applyMatrix4(tunnel.inverse);
+      if (Math.abs(x) < layout.half && z > layout.shaft && z < layout.start
+        && y > layout.floor(z) && y < huldahCeiling(layout, x, z)) return tunnel;
+    }
+    return undefined;
+  }
+
+  /** Innermost actual volume, never the intervening space between passages. */
+  locateCell(point: THREE.Vector3): PortalCellId {
+    for (const id of HOUSE_CELLS) if (this.cells[id]!.bounds.containsPoint(point)) return id;
+    if (this.tunnelAt(point)) return CELL_HULDAH_TUNNELS;
+    if (this.vault.containsPoint(point)) return CELL_MATMONIYOS_MOKED;
+    for (const room of this.moked) if (room.containsPoint(point)) return CELL_MATMONIYOS_MOKED;
+    for (let id = CELL_AZARAH; id > CELL_EXTERIOR_MOUNT; id--) {
+      if (this.cells[id]!.bounds.containsPoint(point)) return id as PortalCellId;
     }
     return CELL_EXTERIOR_MOUNT;
   }
 
-  /**
-   * Recursive frustum-clipped portal traversal from `camera`.
-   *
-   * - When `cutaway === true` (roof-off / X-ray / cutaway mode), immediately returns
-   *   `ALL_CELLS_MASK` with `cutawayOverride: true` so cutaways never clip interior rooms.
-   * - Open-sky courtyards visible over perimeter walls (camera Y above separating wall
-   *   or in an open-sky cell with frustum overlap) are included conservatively alongside
-   *   strictly portal-clipped enclosed interiors (`ULAM`, `HEICHAL`, `DEVIR`,
-   *   `HULDAH_TUNNELS`, `MATMONIYOS_MOKED`).
-   */
+  /** Recursively intersect portal projections. Open courts share a skyline:
+   * every outdoor cell remains reachable over the walls. Only closed volumes
+   * can exclude objects, and only after a complete traversal. */
   traversePortals(
     camera: THREE.Camera,
-    options: { readonly cutaway?: boolean; readonly maxDepth?: number } = {},
+    options: {
+      readonly cutaway?: boolean; readonly roofOff?: boolean; readonly aerial?: boolean;
+      readonly overview?: boolean; readonly exact?: boolean; readonly maxDepth?: number;
+      readonly viewProjection?: THREE.Matrix4; readonly trace?: boolean;
+    } = {},
   ): PortalTraversalResult {
-    const cutaway = options.cutaway ?? false;
-    const maxDepth = options.maxDepth ?? 8;
-
-    camera.updateMatrixWorld();
-    const camCell = this.locateCell(camera.position);
-
-    if (cutaway) {
-      return {
-        visibleCellMask: ALL_CELLS_MASK,
-        cameraCell: camCell,
-        cutawayOverride: true,
-        clippedPortals: [],
-      };
-    }
-
-    _viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(_viewProj);
-
-    for (let i = 0; i < CELL_COUNT; i++) this.bestRects[i] = null;
-    this.bestRects[camCell] = FULL_NDC_RECT;
-
-    let visibleMask = cellBit(camCell);
+    if (!options.viewProjection) camera.updateWorldMatrix(true, false);
+    const eye = this.eye.setFromMatrixPosition(camera.matrixWorld);
+    const cameraCell = this.locateCell(eye);
+    const cutawayOverride = !!(options.cutaway || options.roofOff);
     const clippedPortals: ClippedPortalResult[] = [];
+    const result = (visibleCellMask: number): PortalTraversalResult =>
+      ({ visibleCellMask, cameraCell, cutawayOverride, clippedPortals });
+    const maxDepth = options.maxDepth ?? 8;
+    const open = this.cells[cameraCell]!.openSky;
+    const unit = AMAH * this.amahScale;
+    const vp = options.viewProjection ?? _viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const determinant = vp.determinant();
+    if (cutawayOverride || options.exact || options.aerial || options.overview
+      || !(camera as THREE.PerspectiveCamera).isPerspectiveCamera || (camera as THREE.ArrayCamera).isArrayCamera
+      || (open && (eye.y > 24 * unit || eye.length() > 540 * unit))
+      || ((HOUSE_MASK & cellBit(cameraCell)) && eye.y > this.cells[cameraCell]!.bounds.max.y - 2 * unit)
+      || (this.era === 'bayis_rishon' && cameraCell === CELL_ULAM)
+      || this.vault.containsPoint(eye) // the Matmoniyos exhibit is an open cutaway
+      || !Number.isFinite(determinant) || !Number.isFinite(eye.lengthSq())
+      || Math.abs(determinant) < 1e-12 || !(maxDepth > 0)) return result(ALL_CELLS_MASK);
 
-    const visit = (cell: PortalCellId, currentRect: ScreenRect, depth: number): void => {
-      if (depth >= maxDepth) return;
-
-      const edges = this.adjacency[cell]!;
-      for (let i = 0; i < edges.length; i++) {
-        const edge = edges[i]!;
-        const target: PortalCellId = edge.a === cell ? edge.b : edge.a;
-
-        let projected = projectQuadToNdcRect(edge.polygon, _viewProj);
-        if (!projected) continue;
-
-        // Bayis Sheni / Ezra double Parochos (*Amah Traksin*) sequential gate check
-        if (edge.secondaryPolygon && edge.corridorBox) {
-          const inTraksinGap = edge.corridorBox.containsPoint(camera.position);
-          if (!inTraksinGap) {
-            // Camera must see through BOTH the near opening and far opening in sequence
-            const fromA = cell === edge.a;
-            const firstQuad = fromA ? edge.polygon : edge.secondaryPolygon;
-            const secondQuad = fromA ? edge.secondaryPolygon : edge.polygon;
-            const r1 = projectQuadToNdcRect(firstQuad, _viewProj);
-            if (!r1) continue;
-            const clipped1 = rectIntersection(currentRect, r1);
-            if (!clipped1) continue;
-            const r2 = projectQuadToNdcRect(secondQuad, _viewProj);
-            if (!r2) continue;
-            projected = rectIntersection(clipped1, r2);
-            if (!projected) continue;
-          } else {
-            const rOther = cell === edge.a ? projectQuadToNdcRect(edge.polygon, _viewProj) : projectQuadToNdcRect(edge.secondaryPolygon, _viewProj);
-            if (!rOther) continue;
-            projected = rOther;
-          }
-        }
-
-        const clipped = rectIntersection(currentRect, projected);
-        if (!clipped) continue;
-
-        visibleMask |= cellBit(target);
-        clippedPortals.push({
-          portalId: edge.id,
-          fromCell: cell,
-          toCell: target,
-          screenRect: clipped,
-          depth: depth + 1,
-        });
-
-        const prevBest = this.bestRects[target];
-        if (prevBest && rectContains(prevBest, clipped)) continue;
-        this.bestRects[target] = prevBest ? rectUnion(prevBest, clipped) : clipped;
-        visit(target, clipped, depth + 1);
-      }
-    };
-
-    visit(camCell, FULL_NDC_RECT, 0);
-
-    // Open-air sky visibility: when the camera stands in an open-sky courtyard or
-    // above its enclosing wall height, other open-sky courtyards inside the camera
-    // frustum remain visible over the open walls (while enclosed roofs stay portal-gated).
-    const camCellDef = this.cells[camCell]!;
-    if (camCellDef.openSky) {
-      for (let i = 0; i < CELL_COUNT; i++) {
-        const candidate = this.cells[i]!;
-        if (!candidate.openSky || candidate.bounds.isEmpty()) continue;
-        if ((visibleMask & cellBit(candidate.id)) !== 0) continue;
-        const canSeeOverWall =
-          camera.position.y >= Math.min(camCellDef.wallTopMeters, candidate.wallTopMeters) - 0.1 ||
-          candidate.bounds.max.y > camCellDef.wallTopMeters;
-        if (canSeeOverWall && this.frustum.intersectsBox(candidate.bounds)) {
-          visibleMask |= cellBit(candidate.id);
-        }
-      }
+    // At a threshold, inside the Amah Traksin, or in an open shaft the
+    // clipping plane can straddle either room. Keep both sides in full.
+    const slack = Math.max(0.7 * unit, (camera as THREE.PerspectiveCamera).near);
+    for (const bounds of this.portalBounds) if (bounds.distanceToPoint(eye) <= slack) return result(ALL_CELLS_MASK);
+    if (open && (this.houseShell.containsPoint(eye) || this.mokedShells.some(b => b.containsPoint(eye)))) {
+      return result(ALL_CELLS_MASK);
     }
-
-    return {
-      visibleCellMask: visibleMask,
-      cameraCell: camCell,
-      cutawayOverride: false,
-      clippedPortals,
+    const tunnel = this.tunnelAt(eye);
+    if (!tunnel) for (const t of this.tunnels) {
+      if (t.shell.containsPoint(eye)) return result(ALL_CELLS_MASK);
+    }
+    const insideMoked = cameraCell === CELL_MATMONIYOS_MOKED;
+    const inHall = insideMoked && this.moked[0]!.containsPoint(eye);
+    let visible = open ? OPEN_CELLS : cellBit(cameraCell);
+    // In the optional Third Temple courtyard, a ray between two points
+    // below the walls must cross an opening. Never apply this to the skyline.
+    const court = this.cells[CELL_EZRAS_NASHIM]!;
+    if (open && !this.lowCourt.isEmpty() && eye.y > 0 && eye.y < court.wallTopMeters - slack
+      && court.bounds.distanceToPoint(eye) > slack
+      && !this.adjacency[CELL_EZRAS_NASHIM]!.some(edge => projectQuadToNdcRect(edge.polygon, vp))) {
+      visible &= ~cellBit(CELL_EZRAS_NASHIM);
+    }
+    const visit = (cell: PortalCellId, rect: ScreenRect, path: number, depth: number): void => {
+      for (const edge of this.adjacency[cell]!) {
+        const target = cell === edge.a ? edge.b : edge.a;
+        if (path & cellBit(target)) continue;
+        if (tunnel && edge !== tunnel.entry && edge !== tunnel.exit) continue;
+        if (insideMoked && (inHall ? edge.id === 'sheni-moked-tadi' : edge.id === 'sheni-moked-gate')) continue;
+        const outdoor = this.cells[target]!.openSky;
+        if (open && outdoor && (options.trace === false || cell !== cameraCell)) continue;
+        let projected = projectQuadToNdcRect(edge.polygon, vp);
+        if (!projected) continue;
+        if (edge.secondaryPolygon) {
+          // Opposite folds: the same ray must clear BOTH curtains. Intersection
+          // is symmetric, including when looking east from the Devir.
+          const second = projectQuadToNdcRect(edge.secondaryPolygon, vp);
+          if (!second) continue;
+          projected = rectIntersection(projected, second);
+          if (!projected) continue;
+        }
+        const clipped = rectIntersection(rect, projected);
+        if (!clipped) continue;
+        if (depth >= maxDepth) { visible = ALL_CELLS_MASK; return; }
+        if (options.trace !== false || tunnel || insideMoked) clippedPortals.push({
+          portalId: edge.id, fromCell: cell, toCell: target, screenRect: clipped, depth: depth + 1,
+        });
+        if (outdoor) {
+          // From an enclosure the existing doorway/window planes refine the
+          // outdoor view. Never gate a distant facade by a low court opening.
+          if (!open) {
+            visible |= OPEN_CELLS;
+            if (tunnel || insideMoked) visible |= HOUSE_MASK;
+            else visible |= cellBit(CELL_HULDAH_TUNNELS) | cellBit(CELL_MATMONIYOS_MOKED);
+          }
+          continue;
+        }
+        visible |= cellBit(target);
+        visit(target, clipped, path | cellBit(target), depth + 1);
+      }
     };
+    if (open) {
+      for (let id = CELL_EXTERIOR_MOUNT; id <= CELL_AZARAH; id++) {
+        if (!this.cells[id]!.bounds.isEmpty()) visit(id as PortalCellId, FULL_NDC_RECT, 1 << id, 0);
+      }
+    } else {
+      visit(cameraCell, FULL_NDC_RECT, visible, 0);
+    }
+    return result(visible);
   }
 
-  /**
-   * Compute the bitmask of all cells whose world-metre bounds own or intersect `box`.
-   *
-   * Concentric containment is respected from innermost to outermost: an object wholly
-   * contained inside an enclosed cell (`DEVIR`, `HEICHAL`, `ULAM`, `HULDAH_TUNNELS`,
-   * `MATMONIYOS_MOKED`) or inner courtyard (`AZARAH`, `EZRAS_NASHIM`) belongs strictly
-   * to that cell rather than leaking into outer enveloping courtyards. Objects
-   * straddling boundaries belong to every cell they intersect.
-   */
+  /** Only boxes strictly inside an enclosure can be rejected from outside.
+   * Keep boundary-spanning batches and reveals visible from either side. */
   computeCellMembershipMask(box: THREE.Box3): number {
-    if (box.isEmpty()) return 0;
-
-    // 1. Check strict containment from innermost enclosed cells outward.
-    const concentricOrder: readonly PortalCellId[] = [
-      CELL_DEVIR,
-      CELL_HEICHAL,
-      CELL_ULAM,
-      CELL_HULDAH_TUNNELS,
-      CELL_MATMONIYOS_MOKED,
-      CELL_AZARAH,
-      CELL_EZRAS_NASHIM,
-      CELL_HAR_HABAYIS,
-    ];
-    for (const id of concentricOrder) {
-      const c = this.cells[id]!;
-      if (!c.bounds.isEmpty() && c.bounds.containsBox(box)) {
-        return cellBit(id);
-      }
-    }
-
-    // 2. Box straddles boundaries or lies outside Har HaBayis.
+    if (box.isEmpty()) return ALL_CELLS_MASK;
+    const pad = 0.65 * AMAH * this.amahScale;
+    const { min, max } = box;
     let mask = 0;
-    for (let i = 1; i < CELL_COUNT; i++) {
-      const c = this.cells[i]!;
-      if (!c.bounds.isEmpty() && c.bounds.intersectsBox(box)) {
-        mask |= cellBit(c.id);
+    for (const id of HOUSE_CELLS) {
+      const room = this.cells[id]!.bounds;
+      if (!room.intersectsBox(box)) continue;
+      if (!(id === CELL_ULAM && this.era === 'bayis_rishon')
+        && min.x > room.min.x + pad && max.x < room.max.x - pad
+        && min.y > room.min.y + pad && max.y < room.max.y - 3 * pad
+        && min.z > room.min.z + pad && max.z < room.max.z - pad) return cellBit(id);
+      mask |= cellBit(id);
+    }
+    if (this.houseShell.intersectsBox(box)) mask |= HOUSE_MASK;
+    if (this.lowCourt.containsBox(box)) return cellBit(CELL_EZRAS_NASHIM);
+    // A tunnel's lining can sit just outside the walkable volume.
+    for (const { layout, inverse, shell } of this.tunnels) {
+      if (!shell.intersectsBox(box)) continue;
+      // Local -d rises toward the shaft. Test against the highest floor
+      // and lowest vault spring across the box, leaving the lining shared.
+      const b = this.localBox.copy(box).applyMatrix4(inverse);
+      if (b.min.x > -layout.half + 0.15 && b.max.x < layout.half - 0.15
+        && b.min.z > layout.shaft + 0.2 && b.max.z < layout.start - 0.2
+        && b.min.y > layout.floor(b.min.z) && b.max.y < layout.profile(b.max.z) + 3) {
+        return cellBit(CELL_HULDAH_TUNNELS);
       }
+      mask |= cellBit(CELL_HULDAH_TUNNELS);
     }
-    const har = this.cells[CELL_HAR_HABAYIS]!.bounds;
-    if (
-      har.isEmpty() ||
-      box.min.x < har.min.x ||
-      box.max.x > har.max.x ||
-      box.min.z < har.min.z ||
-      box.max.z > har.max.z ||
-      box.max.y > har.max.y ||
-      box.min.y < har.min.y
-    ) {
-      mask |= cellBit(CELL_EXTERIOR_MOUNT);
+    if (this.vault.intersectsBox(box)) mask |= cellBit(CELL_MATMONIYOS_MOKED);
+    for (let i = 0; i < this.moked.length; i++) {
+      if (this.moked[i]!.containsBox(box)) return cellBit(CELL_MATMONIYOS_MOKED);
+      if (this.mokedShells[i]!.intersectsBox(box)) mask |= cellBit(CELL_MATMONIYOS_MOKED);
     }
-    return mask || cellBit(CELL_EXTERIOR_MOUNT);
+    for (let id = CELL_AZARAH; id > CELL_EXTERIOR_MOUNT; id--) {
+      const room = this.cells[id]!.bounds;
+      if (room.intersectsBox(box)) mask |= 1 << id;
+      if (room.containsBox(box) && !(id === CELL_EZRAS_NASHIM && !this.lowCourt.isEmpty())) return mask;
+    }
+    return mask | cellBit(CELL_EXTERIOR_MOUNT);
   }
 
   /**

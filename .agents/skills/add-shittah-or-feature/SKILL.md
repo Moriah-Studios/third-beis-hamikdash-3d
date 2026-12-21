@@ -113,6 +113,14 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
 5. **Lazy loading & `ultra_low` compatibility:**
    - Dynamically `import()` optional features (stories, playthroughs, cutaway, studio, modern city) so startup bundle stays lean (`0` bytes upfront).
    - Ensure the new feature works cleanly under **`ultra_low` quality mode** (with crowds/people unloaded and heavy optional FX disabled).
+6. **Performance Guardrail Checklist (mandatory for every new feature/builder):**
+   - [ ] **No static boot prose imports** into `src/main.ts` or `src/cinematic/flythrough.ts`.
+   - [ ] **Indexed geometry & frozen transforms:** Use `weldIndexedGeometry()` / `IndexedTemplateCache` (`src/engine/indexedGeometry.ts`) instead of `.toNonIndexed()`, copy scratch ranges with `.slice()` (never raw `.subarray()` in `BufferAttribute`), and set `matrixAutoUpdate = false` on static geometry.
+   - [ ] **Lazy reflection invalidation:** Call `engine.invalidateInteriorReflection()` on indoor-affecting state changes instead of synchronous 12-face `CubeCamera` bakes (never invalidate on pure scale toggles like `amahStandard`), and never toggle `LightProbeGrid.visible` across doorways on `medium+`.
+   - [ ] **WebGL2 ↔ WebGPU pass-resolution symmetry:** Mirror any downscale, fusion, or skip (half-res ContactShade, quarter-res Godrays, single-sample depthless `EffectComposer`) in `src/engine/webgpuRuntime.ts` with pipeline caching.
+   - [ ] **Dirty-checked crowds, audio & UI:** Dirty-check `FarBatch`/crowd/audio/VR/minimap updates, skip animating static-batched figures, reuse scratch objects in hot getters, and run a single explicit `updateMatrixWorld()` per frame (`withWorldMatrices`).
+   - [ ] **CSS compositor hygiene:** Gate `backdrop-filter` off `low`/`ultra_low` and `prefers-reduced-transparency: reduce`, ban `box-shadow` `@keyframes` over WebGL, and apply `content-visibility: auto` + `contain: layout style` to long drawers.
+   - [ ] **Monotonic ratchet:** Run `npm run ratchet` (exit `0`; run `-- --lower` when counts drop).
 
 ---
 
@@ -246,7 +254,7 @@ Whenever adding or substantially editing ANY 3D story (`src/data/stories*.ts`, `
 - [ ] Gate 1: Primary Torah citations, Archaeological Context separated, 0 Avodah Zarah, `SOURCE_ENTRIES` + `certainty.ts`
 - [ ] Gate 2: Coordinates/normals, `floor = U + 0.08`, `validateBlueprint(240) === []`, 48 cm & 57.6 cm Amah, `WalkGround` & Shittah collisions
 - [ ] Gate 3: Macro/micro normals (tangent-space `tbn` / TSL cotangent frame; `inFloor` decoupled from `pureGold` patina + `beatenGoldNormal` + dual PMREM probes; 4-way PBR sync + 2×2 check), chamfers, contact AO discs, diffuse bounce (no flat emissive), `FrontSide`, `.dispose()` / `C3 - C2 = 0/0/0/0`
-- [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, localized sculpted AABBs & `ASSET_TIER_SIMPLIFY`/`sculptedTriCaps` budgets (no `span > 60 m` LOD-0 locks), `tslShaders.ts` parity (`0` `tslFallback`), `ultra_low` compatible
+- [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, localized sculpted AABBs & `ASSET_TIER_SIMPLIFY`/`sculptedTriCaps` budgets (no `span > 60 m` LOD-0 locks), `weldIndexedGeometry`/`IndexedTemplateCache` + `matrixAutoUpdate = false`, no static boot prose imports in `main.ts`/`flythrough.ts`, `invalidateInteriorReflection()` (no sync cubemap bakes), WebGL2/WebGPU pass-resolution symmetry (`0` `tslFallback`), dirty-checked crowds/audio, `backdrop-filter` gating + `content-visibility: auto`, `ultra_low` compatible, `npm run ratchet` passes
 - [ ] Gate 5: 100% pure Hebrew + `dir="ltr"` isolates, reverent names (`G-d` / `D.ieu` / `Б-г` / `Di-s` / `אלוק*`), RTL mirroring, `fr`/`ru`/`es` bundles updated if active
 - [ ] Gate 6: `ShittahZoneId` + `readingShownIn`, CSS z-index tokens, touch targets (`44×44` / `36×36`), `hScroll = false`, `display: none` / `inert`
 - [ ] Gate 7: `export-engine-pack.mjs --modular --data-only` & `validate-engine-pack.mjs` (or N/A justified)

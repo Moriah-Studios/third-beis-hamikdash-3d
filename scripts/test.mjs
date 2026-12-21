@@ -13117,6 +13117,15 @@ async function checkJudeanLandscapeWave1(vite) {
 }
 
 async function main() {
+  // Early sanity check: verify installed Three.js matches package-lock.json to diagnose stale shader-chunk crashes immediately.
+  const installedThree = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
+  const lockThree = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')).packages?.['node_modules/three']?.version;
+  assert.equal(
+    installedThree,
+    lockThree,
+    `Three.js version mismatch: node_modules/three is ${installedThree}, package-lock.json pins ${lockThree}. Run 'npm ci' or 'npm install' to resync.`,
+  );
+
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
 
@@ -13523,6 +13532,7 @@ async function main() {
     await checkPass128DesktopPerf();
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
+    checkPass142PerfGuardrails();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -18156,10 +18166,10 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
   const photoSrc = read('src/materials/photoTextures.ts');
   const upgradeFn = photoSrc.match(/function upgradeTextureInPlace\([\s\S]*?\n\}/)?.[0] ?? '';
   assert.ok(
-    upgradeFn.includes('const resized = prevImage?.width !== nextImage?.width || prevImage?.height !== nextImage?.height;')
-      && upgradeFn.includes('if (preferRgbaLinear || resized) target.dispose();')
-      && upgradeFn.includes('const resizedNormal = normalTex.image.width !== built.width || normalTex.image.height !== built.height;')
-      && upgradeFn.includes('if (preferRgbaLinear || resizedNormal) normalTex.dispose();'),
+    upgradeFn.includes('prevW !== nextW || prevH !== nextH')
+      && upgradeFn.includes('target.dispose();')
+      && upgradeFn.includes('normalTex.image.width !== built.width || normalTex.image.height !== built.height')
+      && upgradeFn.includes('normalTex.dispose();'),
     'photoTextures.ts upgradeTextureInPlace() must dispose both target and derived normalTex whenever dimensions change',
   );
 
@@ -18223,6 +18233,140 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
   }
 
   console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release & 6-lang recovery UI verified');
+}
+
+function checkPass142PerfGuardrails() {
+  console.log('\nPass #142 Performance Architecture Guardrails');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const stripComments = (src) => src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/.*$/gm, (m) => (m[0] === '/' ? '' : m));
+  const extractBlockAfter = (src, re) => {
+    const m = re.exec(src);
+    if (!m) return '';
+    const start = m.index + m[0].length;
+    let i = start;
+    let depth = 1;
+    while (i < src.length && depth > 0) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}') depth--;
+      i++;
+    }
+    return src.slice(start, i - 1);
+  };
+
+  // 1. Single-sample depthless EffectComposer target & lazy invalidateInteriorReflection in scene.ts
+  const sceneSrc = stripComments(read('src/engine/scene.ts'));
+  const composerFn = extractBlockAfter(sceneSrc, /ensureComposer\s*\(\s*\)[^{]*\{/);
+  assert.ok(
+    /depthBuffer\s*:\s*false/.test(composerFn) && !/samples\s*:\s*[1-9]/.test(composerFn) && /new\s+EffectComposer\s*\(\s*this\.renderer\s*,\s*target\s*\)/.test(composerFn),
+    'scene.ts ensureComposer must construct a single-sample depthless EffectComposer target (samples: 0 / omitted, depthBuffer: false)',
+  );
+  const invBlock = extractBlockAfter(sceneSrc, /invalidateInteriorReflection\s*\(\s*\)[^{]*\{/);
+  assert.ok(
+    /interiorProbeDirty\s*=\s*true/.test(invBlock),
+    'scene.ts must expose invalidateInteriorReflection() setting interiorProbeDirty = true',
+  );
+
+  // 2. Constant-visible interiorRadiosity on medium+ (no doorway .visible = false toggle) in scene.ts
+  const radiosityBlock = extractBlockAfter(
+    sceneSrc,
+    /if\s*\(\s*this\.interior\s*<=\s*[\d.]+\s*\|\|\s*isFastPreset\s*\([^)]+\)\s*\)\s*\{/,
+  );
+  assert.ok(
+    /if\s*\(\s*isFastPreset\s*\([^)]+\)\s*\)\s*\{[\s\S]*?interiorRadiosity\.visible\s*=\s*false/.test(radiosityBlock)
+      && /placeRadiosityGrid\s*\(\s*false\s*\)/.test(radiosityBlock)
+      && /else\s*\{[\s\S]*?interiorRadiosity\.visible\s*=\s*true/.test(radiosityBlock),
+    'scene.ts must keep interiorRadiosity.visible = true on medium+ (parked via placeRadiosityGrid(false) with intensity 0 outdoors)',
+  );
+
+  // 3. WebGPU half-res ContactShade & pipeline cache in webgpuRuntime.ts
+  const webgpuSrc = stripComments(read('src/engine/webgpuRuntime.ts'));
+  assert.ok(
+    /createContactShade\b[\s\S]*?resolutionScale\s*:\s*0\.5/.test(webgpuSrc)
+      && /depthBuffer\s*:\s*false[\s\S]*?resolutionScale\s*:\s*0\.5/.test(webgpuSrc),
+    'webgpuRuntime.ts ContactShade terms target must remain half-res and depthless (depthBuffer: false, resolutionScale: 0.5)',
+  );
+  assert.ok(
+    /MAX_CACHED_PIPELINES/.test(webgpuSrc) && /const\s+cache\s*=\s*new\s+Map/.test(webgpuSrc) && /cache\.clear\(\)/.test(webgpuSrc),
+    'webgpuRuntime.ts must cache post pipelines per mode and dispose/clear cache cleanly',
+  );
+
+  // 4. Indexed sculpted ornament welding in sculptedOrnamentLoader.ts & indexedGeometry.ts
+  const indexedSrc = read('src/engine/indexedGeometry.ts');
+  for (const sym of ['weldIndexedGeometry', 'IndexedTemplateCache', 'IndexedGeometryBuilder']) {
+    assert.ok(new RegExp(`export\\s+(?:function|class)\\s+${sym}\\b`).test(indexedSrc), `indexedGeometry.ts must export ${sym}`);
+  }
+  const ornSrc = stripComments(read('src/builders/sculptedOrnamentLoader.ts'));
+  assert.ok(
+    /indexExact/.test(ornSrc) && /setIndex\s*\(/.test(ornSrc),
+    'sculptedOrnamentLoader.ts must normalize merged ornament geometry to indexed buffers via indexExact / setIndex',
+  );
+
+  // 5. Desktop MAX_RESIDENT_ERAS (>= 2 desktop, 1 lowMemory) & .dispose() in templeEras.ts
+  const erasSrc = stripComments(read('src/builders/templeEras.ts'));
+  const maxResMatch = erasSrc.match(/MAX_RESIDENT_ERAS\s*=\s*lowMemory\(\)\s*\?\s*(\d+)\s*:\s*(\d+)/);
+  assert.ok(
+    maxResMatch && Number(maxResMatch[1]) === 1 && Number(maxResMatch[2]) >= 2,
+    `templeEras.ts MAX_RESIDENT_ERAS must be 1 on lowMemory and >= 2 on desktop, got ${maxResMatch?.[0] ?? 'missing'}`,
+  );
+  assert.ok(
+    /while\s*\(\s*built\.size\s*>\s*MAX_RESIDENT_ERAS\s*\)[\s\S]*?\.dispose\(\)/.test(erasSrc),
+    'templeEras.ts LRU eviction must call .dispose() on evicted eras',
+  );
+
+  // 6. Off-thread createImageBitmap decode in photoTextures.ts & content-addressed GLB texture dedupe in assetLibrary.ts
+  const photoSrc = stripComments(read('src/materials/photoTextures.ts'));
+  assert.ok(
+    /typeof\s+createImageBitmap\s*===\s*'function'/.test(photoSrc) && /\bcreateImageBitmap\s*\(/.test(photoSrc),
+    'photoTextures.ts must decode PBR textures off-thread via createImageBitmap with feature guard',
+  );
+  const assetSrc = stripComments(read('src/engine/assetLibrary.ts'));
+  assert.ok(
+    /sharedTextures\s*=\s*new\s+Map/.test(assetSrc)
+      && /sharedImages\s*=\s*new\s+Map/.test(assetSrc)
+      && /hashBytes64|resolveImageContentHash/.test(assetSrc)
+      && /disposeHeroAsset/.test(assetSrc)
+      && /sharedTextures\.delete\s*\(/.test(assetSrc),
+    'assetLibrary.ts must deduplicate embedded GLB textures with content hashing, ref-counted pools, and disposeHeroAsset()',
+  );
+
+  // 7. SW .glb/.ktx2 caching + shouldRevalidateStaticResource in public/sw.js & Cache-Control in public/_headers
+  const swSrc = stripComments(read('public/sw.js'));
+  assert.ok(
+    /\bglb\s*:/.test(swSrc) && /\bktx2\s*:/.test(swSrc) && /function\s+shouldRevalidateStaticResource\s*\(/.test(swSrc)
+      && /handleCacheFirst\s*\([^,]+,[^,]+,\s*shouldRevalidateStaticResource\s*\(/.test(swSrc),
+    'public/sw.js must validate glb/ktx2 MIME types and gate background revalidation via shouldRevalidateStaticResource',
+  );
+  const headersSrc = read('public/_headers');
+  for (const route of ['/sw.js', '/assets/*', '/textures/*', '/models/*', '/data/*']) {
+    assert.ok(
+      new RegExp(`${route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]{0,160}Cache-Control:`).test(headersSrc),
+      `public/_headers must configure Cache-Control for ${route}`,
+    );
+  }
+
+  // 8. CSS backdrop-filter low/ultra_low gating, reduced transparency, content-visibility: auto & contain in main.css
+  const cssSrc = read('src/styles/main.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(
+    /data-quality\s*=\s*['"]ultra_low['"][\s\S]*?data-quality\s*=\s*['"]low['"][\s\S]*?backdrop-filter\s*:\s*none/.test(cssSrc)
+      && /prefers-reduced-transparency\s*:\s*reduce[\s\S]*?backdrop-filter\s*:\s*none/.test(cssSrc)
+      && /content-visibility\s*:\s*auto/.test(cssSrc)
+      && /contain\s*:\s*layout\s+style/.test(cssSrc),
+    'src/styles/main.css must disable backdrop-filter on low/ultra_low and prefers-reduced-transparency, and set content-visibility: auto + contain: layout style',
+  );
+
+  // 9. Presence of the 5 new engine performance modules
+  for (const mod of [
+    'src/engine/indexedGeometry.ts',
+    'src/engine/portalCells.ts',
+    'src/engine/staticShadowCache.ts',
+    'src/engine/geometryWorkerPool.ts',
+    'src/engine/gpuCrowdVat.ts',
+  ]) {
+    const full = path.join(ROOT, mod);
+    assert.ok(fs.existsSync(full) && fs.statSync(full).size > 0, `Missing or empty engine module: ${mod}`);
+  }
+
+  console.log('  PASS  Pass #142: 10 performance guardrails, WebGL2/WebGPU parity, indexed geometry, SW/headers, CSS compositor & 5 new engine modules verified');
 }
 
 main().catch((err) => {

@@ -31,12 +31,18 @@ import {
   type Point2,
 } from '../data/herodianMount';
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
+import { AMAH_STANDARDS } from '../data/units';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_TRAKSIN, GALLERY, ezrasNashimGallery, parochesEdgeAt } from '../cinematic/flythrough';
 import type { GalleryPlan } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import {
+  ERA_BUILDER_VERSION, IndexedDbGeometryCache, canCacheGeometry, cancelEraPrefetch,
+  deserializeBufferGeometry, formatGeometryCacheKey, hashShittahOptions, prefetchEraGeometry,
+  serializeBufferGeometry, takeEraGeometry, type GeometryCacheKey, type SerializedGeometry,
+} from '../engine/geometryWorkerPool';
 import { HOUSES, indexExact, simplifyGeometry } from '../engine/visibility';
 import { disposeEraTextures, loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { registerInteriorEnvMaterial } from './templeArchitecture';
@@ -68,6 +74,8 @@ export interface TempleErasController {
   readonly ready: Promise<void>;
   group: THREE.Group;
   setEra: (era: TempleEraId) => void;
+  /** Optional hint for callers that know the destination before a synchronous switch. */
+  prefetchEra?: (era: TempleEraId) => Promise<void>;
   getEra: () => TempleEraId;
   update: (elapsed: number) => void;
   setAtmosphere: (state: AtmosphereState) => void;
@@ -92,6 +100,8 @@ export interface TempleErasController {
 }
 
 export interface TempleErasOptions {
+  /** IndexedDB is optional and never delays setEra or ready. */
+  persistentGeometryCache?: boolean;
   /** Faces and cloth of the Kohen Gadol. Without them the eras have no Kohen Gadol. */
   skinMaps?: PhotorealisticSkinMaps;
   /** The people of the Third Beis HaMikdash, see `buildKohanim`. Without them the eras stand empty. */
@@ -1325,6 +1335,72 @@ function coalesceStaticSolids(
 /** A mesh or a batch with this many triangles has plainer copies for a distance. */
 const RICH = 20000;
 
+/**
+ * Kit emits unindexed corners. Check the cached indices against those corners
+ * in order, including normals, UV seams and vertex colours. This also rejects
+ * stale development builds, partial records and material/texture variants
+ * without constructing a merged input or running the weld hash table.
+ */
+function matchesStaticParts(payload: SerializedGeometry, parts: THREE.BufferGeometry[], count: number): boolean {
+  if (!payload.index || payload.groups.length || !Array.isArray(payload.attributes)) return false;
+  const { buffer, arrayType } = payload.index;
+  const indices = arrayType === 'uint16' ? new Uint16Array(buffer) : new Uint32Array(buffer);
+  if (indices.length !== count || Object.keys(parts[0]!.attributes).length !== payload.attributes.length) return false;
+  const names = new Set<string>();
+  let vertices = 0;
+  for (const attr of payload.attributes) {
+    if (attr.arrayType !== 'float32' || names.has(attr.name)) return false;
+    names.add(attr.name);
+    const words = new Uint32Array(attr.buffer);
+    const size = attr.itemSize;
+    if (!vertices) vertices = words.length / size;
+    if (!Number.isInteger(vertices) || vertices > count || words.length !== vertices * size) return false;
+    let offset = 0;
+    for (const part of parts) {
+      const source = part.getAttribute(attr.name);
+      if (!source || part.index || size !== source.itemSize || attr.normalized !== source.normalized
+          || !(source.array instanceof Float32Array)) return false;
+      const raw = new Uint32Array(source.array.buffer, source.array.byteOffset, source.array.length);
+      for (let i = 0; i < raw.length; i += size) {
+        const start = indices[offset++]! * size;
+        for (let j = 0; j < size; j++) if (words[start + j] !== raw[i + j]) return false;
+      }
+    }
+    if (offset !== count) return false;
+  }
+  return names.has('position');
+}
+
+class StaticEraBatch {
+  readonly output: SerializedGeometry[] = [];
+  dirty = false;
+
+  constructor(readonly key: GeometryCacheKey, private readonly cached?: readonly SerializedGeometry[]) {}
+
+  merge(parts: THREE.BufferGeometry[], faces: number): THREE.BufferGeometry | null {
+    const id = String(this.output.length);
+    const hit = this.cached?.[this.output.length];
+    if (hit?.id === id) {
+      try {
+        if (matchesStaticParts(hit, parts, faces * 3)) {
+          // Bounds are derived from the verified positions, never from storage.
+          const geo = deserializeBufferGeometry({ ...hit, id: '', boundingBox: undefined, boundingSphere: undefined });
+          this.output.push(hit);
+          return geo;
+        }
+      } catch { /* A malformed or truncated record is just a cache miss. */ }
+    }
+    const geo = mergeGeometries(parts, false);
+    if (!geo) return null;
+    indexExact(geo);
+    this.dirty = true;
+    // IndexedDB structured-clones immutable arrays. Never transfer or detach
+    // a renderer-owned buffer, and never retain the Mesh or its material.
+    this.output.push(serializeBufferGeometry(geo, id, { cloneBuffers: false }).payload);
+    return geo;
+  }
+}
+
 class Kit {
   /** Geometry by source entry and material. */
   private readonly parts = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
@@ -1442,13 +1518,18 @@ class Kit {
    * One mesh for each material, with what stands in the house apart from what does not. Only a source entry that is rich
    * enough in one material to have plainer copies for a distance keeps a mesh of its own. `shade` takes over all shadows.
    */
-  flush(shade: Shade | null, house: Screens | null): void {
+  flush(shade: Shade | null, house: Screens | null, batch?: StaticEraBatch): void {
     const plain = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; spans: Span[] }>();
-    const put = (mesh: THREE.Mesh, source: string): void => {
+    const put = (geos: THREE.BufferGeometry[], mat: THREE.Material, spans: Span[]): void => {
+      const faces = spans.at(-1)!.end;
+      const merged = batch && faces >= 512 ? batch.merge(geos, faces) : mergeGeometries(geos, false);
+      if (!merged) return;
+      const mesh = spans.length > 1 ? new Merged(merged, mat, spans) : new THREE.Mesh(merged, mat);
+      const source = spans[0]!.source;
       // Keep the triangle order for Merged's face-to-source spans. Indexed
       // corners also let the picker reject whole blocks on a miss.
-      indexExact(mesh.geometry);
-      mesh.geometry.computeBoundingSphere();
+      if (!merged.index) indexExact(merged);
+      merged.computeBoundingSphere();
       mesh.name = `era-${(mesh.material as THREE.Material).name || 'surface'}`;
       mesh.receiveShadow = !mesh.material || !(mesh.material as THREE.Material).userData?.noReceiveShadow;
       if (source) tagSource(mesh, source);
@@ -1466,8 +1547,7 @@ class Kit {
           if (!mat.transparent && shade) for (const geo of geos) shade.add(geo, IN_AMOS, mat.side === THREE.DoubleSide);
           const faces = geos.reduce((sum, geo) => sum + trianglesOf(geo), 0);
           if (mat.transparent || faces >= RICH) {
-            const merged = mergeGeometries(geos, false);
-            if (merged) put(new THREE.Mesh(merged, mat), source);
+            put(geos, mat, [{ end: faces, source }]);
             continue;
           }
           const key = `${mat.uuid} ${indoors}`;
@@ -1479,8 +1559,7 @@ class Kit {
       }
     }
     for (const { mat, geos, spans } of plain.values()) {
-      const merged = mergeGeometries(geos, false);
-      if (merged) put(spans.length > 1 ? new Merged(merged, mat, spans) : new THREE.Mesh(merged, mat), spans[0]!.source);
+      put(geos, mat, spans);
     }
     this.parts.clear();
   }
@@ -2639,6 +2718,7 @@ const DEFAULT_LECHEM_SHAPE = 'rambam_box';
 
 /** What the eras borrow: materials, the parts of the Third model, and its people. */
 class Store {
+  staticBatch?: StaticEraBatch;
   private bent: THREE.Object3D[] | null = null;
   private rooms: RoomMats | null = null;
 
@@ -3386,6 +3466,7 @@ class Workshop {
 
   private applyShittah(options: ShittahOptions): void {
     this.lastShittah = options;
+    this.home.group.userData.doubleParoches = this.isDoubleParoches();
     const { menorahBranches, meilBells } = options;
     const curved = menorahBranches === 'curved';
     if (curved && !this.round) {
@@ -3668,7 +3749,7 @@ class Workshop {
     for (const site of sites) {
       if (!site) continue;
       const screens = open.has(site) ? null : this.screens;
-      site.kit.flush(site.shade, screens);
+      site.kit.flush(site.shade, screens, this.store.staticBatch);
       site.solids.scale.setScalar(AMAH);
       site.shade.finish(site.group, screens);
     }
@@ -12659,6 +12740,8 @@ function herodianChuldahGates(w: Workshop): void {
     f.box(m.shish, -clearHalf - 0.3, clearHalf + 0.3, -0.18, 0.02, -1.95, 2.0);
 
     const interior = huldahLayout(false, arches, landingY * AMAH);
+    // Reuse the exact terrain sample for the visibility graph's sloping vault.
+    (w.group.userData.huldahLandings ??= [])[arches - 2] = landingY * AMAH;
     const tunnel = buildHuldahInterior(interior, gateMeters, yaw, {
       material: (mat) => { w.ownMaterial(mat); },
     });
@@ -18369,6 +18452,24 @@ export function buildTempleEras(
     }
   };
 
+  const persistent = options.persistentGeometryCache !== false && canCacheGeometry();
+  const cacheKey = (id: AlternateEra): GeometryCacheKey => ({
+    appVersion: ERA_BUILDER_VERSION, era: id, quality: 'static-kit',
+    shittahHash: hashShittahOptions({ ...shittah }),
+    amahCm: Math.round(AMAH_STANDARDS[shittah.amahStandard].meters * 1000) / 10,
+  });
+  const writes = new Map<AlternateEra, ReturnType<typeof setTimeout>>();
+  const persist = (batch: StaticEraBatch): void => {
+    if (!batch.dirty || !batch.output.length) return;
+    const id = batch.key.era as AlternateEra;
+    clearTimeout(writes.get(id));
+    writes.set(id, setTimeout(() => {
+      writes.delete(id);
+      const cache = new IndexedDbGeometryCache();
+      void cache.put(batch.key, batch.output).finally(() => cache.close()).catch(() => {});
+    }, 0));
+  };
+
   const show = (id: AlternateEra): BuiltEra => {
     const have = built.get(id);
     if (have) {
@@ -18378,7 +18479,15 @@ export function buildTempleEras(
       return have;
     }
     store ??= new Store(materials, makeMats(materials), thirdTempleGroups, options);
-    const next = BUILDERS[id](store);
+    const key = persistent ? cacheKey(id) : undefined;
+    const batch = key && new StaticEraBatch(key, takeEraGeometry(group.parent ?? group, key));
+    store.staticBatch = batch;
+    let next: BuiltEra;
+    try {
+      next = BUILDERS[id](store);
+    } finally {
+      store.staticBatch = undefined;
+    }
     try {
       next.group.visible = false;
       if (atmosphere) next.setAtmosphere(atmosphere);
@@ -18400,6 +18509,7 @@ export function buildTempleEras(
     }
     built.set(id, next);
     evictLRU(id);
+    if (batch) persist(batch);
     return next;
   };
 
@@ -18407,6 +18517,11 @@ export function buildTempleEras(
     group,
     get ready() { return store?.m.ready ?? idle; },
     getEra: () => era,
+    async prefetchEra(id) {
+      if (!persistent || id === 'bayis_shlishi' || built.has(id)) return;
+      const wanted = formatGeometryCacheKey(cacheKey(id));
+      await prefetchEraGeometry(group.parent ?? group, key => formatGeometryCacheKey(key) === wanted);
+    },
     setEra(next) {
       if (next === era) return;
       // Keep the current scene intact until the new group has been built and upgraded.
@@ -18424,6 +18539,9 @@ export function buildTempleEras(
       settle();
     },
     dispose() {
+      for (const timer of writes.values()) clearTimeout(timer);
+      writes.clear();
+      cancelEraPrefetch(group.parent ?? group);
       for (const resident of built.values()) resident.dispose();
       built.clear();
       releaseEraStore();

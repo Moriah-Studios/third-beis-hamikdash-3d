@@ -369,6 +369,9 @@ export class CancellationTokenSource {
 
 const DEFAULT_DB_NAME = 'mikdash-compiled-geometry-v1';
 const STORE_NAME = 'geometries';
+// LRU bookkeeping must never deserialize/rewrite the whole 128 MB of vertex data.
+const META_STORE = 'metadata';
+type GeometryMeta = Omit<CachedGeometryEntry, 'geometries'>;
 const LAST_ACCESS_INDEX = 'byLastAccess';
 const DEFAULT_BYTE_BUDGET = 128 * 1024 * 1024; // 128 MB
 
@@ -435,15 +438,32 @@ export class IndexedDbGeometryCache {
 
     this.dbPromise = new Promise<IDBDatabase | null>((resolve) => {
       try {
-        const req = idb.open(this.dbName, 1);
+        const req = idb.open(this.dbName, 2);
         req.onupgradeneeded = () => {
           const db = req.result;
+          const meta = db.createObjectStore(META_STORE, { keyPath: 'key' });
           if (!db.objectStoreNames.contains(STORE_NAME)) {
-            const store = db.createObjectStore(STORE_NAME, { keyPath: 'key' });
-            store.createIndex(LAST_ACCESS_INDEX, 'lastAccess', { unique: false });
+            db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+          } else {
+            // Preserve v1 bundles on upgrade, one record at a time.
+            const store = req.transaction!.objectStore(STORE_NAME);
+            if (store.indexNames.contains(LAST_ACCESS_INDEX)) store.deleteIndex(LAST_ACCESS_INDEX);
+            const records = store.openCursor();
+            records.onsuccess = () => {
+              const cursor = records.result;
+              if (!cursor) return;
+              const { geometries: _buffers, ...info } = cursor.value as CachedGeometryEntry;
+              meta.put(info);
+              cursor.continue();
+            };
           }
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (this.disabled) { db.close(); return; } // late success following onblocked
+          db.onversionchange = () => { db.close(); this.dbPromise = null; };
+          resolve(db);
+        };
         req.onerror = () => {
           this.disabled = true;
           resolve(null);
@@ -466,6 +486,19 @@ export class IndexedDbGeometryCache {
     return db !== null;
   }
 
+  /** Most recently used matching bundle, without reading any geometry. */
+  async latestKey(matches: (key: GeometryCacheKey) => boolean): Promise<GeometryCacheKey | undefined> {
+    const db = await this.openDb();
+    if (!db) return;
+    try {
+      const store = db.transaction(META_STORE, 'readonly').objectStore(META_STORE);
+      const entries = await reqPromise(store.getAll()) as GeometryMeta[];
+      return entries.sort((a, b) => b.lastAccess - a.lastAccess).find(entry => matches(entry.meta))?.meta;
+    } catch {
+      return;
+    }
+  }
+
   async get(
     cacheKey: GeometryCacheKey | string,
     token?: CancellationToken,
@@ -480,18 +513,14 @@ export class IndexedDbGeometryCache {
 
     const key = typeof cacheKey === 'string' ? cacheKey : formatGeometryCacheKey(cacheKey);
     try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const record = (await reqPromise(store.get(key))) as CachedGeometryEntry | undefined;
-      if (!record) {
+      const tx = db.transaction([STORE_NAME, META_STORE], 'readwrite');
+      const record = (await reqPromise(tx.objectStore(STORE_NAME).get(key))) as CachedGeometryEntry | undefined;
+      if (!record || !Array.isArray(record.geometries)) {
         this.misses++;
         return null;
       }
-      const updated: CachedGeometryEntry = {
-        ...record,
-        lastAccess: Date.now(),
-      };
-      store.put(updated);
+      const { geometries: _buffers, ...info } = record;
+      tx.objectStore(META_STORE).put({ ...info, lastAccess: Date.now() });
       await txDone(tx);
       token?.throwIfCancelled();
       this.hits++;
@@ -519,44 +548,32 @@ export class IndexedDbGeometryCache {
     if (newBytes > this.budgetBytes) return false;
 
     try {
-      // Phase 1: measure current byte total & evict oldest LRU entries if over budget
-      const inspectTx = db.transaction(STORE_NAME, 'readwrite');
+      const inspectTx = db.transaction([STORE_NAME, META_STORE], 'readwrite');
       const store = inspectTx.objectStore(STORE_NAME);
-      const all = (await reqPromise(store.getAll())) as CachedGeometryEntry[];
-      let totalBytes = 0;
-      let existingBytes = 0;
-      for (const item of all) {
-        if (item.key === key) existingBytes = item.byteLength;
-        else totalBytes += item.byteLength;
-      }
-
-      if (totalBytes + newBytes > this.budgetBytes) {
-        const candidates = all
-          .filter((item) => item.key !== key)
-          .sort((a, b) => a.lastAccess - b.lastAccess);
-        for (const victim of candidates) {
-          if (totalBytes + newBytes <= this.budgetBytes) break;
+      const meta = inspectTx.objectStore(META_STORE);
+      const all = (await reqPromise(meta.getAll())) as GeometryMeta[];
+      token?.throwIfCancelled();
+      const candidates = all.filter(item => item.key !== key);
+      let totalBytes = candidates.reduce((sum, item) => sum + item.byteLength, newBytes);
+      let evicted = 0;
+      if (totalBytes > this.budgetBytes) {
+        for (const victim of candidates.sort((a, b) => a.lastAccess - b.lastAccess)) {
+          if (totalBytes <= this.budgetBytes) break;
           store.delete(victim.key);
+          meta.delete(victim.key);
           totalBytes -= victim.byteLength;
-          this.evictions++;
+          evicted++;
         }
-      } else if (existingBytes > 0) {
-        // Replaces existing entry cleanly via put
       }
-
       const now = Date.now();
-      const entry: CachedGeometryEntry = {
-        key,
-        meta: cacheKey,
-        geometries,
-        byteLength: newBytes,
-        lastAccess: now,
-        createdAt: now,
-      };
-      store.put(entry);
+      const info: GeometryMeta = { key, meta: cacheKey, byteLength: newBytes, lastAccess: now, createdAt: now };
+      store.put({ ...info, geometries });
+      meta.put(info);
       await txDone(inspectTx);
+      this.evictions += evicted;
       return true;
-    } catch {
+    } catch (err) {
+      if (err instanceof CancellationError) throw err;
       return false;
     }
   }
@@ -566,8 +583,9 @@ export class IndexedDbGeometryCache {
     if (!db) return false;
     const key = typeof cacheKey === 'string' ? cacheKey : formatGeometryCacheKey(cacheKey);
     try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db.transaction([STORE_NAME, META_STORE], 'readwrite');
       tx.objectStore(STORE_NAME).delete(key);
+      tx.objectStore(META_STORE).delete(key);
       await txDone(tx);
       return true;
     } catch {
@@ -579,8 +597,9 @@ export class IndexedDbGeometryCache {
     const db = await this.openDb();
     if (!db) return;
     try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db.transaction([STORE_NAME, META_STORE], 'readwrite');
       tx.objectStore(STORE_NAME).clear();
+      tx.objectStore(META_STORE).clear();
       await txDone(tx);
     } catch {
       // Ignore storage errors during clear
@@ -601,8 +620,8 @@ export class IndexedDbGeometryCache {
       };
     }
     try {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const entries = (await reqPromise(tx.objectStore(STORE_NAME).getAll())) as CachedGeometryEntry[];
+      const tx = db.transaction(META_STORE, 'readonly');
+      const entries = (await reqPromise(tx.objectStore(META_STORE).getAll())) as GeometryMeta[];
       let totalBytes = 0;
       for (const e of entries) totalBytes += e.byteLength;
       return {
@@ -633,6 +652,62 @@ export class IndexedDbGeometryCache {
     db?.close();
     this.dbPromise = null;
   }
+}
+
+/** Bump when the static Kit compiler or its buffer schema changes. */
+const kitVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+const kitCommit = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'local';
+export const ERA_BUILDER_VERSION = `kit-1/${kitVersion}/${kitCommit}`;
+
+// One speculative read per Temple root. Never keep a scene, mesh, or material
+// alive via the cache. A synchronous build consumes only an already-ready hit.
+interface EraRead {
+  key?: string;
+  buffers?: readonly SerializedGeometry[];
+  expiry?: ReturnType<typeof setTimeout>;
+}
+const eraReads = new WeakMap<THREE.Object3D, EraRead>();
+
+export function cancelEraPrefetch(root: THREE.Object3D): void {
+  clearTimeout(eraReads.get(root)?.expiry);
+  eraReads.delete(root);
+}
+
+export async function prefetchEraGeometry(
+  root: THREE.Object3D,
+  matches: (key: GeometryCacheKey) => boolean = () => true,
+): Promise<void> {
+  if (!getSafeIndexedDb()) return;
+  cancelEraPrefetch(root);
+  const read: EraRead = {};
+  eraReads.set(root, read);
+  const cache = new IndexedDbGeometryCache();
+  try {
+    const key = await cache.latestKey(k => k.appVersion === ERA_BUILDER_VERSION && matches(k));
+    if (!key || eraReads.get(root) !== read) return;
+    read.key = formatGeometryCacheKey(key);
+    const buffers = await cache.get(key);
+    if (buffers && eraReads.get(root) === read) {
+      read.buffers = buffers;
+      // A visitor may never switch eras. Release the speculative payload
+      // without retaining a reference to the scene in the timer.
+      read.expiry = setTimeout(() => { read.buffers = undefined; }, 60_000);
+    }
+  } catch {
+    // Storage can become unavailable while a browser is restoring a tab.
+  } finally {
+    await cache.close();
+  }
+}
+
+export function takeEraGeometry(root: THREE.Object3D, key: GeometryCacheKey): readonly SerializedGeometry[] | undefined {
+  const read = eraReads.get(root);
+  cancelEraPrefetch(root);
+  return read?.key === formatGeometryCacheKey(key) ? read.buffers : undefined;
+}
+
+export function canCacheGeometry(): boolean {
+  return getSafeIndexedDb() !== null;
 }
 
 // ---------------------------------------------------------------------------

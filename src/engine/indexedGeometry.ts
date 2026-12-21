@@ -122,11 +122,13 @@ function copyVertexRange(
  *  - `geo.groups`, `geo.name`, `geo.userData`
  *
  * Automatically selects `Uint16Array` when unique vertices `< 65536`, else `Uint32Array`.
+ * Use `inPlace` only on owned, pre-upload buffers. Welding cannot enlarge the
+ * bounds, so retain existing volumes and leave missing ones lazy in that case.
  */
-export function weldIndexedGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+export function weldIndexedGeometry(geo: THREE.BufferGeometry, inPlace = false): THREE.BufferGeometry {
   const posAttr = geo.getAttribute('position');
   if (!posAttr || posAttr.count === 0) {
-    const empty = geo.clone();
+    const empty = inPlace ? geo : geo.clone();
     if (!empty.index) empty.setIndex(new THREE.BufferAttribute(new Uint16Array(0), 1));
     return empty;
   }
@@ -221,10 +223,7 @@ export function weldIndexedGeometry(geo: THREE.BufferGeometry): THREE.BufferGeom
     outIndices[t] = found;
   }
 
-  const out = new THREE.BufferGeometry();
-  out.name = geo.name;
-  out.userData = { ...geo.userData };
-  out.morphTargetsRelative = geo.morphTargetsRelative;
+  const out = inPlace ? geo : new THREE.BufferGeometry();
 
   for (const view of views) {
     out.setAttribute(view.name, copyVertexRange(view.attr, firstSrcVert, uniqueCount));
@@ -243,7 +242,11 @@ export function weldIndexedGeometry(geo: THREE.BufferGeometry): THREE.BufferGeom
 
   const finalIndex = uniqueCount < 65536 ? new Uint16Array(outIndices) : outIndices;
   out.setIndex(new THREE.BufferAttribute(finalIndex, 1));
+  if (inPlace) return out;
 
+  out.name = geo.name;
+  out.userData = { ...geo.userData };
+  out.morphTargetsRelative = geo.morphTargetsRelative;
   for (const grp of geo.groups) {
     out.addGroup(grp.start, grp.count, grp.materialIndex);
   }
@@ -746,12 +749,7 @@ export class IndexedGeometryBuilder {
     );
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
 
-    if (weld) {
-      const welded = weldIndexedGeometry(geo);
-      geo.dispose();
-      return welded;
-    }
-    return geo;
+    return weld ? weldIndexedGeometry(geo, true) : geo;
   }
 }
 

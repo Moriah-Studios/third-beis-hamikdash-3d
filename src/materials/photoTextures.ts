@@ -788,12 +788,16 @@ function photoSignatureFor(quality: MaterialQuality): string {
 
 /** Upgrade a placeholder Texture in-place with a decoded image or canvas and refresh any derived normal maps. */
 function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, derivedSize?: number): void {
-  const prevImage = target.image as { width?: number; height?: number } | null | undefined;
-  const nextImage = loaded.image as { width?: number; height?: number } | null | undefined;
-  // WebGPU GPUTextures and WebGL2 texStorage2D both use immutable dimensions; release the old GPU texture whenever
-  // resizing (e.g. 1x1 placeholder -> 512px -> 2048px) so glTexSubImage2D never overflows texture dimensions.
-  const resized = prevImage?.width !== nextImage?.width || prevImage?.height !== nextImage?.height;
-  if (preferRgbaLinear || resized) target.dispose();
+  const prevImage: unknown = target.image;
+  // Both WebGL2 (texStorage2D) and WebGPU (GPUTexture) allocate immutable texture storage dimensions;
+  // release the previous GPU texture before uploading a resized image to avoid GL_INVALID_VALUE in texSubImage2D.
+  const prevW = (prevImage as { width?: number } | null)?.width ?? 0;
+  const prevH = (prevImage as { height?: number } | null)?.height ?? 0;
+  const nextW = (loaded.image as { width?: number } | null)?.width ?? 0;
+  const nextH = (loaded.image as { height?: number } | null)?.height ?? 0;
+  if (preferRgbaLinear || prevW !== nextW || prevH !== nextH || target.flipY !== loaded.flipY || target.colorSpace !== loaded.colorSpace) {
+    target.dispose();
+  }
   target.name = loaded.name;
   target.image = loaded.image;
   target.wrapS = loaded.wrapS;
@@ -817,8 +821,9 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
   for (const [strength, normalTex] of existing.normals) {
     const built = buildNormalData(target, strength, existing.size);
     if (!built) continue;
-    const resizedNormal = normalTex.image.width !== built.width || normalTex.image.height !== built.height;
-    if (preferRgbaLinear || resizedNormal) normalTex.dispose();
+    if (preferRgbaLinear || normalTex.image.width !== built.width || normalTex.image.height !== built.height) {
+      normalTex.dispose();
+    }
     normalTex.image.data = rgbToRgba(built.data);
     normalTex.image.width = built.width;
     normalTex.image.height = built.height;

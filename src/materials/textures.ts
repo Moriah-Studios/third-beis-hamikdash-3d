@@ -875,8 +875,8 @@ function mapTextures(
 
 function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number): void {
   [map, normalMap, orm].forEach((texture, i) => {
-    // Both WebGPU GPUTextures and WebGL2 texStorage2D have immutable dimensions; dispose before resizing
-    // so glTexSubImage2D never overflows texture dimensions with GL_INVALID_VALUE.
+    // Both WebGL2 (texStorage2D) and WebGPU (GPUTexture) allocate immutable storage dimensions;
+    // release the small Frame-1 placeholder GPU texture before resizing.
     if (texture.image.width !== w || texture.image.height !== h) texture.dispose();
     const raw = pixels[i]!;
     texture.image.data = i > 0 ? rgbToRgba(raw) : raw;

@@ -19,6 +19,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ALL_CELLS_MASK, CELL_HULDAH_TUNNELS, CELL_MATMONIYOS_MOKED, PortalVisibilityGraph, cellBit } from './portalCells';
 import { weldIndexedGeometry } from './indexedGeometry';
 import { bindAnimation, unbindAnimation } from '../materials/shaders';
 import { HEICHAL, KODESH_HAKODASHIM, PARTITION, ULAM, amah } from '../data/dimensions';
@@ -35,12 +36,7 @@ const ATTRIBUTES = ['position', 'normal', 'uv'] as const;
 /** Builders own these pre-upload objects, including the geometry tracked
  * for disposal by an upstream builder. Keep that identity when welding. */
 export function indexExact(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const indexed = weldIndexedGeometry(g);
-  g.attributes = indexed.attributes;
-  g.morphAttributes = indexed.morphAttributes;
-  g.setIndex(indexed.index);
-  indexed.dispose();
-  return g;
+  return weldIndexedGeometry(g, true);
 }
 
 /** Share equal corners. Vertex work in the renderer and the size of exports fall by half or more. */
@@ -566,6 +562,9 @@ interface Item {
   inside: boolean;
   /** One bit for each of ROOMS that it enters. The box of a long wall can span a room that the wall itself never enters. */
   rooms: number;
+  /** Recompute for moving boxes or after the portal plan is rebuilt. */
+  cellRevision?: number;
+  cells?: number;
   /** Detail levels, or NONE: in the frame, needed in the shadow map, chosen for the next map, and in the last map. */
   seen: number;
   needed: number;
@@ -701,6 +700,7 @@ export class VisibilitySet {
   private lastScale = -1;
   private lastDetailScale = -1;
   private lastExact = false;
+  private lastBypass = false;
   private readonly seesOrnament = (box: THREE.Box3): boolean =>
     this.seesBox(box, this.frame.inside.containsBox(box), ALL_ROOMS);
   private readonly groups: RootGroup[] = [];
@@ -709,6 +709,12 @@ export class VisibilitySet {
   private readonly boundMaps = new WeakSet<THREE.WebGLShadowMap>();
   private readonly stripped = new WeakSet<THREE.Mesh>();
   private readonly mixed = new Map<THREE.InstancedMesh, THREE.InstancedMesh>();
+  private readonly portalGraph = new PortalVisibilityGraph();
+  private cellMask = ALL_CELLS_MASK;
+  private exitCell = 0;
+  private exitCount = 0;
+  private readonly exits: THREE.Frustum[] = [];
+  private readonly exitProjection = new THREE.Matrix4();
   private house = third;
   private eraId: TempleEraId = 'bayis_shlishi';
   /** The active house in world metres at the current amah scale. At scale 1 it is the house itself. */
@@ -846,6 +852,12 @@ export class VisibilitySet {
     if (!(scale > 0) || !Number.isFinite(scale)) return;
     if (templeRoot && templeRoot !== this.templeRoot) {
       this.templeRoot = templeRoot;
+      // The first alternate era is built synchronously as soon as its lazy
+      // module resolves. Start the speculative read while the main scene loads.
+      if (!this.exact && typeof window !== 'undefined' && 'indexedDB' in window) {
+        void import('./geometryWorkerPool').then(({ prefetchEraGeometry }) =>
+          prefetchEraGeometry(templeRoot, key => key.quality === 'static-kit')).catch(() => {});
+      }
       // Roots taken in before the Temple root was known were measured at the scale of that moment.
       for (const group of this.groups) {
         group.templed = isUnder(group.root, templeRoot);
@@ -986,14 +998,27 @@ export class VisibilitySet {
   private rebuildActive(): void {
     let index = 0;
     let changed = false;
+    let ezrasNashimIncluded = false, doubleParoches = true, existingPlatform = false;
+    let doubleLandingY: number | undefined, tripleLandingY: number | undefined;
     for (const { root, items: group } of this.groups) {
-      if (!standing(root) || !group.length) continue;
+      if (!standing(root)) continue;
+      if (root.name === 'ezras_nashim_third') ezrasNashimIncluded = true;
+      if (root.name === 'bayis-shlishi-existing-platform') existingPlatform = true;
+      if (root.userData.doubleParoches === false) doubleParoches = false;
+      if (root.userData.huldahLandings) [doubleLandingY, tripleLandingY] = root.userData.huldahLandings;
+      if (!group.length) continue;
       if (this.items[index] !== group[0] || this.items[index + group.length - 1] !== group[group.length - 1]) {
         for (let i = 0; i < group.length; i++) this.items[index + i] = group[i]!;
         changed = true;
       }
       index += group.length;
     }
+    const revision = this.portalGraph.revision;
+    this.portalGraph.configure({
+      era: this.eraId, amahScale: this.amahScale, ezrasNashimIncluded, doubleParoches,
+      existingPlatform, doubleLandingY, tripleLandingY,
+    });
+    if (revision !== this.portalGraph.revision) this.stale = true;
     if (this.items.length !== index) changed = true;
     this.items.length = index;
     if (changed) {
@@ -1172,6 +1197,7 @@ export class VisibilitySet {
         const batch = new OrnamentBatch(mesh, () => {
           const next = boundsOf(mesh);
           item.box.union(next);
+          item.cellRevision = undefined;
           if (item.canonical) {
             const s = this.amahScale;
             const shift = SCALE_PIVOT_METERS[0] * (1 - s);
@@ -1294,6 +1320,10 @@ export class VisibilitySet {
     const { eye } = this;
     this.viewCount = this.planeCount = 0;
     this.region.makeEmpty();
+    if (this.cutaway) {
+      this.view(EVERYWHERE, 0, 0, true);
+      return;
+    }
     const { rooms, portals, windows, inside } = this.frame;
     let room = 0;
     if (eye.x > inside.min.x && eye.y > inside.min.y && eye.y < inside.max.y) {
@@ -1322,6 +1352,50 @@ export class VisibilitySet {
     for (const plane of this.frustum.planes) if (reach(plane, box) < -margin) return false;
     for (let i = from; i < to; i++) if (reach(this.planes[i]!, box) < -margin) return false;
     return true;
+  }
+
+  /** A visible exit admits only a slice of the exterior. Form the four
+   * planes of its projected rectangle without disturbing the shadow views. */
+  private updateCells(camera: THREE.PerspectiveCamera, bypass: boolean): void {
+    this.exitCell = this.exitCount = 0;
+    this.cellMask = ALL_CELLS_MASK;
+    if (bypass) return;
+    const { visibleCellMask, cameraCell, clippedPortals } = this.portalGraph.traversePortals(camera, {
+      viewProjection: this.matrix, trace: false,
+    });
+    this.cellMask = visibleCellMask;
+    if (visibleCellMask === ALL_CELLS_MASK || (cameraCell !== CELL_HULDAH_TUNNELS && cameraCell !== CELL_MATMONIYOS_MOKED)) return;
+    this.exitCell = cellBit(cameraCell);
+    for (const { screenRect: r } of clippedPortals) {
+      const dx = r.maxX - r.minX + 0.004, dy = r.maxY - r.minY + 0.004;
+      this.exitProjection.set(
+        2 / dx, 0, 0, -(r.minX + r.maxX) / dx,
+        0, 2 / dy, 0, -(r.minY + r.maxY) / dy,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      ).multiply(this.matrix);
+      const frustum = this.exits[this.exitCount++] ??= new THREE.Frustum();
+      frustum.setFromProjectionMatrix(this.exitProjection);
+    }
+  }
+
+  /** Cell masks constrain the camera pass only. Off-camera casters can
+   * still project through a doorway or window. */
+  private seesCell(box: THREE.Box3, item?: Item): boolean {
+    if (this.cellMask === ALL_CELLS_MASK) return true;
+    let cells = item?.cells;
+    if (!item || item.moving || item.cellRevision !== this.portalGraph.revision) {
+      cells = this.portalGraph.computeCellMembershipMask(box);
+      if (item && !item.moving) {
+        item.cells = cells;
+        item.cellRevision = this.portalGraph.revision;
+      }
+    }
+    if (cells === undefined) return true;
+    if (!(cells & this.cellMask)) return false;
+    if (!this.exitCount || (cells & this.exitCell)) return true;
+    for (let i = 0; i < this.exitCount; i++) if (this.exits[i]!.intersectsBox(box)) return true;
+    return false;
   }
 
   private seesBox(box: THREE.Box3, inside: boolean, rooms: number): boolean {
@@ -1541,12 +1615,18 @@ export class VisibilitySet {
     const tanHalfFov = projY > 1e-4 ? 1 / projY : Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     const pixel = ((2 * tanHalfFov) / Math.max(1, height)) * this.detailScale;
     // Ground, rocks and groves are entirely outdoors. Skip the patch pass when camera & settings are unchanged.
+    const bypass = !this.enabled || this.cutaway || this.exact || this.probeOverride
+      || !!camera.userData.aerial || !!camera.userData.overview || !!camera.userData.roofOff
+      || this.scene.children.some(child => child.visible && child.name === 'Matmoniyos Cutaway Vault');
     const patchesDirty = this.stale
+      || this.lastExact !== this.exact || this.lastBypass !== bypass
       || this.lastPatchPixel !== pixel
       || this.lastPatchEnabled !== this.enabled
       || this.lastPatchCount !== this.patches.length
       || !this.matrix.equals(this.lastPatchMatrix);
     if (patchesDirty) {
+      this.lastBypass = bypass;
+      this.updateCells(camera, bypass);
       this.lastPatchMatrix.copy(this.matrix);
       this.lastPatchPixel = pixel;
       this.lastPatchEnabled = this.enabled;
@@ -1555,7 +1635,7 @@ export class VisibilitySet {
         let changed = false;
         for (let i = 0; i < batch.patches.length; i++) {
           const { box, spheres } = batch.patches[i]!;
-          let level = !this.enabled ? 0 : this.seesBox(box, false, 1) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel) : NONE;
+          let level = !this.enabled ? 0 : this.seesBox(box, false, 1) && this.seesCell(box) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel) : NONE;
           // This was three's second test when each patch had its own draw.
           if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
           if (batch.levels[i] === level) continue;
@@ -1616,7 +1696,7 @@ export class VisibilitySet {
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
       item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item) && !this.farHidden(item)
-        && this.seesBox(box, item.inside, item.rooms)
+        && this.seesBox(box, item.inside, item.rooms) && this.seesCell(box, item)
         ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
       if (item.ornaments && !this.exact && item.seen !== NONE) {
         const batch = item.ornaments[item.seen];

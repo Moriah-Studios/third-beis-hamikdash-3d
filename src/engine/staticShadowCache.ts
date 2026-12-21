@@ -1,502 +1,615 @@
 /**
- * Static vs. Dynamic Far Shadow Depth-Blit Cache (`three@0.188.0`, WebGL2).
+ * Static vs. moving far sun shadow cache (`three@0.188.0`, WebGL2).
  *
- * Splits the far directional sun shadow pass into:
- *  1. **Static Architectural Pass**: cached in a matching `WebGLRenderTarget`
- *     depth buffer (`1024²–4096²`) and rebuilt ONLY when
- *     `(lightDir, orthoBounds, casterVersion, amahScale, era, mapSize)` changes.
- *  2. **Dynamic Mover Pass** (Kohanim / pilgrims at 5–15 Hz): executes a fast
- *     GPU `gl.blitFramebuffer(..., gl.DEPTH_BUFFER_BIT, gl.NEAREST)` from the
- *     cached static depth FBO into the live directional light shadow map FBO,
- *     then renders ONLY dynamic mover casters on top with `autoClear = false`.
+ * The far sun shadow map is drawn again every fourth frame while people walk
+ * within 25 m of the camera (`VisibilitySet.update`), even when only they moved.
+ * This cache keeps the depth of everything that stands still, and on such a
+ * redraw it copies that depth into the shadow map with one
+ * `gl.blitFramebuffer(..., DEPTH_BUFFER_BIT, NEAREST)` and draws only the
+ * moving casters on top of it.
  *
- * Gracefully falls back to a full `renderer.shadowMap.render` whenever WebGL2
- * FBO handles are unavailable, `VSMShadowMap` is active, or `exact` capture mode
- * requests a deterministic full redraw.
+ * The result is the same map, texel for texel, as a full draw: a depth map holds
+ * the nearest of all casters whatever order they come in, the copy is exact
+ * (same size, same `DEPTH_COMPONENT24` format, nearest filter), and the moving
+ * casters go through three's own shadow pass (its depth materials, sides, alpha
+ * test, skinning, instancing and frustum test). The cache is used only when the
+ * static part is provably the same as when it was taken:
+ *
+ *  - the light: world position, target, orthographic box, zoom, map size, depth mode;
+ *  - the caller's revision string (era, quality tier);
+ *  - a 64-bit signature of every static caster that three would draw: id,
+ *    world matrix, geometry, index and draw range (the compacted shadow batches),
+ *    instance count and matrices, and material (id, version, side, alpha test).
+ *
+ * A caster is "moving" when it or a parent is a figure (`userData.worldBounds`),
+ * a skinned or morphed mesh, a bone, a posed or animated part, or a BatchedMesh.
+ * Anything else counts as static, so a static part that does move changes the
+ * signature and rebuilds the cache: never a stale shadow.
+ *
+ * The hook sits *under* `VisibilitySet.bindShadowMap`'s wrapper, so it sees the
+ * caster layers that the set has just switched on. Install it before the set
+ * binds the same `WebGLShadowMap` (and again, before the set, after a context
+ * restore, when three makes a new one).
+ *
+ * Every other case runs three's own draw unchanged: a deterministic capture, XR,
+ * VSM, another light, a resize, a first map, or a light or crop that changed
+ * since the last redraw. The cache is (re)built only once the light and the
+ * static set have stayed the same for two redraws in a row, so a moving camera
+ * pays no extra pass.
  *
  * Node-headless safe (never touches `WebGL2RenderingContext` or DOM at import time).
  */
 import * as THREE from 'three';
 
+/** Layer bit that marks moving casters during the split passes. Nothing else in the app uses it. */
+export const MOVING_SHADOW_LAYER = 30;
+const MOVING_BIT = 1 << MOVING_SHADOW_LAYER;
+
+/** The parts of the light and its map that decide where every static caster lands in the map. */
 export interface StaticShadowKey {
-  readonly lightDirX: number;
-  readonly lightDirY: number;
-  readonly lightDirZ: number;
-  readonly orthoLeft: number;
-  readonly orthoRight: number;
-  readonly orthoTop: number;
-  readonly orthoBottom: number;
-  readonly orthoNear: number;
-  readonly orthoFar: number;
-  readonly casterVersion: number;
-  readonly amahScale: number;
-  readonly era: string;
-  readonly mapSize: number;
+  lightX: number; lightY: number; lightZ: number;
+  targetX: number; targetY: number; targetZ: number;
+  left: number; right: number; top: number; bottom: number; near: number; far: number; zoom: number;
+  mapWidth: number; mapHeight: number;
+  reversedDepth: boolean;
+  revision: string;
 }
 
-export type ShadowPassMode = 'static_only' | 'dynamic_only' | 'all';
-
-export interface StaticShadowUpdateParams {
-  readonly renderer: THREE.WebGLRenderer;
-  readonly scene: THREE.Scene;
-  readonly camera: THREE.Camera;
-  readonly light: THREE.DirectionalLight;
-  readonly key: StaticShadowKey;
-  /** Deterministic capture mode forces a full redraw without using cached depth. */
-  readonly exact?: boolean;
-  /** Whether dynamic movers changed and need to be drawn onto the cached static depth. */
-  readonly dynamicDirty?: boolean;
-  /**
-   * Callback that configures scene visibility/layers for `'static_only'`,
-   * `'dynamic_only'`, or `'all'` and optionally returns a restore function.
-   */
-  readonly preparePass?: (mode: ShadowPassMode) => (() => void) | void;
-  /**
-   * Optional explicit list of dynamic mover objects when `preparePass` is not supplied.
-   */
-  readonly dynamicCasters?: readonly THREE.Object3D[];
+export function emptyStaticShadowKey(): StaticShadowKey {
+  return {
+    lightX: NaN, lightY: NaN, lightZ: NaN, targetX: NaN, targetY: NaN, targetZ: NaN,
+    left: NaN, right: NaN, top: NaN, bottom: NaN, near: NaN, far: NaN, zoom: NaN,
+    mapWidth: 0, mapHeight: 0, reversedDepth: false, revision: '',
+  };
 }
 
-export type StaticShadowResultMode =
-  | 'skipped'
-  | 'static_rebuild'
-  | 'dynamic_blit'
-  | 'full_fallback';
-
-export interface StaticShadowStats {
-  readonly mode: StaticShadowResultMode;
-  readonly staticHits: number;
-  readonly staticRebuilds: number;
-  readonly dynamicBlits: number;
-  readonly fallbacks: number;
-  readonly mapSize: number;
+/** Fill `out` from the light as it is now. World matrices must be current. */
+export function buildStaticShadowKey(
+  light: THREE.DirectionalLight,
+  revision: string,
+  reversedDepth: boolean,
+  out: StaticShadowKey = emptyStaticShadowKey(),
+): StaticShadowKey {
+  const l = light.matrixWorld.elements;
+  const t = light.target.matrixWorld.elements;
+  const cam = light.shadow.camera;
+  out.lightX = l[12]!; out.lightY = l[13]!; out.lightZ = l[14]!;
+  out.targetX = t[12]!; out.targetY = t[13]!; out.targetZ = t[14]!;
+  out.left = cam.left; out.right = cam.right; out.top = cam.top; out.bottom = cam.bottom;
+  out.near = cam.near; out.far = cam.far; out.zoom = cam.zoom;
+  out.mapWidth = light.shadow.map?.width ?? 0;
+  out.mapHeight = light.shadow.map?.height ?? 0;
+  out.reversedDepth = reversedDepth;
+  out.revision = revision;
+  return out;
 }
+
+/** Exact comparison: any change at all moves texels, so no tolerance. */
+export function staticShadowKeysEqual(a: StaticShadowKey, b: StaticShadowKey): boolean {
+  return a.lightX === b.lightX && a.lightY === b.lightY && a.lightZ === b.lightZ
+    && a.targetX === b.targetX && a.targetY === b.targetY && a.targetZ === b.targetZ
+    && a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom
+    && a.near === b.near && a.far === b.far && a.zoom === b.zoom
+    && a.mapWidth === b.mapWidth && a.mapHeight === b.mapHeight
+    && a.reversedDepth === b.reversedDepth && a.revision === b.revision;
+}
+
+function copyKey(from: StaticShadowKey, to: StaticShadowKey): void {
+  Object.assign(to, from);
+}
+
+// ---------------------------------------------------------------------------
+// 64-bit signature of the static casters (two independent 32-bit lanes)
+// ---------------------------------------------------------------------------
+
+const f32 = new Float32Array(1);
+const u32 = new Uint32Array(f32.buffer);
+let laneA = 0;
+let laneB = 0;
+
+function hashReset(): void {
+  laneA = 0x811c9dc5;
+  laneB = 0x9747b28c;
+}
+
+function hashInt(v: number): void {
+  laneA = Math.imul(laneA ^ v, 0x01000193);
+  laneB = Math.imul(laneB ^ v, 0x5bd1e995);
+  laneB ^= laneB >>> 13;
+}
+
+/** Hash the float32 bits: three uploads matrices as float32, so a smaller change draws nothing different. */
+function hashFloat(v: number): void {
+  f32[0] = v;
+  hashInt(u32[0]!);
+}
+
+interface VersionedAttribute { version?: number; data?: { version?: number }; count?: number }
+
+function attributeVersion(attribute: VersionedAttribute | null | undefined): number {
+  if (!attribute) return -1;
+  return attribute.version ?? attribute.data?.version ?? -2;
+}
+
+function hashTexture(texture: THREE.Texture | null | undefined): void {
+  hashInt(texture ? texture.id : -1);
+  hashInt(texture ? texture.version : -1);
+}
+
+/** Everything of a material that three's depth material copies for the shadow pass (`getDepthMaterial`, r188). */
+function hashMaterial(material: THREE.Material | null | undefined): void {
+  if (!material) { hashInt(-1); return; }
+  hashInt(material.id);
+  hashInt(material.version);
+  hashInt(material.side);
+  hashInt(material.shadowSide ?? -1);
+  hashFloat(material.alphaTest);
+  const m = material as THREE.Material & {
+    wireframe?: boolean;
+    map?: THREE.Texture | null;
+    alphaMap?: THREE.Texture | null;
+    displacementMap?: THREE.Texture | null;
+    displacementScale?: number;
+    displacementBias?: number;
+  };
+  hashInt((material.visible ? 1 : 0) | (material.alphaToCoverage ? 2 : 0) | (m.wireframe ? 4 : 0) | (material.clipShadows ? 8 : 0));
+  hashTexture(m.map);
+  hashTexture(m.alphaMap);
+  hashTexture(m.displacementMap);
+  hashFloat(m.displacementScale ?? 0);
+  hashFloat(m.displacementBias ?? 0);
+  // Keilim Studio cuts its vessels with planes that also cut their shadows.
+  const planes = material.clipShadows ? material.clippingPlanes : null;
+  if (planes) {
+    hashInt(planes.length);
+    for (let i = 0; i < planes.length; i++) {
+      const { normal, constant } = planes[i]!;
+      hashFloat(normal.x);
+      hashFloat(normal.y);
+      hashFloat(normal.z);
+      hashFloat(constant);
+    }
+  }
+}
+
+function hashCaster(object: THREE.Object3D): void {
+  hashInt(object.id);
+  const e = object.matrixWorld.elements;
+  for (let i = 0; i < 16; i++) hashFloat(e[i]!);
+  hashInt(object.frustumCulled ? 1 : 0);
+  const geometry = (object as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+  if (geometry) {
+    hashInt(geometry.id);
+    const index = geometry.index as VersionedAttribute | null;
+    hashInt(attributeVersion(index));
+    hashInt(index?.count ?? -1);
+    hashFloat(geometry.drawRange.start);
+    hashFloat(geometry.drawRange.count);
+    hashInt(attributeVersion(geometry.attributes.position as VersionedAttribute | undefined));
+    hashInt(geometry.groups.length);
+  }
+  const instanced = object as THREE.InstancedMesh;
+  if (instanced.isInstancedMesh) {
+    hashInt(instanced.count);
+    hashInt(instanced.instanceMatrix.version);
+  }
+  const material = (object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+  if (Array.isArray(material)) for (let i = 0; i < material.length; i++) hashMaterial(material[i]);
+  else hashMaterial(material);
+}
+
+/** A part that may change from one redraw to the next without anything else changing. */
+function isMovingNode(object: THREE.Object3D): boolean {
+  const data = object.userData as { worldBounds?: unknown; poseSource?: unknown };
+  const mesh = object as THREE.SkinnedMesh & THREE.BatchedMesh;
+  return data.worldBounds !== undefined
+    || data.poseSource !== undefined
+    || mesh.isSkinnedMesh === true
+    || (object as THREE.Bone).isBone === true
+    || mesh.isBatchedMesh === true
+    || (mesh.morphTargetInfluences !== undefined && mesh.morphTargetInfluences.length > 0)
+    || object.animations.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Depth copy
+// ---------------------------------------------------------------------------
 
 interface InternalRenderTargetProps {
   __webglFramebuffer?: WebGLFramebuffer | WebGLFramebuffer[] | null;
 }
 
-interface InternalWebGLState {
-  bindFramebuffer?: (target: number, framebuffer: WebGLFramebuffer | null) => boolean;
-}
-
-const KEY_EPS = 1e-5;
-const _tmpDir = new THREE.Vector3();
-const _tmpTargetPos = new THREE.Vector3();
-const _prevViewport = new THREE.Vector4();
-
-/**
- * Construct a `StaticShadowKey` from a `DirectionalLight` and current scene parameters.
- */
-export function buildStaticShadowKey(
-  light: THREE.DirectionalLight,
-  casterVersion: number,
-  amahScale: number,
-  era: string,
-): StaticShadowKey {
-  light.getWorldPosition(_tmpDir);
-  light.target.getWorldPosition(_tmpTargetPos);
-  _tmpDir.sub(_tmpTargetPos);
-  if (_tmpDir.lengthSq() > 1e-12) _tmpDir.normalize();
-  else _tmpDir.set(0, 1, 0);
-
-  const cam = light.shadow.camera;
-  const mapSize = Math.max(1, Math.round(light.shadow.mapSize.x));
-
-  return {
-    lightDirX: _tmpDir.x,
-    lightDirY: _tmpDir.y,
-    lightDirZ: _tmpDir.z,
-    orthoLeft: cam.left,
-    orthoRight: cam.right,
-    orthoTop: cam.top,
-    orthoBottom: cam.bottom,
-    orthoNear: cam.near,
-    orthoFar: cam.far,
-    casterVersion,
-    amahScale,
-    era,
-    mapSize,
-  };
-}
-
-export function staticShadowKeysEqual(a: StaticShadowKey | null, b: StaticShadowKey): boolean {
-  if (!a) return false;
-  return (
-    a.casterVersion === b.casterVersion &&
-    a.era === b.era &&
-    a.mapSize === b.mapSize &&
-    Math.abs(a.amahScale - b.amahScale) <= KEY_EPS &&
-    Math.abs(a.lightDirX - b.lightDirX) <= KEY_EPS &&
-    Math.abs(a.lightDirY - b.lightDirY) <= KEY_EPS &&
-    Math.abs(a.lightDirZ - b.lightDirZ) <= KEY_EPS &&
-    Math.abs(a.orthoLeft - b.orthoLeft) <= KEY_EPS &&
-    Math.abs(a.orthoRight - b.orthoRight) <= KEY_EPS &&
-    Math.abs(a.orthoTop - b.orthoTop) <= KEY_EPS &&
-    Math.abs(a.orthoBottom - b.orthoBottom) <= KEY_EPS &&
-    Math.abs(a.orthoNear - b.orthoNear) <= KEY_EPS &&
-    Math.abs(a.orthoFar - b.orthoFar) <= KEY_EPS
-  );
-}
-
-function getFramebufferHandle(
-  renderer: THREE.WebGLRenderer,
-  target: THREE.RenderTarget | null | undefined,
-): WebGLFramebuffer | null {
-  if (!target) return null;
-  const props = renderer.properties.get(target) as InternalRenderTargetProps | undefined;
-  const fbo = props?.__webglFramebuffer;
+function framebufferOf(renderer: THREE.WebGLRenderer, target: THREE.RenderTarget): WebGLFramebuffer | null {
+  const fbo = (renderer.properties.get(target) as InternalRenderTargetProps | undefined)?.__webglFramebuffer;
   if (!fbo) return null;
-  if (Array.isArray(fbo)) return fbo[0] ?? null;
-  return fbo;
-}
-
-function isWebGL2Context(gl: WebGLRenderingContext | WebGL2RenderingContext): gl is WebGL2RenderingContext {
-  return typeof (gl as WebGL2RenderingContext).blitFramebuffer === 'function' &&
-    typeof (gl as WebGL2RenderingContext).READ_FRAMEBUFFER === 'number' &&
-    typeof (gl as WebGL2RenderingContext).DRAW_FRAMEBUFFER === 'number';
+  return Array.isArray(fbo) ? fbo[0] ?? null : fbo;
 }
 
 /**
- * Copy the depth attachment from `srcTarget` into `dstTarget` using WebGL2
- * `gl.blitFramebuffer(..., gl.DEPTH_BUFFER_BIT, gl.NEAREST)`.
- * Returns `false` if WebGL2 or either FBO handle is not ready yet.
+ * Copy the depth of `src` into `dst` (same size) with `gl.blitFramebuffer`. Leaves the renderer bound to its
+ * current target again. Returns false when either framebuffer does not exist yet or the sizes differ.
  */
 export function blitDepthFramebuffer(
   renderer: THREE.WebGLRenderer,
-  srcTarget: THREE.RenderTarget,
-  dstTarget: THREE.RenderTarget,
+  src: THREE.RenderTarget,
+  dst: THREE.RenderTarget,
 ): boolean {
-  if (!renderer.capabilities.isWebGL2) return false;
-  const gl = renderer.getContext();
-  if (!isWebGL2Context(gl)) return false;
-
-  const srcFbo = getFramebufferHandle(renderer, srcTarget);
-  const dstFbo = getFramebufferHandle(renderer, dstTarget);
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  if (typeof gl.blitFramebuffer !== 'function') return false;
+  if (src.width !== dst.width || src.height !== dst.height || src.width <= 0 || src.height <= 0) return false;
+  const srcFbo = framebufferOf(renderer, src);
+  const dstFbo = framebufferOf(renderer, dst);
   if (!srcFbo || !dstFbo) return false;
-
-  const w = Math.min(srcTarget.width, dstTarget.width);
-  const h = Math.min(srcTarget.height, dstTarget.height);
-  if (w <= 0 || h <= 0) return false;
-
-  const prevScissor = renderer.getScissorTest();
-  if (prevScissor) renderer.setScissorTest(false);
-
-  const state = renderer.state as unknown as InternalWebGLState;
-  const bindFb = (target: number, fbo: WebGLFramebuffer | null): void => {
-    if (typeof state.bindFramebuffer === 'function') state.bindFramebuffer(target, fbo);
-    else gl.bindFramebuffer(target, fbo);
-  };
-
-  bindFb(gl.READ_FRAMEBUFFER, srcFbo);
-  bindFb(gl.DRAW_FRAMEBUFFER, dstFbo);
-  gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-  bindFb(gl.READ_FRAMEBUFFER, null);
-  bindFb(gl.DRAW_FRAMEBUFFER, null);
-
-  if (prevScissor) renderer.setScissorTest(true);
+  const current = renderer.getRenderTarget();
+  const face = renderer.getActiveCubeFace();
+  const mip = renderer.getActiveMipmapLevel();
+  const { state } = renderer;
+  // A blit is clipped by the scissor test and, on some drivers, held back by the depth write mask.
+  state.setScissorTest(false);
+  state.buffers.depth.setMask(true);
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, srcFbo);
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dstFbo);
+  gl.blitFramebuffer(0, 0, src.width, src.height, 0, 0, dst.width, dst.height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  // Rebind the target three believes is bound, with its own viewport and scissor.
+  renderer.setRenderTarget(current, face, mip);
   return true;
 }
 
-/**
- * Static vs. Dynamic far directional shadow depth cache.
- */
+// ---------------------------------------------------------------------------
+// The cache
+// ---------------------------------------------------------------------------
+
+export interface StaticShadowCacheContext {
+  /** The scene whose own shadow pass the cache serves. */
+  readonly scene: THREE.Scene;
+  /** The only light the cache serves: the far sun. */
+  readonly light: THREE.DirectionalLight;
+  /** False when this redraw must be three's own: deterministic capture, XR, a paused or lost context. */
+  usable(): boolean;
+  /** State the signature cannot see. Changing it rebuilds the cache. */
+  revision(): string;
+}
+
+export type StaticShadowResultMode = 'full' | 'static_rebuild' | 'cached_blit';
+
+export interface StaticShadowStats {
+  /** What the last redraw did. */
+  readonly mode: StaticShadowResultMode;
+  /** Redraws that copied the cached static depth and drew only the moving casters. */
+  readonly cachedBlits: number;
+  /** Redraws that drew the static casters into the cache, then the moving casters. */
+  readonly staticRebuilds: number;
+  /** Redraws left to three's own full draw. */
+  readonly fullDraws: number;
+  /** Moving casters in the last redraw that scanned the scene. */
+  readonly movingCasters: number;
+  /** Side of the cached depth map, 0 when none is held. */
+  readonly mapSize: number;
+  /** True once a depth copy failed: the cache then stays off for the rest of the context. */
+  readonly disabled: boolean;
+}
+
+type ShadowRender = THREE.WebGLShadowMap['render'];
+
+const noClear = (): void => {};
+
 export class StaticShadowCache {
-  private staticTarget: THREE.WebGLRenderTarget | null = null;
-  private depthMaterial: THREE.MeshDepthMaterial | null = null;
-  private lastKey: StaticShadowKey | null = null;
-  private hasValidCache = false;
+  private renderer: THREE.WebGLRenderer | null = null;
+  private readonly hooked = new WeakSet<object>();
+  private target: THREE.WebGLRenderTarget | null = null;
+  /** The copy into a new cache target has been checked once with `gl.getError`. */
+  private verified = false;
+  private broken = false;
   private disposed = false;
 
-  private staticHits = 0;
+  private readonly key = emptyStaticShadowKey();
+  private readonly lastKey = emptyStaticShadowKey();
+  private readonly cachedKey = emptyStaticShadowKey();
+  private lastKeyValid = false;
+  private lastSigA = 0;
+  private lastSigB = 0;
+  private lastSigValid = false;
+  private cachedSigA = 0;
+  private cachedSigB = 0;
+  private cacheValid = false;
+
+  private readonly moving: THREE.Object3D[] = [];
+  private readonly movingMasks: number[] = [];
+  private readonly movingRoots = new Set<THREE.Object3D>();
+  private readonly hidden: THREE.Object3D[] = [];
+
+  private mode: StaticShadowResultMode = 'full';
+  private cachedBlits = 0;
   private staticRebuilds = 0;
-  private dynamicBlits = 0;
-  private fallbacks = 0;
+  private fullDraws = 0;
 
-  get isValid(): boolean {
-    return this.hasValidCache && this.staticTarget !== null;
+  constructor(private readonly context: StaticShadowCacheContext) {}
+
+  /**
+   * Hook `renderer.shadowMap.render`. Call it before `VisibilitySet` binds the same shadow map, so that the set's
+   * caster layers are on when the hook runs. Installing twice on one shadow map does nothing.
+   */
+  install(renderer: THREE.WebGLRenderer): void {
+    if (this.disposed) return;
+    if (this.renderer !== renderer) this.release();
+    this.renderer = renderer;
+    const shadowMap = renderer.shadowMap as THREE.WebGLShadowMap | undefined;
+    if (!shadowMap || typeof shadowMap.render !== 'function' || this.hooked.has(shadowMap)) return;
+    this.hooked.add(shadowMap);
+    const raw: ShadowRender = shadowMap.render;
+    shadowMap.render = (lights, scene, camera) => this.draw(raw, shadowMap, lights, scene, camera);
   }
 
-  get cachedTarget(): THREE.WebGLRenderTarget | null {
-    return this.staticTarget;
-  }
-
-  isStaticDirty(key: StaticShadowKey): boolean {
-    return !this.hasValidCache || !staticShadowKeysEqual(this.lastKey, key);
-  }
-
+  /** Forget the cached depth. The next stable redraw takes it again. */
   invalidate(): void {
-    this.hasValidCache = false;
-    this.lastKey = null;
+    this.cacheValid = false;
+    this.lastKeyValid = false;
+    this.lastSigValid = false;
   }
 
-  private ensureTarget(size: number): THREE.WebGLRenderTarget {
-    const clamped = Math.max(64, Math.round(size));
+  /** Free the GPU copy (hidden tab, lost context). The hook stays and takes a new copy when it can. */
+  release(): void {
+    this.invalidate();
+    // A new context, or a new renderer, gets another chance at the copy.
+    this.broken = false;
+    this.freeTarget();
+  }
+
+  private freeTarget(): void {
+    this.verified = false;
+    if (!this.target) return;
+    this.target.depthTexture?.dispose();
+    this.target.dispose();
+    this.target = null;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.release();
+    this.disposed = true;
+    this.moving.length = 0;
+    this.movingMasks.length = 0;
+    this.movingRoots.clear();
+  }
+
+  getStats(): StaticShadowStats {
+    return {
+      mode: this.mode,
+      cachedBlits: this.cachedBlits,
+      staticRebuilds: this.staticRebuilds,
+      fullDraws: this.fullDraws,
+      movingCasters: this.moving.length,
+      mapSize: this.target?.width ?? 0,
+      disabled: this.broken,
+    };
+  }
+
+  private draw(raw: ShadowRender, shadowMap: THREE.WebGLShadowMap, lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void {
+    const { renderer, context } = this;
+    const { light } = context;
+    const shadow = light.shadow;
+    const map = shadow.map as THREE.WebGLRenderTarget | null;
     if (
-      this.staticTarget &&
-      this.staticTarget.width === clamped &&
-      this.staticTarget.height === clamped &&
-      this.staticTarget.depthTexture
+      this.disposed || this.broken || !renderer
+      || !shadowMap.enabled || (!shadowMap.autoUpdate && !shadowMap.needsUpdate)
+      || shadowMap.type === THREE.VSMShadowMap
+      || scene !== context.scene || lights.length !== 1 || lights[0] !== light
+      || (!shadow.autoUpdate && !shadow.needsUpdate)
+      || !map || (map as THREE.RenderTarget & { isWebGLCubeRenderTarget?: boolean }).isWebGLCubeRenderTarget === true
+      || map.width !== shadow.mapSize.x || map.height !== shadow.mapSize.y
+      || !context.usable()
     ) {
-      return this.staticTarget;
+      this.lastKeyValid = false;
+      this.full(raw, shadowMap, lights, scene, camera);
+      return;
     }
 
-    this.disposeTargets();
+    const key = buildStaticShadowKey(light, context.revision(), renderer.state.buffers.depth.getReversed(), this.key);
+    if (!this.lastKeyValid || !staticShadowKeysEqual(key, this.lastKey)) {
+      // The light or its crop just changed. Wait for it to settle before paying for a split draw.
+      copyKey(key, this.lastKey);
+      this.lastKeyValid = true;
+      this.lastSigValid = false;
+      this.full(raw, shadowMap, lights, scene, camera);
+      return;
+    }
 
-    const target = new THREE.WebGLRenderTarget(clamped, clamped, {
+    // Three tests these layers in its own shadow pass (WebGLShadowMap, r188).
+    const layers = (shadow.camera.layers.mask & 0xfffffffe) !== 0 ? shadow.camera.layers : camera.layers;
+    this.scan(scene, layers);
+    // Local planes cut shadows only while the renderer has local clipping on.
+    hashInt(renderer.localClippingEnabled ? 1 : 0);
+    const sigA = laneA;
+    const sigB = laneB;
+
+    if (this.cacheValid && this.target && sigA === this.cachedSigA && sigB === this.cachedSigB
+      && staticShadowKeysEqual(key, this.cachedKey)) {
+      if (blitDepthFramebuffer(renderer, this.target, map)) {
+        this.drawMoving(raw, shadowMap, lights, scene, camera);
+        this.cachedBlits++;
+        this.mode = 'cached_blit';
+        return;
+      }
+      this.cacheValid = false;
+      this.full(raw, shadowMap, lights, scene, camera);
+      return;
+    }
+
+    if (!this.lastSigValid || sigA !== this.lastSigA || sigB !== this.lastSigB) {
+      // The static set changed in this redraw (detail levels, a shittah, a gate). Take the cache once it holds still.
+      this.lastSigA = sigA;
+      this.lastSigB = sigB;
+      this.lastSigValid = true;
+      this.full(raw, shadowMap, lights, scene, camera);
+      return;
+    }
+
+    // Static casters into the live map, copy them aside, then the moving casters on top: a full map either way.
+    this.drawStatic(raw, shadowMap, lights, scene, camera);
+    if (this.storeStatic(renderer, map)) {
+      copyKey(key, this.cachedKey);
+      this.cachedSigA = sigA;
+      this.cachedSigB = sigB;
+      this.cacheValid = true;
+      this.staticRebuilds++;
+      this.mode = 'static_rebuild';
+    } else {
+      this.cacheValid = false;
+      this.fullDraws++;
+      this.mode = 'full';
+    }
+    this.drawMoving(raw, shadowMap, lights, scene, camera);
+  }
+
+  private full(raw: ShadowRender, shadowMap: THREE.WebGLShadowMap, lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void {
+    this.fullDraws++;
+    this.mode = 'full';
+    raw.call(shadowMap, lights, scene, camera);
+  }
+
+  /** Collect the moving casters and leave the static signature in `laneA`/`laneB`. Mirrors three's `renderObject`. */
+  private scan(scene: THREE.Object3D, layers: THREE.Layers): void {
+    this.moving.length = 0;
+    this.movingRoots.clear();
+    hashReset();
+    if (!scene.visible) return;
+    if (this.caster(scene, layers)) hashCaster(scene);
+    const { children } = scene;
+    for (let i = 0; i < children.length; i++) this.visit(children[i]!, layers, false, children[i]!);
+  }
+
+  private visit(object: THREE.Object3D, layers: THREE.Layers, movingParent: boolean, top: THREE.Object3D): void {
+    if (!object.visible) return;
+    const moving = movingParent || isMovingNode(object);
+    if (this.caster(object, layers)) {
+      if (moving) {
+        this.moving.push(object);
+        this.movingRoots.add(top);
+      } else hashCaster(object);
+    }
+    const { children } = object;
+    for (let i = 0; i < children.length; i++) this.visit(children[i]!, layers, moving, top);
+  }
+
+  private caster(object: THREE.Object3D, layers: THREE.Layers): boolean {
+    const o = object as THREE.Mesh & THREE.Line & THREE.Points;
+    return object.castShadow && (o.isMesh === true || o.isLine === true || o.isPoints === true) && object.layers.test(layers);
+  }
+
+  /** Three's pass with the moving casters moved to a layer that it does not test. */
+  private drawStatic(raw: ShadowRender, shadowMap: THREE.WebGLShadowMap, lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void {
+    const { moving, movingMasks } = this;
+    movingMasks.length = moving.length;
+    for (let i = 0; i < moving.length; i++) {
+      movingMasks[i] = moving[i]!.layers.mask;
+      moving[i]!.layers.mask = MOVING_BIT;
+    }
+    try {
+      shadowMap.needsUpdate = true;
+      raw.call(shadowMap, lights, scene, camera);
+    } finally {
+      for (let i = 0; i < moving.length; i++) moving[i]!.layers.mask = movingMasks[i]!;
+    }
+  }
+
+  /**
+   * Three's pass over the depth already in the map: no clear, only the moving casters (the shadow camera tests
+   * their layer alone), and the parts of the scene without any moving caster switched off for the walk.
+   */
+  private drawMoving(raw: ShadowRender, shadowMap: THREE.WebGLShadowMap, lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void {
+    const renderer = this.renderer!;
+    const shadowLayers = this.context.light.shadow.camera.layers;
+    const { moving, movingMasks, movingRoots, hidden } = this;
+    const prevShadowMask = shadowLayers.mask;
+    const clear = renderer.clear;
+    hidden.length = 0;
+    movingMasks.length = moving.length;
+    for (let i = 0; i < moving.length; i++) {
+      movingMasks[i] = moving[i]!.layers.mask;
+      moving[i]!.layers.mask = MOVING_BIT;
+    }
+    const { children } = scene;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
+      if (child.visible && !movingRoots.has(child)) {
+        child.visible = false;
+        hidden.push(child);
+      }
+    }
+    try {
+      shadowLayers.mask = MOVING_BIT;
+      renderer.clear = noClear;
+      shadowMap.needsUpdate = true;
+      raw.call(shadowMap, lights, scene, camera);
+    } finally {
+      renderer.clear = clear;
+      shadowLayers.mask = prevShadowMask;
+      for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true;
+      hidden.length = 0;
+      for (let i = 0; i < moving.length; i++) moving[i]!.layers.mask = movingMasks[i]!;
+    }
+  }
+
+  /** Copy the static depth now in `map` into the cache target (made to match on first use). */
+  private storeStatic(renderer: THREE.WebGLRenderer, map: THREE.WebGLRenderTarget): boolean {
+    const target = this.ensureTarget(renderer, map.width, map.height);
+    if (!target) return false;
+    const gl = renderer.getContext();
+    const check = !this.verified;
+    if (check) {
+      // Drop errors raised elsewhere, so that the test below sees only the copy.
+      for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++);
+    }
+    if (!blitDepthFramebuffer(renderer, map, target)) return false;
+    if (check) {
+      if (gl.getError() !== gl.NO_ERROR) {
+        // The two depth formats differ on this driver. Leave the shadows to three for this context.
+        this.invalidate();
+        this.freeTarget();
+        this.broken = true;
+        return false;
+      }
+      this.verified = true;
+    }
+    return true;
+  }
+
+  private ensureTarget(renderer: THREE.WebGLRenderer, width: number, height: number): THREE.WebGLRenderTarget | null {
+    if (this.target && this.target.width === width && this.target.height === height) return this.target;
+    this.freeTarget();
+    // The same depth texture three makes for a PCF sun map (UnsignedIntType → DEPTH_COMPONENT24), so the formats
+    // match for the copy. Only the depth is used. r188 render targets always carry a colour texture: keep it R8.
+    const depth = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
+    depth.name = 'StaticShadowCache.depth';
+    depth.format = THREE.DepthFormat;
+    depth.minFilter = THREE.NearestFilter;
+    depth.magFilter = THREE.NearestFilter;
+    depth.generateMipmaps = false;
+    const target = new THREE.WebGLRenderTarget(width, height, {
+      format: THREE.RedFormat,
+      type: THREE.UnsignedByteType,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       generateMipmaps: false,
       depthBuffer: true,
       stencilBuffer: false,
+      depthTexture: depth,
     });
-    target.texture.name = 'StaticShadowCache.colorDummy';
-
-    const depthTex = new THREE.DepthTexture(clamped, clamped, THREE.UnsignedIntType);
-    depthTex.name = 'StaticShadowCache.depth';
-    depthTex.format = THREE.DepthFormat;
-    depthTex.compareFunction = null;
-    depthTex.minFilter = THREE.NearestFilter;
-    depthTex.magFilter = THREE.NearestFilter;
-    target.depthTexture = depthTex;
-
-    this.staticTarget = target;
-    this.hasValidCache = false;
+    target.texture.name = 'StaticShadowCache.unused';
+    // Make the framebuffer now, then give the renderer back its own target.
+    const current = renderer.getRenderTarget();
+    const face = renderer.getActiveCubeFace();
+    const mip = renderer.getActiveMipmapLevel();
+    renderer.setRenderTarget(target);
+    renderer.setRenderTarget(current, face, mip);
+    if (!framebufferOf(renderer, target)) {
+      depth.dispose();
+      target.dispose();
+      return null;
+    }
+    this.target = target;
     return target;
-  }
-
-  private getDepthMaterial(): THREE.MeshDepthMaterial {
-    if (!this.depthMaterial) {
-      this.depthMaterial = new THREE.MeshDepthMaterial({
-        depthPacking: THREE.BasicDepthPacking,
-        side: THREE.BackSide,
-      });
-    }
-    return this.depthMaterial;
-  }
-
-  private renderDynamicOverlay(
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    light: THREE.DirectionalLight,
-    preparePass?: StaticShadowUpdateParams['preparePass'],
-    dynamicCasters?: readonly THREE.Object3D[],
-  ): boolean {
-    const shadowMap = light.shadow.map;
-    if (!shadowMap) return false;
-
-    const prevTarget = renderer.getRenderTarget();
-    const prevAutoClear = renderer.autoClear;
-    const prevShadowEnabled = renderer.shadowMap.enabled;
-    const prevOverride = scene.overrideMaterial;
-    const prevScissor = renderer.getScissorTest();
-    renderer.getViewport(_prevViewport);
-
-    if (!preparePass && dynamicCasters && dynamicCasters.length === 0) {
-      return true;
-    }
-
-    let restorePass: (() => void) | void = undefined;
-    const hiddenStatic: THREE.Object3D[] = [];
-
-    if (preparePass) {
-      restorePass = preparePass('dynamic_only');
-    } else if (dynamicCasters) {
-      const keepSet = new Set<THREE.Object3D>();
-      for (const obj of dynamicCasters) {
-        let cur: THREE.Object3D | null = obj;
-        while (cur) {
-          keepSet.add(cur);
-          cur = cur.parent;
-        }
-        obj.traverse((child) => keepSet.add(child));
-      }
-      for (const child of scene.children) {
-        if (child.visible && !keepSet.has(child)) {
-          child.visible = false;
-          hiddenStatic.push(child);
-        }
-      }
-    } else {
-      return false;
-    }
-
-    const depthMat = this.getDepthMaterial();
-    light.shadow.updateMatrices(light);
-
-    try {
-      renderer.shadowMap.enabled = false;
-      renderer.autoClear = false;
-      if (prevScissor) renderer.setScissorTest(false);
-      renderer.setRenderTarget(shadowMap as THREE.WebGLRenderTarget);
-      renderer.setViewport(0, 0, shadowMap.width, shadowMap.height);
-      scene.overrideMaterial = depthMat;
-      renderer.render(scene, light.shadow.camera);
-      return true;
-    } finally {
-      scene.overrideMaterial = prevOverride;
-      renderer.shadowMap.enabled = prevShadowEnabled;
-      renderer.autoClear = prevAutoClear;
-      if (prevScissor) renderer.setScissorTest(true);
-      renderer.setRenderTarget(prevTarget);
-      renderer.setViewport(_prevViewport);
-      for (const obj of hiddenStatic) obj.visible = true;
-      restorePass?.();
-    }
-  }
-
-  private renderFullShadowMap(
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    light: THREE.DirectionalLight,
-    preparePass?: StaticShadowUpdateParams['preparePass'],
-  ): void {
-    const prevAuto = renderer.shadowMap.autoUpdate;
-    const prevNeeds = renderer.shadowMap.needsUpdate;
-    const restorePass = preparePass ? preparePass('all') : undefined;
-    try {
-      renderer.shadowMap.autoUpdate = false;
-      renderer.shadowMap.needsUpdate = true;
-      renderer.shadowMap.render([light], scene, camera);
-    } finally {
-      renderer.shadowMap.autoUpdate = prevAuto;
-      renderer.shadowMap.needsUpdate = prevNeeds;
-      restorePass?.();
-    }
-  }
-
-  /**
-   * Update `light.shadow.map` using the static depth cache when valid, or rebuild
-   * the static cache when `(lightDir, orthoBounds, casterVersion, amahScale, era)` changes.
-   */
-  update(params: StaticShadowUpdateParams): StaticShadowStats {
-    if (this.disposed) {
-      throw new Error('StaticShadowCache has been disposed');
-    }
-
-    const { renderer, scene, camera, light, key, exact = false, dynamicDirty = true, preparePass, dynamicCasters } = params;
-    const canBlit =
-      !exact &&
-      renderer.shadowMap.enabled &&
-      renderer.shadowMap.type !== THREE.VSMShadowMap &&
-      renderer.capabilities.isWebGL2;
-
-    if (!canBlit) {
-      this.hasValidCache = false;
-      this.lastKey = null;
-      this.renderFullShadowMap(renderer, scene, camera, light, preparePass);
-      this.fallbacks++;
-      return this.stats('full_fallback', key.mapSize);
-    }
-
-    const staticDirty = this.isStaticDirty(key);
-
-    if (!staticDirty && !dynamicDirty) {
-      this.staticHits++;
-      return this.stats('skipped', key.mapSize);
-    }
-
-    if (!staticDirty && dynamicDirty) {
-      const shadowMap = light.shadow.map;
-      const target = this.staticTarget;
-      if (target && shadowMap && blitDepthFramebuffer(renderer, target, shadowMap)) {
-        const drewDynamic = this.renderDynamicOverlay(renderer, scene, light, preparePass, dynamicCasters);
-        if (drewDynamic || (!preparePass && !dynamicCasters)) {
-          this.staticHits++;
-          this.dynamicBlits++;
-          return this.stats('dynamic_blit', key.mapSize);
-        }
-      }
-      // Graceful fallback if FBO handles aren't ready yet or overlay failed
-      this.hasValidCache = false;
-      this.renderFullShadowMap(renderer, scene, camera, light, preparePass);
-      this.fallbacks++;
-      return this.stats('full_fallback', key.mapSize);
-    }
-
-    // Static rebuild path
-    const target = this.ensureTarget(key.mapSize);
-    const prevTarget = renderer.getRenderTarget();
-    const prevAuto = renderer.shadowMap.autoUpdate;
-    const prevNeeds = renderer.shadowMap.needsUpdate;
-    const restoreStatic = preparePass ? preparePass('static_only') : undefined;
-
-    try {
-      renderer.shadowMap.autoUpdate = false;
-      renderer.shadowMap.needsUpdate = true;
-      renderer.shadowMap.render([light], scene, camera);
-    } finally {
-      renderer.shadowMap.autoUpdate = prevAuto;
-      renderer.shadowMap.needsUpdate = prevNeeds;
-      restoreStatic?.();
-    }
-
-    const shadowMap = light.shadow.map;
-    if (!shadowMap) {
-      this.hasValidCache = false;
-      this.fallbacks++;
-      return this.stats('full_fallback', key.mapSize);
-    }
-
-    // Ensure `staticTarget` FBO is allocated before blitting static depth into it
-    if (!getFramebufferHandle(renderer, target)) {
-      renderer.setRenderTarget(target);
-      renderer.clearDepth();
-      renderer.setRenderTarget(prevTarget);
-    }
-
-    const copied = blitDepthFramebuffer(renderer, shadowMap, target);
-    if (!copied) {
-      this.hasValidCache = false;
-      this.renderFullShadowMap(renderer, scene, camera, light, preparePass);
-      this.fallbacks++;
-      return this.stats('full_fallback', key.mapSize);
-    }
-
-    this.lastKey = { ...key };
-    this.hasValidCache = true;
-    this.staticRebuilds++;
-
-    if (dynamicDirty && (preparePass || dynamicCasters)) {
-      this.renderDynamicOverlay(renderer, scene, light, preparePass, dynamicCasters);
-    }
-
-    return this.stats('static_rebuild', key.mapSize);
-  }
-
-  getStats(mapSize = this.lastKey?.mapSize ?? 0): StaticShadowStats {
-    return this.stats('skipped', mapSize);
-  }
-
-  private stats(mode: StaticShadowResultMode, mapSize: number): StaticShadowStats {
-    return {
-      mode,
-      staticHits: this.staticHits,
-      staticRebuilds: this.staticRebuilds,
-      dynamicBlits: this.dynamicBlits,
-      fallbacks: this.fallbacks,
-      mapSize,
-    };
-  }
-
-  private disposeTargets(): void {
-    if (this.staticTarget) {
-      this.staticTarget.depthTexture?.dispose();
-      this.staticTarget.dispose();
-      this.staticTarget = null;
-    }
-  }
-
-  dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    this.hasValidCache = false;
-    this.lastKey = null;
-    this.disposeTargets();
-    if (this.depthMaterial) {
-      this.depthMaterial.dispose();
-      this.depthMaterial = null;
-    }
   }
 }

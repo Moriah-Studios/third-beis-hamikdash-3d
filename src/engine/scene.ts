@@ -49,6 +49,7 @@ import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
+import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
 import { MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
@@ -4448,6 +4449,8 @@ export class TempleEngine {
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
   private bootFastFrame = false;
+  /** WebGL2: keeps the depth of the static sun casters, so a redraw for people walking nearby draws only them. */
+  private readonly staticShadowCache: StaticShadowCache | null;
   private nearShadowTarget: THREE.WebGLRenderTarget | null = null;
   private nearShadowCam: THREE.OrthographicCamera | null = null;
   private nearDepthMaterial: THREE.MeshDepthMaterial | null = null;
@@ -4622,6 +4625,9 @@ export class TempleEngine {
         this.interiorCubeTarget = null;
         this.interiorCubeCamera = null;
         this.disposeNearShadow();
+        // The old copy went with the context. Hook three's new shadow map before the set binds it.
+        this.staticShadowCache?.release();
+        this.staticShadowCache?.install(this.renderer);
         this.visibility.bindShadowMap(this.renderer);
         this.sun.shadow.map?.dispose();
         this.sun.shadow.map = null;
@@ -4760,6 +4766,15 @@ export class TempleEngine {
     this.interiorRadiosity.visible = false;
     this.scene.add(this.interiorRadiosity);
 
+    // Hook the far sun pass first, so that the set's wrapper (which switches the caster layers on) runs around it.
+    this.staticShadowCache = this.webgpu ? null : new StaticShadowCache({
+      scene: this.scene,
+      light: this.sun,
+      // Captures stay three's own draw, frame for frame. A headset pose is new in every frame.
+      usable: () => !this.visibility.exact && !this.renderer.xr.isPresenting && !this.disposed && !this.contextLost && !this.gpuPaused,
+      revision: () => `${this.visibility.getEra()}|${this.qualityPreset}`,
+    });
+    this.staticShadowCache?.install(this.renderer);
     this.visibility = new VisibilitySet(this.scene, this.renderer);
     this.visibility.exact = isCapture();
     this.visibility.fitShadow = (region) => this.fitShadow(region);
@@ -4917,6 +4932,8 @@ export class TempleEngine {
     if (this.floraSwapper && !this.floraDeferred) this.floraTask = this.floraSwapper.setQuality(preset);
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
+    // Casters, their detail and the map size may all differ under the new tier.
+    this.staticShadowCache?.invalidate();
     if (!this.webgpu && !isFastPreset(preset)) this.ensureComposer();
     this.bloom.enabled = q.bloom;
     this.syncWebgpuPost(this.renderer.xr.isPresenting);
@@ -5065,7 +5082,7 @@ export class TempleEngine {
       }
       this.renderer.toneMappingExposure = this.currentExposure;
     } else {
-      this.disposeStudioEnvironment();
+      if (isFastPreset(this.qualityPreset)) this.disposeStudioEnvironment();
       this.applyPreset(this.light, this.environmentKey, this.environmentLight);
     }
   }
@@ -6137,6 +6154,11 @@ export class TempleEngine {
   private composerActive = false;
   private gpuPaused = false;
 
+  /** Counters of the static sun shadow cache (WebGL2), or null on WebGPU. */
+  getStaticShadowStats(): StaticShadowStats | null {
+    return this.staticShadowCache?.getStats() ?? null;
+  }
+
   /** Shrink transient offscreen composer targets and flush pending GL work while the tab is hidden. */
   pauseGpu(): void {
     if (this.disposed || this.gpuPaused || this.renderer.xr.isPresenting) return;
@@ -6146,6 +6168,9 @@ export class TempleEngine {
       this.composer.setSize(16, 16);
       this.composerActive = false;
     }
+    // Up to 80 MB of cached sun depth at 4096² (24-bit depth and an R8 target). Taken again after the tab comes back.
+    this.staticShadowCache?.release();
+    if (!this.studioEnvironmentActive) this.disposeStudioEnvironment();
     if (!this.webgpu && !this.contextLost) {
       const gl = this.renderer.getContext();
       this.renderer.setRenderTarget(null);
@@ -6335,6 +6360,7 @@ export class TempleEngine {
     this.envSkyBaker?.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
+    this.staticShadowCache?.dispose();
     this.sun.shadow.dispose();
     this.contactShade?.dispose();
     this.godrays?.dispose();

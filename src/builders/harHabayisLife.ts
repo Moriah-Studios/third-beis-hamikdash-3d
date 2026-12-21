@@ -26,6 +26,16 @@ import { SOURCE_MAP } from '../data/sources';
 import { NASHIM_STEPS } from '../specs/shittos';
 import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import {
+  CROWD_FLOATS_PER_INSTANCE,
+  CROWD_TINT_FLOATS_PER_INSTANCE,
+  applyGpuCrowdTransformPatch,
+  createCrowdTintTexture,
+  createCrowdTransformTexture,
+  markCrowdTextureRows,
+  packCrowdInstanceTransforms,
+} from '../engine/gpuCrowdVat';
+import type { CrowdTintBuffer, CrowdTransformBuffer, GpuCrowdPatchHandle } from '../engine/gpuCrowdVat';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { createNearHeroPool } from './sculptedHumanLoader';
@@ -78,6 +88,12 @@ export interface HarHabayisLifeController {
   getVisibleCallouts(camera: THREE.Camera, width: number, height: number, viewerWorldPos?: THREE.Vector3): RawWorldCallout[];
   setVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
+  /**
+   * Allow the far crowd to be placed on the GPU: its merged vertices stay in the space of each part, and one small
+   * float texture of 3×4 transforms is sent in each frame. Give `true` only for a WebGL2 renderer with vertex textures.
+   * It is used only in frames that are given a viewer. Exact capture, export, WebGPU and Node keep the CPU path.
+   */
+  setGpuCrowd(enabled: boolean): void;
   /**
    * Set everyone for one moment, in seconds. The same time always gives the same picture.
    * `viewerWorldPos`, when given, is the viewer's eye in world metres. Guards who stand idle by day then turn their heads a little
@@ -4505,6 +4521,44 @@ function makeIdentityMatrices(count: number): THREE.InstancedBufferAttribute {
   return attr;
 }
 
+const GPU_FAR_ATTRIBUTES = ['position', 'normal', 'color', 'aPersonIndex', 'aPersonTint'] as const;
+
+/** What the GPU path of a `FarBatch` holds. See `FarBatch.updateGpu`. */
+interface FarBatchGpu {
+  geo: THREE.BufferGeometry;
+  /** A copy of the shared material with the transform patch of `gpuCrowdVat`. */
+  material: THREE.MeshStandardMaterial;
+  handle: GpuCrowdPatchHandle;
+  xform: CrowdTransformBuffer;
+  tint: CrowdTintBuffer;
+  pos: Float32Array;
+  nrm: Float32Array;
+  col: Float32Array;
+  /** `aPersonIndex`: for each vertex the slot of its instance in both textures. */
+  id: Float32Array;
+  /** `aPersonTint`: for each vertex its share of the instance colour (dye) and of the alternate colour (mask). */
+  mix: Float32Array;
+  idx: Uint32Array;
+  vCap: number;
+  iCap: number;
+  /** For each source: the slots kept for it, how many were in use in the last frame, and its first slot. */
+  reserved: Int32Array;
+  used: Int32Array;
+  first: Int32Array;
+  /** For each source: for how many frames in a row it has used less than a third of its slots. */
+  idle: Int32Array;
+  /** For each source: a sphere around its geometry (x, y, z, radius). */
+  sphere: Float32Array;
+  layoutNow: unknown[];
+  layoutPrev: unknown[];
+  layoutLen: number;
+  slots: number;
+  indexCount: number;
+  /** The box of the static geometry (min, then max) while `hasStatic`. */
+  staticBox: Float32Array;
+  hasStatic: boolean;
+}
+
 export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeController {
   const group = new THREE.Group();
   group.name = 'har-habayis-life';
@@ -4577,6 +4631,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let nearPx = 24;
   let time = 0;
   let disposed = false;
+  /** Set by `setGpuCrowd`. Off in Node, in exact capture and under WebGPU, where nobody sets it. */
+  let gpuCrowdAllowed = false;
   let stage = getStage(era, night, holyDay, ezrasNashim).stage;
 
   const NEAR_PX_BY_QUALITY: Record<QualityPreset, number> = {
@@ -4888,8 +4944,13 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     // The instance colours and alternate colours that the vertex colours in `col` were made from. While the layout and
     // these match, the vertex colours are the same too, and they are neither rewritten nor uploaded.
     private tintSeen = new Float32Array(0);
+    /** The geometry of the CPU path. `mesh.geometry` is this one, except while the GPU path draws. */
+    private cpuGeo: THREE.BufferGeometry;
+    /** The GPU path: made in the first live frame that may use it, and never made in Node, exact capture or WebGPU. */
+    private gpu: FarBatchGpu | null = null;
+    private gpuOn = false;
 
-    constructor(name: string, material: THREE.Material, private readonly useDye: boolean) {
+    constructor(name: string, private readonly material: THREE.Material, private readonly useDye: boolean) {
       this.posAttr.setUsage(THREE.DynamicDrawUsage);
       this.nrmAttr.setUsage(THREE.DynamicDrawUsage);
       this.colAttr.setUsage(THREE.DynamicDrawUsage);
@@ -4900,6 +4961,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       geo.setAttribute('color', this.colAttr);
       geo.setIndex(this.idxAttr);
       geo.setDrawRange(0, 0);
+      this.cpuGeo = geo;
       this.mesh = new THREE.Mesh(geo, material);
       this.mesh.name = name;
       this.mesh.castShadow = false;
@@ -4946,11 +5008,26 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         nextGeo.setDrawRange(0, 0);
         this.mesh.geometry.dispose();
         this.mesh.geometry = nextGeo;
+        this.cpuGeo = nextGeo;
       }
       return rebuilt;
     }
 
-    update(sources: readonly THREE.InstancedMesh[], staticGeo?: THREE.BufferGeometry | null): void {
+    /**
+     * `gpu`: place the instances in the vertex shader (`updateGpu`). Without it every vertex is placed here, with the
+     * same numbers in every run, which is what exact capture, export, WebGPU and Node get.
+     */
+    update(sources: readonly THREE.InstancedMesh[], staticGeo?: THREE.BufferGeometry | null, gpu = false): void {
+      if (gpu) {
+        this.updateGpu(sources, staticGeo);
+        return;
+      }
+      if (this.gpuOn) {
+        // Back to the CPU path: its own geometry and the shared material.
+        this.gpuOn = false;
+        this.mesh.geometry = this.cpuGeo;
+        this.mesh.material = this.material;
+      }
       let needV = 0;
       let needI = 0;
       let tints = 0;
@@ -5289,8 +5366,497 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       this.mesh.visible = iOff > 0;
     }
 
+    /** Free the buffers of the CPU path while the GPU path draws. `ensure` makes them again when they are needed. */
+    private releaseCpu(): void {
+      if (!this.vCap && !this.iCap) return;
+      this.cpuGeo.dispose();
+      this.pos = new Float32Array(0);
+      this.nrm = new Float32Array(0);
+      this.col = new Float32Array(0);
+      this.idx = new Uint32Array(0);
+      this.posAttr = new THREE.BufferAttribute(this.pos, 3);
+      this.nrmAttr = new THREE.BufferAttribute(this.nrm, 3);
+      this.colAttr = new THREE.BufferAttribute(this.col, 3);
+      this.idxAttr = new THREE.BufferAttribute(this.idx, 1);
+      this.posAttr.setUsage(THREE.DynamicDrawUsage);
+      this.nrmAttr.setUsage(THREE.DynamicDrawUsage);
+      this.colAttr.setUsage(THREE.DynamicDrawUsage);
+      this.idxAttr.setUsage(THREE.DynamicDrawUsage);
+      this.vCap = 0;
+      this.iCap = 0;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', this.posAttr);
+      geo.setAttribute('normal', this.nrmAttr);
+      geo.setAttribute('color', this.colAttr);
+      geo.setIndex(this.idxAttr);
+      geo.setDrawRange(0, 0);
+      this.cpuGeo = geo;
+      this.layoutNow.length = 0;
+      this.layoutPrev.length = 0;
+      this.layoutLen = -1;
+    }
+
+    private makeGpu(sourceCount: number): FarBatchGpu {
+      const base = this.material as THREE.MeshStandardMaterial;
+      // A material of its own: the shared one also draws meshes that have no instance index.
+      const material = base.clone();
+      // `MeshStandardMaterial.copy` starts the defines again. Keep `TB_NO_POINT_LIGHTS` and whatever else was set.
+      material.defines = { ...base.defines };
+      material.onBeforeCompile = base.onBeforeCompile;
+      material.customProgramCacheKey = base.customProgramCacheKey;
+      const xform = createCrowdTransformTexture(64);
+      const tint = createCrowdTintTexture(64);
+      const handle = applyGpuCrowdTransformPatch(material, xform.texture, xform.texWidth, {
+        attributeName: 'aPersonIndex',
+        normalMode: 'linear',
+        tint: { texture: tint.texture, texWidth: tint.texWidth, attributeName: 'aPersonTint' },
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setDrawRange(0, 0);
+      return {
+        geo, material, handle, xform, tint,
+        pos: new Float32Array(0), nrm: new Float32Array(0), col: new Float32Array(0),
+        id: new Float32Array(0), mix: new Float32Array(0), idx: new Uint32Array(0),
+        vCap: 0, iCap: 0,
+        reserved: new Int32Array(sourceCount), used: new Int32Array(sourceCount), first: new Int32Array(sourceCount),
+        idle: new Int32Array(sourceCount), sphere: new Float32Array(sourceCount * 4),
+        layoutNow: [], layoutPrev: [], layoutLen: -1,
+        slots: 1, indexCount: 0, staticBox: new Float32Array(6), hasStatic: false,
+      };
+    }
+
+    /**
+     * Write the merged geometry of the GPU path again: every vertex in the space of its own part, with the slot of its
+     * instance (`aPersonIndex`) and its share of the instance colours (`aPersonTint`). Runs only when the layout changes.
+     */
+    private rebuildGpu(gpu: FarBatchGpu, sources: readonly THREE.InstancedMesh[], staticGeo: THREE.BufferGeometry | null | undefined): void {
+      let needV = 0;
+      let needI = 0;
+      for (let s = 0; s < sources.length; s++) {
+        const room = gpu.reserved[s]!;
+        if (!room) continue;
+        const g = sources[s]!.geometry;
+        const pv = g.getAttribute('position');
+        needV += pv.count * room;
+        needI += (g.index ? g.index.count : pv.count) * room;
+      }
+      const sPos = staticGeo?.getAttribute('position');
+      const sNrm = staticGeo?.getAttribute('normal');
+      const withStatic = Boolean(staticGeo && sPos && sNrm && sPos.count);
+      if (staticGeo && sPos && withStatic) {
+        needV += sPos.count;
+        needI += staticGeo.index ? staticGeo.index.count : sPos.count;
+      }
+      // The same rule as `ensure`: grow by half, and give back buffers that are more than three times too large.
+      let fresh = false;
+      if (needV > gpu.vCap || (needV * 3 < gpu.vCap && gpu.vCap > 4096)) {
+        gpu.vCap = needV > gpu.vCap
+          ? max(needV, Math.ceil(gpu.vCap * 1.5), 1024)
+          : max(Math.ceil(needV * 1.25), 1024);
+        gpu.pos = new Float32Array(gpu.vCap * 3);
+        gpu.nrm = new Float32Array(gpu.vCap * 3);
+        gpu.col = new Float32Array(gpu.vCap * 3);
+        gpu.id = new Float32Array(gpu.vCap);
+        gpu.mix = new Float32Array(gpu.vCap * 2);
+        fresh = true;
+      }
+      if (needI > gpu.iCap || (needI * 3 < gpu.iCap && gpu.iCap > 6144)) {
+        gpu.iCap = needI > gpu.iCap
+          ? max(needI, Math.ceil(gpu.iCap * 1.5), 2048)
+          : max(Math.ceil(needI * 1.25), 2048);
+        gpu.idx = new Uint32Array(gpu.iCap);
+        fresh = true;
+      }
+      if (fresh) {
+        const nextGeo = new THREE.BufferGeometry();
+        nextGeo.setAttribute('position', new THREE.BufferAttribute(gpu.pos, 3));
+        nextGeo.setAttribute('normal', new THREE.BufferAttribute(gpu.nrm, 3));
+        nextGeo.setAttribute('color', new THREE.BufferAttribute(gpu.col, 3));
+        nextGeo.setAttribute('aPersonIndex', new THREE.BufferAttribute(gpu.id, 1));
+        nextGeo.setAttribute('aPersonTint', new THREE.BufferAttribute(gpu.mix, 2));
+        nextGeo.setIndex(new THREE.BufferAttribute(gpu.idx, 1));
+        gpu.geo.dispose();
+        gpu.geo = nextGeo;
+        if (this.gpuOn) this.mesh.geometry = nextGeo;
+      } else if (gpu.geo.index) {
+        // The same buffers, with new numbers in them.
+        for (const name of GPU_FAR_ATTRIBUTES) {
+          const attr = gpu.geo.getAttribute(name) as THREE.BufferAttribute;
+          attr.clearUpdateRanges();
+          attr.needsUpdate = true;
+        }
+        gpu.geo.index.clearUpdateRanges();
+        gpu.geo.index.needsUpdate = true;
+      }
+      const outP = gpu.pos;
+      const outN = gpu.nrm;
+      const outC = gpu.col;
+      const outId = gpu.id;
+      const outM = gpu.mix;
+      const outI = gpu.idx;
+      let vOff = 0;
+      let iOff = 0;
+      // Slot 0 stays the identity, in white. The wares, which never move, are drawn with it.
+      let slot = 1;
+      for (let s = 0; s < sources.length; s++) {
+        gpu.first[s] = slot;
+        const room = gpu.reserved[s]!;
+        if (!room) continue;
+        const g = sources[s]!.geometry;
+        const pAttr = g.getAttribute('position');
+        const nAttr = g.getAttribute('normal');
+        const cAttr = g.getAttribute('color');
+        const dyeAttr = this.useDye ? g.getAttribute('aDye') : undefined;
+        const trimAttr = this.useDye ? g.getAttribute('aTrimMask') : undefined;
+        const hairAttr = !this.useDye ? g.getAttribute('aHairMask') : undefined;
+        const altAttr = g.getAttribute('aAltColor');
+        const gIdx = g.index;
+        const gV = pAttr.count;
+        const gI = gIdx ? gIdx.count : gV;
+        const pArr = pAttr.array as Float32Array;
+        const nArr = nAttr.array as Float32Array;
+        const cArr = cAttr ? (cAttr.array as Float32Array) : null;
+        const cItemSize = cAttr ? cAttr.itemSize : 0;
+        const dArr = dyeAttr ? (dyeAttr.array as Float32Array) : null;
+        const tArr = trimAttr ? (trimAttr.array as Float32Array) : null;
+        const hArr = hairAttr ? (hairAttr.array as Float32Array) : null;
+        const hairDyeAttr = hArr && altAttr ? g.getAttribute('aDye') : undefined;
+        const hdArr = hairDyeAttr ? (hairDyeAttr.array as Float32Array) : null;
+        const idxArr = gIdx ? gIdx.array : null;
+        // A sphere around the part, to bound the batch from the transforms alone in every frame.
+        let lx = Infinity, ly = Infinity, lz = Infinity;
+        let hx = -Infinity, hy = -Infinity, hz = -Infinity;
+        for (let j = 0; j < gV; j++) {
+          const j3 = j * 3;
+          const px = pArr[j3]!, py = pArr[j3 + 1]!, pz = pArr[j3 + 2]!;
+          if (px < lx) lx = px;
+          if (py < ly) ly = py;
+          if (pz < lz) lz = pz;
+          if (px > hx) hx = px;
+          if (py > hy) hy = py;
+          if (pz > hz) hz = pz;
+        }
+        const s4 = s * 4;
+        gpu.sphere[s4] = (lx + hx) / 2;
+        gpu.sphere[s4 + 1] = (ly + hy) / 2;
+        gpu.sphere[s4 + 2] = (lz + hz) / 2;
+        gpu.sphere[s4 + 3] = hypot(hx - lx, hy - ly, hz - lz) / 2;
+        for (let k = 0; k < room; k++) {
+          const vo = vOff * 3;
+          for (let j = 0; j < gV; j++) {
+            const j3 = j * 3;
+            const o3 = vo + j3;
+            outP[o3] = pArr[j3]!;
+            outP[o3 + 1] = pArr[j3 + 1]!;
+            outP[o3 + 2] = pArr[j3 + 2]!;
+            outN[o3] = nArr[j3]!;
+            outN[o3 + 1] = nArr[j3 + 1]!;
+            outN[o3 + 2] = nArr[j3 + 2]!;
+            if (cArr) {
+              const cj = j * cItemSize;
+              outC[o3] = cArr[cj]!;
+              outC[o3 + 1] = cArr[cj + 1]!;
+              outC[o3 + 2] = cArr[cj + 2]!;
+            } else {
+              outC[o3] = 1; outC[o3 + 1] = 1; outC[o3 + 2] = 1;
+            }
+            // The three ways in which `update` tints a vertex, as one rule: (dye, mask).
+            let dye = 1;
+            let mask = 0;
+            if (dArr) {
+              dye = dArr[j]!;
+              mask = tArr ? tArr[j]! : 0;
+            } else if (hArr && altAttr) {
+              dye = hdArr ? hdArr[j]! : 1;
+              mask = hArr[j]!;
+            }
+            const vj = vOff + j;
+            outId[vj] = slot + k;
+            outM[vj * 2] = dye;
+            outM[vj * 2 + 1] = mask;
+          }
+          if (idxArr) {
+            for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
+          } else {
+            for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+          }
+          vOff += gV;
+          iOff += gI;
+        }
+        slot += room;
+      }
+      gpu.hasStatic = false;
+      if (staticGeo && sPos && sNrm && withStatic) {
+        const gV = sPos.count;
+        const gIdx = staticGeo.index;
+        const gI = gIdx ? gIdx.count : gV;
+        const pArr = sPos.array as Float32Array;
+        const nArr = sNrm.array as Float32Array;
+        const cAttr = staticGeo.getAttribute('color');
+        const cArr = cAttr ? (cAttr.array as Float32Array) : null;
+        const cItemSize = cAttr ? cAttr.itemSize : 0;
+        let lx = Infinity, ly = Infinity, lz = Infinity;
+        let hx = -Infinity, hy = -Infinity, hz = -Infinity;
+        for (let j = 0; j < gV; j++) {
+          const j3 = j * 3;
+          const o3 = vOff * 3 + j3;
+          const wx = pArr[j3]!, wy = pArr[j3 + 1]!, wz = pArr[j3 + 2]!;
+          outP[o3] = wx;
+          outP[o3 + 1] = wy;
+          outP[o3 + 2] = wz;
+          if (wx < lx) lx = wx;
+          if (wy < ly) ly = wy;
+          if (wz < lz) lz = wz;
+          if (wx > hx) hx = wx;
+          if (wy > hy) hy = wy;
+          if (wz > hz) hz = wz;
+          outN[o3] = nArr[j3]!;
+          outN[o3 + 1] = nArr[j3 + 1]!;
+          outN[o3 + 2] = nArr[j3 + 2]!;
+          if (cArr) {
+            const cj = j * cItemSize;
+            outC[o3] = cArr[cj]!;
+            outC[o3 + 1] = cArr[cj + 1]!;
+            outC[o3 + 2] = cArr[cj + 2]!;
+          } else {
+            outC[o3] = 1; outC[o3 + 1] = 1; outC[o3 + 2] = 1;
+          }
+          const vj = vOff + j;
+          outId[vj] = 0;
+          outM[vj * 2] = 0;
+          outM[vj * 2 + 1] = 0;
+        }
+        if (gIdx) {
+          const idxArr = gIdx.array;
+          for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
+        } else {
+          for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+        }
+        vOff += gV;
+        iOff += gI;
+        gpu.hasStatic = true;
+        gpu.staticBox[0] = lx; gpu.staticBox[1] = ly; gpu.staticBox[2] = lz;
+        gpu.staticBox[3] = hx; gpu.staticBox[4] = hy; gpu.staticBox[5] = hz;
+      }
+      gpu.slots = slot;
+      gpu.indexCount = iOff;
+      gpu.geo.setDrawRange(0, iOff);
+      // Room for every slot in both textures. A texture that is more than three times too large is given back.
+      const have = gpu.xform.maxInstances;
+      if (slot > have || (slot * 3 < have && have > 192)) {
+        const cap = slot > have ? max(slot, Math.ceil(have * 1.5), 64) : max(Math.ceil(slot * 1.25), 64);
+        gpu.xform.dispose();
+        gpu.tint.dispose();
+        gpu.xform = createCrowdTransformTexture(cap);
+        gpu.tint = createCrowdTintTexture(cap);
+        gpu.handle.setTexture(gpu.xform.texture, gpu.xform.texWidth);
+        gpu.handle.setTintTexture(gpu.tint.texture, gpu.tint.texWidth);
+      }
+      // Every slot starts with no size, so a slot that nobody fills draws nothing. Slot 0 is the identity.
+      const xd = gpu.xform.data;
+      xd.fill(0);
+      xd[0] = 1;
+      xd[5] = 1;
+      xd[10] = 1;
+      gpu.tint.data.fill(1);
+      gpu.used.fill(0);
+      markCrowdTextureRows(gpu.tint, slot);
+    }
+
+    /**
+     * The live path of a WebGL2 renderer. The merged vertices stay as they are from frame to frame. Only the 3×4
+     * transform of each instance in use is written (48 bytes), and the tints of those whose colours changed.
+     */
+    private updateGpu(sources: readonly THREE.InstancedMesh[], staticGeo?: THREE.BufferGeometry | null): void {
+      let gpu = this.gpu;
+      if (!gpu || gpu.reserved.length !== sources.length) {
+        if (gpu) this.disposeGpu(gpu);
+        gpu = this.gpu = this.makeGpu(sources.length);
+        if (this.gpuOn) {
+          this.mesh.geometry = gpu.geo;
+          this.mesh.material = gpu.material;
+        }
+      }
+      // Slots are kept in reserve for each source, so that people who come and go do not move the vertices of others.
+      const layout = gpu.layoutNow;
+      let n = 0;
+      let active = 0;
+      for (let s = 0; s < sources.length; s++) {
+        const inst = sources[s]!;
+        const g = inst.geometry;
+        const pv = g.getAttribute('position');
+        const nv = g.getAttribute('normal');
+        // A source with no vertices to place takes no slots, as in `update`.
+        const count = pv && nv ? inst.count : 0;
+        let room = pv && nv ? gpu.reserved[s]! : 0;
+        if (count > room) {
+          room = max(count, Math.ceil(room * 1.5), 8);
+          gpu.idle[s] = 0;
+        } else if (count * 3 < room && room > 48) {
+          // Much more room than is used, for four seconds or so: give it back.
+          if (++gpu.idle[s]! > 240) {
+            room = max(Math.ceil(count * 1.25), 8);
+            gpu.idle[s] = 0;
+          }
+        } else gpu.idle[s] = 0;
+        gpu.reserved[s] = room;
+        active += count;
+        layout[n++] = room;
+        if (!room || !pv || !nv) continue;
+        const cv = g.getAttribute('color');
+        const ix = g.index;
+        const dye = g.getAttribute('aDye');
+        const mask = g.getAttribute(this.useDye ? 'aTrimMask' : 'aHairMask');
+        layout[n++] = pv.array;
+        layout[n++] = pv.count;
+        layout[n++] = dataVersion(pv);
+        layout[n++] = nv.array;
+        layout[n++] = dataVersion(nv);
+        layout[n++] = cv ? cv.array : null;
+        layout[n++] = cv ? cv.itemSize : 0;
+        layout[n++] = cv ? dataVersion(cv) : 0;
+        layout[n++] = ix ? ix.array : null;
+        layout[n++] = ix ? ix.count : 0;
+        layout[n++] = ix ? ix.version : 0;
+        layout[n++] = dye ? dye.array : null;
+        layout[n++] = dye ? dataVersion(dye) : 0;
+        layout[n++] = mask ? mask.array : null;
+        layout[n++] = mask ? dataVersion(mask) : 0;
+        layout[n++] = Boolean(g.getAttribute('aAltColor'));
+      }
+      const sPos = staticGeo?.getAttribute('position');
+      const sNrm = staticGeo?.getAttribute('normal');
+      const withStatic = Boolean(staticGeo && sPos && sNrm && sPos.count);
+      layout[n++] = withStatic ? staticGeo : null;
+      if (staticGeo && sPos && sNrm && withStatic) {
+        const sCol = staticGeo.getAttribute('color');
+        const sIdx = staticGeo.index;
+        layout[n++] = sPos.array;
+        layout[n++] = sPos.count;
+        layout[n++] = dataVersion(sPos);
+        layout[n++] = sNrm.array;
+        layout[n++] = dataVersion(sNrm);
+        layout[n++] = sCol ? sCol.array : null;
+        layout[n++] = sCol ? sCol.itemSize : 0;
+        layout[n++] = sCol ? dataVersion(sCol) : 0;
+        layout[n++] = sIdx ? sIdx.array : null;
+        layout[n++] = sIdx ? sIdx.count : 0;
+        layout[n++] = sIdx ? sIdx.version : 0;
+      }
+      let sameLayout = n === gpu.layoutLen;
+      if (sameLayout) {
+        const before = gpu.layoutPrev;
+        for (let i = 0; i < n; i++) {
+          if (before[i] !== layout[i]) {
+            sameLayout = false;
+            break;
+          }
+        }
+      }
+      gpu.layoutNow = gpu.layoutPrev;
+      gpu.layoutPrev = layout;
+      gpu.layoutLen = n;
+      if (!sameLayout) this.rebuildGpu(gpu, sources, staticGeo);
+      if (!this.gpuOn) {
+        this.gpuOn = true;
+        this.releaseCpu();
+        this.mesh.geometry = gpu.geo;
+        this.mesh.material = gpu.material;
+      }
+      // What `applyQuality` sets on the shared material holds for this one too.
+      const base = this.material as THREE.MeshStandardMaterial;
+      const mat = gpu.material;
+      mat.roughness = base.roughness;
+      mat.metalness = base.metalness;
+      mat.envMapIntensity = base.envMapIntensity;
+      const xd = gpu.xform.data;
+      const td = gpu.tint.data;
+      let tintsChanged = false;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      if (gpu.hasStatic) {
+        const b = gpu.staticBox;
+        minX = b[0]!; minY = b[1]!; minZ = b[2]!;
+        maxX = b[3]!; maxY = b[4]!; maxZ = b[5]!;
+      }
+      for (let s = 0; s < sources.length; s++) {
+        const inst = sources[s]!;
+        const first = gpu.first[s]!;
+        const count = gpu.reserved[s] ? inst.count : 0;
+        const before = gpu.used[s]!;
+        // A slot that was in use and is free now gets no size again.
+        if (before > count) xd.fill(0, (first + count) * CROWD_FLOATS_PER_INSTANCE, (first + before) * CROWD_FLOATS_PER_INSTANCE);
+        gpu.used[s] = count;
+        if (!count) continue;
+        packCrowdInstanceTransforms(inst.instanceMatrix.array, count, xd, first);
+        const s4 = s * 4;
+        const cx = gpu.sphere[s4]!, cy = gpu.sphere[s4 + 1]!, cz = gpu.sphere[s4 + 2]!;
+        const cr = gpu.sphere[s4 + 3]!;
+        const ic = inst.instanceColor ? (inst.instanceColor.array as Float32Array) : null;
+        const altAttr = inst.geometry.getAttribute('aAltColor');
+        const aArr = altAttr ? (altAttr.array as Float32Array) : null;
+        for (let k = 0; k < count; k++) {
+          const o = (first + k) * CROWD_FLOATS_PER_INSTANCE;
+          const r00 = xd[o]!, r01 = xd[o + 1]!, r02 = xd[o + 2]!;
+          const r10 = xd[o + 4]!, r11 = xd[o + 5]!, r12 = xd[o + 6]!;
+          const r20 = xd[o + 8]!, r21 = xd[o + 9]!, r22 = xd[o + 10]!;
+          const wx = r00 * cx + r01 * cy + r02 * cz + xd[o + 3]!;
+          const wy = r10 * cx + r11 * cy + r12 * cz + xd[o + 7]!;
+          const wz = r20 * cx + r21 * cy + r22 * cz + xd[o + 11]!;
+          // No vector grows by more than this under the transform.
+          const reach = cr * sqrt(r00 * r00 + r01 * r01 + r02 * r02 + r10 * r10 + r11 * r11 + r12 * r12 + r20 * r20 + r21 * r21 + r22 * r22);
+          if (wx - reach < minX) minX = wx - reach;
+          if (wy - reach < minY) minY = wy - reach;
+          if (wz - reach < minZ) minZ = wz - reach;
+          if (wx + reach > maxX) maxX = wx + reach;
+          if (wy + reach > maxY) maxY = wy + reach;
+          if (wz + reach > maxZ) maxZ = wz + reach;
+          const t = (first + k) * CROWD_TINT_FLOATS_PER_INSTANCE;
+          const k3 = k * 3;
+          for (let c = 0; c < 3; c++) {
+            const tintV = ic ? ic[k3 + c]! : 1;
+            if (td[t + c] !== tintV) {
+              td[t + c] = tintV;
+              tintsChanged = true;
+            }
+            const altV = aArr ? aArr[k3 + c]! : 1;
+            if (td[t + 4 + c] !== altV) {
+              td[t + 4 + c] = altV;
+              tintsChanged = true;
+            }
+          }
+        }
+      }
+      markCrowdTextureRows(gpu.xform, gpu.slots);
+      if (tintsChanged) markCrowdTextureRows(gpu.tint, gpu.slots);
+      const geo = gpu.geo;
+      const shown = gpu.indexCount > 0 && (active > 0 || gpu.hasStatic) && minX <= maxX;
+      if (shown) {
+        if (!geo.boundingBox) geo.boundingBox = new THREE.Box3();
+        geo.boundingBox.min.set(minX, minY, minZ);
+        geo.boundingBox.max.set(maxX, maxY, maxZ);
+        if (!geo.boundingSphere) geo.boundingSphere = new THREE.Sphere();
+        geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+      }
+      this.mesh.visible = shown;
+    }
+
+    private disposeGpu(gpu: FarBatchGpu): void {
+      gpu.geo.dispose();
+      gpu.material.dispose();
+      gpu.xform.dispose();
+      gpu.tint.dispose();
+      gpu.layoutNow.length = 0;
+      gpu.layoutPrev.length = 0;
+    }
+
     dispose(): void {
       this.mesh.geometry.dispose();
+      this.cpuGeo.dispose();
+      if (this.gpu) {
+        this.disposeGpu(this.gpu);
+        this.gpu = null;
+      }
       // Let go of the geometry arrays that the layout record still names.
       this.layoutNow.length = 0;
       this.layoutPrev.length = 0;
@@ -6094,8 +6660,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       aoAttr.updateRanges.push(aoRange);
       aoAttr.needsUpdate = true;
     }
-    farClothBatch.update(farClothSources);
-    farMatteBatch.update(farMatteSources, courtStallsOccluded ? null : waresGeo);
+    // Only a live frame (one that was given a viewer) may use the GPU path. Exact capture and export never do.
+    const gpuCrowd = gpuCrowdAllowed && viewer.on;
+    farClothBatch.update(farClothSources, null, gpuCrowd);
+    farMatteBatch.update(farMatteSources, courtStallsOccluded ? null : waresGeo, gpuCrowd);
     // Upload prop matrices that are in use.
     for (let i = 0; i < movingProps.length; i++) {
       const { mesh, range } = movingProps[i]!;
@@ -6320,6 +6888,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         return;
       }
       applyQuality(next);
+    },
+    setGpuCrowd(enabled) {
+      if (disposed || enabled === gpuCrowdAllowed) return;
+      gpuCrowdAllowed = enabled;
+      if (group.visible) draw(time);
     },
     update(elapsed, viewerWorldPos) {
       // The time is kept, so that everyone is in his place when the group is shown again.

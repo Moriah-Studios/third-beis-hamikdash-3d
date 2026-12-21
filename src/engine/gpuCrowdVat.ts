@@ -10,6 +10,10 @@
  * `onBeforeCompile` (chaining with any existing `onBeforeCompile` / `customProgramCacheKey`,
  * such as `har-habayis-far-cloth`) and exposes a TSL-compatible hook for WebGPU.
  *
+ * Optional per-instance tints (`createCrowdTintTexture`, 2 texels per instance) move the
+ * `mix(1, instanceColor, dye)` / alternate-colour blend of `FarBatch` to the vertex shader as well,
+ * so the merged vertex buffers stay untouched while people come and go.
+ *
  * Node-headless safe (pure `three` + `Float32Array`, zero DOM/WebGL globals).
  */
 import * as THREE from 'three';
@@ -17,6 +21,11 @@ import * as THREE from 'three';
 export const CROWD_TEXELS_PER_INSTANCE = 3;
 export const CROWD_FLOATS_PER_INSTANCE = 12;
 export const DEFAULT_CROWD_TEX_WIDTH = 192; // 64 instances per row (multiple of 3)
+export const CROWD_TINT_TEXELS_PER_INSTANCE = 2;
+export const CROWD_TINT_FLOATS_PER_INSTANCE = 8;
+export const DEFAULT_CROWD_TINT_TEX_WIDTH = 128; // 64 instances per row (multiple of 2)
+
+interface CrowdRowRange { start: number; count: number }
 
 export interface CrowdTransformBuffer {
   readonly data: Float32Array;
@@ -24,7 +33,21 @@ export interface CrowdTransformBuffer {
   readonly texWidth: number;
   readonly texHeight: number;
   readonly maxInstances: number;
+  /** `3` for transforms, `2` for tints. */
+  readonly texelsPerInstance: number;
+  /** One reusable upload range for each row of the texture. See `markCrowdTextureRows`. */
+  readonly rowRanges: readonly CrowdRowRange[];
   dispose(): void;
+}
+
+/** Two texels for each instance: its colour (`instanceColor`) and its alternate colour (trim or hair). */
+export type CrowdTintBuffer = CrowdTransformBuffer;
+
+export interface GpuCrowdTintOptions {
+  readonly texture: THREE.DataTexture;
+  readonly texWidth: number;
+  /** A `vec2` for each vertex: how much of the instance colour it takes (dye), and how much of the alternate colour (mask). Default `'aCrowdTint'`. */
+  readonly attributeName?: string;
 }
 
 export interface GpuCrowdPatchOptions {
@@ -34,6 +57,13 @@ export interface GpuCrowdPatchOptions {
   readonly attributeName?: string;
   /** Initial enabled state (`1.0` = GPU transform active, `0.0` = pass-through). */
   readonly enabled?: boolean;
+  /**
+   * How a normal is turned. `'cofactor'` (default) is right under any scale. `'linear'` is `normalize(M * n)`, the same
+   * numbers as the CPU path of `FarBatch`, so that live frames and exact captures are shaded alike.
+   */
+  readonly normalMode?: 'cofactor' | 'linear';
+  /** With it, the colour of each vertex is multiplied by `(1 + (tint - 1) * dye) * (1 - mask) + alt * mask` (WebGL2 only). */
+  readonly tint?: GpuCrowdTintOptions;
 }
 
 export interface GpuCrowdPatchHandle {
@@ -41,7 +71,60 @@ export interface GpuCrowdPatchHandle {
   readonly uCrowdTexWidth: { value: number };
   readonly uCrowdEnabled: { value: number };
   setTexture(tex: THREE.DataTexture, texWidth: number): void;
+  /** No effect on a material that was patched without `tint`. */
+  setTintTexture(tex: THREE.DataTexture, texWidth: number): void;
   setEnabled(enabled: boolean): void;
+}
+
+function createCrowdDataTexture(
+  name: string,
+  maxInstances: number,
+  texelsPerInstance: number,
+  requestedTexWidth: number,
+  fill: (data: Float32Array, instances: number) => void,
+): CrowdTransformBuffer {
+  const cap = Math.max(1, Math.ceil(maxInstances));
+  // Align the width to whole instances, so that the texels of one instance stay in one row.
+  const alignedWidth = Math.max(
+    texelsPerInstance,
+    Math.ceil(Math.max(texelsPerInstance, requestedTexWidth) / texelsPerInstance) * texelsPerInstance,
+  );
+  const totalTexels = cap * texelsPerInstance;
+  const texHeight = Math.max(1, Math.ceil(totalTexels / alignedWidth));
+  const data = new Float32Array(alignedWidth * texHeight * 4);
+  fill(data, cap);
+
+  const texture = new THREE.DataTexture(
+    data,
+    alignedWidth,
+    texHeight,
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  );
+  texture.name = name;
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+
+  const rowRanges: CrowdRowRange[] = [];
+  for (let row = 0; row < texHeight; row++) rowRanges.push({ start: row * alignedWidth * 4, count: alignedWidth * 4 });
+
+  return {
+    data,
+    texture,
+    texWidth: alignedWidth,
+    texHeight,
+    maxInstances: cap,
+    texelsPerInstance,
+    rowRanges,
+    dispose(): void {
+      texture.dispose();
+    },
+  };
 }
 
 /**
@@ -52,47 +135,58 @@ export function createCrowdTransformTexture(
   maxInstances: number,
   requestedTexWidth = DEFAULT_CROWD_TEX_WIDTH,
 ): CrowdTransformBuffer {
-  const cap = Math.max(1, Math.ceil(maxInstances));
-  // Align width to a multiple of 3 texels so each instance's 3 rows stay contiguous
-  const alignedWidth = Math.max(3, Math.ceil(Math.max(3, requestedTexWidth) / 3) * 3);
-  const totalTexels = cap * CROWD_TEXELS_PER_INSTANCE;
-  const texHeight = Math.max(1, Math.ceil(totalTexels / alignedWidth));
-  const data = new Float32Array(alignedWidth * texHeight * 4);
-
-  // Initialize identity 3×4 transforms so out-of-range fetches stay well-behaved
-  for (let i = 0; i < cap; i++) {
-    const base = i * CROWD_FLOATS_PER_INSTANCE;
-    data[base] = 1;
-    data[base + 5] = 1;
-    data[base + 10] = 1;
-  }
-
-  const texture = new THREE.DataTexture(
-    data,
-    alignedWidth,
-    texHeight,
-    THREE.RGBAFormat,
-    THREE.FloatType,
-  );
-  texture.name = 'GpuCrowdTransformTexture';
-  texture.minFilter = THREE.NearestFilter;
-  texture.magFilter = THREE.NearestFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
-  texture.unpackAlignment = 1;
-  texture.needsUpdate = true;
-
-  return {
-    data,
-    texture,
-    texWidth: alignedWidth,
-    texHeight,
-    maxInstances: cap,
-    dispose(): void {
-      texture.dispose();
+  return createCrowdDataTexture(
+    'GpuCrowdTransformTexture',
+    maxInstances,
+    CROWD_TEXELS_PER_INSTANCE,
+    requestedTexWidth,
+    (data, instances) => {
+      // Initialize identity 3×4 transforms so out-of-range fetches stay well-behaved
+      for (let i = 0; i < instances; i++) {
+        const base = i * CROWD_FLOATS_PER_INSTANCE;
+        data[base] = 1;
+        data[base + 5] = 1;
+        data[base + 10] = 1;
+      }
     },
-  };
+  );
+}
+
+/**
+ * Allocate the `DataTexture` of the tints: for each instance its colour in one texel and its alternate colour in
+ * the next (`8` floats). Everything starts white, which leaves the colours of the vertices as they are.
+ */
+export function createCrowdTintTexture(
+  maxInstances: number,
+  requestedTexWidth = DEFAULT_CROWD_TINT_TEX_WIDTH,
+): CrowdTintBuffer {
+  return createCrowdDataTexture(
+    'GpuCrowdTintTexture',
+    maxInstances,
+    CROWD_TINT_TEXELS_PER_INSTANCE,
+    requestedTexWidth,
+    (data) => data.fill(1),
+  );
+}
+
+/**
+ * Ask for an upload of only the rows that hold the first `usedInstances` instances (all of them when omitted).
+ * The rows that follow are left as they are on the GPU. Makes no garbage: the ranges belong to the buffer.
+ */
+export function markCrowdTextureRows(buffer: CrowdTransformBuffer, usedInstances = buffer.maxInstances): void {
+  const { texture, texWidth, texHeight, rowRanges, texelsPerInstance } = buffer;
+  const rows = Math.min(texHeight, Math.max(1, Math.ceil((Math.max(0, usedInstances) * texelsPerInstance) / texWidth)));
+  const ranges = texture.updateRanges as CrowdRowRange[];
+  ranges.length = 0;
+  if (rows < texHeight) {
+    for (let row = 0; row < rows; row++) {
+      const range = rowRanges[row]!;
+      range.start = row * texWidth * 4;
+      range.count = texWidth * 4;
+      ranges.push(range);
+    }
+  }
+  texture.needsUpdate = true;
 }
 
 /**
@@ -197,17 +291,22 @@ export function applyGpuCrowdTransformPatch(
 ): GpuCrowdPatchHandle {
   const useInstanceId = options.useInstanceId ?? false;
   const attributeName = options.attributeName ?? 'aCrowdId';
+  const linearNormals = options.normalMode === 'linear';
+  const tint = options.tint;
+  const tintAttributeName = tint?.attributeName ?? 'aCrowdTint';
 
   const uCrowdXformTex = { value: dataTex };
   const uCrowdTexWidth = { value: Math.max(3, Math.round(texWidth)) };
   const uCrowdEnabled = { value: (options.enabled ?? true) ? 1.0 : 0.0 };
+  const uCrowdTintTex = { value: tint ? tint.texture : dataTex };
+  const uCrowdTintWidth = { value: Math.max(2, Math.round(tint ? tint.texWidth : 2)) };
 
   const prevOnBeforeCompile = mat.onBeforeCompile;
   const prevCacheKey = typeof mat.customProgramCacheKey === 'function'
     ? mat.customProgramCacheKey.bind(mat)
     : (): string => '';
 
-  const patchTag = `tb-crowd-vat:${useInstanceId ? 'inst' : attributeName}`;
+  const patchTag = `tb-crowd-vat:${useInstanceId ? 'inst' : attributeName}${linearNormals ? ':lin' : ''}${tint ? `:tint-${tintAttributeName}` : ''}`;
   mat.customProgramCacheKey = () => {
     const base = prevCacheKey();
     return base ? `${base}/${patchTag}` : patchTag;
@@ -225,11 +324,19 @@ export function applyGpuCrowdTransformPatch(
     shader.uniforms.uCrowdTexWidth = uCrowdTexWidth;
     shader.uniforms.uCrowdEnabled = uCrowdEnabled;
 
+    if (tint) {
+      shader.uniforms.uCrowdTintTex = uCrowdTintTex;
+      shader.uniforms.uCrowdTintWidth = uCrowdTintWidth;
+    }
+    const tintDecl = tint
+      ? `uniform highp sampler2D uCrowdTintTex;\nuniform float uCrowdTintWidth;\nattribute vec2 ${tintAttributeName};\n`
+      : '';
+
     const commonHeader = /* glsl */ `#include <common>
-uniform sampler2D uCrowdXformTex;
+uniform highp sampler2D uCrowdXformTex;
 uniform float uCrowdTexWidth;
 uniform float uCrowdEnabled;
-${idDecl}void tbFetchCrowdRows( float id, out vec4 r0, out vec4 r1, out vec4 r2 ) {
+${tintDecl}${idDecl}void tbFetchCrowdRows( float id, out vec4 r0, out vec4 r1, out vec4 r2 ) {
   int base = int( id + 0.5 ) * 3;
   int w = max( 1, int( uCrowdTexWidth + 0.5 ) );
   int i0 = base;
@@ -242,6 +349,23 @@ ${idDecl}void tbFetchCrowdRows( float id, out vec4 r0, out vec4 r1, out vec4 r2 
 
     shader.vertexShader = shader.vertexShader.replace('#include <common>', commonHeader);
 
+    if (tint) {
+      // Same numbers as the CPU bake of `FarBatch`: `base * ((1 + (tint - 1) * dye) * (1 - mask) + alt * mask)`.
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <color_vertex>',
+        /* glsl */ `#include <color_vertex>
+#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+if ( uCrowdEnabled > 0.5 ) {
+  int tbTintBase = int( ${idExpr} + 0.5 ) * 2;
+  int tbTintW = max( 1, int( uCrowdTintWidth + 0.5 ) );
+  vec3 tbTintA = texelFetch( uCrowdTintTex, ivec2( tbTintBase % tbTintW, tbTintBase / tbTintW ), 0 ).rgb;
+  vec3 tbTintB = texelFetch( uCrowdTintTex, ivec2( ( tbTintBase + 1 ) % tbTintW, ( tbTintBase + 1 ) / tbTintW ), 0 ).rgb;
+  vColor.rgb *= ( vec3( 1.0 ) + ( tbTintA - vec3( 1.0 ) ) * ${tintAttributeName}.x ) * ( 1.0 - ${tintAttributeName}.y ) + tbTintB * ${tintAttributeName}.y;
+}
+#endif`,
+      );
+    }
+
     const hasBeginNormal = shader.vertexShader.includes('#include <beginnormal_vertex>');
     if (hasBeginNormal) {
       shader.vertexShader = shader.vertexShader.replace(
@@ -252,14 +376,16 @@ vec4 tbCrowdR1 = vec4( 0.0, 1.0, 0.0, 0.0 );
 vec4 tbCrowdR2 = vec4( 0.0, 0.0, 1.0, 0.0 );
 if ( uCrowdEnabled > 0.5 ) {
   tbFetchCrowdRows( ${idExpr}, tbCrowdR0, tbCrowdR1, tbCrowdR2 );
-  vec3 tbC0 = cross( tbCrowdR1.xyz, tbCrowdR2.xyz );
+${linearNormals
+    ? `  vec3 tbN = vec3( dot( tbCrowdR0.xyz, objectNormal ), dot( tbCrowdR1.xyz, objectNormal ), dot( tbCrowdR2.xyz, objectNormal ) );`
+    : `  vec3 tbC0 = cross( tbCrowdR1.xyz, tbCrowdR2.xyz );
   vec3 tbC1 = cross( tbCrowdR2.xyz, tbCrowdR0.xyz );
   vec3 tbC2 = cross( tbCrowdR0.xyz, tbCrowdR1.xyz );
   float tbDet = dot( tbCrowdR0.xyz, tbC0 );
   float tbSign = tbDet < 0.0 ? -1.0 : 1.0;
-  vec3 tbN = vec3( dot( tbC0, objectNormal ), dot( tbC1, objectNormal ), dot( tbC2, objectNormal ) ) * tbSign;
+  vec3 tbN = vec3( dot( tbC0, objectNormal ), dot( tbC1, objectNormal ), dot( tbC2, objectNormal ) ) * tbSign;`}
   float tbNLen = length( tbN );
-  if ( tbNLen > 1e-6 ) objectNormal = tbN / tbNLen;
+  if ( tbNLen > 0.0 ) objectNormal = tbN / tbNLen;
 }`,
       );
       shader.vertexShader = shader.vertexShader.replace(
@@ -292,6 +418,7 @@ if ( uCrowdEnabled > 0.5 ) {
     uCrowdEnabled,
     useInstanceId,
     attributeName,
+    normalMode: linearNormals ? 'linear' : 'cofactor',
   };
   mat.needsUpdate = true;
 
@@ -302,6 +429,11 @@ if ( uCrowdEnabled > 0.5 ) {
     setTexture(tex: THREE.DataTexture, nextWidth: number): void {
       uCrowdXformTex.value = tex;
       uCrowdTexWidth.value = Math.max(3, Math.round(nextWidth));
+    },
+    setTintTexture(tex: THREE.DataTexture, nextWidth: number): void {
+      if (!tint) return;
+      uCrowdTintTex.value = tex;
+      uCrowdTintWidth.value = Math.max(2, Math.round(nextWidth));
     },
     setEnabled(enabled: boolean): void {
       uCrowdEnabled.value = enabled ? 1.0 : 0.0;
@@ -391,9 +523,12 @@ export function applyTslCrowdTransformPatch(
   const c2 = tsl.cross(r0.xyz, r1.xyz);
   const det = tsl.dot(r0.xyz, c0) as Expr;
   const sign = tsl.select(det.lessThan(0), tsl.float(-1), tsl.float(1));
-  const xformedNrm = tsl.normalize(
-    (tsl.vec3(tsl.dot(c0, tsl.normalLocal), tsl.dot(c1, tsl.normalLocal), tsl.dot(c2, tsl.normalLocal)) as Expr).mul(sign),
-  );
+  // `'linear'` gives the same normals as the CPU path of `FarBatch`. Tints stay on the CPU path under WebGPU.
+  const xformedNrm = options.normalMode === 'linear'
+    ? tsl.normalize(tsl.vec3(tsl.dot(r0.xyz, tsl.normalLocal), tsl.dot(r1.xyz, tsl.normalLocal), tsl.dot(r2.xyz, tsl.normalLocal)))
+    : tsl.normalize(
+      (tsl.vec3(tsl.dot(c0, tsl.normalLocal), tsl.dot(c1, tsl.normalLocal), tsl.dot(c2, tsl.normalLocal)) as Expr).mul(sign),
+    );
 
   const active = (uEnabledNode as unknown as Expr).greaterThan(0.5);
   nodeMat.positionNode = tsl.select(active, xformedPos, tsl.positionLocal);
@@ -407,6 +542,9 @@ export function applyTslCrowdTransformPatch(
       uCrowdXformTex.value = tex;
       uCrowdTexWidth.value = Math.max(3, Math.round(nextWidth));
       uWidthNode.value = uCrowdTexWidth.value;
+    },
+    setTintTexture(): void {
+      // No tints under TSL: a WebGPU crowd keeps the colours that the CPU baked into its vertices.
     },
     setEnabled(enabled: boolean): void {
       uCrowdEnabled.value = enabled ? 1.0 : 0.0;
