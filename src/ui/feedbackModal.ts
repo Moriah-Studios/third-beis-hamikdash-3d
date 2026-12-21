@@ -16,6 +16,7 @@
  */
 
 import { getYiContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+import { scrollIntoLocalScrollParent } from './scrollGuard';
 
 export type FeedbackCategory = 'torah' | 'visual' | 'bug' | 'suggestion';
 
@@ -824,7 +825,9 @@ export class FeedbackModal {
     if (this.values.title.trim()) return true;
     this.titleMissing = true;
     this.syncTitle();
-    this.field('title').focus();
+    const field = this.field('title');
+    scrollIntoLocalScrollParent(field, this.element, { block: 'nearest', pad: 12 });
+    field.focus({ preventScroll: true });
     return false;
   }
 
@@ -833,7 +836,9 @@ export class FeedbackModal {
     if (!email || EMAIL_RE.test(email)) return true;
     this.emailInvalid = true;
     this.syncEmail();
-    this.field('email').focus();
+    const field = this.field('email');
+    scrollIntoLocalScrollParent(field, this.element, { block: 'nearest', pad: 12 });
+    field.focus({ preventScroll: true });
     return false;
   }
 
@@ -945,7 +950,7 @@ export class FeedbackModal {
       fallback.hidden = done;
       if (!done) {
         fallback.value = text;
-        fallback.focus();
+        fallback.focus({ preventScroll: true });
         fallback.select();
       }
     }
@@ -972,10 +977,10 @@ export class FeedbackModal {
     const active = document.activeElement;
     if (event.shiftKey && (active === first || !this.element.contains(active))) {
       event.preventDefault();
-      last.focus();
+      last.focus({ preventScroll: true });
     } else if (!event.shiftKey && (active === last || !this.element.contains(active))) {
       event.preventDefault();
-      first.focus();
+      first.focus({ preventScroll: true });
     }
   }
 }
@@ -993,8 +998,9 @@ async function copyText(text: string, returnTo: HTMLElement): Promise<boolean> {
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');
-  area.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+  area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
   document.body.appendChild(area);
+  area.focus({ preventScroll: true });
   area.select();
   let ok = false;
   try {

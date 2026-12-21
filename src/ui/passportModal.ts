@@ -38,6 +38,7 @@ import {
   type OfflineCacheStatus,
   type OfflinePrecacheProgress,
 } from '../engine/offlineCache';
+import { scrollIntoLocalScrollParent } from './scrollGuard';
 
 // ---------------------------------------------------------------------------
 // Public Interfaces
@@ -543,7 +544,11 @@ export function createPassportModal(
       if (action === 'prepare-cache' || action === 'cancel-cache') action = precacheAbort ? 'cancel-cache' : 'prepare-cache';
       const control = getFocusable().find(({ dataset }) => action ? dataset.ppAction === action
         : ppId && dataset.ppLaunch === ppLaunch && dataset.ppId === ppId);
-      (control ?? root.querySelector<HTMLElement>('h2'))?.focus();
+      const target = control ?? root.querySelector<HTMLElement>('h2');
+      if (target) {
+        scrollIntoLocalScrollParent(target, root, { block: 'nearest', pad: 12 });
+        target.focus({ preventScroll: true });
+      }
     };
   };
 
@@ -907,7 +912,7 @@ export function createPassportModal(
       else if (action === 'reset-ask') {
         confirmResetOpen = true;
         updateOfflineSection();
-        root.querySelector<HTMLElement>('[data-pp-action="reset-cancel"]')?.focus();
+        root.querySelector<HTMLElement>('[data-pp-action="reset-cancel"]')?.focus({ preventScroll: true });
       } else if (action === 'reset-cancel') {
         confirmResetOpen = false;
         updateOfflineSection();
@@ -946,7 +951,7 @@ export function createPassportModal(
       const active = document.activeElement;
       if (active === (event.shiftKey ? first : last) || !(active instanceof HTMLElement) || !list.includes(active)) {
         event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
+        (event.shiftKey ? last : first)?.focus({ preventScroll: true });
       }
     }
   };

@@ -10,6 +10,7 @@
   --hud-drawer: min(430px, calc(100vw - 24px));
   /* Room for the timeline under whatever stands at the bottom. */
   --hud-base: 112px;
+  --hud-vv-top: 0px;
   /* Unified overlay stacking scale (keeps Drawer & Feedback Modal above Story/Playthrough/Cutaway). */
   --z-hud-ambient: 10;
   --z-hud-bar: 20;
@@ -37,14 +38,14 @@ html[lang='he'], html[lang='yi'] {
 .hud:lang(he) :is(button, select, input, p, span, h2, h3, h4, h5, strong, cite, td, th, dt, dd, li), .hud:lang(yi) :is(button, select, input, p, span, h2, h3, h4, h5, strong, cite, td, th, dt, dd, li) { letter-spacing: 0; font-style: normal; }
 
 /* base.css gives children of #ui pointer input; the full-screen root must not take it. */
-#ui > .hud { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#ui > .hud { position: absolute; inset: 0; overflow: hidden; overflow: clip; pointer-events: none; }
 /* Hidden shows nothing, except the restore button available on both desktop & mobile. */
 .hud[data-mode='hidden'] > :not(.hud-restore) { display: none !important; }
 .hud .hud-restore, .hud .hud-quick { display: none; }
 .hud:is([data-mode='hidden'], [data-mode='cinema']) > .hud-restore {
   position: absolute;
   z-index: var(--z-hud-bar);
-  top: max(10px, env(safe-area-inset-top));
+  top: calc(max(10px, env(safe-area-inset-top)) + var(--hud-vv-top, 0px));
   inset-inline-end: var(--hud-edge);
   display: grid;
   place-items: center;
@@ -85,7 +86,7 @@ html[lang='he'], html[lang='yi'] {
 .hud-top {
   position: absolute;
   z-index: var(--z-hud-bar);
-  top: max(10px, env(safe-area-inset-top));
+  top: calc(max(10px, env(safe-area-inset-top)) + var(--hud-vv-top, 0px));
   left: var(--hud-edge);
   right: var(--hud-edge);
   display: flex;
@@ -143,6 +144,10 @@ html[lang='he'], html[lang='yi'] {
   gap: 2px;
   min-width: 248px;
   max-width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - 72px);
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid rgba(212, 175, 95, 0.38);
   border-radius: 10px;
@@ -1742,7 +1747,7 @@ html:lang(he) :is(.loader-slow-hint, .loader-ultra-low-btn), html:lang(yi) :is(.
 .hud:lang(he) .stage-shittah-pills button,
 .hud:lang(yi) .stage-shittah-pills button { font-size: 0.84rem; }
 
-.hud-stage-labels { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-overlay-scene); overflow: hidden; }
+.hud-stage-labels { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-overlay-scene); overflow: hidden; overflow: clip; }
 .hud-stage-labels[hidden] { display: none; }
 .stage-callout {
   position: absolute; transform: translate(-50%, -100%); max-width: 192px;
@@ -2220,7 +2225,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 
   /* ---- the slim bar: era, eye, menu ---- */
   .hud-top {
-    top: var(--hud-top-y);
+    top: calc(var(--hud-top-y) + var(--hud-vv-top, 0px));
     left: var(--hud-edge);
     right: var(--hud-edge);
     height: var(--hud-bar-h);
@@ -2250,7 +2255,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 
   /* ---- what happens now: a pill beside the badge of the map, with the Shir of the day under it ---- */
   .hud .hud-live-row {
-    top: calc(var(--hud-top-y) + var(--hud-bar-h) + 8px);
+    top: calc(var(--hud-top-y) + var(--hud-bar-h) + 8px + var(--hud-vv-top, 0px));
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
@@ -2608,7 +2613,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud[data-mode='hidden'] > .hud-restore {
     position: absolute;
     z-index: var(--z-hud-bar);
-    top: var(--hud-top-y);
+    top: calc(var(--hud-top-y) + var(--hud-vv-top, 0px));
     inset-inline-end: var(--hud-edge);
     display: grid;
     place-items: center;
@@ -7482,7 +7487,7 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
 
 /* Playthrough immersion: reclaim top bar height, hide dress strip until requested, auto-fade controls hint */
 body.pt-active .hud-top { display: none !important; }
-body.pt-active .pt-compass { top: max(10px, env(safe-area-inset-top)); }
+body.pt-active .pt-compass { top: calc(max(10px, env(safe-area-inset-top)) + var(--hud-vv-top, 0px)); }
 .pt-compass:not(.show-details) .pt-compass-sub { display: none; }
 .pt-walk-hint.is-dismissed { display: none !important; }
 
@@ -8482,7 +8487,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     opacity: 1;
   }
   .hud-live-row {
-    top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 54px + var(--hud-vv-top, 0px));
     max-width: calc(100vw - var(--hud-rail-w) - var(--hud-edge) * 3);
   }
   .hud.has-drawer .hud-live-row {
@@ -8778,7 +8783,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   }
   .hud-rail-btn { min-height: 52px; }
   .hud-modes-float .hud-modes button { min-height: 44px; }
-  .hud .hud-live-row { top: calc(max(10px, env(safe-area-inset-top)) + 64px); }
+  .hud .hud-live-row { top: calc(max(10px, env(safe-area-inset-top)) + 64px + var(--hud-vv-top, 0px)); }
 }
 
 /* Hide redundant settings labels inside Views/Settings where mobile portrait had old grid rules */

@@ -31,6 +31,7 @@
  */
 import './styles/main.css';
 import * as THREE from 'three';
+import { scrollIntoContainer } from './ui/scrollGuard';
 import { setVolumePlumeQuality, setVolumePlumeVr } from './materials/volumePlume';
 import type { ShittahCompareOverlay } from './builders/shittahCompareOverlay';
 import type { ShittahCompareBarController } from './ui/shittahCompareBar';
@@ -721,7 +722,7 @@ function initLoaderPicker(): void {
       const menu = btn.dataset.loaderMenu as LoaderMenuId;
       openLoaderMenu = openLoaderMenu === menu ? null : menu;
       syncLoaderOptions();
-      if (openLoaderMenu) document.getElementById(`loader-menu-${menu}`)?.scrollIntoView({ block: 'nearest' });
+      if (openLoaderMenu) scrollIntoContainer(document.getElementById(`loader-menu-${menu}`), loader, { block: 'nearest', pad: 12 });
       return;
     }
     if ('loaderEnter' in btn.dataset) choose('default');
@@ -734,7 +735,7 @@ function initLoaderPicker(): void {
       const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
       openLoaderMenu = null;
       syncLoaderOptions();
-      toggle?.focus();
+      toggle?.focus({ preventScroll: true });
       ev.preventDefault();
       return;
     }

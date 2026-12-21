@@ -713,7 +713,7 @@ export function createGuidedTourController(
     const outside = !picker.contains(active);
     if (event.shiftKey ? active === first || outside : active === last || outside) {
       event.preventDefault();
-      (event.shiftKey ? last : first).focus();
+      (event.shiftKey ? last : first).focus({ preventScroll: true });
     }
   };
 

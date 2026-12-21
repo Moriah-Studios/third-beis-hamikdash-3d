@@ -13024,6 +13024,7 @@ async function main() {
     await checkPass125SpokenChabadYiddishFullCoverage(vite);
     await checkPass131KorbanosActionDetail(vite);
     await checkKeilimStudioEnvironment(vite);
+    await checkTopBarScrollLock(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16380,6 +16381,88 @@ async function checkKeilimStudioEnvironment(vite) {
 
     console.log('  PASS  Pixel-diff & WebGL2/WebGPU parity harness (PSNR, linear RMSE, top-10% highlights, triptych, CLI & anti-fallback guards)');
   }
+}
+
+async function checkTopBarScrollLock(vite) {
+  console.log('\nTop Bar Scroll-Lock & Overflow Clip Regression Check');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const baseCss = read('src/styles/base.css');
+  assert.ok(
+    /html,\s*body\s*\{[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;[^}]*overflow:\s*clip;/s.test(baseCss),
+    'base.css html, body must set height: 100dvh; overflow: hidden; overflow: clip;',
+  );
+  assert.ok(
+    /#ui\s*\{[^}]*height:\s*100dvh;\s*overflow:\s*hidden;\s*overflow:\s*clip;/s.test(baseCss),
+    'base.css #ui must set height: 100dvh; overflow: hidden; overflow: clip;',
+  );
+
+  const mainCss = read('src/styles/main.css');
+  assert.ok(mainCss.includes('--hud-vv-top: 0px;'), 'main.css :root must declare --hud-vv-top: 0px;');
+  assert.ok(
+    /#ui\s*>\s*\.hud\s*\{[^}]*overflow:\s*hidden;\s*overflow:\s*clip;/s.test(mainCss),
+    'main.css #ui > .hud must set overflow: clip so off-screen drawers cannot make .hud scrollable',
+  );
+  assert.ok(
+    /\.hud-stage-labels\s*\{[^}]*overflow:\s*hidden;\s*overflow:\s*clip;/s.test(mainCss),
+    'main.css .hud-stage-labels must set overflow: clip',
+  );
+  assert.ok(
+    /\.hud-era-menu\s*\{[^}]*max-height:\s*calc\(100dvh - 72px\);[^}]*overflow-y:\s*auto;/s.test(mainCss),
+    'main.css .hud-era-menu must cap max-height and enable overflow-y: auto',
+  );
+  for (const [label, re] of [
+    ['desktop .hud-top', /\.hud-top\s*\{[^}]*top:\s*calc\(max\(10px,\s*env\(safe-area-inset-top\)\)\s*\+\s*var\(--hud-vv-top,\s*0px\)\);/s],
+    ['mobile .hud-top', /\.hud-top\s*\{[^}]*top:\s*calc\(var\(--hud-top-y\)\s*\+\s*var\(--hud-vv-top,\s*0px\)\);/s],
+    ['desktop .hud-restore', /\.hud:is\(\[data-mode='hidden'\],\s*\[data-mode='cinema'\]\)\s*>\s*\.hud-restore\s*\{[^}]*var\(--hud-vv-top,\s*0px\)/s],
+    ['mobile .hud-restore', /\.hud\[data-mode='hidden'\]\s*>\s*\.hud-restore\s*\{[^}]*var\(--hud-vv-top,\s*0px\)/s],
+    ['mobile .hud-live-row', /\.hud\s+\.hud-live-row\s*\{[^}]*var\(--hud-vv-top,\s*0px\)/s],
+    ['desktop .hud-live-row', /\.hud-live-row\s*\{[^}]*top:\s*calc\(max\(10px,\s*env\(safe-area-inset-top\)\)\s*\+\s*54px\s*\+\s*var\(--hud-vv-top,\s*0px\)\);/s],
+    ['tablet .hud-live-row', /\.hud\s+\.hud-live-row\s*\{\s*top:\s*calc\(max\(10px,\s*env\(safe-area-inset-top\)\)\s*\+\s*64px\s*\+\s*var\(--hud-vv-top,\s*0px\)\);/s],
+    ['.pt-compass', /body\.pt-active\s+\.pt-compass\s*\{\s*top:\s*calc\(max\(10px,\s*env\(safe-area-inset-top\)\)\s*\+\s*var\(--hud-vv-top,\s*0px\)\);/],
+  ]) {
+    assert.ok(re.test(mainCss), `main.css missing var(--hud-vv-top, 0px) on ${label}`);
+  }
+
+  const shiurCss = read('src/styles/shiur.css');
+  assert.ok(
+    /@media print\s*\{[\s\S]*html:has\(body\.shiur-printing\),\s*body\.shiur-printing\s*\{\s*overflow:\s*visible\s*!important;\s*height:\s*auto\s*!important;\s*\}/.test(shiurCss),
+    'shiur.css @media print must restore overflow: visible and height: auto for html and body.shiur-printing',
+  );
+
+  const pinsSrc = read('src/builders/contextPinsAndHorizon.ts');
+  assert.ok(
+    /\.vc-pins-layer\s*\{[^}]*overflow:\s*hidden;\s*overflow:\s*clip;/s.test(pinsSrc)
+      && /\.vc-horizon-compass\s*\{[^}]*overflow:\s*hidden;\s*overflow:\s*clip;/s.test(pinsSrc),
+    'contextPinsAndHorizon.ts must set overflow: clip on .vc-pins-layer and .vc-horizon-compass',
+  );
+
+  const guardMod = await vite.ssrLoadModule('/src/ui/scrollGuard.ts');
+  assert.equal(typeof guardMod.scrollIntoContainer, 'function', 'scrollGuard.ts must export scrollIntoContainer');
+  assert.equal(typeof guardMod.scrollIntoLocalScrollParent, 'function', 'scrollGuard.ts must export scrollIntoLocalScrollParent');
+  assert.equal(typeof guardMod.installViewportScrollLock, 'function', 'scrollGuard.ts must export installViewportScrollLock');
+
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes('installViewportScrollLock(root, this.element)') && hudSrc.includes('this.disposeViewportLock();'),
+    'hud.ts must install and dispose installViewportScrollLock',
+  );
+  assert.ok(
+    /openShittah\([\s\S]*?choice\.focus\(\{\s*preventScroll:\s*true\s*\}\);/.test(hudSrc),
+    'hud.ts openShittah must use focus({ preventScroll: true })',
+  );
+
+  const uiDir = path.join(ROOT, 'src/ui');
+  const uiFiles = fs.readdirSync(uiDir).filter((f) => f.endsWith('.ts')).map((f) => path.join(uiDir, f));
+  uiFiles.push(path.join(ROOT, 'src/main.ts'));
+  for (const file of uiFiles) {
+    const src = fs.readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+    assert.ok(!/\.scrollIntoView\s*\(/.test(src), `Raw .scrollIntoView( call found in ${path.relative(ROOT, file)}`);
+  }
+
+  console.log('  PASS  Top Bar Scroll-Lock: overflow:clip on html/body/#ui/.hud, --hud-vv-top wired, print reset, scrollGuard exports & zero raw .scrollIntoView()');
 }
 
 main().catch((err) => {

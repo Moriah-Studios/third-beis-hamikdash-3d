@@ -58,6 +58,7 @@ import {
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { AvodahStageGuide } from '../data/avodahGuide';
+import { installViewportScrollLock, scrollIntoLocalScrollParent } from './scrollGuard';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
 import type { Narrator } from '../engine/narrator';
 import { AVODAH_REALISM_MODES, INDIVIDUAL_KORBAN_SEQUENCE_IDS, isIndividualKorbanSequenceId, isKorbanSequenceId } from '../data/sequencesMeta';
@@ -1128,10 +1129,10 @@ abstract class HudWindow {
     const active = document.activeElement;
     if (event.shiftKey && (active === first || !this.element.contains(active))) {
       event.preventDefault();
-      last.focus();
+      last.focus({ preventScroll: true });
     } else if (!event.shiftKey && (active === last || !this.element.contains(active))) {
       event.preventDefault();
-      first.focus();
+      first.focus({ preventScroll: true });
     }
   }
 }
@@ -1319,6 +1320,7 @@ async function writeClipboard(text: string): Promise<boolean> {
   const active = document.activeElement as HTMLElement | null;
   document.body.appendChild(area);
   try {
+    area.focus({ preventScroll: true });
     area.select();
     return document.execCommand('copy');
   } catch {
@@ -1335,6 +1337,7 @@ export class TempleHUD {
   private readonly film: CinematicFlythrough;
   private readonly actions: HudActions;
   private readonly minimap: TempleMinimap;
+  private readonly disposeViewportLock: () => void;
   private feedback?: FeedbackModal;
   private apps?: AppsModal;
   private whatsNew?: WhatsNewModal;
@@ -1417,6 +1420,7 @@ export class TempleHUD {
     this.element.className = options.scope ? 'hud hud-scope' : 'hud';
     if (window.matchMedia('(pointer: coarse)').matches) this.element.classList.add('has-touch');
     root.appendChild(this.element);
+    this.disposeViewportLock = installViewportScrollLock(root, this.element);
     this.minimap = new TempleMinimap((x, z) => {
       this.actions.playSequence(false);
       this.film.travelTo(x, z);
@@ -1702,7 +1706,10 @@ export class TempleHUD {
     const choice = this.element.querySelector<HTMLElement>(`[data-shittah="${key}"][aria-pressed="true"]`);
     const folded = choice?.closest('details');
     if (folded) folded.open = true;
-    choice?.focus();
+    if (choice) {
+      scrollIntoLocalScrollParent(choice, this.ref('drawer'), { block: 'nearest', pad: 12 });
+      choice.focus({ preventScroll: true });
+    }
   }
 
   /** Bring up one list of the drawer. False outside the full interface. */
@@ -2015,6 +2022,7 @@ export class TempleHUD {
     this.whatsNew?.dispose();
     this.shortcuts?.dispose();
     this.attached.clear();
+    this.disposeViewportLock();
     this.element.remove();
   }
 
@@ -3242,7 +3250,7 @@ export class TempleHUD {
       ? this.ref('drawer').querySelector<HTMLElement>(`${this.tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${from}"]`)
       : null;
     if (row) {
-      row.scrollIntoView({ block: 'nearest' });
+      scrollIntoLocalScrollParent(row, this.ref('drawer'), { block: 'nearest', pad: 12 });
       row.focus({ preventScroll: true });
     } else if (this.tab === 'sources') {
       this.ref('sourceSearch').focus({ preventScroll: true });

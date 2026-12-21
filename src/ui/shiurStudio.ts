@@ -37,6 +37,7 @@ import {
 import { sharedShiurId } from '../data/progressStore';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
+import { scrollIntoContainer } from './scrollGuard';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -381,7 +382,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   // ---- keyboard -----------------------------------------------------------
 
   function focusTab(): void {
-    modal.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    modal.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
   }
 
   function selectTab(next: typeof tab): void {
@@ -403,7 +404,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       const here = document.activeElement;
       if (!modal.contains(here) || here === modal || here === (event.shiftKey ? first : last)) {
         event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
+        (event.shiftKey ? last : first)?.focus({ preventScroll: true });
       }
     } else if (tabBar.contains(event.target as Node)) {
       const tabs = ['library', 'builder'] as const;
@@ -464,8 +465,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       const controls = next && matches(next);
       const control = controls?.[Math.min(index, controls.length - 1)];
       if (active.getAttribute('role') === 'tab') focusTab();
-      else if (control && !control.matches(':disabled') && control.getClientRects().length) control.focus();
-      else if (next && stop) next.querySelector('summary')?.focus();
+      else if (control && !control.matches(':disabled') && control.getClientRects().length) control.focus({ preventScroll: true });
+      else if (next && stop) next.querySelector('summary')?.focus({ preventScroll: true });
       else focusTab();
     };
   }
@@ -638,7 +639,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       openStops.add(stop);
       draft.stops.push(stop);
       rerenderBuilder();
-      modalBody.querySelector<HTMLElement>('.shiur-stop:last-child [data-field="stopTitleEn"]')?.focus();
+      const target = modalBody.querySelector<HTMLElement>('.shiur-stop:last-child [data-field="stopTitleEn"]');
+      if (target) {
+        scrollIntoContainer(target, modalBody, { block: 'nearest', pad: 12 });
+        target.focus({ preventScroll: true });
+      }
     } }, t('addStop'));
     if (draft.stops.length >= SHIUR_LIMITS.stops) addButton.setAttribute('disabled', '');
 
@@ -734,7 +739,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   function focusChoice(stopIndex: number, choiceIndex: number): void {
-    modalBody.querySelectorAll('.shiur-stop')[stopIndex]?.querySelectorAll<HTMLElement>('[data-field="choiceEn"]')[choiceIndex]?.focus();
+    const target = modalBody.querySelectorAll('.shiur-stop')[stopIndex]?.querySelectorAll<HTMLElement>('[data-field="choiceEn"]')[choiceIndex];
+    if (target) {
+      scrollIntoContainer(target, modalBody, { block: 'nearest', pad: 12 });
+      target.focus({ preventScroll: true });
+    }
   }
 
   function renderChallengeEditor(stop: ShiurStop, stopIndex: number): HTMLElement {
@@ -808,7 +817,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         field.removeAttribute('aria-invalid');
         field.setCustomValidity('');
       }, { once: true });
-      field.focus();
+      scrollIntoContainer(field, modalBody, { block: 'nearest', pad: 12 });
+      field.focus({ preventScroll: true });
     }
     toast(t('invalidHebrew'));
   }
@@ -840,7 +850,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         const stop = draft.stops[first.stop - 1];
         if (stop) openStops.add(stop);
         rerenderBuilder();
-        modalBody.querySelectorAll<HTMLDetailsElement>('details.shiur-stop')[first.stop - 1]?.scrollIntoView({ block: 'nearest' });
+        scrollIntoContainer(modalBody.querySelectorAll<HTMLDetailsElement>('details.shiur-stop')[first.stop - 1], modalBody, { block: 'nearest', pad: 12 });
       }
       toast((first.stop !== null ? t('stopN', first.stop) + ': ' : '') + first.message);
       return null;
@@ -872,7 +882,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       try { copied = document.execCommand('copy'); } catch { copied = false; }
     }
     toast(url.length > SHIUR_LIMITS.warnUrlChars ? t('linkLong', url.length) : copied ? t('linkCopied', url.length) : t('linkManual'));
-    if (!copied) box.focus();
+    if (!copied) box.focus({ preventScroll: true });
   }
 
   // ---- modal open and close ----------------------------------------------
@@ -885,7 +895,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     renderModal();
     setHidden(modal, false);
     emit();
-    (modal.querySelector<HTMLElement>('.shiur-tab[aria-selected="true"]') ?? modal)?.focus();
+    (modal.querySelector<HTMLElement>('.shiur-tab[aria-selected="true"]') ?? modal)?.focus({ preventScroll: true });
   }
 
   function closeLibrary(): void {
@@ -894,7 +904,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     setHidden(modal, true);
     const launcher = returnFocus?.isConnected && returnFocus !== document.body && returnFocus.getClientRects().length
       && !returnFocus.closest('[hidden], [inert]') ? returnFocus : document.querySelector<HTMLElement>('[data-ref="guide"]');
-    launcher?.focus();
+    launcher?.focus({ preventScroll: true });
     returnFocus = null;
     emit();
   }

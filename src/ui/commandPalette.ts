@@ -22,6 +22,7 @@ import {
   type SearchCategory,
   type SearchItem,
 } from '../data/searchIndex';
+import { scrollIntoContainer } from './scrollGuard';
 
 export interface CommandPaletteHost {
   getLang(): Lang;
@@ -257,7 +258,7 @@ export function createCommandPalette(host: CommandPaletteHost): CommandPaletteCo
     }
     row.setAttribute('aria-selected', 'true');
     input.setAttribute('aria-activedescendant', row.id);
-    if (scroll) row.scrollIntoView({ block: 'nearest' });
+    if (scroll) scrollIntoContainer(row, list, { block: 'nearest', pad: 4 });
   };
 
   const makeRow = (item: SearchItem, idx: number): HTMLElement => {
@@ -368,7 +369,7 @@ export function createCommandPalette(host: CommandPaletteHost): CommandPaletteCo
   const setCategory = (next: SearchCategory): void => {
     category = next;
     renderResults();
-    pills.find((pill) => pill.id === next)?.button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    scrollIntoContainer(pills.find((pill) => pill.id === next)?.button, cats, { block: 'none', inline: 'nearest', pad: 8 });
   };
 
   const focusInput = (): void => {
@@ -431,7 +432,7 @@ export function createCommandPalette(host: CommandPaletteHost): CommandPaletteCo
     const edge = event.shiftKey ? 0 : stops.length - 1;
     if (at !== -1 && at !== edge) return;
     event.preventDefault();
-    stops.at(event.shiftKey ? -1 : 0)?.focus();
+    stops.at(event.shiftKey ? -1 : 0)?.focus({ preventScroll: true });
   };
 
   const movePill = (event: KeyboardEvent): void => {

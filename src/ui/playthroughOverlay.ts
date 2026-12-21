@@ -885,13 +885,13 @@ export function createPlaythroughOverlay(
   const focusAction = (): void => {
     if (card.hidden || sceneKeysBlocked()) return;
     if (collapsed) {
-      card.querySelector<HTMLElement>('[data-pt-toggle]')?.focus();
+      card.querySelector<HTMLElement>('[data-pt-toggle]')?.focus({ preventScroll: true });
       return;
     }
     const action = card.querySelector<HTMLElement>('[data-pt-advance], [data-pt-next-journey]')
       ?? card.querySelector<HTMLElement>('button:enabled:not(.pt-mini-btn):not([data-pt-topic])')
       ?? card.querySelector<HTMLElement>('button:enabled');
-    action?.focus();
+    action?.focus({ preventScroll: true });
   };
 
   const syncCardScrollCue = (): void => {
@@ -1238,7 +1238,7 @@ export function createPlaythroughOverlay(
     renderAll();
     syncWalkBodyClass();
     if (next === 'story') focusAction();
-    else compass.querySelector<HTMLElement>('[data-pt-mode][aria-pressed="true"]')?.focus();
+    else compass.querySelector<HTMLElement>('[data-pt-mode][aria-pressed="true"]')?.focus({ preventScroll: true });
   };
 
   const setEra = (nextEra: TempleEraId): void => {
@@ -1714,7 +1714,7 @@ export function createPlaythroughOverlay(
       if (!completed && mode === 'story' && !collapsed) {
         collapsed = true;
         renderCard();
-        card.querySelector<HTMLElement>('[data-pt-toggle]')?.focus();
+        card.querySelector<HTMLElement>('[data-pt-toggle]')?.focus({ preventScroll: true });
       } else if (!completed && mode !== 'story' && (stationOpen || openBystander || inspectedLandmark)) {
         dismissDetails();
       } else close();

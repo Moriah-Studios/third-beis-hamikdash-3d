@@ -552,7 +552,8 @@ body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player.is-summa
 
 @media print {
   body.shiur-printing > :not(.shiur-print-root) { display: none !important; }
-  body.shiur-printing { background: #fff !important; overflow: visible !important; height: auto !important; }
+  html:has(body.shiur-printing), body.shiur-printing { overflow: visible !important; height: auto !important; }
+  body.shiur-printing { background: #fff !important; }
   body.shiur-printing .shiur-print-root {
     display: block !important;
     max-width: 17cm;

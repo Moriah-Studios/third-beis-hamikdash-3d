@@ -28,6 +28,7 @@ import {
   type InspectableKliId,
   type KliInspectionState,
 } from '../builders/keilimInspector';
+import { scrollIntoContainer } from './scrollGuard';
 
 export type MobileDockMode = 'mini' | 'quick' | 'controls' | 'parts';
 
@@ -321,12 +322,12 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   const scrollSelectedPartIntoView = (): void => {
     if (!selectedPartId) return;
     const card = root.querySelector<HTMLElement>(`[data-ki-part-card="${CSS.escape(selectedPartId)}"]`);
-    card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    scrollIntoContainer(card, card?.closest<HTMLElement>('.ki-parts-list'), { block: 'nearest', behavior: 'smooth', pad: 8 });
   };
 
   const scrollActiveVesselIntoView = (): void => {
     for (const pill of root.querySelectorAll<HTMLElement>('.ki-nav-row .is-active')) {
-      pill.scrollIntoView({ inline: 'center', block: 'nearest' });
+      scrollIntoContainer(pill, pill.parentElement, { block: 'none', inline: 'center', pad: 8 });
     }
   };
 
