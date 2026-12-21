@@ -202,6 +202,8 @@ export class AudioEngine {
   private readonly tmpFwd = new THREE.Vector3();
   private readonly tmpUp = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
+  /** The listener pose last sent to the context: position, forward, up. NaN until the first write. */
+  private readonly listenerSent = new Float64Array(9).fill(NaN);
 
   constructor(existingContext?: AudioContext) {
     const Ctor = window.AudioContext
@@ -453,24 +455,37 @@ export class AudioEngine {
 
     const l = this.ctx.listener;
     const now = this.ctx.currentTime;
+    // Only this method writes the listener pose. A target equal to the last one sent continues the same exponential
+    // approach, so sending it again changes nothing: skip it. A still camera then schedules no automation events at
+    // all, where it scheduled nine per frame.
+    const sent = this.listenerSent;
+    const pos = this.tmpPos;
+    const fwd = this.tmpFwd;
+    const up = this.tmpUp;
     if (l.positionX) {
-      l.positionX.setTargetAtTime(this.tmpPos.x, now, 0.02);
-      l.positionY.setTargetAtTime(this.tmpPos.y, now, 0.02);
-      l.positionZ.setTargetAtTime(this.tmpPos.z, now, 0.02);
-      l.forwardX.setTargetAtTime(this.tmpFwd.x, now, 0.02);
-      l.forwardY.setTargetAtTime(this.tmpFwd.y, now, 0.02);
-      l.forwardZ.setTargetAtTime(this.tmpFwd.z, now, 0.02);
-      l.upX.setTargetAtTime(this.tmpUp.x, now, 0.02);
-      l.upY.setTargetAtTime(this.tmpUp.y, now, 0.02);
-      l.upZ.setTargetAtTime(this.tmpUp.z, now, 0.02);
+      if (sent[0] !== pos.x) { sent[0] = pos.x; l.positionX.setTargetAtTime(pos.x, now, 0.02); }
+      if (sent[1] !== pos.y) { sent[1] = pos.y; l.positionY.setTargetAtTime(pos.y, now, 0.02); }
+      if (sent[2] !== pos.z) { sent[2] = pos.z; l.positionZ.setTargetAtTime(pos.z, now, 0.02); }
+      if (sent[3] !== fwd.x) { sent[3] = fwd.x; l.forwardX.setTargetAtTime(fwd.x, now, 0.02); }
+      if (sent[4] !== fwd.y) { sent[4] = fwd.y; l.forwardY.setTargetAtTime(fwd.y, now, 0.02); }
+      if (sent[5] !== fwd.z) { sent[5] = fwd.z; l.forwardZ.setTargetAtTime(fwd.z, now, 0.02); }
+      if (sent[6] !== up.x) { sent[6] = up.x; l.upX.setTargetAtTime(up.x, now, 0.02); }
+      if (sent[7] !== up.y) { sent[7] = up.y; l.upY.setTargetAtTime(up.y, now, 0.02); }
+      if (sent[8] !== up.z) { sent[8] = up.z; l.upZ.setTargetAtTime(up.z, now, 0.02); }
     } else {
       // Legacy Safari/Firefox fallback
       const legacy = l as unknown as {
         setPosition?: (x: number, y: number, z: number) => void;
         setOrientation?: (fx: number, fy: number, fz: number, ux: number, uy: number, uz: number) => void;
       };
-      legacy.setPosition?.(this.tmpPos.x, this.tmpPos.y, this.tmpPos.z);
-      legacy.setOrientation?.(this.tmpFwd.x, this.tmpFwd.y, this.tmpFwd.z, this.tmpUp.x, this.tmpUp.y, this.tmpUp.z);
+      if (sent[0] !== pos.x || sent[1] !== pos.y || sent[2] !== pos.z) {
+        sent[0] = pos.x; sent[1] = pos.y; sent[2] = pos.z;
+        legacy.setPosition?.(pos.x, pos.y, pos.z);
+      }
+      if (sent[3] !== fwd.x || sent[4] !== fwd.y || sent[5] !== fwd.z || sent[6] !== up.x || sent[7] !== up.y || sent[8] !== up.z) {
+        sent[3] = fwd.x; sent[4] = fwd.y; sent[5] = fwd.z; sent[6] = up.x; sent[7] = up.y; sent[8] = up.z;
+        legacy.setOrientation?.(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z);
+      }
     }
   }
 

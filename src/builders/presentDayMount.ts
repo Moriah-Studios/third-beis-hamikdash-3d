@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { indexExact, refreshStaticRoot } from '../engine/visibility'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, AZARAH, HAR_HABAYIS, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
@@ -235,12 +236,12 @@ class Masonry {
   }
 
   finish() {
-    return new THREE.BufferGeometry()
+    return indexExact(new THREE.BufferGeometry()
       .setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
       .setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3))
       .setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
       .setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3))
-      .setAttribute('course', new THREE.Float32BufferAttribute(this.course, 1))
+      .setAttribute('course', new THREE.Float32BufferAttribute(this.course, 1)))
   }
 }
 
@@ -262,7 +263,7 @@ function merge(shapes: THREE.BufferGeometry[]) {
   const whole = mergeGeometries(shapes)
   for (const shape of shapes) shape.dispose()
   if (!whole) throw new Error('Present-day Mount: parts with different attributes')
-  return whole
+  return indexExact(whole)
 }
 
 /** Slightly stilted and pointed, like the timber shells of both buildings. */
@@ -666,7 +667,7 @@ class Court {
       .setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
       .setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
     shape.computeVertexNormals()
-    return shape
+    return indexExact(shape)
   }
 }
 
@@ -2171,6 +2172,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       target.position.set(0, 0, 0)
       target.scale.set(1, 1, 1)
     }
+    target.updateMatrix()
     target.updateMatrixWorld(true)
   }
 
@@ -2336,6 +2338,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         const sheet = retouch(image)
         show(aerial, sheet)
         plantGroves(today, sheet)
+        refreshStaticRoot(group)
       }),
     ]).then(() => undefined)
     applyAlignment(alignmentGroup)
@@ -2406,8 +2409,9 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const drawn = `${era} ${mode}`
     if (!model || model.drawn === drawn || mode === 'off') return
     model.ribbon.geometry.dispose()
-    model.ribbon.geometry = model.ghost.geometry = footprint(era, mode)
+    model.ribbon.geometry = model.ghost.geometry = indexExact(footprint(era, mode))
     model.drawn = drawn
+    refreshStaticRoot(group)
   }
 
   return {
@@ -2419,6 +2423,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       if (disposed) return
       alignment = next
       applyAlignment(model?.alignmentGroup)
+      if (model) refreshStaticRoot(group)
     },
     setOpacity(value) {
       if (disposed || !Number.isFinite(value)) return
@@ -2434,8 +2439,8 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         if (group.parent) hillside ??= clearHillside(group.parent)
       }
       if (hillside) hillside.shown.value = group.visible ? 1 : 0
-      setEra(era)
       style()
+      setEra(era)
     },
     dispose() {
       if (disposed) return
@@ -2444,6 +2449,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       restore()
       hillside?.restore()
       group.visible = false
+      refreshStaticRoot(group, true)
       group.removeFromParent()
       for (const texture of model?.textures ?? []) texture.dispose()
       group.traverse((part) => {

@@ -163,7 +163,14 @@ interface MaterialMirror {
   readonly hasUV: boolean;
   readonly source: THREE.Material;
   readonly target: MeshStandardNodeMaterial | MeshPhysicalNodeMaterial | MeshBasicNodeMaterial;
+  /** Both sides are PBR materials. Their classes never change, so this is worked out once. */
+  readonly standard: boolean;
+  /** `source.version` when the map slots were last compared; -1 before the first time. */
+  mapsVersion: number;
 }
+
+/** Each mirror compares its map slots at least once in this many frames, whatever its version says. */
+const MAP_SWEEP_FRAMES = 8;
 
 // Read live animation values when a draw is prepared, including onBeforeRender updates.
 // A temporary PMREM material thus needs no entry in a long-lived frame callback array.
@@ -803,8 +810,56 @@ function applyNormalMapSpecularAA(mat: MeshStandardNodeMaterial): boolean {
   return true;
 }
 
-/** Incrementally mirror any texture or scalar updates that arrived asynchronously (photo/marble maps). */
-function syncMaterialMirror(mirror: MaterialMirror): void {
+/**
+ * Incrementally mirror any texture or scalar updates that arrived asynchronously (photo/marble maps).
+ *
+ * Every frame compares the values that animate (visibility, opacity, colours, PBR scalars) and writes only what
+ * changed. The nine map slots are compared when `mapsSweep` is set, or when the source's `version` has moved: a map
+ * that arrives late (photo upgrade, painted texture) comes with `needsUpdate`, which moves it. The caller sets
+ * `mapsSweep` for each mirror in turn, so a map set without `needsUpdate` still shows within MAP_SWEEP_FRAMES frames.
+ */
+function syncMaterialMirror(mirror: MaterialMirror, mapsSweep = true): void {
+  syncMirrorState(mirror);
+  if (!isStandardMirror(mirror)) return;
+  const { source: src, target } = mirror;
+  let changed = false;
+  if (!target.normalScale.equals(src.normalScale)) target.normalScale.copy(src.normalScale);
+  if (target.aoMapIntensity !== src.aoMapIntensity) target.aoMapIntensity = src.aoMapIntensity;
+  if (target.bumpScale !== src.bumpScale) target.bumpScale = src.bumpScale;
+  if (target.lightMapIntensity !== src.lightMapIntensity) target.lightMapIntensity = src.lightMapIntensity;
+  if (target.envMapIntensity !== src.envMapIntensity) target.envMapIntensity = src.envMapIntensity;
+  // deferMaps getters may load textures on first access. Avoid triggering them
+  // on unwrapped variants, which cannot sample a material UV map.
+  if (mirror.hasUV && (mapsSweep || mirror.mapsVersion !== src.version)) {
+    mirror.mapsVersion = src.version;
+    for (const slot of uvMaps) {
+      const map = src[slot];
+      if (target[slot] === map) continue;
+      target[slot] = map;
+      changed = true;
+    }
+    if (applyNormalMapSpecularAA(target)) changed = true;
+  }
+  if (target.envMap !== src.envMap) { target.envMap = src.envMap; changed = true; }
+  if (!target.color.equals(src.color)) target.color.copy(src.color);
+  if (!target.emissive.equals(src.emissive)) target.emissive.copy(src.emissive);
+  if (target.emissiveIntensity !== src.emissiveIntensity) target.emissiveIntensity = src.emissiveIntensity;
+  if (target.roughness !== src.roughness) target.roughness = src.roughness;
+  if (target.metalness !== src.metalness) target.metalness = src.metalness;
+  if (changed) target.needsUpdate = true;
+}
+
+type StandardMirror = MaterialMirror & {
+  readonly source: THREE.MeshStandardMaterial;
+  readonly target: MeshStandardNodeMaterial;
+};
+
+function isStandardMirror(mirror: MaterialMirror): mirror is StandardMirror {
+  return mirror.standard;
+}
+
+/** The settings that every material has, compared each frame. */
+function syncMirrorState(mirror: MaterialMirror): void {
   const { source, target } = mirror;
   if (target.visible !== source.visible) target.visible = source.visible;
   if (target.opacity !== source.opacity) target.opacity = source.opacity;
@@ -835,35 +890,6 @@ function syncMaterialMirror(mirror: MaterialMirror): void {
   if (target.clippingPlanes !== source.clippingPlanes) {
     target.clippingPlanes = source.clippingPlanes;
     target.needsUpdate = true;
-  }
-  if (
-    source instanceof THREE.MeshStandardMaterial &&
-    (target instanceof MeshStandardNodeMaterial || target instanceof MeshPhysicalNodeMaterial)
-  ) {
-    let changed = false;
-    target.normalScale.copy(source.normalScale);
-    target.aoMapIntensity = source.aoMapIntensity;
-    target.bumpScale = source.bumpScale;
-    target.lightMapIntensity = source.lightMapIntensity;
-    target.envMapIntensity = source.envMapIntensity;
-    // deferMaps getters may load textures on first access. Avoid triggering them
-    // on unwrapped variants, which cannot sample a material UV map.
-    if (mirror.hasUV) {
-      for (const slot of uvMaps) {
-        const map = source[slot];
-        if (target[slot] === map) continue;
-        target[slot] = map;
-        changed = true;
-      }
-      if (applyNormalMapSpecularAA(target)) changed = true;
-    }
-    if (target.envMap !== source.envMap) { target.envMap = source.envMap; changed = true; }
-    if (!target.color.equals(source.color)) target.color.copy(source.color);
-    if (!target.emissive.equals(source.emissive)) target.emissive.copy(source.emissive);
-    if (target.emissiveIntensity !== source.emissiveIntensity) target.emissiveIntensity = source.emissiveIntensity;
-    if (target.roughness !== source.roughness) target.roughness = source.roughness;
-    if (target.metalness !== source.metalness) target.metalness = source.metalness;
-    if (changed) target.needsUpdate = true;
   }
 }
 
@@ -4371,7 +4397,13 @@ export function createTslSceneBridge(options: {
     variants.set(key, nodeMat);
     if (!ownedNodeMaterials.has(nodeMat)) own(nodeMat);
     if (nodeMat instanceof MeshStandardNodeMaterial || nodeMat instanceof MeshBasicNodeMaterial) {
-      const mirror = { source: src, target: nodeMat, hasUV: geometry.hasAttribute('uv') };
+      const mirror: MaterialMirror = {
+        source: src,
+        target: nodeMat,
+        hasUV: geometry.hasAttribute('uv'),
+        standard: src instanceof THREE.MeshStandardMaterial && nodeMat instanceof MeshStandardNodeMaterial,
+        mapsVersion: -1,
+      };
       if (nodeMat instanceof MeshStandardNodeMaterial && !geometry.hasAttribute('normal')) nodeMat.flatShading = true;
       syncMaterialMirror(mirror);
       mirrors.add(mirror);
@@ -4406,9 +4438,18 @@ export function createTslSceneBridge(options: {
     });
   };
 
+  // A deterministic capture compares every map slot of every mirror in every frame.
+  const exactSync = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1';
+  let sweepPhase = 0;
   const syncFrame = (): void => {
     for (const sync of textureUpdates) sync();
-    for (const mirror of mirrors) syncMaterialMirror(mirror);
+    const phase = sweepPhase;
+    sweepPhase = (sweepPhase + 1) % MAP_SWEEP_FRAMES;
+    let index = 0;
+    for (const mirror of mirrors) {
+      syncMaterialMirror(mirror, exactSync || index % MAP_SWEEP_FRAMES === phase);
+      index++;
+    }
   };
 
   return {

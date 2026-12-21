@@ -1562,12 +1562,25 @@ uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${G
         // Gully relief from the mask's alpha as a height field (one texel = 4.7 m), so a low sun picks out the gullies.
         // Central differences span two texels; fade by pixel footprint, well past where tbNear ends, before it aliases.
         vec2 tbEroEps = vec2(1.0 / 1024.0, 0.0);
-        float tbEroDx = texture2D(uTerrainErosion, clamp(tbEroUv + tbEroEps.xy, 0.0, 1.0)).a
-          - texture2D(uTerrainErosion, clamp(tbEroUv - tbEroEps.xy, 0.0, 1.0)).a;
-        float tbEroDz = texture2D(uTerrainErosion, clamp(tbEroUv + tbEroEps.yx, 0.0, 1.0)).a
-          - texture2D(uTerrainErosion, clamp(tbEroUv - tbEroEps.yx, 0.0, 1.0)).a;
         float tbEroRelief = tbEroMask * (1.0 - smoothstep(2.5, 14.0, tbPixel)) * 2.4;
-        tbNw = normalize(tbNw - vec3(tbEroDx, 0.0, tbEroDz) * tbEroRelief);
+        // The mask is mipmapped and the reads below sit in a per-pixel branch, so take the derivatives of the four
+        // exact coordinates out here: textureGrad then picks the same level as the plain reads did. Relief is exactly 0
+        // past 14 m of footprint and outside the mask, and there the four reads are left out.
+        vec2 tbEroUvE = clamp(tbEroUv + tbEroEps.xy, 0.0, 1.0);
+        vec2 tbEroUvW = clamp(tbEroUv - tbEroEps.xy, 0.0, 1.0);
+        vec2 tbEroUvS = clamp(tbEroUv + tbEroEps.yx, 0.0, 1.0);
+        vec2 tbEroUvN = clamp(tbEroUv - tbEroEps.yx, 0.0, 1.0);
+        vec2 tbEroGxE = dFdx(tbEroUvE), tbEroGyE = dFdy(tbEroUvE);
+        vec2 tbEroGxW = dFdx(tbEroUvW), tbEroGyW = dFdy(tbEroUvW);
+        vec2 tbEroGxS = dFdx(tbEroUvS), tbEroGyS = dFdy(tbEroUvS);
+        vec2 tbEroGxN = dFdx(tbEroUvN), tbEroGyN = dFdy(tbEroUvN);
+        if (tbEroRelief > 0.0) {
+          float tbEroDx = textureGrad(uTerrainErosion, tbEroUvE, tbEroGxE, tbEroGyE).a
+            - textureGrad(uTerrainErosion, tbEroUvW, tbEroGxW, tbEroGyW).a;
+          float tbEroDz = textureGrad(uTerrainErosion, tbEroUvS, tbEroGxS, tbEroGyS).a
+            - textureGrad(uTerrainErosion, tbEroUvN, tbEroGxN, tbEroGyN).a;
+          tbNw = normalize(tbNw - vec3(tbEroDx, 0.0, tbEroDz) * tbEroRelief);
+        }
         if (tbClose > 0.001) {
           vec2 tbEm = vec2(0.14, 0.0);
           vec2 tbUyz = vTbWorld.yz * 2.6;
@@ -1592,8 +1605,10 @@ uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${G
         'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
         /* glsl */ `#if ( UNROLLED_LOOP_INDEX == 0 )
           if ( directLight.visible && receiveShadow ) {
-            float tbFarSh = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
             vec2 tbNearSh = tbSampleNearShadow( vTbWorld, tbN );
+            // Fully inside the near cascade (edge fade exactly 1) the far map has weight 0 in the mix: skip its PCF.
+            float tbFarSh = 1.0;
+            if ( tbNearSh.y < 1.0 ) tbFarSh = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
             directLight.color *= mix( tbFarSh, tbNearSh.x, tbNearSh.y );
           }
         #else
@@ -3006,10 +3021,29 @@ function isFiligreeNonContact(object: THREE.Object3D): boolean {
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */
+/**
+ * The texture that holds the picture so far, in linear HDR. The scene pass points it at its MSAA target, and each
+ * later pass that draws a new picture points it at its own output. So only the scene draw uses MSAA and a depth
+ * buffer, and the passes after it read and write single-sample targets.
+ */
+interface PostChain {
+  color: THREE.Texture | null;
+}
+
 /** Keep the last scene depth separate from both alternating composer attachments.
  * Only the main camera draw can consume it, never a probe, shadow or headset render. */
 class ParticleRenderPass extends RenderPass {
   private particleDepthTarget: THREE.WebGLRenderTarget | null = null;
+  /**
+   * The scene is drawn here, with MSAA, and resolved once. The composer's own targets are single-sample and have no
+   * depth, so no pass after this one pays for a multisampled draw and a resolve blit.
+   */
+  private readonly sceneTarget: THREE.WebGLRenderTarget;
+  private readonly chain: PostChain;
+  /** Exact capture: resolve the depth every frame, so a soft particle never waits a frame for it. */
+  exact = false;
+  /** A soft particle was in the last picture, so this frame resolves the MSAA depth for the copy. */
+  private depthResolveWanted = true;
   private readonly lastEye = new THREE.Vector3();
   private readonly lastRotation = new THREE.Quaternion();
   private readonly lastProjection = new THREE.Matrix4();
@@ -3022,6 +3056,23 @@ class ParticleRenderPass extends RenderPass {
   private readonly reach = new THREE.Sphere();
   /** False in a closed Heichal or Devir. The ball around the courtyard shafts or the Altar smoke reaches in there. */
   outdoors = true;
+
+  constructor(
+    scene: THREE.Scene, camera: THREE.PerspectiveCamera, chain: PostChain,
+    format: ComposerFormat,
+  ) {
+    super(scene, camera);
+    this.chain = chain;
+    this.sceneTarget = new THREE.WebGLRenderTarget(16, 16, {
+      type: format.type,
+      samples: format.samples,
+      depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
+      // Nothing draws into this target again after the scene in the same frame, so the multisampled depth need not
+      // be written back to memory after the resolve (a saving on tiled mobile GPUs).
+      storeMultisampledDepthBuffer: false,
+    });
+    this.sceneTarget.texture.name = 'scene-msaa';
+  }
 
   /** A cloned material has uniforms of its own, which no pass fills, so it does not count. */
   private static readsDepth(object: THREE.Object3D): object is THREE.Mesh {
@@ -3067,11 +3118,13 @@ class ParticleRenderPass extends RenderPass {
   override setSize(width: number, height: number): void {
     this.invalidate();
     SHARED_PARTICLE_DEPTH.uDepthInvSize.value.set(1 / Math.max(1, Math.floor(width)), 1 / Math.max(1, Math.floor(height)));
+    this.sceneTarget.setSize(width, height);
     this.particleDepthTarget?.setSize(width, height);
   }
 
   override render(...args: Parameters<RenderPass['render']>): void {
-    const [renderer, , read] = args;
+    const [renderer, writeBuffer, , deltaTime, maskActive] = args;
+    const read = this.sceneTarget;
     const { width, height } = read;
     const cam = this.camera;
     const depth = SHARED_PARTICLE_DEPTH;
@@ -3079,14 +3132,21 @@ class ParticleRenderPass extends RenderPass {
     depth.uDepthTex.value = this.valid ? this.particleDepthTarget!.depthTexture : null;
     depth.uDepthReady.value = Number(this.valid && this.lastEye.distanceToSquared(cam.position) < 1
       && this.lastRotation.angleTo(cam.quaternion) < 0.15 && this.lastProjection.equals(cam.projectionMatrix));
+    // The MSAA resolve copies the depth only while a soft particle reads it. Without one, it blits colour alone.
+    const depthResolved = this.exact || this.depthResolveWanted || read.samples === 0;
+    read.resolveDepthBuffer = depthResolved;
     try {
-      super.render(...args);
+      super.render(renderer, writeBuffer, read, deltaTime, maskActive);
     } finally {
       depth.uDepthReady.value = 0;
     }
+    this.chain.color = read.texture;
     // Without a soft particle in view nobody reads the copy. The first picture that has one again draws it with
     // hard contact, as after a camera cut, and never against an old depth.
-    if (!this.depthWanted()) {
+    const wanted = this.depthWanted();
+    this.depthResolveWanted = wanted;
+    // A particle that has just come into view finds no resolved depth in this frame. The next frame resolves it.
+    if (!wanted || !depthResolved) {
       this.invalidate();
       return;
     }
@@ -3108,22 +3168,41 @@ class ParticleRenderPass extends RenderPass {
     this.invalidate();
     this.particleDepthTarget?.dispose();
     this.particleDepthTarget = null;
+    this.sceneTarget.depthTexture?.dispose();
+    this.sceneTarget.dispose();
+    this.chain.color = null;
     this.readers.clear();
     this.readersDirty = true;
   }
 }
 
-/** Lightweight radial screen-space volumetric god-rays reusing ContactShadePass depthTexture (zero extra draws). */
+/**
+ * Taps along each shaft at quarter size, against 20 at full size before. The shaft covers the same length with the same
+ * exponential fall-off, and the sum is scaled back to the old total, so the light matches and the steps are shorter.
+ */
+const SHAFT_TAPS = 32;
+const SHAFT_DECAY = Math.pow(0.91, 20 / SHAFT_TAPS);
+const SHAFT_NORM = ((1 - Math.pow(0.91, 20)) / (1 - 0.91)) / ((1 - Math.pow(SHAFT_DECAY, SHAFT_TAPS)) / (1 - SHAFT_DECAY));
+/** The brightest shaft the composite adds. The shaft target stores the light as a share of it. */
+const SHAFT_MAX = 0.24;
+
+/**
+ * Screen-space sun shafts from the depth of the contact-shade prepass. It is no longer a pass of its own over the full
+ * picture: ContactShadePass calls `renderShafts` between its AO and its composite, and adds the result in that same
+ * composite. Two small draws at a quarter of the size in each direction: a sky mask (each texel averages the depth
+ * texels under it), then the radial blur of that mask, so each full-size pixel reads one filtered texel.
+ */
 class GodraysPass extends Pass {
   private readonly mat = new THREE.ShaderMaterial({
     name: 'volumetric-godrays',
     depthTest: false,
     depthWrite: false,
+    blending: THREE.NoBlending,
     uniforms: {
-      tDiffuse: { value: null },
       tDepth: { value: null },
+      tMask: { value: null },
+      uMaskTexel: { value: new THREE.Vector2(1 / 160, 1 / 100) },
       uSunScreenUv: { value: new THREE.Vector2(0.5, 0.7) },
-      uSunColor: { value: new THREE.Color(1.0, 0.9, 0.72) },
       uStrength: { value: 0.0 },
       uAspect: { value: 16 / 9 },
     },
@@ -3132,48 +3211,69 @@ class GodraysPass extends Pass {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tDepth;
-      uniform vec2 uSunScreenUv;
-      uniform vec3 uSunColor;
+      uniform sampler2D tDepth, tMask;
+      uniform vec2 uSunScreenUv, uMaskTexel;
       uniform float uStrength, uAspect;
       float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+      float tbSky(vec2 uv) { return smoothstep(0.9990, 0.9998, texture2D(tDepth, uv).r); }
+      #ifdef TB_SKY_MASK
       void main() {
-        vec4 base = texture2D(tDiffuse, vUv);
-        if (uStrength <= 0.002) {
-          gl_FragColor = base;
-          return;
-        }
-        vec2 delta = (uSunScreenUv - vUv) * (0.72 / 20.0);
+        // Four taps across this texel: the 2 x 2 depth texels under it at half size, most of the 3 x 3 on 'ultra'.
+        vec2 o = uMaskTexel * 0.25;
+        float sky = tbSky(vUv + vec2(-o.x, -o.y)) + tbSky(vUv + vec2(o.x, -o.y))
+          + tbSky(vUv + vec2(-o.x, o.y)) + tbSky(vUv + vec2(o.x, o.y));
+        gl_FragColor = vec4(sky * 0.25, 0.0, 0.0, 1.0);
+      }
+      #else
+      void main() {
+        vec2 delta = (uSunScreenUv - vUv) * (0.72 / ${SHAFT_TAPS.toFixed(1)});
         float jitter = tbIgn(gl_FragCoord.xy);
         vec2 sUv = vUv + delta * jitter;
         float decay = 1.0;
         float shaft = 0.0;
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < ${SHAFT_TAPS}; i++) {
           if (sUv.x >= 0.0 && sUv.x <= 1.0 && sUv.y >= 0.0 && sUv.y <= 1.0) {
-            float d = texture2D(tDepth, sUv).r;
-            shaft += smoothstep(0.9990, 0.9998, d) * decay;
+            shaft += texture2D(tMask, sUv).r * decay;
           }
           sUv += delta;
-          decay *= 0.91;
+          decay *= ${SHAFT_DECAY.toFixed(6)};
         }
+        shaft *= ${SHAFT_NORM.toFixed(6)};
         float angFalloff = exp(-length((vUv - uSunScreenUv) * vec2(uAspect, 1.0)) * 2.1);
-        float radial = min(shaft * (uStrength / 9.5) * angFalloff, 0.24);
-        gl_FragColor = vec4(base.rgb + uSunColor * radial, base.a);
-      }`,
+        float radial = min(shaft * (uStrength / 9.5) * angFalloff, ${SHAFT_MAX.toFixed(2)});
+        gl_FragColor = vec4(radial * ${(1 / SHAFT_MAX).toFixed(6)}, 0.0, 0.0, 1.0);
+      }
+      #endif`,
   });
+  private readonly maskMat: THREE.ShaderMaterial;
   private readonly quad = new FullScreenQuad(this.mat);
+  private readonly maskQuad: FullScreenQuad;
+  /** The sky mask: 0..1 per texel, so eight bits hold it. */
+  private readonly maskTarget: THREE.WebGLRenderTarget;
+  /** The shafts as a share of SHAFT_MAX. Half float where the chain is, so the faint ends of a shaft keep no steps. */
+  private readonly shaftTarget: THREE.WebGLRenderTarget;
   private readonly sunDirWorld = new THREE.Vector3(1, 0.3, 0).normalize();
   private readonly sunColor = new THREE.Color(1.0, 0.9, 0.72);
+  /** The colour of the shafts for the composite, set by `prepare`. */
+  readonly shaftColor = new THREE.Color(1.0, 0.9, 0.72);
   private readonly tmpWorld = new THREE.Vector3();
   private readonly tmpFwd = new THREE.Vector3();
   private baseStrength = 0.22;
   private readonly contact: ContactShadePass;
   private readonly cam: THREE.PerspectiveCamera;
 
-  constructor(contact: ContactShadePass, camera: THREE.PerspectiveCamera) {
+  constructor(contact: ContactShadePass, camera: THREE.PerspectiveCamera, type: THREE.TextureDataType) {
     super();
     this.contact = contact;
     this.cam = camera;
+    this.needsSwap = false;
+    this.maskMat = this.mat.clone();
+    this.maskMat.name = 'volumetric-godrays-mask';
+    this.maskMat.defines = { TB_SKY_MASK: '' };
+    this.maskQuad = new FullScreenQuad(this.maskMat);
+    const shared = { format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+    this.maskTarget = new THREE.WebGLRenderTarget(16, 16, { ...shared, type: THREE.UnsignedByteType });
+    this.shaftTarget = new THREE.WebGLRenderTarget(16, 16, { ...shared, type });
   }
 
   setSun(dir: THREE.Vector3, color: THREE.Color, strength = 0.22): void {
@@ -3183,8 +3283,8 @@ class GodraysPass extends Pass {
   }
 
   /**
-   * Work out the strength for this view and leave the pass out where it would only copy the picture. Call it before the
-   * composer runs: that skips a disabled pass without a buffer swap, and later passes always follow this one.
+   * Work out the strength for this view and leave the shafts out where they would add nothing. Call it before the
+   * composer runs: ContactShadePass draws and adds them only while this is enabled.
    */
   prepare(possible: boolean): void {
     this.enabled = possible && this.updateStrength() > 0.002;
@@ -3198,7 +3298,7 @@ class GodraysPass extends Pass {
     if (faceFade === 0) return 0;
     this.tmpWorld.copy(this.cam.position).addScaledVector(this.sunDirWorld, 1000).project(this.cam);
     (this.mat.uniforms.uSunScreenUv!.value as THREE.Vector2).set(this.tmpWorld.x * 0.5 + 0.5, this.tmpWorld.y * 0.5 + 0.5);
-    (this.mat.uniforms.uSunColor!.value as THREE.Color).copy(this.sunColor);
+    this.shaftColor.copy(this.sunColor);
     this.mat.uniforms.uAspect!.value = this.cam.aspect;
     const offEdge = Math.max(Math.abs(this.tmpWorld.x), Math.abs(this.tmpWorld.y));
     const edgeFade = 1 - THREE.MathUtils.smoothstep(offEdge, 0.85, 2.4);
@@ -3207,60 +3307,208 @@ class GodraysPass extends Pass {
     return strength;
   }
 
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
-    this.mat.uniforms.tDiffuse!.value = readBuffer.texture;
-    this.mat.uniforms.tDepth!.value = this.contact.depthTexture;
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    this.quad.render(renderer);
+  override setSize(width: number, height: number): void {
+    const w = Math.max(1, Math.floor(width / 4));
+    const h = Math.max(1, Math.floor(height / 4));
+    this.maskTarget.setSize(w, h);
+    this.shaftTarget.setSize(w, h);
+    (this.maskMat.uniforms.uMaskTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
   }
+
+  /** Draw the shafts of this frame from the contact-shade depth. Returns the texture that the composite adds. */
+  renderShafts(renderer: THREE.WebGLRenderer): THREE.Texture {
+    this.maskMat.uniforms.tDepth!.value = this.contact.depthTexture;
+    renderer.setRenderTarget(this.maskTarget);
+    this.maskQuad.render(renderer);
+    this.mat.uniforms.tMask!.value = this.maskTarget.texture;
+    renderer.setRenderTarget(this.shaftTarget);
+    this.quad.render(renderer);
+    return this.shaftTarget.texture;
+  }
+
+  /** Not a pass of the composer any more: `renderShafts` runs inside ContactShadePass. */
+  override render(): void {}
 
   override dispose(): void {
     this.quad.dispose();
+    this.maskQuad.dispose();
     this.mat.dispose();
+    this.maskMat.dispose();
+    this.maskTarget.dispose();
+    this.shaftTarget.dispose();
   }
 }
 
-/** Subtle linear HDR filmic color grade & optical vignette (disabled on low/ultra_low and VR). */
-class FilmicGradePass extends Pass {
-  private readonly mat = new THREE.ShaderMaterial({
-    name: 'filmic-grade',
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      tDiffuse: { value: null },
+const BLUR_X = new THREE.Vector2(1, 0);
+const BLUR_Y = new THREE.Vector2(0, 1);
+
+/**
+ * UnrealBloomPass that reads the chain and leaves its glow in its own target, instead of adding it onto the
+ * full-size picture with one more draw. FilmicGradePass adds the glow in the draw that grades and tone maps.
+ * The steps up to the glow are those of three r188, unchanged.
+ */
+class ChainBloomPass extends UnrealBloomPass {
+  private readonly chain: PostChain;
+  private readonly bloomQuad = new FullScreenQuad();
+  private readonly prevClearColor = new THREE.Color();
+
+  constructor(chain: PostChain, resolution: THREE.Vector2, strength: number, radius: number, threshold: number) {
+    super(resolution, strength, radius, threshold);
+    this.chain = chain;
+  }
+
+  /** The glow of the last frame that this pass drew, for FilmicGradePass to add. */
+  get glow(): THREE.Texture {
+    return this.renderTargetsHorizontal[0]!.texture;
+  }
+
+  override render(renderer: THREE.WebGLRenderer): void {
+    const source = this.chain.color;
+    if (!source) return;
+    renderer.getClearColor(this.prevClearColor);
+    const prevClearAlpha = renderer.getClearAlpha();
+    const prevAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setClearColor(this.clearColor, 0);
+    const quad = this.bloomQuad;
+    try {
+      // 1. Bright areas.
+      const highPass = this.highPassUniforms as Record<string, THREE.IUniform>;
+      highPass.tDiffuse!.value = source;
+      highPass.luminosityThreshold!.value = this.threshold;
+      quad.material = this.materialHighPassFilter;
+      renderer.setRenderTarget(this.renderTargetBright);
+      renderer.clear();
+      quad.render(renderer);
+      // 2. Blur each mip, across and then down.
+      let input = this.renderTargetBright;
+      for (let i = 0; i < this.nMips; i++) {
+        const blur = this.separableBlurMaterials[i]!;
+        const across = this.renderTargetsHorizontal[i]!;
+        const down = this.renderTargetsVertical[i]!;
+        quad.material = blur;
+        blur.uniforms.colorTexture!.value = input.texture;
+        blur.uniforms.direction!.value = BLUR_X;
+        renderer.setRenderTarget(across);
+        renderer.clear();
+        quad.render(renderer);
+        blur.uniforms.colorTexture!.value = across.texture;
+        blur.uniforms.direction!.value = BLUR_Y;
+        renderer.setRenderTarget(down);
+        renderer.clear();
+        quad.render(renderer);
+        input = down;
+      }
+      // 3. Composite the mips into the glow. The blend onto the picture is left to FilmicGradePass.
+      quad.material = this.compositeMaterial;
+      this.compositeMaterial.uniforms.bloomStrength!.value = this.strength;
+      this.compositeMaterial.uniforms.bloomRadius!.value = this.radius;
+      this.compositeMaterial.uniforms.bloomTintColors!.value = this.bloomTintColors;
+      renderer.setRenderTarget(this.renderTargetsHorizontal[0]!);
+      renderer.clear();
+      quad.render(renderer);
+    } finally {
+      renderer.setClearColor(this.prevClearColor, prevClearAlpha);
+      renderer.autoClear = prevAutoClear;
+    }
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.bloomQuad.dispose();
+  }
+}
+
+/** The line of three's OutputShader that reads the picture. FilmicGradePass puts its own steps in its place. */
+const OUTPUT_READ = 'gl_FragColor = texture2D( tDiffuse, vUv );';
+
+/**
+ * The last draw of the chain, in one full-size pass where there were four (bloom blend, filmic grade, output,
+ * and the read of FXAA from a half-float target): add the glow, grade (micro-contrast pivot around middle grey 0.18,
+ * warm shadows, optical vignette), then three's own exposure, tone mapping (AgX by default, ACES with ?tm=aces) and
+ * sRGB encoding from OutputPass. It writes 8-bit sRGB, which is all FXAA needs, and FXAA then draws to the canvas.
+ * Disabled with the composer on low/ultra_low and in VR.
+ */
+class FilmicGradePass extends OutputPass {
+  private readonly chain: PostChain;
+  private readonly bloomPass: ChainBloomPass;
+  /** Stands in for the read buffer of OutputPass, which reads only its texture. */
+  private readonly source = { texture: null as THREE.Texture | null };
+  /** The graded, tone-mapped sRGB picture, for FXAA. */
+  private readonly ldrTarget = new THREE.WebGLRenderTarget(16, 16, { type: THREE.UnsignedByteType, depthBuffer: false });
+  readonly fxaa = new FXAAPass();
+
+  /** `lowRange`: the chain is 8-bit, so clamp where its targets clamped, to keep the picture of that path. */
+  constructor(chain: PostChain, bloom: ChainBloomPass, lowRange: boolean) {
+    super();
+    this.chain = chain;
+    this.bloomPass = bloom;
+    this.ldrTarget.texture.name = 'filmic-ldr';
+    const fragment = this.material.fragmentShader;
+    if (!fragment.includes(OUTPUT_READ) || !fragment.includes('uniform sampler2D tDiffuse;')) {
+      throw new Error('FilmicGradePass: the OutputShader of this three.js version has changed');
+    }
+    Object.assign(this.uniforms, {
+      tBloom: { value: null },
+      uBloomOn: { value: 0 },
+      uLowRange: { value: lowRange ? 1 : 0 },
       uVignette: { value: 0.11 },
       uContrast: { value: 1.04 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      uniform sampler2D tDiffuse;
-      uniform float uVignette, uContrast;
-      void main() {
-        vec4 c = texture2D(tDiffuse, vUv);
-        vec3 col = max(c.rgb, vec3(0.0));
-        // Gentle filmic micro-contrast pivot around middle grey (0.18) with subtle warm shadow depth.
-        vec3 lifted = pow(max(col / 0.18, vec3(1e-5)), vec3(uContrast)) * 0.18;
-        col = mix(col, lifted, 0.45);
-        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        float shadowW = 1.0 - smoothstep(0.02, 0.25, luma);
-        col *= mix(vec3(1.0), vec3(1.02, 0.99, 0.96), shadowW * 0.35);
-        vec2 edge = (vUv - 0.5) * 2.0;
-        float vig = 1.0 - uVignette * smoothstep(0.45, 1.48, dot(edge, edge));
-        gl_FragColor = vec4(col * vig, c.a);
-      }`,
-  });
-  private readonly quad = new FullScreenQuad(this.mat);
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
-    this.mat.uniforms.tDiffuse!.value = readBuffer.texture;
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    this.quad.render(renderer);
+    });
+    this.material.fragmentShader = fragment
+      .replace('uniform sampler2D tDiffuse;', /* glsl */ `uniform sampler2D tDiffuse;
+		uniform sampler2D tBloom;
+		uniform float uBloomOn, uLowRange, uVignette, uContrast;`)
+      .replace(OUTPUT_READ, /* glsl */ `vec4 tbBase = texture2D( tDiffuse, vUv );
+			vec3 tbCol = tbBase.rgb;
+			// The glow. UnrealBloomPass added it with blendFunc( ONE, ONE ); an 8-bit chain clamped the sum.
+			if ( uBloomOn > 0.5 ) {
+				tbCol += texture2D( tBloom, vUv ).rgb;
+				if ( uLowRange > 0.5 ) tbCol = min( tbCol, vec3( 1.0 ) );
+			}
+			// Gentle filmic micro-contrast pivot around middle grey (0.18) with subtle warm shadow depth.
+			tbCol = max( tbCol, vec3( 0.0 ) );
+			vec3 tbLifted = pow( max( tbCol / 0.18, vec3( 1e-5 ) ), vec3( uContrast ) ) * 0.18;
+			tbCol = mix( tbCol, tbLifted, 0.45 );
+			float tbLuma = dot( tbCol, vec3( 0.2126, 0.7152, 0.0722 ) );
+			float tbShadowW = 1.0 - smoothstep( 0.02, 0.25, tbLuma );
+			tbCol *= mix( vec3( 1.0 ), vec3( 1.02, 0.99, 0.96 ), tbShadowW * 0.35 );
+			vec2 tbEdge = ( vUv - 0.5 ) * 2.0;
+			tbCol *= 1.0 - uVignette * smoothstep( 0.45, 1.48, dot( tbEdge, tbEdge ) );
+			if ( uLowRange > 0.5 ) tbCol = min( tbCol, vec3( 1.0 ) );
+			gl_FragColor = vec4( tbCol, tbBase.a );`);
   }
+
+  override setSize(width: number, height: number): void {
+    this.ldrTarget.setSize(width, height);
+    // EffectComposer supplies physical pixel dimensions.
+    this.fxaa.setSize(width, height);
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number, maskActive: boolean,
+  ): void {
+    const bloomOn = this.bloomPass.enabled;
+    this.uniforms.uBloomOn!.value = bloomOn ? 1 : 0;
+    this.uniforms.tBloom!.value = bloomOn ? this.bloomPass.glow : null;
+    this.source.texture = this.chain.color ?? readBuffer.texture;
+    const toScreen = this.renderToScreen;
+    this.renderToScreen = false;
+    try {
+      super.render(renderer, this.ldrTarget, this.source as unknown as THREE.WebGLRenderTarget, deltaTime, maskActive);
+    } finally {
+      this.renderToScreen = toScreen;
+    }
+    // Filter contrast after tone mapping.
+    this.fxaa.renderToScreen = toScreen;
+    this.fxaa.render(renderer, writeBuffer, this.ldrTarget, deltaTime, maskActive);
+  }
+
   override dispose(): void {
-    this.quad.dispose();
-    this.mat.dispose();
+    super.dispose();
+    this.ldrTarget.dispose();
+    this.fxaa.dispose();
   }
 }
 
@@ -3293,15 +3541,18 @@ class ContactShadePass extends Pass {
       uClipMin: { value: CONTACT_BOX.min.clone() },
       uClipMax: { value: CONTACT_BOX.max.clone() },
       uTexel: { value: new THREE.Vector2(1 / 640, 1 / 400) },
+      tShafts: { value: null },
+      uShaftOn: { value: 0 },
+      uShaftColor: { value: new THREE.Color(1.0, 0.9, 0.72) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tAo, tDepth, tNormal;
-      uniform float uAmount, uSamples, uContactShadow, uDaylight;
-      uniform vec3 uSunViewDir, uClipMin, uClipMax;
+      uniform sampler2D tDiffuse, tAo, tDepth, tNormal, tShafts;
+      uniform float uAmount, uSamples, uContactShadow, uDaylight, uShaftOn;
+      uniform vec3 uSunViewDir, uClipMin, uClipMax, uShaftColor;
       uniform mat4 uProj, uInvProj, uCamWorld;
       uniform vec2 uTexel;
       float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -3399,7 +3650,10 @@ class ContactShadePass extends Pass {
         vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
         float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
         shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
-        gl_FragColor = vec4(c.rgb * shade, c.a);
+        vec3 col = c.rgb * shade;
+        // The sun shafts, added after the shade as the separate GodraysPass did. A uniform gate, so no read when off.
+        if (uShaftOn > 0.5) col += uShaftColor * (texture2D(tShafts, vUv).r * ${SHAFT_MAX.toFixed(2)});
+        gl_FragColor = vec4(col, c.a);
       }
       #endif`,
   });
@@ -3424,6 +3678,9 @@ class ContactShadePass extends Pass {
   /** Frames since that look. A builder can also detach a mesh without an event. */
   private sincePrune = 0;
   private resolutionScale = 0.5;
+  private readonly chain: PostChain;
+  /** Drawn between the AO and the composite, and added in the composite, while it is enabled. */
+  shafts: GodraysPass | null = null;
 
   setSunDirection(dir: THREE.Vector3, moon = 0): void {
     this.sunDirWorld.copy(dir).normalize();
@@ -3517,6 +3774,7 @@ class ContactShadePass extends Pass {
   }
 
   override setSize(width: number, height: number): void {
+    this.shafts?.setSize(width, height);
     const w = Math.max(1, Math.floor(width * this.resolutionScale));
     const h = Math.max(1, Math.floor(height * this.resolutionScale));
     this.normalRenderTarget.setSize(w, h);
@@ -3532,10 +3790,13 @@ class ContactShadePass extends Pass {
     }
   }
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, chain: PostChain) {
     super();
     this.scene = scene;
     this.camera = camera;
+    this.chain = chain;
+    // It writes the composer's first target every frame and reads the chain, so it never swaps the two.
+    this.needsSwap = false;
     this.normalMaterial.side = THREE.FrontSide;
     this.depthTexture = new THREE.DepthTexture(16, 16, THREE.UnsignedIntType);
     this.depthTexture.minFilter = THREE.NearestFilter;
@@ -3682,11 +3943,16 @@ class ContactShadePass extends Pass {
     renderer.setRenderTarget(this.aoRenderTarget);
     this.aoQuad.render(renderer);
 
-    this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
+    const shafts = this.shafts?.enabled ? this.shafts : null;
+    this.shade.uniforms.tShafts!.value = shafts ? shafts.renderShafts(renderer) : null;
+    this.shade.uniforms.uShaftOn!.value = shafts ? 1 : 0;
+    if (shafts) (this.shade.uniforms.uShaftColor!.value as THREE.Color).copy(shafts.shaftColor);
+    this.shade.uniforms.tDiffuse!.value = this.chain.color ?? readBuffer.texture;
     this.shade.uniforms.tAo!.value = this.aoRenderTarget.texture;
     this.shade.uniforms.uContactShadow!.value = contactShadow;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.screen.render(renderer);
+    if (!this.renderToScreen) this.chain.color = writeBuffer.texture;
   }
 
   override dispose(): void {
@@ -3807,6 +4073,11 @@ const SAFARI_PIXEL_RATIO_CAP: Record<QualityPreset, number> = {
 /** Hard cap on cached PMREM environment cubemaps (fits all 4 TimeOfDay presets, LRU-evicts extras). */
 const MAX_CACHED_ENVIRONMENTS = 4;
 
+/** Full width, in metres, of the box that the Sanctuary probe grid lights while the camera is in the House. */
+const RADIOSITY_GRID_SPAN = 1e5;
+/** The r188 probe grids (WebGL2 `LightProbeGridWebGL`, WebGPU `LightProbeGrid`) share these fields. */
+type RadiosityGrid = THREE.Light & { width: number; height: number; depth: number; updateBoundingBox(): void };
+
 /** Default preset when no `?q=` query parameter or explicit option is provided. */
 const DEFAULT_QUALITY: QualityPreset = 'low';
 
@@ -3889,7 +4160,10 @@ function canRenderHalfFloat(gl: WebGL2RenderingContext): boolean {
   }
 }
 
-function targetOptions(renderer: THREE.WebGLRenderer, requested: number) {
+/** Colour type of the post chain, and the MSAA samples of the scene target. */
+type ComposerFormat = { type: THREE.TextureDataType; samples: number };
+
+function targetOptions(renderer: THREE.WebGLRenderer, requested: number): ComposerFormat {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   let type: THREE.TextureDataType = THREE.UnsignedByteType;
   let samples = 0;
@@ -4100,7 +4374,7 @@ export class TempleEngine {
   private contactPass: ContactShadePass | null = null;
   private godrays: GodraysPass | null = null;
   private filmicGrade: FilmicGradePass | null = null;
-  private readonly composerTargetFormat: THREE.RenderTargetOptions | null;
+  private readonly composerTargetFormat: ComposerFormat | null;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -4159,6 +4433,8 @@ export class TempleEngine {
   private readonly interiorRadiosityAtlas: THREE.Data3DTexture;
   private readonly interiorRadiositySh: THREE.SphericalHarmonics3;
   private readonly interiorRadiosityScalars = new Float32Array(27);
+  /** Whether the probe grid's box spans the world (as built) or is parked out of reach. See `placeRadiosityGrid`. */
+  private radiosityGridLit = true;
   private lastRadiosityKey = '';
   private readonly shUlam: THREE.SphericalHarmonics3;
   private readonly shHeichal: THREE.SphericalHarmonics3;
@@ -4208,8 +4484,6 @@ export class TempleEngine {
   private readonly onPartRemoved = ({ child }: { child: THREE.Object3D }): void => this.release(child);
   /** The fill lights of the rooms, with the strength and the reach that their builders gave them. */
   private readonly roomLights = new Map<THREE.PointLight, { power: number; reach: number }>();
-  private output: OutputPass | null = null;
-  private fxaa: FXAAPass | null = null;
   private readonly eye = new THREE.Vector3();
   private readonly shadowView = new THREE.Matrix4();
   private readonly shadowSeen = new THREE.Box3();
@@ -4249,7 +4523,7 @@ export class TempleEngine {
     this.webgpuFallbackReason = this.webgpu ? null : (options.webgpuFallbackReason ?? null);
     this.webgpuAdapterInfo = this.webgpu?.adapterInfo;
 
-    let targetFormat: THREE.RenderTargetOptions | null = null;
+    let targetFormat: ComposerFormat | null = null;
     if (this.webgpu) {
       const gpuRenderer = this.webgpu.renderer;
       const lost = (info: { reason: string | null; message: string }) => {
@@ -4361,7 +4635,7 @@ export class TempleEngine {
       this.envRig = null;
       this.pmrem = null;
     } else {
-      const formatType = targetFormat!.type!;
+      const formatType = targetFormat!.type;
       this.formatType = formatType;
       const [skyW, skyH] = skyDimensions(initialQuality);
       this.skyBaker = createSkyBaker(formatType, skyW, skyH);
@@ -4433,7 +4707,7 @@ export class TempleEngine {
     if (this.webgpu) {
       this.interiorRadiosity = this.webgpu.createRadiosityProbe(this.interiorRadiosityAtlas);
     } else {
-      const grid = new LightProbeGridWebGL(1e5, 1e5, 1e5, 1, 1, 1);
+      const grid = new LightProbeGridWebGL(RADIOSITY_GRID_SPAN, RADIOSITY_GRID_SPAN, RADIOSITY_GRID_SPAN, 1, 1, 1);
       grid.texture = this.interiorRadiosityAtlas;
       grid.intensity = 0;
       this.interiorRadiosity = grid;
@@ -4476,21 +4750,25 @@ export class TempleEngine {
   private ensureComposer(): void {
     if (this.webgpu || this.composer || !this.composerTargetFormat) return;
     const targetFormat = this.composerTargetFormat;
-    const target = new THREE.WebGLRenderTarget(16, 16, {
-      ...targetFormat, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
-    });
+    // Only the scene draw needs MSAA and depth: ParticleRenderPass owns that target. The composer's own target is
+    // single-sample HDR without depth, and only ContactShadePass writes it, so its second target is never allocated.
+    const target = new THREE.WebGLRenderTarget(16, 16, { type: targetFormat.type, depthBuffer: false });
     this.composer = new EffectComposer(this.renderer, target);
-    this.particlePass = new ParticleRenderPass(this.scene, this.camera);
+    const chain: PostChain = { color: null };
+    this.particlePass = new ParticleRenderPass(this.scene, this.camera, chain, targetFormat);
+    this.particlePass.exact = this.visibility.exact;
     this.composer.addPass(this.particlePass);
-    this.contactPass = new ContactShadePass(this.scene, this.camera);
+    this.contactPass = new ContactShadePass(this.scene, this.camera, chain);
     this.contactShade = this.contactPass;
     this.composer.addPass(this.contactPass);
-    this.godrays = new GodraysPass(this.contactPass, this.camera);
-    this.composer.addPass(this.godrays);
+    // The shafts are drawn and added inside ContactShadePass, at a quarter of the size.
+    this.godrays = new GodraysPass(this.contactPass, this.camera, targetFormat.type);
+    this.contactPass.shafts = this.godrays;
     const prevStrength = this.bloom.strength;
     const prevThreshold = this.bloom.threshold;
     const prevEnabled = this.bloom.enabled;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), prevStrength, 0.55, prevThreshold);
+    const bloom = new ChainBloomPass(chain, new THREE.Vector2(16, 16), prevStrength, 0.55, prevThreshold);
+    this.bloom = bloom;
     this.bloom.enabled = prevEnabled;
     if (targetFormat.type === THREE.UnsignedByteType) {
       for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
@@ -4508,13 +4786,9 @@ export class TempleEngine {
     // again, so that the halo keeps the width that it has at full size.
     HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
     this.composer.addPass(this.bloom);
-    this.filmicGrade = new FilmicGradePass();
+    // Bloom blend, filmic grade, tone mapping, sRGB and FXAA, in two full-size draws.
+    this.filmicGrade = new FilmicGradePass(chain, bloom, targetFormat.type === THREE.UnsignedByteType);
     this.composer.addPass(this.filmicGrade);
-    this.output = new OutputPass();
-    this.composer.addPass(this.output);
-    // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
-    this.fxaa = new FXAAPass();
-    this.composer.addPass(this.fxaa);
     // Sync current sun direction to freshly allocated passes.
     const p = this.light;
     const sunDir = this.skyUniforms.uSunDirection.value;
@@ -4879,6 +5153,16 @@ export class TempleEngine {
   }
 
   /**
+   * Mark the Sanctuary reflection probes as out of date without baking now. The next `update()` with the camera in
+   * the House (interior > 0.05) bakes them, so a caller can change the hour or the era outdoors and leave the bake
+   * until it is needed.
+   */
+  public invalidateInteriorReflection(): void {
+    if (this.disposed) return;
+    this.interiorProbeDirty = true;
+  }
+
+  /**
    * Bake a live HDR CubeCamera -> PMREM reflection cubemap inside the Sanctuary once (zero per-frame cost),
    * replacing the static procedural goldenRoom fallback on all interior gilded surfaces (including brushed inFloor).
    */
@@ -4897,11 +5181,14 @@ export class TempleEngine {
       try {
         this.visibility.withProbeVisibility(() => {
           this.setInterior(1);
+          // Intensity 0 alone keeps the radiosity out of the probe. The grid stays in the light list, so the bake
+          // draws with the same programs as the frame.
           this.interiorRadiosity.intensity = 0;
-          this.interiorRadiosity.visible = false;
           setInteriorReflectionEnvMap(null);
           setDevirReflectionEnvMap(null);
-          const baked = this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir);
+          // One walk for both cubes: nothing moves between them on this path.
+          const baked = this.withWorldMatrices(
+            () => this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir));
           const oldPmrem = this.interiorPmrem;
           const oldDevir = this.devirPmrem;
           this.interiorPmrem = baked.heichal as unknown as THREE.WebGLRenderTarget;
@@ -4964,8 +5251,9 @@ export class TempleEngine {
       this.visibility.withProbeVisibility(() => {
         // Match interior skylight/environment attenuation inside the sealed Sanctuary.
         this.setInterior(1);
+        // Intensity 0 alone keeps the radiosity out of the probe. The grid stays in the light list, so the six faces
+        // draw with the same programs as the frame and compile nothing new.
         this.interiorRadiosity.intensity = 0;
-        this.interiorRadiosity.visible = false;
         // Seed with neutral goldenRoom during capture so repeated re-bakes never compound energy into themselves.
         setInteriorReflectionEnvMap(null);
         setDevirReflectionEnvMap(null);
@@ -4983,14 +5271,15 @@ export class TempleEngine {
         }
         this.sky.position.copy(heichalPos);
         this.interiorCubeCamera!.position.copy(heichalPos);
-        this.interiorCubeCamera!.update(this.renderer, this.scene);
+        // One walk for the six faces (the sky and the sun have just moved), not one per face.
+        this.withWorldMatrices(() => this.interiorCubeCamera!.update(this.renderer, this.scene));
         const nextPmrem = this.pmrem!.fromCubemap(this.interiorCubeTarget!.texture);
         let nextDevir: THREE.WebGLRenderTarget | null = null;
         if (!position) {
           // Bake a dedicated Kodesh HaKodashim (Devir) probe reflecting the Aron & Paroches accurately.
           this.sky.position.copy(devir);
           this.interiorCubeCamera!.position.copy(devir);
-          this.interiorCubeCamera!.update(this.renderer, this.scene);
+          this.withWorldMatrices(() => this.interiorCubeCamera!.update(this.renderer, this.scene));
           nextDevir = this.pmrem!.fromCubemap(this.interiorCubeTarget!.texture);
         }
         const oldPmrem = this.interiorPmrem;
@@ -5026,6 +5315,11 @@ export class TempleEngine {
       this.exposureSnapped = prevExposureSnapped;
       this.renderer.toneMappingExposure = prevToneExposure;
       this.sky.position.copy(prevSkyPos);
+      // The PMREM targets hold the result. The 256 HDR cube (about 4 MB with its mips and depth) is made again at
+      // the next bake, which comes only after the hour, the era or the quality has changed.
+      this.interiorCubeTarget?.dispose();
+      this.interiorCubeTarget = null;
+      this.interiorCubeCamera = null;
       this.shadowBox.copy(prevShadowBox);
       this.shadowFocused = prevShadowFocused;
       this.placeSun();
@@ -5095,13 +5389,40 @@ export class TempleEngine {
     this.interiorRadiosityAtlas.needsUpdate = true;
   }
 
+  /**
+   * Where the probe grid lights. `true`: the whole world, as it always did while it was lit, so the court seen through
+   * the Ulam gets the same light as before and no edge of the grid ever shows on a floor. `false`: a 1 m box 100 km
+   * below the ground, which no pixel reaches, so outdoors no pixel reads the probe atlas. The grid only has
+   * intensity while it lights the world.
+   */
+  private placeRadiosityGrid(lit: boolean): void {
+    if (this.radiosityGridLit === lit) return;
+    this.radiosityGridLit = lit;
+    const grid = this.interiorRadiosity as RadiosityGrid;
+    const span = lit ? RADIOSITY_GRID_SPAN : 1;
+    grid.position.set(0, lit ? 0 : -RADIOSITY_GRID_SPAN, 0);
+    grid.width = span;
+    grid.height = span;
+    grid.depth = span;
+    grid.updateBoundingBox();
+  }
+
   /** Smoothly blend Cycles-baked L2 SH multi-bounce radiosity across Ulam, Heichal, and Devir. */
   private updateInteriorRadiosity(camX?: number): void {
     if (this.interior <= 0.001 || isFastPreset(this.qualityPreset)) {
       this.interiorRadiosity.intensity = 0;
-      this.interiorRadiosity.visible = false;
+      if (isFastPreset(this.qualityPreset)) {
+        this.interiorRadiosity.visible = false;
+      } else {
+        // From medium up the grid stays in the light list at all times. So crossing the Ulam doorway never changes
+        // the number of probe grids, and never makes every lit material compile again. At intensity 0 it adds
+        // nothing, and parked out of reach it costs one bounds test per pixel.
+        this.placeRadiosityGrid(false);
+        this.interiorRadiosity.visible = true;
+      }
       return;
     }
+    this.placeRadiosityGrid(true);
     this.interiorRadiosity.visible = true;
     const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
     const x = camX ?? this.eye.x;
@@ -5442,7 +5763,14 @@ export class TempleEngine {
       depthTex.minFilter = THREE.NearestFilter;
       depthTex.magFilter = THREE.NearestFilter;
       depthTex.generateMipmaps = false;
+      // Only the depth is read, and the depth material writes no colour. A WebGLRenderTarget of r188 always has a
+      // colour texture (a depth-only target is for WebGPU), so make it the smallest renderable one: R8, 4 MB at 2048
+      // instead of 16 MB of RGBA8.
       this.nearShadowTarget = new THREE.WebGLRenderTarget(targetSize, targetSize, {
+        format: THREE.RedFormat,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        generateMipmaps: false,
         depthBuffer: true,
         stencilBuffer: false,
         depthTexture: depthTex,
@@ -5702,13 +6030,36 @@ export class TempleEngine {
     // when it makes one, and takes the request back once the map is drawn.
     if (!this.webgpu) this.renderer.shadowMap.needsUpdate = shadowsNeeded;
     else if (shadowsNeeded) this.sun.shadow.needsUpdate = true;
-    this.updateNearShadow(cam, eye);
     if (this.skyDirty) {
       this.skyBaker?.bake(this.renderer, this.skyUniforms);
       this.lastSkyBakeTime = this.skyUniforms.uTime.value;
       this.skyDirty = false;
     }
     this.animateVisible(this.skyUniforms.uTime.value);
+    // One walk of the scene graph for the whole frame, after the animation has moved things. The near shadow, the
+    // shadow map, the scene draw and the contact-shade prepass (or the WebGPU passes) all reuse it.
+    this.withWorldMatrices(() => this.drawFrame(cam, eye, stereo));
+  }
+
+  /**
+   * Bring every world matrix up to date with one walk, then run `draw` with three's own walk switched off, so the
+   * renders inside it (near shadow, shadow map, scene, contact-shade prepass, cube faces, WebGPU passes) do not walk
+   * the whole graph again each. The flag is put back after, so a render of this scene from elsewhere still walks.
+   */
+  private withWorldMatrices<T>(draw: () => T): T {
+    this.scene.updateMatrixWorld();
+    const auto = this.scene.matrixWorldAutoUpdate;
+    this.scene.matrixWorldAutoUpdate = false;
+    try {
+      return draw();
+    } finally {
+      this.scene.matrixWorldAutoUpdate = auto;
+    }
+  }
+
+  private drawFrame(cam: THREE.PerspectiveCamera, eye: THREE.Vector3, stereo: boolean): void {
+    // After the animation, so the near shadow shows this frame's poses, as the picture does.
+    this.updateNearShadow(cam, eye);
     if (this.webgpu && this.tslBridge && this.webgpuPost) {
       this.tslBridge.syncFrame();
       // Without effects, on 'ultra_low'/'low' and in a headset, this draws straight to the canvas.
@@ -5943,8 +6294,6 @@ export class TempleEngine {
     this.godrays?.dispose();
     this.bloom.dispose();
     this.filmicGrade?.dispose();
-    this.output?.dispose();
-    this.fxaa?.dispose();
     this.particlePass?.dispose();
     this.composer?.dispose();
     this.webgpuPost?.dispose();

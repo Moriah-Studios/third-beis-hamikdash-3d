@@ -396,10 +396,21 @@ export const SHARED_NEAR_SHADOW: {
   uParams: { value: new THREE.Vector4(0, 1 / 2048, 0.00018, 0.025) },
 };
 
+/**
+ * The six golden-angle taps of the near-shadow PCF before the per-pixel turn: tap `i` lies at angle `i × 2.3999632`
+ * and radius `sqrt((i + 0.5) / 6)`. Each pixel turns the whole set by one angle, with one sine and one cosine.
+ */
+const NEAR_SHADOW_KERNEL = Array.from({ length: 6 }, (_, i) => {
+  const angle = i * 2.3999632;
+  const radius = Math.sqrt((i + 0.5) / 6);
+  return `vec2(${(Math.cos(angle) * radius).toFixed(8)}, ${(Math.sin(angle) * radius).toFixed(8)})`;
+}).join(', ');
+
 export const GLSL_NEAR_SHADOW = /* glsl */ `
 uniform sampler2D uTbNearShadowMap;
 uniform mat4 uTbNearShadowMatrix;
 uniform vec4 uTbNearShadowParams;
+const vec2 TB_NEAR_SHADOW_KERNEL[6] = vec2[6](${NEAR_SHADOW_KERNEL});
 vec2 tbSampleNearShadow(vec3 worldPos, vec3 worldNormal) {
   if (uTbNearShadowParams.x < 0.5) return vec2(1.0, 0.0);
   vec4 tbClip = uTbNearShadowMatrix * vec4(worldPos + worldNormal * uTbNearShadowParams.w, 1.0);
@@ -414,10 +425,12 @@ vec2 tbSampleNearShadow(vec3 worldPos, vec3 worldNormal) {
   float tbRad = 1.6 * uTbNearShadowParams.y;
   float tbBias = uTbNearShadowParams.z;
   float tbSum = 0.0;
+  // cos(a + phi) and sin(a + phi) of each tap, from one cosine and one sine of phi for the whole kernel.
+  float tbCos = cos(tbPhi) * tbRad;
+  float tbSin = sin(tbPhi) * tbRad;
+  mat2 tbTurn = mat2(tbCos, tbSin, -tbSin, tbCos);
   for (int si = 0; si < 6; si++) {
-    float sr = sqrt((float(si) + 0.5) / 6.0);
-    float sth = float(si) * 2.3999632 + tbPhi;
-    vec2 soff = vec2(cos(sth), sin(sth)) * sr * tbRad;
+    vec2 soff = tbTurn * TB_NEAR_SHADOW_KERNEL[si];
     float sd = texture2D(uTbNearShadowMap, clamp(tbSc.xy + soff, vec2(0.0), vec2(1.0))).r;
     tbSum += step(tbSc.z - tbBias, sd);
   }
@@ -901,11 +914,12 @@ void main() {
   vec3 toEye = normalize(eye - centre);
   vec3 right = normalize(vec3(toEye.z, 0.0, -toEye.x) + vec3(1e-5, 0.0, 0.0));
   vec3 up = cross(toEye, right);
-  // Fit each slice to the upright cylinder that the fragment shader keeps (radius² 1.45, height 0..2.95). What lies
-  // outside of it was always thrown away, and the outermost slices miss it altogether.
+  // Fit each slice to the upright cylinder that the fragment shader keeps (radius² 1.45, height 0.02..2.75: it discards
+  // p.y <= 0.02 and p.y >= 2.75 before it reads any noise). What lies outside of it was always thrown away, and the
+  // outermost slices miss it altogether. The card ends 0.01 past those planes, so no kept fragment is lost.
   float gap = max(0.0, abs(aSlice) * up.y - abs(toEye.y)) * ${FLAME_REACH.toFixed(2)};
   float halfWide = sqrt(max(1.46 - gap * gap, 0.0)) * ${(1 / FLAME_REACH).toFixed(5)};
-  float tall = ((position.y > 0.0 ? ${(2.96 - FLAME_CENTRE).toFixed(2)} : ${FLAME_CENTRE.toFixed(2)}) * up.y + 1.21 * abs(toEye.y)) * ${(1 / FLAME_REACH).toFixed(5)};
+  float tall = ((position.y > 0.0 ? ${(2.76 - FLAME_CENTRE).toFixed(2)} : ${(FLAME_CENTRE - 0.01).toFixed(2)}) * up.y + 1.21 * abs(toEye.y)) * ${(1 / FLAME_REACH).toFixed(5)};
   vec2 card = position.xy * vec2(halfWide, min(tall, 1.0));
   vFire = centre + (toEye * aSlice + right * card.x + up * card.y) * ${FLAME_REACH.toFixed(2)};
   // The line of sight. Made a unit vector in the fragment, so that it does not depend on the size of the card.

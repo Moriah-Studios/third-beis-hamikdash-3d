@@ -341,6 +341,10 @@ export function addMacroVariation(
       vec3 tbCamVec = vTbMacro - cameraPosition;
       float tbCamDist = length(tbCamVec);
       #if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP )
+        // Every term of this test is a uniform, so all pixels take the same path and the derivatives inside stay
+        // defined. It only leaves out materials whose fade below is 0 everywhere (no POM, detail maps not ready, or
+        // a fast preset), which then skip the four derivatives as well.
+        if (uTbPom >= 0.001 && uTbDetailReady * uTbPomScale > 0.0) {
         vec3 tbDpx = dFdx(vTbMacro);
         vec3 tbDpy = dFdy(vTbMacro);
         vec2 tbDux = dFdx(vMapUv);
@@ -374,6 +378,7 @@ export function addMacroVariation(
             float tbWt = tbCurDiff / max(tbCurDiff + tbPrevDiff, 1e-4);
             tbPomOff = (tbCurUv + tbStepUv * clamp(tbWt, 0.0, 1.0)) - vMapUv;
           }
+        }
         }
       #endif
     `;
@@ -502,8 +507,11 @@ export function addMacroVariation(
         'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
         /* glsl */ `#if ( UNROLLED_LOOP_INDEX == 0 )
           if ( directLight.visible && receiveShadow ) {
-            float tbFarSh = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
             vec2 tbNearSh = tbSampleNearShadow( vTbMacro, tbWorldN );
+            // Where the near cascade covers the texel fully (its edge fade is exactly 1), the mix below gives the far
+            // map a weight of exactly 0, so its 5-tap PCF is not read.
+            float tbFarSh = 1.0;
+            if ( tbNearSh.y < 1.0 ) tbFarSh = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
             directLight.color *= mix( tbFarSh, tbNearSh.x, tbNearSh.y );
           }
         #else

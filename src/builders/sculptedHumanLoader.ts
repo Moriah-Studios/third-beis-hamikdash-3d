@@ -549,6 +549,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
 
   let quality: QualityPreset = 'medium';
   let activeTier: HeroAssetTier | null = null;
+  // Goes up at every change of tier. A load that began before the change answers to an older number: its models were
+  // given back to the library, so `loadHeroAsset` rejects it, and that rejection must not mark the model as failed.
+  let tierEpoch = 0;
   let modern = true;
   let elapsedTime = 0;
   let disposed = false;
@@ -574,6 +577,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   const propGeoms = new Map<string, THREE.BufferGeometry>();
   const propMats = new Map<string, THREE.MeshStandardMaterial>();
   const frameCandidates: Array<{ key: string; dist: number }> = [];
+  // The entries of `frameCandidates` are kept here and used again, so that a frame makes none.
+  const candidatePool: Array<{ key: string; dist: number }> = [];
+  const nearestFirst = (a: { dist: number }, b: { dist: number }): number => a.dist - b.dist;
   const allowedKeys = new Set<string>();
   const tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
   const tmpDeltaQ = new THREE.Quaternion();
@@ -628,8 +634,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     if (tpl) return tpl;
     if (sculptedBeardLoading.has(cacheKey) || sculptedBeardFailed.has(cacheKey)) return null;
     sculptedBeardLoading.add(cacheKey);
+    const epoch = tierEpoch;
     loadHeroAsset(assetName, tier).then(
       (grp) => {
+        if (epoch !== tierEpoch) return;
         sculptedBeardLoading.delete(cacheKey);
         if (disposed || activeTier !== tier) return;
         sculptedBeardTemplates.set(cacheKey, grp);
@@ -641,6 +649,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         }
       },
       () => {
+        if (epoch !== tierEpoch) return;
         sculptedBeardLoading.delete(cacheKey);
         sculptedBeardFailed.add(cacheKey);
       },
@@ -674,8 +683,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     if (tpl) return tpl;
     if (sculptedHwLoading.has(cacheKey) || sculptedHwFailed.has(cacheKey)) return null;
     sculptedHwLoading.add(cacheKey);
+    const epoch = tierEpoch;
     loadHeroAsset(assetName, tier).then(
       (grp) => {
+        if (epoch !== tierEpoch) return;
         sculptedHwLoading.delete(cacheKey);
         if (disposed || activeTier !== tier) return;
         sculptedHwTemplates.set(cacheKey, grp);
@@ -688,6 +699,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         }
       },
       () => {
+        if (epoch !== tierEpoch) return;
         sculptedHwLoading.delete(cacheKey);
         sculptedHwFailed.add(cacheKey);
       },
@@ -1162,10 +1174,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const key = `${tier}/${archetype}`;
     if (ready.has(key) || loading.has(key) || failed.has(key)) return;
     loading.add(key);
+    const epoch = tierEpoch;
     loadHeroAsset(archetype, tier).then(
       (root) => {
-        loading.delete(key);
-        if (disposed || activeTier !== tier) {
+        if (epoch === tierEpoch) loading.delete(key);
+        if (disposed || epoch !== tierEpoch || activeTier !== tier) {
           root.traverse((n) => { if (n instanceof THREE.SkinnedMesh) n.skeleton.dispose(); });
           return;
         }
@@ -1176,20 +1189,49 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         }
       },
       () => {
+        if (epoch !== tierEpoch) return;
         loading.delete(key);
         failed.add(key);
       },
     );
   };
 
+  /** Take one slot out of the scene and free what only it owns: bone textures and its own copies of the materials. */
+  const releaseSlot = (slot: PoolSlot): void => {
+    slot.root.removeFromParent();
+    for (const sk of slot.skeletons) sk.dispose();
+    for (const m of slot.clonedMaterials) m.dispose();
+  };
+
+  /** A slot of this archetype that no one has taken in this frame. A plain loop: this runs for every candidate of every frame. */
+  const freeSlotOf = (archetype: SculptedArchetype, tier: HeroAssetTier): PoolSlot | undefined => {
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i]!;
+      if (!s.touched && s.archetype === archetype && s.tier === tier) return s;
+    }
+    return undefined;
+  };
+
   const createSlotSync = (archetype: SculptedArchetype, tier: HeroAssetTier): PoolSlot | null => {
     const key = `${tier}/${archetype}`;
     if (!ready.has(key)) { ensureLoaded(archetype, tier); return null; }
-    const existing = slots.find((s) => !s.touched && s.archetype === archetype && s.tier === tier);
+    const existing = freeSlotOf(archetype, tier);
     if (existing) return existing;
-    if (slots.length >= maxPoolFor(quality)) return null;
     const tpl = archetypeTemplates.get(key);
     if (!tpl) { ensureLoaded(archetype, tier); return null; }
+    if (slots.length >= maxPoolFor(quality)) {
+      // The pool is full. A slot of another archetype that stood idle through the whole last frame (`endFrame` took
+      // its person away, and nobody has taken it in this frame) gives its place. A slot that only waits for its own
+      // person later in this frame is never taken, so two archetypes cannot take one slot from each other in turn.
+      let idle = -1;
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i]!;
+        if (!s.touched && s.personKey === null) { idle = i; break; }
+      }
+      if (idle < 0) return null;
+      releaseSlot(slots[idle]!);
+      slots.splice(idle, 1);
+    }
     return initSlot(archetype, tier, cloneSkinned(tpl) as THREE.Group);
   };
 
@@ -1600,19 +1642,36 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       quality = next;
       const tier = tierForQuality(next);
       if (tier !== activeTier) {
+        const prevTier = activeTier;
         activeTier = tier;
-        for (const s of slots) {
-          s.root.removeFromParent();
-          for (const sk of s.skeletons) sk.dispose();
-          for (const m of s.clonedMaterials) m.dispose();
-        }
+        tierEpoch++;
+        for (const s of slots) releaseSlot(s);
         slots.length = 0;
         archetypeTemplates.clear();
         ready.clear();
         sculptedHwTemplates.clear();
         sculptedBeardTemplates.clear();
+        // Loads of the old tier are void now (see `tierEpoch`): forget them, so that coming back to it loads again.
+        loading.clear();
+        sculptedHwLoading.clear();
+        sculptedBeardLoading.clear();
+        // The materials of the sculpted headwear are copies that still point at the textures of the old tier.
+        // Those textures are freed below: drop the copies, and the new tier makes its own.
+        for (const [mKey, m] of headwearMats) {
+          if (!mKey.startsWith('sculpt:')) continue;
+          m.dispose();
+          headwearMats.delete(mKey);
+        }
         frameCandidates.length = 0;
         allowedKeys.clear();
+        // Every copy is out of the scene: give the models of the old tier back to the library, which frees their
+        // geometry and textures on the GPU. Without this each change of tier kept 60–120 MiB that nothing drew.
+        // `prevTier` is always named: `disposeHeroAsset` without a tier would free the new tier as well.
+        if (prevTier) {
+          for (const name of ALL_ARCHETYPES) disposeHeroAsset(name, prevTier);
+          for (const name of ALL_HEADWEAR_ASSETS) disposeHeroAsset(name, prevTier);
+          for (const name of ALL_BEARD_ASSETS) disposeHeroAsset(name, prevTier);
+        }
       } else {
         const cast = next === 'ultra';
         for (const s of slots) for (const sm of s.skinnedMeshes) sm.castShadow = cast;
@@ -1628,15 +1687,22 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     },
     updateCandidate(p, pose, viewDistM, visible) {
       if (disposed || !activeTier || !visible || !isEligibleKind(p.kind)) return false;
-      const existing = slots.find((s) => s.personKey === p.personKey && s.tier === activeTier);
+      let existing: PoolSlot | undefined;
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i]!;
+        if (s.personKey === p.personKey && s.tier === activeTier) { existing = s; break; }
+      }
       const limit = existing ? RELEASE_DIST_M : PROMOTE_DIST_M;
       if (viewDistM > limit) return false;
-      frameCandidates.push({ key: p.personKey, dist: viewDistM });
+      const candidate = candidatePool[frameCandidates.length] ??= { key: '', dist: 0 };
+      candidate.key = p.personKey;
+      candidate.dist = viewDistM;
+      frameCandidates.push(candidate);
       if (allowedKeys.size > 0 && !allowedKeys.has(p.personKey)) return false;
       const arch = archetypeFor(p, modern);
       let slot = existing && existing.archetype === arch ? existing : undefined;
       if (!slot) {
-        slot = slots.find((s) => !s.touched && s.archetype === arch && s.tier === activeTier)
+        slot = freeSlotOf(arch, activeTier)
           ?? createSlotSync(arch, activeTier)
           ?? undefined;
       }
@@ -1656,7 +1722,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       return true;
     },
     endFrame() {
-      frameCandidates.sort((a, b) => a.dist - b.dist);
+      frameCandidates.sort(nearestFirst);
       allowedKeys.clear();
       const cap = maxPoolFor(quality);
       for (let i = 0; i < frameCandidates.length && i < cap; i++) {

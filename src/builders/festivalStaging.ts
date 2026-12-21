@@ -10821,19 +10821,26 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     const glow = air?.lampGlow ?? 1;
     const since = began === null ? 0 : elapsedNow - began;
     kit.update(elapsedNow);
-    for (const { update: move } of shown) move?.(elapsedNow, since);
-    lit.forEach(({ at, color, power, seed }, i) => {
+    for (let i = 0; i < shown.length; i++) {
+      // Called unbound, as before.
+      const move = shown[i]!.update;
+      move?.(elapsedNow, since);
+    }
+    // A plain loop: `forEach` with a destructuring callback made a closure on every frame.
+    for (let i = 0; i < lit.length; i++) {
+      const lamp = lit[i]!;
       const halo = halos[i]!;
-      const strength = glow * flicker(elapsedNow, seed);
+      const strength = glow * flicker(elapsedNow, lamp.seed);
       // About 15 amos wide round the great lampstands (power 46) and 7 round a small fire. Day has no lamp glow.
-      const opacity = Math.min(0.7, 0.2 * strength * Math.sqrt(power / 20));
+      const opacity = Math.min(0.7, 0.2 * strength * Math.sqrt(lamp.power / 20));
       halo.visible = opacity > 0.012;
-      if (!halo.visible) return;
-      halo.position.copy(at);
-      halo.scale.setScalar(2.2 * Math.sqrt(power) * (0.9 + 0.1 * strength));
-      (halo.material as THREE.SpriteMaterial).color.set(color);
-      (halo.material as THREE.SpriteMaterial).opacity = opacity;
-    });
+      if (!halo.visible) continue;
+      halo.position.copy(lamp.at);
+      halo.scale.setScalar(2.2 * Math.sqrt(lamp.power) * (0.9 + 0.1 * strength));
+      const haloMaterial = halo.material as THREE.SpriteMaterial;
+      haloMaterial.color.set(lamp.color);
+      haloMaterial.opacity = opacity;
+    }
   };
 
   return {

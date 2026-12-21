@@ -3,8 +3,9 @@
 //   - Never intercepts non-GET, cross-origin, or /api/* requests.
 //   - Navigations to the app ('/' or '/index.html'): network-first (with timeout) -> offline
 //     fallback to cached '/'. Other pages (such as /LICENSE) go straight to the network.
-//   - Hashed /assets/*: cache-first (immutable content hashes).
-//   - /textures/*, /icons/*, /data/*, /manifest.webmanifest: cache-first with background refresh.
+//   - Hashed /assets/* and versioned /textures/*, /models/*, /data/*: cache-first without
+//     background revalidation (CACHE_NAME version bumps purge stale caches on activate).
+//   - /manifest.webmanifest: cache-first with background refresh.
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
@@ -26,9 +27,11 @@ const ASSET_CONTENT_TYPES = {
   css: /^text\/css$/,
   woff2: /^(?:font\/woff2|application\/(?:x-)?font-woff2)$/,
   webp: /^image\/webp$/,
+  ktx2: /^(?:image\/ktx2|application\/octet-stream)$/,
   png: /^image\/png$/,
   svg: /^image\/svg\+xml$/,
   mp3: /^audio\/mpeg$/,
+  glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };
@@ -40,11 +43,17 @@ function isImmutableAsset(pathname) {
 function isStaticResource(pathname) {
   return (
     pathname.startsWith('/textures/') ||
+    pathname.startsWith('/models/') ||
     pathname.startsWith('/audio/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/data/') ||
     pathname === '/manifest.webmanifest'
   );
+}
+
+/** Version-pinned by CACHE_NAME; skip background revalidation to avoid 50+ redundant repeat-visit fetches. */
+function shouldRevalidateStaticResource(pathname) {
+  return pathname === '/manifest.webmanifest';
 }
 
 function isAppShellPath(pathname) {
@@ -225,6 +234,6 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isStaticResource(url.pathname)) {
-    event.respondWith(handleCacheFirst(request, event, true));
+    event.respondWith(handleCacheFirst(request, event, shouldRevalidateStaticResource(url.pathname)));
   }
 });

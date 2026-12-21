@@ -14,6 +14,7 @@
  * Usage:
  *   node scripts/compile-hero-assets.mjs [options]
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -44,14 +45,15 @@ const ARCHITECTURE_KINDS = /^(?:architecture|architectural|parametric|masonry|as
 const HELP = `Usage: node scripts/compile-hero-assets.mjs [options]
 
 Options:
-  --in=<dir>           Folder with the .glb masters (default: assets-src/models)
-  --out=<dir>          Output folder for the web tiers (default: public/models)
-  --out-pack=<dir>     Also write <dir>/models/assets/{lite,hd}/ for an engine pack
-  --no-meshopt         Write the pack copies without Meshopt or quantization, as Godot needs. The web files keep them.
-  --lite-ratio=<n>     Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.25)
-  --lite-error=<n>     Largest surface error of the lite tier, as a share of the mesh radius (default: 0.01)
-  --dry-run            Check and compile every master, but write nothing
-  -h, --help           Show this help message
+  --in=<dir>               Folder with the .glb masters (default: assets-src/models)
+  --out=<dir>              Output folder for the web tiers (default: public/models)
+  --out-pack=<dir>         Also write <dir>/models/assets/{lite,hd}/ for an engine pack
+  --no-meshopt             Write the pack copies without Meshopt or quantization, as Godot needs. The web files keep them.
+  --externalize-textures   Strip embedded GLB textures into content-addressed shared files under <out>/textures/<sha256>.<ext>
+  --lite-ratio=<n>         Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.60)
+  --lite-error=<n>         Largest surface error of the lite tier, as a share of the mesh radius (default: 0.004)
+  --dry-run                Check and compile every master, but write nothing
+  -h, --help               Show this help message
 `;
 
 function parseCliArgs(argv) {
@@ -62,6 +64,7 @@ function parseCliArgs(argv) {
       out: { type: 'string', default: 'public/models' },
       'out-pack': { type: 'string' },
       'no-meshopt': { type: 'boolean', default: false },
+      'externalize-textures': { type: 'boolean', default: false },
       'lite-ratio': { type: 'string', default: '0.60' },
       'lite-error': { type: 'string', default: '0.004' },
       'dry-run': { type: 'boolean', default: false },
@@ -84,6 +87,7 @@ function parseCliArgs(argv) {
     outDir: path.resolve(ROOT, values.out),
     packDir: values['out-pack'] === undefined ? null : path.resolve(ROOT, values['out-pack']),
     packMeshopt: !values['no-meshopt'],
+    externalizeTextures: values['externalize-textures'],
     ratio: share('lite-ratio'),
     error: share('lite-error'),
     dryRun: values['dry-run'],
@@ -207,7 +211,7 @@ async function createCompiler({ ratio, error }) {
       return { document, generator: String(asset.generator ?? '') };
     },
 
-    async compile(master, tier, { web, withMeshopt }) {
+    async compile(master, tier, { web, withMeshopt, externalize = false }) {
       const { maxTextureSize, simplify: reduce } = TIERS[tier];
       const document = cloneDocument(master);
       document.setLogger(logger);
@@ -240,14 +244,64 @@ async function createCompiler({ ratio, error }) {
       if (!asset.copyright) asset.copyright = GLB_COPYRIGHT;
       else if (!asset.copyright.includes(GLB_COPYRIGHT)) asset.copyright = `${asset.copyright} — ${GLB_COPYRIGHT}`;
 
-      const data = await io.writeBinary(document);
+      let data;
+      const externalTextures = [];
+      if (externalize) {
+        const extForMime = (mime) => {
+          if (mime === 'image/webp') return '.webp';
+          if (mime === 'image/png') return '.png';
+          if (mime === 'image/jpeg') return '.jpg';
+          if (mime === 'image/ktx2') return '.ktx2';
+          return '.bin';
+        };
+        for (const tex of root.listTextures()) {
+          const img = tex.getImage();
+          if (!img || !img.byteLength) continue;
+          const digest = createHash('sha256').update(img).digest('hex').slice(0, 16);
+          const fileName = `${digest}${extForMime(tex.getMimeType())}`;
+          const relUri = `../textures/${fileName}`;
+          tex.setURI(relUri);
+          externalTextures.push({ fileName, relUri, bytes: Buffer.from(img.buffer, img.byteOffset, img.byteLength) });
+        }
+        const { json, resources } = await io.writeJSON(document, { format: 'glb' });
+        const binBufferDef = (json.buffers ?? []).find((b) => typeof b.uri === 'string' && resources[b.uri]);
+        let binBytes = Buffer.alloc(0);
+        if (binBufferDef) {
+          const rawBin = resources[binBufferDef.uri];
+          binBytes = Buffer.from(rawBin.buffer, rawBin.byteOffset, rawBin.byteLength);
+          delete binBufferDef.uri;
+        }
+        const rawJson = Buffer.from(JSON.stringify(json), 'utf8');
+        const jsonPad = (4 - (rawJson.byteLength % 4)) % 4;
+        const jsonChunk = jsonPad ? Buffer.concat([rawJson, Buffer.alloc(jsonPad, 0x20)]) : rawJson;
+        const hasBin = binBytes.byteLength > 0;
+        const binPad = hasBin ? (4 - (binBytes.byteLength % 4)) % 4 : 0;
+        const binChunk = hasBin ? (binPad ? Buffer.concat([binBytes, Buffer.alloc(binPad, 0x00)]) : binBytes) : null;
+        const totalLen = 12 + 8 + jsonChunk.byteLength + (binChunk ? 8 + binChunk.byteLength : 0);
+        const header = Buffer.alloc(20);
+        header.writeUInt32LE(0x46546c67, 0); // 'glTF'
+        header.writeUInt32LE(2, 4);
+        header.writeUInt32LE(totalLen, 8);
+        header.writeUInt32LE(jsonChunk.byteLength, 12);
+        header.writeUInt32LE(0x4e4f534a, 16); // 'JSON'
+        if (binChunk) {
+          const binHeader = Buffer.alloc(8);
+          binHeader.writeUInt32LE(binChunk.byteLength, 0);
+          binHeader.writeUInt32LE(0x004e4942, 4); // 'BIN\0'
+          data = new Uint8Array(Buffer.concat([header, jsonChunk, binHeader, binChunk]));
+        } else {
+          data = new Uint8Array(Buffer.concat([header, jsonChunk]));
+        }
+      } else {
+        data = await io.writeBinary(document);
+      }
       const required = root.listExtensionsRequired().map((e) => e.extensionName);
       const allowed = [...(web ? ['EXT_texture_webp'] : []), ...(withMeshopt ? ['EXT_meshopt_compression', 'KHR_mesh_quantization'] : [])];
       const extra = required.filter((name) => !allowed.includes(name));
       if (extra.length) throw new Error(`the ${web ? 'web' : 'pack'} file would require ${extra.join(', ')}`);
       const widest = Math.max(0, ...root.listTextures().flatMap((texture) => texture.getSize() ?? [Infinity]));
       if (widest > maxTextureSize) throw new Error(`a texture is ${widest} px wide, above the ${maxTextureSize} px of "${tier}"`);
-      return { data, before, after };
+      return { data, before, after, externalTextures };
     },
   };
 }
@@ -296,24 +350,53 @@ async function main() {
 
   // Compile everything first, so that one bad master cannot leave the tiers half updated.
   const outputs = [];
+  const sharedTexturesOut = new Map();
+  let embeddedTextureRefs = 0;
+  let embeddedTextureTotalBytes = 0;
   for (const { name, document } of masters) {
     for (const tier of Object.keys(TIERS)) {
-      const targets = [[path.join(opts.outDir, tier, `${name}.glb`), { web: true, withMeshopt: true }]];
+      const targets = [[path.join(opts.outDir, tier, `${name}.glb`), { web: true, withMeshopt: true, externalize: opts.externalizeTextures }]];
       if (opts.packDir) {
-        targets.push([path.join(opts.packDir, 'models', 'assets', tier, `${name}.glb`), { web: false, withMeshopt: opts.packMeshopt }]);
+        targets.push([
+          path.join(opts.packDir, 'models', 'assets', tier, `${name}.glb`),
+          { web: false, withMeshopt: opts.packMeshopt, externalize: opts.externalizeTextures },
+        ]);
       }
       for (const [file, format] of targets) {
         try {
-          outputs.push({ file, ...await compiler.compile(document, tier, format) });
+          const compiled = await compiler.compile(document, tier, format);
+          const texRootDir = path.resolve(path.dirname(file), '..', 'textures');
+          for (const extTex of compiled.externalTextures) {
+            embeddedTextureRefs += 1;
+            embeddedTextureTotalBytes += extTex.bytes.byteLength;
+            const outTexFile = path.join(texRootDir, extTex.fileName);
+            if (!sharedTexturesOut.has(outTexFile)) {
+              sharedTexturesOut.set(outTexFile, extTex.bytes);
+            }
+          }
+          outputs.push({ file, ...compiled });
         } catch (error) {
           throw new Error(`${name} (${tier}): ${error.message}`, { cause: error });
         }
       }
     }
   }
+  for (const [texFile, texBytes] of sharedTexturesOut) {
+    if (!opts.dryRun) await writeAtomically(texFile, texBytes);
+  }
   for (const { file, data, before, after } of outputs) {
     if (!opts.dryRun) await writeAtomically(file, data);
     console.log(`${opts.dryRun ? '[dry run] ' : ''}${shown(file)}: ${after} of ${before} triangles, ${(data.byteLength / 1000).toFixed(1)} kB`);
+  }
+  if (opts.externalizeTextures) {
+    let uniqueBytes = 0;
+    for (const b of sharedTexturesOut.values()) uniqueBytes += b.byteLength;
+    const strippedBytes = embeddedTextureTotalBytes - uniqueBytes;
+    console.log(
+      `${opts.dryRun ? '[dry run] ' : ''}Externalized ${embeddedTextureRefs} GLB texture slots into ${sharedTexturesOut.size} unique files `
+      + `(${(uniqueBytes / 1_000_000).toFixed(2)} MB shared vs ${(embeddedTextureTotalBytes / 1_000_000).toFixed(2)} MB embedded; `
+      + `stripped ${(strippedBytes / 1_000_000).toFixed(2)} MB of duplicates)`,
+    );
   }
 }
 

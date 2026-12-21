@@ -6,7 +6,7 @@
  * entry (the Choshen) inside a larger one (the Kohen Gadol).
  */
 import type * as THREE from 'three';
-import { SOURCE_MAP } from '../data/sources';
+import { SOURCE_MAP } from '../data/sourcesIndex';
 
 /** Tag an object. An id that is not in SOURCE_MAP stops the build of the scene, so no broken link can ship. */
 export function tagSource<T extends THREE.Object3D>(object: T, id: string): T {

@@ -1,12 +1,44 @@
 // Restore the original JPEGs in public/textures (or supply their directory as
-// the first argument) to regenerate. Without originals, check the shipped set.
-import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+// the first positional argument) to regenerate WebP textures. Without originals,
+// checks the shipped WebP set. Pass `--ktx2` to also emit GPU-compressed KTX2
+// (BasisU UASTC+Zstd for linear/hero maps, ETC1S for diffuse albedos) via `ktx` or `toktx`.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import ffmpeg from 'ffmpeg-static';
 
+const HELP = `Usage: node scripts/optimize-textures.mjs [options] [inputDir]
+
+Options:
+  --ktx2       Emit BasisU .ktx2 GPU textures alongside .webp (auto-detects \`ktx\` or \`toktx\` CLI)
+  --dry-run    Inspect inputs and print planned WebP / KTX2 encodings without writing files
+  -h, --help   Show this help message
+`;
+
+const rawArgs = process.argv.slice(2);
+let emitKtx2 = false;
+let dryRun = false;
+let positionalInput;
+for (const arg of rawArgs) {
+  if (arg === '-h' || arg === '--help') {
+    process.stdout.write(HELP);
+    process.exit(0);
+  } else if (arg === '--ktx2') {
+    emitKtx2 = true;
+  } else if (arg === '--dry-run') {
+    dryRun = true;
+  } else if (arg.startsWith('-')) {
+    throw new Error(`Unknown option: ${arg}`);
+  } else if (positionalInput === undefined) {
+    positionalInput = arg;
+  } else {
+    throw new Error(`Unexpected extra argument: ${arg}`);
+  }
+}
+
 const output = resolve(import.meta.dirname, '../public/textures');
-const input = resolve(process.argv[2] ?? output);
+const input = resolve(positionalInput ?? output);
 const groups = [
   { size: 1024, quality: 84, names: [
     'choshen-breastplate',
@@ -51,6 +83,36 @@ const groups = [
   ] },
 ];
 
+const HERO_UASTC_SRGB = new Set([
+  'choshen-breastplate',
+  'gold-cheruvim-relief-v4',
+  'paroches-lion-v4',
+  'paroches-eagle-v4',
+  'yerios-tapestry-v3',
+]);
+
+const UNFLIPPED_WORLD_MAPS = new Set([
+  'jerusalem-erosion-mask',
+  'jerusalem-aerial-near',
+  'jerusalem-aerial-wide',
+  'har-habayis-today-aerial',
+]);
+
+function classifyKtx2Profile(name) {
+  const isLinear = /-(?:normal|ormh|ao|alpha)$/.test(name) || name === 'jerusalem-erosion-mask';
+  const mode = isLinear || HERO_UASTC_SRGB.has(name) ? 'uastc' : 'etc1s';
+  const flipY = !UNFLIPPED_WORLD_MAPS.has(name);
+  return { mode, isLinear, flipY };
+}
+
+function detectKtxCli() {
+  for (const bin of ['ktx', 'toktx']) {
+    const probe = spawnSync(bin, ['--version'], { encoding: 'utf8' });
+    if (!probe.error && probe.status === 0) return bin;
+  }
+  return null;
+}
+
 let before = 0;
 let after = 0;
 let count = 0;
@@ -60,21 +122,96 @@ for (const { size, quality, names } of groups) {
     const target = join(output, name + '.webp');
     if (existsSync(source)) {
       before += statSync(source).size;
-      execFileSync(ffmpeg, [
-        '-loglevel', 'error', '-y', '-i', source, '-frames:v', '1',
-        '-vf', `scale=${size}:${size}:flags=lanczos`, '-c:v', 'libwebp',
-        '-compression_level', '6', '-q:v', String(quality), target,
-      ]);
-    } else if (process.argv[2] || !existsSync(target)) {
+      if (!dryRun) {
+        execFileSync(ffmpeg, [
+          '-loglevel', 'error', '-y', '-i', source, '-frames:v', '1',
+          '-vf', `scale=${size}:${size}:flags=lanczos`, '-c:v', 'libwebp',
+          '-compression_level', '6', '-q:v', String(quality), target,
+        ]);
+      }
+    } else if (positionalInput || !existsSync(target)) {
       throw new Error(`Missing source: ${source}`);
     }
-    const bytes = statSync(target).size;
-    if (!bytes) throw new Error(`Empty texture: ${target}`);
-    console.log(`${name}.webp: ${bytes} bytes`);
-    after += bytes;
+    if (existsSync(target)) {
+      const bytes = statSync(target).size;
+      if (!bytes) throw new Error(`Empty texture: ${target}`);
+      console.log(`${name}.webp: ${bytes} bytes`);
+      after += bytes;
+    }
     count++;
   }
 }
 if (before) console.log(`JPEG input: ${before} bytes`);
 console.log(`${count} WebP textures: ${after} bytes`);
 if (after > 14_000_000) throw new Error('WebP payload exceeds 14.0 MB');
+
+if (emitKtx2) {
+  const cli = detectKtxCli();
+  if (!cli && !dryRun) {
+    throw new Error(
+      'KTX2 encoding requested (--ktx2), but neither `ktx` nor `toktx` (Khronos KTX-Software) was found in PATH.',
+    );
+  }
+  const { default: sharp } = await import('sharp');
+  const stageDir = dryRun ? null : mkdtempSync(join(tmpdir(), 'mikdash-ktx2-'));
+  let ktxBytes = 0;
+  let ktxCount = 0;
+  try {
+    for (const { size, names } of groups) {
+      for (const name of names) {
+        const jpgSource = join(input, name + '.jpg');
+        const webpSource = join(output, name + '.webp');
+        const srcFile = existsSync(jpgSource) ? jpgSource : webpSource;
+        const ktxTarget = join(output, name + '.ktx2');
+        const { mode, isLinear, flipY } = classifyKtx2Profile(name);
+        if (dryRun) {
+          console.log(
+            `[dry run] ${name}.ktx2 (${size}x${size}, ${mode.toUpperCase()}, ${isLinear ? 'linear' : 'sRGB'}, flipY=${flipY}, cli=${cli ?? 'none'})`,
+          );
+          ktxCount++;
+          continue;
+        }
+        const stagedPng = join(stageDir, `${name}.png`);
+        let pipeline = sharp(srcFile).resize(size, size, { fit: 'fill', kernel: 'lanczos3' });
+        if (flipY) pipeline = pipeline.flip();
+        // Ensure explicit 4-channel RGBA on packed ORMH maps and 3/4-channel fidelity for KTX-Software ingest.
+        await pipeline.png({ compressionLevel: 1 }).toFile(stagedPng);
+
+        if (cli === 'ktx') {
+          const args = [
+            'create',
+            '--format', isLinear ? 'R8G8B8A8_UNORM' : 'R8G8B8A8_SRGB',
+            '--assign-tf', isLinear ? 'linear' : 'srgb',
+            '--generate-mipmap',
+            ...(mode === 'uastc'
+              ? ['--encode', 'uastc', '--uastc-quality', '3', '--zstd', '18']
+              : ['--encode', 'basis-lz', '--clevel', '4', '--qlevel', '220']),
+            stagedPng,
+            ktxTarget,
+          ];
+          execFileSync('ktx', args, { stdio: 'inherit' });
+        } else {
+          const args = [
+            '--t2',
+            '--genmipmap',
+            '--assign_oetf', isLinear ? 'linear' : 'srgb',
+            ...(mode === 'uastc'
+              ? ['--uastc', '3', '--zcmp', '18']
+              : ['--bcmp', '--clevel', '4', '--qlevel', '220']),
+            ktxTarget,
+            stagedPng,
+          ];
+          execFileSync('toktx', args, { stdio: 'inherit' });
+        }
+        const bytes = statSync(ktxTarget).size;
+        if (!bytes) throw new Error(`Empty KTX2 texture: ${ktxTarget}`);
+        console.log(`${name}.ktx2 (${mode.toUpperCase()}, ${isLinear ? 'linear' : 'sRGB'}): ${bytes} bytes`);
+        ktxBytes += bytes;
+        ktxCount++;
+      }
+    }
+  } finally {
+    if (stageDir) rmSync(stageDir, { recursive: true, force: true });
+  }
+  console.log(`${dryRun ? '[dry run] ' : ''}${ktxCount} KTX2 textures: ${ktxBytes} bytes`);
+}

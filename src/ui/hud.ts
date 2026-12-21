@@ -1412,6 +1412,19 @@ export class TempleHUD {
   private stageResizeObserver?: ResizeObserver;
   private liveRowResizeObserver?: ResizeObserver;
   private stageLabelRectsAt = 0;
+  private stageLabelSlots: {
+    el: HTMLElement;
+    span: HTMLElement | null;
+    hidden: boolean;
+    accent: string;
+    label: string;
+    left: string;
+    top: string;
+  }[] = [];
+  private sourceSearchTimer = 0;
+  private lastPillSig = '';
+  private lastRevealedScopeKey = '';
+  private lastRevealedCatKey = '';
   private cachedTopRect: DOMRect | null = null;
   private cachedLiveRect: DOMRect | null = null;
   private cachedRailRect: DOMRect | null = null;
@@ -1533,6 +1546,7 @@ export class TempleHUD {
 
   /** Live "You are here" location readout and nearest Tour stop indicator for the Tour drawer. */
   private syncTourLocation(): void {
+    if (!this.drawerOpen || this.refs.get('drawer')?.dataset.view !== 'tour') return;
     const box = this.refs.get('tourHere');
     if (!box || !Number.isFinite(this.viewerX)) return;
     const { era, shittah } = this.actions.state;
@@ -2040,6 +2054,8 @@ export class TempleHUD {
     window.clearTimeout(this.toastTimer);
     window.clearTimeout(this.helpTimer);
     window.clearTimeout(this.chromeIdleTimer);
+    window.clearTimeout(this.sourceSearchTimer);
+    this.sourceSearchTimer = 0;
     this.scenePointers.clear();
     this.stageNarrator?.dispose();
     this.stageNarrator = null;
@@ -2066,6 +2082,12 @@ export class TempleHUD {
     this.element.innerHTML = template(this.lang);
     this.refs.clear();
     this.written.clear();
+    this.stageLabelSlots.length = 0;
+    this.lastPillSig = '';
+    this.lastRevealedScopeKey = '';
+    this.lastRevealedCatKey = '';
+    window.clearTimeout(this.sourceSearchTimer);
+    this.sourceSearchTimer = 0;
     // The sliders are new too, so the next sync must write them.
     this.mixSeen.valid = false;
     for (const node of this.element.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
@@ -2611,13 +2633,35 @@ export class TempleHUD {
     const hitsRect = (cx: number, cy: number, r: DOMRect | null): boolean => Boolean(
       r && cx + 96 >= r.left && cx - 96 <= r.right && cy >= r.top - 10 && cy - 42 <= r.bottom,
     );
+    if (this.stageLabelSlots.length !== 4) {
+      this.stageLabelSlots.length = 0;
+      for (let slot = 0; slot < 4; slot++) {
+        const el = layer.querySelector<HTMLElement>(`[data-callout-slot="${slot}"]`);
+        if (!el) continue;
+        this.stageLabelSlots.push({
+          el,
+          span: el.querySelector('span'),
+          hidden: Boolean(el.hidden),
+          accent: el.dataset.accent ?? '',
+          label: '',
+          left: el.style.left,
+          top: el.style.top,
+        });
+      }
+    }
     this.calloutBoxes.length = 0;
 
-    for (let slot = 0; slot < 4; slot++) {
-      const el = layer.querySelector<HTMLElement>(`[data-callout-slot="${slot}"]`);
-      if (!el) continue;
+    for (let slot = 0; slot < this.stageLabelSlots.length; slot++) {
+      const entry = this.stageLabelSlots[slot]!;
+      const { el, span } = entry;
       const spec = this.activeStageGuide.callouts[slot];
-      if (!spec) { el.hidden = true; continue; }
+      if (!spec) {
+        if (!entry.hidden) {
+          el.hidden = true;
+          entry.hidden = true;
+        }
+        continue;
+      }
       const amos = avodahGuide.resolveCalloutAmos(spec, stageSpec, era, shittah);
       project(amos, this.projected);
       const { x, y, visible: inFront } = this.projected;
@@ -2625,7 +2669,10 @@ export class TempleHUD {
         && bottomLimit >= topLimit + 26
         && x >= 24 && x <= vw - 24 && y >= topLimit && y <= bottomLimit;
       if (!inBounds) {
-        el.hidden = true;
+        if (!entry.hidden) {
+          el.hidden = true;
+          entry.hidden = true;
+        }
         continue;
       }
       const clampedX = Math.max(96, Math.min(vw - 96, x));
@@ -2643,17 +2690,37 @@ export class TempleHUD {
         || hitsRect(clampedX, clampedY, liveRect)
         || hitsRect(clampedX, clampedY, railRect)
       ) {
-        el.hidden = true;
+        if (!entry.hidden) {
+          el.hidden = true;
+          entry.hidden = true;
+        }
         continue;
       }
-      el.hidden = false;
-      el.dataset.accent = spec.accent ?? 'gold';
-      const span = el.querySelector('span');
+      if (entry.hidden) {
+        el.hidden = false;
+        entry.hidden = false;
+      }
+      const accent = spec.accent ?? 'gold';
+      if (entry.accent !== accent) {
+        el.dataset.accent = accent;
+        entry.accent = accent;
+      }
       const locCallout = sequence ? getLocaleAvodah(this.lang)?.guides[sequence.id]?.[stageSpec.id]?.callouts[spec.id] : undefined;
       const label = locCallout ?? spec[eff];
-      if (span && span.textContent !== label) span.textContent = label;
-      el.style.left = `${clampedX.toFixed(1)}px`;
-      el.style.top = `${clampedY.toFixed(1)}px`;
+      if (span && entry.label !== label) {
+        span.textContent = label;
+        entry.label = label;
+      }
+      const leftStr = `${clampedX.toFixed(1)}px`;
+      const topStr = `${clampedY.toFixed(1)}px`;
+      if (entry.left !== leftStr) {
+        el.style.left = leftStr;
+        entry.left = leftStr;
+      }
+      if (entry.top !== topStr) {
+        el.style.top = topStr;
+        entry.top = topStr;
+      }
       this.calloutBoxes.push({ el, x: clampedX, y: clampedY });
     }
   }
@@ -3166,9 +3233,17 @@ export class TempleHUD {
       else if (details.matches('.shittah-zone')) this.syncShittahExpandBtn();
     }, { signal, capture: true });
     const search = this.ref<HTMLInputElement>('sourceSearch');
-    search.addEventListener('input', () => this.listSources(), { signal });
+    search.addEventListener('input', () => {
+      window.clearTimeout(this.sourceSearchTimer);
+      this.sourceSearchTimer = window.setTimeout(() => {
+        this.sourceSearchTimer = 0;
+        if (!this.listeners.signal.aborted) this.listSources();
+      }, 65);
+    }, { signal });
     search.addEventListener('keydown', (event) => {
       if (event.code !== 'Escape') return;
+      window.clearTimeout(this.sourceSearchTimer);
+      this.sourceSearchTimer = 0;
       // The first Escape empties the field, the second leaves it.
       if (search.value) search.value = '';
       else search.blur();
@@ -3601,13 +3676,25 @@ export class TempleHUD {
     list.scrollTop = 0;
     const scopeTotal = sourceTotal(query, this.category, this.scope, era);
     this.write('sourceCount', t(this.lang, 'sourceCount', found.length, scopeTotal));
-    const scopeRow = this.ref('sourceScope');
-    const pillRow = this.ref('sourcePills');
-    scopeRow.innerHTML = scopePills(this.lang, this.scope, era, this.category);
-    pillRow.innerHTML = categoryPills(this.lang, this.category, this.scope, era);
-    this.revealActivePill(scopeRow);
-    this.revealActivePill(pillRow);
-    this.syncPillScrollCues();
+    const pillSig = `${era}|${this.lang}|${this.category}|${this.scope}`;
+    if (pillSig !== this.lastPillSig) {
+      this.lastPillSig = pillSig;
+      const scopeRow = this.ref('sourceScope');
+      const pillRow = this.ref('sourcePills');
+      scopeRow.innerHTML = scopePills(this.lang, this.scope, era, this.category);
+      pillRow.innerHTML = categoryPills(this.lang, this.category, this.scope, era);
+      const scopeKey = `${this.lang}|${this.scope}`;
+      const catKey = `${this.lang}|${this.category}`;
+      if (scopeKey !== this.lastRevealedScopeKey) {
+        this.lastRevealedScopeKey = scopeKey;
+        this.revealActivePill(scopeRow);
+      }
+      if (catKey !== this.lastRevealedCatKey) {
+        this.lastRevealedCatKey = catKey;
+        this.revealActivePill(pillRow);
+      }
+      this.syncPillScrollCues();
+    }
   }
 
   private revealActivePill(row: HTMLElement): void {
@@ -3932,9 +4019,20 @@ export class TempleHUD {
     }
     this.syncSheet();
     this.syncToggles();
+    if (open && this.ref('drawer').dataset.view === 'tour') {
+      this.syncTourLocation();
+    }
     if (open && this.tab === 'sources') {
-      this.revealActivePill(this.ref('sourceScope'));
-      this.revealActivePill(this.ref('sourcePills'));
+      const scopeKey = `${this.lang}|${this.scope}`;
+      const catKey = `${this.lang}|${this.category}`;
+      if (scopeKey !== this.lastRevealedScopeKey) {
+        this.lastRevealedScopeKey = scopeKey;
+        this.revealActivePill(this.ref('sourceScope'));
+      }
+      if (catKey !== this.lastRevealedCatKey) {
+        this.lastRevealedCatKey = catKey;
+        this.revealActivePill(this.ref('sourcePills'));
+      }
       this.syncPillScrollCues();
     }
   }

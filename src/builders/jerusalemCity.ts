@@ -22,6 +22,7 @@
  *                            Ophel Mikva'os & stepped Shiloach Pool)
  */
 import * as THREE from 'three';
+import { indexExact } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
 import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
@@ -384,6 +385,7 @@ function makeMergedMesh(
   const merged = mergeGeometries(parts, false);
   for (const p of parts) p.dispose();
   if (!merged) return null;
+  indexExact(merged);
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
   const mesh = new THREE.Mesh(merged, material);
@@ -2156,20 +2158,20 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   }
 
   const roofGeo = new THREE.BufferGeometry();
-  roofGeo.setAttribute('position', new THREE.BufferAttribute(roofPos.subarray(0, rVertCursor * 3), 3));
-  roofGeo.setAttribute('normal', new THREE.BufferAttribute(roofNorm.subarray(0, rVertCursor * 3), 3));
-  roofGeo.setIndex(new THREE.BufferAttribute(roofIdx.subarray(0, rIdxCursor), 1));
+  roofGeo.setAttribute('position', new THREE.BufferAttribute(roofPos.slice(0, rVertCursor * 3), 3));
+  roofGeo.setAttribute('normal', new THREE.BufferAttribute(roofNorm.slice(0, rVertCursor * 3), 3));
+  roofGeo.setIndex(new THREE.BufferAttribute(roofIdx.slice(0, rIdxCursor), 1));
   roofGeo.computeBoundingBox();
   roofGeo.computeBoundingSphere();
 
   const wallGeo = new THREE.BufferGeometry();
-  wallGeo.setAttribute('position', new THREE.BufferAttribute(wallPos.subarray(0, wVertCursor * 3), 3));
-  wallGeo.setAttribute('normal', new THREE.BufferAttribute(wallNorm.subarray(0, wVertCursor * 3), 3));
-  wallGeo.setAttribute('uv', new THREE.BufferAttribute(wallUv.subarray(0, wVertCursor * 2), 2));
-  wallGeo.setAttribute('color', new THREE.BufferAttribute(wallColor.subarray(0, wVertCursor * 3), 3));
-  wallGeo.setAttribute('aTowerMix', new THREE.BufferAttribute(wallTowerMix.subarray(0, wVertCursor), 1));
-  wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.subarray(0, wVertCursor), 1));
-  wallGeo.setIndex(new THREE.BufferAttribute(wallIdx.subarray(0, wIdxCursor), 1));
+  wallGeo.setAttribute('position', new THREE.BufferAttribute(wallPos.slice(0, wVertCursor * 3), 3));
+  wallGeo.setAttribute('normal', new THREE.BufferAttribute(wallNorm.slice(0, wVertCursor * 3), 3));
+  wallGeo.setAttribute('uv', new THREE.BufferAttribute(wallUv.slice(0, wVertCursor * 2), 2));
+  wallGeo.setAttribute('color', new THREE.BufferAttribute(wallColor.slice(0, wVertCursor * 3), 3));
+  wallGeo.setAttribute('aTowerMix', new THREE.BufferAttribute(wallTowerMix.slice(0, wVertCursor), 1));
+  wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.slice(0, wVertCursor), 1));
+  wallGeo.setIndex(new THREE.BufferAttribute(wallIdx.slice(0, wIdxCursor), 1));
   wallGeo.computeBoundingBox();
   wallGeo.computeBoundingSphere();
 
@@ -3054,7 +3056,7 @@ export function buildJerusalemCity(
       for (const v of [-1.7, 1.7, 5.5]) addBoxMeshPart(parts, s * 1.54, s * 1.96, 0, 2.93, v - 0.22, v + 0.22, tile);
       addBoxMeshPart(parts, s * 0.84, s * 2, 0, 1.75, 5.6, 6, tile);
     }
-    const house = own(mergeGeometries(parts, false)!);
+    const house = own(indexExact(mergeGeometries(parts, false)!));
     for (const part of parts) part.dispose();
     const houses: THREE.Matrix4[] = [], colors: THREE.Color[] = [];
     // Local lanes bend with the hillside. Pairs of rows face one another
@@ -3898,7 +3900,7 @@ export function buildJerusalemCity(
       const merged = mergeGeometries(zoneParts, false);
       for (const g of zoneParts) g.dispose();
       if (!merged) return;
-      own(merged);
+      own(indexExact(merged));
       merged.computeBoundingBox();
       merged.computeBoundingSphere();
       const mesh = new MergedCityMesh(merged, landmarkMats.limestone, spans);
@@ -4010,7 +4012,7 @@ export function buildJerusalemCity(
     makeBatch(herodianCityGroup, 'city-upper-villas', villaGeo!, ancientStoneMat!, villaMatrices, villaColors);
     makeBatch(herodianCityGroup, 'city-villa-roofs', hipRoofGeo!, roofMat!, roofMatrices, roofColors);
 
-    const estWallGeo = own(ancientEstimatedWallGeometry());
+    const estWallGeo = own(indexExact(ancientEstimatedWallGeometry()));
     const estCityWalls = new THREE.Mesh(estWallGeo, estimatedWallMat);
     estCityWalls.name = 'herodian-estimated-walls';
     estCityWalls.castShadow = false;
@@ -4362,7 +4364,13 @@ export function buildJerusalemCity(
     const previousBatch = pilgrims.group.children[0];
     pilgrims.setModernAerialVisible(aerialActive || !showAncientLandmarks);
     pilgrims.setEra(era);
-    if (pilgrims.group.visible && pilgrims.group.children[0] !== previousBatch) registerLazySubtree(pilgrims.group);
+    if (pilgrims.group.visible && pilgrims.group.children[0] !== previousBatch) {
+      // The road builder finishes these static stalls and figures lazily, per era.
+      pilgrims.group.traverse(part => {
+        if (part instanceof THREE.Mesh && !part.geometry.index && part.name.endsWith('-merged')) indexExact(part.geometry);
+      });
+      registerLazySubtree(pilgrims.group);
+    }
 
     // Ancient quarters & pilgrims (lazy per era)
     const showRidge = show && !isShlishi;

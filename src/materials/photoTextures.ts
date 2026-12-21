@@ -63,6 +63,38 @@ export interface LoadPhotorealisticOptions {
   deferInterior?: boolean;
   /** Boot high/ultra immediately on 512 px exterior copies, then call `upgradeExteriorPhotos()` after frame 1. */
   progressiveExterior?: boolean;
+  /** Optional KTX2 pre-compressed texture allowlist (`true` probes `.ktx2` before `.webp` fallback). */
+  ktx2?: boolean | Iterable<string>;
+}
+
+export interface LoadCappedPhotoOptions {
+  /** Flip rows vertically so row 0 of the source image maps to OpenGL UV `v = 1` (defaults to `!aerial`). */
+  flipY?: boolean;
+  /** True for linear non-color data maps (tangent normals, packed ORMH, masks). */
+  linear?: boolean;
+  /** Optional active renderer used to initialize lazy `KTX2Loader` GPU format support. */
+  renderer?: THREE.WebGLRenderer | null;
+}
+
+export type TextureAnisotropyRole = 'surface' | 'orm' | 'character' | 'micro' | 'mask';
+
+/**
+ * Cap anisotropic filtering by texture role and quality tier to avoid blanket 16× sampling:
+ *   - `'mask' | 'micro'`: `1×` (erosion masks, turbulence noise, high-frequency micro-detail overlays)
+ *   - `'orm' | 'character'`: `1×` on low, `2×` on medium, `<= 4×` on high/ultra
+ *   - `'surface'`: `2×` on low, `4×` on medium, `<= 8×` on high/ultra
+ */
+export function roleAnisotropy(
+  role: TextureAnisotropyRole,
+  quality: MaterialQuality,
+  maxAnisotropy: number,
+): number {
+  if (role === 'mask' || role === 'micro') return 1;
+  const base = anisotropyFor(quality, maxAnisotropy);
+  if (role === 'orm' || role === 'character') {
+    return Math.min(base.orm, quality === 'low' ? 1 : quality === 'medium' ? 2 : 4);
+  }
+  return Math.min(base.color, 8);
 }
 
 const FILES = {
@@ -100,6 +132,10 @@ const INTERIOR_PHOTOS = new Set<PhotoName>([
   'goldRelief', 'paroches', 'parochesBack', 'cedar', 'bronze',
   'shish', 'kachal', 'marmora', 'avnet',
 ]);
+/** Stage-1 exterior priority order so primary courtyard/retaining-wall surfaces begin fetching first. */
+const EXTERIOR_STAGE1_ORDER: readonly PhotoName[] = [
+  'limestone', 'pavement', 'marbleWave', 'whitewash', 'tashbetz',
+];
 
 /**
  * Smaller copies that `npm run build` writes beside the originals (`mobileTextures` in `vite.config.ts`). Keep both lists
@@ -159,9 +195,132 @@ const DETAIL_FILES = {
 const ownedDetailTextures = new Set<THREE.Texture>();
 
 export function disposeSharedDetailMaps(): void {
-  for (const t of ownedDetailTextures) t.dispose();
+  for (const t of ownedDetailTextures) disposeTextureAndBitmap(t);
   ownedDetailTextures.clear();
   resetSharedDetailMaps();
+}
+
+/** Close an `ImageBitmap` backing `tex` (when not still referenced in `keepImages`) and dispose the GPU texture. */
+function disposeTextureAndBitmap(tex: THREE.Texture | null | undefined, keepImages?: ReadonlySet<unknown>): void {
+  if (!tex) return;
+  const img: unknown = tex.image;
+  tex.dispose();
+  if (
+    img &&
+    (!keepImages || !keepImages.has(img)) &&
+    typeof ImageBitmap !== 'undefined' &&
+    img instanceof ImageBitmap
+  ) {
+    img.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Optional Lazy KTX2 Loader Hook
+// ---------------------------------------------------------------------------
+
+type KTX2LoaderLike = THREE.Loader<THREE.CompressedTexture> & {
+  setTranscoderPath(path: string): KTX2LoaderLike;
+  setWorkerLimit(limit: number): KTX2LoaderLike;
+  detectSupport(renderer: THREE.WebGLRenderer): KTX2LoaderLike;
+  dispose(): void;
+};
+
+const availableKtx2Keys = new Set<string>();
+const missingKtx2Urls = new Set<string>();
+let ktx2ProbeAll = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ktx2') === '1';
+let ktx2TranscoderPath = `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'}basis/`;
+let lastKnownRenderer: THREE.WebGLRenderer | null = null;
+let ktx2DetectedRenderer: THREE.WebGLRenderer | null = null;
+let ktx2LoaderPromise: Promise<KTX2LoaderLike> | null = null;
+let ktx2LoaderInstance: KTX2LoaderLike | null = null;
+
+/** Register texture base names (e.g. `'jerusalem-limestone-ashlar'`) that have `.ktx2` files deployed. */
+export function registerKtx2Textures(keys: Iterable<string>): void {
+  for (const k of keys) {
+    const clean = k.replace(/\.(?:ktx2|webp)$/i, '');
+    if (clean) availableKtx2Keys.add(clean);
+  }
+}
+
+/** Configure optional KTX2 GPU-compressed texture loading (`0` startup bytes until a `.ktx2` asset is loaded). */
+export function configureKtx2Textures(options: {
+  probe?: boolean;
+  keys?: Iterable<string>;
+  transcoderPath?: string;
+  renderer?: THREE.WebGLRenderer | null;
+}): void {
+  if (options.probe !== undefined) ktx2ProbeAll = options.probe;
+  if (options.keys) registerKtx2Textures(options.keys);
+  if (options.transcoderPath) {
+    ktx2TranscoderPath = options.transcoderPath.endsWith('/') ? options.transcoderPath : `${options.transcoderPath}/`;
+    ktx2LoaderInstance?.setTranscoderPath(ktx2TranscoderPath);
+  }
+  if (options.renderer !== undefined) lastKnownRenderer = options.renderer;
+}
+
+/** Dispose any lazily instantiated `KTX2Loader` Web Worker pool. */
+export function disposeKtx2Loader(): void {
+  ktx2LoaderInstance?.dispose();
+  ktx2LoaderInstance = null;
+  ktx2LoaderPromise = null;
+  ktx2DetectedRenderer = null;
+}
+
+function resolveKtx2CandidateUrl(url: string): string | null {
+  if (/\.ktx2(?:[?#].*)?$/i.test(url)) return missingKtx2Urls.has(url) ? null : url;
+  if (!ktx2ProbeAll && availableKtx2Keys.size === 0) return null;
+  const match = /^(.*?([^/?#]+))\.webp([?#].*)?$/i.exec(url);
+  if (!match) return null;
+  const [, base, key, query] = match;
+  if (!base || !key) return null;
+  const baseKey = key.replace(/-(?:512|1024)$/, '');
+  if (!ktx2ProbeAll && !availableKtx2Keys.has(key) && !availableKtx2Keys.has(baseKey)) return null;
+  const candidate = `${base}.ktx2${query ?? ''}`;
+  return missingKtx2Urls.has(candidate) ? null : candidate;
+}
+
+async function ensureKtx2Loader(renderer: THREE.WebGLRenderer | null): Promise<KTX2LoaderLike | null> {
+  if (!renderer || typeof window === 'undefined' || typeof Worker === 'undefined') return null;
+  if (!ktx2LoaderPromise) {
+    ktx2LoaderPromise = import('three/examples/jsm/loaders/KTX2Loader.js')
+      .then(({ KTX2Loader }) => {
+        const loader = new KTX2Loader() as unknown as KTX2LoaderLike;
+        loader.setTranscoderPath(ktx2TranscoderPath);
+        loader.setWorkerLimit(2);
+        ktx2LoaderInstance = loader;
+        return loader;
+      })
+      .catch((err: unknown) => {
+        ktx2LoaderPromise = null;
+        throw err;
+      });
+  }
+  const loader = await ktx2LoaderPromise;
+  if (ktx2DetectedRenderer !== renderer) {
+    loader.detectSupport(renderer);
+    ktx2DetectedRenderer = renderer;
+  }
+  return loader;
+}
+
+async function tryLoadKtx2Texture(
+  ktx2Url: string,
+  linear: boolean,
+  renderer: THREE.WebGLRenderer | null,
+): Promise<THREE.CompressedTexture | null> {
+  try {
+    const loader = await ensureKtx2Loader(renderer);
+    if (!loader) return null;
+    const tex = await loader.loadAsync(ktx2Url);
+    tex.flipY = false;
+    tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  } catch {
+    missingKtx2Urls.add(ktx2Url);
+    return null;
+  }
 }
 
 /** Captures and exports read the originals, whatever their quality. */
@@ -574,8 +733,19 @@ function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | nu
   material.needsUpdate = true;
 }
 
-/** Tiny 4×4 neutral placeholder (plain THREE.Texture so it works with drawImage and upgrades in-place). */
+/** Tiny 4×4 neutral placeholder (plain THREE.Texture so it works with drawImage and upgrades in-place; Node-safe fallback). */
 function plainTexture(color: string): THREE.Texture {
+  if (typeof document === 'undefined') {
+    const parsed = new THREE.Color(color);
+    const r = Math.round(THREE.MathUtils.clamp(parsed.r, 0, 1) * 255);
+    const g = Math.round(THREE.MathUtils.clamp(parsed.g, 0, 1) * 255);
+    const b = Math.round(THREE.MathUtils.clamp(parsed.b, 0, 1) * 255);
+    const fallback = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat);
+    fallback.colorSpace = THREE.SRGBColorSpace;
+    fallback.wrapS = fallback.wrapT = THREE.ClampToEdgeWrapping;
+    fallback.needsUpdate = true;
+    return fallback;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 4;
   const ctx = canvas.getContext('2d')!;
@@ -618,6 +788,7 @@ function photoSignatureFor(quality: MaterialQuality): string {
 
 /** Upgrade a placeholder Texture in-place with a decoded image or canvas and refresh any derived normal maps. */
 function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, derivedSize?: number): void {
+  const prevImage: unknown = target.image;
   // WebGPU GPUTextures have immutable dimensions; release the small placeholder GPU texture before resizing.
   if (preferRgbaLinear) target.dispose();
   target.name = loaded.name;
@@ -628,6 +799,14 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
   target.flipY = loaded.flipY;
   target.colorSpace = loaded.colorSpace;
   target.needsUpdate = true;
+  if (
+    prevImage &&
+    prevImage !== loaded.image &&
+    typeof ImageBitmap !== 'undefined' &&
+    prevImage instanceof ImageBitmap
+  ) {
+    prevImage.close();
+  }
   const existing = derived.get(target);
   if (!existing) return;
   if (derivedSize !== undefined) existing.size = derivedSize;
@@ -659,30 +838,120 @@ async function mapPool<T, R>(items: readonly T[], limit: number, fn: (item: T) =
   return out;
 }
 
+const canDecodeImageBitmap = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof fetch === 'function' &&
+  typeof createImageBitmap === 'function';
+
+async function decodeImageBitmapOffThread(url: string, wantFlipY: boolean): Promise<ImageBitmap> {
+  const response = await fetch(url, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+  const blob = await response.blob();
+  return createImageBitmap(blob, {
+    imageOrientation: wantFlipY ? 'flipY' : 'none',
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+}
+
 async function loadImage(url: string): Promise<HTMLImageElement> {
   const image = await new THREE.ImageLoader().loadAsync(url);
   await image.decode?.().catch(() => {});
   return image;
 }
 
-/** Resize before upload. A detached canvas preserves Three's flipY semantics
- * for both renderers and keeps derived normal/ORM pixels in source order.
- * Under a low cap the smaller copy from the build is tried first. Where there
- * is none, as in `vite dev`, the original loads and is resized here. */
+/**
+ * Decode off-thread via `fetch()` -> `blob()` -> `createImageBitmap()` (with `imageOrientation: flipY ? 'flipY' : 'none'`
+ * and `tex.flipY = false` so WebGL2 `texImage2D` and WebGPU `copyExternalImageToTexture` have 100% identical row orientation),
+ * probing optional `.ktx2` when registered/enabled and falling back to `THREE.ImageLoader` in headless/Node environments.
+ */
 export async function loadCappedPhoto(
   url: string,
   quality: MaterialQuality = textureQuality(),
   aerial = false,
+  options?: LoadCappedPhotoOptions,
 ): Promise<THREE.Texture> {
+  const wantFlipY = options?.flipY ?? !aerial;
+  const isLinear = options?.linear ?? false;
+  const renderer = options?.renderer ?? lastKnownRenderer;
+
   // Preserve full 3072×3072 aerial resolution on ultra and ?deterministic=1 captures; cap desktop high to 2048×2048.
   const cap = originalsOnly() && aerial ? undefined : textureCap(quality, aerial);
   const variant = mobileVariant(url, cap);
+
+  // 1. Optional pre-compressed KTX2 fast path (0 requests unless `.ktx2` URL, registered key, or `?ktx2=1`).
+  const ktx2Candidate = resolveKtx2CandidateUrl(variant ?? url) ?? resolveKtx2CandidateUrl(url);
+  if (ktx2Candidate) {
+    const compressed = await tryLoadKtx2Texture(ktx2Candidate, isLinear, renderer);
+    if (compressed) return compressed;
+  }
+
+  // 2. Off-thread `createImageBitmap` decode path (eliminates main-thread HTMLImageElement decode stalls).
+  if (canDecodeImageBitmap()) {
+    try {
+      const bitmap = variant
+        ? await decodeImageBitmapOffThread(variant, wantFlipY).catch(() => decodeImageBitmapOffThread(url, wantFlipY))
+        : await decodeImageBitmapOffThread(url, wantFlipY);
+      const [width, height] = cappedDimensions(bitmap.width, bitmap.height, cap);
+      if (width === bitmap.width && height === bitmap.height) {
+        const texture = new THREE.Texture(bitmap);
+        texture.flipY = false;
+        texture.colorSpace = isLinear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        return texture;
+      }
+      // Off-thread downscale where supported; fallback to 2D canvas preserving pre-oriented `flipY = false`.
+      try {
+        const resized = await createImageBitmap(bitmap, {
+          imageOrientation: 'none',
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
+          resizeWidth: width,
+          resizeHeight: height,
+          resizeQuality: 'high',
+        });
+        bitmap.close();
+        const texture = new THREE.Texture(resized);
+        texture.flipY = false;
+        texture.colorSpace = isLinear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        return texture;
+      } catch {
+        if (typeof document === 'undefined') {
+          bitmap.close();
+          throw new Error('Cannot resize ImageBitmap without OffscreenCanvas or document');
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          bitmap.close();
+          throw new Error('Cannot resize photo without a 2D canvas');
+        }
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(bitmap, 0, 0, width, height);
+        bitmap.close();
+        const texture = new THREE.Texture(canvas);
+        texture.flipY = false;
+        texture.colorSpace = isLinear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        return texture;
+      }
+    } catch {
+      // Fall through to HTMLImageElement loader if createImageBitmap or fetch fails.
+    }
+  }
+
+  // 3. Headless / Node / legacy browser fallback via THREE.ImageLoader.
   const image = variant
     ? await loadImage(variant).catch(() => loadImage(url))
     : await loadImage(url);
   const [width, height] = cappedDimensions(image.width, image.height, cap);
   if (width === image.width && height === image.height) {
     const texture = new THREE.Texture(image);
+    texture.flipY = wantFlipY;
+    texture.colorSpace = isLinear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     texture.needsUpdate = true;
     return texture;
   }
@@ -693,7 +962,10 @@ export async function loadCappedPhoto(
   if (!context) throw new Error('Cannot resize photo without a 2D canvas');
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, width, height);
-  return new THREE.CanvasTexture(canvas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = wantFlipY;
+  texture.colorSpace = isLinear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  return texture;
 }
 
 /** Set how a photograph is sampled. Everything but a whole picture is a tile and repeats. */
@@ -755,7 +1027,7 @@ export function disposeEraTextures(): void {
   eraLoadedMaterials.clear();
   for (const texture of eraLoadedTextures) {
     derived.delete(texture);
-    texture.dispose();
+    disposeTextureAndBitmap(texture);
   }
   eraLoadedTextures.clear();
 }
@@ -767,13 +1039,15 @@ export function disposeEraTextures(): void {
 export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisotropy: number): Promise<void> {
   const token = ++eraLoadToken;
   const quality = textureQuality();
-  const { color, orm: ormAnisotropy } = anisotropyFor(quality, anisotropy);
+  const color = roleAnisotropy('surface', quality, anisotropy);
+  const ormAnisotropy = roleAnisotropy('orm', quality, anisotropy);
   await Promise.all((Object.keys(ERA_FILES) as EraPhotoName[]).map(async (name) => {
     const url = `./textures/${ERA_FILES[name]}.webp`;
     try {
       const photo = prepare(await loadCappedPhoto(url, quality), ERA_FILES[name], color);
       if (token !== eraLoadToken) {
         photo.dispose();
+        disposeTextureAndBitmap(photo);
         return;
       }
       let attached = false;
@@ -787,7 +1061,7 @@ export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisot
       if (attached) {
         recordEraTextureGraph(photo);
       } else {
-        photo.dispose();
+        disposeTextureAndBitmap(photo);
       }
     } catch {
       console.warn(`Texture ${url} did not load. The plainer surface stays in use.`);
@@ -815,8 +1089,9 @@ async function loadLinearCompanion(
   wrap: THREE.Wrapping = THREE.RepeatWrapping,
 ): Promise<THREE.Texture | null> {
   const url = `./textures/${fileBase}.webp`;
+  const wantFlipY = fileBase !== 'jerusalem-erosion-mask';
   try {
-    const tex = await loadCappedPhoto(url, quality);
+    const tex = await loadCappedPhoto(url, quality, false, { flipY: wantFlipY, linear: true });
     tex.name = fileBase;
     tex.colorSpace = THREE.NoColorSpace;
     tex.wrapS = tex.wrapT = wrap;
@@ -850,13 +1125,17 @@ async function loadBakedPair(
   const entry = BAKED_PBR_MAPS[name];
   if (!entry) return [name, null];
   const wrap = PICTURE_PHOTOS.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  const normalAniso = CHARACTER_PHOTOS.has(name) ? Math.min(colorAniso, roleAnisotropy('character', quality, colorAniso)) : colorAniso;
+  const cappedOrmAniso = Math.min(ormAniso, roleAnisotropy('orm', quality, ormAniso));
   const [normal, ormh] = await Promise.all([
-    loadLinearCompanion(entry.normal, quality, colorAniso, wrap),
-    loadLinearCompanion(entry.ormh, quality, ormAniso, wrap),
+    loadLinearCompanion(entry.normal, quality, normalAniso, wrap),
+    loadLinearCompanion(entry.ormh, quality, cappedOrmAniso, wrap),
   ]);
   if (!normal || !ormh) {
     normal?.dispose();
     ormh?.dispose();
+    disposeTextureAndBitmap(normal);
+    disposeTextureAndBitmap(ormh);
     return [name, null];
   }
   return [name, { normal, ormh }];
@@ -1034,6 +1313,10 @@ export async function loadPhotorealisticTextures(
   options?: LoadPhotorealisticOptions,
 ): Promise<PhotorealisticSkinMaps> {
   preferRgbaLinear = isWebGpuRenderer(renderer);
+  lastKnownRenderer = renderer;
+  if (options?.ktx2 === true) configureKtx2Textures({ probe: true, renderer });
+  else if (options?.ktx2) configureKtx2Textures({ keys: options.ktx2, renderer });
+
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
   const activeQuality = options?.quality ?? textureQuality();
   const deferCharacters = options?.deferCharacters ?? false;
@@ -1041,15 +1324,18 @@ export async function loadPhotorealisticTextures(
   const progressive = Boolean(options?.progressiveExterior) && (activeQuality === 'high' || activeQuality === 'ultra');
   const stage1Quality: MaterialQuality = progressive ? 'low' : activeQuality;
   const stage1DerivedSize = derivedSizeFor(stage1Quality);
-  const { orm: stage1OrmAniso } = anisotropyFor(stage1Quality, maxAnisotropy);
+  const stage1OrmAniso = roleAnisotropy('orm', stage1Quality, maxAnisotropy);
+  const microAniso = roleAnisotropy('micro', stage1Quality, maxAnisotropy);
+  const maskAniso = roleAnisotropy('mask', stage1Quality, maxAnisotropy);
 
   const load = async (name: PhotoName, forcedQuality?: MaterialQuality): Promise<[PhotoName, THREE.Texture | null]> => {
     const url = `./textures/${FILES[name]}.webp`;
     try {
       const wrap = PICTURE_PHOTOS.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
       const quality = forcedQuality ?? (deferCharacters && CHARACTER_PHOTOS.has(name) ? textureQuality() : stage1Quality);
-      const { color } = anisotropyFor(quality, maxAnisotropy);
-      const tex = prepare(await loadCappedPhoto(url, quality), FILES[name], color, wrap);
+      const role: TextureAnisotropyRole = CHARACTER_PHOTOS.has(name) ? 'character' : 'surface';
+      const aniso = roleAnisotropy(role, quality, maxAnisotropy);
+      const tex = prepare(await loadCappedPhoto(url, quality), FILES[name], aniso, wrap);
       return [name, tex];
     } catch {
       console.warn(`Texture ${url} did not load. The procedural version stays in use.`);
@@ -1058,32 +1344,44 @@ export async function loadPhotorealisticTextures(
   };
   lastLoadPhotoFn = load;
 
-  const bootNames = (Object.keys(FILES) as PhotoName[]).filter(
-    (n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)),
-  );
-  const bootBakedNames = (Object.keys(BAKED_PBR_MAPS) as PhotoName[]).filter(
-    (n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)),
-  );
+  const priorityRank = (name: PhotoName): number => {
+    const idx = EXTERIOR_STAGE1_ORDER.indexOf(name);
+    return idx >= 0 ? idx : EXTERIOR_STAGE1_ORDER.length;
+  };
+  const bootNames = (Object.keys(FILES) as PhotoName[])
+    .filter((n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)))
+    .sort((a, b) => priorityRank(a) - priorityRank(b));
+  const bootBakedNames = (Object.keys(BAKED_PBR_MAPS) as PhotoName[])
+    .filter((n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)))
+    .sort((a, b) => priorityRank(a) - priorityRank(b));
   const detailSize = stage1Quality === 'low' ? 256 : 512;
   const loadDetail = async (key: keyof typeof DETAIL_FILES): Promise<[keyof typeof DETAIL_FILES, THREE.Texture | null]> => {
     const url = `./textures/${DETAIL_FILES[key]}.webp`;
     try {
-      const { color } = anisotropyFor(stage1Quality, maxAnisotropy);
-      const tex = prepare(await loadCappedPhoto(url, stage1Quality), DETAIL_FILES[key], color, THREE.RepeatWrapping);
+      const role: TextureAnisotropyRole = key === 'fireTurbulence' ? 'mask' : 'micro';
+      const aniso = roleAnisotropy(role, stage1Quality, maxAnisotropy);
+      const tex = prepare(await loadCappedPhoto(url, stage1Quality), DETAIL_FILES[key], aniso, THREE.RepeatWrapping);
       return [key, tex];
     } catch {
       return [key, null];
     }
   };
   const token = ++activePhotoToken;
-  const { color: stage1ColorAniso } = anisotropyFor(stage1Quality, maxAnisotropy);
+  const stage1ColorAniso = roleAnisotropy('surface', stage1Quality, maxAnisotropy);
+  // Stage-1 boot fetches only visible exterior detail maps; interior gold & character micro-normals defer when requested.
   const loadBakedDetails = async () => {
     const [stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion] = await Promise.all([
-      loadLinearCompanion('stone-micro-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
-      loadLinearCompanion('beaten-gold-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
-      loadLinearCompanion('skin-micro-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
-      loadLinearCompanion('woven-cloth-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
-      loadTerrainErosion(activeQuality, stage1ColorAniso),
+      loadLinearCompanion('stone-micro-detail-normal', stage1Quality, microAniso, THREE.RepeatWrapping),
+      deferInterior
+        ? Promise.resolve(null)
+        : loadLinearCompanion('beaten-gold-detail-normal', activeQuality, microAniso, THREE.RepeatWrapping),
+      deferCharacters
+        ? Promise.resolve(null)
+        : loadLinearCompanion('skin-micro-detail-normal', activeQuality, microAniso, THREE.RepeatWrapping),
+      deferCharacters
+        ? Promise.resolve(null)
+        : loadLinearCompanion('woven-cloth-detail-normal', activeQuality, microAniso, THREE.RepeatWrapping),
+      loadTerrainErosion(stage1Quality, maskAniso),
     ]);
     return { stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion };
   };
@@ -1095,13 +1393,13 @@ export async function loadPhotorealisticTextures(
     mapPool(bootBakedNames, bootConcurrency, (n) => loadBakedPair(n, stage1Quality, stage1ColorAniso, stage1OrmAniso)),
     deferCharacters
       ? Promise.resolve(null)
-      : loadLinearCompanion('human-face-anatomical-normal', activeQuality, anisotropyFor(activeQuality, maxAnisotropy).color, THREE.ClampToEdgeWrapping),
+      : loadLinearCompanion('human-face-anatomical-normal', activeQuality, roleAnisotropy('character', activeQuality, maxAnisotropy), THREE.ClampToEdgeWrapping),
   ]);
   const fallbackKeys: (keyof typeof DETAIL_FILES)[] = [];
   if (!bakedNormals.stoneMicro) fallbackKeys.push('stoneMicro');
-  if (!bakedNormals.beatenGold) fallbackKeys.push('beatenGold');
-  if (!bakedNormals.skinMicro) fallbackKeys.push('skinMicro');
-  if (!bakedNormals.clothMicro) fallbackKeys.push('clothMicro');
+  if (!deferInterior && !bakedNormals.beatenGold) fallbackKeys.push('beatenGold');
+  if (!deferCharacters && !bakedNormals.skinMicro) fallbackKeys.push('skinMicro');
+  if (!deferCharacters && !bakedNormals.clothMicro) fallbackKeys.push('clothMicro');
   const fallbackDetailList = fallbackKeys.length ? await Promise.all(fallbackKeys.map(loadDetail)) : [];
   const photos = Object.fromEntries(photosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
   const details = Object.fromEntries([...colorDetailList, ...fallbackDetailList]) as Partial<Record<keyof typeof DETAIL_FILES, THREE.Texture | null>>;
@@ -1114,14 +1412,14 @@ export async function loadPhotorealisticTextures(
     loadedPhotoSignature = photoSignatureFor(progressive ? stage1Quality : activeQuality);
     interiorPhotosLoaded = !deferInterior;
   } else {
-    for (const tex of Object.values(photos)) tex?.dispose();
-    for (const tex of Object.values(details)) tex?.dispose();
+    for (const tex of Object.values(photos)) disposeTextureAndBitmap(tex);
+    for (const tex of Object.values(details)) disposeTextureAndBitmap(tex);
     for (const pair of Object.values(bakedPairs)) {
-      pair?.normal.dispose();
-      pair?.ormh.dispose();
+      disposeTextureAndBitmap(pair?.normal);
+      disposeTextureAndBitmap(pair?.ormh);
     }
-    for (const tex of Object.values(bakedNormals)) tex?.dispose();
-    initFaceAnatNormal?.dispose();
+    for (const tex of Object.values(bakedNormals)) disposeTextureAndBitmap(tex);
+    disposeTextureAndBitmap(initFaceAnatNormal);
   }
   releaseScratchCanvas();
 
@@ -1163,32 +1461,70 @@ export async function loadPhotorealisticTextures(
   const tashbetzLinen = photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6');
   lastTashbetzRef = tashbetzLinen;
 
+  let deferredCharMicroTask: Promise<void> | null = null;
+  const ensureCharacterMicroNormals = (): Promise<void> => {
+    if (!deferCharacters) return Promise.resolve();
+    if (deferredCharMicroTask) return deferredCharMicroTask;
+    const myToken = token;
+    deferredCharMicroTask = (async () => {
+      const q = textureQuality();
+      const [skinMicro, clothMicro] = await Promise.all([
+        loadLinearCompanion('skin-micro-detail-normal', q, 1, THREE.RepeatWrapping),
+        loadLinearCompanion('woven-cloth-detail-normal', q, 1, THREE.RepeatWrapping),
+      ]);
+      if (myToken !== activePhotoToken) {
+        disposeTextureAndBitmap(skinMicro);
+        disposeTextureAndBitmap(clothMicro);
+        return;
+      }
+      const fbList: [keyof typeof DETAIL_FILES, THREE.Texture | null][] = [];
+      if (!skinMicro) fbList.push(await loadDetail('skinMicro'));
+      if (!clothMicro) fbList.push(await loadDetail('clothMicro'));
+      const prevSkin = SHARED_DETAIL_MAPS.skinMicroNormal.value;
+      const prevCloth = SHARED_DETAIL_MAPS.clothMicroNormal.value;
+      applyDetailMaps(Object.fromEntries(fbList), q === 'low' ? 256 : 512, { skinMicro, clothMicro });
+      if (ownedDetailTextures.has(prevSkin) && prevSkin !== SHARED_DETAIL_MAPS.skinMicroNormal.value) {
+        ownedDetailTextures.delete(prevSkin);
+        disposeTextureAndBitmap(prevSkin);
+      }
+      if (ownedDetailTextures.has(prevCloth) && prevCloth !== SHARED_DETAIL_MAPS.clothMicroNormal.value) {
+        ownedDetailTextures.delete(prevCloth);
+        disposeTextureAndBitmap(prevCloth);
+      }
+    })();
+    return deferredCharMicroTask;
+  };
+
   let characterTask: Promise<void> | null = null;
   const loadCharacterPhotos = (): Promise<void> => {
     if (!deferCharacters) return Promise.resolve();
     if (characterTask) return characterTask;
     const charConcurrency = textureQuality() === 'low' ? 3 : 12;
     characterTask = (async () => {
-      await mapPool(characterTargets, charConcurrency, async ({ name, texture: placeholder }) => {
-        const q = textureQuality();
-        const [, loaded] = await load(name, q);
-        if (loaded) upgradeTextureInPlace(placeholder, loaded, derivedSizeFor(q));
-      });
+      await Promise.all([
+        ensureCharacterMicroNormals(),
+        mapPool(characterTargets, charConcurrency, async ({ name, texture: placeholder }) => {
+          const q = textureQuality();
+          const [, loaded] = await load(name, q);
+          if (loaded) upgradeTextureInPlace(placeholder, loaded, derivedSizeFor(q));
+        }),
+      ]);
       const q = textureQuality();
-      const { color, orm } = anisotropyFor(q, maxAnisotropy);
-      const [, pair] = await loadBakedPair('choshen', q, color, orm);
+      const charAniso = roleAnisotropy('character', q, maxAnisotropy);
+      const orm = roleAnisotropy('orm', q, maxAnisotropy);
+      const [, pair] = await loadBakedPair('choshen', q, charAniso, orm);
       if (pair && choshenNormal && choshenOrmh) {
         upgradeTextureInPlace(choshenNormal, pair.normal);
         upgradeTextureInPlace(choshenOrmh, pair.ormh);
       } else {
-        pair?.normal.dispose();
-        pair?.ormh.dispose();
+        disposeTextureAndBitmap(pair?.normal);
+        disposeTextureAndBitmap(pair?.ormh);
       }
-      const loaded = await loadLinearCompanion('human-face-anatomical-normal', q, color, THREE.ClampToEdgeWrapping);
+      const loaded = await loadLinearCompanion('human-face-anatomical-normal', q, charAniso, THREE.ClampToEdgeWrapping);
       if (loaded && faceAnatomicalNormal) {
         upgradeTextureInPlace(faceAnatomicalNormal, loaded);
       } else {
-        loaded?.dispose();
+        disposeTextureAndBitmap(loaded);
       }
       characterPhotosLoaded = true;
       releaseScratchCanvas();
@@ -1208,29 +1544,40 @@ export async function loadPhotorealisticTextures(
         exteriorUpgraded = true;
         return;
       }
-      const { color, orm } = anisotropyFor(q, maxAnisotropy);
-      const [fullPhotosList, fullBakedList] = await Promise.all([
+      const color = roleAnisotropy('surface', q, maxAnisotropy);
+      const orm = roleAnisotropy('orm', q, maxAnisotropy);
+      const [fullPhotosList, fullBakedList, fullErosion] = await Promise.all([
         mapPool(bootNames, 4, (n) => load(n, q)),
         mapPool(bootBakedNames, 4, (n) => loadBakedPair(n, q, color, orm)),
+        loadTerrainErosion(q, roleAnisotropy('mask', q, maxAnisotropy)),
+        ensureCharacterMicroNormals(),
       ]);
       const fullPhotos = Object.fromEntries(fullPhotosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
       const fullBaked = Object.fromEntries(fullBakedList) as Partial<Record<PhotoName, BakedPair | null>>;
       if (myToken !== activePhotoToken) {
-        for (const tex of Object.values(fullPhotos)) tex?.dispose();
+        for (const tex of Object.values(fullPhotos)) disposeTextureAndBitmap(tex);
         for (const pair of Object.values(fullBaked)) {
-          pair?.normal.dispose();
-          pair?.ormh.dispose();
+          disposeTextureAndBitmap(pair?.normal);
+          disposeTextureAndBitmap(pair?.ormh);
         }
+        disposeTextureAndBitmap(fullErosion);
         return;
       }
       const oldTextures = collectBaseTextures(materials);
+      if (fullErosion) {
+        const prevErosion = SHARED_DETAIL_MAPS.terrainErosion.value;
+        if (ownedDetailTextures.has(prevErosion)) oldTextures.add(prevErosion);
+        applyDetailMaps({}, 512, { terrainErosion: fullErosion });
+      }
       applyBaseUpgrades(materials, fullPhotos, derivedSizeFor(q), orm, true, fullBaked);
       if (fullPhotos.tashbetz && lastTashbetzRef) {
         upgradeTextureInPlace(lastTashbetzRef, fullPhotos.tashbetz, derivedSizeFor(q));
       }
       materials.syncLinked();
       const keepTextures = collectBaseTextures(materials);
+      for (const t of collectActiveDetailTextures()) keepTextures.add(t);
       if (lastTashbetzRef) keepTextures.add(lastTashbetzRef);
+      const keepImages = new Set<unknown>(Array.from(keepTextures, (t) => t.image));
       for (const oldTex of oldTextures) {
         if (keepTextures.has(oldTex)) continue;
         const entry = derived.get(oldTex);
@@ -1241,7 +1588,8 @@ export async function loadPhotorealisticTextures(
           }
           derived.delete(oldTex);
         }
-        oldTex.dispose();
+        ownedDetailTextures.delete(oldTex);
+        disposeTextureAndBitmap(oldTex, keepImages);
       }
       loadedPhotoSignature = photoSignatureFor(q);
       exteriorUpgraded = true;
@@ -1257,21 +1605,36 @@ export async function loadPhotorealisticTextures(
     const myToken = token;
     interiorTask = (async () => {
       const q = textureQuality();
-      const { color, orm } = anisotropyFor(q, maxAnisotropy);
+      const color = roleAnisotropy('surface', q, maxAnisotropy);
+      const orm = roleAnisotropy('orm', q, maxAnisotropy);
       const interiorNames = Array.from(INTERIOR_PHOTOS);
       const interiorBakedNames = interiorNames.filter((n) => Boolean(BAKED_PBR_MAPS[n]));
       const concurrency = q === 'low' ? 3 : 12;
-      const intPhotosList = await mapPool(interiorNames, concurrency, (n) => load(n, q));
-      const intBakedList = await mapPool(interiorBakedNames, concurrency, (n) => loadBakedPair(n, q, color, orm));
+      const [intPhotosList, intBakedList, beatenGold] = await Promise.all([
+        mapPool(interiorNames, concurrency, (n) => load(n, q)),
+        mapPool(interiorBakedNames, concurrency, (n) => loadBakedPair(n, q, color, orm)),
+        loadLinearCompanion('beaten-gold-detail-normal', q, 1, THREE.RepeatWrapping),
+      ]);
       const intPhotos = Object.fromEntries(intPhotosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
       const intBaked = Object.fromEntries(intBakedList) as Partial<Record<PhotoName, BakedPair | null>>;
+      const beatenGoldFallback = beatenGold ? null : (await loadDetail('beatenGold'))[1];
       if (myToken !== activePhotoToken) {
-        for (const tex of Object.values(intPhotos)) tex?.dispose();
+        for (const tex of Object.values(intPhotos)) disposeTextureAndBitmap(tex);
         for (const pair of Object.values(intBaked)) {
-          pair?.normal.dispose();
-          pair?.ormh.dispose();
+          disposeTextureAndBitmap(pair?.normal);
+          disposeTextureAndBitmap(pair?.ormh);
         }
+        disposeTextureAndBitmap(beatenGold);
+        disposeTextureAndBitmap(beatenGoldFallback);
         return;
+      }
+      if (beatenGold || beatenGoldFallback) {
+        const prevGold = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
+        applyDetailMaps(beatenGoldFallback ? { beatenGold: beatenGoldFallback } : {}, q === 'low' ? 256 : 512, { beatenGold });
+        if (ownedDetailTextures.has(prevGold) && prevGold !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) {
+          ownedDetailTextures.delete(prevGold);
+          disposeTextureAndBitmap(prevGold);
+        }
       }
       applyBaseUpgrades(materials, intPhotos, derivedSizeFor(q), orm, false, intBaked);
       materials.syncLinked();
@@ -1320,17 +1683,23 @@ export async function reloadPhotorealisticTextures(
   const sig = photoSignatureFor(quality);
   if (loadedPhotoSignature === sig) return false;
   preferRgbaLinear = isWebGpuRenderer(renderer);
+  lastKnownRenderer = renderer;
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
-  const { color, orm: ormAnisotropy } = anisotropyFor(quality, maxAnisotropy);
+  const color = roleAnisotropy('surface', quality, maxAnisotropy);
+  const ormAnisotropy = roleAnisotropy('orm', quality, maxAnisotropy);
+  const microAniso = roleAnisotropy('micro', quality, maxAnisotropy);
+  const maskAniso = roleAnisotropy('mask', quality, maxAnisotropy);
   const derivedSize = derivedSizeFor(quality);
   const detailSize = quality === 'low' ? 256 : 512;
+  const includeInterior = interiorPhotosLoaded;
   const token = ++activePhotoToken;
 
   const loadPhoto = async (name: PhotoName): Promise<[PhotoName, THREE.Texture | null]> => {
     const url = `./textures/${FILES[name]}.webp`;
     try {
       const wrap = PICTURE_PHOTOS.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-      const tex = prepare(await loadCappedPhoto(url, quality), FILES[name], color, wrap);
+      const role: TextureAnisotropyRole = CHARACTER_PHOTOS.has(name) ? 'character' : 'surface';
+      const tex = prepare(await loadCappedPhoto(url, quality), FILES[name], roleAnisotropy(role, quality, maxAnisotropy), wrap);
       return [name, tex];
     } catch {
       return [name, null];
@@ -1339,29 +1708,38 @@ export async function reloadPhotorealisticTextures(
   const loadDetail = async (key: keyof typeof DETAIL_FILES): Promise<[keyof typeof DETAIL_FILES, THREE.Texture | null]> => {
     const url = `./textures/${DETAIL_FILES[key]}.webp`;
     try {
-      const tex = prepare(await loadCappedPhoto(url, quality), DETAIL_FILES[key], color, THREE.RepeatWrapping);
+      const role: TextureAnisotropyRole = key === 'fireTurbulence' ? 'mask' : 'micro';
+      const tex = prepare(await loadCappedPhoto(url, quality), DETAIL_FILES[key], roleAnisotropy(role, quality, maxAnisotropy), THREE.RepeatWrapping);
       return [key, tex];
     } catch {
       return [key, null];
     }
   };
 
-  const bootNames = (Object.keys(FILES) as PhotoName[]).filter((n) => !CHARACTER_PHOTOS.has(n));
+  const bootNames = (Object.keys(FILES) as PhotoName[]).filter(
+    (n) => !CHARACTER_PHOTOS.has(n) && (includeInterior || !INTERIOR_PHOTOS.has(n)),
+  );
+  const bakedNames = (Object.keys(BAKED_PBR_MAPS) as PhotoName[]).filter(
+    (n) => !CHARACTER_PHOTOS.has(n) && (includeInterior || !INTERIOR_PHOTOS.has(n)),
+  );
+  const reloadConcurrency = quality === 'low' ? 4 : 12;
   const [photosList, colorDetailList, bakedNormals, bakedList] = await Promise.all([
-    Promise.all(bootNames.map(loadPhoto)),
+    mapPool(bootNames, reloadConcurrency, loadPhoto),
     Promise.all((['judeanRock', 'fireTurbulence'] as const).map(loadDetail)),
     Promise.all([
-      loadLinearCompanion('stone-micro-detail-normal', quality, color, THREE.RepeatWrapping),
-      loadLinearCompanion('beaten-gold-detail-normal', quality, color, THREE.RepeatWrapping),
-      loadLinearCompanion('skin-micro-detail-normal', quality, color, THREE.RepeatWrapping),
-      loadLinearCompanion('woven-cloth-detail-normal', quality, color, THREE.RepeatWrapping),
-      loadTerrainErosion(quality, color),
+      loadLinearCompanion('stone-micro-detail-normal', quality, microAniso, THREE.RepeatWrapping),
+      includeInterior
+        ? loadLinearCompanion('beaten-gold-detail-normal', quality, microAniso, THREE.RepeatWrapping)
+        : Promise.resolve(null),
+      loadLinearCompanion('skin-micro-detail-normal', quality, microAniso, THREE.RepeatWrapping),
+      loadLinearCompanion('woven-cloth-detail-normal', quality, microAniso, THREE.RepeatWrapping),
+      loadTerrainErosion(quality, maskAniso),
     ]).then(([stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion]) => ({ stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion })),
-    Promise.all((Object.keys(BAKED_PBR_MAPS) as PhotoName[]).filter((n) => !CHARACTER_PHOTOS.has(n)).map((n) => loadBakedPair(n, quality, color, ormAnisotropy))),
+    mapPool(bakedNames, reloadConcurrency, (n) => loadBakedPair(n, quality, color, ormAnisotropy)),
   ]);
   const fallbackKeys: (keyof typeof DETAIL_FILES)[] = [];
   if (!bakedNormals.stoneMicro) fallbackKeys.push('stoneMicro');
-  if (!bakedNormals.beatenGold) fallbackKeys.push('beatenGold');
+  if (includeInterior && !bakedNormals.beatenGold) fallbackKeys.push('beatenGold');
   if (!bakedNormals.skinMicro) fallbackKeys.push('skinMicro');
   if (!bakedNormals.clothMicro) fallbackKeys.push('clothMicro');
   const fallbackDetailList = fallbackKeys.length ? await Promise.all(fallbackKeys.map(loadDetail)) : [];
@@ -1370,13 +1748,13 @@ export async function reloadPhotorealisticTextures(
   const bakedPairs = Object.fromEntries(bakedList) as Partial<Record<PhotoName, BakedPair | null>>;
 
   if (token !== activePhotoToken) {
-    for (const tex of Object.values(photos)) tex?.dispose();
-    for (const tex of Object.values(details)) tex?.dispose();
+    for (const tex of Object.values(photos)) disposeTextureAndBitmap(tex);
+    for (const tex of Object.values(details)) disposeTextureAndBitmap(tex);
     for (const pair of Object.values(bakedPairs)) {
-      pair?.normal.dispose();
-      pair?.ormh.dispose();
+      disposeTextureAndBitmap(pair?.normal);
+      disposeTextureAndBitmap(pair?.ormh);
     }
-    for (const tex of Object.values(bakedNormals)) tex?.dispose();
+    for (const tex of Object.values(bakedNormals)) disposeTextureAndBitmap(tex);
     return false;
   }
 
@@ -1388,7 +1766,7 @@ export async function reloadPhotorealisticTextures(
   // 2. Bind new detail & base textures (using shared=true so old textures stay alive until linked clones rebind).
   applyDetailMaps(details, detailSize, bakedNormals);
   applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, true, bakedPairs);
-  interiorPhotosLoaded = true;
+  interiorPhotosLoaded = includeInterior;
 
   // 3. Upgrade tashbetz & already-loaded character photos in-place (keeps existing mesh references valid).
   if (existingSkinMaps && photos.tashbetz && lastTashbetzRef) {
@@ -1409,6 +1787,7 @@ export async function reloadPhotorealisticTextures(
   const keepTextures = collectBaseTextures(materials);
   for (const t of collectActiveDetailTextures()) keepTextures.add(t);
   if (lastTashbetzRef) keepTextures.add(lastTashbetzRef);
+  const keepImages = new Set<unknown>(Array.from(keepTextures, (t) => t.image));
   for (const oldTex of oldTextures) {
     if (keepTextures.has(oldTex)) continue;
     const entry = derived.get(oldTex);
@@ -1420,7 +1799,7 @@ export async function reloadPhotorealisticTextures(
       derived.delete(oldTex);
     }
     ownedDetailTextures.delete(oldTex);
-    oldTex.dispose();
+    disposeTextureAndBitmap(oldTex, keepImages);
   }
 
   loadedPhotoSignature = sig;
@@ -1434,6 +1813,15 @@ export async function reloadPhotorealisticTextures(
  * without mipmapping into flat dusty mauve at mid-distance.
  */
 function createStripedAvnetTexture(anisotropy: number): THREE.CanvasTexture {
+  if (typeof document === 'undefined') {
+    const fallback = new THREE.DataTexture(new Uint8Array([155, 33, 41, 255]), 1, 1, THREE.RGBAFormat);
+    fallback.name = 'avnet-striped-wool-linen';
+    fallback.colorSpace = THREE.SRGBColorSpace;
+    fallback.wrapS = THREE.RepeatWrapping;
+    fallback.wrapT = THREE.RepeatWrapping;
+    fallback.needsUpdate = true;
+    return fallback as unknown as THREE.CanvasTexture;
+  }
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;

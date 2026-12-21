@@ -586,6 +586,14 @@ export class TempleMinimap {
   private lastDrawnX = NaN
   private lastDrawnZ = NaN
   private lastDrawnYaw = NaN
+  private lastDrawnEra: TempleEraId | null = null
+  private lastZoneX = NaN
+  private lastZoneY = NaN
+  private lastZoneZ = NaN
+  private lastZoneEra: TempleEraId | null = null
+  private lastZonePresentOnly = false
+  private lastZoneStoryHidden = false
+  private lastZoneStorySceneId: string | null = null
   private paintDirty = true
 
   constructor(private readonly onTeleport: (xAmos: number, zAmos: number) => void) {
@@ -852,30 +860,62 @@ export class TempleMinimap {
 
   private paint() {
     if (this.element.hidden) return
-    const zone = this.storyHidden
-      ? (this.storySceneId?.startsWith('aravnah_') ? preTempleFloor : templeRuins)
-      : this.presentOnly
-        ? (pointInPolygon(this.x, this.z, HERODIAN_AMOS.perimeter) ? presentInside : presentOutside)
-        : getKedushahZone(this.x, this.z, this.era, this.y)
-    // The dot of the badge follows the viewer even while the map is folded.
-    if (zone !== this.current) {
-      this.current = zone
-      this.paintDirty = true
-      const display = zone[baseLang(this.lang)]
-      const yiZone = getLocaleContent(this.lang)?.minimapZones[zone.id]
-      const yiEntry = getLocaleContent(this.lang)?.minimapUi.entryPrefix
-      this.pill.dataset.zone = zone.id
-      this.pill.dataset.level = String(zone.level)
-      this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
-      this.name.textContent = yiZone?.name ?? display.name
-      const ruleText = yiZone?.entryRule ?? display.entryRule
-      this.rule.textContent = this.presentOnly
-        ? ruleText
-        : (yiEntry ?? (baseLang(this.lang) === 'he' ? 'כניסה · ' : 'Entry · ')) + ruleText
-      this.source.textContent = display.source
-      this.caption()
+    const frame = frameOf(this.era, this.close, this.presentOnly)
+    const [x, z] = [this.x - frame.x, this.z - frame.z]
+    const fit = Math.min(frame.scale, (center - 19) / Math.max(Math.abs(x), Math.abs(z), 1))
+    const eraChanged = this.era !== this.lastDrawnEra
+    const posYawDirty = eraChanged
+      || !Number.isFinite(this.lastDrawnX)
+      || Math.hypot(x - this.lastDrawnX, z - this.lastDrawnZ) * fit >= 0.35
+      || Math.abs(Math.atan2(Math.sin(this.yaw - this.lastDrawnYaw), Math.cos(this.yaw - this.lastDrawnYaw))) >= 0.025
+    const namedExpired = Boolean(!this.presentOnly && this.named && performance.now() > this.named.until)
+    const zoneMoved = this.paintDirty
+      || this.era !== this.lastZoneEra
+      || this.presentOnly !== this.lastZonePresentOnly
+      || this.storyHidden !== this.lastZoneStoryHidden
+      || this.storySceneId !== this.lastZoneStorySceneId
+      || !Number.isFinite(this.lastZoneX)
+      || Math.hypot(this.x - this.lastZoneX, this.z - this.lastZoneZ) >= 0.1
+      || Math.abs(this.y - this.lastZoneY) >= 0.1
+    if (!this.paintDirty && !zoneMoved && !posYawDirty && !namedExpired) return
+    if (zoneMoved) {
+      this.lastZoneX = this.x
+      this.lastZoneY = this.y
+      this.lastZoneZ = this.z
+      this.lastZoneEra = this.era
+      this.lastZonePresentOnly = this.presentOnly
+      this.lastZoneStoryHidden = this.storyHidden
+      this.lastZoneStorySceneId = this.storySceneId
+      const zone = this.storyHidden
+        ? (this.storySceneId?.startsWith('aravnah_') ? preTempleFloor : templeRuins)
+        : this.presentOnly
+          ? (pointInPolygon(this.x, this.z, HERODIAN_AMOS.perimeter) ? presentInside : presentOutside)
+          : getKedushahZone(this.x, this.z, this.era, this.y)
+      // The dot of the badge follows the viewer even while the map is folded.
+      if (zone !== this.current) {
+        this.current = zone
+        this.paintDirty = true
+        const display = zone[baseLang(this.lang)]
+        const yiZone = getLocaleContent(this.lang)?.minimapZones[zone.id]
+        const yiEntry = getLocaleContent(this.lang)?.minimapUi.entryPrefix
+        this.pill.dataset.zone = zone.id
+        this.pill.dataset.level = String(zone.level)
+        this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
+        this.name.textContent = yiZone?.name ?? display.name
+        const ruleText = yiZone?.entryRule ?? display.entryRule
+        this.rule.textContent = this.presentOnly
+          ? ruleText
+          : (yiEntry ?? (baseLang(this.lang) === 'he' ? 'כניסה · ' : 'Entry · ')) + ruleText
+        this.source.textContent = display.source
+        this.caption()
+      }
     }
     if (this.collapsed) return
+    if (namedExpired) {
+      this.named = undefined
+      this.paintDirty = true
+    }
+    if (!this.paintDirty && !posYawDirty) return
     if (!this.presentOnly && this.era === 'bayis_sheni') {
       // The HUD replaces its choice buttons when the language changes.
       if (!this.rambamChoice?.isConnected) {
@@ -901,21 +941,10 @@ export class TempleMinimap {
       ctx.scale(pixels / size, pixels / size)
       this.paintDirty = true
     }
-    if (!this.presentOnly && this.named && performance.now() > this.named.until) {
-      this.named = undefined
-      this.paintDirty = true
-    }
-    const frame = frameOf(this.era, this.close, this.presentOnly)
-    const [x, z] = [this.x - frame.x, this.z - frame.z]
-    const fit = Math.min(frame.scale, (center - 19) / Math.max(Math.abs(x), Math.abs(z), 1))
-    if (!this.paintDirty && Number.isFinite(this.lastDrawnX)) {
-      const movePx = Math.hypot(x - this.lastDrawnX, z - this.lastDrawnZ) * fit
-      const dYaw = Math.abs(Math.atan2(Math.sin(this.yaw - this.lastDrawnYaw), Math.cos(this.yaw - this.lastDrawnYaw)))
-      if (movePx < 0.35 && dYaw < 0.025) return
-    }
     this.lastDrawnX = x
     this.lastDrawnZ = z
     this.lastDrawnYaw = this.yaw
+    this.lastDrawnEra = this.era
     this.paintDirty = false
     ctx.clearRect(0, 0, size, size)
     ctx.drawImage(this.plan, 0, 0, size, size)

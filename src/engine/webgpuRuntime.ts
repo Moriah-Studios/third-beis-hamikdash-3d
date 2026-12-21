@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CubeCamera, CubeRenderTarget, type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, smoothstep, texture,
+  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, smoothstep, texture,
   textureSize, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -67,6 +67,14 @@ export type WebGpuInitResult =
   | { ok: false; reason: string };
 
 type PipelineMode = 'none' | 'bloom' | 'bloom+ao' | 'bloom+ao+ssr';
+/**
+ * Pipelines kept per mode: the one in use and the one before it. A switch back (a preset changed and changed back)
+ * then compiles nothing. The idle one gives back its targets (see `park`), so it holds shaders, not memory.
+ */
+const MAX_CACHED_PIPELINES = 2;
+/** Size the idle pipeline's targets shrink to. Each node sizes them again from the drawing buffer on its next frame. */
+const PARKED_SIZE = 16;
+type Resizable = { setSize(width: number, height: number): void };
 
 /** Reach of the contact shade in metres, as in the WebGL2 ContactShadePass. */
 const CONTACT_RADIUS = 1.3;
@@ -77,6 +85,10 @@ const BLUR_STEPS = [-2.25, -0.75, 0.75, 2.25] as const;
  * WebGPU port of ContactShadePass in scene.ts. The normals are rebuilt from depth, so no second colour target is
  * needed: flames, smoke, glass and the sky write no depth and cast no shade, and the scene materials compile to the
  * same shaders with and without contact shade.
+ *
+ * As on WebGL2, the costly part runs at the size of the AO (`resolutionScale`, half or three quarters): the
+ * edge-aware blur of the GTAO and the raymarch of the contact shadow write `(shade, contactHit)` into a small target.
+ * The full-size composite reads it back with four filtered taps, and keeps the fade by light and by the bounds.
  */
 function createContactShade(
   scenePass: ReturnType<typeof pass>, color: Node<'vec4'>, camera: THREE.PerspectiveCamera, bounds: THREE.Box3,
@@ -106,16 +118,18 @@ function createContactShade(
   };
   updateSun(sunDirectionWorld, 0);
 
-  const shaded = Fn(() => {
-    const at = uv();
-    const light = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
-    // Retain sunlit limestone crevice grounding while keeping bright flames un-darkened.
-    const amount = mix(float(0.30), float(1.0), float(1.0).sub(smoothstep(0.45, 2.2, light)))
-      .mul(float(1.0).sub(smoothstep(2.0, 5.0, light))).toVar();
-    const here = getViewPosition(at, depth.sample(at).r, toView).toVar();
+  /** How far a point lies outside of the bounds, in metres. Zero inside. */
+  const outsideBounds = (here: Node<'vec3'>) => {
     const world = toWorld.mul(vec4(here, 1)).xyz;
-    const outside = length(max(vec3(0), max(low.sub(world), world.sub(high))));
-    amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outside)));
+    return length(max(vec3(0), max(low.sub(world), world.sub(high))));
+  };
+
+  // Small target: (shade, contactHit) at the size of the AO. Only the bounds gate it; the full-size composite fades
+  // by light, so a texel next to a bright one still has its value for the filtered reads.
+  const contactTerms = Fn(() => {
+    const at = uv();
+    const here = getViewPosition(at, depth.sample(at).r, toView).toVar();
+    const outside = outsideBounds(here);
 
     // Compute screen-space normal unconditionally before branching (WGSL uniform control flow safety).
     const normal = (mrtNormal ?? getNormalFromDepth(at, depth.value as unknown as Node, toView)).toVar();
@@ -123,7 +137,7 @@ function createContactShade(
     const texel = vec2(1).div(texelSize).toVar();
     const shade = float(1).toVar();
     const contactHit = float(0).toVar();
-    If(amount.greaterThan(0.004), () => {
+    If(outside.lessThan(CONTACT_RADIUS), () => {
       // GTAONode leaves grain. Sixteen filtered reads, 1.5 texels apart, average a square of 6 × 6 texels of it.
       const reach = length(here).mul(0.002).add(0.1).toVar();
       const total = shadeMap.level(float(0)).r.mul(0.5).toVar();
@@ -167,13 +181,46 @@ function createContactShade(
         }
       });
     });
+    return vec4(shade, contactHit, 0, 1);
+  })();
+  // Sized from the drawing buffer each frame, like the GTAO. Half float keeps the shade and the hit smooth.
+  const terms = rtt(contactTerms, null, null, { type: THREE.HalfFloatType, depthBuffer: false, resolutionScale: 0.5 });
+  terms.name = 'contact-shade-terms';
+
+  const shaded = Fn(() => {
+    const at = uv();
+    const light = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+    // Retain sunlit limestone crevice grounding while keeping bright flames un-darkened.
+    const amount = mix(float(0.30), float(1.0), float(1.0).sub(smoothstep(0.45, 2.2, light)))
+      .mul(float(1.0).sub(smoothstep(2.0, 5.0, light))).toVar();
+    const here = getViewPosition(at, depth.sample(at).r, toView);
+    amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outsideBounds(here))));
+    // Four filtered reads 0.75 texel off the pixel, as the WebGL2 composite reads its half-size AO. Read before any
+    // branch: implicit-LOD samples need uniform control flow in WGSL.
+    const termsTexel = vec2(1).div(convert(textureSize(texture(terms.value), int(0)), 'vec2') as Node<'vec2'>);
+    const off = termsTexel.mul(0.75).toVar();
+    const sum = terms.sample(at.add(vec2(off.x.negate(), off.y.negate()))).rg
+      .add(terms.sample(at.add(vec2(off.x, off.y.negate()))).rg)
+      .add(terms.sample(at.add(vec2(off.x.negate(), off.y))).rg)
+      .add(terms.sample(at.add(off)).rg).mul(0.25).toVar();
+    const shade = float(1).toVar();
+    const contactHit = float(0).toVar();
+    If(amount.greaterThan(0.004), () => {
+      shade.assign(sum.x);
+      contactHit.assign(sum.y);
+    });
     // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
     const aoCol = mix(vec3(1), pow(vec3(shade), vec3(0.90, 1.0, 1.08)), amount);
     const sunFade = float(1.0).sub(smoothstep(2.0, 4.2, light));
     const csMul = mix(float(1.0), float(0.44), contactHit.mul(contactStrength).mul(daylight).mul(sunFade));
     return color.rgb.mul(aoCol).mul(csMul);
   })();
-  return { occlusion, shaded, updateSun };
+  const setResolutionScale = (scale: number) => {
+    // Both targets take the new size on their next frame.
+    occlusion.resolutionScale = scale;
+    terms.setResolutionScale(scale);
+  };
+  return { occlusion, terms, shaded, updateSun, setResolutionScale };
 }
 
 function createPostProcessing(
@@ -241,6 +288,10 @@ function createPostProcessing(
       godraysNode.raymarchSteps.value = 32;
       godraysNode.density.value = 0.35;
       godraysNode.maxDensity.value = 0.28;
+      // With no gain the shafts add nothing, so the node does not draw them. Three reads `updateBeforeType` when it
+      // builds the pipeline, so that stays 'frame' and the node stays registered; each frame asks the method, which
+      // says 'none' while the gain is zero. The composite then reads the last texture, times zero.
+      godraysNode.getUpdateBeforeType = () => (godraysGain.value > 0 ? 'frame' : 'none');
       const gr = (convert(godraysNode.getTextureNode(), 'vec4') as Node<'vec4'>);
       litRgb = litRgb.add(clamp(gr.rgb, vec3(0.0), vec3(0.28)).mul(godraysGain));
     }
@@ -267,11 +318,26 @@ function createPostProcessing(
       glow,
       occlusion: contact?.occlusion ?? null,
       updateSun: contact?.updateSun ?? null,
+      setContactScale: contact?.setResolutionScale ?? null,
       ssrNode,
       ssgiNode,
       godraysNode,
       godraysGain,
       pipeline,
+      /**
+       * Shrink every target of this pipeline while another one is in use. The compiled shaders stay. Each node
+       * sizes its targets from the drawing buffer again in the first frame that it runs.
+       */
+      park() {
+        const sized: (Resizable | null | undefined)[] = [
+          scenePass, contact?.occlusion, contact?.terms, glow, ssgiNode as unknown as Resizable | null, ssrNode, godraysNode,
+          aa as unknown as Resizable,
+          'textureNode' in aa ? aa.textureNode as unknown as Resizable : null,
+        ];
+        for (const item of sized) {
+          if (item && typeof item.setSize === 'function') item.setSize(PARKED_SIZE, PARKED_SIZE);
+        }
+      },
       dispose() {
         pipeline.dispose();
         if ('textureNode' in aa && aa.textureNode) (aa.textureNode as { dispose(): void }).dispose();
@@ -279,6 +345,7 @@ function createPostProcessing(
         godraysNode?.dispose();
         ssrNode?.dispose();
         ssgiNode?.dispose();
+        contact?.terms.dispose();
         contact?.occlusion.dispose();
         glow.dispose();
         scenePass.dispose();
@@ -286,16 +353,42 @@ function createPostProcessing(
     };
   }
 
+  type Pipeline = ReturnType<typeof createPipeline>;
   // The low preset switches both effects off, and then no offscreen target exists at all.
   let mode: PipelineMode = 'none';
-  let effects: ReturnType<typeof createPipeline> | undefined;
+  let effects: Pipeline | undefined;
+  /** Least recently used first. */
+  const cache = new Map<PipelineMode, Pipeline>();
   const release = () => {
-    effects?.dispose();
+    for (const cached of cache.values()) cached.dispose();
+    cache.clear();
     effects = undefined;
     mode = 'none';
   };
+  const select = (next: PipelineMode) => {
+    if (next === 'none') {
+      // 'low', 'ultra_low' and the headset: give back every offscreen target and shader.
+      release();
+      return;
+    }
+    let pipeline = cache.get(next);
+    if (pipeline) cache.delete(next);
+    else pipeline = createPipeline(next !== 'bloom', next === 'bloom+ao+ssr');
+    cache.set(next, pipeline);
+    effects?.park();
+    for (const [cachedMode, cached] of cache) {
+      if (cache.size <= MAX_CACHED_PIPELINES) break;
+      cached.dispose();
+      cache.delete(cachedMode);
+    }
+    effects = pipeline;
+    mode = next;
+  };
   return {
-    /** Cheap enough for every frame. The targets are only rebuilt when an effect is switched on or off. */
+    /**
+     * Cheap enough for every frame. A pipeline is built only for a mode that has none yet; a switch back to the
+     * mode before reuses its pipeline.
+     */
     setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: useSsr }: PostEffects) {
       const next: PipelineMode = contactShade.enabled && useSsr
         ? 'bloom+ao+ssr'
@@ -304,11 +397,7 @@ function createPostProcessing(
           : light.enabled
             ? 'bloom'
             : 'none';
-      if (next !== mode) {
-        release();
-        if (next !== 'none') effects = createPipeline(next !== 'bloom', next === 'bloom+ao+ssr');
-        mode = next;
-      }
+      if (next !== mode) select(next);
       if (!effects) return;
       if (sunDirection) effects.updateSun?.(sunDirection, moon ?? 0);
       if (effects.ssgiNode) {
@@ -324,7 +413,7 @@ function createPostProcessing(
       if (occlusion) {
         // GTAONode bakes the sample count into its shader and compiles again by itself when the count changes.
         occlusion.samples.value = contactShade.samples;
-        occlusion.resolutionScale = contactShade.resolutionScale;
+        effects.setContactScale?.(contactShade.resolutionScale);
       }
     },
     render() {

@@ -3575,7 +3575,8 @@ async function checkSafariMemoryFixes() {
     && mainSrc.includes('window.cancelAnimationFrame(resizeRaf);')
     && mainSrc.includes("window.addEventListener('resize', scheduleResize);"),
     'main.ts must coalesce window resize via requestAnimationFrame with cleanup');
-  assert.ok(mainSrc.includes("document.addEventListener('visibilitychange', syncVisibility);")
+  assert.ok((mainSrc.includes("document.addEventListener('visibilitychange', syncVisibility);")
+    || mainSrc.includes("document.addEventListener('visibilitychange', syncVisibility, { signal:"))
     && mainSrc.includes('engine.renderer.setAnimationLoop(null);')
     && mainSrc.includes('engine.pauseGpu();')
     && mainSrc.includes('engine.resumeGpu();'),
@@ -6885,10 +6886,11 @@ async function checkPass56(vite) {
   );
   console.log('  PASS  avodahSequences.ts first_viduy/azazel clearing & z + 1.25 stand-off');
 
-  // 2. templeEras.ts: MAX_RESIDENT_ERAS = 1, washAvnetGeos + disposal, Kidron grate & balustrade, ezraRelief/w.fill, window trim & fifteenSteps apron
+  // 2. templeEras.ts: MAX_RESIDENT_ERAS bounded (1 mobile, <=2 desktop), washAvnetGeos + disposal, Kidron grate & balustrade, ezraRelief/w.fill, window trim & fifteenSteps apron
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
-    erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;')
+    (erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 2;')
+      || erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;'))
       && erasSrc.includes('private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();')
       && erasSrc.includes('this.washAvnetGeos.clear();')
       && erasSrc.includes('// Recessed shadow backing niche behind the grate bars (never protruding onto the wall face).')
@@ -7013,10 +7015,11 @@ async function checkPass57(vite) {
   );
   console.log('  PASS  photoTextures.ts disposeEraTextures() & eraLoadToken guard');
 
-  // 2. templeEras.ts: MAX_RESIDENT_ERAS = 1, releaseEraStore(), Mats.dispose()/Store.dispose(), Man.parked, flat gold walls, -113.42 west relief, bakeLechemMaterial, devirContactAo, devir-chains anchors, Yachin & Boaz base collar
+  // 2. templeEras.ts: MAX_RESIDENT_ERAS bounded, releaseEraStore(), Mats.dispose()/Store.dispose(), Man.parked, flat gold walls, -113.42 west relief, bakeLechemMaterial, devirContactAo, devir-chains anchors, Yachin & Boaz base collar
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
-    erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;')
+    (erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 2;')
+      || erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;'))
       && erasSrc.includes('const releaseEraStore = (): void => {')
       && erasSrc.includes('releaseEraStore();')
       && erasSrc.includes('readonly dispose: () => void;')
@@ -8256,7 +8259,8 @@ async function checkPass60(vite) {
   assert.ok(
     (citySrc.includes('const vBot = Math.max(-30, vTop - (topY - botY));')
       || citySrc.includes('wallUv[p2 + 1] = Math.max(-30, vTop - (topY - vy));'))
-      && citySrc.includes("wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.subarray(0, wVertCursor), 1));")
+      && (citySrc.includes("wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.slice(0, wVertCursor), 1));")
+        || citySrc.includes("wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.subarray(0, wVertCursor), 1));"))
       && citySrc.includes('float roofMask = smoothstep(0.95, 1.55, vWallTop - vWallUv.y);')
       && citySrc.includes('float winBelowTop = step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);')
       && citySrc.includes('float tbNightRoof = smoothstep(0.95, 1.55, vWallTop - vWallUv.y) * step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);')
@@ -9596,7 +9600,8 @@ async function checkPass70(vite) {
     vesselsSrc.includes('const NEVER_COALESCE_SECTIONS: ReadonlySet<string>')
       && vesselsSrc.includes('if (NEVER_COALESCE_SECTIONS.has(section.name)) continue;')
       && vesselsSrc.includes('function coalesceHeroAndShelfSections(solids: THREE.Group): void')
-      && vesselsSrc.includes('if (solids instanceof THREE.Group) coalesceHeroAndShelfSections(solids);'),
+      && (vesselsSrc.includes('if (solids instanceof THREE.Group) coalesceHeroAndShelfSections(solids);')
+        || /if\s*\(solids instanceof THREE\.Group\)\s*\{\s*coalesceHeroAndShelfSections\(solids\);/.test(vesselsSrc)),
     'sacredVessels.ts must invoke coalesceHeroAndShelfSections while keeping NEVER_COALESCE_SECTIONS untouched',
   );
   console.log('  PASS  sacredVessels.ts coalesceHeroAndShelfSections & NEVER_COALESCE_SECTIONS');

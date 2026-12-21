@@ -37,7 +37,7 @@ import { AMAH_TRAKSIN, GALLERY, ezrasNashimGallery, parochesEdgeAt } from '../ci
 import type { GalleryPlan } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { indexGeometry, simplifyGeometry } from '../engine/visibility';
+import { HOUSES, indexExact, simplifyGeometry } from '../engine/visibility';
 import { disposeEraTextures, loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { registerInteriorEnvMaterial } from './templeArchitecture';
 import { addMacroVariation, applyBoxUV, disposeMaps } from '../materials/textures';
@@ -63,6 +63,7 @@ import type { BranchPath } from './sacredVessels';
 import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
 export interface TempleErasController {
+  dispose(): void;
   /** Photos start with the first earlier era. Read after setEra(). */
   readonly ready: Promise<void>;
   group: THREE.Group;
@@ -1112,6 +1113,45 @@ function spatialZoneOf(box: THREE.Box3): string {
   return 'outer';
 }
 
+// A single source can wrap the entire mount. Sorting whole source boxes
+// cannot separate the opposite sides. Bin whole triangles (never clip them)
+// around the shared Sanctuary footprint, then rebuild the source runs in
+// their original order within each bin. Visibility tests the actual bounds.
+const innerRooms = Object.values(HOUSES).reduce((box, house) => box.union(house.rooms.at(-1)!), new THREE.Box3());
+
+function splitSpan(g: THREE.BufferGeometry, spans: Span[], target: THREE.Group) {
+  const position = g.getAttribute('position');
+  const indices = g.index!.array;
+  const bins = new Map<string, { indices: number[]; spans: Span[] }>();
+  const p = new THREE.Vector3(), face = new THREE.Box3();
+  let sourceIndex = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    while (sourceIndex + 1 < spans.length && i >= spans[sourceIndex]!.end * 3) sourceIndex++;
+    face.makeEmpty();
+    for (let k = i; k < i + 3; k++) face.expandByPoint(p.fromBufferAttribute(position, indices[k]!).applyMatrix4(target.matrixWorld));
+    const { min, max } = face;
+    const zone = min.x > HOUSES.bayis_sheni.portals[0]!.max.x ? 'east'
+      : min.z > innerRooms.max.z ? 'south' : max.z < innerRooms.min.z ? 'north'
+      : max.x < innerRooms.min.x ? 'west' : min.x > innerRooms.max.x ? 'hall'
+      : min.y > innerRooms.max.y ? 'above' : max.y < innerRooms.min.y ? 'below' : 'inner';
+    let bin = bins.get(zone);
+    if (!bin) bins.set(zone, bin = { indices: [], spans: [] });
+    bin.indices.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
+    const source = spans[sourceIndex]!.source;
+    const last = bin.spans.at(-1);
+    if (last && last.source === source) last.end++;
+    else bin.spans.push({ source, end: bin.indices.length / 3 });
+  }
+  const result = Array.from(bins, ([sector, bin]) => {
+    const part = new THREE.BufferGeometry();
+    for (const [key, attr] of Object.entries(g.attributes)) part.setAttribute(key, attr);
+    part.setIndex(bin.indices);
+    return { merged: indexExact(part), spans: bin.spans, sector };
+  });
+  g.dispose();
+  return result;
+}
+
 /**
  * Perf Round 7/8/9: recursively merge static non-LOD Mesh children across always-visible sites
  * (including safe static nested groups & static exhibit stands) bucketed by spatial zone so
@@ -1170,13 +1210,13 @@ function coalesceStaticSolids(
   target.updateWorldMatrix(true, false);
   invTarget.copy(target.matrixWorld).invert();
   for (const { mat, receive, cast, zone, meshes, sharedSet } of buckets.values()) {
-    if (meshes.length < 2) continue;
+    if (meshes.length < 2 && zone !== 'span') continue;
     const geos: THREE.BufferGeometry[] = [];
     const spans: Span[] = [];
     let faceOffset = 0;
     const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
     for (const mesh of meshes) {
-      const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      const geo = mesh.geometry.clone();
       for (const attr of Object.keys(geo.attributes)) {
         if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color') && attr !== 'aGrain' && attr !== 'aLog' && attr !== 'aKind') {
           geo.deleteAttribute(attr);
@@ -1185,7 +1225,7 @@ function coalesceStaticSolids(
       mesh.updateWorldMatrix(true, false);
       tmp.multiplyMatrices(invTarget, mesh.matrixWorld);
       geo.applyMatrix4(tmp);
-      geos.push(geo);
+      geos.push(geo.index ? geo : indexExact(geo));
       const count = trianglesOf(geo);
       const mergedSpans = (mesh as unknown as { spans?: readonly Span[] }).spans;
       if (mergedSpans && mergedSpans.length) {
@@ -1195,82 +1235,89 @@ function coalesceStaticSolids(
       }
       faceOffset += count;
     }
-    const merged = mergeGeometries(geos, false);
-    for (const g of geos) g.dispose();
-    if (!merged) continue;
-    merged.computeBoundingSphere();
-    const out = spans.length > 1 && spans.some((s) => s.source)
-      ? new Merged(merged, mat, spans)
-      : new THREE.Mesh(merged, mat);
-    out.name = spatial && zone !== 'local' ? `era-${mat.name || 'surface'}-${zone}` : `era-${mat.name || 'surface'}`;
-    out.receiveShadow = receive;
-    out.castShadow = cast;
-    const firstSource = spans[0]?.source;
-    if (firstSource) tagSource(out, firstSource);
+    const combined = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false);
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    if (!combined) continue;
     for (const mesh of meshes) {
       mesh.removeFromParent();
       if (!sharedSet.has(mesh)) mesh.geometry.dispose();
     }
-    const mergedTris = trianglesOf(merged);
-    const matName = (mat.name || '').toLowerCase();
-    // Perf Round 9: attach a far-overview LOD (>= 210 m) for heavy spanning static batches (e.g. bayis_sheni avneiShish/corinthianBronze).
-    if (spatial && zone === 'span' && mergedTris > 8000 && !matName.includes('pavement') && !matName.includes('floor') && !matName.includes('ground')) {
-      const cell = mergedTris > 60000 ? 1.4 : 1.0;
-      const coarseGeo = simplifyGeometry(merged, cell);
-      if (trianglesOf(coarseGeo) < mergedTris * 0.85 && coarseGeo.getAttribute('position')?.count) {
-        coarseGeo.computeBoundingBox();
-        coarseGeo.computeBoundingSphere();
-        // `simplifyGeometry` re-indexes/decimates faces so per-face `Merged` spans no longer align at >= 210 m;
-        // attribute the far LOD mesh to the dominant (largest face count) source span instead of the first entry.
-        let dominantSource = firstSource;
-        let dominantCount = -1;
-        let prevEnd = 0;
-        for (const span of spans) {
-          const spanCount = span.end - prevEnd;
-          prevEnd = span.end;
-          if (span.source && spanCount > dominantCount) {
-            dominantCount = spanCount;
-            dominantSource = span.source;
+    // Keep the original collective near bound for overview LOD transitions.
+    if (zone === 'span') combined.computeBoundingBox();
+    const spanBounds = combined.boundingBox;
+    const chunks = zone === 'span' ? splitSpan(combined, spans, target)
+      : [{ merged: indexExact(combined), spans, sector: '' }];
+    for (const chunk of chunks) {
+      const { merged, spans, sector } = chunk;
+      merged.computeBoundingSphere();
+      const out = spans.length > 1 && spans.some((s) => s.source)
+        ? new Merged(merged, mat, spans)
+        : new THREE.Mesh(merged, mat);
+      out.name = spatial && zone !== 'local' ? `era-${mat.name || 'surface'}-${zone}${sector ? '-' + sector : ''}` : `era-${mat.name || 'surface'}`;
+      out.receiveShadow = receive;
+      out.castShadow = cast;
+      const firstSource = spans[0]?.source;
+      if (firstSource) tagSource(out, firstSource);
+      const mergedTris = trianglesOf(merged);
+      const matName = (mat.name || '').toLowerCase();
+      // Perf Round 9: attach a far-overview LOD (>= 210 m) for heavy spanning static batches (e.g. bayis_sheni avneiShish/corinthianBronze).
+      if (spatial && zone === 'span' && mergedTris > 8000 && !matName.includes('pavement') && !matName.includes('floor') && !matName.includes('ground')) {
+        const cell = mergedTris > 60000 ? 1.4 : 1.0;
+        const coarseGeo = simplifyGeometry(merged, cell);
+        if (trianglesOf(coarseGeo) < mergedTris * 0.85 && coarseGeo.getAttribute('position')?.count) {
+          coarseGeo.computeBoundingBox();
+          coarseGeo.computeBoundingSphere();
+          // `simplifyGeometry` re-indexes/decimates faces so per-face `Merged` spans no longer align at >= 210 m;
+          // attribute the far LOD mesh to the dominant (largest face count) source span instead of the first entry.
+          let dominantSource = firstSource;
+          let dominantCount = -1;
+          let prevEnd = 0;
+          for (const span of spans) {
+            const spanCount = span.end - prevEnd;
+            prevEnd = span.end;
+            if (span.source && spanCount > dominantCount) {
+              dominantCount = spanCount;
+              dominantSource = span.source;
+            }
           }
+          const coarseMesh = new THREE.Mesh(coarseGeo, mat);
+          coarseMesh.name = `${out.name}-far`;
+          coarseMesh.receiveShadow = receive;
+          coarseMesh.castShadow = false;
+          if (dominantSource) tagSource(coarseMesh, dominantSource);
+          const spanBox = spanBounds!;
+          const invWorld = new THREE.Matrix4();
+          const camWorld = new THREE.Vector3();
+          const camLocal = new THREE.Vector3();
+          const nearestWorld = new THREE.Vector3();
+          const lod = new THREE.LOD();
+          lod.name = out.name;
+          if (dominantSource) tagSource(lod, dominantSource);
+          lod.addLevel(out, 0);
+          lod.addLevel(coarseMesh, 210);
+          // Measure distance to the nearest point on the spanning mesh's world bounds rather than (0, 0, 0),
+          // so perimeter close-ups (e.g. Barclay's Gate, Robinson's Arch) stay at full detail instead of
+          // degrading to the 1.0–1.4 m simplified overview mesh beyond 210 m from Mount center.
+          lod.update = (camera: THREE.Camera): void => {
+            const levels = lod.levels;
+            if (levels.length <= 1) return;
+            camWorld.setFromMatrixPosition(camera.matrixWorld);
+            invWorld.copy(lod.matrixWorld).invert();
+            camLocal.copy(camWorld).applyMatrix4(invWorld);
+            spanBox.clampPoint(camLocal, nearestWorld).applyMatrix4(lod.matrixWorld);
+            const zoom = (camera as THREE.PerspectiveCamera).zoom ?? 1;
+            const dist = camWorld.distanceTo(nearestWorld) / zoom;
+            const far = dist >= levels[1]!.distance;
+            levels[0]!.object.visible = !far;
+            levels[1]!.object.visible = far;
+          };
+          target.add(lod);
+          continue;
         }
-        const coarseMesh = new THREE.Mesh(coarseGeo, mat);
-        coarseMesh.name = `${out.name}-far`;
-        coarseMesh.receiveShadow = receive;
-        coarseMesh.castShadow = false;
-        if (dominantSource) tagSource(coarseMesh, dominantSource);
-        merged.computeBoundingBox();
-        const spanBox = merged.boundingBox!.clone();
-        const invWorld = new THREE.Matrix4();
-        const camWorld = new THREE.Vector3();
-        const camLocal = new THREE.Vector3();
-        const nearestWorld = new THREE.Vector3();
-        const lod = new THREE.LOD();
-        lod.name = out.name;
-        if (dominantSource) tagSource(lod, dominantSource);
-        lod.addLevel(out, 0);
-        lod.addLevel(coarseMesh, 210);
-        // Measure distance to the nearest point on the spanning mesh's world bounds rather than (0, 0, 0),
-        // so perimeter close-ups (e.g. Barclay's Gate, Robinson's Arch) stay at full detail instead of
-        // degrading to the 1.0–1.4 m simplified overview mesh beyond 210 m from Mount center.
-        lod.update = (camera: THREE.Camera): void => {
-          const levels = lod.levels;
-          if (levels.length <= 1) return;
-          camWorld.setFromMatrixPosition(camera.matrixWorld);
-          invWorld.copy(lod.matrixWorld).invert();
-          camLocal.copy(camWorld).applyMatrix4(invWorld);
-          spanBox.clampPoint(camLocal, nearestWorld).applyMatrix4(lod.matrixWorld);
-          const zoom = (camera as THREE.PerspectiveCamera).zoom ?? 1;
-          const dist = camWorld.distanceTo(nearestWorld) / zoom;
-          const far = dist >= levels[1]!.distance;
-          levels[0]!.object.visible = !far;
-          levels[1]!.object.visible = far;
-        };
-        target.add(lod);
-        continue;
+        coarseGeo.dispose();
       }
-      coarseGeo.dispose();
+      target.add(out);
     }
-    target.add(out);
   }
 }
 
@@ -1399,7 +1446,7 @@ class Kit {
     const put = (mesh: THREE.Mesh, source: string): void => {
       // Keep the triangle order for Merged's face-to-source spans. Indexed
       // corners also let the picker reject whole blocks on a miss.
-      if (mesh.geometry.hasAttribute('uv')) mesh.geometry = indexGeometry(mesh.geometry);
+      indexExact(mesh.geometry);
       mesh.geometry.computeBoundingSphere();
       mesh.name = `era-${(mesh.material as THREE.Material).name || 'surface'}`;
       mesh.receiveShadow = !mesh.material || !(mesh.material as THREE.Material).userData?.noReceiveShadow;
@@ -1664,7 +1711,8 @@ class Shade {
           at += 3;
         }
       }
-      const caster = shadowOf(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)), [new THREE.Matrix4()], sheet);
+      const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3));
+      const caster = shadowOf(indexExact(shape), [new THREE.Matrix4()], sheet);
       if (label) caster.name = `era-shadow-${label}`;
       into.add(caster);
     };
@@ -3580,7 +3628,8 @@ class Workshop {
       for (const h of this.hearthSolids) {
         h.updateWorldMatrix(true, false);
         tmp.multiplyMatrices(invHome, h.matrixWorld);
-        const g = h.geometry.index ? h.geometry.toNonIndexed() : h.geometry.clone();
+        const g = h.geometry.clone();
+        if (!g.index) indexExact(g);
         g.applyMatrix4(tmp);
         geos.push(g);
         const tris = trianglesOf(g);
@@ -3603,13 +3652,16 @@ class Workshop {
         this.home.solids.add(out);
       }
     }
-    coalesceStaticSolids(
-      [this.home.solids, this.home.group, ...(this.land ? [this.land.solids] : [])],
-      this.home.solids,
-      skipRoots,
-      protectedMeshes,
-      true,
-    );
+    // Enumerate nested roots explicitly. Do not also visit them recursively
+    // through home.group, or the same triangles would be emitted twice.
+    const staticRoots = [this.home.solids, this.home.group, ...(this.land ? [this.land.solids] : [])];
+    skipRoots.add(this.home.solids);
+    if (this.land) {
+      // The country has an independent visibility switch.
+      skipRoots.add(this.land.group);
+      coalesceStaticSolids(staticRoots.slice(2), this.land.solids, skipRoots, protectedMeshes);
+    }
+    coalesceStaticSolids(staticRoots.slice(0, 2), this.home.solids, skipRoots, protectedMeshes);
     // Coalesce static meshes within Heichal door variant groups (e.g. pureGold (room)/(carved)) without breaking Shittah toggling.
     // assumeShared=true because door meshes are copied from bayis_shlishi by reference.
     this.group.traverse((o) => {
@@ -3639,7 +3691,8 @@ class Workshop {
         for (const gMesh of glows) {
           gMesh.updateWorldMatrix(true, false);
           tmp.multiplyMatrices(invHome, gMesh.matrixWorld);
-          const g = gMesh.geometry.index ? gMesh.geometry.toNonIndexed() : gMesh.geometry.clone();
+          const g = gMesh.geometry.clone();
+          if (!g.index) indexExact(g);
           for (const attr of Object.keys(g.attributes)) {
             if (attr !== 'position' && attr !== 'color') g.deleteAttribute(attr);
           }
@@ -11921,7 +11974,9 @@ function herodianChuldahGates(w: Workshop): void {
       material: (mat) => { w.ownMaterial(mat); },
     });
     tunnel.traverse((object) => {
-      if (isMesh(object) && k.source) tagSource(object, k.source);
+      if (!isMesh(object)) return;
+      if (!object.geometry.index) indexExact(object.geometry);
+      if (k.source) tagSource(object, k.source);
     });
     w.group.add(tunnel);
     const shaftStartD = interior.shaft / AMAH;
@@ -14333,7 +14388,7 @@ function seHerodianVaults(w: Workshop): void {
 
     const mergedMasonry = mergeGeometries(geos, false)!;
     for (const g of geos) g.dispose();
-    const masonryMesh = new THREE.Mesh(mergedMasonry, stoneMat);
+    const masonryMesh = new THREE.Mesh(indexExact(mergedMasonry), stoneMat);
     masonryMesh.name = 'se-herodian-vaults-masonry';
     masonryMesh.castShadow = false;
     masonryMesh.receiveShadow = false;
@@ -17123,10 +17178,7 @@ export function buildTempleEras(
   const NONE: ReadonlySet<string> = new Set();
   const dormantNow = (): ReadonlySet<string> => (options.kohanimGroup?.userData.dormantStations as Set<string> | undefined) ?? NONE;
 
-  /**
-   * How many earlier eras stay built. Desktop keeps all five, so a switch is a visibility toggle (13-32 ms)
-   * instead of a rebuild (300-1,300 ms). Low-memory or coarse-pointer touch devices keep two.
-   */
+  // Keep the most recent alternate on touch/low-memory devices and two on desktop.
   const lowMemory = (): boolean => {
     if (typeof navigator === 'undefined') return false;
     const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
@@ -17135,8 +17187,7 @@ export function buildTempleEras(
       && matchMedia('(pointer: coarse)').matches;
     return memory <= 4 || touch;
   };
-  // Keep at most 1 alternate era resident when cycling, and flush everything on return to bayis_shlishi.
-  const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;
+  const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 2;
   /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
   let abroad = false;
   let cachedWorld: THREE.Object3D | null = null;
@@ -17284,12 +17335,20 @@ export function buildTempleEras(
       if (options.kohanimGroup) {
         options.kohanimGroup.userData.neededStations = activeEra ? activeEra.borrowedStations : undefined;
       }
-      if (third && (built.size > 0 || store !== null)) {
-        for (const stale of built.values()) stale.dispose();
-        built.clear();
-        releaseEraStore();
-      }
       settle();
+    },
+    dispose() {
+      for (const resident of built.values()) resident.dispose();
+      built.clear();
+      releaseEraStore();
+      if (options.kohanimGroup) delete options.kohanimGroup.userData.neededStations;
+      if (era !== 'bayis_shlishi') {
+        era = 'bayis_shlishi';
+        for (const o of thirdTempleGroups) o.visible = true;
+        settle();
+      }
+      group.removeFromParent();
+      cachedWorld = cachedTodayObj = cachedHillsObj = null;
     },
     update(elapsed) {
       if (era === 'bayis_shlishi') return;

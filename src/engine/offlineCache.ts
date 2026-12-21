@@ -360,8 +360,8 @@ function collectDomAndPerformanceAssets(baseHref: string): string[] {
       for (const entry of entries) {
         const resolved = toSameOriginUrl(entry.name, baseHref);
         if (!resolved) continue;
-        // Include bundled JS/CSS/font/texture/data chunks already requested during this session.
-        if (/\.(?:js|mjs|css|woff2?|webp|png|svg|bin|webmanifest)(?:\?|$)/i.test(resolved)) {
+        // Include bundled JS/CSS/font/texture/model/data chunks already requested during this session.
+        if (/\.(?:js|mjs|css|woff2?|webp|ktx2|png|svg|glb|bin|webmanifest)(?:\?|$)/i.test(resolved)) {
           urls.push(resolved);
         }
       }
@@ -495,9 +495,11 @@ const ASSET_CONTENT_TYPES: Readonly<Record<string, RegExp>> = {
   css: /^text\/css$/,
   woff2: /^(?:font\/woff2|application\/(?:x-)?font-woff2)$/,
   webp: /^image\/webp$/,
+  ktx2: /^(?:image\/ktx2|application\/octet-stream)$/,
   png: /^image\/png$/,
   svg: /^image\/svg\+xml$/,
   mp3: /^audio\/mpeg$/,
+  glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };

@@ -367,7 +367,7 @@ export default defineConfig({
   worker: {
     rolldownOptions: {
       // A worker runs one job of the module that it starts from. Leave out the modules that it only imports and never
-      // uses. The painter of the textures then needs no three.js, which matters because main.ts carries it inline.
+      // uses. The painter of the textures then needs no three.js, keeping the emitted worker chunk tiny.
       treeshake: { moduleSideEffects: false },
     },
   },

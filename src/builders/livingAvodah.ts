@@ -163,13 +163,26 @@ export interface LivingActor {
   readonly period: number;
   /** Set him for one moment. The same time always gives the same picture. */
   update(elapsed: number): void;
+  /** Radius in metres of a sphere at his feet that holds him and all that he carries. */
+  readonly reach?: number;
   dispose(): void;
+}
+
+/** What the next frame shows. With it, a cast poses a man in every frame only where he or his shadow can be seen. */
+export interface LivingView {
+  /** The frustum of the camera that draws the next frame, in the space of the world. */
+  readonly frustum: THREE.Frustum;
+  /** A vector of length one from the ground towards the sun or the moon that throws the shadows. */
+  readonly sun?: THREE.Vector3;
+  /** `false` when no shadow map is drawn. Otherwise, with no `sun`, every man is posed in every frame. */
+  readonly shadows?: boolean;
 }
 
 export interface LivingCast {
   readonly group: THREE.Group;
   readonly actors: readonly LivingActor[];
-  update(elapsed: number): void;
+  /** With no `view`, every man is posed in every frame. */
+  update(elapsed: number, view?: LivingView): void;
   dispose(): void;
 }
 
@@ -1408,6 +1421,8 @@ class Person implements LivingActor {
   readonly scale: number;
   private readonly stock: Stock;
   private boxTime = NaN;
+  /** The far corner of the box that `measure` keeps, from his feet. */
+  get reach(): number { return Math.hypot(this.act.wide * Math.SQRT2, this.act.tall); }
 
   constructor(readonly spec: LivingActorSpec, library: MaterialLibrary) {
     const { role, action } = spec;
@@ -3174,27 +3189,93 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
     shadows.renderOrder = 1;
     group.add(shadows);
   }
+  // The last placement written for each man: x, y, z, and 1 when he is shown. NaN makes the first write happen.
+  const shadowSeen = new Float64Array(actors.length * 4).fill(NaN);
   const syncShadows = (): void => {
     if (!shadows) return;
+    let moved = false;
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i]!;
-      if (!a.group.visible) m.makeScale(0, 0, 0);
-      else {
+      const o = i * 4;
+      const shown = a.group.visible ? 1 : 0;
+      if (shown) {
         a.group.updateMatrix();
         p.copy(a.mover.position).applyMatrix4(a.group.matrix);
         p.y += 0.008;
+        if (shadowSeen[o + 3] === 1 && shadowSeen[o] === p.x && shadowSeen[o + 1] === p.y && shadowSeen[o + 2] === p.z) continue;
+        shadowSeen[o] = p.x;
+        shadowSeen[o + 1] = p.y;
+        shadowSeen[o + 2] = p.z;
         sc.set(0.32, 1, 0.26);
         m.compose(p, q, sc);
+      } else {
+        if (shadowSeen[o + 3] === 0) continue;
+        m.makeScale(0, 0, 0);
       }
+      shadowSeen[o + 3] = shown;
       shadows.setMatrixAt(i, m);
+      moved = true;
     }
-    shadows.instanceMatrix.needsUpdate = true;
+    // A man who stands still, or one who is not posed in this frame, uploads nothing.
+    if (moved) shadows.instanceMatrix.needsUpdate = true;
   };
   syncShadows();
+
+  // With a view, a man is posed in every frame while a sphere around him, or the path of its shadow, touches the frustum.
+  // The sphere has room for the way he can go before he is looked at again, and that is at most `REST` seconds later. So
+  // he is posed for the same moment as before in every frame in which he, or his shadow, can be seen.
+  /** A man out of sight is still posed this often, in seconds, so that the sphere around him stays true. */
+  const REST = 0.25;
+  /** Room in metres for the way that he goes in `REST` seconds. Nobody in the Mikdash goes 10 m in a second. */
+  const ROOM = 2.5;
+  /** A shadow can land this far below his feet, in metres: from the wall of Har HaBayis down to the valley. */
+  const DROP = 60;
+  const posedAt = new Float64Array(actors.length).fill(NaN);
+  const feet = new THREE.Vector3();
+  const tip = new THREE.Vector3();
+  const round = new THREE.Sphere();
+  /** Whether the sphere, swept from `feet` to `tip`, can touch the frustum. It never says no when it does. */
+  const sweepSeen = (frustum: THREE.Frustum, radius: number): boolean => {
+    const { planes } = frustum;
+    for (let k = 0; k < 6; k++) {
+      const plane = planes[k]!;
+      if (plane.distanceToPoint(feet) < -radius && plane.distanceToPoint(tip) < -radius) return false;
+    }
+    return true;
+  };
+  const seen = (i: number, elapsed: number, view: LivingView): boolean => {
+    // Never posed, a jump in time, or his time to be looked at again.
+    if (!(Math.abs(elapsed - posedAt[i]!) < REST)) return true;
+    const a = actors[i]!;
+    // Renewed here, because this can run before the first frame is drawn.
+    a.group.updateWorldMatrix(true, false);
+    const world = a.group.matrixWorld;
+    const radius = ((a.reach ?? 4) + ROOM) * world.getMaxScaleOnAxis();
+    feet.copy(a.mover.position).applyMatrix4(world);
+    round.center.copy(feet);
+    round.radius = radius;
+    if (view.frustum.intersectsSphere(round)) return true;
+    if (view.shadows === false) return false;
+    const { sun } = view;
+    // Without the direction of the light nobody can say where his shadow falls.
+    if (!sun) return true;
+    // Under a low sun the shadow is long. Below the horizon the light of the scene comes from elsewhere, so he is posed.
+    if (!(sun.y > 0.02)) return true;
+    tip.copy(feet).addScaledVector(sun, -(radius + DROP) / sun.y);
+    return sweepSeen(view.frustum, radius);
+  };
   return {
     group, actors,
-    update(elapsed) {
-      for (let i = 0; i < actors.length; i++) actors[i]!.update(elapsed);
+    update(elapsed, view) {
+      if (!view) {
+        for (let i = 0; i < actors.length; i++) actors[i]!.update(elapsed);
+      } else {
+        for (let i = 0; i < actors.length; i++) {
+          if (!seen(i, elapsed, view)) continue;
+          actors[i]!.update(elapsed);
+          posedAt[i] = elapsed;
+        }
+      }
       syncShadows();
     },
     dispose() {
@@ -3234,7 +3315,7 @@ export function buildDailyAvodahCast(
   cast.group.add(fx.mesh);
   return {
     group: cast.group, actors: cast.actors,
-    update(elapsed) { cast.update(elapsed); fx.update(elapsed); },
+    update(elapsed, view) { cast.update(elapsed, view); fx.update(elapsed); },
     dispose() { fx.dispose(); cast.dispose(); },
   };
 }

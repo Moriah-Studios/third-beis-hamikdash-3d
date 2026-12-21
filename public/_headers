@@ -10,3 +10,21 @@
 # This file has no extension, so it has no type of its own. With nosniff the browser may not guess one.
 /LICENSE
   Content-Type: text/plain; charset=utf-8
+
+# Service Worker script must always be revalidated so shell cache version bumps take effect immediately.
+/sw.js
+  Cache-Control: no-cache
+
+# Content-hashed Vite JS/CSS/font bundles are immutable for 1 year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Static PBR textures, sculpted GLB models, and binary city data: 7-day cache + 1-day SWR.
+/textures/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/models/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/data/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400

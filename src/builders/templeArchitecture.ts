@@ -24,6 +24,7 @@ import { gradedTerrainHeightAt, onTerrainGradeChange, terrainHeightAt } from '..
 import type { QualityPreset } from '../engine/scene';
 import { createSculptedAssetSwapper } from './sculptedOrnamentLoader';
 import { tagSource } from '../engine/sourceTags';
+import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
   SHARED_DETAIL_MAPS, createPropheticWaterMaterial, seededRandom,
@@ -472,7 +473,8 @@ class SourcedInstancedMesh extends THREE.InstancedMesh {
       if (!nearest || hit.distance < nearest.distance) nearest = hit;
     }
     if (!nearest) return;
-    const source = this.sources[nearest.instanceId ?? -1];
+    const active = nearest.instanceId ?? -1;
+    const source = this.sources[this.userData.instanceSourceRemap?.[active] ?? active];
     if (source) tagSource(this, source);
     else delete this.userData.sourceId;
   }
@@ -553,12 +555,16 @@ function mergeMatchingInstancedOrnaments(root: THREE.Group, includeNestedNonRoof
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.userData.shadowWidth = width;
+      mesh.userData.architecturalInstances = count > 1;
       if (k === 0 && ref.userData?.sculptAsset) mesh.userData.sculptAsset = ref.userData.sculptAsset;
       if (sources[0]) tagSource(mesh, sources[0]);
       return mesh;
     });
     const mergedErrors = Array.from({ length: levels }, (_, k) => Math.max(...items.map((it) => it.errors[k]!)));
-    for (const item of items) item.owner.removeFromParent();
+    for (const item of items) {
+      item.owner.removeFromParent();
+      for (const version of item.versions) version.dispose();
+    }
     root.add(mergedVersions.length > 1 ? detailLevels(mergedVersions, mergedErrors) : mergedVersions[0]!);
   }
 }
@@ -754,6 +760,8 @@ export class Kit {
   readonly group = new THREE.Group();
   private readonly sections = new Map<string, Section>();
   private readonly solids = new Solids();
+  private readonly templates = new IndexedTemplateCache();
+  private readonly scratch = new THREE.BufferGeometry();
   /** Outlines for the shadow of the whole area. */
   private readonly shadows: Float32Array[] = [];
   private frame: THREE.Matrix4 | null = null;
@@ -854,7 +862,7 @@ export class Kit {
       const shape = shapeOf(uvGeo);
       if (uvGeo !== nonIdx) uvGeo.dispose();
       if (nonIdx !== source) nonIdx.dispose();
-      source.dispose();
+      if (source !== this.scratch) source.dispose();
       return shape;
     });
     const { of, tint } = TINT[mat] ?? { of: mat, tint: undefined };
@@ -864,6 +872,28 @@ export class Kit {
     const list = parts.get(of);
     if (list) list.push(part);
     else parts.set(of, [part]);
+  }
+
+  /** Emit the triangle streams needed by the buried-face test straight
+   * from an indexed template. Only the arrays escape the scratch geometry. */
+  stamp(mat: Mat, key: string, make: () => THREE.BufferGeometry, at: P3, size?: P3, options?: AddOptions): void {
+    const template = this.templates.getOrCreate(key, make);
+    const indices = template.index!.array;
+    for (const name of ['position', 'normal', 'uv'] as const) {
+      if (name === 'uv' && !options?.ownUV) continue;
+      const { itemSize, array } = template.getAttribute(name);
+      const data = new Float32Array(indices.length * itemSize);
+      for (let i = 0; i < indices.length; i++) {
+        const start = indices[i]! * itemSize;
+        for (let k = 0; k < itemSize; k++) {
+          const value = array[start + k]!;
+          data[i * itemSize + k] = size && name === 'position' ? value * size[k]! : value;
+        }
+      }
+      this.scratch.setAttribute(name, new THREE.BufferAttribute(data, itemSize));
+    }
+    this.scratch.translate(...at);
+    this.add(mat, this.scratch, options);
   }
 
   /** Note a block that is solid, so that nothing inside it is drawn. Roof/Aliyah blocks skip culling so walls below stay capped when cutaway hides the roof. */
@@ -882,9 +912,8 @@ export class Kit {
   /** Axis-aligned block. */
   box(mat: Mat, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, o?: AddOptions): void {
     if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6 || z1 - z0 < 1e-6) return;
-    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
-    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    this.add(mat, g, o);
+    this.stamp(mat, 'box', () => new THREE.BoxGeometry(),
+      [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x1 - x0, y1 - y0, z1 - z0], o);
     this.solid(x0, x1, y0, y1, z0, z1);
   }
 
@@ -1336,9 +1365,7 @@ export class Kit {
           for (const { shadow } of ornament) {
             if (shadow instanceof THREE.BufferGeometry) {
               for (const m of matrices) {
-                const copy = shadow.clone().applyMatrix4(m);
-                this.shadows.push(shapeOf(copy).position);
-                copy.dispose();
+                this.shadows.push(placedOutline(shadow, m));
               }
             }
           }
@@ -1356,9 +1383,7 @@ export class Kit {
           if (targetBucket && targetBucket.byMat.has(only.mat) && bakeOrnamentIntoPool(targetBucket.byMat, ornament, [{ source, matrices }], 16000)) {
             if (only.shadow instanceof THREE.BufferGeometry) {
               for (const m of matrices) {
-                const copy = only.shadow.clone().applyMatrix4(m);
-                this.shadows.push(shapeOf(copy).position);
-                copy.dispose();
+                this.shadows.push(placedOutline(only.shadow, m));
               }
             }
             continue;
@@ -1373,6 +1398,8 @@ export class Kit {
               const mesh = new THREE.InstancedMesh(g, this.palette.get(mat, this.distant || this.noPointLights), count);
               for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
               mesh.computeBoundingSphere();
+              // Lent sections share their complete buffer with earlier eras.
+              mesh.userData.architecturalInstances = count > 1 && !LENT.has(source);
               return dress(mesh, name, width);
             };
             const sculptAsset = name === 'rosette' || name === 'rosetteIn'
@@ -1393,9 +1420,7 @@ export class Kit {
             }
             if (shadow instanceof THREE.BufferGeometry) {
               for (const m of crowd) {
-                const copy = shadow.clone().applyMatrix4(m);
-                this.shadows.push(shapeOf(copy).position);
-                copy.dispose();
+                this.shadows.push(placedOutline(shadow, m));
               }
             }
             parent.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
@@ -1421,6 +1446,8 @@ export class Kit {
       }
     }
     this.sections.clear();
+    this.templates.dispose();
+    this.scratch.dispose();
     if (!this.outerPool && made.length === 1) {
       // One mesh is its own stand-in.
       const [mesh] = made as [THREE.Mesh];
@@ -1450,6 +1477,12 @@ function standing(p: P3, { ry = 0, s = 1, matrix }: PutOptions): THREE.Matrix4 {
 
 const triangles = ({ index, attributes }: THREE.BufferGeometry): number => (index ?? attributes.position!).count / 3;
 
+function placedOutline(g: THREE.BufferGeometry, matrix: THREE.Matrix4): Float32Array {
+  const positions = (g.getAttribute('position').array as Float32Array).slice();
+  new THREE.BufferAttribute(positions, 3).applyMatrix4(matrix);
+  return positions;
+}
+
 const shapeOf = (g: THREE.BufferGeometry): Shape => ({
   position: g.getAttribute('position').array as Float32Array,
   normal: g.getAttribute('normal').array as Float32Array,
@@ -1476,12 +1509,14 @@ function bakeOrnamentIntoPool(
   const srcGeo = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
   let list = targetPool.get(part.mat);
   if (!list) targetPool.set(part.mat, (list = []));
+  const { normal, uv } = shapeOf(srcGeo);
+  const normalMatrix = new THREE.Matrix3();
   for (const { source, matrices } of groups) {
     const shapes: Shape[] = [];
     for (const m of matrices) {
-      const c = srcGeo.clone().applyMatrix4(m);
-      shapes.push(shapeOf(c));
-      c.dispose();
+      const normals = normal.slice();
+      new THREE.BufferAttribute(normals, 3).applyNormalMatrix(normalMatrix.getNormalMatrix(m));
+      shapes.push({ position: placedOutline(srcGeo, m), normal: normals, uv });
     }
     if (shapes.length) list.push({ source, parts: shapes.map((s) => ({ shapes: [s], errors: [0], casts: false })) });
   }
@@ -4241,6 +4276,9 @@ function buildUlam(kit: Kit): void {
  * front of each window, clear of the klonsaos.
  */
 function ulamChainsAndAtaros(kit: Kit): void {
+  const link = [0, Math.PI / 2].map(yaw => new THREE.TorusGeometry(0.13, 0.03, 4, 8).scale(1, 1.45, 1).rotateY(yaw));
+  const chain = new IndexedGeometryBuilder();
+  const placement = new THREE.Matrix4();
   for (const s of signs) {
     for (const x of ATAROS_WINDOWS) {
       const [y0, y1] = ATAROS_SILL;
@@ -4254,13 +4292,13 @@ function ulamChainsAndAtaros(kit: Kit): void {
       kit.mould('inGold', 'x', [x - 1.3, x + 1.3], s * 10, -s, y1 + 0.12, cornice(0.4, 0.3));
       // The crown: a band with a beaded rim, rising in points.
       const cz = s * (10.3 + ATAROS_DEPTH / 2);
-      kit.add('inGold', new THREE.CylinderGeometry(0.46, 0.4, 0.42, 24, 1, true).translate(x, y0 + 0.21, cz));
-      kit.add('inGold', new THREE.CylinderGeometry(0.4, 0.46, 0.42, 24, 1, true).scale(-1, 1, 1).translate(x, y0 + 0.21, cz));
-      for (const h of [0.02, 0.4]) kit.add('inGold', new THREE.TorusGeometry(0.44 + h * 0.05, 0.035, 5, 24).rotateX(Math.PI / 2).translate(x, y0 + h, cz));
+      kit.stamp('inGold', 'ataros-outer', () => new THREE.CylinderGeometry(0.46, 0.4, 0.42, 24, 1, true), [x, y0 + 0.21, cz]);
+      kit.stamp('inGold', 'ataros-inner', () => new THREE.CylinderGeometry(0.4, 0.46, 0.42, 24, 1, true).scale(-1, 1, 1), [x, y0 + 0.21, cz]);
+      for (const h of [0.02, 0.4]) kit.stamp('inGold', 'ataros-rim-' + h, () => new THREE.TorusGeometry(0.44 + h * 0.05, 0.035, 5, 24).rotateX(Math.PI / 2), [x, y0 + h, cz]);
       for (const i of range(8)) {
         const a = (i / 8) * Math.PI * 2;
-        kit.add('inGold', new THREE.ConeGeometry(0.07, 0.36, 6).translate(x + Math.cos(a) * 0.45, y0 + 0.6, cz + Math.sin(a) * 0.45));
-        kit.add('inGold', new THREE.SphereGeometry(0.05, 8, 6).translate(x + Math.cos(a) * 0.45, y0 + 0.8, cz + Math.sin(a) * 0.45));
+        kit.stamp('inGold', 'ataros-point', () => new THREE.ConeGeometry(0.07, 0.36, 6), [x + Math.cos(a) * 0.45, y0 + 0.6, cz + Math.sin(a) * 0.45]);
+        kit.stamp('inGold', 'ataros-bead', () => new THREE.SphereGeometry(0.05, 8, 6), [x + Math.cos(a) * 0.45, y0 + 0.8, cz + Math.sin(a) * 0.45]);
       }
       // The chain, of oval links turned alternately, from the ceiling down to where a man can reach it.
       // It hangs between the Ulam tables (|z| ≥ 6.5) and the middle of the hall.
@@ -4269,15 +4307,15 @@ function ulamChainsAndAtaros(kit: Kit): void {
       const pitch = 0.3;
       const cx = x;
       const chainZ = s * 5.6;
-      kit.add('inGold', new THREE.CylinderGeometry(0.22, 0.3, 0.2, 12).translate(cx, top + 0.1, chainZ));
-      const links: THREE.BufferGeometry[] = [];
+      kit.stamp('inGold', 'chain-socket', () => new THREE.CylinderGeometry(0.22, 0.3, 0.2, 12), [cx, top + 0.1, chainZ]);
+      chain.reset();
       for (let i = 0, y = top - 0.12; y > bottom; i++, y -= pitch) {
-        links.push(new THREE.TorusGeometry(0.13, 0.03, 4, 8).scale(1, 1.45, 1).rotateY(i % 2 ? Math.PI / 2 : 0).translate(cx, y, chainZ));
+        chain.addTemplate(link[i % 2]!, placement.makeTranslation(cx, y, chainZ));
       }
-      kit.add('inGold', mergeGeometries(links)!);
-      for (const g of links) g.dispose();
+      kit.add('inGold', chain.build());
     }
   }
+  for (const g of link) g.dispose();
 }
 
 /**
@@ -4318,10 +4356,10 @@ function buildBeisHaChalifos(kit: Kit): void {
 
 /** A knife hung on a rail at `p`: a ring, a handle and a blade, its flat along `axis`. */
 function knife(kit: Kit, [x, y, z]: P3, axis: Axis): void {
-  const flat = (w: number, h: number, t: number) => (axis === 'z' ? new THREE.BoxGeometry(t, h, w) : new THREE.BoxGeometry(w, h, t));
-  kit.add('inBronze', new THREE.TorusGeometry(0.05, 0.012, 3, 6).rotateY(axis === 'z' ? Math.PI / 2 : 0).translate(x, y - 0.03, z));
-  kit.add('inShish', flat(0.05, 0.22, 0.04).translate(x, y - 0.19, z));
-  kit.add('inBronze', flat(0.08, 0.5, 0.012).translate(x, y - 0.55, z));
+  const flat = (w: number, h: number, t: number): P3 => axis === 'z' ? [t, h, w] : [w, h, t];
+  kit.stamp('inBronze', 'knife-ring-' + axis, () => new THREE.TorusGeometry(0.05, 0.012, 3, 6).rotateY(axis === 'z' ? Math.PI / 2 : 0), [x, y - 0.03, z]);
+  kit.stamp('inShish', 'box', () => new THREE.BoxGeometry(), [x, y - 0.19, z], flat(0.05, 0.22, 0.04));
+  kit.stamp('inBronze', 'box', () => new THREE.BoxGeometry(), [x, y - 0.55, z], flat(0.08, 0.5, 0.012));
 }
 
 /** Yachin or Boaz (I Melachim 7:15–22): pedestal, fluted bronze shaft, network with pomegranates, lily capital. */
@@ -5414,6 +5452,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
               mesh.matrixAutoUpdate = false;
               mesh.updateMatrix();
               mesh.userData.shadowWidth = width;
+              mesh.userData.architecturalInstances = count > 1;
               tagSource(mesh, groupSource);
               return mesh;
             };

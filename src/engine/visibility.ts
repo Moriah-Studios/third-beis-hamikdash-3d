@@ -19,6 +19,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { weldIndexedGeometry } from './indexedGeometry';
 import { bindAnimation, unbindAnimation } from '../materials/shaders';
 import { HEICHAL, KODESH_HAKODASHIM, PARTITION, ULAM, amah } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
@@ -30,6 +31,17 @@ import { SCALE_PIVOT_METERS } from '../data/units';
 // ---------------------------------------------------------------------------
 
 const ATTRIBUTES = ['position', 'normal', 'uv'] as const;
+
+/** Builders own these pre-upload objects, including the geometry tracked
+ * for disposal by an upstream builder. Keep that identity when welding. */
+export function indexExact(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const indexed = weldIndexedGeometry(g);
+  g.attributes = indexed.attributes;
+  g.morphAttributes = indexed.morphAttributes;
+  g.setIndex(indexed.index);
+  indexed.dispose();
+  return g;
+}
 
 /** Share equal corners. Vertex work in the renderer and the size of exports fall by half or more. */
 export function indexGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -302,11 +314,99 @@ export function registerPatches(root: THREE.Object3D, patches: readonly Patch[],
   batches.set(root, { patches, errors, levels: new Int8Array(patches.length).fill(-2), compact });
 }
 
+// Static roots may finish construction after their initial registration.
+// Re-measure only that root, including shared geometries and new casters.
+const staticRoots = new WeakMap<THREE.Object3D, (release: boolean) => void>();
+
+export function refreshStaticRoot(root: THREE.Object3D, release = false): void {
+  if (!release) {
+    root.updateWorldMatrix(true, true);
+    root.traverse(part => { part.matrixAutoUpdate = false; });
+  }
+  staticRoots.get(root)?.(release);
+}
+
+/** One immutable set of placements per architectural LOD. Camera draws
+ * compact into the existing GPU attribute. Off-camera casters use a separate
+ * proxy, so a light pass never overwrites an already queued colour draw. */
+class OrnamentBatch {
+  readonly matrices: Float32Array;
+  private readonly remap: Uint32Array;
+  private readonly boxes: THREE.Box3[] = [];
+  private readonly world = new THREE.Matrix4();
+  private geometry?: THREE.BufferGeometry;
+
+  constructor(readonly mesh: THREE.InstancedMesh, readonly refresh: () => void) {
+    this.matrices = (mesh.instanceMatrix.array as Float32Array).slice(0, mesh.count * 16);
+    this.remap = Uint32Array.from({ length: mesh.count }, (_, i) => i);
+    mesh.userData.instanceSourceRemap = this.remap;
+  }
+
+  select(visible?: (box: THREE.Box3) => boolean): void {
+    const { mesh, remap, matrices, boxes } = this;
+    if (!visible && mesh.count === remap.length) return;
+    if (visible && (this.geometry !== mesh.geometry || !this.world.equals(mesh.matrixWorld))) {
+      this.geometry = mesh.geometry;
+      this.world.copy(mesh.matrixWorld);
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      for (let i = 0; i < remap.length; i++) {
+        instance.fromArray(matrices, i * 16);
+        (boxes[i] ??= new THREE.Box3()).copy(mesh.geometry.boundingBox!)
+          .applyMatrix4(transform.multiplyMatrices(this.world, instance));
+      }
+    }
+    let count = 0, changed = false;
+    for (let i = 0; i < remap.length; i++) {
+      if (visible && !visible(boxes[i]!)) continue;
+      if (remap[count] !== i) {
+        remap[count] = i;
+        const from = i * 16, to = count * 16;
+        for (let k = 0; k < 16; k++) mesh.instanceMatrix.array[to + k] = matrices[from + k]!;
+        changed = true;
+      }
+      count++;
+    }
+    if (!changed && count === mesh.count) return;
+    mesh.count = count;
+    mesh.boundingBox = null;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Probes and exports see every placement, including hidden LODs. */
+  expose(): (() => void) | undefined {
+    const { mesh, remap } = this;
+    if (mesh.count === remap.length) return;
+    const saved = remap.slice(0, mesh.count);
+    this.select();
+    return () => {
+      let i = 0, at = 0;
+      this.select(() => {
+        if (i++ !== saved[at]) return false;
+        at++;
+        return true;
+      });
+    };
+  }
+}
+
+const ornaments = new WeakMap<THREE.InstancedMesh, OrnamentBatch>();
+
+/** A late HD swap can extend past the procedural bounds. */
+export function refreshOrnament(mesh: THREE.InstancedMesh): void {
+  const batch = ornaments.get(mesh);
+  if (!batch) return;
+  batch.select();
+  batch.refresh();
+}
+
 /** Hide coarse copies, for exports. Returns a function that shows them again. */
 export function onlyFullDetail(root: THREE.Object3D): () => void {
+  const restore: (() => void)[] = [];
   const hidden: THREE.Object3D[] = [];
   const shown: THREE.Object3D[] = [];
   root.traverse((object) => {
+    const undo = ornaments.get(object as THREE.InstancedMesh)?.expose();
+    if (undo) restore.push(undo);
     if (marksOf(object).shadowOnly && object.visible) hidden.push(object);
     if (object instanceof THREE.LOD) {
       for (const [index, { object: level }] of object.levels.entries()) {
@@ -320,6 +420,7 @@ export function onlyFullDetail(root: THREE.Object3D): () => void {
   for (const copy of hidden) copy.visible = false;
   for (const copy of shown) copy.visible = true;
   return () => {
+    for (const undo of restore) undo();
     for (const copy of hidden) copy.visible = true;
     for (const copy of shown) copy.visible = false;
   };
@@ -451,6 +552,7 @@ function reach({ normal, constant }: THREE.Plane, { min, max }: THREE.Box3): num
 interface Item {
   /** Meshes by detail level. Only one level is drawn. */
   levels: readonly (readonly THREE.Object3D[])[];
+  ornaments?: (OrnamentBatch | undefined)[];
   /** Stand-ins that are drawn into the shadow map alone. */
   casters: readonly THREE.Object3D[];
   readonly errors: readonly number[];
@@ -463,7 +565,7 @@ interface Item {
   readonly anchor: THREE.Object3D;
   inside: boolean;
   /** One bit for each of ROOMS that it enters. The box of a long wall can span a room that the wall itself never enters. */
-  readonly rooms: number;
+  rooms: number;
   /** Detail levels, or NONE: in the frame, needed in the shadow map, chosen for the next map, and in the last map. */
   seen: number;
   needed: number;
@@ -523,7 +625,8 @@ function clip(box: THREE.Box3, plane: THREE.Plane): void {
 /** One depth draw for fixed, indexed outlines in the same coordinate system.
  * Keep each original as the visibility anchor, including its parent switches.
  * Only the index stream changes, and only when a different subset is needed. */
-const shadowBatches = new WeakMap<THREE.Mesh, () => void>();
+type CompactShadows = (layer?: number) => void;
+const shadowBatches = new WeakMap<THREE.Mesh, CompactShadows>();
 
 export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): void {
   const included: THREE.Mesh[] = [];
@@ -548,6 +651,7 @@ export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): voi
 
   const index = geometry.index!;
   index.setUsage(THREE.DynamicDrawUsage);
+  geometry.setDrawRange(0, index.count);
   const source = index.array.slice();
   let start = 0;
   const ranges = included.map(part => {
@@ -556,12 +660,12 @@ export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): voi
     start = end;
     return range;
   });
-  shadowBatches.set(mesh, () => {
+  shadowBatches.set(mesh, (layer = ON) => {
     let changed = false;
     for (const range of ranges) {
       const { part } = range;
-      const active = part.layers.mask === ON && part.castShadow && standing(part);
-      part.layers.mask = OFF;
+      const active = (part.layers.mask & layer) !== 0 && part.castShadow && standing(part);
+      part.layers.mask &= ~layer;
       if (range.active !== active) changed = true;
       range.active = active;
     }
@@ -575,12 +679,12 @@ export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): voi
       geometry.setDrawRange(0, count);
       index.needsUpdate = true;
     }
-    mesh.layers.mask = geometry.drawRange.count ? ON : OFF;
+    mesh.layers.mask = geometry.drawRange.count ? layer : OFF;
   });
 }
 
 interface RootGroup {
-  shadowBatch?: { mesh: THREE.Mesh; compact: () => void };
+  shadowBatch?: { mesh: THREE.Mesh; compact: CompactShadows };
   root: THREE.Object3D;
   items: Item[];
   patches: Map<THREE.Object3D, PatchBatch>;
@@ -591,12 +695,20 @@ interface RootGroup {
 
 export class VisibilitySet {
   private readonly items: Item[] = [];
+  private readonly movingItems: Item[] = [];
+  private readonly lastSun = new THREE.Vector3();
+  private lastTexel = -1;
+  private lastScale = -1;
+  private lastDetailScale = -1;
+  private lastExact = false;
+  private readonly seesOrnament = (box: THREE.Box3): boolean =>
+    this.seesBox(box, this.frame.inside.containsBox(box), ALL_ROOMS);
   private readonly groups: RootGroup[] = [];
   private readonly watched = new Map<THREE.Object3D, () => void>();
   private readonly pending = new Map<THREE.Object3D, boolean>();
   private readonly boundMaps = new WeakSet<THREE.WebGLShadowMap>();
   private readonly stripped = new WeakSet<THREE.Mesh>();
-  private readonly mixed: { mesh: THREE.InstancedMesh; proxy: THREE.InstancedMesh }[] = [];
+  private readonly mixed = new Map<THREE.InstancedMesh, THREE.InstancedMesh>();
   private house = third;
   private eraId: TempleEraId = 'bayis_shlishi';
   /** The active house in world metres at the current amah scale. At scale 1 it is the house itself. */
@@ -773,7 +885,7 @@ export class VisibilitySet {
 
   private restoreLayers(): void {
     for (const { shadowBatch } of this.groups) if (shadowBatch) shadowBatch.mesh.layers.mask = OFF;
-    for (const { mesh, proxy } of this.mixed) {
+    for (const [mesh, proxy] of this.mixed) {
       const index = mesh.children.indexOf(proxy);
       if (index >= 0) mesh.children.splice(index, 1);
     }
@@ -803,6 +915,7 @@ export class VisibilitySet {
     this.watched.get(root)?.();
     this.watched.delete(root);
     if (!this.roots.delete(root)) return;
+    staticRoots.delete(root);
     const index = this.groups.findIndex((group) => group.root === root);
     const [group] = this.groups.splice(index, 1);
     group!.unlisten?.();
@@ -842,8 +955,14 @@ export class VisibilitySet {
       mesh.layers.mask = ON;
       if (this.stripped.delete(mesh)) mesh.castShadow = true;
       if (!(mesh as THREE.InstancedMesh).isInstancedMesh) return;
-      const index = this.mixed.findIndex((entry) => entry.mesh === mesh);
-      if (index >= 0) this.mixed.splice(index, 1)[0]!.proxy.dispose();
+      const many = mesh as THREE.InstancedMesh;
+      this.releaseProxy(many);
+      const batch = ornaments.get(many);
+      if (batch) {
+        batch.select();
+        ornaments.delete(many);
+        delete many.userData.instanceSourceRemap;
+      }
     };
     for (const level of item.levels) for (const part of level) release(part);
     for (const part of item.casters) release(part);
@@ -862,16 +981,22 @@ export class VisibilitySet {
    * visibility inside each root, including their automatic three.js LODs. */
   private rebuildActive(): void {
     let index = 0;
+    let changed = false;
     for (const { root, items: group } of this.groups) {
       if (!standing(root) || !group.length) continue;
       if (this.items[index] !== group[0] || this.items[index + group.length - 1] !== group[group.length - 1]) {
         for (let i = 0; i < group.length; i++) this.items[index + i] = group[i]!;
-        this.stale = true;
+        changed = true;
       }
       index += group.length;
     }
-    if (this.items.length !== index) this.stale = true;
+    if (this.items.length !== index) changed = true;
     this.items.length = index;
+    if (changed) {
+      this.stale = true;
+      this.movingItems.length = 0;
+      for (const item of this.items) if (item.live || item.moving) this.movingItems.push(item);
+    }
   }
 
   /** Take in everything below `root`. Static parts must already stand in their final place. */
@@ -882,6 +1007,10 @@ export class VisibilitySet {
   private register(root: THREE.Object3D, earlier: boolean): void {
     root.updateWorldMatrix(true, true);
     this.roots.add(root);
+    staticRoots.set(root, (release) => {
+      this.remove(root);
+      if (!release) this.register(root, earlier);
+    });
     const templed = !!this.templeRoot && isUnder(root, this.templeRoot);
     const group: RootGroup = { root, items: [], patches: new Map(), templed };
     this.groups.push(group);
@@ -954,32 +1083,48 @@ export class VisibilitySet {
     }
   }
 
+  private releaseProxy(mesh: THREE.InstancedMesh): void {
+    const proxy = this.mixed.get(mesh);
+    if (!proxy) return;
+    const i = mesh.children.indexOf(proxy);
+    if (i >= 0) mesh.children.splice(i, 1);
+    this.mixed.delete(mesh);
+    proxy.dispose();
+  }
+
   /** A mixed batch keeps its original instance order and picking IDs. Its
    * compact copy is attached only during the light pass, never for export. */
   private eligible(mesh: THREE.Mesh): boolean {
     bindAnimation(mesh, this.frustum);
-    if (!mesh.castShadow && !this.stripped.has(mesh)) return false;
     const many = mesh as THREE.InstancedMesh;
+    if (many.isInstancedMesh) this.releaseProxy(many);
+    if (!mesh.castShadow && !this.stripped.has(mesh)) return false;
     const { geometry, matrixWorld } = mesh;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const radius = geometry.boundingSphere!.radius;
     let casts = marksOf(mesh).essentialShadow === true;
-    if (!casts && many.isInstancedMesh) {
+    if (many.isInstancedMesh) {
+      const canonical = ornaments.get(many)?.matrices;
+      const matrices = canonical ?? many.instanceMatrix.array;
+      const total = canonical ? canonical.length / 16 : many.count;
+      const essential = casts;
+      const include = (i: number): boolean => {
+        instance.fromArray(matrices, i * 16);
+        return essential || radius * transform.multiplyMatrices(matrixWorld, instance).getMaxScaleOnAxis() >= MIN_CASTER;
+      };
       let count = 0;
-      for (let i = 0; i < many.count; i++) {
-        many.getMatrixAt(i, instance);
-        if (radius * transform.multiplyMatrices(matrixWorld, instance).getMaxScaleOnAxis() >= MIN_CASTER) count++;
-      }
+      for (let i = 0; i < total; i++) if (include(i)) count++;
       casts = count > 0;
-      if (casts && count < many.count) {
+      if (casts && (canonical || count < total)) {
         const proxy = new THREE.InstancedMesh(geometry, mesh.material, count);
+        // Attached only for a light pass. Keep the copied world matrix even
+        // when the near pass invokes renderer.render and updates the scene.
+        proxy.matrixAutoUpdate = false;
+        proxy.matrixWorldAutoUpdate = false;
         proxy.castShadow = true;
         proxy.customDepthMaterial = mesh.customDepthMaterial;
-        for (let i = 0, j = 0; i < many.count; i++) {
-          many.getMatrixAt(i, instance);
-          if (radius * transform.multiplyMatrices(matrixWorld, instance).getMaxScaleOnAxis() >= MIN_CASTER) proxy.setMatrixAt(j++, instance);
-        }
-        this.mixed.push({ mesh: many, proxy });
+        for (let i = 0, j = 0; i < total; i++) if (include(i)) proxy.setMatrixAt(j++, instance);
+        this.mixed.set(many, proxy);
       }
     } else if (!casts) casts = radius * matrixWorld.getMaxScaleOnAxis() >= MIN_CASTER;
     if (casts) this.stripped.delete(mesh);
@@ -1015,6 +1160,34 @@ export class VisibilitySet {
   private put(anchor: THREE.Object3D, levels: Item['levels'], errors: readonly number[], box: THREE.Box3, shadowWidth: number, moving = false, earlier = false): Item {
     const alone = (o: THREE.Object3D): boolean => marksOf(o).shadowOnly === true;
     let casts = false;
+    let batches: Item['ornaments'];
+    if (levels[0]?.[0]?.userData.architecturalInstances) {
+      batches = levels.map(([object]) => {
+        if (!object?.userData.architecturalInstances) return;
+        const mesh = object as THREE.InstancedMesh;
+        const batch = new OrnamentBatch(mesh, () => {
+          const next = boundsOf(mesh);
+          item.box.union(next);
+          if (item.canonical) {
+            const s = this.amahScale;
+            const shift = SCALE_PIVOT_METERS[0] * (1 - s);
+            next.translate(new THREE.Vector3(-shift, 0, 0));
+            next.min.divideScalar(s);
+            next.max.divideScalar(s);
+            item.canonical.union(next);
+          }
+          item.rooms = ALL_ROOMS;
+          const bounds = item.canonical ?? item.box;
+          item.inside &&= INSIDE.containsBox(bounds);
+          item.devirOnly &&= item.inside && bounds.max.x <= third.portals.at(-1)!.max.x + amah(0.1);
+          this.eligible(mesh);
+          item.casts = levels.some(level => level.some(o => o.castShadow));
+          this.invalidateShadows();
+        });
+        ornaments.set(mesh, batch);
+        return batch;
+      });
+    }
     for (const level of levels) for (const mesh of level) if (this.eligible(mesh as THREE.Mesh)) casts = true;
     const toCanonical = this.measuring;
     // A static Temple part is classified in canonical metres, then drawn at the current scale.
@@ -1031,14 +1204,15 @@ export class VisibilitySet {
     const farCullDist = !moving ? classifyFarCullDist(anchor) : undefined;
     const farShadowCull = !moving && classifyFarShadowCull(anchor);
     const farOverviewCull = !moving && classifyFarOverviewCull(anchor, box);
-    return {
-      casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
+    const item: Item = {
+      ornaments: batches, casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
       subterranean, devirOnly, sanctuaryInterior, farCullDist, farShadowCull, farOverviewCull,
       inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, measure, toCanonical), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
+    return item;
   }
 
   // --- Rooms and openings ---------------------------------------------------
@@ -1331,7 +1505,6 @@ export class VisibilitySet {
    * Returns true when the shadow map has to be drawn again, and false when the last one still holds.
    */
   update(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, shadowTexel: number, height: number): boolean {
-    const { items } = this;
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.look();
@@ -1388,9 +1561,24 @@ export class VisibilitySet {
         if (changed) batch.compact(batch.levels);
       }
     }
+    // patchesDirty includes the view-projection, pixel size, enabled, and
+    // explicit invalidation (including root, cutaway and era changes).
+    const changed = patchesDirty || this.exact || this.lastExact
+      || this.lastScale !== this.amahScale || this.lastDetailScale !== this.detailScale
+      || this.lastTexel !== shadowTexel || !this.lastSun.equals(sun);
+    this.lastSun.copy(sun);
+    this.lastTexel = shadowTexel;
+    this.lastScale = this.amahScale;
+    this.lastDetailScale = this.detailScale;
+    this.lastExact = this.exact;
+    const items = changed ? this.items : this.movingItems;
+    if (!this.enabled || this.exact) {
+      for (const item of items) if (item.ornaments) for (const batch of item.ornaments) batch?.select();
+    }
     if (!this.enabled) {
-      for (const item of items) { item.seen = 0; item.planned = 0; }
-      this.showSeen();
+      for (const item of items) { item.seen = 0; item.planned = 0; item.drawn = NONE; }
+      this.showSeen(items);
+      this.stale = false;
       return true;
     }
     let due = this.stale;
@@ -1426,6 +1614,11 @@ export class VisibilitySet {
       item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item) && !this.farHidden(item)
         && this.seesBox(box, item.inside, item.rooms)
         ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
+      if (item.ornaments && !this.exact && item.seen !== NONE) {
+        const batch = item.ornaments[item.seen];
+        batch?.select(this.seesOrnament);
+        if (batch?.mesh.count === 0) item.seen = NONE;
+      }
       item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
       if (item.drawn !== NONE && !visible) due = true;
       if (item.needed === NONE) continue;
@@ -1435,7 +1628,7 @@ export class VisibilitySet {
       if (this.exact || item.drawnAt.distanceToSquared(box.min) > 1e-4 || item.drawnParts !== partsOf(item.anchor)) due = true;
       close ||= box.distanceToPoint(this.eye) < NEAR_SHADOW;
     }
-    this.showSeen();
+    this.showSeen(items);
     const others = this.othersInScene();
     const strangersChanged = others !== this.others;
     if (strangersChanged) due = true;
@@ -1489,8 +1682,7 @@ export class VisibilitySet {
 
   /** Re-run `eligible()` on all registered items (e.g. after a runtime quality change flips `castShadow`). */
   refreshCasters(): void {
-    for (let i = 0; i < this.items.length; i++) {
-      const item = this.items[i]!;
+    for (const group of this.groups) for (const item of group.items) {
       let casts = false;
       for (let k = 0; k < item.levels.length; k++) {
         const meshes = item.levels[k]!;
@@ -1549,12 +1741,19 @@ export class VisibilitySet {
    */
   withProbeVisibility<T>(fn: () => T): T {
     this.syncRoots();
+    // Probe rendering selects level zero, regardless of the viewer's LOD.
+    const restore: (() => void)[] = [];
+    for (const item of this.items) {
+      const undo = item.ornaments?.[0]?.expose();
+      if (undo) restore.push(undo);
+    }
     const prev = this.probeOverride;
     this.probeOverride = true;
     this.showSeen();
     try {
       return fn();
     } finally {
+      for (const undo of restore) undo();
       this.probeOverride = prev;
       this.restoreLayers();
     }
@@ -1568,9 +1767,17 @@ export class VisibilitySet {
   withNearShadowCasters(nearBox: THREE.Box3, fn: () => void): boolean {
     const NEAR_BIT = 1 << 2;
     const touched: THREE.Object3D[] = [];
+    const attached: THREE.InstancedMesh[] = [];
     let hasMoving = false;
     const addMesh = (obj: THREE.Object3D) => {
       if (!(obj as THREE.Mesh).isMesh || !(obj as THREE.Mesh).castShadow) return;
+      const proxy = this.mixed.get(obj as THREE.InstancedMesh);
+      if (proxy && ornaments.has(obj as THREE.InstancedMesh)) {
+        proxy.matrixWorld.copy(obj.matrixWorld);
+        obj.children.push(proxy);
+        attached.push(obj as THREE.InstancedMesh);
+        obj = proxy;
+      }
       if ((obj.layers.mask & NEAR_BIT) === 0) {
         obj.layers.mask |= NEAR_BIT;
         touched.push(obj);
@@ -1587,8 +1794,8 @@ export class VisibilitySet {
     }
     for (const { root, shadowBatch } of this.groups) {
       if (shadowBatch && standing(root)) {
-        shadowBatch.compact();
-        addMesh(shadowBatch.mesh);
+        shadowBatch.compact(NEAR_BIT);
+        touched.push(shadowBatch.mesh);
       }
     }
     for (let i = 0; i < this.strangers.length; i++) {
@@ -1602,13 +1809,16 @@ export class VisibilitySet {
       fn();
     } finally {
       for (let i = 0; i < touched.length; i++) touched[i]!.layers.mask &= ~NEAR_BIT;
+      for (const mesh of attached) {
+        const index = mesh.children.indexOf(this.mixed.get(mesh)!);
+        if (index >= 0) mesh.children.splice(index, 1);
+      }
     }
     return hasMoving;
   }
 
   /** Draw what the camera sees and nothing else of the set. */
-  private showSeen(): void {
-    const { items } = this;
+  private showSeen(items = this.items): void {
     if (this.probeOverride) {
       for (let i = 0; i < items.length; i++) {
         const { anchor, levels, casters } = items[i]!;
@@ -1637,7 +1847,7 @@ export class VisibilitySet {
       for (const { root, shadowBatch } of this.groups) {
         if (shadowBatch && standing(root)) shadowBatch.compact();
       }
-      for (const { mesh, proxy } of this.mixed) {
+      for (const [mesh, proxy] of this.mixed) {
         if (mesh.layers.mask !== ON || !standing(mesh)) continue;
         mesh.layers.mask = OFF;
         proxy.matrixWorld.copy(mesh.matrixWorld);
@@ -1653,7 +1863,7 @@ export class VisibilitySet {
     for (const { root, shadowBatch } of this.groups) {
       if (shadowBatch && standing(root)) shadowBatch.compact();
     }
-    for (const { mesh, proxy } of this.mixed) {
+    for (const [mesh, proxy] of this.mixed) {
       if (mesh.layers.mask !== ON || !standing(mesh)) continue;
       mesh.layers.mask = OFF;
       proxy.matrixWorld.copy(mesh.matrixWorld);

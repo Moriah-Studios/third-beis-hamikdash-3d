@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
 import { applyBoxUV } from '../materials/textures';
+import { indexExact, refreshOrnament } from '../engine/visibility';
 
 export type SculptedOrnamentName =
   | 'temple_rosette_sculpt'
@@ -82,6 +83,7 @@ function releasePending(slot: string): void {
  * shrinks with the camera. Their bounds stay the conservative ones the terrain built; recompute only the rest.
  */
 function refreshBounds(mesh: THREE.InstancedMesh): void {
+  refreshOrnament(mesh);
   if (mesh.userData.patchCulled === true || mesh.count <= 0) return;
   mesh.computeBoundingSphere();
 }
@@ -119,9 +121,66 @@ function dequantizeAttributes(geometry: THREE.BufferGeometry): void {
   }
 }
 
+/** Preserve the original flat-normal fallback for a mesh without authored normals. */
+function ensureNormals(g: THREE.BufferGeometry): void {
+  if (g.hasAttribute('normal')) return;
+  if (g.index) {
+    const { array, count } = g.index;
+    for (const name of ['position', 'uv']) {
+      const attr = g.getAttribute(name);
+      if (!attr) continue;
+      const size = attr.itemSize;
+      const out = new Float32Array(count * size);
+      for (let i = 0; i < count; i++) {
+        for (let k = 0; k < size; k++) out[i * size + k] = attr.array[array[i]! * size + k]!;
+      }
+      g.setAttribute(name, new THREE.BufferAttribute(out, size));
+    }
+    g.setIndex(null);
+  }
+  g.computeVertexNormals();
+}
+
+/** Same per-face projection as applyBoxUV. Split an indexed corner only
+ * where neighbouring triangles choose different faces of the UV box. */
+function projectOrnamentUV(g: THREE.BufferGeometry, tile: number): void {
+  if (!g.index) { applyBoxUV(g, tile); return; }
+  const p = g.getAttribute('position'), n = g.getAttribute('normal');
+  const { array } = g.index;
+  const slots = new Uint32Array(p.count * 6);
+  const positions: number[] = [], normals: number[] = [], uv: number[] = [];
+  const indices = new Uint32Array(array.length);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < array.length; i += 3) {
+    a.fromBufferAttribute(p, array[i]!);
+    b.fromBufferAttribute(p, array[i + 1]!);
+    c.fromBufferAttribute(p, array[i + 2]!);
+    const face = b.sub(a).cross(c.sub(a));
+    const ax = Math.abs(face.x), ay = Math.abs(face.y), az = Math.abs(face.z);
+    const axis = ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2;
+    const sign = Math.sign(face.getComponent(axis) || 1);
+    for (let k = i; k < i + 3; k++) {
+      const v = array[k]!;
+      const key = 6 * v + 2 * axis + Number(sign < 0);
+      if (!slots[key]) {
+        positions.push(p.getX(v), p.getY(v), p.getZ(v));
+        normals.push(n.getX(v), n.getY(v), n.getZ(v));
+        const x = p.getX(v) + 0, y = p.getY(v) + 0, z = p.getZ(v) + 0;
+        uv.push((axis === 0 ? -z * sign : axis === 1 ? x : x * sign) / tile, (axis === 1 ? -z * sign : y) / tile);
+        slots[key] = uv.length / 2;
+      }
+      indices[k] = slots[key]! - 1;
+    }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+}
+
 /**
  * Extract and merge all mesh geometries under `group` with local transforms baked in,
- * normalizing strictly to non-indexed `{ position, normal, uv }`.
+ * normalizing strictly to indexed `{ position, normal, uv }`.
  */
 export function extractOrnamentGeometry(
   group: THREE.Group,
@@ -140,12 +199,10 @@ export function extractOrnamentGeometry(
     const cloned = obj.geometry.clone();
     dequantizeAttributes(cloned);
     cloned.applyMatrix4(rel);
-    const nonIdx = cloned.index ? cloned.toNonIndexed() : cloned;
-    if (nonIdx !== cloned) cloned.dispose();
-    if (!nonIdx.getAttribute('normal')) nonIdx.computeVertexNormals();
-    if (!nonIdx.getAttribute('uv')) applyBoxUV(nonIdx, boxUvTile);
-    keepAttributes(nonIdx, keep);
-    parts.push(nonIdx);
+    keepAttributes(cloned, keep);
+    ensureNormals(cloned);
+    if (!cloned.hasAttribute('uv')) projectOrnamentUV(cloned, boxUvTile);
+    parts.push(cloned.index ? cloned : indexExact(cloned));
   });
 
   if (parts.length === 0) return null;
@@ -153,6 +210,7 @@ export function extractOrnamentGeometry(
   if (parts.length > 1) for (const p of parts) p.dispose();
   if (!merged) return null;
   if (scale !== 1) merged.scale(scale, scale, scale);
+  indexExact(merged);
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
   return merged;
@@ -160,7 +218,7 @@ export function extractOrnamentGeometry(
 
 /**
  * Extract bark and stone (`aLeaf = 0`, see `SOLID_MESH_RE`) and `canopy` (`aLeaf = 1`) meshes under `group`,
- * producing a non-indexed `{ position, normal, color, aLeaf }` geometry matching
+ * producing an indexed `{ position, normal, color, aLeaf }` geometry matching
  * `createFoliageMaterial()` in `src/engine/scene.ts` on both WebGL2 and WebGPU.
  */
 export function extractFoliageGeometry(
@@ -179,13 +237,11 @@ export function extractFoliageGeometry(
     const cloned = obj.geometry.clone();
     dequantizeAttributes(cloned);
     cloned.applyMatrix4(rel);
-    const nonIdx = cloned.index ? cloned.toNonIndexed() : cloned;
-    if (nonIdx !== cloned) cloned.dispose();
-    if (!nonIdx.getAttribute('normal')) nonIdx.computeVertexNormals();
-    nonIdx.deleteAttribute('uv');
-    nonIdx.computeBoundingBox();
-    const box = nonIdx.boundingBox!;
-    const pos = nonIdx.getAttribute('position');
+    keepAttributes(cloned, keep);
+    ensureNormals(cloned);
+    cloned.computeBoundingBox();
+    const box = cloned.boundingBox!;
+    const pos = cloned.getAttribute('position');
     const isBark = SOLID_MESH_RE.test(obj.name);
     const low = isBark ? palette.barkLow : palette.canopyLow;
     const high = isBark ? palette.barkHigh : palette.canopyHigh;
@@ -198,16 +254,16 @@ export function extractFoliageGeometry(
       colors[i * 3 + 1] = low[1] + (high[1] - low[1]) * t;
       colors[i * 3 + 2] = low[2] + (high[2] - low[2]) * t;
     }
-    nonIdx.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    nonIdx.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(pos.count).fill(leaf), 1));
-    keepAttributes(nonIdx, keep);
-    parts.push(nonIdx);
+    cloned.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    cloned.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(pos.count).fill(leaf), 1));
+    parts.push(cloned.index ? cloned : indexExact(cloned));
   });
 
   if (parts.length === 0) return null;
   const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts, false);
   if (parts.length > 1) for (const p of parts) p.dispose();
   if (!merged) return null;
+  indexExact(merged);
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
   return merged;

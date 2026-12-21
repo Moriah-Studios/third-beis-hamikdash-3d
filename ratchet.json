@@ -4,7 +4,7 @@
   "ceilings": {
     "pointLightConstructors": 6,
     "tslFallbackSites": 3,
-    "rawShaderMaterials": 39,
+    "rawShaderMaterials": 38,
     "doubleSideMaterials": 68,
     "forbiddenReferences": 0,
     "latinInHebrewData": 0,

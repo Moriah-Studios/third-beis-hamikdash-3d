@@ -1924,6 +1924,26 @@ function sampleHeights(heights: readonly number[], u: number): number {
   const i = Math.min(heights.length - 2, Math.floor(f));
   return THREE.MathUtils.lerp(heights[i]!, heights[i + 1]!, f - i);
 }
+/** One coordinate of `sampleRouteXZ` (0 = x, 1 = z): the same arithmetic, with no array made. For the loop of every frame. */
+function routeCoord(xz: readonly (readonly [number, number])[], cum: readonly number[], d: number, axis: 0 | 1): number {
+  const clamped = THREE.MathUtils.clamp(d, 0, cum[cum.length - 1]!);
+  let i = 1;
+  while (i < xz.length - 1 && cum[i]! < clamped) i++;
+  const from = xz[i - 1]![axis];
+  const to = xz[i]![axis];
+  const seg = cum[i]! - cum[i - 1]!;
+  const f = seg > 1e-9 ? (clamped - cum[i - 1]!) / seg : 1;
+  return from + (to - from) * f;
+}
+/** Height of the ground in amos at fraction `uf` of a walk. `onSheniRamp`: the walk is on the ramp of the Second Temple altar. */
+function walkHeightAt(wp: NonNullable<StoryActorRig['walkPath']>, onSheniRamp: boolean, uf: number): number {
+  if (onSheniRamp) {
+    return sheniRampY(wp.route
+      ? routeCoord(wp.route.xz, wp.route.cum, THREE.MathUtils.clamp(uf, 0, 1) * wp.route.cum[wp.route.cum.length - 1]!, 1)
+      : THREE.MathUtils.lerp(wp.from[2], wp.to[2], uf));
+  }
+  return wp.heights ? sampleHeights(wp.heights, uf) : THREE.MathUtils.lerp(wp.from[1], wp.to[1], uf);
+}
 
 export function createStoryStage(): StoryStageController {
   const mats = createStageMats();
@@ -4383,10 +4403,17 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         let wx = THREE.MathUtils.lerp(wp.from[0], wp.to[0], u);
         let wz = THREE.MathUtils.lerp(wp.from[2], wp.to[2], u);
         if (wp.route) {
-          const [rx, rz, yaw] = pointAlongRoute(wp.route.xz, wp.route.cum, u);
-          wx = rx;
-          wz = rz;
-          a.root.rotation.y = yaw;
+          // `pointAlongRoute`, with no arrays made.
+          const { xz, cum } = wp.route;
+          const total = cum[cum.length - 1]!;
+          const d = THREE.MathUtils.clamp(u, 0, 1) * total;
+          const look = Math.min(0.45, total * 0.25);
+          wx = routeCoord(xz, cum, d, 0);
+          wz = routeCoord(xz, cum, d, 1);
+          a.root.rotation.y = Math.atan2(
+            routeCoord(xz, cum, d + look, 0) - routeCoord(xz, cum, d - look, 0),
+            routeCoord(xz, cum, d + look, 1) - routeCoord(xz, cum, d - look, 1),
+          );
         }
         const curY = currentScene === 'shimon_fire'
           ? sheniRampY(wz)
@@ -4396,12 +4423,11 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         if (totalM > 0.1) {
           const uNext = Math.min(1, u + 0.04);
           const uPrev = Math.max(0, u - 0.04);
-          const yAtU = (uf: number) => currentScene === 'shimon_fire'
-            ? sheniRampY(wp.route ? pointAlongRoute(wp.route.xz, wp.route.cum, uf)[1] : THREE.MathUtils.lerp(wp.from[2], wp.to[2], uf))
-            : wp.heights
-              ? sampleHeights(wp.heights, uf)
-              : THREE.MathUtils.lerp(wp.from[1], wp.to[1], uf);
-          walkGrade = THREE.MathUtils.clamp(((yAtU(uNext) - yAtU(uPrev)) * AMAH) / Math.max(0.1, (uNext - uPrev) * totalM), -0.4, 0.4);
+          const onSheniRamp = currentScene === 'shimon_fire';
+          walkGrade = THREE.MathUtils.clamp(
+            ((walkHeightAt(wp, onSheniRamp, uNext) - walkHeightAt(wp, onSheniRamp, uPrev)) * AMAH) / Math.max(0.1, (uNext - uPrev) * totalM),
+            -0.4, 0.4,
+          );
         }
         a.root.position.set(wx * AMAH, curY * AMAH, wz * AMAH);
       }
@@ -4716,8 +4742,12 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         const speaking = (a.action === 'consoling' || a.action === 'hold_flask_high') ? 0.55 : 0;
         updateDetailedHumanMicroLife(a, elapsed, a.phase, speaking);
       }
-      a.root.updateMatrixWorld(true);
     }
+
+    // The effects of a scene and the planted staffs read world matrices. One pass from the group renews every actor for
+    // them. A scene with neither leaves it to the renderer, which renews all matrices before it draws. The labels need
+    // no pass: `getProjectedLabels` renews the chain of each anchor itself.
+    if (fxUpdate || staffed.length > 0) group.updateMatrixWorld(true);
 
     updateStaffs();
     fxUpdate?.(elapsed, sceneElapsed);

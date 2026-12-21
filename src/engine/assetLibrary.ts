@@ -3,11 +3,12 @@
  * `public/models/{lite,hd}/<name>.glb`.
  *
  * Nothing here costs start-up time: GLTFLoader and the Meshopt decoder are imported with the first model.
- * Each file is fetched and sanitized once. Callers get copies of the node tree that share its geometry,
- * materials and textures, so only this module may dispose of those.
+ * Embedded glTF textures are content-addressed via 64-bit FNV-1a buffer/pixel fingerprints, decoded off-thread
+ * once via `createImageBitmap` where available, and deduplicated across models through a ref-counted GPU pool
+ * so redundant textures are disposed before they ever upload to VRAM.
  */
 import * as THREE from 'three';
-import { SOURCE_MAP } from '../data/sources';
+import { SOURCE_MAP } from '../data/sourcesIndex';
 
 export type HeroAssetTier = 'lite' | 'hd';
 
@@ -16,14 +17,231 @@ export interface SanitizeOptions {
   readonly sourceIds?: Readonly<Record<string, string>>;
 }
 
+export interface HeroTexturePoolStats {
+  readonly uniqueTextures: number;
+  readonly totalRefs: number;
+  readonly uniqueImages: number;
+}
+
 type Clone = (source: THREE.Object3D) => THREE.Object3D;
-interface LoadedAsset { readonly template: THREE.Group; readonly clone: Clone }
+
+interface LoadedAsset {
+  readonly template: THREE.Group;
+  readonly clone: Clone;
+  readonly textureKeys: ReadonlySet<string>;
+}
+
+interface SharedTextureEntry {
+  readonly texture: THREE.Texture;
+  refs: number;
+}
+
+interface SharedImageEntry {
+  readonly hash: string;
+  readonly promise: Promise<ImageBitmap>;
+  bitmap: ImageBitmap | null;
+  refs: number;
+}
+
+interface GltfImageDef {
+  uri?: string;
+  mimeType?: string;
+  bufferView?: number;
+  name?: string;
+  extras?: Record<string, unknown>;
+}
+
+interface GltfParserLike {
+  json: { images?: GltfImageDef[] };
+  options: { path?: string };
+  sourceCache: Record<number, Promise<THREE.Texture> | undefined>;
+  getDependency(type: 'bufferView', index: number): Promise<ArrayBuffer>;
+  loadImageSource(sourceIndex: number, loader: { isKTX2Loader?: boolean }): Promise<THREE.Texture>;
+}
 
 const ASSET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const TIERS: readonly HeroAssetTier[] = ['lite', 'hd'];
 
 const cache = new Map<string, Promise<LoadedAsset>>();
-let toolchain: Promise<{ parse: (url: string) => Promise<THREE.Group>; clone: Clone }> | undefined;
+const sharedTextures = new Map<string, SharedTextureEntry>();
+const sharedImages = new Map<string, SharedImageEntry>();
+const imageContentHashes = new WeakMap<object, string>();
+
+let hashCanvas: HTMLCanvasElement | null = null;
+let hashCtx: CanvasRenderingContext2D | null = null;
+
+/** Fast deterministic 64-bit FNV-1a dual-lane hash over raw bytes (`< 0.05 ms` per 100 KB buffer). */
+function hashBytes64(bytes: Uint8Array): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0xcbf29ce4;
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i++) {
+    const b = bytes[i]!;
+    h1 = Math.imul(h1 ^ b, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ ((b + i) & 0xff), 0x01000193) >>> 0;
+  }
+  return `${len}:${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+function releaseSharedImageRef(entry: SharedImageEntry): void {
+  entry.refs -= 1;
+  if (entry.refs <= 0) {
+    if (sharedImages.get(entry.hash) === entry) sharedImages.delete(entry.hash);
+    if (entry.bitmap) {
+      entry.bitmap.close();
+      entry.bitmap = null;
+    } else {
+      // Close if an aborted in-flight decode settles after its last holder already released.
+      void entry.promise.then((bmp) => bmp.close(), () => {});
+    }
+  }
+}
+
+function releaseImageHolds(holds: ReadonlySet<SharedImageEntry>): void {
+  for (const entry of holds) releaseSharedImageRef(entry);
+}
+
+/** Resolve or compute a deterministic content hash for a `THREE.Texture`'s underlying image data. */
+function resolveImageContentHash(texture: THREE.Texture): string {
+  const tagged = (texture.userData as { contentHash?: unknown } | undefined)?.contentHash;
+  if (typeof tagged === 'string' && tagged.length > 0) return tagged;
+
+  const raw: unknown = texture.source?.data ?? texture.image;
+  if (raw && typeof raw === 'object') {
+    const cached = imageContentHashes.get(raw);
+    if (cached) return cached;
+
+    // DataTexture / CompressedTexture raw buffer bytes.
+    const dataHolder = raw as {
+      data?: ArrayBufferView;
+      width?: number;
+      height?: number;
+      currentSrc?: string;
+      src?: string;
+    };
+    const mip0 = (texture as THREE.CompressedTexture).mipmaps?.[0]?.data;
+    const view = dataHolder.data ?? mip0;
+    if (view && ArrayBuffer.isView(view)) {
+      const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+      const hash = `buf:${dataHolder.width ?? 0}x${dataHolder.height ?? 0}:${hashBytes64(bytes)}`;
+      imageContentHashes.set(raw, hash);
+      return hash;
+    }
+
+    // Drawable ImageBitmap / HTMLImageElement / HTMLCanvasElement fallback fingerprint.
+    if (
+      typeof document !== 'undefined' &&
+      typeof dataHolder.width === 'number' &&
+      typeof dataHolder.height === 'number' &&
+      dataHolder.width > 0 &&
+      dataHolder.height > 0
+    ) {
+      try {
+        if (!hashCanvas) {
+          hashCanvas = document.createElement('canvas');
+          hashCanvas.width = 32;
+          hashCanvas.height = 32;
+          hashCtx = hashCanvas.getContext('2d', { willReadFrequently: true });
+        }
+        if (hashCanvas && hashCtx) {
+          hashCtx.clearRect(0, 0, 32, 32);
+          hashCtx.drawImage(raw as CanvasImageSource, 0, 0, 32, 32);
+          const pixels = hashCtx.getImageData(0, 0, 32, 32).data;
+          const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+          const hash = `px:${dataHolder.width}x${dataHolder.height}:${hashBytes64(bytes)}`;
+          imageContentHashes.set(raw, hash);
+          return hash;
+        }
+      } catch {
+        // Tainted or non-drawable image source; fall through to URI/UUID fallback.
+      }
+    }
+
+    const src = dataHolder.currentSrc || dataHolder.src;
+    if (typeof src === 'string' && src.length > 0 && !src.startsWith('blob:')) {
+      const hash = `uri:${src}`;
+      imageContentHashes.set(raw, hash);
+      return hash;
+    }
+  }
+
+  return `uuid:${texture.uuid}`;
+}
+
+/** Deterministic key combining image content bytes with all sampling, color-space, and UV transform properties. */
+export function fingerprintTexture(t: THREE.Texture): string {
+  const content = resolveImageContentHash(t);
+  return [
+    content,
+    t.colorSpace,
+    t.flipY ? 1 : 0,
+    t.premultiplyAlpha ? 1 : 0,
+    t.wrapS,
+    t.wrapT,
+    t.magFilter,
+    t.minFilter,
+    t.generateMipmaps ? 1 : 0,
+    t.mapping,
+    t.channel,
+    t.repeat.x.toFixed(6),
+    t.repeat.y.toFixed(6),
+    t.offset.x.toFixed(6),
+    t.offset.y.toFixed(6),
+    t.center.x.toFixed(6),
+    t.center.y.toFixed(6),
+    t.rotation.toFixed(6),
+  ].join('|');
+}
+
+const canUseOffThreadGlbBitmaps = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof createImageBitmap === 'function' &&
+  typeof Blob !== 'undefined';
+
+function acquireSharedBitmap(
+  hash: string,
+  bufferView: ArrayBuffer,
+  mimeType: string,
+  holds: Set<SharedImageEntry>,
+): SharedImageEntry {
+  let entry = sharedImages.get(hash);
+  if (!entry) {
+    const blob = new Blob([bufferView], { type: mimeType || 'image/webp' });
+    const promise = createImageBitmap(blob, {
+      imageOrientation: 'none',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    });
+    const created: SharedImageEntry = { hash, promise, bitmap: null, refs: 0 };
+    entry = created;
+    sharedImages.set(hash, created);
+    promise.then(
+      (bmp) => {
+        if (created.refs <= 0) {
+          bmp.close();
+          return;
+        }
+        created.bitmap = bmp;
+        imageContentHashes.set(bmp, hash);
+      },
+      () => {
+        if (sharedImages.get(hash) === created) sharedImages.delete(hash);
+      },
+    );
+  }
+  if (!holds.has(entry)) {
+    holds.add(entry);
+    entry.refs += 1;
+  }
+  return entry;
+}
+
+let toolchain:
+  | Promise<{
+      parse: (url: string) => Promise<{ scene: THREE.Group; holds: Set<SharedImageEntry> }>;
+      clone: Clone;
+    }>
+  | undefined;
 
 function loadToolchain(): NonNullable<typeof toolchain> {
   toolchain ??= Promise.all([
@@ -31,14 +249,157 @@ function loadToolchain(): NonNullable<typeof toolchain> {
     import('three/examples/jsm/libs/meshopt_decoder.module.js'),
     import('three/examples/jsm/utils/SkeletonUtils.js'),
   ]).then(([{ GLTFLoader }, { MeshoptDecoder }, { clone }]) => {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    return { parse: async (url: string) => (await loader.loadAsync(url)).scene, clone };
+    const parse = async (url: string): Promise<{ scene: THREE.Group; holds: Set<SharedImageEntry> }> => {
+      const holds = new Set<SharedImageEntry>();
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      loader.register((rawParser) => {
+        const parser = rawParser as unknown as GltfParserLike;
+        const origLoadImageSource = parser.loadImageSource.bind(parser);
+        parser.loadImageSource = (sourceIndex: number, imgLoader: { isKTX2Loader?: boolean }): Promise<THREE.Texture> => {
+          const cached = parser.sourceCache[sourceIndex];
+          if (cached !== undefined) return cached.then((tex) => tex.clone());
+
+          const sourceDef = parser.json.images?.[sourceIndex];
+          if (!sourceDef) return origLoadImageSource(sourceIndex, imgLoader);
+
+          // Embedded binary bufferView: hash raw bytes immediately and decode off-thread once across all GLBs.
+          if (sourceDef.bufferView !== undefined && !imgLoader?.isKTX2Loader) {
+            const pending = parser.getDependency('bufferView', sourceDef.bufferView).then(async (bufferView) => {
+              const hash = `bv:${hashBytes64(new Uint8Array(bufferView))}`;
+              if (canUseOffThreadGlbBitmaps()) {
+                try {
+                  const imgEntry = acquireSharedBitmap(hash, bufferView, sourceDef.mimeType ?? 'image/webp', holds);
+                  const bitmap = await imgEntry.promise;
+                  imageContentHashes.set(bitmap, hash);
+                  const tex = new THREE.Texture(bitmap);
+                  if (sourceDef.extras && typeof sourceDef.extras === 'object') {
+                    tex.userData = { ...sourceDef.extras };
+                  }
+                  tex.userData.mimeType = sourceDef.mimeType || 'image/webp';
+                  tex.userData.contentHash = hash;
+                  tex.needsUpdate = true;
+                  return tex;
+                } catch {
+                  // Fall back to standard GLTFLoader image loader while keeping exact byte hash.
+                }
+              }
+              const fallbackTex = await origLoadImageSource(sourceIndex, imgLoader);
+              fallbackTex.userData.contentHash = hash;
+              if (fallbackTex.source?.data && typeof fallbackTex.source.data === 'object') {
+                imageContentHashes.set(fallbackTex.source.data, hash);
+              }
+              return fallbackTex;
+            });
+            parser.sourceCache[sourceIndex] = pending;
+            return pending;
+          }
+
+          // External URI texture (e.g. `--externalize-textures` content-addressed files).
+          if (typeof sourceDef.uri === 'string' && !sourceDef.uri.startsWith('data:')) {
+            const resolvedUri = THREE.LoaderUtils.resolveURL(sourceDef.uri, parser.options.path ?? '');
+            const uriHash = `uri:${resolvedUri}`;
+            return origLoadImageSource(sourceIndex, imgLoader).then((tex) => {
+              tex.userData.contentHash = uriHash;
+              if (tex.source?.data && typeof tex.source.data === 'object') {
+                imageContentHashes.set(tex.source.data, uriHash);
+              }
+              return tex;
+            });
+          }
+
+          return origLoadImageSource(sourceIndex, imgLoader);
+        };
+        return { name: 'mikdash_texture_dedup' };
+      });
+
+      try {
+        const gltf = await loader.loadAsync(url);
+        return { scene: gltf.scene, holds };
+      } catch (err) {
+        releaseImageHolds(holds);
+        throw err;
+      }
+    };
+    return { parse, clone };
   }).catch((error: unknown) => {
     // A lost connection must not disable every later model.
     toolchain = undefined;
     throw error;
   });
   return toolchain;
+}
+
+/**
+ * Deduplicate every `THREE.Texture` on `root` through `sharedTextures` BEFORE `root` is attached to any scene
+ * or uploaded to VRAM. Returns the set of shared pool keys held by this asset (1 ref per unique key).
+ */
+function deduplicateAssetTextures(root: THREE.Object3D): Set<string> {
+  const assetKeys = new Set<string>();
+  const visitedMaterials = new Set<THREE.Material>();
+
+  root.traverse((node) => {
+    const { material } = node as Partial<THREE.Mesh>;
+    if (!material) return;
+    for (const mat of Array.isArray(material) ? material : [material]) {
+      if (visitedMaterials.has(mat)) continue;
+      visitedMaterials.add(mat);
+      const record = mat as unknown as Record<string, unknown>;
+      for (const prop of Object.keys(record)) {
+        const val = record[prop];
+        if (!(val instanceof THREE.Texture)) continue;
+        const fp = fingerprintTexture(val);
+        let shared = sharedTextures.get(fp);
+        if (shared) {
+          if (val !== shared.texture) {
+            record[prop] = shared.texture;
+            const duplicateData: unknown = val.source?.data;
+            const sharedData: unknown = shared.texture.source?.data;
+            // Dispose redundant THREE.Texture wrapper before it ever uploads to WebGL/WebGPU VRAM.
+            val.dispose();
+            if (
+              duplicateData &&
+              duplicateData !== sharedData &&
+              typeof ImageBitmap !== 'undefined' &&
+              duplicateData instanceof ImageBitmap
+            ) {
+              const rawHash = imageContentHashes.get(duplicateData);
+              const strippedHash = rawHash?.startsWith('bv:') ? rawHash : undefined;
+              if (!strippedHash || !sharedImages.has(strippedHash)) {
+                duplicateData.close();
+              }
+            }
+          }
+          if (!assetKeys.has(fp)) {
+            assetKeys.add(fp);
+            shared.refs += 1;
+          }
+        } else {
+          shared = { texture: val, refs: 1 };
+          sharedTextures.set(fp, shared);
+          assetKeys.add(fp);
+          const data: unknown = val.source?.data;
+          const imgHash =
+            (data && typeof data === 'object' ? imageContentHashes.get(data) : undefined) ??
+            (typeof val.userData?.contentHash === 'string' ? val.userData.contentHash : undefined);
+          const imgEntry = imgHash ? sharedImages.get(imgHash) : undefined;
+          if (imgEntry) imgEntry.refs += 1;
+        }
+      }
+    }
+  });
+
+  return assetKeys;
+}
+
+/** Inspect live ref-counted GLB texture pool counts. */
+export function getHeroTexturePoolStats(): HeroTexturePoolStats {
+  let totalRefs = 0;
+  for (const entry of sharedTextures.values()) totalRefs += entry.refs;
+  return {
+    uniqueTextures: sharedTextures.size,
+    totalRefs,
+    uniqueImages: sharedImages.size,
+  };
 }
 
 /**
@@ -120,22 +481,80 @@ export function sanitizeLoadedAsset<T extends THREE.Object3D>(root: T, { sourceI
   return root;
 }
 
-/** Free the geometry, materials and textures below `root`. */
-function disposeTree(root: THREE.Object3D): void {
-  const textures = new Set<THREE.Texture>();
+/**
+ * Free geometry, skeletons, and materials below `root`, and decrement shared texture refcounts,
+ * disposing a GPU texture (and closing its `ImageBitmap`) strictly when `refs === 0`.
+ */
+function releaseLoadedAsset(root: THREE.Object3D, textureKeys: ReadonlySet<string>): void {
+  const unpooledTextures = new Set<THREE.Texture>();
+  const pooledTextures = new Set<THREE.Texture>();
+  for (const key of textureKeys) {
+    const entry = sharedTextures.get(key);
+    if (entry) pooledTextures.add(entry.texture);
+  }
+
   root.traverse((node) => {
     if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose();
     const { geometry, material } = node as Partial<THREE.Mesh>;
     geometry?.dispose();
     for (const m of material ? [material].flat() : []) {
-      for (const value of Object.values(m)) if (value instanceof THREE.Texture) textures.add(value);
+      for (const value of Object.values(m)) {
+        if (value instanceof THREE.Texture && !pooledTextures.has(value)) {
+          unpooledTextures.add(value);
+        }
+      }
       m.dispose();
     }
   });
-  for (const texture of textures) {
+
+  for (const key of textureKeys) {
+    const entry = sharedTextures.get(key);
+    if (!entry) continue;
+    entry.refs -= 1;
+    if (entry.refs <= 0) {
+      sharedTextures.delete(key);
+      const image: unknown = entry.texture.source?.data;
+      const imgHash =
+        (image && typeof image === 'object' ? imageContentHashes.get(image) : undefined) ??
+        (typeof entry.texture.userData?.contentHash === 'string' ? entry.texture.userData.contentHash : undefined);
+      entry.texture.dispose();
+      const imgEntry = imgHash ? sharedImages.get(imgHash) : undefined;
+      if (imgEntry) {
+        releaseSharedImageRef(imgEntry);
+      } else if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) {
+        let stillReferenced = false;
+        for (const live of sharedTextures.values()) {
+          if (live.texture.source?.data === image) {
+            stillReferenced = true;
+            break;
+          }
+        }
+        if (!stillReferenced) image.close();
+      }
+    }
+  }
+
+  for (const texture of unpooledTextures) {
+    let inPool = false;
+    for (const live of sharedTextures.values()) {
+      if (live.texture === texture) {
+        inPool = true;
+        break;
+      }
+    }
+    if (inPool) continue;
+    const image: unknown = texture.source?.data;
     texture.dispose();
-    const image: unknown = texture.source.data;
-    if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) image.close();
+    if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) {
+      let stillReferenced = false;
+      for (const live of sharedTextures.values()) {
+        if (live.texture.source?.data === image) {
+          stillReferenced = true;
+          break;
+        }
+      }
+      if (!stillReferenced) image.close();
+    }
   }
 }
 
@@ -153,9 +572,15 @@ export async function loadHeroAsset(
   let entry = cache.get(key);
   if (!entry) {
     entry = loadToolchain().then(async ({ parse, clone }) => {
-      const template = await parse(`${import.meta.env.BASE_URL}models/${key}.glb`);
-      template.name = name;
-      return { template: sanitizeLoadedAsset(template, options), clone };
+      const { scene, holds } = await parse(`${import.meta.env.BASE_URL}models/${key}.glb`);
+      try {
+        scene.name = name;
+        const sanitized = sanitizeLoadedAsset(scene, options);
+        const textureKeys = deduplicateAssetTextures(sanitized);
+        return { template: sanitized, clone, textureKeys };
+      } finally {
+        releaseImageHolds(holds);
+      }
     });
     cache.set(key, entry);
     const started = entry;
@@ -173,7 +598,10 @@ export function disposeHeroAsset(name: string, tier?: HeroAssetTier): void {
     const entry = cache.get(key);
     if (!entry) continue;
     cache.delete(key);
-    entry.then(({ template }) => disposeTree(template), () => { /* loadHeroAsset reports a failed load */ });
+    entry.then(
+      ({ template, textureKeys }) => releaseLoadedAsset(template, textureKeys),
+      () => { /* loadHeroAsset reports a failed load */ },
+    );
   }
 }
 

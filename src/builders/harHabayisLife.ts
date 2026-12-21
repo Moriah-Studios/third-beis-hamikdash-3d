@@ -4548,6 +4548,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let holyDay = false;
   let ezrasNashim = false;
   let quality: QualityPreset = 'medium';
+  /** False until `setQuality` has told the hero pool its tier. */
+  let heroTierGiven = false;
   let nearPx = 24;
   let time = 0;
   let disposed = false;
@@ -4832,6 +4834,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     followers.push({ name, leaderName, mesh: farFollower, leader: farLeader, isFar: true });
   }
 
+  /** How many times the numbers of an attribute have been changed. */
+  const dataVersion = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): number =>
+    (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute
+      ? (a as THREE.InterleavedBufferAttribute).data.version
+      : (a as THREE.BufferAttribute).version;
+
   // Zero-GC growable geometry batcher merging all far cloth layers (1 draw) and all far matte layers (1 draw).
   class FarBatch {
     readonly mesh: THREE.Mesh;
@@ -4848,6 +4856,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     private readonly posRange = { start: 0, count: 0 };
     private readonly colRange = { start: 0, count: 0 };
     private readonly idxRange = { start: 0, count: 0 };
+    // What the last `update` merged: for each source its instance count and the arrays that it read. While this
+    // matches, the index buffer already holds exactly what would be written, so it is neither rewritten nor uploaded.
+    private layoutNow: unknown[] = [];
+    private layoutPrev: unknown[] = [];
+    private layoutLen = -1;
+    // The instance colours and alternate colours that the vertex colours in `col` were made from. While the layout and
+    // these match, the vertex colours are the same too, and they are neither rewritten nor uploaded.
+    private tintSeen = new Float32Array(0);
 
     constructor(name: string, material: THREE.Material, private readonly useDye: boolean) {
       this.posAttr.setUsage(THREE.DynamicDrawUsage);
@@ -4870,7 +4886,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       group.add(this.mesh);
     }
 
-    private ensure(needV: number, needI: number): void {
+    /** True when new, empty buffers were made, so that everything must be written again. */
+    private ensure(needV: number, needI: number): boolean {
       let rebuilt = false;
       if (needV > this.vCap || (needV * 3 < this.vCap && this.vCap > 4096)) {
         this.vCap = needV > this.vCap
@@ -4906,32 +4923,125 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         this.mesh.geometry.dispose();
         this.mesh.geometry = nextGeo;
       }
+      return rebuilt;
     }
 
     update(sources: readonly THREE.InstancedMesh[], staticGeo?: THREE.BufferGeometry | null): void {
       let needV = 0;
       let needI = 0;
+      let tints = 0;
+      const layout = this.layoutNow;
+      let n = 0;
       for (let s = 0; s < sources.length; s++) {
         const inst = sources[s]!;
-        if (!inst.count) continue;
+        const count = inst.count;
+        layout[n++] = count;
+        if (!count) continue;
         const g = inst.geometry;
         const pv = g.getAttribute('position');
+        layout[n++] = pv ? pv.array : null;
         if (!pv) continue;
-        needV += pv.count * inst.count;
-        needI += (g.index ? g.index.count : pv.count) * inst.count;
+        const nv = g.getAttribute('normal');
+        const cv = g.getAttribute('color');
+        const ix = g.index;
+        const dye = g.getAttribute('aDye');
+        const mask = g.getAttribute(this.useDye ? 'aTrimMask' : 'aHairMask');
+        const alt = g.getAttribute('aAltColor');
+        layout[n++] = pv.count;
+        layout[n++] = nv ? nv.array : null;
+        layout[n++] = cv ? cv.array : null;
+        layout[n++] = cv ? cv.itemSize : 0;
+        layout[n++] = cv ? dataVersion(cv) : 0;
+        layout[n++] = ix ? ix.array : null;
+        layout[n++] = ix ? ix.count : 0;
+        layout[n++] = ix ? ix.version : 0;
+        layout[n++] = dye ? dye.array : null;
+        layout[n++] = dye ? dataVersion(dye) : 0;
+        layout[n++] = mask ? mask.array : null;
+        layout[n++] = mask ? dataVersion(mask) : 0;
+        layout[n++] = inst.instanceColor ? inst.instanceColor.array : null;
+        layout[n++] = alt ? alt.array : null;
+        needV += pv.count * count;
+        needI += (ix ? ix.count : pv.count) * count;
+        tints += count;
       }
       const sPos = staticGeo?.getAttribute('position');
       const sNrm = staticGeo?.getAttribute('normal');
+      const withStatic = Boolean(staticGeo && sPos && sNrm && sPos.count);
+      layout[n++] = withStatic ? staticGeo : null;
       if (staticGeo && sPos && sNrm && sPos.count) {
+        const sCol = staticGeo.getAttribute('color');
+        const sIdx = staticGeo.index;
+        layout[n++] = sPos.array;
+        layout[n++] = sPos.count;
+        layout[n++] = dataVersion(sPos);
+        layout[n++] = sNrm.array;
+        layout[n++] = dataVersion(sNrm);
+        layout[n++] = sCol ? sCol.array : null;
+        layout[n++] = sCol ? sCol.itemSize : 0;
+        layout[n++] = sCol ? dataVersion(sCol) : 0;
+        layout[n++] = sIdx ? sIdx.array : null;
+        layout[n++] = sIdx ? sIdx.count : 0;
+        layout[n++] = sIdx ? sIdx.version : 0;
         needV += sPos.count;
-        needI += staticGeo.index ? staticGeo.index.count : sPos.count;
+        needI += sIdx ? sIdx.count : sPos.count;
       }
       if (!needV || !needI) {
         this.mesh.visible = false;
         this.mesh.geometry.setDrawRange(0, 0);
+        this.layoutLen = -1;
         return;
       }
-      this.ensure(needV, needI);
+      // New buffers are empty: nothing in them can be kept.
+      let sameLayout = !this.ensure(needV, needI) && n === this.layoutLen;
+      if (sameLayout) {
+        const before = this.layoutPrev;
+        for (let i = 0; i < n; i++) {
+          if (before[i] !== layout[i]) {
+            sameLayout = false;
+            break;
+          }
+        }
+      }
+      this.layoutNow = this.layoutPrev;
+      this.layoutPrev = layout;
+      this.layoutLen = n;
+      // Compare the tints of every instance with those of the last frame, and keep them for the next one.
+      let sameTints = sameLayout;
+      if (this.tintSeen.length < tints * 6) {
+        this.tintSeen = new Float32Array(max(tints * 6, Math.ceil(this.tintSeen.length * 1.5), 768));
+        sameTints = false;
+      }
+      const seen = this.tintSeen;
+      let so = 0;
+      for (let s = 0; s < sources.length; s++) {
+        const inst = sources[s]!;
+        const count3 = inst.count * 3;
+        if (!count3) continue;
+        const g = inst.geometry;
+        if (!g.getAttribute('position')) continue;
+        const ic = inst.instanceColor ? (inst.instanceColor.array as Float32Array) : null;
+        const altAttr = g.getAttribute('aAltColor');
+        const aArr = altAttr ? (altAttr.array as Float32Array) : null;
+        for (let j = 0; j < count3; j++) {
+          const v = ic ? ic[j]! : 1;
+          if (seen[so + j] !== v) {
+            seen[so + j] = v;
+            sameTints = false;
+          }
+        }
+        so += count3;
+        for (let j = 0; j < count3; j++) {
+          const v = aArr ? aArr[j]! : 1;
+          if (seen[so + j] !== v) {
+            seen[so + j] = v;
+            sameTints = false;
+          }
+        }
+        so += count3;
+      }
+      const writeIndex = !sameLayout;
+      const writeColor = !sameTints;
       const outP = this.pos;
       const outN = this.nrm;
       const outC = this.col;
@@ -4964,6 +5074,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         const tArr = trimAttr ? (trimAttr.array as Float32Array) : null;
         const hArr = hairAttr ? (hairAttr.array as Float32Array) : null;
         const aArr = altAttr ? (altAttr.array as Float32Array) : null;
+        // The dye of a hair-masked part, read once for the source and not once for every vertex.
+        const hairDyeAttr = hArr && aArr ? g.getAttribute('aDye') : undefined;
+        const hdArr = hairDyeAttr ? (hairDyeAttr.array as Float32Array) : null;
+        const idxArr = gIdx ? gIdx.array : null;
         const mats = inst.instanceMatrix.array as Float32Array;
         const ic = inst.instanceColor ? (inst.instanceColor.array as Float32Array) : null;
         for (let k = 0; k < count; k++) {
@@ -4972,73 +5086,103 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           const m4 = mats[mo + 4]!, m5 = mats[mo + 5]!, m6 = mats[mo + 6]!;
           const m8 = mats[mo + 8]!, m9 = mats[mo + 9]!, m10 = mats[mo + 10]!;
           const m12 = mats[mo + 12]!, m13 = mats[mo + 13]!, m14 = mats[mo + 14]!;
-          const ir = ic ? ic[k * 3]! : 1;
-          const ig = ic ? ic[k * 3 + 1]! : 1;
-          const ib = ic ? ic[k * 3 + 2]! : 1;
-          const ar = aArr ? aArr[k * 3]! : 1;
-          const ag = aArr ? aArr[k * 3 + 1]! : 1;
-          const ab = aArr ? aArr[k * 3 + 2]! : 1;
           const vo = vOff * 3;
-          for (let j = 0; j < gV; j++) {
-            const j3 = j * 3;
-            const px = pArr[j3]!, py = pArr[j3 + 1]!, pz = pArr[j3 + 2]!;
-            const o3 = vo + j3;
-            const wx = m0 * px + m4 * py + m8 * pz + m12;
-            const wy = m1 * px + m5 * py + m9 * pz + m13;
-            const wz = m2 * px + m6 * py + m10 * pz + m14;
-            outP[o3] = wx;
-            outP[o3 + 1] = wy;
-            outP[o3 + 2] = wz;
-            if (wx < minX) minX = wx;
-            if (wy < minY) minY = wy;
-            if (wz < minZ) minZ = wz;
-            if (wx > maxX) maxX = wx;
-            if (wy > maxY) maxY = wy;
-            if (wz > maxZ) maxZ = wz;
-            const nx = nArr[j3]!, ny = nArr[j3 + 1]!, nz = nArr[j3 + 2]!;
-            const tnx = m0 * nx + m4 * ny + m8 * nz;
-            const tny = m1 * nx + m5 * ny + m9 * nz;
-            const tnz = m2 * nx + m6 * ny + m10 * nz;
-            const inv = 1 / (sqrt(tnx * tnx + tny * tny + tnz * tnz) || 1);
-            outN[o3] = tnx * inv;
-            outN[o3 + 1] = tny * inv;
-            outN[o3 + 2] = tnz * inv;
-            let br = 1, bg = 1, bb = 1;
-            if (cArr) {
-              const cj = j * cItemSize;
-              br = cArr[cj]!;
-              bg = cArr[cj + 1]!;
-              bb = cArr[cj + 2]!;
+          if (!writeColor) {
+            // Places and normals only: the colours in the buffer are already those of this frame.
+            for (let j = 0; j < gV; j++) {
+              const j3 = j * 3;
+              const px = pArr[j3]!, py = pArr[j3 + 1]!, pz = pArr[j3 + 2]!;
+              const o3 = vo + j3;
+              const wx = m0 * px + m4 * py + m8 * pz + m12;
+              const wy = m1 * px + m5 * py + m9 * pz + m13;
+              const wz = m2 * px + m6 * py + m10 * pz + m14;
+              outP[o3] = wx;
+              outP[o3 + 1] = wy;
+              outP[o3 + 2] = wz;
+              if (wx < minX) minX = wx;
+              if (wy < minY) minY = wy;
+              if (wz < minZ) minZ = wz;
+              if (wx > maxX) maxX = wx;
+              if (wy > maxY) maxY = wy;
+              if (wz > maxZ) maxZ = wz;
+              const nx = nArr[j3]!, ny = nArr[j3 + 1]!, nz = nArr[j3 + 2]!;
+              const tnx = m0 * nx + m4 * ny + m8 * nz;
+              const tny = m1 * nx + m5 * ny + m9 * nz;
+              const tnz = m2 * nx + m6 * ny + m10 * nz;
+              const inv = 1 / (sqrt(tnx * tnx + tny * tny + tnz * tnz) || 1);
+              outN[o3] = tnx * inv;
+              outN[o3 + 1] = tny * inv;
+              outN[o3 + 2] = tnz * inv;
             }
-            if (dArr) {
-              const d = dArr[j]!;
-              const tm = tArr ? tArr[j]! : 0;
-              const tr = (1 + (ir - 1) * d) * (1 - tm) + ar * tm;
-              const tg = (1 + (ig - 1) * d) * (1 - tm) + ag * tm;
-              const tb = (1 + (ib - 1) * d) * (1 - tm) + ab * tm;
-              outC[o3] = br * tr;
-              outC[o3 + 1] = bg * tg;
-              outC[o3 + 2] = bb * tb;
-            } else if (hArr && aArr) {
-              const d = g.getAttribute('aDye') ? (g.getAttribute('aDye').array as Float32Array)[j]! : 1;
-              const hm = hArr[j]!;
-              const tr = (1 + (ir - 1) * d) * (1 - hm) + ar * hm;
-              const tg = (1 + (ig - 1) * d) * (1 - hm) + ag * hm;
-              const tb = (1 + (ib - 1) * d) * (1 - hm) + ab * hm;
-              outC[o3] = br * tr;
-              outC[o3 + 1] = bg * tg;
-              outC[o3 + 2] = bb * tb;
-            } else {
-              outC[o3] = br * ir;
-              outC[o3 + 1] = bg * ig;
-              outC[o3 + 2] = bb * ib;
+          } else {
+            const ir = ic ? ic[k * 3]! : 1;
+            const ig = ic ? ic[k * 3 + 1]! : 1;
+            const ib = ic ? ic[k * 3 + 2]! : 1;
+            const ar = aArr ? aArr[k * 3]! : 1;
+            const ag = aArr ? aArr[k * 3 + 1]! : 1;
+            const ab = aArr ? aArr[k * 3 + 2]! : 1;
+            for (let j = 0; j < gV; j++) {
+              const j3 = j * 3;
+              const px = pArr[j3]!, py = pArr[j3 + 1]!, pz = pArr[j3 + 2]!;
+              const o3 = vo + j3;
+              const wx = m0 * px + m4 * py + m8 * pz + m12;
+              const wy = m1 * px + m5 * py + m9 * pz + m13;
+              const wz = m2 * px + m6 * py + m10 * pz + m14;
+              outP[o3] = wx;
+              outP[o3 + 1] = wy;
+              outP[o3 + 2] = wz;
+              if (wx < minX) minX = wx;
+              if (wy < minY) minY = wy;
+              if (wz < minZ) minZ = wz;
+              if (wx > maxX) maxX = wx;
+              if (wy > maxY) maxY = wy;
+              if (wz > maxZ) maxZ = wz;
+              const nx = nArr[j3]!, ny = nArr[j3 + 1]!, nz = nArr[j3 + 2]!;
+              const tnx = m0 * nx + m4 * ny + m8 * nz;
+              const tny = m1 * nx + m5 * ny + m9 * nz;
+              const tnz = m2 * nx + m6 * ny + m10 * nz;
+              const inv = 1 / (sqrt(tnx * tnx + tny * tny + tnz * tnz) || 1);
+              outN[o3] = tnx * inv;
+              outN[o3 + 1] = tny * inv;
+              outN[o3 + 2] = tnz * inv;
+              let br = 1, bg = 1, bb = 1;
+              if (cArr) {
+                const cj = j * cItemSize;
+                br = cArr[cj]!;
+                bg = cArr[cj + 1]!;
+                bb = cArr[cj + 2]!;
+              }
+              if (dArr) {
+                const d = dArr[j]!;
+                const tm = tArr ? tArr[j]! : 0;
+                const tr = (1 + (ir - 1) * d) * (1 - tm) + ar * tm;
+                const tg = (1 + (ig - 1) * d) * (1 - tm) + ag * tm;
+                const tb = (1 + (ib - 1) * d) * (1 - tm) + ab * tm;
+                outC[o3] = br * tr;
+                outC[o3 + 1] = bg * tg;
+                outC[o3 + 2] = bb * tb;
+              } else if (hArr && aArr) {
+                const d = hdArr ? hdArr[j]! : 1;
+                const hm = hArr[j]!;
+                const tr = (1 + (ir - 1) * d) * (1 - hm) + ar * hm;
+                const tg = (1 + (ig - 1) * d) * (1 - hm) + ag * hm;
+                const tb = (1 + (ib - 1) * d) * (1 - hm) + ab * hm;
+                outC[o3] = br * tr;
+                outC[o3 + 1] = bg * tg;
+                outC[o3 + 2] = bb * tb;
+              } else {
+                outC[o3] = br * ir;
+                outC[o3 + 1] = bg * ig;
+                outC[o3 + 2] = bb * ib;
+              }
             }
           }
-          if (gIdx) {
-            const idxArr = gIdx.array;
-            for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
-          } else {
-            for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+          if (writeIndex) {
+            if (idxArr) {
+              for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
+            } else {
+              for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+            }
           }
           vOff += gV;
           iOff += gI;
@@ -5069,6 +5213,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           outN[o3] = nArr[j3]!;
           outN[o3 + 1] = nArr[j3 + 1]!;
           outN[o3 + 2] = nArr[j3 + 2]!;
+          if (!writeColor) continue;
           if (cArr) {
             const cj = j * cItemSize;
             outC[o3] = cArr[cj]!;
@@ -5078,30 +5223,36 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
             outC[o3] = 1; outC[o3 + 1] = 1; outC[o3 + 2] = 1;
           }
         }
-        if (gIdx) {
-          const idxArr = gIdx.array;
-          for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
-        } else {
-          for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+        if (writeIndex) {
+          if (gIdx) {
+            const idxArr = gIdx.array;
+            for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
+          } else {
+            for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+          }
         }
         vOff += gV;
         iOff += gI;
       }
       this.posAttr.clearUpdateRanges();
       this.nrmAttr.clearUpdateRanges();
-      this.colAttr.clearUpdateRanges();
-      this.idxAttr.clearUpdateRanges();
       this.posRange.count = vOff * 3;
-      this.colRange.count = vOff * 3;
-      this.idxRange.count = iOff;
       this.posAttr.updateRanges.push(this.posRange);
       this.nrmAttr.updateRanges.push(this.posRange);
-      this.colAttr.updateRanges.push(this.colRange);
-      this.idxAttr.updateRanges.push(this.idxRange);
       this.posAttr.needsUpdate = true;
       this.nrmAttr.needsUpdate = true;
-      this.colAttr.needsUpdate = true;
-      this.idxAttr.needsUpdate = true;
+      if (writeColor) {
+        this.colAttr.clearUpdateRanges();
+        this.colRange.count = vOff * 3;
+        this.colAttr.updateRanges.push(this.colRange);
+        this.colAttr.needsUpdate = true;
+      }
+      if (writeIndex) {
+        this.idxAttr.clearUpdateRanges();
+        this.idxRange.count = iOff;
+        this.idxAttr.updateRanges.push(this.idxRange);
+        this.idxAttr.needsUpdate = true;
+      }
       this.mesh.geometry.setDrawRange(0, iOff);
       if (iOff > 0 && minX <= maxX) {
         const geo = this.mesh.geometry;
@@ -5116,6 +5267,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
     dispose(): void {
       this.mesh.geometry.dispose();
+      // Let go of the geometry arrays that the layout record still names.
+      this.layoutNow.length = 0;
+      this.layoutPrev.length = 0;
+      this.layoutLen = -1;
     }
   }
 
@@ -5205,6 +5360,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const pickInverse = new THREE.Matrix4();
   const center = new THREE.Vector3();
   const calloutVec = new THREE.Vector3();
+  type MutableCallout = { -readonly [K in keyof RawWorldCallout]: RawWorldCallout[K] };
+  const calloutOut: RawWorldCallout[] = [];
+  const calloutSeen = new Set<string>();
+  const blankCallout = (): MutableCallout => ({ personKey: '', personaId: '', stationId: HAR_HABAYIS_STATIONS[0]!.id, x: 0, y: 0, opacity: 0, isReply: false });
+  const calloutSlots: [MutableCallout, MutableCallout] = [blankCallout(), blankCallout()];
   const camWorldTmp = new THREE.Vector3();
   const targets = HAR_HABAYIS_STATIONS.map(({ id }) => {
     const initCap = max(1, targetsIn(stage, id));
@@ -5765,6 +5925,48 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
   };
 
+  // Where the camera of this `draw` stands against the outer walls. `wallOccludes` reads it, so that one function
+  // serves every frame and `draw` makes no closure.
+  const wallView = { east: false, west: false, north: false, south: false, x: 0, y: 999, z: 0 };
+  const wallOccludes = (px: number, py: number, pz: number): boolean => {
+    if (wallView.east && px < 245) {
+      const u = (250 - px) / (wallView.x - px);
+      const yAtWall = py + (wallView.y - py) * u;
+      const zAtWall = pz + (wallView.z - pz) * u;
+      const az = Math.abs(zAtWall);
+      // Open passage through the East Gate (|z| <= 5.5, y < 20).
+      if (az <= 5.5 && yAtWall < 20) return false;
+      const crest = az <= 12.5 ? 25 : (az >= 26 && az <= 196 ? 14 : 6);
+      if (yAtWall < crest) return true;
+    }
+    if (wallView.west && px > -245) {
+      const u = (-250 - px) / (wallView.x - px);
+      const yAtWall = py + (wallView.y - py) * u;
+      const zAtWall = pz + (wallView.z - pz) * u;
+      const az = Math.abs(zAtWall);
+      const crest = az >= 26 && az <= 196 ? 14 : 6;
+      if (yAtWall < crest) return true;
+    }
+    if (wallView.north && pz > -245) {
+      const u = (-250 - pz) / (wallView.z - pz);
+      const yAtWall = py + (wallView.y - py) * u;
+      const xAtWall = px + (wallView.x - px) * u;
+      const ax = Math.abs(xAtWall);
+      if (ax <= 5.5 && yAtWall < 20) return false;
+      const crest = ax <= 12.5 ? 25 : (ax >= 26 && ax <= 196 ? 14 : 6);
+      if (yAtWall < crest) return true;
+    }
+    if (wallView.south && pz < 245) {
+      const u = (250 - pz) / (wallView.z - pz);
+      const yAtWall = py + (wallView.y - py) * u;
+      const xAtWall = px + (wallView.x - px) * u;
+      const ax = Math.abs(xAtWall);
+      if (ax <= 5.5 && yAtWall < 20) return false;
+      const crest = ax <= 12.5 ? 25 : (ax >= 26 && ax <= 196 ? 14 : 6);
+      if (yAtWall < crest) return true;
+    }
+    return false;
+  };
   const heroViewerWorld = new THREE.Vector3();
   const draw = (t: number, frustum?: THREE.Frustum, detailDepth = 0, camXAmos = 0, camYAmos = 999, camZAmos = 0): void => {
     const { acts, people } = stage;
@@ -5774,45 +5976,13 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const checkOuterWestWall = era === 'bayis_shlishi' && camXAmos < -252 && camYAmos < 28;
     const checkOuterNorthWall = era === 'bayis_shlishi' && camZAmos < -252 && camYAmos < 28;
     const checkOuterSouthWall = era === 'bayis_shlishi' && camZAmos > 252 && camYAmos < 28;
-    const wallOccludes = (px: number, py: number, pz: number): boolean => {
-      if (checkOuterEastWall && px < 245) {
-        const u = (250 - px) / (camXAmos - px);
-        const yAtWall = py + (camYAmos - py) * u;
-        const zAtWall = pz + (camZAmos - pz) * u;
-        const az = Math.abs(zAtWall);
-        // Open passage through the East Gate (|z| <= 5.5, y < 20).
-        if (az <= 5.5 && yAtWall < 20) return false;
-        const crest = az <= 12.5 ? 25 : (az >= 26 && az <= 196 ? 14 : 6);
-        if (yAtWall < crest) return true;
-      }
-      if (checkOuterWestWall && px > -245) {
-        const u = (-250 - px) / (camXAmos - px);
-        const yAtWall = py + (camYAmos - py) * u;
-        const zAtWall = pz + (camZAmos - pz) * u;
-        const az = Math.abs(zAtWall);
-        const crest = az >= 26 && az <= 196 ? 14 : 6;
-        if (yAtWall < crest) return true;
-      }
-      if (checkOuterNorthWall && pz > -245) {
-        const u = (-250 - pz) / (camZAmos - pz);
-        const yAtWall = py + (camYAmos - py) * u;
-        const xAtWall = px + (camXAmos - px) * u;
-        const ax = Math.abs(xAtWall);
-        if (ax <= 5.5 && yAtWall < 20) return false;
-        const crest = ax <= 12.5 ? 25 : (ax >= 26 && ax <= 196 ? 14 : 6);
-        if (yAtWall < crest) return true;
-      }
-      if (checkOuterSouthWall && pz < 245) {
-        const u = (250 - pz) / (camZAmos - pz);
-        const yAtWall = py + (camYAmos - py) * u;
-        const xAtWall = px + (camXAmos - px) * u;
-        const ax = Math.abs(xAtWall);
-        if (ax <= 5.5 && yAtWall < 20) return false;
-        const crest = ax <= 12.5 ? 25 : (ax >= 26 && ax <= 196 ? 14 : 6);
-        if (yAtWall < crest) return true;
-      }
-      return false;
-    };
+    wallView.east = checkOuterEastWall;
+    wallView.west = checkOuterWestWall;
+    wallView.north = checkOuterNorthWall;
+    wallView.south = checkOuterSouthWall;
+    wallView.x = camXAmos;
+    wallView.y = camYAmos;
+    wallView.z = camZAmos;
     const courtStallsOccluded =
       (checkOuterEastWall && camYAmos < 24 && Math.abs(camZAmos) > 10)
       || (checkOuterWestWall && camYAmos < 24)
@@ -5917,6 +6087,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   const applyQuality = (next: QualityPreset): void => {
     quality = next;
+    heroTierGiven = true;
     nearHeroPool.setQuality(next);
     nearPx = NEAR_PX_BY_QUALITY[next];
     const castBodyHead = next === 'high' || next === 'ultra';
@@ -6041,13 +6212,22 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       };
     },
     getVisibleCallouts(camera, width, height, viewerWorldPos) {
-      const outList: RawWorldCallout[] = [];
+      // The list and its two entries are reused: the caller reads them at once and keeps nothing (`main.ts`).
+      const outList = calloutOut;
+      outList.length = 0;
       if (!group.visible || disposed || width <= 0 || height <= 0) return outList;
       const vx = viewerWorldPos ? viewerWorldPos.x : camera.position.x;
       const vy = viewerWorldPos ? viewerWorldPos.y : camera.position.y;
       const vz = viewerWorldPos ? viewerWorldPos.z : camera.position.z;
-      const seenPersonas = new Set<string>();
-      const scored: { dist: number; callout: RawWorldCallout }[] = [];
+      const seenPersonas = calloutSeen;
+      seenPersonas.clear();
+      // The two nearest, in the order of a stable sort by distance: a reply counts as −1, and of two equal ones the
+      // person who comes first in the stage stays first.
+      let kept = 0;
+      let firstDist = 0;
+      let secondDist = 0;
+      let first = calloutSlots[0];
+      let second = calloutSlots[1];
       for (let i = 0; i < stage.people.length; i++) {
         const p = stage.people[i]!;
         const isReply = p.reactUntil > time;
@@ -6067,13 +6247,35 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           : (1 - smoothstep(dist, 7.5, 10.5)) * smoothstep(dist, 1.8, 2.8);
         if (opacity < 0.05) continue;
         if (!isReply) seenPersonas.add(p.personaId);
-        scored.push({
-          dist: isReply ? -1 : dist,
-          callout: { personKey: p.personKey, personaId: p.personaId, stationId: p.station, x: sx, y: sy, opacity, isReply },
-        });
+        const rank = isReply ? -1 : dist;
+        let slot: MutableCallout;
+        if (kept === 0) {
+          slot = first;
+          firstDist = rank;
+          kept = 1;
+        } else if (rank < firstDist) {
+          // He goes before the first: the first becomes the second, and the old second gives its entry.
+          slot = second;
+          second = first;
+          first = slot;
+          secondDist = firstDist;
+          firstDist = rank;
+          kept = 2;
+        } else if (kept === 1 || rank < secondDist) {
+          slot = second;
+          secondDist = rank;
+          kept = 2;
+        } else continue;
+        slot.personKey = p.personKey;
+        slot.personaId = p.personaId;
+        slot.stationId = p.station;
+        slot.x = sx;
+        slot.y = sy;
+        slot.opacity = opacity;
+        slot.isReply = isReply;
       }
-      scored.sort((a, b) => a.dist - b.dist);
-      for (let i = 0; i < min(2, scored.length); i++) outList.push(scored[i]!.callout);
+      if (kept > 0) outList.push(first);
+      if (kept > 1) outList.push(second);
       return outList;
     },
     setVisible(visible) {
@@ -6082,7 +6284,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (visible) draw(time);
     },
     setQuality(next) {
-      if (next === quality || disposed) return;
+      if (disposed) return;
+      if (next === quality) {
+        // `quality` starts at 'medium', and the hero pool starts with no tier. The first call with 'medium' changed
+        // nothing here, so the pool never got its tier and no near hero was ever shown. Give it the tier once.
+        if (!heroTierGiven) {
+          heroTierGiven = true;
+          nearHeroPool.setQuality(next);
+        }
+        return;
+      }
       applyQuality(next);
     },
     update(elapsed, viewerWorldPos) {

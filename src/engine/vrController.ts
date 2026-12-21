@@ -343,7 +343,55 @@ export function createVRController(options: VRControllerOptions): VRController {
   let prevLeftStickPressed = false;
   let prevRightStickPressed = false;
   let prevRightGripPressed = false;
-  let lastStateSignature = '';
+  // What the panel showed when it was last compared, field by field. The loop runs at 72–90 Hz: comparing
+  // scalars against these makes no string, array or closure, where one long signature string was built per frame.
+  const panelNow: unknown[] = [];
+  const panelSeen: unknown[] = [];
+  const panelSeenShittah: unknown[] = [];
+  let panelSeenOpacity = NaN;
+  let panelSeenOpacityText = '';
+  /** True when a value that the panel draws differs from the last call. The same fields as the former signature. */
+  const panelStateChanged = (s: VRStateSnapshot): boolean => {
+    // The panel shows the opacity to two decimals: make the text only when the number itself has moved.
+    if (s.todayOpacity !== panelSeenOpacity) {
+      panelSeenOpacity = s.todayOpacity;
+      panelSeenOpacityText = s.todayOpacity.toFixed(2);
+    }
+    const { sequence, story, shittah } = s;
+    let n = 0;
+    panelNow[n++] = panelView;
+    panelNow[n++] = s.era;
+    panelNow[n++] = s.lighting;
+    panelNow[n++] = s.today;
+    panelNow[n++] = panelSeenOpacityText;
+    panelNow[n++] = s.quality;
+    panelNow[n++] = foveationLevel;
+    panelNow[n++] = s.sound;
+    panelNow[n++] = s.existingPlatform;
+    panelNow[n++] = s.matmoniyos;
+    panelNow[n++] = s.scaleRef;
+    panelNow[n++] = s.lang;
+    panelNow[n++] = sequence?.id ?? '';
+    panelNow[n++] = sequence?.stage ?? 0;
+    panelNow[n++] = sequence?.playing ?? false;
+    panelNow[n++] = s.live;
+    panelNow[n++] = s.playthrough?.signature ?? '';
+    panelNow[n++] = story ? story.signature : null;
+    panelNow[n++] = story ? Math.floor(story.progress * 20) : -1;
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      if (panelSeen[i] === panelNow[i]) continue;
+      panelSeen[i] = panelNow[i];
+      changed = true;
+    }
+    for (let i = 0; i < SHITTAH_CONTROLS.length; i++) {
+      const value = shittah[SHITTAH_CONTROLS[i]!.key];
+      if (panelSeenShittah[i] === value) continue;
+      panelSeenShittah[i] = value;
+      changed = true;
+    }
+    return changed;
+  };
   let controllerless = false;
   let sawTransientPointer = false;
   const pinches = new Map<XRInputSource, THREE.Vector3 | null>();
@@ -2530,14 +2578,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     drawWristBadge();
 
     if (panelMesh.visible) {
-      const s = currentSnapshot();
-      const storySig = s.story ? `${s.story.signature}:${Math.floor(s.story.progress * 20)}` : '';
-      const shittahSig = SHITTAH_CONTROLS.map((c) => s.shittah[c.key]).join(':');
-      const sig = `${panelView}|${s.era}|${s.lighting}|${s.today}:${s.todayOpacity.toFixed(2)}|${s.quality}|${foveationLevel}|${s.sound}|${s.existingPlatform}|${s.matmoniyos}|${s.scaleRef}|${s.lang}|${s.sequence?.id ?? ''}:${s.sequence?.stage ?? 0}:${s.sequence?.playing ?? false}|${s.live}|${shittahSig}|${s.playthrough?.signature ?? ''}|${storySig}`;
-      if (sig !== lastStateSignature) {
-        lastStateSignature = sig;
-        dirty = true;
-      }
+      if (panelStateChanged(currentSnapshot())) dirty = true;
       if (dirty) drawPanel();
     }
 

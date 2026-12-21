@@ -19,6 +19,10 @@ const entryPoint = new THREE.Vector3();
 const nearest = (a: Candidate, b: Candidate): number => a.near - b.near;
 
 const BLOCK = 48 * 3;
+/** This many blocks in a row share one larger box. A ray that misses it skips them all. */
+const RUN = 8;
+/** The box of a run is this much larger in metres than the boxes of its blocks can be after rounding. */
+const RUN_ROOM = 1e-3;
 interface Block {
   box: THREE.Box3;
   /** All joints that contribute to the corners, and the largest offsets of each cloth target. */
@@ -31,14 +35,16 @@ interface BlockIndex {
   positionVersion: number;
   indexVersion: number;
   blocks: Block[];
+  /** `runs[k]` holds blocks `k * RUN` to `k * RUN + RUN - 1`: the union of their boxes, joints and offsets. */
+  runs: Block[];
 }
 const indices = new WeakMap<THREE.BufferGeometry, BlockIndex>();
 
 /** Nearby triangles tend to be consecutive in the sculpted parts and the masonry. Keep that order. */
-function blocksOf(geometry: THREE.BufferGeometry, position: THREE.BufferAttribute, index: THREE.BufferAttribute): Block[] {
+function blocksOf(geometry: THREE.BufferGeometry, position: THREE.BufferAttribute, index: THREE.BufferAttribute): BlockIndex {
   const saved = indices.get(geometry);
   if (saved && saved.position === position && saved.index === index
-    && saved.positionVersion === position.version && saved.indexVersion === index.version) return saved.blocks;
+    && saved.positionVersion === position.version && saved.indexVersion === index.version) return saved;
 
   const blocks: Block[] = [];
   const { skinIndex, skinWeight } = geometry.attributes;
@@ -71,8 +77,21 @@ function blocksOf(geometry: THREE.BufferGeometry, position: THREE.BufferAttribut
     }
     blocks.push({ box, bones, offsets });
   }
-  indices.set(geometry, { position, index, positionVersion: position.version, indexVersion: index.version, blocks });
-  return blocks;
+  // The second level. Each larger box holds every corner of its blocks, moved by any of their joints and cloth targets.
+  const runs: Block[] = [];
+  for (let first = 0; first < blocks.length; first += RUN) {
+    const box = new THREE.Box3(), bones: number[] = [], offsets = targets.map(() => 0);
+    for (let i = first; i < Math.min(first + RUN, blocks.length); i++) {
+      const block = blocks[i]!;
+      box.union(block.box);
+      for (const bone of block.bones) if (!bones.includes(bone)) bones.push(bone);
+      for (let k = 0; k < offsets.length; k++) offsets[k] = Math.max(offsets[k]!, block.offsets[k]!);
+    }
+    runs.push({ box, bones, offsets });
+  }
+  const built: BlockIndex = { position, index, positionVersion: position.version, indexVersion: index.version, blocks, runs };
+  indices.set(geometry, built);
+  return built;
 }
 
 /** Let the mesh confirm the hit and resolve its tag once, with the original faceIndex.
@@ -139,6 +158,11 @@ export class SourcePicker {
   /** Adjacent faces share corners. Reuse their skinning only within one ray against one mesh. */
   private readonly vertices = Array.from({ length: 512 }, () => ({ pass: 0, index: -1, point: new THREE.Vector3() }));
   private pass = 0;
+  /** The objects from a root down to the one that `collect` is at, and how many of the first of them `renewPath` has done. */
+  private readonly path: THREE.Object3D[] = [];
+  private fresh = 0;
+  /** For each object of the path: whether it, or anything above it up to the scene, sets its own matrix in every frame. */
+  private readonly live: boolean[] = [];
 
   constructor(private readonly roots: readonly THREE.Object3D[], private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -171,7 +195,10 @@ export class SourcePicker {
   private pickCurrentHit(): PickHit | null {
     const { raycaster, candidates, hits } = this;
     try {
-      for (const root of this.roots) this.collect(root, null);
+      for (const root of this.roots) {
+        this.path.length = this.fresh = 0;
+        this.collect(root, null);
+      }
       candidates.sort(nearest);
       let found: THREE.Mesh | null = null;
       let bestInstanceId = -1;
@@ -205,6 +232,7 @@ export class SourcePicker {
       // A pick may be the last one before an entire era is removed.
       for (const candidate of candidates) candidate.mesh = null;
       candidates.length = hits.length = 0;
+      this.path.length = this.fresh = 0;
     }
   }
 
@@ -263,7 +291,7 @@ export class SourcePicker {
         joint.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!).multiply(skin.bindMatrix).premultiply(skin.bindMatrixInverse);
       }
     }
-    const blocks = blocksOf(geometry, position, index);
+    const { blocks, runs } = blocksOf(geometry, position, index);
     const end = Math.min(index.count, drawRange.start + drawRange.count);
     const back = mesh.material.side === THREE.BackSide;
     const cull = mesh.material.side !== THREE.DoubleSide;
@@ -271,7 +299,20 @@ export class SourcePicker {
     this.pass++;
     let closest = Infinity;
     let face = -1;
+    // -1: not asked yet. A run is asked about once, when the first of its blocks in the draw range comes up.
+    let run = -1;
+    let runMissed = false;
     for (let i = Math.floor(drawRange.start / BLOCK); i * BLOCK < end; i++) {
+      const at = Math.floor(i / RUN);
+      if (at !== run) {
+        run = at;
+        const stored = runs[at]!;
+        const bound = this.boundsOf(stored, mesh);
+        // A stored box is the exact union of its blocks. A box that was moved by joints or cloth gets room for rounding.
+        runMissed = !local.intersectsBox(bound === stored.box ? bound : bound.expandByScalar(RUN_ROOM));
+      }
+      // The blocks are still asked in their order, so the same triangle wins as before.
+      if (runMissed) continue;
       if (!local.intersectsBox(this.boundsOf(blocks[i]!, mesh))) continue;
       const stop = Math.min(end, (i + 1) * BLOCK);
       for (let j = Math.max(i * BLOCK, drawRange.start); j < stop; j += 3) {
@@ -343,32 +384,67 @@ export class SourcePicker {
       });
       this.frozen.set(group, cached = { children: parts, local });
     }
-    group.updateWorldMatrix(true, false);
+    this.renewPath();
     // Transform the box first, so non-uniformly scaled ancestors are safe.
     this.groupBox.copy(cached.local).applyMatrix4(group.matrixWorld).getBoundingSphere(this.groupSphere);
     return !this.raycaster.ray.intersectsSphere(this.groupSphere);
   }
 
+  /**
+   * Renew the world matrices from the scene down to the object that `collect` is at. Each object is renewed once in a
+   * pick, the first time that a mesh or a frozen group below it needs its place. Before, every mesh called
+   * `updateWorldMatrix(true, false)`, which walks up to the scene and renews all of that again. The same objects are
+   * renewed as before, with the same result: joints with no mesh under them, and everything inside a moving figure,
+   * keep the matrices of the last frame.
+   *
+   * three renews a frozen object only if it is marked or if something above it was renewed in the same call. A second
+   * call from further down finds the marks cleared, so there only an object that sets its own matrix (`live`) still
+   * renews what is below it. The third argument carries exactly that, as a walk from the scene would.
+   */
+  private renewPath(): void {
+    const { path, fresh } = this;
+    let force = fresh === 0
+      ? (path[0]!.parent?.updateWorldMatrix(true, false) as unknown as boolean | undefined) === true
+      : this.live[fresh - 1]!;
+    const renew = THREE.Object3D.prototype.updateWorldMatrix as unknown as (this: THREE.Object3D, parents: boolean, children: boolean, force: boolean) => boolean;
+    for (let i = fresh; i < path.length; i++) force = renew.call(path[i]!, false, false, force);
+    this.fresh = path.length;
+  }
+
   /** `figure` is the distance to the box of the moving figure that holds this object, if any. */
   private collect(object: THREE.Object3D, figure: number | null): void {
     if (!object.visible || object.userData.shadowOnly) return;
+    const { path, live } = this;
+    const depth = path.length;
+    if (depth === 0) {
+      let above = false;
+      for (let at = object.parent; at && !above; at = at.parent) above = at.matrixAutoUpdate;
+      live[0] = above || object.matrixAutoUpdate;
+    } else live[depth] = live[depth - 1]! || object.matrixAutoUpdate;
+    path.push(object);
     const { worldBounds } = object.userData as { worldBounds?: THREE.Box3 };
+    let open = true;
     if (worldBounds) {
       const near = this.entry(worldBounds);
-      if (near === null) return;
-      figure = near;
-    } else if (figure === null && this.missesFrozenGroup(object)) return;
-    const mesh = object as THREE.Mesh;
-    if (mesh.isMesh && mesh.layers.test(this.raycaster.layers) && !isLightEffect(mesh)) {
-      const near = figure ?? this.meshEntry(mesh);
-      if (near !== null) {
-        const slot = this.pool[this.candidates.length] ??= { mesh: null, near: 0 };
-        slot.mesh = mesh;
-        slot.near = near;
-        this.candidates.push(slot);
+      if (near === null) open = false;
+      else figure = near;
+    } else if (figure === null && this.missesFrozenGroup(object)) open = false;
+    if (open) {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh && mesh.layers.test(this.raycaster.layers) && !isLightEffect(mesh)) {
+        const near = figure ?? this.meshEntry(mesh);
+        if (near !== null) {
+          const slot = this.pool[this.candidates.length] ??= { mesh: null, near: 0 };
+          slot.mesh = mesh;
+          slot.near = near;
+          this.candidates.push(slot);
+        }
       }
+      const { children } = object;
+      for (let i = 0; i < children.length; i++) this.collect(children[i]!, figure);
     }
-    for (const child of object.children) this.collect(child, figure);
+    path.length--;
+    if (this.fresh > path.length) this.fresh = path.length;
   }
 
   private entry(box: THREE.Box3): number | null {
@@ -385,7 +461,8 @@ export class SourcePicker {
   }
 
   private meshEntry(mesh: THREE.Mesh): number | null {
-    mesh.updateWorldMatrix(true, false);
+    // The mesh is the last object of the path.
+    this.renewPath();
     const instanced = mesh as THREE.InstancedMesh;
     const isInstanced = Boolean(instanced.isInstancedMesh);
     const instanceVersion = isInstanced ? instanced.instanceMatrix.version : -1;
@@ -458,9 +535,21 @@ function isAdditiveLightEffect(material: THREE.Material): boolean {
 function isLightEffect(mesh: THREE.Mesh): boolean {
   if (mesh.userData?.sunbeamMaterial) return true;
   const { material } = mesh;
-  const mats = Array.isArray(material) ? material : [material];
   const hasOwnSource = typeof mesh.userData?.sourceId === 'string';
+  // This runs for every visible mesh of every pick, so it makes no array and no closure.
+  let additive = false;
+  let lets = false;
+  if (Array.isArray(material)) {
+    for (let i = 0; i < material.length; i++) {
+      const one = material[i]!;
+      if (!additive && isAdditiveLightEffect(one)) additive = true;
+      if (!lets && letsLightThrough(one)) lets = true;
+    }
+  } else {
+    additive = isAdditiveLightEffect(material);
+    lets = letsLightThrough(material);
+  }
   // Volumetric additive light/ray effects without an explicit own sourceId must never inherit a parent room tag.
-  if (!hasOwnSource && mats.some(isAdditiveLightEffect)) return true;
-  return mats.some(letsLightThrough) && sourceIdOf(mesh) === null;
+  if (!hasOwnSource && additive) return true;
+  return lets && sourceIdOf(mesh) === null;
 }

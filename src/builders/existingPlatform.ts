@@ -13,6 +13,7 @@
  *  - Leaves a clean arched conduit on the Eastern Wall for the Yechezkel 47 living stream
  */
 import * as THREE from 'three';
+import { indexExact } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import {
@@ -47,7 +48,7 @@ function toNonIndexedBoxUV(g: THREE.BufferGeometry, tile: number | [number, numb
 function mergeAndDispose(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const merged = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
-  return merged;
+  return indexExact(merged);
 }
 
 interface SourceSpan { end: number; source: string }
@@ -1284,7 +1285,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const interior = buildHuldahInterior(layout, gate, southYaw, {
       material: own,
       mesh: (mesh) => {
-        own(mesh.geometry);
+        own(mesh.geometry.index ? mesh.geometry : indexExact(mesh.geometry));
         if (mesh instanceof THREE.InstancedMesh) own(mesh);
         tagSource(mesh, 'sheni_chuldah_gates');
       },

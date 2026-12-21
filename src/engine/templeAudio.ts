@@ -1130,6 +1130,17 @@ export class TempleAudio {
   private exteriorOpen = 1
   /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
   private amahScale = 1
+  // What `update` last sent to the ambient graph. Only `update` writes these mix params and the four emitter
+  // places, and a target equal to the last one continues the same exponential approach, so it is not sent again.
+  // All NaN until the first write, and again for a new graph.
+  private mixGraph: ReturnType<typeof createAmbientGraph> | undefined
+  private readonly mixSent = new Float64Array(24).fill(NaN)
+  /** For each of the four emitters: its place in amos, the amah scale and the frame (0 temple, 1 survey). */
+  private readonly placeSent = new Float64Array(4 * 5).fill(NaN)
+  private readonly placeAt: [number, number, number] = [0, 0, 0]
+  /** The camera of the last mix, in metres with the amah scale, and the listener in amos that came from it. */
+  private readonly listenerSeen = new Float64Array(4).fill(NaN)
+  private listenerAmos: Vec3 = [0, 0, 0]
   private festival?: FestivalScene
   private readonly fadingFestivals = new Set<FestivalScene>()
   private disposed = false
@@ -1235,9 +1246,31 @@ export class TempleAudio {
     if (scale > 0 && Number.isFinite(scale)) this.amahScale = scale
   }
 
-  private place(panner: PannerNode, at: Vec3, ramp?: number, frame: AudioFrame = 'temple'): void {
+  /** Put emitter `slot` (0 fire, 1 water, 2 music, 3 crowd) at a place in amos. Nothing is sent while it stays there. */
+  private place(slot: number, panner: PannerNode, x: number, y: number, z: number, ramp?: number, frame: AudioFrame = 'temple'): void {
+    const sent = this.placeSent
+    const o = slot * 5
+    const frameCode = frame === 'survey' ? 1 : 0
+    if (sent[o] === x && sent[o + 1] === y && sent[o + 2] === z && sent[o + 3] === this.amahScale && sent[o + 4] === frameCode) return
+    sent[o] = x
+    sent[o + 1] = y
+    sent[o + 2] = z
+    sent[o + 3] = this.amahScale
+    sent[o + 4] = frameCode
+    const at = this.placeAt
+    at[0] = x
+    at[1] = y
+    at[2] = z
     const [wx, wy, wz] = templeAudioEmitterMeters(at, this.amahScale, frame)
     this.engine.setPannerPosition(panner, wx, wy, wz, ramp)
+  }
+
+  /** Ease a mix param to `value`. Nothing is scheduled while the value is the one last sent. */
+  private aim(slot: number, param: AudioParam, value: number, now: number, tc: number): void {
+    const sent = this.mixSent
+    if (sent[slot] === value) return
+    sent[slot] = value
+    param.setTargetAtTime(value, now, tc)
   }
 
   update(cameraMeters: CameraPosition, options: TempleAudioUpdateOptions = {}): void {
@@ -1254,6 +1287,11 @@ export class TempleAudio {
     if (!this.engine.enabled || this.engine.ctx.state !== 'running') return
     const graph = this.ensureGraph()
     if (!graph) return
+    if (graph !== this.mixGraph) {
+      this.mixGraph = graph
+      this.mixSent.fill(NaN)
+      this.placeSent.fill(NaN)
+    }
 
     const ctx = this.engine.ctx
     const now = ctx.currentTime
@@ -1285,7 +1323,18 @@ export class TempleAudio {
     }
 
     // The listener in canonical Temple amos (zones, altar, spring, duchan) and in survey amos (Kotel plaza).
-    const [x, y, z] = templeAudioListenerAmos(cameraMeters, this.amahScale)
+    // A camera that has not moved gives the same listener: convert it only when it has.
+    const seen = this.listenerSeen
+    if (seen[0] !== cameraMeters.x || seen[1] !== cameraMeters.y || seen[2] !== cameraMeters.z || seen[3] !== this.amahScale) {
+      seen[0] = cameraMeters.x
+      seen[1] = cameraMeters.y
+      seen[2] = cameraMeters.z
+      seen[3] = this.amahScale
+      this.listenerAmos = templeAudioListenerAmos(cameraMeters, this.amahScale)
+    }
+    const x = this.listenerAmos[0]
+    const y = this.listenerAmos[1]
+    const z = this.listenerAmos[2]
     const sx = cameraMeters.x / AMAH
     const sy = cameraMeters.y / AMAH
     const sz = cameraMeters.z / AMAH
@@ -1310,7 +1359,10 @@ export class TempleAudio {
     const herodianPlatformActive = era === 'bayis_sheni' || (era === 'bayis_shlishi' && Boolean(options.existingPlatformOn))
     // Bayis Sheni's Herodian Mount is drawn with the Temple; the present-day platform is a survey layer.
     const platformFrame: AudioFrame = era === 'bayis_sheni' ? 'temple' : 'survey'
-    const [ex, ey, ez] = platformFrame === 'temple' ? [x, y, z] : [sx, sy, sz]
+    const platformInTemple = platformFrame === 'temple'
+    const ex = platformInTemple ? x : sx
+    const ey = platformInTemple ? y : sy
+    const ez = platformInTemple ? z : sz
     // Prevent Herodian southern esplanade (z in [245, 520]) from falsely triggering open-valley wind.
     const onHerodianEsplanade = herodianPlatformActive && ex >= -310 && ex <= 260 && ez >= 245 && ez <= 520 && ey >= -25
 
@@ -1363,7 +1415,7 @@ export class TempleAudio {
       : era === 'bayis_rishon'
         ? 10
         : MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]
-    this.place(graph.firePanner, [ax, ay + fireHeight, az], 0.08)
+    this.place(0, graph.firePanner, ax, ay + fireHeight, az, 0.08)
     const fireDist = Math.hypot(x - ax, y - (ay + fireHeight), z - az)
     const fireLevel = falloff(fireDist, isTentEra(era) ? 14 : 34)
 
@@ -1408,23 +1460,38 @@ export class TempleAudio {
       }
     }
 
-    this.place(graph.waterPanner, [waterPos[0], waterPos[1] + 1, waterPos[2]], 0.08)
+    this.place(1, graph.waterPanner, waterPos[0], waterPos[1] + 1, waterPos[2], 0.08)
     const springVolumeScale = era === 'bayis_shlishi' ? 0.22 + springProgress * 0.85 : 1
     const waterProximity = falloff(waterDist, era === 'bayis_shlishi' ? 16 + springProgress * 18 : 16)
 
     // 2c. Levi'im Duchan / Nikanor 15-steps music emitter
-    const musicPos: Vec3 = era === 'bayis_shlishi'
-      ? [DUCHAN_X, 5.8, z >= 0 ? DUCHAN_Z : -DUCHAN_Z]
-      : isSecondTemple(era)
-        ? (x > 18 ? [37, 12, 0] : [12, 16.5, z >= 0 ? 12 : -12])
-        : era === 'bayis_rishon'
-          ? [12, 1.5, z >= 0 ? 12 : -12]
-          : [-48, 1.5, 0]
-    this.place(graph.musicPanner, musicPos, 0.08)
+    let musicX = -48
+    let musicY = 1.5
+    let musicZ = 0
+    if (era === 'bayis_shlishi') {
+      musicX = DUCHAN_X
+      musicY = 5.8
+      musicZ = z >= 0 ? DUCHAN_Z : -DUCHAN_Z
+    } else if (isSecondTemple(era)) {
+      if (x > 18) {
+        musicX = 37
+        musicY = 12
+        musicZ = 0
+      } else {
+        musicX = 12
+        musicY = 16.5
+        musicZ = z >= 0 ? 12 : -12
+      }
+    } else if (era === 'bayis_rishon') {
+      musicX = 12
+      musicY = 1.5
+      musicZ = z >= 0 ? 12 : -12
+    }
+    this.place(2, graph.musicPanner, musicX, musicY, musicZ, 0.08)
 
     const duchanMusic = isTentEra(era)
       ? 0
-      : falloff(Math.hypot(x - musicPos[0], y - musicPos[1], z - musicPos[2]), 34)
+      : falloff(Math.hypot(x - musicX, y - musicY, z - musicZ), 34)
     const stepsMusic = isSecondTemple(era)
       ? falloff(Math.hypot(x - 37, y - 12, z), 32) * 0.88
       : 0
@@ -1432,23 +1499,33 @@ export class TempleAudio {
     const musicProximity = Math.max(duchanMusic, stepsMusic) * eraMusicScale
 
     // 2d. Courtyard crowd & Kotel prayer murmur emitter
-    let crowdPos: Vec3 = [95, 6, 0]
+    let crowdX = 95
+    let crowdY = 6
+    let crowdZ = 0
     let crowdFrame: AudioFrame = 'temple'
     if (kotelFactor > 0.16) {
-      crowdPos = [KOTEL_X, KOTEL_Y, kotelZ]
+      crowdX = KOTEL_X
+      crowdY = KOTEL_Y
+      crowdZ = kotelZ
       crowdFrame = 'survey'
     } else if (isTentEra(era)) {
-      crowdPos = [-32, 1.5, 0]
+      crowdX = -32
+      crowdY = 1.5
+      crowdZ = 0
     } else if (era === 'bayis_rishon') {
-      crowdPos = [55, 1.5, 0]
+      crowdX = 55
+      crowdY = 1.5
+      crowdZ = 0
     } else if (herodianPlatformActive && ez > 150) {
-      crowdPos = [clamp(ex, -120, 120), -12, 290]
+      crowdX = clamp(ex, -120, 120)
+      crowdY = -12
+      crowdZ = 290
       crowdFrame = platformFrame
     }
-    this.place(graph.crowdPanner, crowdPos, 0.12, crowdFrame)
+    this.place(3, graph.crowdPanner, crowdX, crowdY, crowdZ, 0.12, crowdFrame)
 
-    const [lx, ly, lz] = crowdFrame === 'temple' ? [x, y, z] : [sx, sy, sz]
-    const crowdDist = Math.hypot(lx - crowdPos[0], ly - crowdPos[1], lz - crowdPos[2])
+    const crowdInTemple = crowdFrame === 'temple'
+    const crowdDist = Math.hypot((crowdInTemple ? x : sx) - crowdX, (crowdInTemple ? y : sy) - crowdY, (crowdInTemple ? z : sz) - crowdZ)
     const eraCrowdBase = era === 'bayis_sheni'
       ? 0.14
       : era === 'bayis_shlishi'
@@ -1486,42 +1563,42 @@ export class TempleAudio {
         : 0
 
     // 4. Apply Smooth Continuous Mix Parameters
-    graph.windLowFilter.frequency.setTargetAtTime(zone === 'tunnel' ? 120 : era === 'mishkan' ? 260 : 210, now, 0.4)
-    graph.windGustFilter.frequency.setTargetAtTime(windGustHz, now, 0.5)
-    graph.windGustLfoDepth.gain.setTargetAtTime(windGustDepth, now, 0.5)
-    graph.windGustGain.gain.setTargetAtTime(windGustMix, now, 0.45)
-    graph.windGain.gain.setTargetAtTime(windBase * exteriorOpen, now, 0.55)
-    graph.clothGain.gain.setTargetAtTime(clothTarget, now, 0.45)
+    this.aim(0, graph.windLowFilter.frequency, zone === 'tunnel' ? 120 : era === 'mishkan' ? 260 : 210, now, 0.4)
+    this.aim(1, graph.windGustFilter.frequency, windGustHz, now, 0.5)
+    this.aim(2, graph.windGustLfoDepth.gain, windGustDepth, now, 0.5)
+    this.aim(3, graph.windGustGain.gain, windGustMix, now, 0.45)
+    this.aim(4, graph.windGain.gain, windBase * exteriorOpen, now, 0.55)
+    this.aim(5, graph.clothGain.gain, clothTarget, now, 0.45)
 
-    graph.fireGain.gain.setTargetAtTime(0.52 * fireLevel * exteriorOpen, now, 0.3)
-    graph.waterFilter.frequency.setTargetAtTime(waterTargetFreq, now, 0.35)
-    graph.waterFilter.Q.setTargetAtTime(waterTargetQ, now, 0.35)
-    graph.waterShimmerDepth.gain.setTargetAtTime(era === 'bayis_shlishi' ? 220 + springProgress * 220 : 320, now, 0.35)
-    graph.waterGain.gain.setTargetAtTime(0.46 * waterProximity * springVolumeScale * exteriorOpen, now, 0.32)
-    graph.waterRiverFilter.frequency.setTargetAtTime(era === 'bayis_rishon' ? 270 : 340 + springProgress * 180, now, 0.35)
-    graph.waterRiverGain.gain.setTargetAtTime(waterRiverLevel * waterProximity * exteriorOpen, now, 0.35)
+    this.aim(6, graph.fireGain.gain, 0.52 * fireLevel * exteriorOpen, now, 0.3)
+    this.aim(7, graph.waterFilter.frequency, waterTargetFreq, now, 0.35)
+    this.aim(8, graph.waterFilter.Q, waterTargetQ, now, 0.35)
+    this.aim(9, graph.waterShimmerDepth.gain, era === 'bayis_shlishi' ? 220 + springProgress * 220 : 320, now, 0.35)
+    this.aim(10, graph.waterGain.gain, 0.46 * waterProximity * springVolumeScale * exteriorOpen, now, 0.32)
+    this.aim(11, graph.waterRiverFilter.frequency, era === 'bayis_rishon' ? 270 : 340 + springProgress * 180, now, 0.35)
+    this.aim(12, graph.waterRiverGain.gain, waterRiverLevel * waterProximity * exteriorOpen, now, 0.35)
 
     // Keep Levitical ambient harp quiet during Yom Kippur Bigdei Lavan silence, night watch, or active festival cues.
     const silentStage = stage !== null && BIGDEI_LAVAN_STAGES.has(stage)
     const isNightWatch = stage === 'daily_night_watch'
     const musicTarget = this.cue || silentStage || isNightWatch ? 0 : 0.16 * musicProximity * exteriorOpen
-    graph.musicGain.gain.setTargetAtTime(musicTarget, now, 0.45)
+    this.aim(13, graph.musicGain.gain, musicTarget, now, 0.45)
 
     const crowdScale = silentStage ? 0.2 : isNightWatch ? 0.14 : 1
-    graph.crowdGain.gain.setTargetAtTime(crowdTarget * crowdScale, now, 0.55)
-    graph.kotelGain.gain.setTargetAtTime(kotelTarget, now, 0.55)
+    this.aim(14, graph.crowdGain.gain, crowdTarget * crowdScale, now, 0.55)
+    this.aim(15, graph.kotelGain.gain, kotelTarget, now, 0.55)
 
     // Heichal vs Devir vs Tunnel architectural acoustic zones
     const heichalTarget = zone === 'heichal' ? (era === 'bayis_rishon' ? 0.068 : 0.056) : 0
-    graph.heichalWarmFilter.frequency.setTargetAtTime(era === 'bayis_rishon' ? 760 : 1120, now, 0.4)
-    graph.heichalGain.gain.setTargetAtTime(heichalTarget, now, 0.6)
-    graph.menorahGain.gain.setTargetAtTime(zone === 'heichal' ? 0.18 : 0, now, 0.5)
-    graph.ketoresShimmerGain.gain.setTargetAtTime(zone === 'heichal' ? 0.042 : 0, now, 0.55)
+    this.aim(16, graph.heichalWarmFilter.frequency, era === 'bayis_rishon' ? 760 : 1120, now, 0.4)
+    this.aim(17, graph.heichalGain.gain, heichalTarget, now, 0.6)
+    this.aim(18, graph.menorahGain.gain, zone === 'heichal' ? 0.18 : 0, now, 0.5)
+    this.aim(19, graph.ketoresShimmerGain.gain, zone === 'heichal' ? 0.042 : 0, now, 0.55)
 
-    graph.devirGain.gain.setTargetAtTime(zone === 'devir' ? 0.028 : 0, now, 0.7)
+    this.aim(20, graph.devirGain.gain, zone === 'devir' ? 0.028 : 0, now, 0.7)
 
-    graph.tunnelGain.gain.setTargetAtTime(zone === 'tunnel' ? 0.16 : 0, now, 0.45)
-    graph.tunnelMurmurGain.gain.setTargetAtTime(zone === 'tunnel' && !this.cue ? 0.052 : 0, now, 0.5)
+    this.aim(21, graph.tunnelGain.gain, zone === 'tunnel' ? 0.16 : 0, now, 0.45)
+    this.aim(22, graph.tunnelMurmurGain.gain, zone === 'tunnel' && !this.cue ? 0.052 : 0, now, 0.5)
 
     if (wantStudioDuck) return
 

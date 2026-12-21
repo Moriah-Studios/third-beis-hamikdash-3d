@@ -387,10 +387,17 @@ function getJerusalemFormatter(): Intl.DateTimeFormat | null {
   return jerusalemFormatter
 }
 
+let cachedWallSec = Number.NaN
+let cachedWallParts: JerusalemWallParts | null = null
+
 /** Wall-clock date and time components in `Asia/Jerusalem` for any instant `Date`. */
 export function jerusalemWallParts(date: Date): JerusalemWallParts {
-  if (Number.isNaN(date.getTime())) throw new RangeError('jerusalemWallParts needs a valid date')
+  const ms = date.getTime()
+  if (Number.isNaN(ms)) throw new RangeError('jerusalemWallParts needs a valid date')
+  const sec = Math.floor(ms / 1000)
+  if (sec === cachedWallSec && cachedWallParts) return cachedWallParts
   const fmt = getJerusalemFormatter()
+  let result: JerusalemWallParts
   if (fmt) {
     const parts = fmt.formatToParts(date)
     const get = (type: Intl.DateTimeFormatPartTypes): number =>
@@ -401,20 +408,24 @@ export function jerusalemWallParts(date: Date): JerusalemWallParts {
     const rawHour = get('hour')
     const hour = rawHour === 24 ? 0 : rawHour
     const minute = get('minute')
-    return { year, month, day, hour, minute, minuteOfDay: hour * 60 + minute }
+    result = { year, month, day, hour, minute, minuteOfDay: hour * 60 + minute }
+  } else {
+    // Safe UTC+2 fallback if Intl timezone data is unavailable.
+    const shifted = new Date(ms + 120 * 60_000)
+    const hour = shifted.getUTCHours()
+    const minute = shifted.getUTCMinutes()
+    result = {
+      year: shifted.getUTCFullYear(),
+      month: shifted.getUTCMonth() + 1,
+      day: shifted.getUTCDate(),
+      hour,
+      minute,
+      minuteOfDay: hour * 60 + minute,
+    }
   }
-  // Safe UTC+2 fallback if Intl timezone data is unavailable.
-  const shifted = new Date(date.getTime() + 120 * 60_000)
-  const hour = shifted.getUTCHours()
-  const minute = shifted.getUTCMinutes()
-  return {
-    year: shifted.getUTCFullYear(),
-    month: shifted.getUTCMonth() + 1,
-    day: shifted.getUTCDate(),
-    hour,
-    minute,
-    minuteOfDay: hour * 60 + minute,
-  }
+  cachedWallSec = sec
+  cachedWallParts = result
+  return result
 }
 
 function wallPartsFor(date: Date, timeZone: LiveTimeZone = JERUSALEM_TZ): JerusalemWallParts {

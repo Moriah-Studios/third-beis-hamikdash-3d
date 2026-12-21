@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeAttributes, mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH,
   TEFACH,
@@ -28,7 +28,8 @@ import {
 } from '../data/dimensions';
 import type { ShittahOptions } from '../data/shittos';
 import { tagSource } from '../engine/sourceTags';
-import { detailLevels, simplifyGeometry } from '../engine/visibility';
+import { IndexedGeometryBuilder } from '../engine/indexedGeometry';
+import { detailLevels, indexExact, simplifyGeometry } from '../engine/visibility';
 import { chamferBox, goldenRoom, registerInteriorEnvMaterial } from './templeArchitecture';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import {
@@ -119,12 +120,30 @@ export function mapped(g: THREE.BufferGeometry, m: Mat, p: Vec3) {
   const tile = m.userData.tileMeters;
   if (!tile) return g;
   const out = applyBoxUV(g, [tile[0] / AMAH, tile[1] / AMAH], p);
-  if (out !== g) g.dispose();
+  if (out !== g && !sharedPrimitives.has(g)) g.dispose();
   return out;
 }
 
+// Only the synchronous main workshop shares these read-only primitives.
+// Studio builders and external callers still get independent, editable meshes.
+let templates: Map<string, THREE.BufferGeometry> | undefined;
+const sharedPrimitives = new WeakSet<THREE.BufferGeometry>();
+
+function primitive(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!templates) return make();
+  const cached = templates.get(key);
+  if (cached) return cached;
+  const g = make();
+  if (!g.index) indexExact(g);
+  templates.set(key, g);
+  sharedPrimitives.add(g);
+  return g;
+}
+
 export function box(parent: Group, mat: Mat, p: Vec3, size: Vec3, bevel = 0) {
-  const geometry = bevel ? new RoundedBoxGeometry(...size, 1, bevel) : new THREE.BoxGeometry(...size);
+  const make = () => bevel ? new RoundedBoxGeometry(...size, 1, bevel) : new THREE.BoxGeometry(...size);
+  // Box projection returns a private UV stream for each placement.
+  const geometry = mat.userData.tileMeters ? primitive(`box/${size}/${bevel}`, make) : make();
   return mesh(parent, mat, mapped(geometry, mat, p), p);
 }
 
@@ -138,19 +157,22 @@ export function slab(parent: Group, mat: Mat, { x, y, z }: Bounds, bevel = 0) {
 }
 
 export function oval(parent: Group, mat: Mat, p: Vec3, radii: Vec3, n = 12) {
-  return mesh(parent, mat, new THREE.SphereGeometry(1, n, Math.max(6, n / 2)).scale(...radii), p);
+  return mesh(parent, mat, primitive(`oval/${n}/${radii}`, () => new THREE.SphereGeometry(1, n, Math.max(6, n / 2)).scale(...radii)), p);
 }
 
 /** The half of an oval that stands out of a flat ground, towards `axis`. */
 function relief(parent: Group, mat: Mat, p: Vec3, radii: Vec3, axis: 'y' | 'z') {
-  const dome = new THREE.SphereGeometry(1, 8, 3, 0, tau, 0, Math.PI / 2);
-  if (axis === 'z') dome.rotateX(Math.PI / 2);
-  return mesh(parent, mat, dome.scale(...radii), p);
+  return mesh(parent, mat, primitive(`relief/${axis}/${radii}`, () => {
+    const dome = new THREE.SphereGeometry(1, 8, 3, 0, tau, 0, Math.PI / 2);
+    if (axis === 'z') dome.rotateX(Math.PI / 2);
+    return dome.scale(...radii);
+  }), p);
 }
 
 export function rod(parent: Group, mat: Mat, a: Vec3, b: Vec3, r: number, tip = r, n = 12) {
   const d = vec(b).sub(vec(a));
-  const part = mesh(parent, mat, new THREE.CylinderGeometry(tip, r, d.length(), n));
+  const length = d.length();
+  const part = mesh(parent, mat, primitive(`rod/${tip}/${r}/${length}/${n}`, () => new THREE.CylinderGeometry(tip, r, length, n)));
   part.position.lerpVectors(vec(a), vec(b), 0.5);
   part.quaternion.setFromUnitVectors(up, d.normalize());
   return part;
@@ -182,15 +204,18 @@ export function ring(
 ) {
   const radial = radialSegments ?? (r > 0.8 || wire < 0.03 ? 6 : 8);
   const tubular = tubularSegments ?? (r > 0.8 ? 32 : r > 0.1 ? 24 : 16);
-  const g = new THREE.TorusGeometry(r, wire, radial, tubular);
   const tile = mat.userData?.tileMeters as readonly [number, number] | undefined;
-  if (tile) {
-    const uv = g.getAttribute('uv');
-    const uRep = Math.max(1, Math.round((tau * r * AMAH) / tile[0]));
-    const vRep = Math.max(1, Math.round((tau * wire * AMAH) / tile[1]));
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRep, uv.getY(i) * vRep);
-    uv.needsUpdate = true;
-  }
+  const g = primitive(`ring/${r}/${wire}/${radial}/${tubular}/${tile}`, () => {
+    const torus = new THREE.TorusGeometry(r, wire, radial, tubular);
+    if (tile) {
+      const uv = torus.getAttribute('uv');
+      const uRep = Math.max(1, Math.round((tau * r * AMAH) / tile[0]));
+      const vRep = Math.max(1, Math.round((tau * wire * AMAH) / tile[1]));
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRep, uv.getY(i) * vRep);
+      uv.needsUpdate = true;
+    }
+    return torus;
+  });
   const part = mesh(parent, mat, g, p);
   if (axis === 'x') part.rotateY(Math.PI / 2);
   if (axis === 'y') part.rotateX(Math.PI / 2);
@@ -423,7 +448,7 @@ function coarser(full: THREE.Mesh, unit = AMAH, cells = [0.012, 0.03, 0.07, 0.15
     const geometry = simplifyGeometry(full.geometry, cell);
     if (geometry.index!.count > last * 0.66) continue;
     last = geometry.index!.count;
-    const copy = full.clone();
+    const copy = full instanceof THREE.InstancedMesh ? full.clone() : new THREE.Mesh(geometry, full.material).copy(full);
     copy.geometry = geometry;
     list.push({ copy, error: cell * thin * unit });
   }
@@ -456,6 +481,7 @@ function batch(section: Group, m: MaterialLibrary, versions?: Versions) {
     section.clear();
     section.add(...solids);
     const coarse = coarser(solids.at(-1)!).filter((c) => c.error > versions.errors.at(-1)!);
+    for (const full of solids) indexExact(full.geometry);
     section.add(detailLevels([...solids, ...coarse.map((c) => c.copy)], [...versions.errors, ...coarse.map((c) => c.error)]));
     return;
   }
@@ -464,11 +490,13 @@ function batch(section: Group, m: MaterialLibrary, versions?: Versions) {
   for (const full of bake(section, section, m)) {
     const mat = full.material as Mat;
     const coarse = mat instanceof THREE.MeshStandardMaterial && !mat.transparent ? coarser(full) : [];
+    indexExact(full.geometry);
     show([full, ...coarse.map((c) => c.copy)], [0, ...coarse.map((c) => c.error)]);
   }
   for (const { one, places, tints } of crowds.get(section) ?? []) {
     for (const full of bake(one, one, m)) {
       const coarse = coarser(full, AMAH, undefined, places.length);
+      indexExact(full.geometry);
       const versions = [full, ...coarse.map((c) => c.copy)].map((part) => {
         const many = new THREE.InstancedMesh(part.geometry, part.material, places.length);
         places.forEach((place, i) => many.setMatrixAt(i, place));
@@ -520,7 +548,7 @@ function housed({ elements }: THREE.Matrix4) {
 
 /** Merge what `from` holds into one mesh per material, and put those in `section` in its place. */
 function bake(from: Group, section: Group, m: MaterialLibrary): THREE.Mesh[] {
-  const bins = new Map<Mat, THREE.BufferGeometry[]>();
+  const bins = new Map<Mat, IndexedGeometryBuilder>();
   const widths = new Map<Mat, number>();
   section.updateMatrixWorld(true);
   const inverse = section.matrixWorld.clone().invert();
@@ -534,19 +562,17 @@ function bake(from: Group, section: Group, m: MaterialLibrary): THREE.Mesh[] {
       : part.material;
     matrix.multiplyMatrices(inverse, part.matrixWorld);
     widths.set(mat, Math.max(widths.get(mat) ?? 0, shadowWidth(part, matrix.getMaxScaleOnAxis())));
-    g.applyMatrix4(matrix);
-    // All parts of one batch need the same attributes.
-    if (!mat.vertexColors) g.deleteAttribute('color');
-    else if (!g.getAttribute('color')) tone(g, () => 1);
-    if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
-    if (!bins.has(mat)) bins.set(mat, []);
-    bins.get(mat)!.push(g);
+    let bin = bins.get(mat);
+    if (!bin) bins.set(mat, bin = new IndexedGeometryBuilder({ includeColor: mat.vertexColors }));
+    bin.addTemplate(g, matrix);
+    if (!sharedPrimitives.has(g)) g.dispose();
   });
   from.clear();
   const skipShadow = NO_SHADOW_SECTIONS.has(section.name);
-  return [...bins].map(([mat, parts]) => {
-    const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts);
-    if (parts.length > 1) for (const p of parts) p.dispose();
+  return [...bins].map(([mat, bin]) => {
+    // Keep the authored vertex weights through distance simplification.
+    // batch() welds the surviving geometry after generating the other levels.
+    const merged = bin.build();
     const full = mesh(section, mat, merged);
     full.name = mat.name || section.name;
     if (skipShadow) {
@@ -968,12 +994,11 @@ interface Thinning {
   from?: number;
 }
 
-function thinned(g: THREE.BufferGeometry, around: number, rows: number, { cols = 1, rows: step = 1, from = 2 }: Thinning): THREE.BufferGeometry {
+function thinned(g: THREE.BufferGeometry, around: number, rows: number, { cols = 1, rows: step = 1, from = 2 }: Thinning, out = new THREE.BufferGeometry()): THREE.BufferGeometry {
   const keepCols = typeof cols === 'number' ? Array.from({ length: around / cols }, (_, i) => i * cols) : cols;
   const columns = [...keepCols, around];
   const lines = Array.from({ length: rows + 1 }, (_, j) => j).filter((j) => j < from || j >= rows - 1 || (j - from) % step === 0);
   const corners = lines.flatMap((j) => columns.map((i) => j * (around + 1) + i));
-  const out = new THREE.BufferGeometry();
   for (const [name, { array, itemSize }] of Object.entries(g.attributes)) {
     const kept = new Float32Array(corners.length * itemSize);
     corners.forEach((from, to) => { for (let k = 0; k < itemSize; k++) kept[to * itemSize + k] = array[from * itemSize + k]!; });
@@ -1002,6 +1027,7 @@ function thinned(g: THREE.BufferGeometry, around: number, rows: number, { cols =
  */
 function modelledGrid(
   around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
+  g = new THREE.BufferGeometry(),
 ): THREE.BufferGeometry {
   const n = (around + 1) * (rows + 1);
   const [position, uv, color] = [new Float32Array(n * 3), new Float32Array(n * 2), new Float32Array(n * 3)];
@@ -1021,7 +1047,6 @@ function modelledGrid(
       }
     }
   }
-  const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -1035,12 +1060,13 @@ function modelledGrid(
 function modelledPair(
   around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
   thinClose: Thinning = {}, thinRoom?: Thinning,
+  closeGrid?: THREE.BufferGeometry, roomGrid?: THREE.BufferGeometry,
 ): [THREE.BufferGeometry, THREE.BufferGeometry] {
-  const g = modelledGrid(around, rows, shape, finish);
-  const close = thinned(g, around, rows, thinClose);
-  const room = thinRoom ? thinned(g, around, rows, thinRoom) : close.clone();
-  g.dispose();
-  return [close, room];
+  const g = modelledGrid(around, rows, shape, finish, closeGrid);
+  // Derive the room version first so the close version can reuse the grid.
+  const room = thinRoom && thinned(g, around, rows, thinRoom, roomGrid);
+  const close = thinned(g, around, rows, thinClose, g);
+  return [close, room ?? close.clone()];
 }
 
 /** A limb or wing spar along a path. `radius` gives the half-width and half-depth. */
@@ -1285,9 +1311,31 @@ function figurePair(
   return [headClose, headRoom] as const;
 }
 
+// Feathers share a frame, material and source. Reuse a single grid at
+// each level, keeping the original vertex order and smoothing at the seams.
+class FeatherSheet {
+  readonly grid = new THREE.BufferGeometry();
+  private readonly attributes: Record<string, THREE.BufferAttribute[]> = {};
+  private readonly indices: number[] = [];
+  private vertices = 0;
+
+  append(): void {
+    for (const [key, attr] of Object.entries(this.grid.attributes)) {
+      (this.attributes[key] ??= []).push(attr as THREE.BufferAttribute);
+    }
+    for (const index of this.grid.index!.array) this.indices.push(this.vertices + index);
+    this.vertices += this.grid.getAttribute('position').count;
+  }
+
+  finish(): THREE.BufferGeometry {
+    for (const [key, attrs] of Object.entries(this.attributes)) this.grid.setAttribute(key, mergeAttributes(attrs));
+    return this.grid.setIndex(this.indices);
+  }
+}
+
 /** One feather from `a` to `b`: built once and thinned for both `close` and `room`. */
 function featherPair(
-  gClose: Group, gRoom: Group, gold: Mat, a: THREE.Vector3, b: THREE.Vector3, bend: THREE.Vector3, width: number, normal: THREE.Vector3, roll: number, long: boolean,
+  close: FeatherSheet, room: FeatherSheet, a: THREE.Vector3, b: THREE.Vector3, bend: THREE.Vector3, width: number, normal: THREE.Vector3, roll: number, long: boolean,
 ) {
   const knee = a.clone().lerp(b, 0.5).add(bend);
   const [steps, across] = [long ? 12 : 7, 12];
@@ -1299,7 +1347,7 @@ function featherPair(
     const side = dir.clone().cross(normal).normalize().applyAxisAngle(dir, roll);
     return { p, side, face: side.clone().cross(dir), t };
   });
-  const [geoC, geoR] = modelledPair(across, steps, (angle, v, out) => {
+  modelledPair(across, steps, (angle, v, out) => {
     const { p, side, face, t } = frames[Math.round(v * steps)]!;
     const x = Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** 1.25;
     const z = Math.cos(angle);
@@ -1313,9 +1361,10 @@ function featherPair(
   }, 'feather',
     { cols: long ? 1 : [0, 1, 3, 6, 9, 11], rows: 2, from: 0 },
     { cols: long ? [0, 1, 3, 4, 6, 8, 9, 11] : [0, 3, 6, 9], rows: 2, from: 0 },
+    close.grid, room.grid,
   );
-  mesh(gClose, gold, geoC);
-  mesh(gRoom, gold, geoR);
+  close.append();
+  room.append();
 }
 
 /**
@@ -1327,6 +1376,7 @@ export function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], e
   const spline = (p: Vec3[]) => new THREE.CatmullRomCurve3(p.map(vec), false, 'centripetal');
   const [arm, rim] = [spline(bone), spline(edge)];
   const [armLength, rimLength] = [arm.getLength(), rim.getLength()];
+  const close = new FeatherSheet(), room = new FeatherSheet();
   const put = (count: number, reach: number, lift: number, width: number, long: boolean, face: number) => {
     for (let i = 0; i < count; i++) {
       const f = clamp01((i + (long ? 0 : 0.6 * (rand() - 0.5))) / (count - 1));
@@ -1340,7 +1390,7 @@ export function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], e
       root.add(off);
       if (reach < 1) end.addScaledVector(front, face * lift * thick * 0.55);
       const bend = flow.multiplyScalar(length * 0.13).addScaledVector(front, (face || 1) * length * 0.035);
-      featherPair(gClose, gRoom, gold, root, end, bend, width * (0.94 + 0.12 * rand()), face < 0 ? front.clone().negate() : front, 0.21 * (face || 1), long);
+      featherPair(close, room, root, end, bend, width * (0.94 + 0.12 * rand()), face < 0 ? front.clone().negate() : front, 0.21 * (face || 1), long);
     }
   };
   put(27, 1, 0, (rimLength / 27) * 0.92, true, 0);
@@ -1353,6 +1403,8 @@ export function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], e
     put(22, 0.25, l3, (armLength / 22) * 1.20, false, face);
     put(24, 0.14, l4, (armLength / 24) * 1.16, false, face);
   }
+  mesh(gClose, gold, close.finish());
+  mesh(gRoom, gold, room.finish());
   // The bone itself, thick at the shoulder.
   const [boneC, boneR] = limbPair(bone.map(vec), front, 30, 10, (t, a) => {
     const r = thick * (1.15 - 0.65 * t) * ease(0, 0.17, t) * ease(1, 0.82, t) * (1 + 0.026 * Math.sin(t * 36 + 2 * a));
@@ -2651,6 +2703,7 @@ export function buildLampstand(
   for (const arm of bent ? [] : MENORAH.branches) {
     const stem = rod(stems, gold, arm.start, arm.end, 0.033, 0.026, 14);
     // Cut the diagonal's top end level with its lamp seat.
+    if (sharedPrimitives.has(stem.geometry)) stem.geometry = stem.geometry.clone();
     const pos = stem.geometry.getAttribute('position');
     const angle = Math.atan2(arm.end[2] - arm.start[2], arm.end[1] - arm.start[1]);
     for (let i = 0; i < pos.count; i++) {
@@ -3929,7 +3982,7 @@ function exteriorAltar(w: Workshop) {
       for (const s of fixedSoots) {
         s.updateWorldMatrix(true, false);
         tmp.multiplyMatrices(invRoot, s.matrixWorld);
-        const g = s.geometry.index ? s.geometry.toNonIndexed() : s.geometry.clone();
+        const g = ensureIndexedGeometry(s.geometry.clone());
         for (const key of Object.keys(g.attributes)) {
           if (key !== 'position' && key !== 'normal' && key !== 'uv') g.deleteAttribute(key);
         }
@@ -5082,12 +5135,7 @@ function coalesceStaticVessels(solids: THREE.Group): void {
 
 /** Ensure a geometry has an index buffer so `mergeGeometries` keeps shared vertices indexed (~5x leaner RAM & VRAM). */
 function ensureIndexedGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (g.index) return g;
-  const count = g.getAttribute('position')?.count ?? 0;
-  const arr = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
-  for (let i = 0; i < count; i++) arr[i] = i;
-  g.setIndex(new THREE.BufferAttribute(arr, 1));
-  return g;
+  return g.index ? g : indexExact(g);
 }
 
 const CHERUV_MERGE_SECTIONS: ReadonlySet<string> = new Set([
@@ -5360,6 +5408,17 @@ export function createWorkshop(materials: MaterialLibrary, name: string): { work
 
 /** The groups 'menorah_straight', 'incense_altar_shmos' and 'kevesh_south' can be hidden for another shittah. */
 export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
+  const previous = templates;
+  const cache = templates = new Map<string, THREE.BufferGeometry>();
+  try {
+    return buildMainWorkshop(materials);
+  } finally {
+    templates = previous;
+    for (const g of cache.values()) g.dispose();
+  }
+}
+
+function buildMainWorkshop(materials: MaterialLibrary): BuiltVessels {
   const { workshop, finish } = createWorkshop(materials, 'Keilim');
   ark(workshop);
   workshop.named('menorah_straight', () => buildLampstand(workshop));
@@ -5406,7 +5465,16 @@ export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
   }
   const built = finish();
   const solids = built.group.getObjectByName('Sacred vessels');
-  if (solids instanceof THREE.Group) coalesceHeroAndShelfSections(solids);
+  if (solids instanceof THREE.Group) {
+    coalesceHeroAndShelfSections(solids);
+    // Named sections can move with a Shittah. The baked levels below each
+    // section have fixed local transforms, even when their parent moves.
+    solids.traverse(part => {
+      if (!part.parent?.userData.detailErrors || !(part instanceof THREE.Mesh)) return;
+      part.updateMatrix();
+      part.matrixAutoUpdate = false;
+    });
+  }
   const mergedAo = mergeGeometries(aoGeos, false);
   for (const g of aoGeos) g.dispose();
   if (mergedAo) {

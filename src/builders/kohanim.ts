@@ -5005,23 +5005,30 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
         flyaways: hair('flyaways', { alphaMap: thin, ...soft }),
       };
     };
-    const sets: Readonly<Record<ScanName, HairSet>> = {
-      gadol: hairSet('gadol', '#1d1815', [
+    // Each head scan paints its own 512 px colour map, so a map is made when the first man with that hair comes near and
+    // not before: the strands, both alpha maps and the normal map above are shared by all seven. The pixels are the same.
+    const recipes: Readonly<Record<ScanName, () => HairSet>> = {
+      gadol: () => hairSet('gadol', '#1d1815', [
         ['#26201c', 20], ['#3a312b', 25], ['#4f453c', 20], ['#8b857b', 14], ['#9c968b', 12], ['#aca8a0', 9],
       ], 0xb8a894, 0xf8eee4),
-      kohen: hairSet('kohen', '#150f0c', [['#221914', 34], ['#30231b', 34], ['#3d2c22', 24], ['#543d2d', 8]], 0x8a6a50),
-      young: hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
-      elderSage: hairSet('elderSage', '#28221e', [
+      kohen: () => hairSet('kohen', '#150f0c', [['#221914', 34], ['#30231b', 34], ['#3d2c22', 24], ['#543d2d', 8]], 0x8a6a50),
+      young: () => hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
+      elderSage: () => hairSet('elderSage', '#28221e', [
         ['#3c342e', 18], ['#655c54', 22], ['#8f8980', 24], ['#aaa59c', 20], ['#c2bdb4', 16],
       ], 0xc2b29e, 0xfbf4ec),
-      sephardi: hairSet('sephardi', '#110c09', [['#18110d', 42], ['#241a13', 36], ['#33241b', 22]], 0x7a5c46),
-      ashkenazi: hairSet('ashkenazi', '#2d1e14', [
+      sephardi: () => hairSet('sephardi', '#110c09', [['#18110d', 42], ['#241a13', 36], ['#33241b', 22]], 0x7a5c46),
+      ashkenazi: () => hairSet('ashkenazi', '#2d1e14', [
         ['#3d281a', 26], ['#573b24', 34], ['#704c2e', 24], ['#8a5f38', 16],
       ], 0xa07a56),
-      teimaniEthiopian: hairSet('teimaniEthiopian', '#0c0908', [
+      teimaniEthiopian: () => hairSet('teimaniEthiopian', '#0c0908', [
         ['#120e0c', 52], ['#1c1613', 34], ['#261e1a', 14],
       ], 0x5c4638),
     };
+    const painted: Partial<Record<ScanName, HairSet>> = {};
+    const sets = {} as Record<ScanName, HairSet>;
+    for (const scan of Object.keys(recipes) as ScanName[]) {
+      Object.defineProperty(sets, scan, { enumerable: true, get: (): HairSet => (painted[scan] ??= recipes[scan]()) });
+    }
     // Another colour of the same strands: the fibre map, normal map and alpha maps are shared, and only a tint differs.
     makeHair = ({ name, palette, tint }, scan) => {
       const base = sets[palette ?? scan].core as THREE.MeshPhysicalMaterial;
@@ -7520,9 +7527,12 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     group.add(figure);
   });
 
+  let gadolBody: THREE.Object3D | undefined;
   const syncGadolGlow = (): void => {
     if (!gadolGlow) return;
-    const body = gadolGlow.figure.children.find((o) => o.name === 'body');
+    // Found once. Looked up again only if that child has left the figure.
+    if (gadolBody?.parent !== gadolGlow.figure) gadolBody = gadolGlow.figure.children.find((o) => o.name === 'body');
+    const body = gadolBody;
     const active = gadolGlow.figure.visible && (!body || body.visible);
     gadolGlow.light.intensity = active ? MENORAH_GLOW.power : 0;
   };
@@ -7574,20 +7584,37 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const shadowQuat = new THREE.Quaternion();
   const shadowScale = new THREE.Vector3();
   const shadowUp = new THREE.Vector3(0, 1, 0);
+  // The last placement written for each figure: x, y, z, his turn, and 1 when he is shown. NaN makes the first write happen.
+  const shadowSeen = new Float64Array(figures.length * 5).fill(NaN);
   const syncContactShadows = (): void => {
+    let moved = false;
     for (let i = 0; i < figures.length; i++) {
       const fig = figures[i]!.figure;
-      if (!fig.visible) {
+      const o = i * 5;
+      const shown = fig.visible ? 1 : 0;
+      const { x, y, z } = fig.position;
+      const turn = fig.rotation.y;
+      // A hidden figure has one placement only, so where he stands does not matter until he is shown again.
+      if (shadowSeen[o + 4] === shown
+        && (!shown || (shadowSeen[o] === x && shadowSeen[o + 1] === y && shadowSeen[o + 2] === z && shadowSeen[o + 3] === turn))) continue;
+      shadowSeen[o] = x;
+      shadowSeen[o + 1] = y;
+      shadowSeen[o + 2] = z;
+      shadowSeen[o + 3] = turn;
+      shadowSeen[o + 4] = shown;
+      if (!shown) {
         shadowMat4.makeScale(0, 0, 0);
       } else {
-        shadowPos.set(fig.position.x, fig.position.y + 0.015, fig.position.z);
-        shadowQuat.setFromAxisAngle(shadowUp, fig.rotation.y);
+        shadowPos.set(x, y + 0.015, z);
+        shadowQuat.setFromAxisAngle(shadowUp, turn);
         shadowScale.set(0.32, 1, 0.26);
         shadowMat4.compose(shadowPos, shadowQuat, shadowScale);
       }
       contactShadows.setMatrixAt(i, shadowMat4);
+      moved = true;
     }
-    contactShadows.instanceMatrix.needsUpdate = true;
+    // Nearly every station stands still, so most frames upload nothing.
+    if (moved) contactShadows.instanceMatrix.needsUpdate = true;
   };
   syncContactShadows();
   group.add(contactShadows);
@@ -7603,12 +7630,41 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const dormant = new Set<string>();
   group.userData.dormantStations = dormant;
 
+  // A station in the distant batch is drawn from vertices that were baked once, and its own meshes are hidden, so its
+  // joints are not seen. Its pose is skipped and `poseStale` is set. `refreshPose` poses him again before any of his own
+  // meshes is drawn: when his LOD chooses a nearer level (for any camera), and before a hydration measures him.
+  const poseStale = new Uint8Array(figures.length);
+  let poseClock = 0;
+  /** For each figure, its place in the distant batch, or -1. Filled when the batch is built, further down. */
+  let batchSlotOf: Int16Array | undefined;
+  let batchFlags: Uint8Array | undefined;
+  const refreshPose = (i: number): boolean => {
+    if (poseStale[i] !== 1) return false;
+    poseStale[i] = 0;
+    const { motion } = figures[i]!;
+    const { track } = motion;
+    if (track.t > -Infinity) {
+      // Nobody stood near him while he was that far away, so the turn of his head has eased back by this much.
+      const fade = Math.exp(-4.5 * Math.max(0, poseClock - track.t));
+      track.yaw *= fade;
+      track.pitch *= fade;
+      track.weight *= fade;
+      track.t = Math.max(track.t, poseClock);
+    }
+    animate(motion, poseClock);
+    return true;
+  };
+
   const updateSubset = (elapsed: number, needed?: ReadonlySet<string>, viewerWorldPos?: THREE.Vector3): void => {
+    poseClock = elapsed;
     if (needed) {
       if (needed.size === 0) return;
-      for (const figure of figures) {
+      for (let i = 0; i < figures.length; i++) {
+        const figure = figures[i]!;
         const id = figure.figure.name;
         if (needed.has(id) && !dormant.has(id)) {
+          // Another era copies these joints on every frame, so a borrowed station is always posed.
+          poseStale[i] = 0;
           trackViewer(figure, elapsed, viewerWorldPos);
           animate(figure.motion, elapsed);
         }
@@ -7620,11 +7676,20 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       syncGadolGlow();
       return;
     }
-    for (const figure of figures) {
-      if (figure.figure.visible) {
-        trackViewer(figure, elapsed, viewerWorldPos);
-        animate(figure.motion, elapsed);
+    // An earlier era that is shown copies the joints of the stations it borrows, so those are always posed.
+    const borrowed = group.userData.neededStations as ReadonlySet<string> | undefined;
+    for (let i = 0; i < figures.length; i++) {
+      const figure = figures[i]!;
+      if (!figure.figure.visible) continue;
+      const slot = batchSlotOf ? batchSlotOf[i]! : -1;
+      if (slot >= 0 && batchFlags![slot] === 1 && figure.lod.levels[FAR.tier]!.object.visible
+        && !(borrowed && borrowed.has(figure.figure.name))) {
+        poseStale[i] = 1;
+        continue;
       }
+      poseStale[i] = 0;
+      trackViewer(figure, elapsed, viewerWorldPos);
+      animate(figure.motion, elapsed);
     }
     for (const climber of climbers) {
       if (!dormant.has(climber.id)) climber.walker.update(elapsed);
@@ -7755,6 +7820,22 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   // attribute buffers and grows only when more figures than ever before are in the FAR tier at once.
   const batchActive = new Uint8Array(batchEntries.length);
   const batchScratch = new Uint16Array(batchEntries.length);
+  batchSlotOf = new Int16Array(figures.length).fill(-1);
+  batchFlags = batchActive;
+  for (let slot = 0; slot < batchEntries.length; slot++) {
+    const { station } = batchEntries[slot]!;
+    const at = figures.indexOf(station);
+    batchSlotOf[at] = slot;
+    // The renderer chooses the level after it has renewed the world matrices and before it reads the joints. A skipped
+    // station that comes nearer is posed here, so no camera (the view, a probe, an export) can draw a pose that is out of date.
+    const { lod, figure } = station;
+    const farLevel = lod.levels[FAR.tier]!.object;
+    const chooseLevel = lod.update;
+    lod.update = function (this: THREE.LOD, camera: THREE.Camera): void {
+      chooseLevel.call(this, camera);
+      if (poseStale[at] === 1 && !farLevel.visible && refreshPose(at)) figure.updateMatrixWorld(true);
+    };
+  }
   let batchMaxVerts = 0;
   for (const e of batchEntries) batchMaxVerts += e.pos.length / 3;
   const batchIndex32 = batchMaxVerts >= 65536;
@@ -8001,6 +8082,8 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
 
   const install = (station: StationFigure, target: number, pieces?: readonly Piece[]): void => {
     if (target >= station.finest) return;
+    // The box is measured from his pose, and an export may follow with no frame in between.
+    refreshPose(figures.indexOf(station));
     hydrate(workshop, station, target, pieces);
     applyShittahToStation(station, garmentShittah);
     applyShadowQuality(station);
@@ -8080,6 +8163,8 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     },
     hydrateAll() {
       stop();
+      // Exports read every joint straight after this, with no frame in between.
+      for (let i = 0; i < figures.length; i++) refreshPose(i);
       withBatchDeferred(() => {
         for (const station of figures) install(station, HERO.tier);
       });
