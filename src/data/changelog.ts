@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.21.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Shittos Shown Directly on Every Item & Live Viewer Location in Tours',
+      he: 'הצגת השיטות ישירות על כל פרט ומיקום הצופה בזמן אמת בסיורים',
+    },
+    en: [
+      'Every architectural structure, gate, chamber, sacred vessel, and priestly garment now displays its applicable scholarly Shittos directly on its detail card and inside the 3D Keilim Studio, so you can compare and switch opinions live right where you inspect the item.',
+      'Source catalog rows and Tour stops now show how many Shittos apply to each item at a glance.',
+      'Tours now clearly show where you are: the live minimap stays visible during Guided Tours alongside a live zone, era, and compass readout on the tour bar, and the Tour panel displays a live You Are Here card with your current Kedushah zone, facing direction, and nearest stop.',
+    ],
+    he: [
+      'כל מבנה, שער, לשכה, כלי קודש ובגד כהונה מציגים כעת ישירות בכרטיס הפרט ובסטודיו כלי המקדש את כל השיטות והדעות הנוגעות אליהם, עם אפשרות להחליף ביניהן בשידור חי.',
+      'שורות רשימת המקורות ותחנות הסיור מציגות במבט אחד כמה שיטות חלות על כל פרט.',
+      'הסיורים מציגים כעת בבירור היכן הצופה נמצא: המפה המוקטנת נשארת גלויה גם בסיורים המודרכים לצד חיווי אזור קדושה, תקופה וכיוון מבט על סרגל הסיור, וחלונית הסיור מציגה כרטיס מיקום חי עם דרגת הקדושה והתחנה הקרובה ביותר.',
+    ],
+  },
+  {
     version: '1.21.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

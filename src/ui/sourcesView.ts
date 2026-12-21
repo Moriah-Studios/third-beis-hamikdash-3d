@@ -167,6 +167,74 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
+export type ShittahControl = (typeof SHITTAH_CONTROLS)[number];
+
+/**
+ * Every Shittah control mapped to the canonical Torah source item(s) it governs.
+ * TypeScript enforces that all 43 controls in `ShittahOptions` are listed here,
+ * and module init verifies every referenced `sourceId` exists in `SOURCE_INDEX_MAP`.
+ */
+export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonly string[]>> = {
+  lechemShape: ['shulchan', 'lechem_hapanim', 'avodah_shulchan'],
+  menorahBranches: ['menorah', 'avodah_menorah', 'rishon_ten_menoros_shulchanos', 'ezra_hasmonean_menorah'],
+  keveshDirection: ['kevesh', 'mizbeach_haolah', 'avodah_ramp'],
+  incenseAltar: ['mizbeach_hazahav', 'avodah_ketores', 'heichal'],
+  outerCourt: ['outer_court_ritzpah', 'outer_lishkos', 'outer_wall'],
+  meilBells: ['meil', 'kohen_gadol'],
+  harHaBayisScale: ['har_habayis', 'outer_wall', 'kaftor_vaferach_har_habayis'],
+  altarYesod: ['mizbeach_haolah', 'avodah_mizbeach', 'yechezkel_altar_tiers'],
+  ritzpah: ['outer_court_ritzpah', 'outer_lishkos'],
+  cheruvimFacing: ['aron_habris', 'kodesh_hakodashim', 'solomon_cheruvim'],
+  paroches: ['paroches', 'thirteen_parochos', 'kodesh_hakodashim'],
+  devirCeiling: ['kodesh_hakodashim', 'heichal', 'sanctuary_facade'],
+  westernBuilding: ['binyan_achorai', 'gizrah'],
+  ezrasNashim: ['sheni_ezras_nashim', 'outer_court_ritzpah', 'azarah', 'har_habayis'],
+  amahStandard: ['sacred_measures', 'shushan_amah_rods', 'har_habayis'],
+  vesselOrientation: ['menorah', 'shulchan', 'heichal', 'rishon_ten_menoros_shulchanos'],
+  seferTorahPosition: ['aron_habris', 'kodesh_hakodashim', 'klei_shareis_ketores_aron'],
+  thirdTempleCheruvim: ['solomon_cheruvim', 'kodesh_hakodashim', 'aron_habris', 'two_faced_cheruvim'],
+  heichalDoors: ['heichal_doors', 'heichal', 'sanctuary_facade', 'ulam'],
+  lionFootprint: ['sheni_lion_sanctuary', 'sanctuary_facade', 'herod_vs_ezra_renovation', 'taim_side_chambers'],
+  sheniChambersOrder: ['sheni_azarah_six_chambers', 'sheni_beis_hamoked', 'har_sanhedrin_71'],
+  ulamRovadin: ['ulam', 'ulam_steps', 'amaltraos_klonsaos', 'sanctuary_facade'],
+  gateEilim: ['ramchal_gate_eilim', 'outer_gates', 'inner_gates'],
+  lishkosHakodesh: ['lishkos_hakodesh', 'ramchal_lishkos_hakodesh', 'kohanim_chambers'],
+  evenHashtiyah: ['even_hashtiyah', 'even_hashtiyah_west', 'kodesh_hakodashim', 'sheni_empty_devir', 'aron_habris'],
+  taimPlan: ['taim_side_chambers', 'rambam_nested_taim', 'sheni_lion_sanctuary'],
+  kohenHedyotAvnet: ['kohen_hedyot', 'four_sacred_dyes', 'bigdei_kehunah_maintenance'],
+  meilCut: ['meil', 'kohen_gadol'],
+  tzitzLines: ['tzitz', 'kohen_gadol'],
+  outerAltarHeight: ['mizbeach_haolah', 'yechezkel_altar_tiers', 'ezra_altar_expansion', 'avodah_mizbeach'],
+  bazichimPlacement: ['shulchan', 'lechem_hapanim', 'avodah_shulchan'],
+  heichalVesselDepth: ['heichal', 'menorah', 'shulchan', 'mizbeach_hazahav'],
+  argamanHue: ['four_sacred_dyes', 'paroches', 'ephod', 'kohen_gadol', 'mishkan_roof_drapery'],
+  choshenUrimMode: ['choshen_mishpat', 'urim_vetumim_protocol', 'sanhedrin_lineage_urim_rite', 'kohen_gadol'],
+  menorahEmergency: ['menorah', 'ezra_hasmonean_menorah', 'avodah_menorah'],
+  mishkanKerashim: ['mishkan_kerashim_coverings', 'mishkan_kerashim_taper'],
+  mishkanRoof: ['mishkan_tent_roof', 'mishkan_roof_drapery', 'mishkan_kerashim_coverings'],
+  aronPoles: ['aron_habris', 'aron_badim_orientation', 'kodesh_hakodashim'],
+  menorahBase: ['menorah', 'avodah_menorah'],
+  shulchanMisgeres: ['shulchan', 'lechem_hapanim'],
+  rishonUlamHeight: ['rishon_ulam_120', 'rishon_sanctuary_yatzia', 'ulam', 'sanctuary_facade'],
+  sheniAzarahGates: ['thirteen_azarah_gates', 'inner_gates', 'sheni_nikanor_doors', 'azarah'],
+  masterLayout: ['ramchal_master_plan_334', 'har_habayis', 'outer_wall'],
+};
+
+const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
+for (const control of SHITTAH_CONTROLS) {
+  for (const sourceId of SHITTAH_SOURCE_LINKS[control.key]) {
+    if (!Object.hasOwn(SOURCE_INDEX_MAP, sourceId)) throw new Error(`No source "${sourceId}" for shittah "${control.key}"`);
+    let list = SHITTAH_BY_SOURCE.get(sourceId);
+    if (!list) SHITTAH_BY_SOURCE.set(sourceId, (list = []));
+    if (!list.includes(control)) list.push(control);
+  }
+}
+
+/** All Shittah opinion controls applicable to a Torah source item, in canonical control order. */
+export function shittahControlsForSource(sourceId: string): readonly ShittahControl[] {
+  return SHITTAH_BY_SOURCE.get(sourceId) ?? [];
+}
+
 /** Whether the model of that era changes with this reading. */
 export const readingShownIn = (key: string, era: TempleEraId): boolean => readingEras(key).includes(era);
 /** Where to go to see a reading: the era in view if it shows it, otherwise the latest era that does. */
@@ -353,6 +421,15 @@ const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceLike): bool
 /** Words for the controls that src/data/i18n.ts does not have: [English, Hebrew]. */
 const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   compareShittos: ['Compare Two Shittos', 'השוואת שתי שיטות'],
+  itemShittosTitle: ['Shittos on This Detail', 'שיטות בפרט זה'],
+  itemShittosMore: ['Show {0} more shittos on this detail', 'הצגת עוד {0} שיטות בפרט זה'],
+  itemShittosCompare: ['Compare', 'השוואה'],
+  tourYouAreHere: ['You are here', 'מיקומך כעת'],
+  tourNearbyStop: ['Nearest stop', 'תחנה קרובה'],
+  tourFacing: ['Facing {0}', 'פונה {0}'],
+  tourModeWalking: ['Walking', 'הליכה'],
+  tourModeAerial: ['Overview', 'מבט־על'],
+  tourModeFilm: ['Cinematic', 'סיור קולנועי'],
   langEn: ['EN', 'אנגלית'],
   tabPlay: ['Play', 'מסלולים'], tabPlayHint: ['Interactive playthroughs and live 3D Tanach & Gemara stories', 'מסלולי חוויה אינטראקטיביים וצפייה בסיפורי תנ״ך וגמרא בתלת־ממד'],
   playPanelIntro: [
@@ -470,6 +547,15 @@ const reference = (lang: Lang, ref: string): string => say(lang, lang === 'he' ?
 const counted = (lang: Lang, n: number, one: string, many: string): string => {
   if (n !== 1) return `${n} ${t(lang, many)}`;
   return lang === 'he' ? `${t(lang, one)} אחד` : `1 ${t(lang, one)}`;
+};
+
+/** Counted Shittos label across all 5 languages (Hebrew "שיטה" is feminine: "שיטה אחת"). */
+export const countedShittos = (lang: Lang, n: number): string => {
+  if (lang === 'he') return n === 1 ? 'שיטה אחת' : `${n} שיטות`;
+  if (lang === 'fr') return n === 1 ? '1 avis' : `${n} avis`;
+  if (lang === 'es') return n === 1 ? '1 opinión' : `${n} opiniones`;
+  if (lang === 'ru') return n === 1 ? '1 мнение' : `${n} мнений`;
+  return n === 1 ? '1 shittah' : `${n} shittos`;
 };
 
 // ---------------------------------------------------------------------------
@@ -638,6 +724,7 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
     const { level, [eff]: certainty } = certaintyOf(e);
     const details = texts?.get(e.id)?.subDetails?.length ?? ('subDetailCount' in e ? e.subDetailCount : (e.subDetails?.length ?? 0));
     const citationCount = 'citations' in e ? e.citations.length : e.citationCount;
+    const shittahCount = shittahControlsForSource(e.id).length;
     const archaeology = isArchaeologySource(e);
     const heading = archaeology && !grouped ? archaeologyHeading(lang) : '';
     grouped ||= archaeology;
@@ -648,7 +735,8 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
         <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
         <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
           · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, citationCount, 'source', 'sourcePlural')}${
-          details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}</span>
+          details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}${
+          shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
       </button>
     </li>`;
   }).join('');
@@ -674,7 +762,36 @@ const INSPECTABLE_KLI_IDS = new Set([
 /** More cards than this start closed, so that the list can be read at a glance. */
 const OPEN_CARDS = 4;
 
-export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang): string {
+/** Interactive Shittos section rendered right on each item's detail card when opinions apply to that item. */
+function itemShittosSection(sourceId: string, lang: Lang, era: TempleEraId): string {
+  const controls = shittahControlsForSource(sourceId);
+  if (!controls.length) return '';
+  const ordered = [...controls].sort((a, b) => {
+    const aHere = readingShownIn(a.key, era) ? 0 : 1;
+    const bHere = readingShownIn(b.key, era) ? 0 : 1;
+    return aHere - bHere;
+  });
+  const primary = ordered.slice(0, 3);
+  const extra = ordered.slice(3);
+  const heading = t(lang, 'itemShittosTitle');
+  return `
+    <section class="src-shittos" data-item-shittos="${sourceId}" aria-label="${escapeHtml(heading)}">
+      <div class="src-section-head">
+        <h4>${escapeHtml(heading)} <span>${ordered.length}</span></h4>
+        <button type="button" class="src-expand" data-action="compareShittos">${escapeHtml(t(lang, 'itemShittosCompare'))}</button>
+      </div>
+      ${primary.map((control) => disputeCard(control, lang, !readingShownIn(control.key, era))).join('')}
+      ${extra.length ? `
+      <details class="src-sub src-shittos-more">
+        <summary><span class="src-sub-label">${escapeHtml(t(lang, 'itemShittosMore', extra.length))}</span></summary>
+        <div class="src-shittos-more-body">
+          ${extra.map((control) => disputeCard(control, lang, !readingShownIn(control.key, era))).join('')}
+        </div>
+      </details>` : ''}
+    </section>`;
+}
+
+export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: TempleEraId = 'bayis_shlishi'): string {
   const eff = baseLang(lang);
   const { level, [eff]: certainty } = certaintyOf(e);
   const isArch = isArchaeologySource(e);
@@ -696,10 +813,11 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang): string {
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
     </div>` : ''}
+    ${itemShittosSection(e.id, lang, era)}
     <p class="src-report-row"><button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button></p>`;
 }
 
-export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
+export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh', era: TempleEraId = 'bayis_shlishi'): string {
   const eff = baseLang(lang);
   const text = areFullSourcesLoaded() ? (getTexts(lang).get(e.id) ?? localise(e, lang)) : localise(e, lang);
   const { level, [eff]: certainty } = certaintyOf(e);
@@ -742,6 +860,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
     </div>` : ''}
+    ${itemShittosSection(e.id, lang, era)}
     <section${kind}>
       <h4>${t(lang, kind ? 'archaeologySources' : 'primarySources')}</h4>
       ${citations(text.citations, lang)}
@@ -784,16 +903,20 @@ const POI_SOURCE = new Map(SOURCE_INDEX.flatMap((e) => (e.poiId ? [[e.poiId, e.i
 /** The tour of an earlier era goes by its highlights. The empty `data-poi` gives the rows the look of the tour. */
 const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => {
   const eff = baseLang(lang);
-  return TEMPLE_ERA_MAP[era].highlights.map((h) => `
+  return TEMPLE_ERA_MAP[era].highlights.map((h) => {
+    const srcId = HIGHLIGHT_SOURCE[h.id];
+    const shittahCount = srcId ? shittahControlsForSource(srcId).length : 0;
+    return `
       <li>
         <button type="button" data-poi="" data-highlight="${h.id}">
           <span class="hud-poi-he" lang="he" dir="rtl">${escapeHtml(h.he.label)}</span>
           ${eff === 'en' ? `<span class="hud-poi-title">${escapeHtml(h.en.label)}</span>` : ''}
           <span class="hud-poi-caption">${say(lang, formatHalachicMetric(h[eff].detail, amahStandard))}</span>
-          <span class="hud-poi-source">${say(lang, h[eff].citation)}</span>
+          <span class="hud-poi-source">${say(lang, h[eff].citation)}${shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
         </button>
-        ${HIGHLIGHT_SOURCE[h.id] ? `<button type="button" class="src-more" data-source="${HIGHLIGHT_SOURCE[h.id]}">${t(lang, 'viewFullSources')}</button>` : ''}
-      </li>`).join('');
+        ${srcId ? `<button type="button" class="src-more" data-source="${srcId}">${t(lang, 'viewFullSources')}</button>` : ''}
+      </li>`;
+  }).join('');
 };
 
 /** Dedicated Playthroughs & Tanach/Gemara Stories drawer panel accessible in 1 click from the top toolbar. */
@@ -895,6 +1018,7 @@ export const tourRows = (
 ): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era, amahStandard) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
+  const shittahCount = more ? shittahControlsForSource(more).length : 0;
   const lines = lang === 'he'
     ? { dim: formatHalachicMetric(he.dimension, amahStandard), caption: he.subtitle, source: he.citation }
     : { dim: formatHalachicMetric(dimensions[p.id] ?? '', amahStandard), caption: p.caption, source: p.source };
@@ -905,7 +1029,7 @@ export const tourRows = (
           ${lang !== 'he' ? `<span class="hud-poi-title">${p.title}</span>` : ''}
           <span class="hud-poi-dim">${lines.dim}</span>
           <span class="hud-poi-caption">${lines.caption}</span>
-          <span class="hud-poi-source">${lines.source}</span>
+          <span class="hud-poi-source">${lines.source}${shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
         </button>
         ${more ? `<button type="button" class="src-more" data-source="${more}">${t(lang, 'viewFullSources')}</button>` : ''}
       </li>`;

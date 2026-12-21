@@ -14,9 +14,11 @@
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
-import { baseLang } from '../data/i18n';
+import { baseLang, localizeShittahControl } from '../data/i18n';
 import type { Lang } from '../data/i18n';
+import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
+import { shittahControlsForSource } from './sourcesView';
 import {
   INSPECTABLE_KEILIM,
   KLI_CATEGORIES,
@@ -35,7 +37,10 @@ export interface KeilimInspectorUiOptions {
   readonly initialLang?: Lang;
   /** Initial halachic amah standard. Defaults to `'rav_chaim_naeh'` (48 cm). */
   readonly initialAmahStandard?: AmahStandardId;
+  /** Initial active Shittah options so vessels show & toggle their applicable scholarly opinions. */
+  readonly initialShittah?: Readonly<ShittahOptions>;
   onSelectKli(id: InspectableKliId): void;
+  onShittahChange?(patch: Partial<ShittahOptions>): void;
   onExplodeChange(value: number): void;
   onCutawayChange(axis: CutawayAxis, pos: number, flip: boolean): void;
   onXrayChange(on: boolean): void;
@@ -53,6 +58,7 @@ export interface KeilimInspectorUi {
   setSelectedPart(partId: string | null): void;
   setLanguage(lang: Lang): void;
   setAmahStandard(id: AmahStandardId): void;
+  setShittah?(shittah: Readonly<ShittahOptions>): void;
   close(): void;
   readonly active: boolean;
   readonly explode: number;
@@ -101,6 +107,8 @@ const LABELS = {
     minimizeDock: 'Minimize controls',
     partDetails: 'Details',
     clearSelection: 'Clear selection',
+    shittosHeading: 'Shittos on This Vessel',
+    shittosCount: (n: number) => (n === 1 ? '1 shittah' : `${n} shittos`),
   },
   he: {
     dialogLabel: 'מעבדת כלי המקדש בתלת־ממד',
@@ -143,6 +151,8 @@ const LABELS = {
     minimizeDock: 'מזעור סרגל הבקרה',
     partDetails: 'פרטים',
     clearSelection: 'ניקוי בחירה',
+    shittosHeading: 'שיטות בכלי זה',
+    shittosCount: (n: number) => (n === 1 ? 'שיטה אחת' : `${n} שיטות`),
   },
 } as const;
 
@@ -217,6 +227,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
   let lang: Lang = options.initialLang ?? 'en';
   let amahStandard: AmahStandardId = options.initialAmahStandard ?? 'rav_chaim_naeh';
+  let currentShittah: Readonly<ShittahOptions> | null = options.initialShittah ?? null;
   let active = false;
   let state: KliInspectionState | null = null;
   let explodeVal = 0;
@@ -389,6 +400,32 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           `<button type="button" class="ki-seg-btn${cutawayAxis === axis ? ' is-active' : ''}" data-ki-axis="${axis}" aria-pressed="${cutawayAxis === axis}">${esc(label)}</button>`,
       )
       .join('');
+
+    const shittahControls = currentShittah ? shittahControlsForSource(kli.sourceId) : [];
+    const shittosHtml = currentShittah && shittahControls.length
+      ? `
+          <details class="ki-shittos-box" open>
+            <summary class="ki-shittos-summary">
+              <span class="ki-shittos-title">${esc(t.shittosHeading)}</span>
+              <span class="ki-parts-count">${esc(t.shittosCount(shittahControls.length))}</span>
+            </summary>
+            <div class="ki-shittos-list">
+              ${shittahControls.map((control) => {
+                const loc = localizeShittahControl(lang, control);
+                return `
+                  <div class="ki-shittah-group" role="group" aria-label="${esc(loc.title)}">
+                    <span class="ki-shittah-name">${esc(loc.title)}</span>
+                    <div class="ki-shittah-chips">
+                      ${loc.options.map((opt, idx) => {
+                        const activeOpt = control.values[idx] === currentShittah![control.key];
+                        return `<button type="button" class="ki-shittah-chip${activeOpt ? ' is-active' : ''}" data-ki-shittah="${control.key}" data-ki-shittah-opt="${idx}" aria-pressed="${activeOpt}" title="${esc(opt.description)}">${esc(opt.label)}</button>`;
+                      }).join('')}
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </details>`
+      : '';
 
     const partsHtml = parts
       .map((part) => {
@@ -657,6 +694,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             </div>
             <div class="ki-parts-list">
+              ${shittosHtml}
               ${partsHtml}
             </div>
             <div class="ki-parts-footer">
@@ -720,6 +758,16 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const srcId = btn.dataset.kiSource;
     if (srcId) {
       options.onOpenSource(srcId);
+      return;
+    }
+
+    const shittahKey = btn.dataset.kiShittah as keyof ShittahOptions | undefined;
+    if (shittahKey && options.onShittahChange) {
+      const control = SHITTAH_CONTROLS.find((c) => c.key === shittahKey);
+      const optVal = control?.values[Number(btn.dataset.kiShittahOpt)];
+      if (control && optVal !== undefined) {
+        options.onShittahChange({ [control.key]: optVal } as Partial<ShittahOptions>);
+      }
       return;
     }
 
@@ -1001,6 +1049,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     setAmahStandard(nextAmah) {
       if (amahStandard === nextAmah) return;
       amahStandard = nextAmah;
+      if (active) {
+        render();
+        scrollActiveVesselIntoView();
+      }
+    },
+    setShittah(nextShittah) {
+      currentShittah = nextShittah;
       if (active) {
         render();
         scrollActiveVesselIntoView();

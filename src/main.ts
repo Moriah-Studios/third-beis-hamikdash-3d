@@ -508,7 +508,6 @@ const LOADER_TEXT = {
   loadingBadge: { en: 'Loading…', he: 'טוען…' },
   loadingEnter: { en: 'Loading the Beis HaMikdash…', he: 'טוען את בית המקדש…' },
   enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
-  enterSub: { en: 'Free to explore from the first moment', he: 'סיור חופשי מן הרגע הראשון' },
   ready: { en: 'Ready when you are', he: 'הכול מוכן' },
   chosen: { en: 'Selected — launching as soon as ready…', he: 'נבחר — ייפתח מיד עם סיום הטעינה…' },
   opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
@@ -589,7 +588,7 @@ function renderLoaderOptions(): void {
       .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[eff]}</span>`).join('<i> · </i>')}</span>`)
       .join('<i class="loader-depth-break"> · </i>');
   }
-  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[eff]}</span><small class="loader-enter-sub">${LOADER_TEXT.enterSub[eff]}</small></button>`;
+  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[eff]}</span></button>`;
   // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
   box.innerHTML = `
     <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[eff]}${chevron}</button>
@@ -2490,6 +2489,7 @@ async function boot(): Promise<Temple> {
     film.setShittah(shittah);
     if (vr?.isPresenting) regroundVrForEra(era, era);
     keilimStudioSetShittah?.(shittah);
+    keilimUi?.setShittah?.(shittah);
     if (shittah.evenHashtiyah !== prevEven && sequence && openAvodah()) {
       startSequence(sequence.id, sequence.stage, sequence.playing);
     }
@@ -3694,6 +3694,7 @@ async function boot(): Promise<Temple> {
         keilimUi = createKeilimInspectorUi({
           parent: ui,
           initialLang: lang,
+          initialShittah: shittah,
           onSelectKli(nextId) {
             const st = loadVessel(nextId, false);
             if (st) keilimUi?.setKli(st);
@@ -3703,6 +3704,11 @@ async function boot(): Promise<Temple> {
               engine.renderer.info.reset();
               engine.render();
             }
+          },
+          onShittahChange(patch) {
+            applyShittah(patch);
+            hud.sync();
+            if (deterministic) draw(true);
           },
           onExplodeChange(value) {
             keilimStage?.setExplode(value);
@@ -3753,6 +3759,7 @@ async function boot(): Promise<Temple> {
       if (initialState) {
         keilimUi.setLanguage(lang);
         keilimUi.setAmahStandard(shittah.amahStandard);
+        keilimUi.setShittah?.(shittah);
         keilimUi.open(initialState, initialExplode);
         if (shiurStudio?.active) {
           // Re-frame now that body.keilim-studio-active and .ki-header/.shiur-player layout rects are live.
@@ -4353,7 +4360,9 @@ async function boot(): Promise<Temple> {
   const ahead = new THREE.Vector3();
   const syncViewerMinimap = (): void => {
     engine.camera.getWorldDirection(ahead);
-    hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
+    const yaw = Math.atan2(-ahead.x, -ahead.z);
+    hud.setViewer(engine.camera.position, yaw);
+    if (guidedTour?.active) guidedTour.setViewer?.(engine.camera.position, yaw, era, temples.scale.x);
   };
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = (dt = 0) => {

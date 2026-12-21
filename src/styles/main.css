@@ -778,6 +778,7 @@ html[lang='he'] {
 /* Drawer lists, panels and the source card. `data-view` picks one of them. */
 
 .hud-drawer:not([data-view='play']) [data-panel='play'],
+.hud-drawer:not([data-view='tour']) .tour-here,
 .hud-drawer:not([data-view='tour']) .src-tour,
 .hud-drawer:not([data-view='sources']) .src-catalog,
 .hud-drawer:not([data-view='detail']) .src-detail,
@@ -6252,8 +6253,6 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 /* -------------------------------------------- the opening button and the first visit */
 
 .loader-enter-btn { display: inline-grid; align-content: center; justify-items: center; gap: 3px; padding-block: 8px; }
-.loader-enter-sub { font: 400 0.78rem/1.2 var(--font-ui); opacity: 0.82; }
-html:lang(he) .loader-enter-sub { font-family: var(--font-hebrew); font-size: 0.92rem; }
 .loader-featured-btn {
   display: inline-grid;
   align-content: center;
@@ -7243,3 +7242,171 @@ body.pt-active .hud-top { display: none !important; }
 body.pt-active .pt-compass { top: max(10px, env(safe-area-inset-top)); }
 .pt-compass:not(.show-details) .pt-compass-sub { display: none; }
 .pt-walk-hint.is-dismissed { display: none !important; }
+
+/* ------------------------------------------- Per-item Shittos & Tour location */
+
+.src-row-shittos {
+  color: var(--hud-gold);
+  font-weight: 500;
+}
+
+.src-shittos {
+  margin-top: 18px;
+  padding: 12px 13px 13px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  border-radius: 4px;
+  background: rgba(212, 175, 55, 0.055);
+}
+.src-shittos > .src-section-head {
+  margin-bottom: 4px;
+}
+.src-shittos .dispute + .dispute {
+  margin-top: 14px;
+  padding-top: 10px;
+}
+.src-shittos-more {
+  margin-top: 12px;
+}
+.src-shittos-more-body {
+  padding: 2px 10px 10px;
+}
+
+.tour-here {
+  flex: none;
+  margin: 10px 14px 6px;
+  padding: 9px 12px 10px;
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.11), rgba(212, 175, 55, 0.04));
+}
+.tour-here:empty { display: none; }
+.tour-here-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 0.68rem;
+  color: var(--hud-dim);
+}
+.tour-here-eyebrow {
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--hud-gold);
+}
+.hud:lang(he) .tour-here-eyebrow { font-size: 0.84rem; letter-spacing: 0; text-transform: none; }
+.hud:lang(he) .tour-here-mode { font-size: 0.84rem; }
+.tour-here-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-top: 4px;
+}
+.tour-here-zone strong {
+  font: 600 0.94rem/1.25 var(--font-display);
+  color: #fff6db;
+}
+.hud:lang(he) .tour-here-zone strong {
+  font-family: var(--font-hebrew);
+  font-size: 1.18rem;
+}
+.tour-here-era {
+  font-size: 0.7rem;
+  color: var(--hud-gold);
+}
+.hud:lang(he) .tour-here-era { font-size: 0.86rem; }
+.tour-here-rule {
+  margin: 4px 0 0;
+  font: 400 0.9rem/1.32 var(--font-serif);
+  color: #d8cdb6;
+}
+.hud:lang(he) .tour-here-rule { font-size: 0.98rem; }
+.tour-here-nearest {
+  margin: 5px 0 0;
+  font-size: 0.72rem;
+  color: var(--hud-dim);
+}
+.tour-here-nearest strong { color: var(--hud-ivory); font-weight: 600; }
+.hud:lang(he) .tour-here-nearest { font-size: 0.86rem; }
+.src-tour [data-poi].is-nearby:not(.is-current) {
+  border-inline-start-color: rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.07);
+}
+
+/* Keilim 3D Studio per-vessel Shittos selector */
+.ki-shittos-box {
+  margin-bottom: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  border-radius: 6px;
+  background: rgba(212, 175, 55, 0.06);
+}
+.ki-shittos-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.ki-shittos-summary::-webkit-details-marker { display: none; }
+.ki-shittos-title {
+  font: 600 0.76rem/1.25 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--hud-gold);
+}
+.ki-overlay[dir='rtl'] .ki-shittos-title {
+  font-family: var(--font-hebrew);
+  font-size: 0.94rem;
+  letter-spacing: 0;
+}
+.ki-shittos-list {
+  display: grid;
+  gap: 8px;
+  padding: 2px 10px 10px;
+}
+.ki-shittah-group {
+  display: grid;
+  gap: 4px;
+}
+.ki-shittah-name {
+  font-size: 0.72rem;
+  color: #dfd3ba;
+}
+.ki-overlay[dir='rtl'] .ki-shittah-name { font-size: 0.88rem; }
+.ki-shittah-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ki-shittah-chip {
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6dcc6;
+  font: 500 0.72rem/1.2 var(--font-ui);
+  cursor: pointer;
+  text-align: start;
+}
+.ki-shittah-chip:hover {
+  border-color: rgba(212, 175, 55, 0.65);
+  background: rgba(212, 175, 55, 0.12);
+}
+.ki-shittah-chip.is-active,
+.ki-shittah-chip[aria-pressed='true'] {
+  border-color: var(--hud-gold);
+  background: rgba(212, 175, 55, 0.22);
+  color: #fff6db;
+}
+.ki-overlay[dir='rtl'] .ki-shittah-chip {
+  font-family: var(--font-hebrew);
+  font-size: 0.86rem;
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .ki-shittah-chip { min-height: 36px; padding: 5px 11px; }
+}

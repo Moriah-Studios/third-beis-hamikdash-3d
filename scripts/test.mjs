@@ -13008,6 +13008,7 @@ async function main() {
     await checkPass119FormalRamchalAndEzrasNashim(vite);
     await checkPass120LocaleAndNativeParity(vite);
     await checkFeedbackDeviceAndVersion(vite);
+    await checkItemShittosAndTourLocation(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13650,6 +13651,79 @@ async function checkFeedbackDeviceAndVersion(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.20.2].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.20.2].title.he');
   console.log(`  PASS  Feedback diagnostics: ${snap.appVersion}, device/renderer/browser fields in modal + worker/index.ts & changelog 1.20.2`);
+}
+
+async function checkItemShittosAndTourLocation(vite) {
+  console.log('\nItem-Level Shittos & Live Tour Location Guardrails (v1.21.2)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const sv = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const sh = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const srcIdx = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const srcFull = await vite.ssrLoadModule('/src/data/sources.ts');
+  await srcFull.ensureFullSources?.();
+
+  // 1. Every one of the 43 Shittah controls maps to >= 1 valid sourceId in SOURCE_INDEX_MAP
+  for (const control of sh.SHITTAH_CONTROLS) {
+    const ids = sv.SHITTAH_SOURCE_LINKS[control.key];
+    assert.ok(Array.isArray(ids) && ids.length >= 1, `SHITTAH_SOURCE_LINKS["${control.key}"] must map to at least 1 sourceId`);
+    for (const id of ids) {
+      assert.ok(Object.hasOwn(srcIdx.SOURCE_INDEX_MAP, id), `Invalid sourceId "${id}" for shittah "${control.key}"`);
+    }
+  }
+  // 2. Key items expose their expected Shittah controls
+  const expectedByItem = {
+    menorah: ['menorahBranches', 'menorahBase', 'vesselOrientation'],
+    shulchan: ['lechemShape', 'shulchanMisgeres', 'bazichimPlacement'],
+    aron_habris: ['cheruvimFacing', 'seferTorahPosition', 'aronPoles'],
+    mizbeach_haolah: ['keveshDirection', 'altarYesod', 'outerAltarHeight'],
+    kodesh_hakodashim: ['paroches', 'devirCeiling', 'evenHashtiyah'],
+    kohen_gadol: ['meilBells', 'meilCut', 'tzitzLines', 'choshenUrimMode'],
+    har_habayis: ['harHaBayisScale', 'masterLayout', 'amahStandard'],
+    sheni_ezras_nashim: ['ezrasNashim'],
+  };
+  for (const [id, keys] of Object.entries(expectedByItem)) {
+    const foundKeys = sv.shittahControlsForSource(id).map((c) => c.key);
+    for (const k of keys) {
+      assert.ok(foundKeys.includes(k), `shittahControlsForSource("${id}") missing "${k}"`);
+    }
+  }
+  // 3. sourceDetail() renders interactive [data-shittah] buttons in EN and pure Hebrew (zero Latin text)
+  const menorahEntry = srcFull.SOURCE_MAP.menorah;
+  const menorahEn = sv.sourceDetail(menorahEntry, 'en', 'rav_chaim_naeh', 'bayis_shlishi');
+  const menorahHe = sv.sourceDetail(menorahEntry, 'he', 'rav_chaim_naeh', 'bayis_shlishi');
+  assert.ok(menorahEn.includes('data-item-shittos="menorah"') && menorahEn.includes('data-shittah="menorahBranches"'),
+    'sourceDetail(menorah, en) must render interactive Shittos section');
+  assert.ok(menorahHe.includes('data-item-shittos="menorah"') && menorahHe.includes('data-shittah="menorahBranches"'),
+    'sourceDetail(menorah, he) must render interactive Shittos section');
+  const stripHtml = (html) => html.replace(/<[^>]+>/g, ' ');
+  assert.ok(!/[A-Za-z]/.test(stripHtml(menorahHe)), 'sourceDetail(menorah, he) visible text must contain zero Latin letters');
+  const rowsEn = sv.sourceRows([srcIdx.SOURCE_INDEX_MAP.menorah], 'en');
+  const rowsHe = sv.sourceRows([srcIdx.SOURCE_INDEX_MAP.menorah], 'he');
+  assert.ok(rowsEn.includes('src-row-shittos') && rowsHe.includes('src-row-shittos') && !/[A-Za-z]/.test(stripHtml(rowsHe)),
+    'sourceRows must render shittos count pill cleanly in EN and pure HE');
+
+  // 4. hud.ts syncShittah uses card.dataset.option & Tour location/minimap remain visible
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('values[Number(card.dataset.option)] === shittah[key]'),
+    'hud.ts syncShittah must index by card.dataset.option so duplicate detail/tab Shittah cards sync accurately');
+  assert.ok(hudSrc.includes('data-ref="tourHere"') && hudSrc.includes('syncTourLocation()'),
+    'hud.ts must render live Tour location card');
+  const gtCss = read('src/styles/guidedTour.css');
+  assert.ok(!gtCss.includes('body.guided-tour-active .temple-minimap { display: none !important; }'),
+    'guidedTour.css must keep .temple-minimap visible during Guided Tours');
+  const gtTs = read('src/ui/guidedTourBar.ts');
+  assert.ok(gtTs.includes('data-gt="loc"') && gtTs.includes('setViewer('),
+    'guidedTourBar.ts must render live location badge via setViewer');
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  for (const ver of ['1.21.1', '1.21.2']) {
+    const cl = CHANGELOG_ENTRIES.find((e) => e.version === ver);
+    assert.ok(cl, `changelog.ts missing ${ver}`);
+    assert.equal(cl.en.length, cl.he.length, `changelog ${ver} EN/HE length mismatch`);
+    assertPureHebrewValue(cl.he, `CHANGELOG_ENTRIES[${ver}].he`);
+    assertPureHebrewValue(cl.title.he, `CHANGELOG_ENTRIES[${ver}].title.he`);
+  }
+  console.log(`  PASS  Item-level Shittos (43/43 controls mapped, EN/HE pure, Keilim Studio & HUD sync) + Live Tour location & minimap (v1.21.2)`);
 }
 
 main().catch((err) => {
