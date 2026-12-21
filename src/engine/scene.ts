@@ -4587,6 +4587,8 @@ export class TempleEngine {
       }
       if (!created) throw lastError instanceof Error ? lastError : new Error(String(lastError));
       this.renderer = created;
+      // Skip synchronous gl.getShaderInfoLog / gl.getProgramInfoLog pipeline flushes on every program compile in prod.
+      this.renderer.debug.checkShaderErrors = !import.meta.env.PROD;
       if (usedFallback && requestedInitial !== 'ultra_low') {
         initialQuality = 'low';
         this.qualityPreset = 'low';

@@ -817,7 +817,8 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
   for (const [strength, normalTex] of existing.normals) {
     const built = buildNormalData(target, strength, existing.size);
     if (!built) continue;
-    if (preferRgbaLinear) normalTex.dispose();
+    const resizedNormal = normalTex.image.width !== built.width || normalTex.image.height !== built.height;
+    if (preferRgbaLinear || resizedNormal) normalTex.dispose();
     normalTex.image.data = rgbToRgba(built.data);
     normalTex.image.width = built.width;
     normalTex.image.height = built.height;

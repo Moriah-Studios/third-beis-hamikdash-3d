@@ -1368,14 +1368,6 @@ async function boot(): Promise<Temple> {
   const invalidateInteriorReflection = (): void => {
     (engine as TempleEngine & { invalidateInteriorReflection?: () => void }).invalidateInteriorReflection?.();
   };
-  const prewarmShaders = (): void => {
-    if (deterministic || typeof engine.renderer.compileAsync !== 'function') return;
-    try {
-      void engine.renderer.compileAsync(engine.scene, engine.camera).catch(() => {});
-    } catch {
-      // Ignore driver quirks on parallel shader compilation.
-    }
-  };
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
   let showPeople = engine.quality !== 'ultra_low';
@@ -1979,7 +1971,6 @@ async function boot(): Promise<Temple> {
       }
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       trackAssets(controller.ready);
-      prewarmShaders();
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
     },
@@ -2395,7 +2386,6 @@ async function boot(): Promise<Temple> {
       cutawayTab = null;
       ctrl.setActive(cutawayOn, era, [temples], shittah.evenHashtiyah, requestedTab ?? undefined);
       engine.visibility.invalidateShadows();
-      if (cutawayOn) prewarmShaders();
       if (cutawayOn && !vr?.isPresenting) {
         film.pause();
         film.setWalking(false);
@@ -3251,7 +3241,6 @@ async function boot(): Promise<Temple> {
                     }
                     syncStoryFrame();
                     syncViewerMinimap();
-                    prewarmShaders();
                     if (flush) flushEraFrame();
                     hud.sync();
                   };
@@ -6174,7 +6163,6 @@ async function boot(): Promise<Temple> {
   }
   if (!deterministic) {
     loadDeferredFonts();
-    window.setTimeout(prewarmShaders, 0);
     if (momentTask) {
       void momentTask.then((live) => {
         if (!live || deferredLiveCancelled || document.body.classList.contains('is-failed')) return;

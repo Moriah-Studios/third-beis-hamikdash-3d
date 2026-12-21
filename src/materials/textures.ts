@@ -873,9 +873,11 @@ function mapTextures(
   };
 }
 
-function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number, forceRgba = false): void {
+function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number): void {
   [map, normalMap, orm].forEach((texture, i) => {
-    if (forceRgba && (texture.image.width !== w || texture.image.height !== h)) texture.dispose();
+    // Both WebGPU GPUTextures and WebGL2 texStorage2D have immutable dimensions; dispose before resizing
+    // so glTexSubImage2D never overflows texture dimensions with GL_INVALID_VALUE.
+    if (texture.image.width !== w || texture.image.height !== h) texture.dispose();
     const raw = pixels[i]!;
     texture.image.data = i > 0 ? rgbToRgba(raw) : raw;
     texture.image.width = w;
@@ -2052,7 +2054,7 @@ async function attachPainted(
     const ratio = (recipe.height ?? recipe.size) / recipe.size;
     const w = Math.round(Math.sqrt(texels / ratio));
     const h = Math.round(texels / w);
-    fillMaps(maps, data, w, h, forceRgba);
+    fillMaps(maps, data, w, h);
   });
 }
 

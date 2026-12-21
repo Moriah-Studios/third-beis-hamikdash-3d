@@ -13522,6 +13522,7 @@ async function main() {
     await checkPass141Wave7FinalShittos(vite);
     await checkPass128DesktopPerf();
     await checkAstraPipelineInvariants(vite);
+    await checkWebGLContextResilienceAndTexStorage(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -18137,6 +18138,91 @@ async function checkAstraPipelineInvariants(vite) {
     'validate-engine-pack.mjs must validate eraSanctuaryRadiosity and support core/all/custom --expect-keilim');
 
   console.log(`  PASS  Pipeline Review Invariants (${diskNames.length}/${diskNames.length} textures, 6-era Cycles SH, pinned MakeHuman, named blink, --oidn QA, 0.60/0.004 docs & --all-keilim)`);
+}
+
+async function checkWebGLContextResilienceAndTexStorage(vite) {
+  console.log('\nWebGL2 Context Resilience, Lifecycle Cleanup & Immutable texStorage2D Resize Guardrails');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Immutable WebGL2 texStorage2D resize guards: dispose GPU texture before changing image/DataTexture dimensions
+  const texturesSrc = read('src/materials/textures.ts');
+  const fillMapsFn = texturesSrc.match(/function fillMaps\([\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(
+    fillMapsFn.includes('if (texture.image.width !== w || texture.image.height !== h) texture.dispose();')
+      && !fillMapsFn.includes('if (forceRgba &&'),
+    'textures.ts fillMaps() must dispose resized DataTextures on WebGL2 as well as WebGPU (prevents GL_INVALID_VALUE glTexSubImage2D overflow)',
+  );
+
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const upgradeFn = photoSrc.match(/function upgradeTextureInPlace\([\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(
+    upgradeFn.includes('const resized = prevImage?.width !== nextImage?.width || prevImage?.height !== nextImage?.height;')
+      && upgradeFn.includes('if (preferRgbaLinear || resized) target.dispose();')
+      && upgradeFn.includes('const resizedNormal = normalTex.image.width !== built.width || normalTex.image.height !== built.height;')
+      && upgradeFn.includes('if (preferRgbaLinear || resizedNormal) normalTex.dispose();'),
+    'photoTextures.ts upgradeTextureInPlace() must dispose both target and derived normalTex whenever dimensions change',
+  );
+
+  // 2. Single WebGLRenderer constructor with multi-step fallback + synchronous context release on dispose
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.equal((sceneSrc.match(/new THREE\.WebGLRenderer\(/g) ?? []).length, 1,
+    'scene.ts must keep exactly one WebGLRenderer constructor site');
+  assert.ok(
+    sceneSrc.includes("{ basic: true, power: 'default' }")
+      && sceneSrc.includes("{ basic: true, power: 'low-power' }")
+      && sceneSrc.includes('this.renderer.forceContextLoss();')
+      && sceneSrc.includes('this.renderer.debug.checkShaderErrors = !import.meta.env.PROD;'),
+    'scene.ts must retry WebGL2 with basic/default/low-power fallbacks, disable checkShaderErrors in prod, and call forceContextLoss() on dispose',
+  );
+
+  // 3. WebGPU adapter retry without high-performance bias
+  const webgpuSrc = read('src/engine/webgpuRuntime.ts');
+  assert.ok(
+    webgpuSrc.includes("gpu.requestAdapter({ powerPreference: 'high-performance' })")
+      && webgpuSrc.includes('await gpu.requestAdapter()'),
+    'webgpuRuntime.ts must fall back to default gpu.requestAdapter() when high-performance returns null',
+  );
+
+  // 4. main.ts: transient retry, automatic WebGPU failover, pagehide engine.dispose(), no full-scene compileAsync stall, and Safe Mode recovery UI
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    !mainSrc.includes('engine.renderer.compileAsync('),
+    'main.ts must not invoke full-scene renderer.compileAsync() (causes 140+ shader compile storm and multi-second stalls)',
+  );
+  assert.ok(
+    mainSrc.includes('if (!/WebGL context/i.test(msg)) throw firstErr;')
+      && mainSrc.includes('window.setTimeout(resolve, 300)')
+      && mainSrc.includes('const canTryWebGpu =')
+      && mainSrc.includes('engine.dispose();')
+      && mainSrc.includes("t(lang, 'webglContextHelp')")
+      && mainSrc.includes("t(lang, 'trySafeMode')")
+      && mainSrc.includes("url.searchParams.set('q', 'ultra_low')"),
+    'main.ts must retry WebGL2, fail over to WebGPU, dispose engine on pagehide, and render localized recovery + Safe Mode UI',
+  );
+
+  // 5. All 6 languages expose non-empty webglContextHelp & trySafeMode (pure Hebrew / Yiddish, Cyrillic Russian)
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  for (const key of ['webglContextHelp', 'trySafeMode']) {
+    assert.ok(UI_STRINGS.en[key]?.length > 5, `UI_STRINGS.en.${key} missing`);
+    assert.ok(UI_STRINGS.he[key]?.length > 5 && !/[A-Za-z]/.test(UI_STRINGS.he[key]), `UI_STRINGS.he.${key} must be pure Hebrew`);
+  }
+  const localeFiles = [
+    ['/src/data/locales/yi.ts', 'LOCALE_YI', true, false],
+    ['/src/data/locales/fr.ts', 'LOCALE_FR', false, false],
+    ['/src/data/locales/es.ts', 'LOCALE_ES', false, false],
+    ['/src/data/locales/ru.ts', 'LOCALE_RU', false, true],
+  ];
+  for (const [modPath, exp, noLatin, needCyrillic] of localeFiles) {
+    const pack = (await vite.ssrLoadModule(modPath))[exp];
+    for (const key of ['webglContextHelp', 'trySafeMode']) {
+      const val = pack?.messages?.[key];
+      assert.ok(typeof val === 'string' && val.length > 5, `${modPath} missing messages.${key}`);
+      if (noLatin) assert.ok(!/[A-Za-z]/.test(val), `${modPath} messages.${key} must contain zero Latin characters`);
+      if (needCyrillic) assert.ok(/[А-Яа-яЁё]/.test(val), `${modPath} messages.${key} must be Cyrillic`);
+    }
+  }
+
+  console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release & 6-lang recovery UI verified');
 }
 
 main().catch((err) => {

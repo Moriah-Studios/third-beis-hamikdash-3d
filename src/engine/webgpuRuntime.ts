@@ -510,7 +510,9 @@ export async function initWebGpuRuntime(_options: {
 
   let candidate: WebGPURenderer | undefined;
   try {
-    const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+    const adapter =
+      (await gpu.requestAdapter({ powerPreference: 'high-performance' })) ??
+      (await gpu.requestAdapter());
     if (!adapter) return { ok: false, reason: 'No compatible WebGPU adapter found.' };
 
     const renderer = candidate = new WebGPURenderer({
