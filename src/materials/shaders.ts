@@ -235,6 +235,26 @@ function makeNeutralDetailTex(r: number, g: number, b: number, srgb = false): TH
   return tex;
 }
 
+/**
+ * Neutral 1x1 linear stand-in for `jerusalem-erosion-mask.webp`: no wadi, bedrock or scree,
+ * and gully relief at its 128 bias, so the ground looks the same until the mask decodes.
+ * One shared instance for the whole session: `resetSharedDetailMaps()` puts it back and nothing disposes it.
+ * It filters linearly like the decoded mask, so WebGPU's WGSLNodeBuilder binds a filtering sampler
+ * from the first frame and the real mask can replace it without a sampler-type mismatch.
+ */
+const NEUTRAL_TERRAIN_EROSION: THREE.DataTexture = (() => {
+  const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 128]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
 /** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
 export const SHARED_DETAIL_MAPS: {
   stoneMicroNormal: { value: THREE.Texture };
@@ -243,6 +263,8 @@ export const SHARED_DETAIL_MAPS: {
   fireTurbulenceDetail: { value: THREE.Texture };
   skinMicroNormal: { value: THREE.Texture };
   clothMicroNormal: { value: THREE.Texture };
+  /** Baked Jerusalem erosion mask: R wadi drainage, G karst bedrock, B thermal talus, A gully relief (128 = flat). */
+  terrainErosion: { value: THREE.Texture };
   /** 0 until photographic detail maps finish decoding, 1 once live. */
   ready: { value: number };
   /** 0 on low/ultra_low fast presets to skip 6-step POM raymarching; 1 on medium/high/ultra. */
@@ -256,6 +278,7 @@ export const SHARED_DETAIL_MAPS: {
   fireTurbulenceDetail: { value: makeNeutralDetailTex(255, 255, 255, true) },
   skinMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
   clothMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
+  terrainErosion: { value: NEUTRAL_TERRAIN_EROSION },
   ready: { value: 0 },
   pomScale: { value: 1 },
   groundDetail: { value: 1 },
@@ -268,6 +291,7 @@ const detailFallbacks = new Set<THREE.Texture>([
   SHARED_DETAIL_MAPS.fireTurbulenceDetail.value,
   SHARED_DETAIL_MAPS.skinMicroNormal.value,
   SHARED_DETAIL_MAPS.clothMicroNormal.value,
+  SHARED_DETAIL_MAPS.terrainErosion.value,
 ]);
 
 export function resetSharedDetailMaps(): void {
@@ -287,6 +311,8 @@ export function resetSharedDetailMaps(): void {
       u.value = fb;
     }
   }
+  // Never allocate a new erosion stand-in: the shared neutral one is always in `detailFallbacks`.
+  SHARED_DETAIL_MAPS.terrainErosion.value = NEUTRAL_TERRAIN_EROSION;
   SHARED_DETAIL_MAPS.ready.value = 0;
 }
 

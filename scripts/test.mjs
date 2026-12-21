@@ -12590,6 +12590,13 @@ async function checkStage3PbrAndRadiosity(vite) {
     'temple_pomegranate_sculpt',
     'judean_olive_sculpt',
     'judean_cypress_sculpt',
+    'judean_outcrop_crag_sculpt',
+    'judean_bedrock_ledge_sculpt',
+    'judean_karst_scarp_sculpt',
+    'judean_talus_boulder_sculpt',
+    'judean_olive_gnarled_sculpt',
+    'judean_maquis_scrub_sculpt',
+    'judean_tussock_grass_sculpt',
   ];
   for (const name of sculptedAssets) {
     const master = path.join(ROOT, 'assets-src/models', `${name}.glb`);
@@ -12602,9 +12609,35 @@ async function checkStage3PbrAndRadiosity(vite) {
     }
     assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${name}: lite GLB must not exceed hd GLB size`);
   }
+  // The four closed rock sculpts must cull back faces: no material may be double-sided in any of the 12 GLBs.
+  let rockGlbs = 0;
+  for (const name of ['judean_outcrop_crag_sculpt', 'judean_bedrock_ledge_sculpt', 'judean_karst_scarp_sculpt', 'judean_talus_boulder_sculpt']) {
+    for (const dir of ['assets-src/models', 'public/models/lite', 'public/models/hd']) {
+      const rel = `${dir}/${name}.glb`;
+      const buf = fs.readFileSync(path.join(ROOT, rel));
+      assert.equal(buf.readUInt32LE(16), 0x4e4f534a, `${rel}: first GLB chunk must be JSON`);
+      const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
+      assert.ok((gltf.materials ?? []).length > 0, `${rel}: no materials`);
+      for (const [i, mat] of (gltf.materials ?? []).entries()) {
+        assert.ok(mat.doubleSided !== true, `${rel}: material ${mat.name ?? i} must not be doubleSided`);
+      }
+      rockGlbs++;
+    }
+  }
+  assert.equal(rockGlbs, 12, 'all 12 rock GLBs must be checked');
   const authorScript = read('scripts/baku/author-hero-ornaments.mjs');
   assert.ok(authorScript.includes('session.shutdown'), 'scripts/baku/author-hero-ornaments.mjs must shut down Baku cleanly');
   const loaderSrc = read('src/builders/sculptedOrnamentLoader.ts');
+  const validAssets = loaderSrc.slice(loaderSrc.indexOf('const VALID_ASSETS'), loaderSrc.indexOf(']);', loaderSrc.indexOf('const VALID_ASSETS')));
+  for (const name of sculptedAssets) {
+    assert.ok(validAssets.includes(`'${name}'`), `sculptedOrnamentLoader.ts VALID_ASSETS missing ${name}`);
+    assert.ok(loaderSrc.includes(`| '${name}'`), `sculptedOrnamentLoader.ts SculptedOrnamentName missing ${name}`);
+  }
+  assert.ok(
+    loaderSrc.includes('const SOLID_MESH_RE = /bark|bedrock|rock|crag|scarp|ledge|boulder|talus/i;')
+      && loaderSrc.includes('const isBark = SOLID_MESH_RE.test(obj.name);'),
+    'sculptedOrnamentLoader.ts must give bark and stone meshes aLeaf = 0',
+  );
   assert.ok(
     loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes("if (q === 'ultra') return 'hd';"),
     'sculptedOrnamentLoader.ts must lazily use loadHeroAsset/disposeHeroAsset gated to high/ultra',
@@ -12643,7 +12676,288 @@ async function checkStage3PbrAndRadiosity(vite) {
     exportSrc.includes("'data/radiosity.json'") && exportSrc.includes('compile-hero-assets.mjs'),
     'export-engine-pack.mjs must emit data/radiosity.json and compile hero assets into native packs',
   );
-  console.log('  PASS  Stage 3B (4 sculpted ornament/flora GLBs + lazy swapper) & Stage 3D (WebGPU Ultra + engine pack sync) verified');
+  console.log(`  PASS  Stage 3B (${sculptedAssets.length} sculpted ornament/flora/landscape GLBs + lazy swapper) & Stage 3D (WebGPU Ultra + engine pack sync) verified`);
+}
+
+async function checkJudeanLandscapeWave1(vite) {
+  console.log('\nWave 1 Judean landscape: baked erosion mask, sculpted cliffs & flora, Godot sky/fog');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Offline authoring scripts.
+  const authorSrc = read('scripts/baku/author-judean-landscape.mjs');
+  assert.ok(authorSrc.includes("scene.cycles.device = 'CPU'") && authorSrc.includes('session.shutdown'),
+    'scripts/baku/author-judean-landscape.mjs must enforce CPU Cycles and shut down Baku cleanly');
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts/build-terrain-erosion-map.mjs')), 'Missing scripts/build-terrain-erosion-map.mjs');
+  const bakeSrc = read('scripts/build-terrain-erosion-map.mjs');
+  const bakeConst = (name) => Number(bakeSrc.match(new RegExp(`^const ${name} = (-?[\\d.]+);`, 'm'))?.[1]);
+  const [xMin, zMin, span] = [bakeConst('X_MIN'), bakeConst('Z_MIN'), bakeConst('SPAN')];
+  assert.deepEqual([xMin, zMin, span], [-2459.52, -2400, 4800], 'build-terrain-erosion-map.mjs footprint changed');
+
+  // 2. The mask ships and is registered in every texture list.
+  const maskFile = path.join(ROOT, 'public/textures/jerusalem-erosion-mask.webp');
+  assert.ok(fs.existsSync(maskFile), 'Missing public/textures/jerusalem-erosion-mask.webp');
+  const mask = fs.readFileSync(maskFile);
+  assert.ok(mask.toString('ascii', 0, 4) === 'RIFF' && mask.toString('ascii', 8, 12) === 'WEBP', 'jerusalem-erosion-mask.webp is not a WebP');
+  assert.ok(mask.length < 350_000, `jerusalem-erosion-mask.webp is ${mask.length} bytes`);
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const mobile512 = photoSrc.slice(photoSrc.indexOf('const MOBILE_512_KEYS'), photoSrc.indexOf(']);', photoSrc.indexOf('const MOBILE_512_KEYS')));
+  assert.ok(mobile512.includes("'jerusalem-erosion-mask'"), 'photoTextures.ts MOBILE_512_KEYS missing jerusalem-erosion-mask');
+  assert.ok(
+    photoSrc.includes("loadLinearCompanion('jerusalem-erosion-mask', quality, anisotropy, THREE.ClampToEdgeWrapping)")
+      && photoSrc.includes('if (tex) tex.flipY = false;')
+      && (photoSrc.match(/loadTerrainErosion\(/g) ?? []).length >= 3
+      && photoSrc.includes('SHARED_DETAIL_MAPS.terrainErosion.value = bakedNormals.terrainErosion;')
+      && photoSrc.includes('created.add(bakedNormals.terrainErosion);')
+      && photoSrc.includes('|| bakedNormals.terrainErosion')
+      && photoSrc.slice(photoSrc.indexOf('function collectActiveDetailTextures')).includes('SHARED_DETAIL_MAPS.terrainErosion.value'),
+    'photoTextures.ts must load the unflipped linear erosion mask at boot and on quality change, own it and keep it live',
+  );
+  const viteSrc = read('vite.config.ts');
+  const linearGroup = viteSrc.slice(viteSrc.indexOf("label: 'baked PBR surface maps'"), viteSrc.indexOf('],', viteSrc.indexOf("label: 'baked PBR surface maps'")));
+  assert.ok(linearGroup.includes('linear: true') && linearGroup.includes("'jerusalem-erosion-mask'"),
+    'vite.config.ts must emit a linear 512 copy of jerusalem-erosion-mask');
+  const optSrc = read('scripts/optimize-textures.mjs');
+  const group1024 = optSrc.slice(optSrc.indexOf('size: 1024'), optSrc.indexOf('size: 2048'));
+  assert.ok(group1024.includes("'jerusalem-erosion-mask'"), 'optimize-textures.mjs 1024 group missing jerusalem-erosion-mask');
+  for (const gone of ["'gold-cheruvim-relief'", "'paroches-tapestry'"]) {
+    assert.ok(!optSrc.includes(gone), `optimize-textures.mjs still lists deleted texture ${gone}`);
+  }
+  const shadersSrc = read('src/materials/shaders.ts');
+  assert.ok(
+    shadersSrc.includes('terrainErosion: { value: NEUTRAL_TERRAIN_EROSION },')
+      && shadersSrc.includes('new Uint8Array([0, 0, 0, 128])')
+      && shadersSrc.includes('SHARED_DETAIL_MAPS.terrainErosion.value = NEUTRAL_TERRAIN_EROSION;')
+      && !shadersSrc.includes('makeNeutralErosionTex'),
+    'shaders.ts must default terrainErosion to one shared neutral [0, 0, 0, 128] texture and restore that same one on reset',
+  );
+  const { SHARED_DETAIL_MAPS, resetSharedDetailMaps } = await vite.ssrLoadModule('/src/materials/shaders.ts');
+  const ssrThree = await vite.ssrLoadModule('three');
+  const neutral = SHARED_DETAIL_MAPS.terrainErosion.value;
+  SHARED_DETAIL_MAPS.terrainErosion.value = new ssrThree.DataTexture(new Uint8Array(4), 1, 1);
+  resetSharedDetailMaps();
+  resetSharedDetailMaps();
+  assert.equal(SHARED_DETAIL_MAPS.terrainErosion.value, neutral, 'resetSharedDetailMaps must reuse the one neutral erosion texture');
+  assert.deepEqual([...neutral.image.data], [0, 0, 0, 128], 'terrainErosion default must be [0, 0, 0, 128]');
+  assert.deepEqual(
+    [neutral.wrapS, neutral.wrapT, neutral.minFilter, neutral.magFilter, neutral.generateMipmaps, neutral.flipY, neutral.colorSpace],
+    [ssrThree.ClampToEdgeWrapping, ssrThree.ClampToEdgeWrapping, ssrThree.LinearFilter, ssrThree.LinearFilter, false, false, ssrThree.NoColorSpace],
+    'neutral terrainErosion must clamp, filter linearly (a filtering WGSL sampler), skip mipmaps and stay linear',
+  );
+
+  // 3. WebGL2 tb-ground and TSL ground read the same mask with the same math.
+  const sceneSrc = read('src/engine/scene.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(sceneSrc.includes('export const TERRAIN_EROSION_RECT = new THREE.Vector4(-2459.52, -2400, 1 / 4800, 1 / 4800);'),
+    'scene.ts TERRAIN_EROSION_RECT must match build-terrain-erosion-map.mjs');
+  assert.ok(tslSrc.includes('bindUniform(aerial?.uTerrainErosionRect, new THREE.Vector4(-2459.52, -2400, 1 / 4800, 1 / 4800))'),
+    'tslShaders.ts erosion rect must bind the shared uniform with the same footprint');
+  const { TERRAIN_EROSION_RECT } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  assert.deepEqual(TERRAIN_EROSION_RECT.toArray(), [xMin, zMin, 1 / span, 1 / span], 'TERRAIN_EROSION_RECT must match the baked footprint');
+  assert.ok(
+    sceneSrc.includes('shader.uniforms.uTerrainErosion = SHARED_DETAIL_MAPS.terrainErosion;')
+      && sceneSrc.includes('shader.uniforms.uTerrainErosionRect = aerial.uTerrainErosionRect;')
+      && sceneSrc.includes('uTerrainErosionRect: { value: TERRAIN_EROSION_RECT },'),
+    'scene.ts tb-ground must bind uTerrainErosion and uTerrainErosionRect',
+  );
+  {
+    const groundSrc = tslSrc.slice(tslSrc.indexOf('const createGroundMaterial = '), tslSrc.indexOf('const createFoliageMaterial = '));
+    assert.ok(
+      groundSrc.includes('const terrainErosionTex = uniformTexture(SHARED_DETAIL_MAPS.terrainErosion.value);')
+        && groundSrc.includes('terrainErosionTex.value = SHARED_DETAIL_MAPS.terrainErosion.value;\n        mat.needsUpdate = true;')
+        && groundSrc.includes("mat.addEventListener('dispose', () => textureUpdates.delete(syncErosion));")
+        && tslSrc.split('uniformTexture(SHARED_DETAIL_MAPS.terrainErosion.value)').length === 2,
+      'tslShaders.ts ground material must own its erosion binding, rebuild on swap and drop its sync on dispose',
+    );
+  }
+  const parity = [
+    // [WebGL2, TSL]
+    ['smoothstep(0.0, 0.04, min(min(tbEroUv.x, 1.0 - tbEroUv.x), min(tbEroUv.y, 1.0 - tbEroUv.y)))',
+      'smoothstep(float(0.0), float(0.04), min(min(eroUv.x, float(1.0).sub(eroUv.x)), min(eroUv.y, float(1.0).sub(eroUv.y))))'],
+    ['tbEroEdge * uDetailReady * (1.0 - uAerialBlend * 0.85)', 'eroEdge.mul(detailReadyNode).mul(float(1.0).sub(uAerialBlend.mul(0.85)))'],
+    ['tbBare = max(tbBare, tbEro.g * tbEroMask * 0.85);', 'max(max(bareSlope, bareOutcrop), ero.g.mul(eroMask).mul(0.85))'],
+    ['smoothstep(0.16, 0.42, tbEro.r) * (1.0 - smoothstep(0.45, 0.78, tbEro.r)) * tbEroMask * 0.24',
+      'smoothstep(float(0.16), float(0.42), ero.r)\n        .mul(float(1.0).sub(smoothstep(float(0.45), float(0.78), ero.r))).mul(eroMask).mul(0.24)'],
+    ['mix(tbCol, vec3(0.24, 0.27, 0.16), tbWadiBank)', 'mix(col, vec3(0.24, 0.27, 0.16), wadiBank)'],
+    ['mix(tbCol, vec3(0.56, 0.49, 0.37), smoothstep(0.32, 0.85, tbEro.r) * tbEroMask * 0.55)',
+      'mix(col, vec3(0.56, 0.49, 0.37), smoothstep(float(0.32), float(0.85), ero.r).mul(eroMask).mul(0.55))'],
+    ['mix(tbCol, vec3(0.60, 0.52, 0.40), tbEro.b * tbEroMask * 0.52)', 'mix(col, vec3(0.60, 0.52, 0.40), ero.b.mul(eroMask).mul(0.52))'],
+    ['mix(1.0, clamp(1.0 + (tbEro.a - 128.0 / 255.0) * 0.28, 0.86, 1.10), tbEroMask)',
+      'mix(float(1.0), clamp(float(1.0).add(ero.a.sub(128.0 / 255.0).mul(0.28)), float(0.86), float(1.10)), eroMask)'],
+    ['vec2 tbEroEps = vec2(1.0 / 1024.0, 0.0);', 'const eroEps = vec2(1.0 / 1024.0, 0.0);'],
+    ['tbEroMask * (1.0 - smoothstep(2.5, 14.0, tbPixel)) * 2.4', 'eroMask.mul(float(1.0).sub(smoothstep(float(2.5), float(14.0), pixel))).mul(2.4)'],
+    ['tbNw = normalize(tbNw - vec3(tbEroDx, 0.0, tbEroDz) * tbEroRelief);', 'normalize(coarseNw.sub(vec3(eroDx, 0, eroDz).mul(eroRelief)))'],
+  ];
+  for (const [glsl, tsl] of parity) {
+    assert.ok(sceneSrc.includes(glsl), `scene.ts tb-ground erosion missing: ${glsl}`);
+    assert.ok(tslSrc.includes(tsl), `tslShaders.ts ground erosion missing: ${tsl}`);
+  }
+  assert.ok(tslSrc.includes('const rough = normalize(gullyNw.sub(microGrad.mul(0.85).mul(closeEnv)));'),
+    'tslShaders.ts must apply gully relief before micro-normals, as WebGL2 does');
+
+  // 4. Sculpted landscape layers: tags, quality gating, and nothing on Har HaBayis.
+  for (const [node, asset] of [
+    ['outcrops', 'judean_outcrop_crag_sculpt'], ['karst-scarps', 'judean_karst_scarp_sculpt'],
+    ['talus-scree', 'judean_talus_boulder_sculpt'], ['olives-near-gnarled', 'judean_olive_gnarled_sculpt'],
+    ['maquis-scrub', 'judean_maquis_scrub_sculpt'], ['terrace-grass', 'judean_tussock_grass_sculpt'],
+  ]) {
+    assert.ok(sceneSrc.includes(`'${node}': ['${asset}', `), `scene.ts landscapeSculpts must map ${node} to ${asset}`);
+    assert.ok(sceneSrc.includes(`'${node}',`), `scene.ts NON_CONTACT_NAMES must include '${node}'`);
+  }
+  assert.ok(sceneSrc.includes("ledges.userData.sculptAsset = 'judean_bedrock_ledge_sculpt'"), 'scene.ts must tag moriah-bedrock ledges');
+  assert.ok(
+    sceneSrc.includes('if (Math.max(Math.abs(x), Math.abs(z)) < TERRACE_OUTER + 9) return true;')
+      && sceneSrc.includes('if (x > -154 && x < 177 && z > -165 && z < 165) return true;')
+      && sceneSrc.includes('return x > -183 && x < 148 && z > -250 && z < 259;')
+      && sceneSrc.includes('const blocked = (x: number, z: number): boolean => inMountExclusion(x, z) || inApproach(x, z) || !!keepClear?.(x, z);')
+      && sceneSrc.includes('if (blocked(x, z)) continue;')
+      && sceneSrc.includes('if (blocked(px, pz)) continue;'),
+    'scene.ts scatter must keep every tree, rock and shrub off Har HaBayis at 48 and 57.6 cm and the Herodian enclosure, before and after `place`',
+  );
+  assert.ok(
+    read('src/main.ts').includes('terrain: { keepClear: inHillClearing },') && !read('src/main.ts').includes('function inHillClearing('),
+    'main.ts must pass the shared scene.ts inHillClearing as keepClear',
+  );
+  assert.ok(
+    sceneSrc.includes('this.terrain?.setNearGroundCoverVisible(...nearGroundCoverFor(preset));')
+      && read('src/main.ts').includes('terrain.setNearGroundCoverVisible(true);'),
+    'scene.ts must gate near ground cover by preset, and the terrain export must include it',
+  );
+  const {
+    buildJerusalemTerrain, nearGroundCoverFor, PLATFORM_HALF, CHAZON_ISH_MOUNT_BOUNDS, inHillClearing, inMountExclusion, polarGridMinHeightAt,
+  } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  assert.deepEqual({ ...CHAZON_ISH_MOUNT_BOUNDS }, { minX: -132.096, maxX: 155.904, minZ: -144, maxZ: 144 },
+    'CHAZON_ISH_MOUNT_BOUNDS must be the 500-amah square at 0.576 m about the Even HaShtiyah (x = -59.52 m)');
+  for (const [x, z] of [[0, 0], [150, 0], [-130, 140], [155, -143], [170, 160], [-150, -160], [0, 250]]) {
+    assert.ok(inMountExclusion(x, z), `inMountExclusion must cover (${x}, ${z})`);
+  }
+  assert.deepEqual(['ultra_low', 'low', 'medium', 'high', 'ultra'].map((q) => nearGroundCoverFor(q).join()),
+    ['false,false', 'false,false', 'false,true', 'true,true', 'true,true'], 'nearGroundCoverFor presets changed');
+  const THREE = await vite.ssrLoadModule('three');
+  const stubMaterials = new Proxy({}, { get(_, key) {
+    if (key === 'createLinkedVariant') return () => ({ material: new THREE.MeshStandardMaterial(), dispose() {} });
+    if (key === 'syncLinked') return () => {};
+    return new THREE.MeshStandardMaterial();
+  } });
+  const stubSky = new Proxy({}, { get: () => ({ value: new THREE.Vector3(0, 1, 0) }) });
+  // The production clearing callback, so the counts and positions are the ones the app shows.
+  const terrain = buildJerusalemTerrain(stubMaterials, stubSky, { keepClear: inHillClearing });
+  try {
+    const clearOfMount = PLATFORM_HALF + 14 + 9;
+    const ci = CHAZON_ISH_MOUNT_BOUNDS;
+    const layers = [
+      'olives-near', 'olives-near-gnarled', 'cypress-near', 'olives-far', 'cypress-far',
+      'outcrops', 'karst-scarps', 'talus-scree', 'maquis-scrub', 'terrace-grass',
+    ];
+    const counts = {};
+    for (const grove of terrain.group.children) {
+      if (!layers.includes(grove.name)) continue;
+      // Every LOD copy holds the same full instance list until the camera first compacts it.
+      for (const lod of grove.children) {
+        assert.equal(lod.userData.patchCulled, true, `${grove.name}: patch-compacted LODs must be marked patchCulled`);
+        assert.equal(lod.frustumCulled, false, `${grove.name}: patch-compacted LODs must leave frustum culling to VisibilitySet`);
+        const m = lod.instanceMatrix.array;
+        counts[grove.name] ??= lod.instanceMatrix.count;
+        for (let i = 0; i < m.length; i += 16) {
+          const x = m[i + 12], z = m[i + 14];
+          const at = `(${x.toFixed(1)}, ${z.toFixed(1)})`;
+          assert.ok(Math.max(Math.abs(x), Math.abs(z)) >= clearOfMount - 1.5, `${grove.name} instance on Har HaBayis (48 cm) at ${at}`);
+          assert.ok(!(x > ci.minX && x < ci.maxX && z > ci.minZ && z < ci.maxZ), `${grove.name} instance on Har HaBayis (57.6 cm) at ${at}`);
+          assert.ok(!(x > -183 && x < 148 && z > -250 && z < 259), `${grove.name} instance inside the Herodian enclosure at ${at}`);
+          assert.ok(!inHillClearing(x, z), `${grove.name} instance inside the hill clearing at ${at}`);
+        }
+      }
+    }
+    assert.deepEqual(Object.keys(counts).sort(), [...layers].sort(), 'every scatter layer must be built');
+    // 261 karst scarps stand on ground steeper than 0.35 once the production clearing is applied.
+    assert.ok(counts['karst-scarps'] >= 240 && counts['talus-scree'] >= 330 && counts['maquis-scrub'] >= 800 && counts['terrace-grass'] >= 750,
+      `Judean landscape layers too sparse: ${JSON.stringify(counts)}`);
+    assert.equal(counts['olives-near'] + counts['olives-near-gnarled'], 1740, 'near olives must total 1,740');
+    // Low cover and slope rocks sit on the lowest polar-grid LOD, and each scarp's face foot is buried.
+    const groveNamed = (name) => terrain.group.children.find((g) => g.name === name);
+    for (const name of ['maquis-scrub', 'terrace-grass', 'talus-scree']) {
+      const m = groveNamed(name).children[0].instanceMatrix.array;
+      for (let i = 0; i < m.length; i += 16) {
+        assert.ok(m[i + 13] <= polarGridMinHeightAt(m[i + 12], m[i + 14]) + 1e-3, `${name} floats above the polar grid at (${m[i + 12].toFixed(1)}, ${m[i + 14].toFixed(1)})`);
+      }
+    }
+    {
+      const m = groveNamed('karst-scarps').children[0].instanceMatrix.array;
+      const mat = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), face = new THREE.Vector3();
+      for (let i = 0; i < m.length; i += 16) {
+        mat.fromArray(m, i).decompose(p, q, sc);
+        assert.ok(sc.x >= 0.85 - 1e-4 && sc.x <= 1.35 + 1e-4 && sc.y >= 0.65 - 1e-4 && sc.y <= 1.05 + 1e-4 && sc.z >= 0.85 - 1e-4 && sc.z <= 1.25 + 1e-4,
+          `karst scarp scale out of range: ${sc.toArray().map((v) => v.toFixed(2))}`);
+        face.set(0, 0, 1).applyQuaternion(q);
+        const foot = p.y - 0.5 * sc.y;
+        assert.ok(foot <= polarGridMinHeightAt(p.x, p.z) + 1e-3
+          && foot <= polarGridMinHeightAt(p.x + face.x * 1.3 * sc.z, p.z + face.z * 1.3 * sc.z) + 1e-3,
+        `karst scarp floats at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+      }
+    }
+    terrain.setNearGroundCoverVisible(false, true);
+    const vis = Object.fromEntries(terrain.group.children.map((g) => [g.name, g.visible]));
+    assert.deepEqual([vis['maquis-scrub'], vis['terrace-grass'], vis['karst-scarps'], vis['talus-scree']], [false, false, true, true],
+      'setNearGroundCoverVisible must toggle scrub/grass and scarps/scree separately');
+    console.log(`  PASS  ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}; none on Har HaBayis`);
+  } finally {
+    terrain.dispose();
+  }
+
+  // 5. Godot sky, fog and landscape upgrade.
+  const clockSrc = read('engines/godot/scripts/TempleSolarClock.gd');
+  for (const sym of ['volumetric_fog_enabled', 'enum SolarWindow', 'func get_solar_window()', 'shader_type sky;']) {
+    assert.ok(clockSrc.includes(sym), `TempleSolarClock.gd missing ${sym}`);
+  }
+  const packSrc = read('engines/godot/scripts/TemplePackLoader.gd');
+  assert.ok(packSrc.includes('func upgrade_landscape_multimeshes(') && packSrc.includes('"terrace-grass": "judean_tussock_grass_sculpt"'),
+    'TemplePackLoader.gd must upgrade landscape multimeshes, mapping terrace-grass to judean_tussock_grass_sculpt');
+  {
+    const rocksAt = packSrc.indexOf('= [', packSrc.indexOf('const SOLID_ROCK_ASSETS: Array[String]'));
+    const rocks = packSrc.slice(rocksAt, packSrc.indexOf(']', rocksAt));
+    for (const name of ['judean_outcrop_crag_sculpt', 'judean_bedrock_ledge_sculpt', 'judean_karst_scarp_sculpt', 'judean_talus_boulder_sculpt']) {
+      assert.ok(rocks.includes(`"${name}"`), `TemplePackLoader.gd SOLID_ROCK_ASSETS missing ${name}`);
+    }
+    for (const flora of ['olive', 'cypress', 'maquis', 'tussock']) {
+      assert.ok(!rocks.includes(flora), `TemplePackLoader.gd SOLID_ROCK_ASSETS must not cull flora (${flora})`);
+    }
+    assert.ok(
+      packSrc.includes('_append_landscape_surfaces(source, Transform3D.IDENTITY, combined, SOLID_ROCK_ASSETS.has(asset))')
+        && packSrc.includes('var surface_material := material.duplicate() as BaseMaterial3D')
+        && packSrc.includes('surface_material.cull_mode = BaseMaterial3D.CULL_BACK'),
+      'TemplePackLoader.gd must cull back faces on copied rock materials',
+    );
+  }
+  // M2/M3/M4/Low #1 wiring.
+  const swapSrc = read('src/builders/sculptedOrnamentLoader.ts');
+  assert.ok(
+    swapSrc.includes('const pendingLoads = new Map<string, number>();')
+      && swapSrc.includes('for (const slot of slots) acquirePending(slot);')
+      && swapSrc.includes('if (holders.get(asset) === nextTier || pendingLoads.has(slotKey(asset, nextTier))) return;')
+      && swapSrc.includes('if (mesh.userData.patchCulled === true || mesh.count <= 0) return;')
+      && !swapSrc.includes('if (mesh.count > 0) mesh.computeBoundingSphere();'),
+    'sculptedOrnamentLoader.ts must free stale or empty hero loads that nothing else holds, and keep patch-culled bounds',
+  );
+  const pdSrc = read('src/builders/presentDayMount.ts');
+  assert.ok(!pdSrc.includes("if (material.name !== 'hillside-detail') return forget"),
+    'presentDayMount.ts must clear the opaque hillside material in today\'s courts on WebGL2 too');
+  assert.ok(!tslSrc.includes('if (!near) return select(cleared, vec3(0), positionLocal);'),
+    'tslShaders.ts opaque foliage must clear today\'s courts too');
+  assert.ok(read('src/main.ts').includes("terrain.setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');"),
+    'main.ts must restore the coarse grid for ultra_low after a terrain export');
+  assert.ok(sceneSrc.includes('reseat.push(() => {\n      for (let k = 0; k < ledgeOffsets.length; k++) {'),
+    'scene.ts must re-seat the moriah-bedrock ledges on a road grade change');
+  for (const [glsl, tsl] of [
+    ['float tbRockGrain = tbTexNoise3(vTbWorld * 3.8);', 'const rockGrain = sampleNoise3(positionWorld.mul(3.8));'],
+    ['float tbRockBedding = sin(vTbWorld.y * 5.2 + tbRockGrain * 2.5);', 'const rockBedding = sin(positionWorld.y.mul(5.2).add(rockGrain.mul(2.5)));'],
+    ['(1.0 - step(0.5, vLeaf)) * (1.0 - smoothstep(40.0, 260.0, distance(vTbWorld, cameraPosition)))',
+      '.mul(float(1.0).sub(smoothstep(40.0, 260.0, distance(positionWorld, cameraPosition))))'],
+    ['mix(1.0, (0.82 + 0.36 * tbRockGrain) * (0.92 + 0.08 * tbRockBedding), tbRockNear)',
+      'mix(float(1.0), rockGrain.mul(0.36).add(0.82).mul(rockBedding.mul(0.08).add(0.92)), rockNear)'],
+  ]) {
+    assert.ok(sceneSrc.includes(glsl), `scene.ts opaque rock shading missing: ${glsl}`);
+    assert.ok(tslSrc.includes(tsl), `tslShaders.ts opaque rock shading missing: ${tsl}`);
+  }
+  console.log('  PASS  erosion mask synced (photoTextures/vite/optimize/shaders), WebGL2<->TSL erosion parity, Godot sky/fog & landscape map');
 }
 
 async function main() {
@@ -13020,6 +13334,7 @@ async function main() {
     await checkPass115ImmersiveUi(vite);
     await checkPass118ToursAndNarrator(vite);
     await checkStage3PbrAndRadiosity(vite);
+    await checkJudeanLandscapeWave1(vite);
     await checkPass119FormalRamchalAndEzrasNashim(vite);
     await checkPass120LocaleAndNativeParity(vite);
     await checkFeedbackDeviceAndVersion(vite);

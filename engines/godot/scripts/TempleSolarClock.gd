@@ -3,8 +3,7 @@
 # Unreal engine packs.
 #
 # set_solar_hour() moves a DirectionalLight3D (the sun by day, the moon by night), blends the
-# ProceduralSkyMaterial of a WorldEnvironment (sky_top_color, sky_horizon_color, ground_bottom_color,
-# sky_energy_multiplier), and sets the ambient light and the fog. The hour eases toward the requested
+# sky, ambient light and fog of a WorldEnvironment. The hour eases toward the requested
 # value by the shorter way round the clock, so a jump from 23:00 to 01:00 does not spin through noon.
 #
 # The five halachic windows of the Temple day:
@@ -20,7 +19,7 @@
 class_name TempleSolarClock
 extends Node
 
-enum Window { MORNING_TAMID, MIDDAY_OFFERINGS, AFTERNOON_TAMID, EVENING_LAMPS, NIGHT_WATCH }
+enum SolarWindow { MORNING_TAMID, MIDDAY_OFFERINGS, AFTERNOON_TAMID, EVENING_LAMPS, NIGHT_WATCH }
 
 const DEFAULT_SOLAR_HOUR: float = 6.5
 const MIN_SOLAR_HOUR: float = 0.0
@@ -37,7 +36,7 @@ const SUN_COLOR := Color(1.0, 0.94, 0.84)
 const HORIZON_SUN_COLOR := Color(1.0, 0.58, 0.34)
 const MOON_COLOR := Color(0.62, 0.72, 1.0)
 
-# Window labels, in the order of the Window enum.
+# Window labels, in the order of the SolarWindow enum.
 const WINDOW_NAMES_EN: Array[String] = [
 	"Morning Tamid", "Midday Offerings", "Afternoon Tamid", "Evening Lamps", "Night Watch",
 ]
@@ -63,6 +62,73 @@ const SKY_KEYS: Array = [
 	[24.0, 0x0B1230, 0x242C44, 0x151A24, 0x1B2540, 0x151B30, 0.34, 0.00045],
 ]
 
+# Relative valley mist at each SKY_KEYS hour, including the midnight seam.
+const MIST_KEYS: Array[float] = [0.14, 0.24, 0.85, 1.0, 0.0, 0.16, 0.96, 0.46, 0.16, 0.14]
+
+const ATMOSPHERIC_SKY := """
+shader_type sky;
+
+uniform vec4 sky_top : source_color;
+uniform vec4 sky_horizon : source_color;
+uniform vec4 ground_bottom : source_color;
+uniform float cloud_coverage;
+uniform vec4 cloud_lit : source_color;
+uniform vec4 cloud_shade : source_color;
+uniform float solar_energy;
+
+float hash_cell(vec2 p) {
+	vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float value_noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash_cell(cell), hash_cell(cell + vec2(1.0, 0.0)), f.x),
+		mix(hash_cell(cell + vec2(0.0, 1.0)), hash_cell(cell + vec2(1.0)), f.x), f.y);
+}
+
+float cumulus(vec2 p) {
+	float sum = 0.0;
+	float weight = 0.53;
+	for (int i = 0; i < 4; i++) {
+		sum += weight * value_noise(p);
+		p = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6)) * p + vec2(7.1, 2.3);
+		weight *= 0.5;
+	}
+	return sum;
+}
+
+void sky() {
+	float height = max(EYEDIR.y, 0.0);
+	// Approximate Rayleigh extinction over a longer optical path near the horizon.
+	vec3 transmission = exp(-vec3(0.10, 0.18, 0.35) * (1.0 - height) / (height + 0.025));
+	vec3 air = mix(sky_horizon.rgb, sky_top.rgb, transmission);
+	float sunward = 0.0;
+	if (LIGHT0_ENABLED) {
+		sunward = clamp(dot(EYEDIR, LIGHT0_DIRECTION), 0.0, 1.0);
+		// Henyey-Greenstein forward lobe (g = 0.8) and a small, soft-edged disc.
+		float mie = 0.36 / pow(1.64 - 1.6 * sunward, 1.5);
+		float disc = smoothstep(0.99996, 0.99999, sunward);
+		air += LIGHT0_COLOR * LIGHT0_ENERGY * (0.009 * mie + 3.0 * disc);
+	}
+	if (!AT_CUBEMAP_PASS && height > 0.04) {
+		vec2 p = 2.4 * EYEDIR.xz / (height + 0.08);
+		float phase = TIME * (6.2831853 / 3600.0);
+		p += 4.0 * vec2(sin(phase), cos(phase));
+		float field = cumulus(p);
+		float opacity = smoothstep(0.0, 0.16, field - (1.0 - cloud_coverage));
+		vec3 cloud = mix(cloud_lit.rgb, cloud_shade.rgb, smoothstep(0.52, 0.86, field));
+		cloud += cloud_lit.rgb * pow(sunward, 12.0) * 0.23;
+		air = mix(air, cloud, opacity * smoothstep(0.04, 0.32, height) * 0.88);
+	}
+	vec3 ground = mix(ground_bottom.rgb, sky_horizon.rgb, smoothstep(-0.4, 0.0, EYEDIR.y));
+	COLOR = mix(ground, air, smoothstep(-0.035, 0.035, EYEDIR.y)) * solar_energy;
+}
+"""
+
 ## Emitted when a new hour is requested. The hour is in [0, 24).
 signal solar_hour_changed(hour: float)
 ## Emitted when the requested hour moves into another halachic window.
@@ -78,16 +144,20 @@ var solar_hour: float = DEFAULT_SOLAR_HOUR
 @export var sun_path: NodePath
 ## Environment holder. Found in the scene when empty.
 @export var environment_path: NodePath
-## Create a DirectionalLight3D, a WorldEnvironment, or a procedural sky when the scene has none.
+## Create a DirectionalLight3D, a WorldEnvironment, or a sky when the scene has none.
 @export var create_missing: bool = true
+## Desktop Forward+ only. Set before the clock enters the scene.
+@export var use_atmospheric_sky: bool = true
+@export var use_volumetric_fog: bool = true
 
 var sun: DirectionalLight3D = null
 var world_environment: WorldEnvironment = null
 
 var _displayed_hour: float = DEFAULT_SOLAR_HOUR
-var _sky_material: ProceduralSkyMaterial = null
+var _sky_material: Material = null
+var _valley_mist: FogMaterial = null
 var _environment: Environment = null
-var _window: int = Window.MORNING_TAMID
+var _window: int = SolarWindow.MORNING_TAMID
 var _resolved: bool = false
 
 
@@ -126,13 +196,13 @@ func set_solar_hour(hour: float, immediate: bool = false) -> void:
 		window_changed.emit(window)
 
 
-## Moves the clock to the canonical hour of a window (Window enum value).
+## Moves the clock to the canonical hour of a window (SolarWindow enum value).
 func set_lighting_preset(window: int) -> void:
 	set_solar_hour(preset_hour(window))
 
 
 ## The halachic window of the requested hour.
-func get_window() -> int:
+func get_solar_window() -> int:
 	return window_of(solar_hour)
 
 
@@ -161,14 +231,14 @@ static func hour_delta(from_hour: float, to_hour: float) -> float:
 static func window_of(hour: float) -> int:
 	var h: float = wrap_hour(hour)
 	if h >= 5.5 and h < 9.0:
-		return Window.MORNING_TAMID
+		return SolarWindow.MORNING_TAMID
 	if h >= 9.0 and h < 14.5:
-		return Window.MIDDAY_OFFERINGS
+		return SolarWindow.MIDDAY_OFFERINGS
 	if h >= 14.5 and h < 17.25:
-		return Window.AFTERNOON_TAMID
+		return SolarWindow.AFTERNOON_TAMID
 	if h >= 17.25 and h < 19.0:
-		return Window.EVENING_LAMPS
-	return Window.NIGHT_WATCH
+		return SolarWindow.EVENING_LAMPS
+	return SolarWindow.NIGHT_WATCH
 
 
 ## Canonical hour of a window.
@@ -231,19 +301,65 @@ func _resolve_targets() -> void:
 		sun.shadow_normal_bias = 0.6
 
 
+static func is_desktop_forward_plus() -> bool:
+	if OS.has_feature("mobile") or OS.has_feature("web"):
+		return false
+	if RenderingServer.has_method("get_current_rendering_method"):
+		return RenderingServer.call("get_current_rendering_method") == "forward_plus"
+	# Godot 4.3 lacks the query. A missing RenderingDevice also rules out GL fallback.
+	return RenderingServer.get_rendering_device() != null and ProjectSettings.get_setting_with_override(
+		"rendering/renderer/rendering_method") == "forward_plus"
+
+
 func _prepare_environment() -> void:
+	var desktop := is_desktop_forward_plus()
 	var sky: Sky = _environment.sky
-	if sky != null and sky.sky_material is ProceduralSkyMaterial:
-		_sky_material = sky.sky_material as ProceduralSkyMaterial
+	if desktop and use_atmospheric_sky and (sky != null or create_missing):
+		var shader := Shader.new()
+		shader.code = ATMOSPHERIC_SKY
+		var atmosphere := ShaderMaterial.new()
+		atmosphere.shader = shader
+		_sky_material = atmosphere
+	elif sky != null and sky.sky_material is ProceduralSkyMaterial:
+		_sky_material = sky.sky_material
 	elif create_missing:
 		_sky_material = ProceduralSkyMaterial.new()
-		var new_sky := Sky.new()
-		new_sky.sky_material = _sky_material
-		_environment.sky = new_sky
 	if _sky_material != null:
+		if sky == null or sky.sky_material != _sky_material:
+			sky = Sky.new()
+			sky.sky_material = _sky_material
+			_environment.sky = sky
 		_environment.background_mode = Environment.BG_SKY
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_environment.fog_enabled = true
+	_environment.glow_enabled = desktop
+	_environment.volumetric_fog_enabled = desktop and use_volumetric_fog
+	if not desktop:
+		return
+
+	_environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	if ClassDB.class_has_integer_constant("Environment", "TONE_MAPPER_AGX"):
+		_environment.set("tonemap_mode", ClassDB.class_get_integer_constant("Environment", "TONE_MAPPER_AGX"))
+	# Distance fog otherwise obscures the entire sky at the default camera far plane.
+	_environment.fog_sky_affect = 0.1
+	_environment.glow_intensity = 0.32
+	_environment.glow_bloom = 0.025
+	_environment.glow_hdr_threshold = 1.15
+	if use_volumetric_fog:
+		_environment.volumetric_fog_length = 420.0
+		_environment.volumetric_fog_detail_spread = 2.0
+		_environment.volumetric_fog_anisotropy = 0.42
+		# Global fog alone has no height falloff. Pool the extra mist below the
+		# esplanade (Y = 0 m), where the Kidron and Hinnom valleys cut into the terrain.
+		var valley := FogVolume.new()
+		valley.name = "ValleyMist"
+		valley.size = Vector3(2200.0, 140.0, 2200.0)
+		valley.position.y = -70.0
+		_valley_mist = FogMaterial.new()
+		_valley_mist.height_falloff = 0.035
+		_valley_mist.edge_fade = 0.5
+		valley.material = _valley_mist
+		add_child(valley)
 
 
 func _scene_root() -> Node:
@@ -282,17 +398,29 @@ func _apply(hour: float) -> void:
 	var t: float = clampf((h - float(a[0])) / span, 0.0, 1.0)
 	t = t * t * (3.0 - 2.0 * t)
 
+	var top: Color = _key_color(a[1]).lerp(_key_color(b[1]), t)
 	var horizon: Color = _key_color(a[2]).lerp(_key_color(b[2]), t)
 	var ground: Color = _key_color(a[3]).lerp(_key_color(b[3]), t)
 	var energy: float = lerpf(float(a[6]), float(b[6]), t)
 
-	if _sky_material != null:
-		_sky_material.sky_top_color = _key_color(a[1]).lerp(_key_color(b[1]), t)
-		_sky_material.sky_horizon_color = horizon
-		_sky_material.ground_bottom_color = ground
-		_sky_material.ground_horizon_color = ground.lerp(horizon, 0.5)
-		_sky_material.sky_energy_multiplier = energy
-		_sky_material.ground_energy_multiplier = energy
+	var mist := lerpf(MIST_KEYS[next - 1], MIST_KEYS[next], t)
+	if _sky_material is ShaderMaterial:
+		var atmosphere := _sky_material as ShaderMaterial
+		atmosphere.set_shader_parameter("sky_top", top)
+		atmosphere.set_shader_parameter("sky_horizon", horizon)
+		atmosphere.set_shader_parameter("ground_bottom", ground)
+		atmosphere.set_shader_parameter("cloud_coverage", 0.43 + mist * 0.1)
+		atmosphere.set_shader_parameter("cloud_lit", horizon.lerp(Color.WHITE, smoothstep(0.5, 0.9, energy) * 0.65))
+		atmosphere.set_shader_parameter("cloud_shade", top.lerp(ground, 0.35))
+		atmosphere.set_shader_parameter("solar_energy", energy)
+	elif _sky_material is ProceduralSkyMaterial:
+		var procedural := _sky_material as ProceduralSkyMaterial
+		procedural.sky_top_color = top
+		procedural.sky_horizon_color = horizon
+		procedural.ground_bottom_color = ground
+		procedural.ground_horizon_color = ground.lerp(horizon, 0.5)
+		procedural.sky_energy_multiplier = energy
+		procedural.ground_energy_multiplier = energy
 
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_environment.ambient_light_color = _key_color(a[4]).lerp(_key_color(b[4]), t)
@@ -300,6 +428,16 @@ func _apply(hour: float) -> void:
 	_environment.fog_enabled = true
 	_environment.fog_light_color = _key_color(a[5]).lerp(_key_color(b[5]), t)
 	_environment.fog_density = lerpf(float(a[7]), float(b[7]), t)
+	if _valley_mist != null:
+		var tint := _environment.fog_light_color
+		_environment.volumetric_fog_density = 0.00006 + 0.00038 * mist
+		_environment.volumetric_fog_albedo = tint
+		_environment.volumetric_fog_emission = tint
+		_environment.volumetric_fog_emission_energy = 0.035 * energy
+		_environment.volumetric_fog_ambient_inject = 0.45 * energy
+		_environment.volumetric_fog_sky_affect = 0.15 + 0.3 * mist
+		_valley_mist.density = 0.0012 + 0.0048 * mist
+		_valley_mist.albedo = tint
 
 
 func _apply_sun(h: float) -> void:

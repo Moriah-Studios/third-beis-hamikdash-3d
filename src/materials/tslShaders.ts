@@ -126,6 +126,8 @@ export interface GroundAerialUniformRefs {
   uAerialBlend: { value: number };
   uAerialNearRect: { value: THREE.Vector4 };
   uAerialWideRect: { value: THREE.Vector4 };
+  /** `TERRAIN_EROSION_RECT` from src/engine/scene.ts, shared with the WebGL2 `tb-ground` shader. */
+  uTerrainErosionRect?: { value: THREE.Vector4 };
 }
 
 export interface TerrainClearUniformRefs {
@@ -1437,9 +1439,21 @@ export function createTslSceneBridge(options: {
       textureUpdates.add(sync);
       mat.addEventListener('dispose', () => textureUpdates.delete(sync));
     }
+    // Each ground material owns its erosion binding, as it does the aerial maps. When the decoded mask
+    // replaces the neutral stand-in, rebuild this material so WGSLNodeBuilder re-derives its sampler.
+    const terrainErosionTex = uniformTexture(SHARED_DETAIL_MAPS.terrainErosion.value);
+    const syncErosion = () => {
+      if (terrainErosionTex.value !== SHARED_DETAIL_MAPS.terrainErosion.value) {
+        terrainErosionTex.value = SHARED_DETAIL_MAPS.terrainErosion.value;
+        mat.needsUpdate = true;
+      }
+    };
+    textureUpdates.add(syncErosion);
+    mat.addEventListener('dispose', () => textureUpdates.delete(syncErosion));
     const uAerialBlend = bindUniform(aerial?.uAerialBlend, 0);
     const uAerialNearRect = bindUniform(aerial?.uAerialNearRect, new THREE.Vector4(-1259.52, -1200, 1 / 2400, 1 / 2400));
     const uAerialWideRect = bindUniform(aerial?.uAerialWideRect, new THREE.Vector4(-4459.52, -4400, 1 / 8800, 1 / 8800));
+    const uTerrainErosionRect = bindUniform(aerial?.uTerrainErosionRect, new THREE.Vector4(-2459.52, -2400, 1 / 4800, 1 / 4800));
 
     const p = positionWorld.xz;
     const n = normalWorldGeometry;
@@ -1449,6 +1463,12 @@ export function createTslSceneBridge(options: {
     const pixel = max(length(dFdx(p)), length(dFdy(p)));
     const near = float(1).sub(smoothstep(0.16, 1.35, pixel));
     const fine = mix(float(0.5), fbm2Fast(p.mul(0.62).add(7.0)), near);
+    // Baked erosion (scripts/build-terrain-erosion-map.mjs): R wadi drainage, G karst bedrock,
+    // B thermal talus, A gully relief (0.5 = flat). Same math as the WebGL2 `tb-ground` shader.
+    const eroUv = p.sub(uTerrainErosionRect.xy).mul(uTerrainErosionRect.zw);
+    const eroEdge = smoothstep(float(0.0), float(0.04), min(min(eroUv.x, float(1.0).sub(eroUv.x)), min(eroUv.y, float(1.0).sub(eroUv.y))));
+    const eroMask = eroEdge.mul(detailReadyNode).mul(float(1.0).sub(uAerialBlend.mul(0.85)));
+    const ero = terrainErosionTex.sample(clamp(eroUv, vec2(0.0), vec2(1.0)));
     // Close-up tri-planar limestone/earth micro-detail (0 extra draws, 0 extra VRAM, fades cleanly past 180 m).
     const camDist = length(positionWorld.sub(cameraPosition));
     const closeEnv = float(1.0).sub(smoothstep(float(45.0), float(180.0), camDist))
@@ -1489,6 +1509,14 @@ export function createTslSceneBridge(options: {
     const gx = fbm2Fast(p.add(vec2(0.35, 0)).mul(0.5)).sub(g);
     const gz = fbm2Fast(p.add(vec2(0, 0.35)).mul(0.5)).sub(g);
     const coarseNw = normalize(n.sub(vec3(gx, 0, gz).mul(1.15).mul(near)));
+    // Gully relief from the mask's alpha as a height field, central differences over two texels.
+    const eroEps = vec2(1.0 / 1024.0, 0.0);
+    const eroDx = terrainErosionTex.sample(clamp(eroUv.add(eroEps.xy), vec2(0.0), vec2(1.0))).a
+      .sub(terrainErosionTex.sample(clamp(eroUv.sub(eroEps.xy), vec2(0.0), vec2(1.0))).a);
+    const eroDz = terrainErosionTex.sample(clamp(eroUv.add(eroEps.yx), vec2(0.0), vec2(1.0))).a
+      .sub(terrainErosionTex.sample(clamp(eroUv.sub(eroEps.yx), vec2(0.0), vec2(1.0))).a);
+    const eroRelief = eroMask.mul(float(1.0).sub(smoothstep(float(2.5), float(14.0), pixel))).mul(2.4);
+    const gullyNw = normalize(coarseNw.sub(vec3(eroDx, 0, eroDz).mul(eroRelief)));
     const em = vec2(0.14, 0.0);
     const uYz = positionWorld.yz.mul(2.6);
     const uXz = positionWorld.xz.mul(2.6);
@@ -1503,7 +1531,7 @@ export function createTslSceneBridge(options: {
     const mdz = sampleNoise2(uYz.add(em.yx)).sub(nYz).mul(triW.x)
       .add(sampleNoise2(uXz.add(em.yx)).sub(nXz).mul(triW.y));
     const microGrad = vec3(mdx, mdy.add(strataBand.sub(0.5).mul(0.22).mul(steep)), mdz);
-    const rough = normalize(coarseNw.sub(microGrad.mul(0.85).mul(closeEnv)));
+    const rough = normalize(gullyNw.sub(microGrad.mul(0.85).mul(closeEnv)));
     const downhill = normalize(vec3(n.x, 0.16, n.z).add(1e-5));
     const relief = normalize(mix(rough, downhill, wall.mul(0.48)));
     const reliefKeep = max(float(1.0).sub(uAerialBlend.mul(0.82)), closeEnv.mul(0.52).mul(float(0.45).add(steep.mul(0.55))));
@@ -1523,8 +1551,15 @@ export function createTslSceneBridge(options: {
       let col: Node<'vec3'> = mix(soil, grass, smoothstep(float(0.36), float(0.62), mid.mul(0.6).add(fine.mul(0.4))));
       const bareSlope = smoothstep(float(0.035), float(0.16), slope.add(mid.sub(0.5).mul(0.16)));
       const bareOutcrop = smoothstep(float(0.60), float(0.72), fbm2Fast(p.mul(0.030).add(90.0))).mul(0.8);
-      const bare = max(bareSlope, bareOutcrop);
+      const bare = max(max(bareSlope, bareOutcrop), ero.g.mul(eroMask).mul(0.85));
       col = mix(col, rock, bare.mul(smoothstep(float(0.25), float(0.60), fine.add(0.15))));
+      // Dry wadi beds of washed limestone gravel, sage-olive banks, pale scree, and shade down in the gullies.
+      const wadiBank = smoothstep(float(0.16), float(0.42), ero.r)
+        .mul(float(1.0).sub(smoothstep(float(0.45), float(0.78), ero.r))).mul(eroMask).mul(0.24);
+      col = mix(col, vec3(0.24, 0.27, 0.16), wadiBank);
+      col = mix(col, vec3(0.56, 0.49, 0.37), smoothstep(float(0.32), float(0.85), ero.r).mul(eroMask).mul(0.55));
+      col = mix(col, vec3(0.60, 0.52, 0.40), ero.b.mul(eroMask).mul(0.52));
+      col = col.mul(mix(float(1.0), clamp(float(1.0).add(ero.a.sub(128.0 / 255.0).mul(0.28)), float(0.86), float(1.10)), eroMask));
 
       const stones = float(0.62).add(sampleNoise2(vec2(dot(p, vec2(0.8, 0.6)).mul(1.7), positionWorld.y.mul(3.6))).mul(0.55));
       col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.65));
@@ -1602,7 +1637,7 @@ export function createTslSceneBridge(options: {
         const cleared = herod.greaterThan(0.5).and(enclosure)
           .or(broadWall.greaterThan(0.5).and(mishneh))
           .or(modern.greaterThan(0.5).and(urban));
-        if (!near) return select(cleared, vec3(0), positionLocal);
+        // Both the near trees and the opaque rocks, scarps, scree, ledges and far trees fold away inside today's courts.
         const courts = inside(...photoWorldMeters(560, 165), ...photoWorldMeters(1708, 1960))
           .or(inside(...photoWorldMeters(290, 1436), ...photoWorldMeters(620, 1760)))
           .or(inside(...photoWorldMeters(428, 1680), ...photoWorldMeters(1645, 2052)));
@@ -1629,7 +1664,14 @@ export function createTslSceneBridge(options: {
       if (!near) {
         const tone = mix(noise.mul(0.32).add(0.84), noise.mul(0.48).add(0.76), leaf);
         const base = materialColor.rgb.mul(tone);
-        return mix(base, base.mul(1.16).add(vec3(0.016, 0.014, 0.009)), leaf.mul(0.65));
+        const lit = mix(base, base.mul(1.16).add(vec3(0.016, 0.014, 0.009)), leaf.mul(0.65));
+        // Weathered, fractured limestone close up: fine grain and faint horizontal sedimentary bedding on
+        // solid rock only (leaf < 0.5), faded out by 260 m. Foliage is untouched. Same math as scene.ts.
+        const rockGrain = sampleNoise3(positionWorld.mul(3.8));
+        const rockBedding = sin(positionWorld.y.mul(5.2).add(rockGrain.mul(2.5)));
+        const rockNear = float(1.0).sub(step(0.5, leaf))
+          .mul(float(1.0).sub(smoothstep(40.0, 260.0, distance(positionWorld, cameraPosition))));
+        return lit.mul(mix(float(1.0), rockGrain.mul(0.36).add(0.82).mul(rockBedding.mul(0.08).add(0.92)), rockNear));
       }
       const tone = mix(noise, float(0.56), far.mul(0.7));
       const diffuse = mix(tone.mul(0.4).add(0.8), tone.mul(1.15).add(0.38), leaf);

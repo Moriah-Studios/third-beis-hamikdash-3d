@@ -9,7 +9,7 @@ const output = resolve(import.meta.dirname, '../public/textures');
 const input = resolve(process.argv[2] ?? output);
 const groups = [
   { size: 1024, quality: 84, names: [
-    'gold-cheruvim-relief', 'paroches-tapestry', 'choshen-breastplate',
+    'choshen-breastplate',
     'kohen-gadol-face-skin', 'kohen-face-skin', 'kohen-young-face-skin',
     'face-elder-sage', 'face-sephardi-man', 'face-woman-modest',
     'face-ashkenazi-man', 'face-ethiopian-teimani-man',
@@ -28,6 +28,8 @@ const groups = [
     'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
     'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
     'choshen-breastplate-normal', 'choshen-breastplate-ormh',
+    // Baked by scripts/build-terrain-erosion-map.mjs (no JPEG original); counted against the budget only.
+    'jerusalem-erosion-mask',
   ] },
   { size: 2048, quality: 88, names: [
     'jerusalem-marble-wave', 'jerusalem-limestone-ashlar', 'courtyard-pavement',
@@ -75,4 +77,4 @@ for (const { size, quality, names } of groups) {
 }
 if (before) console.log(`JPEG input: ${before} bytes`);
 console.log(`${count} WebP textures: ${after} bytes`);
-if (after > 13_500_000) throw new Error('WebP payload exceeds 13.5 MB');
+if (after > 14_000_000) throw new Error('WebP payload exceeds 14.0 MB');

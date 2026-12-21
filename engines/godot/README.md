@@ -22,7 +22,7 @@ Packs from older releases still load. A pack up to `v1.1.0` is not modular: each
 `TemplePackLoader` adds a `TempleSolarClock` and a time-of-day panel (`TempleSolarHud`) when `auto_solar_clock` and `show_solar_hud` are on (the default). The clock matches the Unity and Unreal packs.
 
 - `solar_hour: float = 6.5` (Morning Tamid) and `set_solar_hour(hour)` set the time of day. The hour wraps into `[0, 24)` and eases the shorter way round the clock.
-- A `DirectionalLight3D` is the sun by day and the moon by night, and it fades at the horizon. The `WorldEnvironment` blends `ProceduralSkyMaterial` (`sky_top_color`, `sky_horizon_color`, `ground_bottom_color`, `sky_energy_multiplier`), the ambient light and the fog. A scene without these nodes gets them.
+- A `DirectionalLight3D` is the sun by day and the moon by night, and it fades at the horizon. The `WorldEnvironment` blends sky colors, ambient light and fog. A scene without these nodes gets them.
 - The panel has an `HSlider` (`0.0` to `23.75`, step `0.25`), an `HH:MM · window` label, and five preset buttons. `set_language("he")` switches the labels to Hebrew and the panel to right-to-left.
 
 | Hours | Window (`en`) | Window (`he`) | Preset |
@@ -35,9 +35,17 @@ Packs from older releases still load. A pack up to `v1.1.0` is not modular: each
 
 ```gdscript
 $TemplePackLoader.set_solar_hour(18.25)                          # Evening Lamps
-$TemplePackLoader.set_lighting_preset(TempleSolarClock.Window.NIGHT_WATCH)
+$TemplePackLoader.set_lighting_preset(TempleSolarClock.SolarWindow.NIGHT_WATCH)
 print($TemplePackLoader.describe_solar_hour("he"))
 ```
+
+Earlier templates used `Window` and `get_window()`, which conflict with Godot’s native APIs. Use `TempleSolarClock.SolarWindow` and `clock.get_solar_window()` with the same preset values.
+
+## Atmosphere and landscape
+
+Desktop Forward+ adds a Rayleigh/Mie sky with drifting cumulus, height-layered volumetric mist below the esplanade, AgX tone mapping (ACES on older builds) and subtle HDR glow. Mist warms at Morning Tamid and Evening Lamps and thins at midday. Set `use_atmospheric_sky` or `use_volumetric_fog` on the clock before it enters the tree. Mobile, Quest and Compatibility use `ProceduralSkyMaterial` and distance fog without volumetrics or glow. On Godot 4.3, select the renderer in Project Settings.
+
+With `use_sculpted_landscape` enabled (default), the loader replaces matching terrain MultiMesh geometry from `models/assets/hd/` on desktop Forward+ or `models/assets/lite/` elsewhere. Missing GLBs leave the original batches intact. Call `upgrade_landscape_multimeshes(subtree)` for terrain added later.
 
 ## Files
 

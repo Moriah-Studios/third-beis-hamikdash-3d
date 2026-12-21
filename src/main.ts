@@ -75,7 +75,7 @@ import { buildSacredVessels, setAronPoles, setCheruvimFacing, setLechemShape, se
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls } from './cinematic/flythrough';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
-import { AMAH, HEICHAL, MOUNTAIN_PYRE, WATER_PATH, amah, meters } from './data/dimensions';
+import { AMAH, HEICHAL, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
 import {
   AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
@@ -121,7 +121,9 @@ import type { SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_INDEX_MAP, ensureFullSources, getLoadedSources, type SourceCategory } from './data/sourcesIndex';
-import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, toMaterialQuality } from './engine/scene';
+import {
+  QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, inHillClearing, nearGroundCoverFor, nearWaterPath, toMaterialQuality,
+} from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { AudioBusName, AudioEngine, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
@@ -785,31 +787,6 @@ function status(message: string, progressPct?: number): void {
   if (badge) {
     badge.textContent = `${loaderTextOf('loadingBadge')} ${lastProgressPct}%`;
   }
-}
-
-/** No trees or rocks in the stream east of the mount or inside Ir David / Ophel / Kotel forecourts. */
-function inHillClearing(x: number, z: number): boolean {
-  // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
-  if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
-  if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
-  if (x >= -175 && x <= 148 && z >= 134 && z <= 895) return true;
-  if (x >= -265 && x <= -185 && z >= -285 && z <= -210) return true;
-  if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
-  return false;
-}
-function nearWaterPath(x: number, z: number, radius: number, feetY?: number): boolean {
-  for (let i = 1; i < WATER_PATH.length; i++) {
-    const a = WATER_PATH[i - 1]!;
-    const b = WATER_PATH[i]!;
-    const dx = b[0] - a[0];
-    const dz = b[2] - a[2];
-    const px = x - a[0];
-    const pz = z - a[2];
-    const u = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1)));
-    if (Math.hypot(px - u * dx, pz - u * dz) >= radius) continue;
-    if (feetY === undefined || Math.abs(feetY - (a[1] + u * (b[1] - a[1]))) < 1.2) return true;
-  }
-  return false;
 }
 
 /** GLTFExporter cannot express shaders, particles or sprites. */
@@ -4835,12 +4812,15 @@ async function boot(): Promise<Temple> {
       camera, engine.atmosphere.sunDirection, 0, engine.renderer.domElement.height);
     try {
       terrain.setCoarse(false);
+      // Export every landscape layer whatever the live preset hides (native packs map them by name).
+      terrain.setNearGroundCoverVisible(true);
       visibility.enabled = false;
       update(overview);
       return await exportModel([terrain.group, jerusalemCity.group], opts);
     } finally {
       visibility.enabled = enabled;
-      terrain.setCoarse(engine.quality === 'low');
+      terrain.setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');
+      terrain.setNearGroundCoverVisible(...nearGroundCoverFor(engine.quality));
       update(engine.camera);
       visibility.invalidateShadows();
     }

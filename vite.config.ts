@@ -34,6 +34,7 @@ const MOBILE_TEXTURES: readonly { label: string; size: number; linear?: boolean;
       'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
       'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
       'choshen-breastplate-normal', 'choshen-breastplate-ormh',
+      'jerusalem-erosion-mask',
     ],
   },
   { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin', 'face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man'] },

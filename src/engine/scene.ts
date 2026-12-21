@@ -44,8 +44,11 @@ import {
   createStudioEnvironmentScene,
 } from './studioEnvironment';
 import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
-import { createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette } from '../builders/sculptedOrnamentLoader';
+import {
+  createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
+} from '../builders/sculptedOrnamentLoader';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
+import { MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
 const AMAH = 0.48;
@@ -56,6 +59,56 @@ export const APPROACH_LEVEL = -3.5 * AMAH;
 const APRON_WIDTH = 14;
 /** Outer edge of the paved approach terrace, in metres (134 m). */
 const TERRACE_OUTER = PLATFORM_HALF + APRON_WIDTH;
+
+/**
+ * Har HaBayis at the 57.6 cm (Chazon Ish) amah: the 500-amah square scaled 1.2x about the
+ * Even HaShtiyah (x = -124 amos = -59.52 m), in metres.
+ */
+export const CHAZON_ISH_MOUNT_BOUNDS = { minX: -132.096, maxX: 155.904, minZ: -144, maxZ: 144 } as const;
+
+/**
+ * True where no tree, shrub or rock may stand, at any amah standard (CONSTITUTION.md Art. III §3;
+ * no planting by the Mikdash, Devarim 16:21). The union of:
+ * - Har HaBayis at 48 cm with its approach terrace and a 9 m canopy margin (`TERRACE_OUTER + 9`);
+ * - Har HaBayis at 57.6 cm (`CHAZON_ISH_MOUNT_BOUNDS`) with the same scaled terrace and canopy margin;
+ * - the Herodian survey enclosure with canopy clearance, even when its wall meshes are hidden.
+ */
+export function inMountExclusion(x: number, z: number): boolean {
+  if (Math.max(Math.abs(x), Math.abs(z)) < TERRACE_OUTER + 9) return true;
+  if (x > -154 && x < 177 && z > -165 && z < 165) return true;
+  return x > -183 && x < 148 && z > -250 && z < 259;
+}
+
+/** True when (x, z), in the units of `WATER_PATH`, lies within `radius` of the stream (and of its surface, given `feetY`). */
+export function nearWaterPath(x: number, z: number, radius: number, feetY?: number): boolean {
+  for (let i = 1; i < WATER_PATH.length; i++) {
+    const a = WATER_PATH[i - 1]!;
+    const b = WATER_PATH[i]!;
+    const dx = b[0] - a[0];
+    const dz = b[2] - a[2];
+    const px = x - a[0];
+    const pz = z - a[2];
+    const u = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(px - u * dx, pz - u * dz) >= radius) continue;
+    if (feetY === undefined || Math.abs(feetY - (a[1] + u * (b[1] - a[1]))) < 1.2) return true;
+  }
+  return false;
+}
+
+/**
+ * The app's `keepClear` callback for `buildJerusalemTerrain`, in metres: no trees or rocks in the stream
+ * east of the mount, by the mountain pyre, or inside the Ir David / Ophel / Kotel forecourts.
+ * `buildJerusalemTerrain` adds `inMountExclusion` itself, so Har HaBayis stays clear whatever is passed here.
+ */
+export function inHillClearing(x: number, z: number): boolean {
+  // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
+  if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
+  if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
+  if (x >= -175 && x <= 148 && z >= 134 && z <= 895) return true;
+  if (x >= -265 && x <= -185 && z >= -285 && z <= -210) return true;
+  if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
+  return false;
+}
 
 export interface MountApproachSpec {
   readonly id: 'south' | 'north' | 'west' | 'east';
@@ -1262,7 +1315,11 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
 
 /** Lowest terrain surface (m) across continuous `terrainHeightAt`, road grading, and both stride-1 (`q=high`) & stride-2 (`q=low`) polar grids. */
 export function polarGridMinHeightAt(x: number, z: number, aerial?: boolean): number {
-  const grade = aerial === undefined ? activeTerrainGrade : modernPerimeter(aerial);
+  return polarGridMinHeightFor(aerial === undefined ? activeTerrainGrade : modernPerimeter(aerial), x, z);
+}
+
+/** `polarGridMinHeightAt` for a given road grade (none for the historical eras). */
+function polarGridMinHeightFor(grade: ReturnType<typeof modernPerimeter> | undefined, x: number, z: number): number {
   let min = Math.min(
     terrainHeightAt(x, z),
     polarGridHeight(undefined, x, z, 1),
@@ -1336,6 +1393,11 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
 
 export const MODERN_AERIAL_NEAR_RECT = new THREE.Vector4(-1259.52, -1200, 1 / 2400, 1 / 2400);
 export const MODERN_AERIAL_WIDE_RECT = new THREE.Vector4(-4459.52, -4400, 1 / 8800, 1 / 8800);
+/**
+ * World footprint of `jerusalem-erosion-mask.webp` as (x0, z0, 1/span, 1/span): a 4,800 m square from
+ * (-2459.52, -2400), the same `X_MIN`, `Z_MIN` and `SPAN` that scripts/build-terrain-erosion-map.mjs bakes.
+ */
+export const TERRAIN_EROSION_RECT = new THREE.Vector4(-2459.52, -2400, 1 / 4800, 1 / 4800);
 
 interface GroundAerialUniforms {
   uAerialNear: { value: THREE.Texture };
@@ -1343,6 +1405,7 @@ interface GroundAerialUniforms {
   uAerialBlend: { value: number };
   uAerialNearRect: { value: THREE.Vector4 };
   uAerialWideRect: { value: THREE.Vector4 };
+  uTerrainErosionRect: { value: THREE.Vector4 };
 }
 
 function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): THREE.MeshStandardMaterial {
@@ -1360,6 +1423,8 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
     shader.uniforms.uJudeanRock = SHARED_DETAIL_MAPS.judeanRockDetail;
     shader.uniforms.uDetailReady = SHARED_DETAIL_MAPS.ready;
     shader.uniforms.uTbGroundDetail = SHARED_DETAIL_MAPS.groundDetail;
+    shader.uniforms.uTerrainErosion = SHARED_DETAIL_MAPS.terrainErosion;
+    shader.uniforms.uTerrainErosionRect = aerial.uTerrainErosionRect;
     shader.uniforms.uTbNearShadowMap = SHARED_NEAR_SHADOW.uMap;
     shader.uniforms.uTbNearShadowMatrix = SHARED_NEAR_SHADOW.uMatrix;
     shader.uniforms.uTbNearShadowParams = SHARED_NEAR_SHADOW.uParams;
@@ -1376,7 +1441,9 @@ uniform vec4 uAerialNearRect;
 uniform vec4 uAerialWideRect;
 uniform sampler2D uJudeanRock;
 uniform float uDetailReady;
-uniform float uTbGroundDetail;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
+uniform float uTbGroundDetail;
+uniform sampler2D uTerrainErosion;
+uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -1392,6 +1459,12 @@ uniform float uTbGroundDetail;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL
         float tbPixel = max(length(dFdx(tbP)), length(dFdy(tbP)));
         float tbNear = 1.0 - smoothstep(0.16, 1.35, tbPixel);
         float tbFine = tbNear > 0.001 ? mix(0.5, tbFbm2Fast(tbP * 0.62 + 7.0), tbNear) : 0.5;
+        // Baked erosion (scripts/build-terrain-erosion-map.mjs): R wadi drainage, G karst bedrock,
+        // B thermal talus, A gully relief (0.5 = flat). Fades out at the mask's edge and under the modern aerial.
+        vec2 tbEroUv = (tbP - uTerrainErosionRect.xy) * uTerrainErosionRect.zw;
+        float tbEroEdge = smoothstep(0.0, 0.04, min(min(tbEroUv.x, 1.0 - tbEroUv.x), min(tbEroUv.y, 1.0 - tbEroUv.y)));
+        float tbEroMask = tbEroEdge * uDetailReady * (1.0 - uAerialBlend * 0.85);
+        vec4 tbEro = texture2D(uTerrainErosion, clamp(tbEroUv, 0.0, 1.0));
         // Ochre terra rossa, dry straw and sage scrub.
         vec3 tbSoil = mix(vec3(0.385, 0.299, 0.183), vec3(0.526, 0.434, 0.292), tbMid);
         vec3 tbGrass = mix(vec3(0.445, 0.396, 0.210), vec3(0.184, 0.215, 0.104), smoothstep(0.35, 0.7, tbBroad));
@@ -1405,7 +1478,15 @@ uniform float uTbGroundDetail;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL
         tbRock *= 1.0 - 0.17 * tbSeam;
         float tbBare = smoothstep(0.035, 0.16, tbSlope + (tbMid - 0.5) * 0.16);
         tbBare = max(tbBare, smoothstep(0.60, 0.72, tbFbm2Fast(tbP * 0.030 + 90.0)) * 0.8);
+        tbBare = max(tbBare, tbEro.g * tbEroMask * 0.85);
         tbCol = mix(tbCol, tbRock, tbBare * smoothstep(0.25, 0.6, tbFine + 0.15));
+        // Dry wadi beds of washed limestone gravel down the Kidron, Hinnom and Tyropoeon, sage-olive along their banks.
+        float tbWadiBank = smoothstep(0.16, 0.42, tbEro.r) * (1.0 - smoothstep(0.45, 0.78, tbEro.r)) * tbEroMask * 0.24;
+        tbCol = mix(tbCol, vec3(0.24, 0.27, 0.16), tbWadiBank);
+        tbCol = mix(tbCol, vec3(0.56, 0.49, 0.37), smoothstep(0.32, 0.85, tbEro.r) * tbEroMask * 0.55);
+        // Dusty pale limestone scree at the foot of steep slopes, and shade down in the gullies.
+        tbCol = mix(tbCol, vec3(0.60, 0.52, 0.40), tbEro.b * tbEroMask * 0.52);
+        tbCol *= mix(1.0, clamp(1.0 + (tbEro.a - 128.0 / 255.0) * 0.28, 0.86, 1.10), tbEroMask);
 
         // Dry-stone terraces follow the contour lines.
         float tbLevel = vTbWorld.y / 3.4 + (tbBroad - 0.5) * 1.1;
@@ -1478,6 +1559,15 @@ uniform float uTbGroundDetail;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL
           vec2 tbG = vec2(tbFbm2Fast((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2Fast((tbP + tbE.yx) * 0.5) - tbG0);
           tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 1.15 * tbNear);
         }
+        // Gully relief from the mask's alpha as a height field (one texel = 4.7 m), so a low sun picks out the gullies.
+        // Central differences span two texels; fade by pixel footprint, well past where tbNear ends, before it aliases.
+        vec2 tbEroEps = vec2(1.0 / 1024.0, 0.0);
+        float tbEroDx = texture2D(uTerrainErosion, clamp(tbEroUv + tbEroEps.xy, 0.0, 1.0)).a
+          - texture2D(uTerrainErosion, clamp(tbEroUv - tbEroEps.xy, 0.0, 1.0)).a;
+        float tbEroDz = texture2D(uTerrainErosion, clamp(tbEroUv + tbEroEps.yx, 0.0, 1.0)).a
+          - texture2D(uTerrainErosion, clamp(tbEroUv - tbEroEps.yx, 0.0, 1.0)).a;
+        float tbEroRelief = tbEroMask * (1.0 - smoothstep(2.5, 14.0, tbPixel)) * 2.4;
+        tbNw = normalize(tbNw - vec3(tbEroDx, 0.0, tbEroDz) * tbEroRelief);
         if (tbClose > 0.001) {
           vec2 tbEm = vec2(0.14, 0.0);
           vec2 tbUyz = vTbWorld.yz * 2.6;
@@ -1581,7 +1671,13 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
         // Opaque rocks & far ridge trees (620..2300 m): full hardware Early-Z, lightweight single-noise modulation.
         float tbLeafNoise = tbTexNoise3(vTbWorld * 0.45);
         diffuseColor.rgb *= mix(0.84 + 0.32 * tbLeafNoise, 0.76 + 0.48 * tbLeafNoise, vLeaf);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + vec3(0.016, 0.014, 0.009), vLeaf * 0.65);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + vec3(0.016, 0.014, 0.009), vLeaf * 0.65);
+        // Weathered, fractured limestone close up: fine grain and faint horizontal sedimentary bedding on
+        // solid rock only (vLeaf < 0.5), faded out by 260 m. Foliage is untouched. Same math as tslShaders.ts.
+        float tbRockGrain = tbTexNoise3(vTbWorld * 3.8);
+        float tbRockBedding = sin(vTbWorld.y * 5.2 + tbRockGrain * 2.5);
+        float tbRockNear = (1.0 - step(0.5, vLeaf)) * (1.0 - smoothstep(40.0, 260.0, distance(vTbWorld, cameraPosition)));
+        diffuseColor.rgb *= mix(1.0, (0.82 + 0.36 * tbRockGrain) * (0.92 + 0.08 * tbRockBedding), tbRockNear);`);
     if (allowDiscard) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
@@ -1737,12 +1833,19 @@ function farCypressGeometry(): THREE.BufferGeometry {
   return tint(spire, [0.042, 0.055, 0.032], [0.118, 0.148, 0.080], 1);
 }
 
+/**
+ * Weathered warm Judean limestone, shared by the sculpted crag, ledge, scarp and talus GLBs and their
+ * procedural stand-ins, so a rock keeps its colour when it changes LOD.
+ */
+const BEDROCK_LOW: Vec3Tuple = [0.22, 0.18, 0.13];
+const BEDROCK_HIGH: Vec3Tuple = [0.43, 0.37, 0.28];
+
 function rockGeometry(level: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, level);
   roughen(g, 0.55, 1.15, 21);
   g.scale(1.25, 0.62, 0.95);
   g.computeVertexNormals();
-  return tint(g, [0.30, 0.25, 0.18], [0.56, 0.49, 0.38], 0);
+  return tint(g, BEDROCK_LOW, BEDROCK_HIGH, 0);
 }
 
 function farRockGeometry(): THREE.BufferGeometry {
@@ -1751,7 +1854,83 @@ function farRockGeometry(): THREE.BufferGeometry {
   roughen(g, 0.45, 1.15, 21);
   g.scale(1.25, 0.62, 0.95);
   g.computeVertexNormals();
-  return tint(g, [0.30, 0.25, 0.18], [0.56, 0.49, 0.38], 0);
+  return tint(g, BEDROCK_LOW, BEDROCK_HIGH, 0);
+}
+
+const BEDROCK_PALETTE = {
+  barkLow: BEDROCK_LOW, barkHigh: BEDROCK_HIGH, canopyLow: BEDROCK_LOW, canopyHigh: BEDROCK_HIGH,
+} as const satisfies SculptedFoliagePalette;
+/** Hillside olive canopy and bark, for both `judean_olive_sculpt` and `judean_olive_gnarled_sculpt`. */
+const OLIVE_PALETTE = {
+  canopyLow: [0.070, 0.082, 0.050],
+  canopyHigh: [0.255, 0.284, 0.184],
+  barkLow: [0.12, 0.092, 0.068],
+  barkHigh: [0.21, 0.17, 0.13],
+} as const satisfies SculptedFoliagePalette;
+/** Low sage and thyme batha on woody stems. */
+const MAQUIS_PALETTE = {
+  canopyLow: [0.105, 0.115, 0.072],
+  canopyHigh: [0.300, 0.318, 0.220],
+  barkLow: [0.13, 0.10, 0.07],
+  barkHigh: [0.24, 0.19, 0.14],
+} as const satisfies SculptedFoliagePalette;
+/** Dry golden-ochre tussock grass. */
+const TUSSOCK_PALETTE = {
+  canopyLow: [0.38, 0.30, 0.16],
+  canopyHigh: [0.64, 0.54, 0.30],
+  barkLow: [0.38, 0.30, 0.16],
+  barkHigh: [0.64, 0.54, 0.30],
+} as const satisfies SculptedFoliagePalette;
+
+/**
+ * Low karst cuesta, about 4.6 x 2.3 x 2.8 m (x -2.3..2.3, y -0.5..1.8, z -1.5..1.3), the size of
+ * `judean_karst_scarp_sculpt`, so the far LODs match the sculpt. Its face looks along +Z; the
+ * rear slope runs down toward -Z. Level -1 is the 8-triangle far silhouette.
+ */
+function scarpGeometry(level: number): THREE.BufferGeometry {
+  const g = level < 0 ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, level);
+  roughen(g, 0.38, 1.3, 47);
+  g.scale(2.3, 1.15, 1.4);
+  g.translate(0, 0.65, -0.1);
+  g.computeVertexNormals();
+  return tint(g, BEDROCK_LOW, BEDROCK_HIGH, 0);
+}
+
+/** Low batha sage/thyme clump, about 1.3 x 0.95 x 1.2 m like `judean_maquis_scrub_sculpt`. Detail 0 is a single blob. */
+function shrubGeometry(detail: number, low: Vec3Tuple, high: Vec3Tuple): THREE.BufferGeometry {
+  const blobs: readonly (readonly [number, number, number, number])[] = detail > 0
+    ? [[0, 0.5, 0, 0.45], [0.3, 0.36, 0.2, 0.34], [-0.28, 0.38, -0.18, 0.36]]
+    : [[0, 0.42, 0, 0.55]];
+  return mergeGeometries(blobs.map(([x, y, z, r], i) => {
+    const g = new THREE.IcosahedronGeometry(1, 0);
+    roughen(g, 0.3, 2.2, i * 5.1 + 13);
+    smoothNormalsFromCentre(g, 0);
+    g.scale(r * 1.3, r, r * 1.25);
+    g.translate(x, y, z);
+    return tint(g, low, high, 1);
+  }))!;
+}
+
+/** Dry tussock of crossed tapering blades, about 1.0 x 0.55 x 1.0 m like `judean_tussock_grass_sculpt`. */
+function tussockGeometry(cards: number, low: Vec3Tuple, high: Vec3Tuple): THREE.BufferGeometry {
+  return mergeGeometries(Array.from({ length: cards }, (_, i) => {
+    const card = new THREE.PlaneGeometry(1.0, 0.55);
+    const p = card.getAttribute('position');
+    // Narrow the top of each card into a tuft.
+    for (let k = 0; k < p.count; k++) if (p.getY(k) > 0) p.setX(k, p.getX(k) * 0.35);
+    card.translate(0, 0.275, 0);
+    card.rotateY((i * Math.PI) / cards + 0.3);
+    smoothNormalsFromCentre(card, 0);
+    return tint(card, low, high, 1);
+  }))!;
+}
+
+/** One 5 cm triangle: the last level of small ground cover, once a whole tuft is under a pixel. */
+function speckGeometry(low: Vec3Tuple, high: Vec3Tuple, leaf: number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.025, 0, 0, 0.025, 0, 0, 0, 0.05, 0]), 3));
+  g.computeVertexNormals();
+  return tint(g, low, high, leaf);
 }
 
 export interface JerusalemTerrainOptions {
@@ -1783,6 +1962,11 @@ export interface JerusalemTerrain {
   setBroadWallClear(active: boolean): void;
   /** Carve the Givati rock-cut defensive moat into the terrain mesh strictly during Bayis Rishon. */
   setRishonMoatCarve(active: boolean): void;
+  /**
+   * Show the near Judean ground cover: `maquis-scrub` and `terrace-grass` (`visible`), and the slope
+   * `karst-scarps` and `talus-scree` (`rocks`, default `visible`). All four start shown.
+   */
+  setNearGroundCoverVisible(visible: boolean, rocks?: boolean): void;
   /** Live aerial uniform handles shared with the lazy TSL terrain shader in WebGPU mode. */
   readonly aerialUniforms?: GroundAerialUniformRefs;
   /** Live Herodian/modern clearing handles shared with the lazy TSL foliage shader in WebGPU mode. */
@@ -1847,6 +2031,7 @@ export function buildJerusalemTerrain(
     uAerialBlend: { value: 0 },
     uAerialNearRect: { value: MODERN_AERIAL_NEAR_RECT },
     uAerialWideRect: { value: MODERN_AERIAL_WIDE_RECT },
+    uTerrainErosionRect: { value: TERRAIN_EROSION_RECT },
   };
   const ground = new THREE.Mesh(own(whole), own(createGroundMaterial(sky, aerialUniforms)));
   ground.name = 'ground';
@@ -2211,6 +2396,10 @@ export function buildJerusalemTerrain(
   const herodClear = { value: 0 };
   const modernUrban = { value: 0 };
   const broadWallClear = { value: 0 };
+  let karstScarps: THREE.Group | undefined;
+  let talusScree: THREE.Group | undefined;
+  let maquisScrub: THREE.Group | undefined;
+  let terraceGrass: THREE.Group | undefined;
 
   const rishonTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
     name: 'approach-terrace-rishon',
@@ -2272,15 +2461,38 @@ export function buildJerusalemTerrain(
     const hi = Math.max(spec.from, spec.to) + 8;
     return along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 7;
   });
+  /** Sculpted LOD-0 swaps (high: lite GLB, ultra: hd GLB) for the Judean landscape layers, by node name. */
+  const landscapeSculpts: Readonly<Record<string, readonly [SculptedOrnamentName, SculptedFoliagePalette]>> = {
+    'outcrops': ['judean_outcrop_crag_sculpt', BEDROCK_PALETTE],
+    'karst-scarps': ['judean_karst_scarp_sculpt', BEDROCK_PALETTE],
+    'talus-scree': ['judean_talus_boulder_sculpt', BEDROCK_PALETTE],
+    'olives-near-gnarled': ['judean_olive_gnarled_sculpt', OLIVE_PALETTE],
+    'maquis-scrub': ['judean_maquis_scrub_sculpt', MAQUIS_PALETTE],
+    'terrace-grass': ['judean_tussock_grass_sculpt', TUSSOCK_PALETTE],
+  };
+  const shadedGroves: ReadonlySet<string> = new Set([
+    'olives-near', 'cypress-near', 'outcrops', 'olives-near-gnarled', 'karst-scarps', 'talus-scree', 'maquis-scrub', 'terrace-grass',
+  ]);
+  /** One rule for every layer: Har HaBayis at both amah standards, the Herodian enclosure, the approaches and `keepClear`. */
+  const blocked = (x: number, z: number): boolean => inMountExclusion(x, z) || inApproach(x, z) || !!keepClear?.(x, z);
+  /** Seat on the analytic ground with today's road grade, as the older layers always have. */
+  const seatGraded = (x: number, z: number) => gradedHeight(x, z);
+  /** Seat on the lowest of the analytic ground and both polar grid LODs, so low cover never floats above a coarse triangle. */
+  const seatLowest = (x: number, z: number) => polarGridMinHeightFor(grade, x, z);
+  /**
+   * `seat` gives the ground height that each instance's burial is measured from, at placement and in `reseat`.
+   * `place` may move the instance; `scatter` checks `blocked` again at the final position.
+   */
   const scatter = (
     name: string, cell: number, shapes: readonly (readonly [THREE.BufferGeometry, number])[], wanted: number, minR: number, maxR: number,
     density: (x: number, z: number, h: number, s: number) => number,
     place: (o: THREE.Object3D, c: THREE.Color) => void, sink: number,
     mat: THREE.Material = detailOpaque,
-  ) => {
+    seat: (x: number, z: number) => number = seatGraded,
+  ): THREE.Group | undefined => {
     const target = Math.round(wanted * vegetation);
     for (const [geometry] of shapes) own(geometry);
-    const patches = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color }[]>();
+    const patches = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color; offset: number }[]>();
     let n = 0;
     for (let tries = 0; n < target && tries < target * 60; tries++) {
       const r = Math.sqrt(lerp(minR * minR, maxR * maxR, rand()));
@@ -2288,20 +2500,20 @@ export function buildJerusalemTerrain(
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       const roll = rand();
-      if (Math.max(Math.abs(x), Math.abs(z)) < outer + 9) continue;
-      // Also exclude the complete Herodian survey envelope (metres),
-      // including canopy clearance, even when its wall meshes are hidden.
-      if (x > -183 && x < 148 && z > -250 && z < 259) continue;
-      if (inApproach(x, z) || keepClear?.(x, z)) continue;
+      if (blocked(x, z)) continue;
       const h = terrainHeightAt(x, z);
       if (roll > density(x, z, h, r)) continue;
-      dummy.position.set(x, h - sink, z);
+      dummy.position.set(x, seat(x, z) - sink, z);
       dummy.rotation.set(0, rand() * Math.PI * 2, 0);
       place(dummy, color);
+      // `place` may have stepped the instance (karst scarps move uphill): test the final position again.
+      const { x: px, y: py, z: pz } = dummy.position;
+      if (blocked(px, pz)) continue;
       dummy.updateMatrix();
-      const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+      const key = `${Math.floor(px / cell)},${Math.floor(pz / cell)}`;
       if (!patches.has(key)) patches.set(key, []);
-      patches.get(key)!.push({ matrix: dummy.matrix.clone(), color: color.clone() });
+      // Burial below `seat`, kept per instance so `reseat` restores each one at its own depth.
+      patches.get(key)!.push({ matrix: dummy.matrix.clone(), color: color.clone(), offset: py - seat(px, pz) });
       n++;
     }
     if (!n) return;
@@ -2317,16 +2529,15 @@ export function buildJerusalemTerrain(
       mesh.name = name;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
-      mesh.receiveShadow = name === 'olives-near' || name === 'cypress-near' || name === 'outcrops';
+      mesh.receiveShadow = shadedGroves.has(name);
+      // VisibilitySet culls every patch against the frustum and hides an empty draw buffer itself.
+      // The camera-compacted `count` must never shrink the bounds, so three skips its own test.
+      mesh.userData.patchCulled = true;
+      mesh.frustumCulled = false;
       if (level === 0) {
         if (name === 'olives-near') {
           mesh.userData.sculptAsset = 'judean_olive_sculpt';
-          mesh.userData.sculptFoliagePalette = {
-            canopyLow: [0.070, 0.082, 0.050],
-            canopyHigh: [0.255, 0.284, 0.184],
-            barkLow: [0.12, 0.092, 0.068],
-            barkHigh: [0.21, 0.17, 0.13],
-          } satisfies SculptedFoliagePalette;
+          mesh.userData.sculptFoliagePalette = OLIVE_PALETTE;
         } else if (name === 'cypress-near') {
           mesh.userData.sculptAsset = 'judean_cypress_sculpt';
           mesh.userData.sculptFoliagePalette = {
@@ -2335,6 +2546,10 @@ export function buildJerusalemTerrain(
             barkLow: [0.12, 0.085, 0.06],
             barkHigh: [0.16, 0.12, 0.085],
           } satisfies SculptedFoliagePalette;
+        } else if (landscapeSculpts[name]) {
+          const [asset, palette] = landscapeSculpts[name];
+          mesh.userData.sculptAsset = asset;
+          mesh.userData.sculptFoliagePalette = palette;
         }
       }
       mesh.visible = level === 0;
@@ -2343,6 +2558,7 @@ export function buildJerusalemTerrain(
     });
     const matrices = new Float32Array(n * 16);
     const colors = new Float32Array(n * 3);
+    const offsets = new Float32Array(n);
     const ranges: { matrices: Float32Array; colors: Float32Array }[] = [];
     const bounds: { box: THREE.Box3; spheres: THREE.Sphere[] }[] = [];
     const local = new THREE.Box3();
@@ -2355,6 +2571,7 @@ export function buildJerusalemTerrain(
       for (const item of patch) {
         item.matrix.toArray(matrices, offset * 16);
         item.color.toArray(colors, offset * 3);
+        offsets[offset] = item.offset;
         // Float32 transforms match the instance attributes used by three.
         dummy.matrix.fromArray(matrices, offset * 16);
         for (let i = 0; i < shapes.length; i++) {
@@ -2401,9 +2618,9 @@ export function buildJerusalemTerrain(
     // Restore natural roots on era switches. Move a whole instance below
     // ground when the road occupies its footprint, including its canopy.
     reseat.push(() => {
-      for (let i = 0; i < matrices.length; i += 16) {
+      for (let i = 0, k = 0; i < matrices.length; i += 16, k++) {
         const x = matrices[i + 12]!, z = matrices[i + 14]!;
-        matrices[i + 13] = grade?.nearest(x, z, 12) ? -200 : gradedHeight(x, z) - sink;
+        matrices[i + 13] = grade?.nearest(x, z, 12) ? -200 : seat(x, z) + offsets[k]!;
       }
       if (lastLevels) compact(lastLevels);
       else for (const mesh of versions) {
@@ -2411,6 +2628,7 @@ export function buildJerusalemTerrain(
         mesh.instanceMatrix.needsUpdate = true;
       }
     });
+    return grove;
   };
   // Groves cover the western face of Har HaZeisim. Elsewhere trees stand in patches.
   const grove = (x: number, z: number) => {
@@ -2442,7 +2660,8 @@ export function buildJerusalemTerrain(
   const copse = (x: number, z: number) => THREE.MathUtils.smoothstep(fbm(x * 0.009 + 31, z * 0.009 - 4, 3), 0.05, 0.3);
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.55]], 1740, 145, 620, grove, olive, 0.25, detailNear);
+  // 1,020 round olives here and 720 wind-swept gnarled ones after the ledges: 1,740 near olives in all.
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear);
   scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
   scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
@@ -2453,23 +2672,128 @@ export function buildJerusalemTerrain(
   // Share the hillside shader and keep the bridge and stair mouths clear.
   const ledges = own(new THREE.InstancedMesh(own(rockGeometry(1)), detailOpaque, 240));
   ledges.count = 0;
+  const ledgeSink = 0.45;
   for (const side of [-1, 1]) for (const eastWest of [true, false]) {
     for (let t = -outer; t < outer; t += 5) {
       const edge = side * (outer + 1 + rand() * 2);
       const x = eastWest ? edge : t, z = eastWest ? t : edge;
       if (inApproach(x, z) || keepClear?.(x, z)) continue;
-      dummy.position.set(x, terrainHeightAt(x, z) - 0.45, z);
+      dummy.position.set(x, gradedHeight(x, z) - ledgeSink, z);
       dummy.rotation.set(0, (eastWest ? Math.PI / 2 : 0) + rand() * 0.3, 0);
       dummy.scale.set(3 + rand() * 4, 1.4 + rand() * 2, 2 + rand() * 3);
       dummy.updateMatrix();
       ledges.setMatrixAt(ledges.count++, dummy.matrix);
     }
   }
+  // Modern Jerusalem grades a perimeter road past the wall foot: re-seat each ledge by the graded ground,
+  // keeping its own depth, and sink any ledge whose footprint the road takes, as `scatter` does.
+  {
+    const ledgeMatrices = ledges.instanceMatrix.array as Float32Array;
+    const ledgeOffsets = new Float32Array(ledges.count);
+    for (let k = 0; k < ledges.count; k++) {
+      const i = k * 16;
+      ledgeOffsets[k] = ledgeMatrices[i + 13]! - gradedHeight(ledgeMatrices[i + 12]!, ledgeMatrices[i + 14]!);
+    }
+    reseat.push(() => {
+      for (let k = 0; k < ledgeOffsets.length; k++) {
+        const i = k * 16;
+        const x = ledgeMatrices[i + 12]!, z = ledgeMatrices[i + 14]!;
+        ledgeMatrices[i + 13] = grade?.nearest(x, z, 12) ? -200 : gradedHeight(x, z) + ledgeOffsets[k]!;
+      }
+      ledges.instanceMatrix.needsUpdate = true;
+      ledges.computeBoundingBox();
+      ledges.computeBoundingSphere();
+    });
+  }
   ledges.name = 'moriah-bedrock';
+  ledges.userData.sculptAsset = 'judean_bedrock_ledge_sculpt' satisfies SculptedOrnamentName;
+  ledges.userData.sculptFoliagePalette = BEDROCK_PALETTE;
   ledges.receiveShadow = true;
   ledges.castShadow = true;
   group.add(ledges);
   platform.push(ledges);
+
+  // Judean landscape layers. They come last so the seeded stream above keeps the older layers where they were.
+  // `scatter` keeps every one of them off Har HaBayis at 48 and 57.6 cm, the Herodian enclosure (`inMountExclusion`),
+  // the approaches and `keepClear` (CONSTITUTION.md Art. III §3; no planting by the Mikdash, Devarim 16:21).
+  const gnarled1 = oliveGeometry(1);
+  scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.2], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
+    grove, olive, 0.25, detailNear);
+  const slopeAt = (x: number, z: number): [number, number] => {
+    const e = 2.5;
+    return [
+      (terrainHeightAt(x + e, z) - terrainHeightAt(x - e, z)) / (2 * e),
+      (terrainHeightAt(x, z + e) - terrainHeightAt(x, z - e)) / (2 * e),
+    ];
+  };
+  const gradeAt = (x: number, z: number) => Math.hypot(...slopeAt(x, z));
+  // Karst scarps stand only on steep ground (grade above 0.35, about 19 degrees): the Kidron's east ridge,
+  // the Antonia scarp, the Gihon face, the Hinnom gorge and the Givati moat. The low cuesta's face
+  // (+Z, foot at y = -0.5) turns downhill, and its rear slope (to z = -1.5) runs into the hill.
+  const scarpSink = 0.2;
+  const scarp = (o: THREE.Object3D, c: THREE.Color) => {
+    const [hx, hz] = slopeAt(o.position.x, o.position.z);
+    const g = Math.max(Math.hypot(hx, hz), 1e-6);
+    // Wider than tall, like the sculpt.
+    const sx = 0.85 + rand() * 0.5, sy = 0.65 + rand() * 0.4, sz = 0.85 + rand() * 0.4;
+    o.scale.set(sx, sy, sz);
+    const yaw = Math.atan2(-hx, -hz) + (rand() - 0.5) * 0.35;
+    o.rotation.set(0, yaw, 0);
+    // Step uphill. `scatter` checks the mount, approaches and `keepClear` again at the new position.
+    o.position.x += (hx / g) * 0.4 * sz;
+    o.position.z += (hz / g) * 0.4 * sz;
+    // Local +Z (the face) points downhill along (fx, fz); +X runs along the contour.
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const ground = (along: number, across: number) => polarGridMinHeightFor(grade,
+      o.position.x + fx * along + fz * across, o.position.z + fz * along - fx * across);
+    // The scaled rear edge uphill, the centre and the face's foot along its width. Seat the foot below the
+    // lowest of them, so the face never floats and the rear slope sinks into the hill.
+    const foot = Math.min(
+      ground(-1.5 * sz, 0), ground(0, 0),
+      ground(1.3 * sz, 0), ground(1.3 * sz, -2.3 * sx), ground(1.3 * sz, 2.3 * sx),
+    );
+    o.position.y = foot + 0.5 * sy - scarpSink;
+    c.setScalar(0.86 + rand() * 0.24);
+  };
+  karstScarps = scatter('karst-scarps', 200, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.3], [scarpGeometry(-1), 0.55]], 380, 155, 950,
+    (x, z) => (gradeAt(x, z) > 0.35 ? 0.9 : 0), scarp, scarpSink, detailOpaque, seatLowest);
+  // Talus collects at the foot of moderate to steep slopes.
+  const scree = (o: THREE.Object3D, c: THREE.Color) => {
+    const s = 0.35 + Math.pow(rand(), 2) * 0.85;
+    o.scale.set(s * (0.8 + rand() * 0.4), s * (0.7 + rand() * 0.5), s * (0.8 + rand() * 0.4));
+    o.rotation.x = (rand() - 0.5) * 0.3;
+    o.rotation.z = (rand() - 0.5) * 0.3;
+    c.setScalar(0.88 + rand() * 0.22);
+  };
+  talusScree = scatter('talus-scree', 150, [[rockGeometry(1), 0], [rockGeometry(0), 0.2], [farRockGeometry(), 0.36]], 420, 150, 720,
+    (x, z) => {
+      const g = gradeAt(x, z);
+      return g >= 0.16 && g <= 0.38 ? 0.85 : g > 0.1 && g < 0.5 ? 0.12 : 0;
+    }, scree, 0.25, detailOpaque, seatLowest);
+  // Low batha scrub and dry tussock grass on the near hills. Each fades to a speck once it is under a pixel.
+  const [maquisLow, maquisHigh] = [MAQUIS_PALETTE.canopyLow, MAQUIS_PALETTE.canopyHigh];
+  const scrub = (o: THREE.Object3D, c: THREE.Color) => {
+    const s = 0.6 + rand() * 0.7;
+    o.scale.set(s * (0.85 + rand() * 0.3), s * (0.8 + rand() * 0.4), s * (0.85 + rand() * 0.3));
+    const k = 0.82 + rand() * 0.34;
+    c.setRGB(k * (0.94 + rand() * 0.12), k, k * (0.9 + rand() * 0.14));
+  };
+  maquisScrub = scatter('maquis-scrub', 90, [
+    [shrubGeometry(1, maquisLow, maquisHigh), 0], [shrubGeometry(0, maquisLow, maquisHigh), 0.08], [speckGeometry(maquisLow, maquisHigh, 1), 0.4],
+  ], 1050, 148, 420,
+  (x, z) => (gradeAt(x, z) > 0.45 ? 0.05 : 0.2 + 0.7 * THREE.MathUtils.smoothstep(fbm(x * 0.021 + 17, z * 0.021 - 3, 3), 0.1, 0.45)),
+  scrub, 0.08, detailNear, seatLowest);
+  const [grassLow, grassHigh] = [TUSSOCK_PALETTE.canopyLow, TUSSOCK_PALETTE.canopyHigh];
+  const tussock = (o: THREE.Object3D, c: THREE.Color) => {
+    const s = 0.7 + rand() * 0.6;
+    o.scale.set(s * (0.85 + rand() * 0.3), s * (0.75 + rand() * 0.5), s * (0.85 + rand() * 0.3));
+    c.setScalar(0.85 + rand() * 0.3);
+  };
+  terraceGrass = scatter('terrace-grass', 90, [
+    [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.06], [speckGeometry(grassLow, grassHigh, 1), 0.35],
+  ], 950, 148, 380,
+  (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
+  tussock, 0.04, detailNear, seatLowest);
 
   const setMountMode = (mode: MountTerrainMode) => {
     mountMode = mode;
@@ -2508,6 +2832,12 @@ export function buildJerusalemTerrain(
       broadWallClear.value = active ? 1 : 0;
     },
     setRishonMoatCarve,
+    setNearGroundCoverVisible(visible, rocks = visible) {
+      if (maquisScrub) maquisScrub.visible = visible;
+      if (terraceGrass) terraceGrass.visible = visible;
+      if (karstScarps) karstScarps.visible = rocks;
+      if (talusScree) talusScree.visible = rocks;
+    },
     setMountMode,
     setPlatformVisible(visible) {
       setMountMode(visible ? 'square' : 'none');
@@ -2600,6 +2930,11 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'cypress-near',
   'cypress-far',
   'outcrops',
+  'olives-near-gnarled',
+  'karst-scarps',
+  'talus-scree',
+  'maquis-scrub',
+  'terrace-grass',
   'era-courtyardPavement-far_ws',
   'soreg-lattice',
   'soreg-posts',
@@ -3475,6 +3810,14 @@ const MAX_CACHED_ENVIRONMENTS = 4;
 /** Default preset when no `?q=` query parameter or explicit option is provided. */
 const DEFAULT_QUALITY: QualityPreset = 'low';
 
+/**
+ * Which near Judean ground cover a preset shows, as `[scrub and grass, scarps and scree]`: scrub and grass
+ * from high up, slope scarps and scree from medium up. The lean tiers keep the hills bare.
+ */
+export function nearGroundCoverFor(preset: QualityPreset): readonly [boolean, boolean] {
+  return [preset === 'high' || preset === 'ultra', preset !== 'ultra_low' && preset !== 'low'];
+}
+
 /** Frame capture drives the engine moment by moment, and each moment must always look the same. */
 /** Lowest pixel ratio the frame-time governor will use on touch vs desktop HiDPI. */
 const GOVERNOR_FLOOR = 0.85;
@@ -4252,6 +4595,7 @@ export class TempleEngine {
     }
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
+    this.terrain?.setNearGroundCoverVisible(...nearGroundCoverFor(preset));
     if (this.floraSwapper && !this.floraDeferred) this.floraTask = this.floraSwapper.setQuality(preset);
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();

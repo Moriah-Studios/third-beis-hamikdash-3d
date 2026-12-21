@@ -144,6 +144,7 @@ const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
   'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
   'choshen-breastplate-normal', 'choshen-breastplate-ormh',
+  'jerusalem-erosion-mask',
 ]);
 const MOBILE_1024_KEYS: ReadonlySet<string> = new Set(['jerusalem-aerial-near', 'jerusalem-aerial-wide']);
 
@@ -830,6 +831,16 @@ async function loadLinearCompanion(
   }
 }
 
+/**
+ * The baked erosion mask covers the hills in world metres (`TERRAIN_EROSION_RECT` in src/engine/scene.ts).
+ * Its rows run north to south, so row 0 (z = -2400) must sit at v = 0: keep the image unflipped, like the aerials.
+ */
+async function loadTerrainErosion(quality: MaterialQuality, anisotropy: number): Promise<THREE.Texture | null> {
+  const tex = await loadLinearCompanion('jerusalem-erosion-mask', quality, anisotropy, THREE.ClampToEdgeWrapping);
+  if (tex) tex.flipY = false;
+  return tex;
+}
+
 async function loadBakedPair(
   name: PhotoName,
   quality: MaterialQuality,
@@ -854,7 +865,7 @@ async function loadBakedPair(
 function applyDetailMaps(
   details: Partial<Record<keyof typeof DETAIL_FILES, THREE.Texture | null>>,
   detailSize: number,
-  bakedNormals: Partial<Record<'stoneMicro' | 'beatenGold' | 'skinMicro' | 'clothMicro', THREE.Texture | null>> = {},
+  bakedNormals: Partial<Record<'stoneMicro' | 'beatenGold' | 'skinMicro' | 'clothMicro' | 'terrainErosion', THREE.Texture | null>> = {},
 ): Set<THREE.Texture> {
   const created = new Set<THREE.Texture>();
   if (bakedNormals.stoneMicro) {
@@ -917,12 +928,18 @@ function applyDetailMaps(
     }
     details.clothMicro.dispose();
   }
+  // A missing mask leaves the neutral 1x1 default (no wadi, bedrock or scree; flat relief).
+  if (bakedNormals.terrainErosion) {
+    SHARED_DETAIL_MAPS.terrainErosion.value = bakedNormals.terrainErosion;
+    created.add(bakedNormals.terrainErosion);
+  }
   if (
     details.stoneMicro || bakedNormals.stoneMicro
     || details.beatenGold || bakedNormals.beatenGold
     || details.judeanRock || details.fireTurbulence
     || details.skinMicro || bakedNormals.skinMicro
     || details.clothMicro || bakedNormals.clothMicro
+    || bakedNormals.terrainErosion
   ) {
     SHARED_DETAIL_MAPS.ready.value = 1;
   }
@@ -952,6 +969,7 @@ function collectActiveDetailTextures(): Set<THREE.Texture> {
     SHARED_DETAIL_MAPS.fireTurbulenceDetail.value,
     SHARED_DETAIL_MAPS.skinMicroNormal.value,
     SHARED_DETAIL_MAPS.clothMicroNormal.value,
+    SHARED_DETAIL_MAPS.terrainErosion.value,
   ]);
 }
 
@@ -1060,13 +1078,14 @@ export async function loadPhotorealisticTextures(
   const token = ++activePhotoToken;
   const { color: stage1ColorAniso } = anisotropyFor(stage1Quality, maxAnisotropy);
   const loadBakedDetails = async () => {
-    const [stoneMicro, beatenGold, skinMicro, clothMicro] = await Promise.all([
+    const [stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion] = await Promise.all([
       loadLinearCompanion('stone-micro-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
       loadLinearCompanion('beaten-gold-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
       loadLinearCompanion('skin-micro-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
       loadLinearCompanion('woven-cloth-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
+      loadTerrainErosion(activeQuality, stage1ColorAniso),
     ]);
-    return { stoneMicro, beatenGold, skinMicro, clothMicro };
+    return { stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion };
   };
   const bootConcurrency = stage1Quality === 'low' ? 4 : 16;
   const [photosList, bakedNormals, colorDetailList, bakedList, initFaceAnatNormal] = await Promise.all([
@@ -1336,7 +1355,8 @@ export async function reloadPhotorealisticTextures(
       loadLinearCompanion('beaten-gold-detail-normal', quality, color, THREE.RepeatWrapping),
       loadLinearCompanion('skin-micro-detail-normal', quality, color, THREE.RepeatWrapping),
       loadLinearCompanion('woven-cloth-detail-normal', quality, color, THREE.RepeatWrapping),
-    ]).then(([stoneMicro, beatenGold, skinMicro, clothMicro]) => ({ stoneMicro, beatenGold, skinMicro, clothMicro })),
+      loadTerrainErosion(quality, color),
+    ]).then(([stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion]) => ({ stoneMicro, beatenGold, skinMicro, clothMicro, terrainErosion })),
     Promise.all((Object.keys(BAKED_PBR_MAPS) as PhotoName[]).filter((n) => !CHARACTER_PHOTOS.has(n)).map((n) => loadBakedPair(n, quality, color, ormAnisotropy))),
   ]);
   const fallbackKeys: (keyof typeof DETAIL_FILES)[] = [];

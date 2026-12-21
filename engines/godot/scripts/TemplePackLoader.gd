@@ -30,6 +30,27 @@ const DEFAULT_RELEASE_TAG: String = "v1.4.0"
 const DEFAULT_RELEASE_REPOSITORY: String = "shliachtx/third-beis-hamikdash-3d"
 const GODOT_PACK_VARIANT: String = "godot"
 
+# Exact glTF scatter names only. Far trees and other LODs keep their original meshes.
+const LANDSCAPE_ASSET_MAP := {
+	"olives-near": "judean_olive_sculpt",
+	"olives-near-gnarled": "judean_olive_gnarled_sculpt",
+	"cypress-near": "judean_cypress_sculpt",
+	"outcrops": "judean_outcrop_crag_sculpt",
+	"moriah-bedrock": "judean_bedrock_ledge_sculpt",
+	"karst-scarps": "judean_karst_scarp_sculpt",
+	"talus-scree": "judean_talus_boulder_sculpt",
+	"maquis-scrub": "judean_maquis_scrub_sculpt",
+	"terrace-grass": "judean_tussock_grass_sculpt",
+}
+# Closed solid rock sculpts. Their surfaces always cull back faces, whatever the GLB's material says;
+# flora keeps its own culling for leaf cards.
+const SOLID_ROCK_ASSETS: Array[String] = [
+	"judean_outcrop_crag_sculpt",
+	"judean_bedrock_ledge_sculpt",
+	"judean_karst_scarp_sculpt",
+	"judean_talus_boulder_sculpt",
+]
+
 # Triangles of a prism, clockwise from outside, which is the front in Godot. The corners are 0-3
 # around the bottom and 4-7 above them.
 const PRISM_FACES: Array[int] = [
@@ -69,6 +90,9 @@ signal solar_hour_changed(hour: float)
 
 ## Automatically frame the viewport's active Camera3D after loading an era.
 @export var auto_frame_camera: bool = true
+
+## Use the pack's optional sculpted GLBs for matching landscape batches.
+@export var use_sculpted_landscape: bool = true
 
 ## Create a TempleSolarClock that drives the DirectionalLight3D and WorldEnvironment of the scene.
 @export var auto_solar_clock: bool = true
@@ -111,6 +135,7 @@ var temple_root: Node3D = null
 var terrain_root: Node3D = null
 var _survey_root: Node3D = null # surveyed structures that came inside an era GLB
 
+var _landscape_meshes: Dictionary = {} # validated GLB path -> Mesh, never a scene node
 var _terrain_by_path: Dictionary = {}  # path -> Node3D
 var _variants_by_path: Dictionary = {} # path -> Node3D
 var _era_nodes: Dictionary = {}        # glTF node name -> Array of Node3D
@@ -148,7 +173,7 @@ func set_solar_hour(hour: float, immediate: bool = false) -> void:
 		solar_clock.set_solar_hour(solar_hour, immediate)
 
 
-## Moves the clock to the canonical hour of a halachic window (TempleSolarClock.Window value).
+## Moves the clock to the canonical hour of a halachic window (TempleSolarClock.SolarWindow value).
 func set_lighting_preset(window: int) -> void:
 	set_solar_hour(TempleSolarClock.preset_hour(window))
 
@@ -184,6 +209,7 @@ static func release_zip_url(tag: String = DEFAULT_RELEASE_TAG, variant: String =
 
 ## Loads manifest.json, data/eras.json, data/sources.json, and data/dimensions.json.
 func load_pack_data() -> bool:
+	_landscape_meshes.clear()
 	manifest = _read_json_dict(safe_pack_path(pack_dir, "manifest.json", "manifest"))
 	if manifest.is_empty():
 		push_warning("TemplePackLoader: manifest.json missing or empty in '%s'; falling back to default paths." % pack_dir)
@@ -266,6 +292,8 @@ func load_era(era_id: String) -> Node3D:
 		_assemble()
 		if _colliders_wanted:
 			build_wall_colliders(_collider_host if is_instance_valid(_collider_host) else null)
+	else:
+		upgrade_landscape_multimeshes(era_root)
 
 	if auto_frame_camera:
 		var viewport := get_viewport()
@@ -626,6 +654,9 @@ func _load_glb(glb_path: String, nodes_by_name: Dictionary = {}) -> Node3D:
 			nodes_by_name[original_name].append(node)
 		var extensions: Dictionary = gltf_state.json["nodes"][i].get("extensions", {})
 		if extensions.has(INSTANCING) and node is MeshInstance3D and node.mesh != null:
+			# Godot may suffix duplicate node names (e.g. a grove and its first LOD).
+			if LANDSCAPE_ASSET_MAP.has(original_name):
+				node.set_meta("landscape_batch", original_name)
 			_add_instances(node, gltf_state, extensions[INSTANCING].get("attributes", {}))
 
 	if generated is Node3D:
@@ -732,7 +763,14 @@ func _on_solar_hour_changed(hour: float) -> void:
 	solar_hour_changed.emit(hour)
 
 
+func _exit_tree() -> void:
+	_landscape_meshes.clear()
+
+
 func _clear_current_era() -> void:
+	# Modular terrain and its meshes live until the pack changes.
+	if not is_modular():
+		_landscape_meshes.clear()
 	if current_era_root != null and is_instance_valid(current_era_root):
 		current_era_root.get_parent().remove_child(current_era_root)
 		current_era_root.queue_free()
@@ -759,6 +797,9 @@ func _load_modular_data() -> bool:
 		for root: Node3D in [temple_root, terrain_root, _survey_root]:
 			remove_child(root)
 			root.queue_free()
+		temple_root = null
+		terrain_root = null
+		_survey_root = null
 	assemblies = {}
 	current_shittah = {}
 	current_amah_standard = ""
@@ -894,10 +935,85 @@ func _show_terrain(era_id: String) -> void:
 	for layer: Dictionary in assemblies.get("sharedLayers", []):
 		var relative: String = str(layer.get("path", ""))
 		var wanted: bool = layer.get("eras", []).has(era_id)
-		if wanted:
-			_load_modular_glb(_terrain_by_path, relative, "shared", "shared", terrain_root)
+		if wanted and not _terrain_by_path.has(relative):
+			if _load_modular_glb(_terrain_by_path, relative, "shared", "shared", terrain_root):
+				upgrade_landscape_multimeshes(_terrain_by_path[relative])
 		if _terrain_by_path.has(relative):
 			_terrain_by_path[relative].visible = wanted
+
+
+## Upgrade loaded terrain or a supplied subtree, retaining each batch's instance buffer,
+## visibility ranges, LOD bias and transforms. Absent optional assets leave the batch alone.
+func upgrade_landscape_multimeshes(target_root: Node = null) -> void:
+	if not use_sculpted_landscape:
+		return
+	if target_root == null:
+		target_root = terrain_root if is_modular() else current_era_root
+	if not is_instance_valid(target_root):
+		return
+	var tier := "hd" if TempleSolarClock.is_desktop_forward_plus() else "lite"
+	var batches := target_root.find_children("*", "MultiMeshInstance3D", true, false)
+	if target_root is MultiMeshInstance3D:
+		batches.append(target_root)
+	for batch: MultiMeshInstance3D in batches:
+		if batch.multimesh == null:
+			continue
+		var batch_name := String(batch.name)
+		# _add_instances() puts the MultiMesh on an "Instances" child of the named node.
+		if batch_name == "Instances" and batch.get_parent() != null:
+			var parent := batch.get_parent()
+			batch_name = str(parent.get_meta("landscape_batch", parent.name))
+		if not LANDSCAPE_ASSET_MAP.has(batch_name):
+			continue
+		var mesh := _landscape_mesh(LANDSCAPE_ASSET_MAP[batch_name], tier)
+		if mesh != null:
+			batch.multimesh.mesh = mesh
+
+
+func _landscape_mesh(asset: String, tier: String) -> Mesh:
+	# models.assets is optional. Only use canonical filenames from the map above,
+	# never an arbitrary path supplied by a manifest or a node name.
+	var relative := "models/assets/%s/%s.glb" % [tier, asset]
+	var path := safe_pack_path(pack_dir, relative, "asset")
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return null
+	if _landscape_meshes.has(path):
+		return _landscape_meshes[path]
+	var source := _load_glb(path)
+	if source == null:
+		return null
+	var combined := ArrayMesh.new()
+	_append_landscape_surfaces(source, Transform3D.IDENTITY, combined, SOLID_ROCK_ASSETS.has(asset))
+	source.free()
+	if combined.get_surface_count() == 0:
+		return null
+	_landscape_meshes[path] = combined
+	return combined
+
+
+# Bake nested glTF transforms in asset space, keeping bark and canopy as separate
+# material surfaces of one instanced mesh. The temporary scene never enters the tree.
+# Each material is copied before it changes, so a resource shared with another scene stays as it was.
+# `solid` (one of SOLID_ROCK_ASSETS) forces back-face culling on every surface.
+static func _append_landscape_surfaces(node: Node, placement: Transform3D, combined: ArrayMesh, solid: bool = false) -> void:
+	if node is Node3D:
+		placement = placement * node.transform
+	if node is MeshInstance3D and node.mesh != null:
+		for surface in node.mesh.get_surface_count():
+			var tool := SurfaceTool.new()
+			tool.append_from(node.mesh, surface, placement)
+			var material: Material = node.get_active_material(surface)
+			if material is BaseMaterial3D:
+				var surface_material := material.duplicate() as BaseMaterial3D
+				if surface_material != null:
+					surface_material.vertex_color_use_as_albedo = true
+					if solid:
+						surface_material.cull_mode = BaseMaterial3D.CULL_BACK
+					material = surface_material
+			tool.set_material(material)
+			tool.commit(combined)
+	for child in node.get_children():
+		_append_landscape_surfaces(child, placement, combined, solid)
 
 
 ## Moves surveyed structures out of the Temple at their own size, so that the amah does not scale them.
@@ -1168,6 +1284,7 @@ static func safe_pack_path(root: String, relative: String, kind: String) -> Stri
 		"data": "^data/[A-Za-z0-9_-]+\\.json\\z",
 		"era": "^models/eras/[A-Za-z0-9_-]+\\.glb\\z",
 		"kli": "^models/keilim/[A-Za-z0-9_-]+\\.glb\\z",
+		"asset": "^models/assets/(hd|lite)/[A-Za-z0-9_-]+\\.glb\\z",
 		"shared": "^models/shared/[A-Za-z0-9_-]+\\.glb\\z",
 		"shittah": "^models/shittos/[A-Za-z0-9_-]+\\.glb\\z",
 	}

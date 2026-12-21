@@ -1981,8 +1981,9 @@ function clearHillside(scene: THREE.Object3D) {
     // The WebGPU ports read this handle in every frame. They were made with the terrain, long before this overlay.
     material.userData.tsl = { ...(material.userData.tsl ?? {}), uPdClear: shown }
     const forget = () => { delete material.userData.tsl.uPdClear }
-    // A node material takes no GLSL. On WebGL2 the opaque rocks have always kept their own shader.
-    if (material.name !== 'hillside-detail') return forget
+    // A node material takes no GLSL: the WebGPU port reads `uPdClear` above. On WebGL2 both the near
+    // trees (`hillside-detail`) and the opaque rocks, scarps, scree and far trees (`hillside-opaque`) clear.
+    if ((material as { isNodeMaterial?: boolean }).isNodeMaterial || material.name.endsWith('[TSL]')) return forget
     const { onBeforeCompile, customProgramCacheKey } = material
     const key = customProgramCacheKey.call(material)
     material.onBeforeCompile = (shader, renderer) => {
