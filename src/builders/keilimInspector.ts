@@ -62,6 +62,7 @@ import {
   heapProfile,
   hearthPlate,
   kaporesCheruv,
+  kiyorPedestal,
   kiyorSpout,
   knopGeometry,
   lampLinenMaterial,
@@ -71,10 +72,15 @@ import {
   menorahFeet,
   misgeres,
   setAronPoles,
+  setAronZerCrown,
+  setEvenHaMaalos,
   setMenorahBase,
   setShulchanMisgeres,
   type AltarHornsOption,
+  type AronZerCrownOption,
+  type EvenHaMaalosOption,
   type KiyorMuchniOption,
+  type KiyorPedestalOption,
   type MenorahGobletsOption,
   type NerMaaraviWicksOption,
   type ShulchanDimensionsOption,
@@ -102,7 +108,7 @@ import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, ty
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
-import type { EphodSilhouetteOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
+import type { EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -1218,6 +1224,10 @@ type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   ephodSilhouette?: EphodSilhouetteOption;
   altarHornsHollow?: AltarHornsOption;
   kiyorMuchni?: KiyorMuchniOption;
+  aronZerCrown?: AronZerCrownOption;
+  evenHaMaalosPlacement?: EvenHaMaalosOption;
+  kiyorPedestalShape?: KiyorPedestalOption;
+  machtahGoldHue?: MachtahGoldHueOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
 
@@ -1278,6 +1288,10 @@ function studioShittah(): StudioShittah {
     ephodSilhouette: ext?.ephodSilhouette ?? 'rashi_apron',
     altarHornsHollow: ext?.altarHornsHollow ?? 'rambam_hollow',
     kiyorMuchni: ext?.kiyorMuchni ?? 'rashi_winch_wheel',
+    aronZerCrown: ext?.aronZerCrown ?? 'rashi_raised_crown',
+    evenHaMaalosPlacement: ext?.evenHaMaalosPlacement ?? 'broad_three_step',
+    kiyorPedestalShape: ext?.kiyorPedestalShape ?? 'flared_trumpet',
+    machtahGoldHue: ext?.machtahGoldHue ?? 'zahav_yarok_daily',
   };
 }
 
@@ -1340,6 +1354,19 @@ function makeAcaciaMat(m: MaterialLibrary): THREE.MeshStandardMaterial {
   acacia.color.set(COLORS.acacia);
   acacia.defines = { ...acacia.defines, TB_NO_POINT_LIGHTS: '' };
   return acacia;
+}
+
+function makeMachtahGoldMat(ctx: VesselBuildContext): THREE.MeshStandardMaterial {
+  const isParvayim = (studioShittah().machtahGoldHue ?? 'zahav_yarok_daily') === 'zahav_parvayim_yk';
+  const mat = ctx.finish({
+    name: isParvayim ? 'Machtah Zahav Parvayim' : 'Machtah Zahav Yarok',
+    color: isParvayim ? 0xd87c3c : 0xd8cf78,
+    metalness: isParvayim ? 0.92 : 0.90,
+    roughness: isParvayim ? 0.22 : 0.26,
+    side: THREE.FrontSide,
+  });
+  mat.userData.machtahGold = true;
+  return mat;
 }
 
 function makeSapphireStoneMat(): THREE.MeshPhysicalMaterial {
@@ -1465,7 +1492,10 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
     // Recessed fields with chamfered frames on all four walls; the Zer Zahav has its beaded gallery (Shemos 25:11).
     panels(g, gold, x, y, z, true);
-    crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
+    const zerCrown = at(g, [0, y + 0.31, 0], 'aron_zer_crown');
+    zerCrown.userData.aronZerCrown = true;
+    crown(zerCrown, gold, -0.37, x + 0.09, z + 0.09, 0.108);
+    setAronZerCrown(zerCrown, studioShittah().aronZerCrown ?? 'rashi_raised_crown');
     const aronMode = studioShittah().aronPoles;
     if (aronMode === 'rashi_long') {
       const ringsLong = at(g, origin, 'aron_rings_long');
@@ -1858,22 +1888,27 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   const [ox, oy, oz] = MENORAH.position;
   const rel = (p: Vec3): Vec3 => [p[0] - ox, p[1] - oy, p[2] - oz];
 
-  // 1. Even HaMa'alos (3-step stone + tongs, scoop & oil jug)
+  // 1. Even HaMa'alos (3-step stone + tongs, scoop & oil jug; Tiferes Yisrael broad 3-step vs Rambam compact stepped plinth)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('even_hamaalos'));
+    const bx = 1.5;
+    const stairsGroup = at(g, [bx, 0, 0], 'even_hamaalos_block');
+    stairsGroup.userData.evenHaMaalos = true;
+    stairsGroup.userData.basePos = stairsGroup.position.clone();
+    const relStep = (p: Vec3): Vec3 => [p[0] - ox - bx, p[1] - oy, p[2] - oz];
     for (const step of MENORAH.evenHamaalos) {
       slab(
-        g,
+        stairsGroup,
         m.avneiShish,
         {
-          x: [step.x[0] - ox, step.x[1] - ox],
+          x: [step.x[0] - ox - bx, step.x[1] - ox - bx],
           y: [step.y[0] - oy, step.y[1] - oy],
           z: [step.z[0] - oz, step.z[1] - oz],
         },
         0.014,
       );
     }
-    const tongs = at(g, rel(MENORAH.tongs.position));
+    const tongs = at(stairsGroup, relStep(MENORAH.tongs.position));
     for (const s of sides) {
       tube(
         tongs,
@@ -1889,8 +1924,8 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       ring(tongs, gold, [-s * 0.036, 0.033, 0.273], 0.032, 0.008);
     }
     rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
-    scoop(at(g, rel(MENORAH.scoop.position)), gold, 0.55, 0.22);
-    const kuz = at(g, rel(MENORAH.kuz));
+    scoop(at(stairsGroup, relStep(MENORAH.scoop.position)), gold, 0.55, 0.22);
+    const kuz = at(stairsGroup, relStep(MENORAH.kuz));
     turned(
       kuz,
       gold,
@@ -1933,6 +1968,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       ],
       0.035,
     );
+    setEvenHaMaalos(stairsGroup, studioShittah().evenHaMaalosPlacement ?? 'broad_three_step');
   }
 
   const baseH = 3 * hand;
@@ -2290,8 +2326,8 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { root, amosGroup: g } = ctx.addPart(infoOf('hearth_ketores'));
     const top = at(g, [0, h, 0]);
-    // The beaten coal pan with its rolled rim, sunk to the bed of the coals at -0.016.
-    hearthPlate(top, gold);
+    // The beaten coal pan with its rolled rim, sunk to the bed of the coals at -0.016 (tinted by machtahGoldHue: Zahav Yarok vs Zahav Parvayim).
+    hearthPlate(top, makeMachtahGoldMat(ctx));
     const incenseFX = createKetoresIncenseSystem({ height: 1.55, spread: 1, seed: 3 });
     const coalsNode = incenseFX.object.getObjectByName('ketores-coals');
     if (coalsNode) coalsNode.position.y = amah(-0.166);
@@ -2332,40 +2368,13 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   });
   ctx.animatedMats.push(pool, streams);
 
-  // 1. Kano (turned bronze pedestal + marble catchment basin)
+  // 1. Kano (turned bronze pedestal + marble catchment basin; Tiferes Yisrael flared trumpet, Netziv fluted column, or Malbim inverted-bell catch rim)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kano'));
-    turned(
-      g,
-      bronze,
-      origin,
-      [
-        [0, 0],
-        [1.47, 0],
-        [1.5, 0.08],
-        [1.48, 0.16],
-        [1.29, 0.23],
-        [1.26, 0.3],
-        [1.12, 0.33],
-        [0.85, 0.42],
-        [0.68, 0.55],
-        [0.66, 0.63],
-        [0.75, 0.76],
-        [1.04, 0.86],
-        [1.13, 0.98],
-        [1.12, 1],
-        [0, 1],
-      ],
-      48,
-    );
-    for (const [r, y] of [
-      [1.32, 0.226],
-      [1.13, 0.33],
-      [0.69, 0.58],
-      [0.92, 0.83],
-    ]) {
-      ring(g, bronze, [0, y!, 0], r!, 0.043, 'y', 6, 32);
-    }
+    const pedestalMode = studioShittah().kiyorPedestalShape ?? 'flared_trumpet';
+    const pedestalGroup = at(g, origin, `kiyor_pedestal_${pedestalMode}`);
+    pedestalGroup.userData.kiyorPedestal = pedestalMode;
+    kiyorPedestal(pedestalGroup, bronze, pedestalMode, pool);
     turned(
       g,
       m.avneiShish,
@@ -3540,28 +3549,29 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
       [s * 2.149, 0.166, 0], [s * 2.117, 0.135, 0.367], [s * 1.947, 0.09, 0.44]], 0.038, 32);
   }
 
+  const machtahGold = makeMachtahGoldMat(ctx);
   const pan = at(part('machtah'), [-1.114, top, -0.044]);
-  box(pan, gold, [0, 0.027, 0], [0.939, 0.054, 0.97], 0.022);
+  box(pan, machtahGold, [0, 0.027, 0], [0.939, 0.054, 0.97], 0.022);
   for (const s of sides) {
-    box(pan, gold, [0.463 * s, 0.146, 0], [0.039, 0.24, 0.963], 0.017).rotation.z = -s * 0.096;
-    box(pan, gold, [0.477 * s, 0.263, 0], [0.053, 0.034, 0.99], 0.016);
+    box(pan, machtahGold, [0.463 * s, 0.146, 0], [0.039, 0.24, 0.963], 0.017).rotation.z = -s * 0.096;
+    box(pan, machtahGold, [0.477 * s, 0.263, 0], [0.053, 0.034, 0.99], 0.016);
   }
-  box(pan, gold, [0, 0.149, -0.471], [0.946, 0.244, 0.044], 0.02);
-  box(pan, gold, [0, 0.109, 0.47], [0.924, 0.14, 0.038], 0.018).rotation.x = 0.17;
+  box(pan, machtahGold, [0, 0.149, -0.471], [0.946, 0.244, 0.044], 0.02);
+  box(pan, machtahGold, [0, 0.109, 0.47], [0.924, 0.14, 0.038], 0.018).rotation.x = 0.17;
   // A rolled rim over the lips of the sides and the back, with a small knop at each of the three corners.
-  for (const s of sides) rod(pan, gold, [s * 0.481, 0.287, -0.495], [s * 0.481, 0.287, 0.495], 0.012, 0.012, 8);
-  rod(pan, gold, [-0.481, 0.287, -0.495], [0.481, 0.287, -0.495], 0.012, 0.012, 8);
-  for (const s of sides) for (const k of sides) oval(pan, gold, [s * 0.481, 0.287, k * 0.495], [0.02, 0.02, 0.02], 8);
+  for (const s of sides) rod(pan, machtahGold, [s * 0.481, 0.287, -0.495], [s * 0.481, 0.287, 0.495], 0.012, 0.012, 8);
+  rod(pan, machtahGold, [-0.481, 0.287, -0.495], [0.481, 0.287, -0.495], 0.012, 0.012, 8);
+  for (const s of sides) for (const k of sides) oval(pan, machtahGold, [s * 0.481, 0.287, k * 0.495], [0.02, 0.02, 0.02], 8);
   // The socket and grip share a continuous open bore.
   const grip = at(pan, [0.45, 0.169, -0.09]);
   grip.rotation.z = -Math.PI / 2 + 0.092;
-  turned(grip, gold, origin, [[0.036, 0], [0.104, 0], [0.105, 0.084], [0.063, 0.192],
+  turned(grip, machtahGold, origin, [[0.036, 0], [0.104, 0], [0.105, 0.084], [0.063, 0.192],
     [0.061, 1.046], [0.086, 1.106], [0.087, 1.2], [0.048, 1.2], [0.035, 1.05], [0.036, 0]], 40);
   for (const y of [0.23, 0.27, 0.987, 1.027]) ring(grip, bronze, [0, y, 0], 0.063, 0.009);
   // Beaded collars on the shaft and a clean finial at its end.
-  for (const y of [0.52, 0.76]) ring(grip, gold, [0, y, 0], 0.066, 0.01, 'y', 6, 24);
-  ring(grip, gold, [0, 1.13, 0], 0.088, 0.012, 'y', 6, 28);
-  oval(grip, gold, [0, 1.23, 0], [0.07, 0.045, 0.07], 10);
+  for (const y of [0.52, 0.76]) ring(grip, machtahGold, [0, y, 0], 0.066, 0.01, 'y', 6, 24);
+  ring(grip, machtahGold, [0, 1.13, 0], 0.088, 0.012, 'y', 6, 28);
+  oval(grip, machtahGold, [0, 1.23, 0], [0.07, 0.045, 0.07], 10);
   const embers = ctx.finish({ color: 0x381716, emissive: 0xa02d0d, emissiveIntensity: 0.49, roughness: 0.95 });
   oval(pan, embers, [0, 0.099, 0], [0.429, 0.082, 0.429], 32);
   const incense = createKetoresIncenseSystem({ height: 1.04, spread: 1.046, seed: 31 });

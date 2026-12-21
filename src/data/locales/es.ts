@@ -1297,6 +1297,91 @@ export const LOCALE_ES = {
         burnished_copper: 'Tana Kama · Bronce cobrizo bruñido',
       },
     },
+    chelStepsWrap: {
+      title: 'Disposición de los 12 peldaños del Jeil (Segundo Templo)',
+      options: {
+        east_flight_only: 'Tosefot Yom Tov · Un único tramo oriental de 12 peldaños',
+        three_side_wrap: 'Tiféret Israel · Tramos de 12 peldaños rodeando los tres lados (norte, este y sur)',
+      },
+    },
+    shlishiUlamPortalWidth: {
+      title: 'Anchura del portal del Ulam (Tercer Templo)',
+      options: {
+        rambam_20_amos: 'Rambam y Middot · Portal abierto de 20 amot',
+        radak_14_amos: 'Radak · Entrada libre de 14 amot flanqueada por jambas de 3 amot y pilares',
+      },
+    },
+    ulamAmaltraos: {
+      title: 'Cinco dinteles Amaltraot del Ulam (Middot 3:7)',
+      options: {
+        flush_milas_oak: 'Tiféret Israel · Cinco dinteles escalonados de roble Milá a ras del muro',
+        projecting_cedar: 'Ezrat Kohanim y Aruj HaShulján HaAtid · Vigas salientes de cedro tallado',
+      },
+    },
+    rishonDevirDoorposts: {
+      title: 'Jambas del Devir y del Heijal (Primer Templo)',
+      options: {
+        rashi_chamfered_five: 'Rashi · Jambas de olivo biseladas de 5 caras (Devir) y 4 caras (Heijal)',
+        ralbag_rectangular: 'Ralbag · Jambas rectangulares de corte recto',
+      },
+    },
+    aronZerCrown: {
+      title: 'Corona de oro Zer del Arón HaBrit',
+      options: {
+        rashi_raised_crown: 'Rashi · Caja exterior de oro que sobresale sobre la Kaporet de 1 tefaj como corona',
+        flush_lip_band: 'Banda exterior de corona enrasada con el borde superior de la caja',
+      },
+    },
+    evenHaMaalosPlacement: {
+      title: 'Piedra Even HaMaalot ante la Menorá (Tamid 3:9)',
+      options: {
+        broad_three_step: 'Tiféret Israel · Amplio bloque exento de 3 escalones ante la Menorá',
+        compact_plinth: 'Rambam y Aruj HaShulján HaAtid · Pedestal monolítico compacto junto al trípode',
+      },
+    },
+    kiyorPedestalShape: {
+      title: 'Forma del pedestal del Kiyor (Kano)',
+      options: {
+        flared_trumpet: 'Tiféret Israel · Pedestal acampanado en forma de trompeta',
+        cylindrical_column: 'Netziv · Columna cilíndrica recta',
+        inverted_bell_rim: 'Malbim · Pedestal de campana invertida con reborde colector',
+      },
+    },
+    mishkanMasachPattern: {
+      title: 'Diseño de la cortina Masaj del atrio del Mishkán',
+      options: {
+        rokmah_geometric: 'Malbim · Bordado geométrico a aguja (Rokmá)',
+        tricolor_bands: 'Netziv · Franjas horizontales tricolores con borde de lino torcido (Shesh)',
+      },
+    },
+    parochesThickness: {
+      title: 'Grosor de la Parojet (Shekalim 8:5 frente a Julín 90b)',
+      options: {
+        literal_tefach: 'Lectura literal · Muro de tapiz tejido de un tefaj entero de grosor',
+        leshon_havai_draped: 'Leshón Havai · Cortina más delgada y flexible con caída natural',
+      },
+    },
+    yechezkel47Stream: {
+      title: 'Manantial de Yejezkel 47 (Tercer Templo)',
+      options: {
+        thread_to_river: 'Metzudat David y Rashi · Hilo fino de agua que se ensancha en el exterior',
+        devir_origin_wide: 'Malbim · Canal labrado con bordillos de piedra que se ensancha desde el Ulam por la Azará',
+      },
+    },
+    machtahGoldHue: {
+      title: 'Tonalidad áurea del brasero Majtá (Yomá 44b–45a)',
+      options: {
+        zahav_yarok_daily: 'Brasero diario de 4 kav · Oro verdoso pálido (Zahav Yarok)',
+        zahav_parvayim_yk: 'Brasero de Yom Kipur de 3 kav · Oro carmesí intenso (Zahav Parvayim)',
+      },
+    },
+    sheniAzarahTimber: {
+      title: 'Madera vista en la Azará (Segundo Templo)',
+      options: {
+        rambam_zero_timber: 'Rambam · Estrictamente cero madera vista dentro de la Azará',
+        raavad_wood_panel: 'Ra’avad · Revestimiento de cedro en Lishkat Parhedrín y balcones de madera en Ezrat Nashim',
+      },
+    },
   },
 
   stories: {

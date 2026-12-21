@@ -111,6 +111,18 @@ export interface ShittahOptions {
   shlishiWallFinish: 'gilded_cedar' | 'carved_cedar'
   altarWhitewashCadence: 'twice_yearly' | 'weekly_erev_shabbos'
   nikanorDoorsAlloy: 'corinthian_gold_sheen' | 'burnished_copper'
+  chelStepsWrap: 'east_flight_only' | 'three_side_wrap'
+  shlishiUlamPortalWidth: 'rambam_20_amos' | 'radak_14_amos'
+  ulamAmaltraos: 'flush_milas_oak' | 'projecting_cedar'
+  rishonDevirDoorposts: 'rashi_chamfered_five' | 'ralbag_rectangular'
+  aronZerCrown: 'rashi_raised_crown' | 'flush_lip_band'
+  evenHaMaalosPlacement: 'broad_three_step' | 'compact_plinth'
+  kiyorPedestalShape: 'flared_trumpet' | 'cylindrical_column' | 'inverted_bell_rim'
+  mishkanMasachPattern: 'rokmah_geometric' | 'tricolor_bands'
+  parochesThickness: 'literal_tefach' | 'leshon_havai_draped'
+  yechezkel47Stream: 'thread_to_river' | 'devir_origin_wide'
+  machtahGoldHue: 'zahav_yarok_daily' | 'zahav_parvayim_yk'
+  sheniAzarahTimber: 'rambam_zero_timber' | 'raavad_wood_panel'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -206,6 +218,18 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   shlishiWallFinish: 'gilded_cedar',
   altarWhitewashCadence: 'twice_yearly',
   nikanorDoorsAlloy: 'corinthian_gold_sheen',
+  chelStepsWrap: 'east_flight_only',
+  shlishiUlamPortalWidth: 'rambam_20_amos',
+  ulamAmaltraos: 'flush_milas_oak',
+  rishonDevirDoorposts: 'rashi_chamfered_five',
+  aronZerCrown: 'rashi_raised_crown',
+  evenHaMaalosPlacement: 'broad_three_step',
+  kiyorPedestalShape: 'flared_trumpet',
+  mishkanMasachPattern: 'rokmah_geometric',
+  parochesThickness: 'literal_tefach',
+  yechezkel47Stream: 'thread_to_river',
+  machtahGoldHue: 'zahav_yarok_daily',
+  sheniAzarahTimber: 'rambam_zero_timber',
 }
 
 interface PresetText {
@@ -255,6 +279,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ephodSilhouette: 'rambam_back_vest',
       chelGeometry: 'rambam_rampart',
       kiyorMuchni: 'rambam_holding_tank',
+      evenHaMaalosPlacement: 'compact_plinth',
     },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
@@ -290,6 +315,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       heichalVesselDepth: 'raavad_half',
       argamanHue: 'raavad_purple',
       choshenUrimMode: 'rashi_yeshurun_glow',
+      sheniAzarahTimber: 'raavad_wood_panel',
     },
     en: {
       name: 'Ra’avad · Hasagos on Rambam',
@@ -1959,6 +1985,176 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'סגסוגת וגוון דלתות שער ניקנור',
       optionA: choice('רבי אליעזר בן יעקב · נחושת קלוניתא המצהיבה כזהב', 'נחושת קלוניתא נדירה שזוהרה מצהיב כזהב בהיר, ולכן לא ציפו אותן זהב לצד הנס שנעשה בהן.', 'בבלי יומא לח ע״א · תוספתא יומא ב, ד · משנה מדות ב, ג'),
       optionB: choice('תנא קמא · נחושת ממורקת בגוון אדמדם־ברונזה', 'דלתות נחושת כבדות וממורקות בגוון נחושת אדמדם עמוק שהובאו מאלכסנדריה ונצלו בנס בים.', 'בבלי יומא לח ע״א · משנה מדות ב, ג · משנה יומא ג, י'),
+    },
+  },
+  {
+    key: 'chelStepsWrap', zone: 'courts_gates', values: ['east_flight_only', 'three_side_wrap'],
+    focusAmos: { pos: [202, 26, 60], target: [162, 3, 18], fov: 56 },
+    en: {
+      title: 'Chel Twelve-Step Ascent to Ezras Nashim',
+      optionA: choice('Tosefos Yom Tov & Ezras Kohanim · Single Eastern Flight', 'A single monumental twelve-step stone flight on the east ascends from the Chel terrace to the eastern gate of Ezras Nashim.', 'Mishnah Middos 2:3 · Tosefos Yom Tov, Tzuras HaBayis · Ezras Kohanim on Middos 2:3'),
+      optionB: choice('Tiferes Yisrael · Three-Side Wrap (North, East & South)', 'Twelve-step flights wrap continuously around all three sides (north, east, and south) of the Chel terrace rising up to the Ezras Nashim enclosure.', 'Tiferes Yisrael on Middos 2:3 · Mishnah Middos 2:3'),
+    },
+    he: {
+      title: 'פריסת שתים עשרה המעלות שבחיל',
+      optionA: choice('תוספות יום טוב ועזרת כהנים · גרם מזרחי אחד בלבד', 'גרם מדרגות מונומנטלי אחד של שתים עשרה מעלות במזרח העולה מן החיל אל שער עזרת הנשים המזרחי.', 'משנה מדות ב, ג · תוספות יום טוב, צורת הבית · עזרת כהנים על מדות ב, ג'),
+      optionB: choice('תפארת ישראל · מעלות מקיפות משלוש רוחות (צפון, מזרח ודרום)', 'גרמי שתים עשרה המעלות מקיפים ברציפות את שלוש רוחות החיל — צפון, מזרח ודרום — בעלייה אל חומת עזרת הנשים.', 'תפארת ישראל על מדות ב, ג · משנה מדות ב, ג'),
+    },
+  },
+  {
+    key: 'shlishiUlamPortalWidth', zone: 'sanctuary', values: ['rambam_20_amos', 'radak_14_amos'],
+    focusAmos: { pos: [-26, 19, 12], target: [-50, 17, 0], fov: 56 },
+    en: {
+      title: 'Third Temple Ulam Entrance Width',
+      optionA: choice('Rambam & Middos · Full 20-amah Open Portal', 'The grand entrance of the Ulam opens to the full twenty-amah span without narrowing side cheeks, matching the Second Temple Ulam doorway.', 'Rambam, Hilchos Beis HaBechirah 4:8 · Mishnah Middos 3:7'),
+      optionB: choice('Radak · 14-amah Portal with 3-amah Jamb Cheeks & Flanking Pillars', 'Two three-amah stone jamb cheeks (ketefos) narrow the entrance to fourteen amos clear, flanked on either side by twin freestanding pillars (amudim).', 'Radak on Yechezkel 40:48–49 · Yechezkel 40:48–49'),
+    },
+    he: {
+      title: 'רוחב פתח האולם בבית השלישי',
+      optionA: choice('רמב״ם ומדות · פתח פתוח ברוחב עשרים אמה', 'פתח האולם הגדול נפתח למלוא עשרים אמה ללא כתפות מצירות, בדומה לפתח אולם בית שני.', 'רמב״ם הלכות בית הבחירה ד, ח · משנה מדות ג, ז'),
+      optionB: choice('רד״ק · פתח ארבע עשרה אמה עם כתפות בנות שלוש אמות ועמודים', 'שתי כתפות אבן בנות שלוש אמות מכל צד מצירות את הפתח לארבע עשרה אמה, ומשני צדיו עומדים שני עמודים חופשיים.', 'רד״ק על יחזקאל מ, מח–מט · יחזקאל מ, מח–מט'),
+    },
+  },
+  {
+    key: 'ulamAmaltraos', zone: 'second_temple', values: ['flush_milas_oak', 'projecting_cedar'],
+    focusAmos: { pos: [-12, 62, 18], target: [-51, 66, 0], fov: 50 },
+    en: {
+      title: 'Five Stepped Amaltraos Beams Over Bayis Sheni Ulam',
+      optionA: choice('Tiferes Yisrael · Five Flush Recessed Milas Oak Beams', 'Five stepped milas oak lintel beams set flush within the ashlar stone courses above the Ulam portal, each overhanging the beam below by an amah on either end.', 'Mishnah Middos 3:7 · Tiferes Yisrael on Middos 3:7'),
+      optionB: choice('Ezras Kohanim & Aruch HaShulchan HaAsid · Projecting Carved Cedar Lintels', 'Five finely carved Lebanon cedar lintel beams stepping proudly outward beyond the facade face above the Ulam doorway.', 'Ezras Kohanim on Middos 3:7 · Aruch HaShulchan HaAsid, Beis HaBechirah 11:13 · Mishnah Middos 3:7'),
+    },
+    he: {
+      title: 'חמש אמלתראות האולם בבית שני',
+      optionA: choice('תפארת ישראל · חמש קורות אלון מילא משוקעות בקו הכותל', 'חמש קורות משקוף מדורגות מעץ מילא המשוקעות בקו ישר בתוך נדבכי האבן מעל פתח האולם, וכל קורה עודפת אמה מכאן ואמה מכאן.', 'משנה מדות ג, ז · תפארת ישראל על מדות ג, ז'),
+      optionB: choice('עזרת כהנים וערוך השולחן העתיד · קורות ארז מגולפות ובולטות החוצה', 'חמש קורות משקוף מגולפות מעץ ארז לבנון הבולטות קדימה ומדורגות מעבר למישור החזית מעל פתח האולם.', 'עזרת כהנים על מדות ג, ז · ערוך השולחן העתיד, בית הבחירה יא, יג · משנה מדות ג, ז'),
+    },
+  },
+  {
+    key: 'rishonDevirDoorposts', zone: 'sanctuary', values: ['rashi_chamfered_five', 'ralbag_rectangular'],
+    focusAmos: { pos: [-104, 6.5, 2.5], target: [-114, 5.5, 0], fov: 54 },
+    en: {
+      title: 'First Temple Devir & Heichal Doorposts (Chamishis / Revi’is)',
+      optionA: choice('Rashi · Five-Sided Beveled Devir & Four-Sided Chamfered Heichal Jambs', 'The olivewood Devir doorposts are five-sided beveled pentagonal posts (chamishis), while the Heichal entrance jambs are four-sided chamfered posts (revi’is).', 'I Melachim 6:31, 33 · Rashi on I Melachim 6:31, 33'),
+      optionB: choice('Ralbag · Square-Cut Rectangular Jambs (1/5 & 1/4 of Wall Width)', 'Square-cut rectangular olivewood doorjambs whose openings measure one-fifth of the Devir wall width and one-fourth of the Heichal wall width.', 'Ralbag on I Melachim 6:31, 33 · I Melachim 6:31, 33'),
+    },
+    he: {
+      title: 'מזוזות פתח הדביר וההיכל בבית ראשון (חמישית ורביעית)',
+      optionA: choice('רש״י · מזוזות מחומשות בדביר ומרובעות משופעות בהיכל', 'מזוזות עצי השמן בפתח הדביר בעלות חמש פאות משופעות (חמישית), ומזוזות פתח ההיכל בעלות ארבע פאות משופעות (רביעית).', 'מלכים א ו, לא, לג · רש״י על מלכים א ו, לא, לג'),
+      optionB: choice('רלב״ג · מזוזות מלבניות ישרות (חמישית ורביעית מרוחב הכותל)', 'מזוזות עצי שמן מלבניות ישרות זווית שרוחב פתחיהן הוא חמישית מרוחב כותל הדביר ורביעית מרוחב כותל ההיכל.', 'רלב״ג על מלכים א ו, לא, לג · מלכים א ו, לא, לג'),
+    },
+  },
+  {
+    key: 'aronZerCrown', zone: 'vessels_garments', values: ['rashi_raised_crown', 'flush_lip_band'],
+    focusAmos: { pos: [-119.6, 13.1, 2.1], target: [-124, 11.6, 0], fov: 42 },
+    en: {
+      title: 'Golden Zer Crown Molding of the Aron HaBris',
+      optionA: choice('Rashi · Raised Crown Rim Above the Kapores Lid', 'The outer golden box of the Aron rises slightly above the one-tefach Kapores cover, forming a raised golden crown rim (keser Torah) cradling the lid.', 'Shemos 25:11, 17 · Rashi on Shemos 25:11 · Bavli Yoma 72b'),
+      optionB: choice('Flush Lip Band · Exterior Crown Molding Level with Box Top', 'A flush exterior golden crown molding encircles the upper rim level with the top edge of the Aron box directly beneath the Kapores cover.', 'Shemos 25:11, 17 · Bavli Yoma 72b'),
+    },
+    he: {
+      title: 'זר הזהב שבראש ארון הברית',
+      optionA: choice('רש״י · זר מוגבה העולה מעל הכפורת כעטרה', 'ארון הזהב החיצון עולה מעט למעלה מעובי הכפורת בת הטפח ויוצר שפת עטרה מוזהבת (כתר תורה) המקיפה את הכפורת.', 'שמות כה, יא, יז · רש״י על שמות כה, יא · בבלי יומא עב ע״ב'),
+      optionB: choice('זר מישורי · עיטור זהב חיצוני בגובה שפת הארון', 'עיטור זר זהב חיצוני המקיף את שפת הארון העליונה בגובה אחיד מתחת ללוח הכפורת.', 'שמות כה, יא, יז · בבלי יומא עב ע״ב'),
+    },
+  },
+  {
+    key: 'evenHaMaalosPlacement', zone: 'vessels_garments', values: ['broad_three_step', 'compact_plinth'],
+    focusAmos: { pos: [-94.8, 12.2, 4.2], target: [-99, 10.9, 7.5], fov: 46 },
+    en: {
+      title: 'Even HaMa’alos (Three-Step Stone Before the Menorah)',
+      optionA: choice('Tiferes Yisrael · Broad Freestanding Three-Step Marble Block', 'A broad freestanding three-step carved marble block stands before the Menorah for the Kohen to ascend when trimming and kindling the seven lamps, with space beside him for the oil pitcher and tongs.', 'Mishnah Tamid 3:9 · Tiferes Yisrael on Tamid 3:9'),
+      optionB: choice('Aruch HaShulchan HaAsid (after Rambam) · Compact Stepped Stone Plinth', 'A compact monolithic three-step stone plinth hugging closely against the Menorah tripod base within the Heichal lane.', 'Rambam, Hilchos Beis HaBechirah 3:11 · Aruch HaShulchan HaAsid, Beis HaBechirah 11:2 · Mishnah Tamid 3:9'),
+    },
+    he: {
+      title: 'אבן המעלות שלפני המנורה',
+      optionA: choice('תפארת ישראל · גוש שיש רחב ועצמאי בעל שלוש מעלות', 'אבן שיש רחבה ועצמאית ובה שלוש מעלות עומדת לפני המנורה, ועליה עולה הכהן להטיב את הנרות ומניח את הכלי והמלקחיים.', 'משנה תמיד ג, ט · תפארת ישראל על תמיד ג, ט'),
+      optionB: choice('ערוך השולחן העתיד (בעקבות הרמב״ם) · אבן מעלות מכונסת וצמודה לבסיס', 'אבן מעלות אגודה וצרה בעלת שלוש מדרגות הצמודה אל שלוש רגלי המנורה.', 'רמב״ם הלכות בית הבחירה ג, יא · ערוך השולחן העתיד, בית הבחירה יא, ב · משנה תמיד ג, ט'),
+    },
+  },
+  {
+    key: 'kiyorPedestalShape', zone: 'vessels_garments', values: ['flared_trumpet', 'cylindrical_column', 'inverted_bell_rim'],
+    focusAmos: { pos: [-16, 9.5, 23], target: [-24, 5.2, 16], fov: 46 },
+    en: {
+      title: 'Shape of the Kiyor Bronze Pedestal (Ken)',
+      optionA: choice('Tiferes Yisrael · Flared Trumpet Pedestal', 'A gracefully flared trumpet-profile bronze pedestal (Ken) tapering upward from a broad circular foot to support the Kiyor laver bowl.', 'Shemos 30:18 · Tiferes Yisrael on Yoma 3:10'),
+      optionB: choice('Netziv · Straight Cylindrical Raised Column', 'A straight cylindrical bronze column raising the Kiyor basin cleanly above the courtyard pavement.', 'Shemos 30:18 · Netziv, Ha’amek Davar on Shemos 30:18'),
+      optionC: choice('Malbim · Inverted-Bell Catch-Rim Pedestal', 'A broad inverted-bell pedestal with a raised outer catch-rim around its foot to collect runoff water beneath the spigots during priestly washing.', 'Shemos 30:18 · Malbim on Shemos 30:18'),
+    },
+    he: {
+      title: 'צורת כן הנחושת של הכיור',
+      optionA: choice('תפארת ישראל · כן נחושת מתרחב כחצוצרה', 'כן נחושת בצורת חצוצרה ההולך ומתרחב כלפי מטה לבסיס עגול רחב הנושא את אגן הכיור.', 'שמות ל, יח · תפארת ישראל על יומא ג, י'),
+      optionB: choice('נצי״ב · עמוד גלילי ישר ומוגבה', 'כן נחושת כעמוד גלילי ישר המגביה את אגן הכיור מעל רצפת העזרה.', 'שמות ל, יח · נצי״ב, העמק דבר על שמות ל, יח'),
+      optionC: choice('מלבי״ם · כן כפעמון הפוך בעל שפת קליטה למים', 'בסיס נחושת רחב כפעמון הפוך בעל שפה היקפית הקולטת את מי הקידוש הזורמים מן הדדים סביב הרגל.', 'שמות ל, יח · מלבי״ם על שמות ל, יח'),
+    },
+  },
+  {
+    key: 'mishkanMasachPattern', zone: 'courts_gates', values: ['rokmah_geometric', 'tricolor_bands'],
+    focusAmos: { pos: [-12, 6.5, 8], target: [-34, 2.5, 0], fov: 52 },
+    en: {
+      title: 'Embroidery Pattern of the Mishkan Courtyard Masach',
+      optionA: choice('Malbim · Rokmah Geometric Needlework', 'Fine geometric rokmah needlework embroidered on one face across the twenty-amah eastern courtyard gate screen in Techeiles, Argaman, Tola’as Shani, and twisted linen.', 'Shemos 27:16 · Malbim on Shemos 27:16 · Bavli Yoma 72b'),
+      optionB: choice('Netziv · Tri-Color Horizontal Bands with White Shesh Border', 'Bold horizontal bands of Techeiles, Argaman, and Tola’as Shani framed by a crisp white twisted-linen (shesh) border across the twenty-amah screen.', 'Shemos 27:16 · Netziv, Ha’amek Davar on Shemos 27:16'),
+    },
+    he: {
+      title: 'דגם רקמת מסך שער חצר המשכן',
+      optionA: choice('מלבי״ם · מעשה רוקם בדגמים גאומטריים', 'רקמת מחט עדינה בדגמים גאומטריים על מסך שער החצר בן עשרים האמה בתכלת, ארגמן, תולעת שני ושש משזר.', 'שמות כז, טז · מלבי״ם על שמות כז, טז · בבלי יומא עב ע״ב'),
+      optionB: choice('נצי״ב · פסים אופקיים בשלושה גוונים ומסגרת שש לבנה', 'פסים אופקיים מודגשים של תכלת, ארגמן ותולעת שני במסגרת לבנה בוהקת של שש משזר לאורך עשרים אמות המסך.', 'שמות כז, טז · נצי״ב, העמק דבר על שמות כז, טז'),
+    },
+  },
+  {
+    key: 'parochesThickness', zone: 'sanctuary', values: ['literal_tefach', 'leshon_havai_draped'],
+    focusAmos: { pos: [-103, 15.5, 2.2], target: [-113, 16.5, 0], fov: 62 },
+    en: {
+      title: 'Thickness & Drape of the Paroches Curtain',
+      optionA: choice('Mishnah Shekalim · Literal One-Tefach Woven Tapestry Wall', 'Woven on seventy-two warp cords of twenty-four strands each to a literal full handbreadth (~8 cm) thickness, hanging as a massive monumental tapestry wall.', 'Mishnah Shekalim 8:5 · Rambam, Hilchos Klei HaMikdash 8:15'),
+      optionB: choice('Bavli Chullin (R’ Ami & R’ Yitzchak bar Nachmani) · Leshon Havai Draped Curtain', 'Reads the Mishnah’s “one-tefach thickness” as hyperbolic rabbinic phrasing (leshon havai), depicting a thinner, richly folded woven tapestry curtain.', 'Bavli Chullin 90b · Rashi on Chullin 90b · Mishnah Shekalim 8:5'),
+    },
+    he: {
+      title: 'עובי הפרוכת (טפח ממש מול לשון הבאי)',
+      optionA: choice('משנה שקלים · עובי טפח שלם ממש כקיר אריג כבד', 'פרוכת ארוגה על שבעים ושניים נימין בני עשרים וארבעה חוטים בעובי טפח שלם ממש (כשמונה ס״מ), התלויה כמסך אריג כבד ומוצק.', 'משנה שקלים ח, ה · רמב״ם הלכות כלי המקדש ח, טו'),
+      optionB: choice('בבלי חולין (רבי אמי ורבי יצחק בר נחמני) · לשון הבאי ופרוכת דקה וקפולה', 'מבארים שעובי הטפח שבמשנה נאמר בלשון הבאי, והפרוכת הייתה אריג דק יותר הנופל בקפלים עשירים.', 'בבלי חולין צ ע״ב · רש״י על חולין צ ע״ב · משנה שקלים ח, ה'),
+    },
+  },
+  {
+    key: 'yechezkel47Stream', zone: 'courts_gates', values: ['thread_to_river', 'devir_origin_wide'],
+    focusAmos: { pos: [-26, 20, 32], target: [-28, 4.5, 14], fov: 64 },
+    en: {
+      title: 'Prophetic Spring of Yechezkel 47 (Azarah Flow)',
+      optionA: choice('Rashi & Metzudas David · Thread-Thin Trickle Widening Outside', 'Emerges from the Holy of Holies as thin as locust antennae, trickles quietly beneath the Ulam threshold and south of the altar, and only widens into a mighty river outside the gates.', 'Yechezkel 47:1–5 · Bavli Yoma 77b–78a · Rashi & Metzudas David on Yechezkel 47:1–5'),
+      optionB: choice('Malbim · Stone-Kerbed Channel Widening from the Ulam Miftan', 'Issues boldly from the Ulam threshold (miftan) along a carved stone-kerbed prophetic spring channel that widens visibly as it courses eastward across the Azarah.', 'Malbim on Yechezkel 47:1–5 · Yechezkel 47:1–5'),
+    },
+    he: {
+      title: 'נחל המים הנבואי של יחזקאל מ״ז בעזרה',
+      optionA: choice('רש״י ומצודת דוד · כחוט דק המתגבר בהדרגה מחוץ לשערים', 'המעיין יוצא מבית קודש הקודשים דק כקרני חגבים, זורם בזרם עדין מתחת למפתן האולם ומדרום למזבח, ומתגבר לנחל אדיר רק מחוץ לחצר.', 'יחזקאל מז, א–ה · בבלי יומא עז ע״ב–עח ע״א · רש״י ומצודת דוד על יחזקאל מז, א–ה'),
+      optionB: choice('מלבי״ם · תעלת אבן מסותתת המתרחבת מפתח המפתן', 'המעיין נובע בעוצמה מן המפתן באולם לאורך תעלת אבן מסותתת המתרחבת בבירור במרוצתה מזרחה על פני העזרה.', 'מלבי״ם על יחזקאל מז, א–ה · יחזקאל מז, א–ה'),
+    },
+  },
+  {
+    key: 'machtahGoldHue', zone: 'vessels_garments', values: ['zahav_yarok_daily', 'zahav_parvayim_yk'],
+    focusAmos: { pos: [-91.2, 13.4, -3.2], target: [-95, 11.8, 0], fov: 44 },
+    en: {
+      title: 'Machtah Incense Coal Pan Gold Hue & Capacity',
+      optionA: choice('Tanna Kamma · Daily Zahav Yarok (Pale Greenish-Gold, 4-Kav Pan)', 'The daily incense coal pan is crafted of pale greenish-gold (Zahav Yarok), holding four kavim of glowing coals for the morning and afternoon Ketores.', 'Bavli Yoma 44b–45a · Mishnah Yoma 4:4 · Rambam, Hilchos Klei HaMikdash 1:19'),
+      optionB: choice('R’ Yose & Yom Kippur · Zahav Parvayim (Deep Crimson-Gold, 3-Kav Pan)', 'The special Yom Kippur coal pan is hammered of deep crimson-burnished Zahav Parvayim — thin-walled, three-kav capacity, with a long handle for the Kohen Gadol’s entry into the Devir.', 'Bavli Yoma 44b–45a (Rav Chisda; R’ Yose) · Mishnah Yoma 4:4 · Rambam, Hilchos Avodas Yom HaKippurim 4:1'),
+    },
+    he: {
+      title: 'גוון הזהב ומידת המחתה לקטורת',
+      optionA: choice('תנא קמא · זהב ירוק שבכל יום (מחתת ארבעה קבין)', 'מחתת הקטורת של כל יום עשויה זהב ירוק בגוון צהוב־ירקרק בהיר ומחזיקה ארבעה קבין של גחלים להקטרת שחר ובין הערביים.', 'בבלי יומא מד ע״ב–מה ע״א · משנה יומא ד, ד · רמב״ם הלכות כלי המקדש א, יט'),
+      optionB: choice('רבי יוסי ויום הכיפורים · זהב פרווים אדמדם (מחתת שלשה קבין)', 'מחתת יום הכיפורים עשויה זהב פרווים עמוק ואדמדם, קלה ודקת דופן, מחזיקה שלשה קבין ובעלת קנה ארוך להכנסת הכהן הגדול לפנים.', 'בבלי יומא מד ע״ב–מה ע״א (רב חסדא; רבי יוסי) · משנה יומא ד, ד · רמב״ם הלכות עבודת יום הכיפורים ד, א'),
+    },
+  },
+  {
+    key: 'sheniAzarahTimber', zone: 'second_temple', values: ['rambam_zero_timber', 'raavad_wood_panel'],
+    focusAmos: { pos: [74, 36, 44], target: [34, 18, 18], fov: 56 },
+    en: {
+      title: 'Exposed Timber in the Second Temple Azarah & Chambers',
+      optionA: choice('Rambam · Zero Exposed Timber Inside the Azarah', 'Strict halachic ban on wooden porticos or exposed timber anywhere inside the Azarah walls — dressed ashlar stone masonry is used throughout the chambers and balconies.', 'Rambam, Hilchos Beis HaBechirah 1:9 · Devarim 16:21 · Bavli Tamid 28b'),
+      optionB: choice('Ra’avad · Carved Cedar Paneling in Lishkas Parhedrin & Balconies', 'Ra’avad permits architectural cedar woodwork in the Azarah chambers — notably Lishkas Parhedrin (Lishkas HaEtz) and the wooden Ezras Nashim balconies — restricting the prohibition to planted trees.', 'Ra’avad, Hasagah on Hilchos Beis HaBechirah 1:9 · Mishnah Yoma 1:1 · Bavli Sukkah 51b'),
+    },
+    he: {
+      title: 'בניית עץ גלוי בעזרה ובלשכות בבית שני',
+      optionA: choice('רמב״ם · אפס עץ גלוי בתוך כתלי העזרה', 'איסור הלכתי גורף על אכסדראות ועץ גלוי בכל תחומי העזרה — הלשכות והגזוזטראות בנויות אבן גזית בלבד.', 'רמב״ם הלכות בית הבחירה א, ט · דברים טז, כא · בבלי תמיד כח ע״ב'),
+      optionB: choice('ראב״ד · חיפוי ארז בלשכת פרהדרין וגזוזטראות עץ', 'הראב״ד מתיר בניית עץ ארז בלשכות העזרה — כגון לשכת פרהדרין (לשכת העץ) וגזוזטראות עזרת הנשים — ומצמצם את האיסור לנטיעת אילן.', 'ראב״ד, השגה על הלכות בית הבחירה א, ט · משנה יומא א, א · בבלי סוכה נא ע״ב'),
     },
   },
 ]

@@ -1494,6 +1494,142 @@ export function setAronPoles(root: THREE.Object3D, mode: 'rashi_long' | 'ramban_
   });
 }
 
+export type AronZerCrownOption = 'rashi_raised_crown' | 'flush_lip_band';
+
+export function setAronZerCrown(root: THREE.Object3D, mode: AronZerCrownOption): void {
+  const flush = mode === 'flush_lip_band';
+  root.traverse((part) => {
+    if (part.userData.aronZerCrown !== true) return;
+    const baseY = (part.userData.aronZerBaseY as number | undefined) ?? part.position.y;
+    const baseScaleY = (part.userData.aronZerBaseScaleY as number | undefined) ?? (part.scale.y || 1);
+    part.userData.aronZerBaseY = baseY;
+    part.userData.aronZerBaseScaleY = baseScaleY;
+    const targetY = flush ? baseY - 0.14 * baseScaleY : baseY;
+    const targetSY = flush ? baseScaleY * 0.65 : baseScaleY;
+    if (Math.abs(part.position.y - targetY) > 1e-6 || Math.abs(part.scale.y - targetSY) > 1e-6) {
+      part.position.y = targetY;
+      part.scale.y = targetSY;
+      part.updateMatrix();
+      part.updateMatrixWorld(true);
+    }
+  });
+}
+
+export type EvenHaMaalosOption = 'broad_three_step' | 'compact_plinth';
+
+export function setEvenHaMaalos(root: THREE.Object3D, mode: EvenHaMaalosOption): void {
+  const compact = mode === 'compact_plinth';
+  root.traverse((part) => {
+    if (part.userData.evenHaMaalos !== true) return;
+    let basePos: THREE.Vector3;
+    const storedPos = part.userData.basePos;
+    if (storedPos instanceof THREE.Vector3) {
+      basePos = storedPos;
+    } else if (Array.isArray(storedPos) && storedPos.length >= 3) {
+      basePos = new THREE.Vector3(Number(storedPos[0]), Number(storedPos[1]), Number(storedPos[2]));
+      part.userData.basePos = basePos;
+    } else {
+      basePos = part.position.clone();
+      part.userData.basePos = basePos;
+    }
+    let baseScale: THREE.Vector3;
+    const storedScale = part.userData.baseScale;
+    if (storedScale instanceof THREE.Vector3) {
+      baseScale = storedScale;
+    } else {
+      baseScale = part.scale.clone();
+      if (baseScale.x === 0) baseScale.x = 1;
+      if (baseScale.y === 0) baseScale.y = 1;
+      if (baseScale.z === 0) baseScale.z = 1;
+      part.userData.baseScale = baseScale;
+    }
+    const targetX = compact ? basePos.x - 0.24 * baseScale.x : basePos.x;
+    const targetSX = compact ? baseScale.x * 0.68 : baseScale.x;
+    const targetSY = compact ? baseScale.y * 0.85 : baseScale.y;
+    const targetSZ = compact ? baseScale.z * 0.72 : baseScale.z;
+    if (
+      Math.abs(part.position.x - targetX) > 1e-6 ||
+      Math.abs(part.position.y - basePos.y) > 1e-6 ||
+      Math.abs(part.position.z - basePos.z) > 1e-6 ||
+      Math.abs(part.scale.x - targetSX) > 1e-6 ||
+      Math.abs(part.scale.y - targetSY) > 1e-6 ||
+      Math.abs(part.scale.z - targetSZ) > 1e-6
+    ) {
+      part.position.set(targetX, basePos.y, basePos.z);
+      part.scale.set(targetSX, targetSY, targetSZ);
+      part.updateMatrix();
+      part.updateMatrixWorld(true);
+    }
+  });
+}
+
+export type KiyorPedestalOption = 'flared_trumpet' | 'cylindrical_column' | 'inverted_bell_rim';
+
+export function setKiyorPedestalShape(root: THREE.Object3D, mode: KiyorPedestalOption): void {
+  root.traverse((part) => {
+    if (typeof part.userData.kiyorPedestal === 'string') {
+      part.visible = part.userData.kiyorPedestal === mode;
+    }
+  });
+}
+
+export type ParochesThicknessOption = 'literal_tefach' | 'leshon_havai_draped';
+
+const PAROCHES_HARDWARE_RE = /(pole|hook|ring|rod|pillar|socket|clasp)/i;
+
+export function setParochesThickness(root: THREE.Object3D, mode: ParochesThicknessOption): void {
+  const factor = mode === 'leshon_havai_draped' ? 0.38 : 1.0;
+  const applyScale = (node: THREE.Object3D): void => {
+    const baseX = (node.userData.baseThicknessScaleX as number | undefined) ?? (node.scale.x || 1);
+    node.userData.baseThicknessScaleX = baseX;
+    const targetX = baseX * factor;
+    if (Math.abs(node.scale.x - targetX) > 1e-6) {
+      node.scale.x = targetX;
+      node.updateMatrix();
+      node.updateMatrixWorld(true);
+    }
+  };
+  const hasTaggedDescendant = (node: THREE.Object3D): boolean => {
+    for (const child of node.children) {
+      if (child.userData.parochesCloth === true || hasTaggedDescendant(child)) return true;
+    }
+    return false;
+  };
+  const hasHardwareDescendant = (node: THREE.Object3D): boolean => {
+    for (const child of node.children) {
+      if (PAROCHES_HARDWARE_RE.test(child.name || '') || hasHardwareDescendant(child)) return true;
+    }
+    return false;
+  };
+  const visit = (node: THREE.Object3D): void => {
+    if (node.userData.parochesCloth === true) {
+      applyScale(node);
+      return;
+    }
+    const name = node.name || '';
+    const isParochesNamed = /paroches/i.test(name) && !PAROCHES_HARDWARE_RE.test(name);
+    if (isParochesNamed) {
+      if (hasTaggedDescendant(node)) {
+        for (const child of node.children) visit(child);
+        return;
+      }
+      if (node instanceof THREE.Mesh || !hasHardwareDescendant(node)) {
+        applyScale(node);
+        return;
+      }
+      for (const child of node.children) {
+        if (!PAROCHES_HARDWARE_RE.test(child.name || '')) {
+          if (child instanceof THREE.Mesh || !hasHardwareDescendant(child)) applyScale(child);
+          else visit(child);
+        }
+      }
+      return;
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(root);
+}
+
 export function setMenorahBase(root: THREE.Object3D, mode: 'rambam_tripod' | 'rashi_box') {
   root.traverse((part) => {
     if (part.userData.menorahBase) part.visible = part.userData.menorahBase === mode;
@@ -2037,7 +2173,9 @@ function ark(w: Workshop) {
     rod(polesShort, gold, [s * shortSideX, poleY, -shortLen / 2], [s * shortSideX, poleY, shortLen / 2], 0.05, 0.05, 24);
     for (const end of sides) ring(polesShort, gold, [s * shortSideX, poleY, end * (shortLen / 2 - 0.05)], 0.05, 0.05 * 0.22, 'z');
   }
-  crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
+  const zerCrown = section('Aron HaBris', 'aron_habris', [ARON.position[0], ARON.position[1] + y + 0.31, ARON.position[2]]);
+  zerCrown.userData.aronZerCrown = true;
+  crown(zerCrown, gold, -0.37, x + 0.09, z + 0.09, 0.108);
   const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
   // Warm satin-gold finish on the flat +Y lid bound to the live Devir reflection probe.
   const lidGold = gold.clone();
@@ -2681,10 +2819,25 @@ export function buildLampstand(
 /** The stone with three steps in front of the Menorah, and the tools that rest on it. */
 function menorahSteps({ m, section }: Workshop) {
   const gold = chasedGold(m, 'heichal');
-  const stairs = section('Even HaMa’alos', 'menorah');
+  const [bx, by, bz]: Vec3 = [-97.5, MENORAH.position[1], 7.5];
+  const rel = (p: Vec3): Vec3 => [p[0] - bx, p[1] - by, p[2] - bz];
+  const stairs = section('Even HaMa’alos', 'menorah', [bx, by, bz]);
+  stairs.userData.evenHaMaalos = true;
+  stairs.userData.basePos = stairs.position.clone();
   // Continuous bevel & shared world-coordinate UV offset across all three steps (avoids sharp edges & seam breaks).
-  MENORAH.evenHamaalos.forEach((step) => slab(stairs, m.avneiShish, step, 0.024));
-  const tongs = at(stairs, MENORAH.tongs.position);
+  MENORAH.evenHamaalos.forEach((step) =>
+    slab(
+      stairs,
+      m.avneiShish,
+      {
+        x: [step.x[0] - bx, step.x[1] - bx],
+        y: [step.y[0] - by, step.y[1] - by],
+        z: [step.z[0] - bz, step.z[1] - bz],
+      },
+      0.024,
+    ),
+  );
+  const tongs = at(stairs, rel(MENORAH.tongs.position));
   for (const s of sides) {
     tube(
       tongs,
@@ -2700,15 +2853,15 @@ function menorahSteps({ m, section }: Workshop) {
     ring(tongs, gold, [-s * 0.036, 0.033, 0.273], 0.032, 0.008);
   }
   rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
-  scoop(at(stairs, MENORAH.scoop.position), gold, 0.55, 0.22);
+  scoop(at(stairs, rel(MENORAH.scoop.position)), gold, 0.55, 0.22);
   // Half-log oil measure and teni for the spent wicks, beside the kuz, on the top of the second step.
-  const measure = at(stairs, MENORAH.oilMeasure);
+  const measure = at(stairs, rel(MENORAH.oilMeasure));
   turned(measure, gold, origin, [[0, 0], [0.09, 0], [0.11, 0.17], [0.105, 0.19], [0.08, 0.19], [0.075, 0.035], [0, 0.035]], 20);
-  const teni = at(stairs, MENORAH.teni);
+  const teni = at(stairs, rel(MENORAH.teni));
   turned(teni, gold, origin, [[0, 0], [0.16, 0], [0.21, 0.23], [0.2, 0.25], [0.18, 0.25], [0.14, 0.035], [0, 0.035]], 20);
   tube(teni, gold, [[-0.18, 0.2, 0], [-0.17, 0.38, 0], [0, 0.44, 0], [0.17, 0.38, 0], [0.18, 0.2, 0]], 0.015);
   // The jug of oil is set down on the second step. Tamid 3:9.
-  const kuz = at(stairs, MENORAH.kuz);
+  const kuz = at(stairs, rel(MENORAH.kuz));
   turned(
     kuz,
     gold,
@@ -3859,11 +4012,84 @@ export function kiyorSpout(tap: Group, bronze: Mat): void {
   ], 8);
 }
 
-function basin({ m, section, animate }: Workshop) {
-  const bronze = m.corinthianBronze;
-  const stand = section('Kano', 'kiyor', KIYOR.kano.position);
+/** Build the Kiyor pedestal (Kano) in one of the three classical Shittah silhouettes (Tiferes Yisrael, Netziv, Malbim). */
+export function kiyorPedestal(parent: Group, bronze: Mat, mode: KiyorPedestalOption, pool?: Mat): void {
+  if (mode === 'cylindrical_column') {
+    // Netziv (Ha'amek Davar, Shemos 30:18): straight fluted cylindrical bronze column pedestal supporting the basin.
+    turned(
+      parent,
+      bronze,
+      origin,
+      [
+        [0, 0],
+        [1.24, 0],
+        [1.24, 0.07],
+        [1.16, 0.11],
+        [1.04, 0.14],
+        [0.88, 0.17],
+        [0.86, 0.22],
+        [0.86, 0.80],
+        [0.88, 0.85],
+        [1.02, 0.90],
+        [1.12, 0.95],
+        [1.12, 1.0],
+        [0, 1.0],
+      ],
+      48,
+      24,
+    );
+    for (const [r, y] of [
+      [1.16, 0.12],
+      [0.90, 0.50],
+      [1.04, 0.89],
+    ]) {
+      ring(parent, bronze, [0, y!, 0], r!, 0.042, 'y', 6, 36);
+    }
+    return;
+  }
+  if (mode === 'inverted_bell_rim') {
+    // Malbim (Shemos 30:18): wide upturned inverted-bell bronze catch-basin rim circling the foot to hold runoff wash water.
+    turned(
+      parent,
+      bronze,
+      origin,
+      [
+        [0, 0],
+        [1.36, 0],
+        [1.64, 0.08],
+        [1.84, 0.22],
+        [1.89, 0.34],
+        [1.87, 0.38],
+        [1.81, 0.39],
+        [1.77, 0.35],
+        [1.66, 0.20],
+        [1.34, 0.14],
+        [0.98, 0.18],
+        [0.82, 0.36],
+        [0.76, 0.56],
+        [0.84, 0.76],
+        [1.06, 0.89],
+        [1.12, 0.98],
+        [1.10, 1.0],
+        [0, 1.0],
+      ],
+      48,
+    );
+    for (const [r, y] of [
+      [1.85, 0.36],
+      [0.82, 0.42],
+      [0.96, 0.84],
+    ]) {
+      ring(parent, bronze, [0, y!, 0], r!, 0.04, 'y', 6, 36);
+    }
+    if (pool) {
+      mesh(parent, pool, new THREE.RingGeometry(0.94, 1.72, 48).rotateX(-Math.PI / 2), [0, 0.22, 0]);
+    }
+    return;
+  }
+  // Default 'flared_trumpet' (Tiferes Yisrael): classic flared trumpet pedestal.
   turned(
-    stand,
+    parent,
     bronze,
     origin,
     [
@@ -3890,8 +4116,53 @@ function basin({ m, section, animate }: Workshop) {
     [1.13, 0.33],
     [0.69, 0.58],
     [0.92, 0.83],
-  ])
-    ring(stand, bronze, [0, y, 0], r, 0.043, 'y', 6, 32);
+  ]) {
+    ring(parent, bronze, [0, y!, 0], r!, 0.043, 'y', 6, 32);
+  }
+}
+
+function basin({ m, section, animate }: Workshop) {
+  const bronze = m.corinthianBronze;
+  const pool = createPropheticWaterMaterial({
+    mapping: 'world',
+    scale: [3.2, 3.2],
+    flow: [0.04, 0.06],
+    clarity: 0.78,
+    doubleSide: false,
+    noPointLights: true,
+    floorColor: '#262217',
+  });
+  const streams = createPropheticWaterMaterial({
+    scale: [13, 2],
+    flow: [0.87, 0],
+    ripple: 0.23,
+    foam: 0.22,
+    clarity: 0.58,
+    doubleSide: false,
+    noPointLights: true,
+    floorColor: '#262217',
+  });
+  animate(pool);
+  animate(streams);
+
+  // Three sibling Kiyor pedestal (Kano) silhouettes toggled by setKiyorPedestalShape (strictly FrontSide, zero extra shaders/lights).
+  const stand = section('Kano', 'kiyor', KIYOR.kano.position);
+  stand.userData.kiyorPedestal = 'flared_trumpet';
+  stand.visible = true;
+  kiyorPedestal(stand, bronze, 'flared_trumpet');
+
+  const standCol = section('Kano cylindrical column', 'kiyor', KIYOR.kano.position);
+  standCol.userData.kiyorPedestal = 'cylindrical_column';
+  standCol.visible = false;
+  kiyorPedestal(standCol, bronze, 'cylindrical_column');
+
+  const standBell = section('Kano inverted bell rim', 'kiyor', KIYOR.kano.position);
+  standBell.userData.kiyorPedestal = 'inverted_bell_rim';
+  standBell.visible = false;
+  kiyorPedestal(standBell, bronze, 'inverted_bell_rim', pool);
+
+  // Shared outer marble catchment trough & water ring (remains visible under all 3 pedestal modes).
+  const catchment = section('Kano', 'kiyor', KIYOR.kano.position);
   const bowl = section('Kiyor', 'kiyor', KIYOR.position);
   turned(
     bowl,
@@ -3943,30 +4214,9 @@ function basin({ m, section, animate }: Workshop) {
     );
     oval(rib, bronze, [0, 1.435, 1.845], [0.068, 0.108, 0.029], 8).rotateZ(0.51);
   });
-  const pool = createPropheticWaterMaterial({
-    mapping: 'world',
-    scale: [3.2, 3.2],
-    flow: [0.04, 0.06],
-    clarity: 0.78,
-    doubleSide: false,
-    noPointLights: true,
-    floorColor: '#262217',
-  });
-  const streams = createPropheticWaterMaterial({
-    scale: [13, 2],
-    flow: [0.87, 0],
-    ripple: 0.23,
-    foam: 0.22,
-    clarity: 0.58,
-    doubleSide: false,
-    noPointLights: true,
-    floorColor: '#262217',
-  });
-  animate(pool);
-  animate(streams);
   mesh(bowl, pool, new THREE.CircleGeometry(1.813, 48).rotateX(-Math.PI / 2), [0, 1.756, 0]);
   turned(
-    stand,
+    catchment,
     m.avneiShish,
     origin,
     [
@@ -3983,7 +4233,7 @@ function basin({ m, section, animate }: Workshop) {
     ],
     48,
   );
-  mesh(stand, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
+  mesh(catchment, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
   const taps = section('Dadim', 'kiyor');
   taps.userData.kiyorSpigots = 'ben_katin_12';
   const facing = (p: Vec3) => Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
@@ -4666,7 +4916,8 @@ const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
 /** Sections never coalesced because they are Sanctuary interiors, Shittah variants, or festival/hero `hides:` targets. */
 const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   ...SANCTUARY_VESSEL_SECTIONS,
-  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)', 'Kano',
+  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)',
+  'Kano', 'Kano cylindrical column', 'Kano inverted bell rim',
   'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim', 'Altar horns hollow', 'Altar horns solid',
 ]);
 

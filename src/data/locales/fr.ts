@@ -1114,6 +1114,91 @@ export const LOCALE_FR: LocalePack = {
         'Tanna Kamma · Bronze cuivré poli',
       ],
     },
+    chelStepsWrap: {
+      title: 'Disposition des 12 marches du ‘Héil (Second Temple)',
+      options: [
+        'Tossefoth Yom Tov · Volée unique de 12 marches à l’est seulement',
+        'Tiféreth Israël · Volées de 12 marches enveloppant les trois côtés (nord, est, sud)',
+      ],
+    },
+    shlishiUlamPortalWidth: {
+      title: 'Largeur du portail de l’Oulam (Troisième Temple)',
+      options: [
+        'Rambam et Middoth · Portail ouvert de 20 coudées',
+        'Radak · Passage libre de 14 coudées flanqué de jambages de 3 coudées et de colonnes',
+      ],
+    },
+    ulamAmaltraos: {
+      title: 'Cinq linteaux Amaltraoth de l’Oulam (Middoth 3:7)',
+      options: [
+        'Tiféreth Israël · Cinq linteaux étagés en chêne de Mila affleurants',
+        'Ezrath Cohanim et Aroukh HaChoul’han HaAtid · Poutres en cèdre sculpté en saillie',
+      ],
+    },
+    rishonDevirDoorposts: {
+      title: 'Montants du Dévir et du Héikhal (Premier Temple)',
+      options: [
+        'Rachi · Montants en bois d’olivier chanfreinés à 5 pans (Dévir) et 4 pans (Héikhal)',
+        'Ralbag · Montants rectangulaires à coupe droite',
+      ],
+    },
+    aronZerCrown: {
+      title: 'Couronne d’or Zer de l’Aron HaBrith',
+      options: [
+        'Rachi · Coffre extérieur en or dépassant la Kaporèth d’un téfa’h telle une couronne',
+        'Bandeau extérieur de couronne affleurant le sommet du coffre',
+      ],
+    },
+    evenHaMaalosPlacement: {
+      title: 'Pierre Even HaMaaloth devant la Ménora (Tamid 3:9)',
+      options: [
+        'Tiféreth Israël · Large bloc autonome à 3 marches devant la Ménora',
+        'Rambam et Aroukh HaChoul’han HaAtid · Socle monolithique compact épousant le trépied',
+      ],
+    },
+    kiyorPedestalShape: {
+      title: 'Forme du piédestal du Kiyor (Kanno)',
+      options: [
+        'Tiféreth Israël · Piédestal évasé en trompette',
+        'Netsiv · Colonne cylindrique droite',
+        'Malbim · Piédestal en cloche inversée à rebord récupérateur',
+      ],
+    },
+    mishkanMasachPattern: {
+      title: 'Motif du rideau Massakh du parvis du Michkan',
+      options: [
+        'Malbim · Broderie géométrique à l’aiguille (Rokma)',
+        'Netsiv · Larges bandes horizontales tricolores bordées de lin retors (Chèch)',
+      ],
+    },
+    parochesThickness: {
+      title: 'Épaisseur de la Parokheth (Chékalim 8:5 vs ‘Houlin 90b)',
+      options: [
+        'Sens littéral · Tapisserie tissée épaisse d’un téfa’h plein',
+        'Lachon Havaï · Rideau drapé plus fin et souple',
+      ],
+    },
+    yechezkel47Stream: {
+      title: 'Source d’Ézéchiel 47 (Troisième Temple)',
+      options: [
+        'Metsoudath David et Rachi · Filet mince comme un fil s’élargissant au-dehors',
+        'Malbim · Chenal de pierre taillée s’élargissant depuis l’Oulam à travers l’Azara',
+      ],
+    },
+    machtahGoldHue: {
+      title: 'Teinte d’or de l’encensoir Ma’hta (Yoma 44b–45a)',
+      options: [
+        'Encensoir quotidien de 4 kav · Or vert pâle (Zahav Yarok)',
+        'Encensoir de Yom Kippour de 3 kav · Or pourpre profond (Zahav Parvayim)',
+      ],
+    },
+    sheniAzarahTimber: {
+      title: 'Bois apparent dans l’Azara (Second Temple)',
+      options: [
+        'Rambam · Strictement aucun bois apparent dans l’Azara',
+        'Raavad · Lambris de cèdre dans Lichkath Parhédrin et balcons en bois d’Ezrat Nachim',
+      ],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',

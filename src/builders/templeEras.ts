@@ -58,7 +58,7 @@ import {
 import type { AnimatedEffect, AnimatedMaterial, AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
-import { buildLampstand, createWorkshop, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setBeisHaMitbachayimGrid, setCheruvimFacing, setKiyorMuchni, setKiyorSpigots, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setShulchanDimensions, setShulchanTubes, setVesselTecheilesHue } from './sacredVessels';
+import { buildLampstand, createWorkshop, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setShulchanDimensions, setShulchanTubes, setVesselTecheilesHue } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
@@ -3393,12 +3393,15 @@ class Workshop {
       setVariant('sheni-azarah-13-gates', opts.sheniAzarahGates === 'abba_yosi_13');
     }
     setCheruvimFacing(this.group, options.cheruvimFacing);
+    setAronZerCrown(this.group, options.aronZerCrown);
+    setEvenHaMaalos(this.group, options.evenHaMaalosPlacement);
     setShulchanDimensions(this.group, options.shulchanDimensions);
     setBeisHaMitbachayimGrid(this.group, options.beisHaMitbachayimGrid);
     setNisuchSefalimMaterial(this.group, options.nisuchSefalimMaterial);
     setShulchanTubes(this.group, options.shulchanTubes);
     setKiyorSpigots(this.group, options.kiyorSpigots);
     setKiyorMuchni(this.group, options.kiyorMuchni);
+    setKiyorPedestalShape(this.group, options.kiyorPedestalShape);
     setMenorahHeight(this.group, options.menorahHeight);
     setMenorahGoblets(this.group, options.menorahGoblets);
     setNerMaaraviWicks(this.group, options.nerMaaraviWicks);
@@ -3406,6 +3409,7 @@ class Workshop {
     setAltarHorns(this.group, options.altarHornsHollow);
     setAltarWhitewashCadence(this.group, options.altarWhitewashCadence);
     setVesselTecheilesHue(this.group, options.techeilesHue);
+    setParochesThickness(this.group, options.parochesThickness);
     if (options.mishkanYeriosSide !== undefined) {
       setVariant('mishkan-yerios-inside', options.mishkanYeriosSide === 'ramban_inside');
     }
@@ -3500,6 +3504,20 @@ class Workshop {
     }
     if (options.chelGeometry !== undefined) {
       setVariant('sheni-chel-rampart', options.chelGeometry === 'rambam_rampart');
+    }
+    if (options.rishonDevirDoorposts !== undefined) {
+      const rect = options.rishonDevirDoorposts === 'ralbag_rectangular';
+      setVariant('rishon-jambs-chamfered', !rect);
+      setVariant('rishon-jambs-rectangular', rect);
+    }
+    if (options.chelStepsWrap !== undefined) {
+      setVariant('sheni-chel-steps-wrap', options.chelStepsWrap === 'three_side_wrap');
+    }
+    if (options.ulamAmaltraos !== undefined) {
+      setVariant('sheni-amaltraos-projecting', options.ulamAmaltraos === 'projecting_cedar');
+    }
+    if (options.sheniAzarahTimber !== undefined) {
+      setVariant('sheni-raavad-timber', options.sheniAzarahTimber === 'raavad_wood_panel');
     }
     for (const hook of this.shittahHooks) hook(options);
   }
@@ -4615,7 +4633,7 @@ function foldedDrape(
         const fold = Math.sin(turn) + 0.22 * Math.sin(u * TAU * 31 + v * 4.5);
         const roll = gather * 0.16 * smoothstep(u, 0.92, 1);
         position.push(
-          x + out * ((fold * pleat * 0.55 + roll) * pinch),
+          out * ((fold * pleat * 0.55 + roll) * pinch),
           y,
           open * lerp(-half, end, u ** (1 - 0.1 * gather)),
         );
@@ -4643,8 +4661,10 @@ function foldedDrape(
     for (const face of signs) {
       const mesh = new THREE.Mesh(cloth(nu, nv, face), face > 0 ? mat : w.m.tapestryBack);
       mesh.name = lod.name;
+      mesh.position.x = x;
+      mesh.userData.parochesCloth = true;
       mesh.receiveShadow = true;
-      if (dist === 30 && face > 0) w.cast([mesh.geometry], [new THREE.Matrix4()], true);
+      if (dist === 30 && face > 0) w.cast([mesh.geometry], [mx([x, 0, 0])], true);
       tagSource(mesh, w.kit.source);
       level.add(mesh);
     }
@@ -6118,6 +6138,102 @@ function buildMishkan(store: Store): BuiltEra {
       hangRuns(meshMat, true);
     });
 
+    // Procedural Node-SSR-safe DataTextures for the 20-amah east courtyard Masach (Shemos 27:16):
+    // rokmah_geometric (diamond/floral four-yarn needlework) vs tricolor_bands (bold horizontal techeiles/argaman/shani bands + crisp white shesh borders).
+    const makeMasachTexture = (pattern: 'rokmah_geometric' | 'tricolor_bands'): THREE.DataTexture => {
+      const n = 256;
+      const data = new Uint8Array(n * n * 4);
+      const weave = tileNoise(pattern === 'rokmah_geometric' ? 241 : 251, 128);
+      for (let y = 0, idx = 0; y < n; y++) {
+        const v = (y + 0.5) / n;
+        for (let x = 0; x < n; x++, idx += 4) {
+          const u = (x + 0.5) / n;
+          const linenGrain = 0.93 + 0.08 * weave(u, v) + 0.03 * Math.sin(u * TAU * 64) * Math.sin(v * TAU * 64);
+          let r = 0.93, g = 0.89, b = 0.81; // bleached shesh linen ground
+          if (pattern === 'rokmah_geometric') {
+            const border = v < 0.09 || v > 0.91;
+            const trimLine = Math.abs(v - 0.105) < 0.014 || Math.abs(v - 0.895) < 0.014;
+            if (border) {
+              const band = Math.floor((u * 16) % 3);
+              if (band === 0) { r = 0.13; g = 0.30; b = 0.62; }
+              else if (band === 1) { r = 0.45; g = 0.14; b = 0.34; }
+              else { r = 0.72; g = 0.16; b = 0.16; }
+            } else if (trimLine) {
+              r = 0.14; g = 0.32; b = 0.64;
+            } else {
+              // Repeating 4x3 diamond & 8-petal floral needlework grid
+              const cu = ((u * 4) % 1) - 0.5;
+              const cv = (((v - 0.1) / 0.8 * 3) % 1) - 0.5;
+              const manhattan = Math.abs(cu) + Math.abs(cv);
+              const rad = Math.hypot(cu, cv);
+              const ang = Math.atan2(cv, cu);
+              const petal = 0.19 * (0.72 + 0.28 * Math.cos(ang * 8));
+              if (Math.abs(manhattan - 0.46) < 0.055) {
+                // Techeiles outer diamond lattice
+                r = 0.12; g = 0.29; b = 0.61;
+              } else if (Math.abs(manhattan - 0.34) < 0.04) {
+                // Argaman inner diamond frame
+                r = 0.45; g = 0.13; b = 0.33;
+              } else if (rad < petal) {
+                // Tola'as shani scarlet 8-petal floral center with shesh/techeiles eye
+                if (rad < 0.055) { r = 0.95; g = 0.91; b = 0.83; }
+                else if (rad < 0.095) { r = 0.13; g = 0.31; b = 0.63; }
+                else { r = 0.72; g = 0.15; b = 0.15; }
+              }
+            }
+          } else {
+            // Bold horizontal tricolor bands (tola'as shani / argaman / techeiles) with crisp white shesh border & dividing pinstripes.
+            if (v < 0.13 || v > 0.87) {
+              r = 0.96; g = 0.93; b = 0.87;
+              if (Math.abs(v - 0.065) < 0.012 || Math.abs(v - 0.935) < 0.012) {
+                r = 0.14; g = 0.30; b = 0.60;
+              }
+            } else if (Math.abs(v - 0.145) < 0.015 || Math.abs(v - 0.38) < 0.015 || Math.abs(v - 0.62) < 0.015 || Math.abs(v - 0.855) < 0.015) {
+              r = 0.95; g = 0.92; b = 0.85;
+            } else if (v < 0.38) {
+              r = 0.72; g = 0.15; b = 0.15; // tola'as shani
+            } else if (v < 0.62) {
+              r = 0.44; g = 0.13; b = 0.34; // argaman
+            } else {
+              r = 0.12; g = 0.30; b = 0.62; // techeiles
+            }
+          }
+          data[idx] = clamp(r * linenGrain, 0, 1) * 255;
+          data[idx + 1] = clamp(g * linenGrain, 0, 1) * 255;
+          data[idx + 2] = clamp(b * linenGrain, 0, 1) * 255;
+          data[idx + 3] = 255;
+        }
+      }
+      const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      w.ownedTextures.push(tex);
+      return tex;
+    };
+    const rokmahMasachTex = makeMasachTexture('rokmah_geometric');
+    const tricolorMasachTex = makeMasachTexture('tricolor_bands');
+    const masachMat = w.ownMaterial(eraSurface({
+      name: 'era-mishkan-courtyard-masach',
+      map: rokmahMasachTex,
+      roughness: 0.90,
+      metalness: 0.0,
+      side: THREE.FrontSide,
+    }));
+    w.onShittah((options) => {
+      if (options.mishkanMasachPattern !== undefined) {
+        const nextMap = options.mishkanMasachPattern === 'tricolor_bands' ? tricolorMasachTex : rokmahMasachTex;
+        if (masachMat.map !== nextMap) {
+          masachMat.map = nextMap;
+          masachMat.needsUpdate = true;
+        }
+      }
+    });
+
     // Helper for two-sided FrontSide pleated Masach cloth across Z at a given X.
     const masachSheetX = (x: number, y0: number, y1: number, z0: number, z1: number, depth: number, scallop = 0): void => {
       const cols = 96;
@@ -6135,7 +6251,7 @@ function buildMishkan(store: Store): BuiltEra {
           o.u = (z - z0) / 10;
           o.v = v;
         }, { outward: v3(face, 0, 0) });
-        w.kit.add(m.masach, sheet.build(), false);
+        w.kit.add(masachMat, sheet.build(), false);
       }
     };
 
@@ -6167,12 +6283,12 @@ function buildMishkan(store: Store): BuiltEra {
       }
       roll.computeVertexNormals();
       roll.translate(cx1, 4.46, 0);
-      w.kit.add(m.masach, roll, false);
+      w.kit.add(masachMat, roll, false);
       for (const s of signs) {
         const cap = new THREE.CircleGeometry(0.30, 16);
         if (s < 0) cap.rotateY(Math.PI);
         cap.translate(cx1, 4.46, s * 9.95);
-        w.kit.add(m.masach, cap, false);
+        w.kit.add(masachMat, cap, false);
       }
       // Hanging scalloped embroidered valance beneath the roll (clear walking headroom >= 3.88 amos).
       masachSheetX(cx1, 3.88, 4.38, -9.95, 9.95, 0.14, 0.08);
@@ -8862,11 +8978,57 @@ function buildRishon(store: Store): BuiltEra {
         for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.125 + uv.getX(i) / 4, uv.getY(i) / 2);
         k.add(devirRelief, panel, false);
       }
-      k.rod(devirGold, [-113.42, floor, side * 3], [-113.42, 10, side * 3], 0.12, 10);
-      k.rod(devirGold, [-113.42, 10, side * 3], [-113.42, 10.85, side * 2], 0.12, 10);
     };
     signs.forEach(devirLeaf);
-    k.rod(devirGold, [-113.42, 10.85, -2], [-113.42, 10.85, 2], 0.12, 10);
+    // Rashi (I Melachim 6:31, 33): five-sided chamfered/pentagonal gilded olivewood Devir doorpost reveals & beveled Heichal reveals.
+    w.variant('rishon-jambs-chamfered', true, () => {
+      const vk = w.kit;
+      for (const side of signs) {
+        // Pentagonal 5-sided gilded surround framing the Devir opening (both east & west reveals)
+        for (const rx of [-113.42, -114.54]) {
+          vk.rod(devirGold, [rx, floor, side * 3], [rx, 10, side * 3], 0.12, 10);
+          vk.rod(devirGold, [rx, 10, side * 3], [rx, 10.85, side * 2], 0.12, 10);
+        }
+        // Chamfered 45-degree beveled gilded olivewood inner jamb reveal across partition thickness
+        const jamb = new THREE.CylinderGeometry(0.24, 0.24, 9.92, 6).translate(-113.98, floor + 4.96, side * 3.04);
+        vk.add(devirGold, jamb, false);
+        // Sloping pentagonal shoulder chamfer panels bridging z = ±3..±2 at y = 10..10.85
+        const bevel = new THREE.Shape();
+        bevel.moveTo(0, 0);
+        bevel.lineTo(0, 0.92);
+        bevel.lineTo(-side * 1.05, 0.92);
+        bevel.closePath();
+        vk.add(devirGold, new THREE.ExtrudeGeometry(bevel, { depth: 1.18, bevelEnabled: false })
+          .rotateY(-Math.PI / 2).translate(-113.39, 9.96, side * 3.02), false);
+        // Beveled 4-sided chamfered gilded olivewood jamb reveals framing the Heichal opening (z = ±5, y = floor..20)
+        for (const hx of [-73.84, -67.86]) {
+          vk.rod(heichalGold, [hx, floor, side * 5], [hx, 19.2, side * 5], 0.16, 8);
+          vk.rod(heichalGold, [hx, 19.2, side * 5], [hx, 20.15, side * 4.15], 0.16, 8);
+        }
+        const hJamb = new THREE.CylinderGeometry(0.28, 0.28, 19.1, 6).translate(-73.92, floor + 9.55, side * 5.06);
+        vk.add(heichalGold, hJamb, false);
+      }
+      for (const rx of [-113.42, -114.54]) vk.rod(devirGold, [rx, 10.85, -2], [rx, 10.85, 2], 0.12, 10);
+      for (const hx of [-73.84, -67.86]) vk.rod(heichalGold, [hx, 20.15, -4.15], [hx, 20.15, 4.15], 0.16, 8);
+    });
+    // Ralbag (I Melachim 6:31, 33): crisp square-cut flush gilded rectangular doorjamb piers (1/5th Devir & 1/4th Heichal wall proportions).
+    w.variant('rishon-jambs-rectangular', false, () => {
+      const vk = w.kit;
+      for (const side of signs) {
+        const [dz0, dz1] = side < 0 ? [-3.58, -2.98] : [2.98, 3.58];
+        vk.slab(devirGold, -114.62, -113.34, floor, 10.02, dz0, dz1);
+        vk.slab(devirGold, -114.68, -113.28, floor, floor + 0.42, dz0 - 0.08, dz1 + 0.08);
+        vk.slab(devirGold, -114.68, -113.28, 9.65, 10.02, dz0 - 0.08, dz1 + 0.08);
+        // Heichal square-cut rectangular doorjamb piers on both Ulam & Heichal faces
+        const [hz0, hz1] = side < 0 ? [-5.78, -4.98] : [4.98, 5.78];
+        vk.slab(heichalGold, -74.06, -73.68, floor, 20.05, hz0, hz1);
+        vk.slab(heichalGold, -68.04, -67.48, floor, 20.05, hz0, hz1);
+        vk.slab(heichalGold, -68.08, -67.42, 19.55, 20.05, hz0 - 0.10, hz1 + 0.10);
+      }
+      vk.slab(devirGold, -114.66, -113.30, 10.02, 10.78, -3.68, 3.68);
+      vk.slab(heichalGold, -74.08, -73.66, 20.05, 20.95, -5.88, 5.88);
+      vk.slab(heichalGold, -68.06, -67.44, 20.05, 20.95, -5.88, 5.88);
+    });
   });
   // The doors of the Heichal are 20 high, as in the Third model. The wall there is at x = -66.
   gildedDoors(w, [hx1, 0, 0], { gold: true });
@@ -15816,6 +15978,54 @@ function buildSheni(store: Store): BuiltEra {
       const d = 6 - 0.5 * i;
       k.slab(m.limestone, wx0 - d, wx1 + d, 0.035, 0.5 * (i + 1), -wz - d, wz + d);
     }
+    // Tiferes Yisrael (Middos 2:3): 12-step dressed marble flights wrapping along the North & South Chel terrace perimeter
+    // ascending to the N & S Ezras Nashim and Azarah gate approaches with stepped cheek balustrades.
+    w.variant('sheni-chel-steps-wrap', false, () => {
+      const ck = w.kit;
+      const stepShish = w.noPointLights(m.shish);
+      const stepMarmora = w.noPointLights(m.marmora);
+      const nashimGx = mid(nz.x0, nz.x1);
+      for (const s of signs) {
+        // Continuous 12-step marble cladding along the North & South Chel terrace perimeter (slightly proud to avoid z-fighting).
+        for (let i = 0; i < 12; i++) {
+          const dOuter = 6.22 - 0.5 * i;
+          const dInner = Math.max(0.02, dOuter - 0.56);
+          const yBot = Math.max(0.05, 0.5 * i + 0.04);
+          const yTop = 0.5 * (i + 1) + 0.06;
+          const z0 = s < 0 ? -wz - dOuter : wz + dInner;
+          const z1 = s < 0 ? -wz - dInner : wz + dOuter;
+          const mat = i % 4 === 3 ? stepMarmora : stepShish;
+          ck.slab(mat, wx0 - dOuter, wx1 + dOuter, yBot, yTop, z0, z1);
+        }
+        // Monumental projecting 12-step axial marble stair flights & stepped cheek walls at the N & S Nashim & Azarah gates.
+        const gateAxes = s < 0 ? [nashimGx, -50, -20] : [nashimGx, -80, -50, -20];
+        for (const gx of gateAxes) {
+          const halfW = gx === nashimGx ? 5.8 : 5.4;
+          for (let i = 0; i < 12; i++) {
+            const d0 = 7.4 - 0.6 * i;
+            const d1 = d0 - 0.64;
+            const yTop = 0.5 * (i + 1) + 0.10;
+            const z0 = s < 0 ? -wz - d0 : wz + d1;
+            const z1 = s < 0 ? -wz - d1 : wz + d0;
+            ck.slab(i % 3 === 2 ? stepMarmora : stepShish, gx - halfW, gx + halfW, 0.04, yTop, z0, z1);
+            // Stepped marble cheek walls following the tread slope cleanly on both flanks
+            for (const e of signs) {
+              const cx0 = gx + e * (halfW + 0.35) - 0.35;
+              const cx1 = cx0 + 0.70;
+              ck.slab(stepShish, cx0, cx1, 0.04, yTop + 0.85, z0, z1);
+              ck.slab(stepMarmora, cx0 - 0.06, cx1 + 0.06, yTop + 0.85, yTop + 1.02, z0 - 0.04, z1 + 0.04);
+            }
+          }
+          // Terminal marble newel piers at the foot of each north/south Chel flight
+          for (const e of signs) {
+            const nx = gx + e * (halfW + 0.38);
+            const nzFoot = s * (wz + 7.55);
+            ck.slab(stepShish, nx - 0.45, nx + 0.45, 0.04, 1.85, nzFoot - 0.45, nzFoot + 0.45);
+            ck.slab(stepMarmora, nx - 0.54, nx + 0.54, 1.85, 2.08, nzFoot - 0.54, nzFoot + 0.54);
+          }
+        }
+      }
+    });
     w.variant('sheni-soreg-limestone', true, () => {
       soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, breaches: 'repaired' });
     });
@@ -16359,6 +16569,59 @@ function buildSheni(store: Store): BuiltEra {
   w.about('sheni_azarah_six_chambers', () => {
     w.variant('sheni-chambers-middos', true, () => azarahChambers(w, HALF, lv, wallTop, { side: 1, inner: 13, outer: 13, split: 'wall' }));
     w.variant('sheni-chambers-rambam', false, () => azarahChambers(w, HALF, lv, wallTop, { side: -1, inner: 18, outer: 8, split: 'across' }));
+    // Ra'avad (Hasagah on Beis HaBechirah 1:9): warm carved Lebanon cedar paneling cladding Lishkas Parhedrin (Lishkas HaEtz)
+    // and carved timber balustrade posts + railing beams along the Ezras Nashim gallery.
+    w.variant('sheni-raavad-timber', false, () => {
+      const tk = w.kit;
+      const raavadCedar = w.noPointLights(m.cedar);
+      const raavadGold = w.noPointLights(m.gold);
+      // 1. Cladding Lishkas Parhedrin / Lishkas HaEtz facade (x = -42..-26, z = HALF - 12 = 55.5 facing north, and north twin z = -55.5 for Rambam order).
+      const y0 = lv.kohanim;
+      for (const s of signs) {
+        const faceZ = s * (HALF - 12);
+        const zIn = s > 0 ? faceZ - 0.18 : faceZ + 0.02;
+        const zOut = s > 0 ? faceZ - 0.02 : faceZ + 0.18;
+        // Horizontal carved cedar dado wainscot & upper cornice eaves framing the doorway (x = -36..-32 clear)
+        tk.slab(raavadCedar, -42.04, -36.04, y0 + 0.04, y0 + 3.4, zIn, zOut);
+        tk.slab(raavadCedar, -31.96, -25.96, y0 + 0.04, y0 + 3.4, zIn, zOut);
+        tk.slab(raavadCedar, -42.12, -25.88, y0 + 9.2, y0 + 12.15, zIn - (s > 0 ? 0.12 : 0), zOut + (s > 0 ? 0 : 0.12));
+        // Carved cedar doorway jamb casing & timber pediment beam clear of opening [-36, -32]
+        for (const dx of [-36.65, -31.95]) {
+          tk.slab(raavadCedar, dx, dx + 0.60, y0 + 0.04, y0 + 9.4, zIn - (s > 0 ? 0.18 : 0), zOut + (s > 0 ? 0 : 0.18));
+        }
+        tk.slab(raavadCedar, -37.25, -30.75, y0 + 8.95, y0 + 9.85, zIn - (s > 0 ? 0.24 : 0), zOut + (s > 0 ? 0 : 0.24));
+        // Vertical carved Lebanon cedar wall pilasters across both flank wings
+        for (const px of [-41.6, -39.2, -36.8, -31.2, -28.8, -26.4]) {
+          tk.slab(raavadCedar, px - 0.26, px + 0.26, y0 + 0.04, y0 + 11.9, zIn - (s > 0 ? 0.10 : 0), zOut + (s > 0 ? 0 : 0.10));
+        }
+        // Subtle gilded fillet below the carved timber eaves
+        tk.slab(raavadGold, -42.15, -25.85, y0 + 11.75, y0 + 11.95, zIn - (s > 0 ? 0.16 : 0), zOut + (s > 0 ? 0 : 0.16));
+      }
+      // 2. Ezras Nashim gallery carved cedar balustrade posts, timber railing fascia beams & column brackets
+      const gy = lv.nashim + GALLERY.lift;
+      const gDeep = GALLERY.deep;
+      for (const [cx, cz] of gallery.columns) {
+        // Carved timber capital collar & diagonal knee-brace casing atop each limestone gallery column
+        tk.slab(raavadCedar, cx - 0.66, cx + 0.66, gy - 1.35, gy - 0.12, cz - 0.66, cz + 0.66);
+        tk.slab(raavadCedar, cx - 0.88, cx + 0.88, gy - 0.78, gy - 0.18, cz - 0.88, cz + 0.88);
+      }
+      for (const run of gallery.runs) {
+        const [r0, r1] = run.rail;
+        const p0 = run.at(r0, gDeep + 0.12);
+        const p1 = run.at(r1, gDeep + 0.12);
+        // Proud carved cedar railing fascia beam & upper handrail cap
+        tk.slab(raavadCedar, Math.min(p0[0], p1[0]) - 0.16, Math.max(p0[0], p1[0]) + 0.16, gy + 1.98, gy + 2.28, Math.min(p0[1], p1[1]) - 0.16, Math.max(p0[1], p1[1]) + 0.16);
+        tk.slab(raavadCedar, Math.min(p0[0], p1[0]) - 0.18, Math.max(p0[0], p1[0]) + 0.18, gy - 0.88, gy - 0.22, Math.min(p0[1], p1[1]) - 0.18, Math.max(p0[1], p1[1]) + 0.18);
+        // Square carved cedar balustrade newel posts spaced along the rail
+        const count = Math.max(2, Math.round((r1 - r0) / 5.5));
+        for (let i = 0; i <= count; i++) {
+          const u = lerp(r0, r1, i / count);
+          const [px, pz] = run.at(u, gDeep + 0.10);
+          tk.slab(raavadCedar, px - 0.22, px + 0.22, gy + 0.44, gy + 2.48, pz - 0.22, pz + 0.22);
+          tk.slab(raavadGold, px - 0.25, px + 0.25, gy + 2.48, gy + 2.60, pz - 0.25, pz + 0.25);
+        }
+      }
+    });
   });
 
   // --- Mizbeach HaOlah: 32 × 32 at the base, whitewashed, with a Kevesh 32 × 16 --------------
@@ -16542,6 +16805,42 @@ function buildSheni(store: Store): BuiltEra {
       const bossGeo = new THREE.SphereGeometry(0.22, 8, 6);
       for (const mat4 of bosses) rk.add(m.gold, bossGeo.clone().applyMatrix4(mat4), false);
       bossGeo.dispose();
+      // Ezras Kohanim & Aruch HaShulchan HaAsid (Middos 3:7): 5 proud projecting carved Lebanon cedar Amaltra'os lintel beams
+      // stepping outward 1 amah on each side and projecting boldly east beyond the Ulam portal face.
+      w.variant('sheni-amaltraos-projecting', false, () => {
+        const ak = w.kit;
+        const projCedar = w.noPointLights(m.cedar);
+        const projGold = w.noPointLights(m.gold);
+        const projShish = w.noPointLights(m.shish);
+        const projBossGeo = new THREE.SphereGeometry(0.26, 8, 6);
+        for (let i = 0; i < 5; i++) {
+          const y0 = lowerTop + 1.5 * i;
+          const half = 11 + i;
+          const outFace = E + 2.35 + 0.45 * i;
+          // Proud carved cedar lintel beam projecting forward past the default flush lintel
+          ak.slab(projCedar, E + 0.92, outFace, y0 - (i ? 0.02 : 0.04), y0 + 1.04, -half - 0.35, half + 0.35);
+          // Stepped gilded trim fillets on the proud face
+          ak.slab(projGold, outFace, outFace + 0.10, y0 + 0.08, y0 + 0.24, -half - 0.15, half + 0.15);
+          ak.slab(projGold, outFace, outFace + 0.10, y0 + 0.80, y0 + 0.96, -half - 0.15, half + 0.15);
+          // Carved lateral timber console brackets supporting each projecting 1-amah step-out
+          for (const s of signs) {
+            const bz0 = s < 0 ? -half - 0.32 : half - 0.48;
+            const bz1 = s < 0 ? -half + 0.48 : half + 0.32;
+            ak.slab(projCedar, E + 0.92, outFace - 0.25, y0 - 0.48, y0 - 0.02, bz0, bz1);
+          }
+          // Dressed stone divider course between projecting cedar beams
+          if (i < 4) {
+            ak.slab(projShish, E + 0.92, outFace - 0.45, y0 + 1.04, y0 + 1.48, -half - 1.12, half + 1.12);
+          }
+          // Gilded medallions along the proud beam face
+          const count = 9 + i;
+          for (let j = 0; j < count; j++) {
+            const mz = ((j + 0.5) / count - 0.5) * 2 * (half - 0.2);
+            ak.add(projGold, projBossGeo.clone().applyMatrix4(mx([outFace + 0.04, y0 + 0.52, mz], [0, Math.PI / 2, 0], [1, 1, 0.5])), false);
+          }
+        }
+        projBossGeo.dispose();
+      });
     });
     for (const s of signs) {
       k.slab(m.gold, E - 0.2, E + 0.5, U, lowerTop, s < 0 ? -10.8 : 10, s < 0 ? -10 : 10.8);

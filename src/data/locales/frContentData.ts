@@ -369,6 +369,55 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Rabbi Éliézer ben Yaakov (Yoma 38a), les portes de Nikanor étaient coulées en bronze corinthien (Né’hocheth Kalaniyta) resplendissant d’un éclat d’or pâle.',
     'Selon le Tanna Kamma (Yoma 38a), les portes de Nikanor étaient faites de bronze cuivré poli, demeuré sans placage d’or en souvenir de leur miracle.',
   ],
+  chelStepsWrap: [
+    'Selon Tossefoth Yom Tov sur Michna Middoth 2:3, la volée de douze marches montant du ‘Héil se trouvait uniquement sur le côté est, devant l’entrée d’Ezrat Nachim.',
+    'Selon Tiféreth Israël sur Michna Middoth 2:3, les douze marches du ‘Héil enveloppaient les trois côtés nord, est et sud autour de l’enceinte de l’Azara.',
+  ],
+  shlishiUlamPortalWidth: [
+    'Selon le Rambam (Beith HaBé’hira 4:6) et la Michna Middoth, le portail ouvert de l’Oulam mesurait vingt coudées de largeur d’un seul tenant.',
+    'Selon le Radak sur Ézéchiel 40:48–49, l’ouverture libre de l’Oulam dans le Troisième Temple mesure quatorze coudées, encadrée de deux jambages de trois coudées et de colonnes (Amoudim).',
+  ],
+  ulamAmaltraos: [
+    'Selon Tiféreth Israël sur Michna Middoth 3:7, les cinq Amaltraoth étaient des linteaux étagés en chêne de Mila encastrés à fleur de la façade au-dessus du portail de l’Oulam.',
+    'Selon Ezrath Cohanim et l’Aroukh HaChoul’han HaAtid (Middoth 3:7), les cinq Amaltraoth étaient des poutres de cèdre finement sculptées faisant saillie sur la façade.',
+  ],
+  rishonDevirDoorposts: [
+    'Selon Rachi sur Mélakhim I 6:31 et 33, les montants en bois d’olivier de l’entrée du Dévir présentaient un profil chanfreiné à cinq pans, et ceux du Héikhal un profil à quatre pans.',
+    'Selon le Ralbag sur Mélakhim I 6:31 et 33, les montants du Dévir et du Héikhal étaient de coupe rectangulaire droite, les fractions du texte indiquant leur proportion par rapport au mur.',
+  ],
+  aronZerCrown: [
+    'Selon Rachi sur Chémoth 25:11 et Yoma 72b, le coffre extérieur en or de l’Aron s’élevait au-dessus de la Kaporèth épaisse d’un téfa’h, formant tout autour une couronne d’or saillante.',
+    'Selon l’autre lecture, le Zer formait un bandeau de couronne extérieur affleurant le bord supérieur du coffre de l’Aron.',
+  ],
+  evenHaMaalosPlacement: [
+    'Selon Tiféreth Israël sur Michna Tamid 3:9, l’Even HaMaaloth était un large bloc de pierre autonome à trois marches placé devant la Ménora pour permettre au Cohen d’entretenir les lampes.',
+    'Selon le Rambam et l’Aroukh HaChoul’han HaAtid (Tamid 3:9), l’Even HaMaaloth était un socle monolithique compact à trois degrés adossé au trépied de la Ménora.',
+  ],
+  kiyorPedestalShape: [
+    'Selon Tiféreth Israël (Chémoth 30:18 ; Yoma 3:10), le socle (Kanno) du Kiyor adoptait une forme évasée en trompette assurant sa stabilité.',
+    'Selon le Netsiv (HaÉmek Davar sur Chémoth 30:18), le socle du Kiyor était une colonne cylindrique droite en cuivre soutenant le bassin.',
+    'Selon le Malbim sur Chémoth 30:18, le socle présentait la forme d’une cloche inversée munie d’un rebord périphérique destiné à recueillir l’eau.',
+  ],
+  mishkanMasachPattern: [
+    'Selon le Malbim sur Chémoth 27:16, le rideau Massakh à l’entrée du parvis du Michkan était orné de motifs géométriques brodés à l’aiguille (Maassé Rokem).',
+    'Selon le Netsiv sur Chémoth 27:16, le Massakh présentait de franches bandes horizontales tricolores de Tékhélèth, Argaman et Tolaath Chani encadrées de lin retors (Chèch).',
+  ],
+  parochesThickness: [
+    'Selon la lecture littérale de Michna Chékalim 8:5, la Parokheth mesurait un téfa’h plein d’épaisseur, formant une véritable cloison de tapisserie tissée.',
+    'Selon le Talmud (‘Houlin 90b), l’expression « épaisse d’un téfa’h » relève d’une hyperbole (Lachon Havaï) et la Parokheth était en réalité une tenture plus fine et souplement drapée.',
+  ],
+  yechezkel47Stream: [
+    'Selon Metsoudath David et Rachi sur Ézéchiel 47:1–5, la source jaillit d’abord comme un filet mince tel un fil avant de s’élargir en fleuve à l’extérieur du Sanctuaire.',
+    'Selon le Malbim sur Ézéchiel 47:1–5, la source s’écoule déjà dans un chenal de pierre taillée à margelles qui s’élargit depuis l’Oulam à travers l’Azara.',
+  ],
+  machtahGoldHue: [
+    'Selon Yoma 44b–45a, l’encensoir quotidien contenait quatre kav et était façonné en or vert pâle (Zahav Yarok).',
+    'Selon Yoma 44b–45a, l’encensoir employé par le Cohen Gadol à Yom Kippour contenait trois kav et était façonné en or rouge pourpre profond (Zahav Parvayim).',
+  ],
+  sheniAzarahTimber: [
+    'Selon le Rambam (Beith HaBé’hira 1:9), aucun bois apparent ne devait entrer dans la construction de l’Azara, uniquement la pierre, la brique et la chaux.',
+    'Selon le Raavad sur Beith HaBé’hira 1:9, les lambris de cèdre de Lichkath Parhédrin et les galeries en bois (Guezouztraoth) d’Ezrat Nachim étaient autorisés.',
+  ],
 };
 
 export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

@@ -3834,7 +3834,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
 // Things the figures hold
 // ---------------------------------------------------------------------------
 
-type PropMaterial = 'gold' | 'silver' | 'wood' | 'bronze' | 'matte' | 'ember';
+type PropMaterial = 'gold' | 'machtahGold' | 'silver' | 'wood' | 'bronze' | 'matte' | 'ember';
 type Props = Partial<Record<PropMaterial, Sculpt>>;
 
 /** Corners of a profile that matter, for a tolerance in metres (Douglas and Peucker). */
@@ -3923,8 +3923,8 @@ function ketoresLadle(kit: PropKit, bowl: V3, end: V3): void {
 
 /** Golden fire-pan with a long handle. The pan is at `pan`, the handle runs back to `end`. */
 function machtah(kit: PropKit, pan: V3, end: V3, live = false): void {
-  const gold = kit.of('gold');
-  kit.turned('gold', [[0, 0], [0.05, 0.001], [0.07, 0.006], [0.079, 0.018], [0.083, 0.038], [0.0895, 0.0425], [0.0895, 0.0455], [0.084, 0.0465], [0.079, 0.042], [0.0745, 0.02], [0.066, 0.009], [0, 0.005]], place(pan.x, pan.y - 0.022, pan.z));
+  const gold = kit.of('machtahGold');
+  kit.turned('machtahGold', [[0, 0], [0.05, 0.001], [0.07, 0.006], [0.079, 0.018], [0.083, 0.038], [0.0895, 0.0425], [0.0895, 0.0455], [0.084, 0.0465], [0.079, 0.042], [0.0745, 0.02], [0.066, 0.009], [0, 0.005]], place(pan.x, pan.y - 0.022, pan.z));
   const rim = v3(0, 0.012, -0.08).add(pan);
   gold.tube(spline([rim, rim.clone().lerp(end, 0.12).add(v3(0, 0.006, 0)), rim.clone().lerp(end, 0.5), end], kit.steps),
     (t) => 0.0085 + 0.002 * bell(t, 0.02, 0.06) + 0.0016 * bell(t, 0.2, 0.015) + 0.0016 * bell(t, 0.24, 0.015) + 0.0045 * bell(t, 1, 0.035), kit.rod, { domeEnd: true });
@@ -5065,6 +5065,18 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   const gold = materials.pureGold.clone();
   gold.name = 'figure-gold';
   gold.vertexColors = true;
+  // Dedicated Machtah gold material so MachtahGoldHueOption tints only the coal pan (Yoma 44b: Zahav Yarok vs Zahav Parvayim).
+  const machtahGold = materials.pureGold.clone();
+  machtahGold.name = 'machtah-gold';
+  machtahGold.vertexColors = true;
+  machtahGold.side = THREE.FrontSide;
+  machtahGold.color.setHex(0xd8cf78);
+  machtahGold.metalness = 0.90;
+  machtahGold.roughness = 0.26;
+  machtahGold.userData.machtahGold = true;
+  if (typeof materials.linkClone === 'function') {
+    materials.linkClone('pureGold', machtahGold, { preserveColor: true, preserveRoughness: true, preserveMetalness: true });
+  }
   return {
     skin,
     tone: {
@@ -5124,6 +5136,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     wool: spunYarn(physical({ name: 'dyed-wool', roughness: 0.86, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xc8b4c8), side: THREE.DoubleSide })),
     props: {
       gold,
+      machtahGold,
       silver: materials.silverVessel,
       wood: materials.lebanonCedar,
       bronze: materials.corinthianBronze,
@@ -5165,6 +5178,7 @@ export type TzitzLinesOption = 'one_line' | 'two_lines';
 export type TzitzCordsOption = 'three_cords' | 'two_cords';
 export type ChoshenUrimModeOption = 'rambam_yah_bulging' | 'rashi_yeshurun_glow';
 export type EphodSilhouetteOption = 'rashi_apron' | 'rambam_back_vest';
+export type MachtahGoldHueOption = 'zahav_yarok_daily' | 'zahav_parvayim_yk';
 
 export interface GarmentShittahOptions {
   kohenHedyotAvnet?: AvnetOption;
@@ -5176,6 +5190,7 @@ export interface GarmentShittahOptions {
   tzitzCords?: TzitzCordsOption;
   choshenUrimMode?: ChoshenUrimModeOption;
   ephodSilhouette?: EphodSilhouetteOption;
+  machtahGoldHue?: MachtahGoldHueOption;
 }
 
 export type KohanimDressOptions = GarmentShittahOptions;
@@ -5193,6 +5208,7 @@ function applyGarmentMaterialShittah(
     choshen?: THREE.Material;
     gem?: THREE.Material;
     tzitz?: THREE.Material;
+    machtahGold?: THREE.Material;
   },
   opts: KohenGadolShittahOptions,
 ): void {
@@ -5245,6 +5261,17 @@ function applyGarmentMaterialShittah(
       mats.gem.emissiveIntensity = glow ? 0.22 : 0;
     }
   }
+  if (opts.machtahGoldHue && mats.machtahGold instanceof THREE.MeshStandardMaterial) {
+    if (opts.machtahGoldHue === 'zahav_parvayim_yk') {
+      mats.machtahGold.color.setHex(0xd87c3c);
+      mats.machtahGold.metalness = 0.92;
+      mats.machtahGold.roughness = 0.22;
+    } else {
+      mats.machtahGold.color.setHex(0xd8cf78);
+      mats.machtahGold.metalness = 0.90;
+      mats.machtahGold.roughness = 0.26;
+    }
+  }
 }
 
 /**
@@ -5267,6 +5294,7 @@ export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShi
     choshen?: THREE.Material;
     gem?: THREE.Material;
     tzitz?: THREE.Material;
+    machtahGold?: THREE.Material;
   } | undefined;
   const avnetMode = opts.avnet ?? opts.kohenHedyotAvnet;
   root.traverse((obj) => {
@@ -5587,7 +5615,7 @@ class FigureWorkshop {
     if (key === 'skin') return look.skin;
     if (key === 'eye') return this.wardrobe.eye[look.scan];
     if (key === 'core' || key === 'wisps' || key === 'flyaways') return this.wardrobe.hairTone(look.scan, look.hair ?? 0)[key];
-    if (key === 'gold' || key === 'silver' || key === 'wood' || key === 'bronze' || key === 'matte' || key === 'ember') {
+    if (key === 'gold' || key === 'machtahGold' || key === 'silver' || key === 'wood' || key === 'bronze' || key === 'matte' || key === 'ember') {
       return this.wardrobe.props[key];
     }
     return this.wardrobe[key];
@@ -7224,6 +7252,7 @@ export function createKohenGadolFigure(
     tzitzCords?: TzitzCordsOption;
     choshenUrimMode?: ChoshenUrimModeOption;
     ephodSilhouette?: EphodSilhouetteOption;
+    machtahGoldHue?: MachtahGoldHueOption;
   },
 ): BuiltKohanim {
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
@@ -7246,6 +7275,7 @@ export function createKohenGadolFigure(
     wool: wardrobe.wool,
     choshen: wardrobe.choshen,
     gem: wardrobe.gem,
+    machtahGold: wardrobe.props.machtahGold,
     get tzitz() { return mode === 'bigdei_zahav' ? wardrobe.tzitz : undefined; },
   };
   const shittahOpts: KohenGadolShittahOptions = {
@@ -7258,6 +7288,7 @@ export function createKohenGadolFigure(
     tzitzCords: options?.tzitzCords ?? 'three_cords',
     choshenUrimMode: options?.choshenUrimMode,
     ephodSilhouette: options?.ephodSilhouette ?? 'rashi_apron',
+    machtahGoldHue: options?.machtahGoldHue ?? 'zahav_yarok_daily',
   };
   tagSource(figure, 'kohen_gadol');
   figure.userData.station = 'gadol';
@@ -7937,6 +7968,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     tzitzCords: 'three_cords',
     choshenUrimMode: 'rambam_yah_bulging',
     ephodSilhouette: 'rashi_apron',
+    machtahGoldHue: 'zahav_yarok_daily',
   };
   const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {
     const garment = station.figure.userData.garment as Garment;
@@ -8033,6 +8065,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         choshen: wardrobe.choshen,
         gem: wardrobe.gem,
         tzitz: opts.tzitzLines ? wardrobe.tzitz : undefined,
+        machtahGold: wardrobe.props.machtahGold,
       }, garmentShittah);
     },
     hydrateStations(names, targetTier = HERO.tier) {

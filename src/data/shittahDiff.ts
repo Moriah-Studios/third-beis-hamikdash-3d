@@ -490,6 +490,55 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     corinthian_gold_sheen: { en: 'Corinthian bronze (Nechoshet Kalaniyta) with pale golden sheen (R’ Eliezer ben Yaakov)', he: 'נחושת קלוניתא המצהיבה בגוון זהב בהיר (רבי אליעזר בן יעקב)' },
     burnished_copper: { en: 'Rich burnished reddish copper-bronze saved from the sea (Tanna Kamma)', he: 'נחושת ממורקת בגוון אדמדם־ברונזה שנצלה בים (תנא קמא)' },
   },
+  chelStepsWrap: {
+    east_flight_only: { en: 'Single 12-step eastern stone flight from Chel to Ezras Nashim (Tosefos Yom Tov & Ezras Kohanim)', he: 'גרם מזרחי אחד של 12 מעלות מן החיל לעזרת הנשים (תוספות יום טוב ועזרת כהנים)' },
+    three_side_wrap: { en: '12-step flights wrapping all 3 N/E/S sides of the Chel terrace (Tiferes Yisrael)', he: '12 מעלות המקיפות את שלוש רוחות החיל בצפון, במזרח ובדרום (תפארת ישראל)' },
+  },
+  shlishiUlamPortalWidth: {
+    rambam_20_amos: { en: 'Full 20-amah open Ulam portal (Rambam & Middos)', he: 'פתח אולם פתוח ברוחב 20 אמה (רמב״ם ומדות)', to: { en: '+6 amos wider clear opening', he: '6 אמות רחב יותר' } },
+    radak_14_amos: { en: '14-amah clear portal with 3-amah jamb cheeks (ketefos) & flanking pillars (Radak)', he: 'פתח של 14 אמה עם כתפות בנות 3 אמות ועמודים משני צדיו (רד״ק)', to: { en: '−6 amos narrower clear opening', he: '6 אמות צר יותר' } },
+  },
+  ulamAmaltraos: {
+    flush_milas_oak: { en: '5 stepped flush milas oak lintel beams recessed in Ulam masonry (Tiferes Yisrael)', he: '5 קורות אלון מילא מדורגות ומשוקעות בקו כותל האולם (תפארת ישראל)' },
+    projecting_cedar: { en: '5 projecting carved Lebanon cedar lintel beams stepping outward (Ezras Kohanim & Aruch HaShulchan HaAsid)', he: '5 קורות ארז לבנון מגולפות ובולטות קדימה מחזית האולם (עזרת כהנים וערוך השולחן העתיד)' },
+  },
+  rishonDevirDoorposts: {
+    rashi_chamfered_five: { en: '5-sided beveled Devir olivewood jambs & 4-sided chamfered Heichal jambs (Rashi)', he: 'מזוזות עצי שמן מחומשות בדביר ומרובעות משופעות בהיכל (רש״י)' },
+    ralbag_rectangular: { en: 'Square-cut rectangular olivewood jambs, 1/5 & 1/4 of wall width (Ralbag)', he: 'מזוזות עצי שמן מלבניות ישרות, חמישית ורביעית מרוחב הכותל (רלב״ג)' },
+  },
+  aronZerCrown: {
+    rashi_raised_crown: { en: 'Outer gold Aron wall rises above the 1-tefach Kapores as a raised crown rim (Rashi)', he: 'דופן ארון הזהב עולה מעל הכפורת בת הטפח כעטרת כתר מוגבהת (רש״י)' },
+    flush_lip_band: { en: 'Flush exterior gold crown molding level with the box top beneath the Kapores', he: 'עיטור זר זהב חיצוני מישורי בגובה שפת הארון מתחת לכפורת' },
+  },
+  evenHaMaalosPlacement: {
+    broad_three_step: { en: 'Broad freestanding 3-step marble Even HaMa’alos block before the Menorah (Tiferes Yisrael)', he: 'אבן מעלות רחבה ועצמאית משיש בעלת 3 מדרגות לפני המנורה (תפארת ישראל)' },
+    compact_plinth: { en: 'Compact monolithic 3-step stone plinth hugging the Menorah tripod (Aruch HaShulchan HaAsid / Rambam)', he: 'אבן מעלות אגודה וצרה בעלת 3 מדרגות הצמודה לרגלי המנורה (ערוך השולחן העתיד ורמב״ם)' },
+  },
+  kiyorPedestalShape: {
+    flared_trumpet: { en: 'Flared trumpet-profile bronze pedestal (Tiferes Yisrael)', he: 'כן נחושת מתרחב כחצוצרה (תפארת ישראל)' },
+    cylindrical_column: { en: 'Straight cylindrical raised bronze column (Netziv)', he: 'כן נחושת כעמוד גלילי ישר ומוגבה (נצי״ב)' },
+    inverted_bell_rim: { en: 'Broad inverted-bell catch-rim pedestal collecting runoff water (Malbim)', he: 'כן רחב כפעמון הפוך בעל שפת קליטה למי הקידוש (מלבי״ם)' },
+  },
+  mishkanMasachPattern: {
+    rokmah_geometric: { en: 'Geometric rokmah needlework across the 20-amah east Masach (Malbim)', he: 'רקמת רוקם גאומטרית לאורך 20 אמות מסך שער החצר (מלבי״ם)' },
+    tricolor_bands: { en: 'Bold tri-color horizontal bands framed by white twisted shesh border (Netziv)', he: 'פסים אופקיים בתכלת, ארגמן ותולעת שני עם מסגרת שש לבנה (נצי״ב)' },
+  },
+  parochesThickness: {
+    literal_tefach: { en: 'Literal 1-tefach (~8 cm) thick 72-strand woven tapestry wall (Mishnah Shekalim)', he: 'אריג כבד בעובי טפח שלם ממש (כ־8 ס״מ) על 72 נימין (משנה שקלים)' },
+    leshon_havai_draped: { en: 'Leshon Havai (hyperbolic phrasing) thinner richly draped curtain (Bavli Chullin)', he: 'לשון הבאי — פרוכת דקה יותר הנופלת בקפלים עשירים (בבלי חולין)' },
+  },
+  yechezkel47Stream: {
+    thread_to_river: { en: 'Thread-thin trickle under the threshold widening only outside the gates (Rashi & Metzudas David)', he: 'זרם דק כחוט מתחת למפתן המתרחב לנהר רק מחוץ לשערים (רש״י ומצודת דוד)' },
+    devir_origin_wide: { en: 'Carved stone-kerbed spring channel widening rapidly from the Ulam miftan across the Azarah (Malbim)', he: 'תעלת מעיין מאבן מסותתת המתרחבת מפתח המפתן על פני העזרה (מלבי״ם)' },
+  },
+  machtahGoldHue: {
+    zahav_yarok_daily: { en: 'Daily pale greenish-gold (Zahav Yarok) 4-kav coal pan (Tanna Kamma)', he: 'מחתת 4 קבין של זהב ירוק בהיר שבכל יום (תנא קמא)' },
+    zahav_parvayim_yk: { en: 'Yom Kippur deep crimson-burnished Zahav Parvayim thin-walled 3-kav pan with long handle (R’ Yose)', he: 'מחתת 3 קבין דקת דופן וארוכת קנה מזהב פרווים אדמדם ליום הכיפורים (רבי יוסי)' },
+  },
+  sheniAzarahTimber: {
+    rambam_zero_timber: { en: 'Strictly zero exposed timber inside the Azarah — dressed stone throughout (Rambam)', he: 'אפס עץ גלוי בכל כתלי העזרה — אבן גזית בלבד (רמב״ם)' },
+    raavad_wood_panel: { en: 'Carved cedar paneling in Lishkas Parhedrin (Lishkas HaEtz) & wooden Ezras Nashim balconies (Ra’avad)', he: 'חיפוי עץ ארז בלשכת פרהדרין וגזוזטראות עץ בעזרת הנשים (ראב״ד)' },
+  },
 };
 
 /**
@@ -509,11 +558,13 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   mishkanTwoAronos: 'mishkan',
   mishkanMichbar: 'mishkan',
   mishkanCornerKetzoos: 'mishkan',
+  mishkanMasachPattern: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
   rishonTenVessels: 'bayis_rishon',
   yamShelShlomoShape: 'bayis_rishon',
   yachinBoazPlacement: 'bayis_rishon',
   shkufimAtumimGlazing: 'bayis_rishon',
+  rishonDevirDoorposts: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
   ezrasNashimGallery: 'bayis_sheni',
@@ -521,6 +572,9 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   beisHaMokedRoof: 'bayis_sheni',
   herodianMarbleCourses: 'bayis_sheni',
   nikanorDoorsAlloy: 'bayis_sheni',
+  chelStepsWrap: 'bayis_sheni',
+  ulamAmaltraos: 'bayis_sheni',
+  sheniAzarahTimber: 'bayis_sheni',
   soregMaterial: 'bayis_sheni',
   aronFateCutaway: 'bayis_sheni',
   sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },

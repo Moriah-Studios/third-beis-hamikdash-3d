@@ -375,6 +375,55 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Rabí Eliézer ben Yaakov (Yomá 38a), las puertas de Nikanor estaban fundidas en bronce corintio (Nejoshet Kalaniyta) con un resplandor dorado pálido semejante al oro.',
     'Según el Tana Kama (Yomá 38a), las puertas de Nikanor eran de bronce cobrizo bruñido, dejadas sin chapado de oro en memoria de su milagro.',
   ],
+  chelStepsWrap: [
+    'Según Tosefot Yom Tov sobre Mishná Middot 2:3, la escalinata de doce peldaños del Jeil se hallaba únicamente en el costado oriental, frente a la entrada de Ezrat Nashim.',
+    'Según Tiféret Israel sobre Mishná Middot 2:3, los doce peldaños del Jeil rodeaban los tres costados norte, este y sur alrededor del recinto de la Azará.',
+  ],
+  shlishiUlamPortalWidth: [
+    'Según el Rambam (Beit HaBejirá 4:6) y la Mishná Middot, el portal abierto del Ulam medía veinte amot de anchura libre.',
+    'Según el Radak sobre Yejezkel 40:48–49, la entrada libre del Ulam en el Tercer Templo mide catorce amot, flanqueada por jambas laterales de tres amot y columnas (Amudim).',
+  ],
+  ulamAmaltraos: [
+    'Según Tiféret Israel sobre Mishná Middot 3:7, las cinco Amaltraot eran dinteles escalonados de roble Milá empotrados a ras de la fachada sobre el portal del Ulam.',
+    'Según Ezrat Kohanim y el Aruj HaShulján HaAtid (Middot 3:7), las cinco Amaltraot eran vigas salientes de cedro tallado proyectadas sobre la entrada del Ulam.',
+  ],
+  rishonDevirDoorposts: [
+    'Según Rashi sobre Reyes I 6:31 y 33, las jambas de madera de olivo de la entrada del Devir tenían cinco caras biseladas y las del Heijal cuatro caras.',
+    'Según el Ralbag sobre Reyes I 6:31 y 33, las jambas del Devir y del Heijal tenían corte rectangular recto, expresando el texto su proporción respecto al ancho del muro.',
+  ],
+  aronZerCrown: [
+    'Según Rashi sobre Shemot 25:11 y Yomá 72b, la caja exterior de oro del Arón se elevaba por encima de la Kaporet de un tefaj de espesor, rodeándola como una corona de oro.',
+    'Según la otra opinión, el Zer era una banda exterior de corona dispuesta al ras del borde superior de la caja del Arón.',
+  ],
+  evenHaMaalosPlacement: [
+    'Según Tiféret Israel sobre Mishná Tamid 3:9, la Even HaMaalot era un amplio bloque exento de piedra con tres peldaños colocado frente a la Menorá para atender las lámparas.',
+    'Según el Rambam y el Aruj HaShulján HaAtid (Tamid 3:9), la Even HaMaalot era un pedestal monolítico compacto adosado directamente al trípode de la Menorá.',
+  ],
+  kiyorPedestalShape: [
+    'Según Tiféret Israel (Shemot 30:18; Yomá 3:10), la base (Kano) del Kiyor presentaba una forma acampanada de trompeta que le daba firmeza.',
+    'Según el Netziv (HaEmek Davar sobre Shemot 30:18), la base del Kiyor era una columna cilíndrica recta de cobre sobre la que descansaba la pila.',
+    'Según el Malbim sobre Shemot 30:18, la base tenía forma de campana invertida con un reborde colector para recoger el agua que goteaba.',
+  ],
+  mishkanMasachPattern: [
+    'Según el Malbim sobre Shemot 27:16, la cortina Masaj a la entrada del atrio del Mishkán lucía motivos geométricos bordados a aguja (Maasé Rokem).',
+    'Según el Netziv sobre Shemot 27:16, el Masaj presentaba marcadas franjas horizontales tricolores de Tejélet, Argamán y Tolaat Shaní con borde de lino torcido (Shesh).',
+  ],
+  parochesThickness: [
+    'Según la lectura literal de Mishná Shekalim 8:5, la Parojet tenía un tefaj completo de espesor, conformando un grueso muro de tapiz tejido.',
+    'Según el Talmud (Julín 90b), el espesor de un tefaj se expresa de modo hiperbólico (Leshón Havai), siendo en realidad una cortina más delgada y flexible de caída natural.',
+  ],
+  yechezkel47Stream: [
+    'Según Metzudat David y Rashi sobre Yejezkel 47:1–5, el manantial brota tan fino como un hilo y va ensanchándose hasta convertirse en río fuera del Santuario.',
+    'Según el Malbim sobre Yejezkel 47:1–5, las aguas corren por un canal labrado con bordillos de piedra que se ensancha desde el Ulam a través de la Azará.',
+  ],
+  machtahGoldHue: [
+    'Según Yomá 44b–45a, el brasero diario de incienso tenía capacidad para cuatro kav y estaba forjado en oro verdoso pálido (Zahav Yarok).',
+    'Según Yomá 44b–45a, el brasero usado por el Cohén Gadol en Yom Kipur tenía capacidad para tres kav y era de oro rojo carmesí intenso (Zahav Parvayim).',
+  ],
+  sheniAzarahTimber: [
+    'Según el Rambam (Beit HaBejirá 1:9), no debía haber madera vista alguna en la edificación de la Azará, únicamente piedra, ladrillo y cal.',
+    'Según el Ra’avad sobre Beit HaBejirá 1:9, sí se permitía el revestimiento de cedro en Lishkat Parhedrín y las galerías de madera (Guezuztraot) en Ezrat Nashim.',
+  ],
 };
 
 export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

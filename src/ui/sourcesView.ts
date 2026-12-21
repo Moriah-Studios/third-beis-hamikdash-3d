@@ -230,6 +230,19 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   shlishiWallFinish: THIRD_ONLY,
   altarWhitewashCadence: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   nikanorDoorsAlloy: HEROD_ONLY,
+  // Wave 4 Shittos expansion.
+  chelStepsWrap: HEROD_ONLY,
+  shlishiUlamPortalWidth: THIRD_ONLY,
+  ulamAmaltraos: HEROD_ONLY,
+  rishonDevirDoorposts: ['bayis_rishon'],
+  aronZerCrown: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
+  evenHaMaalosPlacement: EVERY_ERA,
+  kiyorPedestalShape: ['mishkan', 'shiloh', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  mishkanMasachPattern: ['mishkan'],
+  parochesThickness: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  yechezkel47Stream: THIRD_ONLY,
+  machtahGoldHue: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  sheniAzarahTimber: HEROD_ONLY,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -331,6 +344,18 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   shlishiWallFinish: ['heichal', 'pure_gold_relief', 'lebanon_cedar'],
   altarWhitewashCadence: ['mizbeach_haolah'],
   nikanorDoorsAlloy: ['sheni_nikanor_doors'],
+  chelStepsWrap: ['sheni_soreg_chel'],
+  shlishiUlamPortalWidth: ['ulam'],
+  ulamAmaltraos: ['amaltraos_klonsaos'],
+  rishonDevirDoorposts: ['rishon_sanctuary_yatzia', 'heichal_doors'],
+  aronZerCrown: ['aron_habris'],
+  evenHaMaalosPlacement: ['menorah', 'avodah_menorah'],
+  kiyorPedestalShape: ['kiyor'],
+  mishkanMasachPattern: ['mishkan_courtyard_pillars'],
+  parochesThickness: ['paroches'],
+  yechezkel47Stream: ['prophetic_spring'],
+  machtahGoldHue: ['mizbeach_hazahav', 'avodah_ketores', 'klei_shareis_ketores_aron'],
+  sheniAzarahTimber: ['sheni_ezras_nashim', 'sheni_azarah_six_chambers'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -443,6 +468,18 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'kiyorMuchni': return { pos: [-28, 21.6, 13], target: [-35, 18, 16.5], fov: 46 };
     case 'altarWhitewashCadence': return { pos: [18, 27, 24], target: [-5, 20, 8], fov: 50 };
     case 'nikanorDoorsAlloy': return { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 };
+    case 'chelStepsWrap': return { pos: [202, 26, 60], target: [162, 3, 18], fov: 56 };
+    case 'ulamAmaltraos': return { pos: [-12, 62, 18], target: [-51, 66, 0], fov: 50 };
+    case 'rishonDevirDoorposts': return { pos: [-104, 6.5, 2.5], target: [-114, 5.5, 0], fov: 54 };
+    case 'aronZerCrown': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
+    case 'evenHaMaalosPlacement': return LAMP_VIEWS[era];
+    case 'kiyorPedestalShape':
+      if (era === 'mishkan' || era === 'shiloh') return { pos: [-74.5, 4.5, 7.5], target: [-80, 1.4, 3.8], fov: 46 };
+      return { pos: [-28, 21.2, 13], target: [-35, 17.5, 16.5], fov: 46 };
+    case 'mishkanMasachPattern': return { pos: [-12, 6.5, 8], target: [-34, 2.5, 0], fov: 52 };
+    case 'parochesThickness': return { pos: [-98, 28, 3.2], target: [-113.5, 29.5, 0], fov: 60 };
+    case 'machtahGoldHue': return { pos: [-90.6, 25.8, 3.6], target: [-95, 23.6, 0], fov: 46 };
+    case 'sheniAzarahTimber': return { pos: [74, 36, 44], target: [34, 18, 18], fov: 56 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;
