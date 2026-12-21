@@ -12891,6 +12891,10 @@ async function checkStage3PbrAndRadiosity(vite) {
     (loaderSrc.match(/dequantizeAttributes\(cloned\);\s*cloned\.applyMatrix4\(rel\);/g) ?? []).length >= 2,
     'sculptedOrnamentLoader.ts must call dequantizeAttributes before applyMatrix4 in both ornament and foliage extractors',
   );
+  assert.ok(
+    loaderSrc.includes('withPatina') && loaderSrc.includes('ornament:patina') && loaderSrc.includes('meshNeedsPatina'),
+    'sculptedOrnamentLoader.ts must synthesize vertex-color patina for inCarved sculpted ornaments',
+  );
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(
     (archSrc.match(/userData\.sculptAsset\s*=\s*sculptAsset/g) ?? []).length >= 2
@@ -12919,6 +12923,13 @@ async function checkStage3PbrAndRadiosity(vite) {
     ['judean_maquis_scrub_sculpt', 800, 1200],
     ['judean_olive_sculpt', 900, 1250],
     ['judean_cypress_sculpt', 650, 950],
+    ['temple_palm_relief_sculpt', 2600, 6000],
+    ['temple_golden_vine_cluster_sculpt', 3000, 5000],
+    ['ritual_arba_minim_sculpt', 2600, 5500],
+    ['korban_lamb_sculpt', 7000, 15000],
+    ['korban_bull_sculpt', 7000, 15000],
+    ['korban_goat_sculpt', 7000, 15000],
+    ['korban_dove_sculpt', 7000, 6000],
   ];
   for (const [assetName, maxLite, maxHd] of sculptedTriCaps) {
     for (const [tier, maxTris] of [['lite', maxLite], ['hd', maxHd]]) {
@@ -12932,6 +12943,37 @@ async function checkStage3PbrAndRadiosity(vite) {
       assert.ok(tris > 0 && tris <= maxTris, `${rel}: expected <= ${maxTris} triangles, got ${tris}`);
     }
   }
+  for (const nm of ['temple_golden_vine_cluster_sculpt', 'temple_palm_relief_sculpt']) {
+    assert.ok(validAssets.includes(`'${nm}'`), `sculptedOrnamentLoader.ts VALID_ASSETS missing ${nm}`);
+    assert.ok(loaderSrc.includes(`| '${nm}'`), `sculptedOrnamentLoader.ts SculptedOrnamentName missing ${nm}`);
+    assert.ok(archSrc.includes(`'${nm}'`), `templeArchitecture.ts missing sculptAsset mapping for ${nm}`);
+  }
+  for (const nm of [
+    'temple_golden_vine_cluster_sculpt', 'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt',
+    'korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_dove_sculpt',
+  ]) {
+    const master = path.join(ROOT, 'assets-src/models', `${nm}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${nm}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${nm}.glb`);
+    for (const f of [master, lite, hd]) {
+      assert.ok(fs.existsSync(f), `Missing Wave 2B GLB: ${path.relative(ROOT, f)}`);
+      assert.equal(fs.readFileSync(f).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, f)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${nm}: lite GLB must not exceed hd GLB size`);
+  }
+  const avodahSeqSrc = read('src/builders/avodahSequences.ts');
+  const playthroughWorldSrc = read('src/builders/playthroughWorld.ts');
+  const mainEntrySrc = read('src/main.ts');
+  assert.ok(
+    avodahSeqSrc.includes('createSculptedAnimalManager') && avodahSeqSrc.includes('animalMgr.setQuality') && avodahSeqSrc.includes('animalMgr.dispose'),
+    'avodahSequences.ts must wire createSculptedAnimalManager with setQuality and dispose',
+  );
+  assert.ok(
+    playthroughWorldSrc.includes('createSculptedAnimalManager') && playthroughWorldSrc.includes('lashon_ribbon')
+      && playthroughWorldSrc.includes('gilded_horns_wreath') && playthroughWorldSrc.includes('animalMgr.setQuality')
+      && playthroughWorldSrc.includes('animalMgr.dispose') && mainEntrySrc.includes('playthroughWorld?.setQuality('),
+    'playthroughWorld.ts and main.ts must wire createSculptedAnimalManager preserving lashon_ribbon and gilded_horns_wreath',
+  );
   assert.ok(
     sceneSrc.includes("mesh.userData.sculptAsset = 'judean_olive_sculpt'")
       && sceneSrc.includes("mesh.userData.sculptAsset = 'judean_cypress_sculpt'")

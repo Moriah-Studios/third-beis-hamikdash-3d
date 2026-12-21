@@ -35,6 +35,7 @@ import { createVolumePlume, setVolumePlumeQuality } from '../materials/volumePlu
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
+import { createSculptedAnimalManager, type SculptedAnimalAsset } from './sculptedAnimalLoader';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
 import { buildKorbanosStage } from './korbanosStage';
@@ -157,8 +158,11 @@ function addWithLOD(parent: THREE.Group, mesh: THREE.Mesh, cells: readonly [numb
       simplified.dispose();
     }
   }
-  if (versions.length > 1) parent.add(detailLevels(versions, errors));
-  else parent.add(mesh);
+  if (versions.length > 1) {
+    const lod = detailLevels(versions, errors);
+    lod.name = mesh.name;
+    parent.add(lod);
+  } else parent.add(mesh);
 }
 
 /** A ring of the trunk: height and length of its centre, half width, and reach above and below. */
@@ -263,9 +267,11 @@ interface BeastMaterials { coat: THREE.Material; horn: THREE.Material; wool: THR
  * sent away, between the horns. `'neck'` ties it around the neck of the goat for Hashem, on the side of the throat that faces its
  * place of slaughter (Yoma 4:2). `true` is `'horns'`.
  */
-function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool: boolean | 'horns' | 'neck' = false): THREE.Group {
-  const group = new THREE.Group();
-  group.name = name;
+function sculptBeastGeometries(spec: Beast, seed: number, wool: boolean | 'horns' | 'neck' = false): {
+  hide: THREE.BufferGeometry | null;
+  horn: THREE.BufferGeometry | null;
+  wool: THREE.BufferGeometry | null;
+} {
   const rand = seededRandom(seed);
   const phase = rand() * 40;
   const { base, dark, pale } = spec.coat;
@@ -467,19 +473,52 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
 
   // The head is joined to the body, so that each material needs one mesh.
   head.updateMatrix();
-  const add = (part: string, ofBody: Sculpt | null, ofHead: Sculpt, material: THREE.Material): void => {
+  const buildMerged = (ofBody: Sculpt | null, ofHead: Sculpt): THREE.BufferGeometry | null => {
     const parts = [ofBody?.build(), ofHead.empty ? undefined : ofHead.build().applyMatrix4(head.matrix)].filter((g) => g !== undefined);
-    if (!parts.length) return;
-    const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+    if (!parts.length) return null;
+    const merged = mergeGeometries(parts);
     for (const g of parts) g.dispose();
+    return merged ?? null;
+  };
+  return {
+    hide: buildMerged(skin, face),
+    horn: buildMerged(horn, horns),
+    wool: buildMerged(wool === 'neck' ? redBody : null, red),
+  };
+}
+
+function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool: boolean | 'horns' | 'neck' = false): THREE.Group {
+  const group = new THREE.Group();
+  group.name = name;
+  const geos = sculptBeastGeometries(spec, seed, wool);
+  const attach = (part: string, geometry: THREE.BufferGeometry | null, material: THREE.Material): void => {
+    if (!geometry) return;
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `${name}: ${part}`;
     mesh.castShadow = mesh.receiveShadow = true;
     addWithLOD(group, mesh, [0.022, 0.06], true);
   };
-  add('hide', skin, face, materials.coat);
-  add('horns, hooves and eyes', horn, horns, materials.horn);
-  add('crimson wool', wool === 'neck' ? redBody : null, red, materials.wool);
+  attach('hide', geos.hide, materials.coat);
+  attach('horns, hooves and eyes', geos.horn, materials.horn);
+  attach('crimson wool', geos.wool, materials.wool);
   return tagSource(group, 'beis_hamitbachayim');
+}
+
+/** Export raw high-resolution anatomical hide & horn/hoof/eye geometries for offline Blender PBR baking (zero crimson wool). */
+export function buildBeastGeometryForBake(kind: 'bull' | 'goat' | 'lamb'): { hide: THREE.BufferGeometry; horn: THREE.BufferGeometry } {
+  const [spec, seed] = kind === 'bull'
+    ? [YOUNG_BULL, 11] as const
+    : kind === 'goat'
+      ? [HE_GOAT, 23] as const
+      : [LAMB, 31] as const;
+  const geos = sculptBeastGeometries(spec, seed, false);
+  geos.wool?.dispose();
+  if (!geos.hide || !geos.horn) {
+    geos.hide?.dispose();
+    geos.horn?.dispose();
+    throw new Error(`Failed to build ${kind} bake geometry`);
+  }
+  return { hide: geos.hide, horn: geos.horn };
 }
 
 // ---------------------------------------------------------------------------
@@ -2414,6 +2453,23 @@ function eveningEmbers(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel)
 /** Beasts that the stages borrow. Their geometry is shared. */
 interface RiteBeasts { goat: () => THREE.Object3D; plainGoat: () => THREE.Object3D; lamb: () => THREE.Object3D }
 
+const animalAssetForName = (nm: string): SculptedAnimalAsset | null =>
+  nm === 'par_kohen_gadol' || nm === 'korban_olah_bull'
+    ? 'korban_bull_sculpt'
+    : nm === 'seir_lashem' || nm === 'seir_laazazel'
+      ? 'korban_goat_sculpt'
+      : nm === 'kivsei_hatamid' || nm === 'korban_lamb'
+        ? 'korban_lamb_sculpt'
+        : null;
+
+const stripSculptedOverlays = (root: THREE.Object3D): void => {
+  const drop: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (o.name.startsWith('sculpted-animal-')) drop.push(o);
+  });
+  for (const o of drop) o.removeFromParent();
+};
+
 /** Everything that a stage shows beside the Kohen Gadol, the bull and the lots. Null when the model already has it all. */
 function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts: RiteBeasts, eastKevesh = false): THREE.Object3D | null {
   const p = new Prop(stock);
@@ -2444,6 +2500,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
   };
   const borrowed = (beast: THREE.Object3D): THREE.Object3D => {
     const copy = beast.clone();
+    stripSculptedOverlays(copy);
     copy.traverse((o) => { o.layers.set(0); o.visible = true; });
     copy.position.set(0, 0, 0);
     copy.rotation.set(0, 0, 0);
@@ -3058,6 +3115,16 @@ export function buildAvodahSequences(
   const indoors: readonly KohenGadolPoseSpot[] = ['kodesh_hakodashim', 'paroches_sprinkle'];
 
   let quality: QualityPreset = 'medium';
+  const animalMgr = createSculptedAnimalManager();
+  const masterAnimalUnregs: Array<() => void> = [];
+  const korbanAnimalUnregs: Array<() => void> = [];
+  const registerAnimalsIn = (root: THREE.Object3D, bucket: Array<() => void>): void => {
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Group)) return;
+      const asset = animalAssetForName(obj.name);
+      if (asset) bucket.push(animalMgr.register({ root: obj, asset }));
+    });
+  };
   let eastKevesh = false;
   let evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center';
   const devirDx = (era: TempleEraId): number => evenHashtiyahDxFor(era, evenHashtiyah);
@@ -3197,6 +3264,7 @@ export function buildAvodahSequences(
       bullMaster = sculptBeast('par_kohen_gadol', YOUNG_BULL, beastMaterials, 11);
       bullMaster.position.set(...meters(BULL));
       bullMaster.visible = false;
+      registerAnimalsIn(bullMaster, masterAnimalUnregs);
       group.add(bullMaster);
       bullMaster.updateMatrixWorld(true);
     }
@@ -3210,6 +3278,7 @@ export function buildAvodahSequences(
         const goat = sculptBeast(side < 0 ? 'seir_lashem' : 'seir_laazazel', HE_GOAT, beastMaterials, 23, side > 0 ? 'horns' : 'neck');
         goat.position.set(...meters([KALPI[0] + 0.6, 4, KALPI[2] + side * 2.9]));
         goat.rotation.y = WEST;
+        registerAnimalsIn(goat, masterAnimalUnregs);
         goatsMaster.add(goat);
       }
       goatsMaster.visible = false;
@@ -3240,11 +3309,18 @@ export function buildAvodahSequences(
   const beasts: RiteBeasts = {
     goat: () => getGoats().children[1]!,
     plainGoat: () => getGoats().children[0]!,
-    lamb: () => (lamb ??= sculptBeast('kivsei_hatamid', LAMB, beastMaterials, 31)),
+    lamb: () => {
+      if (!lamb) {
+        lamb = sculptBeast('kivsei_hatamid', LAMB, beastMaterials, 31);
+        registerAnimalsIn(lamb, masterAnimalUnregs);
+      }
+      return lamb;
+    },
   };
   /** Builds the vessels of a stage when they are first asked for, and keeps them in `root` while the era is in view. */
   const ritesOf = (era: TempleEraId, root: THREE.Object3D): Pick<Scene, 'ritesFor' | 'free'> => {
     const built = new Map<string, THREE.Object3D | null>();
+    const riteAnimalUnregs: Array<() => void> = [];
     return {
       ritesFor: (state) => {
         const stage = stageOf(state, era);
@@ -3255,6 +3331,7 @@ export function buildAvodahSequences(
           rite = buildRite(stage, era, stock, beasts, era === 'bayis_shlishi' && eastKevesh);
           built.set(cacheKey, rite);
           if (rite) {
+            registerAnimalsIn(rite, riteAnimalUnregs);
             placeDevirPanForShift(rite, era);
             applyQualityToSubtree(rite);
             root.add(rite);
@@ -3266,6 +3343,8 @@ export function buildAvodahSequences(
         return rite;
       },
       free: () => {
+        for (const unreg of riteAnimalUnregs) unreg();
+        riteAnimalUnregs.length = 0;
         for (const rite of built.values()) {
           if (!rite) continue;
           rite.removeFromParent();
@@ -3341,8 +3420,16 @@ export function buildAvodahSequences(
   };
   /** The animals of Seder HaKorbanos: new ones each time, which the stage frees with its rite. */
   const korbanBeasts = {
-    bull: () => sculptBeast('korban_olah_bull', YOUNG_BULL, beastMaterials, 17),
-    lamb: () => sculptBeast('korban_lamb', LAMB, beastMaterials, 33),
+    bull: () => {
+      const b = sculptBeast('korban_olah_bull', YOUNG_BULL, beastMaterials, 17);
+      registerAnimalsIn(b, korbanAnimalUnregs);
+      return b;
+    },
+    lamb: () => {
+      const l = sculptBeast('korban_lamb', LAMB, beastMaterials, 33);
+      registerAnimalsIn(l, korbanAnimalUnregs);
+      return l;
+    },
   };
   const thirdRites = ritesOf('bayis_shlishi', group);
   // The engine watches `eraGroup` for moving people, and so it keeps their shadows up to date.
@@ -3374,6 +3461,7 @@ export function buildAvodahSequences(
   /** The same object in another place, in full detail. `at` is where its point `from` comes to, in amos. */
   const copyTo = (part: THREE.Object3D, from: Vec3, at: Vec3, into: THREE.Object3D): THREE.Object3D => {
     const copy = part.clone();
+    stripSculptedOverlays(copy);
     // The rooms of the Third House may have hidden the original just now.
     copy.traverse((o) => { o.layers.set(0); o.visible = true; });
     copy.position.add(v3(...meters([at[0] - from[0], at[1] - from[1], at[2] - from[2]])));
@@ -3435,12 +3523,14 @@ export function buildAvodahSequences(
     const lots = getEraRitePlaceAmos('lots', era).pos;
     let eraBull: THREE.Object3D | null = null;
     let eraGoats: THREE.Object3D | null = null;
+    const eraAnimalUnregs: Array<() => void> = [];
     let eraKalpi: THREE.Object3D | null = null;
     let eraCloud: ReturnType<typeof buildHolyCloud> | null = null;
     let eraThread: ReturnType<typeof buildCrimsonThread> | null = null;
     const ensureEraBull = (): THREE.Object3D => {
       if (!eraBull) {
         eraBull = copyTo(getBull(), BULL, [bx - 1.13, by, bz - 2.2], root);
+        registerAnimalsIn(eraBull, eraAnimalUnregs);
         eraBull.updateMatrixWorld(true);
       }
       return eraBull;
@@ -3448,6 +3538,7 @@ export function buildAvodahSequences(
     const ensureEraGoats = (): THREE.Object3D => {
       if (!eraGoats) {
         eraGoats = copyTo(getGoats(), KALPI, lots, root);
+        registerAnimalsIn(eraGoats, eraAnimalUnregs);
         eraGoats.updateMatrixWorld(true);
       }
       return eraGoats;
@@ -3507,6 +3598,8 @@ export function buildAvodahSequences(
       ensureThread: ensureEraThread,
       ritesFor: eraRites.ritesFor,
       free: () => {
+        for (const unreg of eraAnimalUnregs) unreg();
+        eraAnimalUnregs.length = 0;
         for (const fig of cast.values()) fig.dispose?.();
         cast.clear();
         congregation.free();
@@ -3753,6 +3846,7 @@ export function buildAvodahSequences(
     getRealismMode: () => realismMode,
     setQuality(next: QualityPreset) {
       quality = next;
+      animalMgr.setQuality(next);
       setVolumePlumeQuality(next);
       applyStockQuality();
       applyQualityToSubtree(group);
@@ -3787,6 +3881,11 @@ export function buildAvodahSequences(
     },
     dispose() {
       apply(DEFAULT_SEQUENCE_STATE);
+      for (const unreg of korbanAnimalUnregs) unreg();
+      korbanAnimalUnregs.length = 0;
+      for (const unreg of masterAnimalUnregs) unreg();
+      masterAnimalUnregs.length = 0;
+      animalMgr.dispose();
       korban?.dispose();
       korban = null;
       leave(present);

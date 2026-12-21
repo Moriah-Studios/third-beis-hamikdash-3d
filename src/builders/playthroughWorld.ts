@@ -26,6 +26,8 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
+import type { QualityPreset } from '../engine/scene';
+import { createSculptedAnimalManager, type SculptedAnimalTarget } from './sculptedAnimalLoader';
 import { applyDetailedWalkGait, buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
   getJourneyBystanders,
@@ -82,6 +84,7 @@ export interface PlaythroughWorld {
   triggerPlayerGesture(gesture: PlayerGestureKind, feetAmos: Vec3): boolean;
   getVisibleCallouts(camera: THREE.Camera, width: number, height: number, feetAmos: Vec3): ScreenCallout[];
   setHovered(id: string | null): void;
+  setQuality(quality: QualityPreset): void;
   clear(): void;
   dispose(): void;
 }
@@ -464,6 +467,7 @@ function buildSheep(mats: WorldMats, geo: GeoPool, variant: SheepVariant): THREE
   const faceMat = variant === 'old_ram' ? mats.woolBrown : variant === 'ear_blemish' ? mats.woolBrown : mats.linenWarm;
 
   const sh = new THREE.Mesh(geo.circle(0.45, 14), mats.contactShadow);
+  sh.name = 'contact_shadow';
   sh.rotation.x = -Math.PI / 2;
   sh.position.y = 0.015;
   sh.scale.setScalar(s);
@@ -599,6 +603,7 @@ function buildSheep(mats: WorldMats, geo: GeoPool, variant: SheepVariant): THREE
 function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): THREE.Group {
   const g = new THREE.Group();
   const sh = new THREE.Mesh(geo.circle(0.42, 14), mats.contactShadow);
+  sh.name = 'contact_shadow';
   sh.rotation.x = -Math.PI / 2;
   sh.position.y = 0.015;
   g.add(sh);
@@ -647,14 +652,18 @@ function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): T
     headGroup.add(ear);
   }
 
-  // Crimson wool strip (Leshon Shel Zehoris — Yoma 4:2!)
+  // Crimson wool strip (Leshon Shel Zehoris — Yoma 4:2!) kept in its own child group so sculpted swaps preserve it.
+  const ribbonGroup = new THREE.Group();
+  ribbonGroup.name = 'lashon_ribbon';
+  ribbonGroup.position.copy(headGroup.position);
   const ribbon = new THREE.Mesh(geo.torus(ribbonAt === 'horns' ? 0.08 : 0.095, 0.018, 6, 12), mats.crimson);
   ribbon.rotation.x = Math.PI / 2;
   ribbon.position.set(0, ribbonAt === 'horns' ? 0.34 : 0.10, ribbonAt === 'horns' ? 0.12 : 0.10);
-  headGroup.add(ribbon);
+  ribbonGroup.add(ribbon);
   const ribbonTail = new THREE.Mesh(geo.box(0.03, 0.18, 0.012), mats.crimson);
   ribbonTail.position.set(0.06, ribbonAt === 'horns' ? 0.24 : 0.02, ribbonAt === 'horns' ? 0.12 : 0.15);
-  headGroup.add(ribbonTail);
+  ribbonGroup.add(ribbonTail);
+  g.add(ribbonGroup);
 
   const tail = new THREE.Mesh(geo.cone(0.032, 0.14, 6), mats.woolCream);
   tail.rotation.x = -0.65;
@@ -680,6 +689,7 @@ function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): T
 function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
   const sh = new THREE.Mesh(geo.circle(0.95, 16), mats.contactShadow);
+  sh.name = 'contact_shadow';
   sh.rotation.x = -Math.PI / 2;
   sh.position.y = 0.015;
   g.add(sh);
@@ -711,7 +721,10 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
   muzzle.position.set(0, -0.06, 0.44);
   headGroup.add(muzzle);
 
-  // Sweeping gilded lyre-shaped horns (TubeGeometry!)
+  // Sweeping gilded lyre-shaped horns + olive wreath kept in a separate child group so sculpted swaps preserve them!
+  const gildedGroup = new THREE.Group();
+  gildedGroup.name = 'gilded_horns_wreath';
+  gildedGroup.position.copy(headGroup.position);
   for (const side of [-1, 1]) {
     const horn = new THREE.Mesh(
       geo.tube(`ox-horn-${side}`, [
@@ -721,7 +734,7 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
       ], 0.042, 12, 7),
       mats.gold,
     );
-    headGroup.add(horn);
+    gildedGroup.add(horn);
     const ear = new THREE.Mesh(geo.capsule(0.045, 0.14, 4, 6), mats.oxBrown);
     ear.position.set(side * 0.22, 0.06, 0.10);
     ear.rotation.z = side * -1.2;
@@ -732,7 +745,8 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
   const wreath = new THREE.Mesh(geo.torus(0.17, 0.05, 6, 14), mats.oliveLeaf);
   wreath.rotation.x = Math.PI / 2;
   wreath.position.set(0, 0.20, 0.16);
-  headGroup.add(wreath);
+  gildedGroup.add(wreath);
+  g.add(gildedGroup);
 
   // Hanging tufted tail
   const tail = new THREE.Mesh(geo.cyl(0.025, 0.018, 0.65, 6), mats.oxDark);
@@ -1323,6 +1337,7 @@ function buildStationActor(
   era: TempleEraId,
   props: ReadonlySet<PlayerPropId>,
   suppressSequenceDuplicate = false,
+  registerAnimal?: (target: SculptedAnimalTarget) => void,
 ): THREE.Group {
   const g = new THREE.Group();
   const civ = dressForCivilian(era);
@@ -1449,6 +1464,12 @@ function buildStationActor(
       const ox = buildGildedOx(mats, geo);
       ox.position.set(1.18, 0, 0.05);
       ox.rotation.y = -0.35;
+      registerAnimal?.({
+        root: ox,
+        asset: 'korban_bull_sculpt',
+        scale: 0.96,
+        keepVisible: (ch) => /shadow|gilded|wreath/i.test(ch.name),
+      });
       g.add(ox);
       const flutist = buildCharacter(mats, geo, 'levi', false);
       flutist.root.position.set(-0.38, 0, 1.65);
@@ -1488,9 +1509,11 @@ function buildStationActor(
       g.add(kalpi);
       const goatRight = buildGoat(mats, geo, 'neck');
       goatRight.position.set(-1.45, 0, 0.85);
+      registerAnimal?.({ root: goatRight, asset: 'korban_goat_sculpt', scale: 1.0 });
       g.add(goatRight);
       const goatLeft = buildGoat(mats, geo, 'horns');
       goatLeft.position.set(1.45, 0, 0.85);
+      registerAnimal?.({ root: goatLeft, asset: 'korban_goat_sculpt', scale: 1.0 });
       g.add(goatLeft);
       break;
     }
@@ -1802,6 +1825,12 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   let playerBank = 0;
   let playerGaitCycles = 0;
   let followerLamb: THREE.Group | null = null;
+  let followerLambUnreg: (() => void) | null = null;
+  const animalMgr = createSculptedAnimalManager();
+  const sceneAnimalUnregs: Array<() => void> = [];
+  const registerSceneAnimal = (target: SculptedAnimalTarget): void => {
+    sceneAnimalUnregs.push(animalMgr.register(target));
+  };
   let lambHopBoost = 0;
   const lambWorldPos = new THREE.Vector3();
   const lambGoalScratch = new THREE.Vector3();
@@ -1823,6 +1852,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   };
 
   const clearActors = (): void => {
+    for (const unreg of sceneAnimalUnregs) unreg();
+    sceneAnimalUnregs.length = 0;
     for (const n of nodes) {
       n.beacon.ring.geometry.dispose();
       disposeActorResources(n.root);
@@ -1981,6 +2012,11 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     if (props.has('lamb')) {
       if (!followerLamb) {
         followerLamb = buildSheep(mats, geo, 'valid_lamb');
+        followerLambUnreg = animalMgr.register({
+          root: followerLamb,
+          asset: 'korban_lamb_sculpt',
+          scale: 0.90,
+        });
         group.add(followerLamb);
         lambInitialized = false;
       }
@@ -2067,7 +2103,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
           || (hasTempleSeq && state.stepIdx === 3 && interact.actorKind === 'yk_crimson_wool')
         ))
         || (state.specId === 'kohen_morning_payis' && interact.actorKind === 'ketores_altar');
-      const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props, suppressSeqProp);
+      const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props, suppressSeqProp, registerSceneAnimal);
       root.add(actor);
 
       const animalHeads: THREE.Object3D[] = [];
@@ -2580,9 +2616,15 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     triggerPlayerGesture,
     getVisibleCallouts,
     setHovered(id) { hoveredId = id; },
+    setQuality(quality) {
+      animalMgr.setQuality(quality);
+    },
     clear,
     dispose() {
       clear();
+      followerLambUnreg?.();
+      followerLambUnreg = null;
+      animalMgr.dispose();
       playerRig?.skeleton?.dispose();
       dotInst.dispose();
       ringInst.dispose();

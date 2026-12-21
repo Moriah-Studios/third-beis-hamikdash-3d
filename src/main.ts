@@ -3400,6 +3400,7 @@ async function boot(): Promise<Temple> {
               await syncHumanQuality(engine.quality);
               if (token !== playthroughToken) return;
               playthroughWorld = createPlaythroughWorld();
+              playthroughWorld.setQuality(engine.quality);
               addOverlay(playthroughWorld.group);
             }
             if (!playthroughCtrl) {
@@ -4248,6 +4249,7 @@ async function boot(): Promise<Temple> {
     life?.setQuality(quality);
     avodah?.setQuality(quality);
     festival?.setQuality(quality);
+    playthroughWorld?.setQuality(quality);
     jerusalemCity?.setQuality(quality);
     setHumanQuality?.(quality, materials);
     if (quality === 'high' || quality === 'ultra') {

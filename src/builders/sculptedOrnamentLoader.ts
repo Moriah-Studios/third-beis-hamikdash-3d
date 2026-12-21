@@ -18,6 +18,8 @@ import { indexExact, refreshOrnament } from '../engine/visibility';
 export type SculptedOrnamentName =
   | 'temple_rosette_sculpt'
   | 'temple_pomegranate_sculpt'
+  | 'temple_golden_vine_cluster_sculpt'
+  | 'temple_palm_relief_sculpt'
   | 'judean_olive_sculpt'
   | 'judean_cypress_sculpt'
   | 'judean_outcrop_crag_sculpt'
@@ -48,6 +50,8 @@ export interface SculptedSwapperOptions {
 const VALID_ASSETS: ReadonlySet<string> = new Set<SculptedOrnamentName>([
   'temple_rosette_sculpt',
   'temple_pomegranate_sculpt',
+  'temple_golden_vine_cluster_sculpt',
+  'temple_palm_relief_sculpt',
   'judean_olive_sculpt',
   'judean_cypress_sculpt',
   'judean_outcrop_crag_sculpt',
@@ -180,12 +184,14 @@ function projectOrnamentUV(g: THREE.BufferGeometry, tile: number): void {
 
 /**
  * Extract and merge all mesh geometries under `group` with local transforms baked in,
- * normalizing strictly to indexed `{ position, normal, uv }`.
+ * normalizing strictly to indexed `{ position, normal, uv }` (plus vertex-color patina
+ * matching `templeArchitecture.ts`'s `inCarved` shader when `withPatina` is true).
  */
 export function extractOrnamentGeometry(
   group: THREE.Group,
   boxUvTile = 1.2,
   scale = 1,
+  withPatina = false,
 ): THREE.BufferGeometry | null {
   group.updateMatrixWorld(true);
   const invRoot = new THREE.Matrix4().copy(group.matrixWorld).invert();
@@ -212,6 +218,23 @@ export function extractOrnamentGeometry(
   if (scale !== 1) merged.scale(scale, scale, scale);
   indexExact(merged);
   merged.computeBoundingBox();
+  if (withPatina) {
+    const pos = merged.getAttribute('position');
+    const nrm = merged.getAttribute('normal');
+    const minZ = merged.boundingBox!.min.z;
+    const zSpan = Math.max(1e-4, merged.boundingBox!.max.z - minZ);
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const zNorm = Math.max(0, Math.min(1, (pos.getZ(i) - minZ) / zSpan));
+      const nz = nrm ? Math.max(0, nrm.getZ(i)) : 0;
+      const t = Math.max(0, Math.min(1, 0.28 + 0.50 * zNorm + 0.28 * nz));
+      const s = t * t * (3 - 2 * t);
+      colors[i * 3] = 0.30 + (1.0 - 0.30) * s;
+      colors[i * 3 + 1] = 0.14 + (0.96 - 0.14) * s;
+      colors[i * 3 + 2] = 0.04 + (0.88 - 0.04) * s;
+    }
+    merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
   merged.computeBoundingSphere();
   return merged;
 }
@@ -326,12 +349,18 @@ export function createSculptedAssetSwapper(
         return;
       }
 
-      const unique = new Map<string, { asset: SculptedOrnamentName; palette?: SculptedFoliagePalette }>();
+      const meshNeedsPatina = (mesh: THREE.InstancedMesh): boolean =>
+        Boolean(
+          (mesh.material as THREE.MeshStandardMaterial)?.vertexColors
+            || (mesh.userData.baseGeometry as THREE.BufferGeometry | undefined)?.getAttribute('color'),
+        );
+      const unique = new Map<string, { asset: SculptedOrnamentName; palette?: SculptedFoliagePalette; withPatina: boolean }>();
       for (const mesh of targets) {
         const asset = mesh.userData.sculptAsset as SculptedOrnamentName;
         const palette = mesh.userData.sculptFoliagePalette as SculptedFoliagePalette | undefined;
-        const key = palette ? `${asset}:foliage` : `${asset}:ornament`;
-        if (!unique.has(key)) unique.set(key, { asset, palette });
+        const withPatina = !palette && meshNeedsPatina(mesh);
+        const key = palette ? `${asset}:foliage` : withPatina ? `${asset}:ornament:patina` : `${asset}:ornament`;
+        if (!unique.has(key)) unique.set(key, { asset, palette, withPatina });
       }
 
       // Count this batch's requests before the first await and release them only once all have settled,
@@ -340,12 +369,12 @@ export function createSculptedAssetSwapper(
       for (const slot of slots) acquirePending(slot);
       let loaded: readonly (readonly [string, SculptedOrnamentName, THREE.BufferGeometry | null])[];
       try {
-        loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette }]) => {
+        loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette, withPatina }]) => {
           try {
             const group = await loadHeroAsset(asset, nextTier);
             const geo = palette
               ? extractFoliageGeometry(group, palette)
-              : extractOrnamentGeometry(group, 1.2, ornamentScale);
+              : extractOrnamentGeometry(group, 1.2, ornamentScale, withPatina);
             return [key, asset, geo] as const;
           } catch {
             return [key, asset, null] as const;
@@ -382,7 +411,8 @@ export function createSculptedAssetSwapper(
       for (const mesh of targets) {
         const asset = mesh.userData.sculptAsset as SculptedOrnamentName;
         const palette = mesh.userData.sculptFoliagePalette as SculptedFoliagePalette | undefined;
-        const key = palette ? `${asset}:foliage` : `${asset}:ornament`;
+        const withPatina = !palette && meshNeedsPatina(mesh);
+        const key = palette ? `${asset}:foliage` : withPatina ? `${asset}:ornament:patina` : `${asset}:ornament`;
         // A failed load falls back to the procedural base, never to the previous tier's geometry (disposed below).
         const geo = nextGeos.get(key) ?? (mesh.userData.baseGeometry as THREE.BufferGeometry);
         if (mesh.geometry !== geo) {

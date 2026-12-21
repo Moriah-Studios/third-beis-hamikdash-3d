@@ -67,6 +67,30 @@ const ASSET_TIER_SIMPLIFY = {
   headwear_mitznefes_sculpt: {
     lite: { ratio: 0.48, error: 0.008 },
   },
+  temple_palm_relief_sculpt: {
+    hd: { ratio: 0.55, error: 0.012 },
+    lite: { ratio: 0.24, error: 0.025 },
+  },
+  temple_golden_vine_cluster_sculpt: {
+    hd: { ratio: 0.72, error: 0.010 },
+    lite: { ratio: 0.45, error: 0.018 },
+  },
+  ritual_arba_minim_sculpt: {
+    hd: { ratio: 0.70, error: 0.010 },
+    lite: { ratio: 0.36, error: 0.018 },
+  },
+  korban_lamb_sculpt: {
+    lite: { ratio: 0.48, error: 0.012 },
+  },
+  korban_bull_sculpt: {
+    lite: { ratio: 0.45, error: 0.012 },
+  },
+  korban_goat_sculpt: {
+    lite: { ratio: 0.45, error: 0.012 },
+  },
+  korban_dove_sculpt: {
+    lite: { ratio: 0.65, error: 0.012 },
+  },
 };
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */

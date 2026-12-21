@@ -1416,7 +1416,11 @@ export class Kit {
               ? 'temple_rosette_sculpt'
               : name === 'pomegranate'
                 ? 'temple_pomegranate_sculpt'
-                : undefined;
+                : name === 'grapes'
+                  ? 'temple_golden_vine_cluster_sculpt'
+                  : name === 'palm' || name === 'palmGold' || name === 'palmIn'
+                    ? 'temple_palm_relief_sculpt'
+                    : undefined;
             const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
             if (sculptAsset && versions[0]) versions[0].userData.sculptAsset = sculptAsset;
             const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
@@ -2448,7 +2452,13 @@ const SPECK = 1.3;
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
-    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.09 }, { geometry: palms[2]!.clone(), error: 0.14 }],
+    mat,
+    geometry: palms[0]!.clone(),
+    coarse: [
+      { geometry: palms[0]!.clone(), error: 0.045 },
+      { geometry: palms[1]!.clone(), error: 0.09 },
+      { geometry: palms[2]!.clone(), error: 0.14 },
+    ],
   });
   /** Carved gold for the rooms, finest first. Each version after the first comes with its error. */
   const carved = (hollow: number, geometry: THREE.BufferGeometry, ...coarse: [THREE.BufferGeometry, number][]): OrnamentPart[] => [{
@@ -2476,7 +2486,13 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     columnGilt: () => columnParts(true),
     palm: () => [palm('shish')],
     palmGold: () => [palm('gold')],
-    palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.16], [palms[2]!.clone(), 0.25]),
+    palmIn: () => carved(
+      0.35,
+      applyBoxUV(palms[0]!.clone(), GOLD_TILE),
+      [applyBoxUV(palms[0]!.clone(), GOLD_TILE), 0.045],
+      [palms[1]!.clone(), 0.16],
+      [palms[2]!.clone(), 0.25],
+    ),
     baluster: () => [{
       mat: 'shish',
       geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 7, 0.4, 0.3),
@@ -2497,7 +2513,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     ringGold: () => [merging('gold', doorRing(), 0.14, 0.3)],
     ringIn: () => [merging('inGold', doorRing(), 0.14, 0.3)],
     leaf: () => carved(0.3, vineLeafGeometry(), [vineLeafGeometry(1), 0.1], [vineLeafGeometry(2), 0.3]),
-    grapes: () => carved(0.17, grapesGeometry(), [grapesGeometry(1), 0.045], [grapesGeometry(2), 0.13]),
+    grapes: () => carved(0.17, grapesGeometry(), [grapesGeometry(0), 0.030], [grapesGeometry(1), 0.065], [grapesGeometry(2), 0.14]),
     pomegranate: () => [{
       mat: 'inBronze',
       geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8),
@@ -5485,7 +5501,11 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
                 ? 'temple_rosette_sculpt'
                 : ornamentName === 'pomegranate'
                   ? 'temple_pomegranate_sculpt'
-                  : undefined)
+                  : ornamentName === 'grapes'
+                    ? 'temple_golden_vine_cluster_sculpt'
+                    : ornamentName === 'palm' || ornamentName === 'palmGold' || ornamentName === 'palmIn'
+                      ? 'temple_palm_relief_sculpt'
+                      : undefined)
               : undefined;
             const versions = skipLod0
               ? coarse.map((c) => version(c.geometry))
