@@ -64,6 +64,9 @@ export interface ShittahOptions {
   rishonUlamHeight: 'melachim_30' | 'divrei_hayamim_120'
   sheniAzarahGates: 'middos_7' | 'abba_yosi_13'
   masterLayout: 'yechezkel_500' | 'ramchal_334x329'
+  yomKippurMusafOrder: 'rambam_afternoon' | 'rashi_morning'
+  mikdashShofar: 'mishnah_ibex' | 'rambam_ram'
+  sukkosAravahCircuit: 'rambam_lulav' | 'rashi_aravah'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -112,6 +115,9 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   rishonUlamHeight: 'melachim_30',
   sheniAzarahGates: 'middos_7',
   masterLayout: 'yechezkel_500',
+  yomKippurMusafOrder: 'rambam_afternoon',
+  mikdashShofar: 'mishnah_ibex',
+  sukkosAravahCircuit: 'rambam_lulav',
 }
 
 interface PresetText {
@@ -209,6 +215,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: {
       ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', meilBells: 'rashi_36',
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
+      yomKippurMusafOrder: 'rashi_morning', sukkosAravahCircuit: 'rashi_aravah',
     },
     en: {
       name: 'Rashi and Middos',
@@ -460,6 +467,7 @@ export type ShittahZoneId =
   | 'sanctuary'
   | 'vessels_garments'
   | 'second_temple'
+  | 'avodah_rites'
 
 export interface ShittahZone {
   readonly id: ShittahZoneId
@@ -497,6 +505,11 @@ export const SHITTAH_ZONES: readonly ShittahZone[] = [
     id: 'second_temple',
     en: { title: 'Bayis Sheni Architectural Plans', subtitle: 'Lion-shaped outline, Ta’im cells, Ulam Rovadin, and Azarah chambers' },
     he: { title: 'תבנית בית שני', subtitle: 'צורת הארי, שלושים ושמונה התאים, הרובדים ושש הלשכות' },
+  },
+  {
+    id: 'avodah_rites',
+    en: { title: 'Avodah & Festival Rites', subtitle: 'Yom Kippur Musaf order, Mikdash shofar, and Sukkos altar circuit' },
+    he: { title: 'סדר העבודה והמועדים', subtitle: 'סדר מוסף יום הכיפורים, שופר המקדש והקפות המזבח בסוכות' },
   },
 ]
 
@@ -1156,6 +1169,48 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'מתאר־העל של בית שלישי',
       optionA: choice('יחזקאל · ריבוע 500 × 500', 'מתאר החצר הנבואי התקני של 500 על 500 אמה, מרווח של 100 אמה בין השערים, בתי שער בגובה 25 אמה וגזרה מערבית מלאה.', 'יחזקאל מ, ה–כז; מב, טו–כ · משנה מדות ב, א; ה, א'),
       optionB: choice('רמח״ל · 334 × 329 משכני עליון', 'מעטפת החצר של הרמח״ל במידת 334 על 329 אמה המקיפה חצר של 317 על 312 אמה, מרווח אחורי של 11 אמה מאחורי הבית, שערי 50 אמה ועמודי אילים בני 60 אמה.', 'רמח״ל, משכני עליון א, א–ט; ב, ב–ה · יחזקאל מ, ה–כז'),
+    },
+  },
+  {
+    key: 'yomKippurMusafOrder', zone: 'avodah_rites', values: ['rambam_afternoon', 'rashi_morning'],
+    focusAmos: { pos: [-1.5, 18.4, 14], target: [4, 14.6, 3.6], fov: 52 },
+    en: {
+      title: 'Yom Kippur Musaf Order',
+      optionA: choice('Rambam · Musaf after Torah reading', 'After Torah reading and returning to Bigdei Zahav, the Kohen Gadol offers the outer Musaf goat, his ram, the people’s ram, the Emurim, and then the afternoon Tamid.', 'Rambam, Hilchos Avodas Yom HaKippurim 4:1–2 · Mishnah Yoma 7:3'),
+      optionB: choice('Rashi & R’ Akiva · Bull & 7 lambs in morning', 'Per R’ Akiva (Yoma 70a) and Rashi, the Musaf bull and seven lambs accompany the morning Tamid, leaving the outer Musaf goat and two rams for the afternoon.', 'Bavli Yoma 70a · Rashi there · Mishnah Yoma 7:3'),
+    },
+    he: {
+      title: 'סדר מוסף יום הכיפורים',
+      optionA: choice('רמב״ם · מוסף אחר קריאת התורה', 'לאחר קריאת התורה וחזרה לבגדי זהב מקריב הכהן הגדול את שעיר המוסף החיצון, את אילו, את איל העם, את האימורים ולבסוף תמיד של בין הערביים.', 'רמב״ם הלכות עבודת יום הכיפורים ד, א–ב · משנה יומא ז, ג'),
+      optionB: choice('רש״י ורבי עקיבא · פר ושבעה כבשים בשחרית', 'לפי רבי עקיבא (יומא ע ע״א) ורש״י, פר המוסף ושבעת הכבשים קרבים עם תמיד של שחר, ושעיר המוסף החיצון ושני האילים נשארים לבין הערביים.', 'בבלי יומא ע ע״א · רש״י שם · משנה יומא ז, ג'),
+    },
+  },
+  {
+    key: 'mikdashShofar', zone: 'avodah_rites', values: ['mishnah_ibex', 'rambam_ram'],
+    focusAmos: { pos: [8, 3, 8.2], target: [-1.2, 2.85, 0.5], fov: 42 },
+    en: {
+      title: 'Rosh Hashanah Shofar in the Mikdash',
+      optionA: choice('Mishnah · Straight ibex horn', 'A straight wild-goat (ibex) horn with gold plating away from the mouthpiece, blown between two silver trumpets.', 'Mishnah Rosh Hashanah 3:3 · Bavli Rosh Hashanah 27a'),
+      optionB: choice('Rambam & R’ Yehudah · Bent ram’s horn', 'Following R’ Yehudah and Rambam, a curved ram’s horn blown between the two silver trumpets at the eastern gates.', 'Rambam, Hilchos Shofar 1:1–2 · Mishnah Rosh Hashanah 3:3'),
+    },
+    he: {
+      title: 'שופר ראש השנה במקדש',
+      optionA: choice('משנה · קרן יעל פשוטה', 'שופר של יעל פשוט שציפוי הזהב שלו שלא במקום הנחת הפה, נתקע בין שתי חצוצרות כסף.', 'משנה ראש השנה ג, ג · בבלי ראש השנה כז ע״א'),
+      optionB: choice('רמב״ם ורבי יהודה · קרן איל כפופה', 'כדעת רבי יהודה והרמב״ם, קרן של איל כפופה הנתקעת בין שתי חצוצרות הכסף בשערי מזרח.', 'רמב״ם הלכות שופר א, א–ב · משנה ראש השנה ג, ג'),
+    },
+  },
+  {
+    key: 'sukkosAravahCircuit', zone: 'avodah_rites', values: ['rambam_lulav', 'rashi_aravah'],
+    focusAmos: { pos: [40, 30, 46], target: [0, 4, 4], fov: 50 },
+    en: {
+      title: 'Sukkos Altar Circuit (Hoshanos)',
+      optionA: choice('Tanna Kamma & Rambam · With Lulavim', 'The Kohanim circle the altar once daily and seven times on Hoshanah Rabbah carrying the bound Lulav and Esrog.', 'Mishnah Sukkah 4:5 · Rambam, Hilchos Lulav 7:20–23'),
+      optionB: choice('Abba Shaul & Rashi · With Aravos', 'Per Abba Shaul and Rashi, the Kohanim circle the altar carrying tall willow branches (Aravos) in hand.', 'Bavli Sukkah 43b · Rashi there · Mishnah Sukkah 4:5'),
+    },
+    he: {
+      title: 'הקפות המזבח בסוכות (הושענות)',
+      optionA: choice('תנא קמא ורמב״ם · בלולבים', 'הכהנים מקיפים את המזבח פעם אחת בכל יום ושבע פעמים בהושענא רבה ולולביהם ואתרוגיהם בידיהם.', 'משנה סוכה ד, ה · רמב״ם הלכות לולב ז, כ–כג'),
+      optionB: choice('אבא שאול ורש״י · במורביות ערבה', 'לדעת אבא שאול ורש״י מקיפים הכהנים את המזבח כשמורביות ערבה גבוהות בידיהם.', 'בבלי סוכה מג ע״ב · רש״י שם · משנה סוכה ד, ה'),
     },
   },
 ]

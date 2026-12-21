@@ -275,6 +275,18 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
       he: `מעטפת משכני עליון לרמח״ל של ${ltr('334 × 329')} אמה (חצר ${ltr('317 × 312')}, מרווח אחורי של 11 אמה, שערי 50 אמה)`,
     },
   },
+  yomKippurMusafOrder: {
+    rambam_afternoon: { en: 'Outer Musaf goat & rams after Torah reading', he: 'שעיר המוסף החיצון והאילים אחר קריאת התורה' },
+    rashi_morning: { en: 'Musaf bull & 7 lambs offered with morning Tamid', he: 'פר המוסף ושבעת הכבשים עם תמיד של שחר' },
+  },
+  mikdashShofar: {
+    mishnah_ibex: { en: 'Straight ibex horn with gold rim away from lips', he: 'קרן יעל פשוטה בציפוי זהב שלא במקום הפה' },
+    rambam_ram: { en: 'Bent ram’s horn between silver trumpets', he: 'קרן איל כפופה בין חצוצרות הכסף' },
+  },
+  sukkosAravahCircuit: {
+    rambam_lulav: { en: 'Altar circuits carried with Lulav & Esrog', he: 'הקפות המזבח בלולב ואתרוג' },
+    rashi_aravah: { en: 'Altar circuits carried with tall Aravah willows', he: 'הקפות המזבח במורביות ערבה גבוהות' },
+  },
 };
 
 /**

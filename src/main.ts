@@ -1209,15 +1209,23 @@ async function boot(): Promise<Temple> {
 
   // The festivals stay out of the start. An address that names one is the only case that waits for them here.
   let library: EventLibrary | null = null;
-  const loadEvents = async (): Promise<EventLibrary> => (library ??= await import('./data/events'));
+  let avodahGuideLib: import('./ui/hud').AvodahGuideLibrary | null = null;
+  const loadAvodahGuide = async () => (avodahGuideLib ??= await import('./data/avodahGuide'));
+  const loadEvents = async (): Promise<EventLibrary> => {
+    const [mod] = await Promise.all([library ?? import('./data/events'), loadAvodahGuide().catch(() => null)]);
+    return (library ??= mod);
+  };
   // So are the stages of the daily service and of Yom Kippur: their words are not part of the first download either.
   let sequenceLib: SequenceLibrary | null = null;
-  const loadSequences = async (): Promise<SequenceLibrary> => (sequenceLib ??= await import('./data/sequences'));
+  const loadSequences = async (): Promise<SequenceLibrary> => {
+    const [mod] = await Promise.all([sequenceLib ?? import('./data/sequences'), loadAvodahGuide().catch(() => null)]);
+    return (sequenceLib ??= mod);
+  };
   const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   /** The stages of a sequence or a festival in an era. Each needs its library, which `startSequence` waits for. */
   const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] =>
-    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra, shittah.evenHashtiyah)).stages;
+    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra, shittah.evenHashtiyah, shittah.yomKippurMusafOrder)).stages;
   const stageIndex = (id: GuideId, stage: number | string, inEra: TempleEraId): number => {
     const stages = stagesIn(id, inEra);
     const named = stages.findIndex((one) => one.id === stage);
@@ -1929,13 +1937,20 @@ async function boot(): Promise<Temple> {
     },
   );
   type FestivalController = FestivalStagingController & {
-    setShittah?(options: { soregChel: boolean; ezrasNashim: boolean }): void;
+    setShittah?(options: {
+      soregChel: boolean;
+      ezrasNashim: boolean;
+      mikdashShofar: ShittahOptions['mikdashShofar'];
+      sukkosAravahCircuit: ShittahOptions['sukkosAravahCircuit'];
+    }): void;
   };
   let festival: FestivalController | undefined;
   const syncFestivalShittah = (): void => {
     festival?.setShittah?.({
       soregChel: shittah.outerCourt === 'soreg_chel',
       ezrasNashim: shittah.ezrasNashim === 'included',
+      mikdashShofar: shittah.mikdashShofar,
+      sukkosAravahCircuit: shittah.sukkosAravahCircuit,
     });
     festival?.setUrimMode?.(shittah.choshenUrimMode);
   };
@@ -2467,6 +2482,7 @@ async function boot(): Promise<Temple> {
     const prevLechem = shittah.lechemShape;
     const prevBells = shittah.meilBells;
     const prevEven = shittah.evenHashtiyah;
+    const prevMusaf = shittah.yomKippurMusafOrder;
     const prevAronPoles = shittah.aronPoles;
     const prevMenorahBase = shittah.menorahBase;
     const prevShulchanMisgeres = shittah.shulchanMisgeres;
@@ -2505,6 +2521,8 @@ async function boot(): Promise<Temple> {
     keilimStudioSetShittah?.(shittah);
     keilimUi?.setShittah?.(shittah);
     if (shittah.evenHashtiyah !== prevEven && sequence && openAvodah()) {
+      startSequence(sequence.id, sequence.stage, sequence.playing);
+    } else if (shittah.yomKippurMusafOrder !== prevMusaf && sequence?.id === 'yom_kippur') {
       startSequence(sequence.id, sequence.stage, sequence.playing);
     }
     const studioDirty: InspectableKliId[] = [];
@@ -2630,9 +2648,12 @@ async function boot(): Promise<Temple> {
     const asked = ++request;
     // A festival is shown in its own era: no present-day dome or "Today only" view may stay over it.
     if (isFestival(id) && today !== 'off') setPresentDay('off');
-    if (isFestival(id) ? !library : !sequenceLib) {
+    if ((isFestival(id) ? !library : !sequenceLib) || !avodahGuideLib) {
       film.pause();
-      const task: Promise<void> = (isFestival(id) ? loadEvents() : loadSequences()).then(() => {
+      const task: Promise<void> = Promise.all([
+        isFestival(id) ? loadEvents() : loadSequences(),
+        loadAvodahGuide().catch(() => null),
+      ]).then(() => {
         // Delete before re-entering so draw(true) is not skipped by pending.size.
         pending.delete(task);
         // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
@@ -4394,11 +4415,13 @@ async function boot(): Promise<Temple> {
     earlier?.syncAvodahVisibility();
   };
   const ahead = new THREE.Vector3();
+  const stageProjVec = new THREE.Vector3();
   const syncViewerMinimap = (): void => {
     engine.camera.getWorldDirection(ahead);
     const yaw = Math.atan2(-ahead.x, -ahead.z);
     hud.setViewer(engine.camera.position, yaw);
     if (guidedTour?.active) guidedTour.setViewer?.(engine.camera.position, yaw, era, temples.scale.x);
+    if (sequence) hud.syncStageLabels();
   };
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = (dt = 0) => {
@@ -5186,6 +5209,7 @@ async function boot(): Promise<Temple> {
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
       get sequences() { return sequenceLib; },
+      get avodahGuide() { return avodahGuideLib; },
       get live() { return moment && { moment, following: following && sequence !== null }; },
       get sound() { return audioEngine?.enabled ?? false; },
       get audioMixer() { return audioEngine?.state; },
@@ -5224,8 +5248,8 @@ async function boot(): Promise<Temple> {
       },
     },
     loadEvents() {
-      if (library && sequenceLib) return;
-      Promise.all([loadEvents(), loadSequences()]).then(() => hud.sync(), (error: unknown) => {
+      if (library && sequenceLib && avodahGuideLib) return;
+      Promise.all([loadEvents(), loadSequences(), loadAvodahGuide().catch(() => null)]).then(() => hud.sync(), (error: unknown) => {
         console.error(error);
         hud.notify('eventFailed');
       });
@@ -5365,6 +5389,17 @@ async function boot(): Promise<Temple> {
     },
     setAudioHrtf(on: boolean) {
       audioEngine?.setHrtf(on);
+    },
+    onNarratorSpeakingChange(speaking) {
+      audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
+      audioEngine?.setDuck('music', speaking ? 0.18 : 1);
+    },
+    projectAmos(amos, out) {
+      const m = templeMeters(amos);
+      stageProjVec.set(m[0], m[1], m[2]).project(engine.camera);
+      out.visible = stageProjVec.z >= -1 && stageProjVec.z <= 1;
+      out.x = (stageProjVec.x * 0.5 + 0.5) * window.innerWidth;
+      out.y = (-stageProjVec.y * 0.5 + 0.5) * window.innerHeight;
     },
   };
   await hebrewSourcesTask;

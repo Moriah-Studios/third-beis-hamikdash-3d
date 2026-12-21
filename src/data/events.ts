@@ -47,6 +47,9 @@ export type FestivalEventId =
   | 'sacred_craftsmen'
   | 'kohen_gadol_investiture'
   | 'sanhedrin_urim'
+  | 'mechusrei_kapparah'
+  | 'nesachim_chosamos'
+  | 'arachin_bedek_habayis'
 
 /** The set pieces. Each belongs to one event, and a stage shows the ones that it lists. */
 export type EventStagingKey =
@@ -195,6 +198,21 @@ export type EventStagingKey =
   | 'sanhedrin_white_feast' // the Kohen in white and the festive day, at `meeting`
   | 'urim_king_question' // the king asks, and the Kohen Gadol faces the Shechinah, at `blessing`
   | 'urim_choshen_letters' // the letters of the twelve stones, at `blessing`. They give no answer in the Second Temple
+  // Mechusrei Kapparah & Korban Oleh VeYored
+  | 'mk_yoledes_gate' // new mother outside eastern gate with lamb & dove pair, Kohen inside
+  | 'mk_zav_doves' // Zav/Zavah purified with two doves (SW Chatas & SE Olah markers)
+  | 'mk_oleh_veyored_tiers' // 3-tier sliding scale table: ewe lamb, two birds, Minchas Chotei flour (no oil/levonah)
+  | 'mk_kinnim_shofaros' // Shofaros #3 & #4 bird chests, dove cage, Pesachyah & Kohen carrying pair
+  // Minchas Nesachim, Chosamos & Hotza'as HaDeshen
+  | 'nc_seal_table' // Yochanan's stamped seal desk (Egel, Zachar, Gedi, Chotei / 5th Ben Azzai seal)
+  | 'nc_measures_chamber' // Lishkas HaShemanim calibrated dry & liquid vessels (Hin & Issaron)
+  | 'nc_libation_pouring' // wine libation stream into eastern silver Sefel & Minchas Nesachim tray
+  | 'nc_tapuach_whitewash' // Tapuach ash removal in worn linen & linen-cloth altar whitewashing
+  // Arachin, Hekdesh & Bedek HaBayis
+  | 'ab_valuation_desk' // Arachin valuation table, scroll, weights & Heseig Yad petitioner
+  | 'ab_ten_judges' // 10-judge appraisal court (9 elders + 1 Kohen) with Chomesh coins
+  | 'ab_secret_chambers' // Lishkas Chasha'im anonymous screen & Lishkas HaKeilim sorting desk
+  | 'ab_devir_boxes' // enclosed 3-sided cedar Teivah repair box lowered from upper Lulin
 
 /** The main sound of a stage. */
 export type FestivalAudioCue =
@@ -331,6 +349,8 @@ export interface FestivalSite {
   beacon: Vec3
   /** Where the wood for the altar is checked. */
   woodStore: Vec3
+  /** Where oil and wine for Nesachim are measured (Lishkas HaShemanim, south-west corner of Ezras Nashim per Middos 2:5). */
+  oilStore: Vec3
   /** The old stones of the altar, on their way to Beis HaMoked. */
   oldStones: Vec3
   /** Where the dedication begins. */
@@ -417,6 +437,7 @@ const tentCourt = (): FestivalSite => {
     beisDin: [gate + 18, tentFloor, 8],
     beacon: [gate + 60, tentFloor, 0],
     woodStore: [gate + 18, tentFloor, -12],
+    oilStore: [gate + 18, tentFloor, 12],
     oldStones: [ax - 8, tentFloor, -11],
     dedication: [gate + 11, tentFloor, 0],
     threshold: [gate, tentFloor, 0],
@@ -473,6 +494,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     waterGate: [-20, secondFloor.court, 61.5],
     // Lishkas HaEtzim, in the north-east corner of Ezras Nashim.
     woodStore: [143, secondFloor.nashim, -46],
+    // Lishkas HaShemanim (Beis Shemaniya), in the south-west corner of Ezras Nashim.
+    oilStore: [S.nashim.x0 + 19, secondFloor.nashim, S.nashim.halfWidth - 31.5],
     beisDin: gathering,
     oldStones: [-35, secondFloor.court, -26],
     dedication: [S.nashim.x1 - 22, secondFloor.nashim, 0],
@@ -533,6 +556,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       // No southern gate is known in this era. The trumpets stand before the inner gate on the east.
       waterGate: [R.innerCourt.x1 + 8, outer, 0],
       woodStore: [gathering[0], outer, -50],
+      oilStore: [gathering[0], outer, 26],
       beisDin: gathering,
       oldStones: [-31, inner, -20],
       dedication: gathering,
@@ -608,6 +632,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       // Below the steps of the inner gate on the south.
       waterGate: [0, 0, 111],
       woodStore: [150, 0, -50],
+      oilStore: [146, 0, 32],
       beisDin: [154, 0, -12],
       oldStones: [-24, floor, -24],
       dedication: [ax + 23, floor, -3.6],
@@ -672,6 +697,7 @@ const BOOKS = {
   mTamid: ['Mishnah Tamid', 'משנה תמיד'],
   mKerisos: ['Mishnah Kerisos', 'משנה כריתות'],
   mMiddos: ['Mishnah Middos', 'משנה מידות'],
+  mKinnim: ['Mishnah Kinnim', 'משנה קינים'],
   mParah: ['Mishnah Parah', 'משנה פרה'],
   mKeilim: ['Mishnah Keilim', 'משנה כלים'],
   mNegaim: ['Mishnah Negaim', 'משנה נגעים'],
@@ -713,6 +739,9 @@ const BOOKS = {
   parah: ['Rambam, Hilchos Parah Adumah', 'רמב״ם הלכות פרה אדומה'],
   tumasTzaraas: ['Rambam, Hilchos Tumas Tzaraas', 'רמב״ם הלכות טומאת צרעת'],
   mechusreiKapparah: ['Rambam, Hilchos Mechusrei Kapparah', 'רמב״ם הלכות מחוסרי כפרה'],
+  maaseh: ['Rambam, Hilchos Ma’aseh HaKorbanos', 'רמב״ם הלכות מעשה הקרבנות'],
+  shegagos: ['Rambam, Hilchos Shegagos', 'רמב״ם הלכות שגגות'],
+  arachin: ['Rambam, Hilchos Arachin VaCharamim', 'רמב״ם הלכות ערכין וחרמים'],
   nezirus: ['Rambam, Hilchos Nezirus', 'רמב״ם הלכות נזירות'],
   sotah: ['Rambam, Hilchos Sotah', 'רמב״ם הלכות סוטה'],
   rambamMelachim: ['Rambam, Hilchos Melachim', 'רמב״ם הלכות מלכים'],
@@ -1043,8 +1072,8 @@ const SUKKOS: EventDraft = {
       subtitle: ['Two silver bowls at the south-west corner', 'שני ספלי כסף בקרן דרומית מערבית'],
       badge: ['Morning', 'שחרית'],
       narration: [
-        'A Kohen fills a golden flask with three log of water from the Shiloach. Trumpets sound as he enters through the Water Gate. He goes up the ramp, turns left and pours the water into the western silver bowl. The wine is poured into the eastern one. The people call: “Raise your hand!”',
-        'כהן ממלא מן השילוח צלוחית של זהב המחזיקה שלושה לוגים. הגיעו לשער המים – תוקעים, מריעים ותוקעים. הוא עולה בכבש, פונה לשמאלו ויוצק את המים בספל הכסף המערבי, והיין ניצוק בספל המזרחי. והעם קורא: ״הגבה ידך!״',
+        'A Kohen fills a golden flask with three log of water from the Shiloach. Trumpets sound as he enters through the Water Gate. He goes up the ramp, turns left and pours the water into the western silver bowl. The wine is poured into the eastern one. Because a Sadducee (Tzeduki) once poured the water onto his feet to mock the Oral Law and the crowd pelted him with esrogim, the people call: “Raise your hand!”',
+        'כהן ממלא מן השילוח צלוחית של זהב המחזיקה שלושה לוגים. הגיעו לשער המים – תוקעים, מריעים ותוקעים. הוא עולה בכבש, פונה לשמאלו ויוצק את המים בספל הכסף המערבי, והיין ניצוק בספל המזרחי. מאחר שצדוקי אחד ניסך את המים על רגליו ורגמוהו כל העם באתרוגיהם, קורא העם: ״הגבה ידך!״',
       ],
       sources: [
         src('mSukkah', '4:9', 'ד, ט', 'One spout is narrow and one is wide, so that the water and the wine run out together. Rabbi Yehudah says that the bowls were of plaster.', 'חוטם אחד דק ואחד מעובה, כדי שיהיו המים והיין כלים בבת אחת. רבי יהודה אומר: של סיד היו.'),
@@ -1087,12 +1116,13 @@ const SUKKOS: EventDraft = {
       subtitle: ['Seven circuits on the seventh day', 'שבע הקפות ביום השביעי'],
       badge: ['Hoshanah Rabbah', 'הושענא רבה'],
       narration: [
-        'Tall willow branches from Motza stand at the sides of the altar, with their tops bent over its edge. Each day the Kohanim circle the altar once and say: “Please, Hashem, save us!” On the seventh day they circle it seven times. As they leave they say: “Beauty to you, altar!”',
-        'מורביות של ערבה מן המוצא זקופות בצדי המזבח וראשיהן כפופים על גביו. בכל יום מקיפים הכהנים את המזבח פעם אחת ואומרים ״אנא ה׳ הושיעה נא״, וביום השביעי מקיפים אותו שבע פעמים. בשעת פטירתם הם אומרים: ״יופי לך מזבח, יופי לך מזבח״.',
+        'Tall willow branches from Motza stand at the sides of the altar, with their tops bent over its edge. Across the seven days, seventy Musaf bulls are offered (descending from thirteen on day one to seven on day seven). Each day the Kohanim circle the altar once and say: “Please, Hashem, save us!” On the seventh day they circle seven times — with Lulavim per Tanna Kamma and Rambam, or with willow branches (Aravos) per Abba Shaul and Rashi (toggleable in the Shittos panel). As they leave they say: “Beauty to you, altar!”',
+        'מורביות של ערבה מן המוצא זקופות בצדי המזבח וראשיהן כפופים על גביו. במשך שבעת הימים מקריבים שבעים פרים (משלושה עשר ביום הראשון ועד שבעה בשביעי). בכל יום מקיפים הכהנים את המזבח פעם אחת ואומרים ״אנא ה׳ הושיעה נא״, וביום השביעי מקיפים שבע פעמים — בלולבים כדעת תנא קמא והרמב״ם, או במורביות ערבה כדעת אבא שאול ורש״י (ניתן להחלפה בלוח השיטות). בשעת פטירתם הם אומרים: ״יופי לך מזבח, יופי לך מזבח״.',
       ],
       sources: [
         src('mSukkah', '4:5', 'ד, ה', 'The willows, the trumpets and the circuits.', 'הערבה, התקיעות וההקפות.'),
-        src('bSukkah', '45a', 'מה ע״א', 'The branches are eleven amos high. They stand on the Yesod, so that they bend an amah over the altar.', 'גבוהות אחת עשרה אמה, ועומדות על היסוד, כדי שיהיו גוחות על המזבח אמה.'),
+        src('bSukkah', '43b, 45a', 'מג ע״ב; מה ע״א', 'Lulav vs. Aravah circuit dispute; eleven-amah willows bending over the altar.', 'מחלוקת לולב או ערבה בהקפות; ערבות גבוהות אחת עשרה אמה.'),
+        src('bamidbar', '29:12–34', 'כט, יב–לד', 'The seventy Musaf bulls of Sukkos.', 'שבעים פרי המוסף של חג הסוכות.'),
         src('lulav', '7:20–23', 'ז, כ–כג', 'The circuit is made with the lulav in hand.', 'מקיפים את המזבח ולולביהם בידיהם.'),
       ],
       eras: tents(() => ({
@@ -1372,11 +1402,11 @@ const PESACH: EventDraft = {
       subtitle: ['Two men share one staff', 'מקל אחד על כתפי שניים'],
       badge: ['14 Nissan, toward evening', 'י״ד בניסן, לפנות ערב'],
       narration: [
-        'Iron hooks are fixed in the walls and pillars, and the offerings are hung on them to be flayed. Whoever finds no place takes a thin, smooth staff. He rests it on his own shoulder and on his friend’s, and they hang the offering between them. When the third group leaves, the Azarah is washed with water.',
-        'אונקליות של ברזל קבועות בכתלים ובעמודים, ובהן תולים את הפסחים ומפשיטים. מי שאין לו מקום נוטל מקל דק וחלק, מניח על כתפו ועל כתף חברו, ותולה ומפשיט. כשיוצאת הכת השלישית רוחצים במים את העזרה.',
+        'Iron hooks are fixed in the walls and pillars, and the offerings are hung on them to be flayed. Whoever finds no place takes a thin, smooth staff resting on two shoulders. Before the Pesach, pilgrims may also bring the voluntary Chagigas Arba’ah Asar when the crowd is large and Erev Pesach falls on a weekday. When Erev Pesach falls on Shabbos, no staff is taken outside; people wait in the Azarah until nightfall (Pesachim 5:9–10). When the third group leaves, the Azarah is washed with water.',
+        'אונקליות של ברזל קבועות בכתלים ובעמודים, ובהן תולים את הפסחים ומפשיטים. מי שאין לו מקום נוטל מקל דק וחלק על כתפי שניים. כשערב פסח חל בחול והחבורה מרובה מביאים גם חגיגת ארבעה עשר. וכשערב פסח חל בשבת אין מוליכים הביתה עד צאת השבת, אלא ממתינים בעזרה עד החשיכה (פסחים ה, ט–י). כשיוצאת הכת השלישית רוחצים במים את העזרה.',
       ],
       sources: [
-        src('mPesachim', '5:8–9', 'ה, ח–ט', 'The iron hooks, the thin smooth staves, and the washing of the Azarah.', 'האונקליות, המקלות הדקים והחלקים, והדחת העזרה.'),
+        src('mPesachim', '5:8–10, 6:3–4', 'ה, ח–י; ו, ג–ד', 'Hooks, staves, Shabbos waiting rule, Chagigas Arba’ah Asar, and washing.', 'האונקליות, המקלות, המתנה בשבת, חגיגת ארבעה עשר והדחת העזרה.'),
         src('mMiddos', '3:5', 'ג, ה', 'North of the altar stand eight short pillars with blocks of cedar, iron hooks and marble tables.', 'בצפון המזבח שמונה עמודים ננסים, רביעים של ארז, אונקליות של ברזל ושולחנות של שיש.'),
         src('korbanPesach', '1:14–15', 'א, יד–טו', 'The hooks and staves, and the washing after the third group.', 'התלייה וההפשטה, ורחיצת העזרה אחרי הכת השלישית.'),
       ],
@@ -1529,8 +1559,8 @@ const SHAVUOS: EventDraft = {
       subtitle: ['The first bread of the new wheat', 'ביכורי קציר חיטים'],
       badge: ['Shavuos', 'חג השבועות'],
       narration: [
-        'Two loaves of new wheat are baked as chametz. Each is seven tefachim long, four wide and four fingers high, with horns at its corners. The Kohen puts them with the two lambs, lays his hands beneath and waves them out and back, up and down. One loaf goes to the Kohen Gadol, and all the other Kohanim share the second.',
-        'שתי הלחם באות מן החיטה החדשה ונאפות חמץ. אורך כל אחת שבעה טפחים, רוחבה ארבעה וגובהה ארבע אצבעות, ולה קרנות. הכהן נותן אותן אצל שני הכבשים, מניח ידיו מלמטה ומניף: מוליך ומביא, מעלה ומוריד. כהן גדול נוטל אחת מהן, והשנייה מתחלקת לכל המשמרות.',
+        'Two loaves of new wheat are baked as chametz. Each is seven tefachim long, four wide and four fingers high, with horns at its corners. They are waved twice — first alongside the two live lambs (Tenufah beChayim) and again after slaughter with their breasts and thighs — out and back, up and down. These Kivsei Atzeres (Zivchei Shalmei Tzibur) are the only communal Shelamim and are Kodshei Kodashim, eaten by male Kohanim inside the Azarah. One loaf goes to the Kohen Gadol, and the rest of the Kohanim share the second.',
+        'שתי הלחם באות מן החיטה החדשה ונאפות חמץ. אורך כל אחת שבעה טפחים, רוחבה ארבעה וגובהה ארבע אצבעות, ולה קרנות. מניפים אותן פעמיים — תחילה עם שני הכבשים כשהם חיים (תנופה בחיים) ושנית לאחר שחיטתם עם החזה והשוק — מוליך ומביא, מעלה ומוריד. כבשי עצרת (זבחי שלמי ציבור) הם השלמים הציבוריים היחידים ודינם קדשי קדשים הנאכלים לזכרי כהונה בעזרה. כהן גדול נוטל אחת מהן, והשנייה מתחלקת לכל המשמרות.',
       ],
       sources: [
         src('vayikra', '23:17–20', 'כג, יז–כ', 'Two loaves of chametz, waved with two lambs.', 'שתי לחם חמץ, תנופה עם שני כבשים.'),
@@ -2161,11 +2191,12 @@ const ROSH_CHODESH: EventDraft = {
       subtitle: ['Two bulls, a ram and seven lambs', 'פרים שניים, איל אחד ושבעה כבשים'],
       badge: ['Rosh Chodesh, morning', 'ראש חודש, שחרית'],
       narration: [
-        'Witnesses have seen the new moon. The head of Beis Din says “Sanctified!”, and all the people answer: “Sanctified, sanctified!” Two Kohanim sound silver trumpets over the Musaf of two bulls, a ram and seven lambs. The Levi’im sing the song of Rosh Chodesh. Israel says Hallel on this day by custom.',
-        'העדים ראו את הלבנה בחידושה. ראש בית דין אומר ״מקודש״, וכל העם עונים אחריו: ״מקודש, מקודש״. שני כהנים תוקעים בחצוצרות של כסף על קרבן המוסף, פרים שניים, איל אחד ושבעה כבשים. הלויים אומרים את שיר ראש החודש. אמירת ההלל ביום זה היא מנהג.',
+        'Witnesses have seen the new moon. The head of Beis Din says “Sanctified!”, and all the people answer: “Sanctified, sanctified!” Two Kohanim sound silver trumpets over the Musaf of two bulls, a ram, seven lambs, and a unique goat sin offering (Se’ir Chatas L’Hashem — atonement, the Gemara teaches, for the diminishing of the moon). The Levi’im sing the song of Rosh Chodesh. Israel says Hallel on this day by custom.',
+        'העדים ראו את הלבנה בחידושה. ראש בית דין אומר ״מקודש״, וכל העם עונים אחריו: ״מקודש, מקודש״. שני כהנים תוקעים בחצוצרות של כסף על קרבן המוסף: פרים שניים, איל אחד, שבעה כבשים ושעיר חטאת לה׳ (שנאמר בו בגמרא כפרה על מיעוט הלבנה). הלויים אומרים את שיר ראש החודש. אמירת ההלל ביום זה היא מנהג.',
       ],
       sources: [
         trumpetsOverMusaf, musafOffering,
+        src('bamidbar', '28:15', 'כח, טו', 'The Se’ir Chatas L’Hashem of Rosh Chodesh.', 'שעיר חטאת לה׳ של ראש חודש.'),
         src('mRoshHashanah', '2:5–7', 'ב, ה–ז', 'The witnesses, and the word “Sanctified!”', 'קבלת העדים, ואמירת ״מקודש״.'),
         src('bSukkah', '54b', 'נד ע״ב', 'The song of Rosh Chodesh.', 'שיר של ראש חודש.'),
         src('bTaanis', '28b', 'כח ע״ב', 'Hallel on Rosh Chodesh is a custom.', 'ההלל בראש חודש הוא מנהג.'),
@@ -2313,8 +2344,8 @@ const PARAH_ADUMAH: EventDraft = {
       subtitle: ['Arches above arches', 'כיפין על גבי כיפין'],
       badge: ['On no fixed date', 'אין לה זמן קבוע'],
       narration: [
-        'A causeway leads from Har HaBayis to Har HaMishchah. It is built of arches above arches, with each arch set over a solid pier, so that impurity from a hidden grave cannot rise through it. The heifer, the Kohen who will burn it and all who help him cross here. The elders of Israel walk ahead to the mountain.',
-        'כבש היו עושים מהר הבית להר המשחה, כיפין על גבי כיפין וכיפה כנגד האוטם, מפני קבר התהום. בו יוצאים הכהן השורף את הפרה, הפרה וכל מסעדיה להר המשחה. זקני ישראל מקדימים ברגליהם להר.',
+        'Seven days earlier the burning Kohen was secluded in Beis HaEven, sprinkled with ashes, and pure children riding oxen brought Shiloach water. Refuting the Sadducees, the Kohen was deliberately rendered tamei and immersed as a Tevul Yom. A causeway leads from Har HaBayis to Har HaMishchah on arches above arches, each over a solid pier, so impurity from a hidden grave cannot rise through it. The heifer, the Kohen, and his helpers cross here while elders of Israel walk ahead.',
+        'שבעה ימים קודם לכן הופרש הכהן לבית האבן, הוזה עליו מאפר הפרה, ותינוקות טהורים רכובים על גבי שוורים שאבו מים מן השילוח. לאפוקי מדעת הצדוקים היו מטמאים את הכהן ומטבילים אותו כדי שיהא טבול יום. כבש על כיפין עובר מהר הבית להר המשחה מפני קבר התהום, ובו יוצאים הכהן, הפרה וכל מסעדיה כשזקני ישראל מקדימים להר.',
       ],
       sources: [
         arches,
@@ -2619,10 +2650,11 @@ const SHABBOS: EventDraft = {
       subtitle: ['Two bowls for the altar, twelve loaves for the watches', 'שני בזיכים למזבח ושתים עשרה חלות למשמרות'],
       badge: ['After the Musaf', 'אחר המוספים'],
       narration: [
-        'The two bazichim of frankincense are burned in the fire of the altar. Only after that may the loaves be eaten. The watch that comes in takes six loaves and shares them in the north of the Azarah. The watch that goes out takes six and shares them in the south. The Kohen Gadol may take half.',
-        'שני בזיכי הלבונה נקטרים באש המזבח, ורק אחר כך הלחם מותר באכילה. המשמר הנכנס נוטל שש חלות וחולק בצפון העזרה, והמשמר היוצא נוטל שש חלות וחולק בדרום. הכהן הגדול נוטל מחצה.',
+        'After the Shabbos Musaf (two yearling lambs and two-tenths of an eifah of fine flour), the two bazichim of frankincense are burned in the fire of the altar. Only then may the loaves be eaten. The incoming watch takes six loaves (north of the Azarah) and the outgoing takes six (south); R’ Yehudah rules seven and five. For the Kohen Gadol’s share, Rabbi and Rambam permit up to six loaves, while R’ Yehudah limits him to four or five.',
+        'אחר מוסף שבת (שני כבשים בני שנתם ושני עשרונים סולת), נקטרים שני בזיכי הלבונה באש המזבח, ורק אחר כך הלחם מותר באכילה. המשמר הנכנס נוטל שש חלות וחולק בצפון והיוצא שש בדרום (רבי יהודה אומר: שבע וחמש). בחלקו של הכהן הגדול סוברים רבי והרמב״ם שהוא רשאי ליטול עד שש חלות, ורבי יהודה מעמיד על ארבע או חמש.',
       ],
       sources: [
+        src('bamidbar', '28:9–10', 'כח, ט–י', 'The Shabbos Musaf: two yearling lambs and two-tenths flour.', 'מוסף שבת: שני כבשים בני שנתם ושני עשרונים סולת.'),
         src('mSukkah', '5:8', 'ה, ח', 'Six loaves for each watch. Rabbi Yehudah says: seven for those who come and five for those who leave.', 'שש חלות לכל משמר. רבי יהודה אומר: הנכנס נוטל שבע, והיוצא חמש.'),
         src('mTamid', '2:5', 'ב, ה', 'On Shabbos the two bazichim are burned on the second pyre, near the south-west corner.', 'בשבת נותנים את שני הבזיכים על המערכה השנייה, שבקרן מערבית דרומית.'),
         src('temidin', '4:11–14', 'ד, יא–יד', 'When the frankincense is burned, and how the loaves are shared.', 'סדר הקטרת הבזיכים וחלוקת הלחם.'),
@@ -3058,8 +3090,8 @@ const ROSH_HASHANAH: EventDraft = {
       subtitle: ['The shofar sounds long, the trumpets short', 'השופר מאריך והחצוצרות מקצרות'],
       badge: ['At the eastern gates', 'בשערי מזרח'],
       narration: [
-        'The shofar of Rosh Hashanah is the horn of a wild goat, straight, and its mouth is covered with gold. Two trumpets stand at its sides. The shofar sounds long and the trumpets short, because the mitzvah of the day is the shofar. This was done only at the eastern gates and on Har HaBayis. Everywhere else the shofar sounds alone.',
-        '״שופר של ראש השנה של יעל, פשוט, ופיו מצופה זהב, ושתי חצוצרות מן הצדדין״. השופר מאריך והחצוצרות מקצרות, שמצוות היום בשופר. לא היו נוהגים כן ״אלא בשערי מזרח ובהר הבית בלבד״. בכל מקום אחר תוקעים בשופר לבדו.',
+        'Two trumpets stand beside the shofar. The Mishnah (Rosh Hashanah 3:3) describes a straight ibex horn with gold plating away from the lips, while Rambam (Hilchos Shofar 1:1–2) and R’ Yehudah rule a bent ram’s horn — switchable live in the Shittos panel. The shofar sounds long and the trumpets short, because the mitzvah of the day is the shofar. This was done only at the eastern gates and on Har HaBayis. Everywhere else the shofar sounds alone.',
+        'שתי חצוצרות עומדות מצדי השופר. במשנה (ראש השנה ג, ג) מתואר שופר יעל פשוט שציפוי הזהב שלו שלא במקום הפה, ואילו הרמב״ם (הלכות שופר א, א–ב) ורבי יהודה פוסקים בקרן איל כפופה — ניתן להחלפה בלוח השיטות. השופר מאריך והחצוצרות מקצרות, שמצוות היום בשופר. לא היו נוהגים כן אלא בשערי מזרח ובהר הבית בלבד; בכל מקום אחר תוקעים בשופר לבדו.',
       ],
       sources: [
         src('mRoshHashanah', '3:3–4', 'ג, ג–ד', 'The straight horn and the two trumpets. Rabbi Yehudah says that rams’ horns are used. The rings of light stand for the sound: gold for the shofar, silver for the trumpets.', 'השופר הפשוט ושתי החצוצרות. לדעת רבי יהודה תוקעים בשל זכרים. טבעות האור מסמנות את הקול: זהב לשופר וכסף לחצוצרות.'),
@@ -3512,6 +3544,7 @@ const CHANUKAS_HABAYIS: EventDraft = {
 
 const atOx = (site: FestivalSite): Vec3 => site.ox
 const atWoodStore = (site: FestivalSite): Vec3 => site.woodStore
+const atOilStore = (site: FestivalSite): Vec3 => site.oilStore
 const onAltar = ({ altar }: FestivalSite): Vec3 => [altar.center[0], altar.top, altar.center[2]]
 /** The Kohanim south of the great fire. The fire lies at another place on the altar of each House. */
 const besideFire = (dx: number, dz: number): Shot => [[dx + 12.5, 6.2, dz + 15.5], [dx + 0.2, 2.2, dz + 4.6], 46]
@@ -4740,11 +4773,11 @@ const TIGLACHAS_HANAZIR: EventDraft = {
       subtitle: ['Ten Challos and ten Rekikin', 'עשר חלות ועשרה רקיקים'],
       badge: ['The day the vow is complete', 'ביום מלאת ימי נזרו'],
       narration: [
-        'The Nazir brings a ewe lamb for a Chatas, a male lamb for an Olah and a ram for Shelamim. With the ram comes a basket of twenty loaves without leaven: ten Challos mixed with oil, and ten thin Rekikin with oil spread on them. The meal offerings and the wine are brought too. The Chatas is offered first, then the Olah, and then the Shelamim.',
-        'הנזיר מביא כבשה לחטאת, כבש לעולה ואיל לשלמים. עם האיל בא סל ובו עשרים מצות: עשר חלות בלולות בשמן ועשרה רקיקים משוחים בשמן. גם המנחות והנסכים באים עמהם. החטאת קרבה תחילה, אחריה העולה, ואחריה השלמים.',
+        'A pure Nazir (Nazir Tahor) brings a ewe lamb for a Chatas, a male lamb for an Olah and a ram for Shelamim, with a basket of twenty unleavened loaves (ten Challos and ten Rekikin), meal offerings, and wine — Chatas first, then Olah, then Shelamim. By contrast, a Nazir who became tamei from a corpse (Nazir Tamei, Bamidbar 6:9–12) brings two birds (Chatas and Olah) and a yearling lamb for an Asham before restarting the count.',
+        'נזיר טהור מביא כבשה לחטאת, כבש לעולה ואיל לשלמים, עם סל ובו עשרים מצות (עשר חלות ועשרה רקיקים), מנחות ונסכים — חטאת תחילה, אחריה עולה ואחריה שלמים. לעומתו, נזיר שנטמא במת (במדבר ו, ט–יב) מביא שני תורים או שני בני יונה (חטאת ועולה) וכבש בן שנתו לאשם, ומתחיל למנות מחדש.',
       ],
       sources: [
-        src('bamidbar', '6:14–17', 'ו, יד–יז', 'The three animals, the basket, the meal offerings and the libations.', 'שלוש הבהמות, סל המצות, המנחות והנסכים.'),
+        src('bamidbar', '6:9–12, 6:14–17', 'ו, ט–יב; יד–יז', 'Nazir Tamei (two birds and Asham) and Nazir Tahor (three animals and basket).', 'נזיר טמא (שני עופות ואשם) ונזיר טהור (שלוש בהמות וסל).'),
         src('mMenachos', '7:2', 'ז, ב', 'The Challos and Rekikin of a Nazir, like those of a Todah, but without the scalded loaves.', 'חלות ורקיקים כבתודה, ואין בה רבוכה.'),
         src('nezirus', '8:1–2', 'ח, א–ב', 'Twenty loaves in one vessel, and the order of the offerings.', 'עשרים חלות בכלי אחד, וסדר הקרבנות.'),
       ],
@@ -4791,12 +4824,12 @@ const TIGLACHAS_HANAZIR: EventDraft = {
       subtitle: ['What grew in holiness goes into the fire', 'שיער הנזר ניתן על האש'],
       badge: ['The shaving', 'התגלחת'],
       narration: [
-        'After the Shelamim have been slaughtered, the hair of the Nazir is shaved. Broth of the Shelamim is put on it, and it is thrown into the fire beneath the pot. The hair was never cut while the vow lasted. Now it burns under the offering that completes the vow. A Nazir may also shave outside the Mikdash, and even then the hair goes under the pot.',
-        'אחר שחיטת השלמים מגלחים את שער הנזיר. נותנים על השיער מן הרוטב של השלמים, ומשליכים אותו אל האש שתחת הדוד. השיער לא גולח כל ימי הנזירות, ועכשיו הוא נשרף תחת הקרבן שמשלים אותה. נזיר רשאי לגלח גם מחוץ למקדש, וגם אז משלחים את השיער תחת הדוד.',
+        'After the Shelamim have been slaughtered, the hair of the Nazir is shaved. Broth of the Shelamim is poured on it, and it is thrown into the fire beneath the pot. The Sages (Mishnah Nazir 6:8) limit this to a pure Nazir who shaves in the Mikdash, whereas R’ Meir rules that every Nazir casts his hair under the pot except an impure Nazir who shaves outside the Temple.',
+        'אחר שחיטת השלמים מגלחים את שער הנזיר, נותנים עליו מן הרוטב של השלמים ומשליכים אותו אל האש שתחת הדוד. חכמים (משנה נזיר ו, ח) מעמידים זאת רק בנזיר טהור המגלח במקדש, ואילו רבי מאיר אומר שהכול משלחים תחת הדוד חוץ מנזיר טמא שגילח במדינה.',
       ],
       sources: [
         src('bamidbar', '6:18', 'ו, יח', 'The hair is put on the fire that is under the Shelamim.', '״ונתן על האש אשר תחת זבח השלמים״.'),
-        src('mNazir', '6:7–8', 'ו, ז–ח', 'The shaving after the Shelamim, and the hair under the pot. Rabbi Elazar says that he shaves after the Chatas.', 'התגלחת על השלמים, והשיער שתחת הדוד. רבי אלעזר אומר: לא היה מגלח אלא על החטאת.'),
+        src('mNazir', '6:7–8', 'ו, ז–ח', 'Shaving after Shelamim (R’ Elazar: after Chatas), and Chachamim vs. R’ Meir on casting hair under the pot.', 'התגלחת על השלמים (רבי אלעזר: על החטאת), ומחלוקת חכמים ורבי מאיר בשילוח תחת הדוד.'),
         src('bNazir', '45b', 'מה ע״ב', 'A Baraisa: he takes the broth and puts it on the hair.', 'ברייתא: ״נוטל את הרוטב ונותן על שער ראש נזרו״.'),
         src('nezirus', '8:2–3', 'ח, ב–ג', 'He shaves in the chamber while the door of the Azarah is open, but not facing it, out of respect for the Mikdash.', 'הוא מגלח בלשכה בשעה שפתח העזרה פתוח, אבל לא כנגד הפתח, מפני כבוד המקדש.'),
       ],
@@ -5689,10 +5722,343 @@ const SANHEDRIN_URIM: EventDraft = {
 }
 
 // ---------------------------------------------------------------------------
+// Mechusrei Kapparah & Korban Oleh VeYored
+// ---------------------------------------------------------------------------
+
+const MECHUSREI_KAPPARAH: EventDraft = {
+  id: 'mechusrei_kapparah',
+  title: ['Mechusrei Kapparah & Oleh VeYored', 'מחוסרי כפרה ועולה ויורד'],
+  subtitle: ['Yoledes, Zav, Zavah, Kinnim & sliding-scale atonement', 'יולדת, זב, זבה, קינים וקרבן עולה ויורד'],
+  badge: ['Purification & atonement', 'טהרה וכפרה'],
+  overview: [
+    'Alongside the Metzora, three other formerly tamei individuals — the Yoledes (new mother), Zav, and Zavah — bring their offerings at the eastern gate to re-enter the Sanctuary and eat Kodashim. Separately, the Korban Oleh VeYored scales sin-offering atonement to a person’s means: animal, two birds, or plain flour with no oil or frankincense.',
+    'לצד המצורע, שלוש קבוצות נוספות — היולדת, הזב והזבה — מביאות את קרבנותיהן בשער המזרח כדי להיכנס למקדש ולאכול בקודשים. בנפרד, קרבן עולה ויורד מדורג לפי יכולת המביא: בהמה, שני עופות, או מנחת סולת בלא שמן ולבונה.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The Torah commands these offerings at Sinai, before the eastern entrance of the Ohel Moed. The Shofaros chests belong to the Second Temple and are shown for teaching.',
+      'התורה מצווה על הקרבנות הללו בסיני, בפתח אוהל מועד. שופרות הקינים ידועים מבית שני ומוצגים כאן לשם לימוד.',
+    ], src('vayikra', '12:6–8', 'יב, ו–ח', 'The offering of the Yoledes.', 'קרבן היולדת.'), src('vayikra', '5:1–13', 'ה, א–יג', 'The three tiers of Oleh VeYored.', 'שלוש דרגות עולה ויורד.')),
+    shiloh: note('commanded', [
+      'These commandments applied throughout the Shiloh era, though no book records individual cases there. The Mishnaic gate procedure is shown for teaching.',
+      'הציוויים האלה נהגו בימי שילה, אף שאין בכתובים תיאור של מקרים פרטיים שם. סדר המשנה מוצג לשם לימוד.',
+    ], src('vayikra', '15:13–15, 28–30', 'טו, יג–טו; כח–ל', 'The two birds of the Zav and Zavah.', 'שני העופות של הזב והזבה.')),
+    bayis_rishon: note('commanded', [
+      'These daily purification and sliding-scale offerings continued in the First Temple. The eastern Nikanor gate and Shofaros chests are known from the Second Temple.',
+      'קרבנות הטהרה והעולה ויורד נהגו בבית הראשון. שער ניקנור והשופרות ידועים מבית שני.',
+    ], src('mKerisos', '2:1', 'ב, א', 'The four Mechusrei Kapparah.', 'ארבעת מחוסרי כפרה.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Once the altar was rebuilt, returning Israel brought all commanded sin and purification offerings. The Mishnaic gate chambers and bird chests are shown.',
+      'משנבנה המזבח מחדש הביאו עולי בבל את כל קרבנות הטהרה והחטאת. השער ושופרות הקינים מוצגים לפי המשנה.',
+    ], src('mKerisos', '2:1–4', 'ב, א–ד', 'Mechusrei Kapparah and Oleh VeYored.', 'מחוסרי כפרה ועולה ויורד.')),
+    bayis_sheni: note('recorded', [
+      'In the Second Temple, Mechusrei Kapparah stood in the unconsecrated gateway of Sha’ar Nikanor while the Kohanim received and offered their lambs and bird pairs. Pesachyah oversaw Shofaros #3 and #4.',
+      'בבית שני עמדו מחוסרי הכפרה בפתח שער ניקנור שלא נתקדש בקדושת העזרה, והכהנים קיבלו והקריבו את כבשיהם וקיניהם. פתחיה היה ממונה על שופרות שלוש וארבע.',
+    ], src('mShekalim', '5:1, 6:5', 'ה, א; ו, ה', 'Pesachyah and Shofaros #3–4.', 'פתחיה ושופרות שלוש וארבע.'), src('mKinnim', '1:1–4', 'א, א–ד', 'Separating Chatas birds from Olah birds.', 'הפרדת קיני חטאת ועולה.')),
+    bayis_shlishi: note('awaited', [
+      'With the restoration of the Sanctuary and offerings, the purification rites of the Yoledes, Zav, Zavah, and the sliding-scale Oleh VeYored resume according to Torah law.',
+      'עם בניין המקדש וחידוש הקרבנות ישובו קרבנות היולדת, הזב, הזבה ועולה ויורד כדין התורה.',
+    ], offeringsReturn, src('mechusreiKapparah', '1:1–5', 'א, א–ה', 'The law of Mechusrei Kapparah.', 'הלכות מחוסרי כפרה.')),
+  },
+  stages: [
+    {
+      id: 'mk_yoledes', durationSec: 17, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['mk_yoledes_gate'],
+      look: atThreshold, fixed: true, shot: [[5.4, 4.4, 5.2], [-0.4, 1.9, 0], 54],
+      shots: { tent: [[4.4, 3.8, 5.8], [-0.8, 1.8, 0], 54] },
+      title: ['Yoledes · Childbirth offering', 'יולדת · קרבן הלידה'],
+      subtitle: ['Forty days for a son, eighty for a daughter', 'ארבעים יום לזכר, שמונים לנקבה'],
+      badge: ['Mechusrei Kapparah', 'מחוסרי כפרה'],
+      narration: [
+        'After forty days for a son or eighty days for a daughter, a new mother comes to the eastern gate (Sha’ar Nikanor). She brings a yearling lamb for an Olah and a turtledove or young pigeon for a Chatas — or two birds if she cannot afford a lamb. Once the Kohen offers them, she may enter the Sanctuary and partake of Kodashim.',
+        'בתום ארבעים יום לזכר או שמונים יום לנקבה באה היולדת אל השער המזרחי (שער ניקנור). היא מביאה כבש בן שנתו לעולה ובן יונה או תור לחטאת — ואם אין ידה משגת שה, שני תורים או שני בני יונה. לאחר הקרבתם מותרת היא לבוא במקדש ולאכול בקודשים.',
+      ],
+      sources: [
+        src('vayikra', '12:6–8', 'יב, ו–ח', 'The lamb and bird, or two birds for modest means.', 'כבש ועוף, או שני עופות לדלות.'),
+        src('mKerisos', '2:1', 'ב, א', 'The Yoledes is one of the four Mechusrei Kapparah.', 'היולדת היא אחת מארבעת מחוסרי כפרה.'),
+        src('mechusreiKapparah', '1:3–5', 'א, ג–ה', 'Completing atonement before eating Kodashim.', 'גמר הכפרה לאכילת קודשים.'),
+      ],
+    },
+    {
+      id: 'mk_zav_zavah', durationSec: 16, lighting: 'midday', audioCue: 'crowd',
+      props: ['mk_zav_doves'],
+      look: atThreshold, fixed: true, shot: [[5.2, 4.3, -5.0], [-0.4, 1.9, 0], 54],
+      shots: { tent: [[4.4, 3.8, -5.6], [-0.8, 1.8, 0], 54] },
+      title: ['Zav & Zavah · Two birds', 'זב וזבה · שני עופות'],
+      subtitle: ['Chatas below, Olah above', 'חטאת למטה ועולה למעלה'],
+      badge: ['Day eight', 'יום שמיני'],
+      narration: [
+        'After counting seven clean days and immersing (in living spring water for a Zav), both the Zav and Zavah bring two turtledoves or young pigeons to the gate. The Kohen offers one as a Chatas HaOf below the red line at the south-west corner, and the second as an Olas HaOf above the red line at the south-east corner.',
+        'לאחר ספירת שבעה ימים נקיים וטבילה (במים חיים לזב), מביאים הזב והזבה שני תורים או שני בני יונה אל השער. הכהן מקריב אחד לחטאת העוף למטה מחוט הסיקרא בקרן מערבית דרומית, ואת השני לעולת העוף למעלה מחוט הסיקרא בקרן דרומית מזרחית.',
+      ],
+      sources: [
+        src('vayikra', '15:13–15, 28–30', 'טו, יג–טו; כח–ל', 'The offerings of the Zav and Zavah on the eighth day.', 'קרבנות הזב והזבה ביום השמיני.'),
+        src('mechusreiKapparah', '2:1–6', 'ב, א–ו', 'Seven clean days, immersion, and the two bird offerings.', 'שבעה נקיים, טבילה ושני העופות.'),
+      ],
+    },
+    {
+      id: 'mk_oleh_veyored', durationSec: 18, lighting: 'midday', audioCue: 'crowd',
+      props: ['mk_oleh_veyored_tiers'],
+      look: atLoaves, fixed: true, shot: [[3.4, 4.3, 6.8], [0.0, 1.15, -0.1], 52],
+      title: ['Korban Oleh VeYored · Three tiers', 'קרבן עולה ויורד · שלוש דרגות'],
+      subtitle: ['Animal, two birds, or flour without oil', 'בהמה, שני עופות או סולת בלא שמן'],
+      badge: ['According to one’s means', 'לפי השגת יד'],
+      narration: [
+        'For Tumas Mikdash VeKodashav, Shevuas HaEidus, or Shevuas Bituy, the Torah scales atonement to each person’s means. A person of means brings a female lamb or goat; one of modest means brings two birds; and the destitute brings Minchas Chotei — a tenth of an eifah of fine flour with no olive oil and no frankincense.',
+        'על טומאת מקדש וקודשיו, שבועת העדות ושבועת ביטוי מתאימה התורה את הקרבן ליכולת המביא. עשיר מביא כשבה או שעירה, עני מביא שני תורים או שני בני יונה, ודל שבדלים מביא מנחת חוטא — עשירית האיפה סולת בלא שמן זית ובלא לבונה.',
+      ],
+      sources: [
+        src('vayikra', '5:1–13', 'ה, א–יג', 'The three tiers, explicitly forbidding oil and frankincense on the flour offering.', 'שלוש הדרגות ואיסור השמן והלבונה במנחת חוטא.'),
+        src('mKerisos', '2:4', 'ב, ד', 'Which transgressions carry Oleh VeYored.', 'באילו עבירות מביאים עולה ויורד.'),
+        src('shegagos', '10:1–5', 'י, א–ה', 'Laws of the variable sin offering.', 'הלכות קרבן עולה ויורד.'),
+      ],
+    },
+    {
+      id: 'mk_kinnim_chests', durationSec: 17, lighting: 'tamid_afternoon', audioCue: 'crowd',
+      props: ['mk_kinnim_shofaros'],
+      look: atShofaros, fixed: true, shot: [[-3.8, 4.4, -9.2], [0, 1.5, 0], 54],
+      title: ['Kinnim & the bird chests', 'קינין ושופרות העופות'],
+      subtitle: ['Shofaros #3 & #4 overseen by Pesachyah', 'שופר שלוש וארבע בהשגחת פתחיה'],
+      badge: ['Dedicated bird pairs', 'קני חובה ועולות'],
+      narration: [
+        'People obligated in bird offerings place the exact price in Shofar #3 (Kinnim — paired Chatas and Olah) or Shofar #4 (Gozelei Olah — voluntary burnt birds), and the Kohanim empty them daily so no offering is delayed. Pesachyah oversaw the Kinnim, guarding the halachic laws separating lower Chatas birds from upper Olah birds.',
+        'המחויבים בקרבנות עוף מניחים את דמי הקינים בשופר השלישי (קינין — חטאת ועולה) או ברביעי (גוזלי עולה), והכהנים פותחים אותם בכל יום כדי שלא תתעכב כפרה. פתחיה היה ממונה על הקינין לשמור על דיני ההפרדה שבין חטאות העוף לעולות העוף.',
+      ],
+      sources: [
+        src('mShekalim', '5:1, 6:5', 'ה, א; ו, ה', 'Pesachyah and the bird donation chests.', 'פתחיה ושופרות הקינים.'),
+        src('mKinnim', '1:1–4', 'א, א–ד', 'Keeping Chatas and Olah birds properly separated.', 'הפרדת חטאות העוף מעולות העוף.'),
+      ],
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Minchas Nesachim, Chosamos & Hotza'as HaDeshen
+// ---------------------------------------------------------------------------
+
+const NESACHIM_CHOSAMOS: EventDraft = {
+  id: 'nesachim_chosamos',
+  title: ['Nesachim, Chosamos & Altar Care', 'נסכים, חותמות והוצאת הדשן'],
+  subtitle: ['Libation seals, calibrated measures, wine pouring & Tapuach removal', 'חותמות, מידות יבש ולח, ניסוך ופינוי התפוח'],
+  badge: ['Daily altar support', 'סדר המזבח והנסכים'],
+  overview: [
+    'Every animal Olah and Shelamim comes with measured flour, olive oil, and wine purchased via stamped Chosamos seals in Lishkas HaShemanim. On the altar itself, accumulated ash at the central Tapuach is carried outside Jerusalem in worn sacred linen, and twice a year the stones are whitewashed with a cloth — never iron.',
+    'כל עולה ושלמים של בהמה מלווים בסולת, שמן זית ויין מדודים הנרכשים בחותמות בלשכת השמנים. על המזבח עצמו מפנים את אפר התפוח אל מחוץ לירושלים בבגדי כהונה פחותים, ופעמיים בשנה מסיידים אותו במפה — לעולם לא בברזל.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The Torah commands the exact Nesachim measures in the wilderness and the removal of altar ash outside the camp. The officers Yochanan and Achiya and the four Chosamos seals are known from the Second Temple.',
+      'התורה מצווה במדבר על שיעורי הנסכים ועל הוצאת הדשן אל מחוץ למחנה. הממונים יוחנן ואחיה וארבעת החותמות ידועים מבית שני.',
+    ], src('bamidbar', '15:1–16', 'טו, א–טז', 'Flour, oil, and wine measures.', 'שיעורי הסולת, השמן והיין.'), src('vayikra', '6:4', 'ו, ד', 'Removing the ash outside the camp.', 'הוצאת הדשן אל מחוץ למחנה.')),
+    shiloh: note('commanded', [
+      'These laws remained in force at Shiloh. The Mishnaic seal desk and chamber measures are shown for teaching.',
+      'דינים אלה נהגו במשכן שילה. שולחן החותמות והמידות מוצגים לפי המשנה לשם לימוד.',
+    ], src('bamidbar', '15:1–16', 'טו, א–טז', 'Statute for the land.', 'מצווה לדורות בארץ.')),
+    bayis_rishon: note('commanded', [
+      'Daily libations and ash removal operated at Shlomo’s altar. The Chosamos tokens and twice-yearly whitewashing are detailed in the Mishnah of the Second Temple.',
+      'הנסכים והוצאת הדשן נהגו במזבח שלמה. החותמות והסיוד פעמיים בשנה מפורטים במשנת בית שני.',
+    ], src('mMiddos', '3:4', 'ג, ד', 'Twice-yearly whitewashing without iron.', 'סיוד המזבח פעמיים בשנה בלא ברזל.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Ezra’s rebuilt altar maintained the commanded Nesachim, Tapuach clearing, and cloth whitewashing. The full chamber system is shown from Maseches Shekalim and Menachos.',
+      'במזבח עזרא נהגו הנסכים, הוצאת הדשן והסיוד במפה. סדר החותמות והמידות מוצג לפי משנת שקלים ומנחות.',
+    ], src('mMenachos', '9:1–5', 'ט, א–ה', 'Calibrated dry and liquid measures.', 'מידות היבש והלח המכוילות.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah names Yochanan over the four Chosamos seals (five per Ben Azzai) and Achiya over the libation chamber, and details the calibrated measures, Shitin libation drain, Tapuach clearing, and twice-yearly whitewashing.',
+      'המשנה מונה את יוחנן על ארבעת החותמות (חמישה לפי בן עזאי) ואת אחיה על הנסכים, ומפרטת את המידות, השיתין, פינוי התפוח וסיוד המזבח.',
+    ], src('mShekalim', '5:3–5', 'ה, ג–ה', 'Yochanan, Achiya, and the four seals.', 'יוחנן, אחיה וארבעת החותמות.'), src('mTamid', '2:2', 'ב, ב', 'Clearing the Tapuach mound.', 'פינוי התפוח.')),
+    bayis_shlishi: note('awaited', [
+      'Yechezkel records detailed flour and oil ratios for the future offerings; the Mishnah’s calibration and altar-care discipline are shown here.',
+      'יחזקאל מזכיר את שיעורי הסולת והשמן לעתיד לבוא; כאן מוצגים סדרי המדידה ושמירת המזבח שבמשנה.',
+    ], offeringsReturn, src('maaseh', '2:1–14', 'ב, א–יד', 'Laws of Minchas Nesachim.', 'הלכות מנחת נסכים.')),
+  },
+  stages: [
+    {
+      id: 'nc_chosamos', durationSec: 17, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['nc_seal_table'],
+      look: atGathering, fixed: true, shot: [[0.4, 4.4, 7.6], [0, 1.6, 0], 50],
+      title: ['The four Chosamos seals', 'ארבעת החותמות'],
+      subtitle: ['Egel, Zachar, Gedi & Chotei', 'עגל, זכר, גדי וחוטא'],
+      badge: ['Yochanan · Memuneh al HaChosamos', 'יוחנן הממונה על החותמות'],
+      narration: [
+        'A pilgrim wishing to supply his offering’s flour, oil, and wine pays Yochanan, who hands him a stamped token: Egel (bull), Zachar (ram), Gedi (lamb), or Chotei (the Metzora’s oil). Ben Azzai counts five seals — distinguishing the poor and wealthy Metzora — and each evening the money is balanced against the remaining seals.',
+        'העולה המבקש לקנות את הסולת, השמן והיין לקרבנו משלם ליוחנן ומקבל חותם מוטבע: עגל (פר), זכר (איל), גדי (כבש) או חוטא (שמן המצורע). בן עזאי מונה חמישה חותמות — להבחין בין חוטא דל לחוטא עשיר — ובערב מאזנים את המעות כנגד החותמות.',
+      ],
+      sources: [
+        src('mShekalim', '5:3–4', 'ה, ג–ד', 'The four seals (and Ben Azzai’s five), plus evening reconciliation.', 'ארבעת החותמות (וחמישה לפי בן עזאי) ואיזון הערב.'),
+        src('keilim', '7:2', 'ז, ב', 'The office of Yochanan over the seals.', 'מינוי יוחנן על החותמות.'),
+      ],
+    },
+    {
+      id: 'nc_lishkas_shemanim', durationSec: 17, lighting: 'midday', audioCue: 'crowd',
+      props: ['nc_measures_chamber'],
+      look: atOilStore, fixed: true, shot: [[-3.6, 4.4, -7.2], [0, 1.8, 1.2], 52],
+      title: ['Calibrated dry & liquid measures', 'מידות היבש והלח המכוילות'],
+      subtitle: ['Bull 3/½ · Ram 2/⅓ · Lamb 1/¼ Hin', 'פר 3/½ · איל 2/⅓ · כבש 1/¼ ההין'],
+      badge: ['Achiya · Lishkas HaShemanim', 'אחיה · לשכת השמנים'],
+      narration: [
+        'Bringing his seal to Achiya in Lishkas HaShemanim, the pilgrim receives exact portions: three issaron flour and half a hin oil and wine for a bull; two and a third for a ram; one and a quarter for a lamb. The Mishnah records the Tannaitic Shittah dispute over whether dry flour measures were heaped (Gadush) or leveled flat (Machuk).',
+        'המביא את החותם לאחיה בלשכת השמנים מקבל שיעורים מדויקים: שלושה עשרונים וחצי ההין לפר, שני עשרונים ושליש לאיל, ועשרון ורבע לכבש. במשנה נחלקו תנאים אם מידות היבש נמדדו גדושות או מחוקות.',
+      ],
+      sources: [
+        src('bamidbar', '15:1–16', 'טו, א–טז', 'Exact flour, oil, and wine amounts for each animal.', 'שיעורי הסולת, השמן והיין לכל בהמה.'),
+        src('mMenachos', '9:1–5', 'ט, א–ה', 'The dry and liquid Temple measures, and Gadush vs. Machuk.', 'מידות היבש והלח ומחלוקת גדושה או מחוקה.'),
+      ],
+    },
+    {
+      id: 'nc_minchas_nesachim', durationSec: 17, lighting: 'tamid_afternoon', audioCue: 'water',
+      props: ['nc_libation_pouring'],
+      look: atAltar, fixed: true, shot: [[-20.5, 19.5, 22.0], [-11.5, 13.0, 11.5], 50],
+      shots: { tent: [[-10.5, 7.6, 11.2], [-2.0, 2.5, 2.0], 54], bayis_rishon: [[-21.5, 16.5, 22.0], [-11.5, 9.0, 11.5], 50] },
+      title: ['Minchas Nesachim & wine libation', 'מנחת נסכים וניסוך היין'],
+      subtitle: ['Into the eastern silver Sefel & down to the Shitin', 'לספל הכסף המזרחי ומשם אל השיתין'],
+      badge: ['Accompanies Olah & Shelamim', 'מלווה עולה ושלמים'],
+      narration: [
+        'The oil-blended fine flour is completely burned upon the altar fire, while the Kohen pours the wine into the eastern silver bowl (Sefel) at the south-western horn. The wine descends through its narrow spout into the subterranean Shitin cavities beneath the altar.',
+        'הסולת הבלולה בשמן נקטרת כליל על אש המזבח, והכהן מנסך את היין אל ספל הכסף המזרחי שבקרן דרומית מערבית. היין יורד דרך חוטמו הדק אל השיתין שתחת המזבח.',
+      ],
+      sources: [
+        src('bSukkah', '49a', 'מט ע״א', 'The two silver Sefalim draining into the Shitin.', 'שני ספלי הכסף היורדים לשיתין.'),
+        src('maaseh', '2:1', 'ב, א', 'Every Olah and Shelamim brings Minchas Nesachim.', 'כל עולה ושלמים טעונים מנחת נסכים.'),
+      ],
+    },
+    {
+      id: 'nc_hotzaas_hadeshen', durationSec: 17, lighting: 'twilight', audioCue: 'night_fire',
+      props: ['nc_tapuach_whitewash'],
+      look: atAltar, fixed: true, shot: [[16.5, 19.2, 19.5], [1.2, 11.6, 0.8], 52],
+      shots: { tent: [[8.8, 7.6, 9.4], [0, 2.6, 0], 54], bayis_rishon: [[17.5, 15.2, 18.0], [0, 8.6, 0], 52] },
+      title: ['Hotza’as HaDeshen & whitewashing', 'הוצאת הדשן וסיוד המזבח'],
+      subtitle: ['Tapuach ash removal & linen cloth — never iron', 'פינוי התפוח וסיוד במפה בלא ברזל'],
+      badge: ['Altar purity & renewal', 'טהרת המזבח וחידושו'],
+      narration: [
+        'When the central Tapuach ash heap grows full, Kohanim change into worn sacred linen garments and carry it outside Jerusalem to Beis HaDeshen (Rashi and Rambam discuss whether these are lesser priestly garments or non-sacred worn linen). Twice yearly before Pesach and Sukkos, the altar is whitewashed with a linen cloth — never with an iron trowel, which shortens life.',
+        'כשמתמלא התפוח שבאמצע המזבח פושטים הכהנים את בגדי השרת ולובשים בגדים פחותים ומוציאים אותו לבית הדשן שמחוץ לעיר (נחלקו רש״י ורמב״ם אם אלה בגדי כהונה פחותים או בגדי חול). פעמיים בשנה לפני פסח וסוכות מסיידים את המזבח במפה של בד — ולא בכפיס של ברזל המקצר ימים.',
+      ],
+      sources: [
+        src('vayikra', '6:4', 'ו, ד', 'Changing garments to carry ash outside.', 'פשיטת הבגדים והוצאת הדשן מחוץ למחנה.'),
+        src('mTamid', '2:2', 'ב, ב', 'Carrying the full Tapuach outside the city.', 'הוצאת התפוח מחוץ לעיר.'),
+        src('bYoma', '23b', 'כג ע״ב', 'The worn garments used for Hotza’as HaDeshen.', 'הבגדים הפחותים להוצאת הדשן.'),
+        src('mMiddos', '3:4', 'ג, ד', 'Whitewashing with a cloth before Pesach and Sukkos.', 'סיוד המזבח במפה לפני פסח וסוכות.'),
+      ],
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Arachin, Hekdesh & Bedek HaBayis
+// ---------------------------------------------------------------------------
+
+const ARACHIN_BEDEK_HABAYIS: EventDraft = {
+  id: 'arachin_bedek_habayis',
+  title: ['Arachin, Hekdesh & Bedek HaBayis', 'ערכין, הקדש ובדק הבית'],
+  subtitle: ['Fixed vows, 10-judge appraisal, secret charity & repair Teivos', 'ערכים קצובים, שומה בעשרה, לשכת חשאים ותיבות הבדק'],
+  badge: ['Vows & stewardship', 'נדרים ובדק הבית'],
+  overview: [
+    'The Sanctuary treasury managed not only the half-shekel, but also fixed-age Arachin vows, consecrated Hekdesh estates appraised by three or ten judges, anonymous charity in Lishkas Chasha’im, and delicate Bedek HaBayis repairs lowered in enclosed boxes through the Kodesh HaKodashim ceiling.',
+    'אוצר המקדש ניהל גם נדרי ערכין קצובים, שומת ופדיון הקדשות בשלושה ובעשרה, צדקה בסתר בלשכת חשאים ותיקוני בדק הבית בקודש הקודשים מתוך תיבות סגורות.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'Parshas Bechukosai gives all Arachin valuations and Hekdesh redemption laws in the wilderness. The chambers and repair Teivos belong to the built Temples and are shown for teaching.',
+      'פרשת בחוקותי מפרטת את כל קצבאות הערכין ודיני פדיון ההקדש במדבר. הלשכות ותיבות הבדק שייכות למקדש הבנוי ומוצגות לשם לימוד.',
+    ], src('vayikra', '27:1–29', 'כז, א–כט', 'Arachin valuations and Hekdesh.', 'קצבאות הערכין ודיני ההקדש.')),
+    shiloh: note('commanded', [
+      'The Torah’s vow and valuation laws applied at Shiloh. Second Temple treasury chambers are shown for teaching.',
+      'דיני הערכין וההקדשות נהגו בשילה. לשכות האוצר מוצגות לפי משנת בית שני לשם לימוד.',
+    ], src('mArachin', '1:1', 'א, א', 'Who may vow Arachin.', 'מי מעריך ונערך.')),
+    bayis_rishon: note('recorded', [
+      'Melachim II 12 records King Yehoash’s treasury chest and faithful overseers paying carpenters and masons for Bedek HaBayis without demanding accounts.',
+      'מלכים ב׳ י״ב מספר על ארגז הנדבה של המלך יהואש ועל הנאמנים ששילמו לחרשים ולבונים בבדק הבית באמונה.',
+    ], src('melachim2', '12:5–17', 'יב, ה–יז', 'Bedek HaBayis stewardship under Yehoash.', 'ניהול בדק הבית בימי יהואש.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Returning Israel dedicated vessels, silver, and gold for Sanctuary upkeep; the Mishnah records the chambers and appraisal courts.',
+      'עולי בבל הקדישו כלים, כסף וזהב לבדק הבית; במשנה מתוארות הלשכות ובתי הדין לשומה.',
+    ], src('mSanhedrin', '1:3', 'א, ג', 'Three or ten judges for Hekdesh appraisal.', 'שלושה ועשרה לשומת הקדש.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah details Lishkas Chasha’im, Lishkas HaKeilim, the 3/10-judge appraisal courts, and the enclosed wooden Teivos lowered into the Kodesh HaKodashim for repairs.',
+      'המשנה מפרטת את לשכת חשאים, לשכת הכלים, שומת שלוש ועשרה ותיבות העץ הסגורות לתיקון קודש הקודשים.',
+    ], src('mShekalim', '5:6', 'ה, ו', 'Lishkas Chasha’im and Lishkas HaKeilim.', 'לשכת חשאים ולשכת הכלים.'), src('mMiddos', '4:5', 'ד, ה', 'Enclosed Teivos boxes for Devir repairs.', 'תיבות סגורות לבדק קודש הקודשים.')),
+    bayis_shlishi: note('awaited', [
+      'Arachin, Hekdesh stewardship, and dignified maintenance of the Sanctuary continue according to Torah law.',
+      'דיני ערכין, הקדש, צדקה בסתר וזהירות בדק המקדש ינהגו כדין התורה.',
+    ], src('habechirah', '7:23', 'ז, כג', 'Sanctity protocols when repairing the Sanctuary.', 'דיני כניסה לבדק קודש הקודשים.')),
+  },
+  stages: [
+    {
+      id: 'ab_arachin_vow', durationSec: 17, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['ab_valuation_desk'],
+      look: atMeeting, fixed: true, shot: [[0.4, 4.1, 7.0], [0, 1.5, 0], 50],
+      shots: { bayis_sheni: [[0.8, 4.1, 6.8], [0, 1.5, 0], 50] },
+      title: ['Arachin · Fixed valuations', 'ערכין · קצבאות קצובות'],
+      subtitle: ['Age-based Shekel vows & Heseig Yad', 'קצבה לפי גיל ומין והישג יד'],
+      badge: ['Kohen’s assessment', 'הערכת הכהן'],
+      narration: [
+        'When a person vows an Erech (“my valuation is upon me”), the Torah sets a fixed Shekel amount by age and gender rather than market worth. If the vower is too poor to pay the fixed sum, the Kohen evaluates his actual means (Heseig Yad) and leaves him enough to live on.',
+        'כשאדם נודר ערך (״ערכי עלי״), קובעת התורה סכום קצוב בשקלים לפי גיל ומין ולא לפי שווי בשוק. ואם דל הוא מערכו, מעריכו הכהן לפי השגת ידו ומותיר לו כדי מחייתו.',
+      ],
+      sources: [
+        src('vayikra', '27:2–8', 'כז, ב–ח', 'Fixed Erech sums and Heseig Yad.', 'סכומי הערך הקצובים ודין הישג יד.'),
+        src('mArachin', '4:1–2', 'ד, א–ב', 'Adjusting payment according to the vower’s means.', 'קביעת התשלום לפי השגת יד.'),
+      ],
+    },
+    {
+      id: 'ab_hekdesh_court', durationSec: 17, lighting: 'midday', audioCue: 'reading',
+      props: ['ab_ten_judges'],
+      look: atSanhedrin, fixed: true, shot: [[2.4, 7.8, -9.2], [0, 1.2, 3.6], 58],
+      shots: { tent: [[-7.2, 7.4, -12.0], [0, 1.3, 2.4], 52] },
+      title: ['Appraisal & redemption of Hekdesh', 'שומת ופדיון הקדש'],
+      subtitle: ['Three judges for movables, ten for land', 'שלושה למטלטלין, עשרה לקרקעות'],
+      badge: ['Added fifth (Chomesh)', 'תוספת חומש'],
+      narration: [
+        'Three judges appraise consecrated movable goods, while ten judges — at least one of them a Kohen — appraise consecrated land or human vows. When an owner redeems his own consecrated field or item, he adds a fifth (Chomesh) of its redemption value.',
+        'מטלטלי הקדש נשומים בשלושה, ואילו קרקעות ואדם נשומים בעשרה — ובהם כהן אחד. וכשהבעלים פודים את הקדשם הם מוסיפים חומש על ערך הפדיון.',
+      ],
+      sources: [
+        src('mSanhedrin', '1:3', 'א, ג', 'Three or ten judges (including a Kohen).', 'שלושה או עשרה (ובהם כהן).'),
+        src('vayikra', '27:13–19', 'כז, יג–יט', 'Adding a fifth when redeeming one’s own Hekdesh.', 'תוספת חומש בפדיון הבעלים.'),
+        src('arachin', '8:1–3', 'ח, א–ג', 'Codifying Hekdesh valuation and redemption.', 'הלכות שומת ופדיון הקדש.'),
+      ],
+    },
+    {
+      id: 'ab_chashaim_keilim', durationSec: 16, lighting: 'midday', audioCue: 'crowd',
+      props: ['ab_secret_chambers'],
+      look: atGathering, fixed: true, shot: [[-1.0, 4.4, 8.2], [0, 1.6, 0], 54],
+      title: ['Lishkas Chasha’im & HaKeilim', 'לשכת חשאים ולשכת הכלים'],
+      subtitle: ['Secret charity & thirty-day vessel sorting', 'צדקה בסתר ומיון כלים מדי שלושים יום'],
+      badge: ['Dignity & stewardship', 'כבוד ונאמנות'],
+      narration: [
+        'In Lishkas Chasha’im, devout donors quietly deposit charity while impoverished families from honorable homes are discreetly supported — neither knowing the other. In Lishkas HaKeilim, donated vessels are reviewed every thirty days by the Gizbarim: fit vessels enter Temple service, and the rest are sold for Bedek HaBayis.',
+        'בלשכת חשאים נותנים יראי חטא בחשאי ועניים בני טובים מתפרנסים ממנה בחשאי — זה אינו מכיר את זה. ובלשכת הכלים ממיינים הגזברים כל שלושים יום את הכלים שנתרמו: הראויים נמסרים לעבודה והשאר נמכרים לבדק הבית.',
+      ],
+      sources: [
+        src('mShekalim', '5:6', 'ה, ו', 'Lishkas Chasha’im and Lishkas HaKeilim.', 'לשכת חשאים ולשכת הכלים.'),
+        src('mShekalim', '4:4–8', 'ד, ד–ח', 'Allocating surplus funds to Bedek HaBayis.', 'ייעוד המותרות לבדק הבית.'),
+      ],
+    },
+    {
+      id: 'ab_bedek_teivos', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'crowd',
+      props: ['ab_devir_boxes'],
+      look: atBlessing, fixed: true, shot: [[6.6, 5.2, 4.6], [0.4, 3.0, -0.4], 50],
+      title: ['Bedek HaBayis · Enclosed Teivos', 'בדק הבית · תיבות סגורות'],
+      subtitle: ['Repairing the Devir without needless gazing', 'תיקון הדביר בלא להביט שלא לצורך'],
+      badge: ['Middos 4:5', 'מדות ד, ה'],
+      narration: [
+        'When walls of the Kodesh HaKodashim needed repair, craftsmen were lowered from upper roof openings (Lulin) inside wooden boxes (Teivos) closed on three sides and open only toward the exact wall under repair, so their eyes would not feast needlessly upon the innermost Sanctum.',
+        'כשנדרש תיקון בכותלי קודש הקודשים היו משלשלים את האומנים מן העלייה דרך הלולין בתוך תיבות עץ סגורות משלושה צדדים ופתוחות רק כנגד הקיר המתוקן, כדי שלא יזונו עיניהם מבית קודש הקודשים.',
+      ],
+      sources: [
+        src('mMiddos', '4:5', 'ד, ה', 'Lowering craftsmen in enclosed Teivos boxes.', 'שלשול האומנים בתיבות סגורות.'),
+        src('habechirah', '7:23', 'ז, כג', 'Sanctity rule governing Devir repairs.', 'זהירות הכניסה לבדק קודש הקודשים.'),
+        src('melachim2', '12:12–16', 'יב, יב–טז', 'Faithful builders managing Bedek HaBayis.', 'נאמנות העוסקים בבדק הבית.'),
+      ],
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
-const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS, TAHARAS_HAMETZORA, TIGLACHAS_HANAZIR, SEDER_HASOTAH, SHEKALIM, CRAFTSMEN, KOHEN_GADOL, SANHEDRIN_URIM] as const
+const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS, TAHARAS_HAMETZORA, TIGLACHAS_HANAZIR, SEDER_HASOTAH, SHEKALIM, CRAFTSMEN, KOHEN_GADOL, SANHEDRIN_URIM, MECHUSREI_KAPPARAH, NESACHIM_CHOSAMOS, ARACHIN_BEDEK_HABAYIS] as const
 
 const LANGUAGES = { en: 0, he: 1 } as const
 type Language = keyof typeof LANGUAGES

@@ -31,6 +31,7 @@ import type { BaseLang, Lang, LocalizedSourceEntry } from '../data/i18n';
 import type { FeaturedStoryPromo } from '../data/liveSchedule';
 import { SEQUENCE_IDS, getEraKohenGadolSpotAmos } from '../data/sequencesMeta';
 import type { SequenceLibrary } from '../data/sequencesMeta';
+import type { AvodahStageGuide } from '../data/avodahGuide';
 import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
 import { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_ZONES, subShittahPresetsOf } from '../data/shittos';
@@ -164,6 +165,9 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   rishonUlamHeight: ['bayis_rishon'],
   sheniAzarahGates: SECOND_HOUSE,
   masterLayout: THIRD_ONLY,
+  yomKippurMusafOrder: EVERY_ERA,
+  mikdashShofar: EVERY_ERA,
+  sukkosAravahCircuit: EVERY_ERA,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -218,6 +222,9 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   rishonUlamHeight: ['rishon_ulam_120', 'rishon_sanctuary_yatzia', 'ulam', 'sanctuary_facade'],
   sheniAzarahGates: ['thirteen_azarah_gates', 'inner_gates', 'sheni_nikanor_doors', 'azarah'],
   masterLayout: ['ramchal_master_plan_334', 'har_habayis', 'outer_wall'],
+  yomKippurMusafOrder: ['avodah_mizbeach', 'kohen_gadol'],
+  mikdashShofar: ['avodah_chatzotzros', 'inner_gates'],
+  sukkosAravahCircuit: ['mizbeach_haolah', 'avodah_mizbeach'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -1306,13 +1313,50 @@ export const avodahPanel = (lang: Lang, era: TempleEraId, { getSequenceForEra }:
 };
 
 /** The words of one stage, for the card over the scene. */
-export function stageBody(stage: SequenceStage, lang: Lang): string {
-  const text = stage[baseLang(lang)];
+export function stageBody(
+  stage: SequenceStage,
+  lang: Lang,
+  guide?: AvodahStageGuide | null,
+  shittah?: Readonly<ShittahOptions>,
+): string {
+  const eff = baseLang(lang);
+  const text = stage[eff];
+  const factsHtml = guide ? `
+    <dl class="stage-facts">
+      <div><dt>${escapeHtml(t(lang, 'stageFactsWho'))}</dt><dd>${escapeHtml(guide.facts.who[eff])}</dd></div>
+      <div><dt>${escapeHtml(t(lang, 'stageFactsWhere'))}</dt><dd>${escapeHtml(guide.facts.where[eff])}</dd></div>
+      <div><dt>${escapeHtml(t(lang, 'stageFactsRule'))}</dt><dd>${escapeHtml(guide.facts.rule[eff])}</dd></div>
+    </dl>` : '';
+  const stepsHtml = guide && guide.steps.length ? `
+    <div class="stage-steps">
+      <h3>${escapeHtml(t(lang, 'stageStepsTitle'))}</h3>
+      <ol>${guide.steps.map((s) => `<li>${escapeHtml(s[eff])}</li>`).join('')}</ol>
+    </div>` : '';
+  const shittosHtml = guide?.shittos?.length ? `
+    <div class="stage-shittos">
+      <h3>${escapeHtml(t(lang, 'stageShittosTitle'))}</h3>
+      ${guide.shittos.map((note) => {
+        const ctrl = note.shittahKey ? SHITTAH_CONTROLS.find((c) => c.key === note.shittahKey) : undefined;
+        if (!ctrl || !shittah) return `<p class="stage-shittah-note">${escapeHtml(note[eff])}</p>`;
+        const loc = localizeShittahControl(lang, ctrl);
+        return `
+        <div class="stage-shittah-row">
+          <p class="stage-shittah-note">${escapeHtml(note[eff])}</p>
+          <div class="stage-shittah-pills" role="group" aria-label="${escapeHtml(loc.title)}">
+            ${ctrl.values.map((val, idx) => {
+              const label = loc.options[idx]?.label ?? String(val);
+              const active = shittah[ctrl.key] === val;
+              return `<button type="button" data-stage-shittah="${ctrl.key}" data-stage-option="${idx}" aria-pressed="${active}">${escapeHtml(label)}</button>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>` : '';
   return `
     <h2 tabindex="-1">${say(lang, text.title)}</h2>
     <p class="stage-sub">${say(lang, text.subtitle)}${text.garmentBadge ? `
-      <span class="stage-garment" data-garments="${stage.sceneState.kohenGadolGarments}">${say(lang, text.garmentBadge)}</span>` : ''}</p>
-    <p class="stage-narration">${say(lang, text.narration)}</p>
+      <span class="stage-garment" data-garments="${stage.sceneState.kohenGadolGarments}">${say(lang, text.garmentBadge)}</span>` : ''}</p>${factsHtml}${stepsHtml}
+    <p class="stage-narration">${say(lang, text.narration)}</p>${shittosHtml}
     <ul class="stage-citations">${text.citations.map((c) => `
       <li><b>${say(lang, c.work)}</b> <span class="src-ref">${reference(lang, c.ref)}</span> <span>${say(lang, c.note)}</span></li>`).join('')}
     </ul>`;

@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 43);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 46);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7578,12 +7578,12 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 10,
-    shiloh: 8,
-    bayis_rishon: 9,
-    bayis_sheni_ezra: 10,
-    bayis_sheni: 13,
-    bayis_shlishi: 35,
+    mishkan: 13,
+    shiloh: 11,
+    bayis_rishon: 12,
+    bayis_sheni_ezra: 13,
+    bayis_sheni: 16,
+    bayis_shlishi: 38,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -10655,7 +10655,7 @@ async function checkPass79(vite) {
 
   // 1. SHITTAH_ZONES has 6 zones and every SHITTAH_CONTROLS entry has a valid zone
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_ZONES.length, 6, `Expected 6 SHITTAH_ZONES, got ${shittosMod.SHITTAH_ZONES.length}`);
+  assert.equal(shittosMod.SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${shittosMod.SHITTAH_ZONES.length}`);
   const validZones = new Set(shittosMod.SHITTAH_ZONES.map((z) => z.id));
   for (const ctrl of shittosMod.SHITTAH_CONTROLS) {
     assert.ok(validZones.has(ctrl.zone), `SHITTAH_CONTROLS[${ctrl.key}] has invalid zone: ${ctrl.zone}`);
@@ -11389,7 +11389,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 43, 'Expected 43 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 46, 'Expected 46 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11432,9 +11432,9 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 198, `Expected 198 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 198, 'Expected 198 SOURCE_ENTRIES_HE');
-  assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 233, `Expected >= 233 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 201, `Expected 201 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 201, 'Expected 201 SOURCE_ENTRIES_HE');
+  assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -11571,7 +11571,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 43, 'Expected 43 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 46, 'Expected 46 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -11616,10 +11616,10 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 198, 'Expected 198 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 198, 'Expected 198 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 198, 'Expected 198 SOURCE_TEXTS_HE');
-  assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 233, `Expected >= 233 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 201, 'Expected 201 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 201, 'Expected 201 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 201, 'Expected 201 SOURCE_TEXTS_HE');
+  assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
     'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
@@ -12712,7 +12712,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 43, 'Expected 43 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 46, 'Expected 46 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -13011,6 +13011,7 @@ async function main() {
     await checkFeedbackDeviceAndVersion(vite);
     await checkItemShittosAndTourLocation(vite);
     await checkPass121ArchaeologyAndVisualContext(vite);
+    await checkPass121AvodahComplete(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13050,8 +13051,8 @@ async function checkPass113WaveA(vite) {
   const { SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/sources.ts');
   const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const waveIds = ['shalosh_regalim', 'pesach_sheni', 'shemini_atzeres', 'maamad_taanis'];
-  assert.equal(FESTIVAL_EVENTS.length, 25, `Expected 25 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
-  assert.equal(FESTIVAL_IDS.length, 25, `Expected 25 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const id of waveIds) {
     assert.ok(FESTIVAL_IDS.includes(id), `FESTIVAL_IDS missing ${id}`);
     for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
@@ -13089,8 +13090,8 @@ async function checkPass114WaveB(vite) {
   const waveIds = ['taharas_hametzora', 'tiglachas_hanazir', 'seder_hasotah'];
   const expectedStageCounts = { taharas_hametzora: 6, tiglachas_hanazir: 5, seder_hasotah: 6 };
   const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
-  assert.equal(FESTIVAL_EVENTS.length, 25, `Expected 25 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
-  assert.equal(FESTIVAL_IDS.length, 25, `Expected 25 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const era of eras) {
     assert.ok(Array.isArray(FESTIVAL_SITES[era]?.heichalTile) && FESTIVAL_SITES[era].heichalTile.length === 3,
       `FESTIVAL_SITES.${era} missing heichalTile anchor`);
@@ -13130,8 +13131,8 @@ async function checkPass115WaveC(vite) {
   const waveIds = ['shekalim_lishkah', 'sacred_craftsmen', 'kohen_gadol_investiture', 'sanhedrin_urim'];
   const expectedStageCounts = { shekalim_lishkah: 5, sacred_craftsmen: 5, kohen_gadol_investiture: 4, sanhedrin_urim: 4 };
   const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
-  assert.equal(FESTIVAL_EVENTS.length, 25, `Expected 25 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
-  assert.equal(FESTIVAL_IDS.length, 25, `Expected 25 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const era of eras) {
     for (const key of ['shofaros', 'pinchas', 'chavitin']) {
       assert.ok(Array.isArray(FESTIVAL_SITES[era]?.[key]) && FESTIVAL_SITES[era][key].length === 3,
@@ -13179,7 +13180,7 @@ async function checkPass116SearchAndNav(vite) {
     assertPureHebrewValue(item.subtitleHe, `searchIndex.${item.id}.subtitleHe`);
   }
   assert.equal(byCat.stories, 77, `Expected 77 indexed stories, got ${byCat.stories}`);
-  assert.equal(byCat.ceremonies, 25, `Expected 25 indexed ceremonies, got ${byCat.ceremonies}`);
+  assert.equal(byCat.ceremonies, 28, `Expected 28 indexed ceremonies, got ${byCat.ceremonies}`);
   assert.ok(byCat.keilim >= 33, `Expected >=33 indexed keilim, got ${byCat.keilim}`);
   assert.equal(byCat.shittos, 15, `Expected 15 indexed shittos, got ${byCat.shittos}`);
   assert.equal(byCat.korbanos, 10, `Expected 10 indexed korbanos, got ${byCat.korbanos}`);
@@ -14320,7 +14321,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 43, `Expected 43 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 46, `Expected 46 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -14836,7 +14837,111 @@ async function checkItemShittosAndTourLocation(vite) {
     assertPureHebrewValue(cl.he, `CHANGELOG_ENTRIES[${ver}].he`);
     assertPureHebrewValue(cl.title.he, `CHANGELOG_ENTRIES[${ver}].title.he`);
   }
-  console.log(`  PASS  Item-level Shittos (43/43 controls mapped, EN/HE pure, Keilim Studio & HUD sync) + Live Tour location & minimap (v1.21.2)`);
+  console.log(`  PASS  Item-level Shittos (46/46 controls mapped, EN/HE pure, Keilim Studio & HUD sync) + Live Tour location & minimap (v1.21.2)`);
+}
+
+async function checkPass121AvodahComplete(vite) {
+  console.log('\nPass #121: Complete Avodah Review, 3 New Ceremonies, 3 Live Shittos & Stage Clarity (v1.24.0)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { FESTIVAL_EVENTS, getEventForEra } = await vite.ssrLoadModule('/src/data/events.ts');
+  const { FESTIVAL_IDS, UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { SHITTAH_CONTROLS, SHITTAH_ZONES, DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const { SOURCE_CERTAINTY } = await vite.ssrLoadModule('/src/data/certainty.ts');
+  const { getSequenceForEra, YOM_KIPPUR_SEQUENCE, TAMID_SEQUENCE } = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const { KORBANOS_SEQUENCE } = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const { getAvodahStageGuide, resolveCalloutAmos } = await vite.ssrLoadModule('/src/data/avodahGuide.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 46, `Expected 46 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
+  assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
+  assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
+  assert.equal(KORBANOS_SEQUENCE.stages.length, 10, 'Korbanos stage count must stay 10');
+
+  const newIds = ['mechusrei_kapparah', 'nesachim_chosamos', 'arachin_bedek_habayis'];
+  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const festSrc = read('src/builders/festivalStaging.ts');
+  for (const id of newIds) {
+    assert.ok(FESTIVAL_IDS.includes(id), `FESTIVAL_IDS missing ${id}`);
+    assert.ok(festSrc.includes(`${id}: build`), `BUILDERS missing ${id}`);
+    for (const era of eras) {
+      const ev = getEventForEra(id, era);
+      assert.equal(ev.stages.length, 4, `${id} expected 4 stages in ${era}`);
+      assertPureHebrewValue(ev.he, `events.${id}.${era}.he`);
+    }
+  }
+  for (const sid of ['mechusrei_kapparah_rite', 'nesachim_chosamos_rite', 'arachin_bedek_habayis_rite']) {
+    assert.ok(SOURCE_ENTRIES.some((s) => s.id === sid), `sources.ts missing ${sid}`);
+    assert.ok(SOURCE_CERTAINTY[sid], `certainty.ts missing ${sid}`);
+    assertPureHebrewValue(SOURCE_ENTRIES_HE[sid], `SOURCE_ENTRIES_HE.${sid}`);
+  }
+
+  // Every stage across all 3 sequences + all 28 festivals has a valid, pure-HE guide & finite 3D callouts
+  const allGuides = [
+    ['tamid', TAMID_SEQUENCE],
+    ['yom_kippur', YOM_KIPPUR_SEQUENCE],
+    ['korbanos', KORBANOS_SEQUENCE],
+    ...FESTIVAL_EVENTS.map((ev) => [ev.id, ev]),
+  ];
+  let checkedStages = 0;
+  for (const era of ['bayis_shlishi', 'mishkan']) {
+    for (const [gid, seq] of allGuides) {
+      for (const stage of seq.stages) {
+        const g = getAvodahStageGuide(gid, stage.id, stage, era, DEFAULT_SHITTAH);
+        assert.ok(g.headline.en.trim() && g.headline.he.trim(), `${gid}/${stage.id} missing headline`);
+        assert.ok(g.facts.who.en.trim() && g.facts.where.en.trim() && g.facts.rule.en.trim(), `${gid}/${stage.id} missing facts`);
+        assert.ok(g.steps.length >= 2, `${gid}/${stage.id} needs >= 2 steps`);
+        assert.ok(g.callouts.length >= 2, `${gid}/${stage.id} needs >= 2 callouts`);
+        assertPureHebrewValue(g.headline.he, `avodahGuide.${gid}.${stage.id}.headline.he`);
+        assertPureHebrewValue(g.facts.who.he, `avodahGuide.${gid}.${stage.id}.facts.who.he`);
+        assertPureHebrewValue(g.facts.where.he, `avodahGuide.${gid}.${stage.id}.facts.where.he`);
+        assertPureHebrewValue(g.facts.rule.he, `avodahGuide.${gid}.${stage.id}.facts.rule.he`);
+        for (const s of g.steps) assertPureHebrewValue(s.he, `avodahGuide.${gid}.${stage.id}.step.he`);
+        for (const c of g.callouts) {
+          assertPureHebrewValue(c.he, `avodahGuide.${gid}.${stage.id}.callout.he`);
+          const pt = resolveCalloutAmos(c, stage, era, DEFAULT_SHITTAH);
+          assert.ok(pt.length === 3 && pt.every(Number.isFinite), `${gid}/${stage.id}/${c.id} non-finite anchor`);
+        }
+        if (g.shittos) for (const sh of g.shittos) assertPureHebrewValue(sh.he, `avodahGuide.${gid}.${stage.id}.shittah.he`);
+        checkedStages++;
+      }
+    }
+  }
+
+  // yomKippurMusafOrder toggles morning_tamid and torah_musaf text
+  const ykRambam = getSequenceForEra('yom_kippur', 'bayis_shlishi', 'center', 'rambam_afternoon');
+  const ykRashi = getSequenceForEra('yom_kippur', 'bayis_shlishi', 'center', 'rashi_morning');
+  assert.notEqual(ykRambam.stages[1].en.narration, ykRashi.stages[1].en.narration, 'yomKippurMusafOrder must update morning_tamid');
+  assert.notEqual(ykRambam.stages[10].en.narration, ykRashi.stages[10].en.narration, 'yomKippurMusafOrder must update torah_musaf');
+
+  // Strict PointLight and TB_NO_POINT_LIGHTS invariants
+  assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 6, 'festivalStaging.ts must keep strictly 6 TB_NO_POINT_LIGHTS');
+  const mainSrc = read('src/main.ts');
+  assert.ok(!/^import\s+.*['"]\.\/data\/avodahGuide['"]/m.test(mainSrc), 'avodahGuide.ts must stay lazy-loaded');
+  assert.ok(mainSrc.includes("import('./data/avodahGuide')"), 'main.ts must dynamically import avodahGuide.ts');
+
+  // Stale counts purged across all 5 locales
+  assert.ok(!/\bEight\b/.test(UI_STRINGS.en.korbanosListNote), 'EN korbanosListNote must not say Eight');
+  assert.ok(!/שמונה/.test(UI_STRINGS.he.korbanosListNote), 'HE korbanosListNote must not say שמונה');
+  assert.ok(!/\bfourteen\b/i.test(UI_STRINGS.en.festivalsNote) && UI_STRINGS.en.festivalsNote.includes('{0}'), 'EN festivalsNote must use {0}');
+  assert.ok(!/ארבעה עשר/.test(UI_STRINGS.he.festivalsNote) && UI_STRINGS.he.festivalsNote.includes('{0}'), 'HE festivalsNote must use {0}');
+  for (const [name, loc] of [['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+    assert.ok(loc.messages.festivalsNote.includes('{0}'), `${name} festivalsNote must use {0}`);
+  }
+
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.24.0');
+  assert.ok(cl, 'changelog.ts missing 1.24.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.24.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.24.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.24.0].title.he');
+  console.log(`  PASS  Pass #121: 28 festivals (+3 × 6 eras), 46 Shittos (7 zones), ${checkedStages} stage-era guide checks, pure HE, 6 TB_NO_POINT_LIGHTS & changelog 1.24.0`);
 }
 
 async function checkPass121ArchaeologyAndVisualContext(vite) {

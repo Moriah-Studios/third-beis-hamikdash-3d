@@ -307,21 +307,23 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
   korban_chatas_pnimis: {
     durationSec: 14, sceneState: scene('korban_chatas_pnimis', { lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle' }),
     en: {
-      title: 'Inner Chatas · within the Heichal', subtitle: 'Par Kohen Mashiach and Par He’elem Davar',
-      narration: 'The bull of the anointed Kohen and the bull for a mistaken ruling of the Sanhedrin are inner offerings. The Kohen Gadol carries the blood into the Heichal, sprinkles it seven times toward the Paroches and puts it on the four horns of the golden altar. He pours the remnant on the western Yesod of the outer altar. The bulls are burned outside the camp.',
+      title: 'Inner Chatas · within the Heichal', subtitle: 'Par Kohen Mashiach, Par He’elem Davar & Se’irei Avodah Zarah',
+      narration: 'The bull of the anointed Kohen, the bull for a mistaken ruling of the Sanhedrin, and the communal idolatry goats (Se’irei Avodah Zarah) are inner offerings. The Kohen Gadol carries the blood into the Heichal, sprinkles it seven times toward the Paroches and puts it on the four horns of the golden altar. He pours the remnant on the western Yesod of the outer altar. Their flesh is carried outside the three camps and burned at Beis HaDeshen.',
       citations: [
         vayikra('4:5–7', 'Seven sprinklings toward the Paroches, the horns of the incense altar, and the rest at the base of the altar of the Olah.'),
         vayikra('4:16–18, 4:21', 'The bull of the community, and its burning outside the camp.'),
-        zevachim('5:2', 'The bulls that are burned: sprinkling on the Paroches and on the golden altar, and the remnant on the western Yesod.'),
+        cite('Bamidbar', '15:24–25', 'Communal idolatry offering (Se’irei Avodah Zarah).'),
+        zevachim('5:2', 'The inner bulls and Se’irei Avodah Zarah: sprinkling on the Paroches and golden altar, remnant on western Yesod, burning at Beis HaDeshen.'),
       ],
     },
     he: {
-      title: 'חטאת פנימית · בתוך ההיכל', subtitle: 'פר כהן משיח ופר העלם דבר של ציבור',
-      narration: 'פר הכהן המשיח ופר העלם דבר של ציבור הם חטאות פנימיות. הכהן הגדול מכניס את הדם להיכל, מזה ממנו שבע פעמים כלפי הפרוכת ונותן על ארבע קרנות מזבח הזהב. את השיריים הוא שופך על יסוד מערבי של המזבח החיצון. הפרים נשרפים מחוץ למחנה.',
+      title: 'חטאת פנימית · בתוך ההיכל', subtitle: 'פר כהן משיח, פר העלם דבר ושעירי עבודה זרה',
+      narration: 'פר הכהן המשיח, פר העלם דבר של ציבור ושעירי עבודה זרה הם חטאות פנימיות. הכהן הגדול מכניס את הדם להיכל, מזה ממנו שבע פעמים כלפי הפרוכת ונותן על ארבע קרנות מזבח הזהב. את השיריים הוא שופך על יסוד מערבי של המזבח החיצון. בשרם יוצא אל מחוץ לשלוש מחנות ונשרף בבית הדשן.',
       citations: [
         vayikraHe('ד, ה–ז', 'שבע הזאות כלפי הפרוכת, קרנות מזבח הקטורת, ושאר הדם אל יסוד מזבח העולה.'),
         vayikraHe('ד, טז–יח וכן ד, כא', 'פר הציבור ושריפתו מחוץ למחנה.'),
-        zevachimHe('ה, ב', 'פרים הנשרפים: הזאה על הפרוכת ועל מזבח הזהב, והשיריים על יסוד מערבי.'),
+        cite('במדבר', 'טו, כד–כה', 'שעירי עבודה זרה של ציבור.'),
+        zevachimHe('ה, ב', 'פרים הנשרפים ושעירי עבודה זרה: הזאה על הפרוכת ומזבח הזהב, שיריים על יסוד מערבי ושריפה בבית הדשן.'),
       ],
     },
   },
@@ -354,22 +356,22 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     durationSec: 15, sceneState: scene('korban_shelamim_todah', { lighting: 'midday' }),
     en: {
       title: 'Shelamim and Todah · waving and the forty loaves', subtitle: 'Kodashim Kalim, slaughtered anywhere in the Azarah',
-      narration: 'Shelamim and Todah are Kodashim Kalim. They may be slaughtered anywhere in the Azarah, and their blood is thrown as two gifts that are four. The owner holds the fats with the breast (Chazeh) and the right thigh (Shok), the Kohen puts his hands beneath, and together they wave them. The fats are burned on the altar, and the breast and thigh go to the Kohanim. A Todah comes with forty loaves of four kinds, ten of each: three kinds of matzah and one of chametz. The Kohen takes one loaf of each kind. The owner and his household eat the rest anywhere within the walls of Yerushalayim: a Todah for a day and a night until midnight, and Shelamim for two days and the night between. The Torah allows the Todah until dawn. Chazal set the cutoff at midnight to guard against eating it too late.',
+      narration: 'Shelamim and Todah are Kodashim Kalim. They may be slaughtered anywhere in the Azarah, and their blood is thrown as two gifts that are four. The owner holds the fats with the breast (Chazeh) and the right thigh (Shok), the Kohen puts his hands beneath, and together they wave them. The fats are burned on the altar, and the breast and thigh go to the Kohanim. A Todah comes with forty loaves of four kinds, ten of each: three kinds of matzah and one of chametz. The Kohen takes one loaf of each kind. The owner and his household eat the rest anywhere within the walls of Yerushalayim: a Todah for a day and a night until midnight, and Shelamim for two days and the night between. The Torah allows the Todah until dawn. Chazal set the cutoff at midnight to guard against eating it too late. Note the unique exception: the two Shavuos lambs (Zivchei Shalmei Tzibur) are the only communal Shelamim, and unlike private Shelamim they are Kodshei Kodashim — slaughtered in the north and eaten by male Kohanim inside the Azarah.',
       citations: [
         vayikra('7:11–14', 'The Todah and its loaves of matzah and chametz, and one of each for the Kohen.'),
         vayikra('7:30–34', 'The owner brings the fats with the breast in his own hands; the breast is waved, and the right thigh is for the Kohen.'),
-        zevachim('5:6–7', 'Todah and Shelamim: slaughtered anywhere in the Azarah, two gifts that are four, and eaten in all the city.'),
+        zevachim('5:5–7', 'Shavuos communal Shelamim as Kodshei Kodashim; private Todah and Shelamim as Kodashim Kalim.'),
         cite('Mishnah Berachos', '1:1', 'Chazal set midnight as a safeguard where the Torah permits eating until dawn.'),
         menachos('5:6, 7:1–2', 'Waving the fats, breast and thigh of Shelamim; the forty loaves of the Todah and the one of each kind for the Kohen.'),
       ],
     },
     he: {
       title: 'שלמים ותודה · תנופה וארבעים חלות', subtitle: 'קדשים קלים, שחיטתם בכל מקום בעזרה',
-      narration: 'שלמים ותודה הם קדשים קלים. שחיטתם בכל מקום בעזרה, ודמם טעון שתי מתנות שהן ארבע. הבעלים אוחז את האימורים עם החזה ושוק הימין, הכהן מניח ידיו מתחת, ושניהם מניפים יחד. האימורים מוקטרים על המזבח, והחזה והשוק לכהנים. התודה באה עם ארבעים חלות מארבעה מינים, עשר מכל מין: שלושה מיני מצה ומין אחד של חמץ. הכהן נוטל חלה אחת מכל מין. את השאר אוכלים הבעלים ובני ביתם בכל העיר לפנים מחומות ירושלים: התודה ליום ולילה עד חצות, והשלמים לשני ימים ולילה אחד. מן התורה זמן אכילת התודה עד עלות השחר, וחכמים קבעו עד חצות כדי להרחיק את האדם מן העבירה.',
+      narration: 'שלמים ותודה הם קדשים קלים. שחיטתם בכל מקום בעזרה, ודמם טעון שתי מתנות שהן ארבע. הבעלים אוחז את האימורים עם החזה ושוק הימין, הכהן מניח ידיו מתחת, ושניהם מניפים יחד. האימורים מוקטרים על המזבח, והחזה והשוק לכהנים. התודה באה עם ארבעים חלות מארבעה מינים, עשר מכל מין: שלושה מיני מצה ומין אחד של חמץ. הכהן נוטל חלה אחת מכל מין. את השאר אוכלים הבעלים ובני ביתם בכל העיר לפנים מחומות ירושלים: התודה ליום ולילה עד חצות, והשלמים לשני ימים ולילה אחד. מן התורה זמן אכילת התודה עד עלות השחר, וחכמים קבעו עד חצות כדי להרחיק את האדם מן העבירה. חריג יחיד: זבחי שלמי ציבור (שני כבשי עצרת) הם השלמים הציבוריים היחידים, ודינם כקדשי קדשים — נשחטים בצפון ונאכלים לזכרי כהונה בעזרה.',
       citations: [
         vayikraHe('ז, יא–יד', 'התודה, חלות המצה והחמץ, ואחד מכל קרבן לכהן.'),
         vayikraHe('ז, ל–לד', 'ידי הבעלים מביאות את החלב על החזה; החזה מונף, ושוק הימין לכהן.'),
-        zevachimHe('ה, ו–ז', 'תודה ושלמים: שחיטתם בכל מקום בעזרה, שתי מתנות שהן ארבע, ונאכלים בכל העיר.'),
+        zevachimHe('ה, ה–ז', 'שלמי ציבור בשבועות כקדשי קדשים; תודה ושלמים כיחיד קדשים קלים.'),
         cite('משנה ברכות', 'א, א', 'עד חצות כדי להרחיק את האדם מן העבירה.'),
         menachosHe('ה, ו וכן ז, א–ב', 'תנופת האימורים, החזה והשוק של השלמים; ארבעים חלות התודה ואחת מכל מין לכהן.'),
       ],
@@ -379,10 +381,10 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     durationSec: 14, sceneState: scene('korban_menachos', { lighting: 'midday' }),
     en: {
       title: 'Menachos · bringing near and the handful', subtitle: 'Hagashah at the south-western corner',
-      narration: 'A Minchah of fine wheat flour is mixed with olive oil in a holy vessel, and frankincense (Levonah) is put on it. The Kohen brings the vessel near to the south-western corner of the altar, opposite the edge of the horn. Then he takes a handful (Kometz) with his three middle fingers, puts it in a holy vessel and burns it on the fire with all the frankincense. The Kohanim eat the rest of the Minchah inside the Azarah.',
+      narration: 'A Minchah of fine wheat flour is mixed with olive oil in a holy vessel, and frankincense (Levonah) is put on it. The Kohen brings the vessel near to the south-western corner of the altar, opposite the edge of the horn. Then he takes a handful (Kometz) with his three middle fingers, puts it in a holy vessel and burns it on the fire with all the frankincense, and the Kohanim eat the rest inside the Azarah. The five voluntary Menachos are Soles (raw flour), Machavas (flat griddle), Marcheshes (deep pan), Ma’afeh Tannur (oven-baked Challos or Rekikin). Distinct mandatory meal offerings include Minchas Chotei (without oil or frankincense), Minchas Kohanim (wholly burned), and Minchas Nesachim accompanying animal offerings.',
       citations: [
-        vayikra('2:1–3', 'Fine flour, oil and frankincense; the handful burned with all the frankincense, and the rest for Aharon and his sons.'),
-        vayikra('6:7–9', 'The Minchah is brought before the altar, and the rest is eaten in the courtyard of the Ohel Moed.'),
+        vayikra('2:1–13', 'The five voluntary Menachos: Soles, Machavas, Marcheshes, and oven-baked Challos/Rekikin.'),
+        vayikra('5:11, 6:7–16', 'Minchas Chotei (no oil or frankincense), Minchas Kohanim (wholly burned), and eating the remainder.'),
         menachos('1:2', 'The Kometz, and a handful that is too much or too little.'),
         zevachim('6:2', 'The south-western corner serves below for the Hagashos.'),
         cite('Bavli Sotah', '14b', 'He brings it near at the south-western corner, opposite the edge of the horn.'),
@@ -391,10 +393,10 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     },
     he: {
       title: 'מנחות · הגשה וקמיצה', subtitle: 'הגשה בקרן מערבית דרומית',
-      narration: 'מנחת סולת של חיטים נבללת בשמן זית בכלי שרת, ונותנים עליה לבונה. הכהן מגיש את הכלי לקרן מערבית דרומית של המזבח, כנגד חודה של קרן. אחר כך הוא קומץ בשלוש אצבעותיו האמצעיות, נותן את הקומץ בכלי שרת ומקטיר אותו על האש עם כל הלבונה. את שיירי המנחה אוכלים הכהנים בעזרה.',
+      narration: 'מנחת סולת של חיטים נבללת בשמן זית בכלי שרת, ונותנים עליה לבונה. הכהן מגיש את הכלי לקרן מערבית דרומית של המזבח, כנגד חודה של קרן. אחר כך הוא קומץ בשלוש אצבעותיו האמצעיות, נותן את הקומץ בכלי שרת ומקטיר אותו על האש עם כל הלבונה, והכהנים אוכלים את השאר בעזרה. חמש מנחות הנדבה הן: סולת, מחבת, מרחשת ומאפה תנור (חלות או רקיקים). מנחות חובה נפרדות כוללות מנחת חוטא (בלא שמן ולבונה), מנחת כהנים (כליל לאש) ומנחת נסכים המלווה קרבנות בהמה.',
       citations: [
-        vayikraHe('ב, א–ג', 'סולת, שמן ולבונה; הקומץ מוקטר עם כל הלבונה, והנותרת לאהרן ולבניו.'),
-        vayikraHe('ו, ז–ט', 'הקרבת המנחה לפני המזבח, והנותרת נאכלת בחצר אוהל מועד.'),
+        vayikraHe('ב, א–יג', 'חמש מנחות הנדבה: סולת, מחבת, מרחשת ומאפה תנור (חלות או רקיקים).'),
+        vayikraHe('ה, יא; ו, ז–טז', 'מנחת חוטא (בלא שמן ולבונה), מנחת כהנים (כליל) ואכילת השיריים.'),
         menachosHe('א, ב', 'הקומץ, וקומץ יתר או חסר.'),
         zevachimHe('ו, ב', 'הקרן המערבית הדרומית משמשת מלמטה להגשות.'),
         cite('בבלי סוטה', 'יד ע״ב', 'מגישה בקרן מערבית דרומית כנגד חודה של קרן.'),
@@ -541,7 +543,7 @@ const tentChanges: EraChanges = {
   korban_chatas_pnimis: {
     en: {
       title: 'Inner Chatas · within the Ohel Moed',
-      narration: 'The anointed Kohen brings the blood of the bull into the Ohel Moed. He sprinkles it seven times before Hashem, toward the Paroches of the Kodesh, and puts it on the horns of the golden incense altar. All the rest he pours at the base of the altar of the Olah at the entrance of the Ohel Moed.',
+      narration: 'The anointed Kohen brings the blood of the bull (or communal idolatry goats, Se’irei Avodah Zarah) into the Ohel Moed. He sprinkles it seven times before Hashem, toward the Paroches of the Kodesh, and puts it on the horns of the golden incense altar. All the rest he pours at the base of the altar of the Olah at the entrance of the Ohel Moed, and the flesh is burned outside the camp at Beis HaDeshen.',
     },
     he: {
       title: 'חטאת פנימית · בתוך אוהל מועד',

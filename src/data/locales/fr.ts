@@ -2,7 +2,7 @@ export interface LocalePack {
   readonly messages: Readonly<Record<string, string>>;
   readonly sourceCategories: Readonly<Record<'architecture' | 'materials' | 'vessels' | 'garments' | 'avodah' | 'archaeology', string>>;
   readonly eras: Readonly<Record<string, { readonly name: string; readonly subtitle: string }>>;
-  readonly shittahZones: Readonly<Record<'scale_mount' | 'courts_gates' | 'azarah_altar' | 'sanctuary' | 'vessels_garments' | 'second_temple', { readonly title: string; readonly subtitle: string }>>;
+  readonly shittahZones: Readonly<Record<'scale_mount' | 'courts_gates' | 'azarah_altar' | 'sanctuary' | 'vessels_garments' | 'second_temple' | 'avodah_rites', { readonly title: string; readonly subtitle: string }>>;
   readonly shittahPresets: Readonly<Record<string, { readonly name: string; readonly summary: string }>>;
   readonly shittahControls: Readonly<Record<string, { readonly title: string; readonly options: readonly string[] }>>;
   readonly stories: Readonly<Record<string, string>>;
@@ -343,7 +343,7 @@ export const LOCALE_FR: LocalePack = {
     yom_kippur: 'Yom Kippour',
     tamid: 'Korban Tamid',
     korbanos: 'Ordre des offrandes',
-    korbanosListNote: 'Huit scènes consacrées aux offrandes : où chacune est abattue, comment son sang est appliqué et qui la consomme.',
+    korbanosListNote: 'Dix scènes consacrées aux offrandes : où chacune est abattue, comment son sang est appliqué et qui la consomme.',
     realismLabel: 'Détail de l’Avoda',
     realismClassroom: 'Pédagogique',
     realismClassroomHint: 'Repères halachiques épurés et ustensiles',
@@ -358,7 +358,19 @@ export const LOCALE_FR: LocalePack = {
     listFestivals: 'Fêtes et rassemblements',
     festivalsTitle: 'Fêtes et rassemblements nationaux',
     dailyNote: 'Les onze étapes d’une journée ordinaire, de la garde de nuit jusqu’à la fermeture des portes.',
-    festivalsNote: 'Yom Kippour et quatorze autres cérémonies dans l’époque affichée. Les notes indiquent ce que les sources rapportent pour cette période.',
+    festivalsNote: 'Yom Kippour et {0} autres cérémonies dans l’époque affichée. Les notes indiquent ce que les sources rapportent pour cette période.',
+    festCatAnnual: 'Fêtes annuelles (Moadim)',
+    festCatWeekly: 'Chabbath, Roch ‘Hodech et service de l’autel',
+    festCatPersonal: 'Purification et vœux personnels',
+    festCatNational: 'Cérémonies nationales, trésor et prêtrise',
+    stageVoice: 'Voix',
+    stageVoiceStop: 'Arrêter la voix',
+    stageLabels: 'Repères',
+    stageFactsWho: 'Qui',
+    stageFactsWhere: 'Où',
+    stageFactsRule: 'Règle clé',
+    stageStepsTitle: 'Étape par étape',
+    stageShittosTitle: 'Chittoth pour ce rite',
     loadingEvents: 'Chargement des cérémonies…',
     live: 'En direct maintenant',
     liveReturn: 'Cliquer pour revenir à ce qui se déroule en ce moment',
@@ -455,6 +467,10 @@ export const LOCALE_FR: LocalePack = {
     second_temple: {
       title: 'Plans architecturaux du Second Temple',
       subtitle: 'Silhouette en forme de lion, cellules Taïm, Rovadim de l’Oulam et chambres de l’Azara',
+    },
+    avodah_rites: {
+      title: 'Avoda et rites des fêtes',
+      subtitle: 'Ordre du Moussaf de Yom Kippour, chofar du Mikdach et circuits de Soukkoth',
     },
   },
   shittahPresets: {
@@ -692,6 +708,18 @@ export const LOCALE_FR: LocalePack = {
       title: 'Plan d’ensemble du Troisième Temple',
       options: ['Ézéchiel · Carré de 500 × 500', 'Ram’hal · Michkanei Elyon 334 × 329'],
     },
+    yomKippurMusafOrder: {
+      title: 'Ordre du Moussaf de Yom Kippour',
+      options: ['Rambam · Moussaf après la lecture de la Torah', 'Rachi et R’ Akiva · Taureau et 7 agneaux le matin'],
+    },
+    mikdashShofar: {
+      title: 'Chofar de Roch Hachana au Mikdach',
+      options: ['Michna · Corne de bouquetin droite', 'Rambam et R’ Yéhouda · Corne de bélier recourbée'],
+    },
+    sukkosAravahCircuit: {
+      title: 'Circuit autour de l’autel à Soukkoth (Hochanoth)',
+      options: ['Tanna Kamma et Rambam · Avec Loulavim', 'Abba Chaoul et Rachi · Avec Aravoth'],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',
@@ -798,6 +826,9 @@ export const LOCALE_FR: LocalePack = {
     sacred_craftsmen: 'Les artisans du Mikdach · Ketoret, pain, ‘Havitin et vêtements sacrés',
     kohen_gadol_investiture: 'Kohen Gadol · Les sept jours d’investiture',
     sanhedrin_urim: 'Sanhédrin et Ourim VeToumim · La lignée et la réponse',
+    mechusrei_kapparah: 'Me’housserei Kappara et Olé VeYored · Purification et échelle progressive',
+    nesachim_chosamos: 'Nessa’him, ‘Hotamoth et entretien de l’autel · Sceaux, mesures et Tapoua’h',
+    arachin_bedek_habayis: 'Arakhin, Hekdech et Bédèk HaBayith · Vœux, estimation et réparations',
   },
   guidedTours: {
     first_visit: 'Première visite : du Har HaBayith au Dévir',

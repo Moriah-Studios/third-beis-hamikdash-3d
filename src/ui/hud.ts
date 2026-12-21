@@ -44,7 +44,9 @@ import {
 } from '../data/i18n';
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
+import type { AvodahStageGuide } from '../data/avodahGuide';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
+import type { Narrator } from '../engine/narrator';
 import { AVODAH_REALISM_MODES } from '../data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from '../data/sequencesMeta';
 import type { AvodahSequence, SequenceStage } from '../data/sequences';
@@ -74,6 +76,8 @@ export const QUALITIES: readonly Quality[] = ['ultra_low', 'low', 'medium', 'hig
 
 /** The festivals, which load when they are first needed. */
 export type EventLibrary = typeof import('../data/events');
+/** Plain-language stage guides and 3D callout anchors, lazy-loaded alongside events and sequences. */
+export type AvodahGuideLibrary = typeof import('../data/avodahGuide');
 /** What the stage player can show: the order of the Avodah, or a festival. */
 export type GuideId = SequenceId | FestivalEventId;
 
@@ -95,6 +99,8 @@ export interface SceneState {
   readonly events: EventLibrary | null;
   /** The stages of the daily service and of Yom Kippur. Null until `loadEvents` has done its work, as `events` is. */
   readonly sequences: SequenceLibrary | null;
+  /** Plain-language headlines, Quick Facts, steps, and 3D callouts for every stage. Null until loaded. */
+  readonly avodahGuide: AvodahGuideLibrary | null;
   /** What the sources place at this hour. `following` is true while the scene shows it. Null until the calendar has loaded. */
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
@@ -187,6 +193,10 @@ export interface HudActions {
   viewUrl(): string;
   /** Turn the two-point measuring ruler on or off. The scene reports back through `setMeasuring`. */
   setMeasure(on: boolean): void;
+  /** Duck ambient audio and music while stage voice narration is speaking. */
+  onNarratorSpeakingChange?(speaking: boolean): void;
+  /** Project a world coordinate in Temple amos to viewport pixels (zero-allocation scratch `out`). */
+  projectAmos?(amos: Vec3, out: { x: number; y: number; visible: boolean }): void;
 }
 
 export interface HudOptions {
@@ -301,7 +311,7 @@ const korbanContext = (stage: SequenceStage, realism: AvodahRealismMode, lang: L
     </div>`;
 };
 /** The second list. Yom Kippur is a sequence of the Avodah, and stands in its place in the year. */
-const GATHERINGS: readonly GuideId[] = FESTIVAL_IDS.flatMap((id): GuideId[] => (id === 'rosh_hashanah' ? [id, 'yom_kippur'] : [id]));
+/** All festivals and Yom Kippur, checked against `FESTIVAL_GROUPS`. */
 
 interface CardContent {
   key: string;
@@ -515,14 +525,24 @@ function template(lang: Lang): string {
   <button type="button" class="hud-card-toggle" data-ref="cardToggle" aria-expanded="false" hidden>${w('cardMore')}</button>
 </section>
 
+<div class="hud-stage-labels" data-ref="stageLabelsLayer" aria-hidden="true" hidden>
+  <div class="stage-callout" data-callout-slot="0" hidden><i></i><span></span></div>
+  <div class="stage-callout" data-callout-slot="1" hidden><i></i><span></span></div>
+  <div class="stage-callout" data-callout-slot="2" hidden><i></i><span></span></div>
+  <div class="stage-callout" data-callout-slot="3" hidden><i></i><span></span></div>
+</div>
+
 <section class="hud-stage hud-panel is-compact" data-ref="stage" aria-label="${w('avodahTitle')}" hidden>
   <header>
     <div class="stage-head">
       <p class="stage-meta" data-ref="stageCount"></p>
       <p class="stage-compact-title" data-ref="stageTitle"></p>
+      <p class="stage-live-caption" data-ref="stageHeadline"></p>
     </div>
     <div class="stage-head-actions">
       ${realismToggle(lang, 'stage')}
+      <button type="button" class="hud-button" data-ref="stageVoice" aria-pressed="false">${w('stageVoice')}</button>
+      <button type="button" class="hud-button" data-ref="stageLabels" aria-pressed="true">${w('stageLabels')}</button>
       <button type="button" class="hud-button" data-ref="stageToggle" aria-expanded="false">${w('stageShowDetails')}</button>
       <button type="button" class="hud-button" data-ref="stageExit">${w('exitSequence')}</button>
     </div>
@@ -726,13 +746,29 @@ const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | n
   </section>`;
 };
 
-/** Yom Kippur and the festivals in the era in view. All but Yom Kippur come with `events`, their names included. */
+const FESTIVAL_GROUPS: readonly { readonly headingKey: string; readonly ids: readonly GuideId[] }[] = [
+  {
+    headingKey: 'festCatAnnual',
+    ids: ['pesach', 'shalosh_regalim', 'korban_haomer', 'pesach_sheni', 'shavuos', 'tu_bav_eitzim', 'rosh_hashanah', 'yom_kippur', 'sukkos', 'shemini_atzeres', 'chanukah_kislev'],
+  },
+  {
+    headingKey: 'festCatWeekly',
+    ids: ['shabbos_lechem', 'rosh_chodesh', 'kiddush_hachodesh', 'nesachim_chosamos', 'maamad_taanis'],
+  },
+  {
+    headingKey: 'festCatPersonal',
+    ids: ['parah_adumah', 'taharas_hametzora', 'tiglachas_hanazir', 'seder_hasotah', 'mechusrei_kapparah'],
+  },
+  {
+    headingKey: 'festCatNational',
+    ids: ['hakhel', 'yovel', 'chanukas_habayis', 'shekalim_lishkah', 'arachin_bedek_habayis', 'sacred_craftsmen', 'kohen_gadol_investiture', 'sanhedrin_urim'],
+  },
+];
+
+/** Yom Kippur and all 28 festivals in the era in view, grouped into 4 clear categories. */
 const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | null, sequences: SequenceLibrary | null): string => {
   const eff = baseLang(lang);
-  return `
-  ${panelHead(lang, 'festivalsTitle', 'festivalsNote')}
-  ${events && sequences ? '' : `<p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`}
-  ${GATHERINGS.map((id) => {
+  const renderCard = (id: GuideId): string => {
     const guide = isFestival(id) ? events?.getEventForEra(id, era) : sequences?.getSequenceForEra(id, era);
     if (!guide) return '';
     const text = guide[eff];
@@ -749,6 +785,19 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
       <p class="src-summary">${escapeHtml(text.overview)}</p>${stageList(guide, lang)}
     </details>
   </section>`;
+  };
+  return `
+  <header class="src-panel-head">
+    <h3>${escapeHtml(t(lang, 'festivalsTitle'))}</h3>
+    <p>${escapeHtml(t(lang, 'festivalsNote', FESTIVAL_IDS.length))}</p>
+  </header>
+  ${events && sequences ? '' : `<p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`}
+  ${FESTIVAL_GROUPS.map(({ headingKey, ids }) => {
+    const cards = ids.map(renderCard).join('');
+    return cards ? `
+  <div class="fest-group">
+    <h3 class="fest-group-title">${escapeHtml(t(lang, headingKey))}</h3>${cards}
+  </div>` : '';
   }).join('')}`;
 };
 
@@ -1142,6 +1191,13 @@ export class TempleHUD {
   private drawerOpen = false;
   /** Compact stage bar by default so the 3D ceremony remains unobstructed; click Details to read full narration. */
   private stageExpanded = false;
+  private stageLabelsOn = true;
+  private stageVoiceOn = false;
+  private stageNarrator: Narrator | null = null;
+  private stageNarratorLoading = false;
+  private activeStageGuide: AvodahStageGuide | null = null;
+  private readonly projected = { x: 0, y: 0, visible: false };
+  private readonly calloutBoxes: { el: HTMLElement; x: number; y: number }[] = [];
   private cardExpanded = false;
   private helpDismissed = false;
   private helpTimer = 0;
@@ -1728,13 +1784,16 @@ export class TempleHUD {
         hint.textContent = t(this.lang, REALISM_KEYS[state.realism].hint);
       }
     }
-    if (this.changed('shittah', state.shittah)) this.syncShittah();
+    const shittahChanged = this.changed('shittah', state.shittah);
+    if (shittahChanged) this.syncShittah();
+    const guideLoaded = this.changed('avodahGuide', state.avodahGuide);
     const sequencesLoaded = this.changed('sequences', state.sequences);
     const listed = this.changed('events', state.events) || sequencesLoaded || eraChanged;
     if (sequencesLoaded && !eraChanged) this.syncDaily();
     if (listed) this.syncFestivals();
     const { sequence, live } = state;
-    this.syncStage(sequence, listed);
+    this.syncStage(sequence, listed || shittahChanged || guideLoaded);
+    this.syncStageLabels();
     this.syncNowPlaying(chapter);
     const isNight = state.isNight ?? true;
     const momentChanged = this.changed('live', live?.moment ?? null);
@@ -1756,6 +1815,9 @@ export class TempleHUD {
     window.clearTimeout(this.toastTimer);
     window.clearTimeout(this.helpTimer);
     window.clearTimeout(this.chromeIdleTimer);
+    this.stageNarrator?.dispose();
+    this.stageNarrator = null;
+    this.stageVoiceOn = false;
     this.minimap.dispose();
     this.feedback?.dispose();
     this.apps?.dispose();
@@ -1769,6 +1831,8 @@ export class TempleHUD {
   private draw(): void {
     this.listeners.abort();
     this.listeners = new AbortController();
+    this.stageNarrator?.stop();
+    this.stageVoiceOn = false;
     this.element.lang = this.lang;
     this.element.dir = this.lang === 'he' ? 'rtl' : 'ltr';
     this.element.innerHTML = template(this.lang);
@@ -2195,9 +2259,127 @@ export class TempleHUD {
   }
 
   /** `listed` is true when the lists of stages were written anew. */
+  private syncStageVoiceState(): void {
+    const btn = this.refs.get('stageVoice');
+    if (!btn) return;
+    const active = this.stageVoiceOn && Boolean(this.stageNarrator?.speaking);
+    btn.setAttribute('aria-pressed', String(this.stageVoiceOn));
+    btn.textContent = t(this.lang, active ? 'stageVoiceStop' : 'stageVoice');
+  }
+
+  private async ensureStageNarrator(): Promise<Narrator | null> {
+    if (this.stageNarrator) return this.stageNarrator;
+    if (this.stageNarratorLoading) return null;
+    this.stageNarratorLoading = true;
+    try {
+      const { createNarrator } = await import('../engine/narrator');
+      this.stageNarrator = createNarrator({
+        onSpeakingChange: (speaking) => {
+          this.syncStageVoiceState();
+          this.actions.onNarratorSpeakingChange?.(speaking);
+        },
+      });
+      return this.stageNarrator;
+    } catch {
+      return null;
+    } finally {
+      this.stageNarratorLoading = false;
+    }
+  }
+
+  private speakCurrentStage(): void {
+    const { sequence } = this.actions.state;
+    if (!sequence || !this.stageVoiceOn) return;
+    const guide = this.sequenceOf(sequence.id);
+    const eff = baseLang(this.lang);
+    const currentStage = guide.stages[sequence.stage];
+    if (!currentStage) return;
+    const headline = this.activeStageGuide?.headline[eff] ?? '';
+    const spoken = [currentStage[eff].title, headline, currentStage[eff].narration].filter(Boolean).join('. ');
+    void this.ensureStageNarrator().then((narrator) => {
+      if (!narrator || !this.stageVoiceOn || !this.actions.state.sequence) return;
+      narrator.speak(spoken, this.lang, () => {
+        this.syncStageVoiceState();
+      });
+      this.syncStageVoiceState();
+    });
+  }
+
+  /** Project up to 4 pooled 3D callout pills without per-frame DOM allocations. */
+  syncStageLabels(): void {
+    const layer = this.refs.get('stageLabelsLayer');
+    if (!layer) return;
+    const { sequence, era, shittah, avodahGuide } = this.actions.state;
+    const project = this.actions.projectAmos;
+    const visible = Boolean(
+      sequence && this.stageLabelsOn && avodahGuide && project
+      && this.currentMode === 'full' && !this.drawerOpen && !this.overlayOpen
+      && this.activeStageGuide?.callouts.length,
+    );
+    layer.hidden = !visible;
+    if (!visible || !sequence || !avodahGuide || !project || !this.activeStageGuide) return;
+    const stageSpec = this.sequenceOf(sequence.id).stages[sequence.stage];
+    if (!stageSpec) { layer.hidden = true; return; }
+    const eff = baseLang(this.lang);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const stagePanel = this.refs.get('stage');
+    const stageRect = stagePanel && !stagePanel.hidden ? stagePanel.getBoundingClientRect() : null;
+    const mapEl = this.element.querySelector<HTMLElement>('.temple-minimap');
+    const mapRect = mapEl && !mapEl.hidden && mapEl.offsetParent !== null ? mapEl.getBoundingClientRect() : null;
+    const bottomLimit = vh - 64;
+    const topLimit = 72;
+    const hitsRect = (cx: number, cy: number, r: DOMRect | null): boolean => Boolean(
+      r && cx + 90 >= r.left && cx - 90 <= r.right && cy >= r.top - 10 && cy - 34 <= r.bottom,
+    );
+    this.calloutBoxes.length = 0;
+
+    for (let slot = 0; slot < 4; slot++) {
+      const el = layer.querySelector<HTMLElement>(`[data-callout-slot="${slot}"]`);
+      if (!el) continue;
+      const spec = this.activeStageGuide.callouts[slot];
+      if (!spec) { el.hidden = true; continue; }
+      const amos = avodahGuide.resolveCalloutAmos(spec, stageSpec, era, shittah);
+      project(amos, this.projected);
+      const { x, y, visible: inFront } = this.projected;
+      const inBounds = inFront && Number.isFinite(x) && Number.isFinite(y)
+        && x >= 24 && x <= vw - 24 && y >= topLimit && y <= bottomLimit;
+      if (!inBounds) {
+        el.hidden = true;
+        continue;
+      }
+      const clampedX = Math.max(96, Math.min(vw - 96, x));
+      let clampedY = Math.max(topLimit + 26, Math.min(bottomLimit, y));
+      for (let i = 0; i < this.calloutBoxes.length; i++) {
+        const other = this.calloutBoxes[i]!;
+        if (Math.abs(other.x - clampedX) < 136 && Math.abs(other.y - clampedY) < 30) {
+          clampedY = Math.max(topLimit + 26, other.y - 32);
+        }
+      }
+      if (hitsRect(clampedX, clampedY, stageRect) || hitsRect(clampedX, clampedY, mapRect)) {
+        el.hidden = true;
+        continue;
+      }
+      el.hidden = false;
+      el.dataset.accent = spec.accent ?? 'gold';
+      const span = el.querySelector('span');
+      const label = spec[eff];
+      if (span && span.textContent !== label) span.textContent = label;
+      el.style.left = `${clampedX.toFixed(1)}px`;
+      el.style.top = `${clampedY.toFixed(1)}px`;
+      this.calloutBoxes.push({ el, x: clampedX, y: clampedY });
+    }
+  }
+
   private syncStage(sequence: SceneState['sequence'], listed: boolean): void {
     const panel = this.ref('stage');
     const idChanged = this.changed('sequence', sequence?.id ?? null);
+    if (idChanged && !sequence) {
+      this.stageVoiceOn = false;
+      this.stageNarrator?.stop();
+      this.activeStageGuide = null;
+      this.syncStageVoiceState();
+    }
     if (idChanged && sequence) {
       const festival = isFestival(sequence.id);
       panel.setAttribute('aria-label', t(this.lang, festival ? 'festivalsTitle' : 'avodahTitle'));
@@ -2205,11 +2387,14 @@ export class TempleHUD {
       // The drawer lists what is open, whichever way it was opened.
       this.showGuideList(DAILY_GUIDES.includes(sequence.id) ? 'daily' : 'festivals');
     }
-    const { realism } = this.actions.state;
+    const { realism, era, shittah, avodahGuide } = this.actions.state;
     const realismChanged = this.changed('stageRealism', realism);
-    if (this.changed('stage', sequence?.stage ?? null) || listed || idChanged || (realismChanged && sequence?.id === 'korbanos')) {
+    const stageChanged = this.changed('stage', sequence?.stage ?? null);
+    if (stageChanged || listed || idChanged || (realismChanged && sequence?.id === 'korbanos')) {
       panel.hidden = !sequence;
       this.ref('stageRealism').hidden = !sequence || !REALISM_GUIDES.includes(sequence.id);
+      this.ref('stageLabels').setAttribute('aria-pressed', String(this.stageLabelsOn));
+      this.syncStageVoiceState();
       this.element.classList.toggle('has-stage', sequence !== null);
       this.syncStageExpanded();
       for (const row of this.element.querySelectorAll<HTMLElement>('[data-stage]')) {
@@ -2220,18 +2405,23 @@ export class TempleHUD {
         const eff = baseLang(this.lang);
         const { stages, [eff]: text } = guide;
         const currentStage = stages[sequence.stage]!;
+        const stageGuide = avodahGuide?.getAvodahStageGuide(sequence.id, currentStage.id, currentStage, era, shittah) ?? null;
+        this.activeStageGuide = stageGuide;
         const guideTitle = sequence.id === 'yom_kippur'
           ? t(this.lang, 'yom_kippur')
           : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title;
         // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
         const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
         const { title } = currentStage[eff];
+        const headline = stageGuide?.headline[eff] ?? currentStage[eff].subtitle;
         this.write('stageCount', count);
         this.write('stageTitle', title);
+        this.write('stageHeadline', headline);
         this.ref('stageCount').title = count;
         this.ref('stageTitle').title = title;
+        this.ref('stageHeadline').title = headline;
         const body = this.ref('stageBody');
-        body.innerHTML = stageBody(currentStage, this.lang);
+        body.innerHTML = stageBody(currentStage, this.lang, stageGuide, shittah);
         if (sequence.id === 'korbanos') body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang, this.actions.state.sequences!));
         if ('practice' in guide) {
           body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
@@ -2245,7 +2435,11 @@ export class TempleHUD {
         }).join('');
         this.ref<HTMLButtonElement>('stagePrev').disabled = sequence.stage === 0;
         this.ref<HTMLButtonElement>('stageNext').disabled = sequence.stage === stages.length - 1;
+        if (this.stageVoiceOn && (stageChanged || idChanged)) this.speakCurrentStage();
+      } else {
+        this.activeStageGuide = null;
       }
+      this.syncStageLabels();
     }
     if (!sequence) return;
     if (this.changed('stagePlaying', sequence.playing)) {
@@ -2814,15 +3008,30 @@ export class TempleHUD {
       const button = (event.target as Element).closest<HTMLElement>('button');
       const { sequence } = actions.state;
       if (!button || !sequence) return;
-      const { ref, dot } = button.dataset;
+      const { ref, dot, stageShittah, stageOption } = button.dataset;
       if (dot) this.goToStage(Number(dot) - sequence.stage);
       else if (ref === 'stagePrev') this.goToStage(-1);
       else if (ref === 'stageNext') this.goToStage(1);
       else if (ref === 'stagePlay') actions.playSequence(!sequence.playing);
-      else if (button.dataset.realism) actions.setRealismMode(button.dataset.realism as AvodahRealismMode);
+      else if (ref === 'stageVoice') {
+        this.stageVoiceOn = !this.stageVoiceOn;
+        if (this.stageVoiceOn) this.speakCurrentStage();
+        else this.stageNarrator?.stop();
+        this.syncStageVoiceState();
+      } else if (ref === 'stageLabels') {
+        this.stageLabelsOn = !this.stageLabelsOn;
+        button.setAttribute('aria-pressed', String(this.stageLabelsOn));
+        this.syncStageLabels();
+      } else if (stageShittah && stageOption !== undefined) {
+        const ctrl = SHITTAH_CONTROLS.find((c) => c.key === stageShittah);
+        if (!ctrl) return;
+        const val = ctrl.values[Number(stageOption)];
+        if (val !== undefined) actions.setShittah({ [ctrl.key]: val } as Partial<ShittahOptions>);
+      } else if (button.dataset.realism) actions.setRealismMode(button.dataset.realism as AvodahRealismMode);
       else if (ref === 'stageToggle') {
         this.stageExpanded = !this.stageExpanded;
         this.syncStageExpanded();
+        this.syncStageLabels();
       } else if (ref === 'stageExit') actions.exitSequence();
       else return;
       if (event.detail > 0) button.blur();
@@ -2887,8 +3096,10 @@ export class TempleHUD {
 
   /** The stages of a sequence as they were in the era in view. */
   private sequenceOf(id: GuideId): AvodahSequence | FestivalEventSpec {
-    const { era, events, sequences } = this.actions.state;
-    return isFestival(id) ? events!.getEventForEra(id, era) : sequences!.getSequenceForEra(id, era);
+    const { era, events, sequences, shittah } = this.actions.state;
+    return isFestival(id)
+      ? events!.getEventForEra(id, era)
+      : sequences!.getSequenceForEra(id, era, shittah.evenHashtiyah, shittah.yomKippurMusafOrder);
   }
 
   /** Go to the era of what will be shown. A guided sequence waits while the viewer looks around. */

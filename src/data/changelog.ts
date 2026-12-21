@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.24.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Complete Temple Avodah Review, 3 New Ceremonies, Live Avodah Shittos & Stage Clarity',
+      he: 'סקירה מלאה של עבודת המקדש, שלושה מעמדות חדשים, שיטות חיות ובהירות בכל שלב',
+    },
+    en: [
+      'Added three newly modeled six-era Temple Avodos: Mechusrei Kapparah & Korban Oleh VeYored (Yoledes, Zav, Zavah, sliding-scale tiers, and Kinnim chests), Nesachim, Chosamos & Altar Care (seals, calibrated measures, wine pouring, Tapuach ash removal, and cloth whitewashing), and Arachin, Hekdesh & Bedek HaBayis (fixed age vows, ten-judge appraisal, secret charity, and enclosed repair boxes).',
+      'Reviewed and refined every Yom Kippur, Daily Tamid, Seder HaKorbanos, and festival stage for halachic accuracy and detail — correcting the Pelusin morning vs. Hindi afternoon linen garments, clarifying Nazir casting beneath the pot, and expanding Se’irei Avodah Zarah, Rosh Chodesh, Shavuos, Pesach, and Parah Adumah.',
+      'Introduced a dedicated Avodah & Festival Rites Shittos group with three live options: Yom Kippur Musaf order (Rambam vs. Rashi / R’ Akiva), Rosh Hashanah shofar in the Mikdash (straight ibex horn vs. bent ram’s horn), and Sukkos altar circuits (Lulav vs. Aravah).',
+      'Made every stage easy to follow at a glance with an always-visible plain-language headline, toggleable 3D callout labels directly on the scene, read-aloud voice narration, structured Quick Facts, step-by-step lists, live per-rite Shittos toggles, and four grouped ceremony categories.',
+    ],
+    he: [
+      'נוספו שלושה מעמדות עבודה חדשים בכל שש התקופות: מחוסרי כפרה וקרבן עולה ויורד (יולדת, זב, זבה, שלוש דרגות ושופרות הקינים), נסכים, חותמות והוצאת הדשן (חותמות, מידות מכוילות, ניסוך יין, פינוי התפוח וסיוד במפה), וערכין, הקדש ובדק הבית (ערכים קצובים, שומה בעשרה, לשכת חשאים ותיבות סגורות לתיקון הדביר).',
+      'נסקרו ועודכנו כל שלבי יום הכיפורים, עבודת התמיד, סדר הקרבנות והמועדים לדיוק הלכתי מלא — כולל תיקון בגדי פלוסין בשחרית והנדיין בין הערביים, דיוק מחלוקת הנזיר מתחת לדוד, והרחבה בשעירי עבודה זרה, ראש חודש, שבועות, פסח ופרה אדומה.',
+      'נוספה קבוצת שיטות חדשה לעבודה ולמועדים ובה שלוש בחירות חיות: סדר מוסף יום הכיפורים (רמב״ם מול רש״י ורבי עקיבא), שופר ראש השנה במקדש (קרן יעל פשוטה מול קרן איל כפופה), והקפות המזבח בסוכות (לולבים מול ערבות).',
+      'כל שלב מוצג כעת בבהירות מלאה עם שורת תמצית גלויה תמיד, תוויות תלת־ממדיות על גבי הסצנה הניתנות להסתרה, הקראה קולית, תקציר מי־היכן־ודין, רשימת שלבים, החלפת שיטות ישירות מתוך הכרטיס וארבע קבוצות מאורגנות של מעמדות.',
+    ],
+  },
+  {
     version: '1.23.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

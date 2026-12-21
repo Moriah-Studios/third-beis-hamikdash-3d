@@ -56,7 +56,12 @@ export interface FestivalStagingController {
    * Tell the crowds which Shittos stand in Bayis Shlishi: the Soreg and the twelve-step Chel, and the walled Ezras Nashim. They keep
    * clear of what stands there. Both are off until this is called. An open set is built again if it changes.
    */
-  setShittah?: (shittos: { soregChel?: boolean; ezrasNashim?: boolean }) => void;
+  setShittah?: (shittos: {
+    soregChel?: boolean;
+    ezrasNashim?: boolean;
+    mikdashShofar?: 'mishnah_ibex' | 'rambam_ram';
+    sukkosAravahCircuit?: 'rambam_lulav' | 'rashi_aravah';
+  }) => void;
   dispose(): void;
 }
 
@@ -1774,6 +1779,30 @@ function drawLulav(m: Model): void {
   }
 }
 
+/** Tall willow branches (Aravos) for the Sukkos altar circuit per Abba Shaul and Rashi. */
+function drawAravahBundle(m: Model): void {
+  const stem = linear(0x6c4c2e);
+  const willow = linear(0x6b8f42);
+  for (const [dx, dz, h, lean] of [
+    [0, 0, 2.35, 0.14],
+    [-0.1, 0.04, 2.15, 0.2],
+    [0.11, 0.03, 2.2, 0.18],
+    [-0.04, -0.09, 2.0, 0.22],
+  ] as const) {
+    m.limb(
+      [v3(dx * 0.4, -0.15, dz * 0.4), v3(dx, h * 0.45, dz), v3(dx * 1.4, h * 0.82, dz + lean * 0.5), v3(dx * 1.5, h, dz + lean)],
+      [0.026, 0.022, 0.016, 0.008],
+      4,
+      (i) => (i < 1 ? stem : shade(willow, 0.75 + i * 0.14)),
+    );
+    for (let k = 1; k <= 4; k++) {
+      const y = h * (0.28 + k * 0.15);
+      const sx = k % 2 ? 1 : -1;
+      m.limb([v3(dx, y, dz + k * 0.015), v3(dx + sx * 0.16, y + 0.12, dz + 0.11)], [0.012, 0.03, 0.005], 3, willow);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The kit: what all the events share
 // ---------------------------------------------------------------------------
@@ -2927,10 +2956,15 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     // Counterclockwise ("all turnings are to the right", Zevachim 62b).
     const way = new Circuit(lanes[era].slice().reverse().map(([x, z]) => v3(x, floor, z)), tent ? 1.2 : 3);
     const count = tent ? 4 : 8;
-    const walker = kit.figure('lulav', 'far', KOHEN, { right: [-0.16, 2.25, 0.72], left: [0.3, 2.15, 0.62] }, (m, { right, left }) => {
-      m.within(frame(right.x, right.y, right.z + 0.06, 0, 0.08), () => drawLulav(m));
-      m.take(WHITE);
-      m.ball(left.clone().add(v3(0, 0.1, 0.06)), v3(0.08, 0.11, 0.08), linear(0xd9c23a), 4, 2);
+    const useAravah = shittos.sukkosAravahCircuit === 'rashi_aravah';
+    const walker = kit.figure(useAravah ? 'aravah' : 'lulav', 'far', KOHEN, { right: [-0.16, 2.25, 0.72], left: [0.3, 2.15, 0.62] }, (m, { right, left }) => {
+      if (useAravah) {
+        m.within(frame(right.x, right.y, right.z + 0.06, 0, 0.12), () => drawAravahBundle(m));
+      } else {
+        m.within(frame(right.x, right.y, right.z + 0.06, 0, 0.08), () => drawLulav(m));
+        m.take(WHITE);
+        m.ball(left.clone().add(v3(0, 0.1, 0.06)), v3(0.08, 0.11, 0.08), linear(0xd9c23a), 4, 2);
+      }
     });
     const reach = way.bounds(6);
     const walkers = kit.many('Kohanim with lulavim', 'mizbeach_haolah', walker, range(count).map(() => ({ at: center })), { reach });
@@ -3509,8 +3543,13 @@ function innerCourt(era: TempleEraId): Field {
 
 const camp: Field = { box: [-33, -3, -23, 23], floor: 0.04 };
 
-/** The Shittos of Bayis Shlishi that change where a crowd may stand. See `setShittah`. */
-const shittos = { soregChel: false, ezrasNashim: false };
+/** The Shittos that change crowds or festival rite props. See `setShittah`. */
+const shittos = {
+  soregChel: false,
+  ezrasNashim: false,
+  mikdashShofar: 'mishnah_ibex' as 'mishnah_ibex' | 'rambam_ram',
+  sukkosAravahCircuit: 'rambam_lulav' as 'rambam_lulav' | 'rashi_aravah',
+};
 
 /** Festival figures and Temple solids share the same scaled parent. Probe in canonical
  * amos so changing the amah scales the body and the clearance together. */
@@ -7690,10 +7729,17 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
 
   // --- The shofar between two trumpets ------------------------------------------
   {
-    const blower = kit.figure('straight shofar', 'near', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, {
+    const ramHorn = shittos.mikdashShofar === 'rambam_ram';
+    const blower = kit.figure(ramHorn ? 'ram shofar' : 'straight shofar', 'near', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, {
       right: [-0.17, 3.07, 0.94], left: [0.15, 3.0, 0.62], nod: -0.1, curl: 1.3, palms: { right: [0.75, 0.65, 0], left: [-0.75, 0.65, 0] },
       elbows: { right: [-1, -0.7, 0], left: [0.9, -0.9, 0] },
-    }, (m, { mouth }) => [drawStraightShofar(m, mouth)]);
+    }, (m, { mouth }) => {
+      if (ramHorn) {
+        drawShofar(m);
+        return [HORN.getPointAt(1)];
+      }
+      return [drawStraightShofar(m, mouth)];
+    });
     // They hold the trumpets slightly raised and well spaced so all three silhouettes read cleanly.
     const raised = v3(0, 0.36, 1);
     const trumpeter = kit.figure('Kohen with a raised trumpet', 'close', KOHEN, {
@@ -7716,8 +7762,9 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
         to,
       };
     };
+    const shofarDir = ramHorn ? v3(-0.35, 0.8, 0.45) : STRAIGHT_HORN.dir;
     const rings = soundRings(kit, [
-      { ...sound(0, STRAIGHT_HORN.dir, 0.9), births: births(12), color: SHOFAR_SOUND, size: 0.9 },
+      { ...sound(0, shofarDir, 0.9), births: births(12), color: SHOFAR_SOUND, size: 0.9 },
       ...[1, 2].map((i) => ({ ...sound(i, trumpetDir, 0.68), births: births(6), color: TRUMPET_SOUND, size: 0.68 })),
     ], 9, 4.5);
     pieces.push(piece(['rh_blowers'], [kit.still('the shofar and two trumpets', 'avodah_chatzotzros', men), rings], {
@@ -10130,6 +10177,292 @@ function buildSanhedrinUrim(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[
   ];
 }
 
+function buildMechusreiKapparah(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
+  const source = 'mechusrei_kapparah_rite';
+  const gate = riteGate(era, s);
+  const modern = era === 'bayis_shlishi';
+  const woman: Garb = { ...veiledGuest, modern: modern ? 'woman' : undefined };
+  const kohen = kit.figure('receiving offering at gate', 'near', KOHEN,
+    { right: [-0.36, 2.02, 0.72], left: [0.36, 2.02, 0.72], nod: 0.14 });
+  const mother = kit.figure('yoledes at Sha\'ar Nikanor', 'near', woman,
+    { right: [-0.28, 2.08, 0.65], left: [0.28, 2.08, 0.65], nod: 0.18 });
+  const zav = kit.figure('zav bringing two birds', 'near', visitor,
+    { right: [-0.34, 2.04, 0.68], left: [0.34, 2.04, 0.68], nod: 0.14 });
+  const zavah = kit.figure('zavah bringing two birds', 'near', woman,
+    { right: [-0.32, 2.02, 0.64], left: [0.32, 2.02, 0.64], nod: 0.16 });
+  const donor = kit.figure('bringing Oleh VeYored', 'near', visitor,
+    { right: [-0.26, 1.98, 0.76], nod: 0.16 });
+  const doveDish = (m: Model, x: number, y: number, z: number, count: number): void => {
+    m.within(frame(x, y, z), () => {
+      m.inMetal(() => m.turned([[0, 0], [0.42, 0.04], [0.45, 0.12], [0, 0.06]], 16, { color: SILVER }));
+      for (const i of range(count)) {
+        const dx = count === 1 ? 0 : (i === 0 ? -0.17 : 0.17);
+        m.within(frame(dx, 0.11, 0, i * 0.5, 0, 0, 0.78), () => drawDove(m, true));
+      }
+      for (const i of range(10)) m.within(frame(0, 0, 0, i * TAU / 10), () =>
+        m.limb([v3(0, 0.1, 0.4), v3(0, 0.58, 0.4), v3(0, 0.84, 0)], [0.013], 4, WOOD));
+    });
+  };
+  const birdChest = (m: Model, x: number, label: number): void => {
+    m.within(frame(x, 0, 1.25), () => {
+      m.box(0, 0.56, 0, 1.24, 1.12, 1.0, WOOD);
+      for (const y of [0.12, 1.06]) m.box(0, y, 0, 1.27, 0.1, 1.03, BRONZE);
+      m.inMetal(() => m.turned([[0.48, 1.12], [0.38, 1.25], [0.14, 1.74], [0.14, 1.98], [0.09, 1.98], [0.1, 1.56]], 16, { color: BRONZE }));
+      m.box(0, 0.58, 0.52, 0.44, 0.36, 0.05, GOLD);
+      // Simple raised vertical bars marking III (Kinnim) vs IV (Gozelei Olah).
+      for (const i of range(label)) m.box((i - (label - 1) / 2) * 0.085, 0.58, 0.555, 0.032, 0.22, 0.018, DARK_WOOD);
+    });
+  };
+  const dx = gate.inside[0] - gate.outside[0];
+  return [
+    tableau(kit, 'mk_yoledes_gate', source, gate.outside, [
+      place(mother, 0, 0.15, dx < 0 ? WEST : EAST, womanDyeOf(2, modern)),
+      place(kohen, dx * 0.9, 0.15, dx < 0 ? EAST : WEST),
+    ], m => {
+      const lambX = dx * 0.45;
+      m.within(frame(lambX, 0, -0.95, dx < 0 ? WEST : EAST), () => drawLamb(m, 'near', FLEECE));
+      m.within(frame(lambX, 0, 1.08), () => {
+        worktop(m, 1.35, marble);
+        doveDish(m, 0, 1.7, 0, 1);
+      });
+    }),
+    tableau(kit, 'mk_zav_doves', source, gate.outside, [
+      place(zav, 0, -1.15, dx < 0 ? WEST : EAST, dyeOf(1)),
+      place(zavah, 0, 1.15, dx < 0 ? WEST : EAST, womanDyeOf(4, modern)),
+      place(kohen, dx * 0.95, 0, dx < 0 ? EAST : WEST),
+    ], m => {
+      const midX = dx * 0.48;
+      m.within(frame(midX, 0, -1.15), () => { worktop(m, 1.4, marble); doveDish(m, 0, 1.7, 0, 2); });
+      m.within(frame(midX, 0, 1.15), () => { worktop(m, 1.4, marble); doveDish(m, 0, 1.7, 0, 2); });
+    }),
+    tableau(kit, 'mk_oleh_veyored_tiers', source, s.loaves, [
+      place(donor, -2.5, -1.45, SOUTH, dyeOf(0)),
+      place(donor, 0, -1.45, SOUTH, dyeOf(3)),
+      place(donor, 2.5, -1.45, SOUTH, dyeOf(5)),
+      place(kohen, -4.35, 0.45, EAST),
+    ], m => {
+      // Three distinct tiers: (1) female lamb/goat, (2) two doves, (3) plain flour without oil or frankincense.
+      for (const x of [-2.5, 0, 2.5]) {
+        m.box(x, 0.22, 0, 1.85, 0.44, 1.65, marble);
+      }
+      m.within(frame(-2.5, 0.44, 0, EAST), () => drawLamb(m, 'near', FLEECE));
+      doveDish(m, 0, 0.44, 0, 2);
+      m.within(frame(2.5, 0.44, 0), () => {
+        m.turned([[0.22, 0], [0.46, 0.36], [0.48, 0.46], [0.42, 0.46], [0.36, 0.26], [0, 0.22]], 18, { color: CLAY });
+        m.ball(v3(0, 0.35, 0), v3(0.39, 0.14, 0.39), FLOUR, 14, 6);
+      });
+    }),
+    tableau(kit, 'mk_kinnim_shofaros', source, s.shofaros, [
+      place(kohen, -2.5, 0.15, EAST),
+      place(donor, 0.3, -0.3, SOUTH, dyeOf(2)),
+      place(donor, 2.2, -0.3, SOUTH, dyeOf(4)),
+    ], m => {
+      birdChest(m, -0.85, 3);
+      birdChest(m, 0.95, 4);
+      m.within(frame(-3.0, 0, 0.6), () => {
+        worktop(m, 1.85, WOOD);
+        doveDish(m, -0.46, 1.7, 0, 2);
+        doveDish(m, 0.46, 1.7, 0, 2);
+      });
+    }),
+  ];
+}
+
+function buildNesachimChosamos(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
+  const source = 'nesachim_chosamos_rite';
+  const clerk = kit.figure('Yochanan issuing Chosamos', 'near', KOHEN,
+    { lean: 0.14, nod: 0.28, right: [-0.32, 1.92, 0.78], left: [0.28, 1.92, 0.74] });
+  const achiya = kit.figure('Achiya measuring Nesachim', 'near', { ...KOHEN, hair: GREY_HAIR },
+    { lean: 0.14, nod: 0.26, right: [-0.28, 1.96, 0.8], left: [0.26, 1.96, 0.76] });
+  const pilgrim = kit.figure('pilgrim redeeming seal', 'near', visitor,
+    { right: [-0.24, 1.98, 0.82], nod: 0.18 });
+  const pourer = kit.figure('Kohen pouring wine libation', 'near', KOHEN,
+    { right: [-0.26, 2.52, 0.78], left: [0.24, 2.1, 0.64], nod: 0.22 }, (m, { right }) => {
+      m.within(frame(right.x, right.y + 0.08, right.z + 0.12, 0, 1.12), () => drawJug(m, 'near', GOLD, 1.05));
+      m.limb([right.clone().add(v3(0, -0.02, 0.46)), right.clone().add(v3(0, -0.95, 0.52))], [0.028, 0.018], 6, CRIMSON);
+    });
+  const wornKohen = kit.figure('carrying Tapuach ash', 'near', { ...WHITE_KOHEN, robe: shade(WOOL, 0.82) },
+    { right: [-0.46, 2.02, 0.68], left: [0.46, 2.02, 0.68], lean: 0.16, nod: 0.22 });
+  const whitewasher = kit.figure('whitewashing altar with linen cloth', 'near', WHITE_KOHEN,
+    { right: [-0.34, 2.28, 0.78], left: [0.28, 1.98, 0.62], nod: 0.18 }, (m, { right }) => {
+      m.box(right.x, right.y, right.z + 0.18, 0.46, 0.22, 0.12, WHITE);
+    });
+  const [ax, ay, az] = s.altar.center;
+  const swCorner: Vec3 = [ax - s.altar.half + 1.45, ay + s.altar.top, az + s.altar.half - 1.45];
+  const ashHeat = festivalMist(kit, besideSite(s.altar.center, 0, 0, s.altar.top + 1.1), false);
+  ashHeat.mesh.geometry.scale(0.65, 1.05, 0.65);
+  return [
+    tableau(kit, 'nc_seal_table', source, s.gathering, [
+      place(clerk, 0, -1.28, SOUTH),
+      place(pilgrim, -1.15, 1.25, NORTH, dyeOf(1)),
+      place(pilgrim, 1.15, 1.25, NORTH, dyeOf(4)),
+    ], m => {
+      worktop(m, 4.4, marble);
+      m.within(frame(-1.35, 1.7, -0.08), () => balance(m));
+      const seals: readonly RGB[] = [CRIMSON, BLUE, GOLD, linear(0x7c8c58), shade(linear(0x7c8c58), 1.22)];
+      seals.forEach((col, i) => {
+        const sx = -0.3 + i * 0.42;
+        m.box(sx, 1.755, 0.18, 0.28, 0.11, 0.28, col);
+        m.box(sx, 1.82, 0.18, 0.16, 0.03, 0.16, GOLD);
+      });
+      for (const i of range(5)) shekel(m, 0.8 + i * 0.18, 1.71, -0.32);
+    }),
+    (() => {
+      const hasBuiltTable = era === 'bayis_sheni';
+      return tableau(kit, 'nc_measures_chamber', source, s.oilStore, [
+        place(achiya, -0.4, hasBuiltTable ? 2.05 : 1.32, NORTH),
+        place(pilgrim, hasBuiltTable ? 2.9 : 2.3, hasBuiltTable ? -2.1 : -1.55, SOUTH - 0.35, dyeOf(3)),
+      ], m => {
+        // Bull (3 issaron, ½ hin), Ram (2, ⅓), Lamb (1, ¼).
+        const specs = [
+          { x: hasBuiltTable ? -2.6 : -1.45, dryH: 0.72, dryR: 0.34, liqH: 0.56, liqR: 0.2 },
+          { x: 0.0, dryH: 0.54, dryR: 0.28, liqH: 0.44, liqR: 0.17 },
+          { x: hasBuiltTable ? 2.6 : 1.45, dryH: 0.38, dryR: 0.23, liqH: 0.34, liqR: 0.14 },
+        ] as const;
+        if (hasBuiltTable) {
+          for (const sp of specs) {
+            m.within(frame(sp.x, 2.2, -0.55), () => {
+              m.inMetal(() => m.turned([[0, 0], [sp.dryR, 0], [sp.dryR * 1.06, sp.dryH], [sp.dryR * 0.94, sp.dryH], [0, sp.dryH * 0.82]], 14, { color: BRONZE }));
+              m.ball(v3(0, sp.dryH * 0.9, 0), v3(sp.dryR * 0.92, 0.12, sp.dryR * 0.92), FLOUR, 10, 4);
+            });
+          }
+        } else {
+          worktop(m, 4.6, marble);
+          for (const sp of specs) {
+            m.within(frame(sp.x - 0.28, 1.7, 0.1), () => {
+              m.inMetal(() => m.turned([[0, 0], [sp.dryR, 0], [sp.dryR * 1.06, sp.dryH], [sp.dryR * 0.94, sp.dryH], [0, sp.dryH * 0.82]], 14, { color: BRONZE }));
+              m.ball(v3(0, sp.dryH * 0.9, 0), v3(sp.dryR * 0.92, 0.12, sp.dryR * 0.92), FLOUR, 10, 4);
+            });
+            m.within(frame(sp.x + 0.28, 1.7, -0.18), () => {
+              m.inMetal(() => m.turned([[0, 0], [sp.liqR * 0.85, 0], [sp.liqR, sp.liqH * 0.65], [sp.liqR * 0.55, sp.liqH], [sp.liqR * 0.68, sp.liqH + 0.06], [0, sp.liqH]], 12, { color: SILVER }));
+            });
+          }
+          // Reserve oil & wine jars beside desk.
+          m.within(frame(-2.9, 0, 0.2), () => {
+            m.turned([[0.32, 0], [0.46, 0.55], [0.3, 1.0], [0.18, 1.2], [0.22, 1.28], [0, 1.18]], 14, { color: CLAY });
+          });
+        }
+      });
+    })(),
+    tableau(kit, 'nc_libation_pouring', source, swCorner, [
+      place(pourer, -0.45, -1.15, SOUTH),
+    ], m => {
+      // Eastern silver Sefel (wine) and western silver Sefel (water).
+      m.within(frame(0.55, 0, 0), () => drawSefel(m, 0.06));
+      m.within(frame(-0.55, 0, 0), () => drawSefel(m, 0.045));
+      m.within(frame(1.45, 0, -0.7), () => {
+        m.inMetal(() => m.turned([[0.4, 0], [0.46, 0.12], [0, 0.06]], 14, { color: SILVER }));
+        m.ball(v3(0, 0.18, 0), v3(0.36, 0.14, 0.36), FLOUR, 10, 5);
+      });
+    }),
+    tableau(kit, 'nc_tapuach_whitewash', source, [ax, ay, az], [
+      place(wornKohen, 0.85, 2.2, SOUTH),
+      place(whitewasher, s.altar.half - 1.2, s.altar.half + 1.4, NORTH),
+      place(whitewasher, -s.altar.half + 1.8, s.altar.half + 1.4, NORTH),
+    ], m => {
+      // Tapuach central ash mound resting on top of the altar deck.
+      m.ball(v3(0, s.altar.top + 0.05, 0), v3(isTent(era) ? 1.15 : 2.9, isTent(era) ? 0.65 : 1.45, isTent(era) ? 1.15 : 2.9), shade(GREY_HAIR, 0.84), 16, 8);
+      // Whitewash lime buckets below the southern/eastern edge — no iron tools.
+      for (const bx of [-2.4, 2.4]) m.within(frame(bx, 0, s.altar.half + 2.3), () => {
+        m.turned([[0.28, 0], [0.36, 0.55], [0.32, 0.55], [0, 0.44]], 14, { color: WOOD });
+        m.ball(v3(0, 0.48, 0), v3(0.32, 0.06, 0.32), WHITE, 12, 4);
+      });
+    }, [ashHeat.mesh], ashHeat.update),
+  ];
+}
+
+function buildArachinBedekHaBayis(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
+  const source = 'arachin_bedek_habayis_rite';
+  const kohen = kit.figure('assessing Arachin vow', 'near', KOHEN,
+    { lean: 0.14, nod: 0.24, right: [-0.32, 1.94, 0.78], left: [0.3, 1.94, 0.72] });
+  const vower = kit.figure('vower receiving Heseig Yad', 'near', visitor,
+    { right: [-0.26, 2.02, 0.72], nod: 0.18 });
+  const donor = kit.figure('secret charity donor', 'near', visitor,
+    { right: [-0.26, 2.02, 0.82], nod: 0.14 });
+  const gizbar = kit.figure('gizbar inspecting vessels', 'near', { ...KOHEN, hair: GREY_HAIR },
+    { right: [-0.32, 2.04, 0.72], left: [0.32, 2.04, 0.72], nod: 0.2 });
+  const mason = kit.figure('Kohen craftsman inside repair Teivah', 'near', KOHEN,
+    { right: [-0.24, 2.38, 0.72], left: [0.24, 2.24, 0.68], nod: 0.08 });
+  // Ten-judge appraisal court (distinct from 71-member Sanhedrin).
+  const judge = kit.figure('Hekdesh appraisal judge', 'near', { ...visitor, beard: 0.28, hair: GREY_HAIR },
+    { seat: 0.44, nod: 0.14 });
+  const judgeKohen = kit.figure('Kohen judge among ten', 'near', KOHEN,
+    { seat: 0.44, nod: 0.14 });
+  const tenParts: Part[] = range(10).map((i) => {
+    const a = lerp(-1.05, 1.05, i / 9);
+    return {
+      shape: i === 4 ? judgeKohen : judge,
+      at: [Math.sin(a) * 4.4, 0, Math.cos(a) * 3.1],
+      turn: heading(-Math.sin(a), -Math.cos(a)),
+      color: i === 4 ? WHITE : dyeOf(i),
+    };
+  });
+  return [
+    tableau(kit, 'ab_valuation_desk', source, s.meeting, [
+      place(kohen, 0, -1.25, SOUTH),
+      place(vower, 0, 1.25, NORTH, dyeOf(3)),
+    ], m => {
+      worktop(m, 3.8, marble);
+      m.within(frame(-0.95, 1.7, 0), () => balance(m));
+      // Scroll ledger and four age-band bronze valuation plaques.
+      m.box(0.5, 1.72, -0.15, 0.92, 0.04, 0.62, FLOUR);
+      for (const i of range(4)) m.box(-0.2 + i * 0.48, 1.75, 0.36, 0.36, 0.08, 0.26, i % 2 ? GOLD : BRONZE);
+      for (const i of range(4)) shekel(m, 1.25, 1.7 + i * 0.028, -0.25);
+    }),
+    tableau(kit, 'ab_ten_judges', source, s.sanhedrin, [
+      ...tenParts,
+      place(vower, 0, -0.35, SOUTH, dyeOf(2)),
+    ], m => {
+      m.within(frame(0, 0, 1.25), () => {
+        worktop(m, 2.8, WOOD);
+        m.box(-0.45, 1.72, 0, 0.92, 0.05, 0.66, FLOUR);
+        // Added fifth (Chomesh) silver stack.
+        for (const i of range(5)) shekel(m, 0.72 + (i < 4 ? i * 0.14 : 0.78), 1.7, 0.1);
+      });
+    }),
+    tableau(kit, 'ab_secret_chambers', source, s.gathering, [
+      place(donor, -2.5, 1.35, NORTH, dyeOf(0)),
+      place(gizbar, 2.5, -1.25, SOUTH),
+    ], m => {
+      // Lishkas Chasha'im: enclosed limestone wall with discreet coin slot (left).
+      m.within(frame(-2.5, 0, -0.55), () => {
+        m.box(0, 1.65, 0, 2.9, 3.3, 1.6, marble);
+        m.box(0, 2.0, 0.82, 0.56, 0.14, 0.08, DARK_WOOD);
+        m.inMetal(() => m.box(0, 2.0, 0.84, 0.42, 0.04, 0.05, GOLD));
+      });
+      // Lishkas HaKeilim: sorting table with silver/gold vessels reviewed every 30 days (right).
+      m.within(frame(2.5, 0, 0), () => {
+        worktop(m, 3.4, marble);
+        for (const x of [-1.0, 0, 1.0]) m.within(frame(x, 1.7, 0), () => {
+          m.inMetal(() => m.turned([[0.16, 0], [0.06, 0.1], [0.06, 0.3], [0.22, 0.44], [0.24, 0.62], [0.18, 0.62], [0, 0.38]], 14, { color: x === 0 ? GOLD : SILVER }));
+        });
+      });
+    }),
+    tableau(kit, 'ab_devir_boxes', source, s.blessing, [
+      place(gizbar, -2.5, 1.1, EAST),
+      { shape: mason, at: [0, 2.05 + 0.16, -0.05], turn: NORTH, color: WHITE },
+      { shape: mason, at: [2.3, 1.25 + 0.16, -0.05], turn: NORTH, color: WHITE },
+    ], m => {
+      // Overhead timber crossbeam supporting two suspended 3-sided wooden Teivos (open toward wall).
+      const beamY = 6.4;
+      for (const bx of [-2.4, 3.2]) m.box(bx, beamY / 2, 0, 0.28, beamY, 0.28, DARK_WOOD);
+      m.box(0.4, beamY, 0, 6.2, 0.32, 0.36, DARK_WOOD);
+      for (const [tx, ty] of [[0, 2.05], [2.3, 1.25]] as const) {
+        m.within(frame(tx, ty, 0), () => {
+          // Floor, back, left, right — open front facing the Sanctuary wall (-Z).
+          m.box(0, 0.08, 0, 1.52, 0.16, 1.22, WOOD);
+          m.box(0, 1.25, 0.56, 1.52, 2.35, 0.12, WOOD);
+          for (const sx of [-0.70, 0.70]) m.box(sx, 1.25, 0, 0.12, 2.35, 1.22, WOOD);
+          // Suspension ropes from top corners to overhead beam.
+          for (const sx of [-0.64, 0.64]) m.limb([v3(sx, 2.42, 0), v3(sx, beamY - ty, 0)], [0.032], 6, STRAW);
+        });
+      }
+      // Low stone panel representing the Devir repair zone (never iron hitting stone).
+      m.box(1.15, 2.4, -2.1, 5.4, 4.8, 0.38, shade(marble, secondHouse(era) ? 0.96 : 1.0));
+    }),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // The controller
 // ---------------------------------------------------------------------------
@@ -10162,6 +10495,9 @@ const BUILDERS: Record<FestivalEventId, Builder> = {
   sacred_craftsmen: buildSacredCraftsmen,
   kohen_gadol_investiture: buildKohenGadolInvestiture,
   sanhedrin_urim: buildSanhedrinUrim,
+  mechusrei_kapparah: buildMechusreiKapparah,
+  nesachim_chosamos: buildNesachimChosamos,
+  arachin_bedek_habayis: buildArachinBedekHaBayis,
 };
 
 interface EventSet {
@@ -10306,7 +10642,9 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
 
   const setFor = (event: FestivalEventId, era: TempleEraId): EventSet => {
     const modeTag = (event === 'parah_adumah' && era === 'bayis_shlishi' ? (existingPlatformOn ? ':herod' : ':sq') : '')
-      + (era === 'bayis_shlishi' ? `${shittos.soregChel ? ':chel' : ''}${shittos.ezrasNashim ? ':nashim' : ''}` : '');
+      + (era === 'bayis_shlishi' ? `${shittos.soregChel ? ':chel' : ''}${shittos.ezrasNashim ? ':nashim' : ''}` : '')
+      + (event === 'rosh_hashanah' ? `:sh-${shittos.mikdashShofar}` : '')
+      + (event === 'sukkos' ? `:sk-${shittos.sukkosAravahCircuit}` : '');
     const shabbos = event === 'rosh_chodesh' && inspectionOnShabbos();
     const key = `${event}:${era}${modeTag}${shabbos ? ':shabbos' : ''}`;
     if (built?.key === key) return built;
@@ -10483,11 +10821,16 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     setShittah(next) {
       const soregChel = next.soregChel ?? shittos.soregChel;
       const ezrasNashim = next.ezrasNashim ?? shittos.ezrasNashim;
-      if (shittos.soregChel === soregChel && shittos.ezrasNashim === ezrasNashim) return;
+      const mikdashShofar = next.mikdashShofar ?? shittos.mikdashShofar;
+      const sukkosAravahCircuit = next.sukkosAravahCircuit ?? shittos.sukkosAravahCircuit;
+      const crowdChanged = shittos.soregChel !== soregChel || shittos.ezrasNashim !== ezrasNashim;
+      const propChanged = shittos.mikdashShofar !== mikdashShofar || shittos.sukkosAravahCircuit !== sukkosAravahCircuit;
+      if (!crowdChanged && !propChanged) return;
       shittos.soregChel = soregChel;
       shittos.ezrasNashim = ezrasNashim;
-      // The crowds of the open event stand where the old ones did not leave room. Build them again.
-      if (lastEventId && lastEra === 'bayis_shlishi') this.setStage(lastEventId, lastStageId, lastEra);
+      shittos.mikdashShofar = mikdashShofar;
+      shittos.sukkosAravahCircuit = sukkosAravahCircuit;
+      if (lastEventId && (propChanged || lastEra === 'bayis_shlishi')) this.setStage(lastEventId, lastStageId, lastEra);
     },
     setExistingPlatform(on) {
       if (existingPlatformOn === on) return;
@@ -10509,6 +10852,8 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       lit = [];
       halos.length = 0;
       shittos.soregChel = shittos.ezrasNashim = false;
+      shittos.mikdashShofar = 'mishnah_ibex';
+      shittos.sukkosAravahCircuit = 'rambam_lulav';
       group.clear();
       group.removeFromParent();
     },

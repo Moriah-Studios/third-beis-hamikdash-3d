@@ -335,7 +335,7 @@ export const LOCALE_ES = {
     yom_kippur: 'Yom Kipur',
     tamid: 'Korbán Tamid',
     korbanos: 'Orden de las ofrendas',
-    korbanosListNote: 'Ocho escenas de las ofrendas: dónde se faena cada una, cómo se aplica su sangre y quién la come.',
+    korbanosListNote: 'Diez escenas de las ofrendas: dónde se faena cada una, cómo se aplica su sangre y quién la come.',
     realismLabel: 'Detalle de la Avodá',
     realismClassroom: 'Aula',
     realismClassroomHint: 'Marcadores halájicos limpios y recipientes',
@@ -350,7 +350,19 @@ export const LOCALE_ES = {
     listFestivals: 'Festividades y asambleas',
     festivalsTitle: 'Festividades y asambleas nacionales',
     dailyNote: 'Las once etapas de un día ordinario, desde la guardia nocturna hasta el cierre de las puertas.',
-    festivalsNote: 'Yom Kipur y otras catorce ceremonias en la época mostrada. Las notas indican lo que registran las fuentes para esa época.',
+    festivalsNote: 'Yom Kipur y otras {0} ceremonias en la época mostrada. Las notas indican lo que registran las fuentes para esa época.',
+    festCatAnnual: 'Festividades anuales (Moadim)',
+    festCatWeekly: 'Shabat, Rosh Jódesh y servicio del altar',
+    festCatPersonal: 'Purificación y votos personales',
+    festCatNational: 'Ceremonias nacionales, tesoro y sacerdocio',
+    stageVoice: 'Voz',
+    stageVoiceStop: 'Detener voz',
+    stageLabels: 'Etiquetas',
+    stageFactsWho: 'Quién',
+    stageFactsWhere: 'Dónde',
+    stageFactsRule: 'Ley clave',
+    stageStepsTitle: 'Paso a paso',
+    stageShittosTitle: 'Shittot para este rito',
     loadingEvents: 'Cargando las ceremonias…',
     live: 'En vivo ahora',
     liveReturn: 'Haga clic para volver a lo que ocurre ahora',
@@ -450,6 +462,10 @@ export const LOCALE_ES = {
     second_temple: {
       title: 'Planos arquitectónicos del Segundo Templo',
       subtitle: 'Silueta en forma de león, celdas Ta’im, Rovadín del Ulam y cámaras de la Azará',
+    },
+    avodah_rites: {
+      title: 'Avodá y ritos festivos',
+      subtitle: 'Orden del Musaf de Yom Kipur, shofar del Mikdash y circuitos de Sucot',
     },
   },
 
@@ -819,6 +835,27 @@ export const LOCALE_ES = {
         ramchal_334x329: 'Ramjal · Mishkanei Elyón 334 × 329',
       },
     },
+    yomKippurMusafOrder: {
+      title: 'Orden del Musaf de Yom Kipur',
+      options: {
+        rambam_afternoon: 'Rambam · Musaf tras la lectura de la Torá',
+        rashi_morning: 'Rashi y R’ Akiva · Toro y 7 corderos en la mañana',
+      },
+    },
+    mikdashShofar: {
+      title: 'Shofar de Rosh Hashaná en el Mikdash',
+      options: {
+        mishnah_ibex: 'Mishná · Cuerno recto de cabra montés',
+        rambam_ram: 'Rambam y R’ Yehudá · Cuerno curvo de carnero',
+      },
+    },
+    sukkosAravahCircuit: {
+      title: 'Circuito del altar en Sucot (Hoshanot)',
+      options: {
+        rambam_lulav: 'Tanna Kamma y Rambam · Con Lulavim',
+        rashi_aravah: 'Abba Shaul y Rashi · Con Aravot',
+      },
+    },
   },
 
   stories: {
@@ -927,6 +964,9 @@ export const LOCALE_ES = {
     sacred_craftsmen: 'Los artesanos del Mikdash · Ketóret, pan, javitín y vestiduras sagradas',
     kohen_gadol_investiture: 'Kohén Gadol · Los siete días de investidura',
     sanhedrin_urim: 'Sanedrín y Urim VeTumim · El linaje y la respuesta',
+    mechusrei_kapparah: 'Mejusrei Kapará y Olé VeYored · Purificación y escala progresiva',
+    nesachim_chosamos: 'Nesajim, Jotamot y cuidado del altar · Sellos, medidas y Tapúaj',
+    arachin_bedek_habayis: 'Arajín, Hekdesh y Bedek HaBayit · Votos, tasación y reparaciones',
   },
 
   guidedTours: {

@@ -82,14 +82,14 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       cameraAmos: camera([-26.8, 7.5, -20.6], [-35.0, 6.1, -22.0], 48),
       sceneState: { ...ordinary, lighting: 'twilight', kohenGadolSpot: 'ulam_steps' },
       en: {
-        title: 'The oath of the Elders and Mishmar', subtitle: 'Erev Yom Kippur · Elders of Beis Din and Kehunah', garmentBadge: 'Bigdei Zahav',
-        narration: 'The elders of the Beis Din hand the Kohen Gadol over to the elders of the Kehunah (the Mishmar) and adjure him: “My master the Kohen Gadol, we are emissaries of the Beis Din and you are our emissary and the emissary of the Beis Din; we adjure you by Him Who caused His Name to dwell in this House that you shall not alter anything of all that we have instructed you.” He turns aside and weeps, and they turn aside and weep.',
-        citations: [yoma('1:5', 'The oath administered by the elders of Beis Din and the Kehunah, and their weeping.'), cite('Rambam, Hilchos Avodas Yom HaKippurim', '1:7', 'Text of the oath and why both sides turn aside and weep.')],
+        title: 'The oath of the Elders and Mishmar', subtitle: 'Erev Yom Kippur · 7-day Palhedrin seclusion & oath', garmentBadge: 'Bigdei Zahav',
+        narration: 'For seven days before Yom Kippur the Kohen Gadol is secluded in Lishkas Palhedrin, sprinkled with Parah Adumah ashes on days three and seven, and kept awake all night reading Iyov, Ezra, Divrei HaYamim, and Daniel. On Erev Yom Kippur the elders of the Beis Din hand him over to the elders of the Kehunah (the Mishmar) and adjure him: “My master the Kohen Gadol, we are emissaries of the Beis Din and you are our emissary and the emissary of the Beis Din; we adjure you by Him Who caused His Name to dwell in this House that you shall not alter anything of all that we have instructed you.” He turns aside and weeps, and they turn aside and weep.',
+        citations: [yoma('1:1, 1:5–7', 'Seven-day Palhedrin seclusion, night readings, oath, and weeping.'), cite('Rambam, Hilchos Avodas Yom HaKippurim', '1:3, 1:7', 'Parah Adumah sprinkling on days three and seven, and text of the oath.')],
       },
       he: {
-        title: 'שבועת הכהן הגדול וזקני המשמר', subtitle: 'ערב יום הכיפורים · זקני בית דין וזקני כהונה', garmentBadge: 'בגדי זהב',
-        narration: 'מסרוהו זקני בית דין לזקני כהונה והשביעוהו: ״אישי כהן גדול, אנו שלוחי בית דין ואתה שלוחנו ושלוח בית דין; משביעין אנו עליך במי ששכן שמו בבית הזה שלא תשנה דבר מכל מה שאמרנו לך״. הוא פורש ובוכה והן פורשין ובוכין.',
-        citations: [yomaHe('א, ה', 'שבועת הכהן הגדול מפי זקני בית דין וזקני כהונה ובכייתם.'), cite('רמב״ם הלכות עבודת יום הכיפורים', 'א, ז', 'נוסח השבועה וטעם הבכייה של שני הצדדים.')],
+        title: 'שבועת הכהן הגדול וזקני המשמר', subtitle: 'ערב יום הכיפורים · פרישת שבעה ימים בלשכת פרהדרין ושבועה', garmentBadge: 'בגדי זהב',
+        narration: 'שבעה ימים קודם יום הכיפורים מפרישים את הכהן הגדול ללשכת פרהדרין, מזים עליו ממי אפר פרה אדומה בשלישי ובשביעי, ומשאירים אותו ער בלילה בקריאת איוב, עזרא, דברי הימים ודניאל. בערב יום הכיפורים מסרוהו זקני בית דין לזקני כהונה והשביעוהו: ״אישי כהן גדול, אנו שלוחי בית דין ואתה שלוחנו ושלוח בית דין; משביעין אנו עליך במי ששכן שמו בבית הזה שלא תשנה דבר מכל מה שאמרנו לך״. הוא פורש ובוכה והן פורשין ובוכין.',
+        citations: [yomaHe('א, א; א, ה–ז', 'פרישת שבעה ימים בלשכת פרהדרין, קריאת הלילה, השבועה והבכייה.'), cite('רמב״ם הלכות עבודת יום הכיפורים', 'א, ג; א, ז', 'הזאת אפר פרה בשלישי ובשביעי ונוסח השבועה.')],
       },
     },
     {
@@ -144,13 +144,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, kohenGadolSpot: 'lottery_north', kalpiLotteryVisible: true, crimsonThread: 'red', showBullOfferings: true },
       en: {
         title: 'The two lots', subtitle: 'East of the altar, to the north', garmentBadge: 'Bigdei Lavan',
-        narration: 'He draws two gold lots from the Kalpi, one for Hashem and one for Azazel. A crimson strip is tied on the head of the goat to be sent away, and another at the throat of the goat for Hashem, facing its place of slaughter. He returns to the bull to confess for the priests.',
-        citations: [yoma('3:9–4:2', 'The lots, the crimson strips on both goats and the second confession.'), cite('Bavli Yoma', '39a', 'Rava describes a wooden box. The lots were gold.')],
+        narration: 'He draws two gold lots from the Kalpi, one for Hashem and one for Azazel. A crimson strip is tied on the head of the goat to be sent away, and another at the throat of the goat for Hashem, facing its place of slaughter. He returns to the bull for his second Viduy — confessing for himself, his household, and all the Kohanim — and slaughters it while a Kohen stirs its blood (memares) so it will not congeal. From the altar he rakes coals into a three-kav golden Machtah and scoops a double-handful (Chofinah) of finely ground incense.',
+        citations: [yoma('3:9–4:4', 'The lots, crimson strips, second confession, blood stirring, three-kav Machtah, and Chofinah.'), cite('Bavli Yoma', '39a, 43b', 'Rava describes a wooden box with gold lots, and the Kohen stirring the blood.')],
       },
       he: {
         title: 'הגרלת שני השעירים', subtitle: 'במזרח העזרה, לצפון המזבח', garmentBadge: 'בגדי לבן',
-        narration: 'הכהן הגדול מעלה מן הקלפי שני גורלות זהב, אחד לה׳ ואחד לעזאזל. הוא קושר לשון של זהורית בראש השעיר המשתלח, ולשעיר לה׳ כנגד בית שחיטתו, וחוזר להתוודות על הפר גם בעד הכהנים.',
-        citations: [yomaHe('ג, ט–ד, ב', 'הגורלות, לשון הזהורית בשני השעירים והווידוי השני.'), cite('בבלי יומא', 'לט ע״א', 'לדברי רבא הקלפי הייתה של עץ. הגורלות היו של זהב.')],
+        narration: 'הכהן הגדול מעלה מן הקלפי שני גורלות זהב, אחד לה׳ ואחד לעזאזל. הוא קושר לשון של זהורית בראש השעיר המשתלח ולשעיר לה׳ כנגד בית שחיטתו, וחוזר להתוודות וידוי שני על הפר בעדו, בעד ביתו ובעד הכהנים. הוא שוחט את הפר ומוסר את דמו לכהן הממרס בו שלא ייקרש, חותה גחלים במחתת זהב בת שלושה קבין וחופן מלוא חופניו קטורת דקה מן הדקה.',
+        citations: [yomaHe('ג, ט–ד, ד', 'הגורלות, לשון הזהורית, הווידוי השני, מירוס הדם, מחתת שלושה קבין והחפינה.'), cite('בבלי יומא', 'לט ע״א; מג ע״ב', 'לדברי רבא הקלפי הייתה של עץ והגורלות של זהב, והממרס בדם.')],
       },
     },
     {
@@ -159,13 +159,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', holyOfHoliesIncense: true, crimsonThread: 'red' },
       en: {
         title: 'Entry 1 of 4 · Incense within the veil', subtitle: 'First entry into Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
-        narration: 'After the bull is slaughtered, he carries coals and finely ground incense inside. He sets the pan between the poles of the Ark and places the incense on the coals. A cloud fills the room.',
-        citations: [cite('Vayikra', '16:12–13', 'The cloud covers the Kapores.'), yoma('4:3, 5:1–2', 'After the Ark was removed, the pan rested on the Foundation Stone.')],
+        narration: 'Refuting the Tzedukim (who claimed the incense had to be lit outside), he carries the coals and double-handful of finely ground incense into the Kodesh HaKodashim unlit. Only once inside does he set the Machtah between the poles of the Ark and pour the incense upon the coals, filling the room with smoke.',
+        citations: [cite('Vayikra', '16:12–13', 'The cloud covers the Kapores.'), yoma('1:5, 4:3, 5:1–2', 'Lighting strictly inside (refuting the Tzedukim); after the Ark was removed, the pan rested on the Even HaShtiyah.')],
       },
       he: {
         title: 'כניסה 1 מתוך 4 · הקטרת הקטורת לפנים ולפנים', subtitle: 'הכניסה הראשונה לקודש הקודשים', garmentBadge: 'בגדי לבן',
-        narration: 'לאחר שחיטת הפר נכנס הכהן הגדול ובידיו מחתת גחלים וכף קטורת דקה מן הדקה. הוא מניח את המחתה בין בדי הארון ונותן את הקטורת על הגחלים. הבית מתמלא עשן.',
-        citations: [cite('ויקרא', 'טז, יב–יג', 'ענן הקטורת מכסה את הכפורת.'), yomaHe('ד, ג וכן ה, א–ב', 'משניטל הארון הניח את המחתה על אבן השתייה.')],
+        narration: 'לאפוקי מדעת הצדוקים שדרשו להקטיר בחוץ, מכניס הכהן הגדול את הגחלים ומלוא חופניו קטורת דקה מן הדקה אל קודש הקודשים כשהיא לא דולקת. רק לפנים הוא מניח את המחתה בין בדי הארון ונותן את הקטורת על הגחלים, והבית מתמלא עשן.',
+        citations: [cite('ויקרא', 'טז, יב–יג', 'ענן הקטורת מכסה את הכפורת.'), yomaHe('א, ה; ד, ג; ה, א–ב', 'הקטרה בפנים בלבד לאפוקי מצדוקים; משניטל הארון הניח את המחתה על אבן השתייה.')],
       },
     },
     {
@@ -189,13 +189,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', crimsonThread: 'red' },
       en: {
         title: 'Entry 2 of 4 · Bull’s Blood Sprinkling', subtitle: 'Second entry · 1 upward & 7 downward before the Kapores', garmentBadge: 'Bigdei Lavan',
-        narration: 'Receiving the bowl of his bull’s blood from the Kohen stirring it outside, the Kohen Gadol enters the Kodesh HaKodashim a second time. Standing between the poles of the Ark, he sprinkles once upward and seven times downward toward the Kapores, counting each stroke aloud.',
-        citations: [yoma('5:3', 'The second entry: once upward and seven times downward with the bull’s blood.'), cite('Vayikra', '16:14', 'Sprinkling the bull’s blood eastward before the Kapores.')],
+        narration: 'Receiving the bowl of his bull’s blood from the Kohen stirring it outside, the Kohen Gadol enters the Kodesh HaKodashim a second time. Standing between the poles of the Ark, he sprinkles with a whip-like motion (k’matzlif) once upward and seven times downward toward the Kapores, counting each stroke aloud: “One; one and one; one and two…” up to “one and seven.”',
+        citations: [yoma('5:3', 'The second entry: k’matzlif, once upward and seven times downward, counted aloud.'), cite('Vayikra', '16:14', 'Sprinkling the bull’s blood eastward before the Kapores.')],
       },
       he: {
         title: 'כניסה 2 מתוך 4 · הזאות מדם הפר', subtitle: 'כניסה שנייה · אחת למעלה ושבע למטה כנגד הכפורת', garmentBadge: 'בגדי לבן',
-        narration: 'הכהן הגדול מקבל את מזרק דם הפר מן הכהן הממרס בו בחוץ ונכנס שנית לקודש הקודשים. בעומדו בין בדי הארון הוא מזה אחת למעלה ושבע למטה כנגד הכפורת, ומונה כל הזאה בקול.',
-        citations: [yomaHe('ה, ג', 'הכניסה השנייה: אחת למעלה ושבע למטה מדם הפר.'), cite('ויקרא', 'טז, יד', 'הזאת דם הפר קדמה על פני הכפורת.')],
+        narration: 'הכהן הגדול מקבל את מזרק דם הפר מן הכהן הממרס בו בחוץ ונכנס שנית לקודש הקודשים. בעומדו בין בדי הארון הוא מזה כמצליף אחת למעלה ושבע למטה כנגד הכפורת, ומונה בקול: ״אחת; אחת ואחת; אחת ושתיים…״ עד ״אחת ושבע״.',
+        citations: [yomaHe('ה, ג', 'הכניסה השנייה: כמצליף, אחת למעלה ושבע למטה ומנייה בקול.'), cite('ויקרא', 'טז, יד', 'הזאת דם הפר קדמה על פני הכפורת.')],
       },
     },
     {
@@ -204,13 +204,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle', crimsonThread: 'red' },
       en: {
         title: 'Entry 3 of 4 · Goat’s Blood & Golden Altar', subtitle: 'Third entry · Inside the Devir, before the Paroches & on the Golden Altar', garmentBadge: 'Bigdei Lavan',
-        narration: 'After slaughtering the goat for Hashem, he enters the Kodesh HaKodashim a third time to sprinkle its blood once upward and seven times downward. Emerging into the Heichal, he repeats both sets toward the Paroches, mixes the two bloods, and applies them to the Golden Altar.',
-        citations: [yoma('5:4–6', 'The third entry with the goat’s blood, sprinklings before the Paroches, and the Golden Altar.'), cite('Vayikra', '16:15–19', 'Atonement for the inner sanctuary, Tent of Meeting, and altar.')],
+        narration: 'After slaughtering the goat for Hashem, he enters the Kodesh HaKodashim a third time to sprinkle its blood once upward and seven times downward. Emerging into the Heichal, he repeats both sets toward the Paroches, mixes the bull and goat bloods together, applies the mixture to the four horns of the Golden Altar, clears its top surface (teharo shel mizbeach) to sprinkle seven times directly on the gold, and pours the remnant on the western Yesod of the outer altar.',
+        citations: [yoma('5:4–6', 'Third entry, Paroches sprinklings, blood mixing, four horns, seven times on the cleared golden top, and western Yesod.'), cite('Vayikra', '16:15–19', 'Atonement for the inner sanctuary, Tent of Meeting, and altar.')],
       },
       he: {
         title: 'כניסה 3 מתוך 4 · הזאות דם השעיר ומזבח הזהב', subtitle: 'כניסה שלישית · בדביר, כנגד הפרוכת ועל מזבח הזהב', garmentBadge: 'בגדי לבן',
-        narration: 'לאחר שחיטת השעיר לה׳ נכנס הכהן הגדול פעם שלישית לקודש הקודשים ומזה מדמו אחת למעלה ושבע למטה. בצאתו להיכל הוא חוזר על הזאות הפר והשעיר כנגד הפרוכת, מערב את הדמים ונותן על מזבח הזהב.',
-        citations: [yomaHe('ה, ד–ו', 'הכניסה השלישית בדם השעיר, ההזאות כנגד הפרוכת ומזבח הזהב.'), cite('ויקרא', 'טז, טו–יט', 'כפרת הקודש, אוהל מועד והמזבח.')],
+        narration: 'לאחר שחיטת השעיר לה׳ נכנס הכהן הגדול פעם שלישית לקודש הקודשים ומזה מדמו אחת למעלה ושבע למטה. בצאתו להיכל הוא חוזר על הזאות הפר והשעיר כנגד הפרוכת, מערב את הדמים, נותן על ארבע קרנות מזבח הזהב, חותה את הגחלים מטהרו של מזבח הזהב ומזה על זהבו שבע פעמים, ושופך את השיריים על יסוד מערבי של המזבח החיצון.',
+        citations: [yomaHe('ה, ד–ו', 'כניסה שלישית, הזאות כנגד הפרוכת, עירוב הדמים, ארבע קרנות, שבע על טהרו של מזבח ויסוד מערבי.'), cite('ויקרא', 'טז, טו–יט', 'כפרת הקודש, אוהל מועד והמזבח.')],
       },
     },
     {
@@ -220,13 +220,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'ulam_steps', crimsonThread: 'white' },
       en: {
         title: 'The goat sent to Azazel', subtitle: 'The crimson strip turns white', garmentBadge: 'Bigdei Lavan',
-        narration: 'After confessing for Israel, he entrusts the goat to its escort. Rabbi Yishmael relates that a second strip at the Sanctuary entrance turned white when the goat reached the wilderness.',
-        citations: [yoma('6:2–3, 8', 'The confession, the escort and the sign at the entrance.'), cite('Yeshayahu', '1:18', 'Scarlet sins becoming white as snow.')],
+        narration: 'After confessing for Israel, he entrusts the goat to its escort. Simultaneously, the Emurim (sacrificial fats) of the bull and goat are placed in a dish for the outer altar while their flesh is carried outside the three camps to be burned at Beis HaDeshen. Rabbi Yishmael relates that a crimson strip at the Sanctuary entrance turned white when the goat reached the wilderness.',
+        citations: [yoma('6:2–3, 6:7–8', 'The confession, escort, Emurim, burning at Beis HaDeshen, and the crimson strip.'), cite('Yeshayahu', '1:18', 'Scarlet sins becoming white as snow.')],
       },
       he: {
         title: 'שילוח השעיר לעזאזל', subtitle: 'לשון הזהורית מלבינה', garmentBadge: 'בגדי לבן',
-        narration: 'הכהן הגדול מתוודה על עוונות ישראל ומוסר את השעיר לאיש עתי. רבי ישמעאל מספר שכשהגיע השעיר למדבר הלבינה לשון של זהורית שנקשרה בפתח ההיכל.',
-        citations: [yomaHe('ו, ב–ג, ח', 'הווידוי, מסירת השעיר והסימן בפתח ההיכל.'), cite('ישעיהו', 'א, יח', 'החטאים המשולים לשני ילבינו כשלג.')],
+        narration: 'הכהן הגדול מתוודה על עוונות ישראל ומוסר את השעיר לאיש עתי. במקביל מניחים את אימורי הפר והשעיר במגס להקטרה על המזבח החיצון, ומוציאים את בשרם לשריפה בבית הדשן שמחוץ לשלוש מחנות. רבי ישמעאל מספר שכשהגיע השעיר למדבר הלבינה לשון של זהורית שנקשרה בפתח ההיכל.',
+        citations: [yomaHe('ו, ב–ג; ו, ז–ח', 'הווידוי, השילוח, האימורים, שריפת בית הדשן ולשון הזהורית.'), cite('ישעיהו', 'א, יח', 'החטאים המשולים לשני ילבינו כשלג.')],
       },
     },
     {
@@ -235,13 +235,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...ordinary, lighting: 'tamid_afternoon', kohenGadolSpot: 'mizbeach_top' },
       en: {
         title: 'Torah reading and Musaf', subtitle: 'Third immersion', garmentBadge: 'Bigdei Zahav',
-        narration: 'After reading the Torah he immerses and dons the eight garments again. In the Rambam’s order he offers the outer goat of Musaf, the two rams and the sacrificial portions, then the afternoon Tamid.',
-        citations: [yoma('7:1–4', 'The reading and different views on the timing of Musaf.'), order('The afternoon Tamid precedes retrieval of the vessels.')],
+        narration: 'Holding a Torah scroll, the Kohen Gadol reads Acharei Mos and Ach BeAsor aloud, recites BeAsor (Bamidbar 29:7–11) by heart, and delivers eight blessings. He then immerses and dons the eight gold garments. In the Rambam’s order he offers the outer goat of Musaf, his ram, the people’s ram, the Emurim, and the afternoon Tamid.',
+        citations: [yoma('7:1–4', 'Acharei Mos, Ach BeAsor, BeAsor by heart, eight blessings, and Musaf timing.'), order('The afternoon Tamid precedes retrieval of the vessels.')],
       },
       he: {
         title: 'קריאת התורה וקרבנות המוסף', subtitle: 'טבילה שלישית', garmentBadge: 'בגדי זהב',
-        narration: 'לאחר קריאת התורה טובל הכהן הגדול וחוזר לשמונת בגדי הזהב. לפי סדר הרמב״ם הוא מקריב את שעיר המוסף החיצון, את אילו ואת איל העם, מקטיר את האימורים ומקריב תמיד של בין הערביים.',
-        citations: [yomaHe('ז, א–ד', 'קריאת התורה והמחלוקת בזמני קרבנות המוסף.'), orderHe('תמיד של בין הערביים קודם להוצאת הכלים.')],
+        narration: 'הכהן הגדול קורא בספר תורה את פרשת אחרי מות ואך בעשור, אומר את פרשת בעשור (במדבר כט, ז–יא) בעל פה, ומברך שמונה ברכות. אחר כך הוא טובל וחוזר לשמונת בגדי הזהב. לפי סדר הרמב״ם הוא מקריב את שעיר המוסף החיצון, את אילו ואת איל העם, מקטיר את האימורים ומקריב תמיד של בין הערביים.',
+        citations: [yomaHe('ז, א–ד', 'אחרי מות, אך בעשור, בעשור בעל פה, שמונה ברכות והמחלוקת בזמן המוסף.'), orderHe('תמיד של בין הערביים קודם להוצאת הכלים.')],
       },
     },
     {
@@ -250,13 +250,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, lighting: 'tamid_afternoon', kohenGadolSpot: 'kodesh_hakodashim' },
       en: {
         title: 'Entry 4 of 4 · Retrieving the Kaf and Machtah', subtitle: 'Fourth immersion · Final entry into Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
-        narration: 'In fresh white linen, the Kohen Gadol enters the innermost room a fourth and final time. He carries out the incense spoon and the golden pan that held the glowing coals.',
-        citations: [yoma('7:4–5', 'The final entry in white.'), order('He retrieves both vessels before the last change of garments.')],
+        narration: 'In fresh afternoon white linen (Hindi linen worth 800 zuz per R’ Meir, or 12 maneh per Chachamim — lighter than the morning Pelusin linen of 12/18 maneh), the Kohen Gadol enters the innermost room a fourth and final time. He carries out the incense spoon and the golden pan that held the glowing coals.',
+        citations: [yoma('3:7, 7:4–5', 'Pelusin morning vs. Hindi afternoon linen, and the final entry in white.'), order('He retrieves both vessels before the last change of garments.')],
       },
       he: {
         title: 'כניסה 4 מתוך 4 · הוצאת הכף והמחתה', subtitle: 'טבילה רביעית · הכניסה האחרונה לקודש הקודשים', garmentBadge: 'בגדי לבן',
-        narration: 'בבגדי לבן של בין הערביים נכנס הכהן הגדול בפעם הרביעית והאחרונה לקודש הקודשים. הוא מוציא את כף הקטורת ואת מחתת הזהב שבה הכניס את הגחלים.',
-        citations: [yomaHe('ז, ד–ה', 'הכניסה האחרונה בבגדי לבן.'), orderHe('שני הכלים מוצאים לפני החלפת הבגדים האחרונה לעבודה.')],
+        narration: 'בבגדי לבן חדשים של בין הערביים (הנדיין בשמונה מאות זוז לרבי מאיר או שנים עשר מנה לחכמים — קלים מבגדי פלוסין של שחר בשווי שנים עשר או שמונה עשר מנה), נכנס הכהן הגדול בפעם הרביעית והאחרונה לקודש הקודשים. הוא מוציא את כף הקטורת ואת מחתת הזהב שבה הכניס את הגחלים.',
+        citations: [yomaHe('ג, ז; ז, ד–ה', 'פלוסין בשחרית והנדיין בין הערביים, והכניסה האחרונה בבגדי לבן.'), orderHe('שני הכלים מוצאים לפני החלפת הבגדים האחרונה לעבודה.')],
       },
     },
     {
@@ -632,13 +632,13 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 13, sceneState: { ...ordinary },
     en: {
       title: '“Barkai!” and the morning Tamid', subtitle: 'The great gate of the Heichal opens',
-      narration: 'The lookout calls “Barkai!” Matya ben Shmuel’s version asks whether the whole east is light as far as Chevron. The lamb is checked and drinks from a golden cup. When the great gate is heard opening, it is slaughtered at the north-western rings, and a Kohen dashes its blood on the altar.',
-      citations: [tamid('3:2–7, 4:1', 'The call at dawn, the golden cup, the great gate and the rings.'), yoma('3:1', 'The lookout’s call.'), cite('Mishnah Middos', '3:5', 'The rings, the hooks and the marble tables.')],
+      narration: 'The lookout calls “Barkai!” Matya ben Shmuel’s version asks whether the whole east is light as far as Chevron. The Second Payis assigns thirteen Kohanim to slaughter, receive blood, clean the altar, tend the Menorah, and carry the limbs. The lamb — already inspected for four days in Lishkas HaTela’im — is checked again and drinks from a golden cup. When the great gate is heard opening, it is slaughtered at the north-western rings, and a Kohen dashes its blood on the altar.',
+      citations: [tamid('3:1–7, 4:1', 'Second Payis of thirteen Kohanim, dawn call, four-day check, golden cup, gate, and rings.'), yoma('2:3, 3:1', 'The thirteen duties of the Second Payis and the lookout’s call.'), cite('Mishnah Arachin', '2:5', 'Four days of blemish inspection in Lishkas HaTela’im.'), cite('Mishnah Middos', '3:5', 'The rings, the hooks and the marble tables.')],
     },
     he: {
       title: '״ברקאי״ ותמיד של שחר', subtitle: 'פתיחת השער הגדול של ההיכל',
-      narration: 'הרואה מכריז ״ברקאי״. לדברי מתיא בן שמואל שואלים אותו אם האיר פני כל המזרח עד שבחברון. מבקרים את הכבש ומשקים אותו בכוס של זהב. כשנשמע קול השער הגדול שנפתח, שוחטים אותו בטבעות שבקרן צפונית מערבית וזורקים את דמו על המזבח.',
-      citations: [tamidHe('ג, ב–ז וכן ד, א', 'הכרזת השחר, כוס הזהב, השער הגדול והטבעות.'), yomaHe('ג, א', 'הכרזת הרואה.'), cite('משנה מדות', 'ג, ה', 'הטבעות, האונקליות ושולחנות השיש.')],
+      narration: 'הרואה מכריז ״ברקאי״. לדברי מתיא בן שמואל שואלים אותו אם האיר פני כל המזרח עד שבחברון. הפיס השני מטיל עבודה על שלושה עשר כהנים לשחיטה, קבלה, דישון, מנורה והולכת האברים. הכבש — שנבדק ארבעה ימים מראש בלשכת הטלאים — נבדק שנית ומשקים אותו בכוס של זהב. כשנשמע קול השער הגדול שנפתח, שוחטים אותו בטבעות שבקרן צפונית מערבית וזורקים את דמו על המזבח.',
+      citations: [tamidHe('ג, א–ז וכן ד, א', 'הפיס השני, הכרזת השחר, הביקור, כוס הזהב, השער והטבעות.'), yomaHe('ב, ג; ג, א', 'שלושה עשר הכהנים בפיס השני והכרזת הרואה.'), cite('משנה ערכין', 'ב, ה', 'בדיקת מום ארבעה ימים בלשכת הטלאים.'), cite('משנה מדות', 'ג, ה', 'הטבעות, האונקליות ושולחנות השיש.')],
     },
   },
   daily_menorah_dishun: {
@@ -646,13 +646,13 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 12, sceneState: { ...ordinary },
     en: {
       title: 'Hatavas HaNeros and the golden altar', subtitle: 'Five lamps, then two',
-      narration: 'One Kohen gathers the ash of the golden altar into the golden Teni. Another cleans the lamps of the Menorah and prepares oil from the golden Kuz and fresh wicks. He tends five lamps before the blood of the Tamid is dashed, and the other two after it.',
-      citations: [tamid('3:6–9, 6:1', 'The four vessels, the inner altar and two visits to the lamps.'), cite('Bavli Yoma', '33a', 'The blood of the Tamid comes between the five lamps and the two.'), daily('3:10–12', 'Cleaning the lamps.')],
+      narration: 'One Kohen gathers the ash of the golden altar into the golden Teni. Another cleans the lamps of the Menorah and prepares oil from the golden Kuz and fresh wicks. He tends five lamps before the blood of the Tamid is dashed, and the other two after it — leaving the Ner HaMa’aravi (second from east in an E–W Menorah per Rambam, or the central lamp in a N–S Menorah per Rashi) burning to kindle the others.',
+      citations: [tamid('3:6–9, 6:1', 'The four vessels, the inner altar and two visits to the lamps.'), cite('Bavli Yoma', '33a', 'The blood of the Tamid comes between the five lamps and the two.'), cite('Bavli Menachos', '98b', 'Ner HaMa’aravi placement in E–W (Rambam) vs. N–S (Rashi) Menorah.'), daily('3:10–12', 'Cleaning the lamps.')],
     },
     he: {
       title: 'הטבת הנרות ודישון המזבח הפנימי', subtitle: 'חמישה נרות ואחריהם שניים',
-      narration: 'כהן אחד חופן את דשן מזבח הזהב אל הטני. חברו מנקה את נרות המנורה ומכין פתילות ושמן מן הכוז, שניהם כלים של זהב. הוא מיטיב חמישה נרות לפני זריקת דם התמיד, ואת שני הנרות הנותרים אחריה.',
-      citations: [tamidHe('ג, ו–ט וכן ו, א', 'ארבעת הכלים, המזבח הפנימי ושתי הכניסות להטבת הנרות.'), cite('בבלי יומא', 'לג ע״א', 'דם התמיד מפסיק בין חמישה נרות לשניים.'), dailyHe('ג, י–יב', 'ניקוי הנרות והטבתם.')],
+      narration: 'כהן אחד חופן את דשן מזבח הזהב אל הטני. חברו מנקה את נרות המנורה ומכין פתילות ושמן מן הכוז, שניהם כלים של זהב. הוא מיטיב חמישה נרות לפני זריקת דם התמיד, ואת שני הנרות הנותרים אחריה — ומשאיר את הנר המערבי דולק כדי להדליק ממנו (השני ממזרח במנורה המוצבת מזרח־מערב לרמב״ם, או הנר האמצעי במנורה צפון־דרום לרש״י).',
+      citations: [tamidHe('ג, ו–ט וכן ו, א', 'ארבעת הכלים, המזבח הפנימי ושתי הכניסות להטבת הנרות.'), cite('בבלי יומא', 'לג ע״א', 'דם התמיד מפסיק בין חמישה נרות לשניים.'), cite('בבלי מנחות', 'צח ע״ב', 'מקום הנר המערבי במנורה מזרח־מערב (רמב״ם) לעומת צפון־דרום (רש״י).'), dailyHe('ג, י–יב', 'ניקוי הנרות והטבתם.')],
     },
   },
   daily_shema_ketores_payis: {
@@ -1368,25 +1368,70 @@ export function getSequenceForEra(
   sequenceId: SequenceId,
   era: TempleEraId,
   evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
+  yomKippurMusafOrder: ShittahOptions['yomKippurMusafOrder'] = 'rambam_afternoon',
 ): AvodahSequence {
   // Seder HaKorbanos carries its own views and era text for all six eras.
   if (sequenceId === 'korbanos') return getKorbanosSequenceForEra(era)
+  const applyMusafOrder = (seq: AvodahSequence): AvodahSequence => {
+    if (sequenceId !== 'yom_kippur' || yomKippurMusafOrder !== 'rashi_morning') return seq
+    return {
+      ...seq,
+      stages: seq.stages.map((stage) => {
+        if (stage.id === 'morning_tamid') {
+          return {
+            ...stage,
+            en: {
+              ...stage.en,
+              subtitle: 'First immersion · Rashi / R’ Akiva: Musaf bull & 7 lambs in the morning',
+              narration: stage.en.narration + ' Following R’ Akiva (Yoma 70a) and Rashi, the Musaf bull and seven lambs are brought alongside the morning Tamid.',
+              citations: [...stage.en.citations, cite('Bavli Yoma', '70a', 'R’ Akiva places the Musaf bull and seven lambs with the morning Tamid.')],
+            },
+            he: {
+              ...stage.he,
+              subtitle: 'טבילה ראשונה · שיטת רש״י ורבי עקיבא: פר ושבעה כבשי מוסף בשחרית',
+              narration: stage.he.narration + ' לפי שיטת רבי עקיבא (יומא ע ע״א) ורש״י, פר המוסף ושבעת הכבשים קרבים עם תמיד של שחר.',
+              citations: [...stage.he.citations, cite('בבלי יומא', 'ע ע״א', 'רבי עקיבא מציב את פר המוסף ושבעת הכבשים עם תמיד של שחר.')],
+            },
+          }
+        }
+        if (stage.id === 'torah_musaf') {
+          return {
+            ...stage,
+            en: {
+              ...stage.en,
+              subtitle: 'Third immersion · Rashi / R’ Akiva: outer goat & two rams remain',
+              narration: 'Holding a Torah scroll, the Kohen Gadol reads Acharei Mos and Ach BeAsor aloud, recites BeAsor (Bamidbar 29:7–11) by heart, and delivers eight blessings. He then immerses and dons the eight gold garments. In R’ Akiva’s / Rashi’s order (Yoma 70a), because the Musaf bull and seven lambs were offered in the morning, now he brings his ram, the people’s ram, the outer Musaf goat, the Emurim, and the afternoon Tamid.',
+              citations: [yoma('7:1–4', 'Torah reading, eight blessings, and R’ Akiva’s morning/afternoon split.'), cite('Bavli Yoma', '70a', 'Outer Musaf goat with the afternoon Tamid.')],
+            },
+            he: {
+              ...stage.he,
+              subtitle: 'טבילה שלישית · שיטת רש״י ורבי עקיבא: שעיר חיצון ושני אילים בלבד',
+              narration: 'הכהן הגדול קורא בספר תורה את פרשת אחרי מות ואך בעשור, אומר את פרשת בעשור (במדבר כט, ז–יא) בעל פה, ומברך שמונה ברכות. אחר כך הוא טובל וחוזר לשמונת בגדי הזהב. לפי סדר רבי עקיבא ורש״י (יומא ע ע״א), מאחר שפר המוסף ושבעת הכבשים קרבו בבוקר, כעת הוא מקריב את אילו, את איל העם, את שעיר המוסף החיצון, את האימורים ואת תמיד של בין הערביים.',
+              citations: [yomaHe('ז, א–ד', 'קריאת התורה, שמונה ברכות וחלוקת הבוקר והערב.'), cite('בבלי יומא', 'ע ע״א', 'שעיר המוסף החיצון עם תמיד של בין הערביים.')],
+            },
+          }
+        }
+        return stage
+      }),
+    }
+  }
   const dx = evenHashtiyahDxFor(era, evenHashtiyah)
+  const musafKey = sequenceId === 'yom_kippur' ? `:${yomKippurMusafOrder}` : ''
   if (era === 'bayis_shlishi') {
-    if (!dx) return AVODAH_SEQUENCES[sequenceId]
-    const key = `${era}:${sequenceId}:${evenHashtiyah}`
+    if (!dx && yomKippurMusafOrder === 'rambam_afternoon') return AVODAH_SEQUENCES[sequenceId]
+    const key = `${era}:${sequenceId}:${evenHashtiyah}${musafKey}`
     let cached = eraSequences.get(key)
     if (!cached) {
-      cached = shiftDevirSequence(AVODAH_SEQUENCES[sequenceId], era, evenHashtiyah)
+      cached = applyMusafOrder(dx ? shiftDevirSequence(AVODAH_SEQUENCES[sequenceId], era, evenHashtiyah) : AVODAH_SEQUENCES[sequenceId])
       eraSequences.set(key, cached)
     }
     return cached
   }
-  const key = dx ? `${era}:${sequenceId}:${evenHashtiyah}` : `${era}:${sequenceId}`
+  const key = dx || musafKey ? `${era}:${sequenceId}:${evenHashtiyah}${musafKey}` : `${era}:${sequenceId}`
   const cached = eraSequences.get(key)
   if (cached) return cached
   const base = adaptSequence(sequenceId, era)
-  const sequence = dx ? shiftDevirSequence(base, era, evenHashtiyah) : base
+  const sequence = applyMusafOrder(dx ? shiftDevirSequence(base, era, evenHashtiyah) : base)
   eraSequences.set(key, sequence)
   return sequence
 }
