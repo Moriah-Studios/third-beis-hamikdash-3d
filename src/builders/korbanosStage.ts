@@ -35,7 +35,12 @@ const hash = (i: number): number => fract(Math.sin(i * 127.1 + 311.7) * 43758.54
 export type KorbanosFeatureId = 'semichah' | 'zerikah' | 'karnos' | 'pnimis' | 'pnimis_yk' | 'devir_yk' | 'hefsheit' | 'todah' | 'menachos' | 'haof' | 'asham' | 'bechor_maaser'
 
 /** Animals of the rites, built by the caller from the beasts of the Avodah. Each call returns a new one, which the stage frees. */
-export interface KorbanBeasts { bull: () => THREE.Object3D; lamb: () => THREE.Object3D }
+export interface KorbanBeasts {
+  bull: () => THREE.Object3D
+  lamb: () => THREE.Object3D
+  /** Called when the stage has freed its rites, so that the caller can let go of the animals it gave. */
+  onClear?: () => void
+}
 
 export interface KorbanosStage {
   readonly group: THREE.Group
@@ -2855,6 +2860,7 @@ export function buildKorbanosStage(materials: MaterialLibrary, beasts: KorbanBea
   }
   const clear = (): void => {
     for (const f of built.values()) disposeFeature(f)
+    beasts?.onClear?.()
     built.clear()
     visible.clear()
   }

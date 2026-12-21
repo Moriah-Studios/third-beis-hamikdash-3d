@@ -27,7 +27,7 @@ import type { TempleEraId } from '../data/eras';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
 import type { QualityPreset } from '../engine/scene';
-import { createSculptedAnimalManager, type SculptedAnimalTarget } from './sculptedAnimalLoader';
+import { createSculptedAnimalManager, type SculptedAnimalTarget, type SculptedOverlayAttachment } from './sculptedAnimalLoader';
 import { applyDetailedWalkGait, buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
   getJourneyBystanders,
@@ -652,10 +652,9 @@ function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): T
     headGroup.add(ear);
   }
 
-  // Crimson wool strip (Leshon Shel Zehoris — Yoma 4:2!) kept in its own child group so sculpted swaps preserve it.
+  // Crimson wool strip (Leshon Shel Zehoris — Yoma 4:2!) in its own group on the head: it nods with the head, and sculpted swaps preserve it.
   const ribbonGroup = new THREE.Group();
   ribbonGroup.name = 'lashon_ribbon';
-  ribbonGroup.position.copy(headGroup.position);
   const ribbon = new THREE.Mesh(geo.torus(ribbonAt === 'horns' ? 0.08 : 0.095, 0.018, 6, 12), mats.crimson);
   ribbon.rotation.x = Math.PI / 2;
   ribbon.position.set(0, ribbonAt === 'horns' ? 0.34 : 0.10, ribbonAt === 'horns' ? 0.12 : 0.10);
@@ -663,7 +662,7 @@ function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): T
   const ribbonTail = new THREE.Mesh(geo.box(0.03, 0.18, 0.012), mats.crimson);
   ribbonTail.position.set(0.06, ribbonAt === 'horns' ? 0.24 : 0.02, ribbonAt === 'horns' ? 0.12 : 0.15);
   ribbonGroup.add(ribbonTail);
-  g.add(ribbonGroup);
+  headGroup.add(ribbonGroup);
 
   const tail = new THREE.Mesh(geo.cone(0.032, 0.14, 6), mats.woolCream);
   tail.rotation.x = -0.65;
@@ -684,6 +683,18 @@ function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): T
   geo.batch(g, `goat:${ribbonAt}:body`);
   return g;
 }
+
+/**
+ * Seat of the olive wreath on `korban_bull_sculpt`, in the sculpt's metres. Its head is turned 28.7° toward -X. The horn bases
+ * are centred at (-0.074, 1.249, 1.023) and (0.060, 1.249, 1.097), 0.118 m apart inside, with their tops at y = 1.283.
+ * The wreath rests on the crown (y = 1.29) midway between them, just above their roots, and leans forward with the brow.
+ */
+const SCULPTED_BULL_WREATH: SculptedOverlayAttachment = {
+  name: 'olive_wreath',
+  position: [-0.007, 1.298, 1.060],
+  rotation: [Math.PI / 2 + 0.30, -0.5, 0],
+  scale: 0.44,
+};
 
 /** Muscular contoured Bikkurim Gilded-Horn Ox with sweeping golden horns & olive wreath (Bikkurim 3:3). */
 function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
@@ -721,10 +732,13 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
   muzzle.position.set(0, -0.06, 0.44);
   headGroup.add(muzzle);
 
-  // Sweeping gilded lyre-shaped horns + olive wreath kept in a separate child group so sculpted swaps preserve them!
+  // Sweeping gilded lyre-shaped horns + olive wreath, in a group on the head so that they nod with it. A sculpted swap
+  // hides `gilded_horns` (the sculpted bull's own horns are gilded instead) and keeps `olive_wreath`.
   const gildedGroup = new THREE.Group();
   gildedGroup.name = 'gilded_horns_wreath';
-  gildedGroup.position.copy(headGroup.position);
+  const gildedHorns = new THREE.Group();
+  gildedHorns.name = 'gilded_horns';
+  gildedGroup.add(gildedHorns);
   for (const side of [-1, 1]) {
     const horn = new THREE.Mesh(
       geo.tube(`ox-horn-${side}`, [
@@ -734,7 +748,7 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
       ], 0.042, 12, 7),
       mats.gold,
     );
-    gildedGroup.add(horn);
+    gildedHorns.add(horn);
     const ear = new THREE.Mesh(geo.capsule(0.045, 0.14, 4, 6), mats.oxBrown);
     ear.position.set(side * 0.22, 0.06, 0.10);
     ear.rotation.z = side * -1.2;
@@ -743,10 +757,11 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
 
   // Olive-branch wreath crown between the golden horns
   const wreath = new THREE.Mesh(geo.torus(0.17, 0.05, 6, 14), mats.oliveLeaf);
+  wreath.name = 'olive_wreath';
   wreath.rotation.x = Math.PI / 2;
   wreath.position.set(0, 0.20, 0.16);
   gildedGroup.add(wreath);
-  g.add(gildedGroup);
+  headGroup.add(gildedGroup);
 
   // Hanging tufted tail
   const tail = new THREE.Mesh(geo.cyl(0.025, 0.018, 0.65, 6), mats.oxDark);
@@ -1468,7 +1483,9 @@ function buildStationActor(
         root: ox,
         asset: 'korban_bull_sculpt',
         scale: 0.96,
-        keepVisible: (ch) => /shadow|gilded|wreath/i.test(ch.name),
+        keepVisible: (ch) => /shadow|olive_wreath/i.test(ch.name),
+        gildHorns: true,
+        wreathAttachment: SCULPTED_BULL_WREATH,
       });
       g.add(ox);
       const flutist = buildCharacter(mats, geo, 'levi', false);

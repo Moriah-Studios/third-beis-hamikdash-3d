@@ -3430,6 +3430,10 @@ export function buildAvodahSequences(
       registerAnimalsIn(l, korbanAnimalUnregs);
       return l;
     },
+    onClear: () => {
+      for (const unreg of korbanAnimalUnregs) unreg();
+      korbanAnimalUnregs.length = 0;
+    },
   };
   const thirdRites = ritesOf('bayis_shlishi', group);
   // The engine watches `eraGroup` for moving people, and so it keeps their shadows up to date.
