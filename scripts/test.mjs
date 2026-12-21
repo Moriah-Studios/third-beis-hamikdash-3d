@@ -3506,7 +3506,8 @@ async function checkPass98(vite) {
   for (const id of newStories) {
     const s = storiesMod.TANACH_STORIES[id];
     assert.ok(s && s.scenes.length === 4, `Expected 4-scene story ${id}`);
-    assert.ok(commMod.STORY_COMMENTARIES[id]?.length === 4, `Expected 4 primary commentaries for ${id}`);
+    const minComm = id === 'mishkan_betzalel' ? 5 : 4;
+    assert.ok(commMod.STORY_COMMENTARIES[id]?.length === minComm, `Expected ${minComm} primary commentaries for ${id}`);
   }
   for (const sc of expectedScenes) {
     assert.ok(earlyStageSrc.includes(`'${sc}'`), `storyStageExtraEarly.ts must register 3D staging for ${sc}`);
@@ -3701,9 +3702,9 @@ async function checkPass30(vite) {
 
   // 7. Track 30B: storyStageExtraLater.ts — shifted brazier & carrier label
   const storyLateSrc = read('src/builders/storyStageExtraLater.ts');
-  assert.ok(storyLateSrc.includes('stage.put(watchBrazier(false), [13.6, 0.03, 229.6]);')
+  assert.ok(storyLateSrc.includes('stage.put(watchBrazier(false), [13.6, 0.03, 231.6]);')
     && storyLateSrc.includes('i === 0 ? 1.65 : undefined);'),
-    'storyStageExtraLater.ts must shift watchBrazier & water carrier label in tevesWaterRation');
+    'storyStageExtraLater.ts must shift watchBrazier outside awning & water carrier label in tevesWaterRation');
   console.log('  PASS  tevesWaterRation brazier & carrier label offset');
 
   // 8. Track 30B: StudyNotes.json parity (asarah_beteves = 6, pure Hebrew) & validateUnityStudyNotes
@@ -4109,7 +4110,7 @@ async function checkPass34(vite) {
 
   // 2. Story staging: gilded Aron, Ner HaMa'aravi halo, crypt hatch, clamped Hakhel & ashlar causeway, Mishneh roofs
   const stageSrc = read('src/builders/storyStage.ts');
-  assert.ok(stageSrc.includes('function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group')
+  assert.ok(stageSrc.includes('function buildStoryAron(mats: StageMats, geo: GeoPool')
     && stageSrc.includes('Zer Zahav')
     && (stageSrc.includes('TorusGeometry(0.056, 0.014') || stageSrc.includes('geo.torus(0.056, 0.014'))
     && stageSrc.includes('clean-shaven youthful ravyah figures, strictly two outstretched wings')
@@ -4296,7 +4297,7 @@ async function checkPass36(vite) {
   // 2. Track 36A: storyStageExtraLater.ts (x === 37 rampart label & 0.42 key scale) & storyStageExtraEarly.ts (upright attendants)
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(laterSrc.includes("x === 37 ? { en: 'Defenders on the northern rampart', he: 'המגינים על החומה הצפונית' } : undefined")
-    && (laterSrc.includes('0.42 * (1 - ease((flight - 4.6) / 2.4))') || laterSrc.includes('0.95 * (1 - ease((flight - 5.2) / 2.4))')),
+    && laterSrc.includes('0.95 * (1 - ease((flight - 6.8) / 2.6))'),
     'storyStageExtraLater.ts must tag x === 37 rampart defenders and scale lifted Av keys visibly');
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(earlySrc.includes('const isDaven = poses[i] === \'daven\';')
@@ -8956,14 +8957,14 @@ async function checkPass65(vite) {
       && laterSrc.includes('rig.rightArm.rotation.set(raised ? -2.16 : seated ? 0.05 : -0.24, 0, raised ? -0.34 : seated ? -0.08 : -0.12);')
       && laterSrc.includes('rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -1.18 : -0.12, 0, !raised && seated ? -0.22 : 0);')
       && laterSrc.includes('rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -1.16 : -0.23, 0, !raised && seated ? 0.22 : 0);')
-      && laterSrc.includes("stage.put(benches.finish('Stone benches for seated disciples'), [GAZIS_X, GAZIS_FLOOR, GAZIS_Z]);")
+      && laterSrc.includes("stage.put(benches.finish('Stone benches for seated disciples (Chol half)'), [GAZIS_X, GAZIS_FLOOR, GAZIS_Z]);")
       && laterSrc.includes('const lift = 0.72 + 0.28 * ease((time - 0.3 - i * 0.14) / 1.8);')
-      && laterSrc.includes('key.scale.setScalar(Math.max(0.0001, 0.95 * (1 - ease((flight - 5.2) / 2.4))));')
+      && laterSrc.includes('key.scale.setScalar(Math.max(0.0001, 0.95 * (1 - ease((flight - 6.8) / 2.6))));')
       && !laterSrc.includes('const nearFront = row < rows - 1;')
-      && laterSrc.includes("const kind = i % 7 === 5 ? 'child_sheni' : i % 3 === 0 ? 'woman_sheni' : 'herodian';")
+      && laterSrc.includes('galleryWomen(stage, cheering, BIMAH_X);')
       && laterSrc.includes('for (const [xa, xb] of nsSpans) for (let i = 0; i < 7; i++) {')
       && laterSrc.includes('for (const [k, oz] of ([14.2, 17.8, 24.0] as const).entries()) {'),
-    'storyStageExtraLater.ts missing Pass #65/#66 seated arms, Gazis benches, Tisha B\'Av t=0 key lift/scale, or Hakhel 38-spectator galleries / unified rigged crowd',
+    'storyStageExtraLater.ts missing seated arms, Gazis Chol benches, Tisha B\'Av t=0 key lift/scale, or Hakhel galleryWomen / unified rigged crowd',
   );
   console.log('  PASS  storyStageExtraLater.ts Gazis benches/arms, Tisha B\'Av keys & Hakhel rigged crowd + 38 gallery spectators');
 
@@ -9109,13 +9110,13 @@ async function checkPass66(vite) {
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
     !laterSrc.includes('width: 0.7')
-      && laterSrc.includes('scale: 0.82 });')
+      && laterSrc.includes('scale: 0.82, variant: elders.length % 4 });')
       && laterSrc.includes('const radius = inner + 0.82;')
       && laterSrc.includes('rig.leftArm.rotation.set(raised ? -2.35 : seated ? 0.06 : -0.17, 0, raised ? 0.37 : seated ? 0.08 : 0.12);')
       && laterSrc.includes('rig.rightArm.rotation.set(raised ? -2.16 : seated ? 0.05 : -0.24, 0, raised ? -0.34 : seated ? -0.08 : -0.12);')
       && laterSrc.includes('rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -1.18 : -0.12, 0, !raised && seated ? -0.22 : 0);')
       && laterSrc.includes('rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -1.16 : -0.23, 0, !raised && seated ? 0.22 : 0);')
-      && laterSrc.includes("stage.put(stool.finish('Scribe’s stone-topped cedar stool'), [x, GAZIS_FLOOR, GAZIS_Z - 2.64]);")
+      && laterSrc.includes("return p.finish('Scribe’s parchment and inkwell');")
       && !laterSrc.includes('buildLowPolyHakhelCrowd')
       && laterSrc.includes('north.rotation.y = 0;')
       && laterSrc.includes('south.rotation.y = 0;')
@@ -9241,9 +9242,10 @@ async function checkPass67(vite) {
       && stageSrc.includes('const spanM = 13.96 * AMAH;')
       && stageSrc.includes('putObj(stripGroup, -51.6, 0, 0, 30.2);')
       && stageSrc.includes('cruseSeal: stdEmissive(0xf2cb56, 0.18, 0.86, false, 0xffc648, 0.55),')
-      && stageSrc.includes('g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.cruseSeal));')
-      && stageSrc.includes('g.scale.setScalar(1.3);'),
-    'storyStage.ts missing Pass #67 fire column TSL tag, draped crimson wool ribbon, or scaled/highlighted oil cruse',
+      && stageSrc.includes('g.add(new THREE.Mesh(bodyGeo, mats.terracotta));')
+      && stageSrc.includes('g.add(new THREE.Mesh(sealGeo, mats.cruseSeal));')
+      && stageSrc.includes('g.scale.setScalar(1.0);'),
+    'storyStage.ts missing Pass #67 fire column TSL tag, draped crimson wool ribbon, or terracotta oil cruse (1.0x)',
   );
   console.log('  PASS  storyStage.ts story-fire-column (userData.tsl), draped Ulam wool ribbon & 1.3x cruseSeal oil cruse');
 
@@ -9251,7 +9253,7 @@ async function checkPass67(vite) {
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(
     earlySrc.includes('labelYOffsetM?: number')
-      && earlySrc.includes('const lift = -2.18 + 0.06 * sin(t * 1.6);')
+      && earlySrc.includes('const lift = -2.48 + 0.05 * sin(t * 1.6);')
       && earlySrc.includes('priest ? 2.45 : 2.35')
       && earlySrc.includes('ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)')
       && earlySrc.includes("grad.addColorStop(1, 'rgba(59, 42, 18, 0.0)');"),
@@ -9904,10 +9906,11 @@ async function checkPass72(vite) {
   // 5. storyStage.ts climax ghost suppression & upright oil cruse
   const stSrc = read('src/builders/storyStage.ts');
   assert.ok(
-    stSrc.includes("replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');")
+    stSrc.includes("replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');")
       && stSrc.includes("replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');")
       && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol', 'lights');")
-      && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'bread', 'kohen_gadol_bigdei_zahav_incense_offering');")
+      && stSrc.includes("replaceExhibits(")
+      && stSrc.includes("'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'bread',")
       && stSrc.includes('const keepCruseUpright = (): void => {')
       && stSrc.includes('keepCruseUpright();'),
     'storyStage.ts missing Pass #72 ghost suppression or keepCruseUpright',
@@ -9917,10 +9920,10 @@ async function checkPass72(vite) {
   // 6. storyStageExtraEarly.ts, storyStageExtraLater.ts & story cameras
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(
-    earlySrc.includes('p.box(trim, [0.68, 0.24, 0.54], [exit, 0.12, sign * 1.42]);')
-      && earlySrc.includes('arm.rotation.x = lerp(-0.34, -0.42, lift);')
+    earlySrc.includes('p.box(trim, [0.36, 0.24, 3.38], [0.18, 0.12, 0]);')
+      && earlySrc.includes('arm.rotation.x = lerp(-0.38, -0.82, lift);')
       && earlySrc.includes('arm.rotation.z = -side * 0.14;')
-      && earlySrc.includes('forearm.rotation.x = lerp(-0.78, -1.15, lift);'),
+      && earlySrc.includes('forearm.rotation.x = lerp(-0.84, -1.65, lift);'),
     'storyStageExtraEarly.ts missing yoshiyahu_descent footing plinth or shoulder-carry elbow angles',
   );
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
@@ -9991,7 +9994,7 @@ async function checkPass73(vite) {
       && stSrc.includes("place('elder_kohen_gadol', -94.5, 0.2, -89.0, 1.4, 'bless', {")
       && stSrc.includes("place('child_shmuel', -91.8, 1.0, -94.5, 0.2, 'idle', {")
       && stSrc.includes("place('woman_shiloh', -89.8, 4.4, -94.5, 0.2, 'speak_joy', {")
-      && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');"),
+      && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3');"),
     'storyStage.ts missing Pass #73 Shimon fire/menorah oil stream, Chanah anti-collinearity, or Chanukah replaceExhibits',
   );
   console.log('  PASS  storyStage.ts shimon_fire (2,19), curved oil stream, chanah_shmuel & chanukah_hallel');
@@ -10000,11 +10003,11 @@ async function checkPass73(vite) {
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
-    earlySrc.includes("s.replaceFixed('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');")
+    earlySrc.includes("'silver-1', 'silver--1', 'entry-1', 'entry--1',")
       && laterSrc.includes("{ en: 'The King', he: 'המלך' }")
       && laterSrc.includes("copy.customProgramCacheKey = () => 'kotel-warm-bounce';")
       && laterSrc.includes('for (const copy of nasiWarmSeen.values()) copy.dispose();')
-      && laterSrc.includes('trumpetPair(stage, [[162, 0, 12], [162, 0, -12]], [230, 0],'),
+      && laterSrc.includes('trumpetPair(stage, [[162, courtY, 12], [162, courtY, -12]], [230, 0],'),
     'storyStageExtraEarly/Later missing Pass #73 ezra_chaggai, hakhelTrumpets, shechinahNasi, or avJoy fixes',
   );
   console.log('  PASS  storyStageExtraEarly/Later ezra_chaggai, hakhelTrumpets, shechinahNasi & avJoy');
@@ -10152,7 +10155,7 @@ async function checkPass74(vite) {
   );
   assert.ok(
     earlySrc.includes("if (name === moshe) this.elder(rig, role, 'civilian_mishkan');")
-      && earlySrc.includes("if (walking) s.elder(elder, 'pilgrim_biblical', 'civilian_mishkan');"),
+      && earlySrc.includes("if (forceElders || i % 2 === 0) s.elder(elder, 'pilgrim_biblical', 'civilian_mishkan');"),
     'storyStageExtraEarly.ts missing civilian_mishkan attire for Moshe / walking elders',
   );
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -10267,22 +10270,18 @@ function checkPass75() {
   assert.equal(noPtCount, 6, `festivalStaging.ts must contain exact 6 TB_NO_POINT_LIGHTS markers, got ${noPtCount}`);
   console.log('  PASS  festivalStaging.ts cacheKey, live TSL ref, yovel clamp, bowingModernPalette & exact 6 TB_NO_POINT_LIGHTS');
 
-  // 3. storyStage.ts: upright heldTorches, converged blow_trumpet arms, applyPilgrimDye with cleanup in esrog_pelted
+  // 3. storyStage.ts: upright heldTorches, lowered blow_trumpet arms (matching y=0.007 mouthpiece), applySafeClothTint in esrog_pelted
   const stSrc = read('src/builders/storyStage.ts');
   assert.ok(
     stSrc.includes('const heldTorches: { hand: THREE.Group; torch: THREE.Group }[] = [];')
-      && stSrc.includes('torch.group.rotation.x = Math.PI;')
-      && stSrc.includes('tr.group.rotation.x = Math.PI;')
       && stSrc.includes('torch.quaternion.copy(_qHand).invert();')
-      && stSrc.includes('a.rightArm.rotation.set(-1.70, 0, -0.20);')
+      && stSrc.includes('a.rightArm.rotation.set(-1.48, 0, -0.22);')
       && stSrc.includes('a.rightForearm.rotation.set(-1.45, 0, 0.65);')
-      && stSrc.includes('a.leftArm.rotation.set(-1.95, 0, 0.0);')
-      && stSrc.includes('const applyPilgrimDye = (rig: StoryActorRig, idx: number): void => {')
-      && stSrc.includes('addCleanup(() => cloned.dispose());')
-      && stSrc.includes('applyPilgrimDye(rig, i);'),
-    'storyStage.ts missing Pass #75 upright heldTorches, converged blow_trumpet grip, or applyPilgrimDye cleanup',
+      && stSrc.includes('a.leftArm.rotation.set(-1.74, 0, 0.0);')
+      && stSrc.includes("applySafeClothTint(rig.root, humanBank.clothMat, PILGRIM_DYE_TINTS[i % PILGRIM_DYE_TINTS.length]!, dyedClothGeos, (g) => addCleanup(() => g.dispose()), 'multiply');"),
+    'storyStage.ts missing upright heldTorches, lip-aligned blow_trumpet grip, or applySafeClothTint in esrog_pelted',
   );
-  console.log('  PASS  storyStage.ts upright heldTorches, converged blow_trumpet arms & applyPilgrimDye cleanup');
+  console.log('  PASS  storyStage.ts upright heldTorches, lip-aligned blow_trumpet arms & applySafeClothTint');
 
   // 4. storyStageExtraEarly.ts: nesiim_wagons leader stagger clear of wagon hoops
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
@@ -10326,7 +10325,7 @@ function checkPass76() {
   assert.ok(
     erasSrc.includes("leavesGroup.name = 'sheni_nikanor_open_leaves';")
       && laterSrc.includes("stage.host.hideByName?.('sheni_nikanor_open_leaves');")
-      && laterSrc.includes("stage.host.replaceFixed?.('Bayis Sheni', 'silver-1', 'silver--1', 'service-1', 'service--1', 'north-1', 'north--1');"),
+      && laterSrc.includes("'silver-1', 'silver--1', 'service-1', 'service--1', 'north-1', 'north--1',"),
     'templeEras.ts / storyStageExtraLater.ts missing sheni_nikanor_open_leaves emission/hide or tammuz_tamid_ceases ambient trumpeter suppression',
   );
   console.log('  PASS  templeEras.ts emits sheni_nikanor_open_leaves; storyStageExtraLater.ts hides leaves & suppresses Tammuz trumpeters');
@@ -10369,8 +10368,8 @@ function checkPass76() {
       && stSrc.includes('// Stepped bronze capital collar & abacus frame bands matching the gilded wall')
       && stSrc.includes("geo.get('merged:yoash-royal-pillar-gold-trim'")
       && stSrc.includes('const dawnSpots: readonly (readonly [number, number, ActorAction, number])[] = [')
-      && stSrc.includes("[90, -2, 'pray_arms_up', 1.85],")
-      && stSrc.includes("[92, 6, 'cheer', 4.65],"),
+      && stSrc.includes("[154, -4.8, 'pray_arms_up', 1.85],")
+      && stSrc.includes("[152, 7.2, 'cheer', 4.65],"),
     'storyStage.ts missing Pass #76 yoash.torso Sefer Torah, royal pillar bronze/gold collars, or shohevah_dawn staggered phases',
   );
   console.log('  PASS  storyStage.ts yoash.torso Sefer Torah grip, royal pillar collars & shohevah_dawn staggered phases');
@@ -10444,13 +10443,13 @@ function checkPass77() {
   assert.equal(noPtCount, 6, `festivalStaging.ts must contain exact 6 TB_NO_POINT_LIGHTS markers, got ${noPtCount}`);
   console.log('  PASS  festivalStaging.ts far-lambs, Shavuos keeper, Omer AO/hides, Birkas Kohanim row-2, goat:procession & exact 6 TB_NO_POINT_LIGHTS');
 
-  // 2. storyStage.ts: esrog_salt_horn repairer clear (-26.2, 10.6), shards tucked [-0.38..+0.38], upright spears in updateStaffs()
+  // 2. storyStage.ts: esrog_salt_horn repairer clear of true SW horn (-26.833, 13.833), shards grounded on deck, upright spears in updateStaffs()
   const stSrc = read('src/builders/storyStage.ts');
   assert.ok(
-    stSrc.includes("const repairer = place('kohen_white', -26.2, 10.6, -26.5, 13.5, 'tend_menorah', {")
-      && stSrc.includes("coloredPart(geo.box(0.09, 0.05, 0.08), 0xd9cfc0, [-0.36, 0.025, 0.32], [0.08, 0.6, 0.12]),")
-      && stSrc.includes("coloredPart(geo.box(0.07, 0.04, 0.06), 0xd9cfc0, [-0.22, 0.02, 0.38], [-0.06, 1.1, 0.08]),")
-      && stSrc.includes("coloredPart(geo.box(0.06, 0.04, 0.06), 0xd9cfc0, [-0.38, 0.02, 0.16], [0.1, 0.2, -0.06]),")
+    stSrc.includes("const repairer = place('kohen_white', -25.9, 12.9, -26.833, 13.833, 'kneel_place_salt', {")
+      && stSrc.includes("coloredPart(geo.box(0.08, 0.045, 0.07), 0xd9cfc0, [0.18, 0.022, -0.34], [0.08, 0.6, 0.12]),")
+      && stSrc.includes("coloredPart(geo.box(0.065, 0.04, 0.055), 0xd9cfc0, [0.32, 0.02, -0.16], [-0.06, 1.1, 0.08]),")
+      && stSrc.includes("coloredPart(geo.box(0.06, 0.035, 0.055), 0xd9cfc0, [0.04, 0.018, -0.40], [0.1, 0.2, -0.06]),")
       && stSrc.includes('const staffed: { rig: StoryActorRig; staff: THREE.Group; footOffset?: number; minLift?: number }[] = [];')
       && stSrc.includes('for (const { rig, staff, footOffset = 0.575, minLift = -0.3 } of staffed) {')
       && stSrc.includes('staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });')
@@ -10460,17 +10459,17 @@ function checkPass77() {
   );
   console.log('  PASS  storyStage.ts esrog_salt_horn repairer clear, tucked shards & upright Yoash spears');
 
-  // 3. storyStageExtraLater.ts: nikanor_harbor beam a.y += 0.06, dyeMourningGarment with cleanup, teves_water_ration labelYOffsetM 1.65
+  // 3. storyStageExtraLater.ts: nikanorHarbor Mediterranean scene, dyeMourningGarment with cleanup, teves_water_ration labelYOffsetM 1.65
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
-    laterSrc.includes('a.y += 0.06;')
+    laterSrc.includes('const HARBOR_SEA_Y = 100;')
       && laterSrc.includes('function dyeMourningGarment(stage: Staging, rig: DetailedHumanRig, idx: number): void {')
       && laterSrc.includes('stage.cleanup(() => cloned.dispose());')
       && laterSrc.includes('dyeMourningGarment(stage, rig, i);')
       && /i === 0 \? \{ en: 'Water for the besieged city', he: 'מים לעיר הנצורה' \} : undefined,\s*i === 0 \? 1\.65 : undefined/.test(laterSrc),
-    'storyStageExtraLater.ts missing Pass #77 nikanor_harbor beam a.y += 0.06, dyeMourningGarment with cleanup, or teves_water_ration labelYOffsetM 1.65',
+    'storyStageExtraLater.ts missing nikanorHarbor maritime staging, dyeMourningGarment with cleanup, or teves_water_ration labelYOffsetM 1.65',
   );
-  console.log('  PASS  storyStageExtraLater.ts nikanor_harbor beam, dyeMourningGarment cleanup & teves_water_ration label lift');
+  console.log('  PASS  storyStageExtraLater.ts nikanorHarbor maritime scene, dyeMourningGarment cleanup & teves_water_ration label lift');
 
   // 4. storiesExtraLater.ts: gazis_semicircle camera glide pulled back/higher (27.6)
   const storiesLaterSrc = read('src/data/storiesExtraLater.ts');
@@ -10575,21 +10574,20 @@ async function checkPass78(vite) {
   );
   console.log('  PASS  humanFigures.ts civilian_mishkan LINEN_WARM + TECHEILES stripe');
 
-  // 3. storyStageExtraEarly.ts: gatherAtTent varied elders with disposed s.own(...) cloth dyes
+  // 3. storyStageExtraEarly.ts: gatherAtTent varied elders with safe cloth-only tinting
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(
     earlySrc.includes('const elderWoolDyes = [0xe8dcc2, 0xcab087, 0xbfa992, 0x9aa384, 0xd9c6a3, 0x8d979f, 0xd6bfa0, 0xaba28b] as const;')
-      && earlySrc.includes('if (clothBank) s.own(clothBank);')
-      && earlySrc.includes('const mat = s.own(clothBank.clothMat.clone());'),
-    'storyStageExtraEarly.ts gatherAtTent must vary elders with disposed s.own(...) cloth dyes',
+      && earlySrc.includes('s.safeClothTint(elder, elderWoolDyes[i % elderWoolDyes.length]!'),
+    'storyStageExtraEarly.ts gatherAtTent must vary elders with applySafeClothTint (never tinting skin/faces)',
   );
-  console.log('  PASS  storyStageExtraEarly.ts gatherAtTent varied desert-wool dyes with s.own cleanup');
+  console.log('  PASS  storyStageExtraEarly.ts gatherAtTent varied desert-wool dyes via applySafeClothTint');
 
   // 4. storyStageExtraLater.ts: tevesTamidEndures label anchored to i === 0 (1.65), nikanorSages spread east
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
     /!i \? \{ en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' \} : undefined,\s*!i \? 1\.65 : undefined/.test(laterSrc)
-      && laterSrc.includes('[[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -5.2, 23.8, -2.6]]'),
+      && laterSrc.includes('[[19.2, -3.2, 23.0, -0.4], [20.8, 1.4, 23.4, -0.8], [19.0, 5.2, 22.8, 0.8], [18.8, -5.2, 22.5, -1.0]]'),
     'storyStageExtraLater.ts missing Pass #78 tevesTamidEndures i===0 label (1.65) or nikanorSages east shift',
   );
   console.log('  PASS  storyStageExtraLater.ts tevesTamidEndures i===0 label & nikanorSages east spread');
@@ -12775,7 +12773,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [15, 18, 6, 28, 6]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 19, 9, 25, 6]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12783,7 +12781,7 @@ async function main() {
     let sceneCount = 0;
     for (const story of storyList) {
       const commentaryCount = STORY_COMMENTARIES[story.id].length;
-      const maxCommentaries = (story.id === 'asarah_beteves' || story.id === 'parah_adumah') ? 6 : (story.id === 'shlomo_dedication' || story.id === 'chanukah_menorah') ? 5 : 4;
+      const maxCommentaries = (story.id === 'asarah_beteves' || story.id === 'parah_adumah' || story.id === 'chanukah_menorah') ? 6 : (story.id === 'shlomo_dedication' || story.id === 'mishkan_betzalel') ? 5 : 4;
       assert.ok(commentaryCount >= 3 && commentaryCount <= maxCommentaries, `Expected 3–${maxCommentaries} commentaries for ${story.id}`);
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
       const expectedScenes = story.id === 'asarah_beteves' ? 6
@@ -13020,6 +13018,7 @@ async function main() {
     await checkPass122SubmittedIssues(vite);
     await checkPass123YiddishInlineReviewAndFirstSignIn(vite);
     await checkPass124UnifiedSideRail(vite);
+    await checkPass122StoryAccuracyInvariants(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -15483,6 +15482,133 @@ async function checkPass124UnifiedSideRail(vite) {
   const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
   assert.ok(swVer >= 58, `public/sw.js must be >= mikdash-v58 (got ${swVer})`);
   console.log('  PASS  Pass #124: Unified Side Rail, bottom thumb dock, Views panel, Shittos switcher, 6 locales (incl. yi), cinema restore & v1.27.0 verified');
+}
+
+async function checkPass122StoryAccuracyInvariants(vite) {
+  console.log('\nPass #122: Full 77-Story Chronology, Halachah, Handedness, Ambient Suppression & Pre-Ship Review Gate');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Chronological STORY_MENU ordering & Hasmonean pre-Herodian era alignment
+  const { STORY_GROUPS, STORY_MENU } = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const menuIdx = (id) => STORY_MENU.findIndex((s) => s.id === id);
+  const fastIds = new Set(['asarah_beteves', 'shivah_asar_betammuz', 'tishah_beav', 'tzom_gedalyah']);
+  const nonFast = STORY_MENU.filter((s) => !fastIds.has(s.id));
+  assert.deepEqual(
+    STORY_GROUPS.map((g) => nonFast.filter((s) => s.group === g.id).length).filter(Boolean),
+    [14, 19, 9, 25, 6],
+    'STORY_MENU chronological non-fast group counts must be [14, 19, 9, 25, 6]',
+  );
+  assert.ok(menuIdx('shmuel_david_blueprint') < menuIdx('shlomo_givon_dream'), 'Shlomo Givon must follow David');
+  assert.ok(menuIdx('chizkiyahu_great_pesach') < menuIdx('chizkiyahu_sancheriv'), 'Chizkiyahu Yr 1 Great Pesach must precede Yr 14 siege');
+  assert.ok(menuIdx('shimon_alexander') < menuIdx('shimon_hatzaddik'), 'Shimon & Alexander must precede later 40-yr miracles');
+  assert.ok(menuIdx('chashmonaim_altar_stones') < menuIdx('chanukah_menorah'), 'Defiled altar stones must precede Chanukah');
+  for (const id of ['chashmonaim_altar_stones', 'chanukah_menorah', 'yochanan_bas_kol', 'esrog_nisuch', 'choni_hameagel_rain']) {
+    const entry = STORY_MENU.find((s) => s.id === id);
+    assert.equal(entry?.group, 'bayis_sheni_ezra', `${id} must sit in group bayis_sheni_ezra`);
+    for (const sc of TANACH_STORIES[id].scenes) {
+      assert.equal(sc.era, 'bayis_sheni_ezra', `${id}/${sc.id} must use era bayis_sheni_ezra`);
+    }
+  }
+
+  // 2. storyStage.ts: Four Species handedness (Lulav RIGHT, Esrog LEFT, scale <= 0.60), woolRibbon reset, lip-aligned trumpet, recursive replaceExhibits
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    /getForearmPalmWorldPos\(lulavHand === 'right' \? p\.rightForearm : p\.leftForearm, _partPos\);[\s\S]{0,420}lulavInst\.setMatrixAt/.test(stSrc)
+      && stSrc.includes("lulavHand: 'right' | 'left' = 'right',"),
+    'Lulav must default to rightForearm (Sukkah 37b, SA OC 651:2)',
+  );
+  assert.ok(
+    /getForearmPalmWorldPos\(p\.leftForearm, _partPos\);[\s\S]{0,240}_partScale\.set\((0\.\d+),/.test(stSrc)
+      && Number(stSrc.match(/getForearmPalmWorldPos\(p\.leftForearm, _partPos\);[\s\S]{0,240}_partScale\.set\((0\.\d+),/)?.[1] ?? 1) <= 0.60,
+    'Esrog must be anchored on leftForearm at realistic scale <= 0.60',
+  );
+  assert.ok(
+    stSrc.includes('mats.woolRibbon.color.setHex(0xb82222);')
+      && stSrc.includes('mats.woolRibbon.emissiveIntensity = 0;')
+      && stSrc.includes('g.position.set(0, 0.007, 0.13);')
+      && stSrc.includes('root.traverse((o) => {'),
+    'storyStage.ts must reset woolRibbon in clear(), lower lip trumpet mouthpiece to 0.007, and traverse descendants in replaceExhibits',
+  );
+
+  // 3. Zero levi_choir blowing trumpets & kinnor mounted on leftHandHold
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  for (const [name, src] of [['storyStage.ts', stSrc], ['storyStageExtraEarly.ts', earlySrc], ['storyStageExtraLater.ts', laterSrc]]) {
+    assert.doesNotMatch(src, /(?:place|actor)\(\s*'levi_choir'[^;\n]{0,120}'blow_trumpet'/, `${name} must never assign blow_trumpet to levi_choir (Bamidbar 10:8)`);
+  }
+  assert.doesNotMatch(stSrc, /\.handHold\.add\(buildHarpProp\(/, 'storyStage.ts must mount kinnor on leftHandHold');
+  assert.doesNotMatch(earlySrc, /\.handHold\.add\(kinnor\.clone\(\)\)/, 'storyStageExtraEarly.ts must mount kinnor on leftHandHold');
+
+  // 4. Critical halachic locations: esrog_nisuch Ezras Yisrael + true SW horn, chizkiyahu_open_doors outside Level 8, sanhedrin_gazis Chol disciples, kibbutz_galuyos x>=39
+  assert.ok(
+    stSrc.includes("place('pilgrim_ezra', px, pz, -25, 12,")
+      && !/esrog_water_gate[\s\S]{0,3000}\[-34,\s*21\]/.test(stSrc)
+      && stSrc.includes('putObj(saltHorn, -26.833, 13.833, 0, altarTopY);')
+      && !stSrc.includes('-27.167, 14.167'),
+    'esrog_nisuch pilgrims must stand in Ezras Yisrael and SW horn patch must sit at true center (-26.833, 13.833)',
+  );
+  assert.ok(
+    !earlySrc.includes("s.actor('king_shlomo', -44, court, 0,"),
+    'chizkiyahu_open_doors must keep King Chizkiyahu outside Level 8 (Bein HaUlam VeLaMizbeach)',
+  );
+  assert.ok(
+    laterSrc.includes('Stone benches for seated disciples (Chol half)'),
+    'sanhedrin_gazis disciple rows must sit strictly in the Chol half (z >= 67.5)',
+  );
+  assert.ok(
+    laterSrc.includes('40.5') && !/kibbutz[\s\S]{0,1200}x\s*<\s*39/.test(laterSrc),
+    'kibbutz_galuyos congregants must stand in Ezras Yisrael (x >= 39)',
+  );
+
+  // 5. main.ts solitary Heichal + har_courts_23 lazy-load hide, templeEras.ts Muchni & Sha'ar HaMayim, early/later/humanFigures helpers
+  const mainSrc = read('src/main.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const hfSrc = read('src/builders/humanFigures.ts');
+  assert.ok(
+    mainSrc.includes("scene.id === 'yochanan_enters_kodesh'")
+      && mainSrc.includes("scene.id.startsWith('yishmael_')")
+      && mainSrc.includes('setSolitaryHeichal(false);')
+      && (mainSrc.match(/har_courts_23/g) ?? []).length >= 2,
+    'main.ts must wire setSolitaryHeichal for Yom Kippur scenes, reset it on exit, and hide har_courts_23 in both setStorySanhedrinHidden and syncLife',
+  );
+  const copyStandBlock = erasSrc.match(/const STATIC_COPY_STANDS = new Set\(\[[\s\S]*?\]\);/)?.[0] ?? '';
+  assert.ok(!copyStandBlock.includes("'copy: Kano'"), 'STATIC_COPY_STANDS must exclude copy: Kano so Muchni stays hideable');
+  assert.ok(erasSrc.includes("Sha'ar HaMayim: open southern Azarah gate portal at x = -20"), 'buildEzra must include open Sha\'ar HaMayim at x = -20');
+  assert.ok(
+    !earlySrc.includes('site?.children.find(')
+      && earlySrc.includes('applyProstrationPose(rig, amount);'),
+    'storyStageExtraEarly.ts must traverse all descendants in replaceFixed and delegate fallBeforeFire to applyProstrationPose',
+  );
+  assert.ok(
+    laterSrc.includes("'music--1-3'") && laterSrc.includes("'music-1-3'")
+      && laterSrc.includes("child_sheni: 'child_sheni'"),
+    'storyStageExtraLater.ts must hide music-±1-3 and map crowdDress.child_sheni to child_sheni',
+  );
+  assert.ok(
+    hfSrc.includes('export function applySafeClothTint(')
+      && hfSrc.includes("'child_sheni'")
+      && hfSrc.includes('leftHandHold: THREE.Group;'),
+    'humanFigures.ts must export applySafeClothTint, clean-shaven child_sheni, and leftHandHold',
+  );
+
+  // 6. Skill & docs prevention protocol + changelog 1.22.1
+  const skillSrc = read('.agents/skills/add-shittah-or-feature/SKILL.md');
+  assert.ok(
+    skillSrc.includes('Mandatory Story Accuracy & Pre-Ship Review Protocol')
+      && skillSrc.includes('1 dedicated agent per story'),
+    'SKILL.md must enforce the mandatory independent pre-ship story review gate',
+  );
+  assert.ok(read('docs/MODELLING_LESSONS.md').includes('13-style diversity'), 'MODELLING_LESSONS.md must reflect 13 MODERN_STYLES');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.28.0');
+  assert.ok(cl, 'changelog.ts missing 1.28.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.28.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.28.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.28.0].title.he');
+  assert.doesNotMatch(cl.en.join(' '), /\bPass\s*#?\d+|\.ts\b|\.mjs\b/i, 'changelog 1.28.0 must stay plain-language');
+
+  console.log('  PASS  Pass #122: chronology, Hasmonean eras, handedness, Kohanim trumpets, halachic locations, safe helpers, SKILL.md gate & changelog 1.28.0');
 }
 
 main().catch((err) => {

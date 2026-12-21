@@ -12,11 +12,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
-import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
-import { terrainHeightAt } from '../engine/scene';
+import { ERA_LAYOUT } from '../data/eras';
+import { gradedTerrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
-  applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
+  applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
   SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank,
 } from './humanFigures';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
@@ -41,8 +41,10 @@ export interface StoryStageController {
 
 type ActorRole =
   | 'woman_shiloh'
+  | 'woman_sheni'
   | 'woman_modern'
   | 'child_shmuel'
+  | 'child_sheni'
   | 'child_modern'
   | 'elder_kohen_gadol'
   | 'kohen_gadol_zahav'
@@ -53,6 +55,7 @@ type ActorRole =
   | 'king_agrippas'
   | 'tanna_sage'
   | 'pilgrim_biblical'
+  | 'pilgrim_ezra'
   | 'pilgrim_herodian'
   | 'modern_frum';
 
@@ -77,13 +80,16 @@ type ActorAction =
   | 'blow_trumpet'
   | 'carry_shoulder'
   | 'tenufah'
+  | 'tenufah_kohen'
   | 'tend_menorah'
+  | 'kneel_place_salt'
   | 'pour_feet'
   | 'shield_recoil'
   | 'hurl_esrog'
   | 'hold_flask_high'
   | 'hold_spear'
-  | 'juggle_torches';
+  | 'juggle_torches'
+  | 'clap';
 
 interface StoryActorRig {
   root: THREE.Group;
@@ -96,6 +102,7 @@ interface StoryActorRig {
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
   handHold: THREE.Group;
+  leftHandHold: THREE.Group;
   shoulderHold: THREE.Group;
   skeleton?: THREE.Skeleton;
   action: ActorAction;
@@ -132,6 +139,10 @@ interface StageMats {
   ruinsStone: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
   charredWood: THREE.MeshStandardMaterial;
+  terracotta: THREE.MeshStandardMaterial;
+  crimsonSash: THREE.MeshStandardMaterial;
+  darkHole: THREE.MeshStandardMaterial;
+  boxwood: THREE.MeshStandardMaterial;
   esrog: THREE.MeshStandardMaterial;
   saltCrystal: THREE.MeshStandardMaterial;
   woolRibbon: THREE.MeshStandardMaterial; // dynamically transitions crimson -> snow white!
@@ -288,8 +299,12 @@ function createStageMats(): StageMats {
     ruinsStone: stdEmissive(0xffffff, 0.86, 0.03, true, 0x3f434e, 0.50),
     wood: std(0x6e4729, 0.86),
     charredWood: std(0x1f140d, 0.96),
+    terracotta: std(0xb8734b, 0.86, 0.02),
+    crimsonSash: std(0x9e1f24, 0.78),
+    darkHole: std(0x120d09, 0.96),
+    boxwood: std(0xd8c392, 0.78),
     esrog: std(0xf4cf24, 0.36, 0.04),
-    saltCrystal: std(0xf4faff, 0.16, 0.08),
+    saltCrystal: stdEmissive(0xf6fbff, 0.28, 0.04, false, 0xdceeff, 0.28),
     woolRibbon,
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
     softCloudGlow: track(createFresnelGlowMaterial(0xfff4d4, 0.26, 2.8)),
@@ -395,8 +410,10 @@ class GeoPool {
 
 const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey' }> = {
   woman_shiloh: { dress: 'woman_shiloh' },
+  woman_sheni: { dress: 'woman_sheni' },
   woman_modern: { dress: 'woman_modern' },
   child_shmuel: { dress: 'child_shmuel' },
+  child_sheni: { dress: 'child_sheni' },
   child_modern: { dress: 'child_modern' },
   elder_kohen_gadol: { dress: 'kohen_gadol_zahav', elder: true, beardShade: 'grey' },
   kohen_gadol_zahav: { dress: 'kohen_gadol_zahav', elder: true, beardShade: 'grey' },
@@ -408,17 +425,19 @@ const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; 
   king_agrippas: { dress: 'king_agrippas', elder: false, beardShade: 'brown' },
   tanna_sage: { dress: 'tanna_sage', elder: true, beardShade: 'grey' },
   pilgrim_biblical: { dress: 'civilian_rishon', elder: false, beardShade: 'brown' },
+  pilgrim_ezra: { dress: 'civilian_ezra', elder: false },
   pilgrim_herodian: { dress: 'civilian_sheni', elder: false },
   modern_frum: { dress: 'civilian_shlishi_frum', elder: false },
 };
 
-function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0, elder?: boolean, dressOverride?: DetailedDress): StoryActorRig {
+function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0, elder?: boolean, dressOverride?: DetailedDress, seed?: number): StoryActorRig {
   const cfg = ROLE_TO_DRESS[role];
   const isElder = elder ?? cfg.elder;
   const rig = buildDetailedHuman(humanBank, dressOverride ?? cfg.dress, {
     elder: isElder,
     beardShade: elder && !cfg.beardShade ? 'grey' : cfg.beardShade,
     seated: action === 'seated_watch' || action === 'seated_staff',
+    seed,
   });
   return { ...rig, action, phase, baseYaw: 0 };
 }
@@ -430,10 +449,10 @@ const sheniRampY = (z: number): number => z <= KEVESH.head[2] ? altarTopY : alta
 // Torah-faithful Aron HaBris: triple-gold molding, Zer crown, Kapores lid, 4 corner rings, Badim poles,
 // and sculpted clean-shaven youthful Keruvim with exactly two outstretched wings each (Shemos 25:10-22, Sukkah 5b).
 const storyPoleX = Math.abs(ARON.poles[0].position[2]) * AMAH;
-function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
-  const w = ARON.size[2] * AMAH; // 0.72 m (1.5 amos width)
+function buildStoryAron(mats: StageMats, geo: GeoPool, poleLenM = 3.84): THREE.Group {
+  const w = ARON.size[2] * AMAH; // 1.20 m (2.5 amos length)
   const h = ARON.size[1] * AMAH; // 0.72 m (1.5 amos height)
-  const d = ARON.size[0] * AMAH; // 1.20 m (2.5 amos length)
+  const d = ARON.size[0] * AMAH; // 0.72 m (1.5 amos width)
   const baseY = 1.15 - h / 2;    // 0.79 m (0.33 m below poles at y = 1.12 m)
   const topY = baseY + h;        // 1.51 m
   const kapH = AMAH / 6;         // 0.08 m (1 tefach Kapores thickness)
@@ -443,14 +462,14 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
     const parts: THREE.BufferGeometry[] = [
       // Main gilded body (recessed slightly so framing rails catch crisp specular highlights)
       coloredPart(geo.box(w - 0.02, h - 0.02, d - 0.02), null, [0, 1.15, 0]),
-      // Sculpted stepping plinths rising out of the Kapores beneath each Keruv
-      coloredPart(geo.box(0.24, 0.05, 0.24), null, [-0.19, kapTop + 0.025, 0]),
-      coloredPart(geo.box(0.24, 0.05, 0.24), null, [0.19, kapTop + 0.025, 0]),
+      // Sculpted stepping plinths rising out of the Kapores beneath each Keruv at the two ends
+      coloredPart(geo.box(0.24, 0.05, 0.24), null, [-0.38, kapTop + 0.025, 0]),
+      coloredPart(geo.box(0.24, 0.05, 0.24), null, [0.38, kapTop + 0.025, 0]),
     ];
     return mergeAndDispose(parts);
   });
 
-  const brightGeo = geo.get('merged:story-aron-bright', () => {
+  const brightGeo = geo.get(`merged:story-aron-bright:${poleLenM.toFixed(2)}`, () => {
     const parts: THREE.BufferGeometry[] = [
       // Base molding plinth & upper cornice fillet
       coloredPart(geo.box(w + 0.05, 0.045, d + 0.05), null, [0, baseY + 0.0225, 0]),
@@ -491,9 +510,9 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
     // 4 golden corner rings (Taba'os) + gold-sheathed Badim carrying poles with turned end-caps
     for (const sx of [-storyPoleX, storyPoleX]) {
       parts.push(
-        coloredPart(geo.cyl(0.030, 0.030, 3.84, 10), null, [sx, 1.12, 0], [Math.PI / 2, 0, 0]),
-        coloredPart(geo.sphere(0.042, 8, 6), null, [sx, 1.12, -1.93]),
-        coloredPart(geo.sphere(0.042, 8, 6), null, [sx, 1.12, 1.93]),
+        coloredPart(geo.cyl(0.030, 0.030, poleLenM, 10), null, [sx, 1.12, 0], [Math.PI / 2, 0, 0]),
+        coloredPart(geo.sphere(0.042, 8, 6), null, [sx, 1.12, -poleLenM / 2 - 0.01]),
+        coloredPart(geo.sphere(0.042, 8, 6), null, [sx, 1.12, poleLenM / 2 + 0.01]),
       );
       for (const sz of [-1, 1]) {
         parts.push(
@@ -527,7 +546,7 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
     // Sculpted Torah-faithful beaten-gold Keruvim facing each other across the Kapores (Sukkah 5b:
     // clean-shaven youthful ravyah figures, strictly two outstretched wings curving overhead, zero halos/pagan traits).
     for (const s of [-1, 1]) {
-      const cx = s * 0.21;
+      const cx = s * 0.38;
       const base = kapTop + 0.05;
       const faceYaw = -s * Math.PI / 2;
       // Draped lower pedestal skirt / waist / chest
@@ -540,15 +559,13 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
         // Clean-shaven youthful head gently bowed inward toward the center of the Kapores
         coloredPart(geo.sphere(0.064, 12, 10), null, [cx - s * 0.015, base + 0.425, 0], [0, faceYaw, -s * 0.22], [0.92, 1.08, 0.96]),
       );
-      // Strictly two curved golden wings arching upward & forward sheltering the Kapores (tip inward toward x = 0).
+      // Strictly two curved golden wings arching upward & forward sheltering the Kapores (meeting tip-to-tip near x = 0).
       for (const wz of [-1, 1]) {
-      // Strictly two curved golden wings arching upward & forward sheltering the Kapores (tip inward toward x = 0).
-      // Use positive scale + Math.PI Y-rotation on the east Cheruv so FrontSide winding never inverts.
-      const wingRot: readonly [number, number, number] = [
-        -s * wz * 0.24,
-        (s > 0 ? Math.PI : 0) + s * wz * 0.32,
-        0,
-      ];
+        const wingRot: readonly [number, number, number] = [
+          wz * 0.12,
+          (s > 0 ? Math.PI : 0) + s * wz * 0.14,
+          0,
+        ];
       parts.push(
         coloredPart(
           wingGeo,
@@ -641,8 +658,12 @@ function buildBikkurimBasketProp(mats: StageMats, geo: GeoPool, isGold: boolean)
       return mergeAndDispose(parts);
     });
     const fruitGeo = geo.get('merged:bikkurim-gold-fruit', () => {
+      // Dates & golden wheat/barley sprigs completing the Seven Species (Bikkurim 1:3, 3:10).
       const parts: THREE.BufferGeometry[] = [
-        coloredPart(geo.sphere(0.052, 7, 5), 0xe6be4c, [-0.07, 0.265, -0.02]),
+        coloredPart(geo.sphere(0.034, 7, 5), 0x6b3f1e, [-0.07, 0.275, -0.02], [0.3, 0, 0.2], [1.3, 0.78, 0.85]),
+        coloredPart(geo.sphere(0.030, 7, 5), 0x7c4a24, [-0.04, 0.285, -0.045], [0.1, 0.5, -0.2], [1.25, 0.75, 0.85]),
+        coloredPart(geo.cyl(0.012, 0.008, 0.14, 5), 0xd4a948, [-0.11, 0.31, -0.03], [0.25, 0, 0.45]),
+        coloredPart(geo.cyl(0.011, 0.007, 0.13, 5), 0xc59a3e, [0.10, 0.305, -0.02], [-0.18, 0, -0.38]),
       ];
       addFruit(parts);
       return mergeAndDispose(parts);
@@ -753,14 +774,14 @@ function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): 
     }
 
     if (garland) {
-      // Snug seated olive-leaf wreath around the upper neck/poll (Bikkurim 3:3)
-      parts.push(coloredPart(geo.torus(0.195, 0.036, 7, 16), WREATH, [0, 1.21, 0.68], [0.82, 0, 0]));
+      // Olive-leaf wreath crowning the brow/horns (Bikkurim 3:3: "atarah shel zayis b'rosho")
+      parts.push(coloredPart(geo.torus(0.155, 0.030, 7, 16), WREATH, [0, 1.39, 0.88], [0.95, 0, 0]));
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
-        const lx = Math.cos(a) * 0.205;
-        const ly = Math.sin(a) * 0.14 + 1.21;
-        const lz = -Math.sin(a) * 0.14 + 0.68;
-        parts.push(coloredPart(geo.sphere(0.038, 6, 4), i % 2 === 0 ? WREATH : 0x5c7c41, [lx, ly, lz], [a, 0, 0], [1.2, 0.65, 0.9]));
+        const lx = Math.cos(a) * 0.165;
+        const ly = Math.sin(a) * 0.11 + 1.39;
+        const lz = -Math.sin(a) * 0.09 + 0.88;
+        parts.push(coloredPart(geo.sphere(0.032, 6, 4), i % 2 === 0 ? WREATH : 0x5c7c41, [lx, ly, lz], [a, 0, 0], [1.2, 0.65, 0.9]));
       }
     } else {
       // Snug dark leather working collar seated directly on the neck base/shoulders
@@ -940,22 +961,22 @@ function buildStoryFox(mats: StageMats, geo: GeoPool): StoryFoxRig {
   return { group, body, head, tail, legFL, legFR, legBL, legBR };
 }
 
-/** Carved limestone plaza bench (long axis = local X, front = +Z). Seat top at y = 0.40 m. */
+/** Carved limestone plaza bench (long axis = local X, front = +Z). Seat top at y = 0.51 m to match SEATED_TORSO_Y. */
 function buildStoneBench(geo: GeoPool, mats: StageMats, length: number): THREE.Group {
   const merged = geo.get(`merged:stone-bench:${length}`, () => {
     const STONE = 0xd8cdb4;
     const EDGE = 0xc2b698;
     const parts: THREE.BufferGeometry[] = [
       coloredPart(geo.box(length + 0.5, 0.05, 0.92), EDGE, [0, 0.025, 0]),
-      coloredPart(geo.box(length, 0.12, 0.62), STONE, [0, 0.34, 0]),
-      coloredPart(geo.box(length + 0.06, 0.04, 0.66), EDGE, [0, 0.40 - 0.02, 0]),
-      coloredPart(geo.box(length * 0.96, 0.46, 0.09), STONE, [0, 0.50, -0.30]),
+      coloredPart(geo.box(length, 0.12, 0.62), STONE, [0, 0.43, 0]),
+      coloredPart(geo.box(length + 0.06, 0.04, 0.66), EDGE, [0, 0.51 - 0.02, 0]),
+      coloredPart(geo.box(length * 0.96, 0.50, 0.09), STONE, [0, 0.60, -0.30]),
     ];
     for (const sx of [-1, 1]) {
       const x = sx * (length / 2 - 0.12);
       parts.push(
-        coloredPart(geo.box(0.2, 0.30, 0.58), STONE, [x, 0.20, 0]),
-        coloredPart(geo.cyl(0.075, 0.075, 0.64, 10), EDGE, [sx * (length / 2 + 0.02), 0.44, 0], [Math.PI / 2, 0, 0]),
+        coloredPart(geo.box(0.2, 0.39, 0.58), STONE, [x, 0.245, 0]),
+        coloredPart(geo.cyl(0.075, 0.075, 0.64, 10), EDGE, [sx * (length / 2 + 0.02), 0.55, 0], [Math.PI / 2, 0, 0]),
       );
     }
     return mergeAndDispose(parts);
@@ -1022,7 +1043,7 @@ function buildLipTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const rim = new THREE.Mesh(geo.torus(0.08, 0.008, 6, 14), mats.silver);
   rim.position.set(0, 0, 0.645);
   g.add(shaft, bell, rim);
-  g.position.set(0, 0.075, 0.13);
+  g.position.set(0, 0.007, 0.13);
   g.rotation.x = -0.10;
   return g;
 }
@@ -1101,7 +1122,7 @@ function buildSeferTorahProp(mats: StageMats, geo: GeoPool): THREE.Group {
     coloredPart(geo.sphere(0.024, 8, 6), null, [-0.052, 0.60, 0]),
     coloredPart(geo.sphere(0.024, 8, 6), null, [0.052, 0.60, 0]),
   ]));
-  const sash = new THREE.Mesh(geo.box(0.24, 0.055, 0.13), mats.woolRibbon);
+  const sash = new THREE.Mesh(geo.box(0.24, 0.055, 0.13), mats.crimsonSash);
   sash.position.set(0, 0.27, 0);
   g.add(
     new THREE.Mesh(parchmentGeo, mats.propVertexColor),
@@ -1126,20 +1147,28 @@ function getEsrogGeo(geo: GeoPool): THREE.BufferGeometry {
   ], 10);
 }
 
-/** Merged green lulav with hadasim, aravos & woven palm rings (1 draw when instanced!). */
+/** Merged green lulav with 3 hadasim + 2 aravos & woven palm rings (1 draw when instanced!). */
 function getLulavGeo(geo: GeoPool): THREE.BufferGeometry {
-  return geo.get('merged:story-lulav', () => mergeAndDispose([
+  return geo.get('merged:story-lulav-v2', () => mergeAndDispose([
+    // Central closed palm frond (lulav)
     coloredPart(geo.cyl(0.014, 0.028, 0.96, 6), 0x4b8730, [0, 0.48, 0]),
     coloredPart(geo.cone(0.032, 0.28, 6), 0x5c9b3a, [0, 1.04, 0]),
-    coloredPart(geo.cyl(0.012, 0.022, 0.46, 5), 0x2f6324, [-0.04, 0.28, 0.02], [0.06, 0, 0.18]),
-    coloredPart(geo.cyl(0.012, 0.022, 0.44, 5), 0x356e28, [0.04, 0.27, -0.02], [-0.06, 0, -0.18]),
-    coloredPart(geo.cyl(0.036, 0.036, 0.09, 7), 0xc7a552, [0, 0.16, 0]),
-    coloredPart(geo.cyl(0.032, 0.032, 0.06, 7), 0xc7a552, [0, 0.30, 0]),
+    // 3 myrtle sprigs (hadassim) bound on the right side
+    coloredPart(geo.cyl(0.011, 0.018, 0.46, 5), 0x2f6324, [-0.042, 0.29, 0.018], [0.05, 0, 0.16]),
+    coloredPart(geo.cyl(0.010, 0.016, 0.44, 5), 0x295920, [-0.030, 0.27, -0.024], [-0.06, 0, 0.12]),
+    coloredPart(geo.cyl(0.010, 0.016, 0.45, 5), 0x356e28, [-0.052, 0.28, -0.004], [0.0, 0, 0.20]),
+    // 2 willow sprigs (aravos) bound on the left side
+    coloredPart(geo.cyl(0.010, 0.017, 0.43, 5), 0x5d8232, [0.042, 0.27, 0.016], [0.05, 0, -0.17]),
+    coloredPart(geo.cyl(0.010, 0.017, 0.42, 5), 0x557a2e, [0.034, 0.26, -0.020], [-0.05, 0, -0.14]),
+    // Woven palm rings (koishiklach)
+    coloredPart(geo.cyl(0.044, 0.044, 0.08, 7), 0xc7a552, [0, 0.15, 0]),
+    coloredPart(geo.cyl(0.040, 0.040, 0.06, 7), 0xc7a552, [0, 0.29, 0]),
   ]));
 }
 
-/** Gleaming three-log golden tzelochis flask for Nisuch HaMayim (Sukkah 4:9). */
+/** Realistic ~3-log golden tzelochis flask for Nisuch HaMayim (Sukkah 4:9) with live world spout anchor. */
 function buildGoldenFlaskProp(mats: StageMats, geo: GeoPool): THREE.Group {
+  const s = 0.58;
   const flaskGeo = geo.lathe('story-tzelochis', [
     [0.0, 0.0],
     [0.085, 0.01],
@@ -1153,14 +1182,19 @@ function buildGoldenFlaskProp(mats: StageMats, geo: GeoPool): THREE.Group {
   ], 12);
   const g = new THREE.Group();
   const body = new THREE.Mesh(flaskGeo, mats.gold);
-  body.position.set(0, -0.06, 0.04);
-  g.add(body);
+  body.scale.setScalar(s);
+  body.position.set(0, -0.06 * s, 0.04 * s);
+  const spoutAnchor = new THREE.Object3D();
+  spoutAnchor.name = 'spout-anchor';
+  spoutAnchor.position.set(0, 0.32 * s, 0.04 * s);
+  g.add(body, spoutAnchor);
   return g;
 }
 
-/** Pair of silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach (Sukkah 4:9). */
+/** Scaled pair of silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach (Sukkah 4:9). */
 function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
-  const merged = geo.get('merged:story-sefalim-pair', () => {
+  const s = 0.56;
+  const merged = geo.get('merged:story-sefalim-pair-v2', () => {
     const bowlLathe = geo.lathe('story-sefel-bowl', [
       [0.0, 0.0],
       [0.16, 0.02],
@@ -1173,19 +1207,26 @@ function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
     ], 12);
     const spoutThin = geo.cyl(0.018, 0.018, 0.26, 6);
     const spoutWide = geo.cyl(0.032, 0.032, 0.26, 6);
+    const bowlS = bowlLathe.clone().scale(s, s, s);
+    const spThinS = spoutThin.clone().scale(s, s, s);
+    const spWideS = spoutWide.clone().scale(s, s, s);
     // Western bowl (water, narrower spout) at local x=0; Eastern bowl (wine, wider spout) at +2.2 amos
     const dx = 2.2 * AMAH;
-    return mergeAndDispose([
-      coloredPart(bowlLathe, null, [0, 0, 0]),
-      coloredPart(spoutThin, null, [0, 0.15, 0.26], [Math.PI * 0.45, 0, 0]),
-      coloredPart(bowlLathe, null, [dx, 0, 0]),
-      coloredPart(spoutWide, null, [dx, 0.15, 0.26], [Math.PI * 0.45, 0, 0]),
+    const out = mergeAndDispose([
+      coloredPart(bowlS, null, [0, 0, 0]),
+      coloredPart(spThinS, null, [0, 0.14 * s, 0.23 * s], [Math.PI * 0.26, 0, 0]),
+      coloredPart(bowlS, null, [dx, 0, 0]),
+      coloredPart(spWideS, null, [dx, 0.14 * s, 0.23 * s], [Math.PI * 0.26, 0, 0]),
     ]);
+    bowlS.dispose();
+    spThinS.dispose();
+    spWideS.dispose();
+    return out;
   });
   const g = new THREE.Group();
   g.add(new THREE.Mesh(merged, mats.silver));
   // Grounding contact AO discs beneath both silver Sefalim bowls (FrontSide, depthWrite: false)
-  const aoGeo = geo.circle(0.24, 14);
+  const aoGeo = geo.circle(0.24 * s, 14);
   const dx = 2.2 * AMAH;
   for (const bx of [0, dx]) {
     const ao = new THREE.Mesh(aoGeo, mats.contactShadow);
@@ -1196,22 +1237,27 @@ function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Chipped SW horn notch (Sukkah 48b) — optionally patched with a glistening block of Sodom salt. */
+/** Chipped SW horn notch (Sukkah 48b) anchored at the exact 1x1-amah SW horn center (-26.833, 13.833) — optionally patched with glistening salt. */
 function buildSwHornPatch(mats: StageMats, geo: GeoPool, withSalt: boolean): THREE.Group {
   const g = new THREE.Group();
-  // Darkened chipped stone recess on the outer SW corner of the 1x1-amah horn
-  const chipGeo = geo.get('merged:sw-horn-chip', () => mergeAndDispose([
-    coloredPart(geo.box(0.24, 0.22, 0.24), 0x6f6454, [-0.16, 0.30, 0.16], [0.12, 0.35, -0.10]),
-    coloredPart(geo.box(0.09, 0.05, 0.08), 0xd9cfc0, [-0.36, 0.025, 0.32], [0.08, 0.6, 0.12]),
-    coloredPart(geo.box(0.07, 0.04, 0.06), 0xd9cfc0, [-0.22, 0.02, 0.38], [-0.06, 1.1, 0.08]),
-    coloredPart(geo.box(0.06, 0.04, 0.06), 0xd9cfc0, [-0.38, 0.02, 0.16], [0.1, 0.2, -0.06]),
+  // Grounded fallen stone shards (inside ±0.5a altar-top horn edge) plus a separate dark chipped recess mesh so esrog_salt_horn can swap cleanly to the white salt lump at t = 2.0 s.
+  const shardsGeo = geo.get('merged:sw-horn-shards-v4', () => mergeAndDispose([
+    coloredPart(geo.box(0.08, 0.045, 0.07), 0xd9cfc0, [0.18, 0.022, -0.34], [0.08, 0.6, 0.12]),
+    coloredPart(geo.box(0.065, 0.04, 0.055), 0xd9cfc0, [0.32, 0.02, -0.16], [-0.06, 1.1, 0.08]),
+    coloredPart(geo.box(0.06, 0.035, 0.055), 0xd9cfc0, [0.04, 0.018, -0.40], [0.1, 0.2, -0.06]),
   ]));
-  g.add(new THREE.Mesh(chipGeo, mats.propVertexColor));
+  g.add(new THREE.Mesh(shardsGeo, mats.propVertexColor));
+  const chipRecessGeo = geo.get('merged:sw-horn-chip-recess-v4', () => mergeAndDispose([
+    coloredPart(geo.box(0.16, 0.17, 0.16), 0x6f6454, [-0.17, 0.34, 0.17], [0.10, 0.25, -0.08]),
+  ]));
+  const chipRecess = new THREE.Mesh(chipRecessGeo, mats.propVertexColor);
+  chipRecess.name = 'sw-horn-chip-recess';
+  g.add(chipRecess);
   if (withSalt) {
-    const saltGeo = geo.get('merged:sw-horn-salt', () => mergeAndDispose([
-      coloredPart(geo.box(0.28, 0.27, 0.28), null, [-0.17, 0.31, 0.17], [0.06, 0.22, -0.05]),
-      coloredPart(geo.box(0.18, 0.16, 0.18), null, [-0.24, 0.35, 0.24], [0.35, 0.65, 0.25]),
-      coloredPart(geo.box(0.14, 0.12, 0.14), null, [-0.12, 0.41, 0.20], [-0.25, 0.4, 0.3]),
+    const saltGeo = geo.get('merged:sw-horn-salt-v4', () => mergeAndDispose([
+      coloredPart(geo.box(0.19, 0.20, 0.19), null, [-0.17, 0.35, 0.17], [0.06, 0.22, -0.05]),
+      coloredPart(geo.box(0.13, 0.13, 0.13), null, [-0.21, 0.39, 0.21], [0.35, 0.65, 0.25]),
+      coloredPart(geo.box(0.11, 0.10, 0.11), null, [-0.12, 0.43, 0.16], [-0.25, 0.4, 0.3]),
     ]));
     const saltMesh = new THREE.Mesh(saltGeo, mats.saltCrystal);
     saltMesh.name = 'sodom-salt-block';
@@ -1246,23 +1292,19 @@ function buildShieldProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Royal golden crown (HaNezer) & parchment Torah scroll (HaEidus) for King Yoash (II Melachim 11:12). */
+/** Royal golden crown (HaNezer) seated flush on young King Yoash's turban/head (II Melachim 11:12). */
 function buildRoyalCrownProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
-  const band = new THREE.Mesh(geo.torus(0.11, 0.022, 6, 16), mats.gold);
+  const band = new THREE.Mesh(geo.torus(0.102, 0.020, 6, 16), mats.gold);
   band.rotation.x = Math.PI / 2;
-  band.position.y = 0.05;
+  band.position.y = 0.02;
   g.add(band);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const tip = new THREE.Mesh(geo.cone(0.022, 0.075, 5), mats.gold);
-    tip.position.set(Math.cos(a) * 0.11, 0.095, Math.sin(a) * 0.11);
+    const tip = new THREE.Mesh(geo.cone(0.020, 0.068, 5), mats.gold);
+    tip.position.set(Math.cos(a) * 0.102, 0.062, Math.sin(a) * 0.102);
     g.add(tip);
   }
-  const scroll = new THREE.Mesh(geo.cyl(0.032, 0.032, 0.24, 8), mats.propVertexColor);
-  scroll.rotation.z = Math.PI / 2;
-  scroll.position.set(0, -0.02, 0.06);
-  g.add(scroll);
   return g;
 }
 
@@ -1273,8 +1315,9 @@ function buildYoashChestProp(mats: StageMats, geo: GeoPool): THREE.Group {
   body.position.y = 0.39;
   const lid = new THREE.Mesh(geo.box(1.22, 0.09, 0.80), mats.wood);
   lid.position.y = 0.82;
-  const slot = new THREE.Mesh(geo.cyl(0.09, 0.09, 0.11, 12), mats.contactShadow);
-  slot.position.y = 0.83;
+  // Opaque recessed dark bore hole flush on top of the lid (y = 0.865)
+  const slot = new THREE.Mesh(geo.cyl(0.09, 0.09, 0.02, 12), mats.darkHole);
+  slot.position.y = 0.858;
   const bandL = new THREE.Mesh(geo.box(0.06, 0.82, 0.77), mats.bronze);
   bandL.position.set(-0.36, 0.41, 0);
   const bandR = bandL.clone();
@@ -1286,25 +1329,27 @@ function buildYoashChestProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Tall golden Simchas Beis HaSho'evah lampstand with 4 bowls, cedar ladder, curved flames & subtle amber floor pool (Sukkah 5:2). */
-function buildGoldenLampstandProp(mats: StageMats, geo: GeoPool, heightAmos = 16): { group: THREE.Group; flames: THREE.Object3D[] } {
+/** Tall golden Simchas Beis HaSho'evah lampstand (default 50 amos) with 4 bowls, 4 aligned cedar ladders, per-bowl curved flames & amber floor pool (Sukkah 5:2). */
+function buildGoldenLampstandProp(mats: StageMats, geo: GeoPool, heightAmos = 50): { group: THREE.Group; flames: THREE.Object3D[] } {
   const g = new THREE.Group();
   const h = heightAmos * AMAH;
+  const armR = heightAmos >= 30 ? 1.55 : 0.95;
+  const footR = heightAmos >= 30 ? 5.2 : 3.2;
 
   // 1. Batch all static golden stand parts (base, shaft, collar, 4 arms, 4 oil bowls) into ONE merged BufferGeometry.
   const goldGeo = geo.get(`merged:story-lampstand-gold:${heightAmos}`, () => {
     const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.cyl(0.55, 0.92, 0.65, 10), null, [0, 0.32, 0]),
-      coloredPart(geo.cyl(0.16, 0.24, h, 10), null, [0, h * 0.5 + 0.3, 0]),
+      coloredPart(geo.cyl(0.55, 1.05, 0.65, 10), null, [0, 0.32, 0]),
+      coloredPart(geo.cyl(0.16, 0.28, h, 10), null, [0, h * 0.5 + 0.3, 0]),
       coloredPart(geo.cyl(0.42, 0.24, 0.45, 10), null, [0, h + 0.15, 0]),
     ];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const bx = Math.cos(a) * 0.95;
-      const bz = Math.sin(a) * 0.95;
+      const bx = Math.cos(a) * armR;
+      const bz = Math.sin(a) * armR;
       parts.push(
-        coloredPart(geo.cyl(0.06, 0.06, 1.05, 8), null, [bx * 0.5, h + 0.22, bz * 0.5], [0, -a, Math.PI / 2]),
-        coloredPart(geo.cyl(0.42, 0.22, 0.36, 12), null, [bx, h + 0.42, bz]),
+        coloredPart(geo.cyl(0.065, 0.065, armR + 0.1, 8), null, [bx * 0.5, h + 0.22, bz * 0.5], [0, -a, Math.PI / 2]),
+        coloredPart(geo.cyl(0.46, 0.24, 0.38, 12), null, [bx, h + 0.42, bz]),
       );
     }
     return mergeAndDispose(parts);
@@ -1314,67 +1359,74 @@ function buildGoldenLampstandProp(mats: StageMats, geo: GeoPool, heightAmos = 16
   standMesh.receiveShadow = true;
   g.add(standMesh);
 
-  // 2. Batch cedar ladder rails + 12 rungs (baked at leaning transform) into ONE merged BufferGeometry.
+  // 2. Batch FOUR cedar ladders (Mishnah Sukkah 5:2) each leaning from pavement straight to its diagonal oil bowl.
   const ladderGeo = geo.get(`merged:story-lampstand-ladder:${heightAmos}`, () => {
-    const railLen = h + 0.4;
     const parts: THREE.BufferGeometry[] = [];
-    for (const s of [-0.26, 0.26] as const) {
-      parts.push(coloredPart(geo.cyl(0.032, 0.036, railLen, 6), null, [s, railLen * 0.5, 0]));
+    const rungCount = heightAmos >= 30 ? 28 : 12;
+    const vFoot = new THREE.Vector3();
+    const vHead = new THREE.Vector3();
+    const vSide = new THREE.Vector3();
+    const vDir = new THREE.Vector3();
+    const vUp = new THREE.Vector3(0, 1, 0);
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const makeSegment = (a: THREE.Vector3, b: THREE.Vector3, r: number): THREE.BufferGeometry => {
+      vDir.subVectors(b, a);
+      const len = vDir.length();
+      q.setFromUnitVectors(vUp, vDir.clone().normalize());
+      e.setFromQuaternion(q);
+      const mid = a.clone().addScaledVector(vDir, 0.5);
+      return coloredPart(geo.cyl(r, r, len, 5), null, [mid.x, mid.y, mid.z], [e.x, e.y, e.z]);
+    };
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      vFoot.set(Math.cos(a) * footR, 0, Math.sin(a) * footR);
+      vHead.set(Math.cos(a) * (armR * 1.12), h + 0.34, Math.sin(a) * (armR * 1.12));
+      vSide.set(-Math.sin(a) * 0.27, 0, Math.cos(a) * 0.27);
+      for (const s of [-1, 1] as const) {
+        parts.push(makeSegment(vFoot.clone().addScaledVector(vSide, s), vHead.clone().addScaledVector(vSide, s), 0.032));
+      }
+      for (let r = 1; r < rungCount; r++) {
+        const c = vFoot.clone().lerp(vHead, r / rungCount);
+        parts.push(makeSegment(c.clone().sub(vSide), c.clone().add(vSide), 0.017));
+      }
     }
-    const rungs = 12;
-    for (let r = 1; r <= rungs; r++) {
-      parts.push(coloredPart(geo.cyl(0.018, 0.018, 0.54, 6), null, [0, (r / (rungs + 1)) * railLen, 0], [0, 0, Math.PI / 2]));
-    }
-    const merged = mergeAndDispose(parts);
-    merged.rotateX(-0.15);
-    merged.translate(0, 0, 1.35);
-    return merged;
+    return mergeAndDispose(parts);
   });
   const ladderMesh = new THREE.Mesh(ladderGeo, mats.wood);
   ladderMesh.castShadow = true;
   g.add(ladderMesh);
 
-  // 3. Sculpted curved teardrop LatheGeometry flames merged per lampstand (2 draw calls total instead of 8 cones!).
-  const outerGeo = geo.get(`merged:story-lampstand-flames-outer:${heightAmos}`, () => {
-    const profile = geo.lathe('story-lamp-flame-outer', [
-      [0.01, 0.0],
-      [0.24, 0.14],
-      [0.34, 0.36],
-      [0.28, 0.62],
-      [0.14, 0.90],
-      [0.03, 1.14],
-      [0.004, 1.24],
-    ], 10);
-    const parts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      parts.push(coloredPart(profile, null, [Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95]));
-    }
-    return mergeAndDispose(parts);
-  });
-  const coreGeo = geo.get(`merged:story-lampstand-flames-core:${heightAmos}`, () => {
-    const profile = geo.lathe('story-lamp-flame-core', [
-      [0.008, 0.02],
-      [0.14, 0.12],
-      [0.19, 0.28],
-      [0.14, 0.50],
-      [0.06, 0.72],
-      [0.004, 0.86],
-    ], 10);
-    const parts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      parts.push(coloredPart(profile, null, [Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95]));
-    }
-    return mergeAndDispose(parts);
-  });
-  const flameGroup = new THREE.Group();
-  flameGroup.position.y = h + 0.58;
-  const outerMesh = new THREE.Mesh(outerGeo, mats.fireOuter);
-  const coreMesh = new THREE.Mesh(coreGeo, mats.fireCore);
-  outerMesh.castShadow = coreMesh.castShadow = false;
-  flameGroup.add(outerMesh, coreMesh);
-  g.add(flameGroup);
+  // 3. Individual per-bowl sculpted teardrop LatheGeometry flames so vertical Y flicker stays strictly centered on each bowl!
+  const outerProfile = geo.lathe('story-lamp-flame-outer', [
+    [0.01, 0.0],
+    [0.24, 0.14],
+    [0.34, 0.36],
+    [0.28, 0.62],
+    [0.14, 0.90],
+    [0.03, 1.14],
+    [0.004, 1.24],
+  ], 10);
+  const coreProfile = geo.lathe('story-lamp-flame-core', [
+    [0.008, 0.02],
+    [0.14, 0.12],
+    [0.19, 0.28],
+    [0.14, 0.50],
+    [0.06, 0.72],
+    [0.004, 0.86],
+  ], 10);
+  const flames: THREE.Object3D[] = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const fg = new THREE.Group();
+    fg.position.set(Math.cos(a) * armR, h + 0.58, Math.sin(a) * armR);
+    const om = new THREE.Mesh(outerProfile, mats.fireOuter);
+    const cm = new THREE.Mesh(coreProfile, mats.fireCore);
+    om.castShadow = cm.castShadow = false;
+    fg.add(om, cm);
+    g.add(fg);
+    flames.push(fg);
+  }
 
   // 4. Soft subtle warm amber courtyard floor pool (peak alpha 0.32, depthWrite: false, zero extra PointLights).
   const pool = new THREE.Mesh(geo.circle(3.8, 20), mats.amberPool);
@@ -1383,7 +1435,7 @@ function buildGoldenLampstandProp(mats: StageMats, geo: GeoPool, heightAmos = 16
   pool.castShadow = false;
   g.add(pool);
 
-  return { group: g, flames: [flameGroup] };
+  return { group: g, flames };
 }
 
 /** Hand-held flaming torch for Simchas Beis HaSho'evah dancers (layered teardrop flame, brass collar, charred head, zero PointLights). */
@@ -1447,35 +1499,48 @@ function buildDefiledStonesProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Seven-branched iron-spit Menorah overlaid with tin (Rosh Hashanah 24b, Menachos 28b). */
+/** Seven-branched iron-spit Menorah overlaid with tin (Rosh Hashanah 24b, Menachos 28b) — tripod base & wick spouts angled toward central Ner Ma'aravi. */
 function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): { group: THREE.Group; flames: THREE.Object3D[] } {
   const g = new THREE.Group();
-  const foot = new THREE.Mesh(geo.cyl(0.18, 0.34, 0.14, 6), mats.tinIron);
-  foot.position.y = 0.07;
-  const stem = new THREE.Mesh(geo.cyl(0.038, 0.046, 1.38, 8), mats.tinIron);
-  stem.position.y = 0.76;
-  g.add(foot, stem);
+  // Tripod base legs (Rambam, Beis HaBechirah 3:1 / Menachos 28b)
+  const collar = new THREE.Mesh(geo.cyl(0.085, 0.105, 0.14, 8), mats.tinIron);
+  collar.position.y = 0.17;
+  g.add(collar);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const leg = new THREE.Mesh(geo.cyl(0.032, 0.028, 0.36, 6), mats.tinIron);
+    leg.position.set(Math.cos(a) * 0.16, 0.09, Math.sin(a) * 0.16);
+    leg.rotation.set(Math.sin(a) * 0.92, 0, -Math.cos(a) * 0.92);
+    g.add(leg);
+  }
+  const stem = new THREE.Mesh(geo.cyl(0.038, 0.046, 1.32, 8), mats.tinIron);
+  stem.position.y = 0.80;
+  g.add(stem);
 
   const branchZ = [-0.56, -0.37, -0.19, 0, 0.19, 0.37, 0.56];
+  const branchStartMap = new Map<number, number>([[0.56, 0.68], [0.37, 0.84], [0.19, 1.00]]);
   const flames: THREE.Object3D[] = [];
   for (const bz of branchZ) {
     if (bz !== 0) {
       const dist = Math.abs(bz);
-      const startY = 0.68 + (0.56 - dist) * 0.42;
-      const dx = 0;
+      const startY = branchStartMap.get(dist) ?? 0.68;
       const dy = 1.44 - startY;
       const len = Math.hypot(dy, dist);
       const rod = new THREE.Mesh(geo.cyl(0.024, 0.026, len, 6), mats.tinIron);
-      rod.position.set(dx, (startY + 1.44) * 0.5, bz * 0.5);
+      rod.position.set(0, (startY + 1.44) * 0.5, bz * 0.5);
       rod.rotation.x = Math.atan2(bz, dy);
       g.add(rod);
     }
     const cup = new THREE.Mesh(geo.cyl(0.055, 0.034, 0.08, 8), mats.tinIron);
     cup.position.set(0, 1.48, bz);
     g.add(cup);
+    // Directional wick spout pointing toward central Ner HaMa'aravi (Shabbos 22b, Beis HaBechirah 3:8)
+    const spout = new THREE.Mesh(geo.box(0.022, 0.020, 0.055), mats.tinIron);
+    spout.position.set(bz === 0 ? -0.05 : 0, 1.51, bz === 0 ? 0 : bz - Math.sign(bz) * 0.045);
+    g.add(spout);
     if (lit) {
       const f = new THREE.Group();
-      f.position.set(0, 1.52, bz);
+      f.position.set(bz === 0 ? -0.04 : 0, 1.52, bz === 0 ? 0 : bz - Math.sign(bz) * 0.03);
       const outerGeo = geo.lathe('oil-flame-outer', [
         [0.0, 0.0], [0.042, 0.028], [0.056, 0.076], [0.046, 0.145], [0.022, 0.21], [0.002, 0.265],
       ], 14);
@@ -1494,8 +1559,8 @@ function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): 
   return { group: g, flames };
 }
 
-/** Single intact amphora cruse of pure olive oil with loop handle and embossed golden signet seal of the Kohen Gadol (Shabbos 21b). */
-function buildSealedCruseProp(mats: StageMats, geo: GeoPool): THREE.Group {
+/** Single intact earthenware amphora cruse of pure olive oil with loop handle; pass sealed=false when opened for pouring (Shabbos 21b). */
+function buildSealedCruseProp(mats: StageMats, geo: GeoPool, sealed = true): THREE.Group {
   const g = new THREE.Group();
   const bodyGeo = geo.get('merged:story-oil-cruse-body', () => mergeAndDispose([
     coloredPart(
@@ -1516,17 +1581,28 @@ function buildSealedCruseProp(mats: StageMats, geo: GeoPool): THREE.Group {
       null,
     ),
   ]));
-  const sealGeo = geo.get('merged:story-oil-cruse-seal', () => mergeAndDispose([
-    coloredPart(geo.cyl(0.056, 0.050, 0.028, 12), null, [0, 0.322, 0]),
-    coloredPart(geo.torus(0.052, 0.008, 6, 14), null, [0, 0.308, 0], [Math.PI / 2, 0, 0]),
-    coloredPart(geo.torus(0.032, 0.006, 5, 12), null, [0, 0.336, 0], [Math.PI / 2, 0, 0]),
-    coloredPart(geo.cyl(0.022, 0.022, 0.008, 10), null, [0, 0.338, 0]),
-  ]));
-  g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.cruseSeal));
-  g.scale.setScalar(1.3);
+  g.add(new THREE.Mesh(bodyGeo, mats.terracotta));
+  if (sealed) {
+    const sealGeo = geo.get('merged:story-oil-cruse-seal', () => mergeAndDispose([
+      coloredPart(geo.cyl(0.056, 0.050, 0.028, 12), null, [0, 0.322, 0]),
+      coloredPart(geo.torus(0.052, 0.008, 6, 14), null, [0, 0.308, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.torus(0.032, 0.006, 5, 12), null, [0, 0.336, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.cyl(0.022, 0.022, 0.008, 10), null, [0, 0.338, 0]),
+    ]));
+    g.add(new THREE.Mesh(sealGeo, mats.cruseSeal));
+  } else {
+    // Open broken collar ring around neck when unsealed for pouring
+    const collarGeo = geo.get('merged:story-oil-cruse-open-collar', () => mergeAndDispose([
+      coloredPart(geo.torus(0.052, 0.008, 6, 14), null, [0, 0.308, 0], [Math.PI / 2, 0, 0]),
+    ]));
+    g.add(new THREE.Mesh(collarGeo, mats.cruseSeal));
+  }
+  // Offset grip slightly toward the loop handle/neck at ~30-log / 1-day cruse scale (~0.32 m)
+  g.scale.setScalar(1.0);
   return g;
 }
-const PALM_LOCAL = new THREE.Vector3(0, -0.317, 0.015);
+/** Exact palm center matching `humanFigures.ts` `handHold` / `leftHandHold` `(0, -(MAN.foreArm + 0.04), 0.07)`. */
+const PALM_LOCAL = new THREE.Vector3(0, -0.302, 0.07);
 
 /** Compute the world-space palm center of a DetailedHumanRig forearm bone (after updateMatrixWorld). */
 function getForearmPalmWorldPos(forearm: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
@@ -1538,6 +1614,7 @@ function buildInstancedCrowdProps(
   geo: GeoPool,
   pilgrims: readonly StoryActorRig[],
   includeHeldEsrog: boolean,
+  lulavHand: 'right' | 'left' = 'right',
 ): {
   lulavInst: THREE.InstancedMesh;
   esrogInst: THREE.InstancedMesh | null;
@@ -1562,19 +1639,20 @@ function buildInstancedCrowdProps(
       const t = elapsed + p.phase;
       const sway = Math.sin(t * 3.1) * 0.09;
       const nod = Math.sin(t * 3.2) * 0.08;
-      // Anchor the lulav grip (y = 0.18 m along stem) directly inside the actor's left hand palm
-      getForearmPalmWorldPos(p.leftForearm, _partPos);
-      _partQuat.setFromEuler(_partEuler.set(0.16 + nod, yaw, sway, 'YXZ'));
+      // Anchor the lulav grip (y = 0.18 m along stem) in RIGHT palm (Sukkah 37b, SA OC 651:2),
+      // except temporarily shifted to LEFT palm when the right hand throws in esrog_pelted.
+      getForearmPalmWorldPos(lulavHand === 'right' ? p.rightForearm : p.leftForearm, _partPos);
+      _partQuat.setFromEuler(_partEuler.set(0.16 + nod, yaw, lulavHand === 'right' ? sway : -sway, 'YXZ'));
       lulavUp.set(0, 1, 0).applyQuaternion(_partQuat);
       _partPos.addScaledVector(lulavUp, -0.18);
       _partMat.compose(_partPos, _partQuat, _partScale.set(1, 1, 1));
       lulavInst.setMatrixAt(i, _partMat);
 
       if (esrogInst) {
-        // Anchor the golden esrog directly inside the actor's right hand palm
-        getForearmPalmWorldPos(p.rightForearm, _partPos);
-        _partQuat.setFromEuler(_partEuler.set(0.25, yaw + 0.4, -0.15, 'YXZ'));
-        _partMat.compose(_partPos, _partQuat, _partScale.set(0.95, 0.95, 0.95));
+        // Anchor the realistic-sized golden esrog (pitam upright) inside the actor's LEFT hand palm (Sukkah 37b, SA OC 651:2).
+        getForearmPalmWorldPos(p.leftForearm, _partPos);
+        _partQuat.setFromEuler(_partEuler.set(0.08, yaw + 0.4, -0.06, 'YXZ'));
+        _partMat.compose(_partPos, _partQuat, _partScale.set(0.48, 0.48, 0.48));
         esrogInst.setMatrixAt(i, _partMat);
       }
     }
@@ -1854,6 +1932,9 @@ export function createStoryStage(): StoryStageController {
     sceneInstanced.length = 0;
     staffed.length = 0;
     while (group.children.length) group.remove(group.children[0]!);
+    mats.woolRibbon.color.setHex(0xb82222);
+    mats.woolRibbon.emissive.setHex(0x000000);
+    mats.woolRibbon.emissiveIntensity = 0;
     actors = [];
     labels = [];
     projected.length = 0;
@@ -1890,9 +1971,11 @@ export function createStoryStage(): StoryStageController {
         elder?: boolean;
         /** Override the role's default detailed dress (e.g., Shiloh olive/linen tunic vs Bayis Rishon crimson). */
         dress?: DetailedDress;
+        /** Deterministic complexion/hair/palette variety seed for crowds. */
+        seed?: number;
       } = {},
     ): StoryActorRig => {
-      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder, opts.dress);
+      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder, opts.dress, opts.seed);
       const p0: Vec3 = opts.fixedY !== undefined ? [xA, opts.fixedY, zA] : standAt(xA, zA);
       rig.root.position.set(p0[0] * AMAH, p0[1] * AMAH, p0[2] * AMAH);
       rig.baseYaw = Math.atan2(lookX - xA, lookZ - zA);
@@ -2019,7 +2102,13 @@ export function createStoryStage(): StoryStageController {
     // The fixed exhibits belong to the era. Restore only those visible on entry, even on an early exit.
     // Tag matched exhibits with userData.storyHidden so era builders (e.g. applyShittah) keep them hidden.
     const replaceExhibits = (era: string, ...names: string[]) => {
-      const matched = group.parent?.getObjectByName(era)?.children.filter(o => names.includes(o.name)) ?? [];
+      const root = group.parent?.getObjectByName(era);
+      const matched: THREE.Object3D[] = [];
+      if (root) {
+        root.traverse((o) => {
+          if (o !== root && names.includes(o.name)) matched.push(o);
+        });
+      }
       const hidden = matched.filter(o => o.visible);
       for (const o of hidden) o.visible = false;
       for (const o of matched) o.userData.storyHidden = true;
@@ -2054,89 +2143,152 @@ export function createStoryStage(): StoryStageController {
       },
     })) return;
 
+    // Helper: lip-aligned wooden Chalil flute mounted on head bone (Bikkurim 3:3) so both hands grip the tube.
+    const buildLipFluteProp = (): THREE.Group => {
+      const fg = new THREE.Group();
+      const tube = new THREE.Mesh(geo.cyl(0.014, 0.016, 0.36, 7), mats.wood);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(0, 0, 0.18);
+      fg.add(tube);
+      fg.position.set(0, 0.008, 0.115);
+      fg.rotation.x = -0.06;
+      return fg;
+    };
+
+    // Helper: attach Bikkurim basket slightly outboard on shoulderHold so it clears head & crown cleanly.
+    const attachShoulderBasket = (rig: StoryActorRig, isGold: boolean): THREE.Group => {
+      const basket = buildBikkurimBasketProp(mats, geo, isGold);
+      basket.scale.setScalar(0.88);
+      basket.position.set(-0.14, 0.06, 0.02);
+      basket.rotation.z = 0.18;
+      rig.shoulderHold.add(basket);
+      return basket;
+    };
+
+    // Helper: 30-log oil pitcher prop for young Kohanim tending the Simchas Beis HaSho'evah lampstands (Sukkah 5:2).
+    const buildOilPitcherProp = (): THREE.Group => {
+      const pg = new THREE.Group();
+      const bodyGeo = geo.get('merged:shohevah-oil-pitcher', () => mergeAndDispose([
+        coloredPart(geo.lathe('shohevah-pitcher-lathe', [
+          [0.0, 0.0], [0.09, 0.01], [0.15, 0.11], [0.16, 0.24],
+          [0.10, 0.36], [0.06, 0.44], [0.09, 0.50], [0.075, 0.50], [0.05, 0.43],
+        ], 12), null),
+        coloredPart(geo.tube('shohevah-pitcher-handle', [
+          [0.065, 0.43, 0], [0.15, 0.40, 0], [0.18, 0.29, 0], [0.14, 0.22, 0],
+        ], 0.016, 8, 6), null),
+      ]));
+      pg.add(new THREE.Mesh(bodyGeo, mats.gold));
+      pg.position.set(0, -0.06, 0.04);
+      return pg;
+    };
+
+    // Helper: central ruin mound surface height matching buildChurbanRuins (Makkos 24b fox paws stay grounded).
+    const ruinMoundY = (x: number, z: number): number => {
+      const r = Math.hypot(x / 1.25, z);
+      if (r <= 3.6) return 0.49;
+      if (r >= 5.4) return 0;
+      return 0.49 * (1 - (r - 3.6) / 1.8);
+    };
+
     // =========================================================================
     // STORY 1: CHANAH'S SILENT PRAYER AT SHILOH
     // =========================================================================
     if (sceneId === 'chanah_approach') {
-      // Quiet doorway ambient Kohanim so Elkanah & Chanah's ascent stays uncluttered.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1');
-      // The Shiloh east wall and its gateposts close x -39.8..-36.7 at |z| 4.8..8.2, so the whole party goes through the
-      // gate opening in separate lanes (|z| <= 3.5 from x = -35 to -41) and fans out only inside the court.
-      place('woman_shiloh', -26, 6, -75, 0, 'walk', {
+      // Quiet doorway ambient Kohanim & duplicate Kohen Gadol so Elkanah & Chanah's ascent stays uncluttered.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
+      // Monotonic Z-lanes through the open east gate (|z| <= 3.2) guarantee >= 1.5 amos pairwise separation with zero crossings!
+      place('woman_shiloh', -26, 2.0, -75, -1.6, 'walk', {
         label: { en: 'Chanah', he: 'חנה' },
-        via: [[-34, 2.2], [-41.5, 2.2]],
-        walkTo: [-46, 2.2],
+        via: [[-34, -1.6], [-41.5, -1.6]],
+        walkTo: [-46, -1.6],
         walkDur: 10,
+        seed: 1,
       });
-      place('pilgrim_biblical', -24, 9, -75, 0, 'walk', {
+      place('pilgrim_biblical', -24, 4.0, -75, 0.8, 'walk', {
         label: { en: 'Elkanah', he: 'אלקנה' },
-        via: [[-34, 3.3], [-41.5, 3.3]],
-        walkTo: [-44.5, 6],
+        via: [[-34, 0.0], [-41.5, 0.0]],
+        walkTo: [-45.5, 0.8],
         walkDur: 10,
         dress: 'civilian_shiloh',
+        seed: 2,
       });
-      place('pilgrim_biblical', -19, 12, -75, 0, 'walk', { via: [[-34, 0.8], [-41.5, 0.8]], walkTo: [-44.5, 9], walkDur: 10, dress: 'civilian_shiloh' });
-      place('woman_shiloh', -21, 14, -75, 0, 'walk', { via: [[-34, -0.8], [-41.5, -0.8]], walkTo: [-44.5, 12], walkDur: 10 });
+      place('pilgrim_biblical', -21, 5.8, -75, 3.0, 'walk', {
+        via: [[-34, 1.6], [-41.5, 1.6]],
+        walkTo: [-45.0, 3.0],
+        walkDur: 10,
+        dress: 'civilian_shiloh',
+        seed: 5,
+      });
+      place('woman_shiloh', -22.5, 7.6, -75, 5.2, 'walk', {
+        via: [[-34, 3.2], [-41.5, 3.2]],
+        walkTo: [-44.5, 5.2],
+        walkDur: 10,
+        seed: 6,
+      });
       place('kohen_white', -54, -4.4, -30, 0, 'idle');
       return;
     }
 
     if (sceneId === 'chanah_doorpost') {
-      // Quiet the pair performing Birkas Kohanim beside Chanah so her silent Amidah stays reverent & focused.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
+      // Quiet Birkas Kohanim pair & duplicate Kohen Gadol inside the Kodesh so Eli HaKohen stays unique & focused.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'kohen_gadol_bigdei_zahav_incense_offering');
       // Eli HaKohen seated directly on Shiloh's carved doorpost throne (Shmuel I 1:9)
-      place('elder_kohen_gadol', -95.42, 5.15, -89.0, 5.15, 'seated_watch', {
+      place('elder_kohen_gadol', -95.52, 5.15, -89.0, 5.15, 'seated_watch', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
         fixedY: 0.34,
       });
-      // Chanah standing before the Heichal swaying in silent Amidah!
+      // Chanah standing before the Heichal swaying in silent Amidah (slab top y = 0.05)
       place('woman_shiloh', -89.5, 1.2, -104, 0, 'daven', {
         label: { en: 'Chanah (Silent Amidah)', he: 'חנה בתפילת לחש' },
-        fixedY: 0.04,
+        fixedY: 0.05,
+        seed: 1,
       });
       return;
     }
 
     if (sceneId === 'chanah_blessing') {
-      // Suppress the ambient Shiloh Birkas Kohanim pair so this private blessing stays focused.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
+      // Suppress ambient Birkas Kohanim pair & duplicate ambient Kohen Gadol behind the open Masach!
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'kohen_gadol_bigdei_zahav_incense_offering');
       // Eli rises from his throne and lifts both hands in blessing, angled slightly for clean hand-to-veil separation.
       place('elder_kohen_gadol', -93.9, 2.5, -89.2, 1.8, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-        fixedY: 0.04,
+        fixedY: 0.05,
       });
       place('woman_shiloh', -89.2, 1.8, -93.9, 2.5, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
-        fixedY: 0.04,
+        fixedY: 0.05,
+        seed: 1,
       });
       return;
     }
 
     if (sceneId === 'chanah_shmuel') {
-      // Quiet the ambient Shiloh Birkas Kohanim pair during Shmuel's dedication as well.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
+      // Quiet Birkas Kohanim pair & duplicate ambient Kohen Gadol dead-center behind Eli.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'kohen_gadol_bigdei_zahav_incense_offering');
       // Chanah & Elkanah dedicate young Shmuel HaNavi to Eli HaKohen!
-      // Break collinear sightline laterally so Eli, young Shmuel, and Chanah separate cleanly.
       place('elder_kohen_gadol', -94.5, 0.2, -89.0, 1.4, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-        fixedY: 0.04,
+        fixedY: 0.05,
       });
       place('child_shmuel', -91.8, 1.0, -94.5, 0.2, 'idle', {
         label: { en: 'Young Shmuel HaNavi', he: 'שמואל הנער' },
-        fixedY: 0.04,
+        fixedY: 0.05,
       });
       place('woman_shiloh', -89.8, 4.4, -94.5, 0.2, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
-        fixedY: 0.04,
+        fixedY: 0.05,
+        seed: 1,
       });
       place('pilgrim_biblical', -88.4, -0.8, -94.5, 0.2, 'idle', {
         label: { en: 'Elkanah', he: 'אלקנה' },
-        fixedY: 0.04,
+        fixedY: 0.05,
         dress: 'civilian_shiloh',
+        seed: 2,
       });
-      // Offering bulls nearby in courtyard
-      putObj(buildStoryOx(mats, geo), -77, -6, 0.4, 0.04);
-      putObj(buildStoryOx(mats, geo), -74, -10, 0.8, 0.04);
+      // Three offering bulls (Shmuel I 1:24: "b'farim shloshah") clearly framed in the NW courtyard
+      putObj(buildStoryOx(mats, geo), -88.5, -9.8, 0.45, 0.05);
+      putObj(buildStoryOx(mats, geo), -92.0, -11.2, 0.25, 0.05);
+      putObj(buildStoryOx(mats, geo), -95.0, -9.8, 0.85, 0.05);
       return;
     }
 
@@ -2150,25 +2302,26 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'King Shlomo', he: 'שלמה המלך' },
         fixedY: kingY,
       });
-      // Elders of Israel & Levitical musicians inside the court facing Shlomo & the Altar. The elders stand on the
-      // open flat court (their heights come from the real ground), clear of the stepped solids (tops 0.6–1.5) near x 17–20.
-      for (const [ex, ez] of [[16, -11], [18, -7], [17, -3.5], [19.5, 0.5], [17, 4], [16, 12]] as const) {
-        place('pilgrim_biblical', ex, ez, 11, 0, 'cheer');
+      // Elders of Israel in Ezras Yisrael (x >= 14), clear of Duchan stepped solids (x 17..21, |z| 7.5..20.5).
+      for (const [idx, [ex, ez]] of ([[16, -11], [18, -7], [17, -3.5], [19.5, 0.5], [17, 4], [16, 12]] as const).entries()) {
+        place('pilgrim_biblical', ex, ez, 11, 0, 'cheer', { seed: idx + 1 });
       }
+      // Levi'im play harps (kinnor); ONLY Kohanim blow the silver Chatzotzros (Bamidbar 10:8, Divrei HaYamim II 5:12).
       for (let i = 0; i < 4; i++) {
-        const lev = place('levi_choir', 6, -11 + i * 7.2, -40, 0, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', { fixedY: 0.06 });
-        if (i % 2 === 0) lev.handHold.add(buildHarpProp(mats, geo));
-        else lev.head.add(buildLipTrumpetProp(mats, geo));
+        const isHarp = i % 2 === 0;
+        const mus = place(isHarp ? 'levi_choir' : 'kohen_white', 6, -11 + i * 7.2, -40, 0, isHarp ? 'play_harp' : 'blow_trumpet', { fixedY: 0.06 });
+        if (isHarp) mus.leftHandHold.add(buildHarpProp(mats, geo));
+        else mus.head.add(buildLipTrumpetProp(mats, geo));
       }
       return;
     }
 
     if (sceneId === 'shlomo_aron') {
-      // 4 Kohanim carrying the golden Aron HaBris into the First Temple Heichal toward the Devir!
-      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: Luchos and Sefer Torah', 'bread');
+      // 4 Kohanim carrying the golden Aron HaBris (10-amah poles, Yoma 54a) into the First Temple Heichal toward the Devir!
+      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'bread', 'lights', 'kohen_gadol_bigdei_zahav_incense_offering');
       const aronGroup = new THREE.Group();
-      aronGroup.add(buildStoryAron(mats, geo));
-      // 4 carrying Kohanim offset laterally so the golden Badim poles rest along their inner shoulders rather than piercing torso centers
+      aronGroup.add(buildStoryAron(mats, geo, 10 * AMAH));
+      // 4 carrying Kohanim offset laterally so the golden Badim poles rest along their inner shoulders (y = 1.36 m when lifted)
       const carrierSpots = [-1, 1].flatMap(side => [-1.48, 1.48].map(z => [side * (storyPoleX + 0.24), z] as const));
       const carriers: StoryActorRig[] = [];
       for (const [cx, cz] of carrierSpots) {
@@ -2181,23 +2334,21 @@ export function createStoryStage(): StoryStageController {
       }
       // Rotate so local -Z points toward -X (west, into Kodesh HaKodashim)
       aronGroup.rotation.y = Math.PI / 2;
-      // Start with both pole ends west of the incense altar and pass through the open Devir doorway.
+      // Lift poles gently by +0.24 m to sit flush at carrier shoulder level (y = 1.36 m) while advancing into the Devir!
       const startX = (ERA_LAYOUT.bayis_rishon.incenseX - 5) * AMAH;
-      // The leading bearers (1.48 m ahead of the Aron's centre) stop at x = -112.4 amos, east of the Paroches at -113.3,
-      // instead of walking through the curtain.
-      const endX = -112.4 * AMAH + 1.48;
+      const endX = -119.5 * AMAH;
       aronGroup.position.set(startX, 0.08 * AMAH, 0);
       group.add(aronGroup);
       labels.push({
         id: 'aron-procession',
         text: { en: 'Kohanim Carrying the Aron HaBris', he: 'הכהנים נושאים את ארון הברית' },
         target: aronGroup,
-        yOffsetM: 2.4,
+        yOffsetM: 2.55,
       });
 
       // Radiant Cloud of Glory (Anan HaKavod) softly filling the Heichal — 1 InstancedMesh instead of 8 draws!
       const puffSpecs = Array.from({ length: 8 }, (_, i) => ({
-        x: (-92 - i * 3.5) * AMAH,
+        x: (-94 - i * 3.8) * AMAH,
         y: (4 + (i % 3) * 2.2) * AMAH,
         z: ((i % 2 ? 1 : -1) * 3.2) * AMAH,
         baseR: 1.8 + (i % 3) * 0.7,
@@ -2214,8 +2365,10 @@ export function createStoryStage(): StoryStageController {
         for (const c of carriers) {
           c.leftLeg.rotation.x = swing;
           c.rightLeg.rotation.x = -swing;
-          c.leftArm.rotation.x = -0.7;
-          c.rightArm.rotation.x = -0.7;
+          c.leftArm.rotation.x = -0.52;
+          c.rightArm.rotation.x = -0.52;
+          c.leftForearm.rotation.x = -1.25;
+          c.rightForearm.rotation.x = -1.25;
         }
         _partQuat.identity();
         for (let i = 0; i < puffSpecs.length; i++) {
@@ -2230,17 +2383,17 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_prayer') {
-      // Suppress static altar-top & ramp Kohanim so none stand inside the Bronze Altar fire.
+      // Suppress static altar-top & ramp Kohanim so none stand inside the Stone Altar fire.
       replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');
-      const kingY = placeKingDais(8);
-      // King Shlomo spreading his palms heavenward before the Bronze Altar & Molten Sea!
-      place('king_shlomo', 8, 0, -40, 0, 'pray_arms_up', {
+      const kingY = placeKingDais(11);
+      // King Shlomo spreading his palms heavenward before the great Stone Altar & Molten Sea!
+      place('king_shlomo', 11, 0, -40, 0, 'pray_arms_up', {
         label: { en: 'King Shlomo’s Prayer', he: 'תפילת שלמה המלך' },
         fixedY: kingY,
       });
-      // The pilgrims stand on the flat court, clear of the stepped solids (tops 1.4–1.5) near x 18–20.
-      for (const [ex, ez] of [[24, -13], [22.8, -8.4], [20, -2.8], [24, 2.8], [20, 6], [24, 12]] as const) {
-        place('pilgrim_biblical', ex, ez, -40, 0, 'daven');
+      // The pilgrims stand on the flat Ezras Yisrael court (x >= 14), clear of the stepped Duchan solids.
+      for (const [idx, [ex, ez]] of ([[24, -13], [22.8, -8.4], [20, -2.8], [24, 2.8], [20, 6], [24, 12]] as const).entries()) {
+        place('pilgrim_biblical', ex, ez, -40, 0, 'daven', { seed: idx + 1 });
       }
       // Stand east of the 28-amah altar (x -27..+1), not against its eastern face.
       place('kohen_white', 3.4, 12, -40, 0, 'idle', { fixedY: 0.06 });
@@ -2249,9 +2402,18 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_fire') {
-      // Suppress static altar-top & ramp Kohanim during the heavenly fire climax (Divrei HaYamim II 7:2–3).
-      replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');
-      // Soft tapered translucent heavenly fire pillar grounded directly onto the Bronze Altar (-13, 0)!
+      // Suppress static altar-top, ramp, and upright court Kohanim/Levi'im during the universal prostration (Divrei HaYamim II 7:2–3).
+      replaceExhibits(
+        'Bayis Rishon',
+        'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2',
+        'silver-1', 'silver--1', 'service-1', 'service--1',
+        'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3',
+        'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3',
+        'blessing-1', 'blessing--1',
+      );
+      // Keep King Shlomo's dais consistently at x = 11 across all 3 courtyard scenes (Divrei HaYamim II 6:13).
+      placeKingDais(11);
+      // Soft tapered translucent heavenly fire pillar grounded directly onto the Stone Altar (-13, 0)!
       const fireColumn = new THREE.Group();
       const buildPillarLayer = (key: string, rBot: number, rTop: number, h: number, cBot: number, cMid: number, cTop: number) =>
         geo.get(key, () => {
@@ -2283,7 +2445,7 @@ export function createStoryStage(): StoryStageController {
       baseGlow.scale.set(1.25, 0.42, 1.25);
       baseGlow.position.y = 0.5;
       fireColumn.add(outerBeam, midBeam, innerBeam, baseGlow);
-      fireColumn.position.set(-13 * AMAH, 9.9 * AMAH, 0);
+      fireColumn.position.set(-13 * AMAH, 9.05 * AMAH, 0);
       group.add(fireColumn);
       labels.push({
         id: 'heavenly-fire',
@@ -2292,20 +2454,20 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 7.4,
       });
 
-      // King Shlomo & all Israel bowing prostrate inside the court clear of the front bronze Altar wall.
+      // King Shlomo descends from his dais to bow beside it; ALL 6 ordinary Israelites bow strictly in Ezras Yisrael (x >= 17.5, Keilim 1:8-9)!
       place('king_shlomo', 11.5, 4.5, -13, 0, 'prostrate', {
         label: { en: 'King Shlomo & Israel Bowing', he: 'שלמה וישראל משתחווים' },
         labelYOffsetM: 1.55,
         fixedY: 0.06,
       });
-      for (const [px, pz] of [[12, 11], [15, 5], [15, -4], [12, -11], [7, 13], [7, -12]] as const) {
-        place('pilgrim_biblical', px, pz, -13, 0, 'prostrate', { fixedY: 0.06 });
+      for (const [idx, [px, pz]] of ([[18, 5.5], [18, -5.5], [21, 3.0], [21, -3.0], [23.5, 9.5], [23.5, -9.5]] as const).entries()) {
+        place('pilgrim_biblical', px, pz, -13, 0, 'prostrate', { fixedY: 0.06, seed: idx + 1 });
       }
 
       fxUpdate = (elapsed, sceneElapsed) => {
-        const drop = Math.min(1, sceneElapsed / 1.4);
-        // Grounded solidly on the Altar fire at t=0 with subtle vertical pulse as it settles.
-        fireColumn.position.y = (9.9 + (1 - drop) * 0.4) * AMAH;
+        // Heavenly fire descends from sky (y = 48 -> 9.05 amos) synced to 'sf_descend' SFX (t = 1.6..3.1 s).
+        const drop = THREE.MathUtils.smoothstep(sceneElapsed, 1.6, 3.1);
+        fireColumn.position.y = THREE.MathUtils.lerp(48, 9.05, drop) * AMAH;
         const flicker = 0.92 + 0.14 * Math.sin(elapsed * 14);
         outerBeam.scale.set(flicker, 1, flicker);
         const midF = 0.94 + 0.11 * Math.sin(elapsed * 17 + 1.1);
@@ -2318,79 +2480,86 @@ export function createStoryStage(): StoryStageController {
     }
 
     // =========================================================================
-    // STORY 3: SHIMON HATZADDIK'S FORTY YEARS OF MIRACLES (Ezra Bayis Sheni)
+    // STORY #36: SHIMON HATZADDIK'S FORTY YEARS OF MIRACLES (Ezra Bayis Sheni)
     // =========================================================================
     if (sceneId === 'shimon_goral') {
-      // Wooden Kalpi urn + Shimon HaTzaddik raising the boxwood lot "LaHashem" in his RIGHT hand!
-      // He draws the goat lots in Bigdei Lavan (Yoma 3:8-9; Rambam, Avodas Yom HaKippurim 4:1). The lots were
-      // boxwood (eshkeroa) in his day; Ben Gamla made them gold only later (Yoma 3:9; Rambam 3:1).
-      // Sculpted plain boxwood (eshkeroa) Kalpi urn — stepped base, paneled chest, carved lip & dark hollow mouth
-      // (Yoma 39a; Rambam, Avodas Yom HaKippurim 3:1). Ben Gamla introduced gold lots only later.
+      // Suppress Ezra 3:10 foundation-day musicians so the Yom Kippur goat lottery stands solemn and uncluttered.
+      replaceExhibits(
+        'Bayis Sheni before Herod',
+        'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3',
+        'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3',
+        'silver--1', 'silver-1',
+      );
+      // Narrow boxwood (eshkeroa) Kalpi urn — opening fitting only two hands (Yoma 39a; Rambam, Avodas Yom HaKippurim 3:1).
       const kalpiGroup = new THREE.Group();
-      const kalpiWoodGeo = geo.get('merged:story-kalpi-wood', () => {
-        const [kw, kh, kd, wt] = [0.72, 0.88, 0.62, 0.055];
+      const kalpiWoodGeo = geo.get('merged:story-kalpi-wood-v2', () => {
+        const [kw, kh, kd, wt] = [0.46, 0.88, 0.38, 0.055];
         const parts: THREE.BufferGeometry[] = [
-          // Stepped base plinth
           coloredPart(geo.box(kw + 0.14, 0.09, kd + 0.14), null, [0, 0.045, 0]),
           coloredPart(geo.box(kw + 0.06, 0.07, kd + 0.06), null, [0, 0.125, 0]),
-          // Four outer chest walls leaving a true hollow opening at the top
           coloredPart(geo.box(wt, kh - 0.16, kd), null, [-(kw - wt) / 2, 0.16 + (kh - 0.16) / 2, 0]),
           coloredPart(geo.box(wt, kh - 0.16, kd), null, [(kw - wt) / 2, 0.16 + (kh - 0.16) / 2, 0]),
           coloredPart(geo.box(kw - 2 * wt, kh - 0.16, wt), null, [0, 0.16 + (kh - 0.16) / 2, -(kd - wt) / 2]),
           coloredPart(geo.box(kw - 2 * wt, kh - 0.16, wt), null, [0, 0.16 + (kh - 0.16) / 2, (kd - wt) / 2]),
-          // Flared carved upper collar rim molding around the open mouth
-          coloredPart(geo.box(wt + 0.06, 0.075, kd + 0.09), null, [-(kw - wt) / 2 - 0.02, kh + 0.02, 0]),
-          coloredPart(geo.box(wt + 0.06, 0.075, kd + 0.09), null, [(kw - wt) / 2 + 0.02, kh + 0.02, 0]),
-          coloredPart(geo.box(kw + 0.09, 0.075, wt + 0.06), null, [0, kh + 0.02, -(kd - wt) / 2 - 0.02]),
-          coloredPart(geo.box(kw + 0.09, 0.075, wt + 0.06), null, [0, kh + 0.02, (kd - wt) / 2 + 0.02]),
+          coloredPart(geo.box(wt + 0.05, 0.075, kd + 0.08), null, [-(kw - wt) / 2 - 0.02, kh + 0.02, 0]),
+          coloredPart(geo.box(wt + 0.05, 0.075, kd + 0.08), null, [(kw - wt) / 2 + 0.02, kh + 0.02, 0]),
+          coloredPart(geo.box(kw + 0.08, 0.075, wt + 0.05), null, [0, kh + 0.02, -(kd - wt) / 2 - 0.02]),
+          coloredPart(geo.box(kw + 0.08, 0.075, wt + 0.05), null, [0, kh + 0.02, (kd - wt) / 2 + 0.02]),
         ];
-        // Corner stiles and recessed panel rails on all four sides
-        for (const sx of [-1, 1]) {
-          for (const sz of [-1, 1]) {
-            parts.push(coloredPart(geo.box(0.08, kh - 0.14, 0.08), null, [sx * (kw / 2 - 0.02), 0.16 + (kh - 0.14) / 2, sz * (kd / 2 - 0.02)]));
-          }
-          parts.push(
-            coloredPart(geo.box(0.028, 0.055, kd - 0.12), null, [sx * (kw / 2 + 0.008), 0.25, 0]),
-            coloredPart(geo.box(0.028, 0.055, kd - 0.12), null, [sx * (kw / 2 + 0.008), kh - 0.08, 0]),
-            coloredPart(geo.box(kw - 0.12, 0.055, 0.028), null, [0, 0.25, sx * (kd / 2 + 0.008)]),
-            coloredPart(geo.box(kw - 0.12, 0.055, 0.028), null, [0, kh - 0.08, sx * (kd / 2 + 0.008)]),
-          );
-        }
         return mergeAndDispose(parts);
       });
-      const kalpiCavity = new THREE.Mesh(geo.box(0.58, 0.06, 0.48), mats.charredWood);
+      const kalpiCavity = new THREE.Mesh(geo.box(0.32, 0.06, 0.24), mats.charredWood);
       kalpiCavity.position.y = 0.78;
       kalpiGroup.add(new THREE.Mesh(kalpiWoodGeo, mats.wood), kalpiCavity);
-      putObj(kalpiGroup, 6, -15, 0, 16);
+      putObj(kalpiGroup, 7.8, -15, 0, 16.04);
+      labels.push({
+        id: 'kalpi-urn',
+        text: { en: 'Boxwood Kalpi Urn', he: 'הקלפי מעץ אשכרוע' },
+        target: kalpiGroup,
+        yOffsetM: 1.25,
+      });
 
-      const shimon = place('kohen_gadol_lavan', 7.5, -15, 2, -15, 'raise_right_lot', {
+      const shimon = place('kohen_gadol_lavan', 9.3, -15, 3.8, -15, 'raise_right_lot', {
         label: { en: 'Shimon HaTzaddik (Right Hand: “LaHashem”)', he: 'שמעון הצדיק — גורל ״לה׳״ בימינו' },
-        fixedY: 16,
+        fixedY: 16.04,
       });
-      // Realistic palm-sized engraved boxwood lot tablet in his raised right hand.
-      const boxwoodLot = new THREE.Mesh(geo.box(0.11, 0.14, 0.02), mats.wood);
-      shimon.handHold.add(boxwoodLot);
+      // Pale boxwood (eshkeroa) lot tablets in BOTH hands (Yoma 4:1: "LaHashem" in right, "La'Azazel" in left)
+      const rightLot = new THREE.Mesh(geo.box(0.11, 0.14, 0.02), mats.boxwood);
+      shimon.handHold.add(rightLot);
+      const leftLot = new THREE.Mesh(geo.box(0.11, 0.14, 0.02), mats.boxwood);
+      shimon.leftHandHold.add(leftLot);
 
-      // Facing west, the Segan is on his right (north) and the Rosh Beis Av on his left (Yoma 3:9).
-      place('kohen_white', 8.2, -17.5, 2, -15, 'cheer', {
+      // Facing west, the Segan is on his right (north) and the Rosh Beis Av on his left (Yoma 3:9) — solemn Yom Kippur stance!
+      place('kohen_white', 10.0, -17.5, 3.8, -15, 'idle', {
         label: { en: 'Segan HaKohanim', he: 'סגן הכהנים' },
-        fixedY: 16,
+        fixedY: 16.04,
       });
-      place('kohen_white', 8.2, -12.5, 2, -15, 'cheer', {
+      place('kohen_white', 10.0, -12.5, 3.8, -15, 'daven', {
         label: { en: 'Rosh Beis Av', he: 'ראש בית אב' },
-        fixedY: 16,
+        fixedY: 16.04,
       });
-      // The two Yom Kippur goats (Se'irim) standing facing west (Yoma 4:2: crimson strip on horns vs neck).
-      putObj(buildStoryGoat(mats, geo, 'horns'), 3.5, -12.5, -Math.PI / 2, 16);
-      putObj(buildStoryGoat(mats, geo, 'neck'), 3.5, -17.5, -Math.PI / 2, 16);
+      // Both Yom Kippur goats shifted +1.8 amos east so muzzle sits at x = 3.88, cleanly clear of Yesod (x <= 3.0)!
+      const goatAzazel = putObj(buildStoryGoat(mats, geo, 'horns'), 5.3, -12.5, -Math.PI / 2, 16.04);
+      const goatHashem = putObj(buildStoryGoat(mats, geo, 'neck'), 5.3, -17.5, -Math.PI / 2, 16.04);
+      const gAzAnchor = new THREE.Object3D();
+      gAzAnchor.position.set(goatAzazel[0] * AMAH, goatAzazel[1] * AMAH, goatAzazel[2] * AMAH);
+      const gHaAnchor = new THREE.Object3D();
+      gHaAnchor.position.set(goatHashem[0] * AMAH, goatHashem[1] * AMAH, goatHashem[2] * AMAH);
+      group.add(gAzAnchor, gHaAnchor);
+      labels.push(
+        { id: 'goat-azazel', text: { en: 'Goat “La’Azazel”', he: 'שעיר לעזאזל' }, target: gAzAnchor, yOffsetM: 1.35 },
+        { id: 'goat-hashem', text: { en: 'Goat “LaHashem”', he: 'שעיר לה׳' }, target: gHaAnchor, yOffsetM: 1.35 },
+      );
       return;
     }
 
     if (sceneId === 'shimon_wool') {
+      // Suppress ambient Birkas Kohanim pair standing on the Ulam landing behind Shimon during the crimson wool miracle.
+      replaceExhibits('Bayis Sheni before Herod', 'blessing--1', 'blessing-1');
       // Gently curved, tapered draped crimson wool ribbon (Leshon Shel Zehoris, Yoma 67a) suspended from a
-      // slender gilded crossbar anchored across the Ezra Ulam doorway reveal (x = -51.6, z = ±6.98 amos inner liners) — no step pole.
+      // slender gilded crossbar anchored across the Ezra Ulam doorway reveal (x = -51.6, z = ±6.98 amos inner liners).
       const stripGroup = new THREE.Group();
-      const spanM = 13.96 * AMAH; // 6.70 m spanning flush between the inner stone doorway jamb liners (±6.98 amos)
+      const spanM = 13.96 * AMAH;
       const barGeo = geo.get('shimon-ulam-crossbar', () => mergeAndDispose([
         coloredPart(geo.cyl(0.032, 0.032, spanM, 10), null, [0, 0, 0], [Math.PI / 2, 0, 0]),
         coloredPart(geo.cyl(0.075, 0.075, 0.14, 10), null, [0, 0, -spanM / 2 + 0.07], [Math.PI / 2, 0, 0]),
@@ -2403,16 +2572,13 @@ export function createStoryStage(): StoryStageController {
       ribbonPivot.position.set(0, -0.03, 0);
       const ribbonGeo = geo.get('merged:shimon-wool-tongue', () => {
         const parts: THREE.BufferGeometry[] = [];
-        // Soft knotted wool tie wrapping the gilded ring at the top of the draped ribbon.
         parts.push(coloredPart(geo.torus(0.062, 0.030, 8, 14), null, [0, 0.01, 0], [0, 0, 0]));
-        // Closed thick curved tongue-shaped ribbon (FrontSide) flaring softly mid-drape and tapering to a rounded tip.
         const segsY = 20;
         const len = 2.05;
         const positions: number[] = [];
         const uvs: number[] = [];
         const indices: number[] = [];
         const widthAt = (u: number): number => {
-          // Starts narrow at the knot (0.075 half-width), widens gently to 0.155, tapers to a soft tongue tip.
           const flare = Math.sin(u * Math.PI * 0.78);
           const tip = Math.max(0.06, Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (u - 0.62) / 0.38), 2))));
           return (0.068 + 0.092 * flare) * tip;
@@ -2420,7 +2586,6 @@ export function createStoryStage(): StoryStageController {
         const swayX = (u: number): number => 0.11 * Math.sin(u * Math.PI * 1.45) + 0.045 * u * u;
         const waveZ = (u: number): number => 0.065 * Math.sin(u * Math.PI * 1.9);
         const thickAt = (u: number): number => 0.022 * (1 - 0.45 * u);
-        // Build front (+X), back (-X), and side edge strips cleanly as a closed FrontSide mesh.
         for (let iy = 0; iy <= segsY; iy++) {
           const u = iy / segsY;
           const y = -u * len;
@@ -2428,7 +2593,6 @@ export function createStoryStage(): StoryStageController {
           const cx = swayX(u);
           const cz = waveZ(u);
           const th = thickAt(u);
-          // 4 vertices per ring: front-left, front-right, back-right, back-left (facing +X / -X outward)
           positions.push(
             cx + th, y, cz - w,
             cx + th, y, cz + w,
@@ -2445,7 +2609,6 @@ export function createStoryStage(): StoryStageController {
             indices.push(a + s, b + s1, b + s, a + s, a + s1, b + s1);
           }
         }
-        // Top & bottom end caps so the closed ribbon has zero open seams (outward FrontSide winding).
         const last = segsY * 4;
         indices.push(0, 2, 1, 0, 3, 2);
         indices.push(last, last + 1, last + 2, last, last + 2, last + 3);
@@ -2461,9 +2624,7 @@ export function createStoryStage(): StoryStageController {
       const ribbon = new THREE.Mesh(ribbonGeo, mats.woolRibbon);
       ribbonPivot.add(ribbon);
       stripGroup.add(ribbonPivot);
-      // Recessed 0.6 amos inside the stone doorway reveal between the ashlar jamb liners (x = -56..-50.95, z = ±6.98 amos).
       putObj(stripGroup, -51.6, 0, 0, 30.2);
-      const ulamTread = (x: number): number => secondTempleUlamTopAt(x) ?? 16;
       labels.push({
         id: 'crimson-wool',
         text: { en: 'Leshon Shel Zehoris Turning White!', he: 'לשון של זהורית מלבינה!' },
@@ -2471,19 +2632,23 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 0.55,
       });
 
-      place('kohen_gadol_zahav', -36.5, -2.2, -43, 0, 'bless', {
+      // Bigdei Lavan (Yoma 6:8–7:3: wool turns white while Kohen Gadol still wears white linen!); omit fixedY so standAt() fits any Ulam Shittah!
+      place('kohen_gadol_lavan', -36.5, -2.2, -43, 0, 'daven', {
         label: { en: 'Shimon HaTzaddik', he: 'שמעון הצדיק' },
-        fixedY: ulamTread(-36.5),
       });
       for (const [kx, kz] of [[-35.6, 3.0], [-36.2, -5.5], [-38.6, -4.8]] as const) {
-        place('kohen_white', kx, kz, -43, 0, 'cheer', { fixedY: ulamTread(kx) });
+        place('kohen_white', kx, kz, -43, 0, 'idle');
       }
 
       const crimsonCol = new THREE.Color(0xb82222);
       const snowWhite = new THREE.Color(0xffffff);
       const whiteEmissive = new THREE.Color(0xfff8e8);
+      addCleanup(() => {
+        mats.woolRibbon.color.setHex(0xb82222);
+        mats.woolRibbon.emissive.setHex(0x000000);
+        mats.woolRibbon.emissiveIntensity = 0;
+      });
       fxUpdate = (elapsed, sceneElapsed) => {
-        // Smooth miraculous transition from crimson -> glowing snow-white over 2..7 sec!
         const t = THREE.MathUtils.clamp((sceneElapsed - 1.5) / 4.5, 0, 1);
         mats.woolRibbon.color.copy(crimsonCol).lerp(snowWhite, t);
         mats.woolRibbon.emissive.copy(whiteEmissive);
@@ -2496,18 +2661,21 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shimon_menorah') {
       // Suppress the era Kohen Gadol & static 'lights' Kohen so only Shimon HaTzaddik appears at the Menorah.
-      // Leave 'lamps' intact so the real golden Menorah flames keep burning.
       replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol', 'lights');
-      // Shimon HaTzaddik inside the Heichal tending the miraculous Western Lamp (Ner HaMa'aravi)!
-      const shimon = place('kohen_gadol_zahav', -98.0, 6.2, -100.28, 7.5, 'tend_menorah', {
+      // Shimon HaTzaddik closer to the Menorah, pouring a sculpted half-log bazach cruse into the exact Ner HaMa'aravi flame!
+      const shimon = place('kohen_gadol_zahav', -98.8, 7.25, -100.18, 7.5, 'tend_menorah', {
         label: { en: 'Shimon HaTzaddik at the Menorah', he: 'שמעון הצדיק ליד המנורה' },
         fixedY: 22.08,
       });
-      const oilCruse = new THREE.Mesh(geo.cyl(0.052, 0.072, 0.22, 10), mats.gold);
-      oilCruse.rotation.x = 1.05;
+      const oilCruse = new THREE.Mesh(geo.lathe('shimon-bazach', [
+        [0, -0.07], [0.042, -0.065], [0.055, -0.01], [0.038, 0.04], [0.022, 0.075], [0.030, 0.095], [0.018, 0.095],
+      ], 10), mats.gold);
+      oilCruse.rotation.x = Math.PI * 1.32;
+      const cruseSpout = new THREE.Object3D();
+      cruseSpout.position.set(0, 0.095, 0);
+      oilCruse.add(cruseSpout);
       shimon.handHold.add(oilCruse);
 
-      // Soft additive translucent halo so the Ner HaMa'aravi flame & Shimon's face shine clearly.
       const innerHaloMat = new THREE.MeshBasicMaterial({
         color: 0xffd27a,
         transparent: true,
@@ -2537,8 +2705,8 @@ export function createStoryStage(): StoryStageController {
         oilStreamMat.dispose();
       });
       const halo = new THREE.Group();
-      const lampTargetX = -100.28 * AMAH;
-      const lampTargetY = 25.45 * AMAH;
+      const lampTargetX = -100.18 * AMAH;
+      const lampTargetY = 25.258 * AMAH;
       const lampTargetZ = 7.5 * AMAH;
       halo.position.set(lampTargetX, lampTargetY, lampTargetZ);
       const innerHalo = new THREE.Mesh(geo.sphere(0.14, 12, 10), innerHaloMat);
@@ -2572,10 +2740,10 @@ export function createStoryStage(): StoryStageController {
       const _refAlt = new THREE.Vector3(1, 0, 0);
       const oilPosAttr = oilStreamGeo.getAttribute('position') as THREE.BufferAttribute;
       fxUpdate = (elapsed) => {
-        shimon.rightArm.rotation.x = -1.78 + Math.sin(elapsed * 1.8) * 0.06;
-        shimon.rightForearm.rotation.x = -0.26;
+        shimon.rightArm.rotation.x = -1.62 + Math.sin(elapsed * 1.8) * 0.05;
+        shimon.rightForearm.rotation.x = -0.25;
         shimon.root.updateMatrixWorld(true);
-        _spoutWorld.set(0, 0.11, 0.08).applyMatrix4(oilCruse.matrixWorld);
+        cruseSpout.getWorldPosition(_spoutWorld);
         group.worldToLocal(_spoutWorld);
         const targetLocal = _vOff.copy(_lampWorld);
         group.worldToLocal(targetLocal);
@@ -2583,7 +2751,7 @@ export function createStoryStage(): StoryStageController {
         if (dist > 0.02 && dist < 1.8) {
           oilStream.visible = true;
           const drop = _spoutWorld.y - targetLocal.y;
-          const arcLift = drop > 0.04 ? 0 : Math.max(0.08, 0.10 - drop * 0.4);
+          const arcLift = drop > 0.04 ? 0 : Math.max(0.04, 0.06 - drop * 0.25);
           for (let i = 0; i <= oilSegs; i++) {
             const u = i / oilSegs;
             const px = THREE.MathUtils.lerp(_spoutWorld.x, targetLocal.x, u);
@@ -2592,7 +2760,6 @@ export function createStoryStage(): StoryStageController {
               ? _spoutWorld.y - drop * (u * u)
               : THREE.MathUtils.lerp(_spoutWorld.y, targetLocal.y, u) + arcLift * 4 * u * (1 - u);
             _p.set(px, py, pz);
-            // Analytical tangent matching gravity-curved parabola
             const tx = targetLocal.x - _spoutWorld.x;
             const tz = targetLocal.z - _spoutWorld.z;
             const ty = drop > 0.04
@@ -2602,7 +2769,7 @@ export function createStoryStage(): StoryStageController {
             const ref = Math.abs(_tan.y) > 0.92 ? _refAlt : _refUp;
             _side.crossVectors(_tan, ref).normalize();
             _binorm.crossVectors(_side, _tan).normalize();
-            const radius = THREE.MathUtils.lerp(0.011, 0.0065, u);
+            const radius = THREE.MathUtils.lerp(0.009, 0.0055, u);
             for (let j = 0; j <= oilRadial; j++) {
               const ang = (j / oilRadial) * Math.PI * 2;
               const ca = Math.cos(ang) * radius;
@@ -2630,30 +2797,32 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shimon_fire') {
-      // Kohanim carrying just two logs up the Mizbeach ramp + Shimon HaTzaddik watching!
-      // Place Shimon on the east Azarah side of the ramp so both he and the ascending Kohanim stay unoccluded.
+      // Suppress stationary ambient ramp Kohanim alongside the walking log-bearers.
+      replaceExhibits('Bayis Sheni before Herod', 'ramp-0', 'ramp-1', 'ramp-2');
+      // Place Shimon on the east Azarah side of the ramp (slab top y = 16.04) so he and both ascending Kohanim stay unoccluded.
       place('kohen_gadol_zahav', 2, 19, -13, 8, 'idle', {
         label: { en: 'Shimon HaTzaddik', he: 'שמעון הצדיק' },
-        fixedY: 16,
+        fixedY: 16.04,
       });
-      const k1 = place('kohen_white', -13, 20, -13, 0, 'walk', {
+      // Both Kohanim ascend strictly along the EAST side of the Kevesh ramp (Zevachim 62b)!
+      const k1 = place('kohen_white', -9.5, 20, -9.5, 0, 'walk', {
         label: { en: 'Kohanim with Two Logs', he: 'כהנים עם שני גזירי עצים' },
-        walkTo: [-13, 10],
+        walkTo: [-9.5, 15],
         walkDur: 9,
         fixedY: sheniRampY(20),
       });
       const log1 = new THREE.Mesh(geo.cyl(0.06, 0.06, 0.72, 7), mats.wood);
-      log1.rotation.z = Math.PI / 2;
-      k1.handHold.add(log1);
+      log1.rotation.x = Math.PI / 2;
+      k1.shoulderHold.add(log1);
 
-      const k2 = place('kohen_white', -10, 23, -13, 0, 'walk', {
-        walkTo: [-11, 13],
+      const k2 = place('kohen_white', -7.5, 23, -7.5, 0, 'walk', {
+        walkTo: [-7.5, 13],
         walkDur: 9,
         fixedY: sheniRampY(23),
       });
       const log2 = new THREE.Mesh(geo.cyl(0.06, 0.06, 0.72, 7), mats.wood);
-      log2.rotation.z = Math.PI / 2;
-      k2.handHold.add(log2);
+      log2.rotation.x = Math.PI / 2;
+      k2.shoulderHold.add(log2);
       return;
     }
 
@@ -2661,7 +2830,7 @@ export function createStoryStage(): StoryStageController {
     // STORY 4: KING AGRIPPAS CARRYING HIS BIKKURIM BASKET (Herodian Bayis Sheni)
     // =========================================================================
     if (sceneId === 'agrippas_steps') {
-      // Vibrant Bikkurim procession halting cleanly south of the bottom Southern Steps riser (d=39.9, z≈551.7)
+      // Vibrant Bikkurim procession halting cleanly south of the bottom Southern Steps riser (d=39.9, z≈553.3 at u=5)
       // and clear east of the u=-10 Ophel mikveh curb!
       const ox = buildStoryOx(mats, geo, { gildedHorns: true, garland: true });
       const oxStart = standAt(-98, 568);
@@ -2680,25 +2849,28 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'Flute Player (Chalil)', he: 'החליל המכה לפניהם' },
         walkTo: [-94.5, 554.5],
         walkDur: 10,
+        seed: 1,
       });
-      const flute = new THREE.Mesh(geo.cyl(0.014, 0.016, 0.42, 6), mats.wood);
-      flute.rotation.z = Math.PI * 0.48;
-      flutist.handHold.add(flute);
+      flutist.head.add(buildLipFluteProp());
 
       const agrippas = place('king_agrippas', -100, 573, -98, 520, 'carry_shoulder', {
         label: { en: 'King Agrippas', he: 'אגריפס המלך' },
         walkTo: [-100, 561],
         walkDur: 10,
       });
-      agrippas.shoulderHold.add(buildBikkurimBasketProp(mats, geo, true));
+      attachShoulderBasket(agrippas, true);
 
-      for (const [px, pz] of [[-103, 575], [-94, 574], [-101, 579], [-95.5, 579]] as const) {
+      for (const [idx, [px, pz]] of ([[-103, 575], [-94, 574], [-101, 579], [-95.5, 579]] as const).entries()) {
         const p = place('pilgrim_herodian', px, pz, -98, 520, 'carry_shoulder', {
           walkTo: [px, pz - 12],
           walkDur: 10,
+          seed: idx + 2,
         });
-        p.shoulderHold.add(buildBikkurimBasketProp(mats, geo, false));
+        attachShoulderBasket(p, false);
       }
+      // Jerusalem artisans rising beside the approach to greet the pilgrims (Bikkurim 3:3)
+      place('pilgrim_herodian', -91, 560, -98, 560, 'speak_joy', { seed: 10 });
+      place('pilgrim_herodian', -105, 560, -98, 560, 'idle', { seed: 11 });
 
       fxUpdate = (_elapsed, sceneElapsed) => {
         const u = Math.min(1, sceneElapsed / 10);
@@ -2712,78 +2884,94 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'agrippas_shoulder') {
-      // King Agrippas carrying the golden Bikkurim basket on his own shoulder across Har HaBayis!
+      // King Agrippas carrying the golden Bikkurim basket on his own shoulder across Ezras Nashim (floor y = 6.04)!
       const agrippas = place('king_agrippas', 96, 6, 40, 0, 'carry_shoulder', {
         label: { en: 'King Agrippas Carrying His Basket', he: 'אגריפס המלך נושא את הטנא על כתפו' },
         walkTo: [68, 2],
         walkDur: 10,
-        fixedY: 6,
+        fixedY: 6.04,
       });
-      agrippas.shoulderHold.add(buildBikkurimBasketProp(mats, geo, true));
+      attachShoulderBasket(agrippas, true);
 
-      for (const [px, pz] of [[102, 10], [103, -4.5], [108, 8], [108, 0]] as const) {
+      for (const [idx, [px, pz]] of ([[92, 9], [99, 1.5], [100, 9.5], [103, 4]] as const).entries()) {
         const p = place('pilgrim_herodian', px, pz, 40, 0, 'carry_shoulder', {
           walkTo: [px - 28, pz - 4],
           walkDur: 10,
-          fixedY: 6,
+          fixedY: 6.04,
+          seed: idx + 2,
         });
-        p.shoulderHold.add(buildBikkurimBasketProp(mats, geo, false));
+        attachShoulderBasket(p, false);
       }
       return;
     }
 
     if (sceneId === 'agrippas_hallel') {
-      // Entering Sha'ar Nikanor as the Levitical choir sings "Aromimcha Hashem"!
-      // Ezras Yisrael is 13.5 up to x = 14 and then rises to the Kohanim floor (16) by x = 10, so every height here
-      // comes from the real ground (`standAt`), sampled along Agrippas's whole walk, never a fixed 16.
+      // Suppress ambient entry Kohanim & semicircular-step musicians so the Duchan choir stays uncluttered.
+      replaceExhibits('Bayis Sheni', 'entry-1', 'entry--1', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3');
       const agrippas = place('king_agrippas', 28, 2, -13, 0, 'carry_shoulder', {
         label: { en: 'King Agrippas Entering Azarah', he: 'אגריפס המלך נכנס לעזרה' },
         walkTo: [12, 2],
         walkDur: 10,
       });
-      agrippas.shoulderHold.add(buildBikkurimBasketProp(mats, geo, true));
+      attachShoulderBasket(agrippas, true);
 
-      // Levitical choir with harps & silver trumpets flanking the entry. The side chambers of Pinchas HaMalbish and
-      // Osei Chavitin fill x 17–25 at |z| 13–25 (`templeEras.ts`), so the singers stand in the open court, |z| <= 11.5.
-      const choirSpots: readonly [number, number][] = [[18.8, -5.2], [17, -9], [15.5, -11.5], [18.8, 5.2], [17, 9], [15.5, 11.5]];
+      // Levi'im sing & play kinnoros ON THE DUCHAN (x in [10, 14]); ONLY Kohanim blow silver Chatzotzros (Bamidbar 10:8)!
+      const choirSpots: readonly [number, number][] = [[11.0, -5.2], [13.0, -8.5], [11.0, -11.2], [11.0, 5.2], [13.0, 8.5], [11.0, 11.2]];
       for (let i = 0; i < choirSpots.length; i++) {
         const [lx, lz] = choirSpots[i]!;
-        const lev = place('levi_choir', lx, lz, 20, 2, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', {
-          label: i === 0 ? { en: 'Levitical Choir (Psalm 30)', he: 'מקהלת הלוויים (תהילים ל׳)' } : undefined,
+        const isTrumpet = i % 3 === 1;
+        const mus = place(isTrumpet ? 'kohen_white' : 'levi_choir', lx, lz, 16, 2, isTrumpet ? 'blow_trumpet' : 'play_harp', {
+          label: i === 0
+            ? { en: 'Levitical Choir on the Duchan (Psalm 30)', he: 'מקהלת הלוויים על הדוכן (תהילים ל׳)' }
+            : i === 1
+              ? { en: 'Kohanim (Silver Trumpets)', he: 'כהנים בחצוצרות הכסף' }
+              : undefined,
         });
-        if (i % 2 === 0) lev.handHold.add(buildHarpProp(mats, geo));
-        else lev.head.add(buildLipTrumpetProp(mats, geo));
+        if (isTrumpet) mus.head.add(buildLipTrumpetProp(mats, geo));
+        else mus.leftHandHold.add(buildHarpProp(mats, geo));
       }
       return;
     }
 
     if (sceneId === 'agrippas_tenufah') {
-      // Halachically accurate Tenufah beside the SOUTHWEST corner of the Mizbeach (clear of x∈[-29,+3], z∈[-16,+16] and west of the ramp x∈[-21,-5])!
-      const agrippas = place('king_agrippas', -25.6, 21.6, -23.0, 20.2, 'tenufah', {
+      // Halachically accurate Tenufah beside the SOUTHWEST corner of the Mizbeach (floor y = 16.04), hands synchronized!
+      const agrippas = place('king_agrippas', -25.4, 21.3, -23.2, 20.1, 'tenufah', {
         label: { en: 'King Agrippas (Mikra Bikkurim)', he: 'אגריפס המלך במקרא ביכורים' },
-        fixedY: 16,
+        fixedY: 16.04,
+        phase: 0,
       });
-      const kohen = place('kohen_white', -23.0, 20.2, -25.6, 21.6, 'tenufah', {
+      const kohen = place('kohen_white', -23.2, 20.1, -25.4, 21.3, 'tenufah_kohen', {
         label: { en: 'Officiating Kohen (Tenufah)', he: 'הכהן מניף עמו את הטנא' },
-        fixedY: 16,
+        fixedY: 16.04,
+        phase: 0,
       });
-      // Shared golden basket suspended right between their outstretched hands, waving smoothly!
       const sharedBasket = buildBikkurimBasketProp(mats, geo, true);
-      sharedBasket.position.set(-24.3 * AMAH, 16 * AMAH + 1.12, 20.9 * AMAH);
       group.add(sharedBasket);
-      void agrippas;
-      void kohen;
-      fxUpdate = (elapsed) => {
-        sharedBasket.position.x = -24.3 * AMAH + Math.sin(elapsed * 2.2) * 0.20;
-        sharedBasket.position.y = 16 * AMAH + 1.14 + Math.cos(elapsed * 2.2) * 0.14;
+      const _lp = new THREE.Vector3();
+      const _rp = new THREE.Vector3();
+      fxUpdate = (_elapsed, sceneElapsed) => {
+        if (sceneElapsed >= 6.5) {
+          // Set down gently beside the SW corner of the Altar (Bikkurim 3:6)
+          sharedBasket.position.set(-26.2 * AMAH, 16.04 * AMAH, 17.8 * AMAH);
+          agrippas.action = 'daven';
+          kohen.action = 'idle';
+        } else {
+          agrippas.action = 'tenufah';
+          kohen.action = 'tenufah_kohen';
+          getForearmPalmWorldPos(agrippas.leftForearm, _lp);
+          getForearmPalmWorldPos(agrippas.rightForearm, _rp);
+          sharedBasket.position.addVectors(_lp, _rp).multiplyScalar(0.5);
+          sharedBasket.position.y -= 0.04;
+        }
       };
+      update(0, 0);
       return;
     }
 
     // The Makkos 24b fox: one choreography shared by both ruin scenes. All times are scene-seconds.
     const addAkivaFox = (ruins: THREE.Group, choreographed: boolean): ((s: number) => void) => {
       const rig = buildStoryFox(mats, geo);
-      rig.group.scale.setScalar(1.5);
+      rig.group.scale.setScalar(1.22);
       ruins.add(rig.group);
       labels.push({
         id: 'makkos-fox',
@@ -2848,7 +3036,7 @@ export function createStoryStage(): StoryStageController {
         rig.legBR.rotation.x = sw;
         rig.legFR.rotation.x = -sw;
         rig.legBL.rotation.x = -sw;
-        rig.group.position.set(pos.x, 0, pos.z);
+        rig.group.position.set(pos.x, ruinMoundY(pos.x, pos.z), pos.z);
         rig.group.rotation.y = yaw;
         rig.body.position.y = Math.abs(Math.sin(phase)) * 0.018 * (amp / 0.72);
         rig.body.rotation.x = -Math.cos(phase) * 0.025 * (amp / 0.72);
@@ -2885,15 +3073,15 @@ export function createStoryStage(): StoryStageController {
     // STORY 5: RABBI AKIVA'S LAUGHTER & THE THIRD TEMPLE PROMISE
     // =========================================================================
     if (sceneId === 'akiva_twilight') {
-      // POST-CHURBAN ruined Kodesh HaKodashim (Makkos 24b / Michah 3:12): Bayis Sheni sages in Tannaic dress, Temple hidden
+      // POST-CHURBAN ruined Kodesh HaKodashim (Makkos 24b / Michah 3:12): Even HaShtiyah centered at canonical datum x = -124 amos!
       const ruins = buildChurbanRuins(mats, geo);
-      putObj(ruins, -94, 0, 0, 0);
+      putObj(ruins, -124, 0, 0, 0);
       // Rabban Gamliel, R' Elazar ben Azaryah and R' Yehoshua bowed in grief, facing the ruined Devir (west)
-      place('tanna_sage', -71, 12.4, -94, 0, 'weep', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
-      place('tanna_sage', -70, 4.4, -94, 0, 'weep', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
-      place('tanna_sage', -67, 8.6, -94, 0, 'weep', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
+      place('tanna_sage', -101, 12.4, -124, 0, 'weep', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
+      place('tanna_sage', -100, 4.4, -124, 0, 'weep', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
+      place('tanna_sage', -97, 8.6, -124, 0, 'weep', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
       // Rabbi Akiva stands calm and radiant, gazing toward the eastern sky
-      place('tanna_sage', -61.5, 7.6, -30, 12, 'speak_joy', {
+      place('tanna_sage', -91.5, 7.6, -60, 12, 'speak_joy', {
         label: { en: 'Rabbi Akiva (Smiling)', he: 'רבי עקיבא (מחייך)' },
         fixedY: 0,
       });
@@ -2903,18 +3091,17 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'akiva_faith') {
-      // Amid the ruins Rabbi Akiva consoles his colleagues: solemn, heartfelt comfort ("Akiva, nichamtanu!") as dawn glows in the east
+      // Amid the ruins (canonical x = -124 datum) Rabbi Akiva consoles his colleagues as dawn glows in the east.
       const ruins = buildChurbanRuins(mats, geo);
-      putObj(ruins, -94, 0, 0, 0);
+      putObj(ruins, -124, 0, 0, 0);
       addEastGlow(ruins);
-      place('tanna_sage', -78.5, 4.5, -69, 4.5, 'consoling', {
+      place('tanna_sage', -108.5, 4.5, -99, 4.5, 'consoling', {
         label: { en: 'Rabbi Akiva', he: 'רבי עקיבא' },
         fixedY: 0,
       });
-      place('tanna_sage', -72.5, 0.6, -78.5, 4.5, 'comforted', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
-      place('tanna_sage', -71.5, 4.6, -78.5, 4.5, 'comforted', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
-      place('tanna_sage', -72.5, 8.6, -78.5, 4.5, 'comforted', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
-      // The fox lingers calmly among the stones: the first visible sign of Zechariah's promise beginning
+      place('tanna_sage', -102.5, 0.6, -108.5, 4.5, 'comforted', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
+      place('tanna_sage', -101.5, 4.6, -108.5, 4.5, 'comforted', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
+      place('tanna_sage', -102.5, 8.6, -108.5, 4.5, 'comforted', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
       const stepFox = addAkivaFox(ruins, false);
       fxUpdate = (_elapsed, sceneElapsed) => {
         stepFox(sceneElapsed);
@@ -2925,9 +3112,9 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'akiva_shlishi_dawn') {
       // Zechariah 8:4–5 fulfilled on the sunlit EAST esplanade of the Third Beis HaMikdash: NO trees anywhere on Har HaBayis (Devarim 16:21).
-      // Plaza benches (x≈170) sit well east of the inner gates and west of the east-side chambers (x ≥ 218); the stream runs along z = 3.
-      const seat = (role: ActorRole, x: number, z: number, label?: BilingualText): void => {
-        const rig = place(role, x, z, x + 12, z, 'seated_staff', { elder: true, fixedY: 0, label });
+      // All actors & paths stay clear of ezrasNashimThird east wall (x = 183.5..186) and soregAndChel (x = 197).
+      const seat = (role: ActorRole, x: number, z: number, seed: number, label?: BilingualText): void => {
+        const rig = place(role, x, z, x + 12, z, 'seated_staff', { elder: true, fixedY: 0, seed, label });
         const staff = buildWalkingStaff(geo, mats);
         rig.handHold.add(staff);
         staffed.push({ rig, staff });
@@ -2935,43 +3122,40 @@ export function createStoryStage(): StoryStageController {
       for (const [zc, len] of [[13.0, 5.4], [29.5, 3.6]] as const) {
         putObj(buildStoneBench(geo, mats, len), 170.9, zc, Math.PI / 2, 0);
       }
-      // Elderly men (modern_frum) on the first bench, elderly women (woman_modern) on the second
-      seat('modern_frum', 170.9, 10.8, { en: 'Elders Seated with Staffs (Zechariah 8:4)', he: 'זקנים יושבים ואיש משענתו בידו' });
-      seat('modern_frum', 170.9, 13.0);
-      seat('modern_frum', 170.9, 15.2);
-      seat('woman_modern', 170.9, 28.4, { en: 'Elderly Women Seated', he: 'זקנות יושבות ברחובות' });
-      seat('woman_modern', 170.9, 30.6);
-      // Children skipping and playing joyfully in the plaza in front of the elders (Zechariah 8:5)
+      seat('modern_frum', 170.9, 10.8, 1, { en: 'Elders Seated with Staffs (Zechariah 8:4)', he: 'זקנים יושבים ואיש משענתו בידו' });
+      seat('modern_frum', 170.9, 13.0, 2);
+      seat('modern_frum', 170.9, 15.2, 3);
+      seat('woman_modern', 170.9, 28.4, 4, { en: 'Elderly Women Seated', he: 'זקנות יושבות ברחובות' });
+      seat('woman_modern', 170.9, 30.6, 5);
+      // Children skipping cleanly west of ezrasNashimThird wall (x <= 179.5) in front of the elders (Zechariah 8:5)
       const rings: { cx: number; cz: number; r: number; w: number; kids: StoryActorRig[] }[] = [
-        { cx: 186, cz: 16, r: 3.2, w: 0.85, kids: [] },
-        { cx: 188, cz: 27.5, r: 2.4, w: -0.95, kids: [] },
+        { cx: 176.2, cz: 18.0, r: 2.6, w: 0.85, kids: [] },
+        { cx: 175.8, cz: 28.5, r: 2.2, w: -0.95, kids: [] },
       ];
       rings[0]!.kids.push(
-        place('child_modern', 186, 16, 0, 0, 'skip_play', { fixedY: 0, label: { en: 'Boys and Girls Playing (Zechariah 8:5)', he: 'ילדים וילדות משחקים ברחובותיה' } }),
-        place('child_modern', 186, 16, 0, 0, 'skip_play', { fixedY: 0, phase: 2.1 }),
-        place('child_modern', 186, 16, 0, 0, 'skip_play', { fixedY: 0, phase: 4.2 }),
+        place('child_modern', 176.2, 18.0, 0, 0, 'skip_play', { fixedY: 0, seed: 10, label: { en: 'Children Playing (Zechariah 8:5)', he: 'ילדים וילדות משחקים ברחובותיה' } }),
+        place('child_modern', 176.2, 18.0, 0, 0, 'skip_play', { fixedY: 0, phase: 2.1, seed: 11 }),
+        place('child_modern', 176.2, 18.0, 0, 0, 'skip_play', { fixedY: 0, phase: 4.2, seed: 12 }),
       );
       rings[1]!.kids.push(
-        place('child_modern', 188, 27.5, 0, 0, 'skip_play', { fixedY: 0, phase: 1.0 }),
-        place('child_modern', 188, 27.5, 0, 0, 'skip_play', { fixedY: 0, phase: 3.3 }),
+        place('child_modern', 175.8, 28.5, 0, 0, 'skip_play', { fixedY: 0, phase: 1.0, seed: 13 }),
+        place('child_modern', 175.8, 28.5, 0, 0, 'skip_play', { fixedY: 0, phase: 3.3, seed: 14 }),
       );
-      // Contemporary Yom Tov families ascending barefoot toward the Temple (south of the benches, and north of the stream)
+      // Families routed cleanly through the |z| <= 5 central gate lane to clear ezrasNashimThird & soregAndChel walls!
       const ascend: readonly (readonly [ActorRole, number, number, number, number])[] = [
-        ['modern_frum', 204, 38, 150, 36], ['woman_modern', 207, 41, 153, 39], ['child_modern', 202, 40, 148, 38],
-        ['modern_frum', 214, -17.5, 150, -9], ['woman_modern', 217, -19.5, 153, -12.5], ['child_modern', 212, -18.5, 148, -11.5],
+        ['modern_frum', 202, 2.2, 150, 12], ['woman_modern', 204, 4.0, 153, 14.5], ['child_modern', 200, 3.2, 148, 13.5],
+        ['modern_frum', 202, -2.2, 150, -9], ['woman_modern', 204, -4.0, 153, -11.5], ['child_modern', 200, -3.2, 148, -10.5],
       ];
       ascend.forEach(([role, x0, z0, x1, z1], i) => {
-        // The northern family starts clear of the east-side chambers (x 200..250, z -12.5..-5) and keeps at z <= -15 until it is west of x = 198.
-        const north = z0 < -15;
         place(role, x0, z0, x1, z1, 'walk', {
-          via: north ? [[196, z0]] : undefined,
-          walkTo: [x1, z1], walkDur: 15, fixedY: 0, phase: i * 0.7,
+          via: [[199, z0 * 0.5], [180, z0 * 0.5]],
+          walkTo: [x1, z1], walkDur: 15, fixedY: 0, phase: i * 0.7, seed: 20 + i,
           label: i === 0 ? { en: 'Families Ascending Barefoot', he: 'משפחות עולות יחפות להר ה׳' } : undefined,
         });
       });
-      // Two Kohanim sound the silver Chatzotzros to welcome the dawn (Bamidbar 10:2), facing the rising sun
+      // Two Kohanim sound the silver Chatzotzros west of ezrasNashimThird wall (x = 181.5), facing the rising sun
       for (const [i, kz] of ([13, 21] as const).entries()) {
-        const k = place('kohen_white', 197.5, kz, 230, kz, 'blow_trumpet', {
+        const k = place('kohen_white', 181.5, kz, 230, kz, 'blow_trumpet', {
           fixedY: 0,
           label: i === 0 ? { en: 'Kohanim Sounding Silver Chatzotzros', he: 'הכהנים תוקעים בחצוצרות הכסף' } : undefined,
         });
@@ -3018,7 +3202,7 @@ export function createStoryStage(): StoryStageController {
           const jitter = ((i * 3 + (side + 1)) % 4) * 0.9;
           const tz = zAt(tx) + side * (halfAt(tx) + 5 + jitter);
           const tzx = tx + (side > 0 ? 4 : 0);
-          treeSpots.push([tzx, tz, terrainHeightAt(tzx * AMAH, tz * AMAH), 1.7 + ((i + side + 2) % 3) * 0.25]);
+          treeSpots.push([tzx, tz, gradedTerrainHeightAt(tzx * AMAH, tz * AMAH), 1.7 + ((i + side + 2) % 3) * 0.25]);
         }
       });
       const [treeBodies, treeFruits] = buildInstancedSpringTrees(mats, geo, treeSpots);
@@ -3028,14 +3212,15 @@ export function createStoryStage(): StoryStageController {
       // Families and an elder on the eastern approach, just outside the Outer East Gate, looking out over the living stream
       place('modern_frum', 262, -7.5, 300, -7.5, 'speak_joy', {
         label: { en: 'Joy Beside the Living Spring', he: 'שמחה ליד המעיין החי' },
+        seed: 1,
       });
-      place('woman_modern', 261.5, -4.2, 300, -4.2, 'speak_joy');
-      place('child_modern', 264.5, -5.8, 300, -5.8, 'cheer');
-      const elder = place('modern_frum', 260.5, -10.8, 300, -10.8, 'idle', { elder: true });
+      place('woman_modern', 261.5, -4.2, 300, -4.2, 'speak_joy', { seed: 2 });
+      place('child_modern', 264.5, -5.8, 300, -5.8, 'cheer', { seed: 3 });
+      const elder = place('modern_frum', 260.5, -10.8, 300, -10.8, 'idle', { elder: true, seed: 4 });
       const elderStaff = buildWalkingStaff(geo, mats);
       elder.handHold.add(elderStaff);
       staffed.push({ rig: elder, staff: elderStaff });
-      place('modern_frum', 263.5, -13.2, 300, -13.2, 'speak_joy');
+      place('modern_frum', 263.5, -13.2, 300, -13.2, 'speak_joy', { seed: 5 });
 
       // Shimmering water droplets along the stream from the Outer East Gate outward (x = 248..330): 28 draws -> 1 InstancedMesh
       const sparkXs: number[] = [];
@@ -3046,9 +3231,9 @@ export function createStoryStage(): StoryStageController {
       }
       const sparkBase = sparkXs.map((x, i) => {
         const z = zAt(x) + (i % 2 ? 0.45 : -0.45) * halfAt(x);
-        const y = x < 258 ? THREE.MathUtils.lerp(0.04, -3.4 * AMAH, THREE.MathUtils.clamp((x - 250) / 7, 0, 1))
+        const y = x < 258 ? THREE.MathUtils.lerp(0.0, -3.4 * AMAH, THREE.MathUtils.clamp((x - 250) / 7, 0, 1))
           : x <= 269 ? -3.4 * AMAH
-            : terrainHeightAt(x * AMAH, z * AMAH) + 0.16;
+            : gradedTerrainHeightAt(x * AMAH, z * AMAH) + 0.16;
         return [x * AMAH, y, z * AMAH] as const;
       });
       const sparksInst = new THREE.InstancedMesh(geo.sphere(0.11, 6, 5), mats.waterSpark, sparkBase.length);
@@ -3069,14 +3254,16 @@ export function createStoryStage(): StoryStageController {
     }
 
     // =========================================================================
-    // STORY 6: THE ESROGIM OF SUKKOS — SADDUCEE KOHEN GADOL AT NISUCH HAMAYIM
+    // STORY #63: THE ESROGIM OF SUKKOS — SADDUCEE KOHEN GADOL AT NISUCH HAMAYIM
     // (Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16 — Bayis Sheni before Herod)
+    // All lay pilgrims stand strictly in Ezras Yisrael (x >= 14, y = 13.54, Keilim 1:8–9)!
     // =========================================================================
     if (sceneId === 'esrog_water_gate') {
-      // Officiating Kohen carrying the gleaming 3-log golden flask from Sha'ar HaMayim (-20, 67.5) toward the Kevesh ramp!
-      const flaskKohen = place('kohen_white', -20, 62, -14, 46, 'hold_flask_high', {
+      replaceExhibits('Bayis Sheni before Herod', 'ramp-2');
+      // Officiating Kohen walking straight through the open Sha'ar HaMayim portal (-20, 67.5) carrying the 3-log golden flask!
+      const flaskKohen = place('kohen_white', -20, 67.5, -16, 48, 'hold_flask_high', {
         label: { en: 'Golden Flask of Shiloach Water', he: 'צלוחית הזהב ממעיין השילוח' },
-        walkTo: [-14, 48],
+        walkTo: [-16, 50],
         walkDur: 10,
         fixedY: 16.04,
       });
@@ -3091,16 +3278,15 @@ export function createStoryStage(): StoryStageController {
         tr.head.add(buildLipTrumpetProp(mats, geo));
       }
 
-      // Joyful Sukkos pilgrims lining both sides of the procession waving lulavim & golden esrogim!
+      // Joyful Sukkos pilgrims strictly inside southern Ezras Yisrael (x in [14.8, 20.5], y = 13.54) waving Lulav (RIGHT) & Esrog (LEFT)!
       const crowdSpots: readonly [number, number][] = [
-        [-26.5, 58], [-25.5, 53], [-24.5, 48.5], [-28.5, 55],
-        [-13.0, 58], [-11.5, 53], [-10.5, 48.5], [-8.5, 55.5],
+        [15.0, 46.5], [16.5, 50.5], [15.5, 54.5], [17.0, 58.5],
+        [18.8, 48.0], [20.0, 52.0], [19.2, 56.0], [20.4, 60.0],
       ];
       const pilgrims = crowdSpots.map(([px, pz], i) =>
-        place('pilgrim_herodian', px, pz, -18, 54, 'cheer', {
-          label: i === 1 ? { en: 'Pilgrims with Lulav & Esrog', he: 'עולי הרגל בלולב ואתרוג' } : undefined,
-          fixedY: 16.04,
-          dress: 'civilian_ezra',
+        place('pilgrim_ezra', px, pz, -18, 54, 'cheer', {
+          label: i === 1 ? { en: 'Pilgrims in Ezras Yisrael (Lulav & Esrog)', he: 'עולי הרגל בעזרת ישראל בלולב ואתרוג' } : undefined,
+          seed: i + 1,
         }),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
@@ -3118,7 +3304,9 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'esrog_feet_pour') {
-      // Two silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach
+      // Suppress ambient Ezra Kohanim on the Mizbeach/Kiyor/Kevesh during the libation controversy.
+      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'wash-east', 'wash-south');
+      // Scaled pair of silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach
       const sefalim = buildSefalimPair(mats, geo);
       putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
       const sefalimAnchor = new THREE.Object3D();
@@ -3128,42 +3316,42 @@ export function createStoryStage(): StoryStageController {
         id: 'nisuch-sefalim',
         text: { en: 'Silver Sefalim (Water & Wine Bowls)', he: 'שני ספלי הכסף לניסוך' },
         target: sefalimAnchor,
-        yOffsetM: 0.48,
+        yOffsetM: 0.42,
       });
 
-      // The Sadducee Kohen Gadol deliberately pouring the Shiloach water DOWN onto his own feet!
+      // The Sadducee Kohen Gadol deliberately tilting the golden flask steeply DOWNWARD onto his own feet!
       const sadducee = place('kohen_gadol_zahav', -24.4, 10.6, -26.8, 14.5, 'pour_feet', {
         label: { en: 'Sadducee Kohen Gadol Pouring on His Feet', he: 'הכהן הצדוקי מנסך על גבי רגליו' },
         fixedY: altarTopY,
       });
       const tiltedFlask = buildGoldenFlaskProp(mats, geo);
-      tiltedFlask.rotation.x = Math.PI * 0.72;
+      tiltedFlask.rotation.x = Math.PI * 1.12;
+      const spoutAnchor = tiltedFlask.getObjectByName('spout-anchor')!;
       sadducee.handHold.add(tiltedFlask);
 
-      // Animated blue-white water stream arcing from the tilted flask straight onto his feet (1 InstancedMesh)!
+      // Animated water stream anchored LIVE to the actual world spout position straight down onto his feet!
       const dropCount = 14;
-      const dropsInst = new THREE.InstancedMesh(geo.sphere(0.055, 6, 5), mats.waterSpark, dropCount);
+      const dropsInst = new THREE.InstancedMesh(geo.sphere(0.048, 6, 5), mats.waterSpark, dropCount);
       dropsInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       dropsInst.frustumCulled = false;
       group.add(dropsInst);
       sceneInstanced.push(dropsInst);
 
-      // Expanding water splash ring at his feet on the whitewashed Mizbeach top
-      const puddle = new THREE.Mesh(geo.circle(0.42, 16), mats.waterSpark);
+      // Expanding water splash ring directly at his feet on the whitewashed Mizbeach top
+      const puddle = new THREE.Mesh(geo.circle(0.36, 16), mats.waterSpark);
       puddle.rotation.x = -Math.PI / 2;
-      puddle.position.set(-24.94 * AMAH, (altarTopY + 0.04) * AMAH, 11.48 * AMAH);
+      puddle.position.set(-24.55 * AMAH, (altarTopY + 0.04) * AMAH, 10.85 * AMAH);
       group.add(puddle);
 
-      // Shocked pilgrims below in the Azarah (y = 16.04) lifting hands in protest!
+      // Outraged pilgrims strictly in southern Ezras Yisrael (x >= 14, y = 13.54) with clear diagonal sightlines!
       const crowdSpots: readonly [number, number][] = [
-        [-34, 21], [-31, 22], [-28, 22.5], [-25, 22],
-        [-35, 26], [-31.5, 27], [-27.5, 27], [-24, 26],
+        [15.0, 46.5], [16.5, 50.5], [15.5, 54.5], [17.0, 58.5],
+        [19.0, 48.0], [20.5, 52.0], [19.5, 56.0], [21.0, 60.0],
       ];
       const pilgrims = crowdSpots.map(([px, pz], i) =>
-        place('pilgrim_herodian', px, pz, -25, 12, 'cheer', {
-          label: i === 1 ? { en: 'Outraged Pilgrims Calling “Hagbah Yadecha!”', he: 'קהל העזרה קורא ״הגבה ידך!״' } : undefined,
-          fixedY: 16.04,
-          dress: 'civilian_ezra',
+        place('pilgrim_ezra', px, pz, -25, 12, 'cheer', {
+          label: i === 1 ? { en: 'Outraged Pilgrims Calling “Hagbah Yadecha!”', he: 'קהל עזרת ישראל קורא ״הגבה ידך!״' } : undefined,
+          seed: i + 1,
         }),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
@@ -3174,19 +3362,20 @@ export function createStoryStage(): StoryStageController {
         sceneInstanced.push(esrogInst);
       }
 
-      // Arc outward along the Kohen Gadol's SW facing direction so water clears his chest/Choshen down toward his feet.
-      const startM = new THREE.Vector3(-24.78 * AMAH, altarTopY * AMAH + 1.06, 11.18 * AMAH);
-      const endM = new THREE.Vector3(-24.94 * AMAH, altarTopY * AMAH + 0.06, 11.48 * AMAH);
+      const startM = new THREE.Vector3();
+      const endM = new THREE.Vector3(-24.55 * AMAH, altarTopY * AMAH + 0.04, 10.85 * AMAH);
       fxUpdate = (elapsed) => {
         updateProps(elapsed);
+        sadducee.root.updateMatrixWorld(true);
+        spoutAnchor.getWorldPosition(startM);
         _partQuat.identity();
         for (let i = 0; i < dropCount; i++) {
           const u = (elapsed * 1.9 + i / dropCount) % 1;
           const arcOut = Math.sin(u * Math.PI) * 0.085;
-          const x = THREE.MathUtils.lerp(startM.x, endM.x, u) - arcOut * 0.52 + Math.sin(elapsed * 9 + i) * 0.015;
-          const z = THREE.MathUtils.lerp(startM.z, endM.z, u) + arcOut * 0.85 + Math.cos(elapsed * 8 + i) * 0.015;
+          const x = THREE.MathUtils.lerp(startM.x, endM.x, u) - arcOut * 0.35 + Math.sin(elapsed * 9 + i) * 0.012;
+          const z = THREE.MathUtils.lerp(startM.z, endM.z, u) + arcOut * 0.35 + Math.cos(elapsed * 8 + i) * 0.012;
           const y = startM.y + (endM.y - startM.y) * (u * u);
-          const sc = 0.75 + 0.45 * Math.sin(u * Math.PI);
+          const sc = 0.72 + 0.42 * Math.sin(u * Math.PI);
           _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.85, sc * 1.35, sc * 0.85));
           dropsInst.setMatrixAt(i, _partMat);
         }
@@ -3199,114 +3388,90 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'esrog_pelted') {
-      // Silver Sefalim + visibly chipped SW horn (Sukkah 48b) + dropped golden flask
+      // Suppress ambient Ezra Kohanim calmly standing on the Mizbeach/Kiyor/Kevesh during the storm of esrogim!
+      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'wash-east', 'wash-south');
+      // Silver Sefalim + chipped SW horn anchored at exact SW horn center (-26.833, 13.833) + dropped golden flask
       const sefalim = buildSefalimPair(mats, geo);
       putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
 
       const chippedHorn = buildSwHornPatch(mats, geo, false);
-      putObj(chippedHorn, -26.5, 13.5, 0, altarTopY);
+      putObj(chippedHorn, -26.833, 13.833, 0, altarTopY);
+      chippedHorn.visible = false;
       const hornLabelAnchor = new THREE.Object3D();
-      hornLabelAnchor.position.set(-27.2 * AMAH, altarTopY * AMAH, 14.3 * AMAH);
+      hornLabelAnchor.position.set(-27.08 * AMAH, (altarTopY + 0.58) * AMAH, 14.08 * AMAH);
       group.add(hornLabelAnchor);
       labels.push({
         id: 'sw-horn-chipped',
         text: { en: 'SW Horn Chipped in the Storm (Sukkah 48b)', he: 'פגימת קרן המזבח ברגימת האתרוגים' },
         target: hornLabelAnchor,
-        yOffsetM: 0.55,
+        yOffsetM: 0.42,
       });
 
+      const droppedFlaskWrap = new THREE.Group();
       const droppedFlask = buildGoldenFlaskProp(mats, geo);
       droppedFlask.rotation.set(Math.PI / 2, 0.4, 0.5);
-      putObj(droppedFlask, -23.6, 10.7, 0.6, altarTopY + 0.12);
+      droppedFlaskWrap.add(droppedFlask);
+      const restFlaskY = altarTopY + (0.125 * 0.58) / AMAH;
+      putObj(droppedFlaskWrap, -23.6, 10.7, 0.0, restFlaskY);
+      droppedFlaskWrap.visible = false;
 
       // The Sadducee Kohen Gadol recoiling & shielding himself on the SW corner of the Mizbeach!
-      place('kohen_gadol_zahav', -24.4, 11.2, -30, 22, 'shield_recoil', {
+      place('kohen_gadol_zahav', -24.4, 11.2, 16, 50, 'shield_recoil', {
         label: { en: 'Sadducee Kohen Gadol Pelted with Esrogim!', he: 'הכהן הגדול הצדוקי נרגם באתרוגים!' },
         fixedY: altarTopY,
       });
 
-      // 18 pilgrims in the open Azarah SW of the Mizbeach hurling golden esrogim upward!
-      // Kept clear of the Kevesh side ramp, the Kiyor basin (-35, 16.5), its Muchni wheel (-38, 16.5),
-      // and the wash-south Kohen (-35, 19.6); each takes his height from the real surface via WalkGround.
+      // 14 pilgrims strictly in southern Ezras Yisrael (x in [15.0, 22.5], y = 13.54, Keilim 1:8-9)
+      // hurling long parabolic arcs cleanly over the Azarah to the SW horn (zero Ezras Kohanim trespass)!
       const throwSpots: readonly [number, number][] = [
-        [-38.2, 21.8], [-32.5, 21.8], [-30.5, 20.5], [-40.8, 22.4], [-24.5, 20.5], [-22.8, 22.0],
-        [-37.5, 23.5], [-34.5, 24.0], [-31.5, 25.5], [-28.5, 24.5], [-40.5, 25.5], [-23.2, 26.0],
-        [-36.5, 28.0], [-33.0, 28.5], [-29.5, 29.0], [-26.5, 29.0], [-34.5, 32.5], [-29.0, 33.0],
+        [15.0, 44.0], [16.5, 46.5], [15.2, 49.0], [17.0, 51.5], [15.5, 54.0], [17.2, 56.5], [15.8, 59.0],
+        [19.2, 45.5], [20.8, 48.5], [19.5, 51.5], [21.2, 54.5], [19.8, 57.5], [22.0, 50.0], [22.5, 56.0],
       ];
-      // Second Temple Judean wool/linen mantle dyes so pilgrims read distinctly from pure-white Kohanim.
+      // Second Temple Judean cloth dyes safely applied ONLY to garment cloth vertices (zero skin/hair/stripe tint!).
       const PILGRIM_DYE_TINTS: readonly [number, number, number][] = [
-        [0.74, 0.62, 0.48], // muted warm earth / sandstone
-        [0.92, 0.88, 0.78], // unbleached cream
-        [0.54, 0.59, 0.67], // muted slate blue-grey
-        [0.82, 0.68, 0.44], // soft Judean ochre
-        [0.58, 0.63, 0.48], // quiet olive drab
-        [0.70, 0.52, 0.44], // dusty terracotta clay
+        [0.74, 0.62, 0.48],
+        [0.92, 0.88, 0.78],
+        [0.54, 0.59, 0.67],
+        [0.82, 0.68, 0.44],
+        [0.58, 0.63, 0.48],
+        [0.70, 0.52, 0.44],
       ];
       const dyedClothGeos = new Map<string, THREE.BufferGeometry>();
-      const applyPilgrimDye = (rig: StoryActorRig, idx: number): void => {
-        const tint = PILGRIM_DYE_TINTS[idx % PILGRIM_DYE_TINTS.length]!;
-        rig.root.traverse((obj) => {
-          if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== humanBank.clothMat) return;
-          const srcGeo = obj.geometry;
-          const colorAttr = srcGeo.getAttribute('color');
-          if (!colorAttr) return;
-          const key = `${srcGeo.uuid}:${idx % PILGRIM_DYE_TINTS.length}`;
-          let dyed = dyedClothGeos.get(key);
-          if (!dyed) {
-            const cloned = srcGeo.clone();
-            const c = cloned.getAttribute('color') as THREE.BufferAttribute;
-            for (let k = 0; k < c.count; k++) {
-              const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
-              // Tint only neutral bright linen/mantle vertices; leave skin, beards, leather & dyed stripes intact.
-              if (b > 0.42 && g > 0.50 && r > 0.52 && (r - b) < 0.28) {
-                c.setXYZ(k, r * tint[0], g * tint[1], b * tint[2]);
-              }
-            }
-            c.needsUpdate = true;
-            dyedClothGeos.set(key, cloned);
-            addCleanup(() => cloned.dispose());
-            dyed = cloned;
-          }
-          obj.geometry = dyed;
-        });
-      };
       const throwers = throwSpots.map(([px, pz], i) => {
-        const rig = place('pilgrim_herodian', px, pz, -25.0, 12.0, 'hurl_esrog', {
-          label: i === 2 ? { en: 'Pilgrims Hurling Esrogim', he: 'עולי הרגל רוגמים באתרוגים' } : undefined,
+        const rig = place('pilgrim_ezra', px, pz, -25.0, 12.0, 'hurl_esrog', {
+          label: i === 2 ? { en: 'Pilgrims in Ezras Yisrael Hurling Esrogim', he: 'עולי הרגל בעזרת ישראל רוגמים באתרוגים' } : undefined,
           phase: i * 0.43,
-          dress: 'civilian_ezra',
+          seed: i + 1,
         });
-        applyPilgrimDye(rig, i);
+        applySafeClothTint(rig.root, humanBank.clothMat, PILGRIM_DYE_TINTS[i % PILGRIM_DYE_TINTS.length]!, dyedClothGeos, (g) => addCleanup(() => g.dispose()), 'multiply');
         return rig;
       });
-      // 1 InstancedMesh for all 18 green lulavim held in their left hands
-      const { lulavInst, updateProps } = buildInstancedCrowdProps(mats, geo, throwers, false);
+      // Throwers temporarily hold lulav in LEFT hand while hurling esrogim with dominant RIGHT hand (Sukkah 37b).
+      const { lulavInst, updateProps } = buildInstancedCrowdProps(mats, geo, throwers, false, 'left');
       group.add(lulavInst);
       sceneInstanced.push(lulavInst);
 
-      // ONE single InstancedMesh for 36 synchronized held/flying/bouncing golden esrogim + 28 fallen esrogim (64 total, 1 draw call!)
       const THROW_FREQ = 0.85;
       const CYCLE_SEC = 1 / THROW_FREQ;
       const RELEASE_CYC = 0.44;
-      const FLIGHT_SEC = 1.05;
+      const FLIGHT_SEC = 1.15;
       const BOUNCE_SEC = 0.40;
       const TOTAL_AIR_SEC = FLIGHT_SEC + BOUNCE_SEC;
       const flyingCount = throwers.length * 2;
       const fallenSpots: readonly [number, number, number, number][] = [
-        // Fallen esrogim scattered atop the Mizbeach around the SW corner & horn
-        [-26.2, altarTopY + 0.08, 12.9, 0.3], [-25.6, altarTopY + 0.08, 13.3, 1.1], [-24.8, altarTopY + 0.08, 12.6, 2.0],
+        // Fallen esrogim scattered atop the Mizbeach around the SW corner & horn (clear of scaled west sefel!)
+        [-26.2, altarTopY + 0.08, 12.9, 0.3], [-25.6, altarTopY + 0.08, 13.3, 1.1], [-24.0, altarTopY + 0.08, 13.0, 2.0],
         [-25.3, altarTopY + 0.08, 11.6, 0.7], [-24.1, altarTopY + 0.08, 11.9, 1.8], [-23.4, altarTopY + 0.08, 12.7, 2.5],
         [-26.0, altarTopY + 0.08, 11.0, 0.2], [-25.0, altarTopY + 0.08, 10.2, 1.4], [-23.8, altarTopY + 0.08, 10.1, 2.9],
         [-22.6, altarTopY + 0.08, 11.4, 0.9], [-24.5, altarTopY + 0.08, 13.4, 1.6], [-23.0, altarTopY + 0.08, 13.2, 2.2],
         [-26.4, altarTopY + 0.08, 11.9, 0.5], [-25.8, altarTopY + 0.08, 10.5, 1.9], [-22.1, altarTopY + 0.08, 12.9, 2.7],
         [-24.2, altarTopY + 0.08, 9.6, 1.0],
-        // Fallen esrogim scattered on the Azarah stone pavement below (y = 16.12)
+        // Fallen esrogim scattered on the Azarah stone pavement below
         [-29.2, 16.12, 17.5, 0.4], [-27.6, 16.12, 18.2, 1.3], [-25.8, 16.12, 17.8, 2.1],
         [-24.2, 16.12, 18.5, 0.8], [-31.0, 16.12, 18.8, 1.7], [-28.5, 16.12, 21.8, 2.4],
         [-32.2, 16.12, 22.4, 0.6], [-26.2, 16.12, 22.6, 1.5], [-30.0, 16.12, 26.2, 2.8],
         [-33.8, 16.12, 25.8, 1.1], [-27.4, 16.12, 27.0, 0.3], [-31.5, 16.12, 17.2, 2.0],
       ];
-      // Esrogim lying on the pavement rest on the real surface (the side ramp lifts it to 16.8 near x -28..-24).
       const PAVEMENT_Y = 16.12;
       const fallenOnGround: readonly [number, number, number, number][] = fallenSpots.map(([fx, fy, fz, r]) =>
         fy === PAVEMENT_Y ? [fx, standAt(fx, fz)[1] + 0.08, fz, r] as const : [fx, fy, fz, r] as const);
@@ -3317,7 +3482,6 @@ export function createStoryStage(): StoryStageController {
       group.add(esrogSwarm);
       sceneInstanced.push(esrogSwarm);
 
-      // Compute exact world-space release hand position for each thrower at RELEASE_CYC
       const releaseHandsM = throwers.map((tr) => {
         tr.torso.rotation.set(0.12, 0, 0);
         tr.rightArm.rotation.set(-2.185, 0, 0);
@@ -3328,7 +3492,6 @@ export function createStoryStage(): StoryStageController {
         return posM;
       });
 
-      // Deterministic per-esrog ballistic flight specs from exact throwing hands -> SW corner & Kohen Gadol -> Mizbeach top
       const flights = Array.from({ length: flyingCount }, (_, idx) => {
         const throwerIdx = idx >> 1;
         const slot = idx & 1;
@@ -3340,28 +3503,23 @@ export function createStoryStage(): StoryStageController {
         const s3 = Math.sin((idx + 53) * 39.346) * 43758.5453;
         const r3 = s3 - Math.floor(s3);
         const aimHorn = idx % 5 === 0;
-        const tx = aimHorn ? -26.4 + (r1 - 0.5) * 0.6 : -24.5 + (r1 - 0.5) * 3.0;
-        const ty = altarTopY + (aimHorn ? 0.6 + r2 * 0.6 : 0.8 + r2 * 2.2);
-        const tz = aimHorn ? 13.3 + (r3 - 0.5) * 0.6 : 11.6 + (r3 - 0.5) * 2.4;
-        // Clamp bounce landing strictly onto the Mizbeach top (x in [-26.6, -21.3], z in [9.2, 13.6])
+        const tx = aimHorn ? -27.1 + (r1 - 0.5) * 0.6 : -24.5 + (r1 - 0.5) * 2.8;
+        const ty = altarTopY + (aimHorn ? 0.65 + r2 * 0.5 : 0.8 + r2 * 2.0);
+        const tz = aimHorn ? 14.0 + (r3 - 0.5) * 0.6 : 11.6 + (r3 - 0.5) * 2.2;
         const bx = THREE.MathUtils.clamp(tx + (aimHorn ? 0.6 + r2 * 1.4 : (r1 - 0.3) * 2.2), -26.6, -21.3);
         const bz = THREE.MathUtils.clamp(tz + (aimHorn ? -(0.6 + r3 * 1.4) : (r3 - 0.5) * 2.0), 9.2, 13.6);
         return {
-          throwerIdx,
-          slot,
-          x0: p0M.x / AMAH,
-          y0: p0M.y / AMAH,
-          z0: p0M.z / AMAH,
+          throwerIdx, slot,
+          x0: p0M.x / AMAH, y0: p0M.y / AMAH, z0: p0M.z / AMAH,
           x1: tx, y1: ty, z1: tz,
           bx, bz,
-          apex: 4.5 + r2 * 3.8, // arc height in amos above chord
+          apex: 10.5 + r2 * 4.5, // soaring long arcs from Ezras Yisrael cleanly over the Mizbeach rim
           spinX: 6.5 + r1 * 6.0,
           spinZ: 5.0 + r3 * 6.5,
           restRotY: r2 * Math.PI * 2,
         };
       });
 
-      // Set static matrices for the 28 fallen esrogim once (realistic citron scale ~55% smaller)
       for (let j = 0; j < fallenSpots.length; j++) {
         const [fx, fy, fz, rotY] = fallenOnGround[j]!;
         _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, rotY, 0.2));
@@ -3369,8 +3527,17 @@ export function createStoryStage(): StoryStageController {
         esrogSwarm.setMatrixAt(flyingCount + j, _partMat);
       }
 
-      fxUpdate = (elapsed) => {
+      fxUpdate = (elapsed, sceneElapsed) => {
         updateProps(elapsed);
+        // Sync horn chip (ep_horn_crack at 4.8 s) and dropped flask (ep_flask_drop at 5.6 s) to audio cues!
+        chippedHorn.visible = sceneElapsed >= 4.8;
+        if (sceneElapsed >= 5.6) {
+          droppedFlaskWrap.visible = true;
+          const dt = Math.min(1, (sceneElapsed - 5.6) / 0.45);
+          droppedFlaskWrap.position.y = THREE.MathUtils.lerp(altarTopY + 2.0, restFlaskY, dt * dt) * AMAH;
+        } else {
+          droppedFlaskWrap.visible = false;
+        }
         for (let idx = 0; idx < flyingCount; idx++) {
           const f = flights[idx]!;
           const tr = throwers[f.throwerIdx]!;
@@ -3379,7 +3546,6 @@ export function createStoryStage(): StoryStageController {
           const cyc = cycleFloat - currK;
 
           if ((currK & 1) === f.slot && cyc < RELEASE_CYC) {
-            // Held inside the thrower's right hand during wind-up & release stroke
             getForearmPalmWorldPos(tr.rightForearm, _partPos);
             _partQuat.setFromEuler(_partEuler.set(0.3, tr.baseYaw + 0.3, 0.15, 'YXZ'));
             _partMat.compose(_partPos, _partQuat, _partScale.set(0.46, 0.46, 0.46));
@@ -3407,7 +3573,6 @@ export function createStoryStage(): StoryStageController {
             _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX * 0.5, f.restRotY, spinT * f.spinZ * 0.5));
             _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(0.50, 0.50, 0.50));
           } else {
-            // Settled squarely on the Mizbeach stone surface before the thrower's next cycle
             _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, f.restRotY, 0.2));
             _partMat.compose(_partPos.set(f.bx * AMAH, (altarTopY + 0.05) * AMAH, f.bz * AMAH), _partQuat, _partScale.set(0.48, 0.48, 0.48));
           }
@@ -3420,50 +3585,75 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'esrog_salt_horn') {
-      // Silver Sefalim + SW horn patched with a gleaming white crystalline block of Sodom salt!
+      // Suppress ambient Ezra Kohanim on Mizbeach/Kiyor/Kevesh during the horn repair & faithful libation.
+      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'wash-east', 'wash-south');
+      // Scaled silver Sefalim + SW horn anchored at exact center (-26.833, 13.833) with glistening lump of salt!
       const sefalim = buildSefalimPair(mats, geo);
       putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
 
       const saltHorn = buildSwHornPatch(mats, geo, true);
-      putObj(saltHorn, -26.5, 13.5, 0, altarTopY);
+      putObj(saltHorn, -26.833, 13.833, 0, altarTopY);
+      const saltLabelAnchor = new THREE.Object3D();
+      saltLabelAnchor.position.set(-27.08 * AMAH, (altarTopY + 0.58) * AMAH, 14.08 * AMAH);
+      group.add(saltLabelAnchor);
       labels.push({
         id: 'sodom-salt-horn',
-        text: { en: 'Lump of Sodom Salt (Honor of the Altar)', he: 'בול של מלח — מפני כבוד המזבח' },
-        target: saltHorn,
-        yOffsetM: 0.52,
+        text: { en: 'Lump of Salt (Honor of the Altar)', he: 'בול של מלח — מפני כבוד המזבח' },
+        target: saltLabelAnchor,
+        yOffsetM: 0.42,
       });
 
-      const repairer = place('kohen_white', -26.2, 10.6, -26.5, 13.5, 'tend_menorah', {
-        label: { en: 'Kohanim Honoring the Mizbeach', he: 'כהנים מניחים בול של מלח בקרן' },
+      // Kohen kneeling clear of the 1x1-amah SW horn NE corner (-26.333, 13.333) to press the salt into the chip.
+      const repairer = place('kohen_white', -25.9, 12.9, -26.833, 13.833, 'kneel_place_salt', {
+        label: { en: 'Kohen Honoring the Mizbeach', he: 'כהן מניח בול של מלח בקרן' },
         fixedY: altarTopY,
       });
 
-      // Faithful Kohen #2 raising the golden flask HIGH ("Hagbah Yadecha!") pouring into the silver bowl!
-      const faithfulPourer = place('kohen_white', -23.1, 10.6, -25.0, 12.25, 'hold_flask_high', {
+      // Faithful Water Kohen pouring openly into the western silver bowl ("Hagbah Yadecha!") — live spout anchor!
+      const faithfulPourer = place('kohen_white', -23.85, 10.9, -25.0, 12.25, 'hold_flask_high', {
         label: { en: '“Hagbah Yadecha!” — Hands Raised High', he: '״הגבה ידך!״ — ניסוך המים בגלוי' },
         fixedY: altarTopY,
       });
       const raisedFlask = buildGoldenFlaskProp(mats, geo);
-      raisedFlask.rotation.x = Math.PI * 0.38;
+      raisedFlask.rotation.x = Math.PI * 1.60;
+      const raisedSpout = raisedFlask.getObjectByName('spout-anchor')!;
       faithfulPourer.handHold.add(raisedFlask);
 
-      // Clean shimmering arc of living water pouring openly into the western silver bowl (1 InstancedMesh)
+      // Concurrent Wine Kohen pouring into the eastern (wider-spouted) silver bowl (Mishnah Sukkah 4:9)!
+      const winePourer = place('kohen_white', -21.65, 10.9, -22.8, 12.25, 'hold_flask_high', {
+        fixedY: altarTopY,
+      });
+      const wineFlask = new THREE.Group();
+      const wineBody = new THREE.Mesh(geo.lathe('story-tzelochis', [
+        [0.0, 0.0], [0.085, 0.01], [0.125, 0.09], [0.12, 0.19], [0.055, 0.27], [0.048, 0.34], [0.072, 0.38], [0.058, 0.38], [0.040, 0.33],
+      ], 12), mats.silver);
+      wineBody.scale.setScalar(0.58);
+      wineBody.position.set(0, -0.06 * 0.58, 0.04 * 0.58);
+      const wineSpout = new THREE.Object3D();
+      wineSpout.position.set(0, 0.32 * 0.58, 0.04 * 0.58);
+      wineFlask.add(wineBody, wineSpout);
+      wineFlask.rotation.x = Math.PI * 1.60;
+      winePourer.handHold.add(wineFlask);
+
       const pourDrops = 10;
-      const pourInst = new THREE.InstancedMesh(geo.sphere(0.05, 6, 5), mats.waterSpark, pourDrops);
+      const pourInst = new THREE.InstancedMesh(geo.sphere(0.042, 6, 5), mats.waterSpark, pourDrops);
       pourInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       pourInst.frustumCulled = false;
-      group.add(pourInst);
-      sceneInstanced.push(pourInst);
+      const wineDropMat = new THREE.MeshBasicMaterial({ color: 0x7d162a, transparent: true, opacity: 0.88, depthWrite: false });
+      addCleanup(() => wineDropMat.dispose());
+      const wineInst = new THREE.InstancedMesh(geo.sphere(0.044, 6, 5), wineDropMat, pourDrops);
+      wineInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      wineInst.frustumCulled = false;
+      group.add(pourInst, wineInst);
+      sceneInstanced.push(pourInst, wineInst);
 
-      // 10 united pilgrims below in the Azarah raising lulavim & esrogim in harmony!
+      // 10 united pilgrims strictly in southern Ezras Yisrael (x >= 14.8, y = 13.54) raising Lulav (RIGHT) & Esrog (LEFT)!
       const crowdSpots: readonly [number, number][] = [
-        [-35.5, 20.5], [-32.5, 21.0], [-29.5, 21.5], [-38.5, 22.5], [-24.0, 22.0],
-        [-35.0, 25.5], [-31.5, 26.0], [-28.5, 26.5], [-38.5, 27.5], [-33.0, 29.5],
+        [15.0, 45.0], [16.8, 48.0], [15.2, 51.0], [17.0, 54.0], [15.5, 57.0],
+        [19.0, 46.5], [20.5, 49.5], [19.2, 52.5], [21.0, 55.5], [22.5, 58.0],
       ];
-      // The side ramp lifts the surface to about 16.8 near x -28..-25 (z 20–27): two pilgrims moved west of x = -31,
-      // and every pilgrim takes his height from the real ground instead of a fixed 16.04.
-      const pilgrims = crowdSpots.map(([px, pz]) =>
-        place('pilgrim_herodian', px, pz, -25.0, 12.5, 'cheer', { dress: 'civilian_ezra' }),
+      const pilgrims = crowdSpots.map(([px, pz], i) =>
+        place('pilgrim_ezra', px, pz, -25.0, 12.5, 'cheer', { seed: i + 1 }),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
       group.add(lulavInst);
@@ -3473,27 +3663,46 @@ export function createStoryStage(): StoryStageController {
         sceneInstanced.push(esrogInst);
       }
 
-      const pourStart = new THREE.Vector3(-23.9 * AMAH, altarTopY * AMAH + 1.92, 11.45 * AMAH);
-      const pourEnd = new THREE.Vector3(-25.0 * AMAH, altarTopY * AMAH + 0.44, 12.25 * AMAH);
+      const pourStart = new THREE.Vector3();
+      const pourEnd = new THREE.Vector3(-25.0 * AMAH, (altarTopY + 0.02) * AMAH + 0.44 * 0.56, 12.25 * AMAH);
+      const wineStart = new THREE.Vector3();
+      const wineEnd = new THREE.Vector3(-22.8 * AMAH, (altarTopY + 0.02) * AMAH + 0.44 * 0.56, 12.25 * AMAH);
+      const chipRecess = saltHorn.getObjectByName('sw-horn-chip-recess');
       const saltBlock = saltHorn.getObjectByName('sodom-salt-block');
       fxUpdate = (elapsed, sceneElapsed) => {
-        // Cut to a later, valid service only once the undamaged horn is visible again.
         const restored = sceneElapsed >= 6;
         saltHorn.visible = repairer.root.visible = !restored;
-        pourInst.visible = faithfulPourer.root.visible = restored;
+        pourInst.visible = wineInst.visible = faithfulPourer.root.visible = winePourer.root.visible = restored;
         updateProps(elapsed);
-        _partQuat.identity();
-        for (let i = 0; i < pourDrops; i++) {
-          const u = (elapsed * 1.7 + i / pourDrops) % 1;
-          const x = THREE.MathUtils.lerp(pourStart.x, pourEnd.x, u);
-          const z = THREE.MathUtils.lerp(pourStart.z, pourEnd.z, u);
-          const y = THREE.MathUtils.lerp(pourStart.y, pourEnd.y, u * u);
-          const sc = 0.72 + 0.38 * Math.sin(u * Math.PI);
-          _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.8, sc * 1.3, sc * 0.8));
-          pourInst.setMatrixAt(i, _partMat);
+        if (restored) {
+          faithfulPourer.root.updateMatrixWorld(true);
+          winePourer.root.updateMatrixWorld(true);
+          raisedSpout.getWorldPosition(pourStart);
+          wineSpout.getWorldPosition(wineStart);
+          _partQuat.identity();
+          for (let i = 0; i < pourDrops; i++) {
+            const u = (elapsed * 1.7 + i / pourDrops) % 1;
+            const x = THREE.MathUtils.lerp(pourStart.x, pourEnd.x, u);
+            const z = THREE.MathUtils.lerp(pourStart.z, pourEnd.z, u);
+            const y = THREE.MathUtils.lerp(pourStart.y, pourEnd.y, u * u);
+            const sc = 0.72 + 0.36 * Math.sin(u * Math.PI);
+            _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.8, sc * 1.3, sc * 0.8));
+            pourInst.setMatrixAt(i, _partMat);
+
+            const wx = THREE.MathUtils.lerp(wineStart.x, wineEnd.x, u);
+            const wz = THREE.MathUtils.lerp(wineStart.z, wineEnd.z, u);
+            const wy = THREE.MathUtils.lerp(wineStart.y, wineEnd.y, u * u);
+            _partMat.compose(_partPos.set(wx, wy, wz), _partQuat, _partScale.set(sc * 0.85, sc * 1.35, sc * 0.85));
+            wineInst.setMatrixAt(i, _partMat);
+          }
+          pourInst.instanceMatrix.needsUpdate = true;
+          wineInst.instanceMatrix.needsUpdate = true;
         }
-        pourInst.instanceMatrix.needsUpdate = true;
+        const saltPlaced = sceneElapsed >= 2.0;
+        if (chipRecess) chipRecess.visible = !saltPlaced;
         if (saltBlock) {
+          // Reveal salt block at t = 2.0 s synced to esh_salt_press SFX
+          saltBlock.visible = saltPlaced;
           const shimmer = 1.0 + 0.03 * Math.sin(elapsed * 3.5);
           saltBlock.scale.setScalar(shimmer);
         }
@@ -3503,30 +3712,41 @@ export function createStoryStage(): StoryStageController {
     }
 
     // -----------------------------------------------------------------------
-    // STORY 7: Crowning Seven-Year-Old King Yoash in the Azarah (Melachim II 11–12)
+    // STORY #22: Crowning Seven-Year-Old King Yoash in the Azarah (Melachim II 11–12)
     // -----------------------------------------------------------------------
     if (sceneId === 'yoash_hidden') {
-      // Suppress ambient Ulam Kohanim between Yachin & Boaz (matches yoash_crowned).
+      // Suppress ambient Ulam Kohanim & altar figures.
       replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'service-1', 'service--1', 'blessing-1', 'blessing--1');
-      // Yehoyada HaKohen Gadol & Yehosheva quietly protecting young Yoash near the north side-chamber
-      place('elder_kohen_gadol', -34.2, -9.2, -32.2, -8.4, 'bless', {
+      // Concealed north Yatzi'a side-chamber cutaway (z < -16, outside Level 8 Bein HaUlam VeLaMizbeach!)
+      const chamber = new THREE.Group();
+      const chGeo = geo.get('merged:yoash-hidden-chamber', () => mergeAndDispose([
+        coloredPart(geo.box(4.6, 0.14, 3.6), 0x8f826c, [0, 0.07, 0]), // floor
+        coloredPart(geo.box(4.6, 2.5, 0.24), 0xc4b59a, [0, 1.35, 1.72]), // south wall facing Sanctuary
+        coloredPart(geo.box(0.24, 2.5, 3.6), 0xb8a98e, [-2.18, 1.35, 0]), // west wall
+        coloredPart(geo.box(4.6, 0.22, 3.6), 0x7b6344, [0, 2.68, 0]), // cedar ceiling beam slab
+      ]));
+      chamber.add(new THREE.Mesh(chGeo, mats.propVertexColor));
+      putObj(chamber, -78.5, -21.5, 0, 0.06);
+      // Yehoyada & Yehosheva sheltering young Yoash inside the concealed chamber (slab y = 0.06)
+      place('elder_kohen_gadol', -79.2, -21.6, -77.6, -21.2, 'idle', {
         label: { en: 'Yehoyada HaKohen Gadol', he: 'יהוידע הכהן הגדול' },
-        fixedY: 0,
+        fixedY: 0.06,
       });
-      place('woman_shiloh', -35.6, -7.8, -32.2, -8.4, 'daven', {
+      place('woman_shiloh', -80.4, -20.5, -77.6, -21.2, 'daven', {
         label: { en: 'Yehosheva Daughter of the King', he: 'יהושבע בת המלך' },
-        fixedY: 0,
+        fixedY: 0.06,
+        seed: 1,
       });
-      place('child_shmuel', -32.4, -8.4, -34.2, -9.2, 'idle', {
+      place('child_shmuel', -77.6, -21.2, -79.2, -21.6, 'idle', {
         label: { en: 'Young Yoash (Hidden 6 Years)', he: 'יואש הנער במחבוא' },
-        fixedY: 0,
+        fixedY: 0.06,
       });
-      // Two faithful Levi watchmen flanking the entrance cleanly outside the camera-to-Yoash sightline
-      const g1 = place('levi_choir', -28.0, -14.2, -22.0, -14.0, 'hold_spear', { fixedY: 0 });
+      // Two faithful Levi watchmen standing OUTSIDE the concealed chamber door (outside Level 8!)
+      const g1 = place('levi_choir', -73.8, -24.2, -70, -28, 'hold_spear', { fixedY: 0.06 });
       const s1 = buildSpearProp(mats, geo);
       g1.handHold.add(s1);
       staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });
-      const g2 = place('levi_choir', -29.2, -4.6, -22.0, -5.0, 'hold_spear', { fixedY: 0 });
+      const g2 = place('levi_choir', -73.8, -19.2, -70, -19, 'hold_spear', { fixedY: 0.06 });
       const s2 = buildSpearProp(mats, geo);
       g2.handHold.add(s2);
       staffed.push({ rig: g2, staff: s2, footOffset: 0.375, minLift: -0.9 });
@@ -3534,24 +3754,31 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'yoash_guards') {
-      // Yehoyada directing the semicircle of Levi guards armed with King David's spears & gilded shields
+      // Suppress conflicting ambient court Kohanim during the armed division muster.
+      replaceExhibits('Bayis Rishon', 'silver-1', 'silver--1', 'service-1', 'service--1', 'ramp-0', 'ramp-1', 'ramp-2');
+      // Yehoyada directing a wide U-shaped defensive cordon wrapping north, east, and south around the Altar!
       place('elder_kohen_gadol', 2.0, 0, 8.0, 0, 'speak_joy', {
         label: { en: 'Yehoyada Arms the Divisions', he: 'יהוידע מפקיד את משמרות הלוויים' },
-        fixedY: 0,
+        fixedY: 0.06,
       });
-      const guardAngles = [-1.45, -1.05, -0.68, -0.32, 0.32, 0.68, 1.05, 1.45];
-      guardAngles.forEach((ang, idx) => {
-        const gx = 2 + Math.cos(ang) * 11.5;
-        const gz = Math.sin(ang) * 11.5;
-        const guard = place('levi_choir', gx, gz, gx + Math.cos(ang) * 4, gz + Math.sin(ang) * 4, 'hold_spear', {
-          label: idx === 2 ? { en: 'Levi’im with King David’s Spears & Shields', he: 'לוויים בחניתות ושלטי דוד המלך' } : undefined,
-          fixedY: 0,
+      const guardSpots: readonly (readonly [number, number, number, number])[] = [
+        [-22, -18.5, -22, -24], [-10, -18.5, -10, -24], [3.5, -17.5, 6, -23],
+        [10.2, -11.5, 16, -15], [12.5, -5.5, 18, -7], [12.5, 0.0, 19, 0],
+        [12.5, 5.5, 18, 7], [10.2, 11.5, 16, 15], [3.5, 17.5, 6, 23],
+        [-3.5, 18.5, -3.5, 24], [-22, 18.5, -22, 24],
+      ];
+      guardSpots.forEach(([gx, gz, lx, lz], idx) => {
+        const guard = place('levi_choir', gx, gz, lx, lz, 'hold_spear', {
+          label: idx === 4 ? { en: 'Levi’im with King David’s Spears & Shields', he: 'לוויים בחניתות ושלטי דוד המלך' } : undefined,
+          fixedY: 0.06,
         });
         const spear = buildSpearProp(mats, geo);
         guard.handHold.add(spear);
         staffed.push({ rig: guard, staff: spear, footOffset: 0.375, minLift: -0.9 });
         const shield = buildShieldProp(mats, geo);
-        shield.position.set(0.08, -0.05, 0.14);
+        // Upright shield guarding outer front/chest horizontally (normal ≈ +Z)!
+        shield.rotation.set(Math.PI / 2, -0.2, 0);
+        shield.position.set(0.10, -0.06, 0.06);
         guard.leftForearm.add(shield);
       });
       return;
@@ -3561,108 +3788,82 @@ export function createStoryStage(): StoryStageController {
       // Suppress ambient altar Kohanim so none peeks behind the golden wall during the crowning.
       replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'service-1', 'service--1');
 
-      // Sculpted limestone & bronze-collared royal crowning pillar (HaAmud) beside seven-year-old Yoash in the Azarah
+      // Sculpted limestone & bronze-collared royal crowning pillar (HaAmud) cleanly clear of seven-year-old Yoash!
       const pillarGroup = buildRoyalPillarProp(mats, geo);
-      putObj(pillarGroup, 2.6, -1.6, 0, 0);
+      putObj(pillarGroup, 2.2, -2.0, 0, 0.06);
 
-      const yoash = place('child_shmuel', 4.0, 0.0, 12.0, 0.0, 'idle', {
+      const yoash = place('child_shmuel', 4.65, 0.0, 14.0, 0.0, 'idle', {
         label: { en: 'King Yoash (Age 7)', he: 'יואש המלך בן שבע' },
         labelYOffsetM: 1.55,
-        fixedY: 0,
+        fixedY: 0.06,
       });
       const crownOnHead = buildRoyalCrownProp(mats, geo);
-      crownOnHead.position.set(0, 0.24, 0);
+      crownOnHead.position.set(0, 0.165, 0);
       yoash.head.add(crownOnHead);
-      // The Sefer Torah (HaEidus, II Melachim 11:12) cradled directly against Yoash's chest in both hands
+      // The Sefer Torah (HaEidus) cradled flush against Yoash's chest in both hands
       const seferTorah = buildSeferTorahProp(mats, geo);
-      seferTorah.scale.setScalar(0.84);
-      seferTorah.position.set(0, -0.02, 0.23);
-      seferTorah.rotation.set(-0.18, 0, 0);
+      seferTorah.scale.setScalar(0.88);
+      seferTorah.position.set(0, 0.14, 0.25);
+      seferTorah.rotation.set(-0.14, 0, 0);
       yoash.torso.add(seferTorah);
       fxUpdate = (t) => {
         const breath = Math.sin(t * 2.1) * 0.025;
-        yoash.leftArm.rotation.set(-0.62 + breath, 0, -0.26);
-        yoash.rightArm.rotation.set(-0.62 + breath, 0, 0.26);
-        yoash.leftForearm.rotation.set(-0.92, 0, -0.28);
-        yoash.rightForearm.rotation.set(-0.92, 0, 0.28);
+        yoash.leftArm.rotation.set(-0.32 + breath, 0, -0.16);
+        yoash.rightArm.rotation.set(-0.32 + breath, 0, 0.16);
+        yoash.leftForearm.rotation.set(-1.52, 0, 0.12);
+        yoash.rightForearm.rotation.set(-1.52, 0, -0.12);
       };
 
-      place('elder_kohen_gadol', 2.4, 1.1, 4.0, 0.0, 'bless', {
+      place('elder_kohen_gadol', 2.4, 1.3, 4.65, 0.0, 'bless', {
         label: { en: 'Yehoyada Crowns & Anoints Yoash', he: 'יהוידע ממליך ומושח את יואש' },
         labelYOffsetM: 2.14,
-        fixedY: 0,
+        fixedY: 0.06,
       });
 
       // Two Kohanim sounding silver trumpets aligned cleanly to their lips beside the new king
       for (const tz of [-3.6, 3.6] as const) {
-        const trumpeter = place('kohen_white', 3.4, tz, 12.0, tz, 'blow_trumpet', {
+        const trumpeter = place('kohen_white', 3.4, tz, 14.0, tz, 'blow_trumpet', {
           label: tz < 0 ? { en: 'Silver Trumpets: “Yechi HaMelech!”', he: 'חצוצרות: ״יחי המלך!״' } : undefined,
           labelYOffsetM: 1.88,
-          fixedY: 0,
+          fixedY: 0.06,
         });
         trumpeter.head.add(buildLipTrumpetProp(mats, geo));
       }
 
-      // Cheering Israelite crowd with Biblical robe/turban dye variation, varied gestures & staggered phases
+      // Cheering & clapping Israelite crowd STRICTLY in Ezras Yisrael (x >= 14.8, clear of Duchan |z| >= 7.5)!
       const BIBLICAL_DYES: readonly (readonly [number, number, number])[] = [
-        [0.92, 0.86, 0.72], // natural fleece cream
-        [0.44, 0.58, 0.78], // muted techeiles blue
-        [0.78, 0.62, 0.36], // warm ochre wool
-        [0.54, 0.60, 0.44], // desert olive sage
-        [0.74, 0.48, 0.38], // terracotta clay
-        [0.62, 0.48, 0.36], // cedar brown
-        [0.84, 0.76, 0.58], // sandstone linen
-        [0.56, 0.40, 0.50], // muted wine-plum
+        [0.92, 0.86, 0.72],
+        [0.44, 0.58, 0.78],
+        [0.78, 0.62, 0.36],
+        [0.54, 0.60, 0.44],
+        [0.74, 0.48, 0.38],
+        [0.62, 0.48, 0.36],
+        [0.84, 0.76, 0.58],
+        [0.56, 0.40, 0.50],
       ];
       const yoashDyedGeos = new Map<string, THREE.BufferGeometry>();
-      const applyYoashCrowdDye = (rig: StoryActorRig, idx: number): void => {
-        const tint = BIBLICAL_DYES[idx % BIBLICAL_DYES.length]!;
-        rig.root.traverse((obj) => {
-          if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== humanBank.clothMat) return;
-          const srcGeo = obj.geometry;
-          const colorAttr = srcGeo.getAttribute('color');
-          if (!colorAttr) return;
-          const key = `${srcGeo.uuid}:${idx % BIBLICAL_DYES.length}`;
-          let dyed = yoashDyedGeos.get(key);
-          if (!dyed) {
-            const cloned = srcGeo.clone();
-            const c = cloned.getAttribute('color') as THREE.BufferAttribute;
-            for (let k = 0; k < c.count; k++) {
-              const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
-              // Recolor garment/turban cloth while keeping skin tones warm and natural.
-              const isRobe = r > 0.25 && (r - g > 0.14 || (r > 0.50 && g > 0.46 && b > 0.36));
-              if (isRobe) {
-                const lum = Math.max(0.45, Math.min(1.05, 0.30 * r + 0.58 * g + 0.12 * b));
-                c.setXYZ(k, lum * tint[0] * 1.15, lum * tint[1] * 1.15, lum * tint[2] * 1.15);
-              }
-            }
-            c.needsUpdate = true;
-            yoashDyedGeos.set(key, cloned);
-            addCleanup(() => cloned.dispose());
-            dyed = cloned;
-          }
-          obj.geometry = dyed;
-        });
-      };
       const crowd: readonly [number, number][] = [
-        [10.2, -5.2], [11.5, -2.4], [11.8, 0.5], [11.2, 3.4], [10.0, 6.0],
-        [14.0, -4.0], [14.6, -0.8], [14.2, 2.6],
+        [15.2, -5.2], [16.5, -2.4], [15.8, 0.5], [16.5, 3.4], [15.2, 5.2],
+        [19.2, -4.0], [21.5, -0.8], [19.4, 3.2],
       ];
-      const crowdActions: readonly ActorAction[] = ['cheer', 'speak_joy', 'cheer', 'pray_arms_up'];
+      const crowdActions: readonly ActorAction[] = ['clap', 'cheer', 'clap', 'speak_joy', 'clap', 'pray_arms_up', 'cheer', 'speak_joy'];
       crowd.forEach(([cx, cz], idx) => {
-        const rig = place('pilgrim_biblical', cx, cz, 4.0, 0.0, crowdActions[idx % crowdActions.length]!, {
-          fixedY: 0,
+        const rig = place('pilgrim_biblical', cx, cz, 4.65, 0.0, crowdActions[idx % crowdActions.length]!, {
+          fixedY: 0.06,
           phase: idx * 1.73 + 0.4,
+          seed: idx + 1,
         });
-        applyYoashCrowdDye(rig, idx);
+        applySafeClothTint(rig.root, humanBank.clothMat, BIBLICAL_DYES[idx % BIBLICAL_DYES.length]!, yoashDyedGeos, (g) => addCleanup(() => g.dispose()), 'recolor');
       });
       return;
     }
 
     if (sceneId === 'yoash_chest') {
-      // Bored wooden treasury chest beside the right side of the Altar (II Melachim 12:10)
+      // Suppress conflicting ambient court Kohanim.
+      replaceExhibits('Bayis Rishon', 'silver-1', 'silver--1', 'service-1', 'service--1', 'ramp-0', 'ramp-1', 'ramp-2');
+      // Bored wooden chest on the NORTH (right of entering from East Gate!) beside East Gate threshold (II Melachim 12:10, II DH 24:8)!
       const chest = buildYoashChestProp(mats, geo);
-      putObj(chest, 2.0, 8.2, 0.3, 0);
+      putObj(chest, 24.2, -6.8, -0.25, 0.06);
       labels.push({
         id: 'yoash-chest',
         text: { en: 'King Yoash’s Bored Treasury Chest', he: 'ארון העץ המנוקב לבדק הבית' },
@@ -3670,65 +3871,91 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.35,
       });
 
-      place('king_shlomo', 2.9, 6.9, 4.5, 8.6, 'speak_joy', {
+      // Adult King Yoash (Year 23) & elder Yehoyada HaKohen Gadol together beside the chest
+      place('king_shlomo', 22.8, -8.2, 26.0, -7.2, 'speak_joy', {
         label: { en: 'King Yoash Overseeing Temple Repairs', he: 'המלך יואש מפקח על בדק הבית' },
-        fixedY: 0,
+        fixedY: 0.06,
       });
-      place('kohen_white', 2.2, 5.0, 2.0, 8.2, 'idle', {
+      place('elder_kohen_gadol', 22.8, -5.2, 24.2, -6.8, 'idle', {
+        label: { en: 'Yehoyada HaKohen Gadol', he: 'יהוידע הכהן הגדול' },
+        fixedY: 0.06,
+      });
+      // Two doorway-keeping Kohanim matching the plural label
+      place('kohen_white', 23.6, -9.8, 24.2, -6.8, 'idle', {
         label: { en: 'Doorway-Keeping Kohanim', he: 'הכהנים שומרי הסף' },
-        fixedY: 0,
+        fixedY: 0.06,
       });
+      place('kohen_white', 23.6, -4.0, 24.2, -6.8, 'idle', { fixedY: 0.06 });
 
-      // Joyful Judah pilgrims walking up to drop silver coins into the bored chest
-      place('pilgrim_biblical', 4.6, 9.2, 2.0, 8.2, 'tenufah', { fixedY: 0 });
-      place('pilgrim_biblical', 7.4, 10.6, 2.0, 8.2, 'walk', { walkTo: [5.9, 9.7], walkDur: 9, fixedY: 0 });
-      place('pilgrim_biblical', 9.8, 12.2, 2.0, 8.2, 'walk', { walkTo: [7.4, 11.4], walkDur: 10, fixedY: 0 });
-      place('pilgrim_biblical', 6.2, 13.0, 2.0, 8.2, 'cheer', { fixedY: 0 });
+      // Joyful Judah donors outside Ezras Kohanim (x >= 26.2, outer East Gate threshold!) depositing silver
+      place('pilgrim_biblical', 26.4, -7.4, 24.2, -6.8, 'speak_joy', { fixedY: 0.06, seed: 1 });
+      place('pilgrim_biblical', 28.8, -9.2, 24.2, -6.8, 'walk', { walkTo: [27.4, -8.2], walkDur: 9, fixedY: 0.06, seed: 2 });
+      place('pilgrim_biblical', 31.2, -11.0, 24.2, -6.8, 'walk', { walkTo: [28.6, -9.6], walkDur: 10, fixedY: 0.06, seed: 3 });
+      place('pilgrim_biblical', 28.0, -5.4, 24.2, -6.8, 'cheer', { fixedY: 0.06, seed: 4 });
       return;
     }
 
     // -----------------------------------------------------------------------
-    // STORY 8: Rabban Shimon ben Gamliel & The Eight Torches (Sukkah 51a–53a)
+    // STORY #64: Rabban Shimon ben Gamliel & The Eight Torches (Sukkah 51a–53a)
     // -----------------------------------------------------------------------
+    const addGalleryWomen = (xs: readonly number[]): void => {
+      xs.forEach((wx, idx) => {
+        for (const s of [-1, 1] as const) {
+          place('woman_sheni', wx, s * 22.0, wx, 0, idx % 2 === 0 ? 'cheer' : 'speak_joy', {
+            fixedY: 18.45,
+            phase: idx * 0.9 + (s > 0 ? 0.5 : 0),
+            seed: idx * 2 + (s > 0 ? 2 : 1),
+          });
+        }
+      });
+    };
+
     if (sceneId === 'shohevah_lamps') {
-      // Four towering golden lampstands in Ezras Nashim (floor y = 6.04) with animated flames
+      // Four towering 50-amah golden lampstands in Ezras Nashim (Sukkah 52b) with 4 aligned ladders & per-bowl flames!
       const lampSpots: readonly [number, number][] = [
         [68, -14], [68, 14], [86, -14], [86, 14],
       ];
       const allFlames: THREE.Object3D[] = [];
       lampSpots.forEach(([lx, lz], idx) => {
-        const lamp = buildGoldenLampstandProp(mats, geo, 14);
-        putObj(lamp.group, lx, lz, idx * 0.4, 6.04);
+        const yaw = idx * 0.4;
+        const lamp = buildGoldenLampstandProp(mats, geo, 50);
+        putObj(lamp.group, lx, lz, yaw, 6.04);
         allFlames.push(...lamp.flames);
         if (idx === 0) {
           labels.push({
             id: 'shohevah-lampstand',
-            text: { en: 'Golden Lampstands & Oil Ladders', he: 'מנורות הזהב הענקיות בעזרת נשים' },
+            text: { en: '50-Amah Golden Lampstands & 4 Ladders', he: 'מנורות הזהב הענקיות וארבעת הסולמות' },
             target: lamp.group,
-            yOffsetM: 6.8,
+            yOffsetM: 22.5,
           });
         }
-        // Young Kohen tending oil pitcher at the foot of each ladder
-        place('kohen_white', lx, lz + 4.4, lx, lz, 'hold_flask_high', {
-          label: idx === 2 ? { en: 'Young Kohanim with 120-Log Oil Pitchers', he: 'פרחי כהונה בכדי השמן' } : undefined,
+        // Young Kohen aligned to the first ladder foot angle holding a 30-log golden oil pitcher (120 log per stand!)
+        const ladA = yaw + Math.PI / 4;
+        const kx = lx + Math.cos(ladA) * 12.2;
+        const kz = lz + Math.sin(ladA) * 12.2;
+        const youth = place('kohen_white', kx, kz, lx, lz, 'hold_flask_high', {
+          label: idx === 2 ? { en: 'Young Kohanim with 30-Log Oil Pitchers (120 Log Total)', he: 'פרחי כהונה בכדי השמן (ל׳ לוג לכל כד)' } : undefined,
           labelYOffsetM: idx === 2 ? 1.85 : undefined,
           fixedY: 6.04,
         });
+        youth.root.scale.setScalar(0.84);
+        youth.handHold.add(buildOilPitcherProp());
       });
 
-      // Joyful nocturnal crowd filling Ezras Nashim in golden light
+      // Women watching from the elevated Ezras Nashim gallery (Tikkun Gadol, Sukkah 51b)
+      addGalleryWomen([82, 92, 102, 112, 122]);
+
       const dancers: readonly [number, number][] = [
-        [77, -6], [77, 6], [73, 0], [82, 0], [92, -5], [92, 5],
+        [77, -6], [77, 6], [73, 0], [82, 0], [92, -5], [92, 5], [98, -2], [98, 2],
       ];
       const heldTorches: { hand: THREE.Group; torch: THREE.Group }[] = [];
-      for (const [dx, dz] of dancers) {
-        const p = place('pilgrim_herodian', dx, dz, 77, 0, 'cheer', { fixedY: 6.04 });
+      dancers.forEach(([dx, dz], i) => {
+        const p = place('pilgrim_herodian', dx, dz, 77, 0, 'cheer', { fixedY: 6.04, seed: i + 1 });
         const torch = buildFlamingTorchProp(mats, geo);
-        torch.group.rotation.x = Math.PI;
         p.handHold.add(torch.group);
         heldTorches.push({ hand: p.handHold, torch: torch.group });
         allFlames.push(torch.flame);
-      }
+      });
 
       fxUpdate = (elapsed) => {
         for (const { hand, torch } of heldTorches) {
@@ -3738,7 +3965,7 @@ export function createStoryStage(): StoryStageController {
         for (let i = 0; i < allFlames.length; i++) {
           const f = allFlames[i]!;
           const pulse = 0.88 + 0.24 * Math.sin(elapsed * 8.5 + i * 1.7);
-          f.scale.set(0.92 + 0.14 * Math.cos(elapsed * 6.2 + i), pulse, 0.92 + 0.14 * Math.sin(elapsed * 7.1 + i));
+          f.scale.set(1.0, pulse, 1.0);
         }
       };
       fxUpdate(0, 0);
@@ -3746,10 +3973,10 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shohevah_torches') {
-      // Rabban Shimon ben Gamliel juggling EIGHT flaming torches in Ezras Nashim (Sukkah 53a)!
-      const lampA = buildGoldenLampstandProp(mats, geo, 14);
+      // Two 50-amah lampstands flanking Rabban Shimon ben Gamliel juggling EIGHT non-touching flaming torches!
+      const lampA = buildGoldenLampstandProp(mats, geo, 50);
       putObj(lampA.group, 66, -15, 0.2, 6.04);
-      const lampB = buildGoldenLampstandProp(mats, geo, 14);
+      const lampB = buildGoldenLampstandProp(mats, geo, 50);
       putObj(lampB.group, 66, 15, 0.7, 6.04);
 
       place('tanna_sage', 78, 0, 90, 0, 'juggle_torches', {
@@ -3757,7 +3984,8 @@ export function createStoryStage(): StoryStageController {
         fixedY: 6.04,
       });
 
-      // Surrounding Chassidim & Anshei Ma'aseh dancing with torches in a semicircle
+      addGalleryWomen([82, 94, 106, 118]);
+
       const ringSpots: readonly [number, number][] = [
         [74, -8.5], [79, -9.2], [84, -7.8], [74, 8.5], [79, 9.2], [84, 7.8],
       ];
@@ -3770,29 +3998,21 @@ export function createStoryStage(): StoryStageController {
           fixedY: 6.04,
         });
         const tr = buildFlamingTorchProp(mats, geo);
-        tr.group.rotation.x = Math.PI;
         sage.handHold.add(tr.group);
         heldTorches.push({ hand: sage.handHold, torch: tr.group });
         staticFlames.push(tr.flame);
       });
 
-      // 8 live flying torches in smooth non-colliding figure-eight parabolic juggling arcs (shaft + outer amber teardrop + white-gold core)
+      // 8 live flying torches separated in TWO distinct depth planes (0.58 m apart!) with upright flame sway so they NEVER collide or flip upside down!
       const torchCount = 8;
       const shaftInst = new THREE.InstancedMesh(geo.cyl(0.024, 0.018, 0.56, 7), mats.wood, torchCount);
       const outerFlameGeo = geo.get('lathe:torch-flame-outer', () => new THREE.LatheGeometry([
-        new THREE.Vector2(0.004, 0.0),
-        new THREE.Vector2(0.052, 0.03),
-        new THREE.Vector2(0.072, 0.085),
-        new THREE.Vector2(0.058, 0.155),
-        new THREE.Vector2(0.028, 0.23),
-        new THREE.Vector2(0.002, 0.29),
+        new THREE.Vector2(0.004, 0.0), new THREE.Vector2(0.052, 0.03), new THREE.Vector2(0.072, 0.085),
+        new THREE.Vector2(0.058, 0.155), new THREE.Vector2(0.028, 0.23), new THREE.Vector2(0.002, 0.29),
       ], 10));
       const coreFlameGeo = geo.get('lathe:torch-flame-core', () => new THREE.LatheGeometry([
-        new THREE.Vector2(0.003, 0.005),
-        new THREE.Vector2(0.032, 0.025),
-        new THREE.Vector2(0.04, 0.065),
-        new THREE.Vector2(0.028, 0.115),
-        new THREE.Vector2(0.002, 0.175),
+        new THREE.Vector2(0.003, 0.005), new THREE.Vector2(0.032, 0.025), new THREE.Vector2(0.04, 0.065),
+        new THREE.Vector2(0.028, 0.115), new THREE.Vector2(0.002, 0.175),
       ], 10));
       const flameInst = new THREE.InstancedMesh(outerFlameGeo, mats.fireOuter, torchCount);
       const flameCoreInst = new THREE.InstancedMesh(coreFlameGeo, mats.fireCore, torchCount);
@@ -3807,7 +4027,6 @@ export function createStoryStage(): StoryStageController {
 
       const centerX = 78.4 * AMAH;
       const baseY = 6.04 * AMAH + 1.35;
-      const centerZ = 0;
 
       fxUpdate = (elapsed) => {
         for (const { hand, torch } of heldTorches) {
@@ -3816,27 +4035,27 @@ export function createStoryStage(): StoryStageController {
         }
         for (let i = 0; i < staticFlames.length; i++) {
           const f = staticFlames[i]!;
-          f.scale.setScalar(0.90 + 0.18 * Math.sin(elapsed * 8.2 + i * 1.4));
+          f.scale.set(1.0, 0.90 + 0.18 * Math.sin(elapsed * 8.2 + i * 1.4), 1.0);
         }
         for (let i = 0; i < torchCount; i++) {
-          // Staggered phase keeps all 8 torches strictly separated in mid-air ("never touching one another")
           const u = ((elapsed * 0.62) + i / torchCount) % 1;
-          const dir = i % 2 === 0 ? 1 : -1;
-          const arcZ = THREE.MathUtils.lerp(-0.52 * dir, 0.52 * dir, u);
+          const lane = i % 2;
+          const dir = lane === 0 ? 1 : -1;
+          const arcZ = THREE.MathUtils.lerp(-0.68 * dir, 0.68 * dir, u);
           const arcY = baseY + 4 * 2.35 * u * (1 - u);
-          const arcX = centerX + 0.34 + 0.18 * Math.sin(u * Math.PI * 2 + i);
-          const spin = elapsed * 5.8 * dir + i * 1.1;
-          _partQuat.setFromEuler(_partEuler.set(spin, 0, 0.25 * dir));
-          _partMat.compose(_partPos.set(arcX, arcY, centerZ + arcZ), _partQuat, _partScale.set(1, 1, 1));
+          const arcX = centerX + (lane === 0 ? 0.18 : 0.76) + 0.04 * Math.sin(u * Math.PI) * dir;
+          // Upright gentle sway keeps flames burning strictly ABOVE the wooden shaft at all phases
+          const swayX = Math.sin(elapsed * 3.8 + i * 1.1) * 0.36;
+          _partQuat.setFromEuler(_partEuler.set(swayX, 0, 0.22 * dir));
+          _partMat.compose(_partPos.set(arcX, arcY, arcZ), _partQuat, _partScale.set(1, 1, 1));
           shaftInst.setMatrixAt(i, _partMat);
 
-          // Sculpted teardrop flame (outer amber + inner white-gold core) sits cleanly at the top tip of each spinning torch
           const tipOffset = new THREE.Vector3(0, 0.27, 0).applyQuaternion(_partQuat);
-          const fScale = 1.05 + 0.26 * Math.sin(elapsed * 12 + i * 2.1);
+          const fScale = 1.05 + 0.22 * Math.sin(elapsed * 12 + i * 2.1);
           _partQuat.identity();
-          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y, centerZ + arcZ + tipOffset.z), _partQuat, _partScale.set(fScale, fScale * 1.18, fScale));
+          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y, arcZ + tipOffset.z), _partQuat, _partScale.set(fScale, fScale * 1.18, fScale));
           flameInst.setMatrixAt(i, _partMat);
-          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y + 0.015, centerZ + arcZ + tipOffset.z), _partQuat, _partScale.set(fScale * 0.92, fScale * 1.12, fScale * 0.92));
+          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y + 0.015, arcZ + tipOffset.z), _partQuat, _partScale.set(fScale * 0.92, fScale * 1.12, fScale * 0.92));
           flameCoreInst.setMatrixAt(i, _partMat);
         }
         shaftInst.instanceMatrix.needsUpdate = true;
@@ -3848,11 +4067,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shohevah_steps') {
-      // The ambient Levi'im of the Herodian Ezras Nashim steps stand on the same treads as this scene's choir; hide them.
-      replaceExhibits('Bayis Sheni', 'music--1-0', 'music--1-1', 'music--1-2', 'music-1-0', 'music-1-1', 'music-1-2');
-      // Levitical orchestra on the 15 semicircular steps (Shir HaMa'alos) descending from Nikanor Gate
-      // The half-circle is centred on the Nikanor gate sill (x = 28, ezrasNashim floor 6) with its outer step at radius
-      // 13.05; each half-amah step rises toward the gate (`nikanorSteps` in flythrough.ts, Middos 2:5).
+      // Hide ALL ambient musicians on the 15 semicircular steps (including voice index 3!).
+      replaceExhibits('Bayis Sheni', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3');
       const NIKANOR_X = 28;
       const NIKANOR_R = 13.05;
       const stepTop = (r: number): number => 6 + 0.5 * THREE.MathUtils.clamp(1 + Math.floor((NIKANOR_R - r) * 2), 0, 15);
@@ -3866,89 +4082,98 @@ export function createStoryStage(): StoryStageController {
           const lx = NIKANOR_X + Math.cos(a) * row.r;
           const lz = Math.sin(a) * row.r;
           const playsTrumpet = idx % 3 === 2;
-          const levi = place('levi_choir', lx, lz, 70, 0, playsTrumpet ? 'blow_trumpet' : 'play_harp', {
-            label: !firstLabeled ? { en: 'Levi’im Singing 15 Shir HaMa’alos', he: 'לוויים על חמש עשרה המעלות' } : undefined,
+          // ONLY Kohanim blow hammered silver Chatzotzros (Bamidbar 10:8, Sukkah 5:4)! Levi'im play kinnoros!
+          const mus = place(playsTrumpet ? 'kohen_white' : 'levi_choir', lx, lz, 70, 0, playsTrumpet ? 'blow_trumpet' : 'play_harp', {
+            label: !firstLabeled ? { en: 'Levi’im & Trumpeting Kohanim on the 15 Steps', he: 'לוויים וכהנים בחצוצרות על חמש עשרה המעלות' } : undefined,
             fixedY: stepTop(row.r),
           });
           firstLabeled = true;
-          if (playsTrumpet) {
-            levi.head.add(buildLipTrumpetProp(mats, geo));
-          } else {
-            levi.handHold.add(buildHarpProp(mats, geo));
-          }
+          if (playsTrumpet) mus.head.add(buildLipTrumpetProp(mats, geo));
+          else mus.leftHandHold.add(buildHarpProp(mats, geo));
         });
       }
-      // Crowd watching joyfully from Ezras Nashim below
-      for (const [px, pz] of [[56, -7], [58, -2], [58, 3], [56, 8]] as const) {
-        place('pilgrim_herodian', px, pz, 42, 0, 'cheer', { fixedY: 6.04 });
+      addGalleryWomen([80, 90, 100]);
+      for (const [idx, [px, pz]] of ([[56, -7], [58, -2], [58, 3], [56, 8]] as const).entries()) {
+        place('pilgrim_herodian', px, pz, 42, 0, 'cheer', { fixedY: 6.04, seed: idx + 1 });
       }
       return;
     }
 
     if (sceneId === 'shohevah_dawn') {
-      // Two Kohanim at the East Gate turning back west toward the Heichal ("Our eyes are unto Hashem!")
+      // Two Kohanim standing at the EAST GATE (x = 159.5, nz.x1 = 163) turning back west toward the Heichal (Sukkah 5:4)!
       for (const kz of [-2.4, 2.4] as const) {
-        const k = place('kohen_white', 100, kz, 40, 0, 'blow_trumpet', { fixedY: 6.04 });
+        const k = place('kohen_white', 159.5, kz, 40, 0, 'blow_trumpet', { fixedY: 6.04 });
         k.head.add(buildLipTrumpetProp(mats, geo));
       }
       const dawnAnchor = new THREE.Object3D();
-      dawnAnchor.position.set(100 * AMAH, 6.04 * AMAH, 0);
+      dawnAnchor.position.set(159.5 * AMAH, 6.04 * AMAH, 0);
       group.add(dawnAnchor);
       labels.push({
         id: 'shohevah-dawn-label',
-        text: { en: 'Dawn Trumpets: “Our Eyes Are Unto Hashem!”', he: 'תקיעות השחר: ״אנו ליה וליה עינינו!״' },
+        text: { en: 'Dawn Trumpets: “Our Eyes Are Unto Hashem!”', he: 'תקיעות השחר: ״אנו לי־ה ולי־ה עינינו!״' },
         target: dawnAnchor,
         yOffsetM: 1.92,
       });
+      // Crowd flanking/behind so nothing obstructs the Kohanim's sightline westward toward the Sanctuary
       const dawnSpots: readonly (readonly [number, number, ActorAction, number])[] = [
-        [92, -6, 'cheer', 0.4],
-        [90, -2, 'pray_arms_up', 1.85],
-        [90, 2, 'speak_joy', 3.1],
-        [92, 6, 'cheer', 4.65],
+        [152, -7.2, 'cheer', 0.4],
+        [154, -4.8, 'pray_arms_up', 1.85],
+        [154, 4.8, 'speak_joy', 3.1],
+        [152, 7.2, 'cheer', 4.65],
       ];
-      dawnSpots.forEach(([px, pz, action, phase]) => {
-        const rig = place('pilgrim_herodian', px, pz, 40, 0, action, { fixedY: 6.04, phase });
-        // Slight per-actor torso/arm variation so silhouettes never look cloned.
+      let prayRig: StoryActorRig | null = null;
+      let prayPhase = 0;
+      dawnSpots.forEach(([px, pz, action, phase], idx) => {
+        const rig = place('pilgrim_herodian', px, pz, 40, 0, action, { fixedY: 6.04, phase, seed: idx + 1 });
         if (action === 'pray_arms_up') {
-          fxUpdate = (t) => {
-            rig.leftArm.rotation.x = -2.05 + Math.sin(t * 1.5 + phase) * 0.12;
-            rig.rightArm.rotation.x = -2.28 + Math.cos(t * 1.3 + phase) * 0.10;
-            rig.leftForearm.rotation.x = -0.35;
-            rig.rightForearm.rotation.x = -0.22;
-          };
+          prayRig = rig;
+          prayPhase = phase;
         }
       });
+      if (prayRig) {
+        const pr: StoryActorRig = prayRig;
+        fxUpdate = (t) => {
+          pr.leftArm.rotation.x = -2.05 + Math.sin(t * 1.5 + prayPhase) * 0.12;
+          pr.rightArm.rotation.x = -2.28 + Math.cos(t * 1.3 + prayPhase) * 0.10;
+          pr.leftForearm.rotation.x = -0.35;
+          pr.rightForearm.rotation.x = -0.22;
+        };
+      }
       return;
     }
 
     // -----------------------------------------------------------------------
-    // STORY 9: The Chashmonaim Purify the Temple & The Oil Miracle (Shabbos 21b · Middos 1:6)
+    // STORY #38: The Chashmonaim Purify the Temple & The Oil Miracle (Shabbos 21b · Middos 1:6)
     // -----------------------------------------------------------------------
     if (sceneId === 'chanukah_stones') {
-      // Defiled altar stones respectfully stored away in the northeast Beis HaMoked chamber
+      // Suppress static slaughter-area Kohen; place stones cleanly in open northern Azarah (-40, -48), clear of marble tables & Taba'os!
+      replaceExhibits('Bayis Sheni before Herod', 'service--1');
       const stones = buildDefiledStonesProp(mats, geo);
-      putObj(stones, -25.5, -31.8, 0.2, 16.04);
+      putObj(stones, -40.0, -48.0, 0.2, 16.04);
       labels.push({
         id: 'chanukah-defiled-stones',
-        text: { en: 'Defiled Altar Stones Stored in Beis HaMoked', he: 'אבני המזבח שנגנזו בבית המוקד' },
+        text: { en: 'Defiled Altar Stones (Northern Azarah)', he: 'אבני המזבח ששיקצו מלכי יוון' },
         target: stones,
         yOffsetM: 1.4,
       });
-      place('elder_kohen_gadol', -22.2, -29.2, -25.5, -31.8, 'bless', {
-        label: { en: 'Chashmonaim Kohanim Purifying the Azarah', he: 'כהני החשמונאים מטהרים את העזרה' },
+      place('elder_kohen_gadol', -36.5, -45.5, -40.0, -48.0, 'idle', {
+        label: { en: 'Mattisyahu & the Chashmonaim', he: 'מתתיהו ובני חשמונאי' },
         fixedY: 16.04,
       });
-      place('kohen_white', -23.8, -31.0, -25.5, -31.8, 'tenufah', { fixedY: 16.04 });
-      place('kohen_white', -27.4, -30.0, -25.5, -31.8, 'tenufah', { fixedY: 16.04 });
-      place('kohen_white', -19.0, -28.0, -25.5, -31.8, 'walk', { walkTo: [-20.5, -29.5], walkDur: 9, fixedY: 16.04 });
+      place('kohen_white', -37.8, -48.0, -40.0, -48.0, 'idle', { fixedY: 16.04 });
+      place('kohen_white', -42.4, -47.2, -40.0, -48.0, 'idle', { fixedY: 16.04 });
+      place('kohen_white', -34.0, -46.0, -40.0, -48.0, 'walk', { walkTo: [-36.2, -47.6], walkDur: 9, fixedY: 16.04 });
       return;
     }
 
     if (sceneId === 'chanukah_cruse' || sceneId === 'chanukah_kindling') {
-      replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'bread', 'kohen_gadol_bigdei_zahav_incense_offering');
+      replaceExhibits(
+        'Bayis Sheni before Herod',
+        'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'bread',
+        'kohen_gadol_bigdei_zahav_incense_offering', 'copy: Even HaMa’alos', 'ketores',
+      );
     }
     if (sceneId === 'chanukah_cruse') {
-      // Unlit iron-and-tin Menorah inside the Heichal + Kohen discovering the single sealed oil cruse!
       const ironMenorah = buildIronSpitMenorahProp(mats, geo, false);
       putObj(ironMenorah.group, -98.2, 5.6, 0, 22.08);
       labels.push({
@@ -3958,16 +4183,15 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.95,
       });
 
-      const finder = place('kohen_white', -96.4, 4.3, -92.0, 2.0, 'hold_flask_high', {
+      const finder = place('kohen_white', -96.4, 3.6, -92.0, 2.0, 'hold_flask_high', {
         label: { en: 'One Sealed Cruse of Pure Oil', he: 'פך שמן אחד חתום בחותם כהן גדול' },
+        labelYOffsetM: 2.35,
         fixedY: 22.08,
       });
-      const cruse = buildSealedCruseProp(mats, geo);
-      // Counter-rotate handHold's raised-arm tilt so the amphora stays upright with its golden seal clearly visible on top.
-      cruse.position.set(0.06, -0.02, 0.04);
+      const cruse = buildSealedCruseProp(mats, geo, true);
       finder.handHold.add(cruse);
 
-      place('elder_kohen_gadol', -95.4, 6.8, -96.4, 4.3, 'speak_joy', { fixedY: 22.08 });
+      place('elder_kohen_gadol', -95.4, 6.8, -96.4, 3.6, 'speak_joy', { fixedY: 22.08 });
       const keepCruseUpright = (): void => {
         finder.rightArm.rotation.z = -0.36;
         finder.handHold.updateWorldMatrix(true, false);
@@ -3981,7 +4205,6 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanukah_kindling') {
-      // Blazing 7-lamp iron-spit Menorah burning miraculously inside the Heichal
       const litMenorah = buildIronSpitMenorahProp(mats, geo, true);
       putObj(litMenorah.group, -98.2, 5.6, 0, 22.08);
       labels.push({
@@ -3991,17 +4214,16 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.95,
       });
 
-      const kindler = place('kohen_white', -97.4, 4.4, -98.2, 5.6, 'tend_menorah', {
+      // Shifted slightly east for clean reach; uses UNSEALED earthenware cruse tilted forward toward the cup!
+      const kindler = place('kohen_white', -96.7, 4.7, -98.2, 5.6, 'tend_menorah', {
         label: { en: 'Kindling the Seven Lamps', he: 'הדלקת שבעת הנרות' },
         labelYOffsetM: 1.72,
         fixedY: 22.08,
       });
-      const cruse = buildSealedCruseProp(mats, geo);
+      const cruse = buildSealedCruseProp(mats, geo, false);
       kindler.handHold.add(cruse);
-      const bystander = place('kohen_white', -96.6, 2.5, -98.2, 5.6, 'daven', { fixedY: 22.08 });
+      const bystander = place('kohen_white', -96.4, 2.5, -98.2, 5.6, 'daven', { fixedY: 22.08 });
 
-      // Gentle warm golden fill bounce scaled by vertex/map color (zero extra PointLights,
-      // zero uniform emissive washout on vertexColors: true faces, beards, eyes, and sashes).
       const clonedMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
       const applyWarmBounce = (rig: StoryActorRig): void => {
         rig.root.traverse((obj) => {
@@ -4034,16 +4256,13 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       applyWarmBounce(kindler);
       applyWarmBounce(bystander);
 
-      const keepCruseUpright = (): void => {
-        kindler.rightArm.rotation.z = -0.24;
+      const tiltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.95, 0, 0));
+      fxUpdate = (elapsed) => {
+        kindler.rightArm.rotation.z = -0.20;
         kindler.handHold.updateWorldMatrix(true, false);
         kindler.handHold.getWorldQuaternion(_qHand);
-        cruse.quaternion.copy(_qHand).invert();
+        cruse.quaternion.copy(_qHand).invert().multiply(tiltQ);
         cruse.position.copy(_vOff.set(0, -0.02, 0.03).applyQuaternion(cruse.quaternion));
-      };
-
-      fxUpdate = (elapsed) => {
-        keepCruseUpright();
         for (let i = 0; i < litMenorah.flames.length; i++) {
           const f = litMenorah.flames[i]!;
           const pulse = 0.90 + 0.25 * Math.sin(elapsed * 9.0 + i * 1.3);
@@ -4055,27 +4274,31 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
     }
 
     if (sceneId === 'chanukah_hallel') {
-      // Suppress static era trumpet-Kohanim & entry Kohanim so zero duplicates overlap the Hallel choir.
-      replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');
-      // Joyful Hallel & Thanksgiving in the purified Azarah (Shabbos 21b). The Kohen and the Levi'im stand east of the
-      // Mizbeach base (x -29..3) on the Kohanim's floor; the celebrating Yisraelim stand in Ezras Yisrael (x >= 14,
-      // Keilim 1:8). Every actor takes his height from the real surface (`standAt`).
-      place('elder_kohen_gadol', 6.0, 0, 14.0, 0, 'pray_arms_up', {
+      // Suppress static era trumpet-Kohanim, entry Kohanim & music figures so zero duplicates overlap the Hallel choir.
+      replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3');
+      // Kohen Gadol faces WEST (-13, 0) toward the Mizbeach & Heichal during Hallel prayer!
+      place('elder_kohen_gadol', 6.0, 0, -13.0, 0, 'pray_arms_up', {
         label: { en: 'Hallel & Thanksgiving in the Purified Azarah', he: 'הלל והודאה בעזרה המטוהרת' },
       });
-      for (const lz of [-7.2, -3.8, 3.8, 7.2] as const) {
-        const levi = place('levi_choir', 8.4, lz, 14.0, lz, lz < 0 ? 'play_harp' : 'blow_trumpet', {
+      // CRITICAL (Bamidbar 10:8): Levi'im play kinnoros on the Duchan; ONLY Kohanim blow silver Chatzotzros!
+      for (const lz of [-7.2, -3.8] as const) {
+        const levi = place('levi_choir', 10.7, lz, 14.0, lz, 'play_harp', {
           label: lz === -7.2 ? { en: 'Levitical Orchestra & Hallel Choir', he: 'הלוויים בשירת ההלל' } : undefined,
         });
-        if (lz < 0) levi.handHold.add(buildHarpProp(mats, geo));
-        else levi.head.add(buildLipTrumpetProp(mats, geo));
+        levi.leftHandHold.add(buildHarpProp(mats, geo));
+      }
+      for (const lz of [3.8, 7.2] as const) {
+        const kohenTr = place('kohen_white', 6.8, lz, 14.0, lz, 'blow_trumpet', {
+          label: lz === 3.8 ? { en: 'Kohanim Sounding the Silver Chatzotzros', he: 'הכהנים תוקעים בחצוצרות הכסף' } : undefined,
+        });
+        kohenTr.head.add(buildLipTrumpetProp(mats, geo));
       }
       const celebrants: readonly [number, number][] = [
         [14.8, -8.4], [16.8, -5.6], [15.2, -2.8], [17.0, 0.2], [15.2, 3.0], [16.8, 5.8], [14.8, 8.6],
       ];
-      for (const [cx, cz] of celebrants) {
-        place('pilgrim_herodian', cx, cz, 6.0, 0, 'cheer', { dress: 'civilian_ezra' });
-      }
+      celebrants.forEach(([cx, cz], idx) => {
+        place('pilgrim_ezra', cx, cz, 6.0, 0, 'cheer', { seed: idx + 1 });
+      });
     }
   };
 
@@ -4226,9 +4449,22 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.rightArm.rotation.z = -0.32;
           a.head.rotation.x = -0.28;
           break;
-        case 'prostrate':
-          applyProstrationPose(a, THREE.MathUtils.smoothstep(sceneElapsed, 0.5, 2.3));
+        case 'prostrate': {
+          const p0 = currentScene === 'shlomo_fire' ? 2.8 : 0.5;
+          const p1 = currentScene === 'shlomo_fire' ? 5.2 : 2.3;
+          applyProstrationPose(a, THREE.MathUtils.smoothstep(sceneElapsed, p0, p1));
           break;
+        }
+        case 'clap': {
+          // Joyful rhythmic hand-clapping (Melachim II 11:12 "maki kaf")
+          const c = Math.sin(t * 7.8) * 0.5 + 0.5;
+          a.leftArm.rotation.set(-0.78, 0, -0.14 - c * 0.14);
+          a.rightArm.rotation.set(-0.78, 0, 0.14 + c * 0.14);
+          a.leftForearm.rotation.set(-0.92, 0, -0.22 - c * 0.18);
+          a.rightForearm.rotation.set(-0.92, 0, 0.22 + c * 0.18);
+          a.head.rotation.x = -0.06;
+          break;
+        }
         case 'raise_right_lot':
           a.rightArm.rotation.x = -2.65 + Math.sin(t * 2.2) * 0.08;
           a.leftArm.rotation.x = -0.65;
@@ -4273,24 +4509,25 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.rightForearm.rotation.x = -0.95 + Math.cos(t * 6.5) * 0.20;
           break;
         case 'play_flute':
-          a.leftArm.rotation.x = -0.85;
-          a.leftForearm.rotation.x = -1.2;
-          a.rightArm.rotation.x = -0.95;
-          a.rightForearm.rotation.x = -1.25;
-          a.head.rotation.z = Math.sin(t * 2.5) * 0.08;
+          // Forward lip-aligned Chalil held in both hands at mouth height (0, 1.532, 0.115).
+          a.leftArm.rotation.set(-1.32, 0, 0.32);
+          a.leftForearm.rotation.set(-1.72, 0, -0.52);
+          a.rightArm.rotation.set(-1.32, 0, -0.32);
+          a.rightForearm.rotation.set(-1.72, 0, 0.52);
+          a.head.rotation.z = Math.sin(t * 2.5) * 0.06;
           break;
         case 'blow_trumpet':
-          // Converged two-handed grip supporting the lip-aligned silver Chatzotzrah shaft.
-          a.rightArm.rotation.set(-1.70, 0, -0.20);
+          // Converged two-handed grip supporting the lowered lip-aligned silver Chatzotzrah shaft.
+          a.rightArm.rotation.set(-1.48, 0, -0.22);
           a.rightForearm.rotation.set(-1.45, 0, 0.65);
-          a.leftArm.rotation.set(-1.95, 0, 0.0);
-          a.leftForearm.rotation.set(-0.40, 0, -0.40);
+          a.leftArm.rotation.set(-1.74, 0, 0.0);
+          a.leftForearm.rotation.set(-0.42, 0, -0.40);
           a.head.rotation.x = -0.14;
           break;
         case 'carry_shoulder':
-          a.rightArm.rotation.x = -1.25;
-          a.rightForearm.rotation.x = -1.35;
-          a.rightArm.rotation.z = 0.12;
+          // Right palm cradling the front-lower rim of the outboard shoulder basket.
+          a.rightArm.rotation.set(-0.78, 0, -0.45);
+          a.rightForearm.rotation.set(-2.05, 0, 0.10);
           break;
         case 'tenufah':
           a.leftArm.rotation.x = -0.75 + Math.sin(t * 2.2) * 0.22;
@@ -4298,9 +4535,28 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.leftForearm.rotation.x = -0.75;
           a.rightForearm.rotation.x = -0.75;
           break;
+        case 'tenufah_kohen':
+          // Officiating Kohen's palms positioned directly BENEATH the owner's hands (Bikkurim 3:6)
+          a.leftArm.rotation.x = -0.60 + Math.sin(t * 2.2) * 0.22;
+          a.rightArm.rotation.x = -0.60 + Math.sin(t * 2.2) * 0.22;
+          a.leftForearm.rotation.x = -0.82;
+          a.rightForearm.rotation.x = -0.82;
+          break;
         case 'tend_menorah':
           a.rightArm.rotation.x = -1.45 + Math.sin(t * 1.8) * 0.15;
           a.leftArm.rotation.x = -0.5;
+          break;
+        case 'kneel_place_salt':
+          // Deep reverent crouch reaching forward to press the lump of salt into the 0.40 m-tall SW horn chip
+          a.torso.position.y = 0.56;
+          a.torso.rotation.x = 0.58;
+          a.head.rotation.x = 0.24;
+          a.leftLeg.rotation.x = -0.88;
+          a.rightLeg.rotation.x = -0.88;
+          a.rightArm.rotation.x = -1.18 + Math.sin(t * 2.4) * 0.08;
+          a.rightForearm.rotation.x = -0.35;
+          a.leftArm.rotation.x = -1.05 + Math.sin(t * 2.4) * 0.06;
+          a.leftForearm.rotation.x = -0.45;
           break;
         case 'pour_feet':
           // Sadducee Kohen Gadol deliberately lowering & tilting the golden flask down onto his own feet
@@ -4378,7 +4634,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           }
           break;
       }
-      if (a.action !== 'prostrate' && a.action !== 'shield_recoil' && a.action !== 'juggle_torches') {
+      if (a.action !== 'prostrate' && a.action !== 'shield_recoil') {
         const speaking = (a.action === 'consoling' || a.action === 'hold_flask_high') ? 0.55 : 0;
         updateDetailedHumanMicroLife(a, elapsed, a.phase, speaking);
       }

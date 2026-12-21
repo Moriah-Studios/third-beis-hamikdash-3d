@@ -1087,7 +1087,6 @@ function leanHearthGeometry(seed: number): THREE.BufferGeometry {
 /** Static non-targeted exhibit copies safe to coalesce without breaking story/shittah name lookups. */
 const STATIC_COPY_STANDS = new Set([
   'copy: Yesod',
-  'copy: Kano',
   'copy: Kevesh offering tables',
   'copy: Taba’os',
   'copy: Ulam bread tables',
@@ -8573,8 +8572,9 @@ function buildEzra(store: Store): BuiltEra {
     frame(nz.x0, 1, lv.yisrael);
     frame(az.x1, -1, lv.yisrael);
     openLeaves(w, m.cedar, nz.x0 - 0.4, lv.yisrael + 0.04, 5, gateH - 0.1);
-    // Three closed cedar gates on each side (Middos 1:4).
+    // Three closed cedar gates on each side (Middos 1:4); on the south wall, Sha'ar HaMayim opens at x = -20 (replacing x = -14).
     for (const s of signs) for (const x of [-64, -39, -14]) {
+      if (s > 0 && x === -14) continue;
       const zf = s * HALF;
       const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
         k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
@@ -8639,8 +8639,36 @@ function buildEzra(store: Store): BuiltEra {
     k.wall(m.old, 'z', -HALF, HALF, wx0, az.x0, lv.kohanim, azarahTop);
     k.slab(m.ashlar, wx0 - 0.3, az.x0 + 0.3, azarahTop, azarahTop + 0.6, -HALF + 0.3, HALF - 0.3);
     for (const s of signs) {
-      k.wall(m.old, 'x', wx0, az.x1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, lv.yisrael, azarahTop);
+      k.wall(
+        m.old,
+        'x',
+        wx0,
+        az.x1,
+        s < 0 ? -wz : HALF,
+        s < 0 ? -HALF : wz,
+        lv.yisrael,
+        azarahTop,
+        s > 0 ? [{ a: -25, b: -15, y0: lv.kohanim - 0.45, y1: lv.kohanim + 10.5 }] : undefined,
+      );
       k.slab(m.ashlar, wx0 - 0.3, az.x1 - 0.3, azarahTop, azarahTop + 0.6, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
+    }
+    // Sha'ar HaMayim: open southern Azarah gate portal at x = -20, z = HALF..wz (Sukkah 4:9, Middos 1:4 / 2:6).
+    {
+      const gx = -20;
+      const gHalf = 5;
+      const gH = 10.5;
+      k.slab(m.old, gx - gHalf, gx + gHalf, lv.yisrael, lv.kohanim + 0.04, HALF, wz);
+      for (const d of signs) {
+        const j0 = d < 0 ? gx - gHalf - 1.3 : gx + gHalf;
+        const j1 = d < 0 ? gx - gHalf : gx + gHalf + 1.3;
+        k.slab(m.ashlar, j0, j1, lv.kohanim, lv.kohanim + gH, HALF - 0.35, wz + 0.35);
+      }
+      k.slab(m.ashlar, gx - gHalf - 1.6, gx + gHalf + 1.6, lv.kohanim + gH, lv.kohanim + gH + 1.2, HALF - 0.45, wz + 0.45);
+      // Open cedar leaves folded inward against the inner jambs (facing east/west into the passage).
+      for (const d of signs) {
+        const lx = gx + d * (gHalf - 0.25);
+        k.slab(m.cedar, Math.min(lx, lx - d * 0.28), Math.max(lx, lx - d * 0.28), lv.kohanim + 0.04, lv.kohanim + gH - 0.1, HALF, wz);
+      }
     }
     // Plain rooms for the wood, the salt and the vessels.
     for (const x of [-158, -134]) {

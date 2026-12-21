@@ -147,7 +147,7 @@ export const PLAYTHROUGH_MENU: readonly PlaythroughMenuItem[] = [
 export const STORY_GROUPS = [
   { id: 'mishkan_shiloh', en: 'Mishkan & Shiloh', he: 'המשכן ושילה' },
   { id: 'bayis_rishon', en: 'First Temple', he: 'בית ראשון' },
-  { id: 'bayis_sheni_ezra', en: 'Ezra', he: 'ימי עזרא' },
+  { id: 'bayis_sheni_ezra', en: 'Return, Ezra & Hasmonean', he: 'שיבת ציון, עזרא וחשמונאים' },
   { id: 'bayis_sheni', en: 'Herodian', he: 'ימי הורדוס' },
   { id: 'third_temple', en: 'Third Temple', he: 'בית שלישי' },
   { id: 'arba_tzomos', en: 'Four Fast Days', he: 'ארבעת הצומות' },
@@ -169,64 +169,64 @@ export type StoryId =
   | 'shmuel_shiloh_call'
   | 'shiloh_aron_capture'
   | 'david_nov_lechem'
-  | 'shlomo_givon_dream'
   | 'david_aron_jerusalem'
   | 'david_aravnah'
   | 'shmuel_david_blueprint'
+  | 'shlomo_givon_dream'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
   | 'parashas_hamelech_torah'
+  | 'jerusalem_expansion'
+  | 'urim_vetumim_inquiry'
   | 'yehoyada_yoash'
   | 'zechariah_azarah'
   | 'uziyahu_ketores'
   | 'yeshayahu_heichal_vision'
-  | 'chizkiyahu_sancheriv'
   | 'chizkiyahu_great_pesach'
+  | 'chizkiyahu_sancheriv'
   | 'yoshiyahu_sefer_torah'
   | 'yoshiyahu_aron'
   | 'yirmiyahu_gate_sermon'
   | 'yechezkel_shechinah_ten_stages'
-  | 'jerusalem_expansion'
-  | 'urim_vetumim_inquiry'
   | 'ezra_foundation'
   | 'ezra_water_gate_torah'
-  | 'shimon_hatzaddik'
   | 'shimon_alexander'
-  | 'chanukah_menorah'
+  | 'shimon_hatzaddik'
   | 'chashmonaim_altar_stones'
-  | 'nikanor_doors'
+  | 'chanukah_menorah'
   | 'yochanan_bas_kol'
-  | 'terumas_hadeshen_payis'
-  | 'helene_golden_nivreshes'
+  | 'esrog_nisuch'
+  | 'choni_hameagel_rain'
+  | 'nikanor_doors'
   | 'ben_katin_kiyor_wheel'
-  | 'yehoshua_ben_gamla_kalpi'
+  | 'terumas_hadeshen_payis'
   | 'beis_garmu_avtinas'
-  | 'ben_kamtzar_yishmael_pabi'
-  | 'nakdimon_twelve_cisterns'
   | 'omer_night_harvest'
   | 'ten_miracles_mikdash'
-  | 'choni_hameagel_rain'
   | 'nikanor_metzora_threshold'
   | 'tzitz_choshen_vestments'
   | 'sefiras_hashekel_vault'
+  | 'dir_haeitzim_aron'
   | 'sanhedrin_gazis'
+  | 'parah_adumah'
   | 'hillel_pesach_shabbos'
   | 'hillel_simchas_hashoevah'
   | 'bava_ben_buta_semichah'
-  | 'rabbi_yishmael_lifnai'
-  | 'parah_adumah'
   | 'hakhel_king'
   | 'agrippas_bikkurim'
-  | 'esrog_nisuch'
+  | 'helene_golden_nivreshes'
+  | 'ben_kamtzar_yishmael_pabi'
+  | 'rabbi_yishmael_lifnai'
+  | 'yehoshua_ben_gamla_kalpi'
+  | 'nakdimon_twelve_cisterns'
   | 'rabban_gamliel_shohevah'
   | 'kamtza_bar_kamtza'
-  | 'dir_haeitzim_aron'
   | 'yochanan_ben_zakkai_doors'
-  | 'yechezkel_measuring_reed'
-  | 'yechezkel_healing_river'
-  | 'nasi_shabbos_gate_yechezkel'
   | 'rabbi_akiva_promise'
+  | 'yechezkel_measuring_reed'
   | 'shechinah_return'
+  | 'nasi_shabbos_gate_yechezkel'
+  | 'yechezkel_healing_river'
   | 'kibbutz_galuyos_birkas_kohanim'
   | 'asarah_beteves'
   | 'shivah_asar_betammuz'
@@ -248,19 +248,19 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'Building the Mishkan & Betzalel’s Craftsmanship',
       subtitle: 'Israel gives more than enough, Betzalel weaves the Yerios, the Kerashim rise & the Cloud of Glory fills the Mishkan',
-      badge: 'Shemos 35–40 · 4 Scenes',
+      badge: 'Shemos 35–40 · Berachos 55a · 4 Scenes',
     },
     he: {
       title: 'בניין המשכן וחכמת בצלאל',
       subtitle: 'העם מביא די והותר, בצלאל אורג את היריעות, הקרשים מוקמים וכבוד ה׳ מלא את המשכן',
-      badge: 'שמות ל״ה–מ׳ · 4 סצנות',
+      badge: 'שמות ל״ה–מ׳ · ברכות נ״ה ע״א · 4 סצנות',
     },
   },
   {
     id: 'mishkan_eighth_day',
     group: 'mishkan_shiloh',
     en: {
-      title: 'The Eighth Day of the Mishkan',
+      title: 'The Eighth Day of the Mishkan — Aharon’s Blessing & Fire From Heaven',
       subtitle: 'Aharon begins his service, blesses the people for the first time & fire comes forth from before Hashem',
       badge: 'Vayikra 9 · 4 Scenes',
     },
@@ -323,7 +323,7 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     he: {
       title: 'מרים, אהרן ומשה בפתח אוהל מועד',
       subtitle: 'עמוד הענן עומד בפתח האוהל, משה מתפלל חמש מילים על אחותו, וכל ישראל ממתינים לה שבעה ימים',
-      badge: 'במדבר י״ב · סוטה ט׳ · 4 סצנות',
+      badge: 'במדבר י״ב · סוטה ט׳ ע״ב · 4 סצנות',
     },
   },
   {
@@ -360,12 +360,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'The Daughters of Tzelofchad at Ohel Moed',
       subtitle: 'Five sisters ask for their father’s portion in the Land, Hashem affirms their words & the law of inheritance is taught',
-      badge: 'Bamidbar 27 · Bava Basra 119b · 4 Scenes',
+      badge: 'Bamidbar 27 · Bava Basra 119a–b · 4 Scenes',
     },
     he: {
       title: 'בנות צלפחד בפתח אוהל מועד',
       subtitle: 'חמש אחיות מבקשות את נחלת אביהן בארץ, ה׳ מאשר את דבריהן, ופרשת נחלות נכתבת על ידן',
-      badge: 'במדבר כ״ז · בבא בתרא קי״ט · 4 סצנות',
+      badge: 'במדבר כ״ז · בבא בתרא קי״ט ע״א–ע״ב · 4 סצנות',
     },
   },
   {
@@ -388,12 +388,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'Chanah’s Silent Prayer at Shiloh',
       subtitle: 'Elkanah & Chanah ascend to Shiloh; Eli HaKohen watches by the doorpost as silent Amidah is taught to Israel',
-      badge: 'Shmuel I · 4 Scenes',
+      badge: 'Shmuel I 1 · Berachos 31a · 4 Scenes',
     },
     he: {
       title: 'תפילת חנה בשילה ועלי הכהן',
       subtitle: 'עליית אלקנה וחנה לשילה, תפילת הלחש לפני ההיכל וברכת עלי הכהן ליד המזוזה',
-      badge: 'שמואל א׳ · 4 סצנות',
+      badge: 'שמואל א׳ א׳ · ברכות ל״א ע״א · 4 סצנות',
     },
   },
   {
@@ -439,20 +439,6 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
-    id: 'shlomo_givon_dream',
-    group: 'mishkan_shiloh',
-    en: {
-      title: 'Shlomo’s Dream of Wisdom at Givon',
-      subtitle: 'A thousand Olos on Betzalel’s Altar, a night dream in which Shlomo asks only for an understanding heart & a return to Jerusalem',
-      badge: 'Melachim I 3 · 4 Scenes',
-    },
-    he: {
-      title: 'חלום שלמה המלך בגבעון — לב שומע',
-      subtitle: 'אלף עולות על מזבח בצלאל, חלום בלילה שבו מבקש שלמה רק לב שומע, והשיבה לירושלים',
-      badge: 'מלכים א׳ ג׳ · 4 סצנות',
-    },
-  },
-  {
     id: 'david_aron_jerusalem',
     group: 'bayis_rishon',
     en: {
@@ -495,6 +481,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'shlomo_givon_dream',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Shlomo’s Dream of Wisdom at Givon',
+      subtitle: 'A thousand Olos on Betzalel’s Altar, a night dream in which Shlomo asks only for an understanding heart & a return to Jerusalem',
+      badge: 'Melachim I 3 · Divrei HaYamim II 1 · 4 Scenes',
+    },
+    he: {
+      title: 'חלום שלמה המלך בגבעון — לב שומע',
+      subtitle: 'אלף עולות על מזבח בצלאל, חלום בלילה שבו מבקש שלמה רק לב שומע, והשיבה לירושלים',
+      badge: 'מלכים א׳ ג׳ · דברי הימים ב׳ א׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'rishon_shamir_build',
     group: 'bayis_rishon',
     en: {
@@ -512,14 +512,14 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     id: 'shlomo_dedication',
     group: 'bayis_rishon',
     en: {
-      title: 'King Solomon’s Dedication of the First Temple',
+      title: 'King Shlomo’s Dedication of the First Temple',
       subtitle: 'The Aron enters between the golden Cheruvim, the Cloud of Glory fills the Heichal & fire descends from Heaven',
-      badge: 'Melachim I · 4 Scenes',
+      badge: 'Melachim I 8 · Mo’ed Katan 9a · 4 Scenes',
     },
     he: {
       title: 'חנוכת הבית הראשון בימי שלמה המלך',
       subtitle: 'הכנסת ארון הברית אל תחת כנפי הכרובים, ענן הכבוד הממלא את ההיכל וירידת האש מן השמיים',
-      badge: 'מלכים א׳ · 4 סצנות',
+      badge: 'מלכים א׳ ח׳ · מועד קטן ט׳ ע״א · 4 סצנות',
     },
   },
   {
@@ -528,152 +528,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'Parashas HaMelech & the King’s Sefer Torah',
       subtitle: 'The king writes a Sefer Torah of his own, carries it on his arm & reads it every day to keep his heart humble',
-      badge: 'Devarim 17 · Sanhedrin 21b · 4 Scenes',
+      badge: 'Devarim 17 · Sanhedrin 21b–22a · 4 Scenes',
     },
     he: {
       title: 'פרשת המלך וספר התורה של המלך',
       subtitle: 'המלך כותב ספר תורה לעצמו, תולה אותו בזרועו וקורא בו כל ימי חייו, ״לבלתי רום לבבו מאחיו״',
-      badge: 'דברים י״ז · סנהדרין כ״א · 4 סצנות',
-    },
-  },
-  {
-    id: 'yehoyada_yoash',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Crowning Seven-Year-Old King Yoash in the Azarah',
-      subtitle: 'Hidden six years inside the First Temple, Yehoyada HaKohen Gadol crowns young Yoash beside the royal pillar to trumpets',
-      badge: 'Melachim II 11–12 · 4 Scenes',
-    },
-    he: {
-      title: 'המלכת יואש בן שבע בעזרת הבית הראשון',
-      subtitle: 'לאחר שש שנים שבהן הוחבא במקדש ממליך יהוידע הכהן הגדול את יואש הנער על העמוד בחצוצרות',
-      badge: 'מלכים ב׳ י״א–י״ב · 4 סצנות',
-    },
-  },
-  {
-    id: 'zechariah_azarah',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Zechariah ben Yehoyada in the Azarah',
-      subtitle: 'A prophet rebukes the king and the people, a kindness is forgotten & the Sages teach the weight of innocent blood',
-      badge: 'Divrei HaYamim II 24 · Gittin 57b · 4 Scenes',
-    },
-    he: {
-      title: 'זכריה בן יהוידע בעזרת בית ראשון',
-      subtitle: 'נביא מוכיח את המלך ואת העם, חסד נשכח, וחכמים מלמדים את חומרתו של דם נקי',
-      badge: 'דברי הימים ב׳ כ״ד · גיטין נ״ז · 4 סצנות',
-    },
-  },
-  {
-    id: 'uziyahu_ketores',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Uziyahu’s Ketores & Tzara’as in the Heichal',
-      subtitle: 'A proud king enters to burn the Ketores, eighty Kohanim stand before him & tzara’as appears on his forehead',
-      badge: 'Divrei HaYamim II 26 · 4 Scenes',
-    },
-    he: {
-      title: 'עוזיהו המלך — הקטורת והצרעת בהיכל',
-      subtitle: 'מלך גאה נכנס להקטיר קטורת, שמונים כהנים עומדים מולו, והצרעת זורחת במצחו',
-      badge: 'דברי הימים ב׳ כ״ו · 4 סצנות',
-    },
-  },
-  {
-    id: 'yeshayahu_heichal_vision',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Yeshayahu’s Vision in the Heichal',
-      subtitle: 'Light and smoke fill the golden Heichal, a glowing coal purifies his lips & Yeshayahu answers “Here I am; send me!”',
-      badge: 'Yeshayahu 6 · 4 Scenes',
-    },
-    he: {
-      title: 'חזון ישעיהו הנביא בהיכל',
-      subtitle: 'אור ועשן ממלאים את ההיכל, גחלת מן המזבח מטהרת את שפתיו וישעיהו עונה ״הנני שלחני״',
-      badge: 'ישעיהו ו׳ · 4 סצנות',
-    },
-  },
-  {
-    id: 'chizkiyahu_sancheriv',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Chizkiyahu Spreading Sancheriv’s Letter Before Hashem',
-      subtitle: 'With Ashur at the gates the king prays in the House of Hashem, Yeshayahu brings the answer & the siege ends in one night',
-      badge: 'Melachim II 19 · 4 Scenes',
-    },
-    he: {
-      title: 'חזקיהו פורש את איגרת סנחריב לפני ה׳',
-      subtitle: 'אשור צר על ירושלים, המלך מתפלל בבית ה׳, ישעיהו מביא את התשובה והמצור נגמר בלילה אחד',
-      badge: 'מלכים ב׳ י״ט · 4 סצנות',
-    },
-  },
-  {
-    id: 'chizkiyahu_great_pesach',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Chizkiyahu’s Great Pesach & Cleansing the Temple',
-      subtitle: 'The closed doors are opened, the House is cleansed in sixteen days & all Israel is called to fourteen days of joy',
-      badge: 'Divrei HaYamim II 29–30 · 4 Scenes',
-    },
-    he: {
-      title: 'טיהור המקדש והפסח הגדול של חזקיהו',
-      subtitle: 'הדלתות הסגורות נפתחות, הבית מיטהר בשישה עשר יום, וכל ישראל נקראים לארבעה עשר ימי שמחה',
-      badge: 'דברי הימים ב׳ כ״ט–ל׳ · 4 סצנות',
-    },
-  },
-  {
-    id: 'yoshiyahu_sefer_torah',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Yoshiyahu Finding the Sefer Torah in the Temple',
-      subtitle: 'Faithful workers repair the House, Chilkiah finds the Sefer Torah of Moshe & the whole people renew the covenant',
-      badge: 'Melachim II 22–23 · Yoma 52b · 4 Scenes',
-    },
-    he: {
-      title: 'מציאת ספר התורה בימי יאשיהו המלך',
-      subtitle: 'עושי המלאכה מחזקים את הבית באמונה, חלקיהו מוצא את ספר התורה של משה, וכל העם עומד בברית',
-      badge: 'מלכים ב׳ כ״ב–כ״ג · יומא נ״ב · 4 סצנות',
-    },
-  },
-  {
-    id: 'yoshiyahu_aron',
-    group: 'bayis_rishon',
-    en: {
-      title: 'King Yoshiyahu Conceals the Aron HaBris',
-      subtitle: 'The Aron is hidden in the deep passages that Shlomo prepared & the Even HaShtiyah remains in its place',
-      badge: 'Yoma 52b–53b · 4 Scenes',
-    },
-    he: {
-      title: 'גניזת ארון הברית בידי יאשיהו המלך',
-      subtitle: 'הארון נגנז במטמוניות העמוקות שהכין שלמה, ואבן השתייה נשארת במקומו בבית שני',
-      badge: 'יומא נ״ב–נ״ג · 4 סצנות',
-    },
-  },
-  {
-    id: 'yirmiyahu_gate_sermon',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Yirmiyahu’s Temple Gate Sermon (“Heichal Hashem!”)',
-      subtitle: 'The prophet calls for justice and recalls Shiloh, angry men seize him & the princes and Achikam ben Shaphan protect him',
-      badge: 'Yirmiyahu 7, 26 · 4 Scenes',
-    },
-    he: {
-      title: 'נאום ירמיהו בשער המקדש — ״היכל ה׳ המה״',
-      subtitle: 'הנביא תובע משפט ומזכיר את שילה, נתפס בידי מתנגדיו, והשרים ואחיקם בן שפן מגינים עליו',
-      badge: 'ירמיהו ז׳, כ״ו · 4 סצנות',
-    },
-  },
-  {
-    id: 'yechezkel_shechinah_ten_stages',
-    group: 'bayis_rishon',
-    en: {
-      title: 'Yechezkel’s Vision of the Shechinah Departing in Ten Stages',
-      subtitle: 'Golden light leaves the Kapores slowly, stage after stage & waits on Har HaZeisim for Israel to return',
-      badge: 'Rosh Hashanah 31a · Yechezkel 9–11 · 4 Scenes',
-    },
-    he: {
-      title: 'עשר מסעות השכינה — חזון יחזקאל',
-      subtitle: 'אור זהוב נפרד מן הכפורת לאט, מסע אחר מסע, וממתין על הר הזיתים לתשובתם של ישראל',
-      badge: 'ראש השנה ל״א · יחזקאל ט׳–י״א · 4 סצנות',
+      badge: 'דברים י״ז · סנהדרין כ״א ע״ב–כ״ב ע״א · 4 סצנות',
     },
   },
   {
@@ -705,11 +565,151 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'yehoyada_yoash',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Crowning Seven-Year-Old King Yoash in the Azarah',
+      subtitle: 'Hidden six years inside the First Temple, Yehoyada HaKohen Gadol crowns young Yoash beside the royal pillar to trumpets',
+      badge: 'Melachim II 11–12 · 4 Scenes',
+    },
+    he: {
+      title: 'המלכת יואש בן שבע בעזרת הבית הראשון',
+      subtitle: 'לאחר שש שנים שבהן הוחבא במקדש ממליך יהוידע הכהן הגדול את יואש הנער על העמוד בחצוצרות',
+      badge: 'מלכים ב׳ י״א–י״ב · 4 סצנות',
+    },
+  },
+  {
+    id: 'zechariah_azarah',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Zechariah ben Yehoyada in the Azarah',
+      subtitle: 'A prophet rebukes the king and the people, a kindness is forgotten & the Sages teach the weight of innocent blood',
+      badge: 'Divrei HaYamim II 24 · Gittin 57b · Yerushalmi Ta’anis 4:5 · 4 Scenes',
+    },
+    he: {
+      title: 'זכריה בן יהוידע בעזרת בית ראשון',
+      subtitle: 'נביא מוכיח את המלך ואת העם, חסד נשכח, וחכמים מלמדים את חומרתו של דם נקי',
+      badge: 'דברי הימים ב׳ כ״ד · גיטין נ״ז ע״ב · ירושלמי תענית ד׳, ה׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'uziyahu_ketores',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Uziyahu’s Ketores & Tzara’as in the Heichal',
+      subtitle: 'A proud king enters to burn the Ketores, eighty Kohanim stand before him & tzara’as appears on his forehead',
+      badge: 'Divrei HaYamim II 26 · 4 Scenes',
+    },
+    he: {
+      title: 'עוזיהו המלך — הקטורת והצרעת בהיכל',
+      subtitle: 'מלך גאה נכנס להקטיר קטורת, שמונים כהנים עומדים מולו, והצרעת זורחת במצחו',
+      badge: 'דברי הימים ב׳ כ״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'yeshayahu_heichal_vision',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yeshayahu’s Vision in the Heichal',
+      subtitle: 'Light and smoke fill the golden Heichal, a glowing coal purifies his lips & Yeshayahu answers “Here I am; send me!”',
+      badge: 'Yeshayahu 6 · 4 Scenes',
+    },
+    he: {
+      title: 'חזון ישעיהו הנביא בהיכל',
+      subtitle: 'אור ועשן ממלאים את היכל הזהב, גחלת מן המזבח מטהרת את שפתיו וישעיהו עונה ״הנני שלחני״',
+      badge: 'ישעיהו ו׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'chizkiyahu_great_pesach',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Chizkiyahu’s Great Pesach & Cleansing the Temple',
+      subtitle: 'The closed doors are opened, the House is cleansed in sixteen days & all Israel is called to fourteen days of joy',
+      badge: 'Divrei HaYamim II 29–30 · 4 Scenes',
+    },
+    he: {
+      title: 'טיהור המקדש והפסח הגדול של חזקיהו',
+      subtitle: 'הדלתות הסגורות נפתחות, הבית מיטהר בשישה עשר יום, וכל ישראל נקראים לארבעה עשר ימי שמחה',
+      badge: 'דברי הימים ב׳ כ״ט–ל׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'chizkiyahu_sancheriv',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Chizkiyahu Spreading Sancheriv’s Letter Before Hashem',
+      subtitle: 'With Ashur at the gates the king prays in the House of Hashem, Yeshayahu brings the answer & the siege ends in one night',
+      badge: 'Melachim II 19 · 4 Scenes',
+    },
+    he: {
+      title: 'חזקיהו פורש את איגרת סנחריב לפני ה׳',
+      subtitle: 'אשור צר על ירושלים, המלך מתפלל בבית ה׳, ישעיהו מביא את התשובה והמצור נגמר בלילה אחד',
+      badge: 'מלכים ב׳ י״ט · 4 סצנות',
+    },
+  },
+  {
+    id: 'yoshiyahu_sefer_torah',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yoshiyahu Finding the Sefer Torah in the Temple',
+      subtitle: 'Faithful workers repair the House, Chilkiah finds the Sefer Torah of Moshe & the whole people renew the covenant',
+      badge: 'Melachim II 22–23 · Yoma 52b · 4 Scenes',
+    },
+    he: {
+      title: 'מציאת ספר התורה בימי יאשיהו המלך',
+      subtitle: 'עושי המלאכה מחזקים את הבית באמונה, חלקיהו מוצא את ספר התורה של משה, וכל העם עומד בברית',
+      badge: 'מלכים ב׳ כ״ב–כ״ג · יומא נ״ב · 4 סצנות',
+    },
+  },
+  {
+    id: 'yoshiyahu_aron',
+    group: 'bayis_rishon',
+    en: {
+      title: 'King Yoshiyahu Conceals the Aron HaBris',
+      subtitle: 'The Aron is hidden in the deep passages that Shlomo prepared & the Even HaShtiyah remains in its place',
+      badge: 'Yoma 52b–53b · 4 Scenes',
+    },
+    he: {
+      title: 'גניזת ארון הברית בידי יאשיהו המלך',
+      subtitle: 'הארון נגנז במטמוניות העמוקות שהכין שלמה, ואבן השתייה נשארת במקומו של הארון בבית שני',
+      badge: 'יומא נ״ב–נ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'yirmiyahu_gate_sermon',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yirmiyahu’s Temple Gate Sermon (“Heichal Hashem!”)',
+      subtitle: 'The prophet calls for justice and recalls Shiloh, angry priests and prophets seize him & the princes and Achikam ben Shaphan protect him',
+      badge: 'Yirmiyahu 7, 26 · 4 Scenes',
+    },
+    he: {
+      title: 'נאום ירמיהו בשער המקדש — ״היכל ה׳ המה״',
+      subtitle: 'הנביא תובע משפט ומזכיר את שילה, נתפס בידי כהנים ונביאים, והשרים ואחיקם בן שפן מגינים עליו',
+      badge: 'ירמיהו ז׳, כ״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'yechezkel_shechinah_ten_stages',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yechezkel’s Vision of the Shechinah Departing in Ten Stages',
+      subtitle: 'Golden light leaves the Kapores slowly, stage after stage & waits on Har HaZeisim for Israel to return',
+      badge: 'Rosh Hashanah 31a · Yechezkel 9–11 · 4 Scenes',
+    },
+    he: {
+      title: 'עשר מסעות השכינה — חזון יחזקאל',
+      subtitle: 'אור זהוב נפרד מן הכפורת לאט, מסע אחר מסע, וממתין על הר הזיתים לתשובתם של ישראל',
+      badge: 'ראש השנה ל״א · יחזקאל ט׳–י״א · 4 סצנות',
+    },
+  },
+  {
     id: 'ezra_foundation',
     group: 'bayis_sheni_ezra',
     en: {
       title: 'Weeping & Shouting at the Second Temple Foundation',
-      subtitle: 'Those who returned from Bavel rebuild the altar, and elders weep while the people shout for joy',
+      subtitle: 'Those who returned from Bavel rebuild the altar and lay the foundation of the Heichal, and elders weep while the people shout for joy',
       badge: 'Ezra 3 · 4 Scenes',
     },
     he: {
@@ -733,6 +733,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'shimon_alexander',
+    group: 'bayis_sheni_ezra',
+    en: {
+      title: 'Shimon HaTzaddik & Alexander the Great',
+      subtitle: 'The Kohen Gadol walks all night by torchlight, Alexander steps down from his chariot and bows & the House is saved',
+      badge: 'Yoma 69a · Megillas Ta’anis · 4 Scenes',
+    },
+    he: {
+      title: 'שמעון הצדיק ואלכסנדר מוקדון',
+      subtitle: 'הכהן הגדול הולך כל הלילה לאור אבוקות, אלכסנדר יורד ממרכבתו ומשתחווה, והבית ניצל',
+      badge: 'יומא ס״ט ע״א · מגילת תענית · 4 סצנות',
+    },
+  },
+  {
     id: 'shimon_hatzaddik',
     group: 'bayis_sheni_ezra',
     en: {
@@ -747,17 +761,17 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
-    id: 'shimon_alexander',
+    id: 'chashmonaim_altar_stones',
     group: 'bayis_sheni_ezra',
     en: {
-      title: 'Shimon HaTzaddik & Alexander the Great at the Gates',
-      subtitle: 'The Kohen Gadol walks all night by torchlight, Alexander steps down from his chariot and bows & the House is saved',
-      badge: 'Yoma 69a · 4 Scenes',
+      title: 'The Chashmonaim & the Stored Altar Stones in Beis HaMoked',
+      subtitle: 'Defiled Altar stones are put away with respect, and a new Altar of whole stones is built and whitened without iron',
+      badge: 'Middos 1:6 · Avodah Zarah 52b · 4 Scenes',
     },
     he: {
-      title: 'שמעון הצדיק ואלכסנדר מוקדון',
-      subtitle: 'הכהן הגדול הולך כל הלילה לאור אבוקות, אלכסנדר יורד ממרכבתו ומשתחווה, והבית ניצל',
-      badge: 'יומא ס״ט · 4 סצנות',
+      title: 'החשמונאים ואבני המזבח הגנוזות בבית המוקד',
+      subtitle: 'האבנים ששיקצו מלכי יוון נגנזות בכבוד, ומזבח חדש של אבנים שלמות נבנה ומתלבן בלי ברזל',
+      badge: 'מדות א׳, ו׳ · עבודה זרה נ״ב ע״ב · 4 סצנות',
     },
   },
   {
@@ -766,45 +780,17 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'The Chashmonaim Purify the Temple & The Oil Miracle',
       subtitle: 'Defiled stones stored away in Beis HaMoked, an iron-spit Menorah kindled with one sealed cruse that burns eight full days',
-      badge: 'Shabbos 21b · Middos 1:6 · 4 Scenes',
+      badge: 'Shabbos 21b · Menachos 28b · Middos 1:6 · 4 Scenes',
     },
     he: {
       title: 'טיהור המקדש בידי החשמונאים ונס פך השמן',
       subtitle: 'גניזת אבני המזבח בבית המוקד, הדלקת מנורת שפודי הברזל מפך חתום אחד ונס שמונת ימי החנוכה',
-      badge: 'שבת כ״א ע״ב · מדות א׳, ו׳ · 4 סצנות',
-    },
-  },
-  {
-    id: 'chashmonaim_altar_stones',
-    group: 'bayis_sheni_ezra',
-    en: {
-      title: 'The Chashmonaim & the Stored Altar Stones',
-      subtitle: 'Defiled Altar stones are put away with respect, and a new Altar of whole stones is built and whitened without iron',
-      badge: 'Middos 1:6 · Avodah Zarah 52b · 4 Scenes',
-    },
-    he: {
-      title: 'אבני המזבח הגנוזות בבית המוקד',
-      subtitle: 'האבנים ששיקצו מלכי יוון נגנזות בכבוד, ומזבח חדש של אבנים שלמות נבנה ומתלבן בלי ברזל',
-      badge: 'מידות א׳, ו׳ · 4 סצנות',
-    },
-  },
-  {
-    id: 'nikanor_doors',
-    group: 'bayis_sheni',
-    en: {
-      title: 'The Miracle of Nikanor’s Bronze Doors',
-      subtitle: 'Forged in Alexandria, rescued from the storm at Akko harbor & shining like pure gold atop the fifteen steps',
-      badge: 'Yoma 38a · 4 Scenes',
-    },
-    he: {
-      title: 'נס דלתות ניקנור',
-      subtitle: 'דלתות הנחושת מאלכסנדריה שניצלו מן הסערה בים, עלו בנמל עכו והזהיבו בראש חמש עשרה המעלות',
-      badge: 'יומא ל״ח · 4 סצנות',
+      badge: 'שבת כ״א ע״ב · מנחות כ״ח ע״ב · מדות א׳, ו׳ · 4 סצנות',
     },
   },
   {
     id: 'yochanan_bas_kol',
-    group: 'bayis_sheni',
+    group: 'bayis_sheni_ezra',
     en: {
       title: 'Yochanan Kohen Gadol & the Bas Kol From Kodesh HaKodashim',
       subtitle: 'A voice in Aramaic tells the Kohen Gadol of a distant victory & the hour he marks proves exact',
@@ -817,31 +803,45 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
-    id: 'terumas_hadeshen_payis',
-    group: 'bayis_sheni',
+    id: 'esrog_nisuch',
+    group: 'bayis_sheni_ezra',
     en: {
-      title: 'The Terumas HaDeshen Race & Birth of the Payis Lottery',
-      subtitle: 'Kohanim race up the Kevesh before dawn, one falls & breaks his leg, and Beis Din has the Payis decide instead',
-      badge: 'Yoma 2:1–2 · 4 Scenes',
+      title: 'The Rain of Esrogim — Water Libation on Sukkos',
+      subtitle: 'A Sadducee Kohen Gadol pours the Shiloach water onto his feet at the Altar — and all Israel pelts him with esrogim',
+      badge: 'Sukkah 4:9 · 48b · Tosefta 3:16 · 4 Scenes',
     },
     he: {
-      title: 'תרומת הדשן וייסוד הפיס בלשכת הגזית',
-      subtitle: 'כהנים רצים בכבש לפני עלות השחר, אחד נופל ונשברת רגלו, ובית דין מתקינים שלא יתרמו אלא בפיס',
-      badge: 'יומא ב׳ · 4 סצנות',
+      title: 'ניסוך המים וגשם האתרוגים בסוכות',
+      subtitle: 'כהן גדול צדוקי שופך את מי השילוח על רגליו בראש המזבח — וכל העם רוגמים אותו באתרוגיהם',
+      badge: 'סוכה ד׳, ט׳ · מ״ח ע״ב · תוספתא ג׳, ט״ז · 4 סצנות',
     },
   },
   {
-    id: 'helene_golden_nivreshes',
-    group: 'bayis_sheni',
+    id: 'choni_hameagel_rain',
+    group: 'bayis_sheni_ezra',
     en: {
-      title: 'Helene HaMalkah’s Golden Candlestick & Sotah Tablet',
-      subtitle: 'A golden Nivreshes flashes at sunrise to mark the time of Krias Shema & a golden tablet holds Parashas Sotah',
-      badge: 'Yoma 37a–b · 4 Scenes',
+      title: 'Choni HaMe’agel & the Rain Prayer',
+      subtitle: 'When no rain falls he draws a circle, stands inside it and pleads like a son before his father until the rain comes',
+      badge: 'Ta’anis 23a · 4 Scenes',
     },
     he: {
-      title: 'נברשת הזהב וטבלת סוטה של הילני המלכה',
-      subtitle: 'נברשת זהב שניצוצותיה מודיעים על זמן קריאת שמע, וטבלה של זהב שפרשת סוטה כתובה עליה',
-      badge: 'יומא ל״ז · 4 סצנות',
+      title: 'חוני המעגל ותפילת הגשמים',
+      subtitle: 'כשאין יורדים גשמים הוא עג עוגה, עומד בתוכה ומתחנן כבן לפני אביו עד שיורדים גשמי ברכה',
+      badge: 'תענית כ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'nikanor_doors',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Miracle of Nikanor’s Bronze Doors',
+      subtitle: 'Brought from Alexandria, rescued from the storm at Akko harbor & shining like pure gold atop the fifteen steps',
+      badge: 'Yoma 38a · 4 Scenes',
+    },
+    he: {
+      title: 'נס דלתות ניקנור',
+      subtitle: 'דלתות הנחושת מאלכסנדריה שניצלו מן הסערה בים, עלו בנמל עכו וזהרו כזהב בראש חמש עשרה המעלות',
+      badge: 'יומא ל״ח · 4 סצנות',
     },
   },
   {
@@ -859,17 +859,17 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
-    id: 'yehoshua_ben_gamla_kalpi',
+    id: 'terumas_hadeshen_payis',
     group: 'bayis_sheni',
     en: {
-      title: 'Yehoshua ben Gamla’s Golden Kalpi Lots',
-      subtitle: 'Golden lots replace the boxwood ones for Yom Kippur, and teachers are placed in every town so that Torah is not forgotten',
-      badge: 'Yoma 37a · 4 Scenes',
+      title: 'The Terumas HaDeshen Race & the Payis in Lishkas HaGazis',
+      subtitle: 'Kohanim race up the Kevesh before dawn, one falls & breaks his leg, and Beis Din has the Payis decide instead',
+      badge: 'Yoma 2:1–2 · 4 Scenes',
     },
     he: {
-      title: 'גורלות הזהב בקלפי של יהושע בן גמלא',
-      subtitle: 'גורלות של זהב במקום גורלות אשכרוע ליום הכיפורים, ומלמדי תינוקות בכל עיר כדי שלא תשתכח תורה מישראל',
-      badge: 'יומא ל״ז · 4 סצנות',
+      title: 'תרומת הדשן וייסוד הפיס בלשכת הגזית',
+      subtitle: 'כהנים רצים בכבש לפני עלות השחר, אחד נופל ונשברת רגלו, ובית דין מתקינים שלא יתרמו אלא בפיס',
+      badge: 'יומא ב׳, א׳–ב׳ · 4 סצנות',
     },
   },
   {
@@ -884,34 +884,6 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'בית גרמו ובית אבטינס — אומני הקודש',
       subtitle: 'לחם שאינו נשבר, עשן שעולה כמקל ושתי משפחות הנקיות מה׳ ומישראל',
       badge: 'יומא ל״ח · 4 סצנות',
-    },
-  },
-  {
-    id: 'ben_kamtzar_yishmael_pabi',
-    group: 'bayis_sheni',
-    en: {
-      title: 'Ben Kamtzar & Yishmael ben Pabi',
-      subtitle: 'Four pens write one word, a costly tunic is given to the public & the Sages teach whose memory is for a blessing',
-      badge: 'Yoma 38a–b · 4 Scenes',
-    },
-    he: {
-      title: 'בן קמצר וישמעאל בן פאבי',
-      subtitle: 'ארבעה קולמוסים כותבים תיבה אחת, כתונת יקרה נמסרת לציבור, וחכמים מלמדים: ״זכר צדיק לברכה״',
-      badge: 'יומא ל״ח · 4 סצנות',
-    },
-  },
-  {
-    id: 'nakdimon_twelve_cisterns',
-    group: 'bayis_sheni',
-    en: {
-      title: 'Nakdimon ben Gurion & the Twelve Water Cisterns',
-      subtitle: 'He borrows water for the festival pilgrims, prays in the Beis HaMikdash, and rain falls before the sun breaks through',
-      badge: 'Ta’anis 19b–20a · 4 Scenes',
-    },
-    he: {
-      title: 'נקדימון בן גוריון ושנים־עשר מעיינות המים',
-      subtitle: 'הוא לווה מים לעולי הרגל ומתפלל בבית המקדש, הגשמים יורדים והחמה זורחת בעבורו',
-      badge: 'תענית י״ט–כ׳ · 4 סצנות',
     },
   },
   {
@@ -943,20 +915,6 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
-    id: 'choni_hameagel_rain',
-    group: 'bayis_sheni',
-    en: {
-      title: 'Choni HaMe’agel & the Rain Prayer',
-      subtitle: 'When no rain falls he draws a circle, stands inside it and pleads like a son before his father until the rain comes',
-      badge: 'Ta’anis 23a · 4 Scenes',
-    },
-    he: {
-      title: 'חוני המעגל ותפילת הגשמים',
-      subtitle: 'כשאין יורדים גשמים הוא עג עוגה, עומד בתוכה ומתחנן כבן לפני אביו עד שיורדים גשמי ברכה',
-      badge: 'תענית כ״ג · 4 סצנות',
-    },
-  },
-  {
     id: 'nikanor_metzora_threshold',
     group: 'bayis_sheni',
     en: {
@@ -965,7 +923,7 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       badge: 'Negaim 14 · Sotah 7a · 4 Scenes',
     },
     he: {
-      title: 'שער ניקנור וספּוֹ של המצורע והמיטהר',
+      title: 'שער ניקנור וסף טהרת המצורע',
       subtitle: 'המצורע שנרפא עולה בחמש עשרה המעלות, עומד בשער והכהן מבפנים, וחוזר טהור אל משפחתו',
       badge: 'נגעים י״ד · סוטה ז׳ · 4 סצנות',
     },
@@ -999,6 +957,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'dir_haeitzim_aron',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Raised Flagstone in Lishkas Dir HaEitzim',
+      subtitle: 'A Kohen sorting wood for the Altar notices one unusual floor stone & the place of the hidden Aron stays a secret',
+      badge: 'Shekalim 6:1–2 · 4 Scenes',
+    },
+    he: {
+      title: 'האבן המשונה בלשכת דיר העצים',
+      subtitle: 'כהן הבודק עצים למערכה מבחין באבן משונה ברצפה, וסוד מקומו של הארון הגנוז נשמר',
+      badge: 'שקלים ו׳, א׳–ב׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'sanhedrin_gazis',
     group: 'bayis_sheni',
     en: {
@@ -1013,17 +985,31 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'parah_adumah',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Parah Adumah Procession Across the Eastern Causeway',
+      subtitle: 'The red heifer leaves Sha’ar Shushan across the double-arched Kidron bridge to Har HaZeisim — facing straight into the Heichal',
+      badge: 'Parah 3:6–9 · 4 Scenes',
+    },
+    he: {
+      title: 'תהלוכת הפרה האדומה משער המזרח להר הזיתים',
+      subtitle: 'הפרה האדומה יוצאת משער שושן על כבש הכיפין להר הזיתים — בהתכוונות מול פתחו של היכל',
+      badge: 'פרה ג׳, ו׳–ט׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'hillel_pesach_shabbos',
     group: 'bayis_sheni',
     en: {
       title: 'Hillel & the Korban Pesach on Shabbos',
       subtitle: 'Erev Pesach falls on Shabbos, Hillel brings three proofs & the people of Israel carry their knives in the lambs’ wool',
-      badge: 'Pesachim 66a–b · 4 Scenes',
+      badge: 'Pesachim 66a–b · Tosefta 4 · 4 Scenes',
     },
     he: {
       title: 'הלל הזקן וקרבן פסח הדוחה שבת',
       subtitle: 'ערב פסח חל בשבת, הלל מביא שלוש ראיות, וישראל תוחבים את הסכין בצמר הטלה',
-      badge: 'פסחים ס״ו · 4 סצנות',
+      badge: 'פסחים ס״ו · תוספתא ד׳ · 4 סצנות',
     },
   },
   {
@@ -1044,42 +1030,14 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     id: 'bava_ben_buta_semichah',
     group: 'bayis_sheni',
     en: {
-      title: 'Bava ben Buta’s 3,000 Sheep & Semichah on Yom Tov',
+      title: 'Bava ben Buta’s 3,000 Sheep & Goats & Semichah on Yom Tov',
       subtitle: 'An elder of Beis Shammai brings a great flock up to the House of Hashem & the halachah is set like Beis Hillel',
-      badge: 'Beitzah 20a–b · 4 Scenes',
+      badge: 'Beitzah 20a–b · Chagigah 16b · 4 Scenes',
     },
     he: {
       title: 'בבא בן בוטא — שלושת אלפים צאן וסמיכה ביום טוב',
       subtitle: 'זקן מתלמידי שמאי מעלה צאן רב אל בית ה׳, והלכה נקבעת כבית הלל',
-      badge: 'ביצה כ׳ · 4 סצנות',
-    },
-  },
-  {
-    id: 'rabbi_yishmael_lifnai',
-    group: 'bayis_sheni',
-    en: {
-      title: 'Rabbi Yishmael ben Elisha Entering Lifnai VeLifnim',
-      subtitle: 'Ketores and golden light in Kodesh HaKodashim & a prayer that mercy prevail for Israel',
-      badge: 'Berachos 7a · 4 Scenes',
-    },
-    he: {
-      title: 'רבי ישמעאל בן אלישע — ״ישמעאל בני ברכני״',
-      subtitle: 'קטורת ואור זהוב בקודש הקודשים, ותפילה שיגברו הרחמים על ישראל',
-      badge: 'ברכות ז׳ · 4 סצנות',
-    },
-  },
-  {
-    id: 'parah_adumah',
-    group: 'bayis_sheni',
-    en: {
-      title: 'The Parah Adumah Procession Across the Eastern Causeway',
-      subtitle: 'The red heifer leaves Sha’ar Shushan across the double-arched Kidron bridge to Har HaZeisim — facing straight into the Heichal',
-      badge: 'Parah 3:6–9 · 4 Scenes',
-    },
-    he: {
-      title: 'תהלוכת הפרה האדומה משער המזרח להר הזיתים',
-      subtitle: 'הפרה האדומה יוצאת משער שושן על כבש הכיפין להר הזיתים — בהתכוונות מול פתחו של היכל',
-      badge: 'פרה ג׳ · 4 סצנות',
+      badge: 'ביצה כ׳ · חגיגה ט״ז ע״ב · 4 סצנות',
     },
   },
   {
@@ -1106,22 +1064,78 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
     he: {
       title: 'אגריפס המלך נושא טנא ביכורים על כתפו',
-      subtitle: 'המלך יורד ממרכבתו בהר הבית, נוטל את הטנא בעצמו ועולה בעזרה עד המזבח לקרוא מקרא ביכורים',
+      subtitle: 'המלך נוטל את הטנא על כתפו בהר הבית ועולה בעזרה עד המזבח לקרוא מקרא ביכורים',
       badge: 'ביכורים ג׳, ד׳ · 4 סצנות',
     },
   },
   {
-    id: 'esrog_nisuch',
+    id: 'helene_golden_nivreshes',
     group: 'bayis_sheni',
     en: {
-      title: 'The Rain of Esrogim — Water Libation on Sukkos',
-      subtitle: 'A Sadducee Kohen Gadol pours the Shiloach water onto his feet at the Altar — and all Israel pelts him with esrogim',
-      badge: 'Sukkah 4:9 · 48b · Tosefta 3:16',
+      title: 'Helene HaMalkah’s Golden Nivreshes & Sotah Tablet',
+      subtitle: 'A golden Nivreshes flashes at sunrise to mark the time of Krias Shema & a golden tablet holds Parashas Sotah',
+      badge: 'Yoma 37a–b · 4 Scenes',
     },
     he: {
-      title: 'ניסוך המים וגשם האתרוגים בסוכות',
-      subtitle: 'כהן גדול צדוקי שופך את מי השילוח על רגליו בראש המזבח — וכל העם רוגמים אותו באתרוגיהם',
-      badge: 'סוכה ד׳, ט׳ · מ״ח ע״ב · תוספתא ג׳, ט״ז',
+      title: 'נברשת הזהב וטבלת סוטה של הילני המלכה',
+      subtitle: 'נברשת זהב שניצוצותיה מודיעים על זמן קריאת שמע, וטבלה של זהב שפרשת סוטה כתובה עליה',
+      badge: 'יומא ל״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'ben_kamtzar_yishmael_pabi',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Ben Kamtzar & Yishmael ben Pabi',
+      subtitle: 'Four pens write one word, a costly tunic is given to the public & the Sages teach whose memory is for a blessing',
+      badge: 'Yoma 35b, 38a–b · Pesachim 57a · 4 Scenes',
+    },
+    he: {
+      title: 'בן קמצר וישמעאל בן פאבי',
+      subtitle: 'ארבעה קולמוסים כותבים תיבה אחת, כתונת יקרה נמסרת לציבור, וחכמים מלמדים: ״זכר צדיק לברכה״',
+      badge: 'יומא ל״ה ע״ב, ל״ח · פסחים נ״ז ע״א · 4 סצנות',
+    },
+  },
+  {
+    id: 'rabbi_yishmael_lifnai',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Rabbi Yishmael ben Elisha Entering Lifnai VeLifnim',
+      subtitle: 'Ketores and golden light in Kodesh HaKodashim & a prayer that mercy prevail for Israel',
+      badge: 'Berachos 7a · 4 Scenes',
+    },
+    he: {
+      title: 'רבי ישמעאל בן אלישע — ״ישמעאל בני ברכני״',
+      subtitle: 'קטורת ואור זהוב בקודש הקודשים, ותפילה שיגברו הרחמים על ישראל',
+      badge: 'ברכות ז׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'yehoshua_ben_gamla_kalpi',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Yehoshua ben Gamla’s Golden Kalpi Lots',
+      subtitle: 'Golden lots replace the boxwood ones for Yom Kippur, and teachers are placed in every town so that Torah is not forgotten',
+      badge: 'Yoma 37a · 4 Scenes',
+    },
+    he: {
+      title: 'גורלות הזהב בקלפי של יהושע בן גמלא',
+      subtitle: 'גורלות של זהב במקום גורלות אשכרוע ליום הכיפורים, ומלמדי תינוקות בכל עיר כדי שלא תשתכח תורה מישראל',
+      badge: 'יומא ל״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'nakdimon_twelve_cisterns',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Nakdimon ben Gurion & the Twelve Water Cisterns',
+      subtitle: 'He borrows water for the festival pilgrims, prays in the Beis HaMikdash, and rain falls before the sun breaks through',
+      badge: 'Ta’anis 19b–20a · Avos deRabbi Nosson 6 · 4 Scenes',
+    },
+    he: {
+      title: 'נקדימון בן גוריון ושנים־עשר מעיינות המים',
+      subtitle: 'הוא לווה מים לעולי הרגל ומתפלל בבית המקדש, הגשמים יורדים והחמה זורחת בעבורו',
+      badge: 'תענית י״ט–כ׳ · אבות דרבי נתן ו׳ · 4 סצנות',
     },
   },
   {
@@ -1144,26 +1158,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'Kamtza & Bar Kamtza’s Blemished Offering',
       subtitle: 'A hidden blemish in the emperor’s calf, a painful debate beside Lishkas HaGazis & a call to love every fellow Jew',
-      badge: 'Gittin 55b–56a · 4 Scenes',
+      badge: 'Gittin 55b–56a · Yoma 9b · 4 Scenes',
     },
     he: {
       title: 'קמצא ובר קמצא — קרבן בעל מום',
       subtitle: 'מום נסתר בעגל הקיסר, הכרעה קשה סמוך ללשכת הגזית וקריאה לאהבת ישראל',
-      badge: 'גיטין נ״ה–נ״ו · 4 סצנות',
-    },
-  },
-  {
-    id: 'dir_haeitzim_aron',
-    group: 'bayis_sheni',
-    en: {
-      title: 'The Raised Flagstone in Lishkas Dir HaEitzim',
-      subtitle: 'A Kohen sorting wood for the Altar notices one unusual floor stone & the place of the hidden Aron stays a secret',
-      badge: 'Shekalim 6:1–2 · 4 Scenes',
-    },
-    he: {
-      title: 'האבן המשונה בלשכת דיר העצים',
-      subtitle: 'כהן הבודק עצים למערכה מבחין באבן משונה ברצפה, וסוד מקומו של הארון הגנוז נשמר',
-      badge: 'שקלים ו׳, א׳–ב׳ · 4 סצנות',
+      badge: 'גיטין נ״ה–נ״ו · יומא ט׳ ע״ב · 4 סצנות',
     },
   },
   {
@@ -1181,6 +1181,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'rabbi_akiva_promise',
+    group: 'third_temple',
+    en: {
+      title: 'Rabbi Akiva’s Laughter & The Third Temple Promise',
+      subtitle: 'From the fox on the ruined mount of Makkos 24b to Yechezkel’s 500×500 amah Third Temple & its living spring',
+      badge: 'Makkos 24b · 4 Scenes',
+    },
+    he: {
+      title: 'צחוקו של רבי עקיבא והבטחת הבית השלישי',
+      subtitle: 'מהשועל היוצא מבית קודש הקודשים במכות כ״ד ע״ב אל הבטחת הנביאים והמקדש העתיד',
+      badge: 'מכות כ״ד ע״ב · 4 סצנות',
+    },
+  },
+  {
     id: 'yechezkel_measuring_reed',
     group: 'third_temple',
     en: {
@@ -1189,51 +1203,9 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       badge: 'Yechezkel 40–43 · 4 Scenes',
     },
     he: {
-      title: 'חזון יחזקאל — קנה המידה של שש אמות',
+      title: 'חזון יחזקאל — המודד וקנה המידה של שש אמות',
       subtitle: 'מודד של אור מודד את השערים, התאים והחצר הפנימית, ויחזקאל כותב את צורת הבית לעיני ישראל',
       badge: 'יחזקאל מ׳–מ״ג · 4 סצנות',
-    },
-  },
-  {
-    id: 'yechezkel_healing_river',
-    group: 'third_temple',
-    en: {
-      title: 'The River of Healing Flowing to the Dead Sea',
-      subtitle: 'A thread of water from beneath the threshold becomes a great river, fruit trees line its banks & the Salt Sea is healed',
-      badge: 'Yechezkel 47 · 4 Scenes',
-    },
-    he: {
-      title: 'נהר המרפא היוצא מן המקדש אל ים המלח',
-      subtitle: 'חוט של מים מתחת מפתן הבית נעשה נחל גדול, עצי פרי על שתי גדותיו וים המלח נרפא',
-      badge: 'יחזקאל מ״ז · 4 סצנות',
-    },
-  },
-  {
-    id: 'nasi_shabbos_gate_yechezkel',
-    group: 'third_temple',
-    en: {
-      title: 'The Nasi’s Shabbos & Rosh Chodesh Gate Offering',
-      subtitle: 'The inner eastern gate opens on Shabbos and Rosh Chodesh, the Nasi bows at its threshold & the people cross from north to south',
-      badge: 'Yechezkel 46 · 4 Scenes',
-    },
-    he: {
-      title: 'שער הפנימי ועולת הנשיא בשבת ובראש חודש',
-      subtitle: 'השער המזרחי הפנימי נפתח בשבת ובראש חודש, הנשיא משתחווה על מפתנו, והעם עוברים מצפון לדרום',
-      badge: 'יחזקאל מ״ו · 4 סצנות',
-    },
-  },
-  {
-    id: 'rabbi_akiva_promise',
-    group: 'third_temple',
-    en: {
-      title: 'Rabbi Akiva Laughs on Har HaBayis',
-      subtitle: 'From the fox on the ruined mount of Makkos 24b to Ezekiel’s 500×500 amah Third Temple & its living spring',
-      badge: 'Makkos 24b · 4 Scenes',
-    },
-    he: {
-      title: 'צחוקו של רבי עקיבא והבטחת הבית השלישי',
-      subtitle: 'מהשועל היוצא מבית קודש הקודשים במכות כ״ד ע״ב אל הבטחת הנביאים והמקדש העתיד',
-      badge: 'מכות כ״ד ע״ב · 4 סצנות',
     },
   },
   {
@@ -1248,6 +1220,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'שוב כבוד ה׳ אל הבית השלישי והשער הסגור',
       subtitle: 'נבואת יחזקאל מתקיימת — כבוד ה׳ שב מדרך הקדים, ממלא את הבית השלישי והשער המזרחי נסגר לעולם',
       badge: 'יחזקאל מ״ג–מ״ד · 4 סצנות',
+    },
+  },
+  {
+    id: 'nasi_shabbos_gate_yechezkel',
+    group: 'third_temple',
+    en: {
+      title: 'The Nasi’s Shabbos & Rosh Chodesh Gate Offering',
+      subtitle: 'The inner eastern gate opens on Shabbos and Rosh Chodesh, the Nasi bows at its threshold & the people cross from north to south',
+      badge: 'Yechezkel 46 · 4 Scenes',
+    },
+    he: {
+      title: 'השער הפנימי ועולת הנשיא בשבת ובראש חודש',
+      subtitle: 'השער המזרחי הפנימי נפתח בשבת ובראש חודש, הנשיא משתחווה על מפתנו, והעם עוברים מצפון לדרום',
+      badge: 'יחזקאל מ״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'yechezkel_healing_river',
+    group: 'third_temple',
+    en: {
+      title: 'The River of Healing Flowing to the Dead Sea',
+      subtitle: 'A thread of water from beneath the threshold becomes a great river, fruit trees line its banks & the Salt Sea is healed',
+      badge: 'Yechezkel 47 · 4 Scenes',
+    },
+    he: {
+      title: 'נהר המרפא היוצא מן המקדש אל ים המלח',
+      subtitle: 'חוט של מים מתחת מפתן הבית נעשה נחל גדול, עצי פרי על שתי גדותיו וים המלח נרפא',
+      badge: 'יחזקאל מ״ז · 4 סצנות',
     },
   },
   {
@@ -1310,7 +1310,7 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     id: 'tzom_gedalyah',
     group: 'arba_tzomos',
     en: {
-      title: 'Tzom Gedalyah: The Last Ember and Ezra’s Return',
+      title: 'Tzom Gedalyah: The Last Ember and the Return to Zion',
       subtitle: 'Pilgrims bring Minchah to a ruined mount, the last ember goes out & the returning exiles light the altar again',
       badge: 'Yirmiyahu 40–41 · Ezra 3 · 4 Scenes',
     },

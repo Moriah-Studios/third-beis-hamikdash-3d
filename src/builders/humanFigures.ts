@@ -46,6 +46,7 @@ export type DetailedDress =
   | 'woman_sheni'
   | 'woman_modern'
   | 'child_shmuel'
+  | 'child_sheni'
   | 'child_modern'
   | 'civilian_mishkan'
   | 'civilian_shiloh'
@@ -65,6 +66,7 @@ export interface DetailedHumanRig {
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
   handHold: THREE.Group;
+  leftHandHold: THREE.Group;
   shoulderHold: THREE.Group;
   skeleton?: THREE.Skeleton;
 }
@@ -1374,7 +1376,7 @@ function buildDressSet(
   complexion = 0,
   hairVaries = false,
 ): CachedDressSet {
-  const isChild = dress === 'child_shmuel' || dress === 'child_modern';
+  const isChild = dress === 'child_shmuel' || dress === 'child_sheni' || dress === 'child_modern';
   const isWoman = dress === 'woman_shiloh' || dress === 'woman_sheni' || dress === 'woman_modern';
   const isKing = dress === 'king_shlomo' || dress === 'king_agrippas';
   const isKGZahav = dress === 'kohen_gadol_zahav';
@@ -1421,6 +1423,7 @@ function buildDressSet(
         return modernWomanPal.dress;
       case 'tanna_sage':
       case 'civilian_sheni':
+      case 'child_sheni':
         return LINEN_WARM;
       case 'civilian_mishkan':
         return OCHRE;
@@ -2054,6 +2057,11 @@ function buildDressSet(
     const kipah = new THREE.SphereGeometry(0.094, 14, 10, 0, TAU, 0, Math.PI * 0.46);
     kipah.translate(0, 0.038, -0.012);
     headClothParts.push(normalizeGeo(kipah, SUIT_BLACK));
+  } else if (dress === 'child_sheni') {
+    turban.dispose();
+    const cap = new THREE.SphereGeometry(0.096, 14, 10, 0, TAU, 0, Math.PI * 0.48);
+    cap.translate(0, 0.034, -0.008);
+    headClothParts.push(tagSurf(normalizeGeo(cap, LINEN_WARM), SURF_CLOTH));
   } else {
     headClothParts.push(turban);
     if (isKGZahav) {
@@ -2196,7 +2204,7 @@ export function buildDetailedHuman(
   opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey'; seated?: boolean; modernStyle?: ModernStyle; seed?: number } = {},
 ): DetailedHumanRig {
   const root = new THREE.Group();
-  const isChild = dress === 'child_shmuel' || dress === 'child_modern';
+  const isChild = dress === 'child_shmuel' || dress === 'child_sheni' || dress === 'child_modern';
   const isKG = dress === 'kohen_gadol_zahav' || dress === 'kohen_gadol_lavan';
   const elder = opts.elder ?? (isKG || dress === 'tanna_sage');
   const beardShade = opts.beardShade ?? (elder ? 'grey' : 'dark');
@@ -2276,6 +2284,10 @@ export function buildDetailedHuman(
   handHold.position.set(0, -(MAN.foreArm + 0.04), 0.07);
   rightForearm.add(handHold);
 
+  const leftHandHold = new THREE.Group();
+  leftHandHold.position.set(0, -(MAN.foreArm + 0.04), 0.07);
+  leftForearm.add(leftHandHold);
+
   const shoulderHold = new THREE.Group();
   shoulderHold.position.set(-SHOULDER_X, SHOULDER_Y + 0.16, 0.02);
   torso.add(shoulderHold);
@@ -2301,7 +2313,65 @@ export function buildDetailedHuman(
     leftLeg,
     rightLeg,
     handHold,
+    leftHandHold,
     shoulderHold,
     skeleton,
   };
+}
+
+/**
+ * Safely tint ONLY garment cloth vertices (`aSurf < 0.1`, i.e. `SURF_CLOTH`) on a `DetailedHumanRig`
+ * without altering skin, face, lips, eyes, hair, beards, leather, or dyed blue/purple stripes, while
+ * keeping `bank.clothMat` intact so `onBeforeCompile`, `TB_NO_POINT_LIGHTS`, and WebGPU TSL stay in sync.
+ */
+export function applySafeClothTint(
+  root: THREE.Object3D,
+  baseMat: THREE.Material,
+  tintHexOrRgb: number | readonly [number, number, number],
+  cache: Map<string, THREE.BufferGeometry>,
+  onAllocated: (geo: THREE.BufferGeometry) => void,
+  mode: 'multiply' | 'recolor' = 'multiply',
+): void {
+  const cTmp = typeof tintHexOrRgb === 'number' ? new THREE.Color(tintHexOrRgb) : null;
+  const tr = cTmp ? cTmp.r : (tintHexOrRgb as readonly [number, number, number])[0];
+  const tg = cTmp ? cTmp.g : (tintHexOrRgb as readonly [number, number, number])[1];
+  const tb = cTmp ? cTmp.b : (tintHexOrRgb as readonly [number, number, number])[2];
+  const tintKey = typeof tintHexOrRgb === 'number' ? `h${tintHexOrRgb}` : `${tr.toFixed(3)},${tg.toFixed(3)},${tb.toFixed(3)}`;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== baseMat) return;
+    const srcGeo = obj.geometry;
+    const colorAttr = srcGeo.getAttribute('color');
+    if (!colorAttr) return;
+    const surfAttr = srcGeo.getAttribute('aSurf');
+    const key = `${srcGeo.uuid}:${mode}:${tintKey}`;
+    let dyed = cache.get(key);
+    if (!dyed) {
+      const cloned = srcGeo.clone();
+      const c = cloned.getAttribute('color') as THREE.BufferAttribute;
+      for (let k = 0; k < c.count; k++) {
+        // Strictly cloth vertices only (never skin 0.6, hair/beard 0.8, eyes 1.0, velvet 0.4, or silk 0.2).
+        if (surfAttr && surfAttr.getX(k) >= 0.1) continue;
+        const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
+        // Preserve techeiles/indigo/argaman accent stripes and dark leather belts.
+        const isBlueStripe = b > r + 0.08 && b > 0.22;
+        const isDarkLeather = r < 0.22 && g < 0.16 && b < 0.10;
+        if (isBlueStripe || isDarkLeather) continue;
+        if (mode === 'recolor') {
+          const isNeutralOrWarmRobe = r > 0.25 && ((r > 0.45 && g > 0.40 && b > 0.30) || (r - g > 0.14));
+          if (!isNeutralOrWarmRobe) continue;
+          const lum = Math.max(0.45, Math.min(1.05, 0.30 * r + 0.58 * g + 0.12 * b));
+          c.setXYZ(k, lum * tr * 1.15, lum * tg * 1.15, lum * tb * 1.15);
+        } else {
+          if (!(b > 0.38 && g > 0.44 && r > 0.46 && (r - b) < 0.32)) continue;
+          c.setXYZ(k, r * tr, g * tg, b * tb);
+        }
+      }
+      c.needsUpdate = true;
+      cache.set(key, cloned);
+      onAllocated(cloned);
+      dyed = cloned;
+    }
+    obj.geometry = dyed;
+  });
 }

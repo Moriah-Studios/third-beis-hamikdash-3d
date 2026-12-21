@@ -31,6 +31,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
 5. **Reverence & halachic accuracy:**
    - Use reverent English (`G-d`) and reverent Hebrew (`אלוק*`, `ה׳`).
    - Check era-specific *kedushah* rules: no bare wood in the *Kodesh* or *Devir* (*Melachim I* 6:22; *Beis HaBechirah* 1:12); no trees inside *Har HaBayis* (*Devarim* 16:21); *Yisrael* enters *Ezras Kohanim* only for *semichah*, *shechitah*, or *tenufah*; *shurah* blood-passing only on Pesach; *Tamid* blood directly by a single *Kohen*; barefoot civilians on *Har HaBayis* (*Berachos* 9:5) in period-appropriate dress.
+   - For stories, follow the **Mandatory Story Accuracy & Pre-Ship Review Protocol** below (chronology, Hasmonean `bayis_sheni_ezra` era, person-by-person `kedushahZoneAt()` table, sitting ban, *Bamidbar* 10:8 trumpets, *Sukkah* 37b handedness).
 6. **Register `sourceId` & certainty tier:**
    - Add every new citation key to `SOURCE_ENTRIES` in `src/data/sources.ts` (and Hebrew parity in `src/data/sourcesHe.ts`).
    - Assign its certainty metadata in `src/data/certainty.ts` using the repo's `CertaintyLevel` union:
@@ -65,6 +66,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
    - Never plug walkable tunnels with opaque dark caps or solid plinths (`base: -134`). Use thin deck slabs (`base: -2.0`), cutout holes (`esplanadeHoles`), vaulted interiors, tunnel side-wall colliders (`noFloor: true`), and tunnel-aware camera clamping.
    - Keep `WalkGround.step()` sub-stepped (`<= 0.30` amah).
    - Preflight camera glide arcs (`stories*.ts`, `playthroughs.ts`) against ALL solids — explicitly check `start.x === partitionX` boundaries.
+   - For 3D stories, verify every actor coordinate against `src/data/kedushahZones.ts`, suppress overlapping ambient static cast (`replaceExhibits` / `replaceFixed` / `hideStepMusicians`), and use Shittah-aware elevations (`secondTempleUlamTopAt`, `ulamApproach`, `standAt`) instead of hardcoded step heights.
    - Check *Har HaBayis* stations, benches, courts, circuits, and patrols against **Shittah-variant structures** (especially `ezrasNashimThird` walls, 22×22 corner *Lishkos*, balconies, and 15 semicircular steps), not just base `WALL_COLLIDERS`.
 
 ---
@@ -129,7 +131,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
 ## Gate 6 — Hierarchical Shittos & UI Accessibility
 
 1. **Shittah zone & era relevance (`src/data/shittos.ts` + `src/ui/sourcesView.ts`):**
-   - Current repo baseline: **42 `SHITTAH_CONTROLS`** and **15 `SHITTAH_PRESETS`** in `src/data/shittos.ts`.
+   - Current repo baseline: **43 `SHITTAH_CONTROLS`** and **15 `SHITTAH_PRESETS`** in `src/data/shittos.ts`.
    - Assign `zone: ShittahZoneId` (the hierarchical grouping contract for the Shittos drawer when adding/organizing controls; keep zone headings translated in all locales).
    - Register/verify era relevance in `readingShownIn(key, era)` (`src/ui/sourcesView.ts`) so controls show as active only in eras they affect, and off-era changes clearly offer navigation via `readingHome(key, era)`.
    - Keep legacy URL IDs working via `SHITTAH_VALUE_ALIASES` + `resolveShittahValue()`.
@@ -169,7 +171,7 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
 ## Gate 8 — Automated Regression Suite & Changelog
 
 1. **Add a regression check in `scripts/test.mjs`:**
-   - Follow the existing naming sequence (currently through `checkPass89` — add the next sequential `checkPassXX()` function).
+   - Follow the existing naming sequence (currently through `checkPass122` — add the next sequential `checkPassXX()` function).
    - Enforce every new invariant in code per Constitution Article V: a rule not checked by code is only a request. Include pure-Hebrew, `sourceId`, reverence, forbidden-reference, Shittah collision/option count, `TB_NO_POINT_LIGHTS`, and TSL parity assertions as relevant.
 2. **Add a user-facing entry in `src/data/changelog.ts`:**
    - Write plain-language EN and HE highlights for users — **zero** `Pass #` prefixes, zero internal filenames, zero dev tokens.
@@ -205,6 +207,36 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
 
 ---
 
+## Mandatory Story Accuracy & Pre-Ship Review Protocol
+
+Whenever adding or substantially editing ANY 3D story (`src/data/stories*.ts`, `src/builders/storyStage*.ts`, `src/data/grandeur.ts`, `src/data/storyCommentaries.ts`), enforce **all five pillars** below before committing:
+
+1. **Chronology & Era Fidelity:**
+   - Place every story in exact historical chronological order inside both `StoryId` and `STORY_MENU` in `src/data/grandeur.ts` (and keep `docs/MIKDASH_STORIES_ROADMAP.md` synced).
+   - Stage all **Hasmonean / pre-Herodian Second Temple stories (~165–63 BCE)** — including `chashmonaim_altar_stones`, `chanukah_menorah`, `yochanan_bas_kol`, `esrog_nisuch`, and `choni_hameagel_rain` — strictly in `group: 'bayis_sheni_ezra'` AND `era: 'bayis_sheni_ezra'`, never Herodian `bayis_sheni`.
+   - Use `hideTemple: true` (or far-outside-Mount terrain) for stories occurring outside Jerusalem / off the Temple Mount (e.g., Vespasian's camp, Mediterranean harbor) — while noting that `temples.visible = !hidden` also hides the Western Wall if used during Kotel scenes.
+2. **Person-by-Person `kedushahZoneAt()` Audit:**
+   - Build a complete actor table listing every spawned actor's role, `(x, y, z)`, `kedushahZoneAt()` zone, posture (standing/seated/prostrating), and primary-source justification.
+   - **Zero** ordinary *Yisraelim* inside *Ezras Kohanim* (`x < 14` in Ezra / `x < 39` in Third Temple) except momentary *semichah*, *shechitah*, or *tenufah*.
+   - **Zero** non-Kohanim standing inside Level 8 *Bein HaUlam VeLaMizbeach*.
+   - **Zero** non-Beis-David sitting inside the *Kodesh* or *Azarah* — including the Kodesh half (`z < 67.5`) of *Lishkas HaGazis* (scribes stand and disciples sit strictly in the Chol half `z >= 67.5`).
+3. **Ambient Cast & Architecture Suppression:**
+   - Suppress every overlapping static era figure/exhibit using recursive `replaceExhibits` / `replaceFixed` (never `.children.find()`), `hideByName`, and `hideStepMusicians` (including `music--1-3` and `music-1-3`).
+   - Wire `setSolitaryHeichal(true)` in `src/main.ts` for all Yom Kippur solitary Heichal/Devir scenes (*Vayikra* 16:17) and reset in `onExit()`.
+   - Hide completed Sanctuary structures, altar fire, and daytime staff during pre-completion, destruction, or silent scenes (`Stage.hideExceptLand` / `replaceFixed`).
+   - Keep story-targetable exhibit groups (such as `'copy: Kano'` containing `'Muchni'`) OUT of `STATIC_COPY_STANDS` in `src/builders/templeEras.ts`.
+4. **Ritual Handedness, Realism & Shared Helper Hygiene:**
+   - **Four Species (*Sukkah* 37b, *Shulchan Aruch OC* 651:2):** Lulav in **RIGHT hand (`rightForearm`)**, Esrog in **LEFT hand (`leftForearm`)**, realistic citron scale (`0.48–0.50`) with *pitam* upright.
+   - **Silver *Chatzotzros* (*Bamidbar* 10:8):** **Kohanim (`kohen_white` / `elder_kohen_gadol`) ONLY** — never assign `blow_trumpet` to `levi_choir`. Levi'im play `kinnor` (mounted on **`leftHandHold`**, plucked by right arm), cymbals, flutes, or sing.
+   - **Safe cloth dyeing & child rigs:** Use `applySafeClothTint` (`aSurf < 0.1`, preserving `clothMat`, `TB_NO_POINT_LIGHTS`, and TSL parity) — never tint skin, face, hair, beards, eyes, or dyed stripes. Use clean-shaven child dresses (`child_shmuel`, `child_sheni`, `child_modern`) — never shrunk bearded adults.
+   - **Poses, anchors & cleanup:** Use `buildLipTrumpetProp()` mouthpiece at lip height (`y = 0.007`), `applyProstrationPose` for *hishtachavayah*, live `updateMatrixWorld(true)` before palm/spout anchors (water/oil streams anchored directly at spout world positions), properly oriented open Sefer Torah scrolls (ink facing reader/audience, palms flush on rollers), palm-flush prop offsets in `offerBeforeHim()`, Shittah-aware `ulamApproach` / `standAt()`, and reset every shared dynamic material (such as `mats.woolRibbon`) inside `clear()`.
+5. **Mandatory Independent Pre-Ship Story Review Gate:**
+   - Before committing any new or substantially modified story, launch a **fresh independent read-only review agent (strictly 1 dedicated agent per story)** that did not author the edit.
+   - The reviewer must audit all 6 dimensions: (1) **Chronology & Era**, (2) **Location, Architecture & Elevation**, (3) **Person-by-Person Halachic Positions & Period Dress**, (4) **Props, Poses, Handedness & Physical Realism**, (5) **Ambient Cast Suppression & Collisions**, and (6) **Primary Sources, Commentaries & 100% Pure Hebrew**.
+   - Every **Critical** and **High** finding must be fixed and re-verified before merge.
+
+---
+
 ## Quick Gate Checklist
 
 - [ ] Gate 1: Primary Torah citations, Archaeological Context separated, 0 Avodah Zarah, `SOURCE_ENTRIES` + `certainty.ts`
@@ -216,3 +248,4 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
 - [ ] Gate 7: `export-engine-pack.mjs --modular --data-only` & `validate-engine-pack.mjs` (or N/A justified)
 - [ ] Gate 8: `checkPassXX()` in `scripts/test.mjs`, plain-language EN/HE `changelog.ts`, `typecheck` + `test` + `validateBlueprint` + `build`
 - [ ] Gate 9: Headless Chromium EN & HE visual critique (`1280×720`, `390×844`, `844×390`), `0` console/page/HTTP errors
+- [ ] **Story Gate (mandatory for stories):** Chronology/Hasmonean era, person-by-person `kedushahZoneAt()` audit, ambient cast suppression, handedness/realism helpers, **and 1 fresh independent read-only review agent per story (0 unresolved Critical/High findings)**

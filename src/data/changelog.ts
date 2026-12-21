@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.28.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Historical Accuracy, Halachic Placement & Realism Overhaul Across All 77 Stories',
+      he: 'שדרוג הדיוק ההיסטורי, המיקום ההלכתי והמציאותיות בכל 77 הסיפורים',
+    },
+    en: [
+      'Completed an independent review and full revision of all 77 animated stories (308 scenes), correcting historical chronology and placing Return, Ezra, and Hasmonean accounts — including the altar stones, Chanukah, Yochanan Kohen Gadol, Nisuch HaMayim, and Choni HaMe’agel — in their authentic pre-Herodian Second Temple setting.',
+      'Corrected halachic courtyard placement across the catalog: ordinary pilgrims in Nisuch HaMayim, Chizkiyahu’s Great Pesach, and Kibbutz Galuyos now stand inside Ezras Yisrael; Sanhedrin scribes stand and all 24 disciples sit inside the non-sacred half of Lishkas HaGazis; the second court meets in Ezras Nashim; and Yom Kippur scenes keep the inner Sanctuary solitary.',
+      'Refined ritual realism and handedness: Four Species pilgrims hold the lulav in the right hand and a realistically scaled esrog in the left with live spout-anchored water and wine libations entering through Sha’ar HaMayim; silver trumpets are sounded exclusively by Kohanim while Levi’im play harps in the left hand, flutes, and cymbals; clean-shaven child figures and natural cloth-only colour variety replace scaled-down adults and tinted faces.',
+      'Rebuilt key historical staging and physics: Nikanor’s miracle now unfolds on a stormy Mediterranean harbor; Rabban Yochanan ben Zakkai’s doors swing open westward and his request takes place in Vespasian’s camp outside Jerusalem; the fallen stones beside the Western Wall rest flush atop the ancient pavement with grounded worshippers; Ben Katin’s immersion wheel cleanly replaces the stationary mechanism; and prostrations, torches, scrolls, and open Hebrew Torah texts align accurately.',
+      'Audited and corrected primary-source citations, titles, and bilingual commentaries across all eras, with matching updates across all six supported languages.',
+    ],
+    he: [
+      'הושלמה סקירה עצמאית ותיקון מלא של כל 77 הסיפורים המונפשים (308 סצנות): תוקן הסדר הכרונולוגי, וסיפורי שיבת ציון, עזרא והחשמונאים — כולל אבני המזבח, חנוכה, יוחנן כהן גדול, ניסוך המים וחוני המעגל — הוצבו בתקופת בית שני שלפני הורדוס.',
+      'תוקן המיקום ההלכתי של הדמויות בכל הקטלוג: עולי הרגל בניסוך המים, פסח חזקיהו וקיבוץ גלויות עומדים כולם בעזרת ישראל; סופרי הסנהדרין עומדים וכל 24 התלמידים יושבים בחלק החול של לשכת הגזית; בית הדין השני מתכנס בעזרת נשים; ובסצנות יום הכיפורים ההיכל פנימי נותר בודד.',
+      'שודרגה המציאותיות ההלכתית והפיזיקלית: מחזיקי ארבעת המינים אוחזים לולב ביד ימין ואתרוג בגודל טבעי ביד שמאל עם זרמי מים ויין המתחברים ישירות לפי הצלוחיות דרך שער המים; בחצוצרות הכסף תוקעים הכהנים בלבד והלוויים מנגנים בכינור ביד שמאל, בחלילים ובמצלתיים; דמויות ילדים חלקות־פנים וגיוון בגדים בלבד מחליפים דמויות מוקטנות או פנים צבועות.',
+      'נבנו מחדש סצנות מפתח: נס דלתות ניקנור מתרחש בלב ים סוער ונמל עכו; דלתות ההיכל נפתחות מעצמן מערבה ובקשת יבנה נערכת במחנה אספסיינוס מחוץ לירושלים; אבני החורבן שלצד הכותל מונחות במדויק על הריצוף הקדום והמתפללים נטועים על הקרקע; הגלגל של בן קטין מחליף את המנגנון הקבוע; ותנועות ההשתחוויה, הלפידים וספרי התורה הפתוחים מיושרים במדויק.',
+      'נבדקו ותוקנו ציטוטי המקורות הראשוניים, הכותרות והפירושים הדו־לשוניים בכל התקופות, לצד עדכון תואם בכל שש השפות.',
+    ],
+  },
+  {
     version: '1.27.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

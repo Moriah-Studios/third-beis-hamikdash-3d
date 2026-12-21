@@ -26,7 +26,7 @@ This handbook maps the **9-Gate End-to-End Pipeline** onto exact repository file
 
 ### A. Adding a New Shittah Option or Preset
 
-Currently `src/data/shittos.ts` holds **42 `SHITTAH_CONTROLS`** and **15 `SHITTAH_PRESETS`**.
+Currently `src/data/shittos.ts` holds **43 `SHITTAH_CONTROLS`** and **15 `SHITTAH_PRESETS`**.
 
 | File | What to Update |
 | --- | --- |
@@ -55,7 +55,7 @@ Currently `src/data/shittos.ts` holds **42 `SHITTAH_CONTROLS`** and **15 `SHITTA
 
 ### C. Adding a New 3D Animated Story
 
-Currently 25 stories (100 scenes) live across `src/data/stories.ts`, `src/data/storiesExtraEarly.ts`, and `src/data/storiesExtraLater.ts`. See [`docs/MIKDASH_STORIES_ROADMAP.md`](MIKDASH_STORIES_ROADMAP.md) for the full unimplemented catalog.
+Currently **77 stories (308 scenes)** live across `src/data/stories.ts`, `src/data/storiesExtraEarly.ts`, and `src/data/storiesExtraLater.ts`. See [`docs/MIKDASH_STORIES_ROADMAP.md`](MIKDASH_STORIES_ROADMAP.md) for the full chronological catalog. Before committing any new or substantially modified story, complete the **Mandatory Story Accuracy & Pre-Ship Review Protocol** in [`.agents/skills/add-shittah-or-feature/SKILL.md`](../.agents/skills/add-shittah-or-feature/SKILL.md) (including 1 fresh independent read-only review agent per story).
 
 | File | What to Update |
 | --- | --- |
@@ -64,7 +64,8 @@ Currently 25 stories (100 scenes) live across `src/data/stories.ts`, `src/data/s
 | `src/data/certainty.ts` | Add certainty tier for any new story-specific architectural claims. |
 | `src/data/stories.ts` / `storiesExtraEarly.ts` / `storiesExtraLater.ts` | Add `TanachStorySpec` with `era`, `lighting`, `durationSec`, `audioCue`, bilingual `title`/`narration`/`citation`, `sourceId`, optional `hideTemple` / `sequence`, and wall-cleared `glide` keyframes. |
 | `src/data/storyCommentaries.ts` | Add optional deeper commentary cards (primary sources only). |
-| `src/builders/storyStage.ts` / `storyStageExtraEarly.ts` / `storyStageExtraLater.ts` | Stage custom props, grounded contact AO, diffuse-modulated bounce, period-appropriate civilian dress, `TB_NO_POINT_LIGHTS: ''`, and full `.dispose()`. |
+| `src/builders/storyStage.ts` / `storyStageExtraEarly.ts` / `storyStageExtraLater.ts` | Stage custom props, grounded contact AO, diffuse-modulated bounce, period-appropriate civilian dress, clean-shaven child rigs (`child_shmuel`/`child_sheni`/`child_modern`), `applySafeClothTint`, recursive ambient cast suppression, Lulav RIGHT / Esrog LEFT (`Sukkah` 37b), Kohanim-only trumpets (`Bamidbar` 10:8), `leftHandHold` harps, `TB_NO_POINT_LIGHTS: ''`, and full `.dispose()`. |
+| Independent review gate | Launch **1 fresh read-only review agent per story** checking chronology/era, locations/elevations, person-by-person `kedushahZoneAt()` rules, props/handedness/realism, ambient suppression, and primary sources/pure Hebrew. Resolve every Critical/High finding before commit. |
 | `src/ui/storyTheater.ts` | Verify lazy loading and HUD shortcut guarding (`Space`/`Arrows`/`Esc`). |
 | `scripts/test.mjs` | Verify story/scene counts, `sourceId` resolution, pure Hebrew, and flight-arc collision preflight. |
 
@@ -105,7 +106,7 @@ Run all four before every commit (and after any data/architecture edit):
 # 1. TypeScript strict typecheck
 npm run typecheck
 
-# 2. Full automated test & constitutional invariant suite (incl. checkPass01..checkPass89+)
+# 2. Full automated test & constitutional invariant suite (incl. checkPass01..checkPass122+)
 npm test
 
 # 3. Canonical blueprint dimensional validation (must print [])
@@ -153,6 +154,7 @@ node scripts/render-stills.mjs
 16. **View-space micro-normal twist:** Inside GLSL `#include <normal_fragment_maps>`, `normal` is in view space — perturb micro-normals using `tbn[0]`/`tbn[1]` (and a view-space cotangent frame in TSL), never by adding tangent XY directly to `normal`.
 17. **Incomplete PBR texture sync:** Register every new Nano Banana WebP texture across `public/textures/`, `src/materials/photoTextures.ts` (`MOBILE_512_KEYS`), `vite.config.ts` (`MOBILE_TEXTURES`), and `scripts/optimize-textures.mjs`, and visually inspect a 2×2 tiled preview for seams/gradients.
 18. **Clipped vessel coals & leaked probes:** Keep `machtah()` live-coal beds sized inside the bronze pan (`liveCoals(..., 0.056)` at `pan.y + 0.005`), and reset/dispose both Heichal & Devir PMREM probes on `webglcontextrestored` and `dispose()`.
+19. **Story staging traps:** Never shrink bearded adults for children, tint whole meshes including skin/faces, put `levi_choir` on silver *Chatzotzros*, reverse Lulav/Esrog handedness (must be Lulav RIGHT, Esrog LEFT), mount `kinnor` on the strumming right forearm, leave static ambient Kohanim/Muchni visible underneath story actors, or put Hasmonean stories in Herodian `bayis_sheni`. Always run the independent pre-ship story review gate.
 
 ---
 
@@ -161,5 +163,5 @@ node scripts/render-stills.mjs
 - [`CONSTITUTION.md`](../CONSTITUTION.md) — Supreme repository authority
 - [`AGENTS.md`](../AGENTS.md) — Non-negotiable contributor invariants
 - [`docs/MODELLING_LESSONS.md`](MODELLING_LESSONS.md) — Full historical lessons log
-- [`docs/MIKDASH_STORIES_ROADMAP.md`](MIKDASH_STORIES_ROADMAP.md) — 23 implemented + 52 queued primary-source stories
+- [`docs/MIKDASH_STORIES_ROADMAP.md`](MIKDASH_STORIES_ROADMAP.md) — 77 implemented, 0 queued primary-source stories
 - [`docs/AAA_REALISM_AND_FORMAL_VERIFICATION.md`](AAA_REALISM_AND_FORMAL_VERIFICATION.md) — SMT/Lean verification & AAA WebGL2/TSL realism playbook

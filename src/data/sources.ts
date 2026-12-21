@@ -688,13 +688,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'east_gate_bronze_doors', category: 'architecture', titleEn: 'Bronze doors of the eastern gates', titleHe: 'דלתות נחושת',
     focusAmos: view([255, 7, -1], [247, 7, 5], 62),
-    summary: 'Bronze leaves with bosses and ring pulls stand open along both eastern passages. The north and south leaves have a gold finish.',
+    summary: 'Bronze leaves with bosses and ring pulls represent the eastern gate doors in the default touring view (before the Shechinah’s return). Per Yechezkel 44:1–2, after the Glory of Hashem enters from the east, the Outer Eastern Gate remains permanently sealed, with only the Nasi entering by its porch to eat bread (44:3). The north and south leaves have a gold finish.',
     citations: [
+      vision('44:1–3', 'Commands that the Outer Eastern Gate remain shut forever after divine entry, while the Nasi enters via its porch.'),
       middos('2:3', 'Singles out the doors of Nicanor when recounting the gilding of gates.'),
       bavli('Yoma', '38a', 'Relates the voyage from Alexandria and traditions about the exceptional lustre of the copper.'),
       house('5:4–5', 'Identifies the earlier eastern court gate and its copper exception.'),
     ],
-    reconciliation: 'Nicanor supplies a Second Temple precedent. Extending its finish to both east gates is a visual analogy.',
+    reconciliation: 'Nicanor supplies a Second Temple precedent for the bronze finish. Open leaves in the default view serve touring and precede the permanent sealing mandated by Yechezkel 44:1–2.',
   },
   {
     id: 'outer_court_ritzpah', category: 'architecture', titleEn: 'Outer court and Ritzpah', titleHe: 'החצר החיצונה והרצפה',
@@ -915,8 +916,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'heichal', category: 'architecture', titleEn: 'Heichal · Holy Place', titleHe: 'היכל הקודש',
     poiId: 'heichal', focusAmos: view([-75, 15, 1], [-101, 16, 0], 64),
-    dimension: '40 × 20 × 40 amos · 19.2 × 9.6 × 19.2 m',
-    summary: 'The gold-lined hall holds the Menorah to the south, the Shulchan to the north and the incense altar farther east.',
+    dimension: '40 × 20 × 40 amos (Sheni/Shlishi; Rishon height 30 amos)',
+    summary: 'The gold-lined hall (40 amos high in the Second and Third Temples; 30 amos in the First Temple per Melachim I 6:2) holds the Menorah to the south, the Shulchan to the north and the incense altar farther east.',
     citations: [
       vision('41:1–2, 16–20', 'Gives the forty-by-twenty floor and the patterned walls.'),
       kings('6:17, 29–30', 'Gives an earlier forty-amah hall, carved walls and gold-covered flooring.'),
@@ -976,7 +977,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'even_hashtiyah', category: 'architecture', titleEn: 'Even HaShtiyah · Foundation Stone', titleHe: 'אבן השתייה',
     focusAmos: view([-120, 11.25, 2.9], [-123.6, 10.1, 1.35], 38),
     dimension: '3 etzbaos · ⅛ amah · 0.06 m above the floor',
-    summary: 'A low outcrop supports the Ark at Y = 10.125 amos. Its model footprint is 2½ × 4 amos (1.2 × 1.92 m).',
+    summary: 'A low outcrop supports the Ark at Y = 10.125 amos in Bayis Shlishi (Y = 22.205 in Bayis Sheni; Y = 0.205 in Bayis Rishon). Its model footprint is 2½ × 4 amos (1.2 × 1.92 m).',
     citations: [
       cite('Mishnah Yoma', '5:2', 'Measures the stone’s projection after removal of the Ark as three fingerbreadths.'),
       bavli('Yoma', '53b–54b', 'Discusses the stone and the tradition behind its name.'),
@@ -1728,6 +1729,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       daily('2:1–9', 'Gives three daily arrangements and leaves the third location open.'),
       tamid('4:1', 'One Kohen receives the blood of the daily lamb in a Mizrak and dashes it at the corners of the altar.'),
       daily('1:9, 6:4', 'Rules the same for the morning and the afternoon Tamid: one Kohen receives the blood and brings it to the altar himself.'),
+      cite('Mishnah Avos', '5:5', 'Notes that rain never extinguished the Altar woodpile fire and wind never scattered the column of smoke (Yoma 21b).'),
     ],
     reconciliation: 'Fire sizes, the northwest position, moving sparks, colours and the three simultaneous work poses belong to the film. For the Tamid a single Kohen walks the blood to the altar; the row of Kohanim who pass bowls is only for the Korban Pesach.',
   },
@@ -1847,6 +1849,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Rashi on Shmos', '20:21', 'On the altar of earth, he explains that the hollow of the wooden altar was filled with earth wherever the camp stopped.'),
       bavli('Zevachim', '59b', 'Rabbi Yehudah reads three amos as the full height. Rabbi Yose counts them above the ledge.'),
       bavli('Zevachim', '62b', 'The ascent to the altar is on its southern side.'),
+      cite('Bamidbar', '17:3–4', 'Directs Elazar to hammer the 250 bronze censers of Korach’s assembly into memorial plating upon the altar.'),
     ],
     reconciliation: 'The model fills the hollow frame with packed earth and does not cap it with a solid bronze plate. The Shiloh altar differs: it is filled with stones. The earthen ramp shows how a priest could ascend without steps. The source specifies the direction of ascent and leaves the surface unspecified.',
   },
@@ -1867,10 +1870,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'shiloh_doorpost_eli', era: 'shiloh', category: 'architecture',
     titleEn: 'Mezuzas Heichal · Eli at the doorpost of Shiloh', titleHe: 'עלי הכהן ומזוזת ההיכל בשילה',
     dimension: '369 years at Shiloh', focusAmos: view([-87, 5, 5], [-99, 4, 1], 58),
-    summary: 'Eli sat beside the doorpost while Channah prayed. The story of Shmuel’s call places the Aron in the sanctuary and later describes Shmuel opening its doors.',
+    summary: 'Eli sat beside the outer doorpost (outside the inner Sanctuary, reconciling Yoma 25a / Kiddushin 78b) while Channah prayed, and later waited beside the gate for news of the Aron. The story of Shmuel’s call places the Aron in the sanctuary and later describes Shmuel opening its doors.',
     citations: [
       cite('Shmuel I', '1:9–13', 'Eli’s seat and Channah’s silent prayer.'),
       cite('Shmuel I', '3:3, 3:15', 'The lamp, the Aron and the doors at daybreak.'),
+      cite('Shmuel I', '4:13, 15, 18', 'Aged Eli waits upon his seat beside the road and gate for word of the Aron.'),
       bavli('Zevachim', '118b', 'The reckoning assigns 369 years to Shiloh.'),
     ],
     reconciliation: 'The doorway is attested. Stone jambs and a wood lintel illustrate one possible construction.',
@@ -1936,7 +1940,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'rishon_bronze_altar', era: 'bayis_rishon', category: 'vessels',
-    titleEn: 'Shlomo’s great bronze altar', titleHe: 'מזבח הנחושת של שלמה',
+    titleEn: 'Shlomo’s great altar of whole stone (“bronze altar”)', titleHe: 'מזבח האבנים הגדול של שלמה (״מזבח הנחושת״)',
     dimension: '28 × 28 base · 20 × 20 hearth · 10 high', focusAmos: view([12, 21, 22], [-13, 7, 0], 55),
     summary: 'Divrei HaYamim II 4:1 records a twenty-by-twenty amah altar ten amos high before the House. Following Rabbi Yose (Middos 3:1; Zevachim 59a, 61b), Rashi, and the Rambam, Shlomo’s altar was built of whole unhewn stones on a twenty-eight by twenty-eight amah stepped base (Yesod), stepping inward via the Sovev (26 × 26) and Keranos (24 × 24) to the twenty-by-twenty amah Mekom HaMa’arachah (pyre hearth).',
     citations: [
@@ -2037,8 +2041,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     summary: 'The four unroofed corner chambers, each forty by forty, are HaNezirim in the southeast, HaEtzim in the northeast, HaMetzora’im in the northwest and Beis Shemanim in the southwest. Women watched the festivities from a raised gallery, the Gezuztra.',
     citations: [
       middos('2:5', 'The Mishnah gives the dimensions and uses of the four corners, open to the sky, and the gallery on three sides. Abba Shaul names the chamber of wine and oil.'),
-      bavli('Sukkah', '51b', 'The Tikkun Gadol placed women above and men below during Simchas Beis HaShoevah.'),
-      cite('Rabbeinu Chananel on Sukkah', '51b', 'Describes the raised balcony (Gezuztra) built around Ezras Nashim for the Tikkun Gadol during Simchas Beis HaShoevah.'),
+      bavli('Sukkah', '51b', 'The Tikkun Gadol placed women above and men below during Simchas Beis HaSho’evah.'),
+      cite('Rabbeinu Chananel on Sukkah', '51b', 'Describes the raised balcony (Gezuztra) built around Ezras Nashim for the Tikkun Gadol during Simchas Beis HaSho’evah.'),
       cite('Ritva on Sukkah', '51b', 'Explains how the balcony maintained clear separation and reverence during the night-long celebrations.'),
       cite('Ra’avad on Kinnim', '1:1', 'Notes the administration of bird offerings brought near the eastern entrance of the courts.'),
     ],
@@ -2048,7 +2052,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'sheni_nikanor_fifteen_steps', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Fifteen steps to Shaar Nikanor', titleHe: 'חמש עשרה המעלות ושער ניקנור',
     dimension: '15 curved steps · gate 10 wide × 20 high', focusAmos: view([60, 17, 9], [29, 15, 0], 55),
-    summary: 'Fifteen steps shaped like half a threshing floor rise to the bronze gate. The Levi’im played here at Simchas Beis HaShoevah, recalling the fifteen psalms of Shir HaMa’alos.',
+    summary: 'Fifteen steps shaped like half a threshing floor rise to the bronze gate. The Levi’im played here at Simchas Beis HaSho’evah, recalling the fifteen psalms of Shir HaMa’alos.',
     citations: [
       middos('2:5–6', 'The steps join Ezras Nashim to Ezras Yisrael. Instruments were kept below the latter court.'),
       bavli('Yoma', '38a', 'The doors survived a storm on their voyage from Alexandria. One account praises their gleaming bronze.'),
@@ -2133,7 +2137,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'hakhel_bimah', era: 'bayis_sheni', category: 'avodah',
     titleEn: 'Bimas Hakhel · the king’s wooden platform', titleHe: 'בימת ההקהל',
     focusAmos: view([119.5, 19, 20], [93.5, 8, -1], 52),
-    summary: 'After the first day of Sukkos in the year following Shemittah, a wooden platform was set up in the Azarah for the king. Men, women and children gathered round it to hear him read from the book of Devarim.',
+    summary: 'After the first day of Sukkos in the year following Shemittah, a wooden platform was set up in Ezras Nashim (the outer women’s court) for the king. Men, women and children gathered round it to hear him read from the book of Devarim.',
     citations: [
       cite('Devarim', '31:10–12', 'Commands the gathering of men, women, children and strangers on Sukkos, after every seven years.'),
       cite('Mishnah Sotah', '7:8', 'Describes the wooden platform, how the Torah scroll was passed to the king, the passages he read and the eight blessings.'),
@@ -2254,6 +2258,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Zecharyah', '8:19', 'The fasts of the fourth, fifth, seventh and tenth months become festivals.'),
       cite('Bavli Rosh Hashanah', '18b', 'The meaning of each fast and the role of peace.'),
       cite('Rambam, Hilchos Ta’aniyos', '5:1–5', 'The purpose of fasting, the dates and postponement after Shabbos.'),
+      cite('Yeshayahu', '60:11', 'Prophesies gates standing open continually in the redeemed Jerusalem.'),
+      vision('44:1–3; 46:1', 'Distinguishes the permanently sealed Outer Eastern Gate from the Inner Eastern Gate opened on Shabbos and Rosh Chodesh.'),
     ],
     certainty: {
       level: 'explicit',
@@ -2286,7 +2292,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     citations: [
       cite('Mishnah Taanis', '4:6', 'The five calamities of the seventeenth.'),
       cite('Yerushalmi Taanis', '4:5', 'Confusion over the count of days during the calamity.'),
-      cite('Yirmiyahu', '39:2', 'The ninth of the fourth month in Tzidkiyahu’s reign.'),
+      cite('Yirmiyahu', '39:2; 52:6–7', 'The ninth of the fourth month in Tzidkiyahu’s reign.'),
       cite('Bavli Taanis', '28b', 'The breaches in the two eras are distinguished.'),
       cite('Bavli Sotah', '49b', 'A separate siege account tells how lambs for the Tamid were raised up the wall.'),
       cite('Bavli Berachos', '8b', 'Both the whole and broken Luchos lay in the Aron.'),
@@ -2309,6 +2315,9 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Bavli Taanis', '30b', 'Those who mourn Jerusalem will see her joy.'),
       cite('Shmos Rabbah', '2:2', 'The Shechinah remains at the western wall.'),
       cite('Rambam, Hilchos Ta’aniyos', '5:3', 'The five calamities of Tishah BeAv.'),
+      cite('Avos deRabbi Nosson', '4:5', 'Gemilus Chasadim as an atonement alongside the destroyed Sanctuary.'),
+      bavli('Yoma', '52b–54a', 'Records the concealment of the Aron HaBris prior to the destruction.'),
+      house('6:16', 'Rules that the holiness of the Mikdash and Jerusalem endures permanently even in desolation.'),
     ],
     certainty: {
       level: 'explicit',
@@ -2574,10 +2583,10 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'urim_vetumim_protocol', category: 'garments', titleEn: 'Urim veTumim Inquiry Protocol & the 72/50 Letters', titleHe: 'סדר השאלה באורים ותומים ושבעים ושתיים האותיות',
-    summary: 'The twelve stones of the Choshen carried the twelve tribal names, the three Patriarchs, and concluding words completing the full Hebrew alphabet — “Shivtei Yeshurun” (72 engraved letters, six per stone, per Bavli Yoma 73b) or “Shivtei Yah” (per Rambam, Hilchos Klei HaMikdash 9:7) — while the two Shoham shoulder stones of the Ephod carried 50 letters (25 on each). To inquire of G-d via the Urim veTumim, the Kohen Gadol dressed in all eight vestments and stood facing the Aron; the King, Av Beis Din, or one needed by the community stood behind him and asked quietly (neither aloud nor solely in thought). Only one question was asked at a time. The answer emerged through specific letters on the Choshen stones — bulging outward (boltos) or joining together (mitztarfos) per Yoma 73b, or glowing brilliantly per Ramban — joined by divine inspiration.',
+    summary: 'The twelve stones of the Choshen carried the twelve tribal names, the three Patriarchs, and concluding words completing the full Hebrew alphabet — “Shivtei Yeshurun” (72 engraved letters, six per stone, per Bavli Yoma 73b) or “Shivtei Yah” (per Rambam, Hilchos Klei HaMikdash 9:7) — while the two Shoham shoulder stones of the Ephod carried 50 letters (25 on each). To inquire of G-d via the Urim veTumim, the Kohen Gadol dressed in all eight vestments and stood facing the Aron; the King, the Beis Din (Sanhedrin), or one needed by the community stood behind him and asked quietly (neither aloud nor solely in thought). Only one question was asked at a time. The answer emerged through specific letters on the Choshen stones — bulging outward (boltos) or joining together (mitztarfos) per Yoma 73b, or glowing brilliantly per Ramban — joined by divine inspiration.',
     citations: [
       vessels('9:7–9', 'Details the engraving across the twelve Choshen stones — concluding with “Shivtei Yah” (contrasted with “Shivtei Yeshurun” in Yoma 73b) — and the 50 letters split 25/25 on the two Shoham stones of the Ephod.'),
-      vessels('10:10–13', 'Codifies the Urim veTumim inquiry protocol: Kohen Gadol facing the Aron, inquirer behind asking softly, one question at a time, and communal eligibility.'),
+      vessels('10:10–12', 'Codifies the Urim veTumim inquiry protocol: Kohen Gadol facing the Aron, inquirer behind asking softly, one question at a time, and communal eligibility.'),
       bavli('Yoma', '73a–b', 'Records the 72-letter Choshen engraving concluding with “Shivtei Yeshurun” (six letters per stone), the quiet voice of inquiry, and the debate between bulging (boltos) and joining (mitztarfos) letters.'),
       cite('Ra’avad, Hasagos on Klei HaMikdash', '10:10–12', 'Clarifies the role of Ruach HaKodesh in combining the lit letters into an unambiguous answer.'),
       cite('Kesef Mishneh on Klei HaMikdash', '9:7–9', 'Reconciles Rambam’s “Shivtei Yah” reading with the Talmud’s 72-letter “Shivtei Yeshurun” count in Yoma 73b and the 50 Ephod letters in Sotah.'),
@@ -2586,7 +2595,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'jerusalem_expansion_rite', category: 'architecture', titleEn: 'Ceremonial Expansion of Jerusalem & the Azarah', titleHe: 'קידוש תוספת ירושלים והעזרה',
-    summary: 'Neither the consecrated limits of Jerusalem nor the perimeter of the Azarah may be extended except by a solemn national ceremony requiring: a King, a Prophet, the Urim veTumim, the Great Sanhedrin of 71, two thanksgiving bread loaves (Todah), and Levitical song. The court walks in procession bearing the loaves with harps, lyres, and cymbals, singing Tehillim 30 (“Aromimcha Hashem ki dilitani”) at every corner of the new boundary. Only land consecrated through this full rite attains the halachic status of the city or court.',
+    summary: 'Neither the consecrated limits of Jerusalem nor the perimeter of the Azarah may be extended except by a solemn national ceremony requiring: a King, a Prophet, the Urim veTumim, the Great Sanhedrin of 71, and Levitical song with harps, lyres, and cymbals singing Tehillim 30 (“Aromimcha Hashem ki dilitani”) at every corner. Extending Jerusalem requires two chametz loaves of Todah carried ahead of the court (Beis HaBechirah 6:12; the Prophet determines which is eaten and which is burned), whereas extending the Azarah requires remnants of a Minchah offering (sheyarei minchah, 6:13). Only land consecrated through this full rite attains the halachic status of the city or court.',
     citations: [
       house('6:10–13', 'Codifies all requirements for expanding Jerusalem or the Azarah: King, Prophet, Urim veTumim, Sanhedrin of 71, two Todah loaves, and Levitical choir singing at each corner.'),
       cite('Bavli Shevuos', '14a–16a', 'Establishes the scriptural basis for the two Todah loaves, song, Sanhedrin of 71, King, Prophet, and Urim veTumim.'),

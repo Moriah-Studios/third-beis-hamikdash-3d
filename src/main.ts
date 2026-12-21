@@ -1876,6 +1876,7 @@ async function boot(): Promise<Temple> {
       const hideSanhedrin = Boolean(storyTheater?.active && storyTheater.currentSceneId?.startsWith('gazis_'));
       const hideWatch = Boolean(storyTheater?.active && storyTheater.currentSceneId === 'teves_siege_rings');
       (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_sanhedrin_71', hideSanhedrin);
+      (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_courts_23', hideSanhedrin);
       (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_watch_24_posts', hideWatch);
       syncLifeVisibility();
     },
@@ -2900,7 +2901,9 @@ async function boot(): Promise<Temple> {
   };
 
   const setStorySanhedrinHidden = (hidden: boolean): void => {
-    (life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined))?.setStationHidden?.('har_sanhedrin_71', hidden);
+    const l = life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined);
+    l?.setStationHidden?.('har_sanhedrin_71', hidden);
+    l?.setStationHidden?.('har_courts_23', hidden);
   };
   const setStoryWatchHidden = (hidden: boolean): void => {
     (life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined))?.setStationHidden?.('har_watch_24_posts', hidden);
@@ -2983,6 +2986,14 @@ async function boot(): Promise<Temple> {
                     setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
                     setStoryWatchHidden(scene.id === 'teves_siege_rings');
                     setStoryHoldGadol(scene.id === 'shimon_menorah' || scene.id === 'nesiim_voice');
+                    // Yom Kippur solitary Heichal/Devir law (Vayikra 16:17): suppress ambient Heichal Kohanim & Bigdei Zahav gadol.
+                    setSolitaryHeichal(
+                      scene.id === 'yochanan_enters_kodesh'
+                      || scene.id === 'yochanan_traksin_hush'
+                      || scene.id === 'yochanan_bas_kol_voice'
+                      || scene.id === 'yochanan_records_hour'
+                      || scene.id.startsWith('yishmael_'),
+                    );
                     film.pause();
                     film.setWalking(false);
                     film.setLighting(scene.lighting);
@@ -3064,6 +3075,7 @@ async function boot(): Promise<Temple> {
                   setStorySanhedrinHidden(false);
                   setStoryWatchHidden(false);
                   setStoryHoldGadol(false);
+                  setSolitaryHeichal(false);
                   if (storyPrevBroadWall !== null) {
                     const prev = storyPrevBroadWall;
                     storyPrevBroadWall = null;

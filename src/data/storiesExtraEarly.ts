@@ -39,10 +39,10 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'shiloh_whisper',
         title: { en: 'Betzalel’s Wisdom — First the House, Then the Vessels', he: 'חכמת בצלאל — תחילה הבית ואחר כך הכלים' },
         narration: {
-          en: 'Moshe tells Betzalel to make an Aron, vessels and a Mishkan. Betzalel asks: “A person builds a house and then brings vessels into it. Where shall I put the vessels that I make?” With Oholiav he shows Moshe the Yerios, woven of techeiles, argaman, tola’as shani and linen, with no gold thread.',
-          he: 'משה אומר לבצלאל לעשות ארון, כלים ומשכן. שואל בצלאל: ״מנהגו של עולם, אדם בונה בית ואחר כך מכניס לתוכו כלים״. הוא ואהליאב מראים למשה את היריעות, מעשה חושב של תכלת, ארגמן, תולעת שני ושש, בלי חוטי זהב.',
+          en: 'Moshe tells Betzalel to make an Aron, vessels and a Mishkan. Betzalel asks: “A person builds a house and then brings vessels into it. Where shall I put the vessels that I make?” With Oholiav he shows Moshe the Yerios, ma’aseh choshev (skilled tapestry weave) of techeiles, argaman, tola’as shani and linen, with no gold thread.',
+          he: 'משה אומר לבצלאל לעשות ארון, כלים ומשכן. שואל בצלאל: ״מנהגו של עולם, אדם בונה בית ואחר כך מכניס לתוכו כלים. היכן אכניס כלים שאני עושה?״ הוא ואהליאב מראים למשה את היריעות, מעשה חושב של תכלת, ארגמן, תולעת שני ושש, בלי חוטי זהב.',
         },
-        citation: { en: 'Shemos 35:30–35 · 36:8 · Berachos 55a · Yoma 72b', he: 'שמות ל״ה, ל׳–ל״ה · ל״ו, ח׳ · ברכות נ״ה ע״א · יומא ע״ב ע״ב' },
+        citation: { en: 'Shemos 35:30–35 · 36:8 · Berachos 55a · Yoma 71b–72b', he: 'שמות ל״ה, ל׳–ל״ה · ל״ו, ח׳ · ברכות נ״ה ע״א · יומא ע״א ע״ב–ע״ב ע״ב' },
         sourceId: 'mishkan_roof_drapery',
         glide: [
           { t: 0, pos: [-64, 7.0, 6], target: [-70, 2.5, -9], fov: 50 },
@@ -79,7 +79,7 @@ export const EARLY_EXTRA_STORIES = {
           he: 'ויכל משה את המלאכה. הענן מכסה את אוהל מועד, וכבוד ה׳ מלא את המשכן, עד שגם משה אינו יכול לבוא אליו. ״כי ענן ה׳ על המשכן יומם, ואש תהיה לילה בו, לעיני כל בית ישראל בכל מסעיהם״.',
         },
         citation: { en: 'Shemos 40:33–38', he: 'שמות מ׳, ל״ג–ל״ח' },
-        sourceId: 'mishkan_tent_roof',
+        sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-30, 10, 17], target: [-88, 6.0, 0], fov: 54 },
           { t: 12, pos: [-24, 13.5, 21], target: [-92, 8.0, 0], fov: 54 },
@@ -114,9 +114,9 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'eighth_avodah',
         era: 'mishkan',
-        lighting: 'midday',
+        lighting: 'tamid_morning',
         durationSec: 14,
-        audioCue: 'ketores_hush',
+        audioCue: 'shiloh_whisper',
         title: { en: '“Approach the Altar” — Aharon’s First Avodah', he: '״קרב אל המזבח״ — עבודתו הראשונה של אהרן' },
         narration: {
           en: 'Aharon is humble and afraid to approach. Moshe tells him: “Why are you shy? For this you were chosen!” Aharon then goes up to the bronze altar. He brings his own offerings first and then those of the people, while his sons hand him the blood.',
@@ -133,7 +133,7 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'eighth_blessing',
         era: 'mishkan',
-        lighting: 'tamid_afternoon',
+        lighting: 'midday',
         durationSec: 12,
         audioCue: 'levitical_choir',
         title: { en: 'Aharon Raises His Hands and Blesses the People', he: '״וישא אהרן את ידיו אל העם ויברכם״' },
@@ -142,7 +142,7 @@ export const EARLY_EXTRA_STORIES = {
           he: 'בסיום הקורבנות נושא אהרן את ידיו אל העם ומברכם. אחר כך נכנסים משה ואהרן אל אוהל מועד, יוצאים ומברכים יחד את העם: ״יהי רצון שתשרה שכינה במעשה ידיכם״.',
         },
         citation: { en: 'Vayikra 9:22–23 · Rashi 9:23', he: 'ויקרא ט׳, כ״ב–כ״ג · רש״י ט׳, כ״ג' },
-        sourceId: 'avodah_birchas_kohanim',
+        sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-77, 7.2, 11], target: [-95, 4.0, 0], fov: 50 },
           { t: 11, pos: [-81, 5.8, 6], target: [-95, 3.4, 0], fov: 46 },
@@ -151,13 +151,13 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'eighth_fire',
         era: 'mishkan',
-        lighting: 'twilight',
+        lighting: 'midday',
         durationSec: 12,
         audioCue: 'celestial_fire',
         title: { en: 'Fire Comes Forth From Before Hashem', he: '״ותצא אש מלפני ה׳״' },
         narration: {
           en: 'Fire comes forth from before Hashem and consumes the offerings on the altar. All the people see it, sing out and fall on their faces. The cloud covers Ohel Moed, and the glory of Hashem fills the Mishkan.',
-          he: 'אש יוצאת מלפני ה׳ ואוכלת את הקורבנות שעל המזבח. ״וירא כל העם וירונו ויפלו על פניהם״. הענן מכסה את אוהל מועד, וכבוד ה׳ מלא את המשכן.',
+          he: 'אש יוצאת מלפני ה׳ ואוכלת את הקורבנות שעל המזבח. ״וירא כל העם וירנו ויפלו על פניהם״. הענן מכסה את אוהל מועד, וכבוד ה׳ מלא את המשכן.',
         },
         citation: { en: 'Vayikra 9:23–24 · Shemos 40:34–38', he: 'ויקרא ט׳, כ״ג–כ״ד · שמות מ׳, ל״ד–ל״ח' },
         sourceId: 'mishkan_bronze_altar',
@@ -172,12 +172,12 @@ export const EARLY_EXTRA_STORIES = {
   nadav_avihu_silence: {
     id: 'nadav_avihu_silence',
     title: { en: 'Nadav & Avihu and the Silence of Aharon', he: 'נדב ואביהוא ושתיקת אהרן' },
-    sourceBadge: { en: 'Vayikra 10:1–7 · Zevachim 115b', he: 'ויקרא י׳, א׳–ז׳ · זבחים קט״ו ע״ב' },
+    sourceBadge: { en: 'Vayikra 10:1–11 · Zevachim 115b', he: 'ויקרא י׳, א׳–י״א · זבחים קט״ו ע״ב' },
     scenes: [
       {
         id: 'nadav_pans',
         era: 'mishkan',
-        lighting: 'tamid_morning',
+        lighting: 'midday',
         durationSec: 12,
         audioCue: 'ketores_hush',
         title: { en: 'An Incense Offering That Was Not Commanded', he: '״אשר לא ציווה אותם״' },
@@ -195,12 +195,12 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'nadav_fire',
         era: 'mishkan',
-        lighting: 'midday',
+        lighting: 'tamid_afternoon',
         durationSec: 12,
         audioCue: 'celestial_fire',
         title: { en: '“Through Those Near to Me I Will Be Sanctified”', he: '״בקרוביי אקדש״' },
         narration: {
-          en: 'Fire comes forth from before Hashem, and Nadav and Avihu die before Hashem. Moshe turns to Aharon: “This is what Hashem spoke: Through those near to Me I will be sanctified.” He tells his brother that the House has been made holy through those closest to Hashem.',
+          en: 'Fire comes forth from before Hashem, and Nadav and Avihu die before Hashem. Moshe turns to Aharon: “This is what Hashem spoke: Through those near to Me I will be sanctified, and before all the people I will be honored.” He tells his brother that the House has been made holy through those closest to Hashem.',
           he: '״ותצא אש מלפני ה׳״, ונדב ואביהוא מתים לפני ה׳. משה פונה אל אהרן: ״הוא אשר דיבר ה׳ לאמור, בקרוביי אקדש ועל פני כל העם אכבד״. כך הוא מנחם את אחיו: הבית נתקדש במיודעיו של המקום.',
         },
         citation: { en: 'Vayikra 10:2–3 · Rashi 10:3 · Vayikra Rabbah 12:2', he: 'ויקרא י׳, ב׳–ג׳ · רש״י י׳, ג׳ · ויקרא רבה י״ב, ב׳' },
@@ -224,8 +224,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Vayikra 10:3, 10:8–11 · Rashi 10:3 · Zevachim 115b', he: 'ויקרא י׳, ג׳, ח׳–י״א · רש״י י׳, ג׳ · זבחים קט״ו ע״ב' },
         sourceId: 'kohen_gadol',
         glide: [
-          { t: 0, pos: [-71.5, 5.6, -0.6], target: [-86, 2.9, 0.4], fov: 48 },
-          { t: 11, pos: [-75.5, 4.7, 0.6], target: [-86.4, 2.8, 0.6], fov: 46 },
+          { t: 0, pos: [-70, 5.6, -2.5], target: [-85, 2.9, 1.0], fov: 48 },
+          { t: 11, pos: [-74.5, 4.7, -1.2], target: [-85.5, 2.8, 0.9], fov: 46 },
         ],
       },
       {
@@ -236,7 +236,7 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'Mishael and Elzafan Carry Their Cousins Out', he: 'מישאל ואלצפן נושאים את אחיהם' },
         narration: {
-          en: 'Moshe calls Mishael and Elzafan, the sons of Uziel, the uncle of Aharon. These Levi’im carry Nadav and Avihu out of the camp in their linen tunics, which the fire had not burned. Moshe says: “Your brothers, the whole House of Israel, shall weep for the burning.”',
+          en: 'Moshe calls Mishael and Elzafan, the sons of Uziel, the uncle of Aharon. These Levi’im carry Nadav and Avihu out of the camp in their linen tunics, which the fire had not burned. Moshe says: “Your brothers, the whole House of Israel, shall weep for the burning which Hashem has burned.”',
           he: 'משה קורא אל מישאל ואל אלצפן, בני עוזיאל דוד אהרן. הלוויים נושאים את נדב ואביהוא בכותנותיהם אל מחוץ למחנה, והכותנות לא נשרפו. אומר משה: ״ואחיכם כל בית ישראל יבכו את השריפה אשר שרף ה׳״.',
         },
         citation: { en: 'Vayikra 10:4–7 · Rashi 10:5', he: 'ויקרא י׳, ד׳–ז׳ · רש״י י׳, ה׳' },
@@ -262,8 +262,8 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'bikkurim_flute',
         title: { en: 'Six Covered Wagons Arrive at the Mishkan', he: 'שש עגלות צב ושנים עשר בקר' },
         narration: {
-          en: 'On the day that the Mishkan is set up, the twelve Nesi’im bring six covered wagons and twelve oxen: one wagon for every two Nesi’im and an ox for each. They had waited too long to give to the building of the Mishkan, so now they hurry to be first.',
-          he: 'ביום הקמת המשכן מביאים שנים עשר הנשיאים שש עגלות צב ושנים עשר בקר, עגלה על שני הנשיאים ושור לאחד. במלאכת המשכן התעכבו מלהתנדב, ועתה הם מזדרזים להביא תחילה.',
+          en: 'On that same first of Nissan when the Mishkan is set up, beginning a twelve-day dedication through 12 Nissan, the twelve Nesi’im bring six covered wagons and twelve oxen: one wagon for every two Nesi’im and an ox for each. They had waited too long to give to the building of the Mishkan, so now they hurry to be first.',
+          he: 'באותו יום א׳ בניסן שבו הוקם המשכן, לפתיחת שנים עשר ימי החנוכה עד י״ב בניסן, מביאים שנים עשר הנשיאים שש עגלות צב ושנים עשר בקר, עגלה על שני הנשיאים ושור לאחד. במלאכת המשכן התעכבו מלהתנדב, ועתה הם מזדרזים להביא תחילה.',
         },
         citation: { en: 'Bamidbar 7:1–3 · Rashi 7:3', he: 'במדבר ז׳, א׳–ג׳ · רש״י ז׳, ג׳' },
         sourceId: 'mishkan_nesiim_wagons',
@@ -295,7 +295,7 @@ export const EARLY_EXTRA_STORIES = {
         era: 'mishkan',
         lighting: 'tamid_afternoon',
         durationSec: 12,
-        audioCue: 'levitical_choir',
+        audioCue: 'bikkurim_flute',
         title: { en: 'Nachshon ben Aminadav Brings the First Offering', he: 'נחשון בן עמינדב מקריב ביום הראשון' },
         narration: {
           en: 'One Nasi comes each day for twelve days. On the first day Nachshon ben Aminadav of Yehudah brings a silver dish and a silver basin, both full of fine flour mixed with oil, and a golden spoon full of Ketores. Every Nasi after him brings the same gift.',
@@ -304,8 +304,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 7:11–17', he: 'במדבר ז׳, י״א–י״ז' },
         sourceId: 'mishkan_nesiim_wagons',
         glide: [
-          { t: 0, pos: [-76, 6.4, 10], target: [-92, 2.8, 0], fov: 48 },
-          { t: 11, pos: [-84, 4.6, 4.8], target: [-95, 2.8, -0.4], fov: 46 },
+          { t: 0, pos: [-37, 7.2, 11], target: [-55, 2.8, 0], fov: 50 },
+          { t: 11, pos: [-43, 5.2, 6.5], target: [-56, 2.6, 0], fov: 48 },
         ],
       },
       {
@@ -316,14 +316,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'The Voice From Between the Two Cheruvim', he: '״וישמע את הקול מדבר אליו״' },
         narration: {
-          en: 'After the offerings of the Nesi’im, the Torah tells how Moshe would come into Ohel Moed to speak with Hashem. He would hear the Voice speaking to him from above the Kapores that covers the Aron, from between the two Cheruvim.',
-          he: 'אחרי קורבנות הנשיאים מספרת התורה כיצד היה משה בא אל אוהל מועד לדבר עם ה׳. ״וישמע את הקול מדבר אליו מעל הכפורת אשר על ארון העדות מבין שני הכרובים״.',
+          en: 'After the offerings of the Nesi’im, the Torah tells how Moshe would come into Ohel Moed, standing outside the Paroches, to speak with Hashem. He would hear the Voice speaking to him from above the Kapores that covers the Aron, from between the two Cheruvim.',
+          he: 'אחרי קורבנות הנשיאים מספרת התורה כיצד היה משה בא אל אוהל מועד, עומד מחוץ לפרוכת, לדבר עם ה׳. ״וישמע את הקול מדבר אליו מעל הכפורת אשר על ארון העדות מבין שני הכרובים״.',
         },
         citation: { en: 'Bamidbar 7:89 · Rashi 7:89', he: 'במדבר ז׳, פ״ט · רש״י ז׳, פ״ט' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-99.8, 4.6, 2.8], target: [-105, 2.6, -0.6], fov: 53 },
-          { t: 11, pos: [-102, 3.6, 1.5], target: [-109, 3, 0], fov: 48 },
+          { t: 0, pos: [-100.2, 3.4, 2.2], target: [-114, 2.9, -0.2], fov: 54 },
+          { t: 11, pos: [-102.6, 3.2, 1.3], target: [-118.5, 3.0, 0], fov: 50 },
         ],
       },
     ],
@@ -349,8 +349,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 11:14–17, 11:24', he: 'במדבר י״א, י״ד–י״ז, כ״ד' },
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
-          { t: 0, pos: [-60, 9.5, -17], target: [-82, 2.4, 0], fov: 54 },
-          { t: 10, pos: [-64, 7.6, -15], target: [-83, 2.5, 0], fov: 52 },
+          { t: 0, pos: [-76, 18, -23], target: [-109, 2.5, -1], fov: 56 },
+          { t: 10, pos: [-80, 14, -20], target: [-109, 2.5, 0], fov: 54 },
         ],
       },
       {
@@ -358,17 +358,17 @@ export const EARLY_EXTRA_STORIES = {
         era: 'mishkan',
         lighting: 'tamid_morning',
         durationSec: 11,
-        audioCue: 'celestial_fire',
+        audioCue: 'ketores_hush',
         title: { en: 'One Lamp Lights Another', he: '״ויאצל מן הרוח אשר עליו״' },
         narration: {
-          en: 'Hashem descends in the Cloud and speaks to Moshe. He places some of the spirit that is on Moshe upon the seventy elders, and they prophesy. Rashi compares Moshe to a lamp from which other lamps are lit: its own light is not lessened at all.',
+          en: 'Hashem descends in the Cloud and speaks to Moshe. He places some of the spirit that is on Moshe upon the seventy elders, and they prophesy (v’lo yasafu). Rashi compares Moshe to a lamp from which other lamps are lit: its own light is not lessened at all.',
           he: '״וירד ה׳ בענן וידבר אליו, ויאצל מן הרוח אשר עליו וייתן על שבעים איש הזקנים״. כנוח עליהם הרוח הם מתנבאים, ״ולא יספו״. רש״י ממשיל את משה לנר שמדליקים ממנו נרות הרבה, ואורו אינו חסר כלום.',
         },
         citation: { en: 'Bamidbar 11:17, 11:25 · Rashi 11:17', he: 'במדבר י״א, י״ז, כ״ה · רש״י י״א, י״ז' },
         sourceId: 'mishkan_roof_drapery',
         glide: [
-          { t: 0, pos: [-63, 7.5, 16], target: [-91, 5, 0], fov: 54 },
-          { t: 10, pos: [-66, 6.4, 14.5], target: [-91.5, 5.2, 0], fov: 52 },
+          { t: 0, pos: [-76, 17, 22], target: [-110, 6.2, 0], fov: 56 },
+          { t: 10, pos: [-80, 13.5, 19], target: [-110, 5.2, 0], fov: 54 },
         ],
       },
       {
@@ -376,7 +376,7 @@ export const EARLY_EXTRA_STORIES = {
         era: 'mishkan',
         lighting: 'midday',
         durationSec: 11,
-        audioCue: 'shofar_fanfare',
+        audioCue: 'shiloh_whisper',
         title: { en: 'Two Prophets Inside the Camp', he: '״אלדד ומידד מתנבאים במחנה״' },
         narration: {
           en: 'Eldad and Meidad have stayed in the camp. The Gemara says that they felt unworthy of such greatness. Now they are prophesying there, and a young man runs to tell Moshe. Yehoshua bin Nun, who serves Moshe, says: “My lord Moshe, restrain them!”',
@@ -385,8 +385,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 11:26–28 · Sanhedrin 17a', he: 'במדבר י״א, כ״ו–כ״ח · סנהדרין י״ז ע״א' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [0, 9, 11], target: [-25, 2.2, -2], fov: 54 },
-          { t: 10, pos: [-5, 7.4, 9], target: [-25.5, 2.3, -2], fov: 54 },
+          { t: 0, pos: [12, 10, 18], target: [-16, 2.2, -5], fov: 56 },
+          { t: 10, pos: [6, 8.2, 14], target: [-18, 2.2, -4], fov: 54 },
         ],
       },
       {
@@ -425,7 +425,7 @@ export const EARLY_EXTRA_STORIES = {
         title: { en: '“Go Out, the Three of You”', he: '״צאו שלושתכם אל אוהל מועד״' },
         narration: {
           en: 'Miriam and Aharon have spoken about Moshe, and Hashem has heard it. The Torah says that Moshe was very humble, more than any person on earth. Suddenly Hashem tells all three of them to go out to Ohel Moed, and they go.',
-          he: 'מרים ואהרן דיברו במשה, ״וישמע ה׳״. התורה מעידה: ״והאיש משה עניו מאוד מכל האדם אשר על פני האדמה״. ״ויאמר ה׳ פתאום אל משה ואל אהרן ואל מרים: צאו שלושתכם אל אוהל מועד, ויצאו שלושתם״.',
+          he: 'מרים ואהרן דיברו במשה, ״וישמע ה׳״. התורה מעידה: ״והאיש משה עָנָו מאוד מכל האדם אשר על פני האדמה״. ״ויאמר ה׳ פתאום אל משה ואל אהרן ואל מרים: צאו שלושתכם אל אוהל מועד, ויצאו שלושתם״.',
         },
         citation: { en: 'Bamidbar 12:1–4', he: 'במדבר י״ב, א׳–ד׳' },
         sourceId: 'mishkan_kerashim_coverings',
@@ -439,7 +439,7 @@ export const EARLY_EXTRA_STORIES = {
         era: 'mishkan',
         lighting: 'midday',
         durationSec: 11,
-        audioCue: 'celestial_fire',
+        audioCue: 'ketores_hush',
         title: { en: 'The Pillar of Cloud at the Entrance', he: '״פה אל פה אדבר בו״' },
         narration: {
           en: 'Hashem descends in a pillar of cloud at the entrance of the Tent and calls Aharon and Miriam forward. Other prophets see a vision or a dream. “Not so is My servant Moshe,” Hashem says. “In all My house he is trusted. Mouth to mouth I speak with him.”',
@@ -458,10 +458,10 @@ export const EARLY_EXTRA_STORIES = {
         lighting: 'tamid_afternoon',
         durationSec: 11,
         audioCue: 'ketores_hush',
-        title: { en: '“Please, Hashem, Heal Her Now”', he: '״א־ל נא רפא נא לה״' },
+        title: { en: '“Please, Keil, Heal Her Now”', he: '״א־ל נא רפא נא לה״' },
         narration: {
           en: 'The cloud leaves the Tent, and Miriam is stricken with tzaraas. Aharon pleads with Moshe for their sister. Moshe cries out to Hashem in five short words: “Keil na refa na lah”, please heal her now. The Gemara learns from him that a prayer may be very short.',
-          he: 'הענן סר מעל האוהל, ומרים מצורעת כשלג. אהרן מתחנן לפני משה על אחותם. ״ויצעק משה אל ה׳ לאמור: א־ל נא רפא נא לה״, חמש מילים בלבד. הגמרא מביאה את תפילתו כדוגמה לתפילה קצרה.',
+          he: 'הענן סר מעל האוהל, ומרים מצורעת כשלג. אהרן מתחנן לפני משה על אחותם. ״ויצעק משה אל ה׳ לֵאמֹר: א־ל נא רפא נא לה״, חמש מילים בלבד. הגמרא מביאה את תפילתו כדוגמה לתפילה קצרה.',
         },
         citation: { en: 'Bamidbar 12:9–13 · Berachos 34a', he: 'במדבר י״ב, ט׳–י״ג · ברכות ל״ד ע״א' },
         sourceId: 'mishkan_kerashim_coverings',
@@ -484,8 +484,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 12:14–15 · Shemos 2:4 · Sotah 9b', he: 'במדבר י״ב, י״ד–ט״ו · שמות ב׳, ד׳ · סוטה ט׳ ע״ב' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-2, 10, 14], target: [-26, 2.4, 0], fov: 54 },
-          { t: 10, pos: [-7, 7.6, 11], target: [-27, 2.4, 0], fov: 52 },
+          { t: 0, pos: [-10, 9.5, 22], target: [-22, 2.2, 0], fov: 56 },
+          { t: 10, pos: [-18, 6.8, 17], target: [-27, 2.2, 0], fov: 52 },
         ],
       },
     ],
@@ -495,7 +495,6 @@ export const EARLY_EXTRA_STORIES = {
     id: 'korach_censers',
     title: { en: 'Korach’s 250 Censers & Aharon Stopping the Plague', he: 'מחתות קורח ואהרן עוצר את המגפה' },
     sourceBadge: { en: 'Bamidbar 16–17 · Sanhedrin 110a', he: 'במדבר ט״ז–י״ז · סנהדרין ק״י ע״א' },
-    // In the Torah the command to plate the altar (17:1–5) comes before the plague (17:6–15).
     scenes: [
       {
         id: 'korach_250_censers',
@@ -503,7 +502,7 @@ export const EARLY_EXTRA_STORIES = {
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'ketores_hush',
-        title: { en: 'Two Hundred and Fifty Fire-Pans at Ohel Moed', he: '״איש מחתתו״ — מאתיים וחמישים מחתות' },
+        title: { en: '“Each Man His Pan” — 250 Fire-Pans at Ohel Moed', he: '״איש מחתתו״ — מאתיים וחמישים מחתות' },
         narration: {
           en: 'Korach has gathered the people against Moshe and Aharon and disputes the Kehunah. In the morning two hundred and fifty men stand at the entrance of Ohel Moed, each with fire and Ketores in his bronze pan, and Aharon stands with his own. Hashem will show whom He has chosen.',
           he: 'קורח מקהיל את העדה על משה ועל אהרן וחולק על הכהונה. בבוקר עומדים מאתיים וחמישים איש בפתח אוהל מועד, איש מחתתו בידו ועליה אש וקטורת, ואהרן עומד ומחתתו בידו. ״בוקר ויודע ה׳ את אשר לו ואת הקדוש״.',
@@ -511,8 +510,26 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 16:1–7, 16:16–19', he: 'במדבר ט״ז, א׳–ז׳, ט״ז–י״ט' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-34, 10, 21], target: [-58, 2.2, 0], fov: 54 },
-          { t: 10, pos: [-35, 8.4, 17], target: [-61, 2.4, 0], fov: 52 },
+          { t: 0, pos: [-52, 9.5, 22], target: [-80, 2.2, 0], fov: 54 },
+          { t: 10, pos: [-56, 7.6, 18], target: [-82, 2.4, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'korach_bronze_plating',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Fire-Pans Become a Covering for the Altar', he: '״ריקועי פחים ציפוי למזבח״' },
+        narration: {
+          en: 'Fire from Hashem had consumed the two hundred and fifty men, and their pans had become holy. Hashem commanded that Elazar, the son of Aharon, gather them. They are beaten into thin sheets to cover the bronze Mizbeach, as a sign that only the children of Aharon may offer Ketores before Hashem.',
+          he: 'אש יצאה מאת ה׳ ואכלה את מאתיים וחמישים האיש, ומחתותיהם נתקדשו. על פי ציווי ה׳ אוסף אלעזר בן אהרן הכהן את מחתות הנחושת, ומרקעים אותן ציפוי למזבח, ״זיכרון לבני ישראל, למען אשר לא יקרב איש זר״ להקטיר קטורת לפני ה׳.',
+        },
+        citation: { en: 'Bamidbar 16:35, 17:1–5', he: 'במדבר ט״ז, ל״ה · י״ז, א׳–ה׳' },
+        sourceId: 'mishkan_bronze_altar',
+        glide: [
+          { t: 0, pos: [-42.5, 6.4, 1.5], target: [-56, 2, 0], fov: 50 },
+          { t: 10, pos: [-43.5, 6.2, 2.2], target: [-54.5, 1.8, 0], fov: 52 },
         ],
       },
       {
@@ -527,46 +544,28 @@ export const EARLY_EXTRA_STORIES = {
           he: 'העם שב ומלין, והנגף מתחיל בעם. משה אומר לאהרן לקחת את המחתה, לתת עליה אש מעל המזבח, לשים קטורת ולמהר אל העדה. ״וירץ אל תוך הקהל״, ״ויעמוד בין המתים ובין החיים ותיעצר המגפה״.',
         },
         citation: { en: 'Bamidbar 17:6–13 · Shabbos 89a', he: 'במדבר י״ז, ו׳–י״ג · שבת פ״ט ע״א' },
-        sourceId: 'avodah_ketores',
+        sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-5, 7.5, 8], target: [-22, 2, 0.5], fov: 52 },
-          { t: 10, pos: [-9, 5.4, 2.5], target: [-22, 2.1, 0], fov: 50 },
-        ],
-      },
-      {
-        id: 'korach_bronze_plating',
-        era: 'mishkan',
-        lighting: 'midday',
-        durationSec: 11,
-        audioCue: 'celestial_fire',
-        title: { en: 'The Fire-Pans Become a Covering for the Altar', he: '״ריקועי פחים ציפוי למזבח״' },
-        narration: {
-          en: 'Fire from Hashem had consumed the two hundred and fifty men, and their pans had become holy. Hashem commanded that Elazar, the son of Aharon, gather them. They are beaten into thin sheets to cover the bronze Mizbeach, as a sign that only the children of Aharon may offer Ketores before Hashem.',
-          he: 'אש יצאה מאת ה׳ ואכלה את מאתיים וחמישים האיש, ומחתותיהם נתקדשו. על פי ציווי ה׳ אוסף אלעזר בן אהרן הכהן את מחתות הנחושת, ומרקעים אותן ציפוי למזבח, ״זיכרון לבני ישראל, למען אשר לא יקרב איש זר״ להקטיר קטורת לפני ה׳.',
-        },
-        citation: { en: 'Bamidbar 16:35, 17:1–5', he: 'במדבר ט״ז, ל״ה · י״ז, א׳–ה׳' },
-        sourceId: 'mishkan_bronze_altar',
-        glide: [
-          { t: 0, pos: [-42.5, 6.4, 1.5], target: [-56, 2, 0], fov: 50 },
-          { t: 10, pos: [-45.5, 5.4, 0.6], target: [-56.5, 2, 0], fov: 47 },
+          { t: 10, pos: [-6, 6.8, 6.5], target: [-22, 1.8, 0], fov: 54 },
         ],
       },
       {
         id: 'korach_peace_returns',
         era: 'mishkan',
-        lighting: 'tamid_morning',
+        lighting: 'twilight',
         durationSec: 11,
-        audioCue: 'levitical_choir',
+        audioCue: 'ketores_hush',
         title: { en: 'Aharon Returns to Moshe', he: '״וישב אהרן אל משה״' },
         narration: {
           en: 'The plague has stopped, and Aharon returns to Moshe at the entrance of Ohel Moed. The same Ketores that the people had feared has saved them. The Sages teach: whoever keeps a dispute alive transgresses “he shall not be like Korach and his congregation.”',
           he: 'המגפה נעצרה, ואהרן שב אל משה אל פתח אוהל מועד. אותה קטורת שהעם ירא ממנה היא שהצילה אותו. ומכאן למדו חכמים שאין מחזיקים במחלוקת: ״ולא יהיה כקורח וכעדתו״.',
         },
         citation: { en: 'Bamidbar 17:5, 17:15 · Sanhedrin 110a · Rashi 17:13', he: 'במדבר י״ז, ה׳, ט״ו · סנהדרין ק״י ע״א · רש״י י״ז, י״ג' },
-        sourceId: 'mishkan_kerashim_coverings',
+        sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-74, 6.5, -7], target: [-89.5, 3.4, 0], fov: 50 },
-          { t: 10, pos: [-78.5, 5.2, -5], target: [-90, 3.4, 0], fov: 48 },
+          { t: 0, pos: [-74, 6.2, -10], target: [-89.5, 2.8, 0], fov: 50 },
+          { t: 10, pos: [-78.5, 5.2, -7.5], target: [-89.5, 2.8, 0], fov: 48 },
         ],
       },
     ],
@@ -592,8 +591,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 17:16–22 · Rashi 17:21', he: 'במדבר י״ז, ט״ז–כ״ב · רש״י י״ז, כ״א' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-120.4, 4.4, -4], target: [-121.9, 0.9, 0.4], fov: 60 },
-          { t: 10, pos: [-120.4, 3.6, -3.2], target: [-121.8, 0.8, 0.2], fov: 56 },
+          { t: 0, pos: [-120.0, 4.6, -4.4], target: [-121.6, 1.4, 0.5], fov: 64 },
+          { t: 10, pos: [-120.0, 3.8, -3.8], target: [-121.6, 1.2, 0.4], fov: 60 },
         ],
       },
       {
@@ -601,7 +600,7 @@ export const EARLY_EXTRA_STORIES = {
         era: 'mishkan',
         lighting: 'tamid_morning',
         durationSec: 11,
-        audioCue: 'celestial_fire',
+        audioCue: 'ketores_hush',
         title: { en: 'Blossoms, Buds and Ripe Almonds', he: '״ויוצא פרח ויצץ ציץ ויגמול שקדים״' },
         narration: {
           en: 'The next day Moshe comes into the Ohel HaEidus, and the staff of Aharon has blossomed. It has brought out flowers, formed buds and borne ripe almonds in a single night. Rashi explains why almonds: the almond tree blossoms before all other fruit trees, and Hashem is swift to answer one who disputes the Kehunah.',
@@ -610,8 +609,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 17:23 · Rashi 17:23', he: 'במדבר י״ז, כ״ג · רש״י י״ז, כ״ג' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-120.4, 4, 4], target: [-121.6, 0.8, 0], fov: 52 },
-          { t: 10, pos: [-120.5, 2.6, 2.4], target: [-121.5, 0.5, 0.2], fov: 46 },
+          { t: 0, pos: [-120.0, 4.4, 4.4], target: [-121.5, 1.4, -0.4], fov: 62 },
+          { t: 10, pos: [-120.0, 3.2, 3.4], target: [-121.4, 1.0, -0.2], fov: 56 },
         ],
       },
       {
@@ -628,8 +627,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 17:24', he: 'במדבר י״ז, כ״ד' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-91, 6.4, -12.5], target: [-80.5, 2.2, 0], fov: 54 },
-          { t: 10, pos: [-89.5, 5.2, -10], target: [-81, 2.3, 0], fov: 52 },
+          { t: 0, pos: [-20, 7.2, -16], target: [-32, 2.3, 0], fov: 54 },
+          { t: 10, pos: [-23, 5.6, -12.5], target: [-33, 2.3, 0], fov: 52 },
         ],
       },
       {
@@ -640,14 +639,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'Kept as a Sign Before the Aron', he: '״למשמרת לאות״' },
         narration: {
-          en: 'Hashem tells Moshe to return the staff of Aharon to its place before the Aron, to be kept as a sign. The Gemara lists what stood with the Aron: the jar of manna, the flask of Shemen HaMishchah, and the staff of Aharon with its almonds and blossoms. All of them were later hidden together with the Aron.',
+          en: 'Hashem tells Moshe to return the staff of Aharon to its place before the Aron (HaEidus), to be kept as a sign. The Gemara lists what stood with the Aron: the jar of manna, the flask of Shemen HaMishchah, and the staff of Aharon with its almonds and blossoms. All of them were later hidden together with the Aron.',
           he: 'ה׳ מצווה: ״השב את מטה אהרן לפני העדות למשמרת לאות״. הגמרא מונה את שהיה עם הארון: צנצנת המן, צלוחית שמן המשחה ומקלו של אהרן, שקדיו ופרחיו. משנגנז הארון, נגנזו כולם עמו.',
         },
         citation: { en: 'Bamidbar 17:25–26 · Yoma 52b', he: 'במדבר י״ז, כ״ה–כ״ו · יומא נ״ב ע״ב' },
-        sourceId: 'klei_shareis_ketores_aron',
+        sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-120.4, 4, 3.9], target: [-122.4, 1.2, 0], fov: 56 },
-          { t: 10, pos: [-120.4, 3, 2.6], target: [-122.2, 0.9, 0], fov: 52 },
+          { t: 0, pos: [-119.8, 3.8, -1.8], target: [-121.6, 1.0, 2.4], fov: 58 },
+          { t: 10, pos: [-119.8, 3.0, -0.6], target: [-121.6, 0.9, 2.4], fov: 54 },
         ],
       },
     ],
@@ -656,7 +655,7 @@ export const EARLY_EXTRA_STORIES = {
   tzelofchad_daughters: {
     id: 'tzelofchad_daughters',
     title: { en: 'The Daughters of Tzelofchad at Ohel Moed', he: 'בנות צלפחד בפתח אוהל מועד' },
-    sourceBadge: { en: 'Bamidbar 27:1–11 · Bava Basra 119b', he: 'במדבר כ״ז, א׳–י״א · בבא בתרא קי״ט ע״ב' },
+    sourceBadge: { en: 'Bamidbar 27:1–11 · Bava Basra 119a–b', he: 'במדבר כ״ז, א׳–י״א · בבא בתרא קי״ט ע״א–ע״ב' },
     // Fortieth year: Aharon has passed away and Elazar is Kohen Gadol. The second sister is Noa (נעה), not Noach.
     scenes: [
       {
@@ -673,8 +672,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:1–2', he: 'במדבר כ״ז, א׳–ב׳' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-16, 6.6, 11], target: [-31, 2.4, 0], fov: 52 },
-          { t: 10, pos: [-19.5, 5, 8.5], target: [-31, 2.4, 0], fov: 50 },
+          { t: 0, pos: [-28, 5.2, 12.5], target: [-29.5, 2.3, 0], fov: 52 },
+          { t: 10, pos: [-29.5, 4.4, 10.5], target: [-29.5, 2.3, 0], fov: 48 },
         ],
       },
       {
@@ -691,8 +690,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:3–4 · Bava Basra 119b · Rashi 27:1', he: 'במדבר כ״ז, ג׳–ד׳ · בבא בתרא קי״ט ע״ב · רש״י כ״ז, א׳' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-20, 5.6, -9.5], target: [-31.5, 2.5, 0], fov: 50 },
-          { t: 10, pos: [-22.5, 4.4, -7], target: [-31.5, 2.5, 0], fov: 46 },
+          { t: 0, pos: [-28.5, 4.8, -11], target: [-29.5, 2.3, 0], fov: 50 },
+          { t: 10, pos: [-29.5, 4.0, -8.8], target: [-29.5, 2.3, 0], fov: 46 },
         ],
       },
       {
@@ -703,14 +702,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'celestial_fire',
         title: { en: '“The Daughters of Tzelofchad Speak Justly”', he: '״כן בנות צלפחד דוברות״' },
         narration: {
-          en: 'Moshe does not decide the case himself. He brings it before Hashem at Ohel Moed. Hashem answers: “The daughters of Tzelofchad speak justly. Give them a portion among their father’s brothers.”',
+          en: 'Moshe does not decide the case himself. He brings it before Hashem at Ohel Moed. Hashem answers: “The daughters of Tzelofchad speak justly. Give them a portion among their father’s brothers, and transfer their father’s inheritance to them.”',
           he: 'משה אינו פוסק מעצמו: ״ויקרב משה את משפטן לפני ה׳״. וה׳ משיב: ״כן בנות צלפחד דוברות, נתון תיתן להם אחוזת נחלה בתוך אחי אביהם, והעברת את נחלת אביהן להן״.',
         },
         citation: { en: 'Bamidbar 27:5–7', he: 'במדבר כ״ז, ה׳–ז׳' },
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
-          { t: 0, pos: [-72, 6.2, -8], target: [-90, 3, 0], fov: 50 },
-          { t: 10, pos: [-76.5, 5, -6], target: [-90, 3.1, 0], fov: 47 },
+          { t: 0, pos: [-95.5, 4.6, 8.2], target: [-93.2, 2.7, 0], fov: 50 },
+          { t: 10, pos: [-94.2, 3.8, 6.2], target: [-93.2, 2.5, 0], fov: 46 },
         ],
       },
       {
@@ -727,8 +726,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:8–11 · Bava Basra 119a', he: 'במדבר כ״ז, ח׳–י״א · בבא בתרא קי״ט ע״א' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-12, 8.8, -13], target: [-31, 2.4, 0], fov: 54 },
-          { t: 10, pos: [-17, 6.4, -10], target: [-31, 2.4, 0], fov: 50 },
+          { t: 0, pos: [-27, 6.2, -13.5], target: [-29.5, 2.3, 0], fov: 54 },
+          { t: 10, pos: [-28.5, 4.8, -10.5], target: [-29.5, 2.3, 0], fov: 50 },
         ],
       },
     ],
@@ -773,7 +772,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_kodashim_kalim',
         glide: [
           { t: 0, pos: [-61, 6.6, -10], target: [-72, 2.4, 0], fov: 50 },
-          { t: 10, pos: [-64, 5.2, -7.8], target: [-72, 2.4, 0], fov: 47 },
+          { t: 10, pos: [-62.5, 5.8, -9.2], target: [-72, 2.4, 0], fov: 50 },
         ],
       },
       {
@@ -781,7 +780,7 @@ export const EARLY_EXTRA_STORIES = {
         era: 'shiloh',
         lighting: 'midday',
         durationSec: 11,
-        audioCue: 'celestial_fire',
+        audioCue: 'ketores_hush',
         title: { en: 'The Lots and the Urim VeTumim', he: '״וישלך להם יהושע גורל בשילה״' },
         narration: {
           en: 'Yehoshua casts lots for the tribes before Hashem. The Gemara describes how the Land was divided: Elazar wears the Urim VeTumim, and two urns stand before him, one for the tribes and one for the borders. He announces each tribe and its portion by ruach hakodesh, and then the same lots come up in his hand.',
@@ -790,8 +789,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yehoshua 18:10 · Bava Basra 122a', he: 'יהושע י״ח, י׳ · בבא בתרא קכ״ב ע״א' },
         sourceId: 'choshen_mishpat',
         glide: [
-          { t: 0, pos: [-62, 8, -8.5], target: [-83, 2.6, 0], fov: 52 },
-          { t: 10, pos: [-66.5, 6.4, -6.5], target: [-83.5, 2.7, 0], fov: 50 },
+          { t: 0, pos: [-64, 7.6, -12.5], target: [-83, 2.5, -3.2], fov: 54 },
+          { t: 10, pos: [-68, 6.2, -10.5], target: [-83.5, 2.5, -3.2], fov: 50 },
         ],
       },
       {
@@ -854,7 +853,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_doorpost_eli',
         glide: [
           { t: 0, pos: [-80.5, 5.4, 0.8], target: [-95, 2.8, 3.8], fov: 48 },
-          { t: 11, pos: [-85.5, 4.4, 1.4], target: [-95.2, 2.8, 3.9], fov: 46 },
+          { t: 11, pos: [-83.8, 4.4, 0.9], target: [-94.8, 2.2, 3.9], fov: 50 },
         ],
       },
       {
@@ -862,11 +861,11 @@ export const EARLY_EXTRA_STORIES = {
         era: 'shiloh',
         lighting: 'twilight',
         durationSec: 12,
-        audioCue: 'geulah_chorus',
+        audioCue: 'ketores_hush',
         title: { en: '“Speak, Hashem, for Your Servant Listens”', he: '״דבר ה׳ כי שומע עבדך״' },
         narration: {
-          en: 'Eli teaches Shmuel to answer: “Speak, Hashem, for Your servant listens.” The call comes again, “Shmuel, Shmuel!” and he answers: “Speak, for Your servant listens.” He receives a hard prophecy about the house of Eli. In the morning he tells Eli everything, and Eli says: “He is Hashem.”',
-          he: 'עלי מלמד את שמואל להשיב: ״דבר ה׳ כי שומע עבדך״. שוב באה הקריאה: ״שמואל, שמואל״, והוא עונה: ״דבר כי שומע עבדך״. נאמרת לו נבואה קשה על בית עלי. בבוקר הוא מגיד לעלי את כל הדברים, ועלי אומר: ״ה׳ הוא, הטוב בעיניו יעשה״.',
+          en: 'Eli teaches Shmuel to answer: “Speak, Hashem, for Your servant listens.” The call comes again, “Shmuel, Shmuel!” — repeated in endearment, as Rashi notes — and he answers: “Speak, for Your servant listens.” He receives a hard prophecy about the house of Eli. In the morning he tells Eli everything, and Eli says: “He is Hashem; let Him do what is good in His eyes.”',
+          he: 'עלי מלמד את שמואל להשיב: ״דבר ה׳ כי שומע עבדך״. שוב באה הקריאה: ״שמואל, שמואל״, לשון חיבה כדברי רש״י, והוא עונה: ״דבר כי שומע עבדך״. נאמרת לו נבואה קשה על בית עלי. בבוקר הוא מגיד לעלי את כל הדברים, ועלי אומר: ״ה׳ הוא, הטוב בעיניו יעשה״.',
         },
         citation: { en: 'Shmuel I 3:9–18 · Rashi 3:10', he: 'שמואל א׳ ג׳, ט׳–י״ח · רש״י ג׳, י׳' },
         sourceId: 'shiloh_stone_walls_curtains',
@@ -889,8 +888,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 3:19–4:1', he: 'שמואל א׳ ג׳, י״ט–ד׳, א׳' },
         sourceId: 'shiloh_kodashim_kalim',
         glide: [
-          { t: 0, pos: [-53, 12, -18], target: [-76, 2.4, 0], fov: 52 },
-          { t: 11, pos: [-63, 9, -15], target: [-80, 2.6, 0], fov: 50 },
+          { t: 0, pos: [-34, 11.5, -17], target: [-47, 2.4, 0], fov: 54 },
+          { t: 11, pos: [-39, 8.8, -13], target: [-48, 2.5, 0], fov: 52 },
         ],
       },
     ],
@@ -900,7 +899,7 @@ export const EARLY_EXTRA_STORIES = {
     id: 'shiloh_aron_capture',
     title: { en: 'Capture of the Aron & Eli’s Fall at Shiloh', he: 'שביית ארון הברית ונפילת עלי בשילה' },
     sourceBadge: { en: 'Shmuel I 4:1–18 · Zevachim 118b', he: 'שמואל א׳ ד׳, א׳–י״ח · זבחים קי״ח ע״ב' },
-    // Eli’s seat stands at [-95, 0, 5], clear of the doorpost wall.
+    // Eli’s permanent inner-doorpost seat stands at [-95.25, 0, 5.15]; for Shmuel I 4:13, 4:18 his seat is placed outside the east gate at [-36.5, 0, 5.5].
     scenes: [
       {
         id: 'shiloh_aron_taken',
@@ -910,7 +909,7 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'The Aron Is Taken From Shiloh', he: '״נקחה אלינו משילה את ארון ברית ה׳״' },
         narration: {
-          en: 'After a defeat at Even HaEzer, the elders of Israel say: “Let us take the Aron of the covenant of Hashem from Shiloh, and it will save us.” The covered Aron is carried out on its poles through the courtyard. Chofni and Pinchas, the sons of Eli, go with it.',
+          en: 'After a defeat at Even HaEzer, the elders of Israel say: “Let us take the Aron of the covenant of Hashem from Shiloh, that it may come among us and save us.” The covered Aron is carried out on its poles through the courtyard. Chofni and Pinchas, the sons of Eli, go with it.',
           he: 'אחרי המפלה באבן העזר אומרים זקני ישראל: ״נקחה אלינו משילה את ארון ברית ה׳, ויבוא בקרבנו ויושיענו״. הארון המכוסה נישא בבדיו דרך החצר, ועימו שני בני עלי, חפני ופינחס.',
         },
         citation: { en: 'Shmuel I 4:1–4', he: 'שמואל א׳ ד׳, א׳–ד׳' },
@@ -928,14 +927,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'shiloh_whisper',
         title: { en: 'Eli Waits Beside the Road', he: '״כי היה ליבו חרד על ארון האלוקים״' },
         narration: {
-          en: 'Eli HaKohen is ninety-eight years old and can no longer see. He sits on his chair beside the road, waiting for news from the battle, “for his heart trembled for the Aron” of Hashem.',
-          he: 'עלי הכהן ״בן תשעים ושמונה שנה, ועיניו קמה ולא יכול לראות״. הוא יושב על הכיסא יד הדרך ומצפה לשמועה מן המערכה, ״כי היה ליבו חרד על ארון האלוקים״.',
+          en: 'Eli HaKohen is ninety-eight years old and can no longer see. He sits on his chair beside the road outside the gate, waiting for news from the battle, “for his heart trembled for the Aron of Hashem.”',
+          he: 'עלי הכהן ״בן תשעים ושמונה שנה, ועיניו קמה ולא יכול לראות״. הוא יושב על הכיסא יד הדרך בשער ומצפה לשמועה מן המערכה, ״כי היה ליבו חרד על ארון האלוקים״.',
         },
         citation: { en: 'Shmuel I 4:13, 4:15', he: 'שמואל א׳ ד׳, י״ג, ט״ו' },
         sourceId: 'shiloh_doorpost_eli',
         glide: [
-          { t: 0, pos: [-84.5, 5.4, 0.5], target: [-95, 2.6, 5], fov: 50 },
-          { t: 10, pos: [-88.5, 4.4, 1.8], target: [-95, 2.7, 5], fov: 46 },
+          { t: 0, pos: [-25, 5.4, 1.0], target: [-36.5, 2.5, 5.5], fov: 50 },
+          { t: 10, pos: [-29, 4.4, 2.2], target: [-36.5, 2.6, 5.5], fov: 46 },
         ],
       },
       {
@@ -950,10 +949,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'איש בנימין רץ מן המערכה ומגיע לשילה ביום ההוא, ״ומדיו קרועים ואדמה על ראשו״. הוא מספר לעלי שנס ישראל, שמתו חפני ופינחס ושנלקח הארון. כשהוא מזכיר את הארון נופל עלי מעל הכיסא ונפטר, ״והוא שפט את ישראל ארבעים שנה״.',
         },
         citation: { en: 'Shmuel I 4:12–18', he: 'שמואל א׳ ד׳, י״ב–י״ח' },
-        sourceId: 'shiloh_kodashim_kalim',
+        sourceId: 'shiloh_doorpost_eli',
         glide: [
-          { t: 0, pos: [-85, 5.6, -0.8], target: [-91.2, 2.6, 5.2], fov: 50 },
-          { t: 10, pos: [-87.5, 4.6, 0.4], target: [-93.6, 2.6, 5.1], fov: 46 },
+          { t: 0, pos: [-22, 5.6, -0.5], target: [-33, 2.5, 5.5], fov: 52 },
+          { t: 10, pos: [-27, 4.6, 1.2], target: [-35.5, 2.5, 5.5], fov: 48 },
         ],
       },
       {
@@ -961,17 +960,17 @@ export const EARLY_EXTRA_STORIES = {
         era: 'shiloh',
         lighting: 'twilight',
         durationSec: 11,
-        audioCue: 'ketores_hush',
+        audioCue: 'ruin_wind',
         title: { en: 'Shiloh Falls Silent', he: '״לכו נא אל מקומי אשר בשילו״' },
         narration: {
-          en: 'The Mishkan stood at Shiloh for 369 years, with walls of stone and the woven Yerios above. After Eli’s death Shiloh was destroyed, and the Mishkan moved to Nov. Yirmeyahu later sends the people to look at Shiloh and learn: a holy place does not protect those who will not mend their ways. Teshuvah does.',
+          en: 'The Mishkan stood at Shiloh for 369 years, with walls of stone and the woven Yerios above. After Eli’s death Shiloh was destroyed, and the Mishkan moved to Nov. Yirmeyahu later sends the people to look at Shiloh and learn: a holy place does not protect those who will not mend their ways. “Mend your ways and your deeds.”',
           he: 'שלוש מאות שישים ותשע שנים עמד המשכן בשילה, אבנים מלמטה ויריעות מלמעלה. אחרי מות עלי חרבה שילה, והמשכן עבר לנוב. ברבות הימים אומר ירמיהו לעם ללכת אל שילה וללמוד: אין המקום הקדוש מגן על מי שאינו שב. ״היטיבו דרכיכם ומעלליכם״.',
         },
         citation: { en: 'Zevachim 118b · Yirmeyahu 7:3–14', he: 'זבחים קי״ח ע״ב · ירמיהו ז׳, ג׳–י״ד' },
         sourceId: 'shiloh_stone_walls_curtains',
         glide: [
-          { t: 0, pos: [-79, 6.2, -6.5], target: [-94.5, 2.8, 4.6], fov: 50 },
-          { t: 10, pos: [-66, 12.5, -15], target: [-94, 4, 2], fov: 54 },
+          { t: 0, pos: [-21, 6.2, -5.5], target: [-36.5, 2.5, 5.0], fov: 52 },
+          { t: 10, pos: [-10, 12.0, -14], target: [-50, 3.8, 2.0], fov: 56 },
         ],
       },
     ],
@@ -980,30 +979,30 @@ export const EARLY_EXTRA_STORIES = {
   david_nov_lechem: {
     id: 'david_nov_lechem',
     title: { en: 'David & Achimelech’s Lechem HaPanim at Nov', he: 'דוד ואחימלך — לחם הפנים בנוב עיר הכהנים' },
-    sourceBadge: { en: 'Shmuel I 21:1–10 · Menachos 95b–96a', he: 'שמואל א׳ כ״א, א׳–י׳ · מנחות צ״ה ע״ב–צ״ו ע״א' },
-    // Nov has no model of its own, so the court of Shiloh stands in for it. The Aron was not at Nov, so no camera looks behind the Paroches.
+    sourceBadge: { en: 'Shmuel I 21:2–11 · Menachos 95b–96a', he: 'שמואל א׳ כ״א, ב׳–י״א · מנחות צ״ה ע״ב–צ״ו ע״א' },
+    // Nov was a portable tent sanctuary (Zevachim 118b); staged in the Mishkan tent model with Aron, cloud and ambient staff hidden.
     scenes: [
       {
         id: 'nov_david_arrives',
-        era: 'shiloh',
+        era: 'mishkan',
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'shiloh_whisper',
         title: { en: 'David Comes to Nov Alone', he: '״מדוע אתה לבדך״' },
         narration: {
-          en: 'After Shiloh, the Mishkan stood at Nov, the city of Kohanim. We stage it here in the court of our Shiloh model. David is fleeing from King Shaul and arrives alone and hungry. Achimelech HaKohen comes trembling to meet him: “Why are you alone?”',
-          he: 'אחרי שילה עמד המשכן בנוב, עיר הכהנים. כאן הוא מוצג בחצר של דגם שילה. דוד בורח מפני שאול ומגיע לבדו, רעב ועייף. ״ויחרד אחימלך לקראת דוד, ויאמר לו: מדוע אתה לבדך ואיש אין איתך״.',
+          en: 'After Shiloh, the Mishkan stood as a tent sanctuary at Nov, the city of Kohanim. David is fleeing from King Shaul and arrives alone and hungry. Achimelech HaKohen comes trembling out to meet him: “Why are you alone?”',
+          he: 'אחרי שילה עמד המשכן כמשכן אוהל בנוב, עיר הכהנים. דוד בורח מפני שאול ומגיע לבדו, רעב ועייף. ״ויחרד אחימלך לקראת דוד, ויאמר לו: מדוע אתה לבדך ואיש אין איתך״.',
         },
-        citation: { en: 'Shmuel I 21:1–3, 22:19 · Zevachim 118b', he: 'שמואל א׳ כ״א, א׳–ג׳; כ״ב, י״ט · זבחים קי״ח ע״ב' },
-        sourceId: 'shiloh_kodashim_kalim',
+        citation: { en: 'Shmuel I 21:2–3, 22:19 · Zevachim 118b', he: 'שמואל א׳ כ״א, ב׳–ג׳; כ״ב, י״ט · זבחים קי״ח ע״ב' },
+        sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-68.5, 6.4, -8.5], target: [-80, 2.6, 0], fov: 52 },
-          { t: 10, pos: [-73, 4.8, -6.2], target: [-78, 2.6, 0], fov: 48 },
+          { t: 0, pos: [-23, 6.2, -9.5], target: [-34.5, 2.4, 0], fov: 50 },
+          { t: 10, pos: [-26.5, 4.8, -7.2], target: [-34.8, 2.4, 0], fov: 48 },
         ],
       },
       {
         id: 'nov_warm_loaves',
-        era: 'shiloh',
+        era: 'mishkan',
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'ketores_hush',
@@ -1015,34 +1014,34 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 21:7 · Vayikra 24:5–9 · Menachos 95b–96b · Yoma 21a', he: 'שמואל א׳ כ״א, ז׳ · ויקרא כ״ד, ה׳–ט׳ · מנחות צ״ה ע״ב–צ״ו ע״ב · יומא כ״א ע״א' },
         sourceId: 'avodah_shulchan',
         glide: [
-          { t: 0, pos: [-101.4, 4.8, 0.9], target: [-107.5, 2, -2.6], fov: 58 },
-          { t: 10, pos: [-105.6, 4, 1.4], target: [-103, 1.8, -3], fov: 52 },
+          { t: 0, pos: [-99.4, 4.6, 1.8], target: [-103.6, 2.2, -2.6], fov: 56 },
+          { t: 10, pos: [-105.6, 4.0, 1.4], target: [-103.0, 1.8, -3.0], fov: 52 },
         ],
       },
       {
         id: 'nov_pikuach_nefesh',
-        era: 'shiloh',
+        era: 'mishkan',
         lighting: 'tamid_morning',
         durationSec: 11,
-        audioCue: 'levitical_choir',
+        audioCue: 'ketores_hush',
         title: { en: 'Five Loaves to Save a Life', he: '״חמישה לחם תנה בידי״' },
         narration: {
           en: 'David asks for five loaves, but there is no bread except the Lechem HaPanim. The Gemara explains that David’s life was in danger from hunger. Pikuach nefesh, saving a life, overrides the prohibition, so Achimelech gives him the holy bread.',
           he: 'דוד מבקש: ״חמישה לחם תנה בידי או הנמצא״, אך אין שם לחם אלא לחם הפנים. הגמרא מבארת שדוד היה מסוכן מרעב. פיקוח נפש דוחה את האיסור, ״וייתן לו הכהן קודש״.',
         },
-        citation: { en: 'Shmuel I 21:4–7 · Menachos 95b–96a · Yoma 82b', he: 'שמואל א׳ כ״א, ד׳–ז׳ · מנחות צ״ה ע״ב–צ״ו ע״א · יומא פ״ב ע״ב' },
+        citation: { en: 'Shmuel I 21:4–7 · Menachos 95b–96a · Yoma 83a', he: 'שמואל א׳ כ״א, ד׳–ז׳ · מנחות צ״ה ע״ב–צ״ו ע״א · יומא פ״ג ע״א' },
         sourceId: 'lechem_hapanim',
         glide: [
-          { t: 0, pos: [-78.5, 5.4, -6.8], target: [-84, 2.6, 0], fov: 50 },
-          { t: 10, pos: [-81.5, 4.3, -4.8], target: [-84, 2.7, 0], fov: 46 },
+          { t: 0, pos: [-28, 5.2, -7.2], target: [-34.0, 2.4, 0], fov: 48 },
+          { t: 10, pos: [-30.5, 4.3, -5.2], target: [-34.0, 2.4, 0], fov: 46 },
         ],
       },
       {
         id: 'nov_sword_ephod',
-        era: 'shiloh',
+        era: 'mishkan',
         lighting: 'midday',
         durationSec: 11,
-        audioCue: 'shofar_fanfare',
+        audioCue: 'shiloh_whisper',
         title: { en: '“There Is None Like It; Give It to Me”', he: '״אין כמוה, תננה לי״' },
         narration: {
           en: 'David asks whether there is a spear or a sword at hand. Achimelech answers that the sword of Goliath, whom David struck down in the Valley of Elah, is there, wrapped in a cloth behind the Ephod. David says: “There is none like it; give it to me.” He takes it and continues his flight that same day.',
@@ -1051,8 +1050,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 21:9–11', he: 'שמואל א׳ כ״א, ט׳–י״א' },
         sourceId: 'ephod',
         glide: [
-          { t: 0, pos: [-81, 5.4, -5], target: [-87.5, 2.6, 2.6], fov: 50 },
-          { t: 10, pos: [-84.4, 4.2, -3], target: [-87, 2.7, 2.5], fov: 46 },
+          { t: 0, pos: [-29, 5.2, -6.5], target: [-34.5, 2.4, 1.8], fov: 48 },
+          { t: 10, pos: [-31.5, 4.2, -4.6], target: [-34.5, 2.4, 1.8], fov: 46 },
         ],
       },
     ],
@@ -1062,24 +1061,23 @@ export const EARLY_EXTRA_STORIES = {
     id: 'shlomo_givon_dream',
     title: { en: 'Shlomo’s Dream of Wisdom at Givon', he: 'חלום שלמה המלך בגבעון — לב שומע' },
     sourceBadge: { en: 'Melachim I 3:4–15 · Divrei HaYamim II 1:3–13', he: 'מלכים א׳ ג׳, ד׳–ט״ו · דברי הימים ב׳ א׳, ג׳–י״ג' },
-    // Givon has no model of its own, so the court of Shiloh stands in for it, and the narration says so.
-    // The Aron was in Jerusalem (Divrei HaYamim II 1:4), so no camera looks behind the Paroches.
+    // Scenes 1–3 stand in at Givon using Shiloh with Shiloh-specific furnishings hidden; Scene 4 moves to Jerusalem before the Aron (Divrei HaYamim II 1:4).
     scenes: [
       {
         id: 'givon_thousand_olos',
         era: 'shiloh',
         lighting: 'twilight',
         durationSec: 11,
-        audioCue: 'celestial_fire',
+        audioCue: 'levitical_choir',
         title: { en: 'A Thousand Olos at the Great Bamah', he: '״אלף עולות יעלה שלמה״' },
         narration: {
-          en: 'Young King Shlomo goes up to the great Bamah at Givon, in the hills near Jerusalem. Moshe’s Ohel Moed and Betzalel’s bronze Altar stand there. We stage it here in the court of our Shiloh model. Shlomo brings a thousand Olos on the Altar.',
-          he: 'שלמה המלך הצעיר עולה לגבעון, ״כי היא הבמה הגדולה״. שם עומדים אוהל מועד שעשה משה ומזבח הנחושת שעשה בצלאל. כאן הם מוצגים בחצר של דגם שילה. ״אלף עולות יעלה שלמה על המזבח ההוא״.',
+          en: 'Young King Shlomo goes up to the great Bamah at Givon, in the hills near Jerusalem. Moshe’s Ohel Moed and Betzalel’s bronze Altar stand there. Shlomo brings a thousand Olos upon the Altar.',
+          he: 'שלמה המלך הצעיר עולה לגבעון, ״כי היא הבמה הגדולה״. שם עומדים אוהל מועד שעשה משה ומזבח הנחושת שעשה בצלאל. ״אלף עולות יעלה שלמה על המזבח ההוא״.',
         },
         citation: { en: 'Melachim I 3:4 · Divrei HaYamim II 1:3–6', he: 'מלכים א׳ ג׳, ד׳ · דברי הימים ב׳ א׳, ג׳–ו׳' },
         sourceId: 'mishkan_bronze_altar',
         glide: [
-          { t: 0, pos: [-55, 7.4, -15], target: [-63, 2.8, 0], fov: 54 },
+          { t: 0, pos: [-59, 6.8, -14.5], target: [-63.5, 2.6, 0.5], fov: 54 },
           { t: 10, pos: [-58.5, 5.6, -11.5], target: [-64, 2.7, 0], fov: 50 },
         ],
       },
@@ -1095,7 +1093,7 @@ export const EARLY_EXTRA_STORIES = {
           he: 'בלילה ההוא נראה ה׳ אל שלמה בחלום ואומר לו: ״שאל מה אתן לך״. שלמה אינו מבקש אורך ימים, עושר או ניצחון על אויביו. הוא מבקש: ״ונתת לעבדך לב שומע לשפוט את עמך, להבין בין טוב לרע״.',
         },
         citation: { en: 'Melachim I 3:5–9, 3:11 · Divrei HaYamim II 1:7–10', he: 'מלכים א׳ ג׳, ה׳–ט׳, י״א · דברי הימים ב׳ א׳, ז׳–י׳' },
-        sourceId: 'shiloh_stone_walls_curtains',
+        sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-77.5, 5.6, -7.5], target: [-72, 2.5, 0], fov: 50 },
           { t: 10, pos: [-76, 4.5, -5], target: [-72, 2.5, 0], fov: 46 },
@@ -1104,25 +1102,26 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'givon_wisdom_granted',
         era: 'shiloh',
-        lighting: 'tamid_morning',
+        lighting: 'twilight',
         durationSec: 11,
-        audioCue: 'levitical_choir',
+        audioCue: 'shiloh_whisper',
         title: { en: 'Wisdom, and Also What He Did Not Ask For', he: '״הנה נתתי לך לב חכם ונבון״' },
         narration: {
           en: 'Shlomo’s request is good in the eyes of Hashem. Hashem gives him a wise and discerning heart, like no one before him or after him. Hashem also gives him what he did not ask for: wealth and honor. Long life is promised to him if he walks in the ways of Hashem, as David his father did.',
           he: '״וייטב הדבר״ בעיני ה׳. הוא אומר לשלמה: ״הנה נתתי לך לב חכם ונבון, אשר כמוך לא היה לפניך ואחריך לא יקום כמוך״. ועוד הוא מוסיף לו: ״וגם אשר לא שאלת נתתי לך, גם עושר גם כבוד״. ואם ילך בדרכי ה׳ כדוד אביו, יאריך ימים.',
         },
         citation: { en: 'Melachim I 3:10–14 · Divrei HaYamim II 1:11–12', he: 'מלכים א׳ ג׳, י׳–י״ד · דברי הימים ב׳ א׳, י״א–י״ב' },
-        sourceId: 'shiloh_kodashim_kalim',
+        sourceId: 'mishkan_kerashim_coverings',
         glide: [
-          { t: 0, pos: [-66, 5, -7.5], target: [-72.5, 2.7, 0], fov: 48 },
-          { t: 10, pos: [-62.5, 7.8, -11], target: [-76, 4, 0], fov: 54 },
+          { t: 0, pos: [-78, 5.2, -7.2], target: [-72.5, 2.5, 0], fov: 48 },
+          { t: 10, pos: [-81.5, 6.8, -10.5], target: [-72, 3.0, 0], fov: 52 },
         ],
       },
       {
         id: 'givon_dawn_builder',
-        era: 'shiloh',
+        era: 'bayis_rishon',
         lighting: 'tamid_morning',
+        hideTemple: true,
         durationSec: 11,
         audioCue: 'geulah_chorus',
         title: { en: 'Shlomo Awakes, Ready to Build', he: '״וייקץ שלמה והנה חלום״' },
@@ -1131,10 +1130,10 @@ export const EARLY_EXTRA_STORIES = {
           he: '״וייקץ שלמה והנה חלום״, והוא מבין שחלום אמת הוא. הוא שב לירושלים ועומד לפני ארון ברית ה׳, שהעלה דוד לשם. הוא מעלה עולות, עושה שלמים ועורך משתה לכל עבדיו. בשנה הרביעית למלכותו יתחיל לבנות את בית ה׳.',
         },
         citation: { en: 'Melachim I 3:15 with Rashi, 6:1 · Divrei HaYamim II 1:4, 1:13', he: 'מלכים א׳ ג׳, ט״ו ורש״י שם; ו׳, א׳ · דברי הימים ב׳ א׳, ד׳, י״ג' },
-        sourceId: 'shiloh_kodashim_kalim',
+        sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-62, 8.5, -15.5], target: [-69, 2.6, 0], fov: 54 },
-          { t: 10, pos: [-68.5, 5.8, -11], target: [-69.5, 2.6, 0], fov: 52 },
+          { t: 0, pos: [2, 6.8, 15], target: [-14, 2.6, 0], fov: 54 },
+          { t: 10, pos: [-3, 5.4, 11.5], target: [-16, 2.6, 0], fov: 50 },
         ],
       },
     ],
@@ -1143,9 +1142,9 @@ export const EARLY_EXTRA_STORIES = {
   david_aron_jerusalem: {
     id: 'david_aron_jerusalem',
     title: { en: 'King David Bringing the Aron to Jerusalem', he: 'דוד המלך מעלה את ארון הברית לירושלים' },
-    sourceBadge: { en: 'Shmuel II 6:12–19 · Divrei HaYamim I 15 · Sotah 35a', he: 'שמואל ב׳ ו׳, י״ב–י״ט · דברי הימים א׳ ט״ו · סוטה ל״ה ע״א' },
+    sourceBadge: { en: 'Shmuel II 6:12–19 · Divrei HaYamim I 15–16 · Sotah 35a–b', he: 'שמואל ב׳ ו׳, י״ב–י״ט · דברי הימים א׳ ט״ו–ט״ז · סוטה ל״ה ע״א–ע״ב' },
     // The bare hilltop of the model stands in for the City of David, which lies south of Har HaMoriah. The procession goes west along z = 0 to the tent at [-18, 0, 0].
-    // The cameras stay west of x = 23 because the court wall of Bayis Rishon still blocks at x = 25 when the Temple is hidden.
+    // All actors and cameras stay west of x = 23 because the court wall of Bayis Rishon still blocks at x = 25 when the Temple is hidden.
     scenes: [
       {
         id: 'david_levite_shoulders',
@@ -1162,8 +1161,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim I 15:2, 15:11–15, 15:27 · Shmuel II 6:3–7 · Sotah 35a', he: 'דברי הימים א׳ ט״ו, ב׳, י״א–ט״ו, כ״ז · שמואל ב׳ ו׳, ג׳–ז׳ · סוטה ל״ה ע״א' },
         sourceId: 'aron_badim_orientation',
         glide: [
-          { t: 0, pos: [7, 6.4, 15], target: [20, 2.2, 0], fov: 54 },
-          { t: 10, pos: [9, 5, 11.5], target: [18.5, 2.4, 0], fov: 50 },
+          { t: 0, pos: [1, 6.4, 15], target: [14, 2.2, 0], fov: 54 },
+          { t: 10, pos: [3, 5, 11.5], target: [12.5, 2.4, 0], fov: 50 },
         ],
       },
       {
@@ -1175,11 +1174,11 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'shofar_fanfare',
         title: { en: 'An Offering Every Six Paces', he: '״כי צעדו נושאי ארון ה׳ שישה צעדים״' },
         narration: {
-          en: 'When the bearers have gone six paces, David offers an ox and a fattened calf. In the Gemara, Rav Chisda explains that this was done at every six paces along the way. The Levi’im sound shofaros, trumpets and cymbals, and they play harps and lyres.',
-          he: 'כשצעדו נושאי הארון שישה צעדים זובח דוד שור ומריא. בגמרא מבאר רב חסדא שכך עשו על כל שישה צעדים לאורך הדרך. הלוויים משמיעים קול בשופר, בחצוצרות ובמצלתיים ומנגנים בנבלים ובכינורות.',
+          en: 'When the bearers have gone six paces, David offers an ox and a fattened calf. In the Gemara, Rav Chisda explains that this was done at every six paces along the way. The Kohanim sound the trumpets, and the Levi’im sound shofaros and cymbals and play harps and lyres.',
+          he: 'כשצעדו נושאי הארון שישה צעדים זובח דוד שור ומריא. בגמרא מבאר רב חסדא שכך עשו על כל שישה צעדים לאורך הדרך. הכהנים תוקעים בחצוצרות, והלוויים משמיעים קול בשופר ובמצלתיים ומנגנים בנבלים ובכינורות.',
         },
-        citation: { en: 'Shmuel II 6:13 · Divrei HaYamim I 15:26, 15:28 · Sotah 35b', he: 'שמואל ב׳ ו׳, י״ג · דברי הימים א׳ ט״ו, כ״ו, כ״ח · סוטה ל״ה ע״ב' },
-        sourceId: 'goren_aravnah',
+        citation: { en: 'Shmuel II 6:13 · Divrei HaYamim I 15:24–28 · Sotah 35b', he: 'שמואל ב׳ ו׳, י״ג · דברי הימים א׳ ט״ו, כ״ד–כ״ח · סוטה ל״ה ע״ב' },
+        sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [6, 7.4, -15.5], target: [13, 2.0, 2.5], fov: 54 },
           { t: 10, pos: [4.5, 5.6, -12.5], target: [12.5, 2.0, 2.5], fov: 52 },
@@ -1257,7 +1256,7 @@ export const EARLY_EXTRA_STORIES = {
         lighting: 'midday',
         hideTemple: true,
         durationSec: 12,
-        audioCue: 'bikkurim_flute',
+        audioCue: 'ketores_hush',
         title: { en: '“I Will Not Bring Offerings That Cost Me Nothing”', he: '״ולא אעלה לה׳ אלוקי עולות חינם״' },
         narration: {
           en: 'Aravnah offers the floor, the oxen and the wood as a gift. David insists on paying the full price. Shmuel records fifty silver shekels and Divrei HaYamim six hundred gold shekels. The Gemara explains that he collected fifty from each of the twelve tribes.',
@@ -1266,8 +1265,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel II 24:21–24 · Divrei HaYamim I 21:22–25 · Zevachim 116b', he: 'שמואל ב׳ כ״ד, כ״א–כ״ד · דברי הימים א׳ כ״א, כ״ב–כ״ה · זבחים קט״ז ע״ב' },
         sourceId: 'goren_aravnah',
         glide: [
-          { t: 0, pos: [-2, 5.8, 13], target: [-13, 2.4, 0], fov: 46 },
-          { t: 11, pos: [-7.5, 4.8, 9.5], target: [-13, 2.6, 0], fov: 44 },
+          { t: 0, pos: [-2, 5.8, -13], target: [-13, 2.4, 0], fov: 46 },
+          { t: 11, pos: [-7.5, 4.8, -9.5], target: [-13, 2.6, 0], fov: 44 },
         ],
       },
       {
@@ -1303,8 +1302,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 3:1 · Rambam, Beis HaBechirah 2:1–2', he: 'דברי הימים ב׳ ג׳, א׳ · רמב״ם בית הבחירה ב׳, א׳–ב׳' },
         sourceId: 'goren_aravnah',
         glide: [
-          { t: 0, pos: [16, 5.5, -22], target: [-20, 4.2, -6], fov: 54 },
-          { t: 11, pos: [22, 8, -25], target: [-20, 6, -6], fov: 54 },
+          { t: 0, pos: [20, 14.5, -28], target: [-30, 6.5, -2], fov: 56 },
+          { t: 11, pos: [14, 12.0, -22], target: [-38, 8.5, 0], fov: 54 },
         ],
       },
     ],
@@ -1326,13 +1325,13 @@ export const EARLY_EXTRA_STORIES = {
         hideTemple: true,
         durationSec: 11,
         audioCue: 'ketores_hush',
-        title: { en: 'Shmuel and David Search for the Place', he: '״יושבין ברמה ועוסקין בנויו של עולם״' },
+        title: { en: 'Years Earlier — Ramah: Searching for the Place', he: 'שנים קודם לכן ברמה — ״יושבין ברמה ועוסקין בנויו של עולם״' },
         narration: {
-          en: 'Years before David is king, he sits with Shmuel HaNavi at Ramah, and they search for the place of the Beis HaMikdash. The Torah says, “you shall go up to the place.” In Sefer Yehoshua they see that the border in Binyamin’s portion only goes up. “This is its place.” We show them here on the hilltop that they found.',
-          he: 'שנים לפני שמלך, יושב דוד עם שמואל הנביא ברמה, ושניהם מבקשים את מקום המקדש. בתורה כתוב: ״וקמת ועלית אל המקום״. הם מביאים את ספר יהושע ורואים שבגבול בנימין כתוב ״ועלה״ ולא כתוב ״וירד״. אמרו: ״שמע מינה, הכא הוא מקומו״. כאן הם מוצגים על ראש ההר שמצאו.',
+          en: 'Years before David is king, he studies with Shmuel HaNavi at Ramah, and they search for the place of the Beis HaMikdash. The Torah says, “you shall go up to the place.” In Sefer Yehoshua they see that the border in Binyamin’s portion only goes up. “This is its place.” We show them here on the hilltop that they found.',
+          he: 'שנים לפני שמלך, עוסק דוד בתורה עם שמואל הנביא ברמה, ושניהם מבקשים את מקום המקדש. בתורה כתוב: ״וקמת ועלית אל המקום״. הם מביאים את ספר יהושע ורואים שבגבול בנימין כתוב ״ועלה״ ולא כתוב ״וירד״. אמרו: ״שמע מינה, הכא הוא מקומו״. כאן הם מוצגים על ראש ההר שמצאו.',
         },
-        citation: { en: 'Zevachim 54b · Shmuel I 19:18–19 · Devarim 17:8', he: 'זבחים נ״ד ע״ב · שמואל א׳ י״ט, י״ח–י״ט · דברים י״ז, ח׳' },
-        sourceId: 'goren_aravnah',
+        citation: { en: 'Zevachim 54b · Shmuel I 19:18–19 · Devarim 17:8 · Yehoshua 15:8, 18:16 · Devarim 33:12', he: 'זבחים נ״ד ע״ב · שמואל א׳ י״ט, י״ח–י״ט · דברים י״ז, ח׳ · יהושע ט״ו, ח׳; י״ח, ט״ז · דברים ל״ג, י״ב' },
+        sourceId: 'har_habayis',
         glide: [
           { t: 0, pos: [15, 7.2, -6.5], target: [4, 2.2, 0.3], fov: 54 },
           { t: 10, pos: [11.5, 5.6, -4], target: [4, 2, 0.5], fov: 50 },
@@ -1347,11 +1346,11 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: '“All in Writing, From the Hand of Hashem”', he: '״הכול בכתב מיד ה׳ עליי השכיל״' },
         narration: {
-          en: 'King David gives his son Shlomo the written plan of the House: the Ulam, its chambers and treasuries, the inner rooms and the place of the Kapores. The plan includes the golden Keruvim, which the verse calls the Merkavah. The Midrash tells of a Megillas Beis HaMikdash, handed down from Moshe to the prophets, to David and then to Shlomo.',
+          en: 'King David gives his son Shlomo the written plan of the House: the Ulam, its chambers and treasuries, the inner rooms and the place of the Kapores. The plan includes the golden Keruvim, which the verse calls the Merkavah. The Midrash tells of a Megillas Beis HaMikdash, handed down from Moshe to Yehoshua, to the elders and to the prophets, and from them to David, who passed it to Shlomo.',
           he: 'דוד המלך נותן לשלמה בנו ״את תבנית האולם ואת בתיו וגנזכיו ועליותיו וחדריו הפנימים ובית הכפורת״, וגם את ״תבנית המרכבה הכרובים זהב״. במדרש מסופר על ״מגילת בית המקדש״ שנמסרה ממשה ליהושע, לזקנים ולנביאים, ומהם לדוד, ודוד מסרה לשלמה.',
         },
         citation: { en: 'Divrei HaYamim I 28:11–19 · Midrash Shmuel 15:3', he: 'דברי הימים א׳ כ״ח, י״א–י״ט · מדרש שמואל ט״ו, ג׳' },
-        sourceId: 'heichal',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [8, 6.6, -14.5], target: [0, 2.3, 0], fov: 52 },
           { t: 10, pos: [4.5, 5, -10.5], target: [0, 2.5, 0], fov: 48 },
@@ -1360,7 +1359,7 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'blueprint_golden_outline',
         era: 'bayis_rishon',
-        lighting: 'tamid_afternoon',
+        lighting: 'twilight',
         hideTemple: true,
         durationSec: 11,
         audioCue: 'levitical_choir',
@@ -1370,10 +1369,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'קווים של זהב עולים מעל הסלע ומראים את מה שכתוב בתבנית. הבית שישים אמה אורכו ועשרים רוחבו: ארבעים להיכל ועשרים לדביר. האולם על פני ההיכל, והמזבח בחצר. דוד ושלמה מתבוננים בכל מידה ומידה. הקווים הם המחשה שלנו, ועדיין לא נבנה דבר.',
         },
         citation: { en: 'Divrei HaYamim I 28:11–12 · Melachim I 6:2–3, 6:17–20 · Divrei HaYamim II 4:1', he: 'דברי הימים א׳ כ״ח, י״א–י״ב · מלכים א׳ ו׳, ב׳–ג׳, י״ז–כ׳ · דברי הימים ב׳ ד׳, א׳' },
-        sourceId: 'ulam',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [13, 9, 20], target: [-18, 6, 0], fov: 56 },
-          { t: 10, pos: [17, 14.5, 27], target: [-24, 10, 0], fov: 58 },
+          { t: 0, pos: [21, 22, 42], target: [-50, 8, 0], fov: 62 },
+          { t: 10, pos: [22, 26, 48], target: [-55, 10, 0], fov: 64 },
         ],
       },
       {
@@ -1389,10 +1388,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'לעיני ראשי ישראל מחזק דוד המלך את שלמה בנו: ״חזק ואמץ ועשה, אל תירא ואל תיחת, כי ה׳ אלוקים אלוקיי עמך, לא ירפך ולא יעזבך עד לכלות כל מלאכת עבודת בית ה׳״. השמש זורחת על הר המוריה, ושם יבנה שלמה את הבית.',
         },
         citation: { en: 'Divrei HaYamim I 28:1, 28:8–10, 28:20', he: 'דברי הימים א׳ כ״ח, א׳, ח׳–י׳, כ׳' },
-        sourceId: 'goren_aravnah',
+        sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [6.5, 6.4, -14], target: [-5, 3.4, 0], fov: 54 },
-          { t: 10, pos: [11, 9, -18], target: [-8, 6, 0], fov: 56 },
+          { t: 0, pos: [20, 11, -22], target: [-4, 3.8, 0], fov: 58 },
+          { t: 10, pos: [22, 13, -25], target: [-8, 5.5, 0], fov: 60 },
         ],
       },
     ],
@@ -1407,6 +1406,7 @@ export const EARLY_EXTRA_STORIES = {
         id: 'shamir_silence',
         era: 'bayis_rishon',
         lighting: 'tamid_morning',
+        hideTemple: true,
         durationSec: 12,
         audioCue: 'shiloh_whisper',
         title: { en: 'No Iron Tool Is Heard in the House', he: '״כל כלי ברזל לא נשמע בבית בהיבנותו״' },
@@ -1425,12 +1425,13 @@ export const EARLY_EXTRA_STORIES = {
         id: 'shamir_cleave',
         era: 'bayis_rishon',
         lighting: 'midday',
+        hideTemple: true,
         durationSec: 12,
         audioCue: 'ketores_hush',
         title: { en: 'The Shamir Splits the Great Stones', he: 'השמיר מבקע את האבנים' },
         narration: {
-          en: 'Shlomo asks the Sages how to cut stone without iron. They tell him of the Shamir, a creature the size of a barley grain, which Moshe used for the stones of the Ephod. It is kept in tufts of wool in a lead tube. Rabbi Yehudah teaches that the stones of the House were cut with it. Rabbi Nechemyah holds that they were dressed outside and then brought in.',
-          he: 'שואל שלמה את החכמים כיצד יחתוך אבן בלי ברזל. הם מספרים לו על השמיר, ברייה כשעורה שהביא משה לאבני האפוד. כורכים אותו בספוגים של צמר ומניחים אותו בכלי של עופרת. לדעת רבי יהודה בו נחתכו אבני הבית, ולדעת רבי נחמיה סיתתו אותן מבחוץ והכניסו אותן.',
+          en: 'Shlomo asks the Sages how to cut stone without iron. They tell him of the Shamir, a creature the size of a barley grain, which Moshe used for the stones of the Ephod. It is kept in tufts of wool in a lead tube packed with barley bran. Rabbi Yehudah teaches that the stones of the House were cut with it. Rabbi Nechemyah holds that they were dressed outside with iron saws and then brought in.',
+          he: 'שואל שלמה את החכמים כיצד יחתוך אבן בלי ברזל. הם מספרים לו על השמיר, ברייה כשעורה שהביא משה לאבני האפוד. כורכים אותו בספוגים של צמר ומניחים אותו בגובתא של עופרת המלאה סובין של שעורים. לדעת רבי יהודה בו נחתכו אבני הבית, ולדעת רבי נחמיה סיתתו אותן מבחוץ במסורים של ברזל והכניסו אותן.',
         },
         citation: { en: 'Gittin 68a · Sotah 48b', he: 'גיטין ס״ח ע״א · סוטה מ״ח ע״ב' },
         sourceId: 'jerusalem_limestone',
@@ -1447,26 +1448,26 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'levitical_choir',
         title: { en: 'Cedar Overlaid With Gold', he: '״ויצף את כל הבית זהב״' },
         narration: {
-          en: 'Inside the Heichal the stone walls are panelled with cedar, until no stone can be seen. Craftsmen then cover the cedar with sheets of gold, so that no bare wood remains. Ten golden Menoros and ten golden Shulchanos stand with those that Moshe made.',
-          he: 'בתוך ההיכל מצופים קירות האבן בארז, ״הכול ארז, אין אבן נראה״. אחר כך מכסים האומנים את הארז ביריעות זהב, ולא נשאר עץ גלוי. עשר מנורות זהב ועשרה שולחנות עומדים עם המנורה והשולחן שעשה משה.',
+          en: 'Inside the Heichal the stone walls are panelled with cedar, until no stone can be seen. Craftsmen then cover the cedar with sheets of gold, so that no bare wood remains. Here the completed gilded hall illustrates the work as ten golden Menoros and ten golden Shulchanos stand with those that Moshe made.',
+          he: 'בתוך ההיכל מצופים קירות האבן בארז, ״הכול ארז, אין אבן נראה״. אחר כך מכסים האומנים את הארז ביריעות זהב, ולא נשאר עץ גלוי. ההיכל המוזהב מוצג כאן כהמחשה למלאכה, עם עשר מנורות הזהב ועשרת השולחנות העומדים עם המנורה והשולחן שעשה משה.',
         },
         citation: { en: 'Melachim I 6:15–22 · Divrei HaYamim II 4:7–8 · Menachos 98b–99a', he: 'מלכים א׳ ו׳, ט״ו–כ״ב · דברי הימים ב׳ ד׳, ז׳–ח׳ · מנחות צ״ח ע״ב–צ״ט ע״א' },
-        sourceId: 'rishon_ten_menoros_shulchanos',
+        sourceId: 'pure_gold_relief',
         glide: [
-          { t: 0, pos: [-76, 6.2, 2.8], target: [-95, 3.6, -0.6], fov: 56 },
-          { t: 11, pos: [-77.5, 5.0, -1.8], target: [-97, 3.8, 0.6], fov: 56 },
+          { t: 0, pos: [-75.5, 5.2, 0], target: [-92, 4.2, 6.0], fov: 56 },
+          { t: 11, pos: [-80, 4.8, 0], target: [-94, 4.5, -6.5], fov: 56 },
         ],
       },
       {
         id: 'shamir_covenant',
         era: 'bayis_rishon',
-        lighting: 'tamid_afternoon',
+        lighting: 'tamid_morning',
         durationSec: 13,
         audioCue: 'geulah_chorus',
         title: { en: '“If You Walk in My Statutes”', he: '״אם תלך בחוקותיי״' },
         narration: {
-          en: 'During the building, the word of Hashem comes to Shlomo: “If you walk in My statutes… I will dwell among the children of Israel.” After seven years the House stands complete, sixty amos long, twenty wide and thirty high. Before its dedication, the king prays in front of Yachin and Boaz.',
-          he: 'בימי הבנייה בא דבר ה׳ אל שלמה: ״אם תלך בחוקותיי… ושכנתי בתוך בני ישראל״. אחרי שבע שנים עומד הבית על מכונו: שישים אמה אורכו, עשרים רוחבו ושלושים קומתו. לפני חנוכתו מתפלל המלך מול יכין ובועז.',
+          en: 'During the building, the word of Hashem comes to Shlomo: “If you walk in My statutes… I will dwell among the children of Israel.” After seven years the House stands complete, sixty amos long, twenty wide and thirty high. In this scene we picture the king giving thanks before Yachin and Boaz as the work concludes.',
+          he: 'בימי הבנייה בא דבר ה׳ אל שלמה: ״אם תלך בחוקותיי… ושכנתי בתוך בני ישראל״. אחרי שבע שנים עומד הבית על מכונו: שישים אמה אורכו, עשרים רוחבו ושלושים קומתו. כאן מוצג המלך מודה לה׳ מול יכין ובועז עם תום הבנייה.',
         },
         citation: { en: 'Melachim I 6:2, 6:11–13, 6:38 · 7:21', he: 'מלכים א׳ ו׳, ב׳, י״א–י״ג, ל״ח · ז׳, כ״א' },
         sourceId: 'rishon_yachin_boaz',
@@ -1482,9 +1483,9 @@ export const EARLY_EXTRA_STORIES = {
     id: 'parashas_hamelech_torah',
     title: { en: 'Parashas HaMelech & the King’s Sefer Torah', he: 'פרשת המלך וספר התורה של המלך' },
     sourceBadge: { en: 'Devarim 17:18–20 · Sanhedrin 21b–22a · Rambam, Melachim 3:1', he: 'דברים י״ז, י״ח–כ׳ · סנהדרין כ״א ע״ב–כ״ב ע״א · רמב״ם מלכים ג׳, א׳' },
-    // The sources do not say where the king writes or reads his scroll. Every scene is staged in the inner court.
-    // The scroll on the arm “like an amulet” is in Sanhedrin 22a. Rambam, Melachim 3:1 says only that it never leaves him.
-    // Scene 3 stands at x = -24, west of the altar ramp (x -17..-9, z 10..40).
+    // The sources do not say where the king writes or reads his scroll. Scenes 1, 2 and 4 are staged in Ezras Yisrael (x 14..25) south of the Duchan.
+    // The scroll on the arm “like an amulet” is in Sanhedrin 21b. Rambam, Melachim 3:1 says only that it never leaves him.
+    // Scene 3 stands at x = -24, west of the altar ramp (x -18..-8, z 12.04..44).
     scenes: [
       {
         id: 'melech_copying_scroll',
@@ -1494,14 +1495,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'The King Writes a Torah of His Own', he: '״וכתב לו את משנה התורה הזאת״' },
         narration: {
-          en: 'A new king has come to the throne. The Torah commands him to write a Sefer Torah for himself, even if his fathers left him one. Scribes work beside him. His scroll is corrected from the Sefer Torah of the Azarah, under the Beis Din of seventy-one. The writing is shown here in the courtyard.',
-          he: '״והיה כשבתו על כסא ממלכתו, וכתב לו את משנה התורה הזאת על ספר״. המלך כותב לו ספר תורה לעצמו, ״יתר על הספר שהניחו לו אבותיו״, והסופרים עובדים לצידו. מגיהים את ספרו ״מספר העזרה, על פי בית דין של שבעים ואחד״. הכתיבה מוצגת כאן בחצר.',
+          en: '“When he sits upon the throne of his kingdom, he shall write for himself this copy of the Torah.” A new king writes a Sefer Torah for himself, even if his fathers left him one. Scribes work beside him. His scroll is corrected from the Sefer Torah of the Azarah, under the Beis Din of seventy-one. The writing is shown here in Ezras Yisrael.',
+          he: '״והיה כשבתו על כסא ממלכתו, וכתב לו את משנה התורה הזאת על ספר״. המלך כותב לו ספר תורה לעצמו, ״יתר על הספר שהניחו לו אבותיו״, והסופרים עובדים לצידו. מגיהים את ספרו ״מספר העזרה, על פי בית דין של שבעים ואחד״. הכתיבה מוצגת כאן בעזרת ישראל.',
         },
         citation: { en: 'Devarim 17:18 · Sanhedrin 21b · Rambam, Melachim 3:1', he: 'דברים י״ז, י״ח · סנהדרין כ״א ע״ב · רמב״ם הלכות מלכים ג׳, א׳' },
-        sourceId: 'hakhel_bimah',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [16.5, 7.6, 7], target: [8, 2.2, 18], fov: 54 },
-          { t: 10, pos: [14, 5.8, 10], target: [8, 2.4, 18], fov: 50 },
+          { t: 0, pos: [23.5, 6.2, 33.5], target: [18.5, 2.2, 26], fov: 54 },
+          { t: 10, pos: [22, 5.2, 31], target: [18.5, 2.3, 26], fov: 50 },
         ],
       },
       {
@@ -1516,10 +1517,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'מן הפסוק ״משנה התורה״ לומדת הגמרא שלמלך שתי תורות: ״אחת שיוצאה ונכנסת עמו, ואחת שמונחת לו בבית גנזיו״. אותה שיוצאה ונכנסת עמו ״עושה אותה כמין קמיע ותולה בזרועו, שנאמר: שויתי ה׳ לנגדי תמיד״.',
         },
         citation: { en: 'Sanhedrin 21b–22a · Tehillim 16:8', he: 'סנהדרין כ״א ע״ב–כ״ב ע״א · תהילים ט״ז, ח׳' },
-        sourceId: 'hakhel_bimah',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [17, 7.6, 28], target: [8.6, 2.4, 18], fov: 52 },
-          { t: 10, pos: [14.5, 5.6, 25], target: [8.4, 2.6, 18], fov: 48 },
+          { t: 0, pos: [22.5, 6.2, 33], target: [18, 2.4, 26], fov: 52 },
+          { t: 10, pos: [20.5, 4.9, 30.5], target: [18, 2.5, 26], fov: 48 },
         ],
       },
       {
@@ -1536,8 +1537,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Devarim 17:19–20 · Mishnah Sanhedrin 2:4', he: 'דברים י״ז, י״ט–כ׳ · משנה סנהדרין ב׳, ד׳' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-39, 7.4, 6], target: [-23.5, 2.4, 18], fov: 56 },
-          { t: 10, pos: [-35.5, 5.8, 9.5], target: [-23.5, 2.6, 18], fov: 54 },
+          { t: 0, pos: [-15, 5.2, 23], target: [-42, 4.5, 2], fov: 56 },
+          { t: 10, pos: [-18.5, 4.8, 22], target: [-42, 4.5, 2], fov: 54 },
         ],
       },
       {
@@ -1548,14 +1549,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'geulah_chorus',
         title: { en: 'The King Stands by the Pillar', he: '״עומד על העמוד כמשפט״' },
         narration: {
-          en: 'In the Beis HaMikdash the king has a set place to stand, by the pillar. Yoash stood there when he was crowned, and Yoshiyahu stood there when he renewed the covenant. Here the king stands with his scroll before the elders and the people. The Torah promises long days to a king who keeps it, “he and his sons, in the midst of Israel.”',
-          he: 'במקדש יש למלך מקום קבוע לעמוד בו. ביואש נאמר: ״והנה המלך עומד על העמוד כמשפט״, וביאשיהו נאמר: ״ויעמוד המלך על העמוד ויכרות את הברית לפני ה׳״. כאן עומד המלך עם ספרו לפני הזקנים והעם, ״למען יאריך ימים על ממלכתו, הוא ובניו, בקרב ישראל״.',
+          en: 'In the Beis HaMikdash the king has a set place to stand, by the pillar. Kings of Yehudah stand there across the generations — Yoash when crowned, and Yoshiyahu when renewing the covenant. Here the king stands with his scroll before the elders and the people. The Torah promises long days to a king who keeps it, “he and his sons, in the midst of Israel.”',
+          he: 'במקדש יש למלך מקום קבוע לעמוד בו. מלכי יהודה יעמדו שם לדורות — יואש בהמלכתו ויאשיהו בחידוש הברית. כאן עומד המלך עם ספרו לפני הזקנים והעם, ״למען יאריך ימים על ממלכתו, הוא ובניו, בקרב ישראל״.',
         },
         citation: { en: 'Melachim II 11:14, 23:3 · Devarim 17:20', he: 'מלכים ב׳ י״א, י״ד; כ״ג, ג׳ · דברים י״ז, כ׳' },
-        sourceId: 'azarah',
+        sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [22, 8.8, 31], target: [14, 2.8, 14.5], fov: 52 },
-          { t: 10, pos: [18.5, 6.8, 27.5], target: [13.8, 3, 14.5], fov: 50 },
+          { t: 0, pos: [23.5, 8.8, 41], target: [16, 2.8, 27], fov: 56 },
+          { t: 10, pos: [22, 6.8, 37.5], target: [16, 3, 27], fov: 52 },
         ],
       },
     ],
@@ -1565,7 +1566,7 @@ export const EARLY_EXTRA_STORIES = {
     id: 'yoshiyahu_sefer_torah',
     title: { en: 'Yoshiyahu Finding the Sefer Torah in the Temple', he: 'מציאת ספר התורה בימי יאשיהו המלך' },
     sourceBadge: { en: 'Melachim II 22–23 · Yoma 52b', he: 'מלכים ב׳ כ״ב–כ״ג · יומא נ״ב ע״ב' },
-    // Tanach does not say where Shaphan read to the king. The model stages it in the court, and the narration says so.
+    // Tanach does not say where Shaphan read to the king. The model stages scenes 1–4 around Ezras Yisrael (x 14..25) clear of the Duchan.
     scenes: [
       {
         id: 'yoshiyahu_repairs',
@@ -1576,13 +1577,13 @@ export const EARLY_EXTRA_STORIES = {
         title: { en: 'They Work in Complete Faithfulness', he: '״כי באמונה הם עושים״' },
         narration: {
           en: 'In the eighteenth year of King Yoshiyahu, the House of Hashem is repaired. The silver that the people brought is given to the carpenters, builders and masons, who buy timber and hewn stone. No accounting is made with them, because they work in complete faithfulness.',
-          he: 'בשנת שמונה עשרה למלך יאשיהו מחזקים את בדק בית ה׳. הכסף שהביא העם ניתן לחרשים, לבונים ולגודרים, לקנות עצים ואבני מחצב. ״אך לא ייחשב איתם הכסף הניתן על ידם, כי באמונה הם עושים״.',
+          he: 'בשנת שמונה עשרה למלך יאשיהו מחזקים את בדק בית ה׳. הכסף שהביא העם ניתן לחרשים, לבונים ולגודרים, לקנות עצים ואבני מחצב. ״אך לא יחושב איתם הכסף הניתן על ידם, כי באמונה הם עושים״.',
         },
         citation: { en: 'Melachim II 22:3–7 · Divrei HaYamim II 34:8–13', he: 'מלכים ב׳ כ״ב, ג׳–ז׳ · דברי הימים ב׳ ל״ד, ח׳–י״ג' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-38, 7.5, 0], target: [-32.5, 2.4, -14], fov: 54 },
-          { t: 10, pos: [-34.5, 5.6, -3], target: [-32.5, 2.2, -13.5], fov: 52 },
+          { t: 0, pos: [23.5, 7.6, -34], target: [18.5, 2.2, -26], fov: 56 },
+          { t: 10, pos: [21.5, 5.8, -31.5], target: [18.5, 2.2, -26], fov: 52 },
         ],
       },
       {
@@ -1593,14 +1594,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: '“I Have Found the Sefer Torah”', he: '״ספר התורה מצאתי בבית ה׳״' },
         narration: {
-          en: 'While the silver is being brought out, Chilkiah the Kohen Gadol finds the Sefer Torah given through Moshe. In it stands the warning: “Hashem will lead you and your king into exile.” Chilkiah tells Shaphan the scribe, “I have found the Sefer Torah in the House of Hashem,” and hands it to him.',
-          he: 'בעת הוצאת הכסף מוצא חלקיהו הכהן הגדול את ספר תורת ה׳ ביד משה, ובו הפסוק המרעיד: ״יולך ה׳ אותך ואת מלכך אשר תקים עליך״. הוא אומר לשפן הסופר: ״ספר התורה מצאתי בבית ה׳״, ונותן את הספר בידו.',
+          en: 'While the silver is being brought out, Chilkiah the Kohen Gadol finds the Sefer Torah given through Moshe inside the House and brings it out to the courtyard. In it stands the warning: “Hashem will lead you and your king into exile.” Chilkiah tells Shaphan the scribe, “I have found the Sefer Torah in the House of Hashem,” and hands it to him.',
+          he: 'בעת הוצאת הכסף מוצא חלקיהו הכהן הגדול את ספר תורת ה׳ ביד משה בבית ומביאו לחצר, ובו הפסוק המרעיד: ״יולך ה׳ אותך ואת מלכך אשר תקים עליך״. הוא אומר לשפן הסופר: ״ספר התורה מצאתי בבית ה׳״, ונותן את הספר בידו.',
         },
         citation: { en: 'Melachim II 22:8 · Divrei HaYamim II 34:14–15 · Devarim 28:36 · Yoma 52b', he: 'מלכים ב׳ כ״ב, ח׳ · דברי הימים ב׳ ל״ד, י״ד–ט״ו · דברים כ״ח, ל״ו · יומא נ״ב ע״ב' },
-        sourceId: 'heichal',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-36, 6.2, 3], target: [-46, 2.5, -6], fov: 52 },
-          { t: 10, pos: [-40.5, 4.8, -1], target: [-46, 2.6, -6], fov: 48 },
+          { t: 0, pos: [15, 5.6, -18], target: [14.6, 2.4, -24], fov: 52 },
+          { t: 10, pos: [15, 4.6, -20], target: [14.6, 2.5, -24], fov: 48 },
         ],
       },
       {
@@ -1611,20 +1612,20 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'The King Tears His Garments', he: '״ויקרע את בגדיו״' },
         narration: {
-          en: 'Shaphan reads the scroll to King Yoshiyahu, shown here in the court. When the young king hears the words of the Torah, he weeps and tears his garments. He sends Chilkiah, Shaphan and others to ask the word of Hashem from Chuldah the prophetess. She answers that because his heart is soft and humble, the evil will not come in his days.',
-          he: 'שפן קורא את הספר לפני המלך יאשיהו, וכאן מוצג המעמד בחצר. כשמוע המלך הצעיר את דברי התורה הוא בוכה וקורע את בגדיו. הוא שולח את חלקיהו, את שפן ואת חבריהם לדרוש את ה׳ מפי חולדה הנביאה, והיא משיבה: ״יען רך לבבך ותיכנע מפני ה׳״, לא תבוא הרעה בימיו.',
+          en: 'Shaphan reads the scroll to King Yoshiyahu, shown here in Ezras Yisrael. When the young king hears the words of the Torah, he weeps and tears his garments. Afterwards he sends Chilkiah, Shaphan and others to ask the word of Hashem from Chuldah the prophetess. She answers that because his heart is soft and humble, the evil will not come in his days.',
+          he: 'שפן קורא את הספר לפני המלך יאשיהו, וכאן מוצג המעמד בעזרת ישראל. כשמוע המלך הצעיר את דברי התורה הוא בוכה וקורע את בגדיו. לאחרי כן הוא שולח את חלקיהו, את שפן ואת חבריהם לדרוש את ה׳ מפי חולדה הנביאה, והיא משיבה: ״יען רך לבבך ותיכנע מפני ה׳״, לא תבוא הרעה בימיו.',
         },
-        citation: { en: 'Melachim II 22:10–20', he: 'מלכים ב׳ כ״ב, י׳–כ׳' },
+        citation: { en: 'Melachim II 22:10–20 · Divrei HaYamim II 34:18–28', he: 'מלכים ב׳ כ״ב, י׳–כ׳ · דברי הימים ב׳ ל״ד, י״ח–כ״ח' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-43.5, 6.4, 9], target: [-37, 2.6, 0], fov: 52 },
-          { t: 10, pos: [-42, 4.6, 5.5], target: [-36.2, 2.7, 0], fov: 48 },
+          { t: 0, pos: [23.5, 6.2, 6.5], target: [17.5, 2.6, 0], fov: 54 },
+          { t: 10, pos: [22.5, 4.8, 5], target: [17.2, 2.7, 0], fov: 50 },
         ],
       },
       {
         id: 'yoshiyahu_covenant_pillar',
         era: 'bayis_rishon',
-        lighting: 'tamid_afternoon',
+        lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'geulah_chorus',
         title: { en: 'The Whole People Enter the Covenant', he: '״ויעמוד כל העם בברית״' },
@@ -1632,11 +1633,11 @@ export const EARLY_EXTRA_STORIES = {
           en: 'The king goes up to the House of Hashem with the elders, the Kohanim, the prophets and all the people, young and old. Standing by the pillar, he reads to them all the words of the Book of the Covenant. He promises to follow Hashem with all his heart and soul, and the whole people enter the covenant.',
           he: 'המלך עולה אל בית ה׳ עם הזקנים, הכהנים, הנביאים וכל העם, ״למקטון ועד גדול״. הוא עומד על העמוד וקורא באוזניהם את כל דברי ספר הברית, וכורת ברית ״ללכת אחר ה׳… בכל לב ובכל נפש״. ״ויעמוד כל העם בברית״.',
         },
-        citation: { en: 'Melachim II 23:1–3', he: 'מלכים ב׳ כ״ג, א׳–ג׳' },
+        citation: { en: 'Melachim II 23:1–3 · Divrei HaYamim II 34:29–32', he: 'מלכים ב׳ כ״ג, א׳–ג׳ · דברי הימים ב׳ ל״ד, כ״ט–ל״ב' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-41, 6.8, -7], target: [-47.5, 3, 5.5], fov: 52 },
-          { t: 10, pos: [-27, 11.5, -15], target: [-44, 3.6, 3.5], fov: 56 },
+          { t: 0, pos: [23.5, 9.5, 41], target: [15.5, 3, 27], fov: 60 },
+          { t: 10, pos: [23.5, 12.5, 44], target: [15, 3.6, 27], fov: 62 },
         ],
       },
     ],
@@ -1661,7 +1662,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 35:3 · Devarim 28:36 · Yoma 52b', he: 'דברי הימים ב׳ ל״ה, ג׳ · דברים כ״ח, ל״ו · יומא נ״ב ע״ב' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [19, 8, -14], target: [5, 3, 0], fov: 50 },
+          { t: 0, pos: [22, 9.5, -16], target: [6.5, 2.5, 0], fov: 56 },
           { t: 11, pos: [14, 6, -7], target: [3.5, 3.2, 0], fov: 46 },
         ],
       },
@@ -1673,10 +1674,10 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'The Aron Is Lifted From Beneath the Cheruvim', he: 'נשיאת הארון מתחת כנפי הכרובים' },
         narration: {
-          en: 'In the Devir, beneath the wings of Shlomo’s Cheruvim, the Aron is lifted by its poles, which are never removed. The jar of Man, the anointing oil and the flowering staff of Aharon are hidden together with it.',
-          he: 'בדביר, מתחת כנפי הכרובים שעשה שלמה, נישא הארון בבדיו, אשר ״לא יסורו ממנו״. יחד עמו נגנזים צנצנת המן, שמן המשחה ומקלו של אהרן בשקדיו ופרחיו.',
+          en: 'In the Devir, beneath the wings of Shlomo’s Cheruvim, pure Kohanim enter to lift the Aron by its poles (which are never removed) and carry it out to the Levi’im, per the order of entry for the Kodesh HaKodashim. The jar of Man, the anointing oil and the flowering staff of Aharon are hidden together with it.',
+          he: 'בדביר, מתחת כנפי הכרובים שעשה שלמה, נכנסים כהנים טהורים לשאת את הארון בבדיו, אשר ״לא יסורו ממנו״, ולהוציאו ללוויים לפי סדר הכניסה לקודש הקודשים. יחד עמו נגנזים צנצנת המן, שמן המשחה ומקלו של אהרן בשקדיו ופרחיו.',
         },
-        citation: { en: 'Yoma 52b · Shemos 25:15 · Rambam, Beis HaBechirah 4:1', he: 'יומא נ״ב ע״ב · שמות כ״ה, ט״ו · רמב״ם בית הבחירה ד׳, א׳' },
+        citation: { en: 'Yoma 52b · Shemos 25:15 · Eruvin 105a · Rambam, Beis HaBechirah 4:1, 7:22', he: 'יומא נ״ב ע״ב · שמות כ״ה, ט״ו · עירובין ק״ה ע״א · רמב״ם בית הבחירה ד׳, א׳; ז׳, כ״ב' },
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-116, 6.2, 7.4], target: [-124.2, 3.4, 0], fov: 64 },
@@ -1695,7 +1696,7 @@ export const EARLY_EXTRA_STORIES = {
           he: 'כשבנה שלמה את הבית ידע שסופו להיחרב, ובנה בו מקום לגנוז את הארון ״למטה במטמוניות עמוקות ועקלקלות״. כתב הרמב״ם שיאשיהו ציווה וגנזו שם. לדעה אחרת בגמרא גלה הארון לבבל.',
         },
         citation: { en: 'Rambam, Beis HaBechirah 4:1 · Yoma 53b', he: 'רמב״ם בית הבחירה ד׳, א׳ · יומא נ״ג ע״ב' },
-        sourceId: 'sheni_empty_devir',
+        sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-117.2, 9.6, 6.2], target: [-123.0, 1.8, 0], fov: 64 },
           { t: 11, pos: [-118.4, 8.8, 5.2], target: [-125.2, 1.2, 0], fov: 62 },
@@ -1713,7 +1714,7 @@ export const EARLY_EXTRA_STORIES = {
           he: 'בבית שני אין ארון בקודש הקודשים. ״אבן הייתה שם מימות נביאים ראשונים, ושתייה הייתה נקראת״, גבוהה מן הארץ שלוש אצבעות. עליה מניח הכהן הגדול ביום הכיפורים את מחתת הקטורת.',
         },
         citation: { en: 'Mishnah Yoma 5:2 · Yoma 53b', he: 'משנה יומא ה׳, ב׳ · יומא נ״ג ע״ב' },
-        sourceId: 'even_hashtiyah',
+        sourceId: 'sheni_empty_devir',
         glide: [
           { t: 0, pos: [-116.8, 27.2, -7.2], target: [-122, 22.8, 0], fov: 55 },
           { t: 11, pos: [-120.5, 25.4, -6.0], target: [-122.8, 22.2, 0], fov: 52 },
@@ -1725,23 +1726,22 @@ export const EARLY_EXTRA_STORIES = {
   yirmiyahu_gate_sermon: {
     id: 'yirmiyahu_gate_sermon',
     title: { en: 'Yirmiyahu’s Temple Gate Sermon (“Heichal Hashem!”)', he: 'נאום ירמיהו בשער המקדש — ״היכל ה׳ המה״' },
-    sourceBadge: { en: 'Yirmiyahu 7:1–15, 26:1–19', he: 'ירמיהו ז׳, א׳–ט״ו; כ״ו, א׳–י״ט' },
-    // The fourth scene stands inside the inner court, where only kings of the House of David may sit (Yoma 25a).
-    // The narration therefore says that the princes come to the entrance of the New Gate, and does not show them seated.
+    sourceBadge: { en: 'Yirmiyahu 7:1–15, 26:1–24', he: 'ירמיהו ז׳, א׳–ט״ו; כ״ו, א׳–כ״ד' },
+    // Scene 4 stages the tribunal outside the Inner East Gate in the Great Court (x 29..36, floor 0.03), where judges may sit (Yoma 25a).
     scenes: [
       {
         id: 'yirmiyahu_gate_call',
         era: 'bayis_rishon',
         lighting: 'tamid_morning',
         durationSec: 11,
-        audioCue: 'shofar_fanfare',
+        audioCue: 'ruin_wind',
         title: { en: '“Do Not Trust in Deceitful Words”', he: '״אל תבטחו לכם אל דברי השקר״' },
         narration: {
           en: 'People come through the gate to bow before Hashem. Yirmiyahu stands at the gate and calls: “Improve your ways and your deeds. Do not trust in deceitful words, saying: The Temple of Hashem, the Temple of Hashem, the Temple of Hashem are these!”',
-          he: 'העם באים בשער להשתחוות לה׳, וירמיהו עומד בשער בית ה׳ וקורא: ״היטיבו דרכיכם ומעלליכם… אל תבטחו לכם אל דברי השקר לאמור: היכל ה׳, היכל ה׳, היכל ה׳ המה!״',
+          he: 'העם באים בשער להשתחוות לה׳, וירמיהו עומד בשער בית ה׳ וקורא: ״היטיבו דרכיכם ומעלליכם… אל תבטחו לכם אל דברי השקר לאמר: היכל ה׳, היכל ה׳, היכל ה׳ המה!״',
         },
         citation: { en: 'Yirmiyahu 7:1–4', he: 'ירמיהו ז׳, א׳–ד׳' },
-        sourceId: 'rishon_bronze_altar',
+        sourceId: 'east_gate_bronze_doors',
         glide: [
           { t: 0, pos: [42, 8.5, 5], target: [24, 2.8, 0], fov: 52 },
           { t: 10, pos: [38, 6.6, 3.4], target: [24, 2.8, 0], fov: 48 },
@@ -1771,13 +1771,13 @@ export const EARLY_EXTRA_STORIES = {
         lighting: 'tamid_afternoon',
         durationSec: 11,
         audioCue: 'ruin_wind',
-        title: { en: 'They Seize the Prophet', he: '״ויתפשו אותו… לאמור מות תמות״' },
+        title: { en: 'They Seize the Prophet', he: '״ויתפשו אותו… לאמר מות תמות״' },
         narration: {
-          en: 'At the start of King Yehoyakim’s reign, Yirmiyahu warns again in the court that this House may become like Shiloh. The priests, the false prophets and the people seize him and say that he must die. He answers: “I am in your hands. But know that Hashem truly sent me to you.”',
-          he: 'בראשית ממלכת יהויקים שב ירמיהו ומזהיר בחצר בית ה׳ שהבית הזה עלול להיות כשילה. הכהנים, נביאי השקר והעם תופסים אותו ואומרים: ״מות תמות״. הוא משיב: ״ואני הנני בידכם… כי באמת שלחני ה׳ עליכם״.',
+          en: 'At the start of King Yehoyakim’s reign, as Yirmiyahu concludes this warning in the court that this House may become like Shiloh, the priests, the false prophets and the people seize him and say that he must die. He answers: “I am in your hands. But know that Hashem truly sent me to you.”',
+          he: 'בראשית ממלכת יהויקים, כאשר משלים ירמיהו את אזהרתו בחצר בית ה׳ שהבית הזה עלול להיות כשילה, תופסים אותו הכהנים, נביאי השקר והעם ואומרים: ״מות תמות״. הוא משיב: ״ואני הנני בידכם… כי באמת שלחני ה׳ אליכם״.',
         },
         citation: { en: 'Yirmiyahu 26:1–15', he: 'ירמיהו כ״ו, א׳–ט״ו' },
-        sourceId: 'rishon_sanctuary_yatzia',
+        sourceId: 'east_gate_bronze_doors',
         glide: [
           { t: 0, pos: [18.5, 6.8, -11], target: [18, 2.7, 0], fov: 54 },
           { t: 10, pos: [17.5, 5.6, -9], target: [18, 2.8, 0], fov: 52 },
@@ -1791,14 +1791,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'Achikam ben Shaphan Protects Him', he: '״אך יד אחיקם בן שפן הייתה את ירמיהו״' },
         narration: {
-          en: 'The princes of Yehudah come up to the entrance of the New Gate to judge the case. They say: “This man does not deserve death, for he spoke to us in the name of Hashem.” Elders recall that Michah gave a warning like this, and King Chizkiyahu did not harm him but prayed to Hashem. Achikam ben Shaphan protects Yirmiyahu.',
-          he: 'שרי יהודה עולים אל פתח שער ה׳ החדש לשפוט, ואומרים: ״אין לאיש הזה משפט מוות, כי בשם ה׳ דיבר אלינו״. הזקנים מזכירים שגם מיכה המורשתי ניבא כך, וחזקיהו המלך לא פגע בו אלא ירא את ה׳ וחילה את פניו. ״אך יד אחיקם בן שפן הייתה את ירמיהו״.',
+          en: 'The princes of Yehudah come up to the entrance of the New Gate outside the inner court and sit to judge the case. They say: “This man does not deserve death, for he spoke to us in the name of Hashem.” Elders recall that Michah gave a warning like this, and King Chizkiyahu did not harm him but prayed to Hashem. Achikam ben Shaphan protects Yirmiyahu.',
+          he: 'שרי יהודה עולים אל פתח שער ה׳ החדש שמחוץ לעזרה ויושבים לשפוט, ואומרים: ״אין לאיש הזה משפט מוות, כי בשם ה׳ דיבר אלינו״. הזקנים מזכירים שגם מיכה המורשתי ניבא כך, וחזקיהו המלך לא פגע בו אלא ירא את ה׳ וחילה את פניו. ״אך יד אחיקם בן שפן הייתה את ירמיהו״.',
         },
         citation: { en: 'Yirmiyahu 26:10, 16–24 · Michah 3:12', he: 'ירמיהו כ״ו, י׳, ט״ז–כ״ד · מיכה ג׳, י״ב' },
-        sourceId: 'rishon_yachin_boaz',
+        sourceId: 'east_gate_bronze_doors',
         glide: [
-          { t: 0, pos: [5.5, 7.5, 7.5], target: [18.5, 2.7, 0], fov: 54 },
-          { t: 10, pos: [9, 6.2, 6.8], target: [18.5, 2.8, 0], fov: 50 },
+          { t: 0, pos: [41, 8.2, 11], target: [31, 2.5, 0], fov: 54 },
+          { t: 10, pos: [39, 6.8, 9], target: [31, 2.6, 0], fov: 52 },
         ],
       },
     ],
@@ -1815,19 +1815,19 @@ export const EARLY_EXTRA_STORIES = {
       {
         id: 'shechinah_keruv_threshold',
         era: 'bayis_rishon',
-        lighting: 'twilight',
+        lighting: 'tamid_afternoon',
         durationSec: 11,
         audioCue: 'ketores_hush',
         title: { en: 'From the Kapores to the Threshold', he: 'מן הכפורת אל מפתן הבית' },
         narration: {
-          en: 'In Bavel, Yechezkel is shown the House in a vision. The Sages teach that the Shechinah left it in ten stages. The glory of Hashem rises from above the Kapores to the Keruv, and from the Keruv to the threshold of the House. Here it is shown only as golden light.',
-          he: 'יחזקאל הנביא רואה בבבל במראה את בית המקדש. ״עשר מסעות נסעה שכינה״: מן הכפורת אל הכרוב, מכרוב לכרוב, ומן הכרוב אל מפתן הבית. ״וירם כבוד ה׳ מעל הכרוב על מפתן הבית״. כאן מוצג הדבר באור זהוב בלבד.',
+          en: 'In Bavel, Yechezkel is shown the House in a prophetic vision, appearing here with its Cheruvim. The Sages teach that the Shechinah left it in ten stages. The glory of Hashem rises from above the Kapores to the Keruv, from one Keruv to the second Keruv, and from the Keruv to the threshold of the House. Here it is shown only as golden light.',
+          he: 'יחזקאל הנביא רואה בבבל במראה הנבואה את בית המקדש על כרוביו. ״עשר מסעות נסעה שכינה״: מן הכפורת אל הכרוב, מכרוב לכרוב, ומן הכרוב אל מפתן הבית. ״וירם כבוד ה׳ מעל הכרוב על מפתן הבית״. כאן מוצג הדבר באור זהוב בלבד.',
         },
         citation: { en: 'Rosh Hashanah 31a · Yechezkel 8:3, 9:3, 10:4', he: 'ראש השנה ל״א ע״א · יחזקאל ח׳, ג׳; ט׳, ג׳; י׳, ד׳' },
-        sourceId: 'heichal',
+        sourceId: 'solomon_cheruvim',
         glide: [
-          { t: 0, pos: [-79, 6.2, 1.5], target: [-106, 5.4, 0], fov: 58 },
-          { t: 10, pos: [-58, 6.8, 2.4], target: [-77, 6, 0], fov: 56 },
+          { t: 0, pos: [-79, 6.2, 1.5], target: [-110, 5.4, 0], fov: 58 },
+          { t: 10, pos: [-55, 6.8, 2.4], target: [-74, 6, 0], fov: 56 },
         ],
       },
       {
@@ -1838,14 +1838,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'From the Threshold to the Court and the Altar', he: 'ממפתן לחצר, ומחצר למזבח' },
         narration: {
-          en: 'From the threshold the light goes out to the court, “and the court was filled with the brightness of the glory of Hashem.” From the court it moves to the bronze Altar. At every stage it lingers, as if waiting for Israel to return.',
-          he: 'מן המפתן יוצא האור אל החצר, ״והחצר מלאה את נוגה כבוד ה׳״, ומן החצר אל מזבח הנחושת. בכל מסע ומסע הוא מתעכב, כביכול ממתין לישראל שישובו.',
+          en: 'From the threshold the light goes out to the court, “and the court was filled with the brightness of the glory of Hashem.” From the court it moves to the stone Altar (called “the bronze Altar” in Yechezkel 9:2, inheriting Moshe’s altar’s name). At every stage it lingers, as if waiting for Israel to return.',
+          he: 'מן המפתן יוצא האור אל החצר, ״והחצר מלאה את נוגה כבוד ה׳״, ומן החצר אל המזבח (הנקרא ביחזקאל ט׳, ב׳ ״מזבח הנחושת״ על שם מזבח משה). בכל מסע ומסע הוא מתעכב, כביכול ממתין לישראל שישובו.',
         },
-        citation: { en: 'Rosh Hashanah 31a · Yechezkel 10:4, 18', he: 'ראש השנה ל״א ע״א · יחזקאל י׳, ד׳, י״ח' },
+        citation: { en: 'Rosh Hashanah 31a · Yechezkel 9:2, 10:4, 18', he: 'ראש השנה ל״א ע״א · יחזקאל ט׳, ב׳; י׳, ד׳, י״ח' },
         sourceId: 'rishon_bronze_altar',
         glide: [
-          { t: 0, pos: [-22, 13, 34], target: [-46, 8, 0], fov: 56 },
-          { t: 10, pos: [6, 19, 36], target: [-14, 13, 0], fov: 56 },
+          { t: 0, pos: [-22, 13, 34], target: [-46, 10, 0], fov: 56 },
+          { t: 10, pos: [6, 20, 36], target: [-14, 15, 0], fov: 56 },
         ],
       },
       {
@@ -1860,28 +1860,28 @@ export const EARLY_EXTRA_STORIES = {
           he: 'ממשיכה הגמרא: ״וממזבח לגג, ומגג לחומה, ומחומה לעיר״. יחזקאל רואה את הכבוד עומד גם ב״פתח שער בית ה׳ הקדמוני״. מסע אחר מסע, לאט לאט, כמי שאינו רוצה להיפרד.',
         },
         citation: { en: 'Rosh Hashanah 31a · Yechezkel 10:19 · Eichah Rabbah, Pesichta 25', he: 'ראש השנה ל״א ע״א · יחזקאל י׳, י״ט · איכה רבה, פתיחתא כ״ה' },
-        sourceId: 'rishon_sanctuary_yatzia',
+        sourceId: 'outer_wall',
         glide: [
-          { t: 0, pos: [66, 17, -24], target: [30, 13, 0], fov: 56 },
-          { t: 10, pos: [92, 27, -30], target: [24, 14, 0], fov: 58 },
+          { t: 0, pos: [112, 38, -58], target: [-10, 20, 0], fov: 58 },
+          { t: 10, pos: [118, 30, -42], target: [45, 16, 0], fov: 58 },
         ],
       },
       {
         id: 'shechinah_har_hazeisim',
         era: 'bayis_rishon',
-        lighting: 'twilight',
+        lighting: 'tamid_morning',
         durationSec: 12,
         audioCue: 'geulah_chorus',
         title: { en: '“Return, O Straying Children!”', he: '״שובו בנים שובבים!״' },
         narration: {
-          en: 'The glory of Hashem stands on the mountain east of the city, Har HaZeisim. Rabbi Yonasan teaches that the Shechinah waited there for three and a half years, hoping that Israel would return, while a heavenly voice called: “Return, O straying children!” Yechezkel later sees the glory come back from the east to the Third House. May it be soon, in our days!',
-          he: '״ויעל כבוד ה׳ מעל תוך העיר, ויעמוד על ההר אשר מקדם לעיר״, הוא הר הזיתים. אמר רבי יונתן: שלוש שנים ומחצה ישבה שם השכינה, סבורה שמא ישראל יעשו תשובה, ובת קול מכרזת: ״שובו בנים שובבים!״ ועתיד הכבוד לשוב מדרך הקדים אל הבית השלישי, במהרה בימינו, אמן!',
+          en: 'The glory of Hashem stands on the mountain east of the city, Har HaZeisim. Rabbi Yonasan teaches that the Shechinah waited there for three and a half years, hoping that Israel would return, while a heavenly voice called: “Return, O straying children!” The tenth journey continues from the mountain to the wilderness and ascends to its place. Yechezkel later sees the glory return from the east to the Third House. May it be soon, in our days!',
+          he: '״ויעל כבוד ה׳ מעל תוך העיר, ויעמוד על ההר אשר מקדם לעיר״, הוא הר הזיתים. אמר רבי יונתן: שלוש שנים ומחצה ישבה שם השכינה, סבורה שמא ישראל יעשו תשובה, ובת קול מכרזת: ״שובו בנים שובבים!״ והמסע העשירי ממשיך מן ההר למדבר ועולה למקומו. ועתיד הכבוד לשוב מדרך הקדים אל הבית השלישי, במהרה בימינו, אמן!',
         },
-        citation: { en: 'Yechezkel 11:23, 43:1–5 · Eichah Rabbah, Pesichta 25', he: 'יחזקאל י״א, כ״ג; מ״ג, א׳–ה׳ · איכה רבה, פתיחתא כ״ה' },
+        citation: { en: 'Yechezkel 11:23, 43:1–5 · Yirmiyahu 3:14 · Hoshea 5:15 · Eichah Rabbah, Pesichta 25', he: 'יחזקאל י״א, כ״ג; מ״ג, א׳–ה׳ · ירמיהו ג׳, י״ד · הושע ה׳, ט״ו · איכה רבה, פתיחתא כ״ה' },
         sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [44, 34, -24], target: [140, 24, 0], fov: 56 },
-          { t: 11, pos: [68, 43, -15], target: [400, 14, 0], fov: 60 },
+          { t: 0, pos: [95, 22, -26], target: [1640, 190, 0], fov: 56 },
+          { t: 11, pos: [110, 28, -20], target: [1640, 195, 0], fov: 54 },
         ],
       },
     ],
@@ -1890,25 +1890,25 @@ export const EARLY_EXTRA_STORIES = {
   zechariah_azarah: {
     id: 'zechariah_azarah',
     title: { en: 'Zechariah ben Yehoyada in the Azarah', he: 'זכריה בן יהוידע בעזרת בית ראשון' },
-    sourceBadge: { en: 'Divrei HaYamim II 24:17–22 · Gittin 57b', he: 'דברי הימים ב׳ כ״ד, י״ז–כ״ב · גיטין נ״ז ע״ב' },
-    // The killing is told in one plain sentence and never shown: only a folded white mantle lies on the stones.
+    sourceBadge: { en: 'Divrei HaYamim II 24:17–22 · Gittin 57b · Yerushalmi Ta’anis 4:5', he: 'דברי הימים ב׳ כ״ד, י״ז–כ״ב · גיטין נ״ז ע״ב · ירושלמי תענית ד׳, ה׳' },
+    // The killing is told in one plain sentence and never shown: only a folded white priestly tunic and avnet lie on the stones.
     scenes: [
       {
         id: 'zechariah_stands_high',
         era: 'bayis_rishon',
         lighting: 'midday',
         durationSec: 11,
-        audioCue: 'shofar_fanfare',
+        audioCue: 'ruin_wind',
         title: { en: 'A Prophet Stands Above the People', he: '״ויעמוד מעל לעם״' },
         narration: {
-          en: 'After Yehoyada HaKohen passes away, the officers of Yehudah win over King Yoash, and they leave the House of Hashem for idols. A spirit of prophecy comes upon Zechariah, the son of Yehoyada. He stands above the people and cries: “Why do you transgress the commandments of Hashem?”',
-          he: 'אחרי מות יהוידע הכהן באים שרי יהודה אל המלך יואש והוא שומע להם, ״ויעזבו את בית ה׳״. רוח נבואה לובשת את זכריה בן יהוידע, ״ויעמוד מעל לעם״. הוא קורא: ״למה אתם עוברים את מצוות ה׳ ולא תצליחו?״',
+          en: 'After Yehoyada HaKohen passes away, the officers of Yehudah win over King Yoash, and they leave the House of Hashem for idols. A spirit of prophecy comes upon Zechariah, the son of Yehoyada — Kohen, prophet and judge. He stands above the people and cries: “Why do you transgress the commandments of Hashem and will not succeed?”',
+          he: 'אחרי מות יהוידע הכהן באים שרי יהודה אל המלך יואש והוא שומע להם, ״ויעזבו את בית ה׳״ ויעבדו אלילים. רוח נבואה לובשת את זכריה בן יהוידע — כהן, נביא ודיין — ״ויעמוד מעל לעם״. הוא קורא: ״למה אתם עוברים את מצוות ה׳ ולא תצליחו?״',
         },
         citation: { en: 'Divrei HaYamim II 24:17–20', he: 'דברי הימים ב׳ כ״ד, י״ז–כ׳' },
-        sourceId: 'rishon_bronze_altar',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-29.5, 6.6, 14], target: [-34, 3.4, 0], fov: 54 },
-          { t: 10, pos: [-30.5, 5, 10], target: [-35, 3.6, 0], fov: 50 },
+          { t: 0, pos: [15.5, 7.2, 13], target: [15, 2.8, 0], fov: 58 },
+          { t: 10, pos: [15.5, 5.4, 9.5], target: [14.5, 2.8, 0], fov: 54 },
         ],
       },
       {
@@ -1923,10 +1923,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'דממה יורדת על העזרה. השרים קושרים על זכריה, והמלך מסכים עימם. כאן, בבית הזה, הוחבא יואש בילדותו, וכאן המליך אותו יהוידע, אביו של זכריה. ״ולא זכר יואש המלך החסד אשר עשה יהוידע אביו עימו״.',
         },
         citation: { en: 'Divrei HaYamim II 24:21–22, 22:11–23:11', he: 'דברי הימים ב׳ כ״ד, כ״א–כ״ב; כ״ב, י״א–כ״ג, י״א' },
-        sourceId: 'rishon_yachin_boaz',
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-46.5, 7.6, -13], target: [-31, 2.4, 0], fov: 54 },
-          { t: 10, pos: [-43.5, 6, -10], target: [-31, 2.5, 0], fov: 52 },
+          { t: 0, pos: [8, 7.4, -12], target: [16, 2.5, 0], fov: 58 },
+          { t: 10, pos: [9.5, 5.8, -9.5], target: [16, 2.5, 0], fov: 54 },
         ],
       },
       {
@@ -1937,14 +1937,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: '“May Hashem See and Require It”', he: '״ירא ה׳ וידרוש״' },
         narration: {
-          en: 'At the king’s command, Zechariah is killed in the court of the House of Hashem. His last words are: “May Hashem see and require it.” Evening comes over the quiet stones. A folded white mantle is all that we show.',
-          he: 'במצוות המלך נהרג זכריה בחצר בית ה׳. ״וכמותו אמר: ירא ה׳ וידרוש״. הערב יורד על אבני הרצפה הדוממות. רק גלימה לבנה מקופלת מוצגת כאן.',
+          en: 'At the king’s command, on a day that was both Shabbos and Yom Kippur, Zechariah is killed in the court of the House of Hashem. His last words are: “May Hashem see and require it.” Evening comes over the quiet stones. A folded white priestly tunic and avnet are all that we show.',
+          he: 'במצוות המלך, ביום שבת ויום הכיפורים, נהרג זכריה בחצר בית ה׳. ״וּכְמוֹתוֹ (ובשעת מותו) אמר: ירא ה׳ וידרוש״. הערב יורד על אבני הרצפה הדוממות. רק כתונת לבנה ואבנט מקופלים מוצגים כאן.',
         },
-        citation: { en: 'Divrei HaYamim II 24:21–22', he: 'דברי הימים ב׳ כ״ד, כ״א–כ״ב' },
-        sourceId: 'rishon_bronze_altar',
+        citation: { en: 'Divrei HaYamim II 24:21–22 · Yerushalmi Ta’anis 4:5', he: 'דברי הימים ב׳ כ״ד, כ״א–כ״ב · ירושלמי תענית ד׳, ה׳' },
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-29.5, 6.8, 9.5], target: [-34.5, 1.2, 0], fov: 50 },
-          { t: 10, pos: [-30.2, 4.4, 5.6], target: [-33.8, 0.9, 0], fov: 44 },
+          { t: 0, pos: [16, 6.8, 9.5], target: [11.5, 1.3, 0], fov: 52 },
+          { t: 10, pos: [15.5, 4.8, 7.0], target: [11.5, 1.0, 0], fov: 48 },
         ],
       },
       {
@@ -1955,14 +1955,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'The Court Does Not Forget', he: 'דמו של זכריה וכוחה של תשובה' },
         narration: {
-          en: 'The Gemara teaches that the blood of Zechariah did not rest in the Azarah until the destruction of the First Temple. Even Nevuzaradan, who destroyed it, was shaken by the weight of innocent blood, and he did teshuvah. The story calls us to listen to rebuke, to remember kindness and to return to Hashem.',
-          he: 'הגמרא מלמדת שדמו של זכריה לא נח בעזרה עד חורבן הבית הראשון. אפילו נבוזראדן, שהחריב את הבית, הזדעזע מחומרתו של דם נקי והרהר בתשובה. הסיפור קורא לנו לשמוע תוכחה, לזכור חסד ולשוב אל ה׳.',
+          en: 'The Gemara teaches that the blood of Zechariah did not rest in the Azarah until the destruction of the First Temple. Even Nevuzaradan, who destroyed it, was shaken by the weight of innocent blood, and he was moved to teshuvah, fleeing and converting. The story calls us to listen to rebuke, to remember kindness and to return to Hashem.',
+          he: 'הגמרא מלמדת שדמו של זכריה לא נח בעזרה עד חורבן הבית הראשון. אפילו נבוזראדן, שהחריב את הבית, הזדעזע מחומרתו של דם נקי והרהר בתשובה, נמלט ונתגייר. הסיפור קורא לנו לשמוע תוכחה, לזכור חסד ולשוב אל ה׳.',
         },
         citation: { en: 'Gittin 57b · Sanhedrin 96b', he: 'גיטין נ״ז ע״ב · סנהדרין צ״ו ע״ב' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-29.5, 7, -12], target: [-44, 4.6, 0], fov: 52 },
-          { t: 10, pos: [-25.5, 11.5, -19], target: [-52, 7.5, 0], fov: 56 },
+          { t: 0, pos: [24, 10.5, -18], target: [10, 3.2, 0], fov: 60 },
+          { t: 10, pos: [23.5, 9.0, -14], target: [8, 3.5, 0], fov: 58 },
         ],
       },
     ],
@@ -1972,7 +1972,7 @@ export const EARLY_EXTRA_STORIES = {
     id: 'uziyahu_ketores',
     title: { en: 'Uziyahu’s Ketores & Tzara’as in the Heichal', he: 'עוזיהו המלך — הקטורת והצרעת בהיכל' },
     sourceBadge: { en: 'Divrei HaYamim II 26:16–21 · Rashi Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, ט״ז–כ״א · רש״י מלכים ב׳ ט״ו, ה׳' },
-    // The king faces west, so the camera of the third scene starts behind the golden altar (x = -96) and looks east to his forehead.
+    // The king faces west, so the camera of the third scene frames the golden altar (-96) and the king (-93) from the north-west.
     scenes: [
       {
         id: 'uziyahu_proud_approach',
@@ -1982,7 +1982,7 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'shofar_fanfare',
         title: { en: 'His Heart Was Lifted in Pride', he: '״וכחזקתו גבה ליבו״' },
         narration: {
-          en: 'King Uziyahu of Yehudah has won wars, built towers and become famous far away. When he is strong, his heart becomes proud. With an incense pan in his hand he walks past Yachin and Boaz to enter the Heichal and burn the Ketores himself, a service that belongs only to the Kohanim.',
+          en: 'King Uziyahu of Yehudah has won wars, built towers and become famous far away. When he is strong, his heart becomes proud to his destruction. With an incense pan in his hand he walks past Yachin and Boaz to enter the Heichal and burn the Ketores himself, a service that belongs only to the Kohanim.',
           he: 'עוזיהו מלך יהודה ניצח במלחמות, בנה מגדלים, ושמו יצא למרחוק. ״וכחזקתו גבה ליבו עד להשחית״. מחתה בידו, והוא עובר בין יכין לבועז כדי להיכנס אל ההיכל ולהקטיר את הקטורת בעצמו, עבודה המסורה לכהנים בלבד.',
         },
         citation: { en: 'Divrei HaYamim II 26:6–16', he: 'דברי הימים ב׳ כ״ו, ו׳–ט״ז' },
@@ -2000,14 +2000,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'Eighty Kohanim Stand Before the King', he: '״לא לך עוזיהו להקטיר לה׳״' },
         narration: {
-          en: 'Azaryahu, the Kohen Gadol, goes in after the king, and with him eighty brave Kohanim of Hashem. They stand up to Uziyahu and say: “It is not for you, Uziyahu, to burn incense to Hashem, but for the Kohanim, the sons of Aharon, who are sanctified for it. Leave the Mikdash!”',
+          en: 'Azaryahu, the Kohen Gadol, goes in after the king, and with him eighty brave Kohanim of Hashem. They stand up to Uziyahu and say: “It is not for you, Uziyahu, to burn incense to Hashem, but for the Kohanim, the sons of Aharon, who are sanctified for it. Leave the Mikdash, for you have trespassed!”',
           he: 'עזריהו הכהן הגדול בא אחרי המלך, ״ועימו כהנים לה׳ שמונים בני חיל״. הם עומדים מולו ואומרים: ״לא לך עוזיהו להקטיר לה׳, כי לכהנים בני אהרן המקודשים להקטיר. צא מן המקדש כי מעלת״.',
         },
         citation: { en: 'Divrei HaYamim II 26:17–18 · Bamidbar 17:5', he: 'דברי הימים ב׳ כ״ו, י״ז–י״ח · במדבר י״ז, ה׳' },
         sourceId: 'heichal',
         glide: [
           { t: 0, pos: [-75.5, 6.2, 7.2], target: [-82.5, 2.6, 0], fov: 58 },
-          { t: 10, pos: [-76, 4.8, 5.2], target: [-81.5, 2.7, 0], fov: 56 },
+          { t: 10, pos: [-74.8, 5.0, 5.8], target: [-82.5, 2.7, 0], fov: 60 },
         ],
       },
       {
@@ -2018,14 +2018,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'celestial_fire',
         title: { en: 'Tzara’as on the King’s Forehead', he: '״והצרעת זרחה במצחו״' },
         narration: {
-          en: 'Uziyahu becomes angry at the Kohanim, with the incense pan still in his hand. At that moment, in the House of Hashem beside the golden altar of the Ketores, tzara’as breaks out on his forehead. Azaryahu and all the Kohanim turn to him and see it.',
+          en: 'Uziyahu becomes angry at the Kohanim, with the incense pan still in his hand. At that moment, in the House of Hashem beside the golden altar of the Ketores, tzara’as breaks out on his forehead. Azaryahu and all the Kohanim turn to him, and behold, he is struck with tzara’as on his forehead.',
           he: '״ויזעף עוזיהו, ובידו מקטרת להקטיר״. בעודו כועס על הכהנים, בבית ה׳ אצל מזבח הקטורת, ״והצרעת זרחה במצחו״. עזריהו וכל הכהנים פונים אליו, ״והנה הוא מצורע במצחו״.',
         },
         citation: { en: 'Divrei HaYamim II 26:19–20 · Rashi, Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, י״ט–כ׳ · רש״י, מלכים ב׳ ט״ו, ה׳' },
         sourceId: 'mizbeach_hazahav',
         glide: [
-          { t: 0, pos: [-101, 6.6, -1.2], target: [-88, 2.6, 0], fov: 54 },
-          { t: 10, pos: [-89, 4.4, -2.6], target: [-84, 3.1, 0], fov: 46 },
+          { t: 0, pos: [-99, 4.8, -4.6], target: [-93.5, 2.6, 0], fov: 56 },
+          { t: 10, pos: [-96.8, 3.8, -2.4], target: [-93, 3.1, 0], fov: 46 },
         ],
       },
       {
@@ -2036,14 +2036,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'The King Hurries Out', he: '״וגם הוא נדחף לצאת״' },
         narration: {
-          en: 'The Kohanim hurry the king out of the Mikdash, and he himself rushes to leave, because Hashem has struck him. He remains a metzora until the day of his death and lives in a separate house, while his son Yosam leads the people. Even a king must respect the boundary of the Kehunah.',
+          en: 'The Kohanim hurry the king out of the Mikdash, and he himself rushes to leave, because Hashem has struck him. He remains a metzora until the day of his death and lives in a separate house (Beis HaChofshis), while his son Yosam leads the people. Even a king must respect the boundary of the Kehunah.',
           he: 'הכהנים ממהרים להוציא את המלך מן המקדש, ״וגם הוא נדחף לצאת כי ניגעו ה׳״. עד יום מותו הוא מצורע ויושב ״בית החופשית״, ויותם בנו שופט את העם. גם מלך חייב לכבד את גבולות הכהונה.',
         },
         citation: { en: 'Divrei HaYamim II 26:20–21 · Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, כ׳–כ״א · מלכים ב׳ ט״ו, ה׳' },
-        sourceId: 'rishon_sanctuary_yatzia',
+        sourceId: 'rishon_bronze_altar',
         glide: [
           { t: 0, pos: [-29.5, 7.2, -13], target: [-36, 2.6, 0], fov: 54 },
-          { t: 10, pos: [-30.5, 6, -12], target: [-27.5, 2.6, 0], fov: 54 },
+          { t: 10, pos: [-33.5, 6.2, -16], target: [-31.5, 2.6, 0], fov: 54 },
         ],
       },
     ],
@@ -2063,14 +2063,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'celestial_fire',
         title: { en: 'In the Year of King Uziyahu’s Death', he: '״בשנת מות המלך עוזיהו״' },
         narration: {
-          en: 'In the year of King Uziyahu’s death, Yeshayahu is shown the Heichal in a prophetic vision. Rashi explains that this was the year the king was struck with tzaraas. Light fills the gilded hall, and the glory of Hashem fills the House. Yeshayahu stands in awe, facing the golden altar and the Paroches.',
+          en: 'In the year of King Uziyahu’s death, Yeshayahu is shown the Heichal in a prophetic vision. Rashi explains that this was the year the king was struck with tzara’as. Light fills the gilded hall, and His radiance fills the Sanctuary. Yeshayahu stands in awe, facing the golden altar and the Paroches.',
           he: '״בשנת מות המלך עוזיהו״ נראה ההיכל לישעיהו במראה הנבואה. רש״י מפרש שזו השנה שבה נצטרע המלך. אור ממלא את ההיכל המצופה זהב, וכבוד ה׳ ממלא את הבית, ״ושוליו מלאים את ההיכל״. ישעיהו עומד ביראה, ופניו אל מזבח הזהב ואל הפרוכת.',
         },
-        citation: { en: 'Yeshayahu 6:1 with Rashi · Melachim I 6:4 · Yevamos 49b', he: 'ישעיהו ו׳, א׳ ורש״י שם · מלכים א׳ ו׳, ד׳ · יבמות מ״ט ע״ב' },
+        citation: { en: 'Yeshayahu 6:1 with Rashi · Yevamos 49b', he: 'ישעיהו ו׳, א׳ ורש״י שם · יבמות מ״ט ע״ב' },
         sourceId: 'heichal',
         glide: [
-          { t: 0, pos: [-69.5, 7.2, 2.6], target: [-92, 3.4, 0], fov: 54 },
-          { t: 10, pos: [-71.5, 6, 2.2], target: [-92, 3.6, 0], fov: 50 },
+          { t: 0, pos: [-71.2, 6.2, 2.0], target: [-92, 3.4, 0], fov: 50 },
+          { t: 11, pos: [-72.0, 5.8, 2.0], target: [-92, 3.6, 0], fov: 50 },
         ],
       },
       {
@@ -2081,14 +2081,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'levitical_choir',
         title: { en: '“Kadosh, Kadosh, Kadosh”', he: '״קדוש, קדוש, קדוש״' },
         narration: {
-          en: 'Yeshayahu hears the Seraphim call to one another: “Kadosh, Kadosh, Kadosh… the whole earth is full of His glory.” The posts of the threshold shake at the sound, and the House fills with smoke. We show this only through light and smoke.',
+          en: 'Yeshayahu hears the Seraphim call to one another: “Kadosh, Kadosh, Kadosh… the whole earth is full of His glory.” “The posts of the threshold shook at the sound of the calling, and the House filled with smoke.” We show this only through light and smoke.',
           he: 'ישעיהו שומע את השרפים קוראים זה אל זה: ״קדוש, קדוש, קדוש… מלוא כל הארץ כבודו״. ״וינועו אמות הסיפים מקול הקורא, והבית יימלא עשן״. כאן מוצג המראה באור ובעשן בלבד.',
         },
         citation: { en: 'Yeshayahu 6:2–4', he: 'ישעיהו ו׳, ב׳–ד׳' },
         sourceId: 'mizbeach_hazahav',
         glide: [
-          { t: 0, pos: [-72.5, 5.2, -2.6], target: [-94, 4, 0], fov: 54 },
-          { t: 10, pos: [-75, 7.6, -3.4], target: [-95, 5.6, 0], fov: 58 },
+          { t: 0, pos: [-70.8, 5.2, -3.2], target: [-89, 3.2, 0], fov: 58 },
+          { t: 11, pos: [-70.2, 5.2, -3.2], target: [-86, 2.8, 0], fov: 62 },
         ],
       },
       {
@@ -2099,14 +2099,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'The Glowing Coal From the Altar', he: '״ובידו רצפה… מעל המזבח״' },
         narration: {
-          en: 'Yeshayahu says: “I am a man of unclean lips, and I dwell among a people of unclean lips.” In the vision, a glowing coal from the altar is brought to his mouth, and he is told: “Your iniquity is removed, and your sin is atoned for.” Now he is ready for his mission.',
-          he: 'ישעיהו אומר: ״איש טמא שפתיים אנוכי, ובתוך עם טמא שפתיים אנוכי יושב״. במראה הנבואה מובאת רצפה, גחלת לוהטת מעל המזבח, ונוגעת בפיו, ונאמר לו: ״וסר עוונך וחטאתך תכופר״. עתה הוא מוכן לשליחותו.',
+          en: 'Yeshayahu says: “I am a man of unclean lips, and I dwell among a people of unclean lips.” In the vision, a glowing coal taken with tongs from the outer altar in the Azarah (per Rashi) enters and touches his mouth, and he is told: “Your iniquity is removed, and your sin is atoned for.” Now he is ready for his mission.',
+          he: 'ישעיהו אומר: ״איש טמא שפתיים אנוכי, ובתוך עם טמא שפתיים אנוכי יושב״. במראה הנבואה מובאת רצפה, גחלת לוהטת שניטלה במלקחיים מעל המזבח שבעזרה (כדברי רש״י), ונכנסת אל פיו, ונאמר לו: ״וסר עוונך וחטאתך תכופר״. עתה הוא מוכן לשליחותו.',
         },
         citation: { en: 'Yeshayahu 6:5–7 with Rashi', he: 'ישעיהו ו׳, ה׳–ז׳ ורש״י שם' },
-        sourceId: 'avodah_ketores',
+        sourceId: 'rishon_bronze_altar',
         glide: [
-          { t: 0, pos: [-88, 5.2, 7.4], target: [-90.5, 3, 0], fov: 56 },
-          { t: 10, pos: [-87.5, 4.4, 5.6], target: [-88.5, 3.2, 0], fov: 54 },
+          { t: 0, pos: [-83.5, 4.4, 9.1], target: [-81, 2.8, 0], fov: 66 },
+          { t: 11, pos: [-84.5, 4.0, 7.6], target: [-82, 2.9, 0], fov: 62 },
         ],
       },
       {
@@ -2123,8 +2123,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yeshayahu 6:8 · Divrei HaYamim II 4:7–8 · Menachos 98b–99a', he: 'ישעיהו ו׳, ח׳ · דברי הימים ב׳ ד׳, ז׳–ח׳ · מנחות צ״ח ע״ב–צ״ט ע״א' },
         sourceId: 'rishon_ten_menoros_shulchanos',
         glide: [
-          { t: 0, pos: [-109.5, 7.2, 1.2], target: [-88, 3.4, 0], fov: 58 },
-          { t: 10, pos: [-90.5, 4.8, 2], target: [-82, 3.2, 0], fov: 50 },
+          { t: 0, pos: [-112.2, 8.2, 0.8], target: [-95, 2.8, 0], fov: 68 },
+          { t: 11, pos: [-106.5, 6.2, 1.4], target: [-90, 3.0, 0], fov: 64 },
         ],
       },
     ],
@@ -2133,7 +2133,7 @@ export const EARLY_EXTRA_STORIES = {
   chizkiyahu_sancheriv: {
     id: 'chizkiyahu_sancheriv',
     title: { en: 'Chizkiyahu Spreading Sancheriv’s Letter Before Hashem', he: 'חזקיהו פורש את איגרת סנחריב לפני ה׳' },
-    sourceBadge: { en: 'Melachim II 19 · Yeshayahu 37 · Sanhedrin 94a', he: 'מלכים ב׳ י״ט · ישעיהו ל״ז · סנהדרין צ״ד ע״א' },
+    sourceBadge: { en: 'Melachim II 19 · Yeshayahu 37 · Sanhedrin 94a–95b · Pesachim 117a', he: 'מלכים ב׳ י״ט · ישעיהו ל״ז · סנהדרין צ״ד ע״א–צ״ה ע״ב · פסחים קי״ז ע״א' },
     scenes: [
       {
         id: 'chizkiyahu_scroll',
@@ -2143,13 +2143,13 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'King Chizkiyahu Goes Up to the House of Hashem', he: 'חזקיהו עולה אל בית ה׳' },
         narration: {
-          en: 'Sancheriv, king of Ashur, has captured the fortified cities of Yehudah and now threatens Jerusalem. His messengers bring King Chizkiyahu a letter that mocks his trust in Hashem. Chizkiyahu reads it and goes up to the House of Hashem with the letter in his hands.',
-          he: 'סנחריב מלך אשור תפס את ערי יהודה הבצורות, ועתה הוא מאיים על ירושלים. שליחיו מביאים לחזקיהו איגרת של חירופים: ״אל ישיאך אלוקיך אשר אתה בוטח בו״. חזקיהו קורא אותה ועולה אל בית ה׳ והאיגרת בידיו.',
+          en: 'Sancheriv, king of Ashur, has captured the fortified cities of Yehudah and now threatens Jerusalem. His messengers bring King Chizkiyahu a mocking letter: “Do not let your G-d in whom you trust deceive you.” Chizkiyahu reads it, rents his clothes and puts on sackcloth, and goes up to the House of Hashem with the letter in his hands.',
+          he: 'סנחריב מלך אשור תפס את ערי יהודה הבצורות, ועתה הוא מאיים על ירושלים. שליחיו מביאים לחזקיהו איגרת של חירופים: ״אל ישיאך אלוקיך אשר אתה בוטח בו״. חזקיהו קורא אותה, קורע בגדיו ומתכסה בשק, ועולה אל בית ה׳ והאיגרת בידיו.',
         },
-        citation: { en: 'Melachim II 18:13, 19:9–14 · Yeshayahu 37:9–14', he: 'מלכים ב׳ י״ח, י״ג · י״ט, ט׳–י״ד · ישעיהו ל״ז, ט׳–י״ד' },
+        citation: { en: 'Melachim II 18:13, 19:1, 19:9–14 · Yeshayahu 37:1, 37:9–14', he: 'מלכים ב׳ י״ח, י״ג; י״ט, א׳, ט׳–י״ד · ישעיהו ל״ז, א׳, ט׳–י״ד' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-29.5, 6.4, 14], target: [-37, 3.4, 0], fov: 54 },
+          { t: 0, pos: [-26, 6.4, 14], target: [-36, 3.4, 0], fov: 54 },
           { t: 10, pos: [-29.5, 5, 11.5], target: [-42, 4.2, 0], fov: 54 },
         ],
       },
@@ -2161,11 +2161,11 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'He Spreads the Letter Before Hashem', he: '״ויפרשהו חזקיהו לפני ה׳״' },
         narration: {
-          en: 'Chizkiyahu spreads the letter out before Hashem and prays: “Incline Your ear, Hashem, and hear. Open Your eyes, Hashem, and see.” He asks Hashem to save His people, so that all the kingdoms of the earth will know that Hashem alone is G-d.',
+          en: 'Chizkiyahu spreads the letter out before Hashem and prays: “Incline Your ear, Hashem, and hear. Open Your eyes, Hashem, and see. And now, Hashem our G-d, save us from his hand, so that all the kingdoms of the earth may know that You alone are Hashem.”',
           he: 'חזקיהו פורש את האיגרת לפני ה׳ ומתפלל: ״הטה ה׳ אוזנך ושמע, פקח ה׳ עיניך וראה״. הוא מבקש: ״ועתה ה׳ אלוקינו הושיענו נא מידו, ויידעו כל ממלכות הארץ כי אתה ה׳ אלוקים לבדך״.',
         },
         citation: { en: 'Melachim II 19:14–19 · Yeshayahu 37:14–20', he: 'מלכים ב׳ י״ט, י״ד–י״ט · ישעיהו ל״ז, י״ד–כ׳' },
-        sourceId: 'rishon_sanctuary_yatzia',
+        sourceId: 'rishon_yachin_boaz',
         glide: [
           { t: 0, pos: [-30, 7, 11], target: [-40, 2.4, 0], fov: 50 },
           { t: 10, pos: [-45, 5, 8.5], target: [-39.2, 1.9, 0], fov: 48 },
@@ -2183,10 +2183,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'תשובת ה׳ באה אל חזקיהו ביד ישעיהו בן אמוץ הנביא: מלך אשור ״לא יבוא אל העיר הזאת ולא יורה שם חץ״. ״וגנותי על העיר הזאת להושיעה, למעני ולמען דוד עבדי״.',
         },
         citation: { en: 'Melachim II 19:20–34 · Yeshayahu 37:21–35', he: 'מלכים ב׳ י״ט, כ׳–ל״ד · ישעיהו ל״ז, כ״א–ל״ה' },
-        sourceId: 'rishon_bronze_altar',
+        sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-47.5, 6.2, 8.5], target: [-35.5, 2.6, -1.5], fov: 50 },
-          { t: 10, pos: [-45, 4.8, 6], target: [-35.5, 2.7, -1.5], fov: 48 },
+          { t: 0, pos: [23.5, 7.6, -15], target: [16.5, 2.5, 0], fov: 58 },
+          { t: 10, pos: [22.5, 6.2, -12], target: [16.5, 2.5, 0], fov: 54 },
         ],
       },
       {
@@ -2197,14 +2197,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'geulah_chorus',
         title: { en: 'Jerusalem Is Saved in One Night', he: '״ויהי בלילה ההוא״' },
         narration: {
-          en: 'That night an angel of Hashem strikes the camp of Ashur, and in the morning the siege is over. Sancheriv returns to Nineveh. The Gemara counts Chizkiyahu and his companions among those who said Hallel, when Sancheriv stood against them. The people gather in the court of the House and give thanks.',
-          he: '״ויהי בלילה ההוא ויצא מלאך ה׳ ויך במחנה אשור״. בבוקר אין עוד מצור, וסנחריב שב לנינוה. הגמרא מונה את חזקיהו וסיעתו עם אומרי ההלל, ״כשעמד עליהם סנחריב״. העם מתאסף בעזרה ומודה לה׳.',
+          en: 'On the night of Pesach, “an angel of Hashem went out and struck the camp of Ashur,” and in the morning the siege is over. Sancheriv returns to Nineveh. The Gemara counts Chizkiyahu and his companions among those who said Hallel, when Sancheriv stood against them. The people gather in Ezras Yisrael and give thanks.',
+          he: 'בליל פסח, ״ויהי בלילה ההוא ויצא מלאך ה׳ ויך במחנה אשור״. בבוקר אין עוד מצור, וסנחריב שב לנינוה. הגמרא מונה את חזקיהו וסיעתו עם אומרי ההלל, ״כשעמד עליהם סנחריב״. העם מתאסף בעזרת ישראל ומודה לה׳.',
         },
         citation: { en: 'Melachim II 19:35–36 · Sanhedrin 95b · Pesachim 117a', he: 'מלכים ב׳ י״ט, ל״ה–ל״ו · סנהדרין צ״ה ע״ב · פסחים קי״ז ע״א' },
         sourceId: 'broad_wall',
         glide: [
-          { t: 0, pos: [-51, 8.5, 17], target: [-34, 3.2, 0], fov: 54 },
-          { t: 11, pos: [-53, 13.5, 24], target: [-25, 5, 0], fov: 56 },
+          { t: 0, pos: [24, 14, -28], target: [14, 3.2, 0], fov: 64 },
+          { t: 11, pos: [24, 14.5, -30], target: [13, 3.5, 0], fov: 64 },
         ],
       },
     ],
@@ -2213,7 +2213,7 @@ export const EARLY_EXTRA_STORIES = {
   chizkiyahu_great_pesach: {
     id: 'chizkiyahu_great_pesach',
     title: { en: 'Chizkiyahu’s Great Pesach & Cleansing the Temple', he: 'טיהור המקדש והפסח הגדול של חזקיהו' },
-    sourceBadge: { en: 'Divrei HaYamim II 29–30 · Sanhedrin 12a', he: 'דברי הימים ב׳ כ״ט–ל׳ · סנהדרין י״ב ע״א' },
+    sourceBadge: { en: 'Divrei HaYamim II 29–30 · Sanhedrin 12a–b', he: 'דברי הימים ב׳ כ״ט–ל׳ · סנהדרין י״ב ע״א–ע״ב' },
     // Only Kohanim entered the House to purify it, and the Levi’im carried out what they removed (Divrei HaYamim II 29:16).
     // The trumpets belong to the Kohanim, and the harps, lyres and cymbals to the Levi’im (29:25–26).
     scenes: [
@@ -2232,7 +2232,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'heichal_doors',
         glide: [
           { t: 0, pos: [-30.5, 6.6, -7.5], target: [-50, 4.6, 0], fov: 54 },
-          { t: 10, pos: [-35.5, 5.2, -4.2], target: [-62, 6.4, 0], fov: 54 },
+          { t: 10, pos: [-32, 5.8, -5.5], target: [-60, 6.0, 0], fov: 56 },
         ],
       },
       {
@@ -2250,7 +2250,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_yam_shel_shlomo',
         glide: [
           { t: 0, pos: [-24, 8, 22], target: [-34, 3.4, 36], fov: 56 },
-          { t: 10, pos: [-28.5, 5.8, 24.5], target: [-33.5, 3.1, 35], fov: 52 },
+          { t: 10, pos: [-26, 6.2, 21.5], target: [-32.5, 3.1, 35], fov: 56 },
         ],
       },
       {
@@ -2265,7 +2265,7 @@ export const EARLY_EXTRA_STORIES = {
           he: 'הכהנים לא התקדשו די הצורך והעם עוד לא נאסף, ולכן נועצים המלך והקהל לעשות את הפסח בחודש השני. הגמרא דנה בעיבור השנה של חזקיהו. הרצים יוצאים באיגרות המלך ״מבאר שבע ועד דן״: ״בני ישראל, שובו אל ה׳״. יש הלועגים להם, ויש הנכנעים ובאים לירושלים.',
         },
         citation: { en: 'Divrei HaYamim II 30:1–12 · Sanhedrin 12a–b', he: 'דברי הימים ב׳ ל׳, א׳–י״ב · סנהדרין י״ב ע״א–ע״ב' },
-        sourceId: 'rishon_bronze_altar',
+        sourceId: 'pesach_sheni_rite',
         glide: [
           { t: 0, pos: [3.5, 6.8, 11.5], target: [15.5, 2.6, 0], fov: 54 },
           { t: 10, pos: [7, 5.2, 8.2], target: [17, 2.7, 0], fov: 50 },
@@ -2279,14 +2279,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'geulah_chorus',
         title: { en: 'Seven Days Become Fourteen', he: '״ותהי שמחה גדולה בירושלים״' },
         narration: {
-          en: 'For seven days the people keep the festival with great joy. The Levi’im play harps, lyres and cymbals, and the Kohanim sound the trumpets. Then the whole assembly decides to celebrate seven days more. “There was great joy in Jerusalem, for since the days of Shlomo there had been nothing like this in Jerusalem.”',
-          he: 'שבעת ימים חוגג העם בשמחה גדולה. הלוויים מנגנים בנבלים, בכינורות ובמצלתיים, והכהנים תוקעים בחצוצרות. אז נועצים כל הקהל ״לעשות שבעת ימים אחרים״. ״ותהי שמחה גדולה בירושלים, כי מימי שלמה בן דוד מלך ישראל לא כזאת בירושלים״.',
+          en: 'For seven days the people keep the festival with great joy. The Levi’im play harps, lyres and cymbals on the Duchan, and the Kohanim sound the trumpets. Then the whole assembly decides to celebrate seven days more. “There was great joy in Jerusalem, for since the days of Shlomo there had been nothing like this in Jerusalem.”',
+          he: 'שבעת ימים חוגג העם בשמחה גדולה. הלוויים מנגנים בנבלים, בכינורות ובמצלתיים על הדוכן, והכהנים תוקעים בחצוצרות. אז נועצים כל הקהל ״לעשות שבעת ימים אחרים״. ״ותהי שמחה גדולה בירושלים, כי מימי שלמה בן דוד מלך ישראל לא כזאת בירושלים״.',
         },
         citation: { en: 'Divrei HaYamim II 29:25–26, 30:21–27', he: 'דברי הימים ב׳ כ״ט, כ״ה–כ״ו; ל׳, כ״א–כ״ז' },
-        sourceId: 'rishon_sanctuary_yatzia',
+        sourceId: 'musical_instruments',
         glide: [
-          { t: 0, pos: [-25.5, 8, -15], target: [-36, 3, 0], fov: 54 },
-          { t: 11, pos: [-24.5, 13, -22], target: [-39, 4.6, 0], fov: 58 },
+          { t: 0, pos: [24, 14, -28], target: [14, 3.2, 0], fov: 64 },
+          { t: 11, pos: [24, 14.5, -30], target: [13, 3.5, 0], fov: 64 },
         ],
       },
     ],
@@ -2295,14 +2295,14 @@ export const EARLY_EXTRA_STORIES = {
   ezra_foundation: {
     id: 'ezra_foundation',
     title: { en: 'Weeping & Shouting at the Second Temple Foundation', he: 'בכי הזקנים ותרועת השמחה ביסוד הבית השני' },
-    sourceBadge: { en: 'Ezra 3:1–13 · Chaggai 2:3–9', he: 'עזרא ג׳, א׳–י״ג · חגי ב׳, ג׳–ט׳' },
+    sourceBadge: { en: 'Ezra 3:1–13 · Chaggai 2:1–9', he: 'עזרא ג׳, א׳–י״ג · חגי ב׳, א׳–ט׳' },
     scenes: [
       {
         id: 'ezra_altar',
         era: 'bayis_sheni_ezra',
         lighting: 'tamid_morning',
         durationSec: 12,
-        audioCue: 'celestial_fire',
+        audioCue: 'ketores_hush',
         title: { en: 'The Altar Is Rebuilt on Its Place', he: '״ויכינו המזבח על מכונתיו״' },
         narration: {
           en: 'In Tishrei those who returned from Bavel gather in Yerushalayim as one. Yehoshua ben Yehotzadak the Kohen Gadol, called Yeshua in Ezra, and Zerubavel build the altar on its exact place and renew the daily offerings. The Heichal has not yet been founded. The House behind the altar shows what will rise.',
@@ -2311,8 +2311,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Ezra 3:1–6 · Zevachim 62a', he: 'עזרא ג׳, א׳–ו׳ · זבחים ס״ב ע״א' },
         sourceId: 'ezra_altar_expansion',
         glide: [
-          { t: 0, pos: [21, 22, -16], target: [0, 20, 1], fov: 52 },
-          { t: 11, pos: [13.5, 21.5, -11], target: [-1, 20.2, 1], fov: 50 },
+          { t: 0, pos: [24, 31, -18], target: [-6, 23, 0], fov: 56 },
+          { t: 11, pos: [18, 28, -12], target: [-6, 24, 0], fov: 54 },
         ],
       },
       {
@@ -2347,7 +2347,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Ezra 3:12–13', he: 'עזרא ג׳, י״ב–י״ג' },
         sourceId: 'ezra_foundation_tears_joy',
         glide: [
-          { t: 0, pos: [4.2, 22.0, -2.2], target: [19.5, 15.0, -6.5], fov: 60 },
+          { t: 0, pos: [4.2, 22.0, -2.2], target: [19.5, 15.0, -4.0], fov: 64 },
           { t: 6, pos: [4.2, 22.4, 1.2], target: [20.0, 15.0, 2.5], fov: 64 },
           { t: 11, pos: [4.2, 22.0, 4.6], target: [19.5, 15.0, 11.0], fov: 60 },
         ],
@@ -2366,7 +2366,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Chaggai 2:1–9 · Bava Basra 3a–b', he: 'חגי ב׳, א׳–ט׳ · בבא בתרא ג׳ ע״א–ע״ב' },
         sourceId: 'ezra_sixty_sanctuary',
         glide: [
-          { t: 0, pos: [19.5, 20.6, 5.5], target: [8.2, 16.2, -3.2], fov: 56 },
+          { t: 0, pos: [19.5, 19.2, 8.5], target: [13.5, 16.6, -2.0], fov: 58 },
           { t: 11, pos: [22.5, 37, 26], target: [-48, 42, 0], fov: 58 },
         ],
       },
@@ -2375,8 +2375,8 @@ export const EARLY_EXTRA_STORIES = {
 
   shimon_alexander: {
     id: 'shimon_alexander',
-    title: { en: 'Shimon HaTzaddik & Alexander the Great at the Gates', he: 'שמעון הצדיק ואלכסנדר מוקדון' },
-    sourceBadge: { en: 'Yoma 69a · Megillas Ta’anis 25 Teves', he: 'יומא ס״ט ע״א · מגילת תענית כ״ה בטבת' },
+    title: { en: 'Shimon HaTzaddik & Alexander the Great', he: 'שמעון הצדיק ואלכסנדר מוקדון' },
+    sourceBadge: { en: 'Yoma 69a (25 Teves) · Megillas Ta’anis (21 Kislev)', he: 'יומא ס״ט ע״א (כ״ה בטבת) · מגילת תענית (כ״א בכסלו)' },
     // Yoma 69a places the meeting at Antipatris. The model stages it on the eastern esplanade, and the narration says so.
     // The boys named Alexander and the visit to the House come from Sefer Yosippon, not from Yoma 69a.
     scenes: [
@@ -2388,11 +2388,11 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'Torches Through the Night', he: 'אבוקות של אור כל הלילה' },
         narration: {
-          en: 'The Kutim have asked Alexander of Macedon for permission to destroy the House of Hashem. Shimon HaTzaddik puts on the Bigdei Kehunah and goes out to meet him with leaders of Israel. They carry torches and walk all night until dawn.',
-          he: 'הכותים מבקשים מאלכסנדר מוקדון רשות להחריב את בית אלוקינו. שמעון הצדיק לובש בגדי כהונה ויוצא לקראתו עם יקירי ישראל, ״ואבוקות של אור בידיהם״. כל הלילה הם הולכים, עד שעלה עמוד השחר.',
+          en: 'The Kutim have asked Alexander of Macedon for permission to destroy the House of Hashem. Shimon HaTzaddik puts on the Bigdei Kehunah and goes out to meet him with leaders of Israel, “with blazing torches in their hands,” walking all night until dawn. The Gemara places this journey on the road to Antipatris; here it is shown on the eastern approach to Har HaBayis.',
+          he: 'הכותים מבקשים מאלכסנדר מוקדון רשות להחריב את בית אלוקינו. שמעון הצדיק לובש בגדי כהונה ויוצא לקראתו עם יקירי ישראל, ״ואבוקות של אור בידיהם״. כל הלילה הם הולכים, עד שעלה עמוד השחר. לפי הגמרא הלכו בדרך לאנטיפטרס, וכאן מוצג המסע ברחבה שממזרח להר הבית.',
         },
         citation: { en: 'Yoma 69a', he: 'יומא ס״ט ע״א' },
-        sourceId: 'ezra_sixty_sanctuary',
+        sourceId: 'bigdei_kehunah_maintenance',
         glide: [
           { t: 0, pos: [231, 6.5, 13], target: [206, 2.4, 0], fov: 52 },
           { t: 10, pos: [224, 5, 8.5], target: [206.5, 2.5, 0], fov: 50 },
@@ -2412,8 +2412,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yoma 69a', he: 'יומא ס״ט ע״א' },
         sourceId: 'kohen_gadol',
         glide: [
-          { t: 0, pos: [212, 6, -15], target: [210.5, 1.9, 0], fov: 50 },
-          { t: 10, pos: [210, 4.6, -10.5], target: [209.5, 1.9, 0], fov: 50 },
+          { t: 0, pos: [220, 8.8, -26], target: [211, 2.2, 0], fov: 58 },
+          { t: 10, pos: [214, 6.2, -16], target: [210, 2.2, 0], fov: 54 },
         ],
       },
       {
@@ -2424,14 +2424,14 @@ export const EARLY_EXTRA_STORIES = {
         audioCue: 'levitical_choir',
         title: { en: '“His Likeness Wins My Battles Before Me”', he: '״דמות דיוקנו של זה מנצחת לפניי״' },
         narration: {
-          en: 'The officers ask: “Should a great king like you bow to this Jew?” Alexander answers that the likeness of this man goes before him and wins his battles. He asks Shimon HaTzaddik why he has come, and hears that the House they want to destroy is where Israel prays for him and for his kingdom.',
+          en: 'The officers ask: “Should a great king like you bow to this Jew?” Alexander answers that the likeness of this man goes before him and wins his battles. He asks Shimon HaTzaddik why he has come, and hears that the House they want to destroy is where Israel prays for you and for your kingdom, that it not be destroyed — will they mislead you to destroy it?',
           he: 'שואלים אותו: ״מלך שכמותך ישתחווה ליהודי זה?״ ומשיב אלכסנדר: ״דמות דיוקנו של זה מנצחת לפניי בבית מלחמתי״. הוא שואל למה באו, ומשיבים לו: בית שמתפללים בו עליך ועל מלכותך שלא תיחרב, יתעוך להחריבו?',
         },
         citation: { en: 'Yoma 69a', he: 'יומא ס״ט ע״א' },
-        sourceId: 'kohen_gadol_special_laws',
+        sourceId: 'kohen_gadol',
         glide: [
-          { t: 0, pos: [231, 7.5, -10], target: [208, 3.4, 0], fov: 52 },
-          { t: 10, pos: [226.5, 6.4, -9], target: [208, 3.2, 0], fov: 50 },
+          { t: 0, pos: [236, 8.2, -15], target: [214, 2.8, 0.5], fov: 54 },
+          { t: 10, pos: [230, 6.8, -12], target: [214, 2.8, 0.5], fov: 54 },
         ],
       },
       {
@@ -2446,10 +2446,10 @@ export const EARLY_EXTRA_STORIES = {
           he: 'העצה להחריב את הבית בטלה, והיום נקבע במגילת תענית ליום שמחה. בספר יוסיפון מסופר שאלכסנדר בא לראות את הבית וביקש להעמיד בו את צלמו. הכהן הגדול סירב, והבטיח שכל הבנים שייוולדו לכהנים באותה שנה ייקראו אלכסנדר על שמו.',
         },
         citation: { en: 'Yoma 69a · Megillas Ta’anis · Sefer Yosippon · Keilim 1:8', he: 'יומא ס״ט ע״א · מגילת תענית · ספר יוסיפון · כלים א׳, ח׳' },
-        sourceId: 'ezra_stone_timber_courses',
+        sourceId: 'sheni_soreg_chel',
         glide: [
-          { t: 0, pos: [212, 7.2, 14], target: [196, 3.2, 0], fov: 52 },
-          { t: 10, pos: [207.5, 5.8, 11.5], target: [196, 3.2, 0], fov: 50 },
+          { t: 0, pos: [217, 7.2, -16], target: [198, 3.0, 0], fov: 56 },
+          { t: 10, pos: [212, 6.0, -13], target: [198, 3.0, 0], fov: 56 },
         ],
       },
     ],

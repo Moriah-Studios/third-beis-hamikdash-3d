@@ -242,7 +242,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["rishon_ten_menoros_shulchanos","vessels","עשר מנורות זהב ועשרה שולחנות","Ten golden Menoros and ten Shulchanos",3,0,"bayis_rishon","",[-76,7,0,-98,2,0,55]],
   ["rishon_yam_shel_shlomo","vessels","ים של שלמה","Yam Shel Shlomo · the molten Sea",3,3,"bayis_rishon","",[-23,9,56,-38,5,46,55]],
   ["rishon_ten_mechonot","vessels","עשר המכונות לכיורות","Ten wheeled Mechonot",2,3,"bayis_rishon","",[-28,9,34,-48,3,28,55]],
-  ["rishon_bronze_altar","vessels","מזבח הנחושת של שלמה","Shlomo’s great bronze altar",5,0,"bayis_rishon","",[12,21,22,-13,7,0,55]],
+  ["rishon_bronze_altar","vessels","מזבח האבנים הגדול של שלמה (״מזבח הנחושת״)","Shlomo’s great altar of whole stone (“bronze altar”)",5,0,"bayis_rishon","",[12,21,22,-13,7,0,55]],
   ["ezra_sixty_sanctuary","architecture","היכל עולי בבל בימי זרובבל ועזרא","Zerubavel and Ezra · the pre-Herod sanctuary",5,2,"bayis_sheni_ezra","",[35,52,-26,-51,49,0,54]],
   ["ezra_stone_timber_courses","materials","שלושה נדבכי אבנים גדולות ונדבך עץ חדש","Three courses of great stones and one of new timber",4,0,"bayis_sheni_ezra","",[-31,40,53,-72,42,30,51]],
   ["ezra_altar_expansion","architecture","בניין המזבח והרחבתו בידי עולי בבל","The Olei Bavel rebuild and enlarge the Mizbeach",4,0,"bayis_sheni_ezra","",[13,48,38,-13,16,0,59]],
