@@ -1720,9 +1720,9 @@ export function setNerMaaraviWicks(root: THREE.Object3D, mode: NerMaaraviWicksOp
       for (let idx = 0; idx < flameBatch.lampPositions.length; idx++) {
         const lampP = flameBatch.lampPositions[idx]!;
         const [dx, dz, isPerpetual] = lampWickDirection(idx, mode);
-        const fx = (lampP[0] + dx * 0.18 - flameBatch.centerP[0]) * AMAH;
-        const fy = (lampP[1] + 0.178 - flameBatch.centerP[1]) * AMAH;
-        const fz = (lampP[2] + dz * 0.18 - flameBatch.centerP[2]) * AMAH;
+        const fx = (lampP[0] + dx * MENORAH.wickOut - flameBatch.centerP[0]) * AMAH;
+        const fy = (lampP[1] + MENORAH.wickY - flameBatch.centerP[1]) * AMAH;
+        const fz = (lampP[2] + dz * MENORAH.wickOut - flameBatch.centerP[2]) * AMAH;
         const s = flameBatch.baseScale;
         if (isPerpetual) {
           if (flameBatch.isHalo) scl.set(s * 1.28, s * 1.28, s * 1.28);
@@ -1752,9 +1752,9 @@ export function setNerMaaraviWicks(root: THREE.Object3D, mode: NerMaaraviWicksOp
         const unitScale = (part.userData.menorahLampUnitScale as number | undefined) ?? AMAH;
         if (basePos) {
           part.position.set(
-            (basePos[0] + dx * 0.18) * unitScale,
-            (basePos[1] + 0.178) * unitScale,
-            (basePos[2] + dz * 0.18) * unitScale,
+            (basePos[0] + dx * MENORAH.wickOut) * unitScale,
+            (basePos[1] + MENORAH.wickY) * unitScale,
+            (basePos[2] + dz * MENORAH.wickOut) * unitScale,
           );
         }
       } else {
@@ -2789,11 +2789,13 @@ export function buildLampstand(
     const geviaUpright = gobletGeometry();
     geviaUpright.rotateX(Math.PI);
     MENORAH.goblets.forEach((p, i) => {
-      const cupInv = socket(gobletsInverted, p, i - 4, [0.46, 0.58, 0.7]);
+      const cupInv = socket(gobletsInverted, p, i - 4, [0.44, 0.56, 0.68]);
       if (!i) cupInv.scale.y = 0.53;
+      else if (i >= 4) cupInv.scale.setScalar(0.8);
       mesh(cupInv, gold, gevia.clone());
-      const cupUp = socket(gobletsUpright, p, i - 4, [0.46, 0.58, 0.7]);
+      const cupUp = socket(gobletsUpright, p, i - 4, [0.44, 0.56, 0.68]);
       if (!i) cupUp.scale.y = 0.53;
+      else if (i >= 4) cupUp.scale.setScalar(0.8);
       mesh(cupUp, gold, geviaUpright.clone());
     });
     gevia.dispose();
@@ -2802,9 +2804,9 @@ export function buildLampstand(
     const knobs = at(menorah, origin);
     const kaftor = knopGeometry();
     MENORAH.knops.forEach((p, i) => {
-      const knob = socket(knobs, p, i - 5, [0.81]);
+      const knob = socket(knobs, p, i - 5, [0.8]);
       // The first and the last of the shaft lie close between a goblet and a flower.
-      if (i >= 5) knob.scale.setScalar(0.76);
+      if (i >= 5) knob.scale.setScalar(0.66);
       else knob.scale.y = [0.39, 1, 1, 1, 0.56][i]!;
       mesh(knob, gold, kaftor.clone());
     });
@@ -2816,12 +2818,14 @@ export function buildLampstand(
       const calyx = socket(flowers, p, i - 3, [0.92]);
       if (i === 0) calyx.scale.setScalar(1.54);
       if (i === 1) calyx.scale.y = 0.4;
+      if (i >= 3) calyx.scale.setScalar(0.85);
       mesh(calyx, gold, perach.clone());
       // Fit the tilted petals under the horizontal seat without moving their centres.
       if (i >= 2) {
         const reach = new THREE.Box3().setFromObject(calyx, true).max.y - calyx.position.y;
         const clearance = MENORAH.position[1] + MENORAH.height - calyx.position.y;
-        calyx.scale.setScalar(Math.min(1, clearance / reach));
+        if (i >= 3) calyx.scale.setScalar(Math.min(0.85, (0.85 * clearance) / reach));
+        else calyx.scale.setScalar(Math.min(1, clearance / reach));
       }
     });
     perach.dispose();
@@ -2850,6 +2854,8 @@ export function buildLampstand(
     30,
     spout,
   );
+  const lampScale = MENORAH.lampScale;
+  bowl.scale(lampScale, lampScale, lampScale);
   const lampSpecs: MenorahLampSpec[] = [];
   const buildLampUnit = (target: Group) => {
     mesh(target, gold, bowl.clone());
@@ -2860,7 +2866,8 @@ export function buildLampstand(
       const [r] = spout(angle, 0.1335, 0.102);
       pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
     }
-    mesh(target, oil, surface, [0, 0.102, 0]);
+    surface.scale(lampScale, lampScale, lampScale);
+    mesh(target, oil, surface, [0, 0.102 * lampScale, 0]);
     // The wick rises from the oil, lies in the spout and is charred at the flame.
     const wickPath = new THREE.CatmullRomCurve3(
       [
@@ -2878,6 +2885,7 @@ export function buildLampstand(
       colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
     }
     wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    wick.scale(lampScale, lampScale, lampScale);
     mesh(target, linen, wick);
   };
   // The middle lamp, the Ner HaMa'aravi, is a part of its own at its own place. When the Menorah is turned to lie east and
@@ -2904,7 +2912,7 @@ export function buildLampstand(
       outerPlaces.push(place(p, Math.atan2(dx, dz)));
     }
     lampSpecs.push({
-      p: [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18],
+      p: [p[0] + dx * MENORAH.wickOut, p[1] + MENORAH.wickY, p[2] + dz * MENORAH.wickOut],
       seed: i + 1,
       lean: [dx * 0.12, dz * 0.12],
     });
@@ -5780,7 +5788,7 @@ export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
   const floorY = MENORAH.position[1] + 0.008;
   const aoSpots: Array<[x: number, z: number, rx: number, rz: number, a: number]> = [
     [MENORAH.position[0], MENORAH.position[2], 0.98, 0.98, 0.42],
-    [-97.5, 7.5, 1.55, 2.05, 0.36],
+    [-97.5, MENORAH.position[2], 1.55, 1.35, 0.36],
     [SHULCHAN.position[0], SHULCHAN.position[2], 1.48, 1.05, 0.38],
     [MIZBEACH_HAZAHAV.position[0], MIZBEACH_HAZAHAV.position[2], 0.95, 0.95, 0.40],
     [ARON.position[0], ARON.position[2], 1.65, 2.25, 0.40],

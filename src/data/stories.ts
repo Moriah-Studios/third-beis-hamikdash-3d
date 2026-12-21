@@ -259,8 +259,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a · Shabbos 22b', he: 'יומא ל״ט ע״א · שבת כ״ב ע״ב' },
         sourceId: 'menorah',
         glide: [
-          { t: 0, pos: [-86.5, 25.7, 7.6], target: [-99, 24.9, 6.8], fov: 48 },
-          { t: 10, pos: [-90.5, 25.3, 6.8], target: [-99.2, 25.0, 7.1], fov: 45 },
+          { t: 0, pos: [-86.5, 25.7, 6.6], target: [-99, 24.9, 5.8], fov: 48 },
+          { t: 10, pos: [-90.5, 25.3, 5.8], target: [-99.2, 25.0, 6.1], fov: 45 },
         ],
       },
       {

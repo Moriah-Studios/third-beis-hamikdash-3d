@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, KEVESH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
+import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { gradedTerrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
@@ -2705,7 +2705,7 @@ export function createStoryStage(): StoryStageController {
       // Suppress the era Kohen Gadol & static 'lights' Kohen so only Shimon HaTzaddik appears at the Menorah.
       replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol', 'lights');
       // Shimon HaTzaddik closer to the Menorah, pouring a sculpted half-log bazach cruse into the exact Ner HaMa'aravi flame!
-      const shimon = place('kohen_gadol_zahav', -98.8, 7.25, -100.18, 7.5, 'tend_menorah', {
+      const shimon = place('kohen_gadol_zahav', -98.8, 6.25, -100 - MENORAH.wickOut, 6.5, 'tend_menorah', {
         label: { en: 'Shimon HaTzaddik at the Menorah', he: 'שמעון הצדיק ליד המנורה' },
         fixedY: 22.08,
       });
@@ -2747,9 +2747,9 @@ export function createStoryStage(): StoryStageController {
         oilStreamMat.dispose();
       });
       const halo = new THREE.Group();
-      const lampTargetX = -100.18 * AMAH;
-      const lampTargetY = 25.258 * AMAH;
-      const lampTargetZ = 7.5 * AMAH;
+      const lampTargetX = (-100 - MENORAH.wickOut) * AMAH;
+      const lampTargetY = (22.08 + MENORAH.height + MENORAH.wickY) * AMAH;
+      const lampTargetZ = 6.5 * AMAH;
       halo.position.set(lampTargetX, lampTargetY, lampTargetZ);
       const innerHalo = new THREE.Mesh(geo.sphere(0.14, 12, 10), innerHaloMat);
       const outerHalo = new THREE.Mesh(geo.sphere(0.32, 14, 10), outerHaloMat);

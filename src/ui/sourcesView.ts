@@ -433,11 +433,11 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 const lamps = (pos: EraCamera['pos'], target: EraCamera['target']): EraCamera => ({ pos, target, fov: 50 });
 /** From the side that is free of the Kohen who tends the lamps: the east at Shiloh and before Herod, and the west in the others. */
 const LAMP_VIEWS: Readonly<Record<EarlierEra, EraCamera>> = {
-  mishkan: lamps([-115.4, 2.7, -0.1], [ERA_LAYOUT.mishkan.vesselsX, 1.9, ERA_LAYOUT.mishkan.vesselsZ]),
-  shiloh: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.shiloh.vesselsX, 1.9, ERA_LAYOUT.shiloh.vesselsZ]),
+  mishkan: lamps([-115.4, 2.7, -0.1], [ERA_LAYOUT.mishkan.vesselsX, 1.9, ERA_LAYOUT.mishkan.menorahZ]),
+  shiloh: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.shiloh.vesselsX, 1.9, ERA_LAYOUT.shiloh.menorahZ]),
   bayis_rishon: lamps([-98.8, 3.2, 3], [-95, 2, 7.6]),
-  bayis_sheni_ezra: lamps([-96, 25.2, 3], [-100, 24.1, 7.5]),
-  bayis_sheni: lamps([-104, 25.2, 3], [-100, 24.1, 7.5]),
+  bayis_sheni_ezra: lamps([-96, 25.2, 2.5], [-100, 24.1, ERA_LAYOUT.bayis_sheni_ezra.menorahZ]),
+  bayis_sheni: lamps([-104, 25.2, 2.5], [-100, 24.1, ERA_LAYOUT.bayis_sheni.menorahZ]),
 };
 /** From his left, with the hem, the Choshen and the Tzitz in view. He faces west. */
 const kohenGadolView = (era: EarlierEra): EraCamera => {
@@ -501,7 +501,7 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
       if (era === 'mishkan') return { pos: [-105, 3.2, 0.2], target: [-108, 2.3, -3], fov: 48 };
       if (era === 'shiloh') return { pos: [-104.6, 3.4, 0.6], target: [-108, 1.5, -3], fov: 48 };
       if (era === 'bayis_rishon') return { pos: [-98.8, 3.8, -3], target: [-95, 2.8, -7.6], fov: 48 };
-      return { pos: [-95.6, 26, -3.2], target: [-100, 23.9, -7.5], fov: 48 };
+      return { pos: [-95.6, 26, -2.7], target: [-100, 23.9, ERA_LAYOUT.bayis_sheni.shulchanZ], fov: 48 };
     case 'beisHaMitbachayimGrid': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
     case 'roofMaakehHeight': return { pos: [-37, 129, 32], target: [-51, 120, 27], fov: 38 };
     case 'herodianMarbleCourses': return { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 };
@@ -623,17 +623,17 @@ const VESSEL_VIEWS: Readonly<Partial<Record<EarlierEra, Readonly<Record<string, 
   ]),
   bayis_sheni_ezra: viewsOf([
     [['kiyor', 'avodah_kiyor'], [-28, 21.6, 13], [-35, 18, 16.5]],
-    [['shulchan', 'avodah_shulchan'], [-95.6, 26, -3.2], [-100, 23.9, -7.5]],
+    [['shulchan', 'avodah_shulchan'], [-95.6, 26, -2.7], [-100, 23.9, ERA_LAYOUT.bayis_sheni_ezra.shulchanZ]],
     [['mizbeach_hazahav'], [-90.6, 25.8, 3.6], [-95, 23.6, 0]],
     [['paroches'], [-91, 29, 3], [-113, 33, 0]],
     [['beis_hamitbachayim'], [8, 31, -20], [-13, 18, -38]],
     [['leviim_choir', 'musical_instruments'], [4.2, 20.4, 8], [10.5, 17.8, 14.5]],
     [['avodah_birchas_kohanim'], [-37, 27, 0], [-49, 23, 0]],
     [['avodah_guards'], [148, 11, 1], [160, 8.5, 5]],
-    [['lechem_hapanim'], [-97, 24.8, -4.6], [-100, 23.9, -7.5]],
+    [['lechem_hapanim'], [-97, 24.8, -4.1], [-100, 23.9, ERA_LAYOUT.bayis_sheni_ezra.shulchanZ]],
   ]),
   bayis_sheni: viewsOf([
-    [['lechem_hapanim'], [-97, 24.8, -4.6], [-100, 23.9, -7.5]],
+    [['lechem_hapanim'], [-97, 24.8, -4.1], [-100, 23.9, ERA_LAYOUT.bayis_sheni.shulchanZ]],
   ]),
 };
 /** The altar of the Second House is that of the Third, 13 amos west and 12 amos higher, so a camera moves with it. */

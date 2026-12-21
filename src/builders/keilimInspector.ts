@@ -2087,21 +2087,23 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
     for (let i = 4; i < MENORAH.goblets.length; i++) {
       const seat = at(g, rel(MENORAH.goblets[i]!));
       orientOnBranch(seat, (i - 4) % nBranches);
+      seat.scale.setScalar(0.8);
       mesh(seat, gold, gevia.clone());
     }
     for (let i = 5; i < MENORAH.knops.length; i++) {
       const seat = at(g, rel(MENORAH.knops[i]!));
       orientOnBranch(seat, (i - 5) % nBranches);
-      seat.scale.setScalar(0.76);
+      seat.scale.setScalar(0.66);
       mesh(seat, gold, kaftor.clone());
     }
     for (let i = 3; i < MENORAH.flowers.length; i++) {
       const seat = at(g, rel(MENORAH.flowers[i]!));
       orientOnBranch(seat, (i - 3) % nBranches);
+      seat.scale.setScalar(0.85);
       mesh(seat, gold, perach.clone());
       const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
       const clearance = MENORAH.height - seat.position.y;
-      if (reach > 1e-4) seat.scale.setScalar(Math.min(1, clearance / reach));
+      if (reach > 1e-4) seat.scale.setScalar(Math.min(0.85, (0.85 * clearance) / reach));
     }
   }
 
@@ -2135,6 +2137,8 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       30,
       spout,
     );
+    const lampScale = MENORAH.lampScale;
+    bowl.scale(lampScale, lampScale, lampScale);
     const wickMode = studioShittah().nerMaaraviWicks;
     const perpetualIdx = wickMode === 'westernmost' ? 0 : wickMode === 'second_east' ? 5 : 3;
     MENORAH.lamps.forEach((p, i) => {
@@ -2153,7 +2157,8 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         const [r] = spout(angle, 0.1335, 0.102);
         pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
       }
-      mesh(lamp, oil, surface, [0, 0.102, 0]);
+      surface.scale(lampScale, lampScale, lampScale);
+      mesh(lamp, oil, surface, [0, 0.102 * lampScale, 0]);
       const path = new THREE.CatmullRomCurve3(
         [
           [0, 0.07, 0.012],
@@ -2170,6 +2175,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
       }
       wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      wick.scale(lampScale, lampScale, lampScale);
       mesh(lamp, linen, wick);
 
       // Zero PointLight shader flame positioned in meters on the lamps part root so it moves during explode
@@ -2181,9 +2187,9 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       flame.object.userData.menorahLampIdx = i;
       flame.object.userData.menorahLampRole = 'flame';
       flame.object.position.set(
-        (rp[0] + dx * 0.18) * ctx.unitScale,
-        (rp[1] + 0.178) * ctx.unitScale,
-        (rp[2] + dz * 0.18) * ctx.unitScale,
+        (rp[0] + dx * MENORAH.wickOut) * ctx.unitScale,
+        (rp[1] + MENORAH.wickY) * ctx.unitScale,
+        (rp[2] + dz * MENORAH.wickOut) * ctx.unitScale,
       );
       root.add(flame.object);
       ctx.effects.push(flame);
@@ -2192,9 +2198,9 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   return {
-    pos: new THREE.Vector3(3.95, 2.24, 3.45),
-    target: new THREE.Vector3(0.28, 0.94, 0),
-    radius: 1.9,
+    pos: new THREE.Vector3(3.2, 1.95, 2.55),
+    target: new THREE.Vector3(0.22, 0.92, 0),
+    radius: 1.45,
   };
 }
 

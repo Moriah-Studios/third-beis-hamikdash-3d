@@ -447,7 +447,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'La salle revêtue d’or (haute de 40 coudées dans les Deuxième et Troisième Temples ; 30 coudées dans le Premier Temple selon Mélakhim I 6:2) abrite la Ménora au sud, le Choul’han au nord et l’autel de l’encens plus à l’est.',
     reconciliation:
-      'Les corniches dorées et le plafond à caissons rythment les parois pour la présentation visuelle. Yoma 33b et Mena’hoth 98b placent le Choul’han et la Ménora à 2½ coudées des murs nord et sud ; le modèle mesure jusqu’à l’axe central de chaque ustensile. Mélakhim I 6:18 mentionne des péka’im (gourdes) et des p’touri tsitsim (fleurs épanouies) sculptés sur les parois ; ils accompagnent les kérouvim à double profil et les palmiers de Yechezkel 41:18–19 dans le motif mural.',
+      'Les corniches dorées et le plafond à caissons rythment les parois pour la présentation visuelle. Yoma 33b et Mena’hoth 99a placent le Choul’han et la Ménora à 2½ coudées libres des murs nord et sud ; le modèle mesure cet espace libre de 2½ coudées entre chaque mur et le bord extérieur de chaque ustensile. Mélakhim I 6:18 mentionne des péka’im (gourdes) et des p’touri tsitsim (fleurs épanouies) sculptés sur les parois ; ils accompagnent les kérouvim à double profil et les palmiers de Yechezkel 41:18–19 dans le motif mural.',
   },
   clerestory_windows: {
     title: 'Hautes fenêtres évasées vers l’extérieur',
@@ -726,7 +726,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   menorah: {
     title: 'Ménora · sept lampes',
-    dimension: '18 téfa’him · 3 coudées · 1,44 m jusqu’aux supports. Envergure du modèle : 3,9 coudées · 1,872 m',
+    dimension: '18 téfa’him · 3 coudées · 1,44 m jusqu’aux supports. Envergure du modèle : 2 coudées (12 téfa’him) · 0,96 m',
     summary:
       'Six branches droites s’élèvent par paires depuis un fût central placé côté sud. Les sept lampes s’alignent du nord au sud.',
     subDetails: [

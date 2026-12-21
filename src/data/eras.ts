@@ -104,9 +104,11 @@ const mishkanPlan = {
   altar: [-59, 0, 0],
   // Rashi to Shemos 30:18 places it south of the axis. The offset is illustrative.
   kiyor: [-80, 0, 3.8],
-  // Western half of the Kodesh, 2½ amos from either side wall (Rashi, Shemos 26:35).
+  // Western half of the Kodesh, 2½ amos clear from either side wall to the outer edge (Yoma 33b, Menachos 99a).
   vesselsX: -112,
-  vesselsZ: 2.5,
+  vesselsZ: 1.5,
+  menorahZ: 1.5,
+  shulchanZ: -2,
   incenseX: -110,
 } as const
 
@@ -155,6 +157,8 @@ const secondTemplePlan = {
   altarTopY: secondTempleLevels.kohanim + (MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]),
   kiyor: [-35, 16, 16.5],
   heichalEast: -51,
+  menorahZ: 6.5,
+  shulchanZ: -7,
 } as const
 
 export const ERA_LAYOUT = {
@@ -171,12 +175,14 @@ export const ERA_LAYOUT = {
     house: { x0: -140, x1: -68, halfWidth: 16, height: 30 },
     altar: [-13, 0, 0],
     sea: [-38, 0, 46],
-    // Menachos 98b–99a. Illustrative spacing in the western twenty amos.
-    // Mirror the south (Menoros) coordinates across Z for the northern tables.
+    // Menachos 98b–99a. Outer rows leave 2½ amos clear to the ±10 walls (Menorah span 2, Shulchan width 1).
     rowsX: [-111, -108, -105, -102, -99],
-    rowsZ: [3.55, 7.75],
+    rowsZ: [3.05, 6.5],
+    shulchanRowsZ: [-3.05, -7],
     vesselsX: -103.5,
-    vesselsZ: 5.65,
+    vesselsZ: 4.75,
+    menorahZ: 4.75,
+    shulchanZ: -5,
     incenseX: -96,
     pillarX: -55.5,
   },
@@ -675,7 +681,7 @@ const EZRA: TempleEraSpec = {
       id: 'ezra-menorah',
       en: { label: 'The Hasmonean Menorah', detail: 'The Sages recount how the Hasmoneans began with iron spits plated in tin. As funds grew, they made a silver Menorah and finally one of gold.', citation: 'Menachos 28b · Rosh Hashanah 24b' },
       he: { label: 'מנורת החשמונאים', detail: 'לדברי חכמים, החשמונאים עשו תחילה מנורה משפודי ברזל מצופים בדיל. כשהעשירו עשו מנורת כסף ולבסוף מנורת זהב.', citation: 'מנחות כ״ח ע״ב · ראש השנה כ״ד ע״ב' },
-      cameraAmos: { pos: [-94, 26, 1], target: [-100, 24, 7.5], fov: 50 },
+      cameraAmos: { pos: [-94, 26, 0.5], target: [-100, 24, 6.5], fov: 50 },
     },
     {
       id: 'ezra-stone',
@@ -1019,7 +1025,7 @@ const SHLISHI: TempleEraSpec = {
         detail: 'מנורת ששה קנים ישרים עומדת בדרום, השולחן בצפון ומזבח הזהב ביניהם.',
         citation: `יחזקאל ${hv(41, 21, 22)} • רמב״ם בית הבחירה פרק ג׳`,
       },
-      cameraAmos: { pos: [-98.7, 13.5, 3.9], target: [-98.5, 12.8, 7.5], fov: 55 },
+      cameraAmos: { pos: [-98.7, 13.5, 2.9], target: [-98.5, 12.8, 6.5], fov: 55 },
     },
     {
       id: 'shlishi-aron',
@@ -1161,7 +1167,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(27, [-104, 16, 23], [-114, 7, 4], 56, 'midday'),
       shot(30, [-117, 19, 16], [-117, 9, 1], 56, 'midday'),
       shot(31, [-101, 4, 0], [shiloh.incenseX, 2, 0], 64, 'midday', true),
-      shot(35, [-104, 3.7, -1], [shiloh.vesselsX, 2, shiloh.vesselsZ], 57, 'midday'),
+      shot(35, [-104, 3.7, -1], [shiloh.vesselsX, 2, shiloh.menorahZ], 57, 'midday'),
       shot(38, [-111, 3.6, -1], [-116, 1.9, 0], 59, 'midday'),
       shot(39, [-120, 4, -2], [stoneX, 1.9, 0], 57, 'tamid_afternoon', true),
       shot(45, [-121, 2.6, 0.5], [stoneX, 1.9, 0], 60, 'tamid_afternoon'),
@@ -1248,8 +1254,8 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(31, [-16, 44, 45], [ezra.heichalEast, 47, 19], 57, 'midday'),
       shot(34, [-44, 39, 49], [-68, 38, 30], 54, 'midday'),
       shot(35, [-83, 28, 0], [-100, 24, 2], 63, 'tamid_afternoon', true),
-      shot(39, [-92, 26, 0], [-100, 24, 7.5], 53, 'tamid_afternoon'),
-      shot(42, [-97, 25, 3], [-100, 24, 7.5], 56, 'tamid_afternoon'),
+      shot(39, [-92, 26, 0], [-100, 24, 6.5], 53, 'tamid_afternoon'),
+      shot(42, [-97, 25, 2.2], [-100, 24, 6.5], 56, 'tamid_afternoon'),
       shot(43, [-116, 27, -3], ezra.stone, 50, 'tamid_afternoon', true),
       shot(49, [-120, 24.5, 1], ezra.stone, 52, 'tamid_afternoon'),
       shot(50, [48, 93, -95], [-77, 32, 0], 52, 'twilight', true),

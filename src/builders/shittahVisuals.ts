@@ -2222,8 +2222,8 @@ export function buildShittahVisuals(
   const keepNerMaaravi = (menorah: THREE.Object3D, angle: number): void => {
     menorah.traverse((o) => {
       if (o.userData.nerMaaravi) turnBowlBack(o, angle);
-      // The flame of the middle lamp is the origin of its batch, and the fourth of the seven. It stands 0.18 amah west of its bowl.
-      if (o.name === 'menorah-flames' || o.name === 'menorah-halos') turnFlamesBack(o, [3], { x: 0.18 * AMAH, z: 0 }, angle);
+      // The flame of the middle lamp is the origin of its batch, and the fourth of the seven. It stands MENORAH.wickOut west of its bowl.
+      if (o.name === 'menorah-flames' || o.name === 'menorah-halos') turnFlamesBack(o, [3], { x: MENORAH.wickOut * AMAH, z: 0 }, angle);
     });
   };
 
@@ -3018,8 +3018,8 @@ export function buildShittahVisuals(
           if (middles && turnFlamesBack(o, middles, middle, angle)) moved = true;
         });
       }
-      // In the narrow Mishkan and Shiloh tents, slide the north–south Shulchan 0.40 amos north (matching `vesselsOfMoshe`) to keep the aisle clear.
-      const tentShulchanShiftZ = era === 'mishkan' || era === 'shiloh' ? -amah(0.4) : 0;
+      // In the narrow Mishkan and Shiloh tents, slide the north–south Shulchan 0.75 amos north (matching `vesselsOfMoshe`) to keep the aisle clear.
+      const tentShulchanShiftZ = era === 'mishkan' || era === 'shiloh' ? -amah(0.75) : 0;
       turn('copy: Shulchan', wants.shulchan, [], 'bread', false, tentShulchanShiftZ);
       if (moved) controller.onMoved?.();
     }

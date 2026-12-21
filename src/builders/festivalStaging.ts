@@ -8854,9 +8854,10 @@ function drawTinMenorah(m: Model): void {
       // The spit is fixed to the shaft with wire.
       m.ball(a, v3(0.075, 0.06, 0.075), shade(IRON, 0.7), 7, 3);
     }
+    const s = MENORAH.lampScale;
     for (const lamp of MENORAH.lamps) {
       const p = local(lamp);
-      m.within(frame(p.x, p.y, p.z), () => m.turned([[0.03, -0.05], [0.1, 0.0], [0.152, 0.09], [0.156, 0.125], [0.138, 0.11], [0.06, 0.04], [0, 0.03]], 14, { color: (i) => shade(TIN, i > 3 ? 0.62 : 1) }));
+      m.within(frame(p.x, p.y, p.z), () => m.turned([[0.03 * s, -0.05 * s], [0.1 * s, 0.0], [0.152 * s, 0.09 * s], [0.156 * s, 0.125 * s], [0.138 * s, 0.11 * s], [0.06 * s, 0.04 * s], [0, 0.03 * s]], 14, { color: (i) => shade(TIN, i > 3 ? 0.62 : 1) }));
     }
   });
   m.take(WHITE);
@@ -8952,7 +8953,7 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
   {
     const [x, y, z] = site.menorah;
     // In the Heichal, between the Menorah and the door, and away from the lamps, which do not burn yet.
-    const at = (dx: number, dz: number, dy = 0): Vec3 => (tent ? [x + 3.6 + dx * 0.62, y + dy, z - 3.4 + dz * 0.62] : [x + 12.6 + dx, y + dy, z - 7.4 + dz]);
+    const at = (dx: number, dz: number, dy = 0): Vec3 => (tent ? [x + 3.6 + dx * 0.62, y + dy, z - 1.8 + dz * 0.62] : [x + 12.6 + dx, y + dy, z - 7.4 + dz]);
     const finder = kit.figure('Kohen who found the cruse', 'near', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, {
       right: [-0.22, 2.42, 0.90], left: [0.22, 2.38, 0.90], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, palms: { right: [1, 0.2, 0], left: [-1, 0.2, 0] }, nod: 0.2, curl: 0.8,
     }, (m) => { m.within(frame(0, 2.28, 0.98, 0.1), () => drawCruse(m, true)); });
@@ -9070,10 +9071,10 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     const source = own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah';
     const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1])
       : era === 'bayis_sheni' ? y + 0.9 : y;
-    const lampZ = tent ? z - Math.sign(z) * 0.7 : z;
+    const lampZ = z;
     const men = kit.living([
       // He trims the seven lamps and lights them, one after the other, in the place of the one who does so every day.
-      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, lampY, lampZ], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
+      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, lampY, lampZ], yaw: WEST, gap: Math.abs(MENORAH.lamps[1]![2] - MENORAH.lamps[0]![2]) * AMAH, table: (y + MENORAH.height - lampY) * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
       // Step the second Kohen cleanly west onto open Heichal floor (>= 4.2 amos clear of lampStep and >= 5.3 amos clear of tend_menorah in Bayis Shlishi).
       { role: 'kohen', action: 'stand', at: [x - 3.6 * k, y, z - 2.8 * k], yaw: heading(3.6, 2.8), seed: 82, detail: 0.012, name: 'a Kohen who sees the wonder', source },
     ]);
@@ -9088,7 +9089,7 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
       lamps: own ? [{ at: toV3([x, y + MENORAH.height + 0.5, z - 0.4]), color: 0xffb562, power: 9, seed: 6 }] : [],
       hides: [
         ...['lights', ...(own ? ['menorah_straight', 'menorah_curved', 'era_menorah_straight', 'era_menorah_curved'] : [])].map((name) => ({ name, near: site.menorah })),
-        ...(era === 'bayis_rishon' ? [{ name: 'lights', near: [-110, 0.08, 7.75] as const }] : []),
+        ...(era === 'bayis_rishon' ? [{ name: 'lights', near: [-110, 0.08, ERA_LAYOUT.bayis_rishon.rowsZ[1]] as const }] : []),
       ],
       update: (t) => men.update(t),
     }));

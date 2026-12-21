@@ -447,7 +447,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'La sala revestida de oro (de 40 amot de altura en el Segundo y Tercer Templo; 30 amot en el Primer Templo según Melajim I 6:2) alberga la Menorah al sur, el Shulján al norte y el altar del incienso más al este.',
     reconciliation:
-      'Las cornisas doradas y el techo artesonado articulan las superficies para el recorrido visual. Yomá 33b y Menajot 98b ubican el Shulján y la Menorah a 2½ amot de los muros norte y sur; el modelo mide hasta el eje central de cada utensilio. Melajim I 6:18 menciona peka’im (calabazas ornamentales) y peturei tzitzim (flores abiertas) en los muros tallados, que acompañan a los Keruvim de doble perfil y a las palmeras de Yejezkel 41:18–19 en el motivo mural.',
+      'Las cornisas doradas y el techo artesonado articulan las superficies para el recorrido visual. Yomá 33b y Menajot 99a ubican el Shulján y la Menorah a 2½ amot libres de los muros norte y sur; el modelo mide esta holgura de 2½ amot desde cada muro hasta el borde exterior de cada utensilio. Melajim I 6:18 menciona peka’im (calabazas ornamentales) y peturei tzitzim (flores abiertas) en los muros tallados, que acompañan a los Keruvim de doble perfil y a las palmeras de Yejezkel 41:18–19 en el motivo mural.',
   },
   clerestory_windows: {
     title: 'Ventanas altas abocinadas hacia el exterior',
@@ -726,7 +726,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   menorah: {
     title: 'Menorah · siete lámparas',
-    dimension: '18 tefajim · 3 amot · 1.44 m hasta los asientos. Envergadura del modelo 3.9 amot · 1.872 m',
+    dimension: '18 tefajim · 3 amot · 1.44 m hasta los asientos. Envergadura del modelo 2 amot (12 tefajim) · 0.96 m',
     summary:
       'Seis brazos rectos ascienden en pares desde un tallo central en el lado sur. Las siete lámparas se alinean de norte a sur.',
     subDetails: [

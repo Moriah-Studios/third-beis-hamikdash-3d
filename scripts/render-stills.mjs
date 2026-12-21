@@ -102,15 +102,15 @@ export async function draw(page, time, camera, hud) {
   }, { time, camera, hud });
 }
 
-// Cameras use world metres. The northern table is at (-47.52, 4.32, -3.60)
-// and the Kohen faces it from z = -2.784. Look across both from the southeast.
+// Cameras use world metres. The northern table is at (-47.52, 4.32, -3.36)
+// and the Kohen faces it from z = -2.544. Look across both from the southeast.
 const shots = [
   ['01-dawn-mount-of-olives', 4],
   ['02-eastern-gates-and-outer-court', 18],
   ['03-azarah-mizbeach-and-kiyor', 30],
   ['04-ulam-and-heichal-vista', 44],
   ['05-menorah-and-kohen', 53],
-  ['07-shulchan-lechem-hapanim', 57, [[-44.63, 5.82, -2.12], [-47.52, 5.24, -3.28], 49]],
+  ['07-shulchan-lechem-hapanim', 57, [[-44.63, 5.82, -1.88], [-47.52, 5.24, -3.04], 49]],
   ['08-kodesh-hakodashim-aron-habris', 67],
   ['09-prophetic-spring-and-kohanim', 75],
   ['10-twilight-over-har-habayis', 88.5],

@@ -759,7 +759,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'menorahBranches', zone: 'vessels_garments', values: ['straight', 'curved'],
-    focusAmos: { pos: [-104.3, 12.4, 7.1], target: [-99, 11.8, 7.5], fov: 46 },
+    focusAmos: { pos: [-104.3, 12.4, 6.1], target: [-99, 11.8, 6.5], fov: 46 },
     en: {
       title: 'Menorah branches',
       optionA: choice('Straight', 'Three pairs rise diagonally to the height of the central lamp.', 'Rashi on Shmos 25:32 · Rambam, Commentary to Menachos 3:7'),
@@ -1193,7 +1193,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'bazichimPlacement', zone: 'vessels_garments', values: ['rambam_beside', 'rashi_atop'],
-    focusAmos: { pos: [-96.5, 13.4, -5.6], target: [-99, 12.1, -7.5], fov: 44 },
+    focusAmos: { pos: [-96.5, 13.4, -5.1], target: [-99, 12.1, -7], fov: 44 },
     en: {
       title: 'Placement of the Bazichim (frankincense bowls)',
       optionA: choice('Rambam · On the table beside the stacks', 'Two golden flat-bottomed bowls rest directly on the Shulchan surface within the two-tefach gap between the two stacks of showbread.', 'Rambam, Hilchos Beis HaBechirah 3:14 · Hilchos Temidin 5:2'),
@@ -1249,7 +1249,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'menorahEmergency', zone: 'vessels_garments', values: ['gold_mikshah', 'non_gold_hollow'],
-    focusAmos: { pos: [-104.3, 12.4, 7.1], target: [-99, 11.8, 7.5], fov: 46 },
+    focusAmos: { pos: [-104.3, 12.4, 6.1], target: [-99, 11.8, 6.5], fov: 46 },
     en: {
       title: 'Menorah material & ornamentation',
       optionA: choice('Beaten gold (mikshah) · Full ornaments', 'Made of one solid talent of beaten gold with 22 goblets, 11 knops, and 9 flowers as commanded for the ideal Mikdash Menorah.', 'Rambam, Hilchos Beis HaBechirah 3:4–5 · Shemos 25:31–36'),
@@ -1333,7 +1333,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'menorahBase', zone: 'vessels_garments', values: ['rambam_tripod', 'rashi_box'],
-    focusAmos: { pos: [-103.5, 11.6, 6.2], target: [-99, 10.6, 7.5], fov: 42 },
+    focusAmos: { pos: [-103.5, 11.6, 5.2], target: [-99, 10.6, 6.5], fov: 42 },
     en: {
       title: 'Shape of the Menorah base (Yerech)',
       optionA: choice('Rambam · Three-legged tripod', 'The central shaft rests on a triangular flared base supported by three curved legs, per Hilchos Beis HaBechirah.', 'Rambam, Hilchos Beis HaBechirah 3:2 · Shemos 25:31'),
@@ -1347,7 +1347,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'shulchanMisgeres', zone: 'vessels_garments', values: ['rambam_below', 'rashi_above'],
-    focusAmos: { pos: [-96.5, 13.0, -5.8], target: [-99, 11.6, -7.5], fov: 42 },
+    focusAmos: { pos: [-96.5, 13.0, -5.3], target: [-99, 11.6, -7], fov: 42 },
     en: {
       title: 'Position of the Shulchan frame (Misgeres)',
       optionA: choice('Rambam & Tosafos · Structural apron below tabletop', 'The one-tefach wooden frame joins the four legs beneath the tabletop to brace the table, leaving the top flush.', 'Menachos 96b · Tosafos there · Rambam, Hilchos Beis HaBechirah 3:13'),
@@ -1487,7 +1487,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'menorahHeight', zone: 'vessels_garments', values: ['shmuel_18', 'toras_haolah_17'],
-    focusAmos: { pos: [-94.6, 12.8, 4.5], target: [-99, 11.7, 7.5], fov: 48 },
+    focusAmos: { pos: [-94.6, 12.8, 3.5], target: [-99, 11.7, 6.5], fov: 48 },
     en: {
       title: 'Menorah Height (18 vs. 17+ Tefachim)',
       optionA: choice('Shmuel & Rambam · 18 tefachim (3 amos)', 'Per Shmuel in the name of an elder (Menachos 28b), Baraisa d’Meleches HaMishkan ch. 10, and Rambam, the Menorah stands eighteen tefachim (three full amos) high.', 'Bavli Menachos 28b · Baraisa d’Meleches HaMishkan ch. 10 · Rambam, Hilchos Beis HaBechirah 3:10'),
@@ -1543,7 +1543,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'shulchanTubes', zone: 'vessels_garments', values: ['chachamim_senifim', 'r_yehudah_no_senifim'],
-    focusAmos: { pos: [-96, 13.3, -4.6], target: [-99, 12.4, -7.5], fov: 42 },
+    focusAmos: { pos: [-96, 13.3, -4.1], target: [-99, 12.4, -7], fov: 42 },
     en: {
       title: 'Shulchan Supports (Forked Senifim vs. Misgeres Only)',
       optionA: choice('Chachamim & Rambam · 4 forked Senifim + 28 half-reeds', 'Four forked golden Senifim uprights stand beside the Shulchan to support the twenty-eight split hollow half-reeds separating the twelve loaves.', 'Mishnah Menachos 11:6 · Bavli Menachos 94b, 97a · Rambam, Hilchos Beis HaBechirah 3:15'),
@@ -1615,7 +1615,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'nerMaaraviWicks', zone: 'vessels_garments', values: ['middle_inward', 'westernmost', 'second_east'],
-    focusAmos: { pos: [-103.5, 13.0, 6.2], target: [-99, 12.6, 7.5], fov: 40 },
+    focusAmos: { pos: [-103.5, 13.0, 5.2], target: [-99, 12.6, 6.5], fov: 40 },
     en: {
       title: 'Ner Maaravi & Menorah Wick Orientation',
       optionA: choice('R’ Elazar b’R’ Shimon & Rambam · Middle Lamp West, Six Inward', 'With the Menorah aligned north–south, the central shaft lamp faces west toward the Kodesh HaKodashim (Ner Maaravi), and the three lamps on either side angle inward toward the central shaft.', 'Bavli Menachos 98b · Bavli Shabbos 22b · Rambam, Hilchos Beis HaBechirah 3:8'),
@@ -1631,7 +1631,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'menorahGoblets', zone: 'vessels_garments', values: ['upright', 'inverted_rambam'],
-    focusAmos: { pos: [-103.2, 12.6, 6.5], target: [-99, 12.0, 7.5], fov: 38 },
+    focusAmos: { pos: [-103.2, 12.6, 5.5], target: [-99, 12.0, 6.5], fov: 38 },
     en: {
       title: 'Orientation of the Menorah Goblets (Gevi’im)',
       optionA: choice('Rashi & Rambam Text · Upright Alexandrian Goblets', 'The twenty-two almond-blossom goblets open upward like tall narrow Alexandrian drinking cups along the central shaft and six branches.', 'Shemos 25:33 · Rashi there · Rambam, Hilchos Beis HaBechirah 3:9'),
@@ -1773,7 +1773,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'shulchanDimensions', zone: 'vessels_garments', values: ['r_meir_12x6', 'r_yehudah_10x5'],
-    focusAmos: { pos: [-95, 13.3, -4], target: [-99, 12, -7.5], fov: 49 },
+    focusAmos: { pos: [-95, 13.3, -3.5], target: [-99, 12, -7], fov: 49 },
     en: {
       title: 'Shulchan Dimensions (6-Tefach vs. 5-Tefach Amah)',
       optionA: choice('R’ Meir · 12 × 6 tefachim (6-tefach amah)', 'Measured in six-tefach amos: a 12 × 6 tefachim tabletop with a 2-tefach central gap between the two stacks and 2-tefach raised loaf walls.', 'Mishnah Menachos 11:5 · Mishnah Keilim 17:9–10 · Bavli Menachos 96a'),

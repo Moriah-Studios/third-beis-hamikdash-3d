@@ -160,7 +160,7 @@ export const KEILIM_HALACHAH: ShiurLesson = {
         he: 'המנורה הייתה מקשה אחת של זהב טהור, ועליה שבעה נרות (שמות כה, לא–לז). היא עמדה בדרום ההיכל והשולחן בצפונו (בבא בתרא כה ע״ב). לדעת הרמב״ם קני המנורה ישרים, כבדגם הזה.',
       },
       era: 'bayis_shlishi',
-      cameraAmos: { pos: [-94.6, 12.8, 4.5], target: [-99, 11.7, 7.5], fov: 48 },
+      cameraAmos: { pos: [-94.6, 12.8, 3.5], target: [-99, 11.7, 6.5], fov: 48 },
       keilimId: 'menorah',
       shittah: { menorahBranches: 'straight' },
       sourceId: 'menorah',
@@ -182,7 +182,7 @@ export const KEILIM_HALACHAH: ShiurLesson = {
         he: 'השולחן היה באורך שתי אמות, ברוחב אמה ובגובה אמה וחצי (שמות כה, כג). עליו הונחו שתים עשרה חלות לחם הפנים בשתי מערכות של שש. מחליפים אותן בכל שבת (ויקרא כד, ה–ח).',
       },
       era: 'bayis_shlishi',
-      cameraAmos: { pos: [-95, 13.3, -4], target: [-99, 12, -7.5], fov: 49 },
+      cameraAmos: { pos: [-95, 13.3, -3.5], target: [-99, 12, -7], fov: 49 },
       keilimId: 'shulchan',
       sourceId: 'shulchan',
       challenge: {

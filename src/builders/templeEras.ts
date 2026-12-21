@@ -3220,9 +3220,9 @@ class Workshop {
         const dz = Math.sign(3 - i);
         const dx = dz ? 0 : -1;
         const p: V3 = [
-          at[0] + lamp[0] - MENORAH.position[0] + dx * 0.18,
-          at[1] + lamp[1] - MENORAH.position[1] + 0.178,
-          at[2] + lamp[2] - MENORAH.position[2] + dz * 0.18,
+          at[0] + lamp[0] - MENORAH.position[0] + dx * MENORAH.wickOut,
+          at[1] + lamp[1] - MENORAH.position[1] + MENORAH.wickY,
+          at[2] + lamp[2] - MENORAH.position[2] + dz * MENORAH.wickOut,
         ];
         const seed = 3 + n * 7 + i;
         flameList.push({ p, seed, lean: [dx * 0.12, dz * 0.12], middle: i === 3 });
@@ -6778,16 +6778,16 @@ function buildMishkan(store: Store): BuiltEra {
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
   aron(w, [L.aron[0], 0.052, L.aron[2]], true);
-  w.menorahs([{ at: [L.vesselsX, 0.052, L.vesselsZ] }], 'menorah', [0]);
+  w.menorahs([{ at: [L.vesselsX, 0.052, L.menorahZ] }], 'menorah', [0]);
   w.fill('Kodesh', [-107.5, 7.4], 9, 5);
   w.fill('Kodesh HaKodashim', [-123, 7.4], 9, 5);
   // Zero-cost shader-slot pad (decay=2 skips roomLights) so Mishkan shares NUM_POINT_LIGHTS=6 with all eras.
   w.fill('shader pad 1', [-123, 7.4], 0, 0.01, 2);
-  shulchan(w, [L.vesselsX, 0.052, -L.vesselsZ]);
+  shulchan(w, [L.vesselsX, 0.052, L.shulchanZ]);
   incenseAltar(w, [L.incenseX, 0.052, 0], 4);
   w.kohenGadolAt('mishkan');
-  w.person('lights', [L.vesselsX + 1.25, 0.052, L.vesselsZ], WEST);
-  w.person('bread', [L.vesselsX + 2.1, 0.052, -L.vesselsZ], WEST);
+  w.person('lights', [L.vesselsX + 1.25, 0.052, L.menorahZ], WEST);
+  w.person('bread', [L.vesselsX + 2.1, 0.052, L.shulchanZ], WEST);
 
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
@@ -8078,8 +8078,8 @@ function buildShiloh(store: Store): BuiltEra {
 
   // --- The vessels that Moshe made -------------------------------------------------------------
   aron(w, [L.aron[0], inside, L.aron[2]], true);
-  w.menorahs([{ at: [L.vesselsX, inside, L.vesselsZ] }], 'menorah', [0]);
-  shulchan(w, [L.vesselsX, inside, -L.vesselsZ]);
+  w.menorahs([{ at: [L.vesselsX, inside, L.menorahZ] }], 'menorah', [0]);
+  shulchan(w, [L.vesselsX, inside, L.shulchanZ]);
   incenseAltar(w, [L.incenseX, inside, 0], 14);
   w.fill('Kodesh', [-107.5, 7.2], 12, 5.5);
   w.fill('Kodesh HaKodashim', [-123, 7.2], 12, 5.5);
@@ -8088,9 +8088,9 @@ function buildShiloh(store: Store): BuiltEra {
   w.fill('shader pad 2', [-123, 7.2], 0, 0.01, 2);
   w.kohenGadolAt('shiloh');
   // He tends the lamps from the west, so that a visitor who comes in sees the Menorah and not his back.
-  w.person('lights', [L.vesselsX - 1.25, inside, L.vesselsZ], EAST);
+  w.person('lights', [L.vesselsX - 1.25, inside, L.menorahZ], EAST);
   // Behind the table, so that the way to the Paroches stays free.
-  w.person('bread', [L.vesselsX, inside, -L.vesselsZ - 1.55], SOUTH);
+  w.person('bread', [L.vesselsX, inside, L.shulchanZ - 1.55], SOUTH);
 
   // --- The court: the altar of bronze, the Kiyor, and the Kohanim ------------------------------
   bronzeAltar(w, L.altar, 'stone', 71);
@@ -9354,21 +9354,23 @@ function buildRishon(store: Store): BuiltEra {
   // All lamps stand in the south and all tables in the north, with those of Moshe in the middle
   // and five on each side of them. Menachos 98b–99a.
   w.screens = { x0: hx0, x1: hx1, half: 10.5, top: H, gaps: [{ x: -113.1, open: 1.38, top: 10.4 }, { x: -71, open: 5, top: 20 }], windows: true };
-  const rows = (side: number): Spot[] => L.rowsZ.flatMap(z =>
-    L.rowsX.map((x): Spot => ({ at: [x, floor, side * z] })));
-  w.menorahs([{ at: [L.vesselsX, floor, L.vesselsZ] }], 'menorah', [0]);
+  const menorahRows = (): Spot[] => L.rowsZ.flatMap(z =>
+    L.rowsX.map((x): Spot => ({ at: [x, floor, z] })));
+  const shulchanRows = (): Spot[] => L.shulchanRowsZ.flatMap(z =>
+    L.rowsX.map((x): Spot => ({ at: [x, floor, z] })));
+  w.menorahs([{ at: [L.vesselsX, floor, L.menorahZ] }], 'menorah', [0]);
   // Light only [1] beside Moshe's Menorah ([0]) so bayis_rishon matches Ezra/Sheni at 6 PointLights,
   // avoiding a full duplicate NUM_POINT_LIGHTS=7 WebGL2 shader program suite (~30+ programs).
   // Flanking flames live in 'rishon-ten-active' so toggling `rishonTenVessels` switches between all 10 active vs Moshe's alone (Menachos 98b–99a).
-  w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1], 'rishon-ten-active');
+  w.menorahs(menorahRows(), 'rishon_ten_menoros_shulchanos', [1], 'rishon-ten-active');
   const bakedLechemClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
-  shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);
+  shulchan(w, [L.vesselsX, floor, L.shulchanZ], bakedLechemClones);
   // Solomon's 10 flanking golden tables always stand in the Heichal (I Melachim 7:48); their loaves, tubes, and bowls
   // live in 'rishon-ten-active' while Moshe's central Shulchan always stays loaded (Menachos 98b–99a).
   w.row(
     store.parts('Shulchan'),
     SHULCHAN.position,
-    rows(-1),
+    shulchanRows(),
     0.009,
     'rishon_ten_menoros_shulchanos',
     undefined,
@@ -9378,7 +9380,7 @@ function buildRishon(store: Store): BuiltEra {
     w.row(
       store.parts('Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'),
       SHULCHAN.position,
-      rows(-1),
+      shulchanRows(),
       0.009,
       'rishon_ten_menoros_shulchanos',
       undefined,
@@ -9398,10 +9400,10 @@ function buildRishon(store: Store): BuiltEra {
     const pushHeichalAo = (x: number, z: number, sx: number, sz: number): void => {
       aoParts.push(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2).translate(x, floor + 0.014, z));
     };
-    pushHeichalAo(L.vesselsX, L.vesselsZ, 2.35, 2.35);
-    for (const spot of rows(1)) pushHeichalAo(spot.at[0], spot.at[2], 2.35, 2.35);
-    pushHeichalAo(L.vesselsX, -L.vesselsZ, 2.75, 1.65);
-    for (const spot of rows(-1)) pushHeichalAo(spot.at[0], spot.at[2], 2.75, 1.65);
+    pushHeichalAo(L.vesselsX, L.menorahZ, 2.35, 2.35);
+    for (const spot of menorahRows()) pushHeichalAo(spot.at[0], spot.at[2], 2.35, 2.35);
+    pushHeichalAo(L.vesselsX, L.shulchanZ, 2.75, 1.65);
+    for (const spot of shulchanRows()) pushHeichalAo(spot.at[0], spot.at[2], 2.75, 1.65);
     pushHeichalAo(L.incenseX, 0, 1.85, 1.85);
     const mergedAo = mergeGeometries(aoParts, false);
     for (const g of aoParts) g.dispose();
@@ -9421,9 +9423,9 @@ function buildRishon(store: Store): BuiltEra {
   w.fill('Devir', [-121, 13.5], 18, 10.5);
   w.kohenGadolAt('bayis_rishon');
   // Approach the lamps between stands and the tables from the central aisle.
-  w.person('lights', [L.vesselsX + 1, floor, L.vesselsZ], WEST);
+  w.person('lights', [L.vesselsX + 1, floor, L.menorahZ], WEST);
   w.person('lights', [L.rowsX[0] + 1, floor, L.rowsZ[1]], WEST);
-  for (const x of [L.rowsX[0], L.rowsX[4]]) w.person('bread', [x, floor, -L.rowsZ[0] + 1.4], NORTH);
+  for (const x of [L.rowsX[0], L.rowsX[4]]) w.person('bread', [x, floor, L.shulchanRowsZ[0] + 1.4], NORTH);
 
   // --- Altar of whole unhewn stones, 28 × 28 at its base and 10 high. Rabbi Yose, Middos 3:1; Zevachim 59a, 61b -----
   // The 20 × 20 of II Divrei HaYamim 4:1 is the place of the pyre, inside an amah of horns and an amah of walkway. Rashi there.
@@ -10385,10 +10387,11 @@ function buildEzra(store: Store): BuiltEra {
       { x: -53.5, open: door.half, top: door.top },
     ],
   };
-  w.menorahs([{ at: [-100, floor, 7.5] }], 'ezra_hasmonean_menorah', [0]);
+  const { menorahZ: ezraMenorahZ, shulchanZ: ezraShulchanZ } = ERA_LAYOUT.bayis_sheni_ezra;
+  w.menorahs([{ at: [-100, floor, ezraMenorahZ] }], 'ezra_hasmonean_menorah', [0]);
   // The stone with three steps stands on the west, so that the Menorah is clear to see from the door.
-  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');
-  shulchan(w, [-100, floor, -7.5]);
+  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, ezraMenorahZ], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');
+  shulchan(w, [-100, floor, ezraShulchanZ]);
   incenseAltar(w, [-95, floor, 0], 25);
   w.fill('Ulam', [-61, U + 18], 15, 12);
   w.fill('Heichal east', [-82, U + 15], 18, 13.5);
@@ -10396,8 +10399,8 @@ function buildEzra(store: Store): BuiltEra {
   w.fill('Devir', [-121, U + 12], 4.5, 10.5);
   w.kohenGadolAt('bayis_sheni_ezra');
   // On the top step of the stone, 0.9 above the floor (Tamid 3:9, Beis HaBechirah 3:11).
-  w.person('lights', [-101, floor + 0.9, 7.5], EAST);
-  w.person('bread', [-100, floor, -5.8], NORTH);
+  w.person('lights', [-101, floor + 0.9, ezraMenorahZ], EAST);
+  w.person('bread', [-100, floor, ezraShulchanZ + 1.7], NORTH);
   // "When the Aron was taken away, a stone was there from the days of the first prophets." Yoma 5:2.
   w.about('sheni_empty_devir', () => {
     lined(-134, -113, 10);
@@ -17841,9 +17844,10 @@ function buildSheni(store: Store): BuiltEra {
       { x: -53.5, open: 10, top: lowerTop },
     ],
   };
-  w.menorahs([{ at: [-100, floor, 7.5] }], 'menorah', [0]);
-  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] }, 1, 'menorah');
-  shulchan(w, [-100, floor, -7.5]);
+  const { menorahZ: sheniMenorahZ, shulchanZ: sheniShulchanZ } = ERA_LAYOUT.bayis_sheni;
+  w.menorahs([{ at: [-100, floor, sheniMenorahZ] }], 'menorah', [0]);
+  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, sheniMenorahZ] }, 1, 'menorah');
+  shulchan(w, [-100, floor, sheniShulchanZ]);
   incenseAltar(w, [-95, floor, 0], 5);
   w.fill('Ulam', [-61, U + 20], 19, 13);
   w.fill('Heichal east', [-82, U + 18], 22, 14.5);
@@ -17852,8 +17856,8 @@ function buildSheni(store: Store): BuiltEra {
   w.fx(sheniSunbeams(U, lowerTop), [0, 0, 0]);
   w.kohenGadolAt('bayis_sheni');
   // On the top step of the stone, 0.9 above the floor (Tamid 3:9, Beis HaBechirah 3:11).
-  w.person('lights', [-99, floor + 0.9, 7.5], WEST);
-  w.person('bread', [-100, floor, -5.8], NORTH);
+  w.person('lights', [-99, floor + 0.9, sheniMenorahZ], WEST);
+  w.person('bread', [-100, floor, sheniShulchanZ + 1.7], NORTH);
   // --- The Devir is empty. Only the Even HaShtiyah stands there, three etzba'os high. Yoma 5:2 ---
   w.about('sheni_empty_devir', () => {
     gilded(-134, -113, true);

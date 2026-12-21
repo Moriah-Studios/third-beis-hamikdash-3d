@@ -2151,7 +2151,8 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
     play: (man, t) => {
       const p = pose;
       const { held, second, spec } = man;
-      const gap = spec.gap ?? 0.288;
+      const gap = spec.gap ?? Math.abs(MENORAH.lamps[1]![2] - MENORAH.lamps[0]![2]) * AMAH;
+      const dy = ((spec.table ?? MENORAH.height * AMAH) - MENORAH.height * AMAH) / man.scale;
       const turns = t / LAMP_SECONDS;
       const k = Math.floor(turns);
       const g = (turns - k) * LAMP_SECONDS;
@@ -2159,7 +2160,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       const from = LAMP_ORDER[euclideanModulo(k - 1, 7)]!;
       const to = LAMP_ORDER[euclideanModulo(k, 7)]!;
       const step = part(g, 0, to < from ? 1.9 : 1.1);
-      glide((from - 3) * gap * 0.8, 0, (to - 3) * gap * 0.8, 0, step);
+      glide((from - 3) * gap * 0.65, 0, (to - 3) * gap * 0.65, 0, step);
       const lamp = (lerp(from, to, smoothstep(step, 0, 1)) - 3) * gap;
       const x = (lamp / man.scale) - p.x / man.scale;
       const at = smoothstep(g, 1.3, 2) * (1 - smoothstep(g, 3.9, LAMP_SECONDS));
@@ -2170,9 +2171,9 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       p.yaw = 0.35 * x + 0.04 * Math.sin(t * 0.7);
       p.pitch += 0.02 - 0.06 * (1 - at);
       settle();
-      held?.put(lerp(-0.2, x - 0.05, at) + 0.012 * trim * Math.sin(t * 11), lerp(1.3, 1.36, at) + 0.01 * trim * Math.sin(t * 7), lerp(0.28, 0.42, at), 0.55 + 0.15 * trim * Math.sin(t * 11), 0.2, -0.25, false);
+      held?.put(lerp(-0.2, x - 0.05, at) + 0.012 * trim * Math.sin(t * 11), lerp(1.3, 1.36, at) + dy + 0.01 * trim * Math.sin(t * 7), lerp(0.28, 0.42, at), 0.55 + 0.15 * trim * Math.sin(t * 11), 0.2, -0.25, false);
       held?.take(0);
-      second?.put(lerp(0.2, x + 0.09, oil), lerp(1.1, 1.5, oil), lerp(0.2, 0.26, oil), 0.75 * oil, -0.5, 0, false);
+      second?.put(lerp(0.2, x + 0.09, oil), lerp(1.1, 1.5, oil) + dy, lerp(0.2, 0.26, oil), 0.75 * oil, -0.5, 0, false);
       second?.take(1, 1, true);
       p.holds[1] = false;
     },
@@ -2714,14 +2715,21 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     : tent ? [spout(0, 2.95), spout(0.8, 2.95)] : [spout(EAST / 2, 3.3), spout(EAST * 1.5, 3.3)];
   const inner = at('lamps').pos[1];
   const way = (a: readonly [number, number], b: readonly [number, number]): readonly [Amos, Amos] => [[a[0], inner, a[1]], [b[0], inner, b[1]]];
-  // The Menorah of Moshe stands in the south at `vesselsX` in the tents (2.5 amos from the axis, as in `buildMishkan`), and between the two rows of Shlomo's ten.
+  // The Menorah of Moshe stands in the south at `vesselsX` in the tents (2½ amos clear of the south wall), and between the two rows of Shlomo's ten.
   const { mishkan: tentLayout, bayis_rishon: firstLayout } = ERA_LAYOUT;
-  const [lampsX, lampsZ] = tent ? [tentLayout.vesselsX, tentLayout.vesselsZ] : rishon ? [firstLayout.vesselsX, firstLayout.vesselsZ] : [-100, 7.5];
+  const [lampsX, lampsZ] = tent ? [tentLayout.vesselsX, tentLayout.menorahZ] : rishon ? [firstLayout.vesselsX, firstLayout.menorahZ] : [-100, ERA_LAYOUT.bayis_sheni.menorahZ];
   const gate = at('gate');
   // In the House of Shlomo he goes along the aisle between the rows of lamps, which is 0.8 amah wide.
-  const lamps = tent ? way([lampsX - 0.9, 0.5], [lampsX - 3.6, 0.6])
+  const lamps = tent ? way([lampsX - 1.4, 0.2], [lampsX - 4.0, 0.2])
     : rishon ? way([lampsX - 2, lampsZ], [firstLayout.rowsX[0] - 1, lampsZ])
       : third ? way([-97.6, 4.4], [-86, 4.4]) : way([-101.6, 4.4], [-110, 4.4]);
+  const menorahStand: AvodahAnchor = third
+    ? { pos: [MENORAH.position[0] + 1, MENORAH.evenHamaalos[0]!.y[1], MENORAH.position[2]], yaw: -EAST }
+    : era === 'bayis_sheni'
+      ? { pos: [lampsX + 1, inner + 0.9, lampsZ], yaw: -EAST }
+      : era === 'bayis_sheni_ezra'
+        ? { pos: [lampsX - 1, inner + 0.9, lampsZ], yaw: EAST }
+        : { pos: [lampsX + 0.95, inner, lampsZ], yaw: -EAST };
   return {
     era, tent, third, floorY,
     altar: { center: [altarX, floorY, altarZ], topY, half },
@@ -2754,7 +2762,7 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     menorah: {
       base: third ? MENORAH.position : [lampsX, inner, lampsZ],
       way: lamps, late: tent || third || rishon ? lamps : way([-101.6, 4.4], [-90, 4.5]),
-      stand: { pos: [lampsX + 0.95, inner, lampsZ], yaw: -EAST }, tended: true,
+      stand: menorahStand, tended: true,
     },
     ketores: {
       smoke: [tent ? tentLayout.incenseX : rishon ? firstLayout.incenseX : MIZBEACH_HAZAHAV.position[0], inner + 2.15, 0],
@@ -3064,7 +3072,7 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
     ...tamid(a, a.azarahNorthLate, 90, a.tamid.late),
     ...climbers(a, ['one_log', 'one_log'], 98),
     ...inTheKodesh(a, a.menorah.late, ['kuz'], 100, 'menorah'),
-    ...(a.menorah.tended ? [] : [{ role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, seed: 102, source: 'menorah' } as const]),
+    ...(a.menorah.tended ? [] : [{ role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, table: (a.menorah.base[1] + MENORAH.height - a.menorah.stand.pos[1]) * AMAH, seed: 102, source: 'menorah' } as const]),
   ],
 
   // Bein HaArbayim Aharon lights the lamps (Shemos 30:8): one Kohen trims and lights the seven lamps, and in the Heichal
@@ -3074,7 +3082,7 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
   daily_evening_lamps: (a) => {
     const [inner, outer] = a.menorah.late;
     const men: LivingActorSpec[] = [
-      { role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, seed: 120, source: 'menorah' },
+      { role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, table: (a.menorah.base[1] + MENORAH.height - a.menorah.stand.pos[1]) * AMAH, seed: 120, source: 'menorah' },
     ];
     if (!a.tent) men.push({ role: 'kohen', action: 'stand', prop: 'kuz', path: [point(inner, 5.2), point(outer, 2.4)], speed: 0.62, phase: 1.2, seed: 121, source: 'menorah' });
     return [...men, ...climbers(a, ['limb', 'limb'], 122), ...washers(a.laver.spouts, 125)];

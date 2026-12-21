@@ -373,9 +373,9 @@ async function checkVisibilityAndWallClamping(vite) {
   };
 
   const eraChecks = [
-    { era: 'bayis_shlishi', x: -100, floor: 10, z: 7.5, zPadM: 1.2, cam: [-98, 17, 24], look: [-98, 13, 0] },
-    { era: 'bayis_sheni', x: -100, floor: 22.08, z: 7.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
-    { era: 'bayis_sheni_ezra', x: -100, floor: 22.08, z: 7.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
+    { era: 'bayis_shlishi', x: -100, floor: 10, z: 6.5, zPadM: 1.2, cam: [-98, 17, 24], look: [-98, 13, 0] },
+    { era: 'bayis_sheni', x: -100, floor: 22.08, z: 6.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
+    { era: 'bayis_sheni_ezra', x: -100, floor: 22.08, z: 6.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
     { era: 'bayis_rishon', x: -100, floor: 0.08, z: 0, zPadM: 0, cam: [-98, 8, 24], look: [-98, 4, 0] },
     { era: 'mishkan', x: -110, floor: 0.04, z: 0, zPadM: 0, cam: [-110, 5, 16], look: [-110, 3, 0] },
     { era: 'shiloh', x: -110, floor: 0.04, z: 0, zPadM: 0, cam: [-110, 5, 16], look: [-110, 3, 0] },
@@ -424,7 +424,7 @@ async function checkVisibilityAndWallClamping(vite) {
   const partFrac = ground.rayWallClearFraction(-105, 13, 5, -120, 13, 5, 0.75);
   assert.ok(partFrac < 1 && -105 - partFrac * 15 > -112, `Expected Partition wall hit before x=-112, got frac=${partFrac}`);
   assert.equal(ground.rayWallClearFraction(-92, 10.5, 0, -98, 10.5, 0, 0.75), 1, 'Mizbeach HaZahav must not block orbit camera');
-  assert.equal(ground.rayWallClearFraction(-98, 10.5, -7.5, -102, 10.5, -7.5, 0.75), 1, 'Shulchan must not block orbit camera');
+  assert.equal(ground.rayWallClearFraction(-98, 10.5, -7, -102, 10.5, -7, 0.75), 1, 'Shulchan must not block orbit camera');
   assert.equal(ground.rayWallClearFraction(-113, 13, 2.1, -113, 13, 0, 0.75), 1, 'Origin-containing Paroches solid must be skipped');
   assert.equal(ground.hitsTallWall(-95, 13, 10.5, 0.75), true, 'South Heichal wall must be flagged by hitsTallWall');
   assert.equal(ground.hitsTallWall(-95, 10.5, 0, 0.75), false, 'Mizbeach HaZahav must not be flagged as tall wall');
@@ -1543,7 +1543,7 @@ async function checkPass10(vite) {
   const { ERA_SPECS } = await vite.ssrLoadModule('/src/specs/eras.ts');
   const { compileEraSpec, compileToSolids, solidTop } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
   const { SHITTAH_SPECS } = await vite.ssrLoadModule('/src/specs/shittos.ts');
-  const { CHEL, chelStrips } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { CHEL, MENORAH, SHULCHAN, chelStrips } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const play = await vite.ssrLoadModule('/src/data/playthroughs.ts');
   const world = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
   const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
@@ -1633,10 +1633,10 @@ async function checkPass10(vite) {
 
   check('H3. Vessel colliders turn with the reading of the vessels (Mishkan, Shiloh and both Second Houses)', () => {
     const footprints = (era, vesselOrientation) => {
-      const { vesselsX: x = -100, vesselsZ: z = 7.5 } = ERA_LAYOUT[era];
-      const shulchanShift = (era === 'mishkan' || era === 'shiloh') && vesselOrientation === 'north_south' ? -0.4 : 0;
+      const { vesselsX: x = -100, menorahZ = 6.5, shulchanZ = -7 } = ERA_LAYOUT[era];
+      const shulchanShift = (era === 'mishkan' || era === 'shiloh') && vesselOrientation === 'north_south' ? -0.75 : 0;
       const { walk } = ground(era, { vesselOrientation });
-      return [z, -z + shulchanShift].map((at) => {
+      return [menorahZ, shulchanZ + shulchanShift].map((at) => {
         const found = walk.solids.filter((s) => s.noFloor && s.x[1] - s.x[0] < 4 && s.z[1] - s.z[0] < 4
           && Math.abs((s.x[0] + s.x[1]) / 2 - x) < 1e-6 && Math.abs((s.z[0] + s.z[1]) / 2 - at) < 1e-6);
         assert.equal(found.length, 1, `${era}/${vesselOrientation}: one vessel body expected at (${x}, ${at})`);
@@ -1649,6 +1649,29 @@ async function checkPass10(vite) {
       assert.deepEqual(footprints(era, 'north_south'), ['z', 'z'], `${era}: north_south`);
       assert.deepEqual(footprints(era, 'east_west'), ['x', 'x'], `${era}: east_west`);
     }
+  });
+
+  check('H4. Menorah 12-tefach (2-amah) span and 2½-amah wall-to-edge clearance across all six eras (Yoma 33b, Menachos 99a)', () => {
+    const nearEq = (a, b, label) => assert.ok(Math.abs(a - b) < 1e-9, `${label}: expected ${b}, got ${a}`);
+    nearEq(MENORAH.size[2], 2, 'MENORAH N–S span');
+    nearEq(10 - (MENORAH.position[2] + MENORAH.size[2] / 2), 2.5, 'Bayis Shlishi Menorah south-wall clear gap');
+    for (const step of MENORAH.evenHamaalos) {
+      assert.ok(step.z[0] >= 5.5 - 1e-9 && step.z[1] <= 7.5 + 1e-9, `Even HaMa’alos z=[${step.z}] must stay inside [5.5, 7.5]`);
+    }
+    nearEq(10 - Math.abs(SHULCHAN.position[2] - SHULCHAN.size[2] / 2), 2.5, 'Bayis Shlishi Shulchan north-wall clear gap');
+    for (const era of ['mishkan', 'shiloh']) {
+      const L = ERA_LAYOUT[era];
+      nearEq(5 - (L.menorahZ + 1), 2.5, `${era} Menorah south-wall clear gap`);
+      nearEq(5 - (Math.abs(L.shulchanZ) + 0.5), 2.5, `${era} Shulchan north-wall clear gap`);
+    }
+    for (const era of ['bayis_sheni_ezra', 'bayis_sheni']) {
+      const L = ERA_LAYOUT[era];
+      nearEq(10 - (L.menorahZ + 1), 2.5, `${era} Menorah south-wall clear gap`);
+      nearEq(10 - (Math.abs(L.shulchanZ) + 0.5), 2.5, `${era} Shulchan north-wall clear gap`);
+    }
+    const R = ERA_LAYOUT.bayis_rishon;
+    nearEq(10 - (R.rowsZ[1] + 1), 2.5, 'bayis_rishon outer Menorah row south-wall clear gap');
+    nearEq(10 - (Math.abs(R.shulchanRowsZ[1]) + 0.5), 2.5, 'bayis_rishon outer Shulchan row north-wall clear gap');
   });
 
   check('P1. Shiloh: the floor inside the House is 0.06 and the court 0.04, in WalkGround and in the era spec', () => {
@@ -2319,7 +2342,7 @@ async function checkPass19(vite) {
     walkTent.setShittah({ ...DEFAULT_SHITTAH, vesselOrientation: 'north_south' });
     const fl = era === 'mishkan' ? 0 : 0.06;
     const vx = ERA_LAYOUT[era].vesselsX;
-    // Check exact aisle clearance between shifted north-south Shulchan (z=-2.9, halfZ=1.2 => -1.70) and Incense Altar (z=0, halfZ=0.55 => -0.55)
+    // Check exact aisle clearance between shifted north-south Shulchan (z=-2.75, halfZ=1.05 => -1.70) and Incense Altar (z=0, halfZ=0.55 => -0.55)
     const shulchanSolid = walkTent.solids.find((s) => s.noFloor && Math.abs((s.x[0] + s.x[1]) / 2 - vx) < 1e-6 && s.z[1] < 0);
     const censerSolid = walkTent.solids.find((s) => s.noFloor && Math.abs((s.x[0] + s.x[1]) / 2 - ERA_LAYOUT[era].incenseX) < 1e-6 && Math.abs((s.z[0] + s.z[1]) / 2) < 1e-6);
     assert.ok(shulchanSolid && censerSolid, `${era} missing Shulchan/Incense Altar solid`);
@@ -5323,7 +5346,7 @@ async function checkPass44(_vite) {
     'festivalStaging.ts chanukah_hallel must hide bare Shofar vessels in bayis_shlishi'
   );
   assert.ok(
-    chanukahSrc.includes("...(era === 'bayis_rishon' ? [{ name: 'lights', near: [-110, 0.08, 7.75] as const }] : []),"),
+    chanukahSrc.includes("...(era === 'bayis_rishon' ? [{ name: 'lights', near: [-110, 0.08, ERA_LAYOUT.bayis_rishon.rowsZ[1]] as const }] : []),"),
     'festivalStaging.ts chanukah lights must hide bayis_rishon static lights'
   );
   assert.ok(
@@ -6837,8 +6860,8 @@ async function checkPass55(vite) {
       && erasSrc.includes('sf.box(trim, -6.2, 6.2, -1.85, -1.05, 12.0, 12.58);')
       && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });')
       && erasSrc.includes('aron(w, [L.aron[0], 0.052, L.aron[2]], true);')
-      && erasSrc.includes("w.menorahs([{ at: [L.vesselsX, 0.052, L.vesselsZ] }], 'menorah', [0]);")
-      && erasSrc.includes('shulchan(w, [L.vesselsX, 0.052, -L.vesselsZ]);')
+      && erasSrc.includes("w.menorahs([{ at: [L.vesselsX, 0.052, L.menorahZ] }], 'menorah', [0]);")
+      && erasSrc.includes('shulchan(w, [L.vesselsX, 0.052, L.shulchanZ]);')
       && erasSrc.includes('incenseAltar(w, [L.incenseX, 0.052, 0], 4);')
       && erasSrc.includes('harmonizeAvnet(geo: THREE.BufferGeometry, stationName: string): THREE.BufferGeometry {')
       && erasSrc.includes('this.crowd.dispose();'),
@@ -7029,7 +7052,7 @@ async function checkPass57(vite) {
       && erasSrc.includes('function bakeLechemMaterial(')
       && erasSrc.includes('baked.emissive.setHex(0x000000);')
       && erasSrc.includes('obj.castShadow = false;')
-      && erasSrc.includes('shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);')
+      && erasSrc.includes('shulchan(w, [L.vesselsX, floor, L.shulchanZ], bakedLechemClones);')
       && erasSrc.includes('bakeLechemMaterial(w, mat, mesh.geometry, bakedLechemClones)')
       && erasSrc.includes('decal.userData.devirContactAo = tag;')
       && erasSrc.includes("'devir-chains'")
@@ -7690,8 +7713,8 @@ async function checkPass24(vite) {
     'harHabayisLife.ts EZRA.posts must be grounded inside oldMount without legacy chelPosts spread');
   assert.ok(erasSrc.includes('const reach = 8.2 * Math.SQRT1_2;'),
     'templeEras.ts bayis_rishon Yam washers must use 8.2 * Math.SQRT1_2 clearance');
-  assert.ok(erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');")
-    && erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] }, 1, 'menorah');"),
+  assert.ok(erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, ezraMenorahZ], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');")
+    && erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, sheniMenorahZ] }, 1, 'menorah');"),
     'templeEras.ts must tag Even HaMa’alos sourceId in both buildEzra and buildSheni');
   assert.ok(erasSrc.includes('const pillarSilver = w.ownMaterial('),
     'templeEras.ts must define pillarSilver for Mishkan pillar hardware');
@@ -9363,7 +9386,7 @@ async function checkPass68(vite) {
   // 2. templeEras.ts: unified 6 PointLights, widened Mishkan socketSilver & ohelFloor, continuous Devir upper lintel slab, batched Heichal contact AO
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
-    erasSrc.includes("w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1]")
+    erasSrc.includes("w.menorahs(menorahRows(), 'rishon_ten_menoros_shulchanos', [1]")
       && erasSrc.includes('for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.50, s * 5.5 + 0.50);')
       && erasSrc.includes('k.slab(ohelFloor, tentW - 0.12, tentE + 0.45, -0.02, 0.052, -5.25, 5.25);')
       && erasSrc.includes("k.wall(devirGold, 'z', -10, 10, -114.5, -113.5, 0, 10, [{ a: -3, b: 3, y0: 0, y1: 10 }]);")

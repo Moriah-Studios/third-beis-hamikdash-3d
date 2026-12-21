@@ -12,7 +12,7 @@
  * one in another era, `eraNote` quotes it. Where none does, `eraNote` and the narration say so.
  * Where the sources give no measurement, the note of the citation says that the model chose one.
  */
-import { MOUNTAIN_PYRE, type Vec3 } from './dimensions'
+import { MENORAH, MOUNTAIN_PYRE, SHULCHAN, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, type TempleEraId } from './eras'
 import type { SequenceSceneState, SequenceStage } from './sequences'
 import type { TorahCitation } from './sources'
@@ -426,8 +426,8 @@ const tentCourt = (): FestivalSite => {
     doorway: [M.tent.x1 + 1.2, 4.6, 0],
     causeway: null,
     // The Shulchan stands in the north and the Menorah in the south, at `vesselsX`, as `buildMishkan` sets them.
-    table: [M.vesselsX, tentFloor, -3],
-    menorah: [M.vesselsX, tentFloor, 2.9],
+    table: [M.vesselsX, tentFloor, M.shulchanZ],
+    menorah: [M.vesselsX, tentFloor, M.menorahZ],
     // What lies outside Jerusalem is shown near the court, for teaching.
     gateSteps: [gate + 3.4, tentFloor, 0],
     waterGate: [gate + 3.4, tentFloor, 0],
@@ -486,8 +486,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     doorway: [-70, 27, 0],
     causeway: { x0: eastWallX, y0: eastWallY, ...CAUSEWAY_END, z: 0 },
     ...JERUSALEM,
-    table: [-100, S.levels.ulam + 0.08, -7.5],
-    menorah: [-100, S.levels.ulam + 0.08, 7.5],
+    table: [-100, S.levels.ulam + 0.08, S.shulchanZ],
+    menorah: [-100, S.levels.ulam + 0.08, S.menorahZ],
     // On the highest of the fifteen steps.
     gateSteps: [32.2, 13.5, 0],
     // The gates of the south are drawn on their inner side, so the trumpets stand inside them.
@@ -550,8 +550,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       causeway: { x0: 278.5, y0: -3.5, ...CAUSEWAY_END, z: 0 },
       ...JERUSALEM,
       // Moshe's Shulchan and Menorah stand between the ten tables and the ten lamps. Menachos 98b–99a.
-      table: [R.vesselsX, 0.08, -R.vesselsZ],
-      menorah: [R.vesselsX, 0.08, R.vesselsZ],
+      table: [R.vesselsX, 0.08, R.shulchanZ],
+      menorah: [R.vesselsX, 0.08, R.menorahZ],
       gateSteps: [R.innerCourt.x1 + 9, outer, 0],
       // No southern gate is known in this era. The trumpets stand before the inner gate on the east.
       waterGate: [R.innerCourt.x1 + 8, outer, 0],
@@ -625,8 +625,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       // The Yechezkel 47 stream curves south of the gate steps to z ≈ +10.2, clear of the bridge's south parapet (z = +6.6).
       causeway: { x0: 269.6, y0: -3.5, ...CAUSEWAY_END, z: 0 },
       ...JERUSALEM,
-      table: [-99, 10, -7.5],
-      menorah: [-99, 10, 7.5],
+      table: [-99, 10, SHULCHAN.position[2]],
+      menorah: [-99, 10, MENORAH.position[2]],
       // The stream runs out of the gate on the south of its middle.
       gateSteps: [99.2, floor, -1.4],
       // Below the steps of the inner gate on the south.

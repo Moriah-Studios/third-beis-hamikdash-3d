@@ -6645,8 +6645,8 @@ const CLIMB_PACE = 0.5;
 const LAMPS = [2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0, 1] as const;
 const LAMP_SECONDS = 4;
 const lampAt = (n: number): number => LAMPS[euclideanModulo(n, LAMPS.length)]!;
-/** Where he stands to reach a lamp. They are 0.288 m apart. Most of the way he steps, and the rest he reaches. */
-const standFor = (lamp: number): number => -0.56 + 0.1967 * lamp;
+/** Where he stands to reach a lamp. They are 0.144 m apart (0.3 amah, 12-tefach span). Both feet stay on the 2-amah Even HaMa’alos top step. */
+const standFor = (lamp: number): number => -0.24 + 0.08 * lamp;
 
 // He lifts the pan, holds it over the golden altar and empties the live coals on it, spreads them with the pan, steps back, and bows. Tamid 6:2–3.
 const KETORES_BOW: Track = [0, 0, 1.4, 0, 3.6, -0.05, 5.2, -0.05, 7.4, 0.25, 11.4, 0.25, 13.2, 0, 15.2, 0.3, 16.8, 0.3, 19, 0, 20, 0];
@@ -6777,7 +6777,7 @@ function animate(f: Figure, t: number): void {
       const step = clamp(g / 1.3, 0, 1);
       sidestep(standFor(before), standFor(next), step);
       const lamp = lerp(before, next, smoothstep(step, 0, 1));
-      const reach = 0.1756 * lamp - 0.08;
+      const reach = 0.1231 * lamp + 0.1346;
       // He trims the wick with small strokes, lifts the tongs away, and then pours oil from the jug.
       const away = Math.max(1 - smoothstep(g, 0.5, 1.3), smoothstep(g, 2.2, 2.6) * (1 - 0.45 * smoothstep(g, 3.2, 3.8)));
       const trim = smoothstep(g, 1.2, 1.4) * (1 - smoothstep(g, 2.1, 2.3));
