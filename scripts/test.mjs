@@ -13040,6 +13040,7 @@ async function main() {
     await checkPass132MishkanFullAccuracyCoverings(vite);
     await checkPass133MishkanCampDegalim(vite);
     await checkPass127PinchZoomResilience(vite);
+    await checkPass134StageCalloutAndChromeFade(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -17081,6 +17082,43 @@ async function checkPass127PinchZoomResilience(vite) {
   );
 
   console.log('  PASS  Pass #127: explore min target distance, pinch-in progress, wheel Ctrl normalization, Sanctuary wall exit, OrbitControls reset & source invariants verified');
+}
+
+async function checkPass134StageCalloutAndChromeFade(vite) {
+  console.log('\nPass #134 Birkas Kohanim callout clearance, mobile compact stage bar & navigation-only chrome fade');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const { getAvodahStageGuide } = await vite.ssrLoadModule('/src/data/avodahGuide.ts');
+  const { getSequenceForEra } = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+
+  const tamid = getSequenceForEra('tamid', 'bayis_shlishi', DEFAULT_SHITTAH.evenHashtiyah, DEFAULT_SHITTAH.yomKippurMusafOrder);
+  const bkStage = tamid.stages.find((s) => s.id === 'daily_birkas_kohanim_shir');
+  assert.ok(bkStage, 'Expected daily_birkas_kohanim_shir stage in tamid');
+  const bkGuide = getAvodahStageGuide('tamid', bkStage.id, bkStage, 'bayis_shlishi', DEFAULT_SHITTAH);
+  const stepsCallout = bkGuide.callouts.find((c) => c.id === 'tm_bk_steps');
+  const sigCallout = bkGuide.callouts.find((c) => c.id === 'tm_bk_sig');
+  assert.ok(stepsCallout && stepsCallout.anchor?.kind === 'ritePlace' && stepsCallout.anchor.place === 'blessing' && (stepsCallout.anchor.dy ?? 0) >= 4.8,
+    `tm_bk_steps callout must clear raised hands with dy >= 4.8, got ${JSON.stringify(stepsCallout?.anchor)}`);
+  assert.ok(sigCallout && sigCallout.anchor?.kind === 'ritePlace' && sigCallout.anchor.place === 'signals' && (sigCallout.anchor.dy ?? 0) >= 4.2,
+    `tm_bk_sig callout must clear waving cloths with dy >= 4.2, got ${JSON.stringify(sigCallout?.anchor)}`);
+
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('private stageLabelsOn = false;'), 'hud.ts must default stageLabelsOn to false');
+  assert.ok(hudSrc.includes('data-ref="stageLabels" aria-pressed="false"'), 'hud.ts template must render stageLabels aria-pressed="false"');
+  const wakeMatch = hudSrc.match(/private wakeChrome\(\): void \{[\s\S]*?\n  \}/);
+  assert.ok(wakeMatch && !wakeMatch[0].includes('scheduleChromeQuiet'), 'wakeChrome() must not call scheduleChromeQuiet()');
+  assert.ok(hudSrc.includes('private onSceneNavigate(): void'), 'hud.ts must define onSceneNavigate()');
+  assert.ok(hudSrc.includes('this.scenePointers.set(e.pointerId'), 'hud.ts must track scene pointers for drag/pinch fade');
+  assert.ok(hudSrc.includes("if (!still) this.onSceneNavigate();"), 'hud.ts must trigger chrome fade when walking via touch pad');
+  assert.ok(!hudSrc.includes('else this.scheduleChromeQuiet();'), 'hud.ts must not auto-fade chrome on load, mode change, or chrome pointerdown');
+
+  const mainCss = read('src/styles/main.css');
+  assert.ok(mainCss.includes('--hud-stage-bottom: calc(var(--hud-dock-h) + 8px);'), 'main.css must clear bottom dock via --hud-stage-bottom');
+  assert.ok(mainCss.includes('.hud .hud-stage.is-compact > header .stage-live-caption'), 'main.css must compact mobile .hud-stage.is-compact header');
+  assert.ok(mainCss.includes('.hud .hud-stage.is-compact > header .stage-exit-icon'), 'main.css must swap mobile compact exit button to icon');
+
+  console.log('  PASS  Pass #134: Birkas Kohanim dy clearance, stageLabels default off, compact mobile bar & navigation-only fade');
 }
 
 main().catch((err) => {

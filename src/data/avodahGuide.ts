@@ -271,7 +271,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
     ],
     callouts: [
       aim('yk_hs_veil', '8 + 8 toward Paroches', 'שמונה ושמונה כנגד הפרוכת', 'crimson'),
-      rite('yk_hs_gold', 'ketores', 1.6, 'Golden Altar · 4 horns & 7×', 'מזבח הזהב · ארבע קרנות ושבע', 'gold'),
+      rite('yk_hs_gold', 'ketores', 2.8, 'Golden Altar · 4 horns & 7×', 'מזבח הזהב · ארבע קרנות ושבע', 'gold'),
     ],
     shittos: [
       shNote('incenseAltar', 'Switch between Shmos (1×1×2) and Yechezkel (2×2×3 gold-overlaid) Golden Altar.', 'החלפה בין מזבח הזהב שבשמות לזה שביחזקאל.'),
@@ -295,7 +295,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
     ],
     callouts: [
       aim('yk_az_wool', 'Crimson strip turns white', 'לשון הזהורית מלבינה', 'crimson'),
-      rite('yk_az_goat', 'goat', 1.8, 'Azazel goat & Ish Iti', 'שעיר לעזאזל ואיש עתי', 'linen'),
+      rite('yk_az_goat', 'goat', 4.2, 'Azazel goat & Ish Iti', 'שעיר לעזאזל ואיש עתי', 'linen'),
     ],
   },
   torah_musaf: {
@@ -357,8 +357,8 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       bi('Sanctify, remove sacred garments, and celebrate the safe return with a festive feast.', 'קידוש, פשיטת בגדי הקודש ויום טוב לאוהביו.'),
     ],
     callouts: [
-      rite('yk_el_menorah', 'lamps', 1.8, 'Seven lamps of the Menorah', 'שבעת נרות המנורה', 'gold'),
-      rite('yk_el_ketores', 'ketores', 1.4, 'Evening Ketores', 'קטורת של בין הערביים', 'gold'),
+      rite('yk_el_menorah', 'lamps', 3.4, 'Seven lamps of the Menorah', 'שבעת נרות המנורה', 'gold'),
+      rite('yk_el_ketores', 'ketores', 2.8, 'Evening Ketores', 'קטורת של בין הערביים', 'gold'),
     ],
     shittos: [
       shNote('menorahBranches', 'Toggle between Rambam’s straight branches and arched branches.', 'החלפה בין קנים ישרים למעוגלים.'),
@@ -421,7 +421,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       bi('Arrange three fires: main pyre, Ketores coals, and perpetual flame.', 'סידור שלוש המערכות: גדולה, קטורת וקיום האש.'),
     ],
     callouts: [
-      rite('tm_mk_kiyor', 'laver', 2.4, 'Kiyor · 12 spouts & wheel', 'הכיור · שנים עשר דדים', 'water'),
+      rite('tm_mk_kiyor', 'laver', 3.6, 'Kiyor · 12 spouts & wheel', 'הכיור · שנים עשר דדים', 'water'),
       off('tm_mk_fire', 4.5, 1.8, -2.5, 'Three altar Ma’arachos', 'שלוש המערכות', 'crimson'),
     ],
     shittos: [
@@ -464,8 +464,8 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       bi('Keep the Ner HaMa’aravi burning to rekindle the others at dusk.', 'הנר המערבי נשאר דולק להדליק ממנו.'),
     ],
     callouts: [
-      rite('tm_md_menorah', 'lamps', 1.8, 'Menorah · 5 lamps, then 2', 'המנורה · חמישה נרות ואז שניים', 'gold'),
-      rite('tm_md_altar', 'ketores', 1.4, 'Golden Teni & altar dishun', 'דישון מזבח הזהב בטני', 'gold'),
+      rite('tm_md_menorah', 'lamps', 3.4, 'Menorah · 5 lamps, then 2', 'המנורה · חמישה נרות ואז שניים', 'gold'),
+      rite('tm_md_altar', 'ketores', 2.8, 'Golden Teni & altar dishun', 'דישון מזבח הזהב בטני', 'gold'),
     ],
     shittos: [
       shNote('vesselOrientation', 'Ner HaMa’aravi depends on Menorah orientation: 2nd from east (Rambam E–W) vs. central lamp (Rashi N–S).', 'מקום הנר המערבי תלוי בהצבת המנורה: השני ממזרח (רמב״ם) או האמצעי (רש״י).'),
@@ -530,8 +530,8 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       bi('Levi’im sing the designated Shir Shel Yom psalm.', 'שירת הלויים את מזמור היום.'),
     ],
     callouts: [
-      rite('tm_bk_steps', 'blessing', 2.2, 'Birkas Kohanim on Ulam steps', 'ברכת כהנים במעלות האולם', 'linen'),
-      rite('tm_bk_sig', 'signals', 1.6, 'Segan’s cloths & Ben Arza cymbal', 'אות הסגן והצלצל', 'gold'),
+      rite('tm_bk_steps', 'blessing', 5.2, 'Birkas Kohanim on Ulam steps', 'ברכת כהנים במעלות האולם', 'linen'),
+      rite('tm_bk_sig', 'signals', 4.6, 'Segan’s cloths & Ben Arza cymbal', 'אות הסגן והצלצל', 'gold'),
     ],
     shittos: [
       shNote('tzitzLines', 'Compare 1-line vs. 2-line Tzitz inscription on the Kohen Gadol.', 'השוואה בין שיטה אחת לשתי שיטין בציץ.'),
@@ -571,8 +571,8 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       bi('Offer evening Ketores and kindle all seven lamps of the Menorah.', 'קטורת בין הערביים והדלקת שבעת הנרות.'),
     ],
     callouts: [
-      rite('tm_at_menorah', 'lamps', 1.8, 'All 7 lamps lit until dawn', 'שבעת נרות המנורה עד הבוקר', 'gold'),
-      rite('tm_at_ketores', 'ketores', 1.4, 'Afternoon Ketores', 'קטורת של בין הערביים', 'gold'),
+      rite('tm_at_menorah', 'lamps', 3.4, 'All 7 lamps lit until dawn', 'שבעת נרות המנורה עד הבוקר', 'gold'),
+      rite('tm_at_ketores', 'ketores', 2.8, 'Afternoon Ketores', 'קטורת של בין הערביים', 'gold'),
     ],
     shittos: [
       shNote('menorahBranches', 'Toggle straight vs. arched Menorah branches.', 'החלפה בין קנים ישרים למעוגלים.'),

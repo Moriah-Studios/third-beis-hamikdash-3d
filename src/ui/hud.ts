@@ -548,9 +548,9 @@ function template(lang: Lang): string {
     <div class="stage-head-actions">
       ${realismToggle(lang, 'stage')}
       <button type="button" class="hud-button" data-ref="stageVoice" aria-pressed="false">${w('stageVoice')}</button>
-      <button type="button" class="hud-button" data-ref="stageLabels" aria-pressed="true">${w('stageLabels')}</button>
+      <button type="button" class="hud-button" data-ref="stageLabels" aria-pressed="false">${w('stageLabels')}</button>
       <button type="button" class="hud-button" data-ref="stageToggle" aria-expanded="false">${w('stageShowDetails')}</button>
-      <button type="button" class="hud-button" data-ref="stageExit">${w('exitSequence')}</button>
+      <button type="button" class="hud-button stage-exit-btn" data-ref="stageExit" aria-label="${w('exitSequence')}" title="${w('exitSequence')}"><span class="stage-exit-label" data-ref="stageExitLabel">${w('exitSequence')}</span><span class="stage-exit-icon" aria-hidden="true">${ICONS.close}</span></button>
     </div>
   </header>
   <div class="korban-views-bar" data-ref="korbanViews" role="group" aria-label="${w('korbanViewsLabel')}" hidden></div>
@@ -1368,7 +1368,7 @@ export class TempleHUD {
   private drawerOpen = false;
   /** Compact stage bar by default so the 3D ceremony remains unobstructed; click Details to read full narration. */
   private stageExpanded = false;
-  private stageLabelsOn = true;
+  private stageLabelsOn = false;
   private stageVoiceOn = false;
   private stageNarrator: Narrator | null = null;
   private stageNarratorLoading = false;
@@ -1380,6 +1380,7 @@ export class TempleHUD {
   private helpTimer = 0;
   private walkHelpShown = false;
   private chromeIdleTimer = 0;
+  private readonly scenePointers = new Map<number, { x: number; y: number }>();
   private readonly interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
@@ -1840,7 +1841,6 @@ export class TempleHUD {
       this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
       if (film.mode === 'explore') {
         if (!this.helpDismissed) this.scheduleHelpDismiss(5000);
-        this.scheduleChromeQuiet();
       } else {
         this.wakeChrome();
       }
@@ -1901,7 +1901,6 @@ export class TempleHUD {
       this.element.dataset.ui = immersiveOn ? 'immersive' : 'full';
       this.ref('immersiveUi').setAttribute('aria-pressed', String(immersiveOn));
       if (!immersiveOn) this.wakeChrome();
-      else this.scheduleChromeQuiet();
     }
     const rendererMode = state.renderer ?? 'webgl';
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
@@ -2004,7 +2003,7 @@ export class TempleHUD {
     if (momentChanged || followingChanged || livePillChanged) this.syncLive(live, isNight);
     this.syncNightHint(state);
     this.syncCard(chapter, sequence);
-    if (this.drawerOpen || this.overlayOpen || sequence || !immersiveOn || film.mode !== 'explore') {
+    if (this.drawerOpen || this.overlayOpen || !immersiveOn || film.mode !== 'explore') {
       this.wakeChrome();
     }
   }
@@ -2017,6 +2016,7 @@ export class TempleHUD {
     window.clearTimeout(this.toastTimer);
     window.clearTimeout(this.helpTimer);
     window.clearTimeout(this.chromeIdleTimer);
+    this.scenePointers.clear();
     this.stageNarrator?.dispose();
     this.stageNarrator = null;
     this.stageVoiceOn = false;
@@ -2034,6 +2034,7 @@ export class TempleHUD {
   private draw(): void {
     this.listeners.abort();
     this.listeners = new AbortController();
+    this.scenePointers.clear();
     this.stageNarrator?.stop();
     this.stageVoiceOn = false;
     this.element.lang = this.lang;
@@ -2082,36 +2083,39 @@ export class TempleHUD {
     window.clearTimeout(this.chromeIdleTimer);
     this.chromeIdleTimer = 0;
     this.element.classList.remove('is-chrome-quiet');
-    this.scheduleChromeQuiet();
   }
 
-  private scheduleChromeQuiet(): void {
+  private onSceneNavigate(): void {
+    this.dismissHelp();
+    this.scheduleChromeQuiet(250);
+  }
+
+  private scheduleChromeQuiet(delayMs = 250): void {
     if (!this.interactive) return;
-    window.clearTimeout(this.chromeIdleTimer);
-    this.chromeIdleTimer = 0;
     if (
       this.currentMode !== 'full'
       || !(this.actions.state.immersiveUi ?? true)
       || this.film.mode !== 'explore'
+      || this.drawerOpen
       || this.overlayOpen
-      || Boolean(this.actions.state.sequence)
       || this.actions.state.studyModalOpen
     ) {
       return;
     }
+    if (this.element.classList.contains('is-chrome-quiet') || this.chromeIdleTimer !== 0) return;
     this.chromeIdleTimer = window.setTimeout(() => {
       this.chromeIdleTimer = 0;
       if (
         this.currentMode === 'full'
         && (this.actions.state.immersiveUi ?? true)
         && this.film.mode === 'explore'
+        && !this.drawerOpen
         && !this.overlayOpen
-        && !this.actions.state.sequence
         && !this.actions.state.studyModalOpen
       ) {
         this.element.classList.add('is-chrome-quiet');
       }
-    }, 4500);
+    }, delayMs);
   }
 
   private syncCardExpanded(): void {
@@ -2543,14 +2547,23 @@ export class TempleHUD {
     const eff = baseLang(this.lang);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const stagePanel = this.refs.get('stage');
-    const stageRect = stagePanel && !stagePanel.hidden ? stagePanel.getBoundingClientRect() : null;
-    const mapEl = this.element.querySelector<HTMLElement>('.temple-minimap');
-    const mapRect = mapEl && !mapEl.hidden && mapEl.offsetParent !== null ? mapEl.getBoundingClientRect() : null;
-    const bottomLimit = vh - 64;
-    const topLimit = 72;
+    const visibleRect = (el: HTMLElement | null | undefined): DOMRect | null => {
+      if (!el || el.hidden) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
+    const topRect = visibleRect(this.element.querySelector<HTMLElement>('.hud-top'));
+    const liveRect = visibleRect(this.refs.get('liveRow'));
+    const railRect = visibleRect(this.refs.get('rail'));
+    const stageRect = visibleRect(this.refs.get('stage'));
+    const mapRect = visibleRect(this.element.querySelector<HTMLElement>('.temple-minimap'));
+    const topBottom = Math.max(topRect?.bottom ?? 0, liveRect?.bottom ?? 0);
+    const topLimit = Math.max(72, topBottom + 8);
+    let bottomLimit = vh - 64;
+    if (stageRect) bottomLimit = Math.min(bottomLimit, stageRect.top - 10);
+    if (railRect && railRect.top > vh * 0.5) bottomLimit = Math.min(bottomLimit, railRect.top - 10);
     const hitsRect = (cx: number, cy: number, r: DOMRect | null): boolean => Boolean(
-      r && cx + 90 >= r.left && cx - 90 <= r.right && cy >= r.top - 10 && cy - 34 <= r.bottom,
+      r && cx + 96 >= r.left && cx - 96 <= r.right && cy >= r.top - 10 && cy - 42 <= r.bottom,
     );
     this.calloutBoxes.length = 0;
 
@@ -2563,6 +2576,7 @@ export class TempleHUD {
       project(amos, this.projected);
       const { x, y, visible: inFront } = this.projected;
       const inBounds = inFront && Number.isFinite(x) && Number.isFinite(y)
+        && bottomLimit >= topLimit + 26
         && x >= 24 && x <= vw - 24 && y >= topLimit && y <= bottomLimit;
       if (!inBounds) {
         el.hidden = true;
@@ -2576,7 +2590,13 @@ export class TempleHUD {
           clampedY = Math.max(topLimit + 26, other.y - 32);
         }
       }
-      if (hitsRect(clampedX, clampedY, stageRect) || hitsRect(clampedX, clampedY, mapRect)) {
+      if (
+        hitsRect(clampedX, clampedY, stageRect)
+        || hitsRect(clampedX, clampedY, mapRect)
+        || hitsRect(clampedX, clampedY, topRect)
+        || hitsRect(clampedX, clampedY, liveRect)
+        || hitsRect(clampedX, clampedY, railRect)
+      ) {
         el.hidden = true;
         continue;
       }
@@ -2595,6 +2615,7 @@ export class TempleHUD {
   private syncStage(sequence: SceneState['sequence'], listed: boolean): void {
     const panel = this.ref('stage');
     const idChanged = this.changed('sequence', sequence?.id ?? null);
+    if (idChanged) this.wakeChrome();
     if (idChanged && !sequence) {
       this.stageVoiceOn = false;
       this.stageNarrator?.stop();
@@ -2604,7 +2625,11 @@ export class TempleHUD {
     if (idChanged && sequence) {
       const festival = isFestival(sequence.id);
       panel.setAttribute('aria-label', t(this.lang, festival ? 'festivalsTitle' : 'avodahTitle'));
-      this.write('stageExit', t(this.lang, festival ? 'exitEvent' : 'exitSequence'));
+      const exitLabel = t(this.lang, festival ? 'exitEvent' : 'exitSequence');
+      this.write('stageExitLabel', exitLabel);
+      const exitBtn = this.ref('stageExit');
+      exitBtn.setAttribute('aria-label', exitLabel);
+      exitBtn.title = exitLabel;
       // The drawer lists what is open, whichever way it was opened.
       this.showGuideList(DAILY_GUIDES.includes(sequence.id) ? 'daily' : 'festivals');
     }
@@ -3009,39 +3034,63 @@ export class TempleHUD {
       this.actions.refresh();
     }, { signal });
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
+    const CHROME_SEL = '.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap, .hud-card, .hud-stage';
+    const NAV_KEYS = new Set([
+      'KeyW', 'KeyA', 'KeyS', 'KeyD',
+      'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+      'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract',
+    ]);
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') this.element.classList.add('has-touch');
       const target = e.target as Element;
       this.lastTap = { y: e.clientY, scene: !target.closest?.('.hud'), at: performance.now() };
       if (this.whatsNew?.isOpen || this.shortcuts?.isOpen) return;
-      if (target.closest?.('.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
-      else this.scheduleChromeQuiet();
+      if (target.closest?.(CHROME_SEL)) {
+        this.wakeChrome();
+      } else if (!target.closest?.('.hud')) {
+        this.scenePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.scenePointers.size >= 2) this.onSceneNavigate();
+      }
     }, { signal, capture: true });
     window.addEventListener('pointermove', (e) => {
-      const target = e.target as Element | null;
-      if (target?.closest?.('.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap')) {
-        this.wakeChrome();
+      const start = this.scenePointers.get(e.pointerId);
+      if (start) {
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 8) {
+          this.onSceneNavigate();
+        }
         return;
       }
-      if (e.buttons !== 0 && !target?.closest?.('.hud')) {
-        this.dismissHelp();
-        this.scheduleChromeQuiet();
+      const target = e.target as Element | null;
+      if (e.buttons === 0 && target?.closest?.(CHROME_SEL)) {
+        this.wakeChrome();
       }
+    }, { signal, passive: true });
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      window.addEventListener(type, (e) => {
+        this.scenePointers.delete(e.pointerId);
+      }, { signal, passive: true });
+    }
+    window.addEventListener('blur', () => {
+      this.scenePointers.clear();
     }, { signal, passive: true });
     window.addEventListener('wheel', (e) => {
       const target = e.target as Element | null;
       if (!target?.closest?.('.hud')) {
-        this.dismissHelp();
-        this.scheduleChromeQuiet();
+        this.onSceneNavigate();
       }
     }, { signal, passive: true });
     window.addEventListener('keydown', (e) => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) && !(e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]')) {
-        this.dismissHelp();
+      if (
+        NAV_KEYS.has(e.code)
+        && !(e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]')
+        && !this.drawerOpen
+        && !this.overlayOpen
+      ) {
+        this.onSceneNavigate();
       }
     }, { signal, passive: true });
     this.element.addEventListener('focusin', (e) => {
-      if ((e.target as Element | null)?.closest?.('.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
+      if ((e.target as Element | null)?.closest?.(CHROME_SEL)) this.wakeChrome();
     }, { signal });
   }
 
@@ -3335,6 +3384,7 @@ export class TempleHUD {
       knob.style.transform = `translate(${(x * reach * 0.62).toFixed(1)}px, ${(y * reach * 0.62).toFixed(1)}px)`;
       // A resting thumb is never quite still.
       const still = Math.hypot(x, y) < 0.14;
+      if (!still) this.onSceneNavigate();
       this.film.setStick(still ? 0 : x, still ? 0 : -y);
     };
     const release = (event: PointerEvent): void => {

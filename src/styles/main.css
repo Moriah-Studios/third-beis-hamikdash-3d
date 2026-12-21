@@ -1593,6 +1593,8 @@ html:lang(he) :is(.loader-slow-hint, .loader-ultra-low-btn), html:lang(yi) :is(.
 .hud-stage.is-compact > header .stage-compact-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin-top: 0; font-size: 0.86rem; line-height: 1.18; letter-spacing: 0; white-space: normal; overflow-wrap: break-word; }
 .hud:lang(he) .hud-stage.is-compact > header .stage-compact-title, .hud:lang(yi) .hud-stage.is-compact > header .stage-compact-title { font-size: 1.06rem; line-height: 1.12; }
 .hud .hud-stage > header button { flex: none; min-height: 26px; padding: 2px 8px; }
+.stage-exit-icon { display: none; }
+.stage-exit-icon svg { display: block; width: 15px; height: 15px; }
 .stage-body { min-height: 0; padding: 10px 12px 11px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
 .stage-body h2 { font: 500 1.06rem/1.3 var(--font-display); letter-spacing: 0.03em; color: var(--hud-gold); }
 .stage-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.75rem; line-height: 1.4; color: var(--hud-dim); }
@@ -7392,18 +7394,19 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
   }
 }
 
-/* Softly fade idle peripheral chrome while exploring; stays perceptible (>=0.28) and wakes on hover/focus */
-.hud[data-ui='immersive'][data-mode='full'] :is(.hud-top, .hud-live-row, .temple-minimap) {
+/* Softly fade idle peripheral chrome once the user navigates; stays perceptible (>=0.28) and wakes on hover/focus/drawer */
+.hud[data-ui='immersive'][data-mode='full'] :is(.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap) {
   transition: opacity 420ms ease;
 }
-.hud[data-ui='immersive'][data-mode='full'].is-chrome-quiet :is(.hud-top, .hud-live-row, .temple-minimap) {
+.hud[data-ui='immersive'][data-mode='full'].is-chrome-quiet:not(.has-drawer) :is(.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap) {
   opacity: 0.28;
 }
-.hud[data-ui='immersive'][data-mode='full'] :is(.hud-top, .hud-live-row, .temple-minimap):is(:hover, :focus-within) {
+.hud[data-ui='immersive'][data-mode='full'] :is(.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap):is(:hover, :focus-within),
+.hud[data-ui='immersive'][data-mode='full'].has-drawer :is(.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap) {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud[data-ui='immersive'][data-mode='full'] :is(.hud-top, .hud-live-row, .temple-minimap) {
+  .hud[data-ui='immersive'][data-mode='full'] :is(.hud-top, .hud-rail, .hud-modes-float, .hud-live-row, .temple-minimap) {
     transition: none;
   }
 }
@@ -8498,13 +8501,32 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   .hud.has-drawer .hud-live-row {
     max-width: calc(100vw - var(--hud-rail-w) - var(--hud-drawer) - var(--hud-edge) * 4);
   }
+  .hud-stage.is-compact {
+    width: min(468px, calc(100vw - var(--hud-rail-w) - 36px));
+  }
+  .hud-stage.is-compact > header .stage-live-caption {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
 }
 
 /* Mobile Portrait: 6-icon Bottom Thumb Dock + Sheet rising directly above it */
 @media (max-width: 820px) and (min-height: 501px) {
   .hud {
     --hud-dock-h: calc(58px + env(safe-area-inset-bottom));
+    --hud-stage-bottom: calc(var(--hud-dock-h) + 8px);
     --hud-base: calc(var(--hud-dock-h) + 56px);
+  }
+  .hud.is-walking {
+    --hud-stage-bottom: max(var(--hud-edge), env(safe-area-inset-bottom));
+  }
+  .hud .hud-stage, .hud.has-live .hud-stage {
+    bottom: var(--hud-stage-bottom);
+    z-index: var(--z-overlay-bar);
+    max-height: min(48dvh, calc(100dvh - var(--hud-top-y) - var(--hud-bar-h) - var(--hud-dock-h) - 24px));
+  }
+  .hud.has-stage .hud-pad {
+    bottom: calc(var(--hud-stage-bottom) + var(--hud-stage-h, 132px) + 14px);
   }
   .hud-top {
     left: var(--hud-edge);
@@ -8822,5 +8844,92 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   .views-lenses-grid,
   .views-overlay-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Compact sequence mini-player on mobile (portrait & short landscape) — keeps the scene clear and avoids dock overlap */
+@media (max-width: 820px), (max-height: 500px) {
+  .hud.has-stage .hud-live-row { display: none; }
+  .hud .hud-stage.is-compact > header {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px 5px 10px;
+  }
+  [dir='rtl'] .hud .hud-stage.is-compact > header {
+    padding: 5px 10px 5px 6px;
+  }
+  .hud .hud-stage.is-compact > header .stage-head {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .hud .hud-stage.is-compact > header .stage-meta {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+  }
+  .hud .hud-stage.is-compact > header .stage-compact-title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .hud .hud-stage.is-compact > header .stage-live-caption {
+    display: none;
+  }
+  .hud .hud-stage.is-compact > header .stage-head-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .hud .hud-stage.is-compact > header .stage-head-actions :is(.hud-realism-stage, [data-ref='stageVoice'], [data-ref='stageLabels']) {
+    display: none;
+  }
+  .hud .hud-stage.is-compact > header .stage-exit-label {
+    display: none;
+  }
+  .hud .hud-stage.is-compact > header .stage-exit-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .hud .hud-stage.is-compact > header .stage-exit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .hud .hud-stage.is-compact .korban-views-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hud .hud-stage.is-compact .korban-views-bar::-webkit-scrollbar { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud .hud-stage.is-compact > header .stage-exit-btn {
+    width: 36px;
+  }
+}
+@media (max-width: 520px) and (min-height: 501px) {
+  .hud .hud-stage.is-compact > footer {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 2px 6px 4px;
+  }
+  .hud .hud-stage.is-compact .stage-dots {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-inline-start: 4px;
+    gap: 3px;
+    overflow-x: visible;
+  }
+  .hud .hud-stage.is-compact .stage-dots button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
   }
 }
