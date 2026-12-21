@@ -362,11 +362,11 @@ function attachHeroHairAniso(mat: THREE.MeshStandardMaterial): void {
         vec3 tbH1 = normalize(tbV + normalize(vec3(0.35, 0.85, 0.40)));
         float tbTdH = dot(tbT, tbH1);
         float tbSinTH = sqrt(max(0.0, 1.0 - tbTdH * tbTdH));
-        float tbSpec1 = pow(tbSinTH, 28.0) * 0.16;
+        float tbSpec1 = pow(tbSinTH, 28.0) * 0.08;
         vec3 tbH2 = normalize(tbV + normalize(vec3(0.35, 0.55, 0.55)));
         float tbTdH2 = dot(tbT, tbH2);
         float tbSpec2 = pow(sqrt(max(0.0, 1.0 - tbTdH2 * tbTdH2)), 10.0) * 0.09;
-        reflectedLight.directSpecular += max(diffuseColor.rgb, vec3(0.18)) * tbSpec2 + vec3(0.95, 0.88, 0.78) * tbSpec1;
+        reflectedLight.directSpecular += max(diffuseColor.rgb, vec3(0.18)) * tbSpec2 + mix(vec3(0.95, 0.88, 0.78), max(diffuseColor.rgb, vec3(0.14)), 0.45) * tbSpec1;
       }`);
   };
   mat.customProgramCacheKey = () => 'hero-hair-aniso';
@@ -757,6 +757,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           mat.roughness = 0.85;
           mat.normalScale.set(0.24, 0.24);
         } else if (key === 'womanHat' && mat.name === 'beret_mat') mat.color.setHex(0x3b2434);
+        if (mat.name === 'sheitel_mat' || mat.name === 'fur_mat') attachHeroHairAniso(mat);
+        else if (mat.name === 'hat_mat') attachHeroClothSheen(mat, 0xd8dce4, 0.18);
+        else if (mat.name === 'tichel_mat') attachHeroClothSheen(mat, 0xeef0f4, 0.24);
+        else if (mat.name === 'turban_mat') attachHeroClothSheen(mat, 0xf6efe0, 0.20);
+        else if (mat.name === 'beret_mat') attachHeroClothSheen(mat, 0xe8d8e4, 0.22);
+        else if (mat.name === 'bukharian_mat') attachHeroClothSheen(mat, 0xf2e4c4, 0.26);
         mat.needsUpdate = true;
         headwearMats.set(mKey, mat);
       }
@@ -1147,6 +1153,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
             attachHeroEyeCornea(cloned);
           } else if (mat.name === 'scalp_hair_mat') {
             slot.scalpHairMat = cloned;
+            attachHeroHairAniso(cloned);
           }
         }
       }
@@ -1231,8 +1238,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
     // Note: NEVER overwrite slot.eyeMat.map — eye_cornea_mat keeps its dedicated photoreal iris + sclera map!
     if (slot.scalpHairMat) {
-      linearColor(p.hairRgb, tmpColor).lerp(whiteColor, 0.65);
-      slot.scalpHairMat.color.copy(tmpColor);
+      linearColor(p.hairRgb, tmpColor);
+      slot.scalpHairMat.color.setRGB(
+        Math.min(0.75, tmpColor.r * 0.68 + 0.016),
+        Math.min(0.72, tmpColor.g * 0.68 + 0.013),
+        Math.min(0.68, tmpColor.b * 0.68 + 0.011),
+      );
     }
     if (slot.limbsMat) {
       slot.limbsMat.color.setHex(0xc99672);
@@ -1317,7 +1328,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       }
     }
     if (slot.beardMatCore) {
-      linearColor(p.hairRgb, slot.beardMatCore.color);
+      linearColor(p.hairRgb, tmpColor);
+      slot.beardMatCore.color.setRGB(
+        Math.min(1.0, tmpColor.r * 1.45 + 0.032),
+        Math.min(1.0, tmpColor.g * 1.45 + 0.026),
+        Math.min(1.0, tmpColor.b * 1.45 + 0.022),
+      );
     }
 
     // Staff strictly for Ish Har HaBayis (Middos 1:2); open Sefer for seated Sanhedrin/Torah learners

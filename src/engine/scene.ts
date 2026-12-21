@@ -2603,7 +2603,6 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'distant-figures-batch',
   'distant-era-figures-batch',
   'kohanim-contact-shadows',
-  'har-habayis-life',
   'body-shadow',
   'living-shadow-caster',
   'palm',
@@ -2642,7 +2641,9 @@ function isNonContactObject(object: THREE.Object3D): boolean {
   const { name } = object;
   if (!name) return false;
   if (NON_CONTACT_NAMES.has(name)) return true;
-  return name.startsWith('har-habayis-far:')
+  return name.startsWith('har-habayis: ')
+    || name === 'har-habayis-contact-shadows'
+    || name.startsWith('har-habayis-far:')
     || name.startsWith('har-habayis-tiny:')
     || name.startsWith('har-habayis target:')
     || name.startsWith('era-shadow')
