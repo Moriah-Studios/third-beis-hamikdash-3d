@@ -155,6 +155,8 @@ export const LOCALE_FR: LocalePack = {
     settingsNote: 'Heure solaire de Jérusalem, mixeur audio, qualité d’affichage, langue, outils de classe et exports.',
     soundQuickHint: 'Activer ou couper le son (M)',
     reloadPage: 'Recharger',
+    trySafeMode: 'Essayer le mode sans échec',
+    webglContextHelp: 'Votre navigateur n’a pas pu démarrer la 3D (WebGL 2). Fermez les autres onglets 3D, activez l’accélération matérielle dans les paramètres ou redémarrez le navigateur.',
     playthroughSectionTitle: 'Mini-parcours interactifs',
     tourStopsHeading: 'Repères et parvis',
     scaleReeds: '1 Amah = 0.48 m · 500 × 500 roseaux',

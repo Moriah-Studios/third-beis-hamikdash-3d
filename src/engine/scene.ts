@@ -4554,16 +4554,43 @@ export class TempleEngine {
       });
       this.renderer = gpuRenderer as unknown as THREE.WebGLRenderer;
     } else {
-      this.renderer = new THREE.WebGLRenderer({
-        // Canvas MSAA is immutable, and any preset can switch to direct rendering. WebXR also reads this flag
-        // for its own framebuffer, so without it a headset that starts above 'low' would get no MSAA.
-        // Disable on 'ultra_low' and on iOS fast presets to avoid ANGLE Metal 4x MSAA IOSurface memory pressure.
-        antialias: initialQuality !== 'ultra_low' && !(isIOS && isFastPreset(initialQuality)),
-        // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
-        // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
-        preserveDrawingBuffer: isCapture(),
-        powerPreference: initialQuality === 'ultra_low' ? 'low-power' : 'high-performance',
-      });
+      const requestedInitial = initialQuality;
+      const attempts: readonly { readonly basic: boolean; readonly power: WebGLPowerPreference }[] = [
+        { basic: false, power: initialQuality === 'ultra_low' ? 'low-power' : 'high-performance' },
+        { basic: true, power: 'default' },
+        { basic: true, power: 'low-power' },
+      ];
+      let created: THREE.WebGLRenderer | null = null;
+      let lastError: unknown = null;
+      let usedFallback = false;
+      for (const attempt of attempts) {
+        if (attempt.basic) {
+          initialQuality = 'ultra_low';
+          this.qualityPreset = 'ultra_low';
+        }
+        try {
+          created = new THREE.WebGLRenderer({
+            // Canvas MSAA is immutable, and any preset can switch to direct rendering. WebXR also reads this flag
+            // for its own framebuffer, so without it a headset that starts above 'low' would get no MSAA.
+            // Disable on 'ultra_low' and on iOS fast presets to avoid ANGLE Metal 4x MSAA IOSurface memory pressure.
+            antialias: initialQuality !== 'ultra_low' && !(isIOS && isFastPreset(initialQuality)),
+            // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
+            // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
+            preserveDrawingBuffer: isCapture(),
+            powerPreference: attempt.power,
+          });
+          usedFallback = attempt.basic;
+          break;
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      if (!created) throw lastError instanceof Error ? lastError : new Error(String(lastError));
+      this.renderer = created;
+      if (usedFallback && requestedInitial !== 'ultra_low') {
+        initialQuality = 'low';
+        this.qualityPreset = 'low';
+      }
       if (options.autoQuality && !isFastPreset(initialQuality) && isSoftwareWebGL(this.renderer)) {
         initialQuality = 'low';
         this.qualityPreset = 'low';
@@ -6320,6 +6347,11 @@ export class TempleEngine {
       void this.webgpu.dispose();
     } else {
       this.renderer.dispose();
+      try {
+        this.renderer.forceContextLoss();
+      } catch {
+        // Ignore if context is already lost or unavailable.
+      }
     }
     canvas.remove();
   }

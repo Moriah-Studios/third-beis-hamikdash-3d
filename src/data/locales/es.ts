@@ -147,6 +147,8 @@ export const LOCALE_ES = {
     settingsNote: 'Hora solar de Jerusalén, mezclador de audio, calidad visual, idioma, aula y exportaciones.',
     soundQuickHint: 'Activar o silenciar el sonido (M)',
     reloadPage: 'Recargar',
+    trySafeMode: 'Probar modo seguro',
+    webglContextHelp: 'Tu navegador no pudo iniciar los gráficos 3D (WebGL 2). Cierra otras pestañas 3D, activa la aceleración de hardware en la configuración o reinicia el navegador.',
     playthroughSectionTitle: 'Mini recorridos interactivos',
     tourStopsHeading: 'Lugares y patios',
     scaleReeds: '1 amá = 0.48 m · 500 × 500 cañas',

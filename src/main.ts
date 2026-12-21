@@ -1313,17 +1313,50 @@ async function boot(): Promise<Temple> {
       webgpuFallbackReason = error instanceof Error ? error.message : String(error);
     }
   }
-  const engine = new TempleEngine({
-    container,
-    timeOfDay: null,
-    pixelRatio: deterministic ? 1 : undefined,
-    terrain: { keepClear: inHillClearing },
-    quality: initialQuality,
-    autoQuality: !explicitQuality && !storedQuality,
-    webgpu: webgpuRuntime,
-    webgpuFallbackReason,
-    deferSculptedFlora: fastBoot,
-  });
+  const createEngine = (gpu: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null, reason: string | null) =>
+    new TempleEngine({
+      container,
+      timeOfDay: null,
+      pixelRatio: deterministic ? 1 : undefined,
+      terrain: { keepClear: inHillClearing },
+      quality: initialQuality,
+      autoQuality: !explicitQuality && !storedQuality,
+      webgpu: gpu,
+      webgpuFallbackReason: reason,
+      deferSculptedFlora: fastBoot,
+    });
+  let engine: TempleEngine;
+  try {
+    engine = createEngine(webgpuRuntime, webgpuFallbackReason);
+  } catch (firstErr) {
+    const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+    if (!/WebGL context/i.test(msg)) throw firstErr;
+    // Transient GPU process restart or closing-tab context release: pause briefly and retry WebGL2 once.
+    await new Promise((resolve) => window.setTimeout(resolve, 300));
+    try {
+      engine = createEngine(null, webgpuFallbackReason);
+    } catch (secondErr) {
+      // If WebGL2 is blocked or exhausted on a browser that supports WebGPU, seamlessly fall back to WebGPU.
+      const canTryWebGpu = !webgpuRequested && rendererParam !== 'webgl' && typeof navigator !== 'undefined' && 'gpu' in navigator;
+      if (canTryWebGpu) {
+        try {
+          const { initWebGpuRuntime } = await import('./engine/webgpuRuntime');
+          const init = await initWebGpuRuntime({ preserveDrawingBuffer: deterministic });
+          if (init.ok) {
+            webgpuRuntime = init.runtime;
+            webgpuFallbackReason = null;
+            engine = createEngine(webgpuRuntime, null);
+          } else {
+            throw secondErr;
+          }
+        } catch {
+          throw secondErr;
+        }
+      } else {
+        throw secondErr;
+      }
+    }
+  }
   engine.renderer.info.autoReset = false;
   document.documentElement.dataset.quality = engine.quality;
   let cachedViewW = container.clientWidth || window.innerWidth || 1;
@@ -5952,6 +5985,8 @@ async function boot(): Promise<Temple> {
     personHaloMat.dispose();
     personHaloMesh.removeFromParent();
     dropKeilimStage();
+    // Synchronously release the WebGL2 context slot on reload/navigation so browsers never hit their context cap.
+    engine.dispose();
   });
 
   // The hills are in the list so that they hide what stands behind them.
@@ -6808,8 +6843,12 @@ const ready = boot().then(
   (error: unknown) => {
     clearSlowLoaderPrompt();
     document.body.classList.add('is-failed');
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    const isWebGlErr = /WebGL context/i.test(rawMsg);
     // The text of an error is in English, so the Hebrew page leaves it to the console.
-    const reason = lang === 'en' ? `: ${error instanceof Error ? error.message : String(error)}` : '';
+    const reason = isWebGlErr
+      ? ` — ${t(lang, 'webglContextHelp')}`
+      : (lang === 'en' ? `: ${rawMsg}` : '');
     status(t(lang, 'loadingFailed') + reason, 100);
     const opts = document.getElementById('loader-options');
     const acts = document.getElementById('loader-actions');
@@ -6821,7 +6860,20 @@ const ready = boot().then(
       reload.className = 'loader-enter-btn';
       reload.textContent = t(lang, 'reloadPage');
       reload.addEventListener('click', () => window.location.reload());
-      acts.replaceChildren(reload);
+      if (isWebGlErr) {
+        const safeBtn = document.createElement('button');
+        safeBtn.type = 'button';
+        safeBtn.className = 'loader-enter-btn';
+        safeBtn.textContent = t(lang, 'trySafeMode');
+        safeBtn.addEventListener('click', () => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('q', 'ultra_low');
+          window.location.assign(url.toString());
+        });
+        acts.replaceChildren(reload, safeBtn);
+      } else {
+        acts.replaceChildren(reload);
+      }
     }
     console.error(error);
     throw error;

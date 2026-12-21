@@ -272,6 +272,11 @@ const messages: Record<string, readonly [string, string]> = {
     'שעת ירושלים, שמע, איכות תצוגה, שפה, כלי שיעור וייצוא.'],
   soundQuickHint: ['Toggle sound (M)', 'הפעלה או השתקה של השמע'],
   reloadPage: ['Reload', 'טעינה מחדש'],
+  trySafeMode: ['Try Safe Mode', 'נסו מצב בטוח'],
+  webglContextHelp: [
+    'Your browser could not start 3D graphics (WebGL 2). Close other 3D tabs, enable Graphics/Hardware Acceleration in browser settings, or restart your browser.',
+    'הדפדפן לא הצליח להפעיל גרפיקה תלת־ממדית. סגרו לשוניות תלת־ממד אחרות, הפעילו האצת חומרה בהגדרות הדפדפן או הפעילו מחדש את הדפדפן.',
+  ],
   playthroughSectionTitle: ['Interactive Mini Playthroughs', 'מסלולי חוויה אינטראקטיביים'],
   tourStopsHeading: ['Landmarks & Courts', 'נקודות עניין ועזרות'],
   scaleReeds: [`1 Amah = ${AMAH} m · 500 × 500 reeds`, `אמה אחת = ${AMAH} מ׳ · 500 × 500 קנים`],

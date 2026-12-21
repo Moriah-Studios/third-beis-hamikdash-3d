@@ -788,9 +788,12 @@ function photoSignatureFor(quality: MaterialQuality): string {
 
 /** Upgrade a placeholder Texture in-place with a decoded image or canvas and refresh any derived normal maps. */
 function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, derivedSize?: number): void {
-  const prevImage: unknown = target.image;
-  // WebGPU GPUTextures have immutable dimensions; release the small placeholder GPU texture before resizing.
-  if (preferRgbaLinear) target.dispose();
+  const prevImage = target.image as { width?: number; height?: number } | null | undefined;
+  const nextImage = loaded.image as { width?: number; height?: number } | null | undefined;
+  // WebGPU GPUTextures and WebGL2 texStorage2D both use immutable dimensions; release the old GPU texture whenever
+  // resizing (e.g. 1x1 placeholder -> 512px -> 2048px) so glTexSubImage2D never overflows texture dimensions.
+  const resized = prevImage?.width !== nextImage?.width || prevImage?.height !== nextImage?.height;
+  if (preferRgbaLinear || resized) target.dispose();
   target.name = loaded.name;
   target.image = loaded.image;
   target.wrapS = loaded.wrapS;
