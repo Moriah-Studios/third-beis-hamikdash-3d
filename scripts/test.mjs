@@ -18318,7 +18318,28 @@ async function checkAstraPipelineInvariants(vite) {
   assert.ok(validateSrc.includes('eraSanctuaryRadiosity') && validateSrc.includes('expect-keilim=<list|core|all|none>'),
     'validate-engine-pack.mjs must validate eraSanctuaryRadiosity and support core/all/custom --expect-keilim');
 
-  console.log(`  PASS  Pipeline Review Invariants (${diskNames.length}/${diskNames.length} textures, 6-era Cycles SH, pinned MakeHuman, named blink, --oidn QA, 0.60/0.004 docs & --all-keilim)`);
+  // 5. Wave 3 offline Cycles PBR pilot & 51-Keilim Cycles OIDN studio renderer
+  const pbrPilotSrc = read('scripts/baku/pilot-procedural-pbr.mjs');
+  assert.ok(
+    pbrPilotSrc.includes('8e8eb7050e75086cfafeb4ddc0b09c4fe117f529693e611d6fccca1651e913b3')
+      && pbrPilotSrc.includes('corinthian-bronze-patina')
+      && pbrPilotSrc.includes('beaten-sanctuary-gold')
+      && pbrPilotSrc.includes('copper-kiyor-patina')
+      && pbrPilotSrc.includes("device = 'CPU'")
+      && pbrPilotSrc.includes('session.shutdown'),
+    'pilot-procedural-pbr.mjs must document Material Maker v1.8 SHA-256, synthesize all 3 pilot metals, enforce CPU Cycles, and shut down Baku',
+  );
+  const keilimCyclesSrc = read('scripts/baku/render-keilim-cycles.mjs');
+  assert.ok(
+    keilimCyclesSrc.includes("device = 'CPU'")
+      && keilimCyclesSrc.includes('OPENIMAGEDENOISE')
+      && keilimCyclesSrc.includes('session.shutdown')
+      && keilimCyclesSrc.includes('--raw-compare')
+      && keilimCyclesSrc.includes('keilim:'),
+    'render-keilim-cycles.mjs must enforce CPU Cycles, OPENIMAGEDENOISE, session.shutdown, --keilim, and --raw-compare',
+  );
+
+  console.log(`  PASS  Pipeline Review Invariants (${diskNames.length}/${diskNames.length} textures, 6-era Cycles SH, pinned MakeHuman, named blink, --oidn QA, 0.60/0.004 docs, --all-keilim & Wave 3 Cycles scripts)`);
 }
 
 async function checkWebGLContextResilienceAndTexStorage(vite) {
