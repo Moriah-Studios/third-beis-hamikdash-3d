@@ -40,6 +40,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   cheruvimFacing: [
     'Les Kérouvim se font face l’un l’autre (Chémoth 25:20), ce qui, selon Bava Batra 99a, reflète une époque où Israël accomplit la volonté d’Hachem.',
     'Les deux Kérouvim se tournent vers l’est en direction du Héikhal (Divrei HaYamim II 3:13) — selon Bava Batra 99a, cela reflète soit une époque où Israël n’accomplit pas la volonté d’Hachem, soit la paire de grands Kérouvim dressés par Chélomo.',
+    'Selon Onkelos HaGuer (Bava Batra 99a), les Kérouvim tournent leurs visages de biais, de trois quarts (Mitzdadim), à la fois l’un vers l’autre et vers la Maison, tel un disciple qui prend congé de son maître.',
   ],
   paroches: [
     'Le mur de deux coudées de la vision comporte une ouverture large de six coudées. Ses rideaux sont montrés écartés afin que l’Aron puisse être vu.',
@@ -275,6 +276,50 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   sheniParochesCount: [
     'Selon le Tanna Kamma (Yoma 5:1 ; 51b–52b) et le Rambam (Beith HaBé’hira 4:2), deux voiles étaient suspendus à une coudée d’intervalle (Amah Traksin) en raison du doute sur son statut : l’extérieur replié au sud et l’intérieur au nord.',
     'Selon Rabbi Yossé (Michna Yoma 5:1), il n’y avait au Second Temple qu’une seule Parokheth séparant le Kodesh du Kodesh HaKodachim, comme dans le Michkan.',
+  ],
+  mishkanRamTachash: [
+    'Selon Rabbi Yéhouda (Chabbath 28a), les peaux de bélier teintes en rouge et les peaux de Ta’hach formaient deux couvertures distinctes superposées au-dessus de l’Ohel Moèd.',
+    'Selon Rabbi Né’hémya (Chabbath 28a), elles ne constituaient qu’une seule couverture composite, moitié en peaux de bélier teintes en rouge et moitié en peaux de Ta’hach.',
+  ],
+  mishkanKlaimWeave: [
+    'Selon Ibn Ezra et le Rambam sur Chémoth 27:9, les tentures du parvis (Kélaïm) étaient tissées d’un lin serré et opaque clôturant l’enceinte du Michkan.',
+    'Selon Rachi sur Chémoth 27:9, les tentures étaient tissées en maille ajourée semblable à une voile de navire (Kéla Sefina), laissant passer l’air et la lumière.',
+  ],
+  yamShelShlomoShape: [
+    'Selon Rachi et Tossefoth (Érouvin 14a–b ; Mélakhim I 7:26), la Mer de Chélomo reposait sur une base carrée haute de trois coudées, surmontée d’une partie supérieure circulaire haute de deux coudées.',
+    'Selon le Radak et le Ralbag, la Mer de Chélomo formait un vaste bassin circulaire évasé de la base au rebord sur toute sa hauteur de cinq coudées.',
+  ],
+  yachinBoazPlacement: [
+    'Selon Rachi et le Ralbag (Mélakhim I 7:15, 21), les colonnes de bronze Yakhin et Boaz, hautes de dix-huit coudées, se dressaient de manière indépendante devant la façade de l’Oulam.',
+    'Selon le Radak, Yakhin et Boaz mesuraient dix-sept coudées et demie de haut et se tenaient à l’intérieur du porche de l’Oulam.',
+  ],
+  shulchanDimensions: [
+    'Selon Rabbi Méir (Michna Ména’hoth 11:5), le Choul’han mesurait douze téfa’him sur six (coudée de six téfa’him), laissant un espace central de deux téfa’him entre les deux piles et des bords relevés de deux téfa’him sur chaque pain.',
+    'Selon Rabbi Yéhouda (Ména’hoth 11:5), le Choul’han était mesuré en coudées de cinq téfa’him (dix sur cinq téfa’him), sans espace central entre les piles et avec des parois de pain hautes de deux téfa’him et demi.',
+  ],
+  beisHaMitbachayimGrid: [
+    'Selon le Tanna Kamma (Michna Middoth 3:5), les vingt-quatre anneaux d’abattage de Beith HaMitba’haïm étaient disposés en six rangées de quatre anneaux.',
+    'Selon « certains disent » (Yech Omrim, Middoth 3:5), les vingt-quatre anneaux étaient agencés en quatre rangées de six anneaux.',
+  ],
+  roofMaakehHeight: [
+    'Selon le Tanna Kamma (Michna Middoth 4:6) et le Rambam (Beith HaBé’hira 4:7), un parapet (Maaké) de trois coudées et les pointes Kaleh Orev d’une coudée complétaient la hauteur totale de cent coudées du Sanctuaire.',
+    'Selon Rabbi Yéhouda (Michna Middoth 4:6), le parapet seul mesurait quatre coudées pour atteindre cent coudées, le Kaleh Orev s’élevant en sus au-dessus (cent une coudées au total).',
+  ],
+  herodianMarbleCourses: [
+    'Selon « certains enseignent » (Ika d’Amri, Bava Batra 4a), les assises de marbre des murs du Second Temple alternaient trois variétés de pierres : Chich, Ka’hal (marbre bleuté) et Marmora.',
+    'Selon Rabba (Bava Batra 4a), les assises alternaient uniquement deux variétés de pierres : Chich et Marmora.',
+  ],
+  nikanorStepsCurve: [
+    'Selon Tossefoth Yom Tov et Tiféreth Israël sur Middoth 2:5, les quinze marches semi-circulaires formaient un demi-tambour convexe s’avançant vers l’est dans l’Ezrat Nachim.',
+    'Selon l’autre lecture architecturale, les quinze marches s’incurvaient en un croissant concave creusé vers l’ouest devant le seuil de la porte de Nikanor.',
+  ],
+  tzitzCords: [
+    'Selon Rachi sur Chémoth 28:37, le Mizra’hi et le Netsiv, le Tsits était retenu par trois cordons de Tékhélèth : deux liens latéraux et un troisième cordon central passant par-dessus la Mitsnéfèth.',
+    'Selon le Rambam (Klei HaMikdach 9:1) et l’Aroukh HaChoul’han HaAtid, le Tsits n’était attaché que par deux cordons de Tékhélèth noués à l’arrière de la tête.',
+  ],
+  nisuchSefalimMaterial: [
+    'Selon le Tanna Kamma (Michna Soukka 4:9) et le Rambam, les deux coupes (Séfalim) de libation d’eau et de vin à l’angle sud-ouest de l’autel étaient en argent.',
+    'Selon Rabbi Yéhouda (Michna Soukka 4:9), les deux coupes étaient en plâtre blanchi à la chaux (Sid), assombries par la teinte du vin.',
   ],
 };
 

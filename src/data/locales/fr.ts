@@ -699,7 +699,11 @@ export const LOCALE_FR: LocalePack = {
     },
     cheruvimFacing: {
       title: 'Visages des Kérouvim sur la Kaporèth',
-      options: ['Se faisant face', 'Tournés vers le Sanctuaire'],
+      options: [
+        'Se faisant face',
+        'Tournés vers le Sanctuaire',
+        'Onkelos HaGuer · De trois quarts (Mitzdadim)',
+      ],
     },
     paroches: {
       title: 'Entrée du Kodesh HaKodachim',
@@ -948,6 +952,83 @@ export const LOCALE_FR: LocalePack = {
     sheniParochesCount: {
       title: 'Nombre de Parokhoth au Second Temple',
       options: ['Tanna Kamma · Deux voiles décalés (Amah Traksin)', 'R’ Yossé · Une seule Parokheth'],
+    },
+    mishkanRamTachash: {
+      title: 'Couvertures en peaux de bélier et de Ta’hach (Michkan)',
+      options: [
+        'R’ Yéhouda · Deux couvertures distinctes (bélier puis Ta’hach)',
+        'R’ Né’hémya · Une seule couverture composite (moitié bélier, moitié Ta’hach)',
+      ],
+    },
+    mishkanKlaimWeave: {
+      title: 'Tissage des tentures du parvis du Michkan (Kélaïm)',
+      options: [
+        'Ibn Ezra et Rambam · Lin opaque au tissage serré',
+        'Rachi · Maille ajourée comme une voile de navire (Kéla Sefina)',
+      ],
+    },
+    yamShelShlomoShape: {
+      title: 'Forme de la Mer de Chélomo (Yam chel Chélomo)',
+      options: [
+        'Rachi et Tossefoth · Base carrée (3 coudées) et rebord circulaire (2 coudées)',
+        'Radak et Ralbag · Bassin circulaire évasé sur toute sa hauteur (5 coudées)',
+      ],
+    },
+    yachinBoazPlacement: {
+      title: 'Emplacement des colonnes Yakhin et Boaz (Premier Temple)',
+      options: [
+        'Rachi et Ralbag · Colonnes indépendantes de 18 coudées devant l’Oulam',
+        'Radak · Colonnes de 17½ coudées à l’intérieur du porche de l’Oulam',
+      ],
+    },
+    shulchanDimensions: {
+      title: 'Dimensions du Choul’han et des pains de proposition',
+      options: [
+        'R’ Méir · 12 × 6 téfa’him (espace de 2 téfa’him, parois de 2 téfa’him)',
+        'R’ Yéhouda · 10 × 5 téfa’him (sans espace, parois de 2½ téfa’him)',
+      ],
+    },
+    beisHaMitbachayimGrid: {
+      title: 'Disposition des 24 anneaux de Beith HaMitba’haïm',
+      options: [
+        'Tanna Kamma · 6 rangées de 4 anneaux d’abattage',
+        'Yech Omrim · 4 rangées de 6 anneaux',
+      ],
+    },
+    roofMaakehHeight: {
+      title: 'Parapet (Maaké) et Kaleh Orev sur le toit (Second Temple)',
+      options: [
+        'Tanna Kamma et Rambam · Parapet de 3 coudées + Kaleh Orev d’1 coudée = 100 coudées',
+        'R’ Yéhouda · Parapet de 4 coudées + Kaleh Orev au-dessus = 101 coudées',
+      ],
+    },
+    herodianMarbleCourses: {
+      title: 'Assises de marbre des murs du Second Temple',
+      options: [
+        'Ika d’Amri · Trois variétés de pierre (Chich, Ka’hal et Marmora)',
+        'Rabba · Deux variétés de pierre (Chich et Marmora uniquement)',
+      ],
+    },
+    nikanorStepsCurve: {
+      title: 'Courbure des 15 marches devant la porte de Nikanor',
+      options: [
+        'Tossefoth Yom Tov et Tiféreth Israël · Demi-tambour convexe saillant vers l’est',
+        'Croissant concave creusé vers l’ouest',
+      ],
+    },
+    tzitzCords: {
+      title: 'Nombre de cordons de Tékhélèth du Tsits',
+      options: [
+        'Rachi, Mizra’hi et Netsiv · 3 cordons (dont un cordon sommital sur la Mitsnéfèth)',
+        'Rambam et Aroukh HaChoul’han HaAtid · 2 liens latéraux uniquement',
+      ],
+    },
+    nisuchSefalimMaterial: {
+      title: 'Matériau des coupes de libation (Séfalim de Nissou’h)',
+      options: [
+        'Tanna Kamma et Rambam · Coupes en argent',
+        'R’ Yéhouda · Coupes en plâtre blanchi à la chaux (noircies par le vin)',
+      ],
     },
   },
   stories: {

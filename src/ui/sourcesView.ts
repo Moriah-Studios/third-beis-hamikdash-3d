@@ -205,6 +205,18 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   altarMaarachos: EVERY_ERA,
   aronFateCutaway: [...SECOND_HOUSE, 'bayis_shlishi'],
   sheniParochesCount: SECOND_HOUSE,
+  // Wave 2 Shittos expansion.
+  mishkanRamTachash: ['mishkan'],
+  mishkanKlaimWeave: ['mishkan'],
+  yamShelShlomoShape: ['bayis_rishon'],
+  yachinBoazPlacement: ['bayis_rishon'],
+  shulchanDimensions: EVERY_ERA,
+  beisHaMitbachayimGrid: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  roofMaakehHeight: ['bayis_sheni', 'bayis_shlishi'],
+  herodianMarbleCourses: HEROD_ONLY,
+  nikanorStepsCurve: ['bayis_sheni', 'bayis_shlishi'],
+  tzitzCords: EVERY_ERA,
+  nisuchSefalimMaterial: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -283,6 +295,17 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   altarMaarachos: ['avodah_mizbeach', 'mizbeach_haolah', 'yechezkel_altar_tiers'],
   aronFateCutaway: ['aron_habris', 'even_hashtiyah', 'sheni_empty_devir', 'kodesh_hakodashim'],
   sheniParochesCount: ['paroches', 'thirteen_parochos', 'sheni_empty_devir', 'kodesh_hakodashim'],
+  mishkanRamTachash: ['mishkan_roof_drapery', 'mishkan_kerashim_coverings'],
+  mishkanKlaimWeave: ['mishkan_courtyard_pillars'],
+  yamShelShlomoShape: ['rishon_yam_shel_shlomo'],
+  yachinBoazPlacement: ['rishon_yachin_boaz'],
+  shulchanDimensions: ['shulchan', 'lechem_hapanim'],
+  beisHaMitbachayimGrid: ['beis_hamitbachayim'],
+  roofMaakehHeight: ['roof_kalai_orev'],
+  herodianMarbleCourses: ['marble_wave_wall', 'herod_vs_ezra_renovation'],
+  nikanorStepsCurve: ['sheni_nikanor_fifteen_steps'],
+  tzitzCords: ['tzitz'],
+  nisuchSefalimMaterial: ['shitin', 'shitin_vault'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -366,6 +389,21 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
       return { pos: [13, 40, 32], target: [-13, 25, 0], fov: 58 };
     case 'aronFateCutaway': return { pos: [-111.5, -6.4, 11.4], target: [-124, -10.3, 0], fov: 50 };
     case 'sheniParochesCount': return { pos: [-96, 28, 3], target: [-113, 30, 0], fov: 62 };
+    case 'mishkanRamTachash': return { pos: [-150, 18, 14], target: [-131.6, 6.5, 1], fov: 55 };
+    case 'mishkanKlaimWeave': return { pos: [-19, 13, 13], target: [-49, 3, 0], fov: 55 };
+    case 'yamShelShlomoShape': return { pos: [-23, 9, 56], target: [-38, 5, 46], fov: 55 };
+    case 'yachinBoazPlacement': return { pos: [-20, 16, 38], target: [-55, 14, 0], fov: 55 };
+    case 'shulchanDimensions':
+      if (era === 'mishkan') return { pos: [-105, 3.2, 0.2], target: [-108, 2.3, -3], fov: 48 };
+      if (era === 'shiloh') return { pos: [-104.6, 3.4, 0.6], target: [-108, 1.5, -3], fov: 48 };
+      if (era === 'bayis_rishon') return { pos: [-98.8, 3.8, -3], target: [-95, 2.8, -7.6], fov: 48 };
+      return { pos: [-95.6, 26, -3.2], target: [-100, 23.9, -7.5], fov: 48 };
+    case 'beisHaMitbachayimGrid': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
+    case 'roofMaakehHeight': return { pos: [-37, 129, 32], target: [-51, 120, 27], fov: 38 };
+    case 'herodianMarbleCourses': return { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 };
+    case 'nikanorStepsCurve': return { pos: [60, 17, 9], target: [29, 15, 0], fov: 55 };
+    case 'tzitzCords': return kohenGadolView(era);
+    case 'nisuchSefalimMaterial': return { pos: [-35, 29.2, 22], target: [-26.5, 25.4, 13.5], fov: 44 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;

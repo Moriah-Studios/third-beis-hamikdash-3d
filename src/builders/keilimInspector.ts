@@ -75,6 +75,7 @@ import {
   setShulchanMisgeres,
   type MenorahGobletsOption,
   type NerMaaraviWicksOption,
+  type ShulchanDimensionsOption,
   type TecheilesOption,
   mapped,
   mesh,
@@ -99,7 +100,7 @@ import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, ty
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
-import type { MeilBellsPlacementOption } from './kohanim';
+import type { MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -1200,15 +1201,18 @@ interface VesselBuildContext {
   ownTexture(tex: THREE.Texture): THREE.Texture;
 }
 
-/** The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles hue, Aron poles, Menorah base/goblets/wicks, and Shulchan Misgeres. */
+/** The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles hue, Aron poles, Menorah base/goblets/wicks, Shulchan Misgeres & dimensions, Yam shel Shlomo shape, and Tzitz cords. */
 type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
   menorahGoblets: MenorahGobletsOption;
   nerMaaraviWicks: NerMaaraviWicksOption;
   shulchanMisgeres: 'rambam_below' | 'rashi_above';
+  shulchanDimensions?: ShulchanDimensionsOption;
+  yamShelShlomoShape?: 'square_cylinder' | 'full_cylinder';
   techeilesHue: TecheilesOption;
   meilBellsPlacement: MeilBellsPlacementOption;
+  tzitzCords?: TzitzCordsOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
 
@@ -1261,8 +1265,11 @@ function studioShittah(): StudioShittah {
     menorahGoblets: ext?.menorahGoblets ?? 'inverted_rambam',
     nerMaaraviWicks: ext?.nerMaaraviWicks ?? 'middle_inward',
     shulchanMisgeres: ext?.shulchanMisgeres ?? 'rambam_below',
+    shulchanDimensions: ext?.shulchanDimensions ?? 'r_meir_12x6',
+    yamShelShlomoShape: ext?.yamShelShlomoShape ?? 'square_cylinder',
     techeilesHue: ext?.techeilesHue ?? 'murex_sky',
     meilBellsPlacement: ext?.meilBellsPlacement ?? 'between_pomegranates',
+    tzitzCords: ext?.tzitzCords ?? 'three_cords',
   };
 }
 
@@ -2136,13 +2143,19 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   const [ox, oy, oz] = SHULCHAN.position;
   const rel = (p: Vec3): Vec3 => [p[0] - ox, p[1] - oy, p[2] - oz];
   const [w, h, d] = SHULCHAN.size;
+  const shittah = studioShittah();
+  const isRYehudah = (shittah.shulchanDimensions ?? 'r_meir_12x6') === 'r_yehudah_10x5';
+  const sx = isRYehudah ? 10 / 12 : 1;
+  const sz = isRYehudah ? 5 / 6 : 1;
+  const stackPull = isRYehudah ? 0.73 : 1;
+  const loafSy = isRYehudah ? 1.12 : 1;
 
   // 1. Shulchan Frame (gold table, turned legs, Misgeres, Zer Zahav, poles + inner acacia core!)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('shulchan_frame'));
     // Fluted legs on turned bases, with collared capitals (Shemos 25:26–27).
     const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true, false, true, true);
-    const misgeresMode = studioShittah().shulchanMisgeres;
+    const misgeresMode = shittah.shulchanMisgeres;
     if (misgeresMode === 'rambam_below') {
       const misgeresBelow = at(tbl, origin, 'shulchan_misgeres_below');
       misgeresBelow.userData.shulchanMisgeres = 'rambam_below';
@@ -2160,14 +2173,23 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     // Inner acacia core slab inside tabletop (remains opaque when X-Ray turns outer gold translucent!)
     const coreMesh = box(tbl, acacia, [0, h - 0.081, 0], [w - 0.09, 0.095, d - 0.09], 0.012);
     coreMesh.userData.noXray = true;
+    if (isRYehudah) tbl.scale.set(sx, 1, sz);
   }
 
   // 2. Senifim (4 forked gold uprights)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('senifim'));
     for (const { position, size } of SHULCHAN.senifim) {
+      const [rx, ry, rz] = rel(position);
       // The same forked uprights as the Heichal, with notched collars and a knop on each prong.
-      forkedStand(at(g, rel(position)), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => h + y), 1);
+      forkedStand(
+        at(g, [rx * sx, ry, rz * sz]),
+        gold,
+        size[0] / 2,
+        isRYehudah ? h + (size[1] - h) * loafSy : size[1],
+        SHULCHAN.courses.map((y) => h + y * loafSy),
+        1,
+      );
     }
   }
 
@@ -2177,7 +2199,8 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
       const across = Math.abs(Math.abs(rx) - SHULCHAN.stackOffset);
-      halfReed(g, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [rx, ry, rz], 1);
+      const reedLen = (across > 0.1 ? 1.22 : size[2] + 0.03) * sz;
+      halfReed(g, gold, size, reedLen, [rx * stackPull, h + (ry - h) * loafSy, rz], 1);
     }
   }
 
@@ -2187,17 +2210,26 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   const rng = seededRandom(183);
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('lechem_hapanim'));
-    const boat = studioShittah().lechemShape === 'rashi_boat';
+    const boat = shittah.lechemShape === 'rashi_boat';
     for (const { position, size } of SHULCHAN.loaves) {
-      mesh(g, bread, loafGeometry(size, rng() * tau, boat), rel(position));
+      const [rx, ry, rz] = rel(position);
+      const loafSize: Vec3 = isRYehudah ? [size[0], size[1] * loafSy, size[2] * sz] : size;
+      mesh(g, bread, loafGeometry(loafSize, rng() * tau, boat), [rx * stackPull, h + (ry - h) * loafSy, rz]);
     }
   }
 
-  // 5. Bazichei Levonah (2 golden frankincense bowls)
+  // 5. Bazichei Levonah (2 golden frankincense bowls; under R' Yehudah's zero-gap 10×5 table they rest atop the two 6th loaves)
   const resin = makeNoPointLightStd({ color: 0xfff6e4, roughness: 0.42, flatShading: true });
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('bazichim'));
-    for (const { position } of SHULCHAN.bazichim) bazich(at(g, rel(position)), gold, resin, rng);
+    if (isRYehudah) {
+      for (const loaf of [SHULCHAN.loaves[5]!, SHULCHAN.loaves[11]!]) {
+        const [rx, ry, rz] = rel(loaf.position);
+        bazich(at(g, [rx * stackPull, h + (ry - h + 0.065) * loafSy, rz]), gold, resin, rng);
+      }
+    } else {
+      for (const { position } of SHULCHAN.bazichim) bazich(at(g, rel(position)), gold, resin, rng);
+    }
   }
 
   acacia.dispose();
@@ -2897,24 +2929,36 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
   const basin = part('yam_basin');
   const floor = 2.72;
   const r = 4.69;
-  // Eruvin 14b. The square shoulders meet the round upper wall at three
-  // amos. Match inner and outer contours on either side of the transition.
-  const wall = turned(basin, bronze, [0, floor, 0], [
-    [0, 0], [4.56, 0], [r, 0.11], [r, 2.94], [r, 3], [r, 3.03], [r, 4.38],
-    [r - hand, 4.38], [r - hand, 3.03], [r - hand, 3 - hand], [r - hand, 2.76],
-    [r - hand, hand], [0, hand],
-  ], 192).geometry;
-  const vertices = wall.attributes.position;
-  for (let i = 0; i < vertices.count; i++) {
-    const row = i % 13;
-    if (row === 0 || row === 12 || (row >= 5 && row <= 8)) continue;
-    const x = vertices.getX(i), z = vertices.getZ(i);
-    const factor = Math.hypot(x, z) / Math.max(Math.abs(x), Math.abs(z));
-    vertices.setXYZ(i, x * factor, vertices.getY(i), z * factor);
-  }
-  wall.computeVertexNormals();
-  for (const y of [0.19, 2.77]) {
-    frame(basin, relief, floor + y, 2 * r + 0.045, 2 * r + 0.045, 0.1, 0.086);
+  const isFullCylinder = (studioShittah().yamShelShlomoShape ?? 'square_cylinder') === 'full_cylinder';
+  // Eruvin 14b: square 3-amah lower base + round 2-amah upper rim (square_cylinder) vs. full 5-amah circular flared cylindrical bowl (full_cylinder).
+  const wall = turned(basin, bronze, [0, floor, 0], isFullCylinder
+    ? [
+        [0, 0], [4.56, 0], [4.59, 0.11], [4.62, 1.5], [4.66, 2.94], [4.67, 3], [r, 4.38],
+        [r - hand, 4.38], [4.67 - hand, 3], [4.66 - hand, 2.94], [4.62 - hand, 1.5],
+        [4.59 - hand, hand], [0, hand],
+      ]
+    : [
+        [0, 0], [4.56, 0], [r, 0.11], [r, 2.94], [r, 3], [r, 3.03], [r, 4.38],
+        [r - hand, 4.38], [r - hand, 3.03], [r - hand, 3 - hand], [r - hand, 2.76],
+        [r - hand, hand], [0, hand],
+      ], 192).geometry;
+  if (!isFullCylinder) {
+    const vertices = wall.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      const row = i % 13;
+      if (row === 0 || row === 12 || (row >= 5 && row <= 8)) continue;
+      const x = vertices.getX(i), z = vertices.getZ(i);
+      const factor = Math.hypot(x, z) / Math.max(Math.abs(x), Math.abs(z));
+      vertices.setXYZ(i, x * factor, vertices.getY(i), z * factor);
+    }
+    wall.computeVertexNormals();
+    for (const y of [0.19, 2.77]) {
+      frame(basin, relief, floor + y, 2 * r + 0.045, 2 * r + 0.045, 0.1, 0.086);
+    }
+  } else {
+    for (const [y, ry] of [[0.19, 4.60], [1.48, 4.63], [2.77, 4.66]] as const) {
+      ring(basin, relief, [0, floor + y, 0], ry, 0.052, 'y', 8, 128);
+    }
   }
   for (const y of [3.11, 3.56, 3.79, 4.04, 4.32]) ring(basin, relief, [0, floor + y, 0], r, 0.045, 'y', 8, 128);
   studioInstances(basin, new THREE.SphereGeometry(1, 7, 5).scale(0.047, 0.088, 0.078), relief, 600, (i) => {
@@ -2943,21 +2987,23 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
   const rWater = r - hand - 0.03;
   const waterVolGeo = new THREE.LatheGeometry([
     new THREE.Vector2(0, hand + 0.02),
-    new THREE.Vector2(rWater, hand + 0.02),
-    new THREE.Vector2(rWater, 2.76),
-    new THREE.Vector2(rWater, 3 - hand),
-    new THREE.Vector2(rWater, 3.03),
+    new THREE.Vector2(isFullCylinder ? 4.59 - hand - 0.03 : rWater, hand + 0.02),
+    new THREE.Vector2(isFullCylinder ? 4.65 - hand - 0.03 : rWater, 2.76),
+    new THREE.Vector2(isFullCylinder ? 4.66 - hand - 0.03 : rWater, 3 - hand),
+    new THREE.Vector2(isFullCylinder ? 4.67 - hand - 0.03 : rWater, 3.03),
     new THREE.Vector2(rWater, 4.455),
   ], 128);
-  const wvPos = waterVolGeo.attributes.position;
-  for (let i = 0; i < wvPos.count; i++) {
-    const row = i % 6;
-    if (row === 0 || row >= 4) continue;
-    const x = wvPos.getX(i), z = wvPos.getZ(i);
-    const factor = Math.hypot(x, z) / Math.max(Math.abs(x), Math.abs(z));
-    wvPos.setXYZ(i, x * factor, wvPos.getY(i), z * factor);
+  if (!isFullCylinder) {
+    const wvPos = waterVolGeo.attributes.position;
+    for (let i = 0; i < wvPos.count; i++) {
+      const row = i % 6;
+      if (row === 0 || row >= 4) continue;
+      const x = wvPos.getX(i), z = wvPos.getZ(i);
+      const factor = Math.hypot(x, z) / Math.max(Math.abs(x), Math.abs(z));
+      wvPos.setXYZ(i, x * factor, wvPos.getY(i), z * factor);
+    }
+    waterVolGeo.computeVertexNormals();
   }
-  waterVolGeo.computeVertexNormals();
   const waterBody = ctx.finish({
     color: 0x0b6d88,
     emissive: 0x043444,
@@ -3169,7 +3215,9 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     tube(plate, gold, line, 0.007, 40);
     tube(plate, tzitzCord, [[s * 0.221, tzitzY - 0.002, 0.065], [s * 0.198, tzitzY + 0.004, -0.108], [0, tzitzY - 0.012, -0.22]], 0.016);
   }
-  tube(plate, tzitzCord, [[0, tzitzY + 0.038, tzitzOut], [0, 3.57, 0.299], [0, 3.786, 0.159], [0, 3.815, 0], [0, 3.71, -0.249], [0, tzitzY - 0.012, -0.22]], 0.014, 40);
+  if ((shittah.tzitzCords ?? 'three_cords') !== 'two_cords') {
+    tube(plate, tzitzCord, [[0, tzitzY + 0.038, tzitzOut], [0, 3.57, 0.299], [0, 3.786, 0.159], [0, 3.815, 0], [0, 3.71, -0.249], [0, tzitzY - 0.012, -0.22]], 0.014, 40);
+  }
 
   // Thread-Ply & Natural Dye Swatch Board (6 / 12 / 24 / 28-ply, Yoma 71b–72a; Klei HaMikdash 8–9)
   const board = at(part('thread_ply_board'), [1.3, 0, 0.26]);

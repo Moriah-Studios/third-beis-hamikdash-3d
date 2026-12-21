@@ -727,6 +727,7 @@ export const LOCALE_ES = {
       options: {
         facing_each_other: 'Mirándose entre sí',
         facing_house: 'Mirando hacia la Casa',
+        matzdadi: 'Onkelos HaGuer · De tres cuartos (Matzdadí)',
       },
     },
     paroches: {
@@ -1133,6 +1134,83 @@ export const LOCALE_ES = {
       options: {
         double_traksin: 'Tana Kama · Dos cortinas desfasadas (Amá Traksín)',
         r_yose_single: 'R’ Yosi · Una sola Parojet',
+      },
+    },
+    mishkanRamTachash: {
+      title: 'Cubiertas de pieles de carnero y de tájash (Mishkán)',
+      options: {
+        two_coverings: 'R’ Yehudá · Dos cubiertas separadas (carnero y tájash)',
+        single_composite: 'R’ Nejemía · Una cubierta compuesta (mitad carnero, mitad tájash)',
+      },
+    },
+    mishkanKlaimWeave: {
+      title: 'Tejido de los cortinajes del atrio del Mishkán (Kelaím)',
+      options: {
+        woven_linen: 'Ibn Ezra y Rambam · Lino opaco de tejido tupido',
+        netted_mesh: 'Rashi · Malla calada como vela de barco (Kela Sefiná)',
+      },
+    },
+    yamShelShlomoShape: {
+      title: 'Forma del Mar de Shlomó (Yam shel Shlomó)',
+      options: {
+        square_cylinder: 'Rashi y Tosafot · Base cuadrada (3 amot) y borde circular (2 amot)',
+        full_cylinder: 'Radak y Ralbag · Cuenco circular acampanado de 5 amot completas',
+      },
+    },
+    yachinBoazPlacement: {
+      title: 'Ubicación de las columnas Yajín y Boaz (Primer Templo)',
+      options: {
+        before_ulam: 'Rashi y Ralbag · Columnas independientes de 18 amot ante el Ulam',
+        inside_ulam: 'Radak · Columnas de 17½ amot dentro del pórtico del Ulam',
+      },
+    },
+    shulchanDimensions: {
+      title: 'Dimensiones del Shulján y del Lejem HaPanim',
+      options: {
+        r_meir_12x6: 'R’ Meir · 12 × 6 tefajim (espacio de 2 tefajim, paredes de 2 tefajim)',
+        r_yehudah_10x5: 'R’ Yehudá · 10 × 5 tefajim (sin espacio, paredes de 2½ tefajim)',
+      },
+    },
+    beisHaMitbachayimGrid: {
+      title: 'Disposición de las 24 argollas de Beit HaMitbajayim',
+      options: {
+        six_by_four: 'Tana Kama · 6 filas de 4 argollas de degüello',
+        four_by_six: 'Yesh Omrim · 4 filas de 6 argollas',
+      },
+    },
+    roofMaakehHeight: {
+      title: 'Parapeto (Maaké) y Kalé Orev en la azotea (Segundo Templo)',
+      options: {
+        three_plus_one: 'Tana Kama y Rambam · Parapeto de 3 amot + Kalé Orev de 1 amá = 100 amot',
+        four_excluded: 'R’ Yehudá · Parapeto de 4 amot + Kalé Orev arriba = 101 amot',
+      },
+    },
+    herodianMarbleCourses: {
+      title: 'Hiladas de mármol de los muros del Segundo Templo',
+      options: {
+        three_stones: 'Ika d’Amrei · Tres tipos de piedra (Shish, Kajal y Marmorá)',
+        two_stones: 'Rabá · Dos tipos de piedra (solo Shish y Marmorá)',
+      },
+    },
+    nikanorStepsCurve: {
+      title: 'Curvatura de los 15 peldaños ante Sháar Nikanor',
+      options: {
+        convex_drum: 'Tosefot Yom Tov y Tiféret Israel · Semicilindro convexo proyectado al este',
+        concave_bowl: 'Media luna cóncava retranqueada hacia el oeste',
+      },
+    },
+    tzitzCords: {
+      title: 'Número de cordones de Tejélet del Tzitz',
+      options: {
+        three_cords: 'Rashi, Mizraji y Netziv · 3 cordones (con cordón superior sobre la Mitznefet)',
+        two_cords: 'Rambam y Aruj HaShulján HaAtid · Solo 2 lazos laterales',
+      },
+    },
+    nisuchSefalimMaterial: {
+      title: 'Material de las copas de libación (Sefalim de Nisuj)',
+      options: {
+        silver_bowls: 'Tana Kama y Rambam · Copas de plata',
+        plaster_bowls: 'R’ Yehudá · Copas de yeso encalado (oscurecidas por el vino)',
       },
     },
   },

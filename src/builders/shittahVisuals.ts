@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, KEVESH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, KEVESH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
 import type { SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
@@ -29,7 +29,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarMaarachos, setAronPoles, setBazichimPlacement, setCheruvimFacing, setKiyorSpigots, setLechemShape, setMenorahBase, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setShulchanMisgeres, setShulchanTubes, setVesselTecheilesHue, tone } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarMaarachos, setAronPoles, setBazichimPlacement, setBeisHaMitbachayimGrid, setCheruvimFacing, setKiyorSpigots, setLechemShape, setMenorahBase, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setShulchanDimensions, setShulchanMisgeres, setShulchanTubes, setVesselTecheilesHue, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -1020,6 +1020,18 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-soreg-wood': ({ soregMaterial }) => soregMaterial === 'wooden_slats',
   'sheni-paroches-double': ({ sheniParochesCount }) => sheniParochesCount === 'double_traksin',
   'sheni-paroches-single': ({ sheniParochesCount }) => sheniParochesCount === 'r_yose_single',
+  'mishkan-cover-two': ({ mishkanRamTachash }) => mishkanRamTachash === 'two_coverings',
+  'mishkan-cover-composite': ({ mishkanRamTachash }) => mishkanRamTachash === 'single_composite',
+  'mishkan-klaim-woven': ({ mishkanKlaimWeave }) => mishkanKlaimWeave === 'woven_linen',
+  'mishkan-klaim-mesh': ({ mishkanKlaimWeave }) => mishkanKlaimWeave === 'netted_mesh',
+  'rishon-yam-square-cyl': ({ yamShelShlomoShape }) => yamShelShlomoShape === 'square_cylinder',
+  'rishon-yam-full-cyl': ({ yamShelShlomoShape }) => yamShelShlomoShape === 'full_cylinder',
+  'rishon-yb-before': ({ yachinBoazPlacement }) => yachinBoazPlacement === 'before_ulam',
+  'rishon-yb-inside': ({ yachinBoazPlacement }) => yachinBoazPlacement === 'inside_ulam',
+  'sheni-maakeh-four': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
+  'sheni-maakeh-four-taper': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
+  'sheni-nikanor-convex': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'convex_drum',
+  'sheni-nikanor-concave': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'concave_bowl',
 };
 
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
@@ -1030,12 +1042,9 @@ interface Move { readonly to: Vec3; readonly turn?: number }
 // Mishnah Middos 2:5-6 · Rambam Beis HaBechirah 5:7-9 · Likkutei Sichos Vol. 18.
 // ---------------------------------------------------------------------------
 
-/** Enclosed eastern court with 4 open-sky corner chambers, elevated gallery & 15 semicircular steps. */
-function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void {
-  const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sideGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
-
-  // 15 continuous semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
-  // Sweep one unbroken stair profile from -90° to +90° (the straight inner-east flight is hidden while Ezras Nashim is shown).
+/** 15 continuous convex semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה"). */
+function ezrasNashimStepsConvex(kit: Kit): void {
+  const x0 = EZRAS_NASHIM_THIRD.x[0];
   const marble: number[] = [], gold: number[] = [], caster: number[] = [];
   const segments = 36;
   const at = (r: number, y: number, i: number): Vec3 => {
@@ -1117,6 +1126,84 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     ], [xCulv + 1, 0.2, zStream]);
     kit.box('gold', xCulv + 0.20, xCulv + 0.27, 0.31, 0.40, zStream - 0.13, zStream + 0.13);
   }
+}
+
+/** 15 recessed concave semicircular marble steps curving westward into the inner-east gate threshold (Middos 2:5). */
+function ezrasNashimStepsConcave(kit: Kit): void {
+  const x0 = EZRAS_NASHIM_THIRD.x[0];
+  const { treads } = NASHIM_STEPS;
+  const outerR = treads[15]!.radius;
+  const cx = x0 + outerR;
+  const concaveSlice = (rIn: number, y0: number, height: number): THREE.BufferGeometry => {
+    const shape = new THREE.Shape();
+    shape.moveTo(x0, -outerR);
+    shape.lineTo(cx, -outerR);
+    shape.lineTo(cx, -rIn);
+    shape.absarc(cx, 0, rIn, -Math.PI / 2, -Math.PI * 1.5, true);
+    shape.lineTo(cx, outerR);
+    shape.lineTo(x0, outerR);
+    shape.closePath();
+    return new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 32 })
+      .rotateX(-Math.PI / 2)
+      .translate(0, y0, 0);
+  };
+  let prevY = 0.02;
+  for (let step = 15; step >= 0; step--) {
+    const yTop = treads[step]!.top;
+    const rIn = 10.5 + (15 - step) * 0.62;
+    const gilded = step > 0 && step % 5 === 0;
+    const h = Math.max(0.06, yTop - prevY);
+    if (gilded) {
+      const bodyH = Math.max(0.02, h - 0.08);
+      kit.add('shish', concaveSlice(rIn, prevY, bodyH));
+      kit.add('gold', concaveSlice(rIn - 0.04, prevY + bodyH, 0.08));
+    } else {
+      kit.add('shish', concaveSlice(rIn, prevY, h));
+    }
+    prevY = yTop;
+  }
+  // Flush arched culvert mouth at the base of the lowest concave step where the Mayim Yotzim stream (z = 3.0) emerges.
+  {
+    const rLowest = 10.5;
+    const zStream = 3.0;
+    const xCulv = cx - Math.sqrt(rLowest * rLowest - zStream * zStream);
+    const halfStream = 0.55;
+    for (const s of signs) {
+      kit.box('shish', xCulv - 0.55, xCulv + 0.24, 0.02, 0.34, zStream + (s < 0 ? -0.90 : halfStream), zStream + (s < 0 ? -halfStream : 0.90));
+    }
+    kit.quad('dark', [
+      [xCulv + 0.16, 0.09, zStream - halfStream],
+      [xCulv + 0.16, 0.09, zStream + halfStream],
+      [xCulv + 0.16, 0.33, zStream + halfStream],
+      [xCulv + 0.16, 0.33, zStream - halfStream],
+    ], [xCulv + 1, 0.2, zStream]);
+    kit.box('gold', xCulv + 0.20, xCulv + 0.27, 0.31, 0.40, zStream - 0.13, zStream + 0.13);
+  }
+}
+
+/** R' Yehudah (Middos 4:6): +1-amah raised parapet band (4 amos total) + lifted gold coping & Kaleh Orev over Bayis Shlishi roofs. */
+function roofMaakehFour(kit: Kit): void {
+  const roofSlab = 1.6;
+  const roofStack = roofSlab + ROOF.parapet + ROOF.spikes;
+  const frontTop = LEVELS.sanctuary + 100 - roofStack + roofSlab + ROOF.parapet;
+  const bodyTop = LEVELS.sanctuary + 90 + roofSlab + ROOF.parapet;
+  const halfFront = ULAM.facade.z[1];
+  const [middle, half, edge] = [0.05, 0.14, ROOF.spikes];
+  const roofs: readonly [readonly [number, number, number, number], number][] = [
+    [[-66, -50, -halfFront, halfFront], frontTop],
+    [[-147, -66, -20, 20], bodyTop],
+  ];
+  for (const [rect, yBase] of roofs) {
+    // 1-amah raised shish parapet enclosing the default 1-amah blade cleanly, topped by lifted gold coping & Kaleh Orev.
+    kit.ring('shish', rect, yBase, [[0.62, 0], [0.62, 0.80], [-0.52, 0.80], [-0.52, 0]]);
+    kit.ring('gold', rect, yBase + 0.80, [[0.77, 0], [0.77, 0.20], [-0.67, 0.20], [-0.67, 0]]);
+    kit.ring('iron', rect, yBase + 1.0, [[middle + half, -0.02], [middle + half, 0.06], [middle, edge], [middle - half, 0.06], [middle - half, -0.02]]);
+  }
+}
+
+/** Enclosed eastern court with 4 open-sky corner chambers & elevated gallery (15 semicircular steps live in dedicated convex/concave areas). */
+function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void {
+  const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sideGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
 
   // Courtyard flagstone paving inside Ezras Nashim.
   kit.floor('pave', x0 + 0.2, x1 - wallT, -half + wallT, half - wallT, floor);
@@ -1572,6 +1659,9 @@ export function buildShittahVisuals(
     group.add(tiersGroup);
   }
   const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', (kit) => ezrasNashimThird(kit, extraMaterials));
+  const showNashimStepsConvex = lazyArea('ezras_nashim_steps_convex', 'sheni_ezras_nashim', ezrasNashimStepsConvex);
+  const showNashimStepsConcave = lazyArea('ezras_nashim_steps_concave', 'sheni_ezras_nashim', ezrasNashimStepsConcave);
+  const showRoofMaakehFour = lazyArea('roof_maakeh_four', 'roof_kalai_orev', roofMaakehFour, true);
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
   // Far from every lamp, so both use the materials without point lights.
   const showGateEilim = lazyArea('gate_eilim_60', 'ramchal_gate_eilim', buildGateEilim, true);
@@ -2073,6 +2163,18 @@ export function buildShittahVisuals(
     altarMaarachos: (v) => { setAltarMaarachos(refs.vessels, v); setAltarMaarachos(group, v); },
     aronFateCutaway: () => {},
     sheniParochesCount: () => {},
+    // Wave 2 Shittos Expansion:
+    mishkanRamTachash: () => {},
+    mishkanKlaimWeave: () => {},
+    yamShelShlomoShape: () => {},
+    yachinBoazPlacement: () => {},
+    shulchanDimensions: (v) => setShulchanDimensions(refs.vessels, v),
+    beisHaMitbachayimGrid: (v) => setBeisHaMitbachayimGrid(refs.vessels, v),
+    roofMaakehHeight: (v) => showRoofMaakehFour(v === 'four_excluded'),
+    herodianMarbleCourses: () => {},
+    nikanorStepsCurve: () => {},
+    tzitzCords: () => {},
+    nisuchSefalimMaterial: (v) => setNisuchSefalimMaterial(refs.vessels, v),
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -2154,6 +2256,10 @@ export function buildShittahVisuals(
     showExtendedFence(soregOn && options.ezrasNashim === 'included', soregWood);
     showRear(soregOn && options.westernBuilding === 'open_yard', soregWood);
     showNashimChambersRoof(options.ezrasNashim === 'included' && options.ezrasNashimChambersRoof === 'roofed_perimeter');
+    const nashimOn = options.ezrasNashim === 'included';
+    const concaveSteps = options.nikanorStepsCurve === 'concave_bowl';
+    showNashimStepsConvex(nashimOn && !concaveSteps);
+    showNashimStepsConcave(nashimOn && concaveSteps);
     current = { ...options };
     update(last);
   };
@@ -2259,6 +2365,10 @@ export function buildShittahVisuals(
       }
       if (stoneMoved) controller.onMoved?.();
     }
+    setCheruvimFacing(root, options.cheruvimFacing);
+    setShulchanDimensions(root, options.shulchanDimensions);
+    setBeisHaMitbachayimGrid(root, options.beisHaMitbachayimGrid);
+    setNisuchSefalimMaterial(root, options.nisuchSefalimMaterial);
     setShulchanTubes(root, options.shulchanTubes);
     setKiyorSpigots(root, options.kiyorSpigots);
     setMenorahHeight(root, options.menorahHeight);
@@ -2301,6 +2411,10 @@ export function buildShittahVisuals(
       for (const o of all('mishkan-degalim-emblems')) o.visible = !solidDegalim;
       for (const o of all('mishkan-degalim-solid')) o.visible = solidDegalim;
       for (const o of all('mishkan-yerios-inside')) o.visible = VARIANT_VISIBILITY['mishkan-yerios-inside']!(options);
+      for (const o of all('mishkan-cover-two')) o.visible = VARIANT_VISIBILITY['mishkan-cover-two']!(options);
+      for (const o of all('mishkan-cover-composite')) o.visible = VARIANT_VISIBILITY['mishkan-cover-composite']!(options);
+      for (const o of all('mishkan-klaim-woven')) o.visible = VARIANT_VISIBILITY['mishkan-klaim-woven']!(options);
+      for (const o of all('mishkan-klaim-mesh')) o.visible = VARIANT_VISIBILITY['mishkan-klaim-mesh']!(options);
     }
     // Shlomo's House was gold throughout (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
     if (era === 'bayis_rishon') {
@@ -2309,6 +2423,10 @@ export function buildShittahVisuals(
       for (const o of all('rishon-ulam-120')) o.visible = tallUlam;
       for (const o of all('rishon-ten-active')) o.visible = VARIANT_VISIBILITY['rishon-ten-active']!(options);
       for (const o of all('rishon-ten-moshe-only')) o.visible = VARIANT_VISIBILITY['rishon-ten-moshe-only']!(options);
+      for (const o of all('rishon-yam-square-cyl')) o.visible = VARIANT_VISIBILITY['rishon-yam-square-cyl']!(options);
+      for (const o of all('rishon-yam-full-cyl')) o.visible = VARIANT_VISIBILITY['rishon-yam-full-cyl']!(options);
+      for (const o of all('rishon-yb-before')) o.visible = VARIANT_VISIBILITY['rishon-yb-before']!(options);
+      for (const o of all('rishon-yb-inside')) o.visible = VARIANT_VISIBILITY['rishon-yb-inside']!(options);
       for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
       const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
       let devirMoved = false;

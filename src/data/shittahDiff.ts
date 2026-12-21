@@ -128,6 +128,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   cheruvimFacing: {
     facing_each_other: { en: 'Faces toward each other (north–south)', he: 'פניהם איש אל אחיו (צפון ודרום)' },
     facing_house: { en: 'Faces toward the House (east)', he: 'פניהם לבית (למזרח)' },
+    matzdadi: { en: 'Angled three-quarter glance like a disciple taking leave of his master (Onkelos)', he: 'פניהם מצדדין באלכסון כתלמיד הנפטר מרבו (אונקלוס)' },
   },
   paroches: {
     drawn: { en: 'Curtains drawn apart at a doorway 6 amos wide', he: 'פרוכות פתוחות לצדדים בפתח של 6 אמות' },
@@ -397,6 +398,50 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     double_traksin: { en: 'Two offset curtains with 1-amah Amah Traksin (Tanna Kamma & Rambam)', he: 'שתי פרוכות פרופות וביניהן אמה טרקסין (תנא קמא ורמב״ם)' },
     r_yose_single: { en: 'One single Paroches (R’ Yose)', he: 'פרוכת אחת בלבד (רבי יוסי)' },
   },
+  mishkanRamTachash: {
+    two_coverings: { en: 'Two separate stacked upper coverings: ram skins beneath Tachash skins (R’ Yehudah)', he: 'שני מכסאות עליונים נפרדים זה על גבי זה: עורות אילים מתחת לעורות תחשים (רבי יהודה)' },
+    single_composite: { en: 'One single composite upper covering: half ram skins, half Tachash skins (R’ Nechemyah)', he: 'מכסה עליון אחד מחובר: חציו עורות אילים וחציו עורות תחשים (רבי נחמיה)' },
+  },
+  mishkanKlaimWeave: {
+    woven_linen: { en: 'Tightly woven opaque twisted-linen courtyard hangings (Ibn Ezra & Rambam)', he: 'קלעי פשתן שזור ארוגים בצפיפות ואטומים (אבן עזרא ורמב״ם)' },
+    netted_mesh: { en: 'Semi-open netted sail-mesh — nekavim nekavim (Rashi)', he: 'מעשה רשת פתוח למחצה — נקבים נקבים כקלע ספינה (רש״י)' },
+  },
+  yamShelShlomoShape: {
+    square_cylinder: { en: '3-amah square lower basin + 2-amah round upper basin (Rashi & Tosafos)', he: 'אגן תחתון מרובע של 3 אמות ועליון עגול של 2 אמות (רש״י ותוספות)' },
+    full_cylinder: { en: 'Full 5-amah circular flared cylindrical bowl atop the 12 oxen (Radak & Ralbag)', he: 'אגן עגול מלא בגובה 5 אמות על גבי 12 הבקר (רד״ק ורלב״ג)' },
+  },
+  yachinBoazPlacement: {
+    before_ulam: { en: 'Freestanding 18-amah bronze pillars before the Ulam facade (Rashi & Ralbag)', he: 'עמודי נחושת חופשיים בני 18 אמה לפני חזית האולם (רש״י ורלב״ג)' },
+    inside_ulam: { en: '17½-amah shafts standing inside the Ulam porch beneath the lintel (Radak)', he: 'עמודים בני 17.5 אמות העומדים בתוך האולם תחת המשקוף (רד״ק)' },
+  },
+  shulchanDimensions: {
+    r_meir_12x6: { en: '12 × 6 tefachim tabletop (6-tefach amah), 2-tefach central gap & 2-tefach loaf walls (R’ Meir)', he: `שולחן ${ltr('12 × 6')} טפחים (אמה בת 6 טפחים), רווח 2 טפחים ודפנות לחם של 2 טפחים (רבי מאיר)` },
+    r_yehudah_10x5: { en: '10 × 5 tefachim tabletop (5-tefach amah), zero gap & 2½-tefach loaf walls (R’ Yehudah)', he: `שולחן ${ltr('10 × 5')} טפחים (אמה בת 5 טפחים), ללא רווח ודפנות לחם של 2.5 טפחים (רבי יהודה)` },
+  },
+  beisHaMitbachayimGrid: {
+    six_by_four: { en: '6 rows × 4 slaughtering rings — 24 total (Tanna Kamma)', he: '6 סדרים של 4 טבעות שחיטה — 24 סך הכול (תנא קמא)' },
+    four_by_six: { en: '4 rows × 6 slaughtering rings — 24 total (Yesh Omrim)', he: '4 סדרים של 6 טבעות שחיטה — 24 סך הכול (יש אומרים)' },
+  },
+  roofMaakehHeight: {
+    three_plus_one: { en: '3-amah parapet + 1-amah Kaleh Orev = 100 amos total (Tanna Kamma & Rambam)', he: 'מעקה 3 אמות + כלה עורב אמה = 100 אמות סך הכול (תנא קמא ורמב״ם)', to: { en: '−1 amah total', he: 'אמה אחת פחות בגובה הכולל' } },
+    four_excluded: { en: '4-amah parapet + Kaleh Orev excluded above = 101 amos total (R’ Yehudah)', he: 'מעקה 4 אמות + כלה עורב מעליו שלא מן המידה = 101 אמות (רבי יהודה)', to: { en: '+1 amah total', he: 'אמה אחת יותר בגובה הכולל' } },
+  },
+  herodianMarbleCourses: {
+    three_stones: { en: 'Three alternating stone courses: Shish, blue-gray Kachal & Marmora (Ika d’amri)', he: 'שלושה סוגי אבנים לסירוגין: שיש, כוחל ומרמרא (איכא דאמרי)' },
+    two_stones: { en: 'Two stone courses only: Shish & Marmora, omitting Kachal (Rabbah)', he: 'שני סוגי אבנים בלבד: שיש ומרמרא ללא כוחל (רבה)' },
+  },
+  nikanorStepsCurve: {
+    convex_drum: { en: 'Convex semicircular drum projecting east into Ezras Nashim (Tosefos Yom Tov & Tiferes Yisrael)', he: 'חצי גורן בולטת מזרחה לתוך עזרת הנשים (תוספות יום טוב ותפארת ישראל)' },
+    concave_bowl: { en: 'Concave half-moon amphitheater recessed westward', he: 'חצי ירח קעור השקוע כלפי מערב' },
+  },
+  tzitzCords: {
+    three_cords: { en: '3 Techeiles cords: 2 side ties + 1 central crown cord over the Mitznefes (Rashi, Sifsei Chachamim & Netziv)', he: '3 פתילי תכלת: 2 קשרי צד ופתיל אמצעי העובר על גבי המצנפת (רש״י, שפתי חכמים ונצי״ב)' },
+    two_cords: { en: '2 side Techeiles ties only (Rambam & Aruch HaShulchan HaAsid)', he: '2 פתילי תכלת בצדדים בלבד (רמב״ם וערוך השולחן העתיד)' },
+  },
+  nisuchSefalimMaterial: {
+    silver_bowls: { en: 'Gleaming silver libation bowls on SW altar corner (Tanna Kamma & Rambam)', he: 'שני ספלי כסף מבהיקים בקרן דרומית־מערבית של המזבח (תנא קמא ורמב״ם)' },
+    plaster_bowls: { en: 'Whitewashed plaster/limestone bowls darkened by wine (R’ Yehudah)', he: 'שני ספלי סיד שהשחירו מפני היין (רבי יהודה)' },
+  },
 };
 
 /**
@@ -411,13 +456,18 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   mishkanDegalim: 'mishkan',
   mishkanAltarHeight: 'mishkan',
   mishkanYeriosSide: 'mishkan',
+  mishkanRamTachash: 'mishkan',
+  mishkanKlaimWeave: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
   rishonTenVessels: 'bayis_rishon',
+  yamShelShlomoShape: 'bayis_rishon',
+  yachinBoazPlacement: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
   ezrasNashimGallery: 'bayis_sheni',
   ezrasNashimChambersRoof: 'bayis_sheni',
   beisHaMokedRoof: 'bayis_sheni',
+  herodianMarbleCourses: 'bayis_sheni',
   soregMaterial: 'bayis_sheni',
   aronFateCutaway: 'bayis_sheni',
   sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },

@@ -1461,14 +1461,28 @@ export function setBazichimPlacement(root: THREE.Object3D, placement: ShittahOpt
   });
 }
 
-/** The two inward faces turn in opposite directions to look east (+X). */
-export function setCheruvimFacing(root: THREE.Object3D, facing: ShittahOptions['cheruvimFacing']) {
+export type CheruvimFacingOption = 'facing_each_other' | 'facing_house' | 'matzdadi';
+
+/** The two inward faces turn in opposite directions to look east (+X), or three-quarter angled under Onkelos (Bava Basra 99a). */
+export function setCheruvimFacing(root: THREE.Object3D, facing: CheruvimFacingOption) {
   root.traverse((part) => {
     if (part.userData.cheruvPose !== undefined) {
-      part.visible = part.userData.cheruvPose === facing;
+      part.visible = facing === 'matzdadi'
+        ? part.userData.cheruvPose === 'facing_each_other'
+        : part.userData.cheruvPose === facing;
+    }
+    if (part.userData.cheruvMatzdadiTurn !== undefined) {
+      part.rotation.y = facing === 'matzdadi' ? (part.userData.cheruvMatzdadiTurn as number) : 0;
+      part.updateMatrix();
+      part.updateMatrixWorld(true);
+      return;
     }
     if (part.userData.cheruvTurn === undefined) return;
-    part.rotation.y = facing === 'facing_house' ? part.userData.cheruvTurn : 0;
+    part.rotation.y = facing === 'facing_house'
+      ? (part.userData.cheruvTurn as number)
+      : facing === 'matzdadi'
+        ? (part.userData.cheruvTurn as number) * 0.5
+        : 0;
     part.updateMatrix(); // The workshop freezes static section transforms after batching.
     part.updateMatrixWorld(true);
   });
@@ -1654,6 +1668,106 @@ export function setShulchanMisgeres(root: THREE.Object3D, mode: 'rambam_below' |
   });
 }
 
+export type ShulchanDimensionsOption = 'r_meir_12x6' | 'r_yehudah_10x5';
+
+/** Switch Shulchan between R' Meir (12×6 tefachim, 2-tefach central gap) and R' Yehudah (10×5 tefachim, closed gap, taller loaf walls; Menachos 11:5). */
+export function setShulchanDimensions(root: THREE.Object3D, mode: ShulchanDimensionsOption): void {
+  const isRYehudah = mode === 'r_yehudah_10x5';
+  const sx = isRYehudah ? 10 / 12 : 1;
+  const sz = isRYehudah ? 5 / 6 : 1;
+  const stackPull = isRYehudah ? 0.80 : 1;
+  const loafSy = isRYehudah ? 1.12 : 1;
+  root.traverse((part) => {
+    let dirty = false;
+    if (part.userData.shulchanFrame === true) {
+      if (Math.abs(part.scale.x - sx) > 1e-6 || Math.abs(part.scale.y - 1) > 1e-6 || Math.abs(part.scale.z - sz) > 1e-6) {
+        part.scale.set(sx, 1, sz);
+        dirty = true;
+      }
+    } else if (part.userData.shulchanKanim === true) {
+      if (Math.abs(part.scale.x - stackPull) > 1e-6 || Math.abs(part.scale.y - loafSy) > 1e-6 || Math.abs(part.scale.z - sz) > 1e-6) {
+        part.scale.set(stackPull, loafSy, sz);
+        dirty = true;
+      }
+    } else if (part.userData.shulchanLoafStack) {
+      const { originX, baseX } = part.userData.shulchanLoafStack as { originX: number; baseX: number };
+      const targetX = originX + (baseX - originX) * stackPull;
+      if (
+        Math.abs(part.position.x - targetX) > 1e-6
+        || Math.abs(part.scale.x - 1) > 1e-6
+        || Math.abs(part.scale.y - loafSy) > 1e-6
+        || Math.abs(part.scale.z - sz) > 1e-6
+      ) {
+        part.position.x = targetX;
+        part.scale.set(1, loafSy, sz);
+        dirty = true;
+      }
+    } else if (part.userData.shulchanTopBowl) {
+      const { originX, baseX, topY, baseY } = part.userData.shulchanTopBowl as {
+        originX: number;
+        baseX: number;
+        topY: number;
+        baseY: number;
+      };
+      const targetX = originX + (baseX - originX) * stackPull;
+      const targetY = topY + (baseY - topY) * loafSy;
+      if (Math.abs(part.position.x - targetX) > 1e-6 || Math.abs(part.position.y - targetY) > 1e-6) {
+        part.position.x = targetX;
+        part.position.y = targetY;
+        dirty = true;
+      }
+    }
+    if (dirty) {
+      part.updateMatrix();
+      part.updateMatrixWorld(true);
+    }
+  });
+}
+
+export type BeisHaMitbachayimGridOption = 'six_by_four' | 'four_by_six';
+
+/** Toggle the 24 slaughtering rings in Beis HaMitbachayim between 6×4 and 4×6 grids (Middos 3:5). */
+export function setBeisHaMitbachayimGrid(root: THREE.Object3D, mode: BeisHaMitbachayimGridOption): void {
+  root.traverse((part) => {
+    if (part.userData.mitbachayimGrid) {
+      part.visible = part.userData.mitbachayimGrid === mode;
+    }
+  });
+}
+
+export type NisuchSefalimMaterialOption = 'silver_bowls' | 'plaster_bowls';
+
+/** Toggle the twin SW-corner Altar libation Sefalim between silver (Tanna Kamma) and wine-darkened whitewashed plaster (R' Yehudah; Sukkah 4:9). */
+export function setNisuchSefalimMaterial(root: THREE.Object3D, mode: NisuchSefalimMaterialOption): void {
+  const seen = new Set<THREE.Material>();
+  const applyMat = (mat: THREE.Material) => {
+    if (seen.has(mat)) return;
+    seen.add(mat);
+    if (mat.name !== 'altar-nisuch-sefalim' && mat.userData?.nisuchSefalim !== true) return;
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      if (mode === 'plaster_bowls') {
+        mat.color.setHex(0xc2b3a8);
+        mat.metalness = 0.02;
+        mat.roughness = 0.86;
+      } else {
+        mat.color.setHex(0xd8dce2);
+        mat.metalness = 0.88;
+        mat.roughness = 0.24;
+      }
+      mat.needsUpdate = true;
+    }
+  };
+  root.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const tagged = part.userData?.nisuchSefalim === true || part.parent?.userData?.nisuchSefalim === true;
+    const mats = Array.isArray(part.material) ? part.material : [part.material];
+    for (const m of mats) {
+      if (!m) continue;
+      if (tagged || m.name === 'altar-nisuch-sefalim' || m.userData?.nisuchSefalim === true) applyMat(m);
+    }
+  });
+}
+
 export function setShulchanTubes(root: THREE.Object3D, mode: 'chachamim_senifim' | 'r_yehudah_no_senifim') {
   const showSenifim = mode === 'chachamim_senifim';
   root.traverse((part) => {
@@ -1767,6 +1881,7 @@ function cheruvim({ m, section, versions }: Workshop) {
       const body = section(facingHouse ? 'Kapores cheruv facing the House' : 'Kapores cheruv', 'aron_habris', c.position);
       body.visible = !facingHouse;
       body.userData.cheruvPose = facingHouse ? 'facing_house' : 'facing_each_other';
+      if (!facingHouse) body.userData.cheruvMatzdadiTurn = direction * (Math.PI / 8);
       const torsoYaw = facingHouse ? direction * (37 * Math.PI / 180) : 0;
       const headYaw = facingHouse ? direction * (53 * Math.PI / 180) : 0;
       dualVersions(body, errors, (close, room) => {
@@ -1785,10 +1900,14 @@ function cheruvim({ m, section, versions }: Workshop) {
   const large = beatenGold(m.pureGold, 0.10);
   registerInteriorEnvMaterial(large, 'devir');
   ARON.solomonCheruvim.forEach((c, i) => {
-    const olivewood = section('Olivewood cheruv', 'solomon_cheruvim', c.position);
-    dualVersions(olivewood, [0, 0.0024], (close, room) => {
-      solomonCheruvFigure(close, room, large, i);
+    const wings = section('Olivewood cheruv', 'solomon_cheruvim', c.position);
+    dualVersions(wings, [0, 0.0024], (close, room) => {
       c.wingTips.forEach((_, j) => solomonCheruvWing(close, room, large, i, j));
+    });
+    const figure = section('Olivewood cheruv', 'solomon_cheruvim', c.position);
+    figure.userData.cheruvMatzdadiTurn = Math.sign(c.position[2]) * (Math.PI / 4);
+    dualVersions(figure, [0, 0.0024], (close, room) => {
+      solomonCheruvFigure(close, room, large, i);
     });
   });
 }
@@ -2870,47 +2989,67 @@ export function halfReed(parent: Group, gold: Mat, size: Vec3, length: number, s
 
 function showbread({ m, section }: Workshop) {
   const gold = chasedGold(m, 'heichal');
-  const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true, false, true, true);
+  const [ox, oy, oz] = SHULCHAN.position;
   const [w, h, d] = SHULCHAN.size;
+  const shulchanTopY = oy + h;
+  const rel = (p: Vec3): Vec3 => [p[0] - ox, p[1] - oy, p[2] - oz];
+  const shulchanMain = section('Shulchan', 'shulchan', SHULCHAN.position);
+  shulchanMain.userData.shulchanFrame = true;
+  const g = table(shulchanMain, gold, { ...SHULCHAN, position: origin }, true, false, true, true);
   // Sibling Misgeres frame positions (Menachos 96b; Tosafos/Rambam below vs Rashi raised rim above).
-  const misgeresBelow = section('Shulchan', 'shulchan');
+  const misgeresBelow = section('Shulchan', 'shulchan', SHULCHAN.position);
   misgeresBelow.userData.shulchanMisgeres = 'rambam_below';
+  misgeresBelow.userData.shulchanFrame = true;
   misgeresBelow.visible = true;
-  misgeres(at(misgeresBelow, SHULCHAN.position), gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
-  const misgeresAbove = section('Shulchan', 'shulchan');
+  misgeres(misgeresBelow, gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+  const misgeresAbove = section('Shulchan', 'shulchan', SHULCHAN.position);
   misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
+  misgeresAbove.userData.shulchanFrame = true;
   misgeresAbove.visible = false;
-  const rim = at(misgeresAbove, SHULCHAN.position);
-  frame(rim, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
-  frame(rim, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
-  beadedRim(rim, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
+  frame(misgeresAbove, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
+  frame(misgeresAbove, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
+  beadedRim(misgeresAbove, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
   // Four uprights, forked at each course (Mishnah Menachos 11:6; omitted per R' Yehudah, Menachos 96a & Tosefta Menachos 11:3).
   // They stand on the floor beside the table on a small round foot (Menachos 94b, 97a), and the forks begin above its top.
-  const stands = section('Senifim', 'shulchan');
+  const stands = section('Senifim', 'shulchan', SHULCHAN.position);
   stands.userData.shulchanSenifim = true;
+  stands.userData.shulchanFrame = true;
   for (const { position, size } of SHULCHAN.senifim) {
-    const top = SHULCHAN.position[1] + h - position[1];
-    forkedStand(at(stands, position), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => top + y), 0);
+    const top = shulchanTopY - position[1];
+    forkedStand(at(stands, rel(position)), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => top + y), 0);
   }
   // Twenty-eight hollow golden reeds split lengthwise into half-cylinders (Mishnah Menachos 11:6; Rashi Shemos 25:29; Tosefta Menachos 11:3).
-  const tubes = section('Kanim', 'shulchan');
+  const tubes = section('Kanim', 'shulchan', [ox, shulchanTopY, oz]);
+  tubes.userData.shulchanKanim = true;
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
-    const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
+    const across = Math.abs(Math.abs(x - ox) - SHULCHAN.stackOffset);
     // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
-    halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x, y, z], 0);
+    halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x - ox, y - shulchanTopY, z - oz], 0);
   }
   const bread = crustMaterial();
   registerInteriorEnvMaterial(bread, 'heichal');
   bread.envMapIntensity = 0.65;
   const rng = seededRandom(183);
   for (const shape of ['rambam_box', 'rashi_boat'] as const) {
-    const loaves = section('Lechem HaPanim', 'shulchan');
-    loaves.userData.lechemShape = shape;
-    loaves.visible = shape === 'rambam_box';
-    for (const { position, size } of SHULCHAN.loaves) mesh(loaves, bread, loafGeometry(size, rng() * tau, shape === 'rashi_boat'), position);
+    for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+      const s = sideIdx === 0 ? -1 : 1;
+      const stackBaseX = ox + s * SHULCHAN.stackOffset;
+      const loaves = section('Lechem HaPanim', 'shulchan', [stackBaseX, shulchanTopY, oz]);
+      loaves.userData.lechemShape = shape;
+      loaves.userData.shulchanLoafStack = { originX: ox, baseX: stackBaseX };
+      loaves.visible = shape === 'rambam_box';
+      for (const { position, size } of SHULCHAN.loaves.slice(sideIdx * 6, sideIdx * 6 + 6)) {
+        mesh(
+          loaves,
+          bread,
+          loafGeometry(size, rng() * tau, shape === 'rashi_boat'),
+          [position[0] - stackBaseX, position[1] - shulchanTopY, position[2] - oz],
+        );
+      }
+    }
   }
   // Frankincense: a heap of white tears of resin in each of the two bowls (Vayikra 24:7).
   const resin = new THREE.MeshStandardMaterial({
@@ -2918,17 +3057,21 @@ function showbread({ m, section }: Workshop) {
     roughness: 0.42, flatShading: true,
   });
   // Rambam (Beis HaBechirah 3:14): directly on the Shulchan between the two stacks.
-  const bowlsBeside = section('Bazichei Levonah', 'shulchan');
+  const bowlsBeside = section('Bazichei Levonah', 'shulchan', [ox, shulchanTopY, oz]);
   bowlsBeside.userData.bazichimPlacement = 'rambam_beside';
   bowlsBeside.visible = true;
-  for (const { position } of SHULCHAN.bazichim) bazich(at(bowlsBeside, position), gold, resin, rng);
+  for (const { position } of SHULCHAN.bazichim) {
+    bazich(at(bowlsBeside, [position[0] - ox, position[1] - shulchanTopY, position[2] - oz]), gold, resin, rng);
+  }
   // Rashi / Menachos 11:5: resting atop the 6th (uppermost) loaf of each stack (inner bed sits at +0.065 amah).
   const topLoaves = [SHULCHAN.loaves[5]!, SHULCHAN.loaves[11]!];
-  const bowlsAtop = section('Bazichei Levonah', 'shulchan');
-  bowlsAtop.userData.bazichimPlacement = 'rashi_atop';
-  bowlsAtop.visible = false;
   for (const loaf of topLoaves) {
-    bazich(at(bowlsAtop, [loaf.position[0], loaf.position[1] + 0.065, loaf.position[2]]), gold, resin, rng);
+    const bowlY = loaf.position[1] + 0.065;
+    const bowlsAtop = section('Bazichei Levonah', 'shulchan', [loaf.position[0], bowlY, loaf.position[2]]);
+    bowlsAtop.userData.bazichimPlacement = 'rashi_atop';
+    bowlsAtop.userData.shulchanTopBowl = { originX: ox, baseX: loaf.position[0], topY: shulchanTopY, baseY: bowlY };
+    bowlsAtop.visible = false;
+    bazich(bowlsAtop, gold, resin, rng);
   }
 }
 
@@ -3361,6 +3504,42 @@ function exteriorAltar(w: Workshop) {
     frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
     box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
   }
+  // Twin funnel-like libation bowls (Sefalim) seated on the SW horn rim draining toward the Shitin (Sukkah 4:9):
+  // wider wine mouth on the west (0.22 amah diameter), narrower water mouth on the east (0.18 amah diameter).
+  const swHorn = a.karnos.find(({ position }) => position[0] < 0 && position[2] > 0);
+  if (swHorn) {
+    const sefalim = section('Nisuch Sefalim', 'mizbeach_haolah');
+    sefalim.userData.nisuchSefalim = true;
+    const sefalimMat = new THREE.MeshStandardMaterial({
+      name: 'altar-nisuch-sefalim',
+      color: 0xd8dce2,
+      metalness: 0.88,
+      roughness: 0.24,
+      side: THREE.FrontSide,
+    });
+    sefalimMat.defines = { ...sefalimMat.defines, TB_NO_POINT_LIGHTS: '' };
+    sefalimMat.userData.nisuchSefalim = true;
+    const rimY = swHorn.position[1] + swHorn.size[1];
+    const rimZ = swHorn.position[2] + swHorn.size[2] / 2 - 0.102;
+    const buildSefel = (xOffset: number, outerR: number, spoutR: number) => {
+      const innerR = outerR - 0.016;
+      const profile: Profile = [
+        [0, 0],
+        [outerR * 0.42, 0],
+        [outerR * 0.36, 0.045],
+        [outerR * 0.64, 0.11],
+        [outerR * 0.96, 0.20],
+        [outerR, 0.235],
+        [innerR, 0.235],
+        [innerR * 0.72, 0.16],
+        [spoutR, 0.055],
+        [0, 0.045],
+      ];
+      turned(sefalim, sefalimMat, [swHorn.position[0] + xOffset, rimY, rimZ], profile, 20);
+    };
+    buildSefel(-0.22, 0.11, 0.026);
+    buildSefel(0.22, 0.09, 0.014);
+  }
   // The heap of ash in the middle (Tamid 2:2), with crumbs of charcoal that rolled down it.
   // Crumbs and flakes share the vertex-colored heap material so Tapuach batches into 1 draw call (3 -> 1).
   const mound = section('Tapuach', 'mizbeach_haolah', a.tapuach.position);
@@ -3732,8 +3911,7 @@ function serviceAreas({ m, section }: Workshop) {
   const marble = m.avneiShish;
   const iron = new THREE.MeshStandardMaterial({ name: 'Wrought iron', color: 0x504c4a, metalness: 0.82, roughness: 0.48 });
   iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
-  const rings = section('Taba’os', 'beis_hamitbachayim');
-  crowd(rings, BEIS_HAMITBACHAYIM.rings.map(({ position }) => place(position)), (socket) => {
+  const buildRingSocket = (socket: Group) => {
     const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
     // A bow-shaped ring, round in front, whose two legs turn on a pin between lugs on a plate that is let into the floor.
     const [r, wire, hinge] = [(size[0] - size[1]) / 2, size[1] / 2, -0.36];
@@ -3743,13 +3921,29 @@ function serviceAreas({ m, section }: Workshop) {
     hewn(socket, bronze, [0, 0.014, hinge], [1.02, 0.04, 0.2], 0.009);
     for (const s of sides) hewn(socket, bronze, [s * r, 0.08, hinge], [0.2, 0.16, 0.17], 0.028);
     rod(socket, bronze, [-0.56, 0.08, hinge], [0.56, 0.08, hinge], 0.035, 0.035, 8);
-  });
-  // The socket of each ring: a dressed collar of marble that stands a little proud of the paving, with the ring sunk within it.
-  // One mesh for all 24, so that it joins the other marble of the court in a single draw.
-  for (const { position } of BEIS_HAMITBACHAYIM.rings) {
-    const collar = turned(rings, marble, position, [[0.83, 0], [0.83, 0.026], [0.8, 0.048], [0.7, 0.048], [0.665, 0.02], [0.665, 0]], 24);
-    collar.geometry = mapped(collar.geometry, marble, position);
-  }
+  };
+  const populateRingGrid = (sec: Group, positions: readonly Vec3[]) => {
+    crowd(sec, positions.map((position) => place(position)), buildRingSocket);
+    // The socket of each ring: a dressed collar of marble that stands a little proud of the paving, with the ring sunk within it.
+    for (const position of positions) {
+      const collar = turned(sec, marble, position, [[0.83, 0], [0.83, 0.026], [0.8, 0.048], [0.7, 0.048], [0.665, 0.02], [0.665, 0]], 24);
+      collar.geometry = mapped(collar.geometry, marble, position);
+    }
+  };
+  // Default 6×4 grid (Middos 3:5: 6 columns E-W × 4 rows N-S) and sibling 4×6 grid (4 columns E-W × 6 rows N-S).
+  const rings = section('Taba’os', 'beis_hamitbachayim');
+  rings.userData.mitbachayimGrid = 'six_by_four';
+  rings.visible = true;
+  populateRingGrid(rings, BEIS_HAMITBACHAYIM.rings.map(({ position }) => position));
+  const rings4x6 = section('Taba’os (4×6)', 'beis_hamitbachayim');
+  rings4x6.userData.mitbachayimGrid = 'four_by_six';
+  rings4x6.visible = false;
+  const positions4x6: Vec3[] = Array.from({ length: 24 }, (_, i): Vec3 => [
+    -9 + 6 * (i % 4),
+    4,
+    -18.5 - 2.4 * Math.floor(i / 4),
+  ]);
+  populateRingGrid(rings4x6, positions4x6);
   /** A hook that comes out of a plate towards +Z, bends down and ends in a point. `size` is its length in amos. */
   function hook(parent: Group, mat: Mat, p: Vec3, size: number, angle = 0) {
     const fitting = at(parent, p);
@@ -4242,6 +4436,7 @@ const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
 const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   ...SANCTUARY_VESSEL_SECTIONS,
   'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Dadim', 'Dadim (2 spigots)', 'Kano',
+  'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim',
 ]);
 
 interface VesselSourceSpan { end: number; source: string }
@@ -4466,6 +4661,7 @@ function coalesceHeroAndShelfSections(solids: THREE.Group): void {
       (child.userData?.sourceId as string | undefined) ?? '',
       String(child.userData?.cheruvPose ?? ''),
       String(child.userData?.cheruvTurn ?? ''),
+      String(child.userData?.cheruvMatzdadiTurn ?? ''),
       mat.uuid,
       first.receiveShadow ? 1 : 0,
       first.castShadow ? 1 : 0,

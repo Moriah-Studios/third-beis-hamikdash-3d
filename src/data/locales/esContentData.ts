@@ -46,6 +46,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   cheruvimFacing: [
     'Los Keruvim se miran entre sí (Shemot 25:20), lo cual, según enseña Bavá Batrá 99a, refleja una época en que Israel cumple la voluntad de Hashem.',
     'Ambos Keruvim se vuelven hacia el este, en dirección al Heijal (Crónicas II 3:13). En Bavá Batrá 99a esto se explica ya sea como reflejo de una época en que Israel no cumple la voluntad de Hashem, o como descripción de la pareja independiente de Shlomó.',
+    'Según Onkelos HaGuer (Bavá Batrá 99a), los Keruvim giran sus rostros en diagonal, de tres cuartos (Matzdadí), mirando a la vez el uno hacia el otro y hacia la Casa, como un discípulo que se despide de su maestro.',
   ],
   paroches: [
     'El muro de dos amot de la visión tiene una abertura de seis amot de ancho. Sus cortinas se muestran descorridas para que pueda verse el Arón.',
@@ -281,6 +282,50 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   sheniParochesCount: [
     'Según el Tana Kama (Yomá 5:1; 51b–52b) y el Rambam (Beit HaBejirá 4:2), se colgaron dos cortinas separadas por una amá (Amá Traksín) debido a la duda sobre su santidad: la exterior recogida al sur y la interior al norte.',
     'Según Rabí Yosi (Mishná Yomá 5:1), en el Segundo Templo solo hubo una única Parojet separando el Kodesh del Kodesh HaKodashim, al igual que en el Mishkán.',
+  ],
+  mishkanRamTachash: [
+    'Según Rabí Yehudá (Shabat 28a), las pieles de carnero teñidas de rojo y las pieles de tájash formaban dos cubiertas separadas superpuestas sobre el Óhel Moed.',
+    'Según Rabí Nejemía (Shabat 28a), constituían una única cubierta compuesta: mitad de pieles de carnero teñidas de rojo y mitad de pieles de tájash.',
+  ],
+  mishkanKlaimWeave: [
+    'Según Ibn Ezra y el Rambam sobre Shemot 27:9, los cortinajes del atrio (Kelaím) estaban tejidos con lino opaco y tupido cerrando el perímetro del Mishkán.',
+    'Según Rashi sobre Shemot 27:9, los cortinajes presentaban una malla calada semejante a la vela de un barco (Kela Sefiná), dejando pasar el aire y la luz.',
+  ],
+  yamShelShlomoShape: [
+    'Según Rashi y Tosafot (Eruvín 14a–b; Reyes I 7:26), el Mar de Shlomó tenía una base cuadrada de tres amot de altura coronada por un borde superior circular de dos amot.',
+    'Según el Radak y el Ralbag, el Mar de Shlomó era un gran recipiente circular acampanado de base a borde a lo largo de sus cinco amot de altura.',
+  ],
+  yachinBoazPlacement: [
+    'Según Rashi y el Ralbag (Reyes I 7:15, 21), las columnas de bronce Yajín y Boaz, de dieciocho amot de altura, se erguían de forma independiente ante la fachada del Ulam.',
+    'Según el Radak, Yajín y Boaz medían diecisiete amot y media de altura y se ubicaban en el interior del pórtico del Ulam.',
+  ],
+  shulchanDimensions: [
+    'Según Rabí Meir (Mishná Menajot 11:5), el Shulján medía doce por seis tefajim (amá de seis tefajim), dejando un espacio central de dos tefajim entre las dos pilas y paredes levantadas de dos tefajim en cada pan.',
+    'Según Rabí Yehudá (Menajot 11:5), el Shulján se medía en amot de cinco tefajim (diez por cinco tefajim), sin espacio entre las pilas y con paredes de pan de dos tefajim y medio de altura.',
+  ],
+  beisHaMitbachayimGrid: [
+    'Según el Tana Kama (Mishná Middot 3:5), las veinticuatro argollas de degüello de Beit HaMitbajayim estaban dispuestas en seis filas de cuatro argollas.',
+    'Según «hay quienes dicen» (Yesh Omrim, Middot 3:5), las veinticuatro argollas estaban organizadas en cuatro filas de seis argollas.',
+  ],
+  roofMaakehHeight: [
+    'Según el Tana Kama (Mishná Middot 4:6) y el Rambam (Beit HaBejirá 4:7), un parapeto (Maaké) de tres amot y el Kalé Orev de una amá completaban la altura total de cien amot del Santuario.',
+    'Según Rabí Yehudá (Mishná Middot 4:6), el parapeto solo medía cuatro amot hasta alcanzar las cien amot, quedando el Kalé Orev por encima fuera de esa medida (ciento una amot en total).',
+  ],
+  herodianMarbleCourses: [
+    'Según «hay quienes enseñan» (Ika d’Amrei, Bavá Batrá 4a), las hiladas de mármol de los muros del Segundo Templo alternaban tres clases de piedra: Shish, Kajal (mármol azulado) y Marmorá.',
+    'Según Rabá (Bavá Batrá 4a), las hiladas alternaban únicamente dos clases de piedra: Shish y Marmorá.',
+  ],
+  nikanorStepsCurve: [
+    'Según Tosefot Yom Tov y Tiféret Israel sobre Middot 2:5, los quince peldaños semicirculares formaban un semicilindro convexo que sobresalía hacia el este dentro de Ezrat Nashim.',
+    'Según la otra lectura arquitectónica, los quince peldaños se curvaban en una media luna cóncava retranqueada hacia el oeste ante el umbral de Sháar Nikanor.',
+  ],
+  tzitzCords: [
+    'Según Rashi sobre Shemot 28:37, el Mizraji y el Netziv, el Tzitz se sujetaba con tres cordones de Tejélet: dos lazos laterales y un tercer cordón central que pasaba por encima de la Mitznefet.',
+    'Según el Rambam (Klei HaMikdash 9:1) y el Aruj HaShulján HaAtid, el Tzitz llevaba únicamente dos cordones laterales de Tejélet atados detrás de la cabeza.',
+  ],
+  nisuchSefalimMaterial: [
+    'Según el Tana Kama (Mishná Sucá 4:9) y el Rambam, las dos copas (Sefalim) para la libación de agua y vino en la esquina suroeste del altar eran de plata.',
+    'Según Rabí Yehudá (Mishná Sucá 4:9), las dos copas eran de yeso encalado (Sid), oscurecidas por el color del vino.',
   ],
 };
 

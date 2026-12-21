@@ -1426,6 +1426,7 @@ async function boot(): Promise<Temple> {
       kohenHedyotAvnet: shittah.kohenHedyotAvnet,
       meilCut: shittah.meilCut,
       tzitzLines: shittah.tzitzLines,
+      tzitzCords: shittah.tzitzCords,
       argamanHue: shittah.argamanHue,
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
@@ -1474,6 +1475,7 @@ async function boot(): Promise<Temple> {
       kohenHedyotAvnet: shittah.kohenHedyotAvnet,
       meilCut: shittah.meilCut,
       tzitzLines: shittah.tzitzLines,
+      tzitzCords: shittah.tzitzCords,
       argamanHue: shittah.argamanHue,
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
@@ -2556,6 +2558,9 @@ async function boot(): Promise<Temple> {
     const prevNerMaaravi = shittah.nerMaaraviWicks;
     const prevAltarMaarachos = shittah.altarMaarachos;
     const prevShulchanMisgeres = shittah.shulchanMisgeres;
+    const prevShulchanDimensions = shittah.shulchanDimensions;
+    const prevYamShape = shittah.yamShelShlomoShape;
+    const prevTzitzCords = shittah.tzitzCords;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
@@ -2572,6 +2577,7 @@ async function boot(): Promise<Temple> {
       kohenHedyotAvnet: shittah.kohenHedyotAvnet,
       meilCut: shittah.meilCut,
       tzitzLines: shittah.tzitzLines,
+      tzitzCords: shittah.tzitzCords,
       argamanHue: shittah.argamanHue,
       techeilesHue: shittah.techeilesHue,
       meilBellsPlacement: shittah.meilBellsPlacement,
@@ -2602,17 +2608,18 @@ async function boot(): Promise<Temple> {
       startSequence(sequence.id, sequence.stage, sequence.playing);
     }
     const studioDirty: InspectableKliId[] = [];
-    if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres) studioDirty.push('shulchan');
-    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles) studioDirty.push('bigdei_kehunah');
+    if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions) studioDirty.push('shulchan');
+    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.tzitzCords !== prevTzitzCords) studioDirty.push('bigdei_kehunah');
     if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles) studioDirty.push('aron_habris');
     if (shittah.menorahBase !== prevMenorahBase || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi) studioDirty.push('menorah');
     if (shittah.altarMaarachos !== prevAltarMaarachos) studioDirty.push('mizbeach_haolah');
+    if (shittah.yamShelShlomoShape !== prevYamShape) studioDirty.push('yam_shel_shlomo');
     if (studioDirty.length > 0) reloadKeilimStudioForShittah?.(studioDirty);
     if (started && (
       options.amahStandard !== undefined || options.paroches !== undefined || options.cheruvimFacing !== undefined
       || options.evenHashtiyah !== undefined || options.menorahBase !== undefined || options.lechemShape !== undefined
-      || options.shulchanMisgeres !== undefined || options.aronPoles !== undefined
+      || options.shulchanMisgeres !== undefined || options.shulchanDimensions !== undefined || options.aronPoles !== undefined
       || options.taimPlan !== undefined || options.devirCeiling !== undefined
       || options.sheniParochesCount !== undefined || options.mishkanYeriosSide !== undefined
       || options.rishonTenVessels !== undefined || options.techeilesHue !== undefined
@@ -3535,7 +3542,7 @@ async function boot(): Promise<Temple> {
   let keilimStage: KeilimInspectorStage | undefined;
   /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
   let keilimStageMadeFor = '';
-  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${engine.quality}`;
+  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${shittah.shulchanDimensions}|${shittah.yamShelShlomoShape}|${shittah.tzitzCords}|${engine.quality}`;
   const dropKeilimStage = (): void => {
     if (!keilimStage) return;
     engine.scene.remove(keilimStage.group);

@@ -30,7 +30,7 @@ export interface ShittahOptions {
   harHaBayisScale: 'amos_500' | 'kanim_500'
   altarYesod: 'partial' | 'all_round'
   ritzpah: 'on_ground' | 'on_columns'
-  cheruvimFacing: 'facing_each_other' | 'facing_house'
+  cheruvimFacing: 'facing_each_other' | 'facing_house' | 'matzdadi'
   paroches: 'drawn' | 'offset'
   devirCeiling: 'amos_20' | 'amos_40'
   westernBuilding: 'binyan' | 'open_yard'
@@ -88,6 +88,17 @@ export interface ShittahOptions {
   altarMaarachos: 'r_yose_three' | 'r_meir_four' | 'r_yehudah_two'
   aronFateCutaway: 'hidden_under_devir' | 'exiled_bavel'
   sheniParochesCount: 'double_traksin' | 'r_yose_single'
+  mishkanRamTachash: 'two_coverings' | 'single_composite'
+  mishkanKlaimWeave: 'woven_linen' | 'netted_mesh'
+  yamShelShlomoShape: 'square_cylinder' | 'full_cylinder'
+  yachinBoazPlacement: 'before_ulam' | 'inside_ulam'
+  shulchanDimensions: 'r_meir_12x6' | 'r_yehudah_10x5'
+  beisHaMitbachayimGrid: 'six_by_four' | 'four_by_six'
+  roofMaakehHeight: 'three_plus_one' | 'four_excluded'
+  herodianMarbleCourses: 'three_stones' | 'two_stones'
+  nikanorStepsCurve: 'convex_drum' | 'concave_bowl'
+  tzitzCords: 'three_cords' | 'two_cords'
+  nisuchSefalimMaterial: 'silver_bowls' | 'plaster_bowls'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -160,6 +171,17 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   altarMaarachos: 'r_yose_three',
   aronFateCutaway: 'hidden_under_devir',
   sheniParochesCount: 'double_traksin',
+  mishkanRamTachash: 'two_coverings',
+  mishkanKlaimWeave: 'woven_linen',
+  yamShelShlomoShape: 'square_cylinder',
+  yachinBoazPlacement: 'before_ulam',
+  shulchanDimensions: 'r_meir_12x6',
+  beisHaMitbachayimGrid: 'six_by_four',
+  roofMaakehHeight: 'three_plus_one',
+  herodianMarbleCourses: 'three_stones',
+  nikanorStepsCurve: 'convex_drum',
+  tzitzCords: 'three_cords',
+  nisuchSefalimMaterial: 'silver_bowls',
 }
 
 interface PresetText {
@@ -197,7 +219,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'rambam_rebbe',
     parent: 'rambam_yechezkel',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper', menorahGoblets: 'inverted_rambam' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper', menorahGoblets: 'inverted_rambam', tzitzCords: 'two_cords' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
       summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion. The Ezras Nashim is a schematic adaptation, 86 × 135 amos, fitted into the court of Yechezkel’s vision.',
@@ -736,17 +758,19 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'cheruvimFacing', zone: 'sanctuary', values: ['facing_each_other', 'facing_house'],
+    key: 'cheruvimFacing', zone: 'sanctuary', values: ['facing_each_other', 'facing_house', 'matzdadi'],
     focusAmos: { pos: [-120.6, 13.1, 0.5], target: [-124, 13.05, 0], fov: 40 },
     en: {
       title: 'Faces of the Keruvim on the Kapores',
       optionA: choice('Facing each other', 'The Keruvim face one another (Shemos 25:20), which Bava Basra 99a teaches reflects a time when Israel fulfills Hashem’s will.', 'Shemos 25:20 · Bava Basra 99a'),
       optionB: choice('Facing the House', 'Both Keruvim turn eastward toward the Heichal (II Divrei HaYamim 3:13) — in Bava Basra 99a, either reflecting a time when Israel does not fulfill Hashem’s will or describing Solomon’s freestanding pair.', 'II Divrei HaYamim 3:13 · Bava Basra 99a'),
+      optionC: choice('Angled three-quarter (Onkelos)', 'Onkelos reconciles Shemos 25:20 (“facing one another”) and II Divrei HaYamim 3:13 (“facing the House”) by turning the Keruvim in an angled three-quarter glance, like a disciple taking leave of his master.', 'Bava Basra 99a · Onkelos HaGer'),
     },
     he: {
       title: 'פני הכרובים שעל הכפורת',
       optionA: choice('איש אל אחיו', 'בשעה שישראל עושין רצונו של מקום, פני הכרובים איש אל אחיו (שמות כה, כ).', 'שמות כה, כ · בבלי בבא בתרא צט ע״א'),
       optionB: choice('ופניהם לבית', 'שני הכרובים מפנים את פניהם מזרחה אל ההיכל (דברי הימים ב ג, יג) — בבבא בתרא צט ע״א מבואר הדבר בזמן שאין ישראל עושין רצונו של מקום, או בכרובים של שלמה.', 'דברי הימים ב ג, יג · בבלי בבא בתרא צט ע״א'),
+      optionC: choice('מצדדין כתלמיד הנפטר מרבו (אונקלוס)', 'אונקלוס מיישב בין ״ופניהם איש אל אחיו״ (שמות כה, כ) לבין ״ופניהם לבית״ (דברי הימים ב ג, יג): הכרובים מפנים פניהם באלכסון כתלמיד הנפטר מרבו.', 'בבא בתרא צט ע״א · אונקלוס הגר'),
     },
   },
   {
@@ -1576,6 +1600,160 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'מספר הפרוכות בבית שני (שתיים מול אחת)',
       optionA: choice('תנא קמא ורמב״ם · שתי פרוכות (אמה טרקסין)', 'מפני הספק אם אמה טרקסין קדושתה כלפנים או כלחוץ תלו שתי פרוכות וביניהן אמה — החיצונה פרופה מן הדרום והפנימית מן הצפון.', 'משנה יומא ה, א · בבלי יומא נא ע״ב–נב ע״ב · רמב״ם הלכות בית הבחירה ד, ב'),
       optionB: choice('רבי יוסי · פרוכת אחת בלבד', 'רבי יוסי אומר שלא הייתה שם אלא פרוכת אחת בלבד המבדילה בין ההיכל לקודש הקודשים, שנאמר ״והבדילה הפרוכת לכם״ (שמות כו, לג).', 'משנה יומא ה, א · בבלי יומא נא ע״ב · שמות כו, לג'),
+    },
+  },
+  {
+    key: 'mishkanRamTachash', zone: 'sanctuary', values: ['two_coverings', 'single_composite'],
+    focusAmos: { pos: [-150, 18, 14], target: [-131.6, 6.5, 1], fov: 55 },
+    en: {
+      title: 'Mishkan Upper Skin Coverings (Ram & Tachash)',
+      optionA: choice('R’ Yehudah · Two separate stacked coverings', 'Red-dyed ram skins form a complete lower covering beneath a distinct uppermost covering of many-colored Tachash skins.', 'Bavli Shabbos 28a · Shemos 26:14 · Rashi there'),
+      optionB: choice('R’ Nechemyah · Single composite covering', 'Red-dyed ram skins and Tachash skins are joined into one single upper covering — half red ram skins and half Tachash skins.', 'Bavli Shabbos 28a · Shemos 26:14'),
+    },
+    he: {
+      title: 'מכסה עורות האילים והתחשים במשכן',
+      optionA: choice('רבי יהודה · שני מכסאות נפרדים זה על גבי זה', 'עורות אילים מאדמים משמשים מכסה שלם תחתון, ומעליו מכסה עליון נפרד של עורות תחשים מרובי גוונים.', 'בבלי שבת כח ע״א · שמות כו, יד · רש״י שם'),
+      optionB: choice('רבי נחמיה · מכסה אחד מחובר (חציו אילים וחציו תחשים)', 'עורות האילים המאדמים ועורות התחשים מחוברים למכסה עליון אחד — חציו עורות אילים וחציו עורות תחשים.', 'בבלי שבת כח ע״א · שמות כו, יד'),
+    },
+  },
+  {
+    key: 'mishkanKlaimWeave', zone: 'courts_gates', values: ['woven_linen', 'netted_mesh'],
+    focusAmos: { pos: [-19, 13, 13], target: [-49, 3, 0], fov: 55 },
+    en: {
+      title: 'Mishkan Courtyard Hangings (Kela’im Weave)',
+      optionA: choice('Ibn Ezra & Rambam · Tightly woven opaque linen', 'Dense, opaque twisted fine-linen hangings enclose the 100 × 50 amah courtyard along its sixty pillars.', 'Shemos 27:9 · Ibn Ezra there · Rambam, Hilchos Beis HaBechirah 1:1'),
+      optionB: choice('Rashi · Netted sail-mesh (Nekavim Nekavim)', 'Semi-open netted openwork woven like a ship’s sail (kela sefinah, nekavim nekavim) rather than solid opaque cloth.', 'Shemos 27:9 · Rashi there'),
+    },
+    he: {
+      title: 'אריגת קלעי חצר המשכן',
+      optionA: choice('אבן עזרא ורמב״ם · בד שש משזר אטום', 'יריעות פשתן שזור ארוגות בצפיפות ואטומות המקיפות את חצר מאה על חמישים האמה על שישים עמודיה.', 'שמות כז, ט · אבן עזרא שם · רמב״ם הלכות בית הבחירה א, א'),
+      optionB: choice('רש״י · מעשה רשת נקבים נקבים (כקלע ספינה)', 'קלעים ארוגים כמין רשת פתוחה למחצה, נקבים נקבים כקלעי הספינה, ולא כאריג אטום.', 'שמות כז, ט · רש״י שם'),
+    },
+  },
+  {
+    key: 'yamShelShlomoShape', zone: 'vessels_garments', values: ['square_cylinder', 'full_cylinder'],
+    focusAmos: { pos: [-23, 9, 56], target: [-38, 5, 46], fov: 55 },
+    en: {
+      title: 'Shape of the Yam Shel Shlomo',
+      optionA: choice('Rashi & Tosafos · 3-amah square base + 2-amah round top', 'Following Eruvin 14a–b, the lower three amos of the bronze Sea are square and the upper two amos are cylindrical, reconciling its 2,000-bath capacity.', 'Bavli Eruvin 14a–b · Rashi & Tosafos there · I Melachim 7:23–26'),
+      optionB: choice('Radak & Ralbag · Full 5-amah circular flared bowl', 'A continuous five-amah circular flared cylindrical bronze basin (ten amos across) resting atop the twelve oxen.', 'I Melachim 7:23–26 · Radak & Ralbag there · II Divrei HaYamim 4:2–5'),
+    },
+    he: {
+      title: 'צורת ים שלמה',
+      optionA: choice('רש״י ותוספות · שלוש אמות מרובעות למטה ושתיים עגולות למעלה', 'על פי עירובין יד ע״א–ע״ב, שלוש האמות התחתונות של הים מרובעות ושתיים העליונות עגולות, וכך מתיישב קיבולו של אלפיים בת.', 'בבלי עירובין יד ע״א–ע״ב · רש״י ותוספות שם · מלכים א ז, כג–כו'),
+      optionB: choice('רד״ק ורלב״ג · אגן עגול מלא בגובה חמש אמות', 'אגן נחושת עגול ומתרחב לכל חמש אמות גובהו (בקוטר עשר אמות) על גבי שנים עשר הבקר.', 'מלכים א ז, כג–כו · רד״ק ורלב״ג שם · דברי הימים ב ד, ב–ה'),
+    },
+  },
+  {
+    key: 'yachinBoazPlacement', zone: 'sanctuary', values: ['before_ulam', 'inside_ulam'],
+    focusAmos: { pos: [-20, 16, 38], target: [-55, 14, 0], fov: 55 },
+    en: {
+      title: 'Placement of Yachin & Boaz Pillars',
+      optionA: choice('Rashi & Ralbag · Freestanding 18-amah pillars before Ulam', 'Two monumental freestanding 18-amah bronze columns with 5-amah capitals stand outside in front of the Ulam facade.', 'I Melachim 7:15, 21 · II Divrei HaYamim 3:15 · Rashi & Ralbag there'),
+      optionB: choice('Radak · 17½-amah shafts inside the Ulam porch', 'Reconciling Melachim (18 amos) and Divrei HaYamim (35 amos combined), the 17½-amah bronze shafts stand inside the Ulam porch beneath the lintel.', 'Radak on I Melachim 7:15, 21 & II Divrei HaYamim 3:15'),
+    },
+    he: {
+      title: 'מיקום עמודי יכין ובעז',
+      optionA: choice('רש״י ורלב״ג · עמודים חופשיים בני 18 אמה לפני האולם', 'שני עמודי נחושת עומדים בפני עצמם בגובה 18 אמה ועליהם כותרות בנות 5 אמות לפני חזית האולם.', 'מלכים א ז, טו, כא · דברי הימים ב ג, טו · רש״י ורלב״ג שם'),
+      optionB: choice('רד״ק · עמודים בני 17.5 אמות בתוך האולם תחת המשקוף', 'ליישוב 18 האמות שבמלכים מול 35 האמות שבדברי הימים, עמודי הנחושת בני שבע עשרה אמה ומחצה ניצבים בתוך האולם מתחת למשקוף.', 'רד״ק על מלכים א ז, טו, כא ועל דברי הימים ב ג, טו'),
+    },
+  },
+  {
+    key: 'shulchanDimensions', zone: 'vessels_garments', values: ['r_meir_12x6', 'r_yehudah_10x5'],
+    focusAmos: { pos: [-95, 13.3, -4], target: [-99, 12, -7.5], fov: 49 },
+    en: {
+      title: 'Shulchan Dimensions (6-Tefach vs. 5-Tefach Amah)',
+      optionA: choice('R’ Meir · 12 × 6 tefachim (6-tefach amah)', 'Measured in six-tefach amos: a 12 × 6 tefachim tabletop with a 2-tefach central gap between the two stacks and 2-tefach raised loaf walls.', 'Mishnah Menachos 11:5 · Mishnah Keilim 17:9–10 · Bavli Menachos 96a'),
+      optionB: choice('R’ Yehudah · 10 × 5 tefachim (5-tefach amah)', 'Measured in five-tefach vessel amos: a 10 × 5 tefachim tabletop with zero central gap between the stacks and 2½-tefach raised loaf walls.', 'Mishnah Menachos 11:5 · Mishnah Keilim 17:10 · Bavli Menachos 96a'),
+    },
+    he: {
+      title: 'מידות השולחן (אמה בת שישה מול חמישה טפחים)',
+      optionA: choice('רבי מאיר · 12 על 6 טפחים (אמה בת שישה טפחים)', 'נמדד באמה בת שישה טפחים: שולחן בן 12 על 6 טפחים, רווח של 2 טפחים בין שתי המערכות ודפנות לחם בגובה 2 טפחים.', 'משנה מנחות יא, ה · משנה כלים יז, ט–י · בבלי מנחות צו ע״א'),
+      optionB: choice('רבי יהודה · 10 על 5 טפחים (אמה בת חמישה טפחים)', 'נמדד באמת הכלים בת חמישה טפחים: שולחן בן 10 על 5 טפחים ללא רווח מרכזי בין המערכות ודפנות לחם בגובה 2.5 טפחים.', 'משנה מנחות יא, ה · משנה כלים יז, י · בבלי מנחות צו ע״א'),
+    },
+  },
+  {
+    key: 'beisHaMitbachayimGrid', zone: 'azarah_altar', values: ['six_by_four', 'four_by_six'],
+    focusAmos: { pos: [19, 23, -18], target: [0, 5, -29], fov: 61 },
+    en: {
+      title: 'Beis HaMitbachayim Slaughtering Rings Grid',
+      optionA: choice('Tanna Kamma · 6 rows × 4 rings (24 total)', 'Six rows of four slaughtering rings fixed in the pavement north of the altar, corresponding to the twenty-four priestly Mishmaros.', 'Mishnah Middos 3:5 · Rambam, Hilchos Beis HaBechirah 5:13'),
+      optionB: choice('Yesh Omrim · 4 rows × 6 rings (24 total)', 'Four rows of six slaughtering rings arranged north of the altar, totaling the same twenty-four rings in a transposed grid.', 'Mishnah Middos 3:5 (Yesh Omrim)'),
+    },
+    he: {
+      title: 'סידור טבעות בית המטבחיים',
+      optionA: choice('תנא קמא · שישה סדרים של ארבע טבעות (24 טבעות)', 'שישה סדרים ובהם ארבע טבעות שחיטה בכל סדר מצפון למזבח, כנגד עשרים וארבע משמרות הכהונה.', 'משנה מדות ג, ה · רמב״ם הלכות בית הבחירה ה, יג'),
+      optionB: choice('יש אומרים · ארבעה סדרים של שש טבעות (24 טבעות)', 'ארבעה סדרים ובהם שש טבעות שחיטה בכל סדר מצפון למזבח — אותן עשרים וארבע טבעות בסידור הפוך.', 'משנה מדות ג, ה (יש אומרים)'),
+    },
+  },
+  {
+    key: 'roofMaakehHeight', zone: 'sanctuary', values: ['three_plus_one', 'four_excluded'],
+    focusAmos: { pos: [-37, 117, 32], target: [-51, 108, 27], fov: 38 },
+    en: {
+      title: 'Roof Parapet (Ma’akeh) & Kaleh Orev Height',
+      optionA: choice('Tanna Kamma & Rambam · 3-amah parapet + 1-amah Kaleh Orev (100 total)', 'A three-amah stone Ma’akeh parapet topped by the one-amah iron Kaleh Orev completes the exact 100-amah height of the Sanctuary.', 'Mishnah Middos 4:6 · Rambam, Hilchos Beis HaBechirah 4:3'),
+      optionB: choice('R’ Yehudah · 4-amah parapet + Kaleh Orev above (101 total)', 'R’ Yehudah excludes the iron Kaleh Orev from the 100-amah count and raises the stone parapet to four amos, giving 101 amos overall with the Kaleh Orev.', 'Mishnah Middos 4:6 (R’ Yehudah)'),
+    },
+    he: {
+      title: 'גובה מעקה הגג וכלה עורב',
+      optionA: choice('תנא קמא ורמב״ם · מעקה 3 אמות וכלה עורב אמה (סך הכול 100 אמות)', 'מעקה אבן בגובה שלוש אמות ועליו כלה עורב של ברזל בגובה אמה משלימים בדיוק מאה אמות לגובה ההיכל.', 'משנה מדות ד, ו · רמב״ם הלכות בית הבחירה ד, ג'),
+      optionB: choice('רבי יהודה · מעקה 4 אמות וכלה עורב מעליו (101 אמות)', 'רבי יהודה מוציא את כלה עורב ממניין מאה האמות ומעמיד את מעקה האבן על ארבע אמות, כך שעם כלה עורב הגובה הכולל הוא מאה ואחת אמות.', 'משנה מדות ד, ו (רבי יהודה)'),
+    },
+  },
+  {
+    key: 'herodianMarbleCourses', zone: 'second_temple', values: ['three_stones', 'two_stones'],
+    focusAmos: { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 },
+    en: {
+      title: 'Herodian Marble Courses (Three Stones vs. Two)',
+      optionA: choice('Ika d’amri · Three stones (Shish, Kachal & Marmora)', 'Alternating recessed and projecting wave courses of white Shish, blue-gray Kachal, and veined Marmora marble.', 'Bavli Bava Basra 4a · Bavli Sukkah 51b'),
+      optionB: choice('Rabbah · Two stones only (Shish & Marmora)', 'Alternating stepped courses of white Shish and veined Marmora marble alone, omitting the blue-gray Kachal stone.', 'Bavli Bava Basra 4a (Rabbah) · Bavli Sukkah 51b'),
+    },
+    he: {
+      title: 'נדבכי השיש בבניין הורדוס (שלושה גוונים מול שניים)',
+      optionA: choice('איכא דאמרי · שלושה סוגי אבנים (שישא, כוחלא ומרמרא)', 'נדבכים בולטים ושקועים לסירוגין מאבני שיש לבן, כוחל כחלחל ומרמרא משורגת, הנראים כגלי הים.', 'בבלי בבא בתרא ד ע״א · בבלי סוכה נא ע״ב'),
+      optionB: choice('רבה · שני סוגי אבנים בלבד (שישא ומרמרא)', 'נדבכים מדורגים מאבני שיש לבן ומרמרא בלבד ללא אבני הכוחל הכחלחל.', 'בבלי בבא בתרא ד ע״א (רבה) · בבלי סוכה נא ע״ב'),
+    },
+  },
+  {
+    key: 'nikanorStepsCurve', zone: 'courts_gates', values: ['convex_drum', 'concave_bowl'],
+    focusAmos: { pos: [142, 16, 12], target: [108, 3, 0], fov: 54 },
+    en: {
+      title: 'Curve of the Fifteen Nikanor Steps',
+      optionA: choice('Tosefos Yom Tov & Tiferes Yisrael · Convex semicircular drum', 'Fifteen semicircular steps projecting outward to the east into Ezras Nashim like half a round threshing floor.', 'Mishnah Middos 2:5 · Tosefos Yom Tov & Tiferes Yisrael there'),
+      optionB: choice('Concave half-moon · Recessed amphitheater curve', 'Fifteen semicircular steps recessed inward curving westward like a concave half-moon amphitheater before Nikanor Gate.', 'Mishnah Middos 2:5 · Rambam, Hilchos Beis HaBechirah 6:2'),
+    },
+    he: {
+      title: 'כיוון עיקול חמש עשרה מעלות ניקנור',
+      optionA: choice('תוספות יום טוב ותפארת ישראל · חצי גורן בולטת למזרח', 'חמש עשרה מעלות מעוגלות הבולטות כלפי חוץ למזרח אל תוך עזרת הנשים כחצי גורן עגולה.', 'משנה מדות ב, ה · תוספות יום טוב ותפארת ישראל שם'),
+      optionB: choice('חצי גורן קעורה · עיקול שקוע כלפי מערב', 'חמש עשרה מעלות מעוגלות המתעקלות פנימה כלפי מערב כחצי ירח קעור לפני שער ניקנור.', 'משנה מדות ב, ה · רמב״ם הלכות בית הבחירה ו, ב'),
+    },
+  },
+  {
+    key: 'tzitzCords', zone: 'vessels_garments', values: ['three_cords', 'two_cords'],
+    focusAmos: { pos: [-95.6, 13.65, 0.1], target: [-93.97, 13.53, 0], fov: 21 },
+    en: {
+      title: 'Techeiles Cords of the Tzitz',
+      optionA: choice('Rashi, Mizrachi & Netziv · Three Techeiles cords', 'Two side cords tie the golden forehead plate behind the head, while a third central Techeiles cord arches over the Mitznefes turban.', 'Shemos 28:37 · Rashi there · Mizrachi, Sifsei Chachamim & Netziv'),
+      optionB: choice('Rambam & Aruch HaShulchan HaAsid · Two side cords only', 'Two Techeiles cords attached at the two ends of the Tzitz tie behind the Kohen Gadol’s head, with no third crown cord.', 'Rambam, Hilchos Klei HaMikdash 9:1–2 · Aruch HaShulchan HaAsid, Klei HaMikdash 19:1–3 · Shemos 28:37'),
+    },
+    he: {
+      title: 'פתילי התכלת של הציץ',
+      optionA: choice('רש״י, מזרחי ונצי״ב · שלושה פתילי תכלת', 'שני פתילים קושרים את הציץ משני צדדיו מאחורי העורף, ופתיל תכלת שלישי אמצעי עובר על גבי המצנפת.', 'שמות כח, לז · רש״י שם · מזרחי, שפתי חכמים ונצי״ב'),
+      optionB: choice('רמב״ם וערוך השולחן העתיד · שני פתילים בצדדים בלבד', 'שני פתילי תכלת הנקובים בשני קצות הציץ נקשרים מאחורי ראש הכהן הגדול, ללא פתיל אמצעי שלישי.', 'רמב״ם הלכות כלי המקדש ט, א–ב · ערוך השולחן העתיד, כלי המקדש יט, א–ג · שמות כח, לז'),
+    },
+  },
+  {
+    key: 'nisuchSefalimMaterial', zone: 'azarah_altar', values: ['silver_bowls', 'plaster_bowls'],
+    focusAmos: { pos: [-22, 17.2, 22], target: [-13.5, 13.4, 13.5], fov: 44 },
+    en: {
+      title: 'Nisuch HaMayim Libation Bowls (Sefalim)',
+      optionA: choice('Tanna Kamma & Rambam · Silver libation bowls', 'Two gleaming silver funnel-bowls stand at the southwestern altar corner for the water and wine libations draining to the Shitin.', 'Mishnah Sukkah 4:9 · Rambam, Hilchos Temidin 10:7'),
+      optionB: choice('R’ Yehudah · Whitewashed plaster/limestone bowls', 'R’ Yehudah states the two libation bowls were made of whitewashed plaster (sid) that gradually darkened from the wine.', 'Mishnah Sukkah 4:9 (R’ Yehudah) · Bavli Sukkah 48b'),
+    },
+    he: {
+      title: 'חומר ספלי ניסוך המים והיין',
+      optionA: choice('תנא קמא ורמב״ם · שני ספלים של כסף', 'שני ספלי כסף מבהיקים ניצבים בקרן דרומית־מערבית של המזבח לניסוך המים והיין היורדים אל השיתין.', 'משנה סוכה ד, ט · רמב״ם הלכות תמידין ומוספין י, ז'),
+      optionB: choice('רבי יהודה · ספלי סיד שהשחירו מפני היין', 'רבי יהודה אומר ששני הספלים היו עשויים סיד לבן, אלא שהשחירו פניהם מפני היין.', 'משנה סוכה ד, ט (רבי יהודה) · בבלי סוכה מח ע״ב'),
     },
   },
 ]

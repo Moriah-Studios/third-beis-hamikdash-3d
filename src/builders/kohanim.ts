@@ -550,6 +550,7 @@ const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   Tzitz: 'tzitz',
   'Tzitz rim': 'tzitz',
   'Tzitz ribbons': 'tzitz',
+  'Tzitz crown cord': 'tzitz',
   Ephod: 'ephod',
   'Ephod rings and chains': 'ephod',
   'Shoham stones': 'ephod',
@@ -3517,11 +3518,17 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
 const TZITZ_SPAN = 1.42;
 const TZITZ_LOW = 0.0285;
 /** Two etzba'os high, from ear to ear. */
-function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.BufferGeometry; ties: THREE.BufferGeometry } {
+function buildTzitz(detail: Detail): {
+  plate: THREE.BufferGeometry;
+  trim: THREE.BufferGeometry;
+  ties: THREE.BufferGeometry;
+  crownCord?: THREE.BufferGeometry;
+} {
   const { tier } = detail;
   const plate = new Sculpt();
   const trim = new Sculpt();
   const ties = new Sculpt();
+  const crownCord = new Sculpt();
   const high = TZITZ_LOW + 2 * ETZBA;
   const onBrow = (phi: number, h: number, out: number, p: V3): V3 => {
     skullPoint(phi, h, p);
@@ -3564,13 +3571,14 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
 
   // Three ribbons of Techeiles: one from each end, and one from the middle over the crown of the Mitznefes.
   // They are tied at the nape (Rashi, Shmos 28:37; Rambam, Klei HaMikdash 9:2).
-  const ribbon = (line: readonly V3[], width: number, across: (t: number) => V3, outward: V3): void => {
+  // The central overhead crown cord is built into its own batch ('Tzitz crown cord') so two-cord vs. three-cord Shittos toggle cleanly.
+  const ribbon = (target: Sculpt, line: readonly V3[], width: number, across: (t: number) => V3, outward: V3): void => {
     const last = line.length - 1;
     const strips = by(detail, 4, 4, 1, 1);
     const normal = new THREE.Vector3();
     let length = 0;
     const run = line.map((q, i) => (length += i ? q.distanceTo(line[i - 1]!) : 0));
-    ties.grid(last, strips, (i, j, v) => {
+    target.grid(last, strips, (i, j, v) => {
       const c = (j / strips) * 2 - 1;
       const side = across(i / last);
       const q = line[i]!;
@@ -3592,23 +3600,28 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
   for (const side of [-1, 1]) {
     const end = onBrow(side * (TZITZ_SPAN - 0.03), (high + TZITZ_LOW) / 2, 0.0062, new THREE.Vector3());
     const upright = v3(0, 1, 0);
-    ribbon(spline([end, v3(side * 0.0865, 0.038, -0.03), v3(side * 0.07, 0.02, -0.079), v3(side * 0.034, 0.006, -0.101), nape], by(detail, 16, 10, 4, 2)), half, () => upright, v3(side, 0, -1));
+    ribbon(ties, spline([end, v3(side * 0.0865, 0.038, -0.03), v3(side * 0.07, 0.02, -0.079), v3(side * 0.034, 0.006, -0.101), nape], by(detail, 16, 10, 4, 2)), half, () => upright, v3(side, 0, -1));
     // The loose ends lie on his back, finished with knotted cord tips on HERO/NEAR.
     const fall = spline([nape, v3(side * 0.011, -0.04, -0.116), v3(side * 0.021, -0.115, -0.122), v3(side * 0.026, -0.2, -0.131)], by(detail, 10, 6, 3, 1));
-    ribbon(fall, half, (t) => v3(1, 0, side * 0.3 * t), v3(0, 0, -1));
+    ribbon(ties, fall, half, (t) => v3(1, 0, side * 0.3 * t), v3(0, 0, -1));
     if (tier < 2) {
       const tip = fall.at(-1)!;
       ties.blob(place(tip.x, tip.y - 0.004, tip.z, 0.0042, 0.0065, 0.0042), 6, mul(TECHEILES, 1.32), [0.3, 0.4]);
       const loop = [nape, v3(side * 0.017, 0.0105, -0.1135), v3(side * 0.031, 0.001, -0.1145), v3(side * 0.018, -0.0105, -0.1125), nape];
-      ribbon(spline(loop, by(detail, 14, 8, 0, 0)), half * 0.8, () => v3(0, 0, 1), v3(side, 0, 0));
+      ribbon(ties, spline(loop, by(detail, 14, 8, 0, 0)), half * 0.8, () => v3(0, 0, 1), v3(side, 0, 0));
     }
   }
   if (tier < 3) {
     const crown = overCrown(MITZNEFES_GADOL, onBrow(0, high - 0.004, 0.0062, new THREE.Vector3()), nape, 0.0016);
-    ribbon(evenly(crown, by(detail, 36, 20, 8, 0)), half, () => v3(1, 0, 0), v3(0, 1, 0));
+    ribbon(crownCord, evenly(crown, by(detail, 36, 20, 8, 0)), half, () => v3(1, 0, 0), v3(0, 1, 0));
     ties.blob(place(nape.x, nape.y, nape.z - 0.003, 0.0078, 0.0062, 0.0055), by(detail, 10, 7, 4, 4), mul(TECHEILES, 1.25), [0.3, 0.4]);
   }
-  return { plate: plate.build(), trim: trim.build(), ties: ties.build() };
+  return {
+    plate: plate.build(),
+    trim: trim.build(),
+    ties: ties.build(),
+    crownCord: crownCord.empty ? undefined : crownCord.build(),
+  };
 }
 
 /**
@@ -5136,6 +5149,7 @@ export type ArgamanOption = 'rambam_crimson' | 'raavad_purple';
 export type TecheilesOption = 'murex_sky' | 'radzyn_indigo';
 export type MeilBellsPlacementOption = 'between_pomegranates' | 'inside_pomegranates';
 export type TzitzLinesOption = 'one_line' | 'two_lines';
+export type TzitzCordsOption = 'three_cords' | 'two_cords';
 export type ChoshenUrimModeOption = 'rambam_yah_bulging' | 'rashi_yeshurun_glow';
 
 export interface GarmentShittahOptions {
@@ -5145,6 +5159,7 @@ export interface GarmentShittahOptions {
   techeilesHue?: TecheilesOption;
   meilBellsPlacement?: MeilBellsPlacementOption;
   tzitzLines?: TzitzLinesOption;
+  tzitzCords?: TzitzCordsOption;
   choshenUrimMode?: ChoshenUrimModeOption;
 }
 
@@ -5247,6 +5262,9 @@ export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShi
     if (opts.meilBellsPlacement) {
       if (obj.name === 'Paamonim') obj.visible = opts.meilBellsPlacement === 'between_pomegranates';
       else if (obj.name === 'Paamonim inside') obj.visible = opts.meilBellsPlacement === 'inside_pomegranates';
+    }
+    if (opts.tzitzCords && obj.name === 'Tzitz crown cord') {
+      obj.visible = opts.tzitzCords !== 'two_cords';
     }
     if (avnetMode && mats?.avnet && mats?.lavan && obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
       obj.material = avnetMode === 'rashi_linen' ? mats.lavan : mats.avnet;
@@ -5739,7 +5757,11 @@ class FigureWorkshop {
     } else {
       const sets = new Map<string, Piece[]>();
       for (const piece of pieces) {
-        const sub = piece.name === 'Paamonim inside' ? '|inside' : '';
+        const sub = piece.name === 'Paamonim inside'
+          ? '|inside'
+          : piece.name === 'Tzitz crown cord'
+            ? '|tzitz-crown'
+            : '';
         const set = `${piece.hem ?? ''}|${piece.material}${sub}`;
         const list = sets.get(set);
         if (list) list.push(piece); else sets.set(set, [piece]);
@@ -6004,6 +6026,9 @@ class Sculptor {
       add('skull', 'Tzitz', this.make(`tzitz|${tier}`, () => tzitz.plate), 'tzitz');
       add('skull', 'Tzitz rim', this.make(`tzitz-rim|${tier}`, () => tzitz.trim), 'gold');
       add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), 'wool');
+      if (tzitz.crownCord) {
+        add('skull', 'Tzitz crown cord', this.make(`tzitz-crown|${tier}`, () => tzitz.crownCord!), 'wool');
+      }
       // Keep the removable leather out of the single distant mesh and its shadow proxy.
       if (detail.tier !== FAR.tier) {
         const tefillin = buildTefillinShelRosh(detail);
@@ -7173,6 +7198,7 @@ export function createKohenGadolFigure(
     techeilesHue?: TecheilesOption;
     meilBellsPlacement?: MeilBellsPlacementOption;
     tzitzLines?: TzitzLinesOption;
+    tzitzCords?: TzitzCordsOption;
     choshenUrimMode?: ChoshenUrimModeOption;
   },
 ): BuiltKohanim {
@@ -7205,6 +7231,7 @@ export function createKohenGadolFigure(
     techeilesHue: options?.techeilesHue ?? 'murex_sky',
     meilBellsPlacement: options?.meilBellsPlacement ?? 'between_pomegranates',
     tzitzLines: options?.tzitzLines,
+    tzitzCords: options?.tzitzCords ?? 'three_cords',
     choshenUrimMode: options?.choshenUrimMode,
   };
   tagSource(figure, 'kohen_gadol');
@@ -7882,11 +7909,12 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     techeilesHue: 'murex_sky',
     meilBellsPlacement: 'between_pomegranates',
     tzitzLines: 'two_lines',
+    tzitzCords: 'three_cords',
     choshenUrimMode: 'rambam_yah_bulging',
   };
   const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {
     const garment = station.figure.userData.garment as Garment;
-    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement)) {
+    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement || opts.tzitzCords)) {
       station.figure.traverse((obj) => {
         if (opts.meilCut) {
           if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
@@ -7895,6 +7923,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         if (opts.meilBellsPlacement) {
           if (obj.name === 'Paamonim') obj.visible = opts.meilBellsPlacement === 'between_pomegranates';
           else if (obj.name === 'Paamonim inside') obj.visible = opts.meilBellsPlacement === 'inside_pomegranates';
+        }
+        if (opts.tzitzCords && obj.name === 'Tzitz crown cord') {
+          obj.visible = opts.tzitzCords !== 'two_cords';
         }
       });
     }
