@@ -225,6 +225,7 @@ interface PoolSlot {
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
   socketHandR?: THREE.Object3D;
+  chestPropMount?: THREE.Group;
   garmentMat?: THREE.MeshStandardMaterial;
   trimMat?: THREE.MeshStandardMaterial;
   shirtMat?: THREE.MeshStandardMaterial;
@@ -1100,10 +1101,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   };
 
   /** Open bound folio Sefer (Bayis Shlishi) resting flush atop both supinated seated palms (FrontSide, TB_NO_POINT_LIGHTS). */
-  const getSeferProp = (): THREE.Group => {
+  const getSeferProp = (archetype: SculptedArchetype): THREE.Group => {
     let coverG = propGeoms.get('sefer-cover');
     if (!coverG) {
-      coverG = new THREE.BoxGeometry(0.145, 0.009, 0.185);
+      coverG = new THREE.BoxGeometry(0.152, 0.009, 0.185);
       propGeoms.set('sefer-cover', coverG);
     }
     let spineG = propGeoms.get('sefer-spine');
@@ -1113,7 +1114,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
     let pageG = propGeoms.get('sefer-page');
     if (!pageG) {
-      pageG = new THREE.BoxGeometry(0.135, 0.015, 0.172);
+      pageG = new THREE.BoxGeometry(0.142, 0.015, 0.172);
       propGeoms.set('sefer-page', pageG);
     }
     let inkG = propGeoms.get('sefer-ink');
@@ -1145,23 +1146,28 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     for (const side of [-1, 1]) {
       const wing = new THREE.Group();
       const board = new THREE.Mesh(coverG, coverM);
-      board.position.set(side * 0.075, 0.002, 0);
+      board.position.set(side * 0.078, 0.002, 0);
       const leaf = new THREE.Mesh(pageG, pageM);
-      leaf.position.set(side * 0.071, 0.013, 0);
+      leaf.position.set(side * 0.074, 0.013, 0);
       const ink = new THREE.Mesh(inkG, inkM);
-      ink.position.set(side * 0.071, 0.0215, 0);
+      ink.position.set(side * 0.074, 0.0215, 0);
       wing.add(board, leaf, ink);
-      wing.rotation.z = side * 0.14;
+      wing.rotation.z = side * 0.12;
       grp.add(wing);
     }
-    // `socket_hand_r` sits directly at right palm (j.hnd3R); +0.150 centers folio resting atop both upward-facing palms.
-    grp.position.set(0.150, 0.020, 0.016);
-    grp.rotation.set(0.58, 0, 0);
+    // `chestPropMount` sits at exact character midline x=0 inside `bone_chest` so books/scrolls stay symmetric with both palms.
+    if (archetype === 'human_seated_suit_sculpt') {
+      grp.position.set(0, 0.058, 0.020);
+      grp.rotation.set(-0.58, 0, 0);
+    } else {
+      grp.position.set(0, 0.050, 0.022);
+      grp.rotation.set(-0.56, 0, 0);
+    }
     return grp;
   };
 
   /** Authentic unrolled horizontal parchment scroll on wooden Atzei Chaim rollers for Bayis Sheni & earlier eras (Bava Basra 13b–14a). */
-  const getScrollProp = (): THREE.Group => {
+  const getScrollProp = (archetype: SculptedArchetype): THREE.Group => {
     let rodG = propGeoms.get('scroll-rod');
     if (!rodG) {
       rodG = new THREE.CylinderGeometry(0.009, 0.009, 0.245, 8);
@@ -1182,7 +1188,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
     let sheetG = propGeoms.get('scroll-sheet');
     if (!sheetG) {
-      sheetG = new THREE.BoxGeometry(0.268, 0.004, 0.174);
+      sheetG = new THREE.BoxGeometry(0.282, 0.004, 0.174);
       propGeoms.set('scroll-sheet', sheetG);
     }
     let inkG = propGeoms.get('scroll-ink');
@@ -1212,13 +1218,13 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     grp.name = 'hero-open-scroll';
     for (const side of [-1, 1]) {
       const rod = new THREE.Mesh(rodG, woodM);
-      rod.position.set(side * 0.138, 0.006, 0);
+      rod.position.set(side * 0.145, 0.006, 0);
       const roll = new THREE.Mesh(rollG, klafM);
-      roll.position.set(side * 0.138, 0.006, 0);
+      roll.position.set(side * 0.145, 0.006, 0);
       const fTop = new THREE.Mesh(flangeG, woodM);
-      fTop.position.set(side * 0.138, 0.006, -0.095);
+      fTop.position.set(side * 0.145, 0.006, -0.095);
       const fBot = new THREE.Mesh(flangeG, woodM);
-      fBot.position.set(side * 0.138, 0.006, 0.095);
+      fBot.position.set(side * 0.145, 0.006, 0.095);
       grp.add(rod, roll, fTop, fBot);
       const ink = new THREE.Mesh(inkG, inkM);
       ink.position.set(side * 0.060, 0.0145, 0);
@@ -1227,8 +1233,14 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const sheet = new THREE.Mesh(sheetG, klafM);
     sheet.position.set(0, 0.012, 0);
     grp.add(sheet);
-    grp.position.set(0.150, 0.024, 0.018);
-    grp.rotation.set(0.58, 0, 0);
+    // Mounted on `chestPropMount` at exact character midline x=0; rollers rest cleanly atop both palms.
+    if (archetype === 'human_seated_suit_sculpt') {
+      grp.position.set(0, 0.086, 0.020);
+      grp.rotation.set(-0.58, 0, 0);
+    } else {
+      grp.position.set(0, 0.078, 0.022);
+      grp.rotation.set(-0.56, 0, 0);
+    }
     return grp;
   };
 
@@ -1378,6 +1390,16 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
     if (slot.socketHandR && slot.bones.forearmR) {
       slot.socketHandR.quaternion.copy(slot.bones.forearmR.getWorldQuaternion(new THREE.Quaternion())).invert();
+    }
+    if (slot.bones.chest && slot.socketHandR) {
+      const sockW = slot.socketHandR.getWorldPosition(new THREE.Vector3());
+      const chestInv = slot.bones.chest.matrixWorld.clone().invert();
+      const mount = new THREE.Group();
+      mount.name = 'chest_prop_mount';
+      mount.position.copy(new THREE.Vector3(0, sockW.y, sockW.z).applyMatrix4(chestInv));
+      mount.quaternion.copy(slot.bones.chest.getWorldQuaternion(new THREE.Quaternion())).invert();
+      slot.bones.chest.add(mount);
+      slot.chestPropMount = mount;
     }
     root.visible = false;
     heroGroup.add(root);
@@ -1604,20 +1626,21 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const isSeatedHero = !p.isWoman && (p.kind === 'seated' || p.kind === 'sacredSeated');
     const pKey = p.personaId === 'ish_har_habayis'
       ? 'staff'
-      : (isSeatedHero ? (modern ? 'sefer' : 'scroll') : 'none');
+      : (isSeatedHero ? `${modern ? 'sefer' : 'scroll'}:${slot.archetype}` : 'none');
     if (slot.socketHandR && slot.propKey !== pKey) {
       if (slot.propMesh) { slot.propMesh.removeFromParent(); slot.propMesh = null; }
+      const twoHandParent = slot.chestPropMount ?? slot.socketHandR;
       if (pKey === 'staff') {
         const s = getStaffProp();
         slot.socketHandR.add(s);
         slot.propMesh = s;
-      } else if (pKey === 'sefer') {
-        const sf = getSeferProp();
-        slot.socketHandR.add(sf);
+      } else if (pKey.startsWith('sefer:')) {
+        const sf = getSeferProp(slot.archetype);
+        twoHandParent.add(sf);
         slot.propMesh = sf;
-      } else if (pKey === 'scroll') {
-        const sc = getScrollProp();
-        slot.socketHandR.add(sc);
+      } else if (pKey.startsWith('scroll:')) {
+        const sc = getScrollProp(slot.archetype);
+        twoHandParent.add(sc);
         slot.propMesh = sc;
       }
       slot.propKey = pKey;
@@ -1844,7 +1867,6 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const weightShift = go < 0.05 && !isLowPosture ? Math.sin(elapsedTime * 0.38 + seed * TAU) * 0.016 : 0;
     // Dignified subtle shuckling / learning sway for seated scholars & cross-legged courtyard learners
     const learnSway = isLowPosture ? Math.sin(elapsedTime * (1.1 + seed * 0.4) + seed * TAU) * 0.045 : 0;
-    const seferLift = 0.022 * Math.sin(elapsedTime * (1.2 + seed * 0.35) + seed * 5.2);
 
     setBoneDelta('pelvis', pelvis, 0, hipYaw, hipRoll + weightShift);
     setBoneDelta('spine', spine, (pose.lean + p.stoop) * 0.55 + learnSway * 0.65, -hipYaw * 0.45, pose.side * 0.6 - weightShift * 0.6);
@@ -1853,17 +1875,17 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     setBoneDelta('head', head, (pose.nod - p.stoop * 0.45) * 0.55 + lookPitch * 0.55 - learnSway * 0.35, pose.twist * 0.55 + lookYaw * 0.55, pose.tilt * 0.6);
 
     if (isSeatedHero) {
-      // Legs remain cleanly seated at rest; gently adduct arms inward around the open Sefer + subtle debate wave
+      // Keep legs, arms, and hands rigid in rest pose so `chestPropMount` and both palms sway symmetrically with the torso.
       setBoneDelta('legL', legL, 0, 0, 0);
       setBoneDelta('legR', legR, 0, 0, 0);
       setBoneDelta('shinL', shinL, 0, 0, 0);
       setBoneDelta('shinR', shinR, 0, 0, 0);
       setBoneDelta('footL', footL, 0, 0, 0);
       setBoneDelta('footR', footR, 0, 0, 0);
-      setBoneDelta('armL', armL, -0.01 + seferLift, 0, 0);
-      setBoneDelta('armR', armR, -0.01 + seferLift, 0, 0);
-      setBoneDelta('forearmL', forearmL, -0.01 + seferLift * 0.8, 0, 0);
-      setBoneDelta('forearmR', forearmR, -0.01 + seferLift * 0.8, 0, 0);
+      setBoneDelta('armL', armL, 0, 0, 0);
+      setBoneDelta('armR', armR, 0, 0, 0);
+      setBoneDelta('forearmL', forearmL, 0, 0, 0);
+      setBoneDelta('forearmR', forearmR, 0, 0, 0);
     } else if (isGroundedHero || isSeatedWomanHero) {
       // Cross-legged disciples & seated women keep legs and hands serene at rest
       setBoneDelta('legL', legL, 0, 0, 0);

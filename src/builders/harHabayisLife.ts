@@ -843,15 +843,15 @@ function headShape(detail: MeshDetail, hair: RGB, { beard, turban }: { beard: nu
       },
     })
       .loft([
-        { y: 0.31, w: 0.232, d: 0.248, z: 0.01, c: shade(TURBAN, 0.8) },
-        { y: 0.41, w: 0.256, d: 0.268, z: 0.005, c: shade(TURBAN, 0.96) },
-        { y: 0.51, w: 0.246, d: 0.256, z: -0.005, c: TURBAN },
-        { y: 0.61, w: 0.185, d: 0.195, z: -0.015, c: shade(TURBAN, 0.92) },
+        { y: 0.27, w: 0.186, d: 0.204, z: 0.008, c: shade(TURBAN, 0.8) },
+        { y: 0.35, w: 0.224, d: 0.238, z: 0.004, c: shade(TURBAN, 0.96) },
+        { y: 0.44, w: 0.214, d: 0.226, z: -0.004, c: TURBAN },
+        { y: 0.51, w: 0.162, d: 0.172, z: -0.012, c: shade(TURBAN, 0.92) },
       ], sides, {
         color: TURBAN,
         paint: folds(0.07),
         ripple: (r, a) => 1 + 0.03 * sin(a * 3 + r * 1.4),
-        top: 0.69,
+        top: 0.56,
         topAt: -0.02,
         // Linen takes no skin tone.
         dye: 0,

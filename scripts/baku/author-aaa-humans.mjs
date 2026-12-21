@@ -2327,33 +2327,33 @@ function buildAllHeadwearObjs(outDir) {
 
   // 1. Borsalino fedora (closed 4 mm snap-brim, pinched teardrop crown, center-dent bash, ribbon bow)
   {
-    const brimDy = (a) => -0.013 * Math.sin(a) + 0.009 * Math.max(0, -Math.sin(a)) - 0.003 * Math.cos(a) * Math.cos(a);
+    const brimDy = (a) => -0.013 * Math.sin(a) + 0.009 * Math.max(0, -Math.sin(a)) - 0.003 * Math.cos(a) * Math.cos(a) - 0.004 * (1 - Math.sin(a));
     const hat = newMesh(false, false);
     addRingLoft(hat, [
       // Watertight underside -> rolled outer edge -> topside -> pinched crown -> teardrop bash
-      { c: [0, 0.080, 0.009], rx: 0.079, rz: 0.105, dy: (a) => -0.004 * Math.sin(a) },
-      { c: [0, 0.077, 0.009], rx: 0.112, rz: 0.128, dy: (a) => brimDy(a) * 0.55 },
-      { c: [0, 0.079, 0.009], rx: 0.138, rz: 0.152, dy: brimDy },
-      { c: [0, 0.081, 0.009], rx: 0.140, rz: 0.154, dy: brimDy },
-      { c: [0, 0.083, 0.009], rx: 0.138, rz: 0.152, dy: brimDy },
-      { c: [0, 0.081, 0.009], rx: 0.112, rz: 0.128, dy: (a) => brimDy(a) * 0.55 },
-      { c: [0, 0.082, 0.009], rx: 0.080, rz: 0.106, dy: (a) => -0.002 * Math.sin(a) },
-      { c: [0, 0.106, 0.009], rx: 0.079, rz: 0.105, shapeX: (a) => 1 - 0.03 * Math.max(0, Math.sin(a)) },
-      { c: [0, 0.138, 0.009], rx: 0.075, rz: 0.100, shapeX: (a) => 1 - 0.11 * Math.max(0, Math.sin(a)) },
-      { c: [0, 0.166, 0.008], rx: 0.068, rz: 0.092, shapeX: (a) => 1 - 0.16 * Math.max(0, Math.sin(a)), dy: (a) => -0.004 * Math.cos(a) * Math.cos(a) },
-      { c: [0, 0.176, 0.007], rx: 0.052, rz: 0.074, shapeX: (a) => 1 - 0.15 * Math.max(0, Math.sin(a)), dy: (a) => -0.011 * Math.cos(a) * Math.cos(a) + 0.004 * Math.sin(a) },
-      { c: [0, 0.168, 0.006], rx: 0.018, rz: 0.040 },
+      { c: [0, 0.072, 0.009], rx: 0.078, rz: 0.104, dy: (a) => -0.004 * Math.sin(a) - 0.004 * (1 - Math.sin(a)) },
+      { c: [0, 0.069, 0.009], rx: 0.112, rz: 0.128, dy: (a) => brimDy(a) * 0.55 },
+      { c: [0, 0.071, 0.009], rx: 0.138, rz: 0.152, dy: brimDy },
+      { c: [0, 0.073, 0.009], rx: 0.140, rz: 0.154, dy: brimDy },
+      { c: [0, 0.075, 0.009], rx: 0.138, rz: 0.152, dy: brimDy },
+      { c: [0, 0.073, 0.009], rx: 0.112, rz: 0.128, dy: (a) => brimDy(a) * 0.55 },
+      { c: [0, 0.074, 0.009], rx: 0.079, rz: 0.105, dy: (a) => -0.002 * Math.sin(a) - 0.004 * (1 - Math.sin(a)) },
+      { c: [0, 0.098, 0.009], rx: 0.079, rz: 0.105, shapeX: (a) => 1 - 0.03 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.130, 0.009], rx: 0.075, rz: 0.100, shapeX: (a) => 1 - 0.11 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.158, 0.008], rx: 0.068, rz: 0.092, shapeX: (a) => 1 - 0.16 * Math.max(0, Math.sin(a)), dy: (a) => -0.004 * Math.cos(a) * Math.cos(a) },
+      { c: [0, 0.168, 0.007], rx: 0.052, rz: 0.074, shapeX: (a) => 1 - 0.15 * Math.max(0, Math.sin(a)), dy: (a) => -0.011 * Math.cos(a) * Math.cos(a) + 0.004 * Math.sin(a) },
+      { c: [0, 0.160, 0.006], rx: 0.018, rz: 0.040 },
     ], 64, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
     const band = newMesh(false, false);
     addRingLoft(band, [
-      { c: [0, 0.082, 0.009], rx: 0.0825, rz: 0.1085, dy: (a) => -0.002 * Math.sin(a) },
-      { c: [0, 0.105, 0.009], rx: 0.0815, rz: 0.1075, shapeX: (a) => 1 - 0.03 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.074, 0.009], rx: 0.0825, rz: 0.1085, dy: (a) => -0.002 * Math.sin(a) - 0.004 * (1 - Math.sin(a)) },
+      { c: [0, 0.097, 0.009], rx: 0.0815, rz: 0.1075, shapeX: (a) => 1 - 0.03 * Math.max(0, Math.sin(a)) },
     ], 64, null, { uScale: 2.0, vScale: 1.0 });
     // Folded satin grosgrain knot/bow on left side (+X)
     addStrapMesh(band, [
-      [0.082, 0.093, -0.006],
-      [0.084, 0.093, 0.012],
-      [0.082, 0.093, 0.030],
+      [0.082, 0.085, -0.006],
+      [0.084, 0.085, 0.012],
+      [0.082, 0.085, 0.030],
     ], [0.018, 0.024, 0.018], 0.008, null, 8);
     specs.headwear_borsalino_sculpt = [
       { name: 'borsalino_crown', file: writeMesh(outDir, 'hw_borsalino_crown', hat), mat: 'hat_mat' },
@@ -2363,21 +2363,22 @@ function buildAllHeadwearObjs(outDir) {
 
   // 2. Shtreimel (proportionate plush sable fur halo, recessed velvet dome, cheek-hugging peyos)
   {
+    const shDy = (a) => 0.005 * Math.sin(a) - 0.005;
     const fur = newMesh(false, false);
     addRingLoft(fur, [
-      { c: [0, 0.076, 0.009], rx: 0.080, rz: 0.105 },
-      { c: [0, 0.080, 0.009], rx: 0.114, rz: 0.126, foldAmp: 0.003, foldFreq: 18 },
-      { c: [0, 0.106, 0.008], rx: 0.124, rz: 0.136, foldAmp: 0.005, foldFreq: 18, phase: 0.4, foldAmp2: 0.002, foldFreq2: 31 },
-      { c: [0, 0.136, 0.007], rx: 0.122, rz: 0.134, foldAmp: 0.005, foldFreq: 18, phase: 0.9, foldAmp2: 0.002, foldFreq2: 29 },
-      { c: [0, 0.160, 0.007], rx: 0.108, rz: 0.120, foldAmp: 0.003, foldFreq: 16, phase: 1.3 },
-      { c: [0, 0.166, 0.007], rx: 0.085, rz: 0.096 },
+      { c: [0, 0.066, 0.009], rx: 0.078, rz: 0.104, dy: shDy },
+      { c: [0, 0.072, 0.009], rx: 0.114, rz: 0.126, dy: shDy, foldAmp: 0.003, foldFreq: 18 },
+      { c: [0, 0.096, 0.008], rx: 0.124, rz: 0.136, dy: (a) => shDy(a) * 0.6, foldAmp: 0.005, foldFreq: 18, phase: 0.4, foldAmp2: 0.002, foldFreq2: 31 },
+      { c: [0, 0.126, 0.007], rx: 0.122, rz: 0.134, foldAmp: 0.005, foldFreq: 18, phase: 0.9, foldAmp2: 0.002, foldFreq2: 29 },
+      { c: [0, 0.150, 0.007], rx: 0.108, rz: 0.120, foldAmp: 0.003, foldFreq: 16, phase: 1.3 },
+      { c: [0, 0.156, 0.007], rx: 0.085, rz: 0.096 },
     ], 48, null, { capEnd: true, uScale: 3.0, vScale: 2.5 });
     const cap = newMesh(false, false);
     addRingLoft(cap, [
-      { c: [0, 0.164, 0.007], rx: 0.086, rz: 0.098 },
-      { c: [0, 0.175, 0.007], rx: 0.068, rz: 0.078 },
-      { c: [0, 0.180, 0.007], rx: 0.036, rz: 0.042 },
-      { c: [0, 0.181, 0.007], rx: 0.012, rz: 0.014 },
+      { c: [0, 0.154, 0.007], rx: 0.086, rz: 0.098 },
+      { c: [0, 0.165, 0.007], rx: 0.068, rz: 0.078 },
+      { c: [0, 0.170, 0.007], rx: 0.036, rz: 0.042 },
+      { c: [0, 0.171, 0.007], rx: 0.012, rz: 0.014 },
     ], 36, null, { capEnd: true });
     const peyos = newMesh(false, false);
     for (const s of [-1, 1]) {
@@ -2388,7 +2389,7 @@ function buildAllHeadwearObjs(outDir) {
         const baseX = lerp(0.075, 0.068, Math.pow(t, 1.05));
         const baseZ = lerp(0.025, 0.034, t);
         const spiral = t * TAU * 2.0;
-        pts.push([s * (baseX + 0.0025 * Math.sin(spiral)), lerp(0.074, -0.038, t), baseZ + 0.0030 * Math.cos(spiral)]);
+        pts.push([s * (baseX + 0.0025 * Math.sin(spiral)), lerp(0.068, -0.038, t), baseZ + 0.0030 * Math.cos(spiral)]);
         widths.push(lerp(0.012, 0.007, t));
       }
       addStrapMesh(peyos, pts, widths, 0.009, null, 8);
@@ -2400,29 +2401,33 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 3. Turban (snug linen Migba'as cap + 4 crisp flat-folded overlapping diagonal wrap bands)
+  // 3. Turban (snug linen cap curving down around temples/occiput + 4 crisp overlapping diagonal wrap bands)
   {
+    const turbDy = (a) => 0.012 * Math.sin(a) - 0.010 * (1 - Math.sin(a));
     const tb = newMesh(false, false);
     addRingLoft(tb, [
-      { c: [0, 0.080, 0.009], rx: 0.081, rz: 0.106 },
-      { c: [0, 0.112, 0.008], rx: 0.083, rz: 0.108 },
-      { c: [0, 0.146, 0.006], rx: 0.074, rz: 0.096 },
-      { c: [0, 0.168, 0.004], rx: 0.048, rz: 0.064 },
-      { c: [0, 0.172, 0.003], rx: 0.018, rz: 0.024 },
+      { c: [0, 0.068, 0.008], rx: 0.078, rz: 0.104, dy: turbDy },
+      { c: [0, 0.098, 0.008], rx: 0.082, rz: 0.108, dy: (a) => turbDy(a) * 0.65 },
+      { c: [0, 0.132, 0.006], rx: 0.074, rz: 0.096, dy: (a) => turbDy(a) * 0.30 },
+      { c: [0, 0.156, 0.004], rx: 0.048, rz: 0.064 },
+      { c: [0, 0.160, 0.003], rx: 0.018, rz: 0.024 },
     ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.5 });
     const bandSpecs = [
-      { y: 0.092, rx: 0.088, rz: 0.113, h: 0.014, tilt: 0.11, phase: 0.2 },
-      { y: 0.109, rx: 0.094, rz: 0.119, h: 0.015, tilt: -0.10, phase: 1.1 },
-      { y: 0.127, rx: 0.095, rz: 0.120, h: 0.015, tilt: 0.11, phase: 2.0 },
-      { y: 0.145, rx: 0.086, rz: 0.111, h: 0.013, tilt: -0.09, phase: 2.9 },
+      { y: 0.078, rx: 0.087, rz: 0.112, h: 0.014, tilt: 0.11, phase: 0.2 },
+      { y: 0.095, rx: 0.093, rz: 0.118, h: 0.015, tilt: -0.10, phase: 1.1 },
+      { y: 0.113, rx: 0.094, rz: 0.119, h: 0.015, tilt: 0.11, phase: 2.0 },
+      { y: 0.131, rx: 0.086, rz: 0.111, h: 0.013, tilt: -0.09, phase: 2.9 },
     ];
-    for (const bs of bandSpecs) {
-      const bDy = (a) => Math.cos(a) * bs.tilt * 0.09;
+    for (let idx = 0; idx < bandSpecs.length; idx++) {
+      const bs = bandSpecs[idx];
+      const bDy = (a) => Math.cos(a) * bs.tilt * 0.085 + turbDy(a) * (1 - idx * 0.22);
+      const innerRx = idx === 0 ? bs.rx - 0.010 : bs.rx - 0.009;
+      const innerRz = idx === 0 ? bs.rz - 0.010 : bs.rz - 0.009;
       addRingLoft(tb, [
-        { c: [0, bs.y - bs.h, 0.009], rx: bs.rx - 0.009, rz: bs.rz - 0.009, dy: bDy },
-        { c: [0, bs.y - bs.h * 0.85, 0.009], rx: bs.rx, rz: bs.rz, dy: bDy, foldAmp: 0.0012, foldFreq: 14, phase: bs.phase },
-        { c: [0, bs.y + bs.h * 0.85, 0.009], rx: bs.rx, rz: bs.rz, dy: bDy, foldAmp: 0.0015, foldFreq: 16, phase: bs.phase + 0.5 },
-        { c: [0, bs.y + bs.h, 0.009], rx: bs.rx - 0.009, rz: bs.rz - 0.009, dy: bDy },
+        { c: [0, bs.y - bs.h, 0.008], rx: innerRx, rz: innerRz, dy: bDy },
+        { c: [0, bs.y - bs.h * 0.85, 0.008], rx: bs.rx, rz: bs.rz, dy: bDy, foldAmp: 0.0012, foldFreq: 14, phase: bs.phase },
+        { c: [0, bs.y + bs.h * 0.85, 0.008], rx: bs.rx, rz: bs.rz, dy: bDy, foldAmp: 0.0015, foldFreq: 16, phase: bs.phase + 0.5 },
+        { c: [0, bs.y + bs.h, 0.008], rx: bs.rx - 0.009, rz: bs.rz - 0.009, dy: bDy },
       ], 48, null, { uScale: 3.0, vScale: 2.0 });
     }
     specs.headwear_turban_sculpt = [
@@ -3582,7 +3587,9 @@ async function main() {
 
   // Build every archetype geometry in Node.js (blazing fast & mathematically exact!)
   const archManifests = [];
-  const runArchs = opts.only === 'qa' ? [] : (opts.only ? ARCHETYPES.filter((a) => a.name === opts.only) : ARCHETYPES);
+  const runArchs = opts.only === 'qa'
+    ? []
+    : (opts.only === 'humans' ? ARCHETYPES : (opts.only ? ARCHETYPES.filter((a) => a.name === opts.only) : ARCHETYPES));
 
   const loadDeltaMap = (fName) => {
     const map = new Map();
@@ -3684,6 +3691,8 @@ async function main() {
     const isSeatedArch = spec.kind === 'seated' || spec.kind === 'seated_suit' || spec.kind === 'seated_woman';
     const headFaces = [];
     const limbFaces = [];
+    const handDirL = norm3(sub3(j.hnd3L, j.hndL));
+    const handDirR = norm3(sub3(j.hnd3R, j.hndR));
     for (const f of mh.bodyFaces) {
       const ys = f.v.map((vi) => posed.verts[vi][1]);
       const avgY = ys.reduce((s, y) => s + y, 0) / ys.length;
@@ -3695,8 +3704,10 @@ async function main() {
           const p = posed.verts[vi];
           const fL = mh.vWeights[vi].bone_forearm_l || 0;
           const fR = mh.vWeights[vi].bone_forearm_r || 0;
-          const nearHandL = fL > 0.40 && (dist3(p, j.hndL) < wristDist || dist3(p, j.hnd3L) < 0.12);
-          const nearHandR = fR > 0.40 && (dist3(p, j.hndR) < wristDist || dist3(p, j.hnd3R) < 0.12);
+          const alongL = dot3(sub3(p, j.hndL), handDirL);
+          const alongR = dot3(sub3(p, j.hndR), handDirR);
+          const nearHandL = fL > 0.40 && (alongL > 0 ? dist3(p, j.hnd3L) < 0.24 : dist3(p, j.hndL) < wristDist);
+          const nearHandR = fR > 0.40 && (alongR > 0 ? dist3(p, j.hnd3R) < 0.24 : dist3(p, j.hndR) < wristDist);
           const nearFoot = spec.kind === 'grounded' ? false : p[1] < (isSeatedArch ? 0.17 : (spec.garment === 'suit' ? 0.15 : Math.min(0.26, spec.skirtY + 0.03)));
           return nearHandL || nearHandR || nearFoot;
         });
