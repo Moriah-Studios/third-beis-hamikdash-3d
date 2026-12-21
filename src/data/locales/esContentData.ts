@@ -424,6 +424,56 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Rambam (Beit HaBejirá 1:9), no debía haber madera vista alguna en la edificación de la Azará, únicamente piedra, ladrillo y cal.',
     'Según el Ra’avad sobre Beit HaBejirá 1:9, sí se permitía el revestimiento de cedro en Lishkat Parhedrín y las galerías de madera (Guezuztraot) en Ezrat Nashim.',
   ],
+  sacredLiquidMeasures: [
+    'Según el Tanna Kamma y el Rambam (Menajot 9:2), había siete recipientes líquidos independientes sin graduación para las libaciones del Templo.',
+    'Según R. Elazar bar Tzadok (Menajot 9:2), existía un único Hin con marcas de calibración grabadas en su interior para cada medida.',
+  ],
+  lishkasHaEtzLayout: [
+    'Según R. Eliézer ben Yaakov (Middot 5:4), Lishkat HaEtz se alineaba en la hilera sur junto a Lishkat HaGolá y Lishkat HaGazit.',
+    'Según Abba Shaul (Middot 5:4), Lishkat HaEtz se ubicaba directamente detrás de ellas, cubiertas todas bajo un solo techo unificado.',
+  ],
+  beisHaMokedPishpesh: [
+    'Según el Tanna Kamma (Middot 1:7), la puerta sur de Beit HaMoked era una entrada ordinaria hacia la Azará sin postigo adicional.',
+    'Según R. Yehudá (Middot 1:7), la puerta sur de Beit HaMoked incluía un pequeño postigo (Pishpesh) por el cual se ingresaba al alba para inspeccionar la Azará.',
+  ],
+  pinchasChavitinPlacement: [
+    'Según Tosefot Yom Tov y Tiféret Israel (Middot 1:4), las cámaras de Pinjás y de los Javitín eran dos pabellones adosados al muro occidental de Ezrat Nashim.',
+    'Según el Rambam y el Aruj HaShulján HaAtid (Middot 1:4), eran dos recintos empotrados dentro del grosor de la estructura del portal de Nikanor.',
+  ],
+  gazisPartitionSeating: [
+    'Según Tiféret Israel (Middot 5:4), una línea de mármol incrustada en el pavimento señalaba el límite entre la zona Kodesh y la zona Jol de Lishkat HaGazit.',
+    'Según el Aruj HaShulján HaAtid (Middot 5:4), un murete bajo de piedra labrada dividía ambas mitades junto al banco semicircular del Sanedrín.',
+  ],
+  rishonMechonotProportions: [
+    'Según Rashi sobre Reyes I 7:27 y 35, cada Mejoná tenía proporciones escalonadas de 1½ amá en el bastidor rodante, 1 amá en la caja y ½ amá en el collarín circular.',
+    'Según el Ralbag sobre Reyes I 7:27 y 35, cada Mejoná conformaba un armazón cúbico completo de bronce de 4 × 4 × 3 amot.',
+  ],
+  rishonYatziaStairs: [
+    'Según Rashi sobre Reyes I 6:8, el ascenso entre los pisos del anexo Yatzía se realizaba mediante una escalera de caracol (Lulim).',
+    'Según el Radak y el Ralbag sobre Reyes I 6:8, tramos rectos superpuestos de madera de cedro comunicaban los pisos del Yatzía.',
+  ],
+  shlishiCourtElevations: [
+    'Según el Rebe de Lubavitch y el Rambam (Yejezkel 40:17–37), el Heijal y el Devir permanecen al mismo nivel tras ascensos concéntricos de 7 y 8 peldaños.',
+    'Según el Malbim sobre Yejezkel 40:17–37, los atrios se escalonan en terrazas con escalinatas salientes de piedra de 7, 8 y 10 peldaños.',
+  ],
+  kinnorStringsEra: [
+    'Según Arajín 13b, el Kinor tocado por los Leviím en el Beit HaMikdash tenía siete cuerdas.',
+    'Según Arajín 13b, en los días del Mashíaj (Yemot HaMashíaj), el Kinor tendrá ocho cuerdas.',
+    'Según Arajín 13b, en el Mundo Venidero (Olam HaBá), será un Nevel Asor de diez cuerdas.',
+  ],
+  magrefahForm: [
+    'Según la Baraita en Arajín 10b, la Magrefá era un órgano de 10 tubos con 10 orificios cada uno, capaz de emitir cien sonidos.',
+    'Según Shmuel en Arajín 10b, constaba de una caja de 100 conductos con 10 orificios cada uno, generando mil sonidos.',
+    'Según Rashi sobre Arajín 10b, la Magrefá era una pesada pala de bronce fundido que retumbaba con gran estruendo al arrojarla entre el Ulam y el Altar.',
+  ],
+  choshenPouchCutaway: [
+    'Según Rashi y el Rambán sobre Shemot 28:30, el Jóshen doblado formaba una bolsa doble cuadrada completamente cerrada que guardaba los Urim VeTumim.',
+    'La vista en corte entreabre el pliegue del pectoral para mostrar en su interior el pergamino de los Urim VeTumim.',
+  ],
+  yomKippurGoralosMaterial: [
+    'Según Mishná Yomá 3:9, las dos suertes de Yom Kipur eran originalmente de madera pálida de boj (Eshkeroá) cuidadosamente tallada.',
+    'Según Mishná Yomá 3:9, Yehoshúa ben Gamla mandó fabricar las suertes de Yom Kipur en oro puro reluciente, por lo que fue recordado con elogio.',
+  ],
 };
 
 export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

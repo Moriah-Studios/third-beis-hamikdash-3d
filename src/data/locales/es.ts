@@ -1382,6 +1382,92 @@ export const LOCALE_ES = {
         raavad_wood_panel: 'Ra’avad · Revestimiento de cedro en Lishkat Parhedrín y balcones de madera en Ezrat Nashim',
       },
     },
+    sacredLiquidMeasures: {
+      title: 'Medidas sagradas para líquidos (Menajot 9:2)',
+      options: {
+        seven_separate: 'Tanna Kamma y Rambam · Siete vasijas líquidas independientes sin marcas',
+        single_graduated_hin: 'R. Elazar bar Tzadok · Un único Hin graduado con marcas interiores',
+      },
+    },
+    lishkasHaEtzLayout: {
+      title: 'Disposición de Lishkat HaEtz (Middot 5:4)',
+      options: {
+        inline_south_row: 'R. Eliézer ben Yaakov · En fila al sur junto a HaGolá y HaGazit',
+        shared_roof_rear: 'Abba Shaul · Directamente detrás de ellas bajo un único techo común',
+      },
+    },
+    beisHaMokedPishpesh: {
+      title: 'Puerta sur y postigo Pishpesh de Beit HaMoked (Middot 1:7)',
+      options: {
+        standard_south_gate: 'Tanna Kamma · Puerta sur ordinaria de Beit HaMoked',
+        dawn_wicket_pishpesh: 'R. Yehudá · Puerta sur con postigo Pishpesh integrado para la ronda del alba',
+      },
+    },
+    pinchasChavitinPlacement: {
+      title: 'Cámaras de Pinjás y de los Javitín (Middot 1:4)',
+      options: {
+        nashim_west_pavilions: 'Tosefot Yom Tov y Tiféret Israel · Pabellones adosados al muro oeste de Ezrat Nashim',
+        nikanor_gatehouse_bays: 'Rambam y Aruj HaShulján HaAtid · Recintos empotrados en el grosor del portal de Nikanor',
+      },
+    },
+    gazisPartitionSeating: {
+      title: 'División Kodesh/Jol y asientos en Lishkat HaGazit (Middot 5:4)',
+      options: {
+        inlaid_marble_line: 'Tiféret Israel · Línea de mármol incrustada en el pavimento entre Kodesh y Jol',
+        low_masonry_divider: 'Aruj HaShulján HaAtid · Murete bajo de piedra labrada y banco semicircular del Sanedrín',
+      },
+    },
+    rishonMechonotProportions: {
+      title: 'Proporciones de las bases rodantes Mejonot (Reyes I 7:27, 35)',
+      options: {
+        rashi_stepped_collar: 'Rashi · Cuerpo escalonado (1½ + 1 + ½ amá): bastidor, caja y collarín circular',
+        ralbag_cubic_frame: 'Ralbag · Armazón cúbico completo de bronce de 4 × 4 × 3 amot',
+      },
+    },
+    rishonYatziaStairs: {
+      title: 'Escaleras del anexo Yatzía en el Primer Templo (Reyes I 6:8)',
+      options: {
+        spiral_lulim: 'Rashi · Escalera de caracol (Lulim) en el hueco del Yatzía',
+        nested_flights: 'Radak y Ralbag · Tramos rectos superpuestos de madera de cedro',
+      },
+    },
+    shlishiCourtElevations: {
+      title: 'Niveles de los atrios del Tercer Templo (Yejezkel 40:17–37)',
+      options: {
+        coplanar_rebbe_rambam: 'Rebe de Lubavitch y Rambam · Heijal y Devir coplanares con ascensos concéntricos de 7 y 8 peldaños',
+        malbim_terraced_7_8_10: 'Malbim · Atrios escalonados con escalinatas de piedra de 7, 8 y 10 peldaños',
+      },
+    },
+    kinnorStringsEra: {
+      title: 'Número de cuerdas del Kinor según la era (Arajín 13b)',
+      options: {
+        seven_strings_temple: 'Época del Templo · Kinor de siete cuerdas',
+        eight_strings_mashiach: 'Yemot HaMashíaj · Kinor de ocho cuerdas',
+        ten_strings_asor: 'Olam HaBá · Nevel Asor de diez cuerdas',
+      },
+    },
+    magrefahForm: {
+      title: 'Forma y sonidos de la Magrefá (Arajín 10b)',
+      options: {
+        hundred_sound_organ: 'Baraita · Órgano de tubos 10 × 10 de cien sonidos',
+        thousand_sound_pipes: 'Shmuel · Caja multihileras 100 × 10 de mil sonidos',
+        bronze_percussion_shovel: 'Rashi · Pesada pala de bronce fundido usada como percusión',
+      },
+    },
+    choshenPouchCutaway: {
+      title: 'Bolsa del Jóshen y Urim VeTumim (Shemot 28:30)',
+      options: {
+        closed_breastplate: 'Rashi y Rambán · Pectoral doble cuadrado completamente cerrado',
+        urim_parchment_peek: 'Vista en corte · Bolsa plegada entreabierta mostrando el pergamino de Urim VeTumim',
+      },
+    },
+    yomKippurGoralosMaterial: {
+      title: 'Material de las suertes Goralot de Yom Kipur (Yomá 3:9)',
+      options: {
+        boxwood_early: 'Época anterior · Suertes talladas en madera pálida de boj (Eshkeroá)',
+        gold_yehoshua_ben_gamla: 'Yehoshúa ben Gamla · Suertes relucientes de oro puro',
+      },
+    },
   },
 
   stories: {

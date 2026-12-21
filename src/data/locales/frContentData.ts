@@ -418,6 +418,56 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Rambam (Beith HaBé’hira 1:9), aucun bois apparent ne devait entrer dans la construction de l’Azara, uniquement la pierre, la brique et la chaux.',
     'Selon le Raavad sur Beith HaBé’hira 1:9, les lambris de cèdre de Lichkath Parhédrin et les galeries en bois (Guezouztraoth) d’Ezrat Nachim étaient autorisés.',
   ],
+  sacredLiquidMeasures: [
+    'Selon le Tanna Kamma et le Rambam (Ména’hoth 9:2), le Sanctuaire disposait de sept récipients distincts sans graduation pour les libations liquides.',
+    'Selon R’ Éléazar bar Tsadok (Ména’hoth 9:2), une unique mesure de Hin comportait des repères de jauge gravés à l’intérieur pour chaque fraction.',
+  ],
+  lishkasHaEtzLayout: [
+    'Selon R’ Éliézer ben Yaakov (Middoth 5:4), Lichkath HaEts s’alignait dans la rangée sud aux côtés de Lichkath HaGola et de Lichkath HaGazith.',
+    'Selon Abba Chaoul (Middoth 5:4), Lichkath HaEts se situait directement derrière elles, toutes trois réunies sous un même toit continu.',
+  ],
+  beisHaMokedPishpesh: [
+    'Selon le Tanna Kamma (Middoth 1:7), la porte sud du Beith HaMoked ouvrait simplement vers l’Azara sans guichet annexe.',
+    'Selon R’ Yéhouda (Middoth 1:7), la porte sud du Beith HaMoked renfermait un petit guichet (Pichpech) par lequel les Cohanim entraient vérifier l’Azara à l’aube.',
+  ],
+  pinchasChavitinPlacement: [
+    'Selon Tossefoth Yom Tov et Tiféreth Israël (Middoth 1:4), les chambres de Pin’has et des ‘Havitin formaient deux pavillons adossés au mur ouest d’Ezrat Nachim.',
+    'Selon le Rambam et l’Aroukh HaChoul’han HaAtid (Middoth 1:4), elles étaient aménagées en loges encastrées dans l’épaisseur même du portail de Nikanor.',
+  ],
+  gazisPartitionSeating: [
+    'Selon Tiféreth Israël (Middoth 5:4), un filet de marbre incrusté dans le dallage marquait la limite entre la moitié Kodesh et la moitié ‘Hol de Lichkath HaGazith.',
+    'Selon l’Aroukh HaChoul’han HaAtid (Middoth 5:4), un muret bas en pierre taillée séparait les deux zones devant le banc semi-circulaire du Sanhédrin.',
+  ],
+  rishonMechonotProportions: [
+    'Selon Rachi sur Mélakhim I 7:27 et 35, chaque Mékhona s’étageait sur 1½ coudée de châssis à roues, 1 coudée de coffre et ½ coudée de collet circulaire.',
+    'Selon le Ralbag sur Mélakhim I 7:27 et 35, chaque Mékhona formait une armature cubique complète en bronze de 4 × 4 × 3 coudées.',
+  ],
+  rishonYatziaStairs: [
+    'Selon Rachi sur Mélakhim I 6:8, on montait aux étages de l’annexe Yatsia par un escalier hélicoïdal en colimaçon (Loulim).',
+    'Selon le Radak et le Ralbag sur Mélakhim I 6:8, des volées droites superposées en bois de cèdre reliaient les étages du Yatsia.',
+  ],
+  shlishiCourtElevations: [
+    'Selon le Rabbi de Loubavitch et le Rambam (Ézéchiel 40:17–37), le Héikhal et le Dévir demeurent de plain-pied au-delà de montées concentriques de 7 et 8 marches.',
+    'Selon le Malbim sur Ézéchiel 40:17–37, les parvis s’étagent en terrasses successives desservies par des perrons de pierre de 7, 8 et 10 marches.',
+  ],
+  kinnorStringsEra: [
+    'Selon Arakhin 13b, le Kinnor joué par les Léviim au Beith HaMikdach comptait sept cordes.',
+    'Selon Arakhin 13b, aux temps messianiques (Yémoth HaMachia’h), le Kinnor comptera huit cordes.',
+    'Selon Arakhin 13b, dans le Monde à venir (Olam HaBa), il s’agira d’un Nével Assor à dix cordes.',
+  ],
+  magrefahForm: [
+    'Selon la Baraïta d’Arakhin 10b, la Magréfa était un orgue de 10 tuyaux percés chacun de 10 trous, produisant cent sons distincts.',
+    'Selon Chmouel dans Arakhin 10b, son sommier comportait 100 conduits à 10 ouvertures chacun, délivrant mille sonorités.',
+    'Selon Rachi sur Arakhin 10b, la Magréfa était une lourde pelle en bronze coulé qui résonnait puissamment lorsqu’on la jetait entre l’Oulam et l’Autel.',
+  ],
+  choshenPouchCutaway: [
+    'Selon Rachi et le Ramban sur Chémoth 28:30, le ‘Hochen replié formait un carré double entièrement fermé renfermant les Ourim VeToumim.',
+    'La vue en coupe entrouvre le pli du pectoral pour laisser apercevoir le parchemin sacré des Ourim VeToumim à l’intérieur.',
+  ],
+  yomKippurGoralosMaterial: [
+    'Selon Michna Yoma 3:9, les deux lots de Yom Kippour étaient jadis sculptés dans du bois de buis pâle (Echkéroa).',
+    'Selon Michna Yoma 3:9, Yéhochoua ben Gamla fit façonner les lots de Yom Kippour en or pur étincelant, ce qui lui valut un souvenir louable.',
+  ],
 };
 
 export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

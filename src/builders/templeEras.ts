@@ -58,7 +58,7 @@ import {
 import type { AnimatedEffect, AnimatedMaterial, AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
-import { buildLampstand, createWorkshop, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setShulchanDimensions, setShulchanTubes, setVesselTecheilesHue } from './sacredVessels';
+import { buildLampstand, createWorkshop, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setMagrefahForm, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanTubes, setVesselTecheilesHue } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
@@ -3410,6 +3410,10 @@ class Workshop {
     setAltarWhitewashCadence(this.group, options.altarWhitewashCadence);
     setVesselTecheilesHue(this.group, options.techeilesHue);
     setParochesThickness(this.group, options.parochesThickness);
+    setSacredLiquidMeasures(this.group, options.sacredLiquidMeasures);
+    setMagrefahForm(this.group, options.magrefahForm);
+    setGoralosMaterial(this.group, options.yomKippurGoralosMaterial);
+    setKinnorStrings(this.group, options.kinnorStringsEra);
     if (options.mishkanYeriosSide !== undefined) {
       setVariant('mishkan-yerios-inside', options.mishkanYeriosSide === 'ramban_inside');
     }
@@ -3518,6 +3522,28 @@ class Workshop {
     }
     if (options.sheniAzarahTimber !== undefined) {
       setVariant('sheni-raavad-timber', options.sheniAzarahTimber === 'raavad_wood_panel');
+    }
+    if (options.rishonMechonotProportions !== undefined) {
+      const ralbag = options.rishonMechonotProportions === 'ralbag_cubic_frame';
+      setVariant('rishon-mechonot-rashi', !ralbag);
+      setVariant('rishon-mechonot-ralbag', ralbag);
+    }
+    if (options.rishonYatziaStairs !== undefined) {
+      const nested = options.rishonYatziaStairs === 'nested_flights';
+      setVariant('rishon-yatzia-spiral', !nested);
+      setVariant('rishon-yatzia-nested', nested);
+    }
+    if (options.lishkasHaEtzLayout !== undefined) {
+      setVariant('sheni-haetz-shared-roof', options.lishkasHaEtzLayout === 'shared_roof_rear');
+    }
+    if (options.beisHaMokedPishpesh !== undefined) {
+      setVariant('sheni-moked-pishpesh', options.beisHaMokedPishpesh === 'dawn_wicket_pishpesh');
+    }
+    if (options.pinchasChavitinPlacement !== undefined) {
+      setVariant('sheni-pinchas-gatehouse-bays', options.pinchasChavitinPlacement === 'nikanor_gatehouse_bays');
+    }
+    if (options.gazisPartitionSeating !== undefined) {
+      setVariant('sheni-gazis-low-divider', options.gazisPartitionSeating === 'low_masonry_divider');
     }
     for (const hook of this.shittahHooks) hook(options);
   }
@@ -8392,6 +8418,77 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
   batch(w, w.water, pool, places.map(({ at }) => mx([at[0], at[1] + 3.84, at[2]])), 'mechonah-water');
 }
 
+/**
+ * Ralbag (I Melachim 7:27–38): taller 4 × 4 × 3-amah open-frame cubic bronze box carriages with
+ * recessed round bronze basins seated inside the open top frame and corner chariot wheels.
+ */
+function mechonosRalbag(w: Workshop, places: readonly { at: V3; yaw: number }[]): void {
+  const { m } = w;
+  const turned = (pts: Profile, seg: number): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
+  const mechBronze = w.noPointLights(m.bronze);
+  const mechRelief = w.noPointLights(m.bronzeRelief);
+  const stand = (fine: 0 | 1 | 2): Version['parts'] => shapesOf((add) => {
+    const of = <T>(list: readonly [T, T, T]): T => list[fine];
+    const bronze = (g: THREE.BufferGeometry): void => add(mechBronze, g);
+    const cast = (g: THREE.BufferGeometry): void => add(mechRelief, g);
+    // Four tall cubic corner posts rising a full 3 amos (y = 0.75..3.75) above the corner axles.
+    for (const sx of signs) {
+      for (const sz of signs) {
+        bronze(block(0.38, 3.0, 0.38, sx * 1.81, 2.25, sz * 1.81));
+        if (fine) {
+          bronze(block(0.48, 0.16, 0.48, sx * 1.81, 0.84, sz * 1.81));
+          bronze(block(0.50, 0.20, 0.50, sx * 1.81, 3.68, sz * 1.81));
+        }
+      }
+    }
+    // Open-frame horizontal bronze box rails (sill, mid-transom, and chased cornice) + vertical frame mullions on all 4 sides.
+    for (let f = 0; f < 4; f++) {
+      const face = (g: THREE.BufferGeometry): void => bronze(g.rotateY((f * Math.PI) / 2));
+      for (const y of [0.92, 2.24, 3.58]) {
+        cast(onRelief(block(3.36, 0.28, 0.22, 0, y, 1.84), 2, [0, y, 0]).rotateY((f * Math.PI) / 2));
+      }
+      if (fine) {
+        for (const x of [-0.88, 0, 0.88]) face(block(0.14, 2.52, 0.14, x, 2.25, 1.82));
+        // Decorative lower chased border panels leaving upper open-frame bays showing the recessed basin belly.
+        cast(onRelief(boss(3.24, 1.06, 0.08, [4]).translate(0, 1.06, 1.74), 8, [0, 2.2, 0]).rotateY((f * Math.PI) / 2));
+      }
+    }
+    // Internal bronze cross-cradle beams supporting the recessed basin inside the open cube.
+    bronze(block(3.62, 0.14, 0.22, 0, 2.94, 0));
+    bronze(block(0.22, 0.14, 3.62, 0, 2.94, 0));
+    bronze(block(3.56, 0.12, 3.56, 0, 0.82, 0));
+    // Four corner chariot wheels (1.5 amos diameter) mounted beneath the corner posts.
+    for (const sz of [-1.42, 1.42]) bronze(new THREE.CylinderGeometry(0.11, 0.11, 4.52, of([3, 5, 8]), 1, true).rotateZ(Math.PI / 2).translate(0, 0.75, sz));
+    for (const sx of signs) {
+      for (const sz of [-1.42, 1.42]) {
+        const wx = sx * 2.12;
+        const [round, spoke] = [of([10, 16, 24]), of([3, 3, 5])];
+        bronze(new THREE.TorusGeometry(0.68, 0.08, of([3, 4, 6]), round).rotateY(Math.PI / 2).translate(wx, 0.75, sz));
+        if (fine === 2) bronze(new THREE.TorusGeometry(0.54, 0.032, 4, 24).rotateY(Math.PI / 2).translate(wx, 0.75, sz));
+        if (fine) bronze(turned(of([[], [[0.18, -0.12], [0.2, 0.08], [0.001, 0.2]], [[0.001, -0.17], [0.11, -0.16], [0.2, -0.08], [0.2, 0.08], [0.13, 0.15], [0.001, 0.2]]]), of([0, 6, 10])).rotateZ((-sx * Math.PI) / 2).translate(wx, 0.75, sz));
+        for (let i = 0; i < 8; i++) bronze(new THREE.CylinderGeometry(0.036, 0.056, 0.52, spoke, 1, true).translate(0, 0.42, 0).rotateX((i / 8) * TAU).translate(wx, 0.75, sz));
+      }
+    }
+    // Recessed round bronze Kiyor basin nested down inside the open 3-amah cubic frame (y = 2.98..4.18).
+    cast(reliefLathe(fine ? [
+      [0.001, 2.98], [1.18, 3.04], [1.58, 3.26], [1.74, 3.58], [1.84, 3.88], [1.96, 4.06], [1.98, 4.18], [1.90, 4.18], [1.78, 4.04], [1.66, 3.74], [1.34, 3.36], [0.001, 3.20],
+    ] : [[1.15, 3.0], [1.60, 3.32], [1.84, 3.85], [1.98, 4.18], [1.76, 3.94]], of([12, 24, 40]), 4, of([2, 3, 3])));
+    if (fine === 2) bronze(new THREE.TorusGeometry(1.86, 0.05, 5, 36).rotateX(Math.PI / 2).translate(0, 3.92, 0));
+    const spout = new Sculpt();
+    spout.tube(spline([v3(0, 3.70, 1.62), v3(0, 3.66, 2.02), v3(0, 3.28, 2.34), v3(0, 2.52, 2.42), v3(0, 2.04, 2.44)], of([4, 7, 12])), (t) => 0.1 - 0.035 * t, of([3, 5, 8]));
+    bronze(spout.build());
+  });
+  flock(w, 'mechonah-ralbag', places.map(({ at, yaw }) => mx(at, [0, yaw, 0])), [{ from: 0, parts: stand(2) }, { from: 13, parts: stand(1) }, { from: 42, parts: stand(0) }], {
+    shadow: mergeGeometries([
+      block(3.96, 3.0, 3.96, 0, 2.25),
+      new THREE.CylinderGeometry(1.96, 1.35, 1.15, 10).translate(0, 3.62, 0),
+      ...signs.flatMap((x) => signs.map((z) => new THREE.CylinderGeometry(0.72, 0.72, 0.2, 8).rotateZ(Math.PI / 2).translate(x * 2.12, 0.75, z * 1.42))),
+    ], false)!,
+  });
+  const pool = new THREE.CircleGeometry(1.74, 36).rotateX(-Math.PI / 2);
+  batch(w, w.water, pool, places.map(({ at }) => mx([at[0], at[1] + 4.02, at[2]])), 'mechonah-ralbag-water');
+}
+
 /** The two cords with the pomegranates, in amos above the foot of the capital. */
 const FRUIT_CORDS = [1.02, 1.98] as const;
 
@@ -8770,6 +8867,93 @@ function buildRishon(store: Store): BuiltEra {
     k.slab(m.cedar, -90.4, -87.6, 0.1, 3.9, out, out + 0.10);
     for (const d of signs) k.slab(m.limestone, -89 + d * 1.75 - 0.35, -89 + d * 1.75 + 0.35, 0, 4.1, out, out + 0.35);
     k.slab(m.limestone, -91.3, -86.7, 4.0, 4.3, out, out + 0.4);
+    // SE Yatzi'a stairwell bay (x = -78..-70, z = 23..25.35, clear of Mechonot at z >= 25.84 and Yatzi'a slits):
+    // Rashi (I Melachim 6:8): spiral stone & cedar lulim stairwell drum vs. Radak/Ralbag: straight nested cedar stair flights with landings.
+    w.variant('rishon-yatzia-spiral', true, () => {
+      const sk = w.kit;
+      const cx = -74.0;
+      const cz = out;
+      const rOut = 2.30;
+      const rIn = 1.78;
+      const stairStone = w.noPointLights(m.limestone);
+      const stairTrim = w.noPointLights(m.ashlar);
+      const stairCedar = w.noPointLights(m.cedar);
+      const stairDark = w.noPointLights(m.dark);
+      // Half-round stone turret drum plinth, storey string rings (y = 5, 10, 15), and domed turret cap.
+      const semiRing = (r0: number, r1: number, y0: number, y1: number, a0 = 0, a1 = Math.PI): THREE.BufferGeometry => {
+        const shape = new THREE.Shape();
+        shape.absarc(0, 0, r1, a0, a1, false);
+        shape.absarc(0, 0, r0, a1, a0, true);
+        shape.closePath();
+        return new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false, curveSegments: 16 })
+          .rotateX(Math.PI / 2)
+          .translate(cx, y1, cz);
+      };
+      // Recessed dark cylindrical stairwell cavity inside the south turret drum.
+      sk.add(stairDark, new THREE.CylinderGeometry(rIn - 0.04, rIn - 0.04, 15.1, 16, 1, false, -Math.PI / 2, Math.PI).translate(cx, 7.6, cz), false);
+      // Base stone threshold plinth & three storey cornice rings.
+      sk.add(stairTrim, semiRing(rIn - 0.06, rOut + 0.14, court, 0.45));
+      for (const sy of [4.85, 9.85, 14.85]) sk.add(stairTrim, semiRing(rIn, rOut + 0.14, sy, sy + 0.48));
+      // Four curved stone drum piers framing open vertical arched bays so the spiral lulim steps are clearly visible.
+      for (const [a0, a1] of [[0, 0.36], [0.92, 1.28], [1.86, 2.22], [2.78, Math.PI]] as const) {
+        sk.add(stairStone, semiRing(rIn, rOut, 0.45, 15.33, a0, a1));
+      }
+      // Solid parapet drum & shallow conical stone cap crowning the spiral stairwell tower.
+      sk.add(stairStone, semiRing(0.01, rOut + 0.06, 15.33, 16.35));
+      sk.add(stairTrim, semiRing(0.01, rOut + 0.22, 16.35, 16.65));
+      sk.add(stairTrim, new THREE.ConeGeometry(rOut + 0.08, 0.85, 18, 1, false, -Math.PI / 2, Math.PI).translate(cx, 17.08, cz));
+      // Central upright cedar newel column + 24 winding cedar spiral lulim treads ascending from court to y = 14.9.
+      sk.cyl(stairCedar, cx, court, cz + 0.18, 0.24, 15.2, 10);
+      for (let i = 0; i < 24; i++) {
+        const ang = 0.22 + ((i % 10) / 9) * (Math.PI - 0.44);
+        const stepY = 0.45 + i * 0.60;
+        const tread = new THREE.BoxGeometry(1.52, 0.18, 0.46)
+          .translate(0.92, 0, 0)
+          .rotateY(-ang)
+          .translate(cx, stepY, cz + 0.12);
+        sk.add(stairCedar, tread);
+      }
+    });
+    w.variant('rishon-yatzia-nested', false, () => {
+      const nk = w.kit;
+      const x0 = -78.0;
+      const x1 = -70.0;
+      const z0 = out;
+      const z1 = out + 2.30;
+      const stairStone = w.noPointLights(m.limestone);
+      const stairTrim = w.noPointLights(m.ashlar);
+      const stairCedar = w.noPointLights(m.cedar);
+      const stairDark = w.noPointLights(m.dark);
+      // Open-front rectangular stone loggia bay housing three straight nested cedar stair flights.
+      nk.slab(stairTrim, x0 - 0.12, x1 + 0.12, court, 0.42, z0, z1 + 0.12);
+      nk.slab(stairStone, x0, x0 + 0.92, 0.42, 15.4, z0, z1);
+      nk.slab(stairStone, x1 - 0.92, x1, 0.42, 15.4, z0, z1);
+      nk.slab(stairDark, x0 + 0.92, x1 - 0.92, 0.42, 15.0, z0 + 0.02, z0 + 0.14, false);
+      // Storey fascia lintels & upper roof parapet crowning the nested stair bay.
+      for (const sy of [4.85, 9.85, 14.85]) nk.slab(stairTrim, x0 - 0.10, x1 + 0.10, sy, sy + 0.45, z1 - 0.34, z1 + 0.12);
+      nk.slab(stairStone, x0 - 0.06, x1 + 0.06, 15.30, 16.05, z0, z1 + 0.06);
+      nk.slab(stairTrim, x0 - 0.18, x1 + 0.18, 16.05, 16.35, z0 - 0.06, z1 + 0.18);
+      // Intermediate ashlar landings at 2nd storey (y = 5.0, east) and 3rd storey (y = 10.0, west).
+      nk.slab(stairTrim, x1 - 2.15, x1 - 0.92, 4.72, 5.02, z0 + 0.14, z1 - 0.22);
+      nk.slab(stairTrim, x0 + 0.92, x0 + 2.15, 9.72, 10.02, z0 + 0.14, z1 - 0.22);
+      // Three straight nested zig-zag cedar stair flights (W->E, E->W, W->E) with stringers & handrails.
+      const buildFlight = (fx0: number, fx1: number, fy0: number, fy1: number, fz0: number, fz1: number): void => {
+        const steps = 9;
+        for (let i = 0; i < steps; i++) {
+          const t0 = i / steps;
+          const t1 = (i + 1) / steps;
+          const sx0 = lerp(fx0, fx1, t0);
+          const sx1 = lerp(fx0, fx1, t1);
+          const sy = lerp(fy0, fy1, t1);
+          nk.slab(stairCedar, Math.min(sx0, sx1), Math.max(sx0, sx1), sy - 0.26, sy, fz0, fz1);
+        }
+        nk.rod(stairCedar, [fx0, fy0 + 0.12, fz1 - 0.06], [fx1, fy1 + 0.12, fz1 - 0.06], 0.11, 6);
+        nk.rod(stairCedar, [fx0, fy0 + 1.15, fz1 - 0.06], [fx1, fy1 + 1.15, fz1 - 0.06], 0.075, 6);
+      };
+      buildFlight(x0 + 1.05, x1 - 2.15, 0.42, 5.0, z0 + 0.24, z1 - 0.36);
+      buildFlight(x1 - 2.15, x0 + 2.15, 5.0, 10.0, z0 + 0.24, z1 - 0.36);
+      buildFlight(x0 + 2.15, x1 - 1.05, 10.0, 14.85, z0 + 0.24, z1 - 0.36);
+    });
     // --- Ulam, 20 wide and 10 deep, overlaid within with pure gold (II Divrei HaYamim 3:4; I Melachim 6:22).
     k.wall(m.limestone, 'x', -68, -58, 10, 16, 0, H);
     k.wall(m.limestone, 'x', -68, -58, -16, -10, 0, H);
@@ -9266,7 +9450,11 @@ function buildRishon(store: Store): BuiltEra {
   w.person('wash-east', [sx + reach, court, sz + reach], Math.atan2(-1, -1));
   w.person('wash-south', [sx + reach, court, sz - reach], Math.atan2(-1, 1));
   w.person('wash-south', [sx - reach, court, sz + reach], Math.atan2(1, -1));
-  w.about('rishon_ten_mechonot', () => mechonos(w, signs.flatMap((s) => [-100, -85, -70, -55, -40].map((x) => ({ at: [x, court, s * 28] as V3, yaw: s > 0 ? SOUTH : NORTH })))));
+  const mechPlaces = signs.flatMap((s) => [-100, -85, -70, -55, -40].map((x) => ({ at: [x, court, s * 28] as V3, yaw: s > 0 ? SOUTH : NORTH })));
+  w.about('rishon_ten_mechonot', () => {
+    w.variant('rishon-mechonot-rashi', true, () => mechonos(w, mechPlaces));
+    w.variant('rishon-mechonot-ralbag', false, () => mechonosRalbag(w, mechPlaces));
+  });
   for (const s of signs) w.person(s > 0 ? 'wash-south' : 'wash-east', [-40, court, s * (28 + 3.3)], s > 0 ? NORTH : SOUTH);
   w.person('wash-east', [-70, court, 28 + 3.3], NORTH);
 
@@ -15040,6 +15228,37 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   k.slab(m.gold, px0 - 0.04, px1 + 0.02, y + 0.05, y + 5.3, z1 - t - 1.6, z1 - t - 1.5);
   k.slab(m.gold, px0 - 0.04, px1 + 0.02, y + 5.2, y + 5.38, z1 - t - 3.7, z1 - t - 1.5);
   k.add(m.bronze, new THREE.TorusGeometry(0.14, 0.03, 6, 14).rotateY(Math.PI / 2).translate(px0 - 0.07, y + 2.4, z1 - t - 1.95), false);
+  // R' Yehudah (Middos 1:7): prominent inset bronze-studded dawn-inspection wicket (Pishpesh) doorway with
+  // carved stone threshold step & gilded latch framed directly inside the southern Beis HaMoked gate portal.
+  w.variant('sheni-moked-pishpesh', false, () => {
+    const pk = w.kit;
+    const pZ0 = z1 - 1.04;
+    const pZ1 = z1 - 0.72;
+    const wx0 = x + 1.2;
+    const wx1 = x + 3.8;
+    const wy0 = y + 0.36;
+    const wy1 = y + 5.16;
+    // Closed eastern cedar portal leaf pierced around the dawn-inspection wicket (leaving west half of portal open).
+    pk.wall(m.cedar, 'x', x + 0.05, x + 4.96, pZ0, pZ1, y + 0.04, y + 12.6, [{ a: wx0, b: wx1, y0: wy0, y1: wy1 }]);
+    for (const hy of [0.55, 5.55, 9.0, 12.1]) pk.slab(m.gold, x + 0.05, x + 4.96, y + hy, y + hy + 0.24, pZ1, pZ1 + 0.08);
+    // Carved pale-marble wicket jambs, stepped lintel hood, and proud stone threshold step on the Azarah side.
+    pk.slab(m.shish, wx0 - 0.36, wx0, wy0, wy1 + 0.36, pZ0 - 0.10, pZ1 + 0.22);
+    pk.slab(m.shish, wx1, wx1 + 0.36, wy0, wy1 + 0.36, pZ0 - 0.10, pZ1 + 0.22);
+    pk.slab(m.shish, wx0 - 0.48, wx1 + 0.48, wy1, wy1 + 0.44, pZ0 - 0.14, pZ1 + 0.28);
+    pk.slab(m.shish, wx0 - 0.46, wx1 + 0.46, y, wy0, pZ0 - 0.18, z1 + 0.56);
+    pk.slab(m.marmora, wx0 - 0.50, wx1 + 0.50, wy0 - 0.08, wy0 + 0.02, pZ1 + 0.04, z1 + 0.62);
+    // Inset bronze-studded cedar dawn-inspection wicket door + 4x4 bronze stud bosses + gilded latch & ring pull.
+    pk.slab(m.cedar, wx0 + 0.04, wx1 - 0.04, wy0 + 0.02, wy1 - 0.04, pZ0 - 0.02, pZ1 - 0.12);
+    for (const bx of [wx0 + 0.38, wx0 + 1.02, wx1 - 1.02, wx1 - 0.38]) {
+      for (const by of [wy0 + 0.72, wy0 + 1.88, wy0 + 3.04, wy0 + 4.18]) {
+        pk.sph(m.bronze, bx, by, pZ1 - 0.10, 0.085, 8);
+      }
+    }
+    for (const hy of [wy0 + 0.35, wy1 - 0.55]) pk.slab(m.bronze, wx0 + 0.06, wx1 - 0.06, hy, hy + 0.18, pZ1 - 0.12, pZ1 - 0.04);
+    pk.slab(m.gold, wx0 + 0.22, wx0 + 0.74, wy0 + 2.08, wy0 + 2.66, pZ1 - 0.12, pZ1 + 0.02);
+    pk.slab(m.gold, wx0 + 0.30, wx0 + 0.96, wy0 + 2.30, wy0 + 2.44, pZ1 + 0.02, pZ1 + 0.10);
+    pk.add(m.gold, new THREE.TorusGeometry(0.16, 0.036, 7, 16).translate(wx0 + 0.48, wy0 + 2.26, pZ1 + 0.12), false);
+  });
   // The gate to the Chel in the north.
   const north = new Face(k, [x, 0.05, z0], NORTH);
   north.box(m.cedar, -4, 4, 0, 15, 0, 0.15);
@@ -16476,7 +16695,55 @@ function buildSheni(store: Store): BuiltEra {
     k.wall(m.shish, 'z', -HALF - T, HALF + T, az.x1 - 0.3, nz.x0 + 0.3, eastTop, eastTop + 0.8, []);
     nikanorDoors(w, az.x1, nz.x0, HALF + T, lv.nashim, lv.yisrael, eastTop);
   });
-  w.about('sheni_nikanor_chambers', () => nikanorChambers(w, az.x1 - 8, az.x1, lv.yisrael));
+  w.about('sheni_nikanor_chambers', () => {
+    nikanorChambers(w, az.x1 - 8, az.x1, lv.yisrael);
+    // Rambam (Beis HaBechirah 5:17): twin recessed arched stone gatehouse alcoves & bronze lattice grilles
+    // hollowed into the thick Nikanor gatehouse wall flanking the central archway (Pinchas north, Osei Chavitin south).
+    w.variant('sheni-pinchas-gatehouse-bays', false, () => {
+      const gk = w.kit;
+      const gFace = new Face(gk, [nz.x0, lv.yisrael, 0], EAST);
+      const bayStone = w.noPointLights(m.limestone);
+      const bayShish = w.noPointLights(m.shish);
+      const bayBronze = w.noPointLights(m.bronze);
+      const bayGold = w.noPointLights(m.gold);
+      const bayDark = w.noPointLights(m.dark);
+      for (const s of signs) {
+        const uMid = s * 18.0;
+        const rArch = 3.2;
+        const springY = 7.4;
+        const frameTop = 12.2;
+        // Corbeled marble sill shelf & stepped wall brackets grounding each gatehouse bay cleanly above the Levite vaults.
+        gFace.box(bayShish, uMid - 4.4, uMid + 4.4, -0.55, 0.16, 0, 1.55);
+        for (const bu of [-3.6, 0, 3.6]) {
+          gFace.box(bayShish, uMid + bu - 0.38, uMid + bu + 0.38, -1.35, -0.55, 0, 1.18);
+          gFace.box(bayShish, uMid + bu - 0.32, uMid + bu + 0.32, -1.95, -1.35, 0, 0.64);
+        }
+        // Thick carved stone gatehouse alcove surround framing a recessed arched embrasure.
+        gFace.cut(bayStone, archedOutline(uMid - 4.3, uMid + 4.3, 0.16, frameTop, [{ c: uMid, r: rArch, spring: springY }]), 0, 1.32, 12);
+        gFace.cut(bayShish, archRing(uMid, springY, rArch, rArch + 0.56), 1.24, 1.52, 12);
+        for (const e of signs) {
+          gFace.box(bayShish, uMid + e * (rArch + 0.38) - 0.38, uMid + e * (rArch + 0.38) + 0.38, 0.16, springY, 1.24, 1.52);
+        }
+        gFace.box(bayShish, uMid - 4.55, uMid + 4.55, frameTop, frameTop + 0.62, 0, 1.66);
+        gFace.box(bayGold, uMid - 4.40, uMid + 4.40, frameTop + 0.20, frameTop + 0.42, 1.64, 1.72);
+        // Dark recessed alcove cavity backplane inside the thick gatehouse wall.
+        gFace.box(bayDark, uMid - rArch + 0.04, uMid + rArch - 0.04, 0.16, springY + rArch - 0.18, 0.04, 0.14);
+        // Service stone counter ledge inside the recessed gatehouse alcove (vestments north / Chavitin south).
+        gFace.box(bayShish, uMid - rArch + 0.06, uMid + rArch - 0.06, 0.16, 2.05, 0.14, 1.12);
+        // Cast-bronze lattice grille spanning the arched gatehouse bay above the counter ledge.
+        for (let i = -3; i <= 3; i++) {
+          const bu = uMid + i * 0.84;
+          const archH = Math.sqrt(Math.max(0.05, rArch * rArch - (i * 0.84) * (i * 0.84)));
+          gFace.box(bayBronze, bu - 0.06, bu + 0.06, 2.05, springY + archH - 0.04, 0.92, 1.06);
+        }
+        for (const ty of [3.55, 5.15, 6.75, 8.35]) {
+          const span = ty > springY ? Math.sqrt(Math.max(0.2, rArch * rArch - (ty - springY) * (ty - springY))) : rArch - 0.04;
+          gFace.box(bayBronze, uMid - span, uMid + span, ty - 0.06, ty + 0.06, 0.90, 1.08);
+        }
+        gFace.add(bayGold, new THREE.CylinderGeometry(0.42, 0.42, 0.16, 14).rotateZ(Math.PI / 2).translate(uMid, 5.15, 1.08), false);
+      }
+    });
+  });
   w.about('sheni_beis_hamoked', () => {
     // Keep hearth-lit Beis HaMoked walls, pavement, marble, and bronze on interior point-lit materials.
     const prev = w.m;
@@ -16567,7 +16834,77 @@ function buildSheni(store: Store): BuiltEra {
 
   // --- Six chambers in the eastern Azarah, by the Mishnah as it stands and by the Rambam ----------
   w.about('sheni_azarah_six_chambers', () => {
-    w.variant('sheni-chambers-middos', true, () => azarahChambers(w, HALF, lv, wallTop, { side: 1, inner: 13, outer: 13, split: 'wall' }));
+    w.variant('sheni-chambers-middos', true, () => {
+      azarahChambers(w, HALF, lv, wallTop, { side: 1, inner: 13, outer: 13, split: 'wall' });
+      // Abba Shaul (Middos 5:4): rear Lishkas HaEtz chamber extension behind HaGolah & unified stone roof canopy spanning behind HaGolah & HaGazis.
+      w.variant('sheni-haetz-shared-roof', false, () => {
+        const hk = w.kit;
+        const y0 = lv.kohanim;
+        const h = 12;
+        const zWall = HALF;
+        const zBack = HALF + GAZIS.deep; // 76.5, flush with HaGazis rear wall
+        const t = 0.8;
+        const stone = w.noPointLights(m.limestone);
+        const shish = w.noPointLights(m.shish);
+        const cedar = w.noPointLights(m.cedar);
+        const pave = w.noPointLights(m.pave);
+        // Rear Lishkas HaEtz chamber extension behind Lishkas HaGolah (x = -13..3, z = 67.5..76.5) seated on a limestone foundation.
+        hk.slab(stone, -13, 3, 0, y0, zWall, zBack);
+        hk.slab(pave, -12.2, 2.2, y0, y0 + 0.06, zWall + t, zBack - t);
+        hk.slab(stone, -13, -12.2, y0, y0 + h, zWall, zBack);
+        hk.wall(stone, 'x', -13, 3, zBack - t, zBack, y0, y0 + h, [{ a: -7, b: -3, y0, y1: y0 + 8.6 }]);
+        // Carved marble doorway surround & recessed cedar door on the south Chel face of rear Lishkas HaEtz.
+        for (const e of signs) hk.slab(shish, -5 + e * 2.34 - 0.34, -5 + e * 2.34 + 0.34, y0, y0 + 8.6, zBack - 0.06, zBack + 0.24);
+        hk.slab(shish, -7.8, -2.2, y0 + 8.58, y0 + 9.25, zBack - 0.06, zBack + 0.28);
+        hk.slab(cedar, -6.96, -3.04, y0 + 0.04, y0 + 8.56, zBack - t * 0.5 - 0.08, zBack - t * 0.5 + 0.08);
+        // Slender dressed marble front corner piers carrying the unified stone roof canopy over HaGolah & HaGazis while keeping their cutaway fronts open.
+        for (const px of [-12.6, 3.0, 22.6]) {
+          hk.slab(shish, px - 0.44, px + 0.44, y0 + 3.35, y0 + h + 0.35, HALF - 12, HALF - 11.12);
+        }
+        // Single unified stone roof slab, stepped marble cornice, and 10-tefach Ma'akeh parapet uniting HaEtz, HaGolah & HaGazis ("gagan echad").
+        hk.slab(stone, -13.15, 23.15, y0 + h + 0.35, y0 + h + 1.25, HALF - 12.15, zBack + 0.15);
+        hk.slab(shish, -13.45, 23.45, y0 + h + 1.25, y0 + h + 1.62, HALF - 12.45, zBack + 0.45);
+        hk.ring(stone, -12.65, 22.65, HALF - 11.65, zBack - 0.35, 0.55, y0 + h + 1.62, y0 + h + 3.05);
+        hk.ring(shish, -12.57, 22.57, HALF - 11.57, zBack - 0.43, 0.71, y0 + h + 3.05, y0 + h + 3.29);
+      });
+      // Aruch HaShulchan HaAsid: low carved limestone Kodesh/Chol divider curb with central opening + semicircular Sanhedrin marble bench arc inside Lishkas HaGazis.
+      w.variant('sheni-gazis-low-divider', false, () => {
+        const gk = w.kit;
+        const y0 = lv.kohanim;
+        const { x0, x1 } = GAZIS;
+        const t = 0.8;
+        const stone = w.noPointLights(m.limestone);
+        const shish = w.noPointLights(m.shish);
+        const kachal = w.noPointLights(m.kachal);
+        // Low carved limestone divider curb along the exact Kodesh/Chol line (z = HALF) with a 3.6-amah central opening (x = 11.2..14.8).
+        for (const [xa, xb] of [[x0 + t, 11.2], [14.8, x1 - t]] as const) {
+          gk.slab(stone, xa, xb, y0 + 0.05, y0 + 1.48, HALF - 0.30, HALF + 0.30);
+          gk.slab(shish, xa - 0.04, xb + 0.04, y0 + 1.48, y0 + 1.68, HALF - 0.36, HALF + 0.36);
+          gk.slab(kachal, xa, xb, y0 + 0.05, y0 + 0.24, HALF - 0.36, HALF + 0.36);
+        }
+        // Carved marble newel bollards flanking the central Kodesh/Chol passage opening.
+        for (const bx of [10.95, 15.05]) {
+          gk.slab(shish, bx - 0.36, bx + 0.36, y0 + 0.05, y0 + 2.08, HALF - 0.42, HALF + 0.42);
+          gk.slab(shish, bx - 0.44, bx + 0.44, y0 + 2.08, y0 + 2.26, HALF - 0.50, HALF + 0.50);
+        }
+        // Semicircular Sanhedrin marble bench arc inside the southern Chol half (facing north toward the central divider opening).
+        const arcFace = new Face(gk, [13, y0, HALF], SOUTH);
+        const arcRing = (r0: number, r1: number): THREE.Shape[] => {
+          const make = (a0: number, a1: number, b0: number, b1: number): THREE.Shape => {
+            const shape = new THREE.Shape();
+            shape.absarc(0, 0, r1, a0, a1, false);
+            shape.absarc(0, 0, r0, b1, b0, true);
+            return shape.closePath();
+          };
+          const [a, b] = [Math.acos(1.85 / r1), Math.acos(1.85 / r0)];
+          return [make(0.06, a, 0.06, b), make(Math.PI - a, Math.PI - 0.06, Math.PI - b, Math.PI - 0.06)];
+        };
+        for (const shape of arcRing(3.55, 4.45)) {
+          arcFace.add(stone, new THREE.ExtrudeGeometry(shape, { depth: 0.92, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).translate(0, 0.97, 0));
+          arcFace.add(shish, new THREE.ExtrudeGeometry(shape, { depth: 0.20, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).translate(0, 1.17, 0));
+        }
+      });
+    });
     w.variant('sheni-chambers-rambam', false, () => azarahChambers(w, HALF, lv, wallTop, { side: -1, inner: 18, outer: 8, split: 'across' }));
     // Ra'avad (Hasagah on Beis HaBechirah 1:9): warm carved Lebanon cedar paneling cladding Lishkas Parhedrin (Lishkas HaEtz)
     // and carved timber balustrade posts + railing beams along the Ezras Nashim gallery.

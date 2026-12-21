@@ -92,6 +92,16 @@ const NO_SHADOW_SECTIONS: ReadonlySet<string> = new Set([
   'Bazichei Levonah',
   'Shofar',
   'Magrefah',
+  'Magrefah (1000-sound pipes)',
+  'Magrefah (bronze shovel)',
+  'Duchan Kinoros',
+  'Duchan Kinoros (7 strings)',
+  'Duchan Kinoros (8 strings)',
+  'Duchan Kinoros (10 strings)',
+  'Sacred measures',
+  'Sacred measures (seven separate)',
+  'Sacred measures (graduated Hin)',
+  'Kalpi and Goralos',
   'Shitin Vault',
   'Lishkas HaKeilim',
 ]);
@@ -1984,6 +1994,72 @@ export function setAltarWhitewashCadence(root: THREE.Object3D, mode: AltarWhitew
     });
     if (replaced) {
       part.material = Array.isArray(part.material) ? nextMats : nextMats[0]!;
+    }
+  });
+}
+
+export type SacredLiquidMeasuresOption = 'seven_separate' | 'single_graduated_hin';
+
+/** Toggle the Azarah sacred liquid measures between 7 separate unmarked vessels (Tanna Kamma/Rambam) and a single graduated Hin with 3 bull/ram/lamb rings (R' Elazar bar Tzadok; Menachos 9:2). */
+export function setSacredLiquidMeasures(root: THREE.Object3D, mode: SacredLiquidMeasuresOption): void {
+  root.traverse((part) => {
+    if (part.userData.sacredLiquidMeasures) {
+      part.visible = part.userData.sacredLiquidMeasures === mode;
+    }
+  });
+}
+
+export type MagrefahFormOption = 'hundred_sound_organ' | 'thousand_sound_pipes' | 'bronze_percussion_shovel';
+
+/** Toggle the Azarah Magrefah between the 10-pipe 100-sound wind-chest organ (Tanna Kamma, Arachin 10b), Shmuel's 100-pipe 1,000-sound multi-rank chest, and Rashi's heavy cast-bronze ash shovel (Tamid 5:6). */
+export function setMagrefahForm(root: THREE.Object3D, mode: MagrefahFormOption): void {
+  root.traverse((part) => {
+    if (part.userData.magrefahForm) {
+      part.visible = part.userData.magrefahForm === mode;
+    }
+  });
+}
+
+export type GoralosMaterialOption = 'boxwood_early' | 'gold_yehoshua_ben_gamla';
+
+/** Toggle the two Yom Kippur lottery tablets (Goralos) inside the wooden Kalpi between early boxwood (Eshkero'a) and Yehoshua ben Gamla's pure gold (Yoma 3:9, 37a). */
+export function setGoralosMaterial(root: THREE.Object3D, mode: GoralosMaterialOption): void {
+  const seen = new Set<THREE.Material>();
+  const applyMat = (mat: THREE.Material): void => {
+    if (seen.has(mat)) return;
+    seen.add(mat);
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    if (mode === 'gold_yehoshua_ben_gamla') {
+      mat.color.setHex(0xf2c95c);
+      mat.metalness = 0.94;
+      mat.roughness = 0.20;
+    } else {
+      mat.color.setHex(0xd9c28e);
+      mat.metalness = 0.04;
+      mat.roughness = 0.72;
+    }
+    mat.needsUpdate = true;
+  };
+  root.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const tagged = part.userData?.goralosLotMat === true || part.parent?.userData?.goralosLotMat === true;
+    const mats = Array.isArray(part.material) ? part.material : [part.material];
+    for (const mat of mats) {
+      if (!mat) continue;
+      if (tagged || mat.name === 'goralos-lots' || mat.userData?.goralosLotMat === true) {
+        applyMat(mat);
+      }
+    }
+  });
+}
+
+export type KinnorStringsOption = 'seven_strings_temple' | 'eight_strings_mashiach' | 'ten_strings_asor';
+
+/** Toggle the Duchan Temple Kinoros between 7 strings (present Temple), 8 strings (Days of Mashiach / Al HaSheminis), and 10 strings (Olam HaBa / Alei Asor; Arachin 13b). */
+export function setKinnorStrings(root: THREE.Object3D, mode: KinnorStringsOption): void {
+  root.traverse((part) => {
+    if (part.userData.kinnorStrings) {
+      part.visible = part.userData.kinnorStrings === mode;
     }
   });
 }
@@ -4644,13 +4720,145 @@ function serviceVessels({ m, section }: Workshop) {
       6,
     ),
   );
+
+  // Sacred Measures (Menachos 9:1–3): dressed marble measuring table south of the silver Kevesh table,
+  // carrying the 2 bronze dry measures (Issaron & half-Issaron) plus toggleable liquid measure shittos.
+  const measuresPos: Vec3 = [-18, 4, 32];
+  const measureBase = section('Sacred measures', 'sacred_measures', measuresPos);
+  const bronze = m.corinthianBronze;
+  const marble = m.avneiShish;
+  const flourMat = finish(0xfbf3e2, 0.96, false, true);
+  table(measureBase, marble, { position: origin, size: [2.2, 1.5, 1.05], material: 'marmora', source: 'Menachos 9:1–3' }, true);
+  const mTop = 1.5;
+  const measureCup = (parent: Group, mat: Mat, p: Vec3, r: number, h: number, wall: number) => {
+    const R = r + wall;
+    turned(
+      parent,
+      mat,
+      p,
+      [
+        [0, 0],
+        [R * 0.95, 0],
+        [R + wall * 0.6, 0.02],
+        [R, 0.04],
+        [R, h - 0.03],
+        [R + wall * 0.5, h],
+        [r, h],
+        [r, 0.035],
+        [0, 0.035],
+      ],
+      24,
+    );
+    ring(parent, gold, [p[0], p[1] + h - 0.015, p[2]], R + wall * 0.35, 0.009, 'y', 6, 24);
+  };
+  // Always-visible 2 dry measures (Issaron & half-Issaron filled level with fine flour) on the east half.
+  for (const [dx, dz, r, h] of [
+    [0.52, -0.06, 0.185, 0.38],
+    [0.86, 0.1, 0.145, 0.30],
+  ] as const) {
+    measureCup(measureBase, bronze, [dx, mTop, dz], r, h, 0.014);
+    turned(measureBase, flourMat, [dx, mTop, dz], [[0, 0.04], [r - 0.004, 0.04], [r - 0.004, h - 0.018], [0, h - 0.012]], 20);
+  }
+
+  // Default Shittah ('seven_separate'): 7 distinct unmarked silver liquid vessels (Hin, 1/2, 1/3, 1/4 Hin, Log, 1/2 Log, Revi'is).
+  const sevenLiquid = section('Sacred measures (seven separate)', 'sacred_measures', measuresPos);
+  sevenLiquid.userData.sacredLiquidMeasures = 'seven_separate';
+  sevenLiquid.visible = true;
+  for (const [dx, dz, r, h] of [
+    [-0.02, -0.1, 0.16, 0.48],  // Whole Hin (12 log)
+    [-0.36, -0.16, 0.126, 0.38], // 1/2 Hin
+    [-0.62, -0.16, 0.11, 0.33],  // 1/3 Hin
+    [-0.86, -0.16, 0.10, 0.30],  // 1/4 Hin
+    [-0.34, 0.2, 0.072, 0.22],   // Log
+    [-0.54, 0.2, 0.058, 0.18],   // 1/2 Log
+    [-0.72, 0.2, 0.046, 0.15],   // Revi'is
+  ] as const) {
+    measureCup(sevenLiquid, silver, [dx, mTop, dz], r, h, 0.011);
+  }
+
+  // Sibling Shittah ('single_graduated_hin'): R' Elazar bar Tzadok's single taller bronze/gold Hin with 3 crisp raised interior & rim graduation rings (bull 1/2, ram 1/3, lamb 1/4).
+  const gradHin = section('Sacred measures (graduated Hin)', 'sacred_measures', measuresPos);
+  gradHin.userData.sacredLiquidMeasures = 'single_graduated_hin';
+  gradHin.visible = false;
+  const gR = 0.185;
+  const gH = 0.64;
+  measureCup(gradHin, bronze, [-0.28, mTop, 0], gR, gH, 0.016);
+  for (const s of sides) {
+    tube(
+      gradHin,
+      gold,
+      [
+        [-0.28 + s * (gR + 0.014), mTop + gH * 0.78, 0],
+        [-0.28 + s * (gR + 0.088), mTop + gH * 0.66, 0],
+        [-0.28 + s * (gR + 0.078), mTop + gH * 0.38, 0],
+        [-0.28 + s * (gR + 0.014), mTop + gH * 0.30, 0],
+      ],
+      0.013,
+      14,
+    );
+  }
+  // 3 crisp raised interior + exterior graduation rings (lamb = 1/4, ram = 1/3, bull = 1/2 Hin).
+  for (const frac of [0.25, 1 / 3, 0.5]) {
+    const gy = mTop + 0.04 + (gH - 0.06) * frac;
+    ring(gradHin, gold, [-0.28, gy, 0], gR - 0.008, 0.012, 'y', 6, 28);
+    ring(gradHin, gold, [-0.28, gy, 0], gR + 0.020, 0.011, 'y', 6, 28);
+  }
+
+  // Kalpi & Goralos (Yoma 3:9, 39a): East of Azarah, north of the Mizbeach on a low cedar stand.
+  // The wooden Kalpi urn stays cedar/walnut; only the two lottery tablets use dedicated `goralosLotMat`.
+  const kalpi = section('Kalpi and Goralos', 'kalpi_goralos', [24, 4, -15]);
+  const darkWood = finish(0x634128, 0.76, false, true);
+  box(kalpi, m.lebanonCedar, [0, 0.45, 0], [1.15, 0.9, 0.82], 0.025);
+  box(kalpi, darkWood, [0, 0.92, 0], [1.24, 0.06, 0.9], 0.016);
+  const kalpiBaseY = 0.95;
+  const kalpiUrn = at(kalpi, [0, kalpiBaseY, 0]);
+  kalpiUrn.scale.set(1, 1, 0.72);
+  turned(
+    kalpiUrn,
+    m.lebanonCedar,
+    origin,
+    [
+      [0, 0],
+      [0.24, 0],
+      [0.26, 0.05],
+      [0.36, 0.24],
+      [0.37, 0.46],
+      [0.28, 0.64],
+      [0.30, 0.72],
+      [0.24, 0.72],
+      [0.24, 0.60],
+      [0.31, 0.44],
+      [0.29, 0.14],
+      [0, 0.14],
+    ],
+    28,
+  );
+  ring(kalpiUrn, darkWood, [0, 0.36, 0], 0.374, 0.014, 'y', 6, 28);
+  ring(kalpiUrn, darkWood, [0, 0.70, 0], 0.296, 0.016, 'y', 6, 28);
+  const goralosMat = new THREE.MeshStandardMaterial({
+    name: 'goralos-lots',
+    color: 0xd9c28e,
+    metalness: 0.04,
+    roughness: 0.72,
+    side: THREE.FrontSide,
+  });
+  goralosMat.defines = { ...goralosMat.defines, TB_NO_POINT_LIGHTS: '' };
+  goralosMat.userData.goralosLotMat = true;
+  for (const s of sides) {
+    const lotMesh = box(kalpi, goralosMat, [s * 0.125, kalpiBaseY + 0.68, 0.02], [0.19, 0.14, 0.026], 0.005);
+    lotMesh.rotation.set(-0.24, s * 0.14, s * 0.06);
+    lotMesh.userData.goralosLotMat = true;
+  }
 }
 
 function music({ m, section }: Workshop) {
   const gold = m.pureGold,
     cedar = m.lebanonCedar;
   // The Levi’im and the Kohanim hold the harps, lyres and silver trumpets. See kohanim.ts.
+  // 1) Default Magrefah ('hundred_sound_organ'): 10-pipe wind-chest organ (Tanna Kamma, Arachin 10b).
   const rake = section('Magrefah', 'magrefah', INSTRUMENTS.magrefah.position);
+  rake.userData.magrefahForm = 'hundred_sound_organ';
+  rake.visible = true;
   const bronze = m.corinthianBronze;
   box(rake, bronze, [0, 0.099, 0.195], [2, 0.198, 0.557], 0.039);
   rod(rake, cedar, [0, 0.081, 0.151], [0, 0.081, -0.5], 0.061);
@@ -4672,6 +4880,114 @@ function music({ m, section }: Workshop) {
       20,
     );
   }
+
+  // 2) Sibling Magrefah ('thousand_sound_pipes'): Shmuel's grand 100-pipe multi-rank tiered bronze pipe chest (Arachin 10b).
+  const grandOrgan = section('Magrefah (1000-sound pipes)', 'magrefah', INSTRUMENTS.magrefah.position);
+  grandOrgan.userData.magrefahForm = 'thousand_sound_pipes';
+  grandOrgan.visible = false;
+  box(grandOrgan, bronze, [0, 0.14, 0.22], [2.46, 0.28, 0.96], 0.036);
+  frame(grandOrgan, gold, 0.265, 2.5, 1.0, 0.028, 0.028);
+  rod(grandOrgan, cedar, [0, 0.12, 0.18], [0, 0.12, -0.78], 0.068, 0.062, 12);
+  ring(grandOrgan, gold, [0, 0.12, -0.74], 0.068, 0.012, 'z', 6, 16);
+  for (let rank = 0; rank < 5; rank++) {
+    const rz = -0.14 + rank * 0.175 + 0.22;
+    const rankBoost = (4 - rank) * 0.11;
+    for (let col = 0; col < 20; col++) {
+      const px = (col - 9.5) * 0.116;
+      const pipeH = 0.42 + rankBoost + col * 0.013;
+      turned(
+        grandOrgan,
+        bronze,
+        [px, 0, rz],
+        [
+          [0.038, 0.27],
+          [0.038, pipeH - 0.025],
+          [0.048, pipeH],
+          [0.034, pipeH],
+          [0.03, pipeH - 0.025],
+          [0.03, 0.27],
+        ],
+        8,
+      );
+    }
+    box(grandOrgan, gold, [0, 0.38 + rankBoost * 0.45, rz], [2.28, 0.018, 0.016]);
+  }
+
+  // 3) Sibling Magrefah ('bronze_percussion_shovel'): Rashi / Tanna Kamma heavy cast-bronze ash shovel (Tamid 5:6).
+  const shovel = section('Magrefah (bronze shovel)', 'magrefah', INSTRUMENTS.magrefah.position);
+  shovel.userData.magrefahForm = 'bronze_percussion_shovel';
+  shovel.visible = false;
+  // Wide cast-bronze flanged ash scoop plate resting flat on the Azarah floor.
+  box(shovel, bronze, [0, 0.04, 0.34], [1.42, 0.065, 1.04], 0.018);
+  // Tapered beveled front lip blade and raised cast-bronze side & rear flanges.
+  box(shovel, bronze, [0, 0.025, 0.90], [1.40, 0.032, 0.16], 0.008);
+  for (const s of sides) {
+    box(shovel, bronze, [s * 0.68, 0.125, 0.32], [0.065, 0.17, 1.02], 0.014);
+  }
+  box(shovel, bronze, [0, 0.145, -0.16], [1.42, 0.21, 0.08], 0.016);
+  // Heavy socket collar & long turned cedar/bronze handle extending away from the scoop.
+  rod(shovel, bronze, [0, 0.14, -0.14], [0, 0.19, -0.44], 0.085, 0.068, 16);
+  rod(shovel, cedar, [0, 0.185, -0.42], [0, 0.34, -1.86], 0.056, 0.048, 16);
+  for (const [hy, hz] of [[0.19, -0.44], [0.29, -1.36], [0.335, -1.82]] as const) {
+    ring(shovel, gold, [0, hy, hz], 0.062, 0.012, 'z', 6, 16);
+  }
+
+  // Resting Duchan Temple Kinoros (Arachin 13b) flanking the choir steps with toggleable 7 / 8 / 10 string fans.
+  const duchanKinorPos: Vec3 = [36.2, 5.5, 0];
+  const kinnorBody = section('Duchan Kinoros', 'musical_instruments', duchanKinorPos);
+  const ebony = finish(0x271714, 0.48, false, true);
+  const kinnorYoke = (u: number) => 1.18 + 0.30 * u + 0.14 * u * u;
+  for (const s of sides) {
+    const kNode = at(kinnorBody, [0, 0, s * 6.8]);
+    kNode.rotation.y = -Math.PI / 2;
+    // Carved cedar pedestal cradle & soundbox.
+    box(kNode, ebony, [0, 0.07, 0], [0.76, 0.14, 0.38], 0.02);
+    oval(kNode, cedar, [0, 0.42, 0], [0.44, 0.28, 0.16], 20);
+    const kRim = ring(kNode, gold, [0, 0.42, 0.145], 0.36, 0.012, 'z', 6, 28);
+    kRim.scale.y = 0.58;
+    box(kNode, ebony, [0, 0.36, 0.18], [0.46, 0.055, 0.028], 0.01);
+    for (const side of sides) {
+      tube(
+        kNode,
+        cedar,
+        [
+          [side * 0.24, 0.36, 0],
+          [side * 0.40, 0.64, 0.06],
+          [side * 0.34, 0.92, 0.10],
+          [side * 0.40, kinnorYoke(side * 0.40), 0.12],
+        ],
+        0.056,
+        18,
+      );
+      oval(kNode, gold, [side * 0.40, kinnorYoke(side * 0.40), 0.12], [0.075, 0.075, 0.075], 12);
+    }
+  }
+  const buildKinnorStrings = (name: string, mode: KinnorStringsOption, count: number, span: number, visible: boolean) => {
+    const sec = section(name, 'musical_instruments', duchanKinorPos);
+    sec.userData.kinnorStrings = mode;
+    sec.visible = visible;
+    for (const s of sides) {
+      const kNode = at(sec, [0, 0, s * 6.8]);
+      kNode.rotation.y = -Math.PI / 2;
+      tube(kNode, cedar, [-span, -span * 0.5, 0, span * 0.5, span].map((u) => [u, kinnorYoke(u), 0.12]), 0.048, 18);
+      if (count === 10) {
+        for (const side of sides) {
+          ring(kNode, gold, [side * span, kinnorYoke(side * span), 0.12], 0.056, 0.014, 'x', 6, 16);
+        }
+      }
+      const spread = count === 10 ? 0.34 : count === 8 ? 0.31 : 0.285;
+      for (let i = 0; i < count; i++) {
+        const f = (2 * i) / (count - 1) - 1;
+        const u = f * spread;
+        const yTop = kinnorYoke(u);
+        rod(kNode, gold, [u, yTop, 0.075], [u, yTop, 0.195], 0.015, 0.015, 6);
+        rod(kNode, gold, [f * 0.205, 0.36, 0.196], [u, yTop, 0.185], 0.0055, 0.005, 5);
+      }
+    }
+  };
+  buildKinnorStrings('Duchan Kinoros (7 strings)', 'seven_strings_temple', 7, 0.43, true);
+  buildKinnorStrings('Duchan Kinoros (8 strings)', 'eight_strings_mashiach', 8, 0.46, false);
+  buildKinnorStrings('Duchan Kinoros (10 strings)', 'ten_strings_asor', 10, 0.50, false);
   const horn = finish(0xbd9466, 0.38, true);
   // Batch both Shofars into 1 section (4 draws -> 2).
   const shofars = section('Shofar', 'musical_instruments', [36.3, 5.5, 0]);
@@ -4916,7 +5232,11 @@ const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
 /** Sections never coalesced because they are Sanctuary interiors, Shittah variants, or festival/hero `hides:` targets. */
 const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   ...SANCTUARY_VESSEL_SECTIONS,
-  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)',
+  'Shofar', 'Magrefah', 'Magrefah (1000-sound pipes)', 'Magrefah (bronze shovel)',
+  'Duchan Kinoros', 'Duchan Kinoros (7 strings)', 'Duchan Kinoros (8 strings)', 'Duchan Kinoros (10 strings)',
+  'Sacred measures', 'Sacred measures (seven separate)', 'Sacred measures (graduated Hin)',
+  'Kalpi and Goralos',
+  'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)',
   'Kano', 'Kano cylindrical column', 'Kano inverted bell rim',
   'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim', 'Altar horns hollow', 'Altar horns solid',
 ]);

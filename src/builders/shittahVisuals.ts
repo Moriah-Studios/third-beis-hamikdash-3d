@@ -29,7 +29,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronPoles, setAronZerCrown, setBazichimPlacement, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setLechemShape, setMenorahBase, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setShulchanDimensions, setShulchanMisgeres, setShulchanTubes, setVesselTecheilesHue, tone } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronPoles, setAronZerCrown, setBazichimPlacement, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setLechemShape, setMagrefahForm, setMenorahBase, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanMisgeres, setShulchanTubes, setVesselTecheilesHue, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -1045,6 +1045,14 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-chel-steps-wrap': ({ chelStepsWrap }) => chelStepsWrap === 'three_side_wrap',
   'sheni-amaltraos-projecting': ({ ulamAmaltraos }) => ulamAmaltraos === 'projecting_cedar',
   'sheni-raavad-timber': ({ sheniAzarahTimber }) => sheniAzarahTimber === 'raavad_wood_panel',
+  'rishon-mechonot-rashi': ({ rishonMechonotProportions }) => rishonMechonotProportions === 'rashi_stepped_collar',
+  'rishon-mechonot-ralbag': ({ rishonMechonotProportions }) => rishonMechonotProportions === 'ralbag_cubic_frame',
+  'rishon-yatzia-spiral': ({ rishonYatziaStairs }) => rishonYatziaStairs === 'spiral_lulim',
+  'rishon-yatzia-nested': ({ rishonYatziaStairs }) => rishonYatziaStairs === 'nested_flights',
+  'sheni-haetz-shared-roof': ({ lishkasHaEtzLayout }) => lishkasHaEtzLayout === 'shared_roof_rear',
+  'sheni-moked-pishpesh': ({ beisHaMokedPishpesh }) => beisHaMokedPishpesh === 'dawn_wicket_pishpesh',
+  'sheni-pinchas-gatehouse-bays': ({ pinchasChavitinPlacement }) => pinchasChavitinPlacement === 'nikanor_gatehouse_bays',
+  'sheni-gazis-low-divider': ({ gazisPartitionSeating }) => gazisPartitionSeating === 'low_masonry_divider',
 };
 
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
@@ -1421,6 +1429,81 @@ function avEtzCornice(kit: Kit): void {
       }
       // Subtle gilded cap band beneath each corbel head.
       kit.box('gold', face + 0.55, face + 3.32, head - 0.72, head - 0.55, z0 - 0.04, z1 + 0.04);
+    }
+  }
+}
+
+/**
+ * Malbim (Yechezkel 40:22–49): sculpted stepped marble terrace aprons & gilded threshold cheek balustrades
+ * accentuating the ascending three-tier court elevations at the Outer Court (7-step), Inner Court (8-step),
+ * and Sanctuary Ulam (10-amah terraced ascent) transitions.
+ */
+function malbimTerracedAprons(kit: Kit): void {
+  // Helper for gate-axis stepped terrace wings flanking the central 10-amah stair run (|q| ∈ [5.1, 9.6]).
+  const gateApron = (side: 'east' | 'north' | 'south', face: number, floor: number, steps: number): void => {
+    const dir = side === 'north' ? -1 : 1;
+    const axis: 'x' | 'z' = side === 'east' ? 'z' : 'x';
+    const dSpan = (d0: number, d1: number): [number, number] => {
+      const a = dir * (face - d1);
+      const b = dir * (face - d0);
+      return [Math.min(a, b), Math.max(a, b)];
+    };
+    const put = (mat: 'shish' | 'kachal' | 'gold' | 'limestone', q0: number, q1: number, y0: number, y1: number, d0: number, d1: number): void => {
+      const [da, db] = dSpan(d0, d1);
+      kit.slab(mat, axis, [q0, q1], [y0, y1], [da, db]);
+    };
+    // Proud carved marble & gilded threshold terrace band at the summit of each gate ascent.
+    put('shish', -9.8, 9.8, floor - 0.04, floor + 0.12, -0.1, 1.45);
+    put('gold', -9.6, 9.6, floor + 0.12, floor + 0.18, 0.05, 0.38);
+    // Twin stepped marble terrace wings + blue-marble plinth borders & gilded newel cheek finials flanking the stairs.
+    for (const s of signs) {
+      const [qIn, qOut] = s < 0 ? [-9.6, -5.05] : [5.05, 9.6];
+      const [cheekA, cheekB] = s < 0 ? [-9.85, -9.15] : [9.15, 9.85];
+      for (let i = 0; i < steps; i++) {
+        const yTop = floor - (steps - 1 - i) * 0.5;
+        const yBot = floor - steps * 0.5 - 0.05;
+        const d0 = i - steps;
+        const d1 = d0 + 1.02;
+        put('shish', qIn, qOut, yBot, yTop, d0, d1);
+        put('kachal', qIn, qOut, yTop - 0.08, yTop + 0.02, d0, d0 + 0.22);
+        put('limestone', cheekA, cheekB, yBot, yTop + 1.15, d0, d1);
+        put('shish', cheekA - 0.08, cheekB + 0.08, yTop + 1.15, yTop + 1.38, d0 - 0.04, d1 + 0.04);
+      }
+      // Corner terrace newel piers at the foot and head of each wing balustrade.
+      for (const [nd, ny] of [[-steps - 0.35, floor - steps * 0.5], [0.45, floor]] as const) {
+        put('shish', cheekA - 0.16, cheekB + 0.16, ny - 0.05, ny + 1.75, nd - 0.45, nd + 0.45);
+        put('gold', cheekA - 0.10, cheekB + 0.10, ny + 1.75, ny + 1.98, nd - 0.36, nd + 0.36);
+      }
+    }
+  };
+
+  // 1. Outer Court (7-step) approaches on East, North, and South gates.
+  for (const side of ['east', 'north', 'south'] as const) gateApron(side, 250, LEVELS.outer, 7);
+  // 2. Inner Court (8-step) approaches on East, North, and South gates.
+  for (const side of ['east', 'north', 'south'] as const) gateApron(side, 100, LEVELS.inner, 8);
+
+  // 3. Sanctuary Ulam terrace apron (10 stepped marble risers from Azarah y = 4 up to Sanctuary y = 10, flanking |z| ∈ [12.05, 16.8]).
+  const [xHead, xFoot] = [-50, -31];
+  const [yLo, yHi] = [LEVELS.inner, LEVELS.sanctuary];
+  const terraceSteps = 10;
+  const run = xFoot - xHead; // 19 amos
+  kit.box('shish', xHead - 0.15, xHead + 1.35, yHi - 0.06, yHi + 0.12, -17.0, 17.0);
+  kit.box('gold', xHead + 0.05, xHead + 0.42, yHi + 0.12, yHi + 0.19, -16.8, 16.8);
+  for (const s of signs) {
+    const [zIn, zOut] = s < 0 ? [-16.6, -12.04] : [12.04, 16.6];
+    const [chA, chB] = s < 0 ? [-17.1, -16.3] : [16.3, 17.1];
+    for (let i = 0; i < terraceSteps; i++) {
+      const xa = xHead + (i * run) / terraceSteps;
+      const xb = xHead + ((i + 1) * run) / terraceSteps;
+      const yTop = yHi - (i * (yHi - yLo)) / terraceSteps;
+      kit.box('shish', xa, xb, yLo - 0.04, yTop, zIn, zOut);
+      kit.box('kachal', xb - 0.24, xb + 0.02, yTop - 0.08, yTop + 0.02, zIn, zOut);
+      kit.box('limestone', xa, xb, yLo - 0.04, yTop + 1.25, chA, chB);
+      kit.box('shish', xa - 0.04, xb + 0.04, yTop + 1.25, yTop + 1.48, chA - 0.08, chB + 0.08);
+    }
+    for (const [nx, ny] of [[xFoot + 0.35, yLo], [xHead - 0.25, yHi]] as const) {
+      kit.box('shish', nx - 0.55, nx + 0.55, ny - 0.04, ny + 1.95, chA - 0.18, chB + 0.18);
+      kit.box('gold', nx - 0.44, nx + 0.44, ny + 1.95, ny + 2.22, chA - 0.12, chB + 0.12);
     }
   }
 }
@@ -1957,6 +2040,7 @@ export function buildShittahVisuals(
   };
   const showEzekielStreamWide = lazyArea('ezekiel_stream_wide', 'prophetic_spring', (kit) => buildEzekielStreamWide(kit, getWideStreamMat()));
   const showRoofMaakehFour = lazyArea('roof_maakeh_four', 'roof_kalai_orev', roofMaakehFour, true);
+  const showMalbimTerracedAprons = lazyArea('malbim_terraced_aprons', 'outer_court_ritzpah', malbimTerracedAprons);
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
   // Far from every lamp, so both use the materials without point lights.
   const showGateEilim = lazyArea('gate_eilim_60', 'ramchal_gate_eilim', buildGateEilim, true);
@@ -2595,6 +2679,19 @@ export function buildShittahVisuals(
     yechezkel47Stream: (v) => showEzekielStreamWide(v === 'devir_origin_wide'),
     machtahGoldHue: () => {},
     sheniAzarahTimber: () => {},
+    // Wave 5 Shittos Expansion:
+    sacredLiquidMeasures: (v) => { setSacredLiquidMeasures(refs.vessels, v); setSacredLiquidMeasures(group, v); },
+    lishkasHaEtzLayout: () => {},
+    beisHaMokedPishpesh: () => {},
+    pinchasChavitinPlacement: () => {},
+    gazisPartitionSeating: () => {},
+    rishonMechonotProportions: () => {},
+    rishonYatziaStairs: () => {},
+    shlishiCourtElevations: (v) => showMalbimTerracedAprons(v === 'malbim_terraced_7_8_10'),
+    kinnorStringsEra: (v) => { setKinnorStrings(refs.vessels, v); setKinnorStrings(group, v); },
+    magrefahForm: (v) => { setMagrefahForm(refs.vessels, v); setMagrefahForm(group, v); },
+    choshenPouchCutaway: () => {},
+    yomKippurGoralosMaterial: (v) => { setGoralosMaterial(refs.vessels, v); setGoralosMaterial(group, v); },
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -2817,6 +2914,10 @@ export function buildShittahVisuals(
     setAltarWhitewashCadence(root, options.altarWhitewashCadence);
     setVesselTecheilesHue(root, options.techeilesHue);
     setParochesThickness(root, options.parochesThickness);
+    setSacredLiquidMeasures(root, options.sacredLiquidMeasures);
+    setMagrefahForm(root, options.magrefahForm);
+    setGoralosMaterial(root, options.yomKippurGoralosMaterial);
+    setKinnorStrings(root, options.kinnorStringsEra);
     if (era === 'mishkan' || era === 'shiloh') {
       const tallAltar = options.mishkanAltarHeight === 'r_yose_10';
       for (const o of all('mishkan-altar-3')) o.visible = !tallAltar;
@@ -2879,6 +2980,10 @@ export function buildShittahVisuals(
       for (const o of all('rishon-windows-sealed')) o.visible = VARIANT_VISIBILITY['rishon-windows-sealed']!(options);
       for (const o of all('rishon-jambs-chamfered')) o.visible = VARIANT_VISIBILITY['rishon-jambs-chamfered']!(options);
       for (const o of all('rishon-jambs-rectangular')) o.visible = VARIANT_VISIBILITY['rishon-jambs-rectangular']!(options);
+      for (const o of all('rishon-mechonot-rashi')) o.visible = VARIANT_VISIBILITY['rishon-mechonot-rashi']!(options);
+      for (const o of all('rishon-mechonot-ralbag')) o.visible = VARIANT_VISIBILITY['rishon-mechonot-ralbag']!(options);
+      for (const o of all('rishon-yatzia-spiral')) o.visible = VARIANT_VISIBILITY['rishon-yatzia-spiral']!(options);
+      for (const o of all('rishon-yatzia-nested')) o.visible = VARIANT_VISIBILITY['rishon-yatzia-nested']!(options);
       for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
       const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
       let devirMoved = false;

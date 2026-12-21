@@ -123,6 +123,18 @@ export interface ShittahOptions {
   yechezkel47Stream: 'thread_to_river' | 'devir_origin_wide'
   machtahGoldHue: 'zahav_yarok_daily' | 'zahav_parvayim_yk'
   sheniAzarahTimber: 'rambam_zero_timber' | 'raavad_wood_panel'
+  sacredLiquidMeasures: 'seven_separate' | 'single_graduated_hin'
+  lishkasHaEtzLayout: 'inline_south_row' | 'shared_roof_rear'
+  beisHaMokedPishpesh: 'standard_south_gate' | 'dawn_wicket_pishpesh'
+  pinchasChavitinPlacement: 'nashim_west_pavilions' | 'nikanor_gatehouse_bays'
+  gazisPartitionSeating: 'inlaid_marble_line' | 'low_masonry_divider'
+  rishonMechonotProportions: 'rashi_stepped_collar' | 'ralbag_cubic_frame'
+  rishonYatziaStairs: 'spiral_lulim' | 'nested_flights'
+  shlishiCourtElevations: 'coplanar_rebbe_rambam' | 'malbim_terraced_7_8_10'
+  kinnorStringsEra: 'seven_strings_temple' | 'eight_strings_mashiach' | 'ten_strings_asor'
+  magrefahForm: 'hundred_sound_organ' | 'thousand_sound_pipes' | 'bronze_percussion_shovel'
+  choshenPouchCutaway: 'closed_breastplate' | 'urim_parchment_peek'
+  yomKippurGoralosMaterial: 'boxwood_early' | 'gold_yehoshua_ben_gamla'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -230,6 +242,18 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   yechezkel47Stream: 'thread_to_river',
   machtahGoldHue: 'zahav_yarok_daily',
   sheniAzarahTimber: 'rambam_zero_timber',
+  sacredLiquidMeasures: 'seven_separate',
+  lishkasHaEtzLayout: 'inline_south_row',
+  beisHaMokedPishpesh: 'standard_south_gate',
+  pinchasChavitinPlacement: 'nashim_west_pavilions',
+  gazisPartitionSeating: 'inlaid_marble_line',
+  rishonMechonotProportions: 'rashi_stepped_collar',
+  rishonYatziaStairs: 'spiral_lulim',
+  shlishiCourtElevations: 'coplanar_rebbe_rambam',
+  kinnorStringsEra: 'seven_strings_temple',
+  magrefahForm: 'hundred_sound_organ',
+  choshenPouchCutaway: 'closed_breastplate',
+  yomKippurGoralosMaterial: 'boxwood_early',
 }
 
 interface PresetText {
@@ -280,6 +304,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       chelGeometry: 'rambam_rampart',
       kiyorMuchni: 'rambam_holding_tank',
       evenHaMaalosPlacement: 'compact_plinth',
+      pinchasChavitinPlacement: 'nikanor_gatehouse_bays',
     },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
@@ -2155,6 +2180,178 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'בניית עץ גלוי בעזרה ובלשכות בבית שני',
       optionA: choice('רמב״ם · אפס עץ גלוי בתוך כתלי העזרה', 'איסור הלכתי גורף על אכסדראות ועץ גלוי בכל תחומי העזרה — הלשכות והגזוזטראות בנויות אבן גזית בלבד.', 'רמב״ם הלכות בית הבחירה א, ט · דברים טז, כא · בבלי תמיד כח ע״ב'),
       optionB: choice('ראב״ד · חיפוי ארז בלשכת פרהדרין וגזוזטראות עץ', 'הראב״ד מתיר בניית עץ ארז בלשכות העזרה — כגון לשכת פרהדרין (לשכת העץ) וגזוזטראות עזרת הנשים — ומצמצם את האיסור לנטיעת אילן.', 'ראב״ד, השגה על הלכות בית הבחירה א, ט · משנה יומא א, א · בבלי סוכה נא ע״ב'),
+    },
+  },
+  {
+    key: 'sacredLiquidMeasures', zone: 'vessels_garments', values: ['seven_separate', 'single_graduated_hin'],
+    focusAmos: { pos: [-15, 7.8, 31], target: [-18, 5.6, 28], fov: 42 },
+    en: {
+      title: 'Sacred Liquid Libation Measures (Seven Vessels vs. Graduated Hin)',
+      optionA: choice('Tanna Kamma & Rambam · Seven Separate Vessels', 'Seven distinct unmarked golden and bronze liquid vessels stood in the Sanctuary: Hin, half-Hin, third-Hin, quarter-Hin, Log, half-Log, and quarter-Log.', 'Mishnah Menachos 9:2 · Rambam, Hilchos Klei HaMikdash 1:16–19'),
+      optionB: choice('R’ Elazar bar Tzadok · Single Graduated Hin Vessel', 'One single graduated Hin vessel bore interior calibration marks indicating exact pour levels for bull, ram, and lamb libations.', 'Mishnah Menachos 9:2 (R’ Elazar bar Tzadok) · Bavli Menachos 88a'),
+    },
+    he: {
+      title: 'מידות הלח במקדש (שבעה כלים מול הין משוערת אחת)',
+      optionA: choice('תנא קמא ורמב״ם · שבעה כלי מידה נפרדים', 'שבע מידות לח נפרדות היו במקדש מזהב ומנחושת: הין, חצי הין, שלישית ההין, רביעית ההין, לוג, חצי לוג ורביעית הלוג.', 'משנה מנחות ט, ב · רמב״ם הלכות כלי המקדש א, טז–יט'),
+      optionB: choice('רבי אלעזר בר צדוק · כלי הין אחד בעל שנתות פנימיות', 'כלי הין אחד בעל שנתות וסימני שיעור מבפנים שימש למדידת הנסכים של פר, איל וכבש.', 'משנה מנחות ט, ב (רבי אלעזר בר צדוק) · בבלי מנחות פח ע״א'),
+    },
+  },
+  {
+    key: 'lishkasHaEtzLayout', zone: 'second_temple', values: ['inline_south_row', 'shared_roof_rear'],
+    focusAmos: { pos: [-24, 34, 34], target: [-26, 20, 61], fov: 56 },
+    en: {
+      title: 'Lishkas HaEtz (Parhedrin) Placement Along the Azarah',
+      optionA: choice('R’ Eliezer ben Yaakov · Inline Along the South Row', 'Lishkas HaEtz (Parhedrin) stands inline directly beside Lishkas HaGolah and Lishkas HaGazis along the southern Azarah wall.', 'Mishnah Middos 5:4 · R’ Eliezer ben Yaakov'),
+      optionB: choice('Abba Shaul · Rear Chamber Under Shared Unified Roof', 'Lishkas HaEtz (Parhedrin) stands directly behind Lishkas HaGolah and Lishkas HaGazis beneath one continuous shared roof.', 'Mishnah Middos 5:4 (Abba Shaul) · Bavli Yoma 19a'),
+    },
+    he: {
+      title: 'מיקום לשכת העץ (פרהדרין) בכותל העזרה',
+      optionA: choice('רבי אליעזר בן יעקב · בשורה אחת בדרום העזרה', 'לשכת העץ (לשכת פרהדרין) עומדת בשורה אחת בצד לשכת הגולה ולשכת הגזית לאורך הכותל הדרומי של העזרה.', 'משנה מדות ה, ד · רבי אליעזר בן יעקב'),
+      optionB: choice('אבא שאול · מאחורי הלשכות תחת גג אחד משותף', 'לשכת העץ (לשכת פרהדרין) עומדת מאחורי לשכת הגולה ולשכת הגזית וגג אחד משותף מקרה את כולן.', 'משנה מדות ה, ד (אבא שאול) · בבלי יומא יט ע״א'),
+    },
+  },
+  {
+    key: 'beisHaMokedPishpesh', zone: 'second_temple', values: ['standard_south_gate', 'dawn_wicket_pishpesh'],
+    focusAmos: { pos: [-74, 21.5, -42], target: [-78.5, 19.5, -57], fov: 48 },
+    en: {
+      title: 'Beis HaMoked South Gate Dawn Inspection Wicket (Pishpesh)',
+      optionA: choice('Tanna Kamma · Standard Full-Height South Gate', 'The southern doorway of Beis HaMoked opening into the Azarah is a standard full-height double-leaf cedar gate without a separate wicket.', 'Mishnah Middos 1:7 · Mishnah Tamid 1:3'),
+      optionB: choice('R’ Yehudah · Inset Bronze Dawn-Inspection Wicket (Pishpesh)', 'The southern gate into the Azarah is fitted with a small inset bronze wicket door (pishpesh) through which the Kohanim entered at dawn to inspect the courtyard vessels.', 'Mishnah Middos 1:7 (R’ Yehudah) · Rambam, Hilchos Beis HaBechirah 5:10'),
+    },
+    he: {
+      title: 'פשפש שער בית המוקד הדרומי לבילוש הבוקר',
+      optionA: choice('תנא קמא · שער דרומי רגיל במלוא גובהו', 'השער הדרומי של בית המוקד הפתוח לעזרה עשוי דלתות ארז רגילות במלוא גובהן בלא פשפש מיוחד.', 'משנה מדות א, ז · משנה תמיד א, ג'),
+      optionB: choice('רבי יהודה · פשפש נחושת קטן לבילוש העזרה בשחר', 'בשער הדרומי הפתוח לעזרה קבוע פשפש קטן מנחושת שדרכו נכנסו הכהנים באשמורת הבוקר לבלוש את העזרה.', 'משנה מדות א, ז (רבי יהודה) · רמב״ם הלכות בית הבחירה ה, י'),
+    },
+  },
+  {
+    key: 'pinchasChavitinPlacement', zone: 'second_temple', values: ['nashim_west_pavilions', 'nikanor_gatehouse_bays'],
+    focusAmos: { pos: [6, 24, 0], target: [21, 17, -13], fov: 58 },
+    en: {
+      title: 'Pinchas & Osei Chavitin Chambers at Sha’ar Nikanor',
+      optionA: choice('Tosefos Yom Tov & Tiferes Yisrael · West Ezras Nashim Pavilions', 'The chambers of Pinchas HaMalbish (right) and Osei Chavitin (left) stand as projecting pavilions flanking Sha’ar Nikanor against the western wall of Ezras Nashim.', 'Mishnah Middos 1:4 · Tosefos Yom Tov & Tiferes Yisrael on Middos 1:4'),
+      optionB: choice('Aruch HaShulchan HaAsid (after Rambam) · Nikanor Gatehouse Bays', 'Twin recessed vaulted chambers hollowed directly within the thick masonry flanking bays of the Sha’ar Nikanor gatehouse itself.', 'Rambam, Hilchos Beis HaBechirah 5:17 · Aruch HaShulchan HaAsid, Beis HaBechirah 13:18 · Mishnah Middos 1:4'),
+    },
+    he: {
+      title: 'מקום לשכת פנחס ולשכת עושי חביתין בשער ניקנור',
+      optionA: choice('תוספות יום טוב ותפארת ישראל · לשכות בולטות במערב עזרת הנשים', 'לשכת פנחס המלביש מימין ולשכת עושי חביתין משמאל בנויות כלשכות בולטות משני צדי שער ניקנור בכותל המערבי של עזרת הנשים.', 'משנה מדות א, ד · תוספות יום טוב ותפארת ישראל על מדות א, ד'),
+      optionB: choice('ערוך השולחן העתיד (בעקבות הרמב״ם) · תאים מקומרים בתוך בית השער', 'שני תאים מקומרים השקועים ישירות בתוך עובי קירות בית שער ניקנור מימין ומשמאל לפתח.', 'רמב״ם הלכות בית הבחירה ה, יז · ערוך השולחן העתיד, בית הבחירה יג, יח · משנה מדות א, ד'),
+    },
+  },
+  {
+    key: 'gazisPartitionSeating', zone: 'second_temple', values: ['inlaid_marble_line', 'low_masonry_divider'],
+    focusAmos: { pos: [13, 28, 48], target: [13, 18.5, 67.5], fov: 54 },
+    en: {
+      title: 'Lishkas HaGazis Kodesh/Chol Boundary & Sanhedrin Seating',
+      optionA: choice('Tiferes Yisrael · Flush Contrasting Marble Floor Line', 'A flush inlaid band of contrasting marble marks the halachic boundary between the sanctified northern half (Kodesh) and the non-sanctified southern half (Chol) where the Sanhedrin sat.', 'Tiferes Yisrael on Middos 5:4 · Bavli Yoma 25a'),
+      optionB: choice('Aruch HaShulchan HaAsid · Low Limestone Divider & Semicircular Stone Bench Ring', 'A low carved limestone partition curb physically marks the Kodesh/Chol division, with the seventy-one sages seated along a semicircular stone bench ring in the southern Chol half.', 'Aruch HaShulchan HaAsid, Beis HaBechirah 13:20 · Mishnah Sanhedrin 4:3 · Bavli Yoma 25a'),
+    },
+    he: {
+      title: 'גבול קודש וחול ומושב הסנהדרין בלשכת הגזית',
+      optionA: choice('תפארת ישראל · פס שיש מנוגד משוקע ברצפה', 'פס שיש משוקע בגוון מנוגד מסמן בגובה הרצפה את הגבול בין החצי הצפוני המקודש לבין החצי הדרומי של חול שבו ישבה הסנהדרין.', 'תפארת ישראל על מדות ה, ד · בבלי יומא כה ע״א'),
+      optionB: choice('ערוך השולחן העתיד · מחיצת אבן נמוכה וספסלי חצי גורן', 'מחיצת אבן גיר נמוכה ומסותתת מפרידה בין קודש לחול, וספסלי אבן בחצי גורן עגולה ערוכים לסנהדרין בחצי הדרומי של חול.', 'ערוך השולחן העתיד, בית הבחירה יג, כ · משנה סנהדרין ד, ג · בבלי יומא כה ע״א'),
+    },
+  },
+  {
+    key: 'rishonMechonotProportions', zone: 'vessels_garments', values: ['rashi_stepped_collar', 'ralbag_cubic_frame'],
+    focusAmos: { pos: [-28, 9, 34], target: [-48, 3, 28], fov: 55 },
+    en: {
+      title: 'First Temple Ten Mechonot Stand Proportions',
+      optionA: choice('Rashi · Stepped 1½ + 1 + ½ Amah Carriage, Box & Collar', 'Each bronze Mechonah rises in three stepped tiers — a 1½-amah wheeled undercarriage, a 1-amah paneled box adorned with lions, oxen, and palms, and a ½-amah circular collar cradling the laver.', 'I Melachim 7:27–35 · Rashi on I Melachim 7:27, 35'),
+      optionB: choice('Ralbag · Full 4 × 4 × 3 Amah Open-Frame Cubic Carriage', 'A full four-by-four-by-three-amah open-frame cubic bronze wheeled carriage supporting the bronze laver basin snugly inside its upper structural rim.', 'I Melachim 7:27–37 · Ralbag on I Melachim 7:27'),
+    },
+    he: {
+      title: 'פרופורציות עשר המכונות בבית ראשון',
+      optionA: choice('רש״י · מרכבה מדורגת (אמה וחצי, אמה וחצי אמה)', 'כל מכונת נחושת בנויה בשלוש מדרגות: גלגלים ומרכבה בגובה אמה וחצי, מסגרת לוחות בגובה אמה וכן עגול בגובה חצי אמה לכיור.', 'מלכים א ז, כז–לה · רש״י על מלכים א ז, כז ולה'),
+      optionB: choice('רלב״ג · מרכבת מסגרת קובייתית פתוחה (4 × 4 × 3 אמות)', 'מרכבת נחושת קובייתית פתוחה במידת ארבע על ארבע על שלוש אמות הנושאת את אגן הכיור בתוך שפתה העליונה.', 'מלכים א ז, כז–לז · רלב״ג על מלכים א ז, כז'),
+    },
+  },
+  {
+    key: 'rishonYatziaStairs', zone: 'sanctuary', values: ['spiral_lulim', 'nested_flights'],
+    focusAmos: { pos: [-46, 28, 44], target: [-88, 12, 14], fov: 54 },
+    en: {
+      title: 'First Temple Yatzi’a Side-Chamber Ascent (Lulim)',
+      optionA: choice('Rashi · Winding Spiral Staircases (Lulim)', 'Winding spiral stair shafts (lulim) ascend inside the southern Yatzi’a bay connecting the stepped five-, six-, and seven-amah side-chamber stories.', 'I Melachim 6:8 · Rashi on I Melachim 6:8'),
+      optionB: choice('Radak & Ralbag · Straight Nested Cedar Flights with Landings', 'Straight nested cedar staircase flights with intermediate timber landings climb cleanly from the southern entrance up to the second and third Yatzi’a stories.', 'I Melachim 6:8 · Radak & Ralbag on I Melachim 6:8'),
+    },
+    he: {
+      title: 'מדרגות הלולים ביציע בית ראשון',
+      optionA: choice('רש״י · מדרגות לולייניות מסתובבות (לולים)', 'מדרגות לולייניות מתפתלות בתוך האגף הדרומי של היציע ומקשרות בין שלוש הקומות המדורגות בנות חמש, שש ושבע אמות.', 'מלכים א ו, ח · רש״י על מלכים א ו, ח'),
+      optionB: choice('רד״ק ורלב״ג · גרמי מדרגות ארז ישרים ומשולבים עם משטחי מעבר', 'גרמי מדרגות ישרים מעץ ארז המשולבים עם משטחי מעבר עולים מן הפתח הדרומי אל הקומה התיכונה והשלישית.', 'מלכים א ו, ח · רד״ק ורלב״ג על מלכים א ו, ח'),
+    },
+  },
+  {
+    key: 'shlishiCourtElevations', zone: 'courts_gates', values: ['coplanar_rebbe_rambam', 'malbim_terraced_7_8_10'],
+    focusAmos: { pos: [155, 42, 56], target: [20, 10, 0], fov: 58 },
+    en: {
+      title: 'Third Temple Court Step Elevations & Sanctuary Floor Plane',
+      optionA: choice('Lubavitcher Rebbe & Rambam · Concentric 7/8 Rise & Coplanar Sanctuary', 'Concentric outer (7) and inner (8) court step ascents lead to the twelve-step Sanctuary approach with a strictly coplanar Heichal–Devir floor.', 'Lubavitcher Rebbe, Likkutei Sichos Vol. 29 (Re’eh) · Rambam, Hilchos Beis HaBechirah 6:1–4'),
+      optionB: choice('Malbim & Gra · Terraced 7/8/10 Court Step-Apron Elevations', 'Progressive terraced stone step-aprons across the outer gate (7), inner gate (8), and upper court terrace (10) stepping upward toward the Sanctuary per Malbim and Gra on Yechezkel.', 'Malbim on Yechezkel 40:17–37 · Vilna Gaon, Tzuras HaBayis on Yechezkel 40'),
+    },
+    he: {
+      title: 'מפלסי המעלות בחצרות הבית השלישי ומישור ההיכל',
+      optionA: choice('הרבי מליובאוויטש ורמב״ם · עליית 7 ו־8 מעלות ורצפת היכל־דביר מישורית', 'עליות קונצנטריות של שבע מעלות בחוץ ושמונה בפנים מובילות אל שתים עשרה המעלות ורצפה מישורית אחת להיכל ולדביר.', 'ליקוטי שיחות חלק כט (ראה) · רמב״ם הלכות בית הבחירה ו, א–ד'),
+      optionB: choice('מלבי״ם והגר״א · מפלסי אבן מדורגים (7, 8 ו־10) בחצרות', 'מפלסי אבן מדורגים העולים בשבע מעלות בשער החיצון, בשמונה מעלות לשער הפנימי ובמדרג עליון בן עשר מדרגות בחצרות כלפי בית המקדש.', 'מלבי״ם על יחזקאל מ, יז–לז · הגר״א, צורת הבית על יחזקאל מ'),
+    },
+  },
+  {
+    key: 'kinnorStringsEra', zone: 'vessels_garments', values: ['seven_strings_temple', 'eight_strings_mashiach', 'ten_strings_asor'],
+    focusAmos: { pos: [27, 9, 21], target: [35, 7, 16.7], fov: 48 },
+    en: {
+      title: 'Strings of the Levitical Kinnor (7, 8, or 10 Strings)',
+      optionA: choice('Bavli Arachin · Seven-String Kinnor of the First & Second Temples', 'The classic seven-string Levitical Kinnor played on the Duchan during the First and Second Temples, tuned to the seven notes of earthly song.', 'Bavli Arachin 13b (R’ Yehudah) · Tehillim 16:11'),
+      optionB: choice('Yemos HaMashiach · Eight-String Kinnor (Al HaSheminis)', 'The Messianic eight-string Kinnor alluded to in “Al HaSheminis” (Tehillim 12:1), expanding the Temple choir’s harmonic range in the Messianic era.', 'Bavli Arachin 13b (R’ Yehudah & Rav Pappa) · Tehillim 12:1'),
+      optionC: choice('Olam HaBa · Ten-String Asor / Nevel', 'The ten-string Asor harp of the World to Come (“Alei Asor v’Alei Navel”, Tehillim 92:4), completing the full tenfold celestial harmony.', 'Bavli Arachin 13b (R’ Yehudah) · Tehillim 92:4'),
+    },
+    he: {
+      title: 'מספר נימי כינור הלויים (שבעה, שמונה או עשרה נימין)',
+      optionA: choice('בבלי ערכין · כינור של שבעה נימין בימי הבית הראשון והשני', 'כינור הלויים של שבעה נימין שניגנו בו על הדוכן בימי הבית הראשון והשני, כנגד שבעה קולות שירה.', 'בבלי ערכין יג ע״ב (רבי יהודה) · תהלים טז, יא'),
+      optionB: choice('ימות המשיח · כינור של שמונה נימין (על השמינית)', 'כינור ימות המשיח בעל שמונה נימין הרמוז בכתוב ״למנצח על השמינית״ (תהלים יב, א).', 'בבלי ערכין יג ע״ב (רבי יהודה ורב פפא) · תהלים יב, א'),
+      optionC: choice('לעולם הבא · נבל עשור בן עשרה נימין', 'כינור העשור של העולם הבא בעל עשרה נימין, שנאמר ״עלי עשור ועלי נבל״ (תהלים צב, ד).', 'בבלי ערכין יג ע״ב (רבי יהודה) · תהלים צב, ד'),
+    },
+  },
+  {
+    key: 'magrefahForm', zone: 'vessels_garments', values: ['hundred_sound_organ', 'thousand_sound_pipes', 'bronze_percussion_shovel'],
+    focusAmos: { pos: [-30, 7, -5], target: [-34, 4.4, -8], fov: 33 },
+    en: {
+      title: 'Form of the Magrefah Signal Instrument',
+      optionA: choice('Baraisa · 10-Hole × 10-Pipe Wind-Chest Organ (100 Tones)', 'A resonant bronze wind-chest organ with ten vents each feeding ten tuned pipes — producing one hundred distinct tones heard across Jerusalem.', 'Bavli Arachin 10b (Baraisa) · Mishnah Tamid 5:6'),
+      optionB: choice('Shmuel · 100-Hole × 10-Tone Multi-Rank Pipe Chest (1,000 Sounds)', 'Shmuel describes an expanded multi-rank bronze pipe chest with one hundred vents each sounding ten notes — yielding a thousand resonant tones.', 'Bavli Arachin 10b–11a (Shmuel) · Mishnah Tamid 5:6'),
+      optionC: choice('Rashi · Cast-Bronze Percussion Ash Shovel', 'A heavy cast-bronze ash shovel flung between the Ulam and the Outer Altar whose thunderous clang summoned the Kohanim, Levi’im, and Ma’amad.', 'Rashi on Tamid 30b & Arachin 10b · Mishnah Tamid 5:6'),
+    },
+    he: {
+      title: 'צורת המגרפה שבין האולם למזבח',
+      optionA: choice('ברייתא · כלי נשיפה בעל עשרה נקבים ועשרה קנים (מאה קולות)', 'תיבת נשיפה מנחושת ובה עשרה נקבים שכל אחד מוציא עשרה מיני זמר — מאה מיני זמר הנשמעים ברחבי ירושלים.', 'בבלי ערכין י ע״ב (ברייתא) · משנה תמיד ה, ו'),
+      optionB: choice('שמואל · תיבת קנים מרובת שורות בת מאה נקבים (אלף קולות)', 'לדעת שמואל היו במגרפה מאה נקבים וכל אחד מוציא עשרה מיני זמר — אלף מיני קולות עוצמתיים.', 'בבלי ערכין י ע״ב–יא ע״א (שמואל) · משנה תמיד ה, ו'),
+      optionC: choice('רש״י · יעה נחושת כבד להשמעת קול', 'כלי גריפה כבד מנחושת שזרקוהו בין האולם למזבח וצלצולו העז הזעיק את הכהנים, הלויים ואנשי המעמד.', 'רש״י על תמיד ל ע״ב ועל ערכין י ע״ב · משנה תמיד ה, ו'),
+    },
+  },
+  {
+    key: 'choshenPouchCutaway', zone: 'vessels_garments', values: ['closed_breastplate', 'urim_parchment_peek'],
+    focusAmos: { pos: [-95.65, 12.98, 0.18], target: [-93.97, 12.7, 0], fov: 24 },
+    en: {
+      title: 'Choshen Mishpat Folded Pouch & Concealed Urim v’Tumim',
+      optionA: choice('Closed Breastplate · Sealed Double-Square Woven Pouch', 'The Choshen Mishpat hangs as a closed doubled one-by-one-zeres woven square bearing the twelve tribal stones on its face, concealing the Urim v’Tumim inside.', 'Shemos 28:16, 30 · Rashi on Shemos 28:16, 30'),
+      optionB: choice('Educational Cutaway · Gold-Edged Urim v’Tumim Scroll Peek', 'An educational cutaway gently parts the folded Choshen pouch to reveal the concealed gold-edged Urim v’Tumim parchment scroll bearing the Shem HaMeforash inside.', 'Rashi & Ramban on Shemos 28:30 · Bavli Yoma 73b'),
+    },
+    he: {
+      title: 'כיס חושן המשפט והאורים ותומים הגנוזים בתוכו',
+      optionA: choice('חושן סגור · כפול זרת על זרת ככיס אטום', 'חושן המשפט תלוי כריבוע אריג כפול בן זרת על זרת ועליו שתים עשרה אבני השבטים, כשהאורים ותומים טמונים בתוך כפלו.', 'שמות כח, טז ול · רש״י על שמות כח, טז ול'),
+      optionB: choice('חתך לימודי · הצצה אל גוויל האורים ותומים שבכפל החושן', 'חתך לימודי מפשיל מעט את כפל כיס החושן ומגלה בתוכו את גוויל האורים ותומים המעוטר בשולי זהב ובו כתב השם המפורש.', 'רש״י ורמב״ן על שמות כח, ל · בבלי יומא עג ע״ב'),
+    },
+  },
+  {
+    key: 'yomKippurGoralosMaterial', zone: 'vessels_garments', values: ['boxwood_early', 'gold_yehoshua_ben_gamla'],
+    focusAmos: { pos: [14, 7.5, -10], target: [20, 5.2, -15], fov: 44 },
+    en: {
+      title: 'Material of the Yom Kippur Lottery Tablets (Goralos)',
+      optionA: choice('Earlier Practice · Carved Pale Boxwood (Eshkero’a) Tablets', 'In the earlier Second Temple period, the two Yom Kippur lottery tablets drawn from the wooden Kalpi urn were carved of pale dense boxwood (eshkero’a).', 'Mishnah Yoma 3:9 · Bavli Yoma 37a'),
+      optionB: choice('Yehoshua ben Gamla · Pure-Gold Lottery Tablets', 'The Kohen Gadol Yehoshua ben Gamla crafted the two Yom Kippur lottery tablets of gleaming pure gold, earning praise in the Mishnah.', 'Mishnah Yoma 3:9 (Yehoshua ben Gamla) · Rambam, Hilchos Avodas Yom HaKippurim 1:10'),
+    },
+    he: {
+      title: 'חומר שני הגורלות של יום הכיפורים (אשכרוע מול זהב)',
+      optionA: choice('בתחילה · גורלות מעץ אשכרוע בהיר ומגולף', 'בתחילה היו שני הגורלות שבתוך הקלפי של עץ עשויים מעץ אשכרוע בהיר וצפוף.', 'משנה יומא ג, ט · בבלי יומא לז ע״א'),
+      optionB: choice('יהושע בן גמלא · גורלות מזהב טהור ומבהיק', 'הכהן הגדול יהושע בן גמלא עשה את שני הגורלות של יום הכיפורים מזהב טהור והיו מזכירים אותו לשבח.', 'משנה יומא ג, ט (יהושע בן גמלא) · רמב״ם הלכות עבודת יום הכיפורים א, י'),
     },
   },
 ]

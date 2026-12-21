@@ -1199,6 +1199,92 @@ export const LOCALE_FR: LocalePack = {
         'Raavad · Lambris de cèdre dans Lichkath Parhédrin et balcons en bois d’Ezrat Nachim',
       ],
     },
+    sacredLiquidMeasures: {
+      title: 'Mesures sacrées pour liquides (Ména’hoth 9:2)',
+      options: [
+        'Tanna Kamma et Rambam · Sept mesures liquides distinctes sans graduation',
+        'R’ Éléazar bar Tsadok · Un unique Hin gradué à repères intérieurs',
+      ],
+    },
+    lishkasHaEtzLayout: {
+      title: 'Disposition de Lichkath HaEts (Middoth 5:4)',
+      options: [
+        'R’ Éliézer ben Yaakov · Alignée au sud aux côtés de HaGola et HaGazith',
+        'Abba Chaoul · Directement en retrait sous un même toit commun',
+      ],
+    },
+    beisHaMokedPishpesh: {
+      title: 'Porte sud et guichet Pichpech du Beith HaMoked (Middoth 1:7)',
+      options: [
+        'Tanna Kamma · Porte sud classique du Beith HaMoked',
+        'R’ Yéhouda · Porte sud dotée d’un guichet Pichpech pour la ronde de l’aube',
+      ],
+    },
+    pinchasChavitinPlacement: {
+      title: 'Chambres de Pin’has et des ‘Havitin (Middoth 1:4)',
+      options: [
+        'Tossefoth Yom Tov et Tiféreth Israël · Pavillons adossés au mur ouest d’Ezrat Nachim',
+        'Rambam et Aroukh HaChoul’han HaAtid · Loges encastrées dans l’épaisseur du portail de Nikanor',
+      ],
+    },
+    gazisPartitionSeating: {
+      title: 'Séparation Kodesh/’Hol et sièges de Lichkath HaGazith (Middoth 5:4)',
+      options: [
+        'Tiféreth Israël · Ligne de marbre incrustée au sol entre Kodesh et ‘Hol',
+        'Aroukh HaChoul’han HaAtid · Muret de pierre taillée et banc semi-circulaire du Sanhédrin',
+      ],
+    },
+    rishonMechonotProportions: {
+      title: 'Proportions des socles roulants Mékhonoth (Mélakhim I 7:27, 35)',
+      options: [
+        'Rachi · Structure étagée (1½ + 1 + ½ coudée) : châssis, coffre et collet circulaire',
+        'Ralbag · Armature cubique complète en bronze de 4 × 4 × 3 coudées',
+      ],
+    },
+    rishonYatziaStairs: {
+      title: 'Escaliers de l’annexe Yatsia du Premier Temple (Mélakhim I 6:8)',
+      options: [
+        'Rachi · Escalier en colimaçon (Loulim) dans la travée du Yatsia',
+        'Radak et Ralbag · Volées droites superposées en cèdre',
+      ],
+    },
+    shlishiCourtElevations: {
+      title: 'Niveaux des parvis du Troisième Temple (Ézéchiel 40:17–37)',
+      options: [
+        'Rabbi de Loubavitch et Rambam · Héikhal et Dévir de plain-pied avec degrés concentriques de 7 et 8 marches',
+        'Malbim · Parvis en terrasses à perrons de pierre de 7, 8 et 10 marches',
+      ],
+    },
+    kinnorStringsEra: {
+      title: 'Nombre de cordes du Kinnor selon l’époque (Arakhin 13b)',
+      options: [
+        'Époque du Temple · Kinnor à sept cordes',
+        'Yémoth HaMachia’h · Kinnor à huit cordes',
+        'Olam HaBa · Nével Assor à dix cordes',
+      ],
+    },
+    magrefahForm: {
+      title: 'Forme et registres de la Magréfa (Arakhin 10b)',
+      options: [
+        'Baraïta · Orgue à tuyaux 10 × 10 produisant cent sons',
+        'Chmouel · Sommier multi-rangs 100 × 10 produisant mille sons',
+        'Rachi · Lourde pelle de bronze coulé servant d’instrument à percussion',
+      ],
+    },
+    choshenPouchCutaway: {
+      title: 'Poche du ‘Hochen et Ourim VeToumim (Chémoth 28:30)',
+      options: [
+        'Rachi et Ramban · Pectoral double carré entièrement fermé',
+        'Vue en coupe · Poche repliée entrouverte dévoilant le parchemin des Ourim VeToumim',
+      ],
+    },
+    yomKippurGoralosMaterial: {
+      title: 'Matière des lots Goraloth de Yom Kippour (Yoma 3:9)',
+      options: [
+        'Époque ancienne · Lots sculptés en bois de buis pâle (Echkéroa)',
+        'Yéhochoua ben Gamla · Lots étincelants en or pur',
+      ],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',

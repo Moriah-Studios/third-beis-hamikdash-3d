@@ -539,6 +539,56 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     rambam_zero_timber: { en: 'Strictly zero exposed timber inside the Azarah — dressed stone throughout (Rambam)', he: 'אפס עץ גלוי בכל כתלי העזרה — אבן גזית בלבד (רמב״ם)' },
     raavad_wood_panel: { en: 'Carved cedar paneling in Lishkas Parhedrin (Lishkas HaEtz) & wooden Ezras Nashim balconies (Ra’avad)', he: 'חיפוי עץ ארז בלשכת פרהדרין וגזוזטראות עץ בעזרת הנשים (ראב״ד)' },
   },
+  sacredLiquidMeasures: {
+    seven_separate: { en: '7 distinct unmarked liquid vessels: Hin, ½, ⅓, ¼ Hin, Log, ½, ¼ Log (Tanna Kamma & Rambam)', he: '7 כלי מידת לח נפרדים: הין, חצי, שליש, רבע הין, לוג, חצי ורבע לוג (תנא קמא ורמב״ם)' },
+    single_graduated_hin: { en: '1 single graduated Hin vessel with interior calibration marks for bull, ram & lamb (R’ Elazar bar Tzadok)', he: 'כלי הין אחד בעל שנתות פנימיות לנסכי פר, איל וכבש (רבי אלעזר בר צדוק)' },
+  },
+  lishkasHaEtzLayout: {
+    inline_south_row: { en: 'Lishkas HaEtz (Parhedrin) inline beside HaGolah & HaGazis along southern Azarah wall (R’ Eliezer ben Yaakov)', he: 'לשכת העץ (פרהדרין) בשורה אחת לצד הגולה והגזית בדרום העזרה (רבי אליעזר בן יעקב)' },
+    shared_roof_rear: { en: 'Lishkas HaEtz (Parhedrin) directly behind HaGolah & HaGazis under one shared roof (Abba Shaul)', he: 'לשכת העץ (פרהדרין) מאחורי הגולה והגזית תחת גג אחד משותף (אבא שאול)' },
+  },
+  beisHaMokedPishpesh: {
+    standard_south_gate: { en: 'Standard full-height south Beis HaMoked doorway into the Azarah (Tanna Kamma)', he: 'שער דרומי רגיל במלוא גובהו מבית המוקד אל העזרה (תנא קמא)' },
+    dawn_wicket_pishpesh: { en: 'South gate fitted with inset bronze dawn-inspection wicket — pishpesh (R’ Yehudah)', he: 'שער דרומי עם פשפש נחושת קטן לביקורת הבוקר בעזרה (רבי יהודה)' },
+  },
+  pinchasChavitinPlacement: {
+    nashim_west_pavilions: { en: 'Projecting pavilions flanking Nikanor on the west wall of Ezras Nashim (Tosefos Yom Tov & Tiferes Yisrael)', he: 'לשכות בולטות משני צדי ניקנור בכותל מערב עזרת הנשים (תוספות יום טוב ותפארת ישראל)' },
+    nikanor_gatehouse_bays: { en: 'Twin recessed vaulted bays hollowed within the Nikanor gatehouse walls (Aruch HaShulchan HaAsid / Rambam)', he: 'שני תאים מקומרים השקועים בתוך עובי בית שער ניקנור (ערוך השולחן העתיד ורמב״ם)' },
+  },
+  gazisPartitionSeating: {
+    inlaid_marble_line: { en: 'Flush contrasting marble floor line separating northern Kodesh from southern Chol (Tiferes Yisrael)', he: 'פס שיש מנוגד בגובה הרצפה המפריד בין קודש בצפון לחול בדרום (תפארת ישראל)' },
+    low_masonry_divider: { en: 'Low carved limestone partition curb & semicircular Sanhedrin stone bench ring (Aruch HaShulchan HaAsid)', he: 'מחיצת אבן גיר נמוכה וטבעת ספסלי אבן בחצי גורן לסנהדרין (ערוך השולחן העתיד)' },
+  },
+  rishonMechonotProportions: {
+    rashi_stepped_collar: { en: 'Stepped 1½ + 1 + ½ amah wheeled carriage, paneled box & circular collar (Rashi)', he: 'מרכבה מדורגת בת אמה וחצי, אמה וחצי אמה עם לוחות וכן עגול (רש״י)' },
+    ralbag_cubic_frame: { en: 'Full 4 × 4 × 3 amah open-frame cubic bronze carriage holding the laver inside its upper rim (Ralbag)', he: `מרכבת נחושת קובייתית פתוחה בת ${ltr('4 × 4 × 3')} אמות האוחזת את הכיור בשפתה (רלב״ג)` },
+  },
+  rishonYatziaStairs: {
+    spiral_lulim: { en: 'Winding spiral staircases (lulim) inside southern Yatzi’a bay (Rashi)', he: 'מדרגות לולייניות (לולים) באגף הדרומי של היציע (רש״י)' },
+    nested_flights: { en: 'Straight nested cedar stair flights with timber landings (Radak & Ralbag)', he: 'גרמי מדרגות ארז ישרים ומשולבים עם משטחי מעבר (רד״ק ורלב״ג)' },
+  },
+  shlishiCourtElevations: {
+    coplanar_rebbe_rambam: { en: 'Concentric 7/8 step rise with strictly coplanar Heichal–Devir floor (Lubavitcher Rebbe & Rambam)', he: 'עליית 7 ו־8 מעלות קונצנטרית ורצפת היכל־דביר מישורית אחת (הרבי מליובאוויטש ורמב״ם)' },
+    malbim_terraced_7_8_10: { en: 'Terraced 7/8/10 stone step-apron elevations across the courts (Malbim & Gra)', he: 'מפלסי אבן מדורגים בחצרות (7, 8 ו־10) לקראת ההיכל (מלבי״ם והגר״א)' },
+  },
+  kinnorStringsEra: {
+    seven_strings_temple: { en: '7-string Kinnor of the First & Second Temples (Bavli Arachin 13b)', he: 'כינור של 7 נימין בימי הבית הראשון והשני (בבלי ערכין יג ע״ב)' },
+    eight_strings_mashiach: { en: '8-string Kinnor of Yemos HaMashiach — Al HaSheminis (R’ Yehudah & Rav Pappa)', he: 'כינור של 8 נימין לימות המשיח — על השמינית (רבי יהודה ורב פפא)' },
+    ten_strings_asor: { en: '10-string Asor/Nevel of Olam HaBa (R’ Yehudah)', he: 'נבל עשור של 10 נימין לעולם הבא (רבי יהודה)' },
+  },
+  magrefahForm: {
+    hundred_sound_organ: { en: '10 holes × 10 pipes (100 tones) bronze wind-chest organ (Baraisa)', he: 'תיבת נשיפה בעלת 10 נקבים ו־10 קנים — 100 מיני זמר (ברייתא)' },
+    thousand_sound_pipes: { en: '100 holes × 10 tones (1,000 sounds) multi-rank bronze pipe chest (Shmuel)', he: 'תיבת קנים מרובת שורות בעלת 100 נקבים — 1,000 מיני זמר (שמואל)' },
+    bronze_percussion_shovel: { en: 'Heavy cast-bronze ash shovel flung as a resonant signal (Rashi)', he: 'יעה נחושת כבד המושלך להשמעת קול הזעקה (רש״י)' },
+  },
+  choshenPouchCutaway: {
+    closed_breastplate: { en: 'Closed folded double-square (1 × 1 zeres) woven Choshen breastplate', he: `חושן כפול וסגור בן ${ltr('1 × 1')} זרת המכסה את הכיס` },
+    urim_parchment_peek: { en: 'Educational cutaway parting folded Choshen pouch to reveal gold-edged Urim v’Tumim scroll (Rashi & Ramban)', he: 'חתך לימודי המפשיל את כפל החושן ומגלה את גוויל האורים ותומים (רש״י ורמב״ן)' },
+  },
+  yomKippurGoralosMaterial: {
+    boxwood_early: { en: 'Carved pale boxwood (eshkero’a) lottery tablets inside the Kalpi (Mishnah Yoma 3:9)', he: 'שני גורלות מעץ אשכרוע בהיר ומגולף בתוך הקלפי (משנה יומא ג, ט)' },
+    gold_yehoshua_ben_gamla: { en: 'Gleaming pure-gold lottery tablets crafted by Yehoshua ben Gamla', he: 'שני גורלות מזהב טהור ומבהיק שעשה יהושע בן גמלא' },
+  },
 };
 
 /**
@@ -565,6 +615,8 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   yachinBoazPlacement: 'bayis_rishon',
   shkufimAtumimGlazing: 'bayis_rishon',
   rishonDevirDoorposts: 'bayis_rishon',
+  rishonMechonotProportions: 'bayis_rishon',
+  rishonYatziaStairs: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
   ezrasNashimGallery: 'bayis_sheni',
@@ -575,6 +627,10 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   chelStepsWrap: 'bayis_sheni',
   ulamAmaltraos: 'bayis_sheni',
   sheniAzarahTimber: 'bayis_sheni',
+  lishkasHaEtzLayout: 'bayis_sheni',
+  beisHaMokedPishpesh: 'bayis_sheni',
+  pinchasChavitinPlacement: 'bayis_sheni',
+  gazisPartitionSeating: 'bayis_sheni',
   soregMaterial: 'bayis_sheni',
   aronFateCutaway: 'bayis_sheni',
   sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },
