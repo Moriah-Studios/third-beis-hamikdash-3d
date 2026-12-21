@@ -102,6 +102,13 @@ export const REVIEW_WORDS = {
   reviewerPasswordLabel: ['Initial or reset password (optional)', 'סיסמה ראשונית או איפוס סיסמה (לא חובה)'],
   reviewerPasswordPlaceholder: ['At least 10 characters — leave blank if self-registered', 'לפחות 10 תווים — השאירו ריק אם הסוקר נרשם בעצמו'],
   reviewerPasswordTooShort: ['Password must be at least 10 characters.', 'הסיסמה חייבת להכיל לפחות 10 תווים.'],
+  reviewerPasswordTooLong: ['Password must be 128 characters or fewer.', 'הסיסמה יכולה להכיל עד 128 תווים לכל היותר.'],
+  reviewerInvalidEmail: ['Enter a valid email address for the reviewer.', 'יש להזין כתובת דוא״ל תקינה עבור הסוקר.'],
+  reviewerSelectLang: ['Select at least one language for this reviewer.', 'יש לבחור לפחות שפה אחת עבור סוקר זה.'],
+  reviewerYiddishMigrationRequired: [
+    'Database migration 0004 must be applied before assigning Yiddish (run: npx wrangler d1 migrations apply mikdash-db --remote).',
+    'יש להחיל את עדכון מסד הנתונים 0004 לפני שיוך שפת האידיש.',
+  ],
   reviewerLangsLabel: ['Allowed languages', 'שפות מורשות'],
   saveReviewer: ['Save reviewer', 'שמירת סוקר'],
   savingReviewer: ['Saving…', 'שומר…'],

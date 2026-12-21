@@ -793,14 +793,23 @@ class LanguageReviewApp {
 
   private async saveReviewerAssignment(email: string, langs: ReviewLang[], isRemove: boolean): Promise<void> {
     if (!this.isAdmin || this.savingReviewer) return;
-    const normalized = email.trim().toLowerCase();
-    if (!normalized) {
-      this.setBanner('error', reviewText(this.uiLang, 'reviewerSaveFailed'));
+    const domEmail = isRemove ? '' : (this.root.querySelector<HTMLInputElement>('#rv-reviewer-email')?.value ?? '');
+    const domPassword = isRemove ? '' : (this.root.querySelector<HTMLInputElement>('#rv-reviewer-password')?.value ?? '');
+    const normalized = (email || domEmail).trim().toLowerCase();
+    if (!normalized || !normalized.includes('@')) {
+      this.setBanner('error', reviewText(this.uiLang, 'reviewerInvalidEmail'));
+      this.render();
       return;
     }
-    const password = isRemove ? '' : this.reviewerFormPassword;
+    if (!isRemove && langs.length === 0) {
+      this.setBanner('error', reviewText(this.uiLang, 'reviewerSelectLang'));
+      this.render();
+      return;
+    }
+    const password = isRemove ? '' : (this.reviewerFormPassword || domPassword);
     if (password.length > 0 && password.length < 10) {
       this.setBanner('error', reviewText(this.uiLang, 'reviewerPasswordTooShort'));
+      this.render();
       return;
     }
     this.savingReviewer = true;
@@ -818,12 +827,22 @@ class LanguageReviewApp {
       });
       const data = (await resp.json().catch(() => null)) as {
         ok?: boolean;
+        error?: string;
         canManage?: boolean;
         admins?: string[];
         reviewers?: ManagedReviewerEntry[];
       } | null;
       if (!resp.ok || !data?.ok) {
-        this.setBanner('error', reviewText(this.uiLang, 'reviewerSaveFailed'));
+        const errCode = data?.error ?? '';
+        const msgKey = errCode === 'invalid_email' ? 'reviewerInvalidEmail'
+          : errCode === 'password_too_short' ? 'reviewerPasswordTooShort'
+          : errCode === 'password_too_long' ? 'reviewerPasswordTooLong'
+          : errCode === 'password_too_weak' ? 'passwordTooWeak'
+          : errCode === 'password_change_required' ? 'mustChangePasswordBody'
+          : errCode === 'yiddish_migration_required' ? 'reviewerYiddishMigrationRequired'
+          : errCode === 'db_not_configured' ? 'reviewersUnavailable'
+          : 'reviewerSaveFailed';
+        this.setBanner('error', reviewText(this.uiLang, msgKey));
         return;
       }
       this.canManageReviewers = Boolean(data.canManage);

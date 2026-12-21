@@ -21,6 +21,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.26.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Reviewer Management Reliability & Clearer Error Feedback',
+      he: 'שיפור שמירת סוקרים והודעות שגיאה ברורות יותר',
+    },
+    en: [
+      'Made saving new translation reviewers and signing in resilient even before the latest database upgrade is applied, while surfacing clear guidance whenever a database update is still needed for Yiddish assignments.',
+      'Improved the reviewer assignment form to read browser-autofilled email and password fields, require at least one selected language before saving, and display the exact reason whenever a save is rejected.',
+    ],
+    he: [
+      'שמירת סוקרים חדשים וההתחברות לפורטל התרגומים עמידות כעת גם לפני החלת עדכון מסד הנתונים החדש, עם הודעה ברורה כאשר נדרש עדכון מסד נתונים לשיוך שפת האידיש.',
+      'טופס ניהול הסוקרים קורא כעת גם שדות דוא״ל וסיסמה שמולאו אוטומטית על ידי הדפדפן, מוודא בחירת שפה אחת לפחות ומציג את הסיבה המדויקת כאשר השמירה נדחית.',
+    ],
+  },
+  {
     version: '1.26.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

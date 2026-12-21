@@ -1184,6 +1184,16 @@ async function upsertGoogleUser(
   return row ?? null;
 }
 
+function isMissingMustChangeColumnError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return /must_change_password/i.test(msg) && /no such column|has no column/i.test(msg);
+}
+
+function isYiddishCheckConstraintError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return /CHECK constraint failed/i.test(msg) && /\blang\b/i.test(msg);
+}
+
 async function upsertPasswordUser(
   db: D1Database,
   user: { email: string; name?: string; passwordHash: string; isAdmin: boolean; mustChangePassword?: boolean },
@@ -1193,32 +1203,65 @@ async function upsertPasswordUser(
   const fallbackName = (user.name ?? '').trim().slice(0, 120) || email.split('@')[0]!;
   const role: 'user' | 'admin' = user.isAdmin ? 'admin' : 'user';
   const mustChange = user.mustChangePassword ? 1 : 0;
+  const trimmedName = (user.name ?? '').trim();
   const existing = await db.prepare(
     'SELECT id, display_name FROM users WHERE email = ? LIMIT 1',
   ).bind(email).first<{ id: number; display_name: string }>();
   if (existing && Number.isSafeInteger(existing.id)) {
-    return db.prepare(
-      `UPDATE users
-       SET password_hash = ?,
-           password_updated_at = ?,
-           session_version = session_version + 1,
-           must_change_password = ?,
-           display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
-           role = ?,
-           updated_at = ?
-       WHERE id = ?
+    try {
+      return await db.prepare(
+        `UPDATE users
+         SET password_hash = ?,
+             password_updated_at = ?,
+             session_version = session_version + 1,
+             must_change_password = ?,
+             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             role = ?,
+             updated_at = ?
+         WHERE id = ?
+         RETURNING id, display_name, role, session_version, must_change_password`,
+      )
+        .bind(user.passwordHash, nowIso, mustChange, trimmedName, trimmedName, role, nowIso, existing.id)
+        .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
+    } catch (error) {
+      if (!isMissingMustChangeColumnError(error)) throw error;
+      console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback UPDATE');
+      const row = await db.prepare(
+        `UPDATE users
+         SET password_hash = ?,
+             password_updated_at = ?,
+             session_version = session_version + 1,
+             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             role = ?,
+             updated_at = ?
+         WHERE id = ?
+         RETURNING id, display_name, role, session_version`,
+      )
+        .bind(user.passwordHash, nowIso, trimmedName, trimmedName, role, nowIso, existing.id)
+        .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+      return row ? { ...row, must_change_password: 0 } : null;
+    }
+  }
+  try {
+    return await db.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, must_change_password, updated_at, last_login_at)
+       VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?, ?)
        RETURNING id, display_name, role, session_version, must_change_password`,
     )
-      .bind(user.passwordHash, nowIso, mustChange, (user.name ?? '').trim(), (user.name ?? '').trim(), role, nowIso, existing.id)
+      .bind(email, email, fallbackName, role, user.passwordHash, nowIso, mustChange, nowIso, nowIso)
       .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
+  } catch (error) {
+    if (!isMissingMustChangeColumnError(error)) throw error;
+    console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback INSERT');
+    const row = await db.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
+       VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?)
+       RETURNING id, display_name, role, session_version`,
+    )
+      .bind(email, email, fallbackName, role, user.passwordHash, nowIso, nowIso, nowIso)
+      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+    return row ? { ...row, must_change_password: 0 } : null;
   }
-  return db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, must_change_password, updated_at, last_login_at)
-     VALUES ('password', ?, ?, ?, '', ?, ?, ?, 1, ?, ?, ?)
-     RETURNING id, display_name, role, session_version, must_change_password`,
-  )
-    .bind(email, email, fallbackName, role, user.passwordHash, nowIso, mustChange, nowIso, nowIso)
-    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
 }
 
 async function upsertBootstrapAdminUser(
@@ -1231,23 +1274,50 @@ async function upsertBootstrapAdminUser(
     'SELECT id FROM users WHERE email = ? LIMIT 1',
   ).bind(normalized).first<{ id: number }>();
   if (existing && Number.isSafeInteger(existing.id)) {
-    return db.prepare(
-      `UPDATE users
-       SET role = 'admin',
-           must_change_password = CASE WHEN password_hash = '' THEN 1 ELSE must_change_password END,
-           updated_at = ?,
-           last_login_at = ?
-       WHERE id = ?
-       RETURNING id, display_name, role, session_version, must_change_password`,
-    ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
+    try {
+      return await db.prepare(
+        `UPDATE users
+         SET role = 'admin',
+             must_change_password = CASE WHEN password_hash = '' THEN 1 ELSE must_change_password END,
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?
+         RETURNING id, display_name, role, session_version, must_change_password`,
+      ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
+    } catch (error) {
+      if (!isMissingMustChangeColumnError(error)) throw error;
+      console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback admin UPDATE');
+      const row = await db.prepare(
+        `UPDATE users
+         SET role = 'admin',
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?
+         RETURNING id, display_name, role, session_version`,
+      ).bind(nowIso, nowIso, existing.id).first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+      return row ? { ...row, must_change_password: 0 } : null;
+    }
   }
-  return db.prepare(
-    `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, must_change_password, updated_at, last_login_at)
-     VALUES ('password', ?, ?, ?, '', 'admin', 1, 1, ?, ?)
-     RETURNING id, display_name, role, session_version, must_change_password`,
-  )
-    .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
-    .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
+  try {
+    return await db.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, must_change_password, updated_at, last_login_at)
+       VALUES ('password', ?, ?, ?, '', 'admin', 1, 1, ?, ?)
+       RETURNING id, display_name, role, session_version, must_change_password`,
+    )
+      .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
+      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
+  } catch (error) {
+    if (!isMissingMustChangeColumnError(error)) throw error;
+    console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback admin INSERT');
+    const row = await db.prepare(
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, updated_at, last_login_at)
+       VALUES ('password', ?, ?, ?, '', 'admin', 1, ?, ?)
+       RETURNING id, display_name, role, session_version`,
+    )
+      .bind(normalized, normalized, normalized.split('@')[0]!, nowIso, nowIso)
+      .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+    return row ? { ...row, must_change_password: 0 } : null;
+  }
 }
 
 async function incrementSessionVersion(db: D1Database, email: string): Promise<void> {
@@ -1597,7 +1667,14 @@ async function saveReviewerLangs(
       nowIso,
     ),
   ];
-  await db.batch(statements);
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    if (ordered.includes('yi') && isYiddishCheckConstraintError(error)) {
+      throw new Rejected(409, 'yiddish_migration_required');
+    }
+    throw error;
+  }
 }
 
 function buildManagedReviewerEntries(
@@ -2282,10 +2359,20 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         return json({ ok: false, error: 'rate_limited' }, 429, { ...secHeaders, 'Retry-After': String(retryAfterSec) });
       }
 
-      const dbUser = await env.DB.prepare(
-        `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, must_change_password, created_at
-         FROM users WHERE email = ? LIMIT 1`,
-      ).bind(email).first<UserRow>();
+      let dbUser: UserRow | null;
+      try {
+        dbUser = await env.DB.prepare(
+          `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, must_change_password, created_at
+           FROM users WHERE email = ? LIMIT 1`,
+        ).bind(email).first<UserRow>();
+      } catch (error) {
+        if (!isMissingMustChangeColumnError(error)) throw error;
+        console.warn('auth: users.must_change_password missing (apply migration 0004); using fallback login SELECT');
+        dbUser = await env.DB.prepare(
+          `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, session_version, created_at
+           FROM users WHERE email = ? LIMIT 1`,
+        ).bind(email).first<UserRow>();
+      }
 
       const isAdmin = isAdminEmail(email, env);
       let authenticated: { id: number; name: string; role: 'user' | 'admin'; sub: string; sv: number; mustChangePassword: boolean } | null = null;
@@ -2957,22 +3044,30 @@ async function handlePostSuggestions(
   }
 
   const nowIso = new Date().toISOString();
-  const created = await db.prepare(
-    `INSERT INTO translation_batches
-       (lang, summary, reviewer_user_id, reviewer_email, reviewer_name, approval_status, state, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', 'open', ?, ?)
-     RETURNING id, created_at`,
-  )
-    .bind(
-      submission.lang,
-      submission.summary,
-      reviewerUserId,
-      reviewer.email.toLowerCase(),
-      reviewer.name,
-      nowIso,
-      nowIso,
+  let created: { id: number; created_at: string } | null;
+  try {
+    created = await db.prepare(
+      `INSERT INTO translation_batches
+         (lang, summary, reviewer_user_id, reviewer_email, reviewer_name, approval_status, state, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'pending', 'open', ?, ?)
+       RETURNING id, created_at`,
     )
-    .first<{ id: number; created_at: string }>();
+      .bind(
+        submission.lang,
+        submission.summary,
+        reviewerUserId,
+        reviewer.email.toLowerCase(),
+        reviewer.name,
+        nowIso,
+        nowIso,
+      )
+      .first<{ id: number; created_at: string }>();
+  } catch (error) {
+    if (submission.lang === 'yi' && isYiddishCheckConstraintError(error)) {
+      throw new Rejected(409, 'yiddish_migration_required');
+    }
+    throw error;
+  }
   if (!created || !Number.isSafeInteger(created.id)) {
     throw new Rejected(500, 'server_error');
   }
