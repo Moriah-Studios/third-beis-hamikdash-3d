@@ -65,6 +65,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   amahStandard: [
     'Una amá de 48 cm. El grosor de los muros, la altura de las salas y cada recipiente siguen esta medida.',
+    'Una amá de 54 cm según Rav Moshé Feinstein (Igrot Moshé), que aumenta en una octava parte (12.5 %) cada medida del Mikdash. Los muros y la ciudad actuales, las figuras de escala y la altura de sus ojos permanecen en metros.',
     'Una amá de 57.6 cm aumenta en una quinta parte cada medida del Mikdash. Los muros y la ciudad actuales, las figuras de escala y la altura de sus ojos permanecen en metros.',
   ],
   vesselOrientation: [
@@ -233,6 +234,53 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   shulchanTubes: [
     'Veintiocho cañas doradas huecas partidas longitudinalmente en semicilindros separan los panes de Lejem HaPanim para que el aire circule libremente.',
     'Tubos dorados redondos, enteros y huecos descansan en los Senifim bifurcados entre cada par de panes en ambas pilas.',
+  ],
+  harHaBayisAlignment: [
+    'El estudio del Rav Zalman Koren sitúa la Even HaShtiyah y el Kodesh HaKodashim sobre la roca bajo la Cúpula de la Roca, de acuerdo con el Radbaz, el Kaftor VaFeraj y las medidas de la explanada herodiana.',
+    'Siguiendo la Mishná Middot 2:1 («rubo min haDarom»), el Radbaz y Tiféret Israel, el cuadrado de 500 × 500 amot deja el mayor espacio abierto al sur, luego al este, al norte y por último al oeste, desplazando el trazado hacia el sur.',
+    'El levantamiento topográfico del Rav Shlomó Goren sobre el Har HaBayit, basado en una amá de unos 50 cm, el muro oriental y las cisternas subterráneas, desplaza el santuario hacia el sur.',
+  ],
+  techeilesHue: [
+    'Según el Rav Yitzjak HaLeví Herzog y Menajot 43b («el Tejélet se asemeja al mar y el mar al cielo»), el jilazón (Murex) produce un tono azul cielo o azul real luminoso.',
+    'Según el Rebe de Radzyn (Baal HaTejélet), el Tejélet tiene un intenso tono índigo marino profundo que evoca las profundidades del mar.',
+  ],
+  mishkanYeriosSide: [
+    'Según Rashi sobre Shemot 26, los cortinajes bordados (Yeriot) cubren el techo y cuelgan por la cara exterior de las tablas revestidas de oro (Kerashim), dejando visibles las paredes doradas en el interior.',
+    'Según el Rambán sobre Shemot 26:1, las Yeriot tejidas con Keruvim colgaban por el interior revistiendo los muros del Mishkán para que sus figuras se vieran dentro del Santuario, mientras las cortinas de pelo de cabra cubrían el exterior.',
+  ],
+  rishonTenVessels: [
+    'Según Rabí Yosi hijo de Rabí Yehudá y Rabí Elazar (Menajot 98b–99a), se disponía el Lejem HaPanim sobre las diez mesas hechas por Shlomó y se encendían las diez Menorot en el Heijal.',
+    'Según el Tana Kama (Menajot 99a) y el Rambam (Beit HaBejirá 3:12), solo el Shulján y la Menorah originales de Moshé se usaban en la Avodá, mientras que los diez de Shlomó los flanqueaban por honor y como respaldo.',
+  ],
+  nerMaaraviWicks: [
+    'Según Rabí Elazar hijo de Rabí Shimón (Menajot 98b) y el Rambam (Beit HaBejirá 3:7–8), las seis lámparas exteriores miran hacia el tallo central, y la lámpara central —el Ner HaMaaraví— mira al oeste hacia el Kodesh HaKodashim.',
+    'Según Rabí, con la Menorah dispuesta de este a oeste, la lámpara más occidental (la más cercana al Kodesh HaKodashim) es el Ner HaMaaraví que ardía milagrosamente sin apagarse.',
+    'Según el Sifrá, Meguilá 21b y Rashi (Menajot 98b), en una Menorah orientada de este a oeste, la segunda lámpara desde el este es el Ner HaMaaraví que permanecía encendida de continuo.',
+  ],
+  menorahGoblets: [
+    'Según Rashi sobre Shemot 25:31 y el texto del Rambam (Beit HaBejirá 3:2), los veintidós Gueviím tienen forma de copas alejandrinas derechas, estrechas en la base y anchas arriba.',
+    'Según el dibujo autógrafo del Rambam en su Comentario a la Mishná (Menajot 3:7), las copas son cónicas invertidas: anchas abajo y estrechándose hacia arriba.',
+  ],
+  meilBellsPlacement: [
+    'Según Rashi sobre Shemot 28:34 y el Rambam (Klei HaMikdash 9:4), cada campanilla de oro cuelga en el borde del Meíl alternando entre dos granadas de lana tejida.',
+    'Según el Rambán sobre Shemot 28:33–34, las granadas son huecas y cada campanilla de oro cuelga en su interior.',
+  ],
+  soregMaterial: [
+    'Balaustrada de piedra caliza tallada y calada de diez tefajim de altura alrededor del Jeil (según el Rambam, Beit HaBejirá 5:3, y las inscripciones de piedra del Soreg).',
+    'Según Bartenura y Tiféret Israel sobre Middot 2:3, el Soreg era una celosía de diez tefajim hecha de listones diagonales de madera entrecruzados.',
+  ],
+  altarMaarachos: [
+    'Según Rabí Yosi (Yomá 45a) y el Rambam (Temidín UMusafín 2:6–9), arden tres piras cada día —la gran pira, la de brasas para el incienso y la del fuego perpetuo— más una cuarta en Yom Kipur.',
+    'Según Rabí Meir (Yomá 45a), se disponen cuatro piras cada día (añadiendo una pira para los miembros restantes) y cinco en Yom Kipur.',
+    'Según Rabí Yehudá (Yomá 45a), se disponen dos piras cada día —la gran pira y la del incienso— y tres en Yom Kipur.',
+  ],
+  aronFateCutaway: [
+    'Según Rabí Yehudá ben Lakish (Yomá 53b–54a) y el Rambam (Beit HaBejirá 4:1), el rey Yoshiyahu ocultó el Arón junto con la vasija de maná, el aceite de unción y la vara de Aharón en la cámara laberíntica preparada por Shlomó bajo el Devir.',
+    'Según Rabí Eliézer y Rabí Shimón (Yomá 53b), el Arón fue llevado al exilio en Bavel, dejando vacía la bóveda subterránea.',
+  ],
+  sheniParochesCount: [
+    'Según el Tana Kama (Yomá 5:1; 51b–52b) y el Rambam (Beit HaBejirá 4:2), se colgaron dos cortinas separadas por una amá (Amá Traksín) debido a la duda sobre su santidad: la exterior recogida al sur y la interior al norte.',
+    'Según Rabí Yosi (Mishná Yomá 5:1), en el Segundo Templo solo hubo una única Parojet separando el Kodesh del Kodesh HaKodashim, al igual que en el Mishkán.',
   ],
 };
 

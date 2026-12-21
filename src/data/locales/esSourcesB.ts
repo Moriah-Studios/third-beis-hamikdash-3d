@@ -93,7 +93,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   tzitz: {
     title: 'Tzitz · lámina frontal de oro',
     dimension: '2 etzbaot · 1/12 de amá · 0.04 m de ancho nominal',
-    summary: 'Cordones azules sujetan una lámina curva de oro. Su inscripción de una sola línea reza קדש לה׳ (escrita sin vav, Shemot 28:36; Rambam, Hiljot Klei HaMikdash 9:1) empleando una forma abreviada del Nombre Divino.',
+    summary: 'Cordones azules sujetan una lámina curva de oro grabada con קדש לה׳ (escrita sin vav, Shemot 28:36; Rambam, Hiljot Klei HaMikdash 9:1) empleando una forma abreviada del Nombre Divino. El Rambam dictamina dos líneas («LaHashem» sobre «Kodesh», predeterminado en el selector del Tzitz), mientras que Rabí Eliézer ben Rabí Yosi atestiguó haberla visto en una sola línea en Roma (Shabat 63b).',
     reconciliation: 'La grafía abreviada, la tipografía, el borde y el mapa de relieve son elecciones modernas de presentación.',
   },
   meil: {

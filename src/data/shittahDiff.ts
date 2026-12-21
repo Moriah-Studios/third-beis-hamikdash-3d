@@ -150,6 +150,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   amahStandard: {
     rav_chaim_naeh: { en: '48.0 cm', he: '48.0 ס״מ', to: { en: '−16.7% scale', he: 'קנה מידה קטן ב־16.7 אחוז' } },
+    rav_moshe_54: { en: '54.0 cm (9/8 of 48 cm)', he: `54.0 ס״מ (יחס ${ltr('9/8')} מ־48 ס״מ)`, to: { en: '+12.5% over 48 cm', he: 'קנה מידה גדול ב־12.5 אחוז מ־48 ס״מ' } },
     chazon_ish: { en: '57.6 cm', he: '57.6 ס״מ', to: { en: '+20% scale', he: 'קנה מידה גדול ב־20 אחוז' } },
   },
   vesselOrientation: {
@@ -349,6 +350,53 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     chachamim_senifim: { en: '4 forked gold Senifim uprights + 28 split half-reeds', he: 'ארבעה סניפי זהב מפוצלים ועשרים ושמונה חצאי קנים' },
     r_yehudah_no_senifim: { en: '28 split half-reeds braced by Misgeres (no Senifim — R’ Yehudah)', he: 'עשרים ושמונה חצאי קנים בתמיכת המסגרת ללא סניפים (רבי יהודה)' },
   },
+  harHaBayisAlignment: {
+    koren_rock: { en: 'Even HaShtiyah centered on the Dome of the Rock (R’ Zalman Koren)', he: 'אבן השתייה במרכז כיפת הסלע (הרב זלמן קורן)' },
+    radbaz_tiferes: { en: 'Northern shift with largest open court to the south (Radbaz & Tiferes Yisrael)', he: 'הסטה צפונה עם רוב ההר מן הדרום (רדב״ז ותפארת ישראל)' },
+    goren_south: { en: 'Southern shift on the Herodian platform (R’ Shlomo Goren)', he: 'הסטה דרומה על הרחבה ההרודיאנית (הרב שלמה גורן)' },
+  },
+  techeilesHue: {
+    murex_sky: { en: 'Sunlit sky / royal blue (Murex trunculus — Rav Herzog)', he: 'תכלת שמים מלכותית (ארגמון קהה קוצים — הרב הרצוג)' },
+    radzyn_indigo: { en: 'Deep sea-indigo (Sefunei Temunei Chol — Radzyner Rebbe)', he: 'כחול ים עמוק (ספוני טמוני חול — האדמו״ר מראדזין)' },
+  },
+  mishkanYeriosSide: {
+    rashi_outside: { en: 'Yeri’os draped outside the Kerashim (Rashi)', he: 'יריעות המשכן פרושות מחוץ לקרשים (רש״י)' },
+    ramban_inside: { en: 'Yeri’os hung inside lining the Kerashim (Ramban)', he: 'יריעות המשכן תלויות מבפנים על פני הקרשים (רמב״ן)' },
+  },
+  rishonTenVessels: {
+    all_ten_active: { en: 'All 10 Shulchanos loaded & all 10 Menoros lit (R’ Yose b’R’ Yehudah)', he: 'כל עשרת השולחנות ערוכים וכל עשר המנורות דולקות (רבי יוסי ברבי יהודה)' },
+    moshe_only: { en: 'Only Moshe’s original Shulchan & Menorah active (Tanna Kamma & Rambam)', he: 'רק שולחנו ומנורתו של משה בשימוש (תנא קמא ורמב״ם)' },
+  },
+  nerMaaraviWicks: {
+    middle_inward: { en: 'Middle lamp faces west, outer 6 angled inward (R’ Elazar b’R’ Shimon & Rambam)', he: 'הנר האמצעי פונה למערב וששת הנרות כלפיו (רבי אלעזר ברבי שמעון ורמב״ם)' },
+    westernmost: { en: 'Westernmost lamp perpetual (Rebbi)', he: 'הנר המערבי ביותר תדיר (רבי)' },
+    second_east: { en: 'Second lamp from east perpetual (Sifra Emor & Megillah 21b)', he: 'הנר השני מן המזרח תדיר (ספרא אמור ומגילה כא ע״ב)' },
+  },
+  menorahGoblets: {
+    upright: { en: '22 upright Alexandrian goblets (Rashi & Rambam text)', he: 'עשרים ושנים גביעים זקופים ככוסות אלכסנדריים (רש״י ולשון הרמב״ם)' },
+    inverted_rambam: { en: '22 inverted conical goblets (Rambam autograph drawing)', he: 'עשרים ושנים גביעים הפוכים מחודדים (ציור הרמב״ם בפירוש המשנה)' },
+  },
+  meilBellsPlacement: {
+    between_pomegranates: { en: 'Gold bells alternating between solid pomegranates (Rashi, Rashbam & Rambam)', he: 'פעמוני הזהב תלויים בין הרימונים לסירוגין (רש״י, רשב״ם ורמב״ם)' },
+    inside_pomegranates: { en: 'Gold bells enclosed inside hollow pomegranates (Ramban)', he: 'פעמוני הזהב טמונים בתוך הרימונים החלולים (רמב״ן)' },
+  },
+  soregMaterial: {
+    limestone_lattice: { en: 'Carved pierced limestone Soreg balustrade', he: 'סורג אבן גיר מגולפת ומסורגת' },
+    wooden_slats: { en: 'Diagonal woven wooden slats — dappei etz (Bartenura, Tiferes Yisrael & Aruch HaShulchan HaAsid)', he: 'דפי עץ שזורים באלכסון (ברטנורא, תפארת ישראל וערוך השולחן העתיד)' },
+  },
+  altarMaarachos: {
+    r_yose_three: { en: '3 daily altar fires / 4 on Yom Kippur (R’ Yose & Rambam)', he: 'שלוש מערכות אש בכל יום וארבע ביום הכיפורים (רבי יוסי ורמב״ם)' },
+    r_meir_four: { en: '4 daily altar fires / 5 on Yom Kippur (R’ Meir)', he: 'ארבע מערכות אש בכל יום וחמש ביום הכיפורים (רבי מאיר)' },
+    r_yehudah_two: { en: '2 daily altar fires / 3 on Yom Kippur (R’ Yehudah)', he: 'שתי מערכות אש בכל יום ושלוש ביום הכיפורים (רבי יהודה)' },
+  },
+  aronFateCutaway: {
+    hidden_under_devir: { en: 'Aron, Jar of Manna & Mateh Aharon hidden beneath the Devir (R’ Yehudah ben Lakish & Rambam)', he: 'הארון, צנצנת המן ומטה אהרון גנוזים מתחת לדביר (רבי יהודה בן לקיש ורמב״ם)' },
+    exiled_bavel: { en: 'Aron exiled to Bavel; subterranean vault empty (R’ Eliezer & R’ Shimon ben Yochai)', he: 'הארון גלה לבבל והחדר התת־קרקעי ריק (רבי אליעזר ורבי שמעון בן יוחאי)' },
+  },
+  sheniParochesCount: {
+    double_traksin: { en: 'Two offset curtains with 1-amah Amah Traksin (Tanna Kamma & Rambam)', he: 'שתי פרוכות פרופות וביניהן אמה טרקסין (תנא קמא ורמב״ם)' },
+    r_yose_single: { en: 'One single Paroches (R’ Yose)', he: 'פרוכת אחת בלבד (רבי יוסי)' },
+  },
 };
 
 /**
@@ -362,12 +410,17 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   mishkanCourtyardMasach: 'mishkan',
   mishkanDegalim: 'mishkan',
   mishkanAltarHeight: 'mishkan',
+  mishkanYeriosSide: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
+  rishonTenVessels: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
   ezrasNashimGallery: 'bayis_sheni',
   ezrasNashimChambersRoof: 'bayis_sheni',
   beisHaMokedRoof: 'bayis_sheni',
+  soregMaterial: 'bayis_sheni',
+  aronFateCutaway: 'bayis_sheni',
+  sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },
   duchanSteps: { era: 'bayis_sheni', pos: [30, 26, -24], target: [12, 16, -6] },
   lionFootprint: { era: 'bayis_sheni', pos: [-6, 168, 144], target: [-96, 65, 0] },
   sheniChambersOrder: { era: 'bayis_sheni', pos: [48, 112, 0], target: [-9, 20, 0] },

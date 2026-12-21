@@ -59,6 +59,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   amahStandard: [
     'Une coudée de 48 cm. L’épaisseur des murs, la hauteur des pièces et chaque ustensile suivent cette mesure.',
+    'Une coudée de 54 cm selon Rav Moché Feinstein (Igrot Moché), rendant chaque mesure du Mikdach plus longue d’un huitième (12,5 %). Les murs et la ville d’aujourd’hui, les silhouettes d’échelle et la hauteur de votre regard restent en mètres.',
     'Une coudée de 57,6 cm rend chaque mesure du Mikdach plus longue d’un cinquième. Les murs et la ville d’aujourd’hui, les silhouettes d’échelle et la hauteur de votre regard restent en mètres.',
   ],
   vesselOrientation: [
@@ -227,6 +228,53 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   shulchanTubes: [
     'Vingt-huit roseaux creux en or fendus dans la longueur en demi-cylindres séparent les miches du Lé’hem HaPanim afin que l’air circule librement.',
     'Des tubes ronds creux entiers en or reposent dans les Sénifim fourchus entre chaque paire de miches sur les deux piles.',
+  ],
+  harHaBayisAlignment: [
+    'Le relevé du Rav Zalman Koren situe l’Even HaChtiya et le Kodesh HaKodachim sur le rocher du Dôme du Rocher, conformément au Radbaz, au Kaftor VaFéra’h et aux mesures de l’esplanade hérodienne.',
+    'Suivant Michna Middoth 2:1 (« rouvo min haDarom »), le Radbaz et le Tiféreth Israël, le carré de 500 × 500 coudées réserve le plus grand espace ouvert au sud, puis à l’est, au nord et enfin à l’ouest, décalant l’implantation vers le sud.',
+    'Le relevé géodésique du Rav Chélomo Goren sur le Har HaBayith, fondé sur une coudée d’environ 50 cm, le mur oriental et les citernes souterraines, décale l’ensemble vers le sud.',
+  ],
+  techeilesHue: [
+    'Selon le Rav Yits’hak HaLévi Herzog et Mena’hoth 43b (« le Tékhélèth ressemble à la mer et la mer au ciel »), le ‘hilazon (Murex) produit une teinte bleu ciel à bleu royal éclatante.',
+    'Selon le Rabbi de Radzyn (Baal HaTékhélèth), le Tékhélèth présente une riche nuance indigo marin profond évoquant les profondeurs de la mer.',
+  ],
+  mishkanYeriosSide: [
+    'Selon Rachi sur Chémoth 26, les tentures brodées (Yérioth) recouvrent le toit et retombent à l’extérieur des planches dorées (Kérachim), laissant les parois d’or apparentes à l’intérieur.',
+    'Selon le Ramban sur Chémoth 26:1, les Yérioth tissées de Kérouvim tapissaient l’intérieur des parois du Michkan afin que leurs motifs soient visibles dans le Sanctuaire, tandis que les tentures en poil de chèvre couvraient l’extérieur.',
+  ],
+  rishonTenVessels: [
+    'Selon Rabbi Yossé ben Rabbi Yéhouda et Rabbi Élazar (Mena’hoth 98b–99a), on disposait le pain de proposition sur les dix tables fabriquées par Chélomo et l’on allumait les dix Ménoroth dans le Héikhal.',
+    'Selon le Tanna Kamma (Mena’hoth 99a) et le Rambam (Beith HaBé’hira 3:12), seuls le Choul’han et la Ménora originels de Moché servaient à l’Avoda, les dix de Chélomo se dressant de part et d’autre pour la gloire et en réserve.',
+  ],
+  nerMaaraviWicks: [
+    'Selon Rabbi Élazar ben Rabbi Chimon (Mena’hoth 98b) et le Rambam (Beith HaBé’hira 3:7–8), les six lampes extérieures sont tournées vers la tige centrale, et la lampe centrale — le Ner HaMaaravi — fait face à l’ouest vers le Kodesh HaKodachim.',
+    'Selon Rabbi, lorsque la Ménora est orientée d’est en ouest, la lampe la plus à l’ouest (la plus proche du Kodesh HaKodachim) est le Ner HaMaaravi qui brûlait miraculeusement en continu.',
+    'Selon le Sifra, Méguila 21b et Rachi (Mena’hoth 98b), sur une Ménora orientée d’est en ouest, c’est la deuxième lampe en partant de l’est qui porte le nom de Ner HaMaaravi et reste allumée en permanence.',
+  ],
+  menorahGoblets: [
+    'Selon Rachi sur Chémoth 25:31 et le texte du Rambam (Beith HaBé’hira 3:2), les vingt-deux Guéviim ont la forme de coupes alexandrines droites, étroites à la base et évasées vers le haut.',
+    'Selon le dessin autographe du Rambam dans son commentaire de la Michna (Mena’hoth 3:7), les coupes sont inversées : larges à la base et effilées vers le haut.',
+  ],
+  meilBellsPlacement: [
+    'Selon Rachi sur Chémoth 28:34 et le Rambam (Klei HaMikdach 9:4), chaque clochette d’or pend sur l’ourlet du Mé’il en alternance entre deux grenades de laine tissée.',
+    'Selon le Ramban sur Chémoth 28:33–34, les grenades sont creuses et chaque clochette d’or est suspendue à l’intérieur de sa grenade.',
+  ],
+  soregMaterial: [
+    'Balustrade en pierre calcaire sculptée et ajourée haute de dix téfa’him bordant le ‘Héil (selon le Rambam, Beith HaBé’hira 5:3, et les stèles d’avertissement en pierre du Soreg).',
+    'Selon le Bartenoura et le Tiféreth Israël sur Middoth 2:3, le Soreg était un treillis de dix téfa’him fait de lattes de bois disposées en diagonale et entrecroisées.',
+  ],
+  altarMaarachos: [
+    'Selon Rabbi Yossé (Yoma 45a) et le Rambam (Témidin OuMoussafin 2:6–9), trois bûchers brûlent chaque jour — le grand bûcher, celui des braises de l’encens et celui du feu perpétuel — plus un quatrième à Yom Kippour.',
+    'Selon Rabbi Méir (Yoma 45a), quatre bûchers sont dressés chaque jour (incluant un bûcher distinct pour les membres restants) et cinq à Yom Kippour.',
+    'Selon Rabbi Yéhouda (Yoma 45a), deux bûchers seulement sont dressés chaque jour — le grand bûcher et celui de l’encens — et trois à Yom Kippour.',
+  ],
+  aronFateCutaway: [
+    'Selon Rabbi Yéhouda ben Lakich (Yoma 53b–54a) et le Rambam (Beith HaBé’hira 4:1), le roi Yochiyahou cacha l’Aron, la fiole de manne, l’huile d’onction et le bâton d’Aharon dans le caveau labyrinthique aménagé par Chélomo sous le Dvir.',
+    'Selon Rabbi Éliézer et Rabbi Chimon (Yoma 53b), l’Aron fut emmené en exil à Babylone, laissant la crypte souterraine vide.',
+  ],
+  sheniParochesCount: [
+    'Selon le Tanna Kamma (Yoma 5:1 ; 51b–52b) et le Rambam (Beith HaBé’hira 4:2), deux voiles étaient suspendus à une coudée d’intervalle (Amah Traksin) en raison du doute sur son statut : l’extérieur replié au sud et l’intérieur au nord.',
+    'Selon Rabbi Yossé (Michna Yoma 5:1), il n’y avait au Second Temple qu’une seule Parokheth séparant le Kodesh du Kodesh HaKodachim, comme dans le Michkan.',
   ],
 };
 

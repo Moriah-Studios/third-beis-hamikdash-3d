@@ -1486,6 +1486,168 @@ export function setMenorahBase(root: THREE.Object3D, mode: 'rambam_tripod' | 'ra
   });
 }
 
+export type MenorahGobletsOption = 'upright' | 'inverted_rambam';
+
+export function setMenorahGoblets(root: THREE.Object3D, mode: MenorahGobletsOption): void {
+  root.traverse((part) => {
+    if (part.userData.menorahGoblets) {
+      part.visible = part.userData.menorahGoblets === mode;
+      return;
+    }
+    if (part.userData.menorahGoblet === true) {
+      const baseScaleY = (part.userData.menorahGobletBaseScaleY as number | undefined) ?? (Math.abs(part.scale.y) || 1);
+      part.userData.menorahGobletBaseScaleY = baseScaleY;
+      const authoredInverted = part.userData.menorahGobletAuthoredInverted === true;
+      const sign = authoredInverted
+        ? (mode === 'inverted_rambam' ? 1 : -1)
+        : (mode === 'inverted_rambam' ? -1 : 1);
+      const targetY = baseScaleY * sign;
+      if (Math.abs(part.scale.y - targetY) > 1e-6) {
+        part.scale.y = targetY;
+        part.updateMatrix();
+        part.updateMatrixWorld(true);
+      }
+    }
+  });
+}
+
+export type NerMaaraviWicksOption = 'middle_inward' | 'westernmost' | 'second_east';
+
+function lampWickDirection(idx: number, mode: NerMaaraviWicksOption): readonly [dx: number, dz: number, isPerpetual: boolean] {
+  const perpetualIdx = mode === 'westernmost' ? 0 : mode === 'second_east' ? 5 : 3;
+  if (idx === perpetualIdx) return [-1, 0, true];
+  return [0, Math.sign(perpetualIdx - idx), false];
+}
+
+export function setNerMaaraviWicks(root: THREE.Object3D, mode: NerMaaraviWicksOption): void {
+  const mat4 = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  root.traverse((part) => {
+    const outerLamps = part.userData.menorahOuterLamps as
+      | { readonly indices: readonly number[]; readonly positions: readonly Vec3[] }
+      | undefined;
+    if (outerLamps) {
+      part.traverse((child) => {
+        if (!(child instanceof THREE.InstancedMesh)) return;
+        for (let k = 0; k < outerLamps.indices.length; k++) {
+          const idx = outerLamps.indices[k]!;
+          const p = outerLamps.positions[k]!;
+          const [dx, dz] = lampWickDirection(idx, mode);
+          const yaw = Math.atan2(dx, dz);
+          mat4.compose(pos.set(p[0], p[1], p[2]), quat.setFromAxisAngle(up, yaw), scl.set(1, 1, 1));
+          child.setMatrixAt(k, mat4);
+        }
+        child.instanceMatrix.needsUpdate = true;
+      });
+      return;
+    }
+
+    const flameBatch = part.userData.menorahLampFlameBatch as
+      | {
+          readonly centerP: Vec3;
+          readonly lampPositions: readonly Vec3[];
+          readonly baseScale: number;
+          readonly isHalo: boolean;
+        }
+      | undefined;
+    if (flameBatch && part instanceof THREE.InstancedMesh) {
+      const tilts = part.geometry.getAttribute('aTilt') as THREE.InstancedBufferAttribute | undefined;
+      for (let idx = 0; idx < flameBatch.lampPositions.length; idx++) {
+        const lampP = flameBatch.lampPositions[idx]!;
+        const [dx, dz, isPerpetual] = lampWickDirection(idx, mode);
+        const fx = (lampP[0] + dx * 0.18 - flameBatch.centerP[0]) * AMAH;
+        const fy = (lampP[1] + 0.178 - flameBatch.centerP[1]) * AMAH;
+        const fz = (lampP[2] + dz * 0.18 - flameBatch.centerP[2]) * AMAH;
+        const s = flameBatch.baseScale;
+        if (isPerpetual) {
+          if (flameBatch.isHalo) scl.set(s * 1.28, s * 1.28, s * 1.28);
+          else scl.set(s * 1.12, s * 1.24, s * 1.12);
+        } else {
+          scl.set(s, s, s);
+        }
+        mat4.compose(pos.set(fx, fy, fz), quat.identity(), scl);
+        part.setMatrixAt(idx, mat4);
+        if (tilts) tilts.setXY(idx, dx * 0.12, dz * 0.12);
+      }
+      part.instanceMatrix.needsUpdate = true;
+      if (tilts) tilts.needsUpdate = true;
+      part.computeBoundingSphere();
+      return;
+    }
+
+    const idx = part.userData.menorahLampIdx as number | undefined;
+    if (typeof idx === 'number') {
+      const [dx, dz, isPerpetual] = lampWickDirection(idx, mode);
+      if (part.userData.menorahLampRole === 'flame') {
+        const baseScale = (part.userData.menorahFlameBaseScale as number | undefined) ?? (part.scale.x || 1);
+        part.userData.menorahFlameBaseScale = baseScale;
+        if (isPerpetual) part.scale.set(baseScale * 1.12, baseScale * 1.24, baseScale * 1.12);
+        else part.scale.setScalar(baseScale);
+        const basePos = part.userData.menorahLampBasePos as Vec3 | undefined;
+        const unitScale = (part.userData.menorahLampUnitScale as number | undefined) ?? AMAH;
+        if (basePos) {
+          part.position.set(
+            (basePos[0] + dx * 0.18) * unitScale,
+            (basePos[1] + 0.178) * unitScale,
+            (basePos[2] + dz * 0.18) * unitScale,
+          );
+        }
+      } else {
+        const bakedYaw = (part.userData.menorahLampBakedYaw as number | undefined) ?? 0;
+        part.rotation.y = Math.atan2(dx, dz) - bakedYaw;
+      }
+      part.updateMatrix();
+      part.updateMatrixWorld(true);
+    }
+  });
+}
+
+export type AltarMaarachosOption = 'r_yose_three' | 'r_meir_four' | 'r_yehudah_two';
+
+export function setAltarMaarachos(root: THREE.Object3D, mode: AltarMaarachosOption): void {
+  const count = mode === 'r_yehudah_two' ? 2 : mode === 'r_meir_four' ? 4 : 3;
+  root.traverse((part) => {
+    const idx = part.userData.altarMaarachahIndex as number | undefined;
+    if (typeof idx === 'number') {
+      part.visible = idx < count;
+    }
+  });
+}
+
+export type TecheilesOption = 'murex_sky' | 'radzyn_indigo';
+
+export function setVesselTecheilesHue(root: THREE.Object3D, mode: TecheilesOption): void {
+  const colorHex = mode === 'radzyn_indigo' ? 0x142654 : 0x234ca4;
+  const sheenHex = mode === 'radzyn_indigo' ? 0x2b4585 : 0x4a7de0;
+  const seen = new Set<THREE.Material>();
+  const applyMat = (mat: THREE.Material) => {
+    if (seen.has(mat)) return;
+    seen.add(mat);
+    const lower = (mat.name || '').toLowerCase();
+    const isTecheiles =
+      mat.userData?.isTecheiles === true
+      || lower.includes('techeiles')
+      || lower === 'meil';
+    if (!isTecheiles) return;
+    if ('color' in mat && (mat as THREE.MeshStandardMaterial).color instanceof THREE.Color) {
+      (mat as THREE.MeshStandardMaterial).color.setHex(colorHex);
+    }
+    if ('sheenColor' in mat && (mat as THREE.MeshPhysicalMaterial).sheenColor instanceof THREE.Color) {
+      (mat as THREE.MeshPhysicalMaterial).sheenColor.setHex(sheenHex);
+    }
+  };
+  root.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    if (Array.isArray(part.material)) {
+      for (const m of part.material) applyMat(m);
+    } else if (part.material) {
+      applyMat(part.material);
+    }
+  });
+}
+
 export function setShulchanMisgeres(root: THREE.Object3D, mode: 'rambam_below' | 'rashi_above') {
   root.traverse((part) => {
     if (part.userData.shulchanMisgeres) part.visible = part.userData.shulchanMisgeres === mode;
@@ -2013,14 +2175,24 @@ function createMenorahFlameBatch(lamps: readonly MenorahLampSpec[], centerIndex:
 
   const seeds = new THREE.InstancedBufferAttribute(Float32Array.from(lamps, ({ seed }) => seed), 1);
   const tilts = new THREE.InstancedBufferAttribute(Float32Array.from(lamps.flatMap(({ lean }) => lean)), 2);
-  const scaleVec = new THREE.Vector3(size, size, size);
   const rotQ = new THREE.Quaternion();
-  const places = lamps.map(({ p }) => new THREE.Matrix4().compose(
-    new THREE.Vector3((p[0] - center.p[0]) * AMAH, (p[1] - center.p[1]) * AMAH, (p[2] - center.p[2]) * AMAH),
-    rotQ,
-    scaleVec,
-  ));
+  const buildPlaces = (isHalo: boolean) =>
+    lamps.map(({ p }, idx) => {
+      const isCenter = idx === centerIndex;
+      const scale = isCenter
+        ? (isHalo
+            ? new THREE.Vector3(size * 1.28, size * 1.28, size * 1.28)
+            : new THREE.Vector3(size * 1.12, size * 1.24, size * 1.12))
+        : new THREE.Vector3(size, size, size);
+      return new THREE.Matrix4().compose(
+        new THREE.Vector3((p[0] - center.p[0]) * AMAH, (p[1] - center.p[1]) * AMAH, (p[2] - center.p[2]) * AMAH),
+        rotQ,
+        scale,
+      );
+    });
   const instanced = (src: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, name: string): THREE.InstancedMesh => {
+    const isHalo = name === 'menorah-halos';
+    const places = buildPlaces(isHalo);
     src.geometry.setAttribute('aSeed', seeds);
     src.geometry.setAttribute('aTilt', tilts);
     const im = new THREE.InstancedMesh(src.geometry, src.material, places.length);
@@ -2028,6 +2200,12 @@ function createMenorahFlameBatch(lamps: readonly MenorahLampSpec[], centerIndex:
     im.computeBoundingSphere();
     im.renderOrder = src.renderOrder;
     im.name = name;
+    im.userData.menorahLampFlameBatch = {
+      centerP: center.p,
+      lampPositions: MENORAH.lamps,
+      baseScale: size,
+      isHalo,
+    };
     return im;
   };
   base.object.remove(flameRoot);
@@ -2158,15 +2336,26 @@ export function buildLampstand(
   }
   // Gevi’im, Kaftorim, and Perachim (omitted in emergency non-gold Menorah per Beis HaBechirah 3:4–5).
   if (!emergency) {
-    // Gevi’im
-    const cups = at(menorah, origin);
+    // Gevi’im: sibling batched sections for Rambam's inverted goblets (wide mouth down, Menachos 3:7) vs upright goblets (wide mouth up).
+    const gobletsInverted = section('Menorah', 'menorah');
+    gobletsInverted.userData.menorahGoblets = 'inverted_rambam';
+    gobletsInverted.visible = true;
+    const gobletsUpright = section('Menorah', 'menorah');
+    gobletsUpright.userData.menorahGoblets = 'upright';
+    gobletsUpright.visible = false;
     const gevia = gobletGeometry();
+    const geviaUpright = gobletGeometry();
+    geviaUpright.rotateX(Math.PI);
     MENORAH.goblets.forEach((p, i) => {
-      const cup = socket(cups, p, i - 4, [0.46, 0.58, 0.7]);
-      if (!i) cup.scale.y = 0.53;
-      mesh(cup, gold, gevia.clone());
+      const cupInv = socket(gobletsInverted, p, i - 4, [0.46, 0.58, 0.7]);
+      if (!i) cupInv.scale.y = 0.53;
+      mesh(cupInv, gold, gevia.clone());
+      const cupUp = socket(gobletsUpright, p, i - 4, [0.46, 0.58, 0.7]);
+      if (!i) cupUp.scale.y = 0.53;
+      mesh(cupUp, gold, geviaUpright.clone());
     });
     gevia.dispose();
+    geviaUpright.dispose();
     // Kaftorim
     const knobs = at(menorah, origin);
     const kaftor = knopGeometry();
@@ -2220,17 +2409,8 @@ export function buildLampstand(
     spout,
   );
   const lampSpecs: MenorahLampSpec[] = [];
-  // The middle lamp, the Ner HaMa'aravi, is a part of its own at its own place. When the Menorah is turned to lie east and
-  // west, it turns back and its wick still looks west to the Kodesh HaKodashim (Shabbos 22b, Menachos 98b). It keeps the name
-  // 'Menorah', so that an earlier era that borrows the Menorah takes it too.
-  const nerMaaravi = section('Menorah', 'menorah', MENORAH.lamps[3]!);
-  nerMaaravi.userData.nerMaaravi = true;
-  MENORAH.lamps.forEach((p, i) => {
-    const lamp = i === 3 ? at(nerMaaravi, origin) : at(menorah, p);
-    const dz = Math.sign(3 - i),
-      dx = dz ? 0 : -1;
-    lamp.rotation.y = Math.atan2(dx, dz);
-    mesh(lamp, gold, bowl.clone());
+  const buildLampUnit = (target: Group) => {
+    mesh(target, gold, bowl.clone());
     const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
     const pos = surface.getAttribute('position');
     for (let k = 1; k < pos.count; k++) {
@@ -2238,9 +2418,9 @@ export function buildLampstand(
       const [r] = spout(angle, 0.1335, 0.102);
       pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
     }
-    mesh(lamp, oil, surface, [0, 0.102, 0]);
+    mesh(target, oil, surface, [0, 0.102, 0]);
     // The wick rises from the oil, lies in the spout and is charred at the flame.
-    const path = new THREE.CatmullRomCurve3(
+    const wickPath = new THREE.CatmullRomCurve3(
       [
         [0, 0.07, 0.012],
         [0, 0.111, 0.084],
@@ -2248,7 +2428,7 @@ export function buildLampstand(
         [0, 0.18, 0.181],
       ].map((q) => new THREE.Vector3(...q)),
     );
-    const wick = new THREE.TubeGeometry(path, 8, 0.0135, 6);
+    const wick = new THREE.TubeGeometry(wickPath, 8, 0.0135, 6);
     const burnt = wick.getAttribute('position');
     const colors: number[] = [];
     for (let k = 0; k < burnt.count; k++) {
@@ -2256,13 +2436,40 @@ export function buildLampstand(
       colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
     }
     wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    mesh(lamp, linen, wick);
+    mesh(target, linen, wick);
+  };
+  // The middle lamp, the Ner HaMa'aravi, is a part of its own at its own place. When the Menorah is turned to lie east and
+  // west, it turns back and its wick still looks west to the Kodesh HaKodashim (Shabbos 22b, Menachos 98b). It keeps the name
+  // 'Menorah', so that an earlier era that borrows the Menorah takes it too.
+  const nerMaaravi = section('Menorah', 'menorah', MENORAH.lamps[3]!);
+  nerMaaravi.userData.nerMaaravi = true;
+  nerMaaravi.userData.menorahLampIdx = 3;
+  nerMaaravi.userData.menorahLampBakedYaw = -Math.PI / 2;
+  const centerLamp = at(nerMaaravi, origin);
+  centerLamp.rotation.y = -Math.PI / 2;
+  buildLampUnit(centerLamp);
+
+  // Outer 6 lamps batched via instanced crowd so `setNerMaaraviWicks` can re-angle every lamp with minimal draw calls.
+  const outerIndices: number[] = [];
+  const outerPositions: Vec3[] = [];
+  const outerPlaces: THREE.Matrix4[] = [];
+  MENORAH.lamps.forEach((p, i) => {
+    const dz = Math.sign(3 - i),
+      dx = dz ? 0 : -1;
+    if (i !== 3) {
+      outerIndices.push(i);
+      outerPositions.push(p);
+      outerPlaces.push(place(p, Math.atan2(dx, dz)));
+    }
     lampSpecs.push({
       p: [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18],
       seed: i + 1,
       lean: [dx * 0.12, dz * 0.12],
     });
   });
+  const outerLamps = section('Menorah', 'menorah');
+  outerLamps.userData.menorahOuterLamps = { indices: outerIndices, positions: outerPositions };
+  crowd(outerLamps, outerPlaces, (one) => buildLampUnit(one));
   bowl.dispose();
   // Batch all 7 flames into 2 InstancedMesh draw calls (bodies + halos). The warm fill around the Ner HaMa'aravi is a halo, not a light.
   const batchedFlames = createMenorahFlameBatch(lampSpecs, 3);
@@ -3182,63 +3389,59 @@ function exteriorAltar(w: Workshop) {
     crumb.rotation.set(rng() * 6, rng() * 6, 0);
     crumb.castShadow = false;
   }
-  const hearths: { mesh: THREE.Mesh; fire: AnimatedEffect }[] = [];
-  const soots: THREE.Mesh[] = [];
-  a.maarachos.forEach(({ position, radius }, i) => {
+  // 4 altar pyres (Yoma 45a): 0 = Great Ma'arachah, 1 = Ketores Ma'arachah, 2 = 3rd Kiyum HaEish pyre (R' Yose, default 0..2),
+  // 3 = 4th pyre for unconsumed limbs & fats (R' Meir, NE quadrant clear of Tapuach, kerbs & Kohanim).
+  const maarachahSpecs: readonly { readonly position: Vec3; readonly radius: number }[] = [
+    ...a.maarachos,
+    { position: [5.5, a.topY, -8.5] as Vec3, radius: 1.5 },
+  ];
+  const hearths: { mesh: THREE.Mesh; fire: AnimatedEffect; index: number }[] = [];
+  const soots: { mesh: THREE.Mesh; index: number }[] = [];
+  maarachahSpecs.forEach(({ position, radius }, i) => {
     const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, lean: true, secondary: i > 0, light: false, seed: 81 + i });
+    fire.object.name = `altar-maarachah-${i}`;
+    fire.object.userData.altarMaarachahIndex = i;
     const pillar = fire.object.getObjectByName('altar-smoke-pillar');
     if (pillar) pillar.position.y = amah(a.smoke.origin[1] - position[1]);
     effect(fire, position, amah(radius * 6));
     // A halo in place of the light of the fire: wider than the fire itself, and brighter after dark.
-    effect(glowHalo({ color: 0xff6a00, size: amah(radius * 4.4), lift: amah(radius * 0.9), opacity: 0.38, flicker: 0.16, seed: 81 + i }), position, 0);
-    // Keep logs/soot references for static batching before lighten() wraps meshes in LODs.
+    const haloFx = glowHalo({ color: 0xff6a00, size: amah(radius * 4.4), lift: amah(radius * 0.9), opacity: 0.38, flicker: 0.16, seed: 81 + i });
+    haloFx.object.userData.altarMaarachahIndex = i;
+    effect(haloFx, position, 0);
+    // Keep logs/soot references for material sharing & static batching before lighten() wraps meshes in LODs.
     fire.object.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
-      if (part.name === 'logs' && !part.material.transparent) hearths.push({ mesh: part, fire });
-      else if (part.name === 'soot') soots.push(part);
+      if (part.name === 'logs' && !part.material.transparent) hearths.push({ mesh: part, fire, index: i });
+      else if (part.name === 'soot') soots.push({ mesh: part, index: i });
     });
     if (i === 0) {
       // Only the main hearth casts shadows (-4.2k shadow tris with lean: true).
       lighten(fire, amah(radius), [0.015, 0.06], ['logs']);
     }
     tagSolids(fire, 'mizbeach_haolah');
+    // Default 'r_yose_three': pyres 0..2 visible, 4th R' Meir pyre hidden until enabled via setAltarMaarachos.
+    const initiallyVisible = i < 3;
+    fire.object.visible = initiallyVisible;
+    haloFx.object.visible = initiallyVisible;
   });
-  // Share hearth material from fire 0 and batch the 2 secondary hearths into 1 draw call (zero extra shadow casters).
+  // Share hearth material from fire 0 across pyres 1..3 while keeping each pyre independently toggleable (zero extra shadow casters).
   if (hearths.length >= 2) {
     const primaryMat = hearths[0]!.mesh.material;
-    const batchRoot = hearths[0]!.fire.object.parent;
-    if (batchRoot) {
-      batchRoot.updateWorldMatrix(true, true);
-      const invRoot = new THREE.Matrix4().copy(batchRoot.matrixWorld).invert();
-      const tmp = new THREE.Matrix4();
-      const geos: THREE.BufferGeometry[] = [];
-      for (let i = 1; i < hearths.length; i++) {
-        const { mesh: h } = hearths[i]!;
-        h.updateWorldMatrix(true, false);
-        tmp.multiplyMatrices(invRoot, h.matrixWorld);
-        const g = h.geometry.index ? h.geometry.toNonIndexed() : h.geometry.clone();
-        g.applyMatrix4(tmp);
-        geos.push(g);
-        if (h.material !== primaryMat) (h.material as THREE.Material).dispose();
-        h.removeFromParent();
-        h.geometry.dispose();
+    for (let i = 1; i < hearths.length; i++) {
+      const { mesh: h } = hearths[i]!;
+      if (h.material !== primaryMat) {
+        (h.material as THREE.Material).dispose();
+        h.material = primaryMat;
       }
-      const merged = mergeGeometries(geos, false);
-      for (const g of geos) g.dispose();
-      if (merged) {
-        merged.computeBoundingSphere();
-        const combined = new THREE.Mesh(merged, primaryMat);
-        combined.name = 'altar-hearths-secondary';
-        combined.castShadow = false;
-        combined.receiveShadow = true;
-        tagSource(combined, 'mizbeach_haolah');
-        batchRoot.add(combined);
-      }
+      h.castShadow = false;
+      h.receiveShadow = true;
     }
   }
-  // Batch all 3 static altar soot decals into 1 premultiplied ShaderMaterial call (-2 shader calls).
-  if (soots.length >= 2) {
-    const firstMat = soots[0]!.material as THREE.ShaderMaterial;
+  // Batch always-visible pyres 0..1 soot decals into 1 premultiplied ShaderMaterial call and share that material with pyres 2..3 (zero extra ShaderMaterials).
+  const fixedSoots = soots.filter((s) => s.index < 2).map((s) => s.mesh);
+  const toggleSoots = soots.filter((s) => s.index >= 2).map((s) => s.mesh);
+  if (fixedSoots.length >= 2) {
+    const firstMat = fixedSoots[0]!.material as THREE.ShaderMaterial;
     const uSoot = firstMat.uniforms?.uSoot;
     const batchRoot = hearths[0]?.fire.object.parent;
     if (uSoot && batchRoot) {
@@ -3246,7 +3449,7 @@ function exteriorAltar(w: Workshop) {
       const invRoot = new THREE.Matrix4().copy(batchRoot.matrixWorld).invert();
       const tmp = new THREE.Matrix4();
       const geos: THREE.BufferGeometry[] = [];
-      for (const s of soots) {
+      for (const s of fixedSoots) {
         s.updateWorldMatrix(true, false);
         tmp.multiplyMatrices(invRoot, s.matrixWorld);
         const g = s.geometry.index ? s.geometry.toNonIndexed() : s.geometry.clone();
@@ -3293,6 +3496,12 @@ function exteriorAltar(w: Workshop) {
         combined.renderOrder = 1;
         combined.raycast = () => undefined;
         batchRoot.add(combined);
+        for (const ts of toggleSoots) {
+          (ts.material as THREE.Material).dispose();
+          ts.material = sootMat;
+          ts.renderOrder = 1;
+          ts.raycast = () => undefined;
+        }
       }
     }
   }

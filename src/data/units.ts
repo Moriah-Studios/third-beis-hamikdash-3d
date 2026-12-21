@@ -3,7 +3,7 @@ import type { BaseLang, Lang } from './i18n';
 
 export type HalachicUnit = 'amah' | 'amah_5' | 'kaneh' | 'tefach' | 'etzba' | 'zeres' | 'meter';
 export type Measure = number | { readonly v: number; readonly unit: HalachicUnit };
-export type AmahStandardId = 'rav_chaim_naeh' | 'chazon_ish';
+export type AmahStandardId = 'rav_chaim_naeh' | 'rav_moshe_54' | 'chazon_ish';
 
 export const BASE_AMAH_METERS = 0.48;
 export const SCALE_PIVOT_AMOS = [-124, 0, 0] as const;
@@ -29,6 +29,7 @@ export function worldMetersToTempleAmos(wx: number, wy: number, wz: number, scal
 
 export const AMAH_STANDARDS = {
   rav_chaim_naeh: { meters: BASE_AMAH_METERS, label: { en: 'Rav Chaim Naeh (48 cm)', he: 'שיעור רבי חיים נאה (48 ס״מ)' } },
+  rav_moshe_54: { meters: 0.54, label: { en: 'Rav Moshe Feinstein (54 cm)', he: 'שיעור הגר״מ פיינשטיין (54 ס״מ)' } },
   chazon_ish: { meters: 0.576, label: { en: 'Chazon Ish (57.6 cm)', he: 'שיעור חזון איש (57.6 ס״מ)' } },
 } as const satisfies Record<AmahStandardId, { meters: number; label: Record<BaseLang, string> }>;
 

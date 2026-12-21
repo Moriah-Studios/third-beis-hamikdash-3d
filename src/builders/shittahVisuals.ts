@@ -29,7 +29,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAronPoles, setBazichimPlacement, setCheruvimFacing, setKiyorSpigots, setLechemShape, setMenorahBase, setMenorahHeight, setShulchanMisgeres, setShulchanTubes, tone } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarMaarachos, setAronPoles, setBazichimPlacement, setCheruvimFacing, setKiyorSpigots, setLechemShape, setMenorahBase, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setShulchanMisgeres, setShulchanTubes, setVesselTecheilesHue, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -993,10 +993,10 @@ function show(roots: readonly THREE.Object3D[], name: string, visible: boolean):
 const DOOR_STAND = 'copy: Ulam: heichal_doors';
 
 /**
- * Groups that an earlier Second Temple era may hold for each reading, and when each is shown. An era that has none of a
- * name is left as it is.
+ * Named variant groups that an earlier era may hold for each reading, and when each is shown.
+ * An era that has none of a name is left as it is.
  */
-const SECOND_TEMPLE_GROUPS: Readonly<Record<string, (options: ShittahOptions) => boolean>> = {
+const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => boolean>> = {
   [HEICHAL_DOOR_GROUPS.tanna_kamma]: ({ heichalDoors }) => heichalDoors === 'tanna_kamma',
   // R' Yehudah walked within the wall until he stood between the two gates. Middos 4:2.
   'sheni-pishpesh-wall-walk': ({ heichalDoors }) => heichalDoors === 'rabbi_yehudah',
@@ -1013,6 +1013,13 @@ const SECOND_TEMPLE_GROUPS: Readonly<Record<string, (options: ShittahOptions) =>
   'sheni-taim-row': ({ taimPlan, lionFootprint }) => !(taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper'),
   'sheni-taim-nested': ({ taimPlan, lionFootprint }) => taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper',
   'sheni-azarah-13-gates': (opts) => ((opts as ShittahOptions & { sheniAzarahGates?: 'middos_7' | 'abba_yosi_13' }).sheniAzarahGates ?? 'middos_7') === 'abba_yosi_13',
+  'mishkan-yerios-inside': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'ramban_inside',
+  'rishon-ten-active': ({ rishonTenVessels }) => rishonTenVessels === 'all_ten_active',
+  'rishon-ten-moshe-only': ({ rishonTenVessels }) => rishonTenVessels === 'moshe_only',
+  'sheni-soreg-limestone': ({ soregMaterial }) => soregMaterial === 'limestone_lattice',
+  'sheni-soreg-wood': ({ soregMaterial }) => soregMaterial === 'wooden_slats',
+  'sheni-paroches-double': ({ sheniParochesCount }) => sheniParochesCount === 'double_traksin',
+  'sheni-paroches-single': ({ sheniParochesCount }) => sheniParochesCount === 'r_yose_single',
 };
 
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
@@ -1460,9 +1467,24 @@ export function buildShittahVisuals(
   // The two eastern boundaries are mutually exclusive. Build each only on its first use.
   let lattice: THREE.BufferGeometry[] | undefined;
   let latticeShadow: THREE.BufferGeometry | undefined;
+  let soregCedarMat: THREE.MeshStandardMaterial | undefined;
+  const getSoregCedarMat = (): THREE.MeshStandardMaterial => {
+    if (!soregCedarMat) {
+      soregCedarMat = materials.lebanonCedar.clone();
+      soregCedarMat.name = 'soreg cedar slats';
+      soregCedarMat.onBeforeCompile = materials.lebanonCedar.onBeforeCompile;
+      soregCedarMat.customProgramCacheKey = materials.lebanonCedar.customProgramCacheKey;
+      soregCedarMat.defines = { ...soregCedarMat.defines, TB_NO_POINT_LIGHTS: '' };
+      materials.linkClone('lebanonCedar', soregCedarMat);
+      extraMaterials.push(soregCedarMat);
+    }
+    return soregCedarMat;
+  };
   const fence = (name: string, kind: SoregKind) => {
     let court: THREE.Group | undefined;
-    return (visible: boolean): void => {
+    let trellisGroup: THREE.Group | undefined;
+    let lastWooden = false;
+    return (visible: boolean, wooden = false): void => {
       if (!court && visible) {
         const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
         lattice ??= [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
@@ -1470,10 +1492,21 @@ export function buildShittahVisuals(
           .translate(0, (pane[1] * AMAH) / 2, 0);
         const bays: THREE.Matrix4[] = [];
         court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, kind));
-        court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays, latticeShadow));
+        trellisGroup = inCells('Soreg trellis', 'outer_court_ritzpah', wooden ? getSoregCedarMat() : materials.avneiShish, lattice, [0, 0.03], bays, latticeShadow);
+        lastWooden = wooden;
+        court.add(trellisGroup);
         group.add(court);
       }
-      if (court) court.visible = visible;
+      if (court) {
+        court.visible = visible;
+        if (trellisGroup && wooden !== lastWooden) {
+          const mat = wooden ? getSoregCedarMat() : materials.avneiShish;
+          trellisGroup.traverse((o) => {
+            if (o instanceof THREE.InstancedMesh && o.name === 'Soreg trellis') o.material = mat;
+          });
+          lastWooden = wooden;
+        }
+      }
     };
   };
   const showFence = fence('soreg_chel', 'ring');
@@ -1989,7 +2022,7 @@ export function buildShittahVisuals(
     evenHashtiyah: (v) => {
       shiftEvenHashtiyah(v === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0);
     },
-    // Second House Ta'im plan — toggled inside `applyToEra` via SECOND_TEMPLE_GROUPS.
+    // Second House Ta'im plan — toggled inside `applyToEra` via VARIANT_VISIBILITY.
     taimPlan: () => {},
     // Sefer HaMafteach Shittah controls (Pass #84):
     kohenHedyotAvnet: () => {},
@@ -2028,6 +2061,18 @@ export function buildShittahVisuals(
     ezrasNashimChambersRoof: () => {},
     beisHaMokedRoof: () => {},
     shulchanTubes: (v) => setShulchanTubes(refs.vessels, v),
+    // Wave 1 Shittos Expansion:
+    harHaBayisAlignment: () => {},
+    techeilesHue: (v) => { setVesselTecheilesHue(refs.vessels, v); setVesselTecheilesHue(group, v); },
+    mishkanYeriosSide: () => {},
+    rishonTenVessels: () => {},
+    nerMaaraviWicks: (v) => { setNerMaaraviWicks(refs.vessels, v); setNerMaaraviWicks(group, v); },
+    menorahGoblets: (v) => { setMenorahGoblets(refs.vessels, v); setMenorahGoblets(group, v); },
+    meilBellsPlacement: () => {},
+    soregMaterial: () => {},
+    altarMaarachos: (v) => { setAltarMaarachos(refs.vessels, v); setAltarMaarachos(group, v); },
+    aronFateCutaway: () => {},
+    sheniParochesCount: () => {},
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -2061,6 +2106,11 @@ export function buildShittahVisuals(
       const baseMode = (options as ShittahOptions & { menorahBase?: 'rambam_tripod' | 'rashi_box' }).menorahBase ?? 'rambam_tripod';
       setMenorahBase(group, baseMode);
       setMenorahHeight(group, options.menorahHeight);
+      setMenorahGoblets(group, options.menorahGoblets);
+      setNerMaaraviWicks(group, options.nerMaaraviWicks);
+    }
+    if (options.paroches !== prev.paroches) {
+      setVesselTecheilesHue(group, options.techeilesHue);
     }
     // Synchronize Heichal vessel orientation + depth (inner ⅓ vs inner ½) + altar standback.
     const heichalChanged =
@@ -2099,9 +2149,10 @@ export function buildShittahVisuals(
     if (changed || options.gateEilim !== prev.gateEilim) showGateEilim(!ramchal && options.gateEilim === 'sixty_amos');
     if (changed) controller.onMoved?.();
     const soregOn = !ramchal && options.outerCourt === 'soreg_chel';
-    showFence(soregOn && options.ezrasNashim === 'omitted');
-    showExtendedFence(soregOn && options.ezrasNashim === 'included');
-    showRear(soregOn && options.westernBuilding === 'open_yard');
+    const soregWood = options.soregMaterial === 'wooden_slats';
+    showFence(soregOn && options.ezrasNashim === 'omitted', soregWood);
+    showExtendedFence(soregOn && options.ezrasNashim === 'included', soregWood);
+    showRear(soregOn && options.westernBuilding === 'open_yard', soregWood);
     showNashimChambersRoof(options.ezrasNashim === 'included' && options.ezrasNashimChambersRoof === 'roofed_perimeter');
     current = { ...options };
     update(last);
@@ -2119,7 +2170,7 @@ export function buildShittahVisuals(
     };
     root.traverse((o) => {
       if (o.name === DOOR_STAND) stands.push(o);
-      const wanted = Object.hasOwn(SECOND_TEMPLE_GROUPS, o.name) ? SECOND_TEMPLE_GROUPS[o.name] : undefined;
+      const wanted = Object.hasOwn(VARIANT_VISIBILITY, o.name) ? VARIANT_VISIBILITY[o.name] : undefined;
       if (wanted) turnOn(o, wanted(options));
     });
     for (const stand of stands) {
@@ -2211,6 +2262,10 @@ export function buildShittahVisuals(
     setShulchanTubes(root, options.shulchanTubes);
     setKiyorSpigots(root, options.kiyorSpigots);
     setMenorahHeight(root, options.menorahHeight);
+    setMenorahGoblets(root, options.menorahGoblets);
+    setNerMaaraviWicks(root, options.nerMaaraviWicks);
+    setAltarMaarachos(root, options.altarMaarachos);
+    setVesselTecheilesHue(root, options.techeilesHue);
     if (era === 'mishkan' || era === 'shiloh') {
       const tallAltar = options.mishkanAltarHeight === 'r_yose_10';
       for (const o of all('mishkan-altar-3')) o.visible = !tallAltar;
@@ -2245,12 +2300,15 @@ export function buildShittahVisuals(
       for (const o of all('mishkan-masach-inline')) o.visible = inlineMasach;
       for (const o of all('mishkan-degalim-emblems')) o.visible = !solidDegalim;
       for (const o of all('mishkan-degalim-solid')) o.visible = solidDegalim;
+      for (const o of all('mishkan-yerios-inside')) o.visible = VARIANT_VISIBILITY['mishkan-yerios-inside']!(options);
     }
     // Shlomo's House was gold throughout (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
     if (era === 'bayis_rishon') {
       const ext = options as ShittahOptions & { rishonUlamHeight?: 'melachim_30' | 'divrei_hayamim_120' };
       const tallUlam = ext.rishonUlamHeight === 'divrei_hayamim_120';
       for (const o of all('rishon-ulam-120')) o.visible = tallUlam;
+      for (const o of all('rishon-ten-active')) o.visible = VARIANT_VISIBILITY['rishon-ten-active']!(options);
+      for (const o of all('rishon-ten-moshe-only')) o.visible = VARIANT_VISIBILITY['rishon-ten-moshe-only']!(options);
       for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
       const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
       let devirMoved = false;

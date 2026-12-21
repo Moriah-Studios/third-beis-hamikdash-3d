@@ -1426,6 +1426,8 @@ async function boot(): Promise<Temple> {
       meilCut: shittah.meilCut,
       tzitzLines: shittah.tzitzLines,
       argamanHue: shittah.argamanHue,
+      techeilesHue: shittah.techeilesHue,
+      meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
     });
     built.onHydrated = (figure, tier) => {
@@ -1472,6 +1474,8 @@ async function boot(): Promise<Temple> {
       meilCut: shittah.meilCut,
       tzitzLines: shittah.tzitzLines,
       argamanHue: shittah.argamanHue,
+      techeilesHue: shittah.techeilesHue,
+      meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
     });
     kohanim.onHydrated = (figure, tier) => {
@@ -2196,6 +2200,7 @@ async function boot(): Promise<Temple> {
       matmoniyosBounds = MATMONIYOS_BOUNDS;
       matmoniyos = buildMatmoniyosCutaway(materials);
       setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
+      matmoniyos.setAronFate?.(shittah.aronFateCutaway);
       addOverlay(matmoniyos.group);
       engine.addAnimated(matmoniyos);
       pickRoots.push(matmoniyos.group);
@@ -2362,6 +2367,7 @@ async function boot(): Promise<Temple> {
     async () => {
       const { buildPresentDayMount, PRESENT_DAY_LANDMARKS } = await import('./builders/presentDayMount');
       presentDay = buildPresentDayMount(() => [temples, surveyed]);
+      presentDay.setHarHaBayisAlignment?.(shittah.harHaBayisAlignment);
       engine.scene.add(presentDay.group);
       freezeStaticTransforms(presentDay.group);
       engine.visibility.add(presentDay.group);
@@ -2539,10 +2545,15 @@ async function boot(): Promise<Temple> {
   const applyShittah = (options: Partial<ShittahOptions>): void => {
     const prevLechem = shittah.lechemShape;
     const prevBells = shittah.meilBells;
+    const prevBellsPlacement = shittah.meilBellsPlacement;
+    const prevTecheiles = shittah.techeilesHue;
     const prevEven = shittah.evenHashtiyah;
     const prevMusaf = shittah.yomKippurMusafOrder;
     const prevAronPoles = shittah.aronPoles;
     const prevMenorahBase = shittah.menorahBase;
+    const prevMenorahGoblets = shittah.menorahGoblets;
+    const prevNerMaaravi = shittah.nerMaaraviWicks;
+    const prevAltarMaarachos = shittah.altarMaarachos;
     const prevShulchanMisgeres = shittah.shulchanMisgeres;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
@@ -2561,10 +2572,16 @@ async function boot(): Promise<Temple> {
       meilCut: shittah.meilCut,
       tzitzLines: shittah.tzitzLines,
       argamanHue: shittah.argamanHue,
+      techeilesHue: shittah.techeilesHue,
+      meilBellsPlacement: shittah.meilBellsPlacement,
       choshenUrimMode: shittah.choshenUrimMode,
     });
     lens?.setEra(era, shittah);
-    if (matmoniyos) setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
+    if (matmoniyos) {
+      setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
+      matmoniyos.setAronFate?.(shittah.aronFateCutaway);
+    }
+    presentDay?.setHarHaBayisAlignment?.(shittah.harHaBayisAlignment);
     // The length of the amah scales the whole Temple and needs no other geometry.
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => key !== 'amahStandard' && shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
@@ -2585,15 +2602,19 @@ async function boot(): Promise<Temple> {
     }
     const studioDirty: InspectableKliId[] = [];
     if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres) studioDirty.push('shulchan');
-    if (shittah.meilBells !== prevBells) studioDirty.push('bigdei_kehunah');
+    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles) studioDirty.push('bigdei_kehunah');
+    if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles) studioDirty.push('aron_habris');
-    if (shittah.menorahBase !== prevMenorahBase) studioDirty.push('menorah');
+    if (shittah.menorahBase !== prevMenorahBase || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi) studioDirty.push('menorah');
+    if (shittah.altarMaarachos !== prevAltarMaarachos) studioDirty.push('mizbeach_haolah');
     if (studioDirty.length > 0) reloadKeilimStudioForShittah?.(studioDirty);
     if (started && (
       options.amahStandard !== undefined || options.paroches !== undefined || options.cheruvimFacing !== undefined
       || options.evenHashtiyah !== undefined || options.menorahBase !== undefined || options.lechemShape !== undefined
       || options.shulchanMisgeres !== undefined || options.aronPoles !== undefined
       || options.taimPlan !== undefined || options.devirCeiling !== undefined
+      || options.sheniParochesCount !== undefined || options.mishkanYeriosSide !== undefined
+      || options.rishonTenVessels !== undefined || options.techeilesHue !== undefined
     )) {
       engine.bakeInteriorReflection();
     }
@@ -3513,7 +3534,7 @@ async function boot(): Promise<Temple> {
   let keilimStage: KeilimInspectorStage | undefined;
   /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
   let keilimStageMadeFor = '';
-  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.shulchanMisgeres}|${engine.quality}`;
+  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.meilBellsPlacement}|${shittah.techeilesHue}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.menorahGoblets}|${shittah.nerMaaraviWicks}|${shittah.altarMaarachos}|${shittah.shulchanMisgeres}|${engine.quality}`;
   const dropKeilimStage = (): void => {
     if (!keilimStage) return;
     engine.scene.remove(keilimStage.group);
@@ -5842,8 +5863,8 @@ async function boot(): Promise<Temple> {
     const [key, value] = part.split(':');
     return key === 'amahStandard' && value !== undefined && resolveShittahValue('amahStandard', value) !== undefined;
   });
-  if ((amahParam === 'chazon_ish' || amahParam === 'rav_chaim_naeh') && !shittahHasExplicitAmah) {
-    parsedShittah.amahStandard = amahParam;
+  if (amahParam && Object.hasOwn(AMAH_STANDARDS, amahParam) && !shittahHasExplicitAmah) {
+    parsedShittah.amahStandard = amahParam as AmahStandardId;
   }
   applyShittah(parsedShittah);
   // An earlier era opens at its overview, unless the address names a moment of its film.

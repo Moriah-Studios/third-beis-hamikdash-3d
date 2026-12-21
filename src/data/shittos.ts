@@ -77,6 +77,17 @@ export interface ShittahOptions {
   ezrasNashimChambersRoof: 'unroofed' | 'roofed_perimeter'
   beisHaMokedRoof: 'kipah_dome' | 'flat_terrace'
   shulchanTubes: 'chachamim_senifim' | 'r_yehudah_no_senifim'
+  harHaBayisAlignment: 'koren_rock' | 'radbaz_tiferes' | 'goren_south'
+  techeilesHue: 'murex_sky' | 'radzyn_indigo'
+  mishkanYeriosSide: 'rashi_outside' | 'ramban_inside'
+  rishonTenVessels: 'all_ten_active' | 'moshe_only'
+  nerMaaraviWicks: 'middle_inward' | 'westernmost' | 'second_east'
+  menorahGoblets: 'upright' | 'inverted_rambam'
+  meilBellsPlacement: 'between_pomegranates' | 'inside_pomegranates'
+  soregMaterial: 'limestone_lattice' | 'wooden_slats'
+  altarMaarachos: 'r_yose_three' | 'r_meir_four' | 'r_yehudah_two'
+  aronFateCutaway: 'hidden_under_devir' | 'exiled_bavel'
+  sheniParochesCount: 'double_traksin' | 'r_yose_single'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -138,6 +149,17 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   ezrasNashimChambersRoof: 'unroofed',
   beisHaMokedRoof: 'kipah_dome',
   shulchanTubes: 'chachamim_senifim',
+  harHaBayisAlignment: 'koren_rock',
+  techeilesHue: 'murex_sky',
+  mishkanYeriosSide: 'rashi_outside',
+  rishonTenVessels: 'all_ten_active',
+  nerMaaraviWicks: 'middle_inward',
+  menorahGoblets: 'upright',
+  meilBellsPlacement: 'between_pomegranates',
+  soregMaterial: 'limestone_lattice',
+  altarMaarachos: 'r_yose_three',
+  aronFateCutaway: 'hidden_under_devir',
+  sheniParochesCount: 'double_traksin',
 }
 
 interface PresetText {
@@ -175,7 +197,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'rambam_rebbe',
     parent: 'rambam_yechezkel',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper', menorahGoblets: 'inverted_rambam' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
       summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion. The Ezras Nashim is a schematic adaptation, 86 × 135 amos, fitted into the court of Yechezkel’s vision.',
@@ -240,6 +262,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       mishkanDegalim: 'rashi_colors',
       mishkanAltarHeight: 'r_yose_10',
       ezrasNashimGallery: 'four_sides',
+      soregMaterial: 'wooden_slats',
     },
     en: {
       name: 'Rashi and Middos',
@@ -703,13 +726,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [146, 27, 118], target: [207, 8, 168], fov: 58 },
     en: {
       title: 'Ritzpah before the chambers',
-      optionA: choice('On the ground', 'Malbim describes a stone pavement raised on the ground, with the thirty chambers along it.', 'Yechezkel 40:17–18 · Malbim there'),
-      optionB: choice('On columns', 'An upper pavement on columns surrounds the court like a gallery. Its height and the spacing of its columns are reconstructed.', 'Yechezkel 40:17, 42:6 · Rashi, Radak and Metzudas David on 40:17'),
+      optionA: choice('On the ground', 'Radak and Malbim describe a stone pavement laid on the ground, with the thirty chambers along it.', 'Yechezkel 40:17–18 · Radak and Malbim there'),
+      optionB: choice('On columns', 'An upper pavement on columns surrounds the court like a gallery. Its height and the spacing of its columns are reconstructed.', 'Yechezkel 40:17, 42:6 · Rashi and Metzudas David on 40:17'),
     },
     he: {
       title: 'הרצפה שלפני הלשכות',
-      optionA: choice('על הקרקע', 'לפי המלבי״ם הרצפה היא ריצוף אבנים מוגבה על הקרקע, ושלושים הלשכות לאורכה.', 'יחזקאל מ, יז–יח · מלבי״ם שם'),
-      optionB: choice('על עמודים', 'רצפה עליונה על עמודים מקיפה את החצר כגזוזטרא. גובהה והמרווח שבין העמודים הם שחזור.', 'יחזקאל מ, יז; מב, ו · רש״י, רד״ק ומצודת דוד על מ, יז'),
+      optionA: choice('על הקרקע', 'לפי הרד״ק והמלבי״ם הרצפה היא ריצוף אבנים על הקרקע, ושלושים הלשכות לאורכה.', 'יחזקאל מ, יז–יח · רד״ק ומלבי״ם שם'),
+      optionB: choice('על עמודים', 'רצפה עליונה על עמודים מקיפה את החצר כגזוזטרא. גובהה והמרווח שבין העמודים הם שחזור.', 'יחזקאל מ, יז; מב, ו · רש״י ומצודת דוד על מ, יז'),
     },
   },
   {
@@ -776,7 +799,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       optionA: choice(
         'Yechezkel’s open Outer Court',
         'Yechezkel specifies only the 100 × 100 Azarah and the thirty outer chambers along the Ritzpah, without a separate Ezras Nashim enclosure.',
-        'Yechezkel 40:17–47 · Radak on Yechezkel 40:17',
+        'Yechezkel 40:17–47 · Rashi on Yechezkel 40:17 · Rambam, Hilchos Beis HaBechirah 1:4',
       ),
       optionB: choice(
         'Ezras Nashim · 4 Chambers & 15 Steps',
@@ -789,7 +812,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       optionA: choice(
         'חצר חיצונה פתוחה כיחזקאל',
         'בנבואת יחזקאל מפורשות העזרה והלשכות שברצפה החיצונה בלא מחיצת עזרת נשים נפרדת.',
-        'יחזקאל מ, יז–מז · רד״ק על יחזקאל מ, יז',
+        'יחזקאל מ, יז–מז · רש״י על יחזקאל מ, יז · רמב״ם הלכות בית הבחירה א, ד',
       ),
       optionB: choice(
         'עזרת נשים · ד׳ לשכות וט״ו מעלות',
@@ -799,17 +822,19 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'amahStandard', zone: 'scale_mount', values: ['rav_chaim_naeh', 'chazon_ish'],
+    key: 'amahStandard', zone: 'scale_mount', values: ['rav_chaim_naeh', 'rav_moshe_54', 'chazon_ish'],
     focusAmos: { pos: [150, 74, 112], target: [-30, 18, 0], fov: 60 },
     en: {
       title: 'Length of the amah',
       optionA: choice('Rav Chaim Naeh (48 cm)', 'An amah of 48 cm. The thickness of the walls, the height of the rooms and every vessel follow it.', 'Rav Chaim Naeh, Shiurei Torah'),
-      optionB: choice('Chazon Ish (57.6 cm)', 'An amah of 57.6 cm makes every measure of the Mikdash one fifth longer. The walls and the city of today, the scale figures and the height of your eyes stay in metres.', 'Chazon Ish, Shiurin shel Torah'),
+      optionB: choice('Rav Moshe Feinstein (54 cm)', 'An amah of 21.25 inches (approx. 54 cm, an exact 9/8 ratio to 48 cm), making every measure of the Mikdash one eighth longer while present-day walls, scale figures and eye height stay in metres.', 'Rav Moshe Feinstein, Iggeros Moshe O.C. I:136 & Y.D. III:66'),
+      optionC: choice('Chazon Ish (57.6 cm)', 'An amah of 57.6 cm makes every measure of the Mikdash one fifth longer. The walls and the city of today, the scale figures and the height of your eyes stay in metres.', 'Chazon Ish, Shiurin shel Torah'),
     },
     he: {
       title: 'שיעור האמה',
       optionA: choice('שיעור רבי חיים נאה (48 ס״מ)', 'אמה בת 48 ס״מ. עובי הכתלים, גובה החללים וכל הכלים נמדדים לפיה.', 'הרב חיים נאה, שיעורי תורה'),
-      optionB: choice('שיעור חזון איש (57.6 ס״מ)', 'אמה בת 57.6 ס״מ מאריכה כל מידה במקדש בחמישית. הכתלים והעיר של ימינו, דמויות קנה המידה וגובה העיניים נשארים במטרים.', 'חזון איש, שיעורין של תורה'),
+      optionB: choice('הגר״מ פיינשטיין (54 ס״מ)', 'אמה בת 54 ס״מ (כ־21.25 אינץ׳, יחס מדויק של 9/8 משיעור 48 ס״מ) מאריכה כל מידה במקדש בשמינית. הכתלים והעיר של ימינו, דמויות קנה המידה וגובה העיניים נשארים במטרים.', 'הרב משה פיינשטיין, אגרות משה או״ח ח״א סי׳ קלו ויו״ד ח״ג סי׳ סו'),
+      optionC: choice('שיעור חזון איש (57.6 ס״מ)', 'אמה בת 57.6 ס״מ מאריכה כל מידה במקדש בחמישית. הכתלים והעיר של ימינו, דמויות קנה המידה וגובה העיניים נשארים במטרים.', 'חזון איש, שיעורין של תורה'),
     },
   },
   {
@@ -1391,6 +1416,166 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'תמיכת לחם הפנים בשולחן (סניפים מול מסגרת בלבד)',
       optionA: choice('חכמים ורמב״ם · ארבעה סניפים מפוצלים ו־28 חצאי קנים', 'ארבעה סניפי זהב מפוצלים עומדים בצדי השולחן ונושאים את עשרים ושמונה חצאי הקנים החלולים המפרידים בין החלות.', 'משנה מנחות יא, ו · בבלי מנחות צד ע״ב, צז ע״א · רמב״ם הלכות בית הבחירה ג, טו'),
       optionB: choice('רבי יהודה · חצאי קנים בתמיכת המסגרת (ללא סניפים)', 'לדעת רבי יהודה (מנחות צו ע״א; תוספתא מנחות יא, ג) לא היו סניפים כלל — מסגרת השולחן בת הטפח העמידה את החלות ואת חצאי הקנים.', 'בבלי מנחות צו ע״א · תוספתא מנחות יא, ג · רש״י על מנחות צו ע״א'),
+    },
+  },
+  {
+    key: 'harHaBayisAlignment', zone: 'scale_mount', values: ['koren_rock', 'radbaz_tiferes', 'goren_south'],
+    focusAmos: { pos: [320, 380, 340], target: [-60, 12, 20], fov: 62 },
+    en: {
+      title: 'Har HaBayis & Even HaShtiyah Alignment',
+      optionA: choice('R’ Zalman Koren · Even HaShtiyah at Dome of the Rock', 'Anchors the Kodesh HaKodashim and Even HaShtiyah directly on the exposed bedrock beneath the Dome of the Rock, aligning the 500 × 500 sacred square with the central plateau.', 'R’ Zalman Koren, Chatzeros Beis Hashem · Kaftor VaFerach Ch. 6 · Mishnah Middos 2:1'),
+      optionB: choice('Radbaz & Tiferes Yisrael · Northern Placement (“Rubo min HaDarom”)', 'Shifts the 500 × 500 sacred precinct northward so the largest open expanse lies to the south (“rubo min haDarom”, Middos 2:1), following Radbaz’s testimony and Tiferes Yisrael.', 'Shu”t HaRadbaz II:691 · Mishnah Middos 2:1 · Tiferes Yisrael on Middos 2:1'),
+      optionC: choice('R’ Shlomo Goren · Southern Shift on the Mount', 'Places the Sanctuary and 500 × 500 precinct slightly further south on the Herodian platform to reconcile the retaining walls, southern gates, and bedrock contours.', 'R’ Shlomo Goren, Har HaBayis (1992) · Mishnah Middos 2:1'),
+    },
+    he: {
+      title: 'מיקום המקדש ואבן השתייה בהר הבית',
+      optionA: choice('הרב זלמן קורן · אבן השתייה בכיפת הסלע', 'מעמיד את קודש הקודשים ואבן השתייה ישירות על הסלע שתחת כיפת הסלע, ומיישר את ריבוע חמש מאות האמות עם הרמה המרכזית.', 'הרב זלמן קורן, חצרות בית ה׳ · כפתור ופרח פרק ו · משנה מדות ב, א'),
+      optionB: choice('רדב״ז ותפארת ישראל · מיקום צפוני (״רובו מן הדרום״)', 'מסיט את מתחם חמש מאות האמות צפונה כדי שהשטח הפנוי הרחב ביותר יהיה בדרום (״רובו מן הדרום״, מדות ב, א), כעדות הרדב״ז ופירוש תפארת ישראל.', 'שו״ת הרדב״ז ח״ב סי׳ תרצא · משנה מדות ב, א · תפארת ישראל על מדות ב, א'),
+      optionC: choice('הרב שלמה גורן · הסטה דרומה על הר הבית', 'ממקם את ההיכל וריבוע חמש מאות האמות מעט דרומה יותר על המתחם ההרודיאני להתאמת כתלי התמך, שערי הדרום ופני הסלע.', 'הרב שלמה גורן, הר הבית (תשנ״ב) · משנה מדות ב, א'),
+    },
+  },
+  {
+    key: 'techeilesHue', zone: 'vessels_garments', values: ['murex_sky', 'radzyn_indigo'],
+    focusAmos: { pos: [-94.6, 11.9, 2.4], target: [-93.6, 11.5, 0], fov: 38 },
+    en: {
+      title: 'Hue of Techeiles Wool',
+      optionA: choice('Rav Herzog · Murex Sky / Royal Blue', 'Sunlit sky-blue to royal-blue wool dyed from the Mediterranean Murex trunculus (Argamon Keihei Kotzim), matching the Talmudic comparison of Techeiles to the sea and the sky.', 'Bavli Menachos 43b · Chullin 89a · Rav Yitzchak Isaac HaLevi Herzog, Hebrew Porphyrology'),
+      optionB: choice('Radzyner Rebbe · Deep Sea-Indigo', 'Deep, rich sea-indigo wool following the Radzyner Rebbe’s classic monographs on the Chilazon and the dark azure shade of the deep ocean.', 'Radzyner Rebbe, Sefunei Temunei Chol · Pesil Techeiles · Rambam, Hilchos Tzitzis 2:1'),
+    },
+    he: {
+      title: 'גוון צמר התכלת',
+      optionA: choice('הרב הרצוג · תכלת שמים (ארגמון קהה קוצים)', 'צמר בגוון כחול־שמים מלכותי המופק מחילזון הארגמון קהה הקוצים, כמאמר חז״ל שהתכלת דומה לים וים דומה לרקיע.', 'בבלי מנחות מג ע״ב · בבלי חולין פט ע״א · הרב יצחק אייזיק הלוי הרצוג'),
+      optionB: choice('האדמו״ר מראדזין · תכלת עמוקה (כחול ים כהה)', 'צמר בגוון כחול־אינדיגו עמוק של לב הים, על פי חיבורי האדמו״ר מראדזין בספוני טמוני חול ופתיל תכלת.', 'האדמו״ר מראדזין, ספוני טמוני חול · פתיל תכלת · רמב״ם הלכות ציצית ב, א'),
+    },
+  },
+  {
+    key: 'mishkanYeriosSide', zone: 'sanctuary', values: ['rashi_outside', 'ramban_inside'],
+    focusAmos: { pos: [-96, 8, 12], target: [-114, 5, 0], fov: 50 },
+    en: {
+      title: 'Mishkan Yeri’os Draping (Outside vs. Inside Kerashim)',
+      optionA: choice('Rashi · Draped Outside the Kerashim', 'The ten woven tapestry curtains of Techeiles, Argaman, Tola’as Shani, and linen drape over the roof and down the outer face of the gilded planks, leaving the bottom amah of sockets visible.', 'Shemos 26:1 · Rashi there · Bavli Shabbos 28b, 98b'),
+      optionB: choice('Ramban · Hung Inside Lining the Walls', 'The patterned Yeri’os hang along the inner walls of the Mishkan facing the sanctuary interior so their woven Cheruvim line the room rather than being hidden behind the goat-hair curtains.', 'Ramban on Shemos 26:1 · Shemos 26:1–6'),
+    },
+    he: {
+      title: 'יריעות המשכן (מחוץ לקרשים מול מבפנים)',
+      optionA: choice('רש״י · פרושות מחוץ לקרשים', 'עשר יריעות התכלת, הארגמן, תולעת השני והשש פרושות על הגג ויורדות מבחוץ על גבי הקרשים המצופים זהב, ואמת האדנים מגולה למטה.', 'שמות כו, א · רש״י שם · בבלי שבת כח ע״ב, צח ע״ב'),
+      optionB: choice('רמב״ן · תלויות מבפנים על פני הקרשים', 'היריעות המעוטרות בכרובים תלויות מבפנים על פני כתלי המשכן כדי שיראו בתוך הקודש ולא יתכסו תחת יריעות העיזים.', 'רמב״ן על שמות כו, א · שמות כו, א–ו'),
+    },
+  },
+  {
+    key: 'rishonTenVessels', zone: 'vessels_garments', values: ['all_ten_active', 'moshe_only'],
+    focusAmos: { pos: [-76, 7, 0], target: [-98, 2, 0], fov: 56 },
+    en: {
+      title: 'King Shlomo’s Ten Shulchanos & Ten Menoros',
+      optionA: choice('R’ Yose b’R’ Yehudah & R’ Elazar b’R’ Shammua · All Ten Active', 'All ten golden tables made by King Shlomo held arranged loaves of Lechem HaPanim, and all ten golden Menoros flanking Moshe’s were kindled in the First Temple Heichal.', 'Bavli Menachos 98b–99a · Melachim I 7:48–49 · Divrei HaYamim II 4:7–8'),
+      optionB: choice('Tanna Kamma & Rambam · Only Moshe’s Original Active', 'Although King Shlomo placed ten tables and ten Menoros in the Heichal, only Moshe’s original Shulchan held the Lechem HaPanim and only Moshe’s original Menorah was kindled.', 'Bavli Menachos 99a · Rambam, Hilchos Beis HaBechirah 3:12'),
+    },
+    he: {
+      title: 'עשרת השולחנות ועשר המנורות של שלמה',
+      optionA: choice('רבי יוסי ברבי יהודה ורבי אלעזר בן שמוע · כולם בשימוש', 'על כל עשרת השולחנות שעשה שלמה סידרו את לחם הפנים, ואת כל עשר מנורות הזהב שבהיכל הדליקו בבית ראשון.', 'בבלי מנחות צח ע״ב–צט ע״א · מלכים א ז, מח–מט · דברי הימים ב ד, ז–ח'),
+      optionB: choice('תנא קמא ורמב״ם · רק שולחנו ומנורתו של משה בשימוש', 'אף ששלמה העמיד עשרה שולחנות ועשר מנורות בהיכל, לא סידרו אלא על שולחנו של משה ולא הדליקו אלא במנורתו של משה.', 'בבלי מנחות צט ע״א · רמב״ם הלכות בית הבחירה ג, יב'),
+    },
+  },
+  {
+    key: 'nerMaaraviWicks', zone: 'vessels_garments', values: ['middle_inward', 'westernmost', 'second_east'],
+    focusAmos: { pos: [-103.5, 13.0, 6.2], target: [-99, 12.6, 7.5], fov: 40 },
+    en: {
+      title: 'Ner Maaravi & Menorah Wick Orientation',
+      optionA: choice('R’ Elazar b’R’ Shimon & Rambam · Middle Lamp West, Six Inward', 'With the Menorah aligned north–south, the central shaft lamp faces west toward the Kodesh HaKodashim (Ner Maaravi), and the three lamps on either side angle inward toward the central shaft.', 'Bavli Menachos 98b · Bavli Shabbos 22b · Rambam, Hilchos Beis HaBechirah 3:8'),
+      optionB: choice('Rebbi · Westernmost Lamp Perpetual', 'With the Menorah aligned east–west, the westernmost lamp at the end nearest the Paroches is the perpetual Ner Maaravi burning before Hashem.', 'Bavli Menachos 98b · Bamidbar 8:2'),
+      optionC: choice('Sifra Emor & Megillah 21b · Second Lamp from East Perpetual', 'Identifies the miraculous perpetual Ner Maaravi as the second lamp from the eastern end of the Menorah, from which the remaining lamps were kindled.', 'Sifra Emor 13:8 · Bavli Megillah 21b · Bavli Yoma 39a'),
+    },
+    he: {
+      title: 'נר מערבי וכיוון פתילות המנורה',
+      optionA: choice('רבי אלעזר ברבי שמעון ורמב״ם · נר אמצעי למערב וששת הנרות כלפיו', 'כשהמנורה עומדת בין צפון לדרום, הנר האמצעי פונה כלפי מערב אל קודש הקודשים, וששת הנרות שמשני צדדיו פונים כלפי הקנה האמצעי.', 'בבלי מנחות צח ע״ב · בבלי שבת כב ע״ב · רמב״ם הלכות בית הבחירה ג, ח'),
+      optionB: choice('רבי · הנר המערבי ביותר תדיר', 'כשהמנורה עומדת ממזרח למערב, הנר המערבי ביותר הסמוך לפרוכת הוא הנר המערבי שדלק בתמידות לפני ה׳.', 'בבלי מנחות צח ע״ב · במדבר ח, ב'),
+      optionC: choice('ספרא אמור ומגילה כא ע״ב · הנר השני מן המזרח תדיר', 'מזהה את הנר המערבי שדלק בנס כנר השני מן הצד המזרחי של המנורה, וממנו הדליקו את שאר הנרות.', 'ספרא אמור יג, ח · בבלי מגילה כא ע״ב · בבלי יומא לט ע״א'),
+    },
+  },
+  {
+    key: 'menorahGoblets', zone: 'vessels_garments', values: ['upright', 'inverted_rambam'],
+    focusAmos: { pos: [-103.2, 12.6, 6.5], target: [-99, 12.0, 7.5], fov: 38 },
+    en: {
+      title: 'Orientation of the Menorah Goblets (Gevi’im)',
+      optionA: choice('Rashi & Rambam Text · Upright Alexandrian Goblets', 'The twenty-two almond-blossom goblets open upward like tall narrow Alexandrian drinking cups along the central shaft and six branches.', 'Shemos 25:33 · Rashi there · Rambam, Hilchos Beis HaBechirah 3:9'),
+      optionB: choice('Rambam Autograph Drawing · Inverted Conical Goblets', 'Follows Rambam’s own manuscript diagram in his Commentary to the Mishnah (expounded in Likkutei Sichos), showing inverted conical triangular goblets with the wider base facing down.', 'Rambam, Peirush HaMishnayos, Menachos 3:7 · Likkutei Sichos Vol. 21 Terumah'),
+    },
+    he: {
+      title: 'כיוון גביעי המנורה',
+      optionA: choice('רש״י ולשון הרמב״ם · גביעים זקופים ככוסות אלכסנדריים', 'עשרים ושנים הגביעים המשוקדים פונים כלפי מעלה ככוסות אלכסנדריים ארוכים וקצרים על הקנה המרכזי וששת הקנים.', 'שמות כה, לג · רש״י שם · רמב״ם הלכות בית הבחירה ג, ט'),
+      optionB: choice('ציור הרמב״ם בפירוש המשנה · גביעים הפוכים מחודדים', 'על פי כתב יד ציור הרמב״ם בפירוש המשנה (וכמבואר בליקוטי שיחות), הגביעים משולשים והפוכים כשחלקם הרחב פונה כלפי מטה.', 'רמב״ם פירוש המשנה למנחות ג, ז · ליקוטי שיחות חלק כא תרומה'),
+    },
+  },
+  {
+    key: 'meilBellsPlacement', zone: 'vessels_garments', values: ['between_pomegranates', 'inside_pomegranates'],
+    focusAmos: { pos: [-94.6, 11.1, 2.4], target: [-93.6, 11, 0], fov: 37 },
+    en: {
+      title: 'Placement of the Me’il Bells & Pomegranates',
+      optionA: choice('Rashi, Rashbam & Rambam · Alternating Between Pomegranates', 'Each golden bell hangs visibly along the hem of the Techeiles Me’il directly between two solid woven pomegranates (“a golden bell and a pomegranate”).', 'Shemos 28:33–34 · Rashi & Rashbam there · Rambam, Hilchos Klei HaMikdash 9:4'),
+      optionB: choice('Ramban · Enclosed Inside Hollow Pomegranates', 'Reads “between them” (b’socham) as inside: the golden bells hang tucked within hollow woven pomegranates so they chime from inside the fruit around the hem.', 'Ramban on Shemos 28:31, 39:25–26 · Ra’avad on Hilchos Klei HaMikdash 9:4'),
+    },
+    he: {
+      title: 'מיקום פעמוני המעיל ביחס לרימונים',
+      optionA: choice('רש״י, רשב״ם ורמב״ם · פעמון ורימון לסירוגין', 'כל פעמון זהב תלוי בגלוי בשולי מעיל התכלת בין שני רימונים ארוגים (״פעמון זהב ורימון״ לסירוגין).', 'שמות כח, לג–לד · רש״י ורשב״ם שם · רמב״ם הלכות כלי המקדש ט, ד'),
+      optionB: choice('רמב״ן · הפעמונים בתוך הרימונים החלולים', 'מפרש ״בתוכם״ כפשוטו: פעמוני הזהב נתונים בתוך הרימונים החלולים הארוגים ומצלצלים מתוכם סביב שולי המעיל.', 'רמב״ן על שמות כח, לא; לט, כה–כו · ראב״ד על הלכות כלי המקדש ט, ד'),
+    },
+  },
+  {
+    key: 'soregMaterial', zone: 'courts_gates', values: ['limestone_lattice', 'wooden_slats'],
+    focusAmos: { pos: [193, 10, 22], target: [172, 2, 10], fov: 55 },
+    en: {
+      title: 'Soreg Lattice Material (Stone vs. Wooden Slats)',
+      optionA: choice('Pierced Limestone Balustrade', 'A ten-tefach-high carved pierced Jerusalem limestone lattice enclosing the Chel, matching the classical Herodian stone balustrade tradition.', 'Mishnah Middos 2:3 · Rambam, Hilchos Beis HaBechirah 5:3'),
+      optionB: choice('Bartenura, Tiferes Yisrael & Aruch HaShulchan HaAsid · Wooden Slats', 'Follows Bartenura, Tiferes Yisrael, and Aruch HaShulchan HaAsid reading Soreg (Middos 2:3) as diagonal woven wooden slats (dappei etz) interlaced like a lattice bed-frame.', 'Bartenura & Tiferes Yisrael on Middos 2:3 · Aruch HaShulchan HaAsid, Beis HaBechirah 14:4'),
+    },
+    he: {
+      title: 'חומר הסורג (אבן מגולפת מול דפי עץ)',
+      optionA: choice('סורג אבן גיר מגולפת', 'מחיצת אבן גיר ירושלמית מסורגת בגובה עשרה טפחים המקיפה את החיל, כמסורת סורג האבן של בית שני.', 'משנה מדות ב, ג · רמב״ם הלכות בית הבחירה ה, ג'),
+      optionB: choice('ברטנורא, תפארת ישראל וערוך השולחן העתיד · דפי עץ שזורים', 'לפי הברטנורא, תפארת ישראל וערוך השולחן העתיד (מדות ב, ג) היה הסורג עשוי דפי עץ ארוגים באלכסון כמין מיטה מסורגת.', 'ברטנורא ותפארת ישראל על מדות ב, ג · ערוך השולחן העתיד, בית הבחירה יד, ד'),
+    },
+  },
+  {
+    key: 'altarMaarachos', zone: 'azarah_altar', values: ['r_yose_three', 'r_meir_four', 'r_yehudah_two'],
+    focusAmos: { pos: [17, 25, 16], target: [1, 14, 2], fov: 60 },
+    en: {
+      title: 'Number of Fires (Ma’arachos) on the Outer Altar',
+      optionA: choice('R’ Yose & Rambam · 3 Daily / 4 on Yom Kippur', 'Three daily woodpiles burn on the Outer Altar — the Great Fire for sacrifices, the Ketores coal fire, and the perpetual fire-maintenance pyre — plus a fourth on Yom Kippur.', 'Mishnah Yoma 4:6 · Bavli Yoma 45a · Rambam, Hilchos Temidin 2:1–4'),
+      optionB: choice('R’ Meir · 4 Daily / 5 on Yom Kippur', 'Adds a fourth daily woodpile for burning any unconsumed limbs and fats remaining overnight, rising to five fires on Yom Kippur.', 'Mishnah Yoma 4:6 · Bavli Yoma 45a–b'),
+      optionC: choice('R’ Yehudah · 2 Daily / 3 on Yom Kippur', 'Counts two daily fires on the altar hearth (the Great Fire and the Ketores coal fire), adding a third fire specifically for the Yom Kippur incense coals.', 'Mishnah Yoma 4:6 · Bavli Yoma 45a'),
+    },
+    he: {
+      title: 'מספר מערכות האש על המזבח החיצון',
+      optionA: choice('רבי יוסי ורמב״ם · שלוש מערכות (ארבע ביום הכיפורים)', 'בכל יום סדורות שלוש מערכות על המזבח — המערכה הגדולה, מערכה שנייה של קטורת ומערכה שלישית לקיום האש — וביום הכיפורים נוספת רביעית.', 'משנה יומא ד, ו · בבלי יומא מה ע״א · רמב״ם הלכות תמידין ומוספין ב, א–ד'),
+      optionB: choice('רבי מאיר · ארבע מערכות (חמש ביום הכיפורים)', 'מוסיף מערכה רביעית בכל יום להקטרת איברים ופדרים שלא נתאכלו מבעוד ערב, וביום הכיפורים חמש מערכות.', 'משנה יומא ד, ו · בבלי יומא מה ע״א–ע״ב'),
+      optionC: choice('רבי יהודה · שתי מערכות (שלוש ביום הכיפורים)', 'מונה שתי מערכות בכל יום (המערכה הגדולה ומערכת הקטורת), וביום הכיפורים נוספת מערכה שלישית לגחלי קטורת היום.', 'משנה יומא ד, ו · בבלי יומא מה ע״א'),
+    },
+  },
+  {
+    key: 'aronFateCutaway', zone: 'sanctuary', values: ['hidden_under_devir', 'exiled_bavel'],
+    focusAmos: { pos: [-111.5, -6.4, 11.4], target: [-124, -10.3, 0], fov: 50 },
+    en: {
+      title: 'Fate of the Aron HaBris in the Subterranean Cutaway',
+      optionA: choice('R’ Yehudah ben Lakish & Rambam · Hidden Beneath the Devir', 'King Yoshiyahu concealed the Aron HaBris, the Jar of Manna, Aharon’s flowering staff, and the anointing oil in King Shlomo’s deep subterranean vaults beneath the Kodesh HaKodashim.', 'Bavli Yoma 53b–54a · Rambam, Hilchos Beis HaBechirah 4:1'),
+      optionB: choice('R’ Eliezer & R’ Shimon ben Yochai · Exiled to Bavel', 'Holds that the Aron HaBris was carried into exile in Babylonia at the destruction of the First Temple, leaving the subterranean chamber beneath the Devir empty.', 'Bavli Yoma 53b · Yerushalmi Shekalim 6:1'),
+    },
+    he: {
+      title: 'מקום ארון הברית בחתך התת־קרקעי',
+      optionA: choice('רבי יהודה בן לקיש ורמב״ם · גנוז מתחת לדביר', 'המלך יאשיהו גנז את ארון הברית עם צנצנת המן, מטה אהרון ושמן המשחה במטמוניות העמוקות והעקלקלות שהכין שלמה מתחת לקודש הקודשים.', 'בבלי יומא נג ע״ב–נד ע״א · רמב״ם הלכות בית הבחירה ד, א'),
+      optionB: choice('רבי אליעזר ורבי שמעון בן יוחאי · גלה לבבל', 'סוברים שארון הברית גלה לבבל בחורבן בית ראשון, והחדר התת־קרקעי שמתחת לדביר עומד ריק.', 'בבלי יומא נג ע״ב · ירושלמי שקלים ו, א'),
+    },
+  },
+  {
+    key: 'sheniParochesCount', zone: 'second_temple', values: ['double_traksin', 'r_yose_single'],
+    focusAmos: { pos: [-96, 28, 3], target: [-113, 30, 0], fov: 62 },
+    en: {
+      title: 'Bayis Sheni Paroches (Two Offset Curtains vs. Single)',
+      optionA: choice('Tanna Kamma & Rambam · Two Offset Curtains (Amah Traksin)', 'Because of the halachic doubt whether the one-amah Traksin wall belonged to the Heichal or the Devir, two curtains hung one amah apart — outer folded back on the south, inner on the north.', 'Mishnah Yoma 5:1 · Bavli Yoma 51b–52b · Rambam, Hilchos Beis HaBechirah 4:2'),
+      optionB: choice('R’ Yose · One Single Paroches', 'R’ Yose rules that only a single Paroches separated the Heichal from the Kodesh HaKodashim in the Second Temple, as written “and the Paroches shall divide for you” (Shemos 26:33).', 'Mishnah Yoma 5:1 · Bavli Yoma 51b · Shemos 26:33'),
+    },
+    he: {
+      title: 'מספר הפרוכות בבית שני (שתיים מול אחת)',
+      optionA: choice('תנא קמא ורמב״ם · שתי פרוכות (אמה טרקסין)', 'מפני הספק אם אמה טרקסין קדושתה כלפנים או כלחוץ תלו שתי פרוכות וביניהן אמה — החיצונה פרופה מן הדרום והפנימית מן הצפון.', 'משנה יומא ה, א · בבלי יומא נא ע״ב–נב ע״ב · רמב״ם הלכות בית הבחירה ד, ב'),
+      optionB: choice('רבי יוסי · פרוכת אחת בלבד', 'רבי יוסי אומר שלא הייתה שם אלא פרוכת אחת בלבד המבדילה בין ההיכל לקודש הקודשים, שנאמר ״והבדילה הפרוכת לכם״ (שמות כו, לג).', 'משנה יומא ה, א · בבלי יומא נא ע״ב · שמות כו, לג'),
     },
   },
 ]

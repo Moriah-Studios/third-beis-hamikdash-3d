@@ -267,6 +267,7 @@ export const LOCALE_FR: LocalePack = {
     archaeologySources: 'Contexte archéologique et sources primaires',
     archaeologyNote: 'Contexte archéologique — Découvertes présentées à titre de repère historique à côté du modèle. Les mesures primaires de la Torah et de ‘Hazal régissent toujours l’architecture.',
     sourcesChazonIshNote: 'Les dimensions du texte reflètent l’amah de 48 cm ; le modèle 3D en direct, l’outil Mesurer, la Coupe du Sanctuaire et le Studio des Kéilim utilisent 57,6 cm (‘Hazon Ich). Les mesures archéologiques restent inchangées.',
+    sourcesRavMosheNote: 'Les dimensions du texte reflètent l’amah de 48 cm ; le modèle 3D en direct, l’outil Mesurer, la Coupe du Sanctuaire et le Studio des Kéilim utilisent 54 cm (Rav Moshé Feinstein). Les mesures archéologiques restent inchangées.',
     torahCategories: 'Sources de la Torah et de ‘Hazal',
     granularDetails: 'Détails précis',
     detailsSources: 'Détails et leurs sources',
@@ -461,6 +462,7 @@ export const LOCALE_FR: LocalePack = {
     walkHint: 'Marcher à hauteur des yeux, 1,65 m (F)',
     exitWalk: 'Quitter la marche',
     chazonIshBadge: '57,6 cm',
+    ravMosheBadge: 'Rav Moshé · 54 cm',
     walkHelp: 'Marche à hauteur des yeux · W A S D ou flèches pour avancer · glisser pour regarder · Shift plus vite · F pour voler',
     movePad: 'Déplacer',
     more: 'Plus de commandes',
@@ -717,7 +719,7 @@ export const LOCALE_FR: LocalePack = {
     },
     amahStandard: {
       title: 'Longueur de l’amah',
-      options: ['Rav ‘Haïm Naé (48 cm)', '‘Hazon Ich (57,6 cm)'],
+      options: ['Rav ‘Haïm Naé (48 cm)', 'Rav Moché Feinstein (54 cm)', '‘Hazon Ich (57,6 cm)'],
     },
     vesselOrientation: {
       title: 'Orientation de la Ménora et du Choul’han',
@@ -887,6 +889,65 @@ export const LOCALE_FR: LocalePack = {
     shulchanTubes: {
       title: 'Supports du Choul‘han (Sénifim vs Misguéret seule)',
       options: ['Sages et Rambam · 4 Sénifim fourchus et 28 demi-roseaux', 'R. Yéhouda · Demi-roseaux maintenus par la Misguéret (sans Sénifim)'],
+    },
+    harHaBayisAlignment: {
+      title: 'Positionnement du Temple sur le Har HaBayith',
+      options: [
+        'R’ Zalman Koren · Even HaChtiya au Dôme du Rocher',
+        'Radbaz et Tiféreth Israël · Décalage sud « rouvo min haDarom »',
+        'Rav Chélomo Goren · Relevé du Har HaBayith (~50 cm)',
+      ],
+    },
+    techeilesHue: {
+      title: 'Teinte de la laine Tékhélèth',
+      options: ['Rav Herzog · Bleu ciel / royal (Murex)', 'Rabbi de Radzyn · Indigo marin profond'],
+    },
+    mishkanYeriosSide: {
+      title: 'Emplacement des Yérioth du Michkan (extérieur vs intérieur)',
+      options: ['Rachi · À l’extérieur des Kérachim', 'Ramban · Tendues à l’intérieur contre les murs'],
+    },
+    rishonTenVessels: {
+      title: 'Les dix Choul’hanoth et dix Ménoroth de Chélomo (Premier Temple)',
+      options: [
+        'R’ Yossé b’R’ Yéhouda et R’ Élazar · Les 10 tables garnies et 10 Ménoroth allumées',
+        'Tanna Kamma et Rambam · Seuls la table et la Ménora de Moché en service',
+      ],
+    },
+    nerMaaraviWicks: {
+      title: 'Ner HaMaaravi et orientation des mèches',
+      options: [
+        'R’ Élazar b’R’ Chimon et Rambam · Lampe centrale vers l’ouest, 6 vers le centre',
+        'Rabbi · Lampe la plus à l’ouest perpétuelle',
+        'Sifra et Méguila 21b · 2e lampe depuis l’est perpétuelle',
+      ],
+    },
+    menorahGoblets: {
+      title: 'Forme des coupes de la Ménora (Guéviim)',
+      options: ['Rachi et texte du Rambam · Coupes alexandrines droites', 'Dessin du Rambam · Coupes coniques inversées'],
+    },
+    meilBellsPlacement: {
+      title: 'Disposition des clochettes du Me’il',
+      options: ['Rachi et Rambam · En alternance entre les grenades', 'Ramban · Enfermées dans des grenades creuses'],
+    },
+    soregMaterial: {
+      title: 'Matériau du Soreg',
+      options: ['Balustrade en pierre calcaire ajourée', 'Bartenoura et Tiféreth Israël · Lattes de bois croisées'],
+    },
+    altarMaarachos: {
+      title: 'Nombre de bûchers (Maarakhoth) sur l’autel',
+      options: [
+        'R’ Yossé · 3 quotidiens / 4 à Yom Kippour',
+        'R’ Méir · 4 quotidiens / 5 à Yom Kippour',
+        'R’ Yéhouda · 2 quotidiens / 3 à Yom Kippour',
+      ],
+    },
+    aronFateCutaway: {
+      title: 'Destin de l’Aron dans la coupe souterraine',
+      options: ['R’ Yéhouda ben Lakich · Caché sous le Dvir', 'R’ Éliézer et R’ Chimon · Exilé à Babylone, crypte vide'],
+    },
+    sheniParochesCount: {
+      title: 'Nombre de Parokhoth au Second Temple',
+      options: ['Tanna Kamma · Deux voiles décalés (Amah Traksin)', 'R’ Yossé · Une seule Parokheth'],
     },
   },
   stories: {

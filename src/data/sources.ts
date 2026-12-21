@@ -1627,7 +1627,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'tzitz', category: 'garments', titleEn: 'Tzitz · gold forehead plate', titleHe: 'ציץ נזר הקודש',
     focusAmos: view([-95.6, 13.65, 0.1], [-93.97, 13.53, 0], 21),
     dimension: '2 etzbaos · 1/12 amah · 0.04 m nominal width',
-    summary: 'Blue ties secure a curved gold plate. Its one-line inscription reads קדש לה׳ (spelled without the vav, Shmos 28:36; Rambam, Hilchos Klei HaMikdash 9:1) using an abbreviated Divine Name.',
+    summary: 'Blue ties secure a curved gold plate inscribed קדש לה׳ (spelled without the vav, Shmos 28:36; Rambam, Hilchos Klei HaMikdash 9:1) using an abbreviated Divine Name. Rambam rules it is written on two lines (“LaHashem” above “Kodesh”, default in the Tzitz Shittah toggle), while Rabbi Eliezer b’R’ Yosi testified to seeing it on one line in Rome (Shabbos 63b).',
     citations: [
       ex('28:36–38', 'Specifies gold, the dedication, forehead placement and techeiles fastening.'),
       bavli('Shabbos', '63b', 'Records two fingerbreadths, a two-line layout and an eyewitness account of one line.'),

@@ -259,6 +259,7 @@ export const LOCALE_ES = {
     archaeologySources: 'Contexto arqueológico y primario',
     archaeologyNote: 'Contexto arqueológico — Hallazgos excavados mostrados como referencia histórica junto al modelo. Las medidas primarias de la Torá y de Jazal siempre rigen la arquitectura.',
     sourcesChazonIshNote: 'Las dimensiones en el texto de las fuentes reflejan la amá de 48 cm; el modelo 3D en vivo, la herramienta de medición, el corte del Santuario y el Estudio de Keilim usan 57.6 cm (Jazón Ish). Las medidas arqueológicas no cambian.',
+    sourcesRavMosheNote: 'Las dimensiones en el texto de las fuentes reflejan la amá de 48 cm; el modelo 3D en vivo, la herramienta de medición, el corte del Santuario y el Estudio de Keilim usan 54 cm (Rav Moshé Feinstein). Las medidas arqueológicas no cambian.',
     torahCategories: 'Fuentes de la Torá y de Jazal',
     granularDetails: 'Detalles específicos',
     detailsSources: 'Detalles y sus fuentes',
@@ -454,6 +455,7 @@ export const LOCALE_ES = {
     walkHint: 'Caminar a la altura de los ojos, 1.65 m (F)',
     exitWalk: 'Salir de caminar',
     chazonIshBadge: '57.6 cm',
+    ravMosheBadge: 'Rav Moshé · 54 cm',
     walkHelp: 'Caminando a la altura de los ojos · W A S D o flechas para caminar · arrastre para mirar · Shift más rápido · F para volar',
     movePad: 'Moverse',
     more: 'Más controles',
@@ -759,6 +761,7 @@ export const LOCALE_ES = {
       title: 'Longitud de la amá',
       options: {
         rav_chaim_naeh: 'Rav Jaim Naé (48 cm)',
+        rav_moshe_54: 'Rav Moshé Feinstein (54 cm)',
         chazon_ish: 'Jazón Ish (57.6 cm)',
       },
     },
@@ -1050,6 +1053,86 @@ export const LOCALE_ES = {
       options: {
         chachamim_senifim: 'Sabios y Rambam · 4 Senifim bifurcados y 28 medias cañas',
         r_yehudah_no_senifim: 'R. Yehudá · Medias cañas apoyadas en la Misguéret (sin Senifim)',
+      },
+    },
+    harHaBayisAlignment: {
+      title: 'Ubicación del Templo en el Har HaBayit',
+      options: {
+        koren_rock: 'R’ Zalman Koren · Even HaShtiyah en la Cúpula de la Roca',
+        radbaz_tiferes: 'Radbaz y Tiféret Israel · Desplazamiento sur «rubo min haDarom»',
+        goren_south: 'Rav Shlomó Goren · Medición del Har HaBayit (~50 cm)',
+      },
+    },
+    techeilesHue: {
+      title: 'Tono de la lana Tejélet',
+      options: {
+        murex_sky: 'Rav Herzog · Azul cielo / real (Murex)',
+        radzyn_indigo: 'Rebe de Radzyn · Índigo marino profundo',
+      },
+    },
+    mishkanYeriosSide: {
+      title: 'Ubicación de las Yeriot del Mishkán (exterior frente a interior)',
+      options: {
+        rashi_outside: 'Rashi · Por fuera de los Kerashim',
+        ramban_inside: 'Rambán · Colgadas por dentro revistiendo los muros',
+      },
+    },
+    rishonTenVessels: {
+      title: 'Las diez mesas y diez Menorot de Shlomó (Primer Templo)',
+      options: {
+        all_ten_active: 'R’ Yosi b’R’ Yehudá y R’ Elazar · Las 10 mesas con pan y 10 Menorot encendidas',
+        moshe_only: 'Tana Kama y Rambam · Solo la mesa y Menorah originales de Moshé activas',
+      },
+    },
+    nerMaaraviWicks: {
+      title: 'Ner HaMaaraví y orientación de las mechas',
+      options: {
+        middle_inward: 'R’ Elazar b’R’ Shimón y Rambam · Lámpara central al oeste, 6 hacia el centro',
+        westernmost: 'Rabí · Lámpara más occidental perpetua',
+        second_east: 'Sifrá y Meguilá 21b · 2.ª lámpara desde el este perpetua',
+      },
+    },
+    menorahGoblets: {
+      title: 'Forma de las copas de la Menorah (Gueviím)',
+      options: {
+        upright: 'Rashi y texto del Rambam · Copas alejandrinas derechas',
+        inverted_rambam: 'Dibujo del Rambam · Copas cónicas invertidas',
+      },
+    },
+    meilBellsPlacement: {
+      title: 'Colocación de las campanillas del Meíl',
+      options: {
+        between_pomegranates: 'Rashi y Rambam · Alternando entre las granadas',
+        inside_pomegranates: 'Rambán · Encerradas dentro de granadas huecas',
+      },
+    },
+    soregMaterial: {
+      title: 'Material del Soreg',
+      options: {
+        limestone_lattice: 'Balaustrada de piedra caliza calada',
+        wooden_slats: 'Bartenura y Tiféret Israel · Listones diagonales de madera',
+      },
+    },
+    altarMaarachos: {
+      title: 'Número de piras (Maarajot) en el altar',
+      options: {
+        r_yose_three: 'R’ Yosi · 3 diarias / 4 en Yom Kipur',
+        r_meir_four: 'R’ Meir · 4 diarias / 5 en Yom Kipur',
+        r_yehudah_two: 'R’ Yehudá · 2 diarias / 3 en Yom Kipur',
+      },
+    },
+    aronFateCutaway: {
+      title: 'Destino del Arón en el corte subterráneo',
+      options: {
+        hidden_under_devir: 'R’ Yehudá ben Lakish · Oculto bajo el Devir',
+        exiled_bavel: 'R’ Eliézer y R’ Shimón · Exiliado a Bavel, bóveda vacía',
+      },
+    },
+    sheniParochesCount: {
+      title: 'Número de Parojot en el Segundo Templo',
+      options: {
+        double_traksin: 'Tana Kama · Dos cortinas desfasadas (Amá Traksín)',
+        r_yose_single: 'R’ Yosi · Una sola Parojet',
       },
     },
   },

@@ -8,6 +8,7 @@ import { tagSource } from '../engine/sourceTags'
 import { GLSL_NOISE } from '../materials/shaders'
 
 export type PresentDayMode = 'off' | 'overlay' | 'present_only'
+export type HarHaBayisAlignmentOption = 'koren_rock' | 'radbaz_tiferes' | 'goren_south'
 
 interface LandmarkText {
   label: string
@@ -146,8 +147,11 @@ export interface PresentDayMountController {
   getMode(): PresentDayMode
   getOpacity(): number
   setEra(era: TempleEraId): void
+  setHarHaBayisAlignment(mode: HarHaBayisAlignmentOption): void
   dispose(): void
 }
+
+export type PresentDayMount = PresentDayMountController
 
 // ---------------------------------------------------------------------------
 // Static geometry
@@ -2148,17 +2152,40 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
   const hidden = new Map<THREE.Object3D, boolean>()
   let mode: PresentDayMode = 'off'
   let opacity = 0.35
+  let alignment: HarHaBayisAlignmentOption = 'koren_rock'
   let disposed = false
   let ready = Promise.resolve()
 
+  function applyAlignment(target?: THREE.Group) {
+    if (!target) return
+    if (alignment === 'radbaz_tiferes') {
+      // Radbaz / Tiferes Yisrael ("rubo min haDarom"): subtle south-west alignment shift.
+      target.position.set(-6, 0, 14)
+      target.scale.set(1, 1, 1)
+    } else if (alignment === 'goren_south') {
+      // R' Shlomo Goren survey (~50 cm Har HaBayis datum & southern offset).
+      target.position.set(4, 0, 24)
+      target.scale.set(0.94, 1, 0.94)
+    } else {
+      target.position.set(0, 0, 0)
+      target.scale.set(1, 1, 1)
+    }
+    target.updateMatrixWorld(true)
+  }
+
   function construct() {
     const textures: THREE.Texture[] = []
+    // Alignment container holds the present-day Mount survey & glass silhouettes so
+    // `setHarHaBayisAlignment` shifts/scales today's Mount relative to the Temple & 500×500 footprint.
+    const alignmentGroup = new THREE.Group()
+    alignmentGroup.name = 'Present-day alignment'
+    group.add(alignmentGroup)
     // The realistic Mount and the glass one share the walls and the courts.
     const today = new THREE.Group(), overlay = new THREE.Group()
     const dome = tagSource(new THREE.Group(), 'even_hashtiyah')
     dome.name = 'Octagon above the Foundation Stone'
     today.add(dome)
-    group.add(today, overlay)
+    alignmentGroup.add(today, overlay)
     const path = `${import.meta.env.BASE_URL}textures/`
     const blocks = plainTexture('#b9a282'), aerial = plainTexture('#e6dcc6')
     for (const texture of [blocks, aerial]) {
@@ -2183,7 +2210,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     southernSteps(outer)
     gateOfMercy(outer)
     lowerKerbs(outer)
-    const walls = add(group, outer.finish(), stone, 'Herodian walls, arches and gates')
+    const walls = add(alignmentGroup, outer.finish(), stone, 'Herodian walls, arches and gates')
     walls.renderOrder = 1
 
     const mikvehBatch = new Masonry()
@@ -2192,7 +2219,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     mikvehGroup.name = 'Western Wall Plaza 70 CE Mikveh Cutaway'
     const mikvehMesh = add(mikvehGroup, mikvehBatch.finish(), stone, '70 CE destruction-sealed mikveh cutaway')
     mikvehMesh.renderOrder = 3
-    group.add(mikvehGroup)
+    alignmentGroup.add(mikvehGroup)
 
     const straightJointBatch = new Masonry()
     easternWallStraightJoint(straightJointBatch)
@@ -2207,7 +2234,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     )
     straightJointMesh.receiveShadow = true
     straightJointMesh.renderOrder = 3
-    group.add(straightJointGroup)
+    alignmentGroup.add(straightJointGroup)
 
     const seVaultsBatch = new Masonry()
     seSealedSingleGateAndVaults(seVaultsBatch)
@@ -2222,14 +2249,14 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     )
     seVaultsMesh.receiveShadow = true
     seVaultsMesh.renderOrder = 3
-    group.add(seVaultsGroup)
+    alignmentGroup.add(seVaultsGroup)
 
     const courts = new Court()
     courts.polygon(perimeter, () => esplanade)
     courts.polygon(prayerCourt, prayerLevel)
     courts.drape([photo(440, 1957), photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042)], 60, 5)
     courts.drape([photo(486, 1700), photo(611, 1692), photo(613, 1957), photo(440, 1957)], 7, 14)
-    const ground = add(group, courts.finish(), court, 'Esplanade, prayer court and southern excavations')
+    const ground = add(alignmentGroup, courts.finish(), court, 'Esplanade, prayer court and southern excavations')
     ground.castShadow = false
     ground.renderOrder = 2
 
@@ -2310,7 +2337,8 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         plantGroves(today, sheet)
       }),
     ]).then(() => undefined)
-    return { textures, today, overlay, walls, stone, court, front, line, ribbon, ghost, base, drawn: '' }
+    applyAlignment(alignmentGroup)
+    return { textures, alignmentGroup, today, overlay, walls, stone, court, front, line, ribbon, ghost, base, drawn: '' }
   }
   let model: ReturnType<typeof construct> | undefined
   let hillside: ReturnType<typeof clearHillside> | undefined
@@ -2386,6 +2414,11 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     get ready() { return ready },
     getMode: () => mode,
     getOpacity: () => opacity,
+    setHarHaBayisAlignment(next: HarHaBayisAlignmentOption) {
+      if (disposed) return
+      alignment = next
+      applyAlignment(model?.alignmentGroup)
+    },
     setOpacity(value) {
       if (disposed || !Number.isFinite(value)) return
       opacity = THREE.MathUtils.clamp(value, 0, 1)

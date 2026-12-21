@@ -92,7 +92,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   tzitz: {
     title: 'Tsits · plaque frontale en or',
     dimension: '2 ètsbaoth · 1/12 de coudée · 0,04 m de largeur nominale',
-    summary: 'Des cordons bleus maintiennent une plaque d’or incurvée. Son inscription sur une seule ligne se lit קדש לה׳ (orthographié sans vav, Chémoth 28:36 ; Rambam, Hilkhoth Klei HaMikdach 9:1), avec le Nom sacré abrégé.',
+    summary: 'Des cordons bleus maintiennent une plaque d’or incurvée gravée קדש לה׳ (orthographié sans vav, Chémoth 28:36 ; Rambam, Hilkhoth Klei HaMikdach 9:1), avec le Nom sacré abrégé. Le Rambam statue qu’elle est gravée sur deux lignes (« LaHachem » au-dessus de « Kodech », par défaut dans le sélecteur du Tsits), tandis que Rabbi Éliézer ben Rabbi Yossi a témoigné l’avoir vue sur une seule ligne à Rome (Chabbath 63b).',
     reconciliation: 'La graphie abrégée, la typographie, la bordure et le relief sont des choix modernes de présentation.',
   },
   meil: {

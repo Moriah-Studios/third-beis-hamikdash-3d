@@ -37,11 +37,16 @@ export const MATMONIYOS_BOUNDS = {
   z: [-6.8, 13.5],
 } as const;
 
+export type AronFateOption = 'hidden_under_devir' | 'exiled_bavel';
+
 export interface MatmoniyosController {
   readonly group: THREE.Group;
+  setAronFate(mode: AronFateOption): void;
   update(elapsed: number): void;
   dispose(): void;
 }
+
+export type MatmoniyosCutaway = MatmoniyosController;
 
 const TAU = Math.PI * 2;
 const LIMESTONE_TILE: readonly [number, number] = [
@@ -534,11 +539,17 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
 
   const daisTopY = -15.2;
 
+  // All 5 concealed relics live under `relicsRoot` so they batch separately from the carved chamber & stone dais
+  // and can be hidden cleanly under R' Eliezer & R' Shimon ben Yochai's opinion (Yoma 53b, `exiled_bavel`).
+  const relicsRoot = new THREE.Group();
+  relicsRoot.name = 'matmoniyos-relics-build';
+  dais.add(relicsRoot);
+
   // --- (A) Golden Aron HaBris with Zer Zahav, Badim poles & Cheruvim --------
   const aron = new THREE.Group();
   aron.name = 'matmoniyos-aron-habris';
   aron.position.set(-124.55, daisTopY, -0.2);
-  dais.add(aron);
+  relicsRoot.add(aron);
 
   // Stepped golden foot molding + acacia-and-gold chest (1.5 × 1.5 × 2.5 amos)
   addBox(aron, goldMat, -0.82, 0.82, 0, 0.14, -1.32, 1.32);
@@ -618,7 +629,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   const mannaJar = new THREE.Group();
   mannaJar.name = 'matmoniyos-tzintzenes-haman';
   mannaJar.position.set(-122.25, daisTopY, 1.58);
-  dais.add(mannaJar);
+  relicsRoot.add(mannaJar);
 
   const jarProfile = [
     [0.0, 0.0],
@@ -646,7 +657,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   const oilFlask = new THREE.Group();
   oilFlask.name = 'matmoniyos-shemen-hamishchah';
   oilFlask.position.set(-121.95, daisTopY, 0.42);
-  dais.add(oilFlask);
+  relicsRoot.add(oilFlask);
 
   const flaskProfile = [
     [0.0, 0.0],
@@ -675,7 +686,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   const mateh = new THREE.Group();
   mateh.name = 'matmoniyos-mateh-aharon';
   mateh.position.set(-122.35, daisTopY, -1.52);
-  dais.add(mateh);
+  relicsRoot.add(mateh);
 
   // Two low golden cradle rests supporting the blossoming staff
   for (const cz of [-0.72, 0.72]) {
@@ -728,7 +739,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   const argaz = new THREE.Group();
   argaz.name = 'matmoniyos-argaz-plishtim';
   argaz.position.set(-124.25, daisTopY, 2.15);
-  dais.add(argaz);
+  relicsRoot.add(argaz);
 
   addBox(argaz, goldMat, -0.58, 0.58, 0.0, 0.10, -0.44, 0.44);
   addBox(argaz, acaciaMat, -0.50, 0.50, 0.10, 0.64, -0.37, 0.37, CEDAR_TILE);
@@ -748,28 +759,49 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   // ---------------------------------------------------------------------------
   // The vault is one pick target. All its static surfaces are opaque or additive,
   // and none cast outdoor shadows. Keep their original normals and projected UVs.
+  // Batch chamber/dais separately from the 5 relics so `setAronFate('exiled_bavel')`
+  // leaves the carved subterranean vault and empty dais cleanly visible.
   group.updateMatrixWorld(true);
-  const batches = new Map<THREE.Material, THREE.Mesh[]>();
+  const staticBatches = new Map<THREE.Material, THREE.Mesh[]>();
+  const relicBatches = new Map<THREE.Material, THREE.Mesh[]>();
+  const isRelicMesh = (obj: THREE.Object3D): boolean => {
+    for (let cur: THREE.Object3D | null = obj; cur; cur = cur.parent) {
+      if (cur === relicsRoot) return true;
+    }
+    return false;
+  };
   group.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
-    let parts = batches.get(object.material);
-    if (!parts) batches.set(object.material, (parts = []));
+    const targetMap = isRelicMesh(object) ? relicBatches : staticBatches;
+    let parts = targetMap.get(object.material);
+    if (!parts) targetMap.set(object.material, (parts = []));
     parts.push(object);
   });
   const originals = geometries.splice(0);
-  for (const [material, parts] of batches) {
+  for (const [material, parts] of staticBatches) {
     const mesh = new THREE.Mesh(trackGeo(mergeRigidParts(group, parts)), material);
     mesh.name = material.name;
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
   }
-  group.remove(vaultGroup, shaftGroup);
+  const relicDisplayGroup = new THREE.Group();
+  relicDisplayGroup.name = 'matmoniyos-relics';
+  relicDisplayGroup.matrixAutoUpdate = false;
+  for (const [material, parts] of relicBatches) {
+    const mesh = new THREE.Mesh(trackGeo(mergeRigidParts(group, parts)), material);
+    mesh.name = `${material.name}-relic`;
+    mesh.matrixAutoUpdate = false;
+    relicDisplayGroup.add(mesh);
+  }
   for (const head of heads) {
     trackGeo(head.geometry);
-    group.add(head);
+    relicDisplayGroup.add(head);
   }
+  group.add(relicDisplayGroup);
+  group.remove(vaultGroup, shaftGroup);
   for (const geometry of originals) geometry.dispose();
-  batches.clear();
+  staticBatches.clear();
+  relicBatches.clear();
   group.matrixAutoUpdate = false;
 
   const moteGeo = trackGeo(new THREE.SphereGeometry(0.065, 6, 5));
@@ -802,6 +834,10 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
 
   return {
     group,
+    setAronFate(mode: AronFateOption): void {
+      if (disposed) return;
+      relicDisplayGroup.visible = mode === 'hidden_under_devir';
+    },
     update(elapsed: number): void {
       if (disposed || !group.visible) return;
       beamOuterMat.opacity = 0.12 + 0.035 * Math.sin(elapsed * 1.9);

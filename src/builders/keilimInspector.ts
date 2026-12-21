@@ -73,6 +73,9 @@ import {
   setAronPoles,
   setMenorahBase,
   setShulchanMisgeres,
+  type MenorahGobletsOption,
+  type NerMaaraviWicksOption,
+  type TecheilesOption,
   mapped,
   mesh,
   oval,
@@ -96,6 +99,7 @@ import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, ty
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
+import type { MeilBellsPlacementOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -1196,16 +1200,20 @@ interface VesselBuildContext {
   ownTexture(tex: THREE.Texture): THREE.Texture;
 }
 
-/** The Shittos that the Studio follows: loaf shape, Me'il bells, Aron poles, Menorah base, and Shulchan Misgeres. */
+/** The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles hue, Aron poles, Menorah base/goblets/wicks, and Shulchan Misgeres. */
 type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
+  menorahGoblets: MenorahGobletsOption;
+  nerMaaraviWicks: NerMaaraviWicksOption;
   shulchanMisgeres: 'rambam_below' | 'rashi_above';
+  techeilesHue: TecheilesOption;
+  meilBellsPlacement: MeilBellsPlacementOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
 
 /** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
-export function setKeilimStudioShittah(options: Partial<ShittahOptions> | null): void {
+export function setKeilimStudioShittah(options: (Partial<ShittahOptions> & Partial<StudioShittah>) | null): void {
   chosenShittah = options;
 }
 
@@ -1250,7 +1258,11 @@ function studioShittah(): StudioShittah {
     meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells,
     aronPoles: ext?.aronPoles ?? 'rashi_long',
     menorahBase: ext?.menorahBase ?? 'rambam_tripod',
+    menorahGoblets: ext?.menorahGoblets ?? 'inverted_rambam',
+    nerMaaraviWicks: ext?.nerMaaraviWicks ?? 'middle_inward',
     shulchanMisgeres: ext?.shulchanMisgeres ?? 'rambam_below',
+    techeilesHue: ext?.techeilesHue ?? 'murex_sky',
+    meilBellsPlacement: ext?.meilBellsPlacement ?? 'between_pomegranates',
   };
 }
 
@@ -1909,7 +1921,9 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   const baseH = 3 * hand;
+  const menorahGobletsMode = studioShittah().menorahGoblets;
   const gevia = gobletGeometry();
+  if (menorahGobletsMode === 'upright') gevia.rotateX(Math.PI);
   const kaftor = knopGeometry();
   const perach = flowerGeometry();
 
@@ -2050,11 +2064,15 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       30,
       spout,
     );
+    const wickMode = studioShittah().nerMaaraviWicks;
+    const perpetualIdx = wickMode === 'westernmost' ? 0 : wickMode === 'second_east' ? 5 : 3;
     MENORAH.lamps.forEach((p, i) => {
       const rp = rel(p);
       const lamp = at(g, rp);
-      const dz = Math.sign(3 - i);
-      const dx = dz ? 0 : -1;
+      lamp.userData.menorahLampIdx = i;
+      const isPerpetual = i === perpetualIdx;
+      const dz = isPerpetual ? 0 : Math.sign(perpetualIdx - i);
+      const dx = isPerpetual ? -1 : 0;
       lamp.rotation.y = Math.atan2(dx, dz);
       mesh(lamp, gold, bowl.clone());
       const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
@@ -2084,11 +2102,13 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       mesh(lamp, linen, wick);
 
       // Zero PointLight shader flame positioned in meters on the lamps part root so it moves during explode
-      const flame = createMenorahFlame(0.88, {
+      const flame = createMenorahFlame(isPerpetual ? 1.06 : 0.88, {
         seed: i + 1,
         light: false,
         lean: [dx * 0.12, dz * 0.12],
       });
+      flame.object.userData.menorahLampIdx = i;
+      flame.object.userData.menorahLampRole = 'flame';
       flame.object.position.set(
         (rp[0] + dx * 0.18) * ctx.unitScale,
         (rp[1] + 0.178) * ctx.unitScale,
@@ -2956,8 +2976,19 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
 
 function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const part = studioParts(ctx, 'bigdei_kehunah');
-  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: linen, meilTecheiles: blue,
+  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: linen, meilTecheiles: baseBlue,
     ephodFabric: brocade, avnetFabric: sash } = ctx.materials;
+  const shittah = studioShittah();
+  const techeilesHex = shittah.techeilesHue === 'radzyn_indigo' ? 0x142654 : 0x234ca4;
+  const blue = ctx.finish({
+    color: techeilesHex,
+    map: baseBlue.map,
+    normalMap: baseBlue.normalMap,
+    roughness: 0.84,
+    metalness: 0,
+  });
+  blue.name = 'studio-meil-techeiles';
+  blue.userData.isTecheiles = true;
   const dark = ctx.finish({ color: 0x372020, metalness: 0.23, roughness: 0.55 });
   const onyx = ctx.finish({ color: 0x10272c, roughness: 0.12, metalness: 0.18 });
   const stand = ctx.display;
@@ -3018,7 +3049,8 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     oval(motifs[1], [scarlet, purple, blue][i % 3], [0.019 * Math.sin(a), -0.051, 0.019 * Math.cos(a)], [0.019, 0.046, 0.019], 8);
   }
   // 72 bells and 72 pomegranates (Rambam, Klei HaMikdash 9:4) or 36 of each (Rashi). Zevachim 88b.
-  const pairs = studioShittah().meilBells === 'rashi_36' ? 36 : 72;
+  const pairs = shittah.meilBells === 'rashi_36' ? 36 : 72;
+  const bellsInside = shittah.meilBellsPlacement === 'inside_pomegranates';
   // At 72 the motifs are scaled down, as in the Third House, so that they do not touch.
   const hemSize = pairs === 72 ? 0.72 : 1;
   for (const [index, motif] of motifs.entries()) {
@@ -3026,8 +3058,12 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     for (const piece of motif.children) {
       if (!(piece instanceof THREE.Mesh)) continue;
       studioInstances(robe, piece.geometry, piece.material, pairs, (i) => {
-        const a = (i + index / 2) * tau / pairs;
-        return new THREE.Matrix4().makeRotationY(a).scale(new THREE.Vector3(0.53 * hemSize, 0.83 * hemSize, 0.53 * hemSize)).setPosition(0.548 * Math.sin(a), 0.726, 0.385 * Math.cos(a));
+        // Under Ramban ('inside_pomegranates'), nest each bell inside its pomegranate with the golden clapper glinting beneath.
+        const a = (bellsInside ? i + 0.5 : i + index / 2) * tau / pairs;
+        const scaleX = (index === 0 && bellsInside ? 0.38 : 0.53) * hemSize;
+        const scaleY = (index === 0 && bellsInside ? 0.96 : 0.83) * hemSize;
+        const yPos = index === 0 && bellsInside ? 0.706 : 0.726;
+        return new THREE.Matrix4().makeRotationY(a).scale(new THREE.Vector3(scaleX, scaleY, scaleX)).setPosition(0.548 * Math.sin(a), yPos, 0.385 * Math.cos(a));
       });
     }
     motif.clear();
@@ -3113,7 +3149,8 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     chasedPlate = ctx.finish({ map: engraving, metalness: 0.56, roughness: 0.28, emissive: 0x3b2606, emissiveIntensity: 0.22 });
   }
   // Slightly softer natural dyed-wool cord so the golden Tzitz gleams clearly beneath the Mitznefes.
-  const tzitzCord = ctx.finish({ color: 0x3b6088, roughness: 0.9, metalness: 0 });
+  const tzitzCord = ctx.finish({ color: shittah.techeilesHue === 'radzyn_indigo' ? 0x142654 : 0x3b6088, roughness: 0.9, metalness: 0 });
+  tzitzCord.userData.isTecheiles = true;
   const angle = 1.29;
   const tzitzY = 3.392;
   const tzitzIn = 0.223;
@@ -3139,7 +3176,8 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   board.rotation.y = -0.32;
   const cedarBoard = ctx.finish({ color: 0x7a5436, roughness: 0.78, metalness: 0 });
   const flaxWhite = ctx.finish({ color: 0xefeae0, roughness: 0.88, metalness: 0 });
-  const techeilesWool = ctx.finish({ color: 0x1e4d8c, roughness: 0.86, metalness: 0 });
+  const techeilesWool = ctx.finish({ color: techeilesHex, roughness: 0.86, metalness: 0 });
+  techeilesWool.userData.isTecheiles = true;
   const argamanWool = ctx.finish({ color: 0x6e244c, roughness: 0.86, metalness: 0 });
   const shaniWool = ctx.finish({ color: 0xa82424, roughness: 0.86, metalness: 0 });
   const goldWire = ctx.finish({ color: 0xe6be4c, roughness: 0.24, metalness: 0.96 });

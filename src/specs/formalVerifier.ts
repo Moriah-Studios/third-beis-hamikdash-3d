@@ -544,13 +544,16 @@ export function runFormalVerification(): FormalVerificationReport {
     p.detail = `500 kanim = ${formatRat(reedSide)} amos; ratio to ${HAR_HABAYIS.size} amos = ${formatRat(ratio)}`;
   }));
 
-  theorems.push(theorem(5, 'Amah standards exact ratio', 'Rav Chaim Naeh • Chazon Ish', (p) => {
+  theorems.push(theorem(5, 'Amah standards exact ratio', 'Rav Chaim Naeh • Rav Moshe Feinstein • Chazon Ish', (p) => {
     const naeh = q(AMAH_STANDARDS.rav_chaim_naeh.meters);
+    const moshe = q(AMAH_STANDARDS.rav_moshe_54.meters);
     const ish = q(AMAH_STANDARDS.chazon_ish.meters);
     p.eq(naeh, rat(12, 25), 'Rav Chaim Naeh (m)');
+    p.eq(moshe, rat(27, 50), 'Rav Moshe Feinstein (m)');
     p.eq(ish, rat(72, 125), 'Chazon Ish (m)');
+    p.eq(ratDiv(moshe, naeh), rat(9, 8), 'Rav Moshe / Rav Chaim Naeh');
     p.eq(ratDiv(ish, naeh), rat(6, 5), 'Chazon Ish / Rav Chaim Naeh');
-    p.detail = `${formatRat(ish)} ÷ ${formatRat(naeh)} = ${formatRat(ratDiv(ish, naeh))}`;
+    p.detail = `${formatRat(moshe)} ÷ ${formatRat(naeh)} = ${formatRat(ratDiv(moshe, naeh))}; ${formatRat(ish)} ÷ ${formatRat(naeh)} = ${formatRat(ratDiv(ish, naeh))}`;
   }));
 
   theorems.push(theorem(6, 'Outer altar height: Rambam vs Rashi / R\' Yehudah', 'Beis HaBechirah 2:5–8 • Menachos 97b • Middos 3:1', (p) => {

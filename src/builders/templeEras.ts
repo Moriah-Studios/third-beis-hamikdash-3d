@@ -58,7 +58,7 @@ import {
 import type { AnimatedEffect, AnimatedMaterial, AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
-import { buildLampstand, createWorkshop, setKiyorSpigots, setMenorahHeight, setShulchanTubes } from './sacredVessels';
+import { buildLampstand, createWorkshop, setAltarMaarachos, setKiyorSpigots, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setShulchanTubes, setVesselTecheilesHue } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
@@ -1502,7 +1502,7 @@ function centreOf(mesh: THREE.Mesh): THREE.Vector3 {
  * A doorway or folded curtain across X. Symmetric gaps give `open` (free in `[-open, +open]`);
  * opposite-folded curtains give `[z0, z1]` directly.
  */
-interface ScreenGap { x: number; open?: number; z0?: number; z1?: number; top?: number }
+interface ScreenGap { x: number; open?: number; z0?: number; z1?: number; top?: number; active?: () => boolean }
 
 /**
  * A house from x0 to x1, in amos. Each of its gaps is a doorway or a drawn/folded curtain that fills the house.
@@ -1512,9 +1512,12 @@ interface ScreenGap { x: number; open?: number; z0?: number; z1?: number; top?: 
 interface Screens { x0: number; x1: number; half: number; top: number; gaps: readonly ScreenGap[]; windows?: boolean; roofOpen?: () => boolean }
 
 /** The openings of the double Parochos, as wide as they are at the clasp, so that nothing in view through them is ever hidden. */
-const parochesGaps = (half: number): ScreenGap[] => {
+const parochesGaps = (half: number, isDouble?: () => boolean): ScreenGap[] => {
   const edge = AMAH_TRAKSIN.clearEdge - AMAH_TRAKSIN.gather;
-  return [{ x: AMAH_TRAKSIN.innerX, z0: -half, z1: -edge }, { x: AMAH_TRAKSIN.outerX, z0: edge, z1: half }];
+  return [
+    { x: AMAH_TRAKSIN.innerX, z0: -half, z1: -edge, ...(isDouble ? { active: isDouble } : {}) },
+    { x: AMAH_TRAKSIN.outerX, z0: edge, z1: half },
+  ];
 };
 
 /** So far from everything that every part shows its coarsest level. */
@@ -1568,7 +1571,8 @@ function screenParts(root: THREE.Object3D, screens: Screens): void {
       eye.setFromMatrixPosition(camera.matrixWorld).divideScalar(AMAH);
       const inside = within(eye);
       const indoors = housed || inside;
-      const covered = indoors && gaps.some(({ x, open = 0, z0 = -open, z1 = open, top: lintel = Infinity }) => {
+      const covered = indoors && gaps.some(({ x, open = 0, z0 = -open, z1 = open, top: lintel = Infinity, active }) => {
+        if (active && !active()) return false;
         const along = (x - eye.x) / (p.x - eye.x);
         if (along <= 0 || along >= 1) return false;
         const slack = reach * along;
@@ -2830,6 +2834,8 @@ class Workshop {
   private readonly joints: Double['joints'][number][] = [];
   private readonly lampstands: { spots: readonly Spot[]; source: string }[] = [];
   private readonly flames: Flame[] = [];
+  private readonly variantFlames = new Map<string, Flame[]>();
+  private readonly variantLightEffects = new Map<string, AnimatedEffect[]>();
   private sharedHearthMat: THREE.MeshStandardMaterial | null = null;
   private readonly hearthSolids: THREE.Mesh[] = [];
   private readonly nightGlowParts: THREE.BufferGeometry[] = [];
@@ -2856,6 +2862,8 @@ class Workshop {
   get solids(): THREE.Group { return this.site.solids; }
   get kit(): Kit { return this.site.kit; }
   private get shade(): Shade { return this.site.shade; }
+  /** True when Bayis Sheni/Ezra displays the opposite-folded double Parochos (Amah Traksin). */
+  isDoubleParoches(): boolean { return this.lastShittah.sheniParochesCount !== 'r_yose_single'; }
 
   /** What `build` adds belongs to another country, which takes the place of the hills of Yerushalayim. */
   abroad(build: () => void): void {
@@ -3014,9 +3022,14 @@ class Workshop {
   }
 
   /** A wood fire of `radius` amos: charred logs on a bed of ash and coals. Flames and smoke let a click through. */
-  fire(p: V3, radius: number, options: { smokeHeight?: number; seed: number; range?: number }): THREE.Object3D {
-    const { smokeHeight, seed, range = 0 } = options;
+  fire(p: V3, radius: number, options: { smokeHeight?: number; seed: number; range?: number; maarachahIndex?: number }): THREE.Object3D {
+    const { smokeHeight, seed, range = 0, maarachahIndex } = options;
     const effect = this.fx(createAltarFireSystem(AMAH * radius, { smokeHeight, smoke: smokeHeight !== undefined, logs: true, lean: true, light: range > 0, seed }), p, AMAH * range);
+    const toggleableMaarachah = maarachahIndex !== undefined && maarachahIndex >= 2;
+    if (maarachahIndex !== undefined) {
+      effect.object.userData.altarMaarachahIndex = maarachahIndex;
+      if (maarachahIndex >= 3) effect.object.visible = false;
+    }
     const { source } = this.kit;
     const solids: THREE.Mesh[] = [];
     effect.object.traverse((o) => { if (isMesh(o) && !(o.material as THREE.Material).transparent) solids.push(tagSource(o, source)); });
@@ -3037,11 +3050,13 @@ class Workshop {
         const prev = solid.geometry;
         solid.geometry = leanHearthGeometry(seed);
         prev.dispose();
-        this.hearthSolids.push(solid);
+        if (!toggleableMaarachah) this.hearthSolids.push(solid);
       }
       if (solid.name === 'logs') continue;
     }
-    this.cast([new THREE.CylinderGeometry(0.55 * radius, 0.75 * radius, 0.9 * radius, 10).translate(0, 0.45 * radius, 0)], [mx(p)]);
+    if (!toggleableMaarachah) {
+      this.cast([new THREE.CylinderGeometry(0.55 * radius, 0.75 * radius, 0.9 * radius, 10).translate(0, 0.45 * radius, 0)], [mx(p)]);
+    }
     return effect.object;
   }
 
@@ -3189,9 +3204,14 @@ class Workshop {
   }
 
   /** Lampstands at these places (the floor under each), with seven flames. `lit` are those whose middle lamp casts light. */
-  menorahs(spots: readonly Spot[], source: string, lit: readonly number[]): void {
+  menorahs(spots: readonly Spot[], source: string, lit: readonly number[], flameVariant?: string): void {
     this.lampstands.push({ spots, source });
     this.standLamps(this.straight, this.store.parts('Menorah'), spots, source);
+    let flameList = this.flames;
+    if (flameVariant) {
+      flameList = this.variantFlames.get(flameVariant) ?? [];
+      this.variantFlames.set(flameVariant, flameList);
+    }
     spots.forEach(({ at }, n) => {
       MENORAH.lamps.forEach((lamp, i) => {
         const dz = Math.sign(3 - i);
@@ -3202,7 +3222,7 @@ class Workshop {
           at[2] + lamp[2] - MENORAH.position[2] + dz * 0.18,
         ];
         const seed = 3 + n * 7 + i;
-        this.flames.push({ p, seed, lean: [dx * 0.12, dz * 0.12], middle: i === 3 });
+        flameList.push({ p, seed, lean: [dx * 0.12, dz * 0.12], middle: i === 3 });
         if (i !== 3 || !lit.includes(n)) return;
         // Only the light of this one. Its flame is drawn with all others, see `flameBatch`.
         const effect = createMenorahFlame(FLAME, { seed, light: true });
@@ -3219,6 +3239,11 @@ class Workshop {
         }
         this.fx(effect, p, AMAH * 12);
         effect.object.userData.menorahLightBaseY = p[1] * AMAH;
+        if (flameVariant) {
+          const list = this.variantLightEffects.get(flameVariant) ?? [];
+          list.push(effect);
+          this.variantLightEffects.set(flameVariant, list);
+        }
       });
     });
   }
@@ -3370,6 +3395,35 @@ class Workshop {
     setShulchanTubes(this.group, options.shulchanTubes);
     setKiyorSpigots(this.group, options.kiyorSpigots);
     setMenorahHeight(this.group, options.menorahHeight);
+    setMenorahGoblets(this.group, options.menorahGoblets);
+    setNerMaaraviWicks(this.group, options.nerMaaraviWicks);
+    setAltarMaarachos(this.group, options.altarMaarachos);
+    setVesselTecheilesHue(this.group, options.techeilesHue);
+    if (options.mishkanYeriosSide !== undefined) {
+      setVariant('mishkan-yerios-inside', options.mishkanYeriosSide === 'ramban_inside');
+    }
+    if (options.rishonTenVessels !== undefined) {
+      const active = options.rishonTenVessels === 'all_ten_active';
+      setVariant('rishon-ten-active', active);
+      setVariant('rishon-ten-moshe-only', !active);
+      const effects = this.variantLightEffects.get('rishon-ten-active');
+      if (effects) {
+        for (const fx of effects) {
+          fx.setIntensity?.(active ? 1 : 0);
+          if (!active && fx.light) fx.light.intensity = 0;
+        }
+      }
+    }
+    if (options.soregMaterial !== undefined) {
+      const wood = options.soregMaterial === 'wooden_slats';
+      setVariant('sheni-soreg-limestone', !wood);
+      setVariant('sheni-soreg-wood', wood);
+    }
+    if (options.sheniParochesCount !== undefined) {
+      const single = options.sheniParochesCount === 'r_yose_single';
+      setVariant('sheni-paroches-double', !single);
+      setVariant('sheni-paroches-single', single);
+    }
     if (options.mishkanAltarHeight !== undefined) {
       const tall = options.mishkanAltarHeight === 'r_yose_10';
       setVariant('mishkan-altar-3', !tall);
@@ -3418,6 +3472,15 @@ class Workshop {
     if (this.flames.length) {
       const lamps = flameBatch(this.flames);
       this.group.add(lamps.object);
+      this.effects.push(lamps);
+      this.ownedEffects.push(lamps.object);
+      this.updates.push(lamps);
+    }
+    for (const [variantName, list] of this.variantFlames) {
+      if (!list.length) continue;
+      const lamps = flameBatch(list);
+      const target = this.variants.get(variantName)?.site.group ?? this.group;
+      target.add(lamps.object);
       this.effects.push(lamps);
       this.ownedEffects.push(lamps.object);
       this.updates.push(lamps);
@@ -3715,6 +3778,8 @@ class Workshop {
         this.joints.length = 0;
         this.updates.length = 0;
         this.hearthSolids.length = 0;
+        this.variantFlames.clear();
+        this.variantLightEffects.clear();
         this.group.removeFromParent();
         this.group.clear();
       },
@@ -6094,6 +6159,32 @@ function buildMishkan(store: Store): BuiltEra {
           vk.add(m.gold, cornerBoard.build(), true);
         }
       });
+    });
+    // Ramban (Shemos 26:1): woven Yeri'os line the interior N/S/W faces of the Kerashim inside the Kodesh & Devir
+    // (y = 1.07..10.0, leaving the 1-amah silver sockets visible and recessed slightly inward from the gold boards so zero z-fighting).
+    w.variant('mishkan-yerios-inside', false, () => {
+      const vk = w.kit;
+      const [yBot, yTop] = [1.07, 10.0];
+      const [xInW, xInE] = [tentW + 0.08, tentE - 0.04];
+      const zIn = 4.92;
+      for (const s of signs) {
+        vk.add(m.yerios, sheetOf(5, 36, v3(0, 0, -s), (d, t, o) => {
+          const pleat = 0.022 * (0.5 + 0.5 * Math.sin(t * TAU * 18)) * (0.25 + 0.75 * d);
+          o.x = lerp(xInW, xInE, t);
+          o.y = lerp(yTop, yBot, d);
+          o.z = s * (zIn - pleat);
+          o.u = (tentE - o.x) / YERIAH;
+          o.v = (o.y - yBot) / YERIAH;
+        }), false);
+      }
+      vk.add(m.yerios, sheetOf(5, 16, v3(1, 0, 0), (d, t, o) => {
+        const pleat = 0.022 * (0.5 + 0.5 * Math.sin(t * TAU * 6)) * (0.25 + 0.75 * d);
+        o.x = xInW + pleat;
+        o.y = lerp(yTop, yBot, d);
+        o.z = lerp(-zIn, zIn, t);
+        o.u = o.z / YERIAH;
+        o.v = (o.y - yBot) / YERIAH;
+      }), false);
     });
     // Thick shadow-casting silver backing sunk below the sand plane (y = -0.25..by0) behind the rounded socket lips,
     // sealing seams and eliminating shadow-bias sawtooth sunlight leaks along the south wall base.
@@ -8509,21 +8600,38 @@ function buildRishon(store: Store): BuiltEra {
   w.menorahs([{ at: [L.vesselsX, floor, L.vesselsZ] }], 'menorah', [0]);
   // Light only [1] beside Moshe's Menorah ([0]) so bayis_rishon matches Ezra/Sheni at 6 PointLights,
   // avoiding a full duplicate NUM_POINT_LIGHTS=7 WebGL2 shader program suite (~30+ programs).
-  w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1]);
+  // Flanking flames live in 'rishon-ten-active' so toggling `rishonTenVessels` switches between all 10 active vs Moshe's alone (Menachos 98b–99a).
+  w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1], 'rishon-ten-active');
   const bakedLechemClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);
+  // Solomon's 10 flanking golden tables always stand in the Heichal (I Melachim 7:48); their loaves, tubes, and bowls
+  // live in 'rishon-ten-active' while Moshe's central Shulchan always stays loaded (Menachos 98b–99a).
   w.row(
-    store.parts(...SHULCHAN_PARTS),
+    store.parts('Shulchan'),
     SHULCHAN.position,
     rows(-1),
     0.009,
     'rishon_ten_menoros_shulchanos',
     undefined,
     true,
-    (mat, mesh) => (isLechemLoafMesh(mesh) && mat instanceof THREE.MeshStandardMaterial
-      ? bakeLechemMaterial(w, mat, mesh.geometry, bakedLechemClones)
-      : mat),
   );
+  w.variant('rishon-ten-active', true, () => {
+    w.row(
+      store.parts('Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'),
+      SHULCHAN.position,
+      rows(-1),
+      0.009,
+      'rishon_ten_menoros_shulchanos',
+      undefined,
+      true,
+      (mat, mesh) => (isLechemLoafMesh(mesh) && mat instanceof THREE.MeshStandardMaterial
+        ? bakeLechemMaterial(w, mat, mesh.geometry, bakedLechemClones)
+        : mat),
+    );
+  });
+  w.variant('rishon-ten-moshe-only', false, () => {
+    // Bare flanking golden tables & unlit lampstands remain visible in the base Heichal; Moshe's central Shulchan & Menorah stay active.
+  });
   incenseAltar(w, [L.incenseX, floor, 0], 6);
   // Batched soft radial contact AO pads under the 11 Menoros, 11 Shulchanos, and Mizbeach HaZahav (1 draw call, shared aoMat).
   {
@@ -9072,7 +9180,10 @@ function buildEzra(store: Store): BuiltEra {
     k.slab(m.limestone, ax - 10.07, ax - 9.93, top, top + 0.02, -(tHalf - 0.1), 10.07, false);
     k.slab(m.limestone, ax - 9.93, ax + (tHalf - 0.1), top, top + 0.02, 9.93, 10.07, false);
     ashMound(w, [ax - 1, top, -3.4], 0.9);
-    w.fire([ax + 2, top, 4.9], 4, { smokeHeight: 60, seed: 83, range: 60 });
+    w.fire([ax + 2, top, 4.9], 4, { smokeHeight: 60, seed: 83, range: 60, maarachahIndex: 0 });
+    w.fire([ax - 8, top, 8], 2, { seed: 89, maarachahIndex: 1 });
+    w.fire([ax - 7, top, -7.4], 1.6, { seed: 97, maarachahIndex: 2 });
+    w.fire([ax + 6.8, top, -6.8], 1.6, { seed: 103, maarachahIndex: 3 });
     w.addNightFloorGlow(ax, court + 0.06, 0, 23, 36, [0.42, 0.18, 0.045], 13);
     w.addNightFloorGlow(ax + 2, top + 0.06, 4.9, 9.0, 9.0, [0.42, 0.18, 0.045]);
   });
@@ -9290,16 +9401,21 @@ function buildEzra(store: Store): BuiltEra {
     lined(-113, -73, 10);
     k.wall(room.gold, 'z', -10, 10, -73, -72.8, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
   });
-  // Opposite-folded Double Parochos with 1-amah Amah Traksin corridor between them. Mishnah Yoma 5:1.
+  // Opposite-folded Double Parochos with 1-amah Amah Traksin corridor (Yoma 5:1) vs R' Yose's single curtain at x = -113.5.
   w.about('paroches', () => {
     k.slab(w.floorGold.plate, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.75, 9.75);
-    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, floor, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28 });
-    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, floor, ceiling - 1.4, 9.75, -1, -1, { depth: 0.28 });
+    w.variant('sheni-paroches-double', true, () => {
+      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, floor, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28 });
+      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, floor, ceiling - 1.4, 9.75, -1, -1, { depth: 0.28 });
+    });
+    w.variant('sheni-paroches-single', false, () => {
+      foldedDrape(w, m.tapestry, -113.5, floor, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28 });
+    });
   });
   w.screens = {
     x0: H.x0, x1: H.x1, half: 23, top: ceiling + 1,
     gaps: [
-      ...parochesGaps(9.75),
+      ...parochesGaps(9.75, () => w.isDoubleParoches()),
       { x: -70, open: 5, top: U + 20 },
       { x: -53.5, open: door.half, top: door.top },
     ],
@@ -15258,7 +15374,12 @@ function buildSheni(store: Store): BuiltEra {
       const d = 6 - 0.5 * i;
       k.slab(m.limestone, wx0 - d, wx1 + d, 0.035, 0.5 * (i + 1), -wz - d, wz + d);
     }
-    soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, breaches: 'repaired' });
+    w.variant('sheni-soreg-limestone', true, () => {
+      soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, breaches: 'repaired' });
+    });
+    w.variant('sheni-soreg-wood', false, () => {
+      soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: w.noPointLights(m.cedar), mesh: 0.9, bar: 0.08, post: 0.36, breaches: 'repaired' });
+    });
   });
 
   // --- Ezras Nashim: 135 × 135, four corner chambers, gallery ----------------------------------
@@ -15722,9 +15843,10 @@ function buildSheni(store: Store): BuiltEra {
   const top = L.altarTopY;
   w.about('mizbeach_haolah', () => {
     ashMound(w, [ax - 1, top, -1.5], 0.9);
-    w.fire([ax + 2, top, 6.6], 4, { smokeHeight: 85, seed: 41, range: 60 });
-    w.fire([ax - 8, top, 8], 2, { seed: 47 });
-    w.fire([ax - 7, top, -7.4], 1.6, { seed: 53 });
+    w.fire([ax + 2, top, 6.6], 4, { smokeHeight: 85, seed: 41, range: 60, maarachahIndex: 0 });
+    w.fire([ax - 8, top, 8], 2, { seed: 47, maarachahIndex: 1 });
+    w.fire([ax - 7, top, -7.4], 1.6, { seed: 53, maarachahIndex: 2 });
+    w.fire([ax + 6.8, top, -6.8], 1.6, { seed: 59, maarachahIndex: 3 });
   });
   w.person('wood', [ax + 7.8, top, 6], WEST);
   w.person('embers', [ax - 5, top, 8], WEST);
@@ -16076,14 +16198,19 @@ function buildSheni(store: Store): BuiltEra {
       }
     }
     k.slab(w.floorGold.plate, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.7, 9.7);
-    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, floor, lowerTop - 0.9, 9.7, 1, 1, { tiers: 1, depth: 0.28 });
-    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, floor, lowerTop - 0.9, 9.7, -1, -1, { tiers: 1, depth: 0.28 });
+    w.variant('sheni-paroches-double', true, () => {
+      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, floor, lowerTop - 0.9, 9.7, 1, 1, { tiers: 1, depth: 0.28 });
+      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, floor, lowerTop - 0.9, 9.7, -1, -1, { tiers: 1, depth: 0.28 });
+    });
+    w.variant('sheni-paroches-single', false, () => {
+      foldedDrape(w, m.tapestry, -113.5, floor, lowerTop - 0.9, 9.7, 1, 1, { tiers: 1, depth: 0.28 });
+    });
   });
   // --- Heichal furnishings ---------------------------------------------------------------------
   w.screens = {
     x0: -151, x1: E - 0.1, half: 45.1, top: lowerTop + 0.1,
     gaps: [
-      ...parochesGaps(9.7),
+      ...parochesGaps(9.7, () => w.isDoubleParoches()),
       { x: -70, open: 5, top: U + 20 },
       { x: -53.5, open: 10, top: lowerTop },
     ],

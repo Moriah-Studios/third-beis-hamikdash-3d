@@ -556,6 +556,7 @@ const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   Meil: 'meil',
   'Meil binding': 'meil',
   Paamonim: 'meil',
+  'Paamonim inside': 'meil',
   Rimonim: 'meil',
   'Meil armhole L': 'meil',
   'Meil armhole R': 'meil',
@@ -3093,8 +3094,10 @@ interface Regalia {
   binding: Sculpt;
   /** Both readings of the hem. Zevachim 88b. */
   bells72: Sculpt;
+  bells72Inside: Sculpt;
   rimonim72: Sculpt;
   bells36: Sculpt;
+  bells36Inside: Sculpt;
   rimonim36: Sculpt;
   /** Borders and stone settings of the Choshen. */
   settings: Sculpt;
@@ -3205,8 +3208,9 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   // `size` is relative to a hem of 36 pairs. `drop` hangs the bells below and between the fruits. All stand at
   // equal distances along the folded edge, so they do not crowd where the cloth folds.
   const edge = Array.from({ length: 721 }, (_, k) => onRobe((k / 720) * TAU, MEIL_HEM, 0));
-  const hem = (pairs: number, size: number, drop: number): [bells: Sculpt, rimonim: Sculpt] => {
+  const hem = (pairs: number, size: number, drop: number): [bells: Sculpt, bellsInside: Sculpt, rimonim: Sculpt] => {
     const bells = new Sculpt(3);
+    const bellsInside = new Sculpt(3);
     const rimonim = new Sculpt(3);
     const sized = (profile: Profile): Profile => profile.map(([r, y]) => [r * size, y * size]);
     const cup = sized([BELL, BELL_NEAR, BELL_MID, BELL_MID][tier]!);
@@ -3254,13 +3258,22 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
         const fruitShade = lerp(0.80, 1.36, Math.sin((i / last) * Math.PI) ** 0.7);
         [v.r, v.g, v.b] = mul(dyes[(j + i) % 3]!, fruitShade);
       }, { closed: true });
+      // Ramban (Shemos 28:33): golden bell nested inside each hollow wool pomegranate with subtle golden lip & clapper glinting beneath the calyx.
+      bellsInside.rigid = m;
+      const glintY = q.y - 0.0235 * size;
+      if (tier) {
+        bellsInside.bead(q.x, glintY - 0.0018 * size, q.z, 0.0042 * size, grey(1.10));
+      } else {
+        bellsInside.blob(place(q.x, glintY + 0.0014 * size, q.z, 0.0056 * size, 0.0024 * size), 8, grey(1.06));
+        bellsInside.blob(place(q.x, glintY - 0.0024 * size, q.z, 0.0034 * size, 0.0042 * size), 6, grey(1.12));
+      }
     });
-    return [bells, rimonim];
+    return [bells, bellsInside, rimonim];
   };
   // From far away the hem is smaller than a pixel.
-  const none = (): [bells: Sculpt, rimonim: Sculpt] => [new Sculpt(3), new Sculpt(3)];
-  const [bells72, rimonim72] = tier < 3 ? hem(72, 0.72, 0.0125) : none();
-  const [bells36, rimonim36] = tier < 3 ? hem(36, 1, 0.003) : none();
+  const none = (): [bells: Sculpt, bellsInside: Sculpt, rimonim: Sculpt] => [new Sculpt(3), new Sculpt(3), new Sculpt(3)];
+  const [bells72, bells72Inside, rimonim72] = tier < 3 ? hem(72, 0.72, 0.0125) : none();
+  const [bells36, bells36Inside, rimonim36] = tier < 3 ? hem(36, 1, 0.003) : none();
 
   // Ephod: an apron over the back and hips, open in front.
   const weave = (theta: number, y: number): readonly [number, number] => [y / EPHOD_TILE, (theta * 0.185) / EPHOD_TILE];
@@ -3498,7 +3511,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     goldHouse(settings, basis, STONE_HALF, detail);
   });
   for (const part of [gold, binding, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool]) part.cling();
-  return { gold, binding, bells72, rimonim72, bells36, rimonim36, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool };
+  return { gold, binding, bells72, bells72Inside, rimonim72, bells36, bells36Inside, rimonim36, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -5120,6 +5133,8 @@ export const MEIL_CUTS = { rambam_split: 'meil_cut_rambam_split', raavad_unsplit
 export type MeilCutOption = keyof typeof MEIL_CUTS;
 export type AvnetOption = 'rambam_shaatnez' | 'rashi_linen';
 export type ArgamanOption = 'rambam_crimson' | 'raavad_purple';
+export type TecheilesOption = 'murex_sky' | 'radzyn_indigo';
+export type MeilBellsPlacementOption = 'between_pomegranates' | 'inside_pomegranates';
 export type TzitzLinesOption = 'one_line' | 'two_lines';
 export type ChoshenUrimModeOption = 'rambam_yah_bulging' | 'rashi_yeshurun_glow';
 
@@ -5127,9 +5142,13 @@ export interface GarmentShittahOptions {
   kohenHedyotAvnet?: AvnetOption;
   meilCut?: MeilCutOption;
   argamanHue?: ArgamanOption;
+  techeilesHue?: TecheilesOption;
+  meilBellsPlacement?: MeilBellsPlacementOption;
   tzitzLines?: TzitzLinesOption;
   choshenUrimMode?: ChoshenUrimModeOption;
 }
+
+export type KohanimDressOptions = GarmentShittahOptions;
 
 export interface KohenGadolShittahOptions extends GarmentShittahOptions {
   avnet?: AvnetOption;
@@ -5138,6 +5157,7 @@ export interface KohenGadolShittahOptions extends GarmentShittahOptions {
 
 function applyGarmentMaterialShittah(
   mats: {
+    techeiles?: THREE.Material;
     ephod?: THREE.Material;
     wool?: THREE.Material;
     choshen?: THREE.Material;
@@ -5147,18 +5167,36 @@ function applyGarmentMaterialShittah(
   opts: KohenGadolShittahOptions,
 ): void {
   const argaman = opts.argamanHue ?? opts.argaman;
-  if (argaman && mats.ephod instanceof THREE.MeshStandardMaterial) {
-    if (argaman === 'rambam_crimson') {
-      mats.ephod.color.setRGB(0.76, 0.56, 0.62);
+  const techeiles = opts.techeilesHue;
+  if (techeiles && mats.techeiles instanceof THREE.MeshPhysicalMaterial) {
+    if (techeiles === 'radzyn_indigo') {
+      mats.techeiles.color.setHex(0x142654);
+      mats.techeiles.sheenColor.setHex(0x28427a);
     } else {
-      mats.ephod.color.setRGB(0.66, 0.62, 0.86);
+      mats.techeiles.color.setHex(0x234ca4);
+      mats.techeiles.sheenColor.setHex(0x4a82dc);
     }
   }
-  if (argaman && mats.wool instanceof THREE.MeshPhysicalMaterial) {
-    if (argaman === 'rambam_crimson') {
-      mats.wool.sheenColor.setHex(0xd49aa4);
+  if ((argaman || techeiles) && mats.ephod instanceof THREE.MeshStandardMaterial) {
+    const r = argaman === 'rambam_crimson' ? 0.76 : 0.66;
+    const g = argaman === 'rambam_crimson' ? 0.56 : 0.62;
+    const b = argaman === 'rambam_crimson' ? 0.62 : 0.86;
+    if (techeiles === 'radzyn_indigo') {
+      mats.ephod.color.setRGB(r * 0.88, g * 0.86, b * 0.94);
     } else {
-      mats.wool.sheenColor.setHex(0xc8b4c8);
+      mats.ephod.color.setRGB(r, g, b);
+    }
+  }
+  if ((argaman || techeiles) && mats.wool instanceof THREE.MeshPhysicalMaterial) {
+    if (argaman === 'rambam_crimson') {
+      mats.wool.sheenColor.setHex(techeiles === 'radzyn_indigo' ? 0xa07890 : 0xd49aa4);
+    } else {
+      mats.wool.sheenColor.setHex(techeiles === 'radzyn_indigo' ? 0x8e86b0 : 0xc8b4c8);
+    }
+    if (techeiles === 'radzyn_indigo') {
+      mats.wool.color.setRGB(0.76, 0.78, 0.90);
+    } else if (techeiles === 'murex_sky') {
+      mats.wool.color.setRGB(1.0, 1.0, 1.0);
     }
   }
   if (opts.tzitzLines && mats.tzitz) {
@@ -5182,13 +5220,16 @@ function applyGarmentMaterialShittah(
 /**
  * Toggle Kohen Gadol Bigdei Zahav Shittah options in place without rebuilding geometry:
  * - `meilCut`: Rambam side-split (`shnei kenafayim`) vs. Ra'avad continuous unsplit `Me'il`
+ * - `meilBellsPlacement`: Rashi/Rambam alternating bells between pomegranates vs. Ramban bells nested inside hollow pomegranates
  * - `avnet` / `kohenHedyotAvnet`: Rambam shaatnez embroidered `Avnet` vs. Rashi pure white linen `Avnet`
  * - `argaman` / `argamanHue`: Rambam crimson-red tint vs. Ra'avad royal purple-violet tint
+ * - `techeilesHue`: Murex royal sky-blue (`#234CA4`) vs. Radzyn deep sea-indigo (`#142654`)
  * - `tzitzLines`: 1-line `קדש לה׳` vs. 2-line `לה׳` above `קדש`
  * - `choshenUrimMode`: Rambam bulging relief (`Shivtei Yah`) vs. Rashi inner stone glow (`Shivtei Yeshurun`)
  */
 export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShittahOptions): void {
   const mats = root.userData.kohenGadolMats as {
+    techeiles?: THREE.Material;
     avnet?: THREE.Material;
     lavan?: THREE.Material;
     ephod?: THREE.Material;
@@ -5202,6 +5243,10 @@ export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShi
     if (opts.meilCut) {
       if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
       else if (obj.name === MEIL_CUTS.raavad_unsplit) obj.visible = opts.meilCut === 'raavad_unsplit';
+    }
+    if (opts.meilBellsPlacement) {
+      if (obj.name === 'Paamonim') obj.visible = opts.meilBellsPlacement === 'between_pomegranates';
+      else if (obj.name === 'Paamonim inside') obj.visible = opts.meilBellsPlacement === 'inside_pomegranates';
     }
     if (avnetMode && mats?.avnet && mats?.lavan && obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
       obj.material = avnetMode === 'rashi_linen' ? mats.lavan : mats.avnet;
@@ -5694,7 +5739,8 @@ class FigureWorkshop {
     } else {
       const sets = new Map<string, Piece[]>();
       for (const piece of pieces) {
-        const set = `${piece.hem ?? ''}|${piece.material}`;
+        const sub = piece.name === 'Paamonim inside' ? '|inside' : '';
+        const set = `${piece.hem ?? ''}|${piece.material}${sub}`;
         const list = sets.get(set);
         if (list) list.push(piece); else sets.set(set, [piece]);
       }
@@ -5729,6 +5775,7 @@ class FigureWorkshop {
     const add = ({ material, name, geometry, hem }: GarmentMesh): void => {
       const m = material === 'distant' ? this.distant : material === 'shadow' ? this.caster : this.material(material, look);
       const mesh = new FigureMesh(name, geometry, m, skeleton);
+      if (name === 'Paamonim inside') mesh.visible = false;
       // The leather box and straps share one material batch at every detailed LOD.
       if (material === 'tefillinLeather') {
         mesh.userData.isKohenGadolTefillin = true;
@@ -5915,8 +5962,12 @@ class Sculptor {
       add('body', 'Ephod rings and chains', part('gold'), 'gold');
       add('body', 'Meil binding', part('binding'), 'techeiles');
       add('body', 'Techeiles cords', part('wool'), 'wool');
-      for (const [hem, bells, rimonim] of [[MEIL_HEMS.rambam_72, 'bells72', 'rimonim72'], [MEIL_HEMS.rashi_36, 'bells36', 'rimonim36']] as const) {
+      for (const [hem, bells, bellsInside, rimonim] of [
+        [MEIL_HEMS.rambam_72, 'bells72', 'bells72Inside', 'rimonim72'],
+        [MEIL_HEMS.rashi_36, 'bells36', 'bells36Inside', 'rimonim36'],
+      ] as const) {
         add('body', 'Paamonim', part(bells), 'gold', { hem });
+        add('body', 'Paamonim inside', part(bellsInside), 'gold', { hem });
         add('body', 'Rimonim', part(rimonim), 'wool', { hem });
       }
     }
@@ -7119,6 +7170,8 @@ export function createKohenGadolFigure(
     meilCut?: MeilCutOption;
     avnet?: AvnetOption;
     argaman?: ArgamanOption;
+    techeilesHue?: TecheilesOption;
+    meilBellsPlacement?: MeilBellsPlacementOption;
     tzitzLines?: TzitzLinesOption;
     choshenUrimMode?: ChoshenUrimModeOption;
   },
@@ -7136,6 +7189,7 @@ export function createKohenGadolFigure(
   if (options?.tefillinVisible === false) setKohenGadolTefillinVisible(figure, false);
   figure.name = `kohen_gadol_${mode}_${pose}`;
   figure.userData.kohenGadolMats = {
+    techeiles: wardrobe.techeiles,
     avnet: wardrobe.avnet,
     lavan: wardrobe.lavan,
     ephod: wardrobe.ephod,
@@ -7148,6 +7202,8 @@ export function createKohenGadolFigure(
     meilCut: options?.meilCut ?? 'rambam_split',
     avnet: options?.avnet ?? 'rambam_shaatnez',
     argaman: options?.argaman ?? 'rambam_crimson',
+    techeilesHue: options?.techeilesHue ?? 'murex_sky',
+    meilBellsPlacement: options?.meilBellsPlacement ?? 'between_pomegranates',
     tzitzLines: options?.tzitzLines,
     choshenUrimMode: options?.choshenUrimMode,
   };
@@ -7823,15 +7879,23 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     kohenHedyotAvnet: 'rambam_shaatnez',
     meilCut: 'rambam_split',
     argamanHue: 'rambam_crimson',
+    techeilesHue: 'murex_sky',
+    meilBellsPlacement: 'between_pomegranates',
     tzitzLines: 'two_lines',
     choshenUrimMode: 'rambam_yah_bulging',
   };
   const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {
     const garment = station.figure.userData.garment as Garment;
-    if (garment === 'kohen_gadol' && opts.meilCut) {
+    if (garment === 'kohen_gadol' && (opts.meilCut || opts.meilBellsPlacement)) {
       station.figure.traverse((obj) => {
-        if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
-        else if (obj.name === MEIL_CUTS.raavad_unsplit) obj.visible = opts.meilCut === 'raavad_unsplit';
+        if (opts.meilCut) {
+          if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
+          else if (obj.name === MEIL_CUTS.raavad_unsplit) obj.visible = opts.meilCut === 'raavad_unsplit';
+        }
+        if (opts.meilBellsPlacement) {
+          if (obj.name === 'Paamonim') obj.visible = opts.meilBellsPlacement === 'between_pomegranates';
+          else if (obj.name === 'Paamonim inside') obj.visible = opts.meilBellsPlacement === 'inside_pomegranates';
+        }
       });
     }
     if (garment === 'kohen_hedyot' && opts.kohenHedyotAvnet) {
@@ -7903,6 +7967,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       garmentShittah = { ...garmentShittah, ...opts };
       for (const station of figures) applyShittahToStation(station, garmentShittah);
       applyGarmentMaterialShittah({
+        techeiles: wardrobe.techeiles,
         ephod: wardrobe.ephod,
         wool: wardrobe.wool,
         choshen: wardrobe.choshen,

@@ -425,6 +425,17 @@ const isStagingEnv = typeof window !== 'undefined' && (
   new URLSearchParams(window.location.search).get('env') === 'staging'
 );
 
+function amahBadgeHtml(lang: Lang, amahStandard: Exclude<AmahStandardId, 'rav_chaim_naeh'>): string {
+  if (amahStandard === 'rav_moshe_54') {
+    return isRtlLang(lang)
+      ? '<span class="hud-amah-badge-prefix">הגר״מ · </span><span dir="ltr">54</span> ס״מ'
+      : escapeHtml(t(lang, 'ravMosheBadge')).replace(/^([^·]+·\s*)/, '<span class="hud-amah-badge-prefix">$1</span>');
+  }
+  return isRtlLang(lang)
+    ? '<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ'
+    : escapeHtml(t(lang, 'chazonIshBadge'));
+}
+
 /** What depends on the era is left empty here. `syncEra` fills it. */
 function template(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
@@ -474,7 +485,7 @@ function template(lang: Lang): string {
       }).join('')}
     </div>
   </div>
-  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${isRtlLang(lang) ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
+  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${amahBadgeHtml(lang, 'chazon_ish')}</span>
   <div class="hud-top-actions">
     <button type="button" class="hud-button hud-icon hud-search-btn" data-ref="searchOpen" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" aria-label="${translated('searchOpen', 'Search', 'חיפוש')}" title="${translated('searchOpenHint', 'Search', 'חיפוש')}">${ICONS.search}<kbd class="hud-search-kbd" aria-hidden="true">/</kbd></button>
     <button type="button" class="hud-button hud-icon hud-quick-sound" data-ref="soundQuick" aria-pressed="false" title="${w('soundQuickHint')}" aria-label="${w('soundOff')}">${ICONS.sound}</button>
@@ -1766,7 +1777,12 @@ export class TempleHUD {
       const noteHtml = sourcesScaleNote(lang, amahStandard);
       note.hidden = !noteHtml;
       note.innerHTML = noteHtml;
-      this.ref('amahBadge').hidden = amahStandard !== 'chazon_ish';
+      const badge = this.ref('amahBadge');
+      badge.hidden = amahStandard === 'rav_chaim_naeh';
+      if (amahStandard !== 'rav_chaim_naeh') {
+        badge.title = AMAH_STANDARDS[amahStandard].label[baseLang(lang)];
+        badge.innerHTML = amahBadgeHtml(lang, amahStandard);
+      }
       this.ref('tour').innerHTML = tourRows(
         lang, DIMENSIONS, state.era, state.scaleRef, state.existingPlatform, state.matmoniyos, state.sanctuaryCutaway, state.today !== 'off', amahStandard, state.visualContext,
       );

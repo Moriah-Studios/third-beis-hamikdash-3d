@@ -193,6 +193,18 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   ezrasNashimChambersRoof: ['bayis_sheni', 'bayis_shlishi'],
   beisHaMokedRoof: ['bayis_sheni'],
   shulchanTubes: EVERY_ERA,
+  // Wave 1 Top-12 Cross-Stage Shittos.
+  harHaBayisAlignment: ['bayis_rishon', ...SECOND_HOUSE, 'bayis_shlishi'],
+  techeilesHue: EVERY_ERA,
+  mishkanYeriosSide: ['mishkan'],
+  rishonTenVessels: ['bayis_rishon'],
+  nerMaaraviWicks: EVERY_ERA,
+  menorahGoblets: EVERY_ERA,
+  meilBellsPlacement: EVERY_ERA,
+  soregMaterial: ['bayis_sheni', 'bayis_shlishi'],
+  altarMaarachos: EVERY_ERA,
+  aronFateCutaway: [...SECOND_HOUSE, 'bayis_shlishi'],
+  sheniParochesCount: SECOND_HOUSE,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -260,6 +272,17 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   ezrasNashimChambersRoof: ['sheni_ezras_nashim'],
   beisHaMokedRoof: ['sheni_beis_hamoked'],
   shulchanTubes: ['shulchan', 'lechem_hapanim'],
+  harHaBayisAlignment: ['har_habayis', 'even_hashtiyah', 'kaftor_vaferach_har_habayis', 'herodian_retaining_enclosure'],
+  techeilesHue: ['four_sacred_dyes', 'meil', 'paroches', 'tzitz', 'kohen_gadol', 'mishkan_roof_drapery'],
+  mishkanYeriosSide: ['mishkan_kerashim_coverings', 'mishkan_roof_drapery'],
+  rishonTenVessels: ['rishon_ten_menoros_shulchanos', 'menorah', 'shulchan', 'heichal'],
+  nerMaaraviWicks: ['menorah', 'avodah_menorah', 'heichal'],
+  menorahGoblets: ['menorah', 'avodah_menorah'],
+  meilBellsPlacement: ['meil', 'kohen_gadol'],
+  soregMaterial: ['sheni_soreg_chel', 'soreg_warning_stone', 'outer_court_ritzpah'],
+  altarMaarachos: ['avodah_mizbeach', 'mizbeach_haolah', 'yechezkel_altar_tiers'],
+  aronFateCutaway: ['aron_habris', 'even_hashtiyah', 'sheni_empty_devir', 'kodesh_hakodashim'],
+  sheniParochesCount: ['paroches', 'thirteen_parochos', 'sheni_empty_devir', 'kodesh_hakodashim'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -327,8 +350,22 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
         : { pos: [-117.8, 25.4, 2.8], target: [-126.5, 22.2, 0], fov: 56 };
     case 'ulamRovadin': return { pos: [-24, 46, 34], target: [-51, 28, 0], fov: 66 };
     case 'menorahBranches': return LAMP_VIEWS[era];
+    case 'nerMaaraviWicks': return LAMP_VIEWS[era];
+    case 'menorahGoblets': return LAMP_VIEWS[era];
     case 'meilBells': return hemView(era);
+    case 'meilBellsPlacement': return hemView(era);
+    case 'techeilesHue': return kohenGadolView(era);
     case 'amahStandard': return TEMPLE_ERA_MAP[era].overviewCameraAmos;
+    case 'harHaBayisAlignment': return TEMPLE_ERA_MAP[era].overviewCameraAmos;
+    case 'mishkanYeriosSide': return { pos: [-96, 8, 12], target: [-114, 5, 0], fov: 50 };
+    case 'rishonTenVessels': return { pos: [-76, 7, 0], target: [-98, 2, 0], fov: 56 };
+    case 'soregMaterial': return { pos: [193, 10, 22], target: [172, 2, 10], fov: 55 };
+    case 'altarMaarachos':
+      if (era === 'mishkan' || era === 'shiloh') return { pos: [-44, 9, 14], target: [-59, 4, 0], fov: 54 };
+      if (era === 'bayis_rishon') return { pos: [12, 21, 22], target: [-13, 7, 0], fov: 55 };
+      return { pos: [13, 40, 32], target: [-13, 25, 0], fov: 58 };
+    case 'aronFateCutaway': return { pos: [-111.5, -6.4, 11.4], target: [-124, -10.3, 0], fov: 50 };
+    case 'sheniParochesCount': return { pos: [-96, 28, 3], target: [-113, 30, 0], fov: 62 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;
@@ -491,6 +528,11 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   walk: ['Walk', 'הליכה'], walkHint: ['Walk at eye level, 1.65 m (F)', 'הליכה בגובה העיניים, 1.65 מ׳ (כ)'],
   exitWalk: ['Exit Walk', 'יציאה מהליכה'],
   chazonIshBadge: ['57.6 cm', 'חזון איש · 57.6 ס״מ'],
+  ravMosheBadge: ['Rav Moshe · 54 cm', 'הגר״מ · 54 ס״מ'],
+  sourcesRavMosheNote: [
+    'Inline prose dimensions reflect the 48 cm amah; live 3D, Measure Tool, Sanctuary Cutaway & Keilim Studio use 54 cm (Rav Moshe Feinstein). Archaeological measurements are unchanged.',
+    'מידות במלל המקורות הן לפי אמה של 48 ס״מ; הדגם התלת־ממדי, סרגל המדידה, חתך ההיכל וסטודיו הכלים מציגים 54 ס״מ (הגר״מ פיינשטיין). מידות ארכיאולוגיות אינן משתנות.',
+  ],
   walkHelp: ['Walking at eye level · W A S D or arrows to walk · drag to look · Shift faster · F to fly',
     'הליכה בגובה העיניים · חצים או המקשים ׳ ש ד ג להליכה · גררו כדי להביט סביב · מקש ההיסט להאצה · כ לריחוף'],
   movePad: ['Move', 'תנועה'],
@@ -753,10 +795,11 @@ export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META)
   return `<li title="${escapeHtml(description)}">${dot(level)}${escapeHtml(label)}</li>`;
 }).join('');
 
-/** Compact notice shown at the top of the Sources tab when Chazon Ish (57.6 cm) scale is active. */
+/** Compact notice shown at the top of the Sources tab when a non-default amah scale (54 cm or 57.6 cm) is active. */
 export const sourcesScaleNote = (lang: Lang, amahStandard: AmahStandardId): string => {
-  if (amahStandard !== 'chazon_ish') return '';
-  return escapeHtml(t(lang, 'sourcesChazonIshNote')).replace(/(\d+(?:\.\d+)?)/g, '<span dir="ltr">$1</span>');
+  if (amahStandard === 'rav_chaim_naeh') return '';
+  const key = amahStandard === 'rav_moshe_54' ? 'sourcesRavMosheNote' : 'sourcesChazonIshNote';
+  return escapeHtml(t(lang, key)).replace(/(\d+(?:\.\d+)?)/g, '<span dir="ltr">$1</span>');
 };
 
 /** The heading and the note above the archaeological context, in a list or after the Torah sources of a search. */

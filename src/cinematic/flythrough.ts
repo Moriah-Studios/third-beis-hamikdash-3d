@@ -1611,10 +1611,15 @@ function ezraGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       body(h.x0 - 0.6, -73, Math.min(s * 9.7, s * 30.6), Math.max(s * 9.7, s * 30.6), lv.kohanim, 76),
     ]),
     ...wall('z', -22, 22, -73, -67, lv.ulam, 76, [{ a: -5, b: 5, to: 42 }]), body(h.x0 - 0.6, -133.8, -10, 10, lv.kohanim, 76),
-    // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
-    // The outer curtain is open on the SOUTH (+Z), the inner one on the NORTH (-Z), each beyond `AMAH_TRAKSIN.clearEdge`.
-    body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 52),
-    body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 52),
+    // Paroches separating Heichal and Devir (Yoma 5:1):
+    // Default: opposite-folded Double Parochos (Amah Traksin — outer open SOUTH +Z, inner open NORTH -Z beyond `AMAH_TRAKSIN.clearEdge`).
+    // R' Yose: single central curtain at x = -113.5, open on the SOUTH (+Z, blocking z < 6.5).
+    ...(reading.sheniParochesCount === 'r_yose_single'
+      ? [body(-113.65, -113.35, -10, 6.5, lv.ulam, 52)]
+      : [
+        body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 52),
+        body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 52),
+      ]),
     ...heichalVessels(floor, [-3, -1.5], turns),
   ];
 }
@@ -2125,10 +2130,15 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ]),
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
     ...herodianHouse(reading.taimPlan, reading.lionFootprint), ...lionFlanks(reading, lv.kohanim),
-    // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
-    // The outer curtain is open on the SOUTH (+Z), the inner one on the NORTH (-Z), each beyond `AMAH_TRAKSIN.clearEdge`.
-    body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62),
-    body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 62),
+    // Paroches separating Heichal and Devir (Yoma 5:1):
+    // Default: opposite-folded Double Parochos (Amah Traksin — outer open SOUTH +Z, inner open NORTH -Z beyond `AMAH_TRAKSIN.clearEdge`).
+    // R' Yose: single central curtain at x = -113.5, open on the SOUTH (+Z, blocking z < 6.5).
+    ...(reading.sheniParochesCount === 'r_yose_single'
+      ? [body(-113.65, -113.35, -10, 6.5, lv.ulam, 62)]
+      : [
+        body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62),
+        body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 62),
+      ]),
     ...heichalVessels(floor, [1.5, 3], turns),
   ];
 }
@@ -2245,7 +2255,9 @@ function groundOf(
   if (era === 'bayis_shlishi') return thirdGround(reading, existingPlatformOn);
   // The close rows of vessels in Bayis Rishon have no room to turn, and stay as they are (see `applyToEra` in builders/shittahVisuals.ts).
   const orientation = era === 'bayis_rishon' ? DEFAULT_SHITTAH.vesselOrientation : reading.vesselOrientation;
-  const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}` : '';
+  const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
+    ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}:${reading.sheniParochesCount}`
+    : '';
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
   const mishkanExtra = era === 'mishkan' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
