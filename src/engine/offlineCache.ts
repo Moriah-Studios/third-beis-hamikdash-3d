@@ -74,6 +74,7 @@ export const CORE_TEXTURE_ASSETS: readonly string[] = [
   'textures/mh-skin-sephardi.webp',
   'textures/mh-skin-elder.webp',
   'textures/mh-skin-teimani.webp',
+  'textures/mh-skin-ethiopian.webp',
   'textures/mh-skin-woman.webp',
   'textures/choshen-breastplate.webp',
   'textures/choshen-breastplate-normal.webp',

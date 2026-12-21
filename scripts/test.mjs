@@ -3192,12 +3192,26 @@ async function checkPass111(vite) {
     assert.ok(authorSrc.includes(tok), `author-sculpted-humans.mjs missing ${tok}`);
   }
   for (const tier of ['lite', 'hd']) {
-    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt', 'human_man_suit_sculpt', 'human_man_kapote_sculpt', 'human_seated_sculpt', 'human_grounded_sculpt']) {
+    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt', 'human_man_suit_sculpt', 'human_man_kapote_sculpt', 'human_seated_sculpt', 'human_seated_suit_sculpt', 'human_seated_woman_sculpt', 'human_grounded_sculpt']) {
       const p = path.join(ROOT, `public/models/${tier}/${name}.glb`);
       assert.ok(fs.existsSync(p) && fs.statSync(p).size > 5120, `Missing or tiny compiled hero GLB: ${p}`);
+      const buf = fs.readFileSync(p);
+      const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+      const headMesh = (gltf.meshes ?? []).find((m) => m.name === 'head_sculpt_mesh');
+      const targetNames = headMesh?.extras?.targetNames ?? [];
+      for (const reqMorph of ['blink', 'smile', 'talk', 'brow', 'face_sephardi', 'face_teimani', 'face_ethiopian', 'face_broad']) {
+        assert.ok(targetNames.includes(reqMorph), `${name} (${tier}): missing morph target "${reqMorph}" (got ${JSON.stringify(targetNames)})`);
+      }
+      if (tier === 'lite') {
+        let totalTris = 0;
+        for (const m of gltf.meshes ?? []) {
+          for (const prim of m.primitives ?? []) {
+            if (prim.indices !== undefined) totalTris += (gltf.accessors[prim.indices]?.count ?? 0) / 3;
+          }
+        }
+        assert.ok(totalTris <= 15000, `${name} (lite): triangle budget exceeded (${Math.round(totalTris)} > 15000)`);
+      }
       if (tier === 'hd') {
-        const buf = fs.readFileSync(p);
-        const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
         for (const sName of ['socket_headwear', 'socket_beard']) {
           const sn = gltf.nodes.find((n) => n.name === sName);
           assert.ok(sn && !sn.rotation && !sn.scale && (!sn.translation || (Array.isArray(sn.translation) && Math.abs(sn.translation[1]) < 0.02)),
@@ -3251,7 +3265,7 @@ async function checkPass111(vite) {
     'aaa-silk-kapote-albedo', 'aaa-silk-kapote-normal',
     'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
     'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
-    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-woman',
+    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-woman',
   ]) {
     const fp = path.join(ROOT, 'public/textures', `${w2Tex}.webp`);
     assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1000, `Missing Wave 2 human texture: ${w2Tex}.webp`);
@@ -18194,8 +18208,8 @@ async function checkAstraPipelineInvariants(vite) {
   assert.ok(!fetchMhSrc.includes('/master/'), 'fetch-makehuman-cc0.mjs must not fetch mutable /master/ URLs');
   assert.ok(/MPFB_COMMIT\s*=\s*'[0-9a-f]{40}'/.test(fetchMhSrc) && /MH_COMMIT\s*=\s*'[0-9a-f]{40}'/.test(fetchMhSrc),
     'fetch-makehuman-cc0.mjs must pin 40-hex commit SHAs for both MPFB2 and MakeHuman');
-  assert.ok((fetchMhSrc.match(/sha256:\s*'[0-9a-f]{64}'/g) ?? []).length === 13,
-    'fetch-makehuman-cc0.mjs must pin SHA-256 digests for all 13 assets');
+  assert.ok((fetchMhSrc.match(/sha256:\s*'[0-9a-f]{64}'/g) ?? []).length === 22,
+    'fetch-makehuman-cc0.mjs must pin SHA-256 digests for all 22 assets');
 
   const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
   assert.ok(loaderSrc.includes('blinkMorphIndex') && loaderSrc.includes('morphTargetDictionary') && !loaderSrc.includes('morphTargetInfluences[0] ='),

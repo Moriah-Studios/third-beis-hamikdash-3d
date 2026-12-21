@@ -2003,6 +2003,8 @@ const pose = {
   rawSteps: 0,
   /** Bitmask of hands explicitly placed by `right()` (1) / `left()` (2) during `p.act()`. */
   customHands: 0,
+  /** Optional world-meter gaze target (e.g. speaking sage in a Torah circle) for promoted hero look-at. */
+  lookTarget: null as (readonly [number, number, number]) | null,
 };
 /** How far a foot goes ahead on stairs. A stair of half an amah has room for no more. */
 const STAIR_REACH = 0.12;
@@ -3956,6 +3958,7 @@ function torahCircles(stage: Stage, { circles }: Plan, m: Matrix): void {
         personaId: asks ? 'portico_questioner' : 'portico_disciple',
         dye: dyesForEra(stage.era)[(i * 3 + n * 5) % DYES.length]!,
         act: (t) => {
+          pose.lookTarget = [at.x * AMAH, (at.y + 2.35) * AMAH, at.z * AMAH];
           pose.lean += learns ? 0.085 * sin(t * 2.3 + own * 9) : 0.02 * sin(t * 0.6 + own * 7);
           pose.nod += 0.1 + 0.16 * max(0, sin(t * 1.5 + own * 30)) * max(0, sin(t * 0.27 + own * 12));
           pose.twist += 0.16 * sin(t * 0.4 + own * 15);
@@ -6240,6 +6243,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     pose.hasProp = p.then !== null;
     pose.rawSteps = 0;
     pose.customHands = 0;
+    pose.lookTarget = null;
     if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
     else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
     else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
@@ -6634,7 +6638,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
       p.promoted = nearHeroPool.updateCandidate(p, pose, viewDistM, heroVis);
       place(p, frustum, detailDepth, testedVisible);
-      const heroOwnsProp = p.promoted && (p.personaId === 'ish_har_habayis' || p.kind === 'seated' || p.kind === 'sacredSeated');
+      const heroOwnsProp = p.promoted && (p.personaId === 'ish_har_habayis' || (!p.isWoman && (p.kind === 'seated' || p.kind === 'sacredSeated')));
       pose.hasProp = p.then !== null && !heroOwnsProp;
       if (p.then) p.then(actT);
     }

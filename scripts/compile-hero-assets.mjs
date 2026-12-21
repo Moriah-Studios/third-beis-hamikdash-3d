@@ -198,7 +198,7 @@ async function createCompiler({ ratio, error }) {
   const [
     { Logger, NodeIO },
     { ALL_EXTENSIONS },
-    { cloneDocument, dedup, dequantize, meshopt, prune, resample, simplify, textureCompress, weld },
+    { cloneDocument, dedup, dequantize, meshopt, prune, resample, simplify, simplifyPrimitive, textureCompress, weld },
     { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier },
     { default: sharp },
   ] = await Promise.all([
@@ -218,6 +218,31 @@ async function createCompiler({ ratio, error }) {
   const triangles = (document) => document.getRoot().listMeshes().reduce((sum, mesh) => sum
     + mesh.listPrimitives().reduce((n, part) => n
       + (part.getIndices() ?? part.getAttribute('POSITION')).getCount() / (part.getMode() === 4 ? 3 : Infinity), 0), 0);
+
+  /** Weighted per-mesh decimation for human_*_sculpt lite tier (keeps head morphs crisp while cutting heavy limbs/hair/garment/eye tris). */
+  const humanLiteSpec = (meshName) => {
+    if (meshName === 'head_sculpt_mesh') return { ratio: 0.55, error: 0.0025 };
+    if (meshName === 'limbs_sculpt_mesh') return { ratio: 0.29, error: 0.005 };
+    if (meshName === 'body_garment_mesh') return { ratio: 0.44, error: 0.004 };
+    if (meshName === 'scalp_hair_mesh') return { ratio: 0.58, error: 0.004 };
+    if (/_eye_[lr]_mesh$/.test(meshName)) return { ratio: 0.25, error: 0.010 };
+    if (meshName === 'tallis_mantle_mesh') return { ratio: 0.72, error: 0.003 };
+    return { ratio: 0.68, error: 0.005 };
+  };
+  const simplifyHumanLite = (doc) => {
+    for (const mesh of doc.getRoot().listMeshes()) {
+      const spec = humanLiteSpec(mesh.getName());
+      for (const prim of mesh.listPrimitives()) {
+        if (prim.getMode() !== 4 || !prim.getIndices()) continue;
+        simplifyPrimitive(prim, {
+          simplifier: MeshoptSimplifier,
+          ratio: spec.ratio,
+          error: spec.error,
+          lockBorder: true,
+        });
+      }
+    }
+  };
 
   /** Textures for the web: WebP, with exact normals. */
   const webTextures = (resize) => [
@@ -265,13 +290,20 @@ async function createCompiler({ ratio, error }) {
       const before = triangles(document);
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
-      const applySimplify = Boolean(override) || (reduce && before >= 1500);
+      const isHumanLite = tier === 'lite' && !override && /^human_.*_sculpt$/.test(assetName);
+      const applySimplify = !isHumanLite && (Boolean(override) || (reduce && before >= 1500));
       const targetRatio = override?.ratio ?? ratio;
       const targetError = override?.error ?? error;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
       const clean = () => prune({ keepLeaves: true, keepExtras: true, keepAttributes: false, keepSolidTextures: false });
       await document.transform(
         dedup(), resample(), clean(), weld(),
+      );
+      if (isHumanLite) {
+        simplifyHumanLite(document);
+        await document.transform(clean());
+      }
+      await document.transform(
         // Locked borders keep the parts of a mesh that use different materials from coming apart.
         ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio: targetRatio, error: targetError, lockBorder: true }), clean()] : []),
         ...(web ? webTextures(resize) : coreTextures(resize)),

@@ -32,6 +32,15 @@ const ASSETS = [
   { rel: 'brown_eye.png', url: `${MH_BASE}/eyes/materials/brown_eye.png`, sha256: '4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b' },
   { rel: 'eye_left_closure.target', url: `${MH_BASE}/targets/expression/units/caucasian/eye-left-closure.target`, sha256: 'e38cb77fd888de3d0d944efe6f3511bf3ca4076b0397fa7c840d8368f08205c2' },
   { rel: 'eye_right_closure.target', url: `${MH_BASE}/targets/expression/units/caucasian/eye-right-closure.target`, sha256: '58faf2c199272bfd87478ea122cdaa4b4b8669505be0d75f777c5471527b2b15' },
+  { rel: 'target_nose_hump.target', url: `${MPFB_BASE}/targets/nose/nose-hump-incr.target.gz`, gunzip: true, sha256: '78fd8fb31d970a26002dd5eef7f8388fb42efd041763e748093c53a5761fdb51' },
+  { rel: 'target_nose_wide.target', url: `${MPFB_BASE}/targets/nose/nose-nostrils-width-incr.target.gz`, gunzip: true, sha256: '5922a4153ba817742c8301c2ff513263ad1eaf7f237e74686d29e5920cd43b93' },
+  { rel: 'target_cheek_l_high.target', url: `${MPFB_BASE}/targets/cheek/l-cheek-bones-incr.target.gz`, gunzip: true, sha256: '4bd984033bf66e8eb4f3cfd34c8b31cfd156ae71eac7b7d820f70623b91571e7' },
+  { rel: 'target_cheek_r_high.target', url: `${MPFB_BASE}/targets/cheek/r-cheek-bones-incr.target.gz`, gunzip: true, sha256: '61f97ecef141ee40c0143c326a11dedc2e6852e8f05fd6afe2139fb5bcfbe3df' },
+  { rel: 'target_chin_prom.target', url: `${MPFB_BASE}/targets/chin/chin-prominent-incr.target.gz`, gunzip: true, sha256: '1828d6a9db3f0596a325e9cf91a2e9c679a2b8be1aca48a98546522b898582a3' },
+  { rel: 'target_head_oval.target', url: `${MPFB_BASE}/targets/head/head-oval.target.gz`, gunzip: true, sha256: '0a722d5c5ff16a7ce6d95f45e67f27ad28e76ad1d4296006434f301e2be2d0ad' },
+  { rel: 'target_head_round.target', url: `${MPFB_BASE}/targets/head/head-round.target.gz`, gunzip: true, sha256: '515378f597462cf281e836a6122f12c8c401f5394fba38a2e1a3f6c361361344' },
+  { rel: 'target_african_male_old.target', url: `${MPFB_BASE}/targets/macrodetails/african-male-old.target.gz`, gunzip: true, sha256: 'a04f7200c944b4bfbf1b0dc8a4f74f7c51f471015c6e4058c744549b2a672280' },
+  { rel: 'target_african_female_young.target', url: `${MPFB_BASE}/targets/macrodetails/african-female-young.target.gz`, gunzip: true, sha256: '4a69b868dc48ca1bff09850f631c5c6a3ae6c16a954f2b43f02a97b8ce268789' },
 ];
 
 function sha256Hex(buf) {

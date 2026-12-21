@@ -59,6 +59,8 @@ const ARCHETYPES = [
   { name: 'human_man_suit_sculpt', kind: 'suit', target: 'target_male_young.target', extraTargets: [], skinFile: 'mh-skin-ashkenazi.webp', garment: 'suit', skirtY: 0.72, sleeveEnd: 0.06, previewDye: [0.14, 0.17, 0.24, 1], previewTrim: [0.10, 0.12, 0.18, 1], hairCol: [0.10, 0.07, 0.05] },
   { name: 'human_man_kapote_sculpt', kind: 'kapote', target: 'target_male_young.target', extraTargets: [], skinFile: 'mh-skin-ashkenazi.webp', garment: 'kapote', skirtY: 0.30, sleeveEnd: 0.06, previewDye: [0.10, 0.10, 0.13, 1], previewTrim: [0.08, 0.08, 0.10, 1], hairCol: [0.10, 0.07, 0.05] },
   { name: 'human_seated_sculpt', kind: 'seated', target: 'target_male_old.target', extraTargets: [], skinFile: 'mh-skin-elder.webp', garment: 'seated_robe', skirtY: 0.11, sleeveEnd: 0.12, previewDye: [0.28, 0.35, 0.48, 1], previewTrim: [0.56, 0.44, 0.28, 1], hairCol: [0.46, 0.44, 0.42] },
+  { name: 'human_seated_suit_sculpt', kind: 'seated_suit', target: 'target_male_young.target', extraTargets: [], skinFile: 'mh-skin-ashkenazi.webp', garment: 'seated_suit', skirtY: 0.72, sleeveEnd: 0.06, previewDye: [0.14, 0.17, 0.24, 1], previewTrim: [0.10, 0.12, 0.18, 1], hairCol: [0.10, 0.07, 0.05] },
+  { name: 'human_seated_woman_sculpt', kind: 'seated_woman', target: 'target_female_young.target', extraTargets: [], skinFile: 'mh-skin-woman.webp', garment: 'seated_woman', skirtY: 0.11, sleeveEnd: 0.22, previewDye: [0.36, 0.20, 0.30, 1], previewTrim: [0.68, 0.60, 0.48, 1], hairCol: [0.12, 0.08, 0.06] },
   { name: 'human_grounded_sculpt', kind: 'grounded', target: 'target_male_young.target', extraTargets: [['target_african_male_young.target', 0.35]], skinFile: 'mh-skin-sephardi.webp', garment: 'grounded_robe', skirtY: 0.04, sleeveEnd: 0.16, previewDye: [0.54, 0.42, 0.30, 1], previewTrim: [0.78, 0.72, 0.60, 1], hairCol: [0.10, 0.07, 0.05] },
 ];
 
@@ -80,6 +82,12 @@ const HERITAGE_FACE_SPECS = [
     target: 'target_male_young.target', extraTargets: [['target_african_male_young.target', 0.35]], isWoman: false,
     cx: 513, halfIpd: 108, brow: 385, eye: 431, noseBase: 588, mouth: 662,
     cheekRGB: [169, 107, 78], hairRootRGB: [44, 34, 28],
+  },
+  {
+    key: 'ethiopian', outFile: 'mh-skin-ethiopian.webp', srcFile: 'face-ethiopian-teimani-man.webp',
+    target: 'target_male_young.target', extraTargets: [['target_african_male_young.target', 0.85]], isWoman: false,
+    cx: 513, halfIpd: 108, brow: 385, eye: 431, noseBase: 588, mouth: 662,
+    cheekRGB: [124, 78, 54], hairRootRGB: [26, 20, 16],
   },
   {
     key: 'elder', outFile: 'mh-skin-elder.webp', srcFile: 'face-elder-sage.webp',
@@ -818,7 +826,7 @@ function addSleeveMesh(mesh, verts, bodyIdxs, j, side, endFrac, pad = 0.018, seg
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 /** Add tailored trousers along actual hip -> knee -> ankle coordinates (bare feet remain visible below hem!). */
-function addTrouserLeg(mesh, verts, bodyIdxs, j, side, pad = 0.020, segs = 24) {
+function addTrouserLeg(mesh, verts, bodyIdxs, j, side, pad = 0.020, segs = 24, seated = false) {
   const isL = side === 'l';
   const hip = isL ? j.hipL : j.hipR;
   const knee = isL ? j.kneeL : j.kneeR;
@@ -827,7 +835,7 @@ function addTrouserLeg(mesh, verts, bodyIdxs, j, side, pad = 0.020, segs = 24) {
   const bShin = isL ? 'bone_shin_l' : 'bone_shin_r';
   const hemY = ank[1] + 0.032; // stops cleanly above bare ankle/foot (Berachos 9:5!)
   // Ascending Y (ankle hem -> hip) guarantees outward FrontSide normals in addRingLoft!
-  const hipTop = [hip[0] * 0.78, hip[1] + 0.04, hip[2] + 0.014];
+  const hipTop = seated ? [hip[0] * 0.80, hip[1] + 0.01, hip[2] - 0.04] : [hip[0] * 0.78, hip[1] + 0.04, hip[2] + 0.014];
   const upThigh = lerp3(hip, knee, 0.26);
   const stops = [
     [[ank[0], hemY, ank[2] + 0.006], 0.058 + pad * 0.60, 1.0],
@@ -845,10 +853,28 @@ function addTrouserLeg(mesh, verts, bodyIdxs, j, side, pad = 0.020, segs = 24) {
       denseStops.push([lerp3(a[0], b[0], 0.5), lerp(a[1], b[1], 0.5), lerp(a[2], b[2], 0.5)]);
     }
   }
-  const rings = denseStops.map(([c, r, t]) => ({
-    c, rx: r * 0.98, rz: r * 1.06,
-    foldAmp: t > 0.3 ? 0.0018 : 0.0010, foldFreq: 8, phase: 0,
-  }));
+  let prevU = [1, 0, 0];
+  const rings = denseStops.map(([c, r, t], idx) => {
+    if (!seated) {
+      return {
+        c, rx: r * 0.98, rz: r * 1.06,
+        foldAmp: t > 0.3 ? 0.0018 : 0.0010, foldFreq: 8, phase: 0,
+      };
+    }
+    const pPrev = denseStops[Math.max(0, idx - 1)][0];
+    const pNext = denseStops[Math.min(denseStops.length - 1, idx + 1)][0];
+    const tang = norm3(sub3(pNext, pPrev));
+    // Project prevU orthogonal to tangent, keeping uAxis x vAxis = -tang for outward FrontSide winding
+    const dotTU = dot3(prevU, tang);
+    const uRaw = sub3(prevU, scale3(tang, dotTU));
+    const uAxis = Math.hypot(uRaw[0], uRaw[1], uRaw[2]) > 1e-4 ? norm3(uRaw) : norm3(cross3([0, 1, 0], tang));
+    const vAxis = norm3(cross3(uAxis, tang));
+    prevU = uAxis;
+    return {
+      c, rx: r * 1.00, rz: r * 1.06, uAxis, vAxis,
+      foldAmp: t > 0.3 ? 0.0018 : 0.0010, foldFreq: 8, phase: 0,
+    };
+  });
   addRingLoft(mesh, rings, segs, (_p, tUp) => {
     const wtS = 1 - smoothstep(tUp, 0.32, 0.56);
     if (wtS <= 0.01) return { [bLeg]: 1.0 };
@@ -1236,11 +1262,12 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
       ], 5, wFn, { capStart: true, capEnd: false, uScale: 1, vScale: 4 });
     }
   };
-  const isSeated = spec.kind === 'seated';
+  const isSeated = spec.kind === 'seated' || spec.kind === 'seated_suit' || spec.kind === 'seated_woman';
+  const isSeatedSuit = spec.garment === 'seated_suit';
   const isGrounded = spec.kind === 'grounded';
-  const isSuit = spec.garment === 'suit';
+  const isSuit = spec.garment === 'suit' || isSeatedSuit;
   const isKapote = spec.garment === 'kapote';
-  const isWoman = spec.kind === 'woman';
+  const isWoman = spec.kind === 'woman' || spec.kind === 'seated_woman';
   const collarY = j.neck[1] - 0.030;
   const waistY = j.spine4[1] + 0.025;
   const hipY = j.pelvis[1] - 0.02;
@@ -1421,15 +1448,15 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
 
   if (isSuit) {
     // 1. Real tailored wool trousers (waist -> bare ankles, Berachos 9:5 barefoot!)
-    addTrouserLeg(trim, posedVerts, bodyIdxs, j, 'l', 0.012, 24);
-    addTrouserLeg(trim, posedVerts, bodyIdxs, j, 'r', 0.012, 24);
+    addTrouserLeg(trim, posedVerts, bodyIdxs, j, 'l', 0.012, 24, isSeatedSuit);
+    addTrouserLeg(trim, posedVerts, bodyIdxs, j, 'r', 0.012, 24, isSeatedSuit);
     // Clean pelvic waist block joining both slacks smoothly inside jacket
     const pRing = sampleContourRing(posedVerts, torsoOnlyPts, hipY + 0.04, 0.06, 0.022, 32, 0, j.pelvis[2], 0.15, 0.11, 0.002);
-    const pLevels = [hipY - 0.12, hipY - 0.04, hipY + 0.01];
+    const pLevels = isSeatedSuit ? [hipY - 0.06, hipY + 0.00, hipY + 0.05] : [hipY - 0.12, hipY - 0.04, hipY + 0.01];
     addRingLoft(trim, pLevels.map((yy, li) => ({
-      c: [pRing.cx, yy, pRing.cz + 0.010],
-      rx: Math.min(0.140, Math.max(...pRing.r) * (li === 0 ? 0.78 : 0.72)),
-      rz: Math.min(0.092, Math.max(...pRing.r) * (li === 0 ? 0.56 : 0.50)),
+      c: [pRing.cx, yy, pRing.cz + (isSeatedSuit ? 0.036 : 0.010)],
+      rx: Math.min(isSeatedSuit ? 0.128 : 0.140, Math.max(...pRing.r) * (isSeatedSuit ? 0.68 : (li === 0 ? 0.78 : 0.72))),
+      rz: Math.min(isSeatedSuit ? 0.080 : 0.092, Math.max(...pRing.r) * (isSeatedSuit ? 0.44 : (li === 0 ? 0.56 : 0.50))),
     })), 32, () => ({ bone_pelvis: 1.0 }), { uScale: 1.6, vScale: 1.0 });
 
     // 2. Crisp folded white dress shirt collar + smooth chest V-placket + cuffs
@@ -1440,7 +1467,7 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
     const vHalfAt = (y) => lerp(0.018, 0.058, smoothstep(y, vBotY, collarY));
     const jacket = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) => {
       if (!torsoWeightOk(f)) return false;
-      if (f.v.some((vi) => posedVerts[vi][1] < hipY - 0.01)) return false;
+      if (f.v.some((vi) => posedVerts[vi][1] < hipY - 0.01 || (isSeatedSuit && isLegVert(vi)))) return false;
       const cx = f.v.reduce((s, vi) => s + posedVerts[vi][0], 0) / f.v.length;
       const cy = f.v.reduce((s, vi) => s + posedVerts[vi][1], 0) / f.v.length;
       const cz = f.v.reduce((s, vi) => s + posedVerts[vi][2], 0) / f.v.length;
@@ -1459,13 +1486,23 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
       return snapCuff(np, vi, origP);
     }, 20, true);
     mergeMeshInto(garment, jacket);
-    const jContour = sampleContourRing(posedVerts, torsoOnlyPts, hipY + 0.02, 0.06, 0.034, 44, 0, j.pelvis[2], 0.16, 0.12);
-    appendPleatedSkirt(garment, jContour, [
-      { y: hipY + 0.08, scale: 0.84, fold: 0.0005, freq: 8 },
-      { y: hipY + 0.00, scale: 0.98, fold: 0.001, freq: 8 },
-      { y: lerp(hipY, spec.skirtY, 0.55), scale: 1.03, fold: 0.0015, freq: 10 },
-      { y: spec.skirtY, scale: 1.05, fold: 0.002, freq: 12 },
-    ], 44, skirtW, 2.2, 2.0);
+    const jContour = sampleContourRing(posedVerts, isSeatedSuit ? trunkOnlyPts : torsoOnlyPts, isSeatedSuit ? waistY : hipY + 0.02, 0.06, 0.034, 44, 0, j.pelvis[2], 0.16, 0.12);
+    if (isSeatedSuit) {
+      const kneeZ = (j.kneeL[2] + j.kneeR[2]) * 0.5;
+      appendPleatedSkirt(garment, jContour, [
+        { y: waistY + 0.04, scaleX: 0.96, scaleZ: 0.98, fold: 0.0005, freq: 8 },
+        { y: hipY + 0.05, scaleX: 1.10, scaleZ: 1.14, cz: j.pelvis[2] + 0.015, fold: 0.001, freq: 8 },
+        { y: hipY - 0.03, scaleX: 1.18, scaleZ: 1.22, cz: j.pelvis[2] + kneeZ * 0.16, fold: 0.0015, freq: 10 },
+        { y: hipY - 0.09, scaleX: 1.22, scaleZ: 1.26, cz: j.pelvis[2] + kneeZ * 0.22, fold: 0.002, freq: 10 },
+      ], 44, skirtW, 2.2, 2.0);
+    } else {
+      appendPleatedSkirt(garment, jContour, [
+        { y: hipY + 0.08, scale: 0.84, fold: 0.0005, freq: 8 },
+        { y: hipY + 0.00, scale: 0.98, fold: 0.001, freq: 8 },
+        { y: lerp(hipY, spec.skirtY, 0.55), scale: 1.03, fold: 0.0015, freq: 10 },
+        { y: spec.skirtY, scale: 1.05, fold: 0.002, freq: 12 },
+      ], 44, skirtW, 2.2, 2.0);
+    }
 
     // 4. Clean tapered notched lapels framing the V-neck (zero jagged raw-quad strips!)
     for (const s of [-1, 1]) {
@@ -1494,11 +1531,13 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
     }
     addStrapMesh(trim, tiePts, tieW, tieT, () => ({ bone_chest: 1.0 }), 8);
 
-    // Modern Bayis Shlishi Tallit Katan hip tzitzis with canonical Techeiles (#234CA4)
-    const jMaxX = Math.max(...jContour.r) * 1.04;
+    // Modern Bayis Shlishi Tallit Katan hip tzitzis with deep #142A5C Techeiles
+    const jMaxX = Math.max(...jContour.r) * (isSeatedSuit ? 1.16 : 1.04);
     for (const s of [-1, 1]) {
       const legB = s >= 0 ? 'bone_leg_l' : 'bone_leg_r';
-      addTzitzisTassel(tallis, [s * (jMaxX + 0.014), spec.skirtY + 0.02, 0.02], 0.18, [s * 0.95, 0, 0.3], () => ({ bone_pelvis: 0.75, [legB]: 0.25 }));
+      const tzY = isSeatedSuit ? hipY - 0.04 : spec.skirtY + 0.02;
+      const tzZ = isSeatedSuit ? j.pelvis[2] + 0.08 : 0.02;
+      addTzitzisTassel(tallis, [s * (jMaxX + 0.014), tzY, tzZ], isSeatedSuit ? 0.16 : 0.18, [s * 0.95, 0, 0.3], () => ({ bone_pelvis: isSeatedSuit ? 1.0 : 0.75, ...(isSeatedSuit ? {} : { [legB]: 0.25 }) }));
     }
   } else if (isKapote) {
     // 1. Real tailored dark trousers below coat knee height
@@ -2880,6 +2919,13 @@ async function bakeHeritageHeadSkins(mh, headUvs) {
       }
     }
     avgCleanRGB[0] /= 25; avgCleanRGB[1] /= 25; avgCleanRGB[2] /= 25;
+    if (spec.key === 'ethiopian') {
+      const lum = (avgCleanRGB[0] * 0.299 + avgCleanRGB[1] * 0.587 + avgCleanRGB[2] * 0.114) / 255;
+      const gain = lum > 0.02 ? (Math.pow(clamp(lum, 0.05, 0.98), 1.18) / lum) * 0.88 : 0.88;
+      avgCleanRGB[0] = clamp(28 + avgCleanRGB[0] * gain * 0.86, 28, 225);
+      avgCleanRGB[1] = clamp(18 + avgCleanRGB[1] * gain * 0.78, 18, 200);
+      avgCleanRGB[2] = clamp(13 + avgCleanRGB[2] * gain * 0.69, 13, 185);
+    }
     const cleanSkinSample = (P) => {
       const nHash = Math.sin(P[0] * 3173 + P[1] * 5417 + P[2] * 7919) * 43758.5453;
       const grain = ((nHash - Math.floor(nHash)) - 0.5) * 6.0;
@@ -2921,6 +2967,18 @@ async function bakeHeritageHeadSkins(mh, headUvs) {
       const srcU = clamp(spec.cx / 1024 + Math.sign(rx || phi) * uOff, 0.002, 0.998);
       const srcYpx = vCurve(dy);
       let col = sampleBilinearRGB(srcBuf, sw, sh, sch, srcU, srcYpx / 1024);
+
+      // Warm deep East-African melanin calibration for dedicated Ethiopian skin (sculpted midtones, NOT a flat grey multiply)
+      if (spec.key === 'ethiopian') {
+        const lum = (col[0] * 0.299 + col[1] * 0.587 + col[2] * 0.114) / 255;
+        const lift = Math.pow(clamp(lum, 0.05, 0.98), 1.18);
+        const gain = lum > 0.02 ? (lift / lum) * 0.88 : 0.88;
+        col = [
+          clamp(28 + col[0] * gain * 0.86, 28, 225),
+          clamp(18 + col[1] * gain * 0.78, 18, 200),
+          clamp(13 + col[2] * gain * 0.69, 13, 185),
+        ];
+      }
 
       // Blend upper temples, outer lower jaw/neck, and nape cleanly into photographic cheek-skin pores
       const upperFactor = smoothstep(ry, -0.015, 0.005);
@@ -3425,7 +3483,7 @@ function exportGlb(filepath, objs) {
 }
 
 /** Normalize socket nodes in GLB JSON so `socket_headwear`, `socket_beard`, `socket_hand_r` have exact identity rest rotation [0,0,0,1] and exact MakeHuman joint-relative positions! */
-async function normalizeGlbSockets(glbPath, boneHeads, socketLocalOffsets) {
+async function normalizeGlbSockets(glbPath, boneHeads, socketLocalOffsets, eyeLocalOffsets = {}) {
   const buf = await fs.readFile(glbPath);
   const jsonLen = buf.readUInt32LE(12);
   if (buf.readUInt32LE(16) !== 0x4e4f534a) throw new Error(`Invalid GLB JSON in ${glbPath}`);
@@ -3460,6 +3518,14 @@ async function normalizeGlbSockets(glbPath, boneHeads, socketLocalOffsets) {
       const qp = parentOf.has(i) ? getWorldQ(parentOf.get(i)) : [0, 0, 0, 1];
       const localOff = qRotVec(qConj(qp), socketLocalOffsets[n.name]);
       delete n.rotation;
+      delete n.scale;
+      n.translation = localOff.map((x) => +x.toFixed(5));
+      changed = true;
+    } else if (n.name in eyeLocalOffsets) {
+      const qp = parentOf.has(i) ? getWorldQ(parentOf.get(i)) : [0, 0, 0, 1];
+      const qInv = qConj(qp);
+      const localOff = qRotVec(qInv, eyeLocalOffsets[n.name]);
+      n.rotation = qInv.map((x) => +x.toFixed(6));
       delete n.scale;
       n.translation = localOff.map((x) => +x.toFixed(5));
       changed = true;
@@ -3518,29 +3584,60 @@ async function main() {
   const archManifests = [];
   const runArchs = opts.only === 'qa' ? [] : (opts.only ? ARCHETYPES.filter((a) => a.name === opts.only) : ARCHETYPES);
 
+  const loadDeltaMap = (fName) => {
+    const map = new Map();
+    for (const [vi, dx, dy, dz] of mh.loadTarget(fName)) map.set(vi, [dx, dy, dz]);
+    return map;
+  };
+  const fTargetMaps = {
+    noseHump: loadDeltaMap('target_nose_hump.target'),
+    noseWide: loadDeltaMap('target_nose_wide.target'),
+    cheekL: loadDeltaMap('target_cheek_l_high.target'),
+    cheekR: loadDeltaMap('target_cheek_r_high.target'),
+    chinProm: loadDeltaMap('target_chin_prom.target'),
+    headOval: loadDeltaMap('target_head_oval.target'),
+    headRound: loadDeltaMap('target_head_round.target'),
+    africanMaleYoung: loadDeltaMap('target_african_male_young.target'),
+    africanMaleOld: loadDeltaMap('target_african_male_old.target'),
+    africanFemaleYoung: loadDeltaMap('target_african_female_young.target'),
+    maleYoung: loadDeltaMap('target_male_young.target'),
+    maleOld: loadDeltaMap('target_male_old.target'),
+    femaleYoung: loadDeltaMap('target_female_young.target'),
+  };
+  const getD = (map, vi) => map.get(vi) || [0, 0, 0];
+
   for (const spec of ARCHETYPES) {
     const baseMorph = applyMacroTarget(mh, spec.target, spec.extraTargets);
     let posed;
     // Seated pose: upright sage on 0.48 m bench, bare soles flat at y=0, hands cradling open Sefer
-    if (spec.kind === 'seated') {
+    if (spec.kind === 'seated' || spec.kind === 'seated_suit' || spec.kind === 'seated_woman') {
       const foreDirR = norm3(sub3(baseMorph.joints.hnd3R, baseMorph.joints.elbR));
       const foreDirL = norm3(sub3(baseMorph.joints.hnd3L, baseMorph.joints.elbL));
+      const isWomanSeated = spec.kind === 'seated_woman';
       const seatedRots = {
-        bone_spine: rotMatEulerXYZ(0.08, 0, 0),
-        bone_chest: rotMatEulerXYZ(0.06, 0, 0),
-        bone_neck: rotMatEulerXYZ(-0.08, 0, 0),
-        bone_head: rotMatEulerXYZ(0.08, 0, 0),
-        bone_leg_l: mulMat3(rotMatEulerXYZ(0, 0.14, 0), rotMatEulerXYZ(-1.54, 0, 0)),
-        bone_shin_l: rotMatEulerXYZ(1.54, 0, -0.06),
+        bone_spine: rotMatEulerXYZ(isWomanSeated ? 0.05 : 0.08, 0, 0),
+        bone_chest: rotMatEulerXYZ(isWomanSeated ? 0.04 : 0.06, 0, 0),
+        bone_neck: rotMatEulerXYZ(isWomanSeated ? -0.05 : -0.08, 0, 0),
+        bone_head: rotMatEulerXYZ(isWomanSeated ? 0.05 : 0.08, 0, 0),
+        bone_leg_l: mulMat3(rotMatEulerXYZ(0, isWomanSeated ? 0.08 : (spec.kind === 'seated_suit' ? 0.06 : 0.14), 0), rotMatEulerXYZ(-1.54, 0, 0)),
+        bone_shin_l: rotMatEulerXYZ(1.54, 0, isWomanSeated || spec.kind === 'seated_suit' ? -0.04 : -0.06),
         bone_foot_l: rotMatEulerXYZ(-0.06, 0, 0),
-        bone_leg_r: mulMat3(rotMatEulerXYZ(0, -0.14, 0), rotMatEulerXYZ(-1.54, 0, 0)),
-        bone_shin_r: rotMatEulerXYZ(1.54, 0, 0.06),
+        bone_leg_r: mulMat3(rotMatEulerXYZ(0, isWomanSeated ? -0.08 : (spec.kind === 'seated_suit' ? -0.06 : -0.14), 0), rotMatEulerXYZ(-1.54, 0, 0)),
+        bone_shin_r: rotMatEulerXYZ(1.54, 0, isWomanSeated || spec.kind === 'seated_suit' ? 0.04 : 0.06),
         bone_foot_r: rotMatEulerXYZ(-0.06, 0, 0),
-        // OPT2 supinated upward-facing palm cradle: forearms lower & turned palms-up to rest Sefer / scroll from underneath!
-        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.30, -0.24, 0), rotMatEulerXYZ(0, 0, -0.68)),
-        bone_forearm_l: mulMat3(rotMatEulerXYZ(-0.74, -0.46, 0.06), rotMatAxisAngle(foreDirL, -1.15)),
-        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.30, 0.24, 0), rotMatEulerXYZ(0, 0, 0.68)),
-        bone_forearm_r: mulMat3(rotMatEulerXYZ(-0.74, 0.46, -0.06), rotMatAxisAngle(foreDirR, 1.15)),
+        // OPT2 supinated upward-facing palm cradle for men holding Sefer/scroll; serene lap-resting hands for seated woman
+        bone_arm_l: isWomanSeated
+          ? mulMat3(rotMatEulerXYZ(-0.34, -0.18, 0), rotMatEulerXYZ(0, 0, -0.62))
+          : mulMat3(rotMatEulerXYZ(-0.30, -0.24, 0), rotMatEulerXYZ(0, 0, -0.68)),
+        bone_forearm_l: isWomanSeated
+          ? rotMatEulerXYZ(-0.56, -0.26, 0.06)
+          : mulMat3(rotMatEulerXYZ(-0.74, -0.46, 0.06), rotMatAxisAngle(foreDirL, -1.15)),
+        bone_arm_r: isWomanSeated
+          ? mulMat3(rotMatEulerXYZ(-0.34, 0.18, 0), rotMatEulerXYZ(0, 0, 0.62))
+          : mulMat3(rotMatEulerXYZ(-0.30, 0.24, 0), rotMatEulerXYZ(0, 0, 0.68)),
+        bone_forearm_r: isWomanSeated
+          ? rotMatEulerXYZ(-0.56, 0.26, -0.06)
+          : mulMat3(rotMatEulerXYZ(-0.74, 0.46, -0.06), rotMatAxisAngle(foreDirR, 1.15)),
       };
       const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, seatedRots, [0, 0, 0]);
       let minFootY = Infinity;
@@ -3583,7 +3680,8 @@ async function main() {
 
     // Split body: head_sculpt (neck up, receives portrait UV skin + blink morph) & limbs_sculpt (bare hands/wrists/bare feet below hems — internal chest/thighs hidden!)
     const collarY = j.neck[1] - 0.058;
-    const wristDist = spec.garment === 'suit' || spec.garment === 'kapote' ? 0.095 : 0.14;
+    const wristDist = spec.garment === 'suit' || spec.garment === 'seated_suit' || spec.garment === 'kapote' ? 0.095 : 0.14;
+    const isSeatedArch = spec.kind === 'seated' || spec.kind === 'seated_suit' || spec.kind === 'seated_woman';
     const headFaces = [];
     const limbFaces = [];
     for (const f of mh.bodyFaces) {
@@ -3599,7 +3697,7 @@ async function main() {
           const fR = mh.vWeights[vi].bone_forearm_r || 0;
           const nearHandL = fL > 0.40 && (dist3(p, j.hndL) < wristDist || dist3(p, j.hnd3L) < 0.12);
           const nearHandR = fR > 0.40 && (dist3(p, j.hndR) < wristDist || dist3(p, j.hnd3R) < 0.12);
-          const nearFoot = spec.kind === 'grounded' ? false : p[1] < (spec.kind === 'seated' ? 0.17 : (spec.garment === 'suit' ? 0.15 : Math.min(0.26, spec.skirtY + 0.03)));
+          const nearFoot = spec.kind === 'grounded' ? false : p[1] < (isSeatedArch ? 0.17 : (spec.garment === 'suit' ? 0.15 : Math.min(0.26, spec.skirtY + 0.03)));
           return nearHandL || nearHandR || nearFoot;
         });
         if (keepLimb) limbFaces.push(f);
@@ -3612,13 +3710,41 @@ async function main() {
     const smileVerts = new Array(headRes.vertCount);
     const talkVerts = new Array(headRes.vertCount);
     const browVerts = new Array(headRes.vertCount);
+    const fSephardiVerts = new Array(headRes.vertCount);
+    const fTeimaniVerts = new Array(headRes.vertCount);
+    const fEthiopianVerts = new Array(headRes.vertCount);
+    const fBroadVerts = new Array(headRes.vertCount);
     const deltaMap = new Map();
     for (const [vi, dx, dy, dz] of mh.eyeCloseDeltas) deltaMap.set(vi, [dx, dy, dz]);
     const headR = posed.worldR.bone_head || ID3;
     const mMouth = baseMorph.joints.mouth;
-    const mEyeY = (baseMorph.joints.eyeL.center[1] + baseMorph.joints.eyeR.center[1]) * 0.5;
-    const mEyeZ = (baseMorph.joints.eyeL.center[2] + baseMorph.joints.eyeR.center[2]) * 0.5;
+    const mEyeL = baseMorph.joints.eyeL.center;
+    const mEyeR = baseMorph.joints.eyeR.center;
+    const mEyeY = (mEyeL[1] + mEyeR[1]) * 0.5;
+    const mEyeZ = (mEyeL[2] + mEyeR[2]) * 0.5;
     const browY = mEyeY + 0.022;
+    const baseHeadDeltaRef = spec.target === 'target_male_old.target' ? fTargetMaps.maleOld
+      : spec.target === 'target_female_young.target' ? fTargetMaps.femaleYoung
+      : fTargetMaps.maleYoung;
+    const afrHeadDeltaRef = spec.target === 'target_male_old.target' ? fTargetMaps.africanMaleOld
+      : spec.target === 'target_female_young.target' ? fTargetMaps.africanFemaleYoung
+      : fTargetMaps.africanMaleYoung;
+    // Compute head-origin-centered mean delta for African macro target so head never translates
+    const headAnchor = baseMorph.joints.head;
+    let aSum = [0, 0, 0], aCnt = 0;
+    for (const [origVi] of headRes.usedV) {
+      const p0 = baseMorph.verts[origVi];
+      if (dist3(p0, headAnchor) < 0.065) {
+        const df = sub3(getD(afrHeadDeltaRef, origVi), getD(baseHeadDeltaRef, origVi));
+        aSum = add3(aSum, df);
+        aCnt++;
+      }
+    }
+    const afrMean = aCnt > 0 ? scale3(aSum, 1 / aCnt) : [0, 0, 0];
+    const clampDelta = (d, maxMag = 0.0085) => {
+      const l = Math.hypot(d[0], d[1], d[2]);
+      return l > maxMag ? scale3(d, maxMag / l) : d;
+    };
     for (const [origVi, newVi] of headRes.usedV) {
       const baseP = posed.verts[origVi];
       const d = deltaMap.get(origVi);
@@ -3650,8 +3776,57 @@ async function main() {
         * smoothstep(p0[2] - mEyeZ, -0.024, 0.004);
       const dBrow = [-Math.sign(p0[0] || 1) * 0.0016 * bw, -0.0026 * bw, 0.0008 * bw];
       browVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dBrow)));
+
+      // Cranial/facial identity morphs: strictly 0 at neck seam, hat crown & eye sockets!
+      const neckMask = smoothstep(p0[1] - baseMorph.joints.neck[1], 0.012, 0.048);
+      const hatMask = 1 - smoothstep(p0[1] - mEyeY, 0.040, 0.072);
+      const dEyeMin = Math.min(dist3(p0, mEyeL), dist3(p0, mEyeR));
+      const eyeSafe = smoothstep(dEyeMin, 0.017, 0.028);
+      const faceMask = neckMask * hatMask * eyeSafe;
+      const dNH = getD(fTargetMaps.noseHump, origVi);
+      const dNW = getD(fTargetMaps.noseWide, origVi);
+      const dChL = getD(fTargetMaps.cheekL, origVi);
+      const dChR = getD(fTargetMaps.cheekR, origVi);
+      const dCp = getD(fTargetMaps.chinProm, origVi);
+      const dOv = getD(fTargetMaps.headOval, origVi);
+      const dRd = getD(fTargetMaps.headRound, origVi);
+      const dAfr = sub3(sub3(getD(afrHeadDeltaRef, origVi), getD(baseHeadDeltaRef, origVi)), afrMean);
+      const dSeph = clampDelta(scale3([
+        0.55 * dNH[0] + 0.40 * (dChL[0] + dChR[0]) + 0.35 * dOv[0],
+        0.55 * dNH[1] + 0.40 * (dChL[1] + dChR[1]) + 0.35 * dOv[1],
+        0.55 * dNH[2] + 0.40 * (dChL[2] + dChR[2]) + 0.35 * dOv[2],
+      ], faceMask));
+      const dTeim = clampDelta(scale3([
+        0.65 * dOv[0] + 0.45 * dCp[0] + 0.35 * dNH[0],
+        0.65 * dOv[1] + 0.45 * dCp[1] + 0.35 * dNH[1],
+        0.65 * dOv[2] + 0.45 * dCp[2] + 0.35 * dNH[2],
+      ], faceMask));
+      const dEth = clampDelta(scale3([
+        0.75 * dAfr[0] + 0.45 * dNW[0] + 0.35 * (dChL[0] + dChR[0]),
+        0.75 * dAfr[1] + 0.45 * dNW[1] + 0.35 * (dChL[1] + dChR[1]),
+        0.75 * dAfr[2] + 0.45 * dNW[2] + 0.35 * (dChL[2] + dChR[2]),
+      ], faceMask));
+      const dBrd = clampDelta(scale3([
+        0.65 * dRd[0] + 0.30 * (dChL[0] + dChR[0]) - 0.25 * dCp[0],
+        0.65 * dRd[1] + 0.30 * (dChL[1] + dChR[1]) - 0.25 * dCp[1],
+        0.65 * dRd[2] + 0.30 * (dChL[2] + dChR[2]) - 0.25 * dCp[2],
+      ], faceMask));
+      fSephardiVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dSeph)));
+      fTeimaniVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dTeim)));
+      fEthiopianVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dEth)));
+      fBroadVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dBrd)));
     }
-    fsSync.writeFileSync(path.join(TMP_DIR, `${spec.name}_head.meta.json`), JSON.stringify({ weights: headRes.weights, blink: blinkVerts, smile: smileVerts, talk: talkVerts, brow: browVerts }));
+    fsSync.writeFileSync(path.join(TMP_DIR, `${spec.name}_head.meta.json`), JSON.stringify({
+      weights: headRes.weights,
+      blink: blinkVerts,
+      smile: smileVerts,
+      talk: talkVerts,
+      brow: browVerts,
+      face_sephardi: fSephardiVerts,
+      face_teimani: fTeimaniVerts,
+      face_ethiopian: fEthiopianVerts,
+      face_broad: fBroadVerts,
+    }));
 
     const limbRes = writeSubMeshObj(path.join(TMP_DIR, `${spec.name}_limbs.obj`), posed.verts, mh.uvs, limbFaces, mh.vWeights);
     fsSync.writeFileSync(path.join(TMP_DIR, `${spec.name}_limbs.meta.json`), JSON.stringify({ weights: limbRes.weights }));
@@ -3674,7 +3849,7 @@ async function main() {
           const lz = R * st * Math.cos(phi);
           const rotLv = mulMat3Vec(headR, [lx, ly, lz]);
           const id = eyeMesh.verts.length;
-          eyeMesh.verts.push(add3(box.center, [rotLv[0], rotLv[1], rotLv[2] + 0.0022]));
+          eyeMesh.verts.push(rotLv);
           // Front-facing planar UV mapping: anatomical 11.5–12.0 mm iris exposes crisp white sclera around it!
           const u = clamp(0.5 + (lx / R) * 0.50, 0.04, 0.96);
           const v = clamp(0.5 + (ly / R) * 0.50, 0.04, 0.96);
@@ -3710,10 +3885,14 @@ async function main() {
     // Socket local offsets relative to parent bone head (`joint-head` or `joint-r-elbow`), accounting for elder/seated head difference!
     const boneDefs = buildBoneDefs(j);
     const headDiff = (spec.target === 'target_male_old.target') ? [0, -0.003, -0.004] : [0, 0, 0];
-    const hwScale = spec.kind === 'woman' ? 0.94 : (spec.kind === 'child' ? 0.91 : (spec.target === 'target_male_old.target' ? 0.97 : 1.0));
-    const handROff = spec.kind === 'seated'
+    const hwScale = (spec.kind === 'woman' || spec.kind === 'seated_woman') ? 0.94 : (spec.kind === 'child' ? 0.91 : (spec.target === 'target_male_old.target' ? 0.97 : 1.0));
+    const handROff = (spec.kind === 'seated' || spec.kind === 'seated_suit')
       ? sub3(j.hnd3R, j.elbR)
       : add3(sub3(j.hndR, j.elbR), [0, -0.01, 0.04]);
+    const eyeLocalOffsets = {
+      [`${spec.name}_eye_l`]: add3(sub3(j.eyeL.center, boneDefs.bone_head.head), [0, 0, 0.0022]),
+      [`${spec.name}_eye_r`]: add3(sub3(j.eyeR.center, boneDefs.bone_head.head), [0, 0, 0.0022]),
+    };
 
     archManifests.push({
       spec,
@@ -3724,6 +3903,7 @@ async function main() {
         socket_beard: headDiff,
         socket_hand_r: handROff,
       },
+      eyeLocalOffsets,
       hwScale,
       headFile: `${spec.name}_head.obj`,
       limbFile: `${spec.name}_limbs.obj`,
@@ -3745,7 +3925,7 @@ async function main() {
       console.log('2) Baking 5 distinct heritage head skin maps + zone-roughness map onto repacked UVs...');
       await bakeHeritageHeadSkins(mh, headUvs);
     } else {
-      for (const f of ['mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-teimani', 'mh-skin-elder', 'mh-skin-woman']) {
+      for (const f of ['mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-elder', 'mh-skin-woman']) {
         const w = path.join(TEX_DIR, `${f}.webp`);
         if (fsSync.existsSync(w)) await sharp(w).png().toFile(path.join(TMP_DIR, `${f}.png`));
       }
@@ -3759,8 +3939,8 @@ async function main() {
     for (const m of archManifests) {
       if (!runArchs.some((a) => a.name === m.spec.name)) continue;
       const jsPath = path.join(TMP_DIR, `export_${m.spec.name}.js`);
-      const garTexAlb = m.spec.garment === 'suit' ? 'suit_wool_albedo.png' : (m.spec.garment === 'kapote' ? 'silk_kapote_albedo.png' : 'judean_wool_albedo.png');
-      const garTexNrm = m.spec.garment === 'suit' ? 'suit_wool_normal.png' : (m.spec.garment === 'kapote' ? 'silk_kapote_normal.png' : 'judean_wool_normal.png');
+      const garTexAlb = (m.spec.garment === 'suit' || m.spec.garment === 'seated_suit') ? 'suit_wool_albedo.png' : (m.spec.garment === 'kapote' ? 'silk_kapote_albedo.png' : 'judean_wool_albedo.png');
+      const garTexNrm = (m.spec.garment === 'suit' || m.spec.garment === 'seated_suit') ? 'suit_wool_normal.png' : (m.spec.garment === 'kapote' ? 'silk_kapote_normal.png' : 'judean_wool_normal.png');
       const skinPng = path.basename(m.spec.skinFile, '.webp') + '.png';
       const skinSpec = HERITAGE_FACE_SPECS.find((s) => s.outFile === m.spec.skinFile);
       const limbRgb = skinSpec ? skinSpec.cheekRGB.map((c) => +(Math.pow(c / 255, 2.2)).toFixed(3)) : [0.66, 0.34, 0.25];
@@ -3776,7 +3956,7 @@ const hairAlb = loadImg(dir + '/beard_albedo.png', true);
 const hairNrm = loadImg(dir + '/beard_normal.png', false);
 const garAlb = loadImg(dir + '/' + ${JSON.stringify(garTexAlb)}, true);
 const garNrm = loadImg(dir + '/' + ${JSON.stringify(garTexNrm)}, false);
-const trimNrm = loadImg(dir + '/' + ${JSON.stringify(m.spec.garment === 'suit' || m.spec.garment === 'kapote' ? 'suit_wool_normal.png' : 'judean_wool_normal.png')}, false);
+const trimNrm = loadImg(dir + '/' + ${JSON.stringify(m.spec.garment === 'suit' || m.spec.garment === 'seated_suit' || m.spec.garment === 'kapote' ? 'suit_wool_normal.png' : 'judean_wool_normal.png')}, false);
 
 const { armObj, sockObjs } = buildArmature(${JSON.stringify(m.boneDefs)}, ${JSON.stringify(BONE_PARENTS)}, ${JSON.stringify(BONE_ORDER)}, [
   { name: 'socket_headwear', bone: 'bone_head' },
@@ -3811,6 +3991,14 @@ for (let i = 0; i < headMeta.brow.length && i < headObj.data.vertices.length; i+
   skBrow.data[i].co = headMeta.brow[i];
 }
 skBrow.value = 0.0;
+for (const fk of ['face_sephardi', 'face_teimani', 'face_ethiopian', 'face_broad']) {
+  const skF = headObj.shape_key_add({ name: fk });
+  const arr = headMeta[fk];
+  for (let i = 0; i < arr.length && i < headObj.data.vertices.length; i++) {
+    skF.data[i].co = arr[i];
+  }
+  skF.value = 0.0;
+}
 const skinMat = makeMat('skin_mat', [0.85, 0.72, 0.62], 0, 0.56, skinImg, skinMicro, 0.25, false, skinRough);
 headObj.data.materials.append(skinMat);
 bindToArmature(headObj, armObj);
@@ -3830,10 +4018,11 @@ const eyeMat = makeMat('eye_cornea_mat', [1, 1, 1], 0, 0.05, eyeImg, null, 0);
 eyeMat.node_tree.nodes.get('Principled BSDF').inputs.get('Coat Weight').default_value = 0.90;
 for (const ef of ${JSON.stringify(m.eyeFiles)}) {
   const eObj = importObj(dir + '/' + ef, ef.replace('.obj', ''));
-  const eMeta = JSON.parse(await fs.read(dir + '/' + ef.replace('.obj', '.meta.json')));
-  applyWeights(eObj, eMeta.weights);
   eObj.data.materials.append(eyeMat);
-  bindToArmature(eObj, armObj);
+  eObj.parent = armObj;
+  eObj.parent_type = 'BONE';
+  eObj.parent_bone = 'bone_head';
+  eObj.location = [0, 0, 0];
   exportObjs.push(eObj);
 }
 
@@ -3868,7 +4057,7 @@ exportObjs.push(hObj);
 const gObj = importObj(dir + '/' + ${JSON.stringify(m.garmentFile)}, 'body_garment');
 const gMeta = JSON.parse(await fs.read(dir + '/' + ${JSON.stringify(m.garmentFile.replace('.obj', '.meta.json'))}));
 applyWeights(gObj, gMeta.weights);
-const gMat = makeMat('garment_mat', [0.85, 0.85, 0.85], 0, ${m.spec.garment === 'kapote' ? 0.66 : 0.84}, garAlb, garNrm, ${m.spec.garment === 'suit' ? 0.45 : (m.spec.garment === 'kapote' ? 0.42 : 0.68)});
+const gMat = makeMat('garment_mat', [0.85, 0.85, 0.85], 0, ${m.spec.garment === 'kapote' ? 0.66 : 0.84}, garAlb, garNrm, ${(m.spec.garment === 'suit' || m.spec.garment === 'seated_suit') ? 0.45 : (m.spec.garment === 'kapote' ? 0.42 : 0.68)});
 gObj.data.materials.append(gMat);
 bindToArmature(gObj, armObj);
 exportObjs.push(gObj);
@@ -3878,7 +4067,7 @@ ${m.trimFile ? `
 const tObj = importObj(dir + '/' + ${JSON.stringify(m.trimFile)}, 'garment_trim');
 const tMeta = JSON.parse(await fs.read(dir + '/' + ${JSON.stringify(m.trimFile.replace('.obj', '.meta.json'))}));
 applyWeights(tObj, tMeta.weights);
-const tMat = makeMat('trim_mat', [0.65, 0.62, 0.58], 0, ${m.spec.garment === 'suit' || m.spec.garment === 'kapote' ? 0.78 : 0.85}, null, trimNrm, 0.55);
+const tMat = makeMat('trim_mat', [0.65, 0.62, 0.58], 0, ${m.spec.garment === 'suit' || m.spec.garment === 'seated_suit' || m.spec.garment === 'kapote' ? 0.78 : 0.85}, null, trimNrm, 0.55);
 tObj.data.materials.append(tMat);
 bindToArmature(tObj, armObj);
 exportObjs.push(tObj);
@@ -3926,7 +4115,7 @@ return { ok: true, verts: headObj.data.vertices.length + gObj.data.vertices.leng
       const res = runBa(['script.run', '--root', TMP_DIR, '--path', jsPath, '--timeout_ms', '300000']);
       const dst = path.join(OUT_DIR, `${m.spec.name}.glb`);
       await fs.copyFile(path.join(TMP_DIR, `${m.spec.name}.glb`), dst);
-      await normalizeGlbSockets(dst, m.boneHeads, m.sockets);
+      await normalizeGlbSockets(dst, m.boneHeads, m.sockets, m.eyeLocalOffsets);
       const st = await fs.stat(dst);
       console.log(`   Authored ${m.spec.name}.glb: ${(st.size / 1000).toFixed(1)} kB`, JSON.stringify(res.result));
     }
@@ -4087,11 +4276,11 @@ clearScene(); setupStudio();
 const aViews = [];
 for (let i = 0; i < archs.length; i++) {
   const sp = archs[i];
-  const xOff = (i - 3.5) * 1.5;
+  const xOff = (i - (archs.length - 1) * 0.5) * 1.5;
   const objs = loadGlbAt(outDir + '/' + sp.name + '.glb', xOff, 0, 0);
   tintMat(objs, 'garment_mat', sp.previewDye);
   tintMat(objs, 'trim_mat', [...sp.previewTrim, 1]);
-  const zMid = sp.kind === 'grounded' ? 0.48 : (sp.kind === 'seated' ? 0.65 : (sp.kind === 'child' ? 0.66 : 0.88));
+  const zMid = sp.kind === 'grounded' ? 0.48 : (sp.kind === 'seated' || sp.kind === 'seated_suit' || sp.kind === 'seated_woman' ? 0.65 : (sp.kind === 'child' ? 0.66 : 0.88));
   aViews.push({
     label: sp.kind,
     location: [xOff + 0.55, -2.50, zMid + 0.25],
@@ -4148,7 +4337,7 @@ const bViews = [];
 const bCases = [
   ['stubble 2mm',  'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_stubble_sculpt',   [0.18, 0.12, 0.08, 1], 1.0,  [0, 0, 0],            null, null],
   ['litvish neat', 'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_neat_sculpt',      [0.28, 0.16, 0.09, 1], 1.0,  [0, 0, 0],            null, null],
-  ['ethiopian',    'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_ethiopian_sculpt', [0.06, 0.05, 0.04, 1], 1.0,  [0, 0, 0],            dir + '/mh-skin-teimani.png', [0.64, 0.56, 0.50, 1]],
+  ['ethiopian',    'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_ethiopian_sculpt', [0.06, 0.05, 0.04, 1], 1.0,  [0, 0, 0],            dir + '/mh-skin-ethiopian.png', null],
   ['sephardi',     'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_sephardi_sculpt',  [0.34, 0.31, 0.28, 1], 1.0,  [0, 0, 0],            dir + '/mh-skin-sephardi.png', null],
   ['teimani',      'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_teimani_sculpt',   [0.09, 0.06, 0.04, 1], 1.0,  [0, 0, 0],            dir + '/mh-skin-teimani.png', null],
   ['full auburn',  'human_man_sculpt',   ${JSON.stringify(maleRef.joints.head)},  'beard_full_sculpt',      [0.46, 0.19, 0.09, 1], 1.0,  [0, 0, 0],            null, null],
@@ -4223,13 +4412,14 @@ const dCases = [
   ['ashkenazi', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, null],
   ['sephardi', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, dir + '/mh-skin-sephardi.png'],
   ['teimani', 'human_grounded_sculpt', ${JSON.stringify(applyMacroTarget(mh, 'target_male_young.target', [['target_african_male_young.target', 0.35]]).joints.head)}, dir + '/mh-skin-teimani.png'],
+  ['ethiopian', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, dir + '/mh-skin-ethiopian.png'],
   ['elder', 'human_elder_sculpt', ${JSON.stringify(elderRef.joints.head)}, null],
   ['woman', 'human_woman_sculpt', ${JSON.stringify(applyMacroTarget(mh, 'target_female_young.target').joints.head)}, null],
   ['child', 'human_child_sculpt', ${JSON.stringify(applyMacroTarget(mh, 'target_male_child.target').joints.head)}, null],
 ];
 for (let i = 0; i < dCases.length; i++) {
   const [lbl, archName, hdRaw, skinSwap] = dCases[i];
-  const xOff = (i - 2.5) * 1.65;
+  const xOff = (i - (dCases.length - 1) * 0.5) * 1.65;
   const objs = loadGlbAt(outDir + '/' + archName + '.glb', xOff, 0, 0);
   if (skinSwap) swapSkinImage(objs, skinSwap);
   let headObj = objs.find((o) => o.type === 'MESH' && o.name.startsWith('head_sculpt'));

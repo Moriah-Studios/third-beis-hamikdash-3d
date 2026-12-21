@@ -39,6 +39,8 @@ export type SculptedArchetype =
   | 'human_man_suit_sculpt'
   | 'human_man_kapote_sculpt'
   | 'human_seated_sculpt'
+  | 'human_seated_suit_sculpt'
+  | 'human_seated_woman_sculpt'
   | 'human_grounded_sculpt';
 
 export const ARCHETYPE_HEIGHT_M: Readonly<Record<SculptedArchetype, number>> = {
@@ -49,7 +51,9 @@ export const ARCHETYPE_HEIGHT_M: Readonly<Record<SculptedArchetype, number>> = {
   human_man_suit_sculpt: 1.748,
   human_man_kapote_sculpt: 1.748,
   human_seated_sculpt: 1.304,
-  human_grounded_sculpt: 1.008,
+  human_seated_suit_sculpt: 1.290,
+  human_seated_woman_sculpt: 1.210,
+  human_grounded_sculpt: 1.026,
 };
 
 const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
@@ -60,6 +64,8 @@ const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
   'human_man_suit_sculpt',
   'human_man_kapote_sculpt',
   'human_seated_sculpt',
+  'human_seated_suit_sculpt',
+  'human_seated_woman_sculpt',
   'human_grounded_sculpt',
 ];
 
@@ -142,6 +148,7 @@ export interface NearHeroPose {
   readonly rx: number;
   readonly ry: number;
   readonly rz: number;
+  readonly lookTarget?: readonly [number, number, number] | null;
 }
 
 export interface NearHeroPersonInfo {
@@ -203,6 +210,16 @@ interface PoolSlot {
   smileMorphIndex?: number;
   talkMorphIndex?: number;
   browMorphIndex?: number;
+  faceSephardiIdx?: number;
+  faceTeimaniIdx?: number;
+  faceEthiopianIdx?: number;
+  faceBroadIdx?: number;
+  eyeL?: THREE.Object3D;
+  eyeR?: THREE.Object3D;
+  eyeLRest?: THREE.Quaternion;
+  eyeRRest?: THREE.Quaternion;
+  gazeYaw: number;
+  gazePitch: number;
   tallisMesh?: THREE.SkinnedMesh;
   tallisMantleMesh?: THREE.SkinnedMesh;
   socketHeadwear?: THREE.Object3D;
@@ -271,7 +288,11 @@ function tierForQuality(q: QualityPreset): HeroAssetTier | null {
 
 function archetypeFor(p: NearHeroPersonInfo, modern: boolean): SculptedArchetype {
   if (p.kind === 'grounded') return 'human_grounded_sculpt';
-  if (p.kind === 'seated' || p.kind === 'sacredSeated') return 'human_seated_sculpt';
+  if (p.kind === 'seated' || p.kind === 'sacredSeated') {
+    if (p.isWoman) return 'human_seated_woman_sculpt';
+    if (modern && !p.isSacred && p.kind === 'seated') return 'human_seated_suit_sculpt';
+    return 'human_seated_sculpt';
+  }
   if (p.ageGroup === 'child') return 'human_child_sculpt';
   if (p.isWoman) return 'human_woman_sculpt';
   if (modern && !p.isSacred && p.kind === 'kapote') return 'human_man_kapote_sculpt';
@@ -570,6 +591,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   let tierEpoch = 0;
   let modern = true;
   let elapsedTime = 0;
+  let lastElapsedTime = 0;
   let disposed = false;
 
   const loading = new Set<string>();
@@ -631,17 +653,31 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return null;
   };
 
-  const faceTextureFor = (p: NearHeroPersonInfo, slot: PoolSlot): THREE.Texture | null => {
-    if (p.ageGroup === 'child' || p.isWoman || p.face === 'bare') return ensureFaceTexture('mh-skin-woman') ?? slot.defaultFaceMap;
-    if (p.ageGroup === 'elder') return ensureFaceTexture('mh-skin-elder') ?? slot.defaultFaceMap;
+  const HERITAGE_LIMB_BASE_SRGB: Readonly<Record<string, readonly [number, number, number]>> = {
+    'mh-skin-ashkenazi': [214, 156, 135],
+    'mh-skin-sephardi': [200, 133, 108],
+    'mh-skin-teimani': [169, 107, 78],
+    'mh-skin-ethiopian': [124, 78, 54],
+    'mh-skin-elder': [212, 156, 132],
+    'mh-skin-woman': [224, 164, 143],
+  };
+
+  const faceKeyFor = (p: NearHeroPersonInfo): string => {
+    if (p.ageGroup === 'child' || p.isWoman || p.face === 'bare') return 'mh-skin-woman';
+    if (p.ageGroup === 'elder') return 'mh-skin-elder';
     switch (p.heritage) {
-      case 'ashkenazi': return ensureFaceTexture('mh-skin-ashkenazi') ?? slot.defaultFaceMap;
+      case 'ashkenazi': return 'mh-skin-ashkenazi';
       case 'sefardi':
-      case 'mizrachi': return ensureFaceTexture('mh-skin-sephardi') ?? slot.defaultFaceMap;
-      case 'teimani':
-      case 'ethiopian': return ensureFaceTexture('mh-skin-teimani') ?? slot.defaultFaceMap;
-      default: return slot.defaultFaceMap;
+      case 'mizrachi': return 'mh-skin-sephardi';
+      case 'teimani': return 'mh-skin-teimani';
+      case 'ethiopian': return 'mh-skin-ethiopian';
+      default: return 'mh-skin-ashkenazi';
     }
+  };
+
+  const faceTextureFor = (p: NearHeroPersonInfo, slot: PoolSlot): THREE.Texture | null => {
+    const key = faceKeyFor(p);
+    return ensureFaceTexture(key) ?? slot.defaultFaceMap;
   };
 
   const ensureSculptedBeard = (assetName: string, tier: HeroAssetTier): THREE.Group | null => {
@@ -1208,6 +1244,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       headwearMesh: null, headwearKey: '',
       beardGroup: null, beardMatCore: null, beardKey: '',
       propMesh: null, propKey: '',
+      gazeYaw: 0, gazePitch: 0,
       personKey: null, blinkSeed: 0, distM: 1e9, touched: false,
     };
     root.traverse((node) => {
@@ -1231,6 +1268,19 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         case 'socket_beard': slot.socketBeard = node; break;
         case 'socket_hand_r': slot.socketHandR = node; break;
       }
+      if (node instanceof THREE.Mesh && !(node instanceof THREE.SkinnedMesh)) {
+        if (node.name.endsWith('_eye_l')) { slot.eyeL = node; slot.eyeLRest = node.quaternion.clone(); }
+        else if (node.name.endsWith('_eye_r')) { slot.eyeR = node; slot.eyeRRest = node.quaternion.clone(); }
+        const mat = node.material;
+        if (mat instanceof THREE.MeshStandardMaterial && mat.name === 'eye_cornea_mat') {
+          const cloned = mat.clone();
+          cloned.defines = { ...cloned.defines, TB_NO_POINT_LIGHTS: '' };
+          slot.clonedMaterials.push(cloned);
+          node.material = cloned;
+          slot.eyeMat = cloned;
+          attachHeroEyeCornea(cloned);
+        }
+      }
       if (node instanceof THREE.SkinnedMesh) {
         node.castShadow = quality === 'ultra';
         node.receiveShadow = true;
@@ -1243,6 +1293,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           slot.smileMorphIndex = dict?.smile;
           slot.talkMorphIndex = dict?.talk;
           slot.browMorphIndex = dict?.brow;
+          slot.faceSephardiIdx = dict?.face_sephardi;
+          slot.faceTeimaniIdx = dict?.face_teimani;
+          slot.faceEthiopianIdx = dict?.face_ethiopian;
+          slot.faceBroadIdx = dict?.face_broad;
         }
         if (node.name === 'tallis_tzitzis') slot.tallisMesh = node;
         if (node.name === 'tallis_mantle') slot.tallisMantleMesh = node;
@@ -1404,9 +1458,13 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         slot.skinMat.needsUpdate = true;
       }
       const isNeutralLight = p.ageGroup === 'child' || p.isWoman || p.face === 'bare' || p.ageGroup === 'elder';
-      const whiteMix = isNeutralLight
-        ? (p.heritage === 'ethiopian' ? 0.22 : p.heritage === 'teimani' ? 0.35 : (p.heritage === 'sefardi' || p.heritage === 'mizrachi') ? 0.48 : 0.65)
-        : (p.heritage === 'ethiopian' ? 0.42 : 0.68);
+      // mh-skin-ethiopian.webp is already melanin-calibrated; avoid double-darkening it with a dark RGB multiply.
+      const usingCalibratedEth = p.heritage === 'ethiopian' && Boolean(faceMap && faceMap !== slot.defaultFaceMap);
+      const whiteMix = usingCalibratedEth
+        ? 0.80
+        : isNeutralLight
+          ? (p.heritage === 'ethiopian' ? 0.22 : p.heritage === 'teimani' ? 0.35 : (p.heritage === 'sefardi' || p.heritage === 'mizrachi') ? 0.48 : 0.65)
+          : (p.heritage === 'ethiopian' ? 0.42 : 0.68);
       linearColor(p.skin, tmpColor).lerp(whiteColor, whiteMix);
       slot.skinMat.color.copy(tmpColor);
     }
@@ -1420,9 +1478,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       );
     }
     if (slot.limbsMat) {
-      // Match face heritage skin tint cleanly so hands & bare feet never read pale or washed-out.
-      linearColor(p.skin, tmpColor).lerp(whiteColor, 0.65);
-      slot.limbsMat.color.copy(tmpColor);
+      // p.skin is a white-centered multiplier, NOT a flesh RGB color; multiply the true heritage cheek base by slot.skinMat.color.
+      const baseRgb = HERITAGE_LIMB_BASE_SRGB[faceKeyFor(p)] ?? HERITAGE_LIMB_BASE_SRGB['mh-skin-ashkenazi']!;
+      slot.limbsMat.color.setRGB(baseRgb[0] / 255, baseRgb[1] / 255, baseRgb[2] / 255, THREE.SRGBColorSpace);
+      if (slot.skinMat) slot.limbsMat.color.multiply(slot.skinMat.color);
+      slot.limbsMat.color.multiplyScalar(0.86);
     }
     if (slot.garmentMat) {
       linearColor(p.dye, slot.garmentMat.color);
@@ -1447,7 +1507,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           const lift = Math.max(0, 0.024 - Math.max(slot.trimMat.color.r, slot.trimMat.color.g, slot.trimMat.color.b));
           if (lift > 0) slot.trimMat.color.setRGB(slot.trimMat.color.r + lift, slot.trimMat.color.g + lift, slot.trimMat.color.b + lift * 1.12);
         }
-      } else if (modern && !p.isSacred && (slot.archetype === 'human_seated_sculpt' || slot.archetype === 'human_grounded_sculpt')) {
+      } else if (modern && !p.isSacred && (slot.archetype === 'human_seated_sculpt' || slot.archetype === 'human_seated_suit_sculpt' || slot.archetype === 'human_grounded_sculpt')) {
         linearColor(p.dye, slot.trimMat.color).multiplyScalar(0.82);
         const lift = Math.max(0, 0.022 - Math.max(slot.trimMat.color.r, slot.trimMat.color.g, slot.trimMat.color.b));
         if (lift > 0) slot.trimMat.color.setRGB(slot.trimMat.color.r + lift, slot.trimMat.color.g + lift, slot.trimMat.color.b + lift * 1.12);
@@ -1515,8 +1575,33 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       );
     }
 
-    // Staff strictly for Ish Har HaBayis (Middos 1:2); era-aware open Sefer (Bayis Shlishi) vs horizontal scroll (Bayis Sheni & earlier)
-    const isSeatedHero = p.kind === 'seated' || p.kind === 'sacredSeated';
+    // Apply deterministic heritage + per-person cranial/facial identity morphs (zero-clamped at neck seam & hat crown).
+    if (slot.headMesh?.morphTargetInfluences) {
+      const infl = slot.headMesh.morphTargetInfluences;
+      const setM = (idx: number | undefined, val: number): void => {
+        if (idx !== undefined && idx >= 0 && idx < infl.length) infl[idx] = val;
+      };
+      setM(slot.faceSephardiIdx, 0);
+      setM(slot.faceTeimaniIdx, 0);
+      setM(slot.faceEthiopianIdx, 0);
+      setM(slot.faceBroadIdx, 0);
+      const s1 = hashKey(p.personKey + ':f1');
+      const s2 = hashKey(p.personKey + ':f2');
+      if (p.heritage === 'sefardi' || p.heritage === 'mizrachi') {
+        setM(slot.faceSephardiIdx, 0.65 + 0.30 * s1);
+        setM(slot.faceBroadIdx, 0.15 * s2);
+      } else if (p.heritage === 'teimani') {
+        setM(slot.faceTeimaniIdx, 0.70 + 0.25 * s1);
+      } else if (p.heritage === 'ethiopian') {
+        setM(slot.faceEthiopianIdx, 0.75 + 0.25 * s1);
+      } else {
+        setM(slot.faceBroadIdx, 0.15 + 0.55 * s1);
+        setM(slot.faceSephardiIdx, 0.20 * s2);
+      }
+    }
+
+    // Staff strictly for Ish Har HaBayis (Middos 1:2); era-aware open Sefer (Bayis Shlishi) vs horizontal scroll (Bayis Sheni & earlier); none for seated women.
+    const isSeatedHero = !p.isWoman && (p.kind === 'seated' || p.kind === 'sacredSeated');
     const pKey = p.personaId === 'ish_har_habayis'
       ? 'staff'
       : (isSeatedHero ? (modern ? 'sefer' : 'scroll') : 'none');
@@ -1546,6 +1631,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         n.userData.sourceId = p.station;
       }
     });
+    slot.gazeYaw = 0;
+    slot.gazePitch = 0;
     slot.blinkSeed = hashKey(p.personKey);
     slot.personKey = p.personKey;
   };
@@ -1650,9 +1737,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
 
   /** Multi-harmonic 15-bone human locomotion + seated debate gestures + micro-saccades + double-blinks. */
   const syncSlotPose = (slot: PoolSlot, p: NearHeroPersonInfo, pose: NearHeroPose): void => {
-    const isSeatedHero = slot.archetype === 'human_seated_sculpt';
+    const isSeatedWomanHero = slot.archetype === 'human_seated_woman_sculpt';
+    const isSeatedHero = slot.archetype === 'human_seated_sculpt' || slot.archetype === 'human_seated_suit_sculpt';
     const isGroundedHero = slot.archetype === 'human_grounded_sculpt';
-    const isLowPosture = isSeatedHero || isGroundedHero;
+    const isLowPosture = isSeatedHero || isSeatedWomanHero || isGroundedHero;
     const archH = ARCHETYPE_HEIGHT_M[slot.archetype];
     // Match exact 1-amah bench/ground scale (`0.48 m`) on both seated & cross-legged heroes across amah standards.
     const scaleY = isLowPosture
@@ -1702,9 +1790,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     slot.root.rotation.set(0, pose.yaw, 0);
     slot.root.scale.set(scaleXZ, scaleY, scaleXZ);
 
-    // Subtle periodic micro-saccades + live viewer look-at (strictly non-deterministic when `liveCamWorld` is supplied)
-    let lookYaw = Math.sin(elapsedTime * 0.62 + seed * 11.3) * 0.055 * (1 - go * 0.7);
-    let lookPitch = Math.sin(elapsedTime * 0.47 + seed * 7.7) * 0.030 * (1 - go * 0.6);
+    // Subtle periodic micro-saccades + damped gaze toward nearby viewer OR Torah-circle speaking sage.
+    let targetGazeYaw = 0;
+    let targetGazePitch = 0;
     if (liveCamWorld && go < 0.15) {
       const dx = liveCamWorld.x - worldX;
       const dz = liveCamWorld.z - worldZ;
@@ -1715,11 +1803,29 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         while (rel < -Math.PI) rel += TAU;
         if (Math.abs(rel) < 1.15) {
           const w = THREE.MathUtils.clamp((6.5 - d) / 4.0, 0, 1) * (1 - go * 5);
-          lookYaw += THREE.MathUtils.clamp(rel * 0.42, -0.32, 0.32) * w;
-          lookPitch -= 0.03 * w;
+          targetGazeYaw = THREE.MathUtils.clamp(rel * 0.48, -0.36, 0.36) * w;
+          targetGazePitch = -0.03 * w;
         }
       }
+    } else if (pose.lookTarget && go < 0.18) {
+      const dx = pose.lookTarget[0] - worldX;
+      const dy = pose.lookTarget[1] - (worldY + archH * scaleY * 0.88);
+      const dz = pose.lookTarget[2] - worldZ;
+      const dH = Math.hypot(dx, dz);
+      if (dH > 0.35) {
+        let rel = Math.atan2(dx, dz) - pose.yaw;
+        while (rel > Math.PI) rel -= TAU;
+        while (rel < -Math.PI) rel += TAU;
+        targetGazeYaw = THREE.MathUtils.clamp(rel * 0.65, -0.46, 0.46);
+        targetGazePitch = THREE.MathUtils.clamp(-Math.atan2(dy, dH) * 0.5, -0.20, 0.20);
+      }
     }
+    const dtGaze = elapsedTime - lastElapsedTime;
+    const gazeAlpha = dtGaze > 0 && dtGaze < 0.20 ? 1 - Math.exp(-5.0 * dtGaze) : 1;
+    slot.gazeYaw += (targetGazeYaw - slot.gazeYaw) * gazeAlpha;
+    slot.gazePitch += (targetGazePitch - slot.gazePitch) * gazeAlpha;
+    const lookYaw = Math.sin(elapsedTime * 0.62 + seed * 11.3) * 0.055 * (1 - go * 0.7) + slot.gazeYaw * 0.70;
+    const lookPitch = Math.sin(elapsedTime * 0.47 + seed * 7.7) * 0.030 * (1 - go * 0.6) + slot.gazePitch * 0.70;
 
     const { pelvis, spine, chest, neck, head, armL, forearmL, armR, forearmR, legL, shinL, footL, legR, shinR, footR } = slot.bones;
     const setBoneDelta = (bKey: string, bone: THREE.Object3D | undefined, rx: number, ry: number, rz: number): void => {
@@ -1758,8 +1864,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('armR', armR, -0.01 + seferLift, 0, 0);
       setBoneDelta('forearmL', forearmL, -0.01 + seferLift * 0.8, 0, 0);
       setBoneDelta('forearmR', forearmR, -0.01 + seferLift * 0.8, 0, 0);
-    } else if (isGroundedHero) {
-      // Cross-legged legs & hands stay serene and grounded at rest
+    } else if (isGroundedHero || isSeatedWomanHero) {
+      // Cross-legged disciples & seated women keep legs and hands serene at rest
       setBoneDelta('legL', legL, 0, 0, 0);
       setBoneDelta('legR', legR, 0, 0, 0);
       setBoneDelta('shinL', shinL, 0, 0, 0);
@@ -1807,6 +1913,18 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         setBoneDelta('armL', armL, swingR, 0, 0);
         setBoneDelta('forearmL', forearmL, -0.04 - Math.max(0, -swingR) * 0.36, 0, 0);
       }
+    }
+
+    // Subtle eyeball tracking layered on top of head rotation around exact eyeball centers
+    const eyeYaw = THREE.MathUtils.clamp(slot.gazeYaw * 0.38, -0.12, 0.12);
+    const eyePitch = THREE.MathUtils.clamp(slot.gazePitch * 0.45, -0.06, 0.06);
+    if (slot.eyeL && slot.eyeLRest) {
+      tmpDeltaQ.setFromEuler(tmpEuler.set(eyePitch, eyeYaw, 0));
+      slot.eyeL.quaternion.copy(slot.eyeLRest).multiply(tmpDeltaQ);
+    }
+    if (slot.eyeR && slot.eyeRRest) {
+      tmpDeltaQ.setFromEuler(tmpEuler.set(eyePitch, eyeYaw, 0));
+      slot.eyeR.quaternion.copy(slot.eyeRRest).multiply(tmpDeltaQ);
     }
 
     // Deterministic staggered 3D eyelid blink with occasional natural double-blink
@@ -1909,6 +2027,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     },
     setModern(isModern) { modern = isModern; },
     beginFrame(elapsed, isModern, camWorldPos) {
+      lastElapsedTime = elapsedTime;
       elapsedTime = elapsed;
       modern = isModern;
       liveCamWorld = camWorldPos ?? null;
