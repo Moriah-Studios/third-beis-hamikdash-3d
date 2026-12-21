@@ -5198,6 +5198,7 @@ export class TempleEngine {
     a.ambientRadiance.copy(u.uMiddle.value).lerp(haze, 0.5);
     a.beamStrength = p.beams;
     a.lampGlow = p.lampGlow;
+    SHARED_FIRE_LIGHTS.uLampGlow.value = p.lampGlow;
     for (const effect of this.effects) effect.setAtmosphere(a);
     for (const listener of this.lightListeners) listener(a);
     for (const beam of this.beams) this.applyBeam(beam);
@@ -5957,6 +5958,7 @@ export class TempleEngine {
     this.skyUniforms.uTime.value = elapsed;
     // Update the 3-slot shared dynamic firelight pool (zero extra PointLight constructors).
     const lamp = this.atmosphere.lampGlow;
+    SHARED_FIRE_LIGHTS.uLampGlow.value = lamp;
     const fireGain = 0.28 + 1.55 * lamp;
     const posArr = SHARED_FIRE_LIGHTS.uPos.value;
     const colArr = SHARED_FIRE_LIGHTS.uCol.value;

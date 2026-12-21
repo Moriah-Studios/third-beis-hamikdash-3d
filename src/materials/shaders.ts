@@ -345,9 +345,11 @@ export function addGateSway(mat: THREE.MeshStandardMaterial): void {
 export const SHARED_FIRE_LIGHTS: {
   uPos: { value: THREE.Vector3[] };
   uCol: { value: THREE.Vector3[] };
+  uLampGlow: { value: number };
 } = {
   uPos: { value: [new THREE.Vector3(3.36, 5.2, 0), new THREE.Vector3(-3.84, 5.2, 3.84), new THREE.Vector3(-3.36, 5.2, -3.36)] },
   uCol: { value: [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0)] },
+  uLampGlow: { value: 0.12 },
 };
 
 const EMPTY_SHADOW_TEX = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);

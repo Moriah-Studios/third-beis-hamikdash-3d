@@ -27,7 +27,7 @@ import { tagSource } from '../engine/sourceTags';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
-  SHARED_DETAIL_MAPS, createPropheticWaterMaterial, seededRandom,
+  SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, createPropheticWaterMaterial, seededRandom,
 } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -5244,6 +5244,72 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
     return g;
   };
 
+  /**
+   * Monotonic downhill fire-spill strip anchored at the uppermost Kevesh lip (`s0`),
+   * fading smoothly to zero downhill and toward the ramp flanks so no detached spotlight
+   * ever appears in the middle of the ramp.
+   */
+  const makeRampSpill = (
+    axis: 'z' | 'x',
+    s0: number,
+    s1: number,
+    halfW: number,
+    rgb: readonly [number, number, number],
+    rows = 8,
+    cols = 10,
+  ): THREE.BufferGeometry => {
+    const count = (rows + 1) * (cols + 1);
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const idx: number[] = [];
+    let k = 0;
+    for (let r = 0; r <= rows; r++) {
+      const u = r / rows;
+      const s = lerp(s0, s1, u);
+      const y = (rampY(s) + 0.035) * AMAH;
+      const wDown = Math.pow(1 - u, 2.2);
+      for (let c = 0; c <= cols; c++) {
+        const v = (c / cols) * 2 - 1;
+        const wAcross = Math.pow(Math.max(0, 1 - v * v), 1.6);
+        const w = wDown * wAcross;
+        const across = v * halfW;
+        if (axis === 'z') {
+          pos[k * 3] = across * AMAH;
+          pos[k * 3 + 1] = y;
+          pos[k * 3 + 2] = s * AMAH;
+        } else {
+          pos[k * 3] = s * AMAH;
+          pos[k * 3 + 1] = y;
+          pos[k * 3 + 2] = across * AMAH;
+        }
+        col[k * 3] = rgb[0] * w;
+        col[k * 3 + 1] = rgb[1] * w;
+        col[k * 3 + 2] = rgb[2] * w;
+        k++;
+      }
+    }
+    const stride = cols + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = r * stride + c;
+        const b = a + 1;
+        const d = a + stride;
+        const e = d + 1;
+        if (axis === 'z') {
+          idx.push(a, d, b, b, d, e);
+        } else {
+          idx.push(a, b, d, b, e, d);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    return g;
+  };
+
   const mat = new THREE.MeshBasicMaterial({
     name: 'mizbeach-night-fire-glow',
     vertexColors: true,
@@ -5259,9 +5325,9 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
 
   const deckParts: THREE.BufferGeometry[] = [];
   const deckY = () => MIZBEACH_HAOLAH.topY + 0.045;
-  deckParts.push(makeGaussianDisc(0, deckY, 0, 12.6, 12.6, [0.34, 0.145, 0.036]));
+  deckParts.push(makeGaussianDisc(0, deckY, 0, 12.6, 12.6, [0.16, 0.062, 0.014]));
   for (const { position, radius } of MIZBEACH_HAOLAH.maarachos) {
-    deckParts.push(makeGaussianDisc(position[0], () => MIZBEACH_HAOLAH.topY + 0.055, position[2], radius * 2.1, radius * 2.1, [0.46, 0.20, 0.052]));
+    deckParts.push(makeGaussianDisc(position[0], () => MIZBEACH_HAOLAH.topY + 0.055, position[2], radius * 2.1, radius * 2.1, [0.26, 0.105, 0.024]));
   }
   const deckGeo = mergeGeometries(deckParts, false)!;
   for (const g of deckParts) g.dispose();
@@ -5275,7 +5341,7 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
   deckMesh.visible = false;
   group.add(deckMesh);
 
-  const rampGeo = makeGaussianDisc(0, (_, z) => rampY(z) + 0.14, 21.0, 7.2, 6.2, [0.22, 0.095, 0.024]);
+  const rampGeo = makeRampSpill('z', 14.55, 21.05, 7.4, [0.075, 0.028, 0.006]);
   const rampMesh = new THREE.Mesh(rampGeo, mat);
   rampMesh.name = 'kevesh-night-fire-glow';
   rampMesh.castShadow = false;
@@ -5286,8 +5352,8 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
   rampMesh.visible = false;
   group.add(rampMesh);
 
-  // Mirrored upper-ramp fire-bounce disc for `kevesh_east` (width 11.6 amos, x ∈ [15.67, 47.67]); shares `mat`.
-  const eastRampGeo = makeGaussianDisc(22.0, (x) => rampY(x) + 0.14, 0, 6.2, 5.4, [0.22, 0.095, 0.024]);
+  // Mirrored upper-ramp fire-spill strip for `kevesh_east` (width 11.6 amos, x ∈ [14.37, 46.37]); shares `mat`.
+  const eastRampGeo = makeRampSpill('x', 14.55, 21.05, 5.2, [0.075, 0.028, 0.006]);
   const eastRampMesh = new THREE.Mesh(eastRampGeo, mat);
   eastRampMesh.name = 'kevesh-east-night-fire-glow';
   eastRampMesh.castShadow = false;
@@ -5301,9 +5367,13 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
   let keveshSouth: THREE.Object3D | null | undefined;
   return {
     update(day: number) {
-      const night = THREE.MathUtils.clamp((0.72 - day) / 0.56, 0, 1);
+      // Gate strictly on atmospheric twilight/night (`uLampGlow`: midday 0.12, afternoon 0.24, golden_hour 0.45 -> twilight 1.0)
+      // so daytime sun-crossfade dips (between morning/midday/afternoon/golden_hour) and midday rain never light night glow.
+      const dusk = THREE.MathUtils.smoothstep(SHARED_FIRE_LIGHTS.uLampGlow.value, 0.50, 0.96);
+      const sunFade = THREE.MathUtils.clamp((0.72 - day) / 0.56, 0, 1);
+      const night = dusk * (0.45 + 0.55 * sunFade);
       const active = night > 0.01;
-      mat.opacity = night * 0.92;
+      mat.opacity = night * 0.88;
       deckMesh.visible = active;
       if (active && keveshSouth === undefined && group.parent) {
         keveshSouth = (group.parent.parent ?? group.parent).getObjectByName('kevesh_south') ?? null;

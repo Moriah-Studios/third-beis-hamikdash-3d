@@ -13724,6 +13724,7 @@ async function main() {
     checkPass142PerfGuardrails();
     await checkOpusReviewFixes(vite);
     await checkCryptoTweetReviewFixes(vite);
+    await checkKeveshNightGlowFix();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -19534,6 +19535,35 @@ async function checkCryptoTweetReviewFixes(vite) {
     assert.ok(!store.get(CACHE_NAME)?.has('https://mikdash.app/models/lite/korban_lamb_sculpt.glb'), 'M7: fallback response after failed reload must NOT be stored in CACHE_NAME');
   }
   console.log('  PASS  M7: public/sw.js mikdash-v97 cache-reload & non-poisoning fallback verified');
+}
+
+async function checkKeveshNightGlowFix() {
+  console.log('\nAltar & Kevesh Night Fire-Glow Regression Guards');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const shadersSrc = read('src/materials/shaders.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+
+  assert.ok(
+    shadersSrc.includes('uLampGlow: { value: number };') && shadersSrc.includes('uLampGlow: { value: 0.12 },'),
+    'SHARED_FIRE_LIGHTS must expose uLampGlow uniform',
+  );
+  assert.ok(
+    sceneSrc.includes('SHARED_FIRE_LIGHTS.uLampGlow.value = p.lampGlow;')
+      && sceneSrc.includes('SHARED_FIRE_LIGHTS.uLampGlow.value = lamp;'),
+    'scene.ts must sync SHARED_FIRE_LIGHTS.uLampGlow in applyPreset() and update()',
+  );
+  const glowStart = archSrc.indexOf('function buildAltarNightGlow(');
+  const glowEnd = archSrc.indexOf('function buildLight(', glowStart);
+  assert.ok(glowStart >= 0 && glowEnd > glowStart, 'buildAltarNightGlow block must exist');
+  const glowBlock = archSrc.slice(glowStart, glowEnd);
+  assert.ok(
+    glowBlock.includes('SHARED_FIRE_LIGHTS.uLampGlow.value')
+      && glowBlock.includes('const makeRampSpill = (')
+      && !glowBlock.includes('makeGaussianDisc(0, (_, z) => rampY(z) + 0.14, 21.0'),
+    'buildAltarNightGlow must gate on SHARED_FIRE_LIGHTS.uLampGlow and use monotonic ramp-head spill instead of a detached mid-ramp spotlight disc',
+  );
+  console.log('  PASS  Altar/Kevesh night glow gated on lampGlow with monotonic ramp-head spill (0 mid-ramp spotlight, 0 daytime crossfade leak)');
 }
 
 main().catch((err) => {
