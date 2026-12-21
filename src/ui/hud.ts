@@ -61,8 +61,9 @@ import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import { TempleMinimap, getKedushahZone } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
-  bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
+  VISUAL_CONTEXT_LENSES, bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
   readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceDetailPreview, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows,
+  type VisualContextLensState,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -111,6 +112,7 @@ export interface SceneState {
   readonly sanctuaryCutaway: boolean;
   readonly classroom: boolean;
   readonly kedushah: boolean;
+  readonly visualContext?: VisualContextLensState;
   /** The city of Chizkiyahu’s time around Bayis Rishon: the Broad Wall and the houses on the Western Hill. */
   readonly rishonBroadWall: boolean;
   /** How the rites of the Avodah are drawn: clean classroom marks, or the halachic mechanics as they were done. */
@@ -148,6 +150,7 @@ export interface HudActions {
   printSheet(): void;
   setClassroom(on: boolean): void;
   setKedushah(on: boolean): void;
+  setVisualContextLens?(lens: keyof VisualContextLensState, on: boolean): void;
   setRishonBroadWall(on: boolean): void;
   /** Show the cards of the first visit again. */
   replayWalkthrough(): void;
@@ -452,6 +455,9 @@ function template(lang: Lang): string {
     ${realismToggle(lang, 'settings')}
     ${broadWallToggle(lang)}
     <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
+    <div class="hud-lens-extras" role="group" aria-label="${w('visualContextHeading')}">
+      ${VISUAL_CONTEXT_LENSES.map((item) => `<button type="button" class="hud-button" data-lens="${item.key}" aria-pressed="false" title="${w(item.hintKey)}">${w(item.labelKey)}</button>`).join('')}
+    </div>
     <button type="button" class="hud-button" data-ref="compareShittos">${escapeHtml(uiText(lang, 'compareShittos'))}</button>
     <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
     <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
@@ -1514,7 +1520,7 @@ export class TempleHUD {
       note.innerHTML = noteHtml;
       this.ref('amahBadge').hidden = amahStandard !== 'chazon_ish';
       this.ref('tour').innerHTML = tourRows(
-        lang, DIMENSIONS, state.era, state.scaleRef, state.existingPlatform, state.matmoniyos, state.sanctuaryCutaway, state.today !== 'off', amahStandard,
+        lang, DIMENSIONS, state.era, state.scaleRef, state.existingPlatform, state.matmoniyos, state.sanctuaryCutaway, state.today !== 'off', amahStandard, state.visualContext,
       );
       this.ref('eraDetail').innerHTML = eraDetail(state.era, lang, amahStandard);
       this.ref('eraDetail').dataset.amah = amahStandard;
@@ -1702,6 +1708,13 @@ export class TempleHUD {
     }
     if (this.changed('classroom', state.classroom)) this.ref('classroom').setAttribute('aria-pressed', String(state.classroom));
     if (this.changed('kedushah', state.kedushah)) this.ref('kedushah').setAttribute('aria-pressed', String(state.kedushah));
+    const lensKey = VISUAL_CONTEXT_LENSES.filter((l) => state.visualContext?.[l.key]).map((l) => l.key).join(',');
+    if (this.changed('visualContext', lensKey)) {
+      for (const btn of this.element.querySelectorAll<HTMLElement>('[data-lens]')) {
+        const k = btn.dataset.lens as keyof VisualContextLensState | undefined;
+        btn.setAttribute('aria-pressed', String(Boolean(k && state.visualContext?.[k])));
+      }
+    }
     if (this.changed('broadWall', state.rishonBroadWall)) {
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-broad-wall]')) {
         button.setAttribute('aria-pressed', String(state.rishonBroadWall));
@@ -1915,7 +1928,7 @@ export class TempleHUD {
 
     const amahStandard = this.actions.state.shittah.amahStandard;
     this.ref('tour').innerHTML = tourRows(
-      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off', amahStandard,
+      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off', amahStandard, this.actions.state.visualContext,
     );
     this.syncDaily();
     this.syncShittosGroups();
@@ -2536,6 +2549,12 @@ export class TempleHUD {
     click(this.ref('extras').querySelector('[data-broad-wall]')!, () => this.actions.setRishonBroadWall(!this.actions.state.rishonBroadWall));
     // The menu stays open, so the viewer sees the choice take hold.
     this.ref('extras').addEventListener('click', (event) => {
+      const lensBtn = (event.target as Element).closest<HTMLElement>('[data-lens]');
+      const lensId = lensBtn?.dataset.lens as keyof VisualContextLensState | undefined;
+      if (lensBtn && lensId) {
+        this.actions.setVisualContextLens?.(lensId, !this.actions.state.visualContext?.[lensId]);
+        return;
+      }
       const button = (event.target as Element).closest<HTMLElement>('[data-realism]');
       const mode = button?.dataset.realism as AvodahRealismMode | undefined;
       if (!button || !mode) return;
@@ -2645,6 +2664,9 @@ export class TempleHUD {
       this.actions.openShittahCompare?.();
     } else if ('scaleRef' in button.dataset) {
       actions.setScaleReference(!actions.state.scaleRef);
+    } else if (button.dataset.lens) {
+      const lensId = button.dataset.lens as keyof VisualContextLensState;
+      actions.setVisualContextLens?.(lensId, !actions.state.visualContext?.[lensId]);
     } else if ('existingPlatform' in button.dataset) {
       actions.setExistingPlatform(!actions.state.existingPlatform);
     } else if ('broadWall' in button.dataset) {

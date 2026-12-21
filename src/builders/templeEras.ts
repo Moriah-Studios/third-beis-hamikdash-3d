@@ -5982,19 +5982,64 @@ function contours(rise: (x: number, z: number) => number, rings: readonly number
  * Samarian ridge of Efrayim / Levonah. Excavated perimeter features (MB IIIB / Iron I cyclopean wall & glacis,
  * southern stepped gateway, and Area C pillared storage rooms with collared-rim pithoi) are tagged `shiloh_tel_archaeology`.
  */
+const SHILOH_TELL_CX = -30;
+const SHILOH_TELL_CZ = 0;
+const shilohTellU = (x: number, z: number): number => {
+  const dx = (x - SHILOH_TELL_CX) / 78;
+  const dz = (z - SHILOH_TELL_CZ) / 56;
+  // Authentic pear taper toward the south (Shiloh Valley) and fuller northern platform.
+  const pear = 1 + 0.08 * smoothstep(z, 0, 56) - 0.04 * smoothstep(-z, 0, 56);
+  return ((dx * pear) ** 4 + dz ** 4) ** 0.25;
+};
+// Surrounding Samarian ridges placed outside Wadi Seilun (E), Shiloh Valley (S),
+// western highway trough (W), and north of the connecting Levonah saddle (N).
+const SHILOH_HILLS = [
+  // East ridges across Wadi Seilun (x > +420 m, +45..+85 m)
+  [490, 20, 62, 185], [520, -260, 74, 195], [510, 290, 56, 185], [760, -80, 92, 230], [770, 250, 88, 220],
+  // South ridges: Binyamin / Beis-El hills beyond Emek Shiloh (z > +460 m, +45..+90 m)
+  [-20, 540, 68, 195], [250, 560, 64, 190], [-290, 520, 78, 195], [80, 800, 96, 230], [-280, 820, 108, 230],
+  // West ridges beyond Beis-El–Shechem highway (x < -420 m, +50..+110 m)
+  [-485, 20, 72, 190], [-475, -280, 96, 200], [-470, 310, 84, 195], [-740, -100, 118, 230], [-750, 220, 104, 220],
+  // North ridges: Efrayim / Levonah ridge connected via the narrow northern saddle (z < -340 m, +55..+115 m)
+  [-30, -400, 78, 185], [-260, -410, 96, 200], [230, -390, 72, 190], [-140, -680, 122, 235], [210, -690, 110, 225],
+] as const;
+let shilohCragsFn: ((x: number, z: number) => number) | null = null;
+
+/**
+ * Pure ground-height query (in metres) for the Tel Shiloh (Khirbet Seilun) mound and
+ * surrounding Samarian hills, shared by `hillsOfEfrayim` and `sightlinesOverlay.ts`.
+ */
+export function shilohElevationAt(x: number, z: number): number {
+  const u = shilohTellU(x, z);
+  if (u <= 1) return 0;
+  const crags = (shilohCragsFn ??= ridges(95, 210, 3));
+  const edge = smoothstep(u, 1.0, 1.95);
+  // Winding Wadi Seilun valley to the east (+X).
+  const wadiCenterX = 205 + 26 * Math.sin(z / 135) + 12 * Math.cos(z / 68);
+  const eastWadi = Math.exp(-(((x - wadiCenterX) / 92) ** 2)) * smoothstep(x, 60, 160);
+  // Broad fertile Shiloh Valley to the south & southeast (+Z).
+  const southValley = Math.exp(-(((z - 245) / 115) ** 2)) * smoothstep(z, 65, 155) * smoothstep(x, -340, -140) * (1 - smoothstep(x, 320, 520));
+  // Narrow connecting saddle northward (-Z) to the Levonah / Efrayim ridge.
+  const northSaddle = Math.exp(-(((x + 28) / 74) ** 2)) * smoothstep(-z, 35, 110) * (1 - smoothstep(-z, 225, 345));
+  const dirEast = smoothstep(x - SHILOH_TELL_CX, 20, 120);
+  const dirSouth = smoothstep(z, 10, 100);
+  const baseDrop = lerp(lerp(18, 25, dirEast), 23, dirSouth);
+  const skirtDrop = -baseDrop * (1 - 0.78 * northSaddle) * edge;
+  const valleyCarve = -6.0 * eastWadi - 5.0 * southValley;
+  const ridgeMask = smoothstep(u, 2.0, 3.8);
+  const sum = SHILOH_HILLS.reduce((all, [hx, hz, tall, wide]) => all + tall * Math.exp((-1.5 * ((x - hx) ** 2 + (z - hz) ** 2)) / wide ** 2), 0);
+  const crag = (11 * crags(x, z) - 2.5) * smoothstep(u, 1.4, 2.6) * (1 - 0.65 * northSaddle);
+  const r = Math.hypot(x, z);
+  return skirtDrop + valleyCarve + sum * ridgeMask + crag - 150 * smoothstep(r, 860, 1200);
+}
+
 function hillsOfEfrayim(w: Workshop): void {
   const { m } = w;
   const floor = 0.04 * AMAH;
   // Center and superellipse semi-axes keeping x ∈ [-95, +35] m, z ∈ [-50, +50] m strictly level at y = 0.
-  const TELL_CX = -30;
-  const TELL_CZ = 0;
-  const tellU = (x: number, z: number): number => {
-    const dx = (x - TELL_CX) / 78;
-    const dz = (z - TELL_CZ) / 56;
-    // Authentic pear taper toward the south (Shiloh Valley) and fuller northern platform.
-    const pear = 1 + 0.08 * smoothstep(z, 0, 56) - 0.04 * smoothstep(-z, 0, 56);
-    return ((dx * pear) ** 4 + dz ** 4) ** 0.25;
-  };
+  const TELL_CX = SHILOH_TELL_CX;
+  const TELL_CZ = SHILOH_TELL_CZ;
+  const tellU = shilohTellU;
   const tellPoint = (angle: number, targetU: number): [number, number] => {
     let lo = 10, hi = 180;
     const ca = Math.cos(angle), sa = Math.sin(angle);
@@ -6006,41 +6051,7 @@ function hillsOfEfrayim(w: Workshop): void {
     const r = (lo + hi) * 0.5;
     return [TELL_CX + ca * r, TELL_CZ + sa * r];
   };
-  // Surrounding Samarian ridges placed outside Wadi Seilun (E), Shiloh Valley (S),
-  // western highway trough (W), and north of the connecting Levonah saddle (N).
-  const hills = [
-    // East ridges across Wadi Seilun (x > +420 m, +45..+85 m)
-    [490, 20, 62, 185], [520, -260, 74, 195], [510, 290, 56, 185], [760, -80, 92, 230], [770, 250, 88, 220],
-    // South ridges: Binyamin / Beis-El hills beyond Emek Shiloh (z > +460 m, +45..+90 m)
-    [-20, 540, 68, 195], [250, 560, 64, 190], [-290, 520, 78, 195], [80, 800, 96, 230], [-280, 820, 108, 230],
-    // West ridges beyond Beis-El–Shechem highway (x < -420 m, +50..+110 m)
-    [-485, 20, 72, 190], [-475, -280, 96, 200], [-470, 310, 84, 195], [-740, -100, 118, 230], [-750, 220, 104, 220],
-    // North ridges: Efrayim / Levonah ridge connected via the narrow northern saddle (z < -340 m, +55..+115 m)
-    [-30, -400, 78, 185], [-260, -410, 96, 200], [230, -390, 72, 190], [-140, -680, 122, 235], [210, -690, 110, 225],
-  ] as const;
-  const crags = ridges(95, 210, 3);
-  const rise = (x: number, z: number): number => {
-    const u = tellU(x, z);
-    if (u <= 1) return 0;
-    const edge = smoothstep(u, 1.0, 1.95);
-    // Winding Wadi Seilun valley to the east (+X).
-    const wadiCenterX = 205 + 26 * Math.sin(z / 135) + 12 * Math.cos(z / 68);
-    const eastWadi = Math.exp(-(((x - wadiCenterX) / 92) ** 2)) * smoothstep(x, 60, 160);
-    // Broad fertile Shiloh Valley to the south & southeast (+Z).
-    const southValley = Math.exp(-(((z - 245) / 115) ** 2)) * smoothstep(z, 65, 155) * smoothstep(x, -340, -140) * (1 - smoothstep(x, 320, 520));
-    // Narrow connecting saddle northward (-Z) to the Levonah / Efrayim ridge.
-    const northSaddle = Math.exp(-(((x + 28) / 74) ** 2)) * smoothstep(-z, 35, 110) * (1 - smoothstep(-z, 225, 345));
-    const dirEast = smoothstep(x - TELL_CX, 20, 120);
-    const dirSouth = smoothstep(z, 10, 100);
-    const baseDrop = lerp(lerp(18, 25, dirEast), 23, dirSouth);
-    const skirtDrop = -baseDrop * (1 - 0.78 * northSaddle) * edge;
-    const valleyCarve = -6.0 * eastWadi - 5.0 * southValley;
-    const ridgeMask = smoothstep(u, 2.0, 3.8);
-    const sum = hills.reduce((all, [hx, hz, tall, wide]) => all + tall * Math.exp((-1.5 * ((x - hx) ** 2 + (z - hz) ** 2)) / wide ** 2), 0);
-    const crag = (11 * crags(x, z) - 2.5) * smoothstep(u, 1.4, 2.6) * (1 - 0.65 * northSaddle);
-    const r = Math.hypot(x, z);
-    return skirtDrop + valleyCarve + sum * ridgeMask + crag - 150 * smoothstep(r, 860, 1200);
-  };
+  const rise = shilohElevationAt;
   const [field, tuft, worn] = [tileNoise(92, 34), tileNoise(93, 90), tileNoise(94, 23)];
   const kindOf = (u: number, v: number): number => field(u + 0.004 * tuft(v, u), v + 0.004 * tuft(u, v));
   /** Grass, corn and stubble, ploughed red earth, and bare places where the chalk shows. */
@@ -6354,6 +6365,64 @@ function hillsOfEfrayim(w: Workshop): void {
     buildStorehouse(-136, 26, 16, 10, 4, true);
     buildStorehouse(-150, 17, 11, 9, 3, true);
     pithosGeo.dispose();
+
+    // 4. Area D stone-lined grain silos (7 cylindrical pits incl. Silo 1462) on the NE flank.
+    const siloOuter = new THREE.CylinderGeometry(1.45, 1.32, 1.85, 14, 1, false);
+    const siloRim = new THREE.TorusGeometry(1.38, 0.22, 6, 14);
+    siloRim.rotateX(Math.PI / 2);
+    const siloCoords = [
+      [26, -34], [32, -31], [37, -36], [29, -40], [41, -28], [34, -44], [44, -37],
+    ] as const;
+    for (const [sx, sz] of siloCoords) {
+      const sy = rise(sx, sz);
+      const sg = siloOuter.clone().scale(1 / AMAH, 1 / AMAH, 1 / AMAH).translate(sx / AMAH, (floor + sy - 0.55) / AMAH, sz / AMAH);
+      const rg = siloRim.clone().scale(1 / AMAH, 1 / AMAH, 1 / AMAH).translate(sx / AMAH, (floor + sy + 0.35) / AMAH, sz / AMAH);
+      w.kit.add(townDrystone, sg, false);
+      w.kit.add(townFieldstone, rg, false);
+      const fill = new THREE.CylinderGeometry(1.16, 1.16, 0.2, 12)
+        .scale(1 / AMAH, 1 / AMAH, 1 / AMAH)
+        .translate(sx / AMAH, (floor + sy + 0.08) / AMAH, sz / AMAH);
+      w.kit.add(townDark, fill, false);
+    }
+    siloOuter.dispose();
+    siloRim.dispose();
+
+    // 5. Three rock-cut winepresses (gittos) on the southern vineyard slope & Ein Seilun spring basin (NE).
+    for (const [wx, wz] of [[-54, 72], [-42, 78], [-6, 74]] as const) {
+      const wy = rise(wx, wz);
+      w.kit.slab(townJudean, (wx - 2.2) / AMAH, (wx + 2.2) / AMAH, (floor + wy - 0.8) / AMAH, (floor + wy + 0.32) / AMAH, (wz - 1.8) / AMAH, (wz + 1.8) / AMAH);
+      w.kit.slab(townDark, (wx - 1.6) / AMAH, (wx + 0.4) / AMAH, (floor + wy + 0.25) / AMAH, (floor + wy + 0.35) / AMAH, (wz - 1.3) / AMAH, (wz + 1.3) / AMAH);
+      w.kit.slab(townDark, (wx + 0.8) / AMAH, (wx + 1.8) / AMAH, (floor + wy + 0.20) / AMAH, (floor + wy + 0.35) / AMAH, (wz - 0.6) / AMAH, (wz + 0.6) / AMAH);
+    }
+    // Ein Seilun spring stone basin northeast of the tell
+    {
+      const ex = 112, ez = -82;
+      const ey = rise(ex, ez);
+      w.kit.slab(townFieldstone, (ex - 4.2) / AMAH, (ex + 4.2) / AMAH, (floor + ey - 2.2) / AMAH, (floor + ey + 0.75) / AMAH, (ez - 3.6) / AMAH, (ez + 3.6) / AMAH);
+      const springWater = new THREE.BoxGeometry(6.8 / AMAH, 0.2 / AMAH, 5.6 / AMAH)
+        .translate(ex / AMAH, (floor + ey + 0.58) / AMAH, ez / AMAH);
+      w.kit.add(w.noPointLights(m.kachal), springWater, false);
+    }
+    // Western Derech HaAvos ridge track stone edging markers
+    for (const [dx, dz] of [[-178, 22], [-194, 24], [-212, 27], [-232, 30], [-248, 33]] as const) {
+      const dy = rise(dx, dz);
+      w.kit.slab(townFieldstone, (dx - 3.8) / AMAH, (dx + 3.8) / AMAH, (floor + dy - 0.4) / AMAH, (floor + dy + 0.16) / AMAH, (dz - 2.4) / AMAH, (dz + 2.4) / AMAH);
+    }
+  });
+
+  // 6. Northern Plateau flat cleared terrace (~122 × 23.5 m, no unproven post-holes) & Area H1 low northern stubs.
+  w.about('shiloh_northern_plateau_area_h1', () => {
+    const px0 = -91, px1 = 31, pz0 = -64, pz1 = -40.5;
+    const pMin = Math.min(rise(px0, pz0), rise(px1, pz0), rise(px0, pz1), rise(px1, pz1)) - 2.4;
+    w.kit.slab(townFieldstone, px0 / AMAH, px1 / AMAH, (floor + pMin) / AMAH, (floor - 0.35) / AMAH, pz0 / AMAH, pz1 / AMAH);
+    // Low northern gate bastion & Area H1 stone wall stubs (intentionally low, zero speculative superstructure)
+    for (const s of signs) {
+      const bx = -28 + s * 6.5;
+      const by = rise(bx, -64);
+      w.kit.slab(townDrystone, (bx - 2.6) / AMAH, (bx + 2.6) / AMAH, (floor + by - 2.8) / AMAH, (floor + by + 1.35) / AMAH, -67 / AMAH, -61.5 / AMAH);
+    }
+    w.kit.slab(townDrystone, -72 / AMAH, -48 / AMAH, (floor - 2.6) / AMAH, (floor + 0.55) / AMAH, -62.5 / AMAH, -60.6 / AMAH);
+    w.kit.slab(townDrystone, -12 / AMAH, 16 / AMAH, (floor - 2.6) / AMAH, (floor + 0.55) / AMAH, -62.5 / AMAH, -60.6 / AMAH);
   });
 
   // --- What grows and stands there ---------------------------------------------------------------

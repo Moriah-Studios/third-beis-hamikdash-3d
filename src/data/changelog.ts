@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.22.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Expanded Archaeological Context Across All Six Eras & Interactive Visual Context Lenses',
+      he: 'הרחבת ההקשר הארכאולוגי לכל שש התקופות ועדשות הקשר חזותיות אינטראקטיביות',
+    },
+    en: [
+      'Added 68 new bilingual archaeological records spanning every era — from the Mishkan dyes and Tel Shiloh silos through First Temple bullae and weights, Ezra and Hasmonean Jerusalem, Herodian epigraphy, and Mount Moriah bedrock surveys — always framed strictly as Archaeological Context beside primary Torah and Chazal sources.',
+      'Expanded the 3D Keilim Studio with 18 new replicas of excavated finds (26 total), plus a side-by-side comparison mode pairing Torah sanctuary vessels directly with relevant archaeological witnesses.',
+      'Introduced seven interactive Visual Context lenses across all five languages: Subterranean X-Ray (bedrock contours, cisterns, caves, and hydrology), Epistemic Certainty Lens, Sightlines & Viewshed (including Shiloh’s Bechol HaRo’eh visibility fan and the Parah Adumah axis), Cross-Era Footprint Ghost anchored on Even HaShtiyah, Archaeological Findspot Pins, Topographic Horizon Compass, Masonry Stratigraphy highlights, and the nine-station Mishkan & Ark Journey strip.',
+      'Added new per-era 3D archaeological landmarks including Tel Shiloh’s Area D grain silos, winepresses, spring basin, and Northern Plateau; First Temple Ophel Tower B, Gihon Spring Tower, Siloam Channel II, and the Israelite Tower; Ezra and Hasmonean Seleucid Acra, Baris citadel, and First Wall; and Second Temple Pools of Bethesda, Antonia scarp, Third Wall trace, and tagged Huldah saucer domes.',
+      'Refined the First Temple Givati moat and surrounding city with rugged quarried cliff brows blended into the hillside, a full-height western blocking wall with a grated stormwater sluice, pinned-open cedar gatehouse leaves and stone corbel brackets, an Ophel saddle royal quarter, cascading Area G glacis terraces with the House of Ahiel and House of Bullae, and a Shiloach Pool spring-inlet conduit with a north drawing apron.',
+    ],
+    he: [
+      'נוספו 68 רשומות ארכאולוגיות דו־לשוניות לכל שש התקופות — מצבעי המשכן וממגורות תל שילה, דרך בולות ומשקולות בית ראשון, ירושלים בימי עזרא והחשמונאים, כתובות מימי הורדוס וסקרי הסלע של הר המוריה — תמיד כהקשר ארכאולוגי בלבד לצד מקורות התורה וחז״ל.',
+      'מעבדת כלי המקדש הורחבה ב־18 דגמים חדשים של ממצאים חפורים (26 סך הכול), לצד מצב השוואה צד לצד המחבר בין כלי המקדש המקוריים לעדויות הארכאולוגיות.',
+      'נוספו עדשות הקשר חזותיות אינטראקטיביות בחמש שפות: רנטגן תת־קרקעי (קווי סלע, בורות מים, מערות ונתיבי מים), עדשת ודאות המקור, קווי ראייה ותצפית (כולל תחום בכל הרואה בשילה וציר פרה אדומה), שכבת השוואת תקופות המעוגנת על אבן השתייה, סיכות ממצאים ארכאולוגיים, מצפן אופק מותאם לתקופה, סימון שלבי הבנייה בכתלי התמך, וציר המסע של תשע תחנות המשכן והארון.',
+      'נוספו אתרים ארכאולוגיים חדשים בתלת־ממד לכל תקופה: ממגורות, גתות, מעיין וטרסת הרמה הצפונית בתל שילה; מגדל העופל, מגדל הגיחון, תעלת השילוח השנייה והמגדל הישראלי בבית ראשון; מצודת חקרא, מצודת הבירה והחומה הראשונה בימי עזרא והחשמונאים; ובריכות בית חסדא, מצוק אנטוניה, תוואי החומה השלישית וכיפות חולדה בבית שני.',
+      'שודרגו החפיר וסביבת עיר דוד בבית ראשון: שפות מצוק חצובות המתמזגות בטבעיות במדרון, חומת חסימה מערבית מלאה עם תעלת ניקוז מסורגת, דלתות ארז פתוחות וזיזי אבן בשער, רובע מלכותי באוכף העופל, מדורגי שטח ג׳ עם בית אחיאל ובית הבולות, ותעלת כניסת מעיין ורחבת שאיבה צפונית בבריכת השילוח.',
+    ],
+  },
+  {
     version: '1.21.2',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
