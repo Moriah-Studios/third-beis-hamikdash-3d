@@ -397,6 +397,15 @@ export const ES_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const ES_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.35.0': {
+    date: '21 de diciembre de 2026',
+    title: 'Cuentas opcionales, recorridos personalizados, vistas guardadas y sincronización',
+    items: [
+      'Se añadieron cuentas opcionales con correo y contraseña o Google, verificación de correo, restablecimiento de contraseña, consentimiento de correo con baja en cualquier momento, exportación y eliminación del usuario.',
+      'Se amplió el estudio a Recorridos y Shiurim personalizados de hasta 24 paradas, iluminación por parada, lectura automática en voz alta, recuperación de borrador y enlaces cortos no listados.',
+      'Se añadieron vistas 3D guardadas, marcadores y notas de fuentes de la Torá, perfiles personalizados de Shittos y sincronización del Pasaporte de Estudio entre dispositivos.',
+    ],
+  },
   '1.34.0': {
     date: '21 de diciembre de 2026',
     title: 'Traducciones completas al francés, español y ruso en toda la aplicación',
@@ -825,8 +834,8 @@ export const ES_COMMAND_PALETTE_WORDS: Readonly<Record<string, string>> = {
 };
 
 export const ES_SHIUR_WORDS: Readonly<Record<string, string>> = {
-  kicker: 'Enseñanza en 3D',
-  heading: 'Estudio de Shiur',
+  kicker: 'Crear y compartir en 3D',
+  heading: 'Recorridos y Shiurim personalizados',
   close: 'Cerrar',
   tabStarter: 'Shiurim iniciales',
   tabBuilder: 'Crear / editar Shiur',

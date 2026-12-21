@@ -5,11 +5,18 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/LICENSE", "/terms", "/terms.html", "/privacy", "/privacy.html", "/auth/*", "/translate", "/translate/*", "/translate.html"]
+    "run_worker_first": ["/", "/index.html", "/LICENSE", "/terms", "/terms.html", "/privacy", "/privacy.html", "/api/*", "/auth/*", "/translate", "/translate/*", "/translate.html"]
   },
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
   "vars": {
     "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
-    "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private"
+    "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private",
+    "EMAIL_FROM": "noreply@mikdash.app",
+    "EMAIL_FROM_NAME": "The Third Beis HaMikdash"
   },
   "d1_databases": [
     {
@@ -22,7 +29,9 @@
   "previews": {
     "vars": {
       "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
-      "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private"
+      "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private",
+      "EMAIL_FROM": "noreply@mikdash.app",
+      "EMAIL_FROM_NAME": "The Third Beis HaMikdash"
     },
     "d1_databases": [
       {

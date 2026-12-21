@@ -3148,7 +3148,13 @@ body.deterministic .hud-restore { display: none !important; }
 .fb-modal:lang(he) .fb-thanks-body, .fb-modal:lang(yi) .fb-thanks-body { font-family: var(--font-hebrew); font-size: 1.1rem; }
 
 /* A link under the last paragraph of each source card. */
-.src-report-row { margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid rgba(212, 175, 55, 0.18); }
+.src-report-row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid rgba(212, 175, 55, 0.18); }
+.hud .src-bookmark-btn[aria-pressed='true'] { color: var(--hud-gold); }
+.shittah-user-presets { display: grid; gap: 8px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(224, 190, 90, 0.22); }
+.shittah-user-presets[hidden] { display: none !important; }
+.shittah-user-presets-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shittah-user-presets-head h4 { margin: 0; }
+.shittah-user-presets-list { display: grid; gap: 6px; }
 .hud .src-report { padding: 2px 0; border: 0; background: transparent; font-size: 0.74rem; color: var(--hud-dim); text-decoration: underline; text-underline-offset: 3px; text-align: start; }
 .hud .src-report:hover { color: var(--hud-gold); }
 
@@ -7762,7 +7768,8 @@ body.is-reviewer-active :is(
 .hud[data-mode='cinema'] ~ .ir-root .ir-pill,
 .hud[data-mode='hidden'] ~ .ir-root .ir-pill,
 body:has(.hud[data-mode='cinema']) .ir-pill,
-body:has(.hud[data-mode='hidden']) .ir-pill {
+body:has(.hud[data-mode='hidden']) .ir-pill,
+body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-picker:not([hidden])) .ir-pill {
   display: none;
 }
 .ir-root [hidden] { display: none !important; }
@@ -8382,7 +8389,7 @@ body:has(.hud[data-mode='hidden']) .ir-pill {
   gap: 4px;
   flex: none;
 }
-.hud .hud-top-actions :is(.hud-search-btn, .hud-quick-sound, .hud-quick) {
+.hud .hud-top-actions :is(.hud-search-btn, .hud-account-btn, .hud-quick-sound, .hud-quick) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8394,6 +8401,18 @@ body:has(.hud[data-mode='hidden']) .ir-pill {
   border-color: rgba(224, 190, 90, 0.24);
   background: rgba(255, 255, 255, 0.03);
 }
+.hud .hud-top-actions .hud-account-btn.is-signed-in {
+  border-color: rgba(224, 190, 90, 0.65);
+  background: rgba(224, 190, 90, 0.16);
+  color: var(--hud-gold);
+}
+.hud-account-initials {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+.hud .hud-top-actions .hud-account-btn[hidden] { display: none !important; }
 .hud .hud-top-actions .hud-quick-sound[aria-pressed='true'] {
   border-color: rgba(224, 190, 90, 0.62);
   background: rgba(224, 190, 90, 0.16);

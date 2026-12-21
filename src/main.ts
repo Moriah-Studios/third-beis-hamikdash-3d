@@ -83,6 +83,24 @@ import type { SightlinesOverlayController } from './builders/sightlinesOverlay';
 import type { EraGhostOverlayController } from './builders/eraGhostOverlay';
 import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
+import type { AccountModalController, AccountModalTab, AccountAuthMode } from './ui/accountModal';
+import {
+  deleteBookmark,
+  deleteMyTour,
+  getAccountSnapshot,
+  getMyTour,
+  getSharedTour,
+  initAccountSession,
+  saveBookmark,
+  saveMyTour,
+  saveShittahPreset,
+  setRemotePrefsHandler,
+  shareMyTour,
+  subscribeAccount,
+  verifyEmailToken,
+  type UserBookmark,
+  type UserShittahPreset,
+} from './data/accountClient';
 import type { KedushahController } from './builders/kedushahOverlay';
 import {
   PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted,
@@ -4546,11 +4564,14 @@ async function boot(): Promise<Temple> {
   let inlineReviewer: import('./ui/inlineReviewer').InlineReviewerController | undefined;
   let inlineReviewerDisposed = false;
   let inlineReviewerTimer: number | undefined;
+  let accountModal: AccountModalController | undefined;
+  let accountUnsub: (() => void) | undefined;
 
   const setLanguage = (next: Lang): void => {
     lang = next;
     palette?.setLang(lang);
     inlineReviewer?.setLanguage(lang);
+    accountModal?.setLanguage(lang);
     compareBar?.setLang(lang);
     labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
@@ -5600,6 +5621,19 @@ async function boot(): Promise<Temple> {
         tourEnterToken++;
         leaveSequence();
       },
+      getCustomTours() {
+        const snap = getAccountSnapshot();
+        return snap.status === 'signed_in' ? snap.tours : [];
+      },
+      onStartCustomTour(tourId) {
+        void Promise.all([loadShiur(), getMyTour(tourId)]).then(([studio, res]) => {
+          if (res.ok && res.tour) studio.startLesson(res.tour.lesson, { savedTourId: res.tour.id });
+          else hud.toast(t(lang, 'sharedTourNotFound'), 4000);
+        }).catch(studyError);
+      },
+      onOpenCustomBuilder() {
+        void loadShiur().then((studio) => studio.openLibrary('builder')).catch(studyError);
+      },
     }, lang, shittah.amahStandard);
     guidedTour.openPicker();
   };
@@ -5709,6 +5743,19 @@ async function boot(): Promise<Temple> {
         if (!context.isCurrent()) return;
         applyShittah({ ...beforeShiur.shittah, ...stop.shittah });
         setKedushah(stop.kedushahOverlay ?? beforeShiur.kedushah);
+        if (stop.solarHour !== undefined) {
+          film.setSolarHour(stop.solarHour);
+        } else if (stop.lighting) {
+          const hourByLight: Record<NonNullable<typeof stop.lighting>, number> = {
+            dawn: 5.75,
+            morning: 8.5,
+            noon: 12.5,
+            afternoon: 15.5,
+            sunset: 18.25,
+            night: 21.5,
+          };
+          film.setSolarHour(hourByLight[stop.lighting]);
+        }
         moveCamera(stop.cameraAmos ?? TEMPLE_ERA_MAP[stop.era].overviewCameraAmos);
         flushEraFrame();
         if (isShiurKeli(stop.keilimId)) {
@@ -5718,6 +5765,28 @@ async function boot(): Promise<Temple> {
         }
       },
       onComplete(result) { recordShiurCompleted({ ...result, dateIso: new Date().toISOString() }); },
+      getAccount: getAccountSnapshot,
+      openAccount(tab) { void openAccountModal(tab); },
+      async loadMyTour(id) {
+        const res = await getMyTour(id);
+        return res.ok ? res.tour : null;
+      },
+      async saveMyTour(lesson, existingId) {
+        const res = await saveMyTour(lesson, existingId);
+        return res.ok ? { ok: true, tour: res.tour } : { ok: false, error: res.error };
+      },
+      async deleteMyTour(id) {
+        const res = await deleteMyTour(id);
+        return res.ok;
+      },
+      async shareMyTour(id, visibility, rotate) {
+        const res = await shareMyTour(id, visibility, rotate);
+        return res.ok ? { ok: true, visibility: res.visibility, shareUrl: res.shareUrl } : { ok: false, error: res.error };
+      },
+      onSpeakingChange(speaking) {
+        audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
+        audioEngine?.setDuck('music', speaking ? 0.18 : 1);
+      },
       onExit() {
         closeKeilimStudio();
         if (!beforeShiur) return;
@@ -5751,6 +5820,120 @@ async function boot(): Promise<Temple> {
     }, lang);
     return shiurStudio;
   };
+
+  const currentShittahRecord = (): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(shittah)) {
+      if (typeof v === 'string') out[k] = v;
+    }
+    return out;
+  };
+  const saveViewBookmark = async (title: string, note: string): Promise<boolean> => {
+    const snap = getAccountSnapshot();
+    if (snap.status !== 'signed_in') {
+      void openAccountModal('views');
+      return false;
+    }
+    const view = captureCurrentView();
+    const res = await saveBookmark({
+      kind: 'view',
+      title,
+      note,
+      eraId: view.era,
+      payload: {
+        cameraAmos: view.cameraAmos,
+        solarHour: film.solarHour,
+        shittah: currentShittahRecord(),
+        overlays: {
+          kedushah: kedushahOn,
+          sanctuaryCutaway: cutawayOn,
+          matmoniyos: matmoniyosOn,
+          existingPlatform: existingPlatformOn,
+        },
+        today,
+      },
+    });
+    if (res.ok) hud.toast(t(lang, 'viewSavedToast'), 3600);
+    return res.ok;
+  };
+  const jumpToViewBookmark = (bm: UserBookmark): void => {
+    const p = bm.payload as {
+      cameraAmos?: { pos: [number, number, number]; target: [number, number, number]; fov?: number };
+      solarHour?: number;
+      shittah?: Record<string, string>;
+      overlays?: { kedushah?: boolean; sanctuaryCutaway?: boolean; matmoniyos?: boolean; existingPlatform?: boolean };
+      today?: PresentDayMode;
+    };
+    const targetEra = (bm.eraId || era) as TempleEraId;
+    const applyAfter = (): void => {
+      if (p.shittah) applyShittah(p.shittah as Partial<ShittahOptions>);
+      if (p.solarHour !== undefined) film.setSolarHour(p.solarHour);
+      if (p.overlays) {
+        setKedushah(Boolean(p.overlays.kedushah));
+        if (p.overlays.sanctuaryCutaway !== undefined && p.overlays.sanctuaryCutaway !== cutawayOn) setSanctuaryCutaway(Boolean(p.overlays.sanctuaryCutaway));
+        if (p.overlays.matmoniyos !== undefined && p.overlays.matmoniyos !== matmoniyosOn) setMatmoniyos(Boolean(p.overlays.matmoniyos));
+        if (p.overlays.existingPlatform !== undefined && p.overlays.existingPlatform !== existingPlatformOn) setExistingPlatform(Boolean(p.overlays.existingPlatform));
+      }
+      if (p.today && p.today !== today) setPresentDay(p.today);
+      if (p.cameraAmos) moveCamera(p.cameraAmos);
+      hud.sync();
+    };
+    const task = ensureEraReadyAndFlush(targetEra, false);
+    if (task) void task.then(applyAfter);
+    else applyAfter();
+  };
+  const loadAccountModal = async (): Promise<AccountModalController> => {
+    const { createAccountModal } = await import('./ui/accountModal');
+    accountModal ??= createAccountModal(ui, {
+      onPlayTour(tourId) {
+        void Promise.all([loadShiur(), getMyTour(tourId)]).then(([studio, res]) => {
+          if (res.ok && res.tour) studio.startLesson(res.tour.lesson, { savedTourId: res.tour.id });
+          else hud.toast(t(lang, 'sharedTourNotFound'), 4000);
+        }).catch(studyError);
+      },
+      onEditTour(tourId) {
+        void Promise.all([loadShiur(), getMyTour(tourId)]).then(([studio, res]) => {
+          if (res.ok && res.tour) studio.editSavedTour(res.tour);
+        }).catch(studyError);
+      },
+      onCreateTour() {
+        void loadShiur().then((studio) => studio.openLibrary('builder')).catch(studyError);
+      },
+      onSaveCurrentView: saveViewBookmark,
+      onOpenView: jumpToViewBookmark,
+      onAddViewToTour(bm) {
+        const p = bm.payload as { cameraAmos?: { pos: [number, number, number]; target: [number, number, number]; fov?: number }; solarHour?: number; shittah?: Record<string, string> };
+        void loadShiur().then((studio) => {
+          studio.addStopFromView({
+            title: { en: bm.title },
+            note: { en: bm.note || bm.title },
+            era: (bm.eraId || era) as TempleEraId,
+            ...(p.cameraAmos ? { cameraAmos: p.cameraAmos } : {}),
+            ...(p.solarHour !== undefined ? { solarHour: p.solarHour } : {}),
+            ...(p.shittah ? { shittah: p.shittah as Partial<ShittahOptions> } : {}),
+          });
+        }).catch(studyError);
+      },
+      onOpenSource: openSource,
+      onApplyPreset(preset: UserShittahPreset) {
+        applyShittah(preset.options as Partial<ShittahOptions>);
+        hud.sync();
+      },
+      getCurrentShittahOptions: currentShittahRecord,
+      onToast: (msg) => hud.toast(msg, 3600),
+      onClose() { hud.sync(); },
+    }, lang);
+    return accountModal;
+  };
+  const openAccountModal = async (tab?: AccountModalTab, opts?: { authMode?: AccountAuthMode; resetToken?: string }): Promise<void> => {
+    const modal = await loadAccountModal();
+    modal.open(tab, opts);
+    hud.sync();
+  };
+  setRemotePrefsHandler((prefs) => {
+    if (prefs.lang && prefs.lang !== lang) setLanguage(prefs.lang);
+    if (prefs.amahStandard && prefs.amahStandard !== shittah.amahStandard) setAmahStandard(prefs.amahStandard);
+  });
 
   const handleSearchAction = (action: SearchAction): void => {
     hud.closeOverlays();
@@ -5858,7 +6041,8 @@ async function boot(): Promise<Temple> {
       },
       get rishonBroadWall() { return rishonBroadWall; },
       get realism() { return realismMode; },
-      get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen || palette?.isOpen()); },
+      get account() { return getAccountSnapshot(); },
+      get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen || palette?.isOpen() || accountModal?.isOpen); },
       get liveNight() {
         if (!liveHourOn && !following) return false;
         const sunset = liveSunsetHour();
@@ -5921,6 +6105,45 @@ async function boot(): Promise<Temple> {
       refresh();
     },
     openShittahCompare() { void openComparison(); },
+    openAccount(tab) { void openAccountModal(tab).catch(studyError); },
+    saveCurrentViewQuick() {
+      if (getAccountSnapshot().status !== 'signed_in') {
+        void openAccountModal('views').catch(studyError);
+        return;
+      }
+      const eraTitle = TEMPLE_ERA_MAP[era][baseLang(lang)].name;
+      void saveViewBookmark(eraTitle, '').catch(studyError);
+    },
+    saveCurrentShittahQuick() {
+      const snap = getAccountSnapshot();
+      if (snap.status !== 'signed_in') {
+        void openAccountModal('presets').catch(studyError);
+        return;
+      }
+      void saveShittahPreset({
+        name: `${TEMPLE_ERA_MAP[era][baseLang(lang)].name} (${new Date().toLocaleDateString()})`,
+        options: currentShittahRecord(),
+      }).then((res) => {
+        if (res.ok) hud.toast(t(lang, 'shittahSavedToast'), 3600);
+      }).catch(studyError);
+    },
+    applyCustomShittahPreset(options) {
+      applyShittah(options as Partial<ShittahOptions>);
+      hud.sync();
+    },
+    toggleSourceBookmark(sourceId, title) {
+      const snap = getAccountSnapshot();
+      if (snap.status !== 'signed_in') {
+        void openAccountModal('views').catch(studyError);
+        return;
+      }
+      const existing = snap.bookmarks.find((b) => b.kind === 'source' && b.sourceId === sourceId);
+      if (existing) {
+        void deleteBookmark(existing.id).then(() => hud.sync()).catch(studyError);
+      } else {
+        void saveBookmark({ kind: 'source', sourceId, title, eraId: era }).then(() => hud.sync()).catch(studyError);
+      }
+    },
     printSheet() { void printSheet().catch(studyError); },
     openPassport() { void openPassport().catch(studyError); },
     openGuidedTour() { void openGuidedTour().catch(studyError); },
@@ -6102,6 +6325,10 @@ async function boot(): Promise<Temple> {
     }
     inlineReviewer?.dispose();
     inlineReviewer = undefined;
+    accountUnsub?.();
+    accountUnsub = undefined;
+    accountModal?.dispose();
+    accountModal = undefined;
     if (resizeRaf !== undefined) {
       window.cancelAnimationFrame(resizeRaf);
       resizeRaf = undefined;
@@ -6339,37 +6566,63 @@ async function boot(): Promise<Temple> {
     }
   }
   syncLoaderLanguage = (next) => setLanguage(next);
-  // Lazily probe reviewer session only after initial scene setup; zero bytes loaded for regular visitors.
-  if (!deterministic || params.get('inlineReview') === '1') {
+  // Shared non-blocking account probe & inline reviewer bootstrap (zero duplicate /auth/me requests).
+  accountUnsub = subscribeAccount(() => { hud.sync(); });
+  const sharedTourParam = params.get('tour')?.trim() ?? '';
+  const verifyEmailParam = params.get('verify_email')?.trim() ?? '';
+  const resetPasswordParam = params.get('reset_password')?.trim() ?? '';
+  if (!deterministic || params.get('inlineReview') === '1' || sharedTourParam || verifyEmailParam || resetPasswordParam) {
     inlineReviewerTimer = window.setTimeout(() => {
       inlineReviewerTimer = undefined;
       if (inlineReviewerDisposed) return;
-      void fetch('/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-        .then((res) => (res.ok ? res.json() : null))
-        .then(async (auth: { ok?: boolean; signedIn?: boolean } | null) => {
-          if (!auth?.ok || !auth.signedIn || inlineReviewerDisposed) return;
-          const meRes = await fetch('/translate/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-          if (!meRes.ok || inlineReviewerDisposed) return;
-          const me = (await meRes.json()) as {
-            ok?: boolean;
-            reviewer?: import('./ui/inlineReviewer').InlineReviewerIdentity;
-            mustChangePassword?: boolean;
-            dbConfigured?: boolean;
-          };
-          if (!me.ok || !me.reviewer || inlineReviewerDisposed) return;
-          const { createInlineReviewer } = await import('./ui/inlineReviewer');
-          if (inlineReviewerDisposed) return;
-          inlineReviewer = createInlineReviewer({
-            reviewer: me.reviewer,
-            mustChangePassword: Boolean(me.mustChangePassword),
-            dbConfigured: me.dbConfigured !== false,
-            getLang: () => lang,
-            getEra: () => era,
-            onSwitchLang: setLanguage,
-          });
-        })
-        .catch(() => {});
-    }, deterministic ? 0 : 600);
+      void (async () => {
+        const snap = await initAccountSession({ loadData: true, applyRemotePrefs: false });
+        if (inlineReviewerDisposed) return;
+        hud.sync();
+        if (verifyEmailParam) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('verify_email');
+          window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          const vRes = await verifyEmailToken(verifyEmailParam);
+          hud.toast(t(lang, vRes.ok ? 'emailVerifiedToast' : 'emailVerifyFailedToast'), 5000);
+        }
+        if (resetPasswordParam) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('reset_password');
+          window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          void openAccountModal('account', { authMode: 'reset', resetToken: resetPasswordParam }).catch(studyError);
+        }
+        if (sharedTourParam) {
+          const sharedRes = await getSharedTour(sharedTourParam);
+          if (sharedRes.ok && sharedRes.tour && !inlineReviewerDisposed) {
+            const studio = await loadShiur();
+            studio.startLesson(sharedRes.tour.lesson, { cloudShared: true });
+          } else {
+            hud.toast(t(lang, 'sharedTourNotFound'), 4500);
+          }
+        }
+        if (snap.status !== 'signed_in' || inlineReviewerDisposed) return;
+        const meRes = await fetch('/translate/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        if (!meRes.ok || inlineReviewerDisposed) return;
+        const me = (await meRes.json()) as {
+          ok?: boolean;
+          reviewer?: import('./ui/inlineReviewer').InlineReviewerIdentity;
+          mustChangePassword?: boolean;
+          dbConfigured?: boolean;
+        };
+        if (!me.ok || !me.reviewer || inlineReviewerDisposed) return;
+        const { createInlineReviewer } = await import('./ui/inlineReviewer');
+        if (inlineReviewerDisposed) return;
+        inlineReviewer = createInlineReviewer({
+          reviewer: me.reviewer,
+          mustChangePassword: Boolean(me.mustChangePassword),
+          dbConfigured: me.dbConfigured !== false,
+          getLang: () => lang,
+          getEra: () => era,
+          onSwitchLang: setLanguage,
+        });
+      })().catch(() => {});
+    }, deterministic || sharedTourParam || verifyEmailParam || resetPasswordParam ? 0 : 600);
   }
   /** Once, for a first visit: quiet toast instead of an auto-popping 4-card modal. Full walkthrough stays in Settings. */
   const offerWalkthrough = (): void => {

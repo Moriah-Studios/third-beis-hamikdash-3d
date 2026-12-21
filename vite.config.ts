@@ -186,7 +186,17 @@ function reviewDevRoute(): Plugin {
   const allLangs = ['he', 'yi', 'fr', 'ru', 'es', 'en'];
   const devBatches: Array<Record<string, unknown>> = [];
   const devReviewers = new Map<string, string[]>();
+  const devTours = new Map<string, Record<string, unknown>>();
+  const devBookmarks = new Map<string, Record<string, unknown>>();
+  const devPresets = new Map<string, Record<string, unknown>>();
+  let devPassport: Record<string, unknown> = {};
+  let devPrefs: Record<string, unknown> = {};
+  let devDisplayName = '';
+  let devEmailVerified = true;
+  let devMarketingOptIn = true;
+  let devSignedInOverride: boolean | null = null;
   let nextId = 1;
+  let nextItemId = 1;
   return {
     name: 'review-dev-route',
     apply: 'serve',
@@ -212,17 +222,32 @@ function reviewDevRoute(): Plugin {
         }
         const envObj = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
         const devEmail = envObj?.REVIEW_DEV_EMAIL?.trim();
-        if (!devEmail && parsed.pathname === '/auth/me' && req.method === 'GET') {
+        const accountDev = envObj?.ACCOUNT_DEV === '1' || envObj?.ACCOUNT_DEV === 'true';
+        const isApiPath = parsed.pathname.startsWith('/api/account')
+          || parsed.pathname.startsWith('/api/tours')
+          || parsed.pathname.startsWith('/api/bookmarks')
+          || parsed.pathname.startsWith('/api/shittah-presets');
+        if (!devEmail && !accountDev && parsed.pathname === '/auth/me' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.setHeader('Cache-Control', 'no-store');
           res.statusCode = 200;
-          res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
+          res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, emailConfigured: false, providers: { password: false, google: false } }));
           return;
         }
-        if (!devEmail || (!parsed.pathname.startsWith('/translate/api/') && !parsed.pathname.startsWith('/auth/'))) {
+        if ((!devEmail && !accountDev) || (!parsed.pathname.startsWith('/translate/api/') && !parsed.pathname.startsWith('/auth/') && !isApiPath)) {
           next();
           return;
         }
+        const readJsonBody = (cb: (body: Record<string, unknown>) => void) => {
+          const decoder = new TextDecoder();
+          let raw = '';
+          req.on('data', (chunk: Uint8Array) => { raw += decoder.decode(chunk, { stream: true }); });
+          req.on('end', () => {
+            raw += decoder.decode();
+            try { cb(raw ? (JSON.parse(raw) as Record<string, unknown>) : {}); }
+            catch { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: 'invalid_json' })); }
+          });
+        };
         const devAdminRaw = (envObj?.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
         const isAdmin = devAdminRaw === '1' || devAdminRaw === 'true';
         const allowedLangs = isAdmin
@@ -230,29 +255,194 @@ function reviewDevRoute(): Plugin {
           : (envObj?.REVIEW_DEV_LANGS
             ? envObj.REVIEW_DEV_LANGS.split(',').map((s) => s.trim().toLowerCase()).filter((s) => allLangs.includes(s))
             : allLangs);
-        if (parsed.pathname === '/auth/me' && req.method === 'GET') {
+        const signedInNow = devSignedInOverride !== null ? devSignedInOverride : Boolean(devEmail);
+        const activeEmail = devEmail || 'dev@mikdash.app';
+        const activeName = devDisplayName || (isAdmin ? 'Local Approver' : 'Local Explorer');
+        const sendDevJson = (obj: unknown, status = 200) => {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.setHeader('Cache-Control', 'no-store');
-          res.statusCode = 200;
-          res.end(JSON.stringify({
+          res.statusCode = status;
+          res.end(JSON.stringify(obj));
+        };
+        if (parsed.pathname === '/auth/me' && req.method === 'GET') {
+          if (!signedInNow) {
+            sendDevJson({ ok: true, signedIn: false, user: null, authConfigured: true, emailConfigured: true, providers: { password: true, google: true } });
+            return;
+          }
+          sendDevJson({
             ok: true,
             signedIn: true,
-            user: { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer' },
+            user: { sub: 'local-dev', email: activeEmail, name: activeName },
             authProvider: 'local_dev',
             mustChangePassword: false,
+            emailVerified: devEmailVerified,
+            marketingEmailsOptIn: devMarketingOptIn,
+            emailConsentAt: devMarketingOptIn ? new Date().toISOString() : '',
             authConfigured: true,
-            providers: { password: true, google: false },
-          }));
+            emailConfigured: true,
+            providers: { password: true, google: true },
+          });
+          return;
+        }
+        if (parsed.pathname === '/auth/login' && req.method === 'POST') {
+          readJsonBody(() => { devSignedInOverride = true; sendDevJson({ ok: true, user: { sub: 'local-dev', email: activeEmail, name: activeName } }); });
+          return;
+        }
+        if (parsed.pathname === '/auth/register' && req.method === 'POST') {
+          readJsonBody((body) => {
+            if (body.emailConsent !== true) { sendDevJson({ ok: false, error: 'email_consent_required' }, 400); return; }
+            devDisplayName = String(body.name ?? '').trim() || activeName;
+            devMarketingOptIn = true;
+            devEmailVerified = false;
+            devSignedInOverride = true;
+            console.log(`[account-dev] Verification link: http://127.0.0.1:5173/?verify_email=dev-verify-token`);
+            sendDevJson({ ok: true, user: { sub: 'local-dev', email: String(body.email ?? activeEmail), name: devDisplayName }, emailVerified: false, verificationEmailSent: true }, 201);
+          });
+          return;
+        }
+        if (parsed.pathname === '/auth/verify-email' && req.method === 'POST') {
+          readJsonBody(() => { devEmailVerified = true; sendDevJson({ ok: true, email: activeEmail, emailVerified: true }); });
+          return;
+        }
+        if (parsed.pathname === '/auth/verify-email/resend' && req.method === 'POST') {
+          console.log(`[account-dev] Verification link: http://127.0.0.1:5173/?verify_email=dev-verify-token`);
+          sendDevJson({ ok: true, sent: true });
+          return;
+        }
+        if (parsed.pathname === '/auth/forgot-password' && req.method === 'POST') {
+          readJsonBody((body) => {
+            console.log(`[account-dev] Reset link for ${String(body.email ?? '')}: http://127.0.0.1:5173/?reset_password=dev-reset-token`);
+            sendDevJson({ ok: true });
+          });
+          return;
+        }
+        if (parsed.pathname === '/auth/reset-password' && req.method === 'POST') {
+          readJsonBody(() => { devSignedInOverride = true; sendDevJson({ ok: true, user: { sub: 'local-dev', email: activeEmail, name: activeName } }); });
           return;
         }
         if (parsed.pathname === '/auth/logout' && req.method === 'POST') {
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.setHeader('Cache-Control', 'no-store');
-          res.statusCode = 200;
-          res.end(JSON.stringify({ ok: true }));
+          devSignedInOverride = false;
+          sendDevJson({ ok: true });
           return;
         }
-        if (!parsed.pathname.startsWith('/translate/api/')) {
+        if (isApiPath) {
+          const sharedM = /^\/api\/tours\/shared\/([A-Za-z0-9_-]+)$/.exec(parsed.pathname);
+          if (sharedM && req.method === 'GET') {
+            const hit = [...devTours.values()].find((t) => t.shareToken === sharedM[1] && t.visibility === 'unlisted');
+            if (!hit) sendDevJson({ ok: false, error: 'not_found' }, 404);
+            else sendDevJson({ ok: true, tour: hit });
+            return;
+          }
+          if (!signedInNow) { sendDevJson({ ok: false, error: 'unauthenticated' }, 401); return; }
+          if (parsed.pathname === '/api/account/profile' && req.method === 'PATCH') {
+            readJsonBody((body) => {
+              if (typeof body.name === 'string' && body.name.trim()) devDisplayName = body.name.trim();
+              if (typeof body.marketingEmailsOptIn === 'boolean') devMarketingOptIn = body.marketingEmailsOptIn;
+              sendDevJson({ ok: true, user: { id: 1, email: activeEmail, name: activeName, marketingEmailsOptIn: devMarketingOptIn, emailConsentAt: devMarketingOptIn ? new Date().toISOString() : '' } });
+            });
+            return;
+          }
+          if (parsed.pathname === '/api/account/state') {
+            if (req.method === 'GET') { sendDevJson({ ok: true, passport: devPassport, passportUpdatedAt: new Date().toISOString(), prefs: devPrefs, prefsUpdatedAt: '' }); return; }
+            if (req.method === 'PUT') {
+              readJsonBody((body) => {
+                if (body.passport) devPassport = body.passport as Record<string, unknown>;
+                if (body.prefs) devPrefs = body.prefs as Record<string, unknown>;
+                sendDevJson({ ok: true, passport: devPassport, passportUpdatedAt: new Date().toISOString(), prefs: devPrefs, prefsUpdatedAt: new Date().toISOString() });
+              });
+              return;
+            }
+          }
+          if (parsed.pathname === '/api/account/export' && req.method === 'GET') {
+            sendDevJson({ ok: true, schema: 'mikdash-account-export-v1', tours: [...devTours.values()], bookmarks: [...devBookmarks.values()], shittahPresets: [...devPresets.values()], passport: devPassport, prefs: devPrefs });
+            return;
+          }
+          if (parsed.pathname === '/api/account' && req.method === 'DELETE') {
+            devTours.clear(); devBookmarks.clear(); devPresets.clear(); devSignedInOverride = false;
+            sendDevJson({ ok: true, deleted: true });
+            return;
+          }
+          if (parsed.pathname === '/api/tours' && req.method === 'GET') { sendDevJson({ ok: true, tours: [...devTours.values()] }); return; }
+          if (parsed.pathname === '/api/tours' && req.method === 'POST') {
+            readJsonBody((body) => {
+              const id = `devtour_${nextItemId++}`;
+              const now = new Date().toISOString();
+              const rawLesson = body.lesson && typeof body.lesson === 'object' ? (body.lesson as Record<string, unknown>) : null;
+              const stops = Array.isArray(body.stops) ? body.stops : (rawLesson && Array.isArray(rawLesson.stops) ? rawLesson.stops : []);
+              const rec = { id, title: body.title, description: body.description, playMode: body.playMode ?? 'shiur', visibility: 'private', shareToken: null, shareUrl: null, stopCount: stops.length, createdAt: now, updatedAt: now, lesson: { ...body, id, v: 1 } };
+              devTours.set(id, rec);
+              sendDevJson({ ok: true, tour: rec }, 201);
+            });
+            return;
+          }
+          const tShare = /^\/api\/tours\/([A-Za-z0-9_-]+)\/share$/.exec(parsed.pathname);
+          if (tShare && req.method === 'POST') {
+            readJsonBody((body) => {
+              const rec = devTours.get(tShare[1]!);
+              if (!rec) { sendDevJson({ ok: false, error: 'not_found' }, 404); return; }
+              if (body.visibility === 'private') { rec.visibility = 'private'; rec.shareToken = null; rec.shareUrl = null; sendDevJson({ ok: true, id: rec.id, visibility: 'private', shareToken: null, shareUrl: null }); return; }
+              const token = `devshare_${nextItemId++}`;
+              rec.visibility = 'unlisted'; rec.shareToken = token; rec.shareUrl = `http://127.0.0.1:5173/?tour=${token}`;
+              sendDevJson({ ok: true, id: rec.id, visibility: 'unlisted', shareToken: token, shareUrl: rec.shareUrl });
+            });
+            return;
+          }
+          const tOne = /^\/api\/tours\/([A-Za-z0-9_-]+)$/.exec(parsed.pathname);
+          if (tOne) {
+            const rec = devTours.get(tOne[1]!);
+            if (!rec) { sendDevJson({ ok: false, error: 'not_found' }, 404); return; }
+            if (req.method === 'GET') { sendDevJson({ ok: true, tour: rec }); return; }
+            if (req.method === 'DELETE') { devTours.delete(tOne[1]!); sendDevJson({ ok: true, id: tOne[1] }); return; }
+            if (req.method === 'PUT') {
+              readJsonBody((body) => {
+                const rawLesson = body.lesson && typeof body.lesson === 'object' ? (body.lesson as Record<string, unknown>) : null;
+              const stops = Array.isArray(body.stops) ? body.stops : (rawLesson && Array.isArray(rawLesson.stops) ? rawLesson.stops : []);
+                rec.title = body.title; rec.description = body.description; rec.playMode = body.playMode ?? 'shiur'; rec.stopCount = stops.length; rec.updatedAt = new Date().toISOString(); rec.lesson = { ...body, id: rec.id, v: 1 };
+                sendDevJson({ ok: true, tour: rec });
+              });
+              return;
+            }
+          }
+          if (parsed.pathname === '/api/bookmarks' && req.method === 'GET') { sendDevJson({ ok: true, bookmarks: [...devBookmarks.values()] }); return; }
+          if (parsed.pathname === '/api/bookmarks' && req.method === 'POST') {
+            readJsonBody((body) => {
+              const id = `devbm_${nextItemId++}`;
+              const rec = { id, kind: body.kind, title: body.title, note: body.note ?? '', eraId: body.eraId ?? '', sourceId: body.sourceId ?? '', payload: body.payload ?? {}, updatedAt: new Date().toISOString() };
+              devBookmarks.set(id, rec);
+              sendDevJson({ ok: true, bookmark: rec }, 201);
+            });
+            return;
+          }
+          const bmOne = /^\/api\/bookmarks\/([A-Za-z0-9_-]+)$/.exec(parsed.pathname);
+          if (bmOne) {
+            if (req.method === 'DELETE') { devBookmarks.delete(bmOne[1]!); sendDevJson({ ok: true, id: bmOne[1] }); return; }
+            if (req.method === 'PUT') {
+              readJsonBody((body) => {
+                const rec = devBookmarks.get(bmOne[1]!);
+                if (!rec) { sendDevJson({ ok: false, error: 'not_found' }, 404); return; }
+                if (body.note !== undefined) rec.note = body.note;
+                if (body.title !== undefined) rec.title = body.title;
+                sendDevJson({ ok: true, bookmark: rec });
+              });
+              return;
+            }
+          }
+          if (parsed.pathname === '/api/shittah-presets' && req.method === 'GET') { sendDevJson({ ok: true, presets: [...devPresets.values()] }); return; }
+          if (parsed.pathname === '/api/shittah-presets' && req.method === 'POST') {
+            readJsonBody((body) => {
+              const id = `devpr_${nextItemId++}`;
+              const rec = { id, name: body.name, note: body.note ?? '', options: body.options ?? {}, updatedAt: new Date().toISOString() };
+              devPresets.set(id, rec);
+              sendDevJson({ ok: true, preset: rec }, 201);
+            });
+            return;
+          }
+          const prOne = /^\/api\/shittah-presets\/([A-Za-z0-9_-]+)$/.exec(parsed.pathname);
+          if (prOne && req.method === 'DELETE') { devPresets.delete(prOne[1]!); sendDevJson({ ok: true, id: prOne[1] }); return; }
+          sendDevJson({ ok: false, error: 'not_found' }, 404);
+          return;
+        }
+        if (!devEmail || !parsed.pathname.startsWith('/translate/api/')) {
           next();
           return;
         }
@@ -429,7 +619,7 @@ function reviewDevRoute(): Plugin {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.setHeader('Cache-Control', 'no-store');
           res.statusCode = 200;
-          res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
+          res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, emailConfigured: false, providers: { password: false, google: false } }));
           return;
         }
         next();

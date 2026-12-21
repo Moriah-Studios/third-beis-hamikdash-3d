@@ -5022,10 +5022,10 @@ async function checkPass41(vite) {
   );
   assert.ok(
     studioSrc.includes("pick(stop.title) || t('untitled')")
-    && studioSrc.includes("textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }, { auto: true })")
+    && studioSrc.includes("textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; persistDraft(); }, { auto: true })")
     && studioSrc.includes("dir: opts.auto ? 'auto' : opts.he ? 'rtl' : 'ltr'")
-    && studioSrc.includes('shiurIssues(candidate, baseLang(lang))'),
-    'shiurStudio.ts must use pick(stop.title) for <summary>, dir: auto on author, and pass baseLang(lang) to shiurIssues(candidate, baseLang(lang))'
+    && studioSrc.includes('shiurIssues(candidate, baseLang(lang), { maxStops })'),
+    'shiurStudio.ts must use pick(stop.title) for <summary>, dir: auto on author, and pass baseLang(lang) to shiurIssues(candidate, baseLang(lang), { maxStops })'
   );
   const { blankShiurLesson, shiurIssues } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
   const blankDraft = blankShiurLesson();
@@ -13726,6 +13726,7 @@ async function main() {
     await checkCryptoTweetReviewFixes(vite);
     await checkKeveshNightGlowFix();
     await checkHomepageResponsivenessAndLegal();
+    await checkPass143UserAccountsAndCustomTours(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -14771,7 +14772,7 @@ async function checkPass117LanguageReview(vite) {
       new Request('https://mikdash.app/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.2' },
-        body: JSON.stringify({ email: 'pw-admin@mikdash.app', password: 'StrongPassword!123' }),
+        body: JSON.stringify({ email: 'pw-admin@mikdash.app', password: 'StrongPassword!123', emailConsent: true }),
       }),
       pwOnlyEnv,
     );
@@ -14783,7 +14784,7 @@ async function checkPass117LanguageReview(vite) {
       new Request('https://mikdash.app/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.3' },
-        body: JSON.stringify({ email: 'pw-user@example.org', password: 'caf\u0065\u0301-Strong!9', name: 'Regular User' }),
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'caf\u0065\u0301-Strong!9', name: 'Regular User', emailConsent: true }),
       }),
       pwOnlyEnv,
     );
@@ -14801,7 +14802,7 @@ async function checkPass117LanguageReview(vite) {
       new Request('https://mikdash.app/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.4' },
-        body: JSON.stringify({ email: 'pw-user@example.org', password: 'AnotherPassword!456' }),
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'AnotherPassword!456', emailConsent: true }),
       }),
       pwOnlyEnv,
     );
@@ -18875,7 +18876,7 @@ async function checkOpusReviewFixes(vite) {
   const squatReg = await worker.fetch(new Request('https://mikdash.app/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.51' },
-    body: JSON.stringify({ email: 'invited-fr@example.org', password: 'SquatterStrongPassword!1' }),
+    body: JSON.stringify({ email: 'invited-fr@example.org', password: 'SquatterStrongPassword!1', emailConsent: true }),
   }), env);
   assert.equal(squatReg.status, 201);
   const squatCookie = (squatReg.headers.getSetCookie ? squatReg.headers.getSetCookie() : [squatReg.headers.get('Set-Cookie')])[0].split(';')[0];
@@ -19610,6 +19611,387 @@ async function checkHomepageResponsivenessAndLegal() {
     'main.ts must localize /privacy & /terms on the loader footer, keep crawler probes instant, and suppress uncaught no-WebGL promise rejections',
   );
   console.log('  PASS  Homepage static summary, 6-lang legal footer, multi-stage boot yielding, and crawler/no-WebGL guards verified');
+}
+
+async function checkPass143UserAccountsAndCustomTours(vite) {
+  console.log('\nPass #143: Optional User Accounts, Email Consent & Unsubscribe, Cloudflare Email, Custom Tours, Bookmarks, Presets & Passport Sync');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { DatabaseSync } = await import('node:sqlite');
+  const migrations = fs.readdirSync(path.join(ROOT, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+  assert.ok(migrations.includes('0006_user_accounts.sql'), 'migrations/0006_user_accounts.sql missing');
+
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON;');
+  for (const mf of migrations) {
+    sqlite.exec(read(`migrations/${mf}`));
+  }
+  const makeD1 = (db) => ({
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...values) { args = values; return stmt; },
+        async first() { return db.prepare(sql).get(...args) ?? null; },
+        async all() { return { results: db.prepare(sql).all(...args), success: true, meta: {} }; },
+        async run() { const r = db.prepare(sql).run(...args); return { results: [], success: true, meta: { changes: Number(r.changes ?? 0), last_row_id: Number(r.lastInsertRowid ?? 0) } }; },
+        _execSync() { const s = db.prepare(sql); if (/^\s*(SELECT|WITH)|RETURNING/i.test(sql)) return { results: s.all(...args), success: true, meta: {} }; const r = s.run(...args); return { results: [], success: true, meta: { changes: Number(r.changes ?? 0) } }; },
+      };
+      return stmt;
+    },
+    async batch(stmts) {
+      db.exec('BEGIN');
+      try { const out = stmts.map((s) => s._execSync()); db.exec('COMMIT'); return out; }
+      catch (err) { db.exec('ROLLBACK'); throw err; }
+    },
+    async exec(sql) { db.exec(sql); return { count: 1, duration: 0 }; },
+  });
+
+  const sentEmails = [];
+  const workerMod = await vite.ssrLoadModule('/worker/index.ts');
+  const worker = workerMod.default;
+  const sessionSecret = '0123456789abcdef0123456789abcdef0123456789abcdef';
+  const env = {
+    ASSETS: { async fetch() { return new Response('ok', { status: 200 }); } },
+    DB: makeD1(sqlite),
+    SESSION_SECRET: sessionSecret,
+    EMAIL: { async send(msg) { sentEmails.push(msg); return { messageId: `msg-${sentEmails.length}` }; } },
+    EMAIL_FROM: 'noreply@mikdash.app',
+    EMAIL_FROM_NAME: 'The Third Beis HaMikdash',
+    GOOGLE_CLIENT_ID: 'test-client-id',
+    GOOGLE_CLIENT_SECRET: 'test-client-secret',
+  };
+  const cookieOf = (resp) => (resp.headers.getSetCookie ? resp.headers.getSetCookie() : [resp.headers.get('Set-Cookie')]).find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+
+  // 1. Wrangler config & SW bypass & lazy-load invariant
+  const wranglerJson = JSON.parse(read('wrangler.jsonc'));
+  assert.ok(wranglerJson.assets.run_worker_first.includes('/api/*'), 'wrangler.jsonc must include /api/* in run_worker_first');
+  assert.equal(wranglerJson.send_email?.[0]?.name, 'EMAIL', 'wrangler.jsonc must declare send_email binding EMAIL');
+  const swSrc = read('public/sw.js');
+  const swVer = Number(swSrc.match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 101, `public/sw.js must be >= mikdash-v101 (got ${swVer})`);
+  assert.doesNotMatch(read('src/main.ts'), /^\s*import\s+(?!type\b)[^;'"]*accountModal/m, 'main.ts must lazy-load accountModal');
+  assert.doesNotMatch(read('src/ui/hud.ts'), /^\s*import\s+(?!type\b)[^;'"]*accountModal/m, 'hud.ts must not statically import accountModal');
+
+  // 2. Email consent enforced server-side on /auth/register
+  const noConsentResp = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.10' },
+    body: JSON.stringify({ email: 'noconsent@example.org', password: 'StrongPassword!99' }),
+  }), env);
+  assert.equal(noConsentResp.status, 400);
+  assert.equal((await noConsentResp.json()).error, 'email_consent_required');
+
+  // 3. Register with emailConsent: true -> persists opt-in & sends verification email
+  const regResp = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.11' },
+    body: JSON.stringify({ email: 'alice@example.org', password: 'Mikdash#Pass!2026', name: 'Alice', emailConsent: true }),
+  }), env);
+  assert.equal(regResp.status, 201);
+  const regBody = await regResp.json();
+  assert.equal(regBody.verificationEmailSent, true);
+  const aliceCookie = cookieOf(regResp);
+  const aliceRow = sqlite.prepare("SELECT id, email_verified, marketing_emails_opt_in, email_consent_at FROM users WHERE email = 'alice@example.org'").get();
+  assert.equal(Number(aliceRow.marketing_emails_opt_in), 1);
+  assert.ok(aliceRow.email_consent_at.length >= 10);
+  assert.equal(sentEmails.length, 1);
+  const verifyMatch = /verify_email=([A-Za-z0-9_-]+)/.exec(sentEmails[0].text);
+  assert.ok(verifyMatch, 'Verification email must contain verify_email token');
+  const verifyToken = verifyMatch[1];
+
+  // 4. Tour CRUD (24 stops allowed), unverified cannot share, Latin-in-Hebrew & forbidden refs rejected
+  const tourPayload = {
+    v: 1,
+    title: { en: 'My 10-Stop Tour', he: 'הסיור שלי' },
+    playMode: 'guided',
+    stops: Array.from({ length: 10 }, (_, i) => ({
+      title: { en: `Stop ${i + 1}`, he: `תחנה ${i + 1}` },
+      note: { en: 'Authentic G-d centered Torah study note.' },
+      era: 'bayis_shlishi',
+      lighting: 'morning',
+      cameraAmos: { pos: [50, 20, 40], target: [0, 8, 0], fov: 50 },
+    })),
+  };
+  const createTour = await worker.fetch(new Request('https://mikdash.app/api/tours', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify(tourPayload),
+  }), env);
+  assert.equal(createTour.status, 201);
+  const tourId = (await createTour.json()).tour.id;
+  assert.ok(tourId);
+
+  // Unverified user blocked from unlisted share when EMAIL binding is configured
+  const blockedShare = await worker.fetch(new Request(`https://mikdash.app/api/tours/${tourId}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ visibility: 'unlisted' }),
+  }), env);
+  assert.equal(blockedShare.status, 403);
+  assert.equal((await blockedShare.json()).error, 'email_verification_required');
+
+  // Latin in Hebrew rejected
+  const badHe = await worker.fetch(new Request('https://mikdash.app/api/tours', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ ...tourPayload, title: { en: 'Bad He', he: 'שלום Test' } }),
+  }), env);
+  assert.equal(badHe.status, 400);
+  assert.equal((await badHe.json()).error, 'hebrew_contains_latin');
+
+  // Verify email succeeds & rejects token reuse
+  const verOk = await worker.fetch(new Request('https://mikdash.app/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+    body: JSON.stringify({ token: verifyToken }),
+  }), env);
+  assert.equal(verOk.status, 200);
+  const verReuse = await worker.fetch(new Request('https://mikdash.app/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+    body: JSON.stringify({ token: verifyToken }),
+  }), env);
+  assert.equal(verReuse.status, 400);
+
+  // Forbidden reference rejected when enabling share
+  const badShareTour = await (await worker.fetch(new Request('https://mikdash.app/api/tours', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ ...tourPayload, title: { en: 'Contains bad ref' }, stops: [{ title: { en: 'S' }, note: { en: 'See Sefaria link' }, era: 'bayis_shlishi' }] }),
+  }), env)).json();
+  const forbiddenShare = await worker.fetch(new Request(`https://mikdash.app/api/tours/${badShareTour.tour.id}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ visibility: 'unlisted' }),
+  }), env);
+  assert.equal(forbiddenShare.status, 400);
+  assert.equal((await forbiddenShare.json()).error, 'forbidden_reference');
+
+  // Enable share -> public read strips email -> rotate invalidates old token -> private returns 404
+  const share1 = await (await worker.fetch(new Request(`https://mikdash.app/api/tours/${tourId}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ visibility: 'unlisted' }),
+  }), env)).json();
+  assert.equal(share1.ok, true);
+  assert.ok(share1.shareToken);
+  const pubResp = await worker.fetch(new Request(`https://mikdash.app/api/tours/shared/${share1.shareToken}`), env);
+  assert.equal(pubResp.status, 200);
+  const pubJson = await pubResp.json();
+  assert.equal(pubJson.tour.author, 'Alice');
+  assert.equal(JSON.stringify(pubJson).includes('alice@example.org'), false, 'Shared tour must never expose owner email');
+
+  const share2 = await (await worker.fetch(new Request(`https://mikdash.app/api/tours/${tourId}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ visibility: 'unlisted', rotateToken: true }),
+  }), env)).json();
+  assert.notEqual(share2.shareToken, share1.shareToken);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/tours/shared/${share1.shareToken}`), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/tours/${tourId}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ visibility: 'private' }),
+  }), env)).status, 200);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/tours/shared/${share2.shareToken}`), env)).status, 404);
+
+  // 5. Ownership isolation (Bob cannot read/edit/delete Alice's private tour)
+  const bobReg = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.12' },
+    body: JSON.stringify({ email: 'bob@example.org', password: 'SecondUser#Safe!42', name: 'Bob', emailConsent: true }),
+  }), env);
+  const bobCookie = cookieOf(bobReg);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/tours/${tourId}`, { headers: { Cookie: bobCookie } }), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/tours/${tourId}`, { method: 'DELETE', headers: { Origin: 'https://mikdash.app', Cookie: bobCookie } }), env)).status, 404);
+
+  // 6. Bookmarks, Shittah Presets, Passport union-merge sync
+  const bmView = await worker.fetch(new Request('https://mikdash.app/api/bookmarks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ kind: 'view', title: 'Dawn Altar', note: 'Morning angle', eraId: 'bayis_shlishi', payload: { cameraAmos: { pos: [40, 12, 30], target: [0, 6, 0] }, solarHour: 6.5 } }),
+  }), env);
+  assert.equal(bmView.status, 201);
+  const bmSrc1 = await (await worker.fetch(new Request('https://mikdash.app/api/bookmarks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ kind: 'source', sourceId: 'menorah', title: 'Menorah', note: 'First note' }),
+  }), env)).json();
+  const bmSrc2 = await (await worker.fetch(new Request('https://mikdash.app/api/bookmarks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ kind: 'source', sourceId: 'menorah', title: 'Menorah', note: 'Updated note' }),
+  }), env)).json();
+  assert.equal(bmSrc1.bookmark.id, bmSrc2.bookmark.id, 'Source bookmark POST must upsert by sourceId');
+
+  const presetResp = await worker.fetch(new Request('https://mikdash.app/api/shittah-presets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ name: 'My Rambam Setup', options: { amahStandard: 'rav_chaim_naeh' } }),
+  }), env);
+  assert.equal(presetResp.status, 201);
+
+  await worker.fetch(new Request('https://mikdash.app/api/account/state', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ passport: { erasVisited: ['mishkan'], shiurimCompleted: [{ id: 's1', title: 'S1', score: 2, total: 4, dateIso: '2026-12-20T00:00:00.000Z' }] } }),
+  }), env);
+  const mergedState = await (await worker.fetch(new Request('https://mikdash.app/api/account/state', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ passport: { erasVisited: ['bayis_shlishi'], shiurimCompleted: [{ id: 's1', title: 'S1', score: 4, total: 4, dateIso: '2026-12-21T00:00:00.000Z' }] } }),
+  }), env)).json();
+  assert.deepEqual(mergedState.passport.erasVisited.sort(), ['bayis_shlishi', 'mishkan']);
+  assert.equal(mergedState.passport.shiurimCompleted[0].score, 4);
+
+  // 7. Unsubscribe token & RFC 8058 email header & profile toggle
+  const unsubToken = await workerMod.createUnsubscribeToken(aliceRow.id, 'alice@example.org', sessionSecret);
+  const unsubResp = await worker.fetch(new Request(`https://mikdash.app/auth/unsubscribe?token=${encodeURIComponent(unsubToken)}`, { method: 'POST' }), env);
+  assert.equal(unsubResp.status, 200);
+  assert.equal(Number(sqlite.prepare("SELECT marketing_emails_opt_in FROM users WHERE email = 'alice@example.org'").get().marketing_emails_opt_in), 0);
+  const optBackIn = await worker.fetch(new Request('https://mikdash.app/api/account/profile', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie },
+    body: JSON.stringify({ marketingEmailsOptIn: true }),
+  }), env);
+  assert.equal(optBackIn.status, 200);
+  assert.equal(Number(sqlite.prepare("SELECT marketing_emails_opt_in FROM users WHERE email = 'alice@example.org'").get().marketing_emails_opt_in), 1);
+
+  const emailSvc = await vite.ssrLoadModule('/worker/emailService.ts');
+  const updRes = await emailSvc.sendProjectUpdateEmail(env, {
+    to: 'alice@example.org', name: 'Alice', subject: 'Update', heading: 'What is New',
+    bodyHtml: '<p>New tour</p>', bodyText: 'New tour', unsubscribeUrl: `https://mikdash.app/auth/unsubscribe?token=${unsubToken}`,
+  });
+  assert.equal(updRes.sent, true);
+  assert.ok(sentEmails.at(-1).headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click');
+
+  // 8. Forgot / Reset password invalidates old session cookie & rejects token reuse
+  const sentBeforeReset = sentEmails.length;
+  const unknownForgot = await worker.fetch(new Request('https://mikdash.app/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.13' },
+    body: JSON.stringify({ email: 'nobody@example.org' }),
+  }), env);
+  assert.equal(unknownForgot.status, 200);
+  assert.equal(sentEmails.length, sentBeforeReset, 'Forgot password must not send email or leak existence for unknown accounts');
+
+  const realForgot = await worker.fetch(new Request('https://mikdash.app/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.14' },
+    body: JSON.stringify({ email: 'alice@example.org' }),
+  }), env);
+  assert.equal(realForgot.status, 200);
+  const resetToken = /reset_password=([A-Za-z0-9_-]+)/.exec(sentEmails.at(-1).text)?.[1];
+  assert.ok(resetToken, 'Reset email must contain reset_password token');
+  const resetResp = await worker.fetch(new Request('https://mikdash.app/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.15' },
+    body: JSON.stringify({ token: resetToken, newPassword: 'Yerushalayim#99!X' }),
+  }), env);
+  assert.equal(resetResp.status, 200);
+  const aliceCookie2 = cookieOf(resetResp);
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/tours', { headers: { Cookie: aliceCookie } }), env)).status, 401, 'Password reset must revoke old session');
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/tours', { headers: { Cookie: aliceCookie2 } }), env)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.16' },
+    body: JSON.stringify({ token: resetToken, newPassword: 'Another#Strong!88' }),
+  }), env)).status, 400, 'Reset token must reject reuse');
+
+  // 9. Squatter cleanup when verified Google claims an unverified account
+  const sqReg = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '203.0.113.17' },
+    body: JSON.stringify({ email: 'victim@example.org', password: 'SquatStrongPassword!1', name: 'Squatter', emailConsent: true }),
+  }), env);
+  const sqCookie = cookieOf(sqReg);
+  const sqUser = sqlite.prepare("SELECT id FROM users WHERE email = 'victim@example.org'").get();
+  await worker.fetch(new Request('https://mikdash.app/api/tours', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: sqCookie },
+    body: JSON.stringify({ ...tourPayload, title: { en: 'Squatter Tour' } }),
+  }), env);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS c FROM user_tours WHERE user_id = ?').get(sqUser.id).c, 1);
+
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const pubJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  pubJwk.kid = 'k-pass143';
+  const b64u = (str) => Buffer.from(str).toString('base64url');
+  const gLogin = await worker.fetch(new Request('https://mikdash.app/auth/google/login?next=/&email_consent=1'), env);
+  const gUrl = new URL(gLogin.headers.get('Location'));
+  const gOauthCookie = (gLogin.headers.getSetCookie ? gLogin.headers.getSetCookie() : [gLogin.headers.get('Set-Cookie')])[0].split(';')[0];
+  const nowSec = Math.floor(Date.now() / 1000);
+  const jwtBody = `${b64u(JSON.stringify({ alg: 'RS256', kid: 'k-pass143', typ: 'JWT' }))}.${b64u(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'test-client-id', sub: 'g-victim-1', email: 'victim@example.org', email_verified: true, name: 'Real Owner', nonce: gUrl.searchParams.get('nonce'), iat: nowSec - 5, exp: nowSec + 3600 }))}`;
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(jwtBody));
+  const idToken = `${jwtBody}.${Buffer.from(sig).toString('base64url')}`;
+  const origFetch = globalThis.fetch;
+  workerMod.clearGoogleCertCacheForTests();
+  globalThis.fetch = async (u) => {
+    const s = String(typeof u === 'string' ? u : u.url);
+    if (s.includes('oauth2.googleapis.com/token')) return new Response(JSON.stringify({ id_token: idToken }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (s.includes('googleapis.com/oauth2/v3/certs')) return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    throw new Error(`Unexpected fetch: ${s}`);
+  };
+  try {
+    const cbResp = await worker.fetch(new Request(`https://mikdash.app/auth/google/callback?code=c1&state=${encodeURIComponent(gUrl.searchParams.get('state'))}`, { headers: { Cookie: gOauthCookie } }), env);
+    assert.equal(cbResp.status, 302);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS c FROM user_tours WHERE user_id = ?').get(sqUser.id).c, 0, 'Google reclaim must wipe squatter tours');
+    assert.equal((await worker.fetch(new Request('https://mikdash.app/api/tours', { headers: { Cookie: sqCookie } }), env)).status, 401);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 10. Returning verified Google user opt-out is NOT overwritten on re-login
+  sqlite.prepare("UPDATE users SET marketing_emails_opt_in = 0 WHERE email = 'victim@example.org'").run();
+  const gLogin2 = await worker.fetch(new Request('https://mikdash.app/auth/google/login?next=/&email_consent=1'), env);
+  const gUrl2 = new URL(gLogin2.headers.get('Location'));
+  const gOauthCookie2 = (gLogin2.headers.getSetCookie ? gLogin2.headers.getSetCookie() : [gLogin2.headers.get('Set-Cookie')])[0].split(';')[0];
+  const jwtBody2 = `${b64u(JSON.stringify({ alg: 'RS256', kid: 'k-pass143', typ: 'JWT' }))}.${b64u(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'test-client-id', sub: 'g-victim-1', email: 'victim@example.org', email_verified: true, name: 'Real Owner', nonce: gUrl2.searchParams.get('nonce'), iat: nowSec - 5, exp: nowSec + 3600 }))}`;
+  const sig2 = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(jwtBody2));
+  const idToken2 = `${jwtBody2}.${Buffer.from(sig2).toString('base64url')}`;
+  workerMod.clearGoogleCertCacheForTests();
+  globalThis.fetch = async (u) => {
+    const s = String(typeof u === 'string' ? u : u.url);
+    if (s.includes('oauth2.googleapis.com/token')) return new Response(JSON.stringify({ id_token: idToken2 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (s.includes('googleapis.com/oauth2/v3/certs')) return new Response(JSON.stringify({ keys: [pubJwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    throw new Error(`Unexpected fetch: ${s}`);
+  };
+  try {
+    const cbResp2 = await worker.fetch(new Request(`https://mikdash.app/auth/google/callback?code=c2&state=${encodeURIComponent(gUrl2.searchParams.get('state'))}`, { headers: { Cookie: gOauthCookie2 } }), env);
+    assert.equal(cbResp2.status, 302);
+    assert.equal(Number(sqlite.prepare("SELECT marketing_emails_opt_in FROM users WHERE email = 'victim@example.org'").get().marketing_emails_opt_in), 0, 'Returning Google login must preserve opt-out');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 11. Export & DELETE /api/account cascades cleanly
+  const expJson = await (await worker.fetch(new Request('https://mikdash.app/api/account/export', { headers: { Cookie: aliceCookie2 } }), env)).json();
+  assert.equal(expJson.schema, 'mikdash-account-export-v1');
+  assert.equal(expJson.tours.length, 2);
+  const delWrong = await worker.fetch(new Request('https://mikdash.app/api/account', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie2 },
+    body: JSON.stringify({ password: 'WrongPassword!123' }),
+  }), env);
+  assert.equal(delWrong.status, 401);
+  const delOk = await worker.fetch(new Request('https://mikdash.app/api/account', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: aliceCookie2 },
+    body: JSON.stringify({ password: 'Yerushalayim#99!X' }),
+  }), env);
+  assert.equal(delOk.status, 200);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS c FROM user_tours WHERE user_id = ?').get(aliceRow.id).c, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS c FROM user_bookmarks WHERE user_id = ?').get(aliceRow.id).c, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS c FROM user_shittah_presets WHERE user_id = ?').get(aliceRow.id).c, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS c FROM user_state WHERE user_id = ?').get(aliceRow.id).c, 0);
+
+  // 12. Pure Hebrew & Yiddish checks inside accountModal.ts + shiurStudio.ts CLOUD_S
+  for (const rel of ['src/ui/accountModal.ts', 'src/ui/shiurStudio.ts']) {
+    const src = read(rel);
+    for (const m of src.matchAll(/\b(?:he|yi):\s*'([^']*)'/g)) {
+      assert.ok(!/[A-Za-z]/.test(m[1]), `Pass #143 Latin char in ${rel}: ${m[1]}`);
+    }
+  }
+  console.log('  PASS  Pass #143: Accounts, email consent/unsubscribe, Cloudflare Email verification & reset, squatter wipe, 24-stop tours, bookmarks, presets, passport merge & cascade delete');
 }
 
 main().catch((err) => {

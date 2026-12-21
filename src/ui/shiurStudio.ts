@@ -16,8 +16,10 @@ import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { baseLang, ensureHebrewSources, getLocaleContent, getLocaleEra, getLocaleSourceTitle, getLocalizedSource, type Lang } from '../data/i18n';
 import { PASSPORT_CATALOG } from '../data/progressStore';
 import {
+  SHIUR_CLOUD_LIMITS,
   SHIUR_ERA_IDS,
   SHIUR_KEILIM_IDS,
+  SHIUR_LIGHTINGS,
   SHIUR_LIMITS,
   blankShiurLesson,
   blankShiurStop,
@@ -31,9 +33,13 @@ import {
   type ShiurCameraAmos,
   type ShiurChallenge,
   type ShiurLesson,
+  type ShiurLighting,
+  type ShiurPlayMode,
   type ShiurStop,
   type ShiurText,
 } from '../data/lessonSchema';
+import type { AccountSnapshot, CloudTourRecord, CloudTourSummary } from '../data/accountClient';
+import { createNarrator } from '../engine/narrator';
 import { sharedShiurId } from '../data/progressStore';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
@@ -81,16 +87,28 @@ export interface ShiurStudioCallbacks {
   onExit?(): void;
   /** `active` or `modalOpen` changed. Use it to guard global shortcuts and the HUD. */
   onStateChange?(state: { active: boolean; modalOpen: boolean }): void;
+  /** Optional account integration for cloud-saved custom tours (up to 24 stops & short share links). */
+  getAccount?(): AccountSnapshot;
+  openAccount?(tab?: 'tours' | 'account'): void;
+  loadMyTour?(id: string): Promise<CloudTourRecord | null>;
+  saveMyTour?(lesson: ShiurLesson, existingId?: string | null): Promise<{ ok: true; tour: CloudTourRecord } | { ok: false; error: string }>;
+  deleteMyTour?(id: string): Promise<boolean>;
+  shareMyTour?(id: string, visibility: 'private' | 'unlisted', rotate?: boolean): Promise<{ ok: true; visibility: 'private' | 'unlisted'; shareUrl: string | null } | { ok: false; error: string }>;
+  onSpeakingChange?(speaking: boolean): void;
 }
 
 export interface ShiurStudio {
-  /** Open the library and builder modal. */
-  openLibrary(tab?: 'library' | 'builder'): void;
+  /** Open the library, saved tours, or builder modal. */
+  openLibrary(tab?: 'library' | 'saved' | 'builder'): void;
+  /** Load a cloud tour lesson into the builder for editing. */
+  editSavedTour(tour: CloudTourRecord): void;
+  /** Append a stop (e.g. from a saved 3D view) and open the builder. */
+  addStopFromView(stop: ShiurStop): void;
   /**
    * Start a lesson. A `preview` run does not report completion. Unless the caller says that the lesson
    * is `builtIn`, it is marked as shared and completes under an id of its own.
    */
-  startLesson(lesson: ShiurLesson, options?: { preview?: boolean; builtIn?: boolean }): void;
+  startLesson(lesson: ShiurLesson, options?: { preview?: boolean; builtIn?: boolean; cloudShared?: boolean; savedTourId?: string }): void;
   /** Start the Shiur in a URL hash. Returns false, and shows a notice, when the hash holds none that can be read. */
   openFromHash(hash: string): boolean;
   /** Close the modal and end any active Shiur. */
@@ -112,9 +130,48 @@ export interface ShiurStudio {
 // Text
 // ---------------------------------------------------------------------------
 
+const CLOUD_S = {
+  tabMyTours: { en: 'My Tours', he: 'הסיורים שלי', yi: 'מיינע שפּאַצירן', fr: 'Mes visites', ru: 'Мои экскурсии', es: 'Mis recorridos' },
+  signInPrompt: { en: 'Sign in to save custom tours (up to 24 stops) to your account and create short unlisted share links.', he: 'היכנסו כדי לשמור סיורים אישיים (עד 24 תחנות) בחשבונכם וליצור קישורי שיתוף קצרים.', yi: 'גייט אַריין צו האַלטן אייגענע שפּאַצירן (ביז 24 פּונקטן) אינעם קאָנטע און מאַכן קורצע שער־לינקס.', fr: 'Connectez-vous pour enregistrer des visites (jusqu’à 24 étapes) et créer des liens courts.', ru: 'Войдите, чтобы сохранять маршруты (до 24 остановок) и создавать короткие ссылки.', es: 'Inicie sesión para guardar recorridos (hasta 24 paradas) y crear enlaces cortos.' },
+  signInBtn: { en: 'Sign In / Create Account', he: 'כניסה / יצירת חשבון', yi: 'אַריינגיין / מאַכן אַ קאָנטע', fr: 'Connexion / Créer un compte', ru: 'Войти / Создать аккаунт', es: 'Entrar / Crear cuenta' },
+  noSaved: { en: 'You have not saved any custom tours yet. Build one in Create / Edit and save it to your account.', he: 'טרם שמרתם סיורים אישיים. בנו סיור בלשונית יצירה ועריכה ושמרו בחשבון.', yi: 'איר האָט נאָך ניט געהאַלטן קיין אייגענע שפּאַצירן. בויט איינעם אין יצירה און האַלט אים.', fr: 'Aucune visite enregistrée pour le moment.', ru: 'У вас пока нет сохранённых экскурсий.', es: 'Aún no ha guardado recorridos personalizados.' },
+  saveAccount: { en: 'Save to Account', he: 'שמירה בחשבון', yi: 'האַלטן אינעם קאָנטע', fr: 'Enregistrer dans le compte', ru: 'Сохранить в аккаунт', es: 'Guardar en cuenta' },
+  saveAsNew: { en: 'Save as New', he: 'שמירה כסיור חדש', yi: 'האַלטן ווי אַ נייעם', fr: 'Enregistrer comme nouveau', ru: 'Сохранить как новый', es: 'Guardar como nuevo' },
+  savedOk: { en: 'Saved to your account.', he: 'נשמר בחשבון שלכם.', yi: 'געהאַלטן אין אייער קאָנטע.', fr: 'Enregistré dans votre compte.', ru: 'Сохранено в аккаунте.', es: 'Guardado en su cuenta.' },
+  saveFail: { en: 'Could not save this tour. Please try again.', he: 'לא ניתן היה לשמור את הסיור. נסו שוב.', yi: 'מען האָט ניט געקענט האַלטן דעם שפּאַציר.', fr: 'Impossible d’enregistrer cette visite.', ru: 'Не удалось сохранить экскурсию.', es: 'No se pudo guardar el recorrido.' },
+  saveCopy: { en: 'Save a Copy', he: 'שמירת עותק', yi: 'האַלטן אַ קאָפּיע', fr: 'Enregistrer une copie', ru: 'Сохранить копию', es: 'Guardar copia' },
+  copyShortLink: { en: 'Copy Short Share Link', he: 'העתקת קישור קצר', yi: 'קאָפּירן קורצן לינק', fr: 'Copier le lien court', ru: 'Копировать короткую ссылку', es: 'Copiar enlace corto' },
+  makePrivate: { en: 'Disable Share Link', he: 'ביטול קישור שיתוף', yi: 'פאַרמאַכן דעם לינק', fr: 'Désactiver le lien', ru: 'Отключить ссылку', es: 'Desactivar enlace' },
+  shareNeedVerify: { en: 'Verify your email in My Account before enabling unlisted share links.', he: 'אמתו את הדוא״ל בחשבון שלי לפני הפעלת קישורי שיתוף.', yi: 'באַשטעטיגט אייער אימעיל אין מיין קאָנטע איידער איר טיילט אַ לינק.', fr: 'Vérifiez votre e-mail dans Mon compte avant de partager.', ru: 'Подтвердите почту в аккаунте перед созданием ссылки.', es: 'Verifique su correo en Mi cuenta antes de compartir.' },
+  privateBadge: { en: 'Private', he: 'פרטי', yi: 'פּריוואַט', fr: 'Privé', ru: 'Личная', es: 'Privado' },
+  unlistedBadge: { en: 'Unlisted link', he: 'קישור לא־רשום', yi: 'אומגעליסטעטער לינק', fr: 'Lien non répertorié', ru: 'По ссылке', es: 'Enlace oculto' },
+  playModeLabel: { en: 'Tour playback style', he: 'סגנון הפעלת הסיור', yi: 'אופן פון שפּילן דעם שפּאַציר', fr: 'Mode de lecture', ru: 'Режим воспроизведения', es: 'Modo de reproducción' },
+  modeShiur: { en: 'Interactive Shiur (stop-by-stop)', he: 'שיעור אינטראקטיבי (תחנה אחר תחנה)', yi: 'אינטעראַקטיווער שיעור', fr: 'Cours interactif', ru: 'Интерактивный урок', es: 'Clase interactiva' },
+  modeGuided: { en: 'Guided Tour (read-aloud & autoplay)', he: 'סיור מודרך (הקראה ומעבר אוטומטי)', yi: 'געפירטער שפּאַציר (פאָרלייענען)', fr: 'Visite guidée (lecture audio)', ru: 'Экскурсия с озвучкой', es: 'Visita guiada (audio automático)' },
+  lightingLabel: { en: 'Time of day / lighting', he: 'זמן ביום ותאורה', yi: 'צייט פונעם טאָג און ליכט', fr: 'Moment de la journée', ru: 'Время суток и свет', es: 'Hora del día e iluminación' },
+  lightingKeep: { en: 'Keep current lighting', he: 'לשמור על התאורה הנוכחית', yi: 'האַלטן דאָס איצטיגע ליכט', fr: 'Conserver l’éclairage', ru: 'Оставить текущий свет', es: 'Mantener iluminación' },
+  lighting_dawn: { en: 'Dawn', he: 'עלות השחר', yi: 'פאַרטאָג', fr: 'Aube', ru: 'Рассвет', es: 'Amanecer' },
+  lighting_morning: { en: 'Morning', he: 'בוקר', yi: 'אינדערפרי', fr: 'Matin', ru: 'Утро', es: 'Mañana' },
+  lighting_noon: { en: 'Noon', he: 'צהריים', yi: 'מיטאָג', fr: 'Midi', ru: 'Полдень', es: 'Mediodía' },
+  lighting_afternoon: { en: 'Afternoon', he: 'אחר הצהריים', yi: 'נאָכמיטאָג', fr: 'Après-midi', ru: 'День', es: 'Tarde' },
+  lighting_sunset: { en: 'Sunset', he: 'שקיעה', yi: 'זונאונטערגאַנג', fr: 'Coucher de soleil', ru: 'Закат', es: 'Atardecer' },
+  lighting_night: { en: 'Night', he: 'לילה', yi: 'נאַכט', fr: 'Nuit', ru: 'Ночь', es: 'Noche' },
+  readAloudOn: { en: 'Stop Auto-Read', he: 'עצירת הקראה', yi: 'אָפּשטעלן פאָרלייענען', fr: 'Arrêter la lecture', ru: 'Стоп озвучка', es: 'Detener lectura' },
+  readAloudOff: { en: 'Read Aloud & Auto', he: 'הקראה ומעבר אוטומטי', yi: 'פאָרלייענען אויטאָמאַטיש', fr: 'Lire à haute voix', ru: 'Озвучивать авто', es: 'Leer en voz alta' },
+  stopsWord: { en: 'stops', he: 'תחנות', yi: 'פּונקטן', fr: 'étapes', ru: 'ост.', es: 'paradas' },
+  deleteBtn: { en: 'Delete', he: 'מחיקה', yi: 'אַוועקנעמען', fr: 'Supprimer', ru: 'Удалить', es: 'Eliminar' },
+  editBtn: { en: 'Edit', he: 'עריכה', yi: 'ענדערן', fr: 'Modifier', ru: 'Изменить', es: 'Editar' },
+  shortLinkCopied: { en: 'Short share link copied.', he: 'קישור השיתוף הקצר הועתק.', yi: 'דער קורצער לינק איז קאָפּירט געוואָרן.', fr: 'Lien court copié.', ru: 'Короткая ссылка скопирована.', es: 'Enlace corto copiado.' },
+  draftSaved: { en: 'Draft recovered from this device.', he: 'הטיוטה שוחזרה ממכשיר זה.', yi: 'דער דראַפט איז צוריקגעבראַכט געוואָרן.', fr: 'Brouillon restauré.', ru: 'Черновик восстановлен.', es: 'Borrador recuperado.' },
+  hashMaxWarn: { en: 'Links without an account hold at most 8 stops. Save to your account for up to 24 stops.', he: 'קישורים ללא חשבון מוגבלים ל־8 תחנות. שמרו בחשבון עבור עד 24 תחנות.', yi: 'לינקס אָן אַ קאָנטע האָבן ביז 8 פּונקטן. האַלט אינעם קאָנטע פאַר ביז 24.', fr: 'Les liens sans compte sont limités à 8 étapes.', ru: 'Ссылки без аккаунта вмещают до 8 остановок.', es: 'Los enlaces sin cuenta admiten hasta 8 paradas.' },
+} as const;
+type CloudWordKey = keyof typeof CLOUD_S;
+
+const TOUR_DRAFT_STORAGE_KEY = 'mikdash-tour-draft-v1';
+
 const S = {
-  kicker: ['Teach in 3D', 'מלמדים בתלת־ממד'],
-  heading: ['Shiur Studio', 'סטודיו שיעורים'],
+  kicker: ['Build & Share in 3D', 'בנייה ושיתוף בתלת־ממד'],
+  heading: ['Custom Tours & Shiurim', 'סיורים ושיעורים אישיים'],
   close: ['Close', 'סגירה'],
   tabStarter: ['Starter Shiurim', 'שיעורי יסוד'],
   tabBuilder: ['Create / Edit Shiur', 'יצירה ועריכה'],
@@ -324,15 +381,31 @@ function sourcesOf(lesson: ShiurLesson): string[] {
 
 export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudioCallbacks, initialLang: Lang = 'en'): ShiurStudio {
   let lang: Lang = initialLang;
-  let tab: 'library' | 'builder' = 'library';
+  let tab: 'library' | 'saved' | 'builder' = 'library';
   let modalOpen = false;
-  let draft: ShiurLesson = blankShiurLesson();
+  let editingTourId: string | null = null;
+  let editingTourShareUrl: string | null = null;
+  let editingTourVisibility: 'private' | 'unlisted' = 'private';
+  let draft: ShiurLesson = (() => {
+    try {
+      const raw = window.localStorage.getItem(TOUR_DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = sanitizeShiurLesson(JSON.parse(raw), { maxStops: SHIUR_CLOUD_LIMITS.stops });
+        if (parsed) return parsed;
+      }
+    } catch { /* ignore */ }
+    return blankShiurLesson();
+  })();
+  const persistDraft = (): void => {
+    try { window.localStorage.setItem(TOUR_DRAFT_STORAGE_KEY, JSON.stringify(draft)); } catch { /* ignore */ }
+  };
   const openStops = new WeakSet<ShiurStop>();
   let lastLink = '';
 
   let lesson: ShiurLesson | null = null;
   let preview = false;
   let shared = false;
+  let cloudShared = false;
   let index = 0;
   let phase: 'stop' | 'summary' = 'stop';
   let results: StopResult[] = [];
@@ -340,6 +413,18 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   let reported = false;
   let applySeq = 0;
   let disposed = false;
+  let autoRead = false;
+  let autoDwellTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const narrator = createNarrator({
+    onSpeakingChange(speaking) { callbacks.onSpeakingChange?.(speaking); },
+    onChunk() {},
+    onVoicesChange() {},
+  });
+  const clearAutoDwell = (): void => {
+    if (autoDwellTimer !== undefined) { clearTimeout(autoDwellTimer); autoDwellTimer = undefined; }
+  };
+  const tc = (key: CloudWordKey): string => CLOUD_S[key][lang];
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let printNode: HTMLElement | null = null;
@@ -407,16 +492,16 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         (event.shiftKey ? last : first)?.focus({ preventScroll: true });
       }
     } else if (tabBar.contains(event.target as Node)) {
-      const tabs = ['library', 'builder'] as const;
+      const tabs = callbacks.getAccount ? (['library', 'saved', 'builder'] as const) : (['library', 'builder'] as const);
       const direction = baseLang(lang) === 'he' ? -1 : 1;
-      let index = tabs.indexOf(tab);
-      if (event.key === 'Home') index = 0;
-      else if (event.key === 'End') index = tabs.length - 1;
-      else if (event.key === 'ArrowLeft') index -= direction;
-      else if (event.key === 'ArrowRight') index += direction;
+      let idx = (tabs as readonly string[]).indexOf(tab);
+      if (event.key === 'Home') idx = 0;
+      else if (event.key === 'End') idx = tabs.length - 1;
+      else if (event.key === 'ArrowLeft') idx -= direction;
+      else if (event.key === 'ArrowRight') idx += direction;
       else return;
       event.preventDefault();
-      selectTab(tabs[(index + tabs.length) % tabs.length]!);
+      selectTab(tabs[(idx + tabs.length) % tabs.length]!);
     }
   }
 
@@ -476,17 +561,21 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     root.lang = lang;
     root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     const close = h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: closeLibrary }, '×');
-    const tabButton = (id: 'library' | 'builder', label: string) =>
+    const tabButton = (id: 'library' | 'saved' | 'builder', label: string) =>
       h('button', {
         type: 'button', role: 'tab', id: 'shiur-tab-' + id, class: 'shiur-tab', 'aria-selected': tab === id ? 'true' : 'false',
         tabindex: tab === id ? '0' : '-1',
         'aria-controls': modalBody.id, onclick: () => selectTab(id),
       }, label);
-    tabBar.replaceChildren(tabButton('library', t('tabStarter')), tabButton('builder', t('tabBuilder')));
+    if (callbacks.getAccount) {
+      tabBar.replaceChildren(tabButton('library', t('tabStarter')), tabButton('saved', tc('tabMyTours')), tabButton('builder', t('tabBuilder')));
+    } else {
+      tabBar.replaceChildren(tabButton('library', t('tabStarter')), tabButton('builder', t('tabBuilder')));
+    }
     modalBody.setAttribute('role', 'tabpanel');
     modalBody.setAttribute('aria-labelledby', 'shiur-tab-' + tab);
     const scroll = modalBody.scrollTop;
-    modalBody.replaceChildren(tab === 'library' ? renderLibrary() : renderBuilder());
+    modalBody.replaceChildren(tab === 'library' ? renderLibrary() : tab === 'saved' ? renderSavedTours() : renderBuilder());
     modalBody.scrollTop = scroll;
     modal.replaceChildren(
       h('div', { class: 'shiur-dialog' },
@@ -539,11 +628,86 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         linkError));
   }
 
+  function renderSavedTours(): HTMLElement {
+    const snap = callbacks.getAccount?.();
+    if (!snap || snap.status !== 'signed_in') {
+      return h('div', { class: 'shiur-pane' },
+        h('p', { class: 'shiur-intro' }, tc('signInPrompt')),
+        callbacks.openAccount
+          ? h('div', { class: 'shiur-row' },
+              h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => { closeLibrary(); callbacks.openAccount?.('tours'); } }, tc('signInBtn')))
+          : null);
+    }
+    const tours: readonly CloudTourSummary[] = snap.tours;
+    if (tours.length === 0) {
+      return h('div', { class: 'shiur-pane' },
+        h('p', { class: 'shiur-intro' }, tc('noSaved')),
+        h('div', { class: 'shiur-row' },
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => selectTab('builder') }, t('tabBuilder'))));
+    }
+    return h('div', { class: 'shiur-pane' },
+      h('div', { class: 'shiur-cards' }, ...tours.map((tour) => {
+        const isUnlisted = tour.visibility === 'unlisted' && Boolean(tour.shareUrl);
+        return h('article', { class: 'shiur-card' },
+          bi('h3', tour.title),
+          tour.description ? bi('p', tour.description, 'shiur-card-desc') : null,
+          h('p', { class: 'shiur-meta' }, `${tour.stopCount} ${tc('stopsWord')} · ${isUnlisted ? tc('unlistedBadge') : tc('privateBadge')}`),
+          h('div', { class: 'shiur-row shiur-card-actions' },
+            h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: async () => {
+              const rec = await callbacks.loadMyTour?.(tour.id);
+              if (rec) startLesson(cloneShiurLesson(rec.lesson), { savedTourId: rec.id });
+            } }, t('start')),
+            h('button', { type: 'button', class: 'shiur-btn', onclick: async () => {
+              const rec = await callbacks.loadMyTour?.(tour.id);
+              if (rec) editSavedTour(rec);
+            } }, tc('editBtn')),
+            isUnlisted && tour.shareUrl
+              ? h('button', { type: 'button', class: 'shiur-btn', onclick: async () => {
+                try { await navigator.clipboard.writeText(tour.shareUrl!); toast(tc('shortLinkCopied')); } catch { toast(tour.shareUrl!); }
+              } }, tc('copyShortLink'))
+              : null,
+            callbacks.deleteMyTour
+              ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-danger', onclick: async () => {
+                if (await callbacks.deleteMyTour!(tour.id)) {
+                  if (editingTourId === tour.id) { editingTourId = null; editingTourShareUrl = null; editingTourVisibility = 'private'; }
+                  renderModal();
+                }
+              } }, tc('deleteBtn'))
+              : null));
+      })));
+  }
+
+  function editSavedTour(rec: CloudTourRecord): void {
+    draft = cloneShiurLesson(rec.lesson);
+    editingTourId = rec.id;
+    editingTourShareUrl = rec.shareUrl;
+    editingTourVisibility = rec.visibility;
+    lastLink = rec.shareUrl ?? '';
+    persistDraft();
+    openLibrary('builder');
+  }
+
+  function addStopFromView(stop: ShiurStop): void {
+    if (draft.stops.length >= SHIUR_CLOUD_LIMITS.stops) {
+      toast(t('stops', draft.stops.length, SHIUR_CLOUD_LIMITS.stops));
+      openLibrary('builder');
+      return;
+    }
+    openStops.add(stop);
+    draft.stops.push(stop);
+    persistDraft();
+    openLibrary('builder');
+  }
+
   function remix(starter: ShiurLesson): void {
     draft = cloneShiurLesson(starter);
     draft.id = newShiurId();
     delete draft.author;
+    editingTourId = null;
+    editingTourShareUrl = null;
+    editingTourVisibility = 'private';
     lastLink = '';
+    persistDraft();
     selectTab('builder');
   }
 
@@ -629,16 +793,20 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   function renderBuilder(): HTMLElement {
+    const snap = callbacks.getAccount?.();
+    const canCloud = Boolean(callbacks.saveMyTour && snap?.status === 'signed_in');
+    const maxStops = canCloud ? SHIUR_CLOUD_LIMITS.stops : SHIUR_LIMITS.stops;
     const linkBox = h('input', { type: 'text', class: 'shiur-input shiur-link', readonly: true, dir: 'ltr', 'aria-label': t('copyLink'), value: lastLink });
     linkBox.hidden = !lastLink;
     linkBox.addEventListener('focus', () => linkBox.select());
 
     const stopsEl = h('div', { class: 'shiur-stops' }, ...draft.stops.map((stop, i) => renderStopEditor(stop, i)));
     const addButton = h('button', { type: 'button', class: 'shiur-btn', onclick: () => {
-      if (draft.stops.length >= SHIUR_LIMITS.stops) return;
+      if (draft.stops.length >= SHIUR_CLOUD_LIMITS.stops) return;
       const stop = blankShiurStop(draft.stops[draft.stops.length - 1]?.era ?? 'bayis_sheni');
       openStops.add(stop);
       draft.stops.push(stop);
+      persistDraft();
       rerenderBuilder();
       const target = modalBody.querySelector<HTMLElement>('.shiur-stop:last-child [data-field="stopTitleEn"]');
       if (target) {
@@ -646,28 +814,87 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         target.focus({ preventScroll: true });
       }
     } }, t('addStop'));
-    if (draft.stops.length >= SHIUR_LIMITS.stops) addButton.setAttribute('disabled', '');
+    if (draft.stops.length >= SHIUR_CLOUD_LIMITS.stops) addButton.setAttribute('disabled', '');
+
+    const playModeSel = h('select', {
+      class: 'shiur-input',
+      onchange: (ev: Event) => {
+        draft.playMode = (ev.target as HTMLSelectElement).value as ShiurPlayMode;
+        persistDraft();
+      },
+    },
+    h('option', { value: 'shiur', ...(draft.playMode !== 'guided' ? { selected: true } : {}) }, tc('modeShiur')),
+    h('option', { value: 'guided', ...(draft.playMode === 'guided' ? { selected: true } : {}) }, tc('modeGuided')));
+
+    const saveToCloud = async (asNew: boolean): Promise<void> => {
+      if (!callbacks.saveMyTour) return;
+      const clean = cleanDraft(SHIUR_CLOUD_LIMITS.stops);
+      if (!clean) return;
+      const res = await callbacks.saveMyTour(clean, asNew ? null : editingTourId);
+      if (!res.ok) { toast(tc('saveFail')); return; }
+      editingTourId = res.tour.id;
+      editingTourShareUrl = res.tour.shareUrl;
+      editingTourVisibility = res.tour.visibility;
+      if (res.tour.shareUrl) { lastLink = res.tour.shareUrl; linkBox.value = res.tour.shareUrl; linkBox.hidden = false; }
+      toast(tc('savedOk'));
+      rerenderBuilder();
+    };
+
+    const toggleCloudShare = async (): Promise<void> => {
+      if (!callbacks.shareMyTour || !editingTourId) return;
+      const nextVis = editingTourVisibility === 'unlisted' ? 'private' : 'unlisted';
+      const res = await callbacks.shareMyTour(editingTourId, nextVis, false);
+      if (!res.ok) {
+        toast(res.error === 'email_verification_required' ? tc('shareNeedVerify') : tc('saveFail'));
+        return;
+      }
+      editingTourVisibility = res.visibility;
+      editingTourShareUrl = res.shareUrl;
+      if (res.shareUrl) {
+        lastLink = res.shareUrl;
+        linkBox.value = res.shareUrl;
+        linkBox.hidden = false;
+        try { await navigator.clipboard.writeText(res.shareUrl); toast(tc('shortLinkCopied')); } catch { toast(res.shareUrl); }
+      }
+      rerenderBuilder();
+    };
 
     return h('div', { class: 'shiur-pane' },
       h('section', { class: 'shiur-section' },
         h('h3', {}, t('details')),
-        pairFields('titleEn', 'titleHe', draft as unknown as Record<string, unknown>, 'title', SHIUR_LIMITS.title),
-        textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }, { auto: true }),
-        pairFields('descEn', 'descHe', draft as unknown as Record<string, unknown>, 'description', SHIUR_LIMITS.description, true)),
+        pairFields('titleEn', 'titleHe', draft as unknown as Record<string, unknown>, 'title', SHIUR_LIMITS.title, false, undefined, persistDraft),
+        textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; persistDraft(); }, { auto: true }),
+        pairFields('descEn', 'descHe', draft as unknown as Record<string, unknown>, 'description', SHIUR_LIMITS.description, true, undefined, persistDraft),
+        h('label', { class: 'shiur-field' }, h('span', {}, tc('playModeLabel')), playModeSel)),
       h('section', { class: 'shiur-section' },
-        h('h3', {}, t('stops', draft.stops.length, SHIUR_LIMITS.stops)),
+        h('h3', {}, t('stops', draft.stops.length, Math.max(maxStops, draft.stops.length))),
         stopsEl,
         addButton),
       h('div', { class: 'shiur-actions' },
         h('div', { class: 'shiur-row' },
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: previewDraft }, t('preview')),
-          h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => { void copyLink(linkBox); } }, t('copyLink')),
+          canCloud
+            ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => { void saveToCloud(false); } }, tc('saveAccount'))
+            : null,
+          canCloud && editingTourId
+            ? h('button', { type: 'button', class: 'shiur-btn', onclick: () => { void saveToCloud(true); } }, tc('saveAsNew'))
+            : null,
+          canCloud && editingTourId && callbacks.shareMyTour
+            ? h('button', { type: 'button', class: 'shiur-btn', onclick: () => { void toggleCloudShare(); } }, editingTourVisibility === 'unlisted' ? tc('makePrivate') : tc('copyShortLink'))
+            : null,
+          h('button', { type: 'button', class: 'shiur-btn', onclick: () => { void copyLink(linkBox); } }, t('copyLink')),
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => {
             if (!window.confirm(t('confirmBlank'))) return;
             draft = blankShiurLesson();
+            editingTourId = null;
+            editingTourShareUrl = null;
+            editingTourVisibility = 'private';
             lastLink = '';
+            persistDraft();
             rerenderBuilder();
           } }, t('blank'))),
+        !canCloud && draft.stops.length > SHIUR_LIMITS.stops ? h('p', { class: 'shiur-note' }, tc('hashMaxWarn')) : null,
+        editingTourShareUrl ? h('p', { class: 'shiur-note' }, `${tc('unlistedBadge')}: `, h('span', { dir: 'ltr' }, editingTourShareUrl)) : null,
         linkBox));
   }
 
@@ -714,7 +941,20 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           summaryTitle.textContent = pick(stop.title) || t('untitled');
         }),
         pairFields('noteEn', 'noteHe', asRecord, 'note', SHIUR_LIMITS.note, true),
-        selectField('era', eraOptions, stop.era, (v) => { stop.era = v as TempleEraId; }),
+        selectField('era', eraOptions, stop.era, (v) => { stop.era = v as TempleEraId; persistDraft(); }),
+        h('label', { class: 'shiur-field' },
+          h('span', {}, tc('lightingLabel')),
+          h('select', {
+            class: 'shiur-input',
+            onchange: (event: Event) => {
+              const v = (event.target as HTMLSelectElement).value;
+              if (v) stop.lighting = v as ShiurLighting;
+              else delete stop.lighting;
+              persistDraft();
+            },
+          },
+          h('option', { value: '', ...(!stop.lighting ? { selected: true } : {}) }, tc('lightingKeep')),
+          ...SHIUR_LIGHTINGS.map((lv) => h('option', { value: lv, ...(stop.lighting === lv ? { selected: true } : {}) }, tc(`lighting_${lv}` as CloudWordKey))))),
         view,
         selectField('keli', keliOptions, stop.keilimId ?? '', (v) => { if (v) stop.keilimId = v; else delete stop.keilimId; }),
         h('label', { class: 'shiur-check' },
@@ -840,11 +1080,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   /** The draft as a clean lesson, or null after showing what is missing. */
-  function cleanDraft(): ShiurLesson | null {
+  function cleanDraft(maxStops: number = SHIUR_CLOUD_LIMITS.stops): ShiurLesson | null {
     if (hasLatinInHebrew(draft)) { showHebrewError(); return null; }
     const candidate = baseLang(lang) === 'he' ? cloneShiurLesson(draft) : draft;
     if (baseLang(lang) === 'he') fillEnglishFromHebrew(candidate);
-    const issues = shiurIssues(candidate, baseLang(lang));
+    const issues = shiurIssues(candidate, baseLang(lang), { maxStops });
     const first = issues[0];
     if (first) {
       if (first.stop !== null) {
@@ -856,18 +1096,18 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       toast((first.stop !== null ? t('stopN', first.stop) + ': ' : '') + first.message);
       return null;
     }
-    const clean = sanitizeShiurLesson(candidate);
+    const clean = sanitizeShiurLesson(candidate, { maxStops });
     if (!clean) toast(t('badLink'));
     return clean;
   }
 
   function previewDraft(): void {
-    const clean = cleanDraft();
+    const clean = cleanDraft(SHIUR_CLOUD_LIMITS.stops);
     if (clean) startLesson(clean, { preview: true });
   }
 
   async function copyLink(box: HTMLInputElement): Promise<void> {
-    const clean = cleanDraft();
+    const clean = cleanDraft(SHIUR_LIMITS.stops);
     if (!clean) return;
     let url: string;
     try { url = shiurShareUrl(clean); } catch { toast(t('badLink')); return; }
@@ -888,7 +1128,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   // ---- modal open and close ----------------------------------------------
 
-  function openLibrary(which?: 'library' | 'builder'): void {
+  function openLibrary(which?: 'library' | 'saved' | 'builder'): void {
     if (disposed) return;
     if (which) tab = which;
     if (!modalOpen) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -912,9 +1152,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   // ---- player -------------------------------------------------------------
 
-  function startLesson(next: ShiurLesson, options: { preview?: boolean; builtIn?: boolean } = {}): void {
+  function startLesson(next: ShiurLesson, options: { preview?: boolean; builtIn?: boolean; cloudShared?: boolean; savedTourId?: string } = {}): void {
     if (disposed) return;
-    const clean = sanitizeShiurLesson(next);
+    const clean = sanitizeShiurLesson(next, { maxStops: SHIUR_CLOUD_LIMITS.stops });
     if (!clean) { toast(t('badLink')); return; }
     if (hasLatinInHebrew(clean)) {
       draft = clean;
@@ -925,10 +1165,14 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     }
     const wasModal = modalOpen;
     if (lesson) callbacks.onExit?.();
+    clearAutoDwell();
+    narrator.stop();
     lesson = clean;
     preview = !!options.preview;
     // Decided by where the lesson came from. The id inside a link may be that of a built-in Shiur.
-    shared = !options.builtIn && !preview;
+    shared = !options.builtIn && !preview && !options.savedTourId;
+    cloudShared = !!options.cloudShared;
+    autoRead = clean.playMode === 'guided';
     index = 0;
     phase = 'stop';
     collapsed = false;
@@ -943,6 +1187,21 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     player.querySelector<HTMLElement>('.shiur-next')?.focus({ preventScroll: true });
   }
 
+  function speakCurrentStop(): void {
+    clearAutoDwell();
+    if (!autoRead || !lesson || phase !== 'stop') { narrator.stop(); return; }
+    const stop = lesson.stops[index];
+    if (!stop) return;
+    narrator.speak(`${pick(stop.title)}. ${pick(stop.note)}`, lang, () => {
+      if (!autoRead || !lesson || phase !== 'stop' || disposed) return;
+      autoDwellTimer = setTimeout(() => {
+        if (!autoRead || !lesson || phase !== 'stop' || disposed) return;
+        if (index < lesson.stops.length - 1) go(index + 1);
+        else { autoRead = false; renderPlayer(); }
+      }, 1800);
+    });
+  }
+
   function applyCurrent(): void {
     if (!lesson) return;
     const stop = lesson.stops[index];
@@ -953,6 +1212,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       const out = callbacks.applyStop(stop, context);
       if (out && typeof (out as Promise<void>).catch === 'function') (out as Promise<void>).catch(() => undefined);
     } catch { /* A scene error must not break the lesson card. */ }
+    if (autoRead) speakCurrentStop();
   }
 
   function go(to: number): void {
@@ -1001,7 +1261,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   function endLesson(): void {
     if (!lesson) return;
     ++applySeq;
+    autoRead = false;
+    clearAutoDwell();
+    narrator.stop();
     lesson = null;
+    cloudShared = false;
     results = [];
     cleanupPrint();
     setHidden(player, true);
@@ -1160,6 +1424,20 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         preview ? h('span', { class: 'shiur-badge' }, t('previewBadge')) : null,
         bi('span', current.title, 'shiur-p-lesson')),
       h('div', { class: 'shiur-row shiur-p-tools' },
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', 'aria-pressed': String(autoRead), onclick: () => {
+          autoRead = !autoRead;
+          if (autoRead) speakCurrentStop();
+          else { clearAutoDwell(); narrator.stop(); }
+          renderPlayer();
+        } }, autoRead ? tc('readAloudOn') : tc('readAloudOff')),
+        cloudShared && callbacks.saveMyTour
+          ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: async () => {
+            const snap = callbacks.getAccount?.();
+            if (snap?.status !== 'signed_in') { callbacks.openAccount?.('tours'); return; }
+            const res = await callbacks.saveMyTour!(cloneShiurLesson(current), null);
+            toast(res.ok ? tc('savedOk') : tc('saveFail'));
+          } }, tc('saveCopy'))
+          : null,
         h('button', { type: 'button', class: 'shiur-icon-btn shiur-collapse', 'aria-expanded': String(!collapsed), 'aria-label': collapsed ? t('expand') : t('collapse'), onclick: () => { collapsed = !collapsed; renderPlayer(); } }, svgIcon(collapsed ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 14)),
         h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': preview ? t('backToBuilder') : t('exit'), title: preview ? t('backToBuilder') : t('exit'), onclick: exitFromPlayer }, '×')));
     const dots = h('ol', { class: 'shiur-dots', 'aria-label': t('progress') },
@@ -1271,6 +1549,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   return {
     openLibrary,
+    editSavedTour,
+    addStopFromView,
     startLesson,
     openFromHash(hash: string): boolean {
       const found = decodeShiurHash(hash);
@@ -1297,6 +1577,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       if (disposed) return;
       disposed = true;
       clearTimeout(toastTimer);
+      clearAutoDwell();
+      narrator.dispose();
       cleanupPrint();
       const hadLesson = lesson !== null;
       lesson = null;

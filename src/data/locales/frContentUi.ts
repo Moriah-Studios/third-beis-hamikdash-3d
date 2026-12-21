@@ -396,6 +396,15 @@ export const FR_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const FR_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.35.0': {
+    date: '21 décembre 2026',
+    title: 'Comptes facultatifs, visites personnalisées, vues enregistrées et synchronisation',
+    items: [
+      'Ajout de comptes facultatifs avec e-mail et mot de passe ou Google, vérification d’e-mail, réinitialisation du mot de passe, consentement e-mail avec désinscription à tout moment, exportation et suppression autonome du compte.',
+      'Évolution du studio en Visites et chiourim personnalisés jusqu’à 24 étapes, éclairage par étape, lecture à haute voix automatique, brouillon sauvegardé et liens courts non répertoriés.',
+      'Ajout des vues 3D enregistrées, favoris et notes sur les sources de Torah, profils de Shittos personnalisés et synchronisation cloud du Passeport d’étude entre appareils.',
+    ],
+  },
   '1.34.0': {
     date: '21 décembre 2026',
     title: 'Traductions intégrales en français, espagnol et russe dans toute l’application',
@@ -824,8 +833,8 @@ export const FR_COMMAND_PALETTE_WORDS: Readonly<Record<string, string>> = {
 };
 
 export const FR_SHIUR_WORDS: Readonly<Record<string, string>> = {
-  kicker: 'Enseigner en 3D',
-  heading: 'Studio de chiour',
+  kicker: 'Créer et partager en 3D',
+  heading: 'Visites et chiourim personnalisés',
   close: 'Fermer',
   tabStarter: 'Chiourim prêts à l’emploi',
   tabBuilder: 'Créer / Modifier un chiour',

@@ -21,6 +21,14 @@
  * that the file type-checks without extra packages.
  */
 
+import { handleAccountAndDataApi, isAccountOrDataPath } from './accountApi';
+import {
+  isEmailConfigured,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  type SendEmailBinding,
+} from './emailService';
+
 export interface D1ResultMeta {
   duration?: number;
   size_after?: number;
@@ -69,6 +77,9 @@ interface Env {
   REVIEW_DEV_EMAIL?: string;
   REVIEW_DEV_ADMIN?: string;
   REVIEW_DEV_LANGS?: string;
+  EMAIL?: SendEmailBinding;
+  EMAIL_FROM?: string;
+  EMAIL_FROM_NAME?: string;
 }
 
 export const REVIEW_LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'] as const;
@@ -243,10 +254,20 @@ const AUTH_LOGIN_PATH = '/auth/login';
 const AUTH_REGISTER_PATH = '/auth/register';
 const AUTH_INVITE_ACCEPT_PATH = '/auth/invite/accept';
 const AUTH_PASSWORD_PATH = '/auth/password';
+const AUTH_VERIFY_EMAIL_PATH = '/auth/verify-email';
+const AUTH_VERIFY_EMAIL_RESEND_PATH = '/auth/verify-email/resend';
+const AUTH_FORGOT_PASSWORD_PATH = '/auth/forgot-password';
+const AUTH_RESET_PASSWORD_PATH = '/auth/reset-password';
+const AUTH_UNSUBSCRIBE_PATH = '/auth/unsubscribe';
 const AUTH_GOOGLE_LOGIN_PATH = '/auth/google/login';
 const AUTH_GOOGLE_CALLBACK_PATH = '/auth/google/callback';
 const AUTH_LOGOUT_PATH = '/auth/logout';
 const AUTH_ME_PATH = '/auth/me';
+const VERIFY_EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
+const RESET_PASSWORD_TTL_MS = 30 * 60 * 1000;
+const EMAIL_SEND_IP_RATE_LIMIT = { max: 10, maxDegraded: 5, windowSeconds: 900 };
+const EMAIL_SEND_ADDR_RATE_LIMIT = { max: 3, maxDegraded: 2, windowSeconds: 900 };
+const VERIFY_RESEND_RATE_LIMIT = { max: 3, maxDegraded: 2, windowSeconds: 3600 };
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -362,6 +383,24 @@ export default {
     }
     if (url.pathname.startsWith(TRANSLATE_API_PREFIX)) {
       return handleTranslateApi(request, env, url);
+    }
+    if (isAccountOrDataPath(url.pathname)) {
+      return handleAccountAndDataApi(request, env, url, {
+        resolveRequestIdentity,
+        allowedOrigins,
+        withinNamedRateLimit,
+        readBody,
+        json,
+        verifyPassword,
+        signCookiePayload,
+        cookieNames,
+        buildCookieHeader,
+        getSessionSecret,
+        sessionTtlSeconds: SESSION_TTL_SECONDS,
+        forbiddenPatterns: FORBIDDEN_PATTERNS,
+        nonReverentEnRe: NON_REVERENT_EN_RE,
+        nonReverentHeRe: NON_REVERENT_HE_RE,
+      });
     }
     if (url.pathname !== FEEDBACK_PATH) return env.ASSETS.fetch(request);
 
@@ -1185,6 +1224,8 @@ interface UserRow {
   session_version: number;
   must_change_password?: number;
   email_verified?: number;
+  marketing_emails_opt_in?: number;
+  email_consent_at?: string;
   created_at: string;
 }
 
@@ -1193,15 +1234,83 @@ function isMissingEmailVerifiedColumnError(error: unknown): boolean {
   return /email_verified/i.test(msg) && /no such column|has no column/i.test(msg);
 }
 
+function isMissingEmailConsentColumnError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return /marketing_emails_opt_in|email_consent_at/i.test(msg) && /no such column|has no column/i.test(msg);
+}
+
+export async function createUnsubscribeToken(userId: number, email: string, secret: string): Promise<string> {
+  return signCookiePayload(
+    { v: 1, purpose: 'unsubscribe_updates', uid: userId, email: email.trim().toLowerCase() },
+    secret,
+  );
+}
+
+export async function verifyUnsubscribeToken(
+  token: string,
+  secret: string,
+): Promise<{ uid: number; email: string } | null> {
+  if (!token || secret.length < MIN_SESSION_SECRET_LEN) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [dataB64, sigB64] = parts as [string, string];
+  try {
+    const sigBytes = decodeBase64Url(sigB64);
+    const key = await importHmacKey(secret, 'verify');
+    const valid = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(dataB64));
+    if (!valid) return null;
+    const payload = parseJsonObject(decodeBase64Url(dataB64));
+    if (payload.v !== 1 || payload.purpose !== 'unsubscribe_updates') return null;
+    if (typeof payload.uid !== 'number' || !Number.isSafeInteger(payload.uid) || payload.uid < 1) return null;
+    if (typeof payload.email !== 'string' || !EMAIL_RE.test(payload.email)) return null;
+    return { uid: payload.uid, email: payload.email.trim().toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function wipeUserOwnedData(db: D1Database, userId: number): Promise<void> {
+  const tables = ['auth_tokens', 'user_tours', 'user_bookmarks', 'user_shittah_presets', 'user_state'] as const;
+  for (const table of tables) {
+    try {
+      await db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId).run();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error ?? '');
+      if (!/no such table/i.test(msg)) {
+        console.error(`auth: failed to clear ${table} on account reclaim`, error);
+      }
+    }
+  }
+}
+
+async function createAuthToken(
+  db: D1Database,
+  userId: number,
+  email: string,
+  purpose: 'verify_email' | 'reset_password',
+  ttlMs: number,
+): Promise<string> {
+  const rawToken = randomBase64Url(32);
+  const tokenHash = await sha256Hex(rawToken);
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const expiresAt = new Date(now + ttlMs).toISOString();
+  await db.prepare(
+    'INSERT INTO auth_tokens (user_id, email, purpose, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).bind(userId, email.trim().toLowerCase(), purpose, tokenHash, expiresAt, nowIso).run();
+  return rawToken;
 }
 
 async function upsertGoogleUser(
   db: D1Database,
   user: { sub: string; email: string; name: string; avatarUrl: string },
   isAdmin: boolean,
+  emailConsent = false,
 ): Promise<{ id: number; role: 'user' | 'admin'; session_version: number } | null> {
   const nowIso = new Date().toISOString();
   const email = user.email.toLowerCase();
@@ -1279,6 +1388,8 @@ async function upsertGoogleUser(
                avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
                role = ?,
                email_verified = 1,
+               marketing_emails_opt_in = ?,
+               email_consent_at = ?,
                password_hash = '',
                password_updated_at = '',
                must_change_password = 0,
@@ -1288,10 +1399,10 @@ async function upsertGoogleUser(
            WHERE id = ?
            RETURNING id, role, session_version`,
         )
-          .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+          .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso, existingByEmail.id)
           .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
       } catch (error) {
-        if (!isMissingEmailVerifiedColumnError(error)) throw error;
+        if (!isMissingEmailVerifiedColumnError(error) && !isMissingEmailConsentColumnError(error)) throw error;
         updated = await db.prepare(
           `UPDATE users
            SET provider = 'google',
@@ -1311,6 +1422,8 @@ async function upsertGoogleUser(
           .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
       }
       if (updated) {
+        // Never let a verified Google owner inherit tours, bookmarks, presets, state, or tokens from an unverified squatter.
+        await wipeUserOwnedData(db, existingByEmail.id);
         try {
           await db.prepare(
             `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
@@ -1362,11 +1475,11 @@ async function upsertGoogleUser(
     }
   }
 
-  // 3. New verified Google account.
+  // 3. New verified Google account (returning verified Google accounts already exited above so opt-out is never overwritten).
   try {
     return await db.prepare(
-      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, email_verified, updated_at, last_login_at)
-       VALUES ('google', ?, ?, ?, ?, ?, 1, ?, ?)
+      `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, email_verified, marketing_emails_opt_in, email_consent_at, updated_at, last_login_at)
+       VALUES ('google', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
        ON CONFLICT(provider, provider_sub) DO UPDATE SET
          email = excluded.email,
          display_name = excluded.display_name,
@@ -1377,10 +1490,10 @@ async function upsertGoogleUser(
          last_login_at = excluded.last_login_at
        RETURNING id, role, session_version`,
     )
-      .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
+      .bind(user.sub, email, user.name, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso)
       .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
   } catch (error) {
-    if (!isMissingEmailVerifiedColumnError(error)) throw error;
+    if (!isMissingEmailVerifiedColumnError(error) && !isMissingEmailConsentColumnError(error)) throw error;
     return await db.prepare(
       `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, updated_at, last_login_at)
        VALUES ('google', ?, ?, ?, ?, ?, ?, ?)
@@ -1995,7 +2108,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   const safeNext = sanitizeReturnPath(nextPath, TRANSLATE_PATH);
   const safeNextJson = JSON.stringify(safeNext).replace(/</g, '\\u003c');
   const cspNonce = randomBase64Url(16);
-  const loginHref = `${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(safeNext)}`;
+  const loginHref = `${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(safeNext)}&email_consent=1`;
   const passwordFormHtml = opts.passwordEnabled
     ? `<div class="tabs" role="group" aria-label="Sign in options">
         <button type="button" class="tab" id="mode-login" aria-pressed="true">Sign in</button>
@@ -2022,8 +2135,36 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
           <label for="auth-confirm">Confirm password</label>
           <input id="auth-confirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" placeholder="Re-enter your password" />
         </div>
+        <label class="consent-row" id="consent-field" hidden>
+          <input id="auth-email-consent" name="emailConsent" type="checkbox" />
+          <span>I agree to receive account and occasional project update emails from mikdash.app (you can unsubscribe anytime).</span>
+        </label>
         <div class="err" id="auth-err" role="alert" hidden></div>
         <button type="submit" class="btn" id="auth-submit">Sign in</button>
+        <button type="button" class="link-btn" id="forgot-link">Forgot password?</button>
+      </form>
+      <form id="forgot-form" class="form" novalidate hidden>
+        <p class="sub" style="margin:0;text-align:left">Enter your email address and we will send you a password reset link.</p>
+        <div class="field">
+          <label for="forgot-email">Email</label>
+          <input id="forgot-email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.org" />
+        </div>
+        <div class="err" id="forgot-msg" role="status" hidden></div>
+        <button type="submit" class="btn" id="forgot-submit">Send reset link</button>
+        <button type="button" class="link-btn" id="forgot-back">Back to sign in</button>
+      </form>
+      <form id="reset-form" class="form" novalidate hidden>
+        <p class="sub" style="margin:0;text-align:left">Choose a new password for your account.</p>
+        <div class="field">
+          <label for="reset-pw-new">New password</label>
+          <input id="reset-pw-new" name="newPassword" type="password" maxlength="128" autocomplete="new-password" required placeholder="Create a new password" />
+        </div>
+        <div class="field">
+          <label for="reset-pw-confirm">Confirm new password</label>
+          <input id="reset-pw-confirm" name="confirmNewPassword" type="password" maxlength="128" autocomplete="new-password" required placeholder="Re-enter your new password" />
+        </div>
+        <div class="err" id="reset-err" role="alert" hidden></div>
+        <button type="submit" class="btn" id="reset-submit">Reset password</button>
       </form>
       <form id="force-pw-form" class="form" novalidate hidden>
         <p class="sub" style="margin:0;text-align:left">For your security, please choose a new password before continuing.</p>
@@ -2050,7 +2191,8 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     ? `<a class="btn${opts.passwordEnabled ? ' btn-alt' : ''}" id="google-btn" href="${loginHref}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.55 4.1-5.35 4.1-3.22 0-5.85-2.67-5.85-5.95S8.78 6.5 12 6.5c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.68 3.96 14.55 3 12 3 7.03 3 3 7.03 3 12s4.03 9 9 9c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.04-.14-1.1z"/></svg>
         <span>Sign in with Google</span>
-      </a>`
+      </a>
+      <p class="hint" style="margin:6px 0 0;text-align:center">By creating an account with Google, you agree to receive account and occasional project update emails from mikdash.app (opt out anytime in My Account).</p>`
     : '';
   const scriptHtml = opts.passwordEnabled
     ? `<script nonce="${cspNonce}">
@@ -2066,6 +2208,8 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       const pwToggle = document.getElementById('pw-toggle');
       const confirmField = document.getElementById('confirm-field');
       const confirmInput = document.getElementById('auth-confirm');
+      const consentField = document.getElementById('consent-field');
+      const consentInput = document.getElementById('auth-email-consent');
       const pwHint = document.getElementById('pw-hint');
       const errBox = document.getElementById('auth-err');
       const submitBtn = document.getElementById('auth-submit');
@@ -2083,10 +2227,25 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       const urlParams = new URLSearchParams(window.location.search);
       const inviteToken = (urlParams.get('invite') || '').trim();
       const inviteEmail = (urlParams.get('email') || '').trim();
+      const resetToken = (urlParams.get('reset_password') || '').trim();
+      const forgotLink = document.getElementById('forgot-link');
+      const forgotForm = document.getElementById('forgot-form');
+      const forgotEmail = document.getElementById('forgot-email');
+      const forgotMsg = document.getElementById('forgot-msg');
+      const forgotSubmit = document.getElementById('forgot-submit');
+      const forgotBack = document.getElementById('forgot-back');
+      const resetForm = document.getElementById('reset-form');
+      const resetNew = document.getElementById('reset-pw-new');
+      const resetConfirm = document.getElementById('reset-pw-confirm');
+      const resetErr = document.getElementById('reset-err');
+      const resetSubmit = document.getElementById('reset-submit');
       const messages = {
         invalid_credentials: 'Incorrect email or password.',
         account_unavailable: 'Unable to create an account with this email. If you already have an account, please sign in.',
         invalid_invite: 'This invite link is invalid, expired, or has already been used.',
+        email_consent_required: 'Please agree to receive emails from mikdash.app to create an account.',
+        invalid_token: 'This reset link is invalid, expired, or has already been used.',
+        email_not_configured: 'Password reset emails are not configured on this server yet.',
         password_too_short: 'Password must be at least ${MIN_PASSWORD_LEN} characters.',
         password_too_long: 'Password must be ${MAX_PASSWORD_LEN} characters or fewer.',
         password_too_weak: 'Please choose a stronger password that is not common or based on your email.',
@@ -2159,6 +2318,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         modeRegister.setAttribute('aria-pressed', String(reg));
         nameField.hidden = !reg;
         confirmField.hidden = !reg;
+        if (consentField) consentField.hidden = !reg;
         pwHint.hidden = !reg;
         pwInput.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
         pwInput.setAttribute('placeholder', reg ? 'Create a password' : 'Enter your password');
@@ -2168,6 +2328,81 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
       };
       modeLogin.addEventListener('click', () => setMode('login'));
       modeRegister.addEventListener('click', () => setMode('register'));
+      if (forgotLink && forgotForm && forgotBack) {
+        forgotLink.addEventListener('click', () => {
+          form.hidden = true;
+          if (tabsEl) tabsEl.hidden = true;
+          forgotForm.hidden = false;
+          forgotEmail.value = emailInput.value.trim();
+          forgotEmail.focus();
+        });
+        forgotBack.addEventListener('click', () => {
+          forgotForm.hidden = true;
+          form.hidden = false;
+          if (tabsEl) tabsEl.hidden = false;
+          forgotMsg.hidden = true;
+        });
+        forgotForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          forgotMsg.hidden = true;
+          const email = forgotEmail.value.trim();
+          if (!email) { forgotMsg.hidden = false; forgotMsg.textContent = 'Please enter your email address.'; return; }
+          forgotSubmit.disabled = true;
+          try {
+            const resp = await fetch('${AUTH_FORGOT_PASSWORD_PATH}', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ email, next: '/translate' }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            forgotMsg.hidden = false;
+            forgotMsg.textContent = resp.ok && data.ok
+              ? 'If an account matches that email, a reset link is on its way.'
+              : (messages[data.error] || 'Could not send reset email. Please try again.');
+          } catch {
+            forgotMsg.hidden = false;
+            forgotMsg.textContent = 'Network error. Please try again.';
+          } finally {
+            forgotSubmit.disabled = false;
+          }
+        });
+      }
+      if (resetToken && resetForm) {
+        form.hidden = true;
+        if (tabsEl) tabsEl.hidden = true;
+        if (dividerEl) dividerEl.hidden = true;
+        if (googleBtn) googleBtn.hidden = true;
+        resetForm.hidden = false;
+        resetForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          resetErr.hidden = true;
+          const nextPw = resetNew.value;
+          if (nextPw.length < ${MIN_PASSWORD_LEN}) { resetErr.hidden = false; resetErr.textContent = messages.password_too_short; return; }
+          if (resetConfirm.value !== nextPw) { resetErr.hidden = false; resetErr.textContent = 'Passwords do not match.'; return; }
+          resetSubmit.disabled = true;
+          try {
+            const resp = await fetch('${AUTH_RESET_PASSWORD_PATH}', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ token: resetToken, newPassword: nextPw }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.ok) {
+              resetErr.hidden = false;
+              resetErr.textContent = messages[data.error] || 'Could not reset password. Please try again.';
+              return;
+            }
+            window.location.assign(nextUrl.split('?')[0] || '/translate');
+          } catch {
+            resetErr.hidden = false;
+            resetErr.textContent = 'Network error. Please try again.';
+          } finally {
+            resetSubmit.disabled = false;
+          }
+        });
+      }
       if (inviteToken) {
         if (inviteEmail) emailInput.value = inviteEmail;
         setMode('register');
@@ -2182,13 +2417,14 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
         if (mode === 'register') {
           if (password.length < ${MIN_PASSWORD_LEN}) { setErr(messages.password_too_short); return; }
           if (confirmInput.value !== password) { setErr('Passwords do not match.'); return; }
+          if (consentInput && !consentInput.checked) { setErr(messages.email_consent_required); return; }
         }
         submitBtn.disabled = true;
         submitBtn.textContent = mode === 'register' ? 'Creating account…' : 'Signing in…';
         try {
           const endpoint = mode === 'register' ? '${AUTH_REGISTER_PATH}' : '${AUTH_LOGIN_PATH}';
           const payload = mode === 'register'
-            ? { email, password, name: nameInput.value.trim(), ...(inviteToken ? { inviteToken } : {}) }
+            ? { email, password, name: nameInput.value.trim(), emailConsent: Boolean(consentInput && consentInput.checked), ...(inviteToken ? { inviteToken } : {}) }
             : { email, password };
           const resp = await fetch(endpoint, {
             method: 'POST',
@@ -2250,6 +2486,8 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     .pw-toggle{min-width:56px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid rgba(226,182,90,.28);background:#0c0a0d;color:#d6ccb6;font:600 .84rem/1 system-ui,-apple-system,sans-serif;cursor:pointer}
     .pw-toggle:hover{border-color:#e2b65a;color:#e2b65a}
     .hint{font-size:.8rem;color:#b8ad96}
+    .consent-row{display:flex;align-items:flex-start;gap:10px;font-size:.84rem;line-height:1.45;color:#d6ccb6;cursor:pointer;min-height:44px;padding:4px 0}
+    .consent-row input{width:18px;height:18px;min-height:18px;margin-top:2px;flex:none;accent-color:#e2b65a}
     .err{padding:10px 12px;border-radius:8px;border:1px solid rgba(224,108,108,.45);background:rgba(180,52,52,.18);color:#f8c7c7;font-size:.88rem;line-height:1.4}
     .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:10px 18px;border:0;border-radius:8px;background:#e2b65a;color:#161108;font-weight:600;font-size:.96rem;text-decoration:none;cursor:pointer;font-family:inherit;margin-top:4px}
     .btn:hover:not(:disabled){background:#efc973}
@@ -2260,6 +2498,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     .divider::before,.divider::after{content:"";flex:1;height:1px;background:rgba(226,182,90,.2)}
     .back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;margin-top:12px;color:#c9bfa9;font-size:.88rem;text-decoration:none}
     .back:hover{color:#e2b65a;text-decoration:underline}
+    .link-btn{background:none;border:0;color:#e2b65a;font:500 .88rem/1 system-ui,-apple-system,sans-serif;cursor:pointer;min-height:36px;padding:4px 8px;text-decoration:underline;justify-self:center}
     @media (max-height:450px){body{padding:12px}main{padding:18px 22px}.tab,input,.pw-toggle,.back{min-height:36px}.btn{min-height:40px}.sub{margin-bottom:12px}}
   </style>
 </head>
@@ -2353,9 +2592,10 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     const codeVerifier = randomBase64Url(32);
     const codeChallenge = await sha256Base64Url(codeVerifier);
     const next = sanitizeReturnPath(url.searchParams.get('next'), TRANSLATE_PATH);
+    const emailConsent = url.searchParams.get('email_consent') === '1';
     const nowSec = Math.floor(Date.now() / 1000);
     const txCookie = await signCookiePayload(
-      { v: 1, state, nonce, codeVerifier, next, exp: nowSec + OAUTH_TX_TTL_SECONDS },
+      { v: 1, state, nonce, codeVerifier, next, emailConsent, exp: nowSec + OAUTH_TX_TTL_SECONDS },
       google.sessionSecret,
     );
     const names = cookieNames(url);
@@ -2465,7 +2705,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     let sessionVersion = 1;
     if (env.DB) {
       try {
-        const upserted = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env));
+        const upserted = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
         if (upserted && typeof upserted.session_version === 'number') {
           sessionVersion = Number(upserted.session_version);
         }
@@ -2534,6 +2774,9 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (pwError) {
         return json({ ok: false, error: pwError }, 400, secHeaders);
       }
+      if (input.emailConsent !== true) {
+        return json({ ok: false, error: 'email_consent_required' }, 400, secHeaders);
+      }
       if (isAdminEmail(email, env)) {
         await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
         return json({ ok: false, error: 'account_unavailable' }, 409, secHeaders);
@@ -2549,6 +2792,13 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         const redeemed = await redeemReviewerInvite(env.DB, inviteToken, email, passwordHash, displayName, isAdminEmail(email, env));
         created = redeemed;
         emailVerified = true;
+        try {
+          await env.DB.prepare(
+            'UPDATE users SET marketing_emails_opt_in = 1, email_consent_at = ? WHERE id = ?',
+          ).bind(nowIso, redeemed.id).run();
+        } catch (err) {
+          if (!isMissingEmailConsentColumnError(err)) console.error('auth: invite consent update failed', err);
+        }
       } else {
         const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
           .bind(email).first<{ id: number }>();
@@ -2558,14 +2808,14 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         }
         try {
           created = await env.DB.prepare(
-            `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, email_verified, updated_at, last_login_at)
-             VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, 0, ?, ?)
+            `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, email_verified, marketing_emails_opt_in, email_consent_at, updated_at, last_login_at)
+             VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, 0, 1, ?, ?, ?)
              RETURNING id, display_name, role, session_version`,
           )
-            .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso)
+            .bind(email, email, displayName, passwordHash, nowIso, nowIso, nowIso, nowIso)
             .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }>();
         } catch (error) {
-          if (isMissingEmailVerifiedColumnError(error)) {
+          if (isMissingEmailVerifiedColumnError(error) || isMissingEmailConsentColumnError(error)) {
             created = await env.DB.prepare(
               `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, password_hash, password_updated_at, session_version, updated_at, last_login_at)
                VALUES ('password', ?, ?, ?, '', 'user', ?, ?, 1, ?, ?)
@@ -2583,6 +2833,17 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (!created) return json({ ok: false, error: 'server_error' }, 500, secHeaders);
 
       const nowSec = Math.floor(Date.now() / 1000);
+      let verificationEmailSent = false;
+      if (!emailVerified && isEmailConfigured(env)) {
+        try {
+          const verifyToken = await createAuthToken(env.DB, created.id, email, 'verify_email', VERIFY_EMAIL_TTL_MS);
+          const verifyUrl = `${url.origin}/?verify_email=${encodeURIComponent(verifyToken)}`;
+          const sent = await sendVerificationEmail(env, { to: email, name: created.display_name, verifyUrl });
+          verificationEmailSent = sent.sent;
+        } catch (emailErr) {
+          console.error('auth: verification email failed on register', emailErr);
+        }
+      }
       const sessionValue = await signCookiePayload(
         { v: 1, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
@@ -2593,6 +2854,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         user: { id: created.id, email, name: created.display_name, role: created.role },
         authProvider: 'password',
         emailVerified,
+        verificationEmailSent,
       }, 201, secHeaders);
       resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
       return resp;
@@ -2934,6 +3196,312 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     return resp;
   }
 
+  if (url.pathname === AUTH_VERIFY_EMAIL_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    if (!env.DB) return json({ ok: false, error: 'db_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+    try {
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+      const token = typeof input.token === 'string' ? input.token.trim() : '';
+      if (!token) return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+      const tokenHash = await sha256Hex(token);
+      const row = await env.DB.prepare(
+        "SELECT id, user_id, email, expires_at FROM auth_tokens WHERE token_hash = ? AND purpose = 'verify_email' AND used_at = '' LIMIT 1",
+      ).bind(tokenHash).first<{ id: number; user_id: number; email: string; expires_at: string }>();
+      if (!row || Date.parse(row.expires_at) <= Date.now()) {
+        return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+      }
+      const nowIso = new Date().toISOString();
+      const consumed = await env.DB.prepare(
+        "UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at = '' RETURNING id",
+      ).bind(nowIso, row.id).first<{ id: number }>();
+      if (!consumed) return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'verify_email' AND used_at = ''")
+          .bind(nowIso, row.user_id),
+        env.DB.prepare('UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?')
+          .bind(nowIso, row.user_id),
+      ]);
+      return json({ ok: true, email: row.email, emailVerified: true }, 200, secHeaders);
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: verify-email failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_VERIFY_EMAIL_RESEND_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    if (!env.DB) return json({ ok: false, error: 'db_not_configured' }, 503, secHeaders);
+    if (!isEmailConfigured(env)) return json({ ok: false, error: 'email_not_configured' }, 503, secHeaders);
+    let identity: BaseIdentity | null;
+    try {
+      identity = await resolveRequestIdentity(request, env, url);
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+    if (!identity) return json({ ok: false, error: 'unauthenticated' }, 401, secHeaders);
+    if (identity.emailVerified) return json({ ok: true, alreadyVerified: true }, 200, secHeaders);
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (
+      !(await withinNamedRateLimit('verify_resend_email', identity.email, VERIFY_RESEND_RATE_LIMIT)) ||
+      !(await withinNamedRateLimit('verify_resend_ip', ip, VERIFY_RESEND_RATE_LIMIT))
+    ) {
+      return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+    }
+    try {
+      const dbUser = await env.DB.prepare('SELECT id, display_name FROM users WHERE email = ? LIMIT 1')
+        .bind(identity.email).first<{ id: number; display_name: string }>();
+      if (!dbUser) return json({ ok: false, error: 'unauthenticated' }, 401, secHeaders);
+      const token = await createAuthToken(env.DB, dbUser.id, identity.email, 'verify_email', VERIFY_EMAIL_TTL_MS);
+      const verifyUrl = `${url.origin}/?verify_email=${encodeURIComponent(token)}`;
+      const sent = await sendVerificationEmail(env, { to: identity.email, name: dbUser.display_name || identity.name, verifyUrl });
+      if (!sent.sent) return json({ ok: false, error: sent.reason ?? 'email_delivery_failed' }, 502, secHeaders);
+      return json({ ok: true, sent: true }, 200, secHeaders);
+    } catch (error) {
+      console.error('auth: verify-email resend failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_FORGOT_PASSWORD_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    if (!env.DB) return json({ ok: false, error: 'db_not_configured' }, 503, secHeaders);
+    if (!isEmailConfigured(env)) return json({ ok: false, error: 'email_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+    try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('forgot_ip', ip, EMAIL_SEND_IP_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+      const email = oneLine(input.email, LIMITS.email + 1).toLowerCase();
+      if (!email || email.length > LIMITS.email || !EMAIL_RE.test(email)) {
+        return json({ ok: false, error: 'invalid_email' }, 400, secHeaders);
+      }
+      if (!(await withinNamedRateLimit('forgot_email', email, EMAIL_SEND_ADDR_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const nextRaw = typeof input.next === 'string' && input.next.startsWith('/translate') ? '/translate' : '/';
+      const dbUser = await env.DB.prepare('SELECT id, display_name FROM users WHERE email = ? LIMIT 1')
+        .bind(email).first<{ id: number; display_name: string }>();
+      // Always respond 200 ok:true regardless of whether email exists (anti-enumeration).
+      if (dbUser) {
+        const token = await createAuthToken(env.DB, dbUser.id, email, 'reset_password', RESET_PASSWORD_TTL_MS);
+        const resetUrl = `${url.origin}${nextRaw}?reset_password=${encodeURIComponent(token)}`;
+        await sendPasswordResetEmail(env, { to: email, name: dbUser.display_name || email.split('@')[0]!, resetUrl });
+      }
+      return json({ ok: true }, 200, secHeaders);
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: forgot-password failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_RESET_PASSWORD_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: originAllowed ? 204 : 403,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    if (request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST, OPTIONS' });
+    }
+    if (!originAllowed) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    const sessionSecret = getSessionSecret(env);
+    if (!env.DB || !sessionSecret) return json({ ok: false, error: 'auth_not_configured' }, 503, secHeaders);
+    const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (mediaType !== 'application/json') return json({ ok: false, error: 'unsupported_media_type' }, 415, secHeaders);
+    try {
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await withinNamedRateLimit('reset_ip', ip, LOGIN_IP_RATE_LIMIT))) {
+        return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
+      }
+      const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+      let input: unknown;
+      try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, secHeaders); }
+      if (!isRecord(input)) return json({ ok: false, error: 'invalid_body' }, 400, secHeaders);
+      const token = typeof input.token === 'string' ? input.token.trim() : '';
+      const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
+      if (!token) return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+      const tokenHash = await sha256Hex(token);
+      const row = await env.DB.prepare(
+        "SELECT id, user_id, email, expires_at FROM auth_tokens WHERE token_hash = ? AND purpose = 'reset_password' AND used_at = '' LIMIT 1",
+      ).bind(tokenHash).first<{ id: number; user_id: number; email: string; expires_at: string }>();
+      if (!row || Date.parse(row.expires_at) <= Date.now()) {
+        return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+      }
+      const pwError = validateNewPassword(newPassword, row.email);
+      if (pwError) return json({ ok: false, error: pwError }, 400, secHeaders);
+      const nowIso = new Date().toISOString();
+      const consumed = await env.DB.prepare(
+        "UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at = '' RETURNING id",
+      ).bind(nowIso, row.id).first<{ id: number }>();
+      if (!consumed) return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+      const passwordHash = await hashPassword(newPassword);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'reset_password' AND used_at = ''")
+          .bind(nowIso, row.user_id),
+        env.DB.prepare(
+          `UPDATE users
+           SET password_hash = ?,
+               password_updated_at = ?,
+               must_change_password = 0,
+               email_verified = 1,
+               session_version = session_version + 1,
+               updated_at = ?
+           WHERE id = ?`,
+        ).bind(passwordHash, nowIso, nowIso, row.user_id),
+      ]);
+      await clearAccountLockout(env.DB, ip, row.email);
+      const updated = await env.DB.prepare(
+        'SELECT id, provider_sub, email, display_name, role, session_version FROM users WHERE id = ? LIMIT 1',
+      ).bind(row.user_id).first<{ id: number; provider_sub: string; email: string; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+      if (!updated) return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const sessionValue = await signCookiePayload({
+        v: 1,
+        sub: updated.provider_sub || updated.email,
+        email: updated.email,
+        name: updated.display_name || updated.email.split('@')[0]!,
+        authProvider: 'password',
+        sv: Number(updated.session_version ?? 1),
+        iat: nowSec,
+        exp: nowSec + SESSION_TTL_SECONDS,
+      }, sessionSecret);
+      const names = cookieNames(url);
+      const resp = json({
+        ok: true,
+        user: { id: updated.id, email: updated.email, name: updated.display_name || updated.email.split('@')[0]!, role: updated.role },
+        emailVerified: true,
+      }, 200, secHeaders);
+      resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
+      return resp;
+    } catch (error) {
+      if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
+      console.error('auth: reset-password failed', error);
+      return json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+  }
+
+  if (url.pathname === AUTH_UNSUBSCRIBE_PATH) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    const secret = getSessionSecret(env);
+    if (!env.DB || !secret) {
+      return request.method === 'GET'
+        ? reviewErrorHtml(503, 'auth_not_configured')
+        : json({ ok: false, error: 'auth_not_configured' }, 503, secHeaders);
+    }
+    let token = url.searchParams.get('token')?.trim() ?? '';
+    if (!token && request.method === 'POST') {
+      const ct = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+      if (ct === 'application/json') {
+        try {
+          const parsed: unknown = JSON.parse(await readBody(request, 2048));
+          if (isRecord(parsed) && typeof parsed.token === 'string') token = parsed.token.trim();
+        } catch { /* ignore */ }
+      }
+    }
+    if (request.method !== 'GET' && request.method !== 'POST') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'GET, POST, OPTIONS' });
+    }
+    const verified = await verifyUnsubscribeToken(token, secret);
+    if (!verified) {
+      return request.method === 'GET'
+        ? reviewErrorHtml(400, 'invalid_token')
+        : json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+    }
+    try {
+      await env.DB.prepare(
+        'UPDATE users SET marketing_emails_opt_in = 0, updated_at = ? WHERE id = ? AND email = ?',
+      ).bind(new Date().toISOString(), verified.uid, verified.email).run();
+    } catch (error) {
+      console.error('auth: unsubscribe failed', error);
+      return request.method === 'GET'
+        ? reviewErrorHtml(500, 'server_error')
+        : json({ ok: false, error: 'server_error' }, 500, secHeaders);
+    }
+    if (request.method === 'POST') {
+      return json({ ok: true, marketingEmailsOptIn: false }, 200, secHeaders);
+    }
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Unsubscribed · Third Beis HaMikdash</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font-family:system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}
+    main{max-width:460px;padding:28px;border:1px solid rgba(226,182,90,.35);border-radius:10px;background:#15120f}
+    h1{margin:0 0 10px;font-size:1.35rem;color:#e2b65a}
+    p{margin:0 0 14px;line-height:1.55;color:#d6ccb6}
+    a{color:#e2b65a;display:inline-flex;align-items:center;min-height:44px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Unsubscribed</h1>
+    <p>You have been unsubscribed from mikdash.app project update emails. Essential account security emails (such as password resets) will still be sent if requested. You can change your preference anytime in My Account.</p>
+    <p><a href="/">Return to The Third Beis HaMikdash</a></p>
+  </main>
+</body>
+</html>`;
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+
   if (url.pathname === AUTH_ME_PATH) {
     if (request.method !== 'GET') {
       return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'GET' });
@@ -2942,17 +3510,18 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     const googleEnabled = Boolean(getGoogleAuthConfig(env));
     const localDevEnabled = Boolean(env.REVIEW_DEV_EMAIL?.trim() && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'));
     const authConfigured = passwordEnabled || googleEnabled || localDevEnabled;
+    const emailConfigured = isEmailConfigured(env);
     const providers = { password: passwordEnabled, google: googleEnabled };
     try {
       const identity = await resolveRequestIdentity(request, env, url);
       if (!identity) {
-        return json({ ok: true, signedIn: false, user: null, authConfigured, providers }, 200, secHeaders);
+        return json({ ok: true, signedIn: false, user: null, authConfigured, emailConfigured, providers }, 200, secHeaders);
       }
       let dbUser: UserRow | null = null;
       if (env.DB && identity.authProvider !== 'local_dev') {
         try {
           dbUser = await env.DB.prepare(
-            `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, created_at
+            `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, marketing_emails_opt_in, email_consent_at, created_at
              FROM users
              WHERE email = ?
              LIMIT 1`,
@@ -2960,7 +3529,18 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
             .bind(identity.email)
             .first<UserRow>();
         } catch (error) {
-          console.error('auth: user lookup failed', error);
+          if (isMissingEmailConsentColumnError(error)) {
+            dbUser = await env.DB.prepare(
+              `SELECT id, provider, provider_sub, email, display_name, avatar_url, role, password_hash, created_at
+               FROM users
+               WHERE email = ?
+               LIMIT 1`,
+            )
+              .bind(identity.email)
+              .first<UserRow>();
+          } else {
+            console.error('auth: user lookup failed', error);
+          }
         }
       }
       return json({
@@ -2980,14 +3560,17 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         authProvider: identity.authProvider,
         mustChangePassword: identity.mustChangePassword,
         emailVerified: identity.emailVerified,
+        marketingEmailsOptIn: dbUser ? Number(dbUser.marketing_emails_opt_in ?? 0) === 1 : true,
+        emailConsentAt: dbUser?.email_consent_at ?? '',
         authConfigured,
+        emailConfigured,
         providers,
       }, 200, secHeaders);
     } catch (error) {
       if (error instanceof Rejected && error.status === 503 && error.code === 'auth_lookup_failed') {
         return json({ ok: false, error: error.code }, 503, secHeaders);
       }
-      return json({ ok: true, signedIn: false, user: null, authConfigured: false, providers }, 200, secHeaders);
+      return json({ ok: true, signedIn: false, user: null, authConfigured: false, emailConfigured, providers }, 200, secHeaders);
     }
   }
 

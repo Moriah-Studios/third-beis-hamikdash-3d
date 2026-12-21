@@ -74,6 +74,7 @@ import { CHAPTER_SOURCES, SOURCE_INDEX_MAP, areFullSourcesLoaded, ensureFullSour
 import type { SourceIndexEntry } from '../data/sourcesIndex';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
+import type { AccountSnapshot } from '../data/accountClient';
 import { TempleMinimap, getKedushahZone } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
@@ -142,10 +143,17 @@ export interface SceneState {
   readonly isNight?: boolean;
   /** Whether the sky is actively following live Jerusalem night hours. */
   readonly liveNight?: boolean;
+  /** Optional account snapshot (from `accountClient.ts`) for top-bar badge, presets, and bookmarks. */
+  readonly account?: AccountSnapshot;
 }
 
 export interface HudActions {
   openSearch?(): void;
+  openAccount?(tab?: 'tours' | 'views' | 'presets' | 'account'): void;
+  saveCurrentViewQuick?(): void;
+  saveCurrentShittahQuick?(): void;
+  applyCustomShittahPreset?(options: Record<string, string>): void;
+  toggleSourceBookmark?(sourceId: string, title: string): void;
   readonly state: SceneState;
   /** Redraw after the user changed something. */
   refresh(): void;
@@ -373,6 +381,8 @@ const icon = (path: string): string =>
   `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const ICONS = {
   search: icon('<circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4.5 4.5"/>'),
+  user: icon('<circle cx="10" cy="7" r="3.2"/><path d="M3.8 17c.6-3 3.1-4.8 6.2-4.8s5.6 1.8 6.2 4.8"/>'),
+  bookmark: icon('<path d="M5 3.5h10v13l-5-3-5 3z"/>'),
   vr: icon('<path d="M2 6.5Q2 5 4 5h12q2 0 2 1.5v7q0 1.5-2 1.5h-2.5L11 12.5H9L6.5 15H4q-2 0-2-1.5z"/><circle cx="6" cy="9.5" r="1.4"/><circle cx="14" cy="9.5" r="1.4"/>'),
   sound: icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="wave" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/>'),
   feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
@@ -488,6 +498,7 @@ function template(lang: Lang): string {
   <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${amahBadgeHtml(lang, 'chazon_ish')}</span>
   <div class="hud-top-actions">
     <button type="button" class="hud-button hud-icon hud-search-btn" data-ref="searchOpen" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" aria-label="${translated('searchOpen', 'Search', 'חיפוש')}" title="${translated('searchOpenHint', 'Search', 'חיפוש')}">${ICONS.search}<kbd class="hud-search-kbd" aria-hidden="true">/</kbd></button>
+    <button type="button" class="hud-button hud-icon hud-account-btn" data-ref="accountBtn" aria-haspopup="dialog" aria-label="${w('accountSignIn')}" title="${w('accountSignIn')}" hidden>${ICONS.user}<span class="hud-account-initials" data-ref="accountInitials" hidden></span></button>
     <button type="button" class="hud-button hud-icon hud-quick-sound" data-ref="soundQuick" aria-pressed="false" title="${w('soundQuickHint')}" aria-label="${w('soundOff')}">${ICONS.sound}</button>
     <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
   </div>
@@ -761,6 +772,8 @@ function template(lang: Lang): string {
         ${group('settingsGroupTools', 'Tools & About', 'כלים ואודות')}
         ${iconButton('vr', 'vr', 'vrHint')}
         <button type="button" class="hud-button hud-text-button" data-ref="copyView" title="${w('copyViewLinkHint')}">${ICONS.share}<span>${w('copyViewLink')}</span></button>
+        <button type="button" class="hud-button hud-text-button" data-ref="saveView" hidden>${ICONS.bookmark}<span>${w('saveCurrentView')}</span></button>
+        <button type="button" class="hud-button hud-text-button" data-ref="settingsAccount" hidden>${ICONS.user}<span data-ref="settingsAccountLabel">${w('accountSignIn')}</span></button>
         ${iconButton('export', 'export', 'exportHint')}
         <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
         <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
@@ -1952,6 +1965,7 @@ export class TempleHUD {
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
     const rendererInfo = state.rendererSummary ?? (rendererMode === 'webgpu' ? 'WebGPU' : 'WebGL2');
     if (this.changed('rendererSummary', rendererInfo)) this.ref('rendererStatus').textContent = rendererInfo;
+    this.syncAccount();
     if (this.changed('sound', state.sound)) {
       const sound = this.ref('sound');
       const soundQuick = this.ref('soundQuick');
@@ -2523,6 +2537,95 @@ export class TempleHUD {
     panel.dataset.shittosView = this.shittosViewMode;
     for (const btn of panel.querySelectorAll<HTMLElement>('[data-shittos-mode]')) {
       btn.setAttribute('aria-selected', String(btn.dataset.shittosMode === this.shittosViewMode));
+    }
+  }
+
+  private syncAccount(): void {
+    const acct = this.actions.state.account;
+    const sig = acct
+      ? `${acct.status}|${acct.authConfigured}|${acct.user?.name ?? ''}|${acct.user?.email ?? ''}|${acct.presets.map((p) => `${p.id}:${p.name}`).join(',')}|${acct.bookmarks.filter((b) => b.kind === 'source').map((b) => b.sourceId).join(',')}|${this.shownSource ?? ''}`
+      : 'none';
+    if (!this.changed('accountSig', sig)) return;
+    const show = Boolean(acct && acct.authConfigured);
+    const btn = this.ref('accountBtn');
+    const initialsEl = this.ref('accountInitials');
+    const iconSvg = btn.querySelector('svg');
+    const settingsBtn = this.ref('settingsAccount');
+    const settingsLabel = this.ref('settingsAccountLabel');
+    const saveViewBtn = this.ref('saveView');
+    btn.hidden = !show;
+    settingsBtn.hidden = !show;
+    saveViewBtn.hidden = !show;
+    if (acct && show) {
+      const signedIn = acct.status === 'signed_in' && Boolean(acct.user);
+      const label = signedIn ? `${t(this.lang, 'accountTitle')} · ${acct.user!.name || acct.user!.email}` : t(this.lang, 'accountSignIn');
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+      btn.classList.toggle('is-signed-in', signedIn);
+      settingsLabel.textContent = signedIn ? t(this.lang, 'accountTitle') : t(this.lang, 'accountSignIn');
+      if (signedIn) {
+        const src = (acct.user!.name || acct.user!.email).trim();
+        const parts = src.split(/[\s.@_-]+/).filter(Boolean);
+        const abbr = parts.length >= 2 ? (parts[0]![0]! + parts[1]![0]!).toUpperCase() : src.slice(0, 2).toUpperCase();
+        initialsEl.textContent = abbr;
+        initialsEl.hidden = false;
+        if (iconSvg) iconSvg.style.display = 'none';
+      } else {
+        initialsEl.hidden = true;
+        if (iconSvg) iconSvg.style.display = '';
+      }
+
+      const presetsBox = this.element.querySelector<HTMLElement>('[data-ref="userShittahPresets"]');
+      if (presetsBox) {
+        if (!signedIn) {
+          presetsBox.hidden = true;
+          presetsBox.replaceChildren();
+        } else {
+          presetsBox.hidden = false;
+          const nodes: Node[] = [];
+          const head = document.createElement('div');
+          head.className = 'shittah-user-presets-head';
+          const h4 = document.createElement('h4');
+          h4.textContent = t(this.lang, 'myShittahPresets');
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'src-expand';
+          saveBtn.textContent = t(this.lang, 'saveShittahPreset');
+          saveBtn.onclick = () => this.actions.saveCurrentShittahQuick?.();
+          head.append(h4, saveBtn);
+          nodes.push(head);
+          if (acct.presets.length > 0) {
+            const list = document.createElement('div');
+            list.className = 'shittah-user-presets-list';
+            for (const preset of acct.presets) {
+              const pBtn = document.createElement('button');
+              pBtn.type = 'button';
+              pBtn.className = 'choice';
+              const strong = document.createElement('strong');
+              strong.textContent = preset.name;
+              pBtn.append(strong);
+              if (preset.note) {
+                const span = document.createElement('span');
+                span.textContent = preset.note;
+                pBtn.append(span);
+              }
+              pBtn.onclick = () => this.actions.applyCustomShittahPreset?.(preset.options);
+              list.append(pBtn);
+            }
+            nodes.push(list);
+          }
+          presetsBox.replaceChildren(...nodes);
+        }
+      }
+
+      const bmBtn = this.ref('sourceDetail').querySelector<HTMLButtonElement>('[data-bookmark-source]');
+      if (bmBtn) {
+        const sid = bmBtn.dataset.bookmarkSource ?? '';
+        const isSaved = signedIn && acct.bookmarks.some((b) => b.kind === 'source' && b.sourceId === sid);
+        bmBtn.hidden = false;
+        bmBtn.textContent = t(this.lang, isSaved ? 'bookmarkedSource' : 'bookmarkSource');
+        bmBtn.setAttribute('aria-pressed', String(isSaved));
+      }
     }
   }
 
@@ -3136,6 +3239,16 @@ export class TempleHUD {
     study('guidedTour', this.actions.openGuidedTour);
     study('shiur', this.actions.openShiur);
     study('passport', this.actions.openPassport);
+    study('accountBtn', () => this.actions.openAccount?.());
+    study('settingsAccount', () => this.actions.openAccount?.('account'));
+    study('saveView', () => this.actions.saveCurrentViewQuick?.());
+    this.ref('sourceDetail').addEventListener('click', (event) => {
+      const bmBtn = (event.target as Element).closest<HTMLButtonElement>('[data-bookmark-source]');
+      if (!bmBtn) return;
+      const sid = bmBtn.dataset.bookmarkSource ?? '';
+      const title = bmBtn.dataset.bookmarkTitle ?? sid;
+      if (sid) this.actions.toggleSourceBookmark?.(sid, title);
+    }, { signal });
     study('compareShittos', () => this.actions.openShittahCompare?.());
     study('printSheet', this.actions.printSheet);
     study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));

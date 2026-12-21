@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.35.0',
+    released: '2026-12-21',
+    date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },
+    title: {
+      en: 'Optional Accounts, Custom Tours, Saved Views & Cross-Device Sync',
+      he: 'חשבונות אישיים (רשות), סיורים אישיים, מבטים שמורים וסנכרון בין מכשירים',
+    },
+    en: [
+      'Added optional user accounts with email and password or Google sign-in, email verification, password reset links, email consent with one-click unsubscribe anytime, and self-service data export or account deletion.',
+      'Upgraded the builder into Custom Tours & Shiurim supporting up to 24 stops, per-stop lighting, read-aloud autoplay, automatic local draft recovery, and short unlisted share links.',
+      'Added saved 3D views, Torah source bookmarks and study notes, custom Shittah presets, and automatic Learning Passport sync across devices while keeping full guest access.',
+    ],
+    he: [
+      'נוספו חשבונות משתמש אופציונליים עם דוא״ל וסיסמה או גוגל, אימות דוא״ל, איפוס סיסמה, הסכמה לקבלת הודעות דוא״ל עם אפשרות ביטול בכל עת, וייצוא או מחיקה עצמית של החשבון.',
+      'העורך שודרג לסיורים ושיעורים אישיים עם עד 24 תחנות, בחירת תאורה לכל תחנה, הקראה ומעבר אוטומטי, שמירת טיוטה מקומית וקישורי שיתוף קצרים לא־רשומים.',
+      'נוספו מבטים תלת־ממדיים שמורים, סימניות והערות למקורות תורה, ערכות שיטות אישיות וסנכרון אוטומטי של ספר המסעות בין מכשירים, תוך שמירה על גישה מלאה ללא צורך בחשבון.',
+    ],
+  },
+  {
     version: '1.34.0',
     released: '2026-12-21',
     date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },

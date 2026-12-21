@@ -827,6 +827,87 @@ export function importPassportJson(raw: string): ImportPassportResult {
   return { ok: true, importedCount };
 }
 
+let applyingRemoteMerge = false;
+
+/** True while `mergePassportState` is notifying listeners, so cloud sync does not echo back a redundant PUT. */
+export function isApplyingRemoteMerge(): boolean {
+  return applyingRemoteMerge;
+}
+
+/**
+ * Union-merge a remote synced passport snapshot into local state without losing local progress.
+ * Returns true if local state gained at least one new entry or improved Shiur score.
+ */
+export function mergePassportState(remote: Partial<PassportState> | null | undefined): boolean {
+  if (!remote || typeof remote !== 'object') return false;
+  const eras = dedupeStrings(remote.erasVisited, ERA_ID_SET) as TempleEraId[];
+  const keilim = dedupeStrings(remote.keilimInspected, KEILIM_ID_SET);
+  const playthroughs = dedupeStrings(remote.playthroughsCompleted, PLAYTHROUGH_ID_SET);
+  const badges = sanitizeBoundedStrings(remote.mitzvahBadges, MAX_BADGE_LEN, MAX_IMPORTED_BADGES);
+  const stories = dedupeStrings(remote.storiesWatched, STORY_ID_SET) as StoryId[];
+  const shittos = dedupeStrings(remote.shittosExplored, SHITTAH_KEY_SET);
+  const sources = sanitizeBoundedStrings(remote.sourcesRead, MAX_SOURCE_ID_LEN, SOURCE_LIBRARY.length)
+    .filter((id) => Object.prototype.hasOwnProperty.call(SOURCE_MAP, id));
+  const shiurim = sanitizeShiurim(remote.shiurimCompleted);
+
+  const before = snapshotState();
+  const prevLen =
+    before.erasVisited.length + before.keilimInspected.length + before.playthroughsCompleted.length +
+    before.mitzvahBadges.length + before.storiesWatched.length + before.shittosExplored.length +
+    before.sourcesRead.length + before.shiurimCompleted.length;
+
+  mergeUnique(state.erasVisited, eras);
+  mergeUnique(state.keilimInspected, keilim);
+  mergeUnique(state.playthroughsCompleted, playthroughs);
+  mergeUnique(state.mitzvahBadges, badges);
+  mergeUnique(state.storiesWatched, stories);
+  mergeUnique(state.shittosExplored, shittos);
+  mergeUnique(state.sourcesRead, sources);
+
+  let shiurChanged = false;
+  for (const entry of shiurim) {
+    const existingIdx = state.shiurimCompleted.findIndex((s) => s.id === entry.id);
+    if (existingIdx >= 0) {
+      const prev = state.shiurimCompleted[existingIdx]!;
+      const bestTotal = Math.max(prev.total, entry.total);
+      const bestScore = Math.max(prev.score, entry.score);
+      const clampedScore = bestTotal > 0 ? Math.min(bestScore, bestTotal) : bestScore;
+      const nextDate = Date.parse(entry.dateIso) >= Date.parse(prev.dateIso) ? entry.dateIso : prev.dateIso;
+      if (clampedScore !== prev.score || bestTotal !== prev.total || nextDate !== prev.dateIso) {
+        shiurChanged = true;
+      }
+      state.shiurimCompleted[existingIdx] = {
+        id: prev.id,
+        title: entry.title || prev.title,
+        ...(entry.titleEn || prev.titleEn ? { titleEn: entry.titleEn || prev.titleEn } : {}),
+        ...(entry.titleHe || prev.titleHe ? { titleHe: entry.titleHe || prev.titleHe } : {}),
+        score: clampedScore,
+        total: bestTotal,
+        dateIso: nextDate,
+      };
+    } else {
+      state.shiurimCompleted.push(entry);
+      shiurChanged = true;
+    }
+  }
+  capShiurim(state.shiurimCompleted);
+
+  const afterLen =
+    state.erasVisited.length + state.keilimInspected.length + state.playthroughsCompleted.length +
+    state.mitzvahBadges.length + state.storiesWatched.length + state.shittosExplored.length +
+    state.sourcesRead.length + state.shiurimCompleted.length;
+  const changed = afterLen !== prevLen || shiurChanged;
+  if (changed) {
+    applyingRemoteMerge = true;
+    try {
+      commitChange();
+    } finally {
+      applyingRemoteMerge = false;
+    }
+  }
+  return changed;
+}
+
 /** Clear all local learning passport data and notify listeners. */
 export function resetPassport(): void {
   state = createEmptyState();

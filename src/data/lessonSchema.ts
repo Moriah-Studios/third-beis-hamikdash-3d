@@ -52,11 +52,18 @@ export type ShiurChallenge =
       explanation: ShiurText;
     };
 
+export type ShiurLighting = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'sunset' | 'night';
+export type ShiurPlayMode = 'shiur' | 'guided';
+
 export interface ShiurStop {
   title: ShiurText;
   note: ShiurText;
   era: TempleEraId;
   cameraAmos?: ShiurCameraAmos;
+  /** Optional time-of-day preset for this stop (cloud tours & custom Shiurim). */
+  lighting?: ShiurLighting;
+  /** Optional solar clock hour (0–24) for this stop. */
+  solarHour?: number;
   /** A vessel of the Keilim Studio to inspect on this stop. */
   keilimId?: string;
   /** Highlight the Kedushah zones on this stop. */
@@ -73,6 +80,8 @@ export interface ShiurLesson {
   title: ShiurText;
   author?: string;
   description?: ShiurText;
+  /** Optional default playback style (`'shiur'` interactive stop-by-stop or `'guided'` read-aloud autopilot). */
+  playMode?: ShiurPlayMode;
   stops: ShiurStop[];
 }
 
@@ -99,6 +108,14 @@ export const SHIUR_LIMITS = {
   /** A link longer than this may not survive chat apps and QR codes. */
   warnUrlChars: 12_000,
 } as const;
+
+export const SHIUR_CLOUD_LIMITS = {
+  stops: 24,
+  maxJsonBytes: 128_000,
+} as const;
+
+export const SHIUR_LIGHTINGS: readonly ShiurLighting[] = ['dawn', 'morning', 'noon', 'afternoon', 'sunset', 'night'];
+const SHIUR_LIGHTING_SET: ReadonlySet<string> = new Set(SHIUR_LIGHTINGS);
 
 export const SHIUR_HASH_KEY = 'shiur';
 
@@ -276,6 +293,11 @@ function cleanStop(value: Json): ShiurStop | null {
   const stop: ShiurStop = { title, note, era: value.era };
   const cameraAmos = cleanCamera(value.cameraAmos);
   if (cameraAmos) stop.cameraAmos = cameraAmos;
+  if (typeof value.lighting === 'string' && SHIUR_LIGHTING_SET.has(value.lighting)) {
+    stop.lighting = value.lighting as ShiurLighting;
+  }
+  const solarHour = cleanNumber(value.solarHour, 0, 24);
+  if (solarHour !== null) stop.solarHour = round(solarHour);
   if (isShiurKeli(value.keilimId)) stop.keilimId = value.keilimId;
   if (value.kedushahOverlay === true) stop.kedushahOverlay = true;
   const shittah = cleanShittah(value.shittah);
@@ -291,12 +313,13 @@ function cleanStop(value: Json): ShiurStop | null {
  * Rebuild a lesson from untrusted data. Returns `null` when no usable stop remains.
  * Invalid stops are dropped, stops past the limit are cut, and unknown ids are removed.
  */
-export function sanitizeShiurLesson(value: Json): ShiurLesson | null {
+export function sanitizeShiurLesson(value: Json, options: { maxStops?: number } = {}): ShiurLesson | null {
   if (!isRecord(value) || value.v !== 1) return null;
   const title = cleanText2(value.title, SHIUR_LIMITS.title);
   if (!title || !Array.isArray(value.stops)) return null;
+  const maxStops = Math.max(1, Math.min(SHIUR_CLOUD_LIMITS.stops, options.maxStops ?? SHIUR_LIMITS.stops));
   const stops: ShiurStop[] = [];
-  for (const raw of value.stops.slice(0, SHIUR_LIMITS.stops)) {
+  for (const raw of value.stops.slice(0, maxStops)) {
     const stop = cleanStop(raw);
     if (stop) stops.push(stop);
   }
@@ -306,6 +329,7 @@ export function sanitizeShiurLesson(value: Json): ShiurLesson | null {
   if (author) lesson.author = author;
   const description = cleanText2(value.description, SHIUR_LIMITS.description, true);
   if (description) lesson.description = description;
+  if (value.playMode === 'guided' || value.playMode === 'shiur') lesson.playMode = value.playMode;
   return lesson;
 }
 
@@ -344,13 +368,18 @@ export function cloneShiurLesson(lesson: ShiurLesson): ShiurLesson {
  * Human-readable problems that keep a draft from being previewed or shared. Empty when the draft is sound.
  * Each message names the stop (1-based) it concerns, or none for the lesson itself.
  */
-export function shiurIssues(lesson: ShiurLesson, lang: 'en' | 'he' = 'en'): { stop: number | null; message: string }[] {
+export function shiurIssues(
+  lesson: ShiurLesson,
+  lang: 'en' | 'he' = 'en',
+  options: { maxStops?: number } = {},
+): { stop: number | null; message: string }[] {
   const issues: { stop: number | null; message: string }[] = [];
   const he = lang === 'he';
+  const maxStops = options.maxStops ?? SHIUR_LIMITS.stops;
   const add = (stop: number | null, en: string, heMsg: string) => issues.push({ stop, message: he ? heMsg : en });
-  if (!lesson.title.en.trim()) add(null, 'Give the Shiur an English title.', 'יש להזין כותרת באנגלית לשיעור.');
+  if (!lesson.title.en.trim()) add(null, 'Give the tour an English title.', 'יש להזין כותרת באנגלית לסיור.');
   if (!lesson.stops.length) add(null, 'Add at least one stop.', 'יש להוסיף לפחות תחנה אחת.');
-  if (lesson.stops.length > SHIUR_LIMITS.stops) add(null, `A Shiur holds at most ${SHIUR_LIMITS.stops} stops.`, `שיעור יכול לכלול לכל היותר ${SHIUR_LIMITS.stops} תחנות.`);
+  if (lesson.stops.length > maxStops) add(null, `This format holds at most ${maxStops} stops.`, `ניתן לכלול לכל היותר ${maxStops} תחנות.`);
   lesson.stops.forEach((stop, i) => {
     const at = i + 1;
     if (!stop.title.en.trim()) add(at, 'Give the stop an English title.', 'יש להזין כותרת באנגלית לתחנה.');
@@ -381,6 +410,7 @@ function toWire(lesson: ShiurLesson): Json {
     t: pair(lesson.title),
     ...(lesson.author ? { a: lesson.author } : {}),
     ...(lesson.description ? { d: pair(lesson.description) } : {}),
+    ...(lesson.playMode ? { m: lesson.playMode } : {}),
     s: lesson.stops.map((stop) => ({
       t: pair(stop.title),
       n: pair(stop.note),
@@ -388,6 +418,8 @@ function toWire(lesson: ShiurLesson): Json {
       ...(stop.cameraAmos
         ? { c: { p: stop.cameraAmos.pos.map(round), g: stop.cameraAmos.target.map(round), ...(stop.cameraAmos.fov !== undefined ? { f: round(stop.cameraAmos.fov) } : {}) } }
         : {}),
+      ...(stop.lighting ? { l: stop.lighting } : {}),
+      ...(stop.solarHour !== undefined ? { o: round(stop.solarHour) } : {}),
       ...(stop.keilimId ? { k: stop.keilimId } : {}),
       ...(stop.kedushahOverlay ? { z: 1 } : {}),
       ...(stop.shittah && Object.keys(stop.shittah).length ? { h: stop.shittah } : {}),
@@ -423,6 +455,7 @@ function fromWire(value: Json): Json {
     title: value.t,
     author: value.a,
     description: value.d,
+    playMode: value.m,
     stops: Array.isArray(value.s)
       ? value.s.slice(0, SHIUR_LIMITS.stops).map((raw: Json) => {
           if (!isRecord(raw)) return null;
@@ -432,6 +465,8 @@ function fromWire(value: Json): Json {
             note: raw.n,
             era: raw.e,
             cameraAmos: cam,
+            lighting: raw.l,
+            solarHour: raw.o,
             keilimId: raw.k,
             kedushahOverlay: raw.z === 1,
             shittah: raw.h,

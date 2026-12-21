@@ -28,6 +28,8 @@ import { worldMetersToTempleAmos, type AmahStandardId } from '../data/units';
 import { NARRATOR_RATES, createNarrator, type NarratorRate } from '../engine/narrator';
 import { getKedushahZone } from './minimap';
 
+import type { CloudTourSummary } from '../data/accountClient';
+
 export interface GuidedTourCallbacks {
   /**
    * A stop begins. Set its era and lighting, and start its `sequence` or leave the one that is open. Do not move the
@@ -46,6 +48,10 @@ export interface GuidedTourCallbacks {
   onPlayingChange?(playing: boolean): void;
   /** The tour was closed. Leave its sequence. Not called by `dispose()`. */
   onExit?(): void;
+  /** Optional cloud-saved custom tours surfaced inside the Guided Tour picker. */
+  getCustomTours?(): readonly CloudTourSummary[];
+  onStartCustomTour?(tourId: string): void;
+  onOpenCustomBuilder?(): void;
 }
 
 /** What a VR panel needs to draw the tour. `signature` changes when the panel must be drawn again. */
@@ -209,6 +215,7 @@ const PICKER_HTML = `
     </div>
     <p class="gt-pick-lead" data-gt="pickLead"></p>
     <div class="gt-cards" data-gt="cards"></div>
+    <div class="gt-custom" data-gt="custom" hidden></div>
     <div class="gt-pick-foot">
       <div class="gt-seg" data-gt="pickStyle" role="group">
         <button type="button" data-gt-level="full"></button>
@@ -263,6 +270,7 @@ export function createGuidedTourController(
   const pick = partsOf(picker);
   const dots = ui('dots');
   const cards = pick('cards');
+  const customBox = pick('custom');
 
   let lang: Lang = initialLang;
   let amahStandard: AmahStandardId = initialAmahStandard;
@@ -459,6 +467,67 @@ export function createGuidedTourController(
       setText(facts!, `${item.stops.length} ${t.stopCount} · ${minutes} ${t.minutes}`);
       setText(start!, t.start);
     });
+
+    const customTours = callbacks.getCustomTours?.() ?? [];
+    if (customTours.length > 0 || callbacks.onOpenCustomBuilder) {
+      const headingText: Record<Lang, string> = {
+        en: 'My Saved Tours',
+        he: 'הסיורים השמורים שלי',
+        yi: 'מיינע געהאַלטענע שפּאַצירן',
+        fr: 'Mes visites enregistrées',
+        ru: 'Мои сохранённые экскурсии',
+        es: 'Mis recorridos guardados',
+      };
+      const buildText: Record<Lang, string> = {
+        en: '+ Create Custom Tour',
+        he: '+ יצירת סיור אישי',
+        yi: '+ מאַכן אַן אייגענעם שפּאַציר',
+        fr: '+ Créer une visite',
+        ru: '+ Создать экскурсию',
+        es: '+ Crear recorrido',
+      };
+      customBox.hidden = false;
+      const nodes: Node[] = [];
+      const headRow = document.createElement('div');
+      headRow.className = 'gt-custom-head';
+      const h3 = document.createElement('h3');
+      h3.textContent = headingText[lang];
+      headRow.append(h3);
+      if (callbacks.onOpenCustomBuilder) {
+        const createBtn = document.createElement('button');
+        createBtn.type = 'button';
+        createBtn.className = 'gt-btn';
+        createBtn.textContent = buildText[lang];
+        createBtn.onclick = () => { closePicker(); callbacks.onOpenCustomBuilder?.(); };
+        headRow.append(createBtn);
+      }
+      nodes.push(headRow);
+      if (customTours.length > 0) {
+        const grid = document.createElement('div');
+        grid.className = 'gt-cards';
+        for (const ct of customTours) {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'gt-card';
+          const titleEl = document.createElement('strong');
+          titleEl.textContent = baseLang(lang) === 'he' && ct.title.he ? ct.title.he : ct.title.en;
+          const descEl = document.createElement('span');
+          descEl.textContent = ct.description ? (baseLang(lang) === 'he' && ct.description.he ? ct.description.he : ct.description.en) : '';
+          const factEl = document.createElement('small');
+          factEl.textContent = `${ct.stopCount} ${t.stopCount}`;
+          const startEl = document.createElement('em');
+          startEl.textContent = t.start;
+          card.append(titleEl, descEl, factEl, startEl);
+          card.onclick = () => { closePicker(); callbacks.onStartCustomTour?.(ct.id); };
+          grid.append(card);
+        }
+        nodes.push(grid);
+      }
+      customBox.replaceChildren(...nodes);
+    } else {
+      customBox.hidden = true;
+      customBox.replaceChildren();
+    }
   }
 
   // -------------------------------------------------------------------------

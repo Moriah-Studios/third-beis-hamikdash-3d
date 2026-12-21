@@ -1152,7 +1152,10 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: Temple
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
     </div>` : ''}
     ${itemShittosSection(e.id, lang, era)}
-    <p class="src-report-row"><button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button></p>`;
+    <p class="src-report-row">
+      <button type="button" class="src-report src-bookmark-btn" data-bookmark-source="${e.id}" data-bookmark-title="${escapeHtml(eff === 'he' ? e.titleHe : (getLocaleSourceTitle(lang, e.id) ?? e.titleEn))}" hidden>${escapeHtml(t(lang, 'bookmarkSource'))}</button>
+      <button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button>
+    </p>`;
 }
 
 export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh', era: TempleEraId = 'bayis_shlishi'): string {
@@ -1217,7 +1220,10 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
       <h4>${escapeHtml(t(lang, 'reconciliation'))}</h4>
       <p>${say(lang, text.reconciliation)}</p>
     </aside>` : ''}
-    <p class="src-report-row"><button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button></p>`;
+    <p class="src-report-row">
+      <button type="button" class="src-report src-bookmark-btn" data-bookmark-source="${e.id}" data-bookmark-title="${escapeHtml(eff === 'he' ? e.titleHe : (getLocaleSourceTitle(lang, e.id) ?? e.titleEn))}" hidden>${escapeHtml(t(lang, 'bookmarkSource'))}</button>
+      <button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button>
+    </p>`;
 }
 
 /**
@@ -1475,6 +1481,7 @@ export const shittosPanel = (lang: Lang): string => {
     ${t(lang, 'compareShittos')}
   </button>
   <div class="shittos-presets-wrap" data-shittos-pane="presets">
+    <div class="shittah-user-presets" data-ref="userShittahPresets" hidden></div>
     <h4>${t(lang, 'presets')}</h4>
     ${PRIMARY_SHITTAH_PRESETS.map((root) => {
       const rootText = localizeShittahPreset(lang, root);
