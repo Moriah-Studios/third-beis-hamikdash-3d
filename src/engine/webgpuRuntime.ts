@@ -181,10 +181,17 @@ function createPostProcessing(
   sunLight?: THREE.DirectionalLight,
 ) {
   const defaultSunDir = new THREE.Vector3(1, 0.3, 0).normalize();
+  const useTraa = typeof location !== 'undefined' && new URLSearchParams(location.search).get('traa') === '1';
   function createPipeline(withContact: boolean, withUltra: boolean) {
-    // TRAANode requires MSAA disabled (samples: 0) with MRT velocity buffer on Ultra; High/Medium keep 4x MSAA + FXAA.
-    const scenePass = pass(scene, camera, { samples: withUltra ? 0 : 4 });
-    if (withUltra) scenePass.setMRT(mrt({ output, velocity, normal: normalView, metalRough: vec2(metalness, roughness) }));
+    // Keep 4x MSAA + FXAA on Ultra by default so skinned heroes & instanced walkers never leave temporal ghost trails
+    // (Three.js velocity MRT lacks skeletal/instanced motion vectors). Opt into TRAANode explicitly via `?traa=1`.
+    const enableTraa = withUltra && useTraa;
+    const scenePass = pass(scene, camera, { samples: enableTraa ? 0 : 4 });
+    if (withUltra) {
+      scenePass.setMRT(enableTraa
+        ? mrt({ output, velocity, normal: normalView, metalRough: vec2(metalness, roughness) })
+        : mrt({ output, normal: normalView, metalRough: vec2(metalness, roughness) }));
+    }
     const rawColor = scenePass.getTextureNode('output');
     const mrtNormal = withUltra ? normalize(scenePass.getTextureNode('normal').xyz) : null;
     const mrtMetalRough = withUltra ? scenePass.getTextureNode('metalRough') : null;
@@ -249,9 +256,9 @@ function createPostProcessing(
     const edge = uv().sub(0.5).mul(2.0);
     const vig = float(1.0).sub(smoothstep(0.45, 1.48, dot(edge, edge)).mul(0.11));
     const picture = graded0.mul(mix(vec3(1.0), vec3(1.02, 0.99, 0.96), shadowW.mul(0.35))).mul(vig);
-    // Display-space anti-aliasing: TRAANode temporal reprojection on Ultra, FXAA on High/Medium.
+    // Display-space anti-aliasing: 4x MSAA + FXAA by default (zero temporal ghosting on walkers); optional TRAANode via `?traa=1`.
     const display = renderOutput(vec4(picture, 1), renderer.toneMapping, renderer.outputColorSpace);
-    const aa = withUltra
+    const aa = enableTraa
       ? traa(display, depthTex, scenePass.getTextureNode('velocity'), camera)
       : fxaa(display);
     const pipeline = new RenderPipeline(renderer, aa);

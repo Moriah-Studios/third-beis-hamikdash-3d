@@ -1086,15 +1086,20 @@ export function applyDetailedWalkGait(
   rig.rightShin.rotation.x = kneeR;
 
   const phaseRad = strideCycles * TAU;
-  const bob = Math.abs(Math.sin(phaseRad)) * (0.028 + 0.036 * sprint) * blend
-    + Math.sin(elapsed * 2.1) * 0.01 * (1 - blend);
+  const gaitBob = Math.abs(Math.sin(phaseRad)) * (0.024 + 0.030 * sprint) * blend
+    - (reach * reach) * 0.14 * gaitBlend;
+  const idleBreath = Math.sin(elapsed * 2.1) * 0.01 * (1 - blend);
   const clampedGrade = THREE.MathUtils.clamp(grade, -0.4, 0.4);
   const clampedBank = THREE.MathUtils.clamp(bank, -0.14, 0.14);
 
+  rig.leftLeg.position.y = HIP_PIVOT_Y + gaitBob;
+  rig.rightLeg.position.y = HIP_PIVOT_Y + gaitBob;
+
   if (!upperBodyOverride) {
     const armSwingAmp = THREE.MathUtils.lerp(0.46, 0.76, sprint) * blend;
-    const lSwing = -fwdL * armSwingAmp;
-    const rSwing = -fwdR * armSwingAmp;
+    // Contralateral arm swing: left arm opposes left leg (matches torso.rotation.y counter-twist).
+    const lSwing = -fwdR * armSwingAmp;
+    const rSwing = -fwdL * armSwingAmp;
     const baseElbow = THREE.MathUtils.lerp(-0.18, -1.05, sprint * blend);
     rig.leftArm.rotation.x = lSwing - 0.08;
     rig.leftForearm.rotation.x = baseElbow - Math.max(0, -lSwing) * 0.36;
@@ -1110,7 +1115,7 @@ export function applyDetailedWalkGait(
     rig.torso.rotation.x = (0.04 + 0.14 * sprint + 0.22 * Math.max(0, clampedGrade)) * blend + bowAmount * 0.72;
     rig.torso.rotation.y = (fwdL - fwdR) * 0.065 * blend;
     rig.torso.rotation.z = Math.cos(phaseRad) * 0.022 * blend + clampedBank;
-    rig.torso.position.y = TORSO_PIVOT_Y + bob;
+    rig.torso.position.y = TORSO_PIVOT_Y + gaitBob + idleBreath;
   }
 }
 

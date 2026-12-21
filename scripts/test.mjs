@@ -15732,8 +15732,10 @@ async function checkWalkingBiomechanics() {
       && loaderSrc.includes('readonly rightUp?: number;')
       && loaderSrc.includes('readonly leftUp?: number;')
       && loaderSrc.includes('readonly stairs?: number;')
-      && loaderSrc.includes('readonly hasProp?: boolean;'),
-    'sculptedHumanLoader.ts missing 60%-stance kinematics, stair support, or active hand pose solver',
+      && loaderSrc.includes('readonly hasProp?: boolean;')
+      && loaderSrc.includes('let pelvisDrop = 0;')
+      && loaderSrc.includes('Math.max(0.75, widthScale)'),
+    'sculptedHumanLoader.ts missing 60%-stance kinematics, analytical 2-bone IK pelvisDrop/widthScale, stair support, or active hand pose solver',
   );
   assert.ok(
     !loaderSrc.includes('pose.ly < 2.2') && !loaderSrc.includes('pose.ry < 2.2'),
@@ -15748,6 +15750,8 @@ async function checkWalkingBiomechanics() {
       && lifeSrc.includes('timeLag = 0')
       && lifeSrc.includes('const heroOwnsProp =')
       && lifeSrc.includes('pose.steps /= max(0.55, p.size) * cadence')
+      && lifeSrc.includes('pose.rawSteps = steps;')
+      && lifeSrc.includes('if ((pose.customHands & 1) === 0) pose.rz += 0.3 * pose.go * (cos(oldA) - cos(newA));')
       && lifeSrc.includes('pose.stairs = trip.stairs;'),
     'harHabayisLife.ts missing stateful viewer avoidance, talk pause, prop preservation, stair flag, or size-normalized steps',
   );
@@ -15773,7 +15777,9 @@ async function checkWalkingBiomechanics() {
       && hfSrc.includes('treadAt(strideCycles)')
       && hfSrc.includes('{ geo: leftFoot, bone: 9 }')
       && hfSrc.includes('{ geo: rightFoot, bone: 10 }')
-      && hfSrc.includes('if (rig.leftShin) rig.leftShin.rotation.x = 0;'),
+      && hfSrc.includes('if (rig.leftShin) rig.leftShin.rotation.x = 0;')
+      && hfSrc.includes('const lSwing = -fwdR * armSwingAmp;')
+      && hfSrc.includes('rig.leftLeg.position.y = HIP_PIVOT_Y + gaitBob;'),
     'humanFigures.ts missing 11-bone knee articulation, foot shin binding, or shared applyDetailedWalkGait()',
   );
 

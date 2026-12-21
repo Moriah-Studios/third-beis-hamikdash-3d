@@ -62,9 +62,9 @@ const ARCHETYPES = [
 ];
 
 const BEARD_LIST = [
-  { name: 'beard_neat_sculpt', swell: 0.0085, hang: 0.006, taper: 0.85, lockAmp: 0.0012, lockFreq: 210, cheekRise: 0.026 },
-  { name: 'beard_full_sculpt', swell: 0.0175, hang: 0.048, taper: 0.72, lockAmp: 0.0028, lockFreq: 185, cheekRise: 0.036 },
-  { name: 'beard_long_sculpt', swell: 0.0235, hang: 0.108, taper: 0.50, lockAmp: 0.0040, lockFreq: 170, cheekRise: 0.040 },
+  { name: 'beard_neat_sculpt', swell: 0.0080, hang: 0.006, taper: 0.62, lockAmp: 0.0010, lockFreq: 215, cheekRise: 0.024 },
+  { name: 'beard_full_sculpt', swell: 0.0155, hang: 0.044, taper: 0.44, lockAmp: 0.0022, lockFreq: 190, cheekRise: 0.032 },
+  { name: 'beard_long_sculpt', swell: 0.0185, hang: 0.096, taper: 0.34, lockAmp: 0.0028, lockFreq: 175, cheekRise: 0.036 },
 ];
 
 const HEADWEAR_LIST = [
@@ -620,8 +620,17 @@ function fitBodyRing(verts, bodyIdxs, y, hy, padX = 0.014, padZ = 0.016, filterF
   };
 }
 
-/** Add a sleeve following actual shoulder -> elbow -> wrist joints & skin radii, weighted cleanly to arm/forearm. */
-function addSleeveMesh(mesh, verts, bodyIdxs, j, side, endFrac, pad = 0.018, segs = 22) {
+/** Build a right-handed tube basis whose `addRingLoft` winding ALWAYS points strictly outward (`(u x v) . d = -1`). */
+function outwardRingBasis(dir) {
+  const d = norm3(dir);
+  const up = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const u = norm3(cross3(up, d));
+  const v = norm3(cross3(u, d));
+  return [u, v];
+}
+
+/** Add a tailored sleeve following shoulder -> elbow -> wrist joints with a solid tucked-in inner cuff rim (zero black backface hole!). */
+function addSleeveMesh(mesh, verts, vWeights, bodyIdxs, j, side, endFrac, pad = 0.018, segs = 24) {
   const isL = side === 'l';
   const sh = isL ? j.shL : j.shR;
   const el = isL ? j.elbL : j.elbR;
@@ -629,91 +638,106 @@ function addSleeveMesh(mesh, verts, bodyIdxs, j, side, endFrac, pad = 0.018, seg
   const bArm = isL ? 'bone_arm_l' : 'bone_arm_r';
   const bFore = isL ? 'bone_forearm_l' : 'bone_forearm_r';
   const cuff = add3(el, scale3(sub3(wr, el), 1 - endFrac));
+  const armDir = norm3(sub3(el, sh));
+  const cuffDir = norm3(sub3(cuff, el));
+  const armScale = clamp(dist3(sh, wr) / 0.54, 0.70, 1.05);
+  const effPad = pad * armScale;
 
-  const sampleR = (center, tAlong) => {
+  const sampleR = (center, tAlong, axisDir) => {
     let sum = 0, cnt = 0;
     for (const i of bodyIdxs) {
-      const p = verts[i];
-      if ((isL && p[0] < 0.08) || (!isL && p[0] > -0.08)) continue;
-      const d = dist3(p, center);
-      if (d < 0.095 && Math.abs(p[1] - center[1]) < 0.045) {
-        sum += Math.hypot(p[0] - center[0], p[2] - center[2]);
+      const w = vWeights[i];
+      if ((w[bArm] || 0) + (w[bFore] || 0) <= 0.45) continue;
+      const rel = sub3(verts[i], center);
+      const along = dot3(rel, axisDir);
+      if (Math.abs(along) < 0.048) {
+        sum += dist3(rel, scale3(axisDir, along));
         cnt++;
       }
     }
-    const base = cnt > 3 ? (sum / cnt) : lerp(0.056, 0.036, tAlong);
-    return Math.max(0.036, Math.min(0.082, base)) + pad;
+    const base = cnt > 3 ? (sum / cnt) : lerp(0.052, 0.032, tAlong) * armScale;
+    return clamp(base, 0.026 * armScale, 0.062 * armScale) + effPad;
   };
 
+  // Rounded deltoid shoulder cap curving smoothly inward INSIDE the sloping torso shoulder (zero boxy cap or horn!)
+  const shIn = [lerp(sh[0], 0, 0.36), sh[1] - 0.014, sh[2]];
+  const shCap = [lerp(sh[0], el[0], 0.08), sh[1] - 0.016, sh[2]];
+  const rSh = sampleR(sh, 0, armDir);
+  const rCuff = sampleR(cuff, 0.96, cuffDir) - 0.002 * armScale;
+  const [cu, cv] = outwardRingBasis(cuffDir);
   const pts = [
-    [lerp3(sh, el, -0.08), sampleR(sh, 0) + 0.008, 0.0],
-    [lerp3(sh, el, 0.25), sampleR(lerp3(sh, el, 0.25), 0.15) + 0.004, 0.15],
-    [lerp3(sh, el, 0.65), sampleR(lerp3(sh, el, 0.65), 0.35), 0.35],
-    [el, sampleR(el, 0.52) + 0.002, 0.52],
-    [lerp3(el, cuff, 0.45), sampleR(lerp3(el, cuff, 0.45), 0.75), 0.75],
-    [cuff, sampleR(cuff, 0.96) - 0.002, 1.0],
+    [shIn, rSh * 0.68, 0.0, false],
+    [shCap, rSh * 0.88, 0.08, false],
+    [lerp3(sh, el, 0.22), sampleR(lerp3(sh, el, 0.22), 0.18, armDir) * 0.98, 0.18, false],
+    [lerp3(sh, el, 0.62), sampleR(lerp3(sh, el, 0.62), 0.36, armDir), 0.36, false],
+    [el, sampleR(el, 0.52, norm3(add3(armDir, cuffDir))), 0.52, false],
+    [lerp3(el, cuff, 0.50), sampleR(lerp3(el, cuff, 0.50), 0.78, cuffDir), 0.78, false],
+    [cuff, rCuff, 0.98, false],
+    // Solid tucked-in cuff lip + short inner lining facing inward toward wrist (FrontSide only, zero dark ring!)
+    [add3(cuff, scale3(cuffDir, 0.003)), Math.max(0.020, rCuff - 0.006), 1.0, true],
+    [add3(cuff, scale3(cuffDir, -0.028)), Math.max(0.018, rCuff - 0.008), 0.94, true],
   ];
-  const lerpBasis = (dir) => {
-    const d = norm3(dir);
-    const up = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-    const u = norm3(cross3(up, d));
-    const v = norm3(cross3(d, u));
-    return [u, v];
-  };
-  const rings = pts.map(([c, rad, t], idx) => {
-    const prev = pts[Math.max(0, idx - 1)][0];
-    const next = pts[Math.min(pts.length - 1, idx + 1)][0];
-    const [uAxis, vAxis] = lerpBasis(sub3(next, prev));
+  const rings = pts.map(([c, rad, t, isLip], idx) => {
+    const prev = pts[Math.max(0, Math.min(6, idx) - 1)][0];
+    const next = pts[Math.min(6, idx + 1)][0];
+    const [uAxis, vAxis] = isLip ? [cu, cv] : outwardRingBasis(sub3(next, prev));
     return {
       c, rx: rad, rz: rad * 1.04, uAxis, vAxis,
-      foldAmp: t > 0.35 && t < 0.75 ? 0.004 : 0.0018, foldFreq: 9, phase: idx * 0.7,
+      foldAmp: !isLip && t > 0.35 && t < 0.78 ? 0.0020 * armScale : 0.0008 * armScale, foldFreq: 8, phase: idx * 0.65,
     };
   });
   addRingLoft(mesh, rings, segs, (_p, t) => {
-    const wtF = smoothstep(t, 0.36, 0.66);
+    const wtF = smoothstep(t, 0.34, 0.64);
     if (wtF <= 0.01) return { [bArm]: 1.0 };
     if (wtF >= 0.99) return { [bFore]: 1.0 };
     return { [bArm]: 1 - wtF, [bFore]: wtF };
-  }, { uScale: 1.5, vScale: 2.2 });
+  }, { capStart: true, uScale: 1.5, vScale: 2.2 });
 }
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-/** Add tailored trousers along actual hip -> knee -> ankle coordinates (bare feet remain visible below hem!). */
-function addTrouserLeg(mesh, verts, bodyIdxs, j, side, pad = 0.020, segs = 24) {
+/** Add tailored dress trousers along hip -> knee -> ankle with smooth knee ease & tucked-in ankle hem (bare feet stay clear!). */
+function addTrouserLeg(mesh, _verts, _bodyIdxs, j, side, pad = 0.024, segs = 26, tuckTop = false) {
   const isL = side === 'l';
   const hip = isL ? j.hipL : j.hipR;
   const knee = isL ? j.kneeL : j.kneeR;
   const ank = isL ? j.ankL : j.ankR;
   const bLeg = isL ? 'bone_leg_l' : 'bone_leg_r';
   const bShin = isL ? 'bone_shin_l' : 'bone_shin_r';
-  const hemY = ank[1] + 0.032; // stops cleanly above bare ankle/foot (Berachos 9:5!)
+  const hemY = ank[1] + 0.036; // cleanly above bare ankle/foot (Berachos 9:5!)
+  const hipTop = tuckTop ? [hip[0] * 0.90, hip[1] + 0.05, hip[2]] : add3(hip, [0, 0.06, 0]);
+  const hipMid = tuckTop ? [lerp(hip[0] * 0.92, knee[0], 0.24), lerp(hip[1], knee[1], 0.28), lerp(hip[2], knee[2], 0.28)] : lerp3(hip, knee, 0.28);
   const stops = [
-    [add3(hip, [0, 0.04, 0]), 0.105 + pad, 0.0],
-    [lerp3(hip, knee, 0.30), 0.095 + pad, 0.18],
-    [lerp3(hip, knee, 0.70), 0.078 + pad, 0.40],
-    [knee, 0.068 + pad, 0.56],
-    [lerp3(knee, ank, 0.45), 0.064 + pad, 0.76],
-    [[ank[0], hemY, ank[2]], 0.056 + pad * 0.7, 1.0],
+    [hipTop, tuckTop ? 0.090 : 0.106 + pad, 0.0, false],
+    [hipMid, tuckTop ? 0.095 : 0.098 + pad, 0.18, false],
+    [lerp3(hip, knee, 0.68), 0.084 + pad * 0.92, 0.40, false],
+    [knee, 0.078 + pad * 0.92, 0.56, false],
+    [lerp3(knee, ank, 0.48), 0.072 + pad * 0.88, 0.78, false],
+    [[ank[0], hemY, ank[2]], 0.068 + pad * 0.75, 1.0, false],
+    // Solid tucked-in trouser cuff rim (FrontSide outward winding flip cleanly hides hollow ankle!)
+    [[ank[0], hemY + 0.002, ank[2]], 0.058 + pad * 0.55, 1.0, true],
+    [[ank[0], hemY + 0.034, ank[2]], 0.056 + pad * 0.50, 0.96, true],
   ];
-  const rings = stops.map(([c, r, t], idx) => ({
-    c, rx: r * 0.96, rz: r * 1.05,
-    foldAmp: t > 0.3 ? 0.003 : 0.0015, foldFreq: 8, phase: idx * 0.6 + (isL ? 0 : 1.1),
+  const rings = stops.map(([c, r, t, isLip], idx) => ({
+    c, rx: r * 0.96, rz: r * 1.02,
+    foldAmp: !isLip && t > 0.3 ? 0.0022 : 0.0008, foldFreq: 8, phase: idx * 0.55 + (isL ? 0 : 1.1),
   }));
   addRingLoft(mesh, rings, segs, (_p, t) => {
-    const wtS = smoothstep(t, 0.44, 0.68);
+    const wtS = smoothstep(t, 0.42, 0.66);
     if (wtS <= 0.01) return { [bLeg]: 1.0 };
     if (wtS >= 0.99) return { [bShin]: 1.0 };
     return { [bLeg]: 1 - wtS, [bShin]: wtS };
   }, { uScale: 1.6, vScale: 2.0 });
 }
 
-/** Smoothly draped box/rib along a curve of 3D points (lapels, gartel ends, necktie, vertical mantle strips). */
-function addStrapMesh(mesh, centerPts, widths, thickness, wFn, segsAround = 10) {
+/** Smoothly draped solid ribbon/strap along a curve of 3D points (lapels, gartel ends, necktie, front mantle panels). */
+function addStrapMesh(mesh, centerPts, widths, thickness, wFn, segsAround = 12, outHint = [0, 0, 1]) {
   const rings = centerPts.map((c, idx) => {
     const prev = centerPts[Math.max(0, idx - 1)];
     const next = centerPts[Math.min(centerPts.length - 1, idx + 1)];
     const tangent = norm3(sub3(next, prev));
-    const side = norm3(cross3(tangent, [0, 0, 1]));
+    let side = cross3(outHint, tangent);
+    if (Math.hypot(side[0], side[1], side[2]) < 1e-4) side = cross3([0, 1, 0], tangent);
+    side = norm3(side);
     const out = norm3(cross3(side, tangent));
     return {
       c,
@@ -721,7 +745,7 @@ function addStrapMesh(mesh, centerPts, widths, thickness, wFn, segsAround = 10) 
       rz: thickness * 0.5,
       uAxis: side,
       vAxis: out,
-      foldAmp: 0.0008, foldFreq: 4,
+      foldAmp: 0.0004, foldFreq: 4,
     };
   });
   addRingLoft(mesh, rings, segsAround, wFn, { capStart: true, capEnd: true, uScale: 1.0, vScale: 2.0 });
@@ -873,11 +897,148 @@ function mergeMeshInto(dst, src) {
 }
 
 /**
- * Build TRUE MakeHuman-derived anatomical garments (ZERO boxy shelves, ZERO foam H-straps!).
- * Clones actual posed MakeHuman torso, sloping shoulders, sleeves, and legs directly, then extends
- * pleated skirts seamlessly from sampled hip contours!
+ * Measure torso-only cross-section ellipse `[cx, cz, rx, rz]` safely using 90th-percentile radial bounds
+ * (never inflated by stray vertices or arms), with smooth fallback dimensions.
  */
-function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bodyIdxs, j) {
+function measureTorsoSlice(pts, y, hy, padX = 0.018, padZ = 0.020, fallback = [0, 0, 0.14, 0.11]) {
+  const xs = [];
+  const zs = [];
+  for (const p of pts) {
+    if (Math.abs(p[1] - y) > hy) continue;
+    xs.push(p[0]);
+    zs.push(p[2]);
+  }
+  if (xs.length < 6) {
+    return { cx: fallback[0], cz: fallback[1], rx: fallback[2] + padX, rz: fallback[3] + padZ };
+  }
+  xs.sort((a, b) => a - b);
+  zs.sort((a, b) => a - b);
+  const lo = Math.floor(xs.length * 0.04);
+  const hi = Math.min(xs.length - 1, Math.ceil(xs.length * 0.96) - 1);
+  const x0 = xs[lo], x1 = xs[hi];
+  const z0 = zs[lo], z1 = zs[hi];
+  return {
+    cx: (x0 + x1) * 0.5,
+    cz: (z0 + z1) * 0.5,
+    rx: Math.max(0.055, (x1 - x0) * 0.5) + padX,
+    rz: Math.max(0.050, (z1 - z0) * 0.5) + padZ,
+  };
+}
+
+/** Smoothly weight skirt/coat rings across BOTH legs & shins (zero binary x=0 tearing midline!). */
+function makeSmoothSkirtWeights(j, isSeated, isGrounded) {
+  return (p) => {
+    if (p[1] >= j.spine2[1]) return { bone_chest: 1.0 };
+    if (p[1] >= j.spine4[1] - 0.03) {
+      const t = smoothstep(p[1], j.spine4[1] - 0.03, j.spine2[1]);
+      return { bone_spine: 1 - t, bone_chest: t };
+    }
+    if (p[1] >= j.pelvis[1] - 0.05) {
+      const t = smoothstep(p[1], j.pelvis[1] - 0.05, j.spine4[1] - 0.03);
+      return { bone_pelvis: 1 - t, bone_spine: t };
+    }
+    if (isSeated || isGrounded) return { bone_pelvis: 1.0 };
+    // Smooth cosine cross-midline blend (`x in [-0.10, +0.10]`) + gentle shin follow below knee height
+    const hipDrop = j.pelvis[1] - 0.05 - p[1];
+    const legFollow = smoothstep(hipDrop, 0.0, 0.26) * 0.80;
+    const pelvW = 1 - legFollow;
+    const rightShare = 1 - smoothstep(p[0], -0.10, 0.10); // x>0 => left, x<0 => right
+    const leftShare = 1 - rightShare;
+    const kneeY = (j.kneeL[1] + j.kneeR[1]) * 0.5;
+    const shinMix = smoothstep(kneeY + 0.06 - p[1], 0.0, 0.20) * 0.72;
+    const w = {};
+    if (pelvW > 0.005) w.bone_pelvis = pelvW;
+    const wLegL = legFollow * leftShare * (1 - shinMix);
+    const wShinL = legFollow * leftShare * shinMix;
+    const wLegR = legFollow * rightShare * (1 - shinMix);
+    const wShinR = legFollow * rightShare * shinMix;
+    if (wLegL > 0.005) w.bone_leg_l = wLegL;
+    if (wShinL > 0.005) w.bone_shin_l = wShinL;
+    if (wLegR > 0.005) w.bone_leg_r = wLegR;
+    if (wShinR > 0.005) w.bone_shin_r = wShinR;
+    // Normalize top-4 weights to sum exactly to 1.0
+    const top4 = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = top4.reduce((s, [, v]) => s + v, 0) || 1;
+    return Object.fromEntries(top4.map(([k, v]) => [k, v / sum]));
+  };
+}
+
+/** Smooth continuous torso-only upper garment loft from collar/neck down to `bottomY` (zero sawtooth edges!). */
+function addCleanTorsoLoft(mesh, torsoPts, j, optsT) {
+  const {
+    topY, bottomY, collarRx, collarRz, shoulderPad = 0.018, bodyPad = 0.022, hemPad = 0.026,
+    minHipRx = 0, minHipRz = 0, segs = 44, foldAmp = 0.003, foldFreq = 10, wFn, capBottom = false, tuckRim = false,
+  } = optsT;
+  const shY = (j.shL[1] + j.shR[1]) * 0.5 - 0.004;
+  const shHalfSpan = Math.abs(j.shL[0] - j.shR[0]) * 0.5;
+  const sNeck = measureTorsoSlice(torsoPts, j.neck[1] - 0.02, 0.03, 0.010, 0.012, [0, j.neck[2], collarRx, collarRz]);
+  const sSh = measureTorsoSlice(torsoPts, shY, 0.050, shoulderPad, bodyPad + 0.006, [0, j.spine1[2], 0.19, 0.118]);
+  // Natural acromion shoulder width (rounded convex slope to collar, zero boxy shelf!)
+  sSh.rx = Math.max(sSh.rx, shHalfSpan + 0.014);
+  const sChest = measureTorsoSlice(torsoPts, j.spine2[1] + 0.08, 0.045, bodyPad, bodyPad + 0.004, [0, j.spine2[2], 0.175, 0.12]);
+  const sWaist = measureTorsoSlice(torsoPts, j.spine4[1] + 0.02, 0.045, bodyPad, bodyPad, [0, j.spine4[2], 0.145, 0.105]);
+  const sHip = measureTorsoSlice(torsoPts, j.pelvis[1] - 0.01, 0.045, hemPad, hemPad, [0, j.pelvis[2], 0.165, 0.118]);
+  sNeck.cx = 0; sSh.cx = 0; sChest.cx = 0; sWaist.cx = 0; sHip.cx = 0;
+  // Anatomical floors relative to chest so waist/hip never collapse when legW excludes hip vertices
+  sWaist.rx = Math.max(sWaist.rx, sChest.rx * 0.84);
+  sWaist.rz = Math.max(sWaist.rz, sChest.rz * 0.86);
+  sHip.rx = Math.max(sHip.rx, sWaist.rx * 1.08);
+  sHip.rz = Math.max(sHip.rz, sWaist.rz * 1.06);
+  if (minHipRx > 0) sHip.rx = Math.max(sHip.rx, minHipRx);
+  if (minHipRz > 0) sHip.rz = Math.max(sHip.rz, minHipRz);
+  // Keep waist gently proportional when hip hem is widened (e.g. suit jacket clearing tailored trousers)
+  sWaist.rx = Math.max(sWaist.rx, sHip.rx * 0.84);
+  sWaist.rz = Math.max(sWaist.rz, sHip.rz * 0.86);
+
+  const rawLevels = [
+    { y: bottomY, sl: sHip, f: foldAmp, dy: 0 },
+    { y: lerp(bottomY, j.spine4[1], 0.52), sl: sHip, f: foldAmp * 0.7, dy: 0 },
+    { y: j.spine4[1] + 0.02, sl: sWaist, f: foldAmp * 0.35, dy: 0 },
+    { y: j.spine2[1] + 0.08, sl: sChest, f: foldAmp * 0.2, dy: 0 },
+    { y: shY, sl: sSh, f: 0.001, dy: 0 },
+    { y: lerp(shY, topY, 0.36), sl: { cx: 0, cz: lerp(sSh.cz, sNeck.cz, 0.30), rx: lerp(sSh.rx, collarRx, 0.18), rz: lerp(sSh.rz, collarRz, 0.24) }, f: 0, dy: 0 },
+    { y: lerp(shY, topY, 0.70), sl: { cx: 0, cz: lerp(sSh.cz, sNeck.cz, 0.68), rx: lerp(sSh.rx, collarRx, 0.58), rz: lerp(sSh.rz, collarRz, 0.62) }, f: 0, dy: 0 },
+    { y: topY, sl: { cx: 0, cz: sNeck.cz, rx: collarRx, rz: collarRz }, f: 0, dy: 0 },
+  ].filter((lv) => lv.y >= bottomY - 0.002 && lv.y <= topY + 0.002);
+  rawLevels.sort((a, b) => a.y - b.y);
+
+  const rings = rawLevels.map((lv, idx) => ({
+    c: [0, lv.y, lv.sl.cz],
+    rx: lv.sl.rx,
+    rz: lv.sl.rz,
+    foldAmp: lv.f, foldFreq, phase: idx * 0.35,
+  }));
+  if (tuckRim && rings.length > 0) {
+    const r0 = rings[0];
+    rings.unshift(
+      { c: [0, r0.c[1] + 0.024, r0.c[2]], rx: r0.rx - 0.006, rz: r0.rz - 0.006, foldAmp: 0, foldFreq },
+      { c: [0, r0.c[1] + 0.003, r0.c[2]], rx: r0.rx - 0.003, rz: r0.rz - 0.003, foldAmp: 0, foldFreq },
+    );
+  }
+  addRingLoft(mesh, rings, segs, wFn, { capStart: capBottom, capEnd: false, uScale: 2.2, vScale: 2.0 });
+  return { sNeck, sSh, sChest, sWaist, sHip };
+}
+
+/** Add a clean horizontal wrapped waist belt / sash / gartel ring around measured torso waist. */
+function addWaistBand(mesh, torsoPts, yCenter, halfHeight, pad = 0.032, segs = 40) {
+  const s = measureTorsoSlice(torsoPts, yCenter, Math.max(0.04, halfHeight + 0.015), pad, pad, [0, 0, 0.155, 0.115]);
+  s.cx = 0;
+  const rings = [
+    { c: [0, yCenter - halfHeight, s.cz], rx: s.rx - 0.006, rz: s.rz - 0.006 },
+    { c: [0, yCenter - halfHeight + 0.004, s.cz], rx: s.rx, rz: s.rz },
+    { c: [0, yCenter, s.cz], rx: s.rx + 0.004, rz: s.rz + 0.004 },
+    { c: [0, yCenter + halfHeight - 0.004, s.cz], rx: s.rx, rz: s.rz },
+    { c: [0, yCenter + halfHeight, s.cz], rx: s.rx - 0.006, rz: s.rz - 0.006 },
+  ];
+  addRingLoft(mesh, rings, segs, () => ({ bone_pelvis: 0.45, bone_spine: 0.55 }), { uScale: 2.4, vScale: 1.0 });
+  return s;
+}
+
+/**
+ * Build TRUE clean tailored garments around real MakeHuman anatomy — ZERO jagged `extractBodyShell` edges,
+ * ZERO spandex leggings, ZERO ripped paper collars, ZERO black sleeve cuff rings, ZERO chest vests on women!
+ */
+function buildArchetypeGarments(spec, posedVerts, _bodyFaces, _vNorm, vWeights, bodyIdxs, j) {
   const garment = newMesh(true, false);
   const trim = newMesh(true, false);
   const shirt = newMesh(true, false);
@@ -886,224 +1047,226 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
   const isSuit = spec.garment === 'suit';
   const isKapote = spec.garment === 'kapote';
   const isWoman = spec.kind === 'woman';
-  const collarY = j.neck[1] - 0.030;
-  const waistY = j.spine4[1] + 0.025;
-  const hipY = j.pelvis[1] - 0.02;
-  const wristDist = isSuit || isKapote ? 0.095 : 0.14;
+  const isChild = spec.kind === 'child';
+  const collarY = j.neck[1] - 0.022;
+  const waistY = j.spine4[1] + 0.028;
+  const hipY = j.pelvis[1] - 0.020;
 
-  // Helpers filtering torso vs arms/hands/head/legs directly from MakeHuman 15-bone weights
   const armW = (vi) => (vWeights[vi].bone_arm_l || 0) + (vWeights[vi].bone_forearm_l || 0) + (vWeights[vi].bone_arm_r || 0) + (vWeights[vi].bone_forearm_r || 0);
+  const legW = (vi) => (vWeights[vi].bone_leg_l || 0) + (vWeights[vi].bone_shin_l || 0) + (vWeights[vi].bone_foot_l || 0)
+    + (vWeights[vi].bone_leg_r || 0) + (vWeights[vi].bone_shin_r || 0) + (vWeights[vi].bone_foot_r || 0);
   const handSet = spec.handSet || new Set();
-  const torsoWeightOk = (f) => f.v.every((vi) => {
-    const p = posedVerts[vi];
-    if (p[1] >= collarY) return false;
-    if (handSet.has(vi)) return false;
-    if (dist3(p, j.hndL) < wristDist || dist3(p, j.hndR) < wristDist) return false;
-    if (dist3(p, j.hnd3L) < 0.14 || dist3(p, j.hnd3R) < 0.14) return false;
-    return true;
-  });
-  // Strictly torso/pelvis/thigh verts (NO arms or hands!) for clean hip/waist skirt contour sampling
   const torsoOnlyPts = [];
   for (const vi of bodyIdxs) {
-    if (armW(vi) < 0.25 && !handSet.has(vi)) torsoOnlyPts.push(posedVerts[vi]);
+    if (armW(vi) < 0.20 && legW(vi) < 0.25 && !handSet.has(vi)) torsoOnlyPts.push(posedVerts[vi]);
   }
-  const isLegVert = (vi) => (vWeights[vi].bone_leg_l || 0) + (vWeights[vi].bone_shin_l || 0) + (vWeights[vi].bone_leg_r || 0) + (vWeights[vi].bone_shin_r || 0) > 0.35;
-  const skirtW = (p) => {
-    if (p[1] >= j.spine2[1]) return { bone_chest: 1.0 };
-    if (p[1] >= j.spine4[1] - 0.04) { const t = smoothstep(p[1], j.spine4[1] - 0.04, j.spine2[1]); return { bone_spine: 1 - t, bone_chest: t }; }
-    if (p[1] >= j.pelvis[1] - 0.08) { const t = smoothstep(p[1], j.pelvis[1] - 0.08, j.spine4[1] - 0.04); return { bone_pelvis: 1 - t, bone_spine: t }; }
-    if (isSeated || isGrounded) return { bone_pelvis: 1.0 };
-    const legB = p[0] >= 0 ? 'bone_leg_l' : 'bone_leg_r';
-    const wt = smoothstep(j.pelvis[1] - 0.08 - p[1], 0.0, 0.24);
-    return { bone_pelvis: 1 - wt * 0.72, [legB]: wt * 0.72 };
+  const skirtW = makeSmoothSkirtWeights(j, isSeated, isGrounded);
+  const sNeckBase = measureTorsoSlice(torsoOnlyPts, collarY - 0.01, 0.025, 0.008, 0.010, [0, j.neck[2], 0.072, 0.072]);
+  const neckRx = Math.max(0.068, Math.min(0.088, sNeckBase.rx));
+  const neckRz = Math.max(0.068, Math.min(0.088, sNeckBase.rz));
+
+  // Soft tailored shoulders + wrist cuffs
+  const sleeveEnd = isSuit || isKapote ? 0.07 : (isSeated ? 0.12 : (isGrounded ? 0.14 : 0.12));
+  const sleevePad = isSuit || isKapote ? 0.020 : 0.022;
+  addSleeveMesh(garment, posedVerts, vWeights, bodyIdxs, j, 'l', sleeveEnd, sleevePad, 24);
+  addSleeveMesh(garment, posedVerts, vWeights, bodyIdxs, j, 'r', sleeveEnd, sleevePad, 24);
+
+  const makeEllipseContour = (sl, segs = 44) => {
+    const r = [];
+    for (let k = 0; k < segs; k++) {
+      const a = (k / segs) * TAU;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      r.push((sl.rx * sl.rz) / Math.hypot(sl.rz * ca, sl.rx * sa));
+    }
+    return { cx: 0, cz: sl.cz, y: 0, r, foldAmp: 0.006 };
   };
 
-  if (isSuit) {
-    // 1. Tailored MakeHuman trousers (waist -> bare ankles, Berachos 9:5 barefoot!)
-    const trousers = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => posedVerts[vi][1] <= waistY + 0.04 && posedVerts[vi][1] >= j.ankL[1] + 0.032 && armW(vi) < 0.25),
-    (p, vi) => lerp(0.014, 0.017, smoothstep(p[1], j.ankL[1], waistY)) + (isLegVert(vi) ? 0.002 : 0),
-    3);
-    mergeMeshInto(trim, trousers);
+  if (isSuit || isKapote) {
+    // 1. Clean tailored dress trousers tucked cleanly inside jacket/kapote hem (zero hip bulge clipping!)
+    addTrouserLeg(trim, posedVerts, bodyIdxs, j, 'l', 0.020, 26, true);
+    addTrouserLeg(trim, posedVerts, bodyIdxs, j, 'r', 0.020, 26, true);
+    if (isSuit) {
+      const sPelv = measureTorsoSlice(torsoOnlyPts, hipY, 0.055, 0.016, 0.018, [0, j.pelvis[2], 0.165, 0.120]);
+      addRingLoft(trim, [
+        { c: [sPelv.cx, hipY - 0.03, sPelv.cz], rx: sPelv.rx * 0.86, rz: sPelv.rz * 0.86 },
+        { c: [sPelv.cx, waistY, sPelv.cz], rx: sPelv.rx * 0.84, rz: sPelv.rz * 0.84 },
+      ], 34, () => ({ bone_pelvis: 1.0 }), { uScale: 1.8, vScale: 1.0 });
+    }
 
-    // 2. Crisp white shirt collar + narrow chest V-neck + cuffs hugging real chest & neck
-    const shirtBody = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => {
-        const p = posedVerts[vi];
-        return p[1] >= waistY && p[1] <= collarY + 0.036 && Math.abs(p[0]) < 0.13 && p[2] > -0.075 && armW(vi) < 0.25;
-      }),
-    (p) => (p[1] > collarY ? 0.006 : 0.008), 2);
-    mergeMeshInto(shirt, shirtBody);
-    // Peeked crisp white shirt cuffs right beyond suit sleeve ends (excluding fingers!)
-    const cuffs = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => {
-        if (handSet.has(vi)) return false;
-        const p = posedVerts[vi];
-        const dL = dist3(p, j.hndL), dR = dist3(p, j.hndR);
-        return (dL >= 0.068 && dL <= 0.112) || (dR >= 0.068 && dR <= 0.112);
-      }),
-    () => 0.014, 1);
-    mergeMeshInto(shirt, cuffs);
+    // 2. Crisp tailored white dress shirt collar + sharp V-triangle placket + peeking wrist cuffs
+    addRingLoft(shirt, [
+      { c: [sNeckBase.cx, collarY - 0.032, sNeckBase.cz], rx: neckRx + 0.008, rz: neckRz + 0.008 },
+      { c: [sNeckBase.cx, collarY + 0.008, sNeckBase.cz], rx: neckRx * 0.98 + 0.004, rz: neckRz * 0.98 + 0.004 },
+      { c: [sNeckBase.cx, collarY + 0.036, sNeckBase.cz], rx: neckRx * 0.95 + 0.002, rz: neckRz * 0.95 + 0.002 },
+    ], 32, () => ({ bone_chest: 0.6, bone_neck: 0.4 }), { uScale: 1.5, vScale: 1.0 });
+    const sChestRef = measureTorsoSlice(torsoOnlyPts, j.spine2[1] + 0.08, 0.045, 0.022, 0.026, [0, j.spine2[2], 0.175, 0.12]);
+    // Sharp tapered white V-shirt triangle (wider at collar, tapering cleanly to a point — NOT an oval pill!)
+    addStrapMesh(shirt, [
+      [0, j.spine2[1] + 0.05, sChestRef.cz + sChestRef.rz + 0.003],
+      [0, lerp(j.spine2[1] + 0.05, collarY, 0.36), sChestRef.cz + sChestRef.rz + 0.005],
+      [0, lerp(j.spine2[1] + 0.05, collarY, 0.72), lerp(sChestRef.cz + sChestRef.rz, sNeckBase.cz + neckRz, 0.58) + 0.006],
+      [0, collarY - 0.002, sNeckBase.cz + neckRz + 0.003],
+    ], [0.008, 0.042, 0.086, 0.112], 0.008, () => ({ bone_chest: 1.0 }), 12);
+    // Crisp peeking white shirt cuffs
+    for (const side of ['l', 'r']) {
+      const isL = side === 'l';
+      const el = isL ? j.elbL : j.elbR;
+      const wr = isL ? j.hndL : j.hndR;
+      const cPos0 = lerp3(el, wr, 1 - sleeveEnd - 0.02);
+      const cPos1 = lerp3(el, wr, 1 - Math.max(0.015, sleeveEnd - 0.045));
+      const [cu, cv] = outwardRingBasis(sub3(cPos1, cPos0));
+      addRingLoft(shirt, [
+        { c: cPos0, rx: 0.044, rz: 0.046, uAxis: cu, vAxis: cv },
+        { c: cPos1, rx: 0.042, rz: 0.044, uAxis: cu, vAxis: cv },
+      ], 18, () => ({ [isL ? 'bone_forearm_l' : 'bone_forearm_r']: 1.0 }), { capEnd: true });
+    }
 
-    // 3. Tailored wool suit jacket directly from MakeHuman upper torso + sloping shoulders + sleeves (ends cleanly at hip -> lofted straight skirt, NO crotch pinch!)
-    const jacket = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) => {
-      if (!torsoWeightOk(f)) return false;
-      if (f.v.some((vi) => posedVerts[vi][1] < hipY + 0.01)) return false;
-      const cx = f.v.reduce((s, vi) => s + posedVerts[vi][0], 0) / f.v.length;
-      const cy = f.v.reduce((s, vi) => s + posedVerts[vi][1], 0) / f.v.length;
-      const cz = f.v.reduce((s, vi) => s + posedVerts[vi][2], 0) / f.v.length;
-      if (cz > 0.02 && cy > j.spine2[1] + 0.05) {
-        const vHalf = lerp(0.016, 0.052, smoothstep(cy, j.spine2[1] + 0.06, collarY));
-        if (Math.abs(cx) < vHalf) return false;
+    // 3. Smooth jacket (suit) or long silk frock coat (kapote) with crisp hip clearance & proud notched lapels
+    const slices = addCleanTorsoLoft(garment, torsoOnlyPts, j, {
+      topY: collarY + 0.004,
+      bottomY: isSuit ? spec.skirtY : hipY - 0.02,
+      collarRx: neckRx + 0.014,
+      collarRz: neckRz + 0.014,
+      shoulderPad: 0.024,
+      bodyPad: 0.022,
+      hemPad: isSuit ? 0.046 : 0.036,
+      minHipRx: isSuit ? Math.max(Math.abs(j.hipL[0]), Math.abs(j.hipR[0])) + 0.114 : 0,
+      minHipRz: isSuit ? 0.144 : 0,
+      segs: 44,
+      foldAmp: isSuit ? 0.0020 : 0.0028,
+      foldFreq: 10,
+      wFn: skirtW,
+      tuckRim: isSuit,
+    });
+    if (isKapote) {
+      const skirtContour = makeEllipseContour(slices.sHip, 44);
+      appendPleatedSkirt(garment, skirtContour, [
+        { y: hipY, scale: 1.005, fold: 0.001, freq: 12 },
+        { y: hipY - 0.16, scale: 1.07, fold: 0.006, freq: 12, phase: 0.2 },
+        { y: 0.50, scale: 1.13, fold: 0.009, freq: 12, phase: 0.45 },
+        { y: spec.skirtY, scale: 1.18, fold: 0.012, freq: 12, phase: 0.65 },
+        { y: spec.skirtY + 0.003, scale: 1.14, fold: 0.006, freq: 12, phase: 0.65 },
+      ], 44, skirtW, 2.4, 2.0);
+      // Clean horizontal wrapped silk gartel + slender hanging side tails
+      const gSlice = addWaistBand(trim, torsoOnlyPts, waistY - 0.01, 0.026, 0.034, 40);
+      for (const [sx, dy] of [[gSlice.rx * 0.54, 0.34], [gSlice.rx * 0.72, 0.28]]) {
+        const gz = gSlice.cz + gSlice.rz * 0.86;
+        addStrapMesh(trim, [
+          [sx, waistY - 0.02, gz],
+          [sx + 0.012, waistY - dy * 0.52, gz + 0.018],
+          [sx + 0.018, waistY - dy, gz + 0.022],
+        ], [0.020, 0.018, 0.015], 0.006, () => ({ bone_pelvis: 1.0 }), 8);
       }
-      return true;
-    },
-    (p) => {
-      if (p[1] < hipY + 0.06) return 0.032;
-      if (p[1] < waistY + 0.04) return 0.026;
-      return 0.022;
-    }, 4);
-    mergeMeshInto(garment, jacket);
-    const jContour = sampleContourRing(posedVerts, torsoOnlyPts, hipY + 0.02, 0.06, 0.028, 40, 0, j.pelvis[2], 0.16, 0.12);
-    appendPleatedSkirt(garment, jContour, [
-      { y: hipY + 0.08, scale: 0.96, fold: 0.001, freq: 8 },
-      { y: hipY - 0.02, scale: 1.03, fold: 0.002, freq: 10 },
-      { y: spec.skirtY, scale: 1.07, fold: 0.003, freq: 12 },
-    ], 40, skirtW, 2.2, 2.0);
-
-    // 4. Thin tailored notched lapels (+0.004 m surface hug, solidified in Blender!)
-    const lapelShell = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => {
-        const p = posedVerts[vi];
-        if (p[2] <= 0.03 || p[1] < j.spine2[1] + 0.03 || p[1] > collarY) return false;
-        const vHalf = lerp(0.012, 0.062, smoothstep(p[1], j.spine2[1] + 0.06, collarY));
-        return Math.abs(p[0]) >= vHalf - 0.004 && Math.abs(p[0]) <= vHalf + 0.048;
-      }),
-    () => 0.029, 2);
-    mergeMeshInto(garment, lapelShell);
-
-    // 5. Slender silk necktie hugging the white shirt V-neck surface (`+0.012 m`)
-    const tieShell = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => {
-        const p = posedVerts[vi];
-        if (p[2] <= 0.05 || p[1] < j.spine2[1] + 0.06 || p[1] > collarY - 0.005) return false;
-        const w = lerp(0.022, 0.014, smoothstep(p[1], j.spine2[1] + 0.06, collarY));
-        return Math.abs(p[0]) <= w;
-      }),
-    () => 0.014, 1);
-    mergeMeshInto(trim, tieShell);
-  } else if (isKapote) {
-    // 1. Dark trousers below coat knee area (strictly inside coat!)
-    const trousers = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => posedVerts[vi][1] <= 0.62 && posedVerts[vi][1] >= j.ankL[1] + 0.032 && armW(vi) < 0.25),
-    () => 0.014, 3);
-    mergeMeshInto(trim, trousers);
-
-    // 2. Crisp white shirt collar band
-    const shirtCollar = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => posedVerts[vi][1] >= j.spine1[1] + 0.04 && posedVerts[vi][1] <= collarY + 0.038 && Math.abs(posedVerts[vi][0]) < 0.11 && posedVerts[vi][2] > -0.075 && armW(vi) < 0.25),
-    () => 0.007, 2);
-    mergeMeshInto(shirt, shirtCollar);
-
-    // 3. Long silk brocade kapote upper body + sloping shoulders + sleeves directly from MakeHuman
-    const upperCoat = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      torsoWeightOk(f) && f.v.every((vi) => {
-        const p = posedVerts[vi];
-        if (p[1] < hipY - 0.06) return false;
-        if (p[2] > 0.02 && p[1] > j.spine1[1] + 0.04) {
-          const vHalf = lerp(0.010, 0.050, smoothstep(p[1], j.spine1[1] + 0.04, collarY));
-          if (Math.abs(p[0]) < vHalf) return false;
-        }
-        return true;
-      }),
-    (p) => (p[1] < hipY + 0.06 ? 0.034 : (p[1] < waistY + 0.04 ? 0.026 : 0.022)), 4);
-    mergeMeshInto(garment, upperCoat);
-
-    // Seamless pleated lower kapote skirt extending cleanly from TORSO-ONLY hip contour down to 0.30 m (NO hand inflation!)
-    const contour = sampleContourRing(posedVerts, torsoOnlyPts, hipY - 0.02, 0.07, 0.026, 42, 0, j.pelvis[2], 0.16, 0.12);
-    appendPleatedSkirt(garment, contour, [
-      { y: hipY + 0.03, scale: 0.94, fold: 0.002, freq: 12 },
-      { y: hipY - 0.16, scale: 1.05, fold: 0.006, freq: 12, phase: 0.2 },
-      { y: 0.52, scale: 1.14, fold: 0.010, freq: 12, phase: 0.4 },
-      { y: spec.skirtY, scale: 1.24, fold: 0.014, freq: 12, phase: 0.6 },
-    ], 42, skirtW, 2.4, 2.0);
-
-    // Waist gartel extracted directly from real coat waist + slim hanging hip tails
-    const gartel = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => posedVerts[vi][1] >= waistY - 0.032 && posedVerts[vi][1] <= waistY + 0.026 && armW(vi) < 0.25),
-    () => 0.035, 3);
-    mergeMeshInto(trim, gartel);
-    for (const sx of [0.075, 0.115]) {
-      const gz = contour.cz + contour.r[Math.floor(42 * 0.25)] * 0.92;
+    }
+    // Crisp proud notched lapels framing the sharp white shirt V-triangle (suit & kapote)
+    for (const s of [-1, 1]) {
+      const topZ = sNeckBase.cz + neckRz + 0.010;
+      const midZ = slices.sChest.cz + slices.sChest.rz + 0.012;
+      const botZ = slices.sWaist.cz + slices.sWaist.rz + 0.010;
+      addStrapMesh(garment, [
+        [s * (neckRx * 0.88), collarY + 0.012, topZ - 0.006],
+        [s * 0.072, lerp(collarY, j.spine2[1] + 0.05, 0.38), lerp(topZ, midZ, 0.42) + 0.012],
+        [s * 0.044, j.spine2[1] + 0.06, midZ + 0.010],
+        [s * 0.015, waistY + 0.04, botZ + 0.006],
+      ], [0.036, 0.056, 0.044, 0.026], 0.012, () => ({ bone_chest: 0.85, bone_spine: 0.15 }), 10);
+    }
+    if (isSuit) {
+      // Clean slender silk necktie seated in front of sharp white V-shirt
+      const topZ = sNeckBase.cz + neckRz + 0.016;
+      const midZ = slices.sChest.cz + slices.sChest.rz + 0.014;
       addStrapMesh(trim, [
-        [sx, waistY - 0.015, gz],
-        [sx + 0.012, waistY - 0.18, gz + 0.018],
-        [sx + 0.022, waistY - 0.34, gz + 0.024],
-      ], [0.018, 0.016, 0.014], 0.005, () => ({ bone_pelvis: 1.0 }), 6);
+        [0, collarY + 0.012, topZ - 0.002],
+        [0, collarY - 0.016, topZ + 0.004],
+        [0, lerp(collarY, j.spine2[1] + 0.05, 0.50), lerp(topZ, midZ, 0.52) + 0.008],
+        [0, j.spine2[1] + 0.04, midZ + 0.006],
+        [0, waistY + 0.05, slices.sWaist.cz + slices.sWaist.rz + 0.010],
+      ], [0.026, 0.022, 0.030, 0.042, 0.016], 0.009, () => ({ bone_chest: 1.0 }), 10);
     }
   } else {
-    // Ancient Judean wool tunic / dress / seated / grounded:
-    // Upper tunic + sloping shoulders + sleeves directly from MakeHuman!
-    const upperCutY = isGrounded ? (j.pelvis[1] + 0.02) : (isSeated ? (j.pelvis[1] - 0.02) : (hipY - 0.05));
-    const upperTunic = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      torsoWeightOk(f) && f.v.every((vi) => posedVerts[vi][1] >= upperCutY && !(isGrounded && isLegVert(vi))),
-    (p) => (p[1] < hipY + 0.06 ? 0.030 : 0.022), 4);
-    mergeMeshInto(garment, upperTunic);
+    // Clean continuous draped tunic/dress/seated/grounded robe (NO ragged vests, NO woman tallit!)
+    const upperCutY = isGrounded ? (j.pelvis[1] + 0.02) : (isSeated ? (j.pelvis[1] - 0.01) : (hipY - 0.02));
+    const slices = addCleanTorsoLoft(garment, torsoOnlyPts, j, {
+      topY: collarY + 0.008,
+      bottomY: upperCutY,
+      collarRx: neckRx + 0.012,
+      collarRz: neckRz + 0.012,
+      shoulderPad: 0.022,
+      bodyPad: 0.022,
+      hemPad: 0.026,
+      segs: 44,
+      foldAmp: 0.0032,
+      foldFreq: 12,
+      wFn: skirtW,
+    });
+    // Clean rounded neckline collar band
+    addRingLoft(trim, [
+      { c: [sNeckBase.cx, collarY - 0.008, sNeckBase.cz], rx: neckRx + 0.018, rz: neckRz + 0.018 },
+      { c: [sNeckBase.cx, collarY + 0.014, sNeckBase.cz], rx: neckRx + 0.014, rz: neckRz + 0.014 },
+      { c: [sNeckBase.cx, collarY + 0.022, sNeckBase.cz], rx: neckRx + 0.006, rz: neckRz + 0.006 },
+    ], 36, () => ({ bone_chest: 0.8, bone_neck: 0.2 }), { uScale: 2.0, vScale: 1.0 });
 
+    const skirtContour = makeEllipseContour(slices.sHip, 44);
     if (isGrounded) {
-      // Smooth bell drape flowing seamlessly from tunic waist over folded cross-legged thighs & knees down to ground (y=0.02 m)
-      const contour = sampleContourRing(posedVerts, torsoOnlyPts, upperCutY + 0.04, 0.07, 0.022, 44, 0, j.pelvis[2], 0.14, 0.11);
-      contour.r = contour.r.map((r) => Math.min(r, 0.21));
-      const kneeTopY = Math.max(0.14, (j.kneeL[1] + j.kneeR[1]) * 0.5 + 0.06);
-      appendPleatedSkirt(garment, contour, [
-        { y: upperCutY + 0.06, scale: 0.92, fold: 0.001, freq: 10 },
-        { y: upperCutY - 0.01, scale: 1.08, fold: 0.004, freq: 12, phase: 0.1 },
-        { y: kneeTopY, scaleX: 1.56, scaleZ: 1.46, cz: j.pelvis[2] + 0.14, fold: 0.008, freq: 14, phase: 0.3 },
-        { y: Math.max(0.07, kneeTopY * 0.5), scaleX: 1.78, scaleZ: 1.66, cz: j.pelvis[2] + 0.18, fold: 0.012, freq: 14, phase: 0.6 },
-        { y: spec.skirtY, scaleX: 1.72, scaleZ: 1.60, cz: j.pelvis[2] + 0.16, fold: 0.012, freq: 14, phase: 0.8 },
-      ], 44, skirtW, 2.5, 2.0);
+      // Grounded cross-legged robe drape matched seamlessly to torso sHip flush onto y = 0.012 m
+      const kneeTopY = Math.max(0.16, (j.kneeL[1] + j.kneeR[1]) * 0.5 + 0.06);
+      appendPleatedSkirt(garment, skirtContour, [
+        { y: upperCutY + 0.02, scale: 1.005, fold: 0.001, freq: 10 },
+        { y: upperCutY - 0.04, scaleX: 1.16, scaleZ: 1.14, cz: j.pelvis[2] + 0.03, fold: 0.004, freq: 12 },
+        { y: kneeTopY, scaleX: 1.40, scaleZ: 1.34, cz: j.pelvis[2] + 0.09, fold: 0.007, freq: 14, phase: 0.2 },
+        { y: kneeTopY * 0.48, scaleX: 1.50, scaleZ: 1.42, cz: j.pelvis[2] + 0.11, fold: 0.009, freq: 14, phase: 0.5 },
+        { y: spec.skirtY, scaleX: 1.46, scaleZ: 1.38, cz: j.pelvis[2] + 0.09, fold: 0.007, freq: 14, phase: 0.7 },
+        { y: 0.012, scaleX: 1.26, scaleZ: 1.20, cz: j.pelvis[2] + 0.08, fold: 0.003, freq: 12, phase: 0.7 },
+      ], 44, skirtW, 2.4, 2.0);
     } else if (isSeated) {
-      // Draped lap robe sweeping smoothly from TORSO-ONLY waist contour over horizontal thighs & vertical calves
+      // Tailored seated lap drape matched seamlessly to torso sHip covering knees & ankles cleanly
       const kneeZ = (j.kneeL[2] + j.kneeR[2]) * 0.5;
       const kneeY = (j.kneeL[1] + j.kneeR[1]) * 0.5;
-      const contour = sampleContourRing(posedVerts, torsoOnlyPts, upperCutY + 0.04, 0.07, 0.022, 44, 0, j.pelvis[2], 0.15, 0.11);
-      appendPleatedSkirt(garment, contour, [
-        { y: upperCutY + 0.06, scale: 0.95, fold: 0.002, freq: 12 },
-        { y: kneeY + 0.08, scaleX: 1.18, scaleZ: 1.35, cz: kneeZ * 0.36, fold: 0.006, freq: 12, phase: 0.2 },
-        { y: kneeY + 0.01, scaleX: 1.28, scaleZ: 1.52, cz: kneeZ * 0.56, fold: 0.008, freq: 14, phase: 0.4 },
-        { y: kneeY - 0.16, scaleX: 1.26, scaleZ: 1.48, cz: kneeZ * 0.56, fold: 0.011, freq: 14, phase: 0.7 },
-        { y: spec.skirtY, scaleX: 1.28, scaleZ: 1.46, cz: kneeZ * 0.54, fold: 0.013, freq: 12, phase: 1.0 },
-      ], 44, skirtW, 2.5, 2.2);
+      appendPleatedSkirt(garment, skirtContour, [
+        { y: upperCutY + 0.02, scale: 1.005, fold: 0.001, freq: 12 },
+        { y: kneeY + 0.09, scaleX: 1.14, scaleZ: 1.26, cz: kneeZ * 0.30, fold: 0.005, freq: 12, phase: 0.2 },
+        { y: kneeY + 0.01, scaleX: 1.28, scaleZ: 1.44, cz: kneeZ * 0.52, fold: 0.008, freq: 14, phase: 0.4 },
+        { y: kneeY - 0.18, scaleX: 1.32, scaleZ: 1.40, cz: kneeZ * 0.52, fold: 0.010, freq: 14, phase: 0.65 },
+        { y: spec.skirtY, scaleX: 1.34, scaleZ: 1.38, cz: kneeZ * 0.50, fold: 0.011, freq: 12, phase: 0.9 },
+      ], 44, skirtW, 2.4, 2.2);
     } else {
-      // Flowing standing robe/dress welded seamlessly from TORSO-ONLY hip contour!
-      const flare = isWoman ? 1.50 : 1.32;
-      const contour = sampleContourRing(posedVerts, torsoOnlyPts, hipY - 0.01, 0.07, 0.022, 42, 0, j.pelvis[2], 0.15, 0.11);
-      appendPleatedSkirt(garment, contour, [
-        { y: hipY + 0.04, scale: 0.95, fold: 0.002, freq: 12 },
-        { y: hipY - 0.16, scale: 1.06, fold: 0.007, freq: 12, phase: 0.2 },
-        { y: (hipY + spec.skirtY) * 0.48, scale: lerp(1.06, flare, 0.55), fold: 0.011, freq: 12, phase: 0.5 },
-        { y: spec.skirtY, scale: flare, fold: 0.015, freq: 12, phase: 0.8 },
-      ], 42, skirtW, 2.5, 2.2);
+      const flare = isWoman ? 1.42 : 1.28;
+      appendPleatedSkirt(garment, skirtContour, [
+        { y: upperCutY + 0.02, scale: 1.005, fold: 0.001, freq: 12 },
+        { y: hipY - 0.18, scale: 1.07, fold: 0.006, freq: 12, phase: 0.2 },
+        { y: (hipY + spec.skirtY) * 0.48, scale: lerp(1.07, flare, 0.55), fold: 0.010, freq: 12, phase: 0.5 },
+        { y: spec.skirtY, scale: flare, fold: 0.013, freq: 12, phase: 0.8 },
+        { y: spec.skirtY + 0.004, scale: flare - 0.04, fold: 0.007, freq: 12, phase: 0.8 },
+      ], 44, skirtW, 2.5, 2.2);
     }
 
-    // Woven waist sash extracted directly from the actual tunic waist (`+0.036 m`, snug & soft!)
-    const sash = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => posedVerts[vi][1] >= waistY - 0.030 && posedVerts[vi][1] <= waistY + 0.028 && armW(vi) < 0.25),
-    () => 0.036, 3);
-    mergeMeshInto(trim, sash);
+    // Smooth woven horizontal waist sash / modest belt
+    addWaistBand(trim, torsoOnlyPts, waistY, isWoman ? 0.020 : 0.030, isWoman ? 0.028 : 0.032, 40);
 
-    // Tailored draped shoulder shawl / tallit extracted directly from the OWN upper-torso MakeHuman mesh!
-    // Covers upper back yoke + sloping shoulders + twin front vertical panels (+0.007 m hug over tunic -> ZERO foam H-blocks!)
-    const shawl = extractBodyShell(posedVerts, bodyFaces, vNorm, vWeights, (f) =>
-      f.v.every((vi) => {
-        const p = posedVerts[vi];
-        if (armW(vi) > 0.30 || p[1] > collarY - 0.005) return false;
-        const isBackYoke = p[2] < 0.01 && p[1] >= j.spine2[1] + 0.04 && Math.abs(p[0]) < 0.22;
-        const isFrontBand = p[2] >= 0.01 && p[1] >= waistY + 0.01 && Math.abs(p[0]) >= 0.055 && Math.abs(p[0]) <= 0.165;
-        return isBackYoke || isFrontBand;
-      }),
-    (p) => (p[1] < hipY + 0.06 ? 0.036 : 0.030), 3);
-    mergeMeshInto(trim, shawl);
+    // Clean flush-draped continuous shoulder mantle (tallit) tucked cleanly into waist sash (adult men/elders only!)
+    if (!isWoman && !isChild) {
+      const mantleW = () => ({ bone_chest: 0.72, bone_spine: 0.28 });
+      const topZ = slices.sSh.cz + slices.sSh.rz;
+      const backZ = slices.sSh.cz - slices.sSh.rz;
+      for (const s of [-1, 1]) {
+        const frontPts = [
+          [s * 0.098, collarY - 0.040, backZ + 0.001],
+          [s * 0.098, collarY - 0.004, sNeckBase.cz],
+          [s * 0.098, lerp(collarY, j.spine2[1] + 0.08, 0.38), topZ + 0.0015],
+          [s * 0.095, j.spine2[1] + 0.06, slices.sChest.cz + slices.sChest.rz + 0.0015],
+          [s * 0.092, waistY - 0.004, slices.sWaist.cz + slices.sWaist.rz + 0.0015],
+        ];
+        addStrapMesh(trim, frontPts, [0.058, 0.066, 0.068, 0.064, 0.056], 0.004, mantleW, 10);
+      }
+      // Smooth flush upper-back shoulder yoke bridging seamlessly into both draped shoulder panels
+      const yokePts = [];
+      const yokeW = [];
+      for (let k = 0; k <= 8; k++) {
+        const u = (k / 8) * 2 - 1;
+        yokePts.push([u * 0.118, collarY - 0.036 - 0.014 * (1 - u * u), backZ - 0.002 - 0.004 * (1 - u * u)]);
+        yokeW.push(lerp(0.064, 0.098, 1 - Math.abs(u) * 0.35));
+      }
+      addStrapMesh(trim, yokePts, yokeW, 0.005, () => ({ bone_chest: 1.0 }), 10, [0, 0, -1]);
+    }
   }
 
   return { garment, trim, shirt };
@@ -1122,15 +1285,15 @@ function extractScalpHairCap(verts, bodyFaces, vNormals, headPos, headTopY, isWo
     if (ry < -0.025 || ry > h + 0.02) return false;
     // Exclude ears sticking out at |rx| > 0.072, ry < 0.048, rz in [-0.015, 0.015]
     if (Math.abs(rx) > 0.070 && ry < 0.048 && rz > -0.018 && rz < 0.016) return false;
-    const hairLineFront = isWoman ? 0.092 : 0.088;
+    const hairLineFront = isWoman ? 0.096 : 0.094;
     if (rz > 0.042) {
       // Forehead arch dipping gently down at temples
-      const arch = hairLineFront - Math.pow(Math.abs(rx) / 0.075, 2) * 0.032;
+      const arch = hairLineFront - Math.pow(Math.abs(rx) / 0.072, 1.65) * 0.036;
       return ry >= arch;
     }
     if (rz >= -0.015) {
       // Temple & sideburn zone right in front of ears
-      return ry >= (isWoman ? 0.040 : 0.012);
+      return ry >= (isWoman ? 0.040 : 0.006);
     }
     // Back of skull curving down to nape
     return ry >= (isWoman ? -0.015 : -0.012);
@@ -1162,7 +1325,7 @@ function extractScalpHairCap(verts, bodyFaces, vNormals, headPos, headTopY, isWo
   for (const vi of usedSet) {
     const p = verts[vi];
     const n = vNormals[vi];
-    const lift = borderV.has(vi) ? 0.0008 : (isWoman ? 0.0040 : 0.0052);
+    const lift = borderV.has(vi) ? 0.0005 : (isWoman ? 0.0028 : 0.0038);
     const id = mesh.verts.length;
     map.set(vi, id);
     mesh.verts.push(add3(p, scale3(n, lift)));
@@ -1172,12 +1335,31 @@ function extractScalpHairCap(verts, bodyFaces, vNormals, headPos, headTopY, isWo
     const v = clamp((headTopY - p[1]) / 0.16, 0, 1);
     mesh.uvs.push([u, v]);
     mesh.weights.push({ bone_head: 1.0 });
-    const kCol = borderV.has(vi) ? 0.65 : 1.0;
+    const kCol = borderV.has(vi) ? 0.72 : 1.0;
     mesh.colors.push([kCol, kCol, kCol]);
   }
   for (const f of kept) {
     const nv = f.v.map((vi) => map.get(vi));
     mesh.faces.push({ v: nv, t: nv });
+  }
+  // 2x Laplacian smooth to remove jagged hairline step across forehead/temples
+  const hAdj = Array.from({ length: mesh.verts.length }, () => new Set());
+  for (const f of mesh.faces) {
+    for (let k = 0; k < f.v.length; k++) {
+      const a = f.v[k], b = f.v[(k + 1) % f.v.length];
+      hAdj[a].add(b); hAdj[b].add(a);
+    }
+  }
+  for (let it = 0; it < 2; it++) {
+    const next = mesh.verts.map((p) => [p[0], p[1], p[2]]);
+    for (let id = 0; id < mesh.verts.length; id++) {
+      const nbs = hAdj[id];
+      if (!nbs.size) continue;
+      let sx = 0, sy = 0, sz = 0;
+      for (const nb of nbs) { sx += mesh.verts[nb][0]; sy += mesh.verts[nb][1]; sz += mesh.verts[nb][2]; }
+      next[id] = [lerp(mesh.verts[id][0], sx / nbs.size, 0.34), lerp(mesh.verts[id][1], sy / nbs.size, 0.34), lerp(mesh.verts[id][2], sz / nbs.size, 0.34)];
+    }
+    for (let id = 0; id < mesh.verts.length; id++) mesh.verts[id] = next[id];
   }
   return mesh;
 }
@@ -1194,8 +1376,8 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
   const vNorm = computeVertexNormals(targetVerts, mhBase.bodyFaces);
   // Precompute mouth parting & nostrils from exact measured male_young midline anatomy
   const mouthY = -0.0255;
-  const lipBotY = -0.0335;
-  const nostrilY = -0.0095;
+  const lipBotY = -0.0345;
+  const nostrilY = -0.0085;
   const chinY = -0.068;
 
   const isBeardVert = (vi) => {
@@ -1210,14 +1392,15 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
     // Reject ears & anything above mid-ear/sideburn
     if (ry > 0.026) return false;
 
-    // 1. Upper-lip mustache framing (lush full mustache connecting smoothly across outer corners into beard!)
-    if (ax <= 0.040 && rz >= 0.084) {
-      const mTop = nostrilY + 0.002 - (ax / 0.040) * 0.008;
-      const mBot = ax <= 0.024 ? (mouthY + 0.001) : (lipBotY - 0.014);
+    // 1. Continuous full upper-lip mustache arching smoothly from nose septum across corners into cheek beard
+    if (ax <= 0.052 && rz >= 0.066) {
+      const tCorner = smoothstep(ax, 0.022, 0.048);
+      const mTop = lerp(nostrilY + 0.004, nostrilY - 0.010, tCorner);
+      const mBot = lerp(mouthY - 0.003, lipBotY - 0.020, tCorner);
       if (ry <= mTop && ry >= mBot) return true;
     }
-    // 2. Mouth-parting cutout hole (keeps central lips cleanly visible and never swallowed!)
-    if (ax < 0.024 && rz > 0.095 && ry > lipBotY - 0.002 && ry < mouthY + 0.0045) return false;
+    // 2. Narrow lower-mouth lip-parting cutout strictly BELOW mustache center (zero overlap erasing upper lip!)
+    if (ax < 0.019 && rz > 0.098 && ry > lipBotY + 0.001 && ry < mouthY - 0.003) return false;
 
     // 3. Diagonal natural cheekline from mouth corners sweeping up to sideburns in front of ears
     if (rz >= 0.012 && ry <= cfg.cheekRise) {
@@ -1291,6 +1474,7 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
   // Build solid FrontSide sculpted outer beard + subtle tucked-in border skirt so grazing angles never leak
   const mesh = newMesh(false, true);
   const vMap = new Map();
+  const origViList = [];
   for (const vi of usedV) {
     const p = targetVerts[vi];
     const rx = p[0] - hd[0], ry = p[1] - hd[1], rz = p[2] - hd[2];
@@ -1299,19 +1483,20 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
     const edgeFeather = smoothstep(dNorm, 0.0, 0.72);
     // Swell outward gently from skin-locked 0.4 mm border to plush chin/jaw volume
     const chinFocus = smoothstep(ry, -0.025, -0.072) * smoothstep(rz, 0.045, 0.105);
-    const mustFocus = (ry > mouthY && rz > 0.095) ? 0.50 : 1.0;
+    const mustFocus = (ry > mouthY - 0.002 && rz > 0.090) ? 0.68 : 1.0;
     const lockWave = (Math.sin(rx * cfg.lockFreq) * 0.65 + Math.sin(rx * cfg.lockFreq * 1.9 + 1.3) * 0.35) * cfg.lockAmp * edgeFeather * (0.35 + 0.65 * chinFocus);
     const outDist = 0.0004 + edgeFeather * (cfg.swell * (0.42 + 0.58 * chinFocus) * mustFocus) + lockWave;
 
-    // Gravity-tapered downward hang concentrated strictly on the chin & front jaw (never dragging cheekline down!)
-    const hangZone = smoothstep(ry, -0.038, -0.078) * smoothstep(rz, 0.052, 0.104) * edgeFeather;
-    const widthTaper = Math.pow(clamp(1 - Math.abs(rx) / 0.072, 0, 1), cfg.taper);
-    const hangDrop = cfg.hang * hangZone * (0.35 + 0.65 * widthTaper) * (1 + 0.14 * Math.sin(rx * cfg.lockFreq * 0.85));
-    const tuckBack = -hangDrop * 0.12;
+    // Gravity-tapered downward hang with broad natural full-beard bottom (no forward-jutting cone beak in profile!)
+    const hangZone = smoothstep(ry, -0.038, -0.078) * smoothstep(rz, 0.048, 0.104) * edgeFeather;
+    const widthTaper = Math.pow(clamp(1 - Math.abs(rx) / 0.078, 0, 1), cfg.taper);
+    const hangDrop = cfg.hang * hangZone * (0.42 + 0.58 * widthTaper) * (1 + 0.10 * Math.sin(rx * cfg.lockFreq * 0.85));
+    const tuckBack = -hangDrop * 0.24;
 
     const localP = [rx + n[0] * outDist, ry + n[1] * outDist * 0.45 - hangDrop, rz + n[2] * outDist + tuckBack];
     const id = mesh.verts.length;
     vMap.set(vi, id);
+    origViList.push(vi);
     mesh.verts.push(localP);
     // Vertical hair-growth UVs matching `beard-hair-cards-{albedo,normal}.webp`
     const u = rx * 9.5 + 0.5;
@@ -1350,6 +1535,19 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
     }
     for (let id = 0; id < mesh.verts.length; id++) mesh.verts[id] = next[id];
   }
+  // Enforce minimum outward skin clearance after smoothing so convex upper-lip verts never sink inside the face
+  for (let id = 0; id < mesh.verts.length; id++) {
+    const origVi = origViList[id];
+    const baseP = sub3(targetVerts[origVi], hd);
+    const n = vNorm[origVi];
+    const isMust = baseP[1] > mouthY - 0.004 && baseP[2] > 0.080;
+    const minClear = isMust ? 0.0018 : 0.0007;
+    const cur = mesh.verts[id];
+    const signed = dot3(sub3(cur, baseP), n);
+    if (signed < minClear) {
+      mesh.verts[id] = add3(cur, scale3(n, minClear - signed));
+    }
+  }
   return mesh;
 }
 
@@ -1361,27 +1559,28 @@ function buildSkinLockedBeard(mhBase, targetVerts, joints, cfg) {
 function buildAllHeadwearObjs(outDir) {
   const specs = {};
 
-  // 1. Borsalino fedora (rich jet-black wool felt, pinched teardrop crown, curved brim, silk grosgrain band)
+  // 1. Borsalino fedora (roomy forehead/hair clearance, classic snap brim & crisp ribbon band)
   {
     const crown = newMesh(false, false);
+    const brimDy = (a) => -0.010 * Math.sin(a) + 0.005 * Math.cos(a * 2); // gentle front dip (+Z), slight rear curl (-Z)
     addRingLoft(crown, [
-      { c: [0, 0.080, 0.004], rx: 0.160, rz: 0.174, dy: (a) => -0.011 * Math.sin(a) * Math.sin(a) - 0.005 * Math.cos(a) * Math.cos(a) },
-      { c: [0, 0.073, 0.004], rx: 0.132, rz: 0.146, dy: (a) => -0.007 * Math.sin(a) },
-      { c: [0, 0.078, 0.002], rx: 0.095, rz: 0.107 },
-      { c: [0, 0.126, 0.002], rx: 0.090, rz: 0.103, shapeX: (a) => 1 - 0.12 * Math.max(0, Math.sin(a)) },
-      { c: [0, 0.174, 0.000], rx: 0.074, rz: 0.090, shapeX: (a) => 1 - 0.18 * Math.max(0, Math.sin(a)) },
-      { c: [0, 0.184, -0.002], rx: 0.056, rz: 0.074, dy: (a) => -0.010 * Math.cos(a) * Math.cos(a) },
+      { c: [0, 0.073, 0.005], rx: 0.148, rz: 0.164, dy: brimDy },
+      { c: [0, 0.071, 0.005], rx: 0.126, rz: 0.142, dy: (a) => brimDy(a) * 0.55 },
+      { c: [0, 0.074, 0.004], rx: 0.100, rz: 0.118 },
+      { c: [0, 0.118, 0.002], rx: 0.096, rz: 0.112, shapeX: (a) => 1 - 0.09 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.158, -0.001], rx: 0.078, rz: 0.096, shapeX: (a) => 1 - 0.14 * Math.max(0, Math.sin(a)) },
+      { c: [0, 0.168, -0.003], rx: 0.060, rz: 0.078, dy: (a) => -0.009 * Math.cos(a) * Math.cos(a) },
     ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
     const brimBot = newMesh(false, false);
     addRingLoft(brimBot, [
-      { c: [0, 0.076, 0.002], rx: 0.094, rz: 0.106 },
-      { c: [0, 0.070, 0.004], rx: 0.132, rz: 0.146, dy: (a) => -0.007 * Math.sin(a) },
-      { c: [0, 0.078, 0.004], rx: 0.160, rz: 0.174, dy: (a) => -0.011 * Math.sin(a) * Math.sin(a) - 0.005 * Math.cos(a) * Math.cos(a) },
+      { c: [0, 0.071, 0.004], rx: 0.100, rz: 0.118 },
+      { c: [0, 0.068, 0.005], rx: 0.126, rz: 0.142, dy: (a) => brimDy(a) * 0.55 },
+      { c: [0, 0.073, 0.005], rx: 0.148, rz: 0.164, dy: brimDy },
     ], 48, null, { uScale: 2.0, vScale: 2.0 });
     const band = newMesh(false, false);
     addRingLoft(band, [
-      { c: [0, 0.080, 0.002], rx: 0.097, rz: 0.109 },
-      { c: [0, 0.106, 0.002], rx: 0.095, rz: 0.107 },
+      { c: [0, 0.075, 0.004], rx: 0.102, rz: 0.120 },
+      { c: [0, 0.099, 0.004], rx: 0.100, rz: 0.118 },
     ], 48, null, { uScale: 2.0, vScale: 1.0 });
     specs.headwear_borsalino_sculpt = [
       { name: 'borsalino_crown', file: writeMesh(outDir, 'hw_borsalino_crown', crown), mat: 'hat_mat' },
@@ -1390,32 +1589,32 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 2. Shtreimel (plush Russian sable fur crown + dark velvet dome cap + sculpted wavy peyos)
+  // 2. Shtreimel (compact dignified fur crown + beveled velvet top + slender curled temple peyos tucked close to sideburns)
   {
     const fur = newMesh(false, false);
     addRingLoft(fur, [
-      { c: [0, 0.068, 0.002], rx: 0.093, rz: 0.104 },
-      { c: [0, 0.078, 0.002], rx: 0.142, rz: 0.150, foldAmp: 0.006, foldFreq: 20, foldAmp2: 0.003, foldFreq2: 33 },
-      { c: [0, 0.114, 0.000], rx: 0.152, rz: 0.160, foldAmp: 0.008, foldFreq: 18, phase: 0.4, foldAmp2: 0.004, foldFreq2: 31 },
-      { c: [0, 0.150, -0.002], rx: 0.148, rz: 0.156, foldAmp: 0.007, foldFreq: 18, phase: 0.9, foldAmp2: 0.003, foldFreq2: 29 },
-      { c: [0, 0.174, -0.002], rx: 0.126, rz: 0.134, foldAmp: 0.004, foldFreq: 16, phase: 1.3 },
-      { c: [0, 0.178, -0.002], rx: 0.096, rz: 0.104 },
+      { c: [0, 0.062, 0.000], rx: 0.090, rz: 0.102 },
+      { c: [0, 0.072, 0.000], rx: 0.122, rz: 0.130, foldAmp: 0.004, foldFreq: 20, foldAmp2: 0.002, foldFreq2: 33 },
+      { c: [0, 0.106, -0.002], rx: 0.130, rz: 0.138, foldAmp: 0.005, foldFreq: 18, phase: 0.4, foldAmp2: 0.0025, foldFreq2: 31 },
+      { c: [0, 0.136, -0.003], rx: 0.126, rz: 0.134, foldAmp: 0.004, foldFreq: 18, phase: 0.9, foldAmp2: 0.002, foldFreq2: 29 },
+      { c: [0, 0.154, -0.003], rx: 0.108, rz: 0.116, foldAmp: 0.003, foldFreq: 16, phase: 1.3 },
+      { c: [0, 0.156, -0.003], rx: 0.088, rz: 0.096 },
     ], 48, null, { capEnd: true, uScale: 3.0, vScale: 2.5 });
     const cap = newMesh(false, false);
     addRingLoft(cap, [
-      { c: [0, 0.176, -0.002], rx: 0.104, rz: 0.112 },
-      { c: [0, 0.192, -0.002], rx: 0.088, rz: 0.094 },
-      { c: [0, 0.200, -0.002], rx: 0.044, rz: 0.048 },
+      { c: [0, 0.154, -0.003], rx: 0.096, rz: 0.104 },
+      { c: [0, 0.163, -0.003], rx: 0.080, rz: 0.086 },
+      { c: [0, 0.168, -0.003], rx: 0.040, rz: 0.044 },
     ], 36, null, { capEnd: true });
     const peyos = newMesh(false, false);
     for (const s of [-1, 1]) {
       const pts = [];
-      for (let i = 0; i <= 12; i++) {
-        const t = i / 12;
-        const spiral = t * TAU * 1.5;
-        pts.push([s * (0.080 + 0.005 * Math.sin(spiral)), 0.072 - t * 0.108, 0.022 + 0.006 * Math.cos(spiral)]);
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        const spiral = t * TAU * 1.9;
+        pts.push([s * (0.078 + 0.0025 * Math.sin(spiral)), 0.068 - t * 0.088, 0.026 + 0.0035 * Math.cos(spiral)]);
       }
-      addStrapMesh(peyos, pts, Array.from({ length: 13 }, (_, i) => lerp(0.017, 0.009, i / 12)), 0.013, null, 8);
+      addStrapMesh(peyos, pts, Array.from({ length: 15 }, (_, i) => lerp(0.011, 0.0055, i / 14)), 0.009, null, 8);
     }
     specs.headwear_shtreimel_sculpt = [
       { name: 'shtreimel_fur', file: writeMesh(outDir, 'hw_shtreimel_fur', fur), mat: 'fur_mat' },
@@ -1424,93 +1623,100 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 3. Turban (3 overlapping diagonal spiraled woven cloth bands + soft inner dome!)
+  // 3. Turban (authentic wrapped linen migba'as with shallow overlapping diagonal cloth folds — NOT a smooth dome!)
   {
     const tb = newMesh(false, false);
-    addRingLoft(tb, [
-      { c: [0, 0.074, 0.000], rx: 0.096, rz: 0.108 },
-      { c: [0, 0.118, -0.002], rx: 0.108, rz: 0.118 },
-      { c: [0, 0.162, -0.004], rx: 0.098, rz: 0.108 },
-      { c: [0, 0.192, -0.008], rx: 0.058, rz: 0.066 },
-    ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.5 });
-    for (let b = 0; b < 3; b++) {
-      const yBase = 0.088 + b * 0.030;
-      const tilt = (b === 1 ? -0.18 : 0.16);
-      const rOff = b === 1 ? 0.122 : (b === 0 ? 0.116 : 0.110);
-      addRingLoft(tb, [
-        { c: [0, yBase - 0.018, -0.002], rx: rOff - 0.010, rz: rOff * 1.09 - 0.010, dy: (a) => Math.cos(a) * tilt * 0.10 },
-        { c: [0, yBase, -0.002], rx: rOff + 0.006, rz: rOff * 1.09 + 0.006, dy: (a) => Math.cos(a) * tilt * 0.10, foldAmp: 0.002, foldFreq: 14 },
-        { c: [0, yBase + 0.022, -0.002], rx: rOff - 0.008, rz: rOff * 1.09 - 0.008, dy: (a) => Math.cos(a) * tilt * 0.10 },
-      ], 48, null, { uScale: 3.0, vScale: 2.0 });
+    const turbanRings = [];
+    const tiers = 14;
+    for (let i = 0; i <= tiers; i++) {
+      const t = i / tiers;
+      const y = lerp(0.068, 0.188, t);
+      const prof = t < 0.18 ? lerp(0.95, 1.08, t / 0.18)
+        : t < 0.62 ? lerp(1.08, 1.04, (t - 0.18) / 0.44)
+        : lerp(1.04, 0.34, Math.pow((t - 0.62) / 0.38, 1.35));
+      // 4 crisp overlapping diagonal linen wrap ridges (`0.0055 m` radial groove/ridge relief)
+      const wrapRidge = Math.pow(Math.sin(t * Math.PI * 4.5), 2) * 0.0062 * (1 - smoothstep(t, 0.72, 1.0));
+      const rx = 0.098 * prof + wrapRidge;
+      const rz = 0.112 * prof + wrapRidge;
+      const phase = t * 5.2;
+      turbanRings.push({
+        c: [0, y, lerp(0.002, -0.007, t)],
+        rx, rz,
+        foldAmp: 0.0028 * (1 - smoothstep(t, 0.78, 1.0)),
+        foldFreq: 2,
+        phase,
+        dy: (a) => Math.sin(a + phase) * 0.0085 * (1 - smoothstep(t, 0.75, 1.0)),
+      });
     }
+    addRingLoft(tb, turbanRings, 52, null, { capEnd: true, uScale: 2.8, vScale: 3.0 });
     specs.headwear_turban_sculpt = [
       { name: 'turban_wrap', file: writeMesh(outDir, 'hw_turban_wrap', tb), mat: 'turban_mat' },
     ];
   }
 
-  // 4. Tichel (smooth forehead band + modest draped crown & nape tail — +10 mm wider than woman hair cap!)
+  // 4. Tichel (smooth forehead band + draped soft fabric folds + compact gathered back tail)
   {
     const tc = newMesh(false, false);
     addRingLoft(tc, [
-      { c: [0, 0.068, -0.002], rx: 0.102, rz: 0.115 },
-      { c: [0, 0.098, -0.006], rx: 0.106, rz: 0.120 },
-      { c: [0, 0.132, -0.010], rx: 0.098, rz: 0.112 },
-      { c: [0, 0.158, -0.014], rx: 0.068, rz: 0.076 },
-      { c: [0, 0.168, -0.016], rx: 0.022, rz: 0.026 },
-    ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
+      { c: [0, 0.064, -0.003], rx: 0.100, rz: 0.116 },
+      { c: [0, 0.092, -0.007], rx: 0.104, rz: 0.120, foldAmp: 0.0015, foldFreq: 6, phase: 0.2 },
+      { c: [0, 0.126, -0.011], rx: 0.097, rz: 0.111, foldAmp: 0.0018, foldFreq: 8, phase: 0.8 },
+      { c: [0, 0.152, -0.014], rx: 0.070, rz: 0.078 },
+      { c: [0, 0.162, -0.016], rx: 0.024, rz: 0.028 },
+    ], 48, null, { capEnd: true, uScale: 2.4, vScale: 2.2 });
     const tail = newMesh(false, false);
     addStrapMesh(tail, [
-      [0, 0.088, -0.084],
-      [0, 0.005, -0.102],
-      [0, -0.088, -0.088],
-    ], [0.142, 0.152, 0.120], 0.056, null, 16);
+      [0, 0.082, -0.086],
+      [0, 0.010, -0.102],
+      [0, -0.072, -0.088],
+    ], [0.118, 0.126, 0.088], 0.044, null, 16, [0, 0, -1]);
     specs.headwear_tichel_sculpt = [
       { name: 'tichel_crown', file: writeMesh(outDir, 'hw_tichel_crown', tc), mat: 'tichel_mat' },
       { name: 'tichel_tail', file: writeMesh(outDir, 'hw_tichel_tail', tail), mat: 'tichel_mat' },
     ];
   }
 
-  // 5. Sheitel (sleek dark espresso combed hair fall framing cheeks modestly — zero hair poke-through!)
+  // 5. Sheitel (soft layered combed hair silhouette framing cheeks cleanly — zero plastic block!)
   {
     const sh = newMesh(false, false);
     addRingLoft(sh, [
-      { c: [0, 0.070, -0.004], rx: 0.104, rz: 0.116 },
-      { c: [0, 0.112, -0.008], rx: 0.102, rz: 0.114 },
-      { c: [0, 0.148, -0.010], rx: 0.080, rz: 0.090 },
-      { c: [0, 0.164, -0.012], rx: 0.028, rz: 0.032 },
-    ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.0 });
+      { c: [0, 0.068, -0.004], rx: 0.098, rz: 0.114, foldAmp: 0.0018, foldFreq: 12 },
+      { c: [0, 0.108, -0.008], rx: 0.098, rz: 0.113, foldAmp: 0.0016, foldFreq: 12, phase: 0.4 },
+      { c: [0, 0.144, -0.010], rx: 0.078, rz: 0.089, foldAmp: 0.0012, foldFreq: 10 },
+      { c: [0, 0.160, -0.012], rx: 0.030, rz: 0.034 },
+    ], 48, null, { capEnd: true, uScale: 3.0, vScale: 2.2 });
     for (const s of [-1, 1]) {
       addStrapMesh(sh, [
-        [s * 0.088, 0.082, -0.004],
-        [s * 0.094, 0.005, -0.018],
-        [s * 0.092, -0.095, -0.030],
-      ], [0.056, 0.066, 0.054], 0.044, null, 14);
+        [s * 0.084, 0.080, -0.006],
+        [s * 0.090, 0.005, -0.018],
+        [s * 0.086, -0.086, -0.028],
+      ], [0.052, 0.058, 0.044], 0.034, null, 14, [s, 0, 0]);
     }
     addStrapMesh(sh, [
-      [0, 0.086, -0.072],
-      [0, 0.000, -0.092],
-      [0, -0.102, -0.082],
-    ], [0.148, 0.162, 0.148], 0.056, null, 14);
+      [0, 0.084, -0.074],
+      [0, 0.002, -0.092],
+      [0, -0.090, -0.082],
+    ], [0.136, 0.148, 0.128], 0.044, null, 14, [0, 0, -1]);
     specs.headwear_sheitel_sculpt = [
       { name: 'sheitel_hair', file: writeMesh(outDir, 'hw_sheitel_hair', sh), mat: 'sheitel_mat' },
     ];
   }
 
-  // 6. Bukharian kippah (lower & wider gold-trimmed rim covering hair cap cleanly + CLOSED top dome!)
+  // 6. Bukharian kippah (snug forehead/hair clearance with gold braid trim)
   {
     const bk = newMesh(false, false);
     addRingLoft(bk, [
-      { c: [0, 0.072, 0.004], rx: 0.098, rz: 0.112 },
-      { c: [0, 0.110, 0.003], rx: 0.096, rz: 0.110 },
-      { c: [0, 0.144, 0.000], rx: 0.088, rz: 0.098 },
-      { c: [0, 0.158, -0.002], rx: 0.058, rz: 0.064 },
-      { c: [0, 0.163, -0.002], rx: 0.016, rz: 0.018 },
+      { c: [0, 0.066, 0.004], rx: 0.100, rz: 0.116 },
+      { c: [0, 0.102, 0.002], rx: 0.098, rz: 0.113 },
+      { c: [0, 0.136, -0.001], rx: 0.089, rz: 0.100 },
+      { c: [0, 0.154, -0.003], rx: 0.058, rz: 0.064 },
+      { c: [0, 0.160, -0.003], rx: 0.016, rz: 0.018 },
     ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
     const braid = newMesh(false, false);
-    for (const [yy, rx, rz, zz] of [[0.076, 0.100, 0.114, 0.004], [0.140, 0.090, 0.100, 0.000]]) {
+    for (const [yy, rx, rz, zz] of [[0.070, 0.102, 0.118, 0.004], [0.132, 0.091, 0.102, -0.001]]) {
       addRingLoft(braid, [
-        { c: [0, yy - 0.006, zz], rx, rz },
-        { c: [0, yy + 0.006, zz], rx, rz },
+        { c: [0, yy - 0.005, zz], rx, rz },
+        { c: [0, yy + 0.005, zz], rx, rz },
       ], 48, null, { uScale: 2.0, vScale: 1.0 });
     }
     specs.headwear_bukharian_sculpt = [
@@ -1519,31 +1725,72 @@ function buildAllHeadwearObjs(outDir) {
     ];
   }
 
-  // 7. Kippah Serugah (snug knitted dome proud of scalp hair — matches Bukharian clearance, zero hair clipping!)
+  // 7. Kippah Serugah (snug rear-crown knitted dome fitted directly on the MakeHuman hair-cap ellipsoid!)
   {
     const sr = newMesh(false, false);
-    addRingLoft(sr, [
-      { c: [0, 0.092, 0.000], rx: 0.097, rz: 0.110 },
-      { c: [0, 0.116, -0.001], rx: 0.094, rz: 0.106 },
-      { c: [0, 0.138, -0.002], rx: 0.080, rz: 0.090 },
-      { c: [0, 0.156, -0.002], rx: 0.052, rz: 0.058 },
-      { c: [0, 0.166, -0.002], rx: 0.014, rz: 0.016 },
-    ], 48, null, { capEnd: true, uScale: 2.5, vScale: 2.0 });
+    const segs = 48;
+    const cx = 0, cy = 0.058, cz = 0.008;
+    const ea = 0.085, eb = 0.101, ec = 0.106;
+    const tilt = -0.28; // negative X rotation tilts +Y apex backward toward -Z
+    const ct = Math.cos(tilt), st = Math.sin(tilt);
+    const thetas = [0.88, 0.86, 0.72, 0.56, 0.40, 0.24, 0.08];
+    const ringIds = [];
+    for (let i = 0; i < thetas.length; i++) {
+      const theta = thetas[i];
+      const sinT = Math.sin(theta), cosT = Math.cos(theta);
+      const isLip = i === 0;
+      const vCoord = (i / (thetas.length - 1)) * 2.0;
+      const row = [];
+      for (let j = 0; j < segs; j++) {
+        const a = (j / segs) * TAU;
+        const knit = isLip ? -0.003 : 0.0006 * Math.sin(a * 24);
+        const ux = sinT * Math.cos(a);
+        const uy = cosT;
+        const uz = sinT * Math.sin(a);
+        const ry = uy * ct - uz * st;
+        const rz = uy * st + uz * ct;
+        const p = [cx + ux * (ea + knit), cy + ry * (eb + knit), cz + rz * (ec + knit)];
+        const id = sr.verts.length;
+        sr.verts.push(p);
+        sr.uvs.push([(j / segs) * 3.0, vCoord]);
+        row.push(id);
+      }
+      const fp = sr.verts[row[0]];
+      const seamId = sr.verts.length;
+      sr.verts.push([fp[0], fp[1], fp[2]]);
+      sr.uvs.push([3.0, vCoord]);
+      row.push(seamId);
+      ringIds.push(row);
+    }
+    for (let i = 0; i < thetas.length - 1; i++) {
+      for (let j = 0; j < segs; j++) {
+        const a = ringIds[i][j], b = ringIds[i][j + 1];
+        const c = ringIds[i + 1][j + 1], d = ringIds[i + 1][j];
+        sr.faces.push({ v: [a, d, c, b], t: [a, d, c, b] });
+      }
+    }
+    // Cap apex facing strictly outward (+Y tilted -0.28 rad)
+    const apexId = sr.verts.length;
+    const ay = 1 * ct, az = 1 * st;
+    sr.verts.push([cx, cy + ay * eb, cz + az * ec]);
+    sr.uvs.push([1.5, 2.2]);
+    const last = ringIds[ringIds.length - 1];
+    for (let j = 0; j < segs; j++) sr.faces.push({ v: [apexId, last[j + 1], last[j]], t: [apexId, last[j + 1], last[j]] });
     specs.headwear_serugah_sculpt = [
       { name: 'serugah_dome', file: writeMesh(outDir, 'hw_serugah_dome', sr), mat: 'serugah_mat' },
     ];
   }
 
-  // 8. Beret (smooth clean headband + pleated asymmetric modest beret — zero zigzag clipping!)
+  // 8. Beret (compact softly draped modest beret with crisp fitted headband rim — zero temple hair flecks!)
   {
     const br = newMesh(false, false);
     addRingLoft(br, [
-      { c: [0.0, 0.078, -0.008], rx: 0.100, rz: 0.112 },
-      { c: [0.008, 0.098, -0.012], rx: 0.110, rz: 0.122 },
-      { c: [0.022, 0.126, -0.018], rx: 0.132, rz: 0.138, foldAmp: 0.003, foldFreq: 8 },
-      { c: [0.018, 0.152, -0.018], rx: 0.112, rz: 0.118, foldAmp: 0.002, foldFreq: 8 },
-      { c: [0.008, 0.166, -0.014], rx: 0.046, rz: 0.050 },
-    ], 48, null, { capEnd: true, uScale: 2.0, vScale: 2.0 });
+      { c: [0.0, 0.072, -0.006], rx: 0.099, rz: 0.113 },
+      { c: [0.004, 0.090, -0.008], rx: 0.106, rz: 0.120 },
+      { c: [0.012, 0.116, -0.012], rx: 0.120, rz: 0.128, foldAmp: 0.0025, foldFreq: 9 },
+      { c: [0.010, 0.142, -0.012], rx: 0.102, rz: 0.110, foldAmp: 0.0018, foldFreq: 9 },
+      { c: [0.004, 0.158, -0.010], rx: 0.046, rz: 0.050 },
+    ], 48, null, { capEnd: true, uScale: 2.2, vScale: 2.0 });
     specs.headwear_beret_sculpt = [
       { name: 'beret_crown', file: writeMesh(outDir, 'hw_beret_crown', br), mat: 'beret_mat' },
     ];
@@ -1629,12 +1876,21 @@ async function prepareCalibratedPortraitPlate(portraitKey, joints, outPath) {
       if (y + 1 < size && !visited[idx + size]) { visited[idx + size] = 1; stack.push(idx + size); }
     }
   }
-  // Smoothly blend below chin into warm cheek skin tone so T-shirt collar never projects onto neck/collarbone!
-  const blendStart = Math.max(0, destChinY + Math.round(size * 0.03));
-  const blendEnd = Math.min(size - 1, destChinY + Math.round(size * 0.11));
-  for (let y = blendStart; y < size; y++) {
-    const t = clamp((y - blendStart) / Math.max(1, blendEnd - blendStart), 0, 1);
+  // Smoothly blend below chin AND horizontally past ±30% midline into uniform cheek skin tone
+  // (eliminates BOTH T-shirt collar bleed onto neck AND stretched horizontal temple stripes in 3/4/side views!)
+  const blendStart = Math.max(0, destChinY + Math.round(size * 0.025));
+  const blendEnd = Math.min(size - 1, destChinY + Math.round(size * 0.09));
+  const eyeTopFade0 = Math.max(0, Math.round(destEyeY - size * 0.16));
+  const eyeTopFade1 = Math.max(eyeTopFade0 + 1, Math.round(destEyeY - size * 0.08));
+  for (let y = 0; y < size; y++) {
+    const vBlend = y >= blendStart
+      ? clamp((y - blendStart) / Math.max(1, blendEnd - blendStart), 0, 1)
+      : (y < eyeTopFade1 ? 1 - clamp((y - eyeTopFade0) / Math.max(1, eyeTopFade1 - eyeTopFade0), 0, 1) : 0);
     for (let x = 0; x < size; x++) {
+      const dxNorm = Math.abs(x - destEyeX) / size;
+      const hBlend = smoothstep(dxNorm, 0.24, 0.37);
+      const t = Math.max(vBlend, hBlend);
+      if (t <= 0.001) continue;
       const o = (y * size + x) * 3;
       basePlate[o] = Math.round(lerp(basePlate[o], lm.cheekRGB[0], t));
       basePlate[o + 1] = Math.round(lerp(basePlate[o + 1], lm.cheekRGB[1], t));
@@ -1686,6 +1942,62 @@ async function finalizeHeritageSkins(projectedPaths) {
   await fillSkin(projectedPaths.man, path.join(TEX_DIR, 'mh-skin-teimani.webp'), [146, 104, 76], { brightness: 0.82, saturation: 1.12 }, [-6, -12, -16]);
   await fillSkin(projectedPaths.elder, path.join(TEX_DIR, 'mh-skin-elder.webp'), [186, 146, 120], { brightness: 1.0, saturation: 1.0 });
   await fillSkin(projectedPaths.woman, path.join(TEX_DIR, 'mh-skin-woman.webp'), [198, 160, 134], { brightness: 1.02, saturation: 0.98 });
+  // Soft youthful blended child skin kept internal to TMP_DIR (embedded inside human_child_sculpt.glb, zero extra public texture!)
+  await sharp(path.join(TMP_DIR, 'mh-skin-woman.png'))
+    .blur(1.6)
+    .modulate({ brightness: 1.03, saturation: 0.94 })
+    .png()
+    .toFile(path.join(TMP_DIR, 'mh-skin-child.png'));
+}
+
+/** Generate a crisp anatomically calibrated 256x256 eyeball albedo (warm off-white sclera + layered hazel-brown iris + dark pupil). */
+async function generateCalibratedEyePng(dstPath) {
+  const S = 256;
+  const raw = Buffer.alloc(S * S * 3);
+  const half = (S - 1) * 0.5;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const dx = (x - half) / S;
+      const dy = (y - half) / S;
+      const r = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      // Warm natural sclera with subtle outer-edge ambient shade
+      const sclShade = 1.0 - smoothstep(r, 0.27, 0.52) * 0.14;
+      let cr = 236 * sclShade;
+      let cg = 229 * sclShade;
+      let cb = 220 * sclShade;
+      // Anatomically sized iris (radius 0.255 * S => ~11.5 mm iris on ~22 mm eyeball opening with clear white sclera!)
+      if (r < 0.268) {
+        const irisEdge = smoothstep(r, 0.246, 0.268);
+        const ray = 0.5 + 0.5 * Math.sin(ang * 36 + Math.sin(ang * 7) * 1.4);
+        const ring = smoothstep(r, 0.085, 0.22);
+        // Layered dark-chestnut outer rim -> warm amber-brown mid-ring -> subtle golden inner halo
+        let ir = lerp(118, 66, ring) + (ray - 0.5) * 26;
+        let ig = lerp(74, 42, ring) + (ray - 0.5) * 16;
+        let ib = lerp(38, 22, ring) + (ray - 0.5) * 8;
+        // Dark limbal ring framing the iris crisply against white sclera
+        const limbal = smoothstep(r, 0.215, 0.246);
+        ir = lerp(ir, 28, limbal * 0.72);
+        ig = lerp(ig, 19, limbal * 0.72);
+        ib = lerp(ib, 13, limbal * 0.72);
+        cr = lerp(ir, cr, irisEdge);
+        cg = lerp(ig, cg, irisEdge);
+        cb = lerp(ib, cb, irisEdge);
+      }
+      // Crisp pupil (radius ~0.095 * S)
+      if (r < 0.105) {
+        const pEdge = smoothstep(r, 0.086, 0.105);
+        cr = lerp(10, cr, pEdge);
+        cg = lerp(9, cg, pEdge);
+        cb = lerp(11, cb, pEdge);
+      }
+      const o = (y * S + x) * 3;
+      raw[o] = clamp(Math.round(cr), 0, 255);
+      raw[o + 1] = clamp(Math.round(cg), 0, 255);
+      raw[o + 2] = clamp(Math.round(cb), 0, 255);
+    }
+  }
+  await sharp(raw, { raw: { width: S, height: S, channels: 3 } }).png().toFile(dstPath);
 }
 
 /** Convert PBR WebPs -> PNGs in `/tmp/baku-humans-work`, normalizing dark suit/kapote weaves to dyeable high-key grey! */
@@ -1694,8 +2006,7 @@ async function preparePbrTextures() {
     await sharp(src).resize(512, 512).greyscale().normalise().linear(0.28, 182).png().toFile(dst);
   };
   await Promise.all([
-    // Crop clean photoreal chestnut-brown iris + veined white sclera from bottom-left of brown_eye.png (avoids transparent cutout at (0.93,0.08)!)
-    sharp(path.join(MH_DIR, 'brown_eye.png')).extract({ left: 40, top: 470, width: 510, height: 510 }).flatten({ background: '#e8e4df' }).removeAlpha().resize(256, 256).png().toFile(path.join(TMP_DIR, 'mh_brown_eye.png')),
+    generateCalibratedEyePng(path.join(TMP_DIR, 'mh_brown_eye.png')),
     sharp(path.join(TEX_DIR, 'skin-micro-detail-normal.webp')).resize(256, 256).png().toFile(path.join(TMP_DIR, 'skin_micro_normal.png')),
     sharp(path.join(TEX_DIR, 'beard-hair-cards-albedo.webp')).resize(256, 256).png().toFile(path.join(TMP_DIR, 'beard_albedo.png')),
     sharp(path.join(TEX_DIR, 'beard-hair-cards-normal.webp')).resize(256, 256).png().toFile(path.join(TMP_DIR, 'beard_normal.png')),
@@ -1921,12 +2232,16 @@ async function main() {
   const mh = loadMakeHumanBase();
   await preparePbrTextures();
 
-  // Compute reference male_young & female_young posed bodies once for beards & headwear
-  const standArmRots = {
-    bone_arm_l: rotMatEulerXYZ(0, 0, -0.52),
-    bone_forearm_l: rotMatEulerXYZ(-0.18, 0, 0.08),
-    bone_arm_r: rotMatEulerXYZ(0, 0, 0.52),
-    bone_forearm_r: rotMatEulerXYZ(-0.18, 0, -0.08),
+  // Natural hip-width standing pose: adduct legs gently inward from MakeHuman A-pose & relax arms closer to ribs
+  const standRots = {
+    bone_leg_l: rotMatEulerXYZ(0, 0, -0.075),
+    bone_leg_r: rotMatEulerXYZ(0, 0, 0.075),
+    bone_foot_l: rotMatEulerXYZ(0, 0, 0.075),
+    bone_foot_r: rotMatEulerXYZ(0, 0, -0.075),
+    bone_arm_l: rotMatEulerXYZ(-0.03, 0, -0.68),
+    bone_forearm_l: rotMatEulerXYZ(-0.14, 0, 0.04),
+    bone_arm_r: rotMatEulerXYZ(-0.03, 0, 0.68),
+    bone_forearm_r: rotMatEulerXYZ(-0.14, 0, -0.04),
   };
 
   // Export male_young head OBJ once for `ba.texture.project` across man/elder/woman
@@ -1964,73 +2279,70 @@ async function main() {
   for (const spec of ARCHETYPES) {
     const baseMorph = applyMacroTarget(mh, spec.target);
     let posed;
-    // Seated pose: upright sage on 0.48 m bench, bare soles flat at y=0, hands cradling open Sefer
+    // Seated pose: upright sage on 0.48 m bench, thighs parallel, bare soles flat at y=0, arms forward cradling open Sefer
     if (spec.kind === 'seated') {
       const seatedRots = {
-        bone_spine: rotMatEulerXYZ(0.08, 0, 0),
-        bone_chest: rotMatEulerXYZ(0.06, 0, 0),
-        bone_neck: rotMatEulerXYZ(-0.08, 0, 0),
-        bone_head: rotMatEulerXYZ(0.08, 0, 0),
-        bone_leg_l: mulMat3(rotMatEulerXYZ(0, 0.14, 0), rotMatEulerXYZ(-1.54, 0, 0)),
-        bone_shin_l: rotMatEulerXYZ(1.54, 0, -0.06),
-        bone_foot_l: rotMatEulerXYZ(-0.06, 0, 0),
-        bone_leg_r: mulMat3(rotMatEulerXYZ(0, -0.14, 0), rotMatEulerXYZ(-1.54, 0, 0)),
-        bone_shin_r: rotMatEulerXYZ(1.54, 0, 0.06),
-        bone_foot_r: rotMatEulerXYZ(-0.06, 0, 0),
-        // Drop shoulders down FIRST (Rz), THEN swing forward & slightly inward (Rx, Ry) to cradle Sefer!
-        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.60, 0.10, 0), rotMatEulerXYZ(0, 0, -0.58)),
-        bone_forearm_l: rotMatEulerXYZ(-0.98, 0.16, 0.10),
-        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.60, -0.10, 0), rotMatEulerXYZ(0, 0, 0.58)),
-        bone_forearm_r: rotMatEulerXYZ(-0.98, -0.16, -0.10),
+        bone_spine: rotMatEulerXYZ(0.06, 0, 0),
+        bone_chest: rotMatEulerXYZ(0.05, 0, 0),
+        bone_neck: rotMatEulerXYZ(-0.06, 0, 0),
+        bone_head: rotMatEulerXYZ(0.06, 0, 0),
+        bone_leg_l: mulMat3(rotMatEulerXYZ(0, 0.02, 0), rotMatEulerXYZ(-1.54, 0, 0)),
+        bone_shin_l: rotMatEulerXYZ(1.54, 0, 0),
+        bone_foot_l: rotMatEulerXYZ(-0.04, 0, 0),
+        bone_leg_r: mulMat3(rotMatEulerXYZ(0, -0.02, 0), rotMatEulerXYZ(-1.54, 0, 0)),
+        bone_shin_r: rotMatEulerXYZ(1.54, 0, 0),
+        bone_foot_r: rotMatEulerXYZ(-0.04, 0, 0),
+        // Drop shoulders close to ribs FIRST (Rz), THEN swing forward & inward (Rx, Ry) to cradle open Sefer naturally!
+        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.44, -0.18, 0), rotMatEulerXYZ(0, 0, -0.68)),
+        bone_forearm_l: rotMatEulerXYZ(-0.78, -0.32, 0.04),
+        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.44, 0.18, 0), rotMatEulerXYZ(0, 0, 0.68)),
+        bone_forearm_r: rotMatEulerXYZ(-0.78, 0.32, -0.04),
       };
       const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, seatedRots, [0, 0, 0]);
       let minFootY = Infinity;
       for (const i of mh.bodySet) if (tmp.verts[i][1] < minFootY) minFootY = tmp.verts[i][1];
       posed = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, seatedRots, [0, -minFootY, 0]);
     } else if (spec.kind === 'grounded') {
-      // True cross-legged sitting on y=0.000 m: thighs horizontal & abducted wide, shins folded HORIZONTALLY inward across front (NOT downward!)
+      // Cross-legged sitting on y=0.000 m with arms relaxed forward onto lap/knees (no wide shrug!)
       const groundRots = {
-        bone_spine: rotMatEulerXYZ(0.06, 0, 0),
-        bone_chest: rotMatEulerXYZ(0.05, 0, 0),
-        bone_head: rotMatEulerXYZ(-0.04, 0, 0),
+        bone_spine: rotMatEulerXYZ(0.05, 0, 0),
+        bone_chest: rotMatEulerXYZ(0.04, 0, 0),
+        bone_head: rotMatEulerXYZ(-0.03, 0, 0),
         bone_leg_l: mulMat3(rotMatEulerXYZ(0, 0.72, -0.10), rotMatEulerXYZ(-1.58, 0, 0)),
         bone_shin_l: mulMat3(rotMatEulerXYZ(0, 1.95, 0), rotMatEulerXYZ(0.08, 0, 0)),
         bone_foot_l: rotMatEulerXYZ(0.10, 0, 0),
         bone_leg_r: mulMat3(rotMatEulerXYZ(0, -0.72, 0.10), rotMatEulerXYZ(-1.52, 0, 0)),
         bone_shin_r: mulMat3(rotMatEulerXYZ(0, -1.95, 0), rotMatEulerXYZ(0.08, 0, 0)),
         bone_foot_r: rotMatEulerXYZ(0.10, 0, 0),
-        // Drop shoulders down FIRST (Rz), THEN swing gently down-forward so hands rest peacefully near lap/knees
-        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.34, 0.12, 0), rotMatEulerXYZ(0, 0, -0.58)),
-        bone_forearm_l: rotMatEulerXYZ(-0.56, 0.14, 0.08),
-        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.34, -0.12, 0), rotMatEulerXYZ(0, 0, 0.58)),
-        bone_forearm_r: rotMatEulerXYZ(-0.56, -0.14, -0.08),
+        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.36, -0.22, 0), rotMatEulerXYZ(0, 0, -0.64)),
+        bone_forearm_l: rotMatEulerXYZ(-0.56, -0.34, 0.04),
+        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.36, 0.22, 0), rotMatEulerXYZ(0, 0, 0.64)),
+        bone_forearm_r: rotMatEulerXYZ(-0.56, 0.34, -0.04),
       };
       const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, groundRots, [0, 0, 0]);
-      // Shift so lowest thigh/shin/buttock point sits flush on y = 0.000 m!
       let minY = Infinity;
       for (const i of mh.bodySet) if (tmp.verts[i][1] < minY) minY = tmp.verts[i][1];
       posed = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, groundRots, [0, -minY, 0]);
     } else {
-      const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, standArmRots, [0, 0, 0]);
+      const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, standRots, [0, 0, 0]);
       let minY = Infinity;
       for (const i of mh.bodySet) if (tmp.verts[i][1] < minY) minY = tmp.verts[i][1];
-      posed = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, standArmRots, [0, -minY, 0]);
+      posed = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, standRots, [0, -minY, 0]);
     }
-
     const vNorm = computeVertexNormals(posed.verts, mh.bodyFaces);
     const bodyIdxs = [...mh.bodySet];
     const j = posed.joints;
     const headTopY = Math.max(...bodyIdxs.filter((i) => posed.verts[i][1] > j.head[1]).map((i) => posed.verts[i][1]));
 
     // Split body: head_sculpt (neck up, receives portrait UV skin + blink morph) & limbs_sculpt (bare hands/wrists/bare feet below hems — internal chest/thighs hidden!)
-    const collarY = j.neck[1] - 0.058;
+    const collarY = j.neck[1] - 0.050;
     const wristDist = spec.garment === 'suit' || spec.garment === 'kapote' ? 0.095 : 0.14;
     const headFaces = [];
     const limbFaces = [];
     for (const f of mh.bodyFaces) {
       const ys = f.v.map((vi) => posed.verts[vi][1]);
       const avgY = ys.reduce((s, y) => s + y, 0) / ys.length;
-      if (avgY >= collarY) {
+      if (avgY >= collarY && f.v.every((vi) => posed.verts[vi][1] >= j.neck[1] + 0.005 || Math.abs(posed.verts[vi][0] - j.neck[0]) <= 0.088)) {
         headFaces.push(f);
       } else {
         // Keep bare hands/wrists & bare ankles/feet visible (never internal covered torso/pelvis/thighs!)
@@ -2080,9 +2392,9 @@ async function main() {
           const rotLv = mulMat3Vec(headR, [lx, ly, lz]);
           const id = eyeMesh.verts.length;
           eyeMesh.verts.push(add3(box.center, [rotLv[0], rotLv[1], rotLv[2] + 0.0022]));
-          // Front-facing planar UV mapping: anatomical iris fills central ~36% of sphere radius with crisp white sclera around it!
-          const u = clamp(0.5 + (lx / R) * 0.36, 0.04, 0.96);
-          const v = clamp(0.5 + (ly / R) * 0.36, 0.04, 0.96);
+          // Front-facing planar UV mapping matched to our calibrated eyeball PNG (iris r=0.255 => ~11.5 mm iris + clear white sclera!)
+          const u = clamp(0.5 + (lx / R) * 0.50, 0.02, 0.98);
+          const v = clamp(0.5 + (ly / R) * 0.50, 0.02, 0.98);
           eyeMesh.uvs.push([u, v]);
           eyeMesh.weights.push({ bone_head: 1.0 });
           row.push(id);
@@ -2112,7 +2424,7 @@ async function main() {
 
     // Socket local offsets relative to parent bone head (`joint-head` or `joint-r-elbow`), accounting for elder/seated head difference!
     const boneDefs = buildBoneDefs(j);
-    const headDiff = (spec.target === 'target_male_old.target') ? [0, -0.003, -0.004] : [0, 0, 0];
+    const headDiff = (spec.target === 'target_male_old.target') ? [0, -0.002, -0.001] : [0, 0, 0];
     const hwScale = spec.kind === 'woman' ? 0.94 : (spec.kind === 'child' ? 0.91 : (spec.target === 'target_male_old.target' ? 0.97 : 1.0));
     const handROff = spec.kind === 'seated'
       ? sub3(j.hndR, j.elbR)
@@ -2194,7 +2506,9 @@ return prj;
       const jsPath = path.join(TMP_DIR, `export_${m.spec.name}.js`);
       const garTexAlb = m.spec.garment === 'suit' ? 'suit_wool_albedo.png' : (m.spec.garment === 'kapote' ? 'silk_kapote_albedo.png' : 'judean_wool_albedo.png');
       const garTexNrm = m.spec.garment === 'suit' ? 'suit_wool_normal.png' : (m.spec.garment === 'kapote' ? 'silk_kapote_normal.png' : 'judean_wool_normal.png');
-      const skinPng = path.basename(m.spec.skinFile, '.webp') + '.png';
+      const skinPng = m.spec.kind === 'child' && fsSync.existsSync(path.join(TMP_DIR, 'mh-skin-child.png'))
+        ? 'mh-skin-child.png'
+        : path.basename(m.spec.skinFile, '.webp') + '.png';
       const script = `${blenderHelpersJs()}
 clearScene();
 setupCyclesCpu();
@@ -2235,7 +2549,7 @@ exportObjs.push(headObj);
 const limbObj = importObj(dir + '/' + ${JSON.stringify(m.limbFile)}, 'limbs_sculpt');
 const limbMeta = JSON.parse(await fs.read(dir + '/' + ${JSON.stringify(m.limbFile.replace('.obj', '.meta.json'))}));
 applyWeights(limbObj, limbMeta.weights);
-const limbMat = makeMat('skin_limbs_mat', [0.82, 0.68, 0.56], 0, 0.58, null, skinMicro, 0.22);
+const limbMat = makeMat('skin_limbs_mat', [0.76, 0.57, 0.45], 0, 0.58, null, skinMicro, 0.22);
 limbObj.data.materials.append(limbMat);
 bindToArmature(limbObj, armObj);
 exportObjs.push(limbObj);
@@ -2495,7 +2809,7 @@ const bViews = [];
 const bCases = [
   ['man', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_neat_sculpt', [0.16, 0.10, 0.06, 1], 1.0, [0, 0, 0]],
   ['man', 'human_man_sculpt', ${JSON.stringify(maleRef.joints.head)}, 'beard_full_sculpt', [0.14, 0.09, 0.05, 1], 1.0, [0, 0, 0]],
-  ['elder', 'human_elder_sculpt', ${JSON.stringify(elderRef.joints.head)}, 'beard_long_sculpt', [0.68, 0.66, 0.62, 1], 0.97, [0, 0.004, -0.003]],
+  ['elder', 'human_elder_sculpt', ${JSON.stringify(elderRef.joints.head)}, 'beard_long_sculpt', [0.68, 0.66, 0.62, 1], 0.99, [0, 0.001, -0.002]],
 ];
 for (let i = 0; i < bCases.length; i++) {
   const [lbl, archName, hd, beardName, bCol, bScale, bOff] = bCases[i];

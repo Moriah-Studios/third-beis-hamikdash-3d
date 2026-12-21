@@ -125,6 +125,7 @@ export interface NearHeroPose {
   readonly leftUp?: number;
   readonly stairs?: number;
   readonly hasProp?: boolean;
+  readonly customHands?: number;
   readonly lx: number;
   readonly ly: number;
   readonly lz: number;
@@ -153,6 +154,17 @@ export interface NearHeroPersonInfo {
   readonly hairRgb: RGB;
 }
 
+interface LegRestMetrics {
+  readonly L1: number;
+  readonly L2: number;
+  readonly restHipY: number;
+  readonly restHipZ: number;
+  readonly restAnkY: number;
+  readonly restAnkZ: number;
+  readonly restThighPitch: number;
+  readonly restShinPitch: number;
+}
+
 interface PoolSlot {
   archetype: SculptedArchetype;
   tier: HeroAssetTier;
@@ -175,6 +187,7 @@ interface PoolSlot {
     footR?: THREE.Object3D;
   };
   boneRest: Record<string, { local: THREE.Quaternion; parentWorld: THREE.Quaternion; parentWorldInv: THREE.Quaternion }>;
+  legMetrics?: LegRestMetrics;
   headMesh?: THREE.SkinnedMesh;
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
@@ -1109,6 +1122,26 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         parentWorldInv: parentWorld.clone().invert(),
       };
     }
+    // Measure exact model-space rest leg lengths & sagittal pitches for 2-bone analytical IK.
+    if (slot.bones.legL && slot.bones.shinL && slot.bones.footL) {
+      const hipW = slot.bones.legL.getWorldPosition(new THREE.Vector3());
+      const kneeW = slot.bones.shinL.getWorldPosition(new THREE.Vector3());
+      const ankW = slot.bones.footL.getWorldPosition(new THREE.Vector3());
+      const dz1 = kneeW.z - hipW.z;
+      const dy1 = hipW.y - kneeW.y;
+      const dz2 = ankW.z - kneeW.z;
+      const dy2 = kneeW.y - ankW.y;
+      slot.legMetrics = {
+        L1: Math.max(0.15, Math.hypot(dz1, dy1)),
+        L2: Math.max(0.15, Math.hypot(dz2, dy2)),
+        restHipY: hipW.y,
+        restHipZ: hipW.z,
+        restAnkY: ankW.y,
+        restAnkZ: ankW.z,
+        restThighPitch: Math.atan2(dz1, dy1),
+        restShinPitch: Math.atan2(dz2, dy2),
+      };
+    }
     // Counter-rotate sockets so headwear, skin-locked beards, Sefer, and staff sit upright regardless of parent bone tail orientation.
     if (slot.socketHeadwear && slot.bones.head) {
       slot.socketHeadwear.quaternion.copy(slot.bones.head.getWorldQuaternion(new THREE.Quaternion())).invert();
@@ -1176,10 +1209,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       slot.scalpHairMat.color.copy(tmpColor);
     }
     if (slot.limbsMat) {
-      slot.limbsMat.color.setHex(0xc99672);
-      slot.limbsMat.color.r = THREE.MathUtils.clamp(slot.limbsMat.color.r * p.skin[0], 0.05, 1.0);
-      slot.limbsMat.color.g = THREE.MathUtils.clamp(slot.limbsMat.color.g * p.skin[1], 0.04, 1.0);
-      slot.limbsMat.color.b = THREE.MathUtils.clamp(slot.limbsMat.color.b * p.skin[2], 0.03, 1.0);
+      // Match face heritage skin tint cleanly so hands & bare feet never read pale or washed-out.
+      linearColor(p.skin, tmpColor).lerp(whiteColor, 0.65);
+      slot.limbsMat.color.copy(tmpColor);
     }
     if (slot.garmentMat) {
       linearColor(p.dye, slot.garmentMat.color);
@@ -1286,48 +1318,74 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     slot.personKey = p.personKey;
   };
 
-  /** Exact 60%-stance ground-locked leg kinematics matching harHabayisLife footAhead() + stair treads. */
-  const heroFootKinematics = (
+  /** Compute exact ankle target relative to model root (ground-locked 60%-stance, both + and - stair treads). */
+  const heroFootTarget = (
     a: number,
     reachAmos: number,
     go: number,
     footUpAmos: number,
     stairAmt: number,
     scaleY: number,
+    widthScale: number,
     archHeightM: number,
-  ): { zNorm: number; hip: number; knee: number; ankle: number } => {
+    m: LegRestMetrics,
+  ): { zNorm: number; targetZ: number; targetY: number; isSwing: boolean; stairOff: number; heelRise: number } => {
     const isSwing = a >= 0.6;
     const swing = isSwing ? (a - 0.6) / 0.4 : 0;
     const zNorm = !isSwing
       ? 1 - a / 0.3
       : -1 + 2 * THREE.MathUtils.smoothstep(swing, 0, 1);
-    const zLocal = (zNorm * reachAmos * go * archHeightM) / 3.65;
-    const legLen = 0.50 * archHeightM;
-    const hipBase = -Math.asin(THREE.MathUtils.clamp(zLocal / legLen, -0.72, 0.72));
-    // Swing knee flexion + early-stance loading-response shock absorption (a ∈ [0, 0.24], NOT push-off!)
-    const kneeSwing = swing > 0 ? Math.sin(swing * Math.PI) ** 0.85 * (0.64 + 0.34 * stairAmt) * go : 0;
-    const kneeLoad = a < 0.24 ? Math.sin((a / 0.24) * Math.PI) * 0.14 * go : 0;
-    const upLocal = (footUpAmos * AMAH) / Math.max(0.01, scaleY);
-    const stairLift = Math.max(0, upLocal) * (go > 0.02 ? 1 : 0.6);
-    const kneeStair = Math.min(0.65, stairLift * 2.2);
-    const hipStair = -Math.min(0.45, stairLift * 1.4);
-    const knee = Math.min(1.18, kneeSwing + kneeLoad + kneeStair);
-    const hip = hipBase - knee * 0.46 + hipStair;
-    let ankle = 0;
-    const flat = -(hip + knee);
+    const zLocal = (zNorm * reachAmos * go * archHeightM) / (3.65 * Math.max(0.75, widthScale));
+    const stairOff = THREE.MathUtils.clamp((footUpAmos * AMAH) / Math.max(0.01, scaleY), -0.36, 0.36);
+    const swingLift = isSwing ? Math.sin(swing * Math.PI) ** 0.85 * (0.068 + 0.055 * stairAmt) * go : 0;
+    const heelRise = !isSwing && a >= 0.46 ? Math.sin(((a - 0.46) / 0.14) * Math.PI * 0.5) * 0.024 * go : 0;
+    const strikeLift = !isSwing && a < 0.08 ? (1 - a / 0.08) * 0.010 * go : 0;
+    return {
+      zNorm,
+      targetZ: m.restAnkZ + zLocal,
+      targetY: m.restAnkY + stairOff + swingLift + heelRise + strikeLift,
+      isSwing,
+      stairOff,
+      heelRise,
+    };
+  };
+
+  /** Exact 2-bone sagittal analytical leg IK solver locking soles cleanly onto ground & stairs. */
+  const heroFootKinematics = (
+    a: number,
+    target: ReturnType<typeof heroFootTarget>,
+    go: number,
+    m: LegRestMetrics,
+    pelvisDrop: number,
+  ): { zNorm: number; hip: number; knee: number; ankle: number } => {
+    const hipY = m.restHipY + pelvisDrop;
+    const vz = target.targetZ - m.restHipZ;
+    const vy = Math.max(0.05, hipY - target.targetY);
+    const maxReach = (m.L1 + m.L2) * 0.996;
+    const minReach = Math.max(0.18, Math.abs(m.L1 - m.L2) + 0.04);
+    const d = THREE.MathUtils.clamp(Math.hypot(vz, vy), minReach, maxReach);
+    const baseAng = Math.atan2(vz, vy);
+    const cosKnee = THREE.MathUtils.clamp((m.L1 * m.L1 + m.L2 * m.L2 - d * d) / (2 * m.L1 * m.L2), -1, 1);
+    const kneeFlex = Math.PI - Math.acos(cosKnee);
+    const cosAlpha = THREE.MathUtils.clamp((m.L1 * m.L1 + d * d - m.L2 * m.L2) / (2 * m.L1 * d), -1, 1);
+    const alpha = Math.acos(cosAlpha);
+    const thighWorld = baseAng + alpha;
+    const shinWorld = thighWorld - kneeFlex;
+    const hip = m.restThighPitch - thighWorld;
+    const knee = (m.restShinPitch - shinWorld) - hip;
+    let ankle = -(hip + knee);
+    const flat = ankle;
     if (go > 0.02) {
-      const swingAnkle = -0.08 * go;
-      const strikeAnkle = -0.18 * go;
-      if (a < 0.12) ankle = THREE.MathUtils.lerp(strikeAnkle, flat, THREE.MathUtils.smoothstep(a, 0, 0.12));
+      const swingAnkle = flat - 0.06 * go;
+      const strikeAnkle = flat - 0.16 * go;
+      if (a < 0.10) ankle = THREE.MathUtils.lerp(strikeAnkle, flat, THREE.MathUtils.smoothstep(a, 0, 0.10));
       else if (a < 0.46) ankle = flat;
-      else if (a < 0.60) ankle = flat + 0.24 * Math.sin(((a - 0.46) / 0.14) * Math.PI * 0.5) * go;
-      else if (a < 0.72) ankle = THREE.MathUtils.lerp(flat + 0.24 * go, swingAnkle, THREE.MathUtils.smoothstep(a, 0.60, 0.72));
+      else if (a < 0.60) ankle = flat + 0.20 * Math.sin(((a - 0.46) / 0.14) * Math.PI * 0.5) * go;
+      else if (a < 0.72) ankle = THREE.MathUtils.lerp(flat + 0.20 * go, swingAnkle, THREE.MathUtils.smoothstep(a, 0.60, 0.72));
       else if (a < 0.90) ankle = swingAnkle;
       else ankle = THREE.MathUtils.lerp(swingAnkle, strikeAnkle, THREE.MathUtils.smoothstep(a, 0.90, 1.0));
-    } else if (stairLift > 0.005) {
-      ankle = flat;
     }
-    return { zNorm, hip, knee, ankle };
+    return { zNorm: target.zNorm, hip, knee, ankle };
   };
 
   /** Solve shoulder pitch/roll + elbow bend from harHabayisLife hand targets relative to shoulder. */
@@ -1376,14 +1434,28 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const aL = THREE.MathUtils.euclideanModulo(pose.steps + 0.5, 1);
     const phase = pose.steps * TAU;
     const cCos = go > 0.02 ? Math.cos(phase) : 0;
-    // Double-bounce vertical pelvis arc aligned to stance mid-point peaks (a = 0.3 / 0.8) and double-support lows (a = 0 / 0.5).
-    const stanceArc = Math.max(
-      aR < 0.6 ? Math.sin((aR / 0.6) * Math.PI) : 0,
-      aL < 0.6 ? Math.sin((aL / 0.6) * Math.PI) : 0,
-    );
-    const bob = go > 0.02 ? (stanceArc * 0.028 - 0.010) * go * scaleY : 0;
+    const fallbackLegM: LegRestMetrics = {
+      L1: 0.25 * archH, L2: 0.25 * archH, restHipY: 0.53 * archH, restHipZ: 0,
+      restAnkY: 0.04 * archH, restAnkZ: 0, restThighPitch: 0, restShinPitch: 0,
+    };
+    const legM = slot.legMetrics ?? fallbackLegM;
+    const tL = !isLowPosture ? heroFootTarget(aL, pose.reach, go, pose.leftUp ?? 0, stairAmt, scaleY, p.widthScale, archH, legM) : null;
+    const tR = !isLowPosture ? heroFootTarget(aR, pose.reach, go, pose.rightUp ?? 0, stairAmt, scaleY, p.widthScale, archH, legM) : null;
+    // Derive vertical pelvis drop directly from stance-leg reach (inverted-pendulum ground lock — ZERO hovering!)
+    let pelvisDrop = 0;
+    if (tL && tR && (go > 0.02 || Math.abs(tL.stairOff) > 0.004 || Math.abs(tR.stairOff) > 0.004)) {
+      const maxReach = (legM.L1 + legM.L2) * 0.996;
+      const dropFor = (tg: NonNullable<typeof tL>, aVal: number): number => {
+        if (tg.isSwing && go > 0.02) return 0;
+        const horiz = Math.abs(tg.targetZ - legM.restHipZ);
+        const vert = Math.sqrt(Math.max(0.01, maxReach * maxReach - horiz * horiz));
+        const loadDip = go > 0.02 && aVal < 0.22 ? Math.sin((aVal / 0.22) * Math.PI) * 0.014 * go : 0;
+        return Math.min(0, (tg.targetY + vert) - legM.restHipY - loadDip);
+      };
+      pelvisDrop = THREE.MathUtils.clamp(Math.min(dropFor(tL, aL), dropFor(tR, aR)), -0.18 * archH, 0);
+    }
     const swayX = go > 0.02
-      ? Math.sin(phase + 0.35) * 0.016 * go
+      ? -Math.sin(phase) * 0.018 * go
       : Math.sin(elapsedTime * 0.42 + seed * TAU) * (isLowPosture ? 0.002 : 0.006);
     const breathWave = Math.sin(elapsedTime * (1.35 + seed * 0.25) + seed * TAU);
 
@@ -1392,7 +1464,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const worldZ = pose.z * AMAH;
     slot.root.position.set(
       worldX + Math.cos(pose.yaw) * swayX,
-      worldY + bob + pose.breath * 0.010 * breathWave,
+      worldY + pelvisDrop * scaleY + pose.breath * 0.010 * breathWave,
       worldZ - Math.sin(pose.yaw) * swayX,
     );
     slot.root.rotation.set(0, pose.yaw, 0);
@@ -1429,8 +1501,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       tmpDeltaQ.setFromEuler(tmpEuler.set(rx, ry, rz));
       bone.quaternion.copy(rest.parentWorldInv).multiply(tmpDeltaQ).multiply(rest.parentWorld).multiply(rest.local);
     };
-    const hipYaw = go > 0.02 ? (-cCos * 0.082 - Math.sin(phase * 2) * 0.012) * go : 0;
-    const hipRoll = go > 0.02 ? cCos * 0.032 * go : 0;
+    const hipYaw = go > 0.02 ? (cCos * 0.072 + Math.sin(phase * 2) * 0.010) * go : 0;
+    const hipRoll = go > 0.02 ? -Math.sin(phase) * 0.026 * go : 0;
     const weightShift = go < 0.05 && !isLowPosture ? Math.sin(elapsedTime * 0.38 + seed * TAU) * 0.016 : 0;
     // Dignified subtle shuckling / learning sway for seated scholars & cross-legged courtyard learners
     const learnSway = isLowPosture ? Math.sin(elapsedTime * (1.1 + seed * 0.4) + seed * TAU) * 0.045 : 0;
@@ -1438,8 +1510,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const talkWave2 = Math.sin(elapsedTime * (1.5 + seed * 0.5) + seed * 5.2);
 
     setBoneDelta('pelvis', pelvis, 0, hipYaw, hipRoll + weightShift);
-    setBoneDelta('spine', spine, (pose.lean + p.stoop) * 0.55 + learnSway * 0.65, -hipYaw * 0.48, pose.side * 0.6 - weightShift * 0.6);
-    setBoneDelta('chest', chest, (pose.lean + p.stoop) * 0.45 + breathWave * 0.014 + learnSway * 0.45, -hipYaw * 1.28, pose.side * 0.4);
+    setBoneDelta('spine', spine, (pose.lean + p.stoop) * 0.55 + learnSway * 0.65, -hipYaw * 0.45, pose.side * 0.6 - weightShift * 0.6);
+    setBoneDelta('chest', chest, (pose.lean + p.stoop) * 0.45 + breathWave * 0.014 + learnSway * 0.45, -hipYaw * 1.25, pose.side * 0.4);
     setBoneDelta('neck', neck, (pose.nod - p.stoop * 0.45) * 0.45 + lookPitch * 0.45, pose.twist * 0.45 + lookYaw * 0.45, pose.tilt * 0.4);
     setBoneDelta('head', head, (pose.nod - p.stoop * 0.45) * 0.55 + lookPitch * 0.55 - learnSway * 0.35, pose.twist * 0.55 + lookYaw * 0.55, pose.tilt * 0.6);
 
@@ -1469,9 +1541,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('forearmL', forearmL, 0, 0, 0);
       setBoneDelta('forearmR', forearmR, 0, 0, 0);
     } else {
-      // Ground-locked 60%-stance leg kinematics + loading-response knee bend + stair tread stepping.
-      const kL = heroFootKinematics(aL, pose.reach, go, pose.leftUp ?? 0, stairAmt, scaleY, archH);
-      const kR = heroFootKinematics(aR, pose.reach, go, pose.rightUp ?? 0, stairAmt, scaleY, archH);
+      // Ground-locked 60%-stance analytical 2-bone leg IK + stair tread stepping (ascending & descending).
+      const kL = heroFootKinematics(aL, tL!, go, legM, pelvisDrop);
+      const kR = heroFootKinematics(aR, tR!, go, legM, pelvisDrop);
       setBoneDelta('legL', legL, kL.hip, 0, 0);
       setBoneDelta('legR', legR, kR.hip, 0, 0);
       setBoneDelta('shinL', shinL, kL.knee, 0, 0);
@@ -1479,30 +1551,31 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('footL', footL, kL.ankle, 0, 0);
       setBoneDelta('footR', footR, kR.ankle, 0, 0);
 
-      // Active hand target detection relative to stride-adjusted neutral hands (±0.45, 1.42, 0.16 ∓ 0.30*go*cos(phase))
+      // Gate active hand targeting on explicit customHands flag or deviation relative to stride-synced neutral hands.
+      const handMask = pose.customHands ?? 0;
       const neutralRz = 0.16 - 0.30 * go * cCos;
       const neutralLz = 0.16 + 0.30 * go * cCos;
       const rightDev = Math.hypot(pose.rx + 0.45, pose.ry - 1.42, pose.rz - neutralRz);
       const leftDev = Math.hypot(pose.lx - 0.45, pose.ly - 1.42, pose.lz - neutralLz);
-      const swingR = go > 0.02 ? -kR.zNorm * 0.34 * go : 0;
-      const swingL = go > 0.02 ? -kL.zNorm * 0.34 * go : 0;
-      if (rightDev > 0.14) {
-        const tR = heroArmTarget(pose.rx, pose.ry, pose.rz, -1);
-        const wR = THREE.MathUtils.clamp((rightDev - 0.14) / 0.25, 0, 1);
-        setBoneDelta('armR', armR, THREE.MathUtils.lerp(swingL, tR.pitch, wR), tR.yaw * wR, tR.roll * wR);
-        setBoneDelta('forearmR', forearmR, THREE.MathUtils.lerp(-0.08 - Math.max(0, -swingL) * 0.45, tR.elbow, wR), 0, 0);
+      const swingR = go > 0.02 ? -kR.zNorm * 0.30 * go : 0;
+      const swingL = go > 0.02 ? -kL.zNorm * 0.30 * go : 0;
+      if ((handMask & 1) !== 0 || rightDev > 0.18) {
+        const tgtR = heroArmTarget(pose.rx, pose.ry, pose.rz, -1);
+        const wR = (handMask & 1) !== 0 ? 1 : THREE.MathUtils.clamp((rightDev - 0.18) / 0.25, 0, 1);
+        setBoneDelta('armR', armR, THREE.MathUtils.lerp(swingL, tgtR.pitch, wR), tgtR.yaw * wR, tgtR.roll * wR);
+        setBoneDelta('forearmR', forearmR, THREE.MathUtils.lerp(-0.04 - Math.max(0, -swingL) * 0.36, tgtR.elbow, wR), 0, 0);
       } else {
         setBoneDelta('armR', armR, swingL, 0, 0);
-        setBoneDelta('forearmR', forearmR, -0.08 - Math.max(0, -swingL) * 0.45, 0, 0);
+        setBoneDelta('forearmR', forearmR, -0.04 - Math.max(0, -swingL) * 0.36, 0, 0);
       }
-      if (leftDev > 0.14) {
-        const tL = heroArmTarget(pose.lx, pose.ly, pose.lz, 1);
-        const wL = THREE.MathUtils.clamp((leftDev - 0.14) / 0.25, 0, 1);
-        setBoneDelta('armL', armL, THREE.MathUtils.lerp(swingR, tL.pitch, wL), tL.yaw * wL, tL.roll * wL);
-        setBoneDelta('forearmL', forearmL, THREE.MathUtils.lerp(-0.08 - Math.max(0, -swingR) * 0.45, tL.elbow, wL), 0, 0);
+      if ((handMask & 2) !== 0 || leftDev > 0.18) {
+        const tgtL = heroArmTarget(pose.lx, pose.ly, pose.lz, 1);
+        const wL = (handMask & 2) !== 0 ? 1 : THREE.MathUtils.clamp((leftDev - 0.18) / 0.25, 0, 1);
+        setBoneDelta('armL', armL, THREE.MathUtils.lerp(swingR, tgtL.pitch, wL), tgtL.yaw * wL, tgtL.roll * wL);
+        setBoneDelta('forearmL', forearmL, THREE.MathUtils.lerp(-0.04 - Math.max(0, -swingR) * 0.36, tgtL.elbow, wL), 0, 0);
       } else {
         setBoneDelta('armL', armL, swingR, 0, 0);
-        setBoneDelta('forearmL', forearmL, -0.08 - Math.max(0, -swingR) * 0.45, 0, 0);
+        setBoneDelta('forearmL', forearmL, -0.04 - Math.max(0, -swingR) * 0.36, 0, 0);
       }
     }
 

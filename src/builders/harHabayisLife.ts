@@ -1965,6 +1965,10 @@ const pose = {
   watch: 0,
   /** True when the person carries an instanced prop (`p.then`) so promoted heroes keep it visible. */
   hasProp: false,
+  /** Un-normalized stride cycle count from `stride()` so post-act normalization can resync arm swing & sway. */
+  rawSteps: 0,
+  /** Bitmask of hands explicitly placed by `right()` (1) / `left()` (2) during `p.act()`. */
+  customHands: 0,
 };
 /** How far a foot goes ahead on stairs. A stair of half an amah has room for no more. */
 const STAIR_REACH = 0.12;
@@ -3013,8 +3017,8 @@ const hands = (rx: number, ry: number, rz: number, lx: number, ly: number, lz: n
   pose.rx = rx; pose.ry = ry; pose.rz = rz; pose.lx = lx; pose.ly = ly; pose.lz = lz;
 };
 /** Move the right hand a share `k` of the way to a place. */
-const right = (x: number, y: number, z: number, k = 1): void => { pose.rx = lerp(pose.rx, x, k); pose.ry = lerp(pose.ry, y, k); pose.rz = lerp(pose.rz, z, k); };
-const left = (x: number, y: number, z: number, k = 1): void => { pose.lx = lerp(pose.lx, x, k); pose.ly = lerp(pose.ly, y, k); pose.lz = lerp(pose.lz, z, k); };
+const right = (x: number, y: number, z: number, k = 1): void => { pose.customHands |= 1; pose.rx = lerp(pose.rx, x, k); pose.ry = lerp(pose.ry, y, k); pose.rz = lerp(pose.rz, z, k); };
+const left = (x: number, y: number, z: number, k = 1): void => { pose.customHands |= 2; pose.lx = lerp(pose.lx, x, k); pose.ly = lerp(pose.ly, y, k); pose.lz = lerp(pose.lz, z, k); };
 
 /** The weight goes from one foot to the other, breathing rises subtly (0.24-0.30 Hz), and gaze makes organic micro-turns (±5°-9°). */
 function idle(t: number, seed: number): void {
@@ -3041,7 +3045,7 @@ function walk(way: 1 | -1 = 1): void {
   pose.leftUp = course.foothold(s + way * footAhead(1), way, 0.4) - pose.y;
 }
 function stride(go: number, steps: number): void {
-  pose.go = go; pose.steps = steps;
+  pose.go = go; pose.steps = steps; pose.rawSteps = steps;
   const a = steps * TAU;
   pose.lean += 0.02 * go;
   pose.side += 0.018 * go * sin(a);
@@ -5484,6 +5488,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     pose.reach = 0.56;
     pose.watch = 0;
     pose.hasProp = p.then !== null;
+    pose.rawSteps = 0;
+    pose.customHands = 0;
     if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
     else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
     else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
@@ -5512,6 +5518,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       const cadence = p.ageGroup === 'elder' ? 0.90 : p.ageGroup === 'youth' ? 1.04 : 1.0;
       pose.reach *= lerp(cadence, 1, pose.stairs);
       pose.steps /= max(0.55, p.size) * cadence;
+      const oldA = pose.rawSteps * TAU;
+      const newA = pose.steps * TAU;
+      if (abs(newA - oldA) > 1e-5) {
+        pose.side += 0.018 * pose.go * (sin(newA) - sin(oldA));
+        pose.twist += 0.05 * pose.go * (sin(newA) - sin(oldA));
+        if ((pose.customHands & 1) === 0) pose.rz += 0.3 * pose.go * (cos(oldA) - cos(newA));
+        if ((pose.customHands & 2) === 0) pose.lz -= 0.3 * pose.go * (cos(oldA) - cos(newA));
+      }
     }
     if (p.stoop) {
       pose.lean += p.stoop;
