@@ -15969,6 +15969,14 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   assert.ok(yc.YI_CHANGELOG['1.30.1'], 'YI_CHANGELOG missing 1.30.1');
   assert.equal(yc.YI_CHANGELOG['1.30.1'].items.length, cl.en.length, 'YI_CHANGELOG[1.30.1] length mismatch');
 
+  // 6. Browser auto-translate lock (prevents Chrome/Google Translate from mangling Hebrew Mikdash titles)
+  for (const htmlFile of ['index.html', 'translate.html']) {
+    const htmlSrc = read(htmlFile);
+    assert.ok(htmlSrc.includes('name="google" content="notranslate"'), `${htmlFile} must include <meta name="google" content="notranslate" />`);
+    assert.ok(/<html[^>]*translate="no"[^>]*class="notranslate"/.test(htmlSrc), `${htmlFile} <html> must set translate="no" class="notranslate"`);
+  }
+  assert.ok(read('src/ui/hud.ts').includes('hud-brand-he notranslate'), 'hud.ts brandHebrew must set notranslate');
+
   console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.30.1`);
 }
 

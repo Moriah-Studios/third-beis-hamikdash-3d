@@ -1919,6 +1919,8 @@ class LanguageReviewApp {
     const u = this.uiLang;
     document.documentElement.lang = u;
     document.documentElement.dir = u === 'he' ? 'rtl' : 'ltr';
+    document.documentElement.setAttribute('translate', 'no');
+    document.documentElement.classList.add('notranslate');
     document.title = `${reviewText(u, 'pageTitle')} · ${reviewText(u, 'kicker')}`;
 
     const visibleLangs = this.visibleLangs();

@@ -445,7 +445,7 @@ function template(lang: Lang): string {
   <div class="hud-brand">
     <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${lang === 'yi' ? 'בייטן תקופה / בית המקדש' : lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'}">
       <span class="hud-brand-row">
-        <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
+        <span class="hud-brand-he notranslate" data-ref="brandHebrew" lang="he" dir="rtl" translate="no"></span>
         <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
         <svg class="hud-brand-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </span>
@@ -457,7 +457,7 @@ function template(lang: Lang): string {
         const enName = e.id === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, e).split(' (')[0]!;
         return `<button type="button" class="hud-era-item" role="menuitemradio" data-era-pick="${e.id}" aria-checked="false">
           <span class="hud-era-item-names">
-            <span class="hud-era-item-he" lang="he" dir="rtl">${escapeHtml(heName)}</span>
+            <span class="hud-era-item-he notranslate" lang="he" dir="rtl" translate="no">${escapeHtml(heName)}</span>
             ${lang !== 'he' ? `<span class="hud-era-item-en">${escapeHtml(enName)}</span>` : ''}
           </span>
           <span class="hud-era-item-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>

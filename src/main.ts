@@ -355,6 +355,8 @@ function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): voi
   const root = document.documentElement;
   root.lang = lang;
   root.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+  root.setAttribute('translate', 'no');
+  root.classList.add('notranslate');
   document.title = templeName(era, presentOnly);
   document.querySelector('meta[name="description"]')?.setAttribute('content', t(lang, 'description'));
   document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
