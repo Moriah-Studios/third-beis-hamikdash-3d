@@ -187,6 +187,8 @@ interface PoolSlot {
   boneRest: Record<string, { local: THREE.Quaternion; parentWorld: THREE.Quaternion; parentWorldInv: THREE.Quaternion }>;
   headMesh?: THREE.SkinnedMesh;
   blinkMorphIndex?: number;
+  smileMorphIndex?: number;
+  talkMorphIndex?: number;
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
   socketHandR?: THREE.Object3D;
@@ -1076,7 +1078,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       grp.add(wing);
     }
     // `socket_hand_r` sits at palm in upright counter-rotated space; offset inward to center open Sefer across both hands.
-    grp.position.set(0.28, 0.015, 0.04);
+    grp.position.set(0.16, 0.02, 0.05);
     grp.rotation.set(0.32, 0, 0);
     return grp;
   };
@@ -1125,6 +1127,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           slot.headMesh = node;
           const dict = node.morphTargetDictionary;
           slot.blinkMorphIndex = dict ? dict.blink : 0;
+          slot.smileMorphIndex = dict?.smile;
+          slot.talkMorphIndex = dict?.talk;
         }
         const mat = node.material;
         if (mat instanceof THREE.MeshStandardMaterial) {
@@ -1531,9 +1535,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('footL', footL, 0, 0, 0);
       setBoneDelta('footR', footR, 0, 0, 0);
       const debate = 0.5 + 0.5 * Math.sin(elapsedTime * 0.45 + seed * 9.1);
-      setBoneDelta('armL', armL, -0.06 - 0.06 * debate * Math.max(0, talkWave), -0.28, 0.14);
-      setBoneDelta('armR', armR, -0.06 + 0.02 * talkWave2, 0.28, -0.14);
-      setBoneDelta('forearmL', forearmL, -0.04 - 0.08 * debate * Math.max(0, talkWave), 0.08 * debate * talkWave2, 0);
+      setBoneDelta('armL', armL, -0.05 - 0.07 * debate * Math.max(0, talkWave), -0.04, 0.03);
+      setBoneDelta('armR', armR, -0.02 + 0.015 * talkWave2, 0.02, 0);
+      setBoneDelta('forearmL', forearmL, -0.04 - 0.09 * debate * Math.max(0, talkWave), 0.06 * debate * talkWave2, 0);
       setBoneDelta('forearmR', forearmR, -0.02 + 0.02 * talkWave2, 0, 0);
     } else if (isGroundedHero) {
       // Cross-legged legs & hands stay serene and grounded at rest
@@ -1543,8 +1547,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('shinR', shinR, 0, 0, 0);
       setBoneDelta('footL', footL, 0, 0, 0);
       setBoneDelta('footR', footR, 0, 0, 0);
-      setBoneDelta('armL', armL, 0.02 * breathWave, -0.12, 0.08);
-      setBoneDelta('armR', armR, 0.02 * breathWave, 0.12, -0.08);
+      setBoneDelta('armL', armL, 0.015 * breathWave, 0, 0);
+      setBoneDelta('armR', armR, 0.015 * breathWave, 0, 0);
       setBoneDelta('forearmL', forearmL, 0, 0, 0);
       setBoneDelta('forearmR', forearmR, 0, 0, 0);
     } else {
@@ -1603,6 +1607,34 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         blink = dt2 < 0.05 ? dt2 / 0.05 : 1 - (dt2 - 0.05) / 0.08;
       }
       slot.headMesh.morphTargetInfluences[slot.blinkMorphIndex] = Math.max(0, Math.min(1, blink));
+    }
+    if (slot.headMesh?.morphTargetInfluences) {
+      const infl = slot.headMesh.morphTargetInfluences;
+      if (slot.smileMorphIndex !== undefined && slot.smileMorphIndex >= 0 && slot.smileMorphIndex < infl.length) {
+        let greetW = 0;
+        if (liveCamWorld && go < 0.15) {
+          const dx = liveCamWorld.x - worldX;
+          const dz = liveCamWorld.z - worldZ;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.8 && d < 6.5) {
+            let rel = Math.atan2(dx, dz) - pose.yaw;
+            while (rel > Math.PI) rel -= TAU;
+            while (rel < -Math.PI) rel += TAU;
+            if (Math.abs(rel) < 1.15) greetW = THREE.MathUtils.clamp((6.5 - d) / 4.0, 0, 1);
+          }
+        }
+        const smileVal = p.personaId === 'hakafah_mourner'
+          ? 0
+          : 0.22 + 0.14 * Math.max(0, Math.sin(elapsedTime * 0.35 + seed * 9.3)) + 0.14 * greetW;
+        infl[slot.smileMorphIndex] = Math.max(0, Math.min(1, smileVal));
+      }
+      if (slot.talkMorphIndex !== undefined && slot.talkMorphIndex >= 0 && slot.talkMorphIndex < infl.length) {
+        const isSpeaker = isSeatedHero || p.personaId === 'portico_questioner' || (go < 0.05 && !isLowPosture && seed > 0.45);
+        const talkGate = 0.5 + 0.5 * Math.sin(elapsedTime * 0.72 + seed * 6.4);
+        const syllable = Math.max(0, Math.sin(elapsedTime * (5.2 + seed * 1.4) + seed * 11.7));
+        const talkVal = isSpeaker ? Math.min(0.48, 0.48 * talkGate * (0.25 + 0.75 * syllable)) : 0;
+        infl[slot.talkMorphIndex] = Math.max(0, Math.min(1, talkVal));
+      }
     }
   };
 

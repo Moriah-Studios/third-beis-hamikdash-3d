@@ -322,14 +322,102 @@ function loadMakeHumanBase() {
   };
   const eyeCloseDeltas = [...loadTarget('eye_left_closure.target'), ...loadTarget('eye_right_closure.target')];
 
-  // Load MakeHuman exact hand + finger vertex set so sleeves NEVER swallow hands or puff fingers!
+  // Load MakeHuman exact hand + finger vertex set and raw 30-phalanx weights for natural curled hand pre-pass
   const exactHandSet = new Set();
+  const fingerWeights = Array.from({ length: verts.length }, () => null);
   for (const [bName, entries] of Object.entries(wRaw)) {
     if (/^(hand|thumb|index|middle|ring|pinky)_/.test(bName)) {
       for (const [vi, wt] of (entries || [])) if (wt > 0.25) exactHandSet.add(vi);
     }
+    if (/^(thumb|index|middle|ring|pinky)_0[1-3]_[lr]$/.test(bName)) {
+      for (const [vi, wt] of (entries || [])) {
+        if (vi >= 0 && vi < verts.length && wt > 1e-4) {
+          if (!fingerWeights[vi]) fingerWeights[vi] = {};
+          fingerWeights[vi][bName] = (fingerWeights[vi][bName] || 0) + wt;
+        }
+      }
+    }
   }
-  return { verts, uvs, bodyFaces, bodySet, vg, vWeights, exactHandSet, eyeV, eyeT, eyeF, eyeCloseDeltas, loadTarget };
+  return { verts, uvs, bodyFaces, bodySet, vg, vWeights, exactHandSet, fingerWeights, eyeV, eyeT, eyeF, eyeCloseDeltas, loadTarget };
+}
+
+/** Hierarchical LBS curl across all 30 MakeHuman phalanx bones (zero extra runtime bones or triangles). */
+function applyNaturalFingerCurl(v, vg, fingerWeights) {
+  const avgVg = (k) => {
+    const idxs = expandRanges(vg[k]);
+    let sx = 0, sy = 0, sz = 0;
+    for (const i of idxs) { sx += v[i][0]; sy += v[i][1]; sz += v[i][2]; }
+    return [sx / idxs.length, sy / idxs.length, sz / idxs.length];
+  };
+  const fingers = [
+    { name: 'index', fIdx: 2, angles: [0.30, 0.40, 0.24] },
+    { name: 'middle', fIdx: 3, angles: [0.40, 0.50, 0.30] },
+    { name: 'ring', fIdx: 4, angles: [0.50, 0.58, 0.34] },
+    { name: 'pinky', fIdx: 5, angles: [0.60, 0.64, 0.38] },
+  ];
+  const boneXform = {};
+  const composeChain = (side, fName, fIdx, curlAxis, angles) => {
+    let R = ID3;
+    let t = [0, 0, 0];
+    for (let ph = 1; ph <= 3; ph++) {
+      const piv = avgVg(`joint-${side}-finger-${fIdx}-${ph}`);
+      const pivT = add3(mulMat3Vec(R, piv), t);
+      const Rloc = rotMatAxisAngle(mulMat3Vec(R, curlAxis), angles[ph - 1]);
+      R = mulMat3(Rloc, R);
+      t = add3(pivT, mulMat3Vec(Rloc, sub3(t, pivT)));
+      boneXform[`${fName}_0${ph}_${side}`] = { R, t };
+    }
+  };
+  for (const side of ['l', 'r']) {
+    const indexMcp = avgVg(`joint-${side}-finger-2-1`);
+    const midMcp = avgVg(`joint-${side}-finger-3-1`);
+    const midTip = avgVg(`joint-${side}-finger-3-4`);
+    const pinkyMcp = avgVg(`joint-${side}-finger-5-1`);
+    const thumbMcp = avgVg(`joint-${side}-finger-1-1`);
+    const thumbTip = avgVg(`joint-${side}-finger-1-4`);
+    const handBase = avgVg(`joint-${side}-hand`);
+    const innerPalm = add3(avgVg(`joint-${side}-hand-3`), [side === 'l' ? -0.02 : 0.02, -0.02, 0.02]);
+    // Keep handBase referenced via sanity check against palm direction
+    const acrossRaw = norm3(sub3(pinkyMcp, indexMcp));
+    const testTipPos = add3(midMcp, mulMat3Vec(rotMatAxisAngle(acrossRaw, 0.3), sub3(midTip, midMcp)));
+    const testTipNeg = add3(midMcp, mulMat3Vec(rotMatAxisAngle(acrossRaw, -0.3), sub3(midTip, midMcp)));
+    const curlAxis = dist3(testTipPos, innerPalm) <= dist3(testTipNeg, innerPalm) ? acrossRaw : scale3(acrossRaw, -1);
+    for (const f of fingers) {
+      composeChain(side, f.name, f.fIdx, curlAxis, f.angles);
+    }
+    const thumbDir = norm3(sub3(thumbTip, thumbMcp));
+    const rawThumbAxis = cross3(thumbDir, sub3(indexMcp, thumbMcp));
+    const thumbAxis0 = Math.hypot(rawThumbAxis[0], rawThumbAxis[1], rawThumbAxis[2]) > 1e-6
+      ? norm3(rawThumbAxis)
+      : norm3(sub3(indexMcp, handBase));
+    const tPos = add3(thumbMcp, mulMat3Vec(rotMatAxisAngle(thumbAxis0, 0.3), sub3(thumbTip, thumbMcp)));
+    const tNeg = add3(thumbMcp, mulMat3Vec(rotMatAxisAngle(thumbAxis0, -0.3), sub3(thumbTip, thumbMcp)));
+    const thumbAxis = dist3(tPos, indexMcp) <= dist3(tNeg, indexMcp) ? thumbAxis0 : scale3(thumbAxis0, -1);
+    composeChain(side, 'thumb', 1, thumbAxis, [0.18, 0.24, 0.16]);
+  }
+  for (let i = 0; i < v.length; i++) {
+    const fw = fingerWeights[i];
+    if (!fw) continue;
+    const p0 = v[i];
+    let wSum = 0;
+    let sx = 0, sy = 0, sz = 0;
+    for (const [bName, w] of Object.entries(fw)) {
+      const xf = boneXform[bName];
+      if (!xf) continue;
+      const tp = add3(mulMat3Vec(xf.R, p0), xf.t);
+      sx += tp[0] * w;
+      sy += tp[1] * w;
+      sz += tp[2] * w;
+      wSum += w;
+    }
+    if (wSum <= 0) continue;
+    if (wSum >= 1) {
+      v[i] = [sx / wSum, sy / wSum, sz / wSum];
+    } else {
+      const rem = 1 - wSum;
+      v[i] = [sx + p0[0] * rem, sy + p0[1] * rem, sz + p0[2] * rem];
+    }
+  }
 }
 
 function applyMacroTarget(base, targetFile, extraTargets = []) {
@@ -356,6 +444,7 @@ function applyMacroTarget(base, targetFile, extraTargets = []) {
   let minY = Infinity;
   for (const i of base.bodySet) if (v[i][1] < minY) minY = v[i][1];
   for (let i = 0; i < v.length; i++) v[i][1] -= minY;
+  applyNaturalFingerCurl(v, base.vg, base.fingerWeights);
 
   const avg = (k) => {
     const idxs = expandRanges(base.vg[k]);
@@ -1223,7 +1312,7 @@ function buildArchetypeGarments(spec, posedVerts, bodyFaces, vNorm, vWeights, bo
   const snapCuff = (np, _vi, origP) => {
     for (const [el, wr] of [[j.elbL, j.hndL], [j.elbR, j.hndR]]) {
       const d = dist3(origP, wr);
-      if (d < 0.16 && Math.abs(origP[0]) > 0.18) {
+      if (d < 0.16 && Math.abs(origP[0]) > 0.10) {
         const dir = norm3(sub3(wr, el));
         const proj = dot3(sub3(origP, wr), dir);
         if (proj < -0.072 && proj > -0.145) {
@@ -3089,10 +3178,10 @@ async function main() {
 
   // Compute reference male_young & female_young posed bodies once for beards & headwear
   const standArmRots = {
-    bone_arm_l: rotMatEulerXYZ(0, 0, -0.52),
-    bone_forearm_l: rotMatEulerXYZ(-0.18, 0, 0.08),
-    bone_arm_r: rotMatEulerXYZ(0, 0, 0.52),
-    bone_forearm_r: rotMatEulerXYZ(-0.18, 0, -0.08),
+    bone_arm_l: rotMatEulerXYZ(-0.04, 0, -0.64),
+    bone_forearm_l: rotMatEulerXYZ(-0.20, -0.06, 0.06),
+    bone_arm_r: rotMatEulerXYZ(-0.04, 0, 0.64),
+    bone_forearm_r: rotMatEulerXYZ(-0.20, 0.06, -0.06),
   };
 
   // Export 3 skin-locked sculpted beards directly from male_young face mesh!
@@ -3132,11 +3221,11 @@ async function main() {
         bone_leg_r: mulMat3(rotMatEulerXYZ(0, -0.14, 0), rotMatEulerXYZ(-1.54, 0, 0)),
         bone_shin_r: rotMatEulerXYZ(1.54, 0, 0.06),
         bone_foot_r: rotMatEulerXYZ(-0.06, 0, 0),
-        // Drop shoulders down FIRST (Rz), THEN swing forward & slightly inward (Rx, Ry) to cradle Sefer!
-        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.60, 0.10, 0), rotMatEulerXYZ(0, 0, -0.58)),
-        bone_forearm_l: rotMatEulerXYZ(-0.98, 0.16, 0.10),
-        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.60, -0.10, 0), rotMatEulerXYZ(0, 0, 0.58)),
-        bone_forearm_r: rotMatEulerXYZ(-0.98, -0.16, -0.10),
+        // Drop shoulders down FIRST (Rz), THEN swing forward & inward (negative Ry on L, positive Ry on R) to cradle Sefer!
+        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.56, -0.26, 0), rotMatEulerXYZ(0, 0, -0.60)),
+        bone_forearm_l: rotMatEulerXYZ(-0.88, -0.34, 0.14),
+        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.56, 0.26, 0), rotMatEulerXYZ(0, 0, 0.60)),
+        bone_forearm_r: rotMatEulerXYZ(-0.88, 0.34, -0.14),
       };
       const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, seatedRots, [0, 0, 0]);
       let minFootY = Infinity;
@@ -3154,11 +3243,11 @@ async function main() {
         bone_leg_r: mulMat3(rotMatEulerXYZ(0, -0.72, 0.10), rotMatEulerXYZ(-1.52, 0, 0)),
         bone_shin_r: mulMat3(rotMatEulerXYZ(0, -1.95, 0), rotMatEulerXYZ(0.08, 0, 0)),
         bone_foot_r: rotMatEulerXYZ(0.10, 0, 0),
-        // Drop shoulders down FIRST (Rz), THEN swing gently down-forward so hands rest peacefully near lap/knees
-        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.34, 0.12, 0), rotMatEulerXYZ(0, 0, -0.58)),
-        bone_forearm_l: rotMatEulerXYZ(-0.56, 0.14, 0.08),
-        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.34, -0.12, 0), rotMatEulerXYZ(0, 0, 0.58)),
-        bone_forearm_r: rotMatEulerXYZ(-0.56, -0.14, -0.08),
+        // Drop shoulders down FIRST (Rz), THEN swing down-forward & inward (negative Ry on L, positive Ry on R) onto lap/knees
+        bone_arm_l: mulMat3(rotMatEulerXYZ(-0.40, -0.20, 0), rotMatEulerXYZ(0, 0, -0.60)),
+        bone_forearm_l: rotMatEulerXYZ(-0.46, -0.22, 0.08),
+        bone_arm_r: mulMat3(rotMatEulerXYZ(-0.40, 0.20, 0), rotMatEulerXYZ(0, 0, 0.60)),
+        bone_forearm_r: rotMatEulerXYZ(-0.46, 0.22, -0.08),
       };
       const tmp = poseSkeletonLBS(baseMorph.verts, mh.vWeights, baseMorph.joints, groundRots, [0, 0, 0]);
       // Shift so lowest thigh/shin/buttock point sits flush on y = 0.000 m!
@@ -3203,17 +3292,43 @@ async function main() {
     }
 
     const headRes = writeSubMeshObj(path.join(TMP_DIR, `${spec.name}_head.obj`), posed.verts, headUvs, headFaces, mh.vWeights);
-    // Build blink shape-key vertex array in head OBJ order (transformed by head worldR!)
+    // Build blink, smile & talk shape-key vertex arrays in head OBJ order (transformed by head worldR!)
     const blinkVerts = new Array(headRes.vertCount);
+    const smileVerts = new Array(headRes.vertCount);
+    const talkVerts = new Array(headRes.vertCount);
     const deltaMap = new Map();
     for (const [vi, dx, dy, dz] of mh.eyeCloseDeltas) deltaMap.set(vi, [dx, dy, dz]);
     const headR = posed.worldR.bone_head || ID3;
+    const mMouth = baseMorph.joints.mouth;
+    const mEyeY = (baseMorph.joints.eyeL.center[1] + baseMorph.joints.eyeR.center[1]) * 0.5;
     for (const [origVi, newVi] of headRes.usedV) {
       const baseP = posed.verts[origVi];
       const d = deltaMap.get(origVi);
       blinkVerts[newVi] = g2b(d ? add3(baseP, mulMat3Vec(headR, d)) : baseP);
+      const p0 = baseMorph.verts[origVi];
+      const mx = p0[0] - mMouth[0];
+      const my = p0[1] - mMouth[1];
+      const mz = p0[2] - mMouth[2];
+      const cornerW = Math.exp(-(((Math.abs(mx) - 0.026) / 0.014) ** 2))
+        * Math.exp(-((my / 0.013) ** 2))
+        * smoothstep(mz, -0.032, -0.004);
+      const cheekW = Math.exp(-(((Math.abs(mx) - 0.036) / 0.018) ** 2))
+        * Math.exp(-(((p0[1] - (mEyeY - 0.018)) / 0.015) ** 2))
+        * smoothstep(mz, -0.040, -0.006);
+      const dSmile = [
+        Math.sign(mx || 1) * 0.0014 * cornerW,
+        0.0034 * cornerW + 0.0014 * cheekW,
+        -0.0022 * cornerW + 0.0010 * cheekW,
+      ];
+      smileVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dSmile)));
+      const jawW = smoothstep(-my, 0.001, 0.009)
+        * (1 - smoothstep(-my, 0.032, 0.052))
+        * Math.exp(-((mx / 0.030) ** 2))
+        * smoothstep(mz, -0.042, -0.006);
+      const dTalk = [0, -0.0044 * jawW, -0.0014 * jawW];
+      talkVerts[newVi] = g2b(add3(baseP, mulMat3Vec(headR, dTalk)));
     }
-    fsSync.writeFileSync(path.join(TMP_DIR, `${spec.name}_head.meta.json`), JSON.stringify({ weights: headRes.weights, blink: blinkVerts }));
+    fsSync.writeFileSync(path.join(TMP_DIR, `${spec.name}_head.meta.json`), JSON.stringify({ weights: headRes.weights, blink: blinkVerts, smile: smileVerts, talk: talkVerts }));
 
     const limbRes = writeSubMeshObj(path.join(TMP_DIR, `${spec.name}_limbs.obj`), posed.verts, mh.uvs, limbFaces, mh.vWeights);
     fsSync.writeFileSync(path.join(TMP_DIR, `${spec.name}_limbs.meta.json`), JSON.stringify({ weights: limbRes.weights }));
@@ -3354,6 +3469,16 @@ for (let i = 0; i < headMeta.blink.length && i < headObj.data.vertices.length; i
   skBlink.data[i].co = headMeta.blink[i];
 }
 skBlink.value = 0.0;
+const skSmile = headObj.shape_key_add({ name: 'smile' });
+for (let i = 0; i < headMeta.smile.length && i < headObj.data.vertices.length; i++) {
+  skSmile.data[i].co = headMeta.smile[i];
+}
+skSmile.value = 0.0;
+const skTalk = headObj.shape_key_add({ name: 'talk' });
+for (let i = 0; i < headMeta.talk.length && i < headObj.data.vertices.length; i++) {
+  skTalk.data[i].co = headMeta.talk[i];
+}
+skTalk.value = 0.0;
 const skinMat = makeMat('skin_mat', [0.85, 0.72, 0.62], 0, 0.56, skinImg, skinMicro, 0.25, false, skinRough);
 headObj.data.materials.append(skinMat);
 bindToArmature(headObj, armObj);
