@@ -24,6 +24,8 @@ import { tagSource } from '../engine/sourceTags';
 
 export interface SubterraneanXrayController {
   readonly group: THREE.Group;
+  /** Invisible raycast-only hit tubes for active era hydrology ribbons (zero GPU draw cost). */
+  readonly pickable: THREE.Group;
   readonly active: boolean;
   setVisible(on: boolean, era: TempleEraId, deckRoots?: readonly THREE.Object3D[]): void;
   setLanguage(lang: Lang): void;
@@ -691,6 +693,18 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   // =========================================================================
   // 6. Era Hydrology Flow Ribbons (pulsed gently in update(elapsed))
   // =========================================================================
+  const pickable = new THREE.Group();
+  pickable.name = 'SubterraneanXrayPickable';
+  pickable.visible = false;
+  const pickHitMat = trackMat(new THREE.MeshBasicMaterial({ name: 'XrayHydroPickMat', side: THREE.FrontSide }));
+  const rishonPickGroup = new THREE.Group();
+  rishonPickGroup.name = 'PickHydroBayisRishon';
+  const sheniPickGroup = new THREE.Group();
+  sheniPickGroup.name = 'PickHydroBayisSheni';
+  const shlishiPickGroup = new THREE.Group();
+  shlishiPickGroup.name = 'PickHydroBayisShlishi';
+  pickable.add(rishonPickGroup, sheniPickGroup, shlishiPickGroup);
+
   const createHydroRibbon = (
     parent: THREE.Object3D,
     name: string,
@@ -702,6 +716,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     speed: number,
     baseOpacity = 0.72,
     baseEmissive = 0.85,
+    pick?: { parent: THREE.Object3D; sourceId: string },
   ): PulseRibbon => {
     const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
     const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 56, radius, 10, false));
@@ -710,6 +725,14 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     tube.name = name;
     tube.renderOrder = 3;
     parent.add(tube);
+
+    if (pick) {
+      const hitGeo = trackGeo(new THREE.TubeGeometry(curve, 40, Math.max(radius * 2.5, 2.4), 6, false));
+      const hitMesh = new THREE.Mesh(hitGeo, pickHitMat);
+      hitMesh.name = `${name}PickHitbox`;
+      tagSource(hitMesh, pick.sourceId);
+      pick.parent.add(hitMesh);
+    }
 
     const edgePts = curve.getPoints(64);
     const edgeGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(edgePts));
@@ -761,6 +784,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     1.55,
     12,
     0.16,
+    0.72,
+    0.85,
+    { parent: rishonPickGroup, sourceId: 'warrens_shaft_gihon' },
   );
   // Spring & Pool marker rings aligned with First Temple Siloam basin (-112..-58, z=827..849)
   const gihonRingGeo = trackGeo(new THREE.TorusGeometry(6.5, 0.7, 8, 28));
@@ -804,6 +830,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     1.15,
     14,
     0.18,
+    0.72,
+    0.85,
+    { parent: sheniPickGroup, sourceId: 'eitam_lower_aqueduct' },
   );
   createHydroRibbon(
     sheniHydroGroup,
@@ -833,6 +862,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.85,
     18,
     0.20,
+    0.72,
+    0.85,
+    { parent: sheniPickGroup, sourceId: 'eitam_lower_aqueduct' },
   );
 
   const bethesdaGroup = new THREE.Group();
@@ -856,6 +888,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.95,
     8,
     0.2,
+    0.72,
+    0.85,
+    { parent: sheniPickGroup, sourceId: 'pools_of_bethesda_aqueducts' },
   );
   sheniHydroGroup.add(bethesdaGroup);
   group.add(sheniHydroGroup);
@@ -882,6 +917,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.22,
     0.78,
     0.95,
+    { parent: shlishiPickGroup, sourceId: 'prophetic_spring' },
   );
   group.add(shlishiHydroGroup);
 
@@ -1007,6 +1043,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     rishonHydroGroup.visible = hKey === 'bayis_rishon';
     sheniHydroGroup.visible = hKey === 'bayis_sheni';
     shlishiHydroGroup.visible = hKey === 'bayis_shlishi';
+    rishonPickGroup.visible = rishonHydroGroup.visible;
+    sheniPickGroup.visible = sheniHydroGroup.visible;
+    shlishiPickGroup.visible = shlishiHydroGroup.visible;
   };
 
   // =========================================================================
@@ -1132,6 +1171,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
 
   return {
     group,
+    pickable,
     get active(): boolean {
       return active;
     },
@@ -1141,7 +1181,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       currentEra = era;
       active = on;
       group.visible = on;
+      pickable.visible = on;
       syncEraRibbons();
+      if (on) pickable.updateMatrixWorld(true);
       renderLegend();
       updateLegendVisibility();
 
@@ -1163,6 +1205,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       disposed = true;
       active = false;
       group.visible = false;
+      pickable.visible = false;
       restoreGhostedMaterials();
       group.removeFromParent();
       legend?.remove();

@@ -164,7 +164,11 @@ export class SourcePicker {
   /** For each object of the path: whether it, or anything above it up to the scene, sets its own matrix in every frame. */
   private readonly live: boolean[] = [];
 
-  constructor(private readonly roots: readonly THREE.Object3D[], private readonly camera: THREE.PerspectiveCamera) {}
+  constructor(
+    private readonly roots: readonly THREE.Object3D[],
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly priorityRoots: readonly THREE.Object3D[] = [],
+  ) {}
 
   /** `x` and `y` run from -1 to 1, with +y up. Returns null over sky, hills and trees. */
   pick(x: number, y: number): string | null {
@@ -192,13 +196,15 @@ export class SourcePicker {
     return this.pickCurrentHit();
   }
 
-  private pickCurrentHit(): PickHit | null {
+  private pickFromRoots(roots: readonly THREE.Object3D[]): PickHit | null {
     const { raycaster, candidates, hits } = this;
     try {
-      for (const root of this.roots) {
+      for (const root of roots) {
+        if (!root.visible) continue;
         this.path.length = this.fresh = 0;
         this.collect(root, null);
       }
+      if (candidates.length === 0) return null;
       candidates.sort(nearest);
       let found: THREE.Mesh | null = null;
       let bestInstanceId = -1;
@@ -234,6 +240,16 @@ export class SourcePicker {
       candidates.length = hits.length = 0;
       this.path.length = this.fresh = 0;
     }
+  }
+
+  private pickCurrentHit(): PickHit | null {
+    if (this.priorityRoots.length > 0) {
+      const savedFar = this.raycaster.far;
+      const priorityHit = this.pickFromRoots(this.priorityRoots);
+      if (priorityHit) return priorityHit;
+      this.raycaster.far = savedFar;
+    }
+    return this.pickFromRoots(this.roots);
   }
 
   /** Far groves can contain thousands of instances. Test their local spheres

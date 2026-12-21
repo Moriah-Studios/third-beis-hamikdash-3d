@@ -2702,7 +2702,11 @@ export function buildJerusalemCity(
     return mat;
   };
   const distantMatCache = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
-  const distantMat = (src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {
+  const distantMat = (
+    src: THREE.MeshStandardMaterial,
+    linkKey?: Parameters<MaterialLibrary['linkClone']>[0],
+    linkOpts?: Parameters<MaterialLibrary['linkClone']>[2],
+  ): THREE.MeshStandardMaterial => {
     let m = distantMatCache.get(src);
     if (!m) {
       m = src.clone();
@@ -2710,6 +2714,9 @@ export function buildJerusalemCity(
       m.onBeforeCompile = src.onBeforeCompile;
       m.customProgramCacheKey = src.customProgramCacheKey;
       m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+      if (linkKey) {
+        own({ dispose: materials.linkClone(linkKey, m, linkOpts) });
+      }
       distantMatCache.set(src, m);
       own(m);
     }
@@ -2780,13 +2787,13 @@ export function buildJerusalemCity(
 
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
   const landmarkMats: LandmarkMaterials = {
-    limestone: distantMat(materials.jerusalemLimestone),
-    pave: distantMat(materials.courtyardPavement),
-    earthRoof: distantMat(rishonEarthRoofMat),
-    shish: distantMat(materials.avneiShish),
-    cedar: distantMat(materials.lebanonCedar),
+    limestone: distantMat(materials.jerusalemLimestone, 'jerusalemLimestone'),
+    pave: distantMat(materials.courtyardPavement, 'courtyardPavement'),
+    earthRoof: distantMat(rishonEarthRoofMat, 'courtyardPavement', { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }),
+    shish: distantMat(materials.avneiShish, 'avneiShish'),
+    cedar: distantMat(materials.lebanonCedar, 'lebanonCedar'),
     water: waterMat,
-    poolFloor: distantMat(darkPoolFloorMat),
+    poolFloor: distantMat(darkPoolFloorMat, 'jerusalemLimestone', { preserveColor: true, preserveRoughness: true, preserveMetalness: true }),
   };
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
   const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads, own);
@@ -4247,6 +4254,7 @@ export function buildJerusalemCity(
         if (heroShishMat instanceof THREE.MeshStandardMaterial) {
           heroShishMat.color.multiply(new THREE.Color(0xc2b49e));
           heroShishMat.roughness = 0.92;
+          own({ dispose: materials.linkClone('avneiShish', heroShishMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
         }
 
         const heroGeos = buildModernHeroAccents(

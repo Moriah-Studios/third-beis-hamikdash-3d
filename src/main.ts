@@ -1627,6 +1627,7 @@ async function boot(): Promise<Temple> {
   const thirdTemple = [architecture.group, vessels.group, kohanimLoaded ? kohanim.group : kohanimSlot, beams];
   const modelRoots: THREE.Object3D[] = [...thirdTemple, surveyed];
   const pickRoots = [temples, surveyed, ...(engine.terrain ? [engine.terrain.group] : [])];
+  const priorityPickRoots: THREE.Object3D[] = [];
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
   let audioEngine: AudioEngine | undefined;
@@ -4426,6 +4427,19 @@ async function boot(): Promise<Temple> {
     engine.setQuality(quality);
     document.documentElement.dataset.quality = engine.quality;
     persistQuality(quality);
+    // Keep any explicit ?q= / ?quality= URL parameter in sync so reloads or WebGPU switches never snap back.
+    if (!deterministic && typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('q') || url.searchParams.has('quality')) {
+          url.searchParams.delete('quality');
+          url.searchParams.set('q', quality);
+          window.history.replaceState(null, '', url.toString());
+        }
+      } catch {
+        // Ignore history restrictions.
+      }
+    }
     // A vessel that was parked at a higher quality has no place on a tier that counts as low on memory.
     if (keilimStage && !keilimUi?.active && lowMemory()) dropKeilimStage();
     if (quality !== 'ultra_low') {
@@ -4445,9 +4459,16 @@ async function boot(): Promise<Temple> {
         }
       });
     }
-    void architecture.setOrnamentQuality?.(quality);
+    void architecture.setOrnamentQuality?.(quality)?.then(() => refresh());
     applyPeopleQuality(quality);
     film.refresh();
+    refresh();
+    hud?.sync();
+    if (!deterministic) {
+      const cw = engine.renderer.domElement.width;
+      const ch = engine.renderer.domElement.height;
+      hud?.toast(`${t(lang, quality)} · ${cw}×${ch}`, 2400);
+    }
   };
 
   let palette: CommandPaletteController | undefined;
@@ -5379,6 +5400,7 @@ async function boot(): Promise<Temple> {
       subterraneanXray = buildSubterraneanXray();
       subterraneanXray.setLanguage(lang);
       engine.scene.add(subterraneanXray.group);
+      priorityPickRoots.push(subterraneanXray.pickable);
       engine.addAnimated(subterraneanXray);
       return subterraneanXray;
     },
@@ -5867,7 +5889,9 @@ async function boot(): Promise<Temple> {
       const url = new URL(window.location.href);
       if (mode === 'webgpu') url.searchParams.set('renderer', 'webgpu');
       else url.searchParams.delete('renderer');
-      window.location.assign(url.toString());
+      const nextHref = url.toString();
+      if (nextHref === window.location.href) window.location.reload();
+      else window.location.assign(nextHref);
     },
     enterVR, setPresentDay, setScaleReference, setExistingPlatform,
     setMatmoniyos(on) {
@@ -5943,6 +5967,20 @@ async function boot(): Promise<Temple> {
     scope: params.get('letterbox') === 'scope',
   });
   syncHudAfterEra = () => hud.sync();
+  if (!deterministic && webgpuRequested && engine.activeBackend !== 'webgpu' && engine.webgpuFallbackReason) {
+    try {
+      window.localStorage.removeItem('mikdash-renderer');
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('renderer') === 'webgpu') {
+        url.searchParams.delete('renderer');
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // Ignore storage/history restrictions.
+    }
+    const reasonText = lang === 'en' ? ` (${engine.webgpuFallbackReason})` : '';
+    hud.toast(`${t(lang, 'rendererWebgpuUnsupported')}${reasonText}`, 5500);
+  }
 
   /** Free orbit, with the film stopped where it stands. */
   const openExplore = (): void => {
@@ -6027,7 +6065,7 @@ async function boot(): Promise<Temple> {
   });
 
   // The hills are in the list so that they hide what stands behind them.
-  const picker = new SourcePicker(pickRoots, engine.camera);
+  const picker = new SourcePicker(pickRoots, engine.camera, priorityPickRoots);
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,

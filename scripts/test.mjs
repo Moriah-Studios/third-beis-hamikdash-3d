@@ -18232,7 +18232,92 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     }
   }
 
-  console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release & 6-lang recovery UI verified');
+  // 6. Distant city material clones & automatic MaterialLibrary clone tracking (prevents black meshes after photo upgrades)
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(
+    citySrc.includes("own({ dispose: materials.linkClone(linkKey, m, linkOpts) })")
+      && citySrc.includes("pave: distantMat(materials.courtyardPavement, 'courtyardPavement')")
+      && citySrc.includes("own({ dispose: materials.linkClone('jerusalemLimestone', estimatedWallMat")
+      && citySrc.includes("own({ dispose: materials.linkClone('avneiShish', heroShishMat"),
+    'jerusalemCity.ts distantMat(), estimatedWallMat & heroShishMat must link clones via materials.linkClone() so disposed placeholder textures never render black',
+  );
+  {
+    const THREE_MOD = await import('three');
+    const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+    const fakeRenderer = { capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } };
+    const lib = createMaterialLibrary(fakeRenderer, 'low');
+    const baseMat = lib.jerusalemLimestone;
+    const oldMap = new THREE_MOD.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const oldNormal = new THREE_MOD.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+    const oldOrm = new THREE_MOD.DataTexture(new Uint8Array([255, 200, 0, 255]), 1, 1);
+    for (const [slot, val] of [['map', oldMap], ['normalMap', oldNormal], ['aoMap', oldOrm], ['roughnessMap', oldOrm], ['metalnessMap', oldOrm]]) {
+      Object.defineProperty(baseMat, slot, { value: val, writable: true, enumerable: true, configurable: true });
+    }
+    const unlinkedClone = baseMat.clone();
+    const nestedClone = unlinkedClone.clone();
+    const customOverrideClone = baseMat.clone();
+    const customMap = new THREE_MOD.DataTexture(new Uint8Array([10, 20, 30, 255]), 1, 1);
+    customOverrideClone.map = customMap;
+    customOverrideClone.normalMap = null;
+    const newMap = new THREE_MOD.DataTexture(new Uint8Array([200, 190, 170, 255]), 1, 1);
+    const newNormal = new THREE_MOD.DataTexture(new Uint8Array([130, 126, 255, 255]), 1, 1);
+    baseMat.map = newMap;
+    baseMat.normalMap = newNormal;
+    lib.syncLinked('jerusalemLimestone');
+    assert.strictEqual(unlinkedClone.map, newMap, 'Auto-tracked .clone() must receive upgraded base map on syncLinked()');
+    assert.strictEqual(unlinkedClone.normalMap, newNormal, 'Auto-tracked .clone() must receive upgraded base normalMap on syncLinked()');
+    assert.strictEqual(nestedClone.map, newMap, 'Nested .clone().clone() must receive upgraded base map on syncLinked()');
+    assert.strictEqual(customOverrideClone.map, customMap, 'Auto-tracked .clone() must NOT overwrite caller-supplied custom map');
+    assert.strictEqual(customOverrideClone.normalMap, null, 'Auto-tracked .clone() must NOT overwrite caller-cleared normalMap');
+    assert.strictEqual(customOverrideClone.roughnessMap, oldOrm, 'Untouched ORM slot stays synced');
+    unlinkedClone.dispose();
+    nestedClone.dispose();
+    customOverrideClone.dispose();
+    for (const t of [oldMap, oldNormal, oldOrm, customMap, newMap, newNormal]) t.dispose();
+    lib.dispose();
+  }
+
+  // 7. Settings Quality URL sync & WebGPU active summary + fallback notification
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    mainSrc.includes("url.searchParams.set('q', quality);")
+      && mainSrc.includes('if (nextHref === window.location.href) window.location.reload();')
+      && mainSrc.includes('engine.webgpuFallbackReason')
+      && hudSrc.includes('data-ref="rendererStatus"'),
+    'Settings Quality must sync ?q= URL param, and Settings Renderer must reload/report WebGPU fallback & active backend summary',
+  );
+
+  // 8. Subterranean X-Ray water channels are clickable via SourcePicker priorityRoots when X-Ray is active
+  {
+    const THREE_MOD = await import('three');
+    const { buildSubterraneanXray } = await vite.ssrLoadModule('/src/builders/subterraneanXray.ts');
+    const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
+    const xray = buildSubterraneanXray();
+    const cam = new THREE_MOD.PerspectiveCamera(50, 1, 0.5, 2000);
+    const blocker = new THREE_MOD.Mesh(new THREE_MOD.BoxGeometry(400, 2, 400), new THREE_MOD.MeshBasicMaterial());
+    blocker.position.set(-180, 10, 99);
+    blocker.userData.sourceId = 'har_habayis';
+    blocker.updateMatrixWorld(true);
+    const testPicker = new SourcePicker([blocker], cam, [xray.pickable]);
+    const origin = new THREE_MOD.Vector3(-230, 80, 132);
+    const dir = new THREE_MOD.Vector3(0, -1, 0);
+    assert.strictEqual(testPicker.pickRay(origin, dir), 'har_habayis', 'When X-Ray is off, subterranean water channels must not intercept clicks');
+    xray.setVisible(true, 'bayis_sheni');
+    assert.strictEqual(testPicker.pickRay(origin, dir), 'eitam_lower_aqueduct', 'When X-Ray is on in Bayis Sheni, clicking Lower Aqueduct ribbon through deck must return eitam_lower_aqueduct');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-380, 80, 99), dir), 'eitam_lower_aqueduct', 'Clicking Beis HaTevilah siphon ribbon in X-Ray must return eitam_lower_aqueduct');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(56, 80, -172), dir), 'pools_of_bethesda_aqueducts', 'Clicking Bethesda feed ribbon in X-Ray must return pools_of_bethesda_aqueducts');
+    xray.setVisible(true, 'bayis_rishon');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(10, 80, 560), dir), 'warrens_shaft_gihon', 'Clicking Gihon/Shiloach tunnel ribbon in Bayis Rishon X-Ray must return warrens_shaft_gihon');
+    xray.setVisible(true, 'bayis_shlishi');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(115, 80, 12), dir), 'prophetic_spring', 'Clicking Yechezkel 47 spring ribbon in Bayis Shlishi X-Ray must return prophetic_spring');
+    xray.setVisible(false, 'bayis_sheni');
+    assert.strictEqual(testPicker.pickRay(origin, dir), 'har_habayis', 'After closing X-Ray, clicks must resume normal surface picking');
+    blocker.geometry.dispose();
+    blocker.material.dispose();
+    xray.dispose();
+  }
+
+  console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release, linked city mats, auto-clone tracking, X-Ray water picking, Settings sync & 6-lang recovery UI verified');
 }
 
 function checkPass142PerfGuardrails() {

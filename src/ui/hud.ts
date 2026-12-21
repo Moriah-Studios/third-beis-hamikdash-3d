@@ -734,6 +734,7 @@ function template(lang: Lang): string {
           <span class="hud-setting-label">${w('rendererLabel')}</span>
           <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
         </label>
+        <p class="hud-setting-note" data-ref="rendererStatus" dir="ltr" style="margin:-2px 0 6px;font-size:11px;opacity:.76;word-break:break-word"></p>
         <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
         <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
         ${iconButton('hud', 'hud', 'hudHint')}
@@ -1943,6 +1944,8 @@ export class TempleHUD {
     }
     const rendererMode = state.renderer ?? 'webgl';
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
+    const rendererInfo = state.rendererSummary ?? (rendererMode === 'webgpu' ? 'WebGPU' : 'WebGL2');
+    if (this.changed('rendererSummary', rendererInfo)) this.ref('rendererStatus').textContent = rendererInfo;
     if (this.changed('sound', state.sound)) {
       const sound = this.ref('sound');
       const soundQuick = this.ref('soundQuick');

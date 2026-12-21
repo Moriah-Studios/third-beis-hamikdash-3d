@@ -117,7 +117,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["upper_city_houses","archaeology","בתי העיר העליונה ורחבת הקסיסטוס · רקע ארכיאולוגי","Upper City Mansions and Xystus Terrace · Archaeological Context",2,0,"bayis_sheni"],
   ["kidron_tombs","archaeology","מצבות הקדרון וקבר בני חזיר · רקע ארכיאולוגי","Kidron Monuments and Bnei Chezir · Archaeological Context",2,0,"bayis_sheni"],
   ["jerusalem_citadel_reservoirs","archaeology","המצודה המערבית, בריכת ישראל והר הזיתים · רקע ארכיאולוגי","Western Citadel, Breichas Yisrael and Har HaZeisim · Archaeological Context",1,0,"bayis_sheni"],
-  ["eitam_lower_aqueduct","archaeology","עין עיטם ואמת המים התחתונה · רקע ארכיאולוגי","Ein Eitam and the Lower Aqueduct · Archaeological Context",2,0,"bayis_sheni"],
+  ["eitam_lower_aqueduct","archaeology","עין עיטם ואמת המים התחתונה · רקע ארכיאולוגי","Ein Eitam and the Lower Aqueduct · Archaeological Context",2,0,"bayis_sheni","",[-240,74,148,-152,34,72,50]],
   ["broad_wall","archaeology","החומה הרחבה של חזקיהו ורובע המשנה · רקע ארכיאולוגי","Chizkiyahu’s Broad Wall and the Mishneh · Archaeological Context",6,0,"bayis_rishon"],
   ["soreg_warning_stone","archaeology","כתובת האזהרה של הסורג ביוונית · רקע ארכיאולוגי","Soreg Warning Inscription in Greek · Archaeological Context",5,0,"bayis_sheni"],
   ["shiloach_inscription","archaeology","כתובת נקבת השילוח · רקע ארכיאולוגי","Shiloach Tunnel Inscription · Archaeological Context",3,0,"bayis_rishon"],

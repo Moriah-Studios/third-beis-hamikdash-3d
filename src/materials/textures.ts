@@ -2128,10 +2128,48 @@ export function createMaterialLibrary(
     opts: LinkedCloneOptions;
   };
   const linkedClones = new Set<LinkedEntry>();
+  type AutoLinkedEntry = {
+    sourceName: MaterialName;
+    ref: WeakRef<THREE.MeshStandardMaterial>;
+    tracked: Partial<Record<keyof typeof mapSlots, THREE.Texture | null | undefined>>;
+  };
+  const autoLinkedClones = new Set<AutoLinkedEntry>();
+  const explicitLinkedSet = new WeakSet<THREE.MeshStandardMaterial>();
+  const tileClonesSet = new WeakSet<THREE.MeshStandardMaterial>();
 
   const ownTex = (m: THREE.MeshStandardMaterial, slot: keyof typeof mapSlots): THREE.Texture | null | undefined => {
     const desc = Object.getOwnPropertyDescriptor(m, slot);
     return desc && 'value' in desc ? (desc.value as THREE.Texture | null | undefined) : undefined;
+  };
+
+  const attachAutoClone = <T extends THREE.MeshStandardMaterial>(
+    sourceName: MaterialName,
+    mat: T,
+    trackSelf: boolean,
+  ): T => {
+    if (trackSelf) {
+      const tracked: Partial<Record<keyof typeof mapSlots, THREE.Texture | null | undefined>> = {};
+      for (const slot of Object.keys(mapSlots) as (keyof typeof mapSlots)[]) {
+        tracked[slot] = ownTex(mat, slot);
+      }
+      const entry: AutoLinkedEntry = { sourceName, ref: new WeakRef(mat), tracked };
+      autoLinkedClones.add(entry);
+      const onDispose = (): void => {
+        autoLinkedClones.delete(entry);
+        mat.removeEventListener('dispose', onDispose);
+      };
+      mat.addEventListener('dispose', onDispose);
+    }
+    const protoClone = Object.getPrototypeOf(mat).clone as () => T;
+    Object.defineProperty(mat, 'clone', {
+      configurable: true,
+      writable: true,
+      value: function cloneFromLibrary(this: T): T {
+        const copy = protoClone.call(this);
+        return attachAutoClone(sourceName, copy, true);
+      },
+    });
+    return mat;
   };
 
   const syncCloneEntry = (entry: LinkedEntry, source: THREE.MeshStandardMaterial): boolean => {
@@ -2190,6 +2228,7 @@ export function createMaterialLibrary(
     deferMaps(material, recipe, maxTextureSize, getAniso, getMaxSize, forceRgba);
     if (recipe.macro) addMacroVariation(material, recipe.macro[0], recipe.macro[1], recipe.macroOpt);
     material.userData.tileMeters = TILE_METERS[name];
+    attachAutoClone(name, material, false);
     base.set(name, material);
     return material;
   };
@@ -2244,6 +2283,34 @@ export function createMaterialLibrary(
       if (!source) continue;
       if (!syncCloneEntry(entry, source)) linkedClones.delete(entry);
     }
+    // 3. Resync auto-tracked `.clone()` copies whose map slots still reference the
+    //    inherited base textures (prevents pitch-black meshes after texture upgrade/disposal
+    //    without overwriting caller-supplied custom maps).
+    for (const entry of autoLinkedClones) {
+      if (filterName && entry.sourceName !== filterName) continue;
+      const clone = entry.ref.deref();
+      if (!clone) {
+        autoLinkedClones.delete(entry);
+        continue;
+      }
+      if (explicitLinkedSet.has(clone) || tileClonesSet.has(clone)) {
+        autoLinkedClones.delete(entry);
+        continue;
+      }
+      const source = base.get(entry.sourceName);
+      if (!source) continue;
+      let changed = false;
+      for (const slot of Object.keys(mapSlots) as (keyof typeof mapSlots)[]) {
+        const srcVal = ownTex(source, slot);
+        const curVal = ownTex(clone, slot);
+        if (srcVal !== undefined && curVal === entry.tracked[slot] && curVal !== srcVal) {
+          clone[slot] = srcVal;
+          entry.tracked[slot] = srcVal;
+          changed = true;
+        }
+      }
+      if (changed) clone.needsUpdate = true;
+    }
   };
 
   const linkClone = (
@@ -2251,6 +2318,7 @@ export function createMaterialLibrary(
     clone: THREE.MeshStandardMaterial,
     opts: LinkedCloneOptions = {},
   ): (() => void) => {
+    explicitLinkedSet.add(clone);
     const entry: LinkedEntry = { sourceName, ref: new WeakRef(clone), opts };
     linkedClones.add(entry);
     return () => { linkedClones.delete(entry); };
@@ -2291,6 +2359,7 @@ export function createMaterialLibrary(
       }
     }
     const unlink = linkClone(sourceName, material, linkOpts);
+    attachAutoClone(sourceName, material, false);
     return {
       material,
       dispose: () => {
@@ -2306,7 +2375,10 @@ export function createMaterialLibrary(
       const cached = tiles.get(key);
       if (cached) return cached;
       const source = get(name);
-      const material = source.clone();
+      const protoClone = Object.getPrototypeOf(source).clone as () => THREE.MeshStandardMaterial;
+      const material = protoClone.call(source);
+      tileClonesSet.add(material);
+      attachAutoClone(name, material, false);
       const again = <T extends THREE.Texture>(t: T): T => {
         const c = t.clone();
         c.repeat.set(repeatU, repeatV);
@@ -2336,6 +2408,11 @@ export function createMaterialLibrary(
         const clone = entry.ref.deref();
         if (clone) applyAnisotropyTo(clone);
         else linkedClones.delete(entry);
+      }
+      for (const entry of autoLinkedClones) {
+        const clone = entry.ref.deref();
+        if (clone) applyAnisotropyTo(clone);
+        else autoLinkedClones.delete(entry);
       }
     },
     setQuality(next: MaterialQuality) {
@@ -2409,6 +2486,7 @@ export function createMaterialLibrary(
     },
     dispose() {
       linkedClones.clear();
+      autoLinkedClones.clear();
       for (const m of tiles.values()) disposeMaterial(m);
       for (const m of base.values()) disposeMaterial(m);
       tiles.clear();
