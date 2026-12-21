@@ -16251,6 +16251,135 @@ async function checkKeilimStudioEnvironment(vite) {
     'main.ts must toggle engine.setStudioEnvironment(true/false) on Studio open/close');
 
   console.log(`  PASS  Studio PMREM rig (${meshCount} MeshBasicMaterial meshes, 0 lights, 0 shaders), WebGL2+WebGPU bakers, envMap clear & lifecycle guards verified`);
+
+  // Pixel-diff & WebGL2/WebGPU parity verification harness (scripts/lib/pixelDiff.mjs + scripts/visual-parity.mjs)
+  {
+    const { spawnSync } = await import('node:child_process');
+    const fsp = await import('node:fs/promises');
+    const os = await import('node:os');
+    const sharpMod = (await import('sharp')).default;
+    const pixelDiff = await import('./lib/pixelDiff.mjs');
+
+    // 1. Exact identity
+    const idBuf = Buffer.alloc(8 * 8 * 3, 128);
+    const idRes = pixelDiff.computePixelMetrics(idBuf, Buffer.from(idBuf), 8, 8);
+    assert.equal(idRes.metrics.exactMatch, true, 'identical buffers must report exactMatch=true');
+    assert.equal(idRes.metrics.psnrDb, Infinity, 'identical buffers must report psnrDb=Infinity');
+    assert.equal(idRes.metrics.mae, 0);
+    assert.equal(idRes.metrics.rmse, 0);
+    assert.equal(idRes.metrics.linearRmse, 0);
+    assert.equal(idRes.metrics.highlightLinearRmse, 0);
+    assert.equal(idRes.metrics.maxAbsChannelDiff, 0);
+    assert.equal(idRes.metrics.channelsOver2, 0);
+    assert.equal(pixelDiff.serializeMetrics(idRes.metrics).psnrDb, null, 'Infinity PSNR must serialize as null');
+    assert.equal(pixelDiff.evaluateThresholds(idRes.metrics, { minPsnrDb: 80 }).passed, true, 'Infinity PSNR must pass minPsnrDb');
+
+    // 2. Known uniform delta (100 vs 110 on 8x8 RGB)
+    const uA = Buffer.alloc(8 * 8 * 3, 100);
+    const uB = Buffer.alloc(8 * 8 * 3, 110);
+    const uRes = pixelDiff.computePixelMetrics(uA, uB, 8, 8);
+    assert.equal(uRes.metrics.mae, 10);
+    assert.equal(uRes.metrics.rmse, 10);
+    assert.ok(Math.abs(uRes.metrics.psnrDb - 20 * Math.log10(255 / 10)) < 1e-9, `unexpected uniform PSNR ${uRes.metrics.psnrDb}`);
+    assert.equal(uRes.metrics.p99ChannelDiff, 10);
+    assert.equal(uRes.metrics.maxAbsChannelDiff, 10);
+    assert.equal(uRes.metrics.channelsOver2, 8 * 8 * 3);
+
+    // 3. Brightest-10% highlight isolation on 10x10 RGB (90 dark unchanged, 10 bright shifted 240 -> 200)
+    const hlA = Buffer.alloc(10 * 10 * 3, 20);
+    const hlB = Buffer.alloc(10 * 10 * 3, 20);
+    for (let p = 0; p < 10; p++) {
+      hlA[p * 3] = 240; hlA[p * 3 + 1] = 240; hlA[p * 3 + 2] = 240;
+      hlB[p * 3] = 200; hlB[p * 3 + 1] = 200; hlB[p * 3 + 2] = 200;
+    }
+    const hlRes = pixelDiff.computePixelMetrics(hlA, hlB, 10, 10);
+    assert.equal(hlRes.metrics.highlightPixelCount, 10);
+    assert.ok(Math.abs(hlRes.metrics.highlightMae - 40) < 1e-9);
+    assert.ok(Math.abs(hlRes.metrics.mae - 4) < 1e-9);
+    const expectedHlLin = Math.abs(pixelDiff.srgbByteToLinear(240) - pixelDiff.srgbByteToLinear(200));
+    assert.ok(Math.abs(hlRes.metrics.highlightLinearRmse - expectedHlLin) < 1e-6);
+
+    // 4. Amplified diff clamping & triptych layout + divider color
+    const dA = Buffer.from([10, 50, 0, 0, 0, 0]);
+    const dB = Buffer.from([30, 53, 0, 0, 0, 0]);
+    const amp = pixelDiff.buildAmplifiedDiffRgb(dA, dB, 16);
+    assert.equal(amp[0], 255, '16 * 20 must clamp to 255');
+    assert.equal(amp[1], 48, '16 * 3 must equal 48');
+    assert.equal(amp[2], 0);
+    const trip = pixelDiff.buildTriptychRgb(dA, dB, amp, 2, 1, 2);
+    assert.equal(trip.width, 2 * 3 + 4);
+    assert.equal(trip.height, 1);
+    assert.deepEqual([trip.buffer[2 * 3], trip.buffer[2 * 3 + 1], trip.buffer[2 * 3 + 2]], [24, 24, 27]);
+
+    // 5. Dimension mismatch error & threshold breaches
+    assert.throws(() => pixelDiff.computePixelMetrics(Buffer.alloc(3 * 4), Buffer.alloc(3 * 3), 2, 2), /length mismatch/i);
+    assert.equal(pixelDiff.evaluateThresholds(hlRes.metrics, { minPsnrDb: 60 }).passed, false);
+    assert.equal(pixelDiff.evaluateThresholds(hlRes.metrics, { maxMae: 3 }).passed, false);
+    assert.equal(pixelDiff.evaluateThresholds(hlRes.metrics, { maxHighlightLinearRmse: 0.01 }).passed, false);
+    assert.equal(pixelDiff.evaluateThresholds(hlRes.metrics, { maxChannelDiff: 10 }).passed, false);
+    assert.ok(pixelDiff.formatMetricsTable([{ label: 'same', metrics: idRes.metrics, evaluation: { passed: true } }]).includes('inf'));
+
+    // 6. PNG I/O, directory comparison & CLI contract
+    const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'mikdash-pixel-diff-'));
+    try {
+      const pngA = path.join(tmpDir, 'a.png');
+      const pngB = path.join(tmpDir, 'b.png');
+      const pngDiff = path.join(tmpDir, 'diff.png');
+      const pngTrip = path.join(tmpDir, 'triptych.png');
+      await pixelDiff.saveRgbPng(hlA, 10, 10, pngA);
+      await pixelDiff.saveRgbPng(hlB, 10, 10, pngB);
+
+      const imgCmp = await pixelDiff.compareImages(pngA, pngB, { diffPath: pngDiff, triptychPath: pngTrip });
+      assert.equal(imgCmp.metrics.highlightPixelCount, 10);
+      const tripMeta = await sharpMod(pngTrip).metadata();
+      assert.equal(tripMeta.width, 10 * 3 + 4);
+      assert.equal(tripMeta.height, 10);
+
+      const dirPassA = path.join(tmpDir, 'dirPassA');
+      const dirPassB = path.join(tmpDir, 'dirPassB');
+      await pixelDiff.saveRgbPng(hlA, 10, 10, path.join(dirPassA, 'v1.png'));
+      await pixelDiff.saveRgbPng(hlA, 10, 10, path.join(dirPassB, 'v1.png'));
+      const dPass = await pixelDiff.compareDirectories(dirPassA, dirPassB, { thresholds: { minPsnrDb: 50 } });
+      assert.equal(dPass.passed, true);
+
+      const dirFailB = path.join(tmpDir, 'dirFailB');
+      await pixelDiff.saveRgbPng(hlB, 10, 10, path.join(dirFailB, 'v1.png'));
+      await pixelDiff.saveRgbPng(hlB, 10, 10, path.join(dirFailB, 'extra.png'));
+      const dFail = await pixelDiff.compareDirectories(dirPassA, dirFailB, { thresholds: { minPsnrDb: 60 } });
+      assert.equal(dFail.passed, false);
+      assert.deepEqual(dFail.onlyInB, ['extra.png']);
+
+      const cliPath = path.join(ROOT, 'scripts', 'visual-parity.mjs');
+      const helpRun = spawnSync(process.execPath, [cliPath, '--help'], { encoding: 'utf8' });
+      assert.equal(helpRun.status, 0, helpRun.stderr);
+      assert.match(helpRun.stdout, /\bdiff\b/);
+      assert.match(helpRun.stdout, /\bcapture\b/);
+      assert.match(helpRun.stdout, /\bparity\b/);
+
+      const sameRun = spawnSync(process.execPath, [cliPath, 'diff', pngA, pngA, '--json'], { encoding: 'utf8' });
+      assert.equal(sameRun.status, 0, sameRun.stderr);
+      const sameJson = JSON.parse(sameRun.stdout);
+      assert.equal(sameJson.metrics.exactMatch, true);
+      assert.equal(sameJson.metrics.psnrDb, null);
+
+      const cliOut = path.join(tmpDir, 'cli-out');
+      const failRun = spawnSync(process.execPath, [cliPath, 'diff', pngA, pngB, '--min-psnr=60', `--out=${cliOut}`], { encoding: 'utf8' });
+      assert.equal(failRun.status, 1, 'threshold breach must exit 1');
+      assert.ok(fs.existsSync(path.join(cliOut, 'diff.png')), 'diff.png must be written on failure');
+      assert.ok(fs.existsSync(path.join(cliOut, 'triptych.png')), 'triptych.png must be written on failure');
+      assert.ok(fs.existsSync(path.join(cliOut, 'report.json')), 'report.json must be written on failure');
+    } finally {
+      await fsp.rm(tmpDir, { recursive: true, force: true });
+    }
+
+    // 7. Static safety contract on scripts/visual-parity.mjs
+    const vpSrc = read('scripts/visual-parity.mjs');
+    assert.ok(vpSrc.includes("activeBackend !== 'webgpu'"), 'visual-parity.mjs must guard against silent WebGPU fallback');
+    assert.ok(vpSrc.includes('tslFallbackMaterials'), 'visual-parity.mjs must enforce 0 tslFallbackMaterials on WebGPU');
+    assert.ok(vpSrc.includes('isSoftwareAdapter'), 'visual-parity.mjs must detect and tag software adapters');
+
+    console.log('  PASS  Pixel-diff & WebGL2/WebGPU parity harness (PSNR, linear RMSE, top-10% highlights, triptych, CLI & anti-fallback guards)');
+  }
 }
 
 main().catch((err) => {
