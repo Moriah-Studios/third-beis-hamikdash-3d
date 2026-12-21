@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
-import { baseLang, type Lang } from '../data/i18n';
+import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
 
 export interface SubterraneanXrayController {
@@ -60,7 +60,10 @@ const SKIP_NAME_RE =
 
 const NOOP_RAYCAST = () => undefined;
 
-const LEGEND_COPY = {
+const LEGEND_COPY: Readonly<Record<Lang, {
+  title: string; bedrock: string; cave: string; cisterns: string; step: string;
+  hydro: { bayis_rishon: string; bayis_sheni: string; bayis_shlishi: string };
+}>> = {
   en: {
     title: 'Subterranean Bedrock & Water',
     bedrock: 'Bedrock Contours (743.7 m)',
@@ -85,7 +88,55 @@ const LEGEND_COPY = {
       bayis_shlishi: 'מעיין מפתן הבית (יחזקאל מ״ז)',
     },
   },
-} as const;
+  yi: {
+    title: 'אונטער־ערדישער פעלז און וואַסער',
+    bedrock: 'פעלז־ליניעס (743.7 מ׳)',
+    cave: 'מערת אבן השתייה און גאָלדענער בויגן',
+    cisterns: 'וואַסער־גריבער (כולל בור 8)',
+    step: 'צפון־מערב פעלז־טרעפּ',
+    hydro: {
+      bayis_rishon: 'גיחון → שילוח־טונעל',
+      bayis_sheni: 'אונטערשטע וואַסער־לייטונג',
+      bayis_shlishi: 'קוואַל פון בית המקדש (יחזקאל מ״ז)',
+    },
+  },
+  fr: {
+    title: 'Roche-mère et eaux souterraines',
+    bedrock: 'Courbes rocheuses (743,7 m)',
+    cave: 'Grotte et arche inférieure',
+    cisterns: 'Citernes (dont n° 8, Grande Mer)',
+    step: 'Marche rocheuse NO (Ritmeyer)',
+    hydro: {
+      bayis_rishon: 'Gui’hon → Tunnel de Siloé',
+      bayis_sheni: 'Aqueduc inférieur et Béthesda',
+      bayis_shlishi: 'Source du seuil (Yé’hezkel 47)',
+    },
+  },
+  ru: {
+    title: 'Подземная скала и воды',
+    bedrock: 'Контуры скалы (743,7 м)',
+    cave: 'Пещера и нижняя арка',
+    cisterns: 'Цистерны (вкл. № 8 Великое море)',
+    step: 'СЗ ступень скалы (Ритмайер)',
+    hydro: {
+      bayis_rishon: 'Гихон → Тоннель Шилоах',
+      bayis_sheni: 'Нижний акведук и Бейт-Хасда',
+      bayis_shlishi: 'Источник порога (Иехезкель 47)',
+    },
+  },
+  es: {
+    title: 'Roca madre y aguas subterráneas',
+    bedrock: 'Curvas rocosas (743,7 m)',
+    cave: 'Cueva y arco dorado inferior',
+    cisterns: 'Cisternas (incl. n.º 8 Gran Mar)',
+    step: 'Escalón rocoso NO (Ritmeyer)',
+    hydro: {
+      bayis_rishon: 'Guijón → Túnel de Siloé',
+      bayis_sheni: 'Acueducto inferior y Betesda',
+      bayis_shlishi: 'Manantial del umbral (Yejezkel 47)',
+    },
+  },
+};
 
 const SWATCH_COLORS = {
   bedrock: '#e09a42',
@@ -1195,7 +1246,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       'background:var(--hud-glass,rgba(13,11,8,0.88))',
       'backdrop-filter:var(--panel-blur-md)',
       'color:var(--hud-ivory,#f6efe0)',
-      'font-size:11.5px',
+      'font-size:12px',
       'line-height:1.3',
       'pointer-events:none',
       'box-shadow:0 8px 28px rgba(0,0,0,0.45)',
@@ -1218,10 +1269,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
 
   const renderLegend = (): void => {
     if (!legend) return;
-    const eff = baseLang(currentLang);
-    const copy = LEGEND_COPY[eff];
-    legend.dir = eff === 'he' ? 'rtl' : 'ltr';
-    legend.lang = eff;
+    const copy = LEGEND_COPY[currentLang] ?? LEGEND_COPY[baseLang(currentLang)];
+    legend.dir = isRtlLang(currentLang) ? 'rtl' : 'ltr';
+    legend.lang = currentLang;
 
     const title = document.createElement('strong');
     title.textContent = copy.title;

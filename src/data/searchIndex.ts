@@ -22,6 +22,29 @@ export type SearchCategory =
   | 'playthroughs'
   | 'eras'
   | 'sources'
+  | 'tools'
+
+export type SearchToolId =
+  | 'guided_tour'
+  | 'classroom_mode'
+  | 'shiur_studio'
+  | 'learning_passport'
+  | 'offline_classroom'
+  | 'sanctuary_cutaway'
+  | 'keilim_studio'
+  | 'compare_shittos'
+  | 'kedushah_zones'
+  | 'present_day_overlay'
+  | 'lens_subterranean'
+  | 'lens_certainty'
+  | 'lens_sightlines'
+  | 'lens_era_ghost'
+  | 'lens_find_pins'
+  | 'lens_horizon_compass'
+  | 'lens_stratigraphy'
+  | 'lens_stations_journey'
+  | 'measure_ruler'
+  | 'print_sources'
 
 export type SearchAction =
   | { kind: 'story'; id: StoryId }
@@ -33,6 +56,7 @@ export type SearchAction =
   | { kind: 'playthrough'; id: PlaythroughMenuId }
   | { kind: 'era'; id: TempleEraId }
   | { kind: 'source'; id: string }
+  | { kind: 'tool'; id: SearchToolId }
 
 export interface SearchItem {
   /** Unique in the whole index: the kind of the action, a colon, and the id in its own catalogue. */
@@ -45,6 +69,7 @@ export interface SearchItem {
   /** Already normalized with `normalizeSearchQuery`. */
   readonly keywords: string
   readonly action: SearchAction
+  readonly sourceId?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -187,9 +212,10 @@ interface Draft {
   readonly he: readonly [title: string, subtitle: string]
   /** Words that find the item and are not shown. */
   readonly extra?: readonly string[]
+  readonly sourceId?: string
 }
 
-const toItem = ({ key, category, action, en, he, extra = [] }: Draft): SearchItem => ({
+const toItem = ({ key, category, action, en, he, extra = [], sourceId }: Draft): SearchItem => ({
   id: `${action.kind}:${key}`,
   category,
   titleEn: en[0],
@@ -198,7 +224,31 @@ const toItem = ({ key, category, action, en, he, extra = [] }: Draft): SearchIte
   subtitleHe: he[1],
   keywords: keywordsFor(...en, ...he, key, ...extra),
   action,
+  ...(sourceId ? { sourceId } : {}),
 })
+
+const TOOL_DRAFTS: readonly Draft[] = [
+  { key: 'guided_tour', category: 'tools', action: { kind: 'tool', id: 'guided_tour' }, en: ['Guided Tour (Read-Aloud)', 'Hands-free narrated tour of the Sanctuary'], he: ['סיור מודרך בהקראה', 'סיור מונחה עם קריינות וכתוביות'], extra: ['tour', 'narration', 'audio'] },
+  { key: 'classroom_mode', category: 'tools', action: { kind: 'tool', id: 'classroom_mode' }, en: ['Classroom / Shiur Mode', 'Large projector controls for teachers'], he: ['מצב כיתה ושיעור', 'בקרת תצוגה גדולה להוראה בכיתה'], extra: ['teacher', 'projector', 'shiur'] },
+  { key: 'shiur_studio', category: 'tools', action: { kind: 'tool', id: 'shiur_studio' }, en: ['3D Shiur & Quiz Builder', 'Create and share interactive Temple lessons'], he: ['בניית שיעור וחידון בתלת־ממד', 'יצירה ושיתוף של שיעורים אינטראקטיביים'], extra: ['lesson', 'quiz', 'share'] },
+  { key: 'learning_passport', category: 'tools', action: { kind: 'tool', id: 'learning_passport' }, en: ['Learning Passport', 'Track visited eras, vessels, stories and badges'], he: ['ספר מסעות · דרכון למידה', 'מעקב אחר תקופות, כלים, סיפורים ואותות'], extra: ['progress', 'passport', 'badges'] },
+  { key: 'offline_classroom', category: 'tools', action: { kind: 'tool', id: 'offline_classroom' }, en: ['Offline Classroom Pack', 'Pre-download assets for offline or filtered use'], he: ['כיתה לא־מקוונת', 'הורדה מראש ללמידה ללא חיבור רשת'], extra: ['cache', 'download', 'filtered'] },
+  { key: 'sanctuary_cutaway', category: 'tools', action: { kind: 'tool', id: 'sanctuary_cutaway' }, en: ['Sanctuary Cutaway', 'Cross-section of the Heichal and Kodesh HaKodashim'], he: ['חתך ההיכל', 'חתך פנים של ההיכל וקודש הקודשים'], extra: ['section', 'interior', 'cutaway'] },
+  { key: 'keilim_studio', category: 'tools', action: { kind: 'tool', id: 'keilim_studio' }, en: ['3D Keilim Studio', 'Inspect sacred vessels and archaeological finds'], he: ['מעבדת כלי המקדש בתלת־ממד', 'בחינה מקרוב של כלי הקודש וממצאים'], extra: ['vessels', 'inspector', 'glb', 'export'] },
+  { key: 'compare_shittos', category: 'tools', action: { kind: 'tool', id: 'compare_shittos' }, en: ['Compare Shittos Side by Side', 'Ghost overlay comparing two halachic readings'], he: ['השוואת שיטות בתלת־ממד', 'שכבה שקופה המשווה בין שתי שיטות'], extra: ['opinions', 'ghost', 'overlay'] },
+  { key: 'kedushah_zones', category: 'tools', action: { kind: 'tool', id: 'kedushah_zones' }, en: ['Kedushah Zones Overlay', 'Color-coded holiness levels and entry rules'], he: ['תחומי הקדושה', 'סימון צבעוני של מדרגות הקדושה ודיני כניסה'], extra: ['holiness', 'purity', 'zones'] },
+  { key: 'present_day_overlay', category: 'tools', action: { kind: 'tool', id: 'present_day_overlay' }, en: ['Present-Day Structures Overlay', 'Compare today’s Temple Mount with any era'], he: ['שכבת מבני הר הבית כיום', 'השוואת מבני ההר כיום מעל כל תקופה'], extra: ['kotel', 'modern', 'today'] },
+  { key: 'lens_subterranean', category: 'tools', action: { kind: 'tool', id: 'lens_subterranean' }, en: ['Subterranean X-Ray Lens', 'Bedrock, cisterns, tunnels and hydrology'], he: ['רנטגן תת־קרקעי', 'סלע המוריה, בורות מים, מנהרות ונתיבי מים'], extra: ['xray', 'bedrock', 'cistern'] },
+  { key: 'lens_certainty', category: 'tools', action: { kind: 'tool', id: 'lens_certainty' }, en: ['Certainty Lens', 'Color by explicit source, calculation or reading'], he: ['עדשת ודאות המקור', 'צביעה לפי מקור מפורש, חישוב או שיטה'], extra: ['evidence', 'accuracy', 'source'] },
+  { key: 'lens_sightlines', category: 'tools', action: { kind: 'tool', id: 'lens_sightlines' }, en: ['Sightlines & Viewshed Lens', 'Shiloh viewshed, Parah Adumah and Degalim rays'], he: ['קווי ראייה ותצפית', 'תחום ראייה בשילה, ציר פרה אדומה ודגלים'], extra: ['viewshed', 'parah', 'sight'] },
+  { key: 'lens_era_ghost', category: 'tools', action: { kind: 'tool', id: 'lens_era_ghost' }, en: ['Era Footprint Ghost', 'Overlay Sanctuary footprints on Even HaShtiyah'], he: ['השוואת מידות תקופות', 'שכבה שקופה של כל תקופה על אבן השתייה'], extra: ['footprint', 'overlay', 'compare'] },
+  { key: 'lens_find_pins', category: 'tools', action: { kind: 'tool', id: 'lens_find_pins' }, en: ['Archaeological Findspot Pins', 'Interactive markers linked to primary context'], he: ['סיכות ממצאים ארכאולוגיים', 'סמנים לחיצים המקושרים להקשר ארכאולוגי'], extra: ['pins', 'archaeology', 'excavation'] },
+  { key: 'lens_horizon_compass', category: 'tools', action: { kind: 'tool', id: 'lens_horizon_compass' }, en: ['Horizon Compass', 'Era-aware landmark bearings on the horizon'], he: ['מצפן אופק', 'כיווני הרים ואתרים מותאמים לתקופה'], extra: ['compass', 'bearings', 'mountains'] },
+  { key: 'lens_stratigraphy', category: 'tools', action: { kind: 'tool', id: 'lens_stratigraphy' }, en: ['Masonry Stratigraphy Lens', 'Seam overlay across retaining wall periods'], he: ['שלבי בנייה ורבדים', 'סימון תפרי הבנייה לאורך כתלי התמך'], extra: ['masonry', 'walls', 'archaeology'] },
+  { key: 'lens_stations_journey', category: 'tools', action: { kind: 'tool', id: 'lens_stations_journey' }, en: ['Mishkan & Ark Journey', 'Nine stations from Sinai to Jerusalem'], he: ['מסע המשכן והארון', 'תשע התחנות מסיני ועד ירושלים'], extra: ['sinai', 'gilgal', 'shiloh', 'nov', 'givon'] },
+  { key: 'measure_ruler', category: 'tools', action: { kind: 'tool', id: 'measure_ruler' }, en: ['Measure Distance Tool', 'Click two points to measure in amos and meters'], he: ['כלי מדידה באמות ובמטרים', 'לחצו על שתי נקודות למדידת מרחק'], extra: ['ruler', 'distance', 'amah'] },
+  { key: 'print_sources', category: 'tools', action: { kind: 'tool', id: 'print_sources' }, en: ['Print Source Sheet', 'Printable Marei Mekomos handout'], he: ['הדפסת מראי מקומות', 'דף מקורות מוכן להדפסה'], extra: ['pdf', 'handout', 'marei mekomos'] },
+]
 
 async function loadIndex(): Promise<readonly SearchItem[]> {
   const [grandeur, events, inspector, shittos, korbanos, eras, sources] = await Promise.all([
@@ -229,13 +279,14 @@ async function loadIndex(): Promise<readonly SearchItem[]> {
       he: [he.title, he.subtitle],
       extra: [en.badge, he.badge],
     })),
-    ...inspector.INSPECTABLE_KEILIM.map(({ id, title, shortTitle, subtitle }): Draft => ({
+    ...inspector.INSPECTABLE_KEILIM.map(({ id, sourceId, title, shortTitle, subtitle }): Draft => ({
       key: id,
       category: 'keilim',
       action: { kind: 'kli', id },
       en: [title.en, subtitle.en],
       he: [title.he, subtitle.he],
       extra: [shortTitle.en, shortTitle.he],
+      sourceId,
     })),
     ...shittos.SHITTAH_PRESETS.map(({ id, en, he }): Draft => ({
       key: id,
@@ -286,6 +337,7 @@ async function loadIndex(): Promise<readonly SearchItem[]> {
         he: [titleHe, join(group?.hebrew, temple?.he.name)],
       }
     }),
+    ...TOOL_DRAFTS,
   ]
   return drafts.map(toItem)
 }

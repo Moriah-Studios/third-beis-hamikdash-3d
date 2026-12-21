@@ -65,8 +65,8 @@ export interface HebrewDate {
   isRoshChodesh: boolean
   dayOfWeek: HebrewDayOfWeek
   monthName: LiveText
-  /** "5 Teves 5787" and "ה׳ בטבת תשפ״ז". */
-  formatted: LiveText
+  /** "5 Teves 5787" and "ה׳ בטבת תשפ״ז" (all 6 UI languages). */
+  formatted: Record<'en' | 'he' | 'yi' | 'fr' | 'ru' | 'es', string>
 }
 
 export type DailyAvodahSlotId =
@@ -344,14 +344,35 @@ function gematria(value: number): string {
 const yearInHebrew = (year: number): string =>
   year % 1000 === 0 ? `${gematria(year / 1000)} אלפים` : gematria(year % 1000)
 
+const EXTRA_MONTH_NAMES: Readonly<Record<'yi' | 'fr' | 'ru' | 'es', readonly string[]>> = {
+  yi: ['ניסן', 'אייר', 'סיון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר', 'אדר ב׳'],
+  fr: ['Nissane', 'Iyar', 'Sivane', 'Tamouz', 'Av', 'Éloul', 'Tichri', '’Hechvane', 'Kislev', 'Téveth', 'Chevat', 'Adar', 'Adar II'],
+  ru: ['Нисан', 'Ияр', 'Сиван', 'Тамуз', 'Ав', 'Элул', 'Тишрей', 'Хешван', 'Кислев', 'Тевет', 'Шват', 'Адар', 'Адар II'],
+  es: ['Nisán', 'Iyar', 'Siván', 'Tamuz', 'Av', 'Elul', 'Tishrei', 'Jeshván', 'Kislev', 'Tevet', 'Shevat', 'Adar', 'Adar II'],
+}
+const EXTRA_ADAR_I: Readonly<Record<'yi' | 'fr' | 'ru' | 'es', string>> = {
+  yi: 'אדר א׳',
+  fr: 'Adar I',
+  ru: 'Адар I',
+  es: 'Adar I',
+}
+
 export function formatHebrewDate(
   hd: Pick<HebrewDate, 'year' | 'month' | 'day' | 'isLeapYear'>,
-  lang: LiveLanguage,
+  lang: LiveLanguage | 'yi' | 'fr' | 'ru' | 'es',
 ): string {
   const month = nameOfMonth(hd.month, hd.isLeapYear)
-  return lang === 'he'
-    ? `${gematria(hd.day)} ב${month.he} ${yearInHebrew(hd.year)}`
-    : `${hd.day} ${month.en} ${hd.year}`
+  if (lang === 'he' || lang === 'yi') {
+    const mName = lang === 'yi'
+      ? (hd.month === ADAR && hd.isLeapYear ? EXTRA_ADAR_I.yi : EXTRA_MONTH_NAMES.yi[hd.month - 1]!)
+      : month.he
+    return `${gematria(hd.day)} ב${mName} ${yearInHebrew(hd.year)}`
+  }
+  if (lang === 'fr' || lang === 'ru' || lang === 'es') {
+    const mName = hd.month === ADAR && hd.isLeapYear ? EXTRA_ADAR_I[lang] : EXTRA_MONTH_NAMES[lang][hd.month - 1]!
+    return `${hd.day} ${mName} ${hd.year}`
+  }
+  return `${hd.day} ${month.en} ${hd.year}`
 }
 
 /** Jerusalem coordinates (Har HaBayis) and IANA timezone. */
@@ -558,7 +579,14 @@ export function hebrewDayToDate(hebrewDay: number): HebrewDate {
     isRoshChodesh: day === 30 || (day === 1 && month !== TISHREI),
     dayOfWeek,
     monthName: nameOfMonth(month, leapYear),
-    formatted: { en: formatHebrewDate(parts, 'en'), he: formatHebrewDate(parts, 'he') },
+    formatted: {
+      en: formatHebrewDate(parts, 'en'),
+      he: formatHebrewDate(parts, 'he'),
+      yi: formatHebrewDate(parts, 'yi'),
+      fr: formatHebrewDate(parts, 'fr'),
+      ru: formatHebrewDate(parts, 'ru'),
+      es: formatHebrewDate(parts, 'es'),
+    },
   }
 }
 

@@ -1045,6 +1045,11 @@ const archaeologyHeading = (lang: Lang): string => `
     <li class="src-group-heading" data-kind="archaeology">
       <h4>${escapeHtml(localizeSourceCategory(lang, 'archaeology'))}${!isRtlLang(lang) ? ` <span lang="he" dir="rtl">${t('he', 'archaeology')}</span>` : ''}</h4>
       <p>${escapeHtml(t(lang, 'archaeologyNote'))}</p>
+      <div class="src-arch-links">
+        <button type="button" class="src-arch-chip" data-lens="findPins">${escapeHtml(t(lang, 'lensFindPins'))}</button>
+        <button type="button" class="src-arch-chip" data-lens="stratigraphy">${escapeHtml(t(lang, 'lensStratigraphy'))}</button>
+        <button type="button" class="src-arch-chip" data-open-arch-studio>${escapeHtml(t(lang, 'archCrossStudio'))}</button>
+      </div>
     </li>`;
 
 export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
@@ -1380,6 +1385,7 @@ export const viewsStructureSection = (lang: Lang): string => `
       <button type="button" class="hud-button views-toggle-btn" data-existing-platform aria-pressed="false" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">${t(lang, 'existingPlatformToggle')}</button>
       <button type="button" class="hud-button views-toggle-btn" data-matmoniyos aria-pressed="false" title="${escapeHtml(t(lang, 'matmoniyosSub'))}">${t(lang, 'matmoniyos')}</button>
     </div>
+    <p class="hud-setting-hint views-platform-note">${escapeHtml(t(lang, 'existingPlatformNote'))}</p>
   </div>`;
 
 export const viewsLensesSection = (lang: Lang): string => `
@@ -1388,6 +1394,10 @@ export const viewsLensesSection = (lang: Lang): string => `
     <div class="views-lenses-grid">
       ${VISUAL_CONTEXT_LENSES.map((item) => `
       <button type="button" class="hud-button views-lens-btn" data-lens="${item.key}" aria-pressed="false" title="${escapeHtml(t(lang, item.hintKey))}">${escapeHtml(t(lang, item.labelKey))}</button>`).join('')}
+    </div>
+    <div class="views-arch-links">
+      <button type="button" class="hud-button views-arch-chip" data-open-arch-sources>${escapeHtml(t(lang, 'archCrossSources'))}</button>
+      <button type="button" class="hud-button views-arch-chip" data-open-arch-studio>${escapeHtml(t(lang, 'archCrossStudio'))}</button>
     </div>
   </div>`;
 
@@ -1469,8 +1479,8 @@ export const shittosPanel = (lang: Lang): string => {
   </header>
   <div class="shittos-mode-bar">
     <div class="hud-segment shittos-mode-seg" role="tablist" aria-label="${escapeHtml(t(lang, 'shittosTitle'))}">
-      <button type="button" role="tab" data-shittos-mode="presets" aria-selected="false">${escapeHtml(t(lang, 'shittosPresetsTab'))} <span dir="ltr">(${SHITTAH_PRESETS.length})</span></button>
-      <button type="button" role="tab" data-shittos-mode="granular" aria-selected="true">${escapeHtml(t(lang, 'shittosGranularTab'))} <span dir="ltr">(${SHITTAH_CONTROLS.length})</span></button>
+      <button type="button" role="tab" data-shittos-mode="presets" aria-selected="true" tabindex="0">${escapeHtml(t(lang, 'shittosPresetsTab'))} <span dir="ltr">(${SHITTAH_PRESETS.length})</span></button>
+      <button type="button" role="tab" data-shittos-mode="granular" aria-selected="false" tabindex="-1">${escapeHtml(t(lang, 'shittosGranularTab'))} <span dir="ltr">(${SHITTAH_CONTROLS.length})</span></button>
     </div>
     <span class="panel-custom" data-ref="shittahCustom" hidden>${t(lang, 'custom')}</span>
   </div>
@@ -1522,12 +1532,14 @@ export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean)
     .sort((a, b) => readingEras(a.key).length - readingEras(b.key).length);
   const others = SHITTAH_CONTROLS.filter(({ key }) => !readingShownIn(key, era));
   const heading = t(lang, 'shittosRelevant', t(lang, `shittosFor_${era}`), here.length);
+  let zoneIdx = 0;
   const zoneBranches = SHITTAH_ZONES.map((zone) => {
     const controls = here.filter((c) => c.zone === zone.id);
     if (!controls.length) return '';
     const zText = localizeShittahZone(lang, zone);
+    const isOpen = zoneIdx++ === 0;
     return `
-    <details class="shittah-zone" data-shittah-zone="${zone.id}" open>
+    <details class="shittah-zone" data-shittah-zone="${zone.id}"${isOpen ? ' open' : ''}>
       <summary>
         <span class="shittah-zone-head">
           <span class="shittah-zone-title">${escapeHtml(zText.title)}</span>

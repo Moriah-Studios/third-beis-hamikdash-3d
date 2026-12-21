@@ -5,9 +5,11 @@ import { AMAH_STANDARDS, BASE_AMAH_METERS, templeAmosToWorldMeters } from '../da
 import { TEMPLE_ERAS } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU, type AweMomentId, type PlaythroughMenuId, type StoryId } from '../data/grandeur';
+import { GUIDED_TOURS, type GuidedTourId } from '../data/guidedTours';
 import { baseLang, type Lang } from '../data/i18n';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import type { VRGuidedTourView } from '../ui/guidedTourBar';
 import type { GuideId, Quality } from '../ui/hud';
 import type { VRPlaythroughView } from '../ui/playthroughOverlay';
 import type { VRStoryView } from '../ui/storyTheater';
@@ -15,7 +17,7 @@ import { sourceIdOf } from './sourceTags';
 
 export type VRMovementMode = 'walk' | 'run' | 'fly';
 export type VRTurnMode = 'snap' | 'smooth';
-export type VRPanelView = 'menu' | 'source' | 'playthrough' | 'story';
+export type VRPanelView = 'menu' | 'source' | 'playthrough' | 'story' | 'tour';
 
 export interface VRStateSnapshot {
   readonly era: TempleEraId;
@@ -33,6 +35,7 @@ export interface VRStateSnapshot {
   readonly live: boolean;
   readonly playthrough: VRPlaythroughView | null;
   readonly story: VRStoryView | null;
+  readonly guidedTour: VRGuidedTourView | null;
 }
 
 export interface VRSourceCard {
@@ -69,6 +72,8 @@ export interface VRHostBridge {
   interactPlaythroughByRay(origin: THREE.Vector3, direction: THREE.Vector3): boolean;
   startStory(id: StoryId, sceneIdx?: number): void;
   runStoryAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
+  startGuidedTour?(id: GuidedTourId): void;
+  runGuidedTourAction?(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
   playAweMoment(id: AweMomentId): void;
   playVrFoley?(kind: 'hover' | 'select' | 'teleport'): void;
 }
@@ -121,7 +126,7 @@ const standaloneHeadset = (): boolean =>
 
 type VRTabId = 'move' | 'eras' | 'shittos' | 'play' | 'options';
 type VRShittahSubTab = 'presets' | 'all';
-type VRPlaySubTab = 'playthroughs' | 'stories' | 'awe';
+type VRPlaySubTab = 'playthroughs' | 'stories' | 'tours' | 'awe';
 type VRHeightMode = 'standing' | 'seated' | 'child';
 
 interface VRComfortSettings {
@@ -169,6 +174,92 @@ const WRIST_W = 280;
 const WRIST_H = 96;
 const COMFORT_STORAGE_KEY = 'mikdash-vr-comfort-v1';
 const PLAY_PAGE_SIZE = 6;
+export const VR_PANEL_W = PANEL_W;
+export const VR_PANEL_H = PANEL_H;
+export const VR_FOOTER_Y = PANEL_H - 34;
+export const VR_PRESETS_PAGE_SIZE = 6;
+export const VR_DISPUTES_PAGE_SIZE = 12;
+
+export interface VrRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export interface VrTabLayoutBounds {
+  readonly presets: readonly VrRect[];
+  readonly presetSummaryBox: VrRect;
+  readonly disputes: readonly VrRect[];
+  readonly playthroughs: readonly VrRect[];
+  readonly stories: readonly VrRect[];
+  readonly tours: readonly VrRect[];
+  readonly awe: readonly VrRect[];
+  readonly pager: readonly VrRect[];
+}
+
+/** Pure layout bounds check matching renderPanel() coordinates across all paginated VR tabs. */
+export function computeVrTabLayoutBounds(counts?: {
+  presets?: number;
+  disputes?: number;
+  playthroughs?: number;
+  stories?: number;
+  tours?: number;
+  awe?: number;
+}): VrTabLayoutBounds {
+  const halfW = (PANEL_W - 56 - 14) / 2;
+  const fullW = PANEL_W - 56;
+  const presetCount = Math.min(VR_PRESETS_PAGE_SIZE, counts?.presets ?? SHITTAH_PRESETS.length);
+  const disputeCount = Math.min(VR_DISPUTES_PAGE_SIZE, counts?.disputes ?? SHITTAH_CONTROLS.length);
+  const ptCount = Math.min(PLAY_PAGE_SIZE, counts?.playthroughs ?? PLAYTHROUGH_MENU.length);
+  const storyCount = Math.min(PLAY_PAGE_SIZE, counts?.stories ?? STORY_MENU.length);
+  const tourCount = Math.min(PLAY_PAGE_SIZE, counts?.tours ?? GUIDED_TOURS.length);
+  const aweCount = Math.min(PLAY_PAGE_SIZE, counts?.awe ?? AWE_MOMENTS.length);
+
+  return {
+    presets: Array.from({ length: presetCount }, (_, idx) => ({
+      x: 28 + (idx % 2) * (halfW + 14),
+      y: 210 + Math.floor(idx / 2) * 66,
+      w: halfW,
+      h: 54,
+    })),
+    presetSummaryBox: { x: 34, y: 416, w: PANEL_W - 68, h: 162 },
+    disputes: Array.from({ length: disputeCount }, (_, idx) => ({
+      x: 28 + (idx % 2) * (halfW + 14),
+      y: 210 + Math.floor(idx / 2) * 70,
+      w: halfW,
+      h: 58,
+    })),
+    playthroughs: Array.from({ length: ptCount }, (_, idx) => ({
+      x: 28,
+      y: 214 + idx * 70,
+      w: fullW,
+      h: 58,
+    })),
+    stories: Array.from({ length: storyCount }, (_, idx) => ({
+      x: 28,
+      y: 214 + idx * 70,
+      w: fullW,
+      h: 58,
+    })),
+    tours: Array.from({ length: tourCount }, (_, idx) => ({
+      x: 28,
+      y: 214 + idx * 70,
+      w: fullW,
+      h: 58,
+    })),
+    awe: Array.from({ length: aweCount }, (_, idx) => ({
+      x: 28 + (idx % 2) * (halfW + 14),
+      y: 214 + Math.floor(idx / 2) * 94,
+      w: halfW,
+      h: 80,
+    })),
+    pager: [
+      { x: 28, y: 650, w: 172, h: 44 },
+      { x: PANEL_W - 200, y: 650, w: 172, h: 44 },
+    ],
+  };
+}
 const HEIGHT_OFFSETS: Record<VRHeightMode, number> = { standing: 0, seated: 0.42, child: 0.35 };
 const HEIGHT_MODES = [
   { id: 'standing', en: 'Standing', he: 'עמידה' },
@@ -240,6 +331,7 @@ const DEFAULT_SNAPSHOT: VRStateSnapshot = {
   live: false,
   playthrough: null,
   story: null,
+  guidedTour: null,
 };
 
 function yawFacing(fromX: number, fromZ: number, toX: number, toZ: number): number {
@@ -334,8 +426,9 @@ export function createVRController(options: VRControllerOptions): VRController {
   let panelView: VRPanelView = 'menu';
   let activeTab: VRTabId = 'move';
   let shittahSubTab: VRShittahSubTab = 'presets';
+  const shittahPages = { presets: 0, all: 0 };
   let playSubTab: VRPlaySubTab = 'playthroughs';
-  const playPages = { stories: 0, awe: 0 };
+  const playPages = { playthroughs: 0, stories: 0, tours: 0, awe: 0 };
   let sourceCard: VRSourceCard | null = null;
   let hoveredButtonId: string | null = null;
   let dirty = true;
@@ -378,6 +471,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     panelNow[n++] = s.playthrough?.signature ?? '';
     panelNow[n++] = story ? story.signature : null;
     panelNow[n++] = story ? Math.floor(story.progress * 20) : -1;
+    panelNow[n++] = s.guidedTour?.signature ?? '';
     let changed = false;
     for (let i = 0; i < n; i++) {
       if (panelSeen[i] === panelNow[i]) continue;
@@ -614,8 +708,8 @@ export function createVRController(options: VRControllerOptions): VRController {
   }
 
   function drawWristBadge(): void {
-    const { lang, playthrough, story } = currentSnapshot();
-    const actKey = playthrough ? 'pt' : story ? 'st' : 'menu';
+    const { lang, playthrough, story, guidedTour } = currentSnapshot();
+    const actKey = playthrough ? 'pt' : story ? 'st' : guidedTour ? 'gt' : 'menu';
     const key = `${lang}|${wristHovered}|${menuOpen}|${panelView}|${actKey}`;
     if (lastWristBadgeKey === key) return;
     lastWristBadgeKey = key;
@@ -640,7 +734,9 @@ export function createVRController(options: VRControllerOptions): VRController {
         ? (baseLang(lang) === 'he' ? 'חלון מסע' : 'Journey HUD')
         : story
           ? (baseLang(lang) === 'he' ? 'חלון סיפור' : 'Story HUD')
-          : (baseLang(lang) === 'he' ? 'תפריט ראשי' : 'VR Menu');
+          : guidedTour
+            ? (baseLang(lang) === 'he' ? 'חלון סיור' : 'Tour HUD')
+            : (baseLang(lang) === 'he' ? 'תפריט ראשי' : 'VR Menu');
     wristCtx.fillText(label, WRIST_W / 2, WRIST_H / 2 + 2);
     wristTex.needsUpdate = true;
   }
@@ -731,6 +827,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     const snap = currentSnapshot();
     if (snap.playthrough) return 'playthrough';
     if (snap.story) return 'story';
+    if (snap.guidedTour) return 'tour';
     return 'menu';
   }
 
@@ -1151,7 +1248,106 @@ export function createVRController(options: VRControllerOptions): VRController {
       return;
     }
 
-    // Main Command Menu (if panelView stayed 'playthrough'/'story' after closing, normalize to 'menu')
+    // 4. Active Guided Tour HUD inside VR
+    if (panelView === 'tour' && state.guidedTour) {
+      const gt = state.guidedTour;
+      drawHeaderTitle(gt.tourTitle, PANEL_W - 360);
+      addButton({
+        id: 'gt_to_menu',
+        x: PANEL_W - 344,
+        y: 22,
+        w: 102,
+        h: 44,
+        label: isHe ? 'לתפריט' : 'Menu',
+        onClick: () => {
+          panelView = 'menu';
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'hdr_recenter',
+        x: PANEL_W - 232,
+        y: 22,
+        w: 102,
+        h: 44,
+        label: isHe ? 'מרכז' : 'Center',
+        onClick: () => placePanelInFront(),
+      });
+      addButton({
+        id: 'hdr_close',
+        x: PANEL_W - 120,
+        y: 22,
+        w: 92,
+        h: 44,
+        label: isHe ? 'הסתר' : 'Hide',
+        accent: 'red',
+        onClick: () => toggleMenu(false),
+      });
+
+      const countLabel = isHe
+        ? `תחנה ${gt.stopIdx + 1}/${gt.totalStops}`
+        : `Stop ${gt.stopIdx + 1}/${gt.totalStops}`;
+      ctx.fillStyle = '#a8d6e8';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(countLabel, isHe ? PANEL_W - 28 : 28, 92);
+
+      const barX = isHe ? 28 : 190;
+      const barW = PANEL_W - 28 - 190;
+      const tourProg = gt.totalStops > 0 ? Math.min(1, (gt.stopIdx + 1) / gt.totalStops) : 0;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(barX, 86, barW, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = '#f2c75c';
+      ctx.beginPath();
+      ctx.roundRect(barX, 86, Math.max(12, barW * tourProg), 12, 6);
+      ctx.fill();
+
+      const tx = isHe ? PANEL_W - 34 : 34;
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'top';
+      let curY = 132;
+      ctx.fillStyle = '#f5d98e';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      curY = wrapText(ctx, gt.stopTitle, tx, curY, PANEL_W - 68, 34, 2) + 14;
+      ctx.fillStyle = '#f2ecdc';
+      ctx.font = '23px system-ui, sans-serif';
+      curY = wrapText(ctx, gt.caption, tx, curY, PANEL_W - 68, 32, 7) + 18;
+      ctx.fillStyle = '#a8d6e8';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      wrapText(ctx, gt.citation, tx, curY, PANEL_W - 68, 28, 2);
+
+      const sw = (PANEL_W - 56 - 40) / 5;
+      const tourBtns: readonly { id: string; label: string; action: 'prev' | 'toggle_play' | 'toggle_sound' | 'next' | 'close'; active?: boolean; accent?: 'gold' | 'green' | 'red'; disabled?: boolean }[] = [
+        { id: 'gt_prev', label: isHe ? 'תחנה קודמת' : 'Prev Stop', action: 'prev', disabled: gt.stopIdx <= 0 },
+        { id: 'gt_play', label: gt.playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן' : 'Play'), action: 'toggle_play', active: gt.playing, accent: 'green' },
+        { id: 'gt_sound', label: gt.readAloud ? (isHe ? 'הקראה: פועל' : 'Voice: ON') : (isHe ? 'מושתק' : 'Muted'), action: 'toggle_sound', active: gt.readAloud },
+        { id: 'gt_next', label: isHe ? 'תחנה הבאה' : 'Next Stop', action: 'next', disabled: gt.stopIdx >= gt.totalStops - 1 },
+        { id: 'gt_exit', label: isHe ? 'סיום סיור' : 'Exit Tour', action: 'close', accent: 'red' },
+      ];
+      tourBtns.forEach((b, idx) => {
+        addButton({
+          id: b.id,
+          x: 28 + idx * (sw + 10),
+          y: 590,
+          w: sw,
+          h: 62,
+          active: b.active,
+          accent: b.accent,
+          disabled: b.disabled,
+          label: b.label,
+          onClick: () => host?.runGuidedTourAction?.(b.action),
+        });
+      });
+
+      panelTex.needsUpdate = true;
+      dirty = false;
+      return;
+    }
+
+    // Main Command Menu (if panelView stayed 'playthrough'/'story'/'tour' after closing, normalize to 'menu')
     panelView = 'menu';
     drawHeaderTitle(isHe ? 'מציאות מדומה · פקדי המקדש' : 'Beis HaMikdash · Command Menu');
     addButton({
@@ -1204,6 +1400,44 @@ export function createVRController(options: VRControllerOptions): VRController {
       ctx.textAlign = isHe ? 'right' : 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, isHe ? PANEL_W - x : x, y);
+    };
+
+    const drawPager = (idPrefix: string, page: number, pageCount: number, onPage: (next: number) => void): void => {
+      if (pageCount <= 1) return;
+      addButton({
+        id: `${idPrefix}_prev`,
+        x: 28,
+        y: 650,
+        w: 172,
+        h: 44,
+        disabled: page === 0,
+        label: isHe ? 'הקודם' : '< Prev',
+        onClick: () => {
+          onPage(Math.max(0, page - 1));
+          dirty = true;
+        },
+      });
+      addButton({
+        id: `${idPrefix}_next`,
+        x: PANEL_W - 200,
+        y: 650,
+        w: 172,
+        h: 44,
+        disabled: page === pageCount - 1,
+        label: isHe ? 'הבא' : 'Next >',
+        onClick: () => {
+          onPage(Math.min(pageCount - 1, page + 1));
+          dirty = true;
+        },
+      });
+      ctx.save();
+      ctx.direction = 'ltr';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#c8beaa';
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.fillText(`${page + 1} / ${pageCount}`, PANEL_W / 2, 672);
+      ctx.restore();
     };
 
     if (activeTab === 'move') {
@@ -1445,7 +1679,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         w: sw,
         h: 44,
         active: shittahSubTab === 'presets',
-        label: isHe ? 'מתכונות הפוסקים (8)' : 'Commentary Presets (8)',
+        label: isHe ? `מתכונות הפוסקים (${SHITTAH_PRESETS.length})` : `Commentary Presets (${SHITTAH_PRESETS.length})`,
         onClick: () => {
           shittahSubTab = 'presets';
           dirty = true;
@@ -1480,10 +1714,14 @@ export function createVRController(options: VRControllerOptions): VRController {
 
       if (shittahSubTab === 'presets') {
         const pw = (PANEL_W - 56 - 14) / 2;
+        const pageCount = Math.max(1, Math.ceil(SHITTAH_PRESETS.length / VR_PRESETS_PAGE_SIZE));
+        shittahPages.presets = Math.max(0, Math.min(pageCount - 1, shittahPages.presets));
+        const page = shittahPages.presets;
+        const first = page * VR_PRESETS_PAGE_SIZE;
         const matchedPreset = SHITTAH_PRESETS.find((preset) =>
           SHITTAH_CONTROLS.every(({ key }) => state.shittah[key] === preset.options[key]),
         );
-        SHITTAH_PRESETS.forEach((preset, idx) => {
+        SHITTAH_PRESETS.slice(first, first + VR_PRESETS_PAGE_SIZE).forEach((preset, idx) => {
           const col = idx % 2;
           const row = Math.floor(idx / 2);
           const matches = matchedPreset?.id === preset.id;
@@ -1510,11 +1748,15 @@ export function createVRController(options: VRControllerOptions): VRController {
         ctx.textBaseline = 'top';
         ctx.fillStyle = '#d9cfbc';
         ctx.font = '19px system-ui, sans-serif';
-        wrapText(ctx, summaryText, tx, 492, PANEL_W - 68, 27, 4);
+        wrapText(ctx, summaryText, tx, 416, PANEL_W - 68, 27, 6);
+        drawPager('sh_presets', page, pageCount, (next) => { shittahPages.presets = next; });
       } else {
         const cw = (PANEL_W - 56 - 14) / 2;
-        const rowHeight = Math.floor((PANEL_H - 210 - 54) / Math.ceil(count / 2));
-        SHITTAH_CONTROLS.forEach((ctrl, idx) => {
+        const pageCount = Math.max(1, Math.ceil(count / VR_DISPUTES_PAGE_SIZE));
+        shittahPages.all = Math.max(0, Math.min(pageCount - 1, shittahPages.all));
+        const page = shittahPages.all;
+        const first = page * VR_DISPUTES_PAGE_SIZE;
+        SHITTAH_CONTROLS.slice(first, first + VR_DISPUTES_PAGE_SIZE).forEach((ctrl, idx) => {
           const col = idx % 2;
           const row = Math.floor(idx / 2);
           const val = state.shittah[ctrl.key];
@@ -1524,9 +1766,9 @@ export function createVRController(options: VRControllerOptions): VRController {
           addButton({
             id: `ctrl_${ctrl.key}`,
             x: 28 + col * (cw + 14),
-            y: 210 + row * rowHeight,
+            y: 210 + row * 70,
             w: cw,
-            h: rowHeight - 6,
+            h: 58,
             active: val !== DEFAULT_SHITTAH[ctrl.key],
             label: `${ctrl[baseLang(state.lang)].title}: ${opt.label}`,
             onClick: () => {
@@ -1535,14 +1777,17 @@ export function createVRController(options: VRControllerOptions): VRController {
             },
           });
         });
+        drawPager('sh_all', page, pageCount, (next) => { shittahPages.all = next; });
       }
     } else if (activeTab === 'play') {
-      const hasActive = Boolean(state.playthrough || state.story);
-      const pw = hasActive ? (PANEL_W - 56 - 30) / 4 : (PANEL_W - 56 - 20) / 3;
+      const hasActive = Boolean(state.playthrough || state.story || state.guidedTour);
+      const tabCount = hasActive ? 5 : 4;
+      const pw = (PANEL_W - 56 - (tabCount - 1) * 10) / tabCount;
       const playTabs: readonly { id: VRPlaySubTab; en: string; he: string }[] = [
-        { id: 'playthroughs', en: `Playthroughs (${PLAYTHROUGH_MENU.length})`, he: `מסלולי חוויה (${PLAYTHROUGH_MENU.length})` },
-        { id: 'stories', en: `3D Stories (${STORY_MENU.length})`, he: `סיפורי תנ״ך וגמרא (${STORY_MENU.length})` },
-        { id: 'awe', en: `Awe Moments (${AWE_MOMENTS.length})`, he: `מראות הוד (${AWE_MOMENTS.length})` },
+        { id: 'playthroughs', en: `Journeys (${PLAYTHROUGH_MENU.length})`, he: `מסלולים (${PLAYTHROUGH_MENU.length})` },
+        { id: 'stories', en: `Stories (${STORY_MENU.length})`, he: `סיפורים (${STORY_MENU.length})` },
+        { id: 'tours', en: `Tours (${GUIDED_TOURS.length})`, he: `סיורים (${GUIDED_TOURS.length})` },
+        { id: 'awe', en: `Awe (${AWE_MOMENTS.length})`, he: `מראות (${AWE_MOMENTS.length})` },
       ];
       playTabs.forEach((pt, idx) => {
         addButton({
@@ -1562,13 +1807,13 @@ export function createVRController(options: VRControllerOptions): VRController {
       if (hasActive) {
         addButton({
           id: 'play_open_active',
-          x: 28 + 3 * (pw + 10),
+          x: 28 + 4 * (pw + 10),
           y: 148,
           w: pw,
           h: 46,
           active: true,
           accent: 'green',
-          label: isHe ? 'פתח חלון פעיל' : 'Open Active HUD',
+          label: isHe ? 'פתח פעיל' : 'Active HUD',
           onClick: () => {
             panelView = defaultOpenView();
             dirty = true;
@@ -1577,14 +1822,18 @@ export function createVRController(options: VRControllerOptions): VRController {
       }
 
       if (playSubTab === 'playthroughs') {
-        PLAYTHROUGH_MENU.forEach((item, idx) => {
+        const pageCount = Math.max(1, Math.ceil(PLAYTHROUGH_MENU.length / PLAY_PAGE_SIZE));
+        playPages.playthroughs = Math.max(0, Math.min(pageCount - 1, playPages.playthroughs));
+        const page = playPages.playthroughs;
+        const first = page * PLAY_PAGE_SIZE;
+        PLAYTHROUGH_MENU.slice(first, first + PLAY_PAGE_SIZE).forEach((item, idx) => {
           const isCur = state.playthrough?.id === item.id;
           addButton({
             id: `pt_start_${item.id}`,
             x: 28,
-            y: 214 + idx * 88,
+            y: 214 + idx * 70,
             w: PANEL_W - 56,
-            h: 74,
+            h: 58,
             active: isCur,
             accent: isCur ? 'green' : undefined,
             label: `${item[baseLang(state.lang)].title} · ${item[baseLang(state.lang)].badge}`,
@@ -1595,13 +1844,15 @@ export function createVRController(options: VRControllerOptions): VRController {
             },
           });
         });
+        drawPager('play_playthroughs', page, pageCount, (next) => { playPages.playthroughs = next; });
       } else {
         const pageTab = playSubTab;
+        const itemCount = pageTab === 'stories' ? STORY_MENU.length : pageTab === 'tours' ? GUIDED_TOURS.length : AWE_MOMENTS.length;
+        const pageCount = Math.max(1, Math.ceil(itemCount / PLAY_PAGE_SIZE));
+        playPages[pageTab] = Math.max(0, Math.min(pageCount - 1, playPages[pageTab]));
         const page = playPages[pageTab];
         const first = page * PLAY_PAGE_SIZE;
         const last = first + PLAY_PAGE_SIZE;
-        const itemCount = pageTab === 'stories' ? STORY_MENU.length : AWE_MOMENTS.length;
-        const pageCount = Math.ceil(itemCount / PLAY_PAGE_SIZE);
         if (pageTab === 'stories') {
           STORY_MENU.slice(first, last).forEach((item, idx) => {
             const isCur = state.story?.id === item.id;
@@ -1617,6 +1868,25 @@ export function createVRController(options: VRControllerOptions): VRController {
               onClick: () => {
                 host?.startStory(item.id, 0);
                 panelView = 'story';
+                dirty = true;
+              },
+            });
+          });
+        } else if (pageTab === 'tours') {
+          GUIDED_TOURS.slice(first, last).forEach((item, idx) => {
+            const isCur = state.guidedTour?.id === item.id;
+            addButton({
+              id: `gt_start_${item.id}`,
+              x: 28,
+              y: 214 + idx * 70,
+              w: PANEL_W - 56,
+              h: 58,
+              active: isCur,
+              accent: isCur ? 'green' : undefined,
+              label: `${item.title[baseLang(state.lang)]} · ${isHe ? `${item.stops.length} תחנות` : `${item.stops.length} stops`}`,
+              onClick: () => {
+                host?.startGuidedTour?.(item.id);
+                panelView = 'tour';
                 dirty = true;
               },
             });
@@ -1641,42 +1911,7 @@ export function createVRController(options: VRControllerOptions): VRController {
           });
         }
 
-        if (pageCount > 1) {
-          addButton({
-            id: `play_${pageTab}_prev`,
-            x: 28,
-            y: 650,
-            w: 172,
-            h: 44,
-            disabled: page === 0,
-            label: isHe ? 'הקודם' : '< Prev',
-            onClick: () => {
-              playPages[pageTab] = page - 1;
-              dirty = true;
-            },
-          });
-          addButton({
-            id: `play_${pageTab}_next`,
-            x: PANEL_W - 200,
-            y: 650,
-            w: 172,
-            h: 44,
-            disabled: page === pageCount - 1,
-            label: isHe ? 'הבא' : 'Next >',
-            onClick: () => {
-              playPages[pageTab] = page + 1;
-              dirty = true;
-            },
-          });
-          ctx.save();
-          ctx.direction = 'ltr';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#c8beaa';
-          ctx.font = 'bold 18px system-ui, sans-serif';
-          ctx.fillText(`${page + 1} / ${pageCount}`, PANEL_W / 2, 672);
-          ctx.restore();
-        }
+        drawPager(`play_${pageTab}`, page, pageCount, (next) => { playPages[pageTab] = next; });
       }
     } else {
       drawSectionLabel(isHe ? 'שעות האור:' : 'Lighting & Time of Day:', 28, 158);
@@ -2687,6 +2922,9 @@ export function createVRController(options: VRControllerOptions): VRController {
   }
 
   async function startSession(): Promise<boolean> {
+    if ((options.renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer || typeof xr?.setSession !== 'function') {
+      return false;
+    }
     let requested: XRSession | undefined;
     try {
       requested = await navigator.xr!.requestSession('immersive-vr', {

@@ -13,7 +13,15 @@ import '../styles/passport.css';
 import { topDialog } from '../cinematic/flythrough';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
-import { baseLang, getLocaleContent } from '../data/i18n';
+import {
+  baseLang,
+  getLoadedLocale,
+  getLocaleContent,
+  getLocalePlaythroughs,
+  getLocaleSourceTitle,
+  isExtraLang,
+  isRtlLang,
+} from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { ShittahOptions } from '../data/shittos';
 import type { InspectableKliId } from '../builders/keilimInspector';
@@ -57,7 +65,7 @@ export interface PassportModalCallbacks {
 export interface PassportModalController {
   readonly element: HTMLElement;
   readonly isOpen: boolean;
-  open(): void;
+  open(options?: { focusOffline?: boolean }): void;
   close(): void;
   setLanguage(lang: Lang): void;
   refresh(): void;
@@ -115,6 +123,12 @@ const WORDS = {
   prepareBtn: ['Prepare for Offline Classroom', 'הכנה לכיתה לא־מקוונת'],
   cancelBtn: ['Cancel Download', 'ביטול הורדה'],
   clearCacheBtn: ['Clear Cache', 'ניקוי מטמון'],
+  clearCacheConfirmPrompt: [
+    'Remove all downloaded offline classroom files from this device?',
+    'להסיר את כל קובצי הכיתה הלא־מקוונת שהורדו למכשיר זה?',
+  ],
+  clearCacheConfirmBtn: ['Yes, Clear Cache', 'כן, נקה מטמון'],
+  clearCacheCancelBtn: ['Keep Files', 'ביטול'],
   exportBtn: ['Export Progress', 'ייצוא התקדמות'],
   importBtn: ['Import Progress', 'ייבוא התקדמות'],
   resetBtn: ['Reset Progress', 'איפוס התקדמות'],
@@ -143,6 +157,7 @@ const WORDS = {
   ],
   exportedMsg: ['Progress exported as a local backup file.', 'ההתקדמות יוצאה כקובץ גיבוי מקומי.'],
   exportFallbackMsg: ['Progress backup copied to clipboard.', 'גיבוי ההתקדמות הועתק ללוח.'],
+  exportFailedMsg: ['Could not export progress backup on this browser.', 'ייצוא גיבוי ההתקדמות נכשל בדפדפן זה.'],
   importedMsg: ['Progress backup imported and merged.', 'גיבוי ההתקדמות יובא ואוחד בהצלחה.'],
   importInvalidJsonMsg: ['That file is not valid JSON.', 'הקובץ אינו בפורמט נתונים תקין.'],
   importInvalidSchemaMsg: ['That file is not a valid Sefer Masa’os backup.', 'הקובץ אינו גיבוי תקין של ספר המסעות.'],
@@ -262,12 +277,21 @@ function formatBytes(bytes: number, lang: Lang): string {
   return `<span dir="ltr">${kb}</span> ${esc(w(lang, 'kbUnit'))}`;
 }
 
+const DATE_LOCALES: Readonly<Record<Lang, string>> = {
+  en: 'en-US',
+  he: 'he-IL',
+  yi: 'yi',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  ru: 'ru-RU',
+};
+
 function formatDate(iso: string | null, lang: Lang): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   try {
-    return new Intl.DateTimeFormat(baseLang(lang) === 'he' ? 'he-IL' : 'en-US', {
+    return new Intl.DateTimeFormat(DATE_LOCALES[lang], {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -282,7 +306,7 @@ function formatShortDate(iso: string, lang: Lang): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   try {
-    return new Intl.DateTimeFormat(baseLang(lang) === 'he' ? 'he-IL' : 'en-US', {
+    return new Intl.DateTimeFormat(DATE_LOCALES[lang], {
       month: 'short',
       day: 'numeric',
     }).format(d);
@@ -291,8 +315,19 @@ function formatShortDate(iso: string, lang: Lang): string {
   }
 }
 
+const EXTRA_ASSET_LABELS: Readonly<Record<Lang, { audio: string; model: string }>> = {
+  en: { audio: 'Temple audio', model: '3D model asset' },
+  he: { audio: 'שמע המקדש', model: 'מודל תלת־ממד' },
+  yi: { audio: 'קול פון בית המקדש', model: 'דריי־דימענסיע מאָדעל' },
+  fr: { audio: 'Audio du Temple', model: 'Modèle 3D' },
+  ru: { audio: 'Аудио Храма', model: '3D-модель' },
+  es: { audio: 'Audio del Templo', model: 'Modelo 3D' },
+};
+
 function formatAssetLabel(url: string, lang: Lang): string {
-  if (baseLang(lang) === 'he') {
+  if (url.includes('/audio/') || /\.mp3(?:\?|$)/i.test(url)) return EXTRA_ASSET_LABELS[lang].audio;
+  if (url.includes('/models/') || /\.glb(?:\?|$)/i.test(url)) return EXTRA_ASSET_LABELS[lang].model;
+  if (baseLang(lang) === 'he' || getLocaleContent(lang)) {
     if (url.includes('/textures/')) return w(lang, 'assetTexture');
     if (url.includes('/icons/')) return w(lang, 'assetIcon');
     if (url.includes('/data/')) return w(lang, 'assetData');
@@ -308,7 +343,12 @@ function formatAssetLabel(url: string, lang: Lang): string {
   }
 }
 
+const extraBadgeMaps = new Map<Lang, Map<string, string>>();
+let badgeMapLoading = false;
+
 function localizeBadge(rawBadge: string, lang: Lang): string {
+  const extraHit = extraBadgeMaps.get(lang)?.get(rawBadge);
+  if (extraHit) return extraHit;
   if (baseLang(lang) === 'he') {
     return MITZVAH_BADGE_HE[rawBadge] ?? rawBadge;
   }
@@ -342,6 +382,7 @@ export function createPassportModal(
   let openFrame = 0;
   let returnFocus: HTMLElement | null = null;
   let confirmResetOpen = false;
+  let confirmClearCacheOpen = false;
   let feedbackText = '';
   let feedbackTimer = 0;
 
@@ -521,13 +562,20 @@ export function createPassportModal(
           <button
             type="button"
             class="pp-btn"
-            data-pp-action="clear-cache"
+            data-pp-action="clear-cache-ask"
             ${isCaching || cacheStatus.cachedCount === 0 ? 'disabled' : ''}
           >${esc(w(lang, 'clearCacheBtn'))}</button>
           <button type="button" class="pp-btn" data-pp-action="export">${EXPORT_SVG}<span>${esc(w(lang, 'exportBtn'))}</span></button>
           <button type="button" class="pp-btn" data-pp-action="import">${IMPORT_SVG}<span>${esc(w(lang, 'importBtn'))}</span></button>
           <button type="button" class="pp-btn pp-btn-danger" data-pp-action="reset-ask">${esc(w(lang, 'resetBtn'))}</button>
           <input type="file" accept="application/json,.json" data-pp-import-file hidden aria-hidden="true" tabindex="-1" />
+        </div>
+        <div class="pp-confirm-bar" data-pp-confirm-cache ${confirmClearCacheOpen ? '' : 'hidden'}>
+          <p>${esc(w(lang, 'clearCacheConfirmPrompt'))}</p>
+          <div class="pp-confirm-actions">
+            <button type="button" class="pp-btn pp-btn-danger" data-pp-action="clear-cache-confirm">${esc(w(lang, 'clearCacheConfirmBtn'))}</button>
+            <button type="button" class="pp-btn" data-pp-action="clear-cache-cancel">${esc(w(lang, 'clearCacheCancelBtn'))}</button>
+          </div>
         </div>
         <div class="pp-confirm-bar" data-pp-confirm ${confirmResetOpen ? '' : 'hidden'}>
           <p>${esc(w(lang, 'resetConfirmPrompt'))}</p>
@@ -550,6 +598,7 @@ export function createPassportModal(
     return () => {
       let action = ppAction;
       if (!confirmResetOpen && (action === 'reset-confirm' || action === 'reset-cancel')) action = 'reset-ask';
+      if (!confirmClearCacheOpen && (action === 'clear-cache-confirm' || action === 'clear-cache-cancel')) action = 'clear-cache-ask';
       if (action === 'prepare-cache' || action === 'cancel-cache') action = precacheAbort ? 'cancel-cache' : 'prepare-cache';
       const control = getFocusable().find(({ dataset }) => action ? dataset.ppAction === action
         : ppId && dataset.ppLaunch === ppLaunch && dataset.ppId === ppId);
@@ -585,12 +634,23 @@ export function createPassportModal(
     const doneCount = items.filter((item) => completedSet.has(item.id)).length;
     const total = items.length;
     const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
-    const arrow = baseLang(lang) === 'he' ? '←' : '→';
+    const arrow = isRtlLang(lang) ? '←' : '→';
+    const localePack = getLoadedLocale(lang);
+    const localizedLabel = (item: { readonly id: string; readonly en: string; readonly he: string }): string => {
+      if (localePack) {
+        if (category === 'era') return localePack.eras[item.id]?.name ?? (baseLang(lang) === 'he' ? item.he : item.en);
+        if (category === 'keilim') return getLocaleSourceTitle(lang, item.id) ?? (baseLang(lang) === 'he' ? item.he : item.en);
+        if (category === 'story') return localePack.stories[item.id] ?? (baseLang(lang) === 'he' ? item.he : item.en);
+        if (category === 'playthrough') return localePack.playthroughs[item.id]?.title ?? (baseLang(lang) === 'he' ? item.he : item.en);
+        if (category === 'shittah') return localePack.shittahControls[item.id]?.title ?? (baseLang(lang) === 'he' ? item.he : item.en);
+      }
+      return baseLang(lang) === 'he' ? item.he : item.en;
+    };
 
     const listHtml = items
       .map((item) => {
         const done = completedSet.has(item.id);
-        const label = baseLang(lang) === 'he' ? item.he : item.en;
+        const label = localizedLabel(item);
         const statusHint = done ? w(lang, 'doneLabel') : w(lang, 'todoLabel');
         if (!clickable) {
           return `
@@ -640,8 +700,34 @@ export function createPassportModal(
     passportSummary = getPassportSummary();
     networkStatus = detectFilteredOrOfflineNetwork();
 
+    const ensureExtraBadges = (): void => {
+      if (!isExtraLang(lang) || extraBadgeMaps.has(lang) || badgeMapLoading || !passportState.mitzvahBadges.length) return;
+      const ptPack = getLocalePlaythroughs(lang);
+      if (!ptPack) return;
+      badgeMapLoading = true;
+      void import('../data/playthroughs').then(({ PLAYTHROUGHS }) => {
+        const map = new Map<string, string>();
+        for (const [ptId, spec] of Object.entries(PLAYTHROUGHS)) {
+          const ov = ptPack.playthroughs[ptId];
+          if (!ov) continue;
+          for (const step of spec.steps) {
+            const ovStep = ov.steps[step.id];
+            if (!ovStep) continue;
+            for (const ch of step.choices) {
+              const enBadge = ch.badge?.en;
+              const locBadge = ovStep.choices[ch.id]?.badge;
+              if (enBadge && locBadge) map.set(enBadge, locBadge);
+            }
+          }
+        }
+        extraBadgeMaps.set(lang, map);
+        if (opened && !signal.aborted) render();
+      }).catch(() => undefined).finally(() => { badgeMapLoading = false; });
+    };
+    ensureExtraBadges();
+
     root.lang = lang;
-    root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
+    root.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
 
     const erasSet = new Set<string>(passportState.erasVisited);
     const keilimSet = new Set<string>(passportState.keilimInspected);
@@ -850,7 +936,7 @@ export function createPassportModal(
         await navigator.clipboard.writeText(json);
         setFeedback(w(lang, 'exportFallbackMsg'));
       } catch {
-        setFeedback(w(lang, 'exportedMsg'));
+        setFeedback(w(lang, 'exportFailedMsg'));
       }
     }
   };
@@ -863,7 +949,7 @@ export function createPassportModal(
     updateOfflineSection();
   };
 
-  const open = (): void => {
+  const open = (options?: { focusOffline?: boolean }): void => {
     if (!opened) {
       const active = document.activeElement;
       returnFocus =
@@ -872,13 +958,22 @@ export function createPassportModal(
           : null;
     }
     confirmResetOpen = false;
+    confirmClearCacheOpen = false;
     opened = true;
     root.hidden = false;
     root.inert = false;
     render();
     window.cancelAnimationFrame(openFrame);
     openFrame = window.requestAnimationFrame(() => root.classList.add('is-open'));
-    focusFirst();
+    if (options?.focusOffline) {
+      const offlineCard = root.querySelector<HTMLElement>('[data-pp-offline]');
+      if (offlineCard) scrollIntoLocalScrollParent(offlineCard, root, { block: 'center', pad: 12 });
+      const prepareBtn = root.querySelector<HTMLElement>('[data-pp-action="prepare-cache"]:not(:disabled), [data-pp-action="cancel-cache"]');
+      if (prepareBtn) prepareBtn.focus({ preventScroll: true });
+      else focusFirst();
+    } else {
+      focusFirst();
+    }
     void refreshCacheAndNetwork();
   };
 
@@ -886,6 +981,7 @@ export function createPassportModal(
     if (!opened) return;
     opened = false;
     confirmResetOpen = false;
+    confirmClearCacheOpen = false;
     window.cancelAnimationFrame(openFrame);
     root.classList.remove('is-open');
     root.hidden = true;
@@ -893,7 +989,7 @@ export function createPassportModal(
     const back = returnFocus;
     returnFocus = null;
     const launcher = back?.isConnected && !back.closest('[hidden], [inert]') && back.getClientRects().length
-      ? back : document.querySelector<HTMLElement>('[data-ref="guide"]');
+      ? back : document.querySelector<HTMLElement>('[data-rail="explore"]');
     launcher?.focus({ preventScroll: true });
     callbacks.onClose?.();
   };
@@ -913,13 +1009,25 @@ export function createPassportModal(
       if (action === 'close') close();
       else if (action === 'prepare-cache') void startPrecache();
       else if (action === 'cancel-cache') cancelPrecache();
-      else if (action === 'clear-cache') void handleClearCache();
+      else if (action === 'clear-cache-ask') {
+        confirmResetOpen = false;
+        confirmClearCacheOpen = true;
+        updateOfflineSection();
+        root.querySelector<HTMLElement>('[data-pp-action="clear-cache-cancel"]')?.focus({ preventScroll: true });
+      } else if (action === 'clear-cache-cancel') {
+        confirmClearCacheOpen = false;
+        updateOfflineSection();
+      } else if (action === 'clear-cache-confirm') {
+        confirmClearCacheOpen = false;
+        void handleClearCache();
+      }
       else if (action === 'toggle-filtered') handleToggleFiltered();
       else if (action === 'export') void handleExport();
       else if (action === 'import') {
         root.querySelector<HTMLInputElement>('[data-pp-import-file]')?.click();
       }
       else if (action === 'reset-ask') {
+        confirmClearCacheOpen = false;
         confirmResetOpen = true;
         updateOfflineSection();
         root.querySelector<HTMLElement>('[data-pp-action="reset-cancel"]')?.focus({ preventScroll: true });
@@ -1018,7 +1126,6 @@ export function createPassportModal(
     open,
     close,
     setLanguage(nextLang: Lang): void {
-      if (nextLang === lang) return;
       lang = nextLang;
       if (opened) render();
     },

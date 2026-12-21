@@ -2941,7 +2941,7 @@ export function cameraMoveKeysBlocked(event?: KeyboardEvent): boolean {
   const target = event?.target ?? document.activeElement;
   if (target instanceof Element) {
     if (target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="combobox"], [role="listbox"]')) return true;
-    if (event?.code?.startsWith('Arrow') && target.closest('[role="tablist"], [role="tab"], [role="radiogroup"], [role="radio"]')) return true;
+    if (event?.code?.startsWith('Arrow') && target.closest('[role="tablist"], [role="tab"], [role="radiogroup"], [role="radio"], [role="menu"], [role="menuitemradio"]')) return true;
   }
   if (document.body.classList.contains('has-search') || document.querySelector('.hud.has-more') || topDialog()) return true;
   if (document.querySelector('.hud.has-drawer')) {

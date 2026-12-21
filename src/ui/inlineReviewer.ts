@@ -204,6 +204,10 @@ const LABELS = {
   dismiss: { en: 'Dismiss', he: 'סגירה', yi: 'פאַרמאַכן', fr: 'Fermer', ru: 'Скрыть', es: 'Cerrar' },
   dragMove: { en: 'Drag to move', he: 'גרירה להזזה', yi: 'שלעפּן צו רוקן', fr: 'Glisser pour déplacer', ru: 'Перетащить', es: 'Arrastrar para mover' },
   hideBar: { en: 'Hide review bar', he: 'הסתרת סרגל הסקירה', yi: 'באַהאַלטן רעוויו־באַר', fr: 'Masquer la barre de révision', ru: 'Скрыть панель проверки', es: 'Ocultar barra de revisión' },
+  restoreBar: { en: 'Show review bar', he: 'הצגת סרגל הסקירה', yi: 'ווייזן רעוויו־באַר', fr: 'Afficher la barre de révision', ru: 'Показать панель проверки', es: 'Mostrar barra de revisión' },
+  discardPrompt: { en: 'Discard your unsaved translation edit?', he: 'לבטל את עריכת התרגום שלא נשמרה?', yi: 'אויסמעקן די ניט־געשפּייכערטע ענדערונג?', fr: 'Abandonner votre modification non enregistrée ?', ru: 'Отменить несохранённую правку?', es: '¿Descartar su edición sin guardar?' },
+  discardBtn: { en: 'Discard', he: 'ביטול עריכה', yi: 'אויסמעקן', fr: 'Abandonner', ru: 'Отменить', es: 'Descartar' },
+  keepEditingBtn: { en: 'Keep editing', he: 'המשך עריכה', yi: 'ווייטער באַאַרבעטן', fr: 'Continuer', ru: 'Продолжить', es: 'Seguir editando' },
   modalTitle: { en: 'Suggest Translation', he: 'הצעת שיפור לתרגום', yi: 'פאָרלייגן אַן איבערזעצונג', fr: 'Suggérer une traduction', ru: 'Предложить перевод', es: 'Sugerir traducción' },
   matchedEntry: { en: 'Matched text entry', he: 'ערך תואם במאגר', yi: 'פּאַסיגע שורה', fr: 'Entrée correspondante', ru: 'Совпадающая запись', es: 'Entrada coincidente' },
   customEntry: { en: 'Custom in-app text (manual review)', he: 'טקסט חופשי ביישום (סקירה ידנית)', yi: 'פרייער טעקסט אינעם אַפּ', fr: 'Texte libre (révision manuelle)', ru: 'Свободный текст (ручная проверка)', es: 'Texto libre (revisión manual)' },
@@ -422,6 +426,9 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   let selectedCandidateId = '__custom__';
   let suggestedText = '';
   let noteText = '';
+  let initialSuggested = '';
+  let initialNote = '';
+  let discardConfirmOpen = false;
   let matching = false;
   let submitting = false;
   let submitResult: { kind: 'ok' | 'error'; text: string; batchId?: number } | null = null;
@@ -526,19 +533,22 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   });
 
   const renderPill = (): void => {
-    if (pillDismissed) {
-      pill.hidden = true;
-      pill.inert = true;
-      syncReviewerBodyClass();
-      return;
-    }
     const lang = currentLang;
     const badge = LANG_BADGE[lang];
-    const allowed = canReviewLang(lang);
     pill.hidden = false;
     pill.inert = false;
     pill.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
     pill.lang = lang;
+    if (pillDismissed) {
+      pill.classList.add('is-paused', 'is-collapsed');
+      pill.innerHTML = `<button type="button" class="ir-pill-btn" data-ir="restore-pill" title="${escapeHtml(tr(lang, 'restoreBar'))}" aria-label="${escapeHtml(tr(lang, 'restoreBar'))}">`
+        + `<span class="ir-pill-badge" dir="ltr">${badge.short}</span> ${escapeHtml(tr(lang, 'reviewMode'))}</button>`;
+      syncReviewerBodyClass();
+      pillDrag.reclamp();
+      return;
+    }
+    pill.classList.remove('is-collapsed');
+    const allowed = canReviewLang(lang);
     pill.classList.toggle('is-paused', paused || !allowed);
     pill.innerHTML = `<span class="ir-grip" data-ir="drag-handle" title="${escapeHtml(tr(lang, 'dragMove'))}" aria-label="${escapeHtml(tr(lang, 'dragMove'))}">${GRIP_SVG}</span>`
       + `<span class="ir-pill-badge" dir="ltr">${badge.short}</span>`
@@ -712,22 +722,46 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
         ${statusHtml}
       </div>
       <footer class="ir-foot">
-        <button type="button" class="ir-btn" data-ir="close">${escapeHtml(tr(lang, 'cancel'))}</button>
-        <button type="button" class="ir-btn ir-btn-primary" data-ir="submit"${submitting ? ' disabled' : ''}>${escapeHtml(tr(lang, submitting ? 'submitting' : 'submit'))}</button>
+        ${discardConfirmOpen
+          ? `<div class="ir-confirm-bar" role="alertdialog" aria-label="${escapeHtml(tr(lang, 'discardPrompt'))}">
+              <span>${escapeHtml(tr(lang, 'discardPrompt'))}</span>
+              <button type="button" class="ir-btn ir-btn-danger" data-ir="discard-confirm">${escapeHtml(tr(lang, 'discardBtn'))}</button>
+              <button type="button" class="ir-btn" data-ir="discard-cancel">${escapeHtml(tr(lang, 'keepEditingBtn'))}</button>
+            </div>`
+          : `<button type="button" class="ir-btn" data-ir="close">${escapeHtml(tr(lang, 'cancel'))}</button>
+            <button type="button" class="ir-btn ir-btn-primary" data-ir="submit"${submitting ? ' disabled' : ''}>${escapeHtml(tr(lang, submitting ? 'submitting' : 'submit'))}</button>`}
       </footer>`;
     updateValidationUi();
   };
 
+  const isDirty = (): boolean =>
+    submitResult?.kind !== 'ok' && (suggestedText !== initialSuggested || noteText !== initialNote);
+
   const closeModal = (): void => {
     if (!modalOpen) return;
     modalOpen = false;
+    discardConfirmOpen = false;
     modalDrag.reset();
     backdrop.hidden = true;
     backdrop.inert = true;
     document.body.classList.remove('has-inline-review');
     const prev = returnFocus;
     returnFocus = null;
-    if (prev?.isConnected && !prev.closest('[hidden], [inert]')) prev.focus({ preventScroll: true });
+    const back = prev?.isConnected && !prev.closest('[hidden], [inert]') && prev.getClientRects().length
+      ? prev
+      : document.querySelector<HTMLElement>('[data-rail="explore"]');
+    back?.focus({ preventScroll: true });
+  };
+
+  const requestCloseModal = (): void => {
+    if (!modalOpen) return;
+    if (isDirty() && !discardConfirmOpen) {
+      discardConfirmOpen = true;
+      renderModal();
+      modal.querySelector<HTMLElement>('[data-ir="discard-cancel"]')?.focus({ preventScroll: true });
+      return;
+    }
+    closeModal();
   };
 
   const openModal = async (): Promise<void> => {
@@ -739,10 +773,13 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
     matching = true;
     submitting = false;
     submitResult = null;
+    discardConfirmOpen = false;
     candidates = [];
     selectedCandidateId = '__custom__';
     suggestedText = captured.selectedText;
+    initialSuggested = suggestedText;
     noteText = '';
+    initialNote = '';
     backdrop.hidden = false;
     backdrop.inert = false;
     document.body.classList.add('has-inline-review');
@@ -770,6 +807,7 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
         selectedCandidateId = '__custom__';
         suggestedText = snap.selectedText;
       }
+      initialSuggested = suggestedText;
     } catch {
       candidates = [];
       selectedCandidateId = '__custom__';
@@ -858,6 +896,12 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
 
   pill.addEventListener('click', (ev) => {
     const target = ev.target as Element | null;
+    if (target?.closest('[data-ir="restore-pill"]')) {
+      pillDismissed = false;
+      paused = false;
+      renderPill();
+      return;
+    }
     if (target?.closest('[data-ir="dismiss-pill"]')) {
       pillDismissed = true;
       paused = true;
@@ -874,12 +918,17 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
 
   backdrop.addEventListener('click', (ev) => {
     if (ev.target === backdrop) {
-      closeModal();
+      requestCloseModal();
       return;
     }
     const action = (ev.target as Element | null)?.closest<HTMLElement>('[data-ir]')?.dataset.ir;
-    if (action === 'close') closeModal();
-    else if (action === 'submit') void submitSuggestion();
+    if (action === 'close') requestCloseModal();
+    else if (action === 'discard-confirm') closeModal();
+    else if (action === 'discard-cancel') {
+      discardConfirmOpen = false;
+      renderModal();
+      modal.querySelector<HTMLTextAreaElement>('[data-ir-input="suggested"]')?.focus({ preventScroll: true });
+    } else if (action === 'submit') void submitSuggestion();
   }, { signal });
 
   modal.addEventListener('change', (ev) => {
@@ -888,6 +937,8 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
       selectedCandidateId = target.value;
       const item = currentItemData();
       suggestedText = item.currentText || (captured?.selectedText ?? '');
+      initialSuggested = suggestedText;
+      discardConfirmOpen = false;
       submitResult = null;
       renderModal();
     }
@@ -908,11 +959,33 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   document.addEventListener('selectionchange', scheduleSelectionCheck, { signal });
   document.addEventListener('mouseup', scheduleSelectionCheck, { signal });
   document.addEventListener('touchend', scheduleSelectionCheck, { signal });
+  const IR_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]';
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && modalOpen) {
+    if (!modalOpen) return;
+    if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      closeModal();
+      requestCloseModal();
+      return;
+    }
+    if (ev.key === 'Tab') {
+      const items = [...modal.querySelectorAll<HTMLElement>(IR_FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+      if (!items.length) {
+        ev.preventDefault();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+      if (ev.shiftKey) {
+        if (!active || active === first || !modal.contains(active)) {
+          ev.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else if (!active || active === last || !modal.contains(active)) {
+        ev.preventDefault();
+        first.focus({ preventScroll: true });
+      }
     }
   }, { capture: true, signal });
   window.addEventListener('resize', () => {

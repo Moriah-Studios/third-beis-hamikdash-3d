@@ -10,7 +10,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v104';
+const CACHE_NAME = 'mikdash-v105';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates until its own version bumps.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
@@ -33,6 +33,7 @@ const ASSET_CONTENT_TYPES = {
   svg: /^image\/svg\+xml$/,
   mp3: /^audio\/mpeg$/,
   glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
+  json: /^application\/json$/,
   bin: /^application\/octet-stream$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };
@@ -48,6 +49,7 @@ function isStaticResource(pathname) {
     pathname.startsWith('/audio/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/data/') ||
+    pathname === '/offline-manifest.json' ||
     pathname === '/manifest.webmanifest'
   );
 }
@@ -129,7 +131,7 @@ async function matchAppShell(cache) {
 async function handleAppNavigation(request, event) {
   const cache = await caches.open(CACHE_NAME);
   try {
-    const freshReq = new Request(request.url, { cache: 'no-cache' });
+    const freshReq = new Request(request.url, { cache: 'reload' });
     const response = await fetchWithTimeout(freshReq, NAV_TIMEOUT_MS);
     // Keep '/' fresh so offline launches (including query-param shortcuts) get the latest HTML.
     event.waitUntil(storeAppShell(cache, response.clone()).catch(() => false));

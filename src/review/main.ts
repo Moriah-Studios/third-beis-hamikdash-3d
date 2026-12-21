@@ -238,6 +238,8 @@ class LanguageReviewApp {
   private batchesLoaded = false;
   private batchSelections = new Map<number, Set<string>>();
   private batchComments = new Map<number, string>();
+  private pendingConfirm: { kind: 'clear-drafts' | 'reject-batch' | 'remove-reviewer'; batchId?: number; email?: string } | null = null;
+  private hadConfirm = false;
   private decidingBatchId: number | null = null;
 
   private adminsList: string[] = [];
@@ -1096,8 +1098,26 @@ class LanguageReviewApp {
           void this.copyDraftsMarkdown();
           break;
         case 'clear-drafts':
-          this.drafts[this.targetLang] = {};
-          saveDraftsToStorage(this.drafts);
+          this.pendingConfirm = { kind: 'clear-drafts' };
+          this.render();
+          break;
+        case 'confirm-pending': {
+          const pending = this.pendingConfirm;
+          this.pendingConfirm = null;
+          if (!pending) break;
+          if (pending.kind === 'clear-drafts') {
+            this.drafts[this.targetLang] = {};
+            saveDraftsToStorage(this.drafts);
+            this.render();
+          } else if (pending.kind === 'reject-batch' && pending.batchId !== undefined) {
+            void this.decideBatch(pending.batchId, 'rejected');
+          } else if (pending.kind === 'remove-reviewer' && pending.email) {
+            void this.saveReviewerAssignment(pending.email, [], true);
+          }
+          break;
+        }
+        case 'cancel-pending':
+          this.pendingConfirm = null;
           this.render();
           break;
         case 'refresh-batches':
@@ -1121,7 +1141,10 @@ class LanguageReviewApp {
         }
         case 'reject-batch': {
           const batchId = Number(btn.dataset.batchId);
-          if (Number.isSafeInteger(batchId)) void this.decideBatch(batchId, 'rejected');
+          if (Number.isSafeInteger(batchId)) {
+            this.pendingConfirm = { kind: 'reject-batch', batchId };
+            this.render();
+          }
           break;
         }
         case 'toggle-reviewer-lang': {
@@ -1149,7 +1172,10 @@ class LanguageReviewApp {
         }
         case 'remove-reviewer': {
           const email = btn.dataset.email ?? '';
-          if (email) void this.saveReviewerAssignment(email, [], true);
+          if (email) {
+            this.pendingConfirm = { kind: 'remove-reviewer', email };
+            this.render();
+          }
           break;
         }
         case 'invite-reviewer': {
@@ -1285,6 +1311,28 @@ class LanguageReviewApp {
             ? reviewText(this.uiLang, 'approveBatch')
             : reviewText(this.uiLang, 'approveSelected', set.size);
         }
+      }
+    }, { signal });
+
+    this.root.addEventListener('keydown', (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest?.('.rv-tabs[role="tablist"]')) return;
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const tabs = [...this.root.querySelectorAll<HTMLButtonElement>('.rv-tabs [role="tab"]')];
+      const cur = tabs.indexOf(target.closest<HTMLButtonElement>('[role="tab"]')!);
+      if (cur < 0 || tabs.length === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const dir = this.uiLang === 'he' ? -1 : 1;
+      const nextIdx = event.key === 'Home' ? 0
+        : event.key === 'End' ? tabs.length - 1
+          : (cur + (event.key === 'ArrowRight' ? dir : -dir) + tabs.length) % tabs.length;
+      const nextTab = tabs[nextIdx]?.dataset.tab as TabId | undefined;
+      if (nextTab && (nextTab === 'translate' || nextTab === 'drafts' || nextTab === 'submitted' || (nextTab === 'reviewers' && this.isAdmin))) {
+        this.tab = nextTab;
+        if (nextTab === 'reviewers' && this.isAdmin) void this.loadReviewers();
+        this.render();
+        this.root.querySelector<HTMLButtonElement>(`.rv-tabs [data-tab="${nextTab}"]`)?.focus({ preventScroll: true });
       }
     }, { signal });
   }
@@ -1743,6 +1791,15 @@ class LanguageReviewApp {
         <button type="button" class="rv-btn" data-rv-action="copy-markdown">${escapeHtml(reviewText(u, 'copyMarkdown'))}</button>
         <button type="button" class="rv-btn rv-btn-danger" data-rv-action="clear-drafts">${escapeHtml(reviewText(u, 'clearDrafts'))}</button>
       </div>
+      ${this.pendingConfirm?.kind === 'clear-drafts'
+        ? `<div class="rv-confirm-bar" role="alertdialog" aria-label="${escapeHtml(reviewText(u, 'confirmClearDrafts'))}">
+            <span>${escapeHtml(reviewText(u, 'confirmClearDrafts'))}</span>
+            <div class="rv-action-group">
+              <button type="button" class="rv-btn rv-btn-danger" data-rv-action="confirm-pending">${escapeHtml(reviewText(u, 'confirmActionBtn'))}</button>
+              <button type="button" class="rv-btn" data-rv-action="cancel-pending">${escapeHtml(reviewText(u, 'cancel'))}</button>
+            </div>
+          </div>`
+        : ''}
     </div>
     <div class="rv-list">${listHtml}</div>`;
   }
@@ -1817,6 +1874,15 @@ class LanguageReviewApp {
                   <button type="button" class="rv-btn rv-btn-primary" data-rv-action="approve-batch" data-batch-id="${batch.id}"${isDeciding || selected.size === 0 ? ' disabled' : ''}>${escapeHtml(approveLabel)}</button>
                   <button type="button" class="rv-btn rv-btn-danger" data-rv-action="reject-batch" data-batch-id="${batch.id}"${isDeciding ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'rejectBatch'))}</button>
                 </div>
+                ${this.pendingConfirm?.kind === 'reject-batch' && this.pendingConfirm.batchId === batch.id
+                  ? `<div class="rv-confirm-bar" role="alertdialog" aria-label="${escapeHtml(reviewText(u, 'confirmRejectBatch', batch.id))}">
+                      <span>${escapeHtml(reviewText(u, 'confirmRejectBatch', batch.id))}</span>
+                      <div class="rv-action-group">
+                        <button type="button" class="rv-btn rv-btn-danger" data-rv-action="confirm-pending">${escapeHtml(reviewText(u, 'confirmActionBtn'))}</button>
+                        <button type="button" class="rv-btn" data-rv-action="cancel-pending">${escapeHtml(reviewText(u, 'cancel'))}</button>
+                      </div>
+                    </div>`
+                  : ''}
               </div>`
             : '';
 
@@ -1954,6 +2020,15 @@ class LanguageReviewApp {
               <button type="button" class="rv-btn" data-rv-action="edit-reviewer" data-email="${escapeHtml(entry.email)}">${escapeHtml(reviewText(u, 'editReviewer'))}</button>
               <button type="button" class="rv-btn rv-btn-danger" data-rv-action="remove-reviewer" data-email="${escapeHtml(entry.email)}"${this.savingReviewer || !this.canManageReviewers || entry.managedLangs.length === 0 ? ' disabled' : ''}>${escapeHtml(reviewText(u, 'removeReviewer'))}</button>
             </div>
+            ${this.pendingConfirm?.kind === 'remove-reviewer' && this.pendingConfirm.email === entry.email
+              ? `<div class="rv-confirm-bar" role="alertdialog" aria-label="${escapeHtml(reviewText(u, 'confirmRemoveReviewer', entry.email))}">
+                  <span>${escapeHtml(reviewText(u, 'confirmRemoveReviewer', entry.email))}</span>
+                  <div class="rv-action-group">
+                    <button type="button" class="rv-btn rv-btn-danger" data-rv-action="confirm-pending">${escapeHtml(reviewText(u, 'confirmActionBtn'))}</button>
+                    <button type="button" class="rv-btn" data-rv-action="cancel-pending">${escapeHtml(reviewText(u, 'cancel'))}</button>
+                  </div>
+                </div>`
+              : ''}
           </article>`).join('')}</div>`;
 
     const inviteBoxHtml = this.lastInvite
@@ -1984,6 +2059,39 @@ class LanguageReviewApp {
     document.documentElement.setAttribute('translate', 'no');
     document.documentElement.classList.add('notranslate');
     document.title = `${reviewText(u, 'pageTitle')} · ${reviewText(u, 'kicker')}`;
+    const skipLink = document.querySelector<HTMLAnchorElement>('.rv-skip-link');
+    if (skipLink) skipLink.textContent = reviewText(u, 'skipToMain');
+
+    const prevFocus = document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const prevSelector = (() => {
+      if (!prevFocus) return '';
+      if (prevFocus.id) return `#${CSS.escape(prevFocus.id)}`;
+      if (prevFocus.dataset.rvInput) {
+        let sel = `[data-rv-input="${CSS.escape(prevFocus.dataset.rvInput)}"]`;
+        if (prevFocus.dataset.id) sel += `[data-id="${CSS.escape(prevFocus.dataset.id)}"]`;
+        if (prevFocus.dataset.batchId) sel += `[data-batch-id="${CSS.escape(prevFocus.dataset.batchId)}"]`;
+        if (prevFocus.dataset.itemKey) sel += `[data-item-key="${CSS.escape(prevFocus.dataset.itemKey)}"]`;
+        return sel;
+      }
+      if (prevFocus.dataset.rvAction) {
+        let sel = `[data-rv-action="${CSS.escape(prevFocus.dataset.rvAction)}"]`;
+        for (const key of ['id', 'lang', 'tab', 'section', 'approval', 'batchId', 'email'] as const) {
+          const val = prevFocus.dataset[key];
+          if (val) {
+            const attr = key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+            sel += `[data-${attr}="${CSS.escape(val)}"]`;
+          }
+        }
+        return sel;
+      }
+      return '';
+    })();
+    const prevSelStart = prevFocus instanceof HTMLInputElement || prevFocus instanceof HTMLTextAreaElement ? prevFocus.selectionStart : null;
+    const prevSelEnd = prevFocus instanceof HTMLInputElement || prevFocus instanceof HTMLTextAreaElement ? prevFocus.selectionEnd : null;
+    const confirmOpened = this.pendingConfirm !== null && !this.hadConfirm;
+    this.hadConfirm = this.pendingConfirm !== null;
 
     const visibleLangs = this.visibleLangs();
     const noLangs = this.hasNoAssignedLangs();
@@ -2016,31 +2124,31 @@ class LanguageReviewApp {
       : '';
 
     const mainContent = this.mustChangePassword
-      ? ''
+      ? '<main id="rv-main" tabindex="-1"></main>'
       : noLangs
-      ? `<div class="rv-empty">
+      ? `<main id="rv-main" tabindex="-1"><div class="rv-empty">
           <h2>${escapeHtml(reviewText(u, 'noLangsTitle'))}</h2>
           <p>${escapeHtml(reviewText(u, 'noLangsBody'))}</p>
-        </div>`
+        </div></main>`
       : `<nav class="rv-tabs" role="tablist" aria-label="${escapeHtml(reviewText(u, 'pageTitle'))}">
-          <button type="button" role="tab" class="rv-tab" id="tab-translate" aria-controls="panel-translate" aria-selected="${this.tab === 'translate'}" data-rv-action="set-tab" data-tab="translate">
+          <button type="button" role="tab" class="rv-tab" id="tab-translate" aria-controls="panel-translate" aria-selected="${this.tab === 'translate'}" tabindex="${this.tab === 'translate' ? 0 : -1}" data-rv-action="set-tab" data-tab="translate">
             ${escapeHtml(reviewText(u, 'tabTranslate'))}
           </button>
-          <button type="button" role="tab" class="rv-tab" id="tab-drafts" aria-controls="panel-drafts" aria-selected="${this.tab === 'drafts'}" data-rv-action="set-tab" data-tab="drafts">
+          <button type="button" role="tab" class="rv-tab" id="tab-drafts" aria-controls="panel-drafts" aria-selected="${this.tab === 'drafts'}" tabindex="${this.tab === 'drafts' ? 0 : -1}" data-rv-action="set-tab" data-tab="drafts">
             ${escapeHtml(reviewText(u, 'tabDrafts'))}
             <span class="rv-count is-gold" data-rv="tab-drafts-count">${counts.total}</span>
           </button>
-          <button type="button" role="tab" class="rv-tab" id="tab-submitted" aria-controls="panel-submitted" aria-selected="${this.tab === 'submitted'}" data-rv-action="set-tab" data-tab="submitted">
+          <button type="button" role="tab" class="rv-tab" id="tab-submitted" aria-controls="panel-submitted" aria-selected="${this.tab === 'submitted'}" tabindex="${this.tab === 'submitted' ? 0 : -1}" data-rv-action="set-tab" data-tab="submitted">
             ${escapeHtml(reviewText(u, 'tabSubmitted'))}
             <span class="rv-count is-ok">${pendingTotal}</span>
           </button>
-          ${this.isAdmin ? `<button type="button" role="tab" class="rv-tab" id="tab-reviewers" aria-controls="panel-reviewers" aria-selected="${this.tab === 'reviewers'}" data-rv-action="set-tab" data-tab="reviewers">
+          ${this.isAdmin ? `<button type="button" role="tab" class="rv-tab" id="tab-reviewers" aria-controls="panel-reviewers" aria-selected="${this.tab === 'reviewers'}" tabindex="${this.tab === 'reviewers' ? 0 : -1}" data-rv-action="set-tab" data-tab="reviewers">
             ${escapeHtml(reviewText(u, 'tabReviewers'))}
             <span class="rv-count">${this.reviewersList.length}</span>
           </button>` : ''}
         </nav>
 
-        <main>
+        <main id="rv-main" tabindex="-1">
           <section id="panel-translate" role="tabpanel" aria-labelledby="tab-translate"${this.tab === 'translate' ? '' : ' hidden inert'}>
             ${this.tab === 'translate' ? this.renderTranslatePanel() : ''}
           </section>
@@ -2106,6 +2214,19 @@ class LanguageReviewApp {
         </button>
       </div>
     </div>`;
+
+    if (confirmOpened) {
+      this.root.querySelector<HTMLElement>('.rv-confirm-bar [data-rv-action="cancel-pending"]')?.focus({ preventScroll: true });
+    } else if (prevSelector) {
+      const next = this.root.querySelector<HTMLElement>(prevSelector);
+      if (next && !next.hasAttribute('disabled') && !next.closest('[hidden], [inert]')) {
+        next.focus({ preventScroll: true });
+        if ((next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement)
+          && prevSelStart !== null && prevSelEnd !== null) {
+          try { next.setSelectionRange(prevSelStart, prevSelEnd); } catch { /* unsupported input type */ }
+        }
+      }
+    }
   }
 }
 

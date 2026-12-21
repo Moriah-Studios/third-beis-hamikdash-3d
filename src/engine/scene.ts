@@ -4474,6 +4474,7 @@ export class TempleEngine {
   private environmentLight = PRESETS.tamid_morning;
   private readonly stepLight = structuredClone(PRESETS.tamid_morning);
   private contextLost = false;
+  private contextLostHandler: ((lost: boolean) => void) | null = null;
   private readonly contextEvents = new AbortController();
   private readonly effects = new Set<AnimatedEffect>();
   private readonly lightListeners = new Set<(state: AtmosphereState) => void>();
@@ -4541,6 +4542,7 @@ export class TempleEngine {
         // A lost device cannot render again. Keep automated captures on the
         // requested backend, but let viewers continue in the selected era.
         if (isCapture()) return;
+        try { window.localStorage.removeItem('mikdash-renderer'); } catch { /* ignore */ }
         const url = new URL(window.location.href);
         url.searchParams.set('renderer', 'webgl');
         for (const item of this.animated) {
@@ -4610,9 +4612,11 @@ export class TempleEngine {
         event.preventDefault();
         this.particlePass?.invalidate();
         this.contextLost = true;
+        this.contextLostHandler?.(true);
       }, { signal });
       domElement.addEventListener('webglcontextrestored', () => {
         this.contextLost = false;
+        this.contextLostHandler?.(false);
         const rebakeInterior = this.interiorBakedOnce;
         this.interiorBakedOnce = false;
         setInteriorReflectionEnvMap(null);
@@ -6317,9 +6321,14 @@ export class TempleEngine {
     if (this.drawWidth > 0 && !this.renderer.xr.isPresenting) this.applyDrawSize();
   }
 
+  setContextLostHandler(cb: ((lost: boolean) => void) | null): void {
+    this.contextLostHandler = cb;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.contextLostHandler = null;
     this.streaks.dispose();
     this.dustSprites?.removeFromParent();
     this.dustSprites?.geometry.dispose();

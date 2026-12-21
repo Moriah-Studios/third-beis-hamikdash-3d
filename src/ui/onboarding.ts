@@ -33,7 +33,7 @@ interface Step {
 const MENU = '[data-rail="explore"]';
 const STEPS: readonly Step[] = [
   { title: 'walkthroughExploreTitle', body: 'walkthroughExploreBody', targets: ['.hud-modes button', MENU] },
-  { title: 'walkthroughErasTitle', body: 'walkthroughErasBody', targets: ['[data-rail="shittos"]', MENU] },
+  { title: 'walkthroughErasTitle', body: 'walkthroughErasBody', targets: [MENU, '[data-rail="shittos"]'] },
   { title: 'walkthroughAvodahTitle', body: 'walkthroughAvodahBody', targets: ['[data-rail="avodah"]', MENU] },
   { title: 'walkthroughCutawayTitle', body: 'walkthroughCutawayBody', targets: ['[data-rail="views"]', MENU] },
 ];
@@ -144,7 +144,6 @@ export class Walkthrough {
   }
 
   setLanguage(lang: Lang): void {
-    if (lang === this.lang) return;
     this.lang = lang;
     this.render();
     this.placed = '';

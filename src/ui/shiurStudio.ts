@@ -380,6 +380,19 @@ function sourcesOf(lesson: ShiurLesson): string[] {
 // ---------------------------------------------------------------------------
 
 export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudioCallbacks, initialLang: Lang = 'en'): ShiurStudio {
+  const SHIUR_DRAFT_KEY = 'mikdash-shiur-draft-v1';
+  const loadSavedDraft = (): { lesson: ShiurLesson; dirty: boolean } => {
+    try {
+      const raw = window.localStorage.getItem(SHIUR_DRAFT_KEY);
+      if (!raw) return { lesson: blankShiurLesson(), dirty: false };
+      const parsed = JSON.parse(raw) as Partial<ShiurLesson> | null;
+      if (parsed && typeof parsed === 'object' && typeof parsed.id === 'string' && Array.isArray(parsed.stops) && parsed.stops.length > 0) {
+        return { lesson: parsed as ShiurLesson, dirty: true };
+      }
+    } catch { /* ignore storage errors */ }
+    return { lesson: blankShiurLesson(), dirty: false };
+  };
+  const saved = loadSavedDraft();
   let lang: Lang = initialLang;
   let tab: 'library' | 'saved' | 'builder' = 'library';
   let modalOpen = false;
@@ -394,13 +407,117 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         if (parsed) return parsed;
       }
     } catch { /* ignore */ }
-    return blankShiurLesson();
+    return saved.lesson;
   })();
+  let draftDirty = saved.dirty;
+  let pendingConfirm: { kind: 'blank' | 'remix' | 'removeStop' | 'removeChoice'; starter?: ShiurLesson; stopIndex?: number; choiceIndex?: number } | null = null;
   const persistDraft = (): void => {
     try { window.localStorage.setItem(TOUR_DRAFT_STORAGE_KEY, JSON.stringify(draft)); } catch { /* ignore */ }
+    markDraftDirty();
   };
   const openStops = new WeakSet<ShiurStop>();
   let lastLink = '';
+
+  const saveDraft = (): void => {
+    try {
+      window.localStorage.setItem(SHIUR_DRAFT_KEY, JSON.stringify(draft));
+    } catch { /* ignore storage errors */ }
+  };
+  const clearSavedDraft = (): void => {
+    draftDirty = false;
+    try { window.localStorage.removeItem(SHIUR_DRAFT_KEY); } catch { /* ignore storage errors */ }
+  };
+  const markDraftDirty = (): void => {
+    draftDirty = true;
+    saveDraft();
+  };
+  const CONFIRM_WORDS: Readonly<Record<Lang, {
+    blankPrompt: string; blankYes: string;
+    remixPrompt: string; remixYes: string;
+    removeStopPrompt: string; removeStopYes: string;
+    removeChoicePrompt: string; removeChoiceYes: string;
+    cancel: string;
+  }>> = {
+    en: {
+      blankPrompt: 'Discard your current draft and start a blank lesson?',
+      blankYes: 'Discard & Reset',
+      remixPrompt: 'Replace your current unsaved draft with this starter lesson?',
+      remixYes: 'Replace Draft',
+      removeStopPrompt: 'Remove this stop from the lesson?',
+      removeStopYes: 'Remove Stop',
+      removeChoicePrompt: 'Remove this answer choice?',
+      removeChoiceYes: 'Remove Choice',
+      cancel: 'Cancel',
+    },
+    he: {
+      blankPrompt: 'למחוק את הטיוטה הנוכחית ולהתחיל שיעור ריק?',
+      blankYes: 'מחיקה ואיפוס',
+      remixPrompt: 'להחליף את הטיוטה הנוכחית בשיעור פתיחה זה?',
+      remixYes: 'החלפת טיוטה',
+      removeStopPrompt: 'להסיר תחנה זו מן השיעור?',
+      removeStopYes: 'הסרת תחנה',
+      removeChoicePrompt: 'להסיר אפשרות תשובה זו?',
+      removeChoiceYes: 'הסרת אפשרות',
+      cancel: 'ביטול',
+    },
+    yi: {
+      blankPrompt: 'אויסמעקן די איצטיגע טיוטע און אָנהייבן אַ ליידיגן שיעור?',
+      blankYes: 'אויסמעקן און איבערשטעלן',
+      remixPrompt: 'פאַרבייטן די איצטיגע טיוטע מיט דעם אָנהייב־שיעור?',
+      remixYes: 'פאַרבייטן טיוטע',
+      removeStopPrompt: 'אַראָפּנעמען דעם פּונקט פונעם שיעור?',
+      removeStopYes: 'אַראָפּנעמען פּונקט',
+      removeChoicePrompt: 'אַראָפּנעמען דעם ענטפער?',
+      removeChoiceYes: 'אַראָפּנעמען ענטפער',
+      cancel: 'פאַרמאַכן',
+    },
+    fr: {
+      blankPrompt: 'Supprimer le brouillon actuel et repartir d’une leçon vierge ?',
+      blankYes: 'Réinitialiser',
+      remixPrompt: 'Remplacer votre brouillon actuel par cette leçon modèle ?',
+      remixYes: 'Remplacer',
+      removeStopPrompt: 'Retirer cette étape de la leçon ?',
+      removeStopYes: 'Retirer',
+      removeChoicePrompt: 'Retirer ce choix de réponse ?',
+      removeChoiceYes: 'Retirer',
+      cancel: 'Annuler',
+    },
+    ru: {
+      blankPrompt: 'Удалить текущий черновик и начать пустой урок?',
+      blankYes: 'Сбросить',
+      remixPrompt: 'Заменить текущий черновик этим стартовым уроком?',
+      remixYes: 'Заменить',
+      removeStopPrompt: 'Удалить этот этап из урока?',
+      removeStopYes: 'Удалить',
+      removeChoicePrompt: 'Удалить этот вариант ответа?',
+      removeChoiceYes: 'Удалить',
+      cancel: 'Отмена',
+    },
+    es: {
+      blankPrompt: '¿Descartar el borrador actual y empezar una lección en blanco?',
+      blankYes: 'Descartar',
+      remixPrompt: '¿Reemplazar el borrador actual con esta lección modelo?',
+      remixYes: 'Reemplazar',
+      removeStopPrompt: '¿Eliminar esta parada de la lección?',
+      removeStopYes: 'Eliminar',
+      removeChoicePrompt: '¿Eliminar esta opción de respuesta?',
+      removeChoiceYes: 'Eliminar',
+      cancel: 'Cancelar',
+    },
+  };
+  const cw = () => CONFIRM_WORDS[lang];
+  const renderConfirmBar = (prompt: string, confirmLabel: string, onConfirm: () => void): HTMLElement =>
+    h('div', { class: 'shiur-confirm-bar', role: 'alertdialog', 'aria-label': prompt },
+      h('p', {}, prompt),
+      h('div', { class: 'shiur-row' },
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', onclick: onConfirm }, confirmLabel),
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { pendingConfirm = null; renderModal(); } }, cw().cancel)));
+  const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+    if (!draftDirty || disposed) return;
+    event.preventDefault();
+    event.returnValue = '';
+  };
+  window.addEventListener('beforeunload', onBeforeUnload);
 
   let lesson: ShiurLesson | null = null;
   let preview = false;
@@ -611,6 +728,13 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
     return h('div', { class: 'shiur-pane' },
       h('p', { class: 'shiur-intro' }, t('libraryIntro')),
+      pendingConfirm?.kind === 'remix' && pendingConfirm.starter
+        ? renderConfirmBar(cw().remixPrompt, cw().remixYes, () => {
+          const starter = pendingConfirm!.starter!;
+          pendingConfirm = null;
+          applyRemix(starter);
+        })
+        : null,
       h('div', { class: 'shiur-cards' }, ...STARTER_SHIURIM.map((starter) => {
         const challenges = starter.stops.filter((stop) => stop.challenge).length;
         return h('article', { class: 'shiur-card' },
@@ -699,7 +823,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     openLibrary('builder');
   }
 
-  function remix(starter: ShiurLesson): void {
+  function applyRemix(starter: ShiurLesson): void {
     draft = cloneShiurLesson(starter);
     draft.id = newShiurId();
     delete draft.author;
@@ -709,6 +833,16 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     lastLink = '';
     persistDraft();
     selectTab('builder');
+  }
+
+  function remix(starter: ShiurLesson): void {
+    if (draftDirty) {
+      pendingConfirm = { kind: 'remix', starter };
+      renderModal();
+      modalBody.querySelector<HTMLElement>('.shiur-confirm-bar button')?.focus({ preventScroll: true });
+      return;
+    }
+    applyRemix(starter);
   }
 
   // ---- builder ------------------------------------------------------------
@@ -727,6 +861,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     else current.en = value;
     if (current.en === '' && !current.he && (key === 'description' || key === 'hint')) delete target[key];
     else target[key] = current;
+    markDraftDirty();
   }
 
   function textField(labelKey: StringKey, value: string, max: number, onInput: (v: string) => void, opts: { area?: boolean; he?: boolean; auto?: boolean; labelText?: string } = {}): HTMLElement {
@@ -738,6 +873,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         const el = event.target as HTMLInputElement | HTMLTextAreaElement;
         if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (baseLang(lang) === 'he' ? 'rtl' : 'ltr');
         onInput(el.value);
+        markDraftDirty();
       },
     };
     const control = opts.area ? h('textarea', { ...attrs, rows: 3 }, value) : h('input', { ...attrs, type: 'text' });
@@ -884,15 +1020,23 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
             : null,
           h('button', { type: 'button', class: 'shiur-btn', onclick: () => { void copyLink(linkBox); } }, t('copyLink')),
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => {
-            if (!window.confirm(t('confirmBlank'))) return;
+            pendingConfirm = { kind: 'blank' };
+            rerenderBuilder();
+            modalBody.querySelector<HTMLElement>('.shiur-confirm-bar button')?.focus({ preventScroll: true });
+          } }, t('blank'))),
+        pendingConfirm?.kind === 'blank'
+          ? renderConfirmBar(cw().blankPrompt, cw().blankYes, () => {
+            pendingConfirm = null;
             draft = blankShiurLesson();
             editingTourId = null;
             editingTourShareUrl = null;
             editingTourVisibility = 'private';
             lastLink = '';
-            persistDraft();
+            clearSavedDraft();
+            try { window.localStorage.removeItem(TOUR_DRAFT_STORAGE_KEY); } catch { /* ignore */ }
             rerenderBuilder();
-          } }, t('blank'))),
+          })
+          : null,
         !canCloud && draft.stops.length > SHIUR_LIMITS.stops ? h('p', { class: 'shiur-note' }, tc('hashMaxWarn')) : null,
         editingTourShareUrl ? h('p', { class: 'shiur-note' }, `${tc('unlistedBadge')}: `, h('span', { dir: 'ltr' }, editingTourShareUrl)) : null,
         linkBox));
@@ -919,6 +1063,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           stop.era = got.era;
           stop.cameraAmos = { pos: [...got.cameraAmos.pos], target: [...got.cameraAmos.target], ...(got.cameraAmos.fov !== undefined ? { fov: got.cameraAmos.fov } : {}) };
           if (got.shittah && Object.keys(got.shittah).length) stop.shittah = { ...got.shittah }; else delete stop.shittah;
+          markDraftDirty();
           rerenderBuilder();
           toast(t('captured', `\u2066${stop.cameraAmos.pos.map((n) => Math.round(n)).join(', ')}\u2069`));
         } catch {
@@ -928,7 +1073,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       h('p', { class: 'shiur-note' },
         cam ? t('captured', `\u2066${cam.pos.map((n) => Math.round(n)).join(', ')}\u2069`) : t('noCapture'),
         shittahCount ? ' · ' + t('shittahSaved', shittahCount) : ''),
-      cam ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => { delete stop.cameraAmos; delete stop.shittah; rerenderBuilder(); } }, t('clearView')) : null);
+      cam ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => { delete stop.cameraAmos; delete stop.shittah; markDraftDirty(); rerenderBuilder(); } }, t('clearView')) : null);
 
     const details = h('details', { class: 'shiur-stop', ...(openStops.has(stop) || draft.stops.length === 1 ? { open: true } : {}) },
       summary,
@@ -936,7 +1081,18 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         h('div', { class: 'shiur-row shiur-stop-tools' },
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-icon-label-btn', ...(i === 0 ? { disabled: true } : {}), onclick: () => move(i, -1) }, svgIcon(ICON_ARROW_UP, 13), h('span', {}, t('up'))),
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-icon-label-btn', ...(i === draft.stops.length - 1 ? { disabled: true } : {}), onclick: () => move(i, 1) }, svgIcon(ICON_ARROW_DOWN, 13), h('span', {}, t('down'))),
-          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', ...(draft.stops.length <= 1 ? { disabled: true } : {}), onclick: () => { draft.stops.splice(i, 1); rerenderBuilder(); } }, t('remove'))),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', ...(draft.stops.length <= 1 ? { disabled: true } : {}), onclick: () => {
+            pendingConfirm = { kind: 'removeStop', stopIndex: i };
+            rerenderBuilder();
+          } }, t('remove'))),
+        pendingConfirm?.kind === 'removeStop' && pendingConfirm.stopIndex === i
+          ? renderConfirmBar(cw().removeStopPrompt, cw().removeStopYes, () => {
+            pendingConfirm = null;
+            draft.stops.splice(i, 1);
+            markDraftDirty();
+            rerenderBuilder();
+          })
+          : null,
         pairFields('stopTitleEn', 'stopTitleHe', asRecord, 'title', SHIUR_LIMITS.title, false, undefined, () => {
           summaryTitle.textContent = pick(stop.title) || t('untitled');
         }),
@@ -956,11 +1112,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           h('option', { value: '', ...(!stop.lighting ? { selected: true } : {}) }, tc('lightingKeep')),
           ...SHIUR_LIGHTINGS.map((lv) => h('option', { value: lv, ...(stop.lighting === lv ? { selected: true } : {}) }, tc(`lighting_${lv}` as CloudWordKey))))),
         view,
-        selectField('keli', keliOptions, stop.keilimId ?? '', (v) => { if (v) stop.keilimId = v; else delete stop.keilimId; }),
+        selectField('keli', keliOptions, stop.keilimId ?? '', (v) => { if (v) stop.keilimId = v; else delete stop.keilimId; markDraftDirty(); }),
         h('label', { class: 'shiur-check' },
-          h('input', { type: 'checkbox', ...(stop.kedushahOverlay ? { checked: true } : {}), onchange: (event: Event) => { if ((event.target as HTMLInputElement).checked) stop.kedushahOverlay = true; else delete stop.kedushahOverlay; } }),
+          h('input', { type: 'checkbox', ...(stop.kedushahOverlay ? { checked: true } : {}), onchange: (event: Event) => { if ((event.target as HTMLInputElement).checked) stop.kedushahOverlay = true; else delete stop.kedushahOverlay; markDraftDirty(); } }),
           h('span', {}, t('kedushah'))),
-        sourcePicker(stop.sourceId, true, (id) => { if (id) stop.sourceId = id; else delete stop.sourceId; }, 'source'),
+        sourcePicker(stop.sourceId, true, (id) => { if (id) stop.sourceId = id; else delete stop.sourceId; markDraftDirty(); }, 'source'),
         renderChallengeEditor(stop, i)));
     if (!stopKeys.has(stop)) stopKeys.set(stop, ++nextStopKey);
     details.dataset.stopKey = String(stopKeys.get(stop));
@@ -976,6 +1132,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (j < 0 || j >= draft.stops.length) return;
     const stops = draft.stops;
     [stops[i], stops[j]] = [stops[j]!, stops[i]!];
+    markDraftDirty();
     rerenderBuilder();
   }
 
@@ -995,6 +1152,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       if (kind === 'mc') stop.challenge = { kind: 'mc', prompt: { en: '' }, choices: [{ en: '' }, { en: '' }], correctIndex: 0, explanation: { en: '' } };
       else if (kind === 'find3d') stop.challenge = { kind: 'find3d', prompt: { en: '' }, targetSourceIds: [], explanation: { en: '' } };
       else delete stop.challenge;
+      markDraftDirty();
       rerenderBuilder();
     });
     const box = h('div', { class: 'shiur-challenge' }, kindSelect);
@@ -1006,33 +1164,41 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         const choiceRec = choice as unknown as Record<string, unknown>;
         box.append(h('div', { class: 'shiur-choice-row' },
           h('label', { class: 'shiur-radio' },
-            h('input', { type: 'radio', name: `shiur-correct-${stopIndex}`, ...(c.correctIndex === k ? { checked: true } : {}), onchange: () => { c.correctIndex = k; } }),
+            h('input', { type: 'radio', name: `shiur-correct-${stopIndex}`, ...(c.correctIndex === k ? { checked: true } : {}), onchange: () => { c.correctIndex = k; markDraftDirty(); } }),
             h('span', {}, t('correctOne'))),
           h('div', { class: 'shiur-pair' },
-            textField('choiceEn', choice.en, SHIUR_LIMITS.choice, (v) => { choiceRec.en = v; }, { labelText: t('choiceEn', k + 1) }),
-            textField('choiceHe', choice.he ?? '', SHIUR_LIMITS.choice, (v) => { if (v) choice.he = v; else delete choice.he; }, { he: true, labelText: t('choiceHe', k + 1) })),
+            textField('choiceEn', choice.en, SHIUR_LIMITS.choice, (v) => { choiceRec.en = v; markDraftDirty(); }, { labelText: t('choiceEn', k + 1) }),
+            textField('choiceHe', choice.he ?? '', SHIUR_LIMITS.choice, (v) => { if (v) choice.he = v; else delete choice.he; markDraftDirty(); }, { he: true, labelText: t('choiceHe', k + 1) })),
           c.choices.length > SHIUR_LIMITS.minChoices
             ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', onclick: () => {
+              pendingConfirm = { kind: 'removeChoice', stopIndex, choiceIndex: k };
+              rerenderBuilder();
+            } }, t('removeChoice'))
+            : null,
+          pendingConfirm?.kind === 'removeChoice' && pendingConfirm.stopIndex === stopIndex && pendingConfirm.choiceIndex === k
+            ? renderConfirmBar(cw().removeChoicePrompt, cw().removeChoiceYes, () => {
+              pendingConfirm = null;
               c.choices.splice(k, 1);
               if (c.correctIndex >= c.choices.length) c.correctIndex = c.choices.length - 1;
               else if (c.correctIndex > k) c.correctIndex -= 1;
+              markDraftDirty();
               rerenderBuilder();
               focusChoice(stopIndex, Math.min(k, c.choices.length - 1));
-            } }, t('removeChoice'))
+            })
             : null));
       });
-      if (c.choices.length < SHIUR_LIMITS.maxChoices) box.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { c.choices.push({ en: '' }); rerenderBuilder(); focusChoice(stopIndex, c.choices.length - 1); } }, t('addChoice')));
+      if (c.choices.length < SHIUR_LIMITS.maxChoices) box.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { c.choices.push({ en: '' }); markDraftDirty(); rerenderBuilder(); focusChoice(stopIndex, c.choices.length - 1); } }, t('addChoice')));
       box.append(pairFields('explainEn', 'explainHe', rec, 'explanation', SHIUR_LIMITS.explanation, true));
-      box.append(sourcePicker(c.sourceId, true, (id) => { if (id) c.sourceId = id; else delete c.sourceId; }, 'source'));
+      box.append(sourcePicker(c.sourceId, true, (id) => { if (id) c.sourceId = id; else delete c.sourceId; markDraftDirty(); }, 'source'));
     } else {
       box.append(h('div', { class: 'shiur-field' },
         h('span', {}, t('targets')),
         h('ul', { class: 'shiur-chips' }, ...c.targetSourceIds.map((id) =>
           h('li', {}, h('span', {}, sourceLabel(id)),
-            h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('removeChoice'), onclick: () => { c.targetSourceIds = c.targetSourceIds.filter((x) => x !== id); rerenderBuilder(); } }, '×'))))));
+            h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('removeChoice'), onclick: () => { c.targetSourceIds = c.targetSourceIds.filter((x) => x !== id); markDraftDirty(); rerenderBuilder(); } }, '×'))))));
       if (c.targetSourceIds.length < SHIUR_LIMITS.maxTargets) {
         box.append(sourcePicker(undefined, false, (id) => {
-          if (id && !c.targetSourceIds.includes(id)) { c.targetSourceIds.push(id); rerenderBuilder(); }
+          if (id && !c.targetSourceIds.includes(id)) { c.targetSourceIds.push(id); markDraftDirty(); rerenderBuilder(); }
         }, 'addTarget'));
       }
       box.append(pairFields('hintEn', 'hintHe', rec, 'hint', SHIUR_LIMITS.hint));
@@ -1144,7 +1310,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     modalOpen = false;
     setHidden(modal, true);
     const launcher = returnFocus?.isConnected && returnFocus !== document.body && returnFocus.getClientRects().length
-      && !returnFocus.closest('[hidden], [inert]') ? returnFocus : document.querySelector<HTMLElement>('[data-ref="guide"]');
+      && !returnFocus.closest('[hidden], [inert]') ? returnFocus : document.querySelector<HTMLElement>('[data-rail="explore"]');
     launcher?.focus({ preventScroll: true });
     returnFocus = null;
     emit();
@@ -1281,8 +1447,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (wasPreview) openLibrary('builder');
   }
 
-  function sourceButton(id: string, label = t('viewSource')): HTMLElement {
-    return h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => callbacks.openSource(id) }, label);
+  function sourceButton(id: string, label = t('viewSource'), key = 'source'): HTMLElement {
+    return h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', 'data-shiur-key': key, onclick: () => callbacks.openSource(id) }, label);
   }
 
   function localizedTitle(id: string): string {
@@ -1335,6 +1501,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         const state = locked ? (k === c.correctIndex ? ' is-correct' : k === result.picked ? ' is-wrong' : '') : '';
         const button = bi('button', choice, 'shiur-choice' + state);
         button.type = 'button';
+        button.dataset.shiurKey = `mc-${k}`;
         const mark = baseLang(lang) === 'he' ? (HE_CHOICE_MARKS[k] ?? String(k + 1)) : String.fromCharCode(65 + k);
         button.prepend(h('span', { class: 'shiur-choice-mark', 'aria-hidden': 'true' }, mark));
         if (locked) button.setAttribute('aria-disabled', 'true');
@@ -1351,7 +1518,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         box.append(h('div', { class: 'shiur-feedback ' + (result.status === 'correct' ? 'is-correct' : 'is-wrong'), role: 'status' },
           h('strong', {}, result.status === 'correct' ? t('correct') : t('notQuite')),
           ' ', bi('span', c.explanation),
-          c.sourceId ? sourceButton(c.sourceId) : null));
+          c.sourceId ? sourceButton(c.sourceId, t('viewSource'), 'fb-source') : null));
       }
       return box;
     }
@@ -1361,8 +1528,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       if (result.feedback) box.append(h('p', { class: 'shiur-feedback is-wrong', role: 'status' }, result.feedback));
       if (result.hintShown && c.hint) box.append(bi('p', c.hint, 'shiur-hint'));
       const tools = h('div', { class: 'shiur-row' });
-      if (c.hint && !result.hintShown) tools.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { result.hintShown = true; renderPlayer(); } }, t('showHint')));
-      tools.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-quiet', onclick: () => { result.status = 'revealed'; renderPlayer(); } }, t('showAnswer')));
+      if (c.hint && !result.hintShown) tools.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', 'data-shiur-key': 'hint', onclick: () => { result.hintShown = true; renderPlayer(); } }, t('showHint')));
+      tools.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-quiet', 'data-shiur-key': 'answer', onclick: () => { result.status = 'revealed'; renderPlayer(); } }, t('showAnswer')));
       box.append(tools);
     } else {
       const titles = c.targetSourceIds.slice(0, 1).map(localizedTitle);
@@ -1370,7 +1537,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         h('strong', {}, result.status === 'correct' ? t('correct') : t('answerWas', titles.join(', '))),
         ' ', result.status === 'correct' && result.feedback ? h('span', {}, result.feedback + ' ') : null,
         bi('span', c.explanation),
-        c.targetSourceIds[0] ? sourceButton(c.targetSourceIds[0]) : null));
+        c.targetSourceIds[0] ? sourceButton(c.targetSourceIds[0], t('viewSource'), 'fb-source') : null));
     }
     return box;
   }
@@ -1406,11 +1573,21 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     player.setAttribute('aria-label', pick(lesson.title));
     player.classList.toggle('is-collapsed', collapsed && phase === 'stop');
     player.classList.toggle('is-summary', phase === 'summary');
-    const focusWas = document.activeElement instanceof HTMLElement && player.contains(document.activeElement) ? document.activeElement.className : '';
+    const active = document.activeElement instanceof HTMLElement && player.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const focusKey = active?.dataset.shiurKey ?? '';
     player.replaceChildren(phase === 'summary' ? renderSummary(lesson) : renderStop(lesson));
-    if (focusWas) {
-      const first = focusWas.split(' ').find((name) => name.startsWith('shiur-next') || name.startsWith('shiur-collapse'));
-      if (first) player.querySelector<HTMLElement>('.' + first)?.focus({ preventScroll: true });
+    if (active) {
+      const target = (focusKey ? player.querySelector<HTMLElement>(`[data-shiur-key="${focusKey}"]:not(:disabled)`) : null)
+        ?? (phase === 'summary'
+          ? player.querySelector<HTMLElement>('[data-shiur-key="summary-close"]:not(:disabled), [data-shiur-key="print"]:not(:disabled), [data-shiur-key="restart"]:not(:disabled)')
+          : (focusKey === 'prev'
+            ? player.querySelector<HTMLElement>('[data-shiur-key="next"]:not(:disabled), [data-shiur-key="collapse"]')
+            : focusKey === 'next'
+              ? player.querySelector<HTMLElement>('[data-shiur-key="prev"]:not(:disabled), [data-shiur-key="collapse"]')
+              : player.querySelector<HTMLElement>('[data-shiur-key="next"]:not(:disabled), [data-shiur-key="collapse"]')));
+      target?.focus({ preventScroll: true });
     }
   }
 
@@ -1438,8 +1615,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
             toast(res.ok ? tc('savedOk') : tc('saveFail'));
           } }, tc('saveCopy'))
           : null,
-        h('button', { type: 'button', class: 'shiur-icon-btn shiur-collapse', 'aria-expanded': String(!collapsed), 'aria-label': collapsed ? t('expand') : t('collapse'), onclick: () => { collapsed = !collapsed; renderPlayer(); } }, svgIcon(collapsed ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 14)),
-        h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': preview ? t('backToBuilder') : t('exit'), title: preview ? t('backToBuilder') : t('exit'), onclick: exitFromPlayer }, '×')));
+        h('button', { type: 'button', class: 'shiur-icon-btn shiur-collapse', 'data-shiur-key': 'collapse', 'aria-expanded': String(!collapsed), 'aria-label': collapsed ? t('expand') : t('collapse'), onclick: () => { collapsed = !collapsed; renderPlayer(); } }, svgIcon(collapsed ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 14)),
+        h('button', { type: 'button', class: 'shiur-icon-btn', 'data-shiur-key': 'exit', 'aria-label': preview ? t('backToBuilder') : t('exit'), title: preview ? t('backToBuilder') : t('exit'), onclick: exitFromPlayer }, '×')));
     const dots = h('ol', { class: 'shiur-dots', 'aria-label': t('progress') },
       ...current.stops.map((_, i) => h('li', { class: i === index ? 'is-here' : i < index ? 'is-past' : '', ...(i === index ? { 'aria-current': 'step' } : {}) })));
     const body = h('div', { class: 'shiur-p-body' },
@@ -1449,8 +1626,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       stop.challenge ? renderChallenge(stop.challenge, result) : null);
     body.hidden = collapsed;
     const nav = h('div', { class: 'shiur-p-nav' },
-      h('button', { type: 'button', class: 'shiur-btn', ...(index === 0 ? { disabled: true } : {}), onclick: () => go(index - 1) }, t('prev')),
-      h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary shiur-next', onclick: () => go(index + 1) }, last ? t('finish') : t('next')));
+      h('button', { type: 'button', class: 'shiur-btn', 'data-shiur-key': 'prev', ...(index === 0 ? { disabled: true } : {}), onclick: () => go(index - 1) }, t('prev')),
+      h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary shiur-next', 'data-shiur-key': 'next', onclick: () => go(index + 1) }, last ? t('finish') : t('next')));
     return h('div', { class: 'shiur-p-card' }, head, sharedNotice(current), dots, body, nav);
   }
 
@@ -1484,7 +1661,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       h('div', { class: 'shiur-p-head' },
         h('div', { class: 'shiur-p-title' }, h('strong', {}, t('complete')), preview ? h('span', { class: 'shiur-badge' }, t('previewBadge')) : null),
         h('div', { class: 'shiur-row shiur-p-tools' },
-          h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: exitFromPlayer }, '×'))),
+          h('button', { type: 'button', class: 'shiur-icon-btn', 'data-shiur-key': 'summary-close', 'aria-label': t('close'), onclick: exitFromPlayer }, '×'))),
       sharedNotice(current),
       bi('h3', current.title),
       h('p', { class: 'shiur-score' }, total ? t('score', got, total) : t('noQuestions')),
@@ -1496,9 +1673,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       h('h4', {}, t('sourcesCited')),
       sourceRows(sourcesOf(current), true),
       h('div', { class: 'shiur-row' },
-        h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: printSummary }, t('print')),
-        h('button', { type: 'button', class: 'shiur-btn', onclick: () => { results = current.stops.map(() => ({ status: 'open', misses: 0, hintShown: false })); reported = true; go(0); } }, t('restart')),
-        h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: exitFromPlayer }, preview ? t('backToBuilder') : t('close'))));
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', 'data-shiur-key': 'print', onclick: printSummary }, t('print')),
+        h('button', { type: 'button', class: 'shiur-btn', 'data-shiur-key': 'restart', onclick: () => { results = current.stops.map(() => ({ status: 'open', misses: 0, hintShown: false })); reported = true; go(0); } }, t('restart')),
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', 'data-shiur-key': 'summary-close', onclick: exitFromPlayer }, preview ? t('backToBuilder') : t('close'))));
   }
 
   // ---- printing -----------------------------------------------------------
@@ -1584,6 +1761,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       lesson = null;
       ++applySeq;
       document.removeEventListener('keydown', outsideKey, true);
+      window.removeEventListener('beforeunload', onBeforeUnload);
       root.remove();
       if (hadLesson) {
         document.body.classList.remove('shiur-active');

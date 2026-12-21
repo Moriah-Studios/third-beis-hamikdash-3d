@@ -23,7 +23,7 @@ import type { LocalePlaythroughUi } from '../data/locales/types';
 import type { SourceEntry } from '../data/sources';
 import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { sceneKeysBlocked, type WalkPerspective } from '../cinematic/flythrough';
-import { createNarrator, type Narrator } from '../engine/narrator';
+import { createNarrator, formatNoVoiceNotice, type Narrator } from '../engine/narrator';
 import type { SfxKind } from '../engine/playthroughSfx';
 import {
   PLAYTHROUGHS,
@@ -192,9 +192,14 @@ export function createPlaythroughOverlay(
   host: PlaythroughHost,
   initialLang: Lang,
 ): PlaythroughController {
+  const setElHidden = (el: HTMLElement, hide: boolean): void => {
+    el.hidden = hide;
+    el.inert = hide;
+  };
+
   const wrap = document.createElement('div');
   wrap.className = 'pt-layer';
-  wrap.hidden = true;
+  setElHidden(wrap, true);
   parent.appendChild(wrap);
 
   // 0. Floating 3D-projected ambient speech callouts above nearby NPCs (max 2 reusable nodes)
@@ -210,7 +215,7 @@ export function createPlaythroughOverlay(
   // 1. Sleek Top Compass, Era, Mode, Viewing Angle & SFX Bar
   const compass = document.createElement('div');
   compass.className = 'pt-compass';
-  compass.hidden = true;
+  setElHidden(compass, true);
   wrap.appendChild(compass);
 
   // 2. Bottom-Center Floating Interaction Pill + Quick Action Bar
@@ -221,7 +226,7 @@ export function createPlaythroughOverlay(
   const interactBtn = document.createElement('button');
   interactBtn.type = 'button';
   interactBtn.className = 'pt-interact-pill';
-  interactBtn.hidden = true;
+  setElHidden(interactBtn, true);
   promptWrap.appendChild(interactBtn);
 
   const actionBar = document.createElement('div');
@@ -230,6 +235,9 @@ export function createPlaythroughOverlay(
 
   const toastEl = document.createElement('div');
   toastEl.className = 'pt-mini-toast';
+  toastEl.setAttribute('role', 'status');
+  toastEl.setAttribute('aria-live', 'polite');
+  toastEl.setAttribute('aria-atomic', 'true');
   toastEl.hidden = true;
   promptWrap.appendChild(toastEl);
 
@@ -240,9 +248,25 @@ export function createPlaythroughOverlay(
   // 3. Compact Dialogue / Mini-Game / Bystander / Landmark Inspect Card (bottom-start)
   const card = document.createElement('aside');
   card.className = 'pt-card';
-  card.hidden = true;
-  card.setAttribute('aria-live', 'polite');
+  setElHidden(card, true);
+  card.setAttribute('role', 'region');
+  card.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'כרטיס מסלול חוויה' : 'Interactive playthrough card');
   wrap.appendChild(card);
+
+  const announcer = document.createElement('div');
+  announcer.className = 'sr-only';
+  announcer.dataset.ptAnnouncer = '';
+  announcer.setAttribute('role', 'status');
+  announcer.setAttribute('aria-live', 'polite');
+  announcer.setAttribute('aria-atomic', 'true');
+  wrap.appendChild(announcer);
+  let lastAnnounced = '';
+  const announce = (msg: string): void => {
+    const clean = msg.trim();
+    if (!clean || clean === lastAnnounced) return;
+    lastAnnounced = clean;
+    announcer.textContent = clean;
+  };
 
   let lang: Lang = initialLang;
   let spec: PlaythroughSpec | null = null;
@@ -403,25 +427,29 @@ export function createPlaythroughOverlay(
   const landmarkTitleText = (entry: SourceEntry): string =>
     (isExtraLang(lang) ? getLocaleSourceTitle(lang, entry.id) : undefined) ?? (baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn);
 
-  const currentSpokenText = (): string => {
-    if (!spec) return '';
+  const currentSpokenEntry = (): { text: string; lang: Lang } => {
+    if (!spec) return { text: '', lang };
     const eff = baseLang(lang);
     if (completed) {
-      return `${completionTitleText()}. ${completionSummaryText()}`;
+      const hasLoc = Boolean(locSpec()?.completionTitle && locSpec()?.completionSummary);
+      return { text: `${completionTitleText()}. ${completionSummaryText()}`, lang: hasLoc ? lang : eff };
     }
     if (inspectedLandmark && !stationOpen && !openBystander && mode !== 'story') {
       const loc = getLocalizedSource(inspectedLandmark.id, lang);
-      return `${landmarkTitleText(inspectedLandmark)}. ${loc.summary}`;
+      const hasLocTitle = isExtraLang(lang) ? Boolean(getLocaleSourceTitle(lang, inspectedLandmark.id)) : true;
+      const hasLocSummary = isExtraLang(lang) ? loc.summary !== inspectedLandmark.summary : true;
+      return { text: `${landmarkTitleText(inspectedLandmark)}. ${loc.summary}`, lang: hasLocTitle && hasLocSummary ? lang : eff };
     }
     if (openBystander && !stationOpen && mode !== 'story') {
-      return `${openBystander.name[eff]}. ${openBystander.speech[eff]}`;
+      return { text: `${openBystander.name[eff]}. ${openBystander.speech[eff]}`, lang: eff };
     }
     if (mode === 'story' || stationOpen) {
       const { step } = current();
       const st = stepText(step);
-      return `${st.title}. ${mode === 'story' ? st.narrative : greetingText()}`;
+      const hasLoc = Boolean(locStep(step.id)?.title && (mode === 'story' ? locStep(step.id)?.narrative : locInter()?.greeting));
+      return { text: `${st.title}. ${mode === 'story' ? st.narrative : greetingText()}`, lang: hasLoc ? lang : eff };
     }
-    return '';
+    return { text: '', lang };
   };
 
   const speakBtnHtml = (): string => {
@@ -438,8 +466,8 @@ export function createPlaythroughOverlay(
       renderCard();
       return;
     }
-    const text = currentSpokenText();
-    if (!text) return;
+    const spoken = currentSpokenEntry();
+    if (!spoken.text) return;
     narrator ??= createNarrator({
       onSpeakingChange: (speaking) => {
         host.onSpeakingChange?.(speaking);
@@ -447,7 +475,10 @@ export function createPlaythroughOverlay(
       },
     });
     narrator.setMuted(false);
-    narrator.speak(text, lang, () => {
+    if (!narrator.canSpeak(spoken.lang)) {
+      showToast(formatNoVoiceNotice(lang, spoken.lang));
+    }
+    narrator.speak(spoken.text, spoken.lang, () => {
       if (spec) renderCard();
     });
     renderCard();
@@ -526,6 +557,8 @@ export function createPlaythroughOverlay(
     } else {
       host.playSfx('try_again');
     }
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
   };
 
@@ -582,7 +615,7 @@ export function createPlaythroughOverlay(
     actionBar.innerHTML = `
       <button type="button" class="pt-act-btn" data-pt-act="greet">${esc(ui?.greet ?? (isHe ? 'ברך לשלום' : (touch ? 'Greet' : 'Greet (G)')))}</button>
       <button type="button" class="pt-act-btn" data-pt-act="bow">${esc(ui?.bow ?? (isHe ? 'השתחווה' : (touch ? 'Bow' : 'Bow (B)')))}</button>
-      <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(ui?.askWay ?? (isHe ? 'שאל לדרך' : (touch ? 'Ask Way' : 'Ask Way (H)')))}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(ui?.askWay ?? (isHe ? 'שאל לדרך' : (touch ? 'Ask Way' : 'Ask Way (R)')))}</button>
       ${hasUsableProp ? `<button type="button" class="pt-act-btn pt-act-gold" data-pt-act="use_item">${esc(propLabel)}</button>` : ''}
       <span class="pt-act-sep" aria-hidden="true"></span>
       <span class="pt-rot-pair" dir="ltr">
@@ -599,13 +632,13 @@ export function createPlaythroughOverlay(
 
   const renderCompass = (): void => {
     if (!spec) {
-      compass.hidden = true;
+      setElHidden(compass, true);
       compass.innerHTML = '';
       compassDistEl = null;
       compassAutoBtn = null;
       return;
     }
-    compass.hidden = false;
+    setElHidden(compass, false);
     const isHe = baseLang(lang) === 'he';
     const ui = ptUi();
     const eff = baseLang(lang);
@@ -845,7 +878,7 @@ export function createPlaythroughOverlay(
 
   const drawCard = (): void => {
     if (!spec) {
-      card.hidden = true;
+      setElHidden(card, true);
       card.innerHTML = '';
       return;
     }
@@ -855,11 +888,13 @@ export function createPlaythroughOverlay(
     const eff = baseLang(lang);
 
     card.classList.toggle('is-collapsed', collapsed);
+    card.setAttribute('aria-label', isHe ? 'כרטיס מסלול חוויה' : 'Interactive playthrough card');
     const toggle = `<button type="button" class="pt-mini-btn" data-pt-toggle aria-expanded="${!collapsed}">${esc(collapsed ? (ui?.expand ?? (isHe ? 'הרחב' : 'Expand')) : (ui?.hide ?? (isHe ? 'מזער' : 'Hide')))}</button>`;
 
     // Completion card
     if (completed) {
-      card.hidden = false;
+      setElHidden(card, false);
+      announce(completionTitleText());
       const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
       const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
       const nextTitle = lp?.playthroughs[nextSummary.id]?.title ?? nextSummary[eff].title;
@@ -892,7 +927,8 @@ export function createPlaythroughOverlay(
     if (inspectedLandmark && !stationOpen && !openBystander && mode !== 'story') {
       const entry = inspectedLandmark;
       const loc = getLocalizedSource(entry.id, lang);
-      card.hidden = false;
+      setElHidden(card, false);
+      announce(landmarkTitleText(entry));
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
@@ -918,7 +954,8 @@ export function createPlaythroughOverlay(
     if (openBystander && !stationOpen && mode !== 'story') {
       const b = openBystander;
       const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
-      card.hidden = false;
+      setElHidden(card, false);
+      announce(b.name[eff]);
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
@@ -950,14 +987,15 @@ export function createPlaythroughOverlay(
     }
 
     if (mode !== 'story' && !stationOpen) {
-      card.hidden = true;
+      setElHidden(card, true);
       card.innerHTML = '';
       return;
     }
 
-    card.hidden = false;
+    setElHidden(card, false);
     const { step, interaction: interact } = current();
     const st = stepText(step);
+    announce(st.title);
     const eraNote = step.note;
     const topics = interact.topics;
     const total = spec.steps.length;
@@ -1041,14 +1079,14 @@ export function createPlaythroughOverlay(
   };
 
   const renderAll = (): void => {
-    wrap.hidden = !spec;
+    setElHidden(wrap, !spec);
     document.body.classList.toggle('pt-active', spec !== null);
     syncWalkBodyClass();
     renderCompass();
     renderCard();
     renderActionBar();
     renderControlsHint();
-    interactBtn.hidden = !spec || mode === 'story' || stationOpen || completed || !nearestTarget;
+    setElHidden(interactBtn, !spec || mode === 'story' || stationOpen || completed || !nearestTarget);
     if (!spec || mode === 'story') {
       for (const el of calloutEls) el.hidden = true;
     }
@@ -1083,6 +1121,8 @@ export function createPlaythroughOverlay(
     inspectedLandmark = null;
     resetMiniGames();
     applyCurrentScene(repositionWalker);
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
   };
 
@@ -1126,6 +1166,8 @@ export function createPlaythroughOverlay(
     badges.length = 0;
     props.clear();
     host.cancelAutoWalk();
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
     syncWalkBodyClass();
     host.onExit();
@@ -1156,6 +1198,8 @@ export function createPlaythroughOverlay(
     } else {
       host.setWalkPerspective(next);
     }
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
     syncWalkBodyClass();
     if (next === 'story') focusAction();
@@ -1179,6 +1223,8 @@ export function createPlaythroughOverlay(
     openBystander = null;
     inspectedLandmark = null;
     applyCurrentScene(true);
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
   };
 
@@ -1193,6 +1239,8 @@ export function createPlaythroughOverlay(
     stationOpen = false;
     openBystander = null;
     inspectedLandmark = null;
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
     const back = detailOpener?.isConnected && detailOpener.getClientRects().length ? detailOpener
       : !interactBtn.hidden ? interactBtn : compass.querySelector<HTMLElement>('[data-pt-autowalk], [data-pt-close]');
@@ -1211,10 +1259,14 @@ export function createPlaythroughOverlay(
       host.playSfx('interact');
       collapsed = false;
       stationOpen = true;
-      renderAll();
+      lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       focusAction();
     });
     isAutoWalking = true;
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
   };
 
@@ -1230,7 +1282,9 @@ export function createPlaythroughOverlay(
       host.cancelAutoWalk();
       openBystander = null;
       stationOpen = true;
-      renderAll();
+      lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       focusAction();
       return;
     }
@@ -1239,7 +1293,9 @@ export function createPlaythroughOverlay(
       stationOpen = false;
       openBystander = chosen.bystander;
       bystanderTactileDone = false;
-      renderAll();
+      lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       focusAction();
     }
   };
@@ -1251,6 +1307,8 @@ export function createPlaythroughOverlay(
     rememberTrigger();
     collapsed = false;
     inspectedLandmark = entry;
+    lastAnnounced = '';
+    announcer.textContent = '';
     renderAll();
     focusAction();
   };
@@ -1302,7 +1360,9 @@ export function createPlaythroughOverlay(
       const changed = syncReading();
       if (changed.layoutChanged) {
         refreshSelection();
-        renderAll();
+        lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       } else if (changed.amahChanged && inspectedLandmark) {
         renderCard();
       }
@@ -1343,7 +1403,7 @@ export function createPlaythroughOverlay(
     }
 
     const showPill = mode !== 'story' && !stationOpen && !completed && nearest !== null;
-    interactBtn.hidden = !showPill;
+    setElHidden(interactBtn, !showPill);
     if (showPill && nearest) {
       const { info } = nearest;
       const pillVerb = info.kind === 'station' ? actionVerbText() : info.verb[baseLang(lang)];
@@ -1544,7 +1604,9 @@ export function createPlaythroughOverlay(
       collapsed = false;
       stationOpen = true;
       applyCurrentScene(false);
-      renderAll();
+      lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       syncWalkBodyClass();
     }
   };
@@ -1663,7 +1725,7 @@ export function createPlaythroughOverlay(
       ev.preventDefault();
       ev.stopImmediatePropagation();
       runQuickAction('bow');
-    } else if (ev.code === 'KeyH' && mode !== 'story' && !stationOpen && !completed) {
+    } else if (ev.code === 'KeyR' && mode !== 'story' && !stationOpen && !completed) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
       runQuickAction('ask_dir');
@@ -1934,7 +1996,9 @@ export function createPlaythroughOverlay(
       openBystander = null;
       collapsed = false;
       stationOpen = true;
-      renderAll();
+      lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       return;
     }
     if (action === 'interact_nearest') { interact(); return; }
@@ -1942,7 +2006,9 @@ export function createPlaythroughOverlay(
       stationOpen = false;
       openBystander = null;
       host.teleportToStation?.();
-      renderAll();
+      lastAnnounced = '';
+    announcer.textContent = '';
+    renderAll();
       return;
     }
     if (action === 'advance') { advanceOrCompleteStep(); return; }

@@ -190,7 +190,184 @@ interface Job {
   index: number;
 }
 
+const NARRATOR_PREFS_KEY = 'beis-hamikdash:narrator-prefs:v1';
+const VOICE_LANG_NAMES: Readonly<Record<Lang, Readonly<Record<Lang, string>>>> = {
+  en: { en: 'English', he: 'Hebrew', yi: 'Yiddish', fr: 'French', ru: 'Russian', es: 'Spanish' },
+  he: { en: 'אנגלית', he: 'עברית', yi: 'אידיש', fr: 'צרפתית', ru: 'רוסית', es: 'ספרדית' },
+  yi: { en: 'ענגליש', he: 'עברית', yi: 'אידיש', fr: 'פראַנצויזיש', ru: 'רוסיש', es: 'שפּאַניש' },
+  fr: { en: 'anglaise', he: 'hébraïque', yi: 'yiddish', fr: 'française', ru: 'russe', es: 'espagnole' },
+  ru: { en: 'английский', he: 'иврит', yi: 'идиш', fr: 'французский', ru: 'русский', es: 'испанский' },
+  es: { en: 'inglés', he: 'hebreo', yi: 'yidis', fr: 'francés', ru: 'ruso', es: 'español' },
+};
+const NO_VOICE_TEMPLATES: Readonly<Record<Lang, string>> = {
+  en: 'This device has no {0} voice available right now. Captions continue automatically.',
+  he: 'אין במכשיר זה קול זמין בשפה {0} כעת. הכתוביות מתקדמות מעצמן.',
+  yi: 'אויף דעם מכשיר איז איצט ניט פאַראַן קיין קול אויף {0}. די אונטערשריפטן גייען אַליין ווייטער.',
+  fr: 'Aucune voix {0} n’est disponible sur cet appareil pour le moment. Les sous-titres continuent automatiquement.',
+  ru: 'На этом устройстве сейчас нет доступного голоса ({0}). Субтитры продолжаются автоматически.',
+  es: 'Este dispositivo no tiene una voz disponible en {0} ahora mismo. Los subtítulos continúan automáticamente.',
+};
+
+export function formatNoVoiceNotice(uiLang: Lang, spokenLang: Lang = uiLang): string {
+  const name = VOICE_LANG_NAMES[uiLang][spokenLang];
+  return NO_VOICE_TEMPLATES[uiLang].replace('{0}', name);
+}
+
+interface NarratorPrefs {
+  rate: NarratorRate;
+  captions: boolean;
+}
+
+const VALID_RATES: readonly NarratorRate[] = NARRATOR_RATES;
+function loadNarratorPrefs(): NarratorPrefs {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { rate: 1, captions: true };
+    const raw = window.localStorage.getItem(NARRATOR_PREFS_KEY);
+    if (!raw) return { rate: 1, captions: true };
+    const parsed = JSON.parse(raw) as Partial<NarratorPrefs>;
+    const rate = VALID_RATES.find((r) => r === parsed.rate) ?? 1;
+    const captions = typeof parsed.captions === 'boolean' ? parsed.captions : true;
+    return { rate, captions };
+  } catch {
+    return { rate: 1, captions: true };
+  }
+}
+function saveNarratorPrefs(prefs: NarratorPrefs): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(NARRATOR_PREFS_KEY, JSON.stringify(prefs));
+    }
+  } catch { /* ignore */ }
+}
+
+let sharedPrefs: NarratorPrefs | null = null;
+const prefsNow = (): NarratorPrefs => (sharedPrefs ??= loadNarratorPrefs());
+export function getSharedNarratorPreferences(): Readonly<NarratorPrefs> {
+  return { ...prefsNow() };
+}
+export function setSharedNarratorCaptions(captions: boolean): void {
+  const cur = prefsNow();
+  if (cur.captions === captions) return;
+  cur.captions = captions;
+  saveNarratorPrefs(cur);
+}
+
+interface SharedClient {
+  readonly id: symbol;
+  options: NarratorOptions;
+  speaking: boolean;
+  muted: boolean;
+  paused: boolean;
+}
+
+let sharedRaw: Narrator | null = null;
+let sharedOwner: SharedClient | null = null;
+const sharedClients = new Set<SharedClient>();
+
+function ensureSharedRaw(): Narrator {
+  if (sharedRaw) return sharedRaw;
+  sharedRaw = createRawNarrator({
+    onSpeakingChange: (next) => {
+      const owner = sharedOwner;
+      if (!owner) return;
+      if (owner.speaking === next) return;
+      owner.speaking = next;
+      owner.options.onSpeakingChange?.(next);
+    },
+    onChunk: (text, index, total) => sharedOwner?.options.onChunk?.(text, index, total),
+    onVoicesChange: () => {
+      for (const client of sharedClients) client.options.onVoicesChange?.();
+    },
+  });
+  sharedRaw.setRate(prefsNow().rate);
+  return sharedRaw;
+}
+
 export function createNarrator(options: NarratorOptions = {}): Narrator {
+  const raw = ensureSharedRaw();
+  const client: SharedClient = {
+    id: Symbol('narrator-client'),
+    options,
+    speaking: false,
+    muted: false,
+    paused: false,
+  };
+  sharedClients.add(client);
+
+  const releasePrevOwner = (): void => {
+    if (sharedOwner && sharedOwner !== client) {
+      const prev = sharedOwner;
+      sharedOwner = null;
+      if (prev.speaking) {
+        prev.speaking = false;
+        prev.options.onSpeakingChange?.(false);
+      }
+      prev.paused = false;
+    }
+  };
+
+  return {
+    speak(text, lang, onDone, trackId) {
+      if (!sharedClients.has(client)) return;
+      releasePrevOwner();
+      sharedOwner = client;
+      client.paused = false;
+      raw.setMuted(client.muted);
+      raw.setRate(prefsNow().rate);
+      raw.speak(text, lang, () => {
+        if (sharedOwner === client) onDone?.();
+      }, trackId);
+    },
+    pause() {
+      if (sharedOwner !== client || client.paused) return;
+      client.paused = true;
+      raw.pause();
+    },
+    resume() {
+      if (sharedOwner !== client) return;
+      client.paused = false;
+      raw.resume();
+    },
+    stop() {
+      if (sharedOwner !== client) return;
+      client.paused = false;
+      raw.stop();
+      if (client.speaking) {
+        client.speaking = false;
+        client.options.onSpeakingChange?.(false);
+      }
+      sharedOwner = null;
+    },
+    setMuted(next) {
+      client.muted = next;
+      if (sharedOwner === client) raw.setMuted(next);
+    },
+    setRate(next) {
+      const cur = prefsNow();
+      cur.rate = next;
+      saveNarratorPrefs(cur);
+      raw.setRate(next);
+    },
+    canSpeak: (lang) => raw.canSpeak(lang),
+    get speaking() { return sharedOwner === client && client.speaking; },
+    get paused() { return sharedOwner === client && client.paused; },
+    get muted() { return client.muted; },
+    get rate() { return prefsNow().rate; },
+    dispose() {
+      if (!sharedClients.delete(client)) return;
+      if (sharedOwner === client) {
+        raw.stop();
+        if (client.speaking) {
+          client.speaking = false;
+          client.options.onSpeakingChange?.(false);
+        }
+        sharedOwner = null;
+      }
+    },
+  };
+}
+
+function createRawNarrator(options: NarratorOptions = {}): Narrator {
   const synth = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'
     ? window.speechSynthesis
     : null;
@@ -233,10 +410,13 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
   };
 
   const voiceFor = (lang: Lang): SpeechSynthesisVoice | null => {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     let best: SpeechSynthesisVoice | null = null;
     let bestScore = -Infinity;
     for (const voice of voices) {
       if (!matches(voice, lang)) continue;
+      // Offline network voices hang for 2 x 4 s before failing; skip them immediately.
+      if (offline && !voice.localService) continue;
       const score = scoreVoice(voice, lang);
       if (score > bestScore) [best, bestScore] = [voice, score];
     }
@@ -517,13 +697,26 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
   const onVisibility = (): void => setHidden(document.hidden);
   const onPageHide = (): void => setHidden(true);
   const onPageShow = (): void => setHidden(document.hidden);
+  const onOnline = (): void => {
+    refused = false;
+    unavailable.clear();
+    readVoices();
+    options.onVoicesChange?.();
+  };
+  const onOffline = (): void => {
+    options.onVoicesChange?.();
+  };
 
   readVoices();
   // Old Safari has no addEventListener here.
   synth?.addEventListener?.('voiceschanged', onVoices);
-  document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('pagehide', onPageHide);
-  window.addEventListener('pageshow', onPageShow);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+  }
 
   const stop = (): void => {
     silence();
@@ -578,9 +771,13 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
       stop();
       disposed = true;
       synth?.removeEventListener?.('voiceschanged', onVoices);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', onPageHide);
-      window.removeEventListener('pageshow', onPageShow);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      }
     },
   };
 }

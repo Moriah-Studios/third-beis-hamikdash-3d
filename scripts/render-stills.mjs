@@ -1,7 +1,9 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { access, mkdir, realpath, rename, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { homedir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 // Shared by the two renderers. Keep the server bound to loopback and the build tree.
@@ -19,6 +21,15 @@ async function playwright() {
     return await import('playwright');
   } catch (error) {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    const candidates = [
+      process.env.PLAYWRIGHT_MODULE,
+      join(homedir(), '.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs'),
+    ].filter(Boolean);
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) {
+        return await import(pathToFileURL(await realpath(candidate)).href);
+      }
+    }
     throw new Error('Install Playwright with npm install --no-save playwright && npx playwright install chromium', { cause: error });
   }
 }

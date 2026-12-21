@@ -93,13 +93,13 @@ out/engine-pack/
 │   ├── dimensions.json          # AMAH, HAR_HABAYIS, AZARAH, HEICHAL, KODESH_HAKODASHIM, ULAM, MIZBEACH_HAOLAH, KIYOR, LEVELS, WALL_COLLIDERS, WATER_PATH, POI_LIST
 │   ├── herodianMount.json       # HERODIAN_AMOS, HERODIAN_WORLD_METERS, HERODIAN_WALLS_AMOS
 │   ├── eras.json                # TEMPLE_ERAS (6 eras) + ERA_LAYOUT
-│   ├── sources.json             # Unified bilingual catalog (183 entries, EN + 100% pure Hebrew)
-│   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (26), SHITTAH_PRESETS (9)
+│   ├── sources.json             # Unified bilingual catalog (304 entries, EN + 100% pure Hebrew)
+│   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (139), SHITTAH_PRESETS (15)
 │   ├── sequences.json           # AVODAH_SEQUENCES (Yom Kippur, Tamid & Korbanos)
 │   ├── events.json              # FESTIVAL_EVENTS (14 festivals), FESTIVAL_SITES, practice labels
-│   ├── stories.json             # TANACH_STORIES (23 multi-scene stories, 94 scenes)
+│   ├── stories.json             # TANACH_STORIES (77 multi-scene stories, 308 scenes)
 │   ├── playthroughs.json        # PLAYTHROUGHS, world layouts by era, bystanders, mini-game data
-│   └── keilim.json              # 6 inspectable Keilim specs, dimensions, camera presets & 33 sub-parts
+│   └── keilim.json              # 51 inspectable Keilim specs, dimensions, camera presets & sub-parts
 └── models/
     ├── eras/<eraId>.glb         # Full architectural era GLB (meters, Y-up, PBR textures baked)
     └── keilim/<kliId>.glb       # Studio vessel GLB preserving `kli-part-<id>` node hierarchy
@@ -216,7 +216,7 @@ Target UPM package: `engines/unity/` (`app.mikdash` — Desktop, Mobile, Meta Qu
 2. **One-Click Scene Setup & Engine Pack Delivery:**
    - Open **Tools → Third Beis HaMikdash → Setup Scene & Engine Pack** in the Unity Editor to:
      1. Install `com.unity.meshopt.decompress` if not present.
-     2. Generate `Assets/Scenes/Main.unity` wired with `Main Camera`, `Directional Light`, `TemplePackLoader`, `TemplePackAppController`, `TemplePackHud` (responsive dark-gold UGUI HUD with Hebrew RTL visual shaping, 6-Era summaries, Keilim Explode + X-Ray Shell, and 183-entry Torah Sources Drawer), and `TemplePackXrRig` (Meta Quest OpenXR locomotion + Keilim tabletop mode + VisionOS World-Space HUD).
+     2. Generate `Assets/Scenes/Main.unity` wired with `Main Camera`, `Directional Light`, `TemplePackLoader`, `TemplePackAppController`, `TemplePackHud` (responsive dark-gold UGUI HUD with Hebrew RTL visual shaping, 6-Era summaries, Keilim Explode + X-Ray Shell, and 304-entry Torah Sources Drawer), and `TemplePackXrRig` (Meta Quest OpenXR locomotion + Keilim tabletop mode + VisionOS World-Space HUD).
      3. Either download the verified `-meshopt.zip` directly into `Assets/StreamingAssets/engine-pack/` for 100% offline builds, or leave `StreamingAssets` empty so `TemplePackDownloader` downloads and SHA-256-verifies the pack into `Application.persistentDataPath/engine-pack/` on first launch.
 3. **Automated Unity Device Builds in GitHub Actions (`.github/workflows/build-unity-apps.yml`):**
    - Create a protected GitHub Environment named **`unity-build`** under **Settings → Environments** (add yourself as Required Reviewer and restrict Deployment Branches to `main`), then store GameCI secrets inside that environment: `UNITY_EMAIL` + `UNITY_PASSWORD` plus either `UNITY_LICENSE` (free Personal `.ulf` via [GameCI activation](https://game.ci/docs/github/activation)) or `UNITY_SERIAL` (Pro/Plus).

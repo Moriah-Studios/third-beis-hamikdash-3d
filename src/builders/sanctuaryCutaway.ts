@@ -832,6 +832,7 @@ export function createSanctuaryCutaway(
   const card = document.createElement('aside');
   card.className = 'cutaway-card';
   card.hidden = true;
+  card.inert = true;
   uiContainer.appendChild(card);
   let minimized = false;
 
@@ -852,7 +853,7 @@ export function createSanctuaryCutaway(
     card.classList.toggle('is-minimized', minimized);
     document.body.classList.toggle('has-cutaway-expanded', active && !minimized && !hudHidden);
     const tabBtn = (id: CutawayTab, en: string, he: string, yiText?: string) =>
-      `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${activeTab === id}">${yiText ?? (isHe ? he : en)}</button>`;
+      `<button type="button" class="cutaway-tab" role="tab" tabindex="${activeTab === id ? 0 : -1}" data-cutaway-tab="${id}" aria-selected="${activeTab === id}">${yiText ?? (isHe ? he : en)}</button>`;
     let body = '';
     if (activeTab === 'layers' && isMishkan) {
       const amahCm = fmtCm(AMAH_STANDARDS[currentAmah].meters * 100);
@@ -1008,14 +1009,34 @@ export function createSanctuaryCutaway(
   card.addEventListener('click', onClick);
 
   const onKeyDown = (ev: KeyboardEvent): void => {
-    if (!active || ev.defaultPrevented || ev.code !== 'Escape' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (!active || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (card.contains(ev.target as Node) && (ev.target as Element | null)?.closest?.('[role="tablist"]')) {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) {
+        const tabs = [...card.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        const cur = tabs.indexOf(ev.target as HTMLButtonElement);
+        if (cur >= 0 && tabs.length > 0) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const dir = baseLang(currentLang) === 'he' ? -1 : 1;
+          const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? tabs.length - 1
+            : (cur + (ev.key === 'ArrowRight' ? dir : -dir) + tabs.length) % tabs.length;
+          tabs[next]!.click();
+          return;
+        }
+      }
+    }
+    if (ev.code !== 'Escape') return;
     if (
-      document.querySelector('.hud.has-drawer')
+      document.querySelector('.hud.has-drawer, .hud.has-era-menu')
+      || document.querySelector('[role="dialog"][aria-modal="true"]:not([hidden]):not([inert])')
+      || document.body.classList.contains('has-search')
+      || document.body.classList.contains('has-inline-review')
       || document.body.classList.contains('story-active')
       || document.body.classList.contains('pt-active')
       || document.body.classList.contains('keilim-studio-active')
     ) return;
     ev.preventDefault();
+    ev.stopPropagation();
     callbacks.onClose();
   };
   document.addEventListener('keydown', onKeyDown);
@@ -1037,7 +1058,7 @@ export function createSanctuaryCutaway(
       }
       active = on;
       group.visible = on;
-      card.hidden = !on || hudHidden;
+      card.hidden = card.inert = !on || hudHidden;
       if (on) {
         rebuildPath(era, reading ?? builtEvenHashtiyah);
         hideRoofs(roots);
@@ -1063,7 +1084,7 @@ export function createSanctuaryCutaway(
     setHudHidden(hidden) {
       if (disposed) return;
       hudHidden = hidden;
-      card.hidden = !active || hudHidden;
+      card.hidden = card.inert = !active || hudHidden;
       document.body.classList.toggle('has-cutaway-expanded', active && !minimized && !hudHidden);
     },
     setEvenHashtiyah(reading) {

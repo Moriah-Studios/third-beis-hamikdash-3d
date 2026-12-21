@@ -25,7 +25,7 @@ import {
 import { baseLang, getLocaleContent, getLocaleKedushahLevel, getLocaleMisc, getLocaleTours, localizeEraName, localizeGuidedTourTitle } from '../data/i18n';
 import type { BaseLang, Lang } from '../data/i18n';
 import { worldMetersToTempleAmos, type AmahStandardId } from '../data/units';
-import { NARRATOR_RATES, createNarrator, type NarratorRate } from '../engine/narrator';
+import { NARRATOR_RATES, createNarrator, formatNoVoiceNotice, getSharedNarratorPreferences, setSharedNarratorCaptions, type NarratorRate } from '../engine/narrator';
 import { getKedushahZone } from './minimap';
 
 import type { CloudTourSummary } from '../data/accountClient';
@@ -56,6 +56,7 @@ export interface GuidedTourCallbacks {
 
 /** What a VR panel needs to draw the tour. `signature` changes when the panel must be drawn again. */
 export interface VRGuidedTourView {
+  readonly id: GuidedTourId;
   readonly tourTitle: string;
   readonly stopTitle: string;
   readonly caption: string;
@@ -189,6 +190,7 @@ const BAR_HTML = `
     </div>
   </div>
   <p class="gt-caption" tabindex="0" data-gt="caption"></p>
+  <p class="gt-no-voice" data-gt="noVoice" role="status" hidden></p>
   <div class="gt-controls">
     <div class="gt-transport">
       <button type="button" class="gt-icon" data-gt="prev">${ICONS.prev}</button>
@@ -279,8 +281,9 @@ export function createGuidedTourController(
   let level: TourTextLevel = 'full';
   let readAloud = true;
   let subtitleMode = true;
-  let showCaptions = true;
-  let rate: NarratorRate = 1;
+  const initialPrefs = getSharedNarratorPreferences();
+  let showCaptions = initialPrefs.captions;
+  let rate: NarratorRate = initialPrefs.rate;
 
   let tour: GuidedTour | null = null;
   let stopIdx = 0;
@@ -314,6 +317,7 @@ export function createGuidedTourController(
     },
     onVoicesChange: () => sync(),
   });
+  narrator.setRate(rate);
 
   const stopNow = (): GuidedTourStop => tour!.stops[stopIdx]!;
   const isLast = (): boolean => tour !== null && stopIdx === tour.stops.length - 1;
@@ -407,11 +411,16 @@ export function createGuidedTourController(
     ui<HTMLButtonElement>('next').disabled = isLast();
 
     const readButton = ui('read');
-    const noVoice = readAloud && !narrator.canSpeak(lang);
+    const activeLocStopText = level === 'full' ? yiStop?.full : yiStop?.concise;
+    const activeSpokenLang: Lang = activeLocStopText ? lang : baseLang(lang);
+    const noVoice = readAloud && !narrator.canSpeak(activeSpokenLang);
+    const noVoiceMsg = noVoice ? formatNoVoiceNotice(lang, activeSpokenLang) : '';
     setText(readButton, readAloud ? t.readOn : t.readOff);
     readButton.setAttribute('aria-pressed', String(readAloud));
     readButton.classList.toggle('is-warn', noVoice);
-    readButton.title = noVoice ? t.noVoice : '';
+    readButton.title = noVoiceMsg;
+    setText(ui('noVoice'), noVoiceMsg);
+    setShown(ui('noVoice'), noVoice);
     const captionsButton = ui('captions');
     setText(captionsButton, showCaptions ? t.captionsOn : t.captionsOff);
     captionsButton.setAttribute('aria-pressed', String(showCaptions));
@@ -575,8 +584,10 @@ export function createGuidedTourController(
     else narrator.pause();
     const curStop = stopNow();
     const yiStop = getLocaleTours(lang)?.[tour?.id ?? '']?.stops[curStop.id];
-    const stopText = (level === 'full' ? yiStop?.full : yiStop?.concise) ?? curStop[level][baseLang(lang)];
-    narrator.speak(formatGuidedTourText(stopText, lang, amahStandard), lang, () => {
+    const locStopText = level === 'full' ? yiStop?.full : yiStop?.concise;
+    const stopText = locStopText ?? curStop[level][baseLang(lang)];
+    const spokenLang: Lang = locStopText ? lang : baseLang(lang);
+    narrator.speak(formatGuidedTourText(stopText, spokenLang, amahStandard), spokenLang, () => {
       read = true;
       syncProgress();
       rest();
@@ -648,6 +659,10 @@ export function createGuidedTourController(
     resumeAfterPicker = false;
     closePicker();
     clearDwell();
+    const sharedPrefs = getSharedNarratorPreferences();
+    showCaptions = sharedPrefs.captions;
+    rate = sharedPrefs.rate;
+    narrator.setRate(rate);
     tour = GUIDED_TOUR_MAP[tourId];
     setPlaying(true);
     enterStop(stopIndex, true);
@@ -736,6 +751,7 @@ export function createGuidedTourController(
       sync();
     } else if (gt === 'captions') {
       showCaptions = !showCaptions;
+      setSharedNarratorCaptions(showCaptions);
       sync();
     } else if (gt === 'play') (playing ? pause : play)();
     else if (gt === 'prev') goTo(stopIdx - 1);
@@ -869,6 +885,7 @@ export function createGuidedTourController(
       const item = stopNow();
       const yiTour = getLocaleTours(lang)?.[tour.id];
       return {
+        id: tour.id,
         tourTitle: yiTour?.title ?? localizeGuidedTourTitle(lang, tour.id, tour.title[baseLang(lang)]),
         stopTitle: yiTour?.stops[item.id]?.title ?? item.title[baseLang(lang)],
         caption,

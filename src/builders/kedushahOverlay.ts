@@ -6,28 +6,54 @@ import {
   type KedushahArea, type KedushahRoleId, type KedushahZone,
 } from '../data/kedushahZones'
 import { DEFAULT_SHITTAH, type ShittahOptions } from '../data/shittos'
+import { baseLang, getLocaleKedushahLevel, getLocaleKedushahRole, isRtlLang, type Lang } from '../data/i18n'
 import { terrainHeightAt } from '../engine/scene'
 import '../styles/kedushah.css'
 
 export type { KedushahRoleId } from '../data/kedushahZones'
-type Language = 'en' | 'he'
+type Language = Lang
 const spectrum = {
   0: '#e7cc91', 2: '#d99230', 3: '#efa62b', 4: '#e0c642', 5: '#78dfcf',
   6: '#54c7f5', 7: '#548dfc', 8: '#6374ff', 9: '#b4d6ff', 10: '#fffef6',
 }
 const accessColors = { permitted: '#64e5b5', conditional: '#ffba4f', restricted: '#ff5470' }
+const BADGE_LABELS: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
+  'Outside Camp': { en: 'Outside Camp', he: 'מחוץ למחנה', yi: 'אויסערן מחנה', fr: 'Hors du camp', ru: 'Вне стана', es: 'Fuera del campamento' },
+  'Kodashim Kalim': { en: 'Kodashim Kalim', he: 'קדשים קלים', yi: 'קדשים קלים', fr: 'Kodachim Kalim', ru: 'Кодашим Калим', es: 'Kodashim Kalim' },
+  'Chol · outside Azarah sanctity': { en: 'Chol · outside Azarah sanctity', he: 'חול · מחוץ לקדושת העזרה', yi: 'חול · אויסער דער עזרה־קדושה', fr: '‘Hol · hors sainteté de la Azarah', ru: 'Холь · вне святости Азары', es: 'Jol · fuera de la santidad de la Azará' },
+  'Kodashim Kalim · Leviyah': { en: 'Kodashim Kalim · Leviyah', he: 'קדשים קלים · מחנה לויה', yi: 'קדשים קלים · מחנה לויה', fr: 'Kodachim Kalim · Léviah', ru: 'Кодашим Калим · Левия', es: 'Kodashim Kalim · Leviá' },
+  'Kodshei Kodashim · eating': { en: 'Kodshei Kodashim · eating', he: 'קדשי קדשים · אכילה', yi: 'קדשי קדשים · עסן', fr: 'Kodchéi Kodachim · consommation', ru: 'Кодшей Кодашим · вкушение', es: 'Kodshei Kodashim · comida' },
+  'Tzafon · Kodshei Kodashim': { en: 'Tzafon · Kodshei Kodashim', he: 'צפון · קדשי קדשים', yi: 'צפון · קדשי קדשים', fr: 'Tsafon · Kodchéi Kodachim', ru: 'Цафон · Кодшей Кодашим', es: 'Tzafón · Kodshei Kodashim' },
+  'Inspection and repairs': { en: 'Inspection and repairs', he: 'בדיקה ותיקון', yi: 'בדיקה און ריכטיג מאַכן', fr: 'Inspection et réparations', ru: 'Осмотр и ремонт', es: 'Inspección y reparaciones' },
+  'Inner service': { en: 'Inner service', he: 'עבודת פנים', yi: 'אינערליכע עבודה', fr: 'Service intérieur', ru: 'Внутренняя служба', es: 'Servicio interior' },
+  'Yom Kippur': { en: 'Yom Kippur', he: 'יום הכיפורים', yi: 'יום כיפור', fr: 'Yom Kippour', ru: 'Йом-Кипур', es: 'Yom Kipur' },
+}
+const OUTSIDE_COPY: Readonly<Record<Lang, { name: string; rule: string }>> = {
+  en: { name: 'Outside Jerusalem', rule: 'Approach the Mount to explore its entry rules.' },
+  he: { name: 'מחוץ לירושלים', rule: 'התקרבו להר כדי לחקור את דיני הכניסה.' },
+  yi: { name: 'אויסער ירושלים', rule: 'גייט צו נענטער צום הר הבית צו זען די דינים פון אַריינגיין.' },
+  fr: { name: 'Hors de Jérusalem', rule: 'Approchez-vous du Mont pour explorer ses règles d’accès.' },
+  ru: { name: 'За пределами Иерусалима', rule: 'Приблизьтесь к Храмовой горе, чтобы изучить правила входа.' },
+  es: { name: 'Fuera de Jerusalén', rule: 'Acércate al Monte para explorar sus reglas de entrada.' },
+}
 type SpectrumLevel = keyof typeof spectrum
-const legendNames = (camp: boolean): Record<SpectrumLevel, { en: string; he: string }> => ({
-  0: { en: 'Outside', he: 'בחוץ' },
-  2: { en: 'Israel', he: 'מחנה ישראל' },
-  3: camp ? { en: 'Leviyah', he: 'מחנה לויה' } : { en: 'Mount', he: 'הר הבית' },
-  4: { en: 'Cheil', he: 'החיל' },
-  5: { en: 'Nashim', he: 'עזרת נשים' },
-  6: { en: 'Yisrael', he: 'עזרת ישראל' },
-  7: camp ? { en: 'Court', he: 'חצר' } : { en: 'Kohanim', he: 'עזרת כהנים' },
-  8: { en: 'Ulam', he: 'אולם' },
-  9: camp ? { en: 'Kodesh', he: 'הקודש' } : { en: 'Heichal', he: 'היכל' },
-  10: { en: 'Devir', he: 'קודש הקדשים' },
+const legendNames = (camp: boolean): Record<SpectrumLevel, Record<Lang, string>> => ({
+  0: { en: 'Outside', he: 'בחוץ', yi: 'אין דרויסן', fr: 'Extérieur', ru: 'Снаружи', es: 'Exterior' },
+  2: { en: 'Israel', he: 'מחנה ישראל', yi: 'מחנה ישראל', fr: 'Israël', ru: 'Израиль', es: 'Israel' },
+  3: camp
+    ? { en: 'Leviyah', he: 'מחנה לויה', yi: 'מחנה לויה', fr: 'Léviah', ru: 'Левия', es: 'Leviá' }
+    : { en: 'Mount', he: 'הר הבית', yi: 'הר הבית', fr: 'Mont', ru: 'Хар а-Байт', es: 'Monte' },
+  4: { en: 'Cheil', he: 'החיל', yi: 'דער חיל', fr: '’Heil', ru: 'Хейль', es: 'Jeil' },
+  5: { en: 'Nashim', he: 'עזרת נשים', yi: 'עזרת נשים', fr: 'Femmes', ru: 'Эзрат Нашим', es: 'Mujeres' },
+  6: { en: 'Yisrael', he: 'עזרת ישראל', yi: 'עזרת ישראל', fr: 'Israël (Cour)', ru: 'Эзрат Исраэль', es: 'Atrio Israel' },
+  7: camp
+    ? { en: 'Court', he: 'חצר', yi: 'חצר', fr: 'Parvis', ru: 'Двор', es: 'Patio' }
+    : { en: 'Kohanim', he: 'עזרת כהנים', yi: 'עזרת כהנים', fr: 'Cohanim', ru: 'Эзрат Коаним', es: 'Cohanim' },
+  8: { en: 'Ulam', he: 'אולם', yi: 'אולם', fr: 'Oulam', ru: 'Улам', es: 'Ulam' },
+  9: camp
+    ? { en: 'Kodesh', he: 'הקודש', yi: 'קודש', fr: 'Kodech', ru: 'Кодеш', es: 'Kódesh' }
+    : { en: 'Heichal', he: 'היכל', yi: 'היכל', fr: 'Héikhal', ru: 'Эйхал', es: 'Heijal' },
+  10: { en: 'Devir', he: 'קודש הקדשים', yi: 'קודש הקדשים', fr: 'Dévir', ru: 'Двир', es: 'Devir' },
 })
 function tint(zone: KedushahZone, role: KedushahRoleId): string {
   if (role === 'all') return spectrum[zone.level]
@@ -112,7 +138,11 @@ function buildRibbons(areas: readonly KedushahArea[], role: KedushahRoleId) {
   return mesh
 }
 
-const labels = {
+const labels: Record<Lang, {
+  korbanos: string; title: string; level: string; camp: string; close: string; role: string;
+  permitted: string; conditional: string; restricted: string; source: string;
+  citation: string; camps: string; temple: string;
+}> = {
   en: {
     korbanos: 'Korbanos & Eating Zone', title: 'Levels of Kedushah', level: 'Level', camp: 'Three camps', close: 'Close role lens', role: 'Step in as…',
     permitted: 'Permitted', conditional: 'Conditional', restricted: 'Restricted', source: 'View source',
@@ -122,6 +152,26 @@ const labels = {
     korbanos: 'קרבנות ומקום אכילתם', title: 'מעלות הקדושה', level: 'דרגה', camp: 'שלושה מחנות', close: 'סגירת תצוגת הקדושה', role: 'בחירת דמות',
     permitted: 'מותר', conditional: 'בתנאי', restricted: 'אסור', source: 'עיון במקור',
     citation: 'משנה כלים א, ו–ט', camps: 'בית הבחירה ז, יא', temple: 'בית הבחירה ז, טו–כג',
+  },
+  yi: {
+    korbanos: 'קרבנות און אָרט פון עסן', title: 'מדרגות פון קדושה', level: 'מדרגה', camp: 'דריי מחנות', close: 'פאַרמאַכן קדושה־אָנבליק', role: 'אויסקלייבן אַ ראָלע',
+    permitted: 'מותר', conditional: 'מיט אַ תנאי', restricted: 'אַסור', source: 'זען מקור',
+    citation: 'משנה כלים א, ו–ט', camps: 'בית הבחירה ז, יא', temple: 'בית הבחירה ז, טו–כג',
+  },
+  fr: {
+    korbanos: 'Korbanot et lieu de consommation', title: 'Niveaux de Kédoucha', level: 'Niveau', camp: 'Trois camps', close: 'Fermer les niveaux de Kédoucha', role: 'Entrer en tant que…',
+    permitted: 'Autorisé', conditional: 'Sous condition', restricted: 'Interdit', source: 'Voir la source',
+    citation: 'Michna Kéilim 1:6–9', camps: 'Beith HaBé’hira 7:11', temple: 'Beith HaBé’hira 7:15–23',
+  },
+  ru: {
+    korbanos: 'Жертвоприношения и место трапезы', title: 'Ступени Кдуши', level: 'Ступень', camp: 'Три стана', close: 'Закрыть слои Кдуши', role: 'Войти как…',
+    permitted: 'Разрешено', conditional: 'С условием', restricted: 'Запрещено', source: 'Открыть источник',
+    citation: 'Мишна Кейлим 1:6–9', camps: 'Бейт а-Бхира 7:11', temple: 'Бейт а-Бхира 7:15–23',
+  },
+  es: {
+    korbanos: 'Korbanot y zona de comida', title: 'Niveles de Kedushá', level: 'Nivel', camp: 'Tres campamentos', close: 'Cerrar vista de Kedushá', role: 'Entrar como…',
+    permitted: 'Permitido', conditional: 'Condicional', restricted: 'Restringido', source: 'Ver fuente',
+    citation: 'Mishná Kelim 1:6–9', camps: 'Beit HaBejirá 7:11', temple: 'Beit HaBejirá 7:15–23',
   },
 }
 
@@ -186,7 +236,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     const option = document.createElement('option')
     option.value = id
     pick.append(option)
-    return { option, name }
+    return { id, option, name }
   })
   const events = new AbortController()
   const { signal } = events
@@ -195,7 +245,10 @@ export function createKedushahController(container: HTMLElement, callbacks: {
   pick.addEventListener('change', () => setRole(pick.value as KedushahRoleId), { signal })
   panel.addEventListener('keydown', e => {
     e.stopPropagation()
-    if (e.key === 'Escape') callbacks.onClose()
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      callbacks.onClose()
+    }
   }, { signal })
   container.append(panel)
 
@@ -238,38 +291,48 @@ export function createKedushahController(container: HTMLElement, callbacks: {
 
   function showZone() {
     const t = labels[lang]
+    const eff = baseLang(lang)
+    const locLevel = active.id === 'outside'
+      ? OUTSIDE_COPY[lang]
+      : (getLocaleKedushahLevel(lang, active.id)
+        ?? (active.id === 'jerusalem' ? getLocaleKedushahLevel(lang, 'walled_cities') : undefined))
     law = korbanosLawForZone(active, x, z, era)
     panel.querySelector('summary span')!.textContent = t.korbanos
-    badge.textContent = law.badge[lang]
+    badge.textContent = BADGE_LABELS[law.badge.en]?.[lang] ?? law.badge[eff]
     badge.style.background = law.tzafon ? spectrum[3] : '#ffffff14'
-    badge.style.color = law.tzafon ? '#21180c' : spectrum[active.level]
-    panel.querySelector('.kd-slaughter')!.textContent = law.slaughter[lang]
-    panel.querySelector('.kd-eating')!.textContent = law.eating[lang]
-    panel.querySelector('details cite')!.textContent = law.source[lang]
+    badge.style.color = law.tzafon ? '#21180c' : active.level === 8 ? '#a8b3ff' : spectrum[active.level]
+    panel.querySelector('.kd-slaughter')!.textContent = law.slaughter[eff]
+    panel.querySelector('.kd-eating')!.textContent = law.eating[eff]
+    panel.querySelector('details cite')!.textContent = law.source[eff]
     const camps = active.camp
     const access = kedushahAccess(active, role)
     panel.dataset.access = role === 'all' ? 'all' : access
     panel.style.setProperty('--kd-color', tint(active, role))
     panel.querySelector('.kd-level')!.textContent = camps ? t.camp : active.level ? t.level + ' ' + active.level : t.title
     panel.querySelector('strong')!.textContent = role === 'all' || !active.level ? '' : t[access]
-    panel.querySelector('bdi')!.textContent = active[lang]
+    panel.querySelector('bdi')!.textContent = locLevel?.name ?? active[eff]
     const small = panel.querySelector('small')!
     small.lang = 'he'
     small.dir = 'rtl'
-    small.textContent = lang === 'he' ? '' : active.he
-    panel.querySelector('p')!.textContent = kedushahRule(active, role)[lang]
+    small.textContent = isRtlLang(lang) ? '' : active.he
+    panel.querySelector('p')!.textContent = role === 'all' && locLevel?.rule
+      ? locLevel.rule
+      : kedushahRule(active, role)[eff]
     panel.querySelector('footer cite')!.textContent = t.citation + '\n' + (camps ? t.camps : t.temple)
     renderLegend()
   }
 
   function localize() {
     const t = labels[lang]
+    const eff = baseLang(lang)
     panel.lang = lang
-    panel.dir = lang === 'he' ? 'rtl' : 'ltr'
+    panel.dir = isRtlLang(lang) ? 'rtl' : 'ltr'
     panel.setAttribute('aria-label', t.title)
     close.setAttribute('aria-label', t.close)
     panel.querySelector('label span')!.textContent = t.role
-    for (const { option, name } of options) option.textContent = name[lang]
+    for (const { id, option, name } of options) {
+      option.textContent = getLocaleKedushahRole(lang, id) ?? name[eff]
+    }
     pick.value = role
     source.textContent = t.source
     showZone()
@@ -315,7 +378,6 @@ export function createKedushahController(container: HTMLElement, callbacks: {
       rebuild()
     },
     setLanguage(next) {
-      if (lang === next) return
       lang = next
       localize()
     },
