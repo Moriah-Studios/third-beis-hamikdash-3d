@@ -12774,22 +12774,39 @@ async function checkStage3PbrAndRadiosity(vite) {
       && archSrc.includes('ornamentScale: AMAH'),
     'templeArchitecture.ts must tag sculpted ornaments in both Kit.finish() and pooled flusher, scale them by AMAH, and lazily swap them',
   );
-  // Gold rosette budget guardrail: keep exterior rosettes localized per gate/facade (not cross-mount pooled),
-  // step LOD-0 -> procedural sculpted LOD-1 -> simplified silhouettes, and keep compiled rosette GLBs lean.
+  // Sculpted ornament & hillside flora budget guardrail: keep exterior rosettes localized per gate/facade,
+  // enforce close-up LOD ladders on rosettes & pomegranates, keep moriah-bedrock non-shadow-casting, and cap compiled GLB tris.
   assert.ok(
     archSrc.includes("const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette']);")
-      && archSrc.includes('{ geometry: rosetteGeometry(0), error: 0.028 }'),
-    'templeArchitecture.ts must localize rosette batches per wing/area and keep the 4-tier rosette LOD ladder',
+      && archSrc.includes('{ geometry: rosetteGeometry(0), error: 0.028 }')
+      && archSrc.includes('error: 0.055'),
+    'templeArchitecture.ts must localize rosette batches per wing/area and keep tight LOD ladders on rosettes and pomegranates',
   );
-  for (const [tier, maxTris] of [['lite', 1000], ['hd', 1600]]) {
-    const rel = `public/models/${tier}/temple_rosette_sculpt.glb`;
-    const buf = fs.readFileSync(path.join(ROOT, rel));
-    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
-    const tris = (gltf.meshes ?? []).reduce((sum, mesh) => sum + (mesh.primitives ?? []).reduce((n, pr) => {
-      const acc = gltf.accessors[pr.indices ?? pr.attributes.POSITION];
-      return n + (acc?.count ?? 0) / 3;
-    }, 0), 0);
-    assert.ok(tris > 0 && tris <= maxTris, `${rel}: expected <= ${maxTris} triangles, got ${tris}`);
+  assert.ok(
+    sceneSrc.includes('ledges.castShadow = false;')
+      && sceneSrc.includes('[tussockGeometry(2, grassLow, grassHigh), 0.035]'),
+    'scene.ts must disable moriah-bedrock shadow casting and keep tightened hillside flora LOD-0 thresholds',
+  );
+  const sculptedTriCaps = [
+    ['temple_rosette_sculpt', 1000, 1600],
+    ['temple_pomegranate_sculpt', 500, 800],
+    ['judean_tussock_grass_sculpt', 500, 700],
+    ['judean_olive_gnarled_sculpt', 1100, 1900],
+    ['judean_maquis_scrub_sculpt', 800, 1200],
+    ['judean_olive_sculpt', 900, 1250],
+    ['judean_cypress_sculpt', 650, 950],
+  ];
+  for (const [assetName, maxLite, maxHd] of sculptedTriCaps) {
+    for (const [tier, maxTris] of [['lite', maxLite], ['hd', maxHd]]) {
+      const rel = `public/models/${tier}/${assetName}.glb`;
+      const buf = fs.readFileSync(path.join(ROOT, rel));
+      const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
+      const tris = (gltf.meshes ?? []).reduce((sum, mesh) => sum + (mesh.primitives ?? []).reduce((n, pr) => {
+        const acc = gltf.accessors[pr.indices ?? pr.attributes.POSITION];
+        return n + (acc?.count ?? 0) / 3;
+      }, 0), 0);
+      assert.ok(tris > 0 && tris <= maxTris, `${rel}: expected <= ${maxTris} triangles, got ${tris}`);
+    }
   }
   assert.ok(
     sceneSrc.includes("mesh.userData.sculptAsset = 'judean_olive_sculpt'")

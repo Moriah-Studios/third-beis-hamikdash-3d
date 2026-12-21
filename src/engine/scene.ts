@@ -2666,9 +2666,9 @@ export function buildJerusalemTerrain(
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
   // 1,020 round olives here and 720 wind-swept gnarled ones after the ledges: 1,740 near olives in all.
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear);
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear);
   scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
   scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
@@ -2714,7 +2714,8 @@ export function buildJerusalemTerrain(
   ledges.userData.sculptAsset = 'judean_bedrock_ledge_sculpt' satisfies SculptedOrnamentName;
   ledges.userData.sculptFoliagePalette = BEDROCK_PALETTE;
   ledges.receiveShadow = true;
-  ledges.castShadow = true;
+  // Shallow bedrock ledges sit flush against the base of the 500-amah retaining walls; skip shadow-map cost (~130k tris/pass).
+  ledges.castShadow = false;
   group.add(ledges);
   platform.push(ledges);
 
@@ -2722,7 +2723,7 @@ export function buildJerusalemTerrain(
   // `scatter` keeps every one of them off Har HaBayis at 48 and 57.6 cm, the Herodian enclosure (`inMountExclusion`),
   // the approaches and `keepClear` (CONSTITUTION.md Art. III §3; no planting by the Mikdash, Devarim 16:21).
   const gnarled1 = oliveGeometry(1);
-  scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.2], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
+  scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.10], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
     grove, olive, 0.25, detailNear);
   const slopeAt = (x: number, z: number): [number, number] => {
     const e = 2.5;
@@ -2760,7 +2761,7 @@ export function buildJerusalemTerrain(
     o.position.y = foot + 0.5 * sy - scarpSink;
     c.setScalar(0.86 + rand() * 0.24);
   };
-  karstScarps = scatter('karst-scarps', 200, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.3], [scarpGeometry(-1), 0.55]], 380, 155, 950,
+  karstScarps = scatter('karst-scarps', 200, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.14], [scarpGeometry(-1), 0.55]], 380, 155, 950,
     (x, z) => (gradeAt(x, z) > 0.35 ? 0.9 : 0), scarp, scarpSink, detailOpaque, seatLowest);
   // Talus collects at the foot of moderate to steep slopes.
   const scree = (o: THREE.Object3D, c: THREE.Color) => {
@@ -2770,7 +2771,7 @@ export function buildJerusalemTerrain(
     o.rotation.z = (rand() - 0.5) * 0.3;
     c.setScalar(0.88 + rand() * 0.22);
   };
-  talusScree = scatter('talus-scree', 150, [[rockGeometry(1), 0], [rockGeometry(0), 0.2], [farRockGeometry(), 0.36]], 420, 150, 720,
+  talusScree = scatter('talus-scree', 150, [[rockGeometry(1), 0], [rockGeometry(0), 0.10], [farRockGeometry(), 0.36]], 420, 150, 720,
     (x, z) => {
       const g = gradeAt(x, z);
       return g >= 0.16 && g <= 0.38 ? 0.85 : g > 0.1 && g < 0.5 ? 0.12 : 0;
@@ -2784,7 +2785,7 @@ export function buildJerusalemTerrain(
     c.setRGB(k * (0.94 + rand() * 0.12), k, k * (0.9 + rand() * 0.14));
   };
   maquisScrub = scatter('maquis-scrub', 90, [
-    [shrubGeometry(1, maquisLow, maquisHigh), 0], [shrubGeometry(0, maquisLow, maquisHigh), 0.08], [speckGeometry(maquisLow, maquisHigh, 1), 0.4],
+    [shrubGeometry(1, maquisLow, maquisHigh), 0], [shrubGeometry(0, maquisLow, maquisHigh), 0.045], [speckGeometry(maquisLow, maquisHigh, 1), 0.4],
   ], 1050, 148, 420,
   (x, z) => (gradeAt(x, z) > 0.45 ? 0.05 : 0.2 + 0.7 * THREE.MathUtils.smoothstep(fbm(x * 0.021 + 17, z * 0.021 - 3, 3), 0.1, 0.45)),
   scrub, 0.08, detailNear, seatLowest);
@@ -2795,7 +2796,7 @@ export function buildJerusalemTerrain(
     c.setScalar(0.85 + rand() * 0.3);
   };
   terraceGrass = scatter('terrace-grass', 90, [
-    [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.06], [speckGeometry(grassLow, grassHigh, 1), 0.35],
+    [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.035], [speckGeometry(grassLow, grassHigh, 1), 0.35],
   ], 950, 148, 380,
   (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
   tussock, 0.04, detailNear, seatLowest);

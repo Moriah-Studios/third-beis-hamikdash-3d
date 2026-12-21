@@ -39,6 +39,30 @@ const ASSET_TIER_SIMPLIFY = {
     hd: { ratio: 0.20, error: 0.008 },
     lite: { ratio: 0.12, error: 0.012 },
   },
+  temple_pomegranate_sculpt: {
+    hd: { ratio: 0.17, error: 0.012 },
+    lite: { ratio: 0.10, error: 0.018 },
+  },
+  judean_tussock_grass_sculpt: {
+    hd: { ratio: 0.24, error: 0.02 },
+    lite: { ratio: 0.14, error: 0.03 },
+  },
+  judean_olive_gnarled_sculpt: {
+    hd: { ratio: 0.35, error: 0.015 },
+    lite: { ratio: 0.22, error: 0.025 },
+  },
+  judean_maquis_scrub_sculpt: {
+    hd: { ratio: 0.45, error: 0.018 },
+    lite: { ratio: 0.28, error: 0.028 },
+  },
+  judean_olive_sculpt: {
+    hd: { ratio: 0.65, error: 0.015 },
+    lite: { ratio: 0.45, error: 0.025 },
+  },
+  judean_cypress_sculpt: {
+    hd: { ratio: 0.68, error: 0.015 },
+    lite: { ratio: 0.45, error: 0.025 },
+  },
 };
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */

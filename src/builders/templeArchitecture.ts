@@ -2466,7 +2466,12 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     pomegranate: () => [{
       mat: 'inBronze',
       geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8),
-      coarse: [{ geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 }],
+      coarse: [
+        // LOD-0 swaps to `temple_pomegranate_sculpt` on high/ultra; keep it strictly close-up on the 400 Yachin & Boaz pomegranates
+        // before stepping down to the 112-tri procedural lathe, then the 48-tri silhouette.
+        { geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8), error: 0.055 },
+        { geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 },
+      ],
     }],
     curtainRing: () => {
       const fine = new THREE.TorusGeometry(1, 0.17, 5, 12);
