@@ -245,6 +245,10 @@ export const SHARED_DETAIL_MAPS: {
   clothMicroNormal: { value: THREE.Texture };
   /** 0 until photographic detail maps finish decoding, 1 once live. */
   ready: { value: number };
+  /** 0 on low/ultra_low fast presets to skip 6-step POM raymarching; 1 on medium/high/ultra. */
+  pomScale: { value: number };
+  /** 0 on low/ultra_low fast presets to skip close-up terrain triplanar/micro-normal detail; 1 on medium/high/ultra. */
+  groundDetail: { value: number };
 } = {
   stoneMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
   beatenGoldNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
@@ -253,6 +257,8 @@ export const SHARED_DETAIL_MAPS: {
   skinMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
   clothMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
   ready: { value: 0 },
+  pomScale: { value: 1 },
+  groundDetail: { value: 1 },
 };
 
 const detailFallbacks = new Set<THREE.Texture>([
@@ -382,14 +388,14 @@ vec2 tbSampleNearShadow(vec3 worldPos, vec3 worldNormal) {
   float tbRad = 1.6 * uTbNearShadowParams.y;
   float tbBias = uTbNearShadowParams.z;
   float tbSum = 0.0;
-  for (int si = 0; si < 12; si++) {
-    float sr = sqrt((float(si) + 0.5) / 12.0);
+  for (int si = 0; si < 6; si++) {
+    float sr = sqrt((float(si) + 0.5) / 6.0);
     float sth = float(si) * 2.3999632 + tbPhi;
     vec2 soff = vec2(cos(sth), sin(sth)) * sr * tbRad;
     float sd = texture2D(uTbNearShadowMap, clamp(tbSc.xy + soff, vec2(0.0), vec2(1.0))).r;
     tbSum += step(tbSc.z - tbBias, sd);
   }
-  return vec2(tbSum * (1.0 / 12.0), tbFade);
+  return vec2(tbSum * (1.0 / 6.0), tbFade);
 }
 `;
 

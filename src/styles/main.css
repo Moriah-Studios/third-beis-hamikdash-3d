@@ -8947,3 +8947,23 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     padding: 0;
   }
 }
+
+/* Disable live backdrop-filter blur over the WebGL canvas on low / ultra_low quality tiers for faster desktop & mobile compositing */
+:is(html[data-quality='ultra_low'], html[data-quality='low']) :is(
+  .hud-top,
+  .hud-top .hud-brand,
+  .hud-top .hud-modes,
+  .hud-top .hud-guide,
+  .hud-top .hud-lang-select,
+  .hud-top :is(.hud-quick, .hud-more, .hud-search-btn),
+  .hud-bottom,
+  .hud-dock,
+  .hud-card,
+  .hud-stage,
+  .hud-live-pill,
+  .temple-minimap
+) {
+  background-color: rgba(13, 11, 8, 0.90);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

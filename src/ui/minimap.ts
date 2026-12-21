@@ -583,6 +583,10 @@ export class TempleMinimap {
   private worldZ = 0
   /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
   private amahScale = sharedAmahScale
+  private lastDrawnX = NaN
+  private lastDrawnZ = NaN
+  private lastDrawnYaw = NaN
+  private paintDirty = true
 
   constructor(private readonly onTeleport: (xAmos: number, zAmos: number) => void) {
     liveMaps.add(this)
@@ -668,6 +672,7 @@ export class TempleMinimap {
     this.collapsed = collapsed
     this.canvas.hidden = this.pill.hidden = collapsed
     this.element.dataset.collapsed = String(collapsed)
+    this.paintDirty = true
     this.caption()
     this.paint()
   }
@@ -683,6 +688,7 @@ export class TempleMinimap {
     this.close = !this.close
     this.named = undefined
     this.plan.width = 0
+    this.paintDirty = true
     this.caption()
     this.paint()
   }
@@ -709,11 +715,13 @@ export class TempleMinimap {
     const near = this.locate(event)?.near
     if (near === this.named?.at && this.named?.until === Infinity) return
     this.named = near && { at: near, until: Infinity }
+    this.paintDirty = true
     this.paint()
   }
 
   private readonly unpoint = () => {
     this.named = undefined
+    this.paintDirty = true
     this.paint()
   }
 
@@ -771,6 +779,7 @@ export class TempleMinimap {
     this.caption()
     this.current = undefined
     this.plan.width = 0
+    this.paintDirty = true
     this.paint()
   }
 
@@ -779,6 +788,7 @@ export class TempleMinimap {
     this.era = era
     this.named = undefined
     this.plan.width = 0
+    this.paintDirty = true
     this.caption()
     this.paint()
   }
@@ -790,13 +800,17 @@ export class TempleMinimap {
     this.named = undefined
     this.current = undefined
     this.plan.width = 0
+    this.paintDirty = true
     this.caption()
     this.paint()
   }
 
   setVisible(visible: boolean) {
     this.element.hidden = !visible
-    if (visible) this.paint()
+    if (visible) {
+      this.paintDirty = true
+      this.paint()
+    }
   }
 
   /** Reflect a story that temporarily hides the standing Temple (e.g. Aravnah's threshing floor or Churban). */
@@ -805,6 +819,7 @@ export class TempleMinimap {
     this.storyHidden = hidden
     this.storySceneId = hidden ? sceneId : null
     this.current = undefined
+    this.paintDirty = true
     this.caption()
     this.paint()
   }
@@ -823,6 +838,7 @@ export class TempleMinimap {
   setAmahScale(scale: number) {
     if (!(scale > 0) || scale === this.amahScale) return
     this.amahScale = scale
+    this.paintDirty = true
     this.place()
     this.paint()
   }
@@ -844,6 +860,7 @@ export class TempleMinimap {
     // The dot of the badge follows the viewer even while the map is folded.
     if (zone !== this.current) {
       this.current = zone
+      this.paintDirty = true
       const display = zone[baseLang(this.lang)]
       const yiZone = getLocaleContent(this.lang)?.minimapZones[zone.id]
       const yiEntry = getLocaleContent(this.lang)?.minimapUi.entryPrefix
@@ -869,6 +886,7 @@ export class TempleMinimap {
         this.gazis = gazis
         this.named = undefined
         this.plan.width = 0
+        this.paintDirty = true
       }
     }
     const pixels = Math.round(size * (window.devicePixelRatio || 1))
@@ -881,13 +899,27 @@ export class TempleMinimap {
       plan.scale(pixels / size, pixels / size)
       drawPlan(plan, this.era, this.lang, this.close, this.gazis, this.presentOnly)
       ctx.scale(pixels / size, pixels / size)
+      this.paintDirty = true
     }
-    ctx.clearRect(0, 0, size, size)
-    ctx.drawImage(this.plan, 0, 0, size, size)
-    ctx.save()
+    if (!this.presentOnly && this.named && performance.now() > this.named.until) {
+      this.named = undefined
+      this.paintDirty = true
+    }
     const frame = frameOf(this.era, this.close, this.presentOnly)
     const [x, z] = [this.x - frame.x, this.z - frame.z]
     const fit = Math.min(frame.scale, (center - 19) / Math.max(Math.abs(x), Math.abs(z), 1))
+    if (!this.paintDirty && Number.isFinite(this.lastDrawnX)) {
+      const movePx = Math.hypot(x - this.lastDrawnX, z - this.lastDrawnZ) * fit
+      const dYaw = Math.abs(Math.atan2(Math.sin(this.yaw - this.lastDrawnYaw), Math.cos(this.yaw - this.lastDrawnYaw)))
+      if (movePx < 0.35 && dYaw < 0.025) return
+    }
+    this.lastDrawnX = x
+    this.lastDrawnZ = z
+    this.lastDrawnYaw = this.yaw
+    this.paintDirty = false
+    ctx.clearRect(0, 0, size, size)
+    ctx.drawImage(this.plan, 0, 0, size, size)
+    ctx.save()
     ctx.translate(center + x * fit, center + z * fit)
     ctx.rotate(-this.yaw - Math.PI / 2)
     const cone = ctx.createRadialGradient(0, 0, 0, 0, 0, 25)
@@ -898,17 +930,21 @@ export class TempleMinimap {
     ctx.moveTo(0, 0)
     ctx.arc(0, 0, 25, -0.5, 0.5)
     ctx.fill()
+    const halo = ctx.createRadialGradient(0, 0, 1.5, 0, 0, 8.5)
+    halo.addColorStop(0, '#d8b37199')
+    halo.addColorStop(1, '#d8b37100')
+    ctx.fillStyle = halo
+    ctx.beginPath()
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2)
+    ctx.fill()
     ctx.beginPath()
     ctx.arc(0, 0, 3.3, 0, Math.PI * 2)
-    ctx.shadowColor = gold
-    ctx.shadowBlur = 8 * pixels / size
     ctx.fillStyle = '#fff1b0'
     ctx.fill()
     ctx.lineWidth = 1.3
     ctx.strokeStyle = '#59370d'
     ctx.stroke()
     ctx.restore()
-    if (!this.presentOnly && this.named && performance.now() > this.named.until) this.named = undefined
     if (!this.presentOnly && this.named) this.nameTag(ctx, this.named.at, frame)
   }
 

@@ -1359,6 +1359,7 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
     shader.uniforms.uAerialWideRect = aerial.uAerialWideRect;
     shader.uniforms.uJudeanRock = SHARED_DETAIL_MAPS.judeanRockDetail;
     shader.uniforms.uDetailReady = SHARED_DETAIL_MAPS.ready;
+    shader.uniforms.uTbGroundDetail = SHARED_DETAIL_MAPS.groundDetail;
     shader.uniforms.uTbNearShadowMap = SHARED_NEAR_SHADOW.uMap;
     shader.uniforms.uTbNearShadowMatrix = SHARED_NEAR_SHADOW.uMatrix;
     shader.uniforms.uTbNearShadowParams = SHARED_NEAR_SHADOW.uParams;
@@ -1374,7 +1375,8 @@ uniform float uAerialBlend;
 uniform vec4 uAerialNearRect;
 uniform vec4 uAerialWideRect;
 uniform sampler2D uJudeanRock;
-uniform float uDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
+uniform float uDetailReady;
+uniform float uTbGroundDetail;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -1438,7 +1440,7 @@ uniform float uDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NE
         }
         // Close-up tri-planar limestone/earth micro-detail (0 extra draws, 0 extra VRAM, fades cleanly past 180 m).
         float tbDetailDist = length(vTbWorld - cameraPosition);
-        float tbClose = (1.0 - smoothstep(45.0, 180.0, tbDetailDist)) * (1.0 - smoothstep(0.18, 0.90, tbPixel));
+        float tbClose = (1.0 - smoothstep(45.0, 180.0, tbDetailDist)) * (1.0 - smoothstep(0.18, 0.90, tbPixel)) * uTbGroundDetail;
         float tbSteep = smoothstep(0.12, 0.42, tbSlope);
         vec3 tbA = abs(tbN);
         vec3 tbW = tbA * tbA;
@@ -2932,6 +2934,7 @@ class ContactShadePass extends Pass {
   private readonly camera: THREE.PerspectiveCamera;
   readonly normalMaterial = new THREE.MeshNormalMaterial({ side: THREE.FrontSide });
   private readonly normalRenderTarget: THREE.WebGLRenderTarget;
+  private readonly aoRenderTarget: THREE.WebGLRenderTarget;
   readonly depthTexture: THREE.DepthTexture;
   get normalTexture(): THREE.Texture { return this.normalRenderTarget.texture; }
   private readonly shade = new THREE.ShaderMaterial({
@@ -2941,6 +2944,7 @@ class ContactShadePass extends Pass {
     blending: THREE.NoBlending,
     uniforms: {
       tDiffuse: { value: null },
+      tAo: { value: null },
       tDepth: { value: null },
       tNormal: { value: null },
       uAmount: { value: 1 },
@@ -2960,7 +2964,7 @@ class ContactShadePass extends Pass {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tDepth, tNormal;
+      uniform sampler2D tDiffuse, tAo, tDepth, tNormal;
       uniform float uAmount, uSamples, uContactShadow, uDaylight;
       uniform vec3 uSunViewDir, uClipMin, uClipMax;
       uniform mat4 uProj, uInvProj, uCamWorld;
@@ -2971,13 +2975,12 @@ class ContactShadePass extends Pass {
         vec4 view = uInvProj * clip;
         return view.xyz / max(view.w, 1e-5);
       }
+      #ifdef TB_AO_HALF_RES
       void main() {
-        vec4 c = texture2D(tDiffuse, vUv);
         float cDepth = texture2D(tDepth, vUv).r;
-        float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
         float ao = 1.0;
         float contactHit = 0.0;
-        if (cDepth < 0.9999 && light < 5.0) {
+        if (cDepth < 0.9999) {
           vec3 pHere = tbViewPos(vUv, cDepth);
           float dist = -pHere.z;
           vec3 nEnc = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
@@ -3014,7 +3017,7 @@ class ContactShadePass extends Pass {
             ao = clamp(1.0 - (occ / float(taps)) * 1.65 * distFade, 0.22, 1.0);
           }
           // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
-          if (uContactShadow > 0.01 && uDaylight > 0.01 && light < 3.6) {
+          if (uContactShadow > 0.01 && uDaylight > 0.01) {
             float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
             if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
               float reach = clamp(dist * 0.022, 0.40, 0.95);
@@ -3039,14 +3042,34 @@ class ContactShadePass extends Pass {
             }
           }
         }
+        gl_FragColor = vec4(ao, contactHit, 0.0, 1.0);
+      }
+      #else
+      void main() {
+        vec4 c = texture2D(tDiffuse, vUv);
+        float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
+        vec2 aoCs = vec2(1.0, 0.0);
+        if (light < 5.0) {
+          vec2 off = uTexel * 0.75;
+          vec2 s0 = texture2D(tAo, vUv + vec2(-off.x, -off.y)).rg;
+          vec2 s1 = texture2D(tAo, vUv + vec2( off.x, -off.y)).rg;
+          vec2 s2 = texture2D(tAo, vUv + vec2(-off.x,  off.y)).rg;
+          vec2 s3 = texture2D(tAo, vUv + vec2( off.x,  off.y)).rg;
+          aoCs = (s0 + s1 + s2 + s3) * 0.25;
+        }
+        float ao = aoCs.x;
+        float contactHit = aoCs.y;
         float k = uAmount * mix(0.30, 1.0, 1.0 - smoothstep(0.45, 2.2, light)) * (1.0 - smoothstep(2.0, 5.0, light));
         // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
         vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
         float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
         shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
         gl_FragColor = vec4(c.rgb * shade, c.a);
-      }`,
+      }
+      #endif`,
   });
+  private readonly aoMat: THREE.ShaderMaterial;
+  private readonly aoQuad: FullScreenQuad;
   private readonly screen = new FullScreenQuad(this.shade);
   private readonly hidden: THREE.Object3D[] = [];
   private readonly cachedTransparents: THREE.Object3D[] = [];
@@ -3069,7 +3092,9 @@ class ContactShadePass extends Pass {
 
   setSunDirection(dir: THREE.Vector3, moon = 0): void {
     this.sunDirWorld.copy(dir).normalize();
-    this.shade.uniforms.uDaylight!.value = 1 - THREE.MathUtils.clamp(moon, 0, 1);
+    const daylight = 1 - THREE.MathUtils.clamp(moon, 0, 1);
+    this.shade.uniforms.uDaylight!.value = daylight;
+    this.aoMat.uniforms.uDaylight!.value = daylight;
   }
 
   setResolutionScale(scale: number): void {
@@ -3160,11 +3185,16 @@ class ContactShadePass extends Pass {
     const w = Math.max(1, Math.floor(width * this.resolutionScale));
     const h = Math.max(1, Math.floor(height * this.resolutionScale));
     this.normalRenderTarget.setSize(w, h);
+    this.aoRenderTarget.setSize(w, h);
     (this.shade.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
+    (this.aoMat.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
   }
 
   updateGtaoMaterial(opts: { samples?: number }): void {
-    if (opts.samples !== undefined) this.shade.uniforms.uSamples!.value = opts.samples;
+    if (opts.samples !== undefined) {
+      this.shade.uniforms.uSamples!.value = opts.samples;
+      this.aoMat.uniforms.uSamples!.value = opts.samples;
+    }
   }
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
@@ -3181,6 +3211,16 @@ class ContactShadePass extends Pass {
       type: THREE.HalfFloatType,
       depthTexture: this.depthTexture,
     });
+    this.aoRenderTarget = new THREE.WebGLRenderTarget(16, 16, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+    });
+    this.aoMat = this.shade.clone();
+    this.aoMat.name = 'contact-shade-ao';
+    this.aoMat.defines = { TB_AO_HALF_RES: '' };
+    this.aoQuad = new FullScreenQuad(this.aoMat);
   }
 
   override render(
@@ -3246,7 +3286,7 @@ class ContactShadePass extends Pass {
       if (!mesh.visible || !mesh.parent || mesh.layers.mask === 0) continue;
       if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
         mesh.getWorldPosition(this.tmpObjPos);
-        if (this.tmpObjPos.distanceToSquared(camPos) > 22 * 22) {
+        if (this.tmpObjPos.distanceToSquared(camPos) > 14 * 14) {
           mesh.visible = false;
           hidden.push(mesh);
         }
@@ -3295,15 +3335,21 @@ class ContactShadePass extends Pass {
       for (const object of hidden) object.visible = true;
       hidden.length = 0;
     }
-    this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
-    this.shade.uniforms.tDepth!.value = this.depthTexture;
-    this.shade.uniforms.tNormal!.value = this.normalTexture;
-    (this.shade.uniforms.uProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrix);
-    (this.shade.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
-    (this.shade.uniforms.uCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
+    const contactShadow = 0.56 * THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.06, 0.22);
     this.tmpSunView.copy(this.sunDirWorld).transformDirection(this.camera.matrixWorldInverse).normalize();
-    (this.shade.uniforms.uSunViewDir!.value as THREE.Vector3).copy(this.tmpSunView);
-    this.shade.uniforms.uContactShadow!.value = 0.56 * THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.06, 0.22);
+    this.aoMat.uniforms.tDepth!.value = this.depthTexture;
+    this.aoMat.uniforms.tNormal!.value = this.normalTexture;
+    (this.aoMat.uniforms.uProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrix);
+    (this.aoMat.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
+    (this.aoMat.uniforms.uCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
+    (this.aoMat.uniforms.uSunViewDir!.value as THREE.Vector3).copy(this.tmpSunView);
+    this.aoMat.uniforms.uContactShadow!.value = contactShadow;
+    renderer.setRenderTarget(this.aoRenderTarget);
+    this.aoQuad.render(renderer);
+
+    this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
+    this.shade.uniforms.tAo!.value = this.aoRenderTarget.texture;
+    this.shade.uniforms.uContactShadow!.value = contactShadow;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.screen.render(renderer);
   }
@@ -3317,8 +3363,11 @@ class ContactShadePass extends Pass {
     this.cullableSet.clear();
     this.hidden.length = 0;
     this.normalRenderTarget.dispose();
+    this.aoRenderTarget.dispose();
     this.depthTexture.dispose();
     this.normalMaterial.dispose();
+    this.aoMat.dispose();
+    this.aoQuad.dispose();
     this.shade.dispose();
     this.screen.dispose();
   }
@@ -3429,7 +3478,7 @@ const DEFAULT_QUALITY: QualityPreset = 'low';
 /** Frame capture drives the engine moment by moment, and each moment must always look the same. */
 /** Lowest pixel ratio the frame-time governor will use on touch vs desktop HiDPI. */
 const GOVERNOR_FLOOR = 0.85;
-const DESKTOP_GOVERNOR_FLOOR = 1.25;
+const DESKTOP_GOVERNOR_FLOOR = 0.65;
 
 /** Read the GPU renderer string from the single primary WebGL context (zero extra GL contexts). */
 function readWebGLRendererName(renderer: THREE.WebGLRenderer): string {
@@ -3448,6 +3497,14 @@ function readWebGLRendererName(renderer: THREE.WebGLRenderer): string {
 /** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
 function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
   return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(readWebGLRendererName(renderer));
+}
+
+/** Detect integrated or entry-level desktop GPUs so auto-quality selects 'medium' instead of 'high' (zero extra GL contexts). */
+function isIntegratedDesktopGpu(renderer: THREE.WebGLRenderer): boolean {
+  const name = readWebGLRendererName(renderer);
+  if (!name) return false;
+  if (/RTX|GTX|GeForce|Quadro|Radeon RX|Arc A|Apple M[2-9]|Apple M1\s*(?:Pro|Max|Ultra)/i.test(name)) return false;
+  return /Intel|UHD|Iris|HD Graphics|Vega [3678]|Radeon\(TM\) Graphics|Radeon Graphics|Apple M1(?!\s*(?:Pro|Max|Ultra))|Apple GPU|Mesa/i.test(name);
 }
 /**
  * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
@@ -3778,6 +3835,8 @@ export class TempleEngine {
   private readonly nearTargetPos = new THREE.Vector3();
   private readonly nearLightMat = new THREE.Matrix4();
   private nearShadowHadMoving = true;
+  private nearShadowAge = 0;
+  private nearShadowSize = 0;
   private targetExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
   private currentExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
   private exposureSnapped = false;
@@ -3886,6 +3945,9 @@ export class TempleEngine {
       if (options.autoQuality && !isFastPreset(initialQuality) && isSoftwareWebGL(this.renderer)) {
         initialQuality = 'low';
         this.qualityPreset = 'low';
+      } else if (options.autoQuality && initialQuality === 'high' && isIntegratedDesktopGpu(this.renderer)) {
+        initialQuality = 'medium';
+        this.qualityPreset = 'medium';
       }
       targetFormat = targetOptions(this.renderer, samples);
       const { domElement } = this.renderer;
@@ -3977,7 +4039,7 @@ export class TempleEngine {
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, {
           ...options.terrain,
-          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : isIOS && isFastPreset(initialQuality) ? 0.45 : 1),
+          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : isIOS && isFastPreset(initialQuality) ? 0.45 : !isCapture() && isFastPreset(initialQuality) ? 0.6 : 1),
         });
 
     if (this.webgpu) {
@@ -4034,6 +4096,7 @@ export class TempleEngine {
       this.interiorRadiosity = grid;
     }
     this.interiorRadiosity.name = 'sanctuary-radiosity-probe';
+    this.interiorRadiosity.visible = false;
     this.scene.add(this.interiorRadiosity);
 
     this.visibility = new VisibilitySet(this.scene, this.renderer);
@@ -4128,6 +4191,9 @@ export class TempleEngine {
     const resizeSky = prevSky[0] !== nextSky[0] || prevSky[1] !== nextSky[1]
       || isFastPreset(this.qualityPreset) !== isFastPreset(preset);
     this.qualityPreset = preset;
+    SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;
+    SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;
+    this.updateInteriorRadiosity();
     if ((preset === 'high' || preset === 'ultra') && !this.dust) {
       this.dust = createAzarahDustMotes();
       if (this.tslBridge) this.dustSprites = this.dust.sprites();
@@ -4483,10 +4549,12 @@ export class TempleEngine {
       const prevExposureSnapped = this.exposureSnapped;
       const prevToneExposure = this.renderer.toneMappingExposure;
       const prevRadiosity = this.interiorRadiosity.intensity;
+      const prevRadiosityVisible = this.interiorRadiosity.visible;
       try {
         this.visibility.withProbeVisibility(() => {
           this.setInterior(1);
           this.interiorRadiosity.intensity = 0;
+          this.interiorRadiosity.visible = false;
           setInteriorReflectionEnvMap(null);
           setDevirReflectionEnvMap(null);
           const baked = this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir);
@@ -4510,6 +4578,7 @@ export class TempleEngine {
       } finally {
         this.setInterior(prevInterior);
         this.interiorRadiosity.intensity = prevRadiosity;
+        this.interiorRadiosity.visible = prevRadiosityVisible;
         this.currentExposure = prevCurrentExposure;
         this.targetExposure = prevTargetExposure;
         this.exposureSnapped = prevExposureSnapped;
@@ -4535,6 +4604,7 @@ export class TempleEngine {
     const prevExposureSnapped = this.exposureSnapped;
     const prevToneExposure = this.renderer.toneMappingExposure;
     const prevRadiosity = this.interiorRadiosity.intensity;
+    const prevRadiosityVisible = this.interiorRadiosity.visible;
     const prevShadowBox = this.shadowBox.clone();
     const prevShadowFocused = this.shadowFocused;
     const prevSkyPos = this.sky.position.clone();
@@ -4551,6 +4621,7 @@ export class TempleEngine {
         // Match interior skylight/environment attenuation inside the sealed Sanctuary.
         this.setInterior(1);
         this.interiorRadiosity.intensity = 0;
+        this.interiorRadiosity.visible = false;
         // Seed with neutral goldenRoom during capture so repeated re-bakes never compound energy into themselves.
         setInteriorReflectionEnvMap(null);
         setDevirReflectionEnvMap(null);
@@ -4605,6 +4676,7 @@ export class TempleEngine {
     } finally {
       this.setInterior(prevInterior);
       this.interiorRadiosity.intensity = prevRadiosity;
+      this.interiorRadiosity.visible = prevRadiosityVisible;
       this.currentExposure = prevCurrentExposure;
       this.targetExposure = prevTargetExposure;
       this.exposureSnapped = prevExposureSnapped;
@@ -4681,10 +4753,12 @@ export class TempleEngine {
 
   /** Smoothly blend Cycles-baked L2 SH multi-bounce radiosity across Ulam, Heichal, and Devir. */
   private updateInteriorRadiosity(camX?: number): void {
-    if (this.interior <= 0.001) {
+    if (this.interior <= 0.001 || isFastPreset(this.qualityPreset)) {
       this.interiorRadiosity.intensity = 0;
+      this.interiorRadiosity.visible = false;
       return;
     }
+    this.interiorRadiosity.visible = true;
     const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
     const x = camX ?? this.eye.x;
     const ulamX = heichal.x + (heichal.x - devir.x);
@@ -5005,24 +5079,31 @@ export class TempleEngine {
     this.nearDepthMaterial = null;
     this.nearShadowCam = null;
     this.nearFocusPos.set(1e9, 1e9, 1e9);
+    this.nearShadowAge = 0;
+    this.nearShadowSize = 0;
   }
 
-  /** Render a texel-snapped 2048² near-focus shadow cascade (~3.5 cm/texel) around the camera on WebGL2 High/Ultra. */
+  /** Render a texel-snapped near-focus shadow cascade around the camera on WebGL2 High/Ultra (throttled when only movers animate). */
   private updateNearShadow(cam: THREE.PerspectiveCamera, eye: THREE.Vector3): void {
     if (!this.usesNearShadow() || this.interior >= 0.85 || this.sun.intensity <= 0.05) {
       SHARED_NEAR_SHADOW.uParams.value.x = 0;
       return;
     }
+    const targetSize = this.qualityPreset === 'ultra' ? 2048 : 1536;
+    if (this.nearShadowTarget && this.nearShadowSize !== targetSize) {
+      this.disposeNearShadow();
+    }
     if (!this.nearShadowTarget || !this.nearShadowCam || !this.nearDepthMaterial) {
-      const depthTex = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType);
+      const depthTex = new THREE.DepthTexture(targetSize, targetSize, THREE.UnsignedIntType);
       depthTex.minFilter = THREE.NearestFilter;
       depthTex.magFilter = THREE.NearestFilter;
       depthTex.generateMipmaps = false;
-      this.nearShadowTarget = new THREE.WebGLRenderTarget(2048, 2048, {
+      this.nearShadowTarget = new THREE.WebGLRenderTarget(targetSize, targetSize, {
         depthBuffer: true,
         stencilBuffer: false,
         depthTexture: depthTex,
       });
+      this.nearShadowSize = targetSize;
       this.nearShadowCam = new THREE.OrthographicCamera(-36, 36, 36, -36, 1, 240);
       this.nearShadowCam.layers.set(2);
       this.nearDepthMaterial = new THREE.MeshDepthMaterial({ colorWrite: false, side: THREE.FrontSide });
@@ -5036,10 +5117,13 @@ export class TempleEngine {
     this.nearCenter.copy(eye).addScaledVector(this.nearForward, 14);
     const sameSun = this.nearSunDir.equals(sunDir);
     const movedSq = this.nearCenter.distanceToSquared(this.nearFocusPos);
-    if (!this.visibility.exact && sameSun && movedSq < 9 && !this.nearShadowHadMoving) {
-      SHARED_NEAR_SHADOW.uParams.value.x = 1;
-      return;
+    if (!this.visibility.exact && sameSun && movedSq < 9) {
+      if (!this.nearShadowHadMoving || ++this.nearShadowAge < 4) {
+        SHARED_NEAR_SHADOW.uParams.value.x = 1;
+        return;
+      }
     }
+    this.nearShadowAge = 0;
     // Snap focus center in light space to eliminate swimming/shimmering during camera pans.
     const nc = this.nearShadowCam;
     const dist = 120;
@@ -5047,7 +5131,7 @@ export class TempleEngine {
     nc.up.copy(UP);
     nc.lookAt(this.nearCenter);
     nc.updateMatrixWorld();
-    const texel = (radius * 2) / 2048;
+    const texel = (radius * 2) / targetSize;
     this.nearLightMat.copy(nc.matrixWorldInverse);
     this.nearTargetPos.copy(this.nearCenter).applyMatrix4(this.nearLightMat);
     this.nearTargetPos.x = Math.round(this.nearTargetPos.x / texel) * texel;
@@ -5083,7 +5167,7 @@ export class TempleEngine {
       this.nearSunDir.copy(sunDir);
       SHARED_NEAR_SHADOW.uMap.value = this.nearShadowTarget.depthTexture!;
       SHARED_NEAR_SHADOW.uMatrix.value.multiplyMatrices(nc.projectionMatrix, nc.matrixWorldInverse);
-      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / 2048, 0.00018, 0.025);
+      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / targetSize, 0.00018, 0.025);
     } finally {
       this.scene.overrideMaterial = prevOverride;
       this.scene.background = prevBg;
@@ -5182,7 +5266,14 @@ export class TempleEngine {
   }
 
   private activeViewportHeight(stereo: boolean): number {
-    if (!stereo) return this.renderer.domElement.height;
+    if (!stereo) {
+      const h = this.renderer.domElement.height;
+      if (this.visibility.exact) return h;
+      if (this.qualityPreset === 'ultra_low') return Math.min(h, 640);
+      if (this.qualityPreset === 'low') return Math.min(h, 800);
+      if (this.qualityPreset === 'medium') return Math.min(h, 1080);
+      return h;
+    }
     const xrEye = this.renderer.xr.getCamera().cameras[0] as (THREE.PerspectiveCamera & { viewport?: THREE.Vector4 }) | undefined;
     return xrEye?.viewport && xrEye.viewport.w > 0 ? xrEye.viewport.w : (this.renderer.domElement.height || 1440);
   }
@@ -5351,12 +5442,15 @@ export class TempleEngine {
     const cap = this.isTouchDevice ? Math.min(rawCap, 1.5) : rawCap;
     let ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), cap);
     if (this.fixedPixelRatio === undefined && this.drawWidth > 0 && this.drawHeight > 0) {
-      const maxPixels = this.qualityPreset === 'ultra' ? 8_300_000 : this.qualityPreset === 'high' ? 5_600_000 : Infinity;
-      if (Number.isFinite(maxPixels)) {
-        ratio = Math.min(ratio, Math.sqrt(maxPixels / Math.max(1, this.drawWidth * this.drawHeight)));
-      }
+      const maxPixels = this.qualityPreset === 'ultra' ? 8_300_000
+        : this.qualityPreset === 'high' ? 3_686_400
+          : this.qualityPreset === 'medium' ? 2_500_000
+            : this.qualityPreset === 'low' ? 1_600_000
+              : 1_000_000;
+      ratio = Math.min(ratio, Math.sqrt(maxPixels / Math.max(1, this.drawWidth * this.drawHeight)));
     }
-    return Math.max(0.75, ratio);
+    const minRatio = this.isTouchDevice ? 0.75 : isFastPreset(this.qualityPreset) ? 0.55 : 0.65;
+    return Math.max(minRatio, ratio);
   }
 
   /** The pixel ratio in use: the device's, within the preset's cap and the governor's. */
@@ -5406,7 +5500,6 @@ export class TempleEngine {
   noteFrame(now: number, moving: boolean): void {
     if (!this.governorEligible || this.disposed || this.renderer.xr.isPresenting) return;
     const base = this.presetPixelRatio();
-    if (!this.isTouchDevice && base <= 1.5) return;
     const floor = this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR;
     const last = this.govLast;
     this.govLast = moving ? now : 0;
@@ -5417,8 +5510,18 @@ export class TempleEngine {
     // About 45 frames: alpha = 2 / (45 + 1).
     this.govEma = this.govSamples === 0 ? dt : this.govEma + (dt - this.govEma) * 0.0435;
     this.govSamples++;
-    if (this.govSamples < 45) return;
     const current = this.governedRatio ?? base;
+    if (this.govSamples >= 20 && this.govEma > 45) {
+      this.govFastSince = 0;
+      if (now - this.govChangedAt < 2500 || current <= floor + 1e-6) return;
+      if (now - this.govRaisedAt < 20_000) {
+        this.govNoRaiseUntil = now + this.govHoldMs;
+        this.govHoldMs = Math.min(this.govHoldMs * 2, 120_000);
+      }
+      this.stepGovernor(Math.max(floor, Math.round((current - 0.15) * 100) / 100), now);
+      return;
+    }
+    if (this.govSamples < 45) return;
     if (this.govEma > 28) {
       this.govFastSince = 0;
       if (now - this.govChangedAt < 2500 || current <= floor + 1e-6) return;

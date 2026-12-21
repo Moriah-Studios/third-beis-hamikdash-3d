@@ -13043,6 +13043,7 @@ async function main() {
     await checkPass127PinchZoomResilience(vite);
     await checkPass134StageCalloutAndChromeFade(vite);
     await checkPass135Wave1Shittos(vite);
+    await checkPass128DesktopPerf();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -17208,6 +17209,80 @@ async function checkPass135Wave1Shittos(vite) {
   assert.equal(typeof presentDay.buildPresentDayMount, 'function');
 
   console.log('  PASS  Pass #135: Wave 1 Shittos (67 controls, 54 cm amah, colliders, setters & citation cleanups)');
+}
+
+function checkPass128DesktopPerf() {
+  console.log('\nPass #128: Desktop Performance (pixel caps, governor, radiosity culling, half-res AO, near shadow throttle, hero pool, minimap & CSS blur)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('const DESKTOP_GOVERNOR_FLOOR = 0.65;')
+      && !sceneSrc.includes('if (!this.isTouchDevice && base <= 1.5) return;'),
+    'scene.ts must lower DESKTOP_GOVERNOR_FLOOR to 0.65 and remove the base <= 1.5 governor early return',
+  );
+  assert.ok(
+    sceneSrc.includes('3_686_400') && sceneSrc.includes('2_500_000') && sceneSrc.includes('1_600_000') && sceneSrc.includes('1_000_000'),
+    'scene.ts presetPixelRatio must cap pixel counts across all quality tiers including low/medium/high',
+  );
+  assert.ok(
+    sceneSrc.includes('this.interiorRadiosity.visible = false;')
+      && sceneSrc.includes('if (this.interior <= 0.001 || isFastPreset(this.qualityPreset))')
+      && sceneSrc.includes('this.interiorRadiosity.visible = true;'),
+    'scene.ts must hide interiorRadiosity outdoors and on fast presets',
+  );
+  assert.ok(
+    sceneSrc.includes('aoRenderTarget') && sceneSrc.includes('TB_AO_HALF_RES') && sceneSrc.includes('this.aoQuad.render(renderer);'),
+    'scene.ts ContactShadePass must evaluate GTAO + contact shadows at half resolution',
+  );
+  assert.ok(
+    sceneSrc.includes('private nearShadowAge = 0;') && sceneSrc.includes('this.nearShadowAge < 4')
+      && sceneSrc.includes('const targetSize = this.qualityPreset === \'ultra\' ? 2048 : 1536;'),
+    'scene.ts updateNearShadow must throttle moving re-renders and size high tier at 1536',
+  );
+  assert.ok(
+    sceneSrc.includes('function isIntegratedDesktopGpu(')
+      && sceneSrc.includes('SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;')
+      && sceneSrc.includes('SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;'),
+    'scene.ts must auto-tier integrated desktop GPUs to medium and toggle pomScale/groundDetail on fast presets',
+  );
+
+  const shadersSrc = read('src/materials/shaders.ts');
+  assert.ok(
+    shadersSrc.includes('pomScale: { value: 1 }') && shadersSrc.includes('groundDetail: { value: 1 }')
+      && shadersSrc.includes('for (int si = 0; si < 6; si++)'),
+    'shaders.ts must expose pomScale/groundDetail uniforms and use 6-tap near-shadow PCF',
+  );
+
+  const heroSrc = read('src/builders/sculptedHumanLoader.ts');
+  assert.ok(
+    heroSrc.includes('const maxPoolFor = (q: QualityPreset): number => (q === \'ultra\' ? 24 : q === \'high\' ? 16 : 8);')
+      && heroSrc.includes('if (q === \'high\' || q === \'medium\') return \'lite\';')
+      && heroSrc.includes('node.castShadow = quality === \'ultra\';'),
+    'sculptedHumanLoader.ts must cap hero pool to 24/16/8, use lite tier on high, and cast hero shadows only on ultra',
+  );
+
+  const photoSrc = read('src/materials/photoTextures.ts');
+  assert.ok(
+    photoSrc.includes('mapPool(bootNames, 4, (n) => load(n, q))')
+      && photoSrc.includes('mapPool(bootBakedNames, 4, (n) => loadBakedPair(n, q, color, orm))'),
+    'photoTextures.ts upgradeExteriorPhotos must throttle downloads with mapPool(4)',
+  );
+
+  const minimapSrc = read('src/ui/minimap.ts');
+  assert.ok(
+    minimapSrc.includes('this.paintDirty') && !minimapSrc.includes('shadowBlur'),
+    'minimap.ts must dirty-check redraws and avoid per-frame ctx.shadowBlur',
+  );
+
+  const cssSrc = read('src/styles/main.css');
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    cssSrc.includes("html[data-quality='ultra_low'], html[data-quality='low']")
+      && mainSrc.includes('document.documentElement.dataset.quality = engine.quality;'),
+    'main.css must disable backdrop-filter on low/ultra_low and main.ts must sync dataset.quality',
+  );
+  console.log('  PASS  Pass #128: desktop & low-tier performance guards verified');
 }
 
 main().catch((err) => {

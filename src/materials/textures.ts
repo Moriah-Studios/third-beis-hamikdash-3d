@@ -301,6 +301,7 @@ export function addMacroVariation(
     shader.uniforms.uTbMicroScale = { value: isGold ? 3.2 : 4.2 };
     shader.uniforms.uTbMicroNormal = isGold ? SHARED_DETAIL_MAPS.beatenGoldNormal : SHARED_DETAIL_MAPS.stoneMicroNormal;
     shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
+    shader.uniforms.uTbPomScale = SHARED_DETAIL_MAPS.pomScale;
     shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
     shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
     shader.uniforms.uTbNearShadowMap = SHARED_NEAR_SHADOW.uMap;
@@ -331,7 +332,7 @@ export function addMacroVariation(
 
     let frag = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}`);
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbPomScale;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}`);
 
     // Compute 6-step tangent-space Parallax Occlusion Mapping offset unconditionally before map sampling.
     const pomHeader = /* glsl */ `
@@ -344,7 +345,7 @@ export function addMacroVariation(
         vec3 tbDpy = dFdy(vTbMacro);
         vec2 tbDux = dFdx(vMapUv);
         vec2 tbDuy = dFdy(vMapUv);
-        float tbPomFade = (1.0 - smoothstep(4.0, 22.0, tbCamDist)) * step(0.001, uTbPom) * uTbDetailReady;
+        float tbPomFade = (1.0 - smoothstep(4.0, 22.0, tbCamDist)) * step(0.001, uTbPom) * uTbDetailReady * uTbPomScale;
         if (tbPomFade > 0.01) {
           vec3 tbVdir = -tbCamVec / max(tbCamDist, 1e-4);
           vec3 tbR1 = cross(tbDpy, tbWorldN);

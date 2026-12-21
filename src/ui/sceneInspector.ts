@@ -8,6 +8,8 @@ import type { PickHit, SourcePicker } from '../engine/sourcePicker';
 const CLICK_SLOP = { mouse: 5, touch: 10 } as const;
 /** Shortest time between two hover searches, in milliseconds. */
 const HOVER_INTERVAL = 90;
+/** Longer hover cadence while the camera itself is moving under a resting pointer. */
+const VIEW_MOVE_HOVER_INTERVAL = 260;
 
 export interface SceneInspectorOptions {
   canvas: HTMLCanvasElement;
@@ -26,7 +28,10 @@ export class SceneInspector {
   private inside = false;
   private timer = 0;
   private nextSearch = 0;
+  private lastSearchAt = 0;
   private hovered = false;
+  private canvasRect: DOMRect | null = null;
+  private canvasRectAt = 0;
 
   constructor(options: SceneInspectorOptions) {
     this.options = options;
@@ -45,11 +50,12 @@ export class SceneInspector {
       this.clear();
     }, { signal });
     canvas.addEventListener('wheel', () => this.clear(), { signal, passive: true });
+    window.addEventListener('resize', () => { this.canvasRect = null; }, { signal, passive: true });
   }
 
   /** Call when the view has changed under a pointer that stands still. */
   viewMoved(): void {
-    if (this.inside && !this.press) this.schedule();
+    if (this.inside && !this.press) this.schedule(true);
   }
 
   dispose(): void {
@@ -80,9 +86,10 @@ export class SceneInspector {
     if (hit) this.options.open(hit.sourceId, hit.personKey);
   }
 
-  private schedule(): void {
+  private schedule(fromViewMove = false): void {
     if (this.timer) return;
-    this.timer = window.setTimeout(this.inspect, Math.max(0, this.nextSearch - performance.now()));
+    const minNext = fromViewMove ? this.lastSearchAt + VIEW_MOVE_HOVER_INTERVAL : 0;
+    this.timer = window.setTimeout(this.inspect, Math.max(0, Math.max(this.nextSearch, minNext) - performance.now()));
   }
 
   private readonly inspect = (): void => {
@@ -92,6 +99,7 @@ export class SceneInspector {
     const start = performance.now();
     const hit = this.search(x, y);
     const end = performance.now();
+    this.lastSearchAt = end;
     // On a slow machine, spend no more than a quarter of the time on hover.
     this.nextSearch = end + Math.max(HOVER_INTERVAL, (end - start) * 3);
     this.hovered = hit !== null;
@@ -100,7 +108,12 @@ export class SceneInspector {
   };
 
   private search(x: number, y: number): PickHit | null {
-    const box = this.options.canvas.getBoundingClientRect();
+    const now = performance.now();
+    if (!this.canvasRect || now - this.canvasRectAt > 500) {
+      this.canvasRect = this.options.canvas.getBoundingClientRect();
+      this.canvasRectAt = now;
+    }
+    const box = this.canvasRect;
     if (!box.width || !box.height) return null;
     return this.options.picker.pickHit(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
   }

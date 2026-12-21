@@ -1191,8 +1191,8 @@ export async function loadPhotorealisticTextures(
       }
       const { color, orm } = anisotropyFor(q, maxAnisotropy);
       const [fullPhotosList, fullBakedList] = await Promise.all([
-        Promise.all(bootNames.map((n) => load(n, q))),
-        Promise.all(bootBakedNames.map((n) => loadBakedPair(n, q, color, orm))),
+        mapPool(bootNames, 4, (n) => load(n, q)),
+        mapPool(bootBakedNames, 4, (n) => loadBakedPair(n, q, color, orm)),
       ]);
       const fullPhotos = Object.fromEntries(fullPhotosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
       const fullBaked = Object.fromEntries(fullBakedList) as Partial<Record<PhotoName, BakedPair | null>>;

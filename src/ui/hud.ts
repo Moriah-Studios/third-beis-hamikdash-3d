@@ -1411,6 +1411,14 @@ export class TempleHUD {
   private readonly landscapeShort = window.matchMedia('(max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px)');
   private stageResizeObserver?: ResizeObserver;
   private liveRowResizeObserver?: ResizeObserver;
+  private stageLabelRectsAt = 0;
+  private cachedTopRect: DOMRect | null = null;
+  private cachedLiveRect: DOMRect | null = null;
+  private cachedRailRect: DOMRect | null = null;
+  private cachedStageRect: DOMRect | null = null;
+  private cachedMapRect: DOMRect | null = null;
+  private cachedTopLimit = 72;
+  private cachedBottomLimit = 0;
   private sheet: SheetSize = 'normal';
   private dock: SheetDock = 'bottom';
   private drawerOpener: HTMLElement | null = null;
@@ -1447,6 +1455,7 @@ export class TempleHUD {
     this.draw();
     this.syncSheet();
     this.setMode(options.mode);
+    window.addEventListener('resize', () => { this.stageLabelRectsAt = 0; }, { signal: this.listeners.signal, passive: true });
   }
 
   get mode(): HudMode { return this.currentMode; }
@@ -2010,7 +2019,6 @@ export class TempleHUD {
     if (listed) this.syncFestivals();
     const { sequence, live } = state;
     this.syncStage(sequence, listed || shittahChanged || guideLoaded);
-    this.syncStageLabels();
     this.syncNowPlaying(chapter);
     const isNight = state.isNight ?? true;
     const momentChanged = this.changed('live', live?.moment ?? null);
@@ -2168,6 +2176,7 @@ export class TempleHUD {
     this.stageResizeObserver?.disconnect();
     const panel = this.ref('stage');
     const publish = (): void => {
+      this.stageLabelRectsAt = 0;
       const h = panel.hidden ? 0 : Math.ceil(panel.getBoundingClientRect().height);
       if (h > 0) this.element.style.setProperty('--hud-stage-h', `${h}px`);
       else this.element.style.removeProperty('--hud-stage-h');
@@ -2567,21 +2576,38 @@ export class TempleHUD {
     const eff = baseLang(this.lang);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const visibleRect = (el: HTMLElement | null | undefined): DOMRect | null => {
-      if (!el || el.hidden) return null;
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 ? r : null;
-    };
-    const topRect = visibleRect(this.element.querySelector<HTMLElement>('.hud-top'));
-    const liveRect = visibleRect(this.refs.get('liveRow'));
-    const railRect = visibleRect(this.refs.get('rail'));
-    const stageRect = visibleRect(this.refs.get('stage'));
-    const mapRect = visibleRect(this.element.querySelector<HTMLElement>('.temple-minimap'));
-    const topBottom = Math.max(topRect?.bottom ?? 0, liveRect?.bottom ?? 0);
-    const topLimit = Math.max(72, topBottom + 8);
-    let bottomLimit = vh - 64;
-    if (stageRect) bottomLimit = Math.min(bottomLimit, stageRect.top - 10);
-    if (railRect && railRect.top > vh * 0.5) bottomLimit = Math.min(bottomLimit, railRect.top - 10);
+    const now = performance.now();
+    if (now - this.stageLabelRectsAt > 250 || this.cachedBottomLimit === 0) {
+      const visibleRect = (el: HTMLElement | null | undefined): DOMRect | null => {
+        if (!el || el.hidden) return null;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 ? r : null;
+      };
+      const topRectNow = visibleRect(this.element.querySelector<HTMLElement>('.hud-top'));
+      const liveRectNow = visibleRect(this.refs.get('liveRow'));
+      const railRectNow = visibleRect(this.refs.get('rail'));
+      const stageRectNow = visibleRect(this.refs.get('stage'));
+      const mapRectNow = visibleRect(this.element.querySelector<HTMLElement>('.temple-minimap'));
+      const topBottom = Math.max(topRectNow?.bottom ?? 0, liveRectNow?.bottom ?? 0);
+      this.cachedTopLimit = Math.max(72, topBottom + 8);
+      let nextBottom = vh - 64;
+      if (stageRectNow) nextBottom = Math.min(nextBottom, stageRectNow.top - 10);
+      if (railRectNow && railRectNow.top > vh * 0.5) nextBottom = Math.min(nextBottom, railRectNow.top - 10);
+      this.cachedBottomLimit = nextBottom;
+      this.cachedTopRect = topRectNow;
+      this.cachedLiveRect = liveRectNow;
+      this.cachedRailRect = railRectNow;
+      this.cachedStageRect = stageRectNow;
+      this.cachedMapRect = mapRectNow;
+      this.stageLabelRectsAt = now;
+    }
+    const topRect = this.cachedTopRect;
+    const liveRect = this.cachedLiveRect;
+    const railRect = this.cachedRailRect;
+    const stageRect = this.cachedStageRect;
+    const mapRect = this.cachedMapRect;
+    const topLimit = this.cachedTopLimit;
+    const bottomLimit = this.cachedBottomLimit;
     const hitsRect = (cx: number, cy: number, r: DOMRect | null): boolean => Boolean(
       r && cx + 96 >= r.left && cx - 96 <= r.right && cy >= r.top - 10 && cy - 42 <= r.bottom,
     );
@@ -2747,6 +2773,7 @@ export class TempleHUD {
     toggle.setAttribute('aria-expanded', String(this.stageExpanded));
     this.write('stageToggle', t(this.lang, this.stageExpanded ? 'stageHideDetails' : 'stageShowDetails'));
     const publish = (): void => {
+      this.stageLabelRectsAt = 0;
       const h = panel.hidden ? 0 : Math.ceil(panel.getBoundingClientRect().height);
       if (h > 0) this.element.style.setProperty('--hud-stage-h', `${h}px`);
       else this.element.style.removeProperty('--hud-stage-h');

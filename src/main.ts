@@ -1331,6 +1331,7 @@ async function boot(): Promise<Temple> {
     deferSculptedFlora: fastBoot,
   });
   engine.renderer.info.autoReset = false;
+  document.documentElement.dataset.quality = engine.quality;
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
   let showPeople = engine.quality !== 'ultra_low';
@@ -4265,6 +4266,7 @@ async function boot(): Promise<Temple> {
     const prevQuality = engine.quality;
     const wasFast = prevQuality === 'low' || prevQuality === 'ultra_low';
     engine.setQuality(quality);
+    document.documentElement.dataset.quality = engine.quality;
     persistQuality(quality);
     if (quality !== 'ultra_low') {
       if (!kohanimLoaded && !showPeople) {
@@ -6141,6 +6143,10 @@ async function boot(): Promise<Temple> {
       for (const type of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown']) {
         window.addEventListener(type, noteInput, { capture: true, passive: true });
       }
+    } else {
+      for (const type of ['pointerdown', 'wheel', 'keydown']) {
+        window.addEventListener(type, noteInput, { capture: true, passive: true });
+      }
     }
     const cancelFollowOnUserInput = (ev: Event): void => {
       if (!followPersonKey) return;
@@ -6261,9 +6267,9 @@ async function boot(): Promise<Temple> {
         }
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
         const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
-        // After 8 s without input on a static touch view the decorative effects redraw at about 16 fps.
-        const deepIdle = coarsePointer && now - lastInput > 8000 && !playthroughCtrl?.active && exporting === null;
-        const idleInterval = deepIdle ? 60 : engine.quality === 'low' ? 38 : 33;
+        // After idle without input on a static view, gently pace decorative redraws.
+        const deepIdle = (coarsePointer ? now - lastInput > 8000 : now - lastInput > 10000) && !playthroughCtrl?.active && exporting === null;
+        const idleInterval = deepIdle ? (coarsePointer ? 60 : 55) : engine.quality === 'low' ? 38 : 33;
         if (!activePre && now - idleSince > 600 && now - lastDraw < idleInterval) {
           // Gently pace completely static views (~26–30 fps, ~16 fps when deeply idle) BEFORE per-frame shader/NPC/GTAO work.
           return;

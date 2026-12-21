@@ -103,6 +103,7 @@ interface CachedBox {
   matrix: Float32Array;
   instanceVersion: number;
   instanceCount: number;
+  lastBoxTime: number;
 }
 
 export interface PickHit {
@@ -399,6 +400,7 @@ export class SourcePicker {
         matrix: new Float32Array(16),
         instanceVersion: -2,
         instanceCount: -2,
+        lastBoxTime: 0,
       };
       this.boxes.set(mesh, cached);
     }
@@ -407,7 +409,16 @@ export class SourcePicker {
       && (replaced || cached.instanceVersion !== instanceVersion || cached.instanceCount !== instanceCount);
     if (replaced || instanceChanged || !SourcePicker.sameMatrix(worldElements, cached.matrix)) {
       if (isInstanced) {
-        if (instanceChanged || !instanced.boundingBox) instanced.computeBoundingBox();
+        const now = performance.now();
+        const reuseDynamicBox = !replaced
+          && instanced.boundingBox !== null
+          && instanced.instanceMatrix.usage === THREE.DynamicDrawUsage
+          && instanceCount <= cached.instanceCount
+          && now - cached.lastBoxTime < 400;
+        if (instanceChanged && (!reuseDynamicBox || !instanced.boundingBox)) {
+          instanced.computeBoundingBox();
+          cached.lastBoxTime = now;
+        }
         cached.box.copy(instanced.boundingBox!);
       } else {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();

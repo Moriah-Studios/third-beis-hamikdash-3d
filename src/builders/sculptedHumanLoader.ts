@@ -100,10 +100,10 @@ const ALL_HEADWEAR_ASSETS = [
   'headwear_beret_sculpt',
 ] as const;
 
-const PROMOTE_DIST_M = 28.0;
-const RELEASE_DIST_M = 32.0;
+const PROMOTE_DIST_M = 20.0;
+const RELEASE_DIST_M = 24.0;
 const TAU = Math.PI * 2;
-const maxPoolFor = (q: QualityPreset): number => (q === 'ultra' ? 64 : q === 'high' ? 56 : 16);
+const maxPoolFor = (q: QualityPreset): number => (q === 'ultra' ? 24 : q === 'high' ? 16 : 8);
 
 type RGB = readonly [number, number, number];
 
@@ -248,8 +248,8 @@ function hashKey(key: string): number {
 }
 
 function tierForQuality(q: QualityPreset): HeroAssetTier | null {
-  if (q === 'ultra' || q === 'high') return 'hd';
-  if (q === 'medium') return 'lite';
+  if (q === 'ultra') return 'hd';
+  if (q === 'high' || q === 'medium') return 'lite';
   return null;
 }
 
@@ -1073,7 +1073,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         case 'socket_hand_r': slot.socketHandR = node; break;
       }
       if (node instanceof THREE.SkinnedMesh) {
-        node.castShadow = quality === 'high' || quality === 'ultra';
+        node.castShadow = quality === 'ultra';
         node.receiveShadow = true;
         slot.skinnedMeshes.push(node);
         slot.skeletons.push(node.skeleton);
@@ -1614,7 +1614,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         frameCandidates.length = 0;
         allowedKeys.clear();
       } else {
-        const cast = next === 'high' || next === 'ultra';
+        const cast = next === 'ultra';
         for (const s of slots) for (const sm of s.skinnedMeshes) sm.castShadow = cast;
       }
     },

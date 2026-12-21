@@ -1137,6 +1137,7 @@ export function createTslSceneBridge(options: {
   const firePosNodes = SHARED_FIRE_LIGHTS.uPos.value.map((v) => uniform(v));
   const fireColNodes = SHARED_FIRE_LIGHTS.uCol.value.map((v) => uniform(v));
   const detailReadyNode = uniform(SHARED_DETAIL_MAPS.ready.value);
+  const groundDetailNode = uniform(SHARED_DETAIL_MAPS.groundDetail.value);
   const stoneMicroTex = uniformTexture(SHARED_DETAIL_MAPS.stoneMicroNormal.value);
   const beatenGoldTex = uniformTexture(SHARED_DETAIL_MAPS.beatenGoldNormal.value);
   const judeanRockTex = uniformTexture(SHARED_DETAIL_MAPS.judeanRockDetail.value);
@@ -1145,6 +1146,7 @@ export function createTslSceneBridge(options: {
   const clothMicroTex = uniformTexture(SHARED_DETAIL_MAPS.clothMicroNormal.value);
   textureUpdates.add(() => {
     detailReadyNode.value = SHARED_DETAIL_MAPS.ready.value;
+    groundDetailNode.value = SHARED_DETAIL_MAPS.groundDetail.value;
     if (stoneMicroTex.value !== SHARED_DETAIL_MAPS.stoneMicroNormal.value) stoneMicroTex.value = SHARED_DETAIL_MAPS.stoneMicroNormal.value;
     if (beatenGoldTex.value !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) beatenGoldTex.value = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
     if (judeanRockTex.value !== SHARED_DETAIL_MAPS.judeanRockDetail.value) judeanRockTex.value = SHARED_DETAIL_MAPS.judeanRockDetail.value;
@@ -1450,7 +1452,8 @@ export function createTslSceneBridge(options: {
     // Close-up tri-planar limestone/earth micro-detail (0 extra draws, 0 extra VRAM, fades cleanly past 180 m).
     const camDist = length(positionWorld.sub(cameraPosition));
     const closeEnv = float(1.0).sub(smoothstep(float(45.0), float(180.0), camDist))
-      .mul(float(1.0).sub(smoothstep(float(0.18), float(0.90), pixel)));
+      .mul(float(1.0).sub(smoothstep(float(0.18), float(0.90), pixel)))
+      .mul(groundDetailNode);
     const steep = smoothstep(float(0.12), float(0.42), slope);
     const absN = abs(n);
     const w2 = absN.mul(absN);
