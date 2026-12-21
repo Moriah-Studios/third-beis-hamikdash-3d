@@ -34,6 +34,7 @@ import {
   treadAt,
 } from './kohanim';
 import { GLSL_FIRE_LIGHTS, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS } from '../materials/shaders';
+import { createSculptedHeadManager, type SculptedHeadSkin, type SculptedHeadTarget } from './sculptedHeadUpgrade';
 
 export type DetailedDress =
   | 'kohen'
@@ -1025,6 +1026,7 @@ export function updateDetailedHumanMicroLife(
     rig.head.rotation.z += Math.sin(elapsed * 2.8 + seed * 0.7) * 0.028 * k;
     rig.rightArm.rotation.x -= (0.14 + 0.08 * Math.sin(elapsed * 3.2 + seed)) * k;
   }
+  sharedHumanBank?.updateSculptedHeads(elapsed);
 }
 
 export interface DetailedWalkOpts {
@@ -1121,6 +1123,7 @@ export function applyDetailedWalkGait(
 
 interface CachedDressSet {
   clothGeo: THREE.BufferGeometry;
+  headClothGeo: THREE.BufferGeometry;
   goldGeo: THREE.BufferGeometry | null;
 }
 
@@ -1161,6 +1164,8 @@ export class HumanAssetBank {
   private readonly shadowGeo: THREE.CircleGeometry;
   private readonly isShared: boolean;
   private readonly liveMeshes = new Set<WeakRef<THREE.SkinnedMesh>>();
+  private readonly sculptedHeads = createSculptedHeadManager();
+  private lastHeadUpdateT = -1;
   private castShadowEnabled = false;
   readonly clothMat: THREE.MeshStandardMaterial;
   readonly goldMat: THREE.MeshStandardMaterial;
@@ -1375,9 +1380,20 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
     });
     this.shadowGeo = new THREE.CircleGeometry(0.36, 18);
     liveHumanBanks.add(this);
+    this.sculptedHeads.setQuality(sharedHumanQuality);
     if (sharedHumanQuality !== 'medium' || sharedHumanMaterials) {
       this.setQuality(sharedHumanQuality, sharedHumanMaterials);
     }
+  }
+
+  registerSculptedHead(target: SculptedHeadTarget): () => void {
+    return this.sculptedHeads.register(target);
+  }
+
+  updateSculptedHeads(elapsed: number): void {
+    if (elapsed === this.lastHeadUpdateT) return;
+    this.lastHeadUpdateT = elapsed;
+    this.sculptedHeads.update(elapsed);
   }
 
   registerMesh(mesh: THREE.SkinnedMesh): void {
@@ -1393,6 +1409,7 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
   }
 
   setQuality(quality: QualityPreset, materials?: MaterialLibrary): void {
+    this.sculptedHeads.setQuality(quality);
     const rich = quality === 'high' || quality === 'ultra';
     this.castShadowEnabled = rich;
     const lib = (materials ?? sharedHumanMaterials) as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
@@ -1455,9 +1472,11 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
       sharedHumanBank = null;
     }
     liveHumanBanks.delete(this);
+    this.sculptedHeads.dispose();
     this.liveMeshes.clear();
     for (const set of this.cache.values()) {
       set.clothGeo.dispose();
+      set.headClothGeo.dispose();
       set.goldGeo?.dispose();
     }
     this.cache.clear();
@@ -2058,6 +2077,7 @@ function buildDressSet(
   // 2. SCULPTED ANATOMICAL HEAD (`plainHead` from `kohanim.ts`!)
   // -------------------------------------------------------------------------
   const headClothParts: THREE.BufferGeometry[] = [];
+  const headAccentParts: THREE.BufferGeometry[] = [];
   const headGoldParts: THREE.BufferGeometry[] = [];
 
   const turbanType = isKGZahav || isKGLavan ? 'mitznefes' : isKohen ? 'migbaas' : 'levi';
@@ -2141,7 +2161,7 @@ function buildDressSet(
   } else if (isKing) {
     turban.dispose();
     const crown = buildRoyalCrownGeo();
-    headClothParts.push(crown.clothGeo);
+    headAccentParts.push(crown.clothGeo);
     headGoldParts.push(crown.goldGeo);
   } else if (dress === 'woman_modern') {
     turban.dispose();
@@ -2193,11 +2213,12 @@ function buildDressSet(
         5,
         { color: () => TECHEILES },
       );
-      headClothParts.push(ptil.build());
+      headAccentParts.push(ptil.build());
     }
   }
 
   for (const p of headClothParts) p.translate(0, SKULL_ABOVE_NECK, 0);
+  for (const p of headAccentParts) p.translate(0, SKULL_ABOVE_NECK, 0);
   for (const p of headGoldParts) p.translate(0, SKULL_ABOVE_NECK, 0);
 
   // -------------------------------------------------------------------------
@@ -2244,7 +2265,6 @@ function buildDressSet(
   // Bone indices: 0=root, 1=torso, 2=head, 3=leftArm, 4=leftForearm, 5=rightArm, 6=rightForearm, 7=leftLeg, 8=rightLeg, 9=leftShin, 10=rightShin
   const clothSkinnedParts: { geo: THREE.BufferGeometry; bone: number }[] = [
     { geo: torsoMerged, bone: 1 },
-    { geo: mergeParts(headClothParts), bone: 2 },
     { geo: upperArm, bone: 3 },
     { geo: upperArm.clone(), bone: 5 },
     { geo: forearm, bone: 4 },
@@ -2254,6 +2274,9 @@ function buildDressSet(
     { geo: leftFoot, bone: 9 },
     { geo: rightFoot, bone: 10 },
   ];
+  if (headAccentParts.length) {
+    clothSkinnedParts.push({ geo: mergeParts(headAccentParts), bone: 2 });
+  }
   if (trouserLeg) {
     clothSkinnedParts.push(
       { geo: trouserLeg, bone: 7 },
@@ -2267,6 +2290,7 @@ function buildDressSet(
 
   return {
     clothGeo: mergeSkinnedParts(clothSkinnedParts, seated, true),
+    headClothGeo: mergeSkinnedParts([{ geo: mergeParts(headClothParts), bone: 2 }], seated, true),
     goldGeo: goldSkinnedParts.length ? mergeSkinnedParts(goldSkinnedParts, seated, false) : null,
   };
 }
@@ -2387,6 +2411,14 @@ export function buildDetailedHuman(
   bank.registerMesh(clothMesh);
   root.add(rootBone, clothMesh);
 
+  const headClothMesh = new THREE.SkinnedMesh(set.headClothGeo, bank.clothMat);
+  headClothMesh.name = 'proc-head-cloth';
+  headClothMesh.bind(skeleton, new THREE.Matrix4());
+  headClothMesh.boundingBox = HUMAN_BOUNDS_BOX.clone();
+  headClothMesh.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+  bank.registerMesh(headClothMesh);
+  root.add(headClothMesh);
+
   if (set.goldGeo) {
     const goldMesh = new THREE.SkinnedMesh(set.goldGeo, bank.goldMat);
     goldMesh.bind(skeleton, new THREE.Matrix4());
@@ -2395,6 +2427,103 @@ export function buildDetailedHuman(
     bank.registerMesh(goldMesh);
     root.add(goldMesh);
   }
+
+  const isWomanDress = dress === 'woman_shiloh' || dress === 'woman_sheni' || dress === 'woman_modern';
+  const isKingDress = dress === 'king_shlomo' || dress === 'king_agrippas';
+  const seedVal = opts.seed ?? 1.0;
+  const hairRgbForDress: RGB = isWomanDress
+    ? (dress === 'woman_modern' ? WOMAN_MODERN_PALETTES[womanVariant % WOMAN_MODERN_PALETTES.length]!.hair : HAIR_WOMAN)
+    : beardShade === 'grey' || elder
+      ? HAIR_GREY
+      : beardShade === 'brown'
+        ? HAIR_BROWN
+        : HAIR_DARK;
+  let headModel: SculptedHeadTarget['model'] = 'human_head_male_sculpt';
+  let headRole: SculptedHeadTarget['role'] = 'story_man';
+  let headSkin: SculptedHeadSkin = elder ? 'elder' : 'sephardi';
+  let headBeard = elder ? 'beard_long_sculpt' : 'beard_full_sculpt';
+  let headHw = 'headwear_turban_sculpt';
+  let headOffset: readonly [number, number, number] = [0, SKULL_ABOVE_NECK - 0.039, 0.004];
+  let headScale = 1.0;
+  if (isWomanDress) {
+    headModel = 'human_head_woman_sculpt';
+    headRole = 'story_woman';
+    headSkin = 'woman';
+    headBeard = 'none';
+    headOffset = [0, SKULL_ABOVE_NECK - 0.028, 0.004];
+    headHw = dress === 'woman_modern'
+      ? (['headwear_tichel_sculpt', 'headwear_beret_sculpt', 'headwear_sheitel_sculpt'][womanVariant % 3]!)
+      : 'headwear_tichel_sculpt';
+  } else if (isChild) {
+    headModel = 'human_head_child_sculpt';
+    headRole = 'story_child';
+    headSkin = 'woman';
+    headBeard = 'none';
+    headOffset = [0, SKULL_ABOVE_NECK - 0.040, 0.004];
+    headScale = 1.12;
+    headHw = dress === 'child_modern' ? 'headwear_serugah_sculpt' : 'none';
+  } else if (isKG) {
+    headSkin = 'gadol';
+    headBeard = 'beard_long_sculpt';
+    headHw = 'headwear_mitznefes_sculpt';
+  } else if (dress === 'kohen') {
+    headSkin = 'kohen';
+    headBeard = elder ? 'beard_long_sculpt' : 'beard_full_sculpt';
+    headHw = 'headwear_migbaat_sculpt';
+  } else if (dress === 'levi') {
+    headSkin = 'sephardi';
+    headBeard = 'beard_sephardi_sculpt';
+    headHw = 'headwear_turban_sculpt';
+  } else if (isKingDress) {
+    headSkin = 'sephardi';
+    headBeard = 'beard_full_sculpt';
+    headHw = 'none';
+  } else if (dress === 'civilian_shlishi_frum') {
+    if (modernStyle === 'chassidish' || modernStyle === 'yerushalmi') {
+      headSkin = elder ? 'elder' : 'ashkenazi';
+      headBeard = elder ? 'beard_long_sculpt' : 'beard_chassidic_sculpt';
+      headHw = 'headwear_shtreimel_sculpt';
+    } else if (modernStyle === 'brisk' || modernStyle === 'flat_hat' || modernStyle === 'chabad') {
+      headSkin = elder ? 'elder' : 'ashkenazi';
+      headBeard = modernStyle === 'chabad' ? 'beard_full_sculpt' : 'beard_neat_sculpt';
+      headHw = 'headwear_borsalino_sculpt';
+    } else if (modernStyle === 'bukharian') {
+      headSkin = 'sephardi';
+      headBeard = 'beard_sephardi_sculpt';
+      headHw = 'headwear_bukharian_sculpt';
+    } else if (modernStyle === 'teimani') {
+      headSkin = 'teimani';
+      headBeard = 'beard_teimani_sculpt';
+      headHw = 'headwear_serugah_sculpt';
+    } else if (modernStyle === 'ethiopian') {
+      headSkin = 'ethiopian';
+      headBeard = 'beard_ethiopian_sculpt';
+      headHw = 'headwear_serugah_sculpt';
+    } else if (modernStyle === 'sefardi' || modernStyle === 'sefardi_chacham') {
+      headSkin = elder ? 'elder' : 'sephardi';
+      headBeard = modernStyle === 'sefardi_chacham' ? 'beard_full_sculpt' : 'beard_sephardi_sculpt';
+      headHw = 'headwear_serugah_sculpt';
+    } else {
+      headSkin = elder ? 'elder' : 'ashkenazi';
+      headBeard = modernStyle === 'chazon_ish' ? 'beard_full_sculpt' : 'beard_neat_sculpt';
+      headHw = 'headwear_serugah_sculpt';
+    }
+  }
+  bank.registerSculptedHead({
+    parent: head,
+    model: headModel,
+    role: headRole,
+    skin: headSkin,
+    beard: headBeard,
+    headwear: headHw,
+    hairRgb: hairRgbForDress,
+    offset: headOffset,
+    scale: headScale,
+    seed: seedVal,
+    onActiveChange(active) {
+      headClothMesh.visible = !active;
+    },
+  });
 
   const handHold = new THREE.Group();
   handHold.position.set(0, -(MAN.foreArm + 0.04), 0.07);

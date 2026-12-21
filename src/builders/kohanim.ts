@@ -31,6 +31,7 @@ import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import type { QualityPreset } from '../engine/scene';
 import { isActivityActiveAtHour } from '../data/avodahSchedule';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
+import { createSculptedHeadManager, type SculptedHeadSkin } from './sculptedHeadUpgrade';
 
 export interface BuiltKohanim {
   group: THREE.Group;
@@ -5965,7 +5966,9 @@ class FigureWorkshop {
                       ? '|kinnor-10'
                       : piece.name === 'Migbaas' && station.activity === 'altar_fire'
                         ? '|migbaas'
-                        : '';
+                        : /^(Face|Eyes|Neck|Beard |Mitznefes|Turban|Migbaas)/.test(piece.name)
+                          ? '|proc-head'
+                          : '';
         const set = `${piece.hem ?? ''}|${piece.material}${sub}`;
         const list = sets.get(set);
         if (list) list.push(piece); else sets.set(set, [piece]);
@@ -6012,6 +6015,9 @@ class FigureWorkshop {
       if (material === 'tefillinLeather') {
         mesh.userData.isKohenGadolTefillin = true;
         mesh.visible = tefillinAllowed(slot);
+      }
+      if (/^(Face|Eyes|Neck|Beard |Mitznefes|Turban|Migbaas)/.test(name)) {
+        mesh.userData.isProceduralHead = true;
       }
       if (m.transparent) mesh.boundingSphere = (strands ??= mesh.boundingSphere!);
       if (material === 'distant' || material === 'shadow') mesh.castShadow = true;
@@ -7323,6 +7329,7 @@ interface StationFigure {
   shadow: GarmentMesh;
   shadowMid?: GarmentMesh;
   finest: number;
+  sculptedHeadActive?: boolean;
 }
 
 function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: Look, height: number, phase: number, batch?: Sculptor, blinkSeed = phase): StationFigure {
@@ -7666,8 +7673,64 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   group.name = 'Kohanim and Leviim';
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const figures: StationFigure[] = [];
+  const sculptedHeads = createSculptedHeadManager();
   const seen = new Map<Activity, number>();
   const beards = ['full', 'medium', 'fullRound', 'short', 'patriarch', 'medium', 'trimmed'] as const;
+  const syncProcHeadVis = (station: StationFigure): void => {
+    const isHydratedLod = station.finest < FAR.tier && station.lod.visible;
+    const skull = station.motion.skeleton.root.getObjectByName('joint: skull');
+    const activity = station.figure.userData.activity as Activity | undefined;
+    const stationId = String(station.figure.userData.station ?? station.figure.name ?? '').toLowerCase();
+    const isAltarAshWorker = station.role.garment === 'kohen_hedyot'
+      && (activity === 'altar_fire' || /terumas|altar|deshen|ember|ash/.test(stationId));
+    const twoWornLinen = station.figure.userData.terumasHaDeshenGarments === 'two_worn_linen';
+    if (skull) {
+      for (const ch of skull.children) {
+        if (ch.name.startsWith('sculpted-head-')) {
+          ch.visible = isHydratedLod;
+          if (isAltarAshWorker) {
+            const hw = ch.getObjectByName('sculpted-hw-headwear_migbaat_sculpt');
+            if (hw) hw.visible = !twoWornLinen;
+          }
+        }
+      }
+    }
+    const hideProc = Boolean(station.sculptedHeadActive) && isHydratedLod;
+    station.lod.traverse((obj) => {
+      if (obj.userData.isProceduralHead) {
+        if (isAltarAshWorker && obj.name === 'Migbaas' && twoWornLinen) obj.visible = false;
+        else obj.visible = !hideProc;
+      }
+    });
+  };
+  const hairRgbForKohen = (look: Look): readonly [number, number, number] => {
+    if (look.scan === 'gadol') return [0.42, 0.40, 0.38];
+    switch (look.hair ?? 0) {
+      case 1: return [0.04, 0.032, 0.028];
+      case 2: return [0.08, 0.05, 0.032];
+      case 3: return [0.18, 0.095, 0.048];
+      case 4: return [0.24, 0.09, 0.042];
+      case 5: return [0.32, 0.30, 0.27];
+      default: return look.scan === 'elderSage' ? [0.36, 0.34, 0.31] : [0.075, 0.048, 0.032];
+    }
+  };
+  const beardAssetForKohen = (beard: string): string => {
+    switch (beard) {
+      case 'gadol':
+      case 'patriarch': return 'beard_long_sculpt';
+      case 'fullRound': return 'beard_chassidic_sculpt';
+      case 'full': return 'beard_full_sculpt';
+      case 'medium': return 'beard_sephardi_sculpt';
+      default: return 'beard_neat_sculpt';
+    }
+  };
+  const skinForKohen = (scan: ScanName): SculptedHeadSkin => {
+    if (scan === 'gadol') return 'gadol';
+    if (scan === 'teimaniEthiopian') return 'teimani';
+    if (scan === 'sephardi') return 'sephardi';
+    if (scan === 'elderSage') return 'elder';
+    return 'kohen';
+  };
 
   // Reuse the common faces and garments within the FAR pass, then let all
   // intermediate parts go. Neither the workshop nor the cast retains this batch.
@@ -7736,6 +7799,33 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       gadolGlow = { light: glow, figure };
     }
     group.add(figure);
+    const skullBone = built.motion.skeleton.root.getObjectByName('joint: skull');
+    if (skullBone) {
+      const roleTag = gadol ? 'kohen_gadol' : station.garment === 'levi' ? 'levi' : 'kohen';
+      const hwName = gadol || (station.garment as string) === 'kohen_gadol_lavan'
+        ? 'headwear_mitznefes_sculpt'
+        : station.garment === 'levi'
+          ? 'headwear_turban_sculpt'
+          : 'headwear_migbaat_sculpt';
+      sculptedHeads.register({
+        parent: skullBone,
+        model: 'human_head_male_sculpt',
+        role: roleTag,
+        skin: skinForKohen(look.scan),
+        beard: beardAssetForKohen(look.beard),
+        headwear: hwName,
+        hairRgb: hairRgbForKohen(look),
+        offset: gadol ? [0, -0.039, -0.010] : [0, -0.039, 0.002],
+        ...(gadol ? { skullScale: [1.0, 1.0, 0.94] as const } : {}),
+        scale: 1.0,
+        seed: index * 17.3 + 1.1,
+        isSpeaker: station.activity === 'birchas_kohanim' || station.activity === 'levite_harp',
+        onActiveChange(active) {
+          built.sculptedHeadActive = active;
+          syncProcHeadVis(built);
+        },
+      });
+    }
   });
 
   let gadolBody: THREE.Object3D | undefined;
@@ -7885,6 +7975,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       }
       syncContactShadows();
       syncGadolGlow();
+      sculptedHeads.update(elapsed);
       return;
     }
     // An earlier era that is shown copies the joints of the stations it borrows, so those are always posed.
@@ -7907,6 +7998,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     }
     syncContactShadows();
     syncGadolGlow();
+    sculptedHeads.update(elapsed);
   };
 
   const update = (elapsed: number, only?: ReadonlySet<string> | THREE.Vector3, viewerArg?: THREE.Vector3): void => {
@@ -8111,6 +8203,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     if (!changed) return;
     // Update individual FAR mesh visibility so batched figures are never double-drawn.
     for (let i = 0; i < batchEntries.length; i++) batchEntries[i]!.farMesh.visible = batchActive[i] !== 1;
+    for (const st of figures) syncProcHeadVis(st);
     if (!activeCount) {
       distantBatchMesh.visible = false;
       distantBatchMesh.geometry.setDrawRange(0, 0);
@@ -8389,6 +8482,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         }
       });
     }
+    syncProcHeadVis(station);
   };
 
   const install = (station: StationFigure, target: number, pieces?: readonly Piece[]): void => {
@@ -8397,6 +8491,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     refreshPose(figures.indexOf(station));
     hydrate(workshop, station, target, pieces);
     applyShittahToStation(station, garmentShittah);
+    syncProcHeadVis(station);
     applyShadowQuality(station);
     rebuildDistantBatch();
     cast.onHydrated?.(station.figure, target);
@@ -8425,9 +8520,11 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       lodScale = KOHANIM_LOD_SCALE[quality];
       richShadows = quality === 'high' || quality === 'ultra';
       if (richShadows) void skinMaps.loadCharacterPhotos?.();
+      sculptedHeads.setQuality(quality);
       for (const station of figures) {
         applyLodDistances(station);
         applyShadowQuality(station);
+        syncProcHeadVis(station);
       }
     },
     setAvodahSchedule(hour: number, bypassGating: boolean, sunsetHour?: number) {
@@ -8565,6 +8662,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     },
     dispose() {
       stop();
+      sculptedHeads.dispose();
       for (const station of figures) figureMotions.delete(station.figure);
       chalilLinen.dispose();
       chalilSash.dispose();

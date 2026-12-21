@@ -86,7 +86,7 @@ const groups = [
     'aaa-silk-kapote-albedo', 'aaa-silk-kapote-normal',
     'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
     'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
-    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-woman',
+    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-woman', 'mh-skin-kohen', 'mh-skin-gadol',
   ] },
 ];
 

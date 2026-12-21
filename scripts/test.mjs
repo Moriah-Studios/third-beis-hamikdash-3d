@@ -3241,6 +3241,7 @@ async function checkPass111(vite) {
   for (const hat of [
     'headwear_borsalino_sculpt', 'headwear_shtreimel_sculpt', 'headwear_turban_sculpt', 'headwear_tichel_sculpt',
     'headwear_sheitel_sculpt', 'headwear_bukharian_sculpt', 'headwear_serugah_sculpt', 'headwear_beret_sculpt',
+    'headwear_migbaat_sculpt', 'headwear_mitznefes_sculpt',
   ]) {
     const master = path.join(ROOT, 'assets-src/models', `${hat}.glb`);
     const lite = path.join(ROOT, 'public/models/lite', `${hat}.glb`);
@@ -3250,6 +3251,35 @@ async function checkPass111(vite) {
       assert.equal(fs.readFileSync(file).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
     }
     assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${hat}: lite GLB must not exceed hd GLB size`);
+  }
+  {
+    const { NodeIO } = await import('@gltf-transform/core');
+    const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+    const { MeshoptDecoder } = await import('meshoptimizer');
+    await MeshoptDecoder.ready;
+    const hio = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+    const countTris = (doc) => doc.getRoot().listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((a, p) => a + ((p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3), 0), 0);
+    const reqMorphs = ['blink', 'smile', 'talk', 'brow', 'face_sephardi', 'face_teimani', 'face_ethiopian', 'face_broad'];
+    for (const hdName of ['human_head_male_sculpt', 'human_head_woman_sculpt', 'human_head_child_sculpt']) {
+      const master = path.join(ROOT, 'assets-src/models', `${hdName}.glb`);
+      const lite = path.join(ROOT, 'public/models/lite', `${hdName}.glb`);
+      const hd = path.join(ROOT, 'public/models/hd', `${hdName}.glb`);
+      for (const file of [master, lite, hd]) {
+        assert.ok(fs.existsSync(file), `Missing sacred head GLB: ${path.relative(ROOT, file)}`);
+        assert.equal(fs.readFileSync(file).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+      }
+      const lDoc = await hio.readBinary(fs.readFileSync(lite));
+      const lTris = countTris(lDoc);
+      assert.ok(lTris <= 6000, `${hdName} lite tri count ${lTris} exceeds 6000`);
+      const headMesh = lDoc.getRoot().listMeshes().find((m) => m.getName() === 'head_sculpt_mesh');
+      const names = headMesh?.getExtras()?.targetNames ?? [];
+      assert.deepEqual(names, reqMorphs, `${hdName} lite missing expected 8 morph targets`);
+    }
+    for (const hwName of ['headwear_migbaat_sculpt', 'headwear_mitznefes_sculpt']) {
+      const lDoc = await hio.readBinary(fs.readFileSync(path.join(ROOT, 'public/models/lite', `${hwName}.glb`)));
+      const lTris = countTris(lDoc);
+      assert.ok(lTris <= 6200, `${hwName} lite tri count ${lTris} exceeds 6200`);
+    }
   }
   const offlineTexSrc = read('src/engine/offlineCache.ts');
   const optTexSrc = read('scripts/optimize-textures.mjs');
@@ -3265,7 +3295,7 @@ async function checkPass111(vite) {
     'aaa-silk-kapote-albedo', 'aaa-silk-kapote-normal',
     'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
     'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
-    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-woman',
+    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-woman', 'mh-skin-kohen', 'mh-skin-gadol',
   ]) {
     const fp = path.join(ROOT, 'public/textures', `${w2Tex}.webp`);
     assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1000, `Missing Wave 2 human texture: ${w2Tex}.webp`);
@@ -18214,8 +18244,18 @@ async function checkAstraPipelineInvariants(vite) {
   const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
   assert.ok(loaderSrc.includes('blinkMorphIndex') && loaderSrc.includes('morphTargetDictionary') && !loaderSrc.includes('morphTargetInfluences[0] ='),
     'sculptedHumanLoader.ts must resolve blink morph via morphTargetDictionary');
+  assert.ok(loaderSrc.includes('chest_prop_mount'), 'sculptedHumanLoader.ts must center seated books/scrolls on chest_prop_mount');
+
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const humanFigsSrc = read('src/builders/humanFigures.ts');
+  assert.ok(kohanimSrc.includes('createSculptedHeadManager') && kohanimSrc.includes('|proc-head') && kohanimSrc.includes('isProceduralHead'),
+    'kohanim.ts must wire createSculptedHeadManager with |proc-head splitting');
+  assert.ok(humanFigsSrc.includes('createSculptedHeadManager') && humanFigsSrc.includes('headClothGeo') && humanFigsSrc.includes('updateSculptedHeads'),
+    'humanFigures.ts must wire createSculptedHeadManager with headClothGeo splitting');
 
   const authorHumansSrc = read('scripts/baku/author-aaa-humans.mjs');
+  assert.ok(authorHumansSrc.includes('dist3(p, j.hnd3L) < 0.24') && authorHumansSrc.includes('dist3(p, j.hnd3R) < 0.24'),
+    'author-aaa-humans.mjs must preserve full-length fingertips (0.24 m distal cutoff)');
   assert.ok(
     authorHumansSrc.includes("oidn: { type: 'boolean', default: false }")
       && authorHumansSrc.includes("OPENIMAGEDENOISE")

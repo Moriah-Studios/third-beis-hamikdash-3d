@@ -64,6 +64,9 @@ const ASSET_TIER_SIMPLIFY = {
     hd: { ratio: 0.68, error: 0.015 },
     lite: { ratio: 0.45, error: 0.025 },
   },
+  headwear_mitznefes_sculpt: {
+    lite: { ratio: 0.48, error: 0.008 },
+  },
 };
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */
@@ -220,18 +223,18 @@ async function createCompiler({ ratio, error }) {
       + (part.getIndices() ?? part.getAttribute('POSITION')).getCount() / (part.getMode() === 4 ? 3 : Infinity), 0), 0);
 
   /** Weighted per-mesh decimation for human_*_sculpt lite tier (keeps head morphs crisp while cutting heavy limbs/hair/garment/eye tris). */
-  const humanLiteSpec = (meshName) => {
-    if (meshName === 'head_sculpt_mesh') return { ratio: 0.55, error: 0.0025 };
+  const humanLiteSpec = (meshName, headOnly = false) => {
+    if (meshName === 'head_sculpt_mesh') return headOnly ? { ratio: 0.44, error: 0.003 } : { ratio: 0.55, error: 0.0025 };
     if (meshName === 'limbs_sculpt_mesh') return { ratio: 0.29, error: 0.005 };
     if (meshName === 'body_garment_mesh') return { ratio: 0.44, error: 0.004 };
-    if (meshName === 'scalp_hair_mesh') return { ratio: 0.58, error: 0.004 };
+    if (meshName === 'scalp_hair_mesh') return headOnly ? { ratio: 0.44, error: 0.005 } : { ratio: 0.58, error: 0.004 };
     if (/_eye_[lr]_mesh$/.test(meshName)) return { ratio: 0.25, error: 0.010 };
     if (meshName === 'tallis_mantle_mesh') return { ratio: 0.72, error: 0.003 };
     return { ratio: 0.68, error: 0.005 };
   };
-  const simplifyHumanLite = (doc) => {
+  const simplifyHumanLite = (doc, headOnly = false) => {
     for (const mesh of doc.getRoot().listMeshes()) {
-      const spec = humanLiteSpec(mesh.getName());
+      const spec = humanLiteSpec(mesh.getName(), headOnly);
       for (const prim of mesh.listPrimitives()) {
         if (prim.getMode() !== 4 || !prim.getIndices()) continue;
         simplifyPrimitive(prim, {
@@ -290,7 +293,7 @@ async function createCompiler({ ratio, error }) {
       const before = triangles(document);
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
-      const isHumanLite = tier === 'lite' && !override && /^human_.*_sculpt$/.test(assetName);
+      const isHumanLite = tier === 'lite' && !override && /^human_(?:head_)?.*_sculpt$/.test(assetName);
       const applySimplify = !isHumanLite && (Boolean(override) || (reduce && before >= 1500));
       const targetRatio = override?.ratio ?? ratio;
       const targetError = override?.error ?? error;
@@ -300,7 +303,7 @@ async function createCompiler({ ratio, error }) {
         dedup(), resample(), clean(), weld(),
       );
       if (isHumanLite) {
-        simplifyHumanLite(document);
+        simplifyHumanLite(document, assetName.startsWith('human_head_'));
         await document.transform(clean());
       }
       await document.transform(
