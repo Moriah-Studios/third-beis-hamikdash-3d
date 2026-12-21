@@ -2231,6 +2231,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   <title>Sign In · Translation Review · Third Beis HaMikdash</title>
   <style>
     *,*::before,*::after{box-sizing:border-box}
+    [hidden]{display:none!important}
     body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font-family:system-ui,-apple-system,sans-serif;padding:20px}
     main{width:min(440px,100%);padding:28px;border:1px solid rgba(226,182,90,.36);border-radius:12px;background:#15120f;text-align:center}
     .kicker{margin:0 0 6px;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;color:#e2b65a}
@@ -2241,7 +2242,6 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     .tab[aria-pressed="true"]{background:rgba(226,182,90,.18);color:#f3ead6}
     .form{display:grid;gap:12px;text-align:left}
     .field{display:grid;gap:6px}
-    .field[hidden]{display:none!important}
     label{font-size:.86rem;font-weight:600;color:#d6ccb6}
     input{width:100%;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid rgba(226,182,90,.28);background:#0c0a0d;color:#f3ead6;font-size:16px;font-family:inherit}
     input:focus{outline:2px solid #e2b65a;outline-offset:1px;border-color:#e2b65a}
@@ -2251,7 +2251,6 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     .pw-toggle:hover{border-color:#e2b65a;color:#e2b65a}
     .hint{font-size:.8rem;color:#b8ad96}
     .err{padding:10px 12px;border-radius:8px;border:1px solid rgba(224,108,108,.45);background:rgba(180,52,52,.18);color:#f8c7c7;font-size:.88rem;line-height:1.4}
-    .err[hidden]{display:none!important}
     .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:10px 18px;border:0;border-radius:8px;background:#e2b65a;color:#161108;font-weight:600;font-size:.96rem;text-decoration:none;cursor:pointer;font-family:inherit;margin-top:4px}
     .btn:hover:not(:disabled){background:#efc973}
     .btn:disabled{opacity:.6;cursor:wait}

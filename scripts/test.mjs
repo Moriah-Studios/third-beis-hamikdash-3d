@@ -14249,6 +14249,14 @@ async function checkPass117LanguageReview(vite) {
     assert.equal(gateResp.status, 200);
     const gateHtml = await gateResp.text();
     assert.ok(gateHtml.includes('/auth/google/login'), 'Gate page must link to /auth/google/login');
+    assert.ok(
+      /\[hidden\]\s*\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/.test(gateHtml),
+      'Gate page must force [hidden] elements to display:none !important so .form/.tabs/.btn/.divider honor hidden',
+    );
+    assert.ok(
+      /<form\b[^>]*id="force-pw-form"[^>]*\bhidden\b/.test(gateHtml),
+      'Gate page must render #force-pw-form hidden by default',
+    );
     assert.ok(!gateHtml.includes('translate-ok'), 'Gate page must not leak translate.html content');
 
     assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me'), authEnv)).status, 401);
