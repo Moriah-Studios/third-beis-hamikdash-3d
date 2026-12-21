@@ -50,7 +50,7 @@ const ALL_ERAS = [
   'bayis_shlishi',
 ];
 
-const ALL_KEILIM = [
+const CORE_KEILIM = [
   'aron_habris',
   'menorah',
   'shulchan',
@@ -77,7 +77,7 @@ Options:
   --expect-textures=<mode>          Assert manifest & model texture mode ("auto", "webp", "png", or "none")
   --expect-mode=<mode>              Assert manifest mode ("full" or "data-only")
   --expect-eras=<list|all|none>     Assert exact set of exported era IDs
-  --expect-keilim=<list|all|none>   Assert exact set of exported keilim IDs
+  --expect-keilim=<list|core|all|none> Assert exact set of exported keilim IDs
   --min-savings-pct=<percent>       Require at least N% total GLB savings when compression/textures active
   -h, --help                        Show this help message
 `);
@@ -144,7 +144,7 @@ function parseCliArgs(argv) {
   }
 
   const expectEras = parseExpectedIds(values['expect-eras'], ALL_ERAS, 'expect-eras');
-  const expectKeilim = parseExpectedIds(values['expect-keilim'], ALL_KEILIM, 'expect-keilim');
+  const expectKeilimRaw = values['expect-keilim'] ?? null;
 
   let minSavingsPct = null;
   if (values['min-savings-pct'] !== undefined) {
@@ -155,7 +155,7 @@ function parseCliArgs(argv) {
   }
 
   return { packDir, expectProfile: values['expect-profile'], expectModular: values['expect-modular'],
-    expectSize: values['expect-max-texture-size'], expectCompression, expectTextures, expectMode, expectEras, expectKeilim, minSavingsPct };
+    expectSize: values['expect-max-texture-size'], expectCompression, expectTextures, expectMode, expectEras, expectKeilimRaw, minSavingsPct };
 }
 
 function sha256Buffer(buf) {
@@ -889,9 +889,22 @@ async function main() {
       `Era models mismatch: expected [${expectedSorted.join(', ')}], got [${actualEraIds.join(', ')}]`,
     );
   }
-  if (opts.expectKeilim !== null) {
+  if (opts.expectKeilimRaw !== null) {
+    const trimmed = opts.expectKeilimRaw.trim();
+    const lower = trimmed.toLowerCase();
+    const catalogIds = [...keilimExpectedParts.keys()];
+    let expectedKeilim;
+    if (trimmed === '' || lower === 'none') {
+      expectedKeilim = [];
+    } else if (lower === 'core') {
+      expectedKeilim = [...CORE_KEILIM];
+    } else if (lower === 'all') {
+      expectedKeilim = [...catalogIds];
+    } else {
+      expectedKeilim = parseExpectedIds(trimmed, catalogIds.length > 0 ? catalogIds : CORE_KEILIM, 'expect-keilim');
+    }
     const actualKliIds = keilimEntries.map((e) => e?.id).filter(Boolean).sort();
-    const expectedSorted = [...opts.expectKeilim].sort();
+    const expectedSorted = [...new Set(expectedKeilim)].sort();
     check(
       JSON.stringify(actualKliIds) === JSON.stringify(expectedSorted),
       `Keilim models mismatch: expected [${expectedSorted.join(', ')}], got [${actualKliIds.join(', ')}]`,
@@ -1073,6 +1086,29 @@ async function main() {
       Array.isArray(rad?.bakedPbrTextures) && rad.bakedPbrTextures.length >= 25,
       'radiosity.json: bakedPbrTextures must list at least 25 companion maps',
     );
+    if (rad?.eraSanctuaryRadiosity !== undefined) {
+      for (const eraId of ALL_ERAS) {
+        const eraSet = rad.eraSanctuaryRadiosity?.[eraId];
+        check(eraSet && typeof eraSet === 'object', `radiosity.json: eraSanctuaryRadiosity missing ${eraId}`);
+        if (!eraSet || typeof eraSet !== 'object') continue;
+        for (const zone of ['ulam', 'heichal', 'devir']) {
+          const coeffs = eraSet[zone];
+          check(Array.isArray(coeffs) && coeffs.length === 9, `radiosity.json: ${eraId}.${zone} must contain 9 SH coefficients`);
+          if (Array.isArray(coeffs) && coeffs.length === 9) {
+            for (const tuple of coeffs) {
+              check(Array.isArray(tuple) && tuple.length === 3 && tuple.every(Number.isFinite),
+                `radiosity.json: ${eraId}.${zone} coefficient must be 3 finite numbers`);
+            }
+            const [r, g, b] = coeffs[0] ?? [0, 0, 0];
+            if (zone === 'ulam') {
+              check(r > 0 && g > 0 && b > 0, `radiosity.json: ${eraId}.ulam DC band must be positive RGB`);
+            } else {
+              check(r > g && g > b && b > 0, `radiosity.json: ${eraId}.${zone} DC band must be warm golden (r > g > b > 0)`);
+            }
+          }
+        }
+      }
+    }
   }
 
   const totalSavingsPct =

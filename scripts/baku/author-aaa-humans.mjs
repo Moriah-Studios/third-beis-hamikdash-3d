@@ -39,6 +39,7 @@ const { values: opts } = parseArgs({
     only: { type: 'string' },
     'keep-tmp': { type: 'boolean', default: false },
     'skip-project': { type: 'boolean', default: false },
+    oidn: { type: 'boolean', default: false },
   },
   strict: true,
 });
@@ -2417,7 +2418,8 @@ function setupStudio() {
   C.scene.render.engine = 'CYCLES';
   C.scene.cycles.device = 'CPU';
   C.scene.cycles.samples = 18;
-  C.scene.cycles.use_denoising = false;
+  C.scene.cycles.use_denoising = ${opts.oidn ? 'true' : 'false'};
+  ${opts.oidn ? "C.scene.cycles.denoiser = 'OPENIMAGEDENOISE';" : ''}
   C.scene.view_settings.view_transform = 'AgX';
   const world = D.worlds.new('QaWorld');
   world.use_nodes = true;

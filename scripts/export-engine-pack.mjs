@@ -56,7 +56,7 @@ const ALL_ERAS = [
 
 const DEFAULT_ERAS = ['bayis_shlishi', 'bayis_sheni'];
 
-const ALL_KEILIM = [
+const CORE_KEILIM = [
   'aron_habris',
   'menorah',
   'shulchan',
@@ -126,7 +126,8 @@ Options:
   --textures=<mode>      PBR texture compression: auto (core JPEG+PNG, default), webp (EXT_texture_webp), png (lossless), none
   --eras=<comma-list>    Era IDs to export as GLB (default: ${DEFAULT_ERAS.join(',')})
   --all-eras             Export all 6 historical & prophetic eras (${ALL_ERAS.join(',')})
-  --keilim=<comma-list>  Keilim IDs to export as GLB (default: ${ALL_KEILIM.join(',')})
+  --keilim=<sel>         Keilim IDs to export as GLB: core (default: ${CORE_KEILIM.join(',')}), all (all 51 Studio entries), or comma-list
+  --all-keilim           Export all 51 Keilim Studio entries as GLB
   --no-keilim            Skip Keilim Studio GLB exports
   --port=<port>          Local HTTP server port for headless GLB capture (default: 4185)
   -h, --help             Show this help message
@@ -162,6 +163,7 @@ function parseCliArgs(argv) {
       eras: { type: 'string' },
       'all-eras': { type: 'boolean', default: false },
       keilim: { type: 'string' },
+      'all-keilim': { type: 'boolean', default: false },
       'no-keilim': { type: 'boolean', default: false },
       port: { type: 'string', default: '4185' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -190,11 +192,37 @@ function parseCliArgs(argv) {
       ? parseListOption(values.eras, ALL_ERAS, 'eras')
       : [...DEFAULT_ERAS];
 
-  const keilim = values['no-keilim']
-    ? []
-    : values.keilim !== undefined
-      ? parseListOption(values.keilim, ALL_KEILIM, 'keilim')
-      : [...ALL_KEILIM];
+  if (values['no-keilim'] && (values['all-keilim'] || values.keilim !== undefined)) {
+    throw new Error('Cannot combine --no-keilim with --all-keilim or --keilim.');
+  }
+  if (values['all-keilim'] && values.keilim !== undefined && values.keilim.trim().toLowerCase() !== 'all') {
+    throw new Error('Cannot combine --all-keilim with a non-"all" --keilim selector.');
+  }
+  let keilimMode = 'core';
+  let keilim = [...CORE_KEILIM];
+  if (values['no-keilim']) {
+    keilimMode = 'none';
+    keilim = [];
+  } else if (values['all-keilim']) {
+    keilimMode = 'all';
+    keilim = null;
+  } else if (values.keilim !== undefined) {
+    const trimmed = values.keilim.trim();
+    const lower = trimmed.toLowerCase();
+    if (lower === 'all') {
+      keilimMode = 'all';
+      keilim = null;
+    } else if (lower === 'core' || trimmed === '') {
+      keilimMode = 'core';
+      keilim = [...CORE_KEILIM];
+    } else if (lower === 'none') {
+      keilimMode = 'none';
+      keilim = [];
+    } else {
+      keilimMode = 'custom';
+      keilim = [...new Set(trimmed.split(',').map((s) => s.trim()).filter(Boolean))];
+    }
+  }
 
   const outDir = path.resolve(ROOT, values.out);
   const dataOnly = Boolean(values['data-only']);
@@ -219,6 +247,7 @@ function parseCliArgs(argv) {
     compression,
     textures,
     eras,
+    keilimMode,
     keilim,
     port,
   };
@@ -834,11 +863,13 @@ async function exportDataPack(outDir, opts) {
         coordinateSystem: COORDINATE_SYSTEM,
         units: 'linear_irradiance_sh_l2',
         sanctuaryRadiosity: radiosityMod.SANCTUARY_RADIOSITY_SH,
+        eraSanctuaryRadiosity: radiosityMod.ERA_SANCTUARY_RADIOSITY_SH,
         bakedPbrTextures,
         sculptedHeroAssets,
       },
       {
         zones: Object.keys(radiosityMod.SANCTUARY_RADIOSITY_SH).length,
+        eras: Object.keys(radiosityMod.ERA_SANCTUARY_RADIOSITY_SH).length,
         bakedPbrTextures: bakedPbrTextures.length,
         sculptedHeroAssets: sculptedHeroAssets.length,
       },
@@ -853,10 +884,11 @@ async function exportDataPack(outDir, opts) {
     const relDataDir = path.relative(ROOT, dataDir);
     const displayDataDir = relDataDir && !relDataDir.startsWith('..') ? relDataDir : dataDir;
     console.log(`  Wrote ${Object.keys(manifestData).length} data files under ${displayDataDir}`);
+    const keilimIds = keilimCatalog.map(({ id }) => id);
     const keilimPartNames = new Map(
       keilimCatalog.map(({ id, parts }) => [id, parts.map(({ gltfNodeName }) => gltfNodeName)]),
     );
-    return { dataManifest: manifestData, keilimPartNames };
+    return { dataManifest: manifestData, keilimPartNames, keilimIds };
   } finally {
     await vite.close();
   }
@@ -1339,18 +1371,32 @@ async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   await fsp.mkdir(opts.outDir, { recursive: true });
 
-  const { dataManifest, keilimPartNames } = await exportDataPack(opts.outDir, opts);
+  const { dataManifest, keilimPartNames, keilimIds } = await exportDataPack(opts.outDir, opts);
+  let resolvedKeilim;
+  if (opts.keilimMode === 'all') {
+    resolvedKeilim = [...keilimIds];
+  } else if (opts.keilimMode === 'custom') {
+    for (const id of opts.keilim) {
+      if (!keilimIds.includes(id)) {
+        throw new Error(`Invalid value "${id}" for --keilim. Allowed: core, all, none, or any of: ${keilimIds.join(', ')}`);
+      }
+    }
+    resolvedKeilim = [...opts.keilim];
+  } else {
+    resolvedKeilim = [...opts.keilim];
+  }
+  const resolvedOpts = { ...opts, keilim: resolvedKeilim };
 
-  let models = { eras: [], keilim: [], ...(opts.modular ? { shared: [], shittos: [] } : {}) };
+  let models = { eras: [], keilim: [], ...(resolvedOpts.modular ? { shared: [], shittos: [] } : {}) };
   let gpuReport = null;
 
-  if (!opts.dataOnly) {
-    const res = await exportGlbModels(opts.outDir, opts, keilimPartNames);
+  if (!resolvedOpts.dataOnly) {
+    const res = await exportGlbModels(resolvedOpts.outDir, resolvedOpts, keilimPartNames);
     models = res.models;
     gpuReport = res.gpuReport;
     if (fs.existsSync(path.join(ROOT, 'assets-src', 'models'))) {
-      const heroArgs = [path.join(ROOT, 'scripts', 'compile-hero-assets.mjs'), `--out-pack=${opts.outDir}`];
-      if (opts.compression === 'none') heroArgs.push('--no-meshopt');
+      const heroArgs = [path.join(ROOT, 'scripts', 'compile-hero-assets.mjs'), `--out-pack=${resolvedOpts.outDir}`];
+      if (resolvedOpts.compression === 'none') heroArgs.push('--no-meshopt');
       console.log('  Compiling sculpted hero assets into engine pack...');
       execFileSync(process.execPath, heroArgs, { cwd: ROOT, stdio: 'inherit' });
     }
@@ -1358,8 +1404,8 @@ async function main() {
     console.log('[stage 2/3] Skipping Chromium GLB export (--data-only).');
   }
 
-  await finalizePack(opts.outDir, {
-    ...opts,
+  await finalizePack(resolvedOpts.outDir, {
+    ...resolvedOpts,
     dataManifest,
     models,
     gpuReport,

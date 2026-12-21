@@ -13025,6 +13025,7 @@ async function main() {
     await checkPass131KorbanosActionDetail(vite);
     await checkKeilimStudioEnvironment(vite);
     await checkTopBarScrollLock(vite);
+    await checkAstraPipelineInvariants(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16463,6 +16464,95 @@ async function checkTopBarScrollLock(vite) {
   }
 
   console.log('  PASS  Top Bar Scroll-Lock: overflow:clip on html/body/#ui/.hud, --hud-vv-top wired, print reset, scrollGuard exports & zero raw .scrollIntoView()');
+}
+
+async function checkAstraPipelineInvariants(vite) {
+  console.log('\nPipeline Review Invariants (90/90 Texture Parity, 6-Era Radiosity, Pinned MakeHuman, Named Blink, OIDN & 51-Keilim Export)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Texture inventory parity across disk, optimize-textures.mjs, and offlineCache.ts
+  const diskNames = fs.readdirSync(path.join(ROOT, 'public/textures'))
+    .filter((f) => f.endsWith('.webp'))
+    .map((f) => f.slice(0, -5))
+    .sort();
+  const optSrc = read('scripts/optimize-textures.mjs');
+  assert.ok(!optSrc.includes("'gold-cheruvim-relief'") && !optSrc.includes("'paroches-tapestry'"),
+    'optimize-textures.mjs must not reference absent legacy gold-cheruvim-relief / paroches-tapestry');
+  const offSrc = read('src/engine/offlineCache.ts');
+  const offBlock = offSrc.match(/export const CORE_TEXTURE_ASSETS[\s\S]*?\];/)?.[0] ?? '';
+  const offNames = [...offBlock.matchAll(/'textures\/([a-z0-9-]+)\.webp'/g)].map((m) => m[1]);
+  const offSet = new Set(offNames);
+  const diskSet = new Set(diskNames);
+  const missingInOpt = diskNames.filter((n) => !optSrc.includes(`'${n}'`));
+  assert.deepEqual(missingInOpt, [], `optimize-textures.mjs missing disk textures: ${missingInOpt.join(', ')}`);
+  const missingInOff = diskNames.filter((n) => !offSet.has(n));
+  const extraInOff = offNames.filter((n) => !diskSet.has(n));
+  assert.deepEqual(missingInOff, [], `offlineCache.ts CORE_TEXTURE_ASSETS missing disk textures: ${missingInOff.join(', ')}`);
+  assert.deepEqual(extraInOff, [], `offlineCache.ts CORE_TEXTURE_ASSETS lists absent textures: ${extraInOff.join(', ')}`);
+
+  // 2. Era-aware Cycles Sanctuary radiosity across all 6 canonical eras
+  const { ERA_SANCTUARY_RADIOSITY_SH, SANCTUARY_RADIOSITY_SH } = await vite.ssrLoadModule('/src/data/sanctuaryRadiosity.ts');
+  const allEras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  for (const eraId of allEras) {
+    const eraSet = ERA_SANCTUARY_RADIOSITY_SH[eraId];
+    assert.ok(eraSet, `ERA_SANCTUARY_RADIOSITY_SH missing ${eraId}`);
+    for (const zone of ['ulam', 'heichal', 'devir']) {
+      const coeffs = eraSet[zone];
+      assert.equal(coeffs.length, 9, `${eraId}.${zone} radiosity SH must have 9 RGB coefficients`);
+      for (const tuple of coeffs) {
+        assert.equal(tuple.length, 3, `${eraId}.${zone} SH coefficient must be RGB`);
+        for (const v of tuple) assert.ok(Number.isFinite(v), `${eraId}.${zone} SH coefficient must be finite`);
+      }
+      const [r, g, b] = coeffs[0];
+      if (zone === 'ulam') {
+        assert.ok(r > 0 && g > 0 && b > 0, `${eraId}.ulam DC band must be positive RGB, got ${coeffs[0]}`);
+      } else {
+        assert.ok(r > g && g > b && b > 0, `${eraId}.${zone} DC band must be warm golden (r > g > b > 0), got ${coeffs[0]}`);
+      }
+    }
+  }
+  assert.deepEqual(SANCTUARY_RADIOSITY_SH, ERA_SANCTUARY_RADIOSITY_SH.bayis_shlishi,
+    'SANCTUARY_RADIOSITY_SH must alias ERA_SANCTUARY_RADIOSITY_SH.bayis_shlishi');
+  assert.notDeepEqual(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni.devir, ERA_SANCTUARY_RADIOSITY_SH.bayis_shlishi.devir,
+    'Empty-Devir bayis_sheni SH must differ from bayis_shlishi');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('ERA_SANCTUARY_RADIOSITY_SH') && sceneSrc.includes('this.visibility.getEra()'),
+    'scene.ts must select sanctuary SH radiosity using ERA_SANCTUARY_RADIOSITY_SH and visibility.getEra()');
+
+  // 3. Pinned MakeHuman/MPFB2 reproducibility, named blink morph & optional OIDN QA
+  const fetchMhSrc = read('scripts/baku/fetch-makehuman-cc0.mjs');
+  assert.ok(!fetchMhSrc.includes('/master/'), 'fetch-makehuman-cc0.mjs must not fetch mutable /master/ URLs');
+  assert.ok(/MPFB_COMMIT\s*=\s*'[0-9a-f]{40}'/.test(fetchMhSrc) && /MH_COMMIT\s*=\s*'[0-9a-f]{40}'/.test(fetchMhSrc),
+    'fetch-makehuman-cc0.mjs must pin 40-hex commit SHAs for both MPFB2 and MakeHuman');
+  assert.ok((fetchMhSrc.match(/sha256:\s*'[0-9a-f]{64}'/g) ?? []).length === 13,
+    'fetch-makehuman-cc0.mjs must pin SHA-256 digests for all 13 assets');
+
+  const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
+  assert.ok(loaderSrc.includes('blinkMorphIndex') && loaderSrc.includes('morphTargetDictionary') && !loaderSrc.includes('morphTargetInfluences[0] ='),
+    'sculptedHumanLoader.ts must resolve blink morph via morphTargetDictionary');
+
+  const authorHumansSrc = read('scripts/baku/author-aaa-humans.mjs');
+  assert.ok(
+    authorHumansSrc.includes("oidn: { type: 'boolean', default: false }")
+      && authorHumansSrc.includes("OPENIMAGEDENOISE")
+      && authorHumansSrc.includes("C.scene.cycles.use_denoising = false;"),
+    'author-aaa-humans.mjs must support optional --oidn for QA sheets while keeping raw helpers undenoised',
+  );
+
+  // 4. Hero compiler help docs & 51-Keilim engine pack export/validation support
+  const compileSrc = read('scripts/compile-hero-assets.mjs');
+  assert.ok(compileSrc.includes('(default: 0.60)') && compileSrc.includes('(default: 0.004)'),
+    'compile-hero-assets.mjs help text must match actual defaults (0.60 / 0.004)');
+
+  const exportSrc = read('scripts/export-engine-pack.mjs');
+  assert.ok(exportSrc.includes('--all-keilim') && exportSrc.includes('eraSanctuaryRadiosity'),
+    'export-engine-pack.mjs must support --all-keilim and emit eraSanctuaryRadiosity');
+
+  const validateSrc = read('scripts/validate-engine-pack.mjs');
+  assert.ok(validateSrc.includes('eraSanctuaryRadiosity') && validateSrc.includes('expect-keilim=<list|core|all|none>'),
+    'validate-engine-pack.mjs must validate eraSanctuaryRadiosity and support core/all/custom --expect-keilim');
+
+  console.log(`  PASS  Pipeline Review Invariants (${diskNames.length}/${diskNames.length} textures, 6-era Cycles SH, pinned MakeHuman, named blink, --oidn QA, 0.60/0.004 docs & --all-keilim)`);
 }
 
 main().catch((err) => {

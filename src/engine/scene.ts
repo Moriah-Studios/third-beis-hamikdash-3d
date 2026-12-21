@@ -43,7 +43,8 @@ import {
   STUDIO_HEMISPHERE_SKY,
   createStudioEnvironmentScene,
 } from './studioEnvironment';
-import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
+import { ERA_SANCTUARY_RADIOSITY_SH, type SanctuaryRadiositySet } from '../data/sanctuaryRadiosity';
+import type { TempleEraId } from '../data/eras';
 import { createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette } from '../builders/sculptedOrnamentLoader';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
 
@@ -3709,9 +3710,7 @@ export class TempleEngine {
   private interiorProbeDirty = false;
   private lastInteriorBakeTime = -1e9;
   private readonly interiorRadiosity: THREE.LightProbe;
-  private readonly shUlam: THREE.SphericalHarmonics3;
-  private readonly shHeichal: THREE.SphericalHarmonics3;
-  private readonly shDevir: THREE.SphericalHarmonics3;
+  private readonly shByEra: Readonly<Record<TempleEraId, { readonly ulam: THREE.SphericalHarmonics3; readonly heichal: THREE.SphericalHarmonics3; readonly devir: THREE.SphericalHarmonics3 }>>;
   private readonly floraSwapper: SculptedAssetSwapper | null;
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
@@ -3963,10 +3962,20 @@ export class TempleEngine {
       }
       return sh;
     };
-    this.shUlam = shFromTuples(SANCTUARY_RADIOSITY_SH.ulam);
-    this.shHeichal = shFromTuples(SANCTUARY_RADIOSITY_SH.heichal);
-    this.shDevir = shFromTuples(SANCTUARY_RADIOSITY_SH.devir);
-    this.interiorRadiosity = new THREE.LightProbe(this.shHeichal.clone(), 0);
+    const shSetFromTuples = (set: SanctuaryRadiositySet) => ({
+      ulam: shFromTuples(set.ulam),
+      heichal: shFromTuples(set.heichal),
+      devir: shFromTuples(set.devir),
+    });
+    this.shByEra = {
+      mishkan: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.mishkan),
+      shiloh: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.shiloh),
+      bayis_rishon: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_rishon),
+      bayis_sheni_ezra: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni_ezra),
+      bayis_sheni: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni),
+      bayis_shlishi: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_shlishi),
+    };
+    this.interiorRadiosity = new THREE.LightProbe(this.shByEra.bayis_shlishi.heichal.clone(), 0);
     this.interiorRadiosity.name = 'sanctuary-radiosity-probe';
     this.scene.add(this.interiorRadiosity);
 
@@ -4595,16 +4604,17 @@ export class TempleEngine {
     const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
     const x = camX ?? this.eye.x;
     const ulamX = heichal.x + (heichal.x - devir.x);
-    let a = this.shHeichal;
-    let b = this.shHeichal;
+    const eraSh = this.shByEra[this.visibility.getEra()] ?? this.shByEra.bayis_shlishi;
+    let a = eraSh.heichal;
+    let b = eraSh.heichal;
     let t = 0;
     if (x > heichal.x) {
-      a = this.shHeichal;
-      b = this.shUlam;
+      a = eraSh.heichal;
+      b = eraSh.ulam;
       t = THREE.MathUtils.clamp((x - heichal.x) / Math.max(1e-3, ulamX - heichal.x), 0, 1);
     } else {
-      a = this.shHeichal;
-      b = this.shDevir;
+      a = eraSh.heichal;
+      b = eraSh.devir;
       t = THREE.MathUtils.clamp((heichal.x - x) / Math.max(1e-3, heichal.x - devir.x), 0, 1);
     }
     const coeffs = this.interiorRadiosity.sh.coefficients;

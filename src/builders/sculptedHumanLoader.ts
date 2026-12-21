@@ -176,6 +176,7 @@ interface PoolSlot {
   };
   boneRest: Record<string, { local: THREE.Quaternion; parentWorld: THREE.Quaternion; parentWorldInv: THREE.Quaternion }>;
   headMesh?: THREE.SkinnedMesh;
+  blinkMorphIndex?: number;
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
   socketHandR?: THREE.Object3D;
@@ -1064,7 +1065,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         node.receiveShadow = true;
         slot.skinnedMeshes.push(node);
         slot.skeletons.push(node.skeleton);
-        if (node.name === 'head_sculpt' && node.morphTargetInfluences?.length) slot.headMesh = node;
+        if (node.name === 'head_sculpt' && node.morphTargetInfluences?.length) {
+          slot.headMesh = node;
+          const dict = node.morphTargetDictionary;
+          slot.blinkMorphIndex = dict ? dict.blink : 0;
+        }
         const mat = node.material;
         if (mat instanceof THREE.MeshStandardMaterial) {
           const cloned = mat.clone();
@@ -1507,7 +1512,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     }
 
     // Deterministic staggered 3D eyelid blink with occasional natural double-blink
-    if (slot.headMesh?.morphTargetInfluences) {
+    if (
+      slot.headMesh?.morphTargetInfluences
+      && slot.blinkMorphIndex !== undefined
+      && slot.blinkMorphIndex >= 0
+      && slot.blinkMorphIndex < slot.headMesh.morphTargetInfluences.length
+    ) {
       const period = 3.4 + seed * 2.6;
       const tMod = (elapsedTime + seed * 7.0) % period;
       let blink = 0;
@@ -1518,7 +1528,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         const dt2 = tMod - 0.22;
         blink = dt2 < 0.05 ? dt2 / 0.05 : 1 - (dt2 - 0.05) / 0.08;
       }
-      slot.headMesh.morphTargetInfluences[0] = Math.max(0, Math.min(1, blink));
+      slot.headMesh.morphTargetInfluences[slot.blinkMorphIndex] = Math.max(0, Math.min(1, blink));
     }
   };
 
