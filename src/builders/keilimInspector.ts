@@ -84,6 +84,7 @@ import {
   type KinnorStringsOption,
   type KiyorMuchniOption,
   type KiyorPedestalOption,
+  type KodsheiAltarTopOption,
   type MagrefahFormOption,
   type MenorahGobletsOption,
   type NerMaaraviWicksOption,
@@ -113,7 +114,7 @@ import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, ty
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
-import type { ChoshenPouchOption, EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
+import type { BigdeiLavanGradeOption, ChoshenPouchOption, EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -1238,6 +1239,8 @@ type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   yomKippurGoralosMaterial?: GoralosMaterialOption;
   kinnorStringsEra?: KinnorStringsOption;
   choshenPouchCutaway?: ChoshenPouchOption;
+  bigdeiLavanGrade?: BigdeiLavanGradeOption;
+  kodsheiKodashimAltarTop?: KodsheiAltarTopOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
 
@@ -1307,6 +1310,8 @@ function studioShittah(): StudioShittah {
     yomKippurGoralosMaterial: ext?.yomKippurGoralosMaterial ?? 'gold_yehoshua_ben_gamla',
     kinnorStringsEra: ext?.kinnorStringsEra ?? 'seven_strings_temple',
     choshenPouchCutaway: ext?.choshenPouchCutaway ?? 'closed_breastplate',
+    bigdeiLavanGrade: ext?.bigdeiLavanGrade ?? 'chachamim_18_maneh',
+    kodsheiKodashimAltarTop: ext?.kodsheiKodashimAltarTop ?? 'floor_north_only',
   };
 }
 
@@ -2724,7 +2729,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Top Hearth Deck (Ma'arachah, 28⅔×28⅔ amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
+    const { root: hearthRoot, amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
     slab(g, lime, shiftBounds(a.top), 0.023);
     // Makom HaMa'arachah (BHB 2:8, Middos 3:1), as in the Third House: the 24⅔ × 24⅔ for the fires, with a low kerb of the same stone
     // and a bed darkened by the soot of the fires, inside the 1-amah walk of the Kohanim and the horns.
@@ -2763,6 +2768,37 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
         box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
         box(horn, hornShadow, [0, 0.39, 0], [0.576, 0.02, 0.576]);
         frame(horn, hornShadow, mid(0.40, size[1] - 0.025), 0.584, 0.584, size[1] - 0.425, 0.018);
+      }
+    }
+    const kodsheiTopMode = shittah.kodsheiKodashimAltarTop ?? 'floor_north_only';
+    hearthRoot.userData.kodsheiAltarTop = kodsheiTopMode;
+    if (kodsheiTopMode === 'whole_altar_top' || kodsheiTopMode === 'north_half_altar_top') {
+      const zoneCrimson = ctx.finish({ color: 0xa61c1c, roughness: 0.52, metalness: 0.08, side: THREE.FrontSide });
+      const zoneGold = ctx.finish({ color: 0xdcb24c, roughness: 0.34, metalness: 0.72, side: THREE.FrontSide });
+      zoneCrimson.userData.kodsheiAltarTop = kodsheiTopMode;
+      zoneGold.userData.kodsheiAltarTop = kodsheiTopMode;
+      const zoneHalf = 12.92;
+      const zoneSpan = zoneHalf * 2;
+      const trimY = a.topY - yOff + 0.025;
+      const zoneOverlay = at(g, [0, 0, zOff], kodsheiTopMode === 'whole_altar_top' ? 'Altar top kodshei whole' : 'Altar top kodshei north');
+      zoneOverlay.userData.kodsheiAltarTop = kodsheiTopMode;
+      if (kodsheiTopMode === 'whole_altar_top') {
+        frame(zoneOverlay, zoneCrimson, trimY, zoneSpan, zoneSpan, 0.028, 0.22);
+        frame(zoneOverlay, zoneGold, trimY + 0.004, zoneSpan + 0.28, zoneSpan + 0.28, 0.022, 0.045);
+        frame(zoneOverlay, zoneGold, trimY + 0.004, zoneSpan - 0.28, zoneSpan - 0.28, 0.022, 0.045);
+      } else {
+        for (const zLine of [-zoneHalf, 0]) {
+          box(zoneOverlay, zoneCrimson, [0, trimY, zLine], [zoneSpan + 0.22, 0.028, 0.22]);
+          for (const s of sides) {
+            box(zoneOverlay, zoneGold, [0, trimY + 0.004, zLine + s * 0.14], [zoneSpan + 0.32, 0.022, 0.045]);
+          }
+        }
+        for (const s of sides) {
+          box(zoneOverlay, zoneCrimson, [s * zoneHalf, trimY, -zoneHalf * 0.5], [0.22, 0.028, zoneHalf]);
+          for (const k of sides) {
+            box(zoneOverlay, zoneGold, [s * zoneHalf + k * 0.14, trimY + 0.004, -zoneHalf * 0.5], [0.045, 0.022, zoneHalf + 0.28]);
+          }
+        }
       }
     }
   }
@@ -3152,9 +3188,21 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
 
 function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const part = studioParts(ctx, 'bigdei_kehunah');
-  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: linen, meilTecheiles: baseBlue,
+  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: baseLinen, meilTecheiles: baseBlue,
     ephodFabric: brocade, avnetFabric: sash } = ctx.materials;
   const shittah = studioShittah();
+  const lavanGrade = shittah.bigdeiLavanGrade ?? 'chachamim_18_maneh';
+  const isPelusin = lavanGrade === 'r_meir_pelusin_12';
+  const linen = ctx.finish({
+    name: isPelusin ? 'studio-linen-pelusin-12' : 'studio-linen-royal-18',
+    color: isPelusin ? 0xf2efe6 : 0xfcfbf7,
+    map: baseLinen.map,
+    normalMap: baseLinen.normalMap,
+    roughness: isPelusin ? 0.78 : 0.58,
+    metalness: 0,
+    side: THREE.FrontSide,
+  });
+  linen.userData.bigdeiLavanGrade = lavanGrade;
   const techeilesHex = shittah.techeilesHue === 'radzyn_indigo' ? 0x142654 : 0x234ca4;
   const blue = ctx.finish({
     color: techeilesHex,

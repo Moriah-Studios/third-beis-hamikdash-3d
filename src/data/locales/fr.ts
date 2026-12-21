@@ -1285,6 +1285,93 @@ export const LOCALE_FR: LocalePack = {
         'Yéhochoua ben Gamla · Lots étincelants en or pur',
       ],
     },
+    yomKippurHeichalRoute: {
+      title: 'Parcours du Cohen Gadol dans le Héikhal à Yom Kippour (Yoma 51b)',
+      options: [
+        'R’ Yéhouda · Au sud, entre l’Autel d’or et la Ménora',
+        'R’ Méir · Au centre, entre l’Autel d’or et le Choul’han',
+        'R’ Yossé · Au nord, entre le Choul’han et le mur septentrional',
+      ],
+    },
+    yomKippurGoldenAltarSprinkling: {
+      title: 'Aspersions sur l’Autel d’or à Yom Kippour (Yoma 5:5)',
+      options: [
+        'Tanna Kamma · Fait le tour complet des quatre côtés pour chaque corne',
+        'R’ Éliézer · Reste immobile en un point et asperge les quatre cornes sur place',
+      ],
+    },
+    yomKippurUlamCrimsonStrip: {
+      title: 'Ruban cramoisi à la porte de l’Oulam à Yom Kippour (Yoma 6:8)',
+      options: [
+        'R’ Ichmaël · Bande de laine cramoisie à la porte de l’Oulam blanchissant au signal',
+        'Tanna Kamma et R’ Yéhouda · Sans ruban — relais de fanions sur les collines ou délai de 3 mil',
+      ],
+    },
+    birchasKohanimHeight: {
+      title: 'Hauteur des mains du Cohen Gadol lors de Birkath Cohanim (Téfila 14:9 ; Sota 38a)',
+      options: [
+        'Rambam · Mains élevées jusqu’au Tsits sans le dépasser',
+        'R’ Yéhouda · Mains élevées bien au-dessus du Tsits',
+      ],
+    },
+    terumasHaDeshenGarments: {
+      title: 'Vêtements sacerdotaux de Téroumath HaDéchen (Yoma 23b–24a)',
+      options: [
+        'R’ Yo’hanan · Les quatre Bigdéi Kéhouna complets',
+        'Rech Lakich · Seulement deux vêtements de lin usagés (Kétoneth et Mikhnasayim)',
+      ],
+    },
+    bigdeiLavanGrade: {
+      title: 'Qualité des Bigdéi Lavan de Yom Kippour (Yoma 3:7)',
+      options: [
+        'R’ Méir · 12 manés de Pélousin le matin et 800 zouz d’Hindouïn l’après-midi',
+        '‘Hakhamim · 18 manés le matin et 12 manés l’après-midi (30 manés au total)',
+      ],
+    },
+    hakhelBimahLocation: {
+      title: 'Emplacement de la Bima de Hakhel (Sota 41a–b ; Tossefta 7:8)',
+      options: [
+        'Tanna Kamma et Rambam · Estrade de bois dressée dans l’Azara',
+        'Rav ‘Hisda et Rachi · Estrade de bois dressée dans Ezrat Nachim',
+        'R’ Éliézer ben Yaakov · Estrade de bois sur l’esplanade du Har HaBayith',
+      ],
+    },
+    beisHaMokedLambsCorner: {
+      title: 'Angle de la chambre des agneaux dans Beith HaMoked (Middoth 1:6 ; Tamid 3:3)',
+      options: [
+        'Middoth 1:6 · Lichkath HaTélaïm dans l’angle sud-ouest de Beith HaMoked',
+        'Tamid 3:3 · Lichkath HaTélaïm dans l’angle nord-ouest de Beith HaMoked',
+      ],
+    },
+    heichalGreatGatePassage: {
+      title: 'Accès d’ouverture du Grand Portail du Héikhal (Middoth 4:2)',
+      options: [
+        'Tanna Kamma · Passe par le guichet nord Pichpech à l’intérieur du Héikhal',
+        'R’ Yéhouda · Emprunte un passage dans l’épaisseur de 6 coudées du mur entre les vantaux',
+      ],
+    },
+    thirteenVsFourteenProstrations: {
+      title: 'Treize ou quatorze prosternations au Temple (Chékalim 6:1–2)',
+      options: [
+        'Tanna Kamma · Treize prosternations habituelles dans le Sanctuaire',
+        'Maison de Rabban Gamliel · Quatorzième prosternation face à Dir HaEtsim et sa dalle surélevée',
+      ],
+    },
+    kodsheiKodashimAltarTop: {
+      title: 'Abattage des Kodchéi Kodachim au sommet de l’Autel (Zéva’him 6:1)',
+      options: [
+        'Tanna Kamma · Uniquement sur le dallage au nord de l’Autel',
+        'R’ Yossé · L’ensemble du plateau supérieur de l’Autel compte comme le nord',
+        'R’ Yossé ben R’ Yéhouda · Seule la moitié nord du sommet de l’Autel est valide',
+      ],
+    },
+    ezrasNashimInterior: {
+      title: 'Aménagement intérieur des chambres d’angle d’Ezrat Nachim (Middoth 2:5)',
+      options: [
+        'Tiféreth Israël · Chambres d’angle ouvertes munies d’un seul portail',
+        'Ezrat Cohanim · Chambres à double portail divisées par des cloisons intérieures en pierre',
+      ],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',

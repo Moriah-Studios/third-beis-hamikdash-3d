@@ -468,6 +468,57 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Michna Yoma 3:9, les deux lots de Yom Kippour étaient jadis sculptés dans du bois de buis pâle (Echkéroa).',
     'Selon Michna Yoma 3:9, Yéhochoua ben Gamla fit façonner les lots de Yom Kippour en or pur étincelant, ce qui lui valut un souvenir louable.',
   ],
+  yomKippurHeichalRoute: [
+    'Selon R’ Yéhouda (Yoma 51b), le Cohen Gadol traversait le Héikhal à Yom Kippour côté sud, entre l’Autel d’or et la Ménora.',
+    'Selon R’ Méir (Yoma 51b), le Cohen Gadol avançait au centre du Héikhal, entre l’Autel d’or et le Choul’han.',
+    'Selon R’ Yossé (Yoma 51b), le Cohen Gadol longeait le côté nord, entre le Choul’han et le mur septentrional du Héikhal.',
+  ],
+  yomKippurGoldenAltarSprinkling: [
+    'Selon le Tanna Kamma (Yoma 5:5), le Cohen Gadol faisait le tour des quatre côtés de l’Autel d’or pour appliquer le sang sur chacune de ses cornes.',
+    'Selon R’ Éliézer (Yoma 5:5), le Cohen Gadol demeurait immobile à sa place et appliquait le sang sur les quatre cornes sans faire le tour de l’Autel.',
+  ],
+  yomKippurUlamCrimsonStrip: [
+    'Selon R’ Ichmaël (Yoma 6:8), une bande de laine cramoisie attachée à la porte de l’Oulam blanchissait miraculeusement dès que le bouc atteignait le désert.',
+    'Selon le Tanna Kamma et R’ Yéhouda (Yoma 6:8), aucun ruban ne pendait à l’Oulam : des guetteurs agitaient des fanions de colline en colline, ou l’on comptait le temps de marche de trois mil jusqu’à Beith ‘Hiddoudo.',
+  ],
+  birchasKohanimHeight: [
+    'Selon le Rambam (Hilkhoth Téfila 14:9) et Sota 38a, le Cohen Gadol n’élevait ses mains lors de la bénédiction sacerdotale que jusqu’à la hauteur du Tsits, jamais au-dessus.',
+    'Selon R’ Yéhouda (Sota 38a), le Cohen Gadol élevait ses mains bien au-dessus du Tsits pendant Birkath Cohanim.',
+  ],
+  terumasHaDeshenGarments: [
+    'Selon R’ Yo’hanan (Yoma 23b–24a), le Cohen chargé de Téroumath HaDéchen revêtait l’ensemble des quatre vêtements sacerdotaux (Kétoneth, Mikhnasayim, Avnet et Migbaath).',
+    'Selon Rech Lakich (Yoma 23b–24a), il n’endossait pour le prélèvement des cendres que deux vêtements de lin usagés : la tunique (Kétoneth) et le pantalon (Mikhnasayim).',
+  ],
+  bigdeiLavanGrade: [
+    'Selon R’ Méir (Yoma 3:7), les vêtements de lin blanc du matin (Pélousin) valaient douze manés et ceux de l’après-midi (Hindouïn) huit cents zouz.',
+    'Selon les ‘Hakhamim (Yoma 3:7), les vêtements blancs du matin valaient dix-huit manés et ceux de l’après-midi douze manés, soit trente manés en tout.',
+  ],
+  hakhelBimahLocation: [
+    'Selon le Tanna Kamma et le Rambam (Sota 41a), l’estrade de bois du roi pour la lecture de Hakhel se dressait à l’intérieur de l’Azara.',
+    'Selon Rav ‘Hisda et Rachi (Sota 41b), la Bima en bois de la cérémonie de Hakhel était érigée dans Ezrat Nachim.',
+    'Selon R’ Éliézer ben Yaakov (Tossefta Sota 7:8), la Bima de Hakhel s’élevait sur la vaste esplanade du Har HaBayith.',
+  ],
+  beisHaMokedLambsCorner: [
+    'Selon Michna Middoth 1:6, la chambre des agneaux (Lichkath HaTélaïm) occupait l’angle sud-ouest de Beith HaMoked.',
+    'Selon Michna Tamid 3:3, la chambre des agneaux occupait l’angle nord-ouest de Beith HaMoked.',
+  ],
+  heichalGreatGatePassage: [
+    'Selon le Tanna Kamma (Middoth 4:2), le Cohen entrait par le petit guichet nord (Pichpech) dans le Héikhal et marchait à l’intérieur pour ouvrir le Grand Portail.',
+    'Selon R’ Yéhouda (Middoth 4:2), le Cohen circulait dans un étroit couloir aménagé dans l’épaisseur de six coudées du mur, entre les deux jeux de vantaux.',
+  ],
+  thirteenVsFourteenProstrations: [
+    'Selon Michna Chékalim 6:1, l’usage établi comptait treize prosternations au Sanctuaire face aux treize brèches du Soreg.',
+    'Selon Chékalim 6:1–2, les maisons de Rabban Gamliel et de R’ ‘Hanania S’gan HaCohanim observaient une quatorzième prosternation face à Dir HaEtsim, vers la dalle de marbre surélevée recouvrant l’Arche cachée.',
+  ],
+  kodsheiKodashimAltarTop: [
+    'Selon le Tanna Kamma (Zéva’him 6:1), l’abattage des offrandes très saintes (Kodchéi Kodachim) ne se faisait que sur le dallage au nord de l’Autel.',
+    'Selon R’ Yossé (Zéva’him 6:1), toute la surface supérieure de l’Autel possède le statut du nord et convient à l’abattage des Kodchéi Kodachim.',
+    'Selon R’ Yossé ben R’ Yéhouda (Zéva’him 6:1), seule la moitié septentrionale du sommet de l’Autel est valide, et non sa moitié méridionale.',
+  ],
+  ezrasNashimInterior: [
+    'Selon Tiféreth Israël sur Middoth 2:5, les quatre chambres d’angle d’Ezrat Nachim formaient des enceintes ouvertes pourvues chacune d’un unique portail.',
+    'Selon Ezrat Cohanim sur Middoth 2:5, chaque chambre d’angle possédait deux portails et des cloisons intérieures en pierre la partageant en travées.',
+  ],
 };
 
 export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

@@ -1468,6 +1468,93 @@ export const LOCALE_ES = {
         gold_yehoshua_ben_gamla: 'Yehoshúa ben Gamla · Suertes relucientes de oro puro',
       },
     },
+    yomKippurHeichalRoute: {
+      title: 'Recorrido del Cohén Gadol por el Heijal en Yom Kipur (Yomá 51b)',
+      options: {
+        south_altar_menorah: 'R. Yehudá · Por el sur, entre el Altar de Oro y la Menorá',
+        center_altar_shulchan: 'R. Meir · Por el centro, entre el Altar de Oro y el Shulján',
+        north_shulchan_wall: 'R. Yosé · Por el norte, entre el Shulján y el muro norte',
+      },
+    },
+    yomKippurGoldenAltarSprinkling: {
+      title: 'Asperjado sobre el Altar de Oro en Yom Kipur (Yomá 5:5)',
+      options: {
+        tanna_kamma_circuits: 'Tanna Kamma · Rodea los cuatro lados del Altar al aplicar la sangre en cada cuerno',
+        r_eliezer_stationary: 'R. Eliézer · Permanece quieto en un solo lugar aplicando la sangre en los cuatro cuernos',
+      },
+    },
+    yomKippurUlamCrimsonStrip: {
+      title: 'Cinta carmesí en el portal del Ulam en Yom Kipur (Yomá 6:8)',
+      options: {
+        r_ishmael_ulam_strip: 'R. Ishmael · Cinta de lana carmesí en la puerta del Ulam que se tornaba blanca',
+        relay_flags_no_strip: 'Tanna Kamma y R. Yehudá · Sin cinta — relevos con banderines en las colinas o espera de 3 mil',
+      },
+    },
+    birchasKohanimHeight: {
+      title: 'Altura de las manos del Cohén Gadol en Birkat Cohanim (Tefilá 14:9; Sotá 38a)',
+      options: {
+        rambam_below_tzitz: 'Rambam · Manos alzadas solo hasta la altura del Tzitz, sin sobrepasarlo',
+        r_yehudah_above_tzitz: 'R. Yehudá · Manos alzadas bien por encima del Tzitz',
+      },
+    },
+    terumasHaDeshenGarments: {
+      title: 'Vestiduras para Terumat HaDeshen (Yomá 23b–24a)',
+      options: {
+        four_bigdei_kehunah: 'R. Yojanán · Las cuatro vestiduras sacerdotales completas (Bigdei Kehuná)',
+        two_worn_linen: 'Reish Lakish · Solo dos prendas usadas de lino (Ketónet y Mijnasayim)',
+      },
+    },
+    bigdeiLavanGrade: {
+      title: 'Categoría de los Bigdei Laván de Yom Kipur (Yomá 3:7)',
+      options: {
+        r_meir_pelusin_12: 'R. Meir · 12 mané de Pelusín por la mañana y 800 zuz de Hinduín por la tarde',
+        chachamim_18_maneh: 'Jajamim · 18 mané por la mañana y 12 mané por la tarde (30 mané en total)',
+      },
+    },
+    hakhelBimahLocation: {
+      title: 'Ubicación de la Bimá de Hakhel (Sotá 41a–b; Tosefta 7:8)',
+      options: {
+        azarah_court: 'Tanna Kamma y Rambam · Tarima de madera erigida en la Azará',
+        ezras_nashim: 'Rav Jisdá y Rashi · Tarima de madera erigida en Ezrat Nashim',
+        har_habayis_plaza: 'R. Eliézer ben Yaakov · Tarima de madera en la explanada de Har HaBayit',
+      },
+    },
+    beisHaMokedLambsCorner: {
+      title: 'Esquina de la Cámara de los Corderos en Beit HaMoked (Middot 1:6; Tamid 3:3)',
+      options: {
+        middos_sw_corner: 'Middot 1:6 · Lishkat HaTlaim en la esquina suroeste de Beit HaMoked',
+        tamid_nw_corner: 'Tamid 3:3 · Lishkat HaTlaim en la esquina noroeste de Beit HaMoked',
+      },
+    },
+    heichalGreatGatePassage: {
+      title: 'Acceso para abrir el Gran Portal del Heijal (Middot 4:2)',
+      options: {
+        north_pishpesh_inside: 'Tanna Kamma · Ingresa por el postigo norte (Pishpesh) al interior del Heijal',
+        r_yehudah_wall_thickness: 'R. Yehudá · Camina dentro del grosor de 6 amot del muro entre ambos juegos de hojas',
+      },
+    },
+    thirteenVsFourteenProstrations: {
+      title: 'Trece frente a catorce prosternaciones en el Templo (Shekalim 6:1–2)',
+      options: {
+        thirteen_standard: 'Tanna Kamma · Trece prosternaciones habituales en el Santuario',
+        fourteen_dir_haetzim: 'Casa de Rabán Gamliel · Decimocuarta prosternación frente a Dir HaEtzim y su losa elevada',
+      },
+    },
+    kodsheiKodashimAltarTop: {
+      title: 'Degüello de Kodshei Kodashim sobre la cima del Altar (Zevajim 6:1)',
+      options: {
+        floor_north_only: 'Tanna Kamma · Solo sobre el pavimento al norte del Altar',
+        whole_altar_top: 'R. Yosé · Toda la superficie superior del Altar cuenta como norte',
+        north_half_altar_top: 'R. Yosé b. R. Yehudá · Solo la mitad norte de la cima del Altar es válida',
+      },
+    },
+    ezrasNashimInterior: {
+      title: 'Interior de las cámaras esquineras de Ezrat Nashim (Middot 2:5)',
+      options: {
+        tiferes_single_portal: 'Tiféret Israel · Cámaras esquineras abiertas con un solo portal de acceso',
+        ezras_kohanim_dual_bays: 'Ezrat Cohanim · Cámaras de doble portal divididas por tabiques interiores de piedra',
+      },
+    },
   },
 
   stories: {

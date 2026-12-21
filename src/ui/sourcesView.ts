@@ -256,6 +256,19 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   magrefahForm: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   choshenPouchCutaway: EVERY_ERA,
   yomKippurGoralosMaterial: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  // Wave 6 Shittos expansion.
+  yomKippurHeichalRoute: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  yomKippurGoldenAltarSprinkling: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  yomKippurUlamCrimsonStrip: SECOND_HOUSE,
+  birchasKohanimHeight: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  terumasHaDeshenGarments: EVERY_ERA,
+  bigdeiLavanGrade: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  hakhelBimahLocation: SECOND_HOUSE,
+  beisHaMokedLambsCorner: HEROD_ONLY,
+  heichalGreatGatePassage: HEROD_ONLY,
+  thirteenVsFourteenProstrations: HEROD_ONLY,
+  kodsheiKodashimAltarTop: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  ezrasNashimInterior: ['bayis_sheni', 'bayis_shlishi'],
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -381,6 +394,18 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   magrefahForm: ['magrefah'],
   choshenPouchCutaway: ['choshen_mishpat'],
   yomKippurGoralosMaterial: ['kalpi_goralos'],
+  yomKippurHeichalRoute: ['paroches', 'avodah_ketores'],
+  yomKippurGoldenAltarSprinkling: ['mizbeach_hazahav'],
+  yomKippurUlamCrimsonStrip: ['ulam', 'heichal_doors'],
+  birchasKohanimHeight: ['tzitz', 'ulam_steps'],
+  terumasHaDeshenGarments: ['kohen_hedyot', 'mizbeach_haolah'],
+  bigdeiLavanGrade: ['kohen_gadol', 'bigdei_kehunah_maintenance'],
+  hakhelBimahLocation: ['sheni_ezras_nashim'],
+  beisHaMokedLambsCorner: ['sheni_beis_hamoked'],
+  heichalGreatGatePassage: ['heichal_doors', 'sheni_lion_sanctuary'],
+  thirteenVsFourteenProstrations: ['sheni_ezras_nashim', 'aron_habris'],
+  kodsheiKodashimAltarTop: ['mizbeach_haolah', 'beis_hamitbachayim'],
+  ezrasNashimInterior: ['sheni_ezras_nashim'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -521,6 +546,21 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'magrefahForm': return { pos: [-38, 19.5, -5], target: [-42, 16.8, -8], fov: 38 };
     case 'choshenPouchCutaway': return kohenGadolView(era);
     case 'yomKippurGoralosMaterial': return { pos: [2, 19.5, -10], target: [8, 17.2, -15], fov: 44 };
+    case 'yomKippurHeichalRoute': return { pos: [-78, 30, 0], target: [-102, 23.5, 0], fov: 66 };
+    case 'yomKippurGoldenAltarSprinkling': return { pos: [-90.5, 25.8, 3.8], target: [-95, 23.8, 0], fov: 46 };
+    case 'yomKippurUlamCrimsonStrip': return { pos: [-26, 36, 12], target: [-51, 34, 0], fov: 56 };
+    case 'birchasKohanimHeight': return { pos: [-37, 27, 0], target: [-49, 23, 0], fov: 50 };
+    case 'terumasHaDeshenGarments':
+      if (era === 'mishkan' || era === 'shiloh') return { pos: [-49, 7.5, 10], target: [-59, 3.2, 0], fov: 50 };
+      if (era === 'bayis_rishon') return { pos: [10, 18, 18], target: [-13, 8, 0], fov: 52 };
+      return { pos: [8, 34, 24], target: [-13, 25, 0], fov: 52 };
+    case 'bigdeiLavanGrade': return kohenGadolView(era);
+    case 'hakhelBimahLocation': return { pos: [148, 56, 72], target: [76, 12, 0], fov: 58 };
+    case 'beisHaMokedLambsCorner': return { pos: [-54, 48, -96], target: [-84, 20, -68], fov: 54 };
+    case 'heichalGreatGatePassage': return { pos: [-57, 29, 2], target: [-69, 25, -6], fov: 58 };
+    case 'thirteenVsFourteenProstrations': return { pos: [118, 28, -22], target: [143, 6.5, -47], fov: 54 };
+    case 'kodsheiKodashimAltarTop': return { pos: [21, 40, -24], target: [-13, 24, -8], fov: 56 };
+    case 'ezrasNashimInterior': return { pos: [108, 30, -18], target: [142, 10, -47], fov: 54 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;

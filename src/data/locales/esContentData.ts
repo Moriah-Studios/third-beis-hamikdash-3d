@@ -474,6 +474,57 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Mishná Yomá 3:9, las dos suertes de Yom Kipur eran originalmente de madera pálida de boj (Eshkeroá) cuidadosamente tallada.',
     'Según Mishná Yomá 3:9, Yehoshúa ben Gamla mandó fabricar las suertes de Yom Kipur en oro puro reluciente, por lo que fue recordado con elogio.',
   ],
+  yomKippurHeichalRoute: [
+    'Según R. Yehudá (Yomá 51b), el Cohén Gadol cruzaba el Heijal en Yom Kipur por el lado sur, entre el Altar de Oro y la Menorá.',
+    'Según R. Meir (Yomá 51b), el Cohén Gadol avanzaba por el centro del Heijal, entre el Altar de Oro y el Shulján.',
+    'Según R. Yosé (Yomá 51b), el Cohén Gadol caminaba por el lado norte, entre el Shulján y el muro septentrional del Heijal.',
+  ],
+  yomKippurGoldenAltarSprinkling: [
+    'Según el Tanna Kamma (Yomá 5:5), el Cohén Gadol rodeaba los cuatro lados del Altar de Oro para aplicar la sangre sobre cada uno de sus cuernos.',
+    'Según R. Eliézer (Yomá 5:5), el Cohén Gadol permanecía inmóvil en su sitio y aplicaba la sangre sobre los cuatro cuernos sin rodear el Altar.',
+  ],
+  yomKippurUlamCrimsonStrip: [
+    'Según R. Ishmael (Yomá 6:8), una cinta de lana carmesí atada a la puerta del Ulam se tornaba blanca en cuanto el macho cabrío llegaba al desierto.',
+    'Según el Tanna Kamma y R. Yehudá (Yomá 6:8), no había cinta en el Ulam: centinelas agitaban banderines desde las colinas o se calculaba la caminata de tres mil hasta Beit Jidudo.',
+  ],
+  birchasKohanimHeight: [
+    'Según el Rambam (Hiljot Tefilá 14:9) y Sotá 38a, el Cohén Gadol alzaba sus manos en Birkat Cohanim solo hasta la altura del Tzitz, nunca por encima.',
+    'Según R. Yehudá (Sotá 38a), el Cohén Gadol elevaba sus manos bien por encima del Tzitz durante la bendición sacerdotal.',
+  ],
+  terumasHaDeshenGarments: [
+    'Según R. Yojanán (Yomá 23b–24a), el Cohén que realizaba Terumat HaDeshen vestía las cuatro prendas sacerdotales completas (Ketónet, Mijnasayim, Avnet y Migbáat).',
+    'Según Reish Lakish (Yomá 23b–24a), para retirar las cenizas vestía únicamente dos prendas usadas de lino: la túnica (Ketónet) y los pantalones (Mijnasayim).',
+  ],
+  bigdeiLavanGrade: [
+    'Según R. Meir (Yomá 3:7), las vestiduras blancas de lino de la mañana (Pelusín) valían doce mané y las de la tarde (Hinduín) ochocientos zuz.',
+    'Según los Jajamim (Yomá 3:7), las vestiduras blancas de la mañana valían dieciocho mané y las de la tarde doce mané, sumando treinta mané en total.',
+  ],
+  hakhelBimahLocation: [
+    'Según el Tanna Kamma y el Rambam (Sotá 41a), la tarima de madera del rey para la lectura de Hakhel se levantaba dentro de la Azará.',
+    'Según Rav Jisdá y Rashi (Sotá 41b), la Bimá de madera de la ceremonia de Hakhel se erigía en Ezrat Nashim.',
+    'Según R. Eliézer ben Yaakov (Tosefta Sotá 7:8), la Bimá de Hakhel se emplazaba en la amplia explanada de Har HaBayit.',
+  ],
+  beisHaMokedLambsCorner: [
+    'Según Mishná Middot 1:6, la Cámara de los Corderos (Lishkat HaTlaim) ocupaba la esquina suroeste de Beit HaMoked.',
+    'Según Mishná Tamid 3:3, la Cámara de los Corderos ocupaba la esquina noroeste de Beit HaMoked.',
+  ],
+  heichalGreatGatePassage: [
+    'Según el Tanna Kamma (Middot 4:2), el Cohén entraba por el pequeño postigo norte (Pishpesh) hacia el interior del Heijal y caminaba por dentro para abrir el Gran Portal.',
+    'Según R. Yehudá (Middot 4:2), el Cohén avanzaba por un pasaje dentro del grosor de seis amot del muro, entre los dos juegos de puertas.',
+  ],
+  thirteenVsFourteenProstrations: [
+    'Según Mishná Shekalim 6:1, se realizaban trece prosternaciones en el Santuario frente a las trece brechas del Soreg.',
+    'Según Shekalim 6:1–2, las casas de Rabán Gamliel y R. Jananyá Segán HaCohanim añadían una decimocuarta prosternación hacia Dir HaEtzim, sobre la losa de mármol elevada bajo la cual se ocultó el Arón.',
+  ],
+  kodsheiKodashimAltarTop: [
+    'Según el Tanna Kamma (Zevajim 6:1), el degüello de las ofrendas santísimas (Kodshei Kodashim) solo era válido sobre el pavimento al norte del Altar.',
+    'Según R. Yosé (Zevajim 6:1), toda la superficie superior del Altar tiene estatus de norte y es válida para degollar Kodshei Kodashim.',
+    'Según R. Yosé ben R. Yehudá (Zevajim 6:1), únicamente la mitad septentrional de la cima del Altar es válida, no así su mitad meridional.',
+  ],
+  ezrasNashimInterior: [
+    'Según Tiféret Israel sobre Middot 2:5, las cuatro cámaras esquineras de Ezrat Nashim eran recintos abiertos dotados cada uno de un solo portal.',
+    'Según Ezrat Cohanim sobre Middot 2:5, cada cámara esquinera contaba con dos portales y tabiques interiores de piedra que la dividían en compartimentos.',
+  ],
 };
 
 export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {

@@ -135,6 +135,18 @@ export interface ShittahOptions {
   magrefahForm: 'hundred_sound_organ' | 'thousand_sound_pipes' | 'bronze_percussion_shovel'
   choshenPouchCutaway: 'closed_breastplate' | 'urim_parchment_peek'
   yomKippurGoralosMaterial: 'boxwood_early' | 'gold_yehoshua_ben_gamla'
+  yomKippurHeichalRoute: 'south_altar_menorah' | 'center_altar_shulchan' | 'north_shulchan_wall'
+  yomKippurGoldenAltarSprinkling: 'tanna_kamma_circuits' | 'r_eliezer_stationary'
+  yomKippurUlamCrimsonStrip: 'r_ishmael_ulam_strip' | 'relay_flags_no_strip'
+  birchasKohanimHeight: 'rambam_below_tzitz' | 'r_yehudah_above_tzitz'
+  terumasHaDeshenGarments: 'four_bigdei_kehunah' | 'two_worn_linen'
+  bigdeiLavanGrade: 'r_meir_pelusin_12' | 'chachamim_18_maneh'
+  hakhelBimahLocation: 'azarah_court' | 'ezras_nashim' | 'har_habayis_plaza'
+  beisHaMokedLambsCorner: 'middos_sw_corner' | 'tamid_nw_corner'
+  heichalGreatGatePassage: 'north_pishpesh_inside' | 'r_yehudah_wall_thickness'
+  thirteenVsFourteenProstrations: 'thirteen_standard' | 'fourteen_dir_haetzim'
+  kodsheiKodashimAltarTop: 'floor_north_only' | 'whole_altar_top' | 'north_half_altar_top'
+  ezrasNashimInterior: 'tiferes_single_portal' | 'ezras_kohanim_dual_bays'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -254,6 +266,18 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   magrefahForm: 'hundred_sound_organ',
   choshenPouchCutaway: 'closed_breastplate',
   yomKippurGoralosMaterial: 'boxwood_early',
+  yomKippurHeichalRoute: 'south_altar_menorah',
+  yomKippurGoldenAltarSprinkling: 'tanna_kamma_circuits',
+  yomKippurUlamCrimsonStrip: 'r_ishmael_ulam_strip',
+  birchasKohanimHeight: 'rambam_below_tzitz',
+  terumasHaDeshenGarments: 'four_bigdei_kehunah',
+  bigdeiLavanGrade: 'r_meir_pelusin_12',
+  hakhelBimahLocation: 'azarah_court',
+  beisHaMokedLambsCorner: 'middos_sw_corner',
+  heichalGreatGatePassage: 'north_pishpesh_inside',
+  thirteenVsFourteenProstrations: 'thirteen_standard',
+  kodsheiKodashimAltarTop: 'floor_north_only',
+  ezrasNashimInterior: 'tiferes_single_portal',
 }
 
 interface PresetText {
@@ -373,6 +397,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ezrasNashimGallery: 'four_sides',
       soregMaterial: 'wooden_slats',
       altarHornsHollow: 'rashi_solid',
+      hakhelBimahLocation: 'ezras_nashim',
     },
     en: {
       name: 'Rashi and Middos',
@@ -2352,6 +2377,180 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'חומר שני הגורלות של יום הכיפורים (אשכרוע מול זהב)',
       optionA: choice('בתחילה · גורלות מעץ אשכרוע בהיר ומגולף', 'בתחילה היו שני הגורלות שבתוך הקלפי של עץ עשויים מעץ אשכרוע בהיר וצפוף.', 'משנה יומא ג, ט · בבלי יומא לז ע״א'),
       optionB: choice('יהושע בן גמלא · גורלות מזהב טהור ומבהיק', 'הכהן הגדול יהושע בן גמלא עשה את שני הגורלות של יום הכיפורים מזהב טהור והיו מזכירים אותו לשבח.', 'משנה יומא ג, ט (יהושע בן גמלא) · רמב״ם הלכות עבודת יום הכיפורים א, י'),
+    },
+  },
+  {
+    key: 'yomKippurHeichalRoute', zone: 'avodah_rites', values: ['south_altar_menorah', 'center_altar_shulchan', 'north_shulchan_wall'],
+    focusAmos: { pos: [-78, 18, 0], target: [-102, 11.5, 0], fov: 66 },
+    en: {
+      title: 'Kohen Gadol’s Yom Kippur Path Through the Heichal',
+      optionA: choice('R’ Yehudah · South Aisle (Golden Altar–Menorah)', 'On Yom Kippur the Kohen Gadol walks westward through the Heichal along the southern aisle between the Golden Incense Altar and the Menorah to reach the outer Paroches opening on the south.', 'Bavli Yoma 51b (R’ Yehudah) · Mishnah Yoma 5:1 · Rambam, Hilchos Avodas Yom HaKippurim 4:1'),
+      optionB: choice('R’ Meir · Center Aisle (Golden Altar–Shulchan)', 'Walks through the central aisle between the Golden Altar and the Shulchan toward the inner sanctuary partition, then turns southward along the outer Paroches to its southern opening.', 'Bavli Yoma 51b (R’ Meir) · Mishnah Yoma 5:1'),
+      optionC: choice('R’ Yose · North Aisle (Shulchan–North Wall)', 'Walks along the northernmost aisle between the Shulchan and the northern Heichal wall, turning across the breadth of the Heichal before the Paroches.', 'Bavli Yoma 51b (R’ Yose) · Mishnah Yoma 5:1'),
+    },
+    he: {
+      title: 'נתיב הילוך הכהן הגדול בהיכל ביום הכיפורים',
+      optionA: choice('רבי יהודה · בין מזבח הזהב למנורה (בדרום)', 'ביום הכיפורים מהלך הכהן הגדול מערבה בהיכל במסלול הדרומי שבין מזבח הקטורת למנורה, ישירות אל פתח הפרוכת החיצונה שבדרום.', 'בבלי יומא נא ע״ב (רבי יהודה) · משנה יומא ה, א · רמב״ם הלכות עבודת יום הכיפורים ד, א'),
+      optionB: choice('רבי מאיר · בין מזבח הזהב לשולחן (באמצע)', 'מהלך במסלול האמצעי שבין מזבח הזהב לשולחן כלפי מחיצת הדביר, ופונה דרומה על פני הפרוכת החיצונה עד פתחה שבדרום.', 'בבלי יומא נא ע״ב (רבי מאיר) · משנה יומא ה, א'),
+      optionC: choice('רבי יוסי · בין השולחן לכותל הצפוני (בצפון)', 'מהלך במסלול הצפוני שבין השולחן לכותל ההיכל הצפוני, ופונה לרוחב ההיכל לפני הפרוכת.', 'בבלי יומא נא ע״ב (רבי יוסי) · משנה יומא ה, א'),
+    },
+  },
+  {
+    key: 'yomKippurGoldenAltarSprinkling', zone: 'avodah_rites', values: ['tanna_kamma_circuits', 'r_eliezer_stationary'],
+    focusAmos: { pos: [-90.5, 13.8, -3.8], target: [-95, 11.8, 0], fov: 46 },
+    en: {
+      title: 'Yom Kippur Blood Application on the Golden Altar Horns',
+      optionA: choice('Tanna Kamma & Rambam · Walking Around All Four Sides', 'The Kohen Gadol walks around the Golden Incense Altar applying the mixed bull-and-goat blood downward-to-upward on each corner horn in sequence — NE, NW, SW, and SE.', 'Mishnah Yoma 5:5 · Bavli Yoma 58b · Rambam, Hilchos Avodas Yom HaKippurim 4:2'),
+      optionB: choice('R’ Eliezer · Standing Stationary in One Spot', 'The Kohen Gadol stands stationary in one place beside the one-amah-square Golden Altar and applies blood to all four horns from there — upward on the nearest horn and downward on the other three.', 'Mishnah Yoma 5:5 (R’ Eliezer) · Bavli Yoma 58b–59a'),
+    },
+    he: {
+      title: 'מתן הדמים על קרנות מזבח הזהב ביום הכיפורים',
+      optionA: choice('תנא קמא ורמב״ם · מקיף את ארבע צלעות המזבח', 'הכהן הגדול מקיף את מזבח הקטורת ונותן מן הדמים המעורבים על כל אחת מארבע הקרנות ממטה למעלה לפי הסדר — צפונית־מזרחית, צפונית־מערבית, דרומית־מערבית ודרומית־מזרחית.', 'משנה יומא ה, ה · בבלי יומא נח ע״ב · רמב״ם הלכות עבודת יום הכיפורים ד, ב'),
+      optionB: choice('רבי אליעזר · עומד במקומו ומחטא את ארבע הקרנות', 'הכהן הגדול עומד במקומו בצד מזבח הזהב בן האמה על אמה ומחטא את ארבע הקרנות מעמד אחד — בקרן הקרובה לו מלמטה למעלה ובשלוש האחרות מלמעלה למטה.', 'משנה יומא ה, ה (רבי אליעזר) · בבלי יומא נח ע״ב–נט ע״א'),
+    },
+  },
+  {
+    key: 'yomKippurUlamCrimsonStrip', zone: 'avodah_rites', values: ['r_ishmael_ulam_strip', 'relay_flags_no_strip'],
+    focusAmos: { pos: [-26, 36, 12], target: [-51, 34, 0], fov: 56 },
+    en: {
+      title: 'Yom Kippur Crimson Wool Strip (Lashon Shel Zehoris) at the Ulam',
+      optionA: choice('R’ Ishmael · Crimson Wool Strip Tied Across the Ulam Door', 'A strip of crimson wool (lashon shel zehoris) was tied across the Ulam entrance; when the Azazel goat reached the desert cliff, it miraculously turned snow-white before all Israel.', 'Mishnah Yoma 6:8 (R’ Ishmael) · Bavli Yoma 67a, 68b · Yeshayahu 1:18'),
+      optionB: choice('Tanna Kamma & R’ Yehudah · Hilltop Relay Flags (No Ulam Strip)', 'No crimson strip hung on the Ulam entrance: hilltop watchmen waved linen cloths (sudarin) in relay from the wilderness cliff back to Jerusalem — or timed a three-mil walk per R’ Yehudah.', 'Mishnah Yoma 6:8 (Tanna Kamma & R’ Yehudah) · Bavli Yoma 68b'),
+    },
+    he: {
+      title: 'לשון של זהורית בפתח האולם ביום הכיפורים',
+      optionA: choice('רבי ישמעאל · לשון של זהורית קשורה על פתח האולם', 'לשון של צמר אדום הייתה קשורה על פתח האולם, ובהגיע השעיר למדבר הייתה מלבינה כנס לעיני כל ישראל.', 'משנה יומא ו, ח (רבי ישמעאל) · בבלי יומא סז ע״א, סח ע״ב · ישעיהו א, יח'),
+      optionB: choice('תנא קמא ורבי יהודה · משואות וסודרין ללא לשון בפתח', 'לא הייתה לשון זהורית קשורה על פתח האולם: צופים עמדו על ראשי ההרים והניפו סודרין זה לזה מן המדבר ועד ירושלים, ולדעת רבי יהודה מדדו כדי הילוך שלושה מילין.', 'משנה יומא ו, ח (תנא קמא ורבי יהודה) · בבלי יומא סח ע״ב'),
+    },
+  },
+  {
+    key: 'birchasKohanimHeight', zone: 'avodah_rites', values: ['rambam_below_tzitz', 'r_yehudah_above_tzitz'],
+    focusAmos: { pos: [-41, 12.2, -3.5], target: [-48.95, 12.2, -5.5], fov: 44 },
+    en: {
+      title: 'Height of the Kohen Gadol’s Hands in Birchas Kohanim',
+      optionA: choice('Rambam & Aruch HaShulchan · Raised Only Up to the Tzitz', 'During Birchas Kohanim on the Ulam steps, the Kohen Gadol raises his hands only up to the golden Tzitz plate, never lifting his fingers above the engraved Divine Name.', 'Bavli Sotah 38a (Tanna Kamma) · Rambam, Hilchos Tefillah 14:9 · Aruch HaShulchan, O.C. 128'),
+      optionB: choice('R’ Yehudah · Raised High Overhead Above the Tzitz', 'Following R’ Yehudah in Sotah 38a, the Kohen Gadol lifts his hands fully overhead even above the golden Tzitz, just as the ordinary Kohanim raise their hands above their heads in the Mikdash.', 'Bavli Sotah 38a (R’ Yehudah) · Vayikra 9:22'),
+    },
+    he: {
+      title: 'גובה נשיאת כפי הכהן הגדול בברכת כהנים',
+      optionA: choice('רמב״ם וערוך השולחן · מגביה ידיו עד כנגד הציץ בלבד', 'בברכת כהנים על מעלות האולם מגביה הכהן הגדול את ידיו עד כנגד הציץ בלבד ואינו מרים אותן למעלה משם הקודש החקוק בו.', 'בבלי סוטה לח ע״א (תנא קמא) · רמב״ם הלכות תפילה יד, ט · ערוך השולחן או״ח סימן קכח'),
+      optionB: choice('רבי יהודה · מגביה ידיו גבוה למעלה מן הציץ', 'לדעת רבי יהודה בסוטה לח ע״א מגביה הכהן הגדול את ידיו גבוה מעל ראשו ואף למעלה מן הציץ, כשאר הכהנים המגביהים ידיהם מעל ראשיהם במקדש.', 'בבלי סוטה לח ע״א (רבי יהודה) · ויקרא ט, כב'),
+    },
+  },
+  {
+    key: 'terumasHaDeshenGarments', zone: 'avodah_rites', values: ['four_bigdei_kehunah', 'two_worn_linen'],
+    focusAmos: { pos: [18, 19, 24], target: [2, 13.5, 4], fov: 50 },
+    en: {
+      title: 'Priestly Garments Worn for Pre-Dawn Terumas HaDeshen',
+      optionA: choice('R’ Yochanan & Rambam · All Four Bigdei Kehunah', 'Because Terumas HaDeshen is a full sacrificial Avodah atop the Outer Altar, the Kohen wears all four complete white linen Bigdei Kehunah (tunic, trousers, sash, and turban).', 'Bavli Yoma 23b–24a (R’ Yochanan) · Vayikra 6:3 · Rambam, Hilchos Temidin 2:10'),
+      optionB: choice('Reish Lakish · Two Worn Linen Garments (Shechakim)', 'Reading “mido bad u’michnesei bad” strictly, Reish Lakish holds the Kohen lifts the pre-dawn ashes wearing only two worn linen garments (kesones and michnasayim) so the ashes do not soil fresh vestments.', 'Bavli Yoma 23b–24a (Reish Lakish) · Vayikra 6:3 · Rashi on Yoma 23b'),
+    },
+    he: {
+      title: 'בגדי הכהן בהרמת תרומת הדשן באשמורת הבוקר',
+      optionA: choice('רבי יוחנן ורמב״ם · ארבעה בגדי כהונה שלמים', 'מאחר שתרומת הדשן היא עבודה גמורה בראש המזבח, לובש הכהן את ארבעת בגדי הכהונה המלאים (כתונת, מכנסיים, אבנט ומגבעת).', 'בבלי יומא כג ע״ב–כד ע״א (רבי יוחנן) · ויקרא ו, ג · רמב״ם הלכות תמידין ומוספין ב, י'),
+      optionB: choice('ריש לקיש · שני בגדי פשתן שחוקים בלבד (כתונת ומכנסיים)', 'לדעת ריש לקיש מלשון הכתוב ״מדו בד ומכנסי בד״ משמש הכהן בתרומת הדשן בשני בגדי בד שחוקים בלבד כדי שלא יתלכלכו הבגדים החדשים באפר.', 'בבלי יומא כג ע״ב–כד ע״א (ריש לקיש) · ויקרא ו, ג · רש״י על יומא כג ע״ב'),
+    },
+  },
+  {
+    key: 'bigdeiLavanGrade', zone: 'vessels_garments', values: ['r_meir_pelusin_12', 'chachamim_18_maneh'],
+    focusAmos: { pos: [-97.2, 12.5, 3.2], target: [-93.6, 11.95, 0], fov: 49 },
+    en: {
+      title: 'Weave & Value Grade of the Yom Kippur Bigdei Lavan',
+      optionA: choice('R’ Meir · Morning Pelusin (12 Maneh) & Afternoon Indian Linen (800 Zuz)', 'In the morning the Kohen Gadol wears luminous Egyptian Pelusin linen valued at twelve maneh, and in the afternoon finely spun Indian (Hinduin) linen valued at eight hundred zuz (twenty maneh total).', 'Mishnah Yoma 3:7 (R’ Meir) · Bavli Yoma 34b–35a'),
+      optionB: choice('Chachamim & Rambam · Royal 18-Maneh Morning & 12-Maneh Afternoon (30 Maneh)', 'The Sages and Rambam rule the morning Bigdei Lavan were worth eighteen maneh and the afternoon set twelve maneh — thirty maneh total from public treasury funds.', 'Mishnah Yoma 3:7 (Chachamim) · Rambam, Hilchos Klei HaMikdash 8:3'),
+    },
+    he: {
+      title: 'טיב ושווי בגדי הלבן של יום הכיפורים',
+      optionA: choice('רבי מאיר · פילוסין בשחר (12 מנה) והינדוין בערב (800 זוז)', 'בשחרית לובש הכהן הגדול בגדי פשתן מפילוסין שבמצרים בשווי שנים עשר מנה, ובין הערביים בגדי הינדוין עדינים בשווי שמונה מאות זוז — עשרים מנה בסך הכול.', 'משנה יומא ג, ז (רבי מאיר) · בבלי יומא לד ע״ב–לה ע״א'),
+      optionB: choice('חכמים ורמב״ם · שמונה עשר מנה בשחר ושנים עשר בערב (30 מנה)', 'לדעת חכמים והרמב״ם היו בגדי הלבן של שחרית שווים שמונה עשר מנה ושל בין הערביים שנים עשר מנה — שלושים מנה בסך הכול מתרומת הלשכה.', 'משנה יומא ג, ז (חכמים) · רמב״ם הלכות כלי המקדש ח, ג'),
+    },
+  },
+  {
+    key: 'hakhelBimahLocation', zone: 'second_temple', values: ['azarah_court', 'ezras_nashim', 'har_habayis_plaza'],
+    focusAmos: { pos: [148, 56, 72], target: [76, 12, 0], fov: 58 },
+    en: {
+      title: 'Location of the Royal Hakhel Wooden Bimah',
+      optionA: choice('Tanna Kamma & Rambam · Inside the Azarah Court', 'Reads Mishnah Sotah 7:8 literally: the king’s wooden Hakhel platform was erected inside the Azarah itself, where kings of the House of David were uniquely permitted to sit.', 'Mishnah Sotah 7:8 · Bavli Sotah 41a–b · Tosefta Sotah 7:8'),
+      optionB: choice('Rav Chisda & Rashi · Inside Ezras Nashim', 'Following Rav Chisda (Sotah 41b) and Rashi, the Hakhel Bimah stood in the expansive Ezras Nashim (often termed Azarah), gathering men, women, and children where sitting was permitted.', 'Bavli Sotah 41b (Rav Chisda) · Rashi on Sotah 41a–b · Rambam, Hilchos Chagigah 3:4'),
+      optionC: choice('R’ Eliezer ben Yaakov · Outer Har HaBayis Plaza', 'Per R’ Eliezer ben Yaakov in Tosefta Sotah 7:8 and Bavli Sotah 41b, the royal Hakhel platform was built on the broad outer Har HaBayis plaza to accommodate the vast national assembly.', 'Tosefta Sotah 7:8 (R’ Eliezer ben Yaakov) · Bavli Sotah 41b'),
+    },
+    he: {
+      title: 'מקום בימת העץ של המלך במעמד הקהל',
+      optionA: choice('תנא קמא ופשט המשנה · בתוך העזרה', 'כפשוטו של לשון משנת סוטה ז, ח: בימת העץ של המלך הוקמה בתוך העזרה ממש, שכן מלכי בית דוד מותרים בישיבה בעזרה.', 'משנה סוטה ז, ח · בבלי סוטה מא ע״א–ע״ב · תוספתא סוטה ז, ח'),
+      optionB: choice('רב חסדא ורש״י · בתוך עזרת הנשים', 'לדעת רב חסדא בסוטה מא ע״ב ורש״י עמדה בימת ההקהל בעזרת הנשים הרחבה (שגם היא קרויה עזרה) כדי להקהיל אנשים, נשים וטף במקום המותר בישיבה.', 'בבלי סוטה מא ע״ב (רב חסדא) · רש״י על סוטה מא ע״א–ע״ב · רמב״ם הלכות חגיגה ג, ד'),
+      optionC: choice('רבי אליעזר בן יעקב · ברחבת הר הבית החיצונה', 'לדעת רבי אליעזר בן יעקב בתוספתא סוטה ז, ח ובבלי סוטה מא ע״ב עשו את בימת ההקהל בהר הבית הרחב כדי להכיל את קהל ישראל כולו.', 'תוספתא סוטה ז, ח (רבי אליעזר בן יעקב) · בבלי סוטה מא ע״ב'),
+    },
+  },
+  {
+    key: 'beisHaMokedLambsCorner', zone: 'second_temple', values: ['middos_sw_corner', 'tamid_nw_corner'],
+    focusAmos: { pos: [-54, 48, -96], target: [-84, 20, -68], fov: 54 },
+    en: {
+      title: 'Lishkas HaTlaim (Tamid Lambs Chamber) Corner in Beis HaMoked',
+      optionA: choice('Mishnah Middos 1:6 & Rambam · Southwest Corner', 'Follows Mishnah Middos 1:6 and Rambam: the chamber holding at least six inspected blemish-free Tamid lambs stood in the southwest corner of Beis HaMoked.', 'Mishnah Middos 1:6 · Bavli Yoma 17a · Rambam, Hilchos Beis HaBechirah 5:10'),
+      optionB: choice('Mishnah Tamid 3:3 · Northwest Corner', 'Follows Mishnah Tamid 3:3 (reconciled in Yoma 17a): places the Tamid Lambs chamber (Lishkas HaTlaim) in the northwest corner of Beis HaMoked.', 'Mishnah Tamid 3:3 · Bavli Yoma 17a'),
+    },
+    he: {
+      title: 'פינת לשכת הטלאים בתוך בית המוקד',
+      optionA: choice('משנה מדות א, ו ורמב״ם · בפינה הדרומית־מערבית', 'לפי משנה מדות א, ו והרמב״ם עמדה לשכת הטלאים המבוקרים לתמיד בפינה הדרומית־מערבית של בית המוקד.', 'משנה מדות א, ו · בבלי יומא יז ע״א · רמב״ם הלכות בית הבחירה ה, י'),
+      optionB: choice('משנה תמיד ג, ג · בפינה הצפונית־מערבית', 'לפי משנה תמיד ג, ג (ויישוב הגמרא ביומא יז ע״א) עמדה לשכת הטלאים של התמיד בפינה הצפונית־מערבית של בית המוקד.', 'משנה תמיד ג, ג · בבלי יומא יז ע״א'),
+    },
+  },
+  {
+    key: 'heichalGreatGatePassage', zone: 'second_temple', values: ['north_pishpesh_inside', 'r_yehudah_wall_thickness'],
+    focusAmos: { pos: [-57, 29, 2], target: [-69, 25, -6], fov: 58 },
+    en: {
+      title: 'Opening the Heichal Great Gate (Inside vs. Wall Passage)',
+      optionA: choice('Tanna Kamma & Rambam · Enter Through North Pishpesh Into Heichal', 'At dawn the Kohen unlocks the small northern pishpesh wicket, steps directly into the Heichal interior, walks southward inside the wall, and unbolts the Great Gate from within.', 'Mishnah Middos 4:2 · Mishnah Tamid 3:7 · Rambam, Hilchos Beis HaBechirah 4:7'),
+      optionB: choice('R’ Yehudah · Vaulted Passage Hollowed Inside the 6-Amah Wall', 'R’ Yehudah holds the Kohen did not enter the Heichal at all to open the Great Gate — instead he walked inside a vaulted corridor hollowed through the six-amah wall thickness between the outer and inner doors.', 'Mishnah Middos 4:2 (R’ Yehudah) · Mishnah Tamid 3:7'),
+    },
+    he: {
+      title: 'מעבר פתיחת שער ההיכל הגדול (מבפנים מול עובי הכותל)',
+      optionA: choice('תנא קמא ורמב״ם · כניסה דרך הפשפש הצפוני אל תוך ההיכל', 'בשחרית פותח הכהן את הפשפש הצפוני הקטן, נכנס אל תוך חלל ההיכל עצמו, מהלך דרומה לפנים מן הפתח ופותח את השער הגדול מבפנים.', 'משנה מדות ד, ב · משנה תמיד ג, ז · רמב״ם הלכות בית הבחירה ד, ז'),
+      optionB: choice('רבי יהודה · מעבר מקומר חלול בתוך עובי כותל שש האמות', 'לדעת רבי יהודה לא נכנס הכהן אל ההיכל כלל כדי לפתוח את השער הגדול, אלא הלך בתוך מעבר חלול בעובי כותל שש האמות בין הדלתות החיצונות לפנימיות.', 'משנה מדות ד, ב (רבי יהודה) · משנה תמיד ג, ז'),
+    },
+  },
+  {
+    key: 'thirteenVsFourteenProstrations', zone: 'second_temple', values: ['thirteen_standard', 'fourteen_dir_haetzim'],
+    focusAmos: { pos: [118, 28, -22], target: [143, 6.5, -47], fov: 54 },
+    en: {
+      title: 'Thirteen vs. Fourteen Prostrations & Dir HaEtzim Flagstone',
+      optionA: choice('Tanna Kamma · Thirteen Standard Prostrations (Opposite Soreg Breaches)', 'Thirteen prostrations were performed around the Azarah opposite the thirteen breaches made by the Greeks in the Soreg and subsequently repaired by Israel.', 'Mishnah Shekalim 6:1 · Mishnah Middos 2:3 · Rambam, Hilchos Beis HaBechirah 5:3'),
+      optionB: choice('Rabban Gamliel & R’ Chananya Sgan HaKohanim · 14th Prostration at Dir HaEtzim', 'The households of Rabban Gamliel and R’ Chananya Sgan HaKohanim added a fourteenth prostration facing the distinct raised marble flagstone in Dir HaEtzim (NE Ezras Nashim), honoring their tradition of the hidden Aron.', 'Mishnah Shekalim 6:1–2 · Bavli Yoma 54a · Rambam, Hilchos Beis HaBechirah 4:1'),
+    },
+    he: {
+      title: 'שלוש עשרה מול ארבע עשרה השתחוויות וטבלת דיר העצים',
+      optionA: choice('תנא קמא · שלוש עשרה השתחוויות כנגד פרצות הסורג', 'שלוש עשרה השתחוויות היו משתחווים סביב העזרה כנגד שלוש עשרה הפרצות שפרצו מלכי יוון בסורג וחזרו ישראל וגדרו אותן.', 'משנה שקלים ו, א · משנה מדות ב, ג · רמב״ם הלכות בית הבחירה ה, ג'),
+      optionB: choice('רבן גמליאל ורבי חנניה סגן הכהנים · השתחוויה ארבע עשרה בדיר העצים', 'של בית רבן גמליאל ושל בית רבי חנניה סגן הכהנים הוסיפו השתחוויה ארבע עשרה כנגד טבלת השיש המוגבהת בדיר העצים (צפון־מזרח עזרת הנשים), על פי מסורתם ששם נגנז הארון.', 'משנה שקלים ו, א–ב · בבלי יומא נד ע״א · רמב״ם הלכות בית הבחירה ד, א'),
+    },
+  },
+  {
+    key: 'kodsheiKodashimAltarTop', zone: 'azarah_altar', values: ['floor_north_only', 'whole_altar_top', 'north_half_altar_top'],
+    focusAmos: { pos: [34, 28, -24], target: [0, 12, -8], fov: 56 },
+    en: {
+      title: 'Kodshei Kodashim Slaughtering Zone (North Floor vs. Altar Top)',
+      optionA: choice('Tanna Kamma & Rambam · Azarah Floor North of the Altar Only', 'Kodshei Kodashim must be slaughtered strictly on the paved Azarah floor north of the Outer Altar in Beis HaMitbachayim — never atop the altar itself.', 'Mishnah Zevachim 6:1 · Bavli Zevachim 58a–b · Rambam, Hilchos Ma’aseh HaKorbanos 5:2'),
+      optionB: choice('R’ Yose · Entire Outer Altar Top Valid as Tzafon', 'R’ Yose holds that the entire top surface of the Outer Altar shares the halachic status of the northern Azarah floor, validating Kodshei Kodashim slaughtered anywhere atop it.', 'Mishnah Zevachim 6:1 (R’ Yose) · Bavli Zevachim 58a–b'),
+      optionC: choice('R’ Yose b’R’ Yehudah · Northern Half of the Altar Top Only', 'R’ Yose b’R’ Yehudah validates slaughtering Kodshei Kodashim specifically on the northern half of the Outer Altar top, corresponding to the northern Azarah.', 'Mishnah Zevachim 6:1 (R’ Yose b’R’ Yehudah) · Bavli Zevachim 58a–b'),
+    },
+    he: {
+      title: 'מקום שחיטת קדשי קדשים (רצפת הצפון מול ראש המזבח)',
+      optionA: choice('תנא קמא ורמב״ם · על רצפת העזרה מצפון למזבח בלבד', 'קדשי קדשים נשחטים אך ורק על רצפת העזרה מצפון למזבח בבית המטבחיים, ולא בראש המזבח עצמו.', 'משנה זבחים ו, א · בבלי זבחים נח ע״א–ע״ב · רמב״ם הלכות מעשה הקרבנות ה, ב'),
+      optionB: choice('רבי יוסי · כל ראש המזבח כשר כצפון', 'רבי יוסי אומר שכל גג המזבח נחשב כצפון העזרה, ולפיכך קדשי קדשים שנשחטו בכל שטח ראש המזבח כשרים.', 'משנה זבחים ו, א (רבי יוסי) · בבלי זבחים נח ע״א–ע״ב'),
+      optionC: choice('רבי יוסי ברבי יהודה · מחצית ראש המזבח הצפונית בלבד', 'רבי יוסי ברבי יהודה מכשיר שחיטת קדשי קדשים דווקא במחצית הצפונית של ראש המזבח, כנגד צפון העזרה.', 'משנה זבחים ו, א (רבי יוסי ברבי יהודה) · בבלי זבחים נח ע״א–ע״ב'),
+    },
+  },
+  {
+    key: 'ezrasNashimInterior', zone: 'courts_gates', values: ['tiferes_single_portal', 'ezras_kohanim_dual_bays'],
+    focusAmos: { pos: [148, 22, -22], target: [174, 4, -55], fov: 54 },
+    en: {
+      title: 'Interior Layout of the Four Ezras Nashim Corner Chambers',
+      optionA: choice('Tiferes Yisrael · Open Single-Portal Corner Chambers', 'Each 40 × 40 corner chamber opens through one broad doorway into Ezras Nashim with an undivided open interior housing central hearths, oil jars, or timber inspection tables.', 'Mishnah Middos 2:5 · Tiferes Yisrael on Middos 2:5'),
+      optionB: choice('Ezras Kohanim · Dual-Portal Chambers Divided into Carved Stone Bays', 'Follows Ezras Kohanim on Middos 2:5: each corner chamber features twin portals and carved limestone interior bay partitions separating cooking, storage, and inspection zones.', 'Mishnah Middos 2:5 · Ezras Kohanim on Middos 2:5'),
+    },
+    he: {
+      title: 'חלוקה פנימית של ארבע לשכות עזרת הנשים',
+      optionA: choice('תפארת ישראל · לשכות פתוחות בעלות פתח אחד וחלל אחיד', 'כל אחת מארבע לשכות הפינה נפתחת בפתח רחב אחד אל עזרת הנשים, וחללה הפנימי פתוח ואחיד לכירות הבישול, לכדי השמן או לשולחנות תילוע העצים.', 'משנה מדות ב, ה · תפארת ישראל על מדות ב, ה'),
+      optionB: choice('עזרת כהנים · לשכות כפולות־פתחים מחולקות לתאי אבן פנימיים', 'לפי פירוש עזרת כהנים על מדות ב, ה כוללת כל לשכת פינה שני פתחים ומחיצות אבן מסותתות המחלקות את פנים הלשכה לתאי עבודה ואחסון נפרדים.', 'משנה מדות ב, ה · עזרת כהנים על מדות ב, ה'),
     },
   },
 ]

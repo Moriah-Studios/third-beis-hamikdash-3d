@@ -104,6 +104,9 @@ const NO_SHADOW_SECTIONS: ReadonlySet<string> = new Set([
   'Kalpi and Goralos',
   'Shitin Vault',
   'Lishkas HaKeilim',
+  'Golden altar sprinkling stance',
+  'Altar top kodshei whole',
+  'Altar top kodshei north',
 ]);
 
 export function at(parent: Group, p: Vec3, name = '') {
@@ -2064,6 +2067,30 @@ export function setKinnorStrings(root: THREE.Object3D, mode: KinnorStringsOption
   });
 }
 
+export type GoldenAltarSprinklingOption = 'tanna_kamma_circuits' | 'r_eliezer_stationary';
+
+/** Toggle the Yom Kippur Golden Altar blood-sprinkling cue between Tanna Kamma/Rambam (walking circuits around all four horns; pristine default floor) and R' Eliezer (Yoma 58b — stationary east-side golden stance plate with directional chevrons). */
+export function setGoldenAltarSprinkling(root: THREE.Object3D, mode: GoldenAltarSprinklingOption): void {
+  root.userData.goldenAltarSprinkling = mode;
+  root.traverse((part) => {
+    if (part.userData.goldenAltarSprinkling) {
+      part.visible = part.userData.goldenAltarSprinkling === mode;
+    }
+  });
+}
+
+export type KodsheiAltarTopOption = 'floor_north_only' | 'whole_altar_top' | 'north_half_altar_top';
+
+/** Toggle the Outer Altar top Kodshei Kodashim slaughtering boundary overlay: Tanna Kamma (floor north of altar only — hides altar-top overlays), R' Yose (whole altar top; Zevachim 6:1), or R' Yose b'R' Yehudah (northern half of altar top only). */
+export function setKodsheiAltarTop(root: THREE.Object3D, mode: KodsheiAltarTopOption): void {
+  root.userData.kodsheiAltarTop = mode;
+  root.traverse((part) => {
+    if (part.userData.kodsheiAltarTop) {
+      part.visible = part.userData.kodsheiAltarTop === mode;
+    }
+  });
+}
+
 export function setKiyorSpigots(root: THREE.Object3D, mode: 'ben_katin_12' | 'original_2') {
   const showMuchni = mode === 'ben_katin_12';
   const activeMuchni = (root.userData.kiyorMuchniMode as KiyorMuchniOption | undefined) ?? 'rashi_winch_wheel';
@@ -3447,6 +3474,28 @@ function buildGoldenAltar({ m, section }: Workshop) {
   for (const y of [0.054, 0.134, h - 0.145]) frame(g, gold, y, w + 0.064, d + 0.064, 0.079, 0.059);
   crown(g, gold, a.zerZahav.y - a.position[1] - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
   altarRings(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
+
+  // R' Eliezer (Yoma 58b): stationary east-side golden liturgical stance plate + angled direction chevrons (hidden by default so Tanna Kamma leaves the Heichal floor pristine).
+  const stance = section('Golden altar sprinkling stance', 'mizbeach_hazahav', a.position);
+  stance.userData.goldenAltarSprinkling = 'r_eliezer_stationary';
+  stance.visible = false;
+  const crimsonInlay = finish(0x8e2220, 0.44, false, true);
+  const stanceX = w * 0.5 + 0.56;
+  box(stance, gold, [stanceX, 0.009, 0], [0.54, 0.012, 0.90], 0.004);
+  frame(stance, gold, 0.015, 0.58, 0.94, 0.016, 0.036);
+  box(stance, crimsonInlay, [stanceX, 0.014, 0], [0.38, 0.012, 0.74], 0.003);
+  // Subtle angled bronze-gold & crimson chevrons radiating westward from the east stance toward all four horns.
+  for (const s of sides) {
+    const nearChev = at(stance, [stanceX - 0.34, 0.011, s * 0.24]);
+    nearChev.rotation.y = s * 0.38;
+    box(nearChev, gold, [0, 0, 0], [0.16, 0.010, 0.042], 0.003);
+    box(nearChev, crimsonInlay, [-0.05, 0.002, 0], [0.06, 0.010, 0.024], 0.002);
+
+    const farChev = at(stance, [stanceX - 0.40, 0.011, s * 0.44]);
+    farChev.rotation.y = s * 0.22;
+    box(farChev, gold, [0, 0, 0], [0.22, 0.010, 0.038], 0.003);
+    box(farChev, crimsonInlay, [-0.07, 0.002, 0], [0.07, 0.010, 0.022], 0.002);
+  }
 }
 
 /** The top of an incense altar. The horns may be of any size. */
@@ -3913,6 +3962,41 @@ function exteriorAltar(w: Workshop) {
     };
     buildSefel(-0.22, 0.11, 0.026);
     buildSefel(0.22, 0.09, 0.014);
+  }
+  // Kodshei Kodashim altar-top slaughtering boundary overlays (Zevachim 6:1): hidden by default (Tanna Kamma: floor north of altar only).
+  {
+    const kodsheiCrimson = finish(0xa61c1c, 0.52, false, true);
+    const kodsheiGold = finish(0xdcb24c, 0.34, false, true);
+    const zoneHalf = 12.92;
+    const zoneSpan = zoneHalf * 2;
+    const trimY = a.topY + 0.025;
+
+    // R' Yose (Zevachim 6:1): whole square altar top valid for Kodshei Kodashim slaughtering.
+    const wholeTop = section('Altar top kodshei whole', 'mizbeach_haolah');
+    wholeTop.userData.kodsheiAltarTop = 'whole_altar_top';
+    wholeTop.visible = false;
+    frame(wholeTop, kodsheiCrimson, trimY, zoneSpan, zoneSpan, 0.028, 0.22);
+    frame(wholeTop, kodsheiGold, trimY + 0.004, zoneSpan + 0.28, zoneSpan + 0.28, 0.022, 0.045);
+    frame(wholeTop, kodsheiGold, trimY + 0.004, zoneSpan - 0.28, zoneSpan - 0.28, 0.022, 0.045);
+
+    // R' Yose b'R' Yehudah (Zevachim 6:1): strictly the northern half (z <= 0) of the altar top with a central E-W dividing line.
+    const northHalf = section('Altar top kodshei north', 'mizbeach_haolah');
+    northHalf.userData.kodsheiAltarTop = 'north_half_altar_top';
+    northHalf.visible = false;
+    // North edge (z = -zoneHalf) and central E-W dividing line (z = 0)
+    for (const zLine of [-zoneHalf, 0]) {
+      box(northHalf, kodsheiCrimson, [0, trimY, zLine], [zoneSpan + 0.22, 0.028, 0.22]);
+      for (const s of sides) {
+        box(northHalf, kodsheiGold, [0, trimY + 0.004, zLine + s * 0.14], [zoneSpan + 0.32, 0.022, 0.045]);
+      }
+    }
+    // West & East edges covering strictly z ∈ [-zoneHalf, 0]
+    for (const s of sides) {
+      box(northHalf, kodsheiCrimson, [s * zoneHalf, trimY, -zoneHalf * 0.5], [0.22, 0.028, zoneHalf]);
+      for (const k of sides) {
+        box(northHalf, kodsheiGold, [s * zoneHalf + k * 0.14, trimY + 0.004, -zoneHalf * 0.5], [0.045, 0.022, zoneHalf + 0.28]);
+      }
+    }
   }
   // The heap of ash in the middle (Tamid 2:2), with crumbs of charcoal that rolled down it.
   // Crumbs and flakes share the vertex-colored heap material so Tapuach batches into 1 draw call (3 -> 1).
@@ -5219,7 +5303,7 @@ const SANCTUARY_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
   'Aron HaBris', 'Aron poles', 'Kapores', 'Luchos and Sefer Torah',
   'Tzintzenes HaMan', 'Mateh Aharon', 'Menorah', 'Even HaMa’alos',
   'Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah',
-  'Mizbeach HaZahav', 'Karnos and hearth',
+  'Mizbeach HaZahav', 'Karnos and hearth', 'Golden altar sprinkling stance',
 ]);
 
 /** Sections borrowed into earlier eras via templeEras.ts Store.parts(); hide originals rather than removing them. */
@@ -5239,6 +5323,7 @@ const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)',
   'Kano', 'Kano cylindrical column', 'Kano inverted bell rim',
   'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim', 'Altar horns hollow', 'Altar horns solid',
+  'Altar top kodshei whole', 'Altar top kodshei north',
 ]);
 
 interface VesselSourceSpan { end: number; source: string }
