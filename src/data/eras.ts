@@ -200,7 +200,7 @@ const MISHKAN: TempleEraSpec = {
     altarSize: 'Mizbeach HaNechoshes 5 × 5 × 3 amos (2.4 × 2.4 × 1.44 m): bronze-clad acacia, four horns, a bronze Machbar lattice and an earth ramp.',
     laver: 'The copper Kiyor and its base stand just south of the line from the altar to the Tent. The Torah gives no size (Shemos 30:18 with Rashi).',
     aronStatus: 'The Aron with its Kapores and two hammered-gold Cheruvim stands in the Kodesh HaKodashim behind the Paroches.',
-    courtyardLayout: 'One open courtyard. The east gate is a 20-amah Masach; the altar and Kiyor stand between the gate and the Tent. The Levi’im camp round the court.',
+    courtyardLayout: 'One open courtyard. The east gate is a 20-amah Masach (10 amos out by default per Baraisa d’Meleches HaMishkan ch. 5, or in-line rolled overhead via Shittos); the altar and Kiyor stand between the gate and the Tent. The Levi’im camp close round the court, and the four tribal Degalim camp 2,000 amos beyond.',
     summary: 'A portable sanctuary of boards, curtains and hangings. Every part is carried by the Levi’im. Gold-plated acacia forms the frame beneath layers of cloth and skins. The cloud stands above it by day, and the fire by night.',
     citations: [
       { work: 'Shemos', ref: '26:1–37', note: 'Yeri’os, Izim, skin coverings, boards, sockets, bars, Paroches and Masach' },
@@ -220,7 +220,7 @@ const MISHKAN: TempleEraSpec = {
     altarSize: 'מזבח הנחושת 5 על 5 על 3 אמות (2.4 על 2.4 על 1.44 מ׳): עצי שטים מצופים נחושת, ארבע קרנות, מכבר רשת נחושת וכבש עפר.',
     laver: 'כיור הנחושת וכנו עומדים בין המזבח לאוהל, משוכים מעט דרומה. התורה אינה מפרטת מידות (שמות ל׳:י״ח ורש״י שם).',
     aronStatus: 'ארון העדות, הכפורת ושני כרובי זהב מקשה עומדים בקודש הקדשים מאחורי הפרוכת.',
-    courtyardLayout: 'חצר אחת פתוחה. שער החצר במזרח הוא מסך של 20 אמה; המזבח והכיור עומדים בין השער לאוהל. מחנה לוויה מקיף את החצר.',
+    courtyardLayout: 'חצר אחת פתוחה. שער החצר במזרח הוא מסך של 20 אמה (עשר אמות מזרחה כברירת מחדל לפי ברייתא דמלאכת המשכן פרק ה׳, או בקו הקלעים ומגולגל למעלה בבחירת השיטות); המזבח והכיור עומדים בין השער לאוהל. מחנה לוויה מקיף את החצר וארבעת הדגלים חונים בריחוק אלפיים אמה.',
     summary: 'מקדש נייד של קרשים, יריעות וקלעים שהלוויים נושאים. עצי שיטים מצופים זהב נושאים את שכבות האריג והעורות. הענן עומד מעליו ביום והאש בלילה.',
     citations: [
       { work: 'שמות', ref: hv(26, 1, 37), note: 'יריעות, עזים, מכסי עורות, קרשים, אדנים, בריחים, פרוכת ומסך' },
@@ -334,16 +334,16 @@ const MISHKAN: TempleEraSpec = {
     {
       id: 'mishkan-camp',
       en: {
-        label: 'The camp of the Levi’im',
-        detail: 'The families of Levi camp round the court: Gershon on the west, Kehas on the south and Merari on the north. Moshe, Aharon and his sons camp on the east, before the gate. The tents of goat hair, their number and their places are a reconstruction.',
-        citation: 'Bamidbar 3:23–38',
+        label: 'The camps of Levi and Yisrael',
+        detail: 'The families of Levi camp close round the court: Gershon on the west, Kehas on the south, Merari on the north, and Moshe, Aharon and his sons on the east before the gate. Beyond a broad 2,000-amah open gap (Rashi, Bamidbar 2:2) stand the four tribal Degalim, three tribes per side under their banners: Yehudah east, Reuven south, Ephraim west and Dan north. The tent shapes, counts and banner heights are a reconstruction.',
+        citation: 'Bamidbar 2:1–34, 3:23–38 • Rashi on Bamidbar 2:2 • Bamidbar Rabbah 2:7',
       },
       he: {
-        label: 'מחנה לוויה',
-        detail: 'משפחות הלוויים חונות סביב החצר: גרשון במערב, קהת בדרום ומררי בצפון. משה, אהרן ובניו חונים במזרח, לפני השער. צורת אוהלי העזים, מספרם ומקומם הם שחזור.',
-        citation: `במדבר ${hv(3, 23, 38)}`,
+        label: 'מחנה לוויה ומחנה ישראל',
+        detail: 'משפחות הלוויים חונות סמוך לחצר: גרשון במערב, קהת בדרום, מררי בצפון ומשה, אהרן ובניו במזרח לפני השער. מעבר למרווח פתוח של אלפיים אמה (רש״י, במדבר ב, ב) חונים ארבעת הדגלים, שלושה שבטים בכל צד תחת דגליהם: יהודה במזרח, ראובן בדרום, אפרים במערב ודן בצפון. צורת האוהלים, מספרם וגובה הדגלים הם שחזור.',
+        citation: `במדבר ${hv(2, 1, 34)}, ${hv(3, 23, 38)} • רש״י על במדבר ${hv(2, 2)} • במדבר רבה ${hv(2, 7)}`,
       },
-      cameraAmos: { pos: [70, 46, 120], target: [-80, 0, 10], fov: 55 },
+      cameraAmos: { pos: [2050, 2950, 2450], target: [-89, 0, 0], fov: 60 },
     },
   ],
 }

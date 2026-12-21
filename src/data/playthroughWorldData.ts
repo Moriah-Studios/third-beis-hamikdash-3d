@@ -728,7 +728,7 @@ function lay(spawn: Pt, station: Pt, via: readonly Pt[], interactRadius: number,
 const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, readonly StepWorldLayout[]>> = {
   levi_duchan_watch: {
     tent: [
-      lay([-13, 12], [-33, -6], [[-24, 2], [-33, -6]], 10, camAt(-22, 4, -33, -6, 0.04)),
+      lay([-13, 12], [-33, -6], [[-24, -12.5], [-33, -6]], 10, camAt(-32, -16, -33, -6, 0.04)),
       lay([-33, -6], [-52, -8], [[-39, 0], [-48, -4], [-52, -8]], 10, camAt(-44, -2, -52, -8, 0.04)),
       lay([-52, -8], [-45, 4], [[-48, -4], [-45, 4]], 10, camAt(-36, 10, -50, 0, 0.04)),
       lay([-45, 4], [-44, -4], [[-44, -4]], 10, camAt(-36, -8, -50, 0, 0.04)),
@@ -793,7 +793,7 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
   parah_adumah_kohen: {
     tent: [
       lay([-44, -8], [-50.75, -10], [[-50.75, -10]], 10, camAt(-44, -8, -55, -10, 0.04)),
-      lay([-50.75, -10], [20, 0], [[-44, -3], [-39, 0], [-20, 0], [20, 0]], 10, camAt(6, 6, 24, 0, 0.04)),
+      lay([-50.75, -10], [20, 0], [[-44, -3], [-39, 0], [-34, -12.5], [-20, -12.5], [20, 0]], 10, camAt(6, 6, 24, 0, 0.04)),
       lay([20, 0], [110, 0], [[60, 0], [110, 0]], 12, camAt(98, 6, 118, 0, 0.04)),
       lay([110, 0], [122, 6], [[122, 6]], 12, camAt(112, -6, 130, 0, 0.04)),
     ],
@@ -830,7 +830,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
         { spawnAmos: [-13, 12], stationAmos: [-20, 8], autoWalkVia: [[-20, 8]], interactRadius: 12, storyCamera: camAt(-10, 14, -20, 8, 0.04) },
-        { spawnAmos: [-20, 8], stationAmos: [-35, 0], autoWalkVia: [[-35, 0]], interactRadius: 10, storyCamera: camAt(-24, 2, -39, 0, 0.04) },
+        { spawnAmos: [-20, 8], stationAmos: [-35, 0], autoWalkVia: [[-26, 12.5], [-35, 11], [-35, 0]], interactRadius: 10, storyCamera: camAt(-32, 7, -39, 0, 0.04) },
         { spawnAmos: [-35, 0], stationAmos: [-46, 8], autoWalkVia: [[-39, 0], [-46, 8]], interactRadius: 10, storyCamera: camAt(-42, 1, -46, 8, 0.04) },
         { spawnAmos: [-46, 8], stationAmos: [-52, -8], autoWalkVia: [[-48, -4], [-52, -8]], interactRadius: 10, storyCamera: camAt(-44, -8, -59, 0, 0.04) },
         { spawnAmos: [-52, -8], stationAmos: [-32, -8], autoWalkVia: [[-39, 0], [-32, -8]], interactRadius: 10, storyCamera: camAt(-34, -3, -32, -8, 0.04) },

@@ -80,6 +80,7 @@ export interface TempleErasController {
   syncAvodahVisibility: () => void;
   setMishkanKerashim: (mode: 'rashi_uniform' | 'ramban_tapered') => void;
   setMishkanRoof: (mode: 'rashi_flat' | 'ibn_ezra_pitched') => void;
+  setMishkanCourtyardMasach: (mode: 'baraisa_offset' | 'inline_rolled') => void;
   setRishonUlamHeight: (mode: 'melachim_30' | 'divrei_hayamim_120') => void;
   setSheniAzarahGates: (mode: 'middos_7' | 'abba_yosi_13') => void;
 }
@@ -491,7 +492,7 @@ function desertSand(): THREE.MeshStandardMaterial {
 function cliffs(): THREE.MeshStandardMaterial {
   const [mass, cleft, grain] = [tileClouds(71, 5, 6), tileNoise(72, 9), tileClouds(73, 18, 4)];
   const ridge = (x: number): number => 1 - Math.abs(2 * x - 1);
-  return painted('era-cliffs', 460, (u, v, o) => {
+  const cliff = painted('era-cliffs', 460, (u, v, o) => {
     const m = mass(u, v);
     const g = grain(u, v);
     const crack = ridge(cleft(u + m * 0.22, v + g * 0.12)) ** 6;
@@ -501,6 +502,9 @@ function cliffs(): THREE.MeshStandardMaterial {
     o.b = tone * 0.94;
     o.h = 34 * m + 12 * g - 9 * crack;
   }, { vertexColors: true, roughness: 1 });
+  // Share sand's macro/horizon-fog shader path so the r = 1640 m desert-to-mountain seam vanishes.
+  addMacroVariation(cliff, 0.18, 420);
+  return cliff;
 }
 
 /** Beaten earth of the colour `tint`, with chips of limestone. It varies over many tiles and hardly within one, or the eye would find the pattern. */
@@ -3291,6 +3295,7 @@ class Workshop {
     const opts = options as ShittahOptions & {
       mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
       mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
+      mishkanCourtyardMasach?: 'baraisa_offset' | 'inline_rolled';
       rishonUlamHeight?: 'melachim_30' | 'divrei_hayamim_120';
       sheniAzarahGates?: 'middos_7' | 'abba_yosi_13';
     };
@@ -3309,6 +3314,11 @@ class Workshop {
       const pitched = opts.mishkanRoof === 'ibn_ezra_pitched';
       setVariant('mishkan-roof-flat', !pitched);
       setVariant('mishkan-roof-pitched', pitched);
+    }
+    if (opts.mishkanCourtyardMasach !== undefined) {
+      const inline = opts.mishkanCourtyardMasach === 'inline_rolled';
+      setVariant('mishkan-masach-baraisa', !inline);
+      setVariant('mishkan-masach-inline', inline);
     }
     if (opts.rishonUlamHeight !== undefined) {
       setVariant('rishon-ulam-120', opts.rishonUlamHeight === 'divrei_hayamim_120');
@@ -4809,8 +4819,8 @@ function strewn(w: Workshop, mat: THREE.Material, count: number, reach: number, 
   batch(w, w.noPointLights(mat), stone, places, 'loose stones', { far: [{ shape: new THREE.IcosahedronGeometry(0.56, 0), from: 45 }], shadow: null });
 }
 
-/** The wilderness of Sinai: level sand where the camp stands, and mountains of red granite round it. */
-function wilderness(w: Workshop): void {
+/** The wilderness of Sinai: broad desert basin holding the inner Levite camp and four outer tribal Degalim at 2,000 amos, ringed by red granite mountains. */
+function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
   const { m } = w;
   const [peaks, crags, swell] = [ridges(7, 430), ridges(19, 130, 4), ridges(29, 190, 2)];
   const level = 0.04 * AMAH;
@@ -4822,30 +4832,36 @@ function wilderness(w: Workshop): void {
   };
   const shape = (x: number, z: number, r: number): number => {
     if (r <= 176) return level;
-    if (r > 1215) return -90;
-    const rock = smoothstep(r, 330, 600);
-    const plain = level + smoothstep(r, 180, 330) * (2 + 5 * swell(x, z)) + Math.max(0, r - 240) * 0.02;
-    const high = 16 + (150 + 80 * smoothstep(r, 600, 1000)) * peaks(x, z) ** 1.35 + 62 * crags(x, z) ** 1.3;
+    if (r > 3280) return -90;
+    const rock = smoothstep(r, 1520, 1950);
+    const plain = level + smoothstep(r, 180, 420) * (2 + 6 * swell(x, z)) + Math.max(0, r - 300) * 0.008;
+    const high = 32 + (175 + 95 * smoothstep(r, 1950, 2850)) * peaks(x, z) ** 1.35 + 75 * crags(x, z) ** 1.3;
     return Math.max(lerp(plain, high, rock ** 1.35), r > 205 ? cover(x, z) : level);
   };
   const around = 240;
-  land(w, 'sand of the wilderness', m.sand, [0, 60, 120, 176, 205, 240, 280, 320, 350, 380], around, (x, z, r, o) => {
+  land(w, 'sand of the wilderness', m.sand, [0, 60, 120, 180, 240, 320, 420, 540, 680, 820, 960, 1100, 1240, 1380, 1520, 1640], around, (x, z, r, o) => {
     o.y = shape(x, z, r);
-    const tan = 1 - 0.1 * smoothstep(r, 150, 380);
-    o.r = o.g = tan;
-    o.b = tan * 0.97;
+    const rim = smoothstep(r, 920, 1640);
+    o.r = lerp(1.0, 0.98, rim);
+    o.g = lerp(0.99, 0.92, rim);
+    o.b = lerp(0.96, 0.80, rim);
   });
-  const rings = [...range(21).map((i) => 380 + 26 * i), 935, 975, 1020, 1070, 1130, 1210, 1240];
+  const rings = [1640, 1740, 1860, 2000, 2160, 2340, 2540, 2760, 3000, 3220, 3360];
   land(w, 'mountains of the wilderness', m.cliff, rings, around, (x, z, r, o) => {
     o.y = shape(x, z, r);
-    // Red granite, with sand washed into the foot of the slopes.
+    // Match inner sand colour in linear space to sand-of-the-wilderness outer rim (zero ring seam).
     const steep = Math.hypot(shape(x * 1.02, z * 1.02, r * 1.02) - o.y, shape(x + z * 0.02, z - x * 0.02, r) - o.y) / (0.02 * r);
-    const stone = smoothstep(r, 380, 470) * smoothstep(steep + 0.5 * smoothstep(r, 420, 640), 0.2, 0.6);
+    const stone = smoothstep(r, 1680, 2120) * smoothstep(steep + 0.55 * smoothstep(r, 1820, 2320), 0.14, 0.5);
     const shade = 0.82 + 0.42 * crags(x, z);
-    o.r = lerp(1.22, 0.72 * shade, stone);
-    o.g = lerp(0.82, 0.385 * shade, stone);
-    o.b = lerp(0.42, 0.265 * shade, stone);
+    o.r = lerp(0.97, 0.72 * shade, stone);
+    o.g = lerp(0.645, 0.385 * shade, stone);
+    o.b = lerp(0.30, 0.265 * shade, stone);
   });
+  return (xAmos: number, zAmos: number): number => {
+    const xm = xAmos * AMAH;
+    const zm = zAmos * AMAH;
+    return shape(xm, zm, Math.hypot(xm, zm)) / AMAH;
+  };
 }
 
 /** Tone mapping and colour space at the end of a shader, as in `materials/shaders.ts`. */
@@ -5209,7 +5225,7 @@ function campTent(rows: number, cols: number): THREE.BufferGeometry {
 }
 
 /** The camp of the Levi'im round the court: Gershon in the west, Kehas in the south, Merari in the north, and Moshe, Aharon and his sons in the east. Bamidbar 3:23–38. */
-function campOfLevi(w: Workshop): void {
+function campOfLevi(w: Workshop, groundY: (x: number, z: number) => number): void {
   const { m } = w;
   const rand = seededRandom(22273);
   const tents: THREE.Matrix4[] = [];
@@ -5217,7 +5233,8 @@ function campOfLevi(w: Workshop): void {
   const pitch = (x: number, z: number, size: number): void => {
     // Each looks to the Mishkan from afar, Bamidbar 2:2.
     const face = Math.atan2(clamp(x, -125, -60) - x, clamp(z, -10, 10) - z);
-    tents.push(mx([x, 0.03, z], [0, face + (rand() - 0.5) * 0.5, 0], [size * (0.85 + rand() * 0.4), size * (0.9 + rand() * 0.2), size * (0.9 + rand() * 0.2)]));
+    const y = groundY(x, z);
+    tents.push(mx([x, y, z], [0, face + (rand() - 0.5) * 0.5, 0], [size * (0.85 + rand() * 0.4), size * (0.9 + rand() * 0.2), size * (0.9 + rand() * 0.2)]));
     // Warm nomadic goat-hair palette: weathered camel-tan, ochre-brown, taupe, and darker umber weaves.
     const pick = rand();
     const base = pick < 0.3 ? [1.22, 1.02, 0.78] : pick < 0.62 ? [1.02, 0.84, 0.64] : pick < 0.85 ? [0.88, 0.74, 0.58] : [0.7, 0.58, 0.46];
@@ -5233,7 +5250,11 @@ function campOfLevi(w: Workshop): void {
   field([-268, -184, 21], [-105, 105, 17.5]); // Gershon
   field([-176, 8, 17], [78, 162, 21]); // Kehas
   field([-176, 8, 17], [-156, -60, 19]); // Merari
-  for (const [x, z] of [[28, -44], [52, -62], [34, 47], [60, 66], [66, -36]] as const) pitch(x, z, 1.45);
+  // Moshe, Aharon and his sons on the east, flanking the open approach corridor (|z| < 22 stays completely clear).
+  for (const [x, z] of [
+    [22, -32], [42, -34], [64, -36], [28, -56], [52, -60], [74, -54], [38, -78], [62, -80], [84, -72],
+    [22, 32], [44, 35], [66, 36], [30, 56], [54, 62], [76, 54], [38, 78], [64, 78], [86, 70],
+  ] as const) pitch(x, z, 1.38);
 
   const frame = new Sculpt();
   for (const x of [-3.6, 0, 3.6]) {
@@ -5259,6 +5280,230 @@ function campOfLevi(w: Workshop): void {
   ], { traits: [{ name: 'color', size: 3, values: Float32Array.from(shades) }] });
 }
 
+/** Low-poly outer family tent compound with a -0.9-amah ground skirt so zero tents float on dunes. */
+function outerCampTentGeo(): THREE.BufferGeometry {
+  // Pitched ridge tent oriented with its long front facing +Z.
+  const pts = [
+    [-7.5, -0.9, 4.8], [7.5, -0.9, 4.8], [7.5, 4.2, 4.8], [-7.5, 4.2, 4.8], // front skirt & eave
+    [-7.8, -0.9, -4.8], [7.8, -0.9, -4.8], [7.8, 3.0, -4.8], [-7.8, 3.0, -4.8], // rear skirt & eave
+    [-6.6, 6.2, 0.2], [6.6, 6.2, 0.2], // ridge
+  ] as const;
+  const tris = [
+    // Front roof slope (+Z)
+    3, 2, 9, 3, 9, 8,
+    // Rear roof slope (-Z)
+    6, 7, 8, 6, 8, 9,
+    // West gable (-X)
+    0, 3, 8, 0, 8, 4, 4, 8, 7,
+    // East gable (+X)
+    5, 9, 2, 5, 2, 1, 5, 6, 9,
+    // Rear wall (-Z)
+    4, 7, 6, 4, 6, 5,
+    // Front flap valance & recessed side shadow face (+Z)
+    0, 1, 2, 0, 2, 3,
+  ];
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (let i = 0; i < tris.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const p = pts[tris[i + k]!]!;
+      pos.push(p[0], p[1], p[2]);
+      uv.push(p[0] / 12 + 0.5, (p[2] + p[1]) / 12 + 0.5);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * The four outer tribal camps (Machaneh Yisrael) beyond Rashi's 2,000-amah gap (Bamidbar 2:1–34; Rashi on 2:2),
+ * three tribes per cardinal Degel under non-figurative stone-dyed banners per Bamidbar Rabbah 2:7.
+ * Zero extra PointLights and zero shadow casting so mobile low-tier remains fast.
+ */
+function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): void {
+  const { m } = w;
+  const cx = -89;
+  const rand = seededRandom(42073);
+  const tents: THREE.Matrix4[] = [];
+  const tentColors: number[] = [];
+  const poleMatrices: THREE.Matrix4[] = [];
+  const bannerParts: THREE.BufferGeometry[] = [];
+  const flameMatrices: THREE.Matrix4[] = [];
+
+  interface TribeSpec {
+    readonly x0: number; readonly x1: number;
+    readonly z0: number; readonly z1: number;
+    readonly lead: boolean;
+    readonly bannerHex: string;
+    readonly facing: number;
+    readonly flagX: number; readonly flagZ: number;
+  }
+  const tribes: readonly TribeSpec[] = [
+    // East — Degel Yehudah (Yehudah center, Yissachar north, Zevulun south)
+    { x0: cx + 2000, x1: cx + 2660, z0: -175, z1: 175, lead: true, bannerHex: '#2e689c', facing: WEST, flagX: cx + 1982, flagZ: 0 },
+    { x0: cx + 2000, x1: cx + 2660, z0: -600, z1: -245, lead: false, bannerHex: '#1f2b5c', facing: WEST, flagX: cx + 1982, flagZ: -422 },
+    { x0: cx + 2000, x1: cx + 2660, z0: 245, z1: 600, lead: false, bannerHex: '#e8e3d6', facing: WEST, flagX: cx + 1982, flagZ: 422 },
+    // South — Degel Reuven (Reuven center, Shimon east, Gad west)
+    { x0: cx - 175, x1: cx + 175, z0: 2000, z1: 2660, lead: true, bannerHex: '#a8322c', facing: NORTH, flagX: cx, flagZ: 1982 },
+    { x0: cx + 245, x1: cx + 600, z0: 2000, z1: 2660, lead: false, bannerHex: '#3d7a47', facing: NORTH, flagX: cx + 422, flagZ: 1982 },
+    { x0: cx - 600, x1: cx - 245, z0: 2000, z1: 2660, lead: false, bannerHex: '#8c8a84', facing: NORTH, flagX: cx - 422, flagZ: 1982 },
+    // West — Degel Ephraim (Ephraim center, Binyamin north, Menasheh south)
+    { x0: cx - 2660, x1: cx - 2000, z0: -175, z1: 175, lead: true, bannerHex: '#26282e', facing: EAST, flagX: cx - 1982, flagZ: 0 },
+    { x0: cx - 2660, x1: cx - 2000, z0: -600, z1: -245, lead: false, bannerHex: '#9a5a7a', facing: EAST, flagX: cx - 1982, flagZ: -422 },
+    { x0: cx - 2660, x1: cx - 2000, z0: 245, z1: 600, lead: false, bannerHex: '#33363e', facing: EAST, flagX: cx - 1982, flagZ: 422 },
+    // North — Degel Dan (Dan center, Naftali east, Asher west)
+    { x0: cx - 175, x1: cx + 175, z0: -2660, z1: -2000, lead: true, bannerHex: '#325fa8', facing: SOUTH, flagX: cx, flagZ: -1982 },
+    { x0: cx + 245, x1: cx + 600, z0: -2660, z1: -2000, lead: false, bannerHex: '#8f3b58', facing: SOUTH, flagX: cx + 422, flagZ: -1982 },
+    { x0: cx - 600, x1: cx - 245, z0: -2660, z1: -2000, lead: false, bannerHex: '#9c8a48', facing: SOUTH, flagX: cx - 422, flagZ: -1982 },
+  ];
+
+  const col = new THREE.Color();
+  const trimCol = new THREE.Color('#d8c493');
+  const stepLong = 52;
+  const stepWide = 42;
+  for (const t of tribes) {
+    const alongX = (t.x1 - t.x0) > (t.z1 - t.z0);
+    const sx = alongX ? stepLong : stepWide;
+    const sz = alongX ? stepWide : stepLong;
+    for (let x = t.x0 + 24; x <= t.x1 - 24; x += sx) {
+      for (let z = t.z0 + 24; z <= t.z1 - 24; z += sz) {
+        if (rand() < 0.08) continue;
+        const px = x + (rand() - 0.5) * 14;
+        const pz = z + (rand() - 0.5) * 14;
+        const py = groundY(px, pz);
+        const face = Math.atan2(cx - px, -pz) + (rand() - 0.5) * 0.35;
+        const scale = 1.45 + rand() * 0.45;
+        tents.push(mx([px, py, pz], [0, face, 0], [scale * (0.9 + rand() * 0.25), scale * (0.85 + rand() * 0.25), scale * (0.9 + rand() * 0.25)]));
+        const pick = rand();
+        const base = pick < 0.34 ? [1.18, 0.99, 0.76] : pick < 0.68 ? [0.98, 0.82, 0.62] : [0.80, 0.67, 0.52];
+        const tone = 0.86 + rand() * 0.34;
+        tentColors.push(base[0]! * tone, base[1]! * tone, base[2]! * tone);
+      }
+    }
+
+    // Tall non-figurative tribal Degel standard facing the Mishkan (pure dyed field + woven border hem, Bamidbar Rabbah 2:7).
+    const poleH = t.lead ? 54 : 42;
+    const bW = t.lead ? 28 : 22;
+    const bH = t.lead ? 22 : 17;
+    const fy = groundY(t.flagX, t.flagZ);
+    poleMatrices.push(mx([t.flagX, fy - 1.5, t.flagZ], [0, t.facing, 0], [1, (poleH + 1.5) / 54, 1]));
+    const banner = new THREE.PlaneGeometry(bW, bH, 6, 4);
+    const bp = banner.attributes.position!;
+    const bColors = new Float32Array(bp.count * 3);
+    col.set(t.bannerHex);
+    for (let i = 0; i < bp.count; i++) {
+      const lx = bp.getX(i);
+      const ly = bp.getY(i);
+      const u = (lx + bW / 2) / bW;
+      const v = (ly + bH / 2) / bH;
+      const wave = Math.sin(u * Math.PI * 1.6 + v * 0.7) * 1.15;
+      bp.setZ(i, wave);
+      const edge = u < 0.08 || u > 0.92 || v < 0.1 || v > 0.9;
+      const c = edge ? trimCol : col;
+      bColors[i * 3] = c.r;
+      bColors[i * 3 + 1] = c.g;
+      bColors[i * 3 + 2] = c.b;
+    }
+    banner.setAttribute('color', new THREE.BufferAttribute(bColors, 3));
+    banner.computeVertexNormals();
+    banner.translate(0, fy + poleH - bH * 0.54, bW * 0.02);
+    banner.rotateY(t.facing);
+    banner.translate(t.flagX, 0, t.flagZ);
+    bannerParts.push(banner);
+
+    // Zero-PointLight campfires merged into era-night-floor-glow + warm distant flame beacons (18 organic fires per tribe = 216 total).
+    for (let f = 0; f < 18; f++) {
+      const lx = lerp(t.x0 + 36, t.x1 - 36, rand());
+      const lz = lerp(t.z0 + 36, t.z1 - 36, rand());
+      const ly = groundY(lx, lz);
+      const rGlow = 24 + rand() * 14;
+      const warm = 0.85 + rand() * 0.35;
+      w.addNightFloorGlow(lx, ly + 0.85, lz, rGlow, rGlow, [0.42 * warm, 0.17 * warm, 0.036 * warm], 0);
+      flameMatrices.push(mx([lx, ly + 2.2, lz], [0, rand() * TAU, 0], [0.7 + rand() * 0.5, 0.65 + rand() * 0.55, 0.7 + rand() * 0.5]));
+    }
+  }
+
+  const outerGoat = w.ownMaterial(copyProgram((m.goat as THREE.MeshStandardMaterial).clone(), m.goat as THREE.MeshStandardMaterial));
+  outerGoat.name = 'era-outer-camp-goat-hair';
+  outerGoat.defines = { ...outerGoat.defines, TB_NO_POINT_LIGHTS: '' };
+  outerGoat.color.setRGB(2.05, 1.72, 1.32);
+  outerGoat.roughness = 0.96;
+  flock(w, 'camp of Yisrael', tents, [
+    { from: 0, parts: [[outerGoat, outerCampTentGeo()]] },
+  ], { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(tentColors) }] });
+
+  const poleGeo = new THREE.CylinderGeometry(0.45, 0.85, 54, 6).translate(0, 27, 0);
+  const crossGeo = new THREE.CylinderGeometry(0.32, 0.32, 24, 5).rotateZ(Math.PI / 2).translate(0, 52.8, 0);
+  const mergedPole = mergeGeometries([poleGeo, crossGeo], false)!;
+  poleGeo.dispose();
+  crossGeo.dispose();
+  flock(w, 'tribal degel poles', poleMatrices, [
+    { from: 0, parts: [[w.noPointLights(m.cedar), mergedPole]] },
+  ], { shadow: null });
+
+  const mergedBanners = mergeGeometries(bannerParts, false);
+  for (const g of bannerParts) g.dispose();
+  if (mergedBanners) {
+    const bannerMat = w.ownMaterial(new THREE.MeshStandardMaterial({
+      name: 'era-tribal-degel-banners',
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }));
+    bannerMat.defines = { ...bannerMat.defines, TB_NO_POINT_LIGHTS: '' };
+    const mesh = new THREE.Mesh(mergedBanners, bannerMat);
+    mesh.name = 'tribal-degel-banners';
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.matrixAutoUpdate = false;
+    w.solids.add(mesh);
+  }
+
+  // Night campfire beacons (fog: false, faded in by setAtmosphere at twilight/night, zero PointLights).
+  const beaconMat = w.ownMaterial(new THREE.MeshBasicMaterial({
+    name: 'era-outer-campfires',
+    color: '#ff9d3b',
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+  }));
+  const beaconGeo = new THREE.OctahedronGeometry(2.1, 0);
+  const beacons = new THREE.InstancedMesh(beaconGeo, beaconMat, flameMatrices.length);
+  beacons.name = 'outer-camp-fires';
+  beacons.castShadow = false;
+  beacons.receiveShadow = false;
+  beacons.raycast = () => undefined;
+  beacons.visible = false;
+  for (let i = 0; i < flameMatrices.length; i++) beacons.setMatrixAt(i, flameMatrices[i]!);
+  beacons.instanceMatrix.needsUpdate = true;
+  beacons.computeBoundingSphere();
+  const beaconGroup = new THREE.Group();
+  beaconGroup.name = 'outer-camp-fires-group';
+  beaconGroup.scale.setScalar(AMAH);
+  beaconGroup.add(beacons);
+  w.fx({
+    object: beaconGroup,
+    light: null,
+    update() {},
+    setIntensity() {},
+    setAtmosphere(state) {
+      const night = smoothstep(state.lampGlow, 0.34, 0.88);
+      beaconMat.opacity = night * 0.85;
+      beacons.visible = night > 0.005;
+    },
+    dispose() {
+      beacons.geometry.dispose();
+    },
+  }, [0, 0, 0]);
+}
+
 function buildMishkan(store: Store): BuiltEra {
   const w = new Workshop(store, 'Mishkan');
   const { kit: k, m } = w;
@@ -5281,69 +5526,72 @@ function buildMishkan(store: Store): BuiltEra {
   const tentW = L.tent.x0;
   const tentE = L.tent.x1;
 
-  // --- The wilderness, the camp of the Levi'im, and the cloud on the Mishkan -----------------
+  // --- The wilderness, the camp of the Levi'im, the four tribal Degalim, and the cloud on the Mishkan ---
   w.abroad(() => {
-    wilderness(w);
+    const groundY = wilderness(w);
     strewn(w, m.granite, 150, 330, 5, [0.25, 1.7], (x, z) => !(x > cx0 - 8 && x < 25 && Math.abs(z) < cz1 + 8));
-    campOfLevi(w);
+    campOfLevi(w, groundY);
+    campOfYisrael(w, groundY);
   });
 
   // --- Courtyard: 60 pillars, linen hangings, silver hooks and bands, cords ------------------
   w.about('mishkan_courtyard_pillars', () => {
-    const pillars: V3[] = [];
-    for (let i = 0; i < 20; i++) { pillars.push([cx0 + 5 * i, 0, cz0]); pillars.push([cx0 + 5 * i, 0, cz1]); }
-    for (let i = 0; i < 10; i++) pillars.push([cx0, 0, cz0 + 2.5 + 5 * i]); // west
-    // The three posts on each shoulder include its eastern corner (Shemos 27:14–16).
-    for (const z of [cz0, -20, -15, -10, -10 / 3, 10 / 3, 10, 15, 20, cz1]) pillars.push([cx1, 0, z]);
     const centre: V3 = [mid(cx0, cx1), 0, 0];
     const outward = (p: V3): number => {
-      if (Math.abs(p[0] - cx1) < 0.01 && Math.abs(p[2]) < 24) return EAST;
+      if (p[0] >= cx1 - 0.01 && Math.abs(p[2]) < 24) return EAST;
       if (Math.abs(p[0] - cx0) < 0.01 && Math.abs(p[2]) < 24) return WEST;
       return p[2] > centre[2] ? SOUTH : NORTH;
     };
     const pillarCedar = w.noPointLights(m.cedar);
     const pillarBronze = w.noPointLights(m.bronze);
-    repeated(w, 'courtyard-pillar', pillars.map((p) => mx(p, [0, outward(p), 0])), (add) => {
-      const turned = (pts: Profile, seg = 16): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
-      add(pillarCedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 14).translate(0, 2.6, 0));
-      // Copper socket in two steps.
-      add(pillarBronze, block(1.0, 0.22, 1.0, 0, 0.11));
-      add(pillarBronze, turned([[0.46, 0.22], [0.44, 0.34], [0.36, 0.42], [0.36, 0.5], [0.3, 0.54]]));
-      // Silver: the overlaid capital, and the bands (Chishukim) round the shaft. Shemos 27:17, 38:17.
-      add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.53], [0.32, 4.6], [0.27, 4.64], [0.3, 4.84], [0.37, 4.9], [0.37, 4.98], [0.22, 5.06], [0.001, 5.1]]));
-      for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, turned([[0.262, h], [0.3, h + 0.02], [0.3, h + 0.11], [0.262, h + 0.13]]));
-      // The hook (Vav) that carries the hangings.
-      const hook = new Sculpt();
-      hook.tube(spline([v3(0, 4.74, -0.26), v3(0, 4.76, -0.42), v3(0, 4.68, -0.5), v3(0, 4.58, -0.46)], 10), () => 0.035, 6, { domeEnd: true });
-      add(pillarSilver, hook.build());
-    }, {
-      from: 20,
-      build: (add) => {
-        const turned = (pts: Profile): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 8);
-        add(pillarCedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 8, 1, true).translate(0, 2.6, 0));
+    const addPillarsAndRigging = (name: string, list: readonly V3[], dualCords: (p: V3) => boolean): void => {
+      repeated(w, name, list.map((p) => mx(p, [0, outward(p), 0])), (add) => {
+        const turned = (pts: Profile, seg = 16): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
+        add(pillarCedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 14).translate(0, 2.6, 0));
+        // Copper socket in two steps.
         add(pillarBronze, block(1.0, 0.22, 1.0, 0, 0.11));
-        add(pillarBronze, turned([[0.46, 0.22], [0.36, 0.42], [0.3, 0.54]]));
-        add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.22, 5.05], [0.001, 5.1]]));
-        for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
-      },
-    });
-    // Two cords for each pillar, inside and outside, to copper pegs in the ground.
-    const cords: THREE.Matrix4[] = [];
-    const pegs: THREE.Matrix4[] = [];
-    for (const p of pillars) {
-      const a = outward(p);
-      const d = [Math.sin(a), Math.cos(a)] as const;
-      const gate = Math.abs(p[0] - cx1) < 0.01 && Math.abs(p[2]) < 11;
-      for (const side of gate ? [1] : signs) {
-        const end: V3 = [p[0] + d[0] * 2.9 * side, 0, p[2] + d[1] * 2.9 * side];
-        cords.push(link([p[0] + d[0] * 0.2 * side, 4.86, p[2] + d[1] * 0.2 * side], [end[0], 0.34, end[2]], 0.034));
-        // The peg leans away from the pull of the cord.
-        pegs.push(mx(end, [d[1] * side * 0.35, 0, -d[0] * side * 0.35]));
+        add(pillarBronze, turned([[0.46, 0.22], [0.44, 0.34], [0.36, 0.42], [0.36, 0.5], [0.3, 0.54]]));
+        // Silver: the overlaid capital, and the bands (Chishukim) round the shaft. Shemos 27:17, 38:17.
+        add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.53], [0.32, 4.6], [0.27, 4.64], [0.3, 4.84], [0.37, 4.9], [0.37, 4.98], [0.22, 5.06], [0.001, 5.1]]));
+        for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, turned([[0.262, h], [0.3, h + 0.02], [0.3, h + 0.11], [0.262, h + 0.13]]));
+        // The hook (Vav) that carries the hangings.
+        const hook = new Sculpt();
+        hook.tube(spline([v3(0, 4.74, -0.26), v3(0, 4.76, -0.42), v3(0, 4.68, -0.5), v3(0, 4.58, -0.46)], 10), () => 0.035, 6, { domeEnd: true });
+        add(pillarSilver, hook.build());
+      }, {
+        from: 20,
+        build: (add) => {
+          const turned = (pts: Profile): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 8);
+          add(pillarCedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 8, 1, true).translate(0, 2.6, 0));
+          add(pillarBronze, block(1.0, 0.22, 1.0, 0, 0.11));
+          add(pillarBronze, turned([[0.46, 0.22], [0.36, 0.42], [0.3, 0.54]]));
+          add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.22, 5.05], [0.001, 5.1]]));
+          for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
+        },
+      });
+      const cords: THREE.Matrix4[] = [];
+      const pegs: THREE.Matrix4[] = [];
+      for (const p of list) {
+        const a = outward(p);
+        const d = [Math.sin(a), Math.cos(a)] as const;
+        for (const side of dualCords(p) ? signs : [1]) {
+          const end: V3 = [p[0] + d[0] * 2.9 * side, 0, p[2] + d[1] * 2.9 * side];
+          cords.push(link([p[0] + d[0] * 0.2 * side, 4.86, p[2] + d[1] * 0.2 * side], [end[0], 0.34, end[2]], 0.034));
+          // The peg leans away from the pull of the cord.
+          pegs.push(mx(end, [d[1] * side * 0.35, 0, -d[0] * side * 0.35]));
+        }
       }
-    }
-    // The twisted strands show from a few steps away. Beyond that a cord is a plain thin line.
-    batch(w, m.rope, ropeGeometry(16, 4, 3), cords, 'courtyard-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
-    batch(w, w.noPointLights(m.bronze), pegGeometry(), pegs, 'courtyard-pegs');
+      // The twisted strands show from a few steps away. Beyond that a cord is a plain thin line.
+      batch(w, m.rope, ropeGeometry(16, 4, 3), cords, `${name}-cords`, { far: [{ shape: plainRope(), from: 7 }], shadow: null });
+      batch(w, pillarBronze, pegGeometry(), pegs, `${name}-pegs`);
+    };
+
+    // 50 shared pillars: 20 north, 20 south, 10 west.
+    const sharedPillars: V3[] = [];
+    for (let i = 0; i < 20; i++) { sharedPillars.push([cx0 + 5 * i, 0, cz0]); sharedPillars.push([cx0 + 5 * i, 0, cz1]); }
+    for (let i = 0; i < 10; i++) sharedPillars.push([cx0, 0, cz0 + 2.5 + 5 * i]);
+    addPillarsAndRigging('courtyard-pillar', sharedPillars, () => true);
+
     // Hangings of twisted linen. They sag a little between the hooks and end above the sand.
     const hang = (axis: 'x' | 'z', a0: number, a1: number, c: number): void => {
       const sheet = new Sculpt();
@@ -5368,9 +5616,72 @@ function buildMishkan(store: Store): BuiltEra {
     hang('z', cz0, cz1, cx0);
     hang('z', cz0, -10, cx1);
     hang('z', 10, cz1, cx1);
-    // The 20-amah Masach of the gate, embroidered without Keruvim (ma'aseh rokem, Shemos 27:16).
-    drape(w, m.masach, cx1, 0.2, 4.75, 9.95, 6.4, { depth: 0.34 });
-    for (const s of signs) k.rod(m.silver, [cx1, 4.8, s * 10], [cx1, 4.8, s * 3.33], 0.045, 6);
+
+    // Helper for two-sided FrontSide pleated Masach cloth across Z at a given X.
+    const masachSheetX = (x: number, y0: number, y1: number, z0: number, z1: number, depth: number, scallop = 0): void => {
+      const cols = 96;
+      const rows = scallop > 0 ? 8 : 14;
+      for (const face of signs) {
+        const sheet = new Sculpt();
+        sheet.grid(rows, cols, (i, j, o) => {
+          const [u, v] = [j / cols, i / rows];
+          const z = lerp(z0, z1, u);
+          const hemLift = scallop > 0 ? scallop * Math.abs(Math.sin(u * Math.PI * 6)) * (1 - v) : 0;
+          const fold = (Math.sin(u * TAU * 10) + 0.3 * Math.sin(u * TAU * 23 + v * 2.5)) * depth * 0.5;
+          o.x = x + face * 0.045 + fold;
+          o.y = y0 + hemLift + v * (y1 - y0 - hemLift);
+          o.z = z;
+          o.u = (z - z0) / 10;
+          o.v = v;
+        }, { outward: v3(face, 0, 0) });
+        w.kit.add(m.masach, sheet.build(), false);
+      }
+    };
+
+    // Variant A (default): Baraisa d'Meleches HaMishkan ch. 5 (Bamidbar 4:26) — 20-amah Masach on 4 pillars 10 amos east (x = -29).
+    w.variant('mishkan-masach-baraisa', true, () => {
+      const shoulderPillars: V3[] = [cz0, -17.5, -10, 10, 17.5, cz1].map((z) => [cx1, 0, z]);
+      addPillarsAndRigging('courtyard-shoulder-pillar', shoulderPillars, () => true);
+      const screenX = cx1 + 10;
+      const masachPillars: V3[] = [-10, -10 / 3, 10 / 3, 10].map((z) => [screenX, 0, z]);
+      addPillarsAndRigging('courtyard-masach-pillar', masachPillars, () => true);
+      w.kit.rod(pillarSilver, [screenX, 4.8, -10], [screenX, 4.8, 10], 0.048, 8);
+      masachSheetX(screenX, 0.14, 4.76, -9.95, 9.95, 0.22);
+    });
+
+    // Variant B: Rashi & Malbim (Shemos 27:16) — in-line 4 gate pillars with the 20-amah Masach visibly rolled overhead.
+    w.variant('mishkan-masach-inline', false, () => {
+      const inlinePillars: V3[] = [cz0, -20, -15, -10, -10 / 3, 10 / 3, 10, 15, 20, cz1].map((z) => [cx1, 0, z]);
+      addPillarsAndRigging('courtyard-inline-pillar', inlinePillars, (p) => Math.abs(p[2]) >= 11);
+      w.kit.rod(pillarSilver, [cx1, 4.8, -10], [cx1, 4.8, 10], 0.048, 8);
+      // Pleated horizontal cloth roll beneath the crossbar (y = 4.46, radius ~0.30 amos) + end caps.
+      const roll = new THREE.CylinderGeometry(0.30, 0.30, 19.9, 18, 36, true);
+      roll.rotateX(Math.PI / 2);
+      const rp = roll.attributes.position!;
+      for (let i = 0; i < rp.count; i++) {
+        const rx = rp.getX(i), ry = rp.getY(i), rz = rp.getZ(i);
+        const ang = Math.atan2(ry, rx);
+        const ripple = 1 + 0.08 * Math.sin(ang * 7 + rz * 0.6) + 0.03 * Math.cos(rz * 2.4);
+        rp.setXY(i, rx * ripple, ry * ripple);
+      }
+      roll.computeVertexNormals();
+      roll.translate(cx1, 4.46, 0);
+      w.kit.add(m.masach, roll, false);
+      for (const s of signs) {
+        const cap = new THREE.CircleGeometry(0.30, 16);
+        if (s < 0) cap.rotateY(Math.PI);
+        cap.translate(cx1, 4.46, s * 9.95);
+        w.kit.add(m.masach, cap, false);
+      }
+      // Hanging scalloped embroidered valance beneath the roll (clear walking headroom >= 3.88 amos).
+      masachSheetX(cx1, 3.88, 4.38, -9.95, 9.95, 0.14, 0.08);
+      // Six hoisting rings/straps cradling the rolled Masach up to the silver crossbar.
+      for (const hz of [-8.5, -5.0, -1.7, 1.7, 5.0, 8.5]) {
+        const loop = new THREE.TorusGeometry(0.33, 0.032, 6, 16).rotateY(Math.PI / 2).translate(cx1, 4.48, hz);
+        w.kit.add(pillarSilver, loop, false);
+      }
+    });
+
     // Links between the sand, the Levi'im and the gate.
     w.person('usher-1', [cx1 + 1.9, 0.04, 5.1], EAST);
     w.person('usher--1', [cx1 + 1.9, 0.04, -5.1], EAST);
@@ -15492,6 +15803,10 @@ export function buildTempleEras(
     },
     setMishkanRoof(mode) {
       shittah = { ...shittah, mishkanRoof: mode } as ShittahOptions;
+      for (const b of built.values()) b.applyShittah(shittah);
+    },
+    setMishkanCourtyardMasach(mode) {
+      shittah = { ...shittah, mishkanCourtyardMasach: mode } as ShittahOptions;
       for (const b of built.values()) b.applyShittah(shittah);
     },
     setRishonUlamHeight(mode) {

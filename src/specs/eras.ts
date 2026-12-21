@@ -67,11 +67,16 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
   const posts = columns('court-posts', postsSource, 'cedar', [
     ...Array.from({ length: 20 }, (_, i) => sides.map((s) => [c.x0 + 5 * i, s * c.z1] as const)).flat(),
     ...Array.from({ length: 10 }, (_, i) => [c.x0, c.z0 + 2.5 + 5 * i] as const),
-    ...[c.z0, -20, -15, -10, -10 / 3, 10 / 3, 10, 15, 20, c.z1].map((z) => [c.x1, z] as const),
+    ...(stone
+      ? [c.z0, -20, -15, -10, -10 / 3, 10 / 3, 10, 15, 20, c.z1].map((z) => [c.x1, z] as const)
+      : [
+        ...[c.z0, -17.5, -10, 10, 17.5, c.z1].map((z) => [c.x1, z] as const),
+        ...[-10, -10 / 3, 10 / 3, 10].map((z) => [c.x1 + 10, z] as const),
+      ]),
   ], 0.28, [0, 5]);
   const pillars = columns('paroches-pillars', 'paroches', 'gold',
     [-4.5, -1.6, 1.6, 4.5].map((z) => [parochesX, z]), 0.23, [0, tent.height]);
-  const eastOpening: MeasureSpan = stone ? [-5, 5] : [-6.3, 6.3];
+  const eastOpening: MeasureSpan = stone ? [-5, 5] : [-10, 10];
   const vessels = {
     menorah: { sourceId: 'menorah', at: [vesselsX, floor, vesselsZ], size: [2, { v: 18, unit: 'tefach' }, 3.4] },
     shulchan: { sourceId: 'shulchan', at: [vesselsX, floor, -vesselsZ], size: [2, 1.5, 1] },
@@ -130,7 +135,8 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
     const y: MeasureSpan = [floor, tent.height];
     primitives.push(
       posts,
-      { ...columns('gate-posts', postsSource, 'cedar', [-3.33, 3.33].map((z) => [c.x1, z]), 0.35, [floor, 5], 'noFloor'), collisionOnly: true },
+      { ...columns('gate-posts', postsSource, 'cedar', [-10, -3.33, 3.33, 10].map((z) => [c.x1 + 10, z]), 0.35, [floor, 5], 'noFloor'), collisionOnly: true },
+      slab('courtyard-masach', postsSource, 'masach', [c.x1 + 9.75, c.x1 + 10.25], [-10, 10], [floor, 4.8]),
       slab('house-south', houseSource, 'cedar', x, [5, 6.3], y),
       slab('house-north', houseSource, 'cedar', x, [-6.7, -5], y),
       slab('house-west', houseSource, 'cedar', [x[0], tent.x0], [-5, 5], y),

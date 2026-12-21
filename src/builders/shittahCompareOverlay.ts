@@ -383,6 +383,14 @@ const DRAW: Readonly<Record<ShittahGhostKey, Draw>> = {
       s.prism('z', [[-half, eave], [half, eave], [0, ridge]], west, east - west);
     } else s.box(boxOf(west, east, height + (shiloh ? 0.7 : 0.2), height + (shiloh ? 1 : 0.5), -half, half));
   },
+  mishkanCourtyardMasach: (s, { b }) => {
+    const cx1 = ERA_LAYOUT.mishkan.courtyard.x1;
+    if (b.mishkanCourtyardMasach === 'inline_rolled') {
+      s.box(boxOf(cx1 - 0.32, cx1 + 0.32, 3.88, 4.86, -10, 10));
+    } else {
+      s.box(boxOf(cx1 + 9.75, cx1 + 10.25, 0.14, 4.8, -10, 10));
+    }
+  },
   amahStandard: (s, { a, b, era }) => {
     s.faint = true;
     envelope(s, era);

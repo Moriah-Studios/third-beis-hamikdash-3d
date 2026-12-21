@@ -1188,16 +1188,28 @@ function heichalVessels(floor: number, stone: Span, turns: VesselTurns): Solid[]
   ];
 }
 
-function mishkanGround(turns: VesselTurns): Solid[] {
+function mishkanGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
+  const inline = reading.mishkanCourtyardMasach === 'inline_rolled';
+  const gateSolids: Solid[] = inline
+    ? [
+      ...[-3.33, 3.33].map((z) => drum(c.x1, z, 0.35, floor, 5)),
+      // Overhead rolled Masach bundle & valance (y = 3.88..5.0) stays strictly above walking headroom.
+      ...wall('z', -10, 10, c.x1 - 0.32, c.x1 + 0.32, 3.88, 5),
+    ]
+    : [
+      // Baraisa d'Meleches HaMishkan ch. 5: 20-amah Masach stands 10 amos east of the courtyard line.
+      ...[-10, -10 / 3, 10 / 3, 10].map((z) => drum(c.x1 + 10, z, 0.35, floor, 5)),
+      ...wall('z', -10.2, 10.2, c.x1 + 9.75, c.x1 + 10.25, floor, 4.9),
+    ];
   return [
     ...SHARED_APPROACHES,
     mount(floor),
     ...wall('x', c.x0, c.x1, c.z0 - 0.2, c.z0 + 0.2, floor, 4.8), ...wall('x', c.x0, c.x1, c.z1 - 0.2, c.z1 + 0.2, floor, 4.8),
     ...wall('z', c.z0, c.z1, c.x0 - 0.2, c.x0 + 0.2, floor, 4.8),
-    ...wall('z', c.z0, c.z1, c.x1 - 0.2, c.x1 + 0.2, floor, 4.8, [{ a: -6.3, b: 6.3 }]),
-    ...[-3.33, 3.33].map((z) => drum(c.x1, z, 0.35, floor, 5)),
+    ...wall('z', c.z0, c.z1, c.x1 - 0.2, c.x1 + 0.2, floor, 4.8, [{ a: -10, b: 10 }]),
+    ...gateSolids,
     // The boards, with the coverings that hang down outside them.
     body(tent.x0 - 1.8, tent.x1, 5, 6.3, floor, 10), body(tent.x0 - 1.8, tent.x1, -6.7, -5, floor, 10), body(tent.x0 - 1.8, tent.x0, -5, 5, floor, 10),
     // The five posts of the entrance stand two amos apart. A narrow outline lets the walker pass between them.
@@ -2201,7 +2213,8 @@ function groundOf(
   const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? `:${reading.heichalDoors}:${reading.ulamRovadin}` : '';
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
-  const key = `${era}:${orientation}${entrance}${plan}${stone}`;
+  const mishkanGate = era === 'mishkan' ? `:${reading.mishkanCourtyardMasach}` : '';
+  const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanGate}`;
   let solids = eraGrounds.get(key);
   if (!solids) eraGrounds.set(key, solids = ERA_GROUNDS[era](vesselTurns(orientation), reading));
   return solids;
@@ -2743,6 +2756,26 @@ export function sceneKeysBlocked(event?: KeyboardEvent): boolean {
     || document.querySelector('.hud.has-drawer, .hud.has-more') || topDialog());
 }
 
+/**
+ * True when camera/walker movement keys (WASD, Q/E, walking Arrows) must yield to UI.
+ * Unlike `sceneKeysBlocked()`, a non-modal desktop side drawer does NOT freeze walking
+ * unless focus is inside an editable control (or a tablist/radio for Arrow keys).
+ */
+export function cameraMoveKeysBlocked(event?: KeyboardEvent): boolean {
+  if (event?.defaultPrevented) return true;
+  const target = event?.target ?? document.activeElement;
+  if (target instanceof Element) {
+    if (target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="combobox"], [role="listbox"]')) return true;
+    if (event?.code?.startsWith('Arrow') && target.closest('[role="tablist"], [role="tab"], [role="radiogroup"], [role="radio"]')) return true;
+  }
+  if (document.body.classList.contains('has-search') || document.querySelector('.hud.has-more') || topDialog()) return true;
+  if (document.querySelector('.hud.has-drawer')) {
+    const compactDrawer = window.matchMedia('(max-width: 899px)').matches || window.matchMedia('(max-height: 500px)').matches;
+    if (compactDrawer) return true;
+  }
+  return false;
+}
+
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 /** While walking, the arrows move and turn. */
 const WALK_KEYS = new Set([...MOVE_KEYS, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -2876,7 +2909,7 @@ export class CinematicFlythrough {
     this.controls.dampingFactor = 0.08;
     this.controls.rotateSpeed = 0.6;
     this.controls.minDistance = 0.05;
-    this.controls.maxDistance = 1200;
+    this.controls.maxDistance = 3200;
     this.controls.zoomToCursor = true;
 
     const { signal } = this.listeners;
@@ -2884,7 +2917,7 @@ export class CinematicFlythrough {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal, capture: true });
     window.addEventListener('blur', () => this.keys.clear(), { signal });
     document.addEventListener('focusin', () => {
-      if (this.keys.size && sceneKeysBlocked()) this.keys.clear();
+      if (this.keys.size && cameraMoveKeysBlocked()) this.keys.clear();
     }, { signal });
     const canvas = engine.renderer.domElement;
     const activeTouches = new Map<number, { x: number; y: number }>();
@@ -2895,6 +2928,8 @@ export class CinematicFlythrough {
     };
     canvas.addEventListener('pointerdown', (e) => {
       this.cancelGlide();
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && activeEl.closest('.hud-drawer')) activeEl.blur();
       if (e.pointerType === 'touch') {
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activeTouches.size === 2 && this.isWalking && this.perspective === 'overhead') {
@@ -3857,7 +3892,7 @@ export class CinematicFlythrough {
 
   /** Advance the interactive loop. Frame capture uses `seek` instead. */
   update(dt: number, glideTime?: number): void {
-    if (this.keys.size && sceneKeysBlocked()) this.keys.clear();
+    if (this.keys.size && cameraMoveKeysBlocked()) this.keys.clear();
     if (this.currentMode === 'cinematic') {
       if (this.isPlaying && !this.deterministic) {
         this.currentTime = clampTime(this.currentTime + dt, this.era);
@@ -4116,7 +4151,7 @@ export class CinematicFlythrough {
 
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (sceneKeysBlocked(event) || (event.repeat && !this.keys.has(event.code))) return;
+    if (cameraMoveKeysBlocked(event) || (event.repeat && !this.keys.has(event.code))) return;
     // In the film, S belongs to the HUD, which opens the sources. In explore mode it walks back.
     if (event.code === 'KeyS' && this.currentMode === 'cinematic') return;
     const shift = event.code === 'ShiftLeft' || event.code === 'ShiftRight';

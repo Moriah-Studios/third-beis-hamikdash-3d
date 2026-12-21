@@ -1816,10 +1816,12 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'mishkan_courtyard_pillars', era: 'mishkan', category: 'architecture',
     titleEn: 'Chatzer HaMishkan · pillars and hangings', titleHe: 'עמודי חצר המשכן וקלעיה',
     dimension: '100 × 50 amos · 60 pillars · 20-amah Masach', focusAmos: view([-19, 13, 13], [-49, 3, 0], 55),
-    summary: 'Fine linen Kela’im hang from pillars set in bronze sockets, with silver hooks and bands. On the east, two fifteen-amah wings frame the embroidered Masach.',
+    summary: 'Fine linen Kela’im hang from pillars set in bronze sockets, with silver hooks and bands. On the east, two fifteen-amah wings frame the embroidered Masach of twenty amos. The Baraisa d’Meleches HaMishkan places the Masach ten amos east of the courtyard line (derived from Bamidbar 4:26), so visitors enter around either end; Rashi and Malbim also discuss its in-line placement between the linen hangings, lowered or rolled overhead.',
     citations: [
       ex('27:9–19', 'Twenty pillars line each long side and ten stand at the west.'),
       ex('38:9–20', 'At the east end, three pillars on either side flank the four of the gate.'),
+      cite('Baraisa d’Meleches HaMishkan', 'Ch. 5', 'Derives from Bamidbar 4:26 that the 20-amah Masach stood 10 amos out from the courtyard hangings, screening the interior.'),
+      cite('Malbim on Shmos', '27:16', 'Explains the geometry and purpose of the 20-amah Masach at the courtyard entrance, set either 10 amos out or in line with the hangings.'),
     ],
   },
   {

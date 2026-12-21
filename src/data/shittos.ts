@@ -58,6 +58,7 @@ export interface ShittahOptions {
   menorahEmergency: 'gold_mikshah' | 'non_gold_hollow'
   mishkanKerashim: 'rashi_uniform' | 'ramban_tapered'
   mishkanRoof: 'rashi_flat' | 'ibn_ezra_pitched'
+  mishkanCourtyardMasach: 'baraisa_offset' | 'inline_rolled'
   aronPoles: 'rashi_long' | 'ramban_short'
   menorahBase: 'rambam_tripod' | 'rashi_box'
   shulchanMisgeres: 'rambam_below' | 'rashi_above'
@@ -109,6 +110,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   menorahEmergency: 'gold_mikshah',
   mishkanKerashim: 'rashi_uniform',
   mishkanRoof: 'rashi_flat',
+  mishkanCourtyardMasach: 'baraisa_offset',
   aronPoles: 'rashi_long',
   menorahBase: 'rambam_tripod',
   shulchanMisgeres: 'rambam_below',
@@ -216,6 +218,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', meilBells: 'rashi_36',
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
       yomKippurMusafOrder: 'rashi_morning', sukkosAravahCircuit: 'rashi_aravah',
+      mishkanCourtyardMasach: 'inline_rolled',
     },
     en: {
       name: 'Rashi and Middos',
@@ -376,6 +379,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: {
       ...DEFAULT_SHITTAH,
       mishkanKerashim: 'ramban_tapered',
+      mishkanCourtyardMasach: 'inline_rolled',
       aronPoles: 'ramban_short',
       // Ramban rejects a robe like a shirt (Shemos 28:31): his has two panels, open in front. This is the nearer of the two cuts.
       meilCut: 'rambam_split',
@@ -1085,6 +1089,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'צורת גג המשכן',
       optionA: choice('רש״י · גג שטוח ואופקי', 'יריעות התכלת והעזים ומכסאות העורות פרוסות בשטח אופקי ישר על פני עשר האמות.', 'שמות כו, א–יד · רש״י שם · בבלי שבת צח ע״ב'),
       optionB: choice('אבן עזרא ואברבנאל · גג משופע כשיפוע אוהל', 'היריעות עולות אל שדרה מרכזית ויורדות בשיפוע משני הצדדים להסטת גשם ורוח.', 'אבן עזרא על שמות כו, א–יד · אברבנאל על שמות כו'),
+    },
+  },
+  {
+    key: 'mishkanCourtyardMasach', zone: 'courts_gates', values: ['baraisa_offset', 'inline_rolled'],
+    focusAmos: { pos: [-8, 9, 18], target: [-34, 2.5, 0], fov: 52 },
+    en: {
+      title: 'Courtyard east entrance screen (Masach)',
+      optionA: choice('Baraisa d’Meleches HaMishkan · 10 amos east', 'Stands on its four pillars ten amos east of the courtyard line (derived from Bamidbar 4:26), fully lowered to screen the opening while people enter around either end.', 'Baraisa d’Meleches HaMishkan Ch. 5 · Bamidbar 4:26 · Malbim on Shemos 27:16'),
+      optionB: choice('Rashi & Malbim · In-line, rolled above', 'Stands in line with the two fifteen-amah linen hangings on its four pillars, gathered and rolled horizontally along the top crossbar above the opening (or lowered when closed).', 'Shemos 27:16 · Rashi & Malbim there'),
+    },
+    he: {
+      title: 'מיקום מסך שער החצר במשכן',
+      optionA: choice('ברייתא דמלאכת המשכן · עשר אמות מזרחה', 'עומד על ארבעת עמודיו עשר אמות מזרחה מקו החצר (נלמד מבמדבר ד, כו), פרוש במלואו לפני הפתח והכניסה משני צדדיו.', 'ברייתא דמלאכת המשכן פרק ה · במדבר ד, כו · מלבי״ם על שמות כז, טז'),
+      optionB: choice('רש״י ומלבי״ם · בקו הקלעים, מגולגל למעלה', 'עומד בקו אחד עם שתי כתפות קלעי השש בנות חמש עשרה האמות, מגולגל לרוחב העליון מעל הפתח (או מורד בעת סגירתו).', 'שמות כז, טז · רש״י ומלבי״ם שם'),
     },
   },
   {

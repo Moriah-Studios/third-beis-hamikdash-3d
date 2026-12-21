@@ -736,9 +736,14 @@ function validateEarlyEra(spec: EarlyEraArchitecturalSpec): string[] {
   const posts = spec.courtyard.posts.centers.map(([x, z]) => [resolve(x), resolve(z)] as const);
   const onPerimeter = ([x, z]: readonly [number, number]) =>
     inside([x, court.y0, z], court) && (same(x, court.x0) || same(x, court.x1) || same(z, court.z0) || same(z, court.z1));
-  if (posts.length !== 60 || new Set(posts.map(([x, z]) => `${x},${z}`)).size !== 60 ||
-      !posts.every(onPerimeter) || ![court.z0, court.z1].every((corner) =>
-        posts.some(([x, z]) => same(x, court.x1) && same(z, corner)))) {
+  const onOffsetMasach = ([x, z]: readonly [number, number]) =>
+    spec.id === 'mishkan' && same(x, court.x1 + 10) && z > court.z0 && z < court.z1;
+  const perimeterCount = posts.filter(onPerimeter).length;
+  const offsetCount = posts.filter(onOffsetMasach).length;
+  const validPosts = posts.length === 60 && new Set(posts.map(([x, z]) => `${x},${z}`)).size === 60
+    && (perimeterCount === 60 || (perimeterCount === 56 && offsetCount === 4))
+    && [court.z0, court.z1].every((corner) => posts.some(([x, z]) => same(x, court.x1) && same(z, corner)));
+  if (!validPosts) {
     issues.push('Courtyard plan must have 60 distinct perimeter posts including both east corners');
   }
 

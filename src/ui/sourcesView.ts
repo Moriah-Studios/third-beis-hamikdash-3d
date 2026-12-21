@@ -159,6 +159,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   // Pass #85: Mishkan, Kelim, Bayis Rishon & Bayis Sheni Shittah controls.
   mishkanKerashim: ['mishkan'],
   mishkanRoof: ['mishkan'],
+  mishkanCourtyardMasach: ['mishkan'],
   aronPoles: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
   menorahBase: EVERY_ERA,
   shulchanMisgeres: EVERY_ERA,
@@ -216,6 +217,7 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   menorahEmergency: ['menorah', 'ezra_hasmonean_menorah', 'avodah_menorah'],
   mishkanKerashim: ['mishkan_kerashim_coverings', 'mishkan_kerashim_taper'],
   mishkanRoof: ['mishkan_tent_roof', 'mishkan_roof_drapery', 'mishkan_kerashim_coverings'],
+  mishkanCourtyardMasach: ['mishkan_courtyard_pillars'],
   aronPoles: ['aron_habris', 'aron_badim_orientation', 'kodesh_hakodashim'],
   menorahBase: ['menorah', 'avodah_menorah'],
   shulchanMisgeres: ['shulchan', 'lechem_hapanim'],

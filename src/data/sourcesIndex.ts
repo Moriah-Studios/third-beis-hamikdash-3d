@@ -232,7 +232,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["avodah_birchas_kohanim","avodah","ברכת כהנים","Birchas Kohanim · priestly blessing",4,0,"","",[-41,11.9,-4,-48.95,12,-6,41]],
   ["avodah_chatzotzros","avodah","תקיעת חצוצרות","Chatzotzros · priestly trumpet signals",4,0,"","",[25,7.7,13.7,31,6.9,10,37]],
   ["avodah_guards","avodah","שמירת המקדש","Shomrei HaMikdash · watch and gates",12,1,"","",[43,8.5,1,48,6,7,44]],
-  ["mishkan_courtyard_pillars","architecture","עמודי חצר המשכן וקלעיה","Chatzer HaMishkan · pillars and hangings",2,0,"mishkan","",[-19,13,13,-49,3,0,55]],
+  ["mishkan_courtyard_pillars","architecture","עמודי חצר המשכן וקלעיה","Chatzer HaMishkan · pillars and hangings",4,0,"mishkan","",[-19,13,13,-49,3,0,55]],
   ["mishkan_kerashim_coverings","materials","קרשי המשכן ויריעותיו","Ohel Moed · Kerashim and coverings",5,0,"mishkan","",[-93,16,22,-113,7,5,55]],
   ["mishkan_bronze_altar","vessels","מזבח הנחושת במשכן","Mizbeach HaNechoshes · the portable altar",4,0,"mishkan","",[-50,6,8,-59,2,0,55]],
   ["shiloh_stone_walls_curtains","materials","משכן שילה · בית אבנים ויריעות","Mishkan Shiloh · stone walls and Yeri’os",4,2,"shiloh","",[-88,17,27,-113,6,3,53]],

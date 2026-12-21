@@ -58,6 +58,7 @@ export const SHITTAH_GHOST_ERAS = {
   altarYesod: THIRD_ONLY,
   rishonUlamHeight: ['bayis_rishon'],
   mishkanRoof: ['mishkan', 'shiloh'],
+  mishkanCourtyardMasach: ['mishkan'],
   amahStandard: EVERY_ERA,
   masterLayout: THIRD_ONLY,
 } as const satisfies { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] };
@@ -245,6 +246,18 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
       to: { en: 'ridge 3.8 amos higher in the model', he: 'השדרה גבוהה ב־3.8 אמות בדגם' },
     },
   },
+  mishkanCourtyardMasach: {
+    baraisa_offset: {
+      en: '20-amah Masach set 10 amos east of the courtyard line',
+      he: 'מסך בן 20 אמה העומד 10 אמות מזרחה מקו החצר',
+      to: { en: '10 amos farther east', he: '10 אמות מזרחה יותר' },
+    },
+    inline_rolled: {
+      en: '20-amah Masach in line with the hangings, rolled above the opening',
+      he: 'מסך בן 20 אמה בקו הקלעים, מגולגל מעל הפתח',
+      to: { en: '10 amos farther west, rolled overhead', he: '10 אמות מערבה יותר, מגולגל למעלה' },
+    },
+  },
   aronPoles: {
     rashi_long: { en: 'Poles at the 1½-amah ends, 2½ amos apart', he: 'בדים בצדי האמה וחצי, וביניהם אמתיים וחצי' },
     ramban_short: { en: 'Poles along the 2½-amah sides, 1½ amos apart', he: 'בדים לאורך אמתיים וחצי, וביניהם אמה וחצי' },
@@ -297,6 +310,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
 const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & { readonly era: TempleEraId } | TempleEraId } = {
   mishkanKerashim: 'mishkan',
   mishkanRoof: 'mishkan',
+  mishkanCourtyardMasach: 'mishkan',
   rishonUlamHeight: 'bayis_rishon',
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',

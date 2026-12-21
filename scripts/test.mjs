@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 46);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 47);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7578,7 +7578,7 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 13,
+    mishkan: 14,
     shiloh: 11,
     bayis_rishon: 12,
     bayis_sheni_ezra: 13,
@@ -11389,7 +11389,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 46, 'Expected 46 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 47, 'Expected 47 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11571,7 +11571,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 46, 'Expected 46 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 47, 'Expected 47 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -12712,7 +12712,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 46, 'Expected 46 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 47, 'Expected 47 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -13012,6 +13012,7 @@ async function main() {
     await checkItemShittosAndTourLocation(vite);
     await checkPass121ArchaeologyAndVisualContext(vite);
     await checkPass121AvodahComplete(vite);
+    await checkPass122SubmittedIssues(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -14321,7 +14322,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 46, `Expected 46 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 47, `Expected 47 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -14859,7 +14860,7 @@ async function checkPass121AvodahComplete(vite) {
 
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
-  assert.equal(SHITTAH_CONTROLS.length, 46, `Expected 46 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 47, `Expected 47 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
   assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
   assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
   assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
@@ -15055,6 +15056,80 @@ async function checkPass121ArchaeologyAndVisualContext(vite) {
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.22.0].title.he');
 
   console.log(`  PASS  Pass #121: ${totalArch} archaeology entries (+68), 26 Studio artifacts, compare pairs, 5 overlays, landmark tags & changelog 1.22.0`);
+}
+
+async function checkPass122SubmittedIssues(vite) {
+  console.log('\nPass #122: Submitted Issues #10 (Desktop Drawer Walk), #11 (Mishkan Courtyard Masach) & #12 (Full Wilderness Encampment)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // Issue #10: cameraMoveKeysBlocked allows desktop side-drawer walking while preserving sceneKeysBlocked
+  const flyMod = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.equal(typeof flyMod.cameraMoveKeysBlocked, 'function', 'flythrough.ts must export cameraMoveKeysBlocked');
+  assert.ok(flySrc.includes("export function sceneKeysBlocked(event?: KeyboardEvent): boolean"), 'sceneKeysBlocked must remain unchanged');
+  assert.ok(flySrc.includes("cameraMoveKeysBlocked(event)") && flySrc.includes("activeEl.closest('.hud-drawer')"),
+    'CinematicFlythrough must use cameraMoveKeysBlocked and blur .hud-drawer focus on canvas pointerdown');
+
+  // Issue #11: mishkanCourtyardMasach control, 5-language parity, builder variants & WalkGround collision (48 cm & 57.6 cm)
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const ctrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'mishkanCourtyardMasach');
+  assert.ok(ctrl, 'SHITTAH_CONTROLS missing mishkanCourtyardMasach');
+  assert.deepEqual(ctrl.values, ['baraisa_offset', 'inline_rolled']);
+  assert.equal(shittosMod.DEFAULT_SHITTAH.mishkanCourtyardMasach, 'baraisa_offset');
+  assertPureHebrewValue(ctrl.he, 'SHITTAH_CONTROLS.mishkanCourtyardMasach.he');
+
+  for (const [locPath, expName] of [
+    ['/src/data/locales/fr.ts', 'LOCALE_FR'],
+    ['/src/data/locales/ru.ts', 'LOCALE_RU'],
+    ['/src/data/locales/es.ts', 'LOCALE_ES'],
+  ]) {
+    const loc = (await vite.ssrLoadModule(locPath))[expName];
+    assert.ok(loc.shittahControls.mishkanCourtyardMasach, `${expName} missing mishkanCourtyardMasach`);
+  }
+
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes("w.variant('mishkan-masach-baraisa', true,") && erasSrc.includes("w.variant('mishkan-masach-inline', false,"),
+    'templeEras.ts must define both mishkan-masach-baraisa (default true) and mishkan-masach-inline variants');
+  assert.ok(erasSrc.includes('setMishkanCourtyardMasach'), 'templeEras.ts must expose setMishkanCourtyardMasach');
+
+  for (const std of ['rav_chaim_naeh', 'chazon_ish']) {
+    const wg = new flyMod.WalkGround();
+    wg.setEra('mishkan');
+    wg.setAmahStandard(std);
+    // Default baraisa_offset: x=-29 blocked across center, open past ±10; x=-39 open across center
+    wg.setShittah({ mishkanCourtyardMasach: 'baraisa_offset' });
+    assert.equal(wg.blocked(-29, 0, 0.04), true, `[${std}] baraisa_offset must block straight through (-29, 0)`);
+    assert.equal(wg.blocked(-29, 12.5, 0.04), false, `[${std}] baraisa_offset must allow walking around south end (-29, 12.5)`);
+    assert.equal(wg.blocked(-29, -12.5, 0.04), false, `[${std}] baraisa_offset must allow walking around north end (-29, -12.5)`);
+    assert.equal(wg.blocked(-39, 0, 0.04), false, `[${std}] baraisa_offset must keep (-39, 0) courtyard opening clear`);
+    // inline_rolled: rolled overhead above 3.88 amos -> clear walking through (-39, 0) and (-29, 0)
+    wg.setShittah({ mishkanCourtyardMasach: 'inline_rolled' });
+    assert.equal(wg.blocked(-29, 0, 0.04), false, `[${std}] inline_rolled must clear (-29, 0)`);
+    assert.equal(wg.blocked(-39, 0, 0.04), false, `[${std}] inline_rolled must allow walking under rolled Masach at (-39, 0)`);
+  }
+
+  // Issue #12: Full wilderness encampment with 4 tribal Degalim at 2,000 amos, zero extra PointLights & pure HE
+  assert.ok(erasSrc.includes('function campOfYisrael(') && erasSrc.includes('campOfYisrael(w, groundY)'),
+    'templeEras.ts must build campOfYisrael');
+  for (const marker of ['camp of Yisrael', 'tribal degel poles', 'tribal-degel-banners', 'outer-camp-fires', 'cx + 2000', 'cx - 2000']) {
+    assert.ok(erasSrc.includes(marker), `templeEras.ts missing Issue #12 marker: ${marker}`);
+  }
+  const campFn = erasSrc.match(/function campOfYisrael\([\s\S]*?\nfunction buildMishkan\(/);
+  assert.ok(campFn && campFn[0].includes('TB_NO_POINT_LIGHTS') && campFn[0].includes('shadow: null'),
+    'campOfYisrael must set TB_NO_POINT_LIGHTS and shadow: null');
+  assert.ok(!/new THREE\.PointLight\(/.test(campFn[0]), 'campOfYisrael must add zero PointLights');
+  const erasMod = await vite.ssrLoadModule('/src/data/eras.ts');
+  const mishkanCamp = erasMod.TEMPLE_ERA_MAP.mishkan.highlights.find((h) => h.id === 'mishkan-camp');
+  assert.ok(mishkanCamp, 'mishkan-camp highlight missing');
+  assertPureHebrewValue(mishkanCamp.he, 'mishkan-camp.he');
+  assert.match(mishkanCamp.he.detail, /אלפיים אמה/, 'mishkan-camp.he must mention the 2,000-amah separation');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.25.0');
+  assert.ok(cl, 'changelog.ts missing 1.25.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.25.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.25.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.25.0].title.he');
+  console.log('  PASS  Pass #122: #10 cameraMoveKeysBlocked, #11 mishkanCourtyardMasach (48/57.6 cm), #12 full 4-Degel wilderness encampment & changelog 1.25.0');
 }
 
 main().catch((err) => {

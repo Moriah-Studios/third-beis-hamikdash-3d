@@ -684,6 +684,10 @@ export const LOCALE_FR: LocalePack = {
       title: 'Profil du toit du Michkan',
       options: ['Rachi · Toit plat horizontal', 'Ibn Ezra et Abarbanel · Tente à double pente'],
     },
+    mishkanCourtyardMasach: {
+      title: 'Voile d’entrée est du parvis (Masakh)',
+      options: ['Baraita de-Mélekhet haMichkan · 10 coudées à l’est', 'Rachi et Malbim · Aligné, enroulé en haut'],
+    },
     aronPoles: {
       title: 'Position des barres de l’Arche (Badim)',
       options: ['Rachi · Aux petits côtés (1½ coudée), 2½ coudées entre les barres', 'Ramban · Le long des grands côtés (2½ coudées)'],

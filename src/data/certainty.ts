@@ -42,9 +42,9 @@ function badge(level: CertaintyLevel, en: string, he: string): CertaintyInfo {
 // Each badge describes the claim named in its reason. A direct precedent in an
 // earlier period does not establish every detail of a future building.
 export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
-  mishkan_courtyard_pillars: badge('derived',
-    'The four sides give 20 + 20 + 10 + (3 + 4 + 3) pillars.',
-    'מניין העמודים מתקבל מחיבור עשרים בכל צד ארוך, עשרה במערב ושלושה, ארבעה ושלושה במזרח.'),
+  mishkan_courtyard_pillars: badge('locked',
+    'The four sides give 20 + 20 + 10 + (3 + 4 + 3) pillars. By default the 20-amah Masach follows Baraisa d’Meleches HaMishkan ch. 5, set 10 amos east of the hangings; the Shittos toggle also shows the in-line rolled placement.',
+    'מניין העמודים מתקבל מחיבור עשרים בכל צד ארוך, עשרה במערב ושלושה, ארבעה ושלושה במזרח. כברירת מחדל המסך בן עשרים האמה עומד עשר אמות מזרחה לפי ברייתא דמלאכת המשכן פרק ה׳, ובתפריט השיטות ניתן לעבור לתצוגתו בקו הקלעים כשהוא מגולגל למעלה.'),
   mishkan_kerashim_coverings: badge('derived',
     'The board counts give 48 boards and twice as many sockets. The rear corners complete the width.',
     'ממניין הקרשים בשלוש הרוחות מתקבלים ארבעים ושמונה קרשים ומספר כפול של אדנים. המקצועות משלימים את רוחב המשכן.'),

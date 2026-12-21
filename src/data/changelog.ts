@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.25.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Community Feedback Updates: Full Wilderness Encampment, Mishkan Courtyard Masach Shittos & Desktop Navigation',
+      he: 'עדכונים בעקבות משוב המשתמשים: מחנה ישראל המלא, שיטות למסך שער חצר המשכן וניווט במחשב',
+    },
+    en: [
+      'From user feedback: desktop keyboard navigation now works smoothly in Explore and Walk modes even while a side panel is open, while typing in search or form fields and modal windows still keep keyboard input safely isolated.',
+      'From user feedback: added a live Shittos choice for the twenty-amah eastern Masach of the Mishkan courtyard — the Baraisa d’Meleches HaMishkan view (standing freely ten amos before the entrance on four pillars) alongside the Rashi and Malbim view (rolled overhead along the gate line) — while keeping all sixty courtyard pillars and walkable paths aligned.',
+      'From user feedback: expanded the Sinai wilderness and built the full encampment around the Mishkan — the four-sided Levite camp, the two-thousand-amah open expanse, all four outer tribal Degalim (twelve tribes with stone-colored standards per Bamidbar Rabbah), glowing night campfires, seamless sand-to-mountain horizon blending, and wider aerial zoom to take in the entire camp.',
+    ],
+    he: [
+      'בעקבות משוב משתמשים: ניווט המקלדת בסיור חופשי ובהליכה במחשב פועל כעת בחופשיות גם כאשר חלונית צד פתוחה, בעוד הקלדה בשדות חיפוש, טפסים וחלונות קופצים נשארת מוגנת ומבודדת.',
+      'בעקבות משוב משתמשים: נוספה בחירת שיטות חיה למסך שער חצר המשכן ברוחב עשרים אמה — שיטת ברייתא דמלאכת המשכן (ניצב באופן עצמאי עשר אמות לפנים מן הפתח על ארבעה עמודים) מול שיטת רש״י והמלבי״ם (גלול למעלה בקו השער) — תוך שמירה מלאה על מניין שישים עמודי החצר ומעבר ההליכה.',
+      'בעקבות משוב משתמשים: מדבר סיני הורחב ונבנה המחנה המלא סביב המשכן — מחנה הלויים מרובע סביב החצר, רצועת הריווח בת אלפיים האמה, ארבעת הדגלים החיצוניים ובהם שנים עשר השבטים עם דגלים בגוני אבני החושן על פי במדבר רבה, מדורות לילה טבעיות, מעבר חלק בין החול להרים וזום מרוחק לסקירת המחנה כולו.',
+    ],
+  },
+  {
     version: '1.24.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

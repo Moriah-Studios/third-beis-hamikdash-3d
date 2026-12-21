@@ -795,6 +795,13 @@ export const LOCALE_RU = {
         ibn_ezra_pitched: 'Ибн Эзра и Абарбанель · двускатный шатёр',
       },
     },
+    mishkanCourtyardMasach: {
+      title: 'Завеса восточного входа двора (масах)',
+      options: {
+        baraisa_offset: 'Брайта де-Мелехет а-Мишкан · 10 ам к востоку',
+        inline_rolled: 'Раши и Мальбим · в линии ограды, свёрнута сверху',
+      },
+    },
     aronPoles: {
       title: 'Расположение шестов Ковчега (бадим)',
       options: {

@@ -793,6 +793,13 @@ export const LOCALE_ES = {
         ibn_ezra_pitched: 'Ibn Ezra y Abarbanel · Tienda a dos aguas',
       },
     },
+    mishkanCourtyardMasach: {
+      title: 'Cortina de la entrada este del atrio (Masaj)',
+      options: {
+        baraisa_offset: 'Baraita d’Melejet HaMishkán · 10 amot al este',
+        inline_rolled: 'Rashi y Malbim · En línea, enrollada arriba',
+      },
+    },
     aronPoles: {
       title: 'Posición de las varas del Arca (Badim)',
       options: {
