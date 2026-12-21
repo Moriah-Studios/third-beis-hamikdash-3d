@@ -12,6 +12,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
+import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 import { createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
@@ -50,6 +51,8 @@ export interface WebGpuRuntimeHandle {
   bakeEnvironment(skyUniforms: SkyUniformRefs, bridge: TslSceneBridge, size: number): ReturnType<PMREMGenerator['fromScene']>;
   /** Bake the warm Sanctuary-rotunda / softbox PMREM used by Keilim 3D Studio. */
   bakeStudioEnvironment(size: number): ReturnType<PMREMGenerator['fromScene']>;
+  /** Create a 1x1x1 r188 LightProbeGrid bound to the Cycles SH radiosity Data3DTexture atlas. */
+  createRadiosityProbe(texture: THREE.Data3DTexture): LightProbeGrid;
   /** Bake live Heichal and optional Devir HDR PMREM reflection probes via WebGPU CubeCamera. */
   bakeInteriorProbes(
     scene: THREE.Scene,
@@ -459,6 +462,12 @@ export async function initWebGpuRuntime(_options: {
           } finally {
             rig.dispose();
           }
+        },
+        createRadiosityProbe: (atlas) => {
+          const grid = new LightProbeGrid(1e5, 1e5, 1e5, 1, 1, 1);
+          grid.texture = atlas;
+          grid.intensity = 0;
+          return grid;
         },
         bakeInteriorProbes: (scene, heichalPos, devirPos) => {
           if (!interiorCubeTarget || !interiorCubeCamera) {

@@ -2453,12 +2453,12 @@ async function checkPass20(vite) {
   }
   console.log('  PASS  tslShaders.ts & shaders.ts WebGPU 5-wave/tbNet caustics parity + TB_NO_POINT_LIGHTS');
 
-  // 3. scene.ts: ContactShadePass FrontSide, 8-tap Poisson, incremental trackObject, setMountShadowMode, 6.0 s skyBaker
+  // 3. scene.ts: ContactShadePass FrontSide, self-contained r188 GTAO/contact pass, incremental trackObject, setMountShadowMode, 6.0 s skyBaker
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(sceneSrc.includes('this.normalMaterial.side = THREE.FrontSide;'),
     'ContactShadePass normalMaterial must use THREE.FrontSide');
-  assert.ok(sceneSrc.includes('rings: 2, samples: 8 });'),
-    'ContactShadePass PD denoiser must use 8-tap Poisson');
+  assert.ok(sceneSrc.includes('class ContactShadePass extends Pass') && sceneSrc.includes('uSamples'),
+    'ContactShadePass must extend Pass directly with r188 self-contained GTAO & contact shadow raymarch');
   assert.ok(sceneSrc.includes('trackObject(object: THREE.Object3D): void') && sceneSrc.includes('this.contactPass?.trackObject(part);'),
     'ContactShadePass must use incremental trackObject registration');
   assert.ok(sceneSrc.includes('setMountShadowMode(mode: MountTerrainMode): void'),
@@ -12560,9 +12560,10 @@ async function checkStage3PbrAndRadiosity(vite) {
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
     sceneSrc.includes("sanctuary-radiosity-probe")
-      && sceneSrc.includes('new THREE.LightProbe(')
+      && sceneSrc.includes('new LightProbeGridWebGL(')
+      && sceneSrc.includes('this.webgpu.createRadiosityProbe(')
       && sceneSrc.includes('this.interiorRadiosity.intensity = 0;'),
-    'scene.ts must wire THREE.LightProbe sanctuary-radiosity-probe with intensity = 0 outdoors',
+    'scene.ts must wire r188 LightProbeGridWebGL / WebGPU LightProbeGrid sanctuary-radiosity-probe with intensity = 0 outdoors',
   );
   for (const script of ['bake-masonry-pbr.mjs', 'bake-hero-pbr.mjs', 'bake-sanctuary-radiosity.mjs']) {
     const src = read(`scripts/baku/${script}`);

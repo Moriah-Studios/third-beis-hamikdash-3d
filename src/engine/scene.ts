@@ -13,12 +13,12 @@ import { createAzarahDustMotes } from '../builders/ambientAvodahFx';
 import { SHARED_WEATHER } from '../materials/textures';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, animationVisible,
@@ -147,7 +147,11 @@ patchChunk('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance
     float tbSunScale = min( dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ), 5.5 );
     irradiance += vec3( 1.0, 0.84, 0.62 ) * ( tbBounceAmt * tbSunScale * 0.072 );
   #endif`);
-patchChunk('lights_fragment_begin', 'vec3 radiance = vec3( 0.0 );', 'vec3 radiance = tbRoomGloss;');
+patchChunk(
+  'lights_fragment_begin',
+  'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );',
+  'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness ) + tbRoomGloss;',
+);
 
 /**
  * The House holds up to twenty lamps and fires, and only a few of them reach any one point.
@@ -197,25 +201,8 @@ patchChunk('lights_fragment_begin', /#pragma unroll_loop_start(?=\s+for \( int i
   #pragma unroll_loop_end
   #endif`);
 
-/**
- * Light that enters a hollow bounces from side to side and takes on the colour of the walls, so the hollows of gold
- * are deep gold and not black. The fit is from Jimenez et al., "Practical Realtime Strategies for Accurate Indirect
- * Occlusion" (2016).
- */
-patchChunk('aomap_pars_fragment', 'uniform float aoMapIntensity;', `uniform float aoMapIntensity;
-  vec3 tbHollow( const in float open, const in vec3 tone ) {
-    vec3 a = 2.0404 * tone - 0.3324, b = - 4.7951 * tone + 0.6417, c = 2.7552 * tone + 0.6903;
-    return max( vec3( open ), ( ( open * a + b ) * open + c ) * open );
-  }`);
-patchChunk('aomap_fragment', 'reflectedLight.indirectDiffuse *= ambientOcclusion;', `
-  #ifdef STANDARD
-    reflectedLight.indirectDiffuse *= tbHollow( ambientOcclusion, material.diffuseContribution );
-  #else
-    reflectedLight.indirectDiffuse *= ambientOcclusion;
-  #endif`);
-patchChunk('aomap_fragment',
-  'reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness );',
-  'reflectedLight.indirectSpecular *= tbHollow( computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness ), material.specularColorBlended );');
+// Three.js r188 natively evaluates Jimenez et al. `computeMultiBounceOcclusion` in `aomap_fragment`
+// for both indirect diffuse and indirect specular on STANDARD/PHYSICAL materials.
 
 /**
  * Phase 6: 12-tap Vogel-disk Poisson PCF filter rotated per pixel via interleaved gradient noise
@@ -2940,7 +2927,13 @@ class FilmicGradePass extends Pass {
   }
 }
 
-class ContactShadePass extends GTAOPass {
+class ContactShadePass extends Pass {
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  readonly normalMaterial = new THREE.MeshNormalMaterial({ side: THREE.FrontSide });
+  private readonly normalRenderTarget: THREE.WebGLRenderTarget;
+  readonly depthTexture: THREE.DepthTexture;
+  get normalTexture(): THREE.Texture { return this.normalRenderTarget.texture; }
   private readonly shade = new THREE.ShaderMaterial({
     name: 'contact-shade',
     depthTest: false,
@@ -2948,25 +2941,30 @@ class ContactShadePass extends GTAOPass {
     blending: THREE.NoBlending,
     uniforms: {
       tDiffuse: { value: null },
-      tShade: { value: null },
       tDepth: { value: null },
       tNormal: { value: null },
       uAmount: { value: 1 },
+      uSamples: { value: 12 },
       uContactShadow: { value: 0.56 },
       uDaylight: { value: 1 },
       uSunViewDir: { value: new THREE.Vector3(0.6, 0.6, 0.5).normalize() },
       uProj: { value: new THREE.Matrix4() },
       uInvProj: { value: new THREE.Matrix4() },
+      uCamWorld: { value: new THREE.Matrix4() },
+      uClipMin: { value: CONTACT_BOX.min.clone() },
+      uClipMax: { value: CONTACT_BOX.max.clone() },
+      uTexel: { value: new THREE.Vector2(1 / 640, 1 / 400) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tShade, tDepth, tNormal;
-      uniform float uAmount, uContactShadow, uDaylight;
-      uniform vec3 uSunViewDir;
-      uniform mat4 uProj, uInvProj;
+      uniform sampler2D tDiffuse, tDepth, tNormal;
+      uniform float uAmount, uSamples, uContactShadow, uDaylight;
+      uniform vec3 uSunViewDir, uClipMin, uClipMax;
+      uniform mat4 uProj, uInvProj, uCamWorld;
+      uniform vec2 uTexel;
       float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       vec3 tbViewPos(vec2 uvCoord, float depthVal) {
         vec4 clip = vec4(uvCoord * 2.0 - 1.0, depthVal * 2.0 - 1.0, 1.0);
@@ -2975,43 +2973,75 @@ class ContactShadePass extends GTAOPass {
       }
       void main() {
         vec4 c = texture2D(tDiffuse, vUv);
-        float ao = texture2D(tShade, vUv).r;
-        float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
-        float k = uAmount * mix(0.30, 1.0, 1.0 - smoothstep(0.45, 2.2, light)) * (1.0 - smoothstep(2.0, 5.0, light));
-        // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
-        vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
-        // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
         float cDepth = texture2D(tDepth, vUv).r;
+        float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
+        float ao = 1.0;
         float contactHit = 0.0;
-        if (uContactShadow > 0.01 && uDaylight > 0.01 && cDepth < 0.9999 && light < 3.6) {
+        if (cDepth < 0.9999 && light < 5.0) {
           vec3 pHere = tbViewPos(vUv, cDepth);
           float dist = -pHere.z;
           vec3 nEnc = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
           vec3 viewN = length(nEnc) > 1e-4 ? normalize(nEnc) : vec3(0.0, 0.0, 1.0);
-          float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
-          if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
-            float reach = clamp(dist * 0.022, 0.40, 0.95);
-            float stepLen = reach / 8.0;
-            vec3 startP = pHere + viewN * (0.015 + dist * 0.0008);
-            float jitter = tbIgn(gl_FragCoord.xy);
-            for (int s = 1; s <= 8; s++) {
-              vec3 rayP = startP + uSunViewDir * (stepLen * (float(s) - 0.5 + 0.5 * jitter));
-              vec4 rayClip = uProj * vec4(rayP, 1.0);
-              vec2 rayUv = rayClip.xy / max(rayClip.w, 1e-5) * 0.5 + 0.5;
-              if (rayUv.x <= 0.0 || rayUv.x >= 1.0 || rayUv.y <= 0.0 || rayUv.y >= 1.0) break;
-              float sampleD = texture2D(tDepth, rayUv).r;
-              if (sampleD >= 0.9999) continue;
-              vec3 occP = tbViewPos(rayUv, sampleD);
-              float dz = occP.z - rayP.z;
-              float bias = 0.022 + dist * 0.0014;
-              if (dz > bias && dz < reach * 0.85) {
-                float edge = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
-                float fade = smoothstep(0.0, 0.04, edge);
-                contactHit = max(contactHit, (1.0 - float(s - 1) / 8.5) * fade * ndlGate);
+          float jitter = tbIgn(gl_FragCoord.xy);
+          // Screen-space GTAO inside CONTACT_BOX using IGN-rotated golden-angle horizon taps.
+          vec3 wHere = (uCamWorld * vec4(pHere, 1.0)).xyz;
+          bool inBox = all(greaterThanEqual(wHere, uClipMin)) && all(lessThanEqual(wHere, uClipMax));
+          if (inBox && dist > 0.15 && dist < 135.0) {
+            float radiusW = 1.3;
+            float projScale = abs(uProj[1][1]) * 0.5 / max(dist, 0.25);
+            float radiusUv = clamp(radiusW * projScale, 2.0 * uTexel.y, 0.09);
+            float aspect = uTexel.x / max(uTexel.y, 1e-6);
+            int taps = int(clamp(uSamples, 4.0, 16.0));
+            float occ = 0.0;
+            float baseAngle = jitter * 6.2831853;
+            for (int i = 0; i < 16; i++) {
+              if (i >= taps) break;
+              float fi = (float(i) + 0.5) / float(taps);
+              float ang = baseAngle + float(i) * 2.3999632;
+              vec2 dir = vec2(cos(ang) * aspect, sin(ang));
+              vec2 suv = vUv + dir * (radiusUv * sqrt(fi));
+              if (suv.x <= 0.0 || suv.x >= 1.0 || suv.y <= 0.0 || suv.y >= 1.0) continue;
+              float sd = texture2D(tDepth, suv).r;
+              if (sd >= 0.9999) continue;
+              vec3 delta = tbViewPos(suv, sd) - pHere;
+              float dLen = length(delta);
+              if (dLen < 0.015 || dLen > radiusW * 1.45) continue;
+              float nd = dot(viewN, delta / dLen);
+              float falloff = 1.0 - smoothstep(radiusW * 0.35, radiusW * 1.45, dLen);
+              occ += max(0.0, nd - 0.06) * falloff;
+            }
+            float distFade = 1.0 - smoothstep(80.0, 135.0, dist);
+            ao = clamp(1.0 - (occ / float(taps)) * 1.65 * distFade, 0.22, 1.0);
+          }
+          // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
+          if (uContactShadow > 0.01 && uDaylight > 0.01 && light < 3.6) {
+            float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
+            if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
+              float reach = clamp(dist * 0.022, 0.40, 0.95);
+              float stepLen = reach / 8.0;
+              vec3 startP = pHere + viewN * (0.015 + dist * 0.0008);
+              for (int s = 1; s <= 8; s++) {
+                vec3 rayP = startP + uSunViewDir * (stepLen * (float(s) - 0.5 + 0.5 * jitter));
+                vec4 rayClip = uProj * vec4(rayP, 1.0);
+                vec2 rayUv = rayClip.xy / max(rayClip.w, 1e-5) * 0.5 + 0.5;
+                if (rayUv.x <= 0.0 || rayUv.x >= 1.0 || rayUv.y <= 0.0 || rayUv.y >= 1.0) break;
+                float sampleD = texture2D(tDepth, rayUv).r;
+                if (sampleD >= 0.9999) continue;
+                vec3 occP = tbViewPos(rayUv, sampleD);
+                float dz = occP.z - rayP.z;
+                float bias = 0.022 + dist * 0.0014;
+                if (dz > bias && dz < reach * 0.85) {
+                  float edge = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
+                  float fade = smoothstep(0.0, 0.04, edge);
+                  contactHit = max(contactHit, (1.0 - float(s - 1) / 8.5) * fade * ndlGate);
+                }
               }
             }
           }
         }
+        float k = uAmount * mix(0.30, 1.0, 1.0 - smoothstep(0.45, 2.2, light)) * (1.0 - smoothstep(2.0, 5.0, light));
+        // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
+        vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
         float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
         shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
         gl_FragColor = vec4(c.rgb * shade, c.a);
@@ -3129,30 +3159,32 @@ class ContactShadePass extends GTAOPass {
   override setSize(width: number, height: number): void {
     const w = Math.max(1, Math.floor(width * this.resolutionScale));
     const h = Math.max(1, Math.floor(height * this.resolutionScale));
-    super.setSize(w, h);
+    this.normalRenderTarget.setSize(w, h);
+    (this.shade.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
+  }
+
+  updateGtaoMaterial(opts: { samples?: number }): void {
+    if (opts.samples !== undefined) this.shade.uniforms.uSamples!.value = opts.samples;
   }
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    super(scene, camera, 16, 16);
-    this.output = GTAOPass.OUTPUT.Off;
+    super();
+    this.scene = scene;
+    this.camera = camera;
     this.normalMaterial.side = THREE.FrontSide;
-    this.updateGtaoMaterial({ radius: 1.3, distanceExponent: 1.5, thickness: 1, distanceFallOff: 1, scale: 1.15, samples: 12 });
-    this.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 8 });
-    this.setSceneClipBox(CONTACT_BOX);
-    const rand = seededRandom(9041);
-    const size = 64;
-    const noise = new THREE.DataTexture(
-      Uint8Array.from({ length: size * size * 4 }, () => rand() * 256), size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-    noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
-    noise.needsUpdate = true;
-    this.pdNoiseTexture.dispose();
-    this.pdNoiseTexture = noise;
-    this.pdMaterial.uniforms.tNoise!.value = noise;
+    this.depthTexture = new THREE.DepthTexture(16, 16, THREE.UnsignedIntType);
+    this.depthTexture.minFilter = THREE.NearestFilter;
+    this.depthTexture.magFilter = THREE.NearestFilter;
+    this.normalRenderTarget = new THREE.WebGLRenderTarget(16, 16, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      type: THREE.HalfFloatType,
+      depthTexture: this.depthTexture,
+    });
   }
 
   override render(
     renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
-    deltaTime: number, maskActive: boolean,
   ): void {
     const { hidden, cachedTransparents, transparentSet, cachedNonContact, nonContactSet, cachedCullable, cullableSet } = this;
     if (this.transparentsDirty) {
@@ -3238,23 +3270,37 @@ class ContactShadePass extends GTAOPass {
       }
     }
     cachedCullable.length = writeCullable;
-    // The sun's shadow map of this frame is ready. Do not draw it again for the depth picture.
+    // The sun's shadow map of this frame is ready. Do not draw it again for the depth/normal prepass.
     const { autoUpdate, needsUpdate } = renderer.shadowMap;
+    const prevOverride = this.scene.overrideMaterial;
+    const prevBg = this.scene.background;
+    const prevFog = this.scene.fog;
+    const prevAutoClear = renderer.autoClear;
     renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
     try {
-      super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+      this.scene.overrideMaterial = this.normalMaterial;
+      this.scene.background = null;
+      this.scene.fog = null;
+      renderer.autoClear = true;
+      renderer.setRenderTarget(this.normalRenderTarget);
+      renderer.clear();
+      renderer.render(this.scene, this.camera);
     } finally {
+      this.scene.overrideMaterial = prevOverride;
+      this.scene.background = prevBg;
+      this.scene.fog = prevFog;
+      renderer.autoClear = prevAutoClear;
       renderer.shadowMap.autoUpdate = autoUpdate;
       renderer.shadowMap.needsUpdate = needsUpdate;
       for (const object of hidden) object.visible = true;
       hidden.length = 0;
     }
     this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
-    this.shade.uniforms.tShade!.value = this.gtaoMap;
     this.shade.uniforms.tDepth!.value = this.depthTexture;
     this.shade.uniforms.tNormal!.value = this.normalTexture;
     (this.shade.uniforms.uProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrix);
     (this.shade.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
+    (this.shade.uniforms.uCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
     this.tmpSunView.copy(this.sunDirWorld).transformDirection(this.camera.matrixWorldInverse).normalize();
     (this.shade.uniforms.uSunViewDir!.value as THREE.Vector3).copy(this.tmpSunView);
     this.shade.uniforms.uContactShadow!.value = 0.56 * THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.06, 0.22);
@@ -3270,8 +3316,9 @@ class ContactShadePass extends GTAOPass {
     this.cachedCullable.length = 0;
     this.cullableSet.clear();
     this.hidden.length = 0;
-    super.dispose();
-    this.gtaoMaterial.dispose();
+    this.normalRenderTarget.dispose();
+    this.depthTexture.dispose();
+    this.normalMaterial.dispose();
     this.shade.dispose();
     this.screen.dispose();
   }
@@ -3648,7 +3695,7 @@ export class TempleEngine {
   composer: EffectComposer | null = null;
   bloom: UnrealBloomPass;
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
-  contactShade: GTAOPass | null = null;
+  contactShade: ContactShadePass | null = null;
   private particlePass: ParticleRenderPass | null = null;
   private contactPass: ContactShadePass | null = null;
   private godrays: GodraysPass | null = null;
@@ -3708,7 +3755,11 @@ export class TempleEngine {
   private interiorBakedOnce = false;
   private interiorProbeDirty = false;
   private lastInteriorBakeTime = -1e9;
-  private readonly interiorRadiosity: THREE.LightProbe;
+  private readonly interiorRadiosity: THREE.Light;
+  private readonly interiorRadiosityAtlas: THREE.Data3DTexture;
+  private readonly interiorRadiositySh: THREE.SphericalHarmonics3;
+  private readonly interiorRadiosityScalars = new Float32Array(27);
+  private lastRadiosityKey = '';
   private readonly shUlam: THREE.SphericalHarmonics3;
   private readonly shHeichal: THREE.SphericalHarmonics3;
   private readonly shDevir: THREE.SphericalHarmonics3;
@@ -3966,7 +4017,22 @@ export class TempleEngine {
     this.shUlam = shFromTuples(SANCTUARY_RADIOSITY_SH.ulam);
     this.shHeichal = shFromTuples(SANCTUARY_RADIOSITY_SH.heichal);
     this.shDevir = shFromTuples(SANCTUARY_RADIOSITY_SH.devir);
-    this.interiorRadiosity = new THREE.LightProbe(this.shHeichal.clone(), 0);
+    this.interiorRadiositySh = this.shHeichal.clone();
+    // Three.js r188 replaced LightProbe with LightProbeGrid / LightProbeGridWebGL backed by a 1x1x21 HalfFloat Data3DTexture atlas.
+    this.interiorRadiosityAtlas = new THREE.Data3DTexture(new Uint16Array(21 * 4), 1, 1, 21);
+    this.interiorRadiosityAtlas.format = THREE.RGBAFormat;
+    this.interiorRadiosityAtlas.type = THREE.HalfFloatType;
+    this.interiorRadiosityAtlas.minFilter = THREE.LinearFilter;
+    this.interiorRadiosityAtlas.magFilter = THREE.LinearFilter;
+    this.packRadiosityAtlas(this.interiorRadiositySh);
+    if (this.webgpu) {
+      this.interiorRadiosity = this.webgpu.createRadiosityProbe(this.interiorRadiosityAtlas);
+    } else {
+      const grid = new LightProbeGridWebGL(1e5, 1e5, 1e5, 1, 1, 1);
+      grid.texture = this.interiorRadiosityAtlas;
+      grid.intensity = 0;
+      this.interiorRadiosity = grid;
+    }
     this.interiorRadiosity.name = 'sanctuary-radiosity-probe';
     this.scene.add(this.interiorRadiosity);
 
@@ -4022,7 +4088,7 @@ export class TempleEngine {
     this.bloom.enabled = prevEnabled;
     if (targetFormat.type === THREE.UnsignedByteType) {
       for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
-        ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
+        ...this.bloom.renderTargetsVertical]) {
         buffer.texture.type = THREE.UnsignedByteType;
       }
       this.contactShade.normalTexture.type = THREE.UnsignedByteType;
@@ -4586,6 +4652,33 @@ export class TempleEngine {
     this.updateInteriorRadiosity();
   }
 
+  /** Pack 9 L2 SphericalHarmonics3 coefficients into the 1x1x21 HalfFloat LightProbeGrid atlas (7 sub-volumes × 3 padded slices). */
+  private packRadiosityAtlas(sh: THREE.SphericalHarmonics3): void {
+    const flat = this.interiorRadiosityScalars;
+    for (let i = 0; i < 9; i++) {
+      const c = sh.coefficients[i]!;
+      flat[i * 3] = c.x;
+      flat[i * 3 + 1] = c.y;
+      flat[i * 3 + 2] = c.z;
+    }
+    const data = this.interiorRadiosityAtlas.image.data as Uint16Array;
+    for (let t = 0; t < 7; t++) {
+      const src = t * 4;
+      const r = THREE.DataUtils.toHalfFloat(flat[src]!);
+      const g = THREE.DataUtils.toHalfFloat(flat[src + 1]!);
+      const b = THREE.DataUtils.toHalfFloat(flat[src + 2]!);
+      const a = src + 3 < 27 ? THREE.DataUtils.toHalfFloat(flat[src + 3]!) : 0;
+      for (let s = 0; s < 3; s++) {
+        const dst = (t * 3 + s) * 4;
+        data[dst] = r;
+        data[dst + 1] = g;
+        data[dst + 2] = b;
+        data[dst + 3] = a;
+      }
+    }
+    this.interiorRadiosityAtlas.needsUpdate = true;
+  }
+
   /** Smoothly blend Cycles-baked L2 SH multi-bounce radiosity across Ulam, Heichal, and Devir. */
   private updateInteriorRadiosity(camX?: number): void {
     if (this.interior <= 0.001) {
@@ -4598,18 +4691,26 @@ export class TempleEngine {
     let a = this.shHeichal;
     let b = this.shHeichal;
     let t = 0;
+    let seg = 'h';
     if (x > heichal.x) {
       a = this.shHeichal;
       b = this.shUlam;
       t = THREE.MathUtils.clamp((x - heichal.x) / Math.max(1e-3, ulamX - heichal.x), 0, 1);
+      seg = 'u';
     } else {
       a = this.shHeichal;
       b = this.shDevir;
       t = THREE.MathUtils.clamp((heichal.x - x) / Math.max(1e-3, heichal.x - devir.x), 0, 1);
+      seg = 'd';
     }
-    const coeffs = this.interiorRadiosity.sh.coefficients;
-    for (let i = 0; i < 9; i++) {
-      coeffs[i]!.lerpVectors(a.coefficients[i]!, b.coefficients[i]!, t);
+    const key = `${seg}:${Math.round(t * 200)}`;
+    if (key !== this.lastRadiosityKey) {
+      this.lastRadiosityKey = key;
+      const coeffs = this.interiorRadiositySh.coefficients;
+      for (let i = 0; i < 9; i++) {
+        coeffs[i]!.lerpVectors(a.coefficients[i]!, b.coefficients[i]!, t);
+      }
+      this.packRadiosityAtlas(this.interiorRadiositySh);
     }
     const dayFactor = THREE.MathUtils.clamp(1 - this.light.stars, 0, 1);
     this.interiorRadiosity.intensity = this.interior * (0.28 + 0.24 * dayFactor);
@@ -5381,6 +5482,8 @@ export class TempleEngine {
     this.interiorCubeTarget?.dispose();
     this.interiorCubeTarget = null;
     this.interiorCubeCamera = null;
+    this.interiorRadiosity.dispose();
+    this.interiorRadiosityAtlas.dispose();
     this.disposeNearShadow();
     disposeSharedDetailMaps();
     this.envRig?.dispose();

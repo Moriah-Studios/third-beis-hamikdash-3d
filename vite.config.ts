@@ -386,8 +386,8 @@ export default defineConfig({
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
-            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*(?:\/GLTFExporter\.js$|\/three\.webgpu(?:\.nodes)?\.js$|\/three\.tsl\.js$|\/tsl\/))/ },
-            { name: 'three-webgpu', test: /\/node_modules\/three\/(?:build\/three\.(?:webgpu(?:\.nodes)?|tsl)\.js|examples\/jsm\/tsl\/)/ },
+            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*(?:\/GLTFExporter\.js$|\/three\.webgpu(?:\.nodes)?\.js$|\/three\.tsl\.js$|\/tsl\/|\/LightProbeGrid\.js$))/ },
+            { name: 'three-webgpu', test: /\/node_modules\/three\/(?:build\/three\.(?:webgpu(?:\.nodes)?|tsl)\.js|examples\/jsm\/tsl\/|examples\/jsm\/lighting\/LightProbeGrid\.js$)/ },
             { name: 'webgpu-tsl', test: /\/src\/(?:engine\/webgpuRuntime|materials\/tslShaders)\.ts$/ },
             // Static imports, preloaded in parallel with the entry. Reuse the model across HUD-only releases.
             { name: 'temple-model', test: /\/src\/(builders\/(templeArchitecture|sacredVessels)|engine\/scene)\.ts$/ },
