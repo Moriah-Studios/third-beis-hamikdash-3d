@@ -4947,19 +4947,60 @@ function serviceAreas({ m, section }: Workshop) {
   const marble = m.avneiShish;
   const iron = new THREE.MeshStandardMaterial({ name: 'Wrought iron', color: 0x504c4a, metalness: 0.82, roughness: 0.48 });
   iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
+  const BILGAH_RING_INDEX = 14; // 15th Mishmar out of 24 (I Divrei HaYamim 24:14; Mishnah Sukkah 5:8 / 56a–b)
   const buildRingSocket = (socket: Group) => {
     const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
-    // A bow-shaped ring, round in front, whose two legs turn on a pin between lugs on a plate that is let into the floor.
-    const [r, wire, hinge] = [(size[0] - size[1]) / 2, size[1] / 2, -0.36];
-    const bow: Vec3[] = [[-r, wire, hinge], [-r, wire, hinge / 2]];
-    for (let i = 0; i <= 8; i++) bow.push([-r * Math.cos((i * Math.PI) / 8), wire, r * Math.sin((i * Math.PI) / 8)]);
-    tube(socket, bronze, [...bow, [r, wire, hinge / 2], [r, wire, hinge]], wire, 24);
-    hewn(socket, bronze, [0, 0.014, hinge], [1.02, 0.04, 0.2], 0.009);
-    for (const s of sides) hewn(socket, bronze, [s * r, 0.08, hinge], [0.2, 0.16, 0.17], 0.028);
-    rod(socket, bronze, [-0.56, 0.08, hinge], [0.56, 0.08, hinge], 0.035, 0.035, 8);
+    // Standing semicircular half-ring arch (chatzi taba'as / keshes; Rashi Sukkah 56a, Bartenura & Tiferes Yisrael Middos 3:5):
+    // hinged on a floor pivot pin at one end (-r) and open on the latch end (+r) above a recessed floor catch-slot.
+    const [r, wire] = [Math.min(0.46, (size[0] - size[1]) / 2), size[1] / 2];
+    const arch: Vec3[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const theta = (i * Math.PI) / 12;
+      // Leave a visible 0.045-amah open clearance at the free catch-end (p'suchah m'tzad echad, Rashi Sukkah 56a).
+      const lift = i === 12 ? 0.045 : i === 11 ? 0.02 : 0;
+      arch.push([-r * Math.cos(theta), 0.04 + wire + r * Math.sin(theta) + lift, 0]);
+    }
+    tube(socket, bronze, arch, wire, 24);
+    // Floor pivot plate & twin lugs + horizontal hinge pin at the anchored (-r) end
+    hewn(socket, bronze, [-r, 0.018, 0], [0.24, 0.036, 0.30], 0.008);
+    for (const s of sides) hewn(socket, bronze, [-r, 0.068, s * 0.085], [0.16, 0.11, 0.06], 0.014);
+    rod(socket, iron, [-r, 0.078, -0.135], [-r, 0.078, 0.135], 0.026, 0.026, 8);
+    // Recessed floor catch-plate & open keeper notch at the latchable (+r) end
+    hewn(socket, bronze, [r, 0.016, 0], [0.22, 0.032, 0.26], 0.008);
+    for (const s of sides) hewn(socket, bronze, [r, 0.044, s * 0.095], [0.14, 0.042, 0.048], 0.008);
+  };
+  const buildBilgahLockedRing = (socket: Group) => {
+    const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
+    // Mishmar Bilgah's permanently fixed half-ring (Sukkah 5:8, 56a–b — "u'taba'atah kevuah"):
+    // semicircular arch riveted/clamped immobile into the marble socket with a heavy forged iron strap & masonry lock cap.
+    const [r, wire] = [Math.min(0.46, (size[0] - size[1]) / 2), size[1] / 2];
+    const arch: Vec3[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const theta = (i * Math.PI) / 12;
+      // Sealed flat-closed into the marble socket (slightly flattened immobile arch flush at both ends)
+      arch.push([-r * Math.cos(theta), 0.03 + wire + r * 0.52 * Math.sin(theta), 0]);
+    }
+    tube(socket, iron, arch, wire * 1.08, 24);
+    // Heavy iron anchor blocks permanently riveting BOTH ends of Bilgah's half-ring into the floor stone
+    hewn(socket, iron, [-r, 0.055, 0], [0.28, 0.11, 0.32], 0.012);
+    hewn(socket, iron, [r, 0.055, 0], [0.30, 0.12, 0.34], 0.012);
+    // Cross-bolted iron locking strap clamping the crest of the half-ring down to the floor plate
+    hewn(socket, iron, [0, 0.022, 0], [r * 2.15, 0.044, 0.24], 0.008);
+    hewn(socket, iron, [0, 0.04 + wire + r * 0.52, 0], [0.22, 0.06, 0.34], 0.01);
+    for (const s of sides) {
+      rod(socket, iron, [0, 0.02, s * 0.13], [0, 0.05 + wire + r * 0.52, s * 0.13], 0.028, 0.028, 8);
+      hewn(socket, iron, [s * r, 0.118, 0], [0.10, 0.034, 0.10], 0.008);
+    }
   };
   const populateRingGrid = (sec: Group, positions: readonly Vec3[]) => {
-    crowd(sec, positions.map((position) => place(position)), buildRingSocket);
+    const activePositions = positions.filter((_, i) => i !== BILGAH_RING_INDEX);
+    crowd(sec, activePositions.map((position) => place(position)), buildRingSocket);
+    const bilgahPos = positions[BILGAH_RING_INDEX];
+    if (bilgahPos) {
+      const bilgahSocket = at(sec, bilgahPos);
+      bilgahSocket.name = 'Bilgah locked ring (15th Mishmar · Sukkah 5:8)';
+      buildBilgahLockedRing(bilgahSocket);
+    }
     // The socket of each ring: a dressed collar of marble that stands a little proud of the paving, with the ring sunk within it.
     for (const position of positions) {
       const collar = turned(sec, marble, position, [[0.83, 0], [0.83, 0.026], [0.8, 0.048], [0.7, 0.048], [0.665, 0.02], [0.665, 0]], 24);

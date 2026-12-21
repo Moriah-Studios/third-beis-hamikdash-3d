@@ -719,7 +719,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     pick?: { parent: THREE.Object3D; sourceId: string },
   ): PulseRibbon => {
     const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 56, radius, 10, false));
+    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 84, radius, 10, false));
     const mat = makeStdMat(`${name}Mat`, color, emissive, baseEmissive, baseOpacity, 0.25, 0.16);
     const tube = disableRaycast(new THREE.Mesh(tubeGeo, mat));
     tube.name = name;
@@ -727,14 +727,14 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     parent.add(tube);
 
     if (pick) {
-      const hitGeo = trackGeo(new THREE.TubeGeometry(curve, 40, Math.max(radius * 2.5, 2.4), 6, false));
+      const hitGeo = trackGeo(new THREE.TubeGeometry(curve, 56, Math.max(radius * 2.5, 2.4), 6, false));
       const hitMesh = new THREE.Mesh(hitGeo, pickHitMat);
       hitMesh.name = `${name}PickHitbox`;
       tagSource(hitMesh, pick.sourceId);
       pick.parent.add(hitMesh);
     }
 
-    const edgePts = curve.getPoints(64);
+    const edgePts = curve.getPoints(96);
     const edgeGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(edgePts));
     const edgeMat = makeLineMat(`${name}Core`, 0xd8faff, 0.92);
     const edgeLine = disableRaycast(new THREE.Line(edgeGeo, edgeMat));
@@ -764,7 +764,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     return ribbon;
   };
 
-  // 6a. Bayis Rishon: Gihon Spring -> Siloam Tunnel -> Siloam Pool
+  // 6a. Bayis Rishon: Gihon Spring -> Siloam Tunnel -> Siloam Pool -> Kidron / King's Garden overflow
   const rishonHydroGroup = new THREE.Group();
   rishonHydroGroup.name = 'Hydrology Bayis Rishon';
   tagSource(rishonHydroGroup, 'warrens_shaft_gihon');
@@ -778,11 +778,13 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       [14, -74, 700],
       [-18, -79, 765],
       [-85, -83, 832],
+      [-45, -88, 930], // Overflow past First Temple Siloam Dam
+      [20, -94, 1080], // Continuing outside the southern wall toward the Kidron / King's Garden
     ],
     0x1ec8ff,
     0x0e9be6,
     1.55,
-    12,
+    14,
     0.16,
     0.72,
     0.85,
@@ -807,7 +809,8 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   rishonHydroGroup.add(siloamRing);
   group.add(rishonHydroGroup);
 
-  // 6b. Bayis Sheni: Lower Aqueduct (Wilson's Arch -> Azarah cisterns) + Bethesda feed
+  // 6b. Bayis Sheni: Lower Aqueduct (Ein Eitam approach -> Mt. Zion -> Wilson's Arch -> cisterns),
+  //     High-Head Beis HaTevilah Siphon reconstruction, Middos 3:2 Azarah Amah -> Kidron outflow, & Bethesda valley watershed
   const sheniHydroGroup = new THREE.Group();
   sheniHydroGroup.name = 'Hydrology Bayis Sheni';
   tagSource(sheniHydroGroup, 'eitam_lower_aqueduct');
@@ -815,8 +818,13 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     sheniHydroGroup,
     'LowerAqueductWilsonRibbon',
     [
-      [-295, -14.2, 175],
-      [-230, -13.1, 132],
+      [-1060, -7.2, 1040], // Outside SW city wall from Ein Eitam / Solomon's Pools direction
+      [-820, -8.8, 620], // Crossing Hinnom ridge south of Mount Zion
+      [-660, -9.8, 470], // Outside SW First Wall
+      [-490, -10.8, 420], // Rounding Mount Zion's southern slope
+      [-350, -11.5, 320], // Eastern flank of Mount Zion overlooking Tyropoeon
+      [-260, -11.9, 210], // Upper City eastern contour
+      [-226, -12.1, 140], // Turning east toward the Great Causeway
       [wilsonX - 22, -12.3, wilsonZ - 6.5],
       [wilsonX + 2, -12.0, wilsonZ - 6.5],
       [originX - 80, -12.8, 58], // #30
@@ -828,8 +836,8 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0x28b8f5,
     0x168fd6,
     1.15,
-    14,
-    0.18,
+    20,
+    0.16,
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'eitam_lower_aqueduct' },
@@ -838,7 +846,11 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     sheniHydroGroup,
     'BeisHaTevilahSiphonRibbon',
     [
-      [-556, 30.8, 150], // SW Ein Eitam ridge contour
+      [-1100, 38.0, 560], // Far SW Ein Eitam high-ridge contour outside First Wall
+      [-920, 35.8, 410], // High western ridge approach
+      [-760, 33.6, 295], // Outside SW First Wall crest
+      [-640, 32.0, 215], // Entering Western Hill ridge
+      [-556, 30.8, 150], // SW Ein Eitam tunnel portal headwall
       [-510, 27.2, 99.5], // Western Hill Header Castellum
       [-380, 11.5, 99.0], // Buried stone siphon descending hillside
       [-308, 0.8, 98.5], // Entering Wilson's Arch north flank
@@ -860,11 +872,37 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0x44dcff,
     0x1ea8e8,
     0.85,
-    18,
-    0.20,
+    22,
+    0.18,
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'eitam_lower_aqueduct' },
+  );
+  // Middos 3:2 & Tiferes Yisrael: Shitin SW altar blood-drains -> Azarah Amas HaMayim -> Nachal Kidron outflow
+  createHydroRibbon(
+    sheniHydroGroup,
+    'AzarahAmasHaMayimKidronRibbon',
+    [
+      [-13.7, 7.4, 7.6], // SW Mizbeach Yesod twin Shitin drains (Middos 3:2)
+      [-13.7, 4.6, 7.6], // Descending into subterranean Shitin channel
+      [-13.7, 4.8, 24.0], // Merging into east-west Azarah Amas HaMayim
+      [12.0, 4.0, 24.0], // Beneath Duchan / Nikanor outlet (p'kak washing plug, Pesachim 64a)
+      [84.0, 1.5, 24.0], // Subterranean culvert crossing beneath Ezras Nashim & eastern esplanade
+      [146.0, -4.0, 26.0], // Exiting the Eastern Wall toward Nachal Kidron
+      [255.0, -58.0, 55.0], // Dropping into the Kidron Valley floor
+      [265.0, -60.0, 180.0], // Flowing south along Nachal Kidron
+      [225.0, -57.0, 340.0], // Kidron ravine past Kidron monuments
+      [170.0, -64.0, 580.0], // Continuing south outside the city wall
+      [165.0, -80.0, 860.0], // Lower Kidron gardens (Yoma 58b / Me'ilah 11a)
+    ],
+    0x46b8e8,
+    0x1c7ec4,
+    0.95,
+    18,
+    0.18,
+    0.72,
+    0.85,
+    { parent: sheniPickGroup, sourceId: 'azarah_amah_channel' },
   );
 
   const bethesdaGroup = new THREE.Group();
@@ -878,7 +916,11 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     bethesdaGroup,
     'BethesdaAqueductFeedRibbon',
     [
-      [68, -12.5, -225],
+      [42, 12.0, -780], // Northern Bezetha valley watershed outside the Second Wall
+      [58, 3.0, -580], // Passing beneath northern Second Wall line
+      [68, -5.5, -400], // Bezetha valley floor approaching twin reservoirs
+      [68, -11.5, -262], // Bethesda North Basin
+      [68, -12.2, -236], // Bethesda South Basin
       [56, -12.9, -172],
       [originX + 76, -13.4, -106], // #36
       [originX + 22, -13.0, -118], // #28
@@ -886,8 +928,8 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0x36e0d2,
     0x15a69b,
     0.95,
-    8,
-    0.2,
+    14,
+    0.18,
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'pools_of_bethesda_aqueducts' },
@@ -895,7 +937,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   sheniHydroGroup.add(bethesdaGroup);
   group.add(sheniHydroGroup);
 
-  // 6c. Bayis Shlishi: Yechezkel 47 threshold spring flowing east (+X) toward Kidron
+  // 6c. Bayis Shlishi: Yechezkel 47 threshold spring flowing east (+X) and down Nachal Kidron toward the Dead Sea
   const shlishiHydroGroup = new THREE.Group();
   shlishiHydroGroup.name = 'Hydrology Bayis Shlishi';
   tagSource(shlishiHydroGroup, 'prophetic_spring');
@@ -907,14 +949,19 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       [originX + 36, -1.8, 12],
       [originX + 58, -1.9, 18],
       [115, -2.0, 12],
-      [245, -14.0, 14],
-      [365, -48.0, 16],
+      [250, -56.0, 20], // Descending into Nachal Kidron east of Har HaBayis
+      [270, -58.0, 140], // Flowing south-southeast along the Kidron gorge
+      [240, -56.0, 270],
+      [175, -60.0, 460],
+      [165, -66.0, 680],
+      [165, -82.0, 900],
+      [210, -88.0, 1140], // Continuing well outside the city toward the Judean Desert & Dead Sea
     ],
     0x5be8ff,
     0x1fb3e8,
     1.35,
-    14,
-    0.22,
+    20,
+    0.20,
     0.78,
     0.95,
     { parent: shlishiPickGroup, sourceId: 'prophetic_spring' },

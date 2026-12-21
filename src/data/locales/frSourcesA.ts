@@ -503,9 +503,9 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Amah de l’Azara · canal d’évacuation du sang',
     dimension: '1 coudée de large · 0,48 m · du sud de l’Azara au Cédron',
     summary:
-      'Un canal de pierre encastré d’une coudée traverse le sol méridional d’Ezrat Kohanim depuis une prise d’eau occidentale jusqu’à un dalot grillagé près du Doukhan, rejoignant un affluent nord issu des drains sud-ouest (Chitin) de l’autel en direction de la vallée du Cédron.',
+      'Un canal d’eau encastré d’une coudée, alimenté depuis Ein Éitam, traverse le sol méridional d’Ezrat Kohanim jusqu’au dalot grillagé près du Doukhan, recueille l’affluent nord des drains sud-ouest (Chitin) de l’autel et s’écoule vers l’est dans la vallée du Cédron. Pour laver le dallage de marbre de l’Azara (même le Chabbat, p. ex. la veille de Pessa’h), les Kohanim bouchaient la sortie (pekak) afin que l’eau déborde et rince toute la cour, puis retiraient le bouchon vers le Cédron (Pessa’him 64a).',
     reconciliation:
-      'L’affluent nord des Chitin (X = −29,6 à −28,6) émerge en Z = 19,5 afin de contourner le Kiyor, les tables du Kévech et la rampe latérale ouest, puis se jette dans le canal est–ouest en Z = 49,5 à 50,5. L’alignement exact est une reconstitution.',
+      'L’affluent nord des Chitin (X = −29,6 à −28,6) émerge en Z = 19,5 afin de contourner le Kiyor, les tables du Kévech et la rampe latérale ouest, puis se jette dans le canal est–ouest ; les Rayons X souterrains suivent sa prolongation sous les parvis orientaux jusqu’au Cédron. Le tracé exact est une restitution.',
   },
   moked_mikveh_tunnel: {
     title: 'Beith HaMokèd · passage souterrain et mikvé',
@@ -898,10 +898,13 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   beis_hamitbachayim: {
     title: 'Beith HaMitba’haïm · aire de service nord',
     summary:
-      'Au nord de l’autel, quatre rangées de six anneaux de sol se trouvent à côté de huit poteaux bas coiffés de cèdre, et les huit tables de marbre se dressent entre ces poteaux.',
+      'Au nord de l’autel se dressent vingt-quatre demi-anneaux de sol (Tabaoth — un pour chacune des 24 gardes sacerdotales) près de huit poteaux bas coiffés de cèdre et huit tables de marbre placées entre eux. Selon Rachi (Soucca 56a), Bartenoura et Tiféreth Israël (Midoth 3:5), chaque anneau actif était un demi-anneau semi-circulaire dressé (‘hatsi tabaath), articulé d’un côté et ouvert de l’autre pour glisser et bloquer le cou de l’animal — sauf l’anneau n° 15 (garde de Bilga), riveté à jamais en signe de blâme (Soucca 5:8).',
     subDetails: [
       {
-        label: '24 Tabaoth · anneaux de sol',
+        label: '24 Tabaoth · demi-anneaux semi-circulaires de sol',
+      },
+      {
+        label: 'Anneau verrouillé de la garde de Bilga (n° 15)',
       },
       {
         label: 'Huit Nanasim et Ankalioth',
@@ -913,7 +916,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       },
     ],
     reconciliation:
-      'L’espacement, l’orientation et la finition bronze des anneaux s’adaptent à ce parvis. Chaque table de marbre se place dans l’intervalle entre deux poteaux voisins, comme l’enseigne Midoth 3:5. Les chouroth (rangées) de Kohanim se passant les coupes de main en main n’avaient lieu que pour le Korban Pessa’h ; c’est pourquoi le Tamid et les offrandes courantes montrent ici un seul Kohen portant lui-même son Mizrak.',
+      'Les 23 anneaux actifs sont modelés en demi-anneaux semi-circulaires dressés sur charnière avec extrémité ouverte (Rachi, Soucca 56a ; Bartenoura et Tiféreth Israël, Midoth 3:5), tandis que l’anneau n° 15 (Bilga, 15e garde selon I Chroniques 24:14) est scellé immobile sous une bride de fer forgé (Soucca 5:8, 56b — sanction décrétée au Second Temple et représentée ici à titre d’étude). Chaque table de marbre se place entre deux poteaux voisins (Midoth 3:5), et un seul Kohen porte son Mizrak pour les offrandes courantes.',
   },
   ulam_tables: {
     title: 'Tables des pains de l’Oulam',

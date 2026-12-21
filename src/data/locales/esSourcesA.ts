@@ -503,9 +503,9 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Amá de la Azará · canal de drenaje de sangre',
     dimension: '1 amá de ancho · 0.48 m · Azará sur hacia el Cedrón',
     summary:
-      'Un canal de piedra empotrado de una amá recorre el suelo meridional de Ezrat Kohanim desde una toma occidental hasta una alcantarilla con rejilla en el Duján, uniéndose a un afluente septentrional procedente de los desagües suroeste de los Shitín del altar rumbo al valle del Cedrón.',
+      'Un canal de agua empotrado de una amá, alimentado desde Ein Eitam, recorre el suelo meridional de Ezrat Kohanim hasta la alcantarilla con rejilla en el Duján, recoge el afluente norte de los desagües suroeste (Shitín) del altar y sale hacia el este al valle del Cedrón. Para lavar el pavimento de mármol de la Azará (incluso en Shabat, como en víspera de Pésaj), los Kohanim tapaban la salida (pekak) para que el agua desbordara e inundara el patio y luego quitaban el tapón rumbo al Cedrón (Pesajim 64a).',
     reconciliation:
-      'El afluente septentrional de los Shitín (X = −29.6 a −28.6) emerge en Z = 19.5 para librar el Kiyor, las mesas del Kévesh y la rampa lateral occidental, desembocando en el canal este–oeste en Z = 49.5 a 50.5. La alineación exacta es una reconstrucción.',
+      'El afluente septentrional de los Shitín (X = −29.6 a −28.6) emerge en Z = 19.5 para librar el Kiyor, las mesas del Kévesh y la rampa lateral occidental, desembocando en el canal este–oeste; los Rayos X subterráneos siguen su continuación bajo los atrios orientales hasta el Cedrón. El trazado exacto es una reconstrucción.',
   },
   moked_mikveh_tunnel: {
     title: 'Beit HaMoked · pasaje subterráneo y mikvé',
@@ -898,10 +898,13 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   beis_hamitbachayim: {
     title: 'Beit HaMitbajayim · zona de servicio norte',
     summary:
-      'Al norte del altar, cuatro filas de seis argollas en el suelo yacen junto a ocho postes bajos rematados en cedro, y las ocho mesas de mármol se sitúan entre esos postes.',
+      'Al norte del altar se alzan veinticuatro medias argollas de suelo (Taba’ot — una por cada una de las 24 guardias sacerdotales) junto a ocho postes bajos rematados en cedro y ocho mesas de mármol entre ellos. Según Rashi (Sucá 56a), Bartenura y Tiféret Israel (Middot 3:5), cada argolla activa era un semiarco vertical (jatzi taba’at), articulado en un extremo y abierto en el otro para introducir y sujetar el cuello del animal — salvo la argolla n.º 15 (guardia de Bilgá), remachada inmóvil como sanción perpetua (Sucá 5:8).',
     subDetails: [
       {
-        label: '24 Taba’ot · argollas de suelo',
+        label: '24 Taba’ot · medias argollas semicirculares de suelo',
+      },
+      {
+        label: 'Argolla sellada de la guardia de Bilgá (n.º 15)',
       },
       {
         label: 'Ocho Nanasim y Ankaliot',
@@ -913,7 +916,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       },
     ],
     reconciliation:
-      'El espaciado, la orientación y el acabado en bronce de las argollas se ajustan a este patio. Cada mesa de mármol se sitúa en el espacio entre dos postes vecinos, conforme dice Middot 3:5. Las shurot de Kohanim que se pasaban cuencos de mano en mano correspondían únicamente al Korbán Pésaj, por lo que el Tamid y las ofrendas ordinarias muestran aquí a un solo Kóhen llevando él mismo su Mizrak.',
+      'Las 23 argollas activas se construyen como semiarcos verticales con bisagra lateral y extremo abierto (Rashi, Sucá 56a; Bartenura y Tiféret Israel, Middot 3:5), mientras que la argolla n.º 15 (Bilgá, 15.ª guardia según I Crónicas 24:14) queda fijada inmóvil bajo una brida de hierro forjado (Sucá 5:8, 56b — decretada en el Segundo Templo y mostrada aquí para estudio). Cada mesa de mármol se sitúa entre dos postes vecinos (Middot 3:5), y un solo Kóhen porta su Mizrak en las ofrendas ordinarias.',
   },
   ulam_tables: {
     title: 'Mesas de pan del Ulam',

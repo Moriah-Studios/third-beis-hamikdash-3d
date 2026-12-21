@@ -18378,19 +18378,30 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     const dir = new THREE_MOD.Vector3(0, -1, 0);
     assert.strictEqual(testPicker.pickRay(origin, dir), 'har_habayis', 'When X-Ray is off, subterranean water channels must not intercept clicks');
     xray.setVisible(true, 'bayis_sheni');
-    assert.strictEqual(testPicker.pickRay(origin, dir), 'eitam_lower_aqueduct', 'When X-Ray is on in Bayis Sheni, clicking Lower Aqueduct ribbon through deck must return eitam_lower_aqueduct');
-    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-380, 80, 99), dir), 'eitam_lower_aqueduct', 'Clicking Beis HaTevilah siphon ribbon in X-Ray must return eitam_lower_aqueduct');
-    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(56, 80, -172), dir), 'pools_of_bethesda_aqueducts', 'Clicking Bethesda feed ribbon in X-Ray must return pools_of_bethesda_aqueducts');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-820, 80, 620), dir), 'eitam_lower_aqueduct', 'Extended Lower Aqueduct ribbon outside SW wall must return eitam_lower_aqueduct');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-920, 80, 410), dir), 'eitam_lower_aqueduct', 'Extended Beis HaTevilah siphon ribbon outside SW wall must return eitam_lower_aqueduct');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(84, 80, 24), dir), 'azarah_amah_channel', 'Middos 3:2 Azarah Amas HaMayim -> Kidron outflow ribbon must return azarah_amah_channel');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(58, 80, -580), dir), 'pools_of_bethesda_aqueducts', 'Extended Bethesda northern watershed ribbon outside Second Wall must return pools_of_bethesda_aqueducts');
     xray.setVisible(true, 'bayis_rishon');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(10, 80, 560), dir), 'warrens_shaft_gihon', 'Clicking Gihon/Shiloach tunnel ribbon in Bayis Rishon X-Ray must return warrens_shaft_gihon');
     xray.setVisible(true, 'bayis_shlishi');
-    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(115, 80, 12), dir), 'prophetic_spring', 'Clicking Yechezkel 47 spring ribbon in Bayis Shlishi X-Ray must return prophetic_spring');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(240, 80, 270), dir), 'prophetic_spring', 'Extended Yechezkel 47 spring ribbon down Kidron must return prophetic_spring');
     xray.setVisible(false, 'bayis_sheni');
     assert.strictEqual(testPicker.pickRay(origin, dir), 'har_habayis', 'After closing X-Ray, clicks must resume normal surface picking');
     blocker.geometry.dispose();
     blocker.material.dispose();
     xray.dispose();
   }
+
+  // 9. Taba'os semicircular half-rings & Mishmar Bilgah permanently locked ring (#15, Sukkah 5:8)
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(
+    vesselsSrc.includes('const BILGAH_RING_INDEX = 14;')
+      && vesselsSrc.includes('const buildBilgahLockedRing =')
+      && vesselsSrc.includes("bilgahSocket.name = 'Bilgah locked ring (15th Mishmar · Sukkah 5:8)';")
+      && vesselsSrc.includes('r * Math.sin(theta)'),
+    'sacredVessels.ts must model standing semicircular half-ring Taba’os and Mishmar Bilgah’s permanently locked ring (#15)',
+  );
 
   console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release, linked city mats, auto-clone tracking, X-Ray water picking, Settings sync & 6-lang recovery UI verified');
 }
