@@ -30,6 +30,10 @@ export const CENSUS: Readonly<Record<Exclude<TribalDegelSpec['id'], 'levi'>, num
 };
 /** One family court of three tents stands for this many men. */
 export const MEN_PER_COURT = 3000;
+/** The Levi'im from a month old in the three families (Bamidbar 3:22, 28, 34). */
+export const LEVI_CENSUS = { gershon: 7500, kehas: 8600, merari: 6200 } as const;
+/** One added tent of the clans stands for this many Levi'im: 31 tents for Gershon, 36 for Kehas and 26 for Merari. */
+export const LEVIIM_PER_TENT = 240;
 /** The estimated courts stand behind the tents that `templeEras.ts` draws, at this distance from the Mishkan in amos. */
 export const REAR_FIELD = { from: 2690, to: 2950 } as const;
 
@@ -167,6 +171,9 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
   };
 
   // --- Machaneh Yisrael: family courts behind each tribe, in proportion to its census -------------
+  // The two thousand amos (Yehoshua 3:4; Rashi, Bamidbar 2:2) are measured from the middle of the court, at x = -89 amos.
+  // The Aron stands about 35 amos west of that point, so the nearest tents are about 1,965 to 2,035 amos from the Aron,
+  // and about 1,950 (east and west) or 1,975 (north and south) from the edge of the court. The card states this.
   const [tents, hearths, flocks]: [Lot[], Lot[], Lot[]] = [[], [], []];
   const tribeOf = new Map<Lot, string>();
   const ways = new CellSolids();
@@ -230,8 +237,12 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
   const clans = { source: 'machaneh_leviyah_clans', layer: 'estimated' } as const;
   const [levi, fires]: [Lot[], Lot[]] = [[], []];
   const wool: readonly Rgb[] = [[0.62, 0.47, 0.32], [0.5, 0.365, 0.245], [0.41, 0.29, 0.195]];
-  const clan = (xs: readonly number[], zs: readonly number[]): void => {
-    xs.forEach((ax, i) => zs.forEach((az, j) => {
+  /** Tents of one family, in proportion to its census. Each clan fills rows of `xs` from the first of `zs` outwards. */
+  const family = (men: number, plots: readonly (readonly [xs: readonly number[], zs: readonly number[]])[]): void => {
+    const tents = Math.round(men / LEVIIM_PER_TENT);
+    plots.forEach(([xs, zs], c) => Array.from({ length: Math.ceil((tents - c) / plots.length) }, (_, n) => {
+      const [i, j] = [n % xs.length, Math.floor(n / xs.length)];
+      const [ax, az] = [xs[i]!, zs[j]!];
       const [x, z] = [(ax + (rand() - 0.5) * 5) * AMAH, (az + (rand() - 0.5) * 5) * AMAH];
       const yaw = atan2(Math.min(-60, Math.max(-125, ax)) - ax, Math.min(10, Math.max(-10, az)) - az) + (rand() - 0.5) * 0.3;
       const [r, g, b] = wool[Math.floor(rand() * wool.length)]!;
@@ -246,11 +257,11 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
   };
   const steps = (from: number, step: number, count: number): number[] => Array.from({ length: count }, (_, i) => from + i * step);
   // Kehas in the south: Amram, Yitzhar, Chevron and Uziel (Bamidbar 3:27–29).
-  for (const x of [-178, -128, -78, -28]) clan(steps(x, 17, 3), steps(186, 21, 3));
+  family(LEVI_CENSUS.kehas, [-178, -128, -78, -28].map((x) => [steps(x, 17, 3), steps(186, 21, 3)]));
   // Merari in the north: Machli and Mushi (Bamidbar 3:33–35).
-  for (const x of [-178, -84]) clan(steps(x, 17, 5), steps(-222, 21, 3));
+  family(LEVI_CENSUS.merari, [-178, -84].map((x) => [steps(x, 17, 5), steps(-180, -21, 3)]));
   // Gershon in the west: Livni and Shim'i (Bamidbar 3:21–23).
-  for (const z of [-104, 20]) clan(steps(-334, 21, 3), steps(z, 17.5, 5));
+  family(LEVI_CENSUS.gershon, ([[-34, -17.5], [20, 17.5]] as const).map(([z, step]) => [steps(-292, -21, 3), steps(z, step, 6)]));
   city.scatter('levite-clan-tents', goatHairTent(), cloth, levi, { ...clans, tier: 1 });
   city.scatter('levite-hearths', hearth(), plain, fires, { ...clans, tier: 2 });
 
@@ -323,7 +334,8 @@ export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExp
   }
   // The seat stands at the side of the road and has no back.
   gate.at(-22 + 4.1, y, 39).box(-0.75, 0.75, 0, 0.16, -0.7, 0.7, TINT.ashlar).box(-0.42, 0.42, 0.16, 0.62, -0.36, 0.36, TINT.timber);
-  city.solid('shiloh-gate-of-eli', gate, stone, { source: 'shiloh_gate_eli_yad', layer: 'attested', tier: 0 });
+  // The verses attest the gate and the seat. No excavation fixes their place or their plan, so the layer is an estimate.
+  city.solid('shiloh-gate-of-eli', gate, stone, { source: 'shiloh_gate_eli_yad', layer: 'estimated', tier: 0 });
 
   // --- Store rooms against the inner face of the western wall, with rows of large jars -------------
   const stores = new Solids([2.6, 2.1]);

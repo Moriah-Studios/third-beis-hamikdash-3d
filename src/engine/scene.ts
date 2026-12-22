@@ -53,7 +53,7 @@ import { FrameGovernor, GpuFrameTimer, sceneSamples, type FrameBound, type Timer
 import { updateFrameMatrices } from './frameMatrices';
 import { compareOpaque, setOrderEye } from './opaqueOrder';
 import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
-import { MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
+import { HAR_HABAYIS, MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
 const AMAH = 0.48;
@@ -83,6 +83,27 @@ export function inMountExclusion(x: number, z: number): boolean {
   if (x > -154 && x < 177 && z > -165 && z < 165) return true;
   return x > -183 && x < 148 && z > -250 && z < 259;
 }
+
+let treelessGround: ((x: number, z: number) => boolean) | undefined;
+const treelessListeners = new Set<() => void>();
+
+/**
+ * Ground where no tree or shrub may stand in the scene that is shown now, in world metres. Inside the walls of
+ * Yerushalayim nobody keeps gardens or orchards (Bava Kamma 82b; Rambam, Beis HaBechirah 7:14), and no tree stands on Har
+ * HaBayis when the visitor chooses its size of 3,000 amos (Devarim 16:21; Rambam, Avodas Kochavim 6:9).
+ * `jerusalemCity.ts` sets this rule for each era. Plants that already stand there leave, and return when the rule is lifted.
+ */
+export function setTreelessGround(next: typeof treelessGround): void {
+  if (treelessGround === next) return;
+  treelessGround = next;
+  for (const update of treelessListeners) update();
+}
+
+let mountHalfAmos: number = HAR_HABAYIS.half;
+
+/** Half the side of Har HaBayis in amos, by the reading that is shown: 250, or 1,500 for five hundred reeds of six amos. */
+export const shownMountHalf = (): number => mountHalfAmos;
+export function setShownMountHalf(half: number): void { mountHalfAmos = half; }
 
 /** True when (x, z), in the units of `WATER_PATH`, lies within `radius` of the stream (and of its surface, given `feetY`). */
 export function nearWaterPath(x: number, z: number, radius: number, feetY?: number): boolean {
@@ -1338,6 +1359,11 @@ function applyRoadGrade(
   return lerp(road.height, h, THREE.MathUtils.smoothstep(road.distance, bed, bed + 24));
 }
 
+/** Scattered layers of living trees and shrubs. The other layers are rocks and grass. */
+const PLANT_LAYERS: ReadonlySet<string> = new Set([
+  'olives-near', 'olives-near-gnarled', 'olives-far', 'cypress-near', 'cypress-far', 'maquis-scrub',
+]);
+
 const gradeListeners = new Set<() => void>();
 let activeTerrainGrade: ReturnType<typeof modernPerimeter> | undefined;
 
@@ -2201,6 +2227,9 @@ export function buildJerusalemTerrain(
   const gradedHeight = (x: number, z: number, h = terrainHeightAt(x, z)) =>
     applyRoadGrade(grade, x, z, h);
   const reseat: (() => void)[] = [];
+  /** The layers of trees and shrubs, which keep off `treelessGround` as well. */
+  const replant: (() => void)[] = [];
+  const onTreeless = () => { for (const update of replant) update(); };
   const rebuildGroundSurface = () => {
     for (let i = 0; i < natural.length; i++) {
       const vx = positions[3 * i]!;
@@ -2713,17 +2742,23 @@ export function buildJerusalemTerrain(
     registerPatches(grove, bounds, shapes.map(([, error]) => error), compact);
     // Restore natural roots on era switches. Move a whole instance below
     // ground when the road occupies its footprint, including its canopy.
-    reseat.push(() => {
+    const isPlant = PLANT_LAYERS.has(name);
+    const seatAll = () => {
       for (let i = 0, k = 0; i < matrices.length; i += 16, k++) {
         const x = matrices[i + 12]!, z = matrices[i + 14]!;
-        matrices[i + 13] = grade?.nearest(x, z, 12) ? -200 : seat(x, z) + offsets[k]!;
+        matrices[i + 13] = grade?.nearest(x, z, 12) || (isPlant && treelessGround?.(x, z)) ? -200 : seat(x, z) + offsets[k]!;
       }
       if (lastLevels) compact(lastLevels);
       else for (const mesh of versions) {
         mesh.instanceMatrix.array.set(matrices);
         mesh.instanceMatrix.needsUpdate = true;
       }
-    });
+    };
+    reseat.push(seatAll);
+    if (isPlant) {
+      replant.push(seatAll);
+      if (treelessGround) seatAll();
+    }
     return grove;
   };
   // Groves cover the western face of Har HaZeisim. Elsewhere trees stand in patches.
@@ -2892,6 +2927,8 @@ export function buildJerusalemTerrain(
   (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
   tussock, 0.04, detailNear, seatLowest);
 
+  treelessListeners.add(onTreeless);
+
   const setMountMode = (mode: MountTerrainMode) => {
     mountMode = mode;
     const showSquare = mode === 'square';
@@ -2957,6 +2994,7 @@ export function buildJerusalemTerrain(
       modernUrban.value = active ? 1 : 0;
     },
     dispose() {
+      treelessListeners.delete(onTreeless);
       group.removeFromParent();
       for (const item of owned) item.dispose();
     },

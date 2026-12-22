@@ -1129,8 +1129,8 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     bethesdaGroup,
     'BethesdaAqueductFeedRibbon',
     [
-      [42, 12.0, -780], // Northern Bezetha valley watershed outside the Second Wall
-      [58, 3.0, -580], // Passing beneath northern Second Wall line
+      [42, 12.0, -780], // Northern Bezetha valley watershed, inside the Third Wall
+      [58, 3.0, -580], // Descending past the north of the Antonia, east of the Second Wall
       [68, -5.5, -400], // Bezetha valley floor approaching twin reservoirs
       [68, -11.5, -262], // Bethesda North Basin
       [68, -12.2, -236], // Bethesda South Basin

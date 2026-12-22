@@ -6,7 +6,7 @@ import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
-import { gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
 import { createVolumePlume } from '../materials/volumePlume';
 import {
   applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
@@ -2235,6 +2235,8 @@ interface SiegeOptions {
   smokeRadius?: number;
   fireRadius?: number;
   tentScale?: number;
+  /** Length in amos of one piece of the bank. */
+  bankStep?: number;
 }
 
 /** Rough-stone pedestal brazier filled with dark char embers. Glow is added separately via `embers()`. */
@@ -2321,6 +2323,7 @@ function siegeLines(
     smokeRadius = 10,
     fireRadius = 8.5,
     tentScale = 1.25,
+    bankStep = 6.5,
   } = opts;
   const p = new PropModel();
   const fires: { at: Vec3; radius: number }[] = [];
@@ -2336,7 +2339,7 @@ function siegeLines(
     if (outX * x + outZ * z < 0) { outX = -outX; outZ = -outZ; }
 
     // The dayek: continuous beveled earthwork embankment with slanted sharpened timber stakes (Melachim II 25:1).
-    const steps = i < ring.length - 1 ? Math.max(2, Math.ceil(segLen / 6.5)) : 0;
+    const steps = i < ring.length - 1 ? Math.max(2, Math.ceil(segLen / bankStep)) : 0;
     for (let j = 0; j < steps; j++) {
       const u = (j + 0.5) / steps;
       const bx = lerp(x, nx, u), bz = lerp(z, nz, u), by = ground(bx, bz);
@@ -2360,8 +2363,10 @@ function siegeLines(
     }
 
     // Sculpted pitched siege pavilions behind the embankment (zero emblems/iconography).
+    // The camp is as deep on a far ring as on a near one.
+    const depth = Math.min(1, 720 / Math.hypot(x, z));
     for (let t = 0; t < 3; t++) {
-      const out = 1.032 + t * 0.028;
+      const out = 1 + (0.032 + t * 0.028) * depth;
       const tpx = x * out + 5.5 * Math.sin(i * 2.1 + t);
       const tpz = z * out + 8.5 * Math.cos(i * 1.3 + t * 2);
       const tpy = ground(tpx, tpz) * AMAH;
@@ -2376,7 +2381,7 @@ function siegeLines(
     }
 
     // Ringed firepit stones and glowing campfire embers.
-    const fx = x * 1.016, fz = z * 1.016, fy = ground(fx, fz);
+    const fx = x * (1 + 0.016 * depth), fz = z * (1 + 0.016 * depth), fy = ground(fx, fz);
     for (let s = 0; s < 6; s++) {
       const a = (s / 6) * TAU;
       p.oval('stone', [0.42, 0.25, 0.36], [fx * AMAH + Math.cos(a) * 1.15, fy * AMAH + 0.12, fz * AMAH + Math.sin(a) * 1.15]);
@@ -2665,6 +2670,16 @@ function rationCanopy(): THREE.Group {
   return p.finish('Shaded rationing table and wicker grain baskets');
 }
 
+/**
+ * "They built a siege wall against it round about" (Melachim II 25:1). The bank and the camps stand outside the city, in
+ * metres: on the slope across Nachal Kidron, south of the tip of Ir David across the valley, and across Gei Ben Hinnom
+ * south and south-west of the Broad Wall. `jerusalemWalls.ts` has the lines of the walls.
+ */
+const TEVES_SIEGE_RING: readonly (readonly [x: number, z: number])[] = [
+  [318, 400], [312, 485], [300, 570], [280, 650], [250, 725], [190, 790], [110, 835], [20, 850],
+  [-75, 835], [-160, 800], [-245, 745], [-325, 680], [-400, 610], [-470, 540], [-530, 460],
+];
+
 function tevesWaterRation(stage: Staging): void {
   // Rainwater cistern (bor, Middos 5:4) clearly separated from both carriers (x ≤ 0.2) and rationing canopy (x ≥ 10.7).
   stage.put(chizkiyahuCistern(), [6.8, 0.03, 219.8], 0.32);
@@ -2713,20 +2728,14 @@ function tevesWaterRation(stage: Staging): void {
     stage.actor('pilgrim_biblical', [x, RISHON_RAMPART, 247.6], [x * 1.2, 650], x === 15 ? 'daven' : 'idle',
       x === -15 ? { en: 'Defenders on the wall', he: 'המגינים על החומה' } : undefined);
   }
-  // Southern dayek siege ring pulled south of the Ophel & Royal Palace footprint (LANDMARK_BOUNDS[2], z <= 274 m ≈ 571 amos).
-  const ring: [number, number][] = [];
-  for (let i = 0; i <= 11; i++) {
-    const a = 0.96 + i * 0.115;
-    const r = 720 + 30 * Math.sin(i * 2.1);
-    ring.push([r * Math.cos(a), r * Math.sin(a)]);
-  }
-  siegeLines(stage, ring, terrainY, {
+  siegeLines(stage, TEVES_SIEGE_RING.map(([x, z]) => [x / AMAH, z / AMAH] as const), terrainY, {
     smokeColor: 0x3e3530,
     smokeOpacity: 0.50,
-    smokeHeight: 132,
-    smokeRadius: 13,
-    fireRadius: 10.5,
+    smokeHeight: 230,
+    smokeRadius: 24,
+    fireRadius: 14,
     tentScale: 1.45,
+    bankStep: 12,
   });
 }
 
@@ -4777,11 +4786,13 @@ function healingGrove(stage: Staging, name: string, x0: number, x1: number, colu
       const x = Math.max(ORCHARD_MIN_X, lerp(x0, x1, (c + 0.5) / columns) + (rnd() - 0.5) * 3 + (bank > 0 ? 2.5 : 0));
       const z = riverZ(x) + bank * (riverHalf(x) * 1.45 + 2.6 + rnd() * 2.4 * grow);
       const scale = (0.85 + 0.35 * rnd()) * grow;
+      // When the visitor has chosen Har HaBayis of 3,000 amos, this bank lies on the mount, and no tree stands there.
+      if (Math.max(Math.abs(x), Math.abs(z)) < shownMountHalf()) continue;
       plantFruitTree(trees, rnd, [x * AMAH, valleyGround(x, z), z * AMAH], kinds[(c * 2 + (bank > 0 ? 1 : 0) + Math.floor(rnd() * 2)) % kinds.length]!, scale);
       count++;
     }
   }
-  stage.put(trees.finish(name), [0, 0, 0]);
+  if (count) stage.put(trees.finish(name), [0, 0, 0]);
   return count;
 }
 

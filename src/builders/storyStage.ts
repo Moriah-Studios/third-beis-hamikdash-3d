@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
-import { gradedTerrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, shownMountHalf } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
   applyDetailedWalkGait, applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
@@ -1670,9 +1670,6 @@ function buildInstancedCrowdProps(
   return { lulavInst, esrogInst, updateProps };
 }
 
-/** Half-width of Har HaBayis in amos (500 × 500): trees are forbidden inside it (Devarim 16:21). */
-const HAR_HABAYIS_HALF = 250;
-
 /**
  * Instanced Yechezkel 47:12 monthly fruit trees (50 meshes -> 2 InstancedMeshes).
  * Each spot is `[xAmos, zAmos, groundYMetres?, scale?]`; callers must keep every spot OUTSIDE Har HaBayis (Devarim 16:21).
@@ -1705,8 +1702,9 @@ function buildInstancedSpringTrees(
     }
     return mergeAndDispose(parts);
   });
-  // Devarim 16:21 · Rambam, Avodas Kochavim 6:9: no tree may stand anywhere on Har HaBayis (x, z ∈ [-250, +250] amos).
-  const outside = spots.filter(([x, z]) => Math.abs(x) > HAR_HABAYIS_HALF || Math.abs(z) > HAR_HABAYIS_HALF);
+  // Devarim 16:21 · Rambam, Avodas Kochavim 6:9: no tree may stand anywhere on Har HaBayis, at the size that the visitor chose.
+  const half = shownMountHalf();
+  const outside = spots.filter(([x, z]) => Math.abs(x) > half || Math.abs(z) > half);
   const bodies = new THREE.InstancedMesh(foliageGeo, mats.propVertexColor, outside.length);
   const goldFruits = new THREE.InstancedMesh(goldFruitGeo, mats.gold, outside.length);
   for (let i = 0; i < outside.length; i++) {

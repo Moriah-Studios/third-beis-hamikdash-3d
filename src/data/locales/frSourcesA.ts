@@ -43,7 +43,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   jerusalem_citadel_reservoirs: {
     title: 'Citadelle occidentale, Bréikhat Israël et Har HaZeithim · Contexte archéologique',
     summary:
-      'Les tours Hippicus, Phasaël et Mariamne protégeaient la citadelle occidentale d’Hérode. Bréikhat Israël était un vaste réservoir au nord de Har HaBayith. Les pressoirs à olives et les tentes de pèlerins sur Har HaZeithim illustrent la vie sur les versants de la colline ; leurs emplacements restent conjecturaux.',
+      'Les tours Hippicus, Phasaël et Mariamne protégeaient la citadelle occidentale d’Hérode. Bréikhat Israël était un vaste réservoir au nord de Har HaBayith. Les pressoirs à olives et les tentes de pèlerins sur Har HaZeithim illustrent la vie sur les versants de la colline ; leurs emplacements restent conjecturaux. À côté des tours se dressait le palais du roi, avec de grandes salles et des cours à colonnes (Josèphe, Guerre des Juifs 5.4.4). Le modèle montre deux salles et, entre elles, une cour pavée. Leur emplacement, leur plan et leur hauteur sont une estimation.',
   },
   eitam_lower_aqueduct: {
     title: 'Ein Éitam et aqueduc inférieur · Contexte archéologique',
@@ -55,7 +55,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   broad_wall: {
     title: 'Mur large d’Ézéchias et quartier de la Michné · Contexte archéologique',
     summary:
-      'Na’hman Avigad a dégagé 65 m d’un rempart de l’âge du Fer épais de 7 m sur la Colline occidentale, conservé jusqu’à 3,3 m de hauteur. Traditionnellement attribué à ‘Hizkiyahou (Ézéchias), il est présenté avec un tracé reconstitué et un quartier de la fin de la monarchie identifié ici à la Michné.',
+      'Na’hman Avigad a dégagé 65 m d’un rempart de l’âge du Fer épais de 7 m sur la Colline occidentale, conservé jusqu’à 3,3 m de hauteur. Traditionnellement attribué à ‘Hizkiyahou (Ézéchias), il est présenté avec un tracé reconstitué et un quartier de la fin de la monarchie identifié ici à la Michné. ‘Houlda habitait dans la Michné. Le Targoum, la première lecture de Rachi et le Radak y voient une maison d’étude. La deuxième lecture de Rachi, « entre les deux murs », est celle que ce quartier représente.',
   },
   soreg_warning_stone: {
     title: 'Inscription d’avertissement du Soreg en grec · Contexte archéologique',
@@ -172,9 +172,9 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   jerusalem_city_walls_circuit: {
     title: 'Enceinte des remparts de Jérusalem au Second Temple · Contexte archéologique',
-    dimension: 'Pierre de taille chaude pleine (8,5–9 m) = fouillée · Tracé pâle inférieur à degrés (5,5 m) = estimé',
+    dimension: 'Pierre de taille chaude (8,5–9 m) = fouillée · Pierre pâle = estimée : Deuxième Mur 7,6 m avec tours de 12,5 m, Troisième Mur et lignes de fermeture 5,5 m',
     summary:
-      'Afin de distinguer visuellement la maçonnerie fouillée des lignes de fermeture conjecturales, le modèle représente les remparts de Jérusalem selon deux niveaux. Une pierre calcaire taillée chaude et pleine (8,5–9 m avec tours de guet) marque les sections archéologiquement fouillées : le Premier Mur de la Citadelle et du mont Sion, ainsi que l’Ophel et la crête orientale de la Cité de David jusqu’au barrage du Chiloa’h. Le tracé inférieur pâle en pierre calcaire crayeuse à degrés (5,5 m, sans tours de guet) signale les parcours estimés à partir de la topographie de la crête et de Josèphe (Guerre des Juifs 5.4.2) : la fermeture méridionale passant au sud de la piscine du Chiloa’h, le Deuxième Mur septentrional rejoignant l’angle nord-est de Har HaBayith, et la ligne transversale projetée du Premier Mur intérieur.',
+      'Josèphe (Guerre des Juifs 5.4.2) décrit trois murs. Le Premier Mur entourait le mont Sion, le Chiloa’h et l’Ophel, et sa ligne nord allait de la Citadelle tout droit jusqu’à Har HaBayith. Le Deuxième Mur était la boucle intérieure du nord, de la porte de Gennath, dans le Premier Mur, jusqu’à l’Antonia. Le Troisième Mur était le mur extérieur du nord, de la tour Hippicus vers le nord et autour de Bezetha jusqu’à la vallée du Cédron. Le roi Agrippa le commença dans la dernière génération du Beith HaMikdach. Le modèle distingue les tracés fouillés des tracés estimés. Une pierre calcaire taillée chaude et pleine (8,5–9 m avec tours de guet) marque les sections fouillées : le Premier Mur à la Citadelle et au mont Sion, ainsi que l’Ophel et la crête orientale de la Cité de David jusqu’au barrage du Chiloa’h. La pierre pâle marque les estimations : le Deuxième Mur (7,6 m, avec des tours de 12,5 m), et un tracé bas à degrés (5,5 m, sans tours de guet) pour le Troisième Mur autour de Bezetha, la fermeture méridionale au sud de la piscine du Chiloa’h et la ligne nord du Premier Mur. Le début du Troisième Mur, au nord de la Citadelle, est dessiné aussi haut que le Premier Mur, mais son tracé est lui aussi une estimation.',
   },
   menorah_graffito: {
     title: 'Graffiti de Ménora sur enduit de la Ville haute · Contexte archéologique',

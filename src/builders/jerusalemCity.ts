@@ -16,7 +16,7 @@
  *      · bayis_rishon     -> Har HaBayis + Solomonic Ophel wall/four-chambered gate/palace +
  *                            Ir David (Stepped Stone Structure, Gihon Tower, ridge houses, rock Shiloach)
  *      · bayis_sheni_ezra -> Nehemiah's eastern crest wall/tower + Ir David ridge houses + rock Shiloach
- *      · bayis_sheni      -> Full Herodian Jerusalem (Upper City villas, Bezetha, First/Second walls,
+ *      · bayis_sheni      -> Full Herodian Jerusalem (Upper City villas, Bezetha, First/Second/Third walls,
  *                            Ir David, stepped Shiloach Pool & Stepped Pilgrimage Road; the Ophel Mikva'os come from templeEras.ts)
  *      · bayis_shlishi    -> Modern-Day Jerusalem (Jerusalem-stone blocks, western skyline towers,
  *                            Ottoman Old City walls, Hurva dome, Mt Scopus tower, Chords Bridge,
@@ -31,7 +31,8 @@ import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTe
 import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { goatHairWeave, type CityExpansion, type CityMaterials } from './cityErasKit';
-import { AMAH } from '../data/dimensions';
+import { FIRST_WALL, THIRD_WALL, insideCityWalls, nearCityWall } from './jerusalemWalls';
+import { AMAH, HAR_HABAYIS } from '../data/dimensions';
 import { SCALE_PIVOT_METERS } from '../data/units';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
@@ -43,6 +44,8 @@ import {
   getSharedHorizonUniforms,
   modernPerimeter,
   polarGridMinHeightAt,
+  setTreelessGround,
+  shownMountHalf,
   terrainHeightAt,
   terrainSouthDeltaAt,
   type QualityPreset,
@@ -256,6 +259,25 @@ function isAncientCityClear(x: number, z: number, pad: number): boolean {
     const lo = Math.min(spec.from, spec.to) - 18;
     const hi = Math.max(spec.from, spec.to) + 18;
     if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 16) return false;
+  }
+  return true;
+}
+
+/** Half the width of a watchtower or a gate tower on a city wall, and half a metre to spare. */
+const WALL_CLEAR = 5;
+
+/**
+ * True where a simple house may stand: its whole footprint of `w` × `d` metres lies inside the walls of Bayis Sheni and
+ * clear of every wall and tower. The houses on the ridge of Ir David stay when the visitor goes to Bayis Rishon or to the
+ * days of Ezra, so they keep clear of the walls of all three eras.
+ */
+function isWithinWalls(x: number, z: number, w: number, d: number, yaw: number, onRidge: boolean): boolean {
+  const [cos, sin, nx, nz] = [Math.cos(yaw), Math.sin(yaw), Math.ceil(w / 4), Math.ceil(d / 4)];
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    const [u, v] = [(i / nx - 0.5) * w, (j / nz - 0.5) * d];
+    const [px, pz] = [x + u * cos + v * sin, z - u * sin + v * cos];
+    if (!insideCityWalls('bayis_sheni', px, pz)
+      || nearCityWall(px, pz, WALL_CLEAR, onRidge ? ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni'] : ['bayis_sheni'])) return false;
   }
   return true;
 }
@@ -537,6 +559,13 @@ function windowedStoryBox(uRepeat = 1, skirtDepth = 8, skirtTiles = 1): THREE.Bu
   return merged;
 }
 
+/**
+ * Width of a ledge, a coping or an eave on a wall that is one unit wide. On the widest villa (21 m) it stands out 7 cm, less
+ * than a tefach: no ledge or balcony hangs over the streets of Yerushalayim, because it would carry the tumah of a corpse
+ * from one place to another (Bava Kamma 82b; Rambam, Beis HaBechirah 7:14).
+ */
+const LEDGE = 1.0066;
+
 function flatHouseGeometry(): THREE.BufferGeometry {
   const body = windowedStoryBox(1, 8);
   const t = 0.08, h = 0.14;
@@ -562,8 +591,8 @@ function flatHouseGeometry(): THREE.BufferGeometry {
     // Offset rooftop stair bulkhead / stone shelter hood on one corner
     plain(new THREE.BoxGeometry(0.28, 0.24, 0.30).translate(-0.27, 1.12, -0.25)),
     plain(new THREE.BoxGeometry(0.32, 0.04, 0.34).translate(-0.27, 1.26, -0.25)),
-    // Projecting upper-story limestone string-course cornice band
-    plain(new THREE.BoxGeometry(1.03, 0.045, 1.03).translate(0, 0.99, 0)),
+    // Upper-story limestone string-course
+    plain(new THREE.BoxGeometry(LEDGE, 0.045, LEDGE).translate(0, 0.99, 0)),
   ];
   const merged = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
@@ -574,7 +603,7 @@ function flatHouseGeometry(): THREE.BufferGeometry {
 /** Lean ~36-tri rooftop silhouette for distant Herodian Lower/Northern quarters (drops micro-merlons, bulkhead & cornice). */
 function flatFarHouseGeometry(): THREE.BufferGeometry {
   const body = windowedStoryBox(1, 8);
-  const cap = new THREE.BoxGeometry(1.02, 0.14, 1.02).translate(0, 1.07, 0);
+  const cap = new THREE.BoxGeometry(LEDGE, 0.14, LEDGE).translate(0, 1.07, 0);
   const capNI = cap.toNonIndexed();
   cap.dispose();
   const u = capNI.getAttribute('uv');
@@ -602,12 +631,12 @@ function terraceUnitGeometry(): THREE.BufferGeometry {
 
 function villaBodyGeometry(): THREE.BufferGeometry {
   const body = windowedStoryBox(1.5, 8);
-  const corniceRaw = new THREE.BoxGeometry(1.04, 0.055, 1.04).translate(0, 0.98, 0);
+  const corniceRaw = new THREE.BoxGeometry(LEDGE, 0.055, LEDGE).translate(0, 0.98, 0);
   const cornice = corniceRaw.toNonIndexed();
   corniceRaw.dispose();
   const cu = cornice.getAttribute('uv');
   for (let i = 0; i < cu.count; i++) cu.setXY(i, cu.getX(i), 0.15);
-  const midRaw = new THREE.BoxGeometry(1.025, 0.035, 1.025).translate(0, 0.52, 0);
+  const midRaw = new THREE.BoxGeometry(LEDGE, 0.035, LEDGE).translate(0, 0.52, 0);
   const mid = midRaw.toNonIndexed();
   midRaw.dispose();
   const mu = mid.getAttribute('uv');
@@ -621,7 +650,7 @@ function villaBodyGeometry(): THREE.BufferGeometry {
 }
 
 function hipRoofGeometry(): THREE.BufferGeometry {
-  const raw = new THREE.CylinderGeometry(0.32, 0.78, 0.18, 4).rotateY(Math.PI / 4).translate(0, 1.09, 0);
+  const raw = new THREE.CylinderGeometry(0.32, LEDGE / Math.SQRT2, 0.18, 4).rotateY(Math.PI / 4).translate(0, 1.09, 0);
   const g = raw.toNonIndexed();
   raw.dispose();
   g.computeVertexNormals();
@@ -681,23 +710,25 @@ function ancientOuterWallGeometries(): { west: THREE.BufferGeometry; south: THRE
   const tile = TILE_METERS.jerusalemLimestone;
   // First Wall crest wrapping the Upper City (Har Tzion) on the west & Citadel towers
   const westParts: THREE.BufferGeometry[] = [];
-  addWallSegment(westParts, -210, 520, -490, 440, 2.8, 8.5, tile);
   // Run the crest through the three citadel towers, without smaller watchtowers inside them.
-  addWallSegment(westParts, -490, 440, -710, 210, 2.8, 9, tile);
-  addWallSegment(westParts, -710, 210, -735, 166, 2.8, 9, tile, 0);
-  addWallSegment(westParts, -735, 166, -721, 120, 2.8, 9, tile, 0);
-  addWallSegment(westParts, -721, 120, -620, -210, 2.8, 9, tile);
+  const [hippicus, middleTower, southTower, hinnomBend, hinnomEnd] = FIRST_WALL.west;
+  addWallSegment(westParts, ...hinnomEnd, ...hinnomBend, 2.8, 8.5, tile);
+  addWallSegment(westParts, ...hinnomBend, ...southTower, 2.8, 9, tile);
+  addWallSegment(westParts, ...southTower, ...middleTower, 2.8, 9, tile, 0);
+  addWallSegment(westParts, ...middleTower, ...hippicus, 2.8, 9, tile, 0);
+  // From the Hippicus Tower north to the Psephinus corner runs the first stretch of the Third Wall.
+  addWallSegment(westParts, ...THIRD_WALL[0], ...THIRD_WALL[1], 2.8, 9, tile);
   const west = mergeGeometries(westParts, false)!;
   for (const p of westParts) p.dispose();
   west.computeVertexNormals();
   // Ophel & eastern Ir David ridge fortifications descending from Herod's SE corner to the Siloam Dam & Shiloach
   const southParts: THREE.BufferGeometry[] = [];
-  const [seX, seZ] = HERODIAN_WORLD_METERS.se;
-  addWallSegment(southParts, seX + 1.5, seZ - 0.5, 138, 305, 2.8, 8.5, tile);
-  addWallSegment(southParts, 138, 305, 126, 480, 2.8, 8.5, tile);
-  addWallSegment(southParts, 126, 480, 92, 680, 2.8, 8.5, tile);
-  addWallSegment(southParts, 92, 680, 30, 825, 2.6, 8.5, tile);
-  addWallSegment(southParts, 30, 825, -48, 882, 2.6, 8.5, tile);
+  const [dam, shiloach, spur, gihon, ophel, corner] = FIRST_WALL.east;
+  addWallSegment(southParts, ...corner, ...ophel, 2.8, 8.5, tile);
+  addWallSegment(southParts, ...ophel, ...gihon, 2.8, 8.5, tile);
+  addWallSegment(southParts, ...gihon, ...spur, 2.8, 8.5, tile);
+  addWallSegment(southParts, ...spur, ...shiloach, 2.6, 8.5, tile);
+  addWallSegment(southParts, ...shiloach, ...dam, 2.6, 8.5, tile);
   const south = mergeGeometries(southParts, false)!;
   for (const p of southParts) p.dispose();
   south.computeVertexNormals();
@@ -708,20 +739,16 @@ function ancientOuterWallGeometries(): { west: THREE.BufferGeometry; south: THRE
 function ancientEstimatedWallGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const tile = TILE_METERS.jerusalemLimestone;
-  const [neX, neZ] = HERODIAN_WORLD_METERS.ne;
+  const trace = (line: readonly (readonly [number, number])[], thickness: number): void => {
+    for (let i = 1; i < line.length; i++) addEstimatedWallSegment(parts, ...line[i - 1]!, ...line[i]!, thickness, 5.5, tile);
+  };
   // Southern First Wall closure sweeping cleanly SOUTH of the 1-to-1 Shiloach Pool & Siloam Dam
-  addEstimatedWallSegment(parts, -210, 520, -200, 690, 2.5, 5.5, tile);
-  addEstimatedWallSegment(parts, -200, 690, -152, 855, 2.5, 5.5, tile);
-  addEstimatedWallSegment(parts, -152, 855, -118, 892, 2.5, 5.5, tile);
-  addEstimatedWallSegment(parts, -118, 892, -48, 882, 2.5, 5.5, tile);
-  // Northern Second Wall closure across Bezetha ridge tying cleanly down to Herod's NE corner (clear of Struthion & Breichas Yisrael)
-  addEstimatedWallSegment(parts, -620, -210, -340, -430, 2.4, 5.5, tile);
-  addEstimatedWallSegment(parts, -340, -430, 115, -490, 2.4, 5.5, tile);
-  addEstimatedWallSegment(parts, 115, -490, 142, -365, 2.4, 5.5, tile);
-  addEstimatedWallSegment(parts, 142, -365, neX + 0.5, neZ - 0.5, 2.4, 5.5, tile);
+  trace(FIRST_WALL.south, 2.5);
+  // The Third Wall across Bezetha ridge tying cleanly down to Herod's NE corner (clear of Struthion & Breichas Yisrael).
+  // The Second Wall is the inner loop, and `cityErasJerusalem.ts` draws it.
+  trace(THIRD_WALL.slice(1), 2.4);
   // Projected inner First Wall east-west cross-line from Citadel (Hippicus) south of Xystus to the Western Wall
-  addEstimatedWallSegment(parts, -718, 122, -478, 118, 2.4, 5.5, tile);
-  addEstimatedWallSegment(parts, -424, 118, -162, 118, 2.4, 5.5, tile);
+  for (const line of FIRST_WALL.north) trace(line, 2.4);
   const merged = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
   merged.computeVertexNormals();
@@ -1216,6 +1243,59 @@ function buildArchaeologicalLandmarks(
       }
     };
 
+    /**
+     * Beis Ya'ar HaLevanon (I Melachim 7:2-5): a hundred amos long, fifty wide and thirty high up to its roof. Four rows of
+     * cedar pillars carry cedar beams, and on them lie forty-five beams, fifteen in each space between two rows. It is
+     * ceiled with cedar, and three rows of windows in the end walls look at each other. How many pillars stood in a row, and
+     * that the side to the court is open, is an estimate.
+     */
+    const buildYaarHaLevanon = (parent: THREE.Group, cx: number, cz: number, floor: number): void => {
+      const [halfL, halfW, high] = [50 * AMAH, 25 * AMAH, 30 * AMAH];
+      const [x0, x1, z0, z1, top] = [cx - halfL, cx + halfL, cz - halfW, cz + halfW, floor + high];
+      const wall = 1.4;
+      const beamY = floor + 10.4;
+      const hallStone: THREE.BufferGeometry[] = [];
+      const hallCedar: THREE.BufferGeometry[] = [];
+      const hallRoof: THREE.BufferGeometry[] = [];
+      const rowZ = [0, 1, 2, 3].map((row) => z0 + wall + 1 + (row * (z1 - z0 - wall - 2)) / 3);
+      const reach = [x0 + wall, x1 - wall] as const;
+      for (const z of rowZ) {
+        for (let i = 0; i < 8; i++) {
+          const x = reach[0] + 1.2 + (i * (reach[1] - reach[0] - 2.4)) / 7;
+          addBoxMeshPart(hallCedar, x - 0.55, x + 0.55, floor, beamY, z - 0.55, z + 0.55, cedarTile);
+          addBoxMeshPart(hallCedar, x - 0.95, x + 0.95, beamY - 0.7, beamY, z - 0.75, z + 0.75, cedarTile);
+        }
+        addBoxMeshPart(hallCedar, ...reach, beamY, beamY + 0.8, z - 0.5, z + 0.5, cedarTile);
+      }
+      for (let space = 0; space < 3; space++) for (let i = 0; i < 15; i++) {
+        const x = reach[0] + ((i + 0.5) * (reach[1] - reach[0])) / 15;
+        addBoxMeshPart(hallCedar, x - 0.28, x + 0.28, beamY + 0.8, beamY + 1.4, rowZ[space]! + (space ? 0.02 : -0.4), rowZ[space + 1]! + (space < 2 ? -0.02 : 0.4), cedarTile);
+      }
+      addBoxMeshPart(hallCedar, ...reach, beamY + 1.4, beamY + 1.7, z0 + wall, z1 - 0.5, cedarTile);
+      // The back wall, the two end walls, and the wall of the upper floor over the open side.
+      addBoxMeshPart(hallStone, x0, x1, floor, top, z0, z0 + wall, stoneTile);
+      for (const [a, b] of [[x0, x0 + wall], [x1 - wall, x1]] as const) addBoxMeshPart(hallStone, a, b, floor, top, z0 + wall, z1, stoneTile);
+      addBoxMeshPart(hallStone, ...reach, beamY + 0.8, top, z1 - 0.9, z1, stoneTile);
+      for (let i = 0; i < 9; i++) {
+        const x = x0 + 5.6 + i * 4.6;
+        addBoxMeshPart(hallCedar, x - 0.7, x + 0.7, beamY + 1.6, beamY + 3.0, z1 - 0.2, z1 + 0.05, cedarTile);
+      }
+      for (const [a, b] of [[x0 - 0.05, x0 + wall + 0.05], [x1 - wall - 0.05, x1 + 0.05]] as const) {
+        for (const y of [2.6, 6, 9.4]) for (let i = 0; i < 4; i++) {
+          const z = z0 + 4.2 + i * 5.2;
+          addBoxMeshPart(hallCedar, a, b, floor + y, floor + y + 1.5, z - 0.75, z + 0.75, cedarTile);
+        }
+      }
+      // A flat roof with the railing of Devarim 22:8.
+      addBoxMeshPart(hallRoof, x0 + 0.4, x1 - 0.4, top - 0.3, top, z0 + 0.4, z1 - 0.4, paveTile);
+      for (const [a, b, c, d] of [[x0, x1, z0, z0 + 0.6], [x0, x1, z1 - 0.6, z1], [x0, x0 + 0.6, z0 + 0.6, z1 - 0.6], [x1 - 0.6, x1, z0 + 0.6, z1 - 0.6]] as const) {
+        addBoxMeshPart(hallStone, a, b, top, top + 1, c, d, stoneTile);
+      }
+      register(parent, makeMergedMesh('rishon-yaar-halevanon-stone', hallStone, mats.limestone, 'rishon_beis_yaar_halevanon'));
+      register(parent, makeMergedMesh('rishon-yaar-halevanon-cedar', hallCedar, mats.cedar, 'rishon_beis_yaar_halevanon'));
+      register(parent, makeMergedMesh('rishon-yaar-halevanon-roof', hallRoof, mats.earthRoof, 'rishon_beis_yaar_halevanon'));
+    };
+
     // Four-chambered Solomonic Ophel Gatehouse aligned directly with the South Staircase landing (z = 216, y = -34.8 m)
     const gateY = -34.6;
     const gFoot = Math.min(gateY - 18, footprintTerrainMin(-19, 19, 214, 244) - 12);
@@ -1417,22 +1497,16 @@ function buildArchaeologicalLandmarks(
     }
 
     // Shlomo's Royal Ophel Quarter / Large Stone Structure (Beis HaMelech south-east of the Mount, above the Millo)
-    const palY = -25.5;
+    // Its floor stands clear of the ground, which rises to y = -22.04 under the south-west corner of the court.
+    const palY = -21.9;
     const palFoot = footprintTerrainMin(22, 82, 178, 268) - 12;
     addBoxMeshPart(stone, 22, 82, palFoot, palY - 0.2, 178, 268, stoneTile);
     addBoxMeshPart(pave, 23, 81, palY - 0.3, palY, 178.8, 217.2, paveTile);
     addBoxMeshPart(stone, 26, 78, palY - 0.2, palY + 12.2, 226, 266, stoneTile);
-    // Courtyards & cedar-crowned House of the Forest of Lebanon wing
+    // The king's own house (I Melachim 7:8), under a roof of cedar.
     addBoxMeshPart(cedar, 25, 79, palY + 12.2, palY + 13.0, 225, 267, cedarTile);
     addFlatEarthRoof(25.2, 78.8, 225.2, 266.8, palY + 13.0, 1.0, 1.0, true);
-    // Cedar pillars in rows under the hall roof (I Melachim 7:2–3).
-    for (const cz of [179.8, 198, 216.2]) {
-      for (let cx = 25.5; cx <= 78.5; cx += 8.8) {
-        addBoxMeshPart(cedar, cx - 0.7, cx + 0.7, palY, palY + 11.2, cz - 0.8, cz + 0.8, cedarTile);
-      }
-    }
-    addBoxMeshPart(cedar, 24, 80, palY + 11.2, palY + 12.2, 178.4, 217.5, cedarTile);
-    addFlatEarthRoof(24.2, 79.8, 178.6, 217.3, palY + 12.2, 0.95, 1.0, true);
+    buildYaarHaLevanon(rishonOphel, 52, 193, palY);
 
     // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate,
     // crossing the sunken Givati moat via the Iron Age guarded cedar-timber trestle bridge, and descending
@@ -2958,10 +3032,10 @@ export function buildJerusalemCity(
   const ancientRand = seededRandom(2026);
 
   const tryPlaceAncient = (
-    x: number, z: number, w: number, h: number, d: number, yaw: number,
+    x: number, z: number, w: number, h: number, d: number, yaw: number, onRidge = false,
   ): { mat: THREE.Matrix4; c: THREE.Color; tone: number } | null => {
     const pad = Math.hypot(w, d) * 0.52 + 2.5;
-    if (!isAncientCityClear(x, z, pad)) return null;
+    if (!isAncientCityClear(x, z, pad) || !isWithinWalls(x, z, w, d, yaw, onRidge)) return null;
     const rad = Math.hypot(w, d) * 0.52 + 1.8;
     const cx = Math.floor(x / HASH_CELL);
     const cz = Math.floor(z / HASH_CELL);
@@ -3024,7 +3098,7 @@ export function buildJerusalemCity(
       const d = 6.0 + ancientRand() * 5.6;
       const h = 4.4 + ancientRand() * 4.4;
       const yaw = (Math.floor(ancientRand() * 4) * Math.PI) / 2 + (ancientRand() - 0.5) * 0.22;
-      const placed = tryPlaceAncient(x, z, w, h, d, yaw);
+      const placed = tryPlaceAncient(x, z, w, h, d, yaw, true);
       if (!placed) continue;
       ridgeMatrices.push(placed.mat);
       ridgeColors.push(placed.c);
@@ -3387,9 +3461,10 @@ export function buildJerusalemCity(
           }
           block(cx + w / 2 - 0.72, cz, 0.37, d, y + h / 2, y + h / 2 + 0.89);
         }
-        block(cx, cz, w + 0.3, d + 0.3, y + h, y + h + 0.38);
+        // The coping, the sills and the eaves stand out less than a tefach over the street (`LEDGE`).
+        block(cx, cz, w + 0.14, d + 0.14, y + h, y + h + 0.38);
         const scaleY = 0.19 * h / 0.18;
-        roofs.push(new THREE.Matrix4().makeScale(w * 0.96, scaleY, d * 0.96)
+        roofs.push(new THREE.Matrix4().makeScale(w, scaleY, d)
           .setPosition(cx, y + h + 0.38 - scaleY, cz));
       };
       for (const s of [-1, 1]) {
@@ -3398,12 +3473,12 @@ export function buildJerusalemCity(
         for (const level of [0, h / 2]) for (const side of [-1, 1]) {
           const windowZ = z + s * (a + b) / 2 + side * width * 0.2;
           block(x + a, windowZ, 0.1, 0.86, y + level + 2.7, y + level + 4.75, openings);
-          block(x + a + 0.08, windowZ, 0.27, 1.24, y + level + 2.5, y + level + 2.7);
+          block(x + a - 0.03, windowZ, 0.2, 1.24, y + level + 2.5, y + level + 2.7);
         }
         for (let i = -3; i <= 3; i++) {
           const u = x + i * span / 8;
           block(u, z + s * a, 0.87, 0.09, y + h - 3.2, y + h - 1.42, openings);
-          block(u, z + s * (a + 0.08), 1.25, 0.27, y + h - 3.4, y + h - 3.2);
+          block(u, z + s * (a - 0.03), 1.25, 0.2, y + h - 3.4, y + h - 3.2);
         }
         const edge = b - 1.6;
         row(x - edge, z + s * edge, y, 4.2, 2 * edge, 0, 4);
@@ -4142,7 +4217,7 @@ export function buildJerusalemCity(
       roofColors.push(rc.multiplyScalar(rt));
     }
 
-    // D. Bezetha Northern Quarter — strictly south/inside of the northern wall (-340,-430) -> (115,-490) -> (142,-365)
+    // D. Bezetha Northern Quarter — strictly south/inside of the Third Wall (-340,-430) -> (115,-490) -> (142,-365)
     for (let tries = 0; tries < 1400 && northMatrices.length < 180; tries++) {
       const x = -310 + ancientRand() * 420;
       const wallZ = -430 + ((x + 340) / 455) * -60;
@@ -4150,7 +4225,6 @@ export function buildJerusalemCity(
       if (maxNorthZ >= -304) continue;
       const z = -298 - Math.pow(ancientRand(), 0.85) * (-298 - maxNorthZ);
       if (z < maxNorthZ) continue;
-      if (nearSegment(x, z, -340, -430, 115, -490, 14) || nearSegment(x, z, 115, -490, 142, -365, 14) || nearSegment(x, z, -620, -210, -340, -430, 14)) continue;
       const w = 7 + ancientRand() * 7;
       const d = 6.5 + ancientRand() * 6.5;
       const h = 4.6 + ancientRand() * 4.8;
@@ -4512,7 +4586,7 @@ export function buildJerusalemCity(
   // -------------------------------------------------------------------------
   // Cities, camps and settlements of all six eras (`cityErasEarly.ts`, `cityErasJerusalem.ts`), one lazy part per era
   // -------------------------------------------------------------------------
-  interface Expansion { era: TempleEraId; scale: number; load: Promise<void>; city: CityExpansion | null }
+  interface Expansion { era: TempleEraId; scale: number; half: number; load: Promise<void>; city: CityExpansion | null }
   const expansions = new Map<TempleEraId, Expansion>();
   let expansionMats: CityMaterials | undefined;
   const cityMaterials = (): CityMaterials => {
@@ -4552,13 +4626,42 @@ export function buildJerusalemCity(
   /** From low quality upward the streets and quarters of the expansion take the place of the scattered boxes (ultra_low keeps the minimal boxes). */
   const isReplaced = (): boolean => qualityRank() >= 1 && !!expansions.get(era)?.city;
 
+  /** Metres round a trunk that the crown of a tree covers. */
+  const CROWN = 6;
+  /** Half of the side of Har HaBayis in amos. The larger reading (`harHaBayisScale`) belongs to Bayis Shlishi alone. */
+  const mountHalf = (): number => (era === 'bayis_shlishi' ? shownMountHalf() : HAR_HABAYIS.half);
+  /**
+   * Trees leave the ground inside the walls of the era, and Har HaBayis at the size that the visitor chose. The terrain keeps
+   * the mount of 500 amos clear itself.
+   */
+  const treeless = { id: '' as TempleEraId | '', half: 0, scale: 1, broadWall: true };
+  const syncTrees = (): void => {
+    const id = presentOnly ? '' : era;
+    const half = mountHalf();
+    const scale = templeScale();
+    const broadWall = broadWallEnabled;
+    if (id === treeless.id && half === treeless.half && scale === treeless.scale && broadWall === treeless.broadWall) return;
+    Object.assign(treeless, { id, half, scale, broadWall });
+    if (id && half > HAR_HABAYIS.half) {
+      const [px, , pz] = SCALE_PIVOT_METERS;
+      const reach = half * AMAH * scale + CROWN;
+      setTreelessGround((x, z) => Math.max(Math.abs(x - px * (1 - scale)), Math.abs(z - pz * (1 - scale))) < reach);
+    } else if (id === 'bayis_rishon' || id === 'bayis_sheni_ezra' || id === 'bayis_sheni') {
+      setTreelessGround((x, z) => insideCityWalls(id, x, z, CROWN, broadWall));
+    } else setTreelessGround(undefined);
+  };
+
   /** Trees that the terrain has planted, in world metres. Each distance has its own copy of the grove, so take all copies. */
   const standingTrees = (): [number, number][] => {
     const found = new Map<string, [number, number]>();
     for (const name of ['olives-near', 'olives-near-gnarled', 'cypress-near']) {
       for (const copy of group.parent?.getObjectByName(name)?.children ?? []) {
         const at = (copy as THREE.InstancedMesh).instanceMatrix?.array;
-        for (let i = 0; at && i < at.length; i += 16) found.set(`${at[i + 12]!.toFixed(1)},${at[i + 14]!.toFixed(1)}`, [at[i + 12]!, at[i + 14]!]);
+        for (let i = 0; at && i < at.length; i += 16) {
+          const [x, z] = [at[i + 12]!, at[i + 14]!];
+          // No garden or orchard stays inside the walls (Bava Kamma 82b; Rambam, Beis HaBechirah 7:14), so nothing is built round one.
+          if (!insideCityWalls(era, x, z, CROWN)) found.set(`${x.toFixed(1)},${z.toFixed(1)}`, [x, z]);
+        }
       }
     }
     return [...found.values()];
@@ -4567,8 +4670,8 @@ export function buildJerusalemCity(
   const ensureExpansion = (): void => {
     const id = era;
     if (disposed || !initialized || expansions.has(id)) return;
-    const scale = templeScale();
-    const entry: Expansion = { era: id, scale, load: Promise.resolve(), city: null };
+    const [scale, half] = [templeScale(), mountHalf()];
+    const entry: Expansion = { era: id, scale, half, load: Promise.resolve(), city: null };
     expansions.set(id, entry);
     // The ground of today's road is graded only in Bayis Shlishi, so a city is seated while its own era is shown. When the
     // visitor has gone on to another era, the next visit builds it.
@@ -4589,7 +4692,7 @@ export function buildJerusalemCity(
         } else {
           const { buildJerusalemEra } = await import('./cityErasJerusalem');
           if (!isWanted()) return;
-          city = buildJerusalemEra(id, mats, { clear: isAncientCityClear, trees: standingTrees(), scale });
+          city = buildJerusalemEra(id, mats, { clear: isAncientCityClear, trees: standingTrees(), scale, mountHalf: half });
         }
         entry.city = city;
         if (scalesWithTemple(id)) placeWithTemple(city.group, scale);
@@ -4615,12 +4718,16 @@ export function buildJerusalemCity(
     refreshStaticRoot(entry.city.group, true);
     entry.city.dispose();
   };
-  /** Follow a change of the amah. The orchard of Yechezkel stands beside a river that is drawn at the scale of the Temple. */
+  /**
+   * Follow a change of the amah or of the size of Har HaBayis. The orchard of Yechezkel stands beside a river that is drawn
+   * at the scale of the Temple, and outside the mount.
+   */
   const followTempleScale = (): void => {
+    syncTrees();
     const entry = expansions.get(era);
     if (!entry?.city) return;
-    const scale = templeScale();
-    if (scale === entry.scale) return;
+    const [scale, half] = [templeScale(), mountHalf()];
+    if (scale === entry.scale && half === entry.half) return;
     if (scalesWithTemple(era)) {
       entry.scale = scale;
       placeWithTemple(entry.city.group, scale);
@@ -4645,6 +4752,7 @@ export function buildJerusalemCity(
     const show = isJerusalemEra(era) && !presentOnly;
     const aerialActive = isModernAerialActive();
     quarters.visible = !presentOnly || (aerialActive && showPresentDayReligiousLandmarks);
+    syncTrees();
     syncExpansion();
     presentDayReligiousLandmarks.visible = aerialActive && showPresentDayReligiousLandmarks;
     const isRishon = era === 'bayis_rishon';
@@ -4778,6 +4886,7 @@ export function buildJerusalemCity(
     },
     dispose() {
       disposed = true;
+      setTreelessGround(undefined);
       modernAerialReloadToken++;
       opts.onModernAerial?.(null, null, false);
       modernNearTex?.dispose();

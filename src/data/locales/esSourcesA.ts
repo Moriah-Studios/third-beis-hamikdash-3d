@@ -43,7 +43,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   jerusalem_citadel_reservoirs: {
     title: 'Ciudadela Occidental, Breijat Israel y Har HaZeitim · Contexto arqueológico',
     summary:
-      'Las torres Hípico, Fasael y Mariamne protegían la ciudadela occidental de Herodes. Breijat Israel era un gran embalse al norte de Har HaBayit. Las prensas de aceite y las tiendas de peregrinos en Har HaZeitim ilustran la actividad en las laderas. Sus ubicaciones exactas son conjeturales.',
+      'Las torres Hípico, Fasael y Mariamne protegían la ciudadela occidental de Herodes. Breijat Israel era un gran embalse al norte de Har HaBayit. Las prensas de aceite y las tiendas de peregrinos en Har HaZeitim ilustran la actividad en las laderas. Sus ubicaciones exactas son conjeturales. Junto a las torres se alzaba el palacio del rey, con grandes salas y patios con columnas (Josefo, Guerras 5.4.4). El modelo muestra dos salas y, entre ellas, un patio pavimentado. Su lugar, su plano y su altura son una estimación.',
   },
   eitam_lower_aqueduct: {
     title: 'Ein Eitam y el Acueducto Inferior · Contexto arqueológico',
@@ -55,7 +55,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   broad_wall: {
     title: 'Muralla Ancha de Jizkiyahu y el Mishné · Contexto arqueológico',
     summary:
-      'Najmán Avigad dejó al descubierto 65 m de una muralla de 7 m de espesor de la Edad del Hierro en la Colina Occidental, conservada hasta una altura de 3.3 m. Tradicionalmente atribuida a Jizkiyahu, se muestra con un perímetro reconstruido y un barrio de finales de la monarquía identificado aquí con el Mishné.',
+      'Najmán Avigad dejó al descubierto 65 m de una muralla de 7 m de espesor de la Edad del Hierro en la Colina Occidental, conservada hasta una altura de 3.3 m. Tradicionalmente atribuida a Jizkiyahu, se muestra con un perímetro reconstruido y un barrio de finales de la monarquía identificado aquí con el Mishné. Juldá vivía en el Mishné. El Targum, la primera lectura de Rashi y el Radak entienden esa palabra como una casa de estudio. La segunda lectura de Rashi, «entre las dos murallas», es la que representa este barrio.',
   },
   soreg_warning_stone: {
     title: 'Inscripción de advertencia del Soreg en griego · Contexto arqueológico',
@@ -172,9 +172,9 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   jerusalem_city_walls_circuit: {
     title: 'Trazado de las murallas de Jerusalén del Segundo Templo · Contexto arqueológico',
-    dimension: 'Sillería cálida maciza (8.5–9 m) = excavada · trazo escalonado pálido inferior (5.5 m) = estimado',
+    dimension: 'Sillería cálida (8.5–9 m) = excavada · Piedra pálida = estimada: Segunda Muralla 7.6 m con torres de 12.5 m, Tercera Muralla y líneas de cierre 5.5 m',
     summary:
-      'Para distinguir visualmente la mampostería excavada de las líneas de cierre conjeturales, el modelo representa las murallas de Jerusalén en dos niveles. La piedra caliza tallada cálida y maciza (8.5–9 m con torres de vigilancia) señala los tramos excavados arqueológicamente: la Primera Muralla de la Ciudadela y el monte Sión, además del Ófel y la cresta oriental de la Ciudad de David hasta la presa de Siloé. El trazo inferior pálido de sillería escalonada en caliza blanda (5.5 m, sin torres de vigilancia) marca los recorridos estimados reconstruidos a partir de la topografía de la cresta y Josefo (Guerras 5.4.2): el cierre meridional que pasa al sur de la piscina de Shiloaj, la Segunda Muralla septentrional que enlaza con la esquina noreste de Har HaBayit y la línea transversal proyectada de la Primera Muralla interior.',
+      'Josefo (Guerras 5.4.2) describe tres murallas. La Primera Muralla rodeaba el monte Sión, el Shiloaj y el Ófel, y su línea norte iba desde la Ciudadela directamente hasta Har HaBayit. La Segunda Muralla era el circuito interior del norte, desde la puerta de Gennat, en la Primera Muralla, hasta la Antonia. La Tercera Muralla era la muralla exterior del norte, desde la torre Hípico hacia el norte y alrededor de Bezeta hasta el valle de Kidrón. El rey Agripas la comenzó en la última generación del Beit HaMikdash. El modelo distingue los trazados excavados de los estimados. La piedra caliza tallada cálida y maciza (8.5–9 m con torres de vigilancia) señala los tramos excavados: la Primera Muralla en la Ciudadela y el monte Sión, además del Ófel y la cresta oriental de la Ciudad de David hasta la presa de Siloé. La piedra pálida señala las estimaciones: la Segunda Muralla (7.6 m, con torres de 12.5 m), y un trazo bajo escalonado (5.5 m, sin torres de vigilancia) para la Tercera Muralla alrededor de Bezeta, el cierre meridional al sur de la piscina de Shiloaj y la línea norte de la Primera Muralla. El comienzo de la Tercera Muralla, al norte de la Ciudadela, está dibujado tan alto como la Primera Muralla, pero su trazado también es una estimación.',
   },
   menorah_graffito: {
     title: 'Grafito en yeso de la Menorah en la Ciudad Alta · Contexto arqueológico',

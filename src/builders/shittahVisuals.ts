@@ -14,14 +14,14 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, HEICHAL, KEVESH, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, WATER_PATH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, HAR_HABAYIS, HEICHAL, KEVESH, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, WATER_PATH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
 import type { Bounds, SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import { CEDAR_ALTAR as CEDAR_ALTAR_SIZE, EZRAS_NASHIM_THIRD, NASHIM_STEPS, STEP_EILIM, STEP_WINGS, vesselTurns } from '../specs/shittos';
 import { buildStepWings } from './stepWings';
-import { terrainHeightAt } from '../engine/scene';
+import { setShownMountHalf, terrainHeightAt } from '../engine/scene';
 import { setChalifosMode } from './chalifos';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly } from '../engine/visibility';
@@ -2772,7 +2772,11 @@ export function buildShittahVisuals(
       show([refs.kohanim], MEIL_HEMS.rambam_72, v === 'rambam_72');
       show([refs.kohanim], MEIL_HEMS.rashi_36, v === 'rashi_36');
     },
-    harHaBayisScale: (v) => showBoundary(v === 'kanim_500'),
+    harHaBayisScale: (v) => {
+      showBoundary(v === 'kanim_500');
+      // The trees of the hills and of the river keep off the mount at this size too (Devarim 16:21).
+      setShownMountHalf(v === 'kanim_500' ? KANIM_HALF : HAR_HABAYIS.half);
+    },
     // The whole Temple is scaled in main.ts, without new geometry.
     amahStandard: () => {},
     vesselOrientation: () => {},
