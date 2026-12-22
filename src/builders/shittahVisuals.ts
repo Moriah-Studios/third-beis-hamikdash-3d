@@ -22,6 +22,7 @@ import type { ShittahOptions } from '../data/shittahDefaults';
 import { CEDAR_ALTAR as CEDAR_ALTAR_SIZE, EZRAS_NASHIM_THIRD, NASHIM_STEPS, STEP_EILIM, STEP_WINGS, vesselTurns } from '../specs/shittos';
 import { buildStepWings } from './stepWings';
 import { terrainHeightAt } from '../engine/scene';
+import { setChalifosMode } from './chalifos';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly } from '../engine/visibility';
 import type { AtmosphereState } from '../materials/shaders';
@@ -2857,6 +2858,7 @@ export function buildShittahVisuals(
     yamShelShlomoShape: () => {},
     yachinBoazPlacement: () => {},
     shulchanDimensions: (v) => setShulchanDimensions(refs.vessels, v),
+    beisHaChalifosMode: (v) => setChalifosMode(refs.architecture, v),
     beisHaMitbachayimGrid: (v) => setBeisHaMitbachayimGrid(refs.vessels, v),
     roofMaakehHeight: (v) => showRoofMaakehFour(v === 'four_excluded'),
     herodianMarbleCourses: () => {},
@@ -3195,6 +3197,7 @@ export function buildShittahVisuals(
     setEvenHaMaalos(root, options.evenHaMaalosPlacement);
     setShulchanDimensions(root, options.shulchanDimensions);
     setBeisHaMitbachayimGrid(root, options.beisHaMitbachayimGrid);
+    setChalifosMode(root, options.beisHaChalifosMode);
     setNisuchSefalimMaterial(root, options.nisuchSefalimMaterial);
     setShulchanTubes(root, options.shulchanTubes);
     setKiyorSpigots(root, options.kiyorSpigots);

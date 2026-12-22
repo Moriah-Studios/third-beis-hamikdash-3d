@@ -98,7 +98,7 @@ out/engine-pack/
 │   ├── herodianMount.json       # HERODIAN_AMOS, HERODIAN_WORLD_METERS, HERODIAN_WALLS_AMOS
 │   ├── eras.json                # TEMPLE_ERAS (6 eras) + ERA_LAYOUT
 │   ├── sources.json             # Unified bilingual catalog (314 entries, EN + 100% pure Hebrew)
-│   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (139), SHITTAH_PRESETS (15)
+│   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (140), SHITTAH_PRESETS (15)
 │   ├── kedushah.json            # Zones, plans and levels of kedushah, and who may enter each
 │   ├── sequences.json           # AVODAH_SEQUENCES (Yom Kippur, Tamid & Korbanos)
 │   ├── events.json              # FESTIVAL_EVENTS (14 festivals), FESTIVAL_SITES, practice labels

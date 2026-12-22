@@ -916,11 +916,11 @@ function sheniSpec(): HouseEraArchitecturalSpec {
   plan.wall('ulam-facade', 'sanctuary_facade', 'judean', 'z', -50, 50, -56, east, lv.ulam, 112, [{ a: -10, b: 10, to: 62 }]);
   plan.body('ulam-side-south', 'ulam', 'judean', -73, -56, 45, 50, lv.ulam, 112);
   plan.body('ulam-side-north', 'ulam', 'judean', -73, -56, -50, -45, lv.ulam, 112);
-  // Beis HaChalifos: partitions with four-amah passages, and the knife racks.
+  // Beis HaChalifos: partitions with four-amah passages and recessed knife storage.
   const chalifos = plan.ids(() => {
     for (const s of sides) {
-      plan.wall(`chalifos-${sideName(s)}`, 'ulam', 'cedar', 'x', -67, -56, s * 35 - 0.25, s * 35 + 0.25, hall, lv.ulam + 4, [{ a: -63.5, b: -59.5 }]);
-      plan.body(`chalifos-knives-${sideName(s)}`, 'ulam', 'cedar', -65, -58, s * 44.7 - 0.3, s * 44.7 + 0.3, lv.ulam + 2.16, lv.ulam + 3.81);
+      plan.wall(`chalifos-${sideName(s)}`, 'ulam', 'ashlar', 'x', -67, -56, s * 35 - 0.25, s * 35 + 0.25, hall, lv.ulam + 8, [{ a: -63.5, b: -59.5, to: hall + 7 }]);
+      plan.body(`chalifos-knives-${sideName(s)}`, 'ulam', 'cedar', -64.7, -58.3, s * 44.7 - 0.3, s * 44.7 + 0.3, hall, hall + 3.9);
     }
   });
   const house = herodianHouse(plan);

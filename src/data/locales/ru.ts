@@ -1217,6 +1217,10 @@ export const LOCALE_RU = {
         four_by_six: 'Йеш Омрим · 4 ряда по 6 колец',
       },
     },
+    beisHaChalifosMode: {
+      title: 'Бейт а-Халифот · священные ножи',
+      options: ['24 ниши для смен коэнов', 'Мелехет Шломо · с генизой'],
+    },
     roofMaakehHeight: {
       title: 'Парапет (мааке) и Кале Орев на кровле (Второй Храм)',
       options: {

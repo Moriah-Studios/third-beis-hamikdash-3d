@@ -424,6 +424,10 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     six_by_four: { en: '6 rows × 4 slaughtering rings — 24 total (Tanna Kamma)', he: '6 סדרים של 4 טבעות שחיטה — 24 סך הכול (תנא קמא)' },
     four_by_six: { en: '4 rows × 6 slaughtering rings — 24 total (Yesh Omrim)', he: '4 סדרים של 6 טבעות שחיטה — 24 סך הכול (יש אומרים)' },
   },
+  beisHaChalifosMode: {
+    active_niches: { en: '24 wall niches for the priestly watches', he: '24 חלונות בכותל למשמרות הכהונה' },
+    with_genizah: { en: 'The same niches with a separate Genizah for damaged knives (Meleches Shlomo)', he: 'אותם חלונות ובנפרד גניזה לסכינים שנפגמו (מלאכת שלמה)' },
+  },
   roofMaakehHeight: {
     three_plus_one: { en: '3-amah parapet + 1-amah Kaleh Orev = 100 amos total (Tanna Kamma & Rambam)', he: 'מעקה 3 אמות + כלה עורב אמה = 100 אמות סך הכול (תנא קמא ורמב״ם)', to: { en: '−1 amah total', he: 'אמה אחת פחות בגובה הכולל' } },
     four_excluded: { en: '4-amah parapet + Kaleh Orev excluded above = 101 amos total (R’ Yehudah)', he: 'מעקה 4 אמות + כלה עורב מעליו שלא מן המידה = 101 אמות (רבי יהודה)', to: { en: '+1 amah total', he: 'אמה אחת יותר בגובה הכולל' } },

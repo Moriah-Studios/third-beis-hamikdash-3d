@@ -1216,6 +1216,10 @@ export const LOCALE_ES = {
         four_by_six: 'Yesh Omrim · 4 filas de 6 argollas',
       },
     },
+    beisHaChalifosMode: {
+      title: 'Beit HaJalifot · los cuchillos sagrados',
+      options: ['24 nichos para los turnos', 'Meléjet Shelomó · con guenizá'],
+    },
     roofMaakehHeight: {
       title: 'Parapeto (Maaké) y Kalé Orev en la azotea (Segundo Templo)',
       options: {

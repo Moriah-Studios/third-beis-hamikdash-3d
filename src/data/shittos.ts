@@ -1511,6 +1511,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
+    key: 'beisHaChalifosMode', zone: 'sanctuary', values: ['active_niches', 'with_genizah'],
+    focusAmos: { pos: [-60.5, 12.6, 43.5], target: [-60.5, 11.9, 48], fov: 54 },
+    en: {
+      title: 'Beis HaChalifos · storage of sacred knives',
+      optionA: choice('The 24 Mishmar niches', 'Each priestly watch has a wall niche for its slaughtering knives. Only in Herod’s Temple is Bilgah’s niche sealed.', 'Middos 4:7 · Rashi on Yoma 36a and Sukkah 56a · Sukkah 5:8'),
+      optionB: choice('Meleches Shlomo · add a Genizah', 'Meleches Shlomo reads the Rambam as placing damaged knives here too. A closed coffer below the southern niches illustrates their separate storage.', 'Meleches Shlomo on Middos 4:7 · Rambam, Hilchos Klei HaMikdash 1:15'),
+    },
+    he: {
+      title: 'בית החליפות · שמירת סכיני הקודש',
+      optionA: choice('24 חלונות למשמרות', 'לכל משמר חלון בכותל לסכיני השחיטה שלו. רק בדגם בית הורדוס חלונה של בלגה סתום.', 'מדות ד, ז · רש״י על יומא לו ע״א וסוכה נו ע״א · סוכה ה, ח'),
+      optionB: choice('מלאכת שלמה · גם גניזה', 'בעל מלאכת שלמה מדייק מדברי הרמב״ם שכאן גנזו גם סכינים שנפגמו. תיבה סגורה מתחת לחלונות שבדרום ממחישה את שמירתן בנפרד.', 'מלאכת שלמה על מדות ד, ז · רמב״ם הלכות כלי המקדש א, טו'),
+    },
+  },
+  {
     key: 'roofMaakehHeight', zone: 'sanctuary', values: ['three_plus_one', 'four_excluded'],
     focusAmos: { pos: [-37, 117, 32], target: [-51, 108, 27], fov: 38 },
     en: {

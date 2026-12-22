@@ -282,7 +282,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   sheni_lion_sanctuary: {
     title: 'Sanctuaire de marbre d’Hérode · le lion de Middoth',
     dimension: '100 coudées de haut · façade 100 de large · arrière 70 de large',
-    summary: 'L’Oulam dépasse le corps de la Maison de quinze coudées de chaque côté, au nord et au sud. Ce prolongement se nomme Beith Ha’Halifoth, où l’on conservait les couteaux. Vue de dessus, la large façade avant et l’arrière plus étroit évoquent les épaules et les flancs d’un lion.',
+    summary: 'L’Oulam dépasse le corps du Temple de quinze coudées au nord et au sud. Vue d’en haut, sa façade large et son arrière plus étroit évoquent un lion. À Beith Ha’Halifoth, chaque garde sacerdotale avait sa niche dans le mur pour ses couteaux d’abattage (’halafim). La maquette montre 12 niches de chaque côté, avec les couteaux empilés à plat sur des plateaux de cèdre. Les 24 sont ouvertes dans le Temple d’Ezra et le Troisième Temple. Seule la maquette du Temple d’Hérode montre la niche de Bilga (15) murée. Selon la lecture du Mélékheth Chelomo, on peut aussi voir sous les niches du sud un coffre fermé servant de gueniza aux couteaux ébréchés.',
     subDetails: [
       { label: 'La hauteur de 100 coudées et le creux de Beith Dilfa' },
       { label: 'Beith Horadath HaMaïm' },
@@ -366,8 +366,8 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   pinchas_96_niches: {
     title: 'Quatre-vingt-seize niches à vêtements · chambre de Pina’has',
-    dimension: '4 murs × 24 Michmaroth = 96 niches étiquetées',
-    summary: 'Pina’has, l’intendant de la garde-robe, supervisait 96 casiers (‘Halonoth) disposés le long des quatre murs de sa chambre — quatre rangées de 24 compartiments correspondant aux 24 gardes sacerdotales (Michmaroth) et aux quatre vêtements sacerdotaux ordinaires (tuniques, braies, ceintures et Migba’oth). Après le service, les vêtements de chaque garde étaient pliés dans sa niche étiquetée. Les vêtements d’or du Kohen Gadol n’y étaient jamais rangés, mais conservés dans un endroit réservé à part.',
+    dimension: '4 rangées de vêtements × 24 colonnes de gardes = 96 niches',
+    summary: 'Dans la chambre de Pina’has HaMalbich, les noms hébreux des 24 gardes sacerdotales surmontent les colonnes. Quatre inscriptions indiquent les vêtements pliés de chaque rangée, de bas en haut — מכנסים (braies), כתונת (tunique), אבנט (ceinture) et מגבעת (coiffe). La maquette réserve un coffre fermé à clé aux vêtements d’or du Kohen Gadol.',
     reconciliation: 'Les 96 niches organisent les vêtements de lin des prêtres ordinaires par Michmar et par pièce ; les dimensions exactes de la salle et la hauteur des étagères ne sont pas indiquées dans les sources.',
   },
   shemen_hamishchah: {

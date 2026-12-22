@@ -431,7 +431,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Oulam · vestibule d’entrée',
     dimension: '20 coudées de large × 11 de profondeur · 9,6 × 5,28 m',
     summary:
-      'Le vestibule se situe entre les colonnes et les portes du Héikhal. Deux tables pour les pains encadrent son accès ouvert.',
+      'Le vestibule se situe entre les colonnes et les portes du Héikhal. Deux tables pour les pains encadrent son accès ouvert. À Beith Ha’Halifoth, chaque garde sacerdotale avait sa niche dans le mur pour ses couteaux d’abattage (’halafim). La maquette montre 12 niches de chaque côté, avec les couteaux empilés à plat sur des plateaux de cèdre. Les 24 sont ouvertes dans le Temple d’Ezra et le Troisième Temple. Seule la maquette du Temple d’Hérode montre la niche de Bilga (15) murée. Selon la lecture du Mélékheth Chelomo, on peut aussi voir sous les niches du sud un coffre fermé servant de gueniza aux couteaux ébréchés.',
     reconciliation:
       'Le Second Temple (Bayith Chéni) présente l’ouverture de vingt coudées de Midoth 3:7. Dans le Troisième Temple (Bayith Chlichi), deux épaulements de trois coudées dégagent quatorze coudées libres. Les deux modèles présentent les cinq linteaux, les tirants de cèdre, les chaînes d’or et les couronnes.',
   },

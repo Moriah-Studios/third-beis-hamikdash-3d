@@ -2270,10 +2270,10 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     slab(-73, east, -50, 50, hall), slab(-151, -73, -35, 35, floor),
     ...wall('z', -50, 50, -56, east, lv.ulam, 112, [{ a: -10, b: 10, to: 62 }]),
     body(-73, -56, 45, 50, lv.ulam, 112), body(-73, -56, -50, -45, lv.ulam, 112),
-    // Beis HaChalifos partitions, four-amah passages and knife racks.
+    // Beis HaChalifos partitions, four-amah passages and recessed knife storage.
     ...[-1, 1].flatMap((s) => [
-      ...wall('x', -67, -56, s * 35 - 0.25, s * 35 + 0.25, hall, lv.ulam + 4, [{ a: -63.5, b: -59.5 }]),
-      body(-65, -58, s * 44.7 - 0.3, s * 44.7 + 0.3, lv.ulam + 2.16, lv.ulam + 3.81),
+      ...wall('x', -67, -56, s * 35 - 0.25, s * 35 + 0.25, hall, lv.ulam + 8, [{ a: -63.5, b: -59.5, to: hall + 7 }]),
+      body(-64.7, -58.3, s * 44.7 - 0.3, s * 44.7 + 0.3, hall, hall + 3.9),
     ]),
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
     ...herodianHouse(reading.taimPlan, reading.lionFootprint), ...lionFlanks(reading, lv.kohanim),

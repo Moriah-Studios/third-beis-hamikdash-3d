@@ -396,6 +396,14 @@ export const FR_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const FR_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.36.0': {
+    date: '22 décembre 2026',
+    title: 'Les couteaux et le vestiaire de Pina’has',
+    items: [
+      'Découvrez les 24 niches du Beit Ha’Halifot. Seul le Temple d’Hérode présente la niche murée de Bilga. Choisissez l’avis du Mélekhet Chelomo pour voir le coffre réservé aux couteaux ébréchés.',
+      'Dans la chambre de Pina’has, les noms hébreux des quatre vêtements figurent à côté des noms des 24 gardes sacerdotales.',
+    ],
+  },
   '1.35.0': {
     date: '21 décembre 2026',
     title: 'Comptes facultatifs, visites personnalisées, vues enregistrées et synchronisation',

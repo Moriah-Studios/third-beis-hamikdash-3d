@@ -50,7 +50,8 @@ import {
 } from '../engine/geometryWorkerPool';
 import { HOUSES, indexExact, simplifyGeometry } from '../engine/visibility';
 import { disposeEraTextures, loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
-import { registerInteriorEnvMaterial } from './templeArchitecture';
+import { CHALIFOS_WALL, MISHMAROS, chalifosWall, setChalifosMode } from './chalifos';
+import { buildArea, registerInteriorEnvMaterial } from './templeArchitecture';
 import { addMacroVariation, applyBoxUV, disposeMaps } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
 import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
@@ -1187,7 +1188,8 @@ function coalesceStaticSolids(
   const worldBox = new THREE.Box3();
   const collect = (obj: THREE.Object3D, inSharedCopy: boolean): void => {
     for (const child of obj.children) {
-      if (!child.visible || skipRoots.has(child) || protectedMeshes.has(child)) continue;
+      // The knife niches are already material-batched. Keep the switchable plinth and coffer together.
+      if (!child.visible || child.userData.chalifosNorth || skipRoots.has(child) || protectedMeshes.has(child)) continue;
       if ((child as THREE.LOD).isLOD) continue;
       if ((child as THREE.InstancedMesh).isInstancedMesh || (child as THREE.SkinnedMesh).isSkinnedMesh) continue;
       if (child instanceof THREE.Group) {
@@ -2763,6 +2765,19 @@ class Store {
 
   get room(): RoomMats { return (this.rooms ??= roomMats(this.m, this.roots)); }
 
+  /** Reuse the Third House's indexed Kit, probe materials and texture reloads.
+   * buildArea outputs metres, so this group sits beside the era's scaled solids. */
+  chalifos(era: 'bayis_sheni' | 'bayis_sheni_ezra', floor: number, face: number): THREE.Group {
+    const architecture = this.roots.map((root) => root.getObjectByName('temple-architecture')).find(Boolean);
+    if (!(architecture instanceof THREE.Group)) throw new Error('Missing Temple architecture');
+    const source = era === 'bayis_sheni' ? 'sheni_lion_sanctuary' : 'ulam';
+    const group = buildArea(architecture, 'Beis HaChalifos', source, (kit) => {
+      for (const s of signs) chalifosWall(kit, era, -61.5, floor, s * face);
+    });
+    setChalifosMode(group, 'active_niches');
+    return group;
+  }
+
   /** The parts of the Third model with these names, in the default reading. */
   parts(...names: string[]): THREE.Object3D[] {
     const found: THREE.Object3D[] = [];
@@ -3584,6 +3599,7 @@ class Workshop {
     setEvenHaMaalos(this.group, options.evenHaMaalosPlacement);
     setShulchanDimensions(this.group, options.shulchanDimensions);
     setBeisHaMitbachayimGrid(this.group, options.beisHaMitbachayimGrid);
+    setChalifosMode(this.group, options.beisHaChalifosMode);
     setNisuchSefalimMaterial(this.group, options.nisuchSefalimMaterial);
     setShulchanTubes(this.group, options.shulchanTubes);
     setKiyorSpigots(this.group, options.kiyorSpigots);
@@ -10777,7 +10793,15 @@ function buildEzra(store: Store): BuiltEra {
     k.slab(m.shish, -67, -56, U - 0.35, U + 0.05, -22, 22);
     k.slab(m.shish, -56, H.x1, U - 0.35, U + 0.03, -door.half, door.half);
     k.wall(m.old, 'z', -22, 22, -56, H.x1 - t - 0.5, U, ceiling, [doorway]);
-    for (const s of signs) k.slab(m.old, -73, -56, U, ceiling, s < 0 ? -23 : 22, s < 0 ? -22 : 23);
+    // Ezra's narrower Ulam ends at |z| = 22. Sink the cases into its existing walls.
+    const { half, height } = CHALIFOS_WALL;
+    for (const s of signs) {
+      k.wall(m.old, 'x', -73, -56, s < 0 ? -23 : 22, s < 0 ? -22 : 23, U, ceiling,
+        [{ a: -61.5 - half, b: -61.5 + half, y0: U + 0.05, y1: U + 0.05 + height }]);
+      const back = 22 + CHALIFOS_WALL.depth;
+      k.slab(m.old, -61.5 - half, -61.5 + half, U + 0.05, U + 0.05 + height, s < 0 ? -23 : back, s < 0 ? -back : 23);
+    }
+    w.group.add(store.chalifos('bayis_sheni_ezra', U + 0.05, 22));
     k.wall(m.old, 'z', -22, 22, -72.9, -67, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
     w.roof((rk) => {
       rk.slab(m.cedar, -73, -56, ceiling, ceiling + 0.5, -23, 23);
@@ -14388,18 +14412,14 @@ function lyre(f: Face, wood: THREE.Material, strings: THREE.Material, u: number,
   for (let i = -2; i <= 2; i++) f.box(strings, u + i * 0.11 * size - 0.012, u + i * 0.11 * size + 0.012, y + 0.3 * size, y + 1.05 * size, d + 0.1, d + 0.124, false);
 }
 
-/** The 24 priestly watches (Divrei HaYamim I 24:7–18) inscribed above Pinchas's 96 garment niches (Klei HaMikdash 8:8). */
-const MISHMAR_HEADERS: readonly (readonly string[])[] = [
-  ['יהויריב', 'ידעיה', 'חרים', 'שעורים', 'מלכיה', 'מימין', 'הקוץ', 'אביה'],
-  ['ישוע', 'שכניהו', 'אלישיב', 'יקים', 'חפה', 'ישבאב', 'בלגה', 'אמר'],
-  ['חזיר', 'הפצץ', 'פתחיה', 'יחזקאל', 'יכין', 'גמול', 'דליהו', 'מעזיהו'],
-];
+/** Bottom to top, in the same order as the folded garments (Klei HaMikdash 8:8–9). */
+const GARMENT_ROWS = ['מכנסים', 'כתונת', 'אבנט', 'מגבעת'] as const;
 
-/** Create an inscribed cedar-and-gold Mishmar header band material (safe in headless Node without DOM). */
-function makeMishmarHeaderMat(w: Workshop, names: readonly string[]): THREE.Material {
+/** One atlas for the four row labels, one for each eight-column Mishmar header. */
+function pinchasPlaque(w: Workshop, names: readonly string[], vertical = false): THREE.Material {
   if (typeof document === 'undefined') return w.m.gold;
-  const cw = 1024;
-  const ch = 128;
+  const cw = vertical ? 256 : 1024;
+  const ch = vertical ? 1024 : 128;
   const canvas = document.createElement('canvas');
   canvas.width = cw;
   canvas.height = ch;
@@ -14410,30 +14430,37 @@ function makeMishmarHeaderMat(w: Workshop, names: readonly string[]): THREE.Mate
   ctx.strokeStyle = '#c89b3c';
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, cw - 6, ch - 6);
-  const cellW = cw / names.length;
+  const cellW = vertical ? cw : cw / names.length;
+  const cellH = vertical ? ch / names.length : ch;
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '700 32px "Frank Ruhl Libre Variable", "David Libre", "Noto Serif Hebrew", serif';
+  ctx.font = `700 ${vertical ? 62 : 32}px "Frank Ruhl Libre Variable", "David Libre", "Noto Serif Hebrew", serif`;
   names.forEach((heName, idx) => {
-    const cx = cw - (idx + 0.5) * cellW;
+    const cx = vertical ? cw / 2 : cw - (idx + 0.5) * cellW;
+    const cy = vertical ? ch - (idx + 0.5) * cellH : ch * 0.53;
     if (idx > 0) {
       ctx.beginPath();
-      ctx.moveTo(cw - idx * cellW, 12);
-      ctx.lineTo(cw - idx * cellW, ch - 12);
+      if (vertical) {
+        ctx.moveTo(12, ch - idx * cellH);
+        ctx.lineTo(cw - 12, ch - idx * cellH);
+      } else {
+        ctx.moveTo(cw - idx * cellW, 12);
+        ctx.lineTo(cw - idx * cellW, ch - 12);
+      }
       ctx.strokeStyle = '#b98c32';
       ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.fillStyle = '#f0cb6d';
-    ctx.fillText(heName, cx, ch * 0.53, cellW - 10);
+    ctx.fillText(heName, cx, cy, cellW - 16);
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   w.ownedTextures.push(tex);
   const mat = new THREE.MeshStandardMaterial({
-    name: 'pinchas-mishmar-header',
+    name: vertical ? 'pinchas-garment-rows' : 'pinchas-mishmar-header',
     map: tex,
     roughness: 0.62,
     metalness: 0.25,
@@ -14456,7 +14483,7 @@ function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
     // across the north (8 cols), west (8 cols), and east (8 cols) walls, plus a separate locked
     // cedar-and-gold chest for the Kohen Gadol's golden garments (Klei HaMikdash 8:8–10).
     w.about('pinchas_96_niches', () => {
-      const rows = 4;
+      const rows = GARMENT_ROWS.length;
       const baseH = y + 0.55;
       const rowStep = 1.65;
       const cabTop = baseH + rows * rowStep;
@@ -14502,14 +14529,14 @@ function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
           }
         }
         // Inscribed Mishmar header band directly above the 8 columns
-        boxLocal(m.cedar, 0, spanLen, cabTop, cabTop + 0.72, 0, nicheDepth * 0.42);
-        const headerMat = makeMishmarHeaderMat(w, MISHMAR_HEADERS[bankIdx]!);
-        const midPt = toWorld(spanLen * 0.5, cabTop + 0.36, nicheDepth * 0.42 + 0.025);
+        boxLocal(m.cedar, 0, spanLen, cabTop, cabTop + 0.72, 0, nicheDepth);
+        const headerMat = pinchasPlaque(w, MISHMAROS.slice(bankIdx * cols, (bankIdx + 1) * cols));
+        const midPt = toWorld(spanLen * 0.5, cabTop + 0.36, nicheDepth + 0.025);
         const plaqueGeo = new THREE.PlaneGeometry(spanLen - 0.08, 0.64);
         plaqueGeo.rotateY(faceYaw).translate(midPt[0], midPt[1], midPt[2]);
         kit.add(headerMat, plaqueGeo, false);
         // Gold top crown molding framing the header band
-        boxLocal(m.gold, -0.04, spanLen + 0.04, cabTop + 0.72, cabTop + 0.80, 0, nicheDepth * 0.46);
+        boxLocal(m.gold, -0.04, spanLen + 0.04, cabTop + 0.72, cabTop + 0.80, 0, nicheDepth + 0.04);
       };
 
       // North (back) wall: 8 columns × 4 rows = 32 cubbies (facing +Z)
@@ -14543,6 +14570,13 @@ function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
         (mat, u0, u1, lo, hi, d0, d1) => kit.slab(mat, eastX - d1, eastX - d0, lo, hi, sideZ0 + 7.2 - u1, sideZ0 + 7.2 - u0),
         -Math.PI / 2,
       );
+
+      // Beside the west bank, facing east, clear of the four-amah doorway.
+      const labelZ = sideZ0 + 7.2 + 0.745;
+      kit.slab(m.cedar, westX, westX + nicheDepth, y, cabTop, labelZ - 0.7, labelZ + 0.7);
+      const labels = new THREE.PlaneGeometry(1.36, cabTop - baseH).rotateY(Math.PI / 2);
+      labels.translate(westX + nicheDepth + 0.01, mid(baseH, cabTop), labelZ);
+      kit.add(pinchasPlaque(w, GARMENT_ROWS, true), labels, false);
 
       // Separate enclosed cedar-and-gold chest for the Kohen Gadol's golden garments (Klei HaMikdash 8:9–10).
       const cx0 = c - 0.95;
@@ -18181,20 +18215,13 @@ function buildSheni(store: Store): BuiltEra {
     addPortal(-5.0, SOUTH, true);
     addPortal(-17.75, NORTH, false);
   }));
-  // Beis HaChalifos in the projecting wings (Middos 4:7). Rack layout is illustrative.
+  // Beis HaChalifos (Middos 4:7). A dressed partition frames each four-amah passage.
   w.about('sheni_lion_sanctuary', () => {
-    const beisHaChalifos: THREE.Matrix4[] = [];
     for (const s of signs) {
-      const z = s * 35;
-      k.wall(m.shish, 'x', -67, -56, z - 0.25, z + 0.25, U + 0.05, U + 4,
-        [{ a: -63.5, b: -59.5, y0: U, y1: U + 4 }]);
-      for (const y of [2.4, 3.1]) k.slab(m.cedar, -65, -58, U + y, U + y + 0.16, s * 44.7 - 0.3, s * 44.7 + 0.3);
-      for (let i = 0; i < 10; i++) beisHaChalifos.push(mx([-64.65 + i * 0.7, U + 3.26, s * 44.39]));
+      k.wall(m.shish, 'x', -67, -56, s * 35 - 0.25, s * 35 + 0.25, U + 0.05, U + 8,
+        [{ a: -63.5, b: -59.5, y0: U + 0.05, y1: U + 7.05 }]);
     }
-    for (const mat4 of beisHaChalifos) {
-      k.add(m.silver, block(0.18, 1.1, 0.05, 0, -0.55).applyMatrix4(mat4));
-      k.add(m.cedar, block(0.13, 0.55, 0.14, 0, 0.275).applyMatrix4(mat4));
-    }
+    w.group.add(store.chalifos('bayis_sheni', U + 0.05, 45 - CHALIFOS_WALL.depth));
   });
   // Klonsaos brace the facade. Gold chains hang from the ceiling and crowns sit in the windows (Middos 3:8).
   w.about('amaltraos_klonsaos', () => {

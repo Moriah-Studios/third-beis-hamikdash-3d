@@ -103,6 +103,7 @@ export interface ShittahOptions {
   yachinBoazPlacement: 'before_ulam' | 'inside_ulam'
   shulchanDimensions: 'r_meir_12x6' | 'r_yehudah_10x5'
   beisHaMitbachayimGrid: 'six_by_four' | 'four_by_six'
+  beisHaChalifosMode: 'active_niches' | 'with_genizah'
   roofMaakehHeight: 'three_plus_one' | 'four_excluded'
   herodianMarbleCourses: 'three_stones' | 'two_stones'
   nikanorStepsCurve: 'convex_drum' | 'tiferes_full_width'
@@ -247,6 +248,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   yachinBoazPlacement: 'before_ulam',
   shulchanDimensions: 'r_meir_12x6',
   beisHaMitbachayimGrid: 'six_by_four',
+  beisHaChalifosMode: 'active_niches',
   roofMaakehHeight: 'three_plus_one',
   herodianMarbleCourses: 'three_stones',
   nikanorStepsCurve: 'convex_drum',

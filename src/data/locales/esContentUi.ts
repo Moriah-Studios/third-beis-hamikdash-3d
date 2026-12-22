@@ -397,6 +397,14 @@ export const ES_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const ES_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.36.0': {
+    date: '22 de diciembre de 2026',
+    title: 'Los cuchillos y el vestuario de Pinjás',
+    items: [
+      'Explora los 24 nichos de Beit HaJalifot. Solo en el Templo de Herodes está tapiado el de Bilgá. Elige la opinión de Meléjet Shelomó para ver el cofre reservado para los cuchillos mellados.',
+      'En la cámara de Pinjás, los nombres en hebreo de las cuatro prendas acompañan a los de los 24 turnos sacerdotales.',
+    ],
+  },
   '1.35.0': {
     date: '21 de diciembre de 2026',
     title: 'Cuentas opcionales, recorridos personalizados, vistas guardadas y sincronización',

@@ -309,6 +309,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Tana Kama (Mishná Middot 3:5), las veinticuatro argollas de degüello de Beit HaMitbajayim estaban dispuestas en seis filas de cuatro argollas.',
     'Según «hay quienes dicen» (Yesh Omrim, Middot 3:5), las veinticuatro argollas estaban organizadas en cuatro filas de seis argollas.',
   ],
+  beisHaChalifosMode: [
+    'Cada turno sacerdotal tenía un nicho para sus cuchillos de shejitá (Rashí sobre Yomá 36a). El nicho de Bilgá solo está tapiado en el modelo del Templo de Herodes.',
+    'El autor de Meléjet Shelomó sobre Midot 4:7 deduce del Rambam (Klei HaMikdash 1:15) que aquí se guardaban también los cuchillos mellados. Un cofre cerrado bajo los nichos del sur ilustra su depósito separado.',
+  ],
   roofMaakehHeight: [
     'Según el Tana Kama (Mishná Middot 4:6) y el Rambam (Beit HaBejirá 4:7), un parapeto (Maaké) de tres amot y el Kalé Orev de una amá completaban la altura total de cien amot del Santuario.',
     'Según Rabí Yehudá (Mishná Middot 4:6), el parapeto solo medía cuatro amot hasta alcanzar las cien amot, quedando el Kalé Orev por encima fuera de esa medida (ciento una amot en total).',

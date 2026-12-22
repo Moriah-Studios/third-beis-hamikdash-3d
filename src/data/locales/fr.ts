@@ -1084,6 +1084,10 @@ export const LOCALE_FR: LocalePack = {
         'Yech Omrim · 4 rangées de 6 anneaux',
       ],
     },
+    beisHaChalifosMode: {
+      title: 'Beith Ha’Halifoth · les couteaux sacrés',
+      options: ['24 niches pour les gardes', 'Mélékheth Chelomo · avec gueniza'],
+    },
     roofMaakehHeight: {
       title: 'Parapet (Maaké) et Kaleh Orev sur le toit (Second Temple)',
       options: [

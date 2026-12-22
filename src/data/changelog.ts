@@ -21,6 +21,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.36.0',
+    released: '2026-12-22',
+    date: { en: 'December 22, 2026', he: '22 בדצמבר 2026' },
+    title: { en: 'The knife stores and Pinchas’s wardrobe', he: 'בית החליפות ולשכת פנחס המלביש' },
+    en: [
+      'Explore the 24 knife niches in Beis HaChalifos. Only in Herod’s Temple is Bilgah’s niche sealed. Choose Meleches Shlomo in Shittos to see separate storage for damaged knives.',
+      'In Pinchas’s chamber, Hebrew labels identify the four garments alongside the names of the 24 priestly watches.',
+    ],
+    he: [
+      'בבית החליפות מוצגים 24 חלונות לסכיני השחיטה. רק בבית הורדוס חלונה של בלגה סתום. בחירה בשיטת מלאכת שלמה מציגה גם גניזה נפרדת לסכינים שנפגמו.',
+      'בלשכת פנחס המלביש נוספו שמות ארבעת הבגדים לצד שמות 24 משמרות הכהונה.',
+    ],
+  },
+  {
     version: '1.35.0',
     released: '2026-12-21',
     date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },

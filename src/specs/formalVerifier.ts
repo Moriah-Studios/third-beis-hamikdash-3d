@@ -773,6 +773,8 @@ export function runFormalVerification(): FormalVerificationReport {
     p.eq(rat(keys.size), rat(PARAMS.length), 'control keys are unique');
     p.that(Object.keys(DEFAULT_SHITTAH).every((k) => keys.has(k as Key)), 'DEFAULT_SHITTAH has a key with no control');
     for (const preset of [{ id: 'DEFAULT_SHITTAH', options: DEFAULT_SHITTAH }, ...SHITTAH_PRESETS]) {
+      // No named preset here represents Meleches Shlomo on Middos 4:7.
+      p.that(preset.options.beisHaChalifosMode === 'active_niches', `${preset.id}: do not infer a Genizah from ordinary knife storage`);
       for (const c of PARAMS) {
         const v = preset.options[c.key] as string;
         p.that(c.values.includes(v), () => `${preset.id}: ${c.key} = ${String(v)} is not one of ${c.values.join(' | ')}`);

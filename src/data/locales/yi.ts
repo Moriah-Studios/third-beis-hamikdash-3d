@@ -1078,6 +1078,10 @@ export const LOCALE_YI: LocalePack = {
         'יש אומרים · 4 שורות צו 6 רינגען',
       ],
     },
+    beisHaChalifosMode: {
+      title: 'בית החליפות · די הייליקע מעסערס',
+      options: ['24 חלונות פאַר די משמרות', 'מלאכת שלמה · אויך אַ גניזה'],
+    },
     roofMaakehHeight: {
       title: 'מעקה און כלה עורב אויפן דאַך (בית שני)',
       options: [

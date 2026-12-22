@@ -128,7 +128,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 139);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 140);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7746,9 +7746,9 @@ async function checkPass16(vite) {
     mishkan: 40,
     shiloh: 29,
     bayis_rishon: 38,
-    bayis_sheni_ezra: 59,
-    bayis_sheni: 86,
-    bayis_shlishi: 90,
+    bayis_sheni_ezra: 60,
+    bayis_sheni: 87,
+    bayis_shlishi: 91,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -11502,18 +11502,9 @@ async function checkPass84(vite) {
   // 1. Track 84A: 13 Bayis Sheni Parochos, 96 Pinchas niches, KG Tefillin & split Me'il, live garment Shittos, Shemen HaMishchah & Aron companions
   const erasSrc = read('src/builders/templeEras.ts');
   assert.equal((erasSrc.match(/w\.about\('thirteen_parochos'/g) ?? []).length, 2, 'Expected 2 Aliyah thirteen_parochos blocks in templeEras.ts');
-  assert.ok(erasSrc.includes('const MISHMAR_HEADERS:') && erasSrc.includes("w.about('pinchas_96_niches'"),
-    'templeEras.ts missing MISHMAR_HEADERS or pinchas_96_niches');
-  const mishmarBlockStart = erasSrc.indexOf('const MISHMAR_HEADERS:');
-  const mishmarBlockEnd = erasSrc.indexOf('];', mishmarBlockStart);
-  const mishmarBlock = erasSrc.slice(mishmarBlockStart, mishmarBlockEnd + 2);
-  const mishmarRows = mishmarBlock.match(/\[[^\]]+\]/g) ?? [];
-  const mishmarNames = [];
-  for (const row of mishmarRows) {
-    for (const m of row.matchAll(/'([^']+)'/g)) mishmarNames.push(m[1]);
-  }
-  assert.equal(mishmarNames.length, 24, `Expected 24 MISHMAR_HEADERS names, got ${mishmarNames.length}`);
-  for (const nm of mishmarNames) assertPureHebrewValue(nm, 'MISHMAR_HEADERS');
+  const { MISHMAROS } = await vite.ssrLoadModule('/src/builders/chalifos.ts');
+  assert.equal(new Set(MISHMAROS).size, 24, '24 distinct Mishmar headers');
+  for (const nm of MISHMAROS) assertPureHebrewValue(nm, 'MISHMAROS');
 
   const kohanimSrc = read('src/builders/kohanim.ts');
   assert.ok(
@@ -11547,7 +11538,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 139, 'Expected 139 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 140, 'Expected 140 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11730,7 +11721,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 139, 'Expected 139 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 140, 'Expected 140 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -14106,7 +14097,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 139, 'Expected 139 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 140, 'Expected 140 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -16232,7 +16223,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 139, `Expected 139 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 140, `Expected 140 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -16775,7 +16766,7 @@ async function checkPass121AvodahComplete(vite) {
 
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
-  assert.equal(SHITTAH_CONTROLS.length, 139, `Expected 139 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 140, `Expected 140 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
   assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
   assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
   assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
@@ -17128,7 +17119,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     checkYi(`shittahPresets.${p.id}.name`, LOCALE_YI.shittahPresets[p.id]?.name);
     checkYi(`shittahPresets.${p.id}.summary`, LOCALE_YI.shittahPresets[p.id]?.summary);
   }
-  assert.equal(shMod.SHITTAH_CONTROLS.length, 139);
+  assert.equal(shMod.SHITTAH_CONTROLS.length, 140);
   for (const c of shMod.SHITTAH_CONTROLS) {
     const loc = LOCALE_YI.shittahControls[c.key];
     assert.ok(loc, `LOCALE_YI missing control ${c.key}`);
@@ -20241,6 +20232,173 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
   );
 
   console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release, linked city mats, auto-clone tracking, X-Ray water picking, Settings sync, Terms/Privacy & 6-lang recovery UI verified');
+}
+
+/** Inspect the finished batches, not the number of calls to the builders. All probes are in amos. */
+async function checkPass145Chalifos(load, world, eras, lib, applyThird) {
+  const T = await import('three');
+  const { AMAH } = await load('/src/data/dimensions.ts');
+  const { DEFAULT_SHITTAH, SHITTAH_PRESETS } = await load('/src/data/shittos.ts');
+  const { MISHMAROS } = await load('/src/builders/chalifos.ts');
+  const { ERA_LAYOUT } = await load('/src/data/eras.ts');
+  const { WalkGround } = await load('/src/cinematic/flythrough.ts');
+  const { createTslSceneBridge } = await load('/src/materials/tslShaders.ts');
+  const bridge = createTslSceneBridge({ skyUniforms: {} });
+  const garmentRows = ['מכנסים', 'כתונת', 'אבנט', 'מגבעת'];
+  const { SOURCE_ENTRIES } = await load('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await load('/src/data/sourcesHe.ts');
+  const cards = { en: Object.fromEntries(SOURCE_ENTRIES.map((e) => [e.id, e])), he: SOURCE_ENTRIES_HE };
+  for (const lang of ['yi', 'fr', 'es', 'ru']) {
+    cards[lang] = {};
+    for (const part of ['A', 'B']) {
+      const data = await load(`/src/data/locales/${lang}Sources${part}.ts`);
+      Object.assign(cards[lang], data[`${lang.toUpperCase()}_SOURCES_${part}`]);
+    }
+  }
+  for (const [lang, entries] of Object.entries(cards)) {
+    for (const id of ['ulam', 'sheni_lion_sanctuary']) {
+      const { summary } = entries[id];
+      for (const count of ['12', '24', '15']) assert.ok(summary.includes(count), lang + ' ' + id + ' ' + count);
+      assert.match(summary, /Genizah|גניז|gueniz|гениз/iu, lang + ' ' + id);
+      if (lang === 'he' || lang === 'yi') assertPureHebrewValue(entries[id], id);
+    }
+    const pinchas = entries.pinchas_96_niches;
+    assert.match(pinchas.dimension, /4.*24.*96/);
+    for (const label of garmentRows) assert.ok(pinchas.summary.includes(label), lang + ' missing ' + label);
+    if (lang === 'he' || lang === 'yi') assertPureHebrewValue(pinchas, 'pinchas_96_niches');
+  }
+  const pending = new Set();
+  const track = (resource) => {
+    pending.add(resource);
+    resource.addEventListener('dispose', () => pending.delete(resource));
+  };
+  const checked = new Set();
+  const checkMaterial = (mesh) => {
+    if (checked.has(mesh.material)) return;
+    checked.add(mesh.material);
+    const copy = new T.Mesh(mesh.geometry, mesh.material);
+    bridge.upgradeObject(copy);
+    assert.ok(!copy.material.userData.tslFallback, mesh.name + ' TSL fallback');
+    if (mesh.material.name.startsWith('pinchas-')) assert.equal(copy.material.tbLamps, 'off');
+    else assert.ok(copy.material.isNodeMaterial, mesh.name + ' must bridge the interior probe');
+  };
+  const cast = (meshes, origin, direction) => new T.Raycaster(
+    new T.Vector3(...origin).multiplyScalar(AMAH), new T.Vector3(...direction), 0, AMAH * 1.2,
+  ).intersectObjects(meshes, false)[0];
+  assert.deepEqual([MISHMAROS[0], MISHMAROS[11], MISHMAROS[12], MISHMAROS[23]], ['יהויריב', 'יקים', 'חפה', 'מעזיהו']);
+  assert.equal(DEFAULT_SHITTAH.beisHaChalifosMode, 'active_niches');
+  for (const { id, options } of SHITTAH_PRESETS) {
+    assert.notEqual(options.beisHaChalifosMode, 'with_genizah', id + ' does not represent Meleches Shlomo');
+  }
+  for (const [era, cx, face, floor] of [
+    ['bayis_sheni', -61.5, 44.4, 22.05], ['bayis_sheni_ezra', -61.5, 22, 22.05], ['bayis_shlishi', -60.5, 48, 10],
+  ]) {
+    eras.setEra(era);
+    const herod = era === 'bayis_sheni';
+    const walk = new WalkGround();
+    walk.setEra(era);
+    walk.setShittah(DEFAULT_SHITTAH);
+    const walls = [];
+    world.traverseVisible((o) => { if (o.userData.chalifosNorth) walls.push(o); });
+    assert.equal(walls.length, 1, era + ' should have one pair of knife stores');
+    const wall = walls[0];
+    const coffer = wall.getObjectByName('Beis HaChalifos Genizah');
+    const plinth = wall.getObjectByName('Beis HaChalifos plain plinth');
+    assert.equal(coffer.visible, false, era + ' default Genizah');
+    assert.deepEqual(wall.userData.chalifosNorth, MISHMAROS.slice(0, 12));
+    assert.deepEqual(wall.userData.chalifosSouth, MISHMAROS.slice(12));
+    assert.equal(wall.userData.chalifosSouth[2], 'בלגה');
+    assert.equal(wall.userData.chalifosSealed, herod ? 15 : undefined);
+    assert.equal(!!wall.getObjectByName('Beis HaChalifos · Bilgah #15 · חלונה סתומה'), herod);
+    world.updateMatrixWorld(true);
+    const meshes = [];
+    wall.traverse((o) => {
+      if (!o.isMesh || o.userData.shadowOnly) return;
+      checkMaterial(o);
+      if (era !== 'bayis_shlishi') track(o.geometry);
+      meshes.push(o);
+    });
+    const silver = meshes.filter((mesh) => mesh.name.endsWith(': inSilver'));
+    const retired = silver.filter((mesh) => coffer.getObjectById(mesh.id));
+    assert.ok(retired.length, era + ' Genizah must contain retired knives');
+    const open = [0, 0];
+    for (const s of [-1, 1]) {
+      assert.ok(walk.holds([cx, floor, s * (face - 1)]), era + ' clear approach');
+      assert.ok(walk.blocked(cx, s * (face + 0.2), floor), era + ' end wall');
+      if (herod) assert.ok(walk.holds([cx, floor, s * 35]), 'Clear Herodian passage');
+      for (let i = 0; i < 12; i++) {
+        const number = i + (s < 0 ? 1 : 13);
+        const at = era + ' chalon ' + number;
+        const sealed = herod && number === 15;
+        const x = cx - s * (1.5 - i % 4) * 1.55;
+        const y = floor + 1.12 + (2 - Math.floor(i / 4)) * 0.9;
+        const probe = (u, v, objects = meshes) => cast(objects, [x - s * u, y + v, s * (face - 0.45)], [0, 0, s]);
+        const back = probe(-0.12, 0.55);
+        assert.ok(back && Math.abs(back.distance / AMAH - (sealed ? 0.45 : 0.99)) < 0.01, at + ' flush stone or recessed back');
+        assert.ok(back.object.name.endsWith(sealed ? ': inShish' : ': inDark'), at + ' lining');
+        if (!sealed) {
+          open[s < 0 ? 0 : 1]++;
+          assert.ok(probe(0, 0.025)?.object.name.endsWith(': inCedar'), at + ' tray');
+        }
+        for (const v of [0.1, 0.216, 0.332]) {
+          for (const u of [-0.41, 0.09]) {
+            const knife = probe(u, v, silver);
+            if (sealed) assert.equal(knife, undefined, at + ' must be empty even behind the seal');
+            else assert.ok(knife && knife.distance / AMAH > 0.45 && knife.distance < back.distance, at + ' flat recessed blade');
+          }
+          if (!sealed) assert.ok(probe(0.4, v)?.object.name.endsWith(': inCedar'), at + ' cedar handle');
+        }
+      }
+    }
+    assert.deepEqual(open, [12, herod ? 11 : 12], era);
+    for (const enabled of [true, false]) {
+      const options = { ...DEFAULT_SHITTAH, beisHaChalifosMode: enabled ? 'with_genizah' : 'active_niches' };
+      applyThird(options);
+      eras.applyShittah(options);
+      assert.equal(coffer.visible, enabled, era + ' Genizah switch');
+      assert.equal(plinth.visible, !enabled, era + ' plain plinth');
+    }
+    // Probe the retired blades from within the closed coffer, including the gap in each cutting edge.
+    for (let i = 0; i < 3; i++) {
+      const cut = (u, v) => cast(retired, [cx - u - (i === 1 ? 0.035 : 0), floor + 0.305 + i * 0.116 + v, face + 0.08], [0, 0, 1]);
+      assert.ok(cut(-0.26, 0.044) && cut(-0.35, 0.012), era + ' retired knife');
+      assert.equal(cut(-0.26, 0.012), undefined, era + ' nicked edge');
+    }
+    if (!herod) continue;
+    const plaques = [], linen = [];
+    world.traverseVisible((o) => {
+      if (!o.isMesh || o.userData.shadowOnly) return;
+      if (o.material.name.startsWith('pinchas-')) plaques.push(o);
+      if (o.material === lib.tashbetzLinen || o.material.name === lib.tashbetzLinen.name) linen.push(o);
+    });
+    assert.equal(plaques.length, 4, 'Three header bands and one row atlas');
+    const names = [];
+    for (const plaque of plaques) {
+      checkMaterial(plaque);
+      track(plaque.material);
+      track(plaque.material.map);
+      const { words } = plaque.material.map.image;
+      if (plaque.material.name === 'pinchas-garment-rows') {
+        assert.deepEqual([...words].sort((a, b) => b.y - a.y).map((w) => w.label), garmentRows);
+      } else names.push(...[...words].sort((a, b) => b.x - a.x).map((w) => w.label));
+    }
+    assert.deepEqual(names, MISHMAROS, '24 Hebrew headers, right to left in each bank');
+    for (let col = 0; col < 8; col++) {
+      const z = -22.8 + (col + 0.5) * 0.9;
+      for (let row = 0; row < 4; row++) {
+        const y = ERA_LAYOUT[era].levels.yisrael + 0.55 + row * 1.65 + 0.19;
+        for (const [origin, dir] of [
+          [[18 + (col + 0.5) * 0.75, y, -23.05], [0, 0, -1]],
+          [[18.95, y, z], [-1, 0, 0]], [[23.05, y, z], [1, 0, 0]],
+        ]) assert.ok(cast(linen, origin, dir), 'Folded garment missing at ' + origin);
+      }
+    }
+  }
+  bridge.dispose();
+  return () => {
+    assert.equal(pending.size, 0, 'Disposal releases the knife batches and inscription materials and maps');
+    console.log('  PASS  Beis HaChalifos in three eras, Bilgah #15 and optional Genizah, 96 garments, 24 headers, four rows, TSL and disposal');
+  };
 }
 
 /** Check the assembled scenes, including the copied exhibits and their Shittah switches. */
@@ -23409,7 +23567,12 @@ async function checkHalachicAccuracyWave2(vite) {
   const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'
     ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
     : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })), set: () => true });
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) } });
+  // Record the text actually painted on each CanvasTexture, including RTL and row placement.
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => {
+    const words = [];
+    const ctx = new Proxy(pen, { get: (target, key) => key === 'fillText' ? (label, x, y) => words.push({ label, x, y }) : target[key] });
+    return { width: 1, height: 1, words, getContext: () => ctx };
+  } } });
   const world = new THREE_MOD.Group();
   let eras;
   try {
@@ -23509,10 +23672,12 @@ async function checkHalachicAccuracyWave2(vite) {
       });
       assert.ok(tables >= 1, `${era}: the table must have its bowls of Levonah`);
     }
+    const checkChalifosReleased = await checkPass145Chalifos(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
     const checkReleased = await checkMitbachayimGrids(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
     eras.dispose();
     eras = null;
     checkReleased();
+    checkChalifosReleased();
     console.log('  PASS  Both Taba’os grids in all three eras, Bilgah #15 only in Herodian Bayis Sheni, linked iron, TSL and disposal');
   } finally {
     eras?.dispose?.();

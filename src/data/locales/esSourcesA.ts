@@ -431,7 +431,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Ulam · vestíbulo de entrada',
     dimension: '20 de ancho × 11 de fondo amot · 9.6 × 5.28 m',
     summary:
-      'El vestíbulo se sitúa entre las columnas y las puertas del Heijal. Dos mesas de pan flanquean su acceso abierto.',
+      'El vestíbulo se sitúa entre las columnas y las puertas del Heijal. Dos mesas de pan flanquean su acceso abierto. En Beit HaJalifot, cada turno sacerdotal tenía un nicho en la pared para sus cuchillos de shejitá (jalafim). El modelo muestra 12 nichos por lado, con los cuchillos apilados horizontalmente en bandejas de cedro. Los 24 están abiertos en el Templo de Ezra y en el Tercer Templo. Solo en el Templo de Herodes está tapiado el nicho de Bilgá (15). La opción de Meléjet Shelomó añade bajo los nichos del sur un cofre cerrado que sirve de guenizá para los cuchillos mellados.',
     reconciliation:
       'Bayit Shení presenta la abertura de veinte amot de Middot 3:7. En Bayit Shlishí, dos hombros de tres amot dejan catorce amot libres. Ambos modelos muestran los cinco dinteles, tirantes de cedro, cadenas de oro y coronas.',
   },

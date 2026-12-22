@@ -51,6 +51,16 @@ const peirushMiddos = book('Rambam, Peirush HaMishnayos, Middos')
 const vessels = book('Rambam, Hilchos Klei HaMikdash')
 const daily = book('Rambam, Hilchos Temidin UMusafin')
 const bavli = (tractate: string, ref: string, note: string) => cite('Bavli ' + tractate, ref, note)
+const chalifosCitations = [
+  cite('Bartenura on Middos', '4:7', 'Explains the name Beis HaChalifos from the word for large knives.'),
+  bavli('Yoma', '36a', 'Rashi describes 24 windows, one for each Mishmar. The division into two equal banks and the arrangement of the trays are illustrative.'),
+  cite('Tiferes Yisrael on Middos', '4:7', 'Each watch had its own compartment in the wall.'),
+  cite('Divrei HaYamim I', '24:7–18', 'Lists the 24 priestly watches in order, with Bilgah fifteenth.'),
+  cite('Mishnah Sukkah', '5:8', 'Bilgah’s ring was fixed and its window sealed.'),
+  bavli('Sukkah', '56a–b', 'Rashi identifies this window with the knife store. The Gemara discusses the penalty. The model does not extend it to Ezra or the Third Temple.'),
+  vessels('1:15', 'A damaged knife is put away to the south, between the Kodesh and the Ulam.'),
+  cite('Meleches Shlomo on Middos', '4:7', 'Infers that damaged knives were put away here. The separate closed coffer is an illustration.'),
+]
 const detail = (label: string, citations: readonly TorahCitation[], dimension?: string, hebrew?: string): SourceSubDetail =>
   ({ label, citations, dimension, hebrew })
 
@@ -906,12 +916,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'ulam', category: 'architecture', titleEn: 'Ulam · entrance hall', titleHe: 'האולם',
     poiId: 'ulam', focusAmos: view([-48, 15, 0], [-64, 20, 0], 70),
     dimension: '20 wide × 11 deep amos · 9.6 × 5.28 m',
-    summary: 'The porch lies between the columns and the Heichal doors. Two bread tables flank its open approach.',
+    summary: 'The porch lies between the columns and the Heichal doors. Two bread tables flank its open approach. In Beis HaChalifos, 24 recessed wall niches (Chalonos) hold the slaughtering knives (chalafim), one niche per Mishmar. The model shows 12 in the north and 12 in the south, with knives stacked flat on cedar trays. All 24 are open in Ezra’s Temple and Bayis Shlishi. In Herod’s Temple alone, Bilgah’s niche (15) is walled shut. The optional Meleches Shlomo reading adds a closed Genizah coffer for nicked knives below the southern niches.',
     citations: [
       vision('40:48–49', 'Gives the pier and shoulder measures and the Hebrew twenty-by-eleven porch.'),
       middos('4:7', 'Includes an eleven-amah Ulam in the earlier longitudinal section.'),
       house('4:5', 'Includes the porch and its walls in the earlier transverse section.'),
       house('4:8', 'Gives a forty-amah entrance height and describes the open front.'),
+      ...chalifosCitations,
     ],
     reconciliation: 'Bayis Sheni has the twenty-amah opening of Middos 3:7. In Bayis Shlishi, two three-amah shoulders leave fourteen amos clear. Both models show the five lintels, cedar ties, gold chains and crowns.',
   },
@@ -2107,12 +2118,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'sheni_lion_sanctuary', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Herod’s marble sanctuary · the lion of Middos', titleHe: 'היכל הורדוס בדמות ארי',
     dimension: '100 amos high · front 100 wide · rear 70 wide', focusAmos: view([-1, 147, 144], [-96, 60, 0], 55),
-    summary: 'The Ulam extends fifteen amos beyond the body of the House on either side, north and south. This extension is called Beis HaChalifos, where the knives were kept. Seen from above, the broad front and narrower rear suggest the shoulders and flanks of a lion.',
+    summary: 'The Ulam extends fifteen amos beyond the House to the north and south. Seen from above, its broad front and narrower rear resemble a lion. In Beis HaChalifos, 24 recessed wall niches (Chalonos) hold the slaughtering knives (chalafim), one niche per Mishmar. The model shows 12 in the north and 12 in the south, with knives stacked flat on cedar trays. All 24 are open in Ezra’s Temple and Bayis Shlishi. In Herod’s Temple alone, Bilgah’s niche (15) is walled shut. The optional Meleches Shlomo reading adds a closed Genizah coffer for nicked knives below the southern niches.',
     citations: [
       middos('4:6–7', 'The Mishnah totals the height and compares the plan to a lion. It says the Ulam extended fifteen amos north and fifteen south, and names that space Beis HaChalifos, where the knives were stored.'),
       house('4:5, 4:9', 'The House spans 100 amos across the front and narrows toward the rear like a lion.'),
       peirushMiddos('4:7', 'The Rambam describes a gradual taper toward the west. He gives no number for the rear width.'),
       bavli('Sukkah', '51b', 'The projecting and recessed courses of marble gave the appearance of waves.'),
+      ...chalifosCitations,
     ],
     subDetails: [
       detail('The 100-amah height and the hollow Beis Dilfa', [
@@ -2401,11 +2413,12 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'pinchas_96_niches', category: 'garments', titleEn: 'Ninety-Six Garment Niches · Pinchas’s Chamber', titleHe: 'תשעים ושישה חלונות בגדי כהונה · לשכת פנחס',
-    dimension: '4 walls × 24 Mishmaros = 96 labeled niches',
-    summary: 'Pinchas the wardrobe officer oversaw 96 cubbies (Chalonas) arranged along the four walls of his chamber — four rows of 24 compartments matching the 24 priestly watches (Mishmaros) and the four ordinary priestly garments (tunics, breeches, sashes, and migbaos). Each watch’s garments were folded into its labeled niche after service. The Kohen Gadol’s golden vestments were never kept among them, but stored in a separate dedicated place.',
+    dimension: '4 garment rows × 24 Mishmar columns = 96 niches',
+    summary: 'In Lishkas Pinchas HaMalbish, 24 Hebrew headers identify the priestly watches. Four row labels identify the folded garments from bottom to top — מכנסים (breeches), כתונת (tunic), אבנט (sash) and מגבעת (cap). The model shows the Kohen Gadol’s golden vestments stored separately in a locked chest.',
     citations: [
-      vessels('8:8–10', 'Describes the 96 niches (4 × 24) labeled for each Mishmar and garment type, and notes the separate storage of the Kohen Gadol’s vestments.'),
-      tamid('5:3', 'Mentions Pinchas the wardrobe master (Malbish) dressing and undressing the Kohanim before and after service.'),
+      middos('1:4', 'Places the chamber of Pinchas HaMalbish beside the Nikanor gate.'),
+      vessels('8:8–10', 'Each watch has four named compartments. The garments are sorted by type and the Kohen Gadol keeps his golden vestments separately. The row and column labels illustrate these instructions.'),
+      tamid('5:3', 'Describes the attendants who helped the Kohanim change and the labeled windows for clothing.'),
       cite('Mishnah Shekalim', '5:1', 'Names Pinchas as the permanent officer appointed over the priestly vestments.'),
       cite('Kesef Mishneh on Klei HaMikdash', '8:8', 'Brings Tamid 5:3 and the end of Sukkah on the windows, which had the use of the garments written on them.'),
       cite('Aruch HaShulchan Ha’Asid, Hilchos Klei HaMikdash', 'Siman 29–30', 'Codifies the storage of ordinary Bigdei Kehunah in Pinchas’s 96 labeled niches and the separate vault for golden vestments.'),

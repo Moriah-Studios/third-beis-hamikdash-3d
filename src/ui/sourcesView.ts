@@ -214,6 +214,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   yamShelShlomoShape: ['bayis_rishon'],
   yachinBoazPlacement: ['bayis_rishon'],
   shulchanDimensions: EVERY_ERA,
+  beisHaChalifosMode: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   beisHaMitbachayimGrid: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   roofMaakehHeight: ['bayis_sheni', 'bayis_shlishi'],
   herodianMarbleCourses: HEROD_ONLY,
@@ -369,6 +370,7 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   yamShelShlomoShape: ['rishon_yam_shel_shlomo'],
   yachinBoazPlacement: ['rishon_yachin_boaz'],
   shulchanDimensions: ['shulchan', 'lechem_hapanim'],
+  beisHaChalifosMode: ['ulam', 'sheni_lion_sanctuary'],
   beisHaMitbachayimGrid: ['beis_hamitbachayim'],
   roofMaakehHeight: ['roof_kalai_orev'],
   herodianMarbleCourses: ['marble_wave_wall', 'herod_vs_ezra_renovation'],
@@ -536,6 +538,10 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
       if (era === 'shiloh') return { pos: [-104.6, 3.4, 0.6], target: [-108, 1.5, -3], fov: 48 };
       if (era === 'bayis_rishon') return { pos: [-98.8, 3.8, -3], target: [-95, 2.8, -7.6], fov: 48 };
       return { pos: [-95.6, 26, -2.7], target: [-100, 23.9, ERA_LAYOUT.bayis_sheni.shulchanZ], fov: 48 };
+    case 'beisHaChalifosMode': {
+      const z = era === 'bayis_sheni_ezra' ? 22 : 44.4;
+      return { pos: [-61.5, 24.65, z - 4.5], target: [-61.5, 23.95, z], fov: 54 };
+    }
     case 'beisHaMitbachayimGrid': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
     case 'roofMaakehHeight': return { pos: [-37, 129, 32], target: [-51, 120, 27], fov: 38 };
     case 'herodianMarbleCourses': return { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 };

@@ -283,7 +283,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   sheni_lion_sanctuary: {
     title: 'El Santuario de mármol de Herodes · el león de Middot',
     dimension: '100 amot de alto · frente de 100 de ancho · parte trasera de 70 de ancho',
-    summary: 'El Ulam se extiende quince amot más allá del cuerpo de la Casa a cada lado, al norte y al sur. Esta prolongación se denomina Beit HaJalifot, donde se guardaban los cuchillos. Visto desde arriba, el frente ancho y la parte trasera más estrecha evocan los hombros y los flancos de un león.',
+    summary: 'El Ulam sobresale quince amot al norte y al sur del edificio del Templo. Vista desde arriba, la silueta de frente ancho y parte posterior estrecha recuerda a un león. En Beit HaJalifot, cada turno sacerdotal tenía un nicho en la pared para sus cuchillos de shejitá (jalafim). El modelo muestra 12 nichos por lado, con los cuchillos apilados horizontalmente en bandejas de cedro. Los 24 están abiertos en el Templo de Ezra y en el Tercer Templo. Solo en el Templo de Herodes está tapiado el nicho de Bilgá (15). La opción de Meléjet Shelomó añade bajo los nichos del sur un cofre cerrado que sirve de guenizá para los cuchillos mellados.',
     subDetails: [
       { label: 'La altura de 100 amot y el hueco Beit Dilfá' },
       { label: 'Beit Horadat HaMayim' },
@@ -367,8 +367,8 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   pinchas_96_niches: {
     title: 'Noventa y seis nichos de vestiduras · cámara de Pinjás',
-    dimension: '4 muros × 24 Mishmarot = 96 nichos rotulados',
-    summary: 'Pinjás, el encargado del vestuario, supervisaba 96 compartimentos (Jalonot) dispuestos en los cuatro muros de su cámara: cuatro filas de 24 nichos correspondientes a los 24 turnos sacerdotales (Mishmarot) y a las cuatro vestiduras sacerdotales ordinarias (túnicas, calzones, cinturones y migbaot). Las vestiduras de cada turno se doblaban en su nicho rotulado tras el servicio. Las vestiduras de oro del Kóhen Gadol jamás se guardaban allí, sino en un lugar dedicado aparte.',
+    dimension: '4 filas de prendas × 24 columnas de turnos = 96 nichos',
+    summary: 'En la cámara de Pinjás HaMalbish, los nombres en hebreo de los 24 turnos sacerdotales encabezan las columnas. Cuatro rótulos junto a las filas indican las prendas dobladas en ellas, de abajo arriba — מכנסים (calzones), כתונת (túnica), אבנט (faja) y מגבעת (gorro). En el modelo, las vestiduras de oro del Kóhen Gadol se guardan aparte en un cofre bajo llave.',
     reconciliation: 'Los 96 nichos organizan las vestiduras ordinarias de lino por Mishmar y tipo de prenda; las dimensiones exactas de la sala y la altura de los estantes no se indican en las fuentes.',
   },
   shemen_hamishchah: {

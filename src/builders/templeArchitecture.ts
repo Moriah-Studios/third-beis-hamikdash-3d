@@ -12,6 +12,7 @@
  * Not built here: the altar, the ramp, the vessels, the tables and the people.
  */
 import * as THREE from 'three';
+import { CHALIFOS_WALL, chalifosWall, setChalifosMode } from './chalifos';
 import { createSunbeamShafts } from './ambientAvodahFx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
@@ -72,7 +73,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
   | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
-  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron';
+  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron';
 
 interface Palette {
   get(mat: Mat, distant?: boolean): THREE.Material;
@@ -207,7 +208,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
   marmora: 'avneiMarmora', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
   cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
   inShish: 'avneiShish', inKachal: 'avneiKachal', inWave: 'marbleWaveWall', inGold: 'pureGold', inSatin: 'pureGold', inFloor: 'pureGold', inBronze: 'corinthianBronze',
-  inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar', inCarved: 'pureGold',
+  inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar', inDark: 'lebanonCedar', inSilver: 'silverVessel', inCarved: 'pureGold',
 };
 /**
  * Changes to the copies that this module makes. The sun rises on the axis of
@@ -227,6 +228,7 @@ const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; roughScale?:
   inFloor: { shade: 0.92, rough: 0.32, tint: [1, 0.95, 0.84] },
   // The carved figures and the plaques have the highest polish.
   inCarved: { rough: 0.37 },
+  inDark: { shade: 0.13, rough: 0.95 }, inSilver: { rough: 0.32 },
 };
 /**
  * The three courses of Sukkah 51b, told apart in strong light. They are cut from one marble, so they
@@ -270,6 +272,7 @@ function createPalette(library: MaterialLibrary): Palette {
       return;
     }
     copy.map = source.map;
+    if (mat === 'inSilver' && copy.normalScale) copy.normalScale.set(0.05, 0.05);
     if (mat === 'inGold' && copy.normalScale) copy.normalScale.set(0.28, 0.28);
     copy.aoMap = source.aoMap;
     copy.roughnessMap = source.roughnessMap;
@@ -306,7 +309,7 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.vertexColors = TINTED.has(mat);
     if (indoors) {
       copy.envMap = activeInteriorEnvMap ?? goldenRoom();
-      copy.envMapIntensity = { inGold: 0.90, inSatin: 0.66, inFloor: 1.18, inBronze: 1.0, inRelief: 1.04, inCedar: 0.6, inCarved: 1.08 }[mat as string] ?? 0.62;
+      copy.envMapIntensity = { inGold: 0.90, inSatin: 0.66, inFloor: 1.18, inBronze: 1.0, inSilver: 1.1, inRelief: 1.04, inCedar: 0.6, inCarved: 1.08 }[mat as string] ?? 0.62;
       copy.defines = { ...copy.defines, TB_INDOOR_SURFACE: '' };
       if (mat !== 'inFloor') {
         copy.onBeforeCompile = source.onBeforeCompile;
@@ -3907,7 +3910,14 @@ const KLONSAOS = [FLOOR + 27, FLOOR + 31.3, FLOOR + 35.6] as const;
 /** What is hollow in the solid wings of the Ulam on the side `s`: Beis HaChalifos and the windows of the crowns. */
 function ulamHollows(s: number): Bounds[] {
   return [
-    ...BEIS_HACHALIFOS.filter(({ room }) => Math.sign(room.z[0]) === s).flatMap(({ passage, room }) => [passage, room]),
+    ...BEIS_HACHALIFOS.filter(({ room }) => Math.sign(room.z[0]) === s).flatMap(({ passage, room }) => {
+      // Cut only the lining behind the end wall. The room and passage bounds remain unchanged.
+      const far = Math.max(...room.z.map(Math.abs));
+      const x = (room.x[0] + room.x[1]) / 2;
+      const { half, depth, height } = CHALIFOS_WALL;
+      const recess: Bounds = { x: [x - half, x + half], y: [FLOOR, FLOOR + height], z: side(s, far, far + depth) };
+      return [passage, room, recess];
+    }),
     ...ATAROS_WINDOWS.map((x): Bounds => ({ x: [x - 1, x + 1], y: ATAROS_SILL, z: side(s, 10, 10.3 + ATAROS_DEPTH) })),
   ];
 }
@@ -4485,7 +4495,6 @@ function buildUlam(kit: Kit): void {
     for (const s of signs) for (const y of KLONSAOS) klonsa(kit, [x0, x1], y, s * 8.6);
   }));
   kit.about('amaltraos_klonsaos', () => ulamChainsAndAtaros(kit));
-  kit.about('ulam', () => buildBeisHaChalifos(kit));
   kit.about('yachin_boaz', () => {
     for (const { position, name } of ULAM.pillars) buildPillar(kit, position, name === 'Yachin' ? 0 : 1);
   });
@@ -4542,7 +4551,7 @@ function ulamChainsAndAtaros(kit: Kit): void {
 
 /**
  * Beis HaChalifos (Middos 4:7): a room in each wing of the Ulam, where the knives were stored. A gilded door in the side
- * of the Ulam opens on a passage through the thick wall, and the room has stone racks with knives on three walls.
+ * of the Ulam opens on a passage through the thick wall, with a bank of recessed chalonos on the far wall.
  */
 function buildBeisHaChalifos(kit: Kit): void {
   for (const { door, passage, room } of BEIS_HACHALIFOS) {
@@ -4555,33 +4564,10 @@ function buildBeisHaChalifos(kit: Kit): void {
     kit.mould('inGold', 'x', [a0 - 0.55, a1 + 0.55], s * 10, -s, top + 0.35, cornice(0.5, 0.35));
     // A stone threshold and a marble floor through the passage and the room.
     kit.box('inShish', a0, a1, FLOOR - 0.05, FLOOR + 0.04, ...side(s, 9.9, 10.4));
-    kit.box('inKachal', passage.x[0] + 0.3, passage.x[1] - 0.3, FLOOR, FLOOR + 0.02, ...side(s, 10.4, Math.abs(room.z[0])));
+    kit.box('inKachal', passage.x[0] + 0.3, passage.x[1] - 0.3, FLOOR, FLOOR + 0.02, ...side(s, 10.4, Math.min(...room.z.map(Math.abs))));
     kit.box('inKachal', room.x[0] + 0.3, room.x[1] - 0.3, FLOOR, FLOOR + 0.02, Math.min(...room.z) + 0.3, Math.max(...room.z) - 0.3);
-    // Racks: three stone shelves on the west, east and far walls, with knives hung blade down from bronze rails.
-    const [x0, x1] = room.x;
-    const far = s * Math.max(Math.abs(room.z[0]), Math.abs(room.z[1]));
-    const near = s * Math.min(Math.abs(room.z[0]), Math.abs(room.z[1]));
-    const along: P2 = [Math.min(near, far) + 0.8, Math.max(near, far) - 0.8];
-    for (const h of [1.4, 2.6, 3.8]) {
-      const y = FLOOR + h;
-      for (const [wall, out] of [[x0, 1], [x1, -1]] as const) {
-        kit.slab('inShish', 'z', along, [y - 0.12, y], [wall, wall + out * 0.45]);
-        kit.add('inBronze', new THREE.CylinderGeometry(0.03, 0.03, along[1] - along[0], 6).rotateX(Math.PI / 2).translate(wall + out * 0.3, y + 0.75, (along[0] + along[1]) / 2));
-        for (const z of bays(along[0] + 0.3, along[1] - 0.3, 16)) knife(kit, [wall + out * 0.3, y + 0.75, z], 'z');
-      }
-      kit.slab('inShish', 'x', [x0 + 0.6, x1 - 0.6], [y - 0.12, y], [far, far - s * 0.45]);
-      kit.add('inBronze', new THREE.CylinderGeometry(0.03, 0.03, x1 - x0 - 1.2, 6).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, y + 0.75, far - s * 0.3));
-      for (const x of bays(x0 + 0.9, x1 - 0.9, 9)) knife(kit, [x, y + 0.75, far - s * 0.3], 'x');
-    }
+    chalifosWall(kit, 'bayis_shlishi', (room.x[0] + room.x[1]) / 2, FLOOR, s * Math.max(...room.z.map(Math.abs)));
   }
-}
-
-/** A knife hung on a rail at `p`: a ring, a handle and a blade, its flat along `axis`. */
-function knife(kit: Kit, [x, y, z]: P3, axis: Axis): void {
-  const flat = (w: number, h: number, t: number): P3 => axis === 'z' ? [t, h, w] : [w, h, t];
-  kit.stamp('inBronze', 'knife-ring-' + axis, () => new THREE.TorusGeometry(0.05, 0.012, 3, 6).rotateY(axis === 'z' ? Math.PI / 2 : 0), [x, y - 0.03, z]);
-  kit.stamp('inShish', 'box', () => new THREE.BoxGeometry(), [x, y - 0.19, z], flat(0.05, 0.22, 0.04));
-  kit.stamp('inBronze', 'box', () => new THREE.BoxGeometry(), [x, y - 0.55, z], flat(0.08, 0.5, 0.012));
 }
 
 /** Yachin or Boaz (I Melachim 7:15–22): pedestal, fluted bronze shaft, network with pomegranates, lily capital. */
@@ -6321,7 +6307,9 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       buildBody(kit);
     }, HOUSE_EXTERIOR_MATS, true);
     innerArea('Ulam', 'ulam', buildUlam, EXTERIOR_INNER_MATS);
+    area('Beis HaChalifos', 'ulam', buildBeisHaChalifos);
   });
+  setChalifosMode(group, 'active_niches');
   const beams = createSunbeamShafts();
   beams.userData.shadowWidth = NO_SHADOW;
   // Kept outside Heichal's tagged group so transparent sunbeams never inherit sourceId = 'heichal'.

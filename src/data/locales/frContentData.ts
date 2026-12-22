@@ -303,6 +303,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Tanna Kamma (Michna Middoth 3:5), les vingt-quatre anneaux d’abattage de Beith HaMitba’haïm étaient disposés en six rangées de quatre anneaux.',
     'Selon « certains disent » (Yech Omrim, Middoth 3:5), les vingt-quatre anneaux étaient agencés en quatre rangées de six anneaux.',
   ],
+  beisHaChalifosMode: [
+    'Chaque garde a sa niche pour les couteaux d’abattage (Rachi sur Yoma 36a). Seule la maquette du Temple d’Hérode montre la niche de Bilga murée.',
+    'Le Mélékheth Chelomo sur Middoth 4:7 déduit du Rambam (Kelei HaMikdach 1:15) qu’on y déposait aussi les couteaux ébréchés. Un coffre fermé sous les niches du sud illustre ce dépôt séparé.',
+  ],
   roofMaakehHeight: [
     'Selon le Tanna Kamma (Michna Middoth 4:6) et le Rambam (Beith HaBé’hira 4:7), un parapet (Maaké) de trois coudées et les pointes Kaleh Orev d’une coudée complétaient la hauteur totale de cent coudées du Sanctuaire.',
     'Selon Rabbi Yéhouda (Michna Middoth 4:6), le parapet seul mesurait quatre coudées pour atteindre cent coudées, le Kaleh Orev s’élevant en sus au-dessus (cent une coudées au total).',
