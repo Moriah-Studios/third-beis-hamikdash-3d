@@ -3,22 +3,31 @@
 //   - Never intercepts non-GET, cross-origin, or /api/* requests.
 //   - Navigations to the app ('/' or '/index.html'): network-first (with timeout) -> offline
 //     fallback to cached '/'. Other pages (such as /LICENSE, /terms, /privacy) go straight to the network.
-//   - Hashed /assets/* and versioned /textures/*, /models/*, /data/*: cache-first without
-//     background revalidation (CACHE_NAME version bumps purge stale caches on activate). A miss for
-//     /textures/* or /models/* skips the browser's HTTP cache, which may hold a replaced file for 7 days.
+//   - Hashed /assets/*: cache-first without background revalidation, in IMMUTABLE_CACHE_NAME. That cache
+//     survives CACHE_NAME bumps, so a deploy downloads only the bundles whose hash changed.
+//   - Versioned /textures/*, /models/*, /data/*, /basis/*: cache-first without background revalidation
+//     (CACHE_NAME version bumps purge stale caches on activate). A miss for /textures/*, /models/* or
+//     /basis/* skips the browser's HTTP cache, which may hold a replaced file for 7 days.
 //   - /manifest.webmanifest: cache-first with background refresh.
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v107';
+const CACHE_NAME = 'mikdash-v108';
+// Content-hashed /assets/* only. Leave this version alone on a normal deploy; bump it only to discard every stored bundle.
+const IMMUTABLE_CACHE_NAME = 'mikdash-immutable-v1';
+// Above this count, activate removes the oldest bundles that neither the new nor the previous deploy lists.
+const MAX_IMMUTABLE_ENTRIES = 160;
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates until its own version bumps.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
 const NAV_TIMEOUT_MS = 4500;
 const APP_SHELL_URL = '/';
+const OFFLINE_MANIFEST_URL = '/offline-manifest.json';
 const PRECACHE_ASSET_URLS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
+  // Lists every bundle of this deploy. Stored at install so that activate can prune without the network.
+  OFFLINE_MANIFEST_URL,
 ];
 
 // Keep in sync with engine/offlineCache.ts. An extension that is not listed is not stored.
@@ -35,6 +44,7 @@ const ASSET_CONTENT_TYPES = {
   glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
   json: /^application\/json$/,
   bin: /^application\/octet-stream$/,
+  wasm: /^application\/wasm$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };
 
@@ -49,6 +59,7 @@ function isStaticResource(pathname) {
     pathname.startsWith('/audio/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/data/') ||
+    pathname.startsWith('/basis/') ||
     pathname === '/offline-manifest.json' ||
     pathname === '/manifest.webmanifest'
   );
@@ -59,9 +70,9 @@ function shouldRevalidateStaticResource(pathname) {
   return pathname === '/manifest.webmanifest';
 }
 
-/** Files that keep their name when they are replaced, and that `_headers` lets the browser keep for 7 days. */
+/** Files that keep their name when they are replaced, so the browser's HTTP cache may hold an older one (`_headers` allows 7 days). */
 function mayBeStaleInHttpCache(pathname) {
-  return pathname.startsWith('/textures/') || pathname.startsWith('/models/');
+  return pathname.startsWith('/textures/') || pathname.startsWith('/models/') || pathname.startsWith('/basis/');
 }
 
 function isAppShellPath(pathname) {
@@ -161,8 +172,8 @@ async function fetchMissing(request) {
   }
 }
 
-async function handleCacheFirst(request, event, revalidateInBackground) {
-  const cache = await caches.open(CACHE_NAME);
+async function handleCacheFirst(request, event, revalidateInBackground, cacheName = CACHE_NAME) {
+  const cache = await caches.open(cacheName);
   const forceNetwork = request.cache === 'no-cache' || request.cache === 'reload';
 
   if (forceNetwork) {
@@ -227,6 +238,51 @@ async function precache() {
   );
 }
 
+function isStaleCacheName(key) {
+  return (
+    (key.startsWith('mikdash-v') && key !== CACHE_NAME) ||
+    (key.startsWith('mikdash-immutable-') && key !== IMMUTABLE_CACHE_NAME) ||
+    (key.startsWith('mikdash-classroom-offline-') && key !== OFFLINE_CACHE_NAME)
+  );
+}
+
+/**
+ * Paths of the /assets/* bundles named in the page and the offline manifest that the given shell caches hold.
+ * It reads caches only: the browser holds back page requests until activate ends, so activate must not wait for the network.
+ */
+async function collectReferencedAssets(shellCacheNames) {
+  const referenced = new Set();
+  for (const name of shellCacheNames) {
+    const cache = await caches.open(name);
+    for (const url of [APP_SHELL_URL, OFFLINE_MANIFEST_URL]) {
+      const hit = await cache.match(url);
+      if (!hit) continue;
+      for (const [assetPath] of (await hit.text()).matchAll(/\bassets\/[^"'\s?#<>()\\]+/g)) referenced.add(`/${assetPath}`);
+    }
+  }
+  return referenced;
+}
+
+/** Keep the immutable cache from growing with every deploy. Cache keys come back in the order they were stored, oldest first. */
+async function pruneImmutableCache(referenced) {
+  const cache = await caches.open(IMMUTABLE_CACHE_NAME);
+  const keys = await cache.keys();
+  const excess = keys.length - MAX_IMMUTABLE_ENTRIES;
+  if (excess <= 0) return;
+  const evictable = keys.filter((request) => !referenced.has(new URL(request.url).pathname));
+  await Promise.all(evictable.slice(0, excess).map((request) => cache.delete(request)));
+}
+
+async function activateNewVersion() {
+  const keys = await caches.keys();
+  // Read the previous deploy's lists before its cache is deleted: a tab that is still open on it may yet load its lazy
+  // bundles, which the server no longer has. If reading fails, skip pruning until the next version.
+  const referenced = await collectReferencedAssets(keys.filter((key) => key.startsWith('mikdash-v'))).catch(() => null);
+  await Promise.all(keys.filter(isStaleCacheName).map((key) => caches.delete(key)));
+  await self.clients.claim();
+  if (referenced) await pruneImmutableCache(referenced).catch(() => undefined);
+}
+
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
@@ -248,18 +304,7 @@ self.addEventListener('activate', (event) => {
     return;
   }
 
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => (key.startsWith('mikdash-v') && key !== CACHE_NAME) || (key.startsWith('mikdash-classroom-offline-') && key !== OFFLINE_CACHE_NAME))
-            .map((key) => caches.delete(key)),
-        ),
-      )
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(activateNewVersion());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -290,7 +335,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isImmutableAsset(url.pathname)) {
-    event.respondWith(handleCacheFirst(request, event, false));
+    event.respondWith(handleCacheFirst(request, event, false, IMMUTABLE_CACHE_NAME));
     return;
   }
 

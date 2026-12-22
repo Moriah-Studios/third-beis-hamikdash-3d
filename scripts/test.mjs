@@ -13744,6 +13744,7 @@ async function main() {
     await checkMountGrounding(vite);
     await checkAdminUsersDashboard(vite);
     await checkLodHysteresis(vite);
+    await checkPersistentImmutableAssetCache();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -21065,6 +21066,253 @@ async function checkLodHysteresis(vite) {
   geometry.dispose();
   material.dispose();
   console.log('  PASS  thresholds held within 10 % both ways, exact frames stateless, cuts settle at once, shadow map stable');
+}
+
+/** Runs the real public/sw.js against a mocked ServiceWorker scope. Cache storage outlives each worker, as in a browser, so deploys can be simulated. */
+async function checkPersistentImmutableAssetCache() {
+  const vm = await import('node:vm');
+  const swSource = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  const ORIGIN = 'https://mikdash.app';
+  const IMMUTABLE = 'mikdash-immutable-v1';
+  const VENDOR = '/assets/three-vendor-ABC123.js';
+  const TEXTURE = '/textures/jerusalem-limestone-ashlar.webp';
+  const MIME = {
+    js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', webp: 'image/webp', png: 'image/png',
+    json: 'application/json', webmanifest: 'application/manifest+json', html: 'text/html; charset=utf-8',
+  };
+
+  const makeResponse = (body, { status = 200, contentType = MIME.js, type = 'basic', redirected = false } = {}) => {
+    const res = new Response(body, { status, headers: { 'Content-Type': contentType } });
+    // Node's Response cannot carry these browser-set fields, and its clone() would drop them.
+    Object.defineProperties(res, {
+      type: { value: type },
+      redirected: { value: redirected },
+      clone: { value: () => makeResponse(Response.prototype.clone.call(res).body, { status, contentType, type, redirected }) },
+    });
+    return res;
+  };
+
+  const createBrowser = (origin = ORIGIN) => {
+    const store = new Map();
+    const urlOf = (req) => new URL(typeof req === 'string' ? req : req.url, origin).href;
+    const open = (name) => {
+      if (!store.has(name)) store.set(name, new Map());
+      const entries = store.get(name);
+      return {
+        async match(req) { return entries.get(urlOf(req))?.clone(); },
+        async put(req, res) { entries.delete(urlOf(req)); entries.set(urlOf(req), res); },
+        async delete(req) { return entries.delete(urlOf(req)); },
+        async keys() { return [...entries.keys()].map((url) => new Request(url)); },
+      };
+    };
+    const caches = {
+      async open(name) { return open(name); },
+      async has(name) { return store.has(name); },
+      async keys() { return [...store.keys()]; },
+      async delete(name) { return store.delete(name); },
+      async match(req, opts) { return store.get(opts?.cacheName)?.get(urlOf(req))?.clone(); },
+    };
+    class ScopedRequest extends Request {
+      constructor(input, init) { super(typeof input === 'string' ? new URL(input, origin).href : input, init); }
+    }
+    const network = { calls: [], respond: null, claims: 0, unregistered: 0 };
+    const fetchMock = async (req) => {
+      const { pathname } = new URL(urlOf(req));
+      network.calls.push({ pathname, cache: typeof req === 'string' ? 'default' : req.cache });
+      return network.respond(pathname);
+    };
+
+    const startWorker = (source) => {
+      const listeners = {};
+      vm.runInContext(source, vm.createContext({
+        URL, Request: ScopedRequest, Response, Headers, AbortController, setTimeout, clearTimeout, caches, fetch: fetchMock,
+        self: {
+          location: { origin, hostname: new URL(origin).hostname },
+          skipWaiting: async () => undefined,
+          clients: { claim: async () => { network.claims++; } },
+          registration: { unregister: async () => { network.unregistered++; return true; } },
+          addEventListener(type, listener) { listeners[type] = listener; },
+        },
+      }));
+      const lifecycle = async (type) => {
+        const waits = [];
+        listeners[type]({ waitUntil: (p) => waits.push(p) });
+        await Promise.all(waits);
+      };
+      return {
+        install: () => lifecycle('install'),
+        activate: () => lifecycle('activate'),
+        /** Resolves to undefined when the worker leaves the request to the browser. */
+        async request(url, { method = 'GET', mode = 'cors', cache = 'default' } = {}) {
+          const waits = [];
+          let answer;
+          listeners.fetch({
+            request: Object.defineProperty(new Request(new URL(url, origin), { method, cache }), 'mode', { value: mode }),
+            respondWith: (p) => { answer = p; },
+            waitUntil: (p) => waits.push(p),
+          });
+          const response = await answer;
+          await Promise.all(waits);
+          return response;
+        },
+      };
+    };
+    const paths = (name) => [...(store.get(name)?.keys() ?? [])].map((url) => new URL(url).pathname);
+    return { store, open, network, startWorker, paths };
+  };
+
+  /** A server holding one deploy: its page and manifest name the given bundles, and any other bundle is a 404. */
+  const serveDeploy = (assets) => (pathname) => {
+    if (pathname === '/') {
+      return makeResponse(`<div id="app"></div><div id="loader"></div><script src=".${assets[0]}"></script>`, { contentType: MIME.html });
+    }
+    if (pathname === '/offline-manifest.json') {
+      return makeResponse(JSON.stringify({ assets: ['./', ...assets.map((a) => a.slice(1))] }), { contentType: MIME.json });
+    }
+    if (pathname.startsWith('/assets/') && !assets.includes(pathname)) return makeResponse('Not found', { status: 404, contentType: 'text/plain' });
+    return makeResponse(`body of ${pathname}`, { contentType: MIME[pathname.split('.').pop()] ?? 'text/plain' });
+  };
+
+  const versionOf = (source) => source.match(/const CACHE_NAME = '(mikdash-v\d+)';/)[1];
+  const CURRENT = versionOf(swSource);
+  assert.ok(Number(CURRENT.slice('mikdash-v'.length)) >= 108, `public/sw.js must be >= mikdash-v108 (got ${CURRENT})`);
+  const PREVIOUS = 'mikdash-v107';
+  const previousSource = swSource.replace(`const CACHE_NAME = '${CURRENT}';`, `const CACHE_NAME = '${PREVIOUS}';`);
+  const MAX_ENTRIES = Number(swSource.match(/const MAX_IMMUTABLE_ENTRIES = (\d+);/)?.[1]);
+  assert.ok(MAX_ENTRIES > 0, 'public/sw.js must cap the immutable cache');
+
+  // 1. Routing, and a deploy that changes only the main bundle.
+  {
+    const { store, network, startWorker, paths } = createBrowser();
+    network.respond = serveDeploy(['/assets/main-OLD.js', VENDOR]);
+    const before = startWorker(previousSource);
+    await before.install();
+    await before.activate();
+    for (const url of ['/assets/main-OLD.js', VENDOR, TEXTURE, '/basis/basis_transcoder.wasm']) await before.request(url);
+    assert.deepEqual(paths(IMMUTABLE), ['/assets/main-OLD.js', VENDOR], 'only hashed /assets/* belong in the immutable cache');
+    assert.ok(paths(PREVIOUS).includes(TEXTURE) && paths(PREVIOUS).includes('/basis/basis_transcoder.wasm'), 'unhashed files belong in the versioned cache');
+    assert.ok(!paths(PREVIOUS).some((p) => p.startsWith('/assets/')), 'hashed /assets/* must not be stored in the versioned cache');
+    assert.equal(network.calls.find((c) => c.pathname.startsWith('/basis/')).cache, 'reload', 'an unhashed /basis/ miss must skip the HTTP cache');
+
+    store.set('mikdash-immutable-v0', new Map());
+    store.set('mikdash-classroom-offline-v1', new Map());
+    store.set('mikdash-classroom-offline-v2', new Map());
+    store.set('unrelated-cache', new Map());
+    network.respond = serveDeploy(['/assets/main-NEW.js', VENDOR]);
+    const after = startWorker(swSource);
+    await after.install();
+    network.calls.length = 0;
+    network.claims = 0;
+    await after.activate();
+    assert.deepEqual(network.calls, [], 'activate must not use the network: page requests wait until it ends');
+    assert.equal(network.claims, 1);
+    assert.deepEqual([...store.keys()].sort(), [CURRENT, IMMUTABLE, 'mikdash-classroom-offline-v2', 'unrelated-cache'].sort(),
+      'activate must delete stale shell, immutable and classroom caches and keep the current ones');
+
+    assert.equal(await (await after.request(VENDOR)).text(), `body of ${VENDOR}`);
+    assert.equal(await (await after.request('/assets/main-OLD.js')).text(), 'body of /assets/main-OLD.js', 'a tab still open on the old deploy must keep its bundles');
+    assert.deepEqual(network.calls, [], 'unchanged bundles must be cache hits after a deploy, without background revalidation');
+    await after.request('/assets/main-NEW.js');
+    await after.request(TEXTURE);
+    assert.deepEqual(network.calls.map((c) => c.pathname), ['/assets/main-NEW.js', TEXTURE], 'changed bundles and unhashed files must be fetched again');
+    assert.ok(paths(IMMUTABLE).includes('/assets/main-NEW.js') && paths(CURRENT).includes(TEXTURE));
+
+    // Offline: a bundle that only the classroom pack holds is still served.
+    store.get('mikdash-classroom-offline-v2').set(`${ORIGIN}/assets/pack-only-1.js`, makeResponse('from pack'));
+    network.respond = () => { throw new TypeError('offline'); };
+    assert.equal(await (await after.request('/assets/pack-only-1.js')).text(), 'from pack');
+    const page = await after.request('/', { mode: 'navigate' });
+    assert.ok((await page.text()).includes('main-NEW.js'), 'offline navigation must fall back to the stored page');
+  }
+
+  // 2. Pruning removes the oldest unlisted bundles, and never one that the new or previous deploy lists.
+  {
+    const { open, network, startWorker, paths } = createBrowser();
+    const oldLazy = '/assets/old-lazy-1.js';
+    network.respond = serveDeploy(['/assets/main-OLD.js', VENDOR, oldLazy]);
+    await startWorker(previousSource).install();
+    const cache = open(IMMUTABLE);
+    const stale = Array.from({ length: MAX_ENTRIES + 20 }, (_, i) => `/assets/stale-${i}.js`);
+    // The listed bundles are the oldest entries, so age alone would evict them first.
+    for (const asset of [VENDOR, oldLazy, ...stale]) await cache.put(asset, makeResponse(asset));
+    network.respond = serveDeploy(['/assets/main-NEW.js', VENDOR]);
+    const worker = startWorker(swSource);
+    await worker.install();
+    await worker.activate();
+    assert.deepEqual(paths(IMMUTABLE), [VENDOR, oldLazy, ...stale.slice(22)], 'pruning must evict the oldest unlisted bundles down to the cap');
+    assert.equal(paths(IMMUTABLE).length, MAX_ENTRIES);
+  }
+
+  // 3. A deploy with more bundles than the cap keeps them all; without a manifest, age alone decides; storage errors do not stop activation.
+  {
+    const listed = Array.from({ length: MAX_ENTRIES + 40 }, (_, i) => `/assets/chunk-${i}.js`);
+    const large = createBrowser();
+    large.network.respond = serveDeploy(listed);
+    for (const asset of ['/assets/stale-0.js', ...listed]) await large.open(IMMUTABLE).put(asset, makeResponse(asset));
+    const largeWorker = large.startWorker(swSource);
+    await largeWorker.install();
+    await largeWorker.activate();
+    assert.deepEqual(large.paths(IMMUTABLE), listed, 'every bundle of the current deploy must stay, even above the cap');
+
+    const bare = createBrowser();
+    for (const asset of listed) await bare.open(IMMUTABLE).put(asset, makeResponse(asset));
+    await bare.startWorker(swSource).activate();
+    assert.deepEqual(bare.paths(IMMUTABLE), listed.slice(40), 'without a manifest the newest bundles up to the cap must stay');
+
+    const broken = createBrowser();
+    broken.store.set(PREVIOUS, { get() { throw new Error('storage error'); } });
+    for (const asset of listed) await broken.open(IMMUTABLE).put(asset, makeResponse(asset));
+    await broken.startWorker(swSource).activate();
+    assert.ok(!broken.store.has(PREVIOUS) && broken.network.claims === 1, 'a storage error while reading the lists must not stop activation');
+    assert.equal(broken.paths(IMMUTABLE).length, listed.length, 'pruning must be skipped when the lists cannot be read');
+  }
+
+  // 4. A captive portal, school filter or error page is passed through and never stored.
+  {
+    const { network, startWorker, paths } = createBrowser();
+    const worker = startWorker(swSource);
+    for (const [label, options] of Object.entries({
+      'HTML in place of a script': { contentType: MIME.html },
+      redirected: { redirected: true },
+      opaque: { type: 'opaque' },
+      'cross-origin': { type: 'cors' },
+      'not found': { status: 404 },
+      'server error': { status: 503 },
+    })) {
+      network.respond = () => makeResponse('blocked', options);
+      await worker.request(VENDOR);
+      await worker.request(VENDOR, { cache: 'reload' });
+      assert.deepEqual(paths(IMMUTABLE), [], `a ${label} response must not be stored`);
+    }
+    network.respond = serveDeploy([VENDOR]);
+    await worker.request(VENDOR);
+    assert.deepEqual(paths(IMMUTABLE), [VENDOR], 'the real bundle must be stored once the network is clear');
+  }
+
+  // 5. Requests the worker must leave to the browser.
+  {
+    const { store, network, startWorker } = createBrowser();
+    const worker = startWorker(swSource);
+    for (const url of ['/admin', '/admin.html', '/admin/users', '/api', '/api/tours', '/auth', '/auth/google', '/translate', '/translate/fr', 'https://example.com/assets/x-1.js']) {
+      assert.equal(await worker.request(url), undefined, `${url} must bypass the worker`);
+      assert.equal(await worker.request(url, { mode: 'navigate' }), undefined, `${url} navigation must bypass the worker`);
+    }
+    assert.equal(await worker.request(VENDOR, { method: 'POST' }), undefined, 'non-GET requests must bypass the worker');
+    assert.equal(network.calls.length + store.size, 0);
+  }
+
+  // 6. The legacy host removes every mikdash cache and unregisters.
+  {
+    const { store, network, startWorker } = createBrowser('https://mikdash.farbreng.org');
+    for (const name of [IMMUTABLE, CURRENT, PREVIOUS, 'mikdash-classroom-offline-v2', 'unrelated-cache']) store.set(name, new Map());
+    const worker = startWorker(swSource);
+    await worker.install();
+    await worker.activate();
+    assert.deepEqual([...store.keys()], ['unrelated-cache']);
+    assert.equal(network.unregistered, 1);
+    assert.equal(await worker.request(VENDOR), undefined, 'the legacy host worker must not answer requests');
+  }
+  console.log(`  PASS  public/sw.js ${CURRENT}: persistent ${IMMUTABLE} survives deploys, prunes safely, rejects bad responses & clears on the legacy host`);
 }
 
 main().catch((err) => {

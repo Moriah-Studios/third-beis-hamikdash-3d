@@ -9,8 +9,8 @@
  */
 
 export const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
-/** Shell caches of `public/sw.js`, of any version. */
-const SHELL_CACHE_RE = /^mikdash-v\d+$/;
+/** Shell and immutable asset caches of `public/sw.js`, of any version. */
+const SHELL_CACHE_RE = /^mikdash-(?:v|immutable-v)\d+$/;
 export const DEFAULT_OFFLINE_MANIFEST_URL = 'offline-manifest.json';
 export const OFFLINE_CACHE_META_KEY = 'mikdash-offline-cache-meta-v2';
 export const FILTERED_NETWORK_KEY = 'mikdash-filtered-network-v1';
@@ -579,6 +579,7 @@ const ASSET_CONTENT_TYPES: Readonly<Record<string, RegExp>> = {
   glb: /^(?:model\/gltf-binary|application\/octet-stream)$/,
   json: /^application\/json$/,
   bin: /^application\/octet-stream$/,
+  wasm: /^application\/wasm$/,
   webmanifest: /^application\/(?:manifest\+)?json$/,
 };
 
