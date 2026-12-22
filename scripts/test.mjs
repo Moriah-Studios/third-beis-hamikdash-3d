@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -14459,6 +14460,10 @@ async function main() {
     await checkWalkKeys(vite);
     await checkDeferredStartup(vite);
     await checkCoplanarAudit();
+    await checkOfflineManifestIntegrity(vite);
+    await checkEnginePackInactiveSolids(vite);
+    await checkVrFrameRate(vite);
+    await checkPipelineWorkflows();
     await checkPlaythroughMinigames(vite);
     await checkPlaythroughRoutes(vite);
 
@@ -23947,6 +23952,11 @@ async function checkPersistentImmutableAssetCache() {
     assert.equal(await (await after.request('/assets/pack-only-1.js')).text(), 'from pack');
     const page = await after.request('/', { mode: 'navigate' });
     assert.ok((await page.text()).includes('main-NEW.js'), 'offline navigation must fall back to the stored page');
+    // The manifest is stored at install in the shell cache, not in the classroom pack.
+    const list = await after.request('/offline-manifest.json', { cache: 'no-cache' });
+    assert.ok(list.status === 200 && (await list.json()).assets.includes('assets/main-NEW.js'), 'the offline manifest must come from the shell cache');
+    store.get(CURRENT).delete(`${ORIGIN}/offline-manifest.json`);
+    assert.equal((await after.request('/offline-manifest.json')).status, 503, 'without a stored manifest the answer must be an error, not an empty list');
   }
 
   // 2. Pruning removes the oldest unlisted bundles, and never one that the new or previous deploy lists.
@@ -24686,6 +24696,264 @@ async function checkCoplanarAudit() {
     assert.ok(Number.isInteger(coplanarOverlaps.ceilings[name]), `ratchet.json must hold a ceiling of coplanar overlaps for ${name}`);
   }
   console.log('  PASS  clashes in colour, material and texture found; back-to-back, decal, transparent, hidden, coarser and enclosed faces left out');
+}
+
+/** C1, H1, H2: `dist/offline-manifest.json` names every file that the page loads, and only files that exist. */
+async function checkOfflineManifestIntegrity(vite) {
+  console.log('\nOffline manifest integrity (vite.config.ts, scripts/check-dist.mjs, offlineCache.ts)');
+  const { checkDist } = await import('./check-dist.mjs');
+
+  // 1. The plugin sees the bundle after Vite removed chunks from it, and lists workers and WebAssembly.
+  const { default: config } = await vite.ssrLoadModule('/vite.config.ts');
+  const plugin = config.plugins.find(({ name }) => name === 'offline-manifest');
+  assert.equal(plugin.enforce, 'post', 'offline-manifest must run after the plugins of Vite');
+  assert.equal(plugin.generateBundle.order, 'post', 'offline-manifest must run after the generateBundle hooks that delete chunks');
+  const chunk = (name, isEntry = false) => ({ type: 'chunk', name, isEntry });
+  const asset = { type: 'asset' };
+  const emitted = [];
+  plugin.configResolved({ publicDir: path.join(ROOT, 'public') });
+  await plugin.generateBundle.handler.call({ fs: fs.promises, emitFile: (file) => emitted.push(file) }, {}, {
+    'assets/main-A1.js': chunk('main', true),
+    'assets/main-A1.js.map': asset,
+    'assets/kohanim-worker-B2.js': asset,
+    'assets/basis_transcoder-C3.wasm': asset,
+    'assets/translate-D4.js': chunk('translate', true),
+    'assets/admin-E5.js': chunk('admin', true),
+    'assets/admin-E5.css': asset,
+    'admin.html': asset,
+  });
+  const manifest = JSON.parse(emitted.find(({ fileName }) => fileName === 'offline-manifest.json').source);
+  for (const list of [manifest.desktopAssets, manifest.mobileAssets]) {
+    for (const file of ['assets/main-A1.js', 'assets/kohanim-worker-B2.js', 'assets/basis_transcoder-C3.wasm', 'basis/basis_transcoder.js', 'basis/basis_transcoder.wasm']) {
+      assert.ok(list.includes(file), `the offline manifest must list ${file}`);
+    }
+    assert.deepEqual(list.filter((file) => /admin|translate|\.map$|sw\.js|\.html$/.test(file)), [], 'staff pages, source maps and sw.js stay out of the offline manifest');
+  }
+
+  // 2. check-dist.mjs reports each way in which the list and the build can disagree.
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'check-dist-'));
+  try {
+    const files = ['index.html', 'sw.js', 'LICENSE', 'assets/main-A1.js', 'assets/main-A1.js.map', 'assets/worker-B2.js', 'assets/admin-E5.js', 'basis/basis_transcoder.wasm', 'textures/stone.webp', 'textures/stone-512.webp', 'textures/stone.ktx2'];
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(dist, file)), { recursive: true });
+      fs.writeFileSync(path.join(dist, file), '');
+    }
+    const shared = ['./', 'assets/main-A1.js', 'assets/worker-B2.js', 'basis/basis_transcoder.wasm'];
+    const problemsOf = (desktop, mobile = [...desktop.filter((f) => f !== 'textures/stone.webp'), 'textures/stone-512.webp']) => {
+      fs.writeFileSync(path.join(dist, 'offline-manifest.json'), JSON.stringify({ version: '1', assets: desktop, desktopAssets: desktop, mobileAssets: mobile }));
+      return checkDist(dist).problems;
+    };
+    const full = [...shared, 'textures/stone.webp'];
+    assert.deepEqual(problemsOf(full), []);
+    assert.deepEqual(problemsOf([...full, 'assets/classroom-Z9.js']), ['listed, but not in the build: assets/classroom-Z9.js'], 'a deleted chunk');
+    assert.deepEqual(problemsOf(full.filter((f) => f !== 'assets/worker-B2.js')), ['in the build, but not listed: assets/worker-B2.js'], 'a worker');
+    assert.deepEqual(problemsOf(full.filter((f) => !f.startsWith('basis/'))), ['in the build, but not listed: basis/basis_transcoder.wasm'], 'WebAssembly');
+    assert.deepEqual(problemsOf(full, [...shared.slice(0, 2), 'basis/basis_transcoder.wasm', 'textures/stone-512.webp']), ['missing from "mobileAssets": assets/worker-B2.js'], 'code that only desktops get');
+    assert.equal(problemsOf([...full, 'assets/admin-E5.js']).length, 1, 'a staff page');
+    assert.equal(problemsOf([...full, '../package.json']).length, 1, 'a path outside the build');
+    assert.ok(problemsOf([]).some((problem) => problem.includes('must be a list of paths')), 'an empty list');
+    fs.rmSync(path.join(dist, 'offline-manifest.json'));
+    assert.equal(checkDist(dist).problems.length, 1, 'no manifest');
+  } finally {
+    fs.rmSync(dist, { recursive: true });
+  }
+
+  // 3. The real build, if there is one of this configuration. CI runs check-dist.mjs itself, after its build.
+  const built = path.join(ROOT, 'dist/offline-manifest.json');
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs > fs.statSync(path.join(ROOT, 'vite.config.ts')).mtimeMs) {
+    assert.deepEqual(checkDist(path.join(ROOT, 'dist')).problems, []);
+  } else {
+    console.log('  NOTE  No current dist/offline-manifest.json. Run "npm run build" first to check the built list.');
+  }
+
+  // 4. Without a manifest, the classroom pack still finds the WebAssembly that this session loaded.
+  const { discoverClassroomAssets } = await vite.ssrLoadModule('/src/engine/offlineCache.ts');
+  const saved = { window: globalThis.window, fetch: globalThis.fetch };
+  const { getEntriesByType } = performance;
+  try {
+    globalThis.window = { location: { origin: 'https://mikdash.app', pathname: '/', href: 'https://mikdash.app/' } };
+    globalThis.fetch = async () => new Response('', { status: 503 });
+    performance.getEntriesByType = () => [{ name: 'https://mikdash.app/basis/basis_transcoder.wasm' }, { name: 'https://mikdash.app/api/me' }];
+    const urls = await discoverClassroomAssets();
+    assert.ok(urls.includes('https://mikdash.app/basis/basis_transcoder.wasm'), 'offlineCache.ts must keep loaded .wasm files');
+    assert.ok(!urls.includes('https://mikdash.app/api/me'));
+  } finally {
+    performance.getEntriesByType = getEntriesByType;
+    Object.assign(globalThis, saved);
+  }
+  console.log('  PASS  The offline manifest matches the build: no missing entries, no unlisted runtime files');
+}
+
+/** C2: the modular export leaves out a solid only when it is air at every sample. */
+async function checkEnginePackInactiveSolids(vite) {
+  console.log('\nEngine pack: inactive walk solids (scripts/export-engine-pack.mjs)');
+  const { serializeSolid } = await import('./export-engine-pack.mjs');
+  const solid = (top, x = [0, 4], z = [0, 4]) => ({ x, z, base: 1, noFloor: true, top });
+
+  assert.equal(serializeSolid(solid(() => -Infinity)), null, 'air everywhere');
+  assert.equal(serializeSolid(solid(() => 3)).y1, 3);
+  const ring = serializeSolid(solid((x, z) => (Math.hypot(x - 2, z - 2) > 1.5 && Math.hypot(x - 2, z - 2) < 2 ? 3 : -Infinity)));
+  assert.ok(ring.shape === 'heightfield' && ring.y1 === 3, 'a ring with air at its center and corners must stay');
+  const speck = serializeSolid(solid((x, z) => (x < 0.25 && z > 3.75 && z < 4 && x > 0 ? 3 : -Infinity)));
+  assert.equal(speck.rows.flat().length, 1, 'one filled cell is enough to keep a solid');
+  assert.throws(() => serializeSolid(solid((x) => (x === 0 ? 3 : -Infinity))), /thinner than the grid/, 'a solid that the grid misses must fail, not vanish');
+  assert.throws(() => serializeSolid(solid(() => NaN)), /without a height/, 'a broken height must fail, not vanish');
+
+  const fly = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const walk = new fly.WalkGround();
+  walk.setShittah({ ...DEFAULT_SHITTAH });
+  try {
+    for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+      const second = era.startsWith('bayis_sheni');
+      walk.setEra(era);
+      fly.setHakhelPlatformActive(false);
+      const inactive = walk.solids.filter((s) => serializeSolid(s) === null);
+      assert.equal(inactive.length, second ? 2 : 0, `${era}: only the Hakhel Bimah and its stairs are inactive`);
+      if (!second) continue;
+      fly.setHakhelPlatformActive(true);
+      assert.ok(inactive.every((s) => serializeSolid(s)?.y1 > s.base), `${era}: the same solids must be exported when the Bimah stands`);
+    }
+  } finally {
+    fly.setHakhelPlatformActive(false);
+  }
+  walk.setEra('bayis_sheni');
+  const curved = walk.solids.find((s) => s.x[0] === 3.8 && s.x[1] === 22.2 && s.z[0] === 58.5 && s.z[1] === 76.5 && !Number.isFinite(s.top(13, 67.5)));
+  assert.ok(curved && serializeSolid(curved).rows.flat().length > 0, 'the curved tiers at x 3.8 to 22.2, z 58.5 to 76.5 are open at the center and must stay');
+  console.log('  PASS  Only solids that are air at every sample are left out');
+}
+
+/** M4: the refresh rate of a headset follows the rates it supports, the device and the measured frame time. */
+async function checkVrFrameRate(vite) {
+  console.log('\nWebXR refresh rate (src/engine/vrController.ts)');
+  const THREE = await import('three');
+  const { createVRController, usableFrameRates, VrFrameRateGovernor } = await vite.ssrLoadModule('/src/engine/vrController.ts');
+
+  assert.deepEqual(usableFrameRates(new Float32Array([120, 60, 72, 90, 72, 144, NaN])), [72, 90, 120]);
+  assert.deepEqual(usableFrameRates(null), []);
+  for (const [rates, standalone, base] of [
+    [[72, 80, 90, 120], true, 72], [[72, 80, 90, 120], false, 90], [[90, 120], true, 90], [[120], false, 120],
+    [[72, 89.99, 120], false, 89.99], [[60], true, null], [undefined, false, null],
+  ]) assert.equal(new VrFrameRateGovernor(rates, standalone).base, base, `start of ${rates} on ${standalone ? 'a standalone' : 'a PC'} headset`);
+
+  // Run the real controller in a headset that shows a frame at the first refresh after it is drawn.
+  const pen = new Proxy({}, { get: (_, key) => (key === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop() {} })), set: () => true });
+  const saved = new Map(['document', 'navigator', 'window'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const define = (key, value) => Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const play = async ({ rates, cost, standalone = true, minutes = 2, refuse = () => false, ownRate = 90, after }) => {
+    const asked = [];
+    const session = Object.assign(new EventTarget(), {
+      inputSources: [],
+      frameRate: ownRate,
+      requestReferenceSpace: async () => ({}),
+      async end() { session.dispatchEvent(new Event('end')); },
+    });
+    if (rates) {
+      session.supportedFrameRates = new Float32Array(rates);
+      session.updateTargetFrameRate = async (rate) => {
+        asked.push(rate);
+        if (refuse(rate)) throw new Error('NotSupportedError');
+        session.frameRate = rate;
+      };
+    }
+    const xr = {
+      enabled: false, isPresenting: false, getController: () => new THREE.Group(), getCamera: () => new THREE.ArrayCamera(), getReferenceSpace: () => null,
+      getFoveation: () => 1, setFoveation() {}, setReferenceSpaceType() {}, setFramebufferScaleFactor() {}, async setSession() {},
+    };
+    define('navigator', { userAgent: standalone ? 'OculusBrowser Quest 3' : 'Windows NT 10.0', xr: { requestSession: async () => session } });
+    const vr = createVRController({ renderer: { xr }, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() });
+    assert.equal(await vr.enterVR(), true);
+    let sharpness = 0;
+    for (let ms = 0; ms < minutes * 60_000;) {
+      after?.(ms, session);
+      const period = 1000 / session.frameRate;
+      const frame = period * Math.ceil(cost(vr.renderScale, ms) / period - 1e-6);
+      vr.update(frame / 1000);
+      ms += frame;
+      sharpness = vr.renderScale;
+      if (asked.length !== play.seen) { play.seen = asked.length; await null; await null; await null; }
+    }
+    const { frameRate } = session;
+    await vr.exitVR();
+    vr.dispose();
+    return { asked, frameRate, sharpness };
+  };
+  try {
+    define('document', { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) });
+    define('window', { localStorage: { getItem: () => null, setItem() {} } });
+    const quest = [72, 80, 90, 120];
+    const load = (ms) => (scale) => 3 + (ms - 3) * scale ** 2;
+
+    const light = await play({ rates: quest, cost: load(7) });
+    assert.deepEqual(light, { asked: [72, 80, 90, 120], frameRate: 120, sharpness: 1 }, 'a light scene must reach 120 Hz, one step at a time');
+
+    const middle = await play({ rates: quest, cost: load(12), minutes: 10 });
+    assert.deepEqual(middle.asked.slice(0, 4), [72, 80, 90, 80], 'missed frames at 90 Hz must bring back 80 Hz');
+    assert.ok(middle.frameRate === 80 && middle.sharpness === 1, `80 Hz at full sharpness fits 12 ms (got ${middle.frameRate} Hz at ${middle.sharpness})`);
+    assert.ok(middle.asked.filter((rate) => rate === 90).length <= 4, `retries must become rare (got ${middle.asked})`);
+
+    const heavy = await play({ rates: quest, cost: load(18) });
+    assert.ok(heavy.asked.every((rate) => rate === 72) && heavy.sharpness < 1, 'a heavy scene must stay at 72 Hz and give up sharpness');
+
+    const pc = await play({ rates: quest, cost: load(7), standalone: false });
+    assert.deepEqual(pc.asked, [90, 120], 'a PC headset must start at 90 Hz');
+    const slowPc = await play({ rates: quest, cost: () => 13, standalone: false });
+    assert.deepEqual(slowPc.asked.slice(0, 3), [90, 80, 72], 'a PC that misses 90 Hz at the lowest sharpness must slow down');
+
+    const crowd = await play({ rates: [72, 90], cost: (scale, ms) => (ms < 40_000 ? 8 : 12.5), minutes: 1.5 });
+    assert.deepEqual(crowd.asked, [72, 90, 72], 'a raised rate must be dropped when the scene becomes heavy');
+    assert.equal(crowd.sharpness, 1, 'a raised rate must be dropped before sharpness is');
+
+    const hot = await play({ rates: [72, 90], cost: load(7), minutes: 1, after: (ms, session) => { if (ms > 30_000 && ms < 30_050) session.frameRate = 72; } });
+    assert.deepEqual(hot.asked, [72, 90], 'a headset that slows itself must be left alone for a while');
+
+    assert.deepEqual((await play({ rates: quest, cost: load(7), refuse: () => true })).asked, [72], 'a refusal must not be repeated');
+    assert.deepEqual((await play({ rates: null, cost: load(7), ownRate: 72 })).asked, [], 'a headset without rate control keeps its rate');
+    assert.deepEqual((await play({ rates: [60], cost: load(7), ownRate: 60 })).asked, [], 'a rate below 72 Hz must not be asked for');
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+  console.log('  PASS  Headsets start at a safe rate, rise to 80, 90 or 120 Hz when frames keep pace, and fall back when they do not');
+}
+
+/** H2, H3, H7: CI checks the finished build, and the Unreal build cannot pass without having compiled. */
+async function checkPipelineWorkflows() {
+  console.log('\nPipeline workflows (.github/workflows)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const guard = read('.github/workflows/ci-guard.yml');
+  const at = (step) => {
+    assert.ok(guard.includes(step), `ci-guard.yml must run "${step}"`);
+    return guard.indexOf(step);
+  };
+  assert.ok(at('npm run build') < at('node scripts/check-dist.mjs'), 'check-dist.mjs reads the build, so it must run after it');
+  assert.ok(at('npm run export:engine -- --data-only --modular') < at('node scripts/validate-engine-pack.mjs'), 'the pack must be validated after it is exported');
+
+  // An unknown secret is an empty string and no error, so compare the names with the ones in the setup guide.
+  const guide = read('engines/unreal/README.md');
+  for (const file of fs.readdirSync(path.join(ROOT, '.github/workflows'))) {
+    for (const [, name] of read(`.github/workflows/${file}`).matchAll(/secrets\.(EPIC_\w+)/g)) {
+      assert.ok(guide.includes(`\`${name}\``), `${file} reads ${name}, which engines/unreal/README.md does not name`);
+    }
+  }
+  const compile = read('.github/workflows/build-unreal-plugin.yml').split('compile-ue5-plugin:')[1];
+  assert.ok(compile.includes('environment: unreal-build'), 'the Epic secrets belong to the unreal-build environment');
+  const login = /run: \|\n((?: {10}.*\n)+)/.exec(compile)[1].replace(/^ {10}/gm, '');
+  const summary = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'epic-login-')), 'summary.md');
+  try {
+    assert.throws(
+      () => execFileSync('bash', ['-e', '-c', login], { env: { PATH: process.env.PATH, EPIC_USER: '', EPIC_TOKEN: '', GITHUB_STEP_SUMMARY: summary }, stdio: 'pipe' }),
+      ({ status, stdout }) => status === 1 && /^::error .*EPIC_GHCR_USERNAME EPIC_GHCR_TOKEN/.test(String(stdout)),
+      'a missing Epic secret must fail the job and name the secret',
+    );
+    assert.ok(fs.readFileSync(summary, 'utf8').includes('not compiled'));
+  } finally {
+    fs.rmSync(path.dirname(summary), { recursive: true });
+  }
+  assert.ok(!/^ +if:.*epic/m.test(compile), 'no later step may be skipped for want of a secret');
+  console.log('  PASS  CI checks dist/ and the engine pack, and the Unreal build fails without its secrets');
 }
 
 main().catch((err) => {

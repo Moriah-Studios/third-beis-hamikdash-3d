@@ -90,6 +90,7 @@ jobs:
           python3 engines/unreal/test_archive.py
 
   compile-ue5-plugin:
+    environment: unreal-build
     needs: verify-unreal-plugin
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -97,26 +98,27 @@ jobs:
     env:
       UE_VERSION: ${{ inputs.ue_version || '5.5' }}
     steps:
-      - name: Check Epic container access
-        id: epic
+      - name: Sign in to the Epic container registry
         env:
-          EPIC_USER: ${{ secrets.EPIC_GHCR_USER }}
+          EPIC_USER: ${{ secrets.EPIC_GHCR_USERNAME }}
           EPIC_TOKEN: ${{ secrets.EPIC_GHCR_TOKEN }}
         run: |
-          if [[ -z "$EPIC_USER" || -z "$EPIC_TOKEN" ]]; then
-            echo 'Skipped Unreal compilation. Both EPIC_GHCR_USER and EPIC_GHCR_TOKEN are required.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          missing=()
+          [[ -n "$EPIC_USER" ]] || missing+=(EPIC_GHCR_USERNAME)
+          [[ -n "$EPIC_TOKEN" ]] || missing+=(EPIC_GHCR_TOKEN)
+          if (( ${#missing[@]} )); then
+            message="The plugin was not compiled. The unreal-build environment has no secret named: ${missing[*]}. See engines/unreal/README.md."
+            echo "::error title=Missing Epic registry credentials::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           printf '%s' "$EPIC_TOKEN" | docker login ghcr.io -u "$EPIC_USER" --password-stdin
-          echo 'enabled=true' >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: steps.epic.outputs.enabled == 'true'
         with:
           persist-credentials: false
 
       - name: Package Linux plugin with Unreal Automation Tool
-        if: steps.epic.outputs.enabled == 'true'
         run: |
           set -euo pipefail
           trap 'docker logout ghcr.io' EXIT
@@ -132,7 +134,6 @@ jobs:
           sudo cp engines/unreal/LICENSE "package/$PLUGIN/"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: steps.epic.outputs.enabled == 'true'
         with:
           name: ${{ env.PLUGIN }}-UE${{ env.UE_VERSION }}-Linux
           path: package/

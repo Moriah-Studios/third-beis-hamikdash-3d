@@ -74,6 +74,9 @@ function mobileTextures(): Plugin {
   };
 }
 
+/** Files that the page loads while it runs. The bundles of web workers reach the build as `.js` assets, not as chunks. */
+const RUNTIME_FILE = /\.(?:m?js|wasm|css|woff2?|webp|ktx2|png|svg|mp3|glb|bin|webmanifest)$/i;
+
 async function collectPublicAssets(
   fsApi: { readdir(path: string): Promise<string[]>; stat(path: string): Promise<{ isDirectory(): boolean }> },
   dir: string,
@@ -93,7 +96,7 @@ async function collectPublicAssets(
     try {
       const st = await fsApi.stat(full);
       if (st.isDirectory()) out.push(...(await collectPublicAssets(fsApi, full, rel)));
-      else if (/\.(?:webp|ktx2|png|svg|mp3|glb|bin|webmanifest)$/i.test(name)) out.push(rel);
+      else if (RUNTIME_FILE.test(name)) out.push(rel);
     } catch {
       // Skip unreadable entries.
     }
@@ -101,14 +104,20 @@ async function collectPublicAssets(
   return out;
 }
 
-/** Emit `offline-manifest.json` listing all main runtime chunks, tier-matched mobile/desktop textures & models, and public classroom assets. */
+/**
+ * Emit `offline-manifest.json` listing all main runtime chunks, workers, tier-matched mobile/desktop textures & models, and public classroom assets.
+ * It must run after every other plugin: late in `generateBundle`, Vite removes the chunks that held only CSS and the entry chunks
+ * that held only imports (index.html takes those over). A list made before that names files that do not exist.
+ * `scripts/check-dist.mjs` compares the list with `dist/`.
+ */
 function offlineManifest(): Plugin {
   let publicDir = '';
   return {
     name: 'offline-manifest',
     apply: 'build',
+    enforce: 'post',
     configResolved(config) { publicDir = config.publicDir; },
-    async generateBundle(_options, bundle) {
+    generateBundle: { order: 'post', async handler(_options, bundle) {
       const shared = new Set<string>(['./', 'manifest.webmanifest']);
       const emittedMobileTex = new Map<string, string>();
       const translateOnly = new Set<string>();
@@ -124,11 +133,11 @@ function offlineManifest(): Plugin {
           emittedMobileTex.set(fileName.replace(/-(?:512|1024)\.webp$/i, '.webp'), fileName);
           continue;
         }
-        if (item.type === 'chunk' || /\.(?:css|woff2?|webp|ktx2|png|svg|mp3|glb|bin)$/i.test(fileName)) {
+        if (item.type === 'chunk' || RUNTIME_FILE.test(fileName)) {
           shared.add(fileName);
         }
       }
-      for (const subdir of ['icons', 'audio', 'data']) {
+      for (const subdir of ['icons', 'audio', 'data', 'basis']) {
         for (const rel of await collectPublicAssets(this.fs, `${publicDir}/${subdir}`, subdir)) {
           shared.add(rel);
         }
@@ -148,7 +157,7 @@ function offlineManifest(): Plugin {
         fileName: 'offline-manifest.json',
         source: JSON.stringify({ version, assets: desktopAssets, desktopAssets, mobileAssets }, null, 2),
       });
-    },
+    } },
   };
 }
 

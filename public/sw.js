@@ -12,7 +12,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v116';
+const CACHE_NAME = 'mikdash-v117';
 // Content-hashed /assets/* only. Leave this version alone on a normal deploy; bump it only to discard every stored bundle.
 const IMMUTABLE_CACHE_NAME = 'mikdash-immutable-v1';
 // Above this count, activate removes the oldest bundles that neither the new nor the previous deploy lists.
@@ -222,6 +222,16 @@ async function handleCacheFirst(request, event, revalidateInBackground, cacheNam
   return response;
 }
 
+/** The list of this deploy comes from the network. Offline, use the copy that `precache` stored in this version's cache. */
+async function handleOfflineManifest(request) {
+  try {
+    return await fetch(new Request(request.url, { cache: 'no-cache' }));
+  } catch {
+    const stored = await matchAsset(await caches.open(CACHE_NAME), OFFLINE_MANIFEST_URL);
+    return stored ?? new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
+  }
+}
+
 async function precache() {
   const cache = await caches.open(CACHE_NAME);
   // Without the real app page there is nothing to open offline. Fail, and let the browser try again later.
@@ -327,10 +337,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname === '/offline-manifest.json') {
-    event.respondWith(
-      fetch(new Request(request.url, { cache: 'no-cache' })).catch(() => caches.match(request, { cacheName: OFFLINE_CACHE_NAME }).then((hit) => hit ?? new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } }))),
-    );
+  if (url.pathname === OFFLINE_MANIFEST_URL) {
+    event.respondWith(handleOfflineManifest(request));
     return;
   }
 

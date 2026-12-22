@@ -9,7 +9,7 @@
  *   <out>/
  *   ├── LICENSE                 (GNU GPL v3.0 copied from repo root)
  *   ├── manifest.json           (schema, license, coordinate system, hashes, GPU audit)
- *   ├── data/                   (10 engine-agnostic JSON files compiled via Vite SSR)
+ *   ├── data/                   (12 engine-agnostic JSON files compiled via Vite SSR, 14 with --modular)
  *   │   ├── assemblies.json + colliders.json (--modular)
  *   │   ├── dimensions.json
  *   │   ├── herodianMount.json
@@ -21,7 +21,8 @@
  *   │   ├── events.json
  *   │   ├── stories.json
  *   │   ├── playthroughs.json
- *   │   └── keilim.json
+ *   │   ├── keilim.json
+ *   │   └── radiosity.json
  *   └── models/                 (binary glTF 2.0 .glb exports, skipped in --data-only)
  *       ├── shared/terrain_jerusalem.glb + shittos/<variantId>.glb (--modular)
  *       ├── eras/<eraId>.glb
@@ -38,7 +39,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 import { assertChelParity } from './lib/shittahParity.mjs';
@@ -433,7 +434,9 @@ async function extractKeilimCatalog(keilimMod, dimsMod) {
 // Legacy WalkGround solids expose a top(x,z) function. Serialize constant boxes
 // directly. Preserve cutouts on rotated walls, tunnel decks and sheared ramps as
 // rows of occupied cells rather than filling their entire bounding rectangles.
-function serializeSolid({ x: [x0, x1], z: [z0, z1], base: y0, noFloor, top }) {
+// Returns null for a solid that is air everywhere, such as the Hakhel Bimah on an ordinary day: `top` is -Infinity
+// at every sample. Air at the center alone proves nothing, because curved steps and pierced decks are open there.
+export function serializeSolid({ x: [x0, x1], z: [z0, z1], base: y0, noFloor, top }) {
   const bounds = { x0, x1, z0, z1, y0, ...(noFloor ? { noFloor: true } : {}) };
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const center = top(cx, cz);
@@ -457,6 +460,7 @@ function serializeSolid({ x: [x0, x1], z: [z0, z1], base: y0, noFloor, top }) {
     const runs = [];
     for (let i = 0; i < nx; i++) {
       const y = top(x0 + (i + 0.5) * (x1 - x0) / nx, z);
+      assert(!Number.isNaN(y), 'Walk solid without a height: ' + JSON.stringify(bounds));
       if (!Number.isFinite(y)) continue;
       y1 = Math.max(y1, y);
       const last = runs.at(-1);
@@ -466,7 +470,11 @@ function serializeSolid({ x: [x0, x1], z: [z0, z1], base: y0, noFloor, top }) {
     }
     rows.push(runs);
   }
-  assert(Number.isFinite(y1), 'Empty walk solid: ' + JSON.stringify(bounds));
+  if (y1 === -Infinity) {
+    // A solid that has a height at a corner or the center is there, but too thin for the grid. Never drop that one.
+    assert(![center, ...corners].some(Number.isFinite), 'Walk solid thinner than the grid: ' + JSON.stringify(bounds));
+    return null;
+  }
   return { ...bounds, y1, shape: 'heightfield', nx, nz, rows };
 }
 
@@ -514,13 +522,17 @@ async function modularData(vite, { eras, dataOnly }, { rampY }, { DEFAULT_SHITTA
   };
   const walk = new WalkGround();
   const cache = new WeakMap();
+  const inactive = new Set();
   // Vite SSR loads the TypeScript class directly. Read the canonical WalkGround
   // snapshot here so every era follows the same floors and noFloor walls as the viewer.
   const snapshot = (options) => {
     walk.setShittah({ ...DEFAULT_SHITTAH, ...options });
-    return walk.solids.map((solid) => {
+    return walk.solids.flatMap((solid) => {
       if (!cache.has(solid)) cache.set(solid, serializeSolid(solid));
-      return cache.get(solid);
+      const box = cache.get(solid);
+      if (box) return [box];
+      inactive.add(`${walk.era} x ${solid.x.join('..')} z ${solid.z.join('..')}`);
+      return [];
     });
   };
   for (const eraId of ALL_ERAS) {
@@ -570,6 +582,7 @@ async function modularData(vite, { eras, dataOnly }, { rampY }, { DEFAULT_SHITTA
       deltas[id] = delta;
     }
   }
+  if (inactive.size) console.log(`  Left out ${inactive.size} inactive walk solids (air everywhere):\n    ${[...inactive].join('\n    ')}`);
   return { assemblies, colliders };
 }
 
@@ -1412,7 +1425,10 @@ async function main() {
   });
 }
 
-main().catch((err) => {
-  console.error('Export failed:', err instanceof Error ? err.stack ?? err.message : err);
-  process.exitCode = 1;
-});
+// Tests import `serializeSolid`, so export only when this file is the command.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error('Export failed:', err instanceof Error ? err.stack ?? err.message : err);
+    process.exitCode = 1;
+  });
+}

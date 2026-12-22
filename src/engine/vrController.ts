@@ -124,6 +124,83 @@ const VR_SCALE_MAX = 1;
 const standaloneHeadset = (): boolean =>
   typeof navigator !== 'undefined' && /Android|OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
 
+/** Hz. Below 72 a headset flickers. Above 120 there is no time left to draw this scene. */
+const VR_RATE_MIN = 72;
+const VR_RATE_MAX = 120;
+/** Hz. A PC headset starts here. A standalone headset has to reach it first. */
+const VR_RATE_DESKTOP = 90;
+/** Headsets may report 89.99 for 90. */
+const VR_RATE_SLACK = 0.5;
+
+/** The rates worth asking a headset for (72, 80, 90 and 120 Hz on a Quest), slowest first. */
+export function usableFrameRates(supported: Iterable<number> | null | undefined): number[] {
+  return [...new Set(supported ?? [])]
+    .filter((rate) => rate >= VR_RATE_MIN - VR_RATE_SLACK && rate <= VR_RATE_MAX + VR_RATE_SLACK)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * Chooses the refresh rate of a headset from its supported rates, the kind of device and the measured frame time.
+ * A session starts at a rate that the device should hold: 72 Hz on a standalone headset, up to 90 Hz on a PC headset.
+ * The next higher rate is tried when the picture is at full sharpness and the frames have kept pace for 10 s. If frames
+ * are then missed, the raised rate is the first thing to go, and each retry waits twice as long as the one before.
+ * It holds no XR objects, so that tests can run it.
+ */
+export class VrFrameRateGovernor {
+  readonly rates: readonly number[];
+  /** The rate in use, or null while the headset has not granted one. A headset without rate control stays at null. */
+  rate: number | null = null;
+  /** The rate that the device should hold. Null when the headset offers no usable rate. */
+  base: number | null;
+  private calmSince: number | null = null;
+  private noRaiseUntil = 0;
+  private holdMs = 60_000;
+
+  constructor(supported: Iterable<number> | null | undefined, standalone: boolean) {
+    this.rates = usableFrameRates(supported);
+    this.base = this.below((standalone ? VR_RATE_MIN : VR_RATE_DESKTOP) + 2 * VR_RATE_SLACK) ?? this.rates[0] ?? null;
+  }
+
+  private below(rate: number): number | undefined {
+    return this.rates.filter((r) => r < rate - VR_RATE_SLACK).pop();
+  }
+
+  private waitLonger(now: number): void {
+    this.noRaiseUntil = now + this.holdMs;
+    this.holdMs *= 2;
+  }
+
+  /** The rate that the headset reports. It may refuse a request, or slow itself down when it is hot or low on power. */
+  observe(reported: number, now: number): void {
+    if (this.rate === null || Math.abs(reported - this.rate) <= VR_RATE_SLACK) return;
+    if (reported < this.rate) this.waitLonger(now);
+    this.rate = reported;
+    this.calmSince = null;
+  }
+
+  /** The rate to ask for now, or null to stay. Times are in milliseconds; `scale` is the render scale in use. */
+  next(now: number, frameMs: number, periodMs: number, scale: number): number | null {
+    const { rate, base } = this;
+    if (rate === null || base === null) return null;
+    if (frameMs > periodMs * 1.12) {
+      this.calmSince = null;
+      const lower = this.below(rate);
+      // At the base rate, sharpness goes first (`governRenderScale`) and the rate only when no sharpness is left to give.
+      if (lower === undefined || (rate <= base + VR_RATE_SLACK && scale > VR_SCALE_MIN + 1e-6)) return null;
+      this.base = Math.min(base, lower);
+      this.waitLonger(now);
+      return lower;
+    }
+    const higher = this.rates.find((r) => r > rate + VR_RATE_SLACK);
+    if (higher === undefined || frameMs > periodMs * 1.04 || scale < VR_SCALE_MAX - 1e-6) {
+      this.calmSince = null;
+      return null;
+    }
+    this.calmSince ??= now;
+    return now - this.calmSince >= 10_000 && now >= this.noRaiseUntil ? higher : null;
+  }
+}
+
 type VRTabId = 'move' | 'eras' | 'shittos' | 'play' | 'options';
 type VRShittahSubTab = 'presets' | 'all';
 type VRPlaySubTab = 'playthroughs' | 'stories' | 'tours' | 'awe';
@@ -407,6 +484,8 @@ export function createVRController(options: VRControllerOptions): VRController {
   let govMinPeriod = Infinity;
   let govFast = 0;
   let govClock = 0;
+  let rateGovernor = new VrFrameRateGovernor(null, false);
+  let ratePending = false;
   let session: XRSession | null = null;
   let entering: Promise<boolean> | null = null;
   let exiting: Promise<void> | null = null;
@@ -436,7 +515,7 @@ export function createVRController(options: VRControllerOptions): VRController {
   let prevLeftStickPressed = false;
   let prevRightStickPressed = false;
   let prevRightGripPressed = false;
-  // What the panel showed when it was last compared, field by field. The loop runs at 72–90 Hz: comparing
+  // What the panel showed when it was last compared, field by field. The loop runs at 72–120 Hz: comparing
   // scalars against these makes no string, array or closure, where one long signature string was built per frame.
   const panelNow: unknown[] = [];
   const panelSeen: unknown[] = [];
@@ -2531,24 +2610,46 @@ export function createVRController(options: VRControllerOptions): VRController {
   const hands = [bind(0), bind(1)];
   hands[0]!.controller.add(wristBadge);
 
-  /** Ask the headset for 72 Hz when it offers it. A headset without frame-rate control keeps its own rate. */
-  function requestFrameRate(target: XRSession): void {
+  /** Begin a session at the rate that suits the device. A headset without frame-rate control keeps its own rate. */
+  function startFrameRate(target: XRSession): void {
+    ratePending = false;
+    const adjustable = typeof target.updateTargetFrameRate === 'function';
+    rateGovernor = new VrFrameRateGovernor(adjustable ? target.supportedFrameRates : null, standaloneHeadset());
+    if (rateGovernor.base !== null) requestFrameRate(target, rateGovernor.base);
+  }
+
+  function requestFrameRate(target: XRSession, rate: number): void {
+    const governor = rateGovernor;
+    // The headset may refuse. Its own rate is fine, so do not ask again in this session.
+    const refused = (): void => {
+      governor.rate = null;
+      if (governor === rateGovernor) ratePending = false;
+    };
+    ratePending = true;
     try {
-      const rates = target.supportedFrameRates;
-      if (!rates || !target.updateTargetFrameRate || !Array.from(rates).includes(72)) return;
-      target.updateTargetFrameRate(72).catch(() => { /* The headset may refuse; its own rate is fine. */ });
+      target.updateTargetFrameRate(rate).then(() => {
+        governor.rate = rate;
+        if (governor !== rateGovernor) return;
+        ratePending = false;
+        measureAgain();
+      }, refused);
     } catch {
-      // Frame-rate control is optional.
+      refused();
     }
+  }
+
+  /** Forget the measured frame time: it belongs to an earlier refresh rate or session. */
+  function measureAgain(): void {
+    govEma = govFrames = govCalmSince = govFast = 0;
+    govMinPeriod = Infinity;
   }
 
   function resetRenderScale(): void {
     renderScale = standaloneHeadset() ? 0.85 : VR_SCALE_MAX;
-    scaleSent = 0;
-    govEma = govFrames = govCalmSince = govChangedAt = govNoRaiseUntil = govFast = govClock = 0;
+    measureAgain();
+    scaleSent = govChangedAt = govNoRaiseUntil = govClock = 0;
     govRaisedAt = -Infinity;
     govHoldMs = 15_000;
-    govMinPeriod = Infinity;
   }
 
   /** Pass the render scale to the headset for the frames to come. Only headsets with viewport scaling honour it. */
@@ -2569,6 +2670,7 @@ export function createVRController(options: VRControllerOptions): VRController {
   /**
    * Keep the frame time of the headset in range. A frame time above 15.5 ms lowers the render scale
    * (down to 0.65 at the least), stepping faster on a reprojection cliff; a calm frame time for 3 s raises it again.
+   * `VrFrameRateGovernor` moves the refresh rate on the same measurements.
    */
   function governRenderScale(dtSeconds: number): void {
     const ms = dtSeconds * 1000;
@@ -2588,6 +2690,14 @@ export function createVRController(options: VRControllerOptions): VRController {
     const slowAbove = period > 15.5 / 1.08 ? period * 1.12 : 15.5;
     const calmBelow = Math.max(11, period * 1.04);
     const now = govClock;
+    if (!ratePending && session) {
+      if (reported && reported > 0) rateGovernor.observe(reported, now);
+      const rate = rateGovernor.next(now, govEma, period, renderScale);
+      if (rate !== null) {
+        requestFrameRate(session, rate);
+        return;
+      }
+    }
     if (govEma > slowAbove) {
       const severe = govEma > period * 1.45;
       govCalmSince = 0;
@@ -2949,7 +3059,7 @@ export function createVRController(options: VRControllerOptions): VRController {
       xr.setFramebufferScaleFactor(!supportsViewportScale && standaloneHeadset() ? 0.85 : 1);
       xr.setFoveation?.(foveationLevel);
       resetRenderScale();
-      requestFrameRate(requested);
+      startFrameRate(requested);
       const ready = xr.setSession(requested);
       requested.addEventListener('end', finish);
       requested.addEventListener('inputsourceschange', onInputSourcesChange);

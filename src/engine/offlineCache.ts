@@ -2,7 +2,7 @@
  * Offline Classroom Pre-Cache & Filtered-Network Detection.
  *
  * Works gracefully with or without an active Service Worker using the Cache Storage
- * API (`mikdash-classroom-offline-v1`) and safe `localStorage` metadata.
+ * API (`mikdash-classroom-offline-v2`) and safe `localStorage` metadata.
  *
  * Designed for school computer labs, yeshivos, and kosher-filtered networks where
  * external map/aerial tiles may be blocked or internet connectivity is intermittent.
@@ -394,7 +394,7 @@ function collectDomAndPerformanceAssets(baseHref: string): string[] {
         const resolved = toSameOriginUrl(entry.name, baseHref);
         if (!resolved) continue;
         // Include bundled JS/CSS/font/texture/audio/model/data chunks already requested during this session.
-        if (/\.(?:js|mjs|css|woff2?|webp|ktx2|png|svg|mp3|glb|json|bin|webmanifest)(?:\?|$)/i.test(resolved)) {
+        if (/\.(?:js|mjs|css|woff2?|webp|ktx2|png|svg|mp3|glb|json|bin|wasm|webmanifest)(?:\?|$)/i.test(resolved)) {
           urls.push(resolved);
         }
       }
@@ -614,7 +614,7 @@ async function estimateResponseBytes(response: Response): Promise<number> {
 }
 
 /**
- * Fetch and store all discovered classroom assets in `caches.open('mikdash-classroom-offline-v1')`
+ * Fetch and store all discovered classroom assets in `caches.open(OFFLINE_CACHE_NAME)`
  * using controlled concurrency (default 4) with live progress and AbortSignal support.
  */
 export async function precacheForOfflineClassroom(

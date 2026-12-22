@@ -33,8 +33,12 @@ flowchart LR
 The exporter is wired into `package.json` as `export:engine`. Stage 2 GLB optimization uses `@gltf-transform/*`, `meshoptimizer`, and `sharp` (installed as devDependencies) to apply `dedup`/`prune`, core glTF 2.0 PBR texture optimization (`--textures=auto`), and `EXT_meshopt_compression` + `KHR_mesh_quantization` by default; Playwright + Chromium are only needed when exporting `.glb` models:
 
 ```bash
-# Fast data-only build (<2s): emits manifest.json, LICENSE, and all 10 data/*.json files
+# Data-only build (about 20 s, no browser): emits manifest.json, LICENSE, and all 12 data/*.json files
 npm run export:engine -- --data-only
+
+# The same with --modular adds assemblies.json and colliders.json (14 files). CI runs and validates this on every pull request
+npm run export:engine -- --data-only --modular
+node scripts/validate-engine-pack.mjs out/engine-pack --expect-mode=data-only --expect-modular=true
 
 # Full compressed export (default: EXT_meshopt_compression + core JPEG/PNG textures)
 npm run build
@@ -95,15 +99,23 @@ out/engine-pack/
 │   ├── eras.json                # TEMPLE_ERAS (6 eras) + ERA_LAYOUT
 │   ├── sources.json             # Unified bilingual catalog (304 entries, EN + 100% pure Hebrew)
 │   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (139), SHITTAH_PRESETS (15)
+│   ├── kedushah.json            # Zones, plans and levels of kedushah, and who may enter each
 │   ├── sequences.json           # AVODAH_SEQUENCES (Yom Kippur, Tamid & Korbanos)
 │   ├── events.json              # FESTIVAL_EVENTS (14 festivals), FESTIVAL_SITES, practice labels
 │   ├── stories.json             # TANACH_STORIES (77 multi-scene stories, 308 scenes)
-│   ├── playthroughs.json        # PLAYTHROUGHS, world layouts by era, bystanders, mini-game data
-│   └── keilim.json              # 51 inspectable Keilim specs, dimensions, camera presets & sub-parts
+│   ├── playthroughs.json        # PLAYTHROUGHS, world layouts by era, bystanders, lamb inspection & Bikkurim orchard data
+│   ├── keilim.json              # 51 inspectable Keilim specs, dimensions, camera presets & sub-parts
+│   ├── radiosity.json           # Baked sanctuary light, PBR companion maps & sculpted asset names
+│   ├── assemblies.json          # --modular only: which layers and nodes each Shittah shows
+│   └── colliders.json           # --modular only: walkable solids of each era and what each Shittah changes
 └── models/
     ├── eras/<eraId>.glb         # Full architectural era GLB (meters, Y-up, PBR textures baked)
     └── keilim/<kliId>.glb       # Studio vessel GLB preserving `kli-part-<id>` node hierarchy
 ```
+
+**Mini-games are not exported.** The 17 hands-on mini-games of the web Playthroughs live in `src/ui/playthroughMinigames.ts` and `src/data/playthroughMinigameText.ts`. `playthroughs.json` holds the steps and world layouts, but of the games only the four lambs to inspect (`SHEEP_CANDIDATES`, `SHEEP_INSPECTION_GUIDE`) and the nine items of the Bikkurim orchard (`BIKKURIM_ORCHARD_ITEMS`). A native app has to build its own version of each game.
+
+**Structures that stand only at times are left out of `colliders.json`.** The Hakhel Bimah has no height on an ordinary day, so the exporter skips it and prints what it skipped. It skips a solid only when every sample of its grid is air.
 
 ### GLB Optimization & Compression (`EXT_meshopt_compression` + PBR Textures)
 
