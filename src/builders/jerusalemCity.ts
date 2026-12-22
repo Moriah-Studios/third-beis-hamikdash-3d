@@ -414,47 +414,66 @@ function makeMergedMesh(
 // Facade textures & unit building geometries
 // ---------------------------------------------------------------------------
 
-/** Procedural Judean limestone & arched-window facade texture (512×512) for ancient houses. */
-function createCityFacadeTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const ctx = c.getContext('2d')!;
+/** Procedural Judean limestone & arched-window facade DataTexture (256×256, zero <canvas> so WebGPU & Brave Shields never black it out). */
+function createCityFacadeTexture(): THREE.DataTexture {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
   const rand = seededRandom(901);
-
-  ctx.fillStyle = '#d9ccb0';
-  ctx.fillRect(0, 0, 512, 512);
-
-  for (let y = 0; y < 512; y += 24) {
-    const shade = 205 + Math.floor(rand() * 26);
-    ctx.fillStyle = `rgb(${shade}, ${shade - 12}, ${shade - 32})`;
-    ctx.fillRect(0, y, 512, 23);
-    ctx.fillStyle = 'rgba(72, 58, 38, 0.22)';
-    ctx.fillRect(0, y + 23, 512, 1);
-    const offset = (y / 24) % 2 ? 28 : 0;
-    for (let x = offset; x < 512; x += 56) ctx.fillRect(x, y, 1, 24);
-  }
-
-  const drawWindow = (cx: number, cy: number, rw: number, rh: number): void => {
-    ctx.fillStyle = '#efe5cf';
-    ctx.fillRect(cx - rw - 4, cy - rh - 4, (rw + 4) * 2, rh * 2 + 8);
-    ctx.fillStyle = '#261e16';
-    ctx.beginPath();
-    ctx.arc(cx, cy - rh * 0.25, rw, Math.PI, 0, false);
-    ctx.lineTo(cx + rw, cy + rh);
-    ctx.lineTo(cx - rw, cy + rh);
-    ctx.closePath();
-    ctx.fill();
+  const fillRect = (x0: number, y0: number, w: number, h: number, r: number, g: number, b: number, a = 1): void => {
+    const sx = Math.max(0, Math.floor(x0));
+    const ex = Math.min(size, Math.ceil(x0 + w));
+    const sy = Math.max(0, Math.floor(y0));
+    const ey = Math.min(size, Math.ceil(y0 + h));
+    for (let py = sy; py < ey; py++) {
+      // Flip Y so UV v=0 is bottom and v=1 is top (matching CanvasTexture default flipY=true).
+      const row = (size - 1 - py) * size;
+      for (let px = sx; px < ex; px++) {
+        const i = (row + px) * 4;
+        if (a >= 1) {
+          data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+        } else {
+          data[i] = Math.round(data[i]! * (1 - a) + r * a);
+          data[i + 1] = Math.round(data[i + 1]! * (1 - a) + g * a);
+          data[i + 2] = Math.round(data[i + 2]! * (1 - a) + b * a);
+          data[i + 3] = 255;
+        }
+      }
+    }
   };
-  for (const rowY of [58, 128]) {
-    for (const colX of [64, 192, 320, 448]) drawWindow(colX, rowY, 16, 20);
+  fillRect(0, 0, size, size, 217, 204, 176);
+  for (let y = 0; y < size; y += 12) {
+    const shade = 205 + Math.floor(rand() * 26);
+    fillRect(0, y, size, 11, shade, shade - 12, shade - 32);
+    fillRect(0, y + 11, size, 1, 72, 58, 38, 0.22);
+    const offset = (y / 12) % 2 ? 14 : 0;
+    for (let x = offset; x < size; x += 28) fillRect(x, y, 1, 12, 72, 58, 38, 0.22);
   }
-  ctx.fillStyle = '#efe6d0';
-  ctx.fillRect(0, 92, 512, 6);
+  const drawWindow = (cx: number, cy: number, rw: number, rh: number): void => {
+    fillRect(cx - rw - 2, cy - rh - 2, (rw + 2) * 2, rh * 2 + 4, 239, 229, 207);
+    const archY = cy - rh * 0.25;
+    for (let py = Math.floor(archY - rw); py < Math.ceil(cy + rh); py++) {
+      const row = (size - 1 - Math.max(0, Math.min(size - 1, py))) * size;
+      for (let px = Math.floor(cx - rw); px < Math.ceil(cx + rw); px++) {
+        if (px < 0 || px >= size || py < 0 || py >= size) continue;
+        if (py < archY && (px - cx) * (px - cx) + (py - archY) * (py - archY) > rw * rw) continue;
+        const i = (row + px) * 4;
+        data[i] = 38; data[i + 1] = 30; data[i + 2] = 22; data[i + 3] = 255;
+      }
+    }
+  };
+  for (const rowY of [29, 64]) {
+    for (const colX of [32, 96, 160, 224]) drawWindow(colX, rowY, 8, 10);
+  }
+  fillRect(0, 46, size, 3, 239, 230, 208);
 
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 4;
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -4123,10 +4142,15 @@ export function buildJerusalemCity(
       roofColors.push(rc.multiplyScalar(rt));
     }
 
-    // D. Bezetha Northern Quarter
+    // D. Bezetha Northern Quarter — strictly south/inside of the northern wall (-340,-430) -> (115,-490) -> (142,-365)
     for (let tries = 0; tries < 1400 && northMatrices.length < 180; tries++) {
-      const x = -330 + ancientRand() * 455;
-      const z = -298 - Math.pow(ancientRand(), 0.85) * 280;
+      const x = -310 + ancientRand() * 420;
+      const wallZ = -430 + ((x + 340) / 455) * -60;
+      const maxNorthZ = wallZ + 18;
+      if (maxNorthZ >= -304) continue;
+      const z = -298 - Math.pow(ancientRand(), 0.85) * (-298 - maxNorthZ);
+      if (z < maxNorthZ) continue;
+      if (nearSegment(x, z, -340, -430, 115, -490, 14) || nearSegment(x, z, 115, -490, 142, -365, 14) || nearSegment(x, z, -620, -210, -340, -430, 14)) continue;
       const w = 7 + ancientRand() * 7;
       const d = 6.5 + ancientRand() * 6.5;
       const h = 4.6 + ancientRand() * 4.8;
@@ -4525,8 +4549,8 @@ export function buildJerusalemCity(
   /** Rank of the quality for `CityExpansion.setRank`. */
   const qualityRank = (): number => ({ ultra_low: 0, low: 1, medium: 2, high: 3, ultra: 3 })[quality];
   const wantsExpansion = (): boolean => !presentOnly && (era !== 'bayis_shlishi' || !isModernAerialActive());
-  /** From medium quality the streets of the expansion take the place of the scattered boxes. */
-  const isReplaced = (): boolean => qualityRank() >= 2 && !!expansions.get(era)?.city;
+  /** From low quality upward the streets and quarters of the expansion take the place of the scattered boxes (ultra_low keeps the minimal boxes). */
+  const isReplaced = (): boolean => qualityRank() >= 1 && !!expansions.get(era)?.city;
 
   /** Trees that the terrain has planted, in world metres. Each distance has its own copy of the grove, so take all copies. */
   const standingTrees = (): [number, number][] => {

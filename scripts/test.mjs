@@ -21893,11 +21893,23 @@ async function checkCityExpansionAcrossEras(vite) {
         for (const [x, z] of orchard) for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) {
           assert.ok(!plots.has(`${Math.floor(x + i)},${Math.floor(z + j)}`), `A house stands on the tree at (${x}, ${z})`);
         }
-        // The older scattered boxes give way to the quarters, and stay on a lean device, where the quarters are not drawn.
+        // The older scattered boxes give way to the quarters from low quality upward; ultra_low keeps the minimal boxes (with DataTexture facade & strictly inside the northern wall).
         const boxes = city.group.getObjectByName('city-herodian-houses');
         assert.equal(drawn(boxes), false);
+        assert.equal(boxes.material.map?.isDataTexture, true, 'city-ancient-limestone must use a pure DataTexture (never CanvasTexture) so Brave/WebGPU never blacks it out');
+        for (let k = 0; k < boxes.count; k++) {
+          boxes.getMatrixAt(k, local);
+          const pos = new T.Vector3().setFromMatrixPosition(local);
+          if (pos.z < -280) {
+            const wallZ = -430 + ((pos.x + 340) / 455) * -60;
+            assert.ok(pos.z >= wallZ + 12, `fallback Bezetha box #${k} at (${pos.x.toFixed(0)}, ${pos.z.toFixed(0)}) extends past the northern wall (${wallZ.toFixed(0)})`);
+          }
+        }
         city.setQuality('low');
-        assert.equal(drawn(boxes), true);
+        assert.equal(drawn(boxes), false, 'low quality shows the filled-out city quarters instead of the old scattered boxes');
+        assert.ok(cityMeshes(city).length > 0, 'low quality renders core city quarters');
+        city.setQuality('ultra_low');
+        assert.equal(drawn(boxes), true, 'ultra_low keeps the minimal fallback boxes');
         assert.equal(cityMeshes(city).length, 0);
         city.setQuality('high');
       } else if (era === 'bayis_shlishi') {

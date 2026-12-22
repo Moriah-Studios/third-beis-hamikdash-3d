@@ -492,7 +492,7 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
       }), q.lane - 0.9, TINT.packedEarth);
     }
     for (const [lots, high] of [[low, false], [upper, true]] as const) {
-      city.scatter(`${name}-${high ? 'upper' : 'low'}`, fourRoomHouse(high), stone, lots, { ...info, tier: 2 });
+      city.scatter(`${name}-${high ? 'upper' : 'low'}`, fourRoomHouse(high), stone, lots, { ...info, tier: 1 });
     }
   };
   const iron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 3.7, alley: 5, bend: 3 } as const;
@@ -658,8 +658,8 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
   };
   broken([[-42, 402], [98, 402], [96, 470], [66, 640], [-34, 648]], PI / 2, 0.035);
   broken([[-500, 262], [-420, 232], [-268, 222], [-60, 230], [-66, 470], [-280, 456], [-470, 416]], 0.7, 0.012);
-  city.scatter('ezra-houses-of-the-returned', returneesHouse(), stone, homes, { ...few, tier: 2 });
-  city.scatter('ezra-houses-not-built', ruinedHouse(), stone, ruins, { ...few, tier: 2 });
+  city.scatter('ezra-houses-of-the-returned', returneesHouse(), stone, homes, { ...few, tier: 1 });
+  city.scatter('ezra-houses-not-built', ruinedHouse(), stone, ruins, { ...few, tier: 1 });
   lanes.emit(city, 'ezra-lanes', plain, { ...few, tier: 3 });
 
   // --- The broken wall of the city before the exile (Nechemyah 1:3, 2:13) ------------------------------------------
@@ -727,7 +727,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
     return true;
   });
   paveLanes(streets, plot, mansionLanes, 4, TINT.paving);
-  mansions.forEach((lots, i) => city.scatter(`sheni-upper-city-mansions-${i ? 'flat' : 'tiled'}`, mansion(i === 0), stone, lots, { source: 'upper_city_houses', layer: 'estimated', tier: 2 }));
+  mansions.forEach((lots, i) => city.scatter(`sheni-upper-city-mansions-${i ? 'flat' : 'tiled'}`, mansion(i === 0), stone, lots, { source: 'upper_city_houses', layer: 'estimated', tier: 1 }));
 
   // --- Houses of every quarter ----------------------------------------------------------------------------------------
   const houses = (name: string, info: typeof life | typeof infill, pair: THREE.BufferGeometry, quarters: readonly (Quarter & { share?: number })[], paving?: number): void => {
@@ -740,7 +740,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
       });
       if (paving) paveLanes(streets, plot, lanes, q.lane - paving, TINT.paving);
     }
-    city.scatter(name, pair, stone, lots, { ...info, tier: 2 });
+    city.scatter(name, pair, stone, lots, { ...info, tier: 1 });
   };
   const terraced = { unit: HOUSE_PAIR, size: [0.84, 1.08], fall: 3.8, alley: 2, lane: 3.7, bend: 3.6 } as const;
   houses('sheni-upper-city-houses', life, housePair('tiled'), [{ ...terraced, bend: 4, area: upper, yaw: 0.72, lane: 4 }], 0.7);
@@ -749,12 +749,11 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
     { ...terraced, area: [[0, 330], [62, 330], [128, 392], [121, 480], [87, 678], [28, 814], [-20, 850], [-18, 790], [-16, 720], [-8, 640], [-4, 600], [-4, 420]], yaw: PI / 2, front: -4.2 },
     { ...terraced, area: [[-204, 440], [-196, 330], [-160, 330], [-150, 420], [-136, 520], [-130, 640], [-118, 760], [-116, 800], [-118, 884], [-150, 850], [-196, 690], [-204, 520]], yaw: 1.66 },
   ], 0.8);
-  // The new quarter in the north was the last to be built. Its lanes are the bare ground.
+  // The new quarter in the north stays strictly inside the northern wall circuit (no houses crossing or extending outside the wall).
   houses('sheni-northern-quarter-houses', infill, housePair('mixed'), [
     { ...terraced, area: [[24, -474], [108, -484], [136, -366], [122, -346], [24, -346]], yaw: -0.1 },
     { ...terraced, area: [[-24, -474], [-24, -298], [-190, -298], [-264, -330], [-334, -424]], yaw: -0.13 },
     { ...terraced, area: [[-390, -26], [-208, -26], [-208, -210], [-278, -254], [-350, -200], [-388, -116]], yaw: 1.4 },
-    { ...terraced, area: [[-240, -470], [-40, -505], [140, -462], [140, -600], [-240, -590]], yaw: -0.13, share: 0.4 },
   ]);
   city.scatter('sheni-market-stalls', stall(), plain, stalls, { ...life, tier: 2 });
   streets.emit(city, 'sheni-streets', stone, { ...life, tier: 3 });
@@ -762,7 +761,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   // --- The Second Wall and gates in the walls ---------------------------------------------------------------------------
   const [second, towers] = [new CellSolids(), new CellSolids()];
   for (const line of SECOND_WALL) wallAlong(second, ground, line, { thickness: 2.8, height: 7.6, tint: TINT.estimate, step: 7, foot: 2 });
-  second.emit(city, 'sheni-second-wall', stone, { ...walls, tier: 2 });
+  second.emit(city, 'sheni-second-wall', stone, { ...walls, tier: 1 });
   for (const [x, z] of [[-398, 27], [-398, -27], [-394, -118], [-352, -208], [-276, -262]] as const) {
     const [s, foot] = stand(towers, x, z, 8.6, 8.6, 0);
     squareTower(s, foot, 4.3, 12.5, TINT.estimate);
@@ -771,7 +770,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   for (const [x, z, yaw] of [[-228, -444.7, PI - 0.13], [-600, 325, -0.807], [-373, -163, -PI / 2 - 0.43]] as const) {
     gateHouse(...stand(towers, x, z, 14, 10, yaw), { passage: 4.4, tower: 4.6, deep: 7.4, high: 12, tint: TINT.estimate });
   }
-  towers.emit(city, 'sheni-wall-towers-and-gates', stone, { ...walls, tier: 2 });
+  towers.emit(city, 'sheni-wall-towers-and-gates', stone, { ...walls, tier: 1 });
 
   // --- The king's house beside the three towers: two halls and a paved court with columns --------------------------------
   const royal = new Solids();
