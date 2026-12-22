@@ -29,6 +29,7 @@ import {
   type KliInspectionState,
 } from '../builders/keilimInspector';
 import { scrollIntoContainer } from './scrollGuard';
+import { SHARE_ICON, buildKeilimShareUrl, encodeShittah, shareItem, shareLabel } from './shareLink';
 
 export type MobileDockMode = 'mini' | 'quick' | 'controls' | 'parts';
 
@@ -569,6 +570,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
             ${options.onExportGlb ? `<button type="button" class="ki-action-btn ki-desktop-only" data-ki-export${exportingGlb ? ' disabled' : ''}>${esc(exportingGlb ? t.exportingGlb : t.exportGlb)}</button>` : ''}
             ${pairedKli ? `<button type="button" class="ki-action-btn ki-desktop-only${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
             <button type="button" class="ki-action-btn ki-action-gold ki-desktop-only" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
+            <button type="button" class="ki-action-btn ki-share-btn" data-ki-share aria-label="${esc(`${shareLabel(lang, 'share')}: ${kli.title[eff]}`)}" title="${esc(shareLabel(lang, 'shareKli'))}">${SHARE_ICON}<span class="ki-share-label">${esc(shareLabel(lang, 'share'))}</span></button>
             <button type="button" class="ki-close-btn" data-ki-close aria-label="${esc(t.exitStudio)}" title="${esc(t.exitStudio)}">
               <span class="ki-close-label">${esc(t.exitStudio)}</span>
               <span class="ki-close-icon" aria-hidden="true">×</span>
@@ -823,6 +825,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     if (btn.hasAttribute('data-ki-close')) {
       options.onClose();
+      return;
+    }
+
+    if (btn.hasAttribute('data-ki-share') && state) {
+      const { id, title } = state.kli;
+      const shittahParam = currentShittah ? encodeShittah(currentShittah) : '';
+      void shareItem(buildKeilimShareUrl({ kliId: id, explode: explodeVal, lang, shittahParam }), title[baseLang(lang)], lang);
       return;
     }
 

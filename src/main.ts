@@ -170,6 +170,7 @@ import MarbleWorker from './materials/textures?worker';
 import { loadPhotorealisticTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
+import { encodeShittah } from './ui/shareLink';
 import { getKedushahZone, setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { WALKTHROUGH_KEY, Walkthrough, offersWalkthrough } from './ui/onboarding';
@@ -302,6 +303,18 @@ declare global {
 }
 
 const params = new URLSearchParams(window.location.search);
+/** `?source=menorah`: open this source card and go to the thing itself. An id that no source has is dropped from the address. */
+const startSource = ((): string | null => {
+  const asked = params.get('source');
+  if (asked === null || Object.hasOwn(SOURCE_INDEX_MAP, asked)) return asked;
+  params.delete('source');
+  const here = new URL(window.location.href);
+  here.searchParams.delete('source');
+  window.history.replaceState(window.history.state, '', here.href.replace(/%2C/g, ',').replace(/%3A/g, ':'));
+  return null;
+})();
+/** `?tab=shittos&shittah=…`: a shared opinion. The camera belongs to it, not to the present hour. */
+const startSharedShittah = params.get('tab') === 'shittos' && params.has('shittah');
 const startClassroom = params.get('classroom') === '1';
 const startShiur = Boolean(window.location.hash) && await import('./data/lessonSchema')
   .then(({ hasShiurHash }) => hasShiurHash(window.location.hash))
@@ -321,7 +334,7 @@ const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
 const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !filmRequested && !startClassroom && !startShiur
-  && params.get('walk') !== '1' && !['event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
+  && params.get('walk') !== '1' && !startSource && !startSharedShittah && !['event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
 const liveTimeZone: LiveTimeZone = params.get('tz')?.toLowerCase() === 'jerusalem' ? 'Asia/Jerusalem' : 'local';
@@ -471,20 +484,10 @@ function readShittah(text: string): Partial<ShittahOptions> {
   return chosen as Partial<ShittahOptions>;
 }
 
-/**
- * A text that `readShittah` turns back into these options. Empty for the defaults. It is the id of a preset if one matches
- * and shittos.ts has loaded, otherwise the list of choices.
- */
-function writeShittah(options: ShittahOptions): string {
-  const changed = changedShittahKeys(options);
-  if (!changed.length) return '';
-  const preset = getLoadedShittos()?.SHITTAH_PRESETS.find((p) => SHITTAH_KEYS.every((key) => p.options[key] === options[key]));
-  return preset?.id ?? changed.map((key) => `${key}:${options[key]}`).join(',');
-}
 
 /** Remember the user's chosen Shittos in browser storage and keep any `?shittah=` query param in sync. */
 function persistShittah(options: ShittahOptions): void {
-  const encoded = writeShittah(options);
+  const encoded = encodeShittah(options);
   try {
     if (encoded) window.localStorage.setItem(SHITTAH_KEY, encoded);
     else window.localStorage.removeItem(SHITTAH_KEY);
@@ -849,12 +852,21 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('keilim')
   || params.has('kli')
   || params.has('story')
+  || startSource !== null
   || Boolean(startTab)
   || initialCutaway.on
   || params.get('matmoniyos') === '1';
 
+/** Always render the loading-screen language selector, even on deep links that bypass the opening menu. */
+function renderLoaderLang(): void {
+  const langEl = document.getElementById('loader-lang');
+  if (!langEl) return;
+  langEl.innerHTML = `<select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="${t(lang, 'langLabel')}">${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`}</option>`).join('')}</select>`;
+}
+
 /** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
 function renderLoaderOptions(): void {
+  renderLoaderLang();
   const box = document.getElementById('loader-options');
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
@@ -872,10 +884,6 @@ function renderLoaderOptions(): void {
     </button>` : '';
   const play = LOADER_MENUS.play;
 
-  const langEl = document.getElementById('loader-lang');
-  if (langEl) {
-    langEl.innerHTML = `<select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="${t(lang, 'langLabel')}">${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`}</option>`).join('')}</select>`;
-  }
   const depthEl = document.getElementById('loader-depth');
   if (depthEl) {
     depthEl.innerHTML = LOADER_DEPTH
@@ -941,27 +949,68 @@ function syncLoaderOptions(): void {
   }
 }
 
+const QUALITY_STORAGE_KEY = 'tbhm_quality';
+let slowLoaderTimer: number | undefined;
+let slowLoaderBound = false;
+
+const syncSlowLoaderText = (): void => {
+  const hint = document.getElementById('loader-slow-hint');
+  const btn = document.getElementById('loader-ultra-low');
+  if (hint) hint.textContent = t(lang, 'loaderSlowHint');
+  if (btn) btn.textContent = t(lang, 'loaderSlowBtn');
+};
+
+const clearSlowLoaderPrompt = (): void => {
+  if (slowLoaderTimer !== undefined) {
+    window.clearTimeout(slowLoaderTimer);
+    slowLoaderTimer = undefined;
+  }
+  const box = document.getElementById('loader-slow');
+  if (box) box.hidden = true;
+};
+
+const readStoredQuality = (): QualityPreset | undefined => {
+  if (deterministic) return undefined;
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    return QUALITY_PRESETS.find((name) => name === raw);
+  } catch {
+    return undefined;
+  }
+};
+
+const persistQuality = (quality: QualityPreset): void => {
+  if (deterministic) return;
+  try {
+    window.localStorage.setItem(QUALITY_STORAGE_KEY, quality);
+  } catch {
+    // Ignore storage restrictions.
+  }
+};
+
+function switchToUltraLowFromLoader(): void {
+  const btn = document.getElementById('loader-ultra-low') as HTMLButtonElement | null;
+  if (btn) btn.disabled = true;
+  persistQuality('ultra_low');
+  try { window.localStorage.removeItem('mikdash-renderer'); } catch { /* ignore */ }
+  const url = new URL(window.location.href);
+  url.searchParams.delete('q');
+  url.searchParams.set('quality', 'ultra_low');
+  url.searchParams.set('renderer', 'webgl');
+  const next = url.toString();
+  if (next === window.location.href) window.location.reload();
+  else window.location.assign(next);
+}
+
 function initLoaderPicker(): void {
-  if (bypassLoaderPicker) return;
-  renderLoaderOptions();
-  void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
-    if (document.body.classList.contains('is-ready')) return;
-    const promo = featuredStoryForDate(gregorianToHebrew(liveNow(), true, liveTimeZone));
-    if (!promo) return;
-    loaderFeaturedPromo = promo;
-    renderLoaderOptions();
-  }).catch(() => {});
+  renderLoaderLang();
   const loader = document.getElementById('loader');
   if (!loader) return;
-  const choose = (choice: LoaderChoice): void => {
-    if (sceneLoadedForPicker) {
-      launchStartOption?.(choice);
-      return;
-    }
-    pendingStartOption = choice;
-    syncLoaderOptions();
-    status(loaderTextOf('chosen'));
-  };
+  const ultraBtn = document.getElementById('loader-ultra-low');
+  if (ultraBtn && !slowLoaderBound) {
+    slowLoaderBound = true;
+    ultraBtn.addEventListener('click', switchToUltraLowFromLoader);
+  }
   const applyLoaderLang = (next: Lang): void => {
     lang = next;
     try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
@@ -987,6 +1036,24 @@ function initLoaderPicker(): void {
     if (!sel || !isLang(sel.value)) return;
     applyLoaderLang(sel.value);
   });
+  if (bypassLoaderPicker) return;
+  renderLoaderOptions();
+  void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
+    if (document.body.classList.contains('is-ready')) return;
+    const promo = featuredStoryForDate(gregorianToHebrew(liveNow(), true, liveTimeZone));
+    if (!promo) return;
+    loaderFeaturedPromo = promo;
+    renderLoaderOptions();
+  }).catch(() => {});
+  const choose = (choice: LoaderChoice): void => {
+    if (sceneLoadedForPicker) {
+      launchStartOption?.(choice);
+      return;
+    }
+    pendingStartOption = choice;
+    syncLoaderOptions();
+    status(loaderTextOf('chosen'));
+  };
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn) return;
@@ -1349,45 +1416,6 @@ function addHeichalBeams(engine: TempleEngine, architecture: THREE.Object3D): TH
   return beams;
 }
 
-const QUALITY_STORAGE_KEY = 'tbhm_quality';
-let slowLoaderTimer: number | undefined;
-let slowLoaderBound = false;
-
-const syncSlowLoaderText = (): void => {
-  const hint = document.getElementById('loader-slow-hint');
-  const btn = document.getElementById('loader-ultra-low');
-  if (hint) hint.textContent = t(lang, 'loaderSlowHint');
-  if (btn) btn.textContent = t(lang, 'loaderSlowBtn');
-};
-
-const clearSlowLoaderPrompt = (): void => {
-  if (slowLoaderTimer !== undefined) {
-    window.clearTimeout(slowLoaderTimer);
-    slowLoaderTimer = undefined;
-  }
-  const box = document.getElementById('loader-slow');
-  if (box) box.hidden = true;
-};
-
-const readStoredQuality = (): QualityPreset | undefined => {
-  if (deterministic) return undefined;
-  try {
-    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
-    return QUALITY_PRESETS.find((name) => name === raw);
-  } catch {
-    return undefined;
-  }
-};
-
-const persistQuality = (quality: QualityPreset): void => {
-  if (deterministic) return;
-  try {
-    window.localStorage.setItem(QUALITY_STORAGE_KEY, quality);
-  } catch {
-    // Ignore storage restrictions.
-  }
-};
-
 const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
   const pixel = new Uint8Array([210, 178, 146, 255]);
   const tex = () => {
@@ -1441,8 +1469,10 @@ async function boot(): Promise<Temple> {
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
   const loaderEl = document.getElementById('loader');
-  ui.inert = !bypassLoaderPicker;
-  if (loaderEl) loaderEl.inert = bypassLoaderPicker;
+  // Keep #loader interactive while visible (including language selector & Ultra-Low button on deep links);
+  // it becomes inert once body.is-ready fades it out.
+  ui.inert = true;
+  if (loaderEl) loaderEl.inert = false;
 
   const explicitQuality = QUALITY_PRESETS.find((name) => name === (params.get('quality') ?? params.get('q')));
   const storedQuality = readStoredQuality();
@@ -1497,13 +1527,7 @@ async function boot(): Promise<Temple> {
     const btn = document.getElementById('loader-ultra-low');
     if (btn && !slowLoaderBound) {
       slowLoaderBound = true;
-      btn.addEventListener('click', () => {
-        persistQuality('ultra_low');
-        const url = new URL(window.location.href);
-        url.searchParams.delete('q');
-        url.searchParams.set('quality', 'ultra_low');
-        window.location.assign(url.toString());
-      });
+      btn.addEventListener('click', switchToUltraLowFromLoader);
     }
     slowLoaderTimer = window.setTimeout(() => {
       slowLoaderTimer = undefined;
@@ -1538,7 +1562,11 @@ async function boot(): Promise<Temple> {
   const guideOf = (live: LiveMikdashMoment): GuideId => (live.kind === 'event' ? live.eventId : live.sequenceId);
   const asked = startLive ? '' : params.get('seq') ?? '';
   const startId = (SEQUENCE_IDS as readonly string[]).includes(asked) ? asked as SequenceId : null;
-  const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
+  const askedEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id;
+  const startEra = askedEra ?? (startSource ? SOURCE_INDEX_MAP[startSource]?.era : undefined) ?? 'bayis_shlishi';
+
+  /** The viewer chose something else, so the present hour no longer takes over. Declared here because `?story=` sets it during the start. */
+  let deferredLiveCancelled = false;
 
   // The festivals stay out of the start. An address that names one is the only case that waits for them here.
   let library: EventLibrary | null = null;
@@ -1579,7 +1607,8 @@ async function boot(): Promise<Temple> {
   const askedEvent = startId || startLive ? null : FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null;
   const fastBoot = !deterministic && !startId && !askedEvent && !startClassroom && !startShiur
     && !params.has('inspect') && !params.has('keilim') && !params.has('kli')
-    && !params.has('story') && !point('at');
+    // The readings of a shared opinion move the Kohanim, so they must stand before it is shown.
+    && !params.has('story') && !startSource && !startSharedShittah && !point('at');
   /**
    * The opening shot shows the Mount from outside, so the vessels and the altars can follow the first frame. They come
    * before it when the address leads to something that shows, copies or moves them, and in exact capture.
@@ -1904,6 +1933,7 @@ async function boot(): Promise<Temple> {
     status(t(lang, 'loadingKohanim'), 84);
     const [maps, { buildKohanim, MEIL_HEMS }] = await Promise.all([ensureSkinMaps(), kohanimModTask]);
     meilRashiName = MEIL_HEMS.rashi_36;
+    // The faces are measured from the loaded maps. The stand-in pixels cannot be drawn, and a link with `at` or `source` often gets here first.
     kohanim = buildKohanim(materials, maps);
     kohanimLoaded = true;
     kohanim.setQuality(engine.quality);
@@ -5179,7 +5209,7 @@ async function boot(): Promise<Temple> {
       query.set('today', today);
       query.set('todayOpacity', String(todayOpacity));
     }
-    const readings = writeShittah(shittah);
+    const readings = encodeShittah(shittah);
     if (readings) query.set('shittah', readings);
     if (sequence) {
       if (openFestival()) {
@@ -5245,7 +5275,7 @@ async function boot(): Promise<Temple> {
     const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
     const { position, target: look } = film.view;
     query.set('era', era);
-    query.set('shittah', writeShittah(shittah));
+    query.set('shittah', encodeShittah(shittah));
     query.set('at', numbers(position));
     query.set('look', numbers(look));
     query.set('fov', String(Math.round(engine.camera.fov * 10) / 10));
@@ -5325,7 +5355,7 @@ async function boot(): Promise<Temple> {
       activeActivity: activityParts.join(' | '),
       lighting: lightingStr,
       amahStandard,
-      shittahParam: writeShittah(shittah),
+      shittahParam: encodeShittah(shittah),
       overlays: overlayParts.join(', '),
       pageUrl: window.location.href,
       timestamp: new Date().toISOString(),
@@ -7155,7 +7185,15 @@ async function boot(): Promise<Temple> {
   }
   if (!shiurStudio?.active && !keilimUi?.active && !storyTheater?.active) {
     if (startSourceCat) hud.setSourceCategory(startSourceCat);
-    if (startTab) hud.openTab(startTab);
+    // A link to one opinion opens at that opinion. A link to a source opens its card and flies to it, unless it names a camera or another era.
+    const reading = startSharedShittah ? /^(\w+):[^,:]+$/.exec(params.get('shittah') ?? '')?.[1] : undefined;
+    const controlKey = SHITTAH_KEYS.find((key) => key === reading);
+    if (startSource) {
+      if (at) hud.openSource(startSource);
+      else hud.focusSource(startSource, askedEra !== undefined);
+    } else if (controlKey) hud.openShittah(controlKey);
+    else if (startTab) hud.openTab(startTab);
+    if (deterministic && (startSource || controlKey)) film.land();
   }
   if (deterministic) {
     await marbles;
@@ -7282,7 +7320,6 @@ async function boot(): Promise<Temple> {
       hud.toast(t(lang, 'welcomeExploreToast'), 4500);
     }
   };
-  let deferredLiveCancelled = false;
   let stage2Started = false;
   let triggerStage2: (() => void) | null = null;
   let pendingWebgpuFallbackToast = webgpuRequested && Boolean(webgpuFallbackReason);

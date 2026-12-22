@@ -36,7 +36,16 @@
     <div id="ui" tabindex="-1"></div>
     <!-- Add the class "is-ready" to <body> to fade this out. -->
     <div id="loader">
-      <div id="loader-lang" class="loader-lang"></div>
+      <div id="loader-lang" class="loader-lang">
+        <select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="Language">
+          <option value="en" lang="en" selected>EN · English</option>
+          <option value="he" lang="he">עברית</option>
+          <option value="yi" lang="yi">ייִדיש</option>
+          <option value="fr" lang="fr">FR · Français</option>
+          <option value="ru" lang="ru">RU · Русский</option>
+          <option value="es" lang="es">ES · Español</option>
+        </select>
+      </div>
       <div class="loader-inner">
         <div class="loader-top">
           <p class="hebrew notranslate" lang="he" dir="rtl" translate="no">בית המקדש השלישי</p>

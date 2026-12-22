@@ -13317,6 +13317,156 @@ async function checkJudeanLandscapeWave1(vite) {
   console.log('  PASS  erosion mask synced (photoTextures/vite/optimize/shaders), WebGL2<->TSL erosion parity, Godot sky/fog & landscape map');
 }
 
+async function checkShareLinks(vite) {
+  const share = await vite.ssrLoadModule('/src/ui/shareLink.ts');
+  const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { SUPPORTED_LANGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { SOURCE_INDEX_MAP } = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const view = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Labels: every language has every label, and Hebrew and Yiddish hold no Latin letter.
+  assert.deepEqual(Object.keys(share.SHARE_LABELS).sort(), [...SUPPORTED_LANGS].sort());
+  const labelKeys = Object.keys(share.SHARE_LABELS.en).sort();
+  for (const lang of SUPPORTED_LANGS) {
+    assert.deepEqual(Object.keys(share.SHARE_LABELS[lang]).sort(), labelKeys, `${lang} share labels differ from English`);
+    for (const [key, value] of Object.entries(share.SHARE_LABELS[lang])) {
+      if (lang === 'he' || lang === 'yi') assertPureHebrewValue(value, `SHARE_LABELS.${lang}.${key}`);
+      else assert.ok(value.trim(), `Empty share label ${lang}.${key}`);
+    }
+  }
+
+  // 2. A small page, whose clipboard and share sheet can be made to fail.
+  const names = ['window', 'document', 'navigator'];
+  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  const page = { coarse: false, exec: false, dialogs: [], calls: [] };
+  const node = (tag) => {
+    const kids = {};
+    return {
+      tag, dataset: {}, style: {}, isConnected: true, className: '', classList: { add() {}, remove() {} },
+      setAttribute() {}, addEventListener() {}, appendChild() {}, focus() {}, select() {}, remove() {}, close() {},
+      querySelector: (sel) => (kids[sel] ??= node(sel)),
+      showModal() { page.dialogs.push(this); },
+    };
+  };
+  const define = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  try {
+    define('window', {
+      location: { origin: 'https://mikdash.app', pathname: '/' },
+      matchMedia: () => ({ matches: page.coarse }),
+      setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame() {},
+    });
+    define('document', {
+      body: node('body'), activeElement: null, createElement: node, querySelector: () => null,
+      execCommand: () => { page.calls.push('exec'); return page.exec; },
+    });
+    define('navigator', {});
+
+    // 3. Addresses.
+    assert.equal(share.buildSourceShareUrl({ sourceId: 'menorah', era: 'bayis_sheni', lang: 'he' }),
+      'https://mikdash.app/?source=menorah&era=bayis_sheni&lang=he');
+    assert.equal(share.buildSourceShareUrl({ sourceId: 'menorah', era: 'bayis_shlishi', lang: 'en', shittahParam: 'keveshDirection:east', amah: 'chazon_ish' }),
+      'https://mikdash.app/?source=menorah&era=bayis_shlishi&lang=en&shittah=keveshDirection:east&amah=chazon_ish');
+    assert.ok(!share.buildSourceShareUrl({ sourceId: 'menorah', era: 'bayis_shlishi', lang: 'en', amah: 'rav_chaim_naeh' }).includes('amah'),
+      'the usual amah stays out of the link');
+    assert.equal(share.buildSourceShareUrl({ sourceId: 'menorah', era: 'bayis_shlishi', lang: 'en', shittahParam: 'amahStandard:chazon_ish', amah: 'chazon_ish' })
+      .match(/chazon_ish/g).length, 1, 'the amah is named once');
+    assert.equal(share.buildKeilimShareUrl({ kliId: 'menorah', explode: 0.4249, lang: 'en' }), 'https://mikdash.app/?keilim=menorah&explode=0.42&lang=en');
+    assert.equal(share.buildKeilimShareUrl({ kliId: 'menorah', explode: 0, lang: 'yi' }), 'https://mikdash.app/?keilim=menorah&lang=yi');
+    assert.ok(share.buildKeilimShareUrl({ kliId: 'menorah', explode: 7, lang: 'en' }).includes('explode=1&'));
+    assert.equal(share.buildStoryShareUrl({ storyId: 'chanah_shiloh', sceneIdx: 0, lang: 'ru' }), 'https://mikdash.app/?story=chanah_shiloh&scene=0&lang=ru');
+    assert.equal(share.buildShittahShareUrl({ key: 'keveshDirection', value: 'east', era: 'bayis_shlishi', lang: 'fr' }),
+      'https://mikdash.app/?era=bayis_shlishi&shittah=keveshDirection:east&lang=fr&tab=shittos');
+    assert.ok(share.buildShittahShareUrl({ value: '', era: 'mishkan', lang: 'en' }).includes('shittah=default&'), 'the defaults have a name of their own');
+    assert.equal(share.encodeShittah(DEFAULT_SHITTAH), '');
+    for (const preset of SHITTAH_PRESETS) {
+      const encoded = share.encodeShittah(preset.options);
+      if (encoded) assert.ok(SHITTAH_PRESETS.some(({ id }) => id === encoded), `${preset.id} must be shared by the name of a preset`);
+    }
+
+    // 4. "Copied" is said only when it is so.
+    const ask = (extra = {}) => {
+      page.calls.length = 0;
+      page.dialogs.length = 0;
+      const toasts = [];
+      return share.shareOrCopyLink({ url: 'https://mikdash.app/?source=menorah', title: 'Menorah', lang: 'en', onToast: (m) => toasts.push(m), ...extra })
+        .then((outcome) => ({ outcome, toasts, dialogs: page.dialogs.length, calls: [...page.calls] }));
+    };
+    const clipboard = { writeText: async (text) => { page.calls.push(`clip ${text}`); } };
+    const blocked = { writeText: async () => { throw new Error('blocked'); } };
+    const failing = (name) => async () => { page.calls.push('share'); throw Object.assign(new Error(name), { name }); };
+
+    define('navigator', { clipboard, share: failing('AbortError') });
+    assert.deepEqual(await ask(), { outcome: 'copied', toasts: ['Link copied!'], dialogs: 0, calls: ['clip https://mikdash.app/?source=menorah'] },
+      'a mouse gets a copy and no share sheet');
+    page.coarse = true;
+    assert.deepEqual(await ask(), { outcome: 'cancelled', toasts: [], dialogs: 0, calls: ['share'] }, 'a closed share sheet stays silent');
+    define('navigator', { clipboard, share: failing('NotAllowedError') });
+    assert.equal((await ask()).outcome, 'copied', 'a failed share sheet falls back to a copy');
+    define('navigator', { clipboard, share: async (data) => { page.calls.push(data.url); } });
+    assert.deepEqual(await ask(), { outcome: 'shared', toasts: [], dialogs: 0, calls: ['https://mikdash.app/?source=menorah'] });
+    assert.equal((await ask({ preferNativeShare: false })).outcome, 'copied');
+    page.coarse = false;
+    define('navigator', { clipboard: blocked });
+    page.exec = true;
+    assert.deepEqual(await ask(), { outcome: 'copied', toasts: ['Link copied!'], dialogs: 0, calls: ['exec'] }, 'the older way of copying');
+    page.exec = false;
+    assert.deepEqual(await ask(), { outcome: 'manual', toasts: [], dialogs: 1, calls: ['exec'] }, 'a failed copy never says "copied"');
+    assert.equal(page.dialogs[0].querySelector('input').value, 'https://mikdash.app/?source=menorah', 'the reader still gets the link');
+  } finally {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+
+  // 5. The buttons, in every card and every language.
+  for (const lang of SUPPORTED_LANGS) {
+    for (const id of ['menorah', 'sheni_soreg_chel']) {
+      const html = view.sourceDetailPreview(SOURCE_INDEX_MAP[id], lang);
+      assert.equal(html.split(`data-share-source="${id}"`).length, 3, `${lang} card of ${id} must have both share buttons`);
+      assert.ok(html.includes(share.SHARE_LABELS[lang].shareLink));
+    }
+    const groups = view.shittosGroups(lang, 'bayis_shlishi', true);
+    for (const { key } of SHITTAH_CONTROLS) assert.ok(groups.includes(`data-share-shittah="${key}"`), `${lang}: no share button for ${key}`);
+    assert.ok(view.shittosPanel(lang).includes('data-share-shittah=""'));
+  }
+  assert.equal(view.sourceOfStop('sheni-soreg'), 'sheni_soreg_chel');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-ref="cardShare"') && hudSrc.includes('buildSourceShareUrl(') && hudSrc.includes('buildShittahShareUrl(')
+    && hudSrc.includes('shareItem(this.actions.viewUrl()') && !hudSrc.includes('navigator.clipboard'), 'hud.ts must share through shareLink.ts');
+  const studioSrc = read('src/ui/keilimInspectorUi.ts');
+  assert.ok(studioSrc.includes('data-ki-share') && studioSrc.includes('buildKeilimShareUrl('), 'the Keilim Studio must have a share button');
+  const theaterSrc = read('src/ui/storyTheater.ts');
+  assert.ok(theaterSrc.includes('data-st-share') && theaterSrc.includes('buildStoryShareUrl('), 'the Story Theater must have a share button');
+  const css = read('src/styles/main.css');
+  assert.match(css, /@media \(pointer: coarse\), \(max-width: 820px\) \{\s*\.hud \.share-btn,[^{]*\.hud \.hud-card-share,[^{]*\.ki-share-btn,[^{]*\[data-st-share\] \{ min-width: 44px; min-height: 44px; \}/,
+    'share buttons must be 44 px on touch screens');
+
+  // 6. `?source=` on load.
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('Object.hasOwn(SOURCE_INDEX_MAP, asked)') && mainSrc.includes("here.searchParams.delete('source')"),
+    'an unknown ?source= must be dropped from the address');
+  assert.ok(
+    !mainSrc.includes('buildKohanim(materials, skinMaps)')
+      && (mainSrc.includes('buildKohanim(materials, await ensureSkinMaps())')
+        || (mainSrc.includes('Promise.all([ensureSkinMaps(), kohanimModTask])') && mainSrc.includes('buildKohanim(materials, maps)'))),
+    'Links that build the Kohanim at the start wait for the face maps, because the stand-in textures cannot be drawn',
+  );
+  assert.ok(mainSrc.includes('hud.focusSource(startSource, askedEra !== undefined)') && mainSrc.includes('|| startSource !== null')
+    && mainSrc.includes('!startSource && !startSharedShittah && ![') && mainSrc.includes("!startSource && !startSharedShittah && !point('at')")
+    && /hud\.openShittah\((?:control\.key|controlKey)\)/.test(mainSrc),
+    'main.ts must open ?source= and shared opinions, without the opening screen or the live hour');
+  const declared = mainSrc.indexOf('let deferredLiveCancelled');
+  assert.ok(declared > 0 && declared < mainSrc.indexOf('const startStory = ') && declared < mainSrc.indexOf('startStory(storyParam, sceneIdx);'),
+    'startStory() sets deferredLiveCancelled, so ?story= stops the app when the variable is declared after it');
+  assert.ok(mainSrc.indexOf('let started = false') > 0 && mainSrc.indexOf('let started = false') < mainSrc.indexOf('if (started) draw(false);'),
+    'the photos may arrive early in the start, so `started` must be declared before their handler');
+  const { offersWalkthrough } = await vite.ssrLoadModule('/src/ui/onboarding.ts');
+  assert.equal(offersWalkthrough(new URLSearchParams('source=menorah')), false);
+  console.log('  PASS  Share links: addresses, 6 languages, honest copy result, share buttons & ?source= on load');
+}
+
 async function main() {
   // Early sanity check: verify installed Three.js matches package-lock.json to diagnose stale shader-chunk crashes immediately.
   const installedThree = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
@@ -13600,6 +13750,7 @@ async function main() {
     await checkPass23(vite);
     await checkPass24(vite);
     await checkPass25(vite);
+    await checkShareLinks(vite);
     await checkPass26(vite);
     await checkPass27(vite);
     await checkPass28(vite);
@@ -20244,6 +20395,13 @@ async function checkHomepageResponsivenessAndLegal() {
   assert.ok(
     indexHtml.includes('href="/privacy"') && indexHtml.includes('href="/terms"') && indexHtml.includes('href="/LICENSE"'),
     'index.html must include static clickable Privacy Policy, Terms of Service, and License links in the homepage footer',
+  );
+  assert.ok(
+    indexHtml.includes('data-loader-lang-select')
+      && mainSrc.includes('function renderLoaderLang()')
+      && mainSrc.includes('if (loaderEl) loaderEl.inert = false;')
+      && mainSrc.includes('function switchToUltraLowFromLoader()'),
+    'Loading screen must keep static/dynamic language selector and active Ultra-Low button interactive even on deep links',
   );
   assert.ok(
     /<p id="loader-depth" class="loader-depth">[^<]+<\/p>/.test(indexHtml),

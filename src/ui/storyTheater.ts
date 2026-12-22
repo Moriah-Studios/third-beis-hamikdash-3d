@@ -16,6 +16,7 @@ import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/s
 import { STORY_COMMENTARIES } from '../data/storyCommentaries';
 import { createNarrator, formatNoVoiceNotice, type Narrator } from '../engine/narrator';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
+import { buildStoryShareUrl, shareItem, shareLabel } from './shareLink';
 
 export interface VRStoryView {
   readonly id: StoryId;
@@ -69,6 +70,7 @@ const ST_ICONS = {
   soundOn: stIcon('<path d="M2.5 6v4h2.6l3.2 2.8V3.2L5.1 6z"/><path d="M11 5.6a3.4 3.4 0 0 1 0 4.8M13 3.8a6 6 0 0 1 0 8.4"/>'),
   soundOff: stIcon('<path d="M2.5 6v4h2.6l3.2 2.8V3.2L5.1 6z"/><path d="m10.8 6 3.2 4m0-4-3.2 4"/>'),
   close: stIcon('<path d="m4 4 8 8M12 4 4 12"/>'),
+  share: stIcon('<circle cx="12" cy="3.2" r="1.9"/><circle cx="4" cy="8" r="1.9"/><circle cx="12" cy="12.8" r="1.9"/><path d="m5.7 7 4.6-2.8M5.7 9l4.6 2.8"/>'),
 };
 
 interface ObstacleRect {
@@ -341,6 +343,7 @@ export function createStoryTheater(
           <button type="button" class="pt-mini-btn" data-st-labels aria-pressed="${labelsMode !== 'off'}">${esc(labelsText)}</button>
           <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(t(lang, 'next'))}</span></button>
           <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!subtitleMode}">${esc(toggleLabel)}</button>
+          <button type="button" class="pt-mini-btn" data-st-share title="${esc(shareLabel(lang, 'shareStory'))}"><span class="st-symbol" aria-hidden="true">${ST_ICONS.share}</span><span class="st-label">${esc(shareLabel(lang, 'share'))}</span></button>
           <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">${ST_ICONS.close}</span><span class="st-label">${esc(misc?.exit ?? (isHe ? 'סיום' : 'Exit'))}</span></button>
         </div>
       </div>
@@ -568,6 +571,11 @@ export function createStoryTheater(
       setElHidden(labelLayer, labelsMode === 'off');
       if (labelsMode === 'off') for (const el of labelEls) el.hidden = true;
       render();
+      return;
+    }
+    if ('stShare' in btn.dataset) {
+      const name = getLocaleStories(lang)?.[spec.id]?.title ?? localizeStoryTitle(lang, spec.id, spec.title[baseLang(lang)]);
+      void shareItem(buildStoryShareUrl({ storyId: spec.id, sceneIdx, lang }), name, lang);
       return;
     }
     if ('stClose' in btn.dataset) { close(); return; }

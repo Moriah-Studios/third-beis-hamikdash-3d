@@ -47,6 +47,7 @@ import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
 import { SHITTAH_KEYS, getLoadedShittos } from '../data/shittahDefaults';
 import type { ShittahOptions, ShittosCatalogue } from '../data/shittahDefaults';
+import { SHARE_ICON, shareLabel } from './shareLink';
 import { formatHalachicMetric, type AmahStandardId } from '../data/units';
 import {
   SOURCE_INDEX,
@@ -729,7 +730,7 @@ export function sourceView(id: string, era: TempleEraId): EraCamera | null {
 }
 
 /** True when the source speaks of something that stands in that era. */
-const belongsTo = (entry: SourceLike, era: TempleEraId): boolean =>
+export const belongsTo = (entry: SourceLike, era: TempleEraId): boolean =>
   (entry.era ?? 'bayis_shlishi') === era || sourceView(entry.id, era) !== null;
 const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceLike): boolean =>
   scope === 'all' || belongsTo(entry, scope === 'current' ? era : scope);
@@ -1151,6 +1152,13 @@ function certaintyLine(e: SourceLike, lang: Lang): string {
     </p>`;
 }
 
+/** On a phone the row with the actions lies below the fold, so the top of the card has a small share button of its own. */
+const shareSourceButton = (id: string, lang: Lang, small = false): string => {
+  const hint = escapeHtml(shareLabel(lang, 'shareItem'));
+  return `<button type="button" class="hud-button share-btn${small ? ' share-btn-icon src-share-top' : ''}" data-share-source="${id}" title="${hint}"${small
+    ? ` aria-label="${hint}">${SHARE_ICON}` : `>${SHARE_ICON}<span>${escapeHtml(shareLabel(lang, 'shareLink'))}</span>`}</button>`;
+};
+
 export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: TempleEraId = 'bayis_shlishi'): string {
   const eff = baseLang(lang);
   const isArch = isArchaeologySource(e);
@@ -1159,16 +1167,18 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: Temple
     <div class="src-badge-row">
       <p class="src-badge"${kind}>${escapeHtml(localizeSourceCategory(lang, e.category))}${eff === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
       ${eraBadge(e, lang)}` : ''}
+      ${shareSourceButton(e.id, lang, true)}
     </div>
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml((lang === 'yi' ? getLocaleSourceTitle(lang, e.id) : undefined) ?? e.titleHe)}</span>
       ${eff === 'en' ? `<span class="src-title-en">${mixed(getLocaleSourceTitle(lang, e.id) ?? e.titleEn)}</span>` : ''}
     </h3>${certaintyLine(e, lang)}
     <p class="src-summary">${escapeHtml(t(lang, 'loadingSources'))}</p>
-    ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
+    <div class="src-actions-row">
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
-    </div>` : ''}
+      ${shareSourceButton(e.id, lang)}
+    </div>
     ${itemShittosSection(e.id, lang, era)}
     <p class="src-report-row">
       <button type="button" class="src-report src-bookmark-btn" data-bookmark-source="${e.id}" data-bookmark-title="${escapeHtml(eff === 'he' ? e.titleHe : (getLocaleSourceTitle(lang, e.id) ?? e.titleEn))}" hidden>${escapeHtml(t(lang, 'bookmarkSource'))}</button>
@@ -1203,6 +1213,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
     <div class="src-badge-row">
       <p class="src-badge"${kind}>${escapeHtml(localizeSourceCategory(lang, e.category))}${eff === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
       ${eraBadge(e, lang)}` : ''}
+      ${shareSourceButton(e.id, lang, true)}
     </div>
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml((lang === 'yi' ? getLocaleSourceTitle(lang, e.id) : undefined) ?? e.titleHe)}</span>
@@ -1212,10 +1223,11 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
     ${scaleNoteHtml ? `<p class="src-scale-note src-detail-scale-note" role="note">${scaleNoteHtml}</p>` : ''}
     ${isSourceSummaryEnglishFallback(e.id, lang) ? `<p class="src-lang-fallback" role="note">${escapeHtml(t(lang, 'sourceEnglishOnlyNotice'))}</p>` : ''}
     <p class="src-summary">${say(lang, text.summary)}</p>
-    ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
+    <div class="src-actions-row">
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
-    </div>` : ''}
+      ${shareSourceButton(e.id, lang)}
+    </div>
     ${itemShittosSection(e.id, lang, era)}
     <section${kind}>
       <h4>${t(lang, kind ? 'archaeologySources' : 'primarySources')}</h4>
@@ -1259,6 +1271,8 @@ export function bindReportLinks(
 
 /** The full source entry behind each point of interest of the tour. */
 const POI_SOURCE = new Map(SOURCE_INDEX.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
+/** The source entry of a stop on the tour: a point of interest, or a highlight of an earlier era. */
+export const sourceOfStop = (id: string): string | undefined => POI_SOURCE.get(id) ?? HIGHLIGHT_SOURCE[id];
 
 /** The tour of an earlier era goes by its highlights. The empty `data-poi` gives the rows the look of the tour. */
 const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => {
@@ -1455,7 +1469,10 @@ function disputeCard(control: ShittahControl, lang: Lang, elsewhere: boolean): s
   <section class="dispute" role="group" aria-label="${escapeHtml(title)}">
     <div class="src-section-head">
       <h5>${say(lang, title)}</h5>
-      <button type="button" class="hud-button hud-button-gold" data-shittah-view="${control.key}">${t(lang, 'viewIn3d')}</button>
+      <span class="dispute-actions">
+        <button type="button" class="hud-button hud-button-gold" data-shittah-view="${control.key}">${t(lang, 'viewIn3d')}</button>
+        <button type="button" class="hud-button share-btn share-btn-icon" data-share-shittah="${control.key}" title="${escapeHtml(shareLabel(lang, 'shareReading'))}" aria-label="${escapeHtml(`${shareLabel(lang, 'shareReading')}: ${title}`)}">${SHARE_ICON}</button>
+      </span>
     </div>${elsewhere ? `
     <p class="dispute-eras">${readingEras(control.key).map((era) => `<span>${escapeHtml(t(lang, `shittosEra_${era}`))}</span>`).join(' ')}</p>` : ''}
     <div class="${choices.length > 2 ? 'choice-list' : 'choice-pair'}">${choices.map((option, i) => `
@@ -1510,6 +1527,7 @@ export const shittosPanel = (lang: Lang): string => {
     </svg>
     ${t(lang, 'compareShittos')}
   </button>
+  <button type="button" class="hud-button share-btn shittah-share-btn" data-share-shittah="">${SHARE_ICON}<span>${escapeHtml(shareLabel(lang, 'shareShittah'))}</span></button>
   <div class="shittos-presets-wrap" data-shittos-pane="presets">
     <div class="shittah-user-presets" data-ref="userShittahPresets" hidden></div>
     <h4>${t(lang, 'presets')}</h4>

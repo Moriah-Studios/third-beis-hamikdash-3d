@@ -79,11 +79,12 @@ import type { AccountSnapshot } from '../data/accountClient';
 import { TempleMinimap, getKedushahZone } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
-  VISUAL_CONTEXT_LENSES, bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceDetailPreview, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows, viewsLensesSection, viewsStructureSection,
+  VISUAL_CONTEXT_LENSES, belongsTo, bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
+  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceDetailPreview, sourceLibraryCounts, sourceOfStop, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows, viewsLensesSection, viewsStructureSection,
   type VisualContextLensState,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
+import { SHARE_ICON, buildShittahShareUrl, buildSourceShareUrl, encodeShittah, shareItem, shareLabel } from './shareLink';
 
 export type HudMode = 'full' | 'cinema' | 'hidden';
 export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
@@ -571,6 +572,7 @@ function template(lang: Lang): string {
   <p class="hud-card-caption" data-ref="cardCaption"></p>
   <p class="hud-card-source" data-ref="cardSource"></p>
   <button type="button" class="hud-card-toggle" data-ref="cardToggle" aria-expanded="false" hidden>${w('cardMore')}</button>
+  <button type="button" class="hud-card-share" data-ref="cardShare" title="${escapeHtml(shareLabel(lang, 'shareItem'))}">${SHARE_ICON}<span>${escapeHtml(shareLabel(lang, 'share'))}</span></button>
 </section>
 
 <div class="hud-stage-labels" data-ref="stageLabelsLayer" aria-hidden="true" hidden>
@@ -1370,35 +1372,6 @@ class ShortcutsModal extends HudWindow {
   }
 }
 
-/** Copy text to the clipboard. Without the right to use it, try the old way with a hidden field. */
-async function writeClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through to the older way.
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.setAttribute('aria-hidden', 'true');
-  area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
-  const active = document.activeElement as HTMLElement | null;
-  document.body.appendChild(area);
-  try {
-    area.focus({ preventScroll: true });
-    area.select();
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    area.remove();
-    active?.focus?.({ preventScroll: true });
-  }
-}
-
 export class TempleHUD {
   private readonly element: HTMLDivElement;
   private readonly refs = new Map<string, HTMLElement>();
@@ -1468,6 +1441,8 @@ export class TempleHUD {
   private readonly landscapeShort = window.matchMedia('(max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px)');
   private stageResizeObserver?: ResizeObserver;
   private liveRowResizeObserver?: ResizeObserver;
+  /** Ends the time in which `openShittah` holds its opinion in view. */
+  private revealStop?: AbortController;
   private stageLabelRectsAt = 0;
   private stageLabelSlots: {
     el: HTMLElement;
@@ -1817,7 +1792,23 @@ export class TempleHUD {
     const folded = choice?.closest('details');
     if (folded) folded.open = true;
     if (choice) {
-      scrollIntoLocalScrollParent(choice, this.ref('drawer'), { block: 'nearest', pad: 12 });
+      // Cards out of view only have an estimated height (`content-visibility`). While they are drawn for the first time
+      // the list grows, so the place is set again until it settles or the viewer takes over.
+      const drawer = this.ref('drawer');
+      const reveal = (): void => scrollIntoLocalScrollParent(choice, drawer, { block: 'center' });
+      reveal();
+      if (typeof ResizeObserver !== 'undefined') {
+        this.revealStop?.abort();
+        const stop = this.revealStop = new AbortController();
+        const settling = new ResizeObserver(reveal);
+        for (let list = choice.parentElement; list && list !== drawer; list = list.parentElement) settling.observe(list);
+        stop.signal.addEventListener('abort', () => settling.disconnect());
+        for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+          window.addEventListener(type, () => stop.abort(), { capture: true, passive: true, signal: stop.signal });
+        }
+        // Counted from the next drawn frame, because the start of the app can block the page for longer than this.
+        window.requestAnimationFrame(() => window.setTimeout(() => stop.abort(), 3000));
+      }
       choice.focus({ preventScroll: true });
     }
   }
@@ -2126,6 +2117,7 @@ export class TempleHUD {
     this.listeners.abort();
     this.stageResizeObserver?.disconnect();
     this.liveRowResizeObserver?.disconnect();
+    this.revealStop?.abort();
     this.compact.removeEventListener('change', this.onCompactChange);
     window.clearTimeout(this.toastTimer);
     window.clearTimeout(this.helpTimer);
@@ -3399,6 +3391,7 @@ export class TempleHUD {
       this.actions.setImmersiveUi?.(next);
       this.actions.refresh();
     });
+    click(this.ref('cardShare'), () => void this.shareCard());
     click(this.ref('cardToggle'), () => {
       this.cardExpanded = !this.cardExpanded;
       this.syncCardExpanded();
@@ -3609,6 +3602,15 @@ export class TempleHUD {
     if (button.dataset.shittosMode === 'presets' || button.dataset.shittosMode === 'granular') {
       this.shittosViewMode = button.dataset.shittosMode;
       this.syncShittosView();
+      return false;
+    }
+    const { shareSource, shareShittah } = button.dataset;
+    if (shareSource) {
+      void this.shareSource(shareSource);
+      return false;
+    }
+    if (shareShittah !== undefined) {
+      void this.shareShittah(shareShittah);
       return false;
     }
     if (button.dataset.open) {
@@ -4638,16 +4640,67 @@ export class TempleHUD {
     this.actions.refresh();
   }
 
-  /** One click copies a link that reopens this exact view: era, hour, language, amah standard and camera. */
+  /** One click shares a link that reopens this exact view: era, hour, language, amah standard and camera. */
   private async copyViewLink(): Promise<void> {
-    const url = this.actions.viewUrl();
-    if (await writeClipboard(url)) {
-      this.toast(t(this.lang, 'viewLinkCopied'), 2400);
+    await shareItem(this.actions.viewUrl(), localizeEraName(this.lang, TEMPLE_ERA_MAP[this.actions.state.era]), this.lang, this.shareToast);
+  }
+
+  private readonly shareToast = (message: string): void => this.toast(message, 2400);
+
+  /** The link names the era in view when the thing stands there, and otherwise its own era, so that it always opens on the thing. */
+  private async shareSource(id: string): Promise<void> {
+    const entry = SOURCE_INDEX_MAP[id];
+    if (!entry) return;
+    const { lang } = this;
+    const { era, shittah } = this.actions.state;
+    const url = buildSourceShareUrl({
+      sourceId: id,
+      era: belongsTo(entry, era) ? era : entry.era ?? 'bayis_shlishi',
+      lang,
+      shittahParam: encodeShittah(shittah),
+      amah: shittah.amahStandard,
+    });
+    await shareItem(url, getLocaleSourceTitle(lang, id) ?? (baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn), lang, this.shareToast);
+  }
+
+  /** One reading as it is chosen now. With an empty key, all that is chosen: a preset or a mix. */
+  private async shareShittah(key: string): Promise<void> {
+    const { lang } = this;
+    const { era, shittah } = this.actions.state;
+    const loaded = getLoadedShittos() ?? await ensureShittos().catch(() => null);
+    const control = loaded?.SHITTAH_CONTROLS.find((c) => c.key === key);
+    if (!control) {
+      const value = encodeShittah(shittah);
+      const preset = loaded?.SHITTAH_PRESETS.find(({ options }) => SHITTAH_KEYS.every((k) => options[k] === shittah[k]));
+      const name = preset ? localizeShittahPreset(lang, preset).name : t(lang, 'shittosTitle');
+      await shareItem(buildShittahShareUrl({ value, era, lang }), name, lang, this.shareToast);
       return;
     }
-    // Without the right to use the clipboard, the address bar holds the link.
-    window.history.replaceState(null, '', url);
-    this.toast(t(this.lang, 'viewLinkFailed'), 6000);
+    const value = shittah[control.key];
+    const words = localizeShittahControl(lang, control);
+    const option = words.options[(control.values as readonly unknown[]).indexOf(value)] ?? words.options[0]!;
+    const url = buildShittahShareUrl({ key: control.key, value, era: readingHome(control.key, era), lang, amah: shittah.amahStandard });
+    await shareItem(url, `${words.title}: ${option.label}`, lang, this.shareToast);
+  }
+
+  /** The card names a place, a reading or an era. A place with a source shares that source, and the rest share the view. */
+  private async shareCard(): Promise<void> {
+    const { film, focus } = this;
+    const free = !this.actions.state.sequence && film.mode !== 'cinematic';
+    const stop = free ? film.activePoi : null;
+    const [kind, id = ''] = free && !stop && focus?.serial === film.viewSerial ? focus.key.split(':') : [];
+    const source = stop ? sourceOfStop(stop) : kind === 'highlight' ? sourceOfStop(id) : undefined;
+    if (source) await this.shareSource(source);
+    else if (kind === 'shittah') await this.shareShittah(id);
+    else await this.copyViewLink();
+  }
+
+  /** Open the card of a source and go to the thing itself. With `keepEra`, a thing of another era only gets its card. */
+  focusSource(id: string, keepEra = false): boolean {
+    const opened = this.openSource(id);
+    const entry = SOURCE_INDEX_MAP[id];
+    if (entry && (!keepEra || belongsTo(entry, this.actions.state.era))) this.flyToSource(id);
+    return opened;
   }
 
   /** Dismiss any open modal window so sibling modals never stack behind a backdrop. */
