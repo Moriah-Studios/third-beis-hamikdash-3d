@@ -52,7 +52,10 @@ if not vr:
           "r.Lumen.HardwareRayTracing.LightingMode=2",
           "r.GBufferFormat=5",
           "r.VolumetricFog=1",
-          "r.Shadow.Virtual.MaxPhysicalPages=4096")
+          "r.Shadow.Virtual.MaxPhysicalPages=4096",
+          "r.DynamicRes.OperationMode=2",
+          "r.Streaming.LimitPoolSizeToVRAM=1",
+          "r.PSOPrecaching=1")
     if int(version.split(".")[1]) >= 8:
         check("Config/DefaultEngine.ini",
               "r.MegaLights.Allowed=1",

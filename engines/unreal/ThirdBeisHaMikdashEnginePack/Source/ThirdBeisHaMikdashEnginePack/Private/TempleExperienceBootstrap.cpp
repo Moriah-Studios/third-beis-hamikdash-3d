@@ -11,12 +11,16 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -158,6 +162,7 @@ void ATempleExperienceBootstrap::BeginPlay()
     Loader->bEnableNaniteOnImportedMeshes = bEnableNaniteOnImportedMeshes;
     Loader->OnLayersChanged.AddDynamic(this, &ATempleExperienceBootstrap::Refresh);
     Loader->OnError.AddDynamic(this, &ATempleExperienceBootstrap::Failed);
+    SetGraphicsQuality(GraphicsQuality);
     SetSolarHour(SolarHour);
     const FVector Start = Loader->GetActorLocation() + FVector(12500, 0, 4200);
     const FRotator Facing(0, 180, 0);
@@ -216,6 +221,69 @@ FString ATempleExperienceBootstrap::AvodahLabel(bool Hebrew) const
 void ATempleExperienceBootstrap::SetTimelapse(bool bEnabled)
 {
     bSolarTimelapse = bEnabled;
+    if (Overlay)
+        Overlay->Rebuild();
+}
+
+void ATempleExperienceBootstrap::SetGraphicsQuality(int32 Level)
+{
+    GraphicsQuality = FMath::Clamp(Level, -1, 3);
+    if (!FApp::CanEverRender() || IsRunningCommandlet())
+        return;
+
+    auto SetCVarInt = [](const TCHAR *Name, int32 Value) {
+        if (IConsoleVariable *Var = IConsoleManager::Get().FindConsoleVariable(Name))
+            Var->Set(Value, ECVF_SetByGameSetting);
+    };
+    auto SetCVarFloat = [](const TCHAR *Name, float Value) {
+        if (IConsoleVariable *Var = IConsoleManager::Get().FindConsoleVariable(Name))
+            Var->Set(Value, ECVF_SetByGameSetting);
+    };
+
+    if (UGameUserSettings *Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+    {
+        const FIntPoint DesktopRes = Settings->GetDesktopResolution();
+        if (DesktopRes.X >= 640 && DesktopRes.Y >= 480 && Settings->GetScreenResolution().X < 640)
+        {
+            Settings->SetScreenResolution(DesktopRes);
+            Settings->SetFullscreenMode(EWindowMode::WindowedFullscreen);
+        }
+
+        if (GraphicsQuality < 0)
+        {
+            // Auto: benchmark actual CPU/GPU and enable TSR Dynamic Resolution targeting 60 FPS.
+            Settings->RunHardwareBenchmark(10, 1.0f, 1.0f);
+            Settings->ApplyHardwareBenchmarkResults();
+            Settings->SetDynamicResolutionEnabled(true);
+            const int32 Detected = Settings->GetOverallScalabilityLevel();
+            SetCVarInt(TEXT("r.DynamicRes.OperationMode"), 2);
+            SetCVarFloat(TEXT("r.DynamicRes.MinScreenPercentage"), Detected <= 1 ? 55.f : 65.f);
+            SetCVarFloat(TEXT("r.DynamicRes.MaxScreenPercentage"), 100.f);
+            SetCVarFloat(TEXT("r.DynamicRes.FrameTimeBudget"), 16.6f);
+            SetCVarInt(TEXT("r.Lumen.HardwareRayTracing"), Detected >= 2 ? 1 : 0);
+            SetCVarInt(TEXT("r.VolumetricFog"), Detected >= 1 ? 1 : 0);
+            if (Fog)
+                Fog->bEnableVolumetricFog = Detected >= 1;
+        }
+        else
+        {
+            Settings->SetOverallScalabilityLevel(GraphicsQuality);
+            const bool bUseDynRes = GraphicsQuality <= 2;
+            Settings->SetDynamicResolutionEnabled(bUseDynRes);
+            static constexpr float Scales[] = {0.65f, 0.80f, 0.90f, 1.0f};
+            Settings->SetResolutionScaleNormalized(Scales[GraphicsQuality]);
+            SetCVarInt(TEXT("r.DynamicRes.OperationMode"), bUseDynRes ? 2 : 0);
+            SetCVarFloat(TEXT("r.DynamicRes.MinScreenPercentage"), GraphicsQuality == 0 ? 50.f : GraphicsQuality == 1 ? 60.f : 75.f);
+            SetCVarFloat(TEXT("r.DynamicRes.MaxScreenPercentage"), GraphicsQuality == 0 ? 75.f : GraphicsQuality == 1 ? 88.f : 100.f);
+            SetCVarFloat(TEXT("r.DynamicRes.FrameTimeBudget"), 16.6f);
+            SetCVarInt(TEXT("r.Lumen.HardwareRayTracing"), GraphicsQuality >= 2 ? 1 : 0);
+            SetCVarInt(TEXT("r.VolumetricFog"), GraphicsQuality >= 1 ? 1 : 0);
+            if (Fog)
+                Fog->bEnableVolumetricFog = GraphicsQuality >= 1;
+        }
+        Settings->ApplySettings(false);
+    }
+
     if (Overlay)
         Overlay->Rebuild();
 }

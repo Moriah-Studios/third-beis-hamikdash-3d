@@ -146,7 +146,15 @@ r.VolumetricFog.GridPixelSize=4
 r.VolumetricFog.GridSizeZ=128
 r.VolumetricCloud.Shadow.SampleAtmosphericLightShadowmap=1
 r.Shadow.Virtual.MaxPhysicalPages=4096
-r.Shadow.Virtual.SMRT.RayCountDirectional=8"""
+r.Shadow.Virtual.SMRT.RayCountDirectional=8
+r.DynamicRes.OperationMode=2
+r.DynamicRes.MinScreenPercentage=55
+r.DynamicRes.MaxScreenPercentage=100
+r.DynamicRes.FrameTimeBudget=16.6
+r.Streaming.PoolSize=2048
+r.Streaming.LimitPoolSizeToVRAM=1
+r.ShaderPipelineCache.Enabled=1
+r.PSOPrecaching=1"""
     ue_minor = int(args.ue_version.split(".")[1])
     megalights_section = "" if (vr or ue_minor < 8) else """
 [SystemSettings]

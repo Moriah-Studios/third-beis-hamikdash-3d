@@ -316,6 +316,10 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
         Detail.Reset();
     }
     else if (Group == "detail") Detail = Detail == Id ? FString() : Id;
+    else if (Group == "quality")
+    {
+        Host->SetGraphicsQuality(FCString::Atoi(*Id));
+    }
     else if (Group == "era") L->LoadEra(Id);
     else if (Group == "kli") L->InspectKli(Id);
     else if (Group == "answer") L->Answer(FCString::Atoi(*Id));
@@ -364,6 +368,10 @@ void STemplePackOverlay::Rebuild()
     Revision = L->UiRevision;
     const float Offset = Scroll && !bResetScroll ? Scroll->GetScrollOffset() : 0.f;
     bResetScroll = false;
+
+    // Auto-restore HUD if the user presses Tab/M to open the drawer while HUD was hidden.
+    if (bHudHidden && L->bPanelOpen)
+        bHudHidden = false;
 
     // Website .hud-restore minimal button when HUD is hidden.
     if (bHudHidden)
@@ -567,6 +575,15 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
                        Host.IsValid() && Host->bSolarTimelapse)
             ];
         Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(TimeBox, FMargin(10, 9))];
+        Heading(bHebrew ? TEXT("איכות גרפיקה ורזולוציה") : TEXT("Graphics quality & resolution"), true);
+        const int32 ActiveQual = Host.IsValid() ? Host->GraphicsQuality : -1;
+        auto QualRow = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("אוטומטי") : TEXT("Auto"), TEXT("quality"), TEXT("-1"), ActiveQual < 0)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("נמוך") : TEXT("Low"), TEXT("quality"), TEXT("0"), ActiveQual == 0)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("בינוני") : TEXT("Med"), TEXT("quality"), TEXT("1"), ActiveQual == 1)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("גבוה") : TEXT("High"), TEXT("quality"), TEXT("2"), ActiveQual == 2)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("מירבי") : TEXT("Epic"), TEXT("quality"), TEXT("3"), ActiveQual == 3)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[QualRow];
         NoteCard(
             bHebrew ? TEXT("גרירה בלחצן הימני לסיבוב · מקש רווח להפעלה ולעצירה · 1–6 לבחירת תקופה")
                     : TEXT("Right drag to look · WASD to move · E/Q to rise or descend · F to walk"),
