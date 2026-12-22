@@ -820,6 +820,8 @@ export function createGuidedTourController(
       if (target?.closest?.('button, summary, a')) return;
       (playing ? pause : play)();
     } else if (event.code === 'ArrowRight' || event.code === 'ArrowLeft') {
+      // On foot the arrows belong to the walker.
+      if (document.querySelector('.hud.is-walking')) return;
       const rtl = document.documentElement.dir === 'rtl';
       const advance = rtl ? event.code === 'ArrowLeft' : event.code === 'ArrowRight';
       goTo(stopIdx + (advance ? 1 : -1));

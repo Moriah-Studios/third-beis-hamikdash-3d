@@ -415,11 +415,16 @@ function rishonSpec(): HouseEraArchitecturalSpec {
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
 const sideName = (s: -1 | 1) => (s < 0 ? 'north' : 'south');
 
-/** The Soreg, ten tefachim high, with its posts centred on the line. The east entrance is deliberate. */
-function soregSides(plan: Plan, x0: number, x1: number, z: number, post: number): string[] {
+/** A way through the Soreg, ten amos wide like the gate behind it, as `SOREG_PORTALS` of the walking ground has it. */
+const portal = (middle: number): readonly [number, number] => [middle - 5, middle + 5];
+type SoregAccess = Readonly<Record<'eastAccess' | 'northAccess' | 'southAccess', readonly (readonly [number, number])[]>>;
+
+/** The Soreg, ten tefachim high, with its posts centred on the line. Its entrances are deliberate: each stands before a gate. */
+function soregSides(plan: Plan, x0: number, x1: number, z: number, post: number, access: SoregAccess): string[] {
   const d = post / 2;
+  const gaps = (spans: SoregAccess['eastAccess']) => spans.map(([a, b]) => ({ a, b }));
   return plan.ids(() => plan.ring('soreg', 'sheni_soreg_chel', 'cedar', x0 + d, x1 - d, -z + d, z - d, post, 0, 10 / 6,
-    { e: [{ a: -2.5, b: 2.5 }] }));
+    { n: gaps(access.northAccess), s: gaps(access.southAccess), e: gaps(access.eastAccess) }));
 }
 
 /** Half a round threshing floor of fifteen half-amah steps, with a six-amah top landing (Middos 2:5). */
@@ -575,7 +580,9 @@ function ezraSpec(): HouseEraArchitecturalSpec {
   const [portico0, portico1] = [nz.x0 + 14, nz.x1 - 6];
   const plan = new Plan();
   plan.mount(0.04);
-  const soreg = soregSides(plan, w0 - 9, w1 + 14, out + 9, 0.28);
+  const gateway = portal((nz.x0 + nz.x1) / 2);
+  const access: SoregAccess = { eastAccess: [portal(0)], northAccess: [gateway], southAccess: [gateway] };
+  const soreg = soregSides(plan, w0 - 9, w1 + 14, out + 9, 0.28, access);
   // Outer gate steps from Ezra's Mount gates (y = 0) down to the approach terrace (y = -3.5).
   plan.gateSteps([
     [[249, 253.5, -8, 8], 'x', 261.3, 253.5], [[-28, -12, 249, 255], 'z', 262.8, 255], [[12, 28, 249, 255], 'z', 262.8, 255],
@@ -644,7 +651,7 @@ function ezraSpec(): HouseEraArchitecturalSpec {
     vessels: sanctum.vessels,
     evenHaShtiyah: sanctum.evenHaShtiyah,
     soreg: {
-      ...zone('sheni_soreg_chel', [w0 - 9, w1 + 14], [-out - 9, out + 9], [0, 10 / 6]), eastAccess: [-2.5, 2.5], primitiveIds: soreg,
+      ...zone('sheni_soreg_chel', [w0 - 9, w1 + 14], [-out - 9, out + 9], [0, 10 / 6]), ...access, primitiveIds: soreg,
       // The Greeks had not yet breached it.
       breaches: { primitiveIds: [], repaired: false },
     },
@@ -743,17 +750,22 @@ function herodianHouse(plan: Plan) {
   };
 }
 
-/** Where the thirteen breaches of the Greeks were repaired, evenly round the Soreg from its south-west corner. */
-function soregBreaches(plan: Plan, x0: number, x1: number, z: number): string[] {
+/** Where the thirteen breaches of the Greeks were repaired, evenly round the Soreg from its south-west corner. None stands in an entrance. */
+function soregBreaches(plan: Plan, x0: number, x1: number, z: number, access: SoregAccess): string[] {
   const runs = [
-    { from: [x0, z], to: [x1, z] }, { from: [x1, z], to: [x1, -z] },
-    { from: [x1, -z], to: [x0, -z] }, { from: [x0, -z], to: [x0, z] },
+    { from: [x0, z], to: [x1, z], open: access.southAccess }, { from: [x1, z], to: [x1, -z], open: access.eastAccess },
+    { from: [x1, -z], to: [x0, -z], open: access.northAccess }, { from: [x0, -z], to: [x0, z], open: [] },
   ] as const;
+  /** One and a half amos past the nearer post, for a place in an entrance. */
+  const beside = (c: number, open: SoregAccess['eastAccess']) => {
+    const gap = open.find(([a, b]) => c > a - 1.5 && c < b + 1.5);
+    return !gap ? c : c < (gap[0] + gap[1]) / 2 ? gap[0] - 1.5 : gap[1] + 1.5;
+  };
   const total = runs.reduce((sum, { from, to }) => sum + Math.hypot(to[0] - from[0], to[1] - from[1]), 0);
   return plan.ids(() => {
     for (let i = 0; i < 13; i++) {
       let at = ((i + 0.5) * total) / 13;
-      for (const { from, to } of runs) {
+      for (const { from, to, open } of runs) {
         const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
         if (at > length) {
           at -= length;
@@ -761,7 +773,8 @@ function soregBreaches(plan: Plan, x0: number, x1: number, z: number): string[] 
         }
         const t = at / length;
         plan.add({ kind: 'anchor', id: `soreg-breach-${i + 1}`, sourceId: 'sheni_soreg_chel', material: 'cedar',
-          at: [from[0] + (to[0] - from[0]) * t, 0, from[1] + (to[1] - from[1]) * t] });
+          at: from[1] === to[1] ? [beside(from[0] + (to[0] - from[0]) * t, open), 0, z * Math.sign(from[1])]
+            : [from[0], 0, beside(from[1] + (to[1] - from[1]) * t, open)] });
         break;
       }
     }
@@ -777,8 +790,11 @@ function sheniSpec(): HouseEraArchitecturalSpec {
   const gx = (nz.x0 + nz.x1) / 2;
   const plan = new Plan();
   plan.ground('precinct', 'har_habayis', 'ashlar', -175, 176, -80.5, 80.5, 0.05);
-  const soreg = soregSides(plan, sg.x0, sg.x1, sg.halfWidth, 0.46);
-  const breaches = soregBreaches(plan, sg.x0, sg.x1, sg.halfWidth);
+  const access: SoregAccess = {
+    eastAccess: [portal(0)], northAccess: [-50, -20, gx].map(portal), southAccess: [-80, -50, -20, gx].map(portal),
+  };
+  const soreg = soregSides(plan, sg.x0, sg.x1, sg.halfWidth, 0.46, access);
+  const breaches = soregBreaches(plan, sg.x0, sg.x1, sg.halfWidth, access);
   // The twelve steps of the Cheil run round the walls on all sides.
   const cheil = plan.add<Stairs>({
     kind: 'stairs', id: 'cheil-steps', sourceId: 'sheni_soreg_chel', material: 'judean', collider: 'walkable',
@@ -805,8 +821,8 @@ function sheniSpec(): HouseEraArchitecturalSpec {
       { a: -25.4, b: -21.6 }, { a: -19.4, b: -15.6 }, { a: -5, b: 5 }, { a: 15.6, b: 19.4 }, { a: 21.6, b: 25.4 },
     ]);
     plan.wall('shaar-nikanor', 'sheni_nikanor_doors', 'judean', 'z', -out, out, az.x1, nz.x0, 12, 35, [{ a: -5, b: 5, to: 33 }]);
-    plan.body('nikanor-leaf-south', 'sheni_nikanor_doors', 'bronze', 19.6, 24.6, 4.6, 5, yisrael, 33);
-    plan.body('nikanor-leaf-north', 'sheni_nikanor_doors', 'bronze', 19.6, 24.6, -5, -4.6, yisrael, 33);
+    plan.body('nikanor-leaf-south', 'sheni_nikanor_doors', 'bronze', 19.6, nz.x0, 4.6, 5, yisrael, 33);
+    plan.body('nikanor-leaf-north', 'sheni_nikanor_doors', 'bronze', 19.6, nz.x0, -5, -4.6, yisrael, 33);
   });
   // Ezras Yisrael floor split around the walkable Levi'im instrument vaults (x ∈ [16, 25], |z| ∈ [15, 26]).
   plan.ground('ezras-yisrael-west', 'azarah', 'ashlar', 14, 16, -out, out, yisrael);
@@ -824,8 +840,24 @@ function sheniSpec(): HouseEraArchitecturalSpec {
   plan.slope('duchan', 'duchan', 'judean', 'x', 14, 12, yisrael, court, -half, half);
   plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 12, -out, out, court);
   plan.wall('azarah-west', 'azarah', 'judean', 'z', -half, half, w0, az.x0, 0, 46);
-  plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 46, [{ a: -92, b: -68, to: 46 }]);
-  plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 46, [{ a: 3.8, b: 22.2, to: 28.3 }]);
+  const gate = (x: number) => ({ a: x - 5, b: x + 5, to: 36 });
+  plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 46, [{ a: -92, b: -68, to: 46 }, gate(-50), gate(-20)]);
+  plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 46, [gate(-80), gate(-50), gate(-20), { a: 3.8, b: 22.2, to: 28.3 }]);
+  // Outside each open gate a landing, and a flight down on each side to the top of the Cheil, or over its steps where there is room.
+  for (const [x, s, west, east] of [[-50, -1, 19, 19], [-20, -1, 19, 28], [-80, 1, 28, 19], [-50, 1, 19, 19], [-20, 1, 19, 19]] as const) {
+    const across = sorted(s * out, s * (out + 4.4));
+    const name = `azarah-gate-${sideName(s)}-${-x}`;
+    plan.ground(`${name}-landing`, 'inner_gates', 'judean', x - 5.4, x + 5.4, ...across, lv.kohanim);
+    for (const [e, steps] of [[-1, west], [1, east]] as const) {
+      plan.add<Stairs>({
+        kind: 'stairs', id: `${name}-stairs-${e < 0 ? 'west' : 'east'}`, sourceId: 'inner_gates', material: 'judean', collider: 'walkable',
+        layout: {
+          shape: 'straight', axis: 'x', from: x + e * (5.4 + steps / 2), to: x + e * 5.4, across, base: -10,
+          tops: Array.from({ length: steps }, (_, i) => lv.kohanim - (steps - i) / 2),
+        },
+      });
+    }
+  }
   // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
   const malbish = plan.ids(() => {
     plan.room('pinchas-hamalbish', 'kohanim_chambers', az.x1 - 8, az.x1, -25, -13, lv.yisrael, 11, 's');
@@ -906,7 +938,7 @@ function sheniSpec(): HouseEraArchitecturalSpec {
     vessels: sanctum.vessels,
     evenHaShtiyah: sanctum.evenHaShtiyah,
     soreg: {
-      ...zone('sheni_soreg_chel', [sg.x0, sg.x1], [-sg.halfWidth, sg.halfWidth], [0, 10 / 6]), eastAccess: [-2.5, 2.5], primitiveIds: soreg,
+      ...zone('sheni_soreg_chel', [sg.x0, sg.x1], [-sg.halfWidth, sg.halfWidth], [0, 10 / 6]), ...access, primitiveIds: soreg,
       breaches: { primitiveIds: breaches, repaired: true },
     },
     cheil: { sourceId: 'sheni_soreg_chel', steps: 12, from: lv.chel, to: lv.nashim, primitiveIds: [cheil] },

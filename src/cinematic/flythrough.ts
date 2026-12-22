@@ -1331,10 +1331,90 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
   ];
 }
 
-/** The east entrance is deliberate. Repaired breaches have no gaps. */
-function soregSides(x0: number, x1: number, z: number, post: number): Solid[] {
+/**
+ * The ways through the Soreg, each ten amos wide like the gate that it stands before (Middos 2:3). The sources give the height
+ * of the Soreg and its thirteen repaired breaches, but not its entrances, so these are illustrative: on the axis of each gate
+ * that can be reached from the Chel. The east is given as z, and the north and the south as x.
+ * One plan serves `builders/templeEras.ts`, `specs/eras.ts` and the ground below.
+ */
+export const SOREG_PORTAL_HALF = 5;
+export type SoregPortals = Readonly<Record<'n' | 's' | 'e', readonly number[]>>;
+const nashimGateX = ({ x0, x1 }: { readonly x0: number; readonly x1: number }): number => (x0 + x1) / 2;
+export const SOREG_PORTALS: Readonly<Record<'bayis_sheni' | 'bayis_sheni_ezra', SoregPortals>> = {
+  bayis_sheni: {
+    n: [-50, -20, nashimGateX(ERA_LAYOUT.bayis_sheni.nashim)],
+    s: [-80, -50, -20, nashimGateX(ERA_LAYOUT.bayis_sheni.nashim)],
+    e: [0],
+  },
+  // The gates of Ezra's Azarah in the north and the south stay closed, so only the axis of the court of the women is open there.
+  bayis_sheni_ezra: { n: [nashimGateX(ERA_LAYOUT.bayis_sheni_ezra.nashim)], s: [nashimGateX(ERA_LAYOUT.bayis_sheni_ezra.nashim)], e: [0] },
+};
+const soregOpenings = (middles: readonly number[]): Opening[] => middles.map((c) => ({ a: c - SOREG_PORTAL_HALF, b: c + SOREG_PORTAL_HALF }));
+
+/** The entrances are deliberate. Repaired breaches have no gaps. */
+function soregSides(x0: number, x1: number, z: number, post: number, { n, s, e }: SoregPortals): Solid[] {
   const d = post / 2;
-  return enclosure(x0 + d, x1 - d, -z + d, z - d, post, 0, 10 / 6, { e: [{ a: -2.5, b: 2.5 }] });
+  return enclosure(x0 + d, x1 - d, -z + d, z - d, post, 0, 10 / 6, { n: soregOpenings(n), s: soregOpenings(s), e: soregOpenings(e) });
+}
+
+/**
+ * The open gates in the north and the south walls of the Azarah of Bayis Sheni (Middos 1:4, 2:3), 10 wide and 20 high, and the
+ * stairs outside them. The floor of the Azarah is 10 amos above the top of the Chel, so a flight comes down along the wall on
+ * each side of the landing, half an amah down and half an amah on for each step. The sources do not describe these stairs.
+ * Each flight ends in its own way, given for the west and the east of each gate:
+ * - `steps`: it goes on down over the steps of the Chel, so that one can walk on to it from below,
+ * - `terrace`: there is no room for that, so its last step is a short floor at the top of the Chel,
+ * - `joint`: it meets the flight of the next gate.
+ * Beis HaMoked, the third gate in the north, is a building of its own.
+ */
+export const AZARAH_GATES = {
+  half: 5, high: 20,
+  /** What an open leaf leaves clear from the middle of the gate, how thick it is, and how far it reaches inwards past the wall. */
+  clear: 4.6, leaf: 0.32, inwards: 2,
+  /** Half the width of the landing, the depth of landing and flights from the wall, and where their parapet begins and how high it is. */
+  landing: 5.4, deep: 4.4, parapet: 3.95, rail: 1.5,
+  /** Length of the floor past the last step of a flight that does not go on down. */
+  past: { steps: 0, terrace: 1, joint: 0.1 },
+  gates: [
+    { x: -50, side: -1, ends: ['terrace', 'joint'] },
+    { x: -20, side: -1, ends: ['joint', 'steps'] },
+    { x: -80, side: 1, ends: ['steps', 'joint'] },
+    { x: -50, side: 1, ends: ['joint', 'joint'] },
+    { x: -20, side: 1, ends: ['joint', 'terrace'] },
+  ],
+} as const;
+
+/** The steps of one flight: `main` as far as its parapet goes, half an amah above the top of the Chel, and `all` with those over the Chel. */
+export function azarahGateSteps(end: 'steps' | 'terrace' | 'joint', floor: number, foot: number): { main: number; all: number } {
+  const main = Math.round((floor - foot) * 2) - 1;
+  // At its outer edge the Chel lies `deep` below its top, so there the last step is level with a step of the Chel.
+  return { main, all: end === 'steps' ? main + 1 + Math.floor(AZARAH_GATES.deep) * 2 : main };
+}
+
+/** Landings, flights, parapets and open leaves of those gates. `line` is the outer face of the wall and `inner` its inner face. */
+function azarahGateGround(inner: number, line: number, floor: number, foot: number): Solid[] {
+  const { half, high, clear, inwards, landing, deep, parapet, rail, past, gates } = AZARAH_GATES;
+  return gates.flatMap(({ x, side, ends }): Solid[] => {
+    const span = (near: number, far: number): Span => side > 0 ? [near, far] : [-far, -near];
+    const out = (e: number, near: number, far: number): Span => e > 0 ? [x + near, x + far] : [x - far, x - near];
+    return [
+      slab(x - landing, x + landing, ...span(line, line + deep), floor),
+      body(x - landing, x + landing, ...span(line + parapet, line + deep), foot, floor + rail),
+      ...ends.flatMap((end, i): Solid[] => {
+        const e = i ? 1 : -1;
+        const { main, all } = azarahGateSteps(end, floor, foot);
+        const tread = (px: number): number => floor - 0.5 * THREE.MathUtils.clamp(Math.ceil((Math.abs(px - x) - landing) * 2), 1, all);
+        return [
+          { x: out(e, landing, landing + all / 2), z: span(line, line + deep), base: -1, top: tread },
+          { x: out(e, landing, landing + main / 2), z: span(line + parapet, line + deep), base: -1, noFloor: true, top: (px) => tread(px) + rail },
+          ...(past[end] ? [slab(...out(e, landing + all / 2, landing + all / 2 + past[end]), ...span(line, line + deep), foot)] : []),
+          body(...out(e, clear, half), ...span(inner - inwards, line), floor, floor + high),
+          // The flat pier of the wall that stands on this flight.
+          body(...out(e, 8.5, 11.5), ...span(line, line + 0.7), foot, floor + high),
+        ];
+      }),
+    ];
+  });
 }
 
 /**
@@ -1610,7 +1690,7 @@ function ezraGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   return [
     ...SHARED_APPROACHES,
     mount(0.04),
-    ...soregSides(w0 - 9, w1 + 14, out + 9, 0.28),
+    ...soregSides(w0 - 9, w1 + 14, out + 9, 0.28, SOREG_PORTALS.bayis_sheni_ezra),
     // Outer gate steps descending from Ezra's 500×500 Mount gates (y = 0) down to the Square approach terrace (y = -3.5)
     slab(249, 253.5, -8, 8, 0), slope('x', 261.3, 253.5, -3.5, 0, -8, 8),
     slab(-28, -12, 249, 255, 0), slope('z', 262.8, 255, -3.5, 0, -28, -12),
@@ -1884,9 +1964,15 @@ function sheniAzarahChambers(reading: ShittahOptions): Solid[] {
   /** The height of the stair outside HaGazis, at a distance along the wall from the middle of its landing. */
   const tread = (u: number): number => y - 0.5 * THREE.MathUtils.clamp(Math.ceil((u - 2) * 2), 0, 20);
   const solids: Solid[] = [
+    ...azarahGateGround(half, half + 3, y, nashim),
+    // The piers under the two watch rooms, Beis HaNitzotz and Beis Avtinas, that stand over a gate.
+    ...([[-1, -56, -55], [-1, -45, -44], [1, -25.6, -24.7], [1, -15.3, -14.4]] as const).map(([s, west, east]) =>
+      body(west, east, ...span(s, half - 8, half), y, y + 20.5)),
     ...[-1, 1].flatMap((s) => [
       ...wall('x', x0 - 3, x1, ...span(s, half, half + 3), 0, 46, [
         ...(s < 0 ? [{ a: -92, b: -68, to: 46 }] : []),
+        ...AZARAH_GATES.gates.filter((gate) => gate.side === s)
+          .map(({ x }) => ({ a: x - AZARAH_GATES.half, b: x + AZARAH_GATES.half, to: y + AZARAH_GATES.high })),
         ...(s === side ? [{ a: 3.8, b: 22.2, to: y + 12.3 }] : []),
       ]),
       ...[[-42, -26], [-13, 3], ...(s === side ? [] : [[3, 23]])].flatMap(([west, east]) => [
@@ -2107,7 +2193,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...herodianUpperWalls,
     ...herodianRetainingSkirts,
     { x: [-175, 176], z: [-80.5, 80.5], base: -1, top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : 0.05) },
-    ...soregSides(soreg.x0, soreg.x1, soreg.halfWidth, 0.46),
+    ...soregSides(soreg.x0, soreg.x1, soreg.halfWidth, 0.46, SOREG_PORTALS.bayis_sheni),
     // The twelve steps of the Chel run round the walls on all sides (excluding Beis HaMoked footprint).
     {
       x: [w0 - 6, w1 + 6], z: [-out - 6, out + 6], base: -1,
@@ -2131,7 +2217,8 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       { a: -25.4, b: -21.6 }, { a: -19.4, b: -15.6 }, { a: -5, b: 5 }, { a: 15.6, b: 19.4 }, { a: 21.6, b: 25.4 },
     ]),
     ...wall('z', -out, out, az.x1, nz.x0, 12, 35, [{ a: -5, b: 5, to: 33 }]),
-    body(19.6, 24.6, 4.6, 5, yisrael, 33), body(19.6, 24.6, -5, -4.6, yisrael, 33),
+    // The open leaves. Their line goes on through the wall, so that nobody catches on the end of a leaf or on the jamb.
+    body(19.6, nz.x0, 4.6, 5, yisrael, 33), body(19.6, nz.x0, -5, -4.6, yisrael, 33),
     // Ezras Yisrael floor split cleanly around the walkable Levi'im instrument vaults (x ∈ [16, 25], |z| ∈ [15, 26]).
     slab(14, 16, -out, out, yisrael),
     slab(16, nz.x0, -15, 15, yisrael),
@@ -2347,6 +2434,9 @@ function flightPoint(out: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3,
 }
 
 const FOOT_PROBES = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const;
+/** Headings to try, as cosine and sine of a turn, when a walker brushes the corner of a jamb or the side of a column. */
+const GLANCING_TURNS: readonly (readonly [number, number])[] = [30, -30, 60, -60]
+  .map((deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)] as const);
 const BODY_PROBE_DIRS: readonly (readonly [number, number])[] = Array.from(
   { length: 8 },
   (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const,
@@ -2613,7 +2703,10 @@ export class WalkGround {
     return best;
   }
 
-  /** Sub-stepped continuous movement (<= 0.25 amos per increment), sliding cleanly along walls. */
+  /**
+   * Sub-stepped continuous movement (<= 0.25 amos per increment), sliding cleanly along walls. Where neither axis is free, as at
+   * the corner of a jamb or on the round side of a column, he turns aside by up to 60 degrees and loses speed in proportion.
+   */
   step(at: Vec3, dx: number, dz: number): Vec3 {
     const dist = Math.hypot(dx, dz);
     if (dist < 1e-7) return at;
@@ -2624,10 +2717,15 @@ export class WalkGround {
     let moved = false;
     for (let s = 0; s < steps; s++) {
       let stepped = false;
-      for (let i = 0; i < 3; i++) {
-        const mx = i === 2 ? 0 : sdx;
-        const mz = i === 1 ? 0 : sdz;
+      for (let i = 0; i < 3 + GLANCING_TURNS.length; i++) {
+        let mx = i === 2 ? 0 : sdx;
+        let mz = i === 1 ? 0 : sdz;
         if (!mx && !mz) continue;
+        if (i >= 3) {
+          const [cos, sin] = GLANCING_TURNS[i - 3]!;
+          mx = (sdx * cos - sdz * sin) * cos;
+          mz = (sdx * sin + sdz * cos) * cos;
+        }
         const nx = cx + mx, nz = cz + mz;
         const to = this.floor(nx, nz, cy);
         if (to <= cy + STEP && to >= cy - DROP && !this.blocked(nx, nz, to)) {
@@ -2925,9 +3023,29 @@ export function topDialog(): Element | undefined {
     .filter(el => !el.closest('[hidden], [inert]') && el.getClientRects().length > 0).at(-1);
 }
 
+/**
+ * True when `target` is in a control that takes the keys, and that control is on the page. A menu that closed or a drawer that
+ * slid away can keep the focus, and must not keep the keys.
+ */
+function holdsKeys(target: Element, controls: string): boolean {
+  const control = target.closest(controls);
+  if (!control || control.closest('[hidden], [inert]')) return false;
+  if (control.closest('.hud-drawer') && !control.closest('.hud.has-drawer')) return false;
+  return typeof control.checkVisibility !== 'function' || control.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+}
+
+/** In the air, Up and Down still scroll a card or a drawer that has the focus. */
+function inScrollPanel(target: Element): boolean {
+  if (target.closest('[hidden], [inert]')) return false;
+  for (let el: Element | null = target; el && el !== document.body; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+  }
+  return false;
+}
+
 export function sceneKeysBlocked(event?: KeyboardEvent): boolean {
   const target = event?.target ?? document.activeElement;
-  return !!(event?.defaultPrevented || (target instanceof Element && target.closest('input, textarea, select, [contenteditable]'))
+  return !!(event?.defaultPrevented || (target instanceof Element && holdsKeys(target, 'input, textarea, select, [contenteditable]'))
     || document.querySelector('.hud.has-drawer, .hud.has-more') || topDialog());
 }
 
@@ -2940,8 +3058,8 @@ export function cameraMoveKeysBlocked(event?: KeyboardEvent): boolean {
   if (event?.defaultPrevented) return true;
   const target = event?.target ?? document.activeElement;
   if (target instanceof Element) {
-    if (target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="combobox"], [role="listbox"]')) return true;
-    if (event?.code?.startsWith('Arrow') && target.closest('[role="tablist"], [role="tab"], [role="radiogroup"], [role="radio"], [role="menu"], [role="menuitemradio"]')) return true;
+    if (holdsKeys(target, 'input, textarea, select, [contenteditable], [role="slider"], [role="combobox"], [role="listbox"]')) return true;
+    if (event?.code?.startsWith('Arrow') && holdsKeys(target, '[role="tablist"], [role="tab"], [role="radiogroup"], [role="radio"], [role="menu"], [role="menuitemradio"]')) return true;
   }
   if (document.body.classList.contains('has-search') || document.querySelector('.hud.has-more') || topDialog()) return true;
   if (document.querySelector('.hud.has-drawer')) {
@@ -2951,9 +3069,10 @@ export function cameraMoveKeysBlocked(event?: KeyboardEvent): boolean {
   return false;
 }
 
-const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
-/** While walking, the arrows move and turn. */
-const WALK_KEYS = new Set([...MOVE_KEYS, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+/** `event.code` names the place of a key, so a Hebrew or Yiddish keyboard has the same keys as an English one. */
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown']);
+/** On foot the side arrows turn, in every language: the scene has no direction of writing. Else they belong to the HUD, which goes through the film or the stages. */
+const WALK_KEYS = new Set([...MOVE_KEYS, 'ArrowLeft', 'ArrowRight']);
 /** Metres per second on foot, and with Shift. */
 const WALK_SPEED_METERS_PER_SEC = 3.4;
 const RUN_SPEED_METERS_PER_SEC = 9;
@@ -4527,6 +4646,7 @@ export class CinematicFlythrough {
     if (event.code === 'KeyS' && this.currentMode === 'cinematic') return;
     const shift = event.code === 'ShiftLeft' || event.code === 'ShiftRight';
     if (!shift && !(this.isWalking ? WALK_KEYS : MOVE_KEYS).has(event.code)) return;
+    if (!this.isWalking && event.code.startsWith('Arrow') && event.target instanceof Element && inScrollPanel(event.target)) return;
     if (event.code.startsWith('Arrow')) event.preventDefault();
     this.keys.add(event.code);
     if (!shift) this.cancelGlide();
@@ -4535,6 +4655,16 @@ export class CinematicFlythrough {
 
   private axis(positive: string, negative: string): number {
     return (this.keys.has(positive) ? 1 : 0) - (this.keys.has(negative) ? 1 : 0);
+  }
+
+  /** Forward and back, from the keys and the thumb pad. */
+  private get ahead(): number {
+    return THREE.MathUtils.clamp(this.axis('KeyW', 'KeyS') + this.axis('ArrowUp', 'ArrowDown') + this.stick.ahead, -1, 1);
+  }
+
+  /** Right and left, from the keys and the thumb pad. */
+  private get aside(): number {
+    return THREE.MathUtils.clamp(this.axis('KeyD', 'KeyA') + this.stick.side, -1, 1);
   }
 
   private get hurried(): boolean { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
@@ -4556,8 +4686,7 @@ export class CinematicFlythrough {
   }
 
   private walk(dt: number): void {
-    const manualAhead = THREE.MathUtils.clamp(this.axis('KeyW', 'KeyS') + this.axis('ArrowUp', 'ArrowDown') + this.stick.ahead, -1, 1);
-    const manualSide = THREE.MathUtils.clamp(this.axis('KeyD', 'KeyA') + this.stick.side, -1, 1);
+    const { ahead: manualAhead, aside: manualSide } = this;
     const manualTurn = this.axis('ArrowLeft', 'ArrowRight');
     const manualEffort = Math.min(1, Math.hypot(manualAhead, manualSide));
     if (manualEffort > 0.05 || manualTurn !== 0) {
@@ -4673,11 +4802,7 @@ export class CinematicFlythrough {
   }
 
   private hasMoveInput(): boolean {
-    return this.axis('KeyW', 'KeyS') !== 0
-      || this.axis('KeyD', 'KeyA') !== 0
-      || this.axis('KeyE', 'KeyQ') !== 0
-      || this.stick.ahead !== 0
-      || this.stick.side !== 0;
+    return this.ahead !== 0 || this.aside !== 0 || this.axis('KeyE', 'KeyQ') !== 0;
   }
 
   private pullTargetInsideWalls(cam: THREE.Vector3, tgt: THREE.Vector3): void {
@@ -4745,8 +4870,7 @@ export class CinematicFlythrough {
   }
 
   private moveByKeys(dt: number): void {
-    const ahead = this.axis('KeyW', 'KeyS') + this.stick.ahead;
-    const side = this.axis('KeyD', 'KeyA') + this.stick.side;
+    const { ahead, aside: side } = this;
     const rise = this.axis('KeyE', 'KeyQ');
     if (!ahead && !side && !rise) return;
     this.clearExploreWallClamp();

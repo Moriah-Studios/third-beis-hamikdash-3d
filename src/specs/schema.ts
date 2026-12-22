@@ -196,7 +196,10 @@ export interface HouseEraArchitecturalSpec extends ArchitecturalSpec {
   readonly evenHaShtiyah?: Built & EraFixture & { readonly height: Measure };
   readonly yamShelShlomo?: Built & EraFixture;
   readonly soreg?: Built & EraZone & {
-    readonly eastAccess: MeasureSpan;
+    /** The ways through it: spans along z in the east, and along x in the north and the south. */
+    readonly eastAccess: readonly MeasureSpan[];
+    readonly northAccess: readonly MeasureSpan[];
+    readonly southAccess: readonly MeasureSpan[];
     /** Anchor ids marking the thirteen breaches of the Greeks, all repaired (Middos 2:3). */
     readonly breaches: Built & { readonly repaired: boolean };
   };

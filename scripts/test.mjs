@@ -205,11 +205,15 @@ async function checkRambamPass(vite) {
       move(outer + direction * 13, 78);
       near(at[1], 6);
       // Walk off the landing, down the regular Chel steps to the Soreg, and back.
+      // West of the northern chamber stand the steps of the gate at x = -20, so that flight leads up to the gate and into the Azarah.
       const foot = direction > 0 ? Math.max(24, outer + 13) : outer - 13;
       const chel = foot + direction * 2;
-      move(foot, 78); move(foot, 71.1); move(chel, 71.1); move(chel, 79);
-      near(at[1], 0.05);
-      move(chel, 71.1); move(foot, 71.1); move(foot, 78);
+      const [onward, level] = side < 0 && direction < 0
+        ? [[[-4.55, 78], [-4.55, 72.4], [-20, 72.4], [-20, 60]], 16.04]
+        : [[[foot, 78], [foot, 71.1], [chel, 71.1], [chel, 79]], 0.05];
+      for (const [x, z] of onward) move(x, z);
+      near(at[1], level);
+      for (const [x, z] of onward.slice(0, -1).reverse()) move(x, z);
       move(outer, 78); move(outer, 67.5); move(inner, 67.5); move(inner, 53);
       near(at[1], start[1]);
     }
@@ -5387,11 +5391,11 @@ async function checkPass43(vite) {
     'templeEras.ts gazis() must extend proud front marble jamb casing down to podiumBase (low)'
   );
   assert.ok(
-    erasSrc.includes('out(goldGate, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);')
+    erasSrc.includes('out(goldGate, x + d * 5.5 - 0.5, x + d * 5.5 + 0.5, 0, 20.0, 0.24);')
     && erasSrc.includes("goldGate.name = 'azarah-gold-gate';")
     && erasSrc.includes('noReceiveShadow: true')
     && erasSrc.includes('TB_NO_POINT_LIGHTS'),
-    'templeEras.ts North Azarah gold gate must clamp jamb hi to 18.0 and use azarah-gold-gate with noReceiveShadow & TB_NO_POINT_LIGHTS'
+    'templeEras.ts North Azarah gold gate must stand its jambs outside the ten-amah opening and use azarah-gold-gate with noReceiveShadow & TB_NO_POINT_LIGHTS'
   );
   assert.ok(
     erasSrc.includes('k.slab(m.limestone, -13.36, -12.64, y, y + 12, z0, z1);')
@@ -5537,12 +5541,10 @@ async function checkPass44(_vite) {
     'templeEras.ts syncAvodah() must track avodahActive and respect festivalHidden'
   );
   assert.ok(
-    erasSrc.includes('out(goldGate, a, b, lo, lo + 0.2, 0.20);')
-    && erasSrc.includes('out(goldGate, a, b, hi - 0.2, hi, 0.20);')
-    && erasSrc.includes('out(goldGate, a, a + 0.2, lo, hi, 0.20);')
-    && erasSrc.includes('out(goldGate, b - 0.2, b, lo, hi, 0.20);')
-    && erasSrc.includes('out(goldGate, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);'),
-    'templeEras.ts North Azarah gold gate moldings and jambs must use goldGate'
+    erasSrc.includes('gildedLeaves(k, goldGate, m.gold, x, court, HALF, s);')
+    && erasSrc.includes('f.box(gold, -edge, edge, 0, h, -leaf + 0.02, 0);')
+    && erasSrc.includes('out(goldGate, x + d * 5.5 - 0.5, x + d * 5.5 + 0.5, 0, 20.0, 0.24);'),
+    'templeEras.ts Azarah gold gate leaves and jambs must use goldGate'
   );
   assert.ok(
     erasSrc.includes('k.slab(m.shish, -13.28, -12.64, y, y + 0.55, other < 0 ? faceZ : faceZ - 0.26, other < 0 ? faceZ + 0.26 : faceZ);')
@@ -13750,6 +13752,9 @@ async function main() {
     await checkArchitectureGeometryCache(vite);
     await checkVisualRealismParity(vite);
 
+    await checkKorbanPesachWalk(vite);
+    await checkWalkKeys(vite);
+
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
     const { CHEL, SOREG_LINE, chelStrips } = await vite.ssrLoadModule('/src/data/dimensions.ts');
@@ -13776,6 +13781,278 @@ async function main() {
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
+  }
+}
+
+/** The way of the Korban Pesach walkthrough, with the ground that stops the walker in the app. */
+async function checkKorbanPesachWalk(vite) {
+  console.log('\nKorban Pesach walk: Soreg entrances, Cheil, gates and stairs of Bayis Sheni');
+  const load = (file) => vite.ssrLoadModule(`/src/${file}.ts`);
+  const { WalkGround, SOREG_PORTALS, SOREG_PORTAL_HALF, AZARAH_GATES } = await load('cinematic/flythrough');
+  const { resolveStepLayout, routeToStation } = await load('data/playthroughWorldData');
+  const { ERA_LAYOUT } = await load('data/eras');
+  const { ERA_SPECS } = await load('specs/eras');
+  const { HERODIAN_AMOS } = await load('data/herodianMount');
+  /** Paces in amos: a slow frame, a usual one, and a run on a slow machine. */
+  const PACES = [0.06, 0.25, 1.2];
+  const ground = new WalkGround();
+  /** Holds the forward key along the points. It fails where a wall stops him: nothing lifts him over it. */
+  const follow = (label, points, { pace = 0.25, start = null, reach = 0.02, stop = reach } = {}) => {
+    let at = [...(start ?? ground.stand(...points[0], 2))];
+    const heights = [at[1]];
+    for (const [i, [x, z]] of points.entries()) {
+      const near = i === points.length - 1 ? stop : reach;
+      for (let still = 0, left = Math.hypot(x - at[0], z - at[2]); left > near;) {
+        const go = Math.min(left, pace) / left;
+        const next = ground.step(at, (x - at[0]) * go, (z - at[2]) * go);
+        const now = Math.hypot(x - next[0], z - next[2]);
+        still = now > left - 1e-3 ? still + 1 : 0;
+        assert.ok(still < 12, `${label}, pace ${pace}: stopped at ${at.map((v) => v.toFixed(2))} on the way to ${[x, z]}`);
+        assert.ok(ground.holds(next), `${label}: ${next} is not a place to stand`);
+        at = [...next];
+        left = now;
+        heights.push(at[1]);
+      }
+    }
+    return { at, heights };
+  };
+
+  // The way in: up through the Double Gate, across the Mount, in at the Soreg, up the Cheil, Ezras Nashim, the fifteen steps, Nikanor.
+  ground.setEra('bayis_sheni');
+  const { levels } = ERA_LAYOUT.bayis_sheni;
+  for (const pace of PACES) {
+    let at = null;
+    for (let step = 0; step < 5; step++) {
+      const layout = resolveStepLayout('oleh_regel_pesach', step, 'bayis_sheni');
+      at ??= ground.stand(...layout.spawnAmos);
+      const arrival = follow(`Korban Pesach step ${step + 1}`, routeToStation(layout, at[0], at[2]),
+        { pace, start: at, reach: 3.2, stop: Math.min(4.2, layout.interactRadius * 0.6) });
+      at = arrival.at;
+      if (step === 2) assert.ok(Math.abs(at[1]) < 0.1, 'The tunnel must come out on the Mount');
+      if (step === 3) {
+        assert.ok(Math.abs(at[1] - levels.kohanim) < 0.1, 'Step 4 must end on the floor of the Azarah');
+        // He goes up a tread at a time: first the twelve steps, then the fifteen.
+        for (let i = 1; i < arrival.heights.length; i++) {
+          assert.ok(arrival.heights[i] - arrival.heights[i - 1] < 1.1 + pace * 2, `A leap of ${arrival.heights[i] - arrival.heights[i - 1]} amos`);
+        }
+        for (const level of [levels.nashim, levels.yisrael]) {
+          assert.ok(arrival.heights.some((y) => Math.abs(y - level) < 0.1), `He must pass the court at ${level}`);
+        }
+      }
+    }
+  }
+  const tunnel = HERODIAN_AMOS.doubleGate;
+  assert.throws(() => follow('pier', [[tunnel[0], tunnel[1] + 10], [tunnel[0], tunnel[1] - 12]]), /stopped at/,
+    'The middle line of the Double Gate has a pier, so the route may not use it');
+  console.log('  PASS  every step from the Southern Plaza to the Mizrakim line at [6, 18] and out again, on foot, at three paces');
+
+  // The arrow of the compass and the golden dots start from where he stands, and never send him back.
+  const toKohanim = resolveStepLayout('oleh_regel_pesach', 3, 'bayis_sheni');
+  assert.deepEqual(routeToStation(toKohanim, -83, 393)[0], [95.5, 90], 'From the treasurer first to the entrance of the Soreg');
+  assert.deepEqual(routeToStation(toKohanim, 95.5, 60)[0], [95.5, 0]);
+  assert.deepEqual(routeToStation(toKohanim, 60, 0)[0], [26, 0]);
+  assert.deepEqual(routeToStation(toKohanim, 12, 8), [[6, 18]]);
+  for (const id of ['oleh_regel_pesach', 'bikkurim_shavuos', 'yom_kippur_kohen_gadol']) {
+    for (let step = 0; step < 5; step++) {
+      const layout = resolveStepLayout(id, step, 'bayis_sheni');
+      assert.deepEqual(routeToStation(layout, ...layout.spawnAmos).at(-1), layout.stationAmos, `${id} step ${step + 1} must end at its station`);
+    }
+  }
+  console.log('  PASS  the compass, the golden dots and Walk There share one route through the gates');
+
+  // Each entrance of the Soreg is ten amos wide in the walls, the fence and the spec, and stops him at its posts.
+  assert.equal(SOREG_PORTAL_HALF, 5);
+  const erasCode = fs.readFileSync(path.join(ROOT, 'src/builders/templeEras.ts'), 'utf8');
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    assert.ok(erasCode.includes(`portals: SOREG_PORTALS.${era}`), `The fence of ${era} must be drawn from SOREG_PORTALS`);
+    const { nashim } = ERA_LAYOUT[era];
+    const middle = (nashim.x0 + nashim.x1) / 2;
+    for (const side of ['n', 's']) assert.ok(SOREG_PORTALS[era][side].includes(middle), `${era}: an entrance before the ${side} gate of Ezras Nashim`);
+    const { soreg, primitives } = ERA_SPECS[era];
+    const spans = (middles) => middles.map((x) => [x - 5, x + 5]);
+    assert.deepEqual([soreg.eastAccess, soreg.northAccess, soreg.southAccess], ['e', 'n', 's'].map((side) => spans(SOREG_PORTALS[era][side])));
+    for (const { at: [x, , z] } of primitives.filter((p) => p.id.startsWith('soreg-breach-'))) {
+      const open = Math.abs(z) > 78 ? (z > 0 ? soreg.southAccess : soreg.northAccess) : x > 0 ? soreg.eastAccess : [];
+      assert.ok(open.every(([a, b]) => { const c = open === soreg.eastAccess ? z : x; return c < a || c > b; }), 'A repaired breach may not stand in an entrance');
+    }
+    ground.setEra(era);
+    const line = { bayis_sheni: [80.5, 176], bayis_sheni_ezra: null }[era];
+    if (!line) continue;
+    const [z, east] = [line[0] - 0.25, line[1] - 0.25];
+    for (const [side, sign] of [['n', -1], ['s', 1]]) {
+      for (const x of SOREG_PORTALS[era][side]) {
+        for (const off of [-4.5, 0, 4.5]) follow(`${side} entrance ${x} ${off}`, [[x + off, sign * 90], [x + off, sign * 79]]);
+        for (const off of [-5.4, 5.4]) assert.ok(ground.blocked(x + off, sign * z, 0.05), `${side} entrance ${x} must end at its post`);
+      }
+    }
+    for (const off of [-4.5, 0, 4.5]) follow(`east entrance ${off}`, [[184, off], [172, off]]);
+    for (const off of [-5.4, 5.4]) assert.ok(ground.blocked(east, off, 0.05), 'The east entrance must end at its post');
+    assert.ok(ground.blocked(40, z, 0.05) && ground.blocked(-120, z, 0.05), 'The Soreg stands between its entrances');
+  }
+  ground.setEra('bayis_sheni_ezra');
+  for (const sign of [-1, 1]) follow('Ezra entrance', [[SOREG_PORTALS.bayis_sheni_ezra.s[0], sign * 95], [SOREG_PORTALS.bayis_sheni_ezra.s[0], sign * 73]]);
+  console.log('  PASS  ten-amah entrances in the east, north and south match in colliders, fence and spec in both eras');
+
+  // From each entrance straight through the gates of Ezras Nashim, and up the fifteen steps from any side.
+  ground.setEra('bayis_sheni');
+  for (const pace of PACES) {
+    for (const sign of [-1, 1]) follow(`Soreg to Azarah from side ${sign}`, [[95.5, sign * 100], [95.5, 0], [26, 0], [17, 1], [6, 18]], { pace });
+    follow('Shushan to Azarah', [[190, 0], [26, 0], [17, 1], [6, 18]], { pace });
+    follow('across the round steps', [[95, 0], [38, 9], [27, 3], [6, 18]], { pace });
+    follow('from the end of the round steps', [[36, 11], [29, 6], [24, 0], [15, 0]], { pace });
+    // At the edge of the doorway he slides along the leaf and is not caught on it.
+    for (const off of [-4.4, 4.4]) follow(`beside the leaf ${off}`, [[60, off], [24, off * 0.9], [15, off * 0.9]], { pace, reach: 0.6 });
+  }
+  console.log('  PASS  Ezras Nashim, the fifteen steps and Sha’ar Nikanor from the east, north and south, at an angle and at the edge');
+
+  // The stairs outside the gates of the Azarah, up and down again.
+  assert.ok(AZARAH_GATES.gates.length === 5);
+  for (const sheniChambersOrder of ['middos', 'rambam']) {
+    ground.setShittah({ sheniChambersOrder });
+    const ways = {
+      'south gate -80': [[-101, 79], [-101, 73.5], [-80, 72.4], [-80, 60]],
+      'south gate -50': [[-2.5, 79], [-2.5, 71], [-4.6, 71], [-5.2, 72.4], [-20, 72.4], [-50, 72.4], [-50, 60]],
+      'south gate -20': [[-2.5, 79], [-2.5, 71], [-4.6, 71], [-5.2, 72.4], [-20, 72.4], [-20, 60]],
+      'north gate -50': [[-67, -79], [-67, -71], [-65.4, -71], [-64.8, -72.4], [-50, -72.4], [-50, -60]],
+      'north gate -20': [[-67, -79], [-67, -71], [-65.4, -71], [-64.8, -72.4], [-50, -72.4], [-20, -72.4], [-20, -60]],
+    };
+    for (const [name, points] of Object.entries(ways)) {
+      for (const pace of PACES) {
+        const { at } = follow(`${sheniChambersOrder}, ${name}`, points, { pace });
+        assert.ok(Math.abs(at[1] - levels.kohanim) < 0.1, `${name} must lead to the floor of the Azarah`);
+        const back = follow(`${sheniChambersOrder}, down from ${name}`, [...points].reverse(), { pace, start: at });
+        assert.ok(back.at[1] < 0.1, `${name} must lead down to the foot of the Cheil`);
+      }
+    }
+  }
+  console.log('  PASS  five gates of the Azarah in the north and the south, up and down, in both readings of the chambers');
+}
+
+/** The keys of the walker and of the HUD, with the page in Yiddish and in English. A small page stands in for the browser. */
+async function checkWalkKeys(vite) {
+  console.log('\nWalking with the arrows, and walking during a sequence');
+  const matches = (el, simple) => {
+    const not = simple.match(/:not\(([^)]*)\)/);
+    if (not) return matches(el, simple.replace(not[0], '')) && !matches(el, not[1]);
+    const tag = simple.match(/^[a-z]+/)?.[0];
+    if (tag && tag !== el.tag) return false;
+    return [...simple.matchAll(/\.([\w-]+)/g)].every(([, name]) => el.classes.has(name))
+      && [...simple.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)].every(([, name, value]) => name in el.attrs && (value === undefined || el.attrs[name] === value));
+  };
+  class FakeElement {
+    constructor(tag, { parent = null, classes = [], shown = true, ...attrs } = {}) {
+      Object.assign(this, { tag, parentElement: parent, classes: new Set(classes), shown, attrs, scrollHeight: 0, clientHeight: 0 });
+    }
+    closest(selector) {
+      for (let el = this; el; el = el.parentElement) if (selector.split(',').some((s) => matches(el, s.trim()))) return el;
+      return null;
+    }
+    checkVisibility() { return this.shown; }
+    get classList() { return { contains: (name) => this.classes.has(name) }; }
+  }
+  const saved = Object.fromEntries(['document', 'Element', 'window'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const page = (dir) => {
+    const body = new FakeElement('body');
+    const hud = new FakeElement('div', { parent: body, classes: ['hud'] });
+    const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    set('Element', FakeElement);
+    set('window', { matchMedia: () => ({ matches: false }) });
+    set('document', { body, activeElement: body, documentElement: { dir, lang: dir === 'rtl' ? 'yi' : 'en' },
+      querySelector: (selector) => (selector.split(',').some((s) => matches(hud, s.trim())) ? hud : null), querySelectorAll: () => [] });
+    return { body, hud };
+  };
+  const press = (code, target) => ({ code, key: code, target, defaultPrevented: false, repeat: false, preventDefault() { this.defaultPrevented = true; } });
+  try {
+    const { CinematicFlythrough, WalkGround, cameraMoveKeysBlocked } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+    const { TempleHUD } = await vite.ssrLoadModule('/src/ui/hud.ts');
+
+    const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    /** Half a second with one key down, on the open Mount, facing north. */
+    const walkFor = (code) => {
+      const ground = new WalkGround();
+      ground.setEra('bayis_sheni');
+      const walker = Object.assign(Object.create(CinematicFlythrough.prototype), {
+        keys: new Set(), stick: { side: 0, ahead: 0 }, ground, feet: ground.stand(200, 100), yaw: 0, perspective: 'first_person',
+        isWalking: true, currentMode: 'explore', autoWalk: null, serial: 0, eyeHeight: 3, walkSpeed: 0, stridePhase: 0,
+        walkView() {}, place() {}, cancelGlide() {},
+      });
+      const [x, , z] = walker.feet;
+      const event = press(code, document.body);
+      walker.onKey(event);
+      for (let i = 0; i < 30; i++) walker.walk(1 / 60);
+      assert.ok(event.defaultPrevented, `${code} must not scroll the page`);
+      return { east: walker.feet[0] - x, south: walker.feet[2] - z, left: walker.yaw };
+    };
+    const runs = ['rtl', 'ltr'].map((dir) => { page(dir); return Object.fromEntries(ARROWS.map((code) => [code, walkFor(code)])); });
+    const [{ ArrowUp: up, ArrowDown: down, ArrowLeft: left, ArrowRight: right }] = runs;
+    assert.ok(up.south < -2 && Math.abs(up.east) < 1e-6 && up.left === 0, 'Up goes forward');
+    assert.ok(down.south > 2 && down.left === 0, 'Down goes back');
+    assert.ok(left.left > 0.5 && left.south === 0, 'Left turns to the left');
+    assert.ok(right.left < -0.5 && right.south === 0, 'Right turns to the right');
+    assert.deepEqual(runs[0], runs[1], 'The arrows must do the same in Yiddish as in English');
+    console.log('  PASS  in Yiddish as in English: Up forward, Down back, Left and Right turn');
+
+    // A closed menu or drawer that kept the focus must not keep the arrows; one that is open still has them.
+    const { body, hud } = page('rtl');
+    const item = (parent, more = {}) => new FakeElement('button', { parent, role: 'menuitemradio', ...more });
+    const menu = (more) => new FakeElement('div', { parent: hud, role: 'menu', ...more });
+    const drawer = new FakeElement('aside', { parent: hud, classes: ['hud-drawer'] });
+    for (const code of ARROWS) {
+      assert.equal(cameraMoveKeysBlocked(press(code, item(menu({})))), true, `${code} belongs to an open menu`);
+      for (const [what, target] of [
+        ['a hidden menu', item(menu({ hidden: '' }))], ['an inert menu', item(menu({ inert: '' }))],
+        ['a menu that is not drawn', item(menu({}), { shown: false })], ['a tab of a closed drawer', new FakeElement('button', { parent: drawer, role: 'tab' })],
+        ['a select that faded out with the loader', new FakeElement('select', { parent: body, shown: false })], ['a plain button', new FakeElement('button', { parent: hud })],
+      ]) assert.equal(cameraMoveKeysBlocked(press(code, target)), false, `${what} may not keep ${code}`);
+    }
+    assert.equal(cameraMoveKeysBlocked(press('KeyW', new FakeElement('input', { parent: hud }))), true, 'Typing stays typing');
+    hud.classes.add('has-drawer');
+    assert.equal(cameraMoveKeysBlocked(press('ArrowLeft', new FakeElement('button', { parent: drawer, role: 'tab' }))), true, 'The tabs of an open drawer keep the arrows');
+    hud.classes.delete('has-drawer');
+
+    // In free flight Up and Down move, and the side arrows stay with the HUD.
+    const flyer = Object.assign(Object.create(CinematicFlythrough.prototype), {
+      keys: new Set(), stick: { side: 0, ahead: 0 }, isWalking: false, currentMode: 'explore', cancelGlide() {},
+    });
+    for (const code of ARROWS) flyer.onKey(press(code, body));
+    assert.deepEqual([...flyer.keys], ['ArrowUp', 'ArrowDown']);
+    flyer.keys.delete('ArrowDown');
+    assert.ok(flyer.hasMoveInput(), 'Up must move the free camera');
+    console.log('  PASS  closed menus and drawers give the arrows back, open ones keep them, Up and Down move in Explore');
+
+    // Walk during a sequence: its camera stops, the sequence stays.
+    const calls = [];
+    const film = {
+      mode: 'explore', walking: false,
+      setMode(mode) { this.mode = mode; }, setWalking(on) { this.walking = on; calls.push(`walk ${on}`); }, seek() { calls.push('seek'); }, toggle() {},
+    };
+    const state = { sequence: { id: 'tamid', stage: 2, playing: true } };
+    const top = Object.assign(Object.create(TempleHUD.prototype), {
+      film, lang: 'yi', currentMode: 'full', element: hud, drawerOpen: false,
+      actions: { state, refresh() {}, playSequence(on) { calls.push(`play ${on}`); state.sequence.playing = on; }, exitSequence() { calls.push('exit'); state.sequence = null; } },
+    });
+    top.goToStage = (by) => calls.push(`stage ${by}`);
+    const key = (code) => { calls.length = 0; top.onKey(press(code, body)); return [...calls]; };
+    assert.deepEqual(key('KeyF'), ['play false', 'walk true']);
+    assert.ok(state.sequence, 'The ceremony must go on around the walker');
+    for (const code of ARROWS) assert.deepEqual(key(code), [], `${code} belongs to the walker, not to the stages`);
+    assert.deepEqual(key('KeyF'), ['walk false'], 'F again ends the walk, and the sequence is still there');
+    assert.deepEqual(key('ArrowLeft'), ['stage 1'], 'Off his feet, the side arrows go through the stages in the direction of writing');
+    film.mode = 'cinematic';
+    state.sequence = null;
+    assert.deepEqual(key('KeyF'), ['walk true']);
+    assert.equal(film.mode, 'explore');
+    const css = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/has-stage/.test(selectors) && /hud-modes-float/.test(selectors)) assert.doesNotMatch(body, /display:\s*none|visibility:\s*hidden|opacity:\s*0/, 'A sequence may not hide Film | Explore | Walk');
+    }
+    assert.match(css, /\.hud\.has-stage \.hud-modes-float\s*\{[^}]*bottom:[^;}]*--hud-stage-h/, 'The pill must stand above the card of the stage');
+    console.log('  PASS  Walk and F work during a sequence: the camera pauses, the sequence stays, the pill stands above its card');
+  } finally {
+    for (const [name, descriptor] of Object.entries(saved)) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
   }
 }
 

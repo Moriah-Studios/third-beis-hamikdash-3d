@@ -739,6 +739,8 @@ export class TempleMinimap {
     const spot = this.locate(event)
     if (!spot) return
     const { near } = spot
+    // The arrows move the place on the map only for a viewer who came here by keyboard. After a click they go back to the walker.
+    if (event.detail > 0) this.canvas.blur()
     // A finger does not hover, so the name stays for a moment after the tap.
     if (near) this.named = { at: near, until: performance.now() + 2500 }
     const { x, z } = near?.gate ? near : spot

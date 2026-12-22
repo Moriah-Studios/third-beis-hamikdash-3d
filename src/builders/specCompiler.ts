@@ -1014,12 +1014,21 @@ function validateHouseEra(spec: HouseEraArchitecturalSpec): string[] {
     sourced.push(soreg);
     const fence = zoneBox(soreg);
     const walls = built('Soreg', soreg.primitiveIds).filter((p): p is Wall => p.kind === 'wall');
-    const gaps = walls.flatMap((wall) => holesOf(wall, resolve).map((hole) => ({ wall, ...hole })));
-    const [gate] = gaps;
-    if (walls.length !== 4 || gaps.length !== 1 || gate!.wall.axis !== 'z' || !near(centre(box(gate!.wall.bounds, resolve))[0], fence.x1, 0.5) ||
-        !near(gate!.start, resolve(soreg.eastAccess[0])) || !near(gate!.end, resolve(soreg.eastAccess[1])) ||
+    /** The openings that each side declares. The west has none. */
+    const access = (wall: Wall) => {
+      const [x, , z] = centre(box(wall.bounds, resolve));
+      if (wall.axis === 'z') return near(x, fence.x1, 0.5) ? soreg.eastAccess : [];
+      return near(z, fence.z0, 0.5) ? soreg.northAccess : near(z, fence.z1, 0.5) ? soreg.southAccess : [];
+    };
+    const openAsDeclared = (wall: Wall) => {
+      const gaps = holesOf(wall, resolve);
+      const declared = access(wall);
+      return gaps.length === declared.length
+        && declared.every(([a, b]) => gaps.some((gap) => near(gap.start, resolve(a)) && near(gap.end, resolve(b))));
+    };
+    if (walls.length !== 4 || !soreg.eastAccess.length || !walls.every(openAsDeclared) ||
         !walls.every((wall) => near(box(wall.bounds, resolve).y1, 10 / 6))) {
-      issues.push('The Soreg must stand ten tefachim high all round, open only at its east entrance (Middos 2:3)');
+      issues.push('The Soreg must stand ten tefachim high all round, open only at its declared entrances (Middos 2:3)');
     }
     const marks = built('Soreg breaches', soreg.breaches.primitiveIds);
     const onFence = (p: SpecPrimitive) => {

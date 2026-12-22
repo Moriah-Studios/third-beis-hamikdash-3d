@@ -42,6 +42,7 @@ import {
   getDressNote,
   PLAYTHROUGH_META,
   resolveStepLayout,
+  routeToStation,
   SHEEP_CANDIDATES,
   SHEEP_INSPECTION_GUIDE,
   type BystanderDirection,
@@ -174,11 +175,23 @@ function relativeArrow(
   yaw: number,
   targetAmos: Vec3,
   amahStandard: AmahStandardId = 'rav_chaim_naeh',
+  /** The way that is left, through the gates (`routeToStation`). The arrow points along it, and the distance is its length. */
+  route: readonly (readonly [number, number])[] = [],
 ): { arrived: boolean; angleDeg: number; distM: number } {
-  const dx = targetAmos[0] - playerAmos[0];
-  const dz = targetAmos[2] - playerAmos[2];
-  const distM = Math.max(0, Math.round(Math.hypot(dx, dz) * AMAH_STANDARDS[amahStandard].meters));
+  const { meters } = AMAH_STANDARDS[amahStandard];
+  let distM = Math.max(0, Math.round(Math.hypot(targetAmos[0] - playerAmos[0], targetAmos[2] - playerAmos[2]) * meters));
   if (distM <= 2) return { arrived: true, angleDeg: 0, distM };
+  if (route.length > 1) {
+    let [length, x, z] = [0, playerAmos[0], playerAmos[2]];
+    for (const [nx, nz] of route) {
+      length += Math.hypot(nx - x, nz - z);
+      [x, z] = [nx, nz];
+    }
+    distM = Math.round(length * meters);
+  }
+  const [aimX, aimZ] = route[0] ?? [targetAmos[0], targetAmos[2]];
+  const dx = aimX - playerAmos[0];
+  const dz = aimZ - playerAmos[2];
   const fwd = dx * -Math.sin(yaw) + dz * -Math.cos(yaw);
   const right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
   const ang = Math.atan2(right, fwd);
@@ -288,6 +301,17 @@ export function createPlaythroughOverlay(
   let lastFeet: Vec3 = [0, 0, 0];
   let lastYaw = 0;
   let lastStationPos: Vec3 | null = null;
+  /** The layout of the step in view, and the way that is left to its station from where the walker last was. */
+  let stepLayout: StepWorldLayout | null = null;
+  let route: readonly (readonly [number, number])[] = [];
+  let routeFrom: readonly [number, number] = [NaN, NaN];
+  const syncRoute = (): void => {
+    if (!stepLayout) return;
+    const [x, , z] = lastFeet;
+    if (Math.hypot(x - routeFrom[0], z - routeFrom[1]) < 0.2) return;
+    routeFrom = [x, z];
+    route = routeToStation(stepLayout, x, z);
+  };
   let nearestTarget: { info: InteractableInfo; distAmos: number } | null = null;
   const badges: BilingualText[] = [];
   const props = new Set<PlayerPropId>();
@@ -1123,6 +1147,8 @@ export function createPlaythroughOverlay(
     if (syncReading().layoutChanged) refreshSelection();
     const { step } = current();
     const layout = resolveStepLayout(spec.id, stepIdx, era);
+    stepLayout = layout;
+    routeFrom = [NaN, NaN];
     host.applyScene({
       spec,
       step,
@@ -1260,7 +1286,8 @@ export function createPlaythroughOverlay(
     detailOpener = active instanceof HTMLElement && active !== document.body && !card.contains(active) ? active : null;
   };
 
-  const dismissDetails = (): void => {
+  /** `byPointer`: the card was closed by a click, so Space and the arrows go back to the walker and no button takes the focus. */
+  const dismissDetails = (byPointer = false): void => {
     stopSpeech();
     stationOpen = false;
     openBystander = null;
@@ -1271,7 +1298,8 @@ export function createPlaythroughOverlay(
     const back = detailOpener?.isConnected && detailOpener.getClientRects().length ? detailOpener
       : !interactBtn.hidden ? interactBtn : compass.querySelector<HTMLElement>('[data-pt-autowalk], [data-pt-close]');
     detailOpener = null;
-    back?.focus({ preventScroll: true });
+    if (!byPointer) back?.focus({ preventScroll: true });
+    else if (document.activeElement instanceof HTMLElement && wrap.contains(document.activeElement)) document.activeElement.blur();
   };
 
   const triggerAutoWalkToStation = (): void => {
@@ -1281,7 +1309,7 @@ export function createPlaythroughOverlay(
     stationOpen = false;
     openBystander = null;
     inspectedLandmark = null;
-    host.startAutoWalk(layout.autoWalkVia, Math.min(4.2, layout.interactRadius * 0.6), () => {
+    host.startAutoWalk(routeToStation(layout, lastFeet[0], lastFeet[2]), Math.min(4.2, layout.interactRadius * 0.6), () => {
       host.playSfx('interact');
       collapsed = false;
       stationOpen = true;
@@ -1371,7 +1399,7 @@ export function createPlaythroughOverlay(
       host.playSfx('interact');
       const st = lastStationPos;
       if (st) {
-        const { arrived, angleDeg, distM } = relativeArrow(lastFeet, lastYaw, st, reading.amahStandard);
+        const { arrived, angleDeg, distM } = relativeArrow(lastFeet, lastYaw, st, reading.amahStandard, route);
         const dir = arrived
           ? (ui?.toastHere ?? (isHe ? 'כאן' : 'right here'))
           : `${dirWord(angleDeg, isHe, ui)}, ${ui?.toastDist(distM) ?? (isHe ? `כ־${distM} מ׳` : `~${distM} m away`)}`;
@@ -1404,6 +1432,7 @@ export function createPlaythroughOverlay(
     lastFeet = feetAmos;
     lastYaw = yaw;
     lastStationPos = stationPos;
+    syncRoute();
     if (nearest?.info.kind === 'station') {
       const { actorName, actionVerb } = current().interaction;
       nearest = { ...nearest, info: { ...nearest.info, name: actorName, verb: actionVerb } };
@@ -1422,7 +1451,7 @@ export function createPlaythroughOverlay(
     }
 
     if (compassDistEl && stationPos && !completed && mode !== 'story') {
-      const { arrived, angleDeg, distM } = relativeArrow(feetAmos, yaw, stationPos, reading.amahStandard);
+      const { arrived, angleDeg, distM } = relativeArrow(feetAmos, yaw, stationPos, reading.amahStandard, route);
       const isArrived = arrived || distM <= 3;
       const distKey = `${lang}:${reading.amahStandard}:${isArrived ? 'arrived' : `${angleDeg}:${distM}`}`;
       if (distKey !== lastDistKey) {
@@ -1654,7 +1683,7 @@ export function createPlaythroughOverlay(
 
     if ('ptClose' in btn.dataset) { close(); return; }
     if ('ptDismiss' in btn.dataset) {
-      dismissDetails();
+      dismissDetails(ev.detail > 0);
       return;
     }
     if ('ptToggle' in btn.dataset) { collapsed = !collapsed; renderCard(); return; }
@@ -1786,7 +1815,7 @@ export function createPlaythroughOverlay(
     const st = stepText(step);
     const total = spec.steps.length;
     const availableEras = meta.availableEras.map((e) => ({ id: e, label: eraLabel(e) }));
-    const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos) : null;
+    const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos, undefined, route) : null;
     const distText = distInfo
       ? (distInfo.arrived || distInfo.distM <= 3 ? (ui?.arrived ?? (isHe ? 'הגעת!' : 'Arrived!')) : (ui?.vrDist(distInfo.distM) ?? (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`)))
       : (ui?.nearby ?? (isHe ? 'קרוב' : 'Nearby'));

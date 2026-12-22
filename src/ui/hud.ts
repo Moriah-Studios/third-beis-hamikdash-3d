@@ -1472,6 +1472,7 @@ export class TempleHUD {
   private cachedLiveRect: DOMRect | null = null;
   private cachedRailRect: DOMRect | null = null;
   private cachedStageRect: DOMRect | null = null;
+  private cachedModesRect: DOMRect | null = null;
   private cachedMapRect: DOMRect | null = null;
   private cachedTopLimit = 72;
   private cachedBottomLimit = 0;
@@ -1934,7 +1935,6 @@ export class TempleHUD {
     if (modeChanged) {
       this.element.dataset.camera = film.mode;
       this.ref('modeFilm').setAttribute('aria-pressed', String(film.mode === 'cinematic'));
-      this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
       if (film.mode === 'explore') {
         if (!this.helpDismissed) this.scheduleHelpDismiss(5000);
       } else {
@@ -1946,6 +1946,7 @@ export class TempleHUD {
       const isWalking = film.mode === 'explore' && film.walking;
       this.ref('walkExit').hidden = !isWalking;
       this.element.classList.toggle('is-walking', isWalking);
+      this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore' && !isWalking));
     }
     if (walkingChanged) {
       for (const walk of this.element.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
@@ -2802,6 +2803,7 @@ export class TempleHUD {
       const railRectNow = visibleRect(this.refs.get('rail'));
       const stageRectNow = visibleRect(this.refs.get('stage'));
       const mapRectNow = visibleRect(this.element.querySelector<HTMLElement>('.temple-minimap'));
+      this.cachedModesRect = visibleRect(this.refs.get('modesFloat'));
       const topBottom = Math.max(topRectNow?.bottom ?? 0, liveRectNow?.bottom ?? 0);
       this.cachedTopLimit = Math.max(72, topBottom + 8);
       let nextBottom = vh - 64;
@@ -2877,6 +2879,7 @@ export class TempleHUD {
       }
       if (
         hitsRect(clampedX, clampedY, stageRect)
+        || hitsRect(clampedX, clampedY, this.cachedModesRect)
         || hitsRect(clampedX, clampedY, mapRect)
         || hitsRect(clampedX, clampedY, topRect)
         || hitsRect(clampedX, clampedY, liveRect)
@@ -3026,7 +3029,7 @@ export class TempleHUD {
   private syncStageExpanded(): void {
     const panel = this.ref('stage');
     panel.classList.toggle('is-compact', !this.stageExpanded);
-    const active = Boolean(this.actions.state.sequence);
+    const active = Boolean(this.actions.state.sequence) && !document.body.classList.contains('pt-active');
     this.element.classList.toggle('has-stage-expanded', active && this.stageExpanded);
     const toggle = this.ref('stageToggle');
     toggle.setAttribute('aria-expanded', String(this.stageExpanded));
@@ -3153,11 +3156,13 @@ export class TempleHUD {
       this.actions.refresh();
     });
     click(this.ref('modeFilm'), () => this.film.setMode('cinematic'));
-    click(this.ref('modeExplore'), () => this.film.setMode('explore'));
+    click(this.ref('modeExplore'), () => {
+      this.film.setMode('explore');
+      if (this.film.walking) this.film.setWalking(false);
+    });
     for (const walk of this.element.querySelectorAll('[data-walk]')) {
       click(walk, () => {
-        if (this.film.mode !== 'explore') this.film.setMode('explore');
-        this.film.setWalking(!this.film.walking);
+        this.toggleWalk();
         this.setMore(false);
       });
     }
@@ -3194,6 +3199,8 @@ export class TempleHUD {
     }, { signal });
     this.ref('eraTrigger').addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      // On foot the arrows belong to the walker. Enter still opens the menu.
+      if (this.film.walking && !this.element.classList.contains('has-era-menu')) return;
       event.preventDefault();
       event.stopPropagation();
       this.setEraMenu(true);
@@ -3228,6 +3235,7 @@ export class TempleHUD {
           this.actions.setEra(picked, true);
           this.actions.refresh();
         }
+        // As elsewhere: after a pointer click, Space and the arrows go back to the scene.
         if (event.detail === 0) this.ref('eraTrigger').focus({ preventScroll: true });
       }, { signal });
     }
@@ -4339,8 +4347,12 @@ export class TempleHUD {
     }
     this.element.classList.toggle('has-era-menu', open);
     this.ref('eraTrigger').setAttribute('aria-expanded', String(open));
-    this.ref('eraMenu').hidden = !open;
-    this.ref('eraMenu').inert = !open;
+    const menu = this.ref('eraMenu');
+    const held = document.activeElement;
+    menu.hidden = !open;
+    menu.inert = !open;
+    // A closed menu must not keep the arrows from the walker.
+    if (!open && held instanceof HTMLElement && menu.contains(held)) held.blur();
   }
 
   /** Show a live "Now Playing" strip in the timeline naming the active Film or Avodah/Festival sequence. */
@@ -4475,12 +4487,7 @@ export class TempleHUD {
     } else if (event.code === 'KeyC' && !event.repeat) {
       film.setMode(film.mode === 'cinematic' ? 'explore' : 'cinematic');
     } else if (event.code === 'KeyF' && !event.repeat) {
-      if (film.mode === 'cinematic') {
-        film.setMode('explore');
-        film.setWalking(true);
-      } else {
-        film.setWalking(!film.walking);
-      }
+      this.toggleWalk();
     } else if (event.code === 'KeyI' && !event.repeat && full) {
       this.toggleTab('tour');
     } else if (event.code === 'KeyL' && !event.repeat && full) {
@@ -4513,9 +4520,9 @@ export class TempleHUD {
         event.preventDefault();
       }
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
-      if (event.defaultPrevented || target?.closest?.('[role="tablist"], [role="menu"], [role="slider"]')) return;
       // On foot the arrows belong to the walker.
       if (film.walking) return;
+      if (event.defaultPrevented || target?.closest?.('[role="tablist"], [role="menu"], [role="slider"]')) return;
       event.preventDefault();
       // The film and the stages run in the direction of writing.
       const on = (event.code === 'ArrowRight') === (!isRtlLang(this.lang)) ? 1 : -1;
@@ -4525,6 +4532,18 @@ export class TempleHUD {
       return;
     }
     actions.refresh();
+  }
+
+  /**
+   * Go on foot, or stop. During a sequence only its camera stops: the ceremony and its card stay, and the viewer walks among them.
+   * Play on the card goes back to the view of the stage.
+   */
+  private toggleWalk(): void {
+    const { film, actions } = this;
+    const on = film.mode !== 'explore' || !film.walking;
+    if (on && actions.state.sequence?.playing) actions.playSequence(false);
+    if (film.mode !== 'explore') film.setMode('explore');
+    film.setWalking(on);
   }
 
   private cycle(): void {

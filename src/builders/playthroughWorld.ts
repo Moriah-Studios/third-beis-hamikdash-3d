@@ -34,12 +34,14 @@ import {
   getJourneyBystanders,
   PLAYTHROUGH_META,
   resolveStepLayout,
+  routeToStation,
   STEP_INTERACTIONS,
   type BystanderKind,
   type JourneyBystander,
   type PlayerPropId,
   type PlayerRole,
   type StationActorKind,
+  type StepWorldLayout,
   type TactileEffectKind,
 } from '../data/playthroughWorldData';
 
@@ -1755,6 +1757,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   const DOT_SLOTS = 20;
   const RING_SLOTS = 4;
   const CRUMB_SLOTS = 16;
+  /** How far ahead the golden floor marks go, in amos. */
+  const CRUMB_REACH = 100;
   const particles: LiveParticle[] = [];
   const pDotGeo = geo.sphere(0.036, 8, 6);
   const pRingGeo = geo.ring(0.35, 0.48, 22);
@@ -1832,6 +1836,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   const callouts: ScreenCallout[] = [];
   const roamers: Roamer[] = [];
   let activeStationPos: Vec3 | null = null;
+  let activeLayout: StepWorldLayout | null = null;
   let hoveredId: string | null = null;
 
   let playerRig: CharacterRig | null = null;
@@ -1888,6 +1893,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     }
     roamers.length = 0;
     activeStationPos = null;
+    activeLayout = null;
     lastCrumbX = NaN;
   };
 
@@ -2112,6 +2118,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       activeActorKind = interact.actorKind;
       const posAmos = standAt(layout.stationAmos[0], layout.stationAmos[1]);
       activeStationPos = posAmos;
+      activeLayout = layout;
       stationAnchor = posAmos;
 
       const root = new THREE.Group();
@@ -2495,16 +2502,18 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     if (ringCount > 0) ringInst.instanceMatrix.needsUpdate = true;
 
     // Cached instanced golden floor breadcrumbs (16 draws -> 1 InstancedMesh)
-    if (activeStationPos && walker.walking) {
+    if (activeLayout && walker.walking) {
       const bucket = Math.floor(elapsed * 4);
       const moved = Number.isNaN(lastCrumbX) || Math.hypot(walker.feetAmos[0] - lastCrumbX, walker.feetAmos[2] - lastCrumbZ) > 0.4;
       if (moved || bucket !== lastCrumbBucket) {
         lastCrumbX = walker.feetAmos[0];
         lastCrumbZ = walker.feetAmos[2];
         lastCrumbBucket = bucket;
-        const dxA = activeStationPos[0] - walker.feetAmos[0];
-        const dzA = activeStationPos[2] - walker.feetAmos[2];
-        const distA = Math.hypot(dxA, dzA);
+        // They lie along the route through the gates, as far as the next hundred amos of it.
+        const route = [[walker.feetAmos[0], walker.feetAmos[2]] as const, ...routeToStation(activeLayout, walker.feetAmos[0], walker.feetAmos[2])];
+        let whole = 0;
+        for (let i = 1; i < route.length; i++) whole += Math.hypot(route[i]![0] - route[i - 1]![0], route[i]![1] - route[i - 1]![1]);
+        const distA = Math.min(CRUMB_REACH, whole);
         const count = distA < 7 ? 0 : Math.min(CRUMB_SLOTS, Math.floor(distA / 6));
         const shift = (elapsed * 0.45) % 1;
         let visibleCrumbs = 0;
@@ -2513,8 +2522,17 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         for (let i = 0; i < count; i++) {
           const frac = (i + 0.65 + shift) / (count + 0.5);
           if (frac >= 0.94 || frac <= 0.06) continue;
-          const cx = walker.feetAmos[0] + dxA * frac;
-          const cz = walker.feetAmos[2] + dzA * frac;
+          let leg = 1;
+          let along = frac * distA;
+          let length = Math.hypot(route[1]![0] - route[0]![0], route[1]![1] - route[0]![1]);
+          while (along > length && leg < route.length - 1) {
+            along -= length;
+            leg++;
+            length = Math.hypot(route[leg]![0] - route[leg - 1]![0], route[leg]![1] - route[leg - 1]![1]);
+          }
+          const part = length > 0 ? along / length : 0;
+          const cx = route[leg - 1]![0] + (route[leg]![0] - route[leg - 1]![0]) * part;
+          const cz = route[leg - 1]![1] + (route[leg]![1] - route[leg - 1]![1]) * part;
           const groundPt = standAt(cx, cz);
           _flockMat.compose(_flockPos.set(cx * AMAH, groundPt[1] * AMAH + 0.07, cz * AMAH), _flockQuat, _flockScale);
           crumbInst.setMatrixAt(visibleCrumbs++, _flockMat);

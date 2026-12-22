@@ -19,7 +19,7 @@ const EDGE = 12;
 const GAP = 14;
 const RING_PAD = 4;
 /** These move the camera or the walker in free explore. They reach the scene while the card is up. */
-const MOVE_CODES: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
+const MOVE_CODES: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ShiftLeft', 'ShiftRight']);
 /** An address that opens one of these has a purpose of its own. */
 const OWN_PURPOSE = ['shiur', 'inspect', 'guide', 'story', 'playthrough'] as const;
 

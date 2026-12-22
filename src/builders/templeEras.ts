@@ -34,8 +34,10 @@ import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { AMAH_STANDARDS } from '../data/units';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { AMAH_TRAKSIN, GALLERY, ezrasNashimGallery, parochesEdgeAt } from '../cinematic/flythrough';
-import type { GalleryPlan } from '../cinematic/flythrough';
+import {
+  AMAH_TRAKSIN, AZARAH_GATES, GALLERY, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, parochesEdgeAt,
+} from '../cinematic/flythrough';
+import type { GalleryPlan, SoregPortals } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
 import {
   SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
@@ -10275,7 +10277,7 @@ function buildEzra(store: Store): BuiltEra {
   });
   // The Soreg was a lattice of wooden slats, as Rabbi Ovadyah of Bartenura explains it.
   w.about('sheni_soreg_chel', () => {
-    soreg(w, wx0 - 9, wx1 + 14, -wz - 9, wz + 9, { mat: m.cedar, mesh: 1.2, bar: 0.07, post: 0.28, breaches: 'none' });
+    soreg(w, wx0 - 9, wx1 + 14, -wz - 9, wz + 9, { mat: m.cedar, mesh: 1.2, bar: 0.07, post: 0.28, breaches: 'none', portals: SOREG_PORTALS.bayis_sheni_ezra });
   });
 
   // --- Ezras Nashim, with plain walls and shelters of cedar ------------------------------------
@@ -11410,16 +11412,19 @@ function antonia(w: Workshop): void {
   fine(w, 'antonia', 190, (kit) => build(kit, true), (kit) => build(kit, false));
 }
 
-interface Fence { mat: THREE.Material; mesh: number; bar: number; post: number; breaches: 'none' | 'repaired' }
+interface Fence { mat: THREE.Material; mesh: number; bar: number; post: number; breaches: 'none' | 'repaired'; portals: SoregPortals }
 
 /** Ten handbreadths high. The Greek breaches were repaired before Herod (Middos 2:3). */
-function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { mat, mesh, bar, post, breaches }: Fence): void {
+function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { mat, mesh, bar, post, breaches, portals }: Fence): void {
   const { kit: k, m } = w;
   const H = 10 / 6;
+  // `ways` are the middles of the entrances, each before a gate and distinct from the thirteen repairs. The ground has the same.
   const sides = [
-    { axis: 'x', c: z1, a0: x0, a1: x1, yaw: SOUTH }, { axis: 'z', c: x1, a0: z1, a1: z0, yaw: EAST },
-    { axis: 'x', c: z0, a0: x1, a1: x0, yaw: NORTH }, { axis: 'z', c: x0, a0: z0, a1: z1, yaw: WEST },
+    { axis: 'x', c: z1, a0: x0, a1: x1, yaw: SOUTH, ways: portals.s }, { axis: 'z', c: x1, a0: z1, a1: z0, yaw: EAST, ways: portals.e },
+    { axis: 'x', c: z0, a0: x1, a1: x0, yaw: NORTH, ways: portals.n }, { axis: 'z', c: x0, a0: z0, a1: z1, yaw: WEST, ways: [] },
   ] as const;
+  // The two posts of an entrance are stouter and higher than the others.
+  const jamb: V3 = [1.4, 1.22, 1.4];
   const total = sides.reduce((n, s) => n + Math.abs(s.a1 - s.a0), 0);
   const repairs = breaches === 'repaired' ? range(13).map((i) => ((i + 0.5) * total) / 13) : [];
   const bars: THREE.Matrix4[] = [];
@@ -11428,21 +11433,19 @@ function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { ma
   const lean = Math.atan2(2 * mesh, H); // each bar crosses two meshes
   const markers: THREE.Matrix4[] = [];
   let at = 0;
-  for (const { axis, c, a0, a1, yaw } of sides) {
+  for (const { axis, c, a0, a1, yaw, ways } of sides) {
     const len = Math.abs(a1 - a0);
     const spot = (u: number, y: number): V3 => (axis === 'x' ? [u, y, c] : [c, y, u]);
     const [lo, hi] = [Math.min(a0, a1), Math.max(a0, a1)];
     const rail = post * 0.36;
-    // Illustrative entrance on the Shushan axis, distinct from the thirteen repairs.
-    const entry = axis === 'z' && c === x1;
-    const opening = entry ? [{ a: -2.5, b: 2.5, y0: 0, y1: H }] : [];
-    k.wall(mat, axis, lo, hi, c - rail * 1.4, c + rail * 1.4, 0, 0.14, opening);
-    k.wall(mat, axis, lo, hi, c - rail, c + rail, H - 0.16, H, opening);
-    if (entry) for (const s of signs) posts.push(mx(spot(s * (2.5 + post / 2), 0)));
+    const openings = ways.map((way): Hole => ({ a: way - SOREG_PORTAL_HALF, b: way + SOREG_PORTAL_HALF, y0: 0, y1: H }));
+    k.wall(mat, axis, lo, hi, c - rail * 1.4, c + rail * 1.4, 0, 0.14, openings);
+    k.wall(mat, axis, lo, hi, c - rail, c + rail, H - 0.16, H, openings);
+    for (const way of ways) for (const s of signs) posts.push(mx(spot(way + s * (SOREG_PORTAL_HALF + (post * jamb[0]) / 2), 0), [0, 0, 0], jamb));
     const n = Math.round(len / mesh);
     for (let i = 1; i < n; i++) {
       const u = lo + (i * len) / n;
-      if (entry && Math.abs(u) < 2.5 + mesh) continue;
+      if (ways.some((way) => Math.abs(u - way) < SOREG_PORTAL_HALF + mesh)) continue;
       for (const s of signs) bars.push(mx(spot(u, H / 2), axis === 'x' ? [0, 0, s * lean] : [s * lean, 0, 0]));
       if (i % 4 === 2) posts.push(mx(spot(u, 0)));
     }
@@ -11450,7 +11453,13 @@ function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { ma
     // Illustrative spacing. Mark the thirteen places of bowing with pale paving outside the lattice.
     for (const g of repairs) {
       if (g < at || g >= at + len) continue;
-      const u = Math.max(lo + 4, Math.min(hi - 4, a0 + Math.sign(a1 - a0) * (g - at)));
+      let u = Math.max(lo + 4, Math.min(hi - 4, a0 + Math.sign(a1 - a0) * (g - at)));
+      // A repair and its warning stone, which stands 2½ amos to the right of who faces the fence, take 4.8 amos: beside an entrance, not in it.
+      const [before, after] = yaw === SOUTH || yaw === WEST ? [1.25, 3.55] : [3.55, 1.25];
+      for (const way of ways) {
+        const [from, to] = [way - SOREG_PORTAL_HALF - 0.8, way + SOREG_PORTAL_HALF + 0.8];
+        if (u + after > from && u - before < to) u = u > way ? to + before : from - after;
+      }
       const [x, , z] = spot(u, 0);
       markers.push(mx([x + Math.sin(yaw) * 1.4, 0.05, z + Math.cos(yaw) * 1.4], [0, yaw, 0]));
       stones.push(mx([x + Math.sin(yaw) * 0.95 + Math.cos(yaw) * 2.5, 0, z + Math.cos(yaw) * 0.95 - Math.sin(yaw) * 2.5], [0, yaw, 0]));
@@ -11681,6 +11690,33 @@ function sculptedLeaves(k: Kit, bronze: THREE.Material, relief: THREE.Material, 
     f.box(bronze, u - 0.37, u + 0.37, v - 0.57, v + 0.57, 0.15, 0.2);
     f.add(bronze, turned([[0.2, 0], [0.2, 0.04], [0.13, 0.07], [0.12, 0.13], [0, 0.17]], 14, u, v + 0.26, 0.2), false);
     f.add(bronze, new THREE.TorusGeometry(0.32, 0.055, 6, 24).translate(u, v - 0.1, 0.28), false);
+  }
+}
+
+/**
+ * The two gilded leaves of a gate in the north or the south wall of the Azarah, open against the sides of its passage and a little
+ * way into the court (`AZARAH_GATES`). `line` is the inner face of the wall. Each has raised panels with studs between them, and a
+ * ring near its free edge, which is the one in the court.
+ */
+function gildedLeaves(k: Kit, gold: THREE.Material, trim: THREE.Material, x: number, y: number, line: number, side: 1 | -1): void {
+  const { half, high, leaf, inwards } = AZARAH_GATES;
+  const [rows, h, edge] = [4, high - 0.2, half / 2];
+  const row = h / rows;
+  const middle = side * (line - inwards + edge);
+  for (const d of signs) {
+    const f = new Face(k, [x + d * (half - leaf), y, middle], d > 0 ? WEST : EAST);
+    const free = -d * side;
+    f.box(gold, -edge, edge, 0, h, -leaf + 0.02, 0);
+    for (let i = 0; i < rows; i++) {
+      const [lo, hi] = [i * row + 0.45, (i + 1) * row - 0.45];
+      const [a, b] = [-edge + 0.4, edge - 0.4];
+      f.box(gold, a, b, lo, lo + 0.2, 0, 0.08);
+      f.box(gold, a, b, hi - 0.2, hi, 0, 0.08);
+      f.box(gold, a, a + 0.2, lo + 0.2, hi - 0.2, 0, 0.08);
+      f.box(gold, b - 0.2, b, lo + 0.2, hi - 0.2, 0, 0.08);
+      for (let j = 0; j < 5; j++) f.add(trim, new THREE.SphereGeometry(0.14, 6, 4).scale(1, 1, 0.6).translate((j - 2) * 0.9, lo - 0.3, 0.02), false);
+    }
+    f.add(trim, new THREE.TorusGeometry(0.34, 0.06, 8, 24).translate(free * (edge - 0.9), 5.7, 0.1), false);
   }
 }
 
@@ -16476,7 +16512,7 @@ function einEitamAqueduct(w: Workshop, azarahWestX: number, tevilahWestX: number
  * The outside of the walls round the Azarah and Ezras Nashim: flat piers under a cornice, and gates with frames of marble. The floor of the Azarah is
  * higher than the ground before its gates in the north and the south, so steps lead up on both sides of each. The sources do not describe these steps.
  */
-function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: number; x1: number; floor: number; top: number; gates: readonly (readonly [number, 1 | -1])[] }, nashim: { x0: number; x1: number; top: number }, stairs: readonly (readonly [number, number])[] = []): void {
+function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: number; x1: number; floor: number; top: number }, nashim: { x0: number; x1: number; top: number }, stairs: readonly (readonly [number, number])[] = []): void {
   const { kit: k, m } = w;
   const piers = new Map<number, THREE.Matrix4[]>([[azarah.top, []], [nashim.top, []]]);
   const pier = (x: number, z: number, yaw: number, top: number): void => { piers.get(top)!.push(mx([x, foot, z], [0, yaw, 0])); };
@@ -16488,7 +16524,7 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
     const yaw = s > 0 ? SOUTH : NORTH;
     // Lishkas HaGazis, which stands on this side or on that one (see `azarahChambers`), and Beis HaMoked.
     const taken: readonly UV[] = s > 0 ? [[2, 24]] : [[2, 24], [MOKED.x0 - 1, MOKED.x1 + 1]];
-    const free = (x: number): boolean => taken.every(([a, b]) => x < a || x > b) && !azarah.gates.some(([g, side]) => side === s && Math.abs(x - g) < 8);
+    const free = (x: number): boolean => taken.every(([a, b]) => x < a || x > b) && !AZARAH_GATES.gates.some((gate) => gate.side === s && Math.abs(x - gate.x) < 8);
     for (let x = -160; x <= 20; x += 10) if (free(x)) pier(x, s * half, yaw, azarah.top);
     // No pier where a stair rises along the wall, or in front of a door of the gallery.
     for (let i = -6; i <= 6; i++) if (i && !stairs.some(([a, b]) => middle + i * 10 + 1.5 > a && middle + i * 10 - 1.5 < b)) pier(middle + i * 10, s * half, yaw, nashim.top);
@@ -16525,23 +16561,27 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
     f.box(m.shish, -7, 7, 20, 21.8, 0, 0.65);
     f.box(m.shish, -7.6, 7.6, 21.8, 22.5, 0, 1.1);
   };
-  for (const [x, s] of azarah.gates) {
-    const f = new Face(k, [x, azarah.floor, s * half], s > 0 ? SOUTH : NORTH);
+  const { landing, deep, parapet, rail, past } = AZARAH_GATES;
+  for (const { x, side, ends } of AZARAH_GATES.gates) {
+    const f = new Face(k, [x, azarah.floor, side * half], side > 0 ? SOUTH : NORTH);
     frame(f);
-    for (const e of signs) f.box(m.gold, e < 0 ? -5 : 0.05, e < 0 ? -0.05 : 5, 0, 20, 0, 0.14);
-    for (const y of [0.4, 6.6, 13, 19.2]) f.box(m.gold, -5, 5, y, y + 0.35, 0.14, 0.3);
     // A landing before the gate, and half an amah up and half an amah on for each step, as for all steps of the Mikdash. Middos 2:3.
-    const rise = Math.round((azarah.floor - foot) * 2) - 1;
-    f.box(m.limestone, -5.4, 5.4, -azarah.floor + 1, 0, 0, 4.4);
-    for (const e of signs) {
-      for (let i = 0; i < rise; i++) f.box(m.limestone, Math.min(e * (5.4 + 0.5 * i), e * (5.9 + 0.5 * i)), Math.max(e * (5.4 + 0.5 * i), e * (5.9 + 0.5 * i)), -azarah.floor + 1, -0.5 * (i + 1), 0, 4.4);
+    f.box(m.limestone, -landing, landing, -azarah.floor + 1, 0, 0, deep);
+    for (const [i, end] of ends.entries()) {
+      // `u` runs along the wall away from the gate: to the west for the first flight, to the east for the second.
+      const e = (i ? 1 : -1) * side;
+      const { main, all } = azarahGateSteps(end, azarah.floor, foot);
+      const block = (u0: number, u1: number, top: number): void => f.box(m.limestone, Math.min(e * u0, e * u1), Math.max(e * u0, e * u1), -azarah.floor + 1, top, 0, deep);
+      // What lies over the steps of the Chel is a hair higher than they are, so that their surfaces do not coincide.
+      for (let j = 0; j < all; j++) block(landing + 0.5 * j, landing + 0.5 * (j + 1), -0.5 * (j + 1) + (j < main ? 0 : 0.03));
+      if (past[end]) block(landing + 0.5 * all, landing + 0.5 * all + past[end], foot - azarah.floor + 0.03);
       // A parapet that follows the flight.
-      const [a, b, c] = [5.4, 5.4 + 0.5 * rise, -0.5 * (rise + 1)];
-      f.cut(m.limestone, polygon([[e * a, -0.5], [e * a, 1.5], [e * b, c + 2], [e * b, c - 1]]), 3.95, 4.4);
-      f.cut(m.shish, polygon([[e * a, 1.5], [e * a, 1.75], [e * (b + 0.2), c + 2.2], [e * (b + 0.2), c + 1.95]]), 3.8, 4.55);
+      const [a, b, c] = [landing, landing + 0.5 * main, -0.5 * (main + 1)];
+      f.cut(m.limestone, polygon([[e * a, -0.5], [e * a, rail], [e * b, c + rail + 0.5], [e * b, c - 1]]), parapet, deep);
+      f.cut(m.shish, polygon([[e * a, rail], [e * a, rail + 0.25], [e * (b + 0.2), c + rail + 0.7], [e * (b + 0.2), c + rail + 0.45]]), parapet - 0.15, deep + 0.15);
     }
-    f.box(m.limestone, -5.4, 5.4, 0, 1.5, 3.95, 4.4);
-    f.box(m.shish, -5.6, 5.6, 1.5, 1.75, 3.8, 4.55);
+    f.box(m.limestone, -landing, landing, 0, rail, parapet, deep);
+    f.box(m.shish, -landing - 0.2, landing + 0.2, rail, rail + 0.25, parapet - 0.15, deep + 0.15);
   }
   for (const s of signs) frame(new Face(k, [middle, foot, s * half], s > 0 ? SOUTH : NORTH));
   frame(new Face(k, [nashim.x1, foot, 0], EAST));
@@ -16944,7 +16984,7 @@ function buildSheni(store: Store): BuiltEra {
   const court = lv.kohanim + 0.04;
 
   w.courts = [
-    { x0: az.x0, x1: az.x1, half: HALF, tops: { w: wallTop, n: wallTop, s: wallTop, e: eastTop }, gates: [{ x: az.x1, z: 0, half: 5 }] },
+    { x0: az.x0, x1: az.x1, half: HALF, tops: { w: wallTop, n: wallTop, s: wallTop, e: eastTop }, gates: [{ x: az.x1, z: 0, half: 5 }, ...AZARAH_GATES.gates.map(({ x, side }) => ({ x, z: side * HALF, half: AZARAH_GATES.half }))] },
     { x0: nz.x0, x1: nz.x1, half: HALF, tops: { w: eastTop, n: nashimTop, s: nashimTop, e: nashimTop }, gates: [[nz.x0, 0], [nz.x1, 0], [mid(nz.x0, nz.x1), HALF], [mid(nz.x0, nz.x1), -HALF]].map(([x, z]) => ({ x: x!, z: z!, half: 5 })) },
   ];
 
@@ -17047,10 +17087,10 @@ function buildSheni(store: Store): BuiltEra {
       }
     });
     w.variant('sheni-soreg-limestone', true, () => {
-      soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, breaches: 'repaired' });
+      soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, breaches: 'repaired', portals: SOREG_PORTALS.bayis_sheni });
     });
     w.variant('sheni-soreg-wood', false, () => {
-      soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: w.noPointLights(m.cedar), mesh: 0.9, bar: 0.08, post: 0.36, breaches: 'repaired' });
+      soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: w.noPointLights(m.cedar), mesh: 0.9, bar: 0.08, post: 0.36, breaches: 'repaired', portals: SOREG_PORTALS.bayis_sheni });
     });
     // Rambam (Beis HaBechirah 5:3): 10-amah-high vertical limestone Chel rampart wall just inside the Soreg,
     // leaving the eastern 12-step entrance gate (|z| <= 10) and N/S Nashim gates wide open.
@@ -17358,9 +17398,13 @@ function buildSheni(store: Store): BuiltEra {
     k.wall(m.limestone, 'z', -HALF, HALF, az.x0 - T, az.x0, 0, wallTop);
     const moked: Hole = { a: MOKED.x0 + 0.1, b: MOKED.x1 - 0.1, y0: 0, y1: 999 };
     const gazisGap: Hole = { a: 3.8, b: 22.2, y0: lv.kohanim, y1: lv.kohanim + 12.3 };
-    k.wall(m.limestone, 'x', az.x0 - T, az.x1, -HALF - T, -HALF, 0, wallTop, [moked, gazisGap]);
+    // The gates that stand open, each with a sill of marble.
+    const openGates = (side: 1 | -1): Hole[] => AZARAH_GATES.gates.filter((gate) => gate.side === side)
+      .map(({ x }): Hole => ({ a: x - AZARAH_GATES.half, b: x + AZARAH_GATES.half, y0: lv.kohanim - 0.4, y1: lv.kohanim + AZARAH_GATES.high }));
+    for (const s of signs) for (const { a, b, y0 } of openGates(s)) k.slab(m.shish, a, b, y0, lv.kohanim + 0.02, s < 0 ? -HALF - T : HALF, s < 0 ? -HALF : HALF + T);
+    k.wall(m.limestone, 'x', az.x0 - T, az.x1, -HALF - T, -HALF, 0, wallTop, [moked, gazisGap, ...openGates(-1)]);
     // Both walls are open at the place of Lishkas HaGazis. `azarahChambers` closes the one that it does not pass through.
-    k.wall(m.limestone, 'x', az.x0 - T, az.x1, HALF, HALF + T, 0, wallTop, [gazisGap]);
+    k.wall(m.limestone, 'x', az.x0 - T, az.x1, HALF, HALF + T, 0, wallTop, [gazisGap, ...openGates(1)]);
     for (const s of signs) {
       const [za, zb] = s < 0 ? [-HALF - T - 0.3, -HALF + 0.3] : [HALF - 0.3, HALF + T + 0.3];
       // Slight vertical overlap (wallTop - 0.12) seals the coping seam against interior altar fire light leaks at night.
@@ -17369,7 +17413,7 @@ function buildSheni(store: Store): BuiltEra {
     k.slab(m.shish, az.x0 - T - 0.3, az.x0 + 0.3, wallTop - 0.12, wallTop + 0.9, -HALF + 0.3, HALF - 0.3);
   });
   w.about('inner_gates', () => courtFronts(w, HALF + T, lv.nashim,
-    { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop, gates: [[-50, -1], [-20, -1], [-80, 1], [-50, 1], [-20, 1]] }, { x0: nz.x0, x1: wx1, top: nashimTop },
+    { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop }, { x0: nz.x0, x1: wx1, top: nashimTop },
     gallery.stairs.map(({ landing, treads }): [number, number] => [Math.min(landing[0], ...treads.map(({ x }) => x[0])), Math.max(landing[1], ...treads.map(({ x }) => x[1]))])));
   // One step of an amah, and the three of the Duchan, each half an amah up and half an amah on. Middos 2:6, Beis HaBechirah 6:3.
   w.variant('duchan-r-eliezer', true, () => {
@@ -17453,34 +17497,16 @@ function buildSheni(store: Store): BuiltEra {
     goldGate.polygonOffsetFactor = -1;
     goldGate.polygonOffsetUnits = -2;
     goldGate.userData = { ...goldGate.userData, noReceiveShadow: true };
-    const studs: THREE.Matrix4[] = [];
-    for (const s of signs) {
-      for (const x of [-80, -50, -20]) {
-        if (s < 0 && x === MOKED.x) continue; // Beis HaMoked has its own gate
-        const zf = s * HALF;
-        const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
-          k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
-        for (const d of signs) {
-          out(goldGate, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.14);
-          for (const [lo, hi] of [[0.5, 5.6], [6.4, 11.6], [12.4, 17.5]] as const) {
-            const [a, b] = d < 0 ? [x - 3.6, x - 0.5] : [x + 0.5, x + 3.6];
-            out(goldGate, a, b, lo, lo + 0.2, 0.20);
-            out(goldGate, a, b, hi - 0.2, hi, 0.20);
-            out(goldGate, a, a + 0.2, lo, hi, 0.20);
-            out(goldGate, b - 0.2, b, lo, hi, 0.20);
-            for (let i = 0; i < 4; i++) studs.push(mx([mid(a, b) - 1.2 + i * 0.8, court + lo - 0.35, zf - s * 0.17], [0, 0, 0], [1, 1, 0.6]));
-          }
-          // Stop jambs cleanly at 18.0 to meet the lintel (18..20, proud at 0.26) with zero coplanar overlap.
-          out(goldGate, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);
-          k.add(m.gold, new THREE.TorusGeometry(0.34, 0.06, 8, 24).translate(x + d * 0.7, court + 5.9, zf - s * 0.26), false);
-        }
-        out(goldGate, x - 5.3, x + 5.3, 18, 20, 0.26);
-        out(m.gold, x - 5.7, x + 5.7, 20, 20.5, 0.30);
-      }
+    for (const { x, side: s } of AZARAH_GATES.gates) { // Beis HaMoked, the third in the north, has its own gate
+      const zf = s * HALF;
+      const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
+        k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
+      // Stop jambs cleanly at 20.0 to meet the lintel (20..20.45, proud at 0.26) with zero coplanar overlap.
+      for (const d of signs) out(goldGate, x + d * 5.5 - 0.5, x + d * 5.5 + 0.5, 0, 20.0, 0.24);
+      out(goldGate, x - 6, x + 6, 20, 20.45, 0.26);
+      out(m.gold, x - 6, x + 6, 20.45, 20.9, 0.30);
+      gildedLeaves(k, goldGate, m.gold, x, court, HALF, s);
     }
-    const azStudGeo = new THREE.SphereGeometry(0.14, 6, 4);
-    for (const mat4 of studs) k.add(m.gold, azStudGeo.clone().applyMatrix4(mat4), false);
-    azStudGeo.dispose();
   });
   // --- The gate of Nikanor, whose doors stayed of Corinthian bronze. Middos 2:3, Yoma 38a ------
   w.about('sheni_nikanor_doors', () => {
@@ -18217,10 +18243,8 @@ function buildSheni(store: Store): BuiltEra {
         if (s < 0 && x === MOKED.x) {
           drapeAcrossZ(w, m.tapestry, x, -MOKED.inner + 0.35, court, court + 13.0, 4.9, 3.2, { depth: 0.18 });
         } else {
-          // Drawn aside to the posts, so that each half covers its post and the hinge side of the leaf. Its outer hem and its
-          // rod end on the post, or within the stone pier where an upper room stands over the gate: those of Beis Avtinas
-          // begin 4.7 amos from the middle.
-          drapeAcrossZ(w, m.tapestry, x, s * (HALF - 0.5), court, court + 17.85, s > 0 && x === -20 ? 4.68 : 4.96, 3.6, { depth: 0.18 });
+          // Drawn aside to the open leaves, on which its outer hem and its rod end.
+          drapeAcrossZ(w, m.tapestry, x, s * (HALF - 0.5), court, court + 19.45, AZARAH_GATES.half - AZARAH_GATES.leaf, 3.6, { depth: 0.18 });
         }
       }
     }

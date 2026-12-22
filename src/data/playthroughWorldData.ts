@@ -80,6 +80,34 @@ export interface StepWorldLayout {
   readonly storyCamera: { readonly pos: Vec3; readonly target: Vec3; readonly fov: number };
 }
 
+/** A walker this near to a waypoint, in amos, goes on to the next one. */
+const WAYPOINT_REACH = 3.2;
+
+/**
+ * What is left of the way to the station for a walker at (x, z): the waypoints still ahead, and the station last. The route goes
+ * through the gates, so the golden dots, the compass and "Walk There" follow it and not a straight line through the walls.
+ */
+export function routeToStation({ autoWalkVia, stationAmos }: Pick<StepWorldLayout, 'autoWalkVia' | 'stationAmos'>, x: number, z: number): (readonly [number, number])[] {
+  const end = autoWalkVia[autoWalkVia.length - 1];
+  const points = end && end[0] === stationAmos[0] && end[1] === stationAmos[1] ? autoWalkVia : [...autoWalkVia, stationAmos];
+  // The nearest leg shows how far he has come. Before the start of a leg he goes to its start, else to its end.
+  let next = 0;
+  let nearest = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, az] = points[i - 1]!;
+    const [bx, bz] = points[i]!;
+    const length2 = (bx - ax) ** 2 + (bz - az) ** 2;
+    const t = length2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length2)) : 0;
+    const distance = Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z);
+    if (distance < nearest - 1e-6) {
+      nearest = distance;
+      next = t > 0 ? i : i - 1;
+    }
+  }
+  while (next < points.length - 1 && Math.hypot(points[next]![0] - x, points[next]![1] - z) < WAYPOINT_REACH) next++;
+  return points.slice(next);
+}
+
 export interface JourneyBystander {
   readonly id: string;
   readonly kind: BystanderKind;
@@ -860,7 +888,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_shlishi') {
       const steps: StepWorldLayout[] = [
         { spawnAmos: [262, 28], stationAmos: [260, 18], autoWalkVia: [[260, 18]], interactRadius: 12, storyCamera: camAt(264, 30, 258, 16, -3.5) },
-        { spawnAmos: [240, 0], stationAmos: [220, 0], autoWalkVia: [[228, 0], [220, 0]], interactRadius: 10, storyCamera: camAt(236, 4, 210, 0, 0) },
+        { spawnAmos: [240, 0], stationAmos: [220, 0], autoWalkVia: [[258, 0], [228, 0], [220, 0]], interactRadius: 10, storyCamera: camAt(236, 4, 210, 0, 0) },
         { spawnAmos: [220, 0], stationAmos: [152, 16], autoWalkVia: [[195, 0], [152, 16]], interactRadius: 11, storyCamera: camAt(172, 12, 152, 16, 0) },
         { spawnAmos: [152, 16], stationAmos: [26, 26], autoWalkVia: [[110, 0], [60, 0], [26, 0], [26, 26]], interactRadius: 12, storyCamera: camAt(36, 32, 22, 20, 9.5, 58) },
         { spawnAmos: [26, 26], stationAmos: [165, -20], autoWalkVia: [[26, 0], [75, 0], [165, 0], [165, -20]], interactRadius: 12, storyCamera: camAt(140, -16, 165, -20, 0) },
@@ -891,7 +919,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       {
         spawnAmos: [DG[0], DG[1] - 66],
         stationAmos: [DG[0] + 16, DG[1] - 98],
-        autoWalkVia: [[DG[0], DG[1] - 12], [DG[0], DG[1] - 58], [DG[0] + 16, DG[1] - 98]],
+        // Up the eastern lane of the double tunnel: a row of piers stands on its middle line. Then round the end of the balustrade.
+        autoWalkVia: [[DG[0] + 4, DG[1] + 6], [DG[0] + 4, DG[1] - 58], [DG[0] + 4, DG[1] - 103], [DG[0] + 16, DG[1] - 98]],
         interactRadius: 11,
         // Clear of the Double Gate exit hood & east balustrade/pier (|u| <= 12.46, d = -97.8..-82.0).
         storyCamera: camAt(DG[0] + 26, DG[1] - 84, DG[0] + 14, DG[1] - 98, 0.04, 58),
@@ -899,7 +928,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       {
         spawnAmos: [15.5, 11.5],
         stationAmos: [6, 18],
-        autoWalkVia: [[186, 120], [186, 0], [166, 0], [100, 0], [26, 0], [6, 18]],
+        // Through the southern entrance of the Soreg, up the twelve steps to the south gate of Ezras Nashim, then west up the
+        // fifteen steps and through Sha'ar Nikanor. The waypoint after the gate keeps him clear of its open leaves.
+        autoWalkVia: [[95.5, 90], [95.5, 0], [26, 0], [17, 1], [6, 18]],
         interactRadius: 12,
         // Clear Azarah sightline framing azarah_kohen ([6, 18]) and Mizbeach HaOlah ([-13, 0]).
         storyCamera: { pos: [16, 16 + 3.6, 28], target: [2, 16 + 2.8, 13], fov: 58 },
@@ -907,7 +938,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       {
         spawnAmos: [168, -4],
         stationAmos: [188, -12],
-        autoWalkVia: [[26, 0], [80, 0], [164, 0], [188, -12]],
+        // Straight out through the eastern entrance of the Soreg, which ends at x = 176.
+        autoWalkVia: [[17, 1], [26, 0], [80, 0], [164, 0], [184, 0], [188, -12]],
         interactRadius: 12,
         // Outside Ezras Nashim (x1 = 163) and Soreg (x1 = 176) on the outer Har HaBayis court (level 0), looking back west at twilight.
         storyCamera: camAt(202, -26, 184, -8, 0, 58),
