@@ -5431,9 +5431,56 @@ function strewn(w: Workshop, mat: THREE.Material, count: number, reach: number, 
   batch(w, w.noPointLights(mat), stone, places, 'loose stones', { far: [{ shape: new THREE.IcosahedronGeometry(0.56, 0), from: 45 }], shadow: null });
 }
 
-/** The wilderness of Sinai: broad desert basin holding the inner Levite camp and four outer tribal Degalim at 2,000 amos, ringed by red granite mountains. */
-function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
-  const { m } = w;
+/** A country that `land` draws: its height in metres, and the rings and sectors at which the drawn mesh samples it. */
+export interface DrawnLand { readonly rings: readonly number[]; readonly around: number; height(x: number, z: number): number }
+
+/**
+ * Height of the drawn mesh of `land` at any place, in metres. Far from the middle its triangles are up to 220 m long and
+ * leave the true shape by several metres, so tents and houses must stand on the triangles and not on the shape.
+ * The corners of each quad follow `Sculpt.grid`: the two triangles share the edge from (ring, next sector) to (next ring, sector).
+ */
+export function drawnGround({ rings, around, height }: DrawnLand): (x: number, z: number) => number {
+  const known = new Map<number, number>();
+  const step = TAU / around;
+  const corner = (i: number, j: number): V3 => {
+    const a = (j % around) * step;
+    const [x, z] = [Math.cos(a) * rings[i]!, Math.sin(a) * rings[i]!];
+    const key = i * around + (j % around);
+    let y = known.get(key);
+    if (y === undefined) known.set(key, y = height(x, z));
+    return [x, y, z];
+  };
+  return (x, z) => {
+    const j = Math.floor(((Math.atan2(z, x) + TAU) % TAU) / step) % around;
+    const middle = (j + 0.5) * step;
+    // Along a sector each ring is a straight chord.
+    const r = (x * Math.cos(middle) + z * Math.sin(middle)) / Math.cos(step / 2);
+    let i = 0;
+    while (i < rings.length - 2 && rings[i + 1]! <= r) i++;
+    if (r >= rings[rings.length - 1]!) return height(x, z);
+    const [a, b, c, e] = [corner(i, j), corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
+    const on = (p: V3, q: V3, s: V3): [number, number, number] => {
+      const d = (q[2] - s[2]) * (p[0] - s[0]) + (s[0] - q[0]) * (p[2] - s[2]);
+      const u = ((q[2] - s[2]) * (x - s[0]) + (s[0] - q[0]) * (z - s[2])) / d;
+      const v = ((s[2] - p[2]) * (x - s[0]) + (p[0] - s[0]) * (z - s[2])) / d;
+      return [u, v, 1 - u - v];
+    };
+    // At the middle point the first triangle has no area, and only the second one is drawn.
+    const first = rings[i] ? on(a, b, c) : null;
+    if (first && first[0] >= 0) return first[0] * a[1] + first[1] * b[1] + first[2] * c[1];
+    const [u, v, k] = on(c, b, e);
+    return u * c[1] + v * b[1] + k * e[1];
+  };
+}
+
+const WILDERNESS_RINGS = [0, 60, 120, 180, 240, 320, 420, 540, 680, 820, 960, 1100, 1240, 1380, 1520, 1640] as const;
+const WILDERNESS_AROUND = 240;
+interface WildernessGround { peaks: (x: number, z: number) => number; crags: (x: number, z: number) => number; shape: (x: number, z: number, r: number) => number }
+let wildernessGroundFn: WildernessGround | undefined;
+
+/** Height of the wilderness in metres, shared by `wilderness` and the camps of `cityErasEarly.ts`. */
+function wildernessGround(): WildernessGround {
+  if (wildernessGroundFn) return wildernessGroundFn;
   const [peaks, crags, swell] = [ridges(7, 430), ridges(19, 130, 4), ridges(29, 190, 2)];
   const level = 0.04 * AMAH;
   // Nothing of the land below may show: its olives and cypresses are up to 18 m high.
@@ -5450,8 +5497,21 @@ function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
     const high = 32 + (175 + 95 * smoothstep(r, 1950, 2850)) * peaks(x, z) ** 1.35 + 75 * crags(x, z) ** 1.3;
     return Math.max(lerp(plain, high, rock ** 1.35), r > 205 ? cover(x, z) : level);
   };
-  const around = 240;
-  land(w, 'sand of the wilderness', m.sand, [0, 60, 120, 180, 240, 320, 420, 540, 680, 820, 960, 1100, 1240, 1380, 1520, 1640], around, (x, z, r, o) => {
+  return (wildernessGroundFn = { peaks, crags, shape });
+}
+
+/** The sand of the wilderness as it is drawn. */
+export const WILDERNESS_LAND: DrawnLand = {
+  rings: WILDERNESS_RINGS, around: WILDERNESS_AROUND,
+  height: (x, z) => wildernessGround().shape(x, z, Math.hypot(x, z)),
+};
+
+/** The wilderness of Sinai: broad desert basin holding the inner Levite camp and four outer tribal Degalim at 2,000 amos, ringed by red granite mountains. */
+function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
+  const { m } = w;
+  const { crags, shape } = wildernessGround();
+  const around = WILDERNESS_AROUND;
+  land(w, 'sand of the wilderness', m.sand, WILDERNESS_RINGS, around, (x, z, r, o) => {
     o.y = shape(x, z, r);
     const rim = smoothstep(r, 920, 1640);
     o.r = lerp(1.0, 0.98, rim);
@@ -5469,11 +5529,9 @@ function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
     o.g = lerp(0.645, 0.385 * shade, stone);
     o.b = lerp(0.30, 0.265 * shade, stone);
   });
-  return (xAmos: number, zAmos: number): number => {
-    const xm = xAmos * AMAH;
-    const zm = zAmos * AMAH;
-    return shape(xm, zm, Math.hypot(xm, zm)) / AMAH;
-  };
+  // The tents stand on the sand as it is drawn, which leaves the true shape by up to 9 m at the camps of the tribes.
+  const drawn = drawnGround(WILDERNESS_LAND);
+  return (xAmos: number, zAmos: number): number => drawn(xAmos * AMAH, zAmos * AMAH) / AMAH;
 }
 
 /** Tone mapping and colour space at the end of a shader, as in `materials/shaders.ts`. */
@@ -7420,6 +7478,16 @@ export function shilohElevationAt(x: number, z: number): number {
   return skirtDrop + valleyCarve + sum * ridgeMask + crag - 150 * smoothstep(r, 860, 1200);
 }
 
+const SHILOH_RINGS = [0, 20, ...range(25).map((i) => 28 + 4 * i), 130, 137, 145, 154, 164, 175, 187, 200, 214, 229, 245, 262, 280, 300, 322, 346, 372, 400, 430, 462, 498, 540, 590, 650, 720, 800, 880, 960, 1060, 1200];
+const SHILOH_AROUND = 192;
+/** The hills of Efrayim as they are drawn, without the beds of the terraces. */
+export const SHILOH_LAND: DrawnLand = {
+  rings: SHILOH_RINGS, around: SHILOH_AROUND,
+  height: (x, z) => 0.04 * AMAH + shilohElevationAt(x, z),
+};
+/** Terrace walls follow the ground at every (k + ½) × this height, in metres. */
+export const SHILOH_TERRACE_STEP = 6.8;
+
 function hillsOfEfrayim(w: Workshop): void {
   const { m } = w;
   const floor = 0.04 * AMAH;
@@ -7473,8 +7541,8 @@ function hillsOfEfrayim(w: Workshop): void {
     const court = Math.hypot(Math.max(0, Math.abs(x + 42.7) - 25), Math.max(0, Math.abs(z) - 13));
     return Math.max(1 - smoothstep(least, 1.6, 5), 1 - smoothstep(court, 3, 13));
   };
-  const rings = [0, 20, ...range(25).map((i) => 28 + 4 * i), 130, 137, 145, 154, 164, 175, 187, 200, 214, 229, 245, 262, 280, 300, 322, 346, 372, 400, 430, 462, 498, 540, 590, 650, 720, 800, 880, 960, 1060, 1200];
-  const around = 192;
+  const rings = SHILOH_RINGS;
+  const around = SHILOH_AROUND;
   land(w, 'hills of Efrayim', m.soil, rings, around, (x, z, r, o) => {
     o.y = floor + rise(x, z);
     sown(x, z, o);
@@ -7505,7 +7573,7 @@ function hillsOfEfrayim(w: Workshop): void {
   const onWallBand = (x: number, z: number): boolean => { const u = tellU(x, z); return u > 0.99 && u < 1.13; };
   const inTown = ({ x, z }: THREE.Vector3): boolean => x < -148 && x > -268 && z > -68 && z < 118;
   const inVineyard = ({ x, z }: THREE.Vector3): boolean => z > 112 && z < 325 && x > -175 && x < 210;
-  const feet = contours(rise, rings.filter((r) => r <= 590), around, 6.8)
+  const feet = contours(rise, rings.filter((r) => r <= 590), around, SHILOH_TERRACE_STEP)
     .filter(([{ at }]) => !onWallBand(at.x, at.z) && !inGatewayRoad(at.x, at.z) && !inAreaC(at.x, at.z) && (inTown(at) || inVineyard(at) || fallow(at.x / 1300 + 0.5 + 0.04 * tuft(at.z / 700 + 0.5, at.x / 700 + 0.5), at.z / 1300 + 0.5) > 0.42));
   // Count shared segment endpoints so any terrace band that ends on an open hillside tapers smoothly into the slope instead of cutting off vertically.
   const footKey = (p: THREE.Vector3): string => `${Math.round(p.x * 2)},${Math.round(p.z * 2)}`;

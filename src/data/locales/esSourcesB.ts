@@ -569,4 +569,49 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Envolvente exterior de 334 × 329 amot · patio de 317 × 312 amot · margen trasero de 11 amot · puertas de 50 amot · Eilim de 60 amot',
     summary: 'En Mishkanei Elyón, Rabí Moshé Jaim Luzzatto (Ramjal) deduce un plano maestro compacto y asimétrico para el Tercer Beit HaMikdash que difiere estructuralmente del cuadrado estándar de 500 × 500 amot de la Mishná Middot 2:1 y de los comentaristas clásicos sobre Yejezkel 40–42. Midiendo dentro del límite de 500 cañas (3,000 amot) de Har HaBayit (Yejezkel 42:15–20), el Ramjal sitúa el Soreg y el Jeil fuera de un patio exterior de 317 amot de este a oeste por 312 amot de norte a sur, dando una envolvente estructural de 334 × 329 amot una vez incluido el espesor de sus muros perimetrales (Mishkanei Elyón 1:1–1:9). A lo largo de los muros oriental, septentrional y meridional se alzan casas de puertas de cincuenta amot de altura flanqueadas por pares de pilares Eilim de sesenta amot tallados con palmeras, con la galería elevada Ritzpá al mismo nivel que los pórticos de las puertas y las Lishkot HaKodesh de tres pisos apoyadas sobre pilares Atikim empotrados en el muro (Mishkanei Elyón 1:4–1:9, 2:2–2:5). En lugar de situar un Binyán Ajorai occidental independiente detrás del Santuario, el Ramjal deja un margen abierto de once amot directamente detrás del muro occidental de la Casa, haciendo eco de las once amot detrás de Beit HaKapóret en la Mishná Middot 5:1.',
   },
+  machaneh_yisrael_degalim: {
+    title: 'Majané Israel · doce tribus alrededor del Mishkán',
+    dimension: '4 Degalim × 3 tribus · 603.550 hombres · a 2.000 amot del Mishkán',
+    summary: 'La Torá asigna a cada tribu su lado: Yehudá, Yisajar y Zevulún al este; Reuvén, Shimón y Gad al sur; Efrayim, Menashé y Binyamín al oeste; Dan, Asher y Naftalí al norte. Rashi las sitúa a dos mil amot, para que pudieran llegar al Mishkán en Shabat. Los lados, los estandartes y la distancia proceden de las fuentes. El número de tiendas, las avenidas, los fogones y los corrales son una estimación. Detrás de las primeras tiendas, un patio familiar representa a unos 3.000 hombres del censo, de modo que una tribu mayor tiene más patios.',
+  },
+  machaneh_leviyah_clans: {
+    title: 'Majané Leviyá · las familias alrededor del patio',
+    dimension: 'Guershón 7.500 · Kehat 8.600 · Merarí 6.200',
+    summary: 'Los Leviim acampaban entre el Mishkán y las tribus. Moshé, Aharón y sus hijos estaban al este, Kehat al sur, Guershón al oeste y Merarí al norte. La Torá nombra también sus familias: Livní y Shimí de Guershón; Amram, Yitzhar, Jevrón y Uziel de Kehat; Majlí y Mushí de Merarí. Los lados y los nombres son explícitos. Las tiendas añadidas, su orden por familias, las sendas y los fogones son una estimación, con una tienda por cada cien Leviim aproximadamente.',
+  },
+  shiloh_gate_eli_yad: {
+    title: 'La puerta de Shiló · el asiento de Elí junto al camino',
+    summary: 'Cuando el Arón salió a la guerra, Elí estaba sentado en su asiento junto al camino y vigilaba. Al oír que el Arón había sido tomado, cayó de espaldas del asiento, al lado de la puerta. El modelo muestra una puerta con dos cámaras a cada lado del camino, bancos para los ancianos y un asiento sin respaldo al borde del camino. La puerta, el camino y el asiento están en los versículos. Las cámaras, los bancos y el lugar exacto son una reconstrucción.',
+  },
+  shiloh_town_estimated: {
+    title: 'Tel Shiló · casas, silos y prensas · Contexto arqueológico',
+    summary: 'Las excavaciones de Tel Shiló hallaron la gran muralla con habitaciones de almacenaje a su lado, los edificios con pilares del Área C con sus grandes tinajas, y silos revestidos de piedra. Entre ellos, el modelo llena las laderas con casas de cuatro habitaciones, prensas de aceitunas y tiendas para quienes subían a las festividades. La casa de cuatro habitaciones es bien conocida en otras poblaciones israelitas de las montañas de aquella época. El número de casas, su lugar y las prensas son aquí una estimación, y son más sencillas en el modelo.',
+  },
+  rishon_beis_yaar_halevanon: {
+    title: 'El barrio real de Shlomó · Beit Yaar HaLevanón y la sala del trono',
+    dimension: 'Beit Yaar HaLevanón 100 × 50 × 30 amot · sala de los pilares 50 × 30',
+    summary: 'Shlomó construyó su casa en trece años. El edificio más grande era Beit Yaar HaLevanón, cuyo piso superior descansaba sobre hileras de pilares de cedro. El versículo nombra también una sala de pilares, una sala del trono donde juzgaba, su propia casa y la de la hija del Faraón, con patios de piedra labrada y cedro. Los edificios y las medidas de dos de ellos son explícitos. Su lugar al sur de Har HaBayit, su orden y su forma son una reconstrucción.',
+  },
+  rishon_mishneh_makhtesh: {
+    title: 'El Mishné y el Majtesh · barrios de finales de la monarquía',
+    summary: 'Juldá la profetisa vivía en el Mishné, en Yerushaláyim, y Tzefaniá oye un lamento desde el Mishné y llama a los habitantes del Majtesh, el lugar de los mercaderes. El modelo sitúa el Mishné en la Colina Occidental, dentro del trazado de la Muralla Ancha, y una callejuela con puestos en el valle vecino. Rashi, según el Targum, sitúa el Majtesh en el valle de Kidrón, y muchos investigadores lo sitúan en el valle central. Los nombres están en los versículos. Las calles, las casas de cuatro habitaciones y los puestos son una estimación.',
+  },
+  ezra_nechemyah_gates: {
+    title: 'La muralla de Nejemiá · sus puertas y torres en orden',
+    dimension: 'Construida en 52 días',
+    summary: 'Nejemiá enumera quiénes repararon cada parte de la muralla y nombra en orden sus puertas y torres: la Puerta de las Ovejas, las torres de Meá y Jananel, la Puerta de los Peces, la Puerta Vieja, la Puerta del Valle, la Puerta de la Basura, la Puerta de la Fuente, la Puerta de las Aguas, la Puerta de los Caballos y la Puerta del Mifkad. El modelo coloca una torre de puerta para cada nombre a lo largo de la estrecha muralla de los exiliados que regresaron. Los nombres y su orden son explícitos. La mayoría de los lugares y la forma de las torres son una estimación.',
+  },
+  ezra_city_wide_few_people: {
+    title: 'Una ciudad amplia con poca gente · Yerushaláyim de los exiliados que regresaron',
+    summary: 'Nejemiá dice que la ciudad era amplia y grande, que la gente en ella era poca y que no había casas construidas. Por eso el modelo muestra solo unas pocas casas pequeñas, juntas en Ir David y el Ofel, al lado de casas sin techo, muros rotos de la ciudad destruida y terreno abierto. La imagen procede del versículo. El número de casas y su lugar son una estimación. También son pocos los hallazgos de esta época en la colina oriental.',
+  },
+  sheni_yerushalayim_houses: {
+    title: 'Yerushaláyim en su belleza · casas, calles y huéspedes',
+    dimension: '394 tribunales, y otras tantas sinagogas y casas de estudio',
+    summary: 'Los Sabios dicen que quien no vio Yerushaláyim en su belleza nunca vio una ciudad hermosa. Hablan de cientos de tribunales, sinagogas y casas de estudio, de mercados que se barrían cada día, y de casas que no se alquilaban a quienes subían a las festividades, porque Yerushaláyim pertenece a todas las tribus. El modelo llena los barrios entre las casas excavadas con casas de patio, mikvaot y puestos. La vida de la ciudad procede de las fuentes. Los lugares, los planos y el número de estas casas son una estimación.',
+  },
+  city_estimated_infill: {
+    title: 'Casas y muros estimados · cómo leer la ciudad · Contexto arqueológico',
+    summary: 'Solo se ha excavado una pequeña parte de cada ciudad antigua. El modelo llena los espacios entre los lugares conocidos con casas, terrazas y líneas de muralla estimadas, para que se vea el tamaño de la ciudad. Estas partes son más pálidas y sencillas, con menos detalles que los lugares atestiguados por una fuente o una excavación. Sus calles siguen la pendiente del terreno. Ninguna de estas casas señala un hallazgo, y ninguna puede usarse como prueba.',
+  },
 };

@@ -8,8 +8,11 @@
  *  - Static landmark meshes are box-UV mapped and merged per material into minimal draw calls
  *  - Distant buildings/cityscapes are batched in InstancedMesh with tight frustum bounds
  *  - `castShadow = false` on all distant city meshes so zero triangles enter the shadow map
+ *  - The camps, the town of Shiloh and the quarters of Yerushalayim come from `cityErasEarly.ts` and
+ *    `cityErasJerusalem.ts`. They load with the first visit to their era, and are never built while the aerial
+ *    photograph of today's city is shown
  *  - Era gating ensures:
- *      · mishkan / shiloh -> wilderness (quarters hidden; doves soar overhead)
+ *      · mishkan / shiloh -> the camps in the wilderness, or the town on the tell (quarters hidden; doves soar overhead)
  *      · bayis_rishon     -> Har HaBayis + Solomonic Ophel wall/four-chambered gate/palace +
  *                            Ir David (Stepped Stone Structure, Gihon Tower, ridge houses, rock Shiloach)
  *      · bayis_sheni_ezra -> Nehemiah's eastern crest wall/tower + Ir David ridge houses + rock Shiloach
@@ -22,12 +25,14 @@
  *                            Ophel Mikva'os & stepped Shiloach Pool)
  */
 import * as THREE from 'three';
-import { indexExact } from '../engine/visibility';
+import { indexExact, refreshStaticRoot } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
 import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
+import { goatHairWeave, type CityExpansion, type CityMaterials } from './cityErasKit';
 import { AMAH } from '../data/dimensions';
+import { SCALE_PIVOT_METERS } from '../data/units';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
 import {
@@ -2882,7 +2887,11 @@ export function buildJerusalemCity(
       }
     }
   }
-  const terraces = makeBatch(quarters, 'kidron-dry-stone-terraces', own(terraceUnitGeometry()),
+  // The visibility set owns `visible` of each mesh, so the era switches this group.
+  const hillside = new THREE.Group();
+  hillside.name = 'kidron-hillside';
+  quarters.add(hillside);
+  const terraces = makeBatch(hillside, 'kidron-dry-stone-terraces', own(terraceUnitGeometry()),
     landmarkMats.limestone, fieldStones, tones);
 
   // Lazy Ancient Jerusalem Groups (Bayis Rishon, Ezra, and Herodian Bayis Sheni)
@@ -4200,6 +4209,7 @@ export function buildJerusalemCity(
   const syncRoad = () => {
     const modern = era === 'bayis_shlishi' && !presentOnly;
     const photo = modernLoaded && isModernAerialActive();
+    hillside.visible = isJerusalemEra(era);
     if (terraces) terraces.visible = !photo;
     perimeter.visible = modern && !photo;
     // The real Bing aerial photo already renders the eastern Kidron road/edge; hiding the thin curb removes the dotted-slope aliasing seen only in bayis_shlishi.
@@ -4392,7 +4402,7 @@ export function buildJerusalemCity(
     const box = new THREE.Box3();
     pickable.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.geometry) return;
+      if (!mesh.isMesh || !mesh.geometry || mesh.userData.neverCastsShadow) return;
       if (!castNear) {
         mesh.castShadow = false;
         return;
@@ -4475,10 +4485,143 @@ export function buildJerusalemCity(
   let presentOnly = false;
   let showPresentDayReligiousLandmarks = false;
 
+  // -------------------------------------------------------------------------
+  // Cities, camps and settlements of all six eras (`cityErasEarly.ts`, `cityErasJerusalem.ts`), one lazy part per era
+  // -------------------------------------------------------------------------
+  interface Expansion { era: TempleEraId; scale: number; load: Promise<void>; city: CityExpansion | null }
+  const expansions = new Map<TempleEraId, Expansion>();
+  let expansionMats: CityMaterials | undefined;
+  const cityMaterials = (): CityMaterials => {
+    if (expansionMats) return expansionMats;
+    const stone = own(noPtLights(materials.jerusalemLimestone.clone()));
+    stone.name = 'city-expansion-stone';
+    stone.color.setHex(0xffffff);
+    stone.vertexColors = true;
+    stone.roughness = 0.95;
+    stone.metalness = 0;
+    stone.side = THREE.FrontSide;
+    stone.normalScale.set(0.45, 0.45);
+    own({ dispose: materials.linkClone('jerusalemLimestone', stone, { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }) });
+    const cloth = own(noPtLights(new THREE.MeshStandardMaterial({
+      name: 'city-expansion-goat-hair', map: own(goatHairWeave()), vertexColors: true, roughness: 0.97, metalness: 0,
+    })));
+    const plain = own(noPtLights(new THREE.MeshStandardMaterial({
+      name: 'city-expansion-plain', vertexColors: true, roughness: 0.96, metalness: 0,
+    })));
+    return (expansionMats = { stone, cloth, plain });
+  };
+
+  /** The scale that main.ts gives the Temple for the chosen amah. The hills and Yerushalayim keep their surveyed size. */
+  const templeScale = (): number => {
+    for (const { scale, position } of group.parent?.children ?? []) {
+      if (scale.x !== 1 && scale.x === scale.y && scale.x === scale.z
+        && Math.abs(position.x - SCALE_PIVOT_METERS[0] * (1 - scale.x)) < 1e-6) return scale.x;
+    }
+    return 1;
+  };
+  /** The camps of the Mishkan and the town of Shiloh stand on land that is drawn at the scale of the Temple. */
+  const scalesWithTemple = (id: TempleEraId): boolean => !isJerusalemEra(id);
+
+  /** Rank of the quality for `CityExpansion.setRank`. */
+  const qualityRank = (): number => ({ ultra_low: 0, low: 1, medium: 2, high: 3, ultra: 3 })[quality];
+  const wantsExpansion = (): boolean => !presentOnly && (era !== 'bayis_shlishi' || !isModernAerialActive());
+  /** From medium quality the streets of the expansion take the place of the scattered boxes. */
+  const isReplaced = (): boolean => qualityRank() >= 2 && !!expansions.get(era)?.city;
+
+  /** Trees that the terrain has planted, in world metres. Each distance has its own copy of the grove, so take all copies. */
+  const standingTrees = (): [number, number][] => {
+    const found = new Map<string, [number, number]>();
+    for (const name of ['olives-near', 'olives-near-gnarled', 'cypress-near']) {
+      for (const copy of group.parent?.getObjectByName(name)?.children ?? []) {
+        const at = (copy as THREE.InstancedMesh).instanceMatrix?.array;
+        for (let i = 0; at && i < at.length; i += 16) found.set(`${at[i + 12]!.toFixed(1)},${at[i + 14]!.toFixed(1)}`, [at[i + 12]!, at[i + 14]!]);
+      }
+    }
+    return [...found.values()];
+  };
+
+  const ensureExpansion = (): void => {
+    const id = era;
+    if (disposed || !initialized || expansions.has(id)) return;
+    const scale = templeScale();
+    const entry: Expansion = { era: id, scale, load: Promise.resolve(), city: null };
+    expansions.set(id, entry);
+    // The ground of today's road is graded only in Bayis Shlishi, so a city is seated while its own era is shown. When the
+    // visitor has gone on to another era, the next visit builds it.
+    const isWanted = (): boolean => {
+      if (disposed || expansions.get(id) !== entry) return false;
+      if (era === id) return true;
+      expansions.delete(id);
+      return false;
+    };
+    entry.load = (async () => {
+      try {
+        const mats = cityMaterials();
+        let city: CityExpansion;
+        if (id === 'mishkan' || id === 'shiloh') {
+          const early = await import('./cityErasEarly');
+          if (!isWanted()) return;
+          city = id === 'mishkan' ? early.buildMachanehYisrael(mats) : early.buildShilohTown(mats);
+        } else {
+          const { buildJerusalemEra } = await import('./cityErasJerusalem');
+          if (!isWanted()) return;
+          city = buildJerusalemEra(id, mats, { clear: isAncientCityClear, trees: standingTrees(), scale });
+        }
+        entry.city = city;
+        if (scalesWithTemple(id)) placeWithTemple(city.group, scale);
+        pickable.add(city.group);
+        opts.onModernReady?.(city.group);
+        syncVisibility();
+      } catch (error) {
+        // The country and the older parts of the city stay. The next change of era tries again.
+        if (expansions.get(id) === entry) expansions.delete(id);
+        console.warn('The city of this era failed to load:', error);
+      }
+    })();
+  };
+  const placeWithTemple = (target: THREE.Object3D, scale: number): void => {
+    target.scale.setScalar(scale);
+    target.position.set(...SCALE_PIVOT_METERS).multiplyScalar(1 - scale);
+    target.updateMatrix();
+    target.updateMatrixWorld(true);
+  };
+  const dropExpansion = (entry: Expansion): void => {
+    expansions.delete(entry.era);
+    if (!entry.city) return;
+    refreshStaticRoot(entry.city.group, true);
+    entry.city.dispose();
+  };
+  /** Follow a change of the amah. The orchard of Yechezkel stands beside a river that is drawn at the scale of the Temple. */
+  const followTempleScale = (): void => {
+    const entry = expansions.get(era);
+    if (!entry?.city) return;
+    const scale = templeScale();
+    if (scale === entry.scale) return;
+    if (scalesWithTemple(era)) {
+      entry.scale = scale;
+      placeWithTemple(entry.city.group, scale);
+      refreshStaticRoot(entry.city.group);
+    } else if (era === 'bayis_shlishi') {
+      dropExpansion(entry);
+      syncVisibility();
+    }
+  };
+  const syncExpansion = (): void => {
+    const wanted = wantsExpansion();
+    if (wanted) ensureExpansion();
+    for (const [id, { city }] of expansions) {
+      if (!city) continue;
+      city.group.visible = wanted && id === era;
+      city.setRank(qualityRank());
+      city.setGate('broad-wall', broadWallEnabled);
+    }
+  };
+
   const syncVisibility = (): void => {
     const show = isJerusalemEra(era) && !presentOnly;
     const aerialActive = isModernAerialActive();
-    quarters.visible = show || (presentOnly && aerialActive && showPresentDayReligiousLandmarks);
+    quarters.visible = !presentOnly || (aerialActive && showPresentDayReligiousLandmarks);
+    syncExpansion();
     presentDayReligiousLandmarks.visible = aerialActive && showPresentDayReligiousLandmarks;
     const isRishon = era === 'bayis_rishon';
     const isSheni = era === 'bayis_sheni';
@@ -4503,14 +4646,15 @@ export function buildJerusalemCity(
     // Ancient quarters & pilgrims (lazy per era)
     const showRidge = show && !isShlishi;
     if (showRidge) ensureRidgeBuilt();
-    irDavidRidgeGroup.visible = showRidge;
+    irDavidRidgeGroup.visible = showRidge && !isReplaced();
     const showBroadWall = show && isRishon && broadWallEnabled;
     if (showBroadWall) rishonBroadWallGroup ??= buildRishonBroadWall();
     if (rishonBroadWallGroup) rishonBroadWallGroup.visible = showBroadWall;
 
     const showHerodian = show && isSheni;
     if (showHerodian) ensureHerodianBuilt();
-    herodianCityGroup.visible = herodianDetails.visible = showHerodian;
+    herodianDetails.visible = showHerodian;
+    herodianCityGroup.visible = showHerodian && !isReplaced();
 
     const showRidgePilgrims = show && isRishon;
     if (showRidgePilgrims && !ridgePilgrims) {
@@ -4540,7 +4684,8 @@ export function buildJerusalemCity(
     quarters,
     pickable,
     get ready() {
-      return modernLoadPromise;
+      const loads = [modernLoadPromise, expansions.get(era)?.load].filter((load): load is Promise<void> => !!load);
+      return loads.length ? Promise.all(loads).then(() => undefined) : null;
     },
     refreshNetwork: syncVisibility,
     setEra(next: TempleEraId) {
@@ -4570,7 +4715,7 @@ export function buildJerusalemCity(
       if (next === quality || disposed) return;
       quality = next;
       applyPilgrimQuality(ridgePilgrims);
-      applyLandmarkShadowQuality();
+      syncVisibility();
       // Reload modern Bing aerial photos if the aerial resolution cap changed.
       const matQ = next === 'ultra_low' ? 'low' : next;
       const nextCap = textureCap(matQ, true);
@@ -4602,6 +4747,7 @@ export function buildJerusalemCity(
       }
     },
     update(elapsed: number) {
+      followTempleScale();
       waterMat.update(elapsed);
       pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
@@ -4617,6 +4763,7 @@ export function buildJerusalemCity(
       doves.dispose();
       pilgrims.dispose();
       landmarks.dispose();
+      for (const entry of [...expansions.values()]) dropExpansion(entry);
       for (const item of owned) item.dispose();
       group.removeFromParent();
     },

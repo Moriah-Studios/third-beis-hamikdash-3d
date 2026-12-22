@@ -9574,36 +9574,36 @@ async function checkPass68(vite) {
   assert.ok(
     readme.includes('77 animated Tanach & Gemara stories (308 scenes)')
       && readme.includes('77 Animated 3D Stories (308 scenes)')
-      && readme.includes('192 Torah & Chazal entries across six languages, with 112 separate Archaeological Context entries (304 total)')
+      && readme.includes('200 Torah & Chazal entries across six languages, with 114 separate Archaeological Context entries (314 total)')
       && readme.includes('51 artifacts'),
-    'README.md counts out of sync (expected 77/308 stories, 192/112/304 sources, 51 artifacts)',
+    'README.md counts out of sync (expected 77/308 stories, 200/114/314 sources, 51 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
-    torahSpec.includes('**Torah & Chazal Sources** (159 core entries, 192 total with addenda)')
-      && torahSpec.includes('**Archaeological Context** (42 core entries, 112 total with addenda)'),
+    torahSpec.includes('**Torah & Chazal Sources** (159 core entries, 200 total with addenda)')
+      && torahSpec.includes('**Archaeological Context** (42 core entries, 114 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 304 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 304 entries)',
+    sourcesCatalog.includes('full in-app library of 314 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 314 entries)',
   );
   const enginePipeline = read('docs/ENGINE_PIPELINE.md');
   assert.ok(
-    enginePipeline.includes('sources.json             # Unified bilingual catalog (304 entries')
+    enginePipeline.includes('sources.json             # Unified bilingual catalog (314 entries')
       && enginePipeline.includes('stories.json             # TANACH_STORIES (77 multi-scene stories, 308 scenes)')
-      && enginePipeline.includes('304-entry Torah Sources Drawer'),
-    'docs/ENGINE_PIPELINE.md counts out of sync (expected 304/77/308)',
+      && enginePipeline.includes('314-entry Torah Sources Drawer'),
+    'docs/ENGINE_PIPELINE.md counts out of sync (expected 314/77/308)',
   );
   const unityReadme = read('engines/unity/README.md');
   assert.ok(
-    unityReadme.includes('304-entry Torah Sources Drawer'),
-    'engines/unity/README.md count out of sync (expected 304-entry)',
+    unityReadme.includes('314-entry Torah Sources Drawer'),
+    'engines/unity/README.md count out of sync (expected 314-entry)',
   );
   const unityPkg = JSON.parse(read('engines/unity/package.json'));
   assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
-  console.log('  PASS  Synced docs & Unity counts (192/112/304 sources, 77/308 stories, 51 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (200/114/314 sources, 77/308 stories, 51 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -14445,6 +14445,7 @@ async function main() {
     await checkHomepageResponsivenessAndLegal();
     await checkPass143UserAccountsAndCustomTours(vite);
     await checkPass144StoryStagingAndCameras(vite);
+    await checkCityExpansionAcrossEras(vite);
     await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
     await checkUxAuditWave2(vite);
@@ -18463,7 +18464,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 226, `Expected 226 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 236, `Expected 236 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;
@@ -18486,7 +18487,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
     assert.equal(Boolean(yi.dimension), Boolean(entry.hebrew.dimension), `${entry.id}: Yiddish dimension does not match the entry`);
     assert.equal(Boolean(yi.reconciliation), Boolean(entry.hebrew.reconciliation), `${entry.id}: Yiddish reconciliation does not match the entry`);
   }
-  assert.equal(inline, 25, 'Expected 25 entries with inline Hebrew in sources.ts');
+  assert.equal(inline, 35, 'Expected 35 entries with inline Hebrew in sources.ts');
   console.log(`  PASS  ${ids.length} bystanders × ${LANGS.length} languages in every era, directions & greetings; ${own.length} Yiddish sources, ${inline} over inline Hebrew`);
 }
 
@@ -21608,6 +21609,356 @@ async function checkPass144StoryStagingAndCameras(vite) {
   // 5. Every story has at least four commentaries.
   for (const [id, list] of Object.entries(STORY_COMMENTARIES)) assert.ok(list.length >= 4, `${id} needs at least 4 commentaries`);
   console.log(`  PASS  ${figures} figure positions, 308 camera paths, captions in ${SUPPORTED_LANGS.length} languages and 77 commentary sets checked`);
+}
+
+/** The camps, towns and quarters of all six eras: seated on the ground, clear of what stands there, culled in sectors, and marked with their sources. */
+async function checkCityExpansionAcrossEras(vite) {
+  console.log('\nPass #145: Camps, Towns and Quarters of All Six Eras');
+  const load = (file) => vite.ssrLoadModule(file);
+  const T = await load('three');
+  const { buildJerusalemCity } = await load('/src/builders/jerusalemCity.ts');
+  const { CITY_CELL, Solids, sectorsOf } = await load('/src/builders/cityErasKit.ts');
+  const { CENSUS, MEN_PER_COURT, REAR_FIELD } = await load('/src/builders/cityErasEarly.ts');
+  const { FIRST_TREE_X, NECHEMYAH_GATES } = await load('/src/builders/cityErasJerusalem.ts');
+  const { SHILOH_LAND, WILDERNESS_LAND, drawnGround } = await load('/src/builders/templeEras.ts');
+  const { MOUNT_APPROACHES, gradedTerrainHeightAt, modernPerimeter } = await load('/src/engine/scene.ts');
+  const { sourceIdOf } = await load('/src/engine/sourceTags.ts');
+  const { SOURCE_MAP } = await load('/src/data/sources.ts');
+  const { SOURCE_CERTAINTY } = await load('/src/data/certainty.ts');
+  const { SCALE_PIVOT_METERS } = await load('/src/data/units.ts');
+  const { AMAH } = await load('/src/data/dimensions.ts');
+
+  // 1. Sectors. They span at most the given size, keep every item once, and a full square needs no more than a grid does.
+  const field = Array.from({ length: 900 }, (_, i) => ({ x: (i % 30) * 14, z: Math.floor(i / 30) * 14 }));
+  const sectors = sectorsOf(field, 140);
+  assert.equal(sectors.flat().length, 900);
+  assert.equal(new Set(sectors.flat()).size, 900);
+  assert.ok(sectors.length <= 9, `406 m by 406 m needs at most nine sectors, got ${sectors.length}`);
+  for (const part of sectors) for (const axis of ['x', 'z']) {
+    assert.ok(Math.max(...part.map((p) => p[axis])) - Math.min(...part.map((p) => p[axis])) <= 140);
+  }
+  assert.deepEqual(sectorsOf([]), []);
+  const joined = new Solids().box(0, 1, 0, 1, 0, 1, [1, 1, 1]).append(new Solids().at(5, 0, 0, 0.4).box(0, 1, 0, 1, 0, 1, [1, 0, 0])).build();
+  assert.deepEqual([joined.getAttribute('position').count, joined.index.count, Math.max(...joined.index.array)], [40, 60, 39]);
+
+  // The sand and the tell are drawn as a coarse net. Tents and houses stand on that net, not on the smooth curve behind it.
+  const { Sculpt } = await load('/src/builders/kohanim.ts');
+  for (const [name, land] of [['the wilderness', WILDERNESS_LAND], ['Tel Shiloh', SHILOH_LAND]]) {
+    const { rings, around, height } = land;
+    const net = new T.Mesh(new Sculpt().grid(rings.length - 1, around, (i, j, out) => {
+      const turn = (j / around) * Math.PI * 2;
+      [out.x, out.z] = [Math.cos(turn) * rings[i], Math.sin(turn) * rings[i]];
+      out.y = height(out.x, out.z);
+    }, { closed: true, outward: new T.Vector3(0, 1, 0) }).build(), new T.MeshBasicMaterial({ side: T.DoubleSide }));
+    const [ray, query] = [new T.Raycaster(), drawnGround(land)];
+    for (let k = 0; k < 60; k++) {
+      const [turn, r] = [k * 2.399, rings.at(-1) * 0.95 * Math.sqrt((k + 0.5) / 60)];
+      const [x, z] = [Math.cos(turn) * r, Math.sin(turn) * r];
+      ray.set(new T.Vector3(x, 2000, z), new T.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(net)[0];
+      assert.ok(hit && Math.abs(hit.point.y - query(x, z)) < 1e-3, `${name}: the ground query is off the drawn ground at (${x.toFixed(0)}, ${z.toFixed(0)})`);
+    }
+  }
+
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+    ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+    : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })), set: () => true });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) } });
+  // Without a browser the photograph of today's city cannot load. Only that message is expected.
+  const said = [];
+  const [warn, error] = [console.warn, console.error];
+  console.warn = console.error = (...words) => said.push(words.map((word) => word?.message ?? String(word)).join(' '));
+
+  const paints = new Map();
+  const materials = new Proxy({}, { get(_, key) {
+    if (key === 'linkClone') return () => () => {};
+    if (typeof key !== 'string' || key === 'then') return undefined;
+    if (!paints.has(key)) paints.set(key, new T.MeshStandardMaterial());
+    return paints.get(key);
+  } });
+  const drawn = (object) => { for (let o = object; o; o = o.parent) if (!o.visible) return false; return true; };
+  const cityMeshes = (city, all = false) => {
+    const found = [];
+    city.group.updateMatrixWorld(true);
+    city.group.traverse((o) => { if (o.isMesh && o.userData.cityLayer && (all || drawn(o))) found.push(o); });
+    return found;
+  };
+  const [a, b, c, local, world] = [new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Matrix4(), new T.Matrix4()];
+  const eachTriangle = (mesh, visit) => {
+    const [at, index] = [mesh.geometry.getAttribute('position'), mesh.geometry.index];
+    for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
+      world.copy(mesh.matrixWorld);
+      if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, local); world.multiply(local); }
+      for (let i = 0; i < (index ?? at).count; i += 3) {
+        [a, b, c].forEach((p, j) => p.fromBufferAttribute(at, index ? index.getX(i + j) : i + j).applyMatrix4(world));
+        visit(a, b, c);
+      }
+    }
+  };
+  // The ground plan in cells of one metre: the lowest and the highest height over each cell, and the names of its parts.
+  const planOf = (meshes, edges = false) => {
+    const plan = new Map();
+    const put = (x, z, y, name) => {
+      const key = `${x},${z}`;
+      const cell = plan.get(key);
+      if (!cell) plan.set(key, [y, y, new Set([name])]);
+      else { cell[0] = Math.min(cell[0], y); cell[1] = Math.max(cell[1], y); cell[2].add(name); }
+    };
+    for (const mesh of meshes) eachTriangle(mesh, (p, q, r) => {
+      const name = mesh.name.split('@')[0];
+      // An upright wall covers no cell, so walk along its edges.
+      if (edges) for (const [from, to] of [[p, q], [q, r], [r, p]]) {
+        const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7));
+        for (let i = 0; i <= n; i++) put(Math.floor(from.x + ((to.x - from.x) * i) / n), Math.floor(from.z + ((to.z - from.z) * i) / n), from.y + ((to.y - from.y) * i) / n, name);
+      }
+      const area = (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+      if (Math.abs(area) < 1e-6) return;
+      for (let x = Math.floor(Math.min(p.x, q.x, r.x)); x <= Math.max(p.x, q.x, r.x); x++) {
+        for (let z = Math.floor(Math.min(p.z, q.z, r.z)); z <= Math.max(p.z, q.z, r.z); z++) {
+          const [px, pz] = [x + 0.5, z + 0.5];
+          const u = ((px - p.x) * (r.z - p.z) - (pz - p.z) * (r.x - p.x)) / area;
+          const v = ((q.x - p.x) * (pz - p.z) - (q.z - p.z) * (px - p.x)) / area;
+          if (u < 0 || v < 0 || u + v > 1) continue;
+          put(x, z, p.y + u * (q.y - p.y) + v * (r.y - p.y), name);
+        }
+      }
+    });
+    return plan;
+  };
+
+  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const [wilderness, tell] = [drawnGround(WILDERNESS_LAND), drawnGround(SHILOH_LAND)];
+  const heightIn = { mishkan: wilderness, shiloh: tell };
+  // Gates stand in walls that were there before. Nothing else may meet an older building.
+  const GATES = new Set(['rishon-water-gate', 'ezra-gates-of-nechemyah', 'sheni-wall-towers-and-gates']);
+  const counts = {};
+  let city;
+  try {
+    city = buildJerusalemCity(materials, {});
+    city.setQuality('high');
+    // The terrain plants olive trees on the hills, in more than one copy. Here one stands every 45 m.
+    const [scene, olives, temple] = [new T.Group(), new T.Group(), new T.Group()];
+    olives.name = 'olives-near';
+    const orchard = [];
+    for (let x = -740; x < 200; x += 45) for (let z = -620; z < 900; z += 45) orchard.push([x + (z % 20), z]);
+    for (const part of [orchard.slice(0, 400), orchard.slice(300)]) {
+      const copy = new T.InstancedMesh(new T.BufferGeometry(), new T.MeshBasicMaterial(), part.length);
+      part.forEach(([x, z], i) => copy.setMatrixAt(i, local.makeTranslation(x, 0, z)));
+      olives.add(copy);
+    }
+    scene.add(temple, olives, city.group);
+
+    // 2. Bayis Shlishi with the photograph of today's city: nothing is built, neither at once nor later.
+    city.setExistingPlatform(true);
+    city.setEra('bayis_shlishi');
+    assert.equal(cityMeshes(city, true).length, 0, 'No ancient or estimated part may stand on the photograph of today\'s city');
+    city.setExistingPlatform(false);
+
+    for (const era of eras) {
+      city.setEra(era);
+      await city.ready;
+      const meshes = cityMeshes(city);
+      assert.ok(meshes.length >= 5, `${era}: the surroundings must be built`);
+      const layers = new Set(meshes.map((mesh) => mesh.userData.cityLayer));
+      assert.ok(layers.has('estimated') && [...layers].every((layer) => layer === 'estimated' || layer === 'attested'), `${era}: each part says how certain it is`);
+
+      // 3. Budget, culling and sources.
+      let triangles = 0;
+      for (const mesh of meshes) {
+        const where = `${era}: ${mesh.name}`;
+        assert.equal(mesh.castShadow, false, `${where} must cast no shadow`);
+        assert.equal(mesh.userData.neverCastsShadow, true, `${where} must stay out of the sun shadow at every quality`);
+        assert.equal(mesh.frustumCulled, true, `${where} must leave the frame with its sector`);
+        assert.ok('TB_NO_POINT_LIGHTS' in (mesh.material.defines ?? {}), `${where} must not read the lamps`);
+        assert.equal(mesh.material.side, T.FrontSide, where);
+        const { index, attributes } = mesh.geometry;
+        assert.ok(index, `${where} must be indexed`);
+        for (const { array } of [index, ...Object.values(attributes), ...(mesh.isInstancedMesh ? [mesh.instanceMatrix, mesh.instanceColor] : [])]) {
+          assert.equal(array.byteLength, array.buffer.byteLength, `${where} must own a buffer of its exact size`);
+        }
+        const box = new T.Box3().setFromObject(mesh);
+        assert.ok(Math.max(box.max.x - box.min.x, box.max.z - box.min.z) <= 180, `${where} spans ${(box.max.x - box.min.x).toFixed(0)} × ${(box.max.z - box.min.z).toFixed(0)} m`);
+        const id = sourceIdOf(mesh);
+        assert.ok(SOURCE_MAP[id] && SOURCE_CERTAINTY[id], `${where} needs a source with a certainty, got ${id}`);
+        triangles += (index.count / 3) * (mesh.isInstancedMesh ? mesh.count : 1);
+      }
+      counts[era] = [meshes.length, Math.round(triangles)];
+      assert.ok(meshes.length <= 110 && triangles <= 180000, `${era}: ${meshes.length} meshes and ${triangles} triangles are over the budget`);
+
+      // 4. Nothing floats and nothing is buried. All round a wall, a gate or a hall something reaches down to the ground, or
+      // the cell is an eave beside one that does. Part 5 measures the houses, tents and trees one by one.
+      const height = heightIn[era] ?? gradedTerrainHeightAt;
+      const built = planOf(meshes.filter((mesh) => !mesh.isInstancedMesh), true);
+      const grounded = new Set();
+      for (const [key, [low]] of built) {
+        const [x, z] = key.split(',').map(Number);
+        if (low <= height(x + 0.5, z + 0.5) + 0.3) grounded.add(key);
+      }
+      for (const [key, [low, , names]] of built) {
+        const [x, z] = key.split(',').map(Number);
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => built.has(`${x + i},${z + j}`))) continue;
+        let near = grounded.has(key);
+        for (let i = -2; i <= 2 && !near; i++) for (let j = -2; j <= 2 && !near; j++) near = grounded.has(`${x + i},${z + j}`);
+        assert.ok(near, `${era}: ${[...names]} floats ${(low - height(x + 0.5, z + 0.5)).toFixed(1)} m above the ground at (${x}, ${z})`);
+      }
+      // The hems of a tent are tucked under the sand. Every other part must be seen from above.
+      const plan = planOf(meshes);
+      const covered = [...plan].filter(([, [, , names]]) => ![...names].some((name) => /tent/.test(name)));
+      const buried = covered.filter(([key, [, high]]) => high < height(...key.split(',').map((v) => Number(v) + 0.5)) - 0.35);
+      assert.ok(buried.length <= covered.length * 0.004, `${era}: ${buried.length} of ${covered.length} cells lie under the ground, first ${buried[0]?.[0]} (${[...buried[0]?.[1][2] ?? []]})`);
+
+      // 5. Every house, tent and tree stands with its whole footprint on its foundation, and is not sunk in the slope.
+      // The jars of Shiloh stand on the floor of a store room.
+      for (const mesh of meshes.filter((m) => m.isInstancedMesh && !m.name.startsWith('shiloh-store-jars'))) {
+        mesh.geometry.computeBoundingBox();
+        const { min, max } = mesh.geometry.boundingBox;
+        // Only the trunk of a tree meets the ground.
+        const part = /tree/.test(mesh.name) ? 0 : 0.8;
+        for (let k = 0; k < mesh.count; k++) {
+          mesh.getMatrixAt(k, local);
+          world.multiplyMatrices(mesh.matrixWorld, local);
+          for (const [u, v] of [[0, 0], [min.x, min.z], [max.x, min.z], [max.x, max.z], [min.x, max.z]]) {
+            const base = a.set(u * part, min.y, v * part).applyMatrix4(world);
+            const under = height(base.x, base.z);
+            assert.ok(base.y <= under + 0.02, `${era}: ${mesh.name} #${k} hangs ${(base.y - under).toFixed(2)} m over the ground`);
+            const floor = b.set(u * part, 0, v * part).applyMatrix4(world);
+            assert.ok(floor.y >= under - 0.3, `${era}: the floor of ${mesh.name} #${k} lies ${(under - floor.y).toFixed(2)} m under the ground`);
+          }
+        }
+      }
+
+      // 6. No new part stands in an older one.
+      const older = [];
+      city.group.traverse((o) => { if (o.isMesh && !o.userData.cityLayer && drawn(o) && !/dry-stone|pilgrim|dove|chimney/.test(o.name)) older.push(o); });
+      const before = planOf(older);
+      const clashes = new Map();
+      for (const [key, [low, high, names]] of plan) {
+        const old = before.get(key);
+        const [x, z] = key.split(',').map(Number);
+        if (!old || old[1] <= low || old[0] >= high || old[1] <= height(x + 0.5, z + 0.5) + 0.05) continue;
+        for (const name of names) if (!/lane|street/.test(name)) clashes.set(name, (clashes.get(name) ?? 0) + 1);
+      }
+      for (const [name, area] of clashes) assert.ok(GATES.has(name), `${era}: ${name} stands on ${area} m² of an older building`);
+
+      // 7. A lean device draws less, and a stronger one builds nothing new.
+      city.setQuality('ultra_low');
+      const lean = cityMeshes(city);
+      assert.ok(lean.length < meshes.length, `${era}: the lowest quality must draw less`);
+      city.setQuality('ultra');
+      assert.deepEqual(new Set(cityMeshes(city)), new Set(meshes), `${era}: ultra uses the parts of high`);
+      assert.ok(cityMeshes(city).every((mesh) => !mesh.castShadow));
+      city.setQuality('high');
+
+      // 8. What is special in each era.
+      const named = (name) => meshes.filter((mesh) => mesh.name.startsWith(name));
+      const places = (name) => named(name).flatMap((mesh) => Array.from({ length: mesh.count }, (_, k) => {
+        mesh.getMatrixAt(k, local);
+        return new T.Vector3().setFromMatrixPosition(world.multiplyMatrices(mesh.matrixWorld, local));
+      }));
+      if (era === 'mishkan') {
+        // Bamidbar 2:32, and one court of three tents for every three thousand men.
+        assert.equal(Object.values(CENSUS).reduce((sum, men) => sum + men, 0), 603550);
+        const tents = places('camp-family-tents');
+        const courts = Object.values(CENSUS).reduce((sum, men) => sum + Math.round(men / MEN_PER_COURT), 0);
+        assert.equal(tents.length, courts * 3);
+        const reach = ({ x, z }) => Math.max(Math.abs(x / AMAH + 89), Math.abs(z / AMAH));
+        assert.ok(REAR_FIELD.from > 2000 && tents.every((p) => reach(p) > 2000), 'Machaneh Yisrael keeps two thousand amos from the Aron (Yehoshua 3:4)');
+        assert.ok(places('levite-clan-tents').every((p) => reach(p) < 1000), 'Machaneh Leviyah lies round the Mishkan (Bamidbar 1:53)');
+      } else if (era === 'shiloh') {
+        assert.equal(sourceIdOf(named('shiloh-gate-of-eli')[0]), 'shiloh_gate_eli_yad');
+        assert.equal(sourceIdOf(named('shiloh-four-room-houses')[0]), 'shiloh_town_estimated');
+      } else if (era === 'bayis_rishon') {
+        const homes = named('rishon-mishneh-houses');
+        assert.ok(homes.length && named('rishon-ir-david-houses').length && named('rishon-royal-courts').length);
+        city.setRishonBroadWall(false);
+        assert.ok(homes.every((mesh) => !drawn(mesh)), 'Without the Broad Wall there is no Mishneh behind it');
+        assert.ok(named('rishon-ir-david-houses').every(drawn));
+        city.setRishonBroadWall(true);
+        assert.ok(homes.every(drawn));
+      } else if (era === 'bayis_sheni_ezra') {
+        // "The city was wide and large, the people in it were few, and houses were not built" (Nechemyah 7:4).
+        assert.ok(places('ezra-houses-of-the-returned').length < places('ezra-houses-not-built').length);
+        assert.equal(NECHEMYAH_GATES.length, 11);
+        // The order of Nechemyah 3 runs round the city in one direction, from Sha'ar HaTzon to Sha'ar HaMifkad.
+        const turn = NECHEMYAH_GATES.map(({ at: [x, z] }) => Math.atan2(z - 200, x - 20));
+        const steps = turn.map((angle, i) => i ? Math.atan2(Math.sin(turn[i - 1] - angle), Math.cos(turn[i - 1] - angle)) : 0);
+        assert.ok(steps.slice(1).every((step) => step > 0), 'The gates follow the order of Nechemyah 3');
+        assert.ok(NECHEMYAH_GATES.every(({ he }) => /^[\u05d0-\u05ea ]+$/.test(he)));
+      } else if (era === 'bayis_sheni') {
+        for (const part of ['sheni-upper-city-mansions', 'sheni-lower-city-houses', 'sheni-northern-quarter-houses', 'sheni-second-wall', 'sheni-western-palace', 'sheni-public-mikvaos', 'sheni-market-stalls']) {
+          assert.ok(named(part).length, `Bayis Sheni needs ${part}`);
+        }
+        const plots = new Set([...planOf(meshes.filter((mesh) => /houses|mansions/.test(mesh.name))).keys()]);
+        for (const [x, z] of orchard) for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) {
+          assert.ok(!plots.has(`${Math.floor(x + i)},${Math.floor(z + j)}`), `A house stands on the tree at (${x}, ${z})`);
+        }
+        // The older scattered boxes give way to the quarters, and stay on a lean device, where the quarters are not drawn.
+        const boxes = city.group.getObjectByName('city-herodian-houses');
+        assert.equal(drawn(boxes), false);
+        city.setQuality('low');
+        assert.equal(drawn(boxes), true);
+        assert.equal(cityMeshes(city).length, 0);
+        city.setQuality('high');
+      } else if (era === 'bayis_shlishi') {
+        const trees = places('shlishi-river-fruit-trees');
+        assert.ok(trees.length > 60 && meshes.every((mesh) => mesh.name.startsWith('shlishi-river-fruit-trees')), 'Only trees beside the river (Yechezkel 47:12)');
+        const [road, stair] = [modernPerimeter(false), MOUNT_APPROACHES.find(({ id }) => id === 'east')];
+        for (const { x, z } of trees) {
+          assert.ok(x / AMAH >= FIRST_TREE_X - 1e-6 && FIRST_TREE_X > 250, 'No tree stands on Har HaBayis (Devarim 16:21)');
+          assert.ok(!road.nearest(x, z, 8), 'No tree stands on the road');
+          assert.ok(x > stair.to || Math.abs(z - stair.cross) > stair.halfWidth + 3, 'No tree stands on the stair');
+        }
+      }
+    }
+
+    // 9. With the photograph on again the trees of the model leave at once.
+    city.setExistingPlatform(true);
+    assert.equal(cityMeshes(city).length, 0, 'The photograph of today\'s city stays clean');
+    city.setPresentOnly(true);
+    for (const era of eras) {
+      city.setEra(era);
+      assert.equal(cityMeshes(city).length, 0, `${era}: the present-day view shows no estimated quarter`);
+    }
+    city.setPresentOnly(false);
+    city.setExistingPlatform(false);
+
+    // 10. Another amah. The camp grows with the Mishkan, the river trees move with the river, and the hills of Yerushalayim keep their size.
+    const scale = 0.576 / 0.48;
+    temple.scale.setScalar(scale);
+    temple.position.set(...SCALE_PIVOT_METERS).multiplyScalar(1 - scale);
+    for (const [era, name] of [['mishkan', 'levite-clan-tents'], ['bayis_sheni', 'sheni-lower-city-houses'], ['bayis_shlishi', 'shlishi-river-fruit-trees']]) {
+      city.setEra(era);
+      city.update(0);
+      await city.ready;
+      const meshes = cityMeshes(city).filter((mesh) => mesh.name.startsWith(name));
+      assert.ok(meshes.length, `${era} at another amah`);
+      assert.ok(Math.abs(meshes[0].matrixWorld.getMaxScaleOnAxis() - (era === 'mishkan' ? scale : 1)) < 1e-6, `${era}: the scale at another amah`);
+      if (era === 'bayis_shlishi') for (const mesh of meshes) for (let k = 0; k < mesh.count; k++) {
+        mesh.getMatrixAt(k, local);
+        const x = a.setFromMatrixPosition(local).x;
+        assert.ok((SCALE_PIVOT_METERS[0] + (x - SCALE_PIVOT_METERS[0]) / scale) / AMAH >= FIRST_TREE_X - 1e-6, 'The trees stay outside Har HaBayis at another amah');
+        assert.ok(b.setFromMatrixPosition(local).y - gradedTerrainHeightAt(x, b.z) < 0.02);
+      }
+    }
+
+    // 11. Everything is released.
+    const held = cityMeshes(city, true).map((mesh) => mesh.geometry);
+    let released = 0;
+    for (const geometry of new Set(held)) geometry.addEventListener('dispose', () => released++);
+    city.dispose();
+    assert.equal(released, new Set(held).size, 'The city must release its buffers');
+    assert.equal(cityMeshes(city, true).length, 0);
+    city = undefined;
+  } finally {
+    city?.dispose();
+    [console.warn, console.error] = [warn, error];
+    if (saved) Object.defineProperty(globalThis, 'document', saved);
+    else delete globalThis.document;
+  }
+  const strange = said.filter((line) => !/^Modern aerial Jerusalem failed to load/.test(line));
+  assert.deepEqual(strange, [], 'The eras must build without warnings');
+  console.log(`  PASS  ${eras.map((era) => `${era} ${counts[era][0]} meshes / ${(counts[era][1] / 1000).toFixed(0)}k triangles`).join(', ')}; sectors up to ${CITY_CELL} m, seated, clear and sourced`);
 }
 
 async function checkPass143UserAccountsAndCustomTours(vite) {

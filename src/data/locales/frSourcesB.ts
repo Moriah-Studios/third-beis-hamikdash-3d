@@ -568,4 +568,49 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Enveloppe extérieure 334 × 329 coudées · parvis 317 × 312 coudées · marge arrière 11 coudées · portes de 50 coudées · Éilim de 60 coudées',
     summary: 'Dans Michkanei Elyon, Rabbi Moché ‘Haïm Luzzatto (Ram’hal) établit un plan directeur compact et asymétrique du Troisième Beith HaMikdach qui diffère structurellement du carré standard de 500 × 500 coudées de la Michna Middoth 2:1 et des commentateurs classiques d’Ézéchiel 40–42. Mesurant à l’intérieur de la limite de Har HaBayith de 500 roseaux (3 000 coudées, Ézéchiel 42:15–20), le Ram’hal place le Soreg et le ‘Héil à l’extérieur d’un parvis externe de 317 coudées d’est en ouest sur 312 coudées du nord au sud — donnant une enveloppe structurelle de 334 × 329 coudées une fois incluse l’épaisseur des murs d’enceinte (Michkanei Elyon 1:1–1:9). Le long des murs est, nord et sud s’élèvent des bâtiments de porte hauts de cinquante coudées flanqués de paires de piliers Éilim hauts de soixante coudées sculptés de palmiers, la galerie surélevée de la Ritspa étant de niveau avec les porches des portes et les Lichkoth HaKodesh à trois étages reposant sur des piliers Atikim encastrés dans le mur (Michkanei Elyon 1:4–1:9, 2:2–2:5). Au lieu de placer un Binyan A’horai occidental séparé derrière le Sanctuaire, le Ram’hal laisse une marge ouverte de onze coudées directement derrière le mur occidental de la Maison — faisant écho aux onze coudées situées derrière Beith HaKaporèth dans la Michna Middoth 5:1.',
   },
+  machaneh_yisrael_degalim: {
+    title: 'Ma’hané Israël · douze tribus autour du Michkan',
+    dimension: '4 Degalim × 3 tribus · 603 550 hommes · 2 000 coudées du Michkan',
+    summary: 'La Torah fixe le côté de chaque tribu : Yéhouda, Issakhar et Zévouloun à l’est, Réouven, Chimon et Gad au sud, Éphraïm, Ménaché et Binyamin à l’ouest, Dan, Acher et Naftali au nord. Rachi les place à deux mille coudées, afin qu’ils puissent venir au Michkan le Chabbath. Les côtés, les étendards et la distance viennent des sources. Le nombre de tentes, les avenues, les foyers et les enclos du bétail sont une estimation. Derrière les premières tentes, une cour familiale représente environ 3 000 hommes du recensement : une tribu plus nombreuse a donc plus de cours.',
+  },
+  machaneh_leviyah_clans: {
+    title: 'Ma’hané Leviya · les familles autour du parvis',
+    dimension: 'Guerchon 7 500 · Kehath 8 600 · Merari 6 200',
+    summary: 'Les Léviim campaient entre le Michkan et les tribus. Moché, Aharon et ses fils se trouvaient à l’est, Kehath au sud, Guerchon à l’ouest et Merari au nord. La Torah nomme aussi leurs familles : Livni et Chim’i pour Guerchon, Amram, Yitshar, ‘Hevron et Ouziel pour Kehath, Ma’hli et Mouchi pour Merari. Les côtés et les noms sont explicites. Les tentes ajoutées, leur ordre par famille, les allées et les foyers sont une estimation, une tente représentant environ cent Léviim.',
+  },
+  shiloh_gate_eli_yad: {
+    title: 'La porte de Chilo · le siège d’Éli au bord du chemin',
+    summary: 'Lorsque l’Aron partit à la guerre, Éli était assis sur son siège au bord du chemin et guettait. Quand il apprit que l’Aron avait été pris, il tomba à la renverse de son siège, à côté de la porte. Le modèle montre une porte avec deux chambres de chaque côté du chemin, des bancs pour les anciens et un siège sans dossier au bord du chemin. La porte, le chemin et le siège figurent dans les versets. Les chambres, les bancs et l’emplacement exact sont reconstitués.',
+  },
+  shiloh_town_estimated: {
+    title: 'Tel Chilo · maisons, silos et pressoirs · Contexte archéologique',
+    summary: 'Les fouilles de Tel Chilo ont mis au jour la grande muraille et des pièces de stockage à ses côtés, les bâtiments à piliers de la zone C avec leurs grandes jarres, et des silos garnis de pierre. Entre eux, le modèle remplit les pentes de maisons à quatre pièces, de pressoirs à olives et de tentes pour ceux qui montaient aux fêtes. La maison à quatre pièces est bien connue dans d’autres localités israélites des collines à cette époque. Le nombre de maisons, leur place et les pressoirs sont ici une estimation, et ils sont plus simples dans le modèle.',
+  },
+  rishon_beis_yaar_halevanon: {
+    title: 'Le quartier royal de Chlomo · Beith Yaar HaLévanon et la salle du trône',
+    dimension: 'Beith Yaar HaLévanon 100 × 50 × 30 coudées · salle des piliers 50 × 30',
+    summary: 'Chlomo bâtit sa maison en treize ans. Le plus grand bâtiment était Beith Yaar HaLévanon, dont l’étage reposait sur des rangées de piliers de cèdre. Le verset nomme aussi une salle des piliers, une salle du trône où il jugeait, sa propre maison et celle de la fille de Pharaon, avec des cours en pierre de taille et en cèdre. Les bâtiments et les mesures de deux d’entre eux sont explicites. Leur place au sud de Har HaBayith, leur ordre et leur forme sont reconstitués.',
+  },
+  rishon_mishneh_makhtesh: {
+    title: 'La Michné et le Makhtèch · quartiers de la fin de la royauté',
+    summary: '‘Houlda la prophétesse habitait dans la Michné à Yérouchalaïm, et Tséfania entend une lamentation venue de la Michné et interpelle les habitants du Makhtèch, le lieu des marchands. Le modèle place la Michné sur la Colline occidentale, à l’intérieur du tracé du Mur large, et une ruelle d’étals dans la vallée voisine. Rachi, d’après le Targoum, situe le Makhtèch dans la vallée du Cédron ; de nombreux chercheurs le situent dans la vallée centrale. Les noms figurent dans les versets. Les rues, les maisons à quatre pièces et les étals sont une estimation.',
+  },
+  ezra_nechemyah_gates: {
+    title: 'La muraille de Né’hémia · ses portes et ses tours dans l’ordre',
+    dimension: 'Bâtie en 52 jours',
+    summary: 'Né’hémia énumère ceux qui réparèrent chaque partie de la muraille et nomme dans l’ordre ses portes et ses tours : la porte des Brebis, les tours Méa et ‘Hananel, la porte des Poissons, la Vieille porte, la porte de la Vallée, la porte des Ordures, la porte de la Source, la porte des Eaux, la porte des Chevaux et la porte du Mifkad. Le modèle place une tour de porte pour chaque nom le long de l’étroite muraille des exilés revenus. Les noms et leur ordre sont explicites. La plupart des emplacements et la forme des tours sont une estimation.',
+  },
+  ezra_city_wide_few_people: {
+    title: 'Une ville vaste et peu d’habitants · Yérouchalaïm des exilés revenus',
+    summary: 'Né’hémia dit que la ville était vaste et grande, que le peuple y était peu nombreux et que les maisons n’étaient pas bâties. Le modèle ne montre donc que quelques petites maisons serrées sur Ir David et l’Ophel, à côté de maisons sans toit, de murs brisés de la ville détruite et de terrains vides. L’image vient du verset. Le nombre de maisons et leur place sont une estimation. Les découvertes de cette époque sur la colline orientale sont elles aussi peu nombreuses.',
+  },
+  sheni_yerushalayim_houses: {
+    title: 'Yérouchalaïm dans sa beauté · maisons, rues et hôtes',
+    dimension: '394 tribunaux, et autant de synagogues et de maisons d’étude',
+    summary: 'Les Sages disent que celui qui n’a pas vu Yérouchalaïm dans sa beauté n’a jamais vu de belle ville. Ils parlent de centaines de tribunaux, de synagogues et de maisons d’étude, de marchés balayés chaque jour, et de maisons que l’on ne louait pas à ceux qui montaient aux fêtes, car Yérouchalaïm appartient à toutes les tribus. Le modèle remplit les quartiers entre les maisons fouillées avec des maisons à cour, des mikvaoth et des étals. La vie de la ville vient des sources. L’emplacement, le plan et le nombre de ces maisons sont une estimation.',
+  },
+  city_estimated_infill: {
+    title: 'Maisons et murs estimés · comment lire la ville · Contexte archéologique',
+    summary: 'Seule une petite partie de chaque ville ancienne a été fouillée. Le modèle remplit les espaces entre les lieux connus avec des maisons, des terrasses et des tracés de mur estimés, afin de montrer la taille de la ville. Ces parties sont plus pâles et plus simples, avec moins de détails que les lieux attestés par une source ou une fouille. Leurs rues suivent la pente du sol. Aucune de ces maisons ne signale une découverte, et aucune ne peut servir de preuve.',
+  },
 };
