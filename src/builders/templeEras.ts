@@ -3756,12 +3756,12 @@ class Workshop {
       setVariant('sheni-ulam-relay-flag', !strip);
     }
     if (options.hakhelBimahLocation !== undefined) {
-      // A festival or a story puts them away for a while (`festivalHidden`, `storyHidden`). `avodahActive` tells it which one comes back.
-      for (const [name, where] of HAKHEL_VARIANTS) {
+      // The wooden Hakhel Bimah is erected only for the once-in-seven-years Hakhel assembly (festivalStaging.ts), never on ordinary days.
+      for (const [name] of HAKHEL_VARIANTS) {
         const platform = this.variants.get(name)?.site.group;
         if (!platform) continue;
-        platform.userData.avodahActive = where === options.hakhelBimahLocation;
-        platform.visible = platform.userData.avodahActive && !platform.userData.festivalHidden && !platform.userData.storyHidden;
+        platform.userData.avodahActive = false;
+        platform.visible = false;
       }
     }
     if (options.beisHaMokedLambsCorner !== undefined) {
@@ -10108,10 +10108,10 @@ function hakhelBimahVariants(w: Workshop, lv: { readonly nashim: number; readonl
   };
   w.about('hakhel_bimah', () => {
     const floors = { ezras_nashim: lv.nashim, azarah_court: lv.yisrael, har_habayis_plaza: 0 } as const;
-    // The default is the Ezras Nashim (Rav Chisda in Sotah 41b, and Rambam in Chagigah 3:4).
+    // Kept hidden on ordinary days — the wooden Hakhel Bimah is only erected during Hakhel (festivalStaging.ts / storyStageExtraLater.ts).
     for (const [name, where] of HAKHEL_VARIANTS) {
       const [x, z] = places[where];
-      w.variant(name, where === 'ezras_nashim', () => buildBimah(w.kit, x, floors[where] + 0.04, z));
+      w.variant(name, false, () => buildBimah(w.kit, x, floors[where] + 0.04, z));
     }
   });
 }

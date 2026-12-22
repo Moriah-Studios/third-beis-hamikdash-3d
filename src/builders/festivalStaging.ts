@@ -24,8 +24,8 @@ import { inspectionOnShabbos } from '../data/sequences';
 import { FESTIVAL_SITES, getEventForEra, SHENI_WATCH } from '../data/events';
 import { sheniWatchPost } from '../data/harHabayisLife';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
-import { WalkGround, putHakhelPlatformAway } from '../cinematic/flythrough';
-import { EZRAS_NASHIM_THIRD, NASHIM_STEPS } from '../specs/shittos';
+import { WalkGround, setHakhelPlatformActive } from '../cinematic/flythrough';
+import { EZRAS_NASHIM_THIRD, HAKHEL_PLATFORM, NASHIM_STEPS } from '../specs/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -61,6 +61,7 @@ export interface FestivalStagingController {
     ezrasNashim?: boolean;
     mikdashShofar?: 'mishnah_ibex' | 'rambam_ram';
     sukkosAravahCircuit?: 'rambam_lulav' | 'rashi_aravah';
+    hakhelBimahLocation?: 'ezras_nashim' | 'azarah_court' | 'har_habayis_plaza';
   }) => void;
   dispose(): void;
 }
@@ -3605,6 +3606,7 @@ const shittos = {
   ezrasNashim: false,
   mikdashShofar: 'mishnah_ibex' as 'mishnah_ibex' | 'rambam_ram',
   sukkosAravahCircuit: 'rambam_lulav' as 'rambam_lulav' | 'rashi_aravah',
+  hakhelBimahLocation: 'ezras_nashim' as 'ezras_nashim' | 'azarah_court' | 'har_habayis_plaza',
 };
 
 /** Festival figures and Temple solids share the same scaled parent. Probe in canonical
@@ -10728,7 +10730,8 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     const modeTag = (event === 'parah_adumah' && era === 'bayis_shlishi' ? (existingPlatformOn ? ':herod' : ':sq') : '')
       + (era === 'bayis_shlishi' ? `${shittos.soregChel ? ':chel' : ''}${shittos.ezrasNashim ? ':nashim' : ''}` : '')
       + (event === 'rosh_hashanah' ? `:sh-${shittos.mikdashShofar}` : '')
-      + (event === 'sukkos' ? `:sk-${shittos.sukkosAravahCircuit}` : '');
+      + (event === 'sukkos' ? `:sk-${shittos.sukkosAravahCircuit}` : '')
+      + (event === 'hakhel' && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') ? `:hk-${shittos.hakhelBimahLocation}` : '');
     const shabbos = event === 'rosh_chodesh' && inspectionOnShabbos();
     const key = `${event}:${era}${modeTag}${shabbos ? ':shabbos' : ''}`;
     if (built?.key === key) return built;
@@ -10750,9 +10753,19 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       }
     }
     const baseSite = FESTIVAL_SITES[era];
-    const site: FestivalSite = event === 'parah_adumah' && era === 'bayis_shlishi' && !existingPlatformOn && baseSite.causeway
+    let site: FestivalSite = event === 'parah_adumah' && era === 'bayis_shlishi' && !existingPlatformOn && baseSite.causeway
       ? { ...baseSite, causeway: { ...baseSite.causeway, x0: 278.5 } }
       : baseSite;
+    if (event === 'hakhel' && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
+      const [hx, hz] = HAKHEL_PLATFORM.places[shittos.hakhelBimahLocation];
+      const lv = ERA_LAYOUT[era].levels;
+      const hy = shittos.hakhelBimahLocation === 'ezras_nashim'
+        ? lv.nashim
+        : shittos.hakhelBimahLocation === 'azarah_court'
+          ? lv.yisrael
+          : 0;
+      site = { ...site, bimah: { ...site.bimah, center: [hx, hy, hz] } };
+    }
     const { made: pieces, holding } = using.hold(() => BUILDERS[event](using, era, site, shabbos));
     const root = new THREE.Group();
     root.name = key;
@@ -10808,7 +10821,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   /** Put out of sight what the pieces in view replace. When an era is still loading, nothing is found, and `main.ts` asks again. */
   const takeOver = (): void => {
     giveBack();
-    putHakhelPlatformAway('festival', shown.length > 0);
+    setHakhelPlatformActive(lastEventId === 'hakhel' && shown.length > 0);
     const wanted = shown.flatMap(({ hides = [] }) => hides);
     const secondHouse = lastEra === 'bayis_sheni' || lastEra === 'bayis_sheni_ezra';
     if (!temples || !shown.length || (!wanted.length && !secondHouse)) return;
@@ -10920,13 +10933,16 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       const ezrasNashim = next.ezrasNashim ?? shittos.ezrasNashim;
       const mikdashShofar = next.mikdashShofar ?? shittos.mikdashShofar;
       const sukkosAravahCircuit = next.sukkosAravahCircuit ?? shittos.sukkosAravahCircuit;
+      const hakhelBimahLocation = next.hakhelBimahLocation ?? shittos.hakhelBimahLocation;
       const crowdChanged = shittos.soregChel !== soregChel || shittos.ezrasNashim !== ezrasNashim;
-      const propChanged = shittos.mikdashShofar !== mikdashShofar || shittos.sukkosAravahCircuit !== sukkosAravahCircuit;
+      const propChanged = shittos.mikdashShofar !== mikdashShofar || shittos.sukkosAravahCircuit !== sukkosAravahCircuit
+        || shittos.hakhelBimahLocation !== hakhelBimahLocation;
       if (!crowdChanged && !propChanged) return;
       shittos.soregChel = soregChel;
       shittos.ezrasNashim = ezrasNashim;
       shittos.mikdashShofar = mikdashShofar;
       shittos.sukkosAravahCircuit = sukkosAravahCircuit;
+      shittos.hakhelBimahLocation = hakhelBimahLocation;
       if (lastEventId && (propChanged || lastEra === 'bayis_shlishi')) this.setStage(lastEventId, lastStageId, lastEra);
     },
     setExistingPlatform(on) {
@@ -10939,7 +10955,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     dispose() {
       if (temples) setKohenGadolTefillinVisible(temples, true, 'festival');
       giveBack();
-      putHakhelPlatformAway('festival', false);
+      setHakhelPlatformActive(false);
       if (built) free(built);
       kit?.dispose();
       for (const halo of halos) halo.material.dispose();
@@ -10952,6 +10968,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       shittos.soregChel = shittos.ezrasNashim = false;
       shittos.mikdashShofar = 'mishnah_ibex';
       shittos.sukkosAravahCircuit = 'rambam_lulav';
+      shittos.hakhelBimahLocation = 'ezras_nashim';
       group.clear();
       group.removeFromParent();
     },

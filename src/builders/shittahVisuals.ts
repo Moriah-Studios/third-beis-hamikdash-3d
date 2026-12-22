@@ -1068,9 +1068,10 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-yk-route-north': ({ yomKippurHeichalRoute }) => yomKippurHeichalRoute === 'north_shulchan_wall',
   'sheni-ulam-crimson-strip': ({ yomKippurUlamCrimsonStrip }) => yomKippurUlamCrimsonStrip === 'r_ishmael_ulam_strip',
   'sheni-ulam-relay-flag': ({ yomKippurUlamCrimsonStrip }) => yomKippurUlamCrimsonStrip === 'relay_flags_no_strip',
-  'sheni-hakhel-azarah': ({ hakhelBimahLocation }) => hakhelBimahLocation === 'azarah_court',
-  'sheni-hakhel-nashim': ({ hakhelBimahLocation }) => hakhelBimahLocation === 'ezras_nashim',
-  'sheni-hakhel-har': ({ hakhelBimahLocation }) => hakhelBimahLocation === 'har_habayis_plaza',
+  // The wooden Hakhel Bimah is erected only during Hakhel (festivalStaging.ts), never on ordinary days.
+  'sheni-hakhel-azarah': () => false,
+  'sheni-hakhel-nashim': () => false,
+  'sheni-hakhel-har': () => false,
   'sheni-moked-lambs-sw': ({ beisHaMokedLambsCorner }) => beisHaMokedLambsCorner === 'middos_sw_corner',
   'sheni-moked-lambs-nw': ({ beisHaMokedLambsCorner }) => beisHaMokedLambsCorner === 'tamid_nw_corner',
   'sheni-wall-thickness-passage': ({ heichalGreatGatePassage }) => heichalGreatGatePassage === 'r_yehudah_wall_thickness',

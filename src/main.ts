@@ -2581,6 +2581,7 @@ async function boot(): Promise<Temple> {
       ezrasNashim: boolean;
       mikdashShofar: ShittahOptions['mikdashShofar'];
       sukkosAravahCircuit: ShittahOptions['sukkosAravahCircuit'];
+      hakhelBimahLocation: ShittahOptions['hakhelBimahLocation'];
     }): void;
   };
   let festival: FestivalController | undefined;
@@ -2590,6 +2591,7 @@ async function boot(): Promise<Temple> {
       ezrasNashim: shittah.ezrasNashim === 'included',
       mikdashShofar: shittah.mikdashShofar,
       sukkosAravahCircuit: shittah.sukkosAravahCircuit,
+      hakhelBimahLocation: shittah.hakhelBimahLocation,
     });
     festival?.setUrimMode?.(shittah.choshenUrimMode);
   };

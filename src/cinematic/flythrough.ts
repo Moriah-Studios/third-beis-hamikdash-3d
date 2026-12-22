@@ -2397,13 +2397,14 @@ const thirdGround = (
   ...(reading.lishkosHakodesh === 'ramchal_pillars' ? shittahGround('lishkos_ramchal') : TWO_ROW_LISHKOS.map(wallBlock)),
 ];
 
-/** Who has put the platform of Hakhel away: a festival or a story has its own, or has people where it stands. */
-const hakhelPlatformAway = new Set<'festival' | 'story'>();
-export function putHakhelPlatformAway(by: 'festival' | 'story', away: boolean): void {
-  if (away) hakhelPlatformAway.add(by);
-  else hakhelPlatformAway.delete(by);
+/** The wooden Hakhel Bimah stands only during the Hakhel assembly — never on ordinary days. */
+let hakhelPlatformActive = false;
+export function setHakhelPlatformActive(active: boolean): void {
+  hakhelPlatformActive = active;
 }
-/** The platform of the king in the Second Houses, up to its rail. It is the king's, so nobody walks up. See `HAKHEL_PLATFORM`. */
+/** Compatibility hook retained for storyStage.ts; ordinary days never erect the Hakhel platform. */
+export function putHakhelPlatformAway(_by: 'festival' | 'story', _away: boolean): void {}
+/** The platform of the king in the Second Houses during Hakhel, up to its rail. See `HAKHEL_PLATFORM`. */
 function hakhelPlatformGround(era: 'bayis_sheni' | 'bayis_sheni_ezra', where: ShittahOptions['hakhelBimahLocation']): Solid[] {
   const { half, plinth, deck, rail, steps, tread, stairHalf, places } = HAKHEL_PLATFORM;
   const [cx, cz] = places[where];
@@ -2411,7 +2412,7 @@ function hakhelPlatformGround(era: 'bayis_sheni' | 'bayis_sheni_ezra', where: Sh
   const floor = where === 'ezras_nashim' ? levels.nashim : where === 'azarah_court' ? levels.yisrael : 0;
   const solid = (x0: number, x1: number, reach: number, height: number): Solid => ({
     x: [x0, x1], z: [cz - reach, cz + reach], base: floor, noFloor: true,
-    top: () => (hakhelPlatformAway.size ? -Infinity : floor + height),
+    top: () => (hakhelPlatformActive ? floor + height : -Infinity),
   });
   return [solid(cx - half - plinth, cx + half + plinth, half + plinth, deck + rail), solid(cx - half - steps * tread, cx - half, stairHalf, deck)];
 }

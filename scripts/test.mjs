@@ -21897,20 +21897,34 @@ async function checkHalachicAccuracyWave2(vite) {
     else delete globalThis.document;
   }
 
-  // 7. HAL-05 in the walk: the platform of the king stops a walker where the reading puts it, and nowhere else.
+  // 7. HAL-05 in the walk: the wooden Hakhel Bimah is absent on ordinary days, and blocks walkers only during Hakhel at the chosen opinion.
   const { ERA_LAYOUT } = await load('/src/data/eras.ts');
   const { HAKHEL_PLATFORM } = await load('/src/specs/shittos.ts');
-  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
-    const floors = { ezras_nashim: ERA_LAYOUT[era].levels.nashim, har_habayis_plaza: 0 };
-    for (const hakhelBimahLocation of SHITTAH_CONTROLS.find((c) => c.key === 'hakhelBimahLocation').values) {
-      const walk = new WalkGround();
-      walk.setEra(era);
-      walk.setShittah({ ...DEFAULT_SHITTAH, hakhelBimahLocation });
-      for (const [place, level] of Object.entries(floors)) {
-        const [x, z] = HAKHEL_PLATFORM.places[place];
-        assert.equal(walk.holds([x, level, z]), place !== hakhelBimahLocation, `${era}, ${hakhelBimahLocation}: the platform at ${place}`);
+  const { setHakhelPlatformActive } = await load('/src/cinematic/flythrough.ts');
+  setHakhelPlatformActive(false);
+  try {
+    for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+      const floors = { ezras_nashim: ERA_LAYOUT[era].levels.nashim, har_habayis_plaza: 0 };
+      for (const hakhelBimahLocation of SHITTAH_CONTROLS.find((c) => c.key === 'hakhelBimahLocation').values) {
+        const walk = new WalkGround();
+        walk.setEra(era);
+        walk.setShittah({ ...DEFAULT_SHITTAH, hakhelBimahLocation });
+        // Ordinary days: no Hakhel platform blocks any site.
+        setHakhelPlatformActive(false);
+        for (const [place, level] of Object.entries(floors)) {
+          const [x, z] = HAKHEL_PLATFORM.places[place];
+          assert.equal(walk.holds([x, level, z]), true, `${era}, ${hakhelBimahLocation}: ordinary day must have no Hakhel platform at ${place}`);
+        }
+        // During Hakhel: the platform blocks the chosen reading's site and nowhere else.
+        setHakhelPlatformActive(true);
+        for (const [place, level] of Object.entries(floors)) {
+          const [x, z] = HAKHEL_PLATFORM.places[place];
+          assert.equal(walk.holds([x, level, z]), place !== hakhelBimahLocation, `${era}, ${hakhelBimahLocation}: Hakhel platform at ${place}`);
+        }
       }
     }
+  } finally {
+    setHakhelPlatformActive(false);
   }
   console.log('  PASS  Removed readings stay out, the Ulam doorway is 14 amos (20 by choice), one Menorah in each place, plain walls under the Third House');
 }
