@@ -31,8 +31,9 @@ import type { QualityPreset } from '../engine/scene';
 import { createSculptedAnimalManager, type SculptedAnimalTarget, type SculptedOverlayAttachment } from './sculptedAnimalLoader';
 import { applyDetailedWalkGait, buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
+  DUCHAN_SINGERS,
   getJourneyBystanders,
-  PLAYTHROUGH_META,
+  playerRoleForStep,
   resolveStepLayout,
   routeToStation,
   STEP_INTERACTIONS,
@@ -392,6 +393,7 @@ interface CharacterRig {
   torso: THREE.Object3D;
   head: THREE.Object3D;
   handHold: THREE.Group;
+  leftHandHold: THREE.Group;
   shoulderHold: THREE.Group;
   skeleton?: THREE.Skeleton;
   wavePhase: number;
@@ -827,6 +829,80 @@ function buildGoldenFlask(mats: WorldMats, geo: GeoPool): THREE.Group {
   ], 12);
   g.add(new THREE.Mesh(flaskGeo, mats.gold));
   return g;
+}
+
+/** A loaf of the Lechem HaPanim across both forearms: an open box, a flat bottom with two upright sides, by one opinion in Menachos 94b. */
+function buildPanimLoaf(mats: WorldMats, geo: GeoPool): THREE.Group {
+  const g = new THREE.Group();
+  const bottom = new THREE.Mesh(geo.box(0.44, 0.035, 0.2), mats.mantleOchre);
+  g.add(bottom);
+  for (const side of [-1, 1]) {
+    const wall = new THREE.Mesh(geo.box(0.035, 0.12, 0.2), mats.mantleOchre);
+    wall.position.set(side * 0.2025, 0.075, 0);
+    g.add(wall);
+  }
+  g.position.set(0, 1.12, 0.4);
+  return g;
+}
+
+/** The lyre of a Levi: a sound box, two arms, a yoke and the strings. It stands upright on its box. The Nevel is the larger one. */
+function buildLyre(mats: WorldMats, geo: GeoPool, kind: 'kinnor' | 'nevel'): THREE.Group {
+  const g = new THREE.Group();
+  const [half, tall, strings] = kind === 'nevel' ? [0.17, 0.5, 8] as const : [0.12, 0.34, 6] as const;
+  const box = new THREE.Mesh(geo.box(half * 2, tall * 0.34, 0.07), mats.wood);
+  box.position.y = tall * 0.17;
+  g.add(box);
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(geo.cyl(0.011, 0.015, tall * 0.74, 6), mats.wood);
+    arm.position.set(side * (half + 0.012), tall * 0.64, 0);
+    arm.rotation.z = -side * 0.1;
+    g.add(arm);
+  }
+  const yoke = new THREE.Mesh(geo.cyl(0.012, 0.012, half * 2 + 0.12, 6), mats.gold);
+  yoke.rotation.z = Math.PI / 2;
+  yoke.position.y = tall;
+  g.add(yoke);
+  for (let i = 0; i < strings; i++) {
+    const string = new THREE.Mesh(geo.cyl(0.0022, 0.0022, tall * 0.68, 3), mats.linenWarm);
+    string.position.set((i / (strings - 1) - 0.5) * half * 1.5, tall * 0.66, 0.012);
+    g.add(string);
+  }
+  geo.batch(g, `lyre:${kind}`);
+  return g;
+}
+
+/** The least number that may stand on the Duchan: one cymbal, two Nevalim and nine Kinnoros (Arachin 2:3, 2:5-6), from the middle outward. */
+const DUCHAN_PARTS: readonly ('cymbal' | 'nevel' | 'kinnor')[] = ['cymbal', 'nevel', 'nevel', ...Array.from({ length: 9 }, () => 'kinnor' as const)];
+
+/** The Levi'im on the Duchan, who face the altar in the west. `spots` and `origin` are places in amos. */
+function buildDuchanChoir(mats: WorldMats, geo: GeoPool, spots: readonly Vec3[], origin: Vec3): THREE.Group {
+  const choir = new THREE.Group();
+  const fromMiddle = [...spots].sort((a, b) => Math.abs(a[2]) - Math.abs(b[2]));
+  for (const [i, spot] of fromMiddle.entries()) {
+    const levi = buildCharacter(mats, geo, 'levi', i % 5 === 3, i * 7 + 3);
+    levi.root.position.set((spot[0] - origin[0]) * AMAH, (spot[1] - origin[1]) * AMAH, (spot[2] - origin[2]) * AMAH);
+    levi.root.rotation.y = -Math.PI / 2 + Math.sin(i * 1.9) * 0.1;
+    const part = DUCHAN_PARTS[i] ?? 'kinnor';
+    const [upper, fore] = part === 'cymbal' ? [-0.75, -0.75] as const : [-0.5, -1.1] as const;
+    levi.leftArm.rotation.set(upper, 0, -0.1);
+    levi.rightArm.rotation.set(upper, 0, 0.2);
+    levi.leftForearm.rotation.x = fore;
+    levi.rightForearm.rotation.x = fore - 0.1;
+    if (part === 'cymbal') {
+      for (const hand of [levi.leftHandHold, levi.handHold]) {
+        const disc = new THREE.Mesh(geo.cyl(0.11, 0.1, 0.012, 14), mats.bronze);
+        disc.rotation.z = Math.PI / 2;
+        hand.add(disc);
+      }
+    } else {
+      // Upright in the left hand, whatever the arm does.
+      const lyre = buildLyre(mats, geo, part);
+      lyre.rotation.x = -(upper + fore);
+      levi.leftHandHold.add(lyre);
+    }
+    choir.add(levi.root);
+  }
+  return choir;
 }
 
 function buildSilverMachtah(mats: WorldMats, geo: GeoPool): THREE.Group {
@@ -1295,6 +1371,9 @@ function buildCedarTableFrame(
   return g;
 }
 
+const markerAt = new THREE.Vector3();
+const eyeAt = new THREE.Vector3();
+
 function buildBeaconMarker(
   mats: WorldMats,
   geo: GeoPool,
@@ -1343,6 +1422,13 @@ function buildBeaconMarker(
     isPrimary ? mats.beaconGold : mats.beaconCyan,
   );
   diamond.position.set(0, isPrimary ? 2.38 : 2.3, 0);
+  // From nearby the marker would hide what it points at, so it never looks larger than it does from six metres.
+  diamond.onBeforeRender = (_renderer, _scene, camera) => {
+    const { matrixWorld } = diamond;
+    if (diamond.parent) matrixWorld.multiplyMatrices(diamond.parent.matrixWorld, diamond.matrix);
+    const near = markerAt.setFromMatrixPosition(matrixWorld).distanceTo(eyeAt.setFromMatrixPosition(camera.matrixWorld)) / 6;
+    if (near < 1) matrixWorld.scale(markerAt.setScalar(Math.max(near, 0.05)));
+  };
   group.add(diamond);
   return { group, ring, diamond };
 }
@@ -1408,6 +1494,30 @@ function buildStationActor(
       kohen2.root.position.set(-1.2, 0, -0.45);
       kohen2.root.rotation.y = 0.3;
       g.add(kohen2.root);
+      break;
+    }
+    case 'kohen_pair': {
+      const speaker = buildCharacter(mats, geo, 'kohen', true);
+      speaker.rightArm.rotation.x = -0.6;
+      g.add(speaker.root);
+      const brother = buildCharacter(mats, geo, 'kohen');
+      brother.root.position.set(-1.2, 0, -0.45);
+      brother.root.rotation.y = 0.3;
+      g.add(brother.root);
+      break;
+    }
+    case 'lechem_kohanim': {
+      for (const [x, z, yaw] of [[0, 0, 0], [-1.2, -0.45, 0.3]] as const) {
+        const k = buildCharacter(mats, geo, 'kohen');
+        k.root.position.set(x, 0, z);
+        k.root.rotation.y = yaw;
+        k.leftArm.rotation.x = -0.72;
+        k.rightArm.rotation.x = -0.72;
+        k.leftForearm.rotation.x = -0.7;
+        k.rightForearm.rotation.x = -0.7;
+        k.root.add(buildPanimLoaf(mats, geo));
+        g.add(k.root);
+      }
       break;
     }
     case 'chaburah_elder': {
@@ -1594,7 +1704,8 @@ function buildStationActor(
       break;
     }
     case 'shiloach_spring': {
-      const kohen = buildCharacter(mats, geo, 'kohen');
+      // Bigdei Kehunah are for the service in the Mikdash (Yoma 69a), so at the spring in the city he wears his own clothes.
+      const kohen = buildCharacter(mats, geo, civ);
       kohen.root.position.set(0, 0, 0.45);
       kohen.torso.rotation.x = 0.14;
       const flask = buildGoldenFlask(mats, geo);
@@ -2031,7 +2142,12 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       flask.rotation.x = 0.26;
       flask.position.set(0, -0.09, -0.03);
       playerRig.handHold.add(flask);
-    } else if (props.has('machtah') || props.has('ketores_bazach')) {
+    } else if (props.has('ketores_bazach')) {
+      const bazach = new THREE.Mesh(geo.cyl(0.095, 0.06, 0.09, 12), mats.gold);
+      bazach.position.set(0, -0.03, 0.02);
+      bazach.rotation.x = 0.26;
+      playerRig.handHold.add(bazach);
+    } else if (props.has('machtah')) {
       playerRig.handHold.add(buildSilverMachtah(mats, geo));
     } else if (props.has('seal')) {
       playerRig.handHold.add(new THREE.Mesh(geo.cyl(0.06, 0.06, 0.03, 8), mats.mantleOchre));
@@ -2107,8 +2223,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       }
       return base;
     };
-    const meta = PLAYTHROUGH_META[state.specId];
-    rebuildPlayer(meta.role, state.era, state.props);
+    const role = playerRoleForStep(state.specId, state.stepIdx);
+    rebuildPlayer(role, state.era, state.props);
 
     let stationAnchor: readonly [number, number, number] | null = null;
     let activeActorKind: StationActorKind | null = null;
@@ -2133,7 +2249,10 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         ))
         || (state.specId === 'kohen_morning_payis' && interact.actorKind === 'ketores_altar');
       const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props, suppressSeqProp, registerSceneAnimal);
+      actor.rotation.y = layout.actorYaw ?? 0;
       root.add(actor);
+      const singers = state.specId === 'levi_duchan_watch' && state.stepIdx >= 2 ? DUCHAN_SINGERS[state.era] : undefined;
+      if (singers) root.add(buildDuchanChoir(mats, geo, singers.map(([x, z]) => standAt(x, z)), posAmos));
 
       const animalHeads: THREE.Object3D[] = [];
       actor.traverse((obj) => { if (obj.name === 'animalHead') animalHeads.push(obj); });
@@ -2219,8 +2338,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     if (stationAnchor && !isSolitarySanctuary) {
       const stationY = stationAnchor[1];
       const roamerDress: CharacterDress =
-        meta.role === 'pilgrim' ? dressForCivilian(state.era)
-          : meta.role === 'levi' ? 'levi'
+        role === 'pilgrim' ? dressForCivilian(state.era)
+          : role === 'levi' ? 'levi'
             : 'kohen';
       const offsets: readonly [readonly [number, number], readonly [number, number], number][] = [
         [[14, 10], [-10, 14], 0.14],
@@ -2239,7 +2358,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         if (Math.abs(s0[1] - stationY) > 1.1 || Math.abs(s1[1] - stationY) > 1.1 || Math.abs(sm[1] - stationY) > 1.1) continue;
         if (Math.abs(s0[1] - s1[1]) > 1.1) continue;
         if (hitsAzarahObstacle(s0[0], s0[2]) || hitsAzarahObstacle(s1[0], s1[2]) || hitsAzarahObstacle(sm[0], sm[2])) continue;
-        const rig = buildCharacter(mats, geo, i === 1 && meta.role === 'pilgrim' ? 'levi' : roamerDress, i === 2);
+        const rig = buildCharacter(mats, geo, i === 1 && role === 'pilgrim' ? 'levi' : roamerDress, i === 2);
         rig.root.position.set(s0[0] * AMAH, s0[1] * AMAH, s0[2] * AMAH);
         roamGroup.add(rig.root);
         const lengthM = Math.max(0.5, Math.hypot(s1[0] - s0[0], s1[2] - s0[2]) * AMAH);

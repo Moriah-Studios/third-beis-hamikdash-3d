@@ -9882,7 +9882,7 @@ async function checkPass71(vite) {
 
   const payis0Sheni = worldDataMod.resolveStepLayout('kohen_morning_payis', 0, 'bayis_sheni');
   const payis0Shlishi = worldDataMod.resolveStepLayout('kohen_morning_payis', 0, 'bayis_shlishi');
-  assert.deepStrictEqual(payis0Sheni.spawnAmos, [-23, 25], 'kohen_morning_payis bayis_sheni Step 0 spawnAmos must be [-23, 25]');
+  assert.deepStrictEqual(payis0Sheni.spawnAmos, [-24, 47], 'kohen_morning_payis bayis_sheni Step 0 starts near the southern Azarah / Lishkas HaGazis, [-24, 47]');
   assert.deepStrictEqual(payis0Shlishi.spawnAmos, [-16, 25], 'kohen_morning_payis bayis_shlishi Step 0 spawnAmos must be [-16, 25]');
   console.log('  PASS  playthroughWorldData.ts Pass #71 positions, spawns & cameras');
 
@@ -10186,11 +10186,12 @@ async function checkPass73(vite) {
   assert.deepStrictEqual(payisSteps[1].stationAmos, [-16.55, 28.65]);
   assert.deepStrictEqual(payisSteps[2].stationAmos, [-26, 2]);
   assert.ok(Math.abs(payisSteps[3].storyCamera.pos[1] - 13.44) < 1e-6, `payis s3 camera y expected 13.44 (floor 10 + eye), got ${payisSteps[3].storyCamera.pos[1]}`);
-  assert.ok(Math.abs(payisSteps[4].storyCamera.pos[1] - 11.44) < 1e-6, `payis s4 camera y expected 11.44 (floor 8 + eye), got ${payisSteps[4].storyCamera.pos[1]}`);
+  // From inside the Ulam (floor 10), over the shoulders of the Kohanim who bless the people in the court.
+  assert.deepStrictEqual(payisSteps[4].storyCamera.pos, [-52, 13.6, 0]);
   const bikSteps = [1, 2, 3].map((i) => resolveStepLayout('bikkurim_shavuos', i, 'bayis_shlishi'));
   assert.deepStrictEqual(bikSteps[0].autoWalkVia, [[258, 0], [224, 0], [174, 0], [174, 12]]);
   assert.deepStrictEqual(bikSteps[1].autoWalkVia, [[174, 0], [82, 0]]);
-  assert.deepStrictEqual(bikSteps[2].stationAmos, [-20, 26.5]);
+  assert.deepStrictEqual(bikSteps[2].stationAmos, [-17.2, 20.5]);
   const ykSteps = [0, 2, 3].map((i) => resolveStepLayout('yom_kippur_kohen_gadol', i, 'bayis_shlishi'));
   assert.deepStrictEqual(ykSteps[0].autoWalkVia, [[24.3, -38], [-26, -38], [-26, 6]]);
   assert.ok(Math.abs(ykSteps[1].storyCamera.pos[1] - 13.44) < 1e-6, `yom_kippur s2 camera y expected 13.44 (floor 10 + eye), got ${ykSteps[1].storyCamera.pos[1]}`);
@@ -13419,6 +13420,600 @@ async function checkShareLinks(vite) {
   console.log('  PASS  Share links: addresses, 6 languages, honest copy result, share buttons & ?source= on load');
 }
 
+/**
+ * The hands-on games of the playthroughs. Every game is a state machine without any DOM, so this plays each one to its end, by the
+ * clock and in turns, in all six languages. Then it makes every kind of mistake, and drives the shell with a small stand-in for the DOM.
+ */
+async function checkPlaythroughMinigames(vite) {
+  console.log('\nPlaythrough mini-games');
+  const mg = await vite.ssrLoadModule('/src/ui/playthroughMinigames.ts');
+  const words = await vite.ssrLoadModule('/src/data/playthroughMinigameText.ts');
+  const world = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const i18n = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const packs = Object.fromEntries(await Promise.all(['yi', 'fr', 'ru', 'es'].map(async (l) => [l, await vite.ssrLoadModule(`/src/data/locales/${l}Playthroughs.ts`)])));
+  const LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
+  for (const lang of LANGS) await Promise.all([mg.ensureMinigameText(lang), i18n.ensureLocalePlaythroughs(lang)]);
+
+  // 1. Every playthrough has games, and each belongs to a real step.
+  const stepIds = Object.values(PLAYTHROUGHS).flatMap((spec) => spec.steps.map((s) => s.id));
+  for (const id of Object.keys(mg.STEP_MINIGAMES)) assert.ok(stepIds.includes(id), `STEP_MINIGAMES names an unknown step ${id}`);
+  for (const [id, spec] of Object.entries(PLAYTHROUGHS)) assert.ok(spec.steps.some((s) => s.id in mg.STEP_MINIGAMES), `${id} has no mini-game`);
+  const ids = Object.values(mg.STEP_MINIGAMES);
+  assert.equal(new Set(ids).size, ids.length, 'a mini-game belongs to one step');
+  assert.deepEqual([...ids].sort(), Object.keys(words.MINIGAME_TEXT_BILINGUAL.en).filter((k) => k !== 'ui').sort(), 'every game has a step and words');
+
+  // 2. The words: the same keys and places to fill in every language, and no Latin letter in Hebrew or Yiddish.
+  const shape = (node) => (typeof node === 'string' ? [...new Set(node.match(/\{\d\}/g) ?? [])].sort().join() + (node.includes('|') ? `|${node.split('|').length}` : '')
+    : Object.fromEntries(Object.keys(node).sort().map((k) => [k, shape(node[k])])));
+  const texts = { ...words.MINIGAME_TEXT_BILINGUAL, ...Object.fromEntries(Object.entries(packs).map(([l, p]) => [l, p.MINIGAME_TEXT])) };
+  assert.deepEqual(Object.keys(texts).sort(), [...LANGS].sort(), 'the words of the games exist in six languages');
+  for (const lang of LANGS) {
+    assert.deepEqual(shape(texts[lang]), shape(texts.en), `${lang}: keys and placeholders of the games`);
+    for (const [game, own] of Object.entries(texts[lang])) for (const [key, text] of Object.entries(own)) {
+      assert.ok(text.trim(), `${lang}: ${game}.${key} is empty`);
+      if (lang === 'he' || lang === 'yi') assert.ok(!/[A-Za-z]/.test(text), `${lang}: Latin letters in ${game}.${key}: ${text}`);
+      if (lang === 'ru') assert.ok(!/[A-Za-z]/.test(text), `ru: Latin letters in ${game}.${key}: ${text}`);
+    }
+  }
+  for (const [key, cite] of Object.entries(words.MINIGAME_CITES)) assert.ok(cite.en && cite.he && !/[A-Za-z]/.test(cite.he), `citation ${key}`);
+
+  // 3. The numbers and orders come from the sources.
+  const maneh = Object.values(mg.KETORES_MANEH);
+  assert.deepEqual([maneh.length, maneh.reduce((a, b) => a + b, 0)], [11, 368], 'eleven spices of 368 maneh (Kerisos 6a)');
+  assert.deepEqual(mg.SEAL_MEASURES, { egel: [3, 6, 6], zachar: [2, 4, 4], gedi: [1, 3, 3] }, 'Bamidbar 15:4-10');
+  const doing = mg.GARMENT_ORDER.map((s) => s.do);
+  assert.deepEqual([doing.filter((d) => d === 'immerse').length, doing.filter((d) => d === 'wash').length], [5, 10], 'five immersions and ten washings (Yoma 3:3)');
+  assert.deepEqual(doing.filter((d) => d === 'gold' || d === 'white'), ['gold', 'white', 'gold', 'white', 'gold'], 'the five services (Yoma 7:3-4)');
+  assert.deepEqual([...mg.TENE_ORDER].sort(), world.BIKKURIM_ORCHARD_ITEMS.filter((it) => it.valid).map((it) => it.id).sort(), 'the seven species in the orchard and in the basket');
+  assert.equal(mg.TENE_ORDER.length, 7);
+  assert.equal(mg.TENE_ORDER[0], 'barley');
+  assert.equal(mg.TENE_ORDER.at(-1), 'grapes');
+  assert.deepEqual([0, 1, 2, 3, 9].map(mg.minigameRating), [3, 2, 2, 1, 1]);
+
+  const seeded = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const heard = [];
+  const contextOf = (lang, { calm = false, replay = false, rng = seeded(7) } = {}) => {
+    const eff = i18n.baseLang(lang);
+    return {
+      text: () => mg.minigameText(lang), calm, replay, rng,
+      candidate: (id) => {
+        const c = world.SHEEP_CANDIDATES.find((x) => x.id === id);
+        const own = i18n.getLocalePlaythroughs(lang)?.sheepCandidates[id];
+        return {
+          name: own?.name ?? c.name[eff],
+          checks: Object.fromEntries(c.checks.map((k) => [k.id, own?.checks[k.id] ?? { label: k.label[eff], finding: k.finding[eff] }])),
+          reject: own?.rejectReason ?? c.rejectReason[eff], cite: c.citation[eff],
+        };
+      },
+      fruit: (id) => {
+        const f = world.BIKKURIM_ORCHARD_ITEMS.find((x) => x.id === id);
+        const own = i18n.getLocalePlaythroughs(lang)?.bikkurimItems;
+        if (i18n.isExtraLang(lang)) assert.ok(own?.[id], `${lang}: no words for the fruit ${id}`);
+        return own?.[id] ?? { label: f.label[eff], note: f.note[eff] };
+      },
+      sfx: (kind) => heard.push(kind), effect: () => {},
+    };
+  };
+
+  // 4. A player who knows the order. `null` means: wait for the clock.
+  const player = {
+    lamb: (g) => {
+      const seen = g.judged[g.idx];
+      const other = `cand:${(g.idx + 1) % 4}`;
+      if (g.spot) return g.check(g.spot).ok ? 'sound' : 'blemish';
+      if (g.cand.checks.some((k) => !k.ok && seen.has(k.id))) return other;
+      const next = ['age', 'ears', 'eyes', 'legs'].find((s) => !seen.has(s));
+      return next ? `spot:${next}` : g.cand.valid ? 'certify' : other;
+    },
+    seals: (g) => {
+      if (!g.redeeming) return `seal:${g.rounds[g.round][1]}`;
+      const i = mg.SEAL_MEASURES[g.redeemed].findIndex((n, k) => g.given[k] < n);
+      return i < 0 ? 'give' : `more:${['flour', 'oil', 'wine'][i]}`;
+    },
+    relay: (g) => (g.ready ? { full: 'altar', empty: 'back', gold: 'goldRow' }[g.item] : 'start'),
+    payis: (g) => (g.phase === 'finger' ? 'one' : g.phase === 'watch' ? null : g.pick === g.man(g.number) ? 'here' : 'next'),
+    ketores: (g) => (g.grinding ? ['hadek', 'heitev', 'heitev', 'hadek'][g.ground % 4]
+      : `jar:${g.shelves[g.shelf].find((j) => j !== 'honey' && j !== 'leaven' && !g.inside.includes(j))}`),
+    menorah: (g) => ({ five: `lamp:${[3, 4, 5, 6, 7].find((i) => !g.clean.has(i))}`, pause: 'wait', east: 'lamp:1', oil: 'half', evening: 'lamp:2' })[g.phase],
+    orchard: (g) => (g.phase === 'tie' ? `fruit:${g.items.find((i) => i.valid && !g.tied.has(i.id)).id}` : g.phase === 'pack' ? `fruit:${mg.TENE_ORDER[g.packed]}` : 'silver'),
+    tenufah: (g) => ({ lower: 'lower', wave: ['east', 'south', 'west', 'north'].find((s) => !g.waved.includes(s)), lift: g.raised ? 'down' : 'up', set: 'set', bow: 'bow' })[g.phase],
+    garments: (g) => mg.GARMENT_ORDER[g.i].do,
+    kalpi: (g) => ({ shake: 'shake', draw: g.c.calm ? 'both' : g.hand === 'left' ? 'right' : 'left', raise: g.side === 'right' ? 'raiseRight' : 'raiseLeft', place: 'same' })[g.phase],
+    hazaos: (g) => (g.phase === 'first' ? 'up' : g.downs === 7 ? 'finish' : g.running && Math.abs(g.light) > 0.45 ? null : 'down'),
+    nisuch: (g) => {
+      if (g.phase !== 'pour') return g.phase === 'bowl' ? 'west' : 'raise';
+      if (g.c.calm) return g.left.water >= g.left.wine ? 'water' : 'wine';
+      return !g.pouring.water ? 'water:down' : !g.pouring.wine ? 'wine:down' : null;
+    },
+    trumpets: (g) => (g.c.calm ? (g.phase === 1 ? 'broken' : 'long') : !g.down ? 'sound:down' : g.phase === 1 || g.held > 0.95 ? 'sound:up' : null),
+    orchestra: (g) => (g.have.cymbal < 1 ? 'add:cymbal' : g.have.nevel < 2 ? 'add:nevel' : g.have.kinnor < 9 ? 'add:kinnor' : 'begin'),
+    signal: (g) => (!g.ready ? 'start' : g.event === 4 ? 'sing' : g.c.calm ? 'wait' : null),
+    lechem: (g) => (g.after ? 'burn' : !g.ready ? 'start' : g.drawn > g.placed ? 'set' : g.c.calm ? 'draw' : null),
+    parah: (g) => (!g.wet ? 'dip' : g.aim < 0 ? 'right' : g.aim > 0 ? 'left' : 'sprinkle'),
+  };
+  const checkView = (id, lang, game) => {
+    const { message } = game;
+    const actions = game.actions();
+    const shown = [game.goal(), game.note(), message?.text() ?? '', message ? mg.citeText(message, lang) : '', ...actions.flatMap((a) => [a.label, a.aria ?? '', a.row ?? ''])];
+    for (const text of shown) {
+      assert.ok(typeof text === 'string' && !/undefined|NaN|\{\d\}/.test(text), `${id}/${lang}: ${text}`);
+      if (lang === 'he' || lang === 'yi') assert.ok(!/[A-Za-z]/.test(text), `${id}/${lang}: Latin letters in "${text}"`);
+    }
+    assert.ok(game.goal(), `${id}/${lang}: a goal`);
+    assert.ok(!/undefined|NaN/.test(game.stage()), `${id}: a broken picture`);
+    if (!game.done && !game.running) assert.ok(actions.some((a) => !a.disabled), `${id}: a player without a mouse must always have a button`);
+    assert.equal(new Set(actions.map((a) => a.id)).size, actions.length, `${id}: two buttons with one id`);
+    assert.ok(actions.length <= 10, `${id}: the VR panel holds twelve buttons, two of them for leaving the game`);
+    // Whatever can be done on the picture can be done with a button: in the Payis with "One on" and "One back", and at an open lens
+    // after the answer.
+    const buttons = new Set(actions.map((a) => a.id));
+    for (const [, act] of game.stage().matchAll(/data-mg-act="([^"]+)"/g)) assert.ok(buttons.has(act) || (id === 'payis' && act.startsWith('man:')) || (id === 'lamb' && game.spot), `${id}: "${act}" is on the picture only`);
+  };
+  const DT = 1 / 60;
+  const play = (id, lang, options, turns = 6000) => {
+    const game = mg.createMinigame(id, contextOf(lang, options));
+    let seconds = 0;
+    checkView(id, lang, game);
+    for (let n = 0; n < turns && !game.done; n++) {
+      const act = player[id](game);
+      if (act) { game.act(act); checkView(id, lang, game); }
+      if (!game.done && game.running) { game.tick(DT); seconds += DT; }
+    }
+    return { game, seconds };
+  };
+  for (const id of ids) {
+    for (const lang of LANGS) for (const calm of [false, true]) for (const replay of [false, true]) {
+      const { game, seconds } = play(id, lang, { calm, replay, rng: seeded(LANGS.indexOf(lang) * 10 + 3) });
+      const at = `${id}/${lang}${calm ? '/calm' : ''}`;
+      assert.ok(game.done, `${at}: the right moves must finish the game`);
+      // Pouring both jugs without a look at them may cost one warning.
+      assert.ok(game.mistakes <= (id === 'nisuch' && !calm ? 1 : 0), `${at}: ${game.mistakes} mistakes for a right play`);
+      assert.equal(game.message.ok, true);
+      assert.ok(mg.citeText(game.message, lang), `${at}: the end needs its source`);
+      assert.equal(game.running, false, `${at}: nothing may run after the end`);
+      if (calm) assert.equal(seconds, 0, `${at}: "No timer" must not need a clock`);
+      assert.ok(seconds < 40, `${at}: ${seconds.toFixed(0)} s is too long for a small game`);
+      const [now, all] = game.progress();
+      assert.equal(now, all, `${at}: progress at the end`);
+    }
+  }
+  console.log(`  PASS  ${ids.length} games can be finished by the clock, in turns and in all 6 languages`);
+
+  // 5. Every mistake gets its reason and its source, costs a pomegranate, and never ends or breaks the game.
+  const upTo = (id, stop, options) => {
+    // Not every deal has every state: the first lamb may be the good one.
+    for (let seed = 1; seed < 40; seed++) {
+      const game = mg.createMinigame(id, contextOf('en', { calm: true, rng: seeded(seed), ...options }));
+      for (let n = 0; n < 400 && !stop(game) && !game.done; n++) game.act(player[id](game));
+      if (stop(game) && !game.mistakes) return game;
+    }
+    return assert.fail(`${id}: the state for the mistake was not reached`);
+  };
+  const t = mg.minigameText('en');
+  const start = () => true;
+  const spotOf = (ok) => (g) => { const k = g.spot && g.check(g.spot); return !!k && k.ok === ok; };
+  const mistakes = [
+    ['lamb', spotOf(true), 'blemish', /Look once more/],
+    ['lamb', spotOf(false), 'sound', /Look once more/],
+    ['seals', (g) => g.rounds[g.round][1] === 'egel', 'seal:gedi', t.seals.gediFor],
+    ['seals', (g) => g.rounds[g.round][1] === 'none', 'seal:gedi', t.seals.noneFor],
+    ['seals', (g) => g.redeeming, 'give', /.+/],
+    ['relay', (g) => g.item === 'full', 'back', t.relay.fullMsg],
+    ['relay', (g) => g.item === 'empty', 'altar', t.relay.emptyMsg],
+    ['relay', (g) => g.item === 'gold', 'altar', t.relay.goldMsg],
+    ['payis', start, 'two', t.payis.twoMsg],
+    ['payis', start, 'thumb', t.payis.thumbMsg],
+    ['payis', (g) => g.phase === 'where', 'here', /.+/],
+    ['ketores', (g) => g.shelves[g.shelf]?.includes('honey'), 'jar:honey', t.ketores.honeyMsg],
+    ['ketores', (g) => g.shelves[g.shelf]?.includes('leaven'), 'jar:leaven', t.ketores.leavenMsg],
+    ['ketores', (g) => g.grinding, 'heitev', t.ketores.grindMsg],
+    ['menorah', start, 'lamp:1', t.menorah.leave],
+    ['menorah', start, 'lamp:2', t.menorah.leave],
+    ['menorah', (g) => g.phase === 'pause', 'goOn', t.menorah.pauseMsg],
+    ['menorah', (g) => g.phase === 'east', 'lamp:2', t.menorah.westMsg],
+    ['menorah', (g) => g.phase === 'oil', 'whole', t.menorah.oilMsg],
+    ['menorah', (g) => g.phase === 'evening', 'lamp:1', t.menorah.eveningMsg],
+    ['orchard', start, 'fruit:apples', /exempt from Bikkurim/],
+    ['orchard', start, 'fruit:almonds', /Devarim 8:8/],
+    ['orchard', (g) => g.phase === 'pack', 'fruit:grapes', t.orchard.packMsg],
+    ['tenufah', start, 'early', t.tenufah.earlyMsg],
+    ['tenufah', (g) => g.phase === 'wave', 'up', t.tenufah.upMsg],
+    ['tenufah', (g) => g.phase === 'set', 'home', t.tenufah.setMsg],
+    ['garments', start, 'wash', t.garments.firstMsg],
+    ['garments', (g) => g.i === 1, 'white', t.garments.garmentMsg],
+    ['garments', (g) => g.i === 3, 'immerse', t.garments.orderMsg],
+    ['garments', (g) => g.i === mg.GARMENT_ORDER.length - 1, 'immerse', t.garments.lastMsg],
+    ['kalpi', (g) => g.phase === 'raise', 'raiseLeft', t.kalpi.raiseMsg],
+    ['kalpi', (g) => g.phase === 'place', 'cross', t.kalpi.placeMsg],
+    ['hazaos', start, 'down', t.hazaos.firstMsg],
+    ['hazaos', (g) => g.downs === 4, 'finish', /.+/],
+    ['hazaos', (g) => g.downs === 7, 'down', t.hazaos.many],
+    ['nisuch', start, 'east', t.nisuch.bowlMsg],
+    ['nisuch', (g) => g.phase === 'raise', 'low', t.nisuch.raiseMsg],
+    ['trumpets', start, 'broken', t.trumpets.orderMsg],
+    ['orchestra', start, 'begin', /.+/],
+    ['signal', (g) => g.event === 2, 'sing', t.signal.early],
+    ['lechem', start, 'set', t.lechem.fullMsg],
+    ['lechem', (g) => g.drawn > g.placed, 'draw', t.lechem.gapMsg],
+    ['lechem', (g) => g.after, 'share', t.lechem.shareMsg],
+    ['parah', start, 'sprinkle', t.parah.dipMsg],
+    ['parah', (g) => g.wet && g.aim !== 0, 'sprinkle', t.parah.aimMsg],
+  ];
+  for (const [id, stop, act, why] of mistakes) {
+    const game = upTo(id, stop);
+    game.act(act);
+    assert.deepEqual([game.message?.ok, game.mistakes, game.streak, game.done], [false, 1, 0, false], `${id}: "${act}" is a mistake and nothing more`);
+    if (typeof why === 'string') assert.equal(game.message.text(), why, `${id}: the reason for "${act}"`); else assert.match(game.message.text(), why);
+    for (const lang of LANGS) assert.ok(mg.citeText(game.message, lang), `${id}: "${act}" needs its source`);
+    for (let n = 0; n < 400 && !game.done; n++) game.act(player[id](game));
+    assert.ok(game.done, `${id}: the game goes on after "${act}"`);
+  }
+  assert.deepEqual([...new Set(mistakes.map(([id]) => id))].sort(), [...ids].sort(), 'every game explains a mistake');
+  // A lamb with a blemish cannot be chosen, even when only the blemish was found.
+  const blemished = upTo('lamb', (g) => !g.spot && g.cand.checks.some((k) => !k.ok && g.judged[g.idx].has(k.id)));
+  blemished.act('certify');
+  assert.deepEqual([blemished.message.ok, blemished.done], [false, false]);
+  assert.ok(/Bechoros|Shemos/.test(mg.citeText(blemished.message, 'en')));
+  console.log(`  PASS  ${mistakes.length} mistakes explained with their sources, and none of them stops a game`);
+
+  // 6. The clock: three missed beats stop the game instead of running on, one hand alone in the Kalpi is a mistake, and long and short sounds differ.
+  for (const id of ['relay', 'lechem']) {
+    const game = mg.createMinigame(id, contextOf('en'));
+    assert.equal(game.running, false, `${id}: the clock waits for Start`);
+    game.act('start');
+    assert.ok(game.running);
+    for (let n = 0; n < 60 * 30 && game.running; n++) game.tick(DT);
+    assert.deepEqual([game.running, game.mistakes, game.actions()[0].id], [false, 3, 'start'], `${id}: a player who left is not counted down for ever`);
+  }
+  const kalpi = mg.createMinigame('kalpi', contextOf('en'));
+  for (let i = 0; i < 3; i++) kalpi.act('shake');
+  kalpi.act('left');
+  for (let n = 0; n < 60 && kalpi.running; n++) kalpi.tick(DT);
+  assert.equal(kalpi.message.text(), t.kalpi.oneMsg);
+  const blow = (seconds, from = mg.createMinigame('trumpets', contextOf('en'))) => {
+    from.act('sound:down');
+    for (let n = 0; n < seconds * 60; n++) from.tick(DT);
+    from.act('sound:up');
+    return from;
+  };
+  assert.equal(blow(0.3).message.text(), t.trumpets.shortMsg, 'a Tekiah is long');
+  const teruah = blow(1);
+  assert.equal(teruah.phase, 1);
+  assert.equal(blow(0.8, teruah).message.text(), t.trumpets.longMsg, 'a Teruah is broken');
+  const oneJug = mg.createMinigame('nisuch', contextOf('en'));
+  for (const act of ['west', 'raise', 'water:down']) oneJug.act(act);
+  for (let n = 0; n < 60 * 8; n++) oneJug.tick(DT);
+  assert.deepEqual([oneJug.message.text(), oneJug.mistakes, oneJug.done], [t.nisuch.waterMsg, 1, false], 'water alone waits for the wine');
+  // "No timer" in the middle of a round stops the clock at once.
+  for (const id of ids) {
+    const context = contextOf('en');
+    const game = mg.createMinigame(id, context);
+    if (!game.timed) { assert.equal(game.running, false); continue; }
+    for (let n = 0; n < 2000 && !game.running && !game.done; n++) game.act(player[id](game));
+    assert.ok(game.running, `${id}: has a clock`);
+    context.calm = true;
+    game.calmChanged();
+    assert.equal(game.running, false, `${id}: "No timer" stops the clock`);
+    for (let n = 0; n < 400 && !game.done; n++) game.act(player[id](game));
+    assert.ok(game.done, `${id}: can be finished in turns after a start by the clock`);
+  }
+  console.log('  PASS  clocks wait for Start, stop by themselves and give way to "No timer"');
+
+  // 7. The arrow keys play what they point at.
+  const arrows = [
+    ['relay', start, { ArrowRight: 'altar', ArrowLeft: 'back', ArrowUp: 'goldRow' }],
+    ['payis', (g) => g.phase === 'where', { ArrowLeft: 'prev', ArrowRight: 'next' }],
+    ['tenufah', (g) => g.phase === 'wave', { ArrowUp: 'north', ArrowDown: 'south', ArrowLeft: 'west', ArrowRight: 'east' }],
+    ['tenufah', (g) => g.phase === 'lift', { ArrowUp: 'up', ArrowDown: 'down' }],
+    ['kalpi', (g) => g.phase === 'draw', { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'both' }],
+    ['hazaos', start, { ArrowUp: 'up', ArrowDown: 'down' }],
+    ['nisuch', (g) => g.phase === 'pour', { ArrowLeft: 'water', ArrowRight: 'wine' }],
+    ['lechem', start, { ArrowLeft: 'draw', ArrowRight: 'set' }],
+    ['parah', start, { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'dip', ArrowUp: 'sprinkle' }],
+  ];
+  for (const [id, stop, keys] of arrows) {
+    const game = upTo(id, stop);
+    const buttons = game.actions().map((a) => a.id);
+    for (const [code, act] of Object.entries(keys)) {
+      assert.equal(game.key(code), act, `${id}: ${code}`);
+      assert.ok(buttons.includes(act), `${id}: ${code} must have a button too`);
+    }
+  }
+  const basket = upTo('tenufah', (g) => g.phase === 'wave');
+  assert.deepEqual([[60, 4], [-60, 4], [3, -40], [3, 40], [5, 5]].map(([x, y]) => basket.drag(x, y)), ['east', 'west', 'north', 'south', null], 'the basket goes where it is drawn');
+
+  // 8. The shell, with a stand-in for the parts of the DOM that it uses.
+  const saved = Object.fromEntries(['document', 'window', 'HTMLElement', 'HTMLButtonElement', 'Element'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const listeners = new Map();
+  const frames = new Map();
+  let frameId = 0;
+  class FakeElement {
+    constructor(act) {
+      this.dataset = act === undefined ? {} : { mgAct: act };
+      this.style = {};
+      this.attributes = new Map();
+      this.on = {};
+      this.parts = new Map();
+      this.buttons = [];
+      this.textContent = '';
+      this.classList = { toggle: () => {}, add: () => {}, remove: () => {} };
+    }
+    set innerHTML(html) {
+      this.html = html;
+      this.buttons = [...html.matchAll(/<button[^>]*data-mg-act="([^"]+)"/g)].map(([, act]) => new FakeElement(act));
+    }
+    get innerHTML() { return this.html ?? ''; }
+    querySelector(selector) {
+      if (selector.startsWith('button')) return this.buttons.find((b) => !b.disabled) ?? null;
+      if (!this.parts.has(selector)) this.parts.set(selector, new FakeElement());
+      return this.parts.get(selector);
+    }
+    querySelectorAll(selector) { return selector === 'button' ? this.buttons : []; }
+    closest(selector) { return selector === '[data-mg-act]' && this.dataset.mgAct ? this : null; }
+    contains(other) { return other === this || this.buttons.includes(other) || [...this.parts.values()].some((p) => p.contains(other)); }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    removeAttribute(name) { this.attributes.delete(name); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    getBoundingClientRect() { return { width: 320, height: 150 }; }
+    addEventListener(type, fn) { this.on[type] = fn; }
+    focus() { globalThis.document.activeElement = this; }
+    remove() { this.removed = true; }
+  }
+  const set = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  try {
+    set('HTMLElement', FakeElement);
+    set('HTMLButtonElement', FakeElement);
+    set('Element', FakeElement);
+    set('document', { createElement: () => new FakeElement(), activeElement: null });
+    set('window', {
+      addEventListener: (type, fn) => listeners.set(type, [...(listeners.get(type) ?? []), fn]),
+      removeEventListener: (type, fn) => listeners.set(type, (listeners.get(type) ?? []).filter((f) => f !== fn)),
+      requestAnimationFrame: (fn) => { frames.set(++frameId, fn); return frameId; },
+      cancelAnimationFrame: (id) => { frames.delete(id); },
+    });
+    const listening = () => [...listeners.values()].flat().length;
+    const { candidate, fruit } = contextOf('en');
+    const open = (id, more = {}) => {
+      const log = { done: 0, calm: [], draws: 0 };
+      const ui = mg.createMinigameUi({
+        id, lang: () => 'en', calm: false, rng: () => 0.5, candidate, fruit, sfx: () => {}, effect: () => {},
+        onCalm: (on) => log.calm.push(on), onDone: () => { log.done++; }, onDraw: () => { log.draws++; }, ...more,
+      });
+      const send = (type, event) => ui.root.on[type]({ preventDefault() {}, stopPropagation() {}, ctrlKey: false, metaKey: false, altKey: false, repeat: false, button: 0, ...event });
+      const buttonOf = (act) => ui.root.querySelector('.mg-actions').buttons.find((b) => b.dataset.mgAct === act);
+      return { ui, log, send, buttonOf };
+    };
+    const step = (ms) => { const due = [...frames.entries()]; frames.clear(); for (const [, fn] of due) fn(performance.now() + ms); return due.length; };
+
+    // One loop, only while the card is open and something moves.
+    const relay = open('relay');
+    assert.equal(frames.size, 0, 'a game that waits for Start asks for no frame');
+    relay.ui.setActive(true);
+    assert.equal(frames.size, 0);
+    relay.send('click', { target: relay.buttonOf('start') });
+    assert.equal(frames.size, 1, 'one loop');
+    relay.ui.act('altar');
+    assert.equal(frames.size, 1, 'still one loop');
+    step(16);
+    assert.equal(frames.size, 1);
+    relay.ui.setActive(false);
+    assert.equal(frames.size, 0, 'a closed card stops the loop');
+    relay.ui.setActive(true);
+    assert.equal(frames.size, 1, 'and an open one takes it up again');
+    relay.ui.setCalm(true);
+    step(16);
+    assert.equal(frames.size, 0, '"No timer" needs no frame');
+    relay.ui.dispose();
+    relay.ui.dispose();
+    assert.deepEqual([frames.size, listening(), relay.ui.root.removed], [0, 0, true], 'nothing is left after dispose');
+
+    // The number keys press the buttons, a held button hears its release, and the end is told once.
+    const ketores = open('ketores');
+    ketores.ui.setActive(true);
+    const { game } = ketores.ui;
+    const wanted = player.ketores(game);
+    const nth = game.actions().findIndex((a) => a.id === wanted);
+    ketores.send('keydown', { code: `Digit${nth + 1}`, target: ketores.ui.root });
+    assert.equal(game.inside.length, 1, 'a number key presses its button');
+    ketores.send('keydown', { code: `Digit${nth + 1}`, target: ketores.ui.root, repeat: true });
+    assert.equal(game.inside.length, 1, 'a key that stays down does not press again');
+    while (!game.done) ketores.ui.act(player.ketores(game));
+    assert.equal(ketores.log.done, 1, 'the end is told once');
+    ketores.ui.act('again');
+    assert.equal(ketores.ui.game.done, true, 'the last quick tap does not start the game over');
+    ketores.ui.dispose();
+
+    const pour = open('nisuch');
+    pour.ui.setActive(true);
+    pour.ui.act('west');
+    pour.ui.act('raise');
+    pour.send('pointerdown', { target: pour.buttonOf('water'), pointerId: 1 });
+    pour.send('pointerdown', { target: pour.buttonOf('wine'), pointerId: 2 });
+    assert.deepEqual({ ...pour.ui.game.pouring }, { water: true, wine: true }, 'two fingers hold two jugs');
+    for (const fn of listeners.get('pointerup')) fn({ type: 'pointerup', pointerId: 1 });
+    assert.deepEqual({ ...pour.ui.game.pouring }, { water: false, wine: true }, 'and one of them can be lifted');
+    for (const fn of listeners.get('blur')) fn({});
+    assert.deepEqual({ ...pour.ui.game.pouring }, { water: false, wine: false }, 'a window that loses the focus lets go');
+    pour.send('keydown', { code: 'ArrowLeft', target: pour.ui.root });
+    pour.send('keydown', { code: 'ArrowRight', target: pour.ui.root });
+    assert.equal(pour.ui.game.running, true, 'the arrow keys hold both jugs');
+    pour.ui.setActive(false);
+    assert.deepEqual({ ...pour.ui.game.pouring }, { water: false, wine: false }, 'a closed card pours nothing');
+    pour.ui.dispose();
+    assert.deepEqual([frames.size, listening()], [0, 0]);
+
+    // A long sound is measured by the finger and not by the number of frames.
+    const horn = open('trumpets');
+    horn.ui.setActive(true);
+    horn.send('pointerdown', { target: horn.buttonOf('sound'), pointerId: 1 });
+    step(1000);
+    for (const fn of listeners.get('pointerup')) fn({ type: 'pointerup', pointerId: 1 });
+    assert.deepEqual([horn.ui.game.phase, horn.ui.game.mistakes], [1, 0], 'one second with a single frame is a Tekiah');
+    horn.ui.dispose();
+
+    // The focus stays in the game: at the end, when the button that had it is gone, and when the mouse press was answered already.
+    const choice = open('relay', { calm: true });
+    choice.ui.setActive(true);
+    while (choice.ui.game.progress()[0] < choice.ui.game.progress()[1] - 1) choice.ui.act(player.relay(choice.ui.game));
+    globalThis.document.activeElement = choice.ui.root.querySelector('.mg-foot');
+    const lastAct = player.relay(choice.ui.game);
+    let kept = 0;
+    choice.send('pointerdown', { target: choice.buttonOf(lastAct), pointerId: 1 });
+    for (let i = 0; i < 2; i++) for (const fn of listeners.get('mousedown')) fn({ preventDefault: () => { kept++; } });
+    assert.deepEqual([choice.ui.game.done, choice.log.done, globalThis.document.activeElement === choice.ui.root, kept], [true, 1, true, 1], 'the end keeps the focus');
+    choice.ui.dispose();
+    assert.deepEqual([frames.size, listening()], [0, 0]);
+
+    // Payis timed watch phase has 0 action buttons: focus must rest on root and move to the first button when "where" appears.
+    const payis = open('payis', { calm: false });
+    payis.ui.setActive(true);
+    payis.buttonOf('one').focus();
+    payis.send('click', { target: payis.buttonOf('one') });
+    assert.equal(payis.ui.game.phase, 'watch', 'Payis enters timed watch phase');
+    assert.equal(globalThis.document.activeElement, payis.ui.root, 'watch phase keeps keyboard focus on game root');
+    let now = performance.now();
+    for (let i = 0; i < 400 && payis.ui.game.phase === 'watch'; i++) {
+      now += 100;
+      const due = [...frames.entries()];
+      frames.clear();
+      for (const [, fn] of due) fn(now);
+    }
+    assert.equal(payis.ui.game.phase, 'where', 'Payis finishes watch phase into where phase');
+    assert.equal(globalThis.document.activeElement, payis.buttonOf('prev'), 'returning buttons reclaim keyboard focus from root');
+    const beforePick = payis.ui.game.pick;
+    payis.send('keydown', { code: 'ArrowRight', target: payis.buttonOf('prev') });
+    assert.notEqual(payis.ui.game.pick, beforePick, 'ArrowRight works immediately after watch phase');
+    payis.ui.dispose();
+    assert.deepEqual([frames.size, listening()], [0, 0]);
+  } finally {
+    for (const [key, descriptor] of Object.entries(saved)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+  }
+  assert.ok(heard.includes('try_again') && heard.includes('success'));
+  console.log('  PASS  shell: one animation loop, keys, holds of two fingers, a kept focus, and a clean teardown');
+
+  // 9. The overlay loads the games with the lazy playthrough bundle and gives every game a way out.
+  const overlay = fs.readFileSync(path.join(ROOT, 'src/ui/playthroughOverlay.ts'), 'utf8');
+  const main = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
+  assert.ok(!/playthroughMinigame/.test(main), 'the games stay out of the startup path');
+  assert.ok(!mg.createMinigame('hazaos', contextOf('en')).stage().includes('#3a2a4c'), 'hazaos SVG does not paint blood onto the Paroches curtain');
+  assert.ok(words.MINIGAME_CITES.hazaosWhy.en.includes('57a'), 'hazaosWhy cites Yoma 57a');
+  assert.ok(words.MINIGAME_CITES.basket.en.includes('Bava Kamma 92a') && words.MINIGAME_CITES.basket.en.includes('Rambam'), 'basket cites Bava Kamma 92a & Rambam');
+  assert.ok(overlay.includes('data-pt-gameview="game"'), 'the question offers the game');
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src/ui/playthroughMinigames.ts'), 'utf8').includes('data-pt-gameview="question"'), 'the game offers the question');
+  const css = fs.readFileSync(path.join(ROOT, 'src/styles/playthroughMinigames.css'), 'utf8');
+  for (const [, size, unit] of css.matchAll(/font(?:-size)?:[^;]*?([\d.]+)(px|rem)/g)) assert.ok(Number(size) * (unit === 'rem' ? 16 : 1) >= 11, `mini-game text of ${size}${unit} is under 11 px`);
+  const still = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/, '');
+  assert.ok(!/(?:^|[\s;{])(?:animation|transition):(?!\s*none)/.test(still), 'every movement waits for a player who did not ask for reduced motion');
+  assert.ok(/overscroll-behavior: contain/.test(css));
+}
+
+/**
+ * The ways between the stations: a walker who follows "Walk There" from each place where a step can begin arrives without being
+ * lifted over an obstacle, keeps off the row of piers in the Double Gate, and enters no place that is closed to the role.
+ */
+async function checkPlaythroughRoutes(vite) {
+  console.log('\nPlaythrough routes, roles and staging');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { kedushahZoneAt } = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const { HERODIAN_AMOS } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const world = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const DEEPEST = { pilgrim: 7, levi: 7, kohen: 9, kohen_gadol: 10 };
+  const [gateX, gateZ] = HERODIAN_AMOS.doubleGate;
+  const DT = 1 / 30;
+
+  /** The auto-walk of the camera rig: straight to each point, round it from 3.2 amos away, and to the last one within the radius. */
+  const walkLeg = (ground, from, points, stop, visit) => {
+    let feet = [...from];
+    let [stuck, lastX, lastZ] = [0, feet[0], feet[2]];
+    for (let i = 0, t = 0; t < 400; t += DT) {
+      const last = i === points.length - 1;
+      const [dx, dz] = [points[i][0] - feet[0], points[i][1] - feet[2]];
+      const distance = Math.hypot(dx, dz);
+      if (distance <= (last ? stop : 3.2)) { if (last) return feet; i++; stuck = 0; continue; }
+      const way = Math.min(distance, ((distance > 35 ? 11.5 : 6.4) * DT) / ground.activeAmahMeters);
+      const steps = Math.max(1, Math.ceil(way / 0.25));
+      for (let k = 0; k < steps; k++) feet = [...ground.step(feet, (dx / distance) * (way / steps), (dz / distance) * (way / steps))];
+      visit(feet);
+      if (Math.hypot(feet[0] - lastX, feet[2] - lastZ) < 0.08) {
+        stuck += DT;
+        if (stuck > 0.75) throw new Error(`stopped by an obstacle at ${feet[0].toFixed(1)}, ${feet[2].toFixed(1)} on the way to ${points[i].join(', ')}`);
+      } else [stuck, lastX, lastZ] = [0, feet[0], feet[2]];
+    }
+    throw new Error('did not arrive');
+  };
+  let routes = 0;
+  let throughGate = 0;
+  for (const [id, spec] of Object.entries(PLAYTHROUGHS)) for (const era of world.PLAYTHROUGH_META[id].availableEras) for (const ezrasNashim of era === 'bayis_shlishi' ? ['omitted', 'included'] : ['omitted']) {
+    const shittah = { ...DEFAULT_SHITTAH, ezrasNashim };
+    const ground = new WalkGround();
+    ground.setEra(era);
+    ground.setShittah(shittah);
+    if (era === 'bayis_shlishi') ground.setExistingPlatform(true);
+    // The row of piers on the middle line of the tunnel, from the front of the gate to the foot of the last stair.
+    const piers = era !== 'bayis_sheni' ? [] : ground.solids.filter((s) => s.noFloor && s.x[0] < gateX && s.x[1] > gateX && s.x[1] - s.x[0] < 5
+      && s.z[1] < gateZ + 3 && s.z[0] > gateZ - 70);
+    if (era === 'bayis_sheni') assert.ok(piers.length > 10, 'the piers of the Double Gate were not found');
+    let before = null;
+    spec.steps.forEach((step, k) => {
+      const at = `${id}/${era}/${step.id}`;
+      const layout = world.resolveStepLayout(id, k, era);
+      const [camX, camY, camZ] = layout.storyCamera.pos;
+      assert.ok(!ground.blocked(camX, camZ, camY), `${at}: the story camera stands inside a wall`);
+      // After his service a Kohen walks out from where he stood, also when he wears his own clothes for the next step.
+      const deepest = Math.max(DEEPEST[world.playerRoleForStep(id, k)], DEEPEST[world.playerRoleForStep(id, Math.max(0, k - 1))]);
+      for (const from of before ? [layout.spawnAmos, before] : [layout.spawnAmos]) {
+        const feet = ground.stand(...from);
+        assert.ok(feet, `${at}: nobody can stand at ${from}`);
+        let inGate = false;
+        let end = feet;
+        try {
+          for (const leg of world.autoWalkLegs(world.routeToStation(layout, feet[0], feet[2]), Math.min(4.2, layout.interactRadius * 0.6))) {
+            end = walkLeg(ground, end, leg.points, Math.max(1.2, leg.stopRadius), ([x, y, z]) => {
+              const zone = kedushahZoneAt(era, x, z, shittah, y);
+              assert.ok(!zone || zone.level <= deepest, `a ${world.playerRoleForStep(id, k)} walks into ${zone?.id} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+              for (const pier of piers) {
+                const away = Math.hypot(Math.max(pier.x[0] - x, 0, x - pier.x[1]), Math.max(pier.z[0] - z, 0, z - pier.z[1]));
+                if (away < 6) inGate = true;
+                assert.ok(away >= 1, `the way comes within ${away.toFixed(2)} amos of a pier of the Double Gate at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+              }
+            });
+          }
+        } catch (error) { throw new Error(`${at}${ezrasNashim === 'included' ? ' with Ezras Nashim' : ''} from ${from}: ${error.message}`); }
+        assert.ok(Math.hypot(end[0] - layout.stationAmos[0], end[2] - layout.stationAmos[1]) <= layout.interactRadius, `${at}: the walk ends out of reach of the station`);
+        routes++;
+        throughGate += Number(inGate);
+        if (from === before || !before) before = [end[0], end[2]];
+      }
+    });
+  }
+  assert.ok(throughGate >= 3, `the Double Gate must be on the way of the pilgrims, found ${throughGate}`);
+  console.log(`  PASS  ${routes} walks arrive, ${throughGate} of them through the Double Gate beside its piers, and none enters a closed place`);
+
+  // The legs keep every point, and a narrow turn ends a leg.
+  const legs = world.autoWalkLegs([[0, 0], [5, 5, 1.2], [9, 9]], 4);
+  assert.deepEqual(legs.map((l) => [l.points.length, l.stopRadius]), [[2, 1.2], [1, 4]]);
+
+  // Bigdei Kehunah are for the service: at the spring and at the dancing the Kohen of Sukkos wears his own clothes (Yoma 69a).
+  assert.deepEqual([0, 1, 2, 3].map((k) => world.playerRoleForStep('sukkos_simchas_beis_hashoevah', k)), ['pilgrim', 'kohen', 'kohen', 'pilgrim']);
+  assert.equal(world.playerRoleForStep('yom_kippur_kohen_gadol', 2), 'kohen_gadol');
+  // What is offered is not carried on, and only what an earlier step gave can be laid down.
+  for (const [stepId, props] of Object.entries(world.PROPS_LAID_DOWN)) {
+    const [id, spec] = Object.entries(PLAYTHROUGHS).find(([, s]) => s.steps.some((x) => x.id === stepId)) ?? [];
+    assert.ok(id, `PROPS_LAID_DOWN names an unknown step ${stepId}`);
+    const upToHere = world.STEP_INTERACTIONS[id].slice(0, spec.steps.findIndex((x) => x.id === stepId) + 1).map((x) => x.grantProp);
+    for (const prop of props) assert.ok(upToHere.includes(prop), `${stepId}: ${prop} was never carried`);
+  }
+  // Every station answers a question about its own moment, with a source.
+  for (const [id, steps] of Object.entries(world.STEP_INTERACTIONS)) for (const era of world.PLAYTHROUGH_META[id].availableEras) steps.forEach(({ actorKind }, stepIdx) => {
+    const topics = world.getStationConversation(actorKind, era, { specId: id, stepIdx });
+    assert.ok(topics.length && topics.every((topic) => topic.id !== 'whats_happening' && topic.citation?.en && topic.citation.he), `${id}/${era}/${actorKind}: a topic with a source`);
+  });
+  console.log('  PASS  roles, carried things and conversation topics fit each step');
+}
+
 async function main() {
   // Early sanity check: verify installed Three.js matches package-lock.json to diagnose stale shader-chunk crashes immediately.
   const installedThree = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
@@ -13864,6 +14459,8 @@ async function main() {
     await checkWalkKeys(vite);
     await checkDeferredStartup(vite);
     await checkCoplanarAudit();
+    await checkPlaythroughMinigames(vite);
+    await checkPlaythroughRoutes(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

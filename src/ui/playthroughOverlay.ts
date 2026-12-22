@@ -4,10 +4,8 @@
  * Features:
  *  - Three live-switchable modes: `first_person` (default), `overhead` (with free camera angle
  *    presets & rotate buttons + wall-avoiding spring-arm), and optional click-through `story`.
- *  - Natural conversational NPC prompts alongside hands-on interactive mini-games:
- *      • Korban Pesach 4-Candidate Sheep Inspection (Bedikas Mumim) with guided halachic checklist
- *      • Shavuos Seven-Species Bikkurim Basket Packing mini-game
- *      • Morning Payis Finger-Count Lottery, Yom Kippur Kalpi Draw & Sukkos Nisuch HaMayim pour
+ *  - Natural conversational NPC prompts alongside hands-on mini-games (`playthroughMinigames.ts`). A station with a game opens on
+ *    the game while walking and on the question in Story mode, and the player can always change from one to the other.
  *  - Quick in-world gesture bar (Greet, Bow, Directions, Use Item, SFX toggle)
  *  - Live 3D-to-screen floating speech callouts above nearby NPCs
  *  - Tactile surroundings interactions (drop half-shekel into Shofar chests, splash Mikveh, hear trumpets)
@@ -36,11 +34,14 @@ import {
   type PlaythroughStep,
 } from '../data/playthroughs';
 import {
+  autoWalkLegs,
   BIKKURIM_ORCHARD_ITEMS,
   ERA_SHORT_LABELS,
   getBystanderDirection,
   getDressNote,
   PLAYTHROUGH_META,
+  playerRoleForStep,
+  PROPS_LAID_DOWN,
   resolveStepLayout,
   routeToStation,
   SHEEP_CANDIDATES,
@@ -50,6 +51,7 @@ import {
   type PlayerPropId,
   type StepWorldLayout,
   type TactileEffectKind,
+  type Waypoint,
 } from '../data/playthroughWorldData';
 import { DEFAULT_SHITTAH, SHITTAH_PRESETS } from '../data/shittos';
 import type {
@@ -58,6 +60,7 @@ import type {
   PlaythroughWorldState,
   ScreenCallout,
 } from '../builders/playthroughWorld';
+import { citeText, createMinigameUi, ensureMinigameText, minigameText, STEP_MINIGAMES, type MinigameId, type MinigameUi } from './playthroughMinigames';
 
 export type PlaythroughPlayMode = 'first_person' | 'overhead' | 'story';
 export type OverheadAnglePreset = 'shoulder' | 'angled' | 'topdown';
@@ -145,7 +148,6 @@ export interface PlaythroughController {
 
 const ROT_LEFT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M4.5 5.5A5 5 0 1 1 3.4 9.6"/><polyline points="4.5 2.5 4.5 5.8 7.8 5.8"/></svg>';
 const ROT_RIGHT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M11.5 5.5A5 5 0 1 0 12.6 9.6"/><polyline points="11.5 2.5 11.5 5.8 8.2 5.8"/></svg>';
-const CHECK_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>';
 const INFO_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="vertical-align:-2px" aria-hidden="true"><circle cx="8" cy="8" r="6"/><line x1="8" y1="7.2" x2="8" y2="11.2"/><circle cx="8" cy="4.9" r="0.6" fill="currentColor" stroke="none"/></svg>';
 const TARGET_DOT_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex:none"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>';
 const navArrowSvg = (deg: number): string =>
@@ -176,7 +178,7 @@ function relativeArrow(
   targetAmos: Vec3,
   amahStandard: AmahStandardId = 'rav_chaim_naeh',
   /** The way that is left, through the gates (`routeToStation`). The arrow points along it, and the distance is its length. */
-  route: readonly (readonly [number, number])[] = [],
+  route: readonly Waypoint[] = [],
 ): { arrived: boolean; angleDeg: number; distM: number } {
   const { meters } = AMAH_STANDARDS[amahStandard];
   let distM = Math.max(0, Math.round(Math.hypot(targetAmos[0] - playerAmos[0], targetAmos[2] - playerAmos[2]) * meters));
@@ -303,7 +305,7 @@ export function createPlaythroughOverlay(
   let lastStationPos: Vec3 | null = null;
   /** The layout of the step in view, and the way that is left to its station from where the walker last was. */
   let stepLayout: StepWorldLayout | null = null;
-  let route: readonly (readonly [number, number])[] = [];
+  let route: readonly Waypoint[] = [];
   let routeFrom: readonly [number, number] = [NaN, NaN];
   const syncRoute = (): void => {
     if (!stepLayout) return;
@@ -367,15 +369,15 @@ export function createPlaythroughOverlay(
     }
   };
 
-  // Mini-game state (reset cleanly per step)
-  let sheepIdx = 0;
-  const sheepChecked = new Map<string, Set<string>>();
-  let sheepMsg: { ok: boolean; text: BilingualText; loc?: string; citation?: BilingualText } | null = null;
-  const bikkurimPacked = new Set<string>();
-  let bikkurimMsg: { ok: boolean; text: BilingualText; loc?: string } | null = null;
-  let payisStage: 'ready' | 'counting' | 'won' = 'ready';
-  let payisWrongMsg: { text: BilingualText; loc?: string; citation: BilingualText; sourceId?: string } | null = null;
-  let goralStage: 'ready' | 'shaken' | 'drawn' = 'ready';
+  /** The mini-game of the step in view. It is kept while its card is closed, and nothing in it runs then. */
+  let gameUi: MinigameUi | null = null;
+  /** What the player chose at the stations with a mini-game. Without a choice the game opens while walking, and the question in Story mode. */
+  let gameView: 'game' | 'question' | null = null;
+  let calmGames = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** When the last game was finished, so that a quick player's next tap does not land on "Continue". */
+  let solvedAt = -Infinity;
+  /** Goes up whenever the way to a station starts or ends, so an older walk of several legs cannot go on. */
+  let walkToken = 0;
 
   let toastTimer = 0;
   let hintTimer = 0;
@@ -555,17 +557,74 @@ export function createPlaythroughOverlay(
     completed,
   });
 
-  const resetMiniGames = (): void => {
-    sheepIdx = 0;
-    sheepChecked.clear();
-    sheepMsg = null;
-    bikkurimPacked.clear();
-    bikkurimMsg = null;
-    payisStage = 'ready';
-    payisWrongMsg = null;
-    goralStage = 'ready';
+  const dropGame = (): void => {
+    gameUi?.dispose();
+    gameUi = null;
+  };
+
+  const resetStation = (): void => {
+    dropGame();
+    solvedAt = -Infinity;
     activeTopicReply = null;
     bystanderTactileDone = false;
+  };
+
+  const stepGame = (): MinigameId | undefined => (spec && !completed ? STEP_MINIGAMES[spec.steps[stepIdx]!.id] : undefined);
+  /** The card shows the game and not the question. A step that was solved by the question does not start its game by itself. */
+  const showsGame = (): boolean => stepGame() !== undefined
+    && (gameView ?? (mode === 'story' ? 'question' : 'game')) === 'game'
+    && !(picked?.correct && !gameUi);
+
+  const openGame = (): MinigameUi => {
+    const id = stepGame()!;
+    if (gameUi?.id === id) return gameUi;
+    dropGame();
+    const eff = (): 'en' | 'he' => baseLang(lang);
+    const ui = createMinigameUi({
+      id,
+      lang: () => lang,
+      calm: calmGames,
+      candidate: (candidateId) => {
+        const cand = SHEEP_CANDIDATES.find((c) => c.id === candidateId)!;
+        const own = locPt()?.sheepCandidates[candidateId];
+        return {
+          name: own?.name ?? cand.name[eff()],
+          checks: Object.fromEntries(cand.checks.map((ch) => [ch.id, {
+            label: own?.checks[ch.id]?.label ?? ch.label[eff()],
+            finding: own?.checks[ch.id]?.finding ?? ch.finding[eff()],
+          }])),
+          reject: own?.rejectReason ?? cand.rejectReason[eff()],
+          cite: cand.citation[eff()],
+        };
+      },
+      fruit: (fruitId) => {
+        const item = BIKKURIM_ORCHARD_ITEMS.find((f) => f.id === fruitId)!;
+        return locPt()?.bikkurimItems[fruitId] ?? { label: item.label[eff()], note: item.note[eff()] };
+      },
+      sfx: (kind) => host.playSfx(kind),
+      effect: (kind) => host.triggerEffect(kind, lastStationPos ?? lastFeet),
+      onCalm: (on) => { calmGames = on; },
+      onDraw: () => scheduleCardScrollCue(),
+      onDone: () => {
+        const byKeys = ui.root.contains(document.activeElement);
+        solvedAt = performance.now();
+        solveCurrentStep();
+        card.scrollTop = 0;
+        if (byKeys) focusAction();
+      },
+    });
+    gameUi = ui;
+    return ui;
+  };
+
+  const chooseView = (view: 'game' | 'question'): void => {
+    if (!stepGame()) return;
+    gameView = view;
+    if (view === 'game') openGame();
+    host.playSfx('interact');
+    renderCard();
+    card.scrollTop = 0;
+    focusAction();
   };
 
   const solveCurrentStep = (choiceId?: string): void => {
@@ -694,7 +753,7 @@ export function createPlaythroughOverlay(
     const meta = PLAYTHROUGH_META[spec.id];
     const { step } = current();
     const total = spec.steps.length;
-    const dress = getDressNote(meta.role, era, props.has('bigdei_lavan'));
+    const dress = getDressNote(playerRoleForStep(spec.id, stepIdx), era, props.has('bigdei_lavan'));
 
     const eraOptions = meta.availableEras.map((e) =>
       `<option value="${e}"${e === era ? ' selected' : ''}>${esc(eraLabel(e))}</option>`,
@@ -747,143 +806,6 @@ export function createPlaythroughOverlay(
     compass.setAttribute('aria-label', stepText(step).title);
   };
 
-  /** Render hands-on Sheep Inspection (Bedikas Mumim) mini-game for Pesach Step 1! */
-  const renderSheepMiniGame = (isHe: boolean): string => {
-    const ui = ptUi();
-    const lp = locPt();
-    const eff = isHe ? 'he' : 'en';
-    const cand = SHEEP_CANDIDATES[sheepIdx]!;
-    const ovCand = (cId: string) => lp?.sheepCandidates[cId];
-    const checked = sheepChecked.get(cand.id) ?? new Set<string>();
-    const allChecked = cand.checks.every((ch) => checked.has(ch.id));
-    const foundBlemish = cand.checks.some((ch) => checked.has(ch.id) && !ch.ok);
-    const guideItems = lp?.sheepGuide ?? SHEEP_INSPECTION_GUIDE.map((g) => g[eff]);
-
-    return `
-      <details class="pt-guide-box">
-        <summary>${esc(ui?.sheepGuideTitle ?? (isHe ? 'מדריך בדיקת מומים: מה מחפשים בכבש?' : 'Halachic Guide: What to Look For'))}</summary>
-        <ul class="pt-guide-list">
-          ${guideItems.map((g) => `<li>${esc(g)}</li>`).join('')}
-        </ul>
-      </details>
-      <div class="pt-cand-tabs">
-        ${SHEEP_CANDIDATES.map((c, idx) => {
-          const st = sheepChecked.get(c.id);
-          const hasBad = st ? c.checks.some((ch) => st.has(ch.id) && !ch.ok) : false;
-          const allGood = st ? c.checks.every((ch) => st.has(ch.id) && ch.ok) : false;
-          const mark = hasBad ? ' ×' : allGood ? ` ${CHECK_SVG}` : '';
-          return `<button type="button" class="pt-cand-tab${idx === sheepIdx ? ' is-active' : ''}${hasBad ? ' is-bad' : ''}${allGood ? ' is-good' : ''}" data-pt-sheep-idx="${idx}">${esc(ovCand(c.id)?.name ?? c.name[eff])}${mark}</button>`;
-        }).join('')}
-      </div>
-      <div class="pt-cand-card">
-        <p class="pt-cand-sum">${esc(ovCand(cand.id)?.summary ?? cand.summary[eff])}</p>
-        <div class="pt-check-grid">
-          ${cand.checks.map((ch) => {
-            const done = checked.has(ch.id);
-            const cls = done ? (ch.ok ? ' is-ok' : ' is-bad') : '';
-            const icon = done ? (ch.ok ? `${CHECK_SVG} ` : '× ') : '• ';
-            return `<button type="button" class="pt-check-btn${cls}" data-pt-sheep-check="${ch.id}">${icon}${esc(ovCand(cand.id)?.checks[ch.id]?.label ?? ch.label[eff])}</button>`;
-          }).join('')}
-        </div>
-        ${sheepMsg ? `
-          <div class="pt-feedback ${sheepMsg.ok ? 'is-ok' : 'is-try'}">
-            <p class="pt-fb-text">${esc(sheepMsg.loc ?? sheepMsg.text[eff])}</p>
-            ${sheepMsg.citation ? `<div class="pt-fb-foot"><span class="pt-cite">${esc(sheepMsg.citation[eff])}</span></div>` : ''}
-          </div>
-        ` : ''}
-        <div class="pt-footer">
-          <button type="button" class="pt-btn pt-btn-primary" data-pt-sheep-pick ${foundBlemish ? 'disabled' : ''}>
-            ${esc(
-              foundBlemish
-                ? (ui?.sheepBlemishFound ?? (isHe ? 'נמצא פסול — בדוק כבש אחר' : 'Blemish Found — Inspect Another'))
-                : allChecked
-                  ? (ui?.sheepPickReady ?? (isHe ? 'בחר כבש זה לקרבן פסח!' : 'Choose This Lamb for Pesach!'))
-                  : (ui?.sheepPickPending ?? (isHe ? 'בחר כבש זה (בדוק כל 4 הסימנים)' : 'Select This Lamb (Check all 4 first)')),
-            )}
-          </button>
-        </div>
-      </div>
-    `;
-  };
-
-  /** Render hands-on Seven-Species Bikkurim Basket Builder for Shavuos Step 1! */
-  const renderBikkurimMiniGame = (isHe: boolean): string => {
-    const ui = ptUi();
-    const lp = locPt();
-    const eff = isHe ? 'he' : 'en';
-    const count = bikkurimPacked.size;
-    return `
-      <div class="pt-prompt">${esc(ui?.bikkurimPrompt(count) ?? (isHe ? `בחר 4 פירות משבעת המינים לטנא שלך (${count}/4):` : `Pack 4 valid Seven-Species fruits into your basket (${count}/4):`))}</div>
-      <div class="pt-check-grid">
-        ${BIKKURIM_ORCHARD_ITEMS.map((item) => {
-          const chosen = bikkurimPacked.has(item.id);
-          const lbl = lp?.bikkurimItems[item.id]?.label ?? item.label[eff];
-          return `<button type="button" class="pt-check-btn${chosen ? ' is-ok' : ''}" data-pt-fruit="${item.id}" ${chosen ? 'disabled' : ''}>${chosen ? `${CHECK_SVG} ` : '+ '}${esc(lbl)}</button>`;
-        }).join('')}
-      </div>
-      ${bikkurimMsg ? `
-        <div class="pt-feedback ${bikkurimMsg.ok ? 'is-ok' : 'is-try'}">
-          <p class="pt-fb-text">${esc(bikkurimMsg.loc ?? bikkurimMsg.text[eff])}</p>
-        </div>
-      ` : ''}
-    `;
-  };
-
-  /** Render hands-on Morning Payis Finger-Count Lottery for Kohen Step 2! */
-  const renderPayisMiniGame = (isHe: boolean): string => {
-    const ui = ptUi();
-    const eff = isHe ? 'he' : 'en';
-    return `
-    <div class="pt-prompt">${esc(ui?.payisPrompt ?? (isHe ? 'מעגל הפיס לתרומת הדשן — כיצד תשתתף במניין?' : 'Circle of Kohanim for Terumas HaDeshen — how do you join the count?'))}</div>
-    ${payisStage === 'ready' ? `
-      <div class="pt-choices">
-        <button type="button" class="pt-choice" data-pt-payis="one">${esc(ui?.payisOne ?? (isHe ? 'הושט אצבע אחת (אין מונין את ישראל לגולגולתם)' : 'Extend 1 Finger (never counting people directly)'))}</button>
-        <button type="button" class="pt-choice${payisWrongMsg ? ' is-wrong' : ''}" data-pt-payis="two">${esc(ui?.payisTwo ?? (isHe ? 'הושט שתי אצבעות להכפיל את הסיכוי' : 'Extend 2 Fingers to double your chances'))}</button>
-      </div>
-      ${payisWrongMsg ? `
-        <div class="pt-feedback is-try">
-          <p class="pt-fb-text">${esc(payisWrongMsg.loc ?? payisWrongMsg.text[eff])}</p>
-          <div class="pt-fb-foot">
-            <span class="pt-cite">${esc(payisWrongMsg.citation[eff])}</span>
-            ${payisWrongMsg.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${payisWrongMsg.sourceId}">${esc(ui?.sources ?? (isHe ? 'למקורות' : 'Sources'))}</button>` : ''}
-          </div>
-        </div>
-      ` : ''}
-    ` : `
-      <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(ui?.payisWon ?? (isHe ? 'הממונה מכריז ״שבעים ושבע!״ ומתחיל לספור סביב המעגל: 1... 24... 58... 77 — אצבעך זכתה בפיס!' : 'The Memuneh calls “77!” and counts around the circle: 1… 24… 58… 77 — your finger wins the Payis!'))}</p>
-      </div>
-      <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-payis="claim">${esc(ui?.payisClaim ?? (isHe ? 'קח את מחתת הכסף לתרומת הדשן' : 'Take the Silver Machtah Shovel'))}</button>
-      </div>
-    `}
-  `;
-  };
-
-  /** Render hands-on Yom Kippur Golden Kalpi Draw for Step 1! */
-  const renderGoralMiniGame = (isHe: boolean): string => {
-    const ui = ptUi();
-    return `
-    <div class="pt-prompt">${esc(ui?.goralPrompt ?? (isHe ? 'הגרלת שני השעירים לפני הקלפי:' : 'Drawing the Two Lots from the Kalpi:'))}</div>
-    ${goralStage === 'ready' ? `
-      <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="shake">${esc(ui?.goralShake ?? (isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi'))}</button>
-      </div>
-    ` : goralStage === 'shaken' ? `
-      <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(ui?.goralShaken ?? (isHe ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את שני הגורלות!' : 'The lots are mixed inside the urn. Plunge both hands in at once to draw!'))}</p>
-      </div>
-      <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="draw">${esc(ui?.goralDraw ?? (isHe ? 'העלה את שני הגורלות בשתי ידיך!' : 'Draw Both Lots!'))}</button>
-      </div>
-    ` : `
-      <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(ui?.goralDrawn ?? (isHe ? 'גורל ״לה׳״ עלה בימינך! הסגן קורא בשמחה: ״אישי כהן גדול, הגבה ימינך!״' : 'The lot “LaHashem” rose in your right hand! The Segan cries joyfully: “My master Kohen Gadol, raise your right hand high!”'))}</p>
-      </div>
-    `}
-  `;
-  };
-
   const focusAction = (): void => {
     if (card.hidden || sceneKeysBlocked()) return;
     if (collapsed) {
@@ -891,6 +813,7 @@ export function createPlaythroughOverlay(
       return;
     }
     const action = card.querySelector<HTMLElement>('[data-pt-advance], [data-pt-next-journey]')
+      ?? card.querySelector<HTMLElement>('.mg-actions button:enabled')
       ?? card.querySelector<HTMLElement>('button:enabled:not(.pt-mini-btn):not([data-pt-topic])')
       ?? card.querySelector<HTMLElement>('button:enabled');
     action?.focus({ preventScroll: true });
@@ -915,21 +838,39 @@ export function createPlaythroughOverlay(
 
   const renderCard = (): void => {
     const active = document.activeElement;
-    const key = active && card.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-pt-')) : null;
+    const inGame = active instanceof HTMLElement && gameUi !== null && gameUi.root.contains(active);
+    const key = active && !inGame && card.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-pt-')) : null;
     const value = key && active?.getAttribute(key);
-    drawCard();
+    const about = card.querySelector<HTMLDetailsElement>('[data-pt-about]')?.open ?? false;
+    const scroll = card.scrollTop;
+    const shown = drawCard();
+    card.classList.toggle('is-minigame', shown !== null);
+    wrap.classList.toggle('has-minigame', shown !== null);
+    gameUi?.setActive(shown !== null);
+    if (shown) {
+      const details = card.querySelector<HTMLDetailsElement>('[data-pt-about]');
+      if (details) details.open = about;
+      card.scrollTop = scroll;
+    }
     scheduleCardScrollCue();
-    if (!key || card.hidden) return;
+    if (card.hidden) return;
+    if (inGame) {
+      if (card.contains(active)) active.focus({ preventScroll: true });
+      else focusAction();
+      return;
+    }
+    if (!key) return;
     const replacement = [...card.querySelectorAll<HTMLElement>('button:enabled')].find(el => el.getAttribute(key) === value);
     if (replacement) replacement.focus({ preventScroll: true });
     else focusAction();
   };
 
-  const drawCard = (): void => {
+  /** Draws the card. Returns the mini-game when the card shows it. */
+  const drawCard = (): MinigameUi | null => {
     if (!spec) {
       setElHidden(card, true);
       card.innerHTML = '';
-      return;
+      return null;
     }
     const isHe = baseLang(lang) === 'he';
     const ui = ptUi();
@@ -969,7 +910,7 @@ export function createPlaythroughOverlay(
           <button type="button" class="pt-btn" data-pt-replay>${esc(ui?.replay ?? (isHe ? 'שחק שוב' : 'Replay'))}</button>
         </div>
       `;
-      return;
+      return null;
     }
 
     // Non-intrusive Temple Landmark inspection card (clicking buildings/vessels while walking!)
@@ -996,7 +937,7 @@ export function createPlaythroughOverlay(
           <button type="button" class="pt-src-link" data-pt-src="${entry.id}">${esc(ui?.fullSources ?? (isHe ? 'פתח מקורות מלאים' : 'Full Sources'))}</button>
         </div>
       `;
-      return;
+      return null;
     }
 
     // Bystander / Tactile Surroundings conversation & live directions card
@@ -1033,13 +974,13 @@ export function createPlaythroughOverlay(
           </div>
         </div>
       `;
-      return;
+      return null;
     }
 
     if (mode !== 'story' && !stationOpen) {
       setElHidden(card, true);
       card.innerHTML = '';
-      return;
+      return null;
     }
 
     setElHidden(card, false);
@@ -1054,12 +995,68 @@ export function createPlaythroughOverlay(
       ? (mode === 'story' ? (ui?.continueStory ?? (isHe ? 'המשך לשלב הבא' : 'Continue')) : (ui?.continueWalk ?? (isHe ? 'המשך ללכת לשלב הבא' : 'Continue Walking')))
       : (ui?.completeJourney ?? (isHe ? 'סיום המסע' : 'Complete Journey'));
 
-    // Interactive hands-on mini-games in 1st-Person / Overhead mode before step is solved!
-    const useSheepGame = mode !== 'story' && !canAdvance && step.id === 'pesach_acquire';
-    const useBikkurimGame = mode !== 'story' && !canAdvance && step.id === 'bikkurim_species';
-    const usePayisGame = mode !== 'story' && !canAdvance && step.id === 'kohen_payis';
-    const useGoralGame = mode !== 'story' && !canAdvance && step.id === 'yk_goralos';
-    const hasMiniGame = useSheepGame || useBikkurimGame || usePayisGame || useGoralGame;
+    const withGame = stepGame() !== undefined;
+    const game = !collapsed && showsGame() ? openGame() : null;
+    const words = minigameText(lang).ui;
+    const sourceLink = picked?.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${picked.sourceId}">${esc(ui?.sources ?? (isHe ? 'למקורות' : 'Sources'))}</button>` : '';
+    const topicsHtml = topics.length && (game || !canAdvance) ? `
+      <div class="pt-convo-wrap">
+        ${topics.map((tp) => `<button type="button" class="pt-convo-btn" data-pt-topic="${tp.id}">• ${esc(tp.ask[eff])}</button>`).join('')}
+      </div>
+      ${activeTopicReply ? `
+        <div class="pt-convo-reply">
+          <p>${esc(activeTopicReply.reply[eff])}</p>
+          ${activeTopicReply.citation ? `<span class="pt-cite">${esc(activeTopicReply.citation[eff])}</span>` : ''}
+        </div>
+      ` : ''}
+    ` : '';
+    const momentHtml = `
+      <div class="pt-loc">${esc(`${st.location} · ${eraLabel(era)}`)}</div>
+      <h3 class="pt-title">${esc(st.title)}</h3>
+      <p class="pt-body">${esc(mode === 'story' ? st.narrative : greetingText())}</p>
+      ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[eff])}</p>` : ''}
+      ${topicsHtml}
+    `;
+    const advanceHtml = canAdvance ? `
+      <div class="pt-footer">
+        <button type="button" class="pt-btn pt-btn-primary" data-pt-advance>${esc(nextBtnLabel)}</button>
+      </div>
+    ` : '';
+    const gameHtml = (): string => `
+      <div data-pt-game></div>
+      ${canAdvance && picked ? `
+        <div class="pt-lesson pt-feedback is-ok">
+          <h4>${esc(words.lesson)}</h4>
+          <p class="pt-fb-text"><b>${esc(choiceText(step.id, picked).label)}</b>${esc(choiceText(step.id, picked).feedback)}</p>
+          <div class="pt-fb-foot"><span class="pt-cite">${esc(picked.citation[eff])}</span>${sourceLink}</div>
+        </div>
+      ` : ''}
+      <details class="pt-about" data-pt-about>
+        <summary>${esc(words.about)}</summary>
+        ${momentHtml}
+        ${step.id === 'pesach_acquire' ? `<ul class="pt-guide-list">${(lp?.sheepGuide ?? SHEEP_INSPECTION_GUIDE.map((g) => g[eff])).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+      </details>
+      ${advanceHtml}
+    `;
+    const questionHtml = (): string => `
+      ${momentHtml}
+      ${withGame ? `<button type="button" class="pt-btn pt-game-offer" data-pt-gameview="game">${esc(words.play)}</button>` : ''}
+      <div class="pt-prompt">${esc(st.prompt)}</div>
+      <div class="pt-choices">
+        ${step.choices.map((c) => {
+          const isPicked = picked?.id === c.id;
+          const cls = isPicked ? (c.correct ? ' is-correct' : ' is-wrong') : (canAdvance && c.correct ? ' is-correct' : '');
+          return `<button type="button" class="pt-choice${cls}" data-pt-choice="${c.id}" ${canAdvance && !isPicked ? 'disabled' : ''}>${esc(choiceText(step.id, c).label)}</button>`;
+        }).join('')}
+      </div>
+      ${picked ? `
+        <div class="pt-feedback ${picked.correct ? 'is-ok' : 'is-try'}">
+          <p class="pt-fb-text">${esc(choiceText(step.id, picked).feedback)}</p>
+          <div class="pt-fb-foot"><span class="pt-cite">${esc(picked.citation[eff])}</span>${sourceLink}</div>
+        </div>
+      ` : ''}
+      ${advanceHtml}
+    `;
 
     card.innerHTML = `
       <div class="pt-head">
@@ -1074,51 +1071,10 @@ export function createPlaythroughOverlay(
         </div>
       </div>
       <div class="pt-bar"><i style="width:${((stepIdx + (canAdvance ? 1 : 0.2)) / total) * 100}%"></i></div>
-      ${collapsed ? `<div class="pt-collapsed-title">${esc(st.title)}</div>` : `
-        <div class="pt-loc">${esc(`${st.location} · ${eraLabel(era)}`)}</div>
-        <h3 class="pt-title">${esc(st.title)}</h3>
-        <p class="pt-body">${esc(mode === 'story' ? st.narrative : greetingText())}</p>
-        ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[eff])}</p>` : ''}
-        ${topics.length && !canAdvance ? `
-          <div class="pt-convo-wrap">
-            ${topics.map((tp) => `<button type="button" class="pt-convo-btn" data-pt-topic="${tp.id}">• ${esc(tp.ask[eff])}</button>`).join('')}
-          </div>
-          ${activeTopicReply ? `
-            <div class="pt-convo-reply">
-              <p>${esc(activeTopicReply.reply[eff])}</p>
-              ${activeTopicReply.citation ? `<span class="pt-cite">${esc(activeTopicReply.citation[eff])}</span>` : ''}
-            </div>
-          ` : ''}
-        ` : ''}
-        ${useSheepGame ? renderSheepMiniGame(isHe) :
-          useBikkurimGame ? renderBikkurimMiniGame(isHe) :
-            usePayisGame ? renderPayisMiniGame(isHe) :
-              useGoralGame ? renderGoralMiniGame(isHe) : `
-          <div class="pt-prompt">${esc(st.prompt)}</div>
-          <div class="pt-choices">
-            ${step.choices.map((c) => {
-              const isPicked = picked?.id === c.id;
-              const cls = isPicked ? (c.correct ? ' is-correct' : ' is-wrong') : (canAdvance && c.correct ? ' is-correct' : '');
-              return `<button type="button" class="pt-choice${cls}" data-pt-choice="${c.id}" ${canAdvance && !isPicked ? 'disabled' : ''}>${esc(choiceText(step.id, c).label)}</button>`;
-            }).join('')}
-          </div>
-        `}
-        ${!hasMiniGame && picked ? `
-          <div class="pt-feedback ${picked.correct ? 'is-ok' : 'is-try'}">
-            <p class="pt-fb-text">${esc(choiceText(step.id, picked).feedback)}</p>
-            <div class="pt-fb-foot">
-              <span class="pt-cite">${esc(picked.citation[eff])}</span>
-              ${picked.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${picked.sourceId}">${esc(ui?.sources ?? (isHe ? 'למקורות' : 'Sources'))}</button>` : ''}
-            </div>
-          </div>
-        ` : ''}
-        ${canAdvance ? `
-          <div class="pt-footer">
-            <button type="button" class="pt-btn pt-btn-primary" data-pt-advance>${esc(nextBtnLabel)}</button>
-          </div>
-        ` : ''}
-      `}
+      ${collapsed ? `<div class="pt-collapsed-title">${esc(st.title)}</div>` : game ? gameHtml() : questionHtml()}
     `;
+    if (game) card.querySelector('[data-pt-game]')!.replaceWith(game.root);
+    return game;
   };
 
   const syncWalkBodyClass = (): void => {
@@ -1171,11 +1127,18 @@ export function createPlaythroughOverlay(
     stationOpen = mode === 'story';
     openBystander = null;
     inspectedLandmark = null;
-    resetMiniGames();
+    walkToken++;
+    resetStation();
     applyCurrentScene(repositionWalker);
     lastAnnounced = '';
     announcer.textContent = '';
     renderAll();
+  };
+
+  /** The words of the games come with the pack of the language. Until it is here the card shows English, or Hebrew in Yiddish. */
+  const loadGameWords = (): void => {
+    const wanted = lang;
+    void ensureMinigameText(wanted).then(() => { if (spec && lang === wanted && !card.hidden) renderCard(); }, () => { /* the stand-in words stay */ });
   };
 
   const start = (id: PlaythroughId, eraOverride?: TempleEraId): void => {
@@ -1193,8 +1156,10 @@ export function createPlaythroughOverlay(
     lastDistHtml = '';
     lastPillText = '';
     nearestTarget = null;
+    gameView = null;
     enterStep(0, true);
     syncWalkBodyClass();
+    loadGameWords();
   };
 
   const close = (): void => {
@@ -1207,6 +1172,8 @@ export function createPlaythroughOverlay(
       return;
     }
     spec = null;
+    walkToken++;
+    resetStation();
     detailOpener = null;
     picked = null;
     completed = false;
@@ -1263,6 +1230,8 @@ export function createPlaythroughOverlay(
     const meta = PLAYTHROUGH_META[spec.id];
     if (!meta.availableEras.includes(nextEra) || nextEra === era) return;
     stopSpeech();
+    walkToken++;
+    resetStation();
     era = nextEra;
     syncReading();
     refreshSelection();
@@ -1309,15 +1278,23 @@ export function createPlaythroughOverlay(
     stationOpen = false;
     openBystander = null;
     inspectedLandmark = null;
-    host.startAutoWalk(routeToStation(layout, lastFeet[0], lastFeet[2]), Math.min(4.2, layout.interactRadius * 0.6), () => {
-      host.playSfx('interact');
-      collapsed = false;
-      stationOpen = true;
-      lastAnnounced = '';
-    announcer.textContent = '';
-    renderAll();
-      focusAction();
-    });
+    const legs = autoWalkLegs(routeToStation(layout, lastFeet[0], lastFeet[2]), Math.min(4.2, layout.interactRadius * 0.6));
+    const token = ++walkToken;
+    const walkLeg = (i: number): void => {
+      const { points, stopRadius } = legs[i]!;
+      host.startAutoWalk(points, stopRadius, () => {
+        if (token !== walkToken || !spec) return;
+        if (i + 1 < legs.length) { walkLeg(i + 1); return; }
+        host.playSfx('interact');
+        collapsed = false;
+        stationOpen = true;
+        lastAnnounced = '';
+        announcer.textContent = '';
+        renderAll();
+        focusAction();
+      });
+    };
+    walkLeg(0);
     isAutoWalking = true;
     lastAnnounced = '';
     announcer.textContent = '';
@@ -1535,121 +1512,6 @@ export function createPlaythroughOverlay(
     renderCard();
   };
 
-  const selectSheepIdx = (idx: number): void => {
-    sheepIdx = Math.max(0, Math.min(SHEEP_CANDIDATES.length - 1, idx));
-    sheepMsg = null;
-    host.playSfx('interact');
-    renderCard();
-  };
-
-  const checkSheepArea = (areaId: string): void => {
-    const cand = SHEEP_CANDIDATES[sheepIdx]!;
-    const area = cand.checks.find((ch) => ch.id === areaId);
-    if (!area) return;
-    let set = sheepChecked.get(cand.id);
-    if (!set) { set = new Set(); sheepChecked.set(cand.id, set); }
-    set.add(area.id);
-    host.playSfx(area.ok ? 'interact' : 'try_again');
-    const ovFinding = locPt()?.sheepCandidates[cand.id]?.checks[area.id]?.finding;
-    sheepMsg = {
-      ok: area.ok,
-      text: area.finding,
-      loc: ovFinding,
-      citation: area.ok ? undefined : cand.citation,
-    };
-    renderCard();
-  };
-
-  const pickSelectedSheep = (): void => {
-    const cand = SHEEP_CANDIDATES[sheepIdx]!;
-    const set = sheepChecked.get(cand.id) ?? new Set<string>();
-    if (!cand.valid) {
-      host.playSfx('try_again');
-      const ovReject = locPt()?.sheepCandidates[cand.id]?.rejectReason;
-      sheepMsg = {
-        ok: false,
-        text: cand.rejectReason,
-        loc: ovReject,
-        citation: cand.citation,
-      };
-      renderCard();
-      return;
-    }
-    if (set.size < 4) {
-      host.playSfx('try_again');
-      sheepMsg = {
-        ok: false,
-        text: {
-          en: 'Be thorough! Inspect all 4 areas (Age, Eyes, Ears, Legs) before certifying this lamb for the Altar!',
-          he: 'הקפד בבדיקה! בדוק את כל 4 הסימנים (גיל, עיניים, אוזניים, רגליים) לפני שתאשר את השה למזבח!',
-        },
-        loc: ptUi()?.sheepCheckAll,
-      };
-      renderCard();
-      return;
-    }
-    solveCurrentStep('lamb_valid');
-  };
-
-  const packBikkurimFruit = (fruitId: string): void => {
-    const item = BIKKURIM_ORCHARD_ITEMS.find((f) => f.id === fruitId);
-    if (!item) return;
-    const ovNote = locPt()?.bikkurimItems[item.id]?.note;
-    if (!item.valid) {
-      host.playSfx('try_again');
-      bikkurimMsg = { ok: false, text: item.note, loc: ovNote };
-      renderCard();
-      return;
-    }
-    bikkurimPacked.add(item.id);
-    host.playSfx('interact');
-    bikkurimMsg = { ok: true, text: item.note, loc: ovNote };
-    if (bikkurimPacked.size >= 4) solveCurrentStep('seven_species');
-    else renderCard();
-  };
-
-  const handlePayis = (val: string): void => {
-    if (val === 'two') {
-      if (!spec) return;
-      const wrong = current().step.choices.find((c) => c.id === 'two_fingers');
-      payisWrongMsg = wrong
-        ? {
-            text: wrong.feedback,
-            loc: locStep(current().step.id)?.choices[wrong.id]?.feedback,
-            citation: wrong.citation,
-            sourceId: wrong.sourceId,
-          }
-        : {
-          text: {
-            en: 'A healthy Kohen extends only one finger — extending two counts as one or is reserved only for the infirm (Yoma 23a). Try extending one finger!',
-            he: 'כהן בריא מוציא אצבע אחת בלבד — הוצאת שתי אצבעות מותרת רק לחולה ואינה נספרת כפליים (יומא כ״ג ע״א). נסה להושיט אצבע אחת!',
-          },
-          loc: ptUi()?.payisWrong,
-          citation: { en: 'Yoma 23a', he: 'יומא כ״ג ע״א' },
-        };
-      solveCurrentStep('two_fingers');
-    } else if (val === 'one') {
-      payisWrongMsg = null;
-      payisStage = 'counting';
-      host.playSfx('interact');
-      renderCard();
-    } else if (val === 'claim') {
-      payisWrongMsg = null;
-      solveCurrentStep('extend_one_finger');
-    }
-  };
-
-  const handleGoral = (val: string): void => {
-    if (val === 'shake') {
-      goralStage = 'shaken';
-      host.playSfx('coin');
-      renderCard();
-    } else if (val === 'draw') {
-      goralStage = 'drawn';
-      solveCurrentStep('raise_right_hand');
-    }
-  };
-
   const activateBystanderTactile = (): void => {
     if (!openBystander?.tactileAction) return;
     bystanderTactileDone = true;
@@ -1661,10 +1523,12 @@ export function createPlaythroughOverlay(
 
   const advanceOrCompleteStep = (): void => {
     if (!spec) return;
+    for (const prop of PROPS_LAID_DOWN[spec.steps[stepIdx]!.id] ?? []) props.delete(prop);
     if (stepIdx + 1 < spec.steps.length) {
       enterStep(stepIdx + 1, mode === 'story');
     } else {
       completed = true;
+      resetStation();
       recordPlaythroughCompleted(spec.id, badges);
       collapsed = false;
       stationOpen = true;
@@ -1729,19 +1593,7 @@ export function createPlaythroughOverlay(
     if ('ptTactile' in btn.dataset) { activateBystanderTactile(); return; }
     if (btn.dataset.ptTopic) { pickTopic(btn.dataset.ptTopic); return; }
 
-    // --- Mini-Game 1: Sheep Inspection (Bedikas Mumim) ---
-    if (btn.dataset.ptSheepIdx !== undefined) { selectSheepIdx(Number(btn.dataset.ptSheepIdx)); return; }
-    if (btn.dataset.ptSheepCheck) { checkSheepArea(btn.dataset.ptSheepCheck); return; }
-    if ('ptSheepPick' in btn.dataset) { pickSelectedSheep(); return; }
-
-    // --- Mini-Game 2: Bikkurim Seven-Species Basket ---
-    if (btn.dataset.ptFruit) { packBikkurimFruit(btn.dataset.ptFruit); return; }
-
-    // --- Mini-Game 3: Payis Lottery ---
-    if (btn.dataset.ptPayis) { handlePayis(btn.dataset.ptPayis); return; }
-
-    // --- Mini-Game 4: Yom Kippur Golden Kalpi ---
-    if (btn.dataset.ptGoral) { handleGoral(btn.dataset.ptGoral); return; }
+    if (btn.dataset.ptGameview) { chooseView(btn.dataset.ptGameview === 'game' ? 'game' : 'question'); return; }
 
     if ('ptReplay' in btn.dataset) {
       badges.length = 0;
@@ -1751,7 +1603,10 @@ export function createPlaythroughOverlay(
     }
     if (btn.dataset.ptNextJourney) { start(btn.dataset.ptNextJourney as PlaythroughId); return; }
     if (btn.dataset.ptSrc) { host.openSource(btn.dataset.ptSrc); return; }
-    if ('ptAdvance' in btn.dataset) { advanceOrCompleteStep(); return; }
+    if ('ptAdvance' in btn.dataset) {
+      if (performance.now() - solvedAt > 450) advanceOrCompleteStep();
+      return;
+    }
     const choiceId = btn.dataset.ptChoice;
     if (choiceId) {
       solveCurrentStep(choiceId);
@@ -1863,95 +1718,28 @@ export function createPlaythroughOverlay(
       const eraNote = step.note;
       const topics = interactMeta.topics;
       const canAdvance = picked?.correct === true;
-      const useSheepGame = !canAdvance && step.id === 'pesach_acquire';
-      const useBikkurimGame = !canAdvance && step.id === 'bikkurim_species';
-      const usePayisGame = !canAdvance && step.id === 'kohen_payis';
-      const useGoralGame = !canAdvance && step.id === 'yk_goralos';
+      // The panel has no picture, so a game that is played by eye gives way to the question of the step.
+      const game = !canAdvance && gameUi && showsGame() && !gameUi.game.byEye ? gameUi.game : null;
 
       heading = `${actorNameText()} — ${st.title}`;
-      body = mode === 'story' ? st.narrative : greetingText();
-      if (activeTopicReply) {
-        extraNote = activeTopicReply.reply[eff];
-      } else if (useSheepGame) {
-        const cand = SHEEP_CANDIDATES[sheepIdx]!;
-        const ovCand = lp?.sheepCandidates[cand.id];
-        extraNote = `${ovCand?.name ?? cand.name[eff]}: ${ovCand?.summary ?? cand.summary[eff]}`;
-      } else if (useBikkurimGame) {
-        extraNote = ui?.bikkurimPrompt(bikkurimPacked.size)
-          ?? (isHe
-            ? `בחר 4 פירות משבעת המינים (${bikkurimPacked.size}/4 נבחרו)`
-            : `Pack 4 Seven-Species fruits (${bikkurimPacked.size}/4 packed)`);
-      } else if (eraNote) {
-        extraNote = eraNote[eff];
-      }
+      body = game ? game.goal() : mode === 'story' ? st.narrative : greetingText();
+      if (activeTopicReply) extraNote = activeTopicReply.reply[eff];
+      else if (game) extraNote = game.note() || undefined;
+      else if (eraNote) extraNote = eraNote[eff];
 
-      if (useSheepGame) {
-        if (sheepMsg) feedback = { ok: sheepMsg.ok, text: sheepMsg.loc ?? sheepMsg.text[eff], citation: sheepMsg.citation?.[eff] };
-        const cand = SHEEP_CANDIDATES[sheepIdx]!;
-        const ovCand = lp?.sheepCandidates[cand.id];
-        const checked = sheepChecked.get(cand.id) ?? new Set<string>();
-        const foundBlemish = cand.checks.some((ch) => checked.has(ch.id) && !ch.ok);
-        SHEEP_CANDIDATES.forEach((c, idx) => {
-          buttons.push({ action: `sheep_idx:${idx}`, label: lp?.sheepCandidates[c.id]?.name ?? c.name[eff], active: idx === sheepIdx });
-        });
-        cand.checks.forEach((ch) => {
-          const done = checked.has(ch.id);
+      if (game) {
+        const { message } = game;
+        if (message) feedback = { ok: message.ok !== false, text: message.text(), citation: citeText(message, lang) || undefined };
+        for (const a of game.actions()) {
           buttons.push({
-            action: `sheep_check:${ch.id}`,
-            label: ovCand?.checks[ch.id]?.label ?? ch.label[eff],
-            active: done,
-            accent: done ? (ch.ok ? 'green' : 'red') : undefined,
-          });
-        });
-        buttons.push({
-          action: 'sheep_pick',
-          label: foundBlemish
-            ? (ui?.sheepBlemishFound ?? (isHe ? 'נמצא מום — בדוק כבש אחר' : 'Blemish Found'))
-            : (ui?.vrSheepCert ?? (isHe ? 'אשר כבש זה לקרבן פסח' : 'Certify This Lamb')),
-          accent: 'gold',
-          disabled: foundBlemish,
-        });
-      } else if (useBikkurimGame) {
-        if (bikkurimMsg) feedback = { ok: bikkurimMsg.ok, text: bikkurimMsg.loc ?? bikkurimMsg.text[eff] };
-        for (const item of BIKKURIM_ORCHARD_ITEMS) {
-          const chosen = bikkurimPacked.has(item.id);
-          buttons.push({
-            action: `fruit:${item.id}`,
-            label: lp?.bikkurimItems[item.id]?.label ?? item.label[eff],
-            active: chosen,
-            accent: chosen ? 'green' : undefined,
-            disabled: chosen,
+            action: `mg:${a.id}`,
+            label: a.row ? a.aria ?? a.label : a.label,
+            active: a.look === 'on' || a.look === 'ok',
+            accent: a.look === 'primary' ? 'gold' : a.look === 'ok' ? 'green' : a.look === 'bad' ? 'red' : undefined,
+            disabled: a.disabled,
           });
         }
-      } else if (usePayisGame) {
-        if (payisStage === 'ready') {
-          buttons.push(
-            { action: 'payis:one', label: ui?.vrPayisOne ?? (isHe ? 'הושט אצבע אחת (כהלכה)' : 'Extend 1 Finger'), accent: 'gold' },
-            { action: 'payis:two', label: ui?.payisTwo ?? (isHe ? 'הושט שתי אצבעות' : 'Extend 2 Fingers') },
-          );
-        } else {
-          feedback = {
-            ok: true,
-            text: ui?.vrPayisWon
-              ?? (isHe
-                ? 'הממונה הכריז ״שבעים ושבע!״ ואצבעך זכתה בפיס לתרומת הדשן!'
-                : 'The Memuneh called “77!” and your finger won the Payis lottery!'),
-          };
-          buttons.push({ action: 'payis:claim', label: ui?.payisClaim ?? (isHe ? 'קח את מחתת הכסף' : 'Take Silver Machtah'), accent: 'gold' });
-        }
-      } else if (useGoralGame) {
-        if (goralStage === 'ready') {
-          buttons.push({ action: 'goral:shake', label: ui?.goralShake ?? (isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi'), accent: 'gold' });
-        } else {
-          feedback = {
-            ok: true,
-            text: ui?.goralShaken
-              ?? (isHe
-                ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את גורל לה׳!'
-                : 'Lots mixed in the urn. Plunge both hands at once to draw!'),
-          };
-          buttons.push({ action: 'goral:draw', label: ui?.vrGoralDraw ?? (isHe ? 'העלה את שני הגורלות' : 'Draw Both Lots'), accent: 'gold' });
-        }
+        buttons.push({ action: 'gameview:question', label: minigameText(lang).ui.question });
       } else {
         if (picked) {
           feedback = { ok: picked.correct, text: choiceText(step.id, picked).feedback, citation: picked.citation[eff] };
@@ -1968,9 +1756,10 @@ export function createPlaythroughOverlay(
             disabled: canAdvance && !isPicked,
           });
         }
+        if (stepGame() && !canAdvance && !showsGame()) buttons.push({ action: 'gameview:game', label: minigameText(lang).ui.play });
       }
 
-      if (!canAdvance) {
+      if (!canAdvance && !game) {
         for (const tp of topics.slice(0, 2)) {
           buttons.push({ action: `topic:${tp.id}`, label: tp.ask[eff], active: activeTopicReply?.ask.en === tp.ask.en });
         }
@@ -2018,11 +1807,8 @@ export function createPlaythroughOverlay(
       lang,
       distText,
       picked?.id ?? '',
-      sheepIdx,
-      sheepChecked.get(SHEEP_CANDIDATES[sheepIdx]?.id ?? '')?.size ?? 0,
-      bikkurimPacked.size,
-      payisStage,
-      goralStage,
+      stationOpen && showsGame(),
+      gameUi?.revision ?? 0,
       bystanderTactileDone,
       activeTopicReply?.ask.en ?? '',
       nearestTarget?.info.id ?? '',
@@ -2088,12 +1874,13 @@ export function createPlaythroughOverlay(
     if (action.startsWith('gesture:')) { runQuickAction(action.slice(8)); return; }
     if (action.startsWith('topic:')) { pickTopic(action.slice(6)); return; }
     if (action.startsWith('choice:')) { solveCurrentStep(action.slice(7)); return; }
-    if (action.startsWith('sheep_idx:')) { selectSheepIdx(Number(action.slice(10))); return; }
-    if (action.startsWith('sheep_check:')) { checkSheepArea(action.slice(12)); return; }
-    if (action === 'sheep_pick') { pickSelectedSheep(); return; }
-    if (action.startsWith('fruit:')) { packBikkurimFruit(action.slice(6)); return; }
-    if (action.startsWith('payis:')) { handlePayis(action.slice(6)); return; }
-    if (action.startsWith('goral:')) { handleGoral(action.slice(6)); return; }
+    if (action.startsWith('gameview:')) { chooseView(action.slice(9) === 'game' ? 'game' : 'question'); return; }
+    if (action.startsWith('mg:')) {
+      // A panel in the headset has no clock to follow and no finger to hold down, so the game is played in turns.
+      gameUi?.setCalm(true);
+      gameUi?.act(action.slice(3));
+      return;
+    }
     if (action.startsWith('next_journey:')) { start(action.slice(13) as PlaythroughId); }
   };
 
@@ -2105,7 +1892,10 @@ export function createPlaythroughOverlay(
       lastDistKey = '';
       lastDistHtml = '';
       lastPillText = '';
-      if (spec) renderAll();
+      if (!spec) return;
+      renderAll();
+      gameUi?.refresh();
+      loadGameWords();
     },
     syncSound(on: boolean) {
       if (sfxOn === on) return;
@@ -2128,6 +1918,7 @@ export function createPlaythroughOverlay(
       window.clearTimeout(toastTimer);
       window.clearTimeout(hintTimer);
       stopSpeech();
+      dropGame();
       narrator?.dispose();
       narrator = null;
       if (cardCueRaf) window.cancelAnimationFrame(cardCueRaf);
@@ -2135,7 +1926,7 @@ export function createPlaythroughOverlay(
       window.removeEventListener('resize', scheduleCardScrollCue);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointermove', onPointerDrag);
-      document.body.classList.remove('pt-active', 'has-playthrough-walk');
+      document.body.classList.remove('pt-active', 'has-playthrough-walk', 'has-pt-modal');
       wrap.remove();
     },
   };

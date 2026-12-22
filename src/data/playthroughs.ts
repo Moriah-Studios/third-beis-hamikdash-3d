@@ -360,8 +360,8 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         title: { en: 'Carrying the Pesach to Your Chaburah', he: 'נשיאת קרבן הפסח אל החבורה' },
         location: { en: 'Leaving Har HaBayis at Twilight', he: 'יציאה מהר הבית לעת ערב' },
         narrative: {
-          en: 'Golden dusk settles across Jerusalem as thousands of pilgrims exit with their flayed Pesach lambs slung cleanly over their shoulders, heading to rooftop ovens across the Upper and Lower City to eat the Pesach with Matzah and Maror.',
-          he: 'דמדומי ערב זהובים יורדים על ירושלים. רבבות עולי רגל יוצאים עם קרבנות הפסח על כתפיהם אל תנורי הצלייה שבעיר העליונה והתחתונה לסעוד את הפסח על מצות ומרורים.',
+          en: 'Golden dusk settles across Jerusalem as thousands of pilgrims exit with their flayed Pesach lambs slung cleanly over their shoulders, heading to the clay ovens in the courtyards of the Upper and Lower City to roast the Pesach and eat it with Matzah and Maror.',
+          he: 'דמדומי ערב זהובים יורדים על ירושלים. רבבות עולי רגל יוצאים עם קרבנות הפסח על כתפיהם אל תנורי החרס שבחצרות העיר העליונה והתחתונה, לצלות את הפסח ולאכלו על מצות ומרורים.',
         },
         prompt: { en: 'How must the Korban Pesach be prepared tonight?', he: 'כיצד יש להכין את קרבן הפסח הלילה?' },
         lighting: 'twilight',
@@ -928,7 +928,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
       en: 'Draw living water from the Shiloach Spring, pour Nisuch HaMayim, and celebrate under 50-amah golden lamps',
       he: 'שאב מים חיים מהשילוח, נסך על קרן המזבח ושמח תחת המנורות בנות חמישים האמה',
     },
-    roleBadge: { en: 'Sukkos Joy', he: 'שמחת החג' },
+    roleBadge: { en: 'Kohen of the Water Drawing', he: 'הכהן השואב' },
     completionTitle: { en: 'Pure Simchas Beis HaShoevah!', he: 'מי שלא ראה שמחת בית השואבה לא ראה שמחה מימיו!' },
     completionSummary: {
       en: 'You drew three luggin of Shiloach spring water in the golden flask, entered Sha’ar HaMayim to triple trumpet blasts, witnessed Nisuch HaMayim at the SW horn, and danced under the blazing golden lampstands of Ezras Nashim.',
