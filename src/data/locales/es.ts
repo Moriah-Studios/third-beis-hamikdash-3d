@@ -59,6 +59,8 @@ export const LOCALE_ES = {
     immersiveUiToggle: 'Interfaz mínima',
     welcomeExploreToast: 'Arrastra para explorar · Pulsa una estructura o persona · ? para atajos',
     overheardVoicesHint: 'Mostrar globos de diálogo de kohanim y peregrinos cercanos',
+    listenIn: 'Escuchar de cerca',
+    listenInHint: 'Oiga los 3 Batei Din y a la gente a su alrededor, en inglés',
     cardMore: 'Detalles',
     cardLess: 'Menos',
     personArchetypeBadge: 'Figura halájica representativa',

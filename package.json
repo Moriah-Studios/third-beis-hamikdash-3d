@@ -15,6 +15,7 @@
     "export:engine": "node scripts/export-engine-pack.mjs",
     "ratchet": "node scripts/ratchet.mjs",
     "audit:coplanar": "node scripts/audit-coplanar.mjs",
+    "audio:voices:dry": "node scripts/generate-voice-tracks.mjs --dry-run",
     "verify:formal": "node scripts/verify-formal.mjs",
     "profile:overdraw": "node scripts/profile-overdraw.mjs",
     "profile:transitions": "node scripts/profile-overdraw.mjs --mode=transitions",

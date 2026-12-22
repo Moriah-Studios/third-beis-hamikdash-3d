@@ -96,7 +96,7 @@ async function collectPublicAssets(
     try {
       const st = await fsApi.stat(full);
       if (st.isDirectory()) out.push(...(await collectPublicAssets(fsApi, full, rel)));
-      else if (RUNTIME_FILE.test(name)) out.push(rel);
+      else if (RUNTIME_FILE.test(name) || /^audio\/voices\/.+\/manifest\.json$/.test(rel)) out.push(rel);
     } catch {
       // Skip unreadable entries.
     }

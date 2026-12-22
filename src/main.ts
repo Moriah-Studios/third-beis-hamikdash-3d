@@ -2135,6 +2135,8 @@ async function boot(): Promise<Temple> {
         eng.onChange((st) => {
           playthroughCtrl?.syncSound(st.enabled);
           storyTheater?.syncSound(st.enabled);
+          if (st.enabled) void ensureListenIn().catch(console.error);
+          listenIn?.syncSound();
           if (started) hud.sync();
         });
         return eng;
@@ -2844,7 +2846,7 @@ async function boot(): Promise<Temple> {
 
   // Lazy-loaded Sanctuary Cutaway (roof-off Heichal/Devir, glowing Amah Traksin Z-path & architectural schematics).
   let cutawayPrevCam: { pos: Vec3; target: Vec3; fov: number } | null = null;
-  let closeCompetingStartOverlays: (except: 'cutaway' | 'person' | 'compare' | 'kedushah') => void = () => {};
+  let closeCompetingStartOverlays: (except: 'cutaway' | 'person' | 'compare' | 'kedushah' | 'listen') => void = () => {};
   let storyReturnFocus: HTMLElement | null = null;
   let storyToken = 0;
   let studioReturnFocus: HTMLElement | null = null;
@@ -4962,12 +4964,81 @@ async function boot(): Promise<Temple> {
       personHaloMat.opacity = 0.68 + 0.22 * (0.5 + 0.5 * Math.sin(elapsedSec * 4.2));
     }
   };
+
+  // "Listen In" and its soundscape load when sound is first turned on, or when the panel is opened.
+  let listenIn: import('./ui/listenInPanel').ListenInController | undefined;
+  let listenInLoad: Promise<import('./ui/listenInPanel').ListenInController> | undefined;
+  let listenClock = -Infinity;
+  const listenFrame: import('./engine/spatialSoundscape').SoundscapeFrame = {
+    listener: engine.camera.position, era, night: false, holyDay: false, scale: 1, reading: {},
+    interior: false, tunnel: false, blocked: false, quiet: false,
+  };
+  const syncListenFrame = (): typeof listenFrame => {
+    const f = listenFrame;
+    const inVr = vr?.isPresenting;
+    f.listener = inVr ? vrHeadPos : engine.camera.position;
+    f.era = era;
+    f.scale = temples.scale.x;
+    f.interior = !engine.visibility.exteriorVisible;
+    f.tunnel = film.isCameraInTunnel(inVr ? vrHeadPos : undefined);
+    f.blocked = Boolean(avodahBypass() || keilimUi?.active);
+    f.quiet = film.playing || Boolean(personCardCtrl?.openKey) || !lifeAllowed();
+    const now = performance.now();
+    if (now - listenClock > 1000) {
+      listenClock = now;
+      f.night = avodahWindowForHour(film.solarHour, liveHourOn || following ? liveSunsetHour() : undefined).isNight;
+      f.holyDay = liveHolyDay();
+      f.reading = { sheniChambersOrder: shittah.sheniChambersOrder, ezrasNashimThird: shittah.ezrasNashim === 'included' };
+    }
+    return f;
+  };
+  const ensureListenIn = (): Promise<import('./ui/listenInPanel').ListenInController> => (listenInLoad ??= import('./ui/listenInPanel').then((mod) => {
+    listenIn = mod.createListenInController(ui, lang, {
+      getEngine: () => audioEngine,
+      getFrame: syncListenFrame,
+      isMutedByUser: () => userMutedAudio,
+      setSound(on) { void setUnifiedSound(on).catch(console.error); },
+      isHrtfOn: () => audioEngine?.state.hrtf ?? mixerPreview.hrtf,
+      setHrtf: (on) => actions.setAudioHrtf?.(on),
+      onBeforeListen() {
+        prepareStudy();
+        closeCompetingStartOverlays('listen');
+      },
+      onFlyNear(view) {
+        openExplore();
+        moveCamera(view);
+      },
+      onOpenSource: (id) => openSource(id),
+      isDrawerOrModalOpen: () => hud.overlayOpen || actions.state.studyModalOpen,
+    });
+    return listenIn;
+  }).catch((error: unknown) => {
+    listenInLoad = undefined;
+    throw error;
+  }));
+  const openListenIn = async (scriptId?: string): Promise<void> => {
+    // Sound has to start inside the gesture, before the panel has loaded.
+    if (scriptId && !userMutedAudio && !audioEngine?.enabled) void setUnifiedSound(true).catch(console.error);
+    const panel = await ensureListenIn();
+    if (hud.mode !== 'full') hud.setMode('full');
+    panel.open(scriptId);
+  };
+  let listenScripts: typeof import('./data/audioScriptsEn') | undefined;
+  /** The scene of "Listen In" in which this person speaks, if there is one in this era. */
+  const sceneOfPerson = (personKey: string, sourceId: string): string | undefined => {
+    const person = personKey.startsWith('kohen:') ? undefined : life?.getPersonWorldState(personKey);
+    const f = syncListenFrame();
+    const { x, y, z } = person ?? f.listener;
+    return listenScripts?.sceneForPerson([sourceId, person?.stationId], era, f.reading, worldMetersToTempleAmos(x, y, z, f.scale))?.id;
+  };
   const ensurePersonCard = (): Promise<void> => {
     if (personCardCtrl && livingPersonasMod) return Promise.resolve();
     personCardLoad ??= Promise.all([
       import('./ui/personCard'),
       import('./data/livingPersonas'),
-    ]).then(([cardMod, dataMod]) => {
+      import('./data/audioScriptsEn'),
+    ]).then(([cardMod, dataMod, scripts]) => {
+      listenScripts = scripts;
       livingPersonasMod = dataMod;
       personCardCtrl ??= cardMod.createPersonCardController(ui, lang, {
         onInteract(pk) {
@@ -4991,6 +5062,8 @@ async function boot(): Promise<Temple> {
         onNoVoice(msg) { hud.toast(msg, 5500); },
         getOverheardVoices: () => overheardVoices,
         onToggleOverheardVoices() { setOverheardVoices(!overheardVoices); hud.sync(); },
+        canListenIn: (pk, sourceId) => Boolean(sceneOfPerson(pk, sourceId)),
+        onListenIn(pk, sourceId) { void openListenIn(sceneOfPerson(pk, sourceId)).catch(studyError); },
         onSpeakingChange(speaking) {
           audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
           audioEngine?.setDuck('music', speaking ? 0.18 : 1);
@@ -5146,6 +5219,7 @@ async function boot(): Promise<Temple> {
     passportModal?.setLanguage(next);
     shiurStudio?.setLanguage(next);
     personCardCtrl?.setLanguage(next);
+    listenIn?.setLanguage(next);
     syncStoryFrame();
     // Rebuild the drawer once its translations are available. Rendering it
     // earlier leaves an open source card cached with the fallback language.
@@ -6039,6 +6113,7 @@ async function boot(): Promise<Temple> {
     if (except !== 'person' && personCardCtrl?.openKey) personCardCtrl.close();
     if (except !== 'compare' && compareBar?.isOpen()) compareBar.close();
     if (except !== 'kedushah' && kedushahOn) setKedushah(false);
+    if (except !== 'listen') listenIn?.close();
   };
 
   // --- Visual Context & Lenses (5 lazy-loaded overlay modules, 0 startup cost) ---
@@ -6705,6 +6780,10 @@ async function boot(): Promise<Temple> {
         hud.sync();
         return true;
       }
+      if (listenIn?.isOpen) {
+        listenIn.close();
+        return true;
+      }
       if (compareBar?.isOpen()) {
         compareBar.close();
         hud.sync();
@@ -6820,6 +6899,10 @@ async function boot(): Promise<Temple> {
     printSheet() { void printSheet().catch(studyError); },
     openPassport(options) { void openPassport(options).catch(studyError); },
     openGuidedTour() { void openGuidedTour().catch(studyError); },
+    openListenIn(toggle) {
+      if (toggle && listenIn?.isOpen) listenIn.close();
+      else void openListenIn().catch(studyError);
+    },
     openShiur() { void loadShiur().then((studio) => studio.openLibrary()).catch(studyError); },
     openSpotlight({ action, era: next, sourceId }) {
       prepareStudy();
@@ -7031,6 +7114,8 @@ async function boot(): Promise<Temple> {
       keilimControls.dispose();
       keilimControls = undefined;
     }
+    listenIn?.dispose();
+    listenIn = undefined;
     personHaloGeo.dispose();
     personHaloMat.dispose();
     personHaloMesh.removeFromParent();
@@ -7627,6 +7712,7 @@ async function boot(): Promise<Temple> {
         if (audio && audioEngine?.enabled) {
           audioEngine.syncListener(engine.camera);
           audio.update(engine.camera.position, { era, studioActive: true });
+          listenIn?.update(dt);
         }
         engine.renderer.info.reset();
         engine.render();
@@ -7709,6 +7795,7 @@ async function boot(): Promise<Temple> {
         sound.dayOfWeek = moment?.hebrewDate.dayOfWeek ?? liveNow().getDay();
         sound.studioActive = false;
         audio.update(vr?.isPresenting ? vrHeadPos : engine.camera.position, sound);
+        listenIn?.update(dt);
       }
       // Live Character Card phase tracking & 3D selection highlight updated before draw() for zero 1-frame lag.
       if (personCardCtrl?.openKey) {

@@ -177,6 +177,8 @@ export interface HudActions {
   onHudModeChange?(mode: HudMode): void;
   openSpotlight(spotlight: WeeklyParshaSpotlight): void;
   openGuidedTour(): void;
+  /** The dock button closes what it opened. The other launchers only open. */
+  openListenIn?(toggle?: boolean): void;
   openShiur(): void;
   openPassport(options?: { focusOffline?: boolean }): void;
   openShittahCompare?(): void;
@@ -403,6 +405,7 @@ const ICONS = {
   bookmark: icon('<path d="M5 3.5h10v13l-5-3-5 3z"/>'),
   vr: icon('<path d="M2 6.5Q2 5 4 5h12q2 0 2 1.5v7q0 1.5-2 1.5h-2.5L11 12.5H9L6.5 15H4q-2 0-2-1.5z"/><circle cx="6" cy="9.5" r="1.4"/><circle cx="14" cy="9.5" r="1.4"/>'),
   sound: icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="wave" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/>'),
+  ear: icon('<path d="M6.2 8a3.9 3.9 0 0 1 7.8 0c0 3.2-3.2 3.9-3.2 6.6A2.4 2.4 0 0 1 6.6 16"/><path d="M8.4 8.2a1.7 1.7 0 0 1 3.4 0c0 1.2-1.4 1.6-1.4 2.7"/>'),
   feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
   share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
   export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
@@ -530,6 +533,9 @@ function template(lang: Lang): string {
     <button type="button" data-ref="modeFilm">${w('film')}</button>
     <button type="button" data-ref="modeExplore">${w('explore')}</button>
     <button type="button" data-walk data-ref="walk" title="${w('walkHint')}">${w('walk')}</button>
+  </div>
+  <div class="hud-segment hud-modes">
+    <button type="button" class="hud-listen" data-ref="listenInDock" style="display:grid;place-items:center;min-width:44px" aria-expanded="false" title="${w('listenInHint')}" aria-label="${w('listenIn')}">${ICONS.ear}</button>
   </div>
 </div>
 
@@ -660,6 +666,7 @@ function template(lang: Lang): string {
       </article>
       <button type="button" class="hud-button hud-button-gold hud-story-spotlight" data-ref="storySpotlight" hidden></button>
       <button type="button" class="hud-button" data-ref="guidedTour">${w('guidedTour')}</button>
+      <button type="button" class="hud-button" data-ref="listenIn" title="${w('listenInHint')}">${w('listenIn')}</button>
       <button type="button" class="hud-button" data-ref="shiur">${w('shiurBuilder')}</button>
       <button type="button" class="hud-button" data-ref="passport">${w('learningPassport')}</button>
     </div>
@@ -790,6 +797,8 @@ function template(lang: Lang): string {
         </details>
         <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="false">${w('overheardVoicesToggle')}</button>
         <p class="hud-setting-hint">${w('overheardVoicesHint')}</p>
+        <button type="button" class="hud-button" data-ref="listenInSettings">${w('listenIn')}</button>
+        <p class="hud-setting-hint">${w('listenInHint')}</p>
         ${group('settingsGroupStudy', 'Study & Classroom', 'לימוד וכיתה')}
         <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
         <button type="button" class="hud-button" data-ref="shiurSettings">${w('shiurBuilder')}</button>
@@ -3423,6 +3432,9 @@ export class TempleHUD {
       launch();
     });
     study('guidedTour', this.actions.openGuidedTour);
+    study('listenIn', () => this.actions.openListenIn?.());
+    study('listenInSettings', () => this.actions.openListenIn?.());
+    study('listenInDock', () => this.actions.openListenIn?.(true));
     study('shiur', this.actions.openShiur);
     study('passport', () => this.actions.openPassport());
     study('shiurSettings', this.actions.openShiur);

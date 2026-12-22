@@ -513,7 +513,8 @@ export class SourcePicker {
           && instanced.instanceMatrix.usage === THREE.DynamicDrawUsage
           && instanceCount <= cached.instanceCount
           && now - cached.lastBoxTime < 400;
-        if (instanceChanged && (!reuseDynamicBox || !instanced.boundingBox)) {
+        const ownBox = instanced.boundingBox !== null && Object.hasOwn(mesh, 'raycast');
+        if (instanceChanged && !ownBox && (!reuseDynamicBox || !instanced.boundingBox)) {
           instanced.computeBoundingBox();
           cached.lastBoxTime = now;
         }

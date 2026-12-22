@@ -430,6 +430,8 @@ const messages: Record<string, readonly [string, string]> = {
   showPeopleToggle: ['People in Scene', 'דמויות בסצנה'],
   overheardVoicesToggle: ['Overheard Voices', 'קולות מהסביבה'],
   overheardVoicesHint: ['Show floating speech bubbles from nearby Kohanim & pilgrims', 'הצגת בועות דיבור מכהנים ועולי רגל קרובים'],
+  listenIn: ['Listen In', 'האזנה מקרוב'],
+  listenInHint: ['Hear the 3 Batei Din and the people around you, in English', 'האזינו לשלושת בתי הדין ולאנשים שסביבכם, באנגלית'],
   immersiveUiToggle: ['Minimal Interface', 'תצוגה נקייה'],
   welcomeExploreToast: ['Drag to explore · Click any structure or person · ? for shortcuts', 'גררו לסיור · לחצו על מבנה או דמות · סימן שאלה לקיצורים'],
   cardMore: ['Details', 'פרטים'],

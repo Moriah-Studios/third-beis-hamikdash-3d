@@ -1,0 +1,326 @@
+/* Listen In. Loaded with src/ui/listenInPanel.ts. The colours and the z-index tokens are in main.css. */
+
+.listen-in,
+.listen-near {
+  color: var(--hud-ivory);
+  font-family: var(--font-ui);
+  pointer-events: auto;
+}
+.listen-in[hidden],
+.listen-in [hidden],
+.listen-near[hidden] { display: none !important; }
+
+/* It stands where the card of a person stands, above the Film | Explore | Walk pill. Only one of the two is open. */
+.listen-in {
+  position: absolute;
+  z-index: var(--z-overlay-bar);
+  inset-inline-start: var(--hud-edge);
+  bottom: max(64px, calc(env(safe-area-inset-bottom) + 62px));
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 24px));
+  height: min(70vh, 560px);
+  height: min(70dvh, 560px);
+  padding: 12px 14px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.li-head { display: flex; align-items: center; gap: 8px; flex: none; }
+.li-titles { flex: 1; min-width: 0; }
+.li-title {
+  margin: 0;
+  color: #fff6db;
+  font: 600 1.15rem/1.25 var(--font-display);
+}
+.li-title:lang(he),
+.li-title:lang(yi) { font-family: var(--font-hebrew); font-size: 1.3rem; }
+.li-where { margin: 2px 0 0; color: var(--hud-gold); font-size: 0.78rem; line-height: 1.35; }
+
+.listen-in button {
+  border: 1px solid var(--hud-hair);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--hud-ivory);
+  font: inherit;
+  cursor: pointer;
+}
+.listen-in button:hover { border-color: var(--hud-gold); }
+.listen-in button:focus-visible,
+.listen-near:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: 2px; }
+.li-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 50%;
+}
+[dir='rtl'] .li-back svg { transform: scaleX(-1); }
+.li-icon[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.li-play { min-width: 46px; background: rgba(224, 190, 90, 0.2) !important; border-color: var(--hud-gold) !important; color: #fff6db !important; }
+.li-chip {
+  min-height: 34px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem !important;
+}
+.li-chip[aria-pressed='true'] { background: rgba(224, 190, 90, 0.2); border-color: var(--hud-gold); color: #fff6db; }
+.li-chip[aria-pressed]::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.li-chip[aria-pressed='true']::before { background: var(--hud-gold); border-color: var(--hud-gold); }
+
+/* The list */
+.li-browse, .li-scene { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-top: 10px; }
+.li-tabs { display: flex; flex: none; gap: 4px; border-bottom: 1px solid var(--hud-hair); }
+.li-tabs [role='tab'] {
+  flex: 1;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--hud-dim);
+  font-size: 0.84rem;
+}
+.li-tabs [aria-selected='true'] { border-bottom-color: var(--hud-gold); color: #fff6db; font-weight: 600; }
+.li-list,
+.li-lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.45) transparent;
+}
+.li-list { padding: 8px 2px; }
+.li-lede { margin: 0 0 8px; color: var(--hud-dim); font-size: 0.76rem; line-height: 1.45; }
+.li-list h3 { margin: 12px 0 4px; color: var(--hud-gold); font: 600 0.8rem/1.35 var(--font-ui); }
+.li-list ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.li-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  text-align: start;
+}
+.li-row-icon { flex: none; padding-top: 1px; color: var(--hud-gold); }
+.li-row-text { display: grid; gap: 3px; min-width: 0; }
+.li-row strong,
+.li-away strong { color: #fff6db; font-size: 0.94rem; font-weight: 600; line-height: 1.3; }
+.li-row-sum { color: var(--hud-dim); font-size: 0.78rem; line-height: 1.42; }
+.li-row-meta { display: flex; flex-wrap: wrap; gap: 3px 10px; color: var(--hud-dim); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.li-row-meta em { font-style: normal; }
+.li-row-meta em.is-now { color: #a9dfa0; }
+.li-away { display: grid; gap: 2px; padding: 6px 11px; font-size: 0.76rem; }
+.li-away strong { color: var(--hud-dim); font-size: 0.86rem; }
+.li-away span { color: var(--hud-dim); }
+.li-overhear { align-self: flex-start; flex: none; margin-top: 8px; }
+
+/* The scene */
+.li-now { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; }
+.li-speaker {
+  margin: 0;
+  min-width: 0;
+  padding: 3px 11px;
+  border: 1px solid rgba(224, 190, 90, 0.5);
+  border-radius: 999px;
+  background: rgba(224, 190, 90, 0.14);
+  color: #f6d878;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.li-near { display: inline-flex; flex: none; align-items: center; gap: 7px; color: var(--hud-dim); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.li-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.li-bars b { width: 3px; border-radius: 1px; background: rgba(246, 239, 224, 0.26); }
+.li-bars b:nth-child(1) { height: 5px; }
+.li-bars b:nth-child(2) { height: 8px; }
+.li-bars b:nth-child(3) { height: 11px; }
+.li-bars b:nth-child(4) { height: 14px; }
+[data-strength='1'] .li-bars b:nth-child(-n + 1),
+[data-strength='2'] .li-bars b:nth-child(-n + 2),
+[data-strength='3'] .li-bars b:nth-child(-n + 3),
+[data-strength='4'] .li-bars b { background: var(--hud-gold); }
+.li-status { flex: none; margin: 7px 0; color: var(--hud-dim); font-size: 0.76rem; line-height: 1.4; }
+.li-lines { margin: 0; padding: 4px 0; border-block: 1px solid rgba(224, 190, 90, 0.22); list-style: none; }
+.li-lines button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: rgba(246, 239, 224, 0.74);
+  text-align: start;
+}
+.li-lines b { color: var(--hud-gold); font-size: 0.74rem; font-weight: 600; opacity: 0.86; }
+.li-lines span { font: 400 0.92rem/1.46 var(--font-serif); text-align: left; }
+.li-lines .is-current button { border-inline-start-color: var(--hud-gold); background: rgba(224, 190, 90, 0.13); color: #fff6db; }
+.li-lines .is-current b { opacity: 1; }
+.li-controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.li-transport, .li-tools { display: flex; align-items: center; gap: 6px; }
+.li-tools { flex-wrap: wrap; }
+.listen-in .li-source {
+  flex: none;
+  margin-top: 6px;
+  padding: 4px 0;
+  min-height: 30px;
+  border: 0;
+  background: none;
+  color: var(--hud-dim);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: rgba(224, 190, 90, 0.5);
+  text-underline-offset: 3px;
+}
+.li-source:hover { color: var(--hud-gold) !important; }
+.li-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Someone is heard in passing. */
+.listen-near {
+  position: absolute;
+  z-index: var(--z-hud-bar);
+  inset-inline-start: var(--hud-edge);
+  bottom: max(62px, calc(env(safe-area-inset-bottom) + 60px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(330px, calc(100vw - 24px));
+  min-height: 44px;
+  padding: 5px 14px 5px 11px;
+  border: 1px solid var(--hud-hair);
+  border-radius: 999px;
+  background: rgba(13, 11, 8, 0.9);
+  font-size: 0.8rem;
+  text-align: start;
+  cursor: pointer;
+}
+.listen-near > svg { flex: none; color: var(--hud-gold); }
+.ln-text { display: grid; min-width: 0; line-height: 1.3; }
+.ln-text small { color: var(--hud-dim); font-size: 0.6875rem; }
+.ln-text strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.listen-in:is(:lang(he), :lang(yi)) :is(.li-row strong, .li-row-sum, .li-lede, .li-chip, .li-status, [role='tab'], .li-list h3, .li-speaker, .li-where) { font-size: 0.92rem !important; }
+
+/* The film has its timeline below, and the pill of the modes stands on it. */
+body:has(.hud[data-camera='cinematic']) .listen-in { bottom: calc(var(--hud-base) + 44px); height: min(60vh, 520px); height: min(60dvh, 520px); }
+body:has(.hud[data-camera='cinematic']) .listen-near { bottom: calc(var(--hud-base) + 42px); }
+
+/* Nothing of this belongs to a view without the HUD, or to a story, a journey, the studio or a guided tour. */
+body:is(.story-active, .pt-active, .keilim-studio-active, .guided-tour-active, .is-classroom) .listen-near,
+body:has(.person-card:not([hidden])) .listen-near,
+body:has(.hud:not([data-mode='full'])) .listen-near,
+body:has(.hud:is(.has-drawer, .has-more, .has-stage)) .listen-near { display: none !important; }
+body:has(.hud:not([data-mode='full'])) .listen-in { display: none !important; }
+
+@media (pointer: coarse), (max-width: 820px), (max-height: 500px) {
+  .li-icon { min-width: 44px; min-height: 44px; }
+  .li-play { min-width: 52px; }
+  .li-chip, .li-tabs [role='tab'], .listen-in .li-source { min-height: 44px; }
+}
+
+@media (max-width: 820px) and (min-height: 501px) {
+  .listen-in {
+    inset-inline: var(--hud-edge);
+    width: auto;
+    max-width: 480px;
+    bottom: calc(var(--hud-dock-h) + 68px);
+    height: 60vh;
+    height: 60dvh;
+  }
+  .li-title { font-size: 1.05rem; }
+  .listen-in .li-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .listen-near { bottom: calc(var(--hud-dock-h) + 68px); }
+  body:has(.hud[data-camera='cinematic']) .listen-in,
+  body:has(.hud[data-camera='cinematic']) .listen-near { bottom: calc(var(--hud-dock-h) + var(--hud-tl-h, 60px) + 72px); }
+  body:has(.hud[data-camera='cinematic']) .listen-in { height: 50vh; height: 50dvh; }
+}
+
+/* On foot with a thumbpad, the lower third is for the thumbs. The panel and the pill go up, below the bar and the map button. */
+@media (max-width: 820px) and (min-height: 501px) {
+  body:has(.hud.is-walking.has-touch) .listen-in {
+    top: calc(var(--hud-top-y, 6px) + var(--hud-bar-h, 48px) + 60px);
+    bottom: auto;
+    height: calc(100vh - var(--hud-top-y, 6px) - var(--hud-bar-h, 48px) - 60px - var(--hud-base) - 160px);
+    height: calc(100dvh - var(--hud-top-y, 6px) - var(--hud-bar-h, 48px) - 60px - var(--hud-base) - 160px);
+  }
+  body:has(.hud.is-walking.has-touch) .listen-near {
+    top: calc(var(--hud-top-y, 6px) + var(--hud-bar-h, 48px) + 60px);
+    bottom: auto;
+  }
+}
+
+/* A phone on its side: the words on one half, the controls on the other. It stands between the thumbpad and the map button with the rail.
+   The live badge has no room beside it, so it waits until the panel closes, as it does for the open map. */
+@media (max-height: 500px) {
+  .listen-in {
+    inset-inline-start: 178px;
+    bottom: max(64px, calc(env(safe-area-inset-bottom) + 62px));
+    width: min(600px, calc(100vw - 178px - 128px));
+    height: calc(100vh - 118px);
+    height: calc(100dvh - 118px);
+    padding: 8px 12px;
+  }
+  body.has-listen-in .hud .hud-live-row { visibility: hidden; }
+  .li-browse, .li-scene { margin-top: 4px; }
+  .li-browse { display: grid; grid-template: 'tabs overhear' auto 'list list' 1fr / minmax(0, 1fr) auto; gap: 0 10px; }
+  .li-tabs { grid-area: tabs; }
+  .li-list { grid-area: list; }
+  .li-lede { margin-bottom: 4px; }
+  .li-overhear { grid-area: overhear; margin: 0; }
+  .li-scene {
+    display: grid;
+    grid-template: 'lines now' auto 'lines status' auto 'lines controls' minmax(0, 1fr) 'lines source' auto / minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+  .li-lines { grid-area: lines; }
+  .li-now { grid-area: now; flex-wrap: wrap; gap: 4px 8px; }
+  .li-status { grid-area: status; margin: 0; }
+  .li-status > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .li-controls { grid-area: controls; align-content: start; margin: 0; gap: 4px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .li-transport, .li-tools { flex-wrap: wrap; }
+  .listen-in .li-source { grid-area: source; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .li-tools { gap: 4px; }
+  /* The thumbpad is on the left in both directions. From right to left, the rail is there too. */
+  body:has(.hud.is-walking.has-touch) .listen-in[dir='rtl'] { width: min(600px, calc(100vw - 178px - 194px)); }
+  .listen-near { inset-inline-start: 178px; bottom: max(64px, calc(env(safe-area-inset-bottom) + 62px)); }
+}
+
+@media (max-width: 820px) and (min-height: 501px) and (max-height: 700px) {
+  .li-scene { overflow-y: auto; overscroll-behavior: contain; }
+  .li-lines { flex: 1 0 120px; }
+}
+
+:is(html[data-quality='ultra_low'], html[data-quality='low']) .listen-in { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(13, 11, 8, 0.95); }
+@media (prefers-reduced-transparency: reduce) {
+  .listen-in, .listen-near { backdrop-filter: none; -webkit-backdrop-filter: none; background: #0d0b08; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .li-lines { scroll-behavior: auto; }
+}
+@media print {
+  .listen-in, .listen-near { display: none !important; }
+}

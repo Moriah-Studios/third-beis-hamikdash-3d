@@ -61,6 +61,8 @@ export const LOCALE_RU = {
     immersiveUiToggle: 'Чистый интерфейс',
     welcomeExploreToast: 'Перетаскивайте для обзора · Нажмите на объект или человека · ? — клавиши',
     overheardVoicesHint: 'Показывать реплики ближайших коэнов и паломников',
+    listenIn: 'Прислушаться',
+    listenInHint: 'Послушайте 3 бейс дина и людей вокруг, на английском',
     cardMore: 'Подробнее',
     cardLess: 'Свернуть',
     personArchetypeBadge: 'Типичный галахический образ',

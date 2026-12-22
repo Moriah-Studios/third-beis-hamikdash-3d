@@ -67,6 +67,8 @@ export const LOCALE_FR: LocalePack = {
     immersiveUiToggle: 'Interface épurée',
     welcomeExploreToast: 'Faites glisser pour explorer · Cliquez sur un édifice ou une personne · ? pour les raccourcis',
     overheardVoicesHint: 'Afficher les bulles de parole des Kohanim et pèlerins proches',
+    listenIn: 'Écouter de près',
+    listenInHint: 'Écoutez les 3 Batei Din et les gens autour de vous, en anglais',
     cardMore: 'Détails',
     cardLess: 'Réduire',
     personArchetypeBadge: 'Figure halakhique représentative',

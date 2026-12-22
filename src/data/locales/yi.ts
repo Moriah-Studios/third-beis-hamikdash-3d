@@ -296,6 +296,8 @@ export const LOCALE_YI: LocalePack = {
     immersiveUiToggle: 'ריינער סקרין',
     welcomeExploreToast: 'שלעפּט אַרומצוקוקן · דריקט אויף אַ געביידע אָדער מענטש · ? פאַר קיצורים',
     overheardVoicesHint: 'ווייזן רעד־בלאָזן פון נאָענטע כּהנים און עולי רגל',
+    listenIn: 'צוהערן זיך',
+    listenInHint: 'הערט די דריי בתי דינים און די מענטשן אַרום אייך, אויף ענגליש',
     cardMore: 'פּרטים',
     cardLess: 'ווייניגער',
     personArchetypeBadge: 'הלכה׳דיגע דוגמא־געשטאַלט',

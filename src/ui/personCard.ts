@@ -21,6 +21,9 @@ export interface PersonCardCallbacks {
   onNoVoice?(msg: string): void;
   getOverheardVoices?(): boolean;
   onToggleOverheardVoices?(): void;
+  /** Whether this person speaks in a scene of "Listen In" now. */
+  canListenIn?(personKey: string, sourceId: string): boolean;
+  onListenIn?(personKey: string, sourceId: string): void;
   isDrawerOrModalOpen(): boolean;
 }
 
@@ -98,6 +101,7 @@ export function createPersonCardController(
     <div class="person-card-cite" data-pc="cite"></div>
     <div class="person-card-actions">
       <button type="button" class="person-card-btn person-card-primary" data-pc="interact"></button>
+      <button type="button" class="person-card-btn" data-pc="listen" hidden></button>
       <button type="button" class="person-card-btn" data-pc="follow"></button>
       <button type="button" class="person-card-btn" data-pc="speak"></button>
       <button type="button" class="person-card-btn" data-pc="voices" hidden></button>
@@ -118,6 +122,7 @@ export function createPersonCardController(
   const elCite = q<HTMLElement>('cite');
   const btnClose = q<HTMLButtonElement>('close');
   const btnInteract = q<HTMLButtonElement>('interact');
+  const btnListen = q<HTMLButtonElement>('listen');
   const btnFollow = q<HTMLButtonElement>('follow');
   const btnSpeak = q<HTMLButtonElement>('speak');
   const btnVoices = q<HTMLButtonElement>('voices');
@@ -149,6 +154,9 @@ export function createPersonCardController(
     elCite.textContent = activePersona.citation[b];
     btnClose.setAttribute('aria-label', t(lang, 'personClose'));
     btnInteract.textContent = activePersona.interaction.label[b];
+    btnListen.hidden = !(cb.onListenIn && openKey && cb.canListenIn?.(openKey, activePersona.sourceId));
+    btnListen.textContent = t(lang, 'listenIn');
+    btnListen.title = t(lang, 'listenInHint');
     btnFollow.textContent = t(lang, isFollowing ? 'personFollowing' : 'personFollow');
     btnFollow.setAttribute('aria-pressed', String(isFollowing));
     btnSpeak.textContent = t(lang, narrator?.speaking ? 'personStopReading' : 'personReadAloud');
@@ -169,6 +177,9 @@ export function createPersonCardController(
     replied = true;
     cb.onInteract(openKey);
     render();
+  });
+  btnListen.addEventListener('click', () => {
+    if (openKey && activePersona) cb.onListenIn?.(openKey, activePersona.sourceId);
   });
   btnFollow.addEventListener('click', () => {
     if (!openKey) return;

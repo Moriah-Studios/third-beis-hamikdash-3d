@@ -14460,6 +14460,7 @@ async function main() {
     await checkKorbanPesachWalk(vite);
     await checkWalkKeys(vite);
     await checkDeferredStartup(vite);
+    await checkListenIn(vite);
     await checkCoplanarAudit();
     await checkOfflineManifestIntegrity(vite);
     await checkEnginePackInactiveSolids(vite);
@@ -24947,6 +24948,370 @@ async function checkDeferredStartup(vite) {
     assert.ok(replay.includes(`${setter}(vessels.group, shittah.${key})`), `applyVesselShittah must replay ${key}`);
   }
   console.log('  PASS  The start leaves out the readings, certainty, vessels, models and main.css, and late vessels match the scene');
+}
+
+const LISTEN_IN_MODULES = ['src/data/audioScriptsEn.ts', 'src/engine/spatialSoundscape.ts', 'src/ui/listenInPanel.ts', 'src/styles/listenIn.css'];
+
+/** A Web Audio context without sound. It keeps its nodes, so that a test can look at the graph that is still connected. */
+function createSilentAudioContext() {
+  const nodes = [];
+  const param = (value = 0) => {
+    const p = { value };
+    const set = (v) => { p.value = v; return p; };
+    return Object.assign(p, { setValueAtTime: set, linearRampToValueAtTime: set, exponentialRampToValueAtTime: set, setTargetAtTime: set, cancelScheduledValues: () => p });
+  };
+  const PARAMS = ['gain', 'frequency', 'Q', 'detune', 'playbackRate', 'pan', 'positionX', 'positionY', 'positionZ', 'threshold', 'knee', 'ratio', 'attack', 'release'];
+  const node = (kind) => {
+    const n = {
+      kind, to: new Set(), started: false, stopped: false, onended: null,
+      connect(target) { n.to.add(target); return target; },
+      disconnect() { n.to.clear(); },
+      start() { n.started = true; },
+      stop() { if (!n.stopped) { n.stopped = true; n.onended?.(); } },
+      addEventListener() {},
+    };
+    for (const name of PARAMS) n[name] = param(name === 'gain' || name === 'playbackRate' ? 1 : 0);
+    nodes.push(n);
+    return n;
+  };
+  const buffer = (channels, length, sampleRate) => {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    return { duration: length / sampleRate, length, sampleRate, numberOfChannels: channels, getChannelData: (c) => data[c] };
+  };
+  const ctx = {
+    nodes, state: 'running', currentTime: 0, sampleRate: 8000, destination: { kind: 'destination' }, listener: {},
+    createBuffer: buffer,
+    decodeAudioData: async (bytes) => buffer(1, 8000 * new Uint8Array(bytes)[0], 8000),
+    addEventListener() {},
+    async resume() { ctx.state = 'running'; },
+    async suspend() { ctx.state = 'suspended'; },
+    async close() { ctx.state = 'closed'; },
+  };
+  for (const kind of ['Gain', 'BiquadFilter', 'Panner', 'StereoPanner', 'BufferSource', 'Oscillator', 'Convolver', 'DynamicsCompressor']) {
+    ctx[`create${kind}`] = () => node(kind);
+  }
+  return ctx;
+}
+
+/** Listen In: the spoken scenes, their place in the start, the sound in space, and the script that makes the studio voices. */
+async function checkListenIn(vite) {
+  console.log('\nListen In: 3 Batei Din, conversations, spatial soundscape and studio voices');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const data = await vite.ssrLoadModule('/src/data/audioScriptsEn.ts');
+  const { AUDIO_SCRIPTS_EN: scripts, VOICE_PROFILES: profiles, resolveAudioPlace, isScriptStaged, sceneForPerson, lineTextKey } = data;
+  // SOURCE_MAP is SOURCE_ENTRIES with the entries of Har HaBayis (`har_…`), which have a file of their own.
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { TEMPLE_ERA_MAP } = await vite.ssrLoadModule('/src/data/eras.ts');
+
+  // 1. The scenes.
+  const courts = scripts.filter(({ kind }) => kind === 'beis_din');
+  assert.deepEqual([...new Set(courts.map(({ court }) => court))].sort(), ['azarah_23', 'gazis_71', 'har_habayis_23'], 'All three Batei Din must speak');
+  assert.ok(courts.filter(({ court }) => court === 'gazis_71').length >= 2, 'The Great Sanhedrin rules, and examines the lineage of the Kohanim');
+  assert.ok(scripts.length - courts.length >= 8, 'At least 8 conversations');
+  assert.equal(new Set(scripts.map(({ id }) => id)).size, scripts.length);
+  const lineIds = scripts.flatMap(({ lines }) => lines.map(({ id }) => id));
+  assert.equal(new Set(lineIds).size, lineIds.length, 'The id of a line names its clip, so it must be unique');
+  const profileIds = Object.keys(profiles);
+  assert.ok(profileIds.length >= 10 && profileIds.length <= 14, `10 to 14 voices, not ${profileIds.length}`);
+  for (const [id, p] of Object.entries(profiles)) {
+    assert.equal(p.id, id);
+    assert.ok(p.openai.voice && p.openai.instructions && p.elevenlabs.voiceId && /^en-US-Chirp3-HD-\w+$/.test(p.google.voiceName), `${id} needs a voice of each provider`);
+  }
+  for (const s of scripts) {
+    assert.ok(Object.hasOwn(SOURCE_MAP, s.sourceId), `${s.id}: ${s.sourceId} is not in the source library`);
+    for (const key of ['titleHe', 'summaryHe', 'citationHe']) assertPureHebrewValue(s[key], `${s.id}.${key}`);
+    assert.ok(s.titleEn && s.summaryEn && s.citationEn && ['day', 'night', 'any'].includes(s.timeOfDay) && s.listenRadiusAmos > 5);
+    assert.deepEqual([...s.eras].sort(), Object.keys(s.places).sort(), `${s.id} must have a place in each of its eras`);
+    for (const era of s.eras) {
+      const at = resolveAudioPlace(s, era);
+      assert.ok(TEMPLE_ERA_MAP[era] && at.anchorAmos.every(Number.isFinite));
+      const reach = Math.hypot(...at.anchorAmos.map((v, i) => v - at.view.pos[i]));
+      assert.ok(reach < 45, `"Fly near" of ${s.id} in ${era} ends ${Math.round(reach)} amos from the speakers`);
+    }
+    const cast = new Map(s.lines.map((line) => [line.speakerEn, line.voiceProfile]));
+    assert.ok(cast.size >= 3 && s.lines.length >= 12, `${s.id} must be a scene of several voices`);
+    assert.equal(new Set(cast.values()).size, cast.size, `${s.id}: two speakers share a voice`);
+    for (const provider of ['openai', 'elevenlabs', 'google']) {
+      const voices = [...cast.values()].map((id) => profiles[id][provider].voice ?? profiles[id][provider].voiceId ?? profiles[id][provider].voiceName);
+      assert.equal(new Set(voices).size, voices.length, `${s.id}: two speakers sound the same at ${provider}`);
+    }
+    for (const line of s.lines) {
+      assertPureHebrewValue(line.speakerHe, `${line.id}.speakerHe`);
+      assert.ok(line.textEn.trim() && line.pauseAfterSec >= 0 && line.estDurationSec > 0.4, line.id);
+      // Amen was not answered in the Mikdash (Berachos 9:5, 63a).
+      assert.ok(!/\bamen\b/i.test(line.textEn), `${line.id}: nobody says this in the Mikdash`);
+      assert.ok(line.textEn.length < 480, `${line.id} is too long for one breath`);
+    }
+  }
+  const ruling = data.AUDIO_SCRIPTS_BY_ID.get('sanhedrin_ruling');
+  const [south, north] = ['middos', 'rambam'].map((sheniChambersOrder) => resolveAudioPlace(ruling, 'bayis_sheni', { sheniChambersOrder }).anchorAmos);
+  assert.ok(south[2] > 40 && north[2] === -south[2], 'Lishkas HaGazis moves to the north by the Rambam (Middos 5:4), and the voices go with it');
+  assert.ok(!isScriptStaged(ruling, 'bayis_sheni', false, true) && isScriptStaged(ruling, 'bayis_sheni', false, false) && !isScriptStaged(ruling, 'bayis_sheni', true, false),
+    'The court rules on weekdays, by day');
+  for (const [court, id] of [['har_habayis_23', 'beis_din_har_habayis'], ['azarah_23', 'beis_din_azarah']]) {
+    const at = scripts.find((s) => s.court === court).places.bayis_sheni.anchorAmos;
+    assert.equal(sceneForPerson(['har_courts_23'], 'bayis_sheni', {}, at)?.id, id, 'A judge of a court of 23 leads to the scene of that court');
+  }
+  assert.equal(sceneForPerson(['har_courts_23'], 'mishkan', {}, [0, 0, 0]), undefined);
+  console.log(`  PASS  ${scripts.length} scenes, ${lineIds.length} lines, ${profileIds.length} voices: sources, Hebrew, casting and places`);
+
+  // 2. Nothing of it is in the start.
+  const startup = startupModules();
+  for (const file of LISTEN_IN_MODULES) assert.ok(!startup.has(file), `src/main.ts must reach ${file} only through import()`);
+  assert.deepEqual([...read('src/data/audioScriptsEn.ts').matchAll(/^import (?!type\b).*/gm)].map(([m]) => m), [], 'audioScriptsEn.ts has type imports only, so that Node can load it for the voice script');
+  const page = path.join(ROOT, 'dist/index.html');
+  if (fs.existsSync(page)) assert.ok(!/listenInPanel|audioScripts|spatialSoundscape/i.test(fs.readFileSync(page, 'utf8')), 'dist/index.html must not preload Listen In');
+  console.log('  PASS  the scenes, the soundscape and the panel stay out of the start');
+
+  // 3. How a voice sounds at a distance.
+  const { SpatialSoundscape, eavesdropMix, nearStrength, soundscapeLayers, FOCUS_DUCK, VOICE_MANIFEST_URL } = await vite.ssrLoadModule('/src/engine/spatialSoundscape.ts');
+  let last = eavesdropMix(0, 30, false);
+  assert.ok(last.gain === 1 && last.lowpassHz > 11000);
+  for (let d = 1; d <= 30; d += 1) {
+    const mix = eavesdropMix(d, 30, false);
+    assert.ok(mix.gain <= last.gain && mix.lowpassHz <= last.lowpassHz && mix.reverb >= last.reverb, `At ${d} amos the voice must not be nearer than before`);
+    last = mix;
+  }
+  assert.ok(last.gain === 0 && last.lowpassHz < 800, 'Beyond its radius a scene is silent');
+  assert.ok(eavesdropMix(500, 30, true).gain > 0.7, 'Listen In is heard from anywhere');
+  assert.deepEqual([0, 12, 29, 30].map((d) => nearStrength(d, 30)), [4, 3, 1, 0]);
+  assert.ok(Math.abs(20 * Math.log10(FOCUS_DUCK) + 6) < 0.1, 'The ambience drops by 6 dB');
+  const outside = { era: 'bayis_sheni', night: false, interior: false, tunnel: false, heightAmos: 3, rangeAmos: 60 };
+  const [day, night, shabbosNight, inside, desert] = [outside, { ...outside, night: true }, { ...outside, night: true, holyDay: true }, { ...outside, interior: true }, { ...outside, era: 'mishkan' }].map(soundscapeLayers);
+  assert.ok(night.crowd < day.crowd * 0.1 && night.torch > 0 && shabbosNight.torch === 0 && day.torch === 0 && night.cricketsPerMin > 0 && day.cricketsPerMin === 0, 'At night the crowd is gone, torches play only on weekdays (Beis HaBechirah 8:12), and crickets are heard');
+  assert.equal(data.AUDIO_SCRIPTS_BY_ID.get('night_watch').weekdayOnly, true, 'night_watch with torches must be weekdayOnly (Beis HaBechirah 8:12)');
+  assert.ok(data.AUDIO_SCRIPTS_BY_ID.get('beis_din_har_habayis').citationEn.includes('Pesachim 7a'), 'beis_din_har_habayis must cite Pesachim 7a (Rashi swept streets vs wind-cleared Mount)');
+  assert.ok(read('src/engine/sourcePicker.ts').includes("const ownBox = instanced.boundingBox !== null && Object.hasOwn(mesh, 'raycast');"), 'sourcePicker must preserve custom-raycast instanced click-target bounding boxes (H5)');
+  assert.ok(day.notesPerMin > 0 && night.notesPerMin === 0 && inside.notesPerMin === 0 && inside.crowd < day.crowd);
+  assert.ok(desert.air > day.air && desert.crowd < day.crowd, 'The desert has more wind and fewer people than the Mount');
+
+  // 4. The real engine on a silent context.
+  const saved = new Map(['window', 'document', 'fetch', 'localStorage'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const define = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  const errors = [];
+  const consoleError = console.error;
+  const ctx = createSilentAudioContext();
+  let madeContexts = 0;
+  try {
+    const timers = new Set();
+    const store = new Map();
+    const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    define('localStorage', localStorage);
+    define('window', {
+      localStorage, addEventListener() {}, removeEventListener() {}, setTimeout: () => 0, clearTimeout() {},
+      setInterval: (fn) => { timers.add(fn); return fn; }, clearInterval: (fn) => timers.delete(fn),
+      AudioContext: class { constructor() { madeContexts += 1; } },
+    });
+    define('document', { hidden: false, addEventListener() {}, removeEventListener() {} });
+    define('fetch', async () => ({ ok: false, status: 404 }));
+    console.error = (...args) => errors.push(args.join(' '));
+
+    const { AudioEngine } = await vite.ssrLoadModule('/src/engine/audioEngine.ts');
+    const { templeAmosToWorldMeters } = await vite.ssrLoadModule('/src/data/units.ts');
+    const engine = new AudioEngine(ctx);
+    const base = ctx.nodes.length;
+    const requests = [];
+    const first = ruling.lines[0];
+    let manifest = null;
+    const soundscape = new SpatialSoundscape({
+      getEngine: () => engine,
+      speech: null,
+      fetchImpl: async (url) => {
+        requests.push(url);
+        if (url !== VOICE_MANIFEST_URL) return { ok: true, arrayBuffer: async () => new Uint8Array([3]).buffer };
+        return manifest ? { ok: true, json: async () => manifest } : { ok: false, status: 404 };
+      },
+    });
+    const settle = () => new Promise((done) => { setImmediate(done); });
+    const standAt = (amos, more = {}) => {
+      const [x, y, z] = templeAmosToWorldMeters(...amos, 1);
+      return { listener: { x, y, z }, era: 'bayis_sheni', night: false, holyDay: false, scale: 1, reading: { sheniChambersOrder: 'middos' }, interior: false, tunnel: false, blocked: false, quiet: false, ...more };
+    };
+    const court = scripts.find(({ id }) => id === 'beis_din_har_habayis');
+    const [cx, cy, cz] = court.places.bayis_sheni.anchorAmos;
+    const beside = standAt([cx - 6, cy, cz]);
+    const far = standAt([cx + 900, cy, cz]);
+
+    // Muted: no request, no node, and the captions still run.
+    soundscape.update(0.3, beside);
+    assert.deepEqual([requests.length, ctx.nodes.length - base], [0, 0], 'Without sound nothing is fetched and nothing is built');
+    assert.ok(soundscape.listen(court.id));
+    assert.deepEqual([soundscape.snapshot.source, soundscape.snapshot.playing, soundscape.snapshot.lineIndex], ['captions', true, 0]);
+    assert.equal(timers.size, 1, 'One clock moves the captions');
+    const [one] = court.lines;
+    soundscape.advance(one.estDurationSec + 0.01);
+    soundscape.advance(one.pauseAfterSec + 0.01);
+    assert.equal(soundscape.snapshot.lineIndex, 1, 'The transcript goes on without any voice');
+    soundscape.stop();
+    assert.deepEqual([requests.length, timers.size, soundscape.snapshot.scriptId], [0, 0, null]);
+
+    // Sound on, beside a court: it is overheard in passing.
+    await engine.setEnabled(true);
+    const live = (kind) => ctx.nodes.slice(base).filter((n) => n.kind === kind && n.to.size);
+    for (let i = 0; i < 20; i += 1) soundscape.update(0.25, beside);
+    await settle();
+    assert.deepEqual(requests, [VOICE_MANIFEST_URL], 'The list of clips is read once');
+    assert.deepEqual([soundscape.snapshot.near?.scriptId, soundscape.snapshot.scriptId, soundscape.snapshot.focused], [court.id, court.id, false]);
+    assert.ok(soundscape.snapshot.near.strength >= 2);
+    const [panner] = live('Panner');
+    assert.equal(live('Panner').length, 1);
+    assert.equal(panner.panningModel, 'equalpower');
+    const place = templeAmosToWorldMeters(cx, cy, cz, 1);
+    assert.deepEqual([panner.positionX.value, panner.positionY.value, panner.positionZ.value], [...place], 'The voices stand where the judges sit');
+    engine.setHrtf(true);
+    assert.equal(panner.panningModel, 'HRTF', '3D headphones change the panner that plays now');
+    engine.setHrtf(false);
+    assert.equal(panner.panningModel, 'equalpower');
+    assert.ok(panner.to.has(engine.buses.sfx) && !panner.to.has(ctx.destination), 'The voices go through the mixer and its limiter');
+    soundscape.update(0.3, far);
+    assert.deepEqual([soundscape.snapshot.near, soundscape.snapshot.scriptId], [null, null], 'Out of hearing, the scene ends');
+
+    // Listen In: the ambience is ducked, and pausing gives it back.
+    const ducks = [];
+    const setDuck = engine.setDuck.bind(engine);
+    engine.setDuck = (bus, factor, tc) => { ducks.push([bus, factor]); setDuck(bus, factor, tc); };
+    soundscape.listen(ruling.id);
+    assert.deepEqual(ducks.splice(0), [['ambient', FOCUS_DUCK], ['music', FOCUS_DUCK]]);
+    soundscape.pause();
+    assert.deepEqual(ducks.splice(0), [['ambient', 1], ['music', 1]]);
+    assert.equal(soundscape.snapshot.playing, false);
+    soundscape.play();
+    soundscape.seek(3);
+    assert.deepEqual([soundscape.snapshot.lineIndex, soundscape.snapshot.playing], [3, true]);
+
+    // Someone else has the sound.
+    soundscape.update(0.3, { ...beside, blocked: true });
+    assert.deepEqual([soundscape.snapshot.scriptId, soundscape.snapshot.near], [null, null], 'A story or a journey silences the scene');
+
+    // Clean end.
+    soundscape.listen(ruling.id);
+    soundscape.dispose();
+    const left = ctx.nodes.slice(base).filter((n) => n.started && !n.stopped);
+    assert.deepEqual(left.map(({ kind }) => kind), [], 'dispose() must stop every source');
+    assert.equal(live('Panner').length + live('BufferSource').length, 0, 'dispose() must disconnect the graph');
+    assert.equal(timers.size, 0);
+    assert.equal(soundscape.listen(ruling.id), false);
+
+    // Studio clips: only those that hold the present words.
+    manifest = { clips: { [first.id]: { file: 'a.mp3', textKey: lineTextKey(first.textEn) }, [ruling.lines[1].id]: { file: 'b.mp3', textKey: 'older words' } } };
+    const files = [];
+    const studio = new SpatialSoundscape({
+      getEngine: () => engine, speech: null,
+      fetchImpl: async (url) => {
+        if (url === VOICE_MANIFEST_URL) return { ok: true, json: async () => manifest };
+        files.push(url);
+        return { ok: true, arrayBuffer: async () => new Uint8Array([3]).buffer };
+      },
+    });
+    studio.listen(ruling.id);
+    for (let i = 0; i < 6; i += 1) await settle();
+    assert.equal(studio.snapshot.source, 'studio');
+    assert.deepEqual(files, ['/audio/voices/en/a.mp3']);
+    ctx.currentTime += 3.1;
+    studio.advance(0.1);
+    studio.advance(first.pauseAfterSec + 0.1);
+    for (let i = 0; i < 6; i += 1) await settle();
+    assert.deepEqual([studio.snapshot.lineIndex, studio.snapshot.source, files.length], [1, 'captions', 1], 'A clip of older words must not play under new captions');
+    studio.dispose();
+    engine.dispose();
+    assert.equal(madeContexts, 0, 'There is one AudioContext, and the engine has it');
+    assert.deepEqual(errors, [], 'A missing list of clips is no error');
+  } finally {
+    console.error = consoleError;
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+  assert.ok(!/new (?:window\.)?(?:webkit)?AudioContext/.test(read('src/engine/spatialSoundscape.ts')));
+  console.log('  PASS  soundscape: distance, low-pass, layers, HRTF switch, ducking, captions, studio clips and dispose');
+
+  // 5. The panel.
+  const { LISTEN_IN_TEXT } = await vite.ssrLoadModule('/src/ui/listenInPanel.ts');
+  const keys = Object.keys(LISTEN_IN_TEXT.en).sort();
+  assert.deepEqual(Object.keys(LISTEN_IN_TEXT).sort(), ['en', 'es', 'fr', 'he', 'ru', 'yi']);
+  for (const [lang, words] of Object.entries(LISTEN_IN_TEXT)) {
+    assert.deepEqual(Object.keys(words).sort(), keys, `Listen In lacks words in ${lang}`);
+    for (const [key, text] of Object.entries(words)) {
+      assert.ok(text.trim(), `${lang}.${key}`);
+      if (lang === 'he' || lang === 'yi') assert.ok(!HAS_LATIN.test(text), `Latin letters in ${lang}.${key}: ${text}`);
+      assert.deepEqual(text.match(/\{\d\}/g) ?? [], LISTEN_IN_TEXT.en[key].match(/\{\d\}/g) ?? [], `${lang}.${key} must keep its places for numbers`);
+    }
+  }
+  const css = read('src/styles/listenIn.css');
+  assert.ok(/\.listen-in \{[^}]*z-index: var\(--z-overlay-bar\)/.test(css) && !/z-index:\s*\d/.test(css), 'The panel stands at --z-overlay-bar');
+  assert.ok(/prefers-reduced-transparency: reduce/.test(css) && /prefers-reduced-motion: reduce/.test(css) && /overscroll-behavior: contain/.test(css));
+  assert.ok(/html\[data-quality='ultra_low'\], html\[data-quality='low'\]\) \.listen-in \{ backdrop-filter: none/.test(css), 'No blur over WebGL on the low tiers');
+  assert.ok(!/@keyframes/.test(css));
+  for (const [, vh] of css.matchAll(/(\d+)dvh/g)) assert.ok(css.includes(`${vh}vh`), `${vh}dvh needs a vh fallback`);
+  const mainSrc = read('src/main.ts');
+  assert.equal(mainSrc.match(/listenIn\?\.update\(dt\);/g)?.length, 2, 'The view of the courts and the studio both reach the soundscape');
+  assert.ok(/listenIn\?\.dispose\(\);/.test(mainSrc));
+  console.log('  PASS  panel: six languages, stacking, blur, motion and viewport rules');
+
+  // 6. The script that makes the studio voices.
+  const tool = await import('./generate-voice-tracks.mjs');
+  const said = [];
+  const quiet = { data, log: (text) => said.push(text), warn: (text) => said.push(text), wait: async () => {}, now: Date.UTC(2026, 11, 22) };
+  const never = async () => { throw new Error('A dry run must send nothing'); };
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'voice-tracks-'));
+  try {
+    const args = [`--out=${out}`];
+    const dry = await tool.run(['--dry-run', ...args], { ...quiet, env: {}, fetchImpl: never });
+    assert.equal(dry.code, 0);
+    assert.deepEqual([dry.summary.scenes, dry.summary.lines, dry.summary.new, dry.summary.ready], [scripts.length, lineIds.length, lineIds.length, 0]);
+    assert.equal(dry.summary.transcriptCharacters, scripts.flatMap(({ lines }) => lines).reduce((sum, { textEn }) => sum + textEn.length, 0));
+    assert.ok(Object.values(dry.summary.cost).every((cost) => cost > 0 && cost < 20));
+    assert.deepEqual(fs.readdirSync(out), [], 'A dry run must write nothing');
+    assert.equal((await tool.run(args, { ...quiet, env: {}, fetchImpl: never })).code, 2, 'Without a key it stops before any request');
+    assert.ok(said.join('\n').includes('ELEVENLABS_API_KEY'));
+
+    const KEY = 'secret-for-the-test';
+    const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(900)]);
+    const calls = [];
+    const voice = async (url, init) => { calls.push({ url, ...init }); return new Response(mp3); };
+    const make = (extra = {}, more = []) => tool.run(['--scene=night_watch', ...args, ...more], { ...quiet, env: { ELEVENLABS_API_KEY: KEY }, fetchImpl: voice, ...extra });
+    const watch = data.AUDIO_SCRIPTS_BY_ID.get('night_watch');
+    assert.equal((await make()).made, watch.lines.length);
+    assert.ok(calls.every(({ url, body }) => url.startsWith('https://api.elevenlabs.io/') && !url.includes(KEY) && !body.includes(KEY)), 'The key goes in a header only');
+    const listed = () => JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).clips;
+    for (const line of watch.lines) {
+      assert.equal(listed()[line.id].textKey, lineTextKey(line.textEn), 'The page checks the words of a clip by this key');
+      assert.ok(fs.existsSync(path.join(out, listed()[line.id].file)));
+    }
+    assert.ok(!fs.readFileSync(path.join(out, 'manifest.json'), 'utf8').includes(KEY));
+    calls.length = 0;
+    assert.deepEqual([(await make()).made, calls.length], [0, 0], 'A second run makes nothing');
+
+    const target = watch.lines[2];
+    const changed = { ...data, AUDIO_SCRIPTS_EN: scripts.map((s) => (s === watch ? { ...s, lines: s.lines.map((line) => (line === target ? { ...line, textEn: 'Other words.' } : line)) } : s)) };
+    const before = listed()[target.id].file;
+    const again = await make({ data: changed });
+    assert.deepEqual([again.made, again.summary.changed, calls.length], [1, 1, 1], 'Only the changed line is made again');
+    assert.ok(listed()[target.id].file !== before && !fs.existsSync(path.join(out, before)), 'The clip of the old words goes away');
+
+    let tries = 0;
+    const busy = await make({ fetchImpl: async () => { tries += 1; return tries === 1 ? new Response('busy', { status: 429 }) : new Response(mp3); } });
+    assert.deepEqual([busy.code, busy.made, tries], [0, 1, 2], 'A busy server gets another try');
+    tries = 0;
+    said.length = 0;
+    const refused = await make({ fetchImpl: async () => { tries += 1; return new Response(`bad key ${KEY}`, { status: 401 }); } }, ['--force', '--concurrency=1']);
+    assert.deepEqual([refused.code, tries], [1, 1], 'A refused key stops the run at once');
+    assert.ok(!said.join('\n').includes(KEY), 'The key must not reach the log');
+    assert.equal((await tool.run(['--provider=openai', ...args], { ...quiet, env: { OPENAI_API_KEY: KEY }, fetchImpl: never, now: Date.UTC(2027, 1, 1) })).code, 2, 'OpenAI removes its speech models on 6 January 2027');
+    for (const bad of ['--provider=nobody', '--scene=nowhere', '--concurrency=0', '--what']) {
+      assert.equal((await tool.run([bad, '--dry-run'], { ...quiet, env: {}, fetchImpl: never })).code, 2, `${bad} must be refused`);
+    }
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+  assert.equal(JSON.parse(read('package.json')).scripts['audio:voices:dry'], 'node scripts/generate-voice-tracks.mjs --dry-run');
+  const printed = execFileSync(process.execPath, ['scripts/generate-voice-tracks.mjs', '--dry-run'], { cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH } });
+  assert.ok(new RegExp(`Scenes\\s+${scripts.length} `).test(printed) && new RegExp(`Lines\\s+${lineIds.length}\\n`).test(printed) && /Characters\s+[\d,]+ /.test(printed));
+  const clips = Object.entries(JSON.parse(read('public/audio/voices/en/manifest.json')).clips);
+  for (const [id, { file }] of clips) assert.ok(lineIds.includes(id) && fs.existsSync(path.join(ROOT, 'public/audio/voices/en', file)), `The manifest lists ${file}, which must exist`);
+  assert.ok(!/sk-[A-Za-z0-9]{16}|xi-api-key['"]?:\s*['"][A-Za-z0-9]{16}/.test(read('scripts/generate-voice-tracks.mjs')), 'No key in the script');
+  console.log('  PASS  voice script: dry run, new and changed lines, retries, a refused key and the manifest');
 }
 
 /** The offline audit of Z-fighting (`npm run audit:coplanar`) finds what flickers, and nothing else. The scan of the eras stays out of this run. */
