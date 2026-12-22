@@ -10,8 +10,8 @@ on:
       ue_version:
         description: Unreal Engine version
         type: choice
-        options: ['5.5', '5.4']
-        default: '5.5'
+        options: ['5.9', '5.8', '5.7', '5.6', '5.5', '5.4']
+        default: '5.9'
         required: false
 
 permissions:
@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      UE_VERSION: ${{ inputs.ue_version || '5.5' }}
+      UE_VERSION: ${{ inputs.ue_version || '5.9' }}
     steps:
       - name: Sign in to the Epic container registry
         env:

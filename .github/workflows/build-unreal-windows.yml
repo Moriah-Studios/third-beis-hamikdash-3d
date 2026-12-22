@@ -8,8 +8,8 @@ on:
         default: Desktop
       ue_version:
         type: choice
-        options: ['5.5', '5.4']
-        default: '5.5'
+        options: ['5.9', '5.8', '5.7', '5.6', '5.5', '5.4']
+        default: '5.9'
       bundle_pack:
         type: boolean
         default: false
@@ -23,15 +23,22 @@ on:
       run_packaged_build:
         type: boolean
         default: false
+      attach_to_release:
+        description: Upload the Win64 package and checksum to the existing release, replacing matching assets
+        type: boolean
+        default: false
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 env:
-  UE_VERSION: ${{ inputs.ue_version }}
-  RELEASE_TAG: ${{ inputs.release_tag }}
-  BUNDLE_PACK: ${{ inputs.bundle_pack }}
-  COOK_NANITE: ${{ inputs.cook_nanite }}
+  UE_VERSION: ${{ inputs.ue_version || '5.9' }}
+  RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || 'v1.4.0' }}
+  BUNDLE_PACK: ${{ github.event_name == 'release' && 'true' || inputs.bundle_pack || 'false' }}
+  COOK_NANITE: ${{ github.event_name == 'release' && 'true' || inputs.cook_nanite || 'false' }}
+  ATTACH_TO_RELEASE: ${{ github.event_name == 'release' && 'true' || inputs.attach_to_release || 'false' }}
 
 jobs:
   scaffold-and-validate:
@@ -52,6 +59,7 @@ jobs:
             $options = @('--out', $dir, '--mode', $mode, '--ue-version', $env:UE_VERSION,
               "--release-tag=$env:RELEASE_TAG", '--copy-plugin')
             if ($env:BUNDLE_PACK -eq 'true') { $options += '--bundle-pack' }
+            if ($env:COOK_NANITE -eq 'true' -and $mode -eq 'desktop' -and $env:BUNDLE_PACK -eq 'true') { $options += '--cook-nanite' }
             python engines/unreal/scaffold_windows_project.py @options
             if ($LASTEXITCODE) { throw "Generation failed for $mode" }
             python engines/unreal/validate_windows_project.py $dir $mode $env:UE_VERSION $env:BUNDLE_PACK
@@ -59,16 +67,19 @@ jobs:
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Unreal-Windows-Hosts-${{ inputs.ue_version }}
+          name: Unreal-Windows-Hosts-${{ env.UE_VERSION }}
           path: hosts/
           if-no-files-found: error
 
   package-win64-exe:
+    environment: unreal-build
     needs: scaffold-and-validate
-    if: inputs.run_packaged_build == true
+    if: github.event_name == 'release' || inputs.run_packaged_build == true
+    permissions:
+      contents: write
     runs-on: [self-hosted, windows, ue5]
     env:
-      BUILD_MODE: ${{ inputs.mode }}
+      BUILD_MODE: ${{ inputs.mode || 'Desktop' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -82,9 +93,30 @@ jobs:
           .\engines\unreal\Build-Windows.ps1 -UeRoot $root -Mode $env:BUILD_MODE -Config Shipping -ReleaseTag $env:RELEASE_TAG -BundlePack:$offline -CookNanite:$nanite -OutDir Win64Build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Unreal-Win64-${{ inputs.mode }}-${{ inputs.ue_version }}
+          name: Unreal-Win64-${{ env.BUILD_MODE }}-${{ env.UE_VERSION }}
           path: |
             Win64Build/*.zip
             Win64Build/*.zip.sha256
           compression-level: 0
           if-no-files-found: error
+      - name: Attach Win64 package and checksum to release
+        if: env.ATTACH_TO_RELEASE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Set-Location Win64Build
+          $delivery = if ($env:BUNDLE_PACK -eq 'true') { 'offline' } else { 'online' }
+          $modeLower = $env:BUILD_MODE.ToLowerInvariant()
+          $archive = "ThirdBeisHaMikdash-UE5-Win64-$modeLower-$delivery.zip"
+          $asset = $archive -replace '-UE5-', '-Unreal-'
+          Move-Item -Force -LiteralPath $archive -Destination $asset
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$asset.sha256" -Value "$hash  $asset" -Encoding ascii
+          $uploaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            gh release upload --repo $env:GITHUB_REPOSITORY --clobber -- $env:RELEASE_TAG $asset "$asset.sha256"
+            if ($LASTEXITCODE -eq 0) { $uploaded = $true; break }
+            if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
+          }
+          if (!$uploaded) { throw "Failed to upload $asset to release $env:RELEASE_TAG" }

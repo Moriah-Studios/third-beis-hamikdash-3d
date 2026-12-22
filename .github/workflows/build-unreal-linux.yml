@@ -8,8 +8,8 @@ on:
         default: Desktop
       ue_version:
         type: choice
-        options: ['5.5', '5.4']
-        default: '5.5'
+        options: ['5.9', '5.8', '5.7', '5.6', '5.5', '5.4']
+        default: '5.9'
       bundle_pack:
         type: boolean
         default: false
@@ -28,22 +28,25 @@ on:
         type: boolean
         default: false
       runner_label:
-        description: Larger Linux runner label for the container build (100 GB or more)
+        description: Linux runner label for the container build (ubuntu-latest or larger runner)
         type: string
-        default: 'ubuntu-latest-16-cores'
+        default: 'ubuntu-latest'
       attach_to_release:
         description: Upload the package and checksum to the existing release, replacing matching assets
         type: boolean
         default: false
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 env:
-  UE_VERSION: ${{ inputs.ue_version }}
-  RELEASE_TAG: ${{ inputs.release_tag }}
-  BUNDLE_PACK: ${{ inputs.bundle_pack }}
-  COOK_NANITE: ${{ inputs.cook_nanite }}
+  UE_VERSION: ${{ inputs.ue_version || '5.9' }}
+  RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || 'v1.4.0' }}
+  BUNDLE_PACK: ${{ github.event_name == 'release' && 'true' || inputs.bundle_pack || 'false' }}
+  COOK_NANITE: ${{ github.event_name == 'release' && 'true' || inputs.cook_nanite || 'false' }}
+  ATTACH_TO_RELEASE: ${{ github.event_name == 'release' && 'true' || inputs.attach_to_release || 'false' }}
 
 jobs:
   scaffold-and-validate:
@@ -63,12 +66,16 @@ jobs:
           fi
           for mode in desktop pcvr; do
             dir="hosts/$mode"
-            python3 engines/unreal/scaffold_windows_project.py --out "$dir" --mode "$mode" "${options[@]}"
+            mode_opts=("${options[@]}")
+            if [[ $COOK_NANITE == true && $mode == desktop && $BUNDLE_PACK == true ]]; then
+              mode_opts+=(--cook-nanite)
+            fi
+            python3 engines/unreal/scaffold_windows_project.py --out "$dir" --mode "$mode" "${mode_opts[@]}"
             python3 engines/unreal/validate_windows_project.py "$dir" "$mode" "$UE_VERSION" "$BUNDLE_PACK" --platform Linux
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Unreal-Linux-Hosts-${{ inputs.ue_version }}
+          name: Unreal-Linux-Hosts-${{ env.UE_VERSION }}
           path: hosts/
           if-no-files-found: error
 
@@ -79,7 +86,7 @@ jobs:
       contents: write
     runs-on: [self-hosted, linux, ue5]
     env:
-      BUILD_MODE: ${{ inputs.mode }}
+      BUILD_MODE: ${{ inputs.mode || 'Desktop' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -100,7 +107,7 @@ jobs:
       - &upload-linux-artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Unreal-Linux-${{ inputs.mode }}-${{ inputs.ue_version }}
+          name: Unreal-Linux-${{ env.BUILD_MODE }}-${{ env.UE_VERSION }}
           path: |
             LinuxBuild/*.tar.gz
             LinuxBuild/*.tar.gz.sha256
@@ -108,7 +115,7 @@ jobs:
           if-no-files-found: error
       - &attach-linux-release
         name: Attach Linux package and checksum to release
-        if: inputs.attach_to_release == true
+        if: env.ATTACH_TO_RELEASE == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,25 +133,25 @@ jobs:
   package-linux-container:
     environment: unreal-build
     needs: scaffold-and-validate
-    if: inputs.run_packaged_build == true && inputs.use_epic_container == true
-    runs-on: ${{ inputs.runner_label }}
+    if: github.event_name == 'release' || (inputs.run_packaged_build == true && inputs.use_epic_container == true)
+    runs-on: ${{ inputs.runner_label || 'ubuntu-latest' }}
     permissions:
       contents: write
     container:
-      image: ghcr.io/epicgames/unreal-engine:dev-${{ inputs.ue_version }}
+      image: ghcr.io/epicgames/unreal-engine:dev-${{ inputs.ue_version || '5.9' }}
       credentials:
         username: ${{ secrets.EPIC_GHCR_USERNAME }}
         password: ${{ secrets.EPIC_GHCR_TOKEN }}
       # Actions needs write access to runner mounts. Run Unreal itself as ue4.
       options: --user root
     env:
-      BUILD_MODE: ${{ inputs.mode }}
+      BUILD_MODE: ${{ inputs.mode || 'Desktop' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install GitHub CLI for release uploads
-        if: inputs.attach_to_release == true
+        if: env.ATTACH_TO_RELEASE == 'true'
         shell: bash
         run: |
           set -euo pipefail

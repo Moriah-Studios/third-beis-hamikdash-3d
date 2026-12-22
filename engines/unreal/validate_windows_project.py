@@ -53,6 +53,10 @@ if not vr:
           "r.GBufferFormat=5",
           "r.VolumetricFog=1",
           "r.Shadow.Virtual.MaxPhysicalPages=4096")
+    if int(version.split(".")[1]) >= 8:
+        check("Config/DefaultEngine.ini",
+              "r.MegaLights.Allowed=1",
+              "r.MegaLights.EnableForProject=1")
 if args.platform == "Linux":
     assert "Linux" in project["TargetPlatforms"]
     assert "Linux" in plugins[plugin]["SupportedTargetPlatforms"]

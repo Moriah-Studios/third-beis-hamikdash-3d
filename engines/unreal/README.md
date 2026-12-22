@@ -1,16 +1,16 @@
-# Third Beis HaMikdash Engine Pack for Unreal Engine 5.4 and 5.5
+# Third Beis HaMikdash Engine Pack for Unreal Engine 5.4–5.9
 
 Build a desktop or PCVR app for [Windows](WINDOWS_BUILD.md) or [Linux](#build-a-linux-app) locally or with GitHub Actions.
 
 ## Build a Linux app
 
-Install Unreal Engine 5.4 or 5.5 for Linux with its native C++ toolchain, Bash, Python 3.10+, tar, gzip and sha256sum. Use a Vulkan SM6-capable GPU and driver to run the app. For PCVR, configure a Linux OpenXR runtime and connect the headset before launch.
+Install Unreal Engine 5.4–5.9 (5.9 recommended) for Linux with its native C++ toolchain, Bash, Python 3.10+, tar, gzip and sha256sum. Use a Vulkan SM6-capable GPU and driver to run the app. For PCVR, configure a Linux OpenXR runtime and connect the headset before launch.
 
 From the repository root, point `UE_ROOT` at the directory containing `Engine/`. The first command builds Desktop Shipping with online pack loading. The second builds a PCVR Development package for offline use.
 
 ```bash
-export UE_ROOT=/opt/UE_5.5
-./engines/unreal/Build-Linux.sh
+export UE_ROOT=/opt/UE_5.9
+./engines/unreal/Build-Linux.sh --bundle-pack --cook-nanite
 ./engines/unreal/Build-Linux.sh --ue-root /opt/UE_5.4 --mode PCVR --config Development \
   --release-tag v1.4.0 --bundle-pack --out-dir LinuxVR
 ```
@@ -35,7 +35,7 @@ Under **Settings → Environments**, create the protected **`unreal-build`** env
 - `EPIC_GHCR_USERNAME` is your GitHub username linked to Epic Games.
 - `EPIC_GHCR_TOKEN` is a classic GitHub personal access token for that account with `read:packages` and access to Epic's image.
 
-In **Actions → Build Unreal Linux → Run workflow**, choose `main` and set `run_packaged_build: true` and `use_epic_container: true`. Set `runner_label` to your larger GitHub-hosted or third-party Linux runner with Docker and at least 100 GB of disk. The default label is `ubuntu-latest-16-cores`. The selected `ue_version` pulls `dev-5.5` or `dev-5.4`.
+In **Actions → Build Unreal Linux → Run workflow**, choose `main` and set `run_packaged_build: true` and `use_epic_container: true`. Set `runner_label` to `ubuntu-latest` (or a larger Linux runner). The selected `ue_version` pulls `dev-5.9` (default) down through `dev-5.4`. Publishing a GitHub Release also triggers the `unreal-build`-gated UE 5.9 Desktop offline + Nanite release build automatically.
 
 Both packaging paths save an Actions artifact. Set `attach_to_release: true` to also upload `ThirdBeisHaMikdash-Unreal-Linux-*.tar.gz` and its `.sha256` to the existing release named by `release_tag`, replacing matching assets. The self-hosted path requires `gh` for this option.
 

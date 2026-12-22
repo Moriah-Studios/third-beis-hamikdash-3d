@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+﻿# SPDX-License-Identifier: MIT
 [CmdletBinding()]
 param(
     [string]$UeRoot,
@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$UeRoot) {
-    foreach ($version in '5.5', '5.4') {
+    foreach ($version in '5.9', '5.8', '5.7', '5.6', '5.5', '5.4') {
         $candidate = Join-Path $env:ProgramFiles "Epic Games\UE_$version"
         if (Test-Path "$candidate\Engine\Build\BatchFiles\RunUAT.bat") {
             $UeRoot = $candidate
@@ -19,12 +19,12 @@ if (!$UeRoot) {
         }
     }
 }
-if (!$UeRoot) { throw 'Install UE 5.5 or 5.4 or supply -UeRoot.' }
+if (!$UeRoot) { throw 'Install UE 5.4–5.9 or supply -UeRoot.' }
 $engine = Join-Path (Resolve-Path -LiteralPath $UeRoot).Path 'Engine'
 $uat = Join-Path $engine 'Build\BatchFiles\RunUAT.bat'
 $build = Get-Content -Raw -LiteralPath "$engine\Build\Build.version" | ConvertFrom-Json
 $version = "$($build.MajorVersion).$($build.MinorVersion)"
-if ($version -notin '5.4','5.5') { throw "Unsupported Unreal version $version" }
+if ($version -notin '5.4','5.5','5.6','5.7','5.8','5.9') { throw "Unsupported Unreal version $version" }
 if (!(Test-Path "$engine\Content\Maps\Entry.umap")) { throw 'Missing engine Entry map' }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

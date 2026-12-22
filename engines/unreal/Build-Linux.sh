@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Usage: ./engines/unreal/Build-Linux.sh [options]
-  --ue-root PATH                 UE 5.4 or 5.5 installation (defaults to $UE_ROOT)
+  --ue-root PATH                 UE 5.4–5.9 installation (defaults to $UE_ROOT)
   --mode Desktop|PCVR            Vulkan desktop or OpenXR (default Desktop)
   --config Shipping|Development  Build configuration (default Shipping)
   --release-tag TAG              Engine Pack release (default v1.4.0)
@@ -52,7 +52,7 @@ done
 
 uat="$ue_root/Engine/Build/BatchFiles/RunUAT.sh"
 [[ -n $ue_root && -f $uat && -x $uat ]] ||
-    fail "Missing or non-executable ${ue_root:-<UE_ROOT>}/Engine/Build/BatchFiles/RunUAT.sh. Install Unreal Engine 5.4 or 5.5 for Linux and set UE_ROOT or pass --ue-root /opt/UE_5.5."
+    fail "Missing or non-executable ${ue_root:-<UE_ROOT>}/Engine/Build/BatchFiles/RunUAT.sh. Install Unreal Engine 5.4–5.9 for Linux and set UE_ROOT or pass --ue-root /opt/UE_5.9."
 engine="$ue_root/Engine"
 build="$engine/Build/BatchFiles/Linux/Build.sh"
 [[ -x $build ]] || fail "Missing executable $build. Install the Linux editor and build tools."
@@ -65,7 +65,7 @@ with open(sys.argv[1], encoding="utf-8-sig") as source:
 print(f"{build['MajorVersion']}.{build['MinorVersion']}")
 PY
 )
-[[ $version == 5.4 || $version == 5.5 ]] || fail "Unsupported Unreal version $version. Use 5.4 or 5.5."
+[[ $version =~ ^5\.[4-9]$ ]] || fail "Unsupported Unreal version $version. Use 5.4 through 5.9."
 [[ -z ${UE_VERSION:-} || $version == "$UE_VERSION" ]] ||
     fail "Expected UE $UE_VERSION but found $version in $ue_root"
 

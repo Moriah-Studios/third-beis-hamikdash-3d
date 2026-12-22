@@ -102,7 +102,7 @@ public class {target}Target : TargetRules
     public {target}Target(TargetInfo Target) : base(Target)
     {{
         Type = TargetType.{suffix or 'Game'};
-        DefaultBuildSettings = BuildSettingsVersion.V5;
+        DefaultBuildSettings = BuildSettingsVersion.Latest;
         IncludeOrderVersion = EngineIncludeOrderVersion.Unreal{args.ue_version.replace('.', '_')};
         ExtraModuleNames.Add("{GAME}");
     }}
@@ -147,6 +147,11 @@ r.VolumetricFog.GridSizeZ=128
 r.VolumetricCloud.Shadow.SampleAtmosphericLightShadowmap=1
 r.Shadow.Virtual.MaxPhysicalPages=4096
 r.Shadow.Virtual.SMRT.RayCountDirectional=8"""
+    ue_minor = int(args.ue_version.split(".")[1])
+    megalights_section = "" if (vr or ue_minor < 8) else """
+[SystemSettings]
+r.MegaLights.Allowed=1
+r.MegaLights.EnableForProject=1"""
     write("Config/DefaultEngine.ini", f"""
 [/Script/EngineSettings.GameMapsSettings]
 GameDefaultMap=/Engine/Maps/Entry
@@ -163,6 +168,7 @@ r.Nanite.ProjectEnabled=True
 r.SupportSkyAtmosphere=True
 r.Shadow.Virtual.Enable=1
 {desktop_ultra}
+{megalights_section}
 """)
     staging = '+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' if args.bundle_pack else ""
     cook_nanite = '+DirectoriesToAlwaysCook=(Path="/Game/TempleNanite")' if args.cook_nanite else ""
@@ -201,7 +207,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--platform", choices=["Win64", "Linux"], default="Win64")
     parser.add_argument("--mode", choices=["desktop", "pcvr"], default="desktop")
-    parser.add_argument("--ue-version", choices=["5.5", "5.4"], default="5.5")
+    parser.add_argument("--ue-version", choices=["5.9", "5.8", "5.7", "5.6", "5.5", "5.4"], default="5.9")
     parser.add_argument("--release-tag", default="v1.4.0")
     parser.add_argument("--bundle-pack", nargs="?", const="download", metavar="ZIP_OR_DIRECTORY")
     parser.add_argument("--cook-nanite", action="store_true")
