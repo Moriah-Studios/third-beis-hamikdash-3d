@@ -1963,8 +1963,9 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Melachim II 25:2–3 · 20:20 · Divrei HaYamim II 32:30', he: 'מלכים ב׳ כ״ה, ב׳–ג׳ · כ׳, כ׳ · דברי הימים ב׳ ל״ב, ל׳' },
         sourceId: 'asarah_beteves_siege',
         glide: [
-          { t: 0, pos: [-16, 10.5, 202], target: [8, 2.2, 226], fov: 54 },
-          { t: 10, pos: [-22.1, 12.9, 184.1], target: [-1.4, 4.2, 230.6], fov: 46 },
+          // From the east side of the court, high enough to see the siege bank over the south wall and the roofs of the Ophel.
+          { t: 0, pos: [40, 18.5, 192], target: [5, 2, 232], fov: 50 },
+          { t: 10, pos: [35, 19, 196], target: [2, 3.5, 232], fov: 42 },
         ],
       },
       {

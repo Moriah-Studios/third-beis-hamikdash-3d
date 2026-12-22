@@ -1377,6 +1377,7 @@ function polarGridHeight(
   x: number,
   z: number,
   stride = 1,
+  chords = false,
 ): number {
   const rad = Math.hypot(x, z);
   if (rad <= TERRAIN_INNER || rad >= TERRAIN_RADIUS) return applyRoadGrade(grade, x, z);
@@ -1384,7 +1385,7 @@ function polarGridHeight(
   if (ang < 0) ang += Math.PI * 2;
   const rf = (Math.log(rad / TERRAIN_INNER) / TERRAIN_LOG_SPAN) * TERRAIN_RINGS;
   const af = (ang / (Math.PI * 2)) * TERRAIN_AROUND;
-  const r0 = Math.min(TERRAIN_RINGS - stride, Math.floor(rf / stride) * stride);
+  const ring = Math.min(TERRAIN_RINGS - stride, Math.floor(rf / stride) * stride);
   const a0 = (Math.floor(af / stride) * stride) % TERRAIN_AROUND;
   const a1 = (a0 + stride) % TERRAIN_AROUND;
   const pt = (r: number, a: number): [number, number, number] => {
@@ -1394,7 +1395,6 @@ function polarGridHeight(
     const pz = Math.sin(aa) * rr;
     return [px, applyRoadGrade(grade, px, pz), pz];
   };
-  const v00 = pt(r0, a0), v01 = pt(r0, a1), v10 = pt(r0 + stride, a0), v11 = pt(r0 + stride, a1);
   // Matches the exact triangle split in buildJerusalemTerrain: (i0, i1, i2) and (i1, i3, i2) for both fine (1) and coarse (2) LODs.
   const triY = (a: [number, number, number], b: [number, number, number], c: [number, number, number]): number | null => {
     const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
@@ -1404,7 +1404,12 @@ function polarGridHeight(
     const w = 1 - u - v;
     return u >= -1e-4 && v >= -1e-4 && w >= -1e-4 ? u * a[1] + v * b[1] + w * c[1] : null;
   };
-  return triY(v00, v01, v10) ?? triY(v01, v11, v10) ?? applyRoadGrade(grade, x, z);
+  const cellY = (r0: number): number | null => {
+    const v00 = pt(r0, a0), v01 = pt(r0, a1), v10 = pt(r0 + stride, a0), v11 = pt(r0 + stride, a1);
+    return triY(v00, v01, v10) ?? triY(v01, v11, v10);
+  };
+  // The rings are drawn as chords, up to 0.4 m inside of their circles. A point between the two lies in the next cell.
+  return cellY(ring) ?? (chords && ring + 2 * stride <= TERRAIN_RINGS ? cellY(ring + stride) : null) ?? applyRoadGrade(grade, x, z);
 }
 
 /** Ground height in metres including the active Modern Jerusalem perimeter road embankment and coarse stride-2 LOD envelope (or pass `aerial` explicitly). */
@@ -1415,6 +1420,14 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
     polarGridHeight(grade, x, z, 1),
     polarGridHeight(grade, x, z, 2),
   );
+}
+
+/** The grid of the ground that is drawn now: every line of it, or every second line at the lower qualities. */
+let drawnGroundStride: 1 | 2 = 1;
+
+/** Height in metres of the ground as it is drawn now, for what must stand on it far from the Mount, where the grid is coarse. */
+export function drawnTerrainHeightAt(x: number, z: number): number {
+  return polarGridHeight(activeTerrainGrade, x, z, drawnGroundStride, true);
 }
 
 /** Lowest terrain surface (m) across continuous `terrainHeightAt`, road grading, and both stride-1 (`q=high`) & stride-2 (`q=low`) polar grids. */
@@ -2981,6 +2994,7 @@ export function buildJerusalemTerrain(
       westBridge.visible = mountMode === 'square' && visible;
     },
     setCoarse(coarse) {
+      drawnGroundStride = coarse ? 2 : 1;
       if (coarseGround === coarse) return;
       coarseGround = coarse;
       if (lastGroundLevels) compactGround(lastGroundLevels);

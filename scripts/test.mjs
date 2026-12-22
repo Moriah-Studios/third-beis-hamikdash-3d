@@ -21864,7 +21864,7 @@ async function checkCityExpansionAcrossEras(vite) {
   const { FIRST_TREE_X, NECHEMYAH_GATES } = await load('/src/builders/cityErasJerusalem.ts');
   const { SHILOH_LAND, WILDERNESS_LAND, drawnGround } = await load('/src/builders/templeEras.ts');
   const {
-    MOUNT_APPROACHES, buildJerusalemTerrain, gradedTerrainHeightAt, inHillClearing, modernPerimeter, setShownMountHalf,
+    MOUNT_APPROACHES, buildJerusalemTerrain, drawnTerrainHeightAt, gradedTerrainHeightAt, inHillClearing, modernPerimeter, setShownMountHalf,
   } = await load('/src/engine/scene.ts');
   const { sourceIdOf } = await load('/src/engine/sourceTags.ts');
   const { SOURCE_MAP } = await load('/src/data/sources.ts');
@@ -21961,21 +21961,123 @@ async function checkCityExpansionAcrossEras(vite) {
     return plan;
   };
 
-  // The siege of the tenth of Teves, as ground plans. The figures of the stage need no document.
+  // The siege of the tenth of Teves, as ground plans. The figures of the stage need no document. The story takes the scale of
+  // the amah about the Even HaShtiyah, as `placeOverlay` in main.ts gives it. The hills and the walls of the city do not, so
+  // the bank, the tents and the fires must stand on the same ground, in the same metres, at 48, 54 and 57.6 cm.
   const { createStoryStage } = await load('/src/builders/storyStage.ts');
+  const { updateFrameMatrices } = await load('/src/engine/frameMatrices.ts');
+  const { TANACH_STORIES } = await load('/src/data/stories.ts');
+  const { withStoryDrift } = await load('/src/ui/storyTheater.ts');
+  const AMAH_SCALES = [1, 0.54 / 0.48, 0.576 / 0.48];
+  const placed = (scale) => new T.Matrix4().makeScale(scale, scale, scale).setPosition(...SCALE_PIVOT_METERS.map((v) => v * (1 - scale)));
   const sieges = new Map();
+  const views = [];
+  const slopes = buildJerusalemTerrain(new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant'
+    ? () => ({ material: new T.MeshStandardMaterial(), dispose() {} })
+    : key === 'syncLinked' ? () => {} : new T.MeshStandardMaterial()) }), new Proxy({}, { get: () => ({ value: new T.Vector3(0, 1, 0) }) }), { keepClear: inHillClearing });
   const stage = createStoryStage();
+  stage.group.matrixAutoUpdate = false;
   try {
-    for (const scene of ['teves_siege_rings', 'teves_water_ration', 'teves_broad_wall_watch']) {
-      stage.setScene(scene, (x, z, y = 0) => [x, y, z]);
-      stage.group.updateMatrixWorld(true);
-      const camp = [];
-      stage.group.traverse((o) => { if (/^Siege /.test(o.name)) o.traverse((part) => { if (part.isMesh) camp.push(part); }); });
-      sieges.set(scene, [...planOf(camp, true).keys()].map((key) => key.split(',').map(Number)));
-      assert.ok(sieges.get(scene).length > 1000, `${scene}: the siege must be drawn, got ${sieges.get(scene).length} m²`);
+    // `drawnTerrainHeightAt` is the ground as it is drawn, not the smooth curve behind it.
+    const ground = slopes.group.getObjectByName('ground');
+    ground.updateMatrixWorld(true);
+    ground.material = new T.MeshBasicMaterial({ side: T.DoubleSide });
+    const down = new T.Raycaster();
+    const grid = ground.geometry.getAttribute('position');
+    for (let k = 0; k < 80; k++) {
+      const [turn, r] = [k * 2.399, 260 + k * 18];
+      let [x, z] = [Math.cos(turn) * r, Math.sin(turn) * r];
+      if (k >= 40) {
+        // Just outside the middle of a side of the net, which is a chord of its ring.
+        const i = (k - 10) * 192 + ((k * 37) % 191);
+        [x, z] = [grid.getX(i) + grid.getX(i + 1), grid.getZ(i) + grid.getZ(i + 1)].map((sum) => (sum / 2) * (1 + 6e-5));
+      }
+      down.set(new T.Vector3(x, 2000, z), new T.Vector3(0, -1, 0));
+      const hit = down.intersectObject(ground, false)[0];
+      assert.ok(hit && Math.abs(hit.point.y - drawnTerrainHeightAt(x, z)) < 0.02, `The ground query is off the drawn ground at (${x.toFixed(0)}, ${z.toFixed(0)})`);
+    }
+    const p = new T.Vector3();
+    for (const [scene, camps] of [['teves_siege_rings', 14], ['teves_water_ration', 15], ['teves_broad_wall_watch', 6]]) for (const coarse of [true, false]) {
+      // The lower qualities draw every second line of the ground. A siege that is staged then stands on that.
+      slopes.setCoarse(coarse);
+      let base;
+      for (const scale of AMAH_SCALES) {
+        const where = `${scene} at ${(scale * 48).toFixed(1)} cm${coarse ? ' on the coarse ground' : ''}`;
+        if (scale === 1) {
+          stage.group.matrix.identity();
+          stage.group.updateMatrixWorld(true);
+          stage.setScene(scene, (x, z, y = 0) => [x, y, z]);
+        }
+        stage.group.matrix.copy(placed(scale));
+        if (scale === AMAH_SCALES[1]) { stage.group.matrixWorldNeedsUpdate = true; updateFrameMatrices(stage.group); } else stage.group.updateMatrixWorld(true);
+        const land = stage.group.getObjectByName('Ground of the siege');
+        assert.deepEqual(land.children.map(({ name }) => name), ['Siege bank, ridge tents and plain banners', 'Siege campfire cores', 'Ember glow', 'Drifting smoke'], where);
+        for (const part of land.children) {
+          assert.ok(part.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-9), `${where}: "${part.name}" moves with the length of the amah`);
+        }
+        const heights = {};
+        for (const mesh of land.children[0].children) {
+          const [at, list] = [mesh.geometry.getAttribute('position'), (heights[mesh.userData.finish] = [])];
+          for (let i = 0; i < at.count; i++) {
+            p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld);
+            list.push([p.x, p.y - drawnTerrainHeightAt(p.x, p.z), p.z]);
+          }
+        }
+        // The foot of the bank lies 0.9 m in the ground and its crest 1.9 m over it, at every corner.
+        for (const [x, over, z] of heights.earth) {
+          assert.ok(Math.min(Math.abs(over + 0.9), Math.abs(over - 1.9)) < 0.5, `${where}: the bank stands ${over.toFixed(2)} m over the ground at (${x.toFixed(0)}, ${z.toFixed(0)})`);
+        }
+        // Four corners of every tent and all the stones round every fire touch the ground, and nothing of them is buried.
+        const feet = new Map();
+        for (const finish of ['campcloth', 'darkleather']) for (const [x, over, z] of heights[finish]) {
+          const key = `${finish} ${x.toFixed(2)},${z.toFixed(2)}`;
+          feet.set(key, Math.min(feet.get(key) ?? Infinity, over));
+        }
+        assert.equal([...feet.values()].filter((over) => Math.abs(over) < 0.5).length, camps * 3 * 4, `${where}: every tent stands on its four corners`);
+        assert.ok([...feet.values()].every((over) => over > -0.5), `${where}: a tent is buried`);
+        assert.ok(heights.stone.length > 0 && heights.stone.every(([, over]) => Math.abs(over) < 0.5), `${where}: a firepit leaves the ground, by ${heights.stone.map(([x, over, z]) => [over, x, z]).sort((m, n) => Math.abs(n[0]) - Math.abs(m[0]))[0].map((v) => v.toFixed(2))} (height over the ground, x, z)`);
+        assert.ok(heights.char.every(([, over]) => over > -0.5), `${where}: a fire is buried`);
+        const fires = land.children[1];
+        assert.equal(fires.count, camps);
+        for (let k = 0; k < camps; k++) {
+          fires.getMatrixAt(k, local);
+          p.setFromMatrixPosition(local.premultiply(fires.matrixWorld));
+          const over = p.y - drawnTerrainHeightAt(p.x, p.z);
+          assert.ok(Math.abs(over - 1.44) < 0.5, `${where}: the flames of fire ${k} burn ${over.toFixed(2)} m over the ground`);
+        }
+        const camp = [];
+        for (const part of land.children.slice(0, 2)) part.traverse((o) => { if (o.isMesh) camp.push(o); });
+        const cells = [...planOf(camp, true).keys()];
+        if (scale === 1) base = cells;
+        assert.deepEqual(cells, base, `${where}: the siege keeps its place`);
+        assert.ok(cells.length > 1000, `${where}: the siege must be drawn, got ${cells.length} m²`);
+        if (coarse) continue;
+        sieges.set(scene, cells.map((key) => key.split(',').map(Number)));
+        if (scene !== 'teves_water_ration') continue;
+        // What the camera of this scene has to show, along its whole path and after it: the cast, and the crest of the bank.
+        const spec = TANACH_STORIES.asarah_beteves.scenes.find(({ id }) => id === scene);
+        const crest = heights.earth.filter(([, over], i) => over > 0 && i % 9 === 0).map(([x, over, z]) => [x, over + drawnTerrainHeightAt(x, z), z]);
+        const { glide } = withStoryDrift(spec, spec.durationSec + 12);
+        for (let s = 1; s < glide.length; s++) for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+          const [from, to] = [glide[s - 1], glide[s]];
+          const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * u);
+          const time = Math.min(spec.durationSec, from.t + (to.t - from.t) * u);
+          const [pos, target] = [mix(from.pos, to.pos), mix(from.target, to.target)].map((v) => new T.Vector3(...v).multiplyScalar(AMAH).applyMatrix4(placed(scale)));
+          stage.group.matrix.identity();
+          stage.group.updateMatrixWorld(true);
+          stage.update(time, time);
+          stage.group.matrix.copy(placed(scale));
+          stage.group.updateMatrixWorld(true);
+          const cast = [];
+          stage.group.traverse((o) => { if (o.userData.storyActor) cast.push([o.getWorldPosition(new T.Vector3()), o.localToWorld(new T.Vector3(0, 1.75, 0))]); });
+          views.push({ where: `${where}, ${time.toFixed(1)} s`, scale, pos, target, fov: from.fov + (to.fov - from.fov) * u, cast, crest });
+        }
+      }
     }
   } finally {
     stage.dispose();
+    slopes.setCoarse(false);
+    slopes.dispose();
   }
 
   const saved = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -22386,22 +22488,69 @@ async function checkCityExpansionAcrossEras(vite) {
     }
 
     // 12. "They built a siege wall against it round about" (Melachim II 25:1). The bank, the tents and the fires of the
-    // siege stand outside the walls of Bayis Rishon, and more than 3 m from every house, court and stall.
+    // siege stand outside the walls of Bayis Rishon, and more than 3 m from every house, court and stall,
+    // and from the reservoir outside the walls.
     city.setEra('bayis_rishon');
     city.update(0);
     await city.ready;
     const homes = [];
     city.group.traverse((o) => { if (o.isMesh && drawn(o) && /house|stall|court|halevanon|cedar|gate|tower|wall|ir-david-rishon-(stone|area)/.test(o.name)) homes.push(o); });
     assert.ok(['rishon-mishneh-houses', 'mishneh-four-room-houses', 'rishon-makhtesh-stalls'].every((name) => homes.some((mesh) => mesh.name.startsWith(name))));
-    const homeCells = new Set(planOf(homes, true).keys());
+    // The dam and the reservoir of the Shiloach from the days of Bayis Rishon, 15 m south of where their builder puts them.
+    const { buildFirstTempleArchaeology } = await load('/src/builders/firstTempleArchaeology.ts');
+    const digs = buildFirstTempleArchaeology(materials, (x, z) => gradedTerrainHeightAt(x * AMAH, z * AMAH + 15) / AMAH);
+    digs.group.position.z = 15;
+    digs.group.updateMatrixWorld(true);
+    const finds = [];
+    digs.group.traverse((o) => { if (o.isMesh) finds.push(o); });
+    const homeCells = new Set([...planOf(homes, true).keys(), ...planOf(finds, true).keys()]);
+    for (const resource of digs.disposables) resource.dispose();
+    assert.ok(homeCells.has('-85,850') && homeCells.has('-85,870'), 'The reservoir and its dam are part of the plan');
     for (const [scene, cells] of sieges) {
       for (const [x, z] of cells) {
         assert.ok(!insideCityWalls('bayis_rishon', x + 0.5, z + 0.5, 3), `${scene}: a siege prop stands inside or against the walls at (${x}, ${z})`);
         for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
-          assert.ok(!homeCells.has(`${x + i},${z + j}`), `${scene}: a siege prop stands within 3 m of a house at (${x}, ${z})`);
+          assert.ok(!homeCells.has(`${x + i},${z + j}`), `${scene}: a siege prop stands within 3 m of a building at (${x}, ${z})`);
         }
       }
     }
+    // The camera of `teves_water_ration` sees the cast, over the captions, and past them the bank round the city. A line of
+    // sight ends at the ground, at any building of the city, and at the south wall of Har HaBayis with its merlons.
+    const skyline = [];
+    city.group.traverse((o) => { if (o.isMesh && drawn(o) && !/pilgrim|dove|water/.test(o.name)) skyline.push(o); });
+    const tops = planOf(skyline, true);
+    const seen = ({ pos, scale }, [x, y, z]) => {
+      const steps = Math.ceil(Math.hypot(x - pos.x, z - pos.z));
+      for (let i = 1; i < steps - 6; i++) {
+        const at = new T.Vector3(x, y, z).sub(pos).multiplyScalar(i / steps).add(pos);
+        const [ax, ay, az] = [(at.x - SCALE_PIVOT_METERS[0] * (1 - scale)) / (AMAH * scale), at.y / (AMAH * scale), at.z / (AMAH * scale)];
+        if (Math.abs(ax) < 250 && az < 250) {
+          if (ay < 0 || (ay < 6 && Math.max(Math.abs(ax), az) > 246.4 && !(az > 246.4 && Math.abs(ax) < 8))) return false;
+          continue;
+        }
+        if (at.y < Math.max(drawnTerrainHeightAt(at.x, at.z), tops.get(`${Math.floor(at.x)},${Math.floor(at.z)}`)?.[1] ?? -Infinity)) return false;
+      }
+      return true;
+    };
+    assert.equal(views.length, 30);
+    const share = [];
+    for (const view of views) {
+      const camera = new T.PerspectiveCamera(view.fov, 16 / 9, 0.1, 6000);
+      camera.position.copy(view.pos);
+      camera.lookAt(view.target);
+      camera.updateMatrixWorld(true);
+      assert.equal(view.cast.length, 11, view.where);
+      for (const body of view.cast) for (const point of body) {
+        const { x, y } = point.clone().project(camera);
+        assert.ok(Math.abs(x) < 0.95 && y > -0.62 && y < 0.95, `${view.where}: a figure leaves the picture at (${x.toFixed(2)}, ${y.toFixed(2)})`);
+      }
+      const framed = view.crest.filter((point) => { const { x, y, z } = new T.Vector3(...point).project(camera); return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1; });
+      const clear = framed.filter((point) => seen(view, point));
+      assert.ok(clear.length >= 60 && clear.length >= framed.length * 0.65, `${view.where}: the camera sees ${clear.length} of the ${framed.length} points of the siege bank in the picture`);
+      share.push(clear.length / framed.length);
+      assert.ok(clear.filter(([, , z]) => z > 600).length >= 25, `${view.where}: the bank south of the city is hidden`);
+    }
+    console.log(`  PASS  three siege scenes on the drawn ground at 48, 54 and 57.6 cm; the water ration scene sees ${AMAH_SCALES.map((scale) => `${Math.round(100 * Math.min(...share.filter((_, i) => views[i].scale === scale)))}%`).join(', ')} of the bank in its picture, or more`);
     const ring = sieges.get('teves_water_ration');
     assert.ok(ring.some(([x, z]) => z > 700 && Math.abs(x) < 60), 'The siege closes the city south of the tip of Ir David');
     assert.ok(ring.some(([x]) => x > 250) && ring.some(([x]) => x < -450), 'The siege stands across Nachal Kidron and across Gei Ben Hinnom');

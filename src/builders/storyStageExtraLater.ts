@@ -6,7 +6,7 @@ import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
-import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
+import { drawnTerrainHeightAt, gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
 import { createVolumePlume } from '../materials/volumePlume';
 import {
   applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
@@ -134,8 +134,11 @@ function standard(color: number, roughness: number, metalness: number, vertexCol
 /** One draw per finish, with transient component geometries discarded after the merge. */
 class PropModel {
   private readonly parts = new Map<Finish, THREE.BufferGeometry[]>();
+  /** Applied to all that is added while it is set. */
+  lean: THREE.Matrix4 | null = null;
 
   add(finish: Finish, geometry: THREE.BufferGeometry): void {
+    if (this.lean) geometry.applyMatrix4(this.lean);
     const part = geometry.index ? geometry.toNonIndexed() : geometry;
     if (part !== geometry) geometry.dispose();
     for (const attribute of Object.keys(part.attributes)) {
@@ -170,7 +173,9 @@ class PropModel {
       const geometry = mergeGeometries(parts)!;
       for (const part of parts) part.dispose();
       const [color, roughness, metalness] = finishes[finish];
-      group.add(new THREE.Mesh(geometry, standard(color, roughness, metalness)));
+      const mesh = new THREE.Mesh(geometry, standard(color, roughness, metalness));
+      mesh.userData.finish = finish;
+      group.add(mesh);
     }
     this.parts.clear();
     return group;
@@ -636,10 +641,29 @@ class Staging {
 
   constructor(readonly host: StoryStageLaterHost) {}
 
-  put<T extends THREE.Object3D>(object: T, [x, y, z]: Vec3, yaw = 0): T {
+  /** With `land`, a group of `surveyed`, the object stands in there. The land releases it with all the rest. */
+  put<T extends THREE.Object3D>(object: T, [x, y, z]: Vec3, yaw = 0, land?: THREE.Group): T {
+    if (land) {
+      object.position.set(x * AMAH, y * AMAH, z * AMAH);
+      object.rotation.y = yaw;
+      land.add(object);
+      return object;
+    }
     this.owned.push(object);
     this.host.putObj(object, x, z, yaw, y);
     return object;
+  }
+
+  /**
+   * Ground outside of Har HaBayis. The story takes the scale of the Temple when the visitor chooses a longer amah, but the
+   * hills and the walls of the city keep their size. The world matrix of this group stays the identity whatever the scale of
+   * the story, so an amah inside of it is always `AMAH` metres and what stands on the hills stays on them.
+   */
+  surveyed(name: string): THREE.Group {
+    const land = new THREE.Group();
+    land.name = name;
+    land.matrixWorldAutoUpdate = false;
+    return this.put(land, [0, 0, 0]);
   }
 
   grip<T extends THREE.Object3D>(object: T, palm: THREE.Object3D): T {
@@ -1686,7 +1710,7 @@ function parahSightline(stage: Staging): void {
 }
 
 /** Soft translucent camera-facing billboard lobes with radial Gaussian alpha and zero cross seams. */
-function veil(stage: Staging, name: string, count: number, tint: number, blend: THREE.Blending, at: Vec3, side: THREE.Side = THREE.DoubleSide) {
+function veil(stage: Staging, name: string, count: number, tint: number, blend: THREE.Blending, at: Vec3, side: THREE.Side = THREE.DoubleSide, land?: THREE.Group) {
   const size = 64;
   const pixels = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++) {
@@ -1746,7 +1770,7 @@ function veil(stage: Staging, name: string, count: number, tint: number, blend: 
   batch.name = name;
   batch.frustumCulled = false;
   batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  stage.put(batch, at);
+  stage.put(batch, at, 0, land);
   const transform = new THREE.Object3D();
   return {
     set(index: number, x: number, y: number, z: number, rx: number, ry: number, opacity: number) {
@@ -2171,7 +2195,7 @@ type Plume = { at: Vec3; height: number; radius: number };
  * Slow drifting smoke: one ray-marched box for each plume, and one draw for every plume of a scene. Plume sizes are in
  * amos. More `lobes` give finer billows. The smoke leans east and opens as it rises.
  */
-function smoke(stage: Staging, plumes: readonly Plume[], lobes: number, tint: number, opacity: number): void {
+function smoke(stage: Staging, plumes: readonly Plume[], lobes: number, tint: number, opacity: number, land?: THREE.Group): void {
   if (!plumes.length) return;
   const boxes = plumes.map(({ at, height, radius }) => {
     const r = radius * AMAH;
@@ -2184,14 +2208,15 @@ function smoke(stage: Staging, plumes: readonly Plume[], lobes: number, tint: nu
     colorA: lit.clone().multiplyScalar(1.45), colorB: lit.clone().multiplyScalar(0.42),
     density: 22 * opacity, rise: 0.045, billow: THREE.MathUtils.clamp(0.7 + lobes * 0.025, 0.8, 1.2),
   });
-  stage.put(volume.mesh, [0, 0, 0]);
+  stage.put(volume.mesh, [0, 0, 0], 0, land);
   stage.cleanup(() => volume.dispose());
   stage.animate((elapsed) => volume.update(elapsed));
 }
 
 /** Low embers or a watchfire: soft light in the air, and no lamp in the scene. `strength` follows the scene clock. */
-function embers(stage: Staging, spots: readonly { at: Vec3; radius: number }[], strength: (time: number) => number = () => 1): void {
-  const glow = veil(stage, 'Ember glow', spots.length * 3, 0xff7a2a, THREE.AdditiveBlending, [0, 0, 0]);
+function embers(stage: Staging, spots: readonly { at: Vec3; radius: number }[], strength: (time: number) => number = () => 1,
+  land?: THREE.Group): void {
+  const glow = veil(stage, 'Ember glow', spots.length * 3, 0xff7a2a, THREE.AdditiveBlending, [0, 0, 0], undefined, land);
   stage.animate((elapsed, time) => {
     const power = strength(time);
     spots.forEach(({ at, radius }, s) => {
@@ -2309,11 +2334,50 @@ function addRidgeTent(p: PropModel, tx: number, ty: number, tz: number, yaw: num
   }
 }
 
-/** Camps and an earth bank on the ridges. `ring` gives plan positions; everything follows the real terrain. */
+/** Height in amos of the ground that is drawn, at a place in amos on `surveyed` ground. */
+const drawnY = (x: number, z: number): number => drawnTerrainHeightAt(x * AMAH, z * AMAH) / AMAH;
+
+/** Leans what is built on level ground to the slope round (x, z), all in metres. Upright edges stay upright. */
+function slopeAt(x: number, z: number, reach: number): THREE.Matrix4 {
+  const gx = (drawnTerrainHeightAt(x + reach, z) - drawnTerrainHeightAt(x - reach, z)) / (2 * reach);
+  const gz = (drawnTerrainHeightAt(x, z + reach) - drawnTerrainHeightAt(x, z - reach)) / (2 * reach);
+  return new THREE.Matrix4().set(1, 0, 0, 0, gx, 1, gz, -gx * x - gz * z, 0, 0, 1, 0, 0, 0, 0, 1);
+}
+
+/** Half width and height over the ground in metres, from the inner foot of the siege bank over its crest to the outer foot. */
+const BANK_PROFILE = [[-2.7, -0.9], [-1.15, 1.9], [1.15, 1.9], [2.7, -0.9]] as const;
+
+/** One unbroken bank of earth along `line`, in metres. Each corner of it stands on the ground under that corner. */
+function earthBank(line: readonly (readonly [x: number, z: number])[]): THREE.BufferGeometry {
+  const rows = line.map(([x, z], i) => {
+    const [ax, az] = line[Math.max(0, i - 1)]!, [bx, bz] = line[Math.min(line.length - 1, i + 1)]!;
+    const length = Math.hypot(bx - ax, bz - az);
+    return BANK_PROFILE.map(([out, up]) => {
+      const px = x + (out * (bz - az)) / length, pz = z - (out * (bx - ax)) / length;
+      return [px, drawnTerrainHeightAt(px, pz) + up, pz] as const;
+    });
+  });
+  const at: number[] = [];
+  const face = (...corners: (readonly [number, number, number])[]): void => {
+    for (const k of [0, 1, 2, 0, 2, 3]) at.push(...corners[k]!);
+  };
+  for (let i = 0; i < rows.length - 1; i++) {
+    const [here, next] = [rows[i]!, rows[i + 1]!];
+    for (let j = 0; j < 3; j++) face(here[j]!, next[j]!, next[j + 1]!, here[j + 1]!);
+  }
+  const [first, last] = [rows[0]!, rows.at(-1)!];
+  face(first[0]!, first[1]!, first[2]!, first[3]!);
+  face(last[3]!, last[2]!, last[1]!, last[0]!);
+  const bank = new THREE.BufferGeometry();
+  bank.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  bank.computeVertexNormals();
+  return bank;
+}
+
+/** Camps and an earth bank on the ridges. `ring` gives plan positions in amos of 0.48 m. Everything stands on `surveyed` ground. */
 function siegeLines(
   stage: Staging,
   ring: readonly (readonly [number, number])[],
-  ground: (x: number, z: number) => number = terrainY,
   opts: SiegeOptions = {},
 ): void {
   const {
@@ -2325,36 +2389,30 @@ function siegeLines(
     tentScale = 1.25,
     bankStep = 6.5,
   } = opts;
+  const land = stage.surveyed('Ground of the siege');
   const p = new PropModel();
   const fires: { at: Vec3; radius: number }[] = [];
   const haze: Plume[] = [];
+  const bank: [number, number][] = [];
   ring.forEach(([x, z], i) => {
     const [nx, nz] = ring[i + 1] ?? ring[i - 1] ?? [x + 1, z];
     const segLen = Math.hypot(nx - x, nz - z) || 1;
     const txDir = (nx - x) / segLen;
     const tzDir = (nz - z) / segLen;
-    const yaw = Math.atan2(nx - x, nz - z);
     // Outward normal pointing roughly away from Jerusalem center (0, 0).
     let outX = -tzDir, outZ = txDir;
     if (outX * x + outZ * z < 0) { outX = -outX; outZ = -outZ; }
 
-    // The dayek: continuous beveled earthwork embankment with slanted sharpened timber stakes (Melachim II 25:1).
+    // The dayek: a continuous beveled earthwork embankment with slanted sharpened timber stakes (Melachim II 25:1).
     const steps = i < ring.length - 1 ? Math.max(2, Math.ceil(segLen / bankStep)) : 0;
+    bank.push([x * AMAH, z * AMAH]);
     for (let j = 0; j < steps; j++) {
       const u = (j + 0.5) / steps;
-      const bx = lerp(x, nx, u), bz = lerp(z, nz, u), by = ground(bx, bz);
-      const bankLen = (segLen / steps) * AMAH * 1.18;
-      const berm = new THREE.Shape();
-      berm.moveTo(-2.7, -0.9);
-      berm.lineTo(2.7, -0.9);
-      berm.lineTo(1.15, 1.9);
-      berm.lineTo(-1.15, 1.9);
-      berm.closePath();
-      p.add('earth', new THREE.ExtrudeGeometry(berm, { depth: bankLen, bevelEnabled: false })
-        .translate(0, 0, -bankLen / 2).rotateY(yaw).translate(bx * AMAH, by * AMAH, bz * AMAH));
+      const bx = lerp(x, nx, u), bz = lerp(z, nz, u);
+      if (j) bank.push([lerp(x, nx, j / steps) * AMAH, lerp(z, nz, j / steps) * AMAH]);
       for (const offset of [-0.3, 0.3]) {
         const sx = bx + txDir * offset * 5.2, sz = bz + tzDir * offset * 5.2;
-        const sy = ground(sx, sz);
+        const sy = drawnY(sx, sz);
         p.rod('cedar',
           [(sx + outX * 0.4) * AMAH, sy * AMAH + 1.0, (sz + outZ * 0.4) * AMAH],
           [(sx - outX * 2.1) * AMAH, sy * AMAH + 4.3, (sz - outZ * 2.1) * AMAH],
@@ -2369,8 +2427,10 @@ function siegeLines(
       const out = 1 + (0.032 + t * 0.028) * depth;
       const tpx = x * out + 5.5 * Math.sin(i * 2.1 + t);
       const tpz = z * out + 8.5 * Math.cos(i * 1.3 + t * 2);
-      const tpy = ground(tpx, tpz) * AMAH;
+      const tpy = drawnY(tpx, tpz) * AMAH;
+      p.lean = slopeAt(tpx * AMAH, tpz * AMAH, 2.5 * tentScale);
       addRidgeTent(p, tpx * AMAH, tpy, tpz * AMAH, i * 0.8 + t * 0.45, tentScale * (t === 1 ? 1.18 : 0.92), t % 2 ? 'darkleather' : 'campcloth');
+      p.lean = null;
       if (t === 1) {
         // Plain woven cloth standard: zero device or emblem on any banner.
         const poleX = tpx * AMAH, poleZ = tpz * AMAH;
@@ -2381,16 +2441,19 @@ function siegeLines(
     }
 
     // Ringed firepit stones and glowing campfire embers.
-    const fx = x * (1 + 0.016 * depth), fz = z * (1 + 0.016 * depth), fy = ground(fx, fz);
+    const fx = x * (1 + 0.016 * depth), fz = z * (1 + 0.016 * depth), fy = drawnY(fx, fz);
+    p.lean = slopeAt(fx * AMAH, fz * AMAH, 1.2);
     for (let s = 0; s < 6; s++) {
       const a = (s / 6) * TAU;
       p.oval('stone', [0.42, 0.25, 0.36], [fx * AMAH + Math.cos(a) * 1.15, fy * AMAH + 0.12, fz * AMAH + Math.sin(a) * 1.15]);
     }
     p.add('char', new THREE.CylinderGeometry(0.95, 1.1, 0.28, 7).translate(fx * AMAH, fy * AMAH + 0.12, fz * AMAH));
+    p.lean = null;
     fires.push({ at: [fx, fy + 1.4, fz], radius: fireRadius });
     if (i % 2 === 0) haze.push({ at: [fx, fy + 3.2, fz], height: smokeHeight, radius: smokeRadius });
   });
-  stage.put(p.finish('Siege bank, ridge tents and plain banners'), [0, 0, 0]);
+  p.add('earth', earthBank(bank));
+  stage.put(p.finish('Siege bank, ridge tents and plain banners'), [0, 0, 0], 0, land);
   // Bright emissive coal/flame cores make distant Kidron siege campfires legible at night with zero extra PointLights.
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa840, transparent: true, opacity: 0.96, depthWrite: false, fog: false });
   const flameGeo = new THREE.ConeGeometry(1.6, 4.5, 6);
@@ -2402,12 +2465,12 @@ function siegeLines(
     flames.setMatrixAt(idx, fm.makeScale(1.15, 1.1 + (idx % 3) * 0.25, 1.15).setPosition(at[0] * AMAH, (at[1] + 1.6) * AMAH, at[2] * AMAH));
   });
   flames.instanceMatrix.needsUpdate = true;
-  stage.put(flames, [0, 0, 0]);
+  stage.put(flames, [0, 0, 0], 0, land);
   stage.animate((elapsed) => {
     flameMat.opacity = 0.84 + 0.14 * Math.sin(elapsed * 5.2);
   });
-  embers(stage, fires);
-  smoke(stage, haze, 10, smokeColor, smokeOpacity);
+  embers(stage, fires, undefined, land);
+  smoke(stage, haze, 10, smokeColor, smokeOpacity, land);
 }
 
 const RISHON_RAMPART = 4.2; // Top of the dry-stone wall round Har HaBayis in `hillOfMoriah()`.
@@ -2458,7 +2521,7 @@ function tevesSiegeRings(stage: Staging): void {
     const r = 655 + 34 * Math.sin(i * 1.7);
     ring.push([r * Math.cos(a), r * Math.sin(a)]);
   }
-  siegeLines(stage, ring, terrainY, {
+  siegeLines(stage, ring, {
     smokeColor: 0x3b322c,
     smokeOpacity: 0.54,
     smokeHeight: 92,
@@ -2672,12 +2735,13 @@ function rationCanopy(): THREE.Group {
 
 /**
  * "They built a siege wall against it round about" (Melachim II 25:1). The bank and the camps stand outside the city, in
- * metres: on the slope across Nachal Kidron, south of the tip of Ir David across the valley, and across Gei Ben Hinnom
- * south and south-west of the Broad Wall. `jerusalemWalls.ts` has the lines of the walls.
+ * metres: on the slope across Nachal Kidron, south of the tip of Ir David, and across Gei Ben Hinnom south and south-west of
+ * the Broad Wall. It passes between Ir David and the reservoir of the Siloam dam (z 842 to 878), which `firstTempleArchaeology.ts`
+ * draws, so the city is cut off from that water. `jerusalemWalls.ts` has the lines of the walls.
  */
 const TEVES_SIEGE_RING: readonly (readonly [x: number, z: number])[] = [
-  [318, 400], [312, 485], [300, 570], [280, 650], [250, 725], [190, 790], [110, 835], [20, 850],
-  [-75, 835], [-160, 800], [-245, 745], [-325, 680], [-400, 610], [-470, 540], [-530, 460],
+  [318, 400], [312, 485], [300, 570], [280, 650], [250, 725], [190, 772], [110, 785], [20, 770],
+  [-75, 752], [-160, 746], [-245, 722], [-325, 670], [-400, 610], [-470, 540], [-530, 460],
 ];
 
 function tevesWaterRation(stage: Staging): void {
@@ -2728,7 +2792,7 @@ function tevesWaterRation(stage: Staging): void {
     stage.actor('pilgrim_biblical', [x, RISHON_RAMPART, 247.6], [x * 1.2, 650], x === 15 ? 'daven' : 'idle',
       x === -15 ? { en: 'Defenders on the wall', he: 'המגינים על החומה' } : undefined);
   }
-  siegeLines(stage, TEVES_SIEGE_RING.map(([x, z]) => [x / AMAH, z / AMAH] as const), terrainY, {
+  siegeLines(stage, TEVES_SIEGE_RING.map(([x, z]) => [x / AMAH, z / AMAH] as const), {
     smokeColor: 0x3e3530,
     smokeOpacity: 0.50,
     smokeHeight: 230,
@@ -2840,7 +2904,7 @@ function tevesBroadWallWatch(stage: Staging): void {
     [-760, 198],
     [-656, 240],
   ];
-  siegeLines(stage, ridgeArc, terrainY, {
+  siegeLines(stage, ridgeArc, {
     smokeColor: 0x3b322c,
     smokeOpacity: 0.54,
     smokeHeight: 96,
