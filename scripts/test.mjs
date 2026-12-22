@@ -18972,7 +18972,7 @@ async function checkOpusReviewFixes(vite) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.80' },
       body: JSON.stringify({ category: 'bug', title: 'Test report', details: 'Details', name: 'Alice', email: 'alice@example.org', context: {} }),
-    }), env)).json();
+    }), { ...env, DB: undefined })).json();
     assert.equal(fbFail.ok, true);
     assert.equal(fbFail.contactDelivered, false, 'Failed private-contact delivery must report contactDelivered: false');
 
@@ -20770,6 +20770,103 @@ async function checkAdminUsersDashboard(vite) {
   assert.equal(csvRes.status, 200);
   const csvText = await csvRes.text();
   assert.ok(csvText.includes("'=SUM(A1:A2)"), 'CSV export must neutralize formula injection');
+
+  // 3b. Feedback personal info & signed-in account email -> /admin console (NEVER sent to public GitHub issue)
+  const ghCalls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const u = typeof input === 'string' ? input : input.url;
+    if (u.startsWith('https://api.github.com/repos/')) {
+      const parsed = JSON.parse(String(init?.body ?? '{}'));
+      ghCalls.push({ url: u, body: parsed });
+      return new Response(JSON.stringify({ number: 700 + ghCalls.length, html_url: `https://github.com/shliachtx/third-beis-hamikdash-3d/issues/${700 + ghCalls.length}` }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return origFetch(input, init);
+  };
+  try {
+    const fbEnv = { ...env, GITHUB_TOKEN: 'gh-test-token', GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d' };
+    // (a) Anonymous feedback with personal info
+    const anonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.71' },
+      body: JSON.stringify({
+        category: 'bug',
+        title: 'Gate texture flickers',
+        details: 'Flicker near east gate.',
+        name: '=IMPORTXML("http://evil")',
+        email: 'visitor@example.org',
+        context: { era: 'Bayis Shlishi', sourceId: 'east_gate' },
+      }),
+    }), fbEnv);
+    assert.equal(anonFb.status, 200);
+    const anonFbJson = await anonFb.json();
+    assert.equal(anonFbJson.ok, true);
+    assert.equal(anonFbJson.contactDelivered, true);
+    assert.equal(ghCalls.length, 1, 'Only the public GitHub issue should be filed when PRIVATE_GITHUB_REPO is unset');
+    assert.ok(!ghCalls[0].body.body.includes('visitor@example.org'), 'Public GitHub issue must NEVER contain visitor email');
+    assert.ok(!ghCalls[0].body.body.includes('IMPORTXML'), 'Public GitHub issue must NEVER contain visitor name');
+
+    // (b) Signed-in feedback WITHOUT filling name/email -> automatically records signed-in account email
+    const signedInFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: userCookie, 'CF-Connecting-IP': '198.51.100.72' },
+      body: JSON.stringify({
+        category: 'suggestion',
+        title: 'Add Mizbeach diagram',
+        details: 'Would help my shiur.',
+        context: { era: 'Bayis Sheni' },
+      }),
+    }), fbEnv);
+    assert.equal(signedInFb.status, 200);
+    assert.equal(ghCalls.length, 2);
+    assert.ok(!ghCalls[1].body.body.includes('guest@example.com'), 'Public GitHub issue must NEVER leak signed-in user email');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // Unauthenticated & regular users cannot access /api/admin/feedback
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/feedback'), env)).status, 401);
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/feedback', { headers: { Cookie: userCookie } }), env)).status, 403);
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/feedback/export.csv', { headers: { Cookie: userCookie } }), env)).status, 403);
+
+  // Admin lists both records, verifies signed-in email was recorded, tests PATCH/DELETE + CSRF + formula-safe CSV
+  const fbListRes = await worker.fetch(new Request('https://mikdash.app/api/admin/feedback', { headers: { Cookie: adminCookie } }), env);
+  assert.equal(fbListRes.status, 200);
+  const fbList = await fbListRes.json();
+  assert.equal(fbList.ok, true);
+  assert.equal(fbList.stats.total, 2);
+  assert.equal(fbList.stats.open, 2);
+  assert.equal(fbList.stats.signedIn, 1);
+  const signedInRec = fbList.items.find((r) => r.title === 'Add Mizbeach diagram');
+  const anonRec = fbList.items.find((r) => r.title === 'Gate texture flickers');
+  assert.ok(signedInRec && signedInRec.accountEmail === 'guest@example.com' && signedInRec.email === 'guest@example.com', 'Logged-in feedback must record account email');
+  assert.ok(anonRec && anonRec.email === 'visitor@example.org' && anonRec.publicIssueNumber === 701, 'Anonymous feedback contact must link to public issue');
+
+  // Cross-origin PATCH is blocked (403); same-origin PATCH updates status; CSV neutralizes formula; DELETE removes record
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'replied' }),
+  }), env)).status, 403);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'replied' }),
+  }), env)).status, 200);
+  const fbCsvRes = await worker.fetch(new Request('https://mikdash.app/api/admin/feedback/export.csv', { headers: { Cookie: adminCookie } }), env);
+  assert.equal(fbCsvRes.status, 200);
+  const fbCsv = await fbCsvRes.text();
+  assert.ok(fbCsv.includes("'=IMPORTXML("), 'Feedback CSV must neutralize formula injection');
+  assert.ok(fbCsv.includes('guest@example.com'), 'Feedback CSV must include signed-in account email');
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}`, {
+    method: 'DELETE',
+    headers: { Origin: 'https://mikdash.app', Cookie: adminCookie },
+  }), env)).status, 200);
+  const afterDel = await (await worker.fetch(new Request('https://mikdash.app/api/admin/feedback', { headers: { Cookie: adminCookie } }), env)).json();
+  assert.equal(afterDel.stats.total, 1);
 
   // 4. Wiring checks: wrangler.jsonc, sw.js bypass, vite.config.ts offline-manifest exclusion, era veil & UI/UX process gate
   const wranglerJson = JSON.parse(read('wrangler.jsonc'));

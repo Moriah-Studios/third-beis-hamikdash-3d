@@ -930,6 +930,7 @@ export class FeedbackModal {
     try {
       const response = await fetch(ENDPOINT, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
         signal: abort.signal,

@@ -29,6 +29,7 @@ import {
   handleAdminUsersApi,
   isAdminApiPath,
   isAdminPagePath,
+  recordFeedbackContact,
 } from './adminApi';
 import {
   isEmailConfigured,
@@ -239,7 +240,6 @@ interface Report {
 }
 
 const DEFAULT_REPO = 'shliachtx/third-beis-hamikdash-3d';
-const DEFAULT_PRIVATE_REPO = 'shliachtx/third-beis-hamikdash-feedback-private';
 const FEEDBACK_PATH = '/api/feedback';
 const DEFAULT_ORIGIN = 'https://mikdash.app';
 const LEGACY_ORIGIN = 'https://mikdash.farbreng.org';
@@ -399,6 +399,8 @@ export default {
       return handleAdminUsersApi(request, env.DB, url, {
         authenticateAdmin: (req, u) => authenticateReviewer(req, env, u),
         withinNamedRateLimit,
+        allowedOrigins: allowedOrigins(env),
+        readBody,
         json,
       });
     }
@@ -433,7 +435,7 @@ export default {
     if (!originOk) return json({ ok: false, error: 'origin_not_allowed' }, 403, cors);
 
     try {
-      return json(await handleFeedback(request, env, origins), 200, cors);
+      return json(await handleFeedback(request, env, url, origins), 200, cors);
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, cors);
       console.error('feedback: unexpected error', error);
@@ -442,7 +444,12 @@ export default {
   },
 };
 
-async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<string>): Promise<{ ok: true; contactDelivered?: boolean }> {
+async function handleFeedback(
+  request: Request,
+  env: Env,
+  url: URL,
+  origins: ReadonlySet<string>,
+): Promise<{ ok: true; contactDelivered?: boolean }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
   const raw = await readBody(request);
@@ -485,10 +492,21 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
     throw new Rejected(502, 'upstream_failed');
   }
 
-  // Deliver optional name/email privately ONLY to the owner's private repository.
+  // Resolve signed-in session (if any) so logged-in users' account emails are recorded privately for /admin.
+  let signedInIdentity: BaseIdentity | null = null;
+  try {
+    signedInIdentity = await resolveRequestIdentity(request, env, url);
+  } catch {
+    signedInIdentity = null;
+  }
+
+  // Deliver optional name/email (and signed-in user's account email) privately to the /admin console (D1).
+  // Never included in the public GitHub issue.
   const contactRequested = Boolean(report.name || report.email);
+  const accountEmail = signedInIdentity?.email ?? '';
+  const shouldStorePrivate = contactRequested || Boolean(accountEmail);
   let contactDelivered: boolean | undefined = contactRequested ? false : undefined;
-  if (contactRequested) {
+  if (shouldStorePrivate) {
     let publicNumber: number | undefined;
     let publicUrl = '';
     try {
@@ -498,14 +516,54 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
     } catch {
       // Proceed even if response JSON could not be parsed.
     }
-    const privateRepo = /^[\w.-]+\/[\w.-]+$/.test(env.PRIVATE_GITHUB_REPO ?? '')
+
+    const effectiveName = report.name || signedInIdentity?.name || '';
+    const effectiveEmail = report.email || accountEmail;
+    const excerpt = report.details.length > 600 ? `${report.details.slice(0, 600)}…` : report.details;
+
+    if (env.DB) {
+      let userId: number | null = null;
+      if (accountEmail) {
+        try {
+          const row = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
+            .bind(accountEmail)
+            .first<{ id: number }>();
+          if (row && typeof row.id === 'number') userId = row.id;
+        } catch {
+          userId = null;
+        }
+      }
+      const saved = await recordFeedbackContact(env.DB, {
+        userId,
+        name: effectiveName,
+        email: effectiveEmail,
+        accountEmail,
+        category: report.category,
+        title: report.title,
+        excerpt,
+        publicIssueNumber: publicNumber ?? null,
+        publicIssueUrl: publicUrl,
+        sourceId: report.context.sourceId || '',
+        era: report.context.era || report.context.eraId || '',
+        pageUrl: report.context.pageUrl || '',
+      });
+      if (saved) contactDelivered = true;
+    }
+
+    // Optional secondary mirror ONLY if PRIVATE_GITHUB_REPO is explicitly configured in the environment.
+    const configuredPrivateRepo = /^[\w.-]+\/[\w.-]+$/.test(env.PRIVATE_GITHUB_REPO ?? '')
       ? env.PRIVATE_GITHUB_REPO!
-      : DEFAULT_PRIVATE_REPO;
+      : '';
     const privateToken = env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN;
-    if (privateRepo !== repo && privateToken) {
+    if (configuredPrivateRepo && configuredPrivateRepo !== repo && privateToken) {
       const refPrefix = publicNumber ? `#${publicNumber}: ` : '';
+      const privateReport: Report = {
+        ...report,
+        name: effectiveName,
+        email: effectiveEmail,
+      };
       try {
-        const priv = await fetch(`https://api.github.com/repos/${privateRepo}/issues`, {
+        const priv = await fetch(`https://api.github.com/repos/${configuredPrivateRepo}/issues`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${privateToken}`,
@@ -515,7 +573,7 @@ async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<s
           },
           body: JSON.stringify({
             title: `[Contact] ${refPrefix}${report.title}`,
-            body: privateMarkdown(report, { number: publicNumber, url: publicUrl }),
+            body: privateMarkdown(privateReport, { number: publicNumber, url: publicUrl }),
             labels: ['private-contact', meta.label],
           }),
         });
