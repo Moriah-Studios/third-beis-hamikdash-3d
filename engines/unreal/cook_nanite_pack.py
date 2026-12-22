@@ -43,6 +43,11 @@ def cook_nanite_pack() -> int:
 
     asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
     editor_asset_lib = unreal.EditorAssetLibrary
+    mesh_subsystem = None
+    try:
+        mesh_subsystem = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    except Exception:
+        mesh_subsystem = None
     imported_count = 0
     nanite_count = 0
 
@@ -51,7 +56,10 @@ def cook_nanite_pack() -> int:
         if not src.is_file():
             continue
         stem = src.stem
-        sub_folder = src.parent.relative_to(pack_dir / "models").as_posix().strip(".")
+        try:
+            sub_folder = src.parent.relative_to(pack_dir / "models").as_posix().strip(".")
+        except ValueError:
+            sub_folder = ""
         dest_path = f"/Game/TempleNanite/{sub_folder}" if sub_folder else "/Game/TempleNanite"
 
         task = unreal.AssetImportTask()
@@ -73,9 +81,15 @@ def cook_nanite_pack() -> int:
                 nanite.enabled = True
                 if hasattr(nanite, "preserve_area"):
                     nanite.preserve_area = True
-                asset.set_editor_property("nanite_settings", nanite)
+                if mesh_subsystem and hasattr(mesh_subsystem, "set_nanite_settings"):
+                    mesh_subsystem.set_nanite_settings(asset, nanite, True)
+                else:
+                    asset.set_editor_property("nanite_settings", nanite)
                 nanite_count += 1
-            asset.set_editor_property("support_ray_tracing", True)
+            try:
+                asset.set_editor_property("support_ray_tracing", True)
+            except Exception:
+                pass
             asset.modify()
             editor_asset_lib.save_loaded_asset(asset, only_if_is_dirty=False)
 
@@ -84,4 +98,6 @@ def cook_nanite_pack() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(cook_nanite_pack())
+    exit_code = cook_nanite_pack()
+    if exit_code:
+        raise SystemExit(exit_code)

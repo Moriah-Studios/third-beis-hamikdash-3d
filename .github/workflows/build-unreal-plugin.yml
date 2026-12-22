@@ -123,10 +123,11 @@ jobs:
           set -euo pipefail
           trap 'docker logout ghcr.io' EXIT
           python3 engines/unreal/install_codec.py
-          mkdir package
-          chmod 777 package
+          mkdir -p plugin-src package
+          cp -r "engines/unreal/$PLUGIN/." plugin-src/
+          chmod -R a+rwX plugin-src package
           docker run --rm \
-            -v "$PWD/engines/unreal/$PLUGIN:/plugin:ro" \
+            -v "$PWD/plugin-src:/plugin" \
             -v "$PWD/package:/package" \
             --entrypoint /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh \
             "ghcr.io/epicgames/unreal-engine:dev-slim-$UE_VERSION" \

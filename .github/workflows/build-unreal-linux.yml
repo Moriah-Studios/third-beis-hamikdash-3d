@@ -156,6 +156,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          chown -R ue4:ue4 engines/unreal
           install -d -o ue4 LinuxBuild
           options=(--ue-root /home/ue4/UnrealEngine --mode "$BUILD_MODE" --config Shipping
                    --release-tag "$RELEASE_TAG" --out-dir LinuxBuild)
