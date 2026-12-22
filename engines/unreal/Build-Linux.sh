@@ -100,7 +100,24 @@ fi
     -cook -build -stage -pak -package -archive "-archivedirectory=$archive" -utf8output -unattended
 
 linux="$archive/Linux"
-[[ -f $linux/$game.sh ]] || fail "Missing packaged launcher $linux/$game.sh"
+if [[ ! -d $linux && -d $archive/$game ]]; then
+    mkdir -p "$work/Packaged"
+    mv "$archive" "$work/Packaged/Linux"
+    archive="$work/Packaged"
+    linux="$archive/Linux"
+fi
+if [[ ! -f $linux/$game.sh ]]; then
+    if [[ -f $host/Saved/StagedBuilds/Linux/$game.sh ]]; then
+        cp "$host/Saved/StagedBuilds/Linux/$game.sh" "$linux/$game.sh"
+    elif [[ -f $host/Intermediate/Staging/$game.sh ]]; then
+        cp "$host/Intermediate/Staging/$game.sh" "$linux/$game.sh"
+    else
+        bin=$(find "$linux/$game/Binaries/Linux" -maxdepth 1 -type f -executable -name "${game}*" 2>/dev/null | head -n 1 || true)
+        [[ -n $bin ]] || { ls -la "$archive" "$linux" >&2 || true; fail "Missing packaged launcher $linux/$game.sh"; }
+        rel_bin="${bin#"$linux/"}"
+        printf '#!/bin/sh\nUE_PROJECT_ROOT="$(dirname "$(realpath "$0")")"\nexec "$UE_PROJECT_ROOT/%s" "$@"\n' "$rel_bin" > "$linux/$game.sh"
+    fi
+fi
 chmod +x "$linux/$game.sh"
 if [[ $delivery == offline ]]; then
     for entry in manifest.json data models LICENSE; do
