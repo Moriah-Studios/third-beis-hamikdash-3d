@@ -173,8 +173,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: '“Even the Heavens Cannot Contain You”', he: '״הנה השמיים ושמי השמיים לא יכלכלוך״' },
         narration: {
-          en: 'Standing before Shlomo’s great stone Altar (twenty amos across the pyre above its twenty-eight-amah base) as the Molten Sea rests on twelve oxen to the southwest, King Shlomo spreads his palms heavenward, praying that Hashem hear every prayer turned toward this House.',
-          he: 'בעומדו לפני מזבח האבנים הגדול של שלמה (עשרים אמה במקום המערכה על יסוד של עשרים ושמונה אמה), בעוד ים שלמה עומד על שנים עשר הבקר מדרום־מערב, פורש שלמה כפיו השמימה ומתפלל שישמע ה׳ כל תפילה הפונה אל הבית הזה.',
+          en: 'Standing before Shlomo’s great stone Altar (twenty amos across the pyre above its twenty-eight-amah base) as the Molten Sea rests on twelve oxen southeast of the House and southwest of the Altar (I Melachim 7:39), King Shlomo spreads his palms heavenward, praying that Hashem hear every prayer turned toward this House.',
+          he: 'בעומדו לפני מזבח האבנים הגדול של שלמה (עשרים אמה במקום המערכה על יסוד של עשרים ושמונה אמה), בעוד ים שלמה עומד על שנים עשר הבקר בדרום־מזרח הבית, שהוא מדרום־מערב למזבח (מלכים א׳ ז׳, ל״ט), פורש שלמה כפיו השמימה ומתפלל שישמע ה׳ כל תפילה הפונה אל הבית הזה.',
         },
         citation: { en: 'Melachim I 8:22–30, 8:54', he: 'מלכים א׳ ח׳, כ״ב–ל׳, נ״ד' },
         sourceId: 'rishon_bronze_altar',
@@ -436,10 +436,10 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'geulah_chorus',
         title: { en: 'The Living Spring Flows Out Beyond the East Gate', he: 'המעיין החי יוצא מעבר לשער המזרח' },
         narration: {
-          en: 'Originating in Kodesh HaKodashim (Yoma 77b), the spring of Yechezkel 47 emerges beneath the threshold of the House (Yechezkel 47:1) and flows past the Altar and out beneath the Outer East Gate. Beyond the gate — outside Har HaBayis, where no tree may be planted within (Devarim 16:21) — the stream widens into a healing river, and fruit trees line both of its banks, bearing new fruit every month, their leaves for healing (Yechezkel 47:12). Bimheirah b’yameinu!',
-          he: 'ממקורו שבקודש הקודשים (יומא ע״ז ע״ב) יוצא המעיין שבנבואת יחזקאל מ״ז מתחת למפתן הבית (יחזקאל מ״ז, א׳), חולף ליד המזבח ויוצא מתחת לשער המזרח החיצון. מעבר לשער — מחוץ להר הבית, שאין נוטעים בו אילן כלל (דברים ט״ז, כ״א) — הנחל מתרחב לנהר מרפא, ועל שתי גדותיו עצי מאכל, ״לחדשיו יבכר… והיה פריו למאכל ועלהו לתרופה״ (יחזקאל מ״ז, י״ב). במהרה בימינו!',
+          en: 'Originating in Kodesh HaKodashim (Yoma 77b), the spring of Yechezkel 47 emerges beneath the threshold of the House (Yechezkel 47:1) and flows past the Altar and, as Metzudas David explains, out by the east gate. Beyond the gate — outside Har HaBayis, where no tree may be planted within (Devarim 16:21) — the stream widens into a healing river, and fruit trees line both of its banks, bearing new fruit every month, their leaves for healing (Yechezkel 47:12). Bimheirah b’yameinu!',
+          he: 'ממקורו שבקודש הקודשים (יומא ע״ז ע״ב) יוצא המעיין שבנבואת יחזקאל מ״ז מתחת למפתן הבית (יחזקאל מ״ז, א׳), חולף ליד המזבח ויוצא דרך שער המזרח, כפירוש המצודת דוד. מעבר לשער — מחוץ להר הבית, שאין נוטעים בו אילן כלל (דברים ט״ז, כ״א) — הנחל מתרחב לנהר מרפא, ועל שתי גדותיו עצי מאכל, ״לחדשיו יבכר… והיה פריו למאכל ועלהו לתרופה״ (יחזקאל מ״ז, י״ב). במהרה בימינו!',
         },
-        citation: { en: 'Yechezkel 47:1–12 · Yoma 77b · Devarim 16:21', he: 'יחזקאל מ״ז, א׳–י״ב · יומא ע״ז ע״ב · דברים ט״ז, כ״א' },
+        citation: { en: 'Yechezkel 47:1–12 · Metzudas David there · Yoma 77b · Devarim 16:21', he: 'יחזקאל מ״ז, א׳–י״ב · מצודת דוד שם · יומא ע״ז ע״ב · דברים ט״ז, כ״א' },
         sourceId: 'prophetic_spring',
         glide: [
           { t: 0, pos: [412, 26, 98], target: [316, -34, 14], fov: 56 },
@@ -710,8 +710,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shofar_fanfare',
         title: { en: 'Storing the Defiled Altar Stones (Beis HaMoked)', he: 'גניזת אבני המזבח ששיקצו מלכי יוון בבית המוקד' },
         narration: {
-          en: 'On the 23rd of Marcheshvan (prior to the 25th of Kislev rededication), the Chashmonaim dismantle the stones of the outer Altar defiled by the Greeks and store them respectfully in Beis HaMoked — until the prophet Eliyahu arrives — while building a pure new Mizbeach of whole stones. (Because this pre-Herodian Ezra model omits Beis HaMoked, the stones are shown set aside in the northern Azarah.)',
-          he: 'בכ״ג במרחשוון (קודם לחנוכת כ״ה בכסלו) מפרקים החשמונאים את אבני המזבח ששיקצו מלכי יוון וגונזים אותן בלשכה שבבית המוקד עד שיבוא אליהו — ובונים מזבח חדש מאבנים שלמות. (מאחר שדגם עזרא שלפני הורדוס אינו כולל את בית המוקד, מוצגות האבנים מונחות בצפון העזרה.)',
+          en: 'On the 23rd of Marcheshvan (prior to the 25th of Kislev rededication), the Chashmonaim dismantle the stones of the outer Altar defiled by the Greeks and store them respectfully in Beis HaMoked — until the prophet Eliyahu arrives — while building a pure new Mizbeach of whole stones. (The Mishnah puts the stones in the northeast chamber of Beis HaMoked. The place of that building in the House of Ezra is not recorded, so this model does not build it and shows the stones set aside in the northern Azarah.)',
+          he: 'בכ״ג במרחשוון (קודם לחנוכת כ״ה בכסלו) מפרקים החשמונאים את אבני המזבח ששיקצו מלכי יוון וגונזים אותן בלשכה שבבית המוקד עד שיבוא אליהו — ובונים מזבח חדש מאבנים שלמות. (המשנה מניחה את האבנים בלשכה המזרחית צפונית שבבית המוקד. מקומו של בית המוקד בבית שבנה עזרא לא נתפרש, ולכן אינו בנוי בדגם זה, והאבנים מוצגות מונחות בצפון העזרה.)',
         },
         citation: { en: 'Mishnah Middos 1:6 · Megillas Ta’anis, 23 Marcheshvan · Avodah Zarah 52b', he: 'משנה מדות א׳, ו׳ · מגילת תענית, כ״ג במרחשוון · עבודה זרה נ״ב ע״ב' },
         sourceId: 'sheni_beis_hamoked',

@@ -2295,6 +2295,7 @@ function holdTorch(p: Prop, t: Troupe, hand: THREE.Vector3, leanX: number, leanZ
  * - On weekdays: the Ish Har HaBayis taps a sleeping Levite with his staff beside two torch-bearing attendants,
  *   with a small warm singeing ember glow and thin smoke wisp at the hem of his cloak.
  * - On Shabbos/Yom Tov: zero torches, zero ember glow, zero staff-strike — calm torchless Levite night guards.
+ *   This is a staging choice. The Mishnah gives no exception and does not say how the round was made on those days.
  */
 function nightWatch(p: Prop, t: Troupe, stock: RiteMaterials, holyDay: boolean): void {
   const LEVI_ROBE = linear(0xdfd8c8);

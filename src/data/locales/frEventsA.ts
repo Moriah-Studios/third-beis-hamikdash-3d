@@ -50,7 +50,7 @@ export const FR_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'Les saules autour de l’autel',
         subtitle: 'Sept circuits le septième jour',
         garmentBadge: 'Hochanah Rabba',
-        narration: 'De hautes branches de saule venues de Motsa se dressent sur les côtés de l’autel, leurs cimes recourbées au-dessus de son rebord. Durant les sept jours, soixante-dix taureaux de Moussaf sont offerts (en décroissant de treize le premier jour à sept le septième jour). Chaque jour, les Kohanim font une fois le tour de l’autel en disant : « De grâce, Hachem, sauve-nous ! » Le septième jour, ils en font le tour sept fois — avec des Loulavim selon Tanna Kamma et le Rambam, ou avec des branches de saule (Aravoth) selon Abba Chaoul et Rachi (commutable dans le panneau des Chittoth). En partant, ils disent : « Quelle beauté est la tienne, ô autel ! »',
+        narration: 'De hautes branches de saule venues de Motsa se dressent sur les côtés de l’autel, leurs cimes recourbées au-dessus de son rebord. Durant les sept jours, soixante-dix taureaux de Moussaf sont offerts (en décroissant de treize le premier jour à sept le septième jour). Chaque jour, les Kohanim font une fois le tour de l’autel en disant : « De grâce, Hachem, sauve-nous ! » Le septième jour, ils en font le tour sept fois — avec des Loulavim selon R’ Elazar et le Rambam, ou avec des branches de saule (Aravoth) selon R’ ‘Hanina et Rav Na‘hman (Soukka 43b ; commutable dans le panneau des Chittoth). En partant, ils disent : « Quelle beauté est la tienne, ô autel ! »',
       },
       sukkos_shabbos_barrel: {
         title: 'Le tonneau d’or du Chabbath',
@@ -95,7 +95,7 @@ export const FR_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'Crochets et bâtons',
         subtitle: 'Deux hommes partagent un même bâton',
         garmentBadge: '14 Nissan, vers le soir',
-        narration: 'Des crochets de fer sont fixés aux murs et aux piliers, et l’on y suspend les offrandes pour les dépouiller. Quiconque ne trouve pas de place prend un bâton fin et lisse reposant sur les épaules de deux hommes. Avant le Pessa’h, les pèlerins peuvent aussi apporter la ‘Haguiga volontaire du quatorzième jour lorsque la foule est nombreuse et que la veille de Pessa’h tombe en semaine. Lorsque la veille de Pessa’h tombe un Chabbath, aucun bâton n’est emporté au-dehors ; on attend dans l’Azara jusqu’à la tombée de la nuit (Pessa’him 5:9–10). Lorsque le troisième groupe sort, l’Azara est lavée à grande eau.',
+        narration: 'Des crochets de fer sont fixés aux murs et aux piliers, et l’on y suspend les offrandes pour les dépouiller. Quiconque ne trouve pas de place prend un bâton fin et lisse reposant sur les épaules de deux hommes. Avec le Pessa’h, les pèlerins peuvent aussi apporter la ‘Haguiga volontaire du quatorzième jour lorsque beaucoup se partagent un même agneau et que la veille de Pessa’h tombe en semaine. Lorsque la veille de Pessa’h tombe un Chabbath, nul n’emporte son offrande chez lui avant la nuit : le premier groupe sort et s’assied sur Har HaBayith, le deuxième dans le ‘Heil, et le troisième reste à sa place dans l’Azara. La nuit tombée, ils sortent et rôtissent leur Pessa’h (Pessa’him 5:10). Selon R’ Eliézer, on n’utilise pas de bâtons le Chabbath : chacun pose la main sur l’épaule de l’autre et l’on y suspend l’offrande. L’Azara est lavée à grande eau.',
       },
     },
   },
@@ -287,7 +287,7 @@ export const FR_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'L’encens et les pains',
         subtitle: 'Deux coupes pour l’autel, douze pains pour les gardes',
         garmentBadge: 'Après le Moussaf',
-        narration: 'Après le Moussaf du Chabbath (deux agneaux d’un an et deux dixièmes d’éfa de fleur de farine), les deux bazikhim d’encens sont brûlés dans le feu de l’autel. C’est seulement ensuite que les pains peuvent être consommés. La garde entrante reçoit six pains (au nord de l’Azara) et la garde sortante six (au sud) ; Rabbi Yéhouda statue sept et cinq. Pour la part du Kohen Gadol, Rabbi et le Rambam autorisent jusqu’à six pains, tandis que Rabbi Yéhouda la limite à quatre ou cinq.',
+        narration: 'Après le Moussaf du Chabbath (deux agneaux d’un an et deux dixièmes d’éfa de fleur de farine), les deux bazikhim d’encens sont brûlés dans le feu de l’autel. C’est seulement ensuite que les pains peuvent être consommés. La garde entrante reçoit six pains (au nord de l’Azara) et la garde sortante six (au sud) ; Rabbi Yéhouda statue sept et cinq. Pour la part du Kohen Gadol, les Sages disent quatre ou cinq pains et Rabbi dit toujours cinq (Yoma 17b). Le Rambam tranche qu’il prend la moitié de ce que reçoit chaque garde.',
       },
       shabbos_musaf_song: {
         title: 'Les chants du Chabbath',

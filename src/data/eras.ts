@@ -113,8 +113,12 @@ const mishkanPlan = {
 } as const
 
 // Use the later court measurements as a scale reference for the early reconstruction.
-/** Middos 3:6, measured eastward from the Ulam (3 flights of 1, 1, 1, landing: 19 amos). Shared by both Second Temple models and their walk surfaces. */
-export const SECOND_TEMPLE_TREADS = [4, 1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1] as const
+/**
+ * Middos 3:6 as Bartenura explains it, measured eastward (downward) from the Ulam. Counted from the Azarah, the wide steps
+ * (rovadim) are the fourth (3 amos), the seventh (3) and the twelfth (4), and the other nine are one amah each: 19 amos.
+ * Shared by both Second Temple models and their walk surfaces.
+ */
+export const SECOND_TEMPLE_TREADS = [4, 1, 1, 1, 1, 3, 1, 1, 3, 1, 1, 1] as const
 /** Rambam (Beis HaBechirah 6:4; Commentary to Middos 3:6): twelve uniform 1-amah treads (12 amos). */
 export const SECOND_TEMPLE_TREADS_EVEN = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] as const
 /** Tosefos Yom Tov & Tiferes Yisrael (Middos 3:6): four flights of two 1-amah treads + landing (3, 3, 3, 4 = 21 amos). */

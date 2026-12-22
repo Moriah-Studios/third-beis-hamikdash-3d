@@ -176,7 +176,7 @@ Era distribution across the 52 catalog stories (**52 / 52 implemented across Pas
 #### Rank #7 — Shimon HaTzaddik & Alexander the Great at the Gates `[IMPLEMENTED — Pass #99]`
 - **StoryId:** `shimon_alexander`
 - **Era:** `bayis_sheni_ezra`
-- **Primary Citations:** *Yoma* 69a · *Megillas Ta'anis* (25 Teves) · *Bereishis Rabbah* 61:7
+- **Primary Citations:** *Yoma* 69a (25 Teves) · *Megillas Ta'anis* (21 Kislev) · *Bereishis Rabbah* 61:7
 - **3D Location:** Northern approach & outer Eastern Court of Ezra’s Second Temple (`x ∈ [100, 220]`), sunlit Sanctuary facade.
 - **Storyboard (4 scenes):**
   1. **Torchlit March From Antipatris (*Yoma* 69a):** Night turns to dawn as rumors threaten Har HaBayis; Shimon HaTzaddik arrays the Kohanim in white linen garments carrying torches, marching out with the leaders of Israel.

@@ -50,7 +50,7 @@ export const ES_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'Sauces alrededor del altar',
         subtitle: 'Siete vueltas en el séptimo día',
         garmentBadge: 'Hoshaná Rabá',
-        narration: 'Altas ramas de sauce traídas de Motzá se colocan a los lados del altar, con sus puntas curvadas sobre el borde. A lo largo de los siete días se ofrecen setenta toros de Musaf (disminuyendo de trece el primer día a siete el séptimo). Cada día los Kohanim rodean el altar una vez y dicen: «¡Por favor, Hashem, sálvanos!». En el séptimo día dan siete vueltas — con Lulavim según Taná Kamá y el Rambam, o con ramas de sauce (Aravot) según Aba Shaul y Rashi (alternable en el panel de Shittot). Al retirarse dicen: «¡Qué hermoso eres, altar!».',
+        narration: 'Altas ramas de sauce traídas de Motzá se colocan a los lados del altar, con sus puntas curvadas sobre el borde. A lo largo de los siete días se ofrecen setenta toros de Musaf (disminuyendo de trece el primer día a siete el séptimo). Cada día los Kohanim rodean el altar una vez y dicen: «¡Por favor, Hashem, sálvanos!». En el séptimo día dan siete vueltas — con Lulavim según R’ Elazar y el Rambam, o con ramas de sauce (Aravot) según R’ Janiná y Rav Najmán (Sucá 43b; alternable en el panel de Shittot). Al retirarse dicen: «¡Qué hermoso eres, altar!».',
       },
       sukkos_shabbos_barrel: {
         title: 'El barril de oro de Shabat',
@@ -95,7 +95,7 @@ export const ES_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'Ganchos y varas',
         subtitle: 'Dos hombres comparten una misma vara',
         garmentBadge: '14 de Nisán, al atardecer',
-        narration: 'Hay ganchos de hierro fijados en los muros y columnas, y de ellos se cuelgan las ofrendas para desollarlas. Quien no halla lugar toma una vara delgada y lisa apoyada sobre los hombros de dos hombres. Antes del Pésaj, los peregrinos también pueden traer la ofrenda voluntaria Jaguigat Arbaá Asar cuando la multitud es grande y Érev Pésaj cae en día laborable. Cuando Érev Pésaj cae en Shabat, no se saca ninguna vara afuera; la gente aguarda en la Azará hasta el anochecer (Pésajim 5:9–10). Cuando sale el tercer grupo, la Azará se lava con agua.',
+        narration: 'Hay ganchos de hierro fijados en los muros y columnas, y de ellos se cuelgan las ofrendas para desollarlas. Quien no halla lugar toma una vara delgada y lisa apoyada sobre los hombros de dos hombres. Con el Pésaj, los peregrinos también pueden traer la ofrenda voluntaria Jaguigat Arbaá Asar cuando muchos comparten un mismo cordero y Érev Pésaj cae en día laborable. Cuando Érev Pésaj cae en Shabat, nadie lleva su ofrenda a casa hasta que oscurece: el primer grupo sale y se sienta en Har HaBayit, el segundo en el Jeil, y el tercero permanece en su lugar en la Azará. Al oscurecer salen y asan sus ofrendas (Pésajim 5:10). Según R’ Eliézer, en Shabat no se usan varas: cada uno pone la mano sobre el hombro del otro y allí se cuelga la ofrenda. La Azará se lava con agua.',
       },
     },
   },
@@ -287,7 +287,7 @@ export const ES_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'El olíbano y los panes',
         subtitle: 'Dos cuencos para el altar, doce panes para las guardias',
         garmentBadge: 'Después del Musaf',
-        narration: 'Tras el Musaf de Shabat (dos corderos de un año y dos décimos de efa de harina fina), los dos bazijim de olíbano se queman en el fuego del altar. Solo entonces pueden comerse los panes. La guardia entrante recibe seis panes (al norte de la Azará) y la saliente seis (al sur); Rabí Yehudá dicta siete y cinco. Para la porción del Kóhen Gadol, Rabí y el Rambam permiten hasta seis panes, mientras que Rabí Yehudá la limita a cuatro o cinco.',
+        narration: 'Tras el Musaf de Shabat (dos corderos de un año y dos décimos de efa de harina fina), los dos bazijim de olíbano se queman en el fuego del altar. Solo entonces pueden comerse los panes. La guardia entrante recibe seis panes (al norte de la Azará) y la saliente seis (al sur); Rabí Yehudá dicta siete y cinco. Para la porción del Kóhen Gadol, los Sabios dicen cuatro o cinco panes y Rabí dice siempre cinco (Yomá 17b). El Rambam dictamina que toma la mitad de lo que recibe cada guardia.',
       },
       shabbos_musaf_song: {
         title: 'Los cánticos de Shabat',

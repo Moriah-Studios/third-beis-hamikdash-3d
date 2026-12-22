@@ -684,21 +684,34 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       detail('Ta’im · six guardrooms per gate', [vision('40:7, 10–12', 'Three on either side, a reed square, with five amos between cells.')], '6 × 6 amos · 2.88 × 2.88 m'),
       detail('Eilim, timorim and windows', [vision('40:16, 21–22, 26', 'Pier faces bear palms. Narrow windows open in the gate complex.')]),
       detail('Passage and roof', [vision('40:11–15', 'The entrance is ten amos wide. The model leaves the sixty-amah reading of v. 14 unresolved.'), middos('2:3', 'Supplies the common twenty-amah opening height as precedent.')], '10 × 20 amos · 4.8 × 9.6 m'),
-      detail('Closed eastern gate and the Nasi', [vision('44:1–3', 'The gate remains shut after divine entry. The prince may sit and eat there, approaching and returning by the porch.'), cite('Radak on Yechezkel', '44:3', 'Identifies the prince as the future messianic king.'), cite('Rashi on Yechezkel', '44:3', 'Discusses a side entrance and records a High Priest reading of Nasi.')]),
+      detail('Closed eastern gate and the Nasi', [
+        vision('44:1–3', 'An east-facing gate remains shut after divine entry. The prince may sit and eat there, approaching and returning by the porch.'),
+        middos('4:2', 'Applies the verse to the southern wicket beside the great gate of the Heichal, which no one ever entered; Rambam rules the same (Beis HaBechirah 4:6).'),
+        cite('Rashi on Yechezkel', '44:2–3', 'Explains the gate as the southern wicket of the Heichal, and records a High Priest reading of Nasi.'),
+        cite('Metzudas David on Yechezkel', '44:1, 3', 'Reads the vision at the Heichal gate and its wicket, and the Nasi as Melech HaMashiach.'),
+        cite('Radak on Yechezkel', '44:1–3', 'Takes the plain sense as the gate of the Heichal itself, cites the Sages’ wicket reading, and identifies the prince as the future messianic king.'),
+        cite('Malbim on Yechezkel', '44:1–3', 'Reads it as the eastern gate of the outer court. The model’s sealed outer gate follows this view.'),
+      ]),
     ],
     reconciliation: 'Seven steps at the east are inferred by symmetry. The camera passes through an open cutaway. Arches, rosettes, blind niches, coffered roofs and the 25-amah roof envelope are design choices.',
   },
   {
     id: 'east_gate_bronze_doors', category: 'architecture', titleEn: 'Bronze doors of the eastern gates', titleHe: 'דלתות נחושת',
     focusAmos: view([255, 7, -1], [247, 7, 5], 62),
-    summary: 'Bronze leaves with bosses and ring pulls represent the eastern gate doors in the default touring view (before the Shechinah’s return). Per Yechezkel 44:1–2, after the Glory of Hashem enters from the east, the Outer Eastern Gate remains permanently sealed, with only the Nasi entering by its porch to eat bread (44:3). The north and south leaves have a gold finish.',
+    summary: 'Bronze leaves with bosses and ring pulls represent the eastern gate doors in the default touring view (before the Shechinah’s return). Yechezkel 44:1–3 speaks of an east-facing gate that stays shut after the Glory of Hashem has entered. Middos 4:2, Rambam, Rashi and Metzudas David explain it as the southern wicket of the Heichal, and Radak’s plain reading is the gate of the Heichal itself. Malbim explains it as the Outer Eastern Gate, and the sealed outer gate shown in this model’s stories follows him. The north and south leaves have a gold finish.',
     citations: [
-      vision('44:1–3', 'Commands that the Outer Eastern Gate remain shut forever after divine entry, while the Nasi enters via its porch.'),
+      vision('44:1–3', 'Commands that an east-facing gate remain shut after divine entry, while the Nasi enters via its porch.'),
+      middos('4:2', 'Applies the verse to the southern wicket of the Heichal, through which no one ever entered.'),
+      house('4:6', 'Codifies that the southern wicket was never entered, as Yechezkel states.'),
+      cite('Rashi on Yechezkel', '44:2', 'Explains the closed gate as the southern wicket of the Heichal.'),
+      cite('Metzudas David on Yechezkel', '44:1', 'Explains the outer gate of the Mikdash here as the gate of the Heichal, with its closed southern wicket.'),
+      cite('Radak on Yechezkel', '44:1–2', 'Gives the gate of the Heichal itself as the plain sense, and cites the Sages’ wicket reading.'),
+      cite('Malbim on Yechezkel', '44:1–2', 'Explains it as the eastern gate of the outer court, never opened because the Shechinah will not leave again.'),
       middos('2:3', 'Singles out the doors of Nicanor when recounting the gilding of gates.'),
       bavli('Yoma', '38a', 'Relates the voyage from Alexandria and traditions about the exceptional lustre of the copper.'),
       house('5:4–5', 'Identifies the earlier eastern court gate and its copper exception.'),
     ],
-    reconciliation: 'Nicanor supplies a Second Temple precedent for the bronze finish. Open leaves in the default view serve touring and precede the permanent sealing mandated by Yechezkel 44:1–2.',
+    reconciliation: 'Nicanor supplies a Second Temple precedent for the bronze finish. Open leaves in the default view serve touring. The sealed outer gate shown after the Shechinah’s return follows Malbim on Yechezkel 44:1–2; the other commentators cited here place the closed gate at the Heichal.',
   },
   {
     id: 'outer_court_ritzpah', category: 'architecture', titleEn: 'Outer court and Ritzpah', titleHe: 'החצר החיצונה והרצפה',
@@ -1148,13 +1161,17 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'prophetic_spring', category: 'architecture', titleEn: 'Water from the threshold', titleHe: 'מים מתחת מפתן הבית',
     poiId: 'water', focusAmos: view([-30, 21, 30], [-24, 4, 18], 68),
     dimension: 'Nominal source width 0.6 amah · 0.288 m',
-    summary: 'Water emerges beneath the southern side of the threshold, passes south of the altar and flows east toward the valley.',
+    summary: 'Water emerges beneath the southern side of the threshold, passes south of the altar and flows east toward the valley. Following Metzudas David, the model carries it out by the eastern gate; other commentators bring it out at the southern shoulder of Har HaBayis or through the Water Gate.',
     citations: [
-      vision('47:1–2', 'Fixes the source, direction, southern course and appearance outside the east gate.'),
+      vision('47:1–2', 'Fixes the source, direction and southern course, and tells of water trickling from the right-hand side outside the east gate.'),
+      cite('Metzudas David on Yechezkel', '47:1', 'Brings the water south of the altar and out by the eastern gate. The model follows this course.'),
+      cite('Radak on Yechezkel', '47:1–2', 'Has the water come out at the southern shoulder of Har HaBayis, and suggests that it may rise beneath the southern wicket.'),
+      cite('Malbim on Yechezkel', '47:2', 'Has the prophet see the water trickle onto Har HaBayis at the right-hand (southern) shoulder.'),
+      middos('2:6', 'Rabbi Eliezer ben Yaakov connects the Water Gate, on the south of the Azarah, with the waters that will trickle out in the future.'),
       vision('47:3–12', 'Describes deepening waters and their distant effects beyond this local view.'),
       bavli('Yoma', '77b–78a', 'Discusses the flow from the House and its increasing depth.'),
     ],
-    reconciliation: 'The channel, stepped crossings, hidden run under the ramp, Kidron terrain and turquoise colour are staged. Altar drains are separate.',
+    reconciliation: 'The exit by the eastern gate follows Metzudas David on 47:1. The channel, stepped crossings, hidden run under the ramp, Kidron terrain and turquoise colour are staged. Altar drains are separate.',
   },
 
   // Materials. These are art-direction swatches from COLORS, independent of lighting.
@@ -2267,7 +2284,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Bavli Rosh Hashanah', '18b', 'The meaning of each fast and the role of peace.'),
       cite('Rambam, Hilchos Ta’aniyos', '5:1–5', 'The purpose of fasting, the dates and postponement after Shabbos.'),
       cite('Yeshayahu', '60:11', 'Prophesies gates standing open continually in the redeemed Jerusalem.'),
-      vision('44:1–3; 46:1', 'Distinguishes the permanently sealed Outer Eastern Gate from the Inner Eastern Gate opened on Shabbos and Rosh Chodesh.'),
+      vision('44:1–3; 46:1', 'Distinguishes the gate that stays sealed (the Outer Eastern Gate according to Malbim; the southern wicket of the Heichal according to Middos 4:2 and Rashi) from the Inner Eastern Gate opened on Shabbos and Rosh Chodesh.'),
     ],
     certainty: {
       level: 'explicit',
@@ -2727,7 +2744,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'parah_beis_haeven', category: 'avodah', titleEn: 'Lishkas Beis HaEven Quarantine & Children Riding Oxen to Shiloach', titleHe: 'לשכת בית האבן והתינוקות הרוכבים על שוורים לשילוח',
     dimension: '7-day pre-Parah quarantine · oxen-borne stone vessels · double-arched causeway',
-    summary: 'To safeguard absolute ritual purity for burning the Parah Adumah, the officiating Kohen was separated seven days earlier into Lishkas Beis HaEven (Parhedrin). Pure children raised from birth inside walled courts built on rock over empty cavities rode upon oxen bearing heavy stone water jars to the Shiloach Spring so no hidden grave impurity could affect them or their vessels — returning over the double-arched causeway to Har HaMishchah.',
+    summary: 'To safeguard absolute ritual purity for burning the Parah Adumah, the officiating Kohen was separated seven days earlier into Lishkas Beis HaEven. Pure children raised from birth inside walled courts built on rock over empty cavities rode upon oxen bearing heavy stone water jars to the Shiloach Spring so no hidden grave impurity could affect them or their vessels — returning over the double-arched causeway to Har HaMishchah.',
     citations: [
       cite('Mishnah Parah', '3:1–3', 'Describes the seven-day separation in Lishkas Beis HaEven, the pure children raised over stone vaults, and drawing water from Shiloach atop oxen.'),
       cite('Rash mi’Shantz on Parah', '3:1–3', 'Explains the stone-vessel purity laws protecting the children and the exact sequence of sprinkling on days three and seven.'),
@@ -3389,7 +3406,7 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     dimension: ['Retaining enclosure ~488 × 280 m · Sacred Har HaBayis 500 × 500 amos (240 × 240 m)', 'מתחם התמך כ־488 על 280 מ׳ · הר הבית המקודש 500 על 500 אמה (240 על 240 מ׳)'],
     summary: [
       'King Herod doubled the plateau by erecting massive limestone retaining walls deep into the Kidron and Tyropoeon valleys — today’s Western Wall (Kotel), Southern Wall, Double and Triple Huldah Gates, Robinson’s Arch and Wilson’s Arch. Inside this expanded enclosure, the inlaid stone and gold boundary clearly delineates the sacred 500 × 500 amah Har HaBayis of Mishnah Middos.',
-      'הורדוס הכפיל את שטח הרחבה בבניית כתלי תמך אדירים היורדים אל גיא בן הנום ונחל קדרון — הם הכותל המערבי, הכותל הדרומי, שערי חולדה הכפול והמשולש, קשת רובינסון וקשת וילסון שבימינו. בתוך המתחם המורחב מסומן בבירור גבול חמש מאות על חמש מאות אמה של הר הבית המקודש לפי משנה מידות.',
+      'הורדוס הכפיל את שטח הרחבה בבניית כתלי תמך אדירים היורדים אל הגיא המרכזי (גיא הטירופיאון) ואל נחל קדרון — הם הכותל המערבי, הכותל הדרומי, שערי חולדה הכפול והמשולש, קשת רובינסון וקשת וילסון שבימינו. בתוך המתחם המורחב מסומן בבירור גבול חמש מאות על חמש מאות אמה של הר הבית המקודש לפי משנה מידות.',
     ],
     passages: [
       mMiddos('2:1', 'Har HaBayis measured five hundred amos by five hundred amos.', 'הר הבית היה חמש מאות אמה על חמש מאות אמה.'),

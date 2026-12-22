@@ -204,7 +204,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   sukkosAravahCircuit: [
     'Los Kohanim rodean el altar una vez al día y siete veces en Hoshaná Rabá portando el Lulav atado y el Etrog.',
-    'Según Abba Shaul y Rashi, los Kohanim rodean el altar llevando altas ramas de sauce (Aravot) en la mano.',
+    'Según R’ Janiná y Rav Najmán (Sucá 43b), los Kohanim rodean el altar llevando altas ramas de sauce (Aravot) en la mano.',
   ],
   duchanSteps: [
     'Un escalón de una amá coronado por tres peldaños del Duján de media amá eleva Ezrat Kohanim 2½ amot sobre Ezrat Israel (subida oriental en Bayit Shlishí).',

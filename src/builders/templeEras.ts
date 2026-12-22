@@ -9894,7 +9894,7 @@ function oldMount(w: Workshop, court: Area): void {
 }
 
 /**
- * Middos 3:6. Three flights of four rises, including the three broad landings. In the Rambam's reading the landings are bands
+ * Middos 3:6. Twelve rises in three flights, with broad landings on the fourth, seventh and twelfth (Bartenura). In the Rambam's reading the landings are bands
  * on the walls of the Ulam, so all twelve treads are one amah deep (Beis HaBechirah 4:9, 6:4).
  */
 function ulamFlights(k: Kit, stone: THREE.Material, landing: THREE.Material, front: number, base: number, treads: readonly number[] = SECOND_TEMPLE_TREADS): void {

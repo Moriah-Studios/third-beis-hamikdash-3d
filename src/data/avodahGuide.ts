@@ -93,7 +93,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
     ),
     facts: {
       who: bi('Kohen Gadol, Elders of Beis Din & Elders of Kehunah', 'הכהן הגדול, זקני בית דין וזקני כהונה'),
-      where: bi('Lishkas Palhedrin / Eastern Ulam approach', 'לשכת פרהדרין ומבוא האולם'),
+      where: bi('Upper chamber of Beis Avtinas (Yoma 1:5), shown here outside by the Ulam', 'עליית בית אבטינס (יומא א, ה), ומוצג כאן בחוץ ליד האולם'),
       rule: bi('Sprinkled with Parah Adumah ashes on days 3 & 7; kept awake all night reading Iyov, Ezra, Divrei HaYamim & Daniel.', 'הזאת אפר פרה בשלישי ובשביעי; קריאת איוב, עזרא, דברי הימים ודניאל כל הלילה.'),
     },
     steps: [
@@ -468,7 +468,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       rite('tm_md_altar', 'ketores', 2.8, 'Golden Teni & altar dishun', 'דישון מזבח הזהב בטני', 'gold'),
     ],
     shittos: [
-      shNote('vesselOrientation', 'Ner HaMa’aravi depends on Menorah orientation: 2nd from east (Rambam E–W) vs. central lamp (Rashi N–S).', 'מקום הנר המערבי תלוי בהצבת המנורה: השני ממזרח (רמב״ם) או האמצעי (רש״י).'),
+      shNote('vesselOrientation', 'Ner HaMa’aravi depends on how the Menorah stands: 2nd from the east (E–W: Rabbi, Ra’avad) or the central lamp (N–S: R’ Elazar b’R’ Shimon, Rambam).', 'מקום הנר המערבי תלוי בהצבת המנורה: השני ממזרח (מזרח ומערב: רבי, ראב״ד) או האמצעי (צפון ודרום: רבי אלעזר ברבי שמעון, רמב״ם).'),
       shNote('menorahBranches', 'Toggle straight diagonal vs. arched Menorah branches.', 'החלפה בין קנים ישרים למעוגלים.'),
     ],
   },
@@ -1105,8 +1105,8 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
   },
   sukkos_hoshanos: {
     headline: bi(
-      'Across 70 Musaf bulls, Kohanim circle the willow-lined altar — with Lulavim (Rambam) or Aravos (Rashi).',
-      'לאורך שבעים פרי המוסף מקיפים הכהנים את המזבח — בלולבים (רמב״ם) או בערבות (רש״י).',
+      'Across 70 Musaf bulls, Kohanim circle the willow-lined altar — with Lulavim (R’ Elazar, Rambam) or Aravos (R’ Chanina, Rav Nachman).',
+      'לאורך שבעים פרי המוסף מקיפים הכהנים את המזבח — בלולבים (רבי אלעזר, רמב״ם) או בערבות (רבי חנינא, רב נחמן).',
     ),
     facts: {
       who: bi('Kohanim circling counterclockwise (right)', 'הכהנים המקיפים דרך ימין'),
@@ -1127,13 +1127,13 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
   },
   shabbos_bazichim_burning: {
     headline: bi(
-      'After Shabbos Musaf, both frankincense bowls burn and the 12 loaves are shared (Kohen Gadol up to 6, or 4–5).',
-      'אחר מוסף שבת נקטרים שני בזיכי הלבונה ומחלקים 12 חלות (חלק כהן גדול עד 6 או 4–5).',
+      'After Shabbos Musaf, both frankincense bowls burn and the 12 loaves are shared (Kohen Gadol: 4 or 5, or half).',
+      'אחר מוסף שבת נקטרים שני בזיכי הלבונה ומחלקים 12 חלות (חלק כהן גדול: 4 או 5, או מחצה).',
     ),
     facts: {
       who: bi('Incoming & outgoing watches and Kohen Gadol', 'המשמר הנכנס, היוצא והכהן הגדול'),
       where: bi('Outer Altar (2nd pyre) & north/south court', 'המזבח החיצון וצפון/דרום העזרה'),
-      rule: bi('6/6 (or 7/5 per R’ Yehudah); Kohen Gadol takes half (Rabbi/Rambam) or 4–5 (R’ Yehudah).', 'שש ושש (רבי יהודה: שבע וחמש); כהן גדול נוטל עד שש או ארבע–חמש.'),
+      rule: bi('6/6 (or 7/5 per R’ Yehudah); Kohen Gadol takes 4 or 5 (Sages), always 5 (Rabbi), or half from each watch (Rambam).', 'שש ושש (רבי יהודה: שבע וחמש); כהן גדול נוטל ארבע או חמש (חכמים), לעולם חמש (רבי) או מחצה מכל משמר (רמב״ם).'),
     },
     steps: [
       bi('Burn both golden Bazichim of frankincense after the Shabbos Musaf.', 'הקטרת שני בזיכי הלבונה אחר המוסף.'),
@@ -1150,8 +1150,8 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
   },
   pesach_maklos: {
     headline: bi(
-      'Flaying on iron hooks or shared shoulder staves; on Shabbos Erev Pesach groups wait until dusk.',
-      'הפשטה על אונקליות או מקלות על כתפי שניים; בערב פסח שחל בשבת ממתינים עד החשיכה.',
+      'Flaying on iron hooks or shared shoulder staves; when Erev Pesach is Shabbos, the three groups wait until dark on Har HaBayis, in the Cheil and in the Azarah.',
+      'הפשטה על אונקליות או מקלות על כתפי שניים; בערב פסח שחל בשבת ממתינות שלוש הכתות עד החשיכה בהר הבית, בחיל ובעזרה.',
     ),
     facts: {
       who: bi('Pilgrim Chaburos & assisting Kohanim/Levi’im', 'חבורות העולים והכהנים והלויים'),

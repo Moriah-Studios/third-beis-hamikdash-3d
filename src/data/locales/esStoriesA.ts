@@ -831,7 +831,7 @@ export const ES_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       chashmonaim_moked_storage: {
         title: 'Guardadas en la cámara nororiental',
         narration:
-          'Beit HaMoked cuenta con cuatro pequeñas cámaras. En la cámara nororiental depositan los Jashmonaím las piedras del Mizbeaj con honor y cuidado. Meguilat Taanit menciona asimismo piedras guardadas hasta que venga Eliyahu y testifique si son tamé o tahor.',
+          'Beit HaMoked cuenta con cuatro pequeñas cámaras. En la cámara nororiental depositan los Jashmonaím las piedras del Mizbeaj con honor y cuidado. Meguilat Taanit menciona asimismo piedras guardadas hasta que venga Eliyahu y testifique si son tamé o tahor. (El modelo de Ezra no construye Beit HaMoked, pues su lugar en aquella época no está registrado. La cámara que se ve aquí es un decorado.)',
       },
       chashmonaim_new_whole_stones: {
         title: 'Piedras íntegras, sin contacto con hierro',

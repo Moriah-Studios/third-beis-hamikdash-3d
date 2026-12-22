@@ -145,12 +145,12 @@
           "he": "רמב״ן"
         },
         "work": {
-          "en": "Shemos 26:15–16 · Mishkan construction",
-          "he": "שמות כ״ו, ט״ו–ט״ז · בניין המשכן"
+          "en": "Shemos 26:17 · The board tenons and the silver sockets",
+          "he": "שמות כ״ו, י״ז · ידות הקרשים ואדני הכסף"
         },
         "explanation": {
-          "en": "Ramban harmonizes the sanctuary’s forty-eight gold-plated acacia boards (supporting R’ Yehudah’s tapered profile) with the four layered coverings erected on the first of Nissan so the Shechinah could rest visibly over the people.",
-          "he": "הרמב״ן מבאר את ארבעים ושמונה קרשי השיטים מצופי הזהב (כשיטת רבי יהודה שהולכים ודקים למעלה) ואת ארבעת הכיסויים שהוקמו באחד בניסן כדי שתשרה השכינה בגלוי בתוך ישראל."
+          "en": "Ramban examines how the two tenons (yados) of each board fit into the hollow silver sockets. He questions the measurement of the cuts described in Rashi and compares it with the Baraisa of Meleches HaMishkan. From that Baraisa he explains “meshulavos” (joined) as pegs on the side of each board that fit into holes in the board next to it.",
+          "he": "הרמב״ן מברר כיצד נכנסו שתי ידות כל קרש לתוך חלל אדני הכסף. הוא תמה על שיעור החריצים שבפירוש רש״י ומעיין בלשון הברייתא של מלאכת המשכן. על פי הברייתא הוא מפרש ״משלבות״: שליבה היוצאת מצד הקרש ונכנסת בשליבה נקובה שבקרש שבצידו."
         }
       }
     ],
@@ -261,12 +261,12 @@
           "he": "אור החיים"
         },
         "work": {
-          "en": "Vayikra 10:1 · Spiritual longing tempered by Halachah",
-          "he": "ויקרא י׳, א׳ · דבקות בתוך גבול ההלכה"
+          "en": "Vayikra 10:1, 16:1 · Drawing near in love, and a fire that was not commanded",
+          "he": "ויקרא י׳, א׳; ט״ז, א׳ · קרבה באהבה ואש שלא נצטוו עליה"
         },
         "explanation": {
-          "en": "Ohr HaChaim explains that Nadav and Avihu acted out of overwhelming love and yearning to draw close to the supernal light revealed on the eighth day, so intensely that their souls departed in ecstatic devotion. Yet the Torah still calls their offering “eish zarah,” teaching that even the purest spiritual longing must remain anchored within halachic bounds.",
-          "he": "אור החיים מבאר שנדב ואביהוא פעלו מתוך תשוקה עזה ואהבה להתקרב אל האור העליון שנגלה ביום השמיני, עד שכלתה נפשם בדבקות. אף על פי כן קוראת התורה לקורבנם ״אש זרה״, ללמד שגם כיסופי הקדושה הנעלים ביותר חייבים להישמר בתוך גבולות ההלכה."
+          "en": "On Vayikra 16:1, Ohr HaChaim describes the deaths of Nadav and Avihu as a drawing near to the supernal light in holy love: although they sensed that they were dying, they did not hold back. On 10:1 he explains what made their fire “strange”: Hashem had not commanded it.",
+          "he": "על ויקרא ט״ז, א׳ מתאר אור החיים את מיתת נדב ואביהוא כהתקרבות לפני אור העליון בחיבת הקודש: אף שהיו מרגישים במיתתם, לא נמנעו מלהתקרב. ועל ויקרא י׳, א׳ הוא מפרש במה הייתה האש זרה: שלא ציווה ה׳ אותה."
         }
       }
     ],
@@ -291,8 +291,8 @@
           "he": "רמב״ן"
         },
         "work": {
-          "en": "Bamidbar 7:2–5",
-          "he": "במדבר ז׳, ב׳–ה׳"
+          "en": "Bamidbar 7:3",
+          "he": "במדבר ז׳, ג׳"
         },
         "explanation": {
           "en": "The leaders saw that the Mishkan’s heavy boards and sockets required wagons, so they supplied transport on their own initiative. The wagons were their joint gift, while each leader gave an ox of his own.",
@@ -375,16 +375,16 @@
     "miriam_ohel_moed": [
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Ramban & Rashi",
+          "he": "רמב״ן ורש״י"
         },
         "work": {
-          "en": "Bamidbar 12:1–5 · Summoned suddenly to defend the humblest of all people",
-          "he": "במדבר י״ב, א׳–ה׳ · הקריאה הפתאומית להגן על כבוד העניו מכל האדם"
+          "en": "Bamidbar 12:3–4 · Summoned suddenly to defend the humblest of all people",
+          "he": "במדבר י״ב, ג׳–ד׳ · קריאת פתאום להגן על כבוד העניו מכל אדם"
         },
         "explanation": {
-          "en": "Rashi explains why the Torah declares Moshe to be “anav me’od” — exceedingly humble, more than any person on earth — immediately before Hashem summoned Moshe, Aharon, and Miriam “pis’om” (suddenly) to Ohel Moed. Because Moshe was too humble to defend his own honor when spoken of, Hashem Himself intervened at once on his behalf. Moreover, calling all three without warning demonstrated Moshe’s singular readiness: unlike any other prophet, Moshe stood constantly prepared at every moment to hear the word of Hashem.",
-          "he": "רש״י מסביר מדוע מעידה התורה שמשה היה ״עניו מאוד מכל האדם״ מיד קודם שקרא ה׳ למשה, לאהרן ולמרים ״פתאום״ אל אוהל מועד. מפני שמשה בענוותו לא הגיב ולא עמד על כבודו כשדיברו בו, נחלץ הקב״ה בעצמו להגן על כבודו מיד. ועוד לימדה הקריאה הפתאומית על ייחודו של משה: שלא כשאר הנביאים הזקוקים להכנה מוקדמת, עמד משה מוכן ומזומן בכל רגע לשמוע את דבר ה׳."
+          "en": "Ramban explains why the Torah calls Moshe “anav me’od” (exceedingly humble) at this point: he would never answer a quarrel, even one he knew about, so Hashem Himself took up his cause. Rashi explains the word “pis’om” (suddenly): Hashem appeared to them without warning, to show them that Moshe had acted rightly in the matter they spoke about, since the Shechinah was revealed to him constantly and no time was fixed for Hashem’s word.",
+          "he": "הרמב״ן מבאר מדוע נאמר כאן ״והאיש משה ענו מאד״: משה לא יענה על ריב לעולם, אף אם ידע, ולכן קינא לו ה׳ בעבור ענוותנותו. רש״י מפרש ״פתאם״: ה׳ נגלה עליהם פתאום, להודיעם שיפה עשה משה בדבר שדיברו עליו, מאחר שהשכינה נגלית עליו תדיר ואין עת קבועה לדיבור."
         }
       },
       {
@@ -451,12 +451,12 @@
           "he": "רש״י"
         },
         "work": {
-          "en": "Bamidbar 17:3 · Sanctified into plating for the bronze Altar",
-          "he": "במדבר י״ז, ג׳ · קדושת המחתות לציפוי המזבח"
+          "en": "Bamidbar 17:2–3 · Sanctified into plating for the bronze Altar",
+          "he": "במדבר י״ז, ב׳–ג׳ · המחתות שהתקדשו לציפוי המזבח"
         },
         "explanation": {
-          "en": "Rashi explains “es machtos ha’chata’im ha’eileh b’nafshosam”: although the challengers sinned against their own souls by disputing the Kehunah, the two hundred and fifty bronze censers became sanctified the moment they were offered before Hashem and could never return to ordinary use. Elazar therefore hammered them into thin bronze plating for the Altar as an eternal sign reminding B’nei Yisrael that only Aharon’s seed may approach with Ketores.",
-          "he": "רש״י מפרש ״את מחתות החטאים האלה בנפשותם״: אף שהמערערים חטאו בנפשותם כשחלקו על הכהונה, נתקדשו מאתיים וחמישים מחתות הנחושת מעצם הקרבתן לפני ה׳ ואסור להחזירן לשימוש של חול. לכן רקען אלעזר לציפוי למזבח הנחושת, שיהיו לאות ולזיכרון לדורות לבני ישראל שרק זרע אהרן יקרב להקטיר קטורת."
+          "en": "Rashi explains “ha’chata’im ha’eileh b’nafshosam”: the challengers sinned against their own souls by disputing with Hashem. Their two hundred and fifty bronze censers had been made into service vessels, so ordinary use of them was forbidden. Elazar hammered them into thin plating for the bronze Altar as a reminder, so that people would say: these belonged to those who disputed the Kehunah and were burned.",
+          "he": "רש״י מפרש ״החטאים האלה בנפשתם״: שנעשו פושעים בנפשותם, שנחלקו על הקב״ה. מאתיים וחמישים מחתות הנחושת נעשו כלי שרת, ולכן נאסרו בהנאה. אלעזר ריקע אותן לפחים דקים לציפוי מזבח הנחושת לזיכרון, שיאמרו: אלו היו מאותם שנחלקו על הכהונה ונשרפו."
         }
       },
       {
@@ -513,8 +513,8 @@
           "he": "במדבר י״ז, כ״ג · מדוע גמל שקדים בלילה אחד"
         },
         "explanation": {
-          "en": "Overnight, Aharon’s dry staff sprouted buds, open blossoms, and ripe almonds all at once. Why specifically almonds (shekedim)? Rashi explains that the almond tree is the swiftest of all fruit trees to blossom, teaching that Hashem hastens swiftly to uphold the honor of the Kehunah against anyone who challenges it.",
-          "he": "בלילה אחד הוציא מטה אהרן היבש פרח, הצמיח ציץ וגמל שקדים בשלים בבת אחת. ומדוע דווקא שקדים? רש״י מסביר שהשקד ממהר להוציא פרחיו מכל עצי הפרי, ללמד שהקב״ה שוקד וממהר להעמיד את כבוד הכהונה ולהיפרע מן המערערים עליה."
+          "en": "Overnight, Aharon’s dry staff sprouted buds, open blossoms, and ripe almonds all at once. Why almonds (shekedim)? Rashi explains that the almond is the quickest of all fruits to blossom; so too, punishment comes quickly to one who contests the Kehunah, as happened to King Uziyahu.",
+          "he": "בן לילה הוציא מטהו היבש של אהרן פרח, ציץ ושקדים גמורים. ולמה דווקא שקדים? רש״י מפרש שהשקד הוא הפרי הממהר להפריח מכל הפירות; אף המעורר על הכהונה, פורענותו ממהרת לבוא, כמו שמצינו בעוזיהו."
         }
       },
       {
@@ -571,8 +571,8 @@
           "he": "במדבר כ״ו, ס״ד · כ״ז, א׳–ד׳ · בבא בתרא קי״ט ע״ב · חיבתן המופלאה לארץ ישראל"
         },
         "explanation": {
-          "en": "Approaching Moshe, Elazar HaKohen, and the tribal princes at the entrance of Ohel Moed, the sisters pleaded solely for a permanent portion in the Promised Land: “Why should our father’s name be withdrawn from his family because he had no son? Give us an inheritance among our father’s brothers!” As Rashi on 27:1 and 26:64 and Bava Basra 119b emphasize, their petition shone with Yosef’s love for the Land and the women’s devotion — while the men had wept to return to Egypt, the women treasured Eretz Yisrael above all.",
-          "he": "בעומדן בכבוד לפני משה, אלעזר הכהן והנשיאים בפתח אוהל מועד ביקשו האחיות דבר אחד בלבד — אחוזה קבועה בארץ ישראל: ״למה ייגרע שם אבינו מתוך משפחתו כי אין לו בן? תנה לנו אחוזה בתוך אחי אבינו!״ כפי שמדגישים רש״י (כ״ז, א׳; כ״ו, ס״ד) ובבא בתרא קי״ט ע״ב, שיקפה בקשתן את חיבתו של יוסף לארץ ואת אהבת הנשים: בעוד האנשים בכו לשוב למצרים, חיבבו הנשים את ארץ ישראל וביקשו להן חלק נצחי בה."
+          "en": "Approaching Moshe, Elazar HaKohen, and the tribal princes at the entrance of Ohel Moed, the sisters asked for a permanent portion in the Land: “Why should our father’s name be withdrawn from his family because he had no son?” Rashi on 26:64 says that the women loved the Land, while the men said, “Let us appoint a leader and return to Egypt.” On 27:1 he links the sisters’ request to their ancestor Yosef, who also loved the Land. Bava Basra 119b adds that they were wise, skilled in interpreting the Torah, and righteous.",
+          "he": "האחיות ניגשו אל משה, אלעזר הכהן והנשיאים בפתח אוהל מועד וביקשו אחוזת עולם בארץ: ״למה יגרע שם אבינו מתוך משפחתו כי אין לו בן״. רש״י (כ״ו, ס״ד) מפרש שהנשים היו מחבבות את הארץ, בעוד האנשים אמרו ״נתנה ראש ונשובה מצרימה״; ועל כ״ז, א׳ הוא תולה את בקשתן ביוסף, שחיבב את הארץ. בבא בתרא קי״ט ע״ב מוסיפה שבנות צלפחד חכמניות, דרשניות וצדקניות היו."
         }
       },
       {
@@ -615,8 +615,8 @@
           "he": "יהושע י״ח, א׳–ט׳ · הקמת אוהל מועד בשילה וכתיבת שבעת חלקי הארץ בספר"
         },
         "explanation": {
-          "en": "Rashi and Radak describe the pivotal gathering at Shiloh once the land was subdued: the entire congregation of Israel assembled there to erect Ohel Moed in its stone sanctuary enclosure. Seeing that seven tribes had not yet received their inheritance, Yehoshua dispatched three surveyors from each of the seven remaining tribes to walk through the land and chart its cities and borders fairly into seven portions recorded in a written book before returning to Shiloh.",
-          "he": "רש״י והרד״ק מתארים את הכינוס ההיסטורי בשילה משנכבשה הארץ: כל עדת בני ישראל נקהלה שם כדי להשכין את אוהל מועד במשכן האבנים. משראה יהושע שעדיין נותרו שבעה שבטים שלא חלקו את נחלתם, שלח שלושה אנשים מכל אחד משבעת השבטים להתהלך בארץ ולכתוב את עריה וגבולותיה ביושר לשבעה חלקים על ספר, ולשוב אליו אל שילה."
+          "en": "The whole congregation gathered at Shiloh and set up Ohel Moed. Rashi, citing Zevachim, describes a stone building below with the Yerios as its covering. Radak dates the move from Gilgal to fourteen years after Israel entered the Land: seven of conquest and seven of division. Seven tribes had not yet received their portions, so Yehoshua sent three men from each of them to map the land. Rashi notes (18:4) that the seven portions were not equal; each was fitted to the size of its tribe.",
+          "he": "כל עדת בני ישראל נקהלו בשילה והשכינו שם את אוהל מועד. רש״י, על פי זבחים, מפרש שהיה שם בית של אבנים מלמטה ויריעות מלמעלה. הרד״ק מבאר שהיה זה לאחר ארבע עשרה שנה שעמד אוהל מועד בגלגל: שבע שכיבשו ושבע שחילקו. שבעה שבטים עדיין לא נחלו, ויהושע שלח שלושה אנשים מכל שבט לכתוב את הארץ. רש״י (י״ח, ד׳) מעיר ששבעת החלקים לא היו שווים, אלא לרב לפי ריבויו ולמעט לפי מיעוטו."
         }
       },
       {
@@ -643,8 +643,8 @@
           "he": "במדבר כ״ו, נ״ה–נ״ו · בבא בתרא קכ״ב ע״א · שלום השבטים על פי הגורל"
         },
         "explanation": {
-          "en": "Rashi on Bamidbar 26:55–56 notes that the lot itself spoke (“ha’goral hayah medaber”) alongside the Urim VeTumim, while Bava Basra 122a details how the written survey and twin urns united before Ohel Moed. With such unmistakable Divine confirmation, no tribe could harbor envy, grievance, or border dispute against another: every family knew with peaceful certainty that its inheritance came straight from Hashem.",
-          "he": "רש״י על במדבר כ״ו, נ״ה–נ״ו מציין ש״הגורל היה מדבר״ בצירוף האורים ותומים, ובבא בתרא קכ״ב ע״א מבארת את שילוב ספר המדידה ושתי הקלפיות לפני אוהל מועד. לנוכח עדות שמיימית ברורה זו לא נותר מקום לקנאה, לתלונה או לערעור בין השבטים: כל משפחה וכל שבט ידעו בלב שלם שנחלתם ניתנה להם במישרין מאת ה׳."
+          "en": "Rashi explains that the lot was guided by Ruach HaKodesh, and that the lot itself spoke and announced which portion belonged to which tribe. Bava Basra 122a describes the procedure: Elazar wore the Urim VeTumim, and the names of the tribes and the boundaries of the portions were drawn from two urns. Each tribe could accept its portion as coming from Hashem.",
+          "he": "רש״י מפרש שהגורל היה על פי רוח הקודש, ושהגורל עצמו היה מדבר ומכריז איזה תחום עולה לאיזה שבט. בבא בתרא קכ״ב ע״א מתארת את הסדר: אלעזר מלובש באורים ותומים, ושמות השבטים ותחומי הארץ עולים משתי קלפיות. כך יכול היה כל שבט לקבל את נחלתו כבאה מאת ה׳."
         }
       },
       {
@@ -653,28 +653,28 @@
           "he": "רד״ק"
         },
         "work": {
-          "en": "Yehoshua 19:51 · Anchoring all tribal borders at the entrance of Ohel Moed",
-          "he": "יהושע י״ט, נ״א · חתימת חלוקת הנחלות בפתח אוהל מועד בשילה"
+          "en": "Yehoshua 19:51 · The heads of the fathers’ houses at the entrance of Ohel Moed",
+          "he": "יהושע י״ט, נ״א · ראשי האבות פתח אוהל מועד"
         },
         "explanation": {
-          "en": "Radak underscores the closing verse of Israel’s land division: Elazar HaKohen, Yehoshua bin Nun, and the tribal heads completed the entire apportionment “by lot in Shiloh before Hashem, at the entrance of Ohel Moed.” Sealing every tribal border at the threshold of the Sanctuary anchored all twelve territories in one shared spiritual center — teaching that Israel’s life in the Land draws its unity and blessing from the House of Hashem.",
-          "he": "הרד״ק מדגיש את הפסוק החותם את חלוקת הארץ: אלעזר הכהן, יהושע בן נון וראשי האבות סיימו לחלק את כל הנחלות ״בגורל בשילה לפני ה׳ פתח אוהל מועד״. חתימת כל גבולות השבטים על סף המשכן עיגנה את שנים עשר חלקי הארץ במרכז רוחני אחד משותף — ללמד שיישוב ארץ ישראל שואב את אחדותו ואת ברכתו מבית ה׳."
+          "en": "The verse closes the division of the Land: Elazar HaKohen, Yehoshua, and the heads of the fathers’ houses apportioned it by lot in Shiloh, at the entrance of Ohel Moed. Radak explains that these were the heads of the family houses in each tribe. He cites the Sages, who learned from this verse the authority of a court over property: just as fathers bequeath to their children whatever they wish, so leaders may assign property among the people.",
+          "he": "הכתוב חותם את חלוקת הארץ: אלעזר הכהן, יהושע וראשי האבות הנחילו אותה בגורל בשילה, פתח אוהל מועד. הרד״ק מפרש שהם ראשי בתי האבות שבכל שבט ושבט. הוא מביא מדברי חז״ל, שסמכו לפסוק זה את הכלל שהפקר בית דין הפקר: מה אבות מנחילים את בניהם כל מה שירצו, אף ראשים מנחילים את העם כל מה שירצו."
         }
       }
     ],
     "chanah_shiloh": [
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Talmud Bavli",
+          "he": "תלמוד בבלי"
         },
         "work": {
-          "en": "Berachos 31a · Cut off his voice",
-          "he": "ברכות ל״א ע״א · יחתוך בקולו"
+          "en": "Berachos 31a · Her voice was not heard",
+          "he": "ברכות ל״א ע״א · וקולה לא יישמע"
         },
         "explanation": {
-          "en": "Rashi explains that the Gemara asks whether one should pray aloud. Chanah’s moving lips and inaudible voice show how the words of prayer can be articulated quietly.",
-          "he": "רש״י מסביר שהגמרא שואלת אם ראוי להתפלל בקול רם. שפתיה הנעות של חנה וקולה שלא נשמע מלמדים שיש לבטא את מילות התפילה בשקט."
+          "en": "The Gemara learns many laws of prayer from Chanah. “Only her lips moved” teaches that one who prays should form the words with the lips, and “her voice was not heard” teaches that one should not raise the voice in prayer.",
+          "he": "הגמרא לומדת מחנה הלכות רבות בתפילה: ״רק שפתיה נעות״ — מכאן למתפלל שיחתוך בשפתיו; ״וקולה לא ישמע״ — מכאן שאסור להגביה קולו בתפילתו."
         }
       },
       {
@@ -687,8 +687,8 @@
           "he": "שמואל א׳ א׳, י״ז"
         },
         "explanation": {
-          "en": "Radak reads Eli’s words as a prayer that Hashem grant Chanah’s request. Eli moves from suspecting her to asking that her own prayer be answered.",
-          "he": "הרד״ק מפרש את דברי עלי כתפילה שה׳ ימלא את בקשתה של חנה. עלי עובר מחשד בחנה לבקשה שתפילתה תתקבל."
+          "en": "Radak offers two readings of Eli’s words. They may be a prayer that Hashem grant Chanah’s request, or a prophecy telling her that Hashem would grant it.",
+          "he": "הרד״ק מביא שני פירושים לדברי עלי: תפילה שייתן ה׳ את שאלתה, או נבואה שבישרה שה׳ ייתן את שאלתה."
         }
       },
       {
@@ -715,8 +715,8 @@
           "he": "שמואל א׳ א׳, ט׳, כ״ד–כ״ח · מושב עלי והקדשת שמואל הנער"
         },
         "explanation": {
-          "en": "Following Kiddushin 78b and Yoma 25a (only kings of the House of David may sit in the Azarah), Rashi and Radak explain that Eli’s chair stood outside the inner Sanctuary at the outer doorpost (mezuzas heichal). Returning with young Shmuel, Chanah brought three bulls and an ephah of flour to fulfill her vow — presenting her child forever before Hashem (Shmuel I 1:24–28).",
-          "he": "על פי קידושין ע״ח ע״ב ויומא כ״ה ע״א (שאין ישיבה בעזרה אלא למלכי בית דוד), מבארים רש״י והרד״ק שכיסא עלי עמד מחוץ לפנים ההיכל אצל המזוזה. בשובה עם שמואל הנער הביאה חנה שלושה פרים ואיפה קמח לקיים את נדרה — ומסרה את בנה לה׳ כל הימים (שמואל א׳ א׳, כ״ד–כ״ח)."
+          "en": "Eli was sitting beside the doorposts of the Heichal when Chanah came to pray. Rashi explains that he sat on a great chair that day because he had been appointed judge over Israel. Radak likewise explains “al mezuzas” as beside the doorposts, and he cites Sages who discuss who may sit in the Azarah and who taught that Eli was appointed Kohen Gadol on that day. After weaning Shmuel, Chanah brought him to Shiloh with bulls, flour, and wine. Radak explains that part was to be offered and part was for eating and drinking.",
+          "he": "עלי ישב סמוך למזוזות ההיכל כשבאה חנה להתפלל. רש״י מפרש שאותו היום ישב על כיסא גדול, שנתמנה שופט על ישראל. אף הרד״ק מפרש ״על מזוזת״ — סמוך למזוזות, ומביא מדברי רבותינו שדנו מי רשאי לשבת בעזרה, ושדרשו שבאותו היום מינוהו כהן גדול. כשגמלה חנה את שמואל הביאה אותו לשילה עם פרים, קמח ויין, והרד״ק מפרש שמהם לזבוח ולהקריב ומהם לאכול ולשתות."
         }
       }
     ],
@@ -731,8 +731,8 @@
           "he": "שמואל א׳ ג׳, ג׳ · שוכב בעזרת הלויים"
         },
         "explanation": {
-          "en": "Rashi explains “v’Shmuel shochev b’heichal Hashem” as an inverted clause (mikra mesoras), citing Kiddushin 78b and Yoma 25a: sitting — and certainly lying down — is forbidden in the Azarah except for kings of the House of David. Shmuel rested in the Ezras Levi’im alcove outside the Kodesh, while the Lamp of G-d burned in the Heichal where the Aron stood until morning.",
-          "he": "רש״י מפרש ש״ושמואל שוכב בהיכל ה׳״ הוא מקרא מסורס על פי קידושין ע״ח ע״ב ויומא כ״ה ע״א: אין ישיבה בעזרה — וכל שכן שכיבה — אלא למלכי בית דוד בלבד. שמואל שכב בעזרת הלויים מחוץ לקודש, ואילו נר אלוקים דלק בהיכל ה׳ אשר שם הארון עד הבוקר."
+          "en": "Rashi explains that Shmuel lay in his own place, in the Ezras Levi’im, among the Levi’im who guarded the Sanctuary. He cites Targum Yonasan, which translates: “and Shmuel was lying in the court of the Levi’im.”",
+          "he": "רש״י מפרש ששמואל שכב במקומו, בעזרת הלוויים השומרים את בית המקדש. הוא מביא את תרגום יונתן: ״ושמואל שכיב בעזרת לואי״."
         }
       },
       {
@@ -741,12 +741,12 @@
           "he": "רד״ק"
         },
         "work": {
-          "en": "Shmuel I 3:3 · Outside the Sanctuary",
-          "he": "שמואל א׳ ג׳, ג׳ · מחוץ לקודש"
+          "en": "Shmuel I 3:3 · How the verse is divided",
+          "he": "שמואל א׳ ג׳, ג׳ · חלוקת הפסוק"
         },
         "explanation": {
-          "en": "Radak likewise affirms that young Shmuel never slept inside the Kodesh itself, which only Kohanim entered for Avodah. He explains that Shmuel lay in one of the Levitical chambers bordering the Shiloh enclosure — broadly included under the Sanctuary precinct — while the golden Menorah shone beside the Paroches before dawn.",
-          "he": "גם הרד״ק מדגיש ששמואל הנער לא שכב מעולם בתוך הקודש עצמו, שאין נכנסים אליו אלא כהנים לעבודה. הוא מבאר ששמואל לן באחת הלשכות שבעזרת הלויים הסמוכה למשכן שילה, הכלולה בלשון היכל ה׳, בעוד המנורה מאירה מול הפרוכת קודם עלות השחר."
+          "en": "Radak joins “in the Heichal of Hashem” to the Lamp of G-d, not to Shmuel’s sleeping place, and shows that the cantillation divides the verse in the same way. The plain wording cannot mean that Shmuel lay in the Heichal, because only kings of the House of David may sit in the Azarah, and lying down there is certainly forbidden. If the verse speaks of the Menorah, he adds, the call came before dawn, while its lamps were still burning.",
+          "he": "הרד״ק מחבר את ״בהיכל ה׳״ אל ״ונר אלוקים טרם יכבה״, ולא אל מקום שכיבתו של שמואל, ומראה שגם האתנחתא מחלקת כך את הפסוק. אי אפשר להבין ששמואל שכב בהיכל, שהרי אין ישיבה בעזרה אלא למלכי בית דוד, וכל שכן שכיבה. אם על נרות המנורה אמר הכתוב, הוא מוסיף, הייתה הקריאה קודם עלות השחר, בעוד הנרות דולקים."
         }
       },
       {
@@ -773,38 +773,38 @@
           "he": "שמואל א׳ ג׳, ט׳–י״ט · לא הפיל מכל דבריו ארצה"
         },
         "explanation": {
-          "en": "Metzudas David traces Eli’s humble recognition after the third night call that Hashem Himself was addressing the child, guiding Shmuel to answer “Speak, Hashem, for Your servant listens.” He explains “lo hipil mi’kol devarav artzah” (3:19): Hashem stood with Shmuel so every word of his prophecy came true, establishing him as a faithful prophet across Israel.",
-          "he": "מצודת דוד מתאר את הכרתו הענווה של עלי בפעם השלישית שה׳ הוא הקורא לנער, והדרכתו לומר ״דבר ה׳ כי שומע עבדך״. על ״ולא הפיל מכל דבריו ארצה״ (ג׳, י״ט) הוא מבאר שה׳ היה עמו וקיים את כל דברי נבואתו, וכך נודע נאמן לנביא בכל ישראל."
+          "en": "Eli told Shmuel to answer, “Speak, Hashem, for Your servant listens.” Metzudas David notes that Shmuel left out Hashem’s Name when he answered, because he still thought that it might not be Hashem who was speaking to him. On “lo hipil mi’kol devarav artzah” (3:19) he explains that Hashem did not let even the words Shmuel said on his own, not in prophecy, go unfulfilled.",
+          "he": "עלי הורה לשמואל לענות ״דבר ה׳ כי שמע עבדך״. מצודת דוד מעיר ששמואל לא הזכיר את השם בתשובתו, כי חשב שמא עם כל זאת לא ה׳ הוא הדובר בו. על ״ולא הפיל מכל דבריו ארצה״ (ג׳, י״ט) הוא מפרש שאפילו דברים שאמר שמואל מעצמו, לא בנבואה, לא ביטל ה׳ אותם."
         }
       }
     ],
     "shiloh_aron_capture": [
       {
         "commentator": {
-          "en": "Rashi & Radak",
-          "he": "רש״י ורד״ק"
+          "en": "Radak",
+          "he": "רד״ק"
         },
         "work": {
-          "en": "Shmuel I 4:3–4 · The Aron is not a charm without teshuvah",
-          "he": "שמואל א׳ ד׳, ג׳–ד׳ · אין הארון סגולה בלא תשובה"
+          "en": "Shmuel I 4:4 · Why the Aron did not bring victory",
+          "he": "שמואל א׳ ד׳, ד׳ · מדוע לא הביא הארון ניצחון"
         },
         "explanation": {
-          "en": "Rashi and Radak highlight the grave misjudgment of the elders who sent to Shiloh for the Aron HaBris hoping its mere physical presence in camp would secure victory in battle without first examining their deeds. The episode teaches an enduring Torah principle: even the holiest vessel in existence never acts as a mechanical charm apart from sincere, wholehearted teshuvah and fidelity to Hashem’s covenant.",
-          "he": "רש״י והרד״ק עומדים על טעותם הקשה של הזקנים ששלחו להביא את ארון הברית משילה בתקווה שעצם נוכחותו במחנה תושיע אותם במלחמה בלא פשפוש במעשיהם. המאורע מלמד יסוד נצחי בתורה: אף הקדוש שבכלים אינו פועל כקמיע מאליו בלא תשובה שלמה מלב ומעשה ובלא נאמנות לברית ה׳."
+          "en": "Radak explains why the verse calls Hashem “Who dwells upon the Keruvim”: Hashem is close to all who call to Him in truth, and He would have answered them had it not been for their sins. This, he says, is why the verse mentions that Chofni and Pinchas were with the Aron. They, together with the sins of the people who went to battle, brought about the defeat.",
+          "he": "הרד״ק מבאר מדוע נאמר כאן ״יושב הכרובים״: להודיע שה׳ קרוב לכל אשר יקראוהו באמת, ולולא העוונות היה נמצא להם. לכן, הוא אומר, הזכיר הכתוב שחפני ופנחס היו עם הארון: הם גרמו את המכשלה, עם עוונות ישראל הבאים למלחמה."
         }
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Radak",
+          "he": "רד״ק"
         },
         "work": {
           "en": "Shmuel I 4:13, 18 · Eli’s heart trembled for the Aron of Hashem",
           "he": "שמואל א׳ ד׳, י״ג, י״ח · ליבו של עלי חרד על ארון ה׳"
         },
         "explanation": {
-          "en": "Rashi emphasizes that as ninety-eight-year-old Eli HaKohen sat watching beside the gate at Shiloh, his heart trembled not merely for his own sons in battle, but above all for the Aron of Hashem. He endured the report of Israel’s defeat and even the death of Chofni and Pinchas — yet the very instant the messenger mentioned that the Aron had been captured, Eli fell backward from his seat after forty years of judging Israel.",
-          "he": "רש״י מדגיש כי כאשר ישב עלי הכהן בן תשעים ושמונה על הכיסא יד השער בשילה, היה ליבו חרד לא רק על בניו שבמערכה אלא בראש ובראשונה על ארון ה׳. הוא עמד בשמועת תבוסת ישראל ואף בבשורת מות חפני ופינחס — אך ברגע שהזכיר המבשר כי נלקח ארון האלוקים, נפל עלי אחורנית מעל הכיסא לאחר ארבעים שנות הנהגה ושפיטה בישראל."
+          "en": "The verse says that Eli’s heart trembled for the Aron of Hashem. Radak finds this in the spelling as well: the word read “yad” is written “yach” (struck), because Eli’s heart was striking him in fear for the Aron. When the messenger mentioned that the Aron had been taken, Radak explains, Eli fell backward from the great pain that seized his heart.",
+          "he": "הכתוב אומר ״כי היה לבו חרד על ארון האלוקים״. הרד״ק מוצא זאת גם בכתיב: המילה הנקראת ״יד״ נכתבת ״יך״, שהיה ליבו מכה אותו מפחד על הארון. כשהזכיר המבשר את ארון האלוקים, מפרש הרד״ק, נפל עלי לאחוריו מרוב כאב לב שאחזו."
         }
       },
       {
@@ -871,12 +871,12 @@
           "he": "רש״י"
         },
         "work": {
-          "en": "Shmuel I 21:5–7 · Scrupulous care for purity even while saving a life",
-          "he": "שמואל א׳ כ״א, ה׳–ז׳ · הקפדה על טהרה גם בשעת פיקוח נפש"
+          "en": "Shmuel I 21:5–7 · Bread for a non-Kohen, but not in tumah",
+          "he": "שמואל א׳ כ״א, ה׳–ז׳ · לחם לזרים, אך לא לטמאים"
         },
         "explanation": {
-          "en": "Rashi notes that before entrusting David with the consecrated loaves, Achimelech carefully verified that David and his men were ritually pure and free from tumah. Even in an urgent hour of pikuach nefesh, both the Kohen and the future king demonstrated scrupulous reverence for the sanctity of Kodashim — minimizing every unnecessary compromise of holiness while hastening to preserve life.",
-          "he": "רש״י מציין שלפני שמסר אחימלך את לחם הקודש לידי דוד, בירר בקפידה שדוד ונעריו שמורים בטהרה ונקיים מטומאה. גם בשעה דחופה של פיקוח נפש הפגינו הכהן והמלך העתיד זהירות מופלגת בכבוד הקודשים — למעט ככל האפשר בפגיעה בקדושה תוך זריזות להצלת חיים."
+          "en": "Rashi explains Achimelech’s condition: “With difficulty I can feed it to non-Kohanim, but I cannot feed it to those who are tamei.” David answered that his men were tahor. Rashi adds that once the bread had been removed from the Shulchan and the bazichim had been burned, it was already close to ordinary food, and that David was seized by bulmus and in danger.",
+          "he": "רש״י מפרש את תנאו של אחימלך: ״בקושי אני מאכילן לזרים, אך זה אי אפשר שאאכילנו לטמאים״. דוד השיב שכלי הנערים קודש, כלומר טהורים. רש״י מוסיף שמשנסתלק הלחם מעל השולחן והקטירו את הבזיכין, קרוב הוא להיות חולין, ושדוד אחזו בולמוס ומסוכן היה."
         }
       },
       {
@@ -933,8 +933,8 @@
           "he": "שמואל ב׳ ו׳, י״ד–כ״ב · אפוד הבד וענוות המלך לפני ה׳"
         },
         "explanation": {
-          "en": "Rashi and Radak highlight King David’s radiant humility as the Aron entered the City of David: laying aside heavy royal regalia and aloof ceremony, he girded himself in a simple white linen ephod and danced before Hashem with all his might. When Michal questioned whether such unrestrained dancing befitted a monarch, David answered with timeless clarity that before Hashem Who chose him to shepherd Israel, casting aside personal pride to honor the Shechinah is never undignified — it is the very pinnacle of royal nobility.",
-          "he": "רש״י והרד״ק מאירים את ענוותו הנשגבה של דוד המלך בבוא הארון אל עיר דוד: הוא הניח בצד את גינוני המלכות המרוחקים, חגר אפוד בד פשוט ורקד וכרכר בכל עוז לפני ה׳. מששאלה מיכל אם שמחה גלויה כזו הולמת כבוד מלך, השיב דוד בבהירות נצחית שלפני ה׳ אשר בחר בו לנגיד על ישראל, אין השפלת הגאווה האישית לכבוד השכינה פחיתות כלל — אלא פסגת הכבוד והאצילות של המלכות."
+          "en": "Rashi identifies David’s linen ephod as a robe of fine linen. Radak explains David’s answer to Michal: he danced before Hashem because Hashem had honored and chosen him, and it was fitting that he make light of himself for Hashem’s honor. To be lowly before Hashem, Radak writes, “is no disgrace but honor.”",
+          "he": "רש״י מפרש את אפוד הבד שחגר דוד כמעיל בוץ. הרד״ק מבאר את תשובת דוד למיכל: הוא רקד לפני ה׳ לפי שה׳ כיבדו ובחר בו, וראוי לו שיקל עצמו לכבודו. על ״והייתי שפל בעיני״ כותב הרד״ק: ״לפניו לכל דבר, ואין זה קלון אלא כבוד״."
         }
       },
       {
@@ -947,8 +947,8 @@
           "he": "שמואל ב׳ ו׳, י״ז–י״ט · האוהל בציון ומתנות השמחה לכל העם"
         },
         "explanation": {
-          "en": "Once the Levi’im set the Aron HaBris inside the canopy tent King David had pitched for it in Zion, David brought Olos and Shelamim offerings and blessed the entire nation in the Name of Hashem Tzevakos. Rashi notes that David then ensured not a single family returned home empty-handed: to every man and woman he distributed a loaf of bread, a generous meat portion (eshpar — one-sixth of a bull, Pesachim 36b), and a cake or wine-measure (ashishah — one-sixth of an eifah or a cask of wine, Pesachim 36b; Rashi also cites sweet date- and raisin-cakes), turning the Aron’s arrival into a shared banquet of unity across all Israel.",
-          "he": "משהציבו הלויים את ארון הברית במקומו בתוך האוהל שנטה לו דוד המלך בציון, העלה דוד עולות ושלמים ובירך את כל העם בשם ה׳ צבקות. רש״י מציין שדוד דאג שלא ישוב אף בית בישראל ריקם: לכל איש ואישה בהמון העם חילק חלת לחם, מנת בשר (אשפר — אחד משישה בפר, פסחים ל״ו ע״ב) ועוגה או מידת יין (אשישה — אחד משישה באיפה או גרב של יין, פסחים ל״ו ע״ב; רש״י מביא גם עוגת עדשים/תמרים וצימוקים), והפך את כניסת הארון לירושלים לסעודת אחדות ושמחה לכל בית ישראל."
+          "en": "After setting the Aron in the tent he had pitched for it, David brought Olos and Shelamim, blessed the people in the Name of Hashem, and gave food to every man and woman. Rashi, following Pesachim 36b, explains two rare words in the list: “eshpar” is one-sixth of a bull, and “ashishah” is a cask of wine.",
+          "he": "לאחר שהציג את הארון באוהל שנטה לו, הקריב דוד עולות ושלמים, בירך את העם בשם ה׳ וחילק מזון לכל איש ואישה. רש״י, על פי פסחים ל״ו ע״ב, מפרש שתי מילים נדירות ברשימה: ״אשפר״ — אחד משישה בפר, ו״אשישה״ — גרב של יין."
         }
       }
     ],
@@ -1027,8 +1027,8 @@
       },
       {
         "commentator": {
-          "en": "Tanach · Midrash Shmuel · Rashi & Radak",
-          "he": "תנ״ך · מדרש שמואל · רש״י ורד״ק"
+          "en": "Tanach · Midrash Shmuel · Mefaresh (attributed to Rashi) & Radak",
+          "he": "תנ״ך · מדרש שמואל · המפרש (המיוחס לרש״י) ורד״ק"
         },
         "work": {
           "en": "Divrei HaYamim I 28:11–19 · Midrash Shmuel 15:3 · “Ha’kol b’chsav mi’yad Hashem alai hiskil”",
@@ -1041,30 +1041,30 @@
       },
       {
         "commentator": {
-          "en": "Tanach · Rashi",
-          "he": "תנ״ך · רש״י"
+          "en": "Tanach · Mefaresh (attributed to Rashi) & Metzudas David",
+          "he": "תנ״ך · המפרש (המיוחס לרש״י) ומצודת דוד"
         },
         "work": {
           "en": "Divrei HaYamim I 28:18 · The golden Merkavah of the Keruvim in the Devir",
           "he": "דברי הימים א׳ כ״ח, י״ח · תבנית המרכבה — כרובי הזהב הסוככים על הארון בדביר"
         },
         "explanation": {
-          "en": "Rashi on Divrei HaYamim I 28:18 illuminates the blueprint of the golden Merkavah — “l’savnis ha’merkavah ha’keruvim zahav l’foreisim v’soch’chim al Aron Bris Hashem.” Alongside the refined gold weighed out for the incense altar, the scroll laid out the two towering ten-amah gilded Keruvim standing upright on the floor of Shlomo’s Devir (with the Ulam rising 30 amos per Melachim I 6:2, or 120 amos per Divrei HaYamim II 3:4).",
-          "he": "רש״י על דברי הימים א׳ כ״ח, י״ח מאיר את תבנית מרכבת הזהב: ״ולתבנית המרכבה הכרובים זהב לפורשים וסוככים על ארון ברית ה׳״. לצד הזהב המזוקק שנשקל למזבח הקטורת, קבעה התבנית את שני כרובי הזהב בני עשר האמות שעמדו על רצפת הדביר (ואילו האולם מוצג בגובה שלושים אמה כמלכים א׳ ו׳, ב׳, או מאה ועשרים אמה כדברי הימים ב׳ ג׳, ד׳)."
+          "en": "The commentary attributed to Rashi explains that the golden “Merkavah” in David’s plan means the Keruvim, upon which the Shechinah rides, with their wings spread over the Aron. Metzudas David adds that these Keruvim stood on the floor of the Devir and that they are called a Merkavah because they resembled the living creatures of the prophetic Merkavah.",
+          "he": "הפירוש המיוחס לרש״י מבאר ש״תבנית המרכבה״ שמסר דוד הם הכרובים שהשכינה רוכבת עליהם, הפורשים כנפיהם וסוככים על הארון. מצודת דוד מוסיף שהכרובים האלה עמדו על הארץ, ונקראו מרכבה על שם שהיו דומים לחיות המרכבה."
         }
       },
       {
         "commentator": {
-          "en": "Tanach · Rashi & Metzudas David",
-          "he": "תנ״ך · רש״י ומצודת דוד"
+          "en": "Tanach · Mefaresh (attributed to Rashi) & Metzudas David",
+          "he": "תנ״ך · המפרש (המיוחס לרש״י) ומצודת דוד"
         },
         "work": {
           "en": "Divrei HaYamim I 28:20 · “Chazak v’ematz va’aseh” — David’s charge to Shlomo",
           "he": "דברי הימים א׳ כ״ח, כ׳ · ״חזק ואמץ ועשה״ — ברכת דוד לשלמה עד תום מלאכת בית ה׳"
         },
         "explanation": {
-          "en": "Rashi and Metzudas David highlight King David’s parting charge to his young son Shlomo: “Chazak v’ematz va’aseh, al tira v’al teichas” (“Be strong and courageous and act; do not fear and do not be dismayed”). David reassures him that Hashem Elokim is personally with him and will neither fail nor forsake him until every detail of the service of the House of Hashem is brought to completion, supported by willing Kohanim, Levi’im, artisans, and all Israel.",
-          "he": "רש״י ומצודת דוד מדגישים את ברכת הפרידה והחיזוק של דוד המלך לבנו הצעיר שלמה: ״חזק ואמץ ועשה, אל תירא ואל תחת״. דוד מבטיח לו שה׳ אלוקים עמו — לא ירפנו ולא יעזבנו עד לכלות כל מלאכת עבודת בית ה׳ — וכי הכהנים, הלויים, חכמי הלב וכל ישראל עומדים לימינו בנפש חפצה."
+          "en": "The commentary attributed to Rashi links “chazak v’ematz” (be strong and courageous) to Hashem’s promise: Shlomo’s kingship would endure if he stayed firm in keeping the mitzvos. Metzudas David explains “do not fear” as an answer to a practical worry: Shlomo should not think that he would be unable to finish the work, because Hashem would be with him until all of it was complete.",
+          "he": "הפירוש המיוחס לרש״י קושר את ״חזק ואמץ״ להבטחת ה׳: מלכות שלמה תתקיים אם יחזק לעשות את המצוות. מצודת דוד מפרש את ״אל תירא״ כתשובה לחשש מעשי: שלא יחשוב שלא יוכל לגמור את הכול, כי ה׳ יהיה עמו עד אשר ישלים את כל המלאכה."
         }
       }
     ],
@@ -1093,8 +1093,8 @@
           "he": "מלכים א׳ ג׳, ה׳–ט׳ · ״לב שומע״ וענוות ״נער קטון״"
         },
         "explanation": {
-          "en": "Rashi and Radak highlight young King Shlomo’s remarkable humility when Hashem appeared to him in a dream at Givon and invited him to ask for anything: calling himself “na’ar katan” (“a small lad”), Shlomo did not ask for riches, long life, or triumph over enemies. He requested solely a “lev shomea” — a listening, discerning heart able to distinguish good from evil and judge Hashem’s vast people with justice and fairness.",
-          "he": "רש״י והרד״ק מדגישים את ענוותו המופלאה של שלמה המלך הצעיר כשנגלה אליו ה׳ בחלום בגבעון ונתן לו לשאול כל אשר יחפוץ: שלמה כינה את עצמו ״נער קטון״ ולא ביקש עושר, אריכות ימים או ניצחון על אויבים. הוא שאל דבר אחד בלבד — ״לב שומע״, לב נבון ומקשיב המסוגל להבחין בין טוב לרע ולשפוט את עם ה׳ הרב בצדק וביושר."
+          "en": "Rashi and Radak calculate that Shlomo was twelve years old when he called himself “na’ar katan” (a small lad). Radak explains “lev shomea” as an understanding heart. Rashi explains why the task weighed on him: a large nation has many disputes, and Shlomo feared that he would be answerable before Hashem for any wrong judgment in Israel.",
+          "he": "רש״י והרד״ק מחשבים ששלמה היה בן שתים עשרה שנה כשאמר על עצמו ״נער קטן״. הרד״ק מפרש ״לב שומע״ — לב מבין. רש״י מבאר מדוע כבדה עליו המשימה: מתוך שהעם רבים יש להם עסקים רבים ובאים לדין, ושלמה חשש שייענש על כל משפט שאינו כדין בישראל."
         }
       },
       {
@@ -1113,16 +1113,16 @@
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Rashi & Radak",
+          "he": "רש״י ורד״ק"
         },
         "work": {
           "en": "Melachim I 3:15 · Standing before the Aron HaBris in Jerusalem",
           "he": "מלכים א׳ ג׳, ט״ו · עלייה לירושלים לעמוד לפני ארון הברית"
         },
         "explanation": {
-          "en": "Rashi explains on “vayikatz Shlomo v’hinei chalom” that Shlomo knew the dream was true and immediately perceived the fulfillment of his wisdom, so he did not linger at Givon but returned straight to Jerusalem to stand before the Aron HaBris, offering Olah and Shelamim thanksgiving sacrifices and making a feast for all his servants.",
-          "he": "רש״י מפרש על ״וייקץ שלמה והנה חלום״ שנוכח שלמה שהחלום אמת והבין מיד את החכמה שניתנה לו, ולא התעכב בגבעון אלא שב בזריזות לירושלים לעמוד לפני ארון ברית ה׳, להעלות עולות ושלמי הודאה ולעשות משתה לכל עבדיו."
+          "en": "Rashi explains how Shlomo knew that the dream was true: when he awoke he heard a bird chirping and understood its language, and a dog barking and understood it too. He made the feast out of joy that the dream was true. Radak explains that Shlomo rejoiced in the good gift Hashem had given him, and so he came to Jerusalem and brought offerings before the Aron.",
+          "he": "רש״י מפרש כיצד ידע שלמה שחלומו אמת: כשהקיץ שמע עוף מצפצף והבין לשונו, כלב נובח והבין לשונו. את המשתה עשה משמחת ליבו, שהבין שחלומו אמת. הרד״ק מבאר ששמח במתנה הטובה שנתן לו ה׳, ובא לירושלים והעלה עולות ושלמים לפני ארון ברית ה׳."
         }
       }
     ],
@@ -1143,16 +1143,16 @@
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Rashi · Mishnah",
+          "he": "רש״י · משנה"
         },
         "work": {
-          "en": "Melachim I 6:7 · Devarim 27:5–6 · No iron lifted",
-          "he": "מלכים א׳ ו׳, ז׳ · דברים כ״ז, ה׳–ו׳ · לא תניף עליהם ברזל"
+          "en": "Melachim I 6:7 · Middos 3:4 · No iron lifted",
+          "he": "מלכים א׳ ו׳, ז׳ · מידות ג׳, ד׳ · בלי כלי ברזל"
         },
         "explanation": {
-          "en": "Rashi explains that the Temple’s stones were finished whole away from the mount so no hammer, axe, or iron tool was heard during construction. Echoing Mishnah Middos 3:4 and Shemos 20:22, iron was created to shorten human life while the Sanctuary and Altar were created to lengthen life and bring peace; what shortens life may not be lifted against what lengthens it.",
-          "he": "רש״י מסביר שאבני הבית הושלמו בשמיר מחוץ להר, כך שמקבות וגרזן וכל כלי ברזל לא נשמעו בבית בהיבנותו. כדברי המשנה במידות ג׳, ד׳ ובשמות כ׳, כ״ב, הברזל נברא לקצר ימיו של אדם והמקדש והמזבח נבראו להאריך ימיו ולהרבות שלום — ואינו בדין שיונף המקצר על המאריך."
+          "en": "Rashi explains that the stones were set in the walls just as they had been brought from the mountain, cut by the Shamir and not dressed with iron tools; he notes that this is disputed in Sotah 48b. Mishnah Middos 3:4 gives the reason that iron may not touch the stones of the Altar: iron was created to shorten life and the Altar to lengthen it, and what shortens life should not be lifted against what lengthens it.",
+          "he": "רש״י מפרש שהאבנים ניתנו בחומת הבניין כמו שהסיעו אותן מן ההר על ידי השמיר, ולא סיתתו אותן בכלי ברזל; והוא מציין שהדבר שנוי במחלוקת בסוטה מ״ח ע״ב. משנת מידות ג׳, ד׳ נותנת את הטעם שאין ברזל נוגע באבני המזבח: הברזל נברא לקצר ימיו של אדם והמזבח נברא להאריך ימיו, ואינו בדין שיונף המקצר על המאריך."
         }
       },
       {
@@ -1171,16 +1171,16 @@
       },
       {
         "commentator": {
-          "en": "Radak",
-          "he": "רד״ק"
+          "en": "Metzudas David",
+          "he": "מצודת דוד"
         },
         "work": {
-          "en": "Melachim I 6:11–13 · Covenant of enduring Presence",
-          "he": "מלכים א׳ ו׳, י״א–י״ג · ברית השראת השכינה"
+          "en": "Melachim I 6:11–13 · The condition for the Shechinah’s Presence",
+          "he": "מלכים א׳ ו׳, י״א–י״ג · התנאי להשראת השכינה"
         },
         "explanation": {
-          "en": "Radak explains why Hashem’s word interrupts the architectural chronicle mid-construction: stone, cedar, and hammered gold alone cannot secure the Shechinah. Hashem pledges to dwell eternally among Israel (“v’shachanti b’soch Bnei Yisrael”) on condition that the king and nation walk faithfully in His statutes and commandments.",
-          "he": "הרד״ק מבאר מדוע מפסיק דבר ה׳ את תיאור הבנייה באמצעה: אין די באבני גזית, בארזים ובזהב כדי להבטיח את קיום השכינה. ה׳ מבטיח לשכון לעולם בתוך בני ישראל בתנאי שהמלך והעם ילכו בנאמנות בחוקותיו ובמצוותיו."
+          "en": "In the middle of the account of the construction, Hashem speaks to Shlomo about the House he is building. Metzudas David explains the message: however beautiful the building, Hashem will rest His Shechinah in it only if Shlomo follows His statutes. Then He will fulfill His promise to dwell there.",
+          "he": "באמצע תיאור הבנייה מדבר ה׳ אל שלמה על הבית שהוא בונה. מצודת דוד מפרש: עם כל יופיו של הבניין, לא ישרה ה׳ בו את שכינתו אלא אם ילך שלמה בחוקותיו; ואז יקיים את הבטחתו להשרות בו את השכינה."
         }
       }
     ],
@@ -1291,12 +1291,12 @@
           "he": "רש״י וספורנו"
         },
         "work": {
-          "en": "Devarim 17:19–20 · Daily reading so his heart does not grow haughty over his brethren",
-          "he": "דברים י״ז, י״ט–כ׳ · קריאה יומיומית לבלתי רום לבבו מאחיו"
+          "en": "Devarim 17:18–20 · Daily reading so that he learns to fear Hashem",
+          "he": "דברים י״ז, י״ח–כ׳ · קריאה יומיומית למען ילמד ליראה"
         },
         "explanation": {
-          "en": "Rashi and Sforno on Devarim 17:19–20 explain the purpose of reading the scroll every single day of the king’s life (“v’kara vo kol yemei chayav”): constant Torah study instills true awe of Hashem and guards the sovereign so that “his heart does not grow haughty over his brethren” (l’vilti rum levavo me’echav). Sforno notes that remembering Israel are his brothers — not mere subjects — teaches that Torah crowns authentic Jewish monarchy with humility, justice, and service.",
-          "he": "רש״י וספורנו על דברים י״ז, י״ט–כ׳ מבארים את תכלית הקריאה בספר התורה בכל ימי חיי המלך (״וקרא בו כל ימי חייו״): לימוד התורה המתמיד משרה בליבו יראת ה׳ אמיתית ושומר עליו ״לבלתי רום לבבו מאחיו״. ספורנו מדגיש שזכירת ישראל כאחיו ולא כעבדיו מלמדת כי התורה מעטרת את מלכות ישראל האמיתית בענווה, בצדק ובשירות הציבור."
+          "en": "The Torah itself gives the purpose of the king’s daily reading: that he learn to fear Hashem, and that his heart not grow haughty over his brothers. Sforno explains how study leads to awe: the Torah teaches the greatness and providence of Hashem, and knowing them brings a person to fear Him. Rashi adds that a king who does this is worthy that his kingship endure. He also learns from King Shaul that even a minor command of a prophet must be kept.",
+          "he": "התורה עצמה נותנת את טעם קריאתו היומיומית של המלך: ״למען ילמד ליראה את ה׳ אלוקיו״ ו״לבלתי רום לבבו מאחיו״. הספורנו מבאר כיצד הלימוד מביא ליראה: התורה מורה את גדולתו והשגחתו של ה׳ יתברך, וידיעת זה מחייבת את המורא. רש״י מוסיף שאם עשה כן, כדאי הוא שתתקיים מלכותו; ומשאול הוא לומד שיש לשמור אפילו מצווה קלה של נביא."
         }
       },
       {
@@ -1309,8 +1309,8 @@
           "he": "מלכים ב׳ י״א, י״ד · כ״ג, ג׳ · מקום עמידתו הקבוע של המלך על העמוד בבית ראשון"
         },
         "explanation": {
-          "en": "At two defining covenant moments in the First Temple — the coronation of King Yoash (Melachim II 11:14, “standing by the pillar as was customary”) and King Yoshiyahu’s public renewal of the Torah covenant (Melachim II 23:3) — Scripture notes the king’s dedicated standing place beside the royal pillar in the courtyard. Rashi and Radak explain that this recognized royal platform stood prominently within the Sanctuary court, visibly binding the throne of David to the Beis HaMikdash and public devotion to Hashem’s Torah.",
-          "he": "בשני מעמדות מכוננים בבית ראשון — הכתרת יואש המלך (מלכים ב׳ י״א, י״ד: ״עומד על העמוד כמשפט״) וחידוש ברית התורה בימי יאשיהו המלך (מלכים ב׳ כ״ג, ג׳) — מציין הכתוב את מקום עמידתו הקבוע של המלך ליד העמוד שבעזרה. רש״י והרד״ק מבארים שדוכן מלכותי מוכר זה ניצב במקום בולט בחצר המקדש, וקשר לעיני כל ישראל את כסא בית דוד אל בית המקדש ואל נאמנות גלויה לתורת ה׳."
+          "en": "Scripture notes the king’s standing place at two covenants in the First Temple: the crowning of King Yoash (Melachim II 11:14) and King Yoshiyahu’s renewal of the covenant (23:3). Rashi explains “the pillar” as the place where the king stood in the House of Hashem. Radak explains “on the pillar” as beside it, and cites Targum Yonasan, which refers to a colonnade; there, he says, was a place of honor set aside for the king.",
+          "he": "הכתוב מציין את מקום עמידת המלך בשתי בריתות בבית ראשון: המלכת יואש (מלכים ב׳ י״א, י״ד) וחידוש הברית בידי יאשיהו (כ״ג, ג׳). רש״י מפרש ״העמוד״ — מעמד המלך בבית ה׳. הרד״ק מפרש ״על העמוד״ — סמוך לעמוד, ומביא את תרגום יונתן ״על אסטונא״: באותו סטיו היה מקום נכבד לעמוד שם המלך."
         }
       }
     ],
@@ -1367,24 +1367,24 @@
           "he": "מלכים ב׳ י״ב, י׳ · דברי הימים ב׳ כ״ד, ח׳ · ארון תרומות בדק הבית"
         },
         "explanation": {
-          "en": "Rashi and Metzudas David highlight the public integrity behind Yehoyada’s wooden repair chest placed beside the Altar (Melachim II 12:10) and at the gate (Divrei HaYamim II 24:8): every coin dropped through the bore in its lid went directly to faithful craftsmen repairing the First Temple without audit. (The nearby Givati rainwater channel excavated from this era illustrates Jerusalem’s civic infrastructure, though its builder is unknown.)",
-          "he": "רש״י ומצודת דוד מאירים את היושר הציבורי של ארון הנדבות שהניח יהוידע לצד המזבח (מלכים ב׳ י״ב, י׳) ובשער בית ה׳ (דברי הימים ב׳ כ״ד, ח׳): כל כסף שהושלך מבעד לנקב שבמכסה הועבר באמונה לעושי המלאכה בחיזוק בדק הבית הראשון (תעלת המים שנחשפה בחניון גבעתי מאותה תקופה ממחישה את תשתיות ירושלים, אף שיוזמה אינו ידוע)."
+          "en": "Rashi places Yehoyada’s chest in the Azarah, beside the Altar, on the right as people came in. Metzudas David explains that he bored a narrow hole in its lid: money could be dropped in as soon as it was received, but nothing could be taken out without opening the lid. No accounting was asked of the men who paid the craftsmen, because they were known to be faithful and had been chosen for that reason (12:16).",
+          "he": "רש״י מפרש שהארון שעשה יהוידע עמד בעזרה, אצל המזבח, מימין ביאת האנשים. מצודת דוד מבאר שניקב נקב צר בדלת הארון: אפשר היה לזרוק דרכו את הכסף מיד בבואו, אך לא להוציא מאומה בלי לפתוח את הדלת. לא עשו חשבון עם האנשים שנתנו את הכסף לעושי המלאכה, כי ידוע היה שעושים באמונה ולכך נבחרו מתחילה (י״ב, ט״ז)."
         }
       }
     ],
     "zechariah_azarah": [
       {
         "commentator": {
-          "en": "Mefaresh (Pseudo-Rashi) & Metzudas David",
-          "he": "מפרש (המיוחס לרש״י) ומצודת דוד"
+          "en": "Mefaresh (attributed to Rashi) & Metzudas David",
+          "he": "המפרש (המיוחס לרש״י) ומצודת דוד"
         },
         "work": {
           "en": "Divrei HaYamim II 24:17–20 · Fearless rebuke inside the Azarah",
           "he": "דברי הימים ב׳ כ״ד, י״ז–כ׳ · תוכחת אמת בעזרה בלא מורא"
         },
         "explanation": {
-          "en": "The classic Chronicles commentaries (commonly printed as Rashi alongside Metzudas David) trace the tragic turning point after the passing of the righteous Yehoyada HaKohen: flatterers among the princes of Yehudah swayed King Yoash away from the House of Hashem into straying. Clothed with the spirit of prophecy, Yehoyada’s son Zechariah — standing simultaneously as Kohen, prophet, and judge in the Azarah — spoke truth without fear: “Why do you transgress the commandments of Hashem?”",
-          "he": "המפרש לדברי הימים (הנדפס בשם רש״י) ומצודת דוד מתארים את המפנה הכואב שאירע לאחר פטירת יהוידע הכהן הצדיק: שרי יהודה באו והשתחוו למלך יואש בחנופה והטו את ליבו מעבודת בית ה׳. אז לבשה רוח נבואה את זכריה בן יהוידע — שעמד בעזרה ככהן, נביא ודיין — והוא ניצב מעל העם והשמיע דברי אמת בלא מורא: ״למה אתם עוברים את מצוות ה׳?״"
+          "en": "After Yehoyada’s death the princes of Yehudah bowed down to King Yoash. Metzudas David cites the Sages: they treated him as a god because he had lived for six years in the Kodesh HaKodashim and survived. The people then left the House of Hashem, and Yehoyada’s son Zechariah stood on a raised place, so that all would hear, and rebuked them. The commentary attributed to Rashi cites Eichah Rabbah: he was a prince, a Kohen, a prophet, and a son-in-law of the king, and it was Yom Kippur; he was not afraid to speak his prophecy.",
+          "he": "לאחר מות יהוידע השתחוו שרי יהודה למלך יואש. מצודת דוד מביא מדברי חז״ל שעשאוהו עבודה זרה, מפני ששהה שש שנים בבית קודשי הקודשים ועודו חי. העם עזבו את בית ה׳, וזכריה בן יהוידע עמד במקום גבוה מכל העם, למען ישמעו כולם, והוכיחם. הפירוש המיוחס לרש״י מביא מאיכה רבה: שר היה, כהן, נביא וחתן המלך, ויום הכיפורים היה — ולא נתיירא מלומר נבואה."
         }
       },
       {
@@ -1417,46 +1417,46 @@
       },
       {
         "commentator": {
-          "en": "Mefaresh (Pseudo-Rashi)",
-          "he": "מפרש (המיוחס לרש״י)"
+          "en": "Metzudas David & Mefaresh (attributed to Rashi)",
+          "he": "מצודת דוד והמפרש (המיוחס לרש״י)"
         },
         "work": {
           "en": "Divrei HaYamim II 24:22 · The stark warning against kefuy tovah (ingratitude)",
           "he": "דברי הימים ב׳ כ״ד, כ״ב · אזהרה חמורה מפני כפיות טובה"
         },
         "explanation": {
-          "en": "The Chronicles commentary underscores the verse’s stark warning against kefuy tovah (ingratitude): “King Yoash did not remember the kindness that Yehoyada his father had done for him.” Yehoyada had rescued Yoash as a helpless infant, sheltered him in the Sanctuary for six years, and crowned him king in the Beis HaMikdash — teaching that forgetting gratitude toward a human benefactor leads swiftly to forgetting Hashem.",
-          "he": "המפרש לדברי הימים מדגיש את אזהרת הכתוב הנוקבת מפני כפיות טובה: ״ולא זכר יואש המלך החסד אשר עשה יהוידע אביו עמו״. יהוידע הציל את חיי יואש כתינוק חסר ישע, הסתירו במקדש שש שנים והמליכו בבית המקדש — ללמד ששכחת הכרת הטוב כלפי מיטיב בשר ודם מובילה במהרה לשכחת הקב״ה."
+          "en": "The verse says that King Yoash “did not remember the kindness” of Yehoyada. Metzudas David explains the kindness: Yehoyada had saved him from death and made him king over Israel. The commentary attributed to Rashi explains Zechariah’s last words: he was killed for carrying out Hashem’s mission, so it was right that Hashem should demand his blood. As a thematic reflection, the episode warns against kefuy tovah (ingratitude).",
+          "he": "הכתוב אומר ״ולא זכר יואש המלך החסד אשר עשה יהוידע״. מצודת דוד מפרש את החסד: שהצילו מן המיתה והמליכו על ישראל. הפירוש המיוחס לרש״י מבאר את דברי זכריה האחרונים: על שליחותו של מקום נהרג, ומן הדין הוא שידרוש ה׳ את דמו. ובדרך הרהור על העניין: המעשה מזהיר מפני כפיות טובה."
         }
       }
     ],
     "uziyahu_ketores": [
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Mefaresh (attributed to Rashi)",
+          "he": "המפרש (המיוחס לרש״י)"
         },
         "work": {
-          "en": "Divrei HaYamim II 26:16–18 · Spiritual boundaries bind even the greatest monarch",
-          "he": "דברי הימים ב׳ כ״ו, ט״ז–י״ח · גבולות הקודש מחייבים גם את גדול המלכים"
+          "en": "Divrei HaYamim II 26:16 · “It is fitting for a king to serve the King of Glory”",
+          "he": "דברי הימים ב׳ כ״ו, ט״ז · ״נאה למלך לשרת למלך הכבוד״"
         },
         "explanation": {
-          "en": "Rashi explains how King Uziyahu — who had reigned righteously, fortified Jerusalem, and won sweeping victories through Hashem’s help — allowed military success to lift his heart (“u’kechezkaso gavah libo”). Crossing into the Heichal to perform the priestly Ketores service proved for all generations that sacred Torah boundaries bind even the greatest monarch.",
-          "he": "רש״י מבאר כיצד עוזיהו המלך — שמלך ביושר, ביצר את ירושלים וזכה לניצחונות רבים בעזרת ה׳ — נתן להצלחתו הצבאית להגביה את ליבו (״וכחזקתו גבה ליבו״). ניסיונו להיכנס להיכל ולעסוק בעבודת הקטורת של הכהנים הוכיח לדורות שגבולות הקודש שבתורה מחייבים גם את גדול המלכים."
+          "en": "When King Uziyahu became strong, his heart grew proud, and he entered the Heichal to burn the Ketores. The commentary attributed to Rashi gives his reasoning: “It is fitting for a king to serve the King of Glory.” It also explains why the verse uses the word me’ilah (trespass), a term the Torah applies to an unwitting act: he did it unwittingly.",
+          "he": "כשחזק המלך עוזיהו גבה ליבו, ונכנס להיכל להקטיר את הקטורת. הפירוש המיוחס לרש״י מביא את טעמו: ״נאה למלך לשרת למלך הכבוד״. עוד הוא מבאר מדוע נקט הכתוב לשון מעילה, לשון שאמרה תורה בשוגג: כי בשגגה עשה."
         }
       },
       {
         "commentator": {
-          "en": "Radak",
-          "he": "רד״ק"
+          "en": "Metzudas David",
+          "he": "מצודת דוד"
         },
         "work": {
           "en": "Divrei HaYamim II 26:17–18 · Azaryahu and eighty brave Kohanim",
           "he": "דברי הימים ב׳ כ״ו, י״ז–י״ח · עזריהו ושמונים כהנים בני חיל"
         },
         "explanation": {
-          "en": "Radak highlights the quiet courage of Azaryahu HaKohen Gadol and eighty brave Kohanim (b’nei chayil) who stood respectfully yet unyieldingly before the king inside the Sanctuary: “Lo lecha Uziyahu l’haktir laHashem” (“It is not for you, Uziyahu, to burn incense to Hashem, only for the consecrated sons of Aharon”). Unarmed, they defended the sanctity of Kehunah without wavering.",
-          "he": "הרד״ק מדגיש את עוז רוחם של עזריהו הכהן הגדול ושמונים כהנים בני חיל שניצבו בכבוד אך ללא פשרה בפני המלך בתוך ההיכל: ״לא לך עוזיהו להקטיר לה׳, כי לכהנים בני אהרן המקודשים להקטיר״. בלא כלי נשק הגנו בגאון על קדושת הכהונה מבלי לסגת."
+          "en": "Azaryahu HaKohen and eighty Kohanim, whom the verse calls “men of valor,” went in after the king and told him that burning Ketores was for the consecrated sons of Aharon. Metzudas David explains their words. “It is not for you, Uziyahu” means that it was not permitted to him. “It will bring you no honor” answers the king’s own thought that burning the Ketores would earn him honor from Hashem.",
+          "he": "עזריהו הכהן ושמונים כוהנים, ״בני חיל״ בלשון הכתוב, באו אחרי המלך ואמרו לו שההקטרה היא לבני אהרן המקודשים. מצודת דוד מפרש את דבריהם: ״לא לך עזיהו״ — לא הותר לך להקטיר; ״ולא לך לכבוד״ — לא כמו שתחשוב אתה, שיהא לך בהקטרה זו כבוד מה׳."
         }
       },
       {
@@ -1469,8 +1469,8 @@
           "he": "מלכים ב׳ ט״ו, ה׳ · נדרים ס״ד ע״ב · סדר עולם רבה כ׳ · רש״י ישעיהו ו׳, א׳, ד׳"
         },
         "explanation": {
-          "en": "Rashi connects the sudden appearance of tzara’as upon Uziyahu’s forehead right inside the Heichal with the great earthquake remembered by Amos (1:1) and Zechariah (14:5), when the Sanctuary shuddered and the stricken king rushed outward. Following Chazal (Nedarim 64b; Seder Olam Rabbah 20; Rashi on Yeshayahu 6:1, 4), Rashi explains that this very day — when the king was reckoned as dead — inaugurated Yeshayahu’s prophecy in Yeshayahu 6.",
-          "he": "רש״י מקשר בין הופעתה הפתאומית של הצרעת במצחו של עוזיהו בתוך ההיכל ובין הרעש הגדול הנזכר בעמוס (א׳, א׳) ובזכריה (י״ד, ה׳), עת רעד המקדש והמלך המצורע נחפז לצאת החוצה. על פי חז״ל (נדרים ס״ד ע״ב; סדר עולם רבה כ׳; רש״י ישעיהו ו׳, א׳, ד׳) מבאר רש״י כי באותו יום ממש — שבו נחשב המלך כמת — נפתחה נבואת ישעיהו בישעיהו פרק ו׳."
+          "en": "On Melachim II 15:5 Rashi notes only that Uziyahu was struck for entering the Heichal to burn Ketores, and that a separate house was built for him in the cemetery. His fuller account is on Yeshayahu 6:4: the day Uziyahu stood to burn the Ketores was the day of the great earthquake that Zechariah later recalled (14:5). On 6:1 Rashi explains “the year that King Uziyahu died” as the year he was struck with tzara’as. This fits the Sages’ teaching that a metzora is reckoned as one who has died (Nedarim 64b).",
+          "he": "על מלכים ב׳ ט״ו, ה׳ מציין רש״י רק שעוזיהו נוגע על שנכנס להיכל להקטיר, ושעשו לו בית בבית הקברות. פירושו המפורט נמצא על ישעיהו ו׳, ד׳: ביום שעמד עוזיהו להקטיר בהיכל היה הרעש הגדול שהזכיר זכריה (י״ד, ה׳). על ו׳, א׳ הוא מפרש ״בשנת מות המלך עזיהו״ — כשנצטרע, וכמאמר חז״ל שמצורע חשוב כמת (נדרים ס״ד ע״ב)."
         }
       },
       {
@@ -1495,12 +1495,12 @@
           "he": "רש״י"
         },
         "work": {
-          "en": "Yeshayahu 6:1 · In the year King Uziyahu was stricken",
-          "he": "ישעיהו ו׳, א׳ · בשנת מות המלך עוזיהו"
+          "en": "Yeshayahu 6:1, 4 · In the year King Uziyahu was stricken",
+          "he": "ישעיהו ו׳, א׳, ד׳ · בשנת מות המלך עוזיהו"
         },
         "explanation": {
-          "en": "Rashi explains that “in the year King Uziyahu died” refers to the day Uziyahu was struck with tzara’as upon attempting to offer Ketores inside the Heichal — for a metzora is reckoned as one who has died (Nedarim 64b; Divrei HaYamim II 26:16–21). On that very day the great earthquake shook the Sanctuary, and Yeshayahu beheld his inaugural prophetic vision of Hashem’s sovereign glory filling the House.",
-          "he": "רש״י מבאר ש״בשנת מות המלך עוזיהו״ הוא היום שבו נצטרע עוזיהו כשביקש להקטיר קטורת בתוך ההיכל — שהמצורע חשוב כמת (נדרים ס״ד ע״ב; דברי הימים ב׳ כ״ו, ט״ז–כ״א). באותו היום עצמו רעש הבית ברעש הגדול, וישעיהו זכה לחזון נבואתו הראשון של כבוד ה׳ הממלא את ההיכל."
+          "en": "Rashi explains that “in the year King Uziyahu died” means when he was struck with tzara’as; the Sages teach that a metzora is reckoned as one who has died (Nedarim 64b). On 6:4 Rashi identifies the shaking of the doorposts with the earthquake in the days of Uziyahu (Zechariah 14:5), which took place on the day he stood in the Heichal to burn the Ketores.",
+          "he": "רש״י מפרש ״בשנת מות המלך עזיהו״ — כשנצטרע; וכך שנו חכמים שמצורע חשוב כמת (נדרים ס״ד ע״ב). על פסוק ד׳ מזהה רש״י את תנועת אמות הסיפים עם הרעש שבימי עוזיהו (זכריה י״ד, ה׳), שהיה בו ביום שעמד עוזיהו להקטיר בהיכל."
         }
       },
       {
@@ -1513,8 +1513,8 @@
           "he": "ישעיהו ו׳, ג׳–ד׳ · ״קדוש, קדוש, קדוש״"
         },
         "explanation": {
-          "en": "Radak and Metzudas David explain the threefold proclamation “Kadosh, Kadosh, Kadosh Hashem Tzevakos” as a declaration of Hashem’s absolute, transcendent holiness echoing across the celestial heights and all the earth — the prophetic foundation of Kedushah in Israel’s daily prayers. At the reverberation of that call, the monumental threshold posts of the Heichal trembled and fragrant smoke filled the House in overwhelming awe.",
-          "he": "הרד״ק ומצודת דוד מבארים את הקריאה המשולשת ״קדוש, קדוש, קדוש ה׳ צבאות״ כהכרזה על קדושתו הנעלית והמוחלטת של הקב״ה המהדהדת בשמי מרום ובמלוא כל הארץ — והיא יסוד תפילת הקדושה בתפילות ישראל בכל יום. מקול הקורא נעו אמות הסיפים של ההיכל והבית התמלא עשן ניחוח ביראת כבוד עמוקה."
+          "en": "Metzudas David and Radak explain the three repetitions of “Kadosh”: Hashem is holy and exalted above three worlds, the world of the angels, the world of the spheres, and this lower world. Metzudas David explains that the doorposts shook from the force of the call. Radak reads the smoke that filled the House as an image of Hashem’s anger at Israel’s sins, as in “then the anger of Hashem will smoke” (Devarim 29:19).",
+          "he": "מצודת דוד והרד״ק מפרשים את שלוש פעמי ״קדוש״: ה׳ קדוש ומרומם משלושה עולמות — עולם המלאכים, עולם הגלגלים ועולם השפל הזה. מצודת דוד מבאר שמזוזות הפתח היו נעות מחוזק קול הקריאה. הרד״ק מפרש שהעשן שמילא את הבית היה משל על חרון האף על ישראל, כמו ״אז יעשן אף ה׳״ (דברים כ״ט, י״ט)."
         }
       },
       {
@@ -1541,38 +1541,38 @@
           "he": "ישעיהו ו׳, ו׳–ח׳ · טיהור השפתיים ברצפת המזבח ו״הנני שלחני״"
         },
         "explanation": {
-          "en": "Rashi explains that because Yeshayahu had spoken harshly of Israel by saying “I dwell among a people of impure lips,” a glowing ember lifted with tongs from upon the altar — which Rashi specifies as the outer Altar in the Azarah (she’ba’Azarah) — touched his mouth to cleanse his speech and remove his fault. Purified and uplifted, Yeshayahu answered Hashem’s call without a moment’s hesitation — “Hineni, shlacheni!” (“Here I am, send me!”) — accepting his prophetic mission with wholehearted readiness.",
-          "he": "רש״י מציין כי מפני שאמר ישעיהו ״בתוך עם טמא שפתיים אנוכי יושב״ ודיבר קשות על ישראל, ניטלה רצפה לוהטת במלקחיים מעל המזבח — ומפרש רש״י שהוא המזבח החיצון שבעזרה — ונגעה בפיו כדי לטהר את שפתיו ולהסיר את עוונו. מיד משנטהר השיב ישעיהו לקריאת ה׳ בלא היסוס — ״הנני שלחני!״ — וקיבל עליו את שליחות הנבואה בלב שלם ובנפש חפצה."
+          "en": "Rashi explains that the ember came from the Altar in the Azarah and that the angel, who was himself afraid to take it, lifted it with tongs. It touched Yeshayahu’s mouth to atone for his having called Israel “a people of impure lips,” yet it did not harm him; Rashi learns from this how great the prophets are. Yeshayahu then heard Hashem ask, “Whom shall I send?” and he answered, “Hineni, shlacheni” (Here I am, send me).",
+          "he": "רש״י מפרש שהגחלת נלקחה מעל המזבח שבעזרה, ושהמלאך ירא לקחתה אלא במלקחיים. היא נגעה בפי ישעיהו לכפר על שקרא לישראל ״עם טמא שפתים״, ולא הזיקה לו; ומכאן לומד רש״י כמה גדול כוחם של הנביאים. אז שמע ישעיהו את קול ה׳ אומר ״את מי אשלח״, וענה ״הנני שלחני״."
         }
       }
     ],
     "chizkiyahu_great_pesach": [
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Mefaresh (attributed to Rashi) & Metzudas David",
+          "he": "המפרש (המיוחס לרש״י) ומצודת דוד"
         },
         "work": {
-          "en": "Divrei HaYamim II 29:3–5 · Opening the Temple doors on day one",
-          "he": "דברי הימים ב׳ כ״ט, ג׳–ה׳ · פתיחת דלתות בית ה׳ כבר ביום הראשון"
+          "en": "Divrei HaYamim II 29:3–5 · Opening the Temple doors",
+          "he": "דברי הימים ב׳ כ״ט, ג׳–ה׳ · פתיחת דלתות בית ה׳"
         },
         "explanation": {
-          "en": "Rashi stresses the extraordinary immediacy of King Chizkiyahu’s spiritual renewal: on the very first day of his first Nissan, he opened and repaired the Temple doors that his father Achaz had sealed shut. Gathering the Kohanim and Levi’im in the Eastern Square without a single day’s delay, he demonstrated that returning to Hashem begins with decisive, immediate action.",
-          "he": "רש״י מדגיש את הזריזות יוצאת הדופן שבה פתח חזקיהו המלך את תיקון המקדש: כבר ביום הראשון לניסן הראשון למלכותו פתח וחיזק את דלתות בית ה׳ שסגר אביו אחז. באספו את הכהנים והלויים אל רחוב המזרח בלא דיחוי של יום אחד, הראה כי תשובה אל ה׳ מתחילה במעשה מיידי ונחוש."
+          "en": "In the first month of the first year of his reign, Chizkiyahu opened the doors of the House of Hashem and repaired them. Metzudas David explains that his father Achaz had shut them, and that Chizkiyahu now told the Levi’im to immerse, so that they could enter. The commentary attributed to Rashi explains why repairs were needed: Achaz had cut up the vessels of the House.",
+          "he": "בחודש הראשון של שנת מלכותו הראשונה פתח חזקיהו את דלתות בית ה׳ וחיזקן. מצודת דוד מפרש שאחז אביו סגרן, ושחזקיהו ציווה עתה את הלוויים להתקדש בטבילה כדי שיוכלו לבוא אל הבית. הפירוש המיוחס לרש״י מבאר מדוע נצרך החיזוק: לפי שאחז קיצץ את כלי בית האלוקים."
         }
       },
       {
         "commentator": {
-          "en": "Radak",
-          "he": "רד״ק"
+          "en": "Mefaresh (attributed to Rashi) & Radak",
+          "he": "המפרש (המיוחס לרש״י) ורד״ק"
         },
         "work": {
-          "en": "Divrei HaYamim II 29:15–19 · Sixteen days of methodical, joyful purification",
-          "he": "דברי הימים ב׳ כ״ט, ט״ו–י״ט · שישה עשר ימי טיהור מסודרים ושמחים"
+          "en": "Divrei HaYamim II 29:15–19 · Avodah Zarah 52b · Sixteen days of purification",
+          "he": "דברי הימים ב׳ כ״ט, ט״ו–י״ט · עבודה זרה נ״ב ע״ב · שישה עשר ימי טהרה"
         },
         "explanation": {
-          "en": "Radak traces the sixteen days of methodical, joyful purification undertaken by the Kohanim and Levi’im: beginning on the first of Nissan, they spent eight days cleansing the outer court up to the Ulam porch and eight further days purifying the Heichal interior, the bronze Mizbeach, the golden Shulchan, and all the sacred vessels. By the sixteenth of Nissan, every vessel stood restored to active service.",
-          "he": "הרד״ק מתאר את שישה עשר ימי הטיהור המסודרים והשמחים שביצעו הכהנים והלויים: מראש חודש ניסן הקדישו שמונה ימים לטיהור החצר החיצונה עד אולם ה׳ ושמונה ימים נוספים לטיהור פנים ההיכל, מזבח העולה, השולחן וכל כלי הקודש. בשישה עשר בניסן שבו כל הכלים המקודשים לעבודתם במלוא הדרם."
+          "en": "The Kohanim and Levi’im began on the first of Nissan, reached the Ulam on the eighth, and finished the House on the sixteenth. The commentary attributed to Rashi explains why it took so long: Achaz had drawn images on all the walls, and it took eight days to remove them. On the vessels that Achaz had discarded (29:19), Radak gives the plain meaning, that they were purified and sanctified to Hashem as before. He also cites the Sages (Avodah Zarah 52b), who explain that those vessels were hidden away and others were sanctified in their place.",
+          "he": "הכוהנים והלוויים החלו באחד בניסן, הגיעו לאולם בשמונה בו וסיימו לטהר את הבית בשישה עשר. הפירוש המיוחס לרש״י מבאר מדוע נתעכבו: אחז צייר צלמים על כל הכתלים, ושמונה ימים נדרשו להשחיתם. על הכלים שהזניח אחז (כ״ט, י״ט) מביא הרד״ק את הפשט, שטיהרו אותם והקדישום לה׳ כבתחילה, ואת פירוש חז״ל (עבודה זרה נ״ב ע״ב), שגנזו אותם והקדישו אחרים תחתיהם."
         }
       },
       {
@@ -1591,46 +1591,46 @@
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Mefaresh (attributed to Rashi) & Radak",
+          "he": "המפרש (המיוחס לרש״י) ורד״ק"
         },
         "work": {
           "en": "Divrei HaYamim II 30:18–26 · “May the good Hashem grant atonement”",
           "he": "דברי הימים ב׳ ל׳, י״ח–כ״ו · ״ה׳ הטוב יכפר בעד״ וארבעה עשר ימי שמחה"
         },
         "explanation": {
-          "en": "Rashi highlights Chizkiyahu’s tender plea when many northern pilgrims from Ephraim, Menasheh, Yissachar, and Zevulun arrived eager to celebrate yet still lacking full ritual purity: “Hashem ha’tov yechaper b’ad — May the good Hashem grant atonement for every heart set to seek Him!” Hashem answered his prayer at once, inaugurating fourteen days of unprecedented joy in Jerusalem unmatched since the days of King Shlomo.",
-          "he": "רש״י מאיר את תפילתו הרחומה של חזקיהו כאשר עולי רגל רבים מאפרים, ממנשה, מיששכר ומזבולון הגיעו לירושלים בלב נרגש אף שטרם השלימו את טהרתם כדין: ״ה׳ הטוב יכפר בעד כל לבבו הכין לדרוש את ה׳!״ תפילתו נענתה מיד, והקהל כולו חגג ארבעה עשר ימי שמחה חסרי תקדים בירושלים מאז ימי שלמה המלך."
+          "en": "Many people from Ephraim, Menasheh, Yissachar, and Zevulun ate the Pesach although they had not become tahor. Radak explains that Chizkiyahu prayed that Hashem forgive them, because they had set their hearts to seek Him. The commentary attributed to Rashi explains why there had been no such joy since the days of Shlomo: for years the people had not come up to Yerushalayim for the festivals, and now they could come again.",
+          "he": "רבים מאפרים, מנשה, יששכר וזבולון אכלו את הפסח אף שלא הטהרו. הרד״ק מפרש שחזקיהו התפלל עליהם שיכפר להם ה׳, כיוון שהכינו לבבם לדרוש את האלוקים. הפירוש המיוחס לרש״י מבאר מדוע לא הייתה שמחה כזאת מימי שלמה: שנים רבות לא עלו לרגל לירושלים, ועתה הורשו לעלות ושמחו שמחה גדולה."
         }
       }
     ],
     "chizkiyahu_sancheriv": [
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Tanach · Metzudas David",
+          "he": "תנ״ך · מצודת דוד"
         },
         "work": {
           "en": "Melachim II 19:14–19 · Spreading the scroll before Hashem",
           "he": "מלכים ב׳ י״ט, י״ד–י״ט · פרישת האיגרת לפני ה׳"
         },
         "explanation": {
-          "en": "Upon receiving Sancheriv’s blasphemous letter, King Chizkiyahu carried it into the Beis HaMikdash and spread it open before Hashem. Rashi highlights the purity of Chizkiyahu’s plea: he prayed not for personal glory or political survival alone, but for the sanctification of Hashem’s Name — that all kingdoms of the earth might know that Hashem alone is G-d.",
-          "he": "משקיבל חזקיהו המלך את איגרת החירופים של סנחריב, עלה לבית ה׳ ופרש אותה פתוחה לפני ה׳. רש״י מדגיש את טוהר תפילתו של חזקיהו: הוא לא ביקש כבוד לעצמו בלבד אלא קידוש השם — שידעו כל ממלכות הארץ כי ה׳ הוא האלוקים לבדו."
+          "en": "Chizkiyahu took Sancheriv’s letters up to the House of Hashem and spread out each one, as Metzudas David explains. He prayed to Hashem “Who dwells upon the Keruvim,” and Metzudas David hears a plea in these words: how could Hashem give Yerushalayim over, so that the Keruvim would fall into the enemy’s hand? The prayer ends by stating its purpose: “that all the kingdoms of the earth may know that You alone, Hashem, are G-d.”",
+          "he": "חזקיהו עלה לבית ה׳ עם ספרי סנחריב, ומצודת דוד מפרש שפרס כל אחד ואחד מהם. הוא התפלל אל ה׳ ״ישב הכרבים״, ומצודת דוד שומע בדבריו תחינה: ואיך תימסר ירושלים, ויבואו הכרובים ביד צר? התפילה מסתיימת בתכליתה: ״וידעו כל ממלכות הארץ כי אתה ה׳ אלוקים לבדך״."
         }
       },
       {
         "commentator": {
-          "en": "Radak",
-          "he": "רד״ק"
+          "en": "Rashi",
+          "he": "רש״י"
         },
         "work": {
-          "en": "Yeshayahu 37:21–35 · Immediate prophetic answer",
-          "he": "ישעיהו ל״ז, כ״א–ל״ה · תשובת ה׳ המיידית בפי ישעיהו"
+          "en": "Yeshayahu 37:21–35 · Shabbos 55a · “The zeal of Hashem will do this”",
+          "he": "ישעיהו ל״ז, כ״א–ל״ה · שבת נ״ה ע״א · ״קנאת ה׳ צבאות תעשה זאת״"
         },
         "explanation": {
-          "en": "Radak notes how swiftly Heaven answered Chizkiyahu’s heartfelt prayer in the Sanctuary: even before he left the courtyard, the prophet Yeshayahu dispatched Hashem’s solemn assurance that Sancheriv would not enter Jerusalem or shoot a single arrow into the city, declaring, “I will defend this city to save it, for My sake and for the sake of My servant David.”",
-          "he": "הרד״ק עומד על מהירות התשובה משמים לתפילתו הכנה של חזקיהו במקדש: עוד בטרם עזב את החצר שלח אליו ישעיהו הנביא את הבטחת ה׳ שסנחריב לא יבוא אל העיר ולא יורה שם אפילו חץ אחד, שנאמר ״וגנותי על העיר הזאת להושיעה למעני ולמען דוד עבדי״."
+          "en": "Hashem answered Chizkiyahu’s prayer through Yeshayahu: Sancheriv would not enter the city or shoot an arrow there. On “the zeal of Hashem will do this” (37:32) Rashi explains that Hashem would act for the honor of His Name and not because of merit that the people had. The Sages (Shabbos 55a) learn from this verse that the merit of the Avos had by then come to an end.",
+          "he": "ה׳ השיב לתפילת חזקיהו ביד ישעיהו: סנחריב לא יבוא אל העיר ולא יורה שם חץ. על ״קנאת ה׳ צבאות תעשה זאת״ (ל״ז, ל״ב) מפרש רש״י שיקנא ה׳ לשמו, ולא מחמת זכות שבידם. מכאן למדו חכמים (שבת נ״ה ע״א) שתמה זכות אבות."
         }
       },
       {
@@ -1649,46 +1649,46 @@
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Metzudas David",
+          "he": "מצודת דוד"
         },
         "work": {
-          "en": "Divrei HaYamim II 32:20–22 · Fortification anchored in faith",
-          "he": "דברי הימים ב׳ ל״ב, כ׳–כ״ב · השתדלות וביטחון בה׳"
+          "en": "Divrei HaYamim II 32:3–8, 20 · Fortification and prayer",
+          "he": "דברי הימים ב׳ ל״ב, ג׳–ח׳, כ׳ · ביצור העיר ותפילה"
         },
         "explanation": {
-          "en": "Divrei HaYamim and Rashi show how Chizkiyahu united diligent practical action with absolute faith. He fortified Jerusalem’s walls — including the Broad Wall — and channeled the city’s waterworks through the Shiloach tunnel, yet placed his ultimate trust solely in Hashem by joining Yeshayahu in fervent prayer inside the Beis HaMikdash.",
-          "he": "דברי הימים ורש״י מראים כיצד שילב חזקיהו עשייה מעשית נמרצת עם ביטחון גמור. הוא חיזק את חומות ירושלים — ובהן החומה הרחבה — והיטה את מי הגיחון בנקבת השילוח אל תוך העיר, אך את מבטחו השלם תלה אך ורק בה׳ בתפילתו המשותפת עם ישעיהו בבית המקדש."
+          "en": "Metzudas David explains Chizkiyahu’s preparations: he stopped up the springs outside Yerushalayim so that the enemy would find no water and leave, raised the city wall, and built another wall outside it. The same chapter records that Chizkiyahu told the people not to fear, because “with us is Hashem our G-d to help us,” and that he and Yeshayahu prayed and cried out to Heaven.",
+          "he": "מצודת דוד מפרש את הכנותיו של חזקיהו: הוא סתם את המעיינות שמחוץ לירושלים שלא ימצא האויב מים לשתות וילך לו, הגביה את החומה ובנה חומה אחרת חוצה לה. באותו פרק מסופר שחזקיהו אמר לעם שלא יירא, כי ״ועמנו ה׳ אלוקינו לעזרנו״, ושהוא וישעיהו התפללו וזעקו השמימה."
         }
       }
     ],
     "yoshiyahu_sefer_torah": [
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Metzudas David",
+          "he": "מצודת דוד"
         },
         "work": {
           "en": "Melachim II 22:4–7 · Complete faithfulness of the Temple craftsmen",
           "he": "מלכים ב׳ כ״ב, ד׳–ז׳ · נאמנותם המוחלטת של עושי מלאכת בדק הבית"
         },
         "explanation": {
-          "en": "Rashi highlights the extraordinary moral integrity of the overseers and craftsmen entrusted with repairing the First Temple’s masonry and cedar beams under King Yoshiyahu: “However, no accounting was made with them of the silver placed in their hand, because they acted in complete faithfulness (b’emunah hem osim).” Just as in the days of King Yoash (Melachim II 12:16), sacred work for the House of Hashem was carried out with spotless honesty, inspiring complete public trust.",
-          "he": "רש״י מדגיש את היושר המוסרי הנעלה של הממונים ועושי המלאכה שהופקדו על חיזוק בדק הבית הראשון ואבניו בימי יאשיהו המלך: ״אך לא יחושב איתם הכסף הניתן על ידם, כי באמונה הם עושים״. כפי שהיה בימי יואש המלך (מלכים ב׳ י״ב, ט״ז), מלאכת הקודש של בית ה׳ נעשתה בנקיות כפיים גמורה שעוררה אמון מלא בעיני העם כולו."
+          "en": "King Yoshiyahu had the money brought to the House of Hashem given to those in charge of the work, to pay the carpenters, builders, and masons. “No accounting was made with them… because they act in good faith” (22:7). Metzudas David explains that they were already known to be faithful and had been chosen for that reason.",
+          "he": "המלך יאשיהו ציווה למסור את הכסף המובא בית ה׳ לממונים על המלאכה, לשלם לחרשים, לבונים ולגודרים. ״אך לא יחשב אתם הכסף הנתן על ידם כי באמונה הם עשים״ (כ״ב, ז׳). מצודת דוד מפרש שידוע היה שהם עושים באמונה, ולזה נבחרו אלו."
         }
       },
       {
         "commentator": {
-          "en": "Talmud Bavli",
-          "he": "תלמוד בבלי"
+          "en": "Rashi, Radak & Metzudas David",
+          "he": "רש״י, רד״ק ומצודת דוד"
         },
         "work": {
-          "en": "Yoma 52b · Rashi on Melachim II 22:8 · Moshe’s original Sefer Torah",
-          "he": "יומא נ״ב ע״ב · רש״י על מלכים ב׳ כ״ב, ח׳ · ספר התורה של משה רבנו"
+          "en": "Melachim II 22:8–11 · Yoma 52b · The Sefer Torah that was found",
+          "he": "מלכים ב׳ כ״ב, ח׳–י״א · יומא נ״ב ע״ב · ספר התורה שנמצא"
         },
         "explanation": {
-          "en": "Both the Gemara in Yoma 52b and Rashi on Melachim II 22:8 explain why Chilkiah HaKohen Gadol’s discovery in the Temple shook King Yoshiyahu so deeply: the scroll was the original Sefer Torah written by Moshe Rabbeinu’s own hand (Divrei HaYamim II 34:14), where Yoshiyahu beheld the sobering verse “yolech Hashem oscha v’es malkecha” (“Hashem will lead you and your king whom you set over yourself to a nation you have not known,” Devarim 28:36). Seeing that warning laid open before him moved Yoshiyahu to rend his garments and awaken Judah to heartfelt teshuvah.",
-          "he": "הגמרא ביומא נ״ב ע״ב ורש״י על מלכים ב׳ כ״ב, ח׳ מסבירים מדוע זעזעה מציאת הספר בידי חלקיהו הכהן הגדול את יאשיהו המלך עד עמקי נפשו: היה זה ספר התורה המקורי שכתב משה רבנו בידו (דברי הימים ב׳ ל״ד, י״ד), ובו ראה יאשיהו את הפסוק המרעיד ״יולך ה׳ אותך ואת מלכך אשר תקים עליך אל גוי אשר לא ידעת״ (דברים כ״ח, ל״ו). מראה אזהרה זו הפתוחה לנגד עיניו הניע את יאשיהו לקרוע את בגדיו ולעורר את יהודה לתשובה שלמה."
+          "en": "Rashi and Metzudas David relate that this Sefer Torah had been hidden when Achaz burned the Torah, and Metzudas David suggests that it was the scroll that Moshe wrote. Radak finds this unlikely, because Chizkiyahu taught Torah widely after Achaz; he holds that the Torah was forgotten during the long reign of Menasheh. Radak and Metzudas David cite the Sages that the scroll was found open to “Hashem will lead you and your king… to a nation you have not known” (Devarim 28:36). According to Yoma 52b, this verse led Yoshiyahu to hide the Aron.",
+          "he": "רש״י ומצודת דוד מביאים שספר התורה הזה הוטמן כששרף אחז את התורה, ומצודת דוד כותב שייתכן שהוא הספר שכתב משה. הרד״ק מרחיק זאת, שהרי חזקיהו שבא אחריו ריבץ תורה בישראל; לדעתו מנשה, שמלך זמן רב, הוא שהשכיח את התורה. הרד״ק ומצודת דוד מביאים מדברי חז״ל שנמצא הספר גלול בפסוק ״יולך ה׳ אתך ואת מלכך״ (דברים כ״ח, ל״ו). לפי יומא נ״ב ע״ב, פסוק זה הביא את יאשיהו לגנוז את הארון."
         }
       },
       {
@@ -1715,8 +1715,8 @@
           "he": "מלכים ב׳ כ״ג, א׳–ג׳ · חידוש הברית על העמוד בבית ה׳"
         },
         "explanation": {
-          "en": "Rashi and Radak recount the solemn national assembly led by King Yoshiyahu in the courtyard of the First Temple: standing at the royal station beside the Sanctuary pillar (“al ha’amud”), he read every word of the newly found Sefer HaBris aloud before elders, Kohanim, prophets, and all Judah — from the greatest elder to the smallest child. Together the king and the entire nation renewed their covenant to walk after Hashem and keep His mitzvos with all their heart and all their soul.",
-          "he": "רש״י והרד״ק מתארים את מעמד ההתכנסות הלאומי המרומם שהוביל יאשיהו המלך בחצר הבית הראשון: בעומדו במקום המלוכה על העמוד שבמקדש קרא בקול את כל דברי ספר הברית שנמצא בפני הזקנים, הכהנים, הנביאים וכל יושבי יהודה — מגדול ועד קטן. יחד חידשו המלך והעם כולו את הברית ללכת אחר ה׳ ולשמור את מצוותיו בכל לבבם ובכל נפשם."
+          "en": "King Yoshiyahu gathered the elders, the Kohanim, the prophets, and all the people, read them the words of the Sefer HaBris, and made a covenant before Hashem. Rashi explains “al ha’amud” (by the pillar) as the king’s standing place in the Beis HaMikdash. Radak notes that Targum Yonasan renders “the prophets” as scribes; the word may also be meant literally, since Yirmiyahu and Tzefanyah prophesied at that time. He explains “all the people stood in the covenant” to mean that they took it on firmly with their mouths and their hearts.",
+          "he": "המלך יאשיהו אסף את הזקנים, הכוהנים, הנביאים וכל העם, קרא באוזניהם את דברי ספר הברית וכרת ברית לפני ה׳. רש״י מפרש ״על העמוד״ — מקום מעמד המלך בבית המקדש. הרד״ק מביא שתרגום יונתן תרגם ״הנביאים״ — סופרים, ואפשר לפרש גם כמשמעו, כי ירמיה וצפניה היו נביאים בזמן ההוא. ״ויעמד כל העם בברית״ הוא מפרש: עמדו והתחזקו בפיהם ובלבם בברית."
         }
       }
     ],
@@ -1737,16 +1737,16 @@
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Mefaresh (attributed to Rashi)",
+          "he": "המפרש (המיוחס לרש״י)"
         },
         "work": {
           "en": "Divrei HaYamim II 35:3",
           "he": "דברי הימים ב׳ ל״ה, ג׳"
         },
         "explanation": {
-          "en": "Rashi brings the interpretation that Yoshiyahu commanded the Levi’im to hide the Aron for fear it would go into exile. On that reading their service could continue in the House even after they no longer carried the Aron.",
-          "he": "רש״י מביא את הפירוש שיאשיהו ציווה על הלוויים לגנוז את הארון מחשש שיגלה עמם. לפי פירוש זה עבודתם בבית נמשכה גם לאחר שפסק משא הארון בכתף."
+          "en": "The commentary attributed to Rashi gives two explanations. On the plain level, Menasheh and Amon had removed the Aron to set up their idols, so Yoshiyahu ordered it returned to the place Shlomo had built for it. The Sages (Yoma 52b) explain that he told the Levi’im to hide it there. On “you have no burden on the shoulder,” it explains that since the Levi’im had nothing left to carry, they should serve Hashem with song and help the people with their Pesach offerings.",
+          "he": "הפירוש המיוחס לרש״י מביא שני ביאורים. לפי פשוטו, מנשה ואמון העבירו את הארון ושמו תחתיו פסיליהם, ולכן ציווה יאשיהו להשיבו למקום אשר בנה שלמה. רבותינו אמרו (יומא נ״ב ע״ב) שאמר ללוויים לגונזו שם. על ״אין לכם משא בכתף״ הוא מפרש שכיוון שאין על הלוויים שום טורח משא, יעבדו את ה׳ בשיר ואת ישראל בשחיטת פסחיהם ובהפשטתם."
         }
       },
       {
@@ -1759,8 +1759,8 @@
           "he": "דברי הימים ב׳ ל״ה, ג׳"
         },
         "explanation": {
-          "en": "Alongside the account of concealment, Malbim reads the command on the plain level as a restoration of the Aron to its proper place after earlier wicked kings had displaced it. He connects serving the people in the same verse to the Levi’im’s help in preparing the Pesach offerings.",
-          "he": "לצד דרשת הגניזה, המלבי״ם מפרש לפי הפשט שהציווי השיב את הארון למקומו לאחר שמלכים רשעים הוציאוהו משם. את עבודת העם הנזכרת באותו פסוק הוא מקשר לסיוע הלוויים בהכנת קרבנות הפסח."
+          "en": "Malbim gives the plain meaning, that the Aron had been out of its place in the days of the wicked kings, and the Sages’ view that Yoshiyahu had it hidden because he foresaw the exile. He suggests that the hiding place lay directly below the Aron’s place in the Kodesh HaKodashim. The Levi’im no longer had to carry it as they did in the wilderness, he explains, so their whole task was to serve Hashem and His people in the service of the Mikdash.",
+          "he": "המלבי״ם מביא את הפשט, שהארון לא היה במקומו בימי המלכים הרשעים, ואת פירוש חז״ל שיאשיהו ציווה לגונזו מפני שראה שעתידים לגלות. הוא מציע שמקום הגניזה היה מכוון למטה כנגד מקומו של הארון בקודש הקודשים. אין עוד ללוויים משא כמו במדבר, הוא מבאר, וכל עבודתם עתה היא לעבוד את ה׳ ואת עמו בעבודת המקדש."
         }
       },
       {
@@ -1781,58 +1781,58 @@
     "yirmiyahu_gate_sermon": [
       {
         "commentator": {
-          "en": "Radak & Malbim",
-          "he": "רד״ק ומלבי״ם"
+          "en": "Rashi, Radak & Metzudas David",
+          "he": "רש״י, רד״ק ומצודת דוד"
         },
         "work": {
           "en": "Yirmiyahu 7:4 · Why “Heichal Hashem” was repeated three times",
           "he": "ירמיהו ז׳, ד׳ · מדוע חזרו שלוש פעמים על ״היכל ה׳״"
         },
         "explanation": {
-          "en": "Standing at the main gate of the First Temple, Yirmiyahu warned the crowds against repeating the empty slogan “Heichal Hashem, Heichal Hashem, Heichal Hashem hemah!” Radak and Malbim explain the threefold repetition: the people placed false confidence in the physical stones of the three-part Sanctuary (Ulam, Heichal, and Devir) — or in the three annual pilgrimage festivals — while neglecting justice, mercy, and mitzvah, forgetting that holiness endures only through righteous living.",
-          "he": "בעומדו בשער בית ה׳ הזהיר ירמיהו את העולים שלא להישען על הקריאה הריקה ״היכל ה׳, היכל ה׳, היכל ה׳ המה!״ הרד״ק והמלבי״ם מבארים את הכפילות המשולשת: העם בטח ביטחון שווא באבניו הגשמיות של המקדש על שלושת חלקיו (אולם, היכל ודביר) — או בשלוש הרגלים — בעודו מזניח משפט, צדקה ומצוות, ושכח שקדושת המקדש מתקיימת אך ורק מתוך יושר וצדק."
+          "en": "The people told themselves that Hashem would never destroy His Heichal, whatever their sins. Radak, in his father’s name, and Metzudas David explain that they said “Heichal Hashem” three times for the three parts of the House: the Ulam, the Heichal, and the Devir. Rashi, citing Targum Yonasan, refers it to the three times a year when Israel appears before Hashem. Radak (7:2) identifies the gate where Yirmiyahu stood as the eastern gate.",
+          "he": "העם אמרו לעצמם שה׳ לא יחריב את היכלו בעבור העוון. הרד״ק בשם אביו ומצודת דוד מפרשים שאמרו שלוש פעמים ״היכל ה׳״ כנגד שלושת חלקי הבית: אולם, היכל ודביר. רש״י, על פי תרגום יונתן, מפרש כנגד שלוש פעמים בשנה שישראל נראים לפני ה׳. הרד״ק (ז׳, ב׳) מפרש שהשער שבו עמד ירמיהו הוא שער המזרח."
         }
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Rashi & Radak",
+          "he": "רש״י ורד״ק"
         },
         "work": {
           "en": "Yirmiyahu 7:12–14 · “Go now to My place which was in Shiloh”",
           "he": "ירמיהו ז׳, י״ב–י״ד · ״לכו נא אל מקומי אשר בשילה״"
         },
         "explanation": {
-          "en": "To break through the people’s complacency, Yirmiyahu pointed to the silent ruins of Shiloh, where Hashem had caused His Name to dwell for centuries before Jerusalem. Rashi underscores the unmistakable lesson: Shiloh stood as living historical proof that even a Divinely chosen Sanctuary housing the Aron HaBris cannot shield unrepentant wrongdoing if Israel refuses to amend its deeds.",
-          "he": "כדי לעורר את לב העם משאננותו הפנה ירמיהו את מבטם אל חורבות שילה השוממות, שבהן שיכן ה׳ את שמו דורות רבים קודם ירושלים. רש״י מדגיש את ההוכחה החיה: שילה עמדה כעדות מוחשית לכך שגם משכן נבחר שבו שכן ארון הברית אינו מגן על עוון ללא תשובה כאשר ישראל מסרבים להיטיב את מעשיהם."
+          "en": "Yirmiyahu told the people to go and see what Hashem had done to Shiloh. Rashi notes that this was in the days of Eli. Radak explains the comparison: Hashem destroyed Shiloh, removed His Shechinah from it, and let the Aron go into exile among the Pelishtim. He did not spare His own honor there, since the people were treating Him with contempt, and He would do the same to this House. The people should therefore not trust in false assurances.",
+          "he": "ירמיהו אמר לעם ללכת ולראות מה עשה ה׳ לשילה. רש״י מציין שהיה זה בימי עלי. הרד״ק מבאר את ההשוואה: ה׳ החריב את שילה, סילק שכינתו ממנה וגלה הארון אל הפלשתים. לא חשש ה׳ לכבודו, אחר שהיו הם מבזים אותו, וכן יעשה לבית הזה; לפיכך אל יבטחו בדברי שקר."
         }
       },
       {
         "commentator": {
-          "en": "Radak",
-          "he": "רד״ק"
+          "en": "Tanach · Metzudas David",
+          "he": "תנ״ך · מצודת דוד"
         },
         "work": {
           "en": "Yirmiyahu 26:8–15 · Fearless prophetic integrity inside the courtyard",
           "he": "ירמיהו כ״ו, ח׳–ט״ו · יושר נבואי ללא מורא בחצר בית ה׳"
         },
         "explanation": {
-          "en": "When angry priests, false prophets, and the crowd seized Yirmiyahu inside the Temple courtyard and threatened him with death for warning that the House could become like Shiloh (before the princes arrived in Yirmiyahu 26:10 and acquitted him in 26:16), he neither retreated nor compromised his message. Radak highlights his calm, fearless prophetic integrity: declaring quietly “I am in your hands — do to me as seems good and right in your eyes,” Yirmiyahu nevertheless warned them solemnly not to bring innocent blood upon themselves and the city, for Hashem had truly sent him.",
-          "he": "כאשר תפסו הכהנים, נביאי השקר וכל העם בזעם את ירמיהו בתוך חצר המקדש ואיימו עליו במוות על שהתריע כי הבית עלול להיות כשילה (טרם שבאו השרים בירמיהו כ״ו, י׳ וזיכוהו בפסוק ט״ז), לא נסוג הנביא ולא התפשר על אמת נבואתו. הרד״ק מאיר את עמידתו השלווה והאיתנה: תוך שהוא אומר בנחת ״הנני בידכם, עשו לי כטוב וכישר בעיניכם״, הוא מזהיר אותם באומץ שלא להביא דם נקי על עצמם ועל העיר, כי באמת שלחו ה׳."
+          "en": "The Kohanim, the prophets, and the people seized Yirmiyahu and said that he must die. Metzudas David explains that they suspected him of making up the prophecy himself. Yirmiyahu answered that Hashem had sent him. He told them that he was in their hands and that they could do whatever seemed right to them, but that killing him would bring innocent blood upon them and upon the city.",
+          "he": "הכוהנים, הנביאים והעם תפשו את ירמיהו ואמרו שהוא חייב מיתה. מצודת דוד מפרש שחשדוהו שמליבו ניבא את הדבר. ירמיהו השיב שה׳ שלחו. הוא אמר שהוא בידם, ושיעשו לו כטוב וכישר בעיניהם, אך אם ימיתוהו, דם נקי הם נותנים עליהם ועל העיר."
         }
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Rashi & Radak",
+          "he": "רש״י ורד״ק"
         },
         "work": {
           "en": "Yirmiyahu 26:17–24 · Chizkiyahu’s precedent and Achikam ben Shaphan",
           "he": "ירמיהו כ״ו, י״ז–כ״ד · תקדים חזקיהו המלך והגנת אחיקם בן שפן"
         },
         "explanation": {
-          "en": "At the critical moment of Yirmiyahu’s trial inside the gatehouse, elders of the land rose and recalled how Michah HaMorashti had delivered a similarly harsh warning (“Zion shall be plowed like a field,” Michah 3:12) in the days of King Chizkiyahu. Rashi notes their decisive moral precedent: Chizkiyahu did not silence or harm Michah, but feared Hashem and responded with sincere teshuvah that averted the decree — and alongside those elders, Achikam ben Shaphan stood protectively beside Yirmiyahu to guard his life.",
-          "he": "ברגע המכריע של משפט ירמיהו בשער הבית קמו מזקני הארץ והזכירו כיצד השמיע מיכה המורשתי אזהרה חריפה דומה (״ציון שדה תיחרש״, מיכה ג׳, י״ב) בימי חזקיהו המלך. רש״י מציין את תקדימם המוסרי המכריע: חזקיהו לא השתיק את מיכה ולא פגע בו, אלא ירא את ה׳ והשיב בתשובה שלמה שביטלה את הגזירה — ולצד הזקנים עמד אחיקם בן שפן להגנת ירמיהו ושמר על נפשו."
+          "en": "Some of the elders reminded the people that Michah had prophesied, “Zion shall be plowed like a field,” and that King Chizkiyahu had not put him to death. Radak calls these elders tzaddikim and explains that Chizkiyahu humbled himself before Hashem. Rashi, following Sifri, explains that other speakers follow: the righteous elders had finished, and wicked men answered that the prophet Uriyahu had been killed, so Yirmiyahu should be killed as well. Achikam ben Shafan protected Yirmiyahu, and he was not put to death.",
+          "he": "אנשים מזקני הארץ הזכירו לעם שמיכה ניבא ״ציון שדה תחרש״, והמלך חזקיהו לא המיתו. הרד״ק כותב שהזקנים האלה היו צדיקים, ומפרש שחזקיהו נכנע לפני ה׳. רש״י, על פי הספרי, מבאר שמכאן מדברים אחרים: עד כאן דברי צדיקים, ועמדו רשעים ואמרו שכשם שאוריה נהרג, כך ייהרג ירמיה. יד אחיקם בן שפן הייתה עם ירמיהו, ולא הומת."
         }
       }
     ],
@@ -1867,16 +1867,16 @@
       },
       {
         "commentator": {
-          "en": "Rashi & Radak",
-          "he": "רש״י ורד״ק"
+          "en": "Rashi, Radak & Metzudas David",
+          "he": "רש״י, רד״ק ומצודת דוד"
         },
         "work": {
-          "en": "Yechezkel 10:4, 18–19 · Pausing deliberately at every threshold",
-          "he": "יחזקאל י׳, ד׳, י״ח–י״ט · העמידה המכוונת על כל מפתן ומפתן"
+          "en": "Yechezkel 10:4, 18–19 · From the Keruvim to the eastern doorway",
+          "he": "יחזקאל י׳, ד׳, י״ח–י״ט · מן הכרובים אל הפתח המזרחי"
         },
         "explanation": {
-          "en": "Even while sitting in Babylonian exile by the river Kevar, Yechezkel beheld the radiant Kavod rising from above the Keruvim, pausing at the Heichal threshold, and hovering again at the entrance of the Eastern Gate. Rashi and Radak explain why the Divine Glory moved so slowly and deliberately from station to station: every lingering pause was an open, merciful invitation hoping Israel would take heart and return in teshuvah.",
-          "he": "אף בשבתו בגלות בבל על נהר כבר זכה יחזקאל לחזות בכבוד ה׳ מתעלה מעל הכרובים, עומד על מפתן ההיכל ומתעכב שוב בפתח השער הקדמוני. רש״י והרד״ק מבארים מדוע נע הכבוד באיטיות ובתחנות מדודות כל כך: כל עמידה והשתהות היו הזמנה פתוחה ורחומה לתשובה, בתקווה שישראל יתעוררו וישובו אל ה׳."
+          "en": "Metzudas David explains that the Shechinah rose from the Keruv above the Kapores and came down to the threshold of the Kodesh HaKodashim. Rashi counts the move from that threshold toward the Azarah, by way of the eastern doorway of the Heichal, as the second journey. Radak notes that the Keruvim did not stand on the ground at the doorway but were raised above it, because of the men who had their backs to the Heichal; it was as though those men had pushed the Glory out.",
+          "he": "מצודת דוד מפרש שהשכינה נסתלקה מעל הכרוב שעל הכפורת וירדה על מפתן בית קודשי הקודשים. רש״י מונה את המעבר מאותו מפתן לעזרה, דרך פתח ההיכל שבמזרח, כמסע הסילוק השני. הרד״ק מעיר שהכרובים לא עמדו בפתח על הארץ אלא התרוממו מעליה, מפני האנשים שהיו אחוריהם אל ההיכל, וכאילו הם דחקו את הכבוד לצאת."
         }
       },
       {
@@ -2005,8 +2005,8 @@
           "he": "שמואל א׳ כ״ג, ט׳–י״ב · שאילת האפוד"
         },
         "explanation": {
-          "en": "Radak illustrates the rule of asking one question at a time through King David’s inquiry at Keilah: when two questions were asked together, only the first received a direct answer until the second was posed on its own.",
-          "he": "הרד״ק מדגים את הכלל של שאלה אחת בכל פעם ממעשה דוד המלך בקעילה: כשנשאלו שתי שאלות יחד ניתנה תשובה ישירה רק על הראשונה, עד שנשאלה השנייה בפני עצמה."
+          "en": "Radak cites the rule that the Sages learned from David’s inquiry about Keilah: one does not ask the Urim VeTumim two questions at once. David asked, “Will they hand me over? Will Shaul come down?” and received an answer only about Shaul’s coming, the question that should have come first. David then asked the other question again, in the right order, and was answered. In an emergency, when there is no time to wait, two questions may be asked together and both are answered.",
+          "he": "הרד״ק מביא את הכלל שלמדו חז״ל משאלת דוד בקעילה: אין שואלים באורים ותומים שני דברים כאחד. דוד שאל ״היסגרוני? הירד?״ ונענה רק על ירידת שאול, הדבר הראוי להיות ראשון. אז חזר דוד ושאל כסדר את השאלה האחרת ונענה. אם השעה צריכה לכך ואין שהות להמתין, שואלים על שני דברים ומשיבים על שניהם כאחד."
         }
       }
     ],
@@ -2061,12 +2061,12 @@
           "he": "תנ״ך · רש״י ומצודת דוד"
         },
         "work": {
-          "en": "Nechemyah 8:1–4 · Gathering before the Water Gate on the first of Tishrei",
-          "he": "נחמיה ח׳, א׳–ד׳ · התכנסות העם ברחוב שער המים באחד בתשרי על מגדל העץ"
+          "en": "Nechemyah 8:1–5 · Gathering before the Water Gate on the first of Tishrei",
+          "he": "נחמיה ח׳, א׳–ה׳ · האסיפה לפני שער המים באחד בתשרי"
         },
         "explanation": {
-          "en": "Rashi and Metzudas David describe the extraordinary assembly on the first day of Tishrei (Rosh Hashanah) in the wide square before the Water Gate (Sha’ar HaMayim), where the entire returned community gathered “k’ish echad” — as a single person. Ezra HaSofer ascended a tall wooden tower (migdal etz) built expressly for the public Torah reading, flanked by elders on his right and left so that every man, woman, and understanding child could see the open Sefer Torah and hear its words from dawn until midday.",
-          "he": "רש״י ומצודת דוד מתארים את המעמד המופלא באחד בתשרי (ראש השנה) ברחוב הרחב שלפני שער המים, שבו נאספו כל שבי ציון ״כאיש אחד״. עזרא הסופר עלה על מגדל עץ גבוה שנבנה במיוחד לכבוד קריאת התורה, ולימינו ולשמאלו ניצבו זקני העם, כדי שכל איש, אישה וכל מבין לשמוע יראו את ספר התורה הפתוח ויאזינו לקריאה מן האור ועד מחצית היום."
+          "en": "On Rosh HaShanah the people gathered in the square before the Water Gate “as one person,” which Metzudas David explains to mean that they came as quickly as one person comes. Rashi explains that Ezra read from the beginning of the day, that the wooden tower had been made for this reading, and that everyone saw him open the scroll because he stood above them. When he opened it, “all the people stood,” which Rashi explains here to mean that they fell silent.",
+          "he": "בראש השנה נאספו העם אל הרחוב אשר לפני שער המים ״כאיש אחד״, ומצודת דוד מפרש: מהר, כביאת איש אחד. רש״י מפרש שעזרא קרא מתחילת היום, שמגדל העץ נעשה לשם כך, לקרות עליו בספר התורה, ושכולם ראו אותו פותח את הספר מפני שעמד מעל כל העם. ״וכפתחו עמדו כל העם״ — רש״י מפרש שהוא לשון שתיקה."
         }
       },
       {
@@ -2085,16 +2085,16 @@
       },
       {
         "commentator": {
-          "en": "Tanach · Rashi",
-          "he": "תנ״ך · רש״י"
+          "en": "Rashi & Metzudas David",
+          "he": "רש״י ומצודת דוד"
         },
         "work": {
           "en": "Nechemyah 8:9–12 · “Chedvas Hashem hi ma’uzchem” — Turning tears of awe into festival joy",
           "he": "נחמיה ח׳, ט׳–י״ב · ״כי חדוות ה׳ היא מעוזכם״ — הפיכת דמעות היראה לשמחת יום טוב"
         },
         "explanation": {
-          "en": "As the people heard the words of the Torah and wept in solemn awe, Nechemyah, Ezra, and the teaching Levi’im comforted them on the sanctity of Rosh Hashanah: “Do not mourn and do not weep… Go, eat rich foods and drink sweet beverages, and send portions to those who have nothing prepared, for the joy of Hashem is your strength (Chedvas Hashem hi ma’uzchem).” Rashi explains that rejoicing in Hashem’s mitzvos while sharing generously with the needy becomes Israel’s enduring fortress and spiritual resilience.",
-          "he": "כששמע העם את דברי התורה ובכה מתוך יראה וחשבון נפש, עודדו אותם נחמיה, עזרא והלויים המבינים את העם מפני קדושת ראש השנה: ״אל תתאבלו ואל תבכו… לכו אכלו משמנים ושתו ממתקים ושלחו מנות לאין נכון לו, כי חדוות ה׳ היא מעוזכם״. רש״י מבאר שהשמחה במצוות ה׳ ובנדיבות הלב כלפי הנצרכים היא המעוז והחוסן הנצחי של עם ישראל."
+          "en": "Rashi and Metzudas David explain that the people wept because they saw that they had not kept the Torah properly. They were told not to mourn, because the day was holy: it was Rosh HaShanah. Rashi explains “send portions to those who have nothing prepared” as an instruction to provide for the poor. Metzudas David explains “the joy of Hashem is your strength”: the joy of Yom Tov is the joy of a mitzvah, and it will give you strength.",
+          "he": "רש״י ומצודת דוד מפרשים שהעם בכו מפני שלא קיימו את התורה כראוי. נאמר להם שלא להתאבל, כי היום קדוש — ראש השנה הוא. ״ושלחו מנות לאין נכון לו״ מפרש רש״י: לעני שאין מזומן לו מאכלו. ״כי חדות ה׳ היא מעזכם״ מפרש מצודת דוד: שמחת יום טוב, שהיא שמחה של מצווה, היא תיתן לכם עוז ותעצומות."
         }
       },
       {
@@ -2187,16 +2187,16 @@
       },
       {
         "commentator": {
-          "en": "Megillas Ta’anis",
-          "he": "מגילת תענית"
+          "en": "Talmud Bavli · Megillas Ta’anis",
+          "he": "תלמוד בבלי · מגילת תענית"
         },
         "work": {
-          "en": "21 Kislev & 25 Teves · Yom Har Gerizim — day of thanksgiving",
-          "he": "כ״א בכסלו וכ״ה בטבת · יום הר גריזים — יום הודאה"
+          "en": "Yoma 69a · 25 Teves in the Gemara, 21 Kislev in Megillas Ta’anis · Yom Har Gerizim",
+          "he": "יומא ס״ט ע״א · כ״ה בטבת בגמרא, כ״א בכסלו במגילת תענית · יום הר גריזים"
         },
         "explanation": {
-          "en": "Yoma 69a cites Megillas Ta’anis marking the twenty-first of Kislev as Yom Har Gerizim — with traditions also noting the twenty-fifth of Teves — a day on which fasting and eulogies were forbidden in lasting gratitude for the miraculous salvation of the Beis HaMikdash and the defeat of the Kutim’s plot.",
-          "he": "ביומא ס״ט ע״א מובא ממגילת תענית שיום כ״א בכסלו נקבע כיום הר גריזים — ובמסורות נוספות נזכר אף כ״ה בטבת — יום שאסור בו להספיד ולהתענות, להודאה לדורות על הצלת בית המקדש בנס ועל ביטול מזימת הכותים."
+          "en": "The Gemara in Yoma 69a dates Yom Har Gerizim to the twenty-fifth of Teves, and it tells the story of Shimon HaTzaddik and Alexander to explain the day. Megillas Ta’anis lists Yom Har Gerizim on the twenty-first of Kislev. Both teach that eulogies are not permitted on this day, on which the Kutim’s plan against the Beis HaMikdash was overturned.",
+          "he": "הגמרא ביומא ס״ט ע״א קובעת את יום הר גריזים בעשרים וחמישה בטבת, ומספרת את מעשה שמעון הצדיק ואלכסנדר כדי לבאר את היום. במגילת תענית נמנה יום הר גריזים בעשרים ואחד בכסלו. שתיהן מלמדות שאין להספיד ביום זה, שבו נתבטלה מזימת הכותים נגד בית המקדש."
         }
       },
       {
@@ -2369,8 +2369,8 @@
           "he": "יומא ל״ח ע״א · כרכה"
         },
         "explanation": {
-          "en": "Rashi explains that Nikanor clung to the second door when the sailors were about to throw it overboard. His willingness to go into the sea with it gives the moment when the storm abated its force.",
-          "he": "רש״י מסביר שניקנור נאחז בדלת השנייה כשהמלחים ביקשו להשליכה לים. נכונותו לרדת עמה אל הים מעניקה משמעות לרגע שבו נח הים מזעפו."
+          "en": "The Gemara tells that when the sailors wished to throw the second door into the sea as well, Nikanor embraced it and said, “Throw me in with it,” and the sea grew calm. Rashi explains the word “karchah” as “he embraced it,” and explains that the first door had been thrown overboard to lighten the ship in the storm.",
+          "he": "הגמרא מספרת שכשביקשו להטיל לים גם את הדלת השנייה, עמד ניקנור וכרכה ואמר: ״הטילוני עמה״, ונח הים מזעפו. רש״י מפרש ״וכרכה״ — חיבקה, ומבאר שהדלת הראשונה הוטלה לים כדי להקל על הספינה בסערה."
         }
       },
       {
@@ -3263,12 +3263,12 @@
           "he": "תפארת ישראל"
         },
         "work": {
-          "en": "Parah 3:1–3 · Double-arched causeway",
-          "he": "פרה ג׳, א׳–ג׳ · כבש הכיפין"
+          "en": "Parah 3:6 · The causeway of arches upon arches",
+          "he": "פרה ג׳, ו׳ · כבש של כיפין על גבי כיפין"
         },
         "explanation": {
-          "en": "Tiferes Yisrael maps the alternating pier-over-arch engineering of the causeway linking Har HaBayis to Har HaMishchah to seal off any unseen grave beneath the valley.",
-          "he": "תפארת ישראל ממפה את בניית הכיפין על גבי כיפין מהר הבית להר המשחה כדי לחצוץ מפני כל קבר תהום שבנחל."
+          "en": "Tiferes Yisrael explains the construction of the causeway from Har HaBayis to Har HaMishchah. Because it was very long, its arches had to rest on piers. The upper piers were not set directly above the lower ones, so that if an unknown grave lay beneath a lower pier, its tumah could not rise to the Kohen walking above.",
+          "he": "תפארת ישראל מבאר את מבנה הכבש שמהר הבית להר המשחה. מפני שהיה ארוך מאוד, הוצרכו לעשות עמודים שיתמכו בכיפות. האטומים העליונים לא היו מכוונים כנגד התחתונים, שאם הייתה טומאה תחת האוטם התחתון לא תבקע ותעלה אל הכהן המהלך ממעל."
         }
       },
       {
@@ -3277,12 +3277,12 @@
           "he": "מאירי"
         },
         "work": {
-          "en": "Yoma 2a · Seven-day quarantine",
-          "he": "יומא ב׳ ע״א · הפרשת שבעה ימים"
+          "en": "Yoma 2a · Two separations of seven days",
+          "he": "יומא ב׳ ע״א · שתי פרישות של שבעת ימים"
         },
         "explanation": {
-          "en": "Meiri contrasts the biblical seven-day separation before Yom Kippur with the heightened rabbinic quarantine in Lishkas Beis HaEven preceding the burning of the Parah Adumah.",
-          "he": "המאירי מבחין בין הפרשת שבעת הימים שלפני יום הכיפורים לבין ההפרשה המחמירה בלשכת בית האבן קודם שריפת הפרה האדומה."
+          "en": "Meiri explains that the seven-day separation of the Kohen Gadol before Yom Kippur and that of the Kohen who burned the Parah Adumah are both learned by tradition from the days of the Milu’im. The Kohen of the Parah stayed in the northeast chamber on Har HaBayis, outside the Azarah. It was called Beis Even because only vessels that cannot become tamei, such as those of stone, were used there.",
+          "he": "המאירי מבאר שפרישת שבעת הימים של הכהן הגדול קודם יום הכיפורים, ושל הכהן השורף את הפרה, נלמדו שתיהן מפי השמועה מימי המילואים. כוהן הפרה שהה בלשכה שבקרן מזרחית צפונית בהר הבית, ולא בעזרה. היא נקראה בית אבן מפני שהשתמשו בה רק בכלים שאינם מקבלים טומאה, כגון כלי אבנים."
         }
       }
     ],
@@ -3449,30 +3449,30 @@
       },
       {
         "commentator": {
-          "en": "Rashi",
-          "he": "רש״י"
+          "en": "Talmud Bavli · Rashi",
+          "he": "תלמוד בבלי · רש״י"
         },
         "work": {
           "en": "Sukkah 53a · Juggling eight flaming torches",
           "he": "סוכה נ״ג ע״א · שמונה אבוקות של אור"
         },
         "explanation": {
-          "en": "Rashi on Sukkah 53a recounts the celebrated feat of Rabban Shimon ben Gamliel at Simchas Beis HaSho’evah: taking eight blazing torches in his hands, he threw one aloft and caught another without any two ever touching each other. When he performed the kidah bow, he planted both thumbs upon the stone pavement, bent down, kissed the floor, and rose effortlessly upright — a feat no other man could imitate.",
-          "he": "רש״י בסוכה נ״ג ע״א מתאר את פלא שמחתו של רבן שמעון בן גמליאל בשמחת בית השואבה: היה נוטל שמונה אבוקות של אור, זורק אחת ומקבל אחת, ואינן נוגעות זו בזו. וכשהיה משתחווה בקידה, היה נועץ שני אגודליו בארץ, שוחה ונושק את הרצפה וזוקף עצמו מיד — מעשה שלא יכול אדם אחר לעשותו."
+          "en": "The Gemara recounts that Rabban Shimon ben Gamliel would take eight flaming torches at Simchas Beis HaSho’evah, throw one and catch another, without one touching the other. When he bowed, he pressed his two thumbs to the floor, bent down, kissed the stones, and straightened up, which no one else could do. Rashi explains that this bow is the kidah, and that by kissing the floor he fulfilled “for Your servants cherish her stones” (Tehillim 102:15).",
+          "he": "הגמרא מספרת שרבן שמעון בן גמליאל היה נוטל בשמחת בית השואבה שמונה אבוקות של אור, זורק אחת ונוטל אחת, ואין נוגעות זו בזו. כשהיה משתחווה היה נועץ שני גודליו ברצפה, שוחה, נושק את הרצפה וזוקף, ואין כל בריה יכולה לעשות כן. רש״י מפרש שזו היא קידה, ושנשיקת הרצפה הייתה לקיים מה שנאמר ״כי רצו עבדיך את אבניה״ (תהילים ק״ב, ט״ו)."
         }
       },
       {
         "commentator": {
-          "en": "Tosafos & Maharsha",
-          "he": "תוספות ומהרש״א"
+          "en": "Maharsha",
+          "he": "מהרש״א"
         },
         "work": {
-          "en": "Sukkah 53a · Kidah — bowing with strength and humility",
-          "he": "סוכה נ״ג ע״א · קידה על שני אגודליו"
+          "en": "Chiddushei Aggados, Sukkah 53a · The kidah in the courts of Hashem",
+          "he": "חידושי אגדות, סוכה נ״ג ע״א · הקידה בחצרות ה׳"
         },
         "explanation": {
-          "en": "Tosafos and Maharsha emphasize that the Nasi’s joyful agility was not mere spectacle: Rabban Shimon ben Gamliel dedicated his strength and dignity publicly in Ezras Nashim to honor Hashem’s mitzvah, fulfilling the joyful humility modeled by King David before the Aron.",
-          "he": "תוספות והמהרש״א מדגישים ששמחתו וזריזותו של הנשיא לא היו למשחק בעלמא: רבן שמעון בן גמליאל הקדיש את כוחו ואת כבודו ברבים בעזרת נשים לכבוד שמחת המצווה, בדוגמת ענוות דוד המלך המפזז ומכרכר לפני הארון."
+          "en": "Maharsha notes that Rabban Shimon ben Gamliel used torches because the main rejoicing took place at night. He offers his own explanation of kissing the floor: touching the ground with the mouth is an even greater feat than bending the head close to it. He connects the kidah with the words “to trample My courts” (Yeshayahu 1:12): in their festival joy they would press the courts of Hashem with their hands.",
+          "he": "המהרש״א מעיר שרבן שמעון בן גמליאל השתמש באבוקות מפני שעיקר השמחה הייתה בלילה. הוא מציע טעם משלו לנשיקת הרצפה: חידוש גדול יותר הוא ליגע בארץ בפיו מלכוף את ראשו סמוך לה. הוא קושר את הקידה ללשון הכתוב ״רמס חצרי״ (ישעיהו א׳, י״ב): בשמחת הרגלים היו רומסים את החצרות בידיהם על ידי קידה."
         }
       },
       {
@@ -3877,8 +3877,8 @@
           "he": "ברכות ז׳ ע״א · משל נבואי לרצון ה׳ בתפילת הרחמים של ישראל"
         },
         "explanation": {
-          "en": "Rabbi Yishmael concludes that Heaven “nodded to him” (v’ni’ana li b’rosho) in glad acceptance of his prayer. Rashi and Maharsha clarify that this expression is a pure spiritual metaphor — never physical form — revealing that Hashem Himself desires the heartfelt prayers of the righteous and delights whenever Israel’s leaders plead for mercy, harmony, and peace on behalf of the entire people.",
-          "he": "רבי ישמעאל מסיים ש״נענע לי בראשו״ לאות הסכמה וקבלת תפילתו. רש״י והמהרש״א מבארים שביטוי זה הוא משל נבואי רוחני טהור — ללא שום גשמות חלילה — המלמד שהקב״ה עצמו מתאווה לתפילתם של צדיקים וחפץ בכל עת שמנהיגי ישראל מבקשים רחמים, אחדות ושלום על עמו."
+          "en": "Rabbi Yishmael said that Hashem nodded to him. Rashi explains the nod: “as though agreeing with my blessing and answering Amen.” Maharsha explains that Rabbi Yishmael’s blessing matched Hashem’s own prayer, mentioned earlier on the page, that His mercy prevail over His anger; although it was the prayer of one individual, it was accepted. The nod is a prophetic image only, since Hashem has no body or physical form (Rambam, Yesodei HaTorah 1:8–9).",
+          "he": "רבי ישמעאל אמר שה׳ ניענע לו בראשו. רש״י מפרש: ״כמודה בברכתי ועונה אמן״. המהרש״א מבאר שברכתו של רבי ישמעאל תאמה את תפילתו של הקב״ה, הנזכרת קודם לכן באותו עמוד, שייכבשו רחמיו את כעסו; ואף שהיה יחיד הייתה תפילתו מקובלת. הניענוע הוא משל נבואי בלבד, שהרי אין לה׳ גוף ולא דמות הגוף (רמב״ם, יסודי התורה א׳, ח׳–ט׳)."
         }
       },
       {
@@ -4057,16 +4057,16 @@
       },
       {
         "commentator": {
-          "en": "Aruch HaShulchan Ha’Asid",
-          "he": "ערוך השולחן העתיד"
+          "en": "Aruch HaShulchan Ha’Asid · Classic commentators",
+          "he": "ערוך השולחן העתיד · מפרשים"
         },
         "work": {
-          "en": "Hilchos Beis HaBechirah, Siman 6–8, 14–15 · Yechezkel 44:1–3 · Melachim 11:1",
-          "he": "הלכות בית הבחירה, סימן ו׳–ח׳, י״ד–ט״ו · יחזקאל מ״ד, א׳–ג׳ · מלכים י״א, א׳"
+          "en": "Hilchos Beis HaBechirah, Siman 6–8, 14–15 · Yechezkel 44:1–3 · Middos 4:2 · Melachim 11:1",
+          "he": "הלכות בית הבחירה, סימן ו׳–ח׳, י״ד–ט״ו · יחזקאל מ״ד, א׳–ג׳ · מידות ד׳, ב׳ · מלכים י״א, א׳"
         },
         "explanation": {
-          "en": "Aruch HaShulchan Ha’Asid aligns Yechezkel’s prophetic altar tiers with the eternal Kedushah of the site. Yechezkel 44:1–3 seals the Outer Eastern Gate forever once the Shechinah enters through it — permitting only the Nasi (King Mashiach per Radak, or Kohen Gadol per Rashi) to sit and eat bread inside its outer porch — heralding the rebuilding codified in Rambam, Hilchos Melachim 11:1.",
-          "he": "ערוך השולחן העתיד משלב את מדרגות המזבח שביחזקאל עם הקדושה הנצחית של מקום המקדש. יחזקאל מ״ד, א׳–ג׳ חותם את השער המזרחי החיצון לעולם משנכנסה בו השכינה — ומתיר לנשיא בלבד (מלך המשיח לפי רד״ק, או כהן גדול לפי רש״י) לשבת ולאכול לחם באולם השער — כמבוא לבניין הבית השלישי הנפסק ברמב״ם הלכות מלכים י״א, א׳."
+          "en": "Aruch HaShulchan Ha’Asid treats the tiers of Yechezkel’s altar together with the permanent Kedushah of the site. Yechezkel 44:1–3 speaks of an east-facing gate that stays shut because Hashem has entered through it. The Mishnah (Middos 4:2), Rambam, Rashi, and Metzudas David apply this to the southern wicket of the Heichal; Radak’s plain reading is the gate of the Heichal itself; Malbim reads it as the outer eastern gate. Radak, Metzudas David, and Malbim identify the Nasi who may sit there as Melech HaMashiach, while Rashi also records a reading that he is the Kohen Gadol. Rambam (Melachim 11:1) rules that Melech HaMashiach will build the Beis HaMikdash.",
+          "he": "ערוך השולחן העתיד דן במדרגות המזבח שביחזקאל יחד עם קדושתו הקבועה של מקום המקדש. יחזקאל מ״ד, א׳–ג׳ מדבר בשער הפונה קדים שיהיה סגור כי ה׳ בא בו. המשנה (מידות ד׳, ב׳), הרמב״ם, רש״י ומצודת דוד מפרשים זאת על הפשפש הדרומי של ההיכל; הרד״ק מפרש לפי הפשט את שער ההיכל עצמו; המלבי״ם מפרש את השער המזרחי החיצון. הרד״ק, מצודת דוד והמלבי״ם מזהים את הנשיא היושב שם עם מלך המשיח, ורש״י מביא גם פירוש שהוא הכהן הגדול. הרמב״ם (מלכים י״א, א׳) פוסק שמלך המשיח יבנה את בית המקדש."
         }
       }
     ],
@@ -4081,8 +4081,8 @@
           "he": "יחזקאל מ׳, א׳, ג׳–ה׳ · קנה המידה בן שש אמות טופחות (י״ד שנה אחר החורבן)"
         },
         "explanation": {
-          "en": "Received in the twenty-fifth year of exile (fourteen years after the destruction of the First Temple, 573 BCE), Rashi explains the measuring reed held by the prophetic guide at the East Gate: six elongated amos, each five handbreadths plus one extra — six tefachim per amah (alongside the view noting seven tefachim). Measuring the surrounding wall as one reed thick and one reed high establishes the geometric scale governing the entire prophetic blueprint.",
-          "he": "בחזון זה, שנמסר בשנת עשרים וחמש לגלות (ארבע עשרה שנה אחר חורבן בית ראשון), מפרש רש״י את קנה המידה שביד המודד בשער המזרחי: שש אמות גדולות, שכל אמה היא חמישה טפחים ועוד טפח — שש אמות בנות שישה טפחים (ולצד הדעה המחשבת שבעה טפחים לאמה) — ומדידת החומה ברוחב קנה אחד ובגובה קנה אחד קובעת את קנה המידה של כל תבנית הנבואה."
+          "en": "This vision came in the twenty-fifth year of exile, fourteen years after the destruction of the First Temple (573 BCE in common chronology). The guide holds a measuring reed of six amos. Rashi explains “an amah and a tefach” as an amah of five tefachim plus one more, which is the medium amah of six tefachim. The wall that measures one reed thick and one reed high is the outer wall around Har HaBayis, and Rashi notes that it was low, citing Mishnah Middos 2:4 about the eastern wall.",
+          "he": "חזון זה בא בשנת עשרים וחמש לגלות, ארבע עשרה שנה אחר חורבן בית ראשון. ביד המודד קנה מידה בן שש אמות. רש״י מפרש ״באמה וטפח״: אמה בת חמישה טפחים ועוד טפח, והיא אמה בינונית בת שישה טפחים. החומה שרוחבה קנה אחד וגובהה קנה אחד היא החומה החיצונה שסביב הר הבית, ורש״י מעיר שהייתה נמוכה, ומביא את משנת מידות ב׳, ד׳ על הכותל המזרחי."
         }
       },
       {
@@ -4095,8 +4095,8 @@
           "he": "יחזקאל מ׳, ו׳–ט״ז · השערים בני חמישים על עשרים וחמש, התאים, האילים והתמרים"
         },
         "explanation": {
-          "en": "Radak and Metzudas David map the monumental fifty-by-twenty-five-amah gatehouses framing the outer and inner courts of Yechezkel’s Temple. Each gate corridor holds three recessed guard chambers (Ta’im) along either side separated by sturdy piers (Eilim), pierced by splayed windows and adorned with carved palm-tree motifs (timorim) rising along the pilasters to welcome pilgrims into the sacred courts.",
-          "he": "הרד״ק ומצודת דוד מבארים את מבנה השערים האדירים בני חמישים אמה אורך ועשרים וחמש אמה רוחב המקיפים את החצרות של בית יחזקאל. לאורך כל מסדרון שער קבועים שלושה תאים משני צדדיו וביניהם אילים רחבים, ובהם חלונות אטומים ועיטורי תמרים חקוקים על האילים המקבלים את פני הבאים לחצרות הקודש."
+          "en": "Radak and Metzudas David follow the guide through the gatehouses, which measure fifty amos by twenty-five (40:13, 15). On each side of the passage were three chambers (ta’im), each one reed square, with walls of five amos between them. Radak explains that the windows were narrow on the inside and wide on the outside, and he suggests that the capitals of the pillars (eilim) may have been shaped like palm trees.",
+          "he": "הרד״ק ומצודת דוד הולכים אחר המודד בבתי השער, שמידתם חמישים אמה על עשרים וחמש (מ׳, י״ג, ט״ו). מכל צד של המעבר היו שלושה תאים, כל תא קנה על קנה, וביניהם כתלים של חמש אמות. הרד״ק מפרש שהחלונות היו צרים מבפנים ורחבים מבחוץ, וכותב שאפשר שכותרות האילים היו עשויות בצורת דקלים."
         }
       },
       {
@@ -4105,12 +4105,12 @@
           "he": "רש״י"
         },
         "work": {
-          "en": "Yechezkel 43:10–11 · Contemplating the House awakens longing and teshuvah",
-          "he": "יחזקאל מ״ג, י׳–י״א · ההתבוננות בצורת הבית מעוררת תשובה"
+          "en": "Yechezkel 43:10–11 · Learning the measurements for the time to come",
+          "he": "יחזקאל מ״ג, י׳–י״א · לימוד המידות לעת קץ"
         },
         "explanation": {
-          "en": "Why did Hashem command Yechezkel to describe every gate, chamber, and dimension of the future Temple to a people still in Babylonian exile? Rashi explains “haged es Beis Yisrael es ha’Bayis v’yikalmu me’avonosaihem”: gazing upon the majesty, harmony, and holiness of the Sanctuary they lost moves Israel to deep remorse, heartfelt teshuvah, and active longing to merit its rebuilding.",
-          "he": "מדוע ציווה ה׳ את יחזקאל לתאר בפני גולי בבל כל שער, לשכה ומידה של הבית העתיד? רש״י מבאר את הפסוק ״הגד את בית ישראל את הבית וייכלמו מעוונותיהם״: ההתבוננות בהדר הבית, בתפארתו ובקדושתו שאבדו להם מעוררת בלב ישראל בושה פנימית, תשובה שלמה וכיסופים עזים לזכות לבניינו."
+          "en": "Hashem told Yechezkel to describe the House to the people, “and they will be ashamed of their sins.” Rashi explains what will bring them to this: seeing Hashem’s kindness, that He has not rejected them despite their sin. They should then learn the measurements from Yechezkel, so that they will know how to build the House at the time of the End.",
+          "he": "ה׳ ציווה את יחזקאל להגיד לבית ישראל את הבית ״ויכלמו מעונותיהם״. רש״י מפרש מה יביאם לכך: שיראו את חסדי ה׳, שאינו מואס בהם בעוונם. אז ילמדו ענייני המידות מפי הנביא, שיידעו לעשותם לעת קץ."
         }
       },
       {
@@ -4153,8 +4153,8 @@
           "he": "יחזקאל מ״ז, א׳–ה׳ · מדידת המים בכל אלף אמה"
         },
         "explanation": {
-          "en": "Rashi and Radak follow the measuring guide as he paces out four successive lengths of a thousand amos eastward from the Sanctuary: first the waters reach Yechezkel’s ankles, then his knees, then his waist, and by the fourth thousand amos they surge into waters for swimming that cannot be crossed on foot. This exponential rise reveals how Divine blessing radiating from the Beis HaMikdash grows ever richer as it pours outward to the world.",
-          "he": "רש״י והרד״ק מלווים את המודד כשהוא מודד ארבע פעמים אלף אמה מזרחה מן המקדש: תחילה מגיעים המים עד הקרסוליים (מֵי אָפְסָיִם), לאחר מכן עד הברכיים, אחר כך עד המתניים, ובאלף הרביעי הם כבר מי שחייה — נחל עמוק שאי אפשר לעוברו ברגל. גידול מופלא זה מלמד כיצד הברכה הרוחנית הנובעת מבית המקדש הולכת ומתעצמת בצאתה אל העולם."
+          "en": "Rashi and Radak follow the guide as he measures four lengths of a thousand amos. The water reaches the ankles, then the knees, then the waist, and after the fourth thousand it is a river that can be crossed only by swimming. Rashi cites Yoma 77b, which learns from this that one should not enter a stream deeper than the waist, so that the water does not sweep him away.",
+          "he": "רש״י והרד״ק הולכים אחר המודד ארבע פעמים אלף אמה. המים מגיעים עד הקרסוליים, עד הברכיים ועד המותניים, ואחר האלף הרביעי הם נחל שאי אפשר לעבור בו אלא בשחייה. רש״י מביא מיומא ע״ז ע״ב שמכאן שאסור להיכנס במים מן המותניים ולמעלה, שלא ישטפוהו המים."
         }
       },
       {
@@ -4181,8 +4181,8 @@
           "he": "יחזקאל מ״ז, ח׳–י״ב · רפואת ים המלח ועצי הפרי לחודשים"
         },
         "explanation": {
-          "en": "Rashi explains that wherever the Sanctuary’s living stream flows eastward into the brackish waters of the Dead Sea, those waters are healed and teem with abundant fish of every kind. Along both valley banks outside the Mount, the miraculous trees never wither: they ripen fresh fruit every single month and their leaves bring physical and spiritual healing to all who partake of them.",
-          "he": "רש״י מבאר שכל מקום אשר יבואו אליו מי הנחל היוצא מן המקדש מזרחה אל תוך מי ים המלח המלוחים, נרפאים המים ומתמלאים שפע דגים ממינים רבים. על שתי גדות הנחל שמחוץ להר הבית אין האילנות נובלים לעולם: הם מבכרים פירות חדשים בכל חודש וחודש, ועליהם מביאים מרפא לגוף ולנפש לכל הנעזרים בהם."
+          "en": "Rashi, citing the Tosefta of Sukkah, explains that the water flows to the Sea of Teveria, the Sea of Sedom (the Dead Sea), and the great ocean, and sweetens their salty water. Many kinds of fish will live there, while the marshes around the sea will remain salty. The trees on its banks will ripen new fruit every month. On “its leaf for healing” Rashi cites the Sages (Sanhedrin 100a), who say that the leaves will give speech to the mute and children to the barren.",
+          "he": "רש״י, על פי התוספתא בסוכה, מפרש שהמים יוצאים לימה של טבריה, לימה של סדום ולים הגדול, לרפא את מימיהם המלוחים ולמתקם. דגים ממינים הרבה יהיו שם, והביצות שסביב הים יישארו מלוחות. האילנות שעל שפת הנחל יבשלו פירות מדי חודש בחודשו. על ״ועלהו לתרופה״ מביא רש״י מדברי חז״ל (סנהדרין ק׳ ע״א): להתיר פה אילמים ופה עקרות."
         }
       }
     ],
@@ -4193,12 +4193,12 @@
           "he": "תנ״ך · רד״ק ומלבי״ם"
         },
         "work": {
-          "en": "Yechezkel 46:1–2 · The Inner Eastern Gate opened on Shabbos and Rosh Chodesh",
-          "he": "יחזקאל מ״ו, א׳–ב׳ · שער החצר הפנימית הפונה קדים — סגור בימי החול ופתוח בשבת ובראש חודש"
+          "en": "Yechezkel 46:1–2 · The inner eastern gate opened on Shabbos and Rosh Chodesh",
+          "he": "יחזקאל מ״ו, א׳–ב׳ · השער המזרחי הפנימי נפתח בשבת ובראש חודש"
         },
         "explanation": {
-          "en": "Radak and Malbim on Yechezkel 46:1–2 explain the profound contrast between weekdays and sacred days embedded in the architecture of the Third Temple: while the Outer Eastern Gate remains permanently closed after the Shechinah enters (Yechezkel 44:1–2), the Inner Eastern Gate stands shut throughout the six working days yet swings open on Shabbos and Rosh Chodesh from morning until evening — turning stone and bronze doors into a living testament to the sanctity of Shabbos and the new moon.",
-          "he": "הרד״ק והמלבי״ם על יחזקאל מ״ו, א׳–ב׳ מבארים את ההבדל העמוק בין חול לקודש הטבוע באדריכלות בית המקדש השלישי: בעוד שער החיצון המזרחי נותר סגור לעולם משנכנסה בו השכינה (יחזקאל מ״ד, א׳–ב׳), שער החצר הפנימית הפונה קדים נסגר בששת ימי המעשה ונפתח דווקא ביום השבת וביום החודש מבוקר ועד ערב — והופך את דלתות השער לעדות חיה לקדושת השבת וראש החודש."
+          "en": "The verse says that the eastern gate of the inner court is shut on the six working days and opened on Shabbos and Rosh Chodesh. Radak explains that the people will come to the Beis HaMikdash on these days and not on weekdays, a new practice of the future. He distinguishes this gate from the gate of the Heichal, which he says is always shut (44:2). Malbim likewise contrasts the two gates, but for him the gate that is always shut is the eastern gate of the outer court.",
+          "he": "הכתוב אומר ששער החצר הפנימית הפונה קדים יהיה סגור ששת ימי המעשה וייפתח בשבת ובראש חודש. הרד״ק מפרש שהעם יבואו לבית המקדש בימים אלו ולא בימות החול, וזה יהיה חידוש לעתיד. הוא מבחין בין שער זה לשער ההיכל, שלדבריו יהיה סגור לעולם (מ״ד, ב׳). גם המלבי״ם משווה בין שני השערים, אך לדעתו השער הסגור תמיד הוא שער המזרח של החצר החיצונה."
         }
       },
       {
@@ -4207,12 +4207,12 @@
           "he": "תנ״ך · רש״י ומצודת דוד"
         },
         "work": {
-          "en": "Yechezkel 46:2–7 · The Nasi’s Shabbos Olah and threshold prostration",
-          "he": "יחזקאל מ״ו, ב׳–ז׳ · עולת השבת של הנשיא והשתחווייתו על מפתן השער"
+          "en": "Yechezkel 46:2–7 · Where the Nasi stands and what he brings",
+          "he": "יחזקאל מ״ו, ב׳–ז׳ · מקום הנשיא וקורבנותיו"
         },
         "explanation": {
-          "en": "Rashi and Metzudas David trace the Nasi’s dignified liturgy inside the porch of the Inner Eastern Gate: standing respectfully beside the inner gatepost while the Kohanim offer his Shabbos Olah of six unblemished lambs and a ram (and on Rosh Chodesh a young bull, six lambs, and a ram), the Nasi bows low upon the gate’s threshold and departs. The gate remains open until evening so the gathered nation may likewise bow in reverence from the eastern court.",
-          "he": "רש״י ומצודת דוד מתארים את סדר עמידתו המכובדת של הנשיא באולם שער החצר הפנימית: הוא עומד ביראה אצל מזוזת השער בעוד הכהנים מעלים על המזבח את עולת השבת שלו — שישה כבשים תמימים ואיל תמים (ובראש חודש פר בן בקר, שישה כבשים ואיל) — משתחווה על מפתן השער ויוצא. השער אינו נסגר עד הערב כדי שכל עם הארץ יוכלו להשתחוות מולו ביראת כבוד."
+          "en": "Rashi and Metzudas David explain that the Nasi comes in through the porch of the eastern gate and stands beside the doorpost of the southern wicket of the Heichal while the Kohanim offer his Olah and Shelamim. Metzudas David explains that the eastern gate stays open until evening so that the people can bow opposite the Heichal. He takes the six lambs and the ram of Shabbos as special offerings of the Milu’im days, in addition to those the Torah commands. Rashi asks why six lambs are named here when the Torah requires two, and explains that “Shabbos” in this verse means Yom Tov.",
+          "he": "רש״י ומצודת דוד מפרשים שהנשיא נכנס דרך אולם השער המזרחי ועומד סמוך למזוזת הפשפש הדרומי של ההיכל, בשעה שהכוהנים עושים את עולתו ואת שלמיו. מצודת דוד מבאר שהשער המזרחי נשאר פתוח עד הערב כדי שישתחוו עם הארץ מול ההיכל. את ששת הכבשים והאיל של יום השבת הוא מפרש כקורבנות מיוחדים לימי המילואים, מלבד הקורבנות שציוותה התורה. רש״י שואל מדוע נאמרו כאן שישה כבשים והתורה אמרה שניים, ומפרש ש״שבת״ זו היא יום טוב."
         }
       },
       {
@@ -4225,8 +4225,8 @@
           "he": "יחזקאל מ״ו, ט׳ · סדר התנועה במועדים — הכניסה מצפון והיציאה מדרום ולהפך"
         },
         "explanation": {
-          "en": "Radak and Metzudas David explain Yechezkel 46:9’s celebrated festival traffic ordinance across the outer courtyard: whoever enters through the Northern Gate to bow before Hashem exits straight through the Southern Gate, and whoever enters through the Southern Gate exits through the Northern Gate — never returning hastily through the same gate by which he entered. This graceful one-way flow prevents congestion among festival multitudes and preserves unhurried reverence before the Sanctuary.",
-          "he": "הרד״ק ומצודת דוד מבארים את תקנת סדר התנועה בחצר החיצונה בימי המועדים ביחזקאל מ״ו, ט׳: הבא דרך שער הצפון להשתחוות לפני ה׳ יוצא ישר דרך שער הנגב, והבא דרך שער הנגב יוצא דרך שער הצפון — ואין שבים בחיפזון דרך השער שבו נכנסו. זרימה מסודרת זו מונעת דוחק בין המוני עולי הרגל ושומרת על יראת כבוד שלווה מול בית המקדש."
+          "en": "On the festivals, whoever enters by the northern gate leaves by the southern gate, and whoever enters by the southern gate leaves by the northern gate. Radak explains that on these days people do not come in by the eastern gate, so that they will walk through the whole Azarah; each one bows opposite the gate of the Heichal and leaves by the gate facing the one he entered. Metzudas David notes that on the festivals every man of Israel must appear in the Azarah (Shemos 23:17).",
+          "he": "במועדים, הבא דרך שער צפון יוצא דרך שער נגב, והבא דרך שער נגב יוצא דרך שער צפון. הרד״ק מפרש שבמועדים אין נכנסים דרך שער המזרח, כדי ללכת בכל העזרה; כל אחד משתחווה כנגד שער ההיכל ויוצא בשער שכנגד השער שנכנס בו. מצודת דוד מעיר שבמועדים חובה על כל ישראל להיראות בעזרה (שמות כ״ג, י״ז)."
         }
       },
       {
@@ -4327,8 +4327,8 @@
           "he": "ירמיהו ז׳, ב׳–ד׳ · עמוד בשער בית ה׳"
         },
         "explanation": {
-          "en": "Yirmiyahu warned the people not to rely upon the slogan “the Temple of Hashem” while neglecting justice and mitzvos. Radak explains that the House endures only as a dwelling for Hashem when the people mend their ways and deeds.",
-          "he": "ירמיהו הזהיר את העם שלא לבטוח בקריאה ״היכל ה׳ המה״ בעודם מתרשלים במשפט ובמצוות. הרד״ק מבאר שהבית מתקיים כמשכן לה׳ רק כאשר העם מיטיבים את דרכיהם ומעלליהם."
+          "en": "Yirmiyahu warned the people not to rely on the words “the Heichal of Hashem” while they acted unjustly. Radak explains what they were telling themselves: that Hashem would not destroy His Heichal because of their sins, and that the city would not be destroyed. On the promise “I will let you dwell in this place” (7:3) he explains that if they mended their ways they would remain in their homes and not be exiled.",
+          "he": "ירמיהו הזהיר את העם שלא לבטוח בדברי ״היכל ה׳״ בעודם עושים עוול. הרד״ק מבאר מה היו אומרים: לא יחריב ה׳ היכלו בעבור העוון, ולא תחרב העיר. על ההבטחה ״ואשכנה אתכם במקום הזה״ (ז׳, ג׳) הוא מפרש שאם ייטיבו דרכיהם יעמידם ה׳ בשכונתם ולא יגלו ממנה."
         }
       },
       {

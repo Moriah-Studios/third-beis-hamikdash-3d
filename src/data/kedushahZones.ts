@@ -537,6 +537,9 @@ function isTzafon(x: number, z: number, era: TempleEraId) {
     const { heichalEast, azarah } = ERA_LAYOUT[era]
     return x >= heichalEast && x <= azarah.x1 && z >= -azarah.halfWidth && z <= -azarah.halfWidth + 60.5
   }
+  // The other eras show the narrowest view in Zevachim 20a, that of R' Yose b'R' Yehudah: from the north wall of the altar to
+  // the north wall of the Azarah, along the width of the altar only. R' Elazar b'R' Shimon adds the space between the Ulam and
+  // the altar, and Rabbi adds the places where Kohanim and Yisraelim tread. All agree that this marked area is north.
   const layout = ERA_LAYOUT[era]
   const camp = era === 'mishkan' || era === 'shiloh'
   const half = camp ? 2.5 : era === 'bayis_rishon' ? 14 : MIZBEACH_HAOLAH.widths[0] / 2

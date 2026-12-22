@@ -285,9 +285,9 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   east_gate_bronze_doors: {
     title: 'Puertas de bronce de las puertas orientales',
     summary:
-      'Hojas de bronce con tachones y aldabas representan las puertas orientales en la vista predeterminada de recorrido (antes del retorno de la Shejiná). Según Yejezkel 44:1–2, una vez que la Gloria de Hashem entra desde el este, la Puerta Oriental Exterior permanece sellada para siempre, y solo el Nasí entra por su vestíbulo para comer pan (44:3). Las hojas norte y sur presentan acabado dorado.',
+      'Hojas de bronce con tachones y aldabas representan las puertas orientales en la vista predeterminada de recorrido (antes del retorno de la Shejiná). Yejezkel 44:1–3 habla de una puerta orientada al este que permanece cerrada después de que la Gloria de Hashem entró por ella. Middot 4:2, el Rambam, Rashi y Metzudat David la explican como el postigo sur del Heijal; el Radak, según el sentido llano, como la puerta misma del Heijal. El Malbim la explica como la Puerta Oriental Exterior, y la puerta exterior sellada de los relatos de este modelo sigue su opinión. Las hojas norte y sur presentan acabado dorado.',
     reconciliation:
-      'Nikanor ofrece un precedente del Segundo Templo para el acabado en bronce. Las hojas abiertas en la vista predeterminada facilitan el recorrido y preceden al sellado permanente ordenado en Yejezkel 44:1–2.',
+      'Nikanor ofrece un precedente del Segundo Templo para el acabado en bronce. Las hojas abiertas en la vista predeterminada facilitan el recorrido. La puerta exterior sellada, que se muestra tras el retorno de la Shejiná, sigue al Malbim en Yejezkel 44:1–2; los demás comentaristas citados aquí sitúan la puerta cerrada en el Heijal.',
   },
   outer_court_ritzpah: {
     title: 'Patio exterior y Ritzpá',
@@ -595,9 +595,9 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Agua desde el umbral',
     dimension: 'Anchura nominal del manantial 0.6 amá · 0.288 m',
     summary:
-      'El agua brota bajo el lado meridional del umbral, pasa al sur del altar y fluye hacia el este rumbo al valle.',
+      'El agua brota bajo el lado meridional del umbral, pasa al sur del altar y fluye hacia el este rumbo al valle. Según Metzudat David, a quien sigue el modelo, sale por la puerta oriental; otros comentaristas la hacen salir por el flanco sur del Har HaBayit o por la Puerta del Agua.',
     reconciliation:
-      'El canal, los pasos escalonados, el tramo oculto bajo la rampa, el relieve del Cedrón y el color turquesa son una puesta en escena. Los desagües del altar son independientes.',
+      'La salida por la puerta oriental sigue a Metzudat David en 47:1. El canal, los pasos escalonados, el tramo oculto bajo la rampa, el relieve del Cedrón y el color turquesa son una puesta en escena. Los desagües del altar son independientes.',
   },
   marble_wave_wall: {
     title: 'Hileras de mármol ondulante',

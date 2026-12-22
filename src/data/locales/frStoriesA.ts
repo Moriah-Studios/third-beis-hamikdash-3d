@@ -827,7 +827,7 @@ export const FR_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       chashmonaim_moked_storage: {
         title: 'Entreposées dans la chambre nord-est',
         narration:
-          'Le Beith HaMoked comporte quatre petites chambres. Dans la chambre nord-est, les ‘Hachmonaïm rangent avec respect et précaution les pierres du Mizbéa’h. La Meguilat Taanit évoque aussi des pierres mises de côté jusqu’à la venue d’Éliyahou, qui témoignera si elles sont pures ou impures.',
+          'Le Beith HaMoked comporte quatre petites chambres. Dans la chambre nord-est, les ‘Hachmonaïm rangent avec respect et précaution les pierres du Mizbéa’h. La Meguilat Taanit évoque aussi des pierres mises de côté jusqu’à la venue d’Éliyahou, qui témoignera si elles sont pures ou impures. (Le modèle d’Ezra ne construit pas Beith HaMoked, car son emplacement à cette époque n’est pas consigné. La chambre montrée ici est un décor.)',
       },
       chashmonaim_new_whole_stones: {
         title: 'Des pierres entières, vierges de tout fer',

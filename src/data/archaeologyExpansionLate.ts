@@ -613,9 +613,9 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
       dimensionEn: '96 × 98 m precinct · 400+ inscriptions · razed c. 111–110 BCE',
       dimensionHe: 'מתחם של 96 על 98 מ׳ · למעלה מ־400 כתובות · נחרב סביב 111–110 לפנה״ס',
       summaryEn:
-        'Yitzhak Magen’s 1982–2006 excavations atop Mount Gerizim uncovered a ~96 × 98 m Samaritan sacred precinct, over 400 Aramaic, Hebrew, and Greek votive inscriptions, and a massive burned destruction layer dated to c. 111–110 BCE—corroborating Yochanan Hyrcanus I’s campaign recorded in Josephus (Antiquities 13.254–256) and commemorated in Chazal on 21 Kislev (Megillas Ta’anis; Bavli Yoma 69a). TEXT-ONLY: No architectural model or visual depiction of the rival cultic site is rendered.',
+        'Yitzhak Magen’s 1982–2006 excavations atop Mount Gerizim uncovered a ~96 × 98 m Samaritan sacred precinct, over 400 Aramaic, Hebrew, and Greek votive inscriptions, and a massive burned destruction layer dated to c. 111–110 BCE—corroborating Yochanan Hyrcanus I’s campaign recorded in Josephus (Antiquities 13.254–256). Chazal keep a “Day of Mount Gerizim”: Megillas Ta’anis gives it as 21 Kislev, while the Baraisa in Bavli Yoma 69a gives 25 Teves and explains it by the meeting of Shimon HaTzaddik and Alexander, not by Hyrcanus. Historians often link the day to Hyrcanus’s campaign. TEXT-ONLY: No architectural model or visual depiction of the rival cultic site is rendered.',
       summaryHe:
-        'חפירות יצחק מגן בהר גריזים בשנים 1982–2006 חשפו מתחם שומרוני של כ־96 על 98 מ׳, למעלה מ־400 כתובות נדבה בארמית, עברית ויוונית ושכבת שריפה וחורבן רחבה המתוארכת לסביבות 111–110 לפנה״ס. הממצא מאשש את מסעו של יוחנן הורקנוס הראשון המתואר אצל יוסף בן מתתיהו (קדמוניות י״ג, 254–256) ומצוין בדברי חז״ל בכ״א בכסלו (מגילת תענית; בבלי יומא ס״ט ע״א). תיעוד טקסטואלי בלבד: אין מציגים שחזור חזותי של המתחם המתחרה.',
+        'חפירות יצחק מגן בהר גריזים בשנים 1982–2006 חשפו מתחם שומרוני של כ־96 על 98 מ׳, למעלה מ־400 כתובות נדבה בארמית, עברית ויוונית ושכבת שריפה וחורבן רחבה המתוארכת לסביבות 111–110 לפנה״ס. הממצא מאשש את מסעו של יוחנן הורקנוס הראשון המתואר אצל יוסף בן מתתיהו (קדמוניות י״ג, 254–256). בדברי חז״ל נזכר ״יום הר גריזים״: במגילת תענית הוא כ״א בכסלו, ובברייתא שבבבלי יומא ס״ט ע״א הוא כ״ה בטבת, ושם הוא מתפרש על פגישת שמעון הצדיק ואלכסנדר מוקדון ולא על הורקנוס. חוקרים רבים קושרים את היום למסע הורקנוס. תיעוד טקסטואלי בלבד: אין מציגים שחזור חזותי של המתחם המתחרה.',
       cites: [
         c(
           'Yitzhak Magen, Mount Gerizim Excavations',
@@ -627,17 +627,17 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         ),
         c(
           'Megillas Ta’anis; Bavli Yoma',
-          '21 Kislev; Yoma 69a',
-          'Historical commemoration of the 21 Kislev victory over the rival Mount Gerizim temple.',
+          '21 Kislev (Megillas Ta’anis); 25 Teves (Yoma 69a)',
+          'The “Day of Mount Gerizim”. The Gemara tells how Shimon HaTzaddik met Alexander, who gave the Kusim into the hands of Israel, and that Israel then ploughed over Mount Gerizim.',
           'מגילת תענית; בבלי יומא',
-          'כ״א בכסלו; יומא ס״ט ע״א',
-          'ציון היסטורי ליום כ״א בכסלו ולניצחון על המקדש המתחרה בהר גריזים.',
+          'כ״א בכסלו (מגילת תענית); כ״ה בטבת (יומא ס״ט ע״א)',
+          '״יום הר גריזים״. הגמרא מספרת כיצד יצא שמעון הצדיק לקראת אלכסנדר מוקדון, שמסר את הכותים בידי ישראל, וישראל חרשו את הר גריזים.',
         ),
       ],
       certaintyEn:
-        'Archaeological context only (text-only record). Rival cultic architecture is strictly omitted from 3D visuals; recorded solely as historical corroboration for 21 Kislev.',
+        'Archaeological context only (text-only record). Rival cultic architecture is strictly omitted from 3D visuals; recorded solely as historical background to the “Day of Mount Gerizim” (21 Kislev in Megillas Ta’anis, 25 Teves in Yoma 69a).',
       certaintyHe:
-        'הקשר ארכאולוגי בלבד (רישום טקסטואלי). אין מציגים חזותית את המתחם המתחרה; התיעוד ניתן כרקע היסטורי לכ״א בכסלו בלבד.',
+        'הקשר ארכאולוגי בלבד (רישום טקסטואלי). אין מציגים חזותית את המתחם המתחרה; התיעוד ניתן כרקע היסטורי בלבד ל״יום הר גריזים״ (כ״א בכסלו במגילת תענית, כ״ה בטבת ביומא ס״ט ע״א).',
     }),
   },
 

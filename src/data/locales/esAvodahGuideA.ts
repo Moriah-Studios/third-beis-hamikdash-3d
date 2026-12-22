@@ -95,7 +95,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
         tm_md_altar: 'Tení de oro y limpieza del altar',
       },
       shittos: [
-        'La Ner HaMaaraví depende de la orientación de la Menorah: segunda desde el este (Rambam E–O) o luminaria central (Rashi N–S).',
+        'La Ner HaMaaraví depende de la orientación de la Menorah: segunda desde el este (E–O: Rabí, Ra’avad) o luminaria central (N–S: R’ Elazar b’R’ Shimón, Rambam).',
         'Alterne entre brazos diagonales rectos y brazos arqueados de la Menorah.',
       ],
     },
@@ -212,7 +212,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       headline: 'Tras siete días apartado en Palhedrin, el Kóhen Gadol jura no alterar la Ley Oral.',
       facts: {
         who: 'Kóhen Gadol, ancianos del Beit Din y ancianos de la Kehuná',
-        where: 'Lishkat Palhedrin y acceso oriental al Ulam',
+        where: 'Cámara alta de Beit Avtinas (Yoma 1:5), mostrada aquí al aire libre, junto al Ulam',
         rule: 'Rociado con cenizas de Pará Adumá los días 3 y 7; permanece despierto toda la noche leyendo Iyov, Ezrá, Divrei HaYamim y Daniel.',
       },
       steps: [
@@ -726,7 +726,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
     },
     sukkos_hoshanos: {
-      headline: 'Durante los 70 toros de Musaf, los Kohanim rodean el altar adornado de sauces: con Lulavim (Rambam) o con Aravot (Rashi).',
+      headline: 'Durante los 70 toros de Musaf, los Kohanim rodean el altar adornado de sauces: con Lulavim (R’ Elazar, Rambam) o con Aravot (R’ Janiná, Rav Najmán).',
       facts: {
         who: 'Kohanim que rodean en sentido antihorario (por la derecha)',
         where: 'Alrededor del altar exterior bajo sauces de 11 amot',
@@ -741,7 +741,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
         sk_ho_willow: '70 toros de Musaf en 7 días',
       },
       shittos: [
-        'Intercambie en vivo a los Kohanim en 3D entre Lulav y Etrog (Taná Kamá / Rambam) y altas Aravot (Abá Shaul / Rashi).',
+        'Intercambie en vivo a los Kohanim en 3D entre Lulav y Etrog (R’ Elazar / Rambam) y altas Aravot (R’ Janiná / Rav Najmán).',
       ],
     },
     sukkos_shabbos_barrel: {
@@ -1251,11 +1251,11 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       ],
     },
     shabbos_bazichim_burning: {
-      headline: 'Tras el Musaf de Shabat, ambos cuencos de incienso se queman y los 12 panes se reparten (el Kóhen Gadol hasta 6, o 4–5).',
+      headline: 'Tras el Musaf de Shabat, ambos cuencos de incienso se queman y los 12 panes se reparten (el Kóhen Gadol 4 o 5, o la mitad).',
       facts: {
         who: 'Guardias entrante y saliente y Kóhen Gadol',
         where: 'Altar exterior (2.ª pira) y patios norte y sur',
-        rule: '6/6 (o 7/5 según Rabí Yehudá); el Kóhen Gadol toma la mitad (Rabí/Rambam) o 4–5 (Rabí Yehudá).',
+        rule: '6/6 (o 7/5 según Rabí Yehudá); el Kóhen Gadol toma 4 o 5 (los Sabios), siempre 5 (Rabí), o la mitad de cada guardia (Rambam).',
       },
       steps: [
         'Se queman ambos Bazijim dorados de incienso tras el Musaf de Shabat.',

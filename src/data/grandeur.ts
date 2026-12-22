@@ -1213,12 +1213,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     group: 'third_temple',
     en: {
       title: 'The Return of the Shechinah & The Sealed Eastern Gate',
-      subtitle: 'Yechezkel’s prophecy fulfilled — the Glory of Hashem returns from the east, fills the Third House & seals the Eastern Gate forever',
+      subtitle: 'Yechezkel’s prophecy fulfilled — the Glory of Hashem returns from the east, fills the Third House, and the gate facing east stays shut',
       badge: 'Yechezkel 43–44 · 4 Scenes',
     },
     he: {
       title: 'שוב כבוד ה׳ אל הבית השלישי והשער הסגור',
-      subtitle: 'נבואת יחזקאל מתקיימת — כבוד ה׳ שב מדרך הקדים, ממלא את הבית השלישי והשער המזרחי נסגר לעולם',
+      subtitle: 'נבואת יחזקאל מתקיימת — כבוד ה׳ שב מדרך הקדים, ממלא את הבית השלישי, והשער הפונה קדים נשאר סגור',
       badge: 'יחזקאל מ״ג–מ״ד · 4 סצנות',
     },
   },

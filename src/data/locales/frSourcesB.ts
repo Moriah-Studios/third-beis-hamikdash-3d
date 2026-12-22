@@ -486,7 +486,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   parah_beis_haeven: {
     title: 'Quarantaine de Lichkath Beith HaÉven et enfants montant des bœufs vers le Chiloa’h',
     dimension: 'Isolement de 7 jours avant la Para · vases de pierre portés sur des bœufs · chaussée à double arche',
-    summary: 'Afin de garantir une pureté rituelle absolue pour la combustion de la Para Adouma, le Kohen officiant était isolé sept jours auparavant dans Lichkath Beith HaÉven (Parhédrin). Des enfants purs, élevés dès leur naissance dans des cours closes bâties sur la roche au-dessus de cavités vides, montaient des bœufs portant de lourdes jarres de pierre vers la source du Chiloa’h afin qu’aucune impureté funéraire dissimulée ne puisse les atteindre ni affecter leurs récipients — puis revenaient par la chaussée à double arche vers Har HaMich’ha.',
+    summary: 'Afin de garantir une pureté rituelle absolue pour la combustion de la Para Adouma, le Kohen officiant était isolé sept jours auparavant dans Lichkath Beith HaÉven. Des enfants purs, élevés dès leur naissance dans des cours closes bâties sur la roche au-dessus de cavités vides, montaient des bœufs portant de lourdes jarres de pierre vers la source du Chiloa’h afin qu’aucune impureté funéraire dissimulée ne puisse les atteindre ni affecter leurs récipients — puis revenaient par la chaussée à double arche vers Har HaMich’ha.',
   },
   kaftor_vaferach_har_habayis: {
     title: 'Kaftor VaFéra’h · topographie de Har HaBayith et Even HaChtiya au XIVe siècle',

@@ -3953,8 +3953,8 @@ function buildPlinthAndStairs(kit: Kit): void {
     // Cheek walls in three stages, each 1.1 amah over the highest step beside it (the landings make the stages uneven).
     const over = (x0: number, x1: number): number =>
       Math.max(...ULAM.stairs.filter(({ x }) => x[0] < x1 && x[1] > x0).map(({ y }) => y[1])) + 1.1;
-    // They break at landings: the top one and the three steps below it, the second landing, and the lower flight.
-    const stages = [[head.x[0], -43], [-43, -37], [-37, foot.x[1] + 0.6]].map(([x0, x1]) => [x0!, x1!, over(x0!, x1!)] as const);
+    // They break at landings: the top one and the four steps below it, the second landing, and the lower flight.
+    const stages = [[head.x[0], -42], [-42, -37], [-37, foot.x[1] + 0.6]].map(([x0, x1]) => [x0!, x1!, over(x0!, x1!)] as const);
     for (const s of signs) {
       // Cheek walls in three stages with gilded bowls.
       for (const [x0, x1, h] of stages) {

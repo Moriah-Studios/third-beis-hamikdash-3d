@@ -285,9 +285,9 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   east_gate_bronze_doors: {
     title: 'Portes de bronze des portes orientales',
     summary:
-      'Des vantaux de bronze ornés de bossettes et d’anneaux représentent les battants de la porte orientale dans la vue de visite par défaut (avant le retour de la Chékhina). Selon Yechezkel 44:1–2, après l’entrée de la Gloire d’Hachem par l’orient, la Porte orientale extérieure demeure scellée à jamais, seul le Nassi pénétrant par son porche pour manger du pain (44:3). Les vantaux du nord et du sud présentent une finition dorée.',
+      'Des vantaux de bronze ornés de bossettes et d’anneaux représentent les battants de la porte orientale dans la vue de visite par défaut (avant le retour de la Chékhina). Ézéchiel 44:1–3 parle d’une porte tournée vers l’orient qui reste fermée après l’entrée de la Gloire d’Hachem. Middoth 4:2, le Rambam, Rachi et le Metsoudat David y voient le guichet sud du Héikhal ; le Radak, selon le sens simple, la porte du Héikhal elle-même. Le Malbim y voit la Porte orientale extérieure, et la porte extérieure scellée des récits de ce modèle suit son avis. Les vantaux du nord et du sud présentent une finition dorée.',
     reconciliation:
-      'Nikanor fournit un précédent du Second Temple pour le fini bronze. Les vantaux ouverts dans la vue par défaut servent à la visite et précèdent le scellement définitif ordonné par Yechezkel 44:1–2.',
+      'Nikanor fournit un précédent du Second Temple pour le fini bronze. Les vantaux ouverts dans la vue par défaut servent à la visite. La porte extérieure scellée, montrée après le retour de la Chékhina, suit le Malbim sur Yechezkel 44:1–2 ; les autres commentateurs cités ici situent la porte fermée au Héikhal.',
   },
   outer_court_ritzpah: {
     title: 'Parvis extérieur et Ritspa',
@@ -595,9 +595,9 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Source jaillissant du seuil',
     dimension: 'Largeur nominale à la source : 0,6 coudée · 0,288 m',
     summary:
-      'L’eau jaillit sous le côté sud du seuil, passe au sud de l’autel et s’écoule vers l’est en direction de la vallée.',
+      'L’eau jaillit sous le côté sud du seuil, passe au sud de l’autel et s’écoule vers l’est en direction de la vallée. Selon le Metsoudat David, suivi par le modèle, elle sort par la porte orientale ; d’autres commentateurs la font sortir au flanc sud du Har HaBayith ou par la Porte des Eaux.',
     reconciliation:
-      'Le canal, les passages à degrés, le tronçon caché sous la rampe, le relief du Cédron et la teinte turquoise sont mis en scène. Les drains de l’autel en sont distincts.',
+      'La sortie par la porte orientale suit le Metsoudat David sur 47:1. Le canal, les passages à degrés, le tronçon caché sous la rampe, le relief du Cédron et la teinte turquoise sont mis en scène. Les drains de l’autel en sont distincts.',
   },
   marble_wave_wall: {
     title: 'Assises de marbre en vagues',

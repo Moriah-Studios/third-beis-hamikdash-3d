@@ -1829,7 +1829,7 @@ function drawLulav(m: Model): void {
   }
 }
 
-/** Tall willow branches (Aravos) for the Sukkos altar circuit per Abba Shaul and Rashi. */
+/** Tall willow branches (Aravos) for the Sukkos altar circuit per R’ Chanina and Rav Nachman (Sukkah 43b). */
 function drawAravahBundle(m: Model): void {
   const stem = linear(0x6c4c2e);
   const willow = linear(0x6b8f42);

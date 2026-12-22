@@ -264,12 +264,12 @@ export const HOUSE_EW = [
   ['foundation', -144, -150],
 ] as const
 /**
- * Treads of the twelve Ulam steps from the bottom up, in amos (Middos 3:6): nine steps of 1 amah with three
- * landings (rovadim) of 3, 3 and 4, the widest at the top. They add up to 19 amos, and each step rises ½ amah,
+ * Treads of the twelve Ulam steps from the bottom up, in amos (Middos 3:6 with Bartenura): nine steps of 1 amah with three
+ * landings (rovadim), the fourth (3), the seventh (3) and the twelfth (4). They add up to 19 amos, and each step rises ½ amah,
  * 6 amos in all. The run is the full 19 amos, from the front of the Ulam at x = -50 down to x = -31, so every tread
  * is one amah for one amah. The Kiyor stands clear of it, between the Ulam steps and the altar. See docs/TORAH_SPEC.md.
  */
-export const ULAM_STEP_TREADS = [1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1, 4] as const
+export const ULAM_STEP_TREADS = [1, 1, 1, 3, 1, 1, 3, 1, 1, 1, 1, 4] as const
 const ULAM_STAIR_RUN = { foot: -31, head: -50 } as const
 const treadEdge = (i: number): number => {
   const total = ULAM_STEP_TREADS.reduce((a, b) => a + b, 0)

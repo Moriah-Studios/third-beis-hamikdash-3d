@@ -93,7 +93,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
         tm_md_altar: 'Téni en or et nettoyage de l’autel',
       },
       shittos: [
-        'La position du Ner HaMa’aravi dépend de l’orientation de la Ménora : deuxième depuis l’est (Rambam, est-ouest) ou lampe centrale (Rachi, nord-sud).',
+        'La position du Ner HaMa’aravi dépend de l’orientation de la Ménora : deuxième depuis l’est (est-ouest : Rabbi, Raavad) ou lampe centrale (nord-sud : R’ Elazar b’R’ Shimon, Rambam).',
         'Basculez entre les branches droites obliques et les branches arquées de la Ménora.',
       ],
     },
@@ -210,7 +210,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       headline: 'Après sept jours de réclusion à Palhédrin, le Kohen Gadol jure de ne rien modifier à la Loi orale.',
       facts: {
         who: 'Kohen Gadol, anciens du Beith Din et anciens de la Kéhouna',
-        where: 'Lichkath Palhédrin et abord oriental de l’Oulam',
+        where: 'Chambre haute de Beith Avtinas (Yoma 1:5), montrée ici au-dehors, près de l’Oulam',
         rule: 'Il est aspergé d’eau mêlée aux cendres de la Para Adouma les 3e et 7e jours, et maintenu éveillé toute la nuit par la lecture d’Iyov, d’Ezra, des Divréi HaYamim et de Daniel.',
       },
       steps: [
@@ -724,7 +724,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
     },
     sukkos_hoshanos: {
-      headline: 'Au fil des 70 taureaux du Moussaf, les Kohanim font le tour de l’autel bordé de saules — avec des Loulavim (Rambam) ou des Aravoth (Rachi).',
+      headline: 'Au fil des 70 taureaux du Moussaf, les Kohanim font le tour de l’autel bordé de saules — avec des Loulavim (R’ Elazar, Rambam) ou des Aravoth (R’ ‘Hanina, Rav Na‘hman).',
       facts: {
         who: 'Kohanim tournant vers la droite (sens antihoraire)',
         where: 'Autour de l’autel extérieur, sous des saules de 11 coudées',
@@ -739,7 +739,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
         sk_ho_willow: '70 taureaux de Moussaf en 7 jours',
       },
       shittos: [
-        'Basculez en direct les Kohanim en 3D entre le Loulav et l’Éthrog (Tana Kama / Rambam) et les grandes Aravoth (Abba Chaoul / Rachi).',
+        'Basculez en direct les Kohanim en 3D entre le Loulav et l’Éthrog (R’ Elazar / Rambam) et les grandes Aravoth (R’ ‘Hanina / Rav Na‘hman).',
       ],
     },
     sukkos_shabbos_barrel: {
@@ -838,7 +838,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
     },
     pesach_maklos: {
-      headline: 'Écorchage sur des crochets de fer ou des bâtons portés sur les épaules ; lorsque la veille de Pessa’h tombe Chabbat, les groupes attendent la tombée de la nuit.',
+      headline: 'Écorchage sur des crochets de fer ou des bâtons portés sur les épaules ; lorsque la veille de Pessa’h tombe Chabbat, les trois groupes attendent la nuit sur Har HaBayith, dans le ‘Heil et dans l’Azara.',
       facts: {
         who: '‘Habouroth de pèlerins, Kohanim et Léviim assistants',
         where: 'Crochets du Beith HaMitba’hayim et parvis de l’Azara',
@@ -1249,11 +1249,11 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       ],
     },
     shabbos_bazichim_burning: {
-      headline: 'Après le Moussaf de Chabbat, les deux coupes d’encens brûlent et les 12 pains sont partagés (jusqu’à 6 pour le Kohen Gadol, ou 4 à 5).',
+      headline: 'Après le Moussaf de Chabbat, les deux coupes d’encens brûlent et les 12 pains sont partagés (4 ou 5 pour le Kohen Gadol, ou la moitié).',
       facts: {
         who: 'Michmaroth entrant et sortant et Kohen Gadol',
         where: 'Autel extérieur (2e bûcher) et parvis nord/sud',
-        rule: '6/6 (ou 7/5 selon Rabbi Yéhouda) ; le Kohen Gadol en reçoit la moitié (Rabbi / Rambam) ou 4 à 5 (Rabbi Yéhouda).',
+        rule: '6/6 (ou 7/5 selon Rabbi Yéhouda) ; le Kohen Gadol en reçoit 4 ou 5 (les Sages), toujours 5 (Rabbi), ou la moitié de chaque Michmar (Rambam).',
       },
       steps: [
         'Faites brûler les deux Bazikhim d’or remplis d’encens après le Moussaf de Chabbat.',

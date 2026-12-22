@@ -1077,7 +1077,7 @@ function validateHouseEra(spec: HouseEraArchitecturalSpec): string[] {
     const landings = declared.flatMap((depth, i) => (depth > 1 ? [[i, depth]] : []));
     if (depths.length !== 12 || depths.some((depth, i) => !near(depth, declared[i]!)) || tops.length !== 12 ||
         !tops.every((top, i) => near(top, resolve(ulamSteps.to) - i / 2)) || !near(resolve(ulamSteps.to) - resolve(ulamSteps.from), 6) ||
-        JSON.stringify(landings) !== JSON.stringify([[0, 4], [4, 3], [8, 3]])) {
+        JSON.stringify(landings) !== JSON.stringify([[0, 4], [5, 3], [8, 3]])) {
       issues.push('Twelve half-amah steps must climb to the Ulam, with landings of 3, 3 and 4 amos (Middos 3:6)');
     }
   } else if (sheni) {
@@ -1175,8 +1175,8 @@ function validateHouseEra(spec: HouseEraArchitecturalSpec): string[] {
   return issues;
 }
 
-/** The treads of the twelve Ulam steps from the foot, in parts of the run: three landings of 3, 3 and 4 (Middos 3:6). */
-const ULAM_TREAD_PARTS = [1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1, 4] as const;
+/** The treads of the twelve Ulam steps from the foot, in parts of the run: the fourth, seventh and twelfth are 3, 3 and 4 (Middos 3:6, Bartenura). */
+const ULAM_TREAD_PARTS = [1, 1, 1, 3, 1, 1, 3, 1, 1, 1, 1, 4] as const;
 
 /** Bayis Shlishi: Yechezkel 40–48, read through Middos and the Rambam's Hilchos Beis HaBechirah. */
 function validateThirdEra(spec: ThirdEraArchitecturalSpec): string[] {

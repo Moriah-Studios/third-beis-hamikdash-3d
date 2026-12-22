@@ -126,8 +126,8 @@ export const LATER_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: 'Stored in the Northeast Chamber', he: '״בה גנזו בני חשמונאי את אבני המזבח״' },
         narration: {
-          en: 'Beis HaMoked has four small chambers. In the northeast chamber the Chashmonaim put away the stones of the Mizbeach with honor and care. Megillas Ta’anis also tells of stones kept aside until Eliyahu comes and testifies whether they are tamei or tahor.',
-          he: 'ארבע לשכות היו בבית המוקד. ״מזרחית צפונית, בה גנזו בני חשמונאי את אבני המזבח ששיקצום מלכי יוון״. במגילת תענית מסופר גם על אבנים שהונחו בכבוד ״עד שיבוא אליהו ויעיד עליהם אם טמאות ואם טהורות״.',
+          en: 'Beis HaMoked has four small chambers. In the northeast chamber the Chashmonaim put away the stones of the Mizbeach with honor and care. Megillas Ta’anis also tells of stones kept aside until Eliyahu comes and testifies whether they are tamei or tahor. (The Ezra model does not build Beis HaMoked, because its place then is not recorded. The chamber here is a stage set.)',
+          he: 'ארבע לשכות היו בבית המוקד. ״מזרחית צפונית, בה גנזו בני חשמונאי את אבני המזבח ששיקצום מלכי יוון״. במגילת תענית מסופר גם על אבנים שהונחו בכבוד ״עד שיבוא אליהו ויעיד עליהם אם טמאות ואם טהורות״. (בדגם של בית עזרא בית המוקד אינו בנוי, כי מקומו אז לא נתפרש. הלשכה שלפנינו היא תפאורה.)',
         },
         citation: { en: 'Mishnah Middos 1:6 · Avodah Zarah 52b · Megillas Ta’anis, 23 Marcheshvan', he: 'משנה מדות א׳, ו׳ · עבודה זרה נ״ב ע״ב · מגילת תענית, כ״ג במרחשוון' },
         sourceId: 'sheni_beis_hamoked',
@@ -1847,12 +1847,12 @@ export const LATER_EXTRA_STORIES = {
           he: '״השער הזה סגור יהיה — לא ייפתח!״',
         },
         narration: {
-          en: 'Returning to the outer Eastern Gate of the Sanctuary, Yechezkel sees its monumental bronze doors closed fast. Hashem declares: “This gate shall remain shut; no man shall enter by it, because Hashem, the G-d of Israel, has entered through it — therefore it shall remain shut forever!”',
-          he: 'בשובו אל שער המקדש החיצון הפונה קדים רואה יחזקאל את דלתות הנחושת האדירות סגורות, וה׳ אומר לו: ״השער הזה סגור יהיה, לא ייפתח ואיש לא יבוא בו — כי ה׳ אלוקי ישראל בא בו, והיה סגור!״',
+          en: 'Yechezkel is brought back to the outer gate of the Sanctuary that faces east, and it is shut. Hashem declares: “This gate shall remain shut; it shall not be opened, and no man shall enter by it, because Hashem, the G-d of Israel, has entered through it — and it shall remain shut.” The scene follows Malbim, who explains this as the eastern gate of the outer court. The Mishnah, Rambam and Rashi explain it as the southern wicket of the Heichal.',
+          he: 'יחזקאל מושב אל שער המקדש החיצון הפונה קדים, והוא סגור. ה׳ אומר לו: ״השער הזה סגור יהיה, לא ייפתח ואיש לא יבוא בו — כי ה׳ אלוקי ישראל בא בו, והיה סגור״. התמונה היא לפי המלבי״ם, המפרש שהוא שער המזרח של החצר החיצונה. המשנה, הרמב״ם ורש״י מפרשים שהוא הפשפש הדרומי של ההיכל.',
         },
         citation: {
-          en: 'Yechezkel 44:1–2 · Rashi & Radak on Yechezkel 44:2',
-          he: 'יחזקאל מ״ד, א׳–ב׳ · רש״י ורד״ק שם',
+          en: 'Yechezkel 44:1–2 · Malbim there · Middos 4:2 · Rambam, Beis HaBechirah 4:6 · Rashi on Yechezkel 44:2 · Radak on Yechezkel 44:1',
+          he: 'יחזקאל מ״ד, א׳–ב׳ · מלבי״ם שם · מידות ד׳, ב׳ · רמב״ם, בית הבחירה ד׳, ו׳ · רש״י על יחזקאל מ״ד, ב׳ · רד״ק על יחזקאל מ״ד, א׳',
         },
         sourceId: 'outer_gates',
         glide: [
@@ -2077,8 +2077,8 @@ export const LATER_EXTRA_STORIES = {
         audioCue: 'levitical_choir',
         title: { en: 'Open Gates, and a Tamid That Never Ceases', he: '״צום הרביעי… לששון ולשמחה״' },
         narration: {
-          en: 'The north and south gates of the Third Beis HaMikdash stand wide open (and the inner eastern gate opens on Shabbos and Rosh Chodesh), while the outer eastern gate stays permanently sealed in honor of the Shechinah. No one comes to break through again. “The fast of the fourth month shall become joy and gladness.” The Levi’im and Kohanim proclaim the joy of the restored Tamid.',
-          he: 'שערי הצפון והדרום של בית המקדש השלישי פתוחים לרווחה (והשער הפנימי המזרחי נפתח בשבת ובראש חודש), ואילו שער המזרח החיצון נשאר סגור לעולם לכבוד השכינה. אין פורץ ואין צר. ״צום הרביעי יהיה לבית יהודה לששון ולשמחה״. הלוויים והכהנים מבשרים את שמחת התמיד המחודש.',
+          en: 'The north and south gates of the Third Beis HaMikdash stand wide open (and the inner eastern gate opens on Shabbos and Rosh Chodesh), while the outer eastern gate stays sealed in honor of the Shechinah, as Malbim explains Yechezkel 44. No one comes to break through again. “The fast of the fourth month shall become joy and gladness.” The Levi’im and Kohanim proclaim the joy of the restored Tamid.',
+          he: 'שערי הצפון והדרום של בית המקדש השלישי פתוחים לרווחה (והשער הפנימי המזרחי נפתח בשבת ובראש חודש), ואילו שער המזרח החיצון נשאר סגור לכבוד השכינה, כפירוש המלבי״ם על יחזקאל מ״ד. אין פורץ ואין צר. ״צום הרביעי יהיה לבית יהודה לששון ולשמחה״. הלוויים והכהנים מבשרים את שמחת התמיד המחודש.',
         },
         citation: { en: 'Zecharyah 8:19 · Yechezkel 44:1–3 · 46:1 · Yeshayahu 60:11', he: 'זכריה ח׳, י״ט · יחזקאל מ״ד, א׳–ג׳ · מ״ו, א׳ · ישעיהו ס׳, י״א' },
         sourceId: 'arba_tzomos_zechariah',
@@ -3298,7 +3298,7 @@ export const LATER_EXTRA_STORIES = {
     id: 'nasi_shabbos_gate_yechezkel',
     title: { en: 'The Nasi’s Shabbos & Rosh Chodesh Gate Offering', he: 'השער הפנימי ועולת הנשיא בשבת ובראש חודש' },
     sourceBadge: { en: 'Yechezkel 46:1–12 · Radak · Metzudos · Malbim on Yechezkel 46', he: 'יחזקאל מ״ו, א׳–י״ב · רד״ק · מצודות · מלבי״ם על יחזקאל מ״ו' },
-    // This is the inner eastern gate, whose passage runs from x = 100 to x = 50. The outer eastern gate stays shut always (Yechezkel 44:1–2).
+    // This is the inner eastern gate, whose passage runs from x = 100 to x = 50. The outer eastern gate stays shut always (Yechezkel 44:1–2 as Malbim explains it).
     // Yechezkel 46:12: on a weekday the gate also opens when the Nasi brings a free-will offering, and it is shut after he leaves.
     // Yechezkel 46:4 lists six lambs and a ram, and Bamidbar 28:9 lists two lambs. The narration calls the offering “the Nasi’s Olah” and not Mussaf.
     // Yechezkel 46:9 speaks of the Moadim. In scenes 1 and 3 the camera and its sightline stay inside the passage (|z| < 4.25).
@@ -3382,7 +3382,7 @@ export const LATER_EXTRA_STORIES = {
     id: 'kibbutz_galuyos_birkas_kohanim',
     title: { en: 'Kibbutz Galuyos & The Eternal Birkas Kohanim', he: 'קיבוץ גלויות וברכת כהנים הנצחית' },
     sourceBadge: { en: 'Bamidbar 6:22–27 · Yeshayahu 2:2–3, 56:7 · Tamid 7:2 · Rambam, Melachim 12', he: 'במדבר ו׳, כ״ב–כ״ז · ישעיהו ב׳, ב׳–ג׳; נ״ו, ז׳ · תמיד ז׳, ב׳ · רמב״ם מלכים י״ב' },
-    // The outer eastern gate stays shut (Yechezkel 44:1–2), so the people enter by the north and south gates (46:9) and cross the eastern court.
+    // The outer eastern gate stays shut (Yechezkel 44:1–2 as Malbim explains it), so the people enter by the north and south gates (46:9) and cross the eastern court.
     // The ingathering itself is in Rambam, Melachim 11:1. Chapter 12 describes the days that follow it.
     // Tamid 7:2: in the Mikdash the Kohanim stand on the steps of the Ulam, raise their hands above their heads and say one blessing.
     // Scene 3 looks east from behind the Kohanim, so their raised hands are not shown from the front (Chagigah 16a).

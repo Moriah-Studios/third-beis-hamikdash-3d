@@ -264,7 +264,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       shechinah_sealed: {
         title: '«Este portón permanecerá cerrado: no será abierto»',
-        narration: 'Al regresar al Portón Oriental exterior del Santuario, Yejezkel ve sus monumentales puertas de bronce firmemente cerradas. Hashem declara: «Este portón permanecerá cerrado; ningún hombre entrará por él, porque Hashem, el Di-s de Israel, ha entrado por él; ¡por tanto permanecerá cerrado para siempre!»',
+        narration: 'Yejezkel es llevado de vuelta al portón exterior del Santuario que mira al este, y está cerrado. Hashem declara: «Este portón permanecerá cerrado; no será abierto y ningún hombre entrará por él, porque Hashem, el Di-s de Israel, ha entrado por él; y permanecerá cerrado». La escena sigue al Malbim, que lo explica como el portón oriental del patio exterior. La Mishná, el Rambam y Rashi lo explican como el postigo sur del Heijal.',
       },
       shechinah_nasi: {
         title: 'El Nasí en el vestíbulo del portón: «¡Hashem Shamá!» para siempre',
@@ -320,7 +320,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       tammuz_fourth_joy: {
         title: 'Portones abiertos y un Tamid que nunca cesa',
-        narration: 'Los portones norte y sur del Tercer Beit HaMikdash se abren de par en par (y el portón oriental interior se abre en Shabat y Rosh Jódesh), mientras que el portón oriental exterior permanece sellado para siempre en honor de la Shejiná. Nadie vuelve a irrumpir. «El ayuno del cuarto mes se convertirá en regocijo y alegría.» Los Leviím y Kohanim proclaman el júbilo del Tamid restaurado.',
+        narration: 'Los portones norte y sur del Tercer Beit HaMikdash se abren de par en par (y el portón oriental interior se abre en Shabat y Rosh Jódesh), mientras que el portón oriental exterior permanece sellado en honor de la Shejiná, según explica el Malbim en Yejezkel 44. Nadie vuelve a irrumpir. «El ayuno del cuarto mes se convertirá en regocijo y alegría.» Los Leviím y Kohanim proclaman el júbilo del Tamid restaurado.',
       },
     },
   },
@@ -682,7 +682,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       shlomo_prayer: {
         title: '«Ni los cielos pueden contenerte»',
-        narration: 'De pie ante el gran Altar de piedra de Shlomó (veinte amot en la pira sobre su base de veintiocho amot) mientras el Mar Fundido reposa sobre doce bueyes al suroeste, el rey Shlomó extiende sus palmas hacia el cielo, rogando que Hashem escuche toda plegaria dirigida hacia esta Casa.',
+        narration: 'De pie ante el gran Altar de piedra de Shlomó (veinte amot en la pira sobre su base de veintiocho amot) mientras el Mar Fundido reposa sobre doce bueyes al sureste de la Casa, es decir, al suroeste del Altar (Melajim I 7:39), el rey Shlomó extiende sus palmas hacia el cielo, rogando que Hashem escuche toda plegaria dirigida hacia esta Casa.',
       },
       shlomo_fire: {
         title: 'Desciende fuego celestial y catorce días de alegría',
@@ -752,7 +752,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       akiva_spring: {
         title: 'El manantial vivo fluye más allá del Portón Oriental',
-        narration: 'Originado en Kodesh HaKodashim (Yomá 77b), el manantial de Yejezkel 47 brota bajo el umbral de la Casa (Yejezkel 47:1) y fluye junto al Altar para salir bajo el Portón Oriental Exterior. Más allá del portón —fuera de Har HaBayit, donde no puede plantarse árbol alguno (Devarim 16:21)— la corriente se ensancha en un río de sanación, y árboles frutales bordean ambas riberas, dando fruto nuevo cada mes y con sus hojas para sanación (Yejezkel 47:12). ¡Bimheirá beyameinu!',
+        narration: 'Originado en Kodesh HaKodashim (Yomá 77b), el manantial de Yejezkel 47 brota bajo el umbral de la Casa (Yejezkel 47:1) y fluye junto al Altar para salir por el portón oriental, como explica Metzudat David. Más allá del portón —fuera de Har HaBayit, donde no puede plantarse árbol alguno (Devarim 16:21)— la corriente se ensancha en un río de sanación, y árboles frutales bordean ambas riberas, dando fruto nuevo cada mes y con sus hojas para sanación (Yejezkel 47:12). ¡Bimheirá beyameinu!',
       },
     },
   },
@@ -828,7 +828,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       chanukah_stones: {
         title: 'Almacenamiento de las piedras profanadas del Altar (Beit HaMoked)',
-        narration: 'El 23 de Marjeshván (antes de la rededicación del 25 de Kislev), los Jashmonaim desmontan las piedras del Altar exterior profanadas por los griegos y las guardan respetuosamente en Beit HaMoked —hasta que llegue el profeta Eliyahu— mientras construyen un nuevo y puro Mizbéaj con piedras enteras. (Como este modelo de Ezra anterior a Herodes omite Beit HaMoked, las piedras se muestran apartadas en la Azará norte.)',
+        narration: 'El 23 de Marjeshván (antes de la rededicación del 25 de Kislev), los Jashmonaim desmontan las piedras del Altar exterior profanadas por los griegos y las guardan respetuosamente en Beit HaMoked —hasta que llegue el profeta Eliyahu— mientras construyen un nuevo y puro Mizbéaj con piedras enteras. (La Mishná sitúa las piedras en la cámara nororiental de Beit HaMoked. El lugar de ese edificio en la Casa de Ezra no está registrado, por lo que este modelo no lo construye y muestra las piedras apartadas en la Azará norte.)',
       },
       chanukah_cruse: {
         title: 'Siete espetones de hierro y una vasija con el sello del Kóhen Gadol',

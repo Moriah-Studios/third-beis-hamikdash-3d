@@ -1116,12 +1116,12 @@ const SUKKOS: EventDraft = {
       subtitle: ['Seven circuits on the seventh day', 'שבע הקפות ביום השביעי'],
       badge: ['Hoshanah Rabbah', 'הושענא רבה'],
       narration: [
-        'Tall willow branches from Motza stand at the sides of the altar, with their tops bent over its edge. Across the seven days, seventy Musaf bulls are offered (descending from thirteen on day one to seven on day seven). Each day the Kohanim circle the altar once and say: “Please, Hashem, save us!” On the seventh day they circle seven times — with Lulavim per Tanna Kamma and Rambam, or with willow branches (Aravos) per Abba Shaul and Rashi (toggleable in the Shittos panel). As they leave they say: “Beauty to you, altar!”',
-        'מורביות של ערבה מן המוצא זקופות בצדי המזבח וראשיהן כפופים על גביו. במשך שבעת הימים מקריבים שבעים פרים (משלושה עשר ביום הראשון ועד שבעה בשביעי). בכל יום מקיפים הכהנים את המזבח פעם אחת ואומרים ״אנא ה׳ הושיעה נא״, וביום השביעי מקיפים שבע פעמים — בלולבים כדעת תנא קמא והרמב״ם, או במורביות ערבה כדעת אבא שאול ורש״י (ניתן להחלפה בלוח השיטות). בשעת פטירתם הם אומרים: ״יופי לך מזבח, יופי לך מזבח״.',
+        'Tall willow branches from Motza stand at the sides of the altar, with their tops bent over its edge. Across the seven days, seventy Musaf bulls are offered (descending from thirteen on day one to seven on day seven). Each day the Kohanim circle the altar once and say: “Please, Hashem, save us!” On the seventh day they circle seven times — with Lulavim per R’ Elazar and Rambam, or with willow branches (Aravos) per R’ Chanina and Rav Nachman (Sukkah 43b, toggleable in the Shittos panel). As they leave they say: “Beauty to you, altar!”',
+        'מורביות של ערבה מן המוצא זקופות בצדי המזבח וראשיהן כפופים על גביו. במשך שבעת הימים מקריבים שבעים פרים (משלושה עשר ביום הראשון ועד שבעה בשביעי). בכל יום מקיפים הכהנים את המזבח פעם אחת ואומרים ״אנא ה׳ הושיעה נא״, וביום השביעי מקיפים שבע פעמים — בלולבים כדעת רבי אלעזר והרמב״ם, או במורביות ערבה כדעת רבי חנינא ורב נחמן (סוכה מג ע״ב, ניתן להחלפה בלוח השיטות). בשעת פטירתם הם אומרים: ״יופי לך מזבח, יופי לך מזבח״.',
       ],
       sources: [
         src('mSukkah', '4:5', 'ד, ה', 'The willows, the trumpets and the circuits.', 'הערבה, התקיעות וההקפות.'),
-        src('bSukkah', '43b, 45a', 'מג ע״ב; מה ע״א', 'Lulav vs. Aravah circuit dispute; eleven-amah willows bending over the altar.', 'מחלוקת לולב או ערבה בהקפות; ערבות גבוהות אחת עשרה אמה.'),
+        src('bSukkah', '43b, 45a', 'מג ע״ב; מה ע״א', 'R’ Elazar says the circuit is made with the lulav. Rav Shmuel bar Nosson in the name of R’ Chanina, and Rav Nachman in the name of Rabbah bar Avuha, say with the willow. The willows are eleven amos high.', 'רבי אלעזר אומר שמקיפים בלולב. רב שמואל בר נתן בשם רבי חנינא, ורב נחמן בשם רבה בר אבוה, אומרים בערבה. הערבות גבוהות אחת עשרה אמה.'),
         src('bamidbar', '29:12–34', 'כט, יב–לד', 'The seventy Musaf bulls of Sukkos.', 'שבעים פרי המוסף של חג הסוכות.'),
         src('lulav', '7:20–23', 'ז, כ–כג', 'The circuit is made with the lulav in hand.', 'מקיפים את המזבח ולולביהם בידיהם.'),
       ],
@@ -1402,13 +1402,13 @@ const PESACH: EventDraft = {
       subtitle: ['Two men share one staff', 'מקל אחד על כתפי שניים'],
       badge: ['14 Nissan, toward evening', 'י״ד בניסן, לפנות ערב'],
       narration: [
-        'Iron hooks are fixed in the walls and pillars, and the offerings are hung on them to be flayed. Whoever finds no place takes a thin, smooth staff resting on two shoulders. Before the Pesach, pilgrims may also bring the voluntary Chagigas Arba’ah Asar when the crowd is large and Erev Pesach falls on a weekday. When Erev Pesach falls on Shabbos, no staff is taken outside; people wait in the Azarah until nightfall (Pesachim 5:9–10). When the third group leaves, the Azarah is washed with water.',
-        'אונקליות של ברזל קבועות בכתלים ובעמודים, ובהן תולים את הפסחים ומפשיטים. מי שאין לו מקום נוטל מקל דק וחלק על כתפי שניים. כשערב פסח חל בחול והחבורה מרובה מביאים גם חגיגת ארבעה עשר. וכשערב פסח חל בשבת אין מוליכים הביתה עד צאת השבת, אלא ממתינים בעזרה עד החשיכה (פסחים ה, ט–י). כשיוצאת הכת השלישית רוחצים במים את העזרה.',
+        'Iron hooks are fixed in the walls and pillars, and the offerings are hung on them to be flayed. Whoever finds no place takes a thin, smooth staff resting on two shoulders. With the Pesach, pilgrims may also bring the voluntary Chagigas Arba’ah Asar when many share one lamb and Erev Pesach falls on a weekday. When Erev Pesach falls on Shabbos, no one carries his offering home until dark: the first group goes out and sits on Har HaBayis, the second sits in the Cheil, and the third stays in its place in the Azarah. After dark they go out and roast (Pesachim 5:10). R’ Eliezer says that on Shabbos no staves are used, and each man lays his hand on the other’s shoulder and hangs the offering there. The Azarah is washed with water.',
+        'אונקליות של ברזל קבועות בכתלים ובעמודים, ובהן תולים את הפסחים ומפשיטים. מי שאין לו מקום נוטל מקל דק וחלק על כתפי שניים. כשערב פסח חל בחול והחבורה מרובה מביאים גם חגיגת ארבעה עשר. וכשערב פסח חל בשבת אין איש מוליך את פסחו לביתו עד שתחשך: הכת הראשונה יוצאת ויושבת בהר הבית, השנייה בחיל, והשלישית עומדת במקומה בעזרה. חשכה, יצאו וצלו את פסחיהם (פסחים ה, י). רבי אליעזר אומר שבשבת אין משתמשים במקלות, אלא מניח ידו על כתף חברו ויד חברו על כתפו, ותולה ומפשיט. את העזרה רוחצים במים.',
       ],
       sources: [
-        src('mPesachim', '5:8–10, 6:3–4', 'ה, ח–י; ו, ג–ד', 'Hooks, staves, Shabbos waiting rule, Chagigas Arba’ah Asar, and washing.', 'האונקליות, המקלות, המתנה בשבת, חגיגת ארבעה עשר והדחת העזרה.'),
+        src('mPesachim', '5:8–10, 6:3–4', 'ה, ח–י; ו, ג–ד', 'Hooks and staves, R’ Eliezer on Shabbos, where each of the three groups waits until dark on Shabbos, Chagigas Arba’ah Asar, and washing.', 'האונקליות והמקלות, דעת רבי אליעזר בשבת, מקום ההמתנה של כל אחת משלוש הכתות בשבת, חגיגת ארבעה עשר והדחת העזרה.'),
         src('mMiddos', '3:5', 'ג, ה', 'North of the altar stand eight short pillars with blocks of cedar, iron hooks and marble tables.', 'בצפון המזבח שמונה עמודים ננסים, רביעים של ארז, אונקליות של ברזל ושולחנות של שיש.'),
-        src('korbanPesach', '1:14–15', 'א, יד–טו', 'The hooks and staves, and the washing after the third group.', 'התלייה וההפשטה, ורחיצת העזרה אחרי הכת השלישית.'),
+        src('korbanPesach', '1:14–17', 'א, יד–יז', 'The hooks and staves, the washing after the third group, and the waiting of the three groups on Shabbos.', 'התלייה וההפשטה, רחיצת העזרה אחרי הכת השלישית, והמתנת שלוש הכתות בשבת.'),
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
@@ -2095,8 +2095,8 @@ const ROSH_CHODESH: EventDraft = {
       subtitle: ['Guards in twenty-four places', 'שומרים בעשרים וארבעה מקומות'],
       badge: ['Night', 'לילה'],
       narration: [
-        'Kohanim watch in three places and Levi’im in twenty-one. The officer of Har HaBayis goes round to every post with burning torches before him. On Shabbos, lamps lit before Shabbos stand at the posts in place of carried torches. A guard who is awake stands and says: “Officer of Har HaBayis, peace to you.” In Beis HaMoked a fire burns all night to warm the Kohanim.',
-        'בשלושה מקומות הכהנים שומרים, והלויים בעשרים ואחד מקום. איש הר הבית מחזר על כל משמר ומשמר ואבוקות דולקות לפניו. בשבת אין נושאים אבוקות אלא נעזרים בנרות שהדליקו בערב שבת והניחו בעמדות השמירה. השומר עומד ואומר לו: ״איש הר הבית, שלום עליך״. בבית המוקד בוערת מדורה כל הלילה, והכהנים מתחממים בה.',
+        'Kohanim watch in three places and Levi’im in twenty-one. The officer of Har HaBayis goes round to every post with burning torches before him. (On Shabbos the model shows lamps lit before Shabbos at the posts in place of the torches. The Mishnah does not say how he went round then.) A guard who is awake stands and says: “Officer of Har HaBayis, peace to you.” In Beis HaMoked a fire burns all night to warm the Kohanim.',
+        'בשלושה מקומות הכהנים שומרים, והלויים בעשרים ואחד מקום. איש הר הבית מחזר על כל משמר ומשמר ואבוקות דולקות לפניו. (בשבת מציג המודל נרות שהודלקו מערב שבת בעמדות השמירה במקום האבוקות. המשנה אינה מפרשת כיצד היה הסיבוב אז.) השומר עומד ואומר לו: ״איש הר הבית, שלום עליך״. בבית המוקד בוערת מדורה כל הלילה, והכהנים מתחממים בה.',
       ],
       sources: [
         src('mMiddos', '1:1–2', 'א, א–ב', 'The places of the watch. Whoever slept was struck with a staff, and his cloak could be burned.', 'מקומות השמירה. הישן לוקה במקלו של הממונה, ורשות יש לו לשרוף את כסותו.'),
@@ -2650,15 +2650,15 @@ const SHABBOS: EventDraft = {
       subtitle: ['Two bowls for the altar, twelve loaves for the watches', 'שני בזיכים למזבח ושתים עשרה חלות למשמרות'],
       badge: ['After the Musaf', 'אחר המוספים'],
       narration: [
-        'After the Shabbos Musaf (two yearling lambs and two-tenths of an eifah of fine flour), the two bazichim of frankincense are burned in the fire of the altar. Only then may the loaves be eaten. The incoming watch takes six loaves (north of the Azarah) and the outgoing takes six (south); R’ Yehudah rules seven and five. For the Kohen Gadol’s share, Rabbi and Rambam permit up to six loaves, while R’ Yehudah limits him to four or five.',
-        'אחר מוסף שבת (שני כבשים בני שנתם ושני עשרונים סולת), נקטרים שני בזיכי הלבונה באש המזבח, ורק אחר כך הלחם מותר באכילה. המשמר הנכנס נוטל שש חלות וחולק בצפון והיוצא שש בדרום (רבי יהודה אומר: שבע וחמש). בחלקו של הכהן הגדול סוברים רבי והרמב״ם שהוא רשאי ליטול עד שש חלות, ורבי יהודה מעמיד על ארבע או חמש.',
+        'After the Shabbos Musaf (two yearling lambs and two-tenths of an eifah of fine flour), the two bazichim of frankincense are burned in the fire of the altar. Only then may the loaves be eaten. The incoming watch takes six loaves (north of the Azarah) and the outgoing takes six (south); R’ Yehudah rules seven and five. For the Kohen Gadol’s share, the Sages say four or five loaves and Rabbi says always five (Yoma 17b). Rambam rules that he takes half of what each watch receives.',
+        'אחר מוסף שבת (שני כבשים בני שנתם ושני עשרונים סולת), נקטרים שני בזיכי הלבונה באש המזבח, ורק אחר כך הלחם מותר באכילה. המשמר הנכנס נוטל שש חלות וחולק בצפון והיוצא שש בדרום (רבי יהודה אומר: שבע וחמש). בחלקו של הכהן הגדול אומרים חכמים ארבע או חמש חלות, ורבי אומר לעולם חמש (יומא יז ע״ב). הרמב״ם פוסק שהוא נוטל מכל משמר חצי מן החלות שזכה בהן.',
       ],
       sources: [
         src('bamidbar', '28:9–10', 'כח, ט–י', 'The Shabbos Musaf: two yearling lambs and two-tenths flour.', 'מוסף שבת: שני כבשים בני שנתם ושני עשרונים סולת.'),
         src('mSukkah', '5:8', 'ה, ח', 'Six loaves for each watch. Rabbi Yehudah says: seven for those who come and five for those who leave.', 'שש חלות לכל משמר. רבי יהודה אומר: הנכנס נוטל שבע, והיוצא חמש.'),
         src('mTamid', '2:5', 'ב, ה', 'On Shabbos the two bazichim are burned on the second pyre, near the south-west corner.', 'בשבת נותנים את שני הבזיכים על המערכה השנייה, שבקרן מערבית דרומית.'),
-        src('temidin', '4:11–14', 'ד, יא–יד', 'When the frankincense is burned, and how the loaves are shared.', 'סדר הקטרת הבזיכים וחלוקת הלחם.'),
-        src('bYoma', '17b', 'יז ע״ב', 'The share of the Kohen Gadol.', 'חלקו של הכהן הגדול.'),
+        src('temidin', '4:11–14', 'ד, יא–יד', 'When the frankincense is burned, how the loaves are shared, and the half that the Kohen Gadol takes from each watch.', 'סדר הקטרת הבזיכים וחלוקת הלחם, והחצי שנוטל הכהן הגדול מכל משמר.'),
+        src('bYoma', '17b', 'יז ע״ב', 'The share of the Kohen Gadol: four or five loaves, and Rabbi says always five.', 'חלקו של הכהן הגדול: ארבע או חמש, ורבי אומר לעולם חמש.'),
       ],
       eras: {
         ...tents(([here, hereHe]) => ({

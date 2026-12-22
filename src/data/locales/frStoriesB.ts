@@ -263,7 +263,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       shechinah_sealed: {
         title: '« Cette porte demeurera fermée — elle ne sera pas ouverte »',
-        narration: 'Revenant vers la Porte d’Orient extérieure du Sanctuaire, Ézéchiel voit ses portes monumentales de bronze solidement fermées. Hachem déclare : « Cette porte restera fermée ; nul homme n’y entrera, car Hachem, le D.ieu d’Israël, est entré par elle — c’est pourquoi elle demeurera fermée à jamais ! »',
+        narration: 'Ézéchiel est ramené vers la porte extérieure du Sanctuaire tournée vers l’orient, et elle est fermée. Hachem déclare : « Cette porte restera fermée ; elle ne sera pas ouverte et nul homme n’y entrera, car Hachem, le D.ieu d’Israël, est entré par elle — et elle restera fermée. » La scène suit le Malbim, qui y voit la porte orientale du parvis extérieur. La Michna, le Rambam et Rachi y voient le guichet sud du Héikhal.',
       },
       shechinah_nasi: {
         title: 'Le Nassi dans le vestibule de la porte — « Hachem Chamma ! » à jamais',
@@ -319,7 +319,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       tammuz_fourth_joy: {
         title: 'Des portes ouvertes et un Tamid qui ne cesse jamais',
-        narration: 'Les portes nord et sud du Troisième Beith HaMikdach se tiennent grandes ouvertes (et la porte orientale intérieure s’ouvre le Chabbath et à Roch ‘Hodech), tandis que la porte orientale extérieure demeure scellée à jamais en l’honneur de la Chékhina. Nul ne viendra plus jamais ouvrir de brèche. « Le jeûne du quatrième mois deviendra joie et allégresse. » Les Léviim et les Kohanim proclament la joie du Tamid rétabli.',
+        narration: 'Les portes nord et sud du Troisième Beith HaMikdach se tiennent grandes ouvertes (et la porte orientale intérieure s’ouvre le Chabbath et à Roch ‘Hodech), tandis que la porte orientale extérieure demeure scellée en l’honneur de la Chékhina, selon l’explication du Malbim sur Ézéchiel 44. Nul ne viendra plus jamais ouvrir de brèche. « Le jeûne du quatrième mois deviendra joie et allégresse. » Les Léviim et les Kohanim proclament la joie du Tamid rétabli.',
       },
     },
   },
@@ -681,7 +681,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       shlomo_prayer: {
         title: '« Les cieux mêmes ne peuvent Vous contenir »',
-        narration: 'Debout devant le grand Autel de pierre de Chélomo (large de vingt coudées au foyer au-dessus de sa base de vingt-huit coudées), tandis que la Mer de fonte repose sur douze taureaux au sud-ouest, le roi Chélomo étend ses paumes vers le Ciel, priant Hachem d’exaucer toute prière tournée vers cette Maison.',
+        narration: 'Debout devant le grand Autel de pierre de Chélomo (large de vingt coudées au foyer au-dessus de sa base de vingt-huit coudées), tandis que la Mer de fonte repose sur douze taureaux au sud-est de la Maison, soit au sud-ouest de l’Autel (I Melakhim 7:39), le roi Chélomo étend ses paumes vers le Ciel, priant Hachem d’exaucer toute prière tournée vers cette Maison.',
       },
       shlomo_fire: {
         title: 'Un feu céleste descend et quatorze jours de joie',
@@ -751,7 +751,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       akiva_spring: {
         title: 'La source vive coule au-delà de la Porte d’Orient',
-        narration: 'Jaillissant du Kodesh HaKodachim (Yoma 77b), la source d’Ézéchiel 47 sort de sous le seuil de la Maison (Ézéchiel 47:1), longe le Mizbéa’h et s’écoule sous la Porte d’Orient extérieure. Au-delà de la porte — hors du Har HaBayith, où nul arbre ne peut être planté (Dévarim 16:21) — le ruisseau s’élargit en fleuve de guérison, et des arbres fruitiers bordent ses deux rives, donnant des fruits nouveaux chaque mois et des feuilles pour la guérison (Ézéchiel 47:12). Bimhéira béyaméinou !',
+        narration: 'Jaillissant du Kodesh HaKodachim (Yoma 77b), la source d’Ézéchiel 47 sort de sous le seuil de la Maison (Ézéchiel 47:1), longe le Mizbéa’h et sort par la porte orientale, comme l’explique le Metsoudat David. Au-delà de la porte — hors du Har HaBayith, où nul arbre ne peut être planté (Dévarim 16:21) — le ruisseau s’élargit en fleuve de guérison, et des arbres fruitiers bordent ses deux rives, donnant des fruits nouveaux chaque mois et des feuilles pour la guérison (Ézéchiel 47:12). Bimhéira béyaméinou !',
       },
     },
   },
@@ -827,7 +827,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       chanukah_stones: {
         title: 'Déposer les pierres profanées de l’Autel (Beith HaMoked)',
-        narration: 'Le 23 Mar’hechvan (avant la nouvelle inauguration du 25 Kislev), les ‘Hachmonaïm démontent les pierres de l’Autel extérieur profané par les Grecs et les entreposent avec respect dans Beith HaMoked — jusqu’à la venue du prophète Éliyahou — tout en bâtissant un nouveau Mizbéa’h pur en pierres intactes. (Comme ce modèle d’Ezra antérieur à Hérode omet Beith HaMoked, les pierres sont représentées mises de côté au nord de l’Azara.)',
+        narration: 'Le 23 Mar’hechvan (avant la nouvelle inauguration du 25 Kislev), les ‘Hachmonaïm démontent les pierres de l’Autel extérieur profané par les Grecs et les entreposent avec respect dans Beith HaMoked — jusqu’à la venue du prophète Éliyahou — tout en bâtissant un nouveau Mizbéa’h pur en pierres intactes. (La Michna place les pierres dans la chambre nord-est de Beith HaMoked. L’emplacement de ce bâtiment dans la Maison d’Ezra n’est pas consigné ; le modèle ne le construit donc pas et montre les pierres mises de côté au nord de l’Azara.)',
       },
       chanukah_cruse: {
         title: 'Sept broches de fer et une fiole portant le sceau du Kohen Gadol',

@@ -198,7 +198,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   sukkosAravahCircuit: [
     'Les Kohanim font une fois le tour de l’autel chaque jour et sept fois à Hocha’ana Rabba en portant le Loulav lié et l’Étrog.',
-    'Selon Abba Chaoul et Rachi, les Kohanim font le tour de l’autel en tenant en main de grandes branches de saule (Aravoth).',
+    'Selon R’ ‘Hanina et Rav Na‘hman (Soukka 43b), les Kohanim font le tour de l’autel en tenant en main de grandes branches de saule (Aravoth).',
   ],
   duchanSteps: [
     'Une marche d’une coudée surmontée de trois marches du Doukhan d’une demi-coudée élève l’Ezrat Kohanim de 2,5 coudées au-dessus de l’Ezrat Israël (montée orientale au Troisième Temple).',

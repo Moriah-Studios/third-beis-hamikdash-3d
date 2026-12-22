@@ -154,8 +154,8 @@ export const SHEEP_CANDIDATES: readonly SheepCandidate[] = [
       { id: 'ears', label: { en: 'Ears', he: 'אוזניים' }, ok: true, finding: { en: 'Ears are whole and clean.', he: 'האוזניים שלמות ונקיות.' } },
       { id: 'legs', label: { en: 'Legs & Gait', he: 'רגליים והליכה' }, ok: true, finding: { en: 'Moves briskly with sound limbs.', he: 'נע בזריזות ברגליים בריאות.' } },
     ],
-    rejectReason: { en: 'Disqualified (Ba’al Mum): Split eyelid disqualifies a korban (Bechoros 6:1).', he: 'פסול (בעל מום): פגימה בריס העין פוסלת לקרבן (בכורות ו׳, א׳).' },
-    citation: { en: 'Bechoros 6:1 · Arachin 2:5', he: 'משנה בכורות ו׳, א׳ · ערכין ב׳, ה׳' },
+    rejectReason: { en: 'Disqualified (Ba’al Mum): Split eyelid disqualifies a korban (Bechoros 6:2).', he: 'פסול (בעל מום): פגימה בריס העין פוסלת לקרבן (בכורות ו׳, ב׳).' },
+    citation: { en: 'Bechoros 6:2 · Arachin 2:5', he: 'משנה בכורות ו׳, ב׳ · ערכין ב׳, ה׳' },
   },
   {
     id: 'cand_ear',
@@ -2054,7 +2054,7 @@ function stationTopics(kind: StationActorKind): readonly ConversationTopic[] {
             en: '“Check four things carefully: first, make sure it is a young male in its first year — no full adult ram horns! Then inspect its eyelids for even the tiniest split, feel both ears for any cartilage notch, and check all four legs. Try inspecting the four candidates in front!”',
             he: '״בדוק ארבעה דברים: ראשית, שהוא זכר בן שנתו ללא קרני איל בוגר; אחר כך הבט בריסי העיניים שאין בהם חתך זעיר, בדוק שאין פגימה באוזניים, וודא שכל ארבע רגליו בריאות. בדוק כעת את ארבעת המועמדים שלפניך!״',
           },
-          citation: { en: 'Bechoros 6:1 · Parah 1:3', he: 'משנה בכורות ו׳, א׳ · פרה א׳, ג׳' },
+          citation: { en: 'Bechoros 6:1–2 · Parah 1:3', he: 'משנה בכורות ו׳, א׳–ב׳ · פרה א׳, ג׳' },
         },
       ];
     case 'chuldah_gatekeeper':
