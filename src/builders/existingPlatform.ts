@@ -6,9 +6,9 @@
  *
  * Built for zero performance penalty:
  *  - Lazy-loaded on demand (~3 kB gzipped)
- *  - Only 4 merged draw calls across the entire ~488 × 280 m platform, Kotel Plaza,
+ *  - Only 5 merged draw calls across the entire ~488 × 280 m platform, Kotel Plaza,
  *    Southern Steps, Double/Triple Chuldah Gates, Robinson's Arch, Wilson's Bridge,
- *    and golden sacred-boundary inlay
+ *    golden sacred-boundary inlay, and the bedrock collar at the foot of the walls
  *  - Aligned 1-to-1 with `HERODIAN_WORLD_METERS` and `presentDayMount.ts`
  *  - Leaves a clean arched conduit on the Eastern Wall for the Yechezkel 47 living stream
  */
@@ -28,6 +28,37 @@ import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly } from '../engine/visibility';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
+import {
+  FLAG_TILE,
+  PAVE_BAND,
+  PAVE_BAY,
+  PAVE_WALK,
+  PAVE_WAY,
+  ShadedFaces,
+  WallRun,
+  CORNICE_DROP,
+  SOCLE_CORNER,
+  bedrockMaterial,
+  clipHalf,
+  dressReturn,
+  dressWall,
+  latticeHash,
+  layCollar,
+  layCollarCorner,
+  layFacing,
+  layPaving,
+  laySocle,
+  laySocleCorner,
+  mitreBetween,
+  mix,
+  rectPoly,
+  smooth,
+  subtractConvex,
+  withoutOuterFaces,
+  type End,
+  type Lay,
+  type SocleStep,
+} from './mountMasonry';
 
 export interface ExistingPlatformController {
   readonly group: THREE.Group;
@@ -313,6 +344,148 @@ function addSegmentSlope(
   target.push(toNonIndexedBoxUV(g, tile));
 }
 
+/** The socle stays below this, clear of the string course. */
+const SOCLE_CEILING = ESPLANADE_Y - CORNICE_DROP - 0.4;
+
+/** Half the width of the paved ways to the southern and northern gates of the sacred square. */
+const WAY_HALF = 6.3;
+
+/**
+ * Pave the esplanade as a court and not as one sheet: a walk along the parapets, a margin round the sacred
+ * square, ways to its gates, and framed bays between them. Every flagstone is flush, and no two pieces
+ * overlap. Josephus (War 5.5.2) says that the open court was "laid with stones of all sorts".
+ */
+function layEsplanade(
+  out: ShadedFaces,
+  walls: readonly { a: Point2; b: Point2; width: number; gaps: readonly (readonly [number, number])[] }[],
+  holes: readonly (readonly Point2[])[],
+): void {
+  const y = ESPLANADE_Y;
+  const dirs = walls.map(({ a, b }): Point2 => { const d = pointDist(a, b); return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; });
+  // The perimeter runs clockwise on the map, so the court is to the right of each wall.
+  const ins = dirs.map(([x, z]): Point2 => [-z, x]);
+  const inset = walls.map((_, i): Point2 => {
+    // Corner of the court between wall i and the one before it.
+    const j = (i + walls.length - 1) % walls.length;
+    const [p, q] = [walls[j]!, walls[i]!];
+    const [dp, dq, np, nq] = [dirs[j]!, dirs[i]!, ins[j]!, ins[i]!];
+    const px = q.a[0] + np[0] * p.width, pz = q.a[1] + np[1] * p.width;
+    const qx = q.a[0] + nq[0] * q.width, qz = q.a[1] + nq[1] * q.width;
+    const t = ((qx - px) * dq[1] - (qz - pz) * dq[0]) / (dp[0] * dq[1] - dp[1] * dq[0]);
+    return [px + dp[0] * t, pz + dp[1] * t];
+  });
+
+  // 1. Walk along the parapets, with the shade of the parapet and a border course.
+  walls.forEach(({ a, b, width, gaps }, i) => {
+    const d = dirs[i]!, n = ins[i]!, len = pointDist(a, b);
+    const at = (u: number, c: number): Point2 => [a[0] + d[0] * u + n[0] * c, a[1] + d[1] * u + n[1] * c];
+    const along = (p: Point2): number => (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1];
+    const from = along(inset[i]!), to = along(inset[(i + 1) % walls.length]!);
+    const rows = [0, 1.35, 1.8, 2.7, ...(width > 4 ? [width - 1.4] : []), width];
+    const us = new Set<number>();
+    const count = Math.round(len / 11.2);
+    for (let k = 1; k < count; k++) us.add((len * k) / count);
+    for (const gap of gaps) for (const u of gap) if (u > 8 && u < len - 8) us.add(u);
+    const cols = [0, ...[...us].sort((p, q) => p - q).filter((u) => u > Math.max(from, 0) + 0.1 && u < Math.min(to, len) - 0.1), len];
+    const column = (k: number, c: number): number =>
+      (k === 0 ? (from * c) / width : k === cols.length - 1 ? len + ((to - len) * c) / width : cols[k]!);
+    for (let k = 0; k + 1 < cols.length; k++) {
+      const mid = (cols[k]! + cols[k + 1]!) / 2;
+      const open = gaps.some(([p, q]) => mid > p && mid < q);
+      for (let r = 0; r + 1 < rows.length; r++) {
+        const c0 = rows[r]!, c1 = rows[r + 1]!;
+        const border = width > 4 && r === rows.length - 2;
+        layPaving(out, [at(column(k, c0), c0), at(column(k + 1, c0), c0), at(column(k + 1, c1), c1), at(column(k, c1), c1)], y, {
+          tone: border ? PAVE_BAND : PAVE_WALK,
+          uv: (x, z) => [along([x, z]) / FLAG_TILE, ((x - a[0]) * n[0] + (z - a[1]) * n[1] - width) / FLAG_TILE],
+        }, (x, z) => {
+          const c = (x - a[0]) * n[0] + (z - a[1]) * n[1];
+          return open ? 1 : mix(0.6, 1, smooth(c, 1.2, 4.6));
+        });
+      }
+    }
+  });
+
+  // The court inside the walk. The western wall bends in a little, so the court is cut there into two convex parts.
+  const [north, east, south, westLow, westUp] = walls.map((_, i) => ({ at: inset[i]!, n: ins[i]! }));
+  const crease = { at: inset[4]!, n: [ins[3]![1] + ins[4]![1], -ins[3]![0] - ins[4]![0]] as Point2 };
+  if (crease.n[1] < 0) crease.n = [-crease.n[0], -crease.n[1]];
+  const cut = (poly: readonly Point2[], ...lines: { at: Point2; n: Point2 }[]): Point2[] =>
+    lines.reduce<Point2[]>((rest, line) => (rest.length > 2 ? clipHalf(rest, line.at, line.n) : []), [...poly]);
+  const within = (poly: readonly Point2[]): Point2[][] => [
+    cut(poly, north!, east!, south!, westLow!, crease),
+    cut(poly, north!, east!, south!, westUp!, { at: crease.at, n: [-crease.n[0], -crease.n[1]] }),
+  ].filter((part) => part.length > 2);
+
+  // 2. Margin round the sacred square, in the shade of its raised platform.
+  const S = PLATFORM_HALF, R = S + 4.5;
+  const rings = [0, 0.9, 1.9, 3.1, 4.5];
+  for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    for (let r = 0; r + 1 < rings.length; r++) {
+      const c0 = S + rings[r]!, c1 = S + rings[r + 1]!;
+      const at = (c: number, t: number): Point2 => (ax ? [ax * c, t] : [t, az * c]);
+      const cuts = 10;
+      for (let k = 0; k < cuts; k++) {
+        const f0 = (k / cuts) * 2 - 1, f1 = ((k + 1) / cuts) * 2 - 1;
+        for (const part of within([at(c0, f0 * c0), at(c0, f1 * c0), at(c1, f1 * c1), at(c1, f0 * c1)])) {
+          layPaving(out, part, y, {
+            tone: r === rings.length - 2 ? PAVE_BAND : PAVE_WALK,
+            uv: (x, z) => (ax ? [z / FLAG_TILE, (Math.abs(x) - R) / FLAG_TILE] : [x / FLAG_TILE, (Math.abs(z) - R) / FLAG_TILE]),
+          }, (x, z) => mix(0.62, 1, smooth(Math.max(Math.abs(x), Math.abs(z)) - S, 0, 3.6)));
+        }
+      }
+    }
+  }
+
+  // 3. Ways to the southern and northern gates, then the framed bays round them.
+  const ways = [rectPoly(-WAY_HALF, WAY_HALF, R, S + 200), rectPoly(-WAY_HALF, WAY_HALF, -S - 200, -R)];
+  const lay = (poly: readonly Point2[], how: Lay, cutWays = true): void => {
+    let parts = within(poly);
+    for (const hole of [...holes, ...(cutWays ? ways : [])]) parts = parts.flatMap((part) => subtractConvex(part, hole));
+    for (const part of parts) layPaving(out, part, y, how);
+  };
+  for (const s of [-1, 1] as const) {
+    for (let k = 0; k < 8; k++) {
+      const [z0, z1] = [s * (R + k * 15), s * (R + (k + 1) * 15)];
+      for (const [x0, x1, tone] of [
+        [-WAY_HALF, -WAY_HALF + 1.4, PAVE_BAND], [-WAY_HALF + 1.4, WAY_HALF - 1.4, PAVE_WAY], [WAY_HALF - 1.4, WAY_HALF, PAVE_BAND],
+      ] as const) {
+        lay(rectPoly(x0, x1, Math.min(z0, z1), Math.max(z0, z1)), { turn: true, dv: (WAY_HALF - 5.6) / FLAG_TILE, tone }, false);
+      }
+    }
+  }
+  const half = 0.7;
+  const inner = 11;
+  const pitch = (2 * (R + half)) / inner;
+  const line = (i: number): number => -(R + half) + i * pitch;
+  const kernel = (i: number): boolean => i >= 0 && i < inner;
+  for (let i = -7; i < inner + 7; i++) {
+    const [x0, x1] = [line(i) + half, line(i + 1) - half];
+    for (let j = -7; j < inner + 7; j++) {
+      const [z0, z1] = [line(j) + half, line(j + 1) - half];
+      if (!(kernel(i) && kernel(j))) {
+        const odd = (i + j) & 1;
+        const tone = PAVE_BAY[odd]!;
+        const k = 0.965 + latticeHash(i * 3 + 5, j * 7 - 2) * 0.07;
+        lay(rectPoly(x0, x1, z0, z1), {
+          turn: odd === 1, tone: [tone[0] * k, tone[1] * k, tone[2] * k],
+          du: latticeHash(i, j), dv: ((odd ? -x0 : z0) / FLAG_TILE) % 1 + Math.floor(latticeHash(j, i) * 4) / 4,
+        });
+      }
+      // The band on the west side and the band on the north side of each bay, and their crossing.
+      if (!(i > 0 && i < inner && kernel(j))) {
+        lay(rectPoly(line(i) - half, line(i) + half, z0, z1), { turn: true, tone: PAVE_BAND, dv: -(line(i) - half) / FLAG_TILE });
+      }
+      if (!(j > 0 && j < inner && kernel(i))) {
+        lay(rectPoly(x0, x1, line(j) - half, line(j) + half), { tone: PAVE_BAND, dv: (line(j) + half) / FLAG_TILE });
+      }
+      if (!(i > 0 && i < inner && j > 0 && j < inner)) {
+        lay(rectPoly(line(i) - half, line(i) + half, line(j) - half, line(j) + half), { tone: [0.8, 0.785, 0.75], dv: (line(j) + half) / FLAG_TILE });
+      }
+    }
+  }
+}
+
 export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatformController {
   const group = new THREE.Group();
   group.name = 'bayis-shlishi-existing-platform';
@@ -491,31 +664,36 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   if (su < southLen - 0.05) {
     addSegmentBox(stoneParts, sw, se, su, southLen, FOOTING_Y, ESPLANADE_Y - 1.2, -WALL_THICK, 0);
   }
+  // The outward faces of these blocks are laid again below as coursed facing, which carries the shade of the ground.
+  const facing = new ShadedFaces();
+  const collar = new ShadedFaces();
+  const onPlaza = (u: number): number => (u > proj(sw, bend, robinson) + 14 ? -13.2 : -Infinity);
+  const runN = new WallRun(nw, ne, -1), runE = new WallRun(ne, se, -1), runS = new WallRun(sw, se, 1);
+  const runWestLow = new WallRun(sw, bend, -1, onPlaza);
+  const runWestUp = new WallRun(bend, nw, -1, (u) => (u < 9 ? -13.2 : -Infinity));
+  const runs = [runN, runE, runS, runWestLow, runWestUp] as const;
+  stoneParts.forEach((part, i) => { stoneParts[i] = withoutOuterFaces(part, runs, ESPLANADE_Y - 1.19); });
   // Upper structural esplanade slab (-2.88 m..-1.72 m) with open stairwell cutouts matching `exitHoles`
   stoneParts.push(extrudePolygonXZ(perimeter, ESPLANADE_Y - 1.2, ESPLANADE_Y - 0.04, exitHoles));
 
-  // Stepped terrain-following Herodian socle/footing along the steep SE East Wall & Southern Wall base
-  // (projects 0.55 m outward — well clear of Ma'ale HaShalom ~26 m away — giving grounded bedrock contact & vertex AO).
+  // Stepped terrain-following Herodian socle/footing round the whole enclosure. Three courses step out to 1.3 m
+  // (well clear of Ma'ale HaShalom, about 26 m away) and climb the hill in whole ashlar courses.
+  const socle = new Map<WallRun, SocleStep[]>(runs.map((run) => [run, []]));
+  const hasCorner = (run: WallRun): readonly [boolean, boolean] => [run !== runWestUp, run !== runWestLow];
+  const runOf = (a: Point2, b: Point2): { run: WallRun; from: number } => {
+    const run = runs.find((r) => [a, b].every((p) =>
+      Math.abs((p[0] - r.a[0]) * r.outward[0] + (p[1] - r.a[1]) * r.outward[2]) < 0.01))!;
+    return { run, from: (a[0] - run.a[0]) * run.along[0] + (a[1] - run.a[1]) * run.along[1] };
+  };
   const addTerrainFooting = (
     a: Point2, b: Point2, uStart: number, uEnd: number, cOut0: number, cOut1: number, stepLen = 8,
   ): void => {
-    const yawSeg = segmentBearing(a, b);
-    const ux = Math.cos(yawSeg), uz = -Math.sin(yawSeg);
-    const nx = Math.sin(yawSeg), nz = Math.cos(yawSeg);
-    const cSample = (cOut0 + cOut1) * 0.5;
-    const count = Math.max(1, Math.round((uEnd - uStart) / stepLen));
-    for (let i = 0; i < count; i++) {
-      const u0 = uStart + (i / count) * (uEnd - uStart);
-      const u1 = uStart + ((i + 1) / count) * (uEnd - uStart);
-      const um = (u0 + u1) * 0.5;
-      const ty = terrainHeightAt(a[0] + ux * um + nx * cSample, a[1] + uz * um + nz * cSample);
-      const baseTop = Math.min(ESPLANADE_Y - 1.5, ty + 1.55);
-      const baseBot = Math.max(FOOTING_Y, ty - 2.6);
-      if (baseTop <= baseBot + 0.2) continue;
-      addSegmentBox(stoneParts, a, b, u0, u1, baseBot, baseTop, cOut0, cOut1, [7.2, 7.2]);
-      // Subtle stepped upper shelf tucked closer to the wall face so the footing reads as battered Herodian ashlar.
-      addSegmentBox(stoneParts, a, b, u0, u1, baseTop, Math.min(ESPLANADE_Y - 1.3, baseTop + 1.35), cOut0 * 0.52, cOut1 * 0.52, [7.2, 7.2]);
-    }
+    const { run, from } = runOf(a, b);
+    const [first, last] = hasCorner(run);
+    const u0 = Math.max(from + uStart, first ? SOCLE_CORNER : 0);
+    const u1 = Math.min(from + uEnd, run.len - (last ? SOCLE_CORNER : 0));
+    if (u1 - u0 < 0.5) return;
+    socle.get(run)!.push(...laySocle(facing, run, u0, u1, Math.max(Math.abs(cOut0), Math.abs(cOut1)), stepLen, SOCLE_CEILING));
   };
   // East Wall (`ne -> seIn` skipping Ezekiel's River waterfall slot, plus `seIn -> se`, outward is -c)
   // and Southern Wall (`sw -> se`, outward is +c, skipping stair footprints).
@@ -556,21 +734,21 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   if (swFootingEnd > 1) {
     addTerrainFooting(sw, bend, -0.55, swFootingEnd, -0.55, 0.02, 8);
   }
-
-  // 2. Paved Herodian Esplanade Deck (top of the existing platform at y = APPROACH_LEVEL = -1.68 m) with exit cutouts
-  const deckShape = new THREE.Shape();
-  deckShape.moveTo(perimeter[0]![0], -perimeter[0]![1]);
-  for (let i = 1; i < perimeter.length; i++) deckShape.lineTo(perimeter[i]![0], -perimeter[i]![1]);
-  deckShape.closePath();
-  for (const h of exitHoles) {
-    const hole = new THREE.Path();
-    hole.moveTo(h[0]![0], -h[0]![1]);
-    for (let i = 1; i < h.length; i++) hole.lineTo(h[i]![0], -h[i]![1]);
-    hole.closePath();
-    deckShape.holes.push(hole);
+  // Corner blocks. Both sides share one height and one mitre, so the courses turn the corner without a joint.
+  const corners = [
+    { p: runN, pStop: false, q: runWestUp, qStop: true }, { p: runN, pStop: true, q: runE, qStop: false },
+    { p: runS, pStop: true, q: runE, qStop: true }, { p: runS, pStop: false, q: runWestLow, qStop: false },
+  ] as const;
+  const mitreOf = (run: WallRun, stop: boolean): End => {
+    const other = corners.flatMap(({ p, pStop, q, qStop }) =>
+      (p === run && pStop === stop ? [q] : q === run && qStop === stop ? [p] : []))[0]!;
+    return mitreBetween(run, other);
+  };
+  for (const { p, pStop, q, qStop } of corners) {
+    const [onP, onQ] = laySocleCorner(facing, p, pStop, q, qStop, 0.55, SOCLE_CEILING);
+    socle.get(p)!.push(onP);
+    socle.get(q)!.push(onQ);
   }
-  const deckGeo = new THREE.ShapeGeometry(deckShape).rotateX(-Math.PI / 2).translate(0, ESPLANADE_Y, 0);
-  paveParts.push(toNonIndexedBoxUV(deckGeo, 4.8));
 
   // 3. Raised 500 × 500 Amah Sacred Platform Riser (240 × 240 m rising from -1.68 m to -0.02 m)
   //    Seats the Third Beis HaMikdash's outer wall cleanly 3.5 amos above the surrounding Herodian forecourts!
@@ -583,8 +761,10 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   paveParts.push(toNonIndexedBoxUV(sacredDeck, 4.8));
 
   // 4. Perimeter Parapet & Battlement Coping along all 5 existing Herodian walls (with openings at Wilson's Arch and the Yechezkel 47 East Stream!)
+  const parapets: { a: Point2; b: Point2; width: number; gaps: readonly (readonly [number, number])[] }[] = [];
   const addParapetWall = (a: Point2, b: Point2, gaps: readonly [number, number][] = []): void => {
     const len = pointDist(a, b);
+    parapets.push({ a, b, gaps, width: a === ne ? 3 : 6.2 });
     const sorted = [...gaps].sort((p, q) => p[0] - q[0]);
     let cursor = 0;
     const emit = (u0: number, u1: number): void => {
@@ -592,6 +772,8 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       // Clockwise perimeter: +c is strictly INWARD, -c is OUTWARD. Seat parapet flush with outer wall face (c = 0..1.35 m).
       addSegmentBox(stoneParts, a, b, u0, u1, ESPLANADE_Y, ESPLANADE_Y + 1.35, 0, WALL_THICK * 0.42);
       addSegmentBox(stoneParts, a, b, u0, u1, ESPLANADE_Y + 1.35, ESPLANADE_Y + 1.62, -0.14, WALL_THICK * 0.48);
+      // Low plinth where the parapet meets the paving.
+      addSegmentBox(stoneParts, a, b, u0, u1, ESPLANADE_Y, ESPLANADE_Y + 0.3, WALL_THICK * 0.42, WALL_THICK * 0.42 + 0.17);
     };
     for (const [g0, g1] of sorted) {
       emit(cursor, Math.max(cursor, g0));
@@ -625,6 +807,37 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     [uInspector - 2.4, uInspector + 2.4],
     [uGhawanima - 2.4, uGhawanima + 2.4],
   ]);
+
+  // 2. Paved Herodian Esplanade Deck (top of the existing platform at y = APPROACH_LEVEL = -1.68 m) with exit cutouts
+  const court = new ShadedFaces();
+  layEsplanade(court, parapets, exitHoles);
+
+  // 4a. Coursed facing, sill, pilasters and string course of the outer walls. The Western Wall keeps the plain face
+  // that stands today; only its two corners turn the mouldings.
+  const slot = proj(ne, se, streamExit);
+  const joint: readonly [number, number] = [runE.len - 44.5, runE.len - 20];
+  const ends = (run: WallRun) => ({ start: mitreOf(run, false), stop: mitreOf(run, true) });
+  dressWall(facing, runN, ESPLANADE_Y, ends(runN));
+  dressWall(facing, runE, ESPLANADE_Y, { ...ends(runE), blocked: [[slot - 3.4, slot + 3.4], joint], corniceGaps: [[slot - 2.7, slot + 2.7]] });
+  dressWall(facing, runS, ESPLANADE_Y, { ...ends(runS), openings: southApertures.map(({ a, b }) => ({ u0: a, u1: b, y0: gateBotY, y1: gateTopY })) });
+  for (const [run, stop] of [[runWestLow, false], [runWestUp, true]] as const) {
+    layFacing(facing, run, 0, run.len, ESPLANADE_Y - 1.2);
+    dressReturn(facing, run, ESPLANADE_Y, stop, mitreOf(run, stop));
+  }
+
+  // 4c. Bedrock and talus collar at the foot of the walls, open at the stream, the Southern Steps and the western digs.
+  layCollar(collar, runN, 0, runN.len, 'corner', 'corner');
+  layCollar(collar, runE, 0, slot - streamHalfSlot, 'corner');
+  layCollar(collar, runE, slot + streamHalfSlot, runE.len, 'buried', 'corner');
+  let collarFrom = 0;
+  for (const [g0, g1] of southFootingGaps) {
+    layCollar(collar, runS, collarFrom, g0 - 0.6, collarFrom === 0 ? 'corner' : 'buried');
+    collarFrom = g1 + 0.6;
+  }
+  layCollar(collar, runS, collarFrom, runS.len, 'buried', 'corner');
+  layCollar(collar, runWestLow, 0, swFootingEnd, 'corner');
+  layCollar(collar, runWestUp, westUpStart, runWestUp.len, 'buried', 'corner');
+  for (const { p, pStop, q, qStop } of corners) layCollarCorner(collar, p, pStop, q, qStop);
 
   // 4b. Western Wall Entrances & Herodian Courses (OUTWARD WEST = -c on both sw->bend and bend->nw)
   const kotelPlazaY = -13.2;
@@ -1347,38 +1560,31 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const sjX = se[0] + Math.cos(eastYawN) * sjU;
     const sjZ = se[1] - Math.sin(eastYawN) * sjU;
     const sjGroundY = terrainHeightAt(sjX, sjZ);
-    const footingTop = Math.min(ESPLANADE_Y - 1.5, sjGroundY + 1.55);
-    const shelfTop = Math.min(ESPLANADE_Y - 1.3, footingTop + 1.35);
     const seamBot = Math.max(FOOTING_Y, sjGroundY - 2.2);
     const seamTop = ESPLANADE_Y - 1.25;
-    // Outward clearance helper avoiding coplanar overlap with the terrain-following footing (0.55 m / 0.286 m shelves).
-    const clearC = (y: number): number => {
-      if (y < footingTop) return 0.59;
-      if (y < shelfTop) return 0.33;
-      return 0.04;
+    // The joint starts on top of the stepped socle. Each block asks for the highest course under its own length.
+    const socleTop = (u0: number, u1: number): number => {
+      const [e0, e1] = [runE.len - Math.max(u0, u1), runE.len - Math.min(u0, u1)];
+      return Math.max(seamBot, ...socle.get(runE)!.filter((step) => step.u1 > e0 && step.u0 < e1).map((step) => step.courses.at(-1)?.[0] ?? seamBot));
     };
 
     // Vertical drafted masonry seam chase at u = 31.82..32.18 (flanked so it casts a crisp shadow without z-fighting).
     const seamHalfW = 0.18;
     const uSouth = sjU - seamHalfW; // 31.82 (Herodian extension south of joint)
     const uNorth = sjU + seamHalfW; // 32.18 (pre-Herodian wall north of joint)
-    addSegmentBox(stoneParts, se, ne, uSouth, uNorth, Math.max(seamBot, shelfTop), seamTop - 0.35, 0.03, 0.09, [2.4, 2.4]);
-    addSegmentBox(stoneParts, se, ne, uSouth, uNorth, seamBot, Math.min(footingTop, seamTop), 0.58, 0.62, [2.4, 2.4]);
-    if (shelfTop > footingTop + 0.05) {
-      addSegmentBox(stoneParts, se, ne, uSouth, uNorth, footingTop, Math.min(shelfTop, seamTop), 0.32, 0.36, [2.4, 2.4]);
-    }
+    addSegmentBox(stoneParts, se, ne, uSouth, uNorth, socleTop(uSouth, uNorth), seamTop - 0.35, 0.03, 0.09, [2.4, 2.4]);
 
     // Subtle ~0.16 m outward masonry alignment bend north of the seam (pre-Herodian / Hasmonean wall line),
     // tapering cleanly back to the main wall plane over 3 stepped ashlar offsets between u = 38.6..41.2.
-    const bendStart = Math.max(seamBot, shelfTop);
-    if (seamTop > bendStart + 0.4) {
-      addSegmentBox(stoneParts, se, ne, uNorth, sjU + 6.6, bendStart, seamTop - 0.35, 0.04, 0.20, [5.6, 5.6]);
-      addSegmentBox(stoneParts, se, ne, sjU + 6.6, sjU + 8.0, bendStart, seamTop - 0.45, 0.04, 0.15, [5.6, 5.6]);
-      addSegmentBox(stoneParts, se, ne, sjU + 8.0, sjU + 9.2, bendStart, seamTop - 0.55, 0.04, 0.10, [5.6, 5.6]);
+    for (const [u0, u1, yTop, c0, c1, tile] of [
+      [uNorth, sjU + 6.6, seamTop - 0.35, 0.04, 0.20, 5.6], [sjU + 6.6, sjU + 8.0, seamTop - 0.45, 0.04, 0.15, 5.6],
+      [sjU + 8.0, sjU + 9.2, seamTop - 0.55, 0.04, 0.10, 5.6],
       // Continuous vertical seam cheek immediately south (Herodian drafted margin) & north (pre-Herodian arris),
       // inset slightly in depth behind the proud course faces to prevent coplanar z-fighting.
-      addSegmentBox(stoneParts, se, ne, uSouth - 0.55, uSouth, bendStart, seamTop - 0.25, 0.04, 0.12, [3.2, 3.2]);
-      addSegmentBox(stoneParts, se, ne, uNorth, uNorth + 0.52, bendStart, seamTop - 0.25, 0.20, 0.28, [3.2, 3.2]);
+      [uSouth - 0.55, uSouth, seamTop - 0.25, 0.04, 0.12, 3.2], [uNorth, uNorth + 0.52, seamTop - 0.25, 0.20, 0.28, 3.2],
+    ] as const) {
+      const foot = socleTop(u0, u1);
+      if (yTop > foot + 0.2) addSegmentBox(stoneParts, se, ne, u0, u1, foot, yTop, c0, c1, [tile, tile]);
     }
 
     // Alternating ashlar courses: smooth-margin Herodian quoins south of the seam (u < 31.82)
@@ -1387,55 +1593,47 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const courseGap = 0.06;
     const topCourseY = Math.min(seamTop - 1.2, seamBot + 28.0);
     let ci = 0;
+    const course = (u0: number, u1: number, y0: number, y1: number, c0: number, c1: number, tile: number): void => {
+      if (y0 > socleTop(u0, u1) - 0.02) addSegmentBox(stoneParts, se, ne, u0, u1, y0, y1, c0, c1, [tile, tile]);
+    };
     for (let y = seamBot; y + 0.55 < topCourseY; y += courseH, ci++) {
       const y1 = Math.min(y + courseH - courseGap, topCourseY);
-      const baseC = Math.max(clearC(y), clearC(y1));
       const isHeader = ci % 2 === 0;
 
       // South side: crisp smooth-margin Herodian drafted ashlar quoins terminating cleanly at the vertical seam.
       const quoinLen = isHeader ? 2.45 : 3.65;
-      const quoinOut = baseC + (isHeader ? 0.16 : 0.12);
-      addSegmentBox(stoneParts, se, ne, uSouth - 0.03 - quoinLen, uSouth - 0.03, y, y1, baseC, quoinOut, [4.2, 4.2]);
+      course(uSouth - 0.03 - quoinLen, uSouth - 0.03, y, y1, 0.04, isHeader ? 0.20 : 0.16, 4.2);
       // Secondary Herodian stretcher extending south for wide architectural legibility.
       const nextLen = isHeader ? 3.9 : 2.7;
-      addSegmentBox(
-        stoneParts, se, ne,
-        uSouth - 0.03 - quoinLen - nextLen - 0.05, uSouth - 0.03 - quoinLen - 0.05,
-        y, y1, baseC, baseC + (isHeader ? 0.10 : 0.14), [4.8, 4.8],
-      );
+      course(uSouth - 0.03 - quoinLen - nextLen - 0.05, uSouth - 0.03 - quoinLen - 0.05, y, y1, 0.04, isHeader ? 0.14 : 0.18, 4.8);
 
       // North side: projecting pre-Herodian bossed stone headers abutting (not interlocking with) the straight joint.
-      const preBaseC = Math.max(baseC, y >= shelfTop ? 0.20 : baseC);
       const bossLen = isHeader ? 1.85 : 3.15;
-      const bossOut = preBaseC + (isHeader ? 0.28 : 0.20);
-      addSegmentBox(stoneParts, se, ne, uNorth + 0.03, uNorth + 0.03 + bossLen, y, y1, preBaseC, bossOut, [3.6, 3.6]);
+      const bossOut = isHeader ? 0.48 : 0.40;
+      course(uNorth + 0.03, uNorth + 0.03 + bossLen, y, y1, 0.20, bossOut, 3.6);
       // Unworked rough-bossed central face pad leaving a recessed chisel-margin border.
-      if (y1 - y > 0.42 && bossLen > 0.8) {
-        addSegmentBox(
-          stoneParts, se, ne,
-          uNorth + 0.19, uNorth + 0.03 + bossLen - 0.16,
-          y + 0.14, y1 - 0.14,
-          bossOut, bossOut + (isHeader ? 0.08 : 0.05), [2.8, 2.8],
-        );
+      if (y1 - y > 0.42) {
+        course(uNorth + 0.19, uNorth + 0.03 + bossLen - 0.16, y + 0.14, y1 - 0.14, bossOut, bossOut + (isHeader ? 0.08 : 0.05), 2.8);
       }
       // Adjacent north stretcher continuing the pre-Herodian offset bend.
       const northNextLen = isHeader ? 3.4 : 2.2;
-      addSegmentBox(
-        stoneParts, se, ne,
-        uNorth + 0.03 + bossLen + 0.06, uNorth + 0.03 + bossLen + 0.06 + northNextLen,
-        y, y1, preBaseC, preBaseC + (isHeader ? 0.17 : 0.23), [3.8, 3.8],
-      );
+      course(uNorth + 0.03 + bossLen + 0.06, uNorth + 0.03 + bossLen + 0.06 + northNextLen, y, y1, 0.20, isHeader ? 0.37 : 0.43, 3.8);
     }
   }
 
-  // Finalize into 4 clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement with baked contact AO).
+  // Finalize into clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement with baked contact AO).
   const aoFloors = [ESPLANADE_Y, kotelPlazaY, gateBotY, -0.02, -30.4];
   const stoneMerged = mergeWithSpans(stoneParts, stoneMarks, 'herodian_retaining_enclosure');
   const stoneGeo = own(stoneMerged.geometry);
   const stoneMat = own(cloneNoPointLights(materials.jerusalemLimestone, 'existing-platform-stone'));
   stoneMat.vertexColors = bakePlatformContactAO(stoneGeo, aoFloors, 1.8, 0.72);
+  /** Join faces that carry their own baked shade to a baked batch, still as one draw call. */
+  const joinShaded = (baked: THREE.BufferGeometry, faces: ShadedFaces, spans: SourceSpan[], source: string): THREE.BufferGeometry => {
+    spans.push({ end: spans[spans.length - 1]!.end + faces.faces, source });
+    return own(mergeAndDispose([baked, faces.build()]));
+  };
 
-  const stoneMesh = new SpanMesh(stoneGeo, stoneMat, stoneMerged.spans);
+  const stoneMesh = new SpanMesh(joinShaded(stoneGeo, facing, stoneMerged.spans, 'herodian_retaining_enclosure'), stoneMat, stoneMerged.spans);
   stoneMesh.name = 'existing-herodian-walls';
   // Keep castShadow = false so HERODIAN_SHADOW_MIN.y stays at APPROACH_LEVEL (preserving crisp Azarah shadow texels);
   // removing 'existing-herodian-walls' from NON_CONTACT_NAMES + terrain-following footing AO ground the SE corner.
@@ -1450,12 +1648,13 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const shadowParts: THREE.BufferGeometry[] = [];
     const wallTopY = ESPLANADE_Y + 0.2;
     const baseY = -36;
+    // The proxy stays behind the faces of the walls. In front of them it would shade the walls themselves near the viewer.
     const segs: readonly [Point2, Point2, number, number][] = [
-      [nw, ne, -0.2, 2.5],
-      [ne, se, -0.2, 2.5],
-      [se, sw, -0.2, 2.5],
-      [sw, bend, -0.2, 2.5],
-      [bend, nw, -0.2, 2.5],
+      [nw, ne, 0.25, 2.5],
+      [ne, se, 0.25, 2.5],
+      [se, sw, 0.25, 2.5],
+      [sw, bend, 0.25, 2.5],
+      [bend, nw, 0.25, 2.5],
     ];
     for (const [p0, p1, c0, c1] of segs) {
       addSegmentBox(shadowParts, p0, p1, 0, pointDist(p0, p1), baseY, wallTopY, c0, c1, 20);
@@ -1478,15 +1677,24 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   // Enrich plaza limestone contrast & joint legibility so Kotel Plaza & esplanade never wash out flat white.
   paveMat.color.multiplyScalar(0.76);
   paveMat.roughness = Math.max(paveMat.roughness, 0.94);
-  if (paveMat.normalScale) paveMat.normalScale.set(1.55, 1.55);
+  if (paveMat.normalScale) paveMat.normalScale.set(1.2, 1.2);
   paveMat.vertexColors = bakePlatformContactAO(paveGeo, aoFloors, 1.1, 0.76);
 
-  const paveMesh = new SpanMesh(paveGeo, paveMat, paveMerged.spans);
+  const paveMesh = new SpanMesh(joinShaded(paveGeo, court, paveMerged.spans, 'herodian_retaining_enclosure'), paveMat, paveMerged.spans);
   paveMesh.name = 'existing-herodian-esplanade';
   paveMesh.castShadow = false;
   paveMesh.receiveShadow = true;
   tagSource(paveMesh, 'herodian_retaining_enclosure');
   group.add(paveMesh);
+
+  // Rock and fallen stone at the foot of the walls. It lies flush on the slope, so it throws no shadow of its own.
+  const rockMat = own(bedrockMaterial(materials, 'existing-platform-bedrock'));
+  const rockMesh = new THREE.Mesh(own(indexExact(collar.build())), rockMat);
+  rockMesh.name = 'existing-herodian-bedrock';
+  rockMesh.castShadow = false;
+  rockMesh.receiveShadow = true;
+  tagSource(rockMesh, 'herodian_retaining_enclosure');
+  group.add(rockMesh);
 
   const accentMat = own(new THREE.MeshStandardMaterial({
     name: 'existing-sacred-boundary',

@@ -20,7 +20,7 @@ import {
   LEVELS, MIZBEACH_HAOLAH, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH, rampY,
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
-import { gradedTerrainHeightAt, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, onTerrainGradeChange, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
 import { createSculptedAssetSwapper } from './sculptedOrnamentLoader';
 import { tagSource } from '../engine/sourceTags';
@@ -29,8 +29,13 @@ import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simpl
 import {
   SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, createPropheticWaterMaterial, seededRandom,
 } from '../materials/shaders';
+import { SCALE_PIVOT_METERS } from '../data/units';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
+import {
+  CORNICE_DROP, FLAG_TILE, PAVE_BAND, PAVE_BAY, PAVE_WALK, PAVE_WAY, SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, clipHalf, dressWall,
+  latticeHash, layCollar, layCollarCorner, layPaving, laySocle, laySocleCorner, mitreBetween, rectPoly, smooth, smoothNoise, subtractConvex,
+} from './mountMasonry';
 
 export interface BuiltModule {
   group: THREE.Group;
@@ -61,7 +66,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
-  | 'limestone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
+  | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron';
 
 interface Palette {
@@ -189,7 +194,7 @@ function paintRoom(): THREE.DataTexture {
 }
 
 const LIBRARY: Partial<Record<Mat, MaterialName>> = {
-  limestone: 'jerusalemLimestone', wave: 'marbleWaveWall',
+  limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', wave: 'marbleWaveWall',
   wavePale: 'marbleWaveWall', waveBlue: 'marbleWaveWall', waveGreen: 'marbleWaveWall', shish: 'avneiShish', kachal: 'avneiKachal',
   marmora: 'avneiMarmora', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
   cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
@@ -223,6 +228,8 @@ const TINT: Partial<Record<Mat, { of: Mat; tint: P3 }>> = {
   wavePale: { of: 'wave', tint: [0.975, 0.888, 0.75] },
   waveBlue: { of: 'wave', tint: [0.563, 0.713, 0.9] },
   waveGreen: { of: 'wave', tint: [0.613, 0.813, 0.675] },
+  // Limestone that the spray of the falling stream keeps wet.
+  wetStone: { of: 'limestone', tint: [0.4, 0.45, 0.45] },
 };
 /** 'dark' beside limestone is this tint of it: the deep shade in a window or a hearth. */
 const SHADE: P3 = [0.016, 0.012, 0.008];
@@ -492,6 +499,14 @@ class SourcedInstancedMesh extends THREE.InstancedMesh {
 }
 
 /**
+ * True for an ornament that moves when the ground changes: the boulders of the stream. The engine keeps its own copy
+ * of the placements of all others, so they stay where they were built. A mesh has the name of its area in front.
+ */
+const isReseated = (name: string): boolean => name.endsWith('boulder');
+/** Triangles in one batch of them. The engine leaves out whole batches only, so they are small. */
+const RESEATED_SECTOR = 16000;
+
+/**
  * Merge sibling static InstancedMesh / detailLevels ornament entries sharing identical LOD geometries,
  * material, and shadow flags, preserving per-instance `sourceId` picking and LOD switching.
  */
@@ -566,7 +581,7 @@ function mergeMatchingInstancedOrnaments(root: THREE.Group, includeNestedNonRoof
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.userData.shadowWidth = width;
-      mesh.userData.architecturalInstances = count > 1;
+      mesh.userData.architecturalInstances = count > 1 && !isReseated(ref.name);
       if (k === 0 && ref.userData?.sculptAsset) mesh.userData.sculptAsset = ref.userData.sculptAsset;
       if (sources[0]) tagSource(mesh, sources[0]);
       return mesh;
@@ -1408,7 +1423,7 @@ export class Kit {
         const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
         // A localized batch looks like the pooled masonry that it sits on, which no lamp lights (see `flushPool`).
         const unlit = this.distant || this.noPointLights || poolable;
-        for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
+        for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), isReseated(name) ? RESEATED_SECTOR : INSTANCED_SECTOR)) {
           const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
           for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
             const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
@@ -1417,7 +1432,7 @@ export class Kit {
               for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
               mesh.computeBoundingSphere();
               // Lent sections share their complete buffer with earlier eras.
-              mesh.userData.architecturalInstances = count > 1 && !LENT.has(source);
+              mesh.userData.architecturalInstances = count > 1 && !LENT.has(source) && !isReseated(name);
               return dress(mesh, name, width);
             };
             const sculptAsset = name === 'rosette' || name === 'rosetteIn'
@@ -3304,8 +3319,7 @@ function buildWashRoom(kit: Kit): void {
 // ---------------------------------------------------------------------------
 
 function buildOuterCourt(kit: Kit): void {
-  // Paving, cut around the gatehouses.
-  kit.floor('pave', -244, 200, -200, 200, 0);
+  // `buildCourtPaving` lays the open court. This is the paving under the Ritzpah, cut around the gatehouses.
   for (const s of signs) {
     kit.floor('pave', 200, 244, ...side(s, 12.5, 244), 0);
     kit.floor('pave', -244, -12.5, ...side(s, 200, 244), 0);
@@ -3332,6 +3346,119 @@ function buildOuterCourt(kit: Kit): void {
     }
   });
   kit.about('corner_kitchens', () => CORNER_KITCHENS.forEach((b, i) => buildKitchen(kit, b, i)));
+}
+
+/** The open court inside the Ritzpah, in amos. */
+const OPEN_COURT: Rect = [-244, 200, -200, 200];
+/** Rows of the border round each building, in metres from its foot. The last row is a band of darker stone. */
+const COURT_BORDER = [0, 1.1, 3, 4.4] as const;
+/** Half the width of the paved ways from the outer gates to the inner gates, in metres. */
+const COURT_WAY = 6.3;
+
+/**
+ * The paving of the outer court, laid as a court and not as one sheet: a border round the foot of each building,
+ * ways from the outer gates to the inner gates, and framed bays between them. Each corner carries the shade of the
+ * walls near it. No two pieces overlap, and all of them are flush at the level of the court.
+ */
+export function layCourtPaving(): ShadedFaces {
+  const out = new ShadedFaces();
+  const metres = (x: P2, z: P2): Rect => [x[0] * AMAH, x[1] * AMAH, z[0] * AMAH, z[1] * AMAH];
+  const [W, E, N, S] = metres([OPEN_COURT[0], OPEN_COURT[1]], [OPEN_COURT[2], OPEN_COURT[3]]);
+  const feet: Rect[] = [
+    metres([-244, -50], [-50, 50]), // the House, the Gizrah and the building behind them
+    metres([-50, 54], [-54, 54]), // the inner court
+    ...GATES.filter((g) => g.inner).map(({ bounds: { x, z } }) => metres(x, z)),
+    ...LISHKOS_HAKODESH.flatMap(({ walk, stories, kitchen, side: at }) => {
+      const s = at === 'north' ? -1 : 1;
+      return [metres(walk.x, side(s, 50, 80)), metres(stories[0]![1]!.x, stories[0]![1]!.z), metres(kitchen.x, kitchen.z)];
+    }),
+    metres(NORTH_GATE_SERVICE.washRoom.x, NORTH_GATE_SERVICE.washRoom.z),
+  ];
+  const grown = feet.map(([x0, x1, z0, z1]): Rect => [x0 - COURT_BORDER[3], x1 + COURT_BORDER[3], z0 - COURT_BORDER[3], z1 + COURT_BORDER[3]]);
+  // Walls that stand over the edges of the court, and low kerbs and steps.
+  const tall: Rect[] = [...feet, metres([-250, -244], [-250, 250]), ...GATES.filter((g) => !g.inner).map(({ bounds: { x, z } }) => metres(x, z))];
+  const low: Rect[] = [
+    metres([200, 244], [-200, 200]), metres([-214, 214], [-244, -200]), metres([-214, 214], [200, 244]),
+    ...GATES.filter((g) => g.inner).map(({ side: at, steps }) => {
+      const n = steps.length + 1;
+      return at === 'east' ? metres([100, 100 + n], [-6.5, 6.5]) : metres([-6.5, 6.5], side(at === 'north' ? -1 : 1, 100, 100 + n));
+    }),
+  ];
+  const away = (x: number, z: number, [x0, x1, z0, z1]: Rect): number => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+  const shade = (x: number, z: number): number => Math.min(
+    ...tall.map((r) => lerp(0.6, 1, smooth(away(x, z, r), 0, 3.4))),
+    ...low.map((r) => lerp(0.8, 1, smooth(away(x, z, r), 0, 1.1))),
+  );
+  const inside = (poly: P2[], [x0, x1, z0, z1]: Rect): P2[] =>
+    ([[[x0, z0], [1, 0]], [[x1, z1], [-1, 0]], [[x0, z0], [0, 1]], [[x1, z1], [0, -1]]] as const)
+      .reduce<P2[]>((rest, [at, n]) => (rest.length > 2 ? clipHalf(rest, at, n) : rest), poly);
+  const without = (poly: P2[], holes: readonly Rect[]): P2[][] =>
+    holes.reduce<P2[][]>((parts, hole) => parts.flatMap((part) => subtractConvex(part, rectPoly(...hole))), poly.length > 2 ? [poly] : []);
+
+  // 1. Borders: one inside the edge of the court, and one round each foot. A border gives way to the one before it.
+  const border = ([x0, x1, z0, z1]: Rect, out1: 1 | -1, keep: (poly: P2[]) => P2[][]): void => {
+    for (const [axis, face, a, b, sign] of [['x', z0, x0, x1, -1], ['x', z1, x0, x1, 1], ['z', x0, z0, z1, -1], ['z', x1, z0, z1, 1]] as const) {
+      const n = Math.max(1, Math.round((b - a) / 9));
+      const at = (t: number, d: number): P2 => {
+        const u = lerp(a - out1 * d, b + out1 * d, t), v = face + sign * out1 * d;
+        return axis === 'x' ? [u, v] : [v, u];
+      };
+      for (let r = 0; r + 1 < COURT_BORDER.length; r++) {
+        const [d0, d1] = [COURT_BORDER[r]!, COURT_BORDER[r + 1]!];
+        for (const i of range(n)) {
+          for (const part of keep([at(i / n, d0), at((i + 1) / n, d0), at((i + 1) / n, d1), at(i / n, d1)])) {
+            layPaving(out, part, 0, {
+              tone: r === COURT_BORDER.length - 2 ? PAVE_BAND : PAVE_WALK,
+              uv: (x, z) => [(axis === 'x' ? x : z) / FLAG_TILE, (Math.abs((axis === 'x' ? z : x) - face) - COURT_BORDER[3]) / FLAG_TILE],
+            }, shade);
+          }
+        }
+      }
+    }
+  };
+  feet.forEach((foot, i) => {
+    border(foot, 1, (poly) => without(inside(poly, [W, E, N, S]), [...grown.slice(0, i), ...feet.slice(i + 1)]));
+    // Plain floor under the building, for the readings that move it.
+    for (const part of without(inside(rectPoly(...foot).slice(), [W, E, N, S]), feet.slice(0, i))) layPaving(out, part, 0, { tone: PAVE_WALK }, () => 0.8);
+  });
+  border([W, E, N, S], -1, (poly) => without(poly, grown));
+
+  // 2. Ways and framed bays. The bands of the ways are lines of the grid of bays.
+  const half = 0.7, mid = COURT_WAY - half;
+  const open: Rect = [W + COURT_BORDER[3], E - COURT_BORDER[3], N + COURT_BORDER[3], S - COURT_BORDER[3]];
+  const lines = (from: number, to: number): number[] => {
+    const arm = (end: number): number[] => {
+      const n = Math.round((Math.abs(end) + half - mid) / 21.6);
+      return range(n + 1).map((i) => Math.sign(end) * lerp(mid, Math.abs(end) + half, i / n));
+    };
+    return [...arm(from).reverse(), ...arm(to)];
+  };
+  const xs = lines(open[0], open[1]), zs = lines(open[2], open[3]);
+  const lay = (x0: number, x1: number, z0: number, z1: number, how: Parameters<typeof layPaving>[3]): void => {
+    for (const part of without(inside(rectPoly(x0, x1, z0, z1), open), grown)) layPaving(out, part, 0, how, shade);
+  };
+  xs.forEach((x, i) => {
+    zs.forEach((z, j) => {
+      const x1 = xs[i + 1], z1 = zs[j + 1];
+      lay(x - half, x + half, z - half, z + half, { tone: [0.8, 0.785, 0.75], dv: (z + half) / FLAG_TILE });
+      if (x1 !== undefined) lay(x + half, x1 - half, z - half, z + half, { tone: PAVE_BAND, dv: (z + half) / FLAG_TILE });
+      if (z1 !== undefined) lay(x - half, x + half, z + half, z1 - half, { turn: true, tone: PAVE_BAND, dv: -(x - half) / FLAG_TILE });
+      if (x1 === undefined || z1 === undefined) return;
+      const wayEast = z < 0 && z1 > 0, waySouth = x < 0 && x1 > 0;
+      if (wayEast || waySouth) {
+        lay(x + half, x1 - half, z + half, z1 - half, { turn: waySouth, tone: PAVE_WAY, dv: (waySouth ? -(x + half) : z + half) / FLAG_TILE });
+        return;
+      }
+      const odd = (i + j) & 1;
+      const tone = PAVE_BAY[odd]!;
+      const k = 0.965 + latticeHash(i * 5 + 3, j * 7 + 41) * 0.07;
+      lay(x + half, x1 - half, z + half, z1 - half, {
+        turn: odd === 1, tone: [tone[0] * k, tone[1] * k, tone[2] * k], du: latticeHash(i + 60, j),
+        dv: (odd ? -(x + half) : z + half) / FLAG_TILE,
+      });
+    });
+  });
+  return out;
 }
 
 /** Open walled court with cooking benches along the walls (Yechezkel 46:21–24). */
@@ -4866,6 +4993,13 @@ const HERODIAN_EAST_EDGE = 269.85;
 
 interface WaterRow { north: P2; south: P2; y: number }
 
+/** Where the stream leaves the eastern wall at `edge`, in amos: its line, the level of the sill under the fall, and half the width of its two piers. */
+function streamOutlet(edge: number): { z: number; sill: number; half: number } {
+  const { z } = reaches(257, edge - 2.6, () => 0).at(-1)!;
+  const sill = terrainHeightAt((edge + 1.3) * AMAH + 2.4, z * AMAH) / AMAH + 0.22;
+  return { z, sill, half: streamHalfWidth(edge) * 1.35 + 2.4 };
+}
+
 /** Rows across the stream, resampled so that no strip is longer than `stepLength`. */
 function rowsOf(points: readonly Reach[], stepLength = 1.5): WaterRow[] {
   const [north, south] = banks(points.map((p) => ({ ...p, half: p.half - CLEARANCE })));
@@ -4933,7 +5067,105 @@ function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void 
   }
 }
 
-function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
+/** Profile of a stream bank from the bed outwards: metres from the edge of the water, metres over it, and shade. */
+const BANK = [[-0.3, -0.14, 0.42], [0.14, 0.03, 0.46], [0.5, 0.2, 0.74], [1.35, 0.14, 0.95], [2.7, -0.6, 1]] as const;
+
+/** One row across the stream, in metres: the edges of the water, its level, and how far it still runs above ground (0..1). */
+interface BankRow { north: P2; south: P2; y: number; rise: number }
+
+/**
+ * Bed and banks of rock along the stream, and a rim round the pool under the fall. The crest follows the water.
+ * The foot goes under the lowest ground beside it, further out where the hillside falls away below the stream, so
+ * the water runs in a channel on every slope and never as a ribbon on top of it.
+ */
+export function layStreamBanks(
+  rows: readonly BankRow[],
+  pool: { x: number; z: number; rx: number; rz: number; y: (x: number, z: number) => number },
+  ground: { top: (x: number, z: number) => number; low: (x: number, z: number) => number } = { top: gradedTerrainHeightAt, low: polarGridMinHeightAt },
+): ShadedFaces {
+  const out = new ShadedFaces();
+  interface Corner { p: P3; uv: P2; tint: P3 }
+  const corner = (x: number, z: number, water: number, k: number, d: number, along: number, rise: number, seed: number, drop: number): Corner => {
+    const [, over, shade] = BANK[k]!;
+    const roll = latticeHash(seed, k * 13 + 5);
+    let y = water + over;
+    if (k >= 2) {
+      const low = ground.low(x, z);
+      if (k === 4) y = low - 0.6;
+      else {
+        const top = ground.top(x, z);
+        const crest = Math.max(top + over, k === 2 ? water + over : lerp(top + over, water + over, drop > 0.4 ? 0.45 : 0));
+        y = lerp(low - 0.6, crest + (roll - 0.4) * 0.22, rise);
+      }
+    }
+    const tone = shade * (0.86 + latticeHash(seed + 7, k) * 0.14);
+    return { p: [x, y, z], uv: [along / 3.4, d / 3.4], tint: [tone, tone * 0.97, tone * 0.91] };
+  };
+  const strip = (a: readonly Corner[], b: readonly Corner[], turn: number): void => {
+    for (let k = 0; k + 1 < a.length; k++) {
+      const [p, q, r, t] = [a[k]!, b[k]!, b[k + 1]!, a[k + 1]!];
+      for (const tri of (k + turn) % 2 ? [[p, q, r], [p, r, t]] : [[p, q, t], [q, r, t]]) {
+        out.face(tri.map((c) => c.p), tri.map((c) => c.uv), tri.map((c) => c.tint), [0, 1, 0]);
+      }
+    }
+  };
+  const inPool = (x: number, z: number): boolean => Math.hypot((x - pool.x) / pool.rx, (z - pool.z) / pool.rz) < 0.96;
+
+  let along = 0;
+  let before: Corner[][] | undefined;
+  rows.forEach((row, j) => {
+    const last = rows[j - 1];
+    const cx = (row.north[0] + row.south[0]) / 2, cz = (row.north[1] + row.south[1]) / 2;
+    if (last) along += Math.hypot(cx - (last.north[0] + last.south[0]) / 2, cz - (last.north[1] + last.south[1]) / 2);
+    if (inPool(cx, cz)) return;
+    const wide = Math.hypot(row.north[0] - row.south[0], row.north[1] - row.south[1]);
+    // Small banks where the stream is small.
+    const size = lerp(0.6, 1.15, smooth(wide, 1, 6));
+    const here = ([[row.north, row.south, 1], [row.south, row.north, 2]] as const).map(([edge, other, bank]) => {
+      const n: P2 = [(edge[0] - other[0]) / wide, (edge[1] - other[1]) / wide];
+      const drop = Math.max(0, row.y - ground.low(edge[0] + n[0] * size * 2, edge[1] + n[1] * size * 2) - 0.5);
+      return BANK.map(([o], k) => {
+        const seed = j * 4 + bank;
+        // The edge of the bank wanders slowly along the stream, with a little unevenness on every stone.
+        const wander = k < 2 ? 0 : ((smoothNoise(along / 6.5 + k * 0.4, bank * 37) - 0.5) * 0.8 + (latticeHash(seed, k + 3) - 0.5) * 0.2) * o * size;
+        const d = o * size + (k === 4 ? drop * 1.35 : k === 3 ? drop * 0.35 : 0) + wander;
+        return corner(edge[0] + n[0] * d, edge[1] + n[1] * d, row.y, k, d, along, row.rise, seed, drop);
+      });
+    });
+    if (before) {
+      here.forEach((bank, b) => strip(before![b]!, bank, j));
+      // The bed between the two banks.
+      out.face(
+        [before[0]![0]!.p, here[0]![0]!.p, here[1]![0]!.p, before[1]![0]!.p],
+        [[along / 3.4 - 0.4, 0], [along / 3.4, 0], [along / 3.4, wide / 3.4], [along / 3.4 - 0.4, wide / 3.4]],
+        [before[0]![0]!.tint, here[0]![0]!.tint, here[1]![0]!.tint, before[1]![0]!.tint], [0, 1, 0]);
+    }
+    before = here;
+  });
+
+  // The rim of the pool, open where the stream leaves it.
+  const exit = rows.find((row) => !inPool((row.north[0] + row.south[0]) / 2, (row.north[1] + row.south[1]) / 2));
+  const n = 26;
+  let rim: Corner[] | undefined;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, seed = 9000 + (i % n) * 3;
+    const u: P2 = [Math.cos(a), Math.sin(a)];
+    const edge: P2 = [pool.x + u[0] * pool.rx, pool.z + u[1] * pool.rz];
+    const gap = exit && Math.hypot(edge[0] - (exit.north[0] + exit.south[0]) / 2, edge[1] - (exit.north[1] + exit.south[1]) / 2)
+      < Math.hypot(exit.north[0] - exit.south[0], exit.north[1] - exit.south[1]) * 0.62;
+    if (gap) { rim = undefined; continue; }
+    const water = pool.y(edge[0], edge[1]);
+    const here = BANK.map(([o], k) => {
+      const d = o * 0.62 + (k < 2 ? 0 : (latticeHash(seed, k) - 0.5) * 0.2 * k);
+      return corner(edge[0] + u[0] * d, edge[1] + u[1] * d, water, k, d, (i / n) * 9, 1, seed, 0);
+    });
+    if (rim) strip(rim, here, i);
+    rim = here;
+  }
+  return out;
+}
+
+function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder, bedrock: THREE.Material): Updater[] {
   const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.48, shallowColor: '#48b8b8', doubleSide: false, noPointLights: true, floorColor: '#1f5a60' });
   const ulamWater = createPropheticWaterMaterial({ scale: [3.6, 2.2], flow: [0, 0.85], ripple: 0.32, foam: 0.36, clarity: 0.50, deepColor: '#0e8e9e', shallowColor: '#5cf0ea', doubleSide: false, noPointLights: true, floorColor: '#1b6d78' });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.80, clarity: 0.68, deepColor: '#1c9aa8', shallowColor: '#c4f8f4', doubleSide: true, noPointLights: true, floorColor: '#267882' });
@@ -4987,7 +5219,8 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
     const brink = (-3.5 + COURT_WATER) * AMAH;
     const foot = terrainHeightAt(start + 2.4, zs * AMAH);
     const fallX = (drop: number) => start + Math.min(0.55, Math.sqrt(Math.max(0, drop)) * 0.4) + drop * 0.075;
-    const fall: WaterRow[] = [-0.35, ...range(40).map((i) => (i / 39) * (brink - foot + 0.6))].map((drop) => {
+    // It goes on under the ground, because the hill lies lower beside the Temple when the amah is longer.
+    const fall: WaterRow[] = [-0.35, ...range(48).map((i) => (i / 47) * (brink - foot + 8.5))].map((drop) => {
       const x = (drop < 0 ? start + drop : fallX(drop)) / AMAH;
       const y = (brink - Math.max(0, drop)) / AMAH;
       return { north: [x, zs - half * (1 + Math.max(0, drop) * 0.012)], south: [x, zs + half * (1 + Math.max(0, drop) * 0.012)], y };
@@ -5003,9 +5236,26 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
       const wingOut = half * 1.35 + 2.4;
       oKit.box('limestone', x0, x1 + 0.55, footAmah - 2.5, -3.45, zs - wingOut, zs + wingOut);
       oKit.box('limestone', x1, x1 + 2.2, footAmah - 2.2, footAmah + 0.22, zs - wingOut - 0.6, zs + wingOut + 0.6);
+      // A wider foundation course below the apron, as at the foot of the wall on both sides.
+      oKit.box('limestone', x1, x1 + 2.9, footAmah - 5, footAmah - 0.25, zs - wingOut - 1.5, zs + wingOut + 1.5);
+      // Stone darkened by the spray behind the falling water.
+      const wet = x1 + 0.55 + 0.03;
+      oKit.quad('wetStone', [[wet, footAmah + 0.22, zs - wingIn], [wet, footAmah + 0.22, zs + wingIn], [wet, -4.1, zs + half * 1.05], [wet, -4.1, zs - half * 1.05]], [wet + 5, -9, zs]);
       for (const s of signs) {
         const [wz0, wz1] = side(s, wingIn, wingOut);
-        oKit.box('limestone', x1, x1 + 1.5, footAmah - 1.8, -3.5, wz0 + zs, wz1 + zs);
+        const wing = (y0: number, y1: number, out: number, grow: number): void =>
+          oKit.box('limestone', x1, x1 + out, y0, y1, wz0 + zs - (s < 0 ? grow : 0), wz1 + zs + (s > 0 ? grow : 0));
+        wing(footAmah - 1.8, -3.5, 1.5, 0);
+        wing(footAmah - 1.8, footAmah + 2.6, 2.3, 1);
+        wing(footAmah - 1.8, footAmah + 5, 1.9, 0.5);
+        // The sill and the string course of the retaining wall go on round the two piers.
+        const inner = s < 0 ? wz1 + zs : wz0 + zs;
+        const outer = s < 0 ? wz0 + zs : wz1 + zs;
+        for (const [y0, y1, out] of [[-22.7, -21.6, 1.95], [-21.6, -21.15, 1.75], [-7.5, -6.7, 1.8], [-6.7, -6, 2.1]] as const) {
+          if (y0 < footAmah + 5.4) continue;
+          const [p, q] = s < 0 ? [outer - (out - 1.5), inner] : [inner, outer + (out - 1.5)];
+          oKit.box('limestone', x1, x1 + out, y0, y1, p, q);
+        }
       }
       for (const [x, out] of [[x0, -1], [x1, 1]] as const) {
         const at = (z: number, y: number): P3 => [x + out * 0.03, y, z];
@@ -5057,14 +5307,20 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   const end = rows.at(-1)!;
   const sink = (x: number, z: number) => THREE.MathUtils.smoothstep(
     Math.hypot(x / AMAH - (end.north[0] + end.south[0]) / 2, z / AMAH - (end.north[1] + end.south[1]) / 2), 0, 40);
+  // The hills keep their size when the length of the amah changes and the group is scaled, so the ground under the
+  // stream is read where the group stands in the world and brought back into its own metres.
+  const seat = { scale: 1, x: 0, y: 0, z: 0 };
+  const onGround = (height: (x: number, z: number) => number) => (x: number, z: number): number =>
+    (height(seat.x + seat.scale * x, seat.z + seat.scale * z) - seat.y) / seat.scale;
+  const groundTop = onGround(gradedTerrainHeightAt), groundLow = onGround(polarGridMinHeightAt);
   const rowGroundY = (row: WaterRow): number => {
     let top = -Infinity;
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-      const wx = AMAH * lerp(row.north[0], row.south[0], t);
-      const wz = AMAH * lerp(row.north[1], row.south[1], t);
+      const wx = seat.x + seat.scale * AMAH * lerp(row.north[0], row.south[0], t);
+      const wz = seat.z + seat.scale * AMAH * lerp(row.north[1], row.south[1], t);
       top = Math.max(top, gradedTerrainHeightAt(wx, wz));
     }
-    return top;
+    return (top - seat.y) / seat.scale;
   };
   const riverRowHeights = new Float32Array(rows.length);
   const refreshRowHeights = (): void => {
@@ -5080,18 +5336,20 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   });
   lay(riverGeo, river);
 
+  const POOL_SEGMENTS = 24;
+  const pool = {
+    x: landing * AMAH, z: zs * AMAH, rx: half * 2.4 * AMAH, rz: half * 2.2 * AMAH,
+    y: (x: number, z: number): number => groundTop(x, z) + 0.25,
+  };
   // Subtle wet-stone plunge-pool & radial aerated foam disc at the waterfall landing (merged into `rapid`, zero extra draw calls/lights).
   {
-    const segs = 24;
-    const poolRx = half * 2.4 * AMAH;
-    const poolRz = half * 2.2 * AMAH;
-    const cx = landing * AMAH;
-    const cz = zs * AMAH;
+    const segs = POOL_SEGMENTS;
+    const { x: cx, z: cz, rx: poolRx, rz: poolRz } = pool;
     const pPos = new Float32Array((segs + 1) * 3);
     const pUv = new Float32Array((segs + 1) * 2);
     const pIdx: number[] = [];
     pPos[0] = cx;
-    pPos[1] = terrainHeightAt(cx, cz) + 0.30;
+    pPos[1] = pool.y(cx, cz) + 0.05;
     pPos[2] = cz;
     pUv[0] = 0;
     pUv[1] = 0;
@@ -5101,7 +5359,7 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
       const pz = cz + Math.sin(a) * poolRz;
       const v = i + 1;
       pPos[v * 3] = px;
-      pPos[v * 3 + 1] = terrainHeightAt(px, pz) + 0.25;
+      pPos[v * 3 + 1] = pool.y(px, pz);
       pPos[v * 3 + 2] = pz;
       pUv[v * 2] = Math.cos(a) * poolRx;
       pUv[v * 2 + 1] = Math.sin(a) * poolRz;
@@ -5138,6 +5396,7 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
     });
   }
   let riverMesh: THREE.Mesh | undefined;
+  let fallingMesh: THREE.Mesh | undefined;
   for (const [name, material] of sheets) {
     material.forceSinglePass = true;
     const geos = laid.get(material)!;
@@ -5150,11 +5409,26 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
     mesh.userData.shadowWidth = NO_SHADOW;
     mesh.renderOrder = 5;
     if (name === 'river') riverMesh = mesh;
+    if (name === 'falling') fallingMesh = mesh;
     group.add(mesh);
   }
+  // Bed and banks. They are laid again when the ground changes, like the water in them.
+  const layBanks = (): THREE.BufferGeometry => layStreamBanks(rows.map(({ north, south }, j): BankRow => {
+    const rise = sink(AMAH * (north[0] + south[0]) / 2, AMAH * (north[1] + south[1]) / 2);
+    return {
+      north: [north[0] * AMAH, north[1] * AMAH], south: [south[0] * AMAH, south[1] * AMAH],
+      y: riverRowHeights[j]! + lerp(-0.45, 0.24, rise), rise,
+    };
+  }), pool, { top: groundTop, low: groundLow }).build();
+  const banksMesh = tagSource(new THREE.Mesh(layBanks(), bedrock), 'prophetic_spring');
+  banksMesh.name = 'stream-bed-and-banks';
+  banksMesh.receiveShadow = true;
+  banksMesh.userData.shadowWidth = NO_SHADOW;
+  group.add(banksMesh);
   const boulderMat = new THREE.Matrix4();
   const reseatOuterStream = (): void => {
     refreshRowHeights();
+    relayGeometry(banksMesh.geometry, layBanks());
     if (riverMesh) {
       const pos = riverMesh.geometry.getAttribute('position');
       for (let j = 0; j < rows.length; j++) {
@@ -5170,13 +5444,21 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
       riverMesh.geometry.computeVertexNormals();
       riverMesh.geometry.computeBoundingSphere();
     }
+    if (fallingMesh) {
+      // The pool is the last part of the falling sheet: its middle, then its edge.
+      const pos = fallingMesh.geometry.getAttribute('position');
+      const first = pos.count - POOL_SEGMENTS - 1;
+      for (let v = first; v < pos.count; v++) pos.setY(v, pool.y(pos.getX(v), pos.getZ(v)) + (v === first ? 0.05 : 0));
+      pos.needsUpdate = true;
+      fallingMesh.geometry.computeBoundingSphere();
+    }
     group.traverse((obj) => {
-      if (!(obj instanceof THREE.InstancedMesh) || obj.name !== 'boulder') return;
+      if (!(obj instanceof THREE.InstancedMesh) || !isReseated(obj.name)) return;
       for (let i = 0; i < obj.count; i++) {
         obj.getMatrixAt(i, boulderMat);
         const e = boulderMat.elements;
         const sy = Math.hypot(e[4]!, e[5]!, e[6]!);
-        e[13] = gradedTerrainHeightAt(e[12]!, e[14]!) + sy * 0.1;
+        e[13] = groundTop(e[12]!, e[14]!) + sy * 0.1;
         obj.setMatrixAt(i, boulderMat);
       }
       obj.instanceMatrix.needsUpdate = true;
@@ -5184,7 +5466,13 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
     });
   };
   onTerrainGradeChange(reseatOuterStream);
-  return sheets.map(([, material]) => (elapsed) => material.update(elapsed));
+  const followScale = (): void => {
+    const e = group.matrixWorld.elements;
+    if (e[0] === seat.scale && e[12] === seat.x && e[13] === seat.y && e[14] === seat.z) return;
+    Object.assign(seat, { scale: e[0], x: e[12], y: e[13], z: e[14] });
+    reseatOuterStream();
+  };
+  return [followScale, ...sheets.map(([, material]) => (elapsed: number) => material.update(elapsed))];
 }
 
 // ---------------------------------------------------------------------------
@@ -5467,6 +5755,48 @@ export function buildArea(architecture: THREE.Group, ...area: Parameters<AreaBui
   return build(...area);
 }
 
+/** Put newly laid faces into a geometry that the engine already knows. */
+function relayGeometry(geometry: THREE.BufferGeometry, relaid: THREE.BufferGeometry): void {
+  geometry.dispose();
+  for (const name of ['position', 'normal', 'uv', 'color']) geometry.setAttribute(name, relaid.getAttribute(name));
+  geometry.setIndex(relaid.index);
+  geometry.clearGroups();
+  geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
+}
+
+/**
+ * Facing and rock collar, in world metres, of the foundation that carries the enclosure where a longer amah takes it
+ * past the Herodian East Wall. `outer` and `top` are the faces and the top of that foundation in metres of the group.
+ */
+export function layFoundationDressing(scale: number, outer: number, top: number, outlet: { z: number; half: number }): [ShadedFaces, ShadedFaces] {
+  const pivot = SCALE_PIVOT_METERS[0];
+  // Three centimetres in front of the plain foundation.
+  const [east, half, crest] = [pivot + (outer - pivot) * scale + 0.03, outer * scale + 0.03, top * scale];
+  const inner = 118; // under the esplanade, west of the Herodian East Wall
+  const runE = new WallRun([east, -half], [east, half], -1);
+  const runN = new WallRun([inner, -half], [east, -half], -1);
+  const runS = new WallRun([inner, half], [east, half], 1);
+  const [dressing, collar] = [new ShadedFaces(), new ShadedFaces()];
+  const mitre = mitreBetween(runE, runN);
+  const ceiling = crest - CORNICE_DROP - 0.4;
+  // The pier under the outlet of the stream stands against the eastern side.
+  const mid = half + outlet.z * AMAH * scale, wide = (outlet.half + 0.4) * AMAH * scale;
+  dressWall(dressing, runE, crest, { start: mitre, stop: mitre, blocked: [[mid - wide - 1, mid + wide + 1]], corniceGaps: [[mid - wide, mid + wide]] });
+  laySocle(dressing, runE, SOCLE_CORNER, mid - wide, 0.55, 12, ceiling);
+  laySocle(dressing, runE, mid + wide, runE.len - SOCLE_CORNER, 0.55, 12, ceiling);
+  layCollar(collar, runE, 0, mid - wide - 1.4, 'corner');
+  layCollar(collar, runE, mid + wide + 1.4, runE.len, 'buried', 'corner');
+  for (const [run, south] of [[runN, false], [runS, true]] as const) {
+    dressWall(dressing, run, crest, { start: 'cap', stop: mitre });
+    laySocle(dressing, run, 0, run.len - SOCLE_CORNER, 0.55, 8, ceiling);
+    laySocleCorner(dressing, run, true, runE, south, 0.55, ceiling);
+    layCollar(collar, run, 6, run.len, 'buried', 'corner');
+    layCollarCorner(collar, run, true, runE, south);
+  }
+  return [dressing, collar];
+}
+
 /** The group 'ulam_steps_12' can be hidden for another shittah. */
 export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
   const group = new THREE.Group();
@@ -5571,7 +5901,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
               mesh.matrixAutoUpdate = false;
               mesh.updateMatrix();
               mesh.userData.shadowWidth = width;
-              mesh.userData.architecturalInstances = count > 1;
+              mesh.userData.architecturalInstances = count > 1 && !isReseated(ornamentName);
               tagSource(mesh, groupSource);
               return mesh;
             };
@@ -5639,6 +5969,12 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
   });
   outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
+  // Its own mesh, because the pooled paving carries no tints. It lies at the level of the court, so it stays in every reading.
+  const courtPaving = tagSource(new THREE.Mesh(layCourtPaving().build(), palette.getVertexAO('pave', true)), 'outer_court_ritzpah');
+  courtPaving.name = 'outer-court-paving';
+  courtPaving.receiveShadow = true;
+  courtPaving.userData.shadowWidth = NO_SHADOW;
+  group.add(courtPaving);
   innerArea('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
   for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
   // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
@@ -5691,7 +6027,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     });
   }
   const updaters: Updater[] = [];
-  innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)), EXTERIOR_INNER_MATS);
+  innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make, bedrockMaterial(materials, 'Stream bed rock'))), EXTERIOR_INNER_MATS);
   flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
   flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
   // These area outlines are already in metres, with identity local transforms (including spring outlets).
@@ -5750,11 +6086,16 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     const botY = -135 * AMAH;
     const h = topY - botY;
     const cy = (topY + botY) * 0.5;
+    const outlet = streamOutlet(HERODIAN_EAST_EDGE);
     const parts = [
       new THREE.BoxGeometry(outerM * 2, h, thickM).translate(0, cy, -outerM + thickM * 0.5),
       new THREE.BoxGeometry(outerM * 2, h, thickM).translate(0, cy, outerM - thickM * 0.5),
       new THREE.BoxGeometry(thickM, h, (outerM - thickM) * 2).translate(-outerM + thickM * 0.5, cy, 0),
       new THREE.BoxGeometry(thickM, h, (outerM - thickM) * 2).translate(outerM - thickM * 0.5, cy, 0),
+      // Pier that carries the channel out to the outlet of the stream, which is made for the wall of the 48 cm amah.
+      ...([[250, HERODIAN_EAST_EDGE + 1.1, -3.55, outlet.half], [HERODIAN_EAST_EDGE + 1, HERODIAN_EAST_EDGE + 3.6, outlet.sill + 0.1, outlet.half + 1.6]] as const)
+        .map(([x0, x1, top, wide]) => new THREE.BoxGeometry((x1 - x0) * AMAH, top * AMAH - botY, wide * 2 * AMAH)
+          .translate((x0 + x1) / 2 * AMAH, (top * AMAH + botY) / 2, outlet.z * AMAH)),
     ].map((g) => {
       const nonIdx = g.index ? g.toNonIndexed() : g;
       if (nonIdx !== g) g.dispose();
@@ -5772,6 +6113,30 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     skirt.receiveShadow = true;
     skirt.userData.sourceId = 'har_habayis';
     group.add(skirt);
+
+    // Dress the three sides that stand past the Herodian East Wall like the walls beside them: courses, pilasters,
+    // stepped socle and bedrock collar. The ground is only known in world metres, so they are laid there, at the length
+    // of the amah in view, and brought back into the scale of the group. Until then each is a plain box of its size.
+    const dressed = ([['chazon-ish-wall-dressing', palette.get('limestone', true)], ['chazon-ish-wall-bedrock', bedrockMaterial(materials, 'Chazon Ish wall bedrock')]] as const)
+      .map(([name, material]) => {
+        const mesh = tagSource(new THREE.Mesh(new THREE.BoxGeometry(outerM * 0.3, h, outerM * 2.1).translate(outerM, cy, 0), material), 'har_habayis');
+        mesh.name = name;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        mesh.userData.shadowWidth = NO_SHADOW;
+        skirt.add(mesh);
+        return mesh;
+      });
+    let dressedAt = 1;
+    updaters.push(() => {
+      const scale = group.matrixWorld.elements[0]!;
+      if (!skirt.visible || scale === dressedAt || scale <= 1.01) return;
+      dressedAt = scale;
+      layFoundationDressing(scale, outerM, topY, outlet).forEach((faces, i) => {
+        const relaid = faces.build().translate(-SCALE_PIVOT_METERS[0], 0, 0).scale(1 / scale, 1 / scale, 1 / scale).translate(SCALE_PIVOT_METERS[0], 0, 0);
+        relayGeometry(dressed[i]!.geometry, relaid);
+      });
+    });
   }
   updaters.push(...buildLight(group, beams));
   const ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });

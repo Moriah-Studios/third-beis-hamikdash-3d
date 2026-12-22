@@ -216,6 +216,13 @@ function nearWesternGateLane(x: number, z: number, pad: number): boolean {
   return false;
 }
 
+/** On the stepped foot of the outer retaining walls or on the bedrock collar that is laid against it (9.6 m wide). */
+function againstRetainingWall(x: number, z: number, pad: number): boolean {
+  const { nw, ne, se, sw } = HERODIAN_WORLD_METERS;
+  // The western wall is left out: the lanes and arches of the city do reach it.
+  return ([[nw, ne], [ne, se], [se, sw]] as const).some(([a, b]) => nearSegment(x, z, ...a, ...b, 9.6 + pad));
+}
+
 function nearArchaeologicalLandmark(x: number, z: number, pad: number): boolean {
   for (const [x0, x1, z0, z1] of LANDMARK_BOUNDS) {
     if (x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad) return true;
@@ -2024,6 +2031,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       isFarLowRise ||
       nearArchaeologicalLandmark(cx, cz, radius) ||
       nearWesternGateLane(cx, cz, radius) ||
+      againstRetainingWall(cx, cz, radius) ||
       modernPerimeter(true).nearest(cx, cz, radius + 7)
     ) {
       off += n * 4 + triCount * 3;

@@ -13741,6 +13741,7 @@ async function main() {
     await checkUxAuditWave2(vite);
     await checkUxAuditWave3(vite);
     await checkUxAuditWave4(vite);
+    await checkMountGrounding(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -20440,6 +20441,224 @@ async function checkUxAuditWave4(vite) {
     assert.ok(tvSrc.includes(token), `UX-060: scripts/test-visual.mjs missing coverage token "${token}"`);
   }
   console.log(`  PASS  UX Audit Wave 4 (0 <11px fonts, dvh/overscroll, blur cleanup, ${nSrcTotal} sources/${nStories} stories/${nKeilim} Keilim parity, 5×5 visual gate)`);
+}
+
+/** UX-059: the retaining walls, the courts and the stream meet the ground on every terrain that can lie under them. */
+async function checkMountGrounding(vite) {
+  console.log('\nRetaining walls, court paving & stream banks seated in the ground (UX-059)');
+  const THREE_MOD = await import('three');
+  const scene = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { HERODIAN_WORLD_METERS: M } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  const { AMAH: amah } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { SCALE_PIVOT_METERS } = await vite.ssrLoadModule('/src/data/units.ts');
+  const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+  const { WallRun, groundEnvelopeAt } = await vite.ssrLoadModule('/src/builders/mountMasonry.ts');
+  const { buildExistingPlatform } = await vite.ssrLoadModule('/src/builders/existingPlatform.ts');
+  const { buildTempleArchitecture, layCourtPaving, layFoundationDressing, layStreamBanks } = await vite.ssrLoadModule('/src/builders/templeArchitecture.ts');
+  const lib = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+  // The tunnels paint small canvases for their ceilings. They do not matter here.
+  const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+    ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+    : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })), set: () => true });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) } });
+  const [platform, temple] = (() => {
+    try {
+      return [buildExistingPlatform(lib), buildTempleArchitecture(lib)];
+    } finally {
+      if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument);
+      else delete globalThis.document;
+    }
+  })();
+  platform.group.updateMatrixWorld(true);
+  const named = (name) => platform.group.getObjectByName(name) ?? assert.fail(`${name} missing`);
+  const [walls, court, rock, proxy] = ['existing-herodian-walls', 'existing-herodian-esplanade', 'existing-herodian-bedrock', 'existing-herodian-walls: shadow'].map(named);
+  const cast = (mesh, from, to, far) => new THREE_MOD.Raycaster(new THREE_MOD.Vector3(...from), new THREE_MOD.Vector3(...to).normalize(), 0, far).intersectObject(mesh, false);
+  const lowest = (x, z) => Math.min(scene.polarGridMinHeightAt(x, z, false), scene.polarGridMinHeightAt(x, z, true));
+
+  // 1. A viewer on the hillside sees stone from under the lowest ground to over the highest, all along the open walls.
+  const sides = {
+    east: [new WallRun(M.ne, M.se, -1), [[0, 1]]],
+    north: [new WallRun(M.nw, M.ne, -1), [[0, 1]]],
+    south: [new WallRun(M.sw, M.se, 1), [[0.76, 1]]],
+  };
+  let dark = 0, light = 0, columns = 0;
+  for (const [name, [run, spans]] of Object.entries(sides)) {
+    for (const [f0, f1] of spans) {
+      for (let u = f0 * run.len + 4; u < f1 * run.len - 4; u += 9.7) {
+        const [gx, , gz] = run.at(u, 0, 1.7);
+        const ground = groundEnvelopeAt(gx, gz);
+        const back = run.outward.map((v) => -v);
+        const at = (y) => cast(walls, run.at(u, y, 8), back, 9.5)[0];
+        // On the north-west the natural ridge is as high as the court.
+        const [below, over] = [ground.min - 1, ground.max + 0.35].map((y) => at(Math.min(y, scene.APPROACH_LEVEL - 1.4)));
+        assert.ok(below && over, `${name} wall must be closed at its foot at ${u.toFixed(0)} m, from ${ground.min.toFixed(1)} to ${ground.max.toFixed(1)} m`);
+        assert.ok(over.distance < 7.6 || ground.max > -7 || Math.abs(run.at(u, 0, 0)[2] - 10.2 * amah) < 4, `${name} wall must stand on a stepped socle at ${u.toFixed(0)} m`);
+        for (let y = ground.max + 1; y < scene.APPROACH_LEVEL - 1.4; y += 1.6) {
+          const face = at(y);
+          assert.ok(face, `${name} wall must be closed up to the court, open at ${u.toFixed(0)} m, height ${y.toFixed(1)}`);
+          const shadow = cast(proxy, run.at(u, y, 8), back, 9.5)[0];
+          assert.ok(!shadow || shadow.distance > face.distance + 0.1, `The shadow proxy must stay behind the ${name} wall at ${u.toFixed(0)} m, or it shades the wall itself`);
+        }
+        const high = at(ground.max + 5.5);
+        if (!high || ground.max > -14) continue;
+        const shade = (hit) => {
+          const c = walls.geometry.getAttribute('color');
+          return [hit.face.a, hit.face.b, hit.face.c].reduce((sum, i) => sum + c.getX(i) + c.getY(i) + c.getZ(i), 0) / 9;
+        };
+        dark += shade(over);
+        light += shade(high);
+        columns++;
+      }
+    }
+  }
+  assert.ok(columns > 40 && dark / columns < light / columns - 0.05, `Masonry must darken where it meets the ground, got ${(dark / columns).toFixed(2)} against ${(light / columns).toFixed(2)}`);
+
+  // 2. The rock collar has no free edge above ground: an open edge is either against the masonry or under the lowest terrain.
+  const openEdges = (geometry) => {
+    const p = geometry.getAttribute('position'), index = geometry.getIndex();
+    const key = (i) => `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
+    const seen = new Map();
+    for (let t = 0; t < index.count; t += 3) {
+      const tri = [0, 1, 2].map((k) => index.getX(t + k));
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [tri[k], tri[(k + 1) % 3]];
+        const id = [key(a), key(b)].sort().join('|');
+        seen.set(id, seen.has(id) ? null : [a, b]);
+      }
+    }
+    return [...seen.values()].filter(Boolean).flat().map((i) => [p.getX(i), p.getY(i), p.getZ(i)]);
+  };
+  /** Metres outside the line of the outer walls, negative on the court. */
+  const outside = ([x, , z]) => {
+    let near = Infinity, within = false;
+    M.perimeter.forEach(([ax, az], i) => {
+      const [bx, bz] = M.perimeter[(i + 1) % M.perimeter.length];
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      near = Math.min(near, Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)));
+      if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) within = !within;
+    });
+    return within ? -near : near;
+  };
+  const freeEdges = openEdges(rock.geometry);
+  assert.ok(freeEdges.length > 200, 'The bedrock collar must run round the open walls');
+  for (const at of freeEdges) {
+    assert.ok(outside(at) < 1.45 || at[1] <= lowest(at[0], at[2]) + 0.35,
+      `Collar edge hangs ${(at[1] - lowest(at[0], at[2])).toFixed(2)} m over the hillside at ${at.map((v) => v.toFixed(1))}`);
+  }
+  for (const mesh of [rock, walls, court]) assert.equal(mesh.material.side, THREE_MOD.FrontSide, `${mesh.name} must stay FrontSide`);
+  assert.ok(!rock.castShadow && 'TB_NO_POINT_LIGHTS' in rock.material.defines, 'The collar must stay out of the shadow map and of the point lights');
+
+  // 3. Tunnels stay open: the arches of both Chuldah Gates through the facing, and the stairwells in the deck.
+  const [cos, sin] = [sides.south[0].along[0], -sides.south[0].along[1]];
+  for (const [gate, bays] of [[M.doubleGate, [-2.7, 2.7]], [M.tripleGate, [-4.4, 0, 4.4]]]) {
+    for (const u of bays) {
+      const from = [gate[0] + u * cos + 1.2 * sin, -17.5, gate[1] - u * sin + 1.2 * cos];
+      assert.equal(cast(walls, from, [-sin, 0, -cos], 4.6).length, 0, `Chuldah gate bay at ${u} m must stay open through the wall`);
+    }
+    const well = [gate[0] - 78 * sin, scene.APPROACH_LEVEL + 0.6, gate[1] - 78 * cos];
+    assert.equal(cast(court, well, [0, -1, 0], 1.2).length, 0, 'The stairwell of a Chuldah tunnel must stay open in the esplanade');
+  }
+
+  // 4. The paving covers its court once: no hole and no two sheets in one plane.
+  const areaOf = (geometry) => {
+    const p = geometry.getAttribute('position'), index = geometry.getIndex();
+    let sum = 0;
+    for (let t = 0; t < index.count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => index.getX(t + k));
+      sum += Math.abs((p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a)) - (p.getX(c) - p.getX(a)) * (p.getZ(b) - p.getZ(a))) / 2;
+    }
+    return sum;
+  };
+  const paving = new THREE_MOD.Mesh(layCourtPaving().build(), court.material);
+  const whole = 444 * 400 * amah * amah;
+  assert.ok(Math.abs(areaOf(paving.geometry) - whole) < whole * 1e-3, `Outer court paving covers ${areaOf(paving.geometry).toFixed(0)} of ${whole.toFixed(0)} m²`);
+  assert.ok(paving.geometry.getAttribute('position').array.every((v, i) => i % 3 !== 1 || Math.abs(v) < 1e-6), 'Outer court paving must be flush at y = 0');
+  let tested = 0;
+  for (let x = -150; x < 125; x += 8.31) {
+    for (let z = -218; z < 236; z += 9.17) {
+      if (outside([x, 0, z]) > -2 || Math.max(Math.abs(x), Math.abs(z)) < scene.PLATFORM_HALF + 0.5) continue;
+      const wells = [M.doubleGate, M.tripleGate].some(([gx, gz]) => Math.abs(x - gx) < 9 && z < gz - 60 && z > gz - 96);
+      if (wells) continue;
+      const hits = cast(court, [x, scene.APPROACH_LEVEL + 0.02, z], [0, -1, 0], 0.03);
+      assert.ok(hits.length === 1, `Esplanade paving must lie once at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      tested++;
+    }
+  }
+  assert.ok(tested > 500, `Only ${tested} points of the esplanade were tested`);
+
+  // 5. The stream runs in a bed: banks over the water, feet under the ground, on level ground and across a slope.
+  for (const slope of [0, 0.45]) {
+    const hill = (x, z) => -20 - slope * z - 0.05 * x;
+    const rows = Array.from({ length: 30 }, (_, i) => {
+      const x = i * 2, y = Math.max(hill(x, -2), hill(x, 2)) + 0.24;
+      return { north: [x, -2], south: [x, 2], y, rise: 1 };
+    });
+    const banks = layStreamBanks(rows, { x: -9, z: 0, rx: 1.5, rz: 1.5, y: (x, z) => hill(x, z) + 0.25 }, { top: hill, low: hill }).build();
+    const p = banks.getAttribute('position');
+    const mesh = new THREE_MOD.Mesh(banks, rock.material);
+    for (let i = 4; i < 26; i++) {
+      const { y } = rows[i];
+      const bed = cast(mesh, [i * 2 + 0.7, y + 6, 0], [0, -1, 0], 20)[0]?.point.y;
+      assert.ok(bed < y && bed > y - 0.4, `Stream bed must lie just under the water, got ${bed} under ${y}`);
+      for (const s of [-1, 1]) {
+        let crest = -Infinity;
+        for (let d = 2.2; d < 3.6; d += 0.2) crest = Math.max(crest, cast(mesh, [i * 2 + 0.7, y + 6, s * d], [0, -1, 0], 20)[0]?.point.y ?? -Infinity);
+        assert.ok(crest > y, `Bank ${s} must hold the water at row ${i} on a slope of ${slope}`);
+      }
+    }
+    const feet = openEdges(banks).filter(([x, , z]) => x > 1 && x < 57 && Math.abs(z) > 3.4);
+    assert.ok(feet.length > 20 && feet.every(([x, y, z]) => y < hill(x, z)), 'The outer edge of the banks must go into the ground');
+    assert.ok(p.count > 0);
+    banks.dispose();
+  }
+
+  // 6. The hills keep their size when the amah grows, so the stream and its boulders are seated again at every scale.
+  const boulders = [];
+  temple.group.traverse((o) => { if (o.isInstancedMesh && o.name.endsWith('boulder')) boulders.push(o); });
+  const river = temple.group.getObjectByName('water: river');
+  assert.ok(boulders.length > 0 && river, 'The stream must have water and boulders');
+  assert.ok(boulders.every((o) => !o.userData.architecturalInstances), 'The engine must not keep the old placements of boulders that are seated again');
+  const at = new THREE_MOD.Vector3();
+  for (const scale of [1.2, 1.125, 1]) {
+    temple.group.scale.setScalar(scale);
+    temple.group.position.x = SCALE_PIVOT_METERS[0] * (1 - scale);
+    temple.group.updateMatrixWorld(true);
+    temple.update(0, 0);
+    for (const o of boulders) {
+      for (let i = 0; i < o.count; i++) {
+        at.fromArray(o.instanceMatrix.array, i * 16 + 12).applyMatrix4(o.matrixWorld);
+        const over = at.y - scene.gradedTerrainHeightAt(at.x, at.z);
+        assert.ok(Math.abs(over) < 0.5, `A boulder of the stream stands ${over.toFixed(2)} m over the ground at an amah scale of ${scale}`);
+      }
+    }
+    const water = river.geometry.getAttribute('position');
+    for (let i = 1; i < water.count * 0.8; i += 3) {
+      at.fromBufferAttribute(water, i).applyMatrix4(river.matrixWorld);
+      const over = at.y - scene.gradedTerrainHeightAt(at.x, at.z);
+      assert.ok(over > 0.1 && over < 3, `The stream runs ${over.toFixed(2)} m over the ground at x = ${at.x.toFixed(0)}, at an amah scale of ${scale}`);
+    }
+  }
+  temple.dispose();
+
+  // 7. The foundation of a longer amah gets the same socle and collar, seated at that scale.
+  for (const scale of [1.125, 1.2]) {
+    const [dressing, collar] = layFoundationDressing(scale, 252.25 * amah, -5.5 * amah, { z: 10.2, half: 4.2 }).map((faces) => faces.build());
+    const east = -59.52 + (252.25 * amah + 59.52) * scale;
+    const mesh = new THREE_MOD.Mesh(dressing, walls.material);
+    for (const z of [-120, -60, 60, 120]) {
+      const { min, max } = groundEnvelopeAt(east + 1.7, z);
+      for (const y of [min - 1, max + 0.35]) assert.ok(cast(mesh, [east + 8, y, z], [-1, 0, 0], 8.5).length > 0, `Foundation at ${scale} must be closed at its foot at z = ${z}`);
+    }
+    for (const [x, y, z] of openEdges(collar)) {
+      const wall = Math.max(x - east, Math.abs(z) - 252.25 * amah * scale);
+      assert.ok(wall < 1.45 || y <= lowest(x, z) + 0.35, `Collar at ${scale} hangs over the hillside at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+  }
+  paving.geometry.dispose();
+  platform.dispose();
+  lib.dispose();
+  console.log(`  PASS  walls closed from under the lowest to over the highest terrain, ${freeEdges.length / 2} collar edges seated, tunnels open, paving laid once, stream banked`);
 }
 
 main().catch((err) => {

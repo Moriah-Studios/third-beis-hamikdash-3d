@@ -37,6 +37,9 @@ import type { ShittahOptions } from '../data/shittos';
 import { AMAH_TRAKSIN, GALLERY, ezrasNashimGallery, parochesEdgeAt } from '../cinematic/flythrough';
 import type { GalleryPlan } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
+import {
+  SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
+} from './mountMasonry';
 import { tagSource } from '../engine/sourceTags';
 import {
   ERA_BUILDER_VERSION, IndexedDbGeometryCache, canCacheGeometry, cancelEraPrefetch,
@@ -12617,6 +12620,38 @@ function herodianPlatformAndWalls(w: Workshop): void {
   // West upper wall (bend -> nw): 12 amos high, clearing north flank of Kiponus/Wilson
   const uWilUp = project(bend, nw, wilson);
   buildEdgeWall(bend, nw, 12, 0.9, [[0, uWilUp + 10.4]]);
+
+  // 4. Stepped foundation courses and a collar of bedrock where these walls stand on the open slope: the whole eastern
+  // wall except the pier of the Shushan bridge, and the southern wall east of the steps of the Triple Gate.
+  const metres = ([x, z]: Point2): Point2 => [x * AMAH, z * AMAH];
+  const eastRun = new WallRun(metres(pNE), metres(pSE), -1);
+  const southRun = new WallRun(metres(pSW), metres(pSE), 1);
+  const bridge = uShushan * AMAH;
+  const pastSteps = project(pSW, pSE, tripleGate) * AMAH + 17;
+  const [socle, collar] = [new ShadedFaces(), new ShadedFaces()];
+  const ceiling = -2.4;
+  laySocle(socle, eastRun, 1, bridge - 5.2, 0.55, 12, ceiling);
+  laySocle(socle, eastRun, bridge + 5.2, eastRun.len - SOCLE_CORNER, 0.55, 8, ceiling);
+  laySocle(socle, southRun, pastSteps, southRun.len - SOCLE_CORNER, 0.55, 8, ceiling);
+  laySocleCorner(socle, southRun, true, eastRun, true, 0.55, ceiling);
+  layCollar(collar, eastRun, 0, bridge - 6);
+  layCollar(collar, eastRun, bridge + 6, eastRun.len, 'buried', 'corner');
+  layCollar(collar, southRun, pastSteps + 0.6, southRun.len, 'buried', 'corner');
+  layCollarCorner(collar, southRun, true, eastRun, true);
+  const footing = w.ownMaterial(copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial));
+  footing.name = 'sheni-wall-footing';
+  footing.vertexColors = true;
+  footing.defines = { ...footing.defines, TB_NO_POINT_LIGHTS: '' };
+  for (const [faces, material, name] of [
+    [socle, footing, 'sheni-wall-footing'],
+    [collar, w.ownMaterial(bedrockMaterial(w.store.library, 'sheni-wall-bedrock')), 'sheni-wall-bedrock'],
+  ] as const) {
+    const mesh = tagSource(new THREE.Mesh(faces.build(), material), 'herodian_retaining_enclosure');
+    mesh.name = name;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    w.group.add(mesh);
+  }
 }
 
 /**
