@@ -1172,7 +1172,11 @@ function splitDevirCeiling(architecture: THREE.Group, variants: ShittahControlle
 }
 
 /** Export the groups as binary glTF. Changes to the scene are undone afterwards. */
-async function exportModel(roots: THREE.Object3D[], { maxTextureSize = 1024 }: ExportOptions = {}): Promise<ArrayBuffer> {
+async function exportModel(
+  roots: THREE.Object3D[],
+  { maxTextureSize = 1024 }: ExportOptions = {},
+  renderer?: THREE.WebGLRenderer,
+): Promise<ArrayBuffer> {
   if (!Number.isSafeInteger(maxTextureSize) || maxTextureSize < 1) throw new Error('Invalid maxTextureSize');
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
   const materials = new Set<THREE.Material>();
@@ -1247,7 +1251,39 @@ async function exportModel(roots: THREE.Object3D[], { maxTextureSize = 1024 }: E
         }
       }
     }
-    const result = await new GLTFExporter().parseAsync(roots, {
+    const exporter = new GLTFExporter();
+    if (renderer) {
+      const isWebGPU = (renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer === true;
+      exporter.setTextureUtils({
+        async decompress(texture: THREE.CompressedTexture, max?: number) {
+          const prevSize = renderer.getSize(new THREE.Vector2());
+          const prevDpr = renderer.getPixelRatio();
+          const prevStyleW = renderer.domElement.style.width;
+          const prevStyleH = renderer.domElement.style.height;
+          const prevTarget = renderer.getRenderTarget();
+          const prevToneMapping = renderer.toneMapping;
+          try {
+            renderer.setRenderTarget(null);
+            renderer.setPixelRatio(1);
+            if (isWebGPU) {
+              const WebGPUTextureUtils = await import('three/examples/jsm/utils/WebGPUTextureUtils.js');
+              return await WebGPUTextureUtils.decompress(texture, max, renderer as never);
+            }
+            renderer.toneMapping = THREE.NoToneMapping;
+            const WebGLTextureUtils = await import('three/examples/jsm/utils/WebGLTextureUtils.js');
+            return WebGLTextureUtils.decompress(texture, max, renderer);
+          } finally {
+            renderer.toneMapping = prevToneMapping;
+            renderer.setPixelRatio(prevDpr);
+            renderer.setSize(prevSize.x, prevSize.y, false);
+            renderer.domElement.style.width = prevStyleW;
+            renderer.domElement.style.height = prevStyleH;
+            renderer.setRenderTarget(prevTarget);
+          }
+        },
+      } as never);
+    }
+    const result = await exporter.parseAsync(roots, {
       binary: true,
       onlyVisible: true,
       maxTextureSize,
@@ -4553,7 +4589,7 @@ async function boot(): Promise<Temple> {
             try {
               const pivot = keilimStage?.group.getObjectByName('KeilimStudioPivot') ?? keilimStage?.group;
               if (!pivot) throw new Error('Keilim stage unavailable');
-              const buf = await exportModel([pivot]);
+              const buf = await exportModel([pivot], undefined, engine.renderer);
               const url = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
               const link = document.createElement('a');
               link.href = url;
@@ -5510,7 +5546,7 @@ async function boot(): Promise<Temple> {
   const exportGLB = (opts?: ExportOptions) => capture(async () => {
     if (pending.size) await settleScene();
     prepareFigures();
-    return exportModel(modelRoots.filter((root) => root !== beams && root.visible), opts);
+    return exportModel(modelRoots.filter((root) => root !== beams && root.visible), opts, engine.renderer);
   });
   const exportSharedLayerGLB: TempleAppApi['exportSharedLayerGLB'] = (id, opts) => capture(async () => {
     if (id !== 'terrain_jerusalem') throw new Error('Unknown shared layer: ' + id);
@@ -5534,7 +5570,7 @@ async function boot(): Promise<Temple> {
       terrain.setNearGroundCoverVisible(true);
       visibility.enabled = false;
       update(overview);
-      return await exportModel([terrain.group, jerusalemCity.group], opts);
+      return await exportModel([terrain.group, jerusalemCity.group], opts, engine.renderer);
     } finally {
       visibility.enabled = enabled;
       terrain.setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');
@@ -5552,7 +5588,7 @@ async function boot(): Promise<Temple> {
       variants.apply({ ...DEFAULT_SHITTAH, ...VARIANT_OPTIONS[id] });
       const group = variants.group.children.find((child) => child.name === id || child.name === 'Variant: ' + id);
       if (!group?.visible) throw new Error('Missing variant: ' + id);
-      return await exportModel([group], opts);
+      return await exportModel([group], opts, engine.renderer);
     } finally {
       variants.apply(shittah);
     }
@@ -5591,7 +5627,7 @@ async function boot(): Promise<Temple> {
           undo.push(() => { node.visible = false; });
         }
       });
-      return await exportModel(roots, opts);
+      return await exportModel(roots, opts, engine.renderer);
     } finally {
       for (const restore of undo.reverse()) restore();
       applyShittah(previous);
@@ -7758,7 +7794,7 @@ async function boot(): Promise<Temple> {
         stage.load(id);
         stage.group.updateMatrixWorld(true);
         const pivot = stage.group.getObjectByName('KeilimStudioPivot') ?? stage.group;
-        return await exportModel([pivot], opts);
+        return await exportModel([pivot], opts, engine.renderer);
       } finally {
         stage.dispose();
       }

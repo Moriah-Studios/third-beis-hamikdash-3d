@@ -132,7 +132,8 @@ function offlineManifest(): Plugin {
           shared.add(rel);
         }
       }
-      const desktopTex = await collectPublicAssets(this.fs, `${publicDir}/textures`, 'textures');
+      // The `.ktx2` pilot (`?ktx2=1`) duplicates textures that are here as `.webp`, so the offline pack leaves it out.
+      const desktopTex = (await collectPublicAssets(this.fs, `${publicDir}/textures`, 'textures')).filter((rel) => !rel.endsWith('.ktx2'));
       const mobileTex = desktopTex.map((rel) => emittedMobileTex.get(rel) ?? rel);
       const hdModels = await collectPublicAssets(this.fs, `${publicDir}/models/hd`, 'models/hd');
       const liteModels = await collectPublicAssets(this.fs, `${publicDir}/models/lite`, 'models/lite');
@@ -678,7 +679,7 @@ export default defineConfig({
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
-            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*(?:\/GLTFExporter\.js$|\/three\.webgpu(?:\.nodes)?\.js$|\/three\.tsl\.js$|\/tsl\/|\/LightProbeGrid\.js$))/ },
+            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*(?:\/GLTFExporter\.js$|\/WebG(?:L|PU)TextureUtils\.js$|\/three\.webgpu(?:\.nodes)?\.js$|\/three\.tsl\.js$|\/tsl\/|\/LightProbeGrid\.js$|\/(?:KTX2Loader|WorkerPool|ktx-parse\.module|zstddec\.module)\.js$))/ },
             { name: 'three-webgpu', test: /\/node_modules\/three\/(?:build\/three\.(?:webgpu(?:\.nodes)?|tsl)\.js|examples\/jsm\/tsl\/|examples\/jsm\/lighting\/LightProbeGrid\.js$)/ },
             { name: 'webgpu-tsl', test: /\/src\/(?:engine\/webgpuRuntime|materials\/tslShaders)\.ts$/ },
             // Static imports, preloaded in parallel with the entry. Reuse the model across HUD-only releases.

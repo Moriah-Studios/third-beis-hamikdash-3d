@@ -63,7 +63,7 @@ export interface LoadPhotorealisticOptions {
   deferInterior?: boolean;
   /** Boot high/ultra immediately on 512 px exterior copies, then call `upgradeExteriorPhotos()` after frame 1. */
   progressiveExterior?: boolean;
-  /** Optional KTX2 pre-compressed texture allowlist (`true` probes `.ktx2` before `.webp` fallback). */
+  /** KTX2 textures to use in place of `.webp`: `true` for `KTX2_PILOT_TEXTURES`, or a list of base names. */
   ktx2?: boolean | Iterable<string>;
 }
 
@@ -198,6 +198,7 @@ export function disposeSharedDetailMaps(): void {
   for (const t of ownedDetailTextures) disposeTextureAndBitmap(t);
   ownedDetailTextures.clear();
   resetSharedDetailMaps();
+  disposeKtx2Loader();
 }
 
 /** Close an `ImageBitmap` backing `tex` (when not still referenced in `keepImages`) and dispose the GPU texture. */
@@ -219,21 +220,47 @@ function disposeTextureAndBitmap(tex: THREE.Texture | null | undefined, keepImag
 // Optional Lazy KTX2 Loader Hook
 // ---------------------------------------------------------------------------
 
-type KTX2LoaderLike = THREE.Loader<THREE.CompressedTexture> & {
+type KTX2LoaderLike = {
   setTranscoderPath(path: string): KTX2LoaderLike;
   setWorkerLimit(limit: number): KTX2LoaderLike;
   detectSupport(renderer: THREE.WebGLRenderer): KTX2LoaderLike;
+  /** Fetches the transcoder. `parse()` calls it too. */
+  init(): Promise<void>;
+  parse(buffer: ArrayBuffer, onLoad: (texture: THREE.CompressedTexture) => void, onError: (error: unknown) => void): void;
   dispose(): void;
 };
 
+/**
+ * Exterior stone with a `.ktx2` in `public/textures/`, used with `?ktx2=1`. Write the files with
+ * `scripts/optimize-textures.mjs --ktx2 --only=...`; their rows are stored bottom first, see `tryLoadKtx2Texture`.
+ *
+ * A tile may only be listed together with its `-normal` and `-ormh` maps. Without that pair the maps are derived from
+ * the photograph (`derive`), and the pixels of a compressed texture cannot be read back.
+ */
+export const KTX2_PILOT_TEXTURES: readonly string[] = [
+  'jerusalem-limestone-ashlar', 'jerusalem-limestone-ashlar-normal', 'jerusalem-limestone-ashlar-ormh',
+  'courtyard-pavement', 'courtyard-pavement-normal', 'courtyard-pavement-ormh',
+];
+
+/**
+ * Transcoding takes well under a second. A worker that could not start never answers, and start-up waits for the
+ * photographs. Counted in one-second ticks, so that time in which the page itself was busy does not use them up.
+ */
+const KTX2_TRANSCODE_TIMEOUT_TICKS = 15;
+/** The workers and their WebAssembly memory are released when no texture has been asked for in this time. */
+const KTX2_IDLE_DISPOSE_MS = 10_000;
+
 const availableKtx2Keys = new Set<string>();
 const missingKtx2Urls = new Set<string>();
-let ktx2ProbeAll = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ktx2') === '1';
 let ktx2TranscoderPath = `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'}basis/`;
 let lastKnownRenderer: THREE.WebGLRenderer | null = null;
 let ktx2DetectedRenderer: THREE.WebGLRenderer | null = null;
 let ktx2LoaderPromise: Promise<KTX2LoaderLike> | null = null;
 let ktx2LoaderInstance: KTX2LoaderLike | null = null;
+let ktx2InFlight = 0;
+let ktx2IdleTimer: ReturnType<typeof setTimeout> | undefined;
+/** Set when the transcoder did not answer. Everything after that loads as WebP. */
+let ktx2Unusable = false;
 
 /** Register texture base names (e.g. `'jerusalem-limestone-ashlar'`) that have `.ktx2` files deployed. */
 export function registerKtx2Textures(keys: Iterable<string>): void {
@@ -243,14 +270,16 @@ export function registerKtx2Textures(keys: Iterable<string>): void {
   }
 }
 
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('ktx2') === '1') {
+  registerKtx2Textures(KTX2_PILOT_TEXTURES);
+}
+
 /** Configure optional KTX2 GPU-compressed texture loading (`0` startup bytes until a `.ktx2` asset is loaded). */
 export function configureKtx2Textures(options: {
-  probe?: boolean;
   keys?: Iterable<string>;
   transcoderPath?: string;
   renderer?: THREE.WebGLRenderer | null;
 }): void {
-  if (options.probe !== undefined) ktx2ProbeAll = options.probe;
   if (options.keys) registerKtx2Textures(options.keys);
   if (options.transcoderPath) {
     ktx2TranscoderPath = options.transcoderPath.endsWith('/') ? options.transcoderPath : `${options.transcoderPath}/`;
@@ -259,43 +288,41 @@ export function configureKtx2Textures(options: {
   if (options.renderer !== undefined) lastKnownRenderer = options.renderer;
 }
 
-/** Dispose any lazily instantiated `KTX2Loader` Web Worker pool. */
+/** Dispose any lazily instantiated `KTX2Loader` Web Worker pool. The next `.ktx2` starts a new one. */
 export function disposeKtx2Loader(): void {
+  clearTimeout(ktx2IdleTimer);
   ktx2LoaderInstance?.dispose();
   ktx2LoaderInstance = null;
   ktx2LoaderPromise = null;
   ktx2DetectedRenderer = null;
 }
 
-function resolveKtx2CandidateUrl(url: string): string | null {
+/**
+ * The `.ktx2` to use for a `.webp` URL, or null. Only registered names match, so nothing is probed. The 512 px copies
+ * for phones have names of their own and stay WebP: a full-size compressed tile takes more memory than they do.
+ */
+export function resolveKtx2CandidateUrl(url: string): string | null {
+  if (ktx2Unusable) return null;
   if (/\.ktx2(?:[?#].*)?$/i.test(url)) return missingKtx2Urls.has(url) ? null : url;
-  if (!ktx2ProbeAll && availableKtx2Keys.size === 0) return null;
-  const match = /^(.*?([^/?#]+))\.webp([?#].*)?$/i.exec(url);
-  if (!match) return null;
-  const [, base, key, query] = match;
-  if (!base || !key) return null;
-  const baseKey = key.replace(/-(?:512|1024)$/, '');
-  if (!ktx2ProbeAll && !availableKtx2Keys.has(key) && !availableKtx2Keys.has(baseKey)) return null;
+  const [, base, key, query] = /^(.*?([^/?#]+))\.webp([?#].*)?$/i.exec(url) ?? [];
+  if (!base || !key || !availableKtx2Keys.has(key)) return null;
   const candidate = `${base}.ktx2${query ?? ''}`;
   return missingKtx2Urls.has(candidate) ? null : candidate;
 }
 
+/**
+ * `detectSupport` handles both renderers. It asks WebGLRenderer for extensions and WebGPURenderer for device features,
+ * and throws when a WebGPURenderer has not finished `init()`; the caller then uses the WebP.
+ */
 async function ensureKtx2Loader(renderer: THREE.WebGLRenderer | null): Promise<KTX2LoaderLike | null> {
   if (!renderer || typeof window === 'undefined' || typeof Worker === 'undefined') return null;
-  if (!ktx2LoaderPromise) {
-    ktx2LoaderPromise = import('three/examples/jsm/loaders/KTX2Loader.js')
-      .then(({ KTX2Loader }) => {
-        const loader = new KTX2Loader() as unknown as KTX2LoaderLike;
-        loader.setTranscoderPath(ktx2TranscoderPath);
-        loader.setWorkerLimit(2);
-        ktx2LoaderInstance = loader;
-        return loader;
-      })
-      .catch((err: unknown) => {
-        ktx2LoaderPromise = null;
-        throw err;
-      });
-  }
+  ktx2LoaderPromise ??= import('three/examples/jsm/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
+    const loader = new KTX2Loader() as unknown as KTX2LoaderLike;
+    loader.setTranscoderPath(ktx2TranscoderPath);
+    loader.setWorkerLimit(2);
+    ktx2LoaderInstance = loader;
+    return loader;
+  });
   const loader = await ktx2LoaderPromise;
   if (ktx2DetectedRenderer !== renderer) {
     loader.detectSupport(renderer);
@@ -304,22 +331,67 @@ async function ensureKtx2Loader(renderer: THREE.WebGLRenderer | null): Promise<K
   return loader;
 }
 
+/** Drop the mip levels above `cap`, so that a compressed texture obeys the same size limit as a photograph. */
+export function capCompressedMips(tex: THREE.CompressedTexture, cap: number | undefined): void {
+  const mips = tex.mipmaps as { width: number; height: number }[];
+  let skip = 0;
+  while (cap && skip < mips.length - 1 && Math.max(mips[skip]!.width, mips[skip]!.height) > cap) skip++;
+  if (!skip) return;
+  tex.mipmaps = tex.mipmaps!.slice(skip);
+  const { width, height } = mips[skip]!;
+  tex.image = { width, height };
+}
+
+/**
+ * Load a `.ktx2`, or return null when the `.webp` has to be used.
+ *
+ * The GPU cannot flip the rows of compressed blocks, so `flipY` stays false and the file itself holds the rows bottom
+ * first. That is the same layout as the `flipY` ImageBitmap in `loadCappedPhoto`. Only the rows are reversed: the green
+ * channel of a normal map keeps its sign.
+ */
 async function tryLoadKtx2Texture(
   ktx2Url: string,
   linear: boolean,
   renderer: THREE.WebGLRenderer | null,
+  cap: number | undefined,
 ): Promise<THREE.CompressedTexture | null> {
+  clearTimeout(ktx2IdleTimer);
+  ktx2InFlight++;
+  let timer: ReturnType<typeof setInterval> | undefined;
   try {
     const loader = await ensureKtx2Loader(renderer);
     if (!loader) return null;
-    const tex = await loader.loadAsync(ktx2Url);
+    const [buffer] = await Promise.all([
+      fetch(ktx2Url, { credentials: 'same-origin' }).then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${ktx2Url}`);
+        return response.arrayBuffer();
+      }),
+      loader.init(),
+    ]);
+    const tex = await new Promise<THREE.CompressedTexture>((done, fail) => {
+      let ticks = 0;
+      timer = setInterval(() => {
+        if (++ticks < KTX2_TRANSCODE_TIMEOUT_TICKS) return;
+        if (ktx2LoaderInstance === loader) {
+          ktx2Unusable = true;
+          disposeKtx2Loader();
+        }
+        fail(new Error('The KTX2 transcoder did not answer'));
+      }, 1000);
+      loader.parse(buffer, done, fail);
+    });
+    capCompressedMips(tex, cap);
     tex.flipY = false;
     tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
-  } catch {
+  } catch (error) {
+    console.warn(`${ktx2Url} did not load. The WebP is used instead.`, error);
     missingKtx2Urls.add(ktx2Url);
     return null;
+  } finally {
+    clearInterval(timer);
+    if (--ktx2InFlight === 0 && ktx2LoaderInstance) ktx2IdleTimer = setTimeout(disposeKtx2Loader, KTX2_IDLE_DISPOSE_MS);
   }
 }
 
@@ -872,7 +944,7 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
 /**
  * Decode off-thread via `fetch()` -> `blob()` -> `createImageBitmap()` (with `imageOrientation: flipY ? 'flipY' : 'none'`
  * and `tex.flipY = false` so WebGL2 `texImage2D` and WebGPU `copyExternalImageToTexture` have 100% identical row orientation),
- * probing optional `.ktx2` when registered/enabled and falling back to `THREE.ImageLoader` in headless/Node environments.
+ * trying the `.ktx2` of a registered name first, and falling back to `THREE.ImageLoader` in headless/Node environments.
  */
 export async function loadCappedPhoto(
   url: string,
@@ -888,10 +960,10 @@ export async function loadCappedPhoto(
   const cap = originalsOnly() && aerial ? undefined : textureCap(quality, aerial);
   const variant = mobileVariant(url, cap);
 
-  // 1. Optional pre-compressed KTX2 fast path (0 requests unless `.ktx2` URL, registered key, or `?ktx2=1`).
-  const ktx2Candidate = resolveKtx2CandidateUrl(variant ?? url) ?? resolveKtx2CandidateUrl(url);
+  // 1. Optional pre-compressed KTX2 fast path (0 requests unless the name is registered, as `?ktx2=1` does for the pilot).
+  const ktx2Candidate = resolveKtx2CandidateUrl(variant ?? url);
   if (ktx2Candidate) {
-    const compressed = await tryLoadKtx2Texture(ktx2Candidate, isLinear, renderer);
+    const compressed = await tryLoadKtx2Texture(ktx2Candidate, isLinear, renderer, cap);
     if (compressed) return compressed;
   }
 
@@ -983,7 +1055,8 @@ function prepare(t: THREE.Texture, name: string, anisotropy: number, wrap: THREE
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = wrap;
   t.anisotropy = anisotropy;
-  t.generateMipmaps = true;
+  // A compressed file brings its own mip levels, and the GPU cannot make them.
+  t.generateMipmaps = !(t as THREE.CompressedTexture).isCompressedTexture;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
@@ -1105,7 +1178,7 @@ async function loadLinearCompanion(
     tex.colorSpace = THREE.NoColorSpace;
     tex.wrapS = tex.wrapT = wrap;
     tex.anisotropy = anisotropy;
-    tex.generateMipmaps = true;
+    tex.generateMipmaps = !(tex as THREE.CompressedTexture).isCompressedTexture;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
@@ -1323,8 +1396,7 @@ export async function loadPhotorealisticTextures(
 ): Promise<PhotorealisticSkinMaps> {
   preferRgbaLinear = isWebGpuRenderer(renderer);
   lastKnownRenderer = renderer;
-  if (options?.ktx2 === true) configureKtx2Textures({ probe: true, renderer });
-  else if (options?.ktx2) configureKtx2Textures({ keys: options.ktx2, renderer });
+  if (options?.ktx2) registerKtx2Textures(options.ktx2 === true ? KTX2_PILOT_TEXTURES : options.ktx2);
 
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
   const activeQuality = options?.quality ?? textureQuality();

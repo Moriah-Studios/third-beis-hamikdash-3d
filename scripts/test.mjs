@@ -13733,6 +13733,7 @@ async function main() {
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
+    await checkKtx2StonePilot(vite);
     await checkOpusReviewFixes(vite);
     await checkCryptoTweetReviewFixes(vite);
     await checkKeveshNightGlowFix();
@@ -18967,6 +18968,214 @@ function checkPass142PerfGuardrails() {
   }
 
   console.log('  PASS  Pass #142: 10 performance guardrails, WebGL2/WebGPU parity, indexed geometry, SW/headers, CSS compositor & 5 new engine modules verified');
+}
+
+/** Exterior stone as KTX2 behind `?ktx2=1`: the files, the transcoder, the loader in photoTextures.ts and the headers. */
+async function checkKtx2StonePilot(vite) {
+  console.log('\nKTX2 exterior stone pilot (?ktx2=1)');
+  const vm = await import('node:vm');
+  const { default: sharp } = await import('sharp');
+  const { buildTranscoder } = await import('./sync-basis-transcoder.mjs');
+  const THREE_MOD = await vite.ssrLoadModule('three');
+  const photos = await vite.ssrLoadModule('/src/materials/photoTextures.ts');
+  const pilot = photos.KTX2_PILOT_TEXTURES;
+  const texture = (file) => path.join(ROOT, 'public/textures', file);
+
+  // 1. Every file in the list is there with its WebP, and no other .ktx2 ships. Sanctuary gold is not in the pilot.
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'public/textures')).filter((f) => f.endsWith('.ktx2')).sort(), pilot.map((n) => `${n}.ktx2`).sort());
+  for (const name of pilot) {
+    assert.ok(fs.existsSync(texture(`${name}.webp`)), `${name} needs its .webp to fall back on`);
+    assert.ok(!/gold|cedar|bronze|paroches|choshen/.test(name), `${name} is not exterior stone`);
+    const base = name.replace(/-(?:normal|ormh)$/, '');
+    assert.ok(pilot.includes(`${base}-normal`) && pilot.includes(`${base}-ormh`), `${base} needs both baked maps: a compressed photograph cannot be read back to derive them`);
+  }
+
+  // 2. The transcoder matches the installed three, and runs in a worker scope whose CSP forbids code from strings.
+  const transcoder = buildTranscoder();
+  for (const [name, bytes] of Object.entries(transcoder)) {
+    assert.ok(fs.readFileSync(path.join(ROOT, 'public/basis', name)).equals(bytes), `public/basis/${name} is out of date. Run node scripts/sync-basis-transcoder.mjs`);
+  }
+  const scope = vm.createContext(
+    { console, URL, TextDecoder, setTimeout, clearTimeout, importScripts() {}, location: { href: 'https://mikdash.app/' } },
+    { codeGeneration: { strings: false, wasm: true } },
+  );
+  scope.self = scope;
+  vm.runInContext(transcoder['basis_transcoder.js'].toString(), scope);
+  const basis = await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error('basis_transcoder.js did not start without unsafe-eval')), 20_000);
+    const module = { wasmBinary: transcoder['basis_transcoder.wasm'], onRuntimeInitialized() { clearTimeout(timer); done(module); } };
+    Promise.resolve(scope.BASIS(module)).catch(fail);
+  });
+  basis.initializeBasis();
+
+  // 3. Decoded, each file is its WebP with the rows bottom first, as `flipY` ImageBitmaps are, and nothing else changed.
+  const N = 256;
+  for (const name of pilot) {
+    const linear = /-(?:normal|ormh)$/.test(name);
+    const file = new basis.KTX2File(new Uint8Array(fs.readFileSync(texture(`${name}.ktx2`))));
+    assert.ok(file.isValid() && file.startTranscoding(), `${name}.ktx2 cannot be transcoded`);
+    const size = file.getWidth();
+    assert.equal(file.getLevels(), Math.log2(size) + 1, `${name}.ktx2 needs every mip level: the GPU cannot make them`);
+    assert.equal(file.getDFDTransferFunc(), linear ? 1 : 2, `${name}.ktx2 must be tagged ${linear ? 'linear' : 'sRGB'}`);
+    if (name.endsWith('-normal')) assert.ok(file.isUASTC(), `${name}.ktx2 must be UASTC: ETC1S bends the normals`);
+    assert.equal(file.getHasAlpha(), name.endsWith('-ormh'), `${name}.ktx2: only ORMH maps have an alpha channel (height)`);
+    const rgba = new Uint8Array(file.getImageTranscodedSizeInBytes(0, 0, 0, 13));
+    assert.ok(file.transcodeImage(rgba, 0, 0, 0, 13, 0, -1, -1));
+    file.close();
+    file.delete();
+    const { data: webp, info } = await sharp(texture(`${name}.webp`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height], [size, size], `${name}.ktx2 must have the size of its WebP`);
+    // Average squares of texels. sharp's resize would multiply the ORM channels by the height that is stored in alpha.
+    const step = size / N;
+    const shrink = (from) => {
+      const out = new Float32Array(N * N * 4);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) for (let c = 0; c < 4; c++) {
+        out[(Math.floor(y / step) * N + Math.floor(x / step)) * 4 + c] += from[(y * size + x) * 4 + c] / (step * step);
+      }
+      return out;
+    };
+    const got = shrink(rgba);
+    const upright = shrink(webp);
+    const rmse = (at) => {
+      const sum = [0, 0, 0, 0];
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < 4; c++) sum[c] += (got[(y * N + x) * 4 + c] - at(x, y, c)) ** 2;
+      return Math.max(...sum.map((v) => Math.sqrt(v / (N * N))));
+    };
+    const flipped = rmse((x, y, c) => upright[((N - 1 - y) * N + x) * 4 + c]);
+    const unflipped = rmse((x, y, c) => upright[(y * N + x) * 4 + c]);
+    assert.ok(flipped < 4, `${name}.ktx2 differs from the flipped WebP by ${flipped.toFixed(1)}/255 RMSE`);
+    assert.ok(unflipped > flipped * 3, `${name}.ktx2 must store its rows bottom first (${flipped.toFixed(1)} flipped, ${unflipped.toFixed(1)} not)`);
+    if (name.endsWith('-normal')) {
+      const inverted = rmse((x, y, c) => { const v = upright[((N - 1 - y) * N + x) * 4 + c]; return c === 1 ? 255 - v : v; });
+      assert.ok(inverted > flipped * 3, `${name}.ktx2 has an inverted green channel`);
+    }
+  }
+  console.log(`  PASS  ${pilot.length} files match their WebP with rows bottom first, tagged for colour space, with full mip chains; transcoder in step with three and runs without unsafe-eval`);
+
+  // 4. Nothing is looked for until a name is registered, and then only that name.
+  const at = (file) => `https://mikdash.app/textures/${file}`;
+  assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement.webp')), null, 'KTX2 must be off by default');
+  photos.registerKtx2Textures(pilot);
+  assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement-normal.webp?v=2')), at('courtyard-pavement-normal.ktx2?v=2'));
+  assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement-512.webp')), null, 'Phones keep the 512 px WebP');
+  assert.equal(photos.resolveKtx2CandidateUrl(at('gold-cheruvim-relief-v4.webp')), null);
+
+  // 5. The real KTX2Loader on both kinds of renderer, with a worker that answers without transcoding.
+  const { mock } = await import('node:test');
+  const configs = [];
+  const workers = [];
+  let silent = false;
+  class FakeWorker {
+    constructor() { this.listeners = []; workers.push(this); }
+    addEventListener(_type, fn) { this.listeners.push(fn); }
+    terminate() { this.gone = true; }
+    postMessage(message) {
+      if (message.type === 'init') { configs.push(message.config); return; }
+      if (silent) return;
+      const mipmaps = [2048, 1024, 512, 256].map((n) => ({ width: n, height: n, data: new Uint8Array(16) }));
+      const data = { faces: [{ mipmaps }], width: 2048, height: 2048, format: THREE_MOD.RGBA_BPTC_Format, type: THREE_MOD.UnsignedByteType, dfdFlags: 0 };
+      queueMicrotask(() => this.listeners.forEach((fn) => fn({ data: { type: 'transcode', id: message.id, data } })));
+    }
+  }
+  const requests = [];
+  const missing = at('courtyard-pavement-ormh.ktx2');
+  const stubs = {
+    window: globalThis,
+    ProgressEvent: Event,
+    Worker: FakeWorker,
+    createImageBitmap: async () => ({ width: 512, height: 512, close() {} }),
+    fetch: async (input) => {
+      const url = new URL(typeof input === 'string' ? input : input.url);
+      requests.push(url.pathname);
+      return url.href === missing ? new Response('gone', { status: 404 }) : new Response(fs.readFileSync(path.join(ROOT, 'public', url.pathname)));
+    },
+  };
+  const before = Object.keys(stubs).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  const warn = console.warn;
+  const warnings = [];
+  try {
+    for (const [key, value] of Object.entries(stubs)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+    console.warn = (...args) => warnings.push(args.join(' '));
+    photos.configureKtx2Textures({ transcoderPath: 'https://mikdash.app/basis' });
+    const webgl = { extensions: { has: (name) => name === 'EXT_texture_compression_bptc', get: () => null } };
+    const webgpu = { isWebGPURenderer: true, hasFeature: (name) => name === 'texture-compression-bc' };
+    for (const renderer of [webgl, webgpu]) {
+      const colour = await photos.loadCappedPhoto(at('courtyard-pavement.webp'), 'high', false, { renderer });
+      const normal = await photos.loadCappedPhoto(at('courtyard-pavement-normal.webp'), 'high', false, { renderer, linear: true });
+      assert.ok(colour.isCompressedTexture && normal.isCompressedTexture, 'Registered names must load as compressed textures');
+      assert.deepEqual([colour.colorSpace, normal.colorSpace], [THREE_MOD.SRGBColorSpace, THREE_MOD.NoColorSpace]);
+      assert.deepEqual([colour.flipY, colour.generateMipmaps, colour.image.width], [false, false, 2048]);
+      const medium = await photos.loadCappedPhoto(at('courtyard-pavement.webp'), 'medium', false, { renderer });
+      assert.deepEqual([medium.image.width, medium.image.height, medium.mipmaps.length, medium.mipmaps[0].width], [1024, 1024, 3, 1024], 'Medium quality must drop the 2048 px level');
+      photos.disposeKtx2Loader();
+    }
+    assert.ok(configs.length >= 2 && configs.every((c) => c.bptcSupported && !c.astcSupported && !c.etc2Supported), 'WebGL2 and WebGPU must find the same GPU format');
+    const webgpuNotReady = { isWebGPURenderer: true, hasFeature() { throw new Error('not initialized'); } };
+    const early = await photos.loadCappedPhoto(at('jerusalem-limestone-ashlar.webp'), 'high', false, { renderer: webgpuNotReady });
+    assert.ok(!early.isCompressedTexture, 'A renderer that is not ready must get the WebP');
+    const fallback = await photos.loadCappedPhoto(at('courtyard-pavement-ormh.webp'), 'high', false, { renderer: webgl, linear: true });
+    assert.ok(!fallback.isCompressedTexture && fallback.image.width === 512 && fallback.colorSpace === THREE_MOD.NoColorSpace, 'A missing .ktx2 must fall back to the WebP');
+    assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement-ormh.webp')), null, 'A missing .ktx2 must not be asked for twice');
+    assert.equal(warnings.length, 2, 'Each fallback says so once');
+    const seen = requests.length;
+    await photos.loadCappedPhoto(at('gold-cheruvim-relief-v4.webp'), 'high', false, { renderer: webgl });
+    assert.deepEqual(requests.slice(seen), ['/textures/gold-cheruvim-relief-v4.webp'], 'Other textures must not touch KTX2 or the transcoder');
+
+    // The workers go away when idle. A worker that never answers costs 15 seconds once, and then everything is WebP.
+    const settle = async (done) => { for (let i = 0; i < 500 && !done(); i++) await new Promise((r) => setImmediate(r)); };
+    photos.disposeKtx2Loader();
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const url = at('courtyard-pavement.webp');
+    workers.length = 0;
+    await photos.loadCappedPhoto(url, 'high', false, { renderer: webgl });
+    mock.timers.tick(9_000);
+    assert.ok(workers.length === 1 && !workers[0].gone, 'The transcoder must stay for the textures that follow');
+    mock.timers.tick(1_000);
+    assert.ok(workers[0].gone, 'An idle transcoder must be terminated');
+    silent = true;
+    workers.length = 0;
+    let late = null;
+    const stuck = photos.loadCappedPhoto(url, 'high', false, { renderer: webgl }).then((tex) => { late = tex; });
+    await settle(() => workers.length > 0);
+    mock.timers.tick(14_000);
+    await settle(() => late);
+    assert.equal(late, null);
+    mock.timers.tick(1_000);
+    await stuck;
+    assert.ok(!late.isCompressedTexture && workers[0].gone, 'A transcoder that does not answer must not hold up the WebP');
+    assert.equal(photos.resolveKtx2CandidateUrl(at('jerusalem-limestone-ashlar-normal.webp')), null, 'After that nothing may wait for it again');
+  } finally {
+    console.warn = warn;
+    photos.disposeKtx2Loader();
+    mock.timers.reset();
+    for (const [key, descriptor] of before) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+  const photoSrc = stripComments(fs.readFileSync(path.join(ROOT, 'src/materials/photoTextures.ts'), 'utf8'));
+  assert.equal(photoSrc.match(/\.generateMipmaps = !\(\w+ as THREE\.CompressedTexture\)\.isCompressedTexture/g)?.length, 2, 'prepare() and loadLinearCompanion() must not ask the GPU for mipmaps of a compressed texture');
+  assert.ok(!/from 'three\/examples\/jsm\/loaders\/KTX2Loader/.test(photoSrc), 'KTX2Loader must stay a dynamic import');
+
+  // 6. Cloudflare joins the headers of all matching rules, so each file must get one Content-Type.
+  const rules = fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#')).reduce((out, line) => {
+    if (/^\S/.test(line)) out.push({ route: line.trim(), headers: [] });
+    else out.at(-1).headers.push(/^\s*([^:]+):\s*(.*)$/.exec(line).slice(1));
+    return out;
+  }, []);
+  const headersFor = (url, name) => rules
+    .filter(({ route }) => new RegExp(`^${route.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(url))
+    .flatMap(({ headers }) => headers.filter(([key]) => key === name).map(([, value]) => value));
+  for (const [url, type] of [
+    ['/textures/courtyard-pavement.ktx2', 'image/ktx2'],
+    ['/basis/basis_transcoder.js', 'text/javascript; charset=utf-8'],
+    ['/basis/basis_transcoder.wasm', 'application/wasm'],
+  ]) {
+    assert.deepEqual(headersFor(url, 'Content-Type'), [type], `public/_headers Content-Type for ${url}`);
+    assert.deepEqual(headersFor(url, 'Cache-Control'), ['public, max-age=604800, stale-while-revalidate=86400'], `public/_headers Cache-Control for ${url}`);
+  }
+  assert.deepEqual(headersFor('/textures/courtyard-pavement.webp', 'Content-Type'), []);
+  console.log('  PASS  off by default, WebGL2 and WebGPU agree, sRGB and linear maps kept apart, size cap obeyed, WebP fallback, one Content-Type per file');
 }
 
 async function checkOpusReviewFixes(vite) {

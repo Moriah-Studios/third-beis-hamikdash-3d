@@ -22,6 +22,19 @@
 /textures/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
 
+# KTX2 textures and the Basis Universal transcoder are requested only with ?ktx2=1.
+/textures/*.ktx2
+  Content-Type: image/ktx2
+
+/basis/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/basis/basis_transcoder.js
+  Content-Type: text/javascript; charset=utf-8
+
+/basis/basis_transcoder.wasm
+  Content-Type: application/wasm
+
 /models/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
 

@@ -1,24 +1,32 @@
 // Restore the original JPEGs in public/textures (or supply their directory as
 // the first positional argument) to regenerate WebP textures. Without originals,
 // checks the shipped WebP set. Pass `--ktx2` to also emit GPU-compressed KTX2
-// (BasisU UASTC+Zstd for linear/hero maps, ETC1S for diffuse albedos) via `ktx` or `toktx`.
+// (BasisU UASTC+Zstd for normals and hero maps, ETC1S for diffuse albedos and the pilot's ORMH maps).
+//
+// The app uses KTX2 only for `KTX2_PILOT_TEXTURES` in src/materials/photoTextures.ts, behind `?ktx2=1`. To write them:
+//   npm install --no-save --ignore-scripts ktx2-encoder@0.6.0
+//   node scripts/optimize-textures.mjs --ktx2 --only=jerusalem-limestone-ashlar,courtyard-pavement
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import ffmpeg from 'ffmpeg-static';
 
 const HELP = `Usage: node scripts/optimize-textures.mjs [options] [inputDir]
 
 Options:
-  --ktx2       Emit BasisU .ktx2 GPU textures alongside .webp (auto-detects \`ktx\` or \`toktx\` CLI)
-  --dry-run    Inspect inputs and print planned WebP / KTX2 encodings without writing files
-  -h, --help   Show this help message
+  --ktx2          Emit BasisU .ktx2 GPU textures alongside .webp. Uses the npm package \`ktx2-encoder\` (from
+                  node_modules, or the file named by KTX2_ENCODER_MODULE), else the \`ktx\` or \`toktx\` CLI
+  --only=a,b      Encode only these textures. A base name includes its -normal and -ormh maps
+  --dry-run       Inspect inputs and print planned WebP / KTX2 encodings without writing files
+  -h, --help      Show this help message
 `;
 
 const rawArgs = process.argv.slice(2);
 let emitKtx2 = false;
 let dryRun = false;
+let only = null;
 let positionalInput;
 for (const arg of rawArgs) {
   if (arg === '-h' || arg === '--help') {
@@ -28,6 +36,9 @@ for (const arg of rawArgs) {
     emitKtx2 = true;
   } else if (arg === '--dry-run') {
     dryRun = true;
+  } else if (arg.startsWith('--only=')) {
+    only = new Set(arg.slice('--only='.length).split(',').map((name) => name.trim()).filter(Boolean));
+    if (!only.size) throw new Error('--only needs at least one texture name');
   } else if (arg.startsWith('-')) {
     throw new Error(`Unknown option: ${arg}`);
   } else if (positionalInput === undefined) {
@@ -105,11 +116,19 @@ const UNFLIPPED_WORLD_MAPS = new Set([
   'har-habayis-today-aerial',
 ]);
 
+/**
+ * Packed ORMH maps where ETC1S was measured to stay within 3/255 RMSE per channel at full size, for a third to a fifth of the UASTC bytes.
+ * Normal maps must stay UASTC: with ETC1S, 1% of the texels of these stones point 9 to 13 degrees wrong.
+ */
+const ETC1S_ORMH = new Set(['jerusalem-limestone-ashlar-ormh', 'courtyard-pavement-ormh']);
+
 function classifyKtx2Profile(name) {
   const isLinear = /-(?:normal|ormh|ao|alpha)$/.test(name) || name === 'jerusalem-erosion-mask';
-  const mode = isLinear || HERO_UASTC_SRGB.has(name) ? 'uastc' : 'etc1s';
+  const isNormal = name.endsWith('-normal');
+  const mode = (isLinear && !ETC1S_ORMH.has(name)) || HERO_UASTC_SRGB.has(name) ? 'uastc' : 'etc1s';
+  const quality = isLinear ? 255 : 128;
   const flipY = !UNFLIPPED_WORLD_MAPS.has(name);
-  return { mode, isLinear, flipY };
+  return { mode, quality, isLinear, isNormal, flipY };
 }
 
 function detectKtxCli() {
@@ -118,6 +137,48 @@ function detectKtxCli() {
     if (!probe.error && probe.status === 0) return bin;
   }
   return null;
+}
+
+/** Binomial's encoder as WebAssembly. It is not a dependency, because only this step needs it. */
+async function loadWasmEncoder() {
+  const custom = process.env.KTX2_ENCODER_MODULE;
+  try {
+    const { NodeBasisEncoder } = await import(custom ? pathToFileURL(resolve(custom)).href : 'ktx2-encoder');
+    return await new NodeBasisEncoder().init();
+  } catch (error) {
+    if (custom || error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    return null;
+  }
+}
+
+function encodeWithWasm(basis, { data, width, height }, { mode, quality, isLinear, isNormal }) {
+  const encoder = new basis.BasisEncoder();
+  try {
+    encoder.setCreateKTX2File(true);
+    encoder.setTexType(0); // a plain 2D texture
+    if (isNormal) encoder.setNormalMapPreset();
+    encoder.setUASTC(mode === 'uastc');
+    if (mode === 'uastc') {
+      encoder.setPackUASTCFlags(2);
+      encoder.setKTX2UASTCSupercompression(true);
+    } else {
+      encoder.setQualityLevel(quality);
+      encoder.setETC1SCompressionLevel(2);
+    }
+    encoder.setPerceptual(!isLinear);
+    encoder.setKTX2AndBasisSRGBTransferFunc(!isLinear);
+    // The smaller levels of a colour map are averaged in linear light, those of a data map as plain numbers.
+    encoder.setMipGen(true);
+    encoder.setMipSRGB(!isLinear);
+    encoder.setMipWrapping(true);
+    if (encoder.setSliceSourceImage(0, data, width, height, 0) === false) throw new Error('The encoder refused the image');
+    const out = new Uint8Array(Math.ceil((width * height * 16) / 3) + 65536);
+    const length = encoder.encode(out);
+    if (!length) throw new Error('The encoder failed');
+    return out.slice(0, length);
+  } finally {
+    encoder.delete();
+  }
 }
 
 const seen = new Set();
@@ -140,6 +201,10 @@ if (unlisted.length) {
   throw new Error(`Unlisted WebP texture(s) in public/textures/: ${unlisted.join(', ')}`);
 }
 
+const unknown = [...(only ?? [])].filter((name) => !seen.has(name));
+if (unknown.length) throw new Error(`Unknown texture(s) in --only: ${unknown.join(', ')}`);
+const isSelected = (name) => !only || only.has(name) || only.has(name.replace(/-(?:normal|ormh)$/, ''));
+
 let before = 0;
 let coreBytes = 0;
 let after = 0;
@@ -150,7 +215,7 @@ for (const { size, quality, aerial, names } of groups) {
     const target = join(output, name + '.webp');
     if (existsSync(source)) {
       before += statSync(source).size;
-      if (!dryRun) {
+      if (!dryRun && isSelected(name)) {
         execFileSync(ffmpeg, [
           '-loglevel', 'error', '-y', '-i', source, '-frames:v', '1',
           '-vf', `scale=${size}:${size}:flags=lanczos`, '-c:v', 'libwebp',
@@ -177,10 +242,12 @@ if (coreBytes > 16_500_000) throw new Error(`Core WebP payload (${coreBytes}) ex
 if (after > 20_500_000) throw new Error(`Total WebP payload (${after}) exceeds 20.5 MB`);
 
 if (emitKtx2) {
-  const cli = detectKtxCli();
-  if (!cli && !dryRun) {
+  const wasm = dryRun ? null : await loadWasmEncoder();
+  const cli = wasm ? null : detectKtxCli();
+  if (!wasm && !cli && !dryRun) {
     throw new Error(
-      'KTX2 encoding requested (--ktx2), but neither `ktx` nor `toktx` (Khronos KTX-Software) was found in PATH.',
+      'KTX2 encoding requested (--ktx2), but there is no encoder. Run `npm install --no-save --ignore-scripts ktx2-encoder@0.6.0`,'
+      + ' or put `ktx` or `toktx` (Khronos KTX-Software) in PATH.',
     );
   }
   const { default: sharp } = await import('sharp');
@@ -190,25 +257,31 @@ if (emitKtx2) {
   try {
     for (const { size, names } of groups) {
       for (const name of names) {
+        if (!isSelected(name)) continue;
         const jpgSource = join(input, name + '.jpg');
         const webpSource = join(output, name + '.webp');
         const srcFile = existsSync(jpgSource) ? jpgSource : webpSource;
         const ktxTarget = join(output, name + '.ktx2');
-        const { mode, isLinear, flipY } = classifyKtx2Profile(name);
+        const profile = classifyKtx2Profile(name);
+        const { mode, quality, isLinear, flipY } = profile;
         if (dryRun) {
           console.log(
-            `[dry run] ${name}.ktx2 (${size}x${size}, ${mode.toUpperCase()}, ${isLinear ? 'linear' : 'sRGB'}, flipY=${flipY}, cli=${cli ?? 'none'})`,
+            `[dry run] ${name}.ktx2 (${size}x${size}, ${mode.toUpperCase()}, ${isLinear ? 'linear' : 'sRGB'}, flipY=${flipY})`,
           );
           ktxCount++;
           continue;
         }
         const stagedPng = join(stageDir, `${name}.png`);
         let pipeline = sharp(srcFile).resize(size, size, { fit: 'fill', kernel: 'lanczos3' });
+        // Compressed blocks cannot be flipped at upload. This reverses the rows and leaves the green channel alone.
         if (flipY) pipeline = pipeline.flip();
         // Ensure explicit 4-channel RGBA on packed ORMH maps and 3/4-channel fidelity for KTX-Software ingest.
-        await pipeline.png({ compressionLevel: 1 }).toFile(stagedPng);
+        if (!wasm) await pipeline.png({ compressionLevel: 1 }).toFile(stagedPng);
 
-        if (cli === 'ktx') {
+        if (wasm) {
+          const { data, info } = await pipeline.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+          writeFileSync(ktxTarget, encodeWithWasm(wasm, { data: new Uint8Array(data), width: info.width, height: info.height }, profile));
+        } else if (cli === 'ktx') {
           const args = [
             'create',
             '--format', isLinear ? 'R8G8B8A8_UNORM' : 'R8G8B8A8_SRGB',
@@ -216,7 +289,7 @@ if (emitKtx2) {
             '--generate-mipmap',
             ...(mode === 'uastc'
               ? ['--encode', 'uastc', '--uastc-quality', '3', '--zstd', '18']
-              : ['--encode', 'basis-lz', '--clevel', '4', '--qlevel', '220']),
+              : ['--encode', 'basis-lz', '--clevel', '4', '--qlevel', String(quality)]),
             stagedPng,
             ktxTarget,
           ];
@@ -228,7 +301,7 @@ if (emitKtx2) {
             '--assign_oetf', isLinear ? 'linear' : 'srgb',
             ...(mode === 'uastc'
               ? ['--uastc', '3', '--zcmp', '18']
-              : ['--bcmp', '--clevel', '4', '--qlevel', '220']),
+              : ['--bcmp', '--clevel', '4', '--qlevel', String(quality)]),
             ktxTarget,
             stagedPng,
           ];
