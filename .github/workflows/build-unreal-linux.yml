@@ -13,6 +13,10 @@ on:
       bundle_pack:
         type: boolean
         default: false
+      cook_nanite:
+        description: Import bundled GLBs as cooked Nanite + Lumen meshes (Desktop + bundle_pack)
+        type: boolean
+        default: false
       release_tag:
         type: string
         default: v1.4.0
@@ -39,6 +43,7 @@ env:
   UE_VERSION: ${{ inputs.ue_version }}
   RELEASE_TAG: ${{ inputs.release_tag }}
   BUNDLE_PACK: ${{ inputs.bundle_pack }}
+  COOK_NANITE: ${{ inputs.cook_nanite }}
 
 jobs:
   scaffold-and-validate:
@@ -87,6 +92,9 @@ jobs:
                    --release-tag "$RELEASE_TAG" --out-dir LinuxBuild)
           if [[ $BUNDLE_PACK == true ]]; then
             options+=(--bundle-pack)
+          fi
+          if [[ $COOK_NANITE == true ]]; then
+            options+=(--cook-nanite)
           fi
           ./engines/unreal/Build-Linux.sh "${options[@]}"
       - &upload-linux-artifact
@@ -153,6 +161,9 @@ jobs:
                    --release-tag "$RELEASE_TAG" --out-dir LinuxBuild)
           if [[ $BUNDLE_PACK == true ]]; then
             options+=(--bundle-pack)
+          fi
+          if [[ $COOK_NANITE == true ]]; then
+            options+=(--cook-nanite)
           fi
           runuser -u ue4 -- ./engines/unreal/Build-Linux.sh "${options[@]}"
       - *upload-linux-artifact

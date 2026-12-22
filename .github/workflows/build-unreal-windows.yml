@@ -13,6 +13,10 @@ on:
       bundle_pack:
         type: boolean
         default: false
+      cook_nanite:
+        description: Import bundled GLBs as cooked Nanite + Lumen meshes (Desktop + bundle_pack)
+        type: boolean
+        default: false
       release_tag:
         type: string
         default: v1.4.0
@@ -27,6 +31,7 @@ env:
   UE_VERSION: ${{ inputs.ue_version }}
   RELEASE_TAG: ${{ inputs.release_tag }}
   BUNDLE_PACK: ${{ inputs.bundle_pack }}
+  COOK_NANITE: ${{ inputs.cook_nanite }}
 
 jobs:
   scaffold-and-validate:
@@ -73,7 +78,8 @@ jobs:
         run: |
           $root = Join-Path $env:ProgramFiles "Epic Games\UE_$env:UE_VERSION"
           $offline = $env:BUNDLE_PACK -eq 'true'
-          .\engines\unreal\Build-Windows.ps1 -UeRoot $root -Mode $env:BUILD_MODE -Config Shipping -ReleaseTag $env:RELEASE_TAG -BundlePack:$offline -OutDir Win64Build
+          $nanite = $env:COOK_NANITE -eq 'true'
+          .\engines\unreal\Build-Windows.ps1 -UeRoot $root -Mode $env:BUILD_MODE -Config Shipping -ReleaseTag $env:RELEASE_TAG -BundlePack:$offline -CookNanite:$nanite -OutDir Win64Build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Unreal-Win64-${{ inputs.mode }}-${{ inputs.ue_version }}
