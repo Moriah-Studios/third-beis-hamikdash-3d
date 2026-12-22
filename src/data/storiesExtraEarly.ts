@@ -28,7 +28,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'four_sacred_dyes',
         glide: [
           { t: 0, pos: [-14, 8.2, 18], target: [-33, 2.2, 0], fov: 52 },
-          { t: 11, pos: [-19, 6.0, 12], target: [-34.5, 2.3, 0], fov: 50 },
+          { t: 9, pos: [-26.5, 5.2, 3.5], target: [-37.7, 2.7, -0.2], fov: 46 },
         ],
       },
       {
@@ -46,7 +46,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_roof_drapery',
         glide: [
           { t: 0, pos: [-64, 7.0, 6], target: [-70, 2.5, -9], fov: 50 },
-          { t: 11, pos: [-67.5, 5.0, 1.5], target: [-70.5, 2.5, -9.6], fov: 48 },
+          { t: 9, pos: [-68.4, 5.9, 4.9], target: [-68.4, 2.8, -11], fov: 46 },
         ],
       },
       {
@@ -64,7 +64,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-88, 9.5, 22], target: [-107, 4.0, 8.2], fov: 54 },
-          { t: 11, pos: [-91, 7.4, 21], target: [-106, 4.0, 8.2], fov: 52 },
+          { t: 9, pos: [-98, 5.3, 13.3], target: [-110, 2.8, 9.4], fov: 46 },
         ],
       },
       {
@@ -108,7 +108,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-44, 13, 21], target: [-86, 3.2, 0], fov: 52 },
-          { t: 11, pos: [-70, 8.2, 13], target: [-92, 3.0, 0], fov: 48 },
+          { t: 9, pos: [-83.8, 5.3, 5.9], target: [-94, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -188,8 +188,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Vayikra 9:24–10:1', he: 'ויקרא ט׳, כ״ד–י׳, א׳' },
         sourceId: 'avodah_ketores',
         glide: [
-          { t: 0, pos: [-80, 6.0, 10.5], target: [-94.5, 3.0, 0], fov: 50 },
-          { t: 11, pos: [-85, 4.8, 8], target: [-95, 2.9, 0], fov: 48 },
+          { t: 0, pos: [-113.7, 8.5, -0.2], target: [-92.7, 3.8, 2], fov: 54 },
+          { t: 9, pos: [-104.5, 5.3, 0.8], target: [-92.7, 2.8, 2], fov: 46 },
         ],
       },
       {
@@ -224,8 +224,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Vayikra 10:3, 10:8–11 · Rashi 10:3 · Zevachim 115b', he: 'ויקרא י׳, ג׳, ח׳–י״א · רש״י י׳, ג׳ · זבחים קט״ו ע״ב' },
         sourceId: 'kohen_gadol',
         glide: [
-          { t: 0, pos: [-70, 5.6, -2.5], target: [-85, 2.9, 1.0], fov: 48 },
-          { t: 11, pos: [-74.5, 4.7, -1.2], target: [-85.5, 2.8, 0.9], fov: 46 },
+          { t: 0, pos: [-91, 6.6, -14], target: [-84, 2.8, 1], fov: 50 },
+          { t: 9, pos: [-94, 5.3, -4.9], target: [-83.8, 2.8, 1], fov: 46 },
         ],
       },
       {
@@ -242,8 +242,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Vayikra 10:4–7 · Rashi 10:5', he: 'ויקרא י׳, ד׳–ז׳ · רש״י י׳, ה׳' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-78, 8.0, -15.5], target: [-61.5, 2.3, 0], fov: 52 },
-          { t: 11, pos: [-71, 6.8, -16], target: [-55, 2.4, -3.5], fov: 50 },
+          { t: 0, pos: [-66, 6.4, -15.8], target: [-62, 2.3, -5], fov: 50 },
+          { t: 9, pos: [-50.5, 5.4, -14.8], target: [-45.5, 2.4, -5.5], fov: 50 },
         ],
       },
     ],
@@ -269,7 +269,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_nesiim_wagons',
         glide: [
           { t: 0, pos: [18, 18, 33], target: [-14, 2, 0], fov: 56 },
-          { t: 12, pos: [-3, 14, 32], target: [-26, 2.4, 0], fov: 54 },
+          { t: 10, pos: [-6.6, 6.3, -15.5], target: [-19.7, 2.8, -3.7], fov: 46 },
         ],
       },
       {
@@ -287,7 +287,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_nesiim_wagons',
         glide: [
           { t: 0, pos: [-8, 9.0, 27], target: [-31, 2.4, 4], fov: 54 },
-          { t: 11, pos: [-12, 7.6, -22], target: [-31, 2.4, -2], fov: 54 },
+          { t: 10, pos: [3.6, 8.4, -25.5], target: [-19.6, 2.8, -4.7], fov: 46 },
         ],
       },
       {
@@ -305,7 +305,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_nesiim_wagons',
         glide: [
           { t: 0, pos: [-37, 7.2, 11], target: [-55, 2.8, 0], fov: 50 },
-          { t: 11, pos: [-43, 5.2, 6.5], target: [-56, 2.6, 0], fov: 48 },
+          { t: 9, pos: [-57.3, 5.3, 10.8], target: [-52.5, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -323,7 +323,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-100.2, 3.4, 2.2], target: [-114, 2.9, -0.2], fov: 54 },
-          { t: 11, pos: [-102.6, 3.2, 1.3], target: [-118.5, 3.0, 0], fov: 50 },
+          { t: 9, pos: [-101.4, 3.3, 1.7], target: [-117, 3, -0.2], fov: 52 },
         ],
       },
     ],
@@ -350,7 +350,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-76, 18, -23], target: [-109, 2.5, -1], fov: 56 },
-          { t: 10, pos: [-80, 14, -20], target: [-109, 2.5, 0], fov: 54 },
+          { t: 8, pos: [-82.8, 5.3, -1.2], target: [-94.5, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -368,7 +368,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_roof_drapery',
         glide: [
           { t: 0, pos: [-76, 17, 22], target: [-110, 6.2, 0], fov: 56 },
-          { t: 10, pos: [-80, 13.5, 19], target: [-110, 5.2, 0], fov: 54 },
+          { t: 8, pos: [-84.3, 5.3, 5.9], target: [-94.5, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -385,8 +385,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 11:26–28 · Sanhedrin 17a', he: 'במדבר י״א, כ״ו–כ״ח · סנהדרין י״ז ע״א' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [12, 10, 18], target: [-16, 2.2, -5], fov: 56 },
-          { t: 10, pos: [6, 8.2, 14], target: [-18, 2.2, -4], fov: 54 },
+          { t: 0, pos: [-1.6, 4.6, -1.8], target: [2, 2.4, -9.4], fov: 50 },
+          { t: 8, pos: [-12.5, 4.6, 8], target: [-21.5, 2.3, -0.5], fov: 48 },
         ],
       },
       {
@@ -404,7 +404,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-9, 7.8, -7.5], target: [-29, 2.3, 0], fov: 54 },
-          { t: 10, pos: [-13, 6.2, -5.5], target: [-29.5, 2.4, 0], fov: 52 },
+          { t: 8, pos: [-6.5, 5.7, 3.6], target: [-20.2, 2.8, -0.9], fov: 46 },
         ],
       },
     ],
@@ -431,7 +431,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-68, 7.6, -12.5], target: [-89, 2.6, 0], fov: 52 },
-          { t: 10, pos: [-73, 6, -9.5], target: [-89.5, 2.6, 0], fov: 50 },
+          { t: 8, pos: [-96.8, 5.3, -7.9], target: [-88, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -449,7 +449,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_roof_drapery',
         glide: [
           { t: 0, pos: [-66, 5.6, -3.5], target: [-93.5, 4.6, 0], fov: 54 },
-          { t: 10, pos: [-72, 4.6, -2.5], target: [-93.5, 4.8, 0], fov: 52 },
+          { t: 8, pos: [-77.5, 4.1, -6], target: [-91, 4.8, 0], fov: 54 },
         ],
       },
       {
@@ -484,8 +484,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 12:14–15 · Shemos 2:4 · Sotah 9b', he: 'במדבר י״ב, י״ד–ט״ו · שמות ב׳, ד׳ · סוטה ט׳ ע״ב' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-10, 9.5, 22], target: [-22, 2.2, 0], fov: 56 },
-          { t: 10, pos: [-18, 6.8, 17], target: [-27, 2.2, 0], fov: 52 },
+          { t: 0, pos: [-9.2, 13.6, 20], target: [5.5, 3.9, -5.5], fov: 54 },
+          { t: 8, pos: [-3.3, 5.4, 2.4], target: [5.5, 2.8, -5.5], fov: 46 },
         ],
       },
     ],
@@ -511,7 +511,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-52, 9.5, 22], target: [-80, 2.2, 0], fov: 54 },
-          { t: 10, pos: [-56, 7.6, 18], target: [-82, 2.4, 0], fov: 52 },
+          { t: 8, pos: [-69.2, 6.8, 13], target: [-85, 2.8, -1.2], fov: 46 },
         ],
       },
       {
@@ -529,7 +529,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_bronze_altar',
         glide: [
           { t: 0, pos: [-42.5, 6.4, 1.5], target: [-56, 2, 0], fov: 50 },
-          { t: 10, pos: [-43.5, 6.2, 2.2], target: [-54.5, 1.8, 0], fov: 52 },
+          { t: 8, pos: [-40.3, 5.7, 10.9], target: [-52.5, 2.8, 3.8], fov: 46 },
         ],
       },
       {
@@ -547,7 +547,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-5, 7.5, 8], target: [-22, 2, 0.5], fov: 52 },
-          { t: 10, pos: [-6, 6.8, 6.5], target: [-22, 1.8, 0], fov: 54 },
+          { t: 8, pos: [-4.9, 5.6, 0.1], target: [-18, 2.8, -1.3], fov: 46 },
         ],
       },
       {
@@ -591,8 +591,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 17:16–22 · Rashi 17:21', he: 'במדבר י״ז, ט״ז–כ״ב · רש״י י״ז, כ״א' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-120.0, 4.6, -4.4], target: [-121.6, 1.4, 0.5], fov: 64 },
-          { t: 10, pos: [-120.0, 3.8, -3.8], target: [-121.6, 1.2, 0.4], fov: 60 },
+          { t: 0, pos: [-120.6, 4.8, -4], target: [-121.6, 1.5, 0.5], fov: 66 },
+          { t: 8, pos: [-120.6, 4.3, -3.7], target: [-121.5, 1.6, 0.2], fov: 62 },
         ],
       },
       {
@@ -609,8 +609,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 17:23 · Rashi 17:23', he: 'במדבר י״ז, כ״ג · רש״י י״ז, כ״ג' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-120.0, 4.4, 4.4], target: [-121.5, 1.4, -0.4], fov: 62 },
-          { t: 10, pos: [-120.0, 3.2, 3.4], target: [-121.4, 1.0, -0.2], fov: 56 },
+          { t: 0, pos: [-120.6, 4.8, 4], target: [-121.6, 1.5, -0.5], fov: 66 },
+          { t: 8, pos: [-120.6, 4, 3.6], target: [-121.5, 1.4, -0.2], fov: 60 },
         ],
       },
       {
@@ -628,7 +628,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-20, 7.2, -16], target: [-32, 2.3, 0], fov: 54 },
-          { t: 10, pos: [-23, 5.6, -12.5], target: [-33, 2.3, 0], fov: 52 },
+          { t: 8, pos: [-8.6, 10.5, -6.1], target: [-24.4, 2.8, -1], fov: 46 },
         ],
       },
       {
@@ -645,8 +645,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 17:25–26 · Yoma 52b', he: 'במדבר י״ז, כ״ה–כ״ו · יומא נ״ב ע״ב' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-119.8, 3.8, -1.8], target: [-121.6, 1.0, 2.4], fov: 58 },
-          { t: 10, pos: [-119.8, 3.0, -0.6], target: [-121.6, 0.9, 2.4], fov: 54 },
+          { t: 0, pos: [-120.6, 3.8, -1.8], target: [-121.6, 1, 2.4], fov: 58 },
+          { t: 8, pos: [-120.6, 3, -0.8], target: [-121.4, 1.3, 1.8], fov: 54 },
         ],
       },
     ],
@@ -672,8 +672,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:1–2', he: 'במדבר כ״ז, א׳–ב׳' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-28, 5.2, 12.5], target: [-29.5, 2.3, 0], fov: 52 },
-          { t: 10, pos: [-29.5, 4.4, 10.5], target: [-29.5, 2.3, 0], fov: 48 },
+          { t: 0, pos: [-19.5, 4.8, 11], target: [-19.5, 2.2, 0], fov: 50 },
+          { t: 8, pos: [-21, 4.2, 8.6], target: [-18, 2.2, 0], fov: 50 },
         ],
       },
       {
@@ -690,8 +690,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:3–4 · Bava Basra 119b · Rashi 27:1', he: 'במדבר כ״ז, ג׳–ד׳ · בבא בתרא קי״ט ע״ב · רש״י כ״ז, א׳' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-28.5, 4.8, -11], target: [-29.5, 2.3, 0], fov: 50 },
-          { t: 10, pos: [-29.5, 4.0, -8.8], target: [-29.5, 2.3, 0], fov: 46 },
+          { t: 0, pos: [-8, 10.5, -17], target: [-22, 2.6, -0.8], fov: 50 },
+          { t: 8, pos: [-13.8, 7.2, -12], target: [-21.9, 2.8, -0.8], fov: 46 },
         ],
       },
       {
@@ -708,8 +708,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:5–7', he: 'במדבר כ״ז, ה׳–ז׳' },
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
-          { t: 0, pos: [-95.5, 4.6, 8.2], target: [-93.2, 2.7, 0], fov: 50 },
-          { t: 10, pos: [-94.2, 3.8, 6.2], target: [-93.2, 2.5, 0], fov: 46 },
+          { t: 0, pos: [-110.7, 9, -4.1], target: [-94.3, 3.8, 0], fov: 54 },
+          { t: 8, pos: [-105.5, 5.3, 3.6], target: [-94.3, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -726,8 +726,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Bamidbar 27:8–11 · Bava Basra 119a', he: 'במדבר כ״ז, ח׳–י״א · בבא בתרא קי״ט ע״א' },
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
-          { t: 0, pos: [-27, 6.2, -13.5], target: [-29.5, 2.3, 0], fov: 54 },
-          { t: 10, pos: [-28.5, 4.8, -10.5], target: [-29.5, 2.3, 0], fov: 50 },
+          { t: 0, pos: [-9.5, 9.6, -16.5], target: [-22, 2.6, -0.8], fov: 50 },
+          { t: 8, pos: [-15, 6.6, -10.1], target: [-21.7, 2.8, -0.8], fov: 46 },
         ],
       },
     ],
@@ -754,7 +754,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_stone_walls_curtains',
         glide: [
           { t: 0, pos: [-46, 11, -17], target: [-68, 2.6, 0], fov: 54 },
-          { t: 10, pos: [-52, 8.6, -14.5], target: [-69, 2.6, 0], fov: 52 },
+          { t: 8, pos: [-63.8, 5.3, -5.9], target: [-74, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -790,7 +790,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'choshen_mishpat',
         glide: [
           { t: 0, pos: [-64, 7.6, -12.5], target: [-83, 2.5, -3.2], fov: 54 },
-          { t: 10, pos: [-68, 6.2, -10.5], target: [-83.5, 2.5, -3.2], fov: 50 },
+          { t: 8, pos: [-72.3, 5.4, 3], target: [-81.1, 2.8, -4.9], fov: 46 },
         ],
       },
       {
@@ -808,7 +808,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_kodashim_kalim',
         glide: [
           { t: 0, pos: [-62, 5.8, -10], target: [-72, 2.5, 0], fov: 48 },
-          { t: 10, pos: [-55, 9.6, -16], target: [-73, 2.8, 0], fov: 54 },
+          { t: 8, pos: [-66.7, 5.3, -7.9], target: [-75.5, 2.8, 0], fov: 46 },
         ],
       },
     ],
@@ -835,7 +835,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'menorah',
         glide: [
           { t: 0, pos: [-78.5, 6.2, -2.6], target: [-94.5, 2.8, -5.4], fov: 54 },
-          { t: 11, pos: [-82.5, 4.8, -3.4], target: [-94.8, 2.5, -5.6], fov: 52 },
+          { t: 9, pos: [-88, 5.4, -10.2], target: [-95.9, -0.1, -11], fov: 46 },
         ],
       },
       {
@@ -871,7 +871,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_stone_walls_curtains',
         glide: [
           { t: 0, pos: [-80.5, 6.0, -14.5], target: [-94, 3.2, -9], fov: 50 },
-          { t: 11, pos: [-84.5, 4.8, -13.5], target: [-94.2, 3.0, -9.2], fov: 48 },
+          { t: 9, pos: [-86.5, 4.4, -15], target: [-94.3, 2.3, -10.8], fov: 44 },
         ],
       },
       {
@@ -889,7 +889,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_kodashim_kalim',
         glide: [
           { t: 0, pos: [-34, 11.5, -17], target: [-47, 2.4, 0], fov: 54 },
-          { t: 11, pos: [-39, 8.8, -13], target: [-48, 2.5, 0], fov: 52 },
+          { t: 9, pos: [-43.3, 5.3, -5.9], target: [-53.5, 2.8, 0], fov: 46 },
         ],
       },
     ],
@@ -934,7 +934,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_doorpost_eli',
         glide: [
           { t: 0, pos: [-25, 5.4, 1.0], target: [-36.5, 2.5, 5.5], fov: 50 },
-          { t: 10, pos: [-29, 4.4, 2.2], target: [-36.5, 2.6, 5.5], fov: 46 },
+          { t: 8, pos: [-29.5, 4.2, 3], target: [-35.2, 2.9, 5], fov: 46 },
         ],
       },
       {
@@ -952,7 +952,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'shiloh_doorpost_eli',
         glide: [
           { t: 0, pos: [-22, 5.6, -0.5], target: [-33, 2.5, 5.5], fov: 52 },
-          { t: 10, pos: [-27, 4.6, 1.2], target: [-35.5, 2.5, 5.5], fov: 48 },
+          { t: 8, pos: [-23.7, 5.7, -4.6], target: [-35, 2.7, 5.5], fov: 46 },
         ],
       },
       {
@@ -997,7 +997,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_courtyard_pillars',
         glide: [
           { t: 0, pos: [-23, 6.2, -9.5], target: [-34.5, 2.4, 0], fov: 50 },
-          { t: 10, pos: [-26.5, 4.8, -7.2], target: [-34.8, 2.4, 0], fov: 48 },
+          { t: 8, pos: [-11.1, 5.3, -7.9], target: [-19.9, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -1032,8 +1032,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 21:4–7 · Menachos 95b–96a · Yoma 83a', he: 'שמואל א׳ כ״א, ד׳–ז׳ · מנחות צ״ה ע״ב–צ״ו ע״א · יומא פ״ג ע״א' },
         sourceId: 'lechem_hapanim',
         glide: [
-          { t: 0, pos: [-28, 5.2, -7.2], target: [-34.0, 2.4, 0], fov: 48 },
-          { t: 10, pos: [-30.5, 4.3, -5.2], target: [-34.0, 2.4, 0], fov: 46 },
+          { t: 0, pos: [-4.5, 8.4, -14], target: [-21, 2.6, 0], fov: 50 },
+          { t: 8, pos: [-11.6, 5.3, -7.9], target: [-20.4, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -1050,8 +1050,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 21:9–11', he: 'שמואל א׳ כ״א, ט׳–י״א' },
         sourceId: 'ephod',
         glide: [
-          { t: 0, pos: [-29, 5.2, -6.5], target: [-34.5, 2.4, 1.8], fov: 48 },
-          { t: 10, pos: [-31.5, 4.2, -4.6], target: [-34.5, 2.4, 1.8], fov: 46 },
+          { t: 0, pos: [-9.5, 5.4, -6.2], target: [-20.6, 2.4, 1.8], fov: 48 },
+          { t: 10, pos: [-13.2, 4.4, -4.4], target: [-20.6, 2.4, 1.8], fov: 44 },
         ],
       },
     ],
@@ -1078,7 +1078,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_bronze_altar',
         glide: [
           { t: 0, pos: [-59, 6.8, -14.5], target: [-63.5, 2.6, 0.5], fov: 54 },
-          { t: 10, pos: [-58.5, 5.6, -11.5], target: [-64, 2.7, 0], fov: 50 },
+          { t: 8, pos: [-60.2, 4.6, -4.3], target: [-67.8, 2.4, 2.4], fov: 46 },
         ],
       },
       {
@@ -1114,7 +1114,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'mishkan_kerashim_coverings',
         glide: [
           { t: 0, pos: [-78, 5.2, -7.2], target: [-72.5, 2.5, 0], fov: 48 },
-          { t: 10, pos: [-81.5, 6.8, -10.5], target: [-72, 3.0, 0], fov: 52 },
+          { t: 8, pos: [-81.9, 4.8, -3.1], target: [-72.2, 2.6, 0], fov: 46 },
         ],
       },
       {
@@ -1133,7 +1133,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [2, 6.8, 15], target: [-14, 2.6, 0], fov: 54 },
-          { t: 10, pos: [-3, 5.4, 11.5], target: [-16, 2.6, 0], fov: 50 },
+          { t: 8, pos: [-21.3, 5.1, 9.9], target: [-16.5, 2.6, -0.8], fov: 46 },
         ],
       },
     ],
@@ -1181,7 +1181,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [6, 7.4, -15.5], target: [13, 2.0, 2.5], fov: 54 },
-          { t: 10, pos: [4.5, 5.6, -12.5], target: [12.5, 2.0, 2.5], fov: 52 },
+          { t: 8, pos: [-5.6, 6, -9.1], target: [8.4, 2.8, -1], fov: 46 },
         ],
       },
       {
@@ -1200,7 +1200,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-1, 5.6, 15], target: [4, 2, 0], fov: 52 },
-          { t: 10, pos: [7, 4.6, 11.5], target: [2, 2.2, 0], fov: 48 },
+          { t: 8, pos: [0, 4.7, 5.6], target: [3.3, 2.7, -0.8], fov: 50 },
         ],
       },
       {
@@ -1219,7 +1219,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [6, 8, 18], target: [-14, 3, 0], fov: 54 },
-          { t: 10, pos: [-1, 6, 13], target: [-16, 3, 0], fov: 50 },
+          { t: 8, pos: [-1.4, 5.6, -2.2], target: [-14.6, 2.8, -0.8], fov: 46 },
         ],
       },
     ],
@@ -1247,7 +1247,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'goren_aravnah',
         glide: [
           { t: 0, pos: [10, 9.0, 23], target: [-11, 1.8, 0], fov: 50 },
-          { t: 10, pos: [0, 6.0, 14], target: [-13, 2.2, 0], fov: 48 },
+          { t: 8, pos: [-5.6, 5.4, 9.5], target: [-12.5, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -1285,7 +1285,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'goren_aravnah',
         glide: [
           { t: 0, pos: [13, 7.0, 19], target: [-12, 6.0, 0], fov: 54 },
-          { t: 11, pos: [16, 9.0, 24], target: [-11, 7.0, 0], fov: 54 },
+          { t: 9, pos: [6.9, 2.6, -1.5], target: [-7.2, -0.3, 0], fov: 46 },
         ],
       },
       {
@@ -1303,7 +1303,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'goren_aravnah',
         glide: [
           { t: 0, pos: [20, 14.5, -28], target: [-30, 6.5, -2], fov: 56 },
-          { t: 11, pos: [14, 12.0, -22], target: [-38, 8.5, 0], fov: 54 },
+          { t: 9, pos: [1.3, 6.3, -10.8], target: [6.1, 3.8, 0], fov: 46 },
         ],
       },
     ],
@@ -1334,7 +1334,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'har_habayis',
         glide: [
           { t: 0, pos: [15, 7.2, -6.5], target: [4, 2.2, 0.3], fov: 54 },
-          { t: 10, pos: [11.5, 5.6, -4], target: [4, 2, 0.5], fov: 50 },
+          { t: 8, pos: [-0.7, 5.2, -9.2], target: [4.1, 2.7, 1.6], fov: 46 },
         ],
       },
       {
@@ -1371,8 +1371,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim I 28:11–12 · Melachim I 6:2–3, 6:17–20 · Divrei HaYamim II 4:1', he: 'דברי הימים א׳ כ״ח, י״א–י״ב · מלכים א׳ ו׳, ב׳–ג׳, י״ז–כ׳ · דברי הימים ב׳ ד׳, א׳' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [21, 22, 42], target: [-50, 8, 0], fov: 62 },
-          { t: 10, pos: [22, 26, 48], target: [-55, 10, 0], fov: 64 },
+          { t: 0, pos: [-15.7, 13.4, 28.1], target: [4, 3.7, 6.2], fov: 54 },
+          { t: 8, pos: [-6.2, 5.1, 12.1], target: [4, 2.6, 6.2], fov: 46 },
         ],
       },
       {
@@ -1391,7 +1391,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'har_habayis',
         glide: [
           { t: 0, pos: [20, 11, -22], target: [-4, 3.8, 0], fov: 58 },
-          { t: 10, pos: [22, 13, -25], target: [-8, 5.5, 0], fov: 60 },
+          { t: 8, pos: [-3.6, 4.9, -7.9], target: [2.4, 2.7, 0.3], fov: 46 },
         ],
       },
     ],
@@ -1418,7 +1418,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'jerusalem_limestone',
         glide: [
           { t: 0, pos: [-26, 8.6, -31], target: [-46.5, 3.4, -20.5], fov: 52 },
-          { t: 11, pos: [-30, 6.8, -27], target: [-47, 3.4, -20.5], fov: 50 },
+          { t: 9, pos: [-44.8, 5.3, -28.8], target: [-40, 2.8, -18], fov: 46 },
         ],
       },
       {
@@ -1437,7 +1437,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'jerusalem_limestone',
         glide: [
           { t: 0, pos: [58, 6.8, -5], target: [46, 2.4, -16], fov: 50 },
-          { t: 11, pos: [51.5, 4.4, -10], target: [46, 2.2, -16], fov: 44 },
+          { t: 9, pos: [45.7, 5.3, -8], target: [43.2, 2.8, -19.5], fov: 46 },
         ],
       },
       {
@@ -1455,7 +1455,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'pure_gold_relief',
         glide: [
           { t: 0, pos: [-75.5, 5.2, 0], target: [-92, 4.2, 6.0], fov: 56 },
-          { t: 11, pos: [-80, 4.8, 0], target: [-94, 4.5, -6.5], fov: 56 },
+          { t: 9, pos: [-83.3, 5.4, -6.6], target: [-95, 2.8, -7.8], fov: 46 },
         ],
       },
       {
@@ -1472,8 +1472,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim I 6:2, 6:11–13, 6:38 · 7:21', he: 'מלכים א׳ ו׳, ב׳, י״א–י״ג, ל״ח · ז׳, כ״א' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-29.5, 8.6, 5], target: [-50, 8.5, 0], fov: 60 },
-          { t: 12, pos: [-29, 6.8, 2], target: [-50, 7.6, 0], fov: 60 },
+          { t: 0, pos: [-4.4, 13.6, 21.9], target: [15.3, 3.9, 0], fov: 54 },
+          { t: 10, pos: [5.1, 5.3, 5.9], target: [15.3, 2.8, 0], fov: 46 },
         ],
       },
     ],
@@ -1502,7 +1502,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [23.5, 6.2, 33.5], target: [18.5, 2.2, 26], fov: 54 },
-          { t: 10, pos: [22, 5.2, 31], target: [18.5, 2.3, 26], fov: 50 },
+          { t: 8, pos: [22.9, 5.3, 37.3], target: [18.1, 2.8, 26.6], fov: 46 },
         ],
       },
       {
@@ -1520,7 +1520,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [22.5, 6.2, 33], target: [18, 2.4, 26], fov: 52 },
-          { t: 10, pos: [20.5, 4.9, 30.5], target: [18, 2.5, 26], fov: 48 },
+          { t: 8, pos: [7.8, 5.4, 32.5], target: [18, 2.8, 26.6], fov: 46 },
         ],
       },
       {
@@ -1537,8 +1537,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Devarim 17:19–20 · Mishnah Sanhedrin 2:4', he: 'דברים י״ז, י״ט–כ׳ · משנה סנהדרין ב׳, ד׳' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-15, 5.2, 23], target: [-42, 4.5, 2], fov: 56 },
-          { t: 10, pos: [-18.5, 4.8, 22], target: [-42, 4.5, 2], fov: 54 },
+          { t: 0, pos: [6.4, 13.6, -2], target: [15.5, 3.8, -30], fov: 54 },
+          { t: 8, pos: [8.6, 5.3, -20.4], target: [15.5, 2.8, -30], fov: 46 },
         ],
       },
       {
@@ -1556,7 +1556,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_yachin_boaz',
         glide: [
           { t: 0, pos: [23.5, 8.8, 41], target: [16, 2.8, 27], fov: 56 },
-          { t: 10, pos: [22, 6.8, 37.5], target: [16, 3, 27], fov: 52 },
+          { t: 8, pos: [23.1, 6.6, 39], target: [14.6, 3.6, 27.4], fov: 46 },
         ],
       },
     ],
@@ -1582,8 +1582,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim II 22:3–7 · Divrei HaYamim II 34:8–13', he: 'מלכים ב׳ כ״ב, ג׳–ז׳ · דברי הימים ב׳ ל״ד, ח׳–י״ג' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [23.5, 7.6, -34], target: [18.5, 2.2, -26], fov: 56 },
-          { t: 10, pos: [21.5, 5.8, -31.5], target: [18.5, 2.2, -26], fov: 52 },
+          { t: 0, pos: [20.8, 7.8, -17.8], target: [19.4, 2.2, -27], fov: 56 },
+          { t: 8, pos: [19.8, 4.9, -20.6], target: [19.6, 2, -27], fov: 56 },
         ],
       },
       {
@@ -1618,8 +1618,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim II 22:10–20 · Divrei HaYamim II 34:18–28', he: 'מלכים ב׳ כ״ב, י׳–כ׳ · דברי הימים ב׳ ל״ד, י״ח–כ״ח' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [23.5, 6.2, 6.5], target: [17.5, 2.6, 0], fov: 54 },
-          { t: 10, pos: [22.5, 4.8, 5], target: [17.2, 2.7, 0], fov: 50 },
+          { t: 0, pos: [10.4, 8, -9], target: [17, 2.3, 0], fov: 50 },
+          { t: 8, pos: [9.8, 4.5, -1.6], target: [17.4, 2.5, 0.4], fov: 48 },
         ],
       },
       {
@@ -1637,7 +1637,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_yachin_boaz',
         glide: [
           { t: 0, pos: [23.5, 9.5, 41], target: [15.5, 3, 27], fov: 60 },
-          { t: 10, pos: [23.5, 12.5, 44], target: [15, 3.6, 27], fov: 62 },
+          { t: 8, pos: [24.5, 7.4, 32.8], target: [14.5, 3.7, 27], fov: 46 },
         ],
       },
     ],
@@ -1662,8 +1662,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 35:3 · Devarim 28:36 · Yoma 52b', he: 'דברי הימים ב׳ ל״ה, ג׳ · דברים כ״ח, ל״ו · יומא נ״ב ע״ב' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [22, 9.5, -16], target: [6.5, 2.5, 0], fov: 56 },
-          { t: 11, pos: [14, 6, -7], target: [3.5, 3.2, 0], fov: 46 },
+          { t: 0, pos: [29, 5.2, 1.6], target: [15.4, 2.6, 0], fov: 50 },
+          { t: 9, pos: [24.8, 4.7, 0.4], target: [15.4, 2.4, 0], fov: 46 },
         ],
       },
       {
@@ -1680,8 +1680,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yoma 52b · Shemos 25:15 · Eruvin 105a · Rambam, Beis HaBechirah 4:1, 7:22', he: 'יומא נ״ב ע״ב · שמות כ״ה, ט״ו · עירובין ק״ה ע״א · רמב״ם בית הבחירה ד׳, א׳; ז׳, כ״ב' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-116, 6.2, 7.4], target: [-124.2, 3.4, 0], fov: 64 },
-          { t: 11, pos: [-117.4, 5.4, 7], target: [-124.0, 3.2, 0], fov: 60 },
+          { t: 0, pos: [-132.5, 13, -3.2], target: [-121.4, 3.9, 1.7], fov: 54 },
+          { t: 9, pos: [-132.3, 8.2, 0.6], target: [-121.4, 2.8, 1.7], fov: 46 },
         ],
       },
       {
@@ -1699,7 +1699,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-117.2, 9.6, 6.2], target: [-123.0, 1.8, 0], fov: 64 },
-          { t: 11, pos: [-118.4, 8.8, 5.2], target: [-125.2, 1.2, 0], fov: 62 },
+          { t: 9, pos: [-124.6, 11.4, -7.5], target: [-120.5, 4.4, 1.7], fov: 46 },
         ],
       },
       {
@@ -1717,7 +1717,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'sheni_empty_devir',
         glide: [
           { t: 0, pos: [-116.8, 27.2, -7.2], target: [-122, 22.8, 0], fov: 55 },
-          { t: 11, pos: [-120.5, 25.4, -6.0], target: [-122.8, 22.2, 0], fov: 52 },
+          { t: 9, pos: [-130.8, 25.4, -7.3], target: [-122, 23.9, 0.7], fov: 46 },
         ],
       },
     ],
@@ -1779,8 +1779,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yirmiyahu 26:1–15', he: 'ירמיהו כ״ו, א׳–ט״ו' },
         sourceId: 'east_gate_bronze_doors',
         glide: [
-          { t: 0, pos: [18.5, 6.8, -11], target: [18, 2.7, 0], fov: 54 },
-          { t: 10, pos: [17.5, 5.6, -9], target: [18, 2.8, 0], fov: 52 },
+          { t: 0, pos: [28.5, 5.3, 2.2], target: [17.6, 2.6, 0], fov: 50 },
+          { t: 8, pos: [24.6, 4.7, 1.8], target: [17.6, 2.6, 0], fov: 50 },
         ],
       },
       {
@@ -1798,7 +1798,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'east_gate_bronze_doors',
         glide: [
           { t: 0, pos: [41, 8.2, 11], target: [31, 2.5, 0], fov: 54 },
-          { t: 10, pos: [39, 6.8, 9], target: [31, 2.6, 0], fov: 52 },
+          { t: 8, pos: [37.6, 6.6, 8.4], target: [31.6, 2.4, 0], fov: 52 },
         ],
       },
     ],
@@ -1926,7 +1926,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [8, 7.4, -12], target: [16, 2.5, 0], fov: 58 },
-          { t: 10, pos: [9.5, 5.8, -9.5], target: [16, 2.5, 0], fov: 54 },
+          { t: 8, pos: [6.4, 4.9, -6.8], target: [14, 3, 0.2], fov: 48 },
         ],
       },
       {
@@ -1962,7 +1962,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [24, 10.5, -18], target: [10, 3.2, 0], fov: 60 },
-          { t: 10, pos: [23.5, 9.0, -14], target: [8, 3.5, 0], fov: 58 },
+          { t: 8, pos: [4.9, 5.3, -9.1], target: [16.1, 2.8, -5.5], fov: 46 },
         ],
       },
     ],
@@ -1988,8 +1988,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 26:6–16', he: 'דברי הימים ב׳ כ״ו, ו׳–ט״ז' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-34, 6.2, 10], target: [-46.5, 3, 0], fov: 54 },
-          { t: 10, pos: [-38, 5, 7], target: [-54, 3.2, 0], fov: 50 },
+          { t: 0, pos: [-85.9, 13.6, 0], target: [-56.5, 3.9, 0], fov: 54 },
+          { t: 8, pos: [-67.7, 5.4, 3.6], target: [-56.5, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -2007,7 +2007,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'heichal',
         glide: [
           { t: 0, pos: [-75.5, 6.2, 7.2], target: [-82.5, 2.6, 0], fov: 58 },
-          { t: 10, pos: [-74.8, 5.0, 5.8], target: [-82.5, 2.7, 0], fov: 60 },
+          { t: 8, pos: [-97.8, 5.4, 7.9], target: [-89, 2.9, 0], fov: 46 },
         ],
       },
       {
@@ -2124,7 +2124,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'rishon_ten_menoros_shulchanos',
         glide: [
           { t: 0, pos: [-112.2, 8.2, 0.8], target: [-95, 2.8, 0], fov: 68 },
-          { t: 11, pos: [-106.5, 6.2, 1.4], target: [-90, 3.0, 0], fov: 64 },
+          { t: 8, pos: [-93.6, 5.4, 1.2], target: [-81.9, 2.8, 0], fov: 46 },
         ],
       },
     ],
@@ -2149,8 +2149,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim II 18:13, 19:1, 19:9–14 · Yeshayahu 37:1, 37:9–14', he: 'מלכים ב׳ י״ח, י״ג; י״ט, א׳, ט׳–י״ד · ישעיהו ל״ז, א׳, ט׳–י״ד' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-26, 6.4, 14], target: [-36, 3.4, 0], fov: 54 },
-          { t: 10, pos: [-29.5, 5, 11.5], target: [-42, 4.2, 0], fov: 54 },
+          { t: 0, pos: [-2, 15.6, 31.1], target: [15.9, 3.8, 0], fov: 54 },
+          { t: 8, pos: [5.3, 5.8, 9.6], target: [15.9, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -2167,8 +2167,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim II 19:14–19 · Yeshayahu 37:14–20', he: 'מלכים ב׳ י״ט, י״ד–י״ט · ישעיהו ל״ז, י״ד–כ׳' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-30, 7, 11], target: [-40, 2.4, 0], fov: 50 },
-          { t: 10, pos: [-45, 5, 8.5], target: [-39.2, 1.9, 0], fov: 48 },
+          { t: 0, pos: [-3.6, 13.6, 21.9], target: [16.1, 3.9, 0], fov: 54 },
+          { t: 8, pos: [5.9, 5.3, 5.9], target: [16.1, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -2204,7 +2204,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'broad_wall',
         glide: [
           { t: 0, pos: [24, 14, -28], target: [14, 3.2, 0], fov: 64 },
-          { t: 11, pos: [24, 14.5, -30], target: [13, 3.5, 0], fov: 64 },
+          { t: 9, pos: [4.2, 5.3, -5], target: [15.4, 2.8, -1.3], fov: 46 },
         ],
       },
     ],
@@ -2231,8 +2231,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 28:24, 29:3–11', he: 'דברי הימים ב׳ כ״ח, כ״ד; כ״ט, ג׳–י״א' },
         sourceId: 'heichal_doors',
         glide: [
-          { t: 0, pos: [-30.5, 6.6, -7.5], target: [-50, 4.6, 0], fov: 54 },
-          { t: 10, pos: [-32, 5.8, -5.5], target: [-60, 6.0, 0], fov: 56 },
+          { t: 0, pos: [-5.2, 13.6, -21.9], target: [14.5, 3.9, 0], fov: 54 },
+          { t: 8, pos: [4.3, 5.4, -5.9], target: [14.5, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -2267,8 +2267,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 30:1–12 · Sanhedrin 12a–b', he: 'דברי הימים ב׳ ל׳, א׳–י״ב · סנהדרין י״ב ע״א–ע״ב' },
         sourceId: 'pesach_sheni_rite',
         glide: [
-          { t: 0, pos: [3.5, 6.8, 11.5], target: [15.5, 2.6, 0], fov: 54 },
-          { t: 10, pos: [7, 5.2, 8.2], target: [17, 2.7, 0], fov: 50 },
+          { t: 0, pos: [52, 10.5, 14], target: [26, 2.8, -1], fov: 50 },
+          { t: 8, pos: [44.2, 7.1, 10], target: [24.2, 2.8, -1.5], fov: 46 },
         ],
       },
       {
@@ -2286,7 +2286,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'musical_instruments',
         glide: [
           { t: 0, pos: [24, 14, -28], target: [14, 3.2, 0], fov: 64 },
-          { t: 11, pos: [24, 14.5, -30], target: [13, 3.5, 0], fov: 64 },
+          { t: 9, pos: [4.3, 5.4, -5.9], target: [14.5, 2.8, 0], fov: 46 },
         ],
       },
     ],
@@ -2312,7 +2312,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'ezra_altar_expansion',
         glide: [
           { t: 0, pos: [24, 31, -18], target: [-6, 23, 0], fov: 56 },
-          { t: 11, pos: [18, 28, -12], target: [-6, 24, 0], fov: 54 },
+          { t: 9, pos: [13.5, 19.6, -12], target: [7.4, 17.3, 0.2], fov: 52 },
         ],
       },
       {
@@ -2348,8 +2348,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'ezra_foundation_tears_joy',
         glide: [
           { t: 0, pos: [4.2, 22.0, -2.2], target: [19.5, 15.0, -4.0], fov: 64 },
-          { t: 6, pos: [4.2, 22.4, 1.2], target: [20.0, 15.0, 2.5], fov: 64 },
-          { t: 11, pos: [4.2, 22.0, 4.6], target: [19.5, 15.0, 11.0], fov: 60 },
+          { t: 9, pos: [4.6, 19.7, -11.8], target: [17.7, 16.3, 0], fov: 46 },
         ],
       },
       {
@@ -2395,7 +2394,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'bigdei_kehunah_maintenance',
         glide: [
           { t: 0, pos: [231, 6.5, 13], target: [206, 2.4, 0], fov: 52 },
-          { t: 10, pos: [224, 5, 8.5], target: [206.5, 2.5, 0], fov: 50 },
+          { t: 8, pos: [218.5, 4.4, 5.4], target: [207.5, 2.7, -0.4], fov: 46 },
         ],
       },
       {
@@ -2413,7 +2412,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'kohen_gadol',
         glide: [
           { t: 0, pos: [220, 8.8, -26], target: [211, 2.2, 0], fov: 58 },
-          { t: 10, pos: [214, 6.2, -16], target: [210, 2.2, 0], fov: 54 },
+          { t: 8, pos: [216.4, 3.8, -7.9], target: [207.6, 1.2, 0], fov: 46 },
         ],
       },
       {
@@ -2431,7 +2430,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'kohen_gadol',
         glide: [
           { t: 0, pos: [236, 8.2, -15], target: [214, 2.8, 0.5], fov: 54 },
-          { t: 10, pos: [230, 6.8, -12], target: [214, 2.8, 0.5], fov: 54 },
+          { t: 8, pos: [218.2, 5.7, -11.3], target: [210, 2.8, 0], fov: 46 },
         ],
       },
       {
@@ -2449,7 +2448,7 @@ export const EARLY_EXTRA_STORIES = {
         sourceId: 'sheni_soreg_chel',
         glide: [
           { t: 0, pos: [217, 7.2, -16], target: [198, 3.0, 0], fov: 56 },
-          { t: 10, pos: [212, 6.0, -13], target: [198, 3.0, 0], fov: 56 },
+          { t: 8, pos: [206.2, 5.4, -5.9], target: [196, 2.8, 0], fov: 46 },
         ],
       },
     ],

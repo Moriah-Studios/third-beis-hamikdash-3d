@@ -848,22 +848,22 @@ export const FR_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       nikanor_harbor: {
         title: 'De la tempête d’Alexandrie au port d’Akko',
         narration:
-          'Naviguant depuis Alexandrie avec deux monumentales portes de bronze destinées au Beith HaMikdach, Nikanor essuie une furieuse tempête. Les marins jettent une porte à la mer ; lorsqu’ils s’apprêtent à lancer la seconde, Nikanor s’y agrippe en criant : « Jetez-moi avec elle ! » À l’instant même la mer s’apaise — et à l’accostage à Akko, la porte perdue remonte miraculeusement de sous la coque du navire.',
+          'Nikanor rapporte d’Alexandrie deux portes de bronze pour le Beth HaMikdach. Une tempête se lève, et les marins jettent une porte à la mer. Quand ils viennent prendre la seconde, il s’y agrippe : « Jetez-moi avec elle ! » Aussitôt la mer se calme. Au port d’Akko, la porte perdue remonte de dessous le navire.',
       },
       nikanor_hoist: {
         title: 'Hissage des doubles portes au sommet des quinze marches',
         narration:
-          'Escortés jusqu’à Jérusalem au son des trompettes et des chants, les deux battants de bronze poli sont portés à travers l’Ezrat Nachim et hissés en haut des quinze marches semi-circulaires pour couronner la Porte supérieure — large de dix coudées et haute de vingt — séparant l’Ezrat Nachim de l’Ezrat Israël.',
+          'Les deux portes sont montées à Jérusalem, portées à travers l’Ezrat Nachim et dressées au sommet des quinze marches arrondies. Elles y ferment la porte supérieure, large de dix amot et haute de vingt, entre l’Ezrat Nachim et l’Ezrat Israël.',
       },
       nikanor_sages: {
         title: 'Pourquoi ‘Hazal les laissèrent en bronze nu',
         narration:
-          'Lorsque toutes les autres portes de l’Azara furent plus tard remplacées par de l’or pur, ‘Hazal décrétèrent que les portes de Nikanor demeureraient inchangées, en hommage éternel au miracle manifeste accompli en mer ; certains ajoutent que leur fin bronze de Corinthe brillait d’un éclat rivalisant avec l’or.',
+          'Plus tard, toutes les portes de l’Azara sont remplacées par de l’or, sauf Cha’ar Nikanor. Ses portes restent telles quelles, car un miracle s’est produit pour elles. Certains disent que c’est parce que leur bronze brille comme l’or.',
       },
       nikanor_gleam: {
         title: '« Évoqué avec louange » — Un éclat de bronze pareil à l’or',
         narration:
-          'Encadrée de ses deux guichets latéraux et ouvrant la perspective sur l’Azara ensoleillée, le Mizbéa’h et l’imposant Héikhal au-delà, la Porte de Nikanor resplendit pour chaque génération de pèlerins — accomplissant la louange éternelle de la Michna : « Des miracles furent faits pour les portes de Nikanor, et l’on rappelait son nom avec louange ! »',
+          'Le soleil de l’après-midi tombe sur les portes de bronze. Deux petites portes flanquent l’entrée, et à travers elle on aperçoit l’Azara, le Mizbéa’h et le Héikhal. La Michna dit : « Des miracles furent faits pour les portes de Nikanor, et l’on rappelait son nom avec éloge. »',
       },
     },
   },

@@ -10676,7 +10676,7 @@ function checkPass77() {
   const storiesLaterSrc = read('src/data/storiesExtraLater.ts');
   assert.ok(
     storiesLaterSrc.includes('{ t: 0, pos: [6.5, 27.6, 56.8], target: [13, 15.0, 69.4], fov: 66 },')
-      && storiesLaterSrc.includes('{ t: 11, pos: [19.5, 26.8, 56.8], target: [13, 15.2, 69.8], fov: 64 },'),
+      && storiesLaterSrc.includes('{ t: 9, pos: [20, 27, 65.6], target: [11.4, 18.4, 70.6], fov: 50 },'),
     'storiesExtraLater.ts missing Pass #77 gazis_semicircle elevated/pulled-back camera glide (27.6)',
   );
   console.log('  PASS  storiesExtraLater.ts gazis_semicircle camera glide elevated (27.6)');
@@ -13895,6 +13895,7 @@ async function main() {
     await checkKeveshNightGlowFix();
     await checkHomepageResponsivenessAndLegal();
     await checkPass143UserAccountsAndCustomTours(vite);
+    await checkPass144StoryStagingAndCameras(vite);
     await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
     await checkUxAuditWave2(vite);
@@ -20432,6 +20433,207 @@ async function checkHomepageResponsivenessAndLegal() {
     'main.ts must localize /privacy & /terms on the loader footer, keep crawler probes instant, and suppress uncaught no-WebGL promise rejections',
   );
   console.log('  PASS  Homepage static summary, 6-lang legal footer, multi-stage boot yielding, and crawler/no-WebGL guards verified');
+}
+
+/**
+ * Pass #144: every figure in all 77 stories is checked where it stands, not by source text.
+ * storyStage.ts and storyStageExtraLater.ts tag each figure with `userData.storyActor`.
+ */
+async function checkPass144StoryStagingAndCameras(vite) {
+  console.log('\nPass #144: All 77 Stories — Kedushah Zones, Footing, Camera Clearance, Captions & Commentaries');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const { createStoryStage } = await vite.ssrLoadModule('/src/builders/storyStage.ts');
+  const { kedushahZoneAt } = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { storyCaptionCues, withStoryDrift } = await vite.ssrLoadModule('/src/ui/storyTheater.ts');
+  const { getLocaleStories, ensureLocaleStories, SUPPORTED_LANGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const T = await vite.ssrLoadModule('three');
+  const scenes = Object.values(TANACH_STORIES).flatMap((story) => story.scenes.map((scene) => ({ story, scene })));
+  assert.equal(scenes.length, 308);
+  const grounds = new Map();
+  const groundOf = (era) => {
+    if (!grounds.has(era)) {
+      const ground = new WalkGround();
+      ground.setEra(era);
+      grounds.set(era, ground);
+    }
+    return grounds.get(era);
+  };
+
+  // 1. Who stands where. In the desert and at Shiloh the courtyard was the camp of the Shechinah, which every Yisrael entered.
+  const TEMPLE_ERAS = new Set(['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']);
+  // Each of these is the subject of the verse or the Gemara that the scene tells.
+  const INSIDE = {
+    uziyahu_proud_approach: 'the sin itself (Divrei HaYamim II 26:16)', uziyahu_eighty_kohanim: 'the sin itself',
+    uziyahu_forehead_sign: 'the sin itself', uziyahu_hasty_exit: 'the Kohanim hurry him out',
+    yeshayahu_year_uziyahu: 'prophetic vision', yeshayahu_kadosh_smoke: 'prophetic vision',
+    yeshayahu_glowing_coal: 'prophetic vision', yeshayahu_hineni: 'prophetic vision',
+    river_threshold_trickle: 'prophetic vision (Yechezkel 47:1)',
+  };
+  const EZRAS_KOHANIM = {
+    aravnah_temple: 'before the Mizbeach', shlomo_assemble: 'bronze platform in the Azarah (Divrei HaYamim II 6:13)',
+    shlomo_prayer: 'bronze platform in the Azarah', shlomo_fire: 'bronze platform in the Azarah',
+    choni_thanksgiving_mount: 'leans on his offering (Taanis 23a)', bava_hillel_semichah: 'semichah (Keilim 1:8)',
+    agrippas_tenufah: 'tenufah (Keilim 1:8)', yoash_hidden: 'hidden in the House (Melachim II 11:3)',
+  };
+  const BEFORE_ERECTION = new Set(['betzalel_gifts', 'betzalel_wisdom']);
+  const SEATED = { payis_ramp_slip: 'he fell and broke his leg (Yoma 22a)' };
+  // Side chambers, galleries and washing places that the walk colliders treat as solid.
+  const SOLID = new Set(['yoshiyahu_lift', 'yoshiyahu_descent', 'katin_twelve_spigots', 'gazis_semicircle', 'gazis_lineage', 'gazis_torah',
+    'hakhel_galleries', 'hakhel_relay', 'hakhel_brother', 'hakhel_trumpets', 'hillel_lamps_glow', 'hillel_im_ani_kan', 'hillel_heart_feet',
+    'hillel_levite_songs', 'esrog_water_gate', 'yoash_hidden']);
+  const stage = createStoryStage();
+  const at = new T.Vector3();
+  const local = new T.Matrix4();
+  let figures = 0;
+  let grips = 0, harps = 0;
+  try {
+    for (const { scene } of scenes) {
+      const ground = groundOf(scene.era);
+      stage.setScene(scene.id, (x, z, y) => ground.stand(x, z, y) ?? [x, 0, z]);
+      if (scene.hideTemple) continue;
+      for (const part of [0, 0.35, 0.7, 1]) {
+        stage.update(part * scene.durationSec, part * scene.durationSec);
+        stage.group.updateMatrixWorld(true);
+        stage.group.traverse((object) => {
+          const actor = object.userData.storyActor;
+          // Whatever the arm does, a pan stays level, a torch upright and an open scroll toward its reader.
+          if (object.userData.storyGrip) {
+            let holder = object.parent;
+            while (!holder.userData.storyActor) holder = holder.parent;
+            const tilt = object.getWorldQuaternion(new T.Quaternion()).angleTo(holder.getWorldQuaternion(new T.Quaternion()));
+            assert.ok(tilt < 0.02, `${scene.id}: what ${holder.userData.storyActor.role} holds is tipped by ${(tilt * 57.3).toFixed(0)}°`);
+            grips++;
+          }
+          // A harp stands upright on the player's left side (it once lay flat on the outstretched arm).
+          if (/kinnor|nevel|lyre|harp/i.test(object.name)) {
+            let player = object.parent;
+            while (player && !player.userData.storyActor) player = player.parent;
+            if (player?.userData.storyActor.action === 'play_harp') {
+              const up = new T.Vector3(0, 1, 0).applyQuaternion(object.getWorldQuaternion(new T.Quaternion()));
+              assert.ok(up.y > 0.95, `${scene.id}: a harp leans ${(Math.acos(up.y) * 57.3).toFixed(0)}° from upright`);
+              assert.ok(player.worldToLocal(object.getWorldPosition(new T.Vector3())).x > 0, `${scene.id}: a harp must rest on the left hand`);
+              harps++;
+            }
+          }
+          if (!actor) return;
+          for (let i = 0; i < (object.isInstancedMesh ? object.count : 1); i++) {
+            if (object.isInstancedMesh) {
+              object.getMatrixAt(i, local);
+              at.setFromMatrixPosition(local.premultiply(object.matrixWorld));
+            } else object.getWorldPosition(at);
+            const [x, y, z] = [at.x / AMAH, at.y / AMAH, at.z / AMAH];
+            const where = `${scene.id}: ${actor.role} at (${x.toFixed(1)}, ${z.toFixed(1)})`;
+            figures++;
+            if (scene.era === 'mishkan' && !BEFORE_ERECTION.has(scene.id)) {
+              assert.ok(Math.abs(x + 29) > 0.9 || Math.abs(z) > 10.4, `${where} is cut by the courtyard screen`);
+            }
+            if (!TEMPLE_ERAS.has(scene.era)) continue;
+            const { level, id } = kedushahZoneAt(scene.era, x, z, undefined, y);
+            const kohen = /kohen/.test(actor.role);
+            const levi = /levi/.test(actor.role);
+            if (!kohen && level >= 8) assert.ok(INSIDE[scene.id], `${where} must not enter ${id} (Keilim 1:9)`);
+            if (!kohen && !levi && level === 7) assert.ok(EZRAS_KOHANIM[scene.id], `${where} must stay in Ezras Yisrael (Keilim 1:8)`);
+            if (/seated/.test(actor.action) && level >= 6) assert.ok(SEATED[scene.id], `${where} must not sit in the Azarah (Yoma 25a)`);
+            if (!SOLID.has(scene.id)) assert.ok(!ground.blocked(x, z, y), `${where} stands inside a wall`);
+          }
+        });
+      }
+    }
+    // The Gemara calls him "a certain Tzeduki"; he is not a Kohen Gadol (Sukkah 48b).
+    for (const id of ['esrog_feet_pour', 'esrog_pelted']) {
+      stage.setScene(id, (x, z, y = 0) => [x, y, z]);
+      const onAltar = [];
+      stage.group.traverse((object) => {
+        if (object.userData.storyActor && Math.abs(object.position.x / AMAH + 24.4) < 0.1) onAltar.push(object.userData.storyActor.role);
+      });
+      assert.deepEqual(onAltar, ['kohen_white'], `${id}: the Tzeduki wears the four white garments`);
+    }
+    const { STORY_MENU } = await vite.ssrLoadModule('/src/data/grandeur.ts');
+    const esrogMenu = STORY_MENU.find((m) => m.id === 'esrog_nisuch');
+    assert.ok(esrogMenu && !/Kohen Gadol/i.test(esrogMenu.en.subtitle) && !esrogMenu.he.subtitle.includes('כהן גדול'), 'esrog_nisuch menu subtitle must match Sukkah 48b (ordinary Tzeduki Kohen)');
+    // Levi'im playing harps in chanukah_hallel must stand on the Duchan (x >= 11.5), not on the Ezras Kohanim floor.
+    stage.setScene('chanukah_hallel', (x, z, y = 0) => [x, y, z]);
+    const chanukahLevis = [];
+    stage.group.traverse((object) => {
+      if (object.userData.storyActor?.role === 'levi_choir') chanukahLevis.push(object.position.x / AMAH);
+    });
+    assert.ok(chanukahLevis.length >= 2 && chanukahLevis.every((lx) => lx >= 11.5), `chanukah_hallel Levi'im must stand on the Duchan (x >= 11.5), got ${chanukahLevis}`);
+    // H1 regression: nov_sword_ephod camera must frame David (-19.0) & Achimelech (-22.2) east of the courtyard Masach (-29).
+    const novSword = scenes.find(({ scene }) => scene.id === 'nov_sword_ephod')?.scene;
+    assert.ok(novSword && novSword.glide.every((k) => k.pos[0] > -24 && k.target[0] > -24 && k.target[0] < -17), 'nov_sword_ephod camera must aim at David & Achimelech east of the Masach');
+    // After the churban the Sages see the fox from Har HaBayis; nobody walks where the Azarah stood (Makkos 24b; Beis HaBechirah 6:16).
+    for (const id of ['akiva_twilight', 'akiva_faith']) {
+      stage.setScene(id, (x, z, y = 0) => [x, y, z]);
+      const sages = stage.group.children.filter((child) => child.userData.storyActor?.role === 'tanna_sage');
+      assert.equal(sages.length, 4, id);
+      for (const { position } of sages) {
+        assert.equal(kedushahZoneAt('bayis_sheni', position.x / AMAH, position.z / AMAH).id, 'har_habayis', id);
+      }
+    }
+  } finally {
+    stage.dispose();
+  }
+  assert.ok(figures > 10_000, `Expected to check every figure, checked ${figures}`);
+  assert.ok(grips > 200, `Expected to check every held object, checked ${grips}`);
+  assert.ok(harps > 100, `Expected to check every harp, checked ${harps}`);
+
+  // 2. No camera passes through a wall or ends behind one.
+  const CAMERA_EXCEPTIONS = {
+    yoash_hidden: 'the hiding place is cut open inside the side chambers of the House, which the walk colliders treat as solid',
+  };
+  // The camera is a point, so a lintel above it or a step below it is no wall. `blocked` takes the height of the feet of a walker.
+  const inWall = (ground, x, y, z) => ground.blocked(x, z, y) && ground.blocked(x, z, y - 3.6);
+  for (const { scene } of scenes) {
+    if (scene.hideTemple || CAMERA_EXCEPTIONS[scene.id]) continue;
+    const ground = groundOf(scene.era);
+    for (let s = 1; s < scene.glide.length; s++) {
+      const [from, to] = [scene.glide[s - 1], scene.glide[s]];
+      assert.ok(to.t > from.t && to.t <= scene.durationSec, `${scene.id}: glide times must rise and end within the scene`);
+      for (let i = 0; i <= 16; i++) {
+        const u = (i / 16) ** 2 * (3 - i / 8);
+        const [x, y, z] = from.pos.map((v, k) => v + (to.pos[k] - v) * u);
+        assert.ok(!inWall(ground, x, y, z), `${scene.id}: the camera passes through a wall at (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
+      }
+    }
+    const last = scene.glide.at(-1);
+    assert.equal(ground.rayWallClearFraction(...last.pos, ...last.target), 1, `${scene.id}: a wall hides what the camera looks at`);
+  }
+
+  // 3. Captions hold the whole narration, in order, in every language, and stay up long enough to read.
+  const letters = (text) => text.replace(/\s+/g, '');
+  for (const lang of SUPPORTED_LANGS) {
+    await ensureLocaleStories(lang);
+    const locale = getLocaleStories(lang);
+    for (const { story, scene } of scenes) {
+      const text = locale?.[story.id]?.scenes?.[scene.id]?.narration ?? scene.narration[lang === 'he' || lang === 'yi' ? 'he' : 'en'];
+      const cues = storyCaptionCues(text, lang, scene.durationSec);
+      assert.equal(letters(cues.map((cue) => cue.text).join('')), letters(text), `${lang} captions of ${scene.id} must hold the whole narration`);
+      let from = 0;
+      for (const cue of cues) {
+        const seconds = cue.end - from;
+        assert.ok(seconds > 0 && cue.text.length / seconds <= 24, `${lang} caption of ${scene.id} is up too briefly: ${cue.text}`);
+        from = cue.end;
+      }
+      assert.ok(from >= scene.durationSec - 1e-6, `${lang} captions of ${scene.id} must fill the scene`);
+    }
+  }
+
+  // 4. A long narration keeps the camera easing in; a short one leaves the authored glide alone.
+  const sample = scenes[0].scene;
+  const last = sample.glide.at(-1);
+  assert.equal(withStoryDrift(sample, last.t + 1), sample);
+  const drift = withStoryDrift(sample, last.t + 20).glide;
+  assert.equal(drift.length, sample.glide.length + 1);
+  const reach = (pose) => Math.hypot(...pose.pos.map((v, k) => v - pose.target[k]));
+  const share = 1 - reach(drift.at(-1)) / reach(last);
+  assert.ok(share > 0 && share <= 0.0601, `The drift must stay within 6%, got ${share}`);
+
+  // 5. Every story has at least four commentaries.
+  for (const [id, list] of Object.entries(STORY_COMMENTARIES)) assert.ok(list.length >= 4, `${id} needs at least 4 commentaries`);
+  console.log(`  PASS  ${figures} figure positions, 308 camera paths, captions in ${SUPPORTED_LANGS.length} languages and 77 commentary sets checked`);
 }
 
 async function checkPass143UserAccountsAndCustomTours(vite) {

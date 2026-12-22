@@ -3959,6 +3959,17 @@ body.has-story-theater .hud-live-day {
   height: 6px;
   border-radius: 999px;
 }
+/* Guarantee a >= 44px touch target on coarse pointers in both normal and compact Read mode without widening the visible track. */
+@media (pointer: coarse), (max-width: 820px) {
+  .st-scrub::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+}
 .st-dots {
   display: flex;
   align-items: center;

@@ -61,6 +61,8 @@ class Stage {
   host: StoryStageHost;
   m: StoryStageHost['mats'];
   frames: Frame[] = [];
+  /** Run after every pose, so that what a hand holds stays level whatever the arm did in this frame. */
+  grips: Frame[] = [];
   private humans?: HumanAssetBank;
   private resources: Disposable[] = [];
   constructor(host: StoryStageHost) {
@@ -76,6 +78,7 @@ class Stage {
 
   dispose() {
     this.frames.length = 0;
+    this.grips.length = 0;
     while (this.resources.length) this.resources.pop()!.dispose();
   }
 
@@ -189,11 +192,12 @@ class Stage {
   hold(rig: DetailedHumanRig, item: THREE.Object3D, side: 'left' | 'right' = 'right') {
     const forearm = side === 'right' ? rig.rightForearm : rig.leftForearm;
     const grip = new THREE.Group();
+    grip.userData.storyGrip = side;
     grip.position.set(0, -0.317, 0.015);
     grip.add(item);
     forearm.add(grip);
     const q = new THREE.Quaternion();
-    this.frames.push(() => {
+    this.grips.push(() => {
       rig.root.updateMatrixWorld(true);
       forearm.getWorldQuaternion(grip.quaternion).invert().multiply(rig.root.getWorldQuaternion(q));
     });
@@ -548,9 +552,10 @@ function wagonTeams(s: Stage, distributing: boolean) {
     return bp.finish(s, 'Merari kerashim boards');
   })() : null;
   const teams = lanes.map((z, i) => {
-    const x = distributing ? -20 : -9 + (i % 2) * 1.5;
+    // The whole convoy stays east of the Masach (x = -29) and its pegs (x = -26).
+    const x = distributing ? -7 : 4 + (i % 2) * 1.5;
     if (distributing) {
-      s.actor('levi_choir', -33, sand, z, -21, z, 'speak_joy',
+      s.actor('levi_choir', -20, sand, z, -8, z, 'speak_joy',
         i === 0 ? label('Bnei Gershon', 'בני גרשון') : i === 2 ? label('Bnei Merari', 'בני מררי') : undefined);
       const cargo = (i < 2 ? curtainCargo : boardCargo)!.clone();
       s.put(cargo, x, sand, z, -east);
@@ -609,7 +614,7 @@ function nesiim(s: Stage, id: string) {
   if (id === 'nesiim_wagons' || id === 'nesiim_leviyim') {
     const receiving = id === 'nesiim_leviyim';
     wagonTeams(s, receiving);
-    s.actor('pilgrim_biblical', -34.5, sand, 0, -20, 0, 'speak_joy', moshe, undefined, undefined, undefined, 'civilian_mishkan');
+    s.actor('pilgrim_biblical', -24.4, sand, 0, -10, 0, 'speak_joy', moshe, undefined, undefined, undefined, 'civilian_mishkan');
     if (receiving) {
       // Four Bnei Kehas carrying the techeiles-covered Aron on poles properly positioned on their inner shoulders (Bamidbar 4:6, 7:9).
       const kp = new Parts();
@@ -620,13 +625,13 @@ function nesiim(s: Stage, id: string) {
         kp.add(s.m.gold, new THREE.CylinderGeometry(0.036, 0.036, 3.02, 16).rotateZ(east), 0, 0, z);
         kp.box(hem, [0.77, 0.045, 0.024], [0, -0.08, z]);
       }
-      const covered = s.put(kp.finish(s, 'Techeiles-covered Aron carried by Bnei Kehas'), -25, sand + 1.48 / AMAH, -3.0);
+      const covered = s.put(kp.finish(s, 'Techeiles-covered Aron carried by Bnei Kehas'), -12, sand + 1.48 / AMAH, -3.0);
       const kehasBearers: DetailedHumanRig[] = [];
       for (const sign of sides) {
         const z = -3.0 + sign * 1.62;
-        for (const x of [-27.0, -23.0]) {
-          const levi = s.actor('levi_choir', x, sand, z, -35, z, 'idle',
-            sign < 0 && x === -27.0 ? label('Bnei Kehas', 'בני קהת') : undefined);
+        for (const x of [-14.0, -10.0]) {
+          const levi = s.actor('levi_choir', x, sand, z, -22, z, 'idle',
+            sign < 0 && x === -14.0 ? label('Bnei Kehas', 'בני קהת') : undefined);
           const arm = sign > 0 ? levi.rightArm : levi.leftArm;
           const elbow = sign > 0 ? levi.rightForearm : levi.leftForearm;
           kehasBearers.push(levi);
@@ -668,7 +673,7 @@ function nesiim(s: Stage, id: string) {
   });
   s.hold(leader, buildSilverBasinKafProp(s, true), 'left');
   s.hold(leader, buildSilverBasinKafProp(s, false));
-  s.actor('kohen_white', -55.2, sand, -2.0, -52.5, 0, 'speak_joy');
+  s.actor('kohen_white', -52.0, sand, -2.2, -52.5, 0, 'speak_joy'); // clear of the Bronze Altar (x <= -52.6 with its rim)
   s.put(s.host.buildStoryOx(), -47.5, sand, 4.2, -east);
 }
 
@@ -1144,15 +1149,16 @@ function carryAron(s: Stage, descending: boolean) {
 
 function yoshiyahu(s: Stage, id: string) {
   if (id === 'yoshiyahu_decree') {
-    const king = s.actor('king_shlomo', 3, court, 0, 13, 0, 'speak_joy', label('King Yoshiyahu', 'יאשיהו המלך'));
+    // King and Levi'im stand on the open floor of Ezras Yisrael, between the two wings of the Duchan.
+    const king = s.actor('king_shlomo', 15.4, court, 0, 24, 0, 'speak_joy', label('King Yoshiyahu', 'יאשיהו המלך'));
     const scroll = buildScroll(s);
     scroll.position.x = 0.30;
     scroll.rotation.x = 0.52;
     scroll.rotation.y = PI;
     s.hold(king, scroll);
     for (const sign of sides) {
-      torch(s, 3, court, sign * 4);
-      for (let i = 0; i < 6; i++) s.actor('levi_choir', 9 + (i % 2) * 2, court, sign * (1.35 + i * 1.94), 3, 0, 'idle');
+      torch(s, 14.6, court, sign * 4);
+      for (let i = 0; i < 6; i++) s.actor('levi_choir', 20.2 + (i % 2) * 2, court, sign * (0.9 + i * 1.18), 15.4, 0, 'idle');
     }
   } else if (id === 'yoshiyahu_stone') {
     const priest = s.actor('kohen_white', sx + 3.45, stoneFloor, 1.2, sx, 0, 'daven', label('Kohen Gadol', 'כהן גדול'));
@@ -1253,6 +1259,13 @@ function musicProps(s: Stage, firstTemple = false, festival = false) {
   return { trumpet, cymbal, kinnor, nevel };
 }
 
+/** Stand a harp upright on the left palm: `play_harp` points that forearm straight ahead (1.5 rad from hanging). */
+function standHarp(player: DetailedHumanRig, harp: THREE.Object3D) {
+  harp.rotation.x = 1.5;
+  harp.position.set(-0.1, 0.14, 0.03);
+  player.leftHandHold.add(harp);
+}
+
 /** Put a silver trumpet in a Kohen's hands and aim its mouthpiece at his lips every frame. */
 function raiseTrumpet(s: Stage, priest: DetailedHumanRig, trumpet: THREE.Object3D) {
   const instrument = trumpet.clone();
@@ -1300,7 +1313,7 @@ function musicians(s: Stage, firstTemple = false, festival = false) {
         const lz = sign * duchanZ[i]!;
         if (i === 0 || i === 2) {
           const player = s.actor('levi_choir', 19.9, 1.53, lz, -13, 0, 'play_harp');
-          player.leftHandHold.add((festival && i === 2 ? nevel : kinnor).clone());
+          standHarp(player, (festival && i === 2 ? nevel : kinnor).clone());
         } else {
           const levi = s.actor('levi_choir', 19.9, 1.53, lz, -13, 0, 'idle');
           clashCymbals(s, levi, cymbal, i * 0.22);
@@ -1321,6 +1334,21 @@ function musicians(s: Stage, firstTemple = false, festival = false) {
   }
 }
 
+/** A dressed stone carried against the chest in both arms. The arms are set after the base pose, so walkers do not swing them. */
+function carryStone(s: Stage, rig: DetailedHumanRig, mat: Surface, size: XYZ = [0.4, 0.22, 0.26]) {
+  const stone = new THREE.Mesh(s.own(new THREE.BoxGeometry(...size)), mat);
+  stone.name = 'Dressed stone in both arms';
+  stone.position.set(0, 0.12, 0.35);
+  rig.torso.add(stone);
+  s.frames.push(() => {
+    rig.torso.rotation.x = 0.06;
+    rig.leftArm.rotation.set(-0.5, 0, 0.06);
+    rig.rightArm.rotation.set(-0.5, 0, -0.06);
+    rig.leftForearm.rotation.set(-1.02, 0, 0);
+    rig.rightForearm.rotation.set(-1.02, 0, 0);
+  });
+}
+
 function ezraFoundation(s: Stage, id: string) {
   const [x] = ezra.altar;
   const tintCache = new Map<string, THREE.BufferGeometry>();
@@ -1337,6 +1365,21 @@ function ezraFoundation(s: Stage, id: string) {
     // Zerubavel (Davidic/non-Kohen) stands in Ezras Yisrael (x >= 14); Yehoshua HaKohen Gadol in Ezras Kohanim.
     s.actor('pilgrim_herodian', 14.6, yisrael, -2.5, x, 0, 'speak_joy', label('Zerubavel', 'זרובבל'), undefined, undefined, undefined, 'civilian_ezra');
     s.actor('kohen_gadol_zahav', 7.2, kohanim, 1.6, x, 0, 'pray_arms_up', label('Yehoshua ben Yehotzadak', 'יהושע בן יהוצדק'));
+    // Ezra 3:2: Yeshua "and his brothers the Kohanim" and Zerubavel "and his brothers" build together.
+    // The Kohanim bring whole, uncut stones to the Mizbeach; Zerubavel's brothers stay behind him in Ezras Yisrael.
+    const wholeStone = s.surface(0xcdbb98);
+    for (const sign of sides) {
+      const first = s.actor('kohen_white', 11.2, kohanim, sign * 9.2, x, sign * 5, 'walk',
+        sign > 0 ? label('His Brothers the Kohanim', 'אחיו הכהנים') : undefined, [5.4, sign * 6.6], 8);
+      carryStone(s, first, wholeStone);
+      const second = s.actor('kohen_white', 11.0, kohanim, sign * 13.4, x, sign * 8, 'walk', undefined, [6.6, sign * 10.2], 9.5);
+      carryStone(s, second, wholeStone, [0.36, 0.26, 0.24]);
+    }
+    for (const [i, [bx, bz]] of ([[16.4, -5.4], [17.2, -1.0], [15.4, 3.4], [17.6, 5.6]] as const).entries()) {
+      const brother = s.actor('pilgrim_herodian', bx, yisrael, bz, x, 0, i % 2 ? 'pray_arms_up' : 'idle',
+        undefined, undefined, undefined, undefined, 'civilian_ezra');
+      s.safeClothTint(brother, dyes[(i + 1) % dyes.length]!, tintCache);
+    }
     return;
   }
   if (id === 'ezra_trumpets') {
@@ -1493,6 +1536,24 @@ function betzalel(s: Stage, id: string) {
     youthBetzalel(s, [-71, sand, -12.8], -67, -8, 'speak_joy');
     civilian(s, 'civilian_mishkan', [-71, sand, -7.2], -67, -8, 'speak_joy', label('Oholiav', 'אהליאב'));
     civilian(s, 'civilian_mishkan', [-67, sand, -8], -72, -10, 'idle', moshe);
+    // Shemos 36:2: Moshe calls "every wise-hearted man"; Shemos 35:25-26: the wise-hearted women bring the yarn they spun.
+    const clothCache = new Map<string, THREE.BufferGeometry>();
+    for (const [i, [cx, cz]] of ([[-63.8, -12.6], [-62.6, -9.4], [-63.4, -5.4], [-66.2, -3.2]] as const).entries()) {
+      const craftsman = civilian(s, 'civilian_mishkan', [cx, sand, cz], -71, -10, i % 2 ? 'idle' : 'speak_joy',
+        i === 1 ? label('The Wise-Hearted Craftsmen', 'כל איש חכם לב') : undefined);
+      s.safeClothTint(craftsman, [0xd9c7a2, 0xb9a487, 0xc9b28c, 0xa9b0a4][i]!, clothCache);
+    }
+    for (const [i, [wx, wz]] of ([[-73.4, -16.6], [-70.6, -17.4], [-67.8, -16.4]] as const).entries()) {
+      const spinner = s.actor('woman_shiloh', wx, sand, wz, -71, -11, 'idle',
+        i === 1 ? label('Women Who Spun the Yarn', 'הנשים הטוות') : undefined);
+      p.add(yarn[i]!, new THREE.CylinderGeometry(0.06, 0.06, 0.15, 12), 0, 0.075, 0);
+      p.add(wood, new THREE.CylinderGeometry(0.011, 0.011, 0.30, 6), 0, 0.075, 0);
+      s.hold(spinner, p.finish(s, 'Spool of spun yarn'));
+      s.frames.push(t => {
+        spinner.rightArm.rotation.x = -0.42;
+        spinner.rightForearm.rotation.x = -1.12 + 0.05 * sin(t * 1.6 + i);
+      });
+    }
   } else if (id === 'betzalel_kerashim') {
     // Pre-erection scene: hide the finished Mishkan and show 10 gilded boards rising into 20 silver adanim (total height 10 amos incl. sockets, Rashi Shemos 26:17).
     s.hideExceptLand('Mishkan');
@@ -1522,6 +1583,16 @@ function betzalel(s: Stage, id: string) {
     youthBetzalel(s, [-112.2, sand, 9.4], -110, 7.5, 'tenufah');
     civilian(s, 'civilian_mishkan', [-107.8, sand, 9.4], -110, 7.5, 'tenufah', label('Oholiav', 'אהליאב'));
     const mosheGuide = civilian(s, 'civilian_mishkan', [-110, sand, 9.3], -110, 7.5, 'idle', moshe);
+    // Craftsmen steady the outer boards while the wall settles into its sockets.
+    for (const [i, bx] of [-115.6, -113.9, -106.1, -104.4].entries()) {
+      const hand = civilian(s, 'civilian_mishkan', [bx, sand, 9.0 + (i % 3 ? 0.5 : 0)], bx, 7.5, 'tenufah');
+      s.frames.push((t, time) => {
+        const push = 1 - smoothstep(time, 4.4, 6.2);
+        hand.torso.rotation.x = 0.1 * push;
+        hand.leftArm.rotation.x = hand.rightArm.rotation.x = -0.4 - 1.05 * push + 0.03 * sin(t * 2.1 + i) * push;
+        hand.leftForearm.rotation.x = hand.rightForearm.rotation.x = -0.3;
+      });
+    }
     s.frames.push((_, time) => {
       const raise = 1 - smoothstep(time, 3.5, 5.5);
       mosheGuide.leftArm.rotation.x = mosheGuide.rightArm.rotation.x = -0.35 - 1.15 * raise;
@@ -1846,18 +1917,21 @@ function shamir(s: Stage, id: string) {
       s.put(p.finish(s, 'Gold-clad stone workbench'), x, devir, sign * 5.2);
     }
   } else {
-    s.actor('king_shlomo', -42, court, 0, -55.5, 0, 'pray_arms_up', king);
+    // The king gives thanks from Ezras Yisrael, facing Yachin and Boaz across the court (Keilim 1:8-9).
+    s.actor('king_shlomo', 15.2, court, 0, -55.5, 0, 'pray_arms_up', king);
     const duchanZ = [9.2, 11.4, 13.6, 15.8, 18.0] as const;
     for (const sign of sides) {
       for (let i = 0; i < 5; i++) {
         // Kohanim in Level 8; Levi'im on the Duchan; Elder Yisraelim strictly inside Ezras Yisrael.
         s.actor('kohen_white', -44, court, sign * (4 + 2.4 * i), -55.5, 0, 'daven');
         s.actor('levi_choir', 19.9, 1.53, sign * duchanZ[i]!, -55.5, 0, 'daven');
-        const elder = civilian(s, 'civilian_rishon', [18.5 + (i % 2) * 3.0, court, sign * (4.0 + i * 2.2)], -55.5, 0, 'daven');
+        // East of the raised Duchan (x 18 to 22 beyond |z| = 8), so no elder stands inside its stone.
+        const elder = civilian(s, 'civilian_rishon', [i === 0 ? 18.5 : 23.6 + (i % 2) * 0.7, court, sign * (4.0 + i * 2.2)], -55.5, 0, 'daven');
         s.elder(elder, 'pilgrim_biblical', 'civilian_rishon');
       }
     }
     sunbeams(s, [-42, court, 0], 24);
+    sunbeams(s, [15.2, court, 0], 12);
   }
 }
 
@@ -1928,11 +2002,11 @@ function korach(s: Stage, id: string) {
   if (id === 'korach_bronze_plating') return bronzePlating(s);
   const runs = id === 'korach_aharon_runs';
   const peace = id === 'korach_peace_returns';
-  const priest = s.actor('kohen_gadol_zahav', runs ? -34 : peace ? -89 : -90, sand, peace ? -1.6 : 0,
-    runs ? -14 : peace ? -87 : -44, peace ? 1.6 : 0, runs ? 'walk' : 'idle', aharon,
-    runs ? [-22, 0] : undefined, runs ? 4.5 : undefined);
-  const guide = civilian(s, 'civilian_mishkan', runs ? [-31, sand, -3] : peace ? [-89, sand, 1.6] : [-89, sand, -3.6],
-    runs ? -22 : peace ? -87 : -44, peace ? -1.6 : 0, 'idle', moshe);
+  const priest = s.actor('kohen_gadol_zahav', runs ? -25 : peace ? -89 : -90, sand, peace ? -1.6 : 0,
+    runs ? -4 : peace ? -87 : -44, peace ? 1.6 : 0, runs ? 'walk' : 'idle', aharon,
+    runs ? [-12.5, 0] : undefined, runs ? 4.5 : undefined);
+  const guide = civilian(s, 'civilian_mishkan', runs ? [-23.5, sand, -2.6] : peace ? [-89, sand, 1.6] : [-89, sand, -3.6],
+    runs ? -12.5 : peace ? -87 : -44, peace ? -1.6 : 0, 'idle', moshe);
   if (runs) s.frames.push(() => { guide.rightArm.rotation.x = -1.45; guide.rightForearm.rotation.x = -0.2; });
   const pan = firepan(s);
   s.hold(priest, pan);
@@ -1946,11 +2020,11 @@ function korach(s: Stage, id: string) {
     plume.update(t);
   });
   if (runs) {
-    buildCloudGlow(s, [-20, 1, 7], [3.4, 0.9, 1.8], 0xb2b4d7, 0.055);
+    buildCloudGlow(s, [-10.5, 1, 7], [3.4, 0.9, 1.8], 0xb2b4d7, 0.055);
     for (const side of sides) for (let i = 0; i < 10; i++) {
-      const lx = -26 + (i % 5) * 2.8 + (side > 0 ? 0.3 * sin(i * 1.9) : 0);
+      const lx = -17 + (i % 5) * 2.8 + (side > 0 ? 0.3 * sin(i * 1.9) : 0);
       const lz = side * (i < 5 ? 5 : 9) + (side > 0 ? 0.4 * cos(i * 2.3) : 0);
-      const person = civilian(s, 'civilian_mishkan', [lx, sand, lz], side > 0 ? lx + cos(i * 1.7) : -22, side > 0 ? lz + sin(i * 1.7) : 0,
+      const person = civilian(s, 'civilian_mishkan', [lx, sand, lz], side > 0 ? lx + cos(i * 1.7) : -12.5, side > 0 ? lz + sin(i * 1.7) : 0,
         side > 0 ? 'idle' : 'daven');
       if (side > 0) s.frames.push(() => { applyProstrationPose(person, 1); });
     }
@@ -2022,23 +2096,24 @@ function mateh(s: Stage, id: string) {
     // Bamidbar 17:24: presented outside the East Gate (Machaneh Leviyah) to all Israel; 11 dry staves + 1 blossoming = 12 total!
     s.replaceFixed('Mishkan', 'wash-east', 'wash-south', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1');
     const dry = almondStaff(s, false, true);
-    const guide = civilian(s, 'civilian_mishkan', [-35.0, sand, 0], -25, 0, 'hold_spear', moshe);
+    const px = -24.4; // east of the Masach (x = -29) and its pegs, so all twelve staves and the crowd share one open space
+    const guide = civilian(s, 'civilian_mishkan', [px, sand, 0], px + 10, 0, 'hold_spear', moshe);
     const bloomStaff = almondStaff(s, true, true);
     bloomStaff.rotation.y = PI; // face blossoms north toward camera
     s.hold(guide, bloomStaff);
-    s.actor('kohen_gadol_zahav', -35.0, sand, -2.0, -25, 0, 'idle', aharon);
+    s.actor('kohen_gadol_zahav', px, sand, -2.0, px + 10, 0, 'idle', aharon);
     const sash = new Parts();
     sash.add(s.surface(0x842d50), new THREE.CylinderGeometry(0.18, 0.19, 0.08, 20).scale(1.14, 1, 0.86), 0, 0.08);
     const belt = sash.finish(s, 'Argaman sash');
     for (let i = 0; i < 11; i++) {
       const a = -1.0 + 0.2 * i;
-      const prince = civilian(s, 'civilian_mishkan', [-35 + 8.5 * cos(a), sand, 8.5 * sin(a)], -35, 0, 'hold_spear');
+      const prince = civilian(s, 'civilian_mishkan', [px + 8.5 * cos(a), sand, 8.5 * sin(a)], px, 0, 'hold_spear');
       prince.torso.add(belt.clone());
       s.hold(prince, dry.clone());
     }
     for (let i = 0; i < 10; i++) {
       const a = -1.1 + (2.2 * i) / 9;
-      civilian(s, 'civilian_mishkan', [-35 + 12.8 * cos(a), sand, 12.8 * sin(a)], -35, 0, 'idle');
+      civilian(s, 'civilian_mishkan', [px + 12.8 * cos(a), sand, 12.8 * sin(a)], px, 0, 'idle');
     }
     return;
   }
@@ -2232,7 +2307,8 @@ function chizkiyahu(s: Stage, id: string) {
   const tintCache = new Map<string, THREE.BufferGeometry>();
   if (id === 'chizkiyahu_scroll') {
     s.replaceFixed('Bayis Rishon', 'blessing-1', 'blessing--1');
-    const king = s.actor('king_shlomo', -29, court, 0, -55.5, 0, 'walk', name, [-36, 0], 9);
+    // A king of the House of David is still a Yisrael: he comes in by the east gate and stops in Ezras Yisrael (Keilim 1:8-9).
+    const king = s.actor('king_shlomo', 26, court, 0, -55.5, 0, 'walk', name, [16, 0], 9);
     s.safeClothTint(king, 0x5c4c3d, tintCache, 'recolor');
     const letter = royalLetter(s, false);
     letter.scale.setScalar(0.68);
@@ -2244,7 +2320,7 @@ function chizkiyahu(s: Stage, id: string) {
       king.leftForearm.rotation.x = king.rightForearm.rotation.x = -1.1;
       king.head.rotation.x = 0.29 + 0.04 * sin(t);
     });
-    for (const side of sides) s.actor('kohen_white', -44, court, side * 7, -29, 0);
+    for (const side of sides) s.actor('kohen_white', 11.8, court, side * 5.2, 22, 0);
     return;
   }
   const prayer = id === 'chizkiyahu_spread_letter', morning = id === 'chizkiyahu_deliverance';
@@ -2254,15 +2330,15 @@ function chizkiyahu(s: Stage, id: string) {
   } else if (!prayer) {
     s.replaceFixed('Bayis Rishon', 'blessing-1', 'blessing--1', 'service-1', 'service--1');
   }
-  const kx = prayer ? -38 : morning ? 14.5 : 16;
+  const kx = morning ? 14.5 : 16;
   const lookX = prayer || morning ? -55.5 : 18.5;
   const lookZ = prayer || morning ? 0 : -2.5;
   const king = s.actor('king_shlomo', kx, court, 0, lookX, lookZ,
     prayer ? 'pray_arms_up' : morning ? 'cheer' : 'idle', name);
   if (prayer || !morning) s.safeClothTint(king, 0x5c4c3d, tintCache, 'recolor');
-  if (!morning) s.put(royalLetter(s, true), prayer ? -40.5 : 14.2, court + 0.0125, 0, east);
+  if (!morning) s.put(royalLetter(s, true), 14.2, court + 0.0125, 0, east);
   if (prayer || morning) {
-    const shafts = sunbeams(s, [morning ? 14.5 : -55.5, court, 0], morning ? 16 : 10);
+    const shafts = sunbeams(s, [morning ? 14.5 : 13.6, court, 0], morning ? 16 : 10);
     if (prayer) (shafts.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.036;
   }
   if (prayer) return;
@@ -2277,7 +2353,8 @@ function chizkiyahu(s: Stage, id: string) {
       s.elder(k, 'kohen_white');
       continue;
     }
-    const cx = 16.5 + (i % 2) * 3.2;
+    // Beyond |z| = 8 the raised Duchan fills x 18 to 22, so those citizens stand on the court floor behind it.
+    const cx = i % 2 === 0 ? 16.5 : i > 2 ? 23.8 : 19.7;
     const cz = side * (2.2 + i * 2.1);
     const citizen = civilian(s, 'civilian_rishon', [cx, court, cz], kx, 0, 'cheer');
     s.safeClothTint(citizen, citizenDyes[i % citizenDyes.length]!, tintCache);
@@ -2543,17 +2620,17 @@ function nov(s: Stage, id: string) {
     s.frames.push(t => { inspecting.head.rotation.x = 0.22 + 0.035 * sin(t); });
     return;
   }
-  // David meets Achimelech outside the East Gate (x >= -36, clear of guy-ropes at z = ±3.33).
-  const x = arrival ? -31.2 : sword ? -32.5 : -32.0;
+  // David meets Achimelech in the open east of the courtyard Masach (x = -29), clear of its cords and pegs (x <= -26).
+  const x = arrival ? -18.2 : sword ? -19.0 : -18.6;
   const z = sword ? 1.8 : 0;
-  const px = arrival ? -35.8 : sword ? -35.7 : -35.6;
+  const px = arrival ? -23.4 : -22.2;
   const pz = sword ? 1.8 : 0;
   const young = civilian(s, 'civilian_shiloh', [x, sand, z], px, pz, 'idle', label('David', 'דוד'));
   travelMantle(s, young, true);
   const kohen = s.actor('kohen_gadol_zahav', px, sand, pz, x, z, arrival ? 'walk' : 'idle', priest,
-    arrival ? [-34.2, 0] : undefined, 4);
+    arrival ? [-21.2, 0] : undefined, 4);
   if (arrival) {
-    for (const side of sides) s.actor('kohen_white', -38.2, sand, side * 2.5, x, z);
+    for (const side of sides) s.actor('kohen_white', -24.8, sand, side * 2.3, x, z);
     s.frames.push(() => {
       young.torso.rotation.x = 0.19;
       young.head.rotation.x = 0.22;
@@ -2562,7 +2639,7 @@ function nov(s: Stage, id: string) {
     });
     return;
   }
-  if (!sword) for (const at of [-2.5, 0, 2.5]) s.actor('kohen_white', -38.2, sand, at, x, z);
+  if (!sword) for (const at of [-2.3, 0, 2.3]) s.actor('kohen_white', -25.0, sand, at, x, z);
   const gift = s.put(novGift(s, sword), (px + x) / 2, sand, (pz + z) / 2, Math.atan2(pz - z, x - px));
   if (sword) gift.scale.x = 0.79;
   const palm = new THREE.Vector3();
@@ -2925,7 +3002,7 @@ function greatPesach(s: Stage, id: string) {
   const tintCache = new Map<string, THREE.BufferGeometry>();
   const pilgrimDyes = [0xd8cbb2, 0xc4ceb4, 0xdfcda4, 0xbec7d4, 0xdec2ad] as const;
   for (const side of sides) for (let i = 0; i < 5; i++) {
-    const px = 16.5 + (i % 3) * 3.1;
+    const px = i === 4 ? 23.8 : 16.5 + (i % 3) * 3.1; // the fifth stands behind the raised Duchan, never inside it
     const pz = side * (2.2 + i * 2.8);
     const pilgrim = civilian(s, 'civilian_rishon', [px, court, pz], 14.5, 0, 'cheer');
     s.safeClothTint(pilgrim, pilgrimDyes[i % pilgrimDyes.length]!, tintCache);
@@ -2937,7 +3014,7 @@ function greatPesach(s: Stage, id: string) {
 function yoshiyahuRepairs(s: Stage) {
   s.replaceFixed('Bayis Rishon', 'blessing-1', 'blessing--1', 'service-1', 'service--1');
   const { wood, bronze, silver } = s.m;
-  const cx = 18.5, cz = -26;
+  const cx = 19.6, cz = -26;
   const chest = new Parts();
   chest.box(wood, [0.92, 0.62, 0.56], [0, 0.34, 0]);
   for (const side of sides) {
@@ -3040,22 +3117,34 @@ function yoshiyahuTorah(s: Stage, id: string) {
     found ? 13.5 : 16.5, found ? -24 : 1.8, found ? 'idle' : 'speak_joy', scribe);
   const bearer = found ? s.actor('kohen_gadol_zahav', 13.5, court, -24, 15.8, -24, 'idle',
     label('Chilkiah HaKohen Gadol', 'חלקיהו הכהן הגדול')) : shaphan;
-  // Center the open scroll when carried between two hands; shift to right roller when reading aloud.
-  scroll.position.x = found ? -0.02 : 0.30;
+  // The grip is at the right hand. Chilkiah holds the scroll up between his two hands, its text toward Shaphan.
+  const between = 0.26;
+  scroll.position.x = found ? between : 0.30;
   scroll.rotation.x = found ? 0 : 0.62;
   scroll.rotation.y = found ? 0 : PI;
   const sender = s.hold(bearer, scroll);
-  const receiver = found ? s.hold(shaphan, new THREE.Group(), 'left') : null;
   s.frames.push((t, time) => {
-    bearer.leftArm.rotation.x = bearer.rightArm.rotation.x = found ? -0.38 - 0.30 * smoothstep(time, 0, 4) : -0.45;
-    bearer.leftForearm.rotation.x = bearer.rightForearm.rotation.x = found ? -1.02 : -1.32;
+    const handoff = found ? smoothstep(time, 4, 6.5) : 0;
+    bearer.leftArm.rotation.x = bearer.rightArm.rotation.x = found ? lerp(-0.38 - 0.30 * smoothstep(time, 0, 4), -0.12, smoothstep(time, 6.5, 8)) : -0.45;
+    bearer.leftForearm.rotation.x = bearer.rightForearm.rotation.x = found ? lerp(-1.02, -0.3, smoothstep(time, 6.5, 8)) : -1.32;
     shaphan.head.rotation.x = 0.25 + 0.045 * sin(t * 2);
-    if (found && receiver) {
-      const handoff = smoothstep(time, 4, 6.5);
-      receiver.getWorldPosition(scroll.position);
-      sender.worldToLocal(scroll.position).multiplyScalar(handoff);
+    if (found) {
+      const reach = smoothstep(time, 2.5, 4.5);
+      shaphan.leftArm.rotation.x = shaphan.rightArm.rotation.x = -(0.62 - 0.2 * handoff) * reach;
+      shaphan.leftForearm.rotation.x = shaphan.rightForearm.rotation.x = -(0.9 + 0.3 * handoff) * reach;
     }
   });
+  if (found) {
+    // The scroll passes from Chilkiah's hands to Shaphan's and stays level between them.
+    const palms = new THREE.Group();
+    palms.position.x = between;
+    s.hold(shaphan, palms);
+    const inHand = scroll.position.clone(), received = new THREE.Vector3();
+    s.grips.push((_, time) => {
+      const handoff = smoothstep(time, 4, 6.5);
+      scroll.position.lerpVectors(inHand, sender.worldToLocal(palms.getWorldPosition(received)), handoff);
+    });
+  }
   if (found) {
     for (const side of sides) {
       const witness = s.actor('kohen_white', 12.5, court, -24 + side * 3, 14.5, -24);
@@ -3080,8 +3169,8 @@ function yirmiyahuSermon(s: Stage, id: string) {
   const tribunal = id === 'yirmiyahu_princes_shield', confronted = id === 'yirmiyahu_confronted';
   // Inside inner gate (x <= 28) is court (0.06); outside in the Great Court (x > 28) is 0.03.
   const groundY = (px: number) => (px > 28 ? 0.03 : court);
-  // Suppress fixed gate ushers where gate-sermon crowds stand.
-  if (!tribunal && !confronted) s.replaceFixed('Bayis Rishon', 'usher--1', 'usher-1');
+  // The fixed gate ushers would stand among the crowd or hide Yirmiyahu from the gate side.
+  s.replaceFixed('Bayis Rishon', 'usher--1', 'usher-1');
   const x = tribunal ? 32.5 : confronted ? 18 : 22;
   // Mid-30s prophet Yirmiyahu (no elder grey beard, no adult shrink hack).
   const prophet = civilian(s, 'civilian_rishon', [x, groundY(x), 0], tribunal ? 29.5 : 36, 0,
@@ -3232,7 +3321,7 @@ function shechinahJourney(s: Stage, id: string) {
           priest.head.rotation.x = -0.42;
         });
       }
-      for (const [x, z] of [[16, 5], [22, 10]] as const) {
+      for (const [x, z] of [[16, 5], [23.8, 10]] as const) {
         const witness = civilian(s, 'civilian_rishon', [x, court, side * z], -13, 0, 'pray_arms_up');
         s.elder(witness, 'pilgrim_biblical', 'civilian_rishon');
         s.frames.push(() => {
@@ -3324,17 +3413,18 @@ function eldadScenes(s: Stage, id: string) {
     return;
   }
   const report = id === 'eldad_camp_report';
-  const mRig = civilian(s, 'civilian_mishkan', [-34, sand, 0], -29, 0.5, report ? 'idle' : 'speak_joy', moshe);
-  const leader = civilian(s, 'civilian_mishkan', [report ? -32.5 : -31, sand, report ? -2.5 : -2],
-    -34, 0, report ? 'speak_joy' : 'idle', yehoshua);
+  // Everyone stands east of the courtyard Masach (x = -29), so it never cuts the group in two.
+  const mRig = civilian(s, 'civilian_mishkan', [-24, sand, 0], -19, 0.5, report ? 'idle' : 'speak_joy', moshe);
+  const leader = civilian(s, 'civilian_mishkan', [report ? -22.5 : -21, sand, report ? -2.5 : -2],
+    -24, 0, report ? 'speak_joy' : 'idle', yehoshua);
   if (report) {
     // HaNa'ar (older youth, Rashi 11:27: Gershom) runs in from camp toward Moshe.
-    const runner = s.actor('child_shmuel', -20, sand, -2, -34, 0, 'walk', label('The Young Man', 'הנער'), [-28, 1.5], 4.0, 1.72);
+    const runner = s.actor('child_shmuel', -7, sand, -2, -24, 0, 'walk', label('The Young Man', 'הנער'), [-20, 1.4], 5.0, 1.72);
     runner.root.scale.setScalar(0.88);
     const cache = new Map<string, THREE.BufferGeometry>();
     s.safeClothTint(runner, 0xc8a464, cache, 'recolor');
     s.frames.push((t, time) => {
-      runner.torso.rotation.x = 0.14 * smoothstep(time, 3.5, 4.2) + 0.025 * sin(4 * t);
+      runner.torso.rotation.x = 0.14 * smoothstep(time, 4.5, 5.2) + 0.025 * sin(4 * t);
     });
     // Temporary tents screen Eldad & Meidad deeper in the camp (Bamidbar 11:26-27).
     buildSmallCampTent(s, -8, -11, 0.4);
@@ -3342,19 +3432,26 @@ function eldadScenes(s: Stage, id: string) {
     buildSmallCampTent(s, 5, -4, 0.7);
     mishkanElder(s, 0.5, -10.5, 6, 'speak_joy', label('Eldad', 'אלדד'));
     mishkanElder(s, 0.5, -8.0, 6, 'speak_joy', label('Meidad', 'מידד'));
+    // Families of the camp stop at their tents to listen ("they prophesied in the camp", Bamidbar 11:26).
+    const listenerCloth = new Map<string, THREE.BufferGeometry>();
+    ([[4.4, -11.8], [5.0, -9.6], [4.6, -7.2]] as const).forEach(([lx, lz], i) => {
+      const listener = civilian(s, 'civilian_mishkan', [lx, sand, lz], 0.5, -9.2);
+      s.safeClothTint(listener, [0xcab087, 0x9aa384, 0xd9c6a3][i]!, listenerCloth, 'multiply');
+    });
+    s.actor('woman_shiloh', 3.4, sand, -5.6, 0.5, -9.2);
   } else {
     s.frames.push((t, time) => {
       leader.torso.rotation.x = 0.24 * smoothstep(time, 0, 2);
       const ret = smoothstep(time, 5, 10);
-      mRig.root.position.x = lerp(-34, -29, ret) * AMAH;
+      mRig.root.position.x = lerp(-24, -19, ret) * AMAH;
       const walkWave = ret > 0.01 && ret < 0.99 ? 0.28 * sin(t * 4.5) : 0;
       mRig.leftLeg.rotation.x = walkWave;
       mRig.rightLeg.rotation.x = -walkWave;
     });
     for (const side of sides) for (let i = 0; i < 4; i++) {
       const z = side * (2 + i * 2);
-      if (i % 2) mishkanElder(s, -28, z, -34);
-      else civilian(s, 'civilian_mishkan', [-24, sand, z], -34, 0);
+      if (i % 2) mishkanElder(s, -17, z, -24);
+      else civilian(s, 'civilian_mishkan', [-13.5, sand, z], -24, 0);
     }
   }
 }
@@ -3363,13 +3460,14 @@ function waitingCamp(s: Stage) {
   const p = new Parts();
   const pack = s.surface(0x9d673c), cord = s.surface(0xe2c593);
   for (const side of sides) for (let i = 0; i < 8; i++) {
-    const x = -33 + 2.2 * i, z = side * (5 + i % 3 * 2.5);
-    if (i % 4 === 0) mishkanElder(s, x, z, -36);
-    else if (i % 4 === 1) civilian(s, 'civilian_mishkan', [x, sand, z], -36, 0);
-    else s.actor(i % 4 === 2 ? 'woman_shiloh' : 'child_shmuel', x, sand, z, -36, 0);
+    // The families wait in the open approach east of the Masach (x = -29), looking out to where Miriam waits.
+    const x = -23 + 2.2 * i, z = side * (5 + i % 3 * 2.5);
+    if (i % 4 === 0) mishkanElder(s, x, z, 5.5);
+    else if (i % 4 === 1) civilian(s, 'civilian_mishkan', [x, sand, z], 5.5, -5.5);
+    else s.actor(i % 4 === 2 ? 'woman_shiloh' : 'child_shmuel', x, sand, z, 5.5, -5.5);
     if (i % 4 !== 1) continue;
     // Place lowered packs beside their bearers, straps wrapping cleanly around bedroll top (0.545 m).
-    const cx = (x + 33) * AMAH, cz = (z - side * 1.2) * AMAH;
+    const cx = (x + 23) * AMAH, cz = (z - side * 1.2) * AMAH;
     for (const d of sides) {
       p.add(s.m.wood, new THREE.CylinderGeometry(0.034, 0.034, 1.9, 10).rotateZ(east), cx, 0.035, cz + d * 0.055);
       p.box(cord, [0.045, 0.08, 0.19], [cx + d * 0.56, 0.04, cz]);
@@ -3378,10 +3476,10 @@ function waitingCamp(s: Stage) {
     p.box(pack, [0.57, 0.36, 0.33], [cx, 0.18, cz + side * 0.38]);
     p.add(pack, new THREE.CylinderGeometry(0.095, 0.095, 0.61, 14).rotateZ(east), cx, 0.45, cz + side * 0.38);
   }
-  s.put(p.finish(s, 'Bound travel poles and lowered packs'), -33, sand, 0);
+  s.put(p.finish(s, 'Bound travel poles and lowered packs'), -23, sand, 0);
   // Miriam secluded outside the camp in her solitary tent (Bamidbar 12:14-15).
-  buildSmallCampTent(s, -4, -3, -0.5);
-  const secluded = s.actor('woman_shiloh', -6.5, sand, -2.5, -24, 0, 'idle', miriam);
+  buildSmallCampTent(s, 8.5, -6.5, -0.5);
+  const secluded = s.actor('woman_shiloh', 5.5, sand, -5.5, -24, 0, 'idle', miriam);
   dyeCloth(s, secluded, [[0xe4dac5, 0xfffaf1], [0x284369, 0xd8d0be]]);
 }
 
@@ -3420,7 +3518,12 @@ function miriamScenes(s: Stage, id: string) {
   }
   if (pillar) {
     sunbeams(s, [-93.5, sand, 0], 13, true, 'warning');
-    for (const y of [7.5, 16, 24]) buildCloudGlow(s, [-93.5, y, 0], [1.35, 3.8, 1.35], 0xfff6dc, 0.19);
+    // The pillar of cloud stands at the entrance of the Ohel (Bamidbar 12:5).
+    const cloud = s.own(createVolumePlume({ mode: 'ketores_cloud', size: [2.4, 9.5, 2.4],
+      colorA: 0xfff8e6, colorB: 0xe9d9b8, glow: 0xffe6b0, density: 5, source: [0, 2.2, 0] }));
+    s.put(new THREE.Group(), -93.5, 0.05, 0).add(cloud.mesh);
+    s.frames.push(t => { cloud.update(t); });
+    for (const y of [16, 24]) buildCloudGlow(s, [-93.5, y, 0], [1.35, 3.8, 1.35], 0xfff6dc, 0.19);
   }
 }
 
@@ -3433,8 +3536,8 @@ function daughters(s: Stage, id: string) {
     return;
   }
   const plea = id === 'tzelofchad_plea', law = id === 'tzelofchad_eternal_law';
-  // Shifted east of the east-gate guy-rope pegs (x = -36.1) for clean clearance.
-  const teacher = civilian(s, 'civilian_mishkan', [-33, sand, 0], -25.5, 0, 'idle', moshe);
+  // Both sides stand in the open approach east of the Masach (x = -29) and its pegs (x = -26), so the screen never parts them.
+  const teacher = civilian(s, 'civilian_mishkan', [-24.2, sand, 0], -16.7, 0, 'idle', moshe);
   if (law) {
     const scroll = buildScroll(s, false);
     scroll.scale.setScalar(0.72);
@@ -3446,31 +3549,31 @@ function daughters(s: Stage, id: string) {
       teacher.leftForearm.rotation.x = -0.72;
     });
   }
-  const listeners = [teacher, s.actor('kohen_gadol_zahav', -33, sand, -2.8, -25.5, 0, 'idle', elazar)];
+  const listeners = [teacher, s.actor('kohen_gadol_zahav', -24.2, sand, -2.4, -16.7, 0, 'idle', elazar)];
   const nesiimDyes = [0xe8dcc2, 0xcab087, 0xbfa992, 0x9aa384, 0xd9c6a3] as const;
   const cache = new Map<string, THREE.BufferGeometry>();
   for (const side of sides) for (let i = 0; i < 5; i++) {
-    const nx = -34.2 + (i % 2) * 1.4;
+    const nx = -24.6 + (i % 2) * 1.4;
     const nz = side * [4.6, 6.6, 8.6, 10.8, 12.8][i]!;
-    const n = i % 2 === 0 ? mishkanElder(s, nx, nz, -25.5) : civilian(s, 'civilian_mishkan', [nx, sand, nz], -25.5, 0);
+    const n = i % 2 === 0 ? mishkanElder(s, nx, nz, -16.7) : civilian(s, 'civilian_mishkan', [nx, sand, nz], -16.7, 0);
     s.safeClothTint(n, nesiimDyes[i]!, cache, 'multiply');
     listeners.push(n);
   }
   // Kol HaEdah congregation watching behind the sisters.
   for (let i = 0; i < 10; i++) {
-    const cx = -21.5 + (i % 2) * 2.2;
+    const cx = -12.4 + (i % 2) * 2.2;
     const cz = (i < 5 ? -1 : 1) * (4.8 + (i % 5) * 1.8);
-    civilian(s, 'civilian_mishkan', [cx, sand, cz], -33, 0, 'idle');
+    civilian(s, 'civilian_mishkan', [cx, sand, cz], -24.2, 0, 'idle');
   }
   if (plea) s.frames.push(t => {
     listeners.forEach((rig, i) => { rig.head.rotation.x = 0.06 + 0.05 * sin(i + t * 0.9); });
   });
   const dyes = [0x394e72, 0xa35a41, 0xbe914c, 0x778462, 0xeadcbd];
   dyes.forEach((dye, i) => {
-    const targetX = plea ? -26.0 : -25.5;
-    const startX = !plea && !law ? -21.0 : targetX;
+    const targetX = plea ? -17.4 : -16.8;
+    const startX = !plea && !law ? -11.6 : targetX;
     const z = (i - 2) * (plea || law ? 1.6 : 2.0);
-    const sister = s.actor('woman_shiloh', startX, sand, z, -33, 0,
+    const sister = s.actor('woman_shiloh', startX, sand, z, -24.2, 0,
       !plea && !law ? 'walk' : plea && i === 2 ? 'speak_joy' : 'idle',
       i === 2 ? label('Daughters of Tzelofchad', 'בנות צלפחד') : undefined,
       !plea && !law ? [targetX, z] : undefined, 3.5);
@@ -3765,7 +3868,7 @@ function davidBand(s: Stage, spots: readonly (readonly [number, number])[], look
     } else if (kind === 1) {
       const player = s.actor('levi_choir', x, court, z, look[0], look[1], 'play_harp', undefined, walkTo, duration);
       s.safeClothTint(player, 0xf2ede0, tintCache, 'recolor');
-      player.leftHandHold.add((i % 6 === 4 ? nevel : kinnor).clone());
+      standHarp(player, (i % 6 === 4 ? nevel : kinnor).clone());
     } else {
       const levi = s.actor('levi_choir', x, court, z, look[0], look[1], travel ? 'walk' : 'idle', undefined, walkTo, duration);
       s.safeClothTint(levi, 0xf2ede0, tintCache, 'recolor');
@@ -4109,31 +4212,32 @@ function parashasHamelech(s: Stage, id: string) {
     return;
   }
   if (id === 'melech_humble_reading') {
-    const king = s.actor('king_shlomo', -24, court, 18, -55.5, 0, 'idle', melech);
+    // Ezras Yisrael, north of the Mizbeach: the pillars Yachin and Boaz are in plain sight past its north side.
+    const king = s.actor('king_shlomo', 15.6, court, -30, -58, -6, 'idle', melech);
     kingReads(s, king);
-    // Only Kohanim guard inside this inner court zone (holding bronze-tipped spears).
+    // Two guards hold bronze-tipped spears a few steps behind him.
     const sp = new Parts();
     sp.turn(s.m.wood, [[0, -1.0], [0.02, -1.0], [0.018, 1.05], [0, 1.05]]);
     sp.turn(s.m.bronze, [[0, 1.0], [0.028, 1.0], [0.058, 1.12], [0, 1.36]]);
     const spear = sp.finish(s, 'Bronze-tipped ceremonial spear');
-    for (const x of [-26.4, -21.6]) {
-      const guard = s.actor('kohen_white', x, court, 24, -55.5, 0, 'hold_spear');
+    for (const z of [-33.2, -27.4]) {
+      const guard = s.actor('kohen_white', 20.6, court, z, -58, -6, 'hold_spear');
       s.hold(guard, spear.clone());
     }
-    sunbeams(s, [-24, court, 18], 10);
+    sunbeams(s, [15.6, court, -30], 10);
     return;
   }
-  // melech_royal_pillar — south of Duchan at (14.5, court, 27), sages inside Ezras Yisrael (x = 16..22.5, z = 21..33).
-  s.put(melechPillar(s), 14.5, court, 27);
-  const [kx0, kz0] = [14.5 - 0.4 / AMAH, 27 + 0.2 / AMAH];
+  // melech_royal_pillar — south of Duchan at (15.4, court, 27), sages inside Ezras Yisrael (x = 17.8..22.2, z = 21..33).
+  s.put(melechPillar(s), 15.4, court, 27);
+  const [kx0, kz0] = [15.4 - 0.4 / AMAH, 27 + 0.2 / AMAH];
   const king = s.actor('king_shlomo', kx0, court + 0.4 / AMAH, kz0, 24, 27, 'idle', melech);
   kingReads(s, king, 0.02);
   for (let i = 0; i < 8; i++) {
     const z = 21.6 + i * 1.55;
-    const x = 16.8 + 4.8 * (1 - Math.abs(i - 3.5) / 4.2);
+    const x = 17.8 + 4.4 * (1 - Math.abs(i - 3.5) / 4.2);
     sage(x, z, kx0, kz0, i);
   }
-  sunbeams(s, [14.5, court, 27], 10);
+  sunbeams(s, [15.4, court, 27], 10);
 }
 
 // ── Shmuel & David: the prophetic blueprint of the Sanctuary ────────────────────────────────
@@ -4431,6 +4535,7 @@ export function setupEarlyExtraScene(sceneId: string, host: StoryStageHost): boo
   setup(s, sceneId);
   const update: Frame = (elapsed, time) => {
     for (const pose of s.frames) pose(elapsed, time);
+    for (const level of s.grips) level(elapsed, time);
   };
   update(0, 0);
   host.addFx(update);

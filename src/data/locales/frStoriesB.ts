@@ -113,7 +113,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       choni_thanksgiving_mount: {
         title: 'Un taureau d’action de grâce sur le Har HaBayith',
-        narration: 'Il pleut tant que le peuple monte se réfugier sur le Har HaBayith. À la limite de l’Azara, ‘Honi s’écrie : « Amenez-moi un taureau d’action de grâce ! » Il pose ses deux mains sur lui (sémikha) et prie pour que la pluie cesse. Les nuages se dispersent et le soleil brille. Chimon ben Chéta’h lui fait dire : « Si tu n’étais pas ‘Honi, je te mettrais au ban. Mais tu es comme un fils chéri qui supplie son père, et son père exauce son vœu. “Que ton père et ta mère se réjouissent.” »',
+        narration: 'La pluie ne cesse pas, et le peuple monte à cause d’elle sur le Har HaBayith. ‘Honi demande un taureau d’action de grâce. Il pose ses deux mains sur lui et prie pour que la pluie s’arrête. Les nuages se dispersent et le soleil brille. Chimon ben Chéta’h lui fait dire : « Si tu n’étais pas ‘Honi, je te mettrais au ban. Mais que puis-je faire ? Tu es comme un fils qui supplie son père, et son père fait ce qu’il demande. »',
       },
     },
   },
@@ -189,19 +189,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       gazis_ascent: {
         title: 'Trois tribunaux ascendants à travers le Har HaBayith',
-        narration: 'Lorsqu’une question halakhique difficile surgit dans une ville d’Israël, le sage local monte à Jérusalem : d’abord au tribunal de vingt-trois juges à l’entrée du Har HaBayith, puis au second tribunal de vingt-trois à la porte de l’Azara dans l’Ezrat Nachim, et si le doute persiste, jusqu’au Grand Sanhédrin de soixante-et-onze.',
+        narration: 'Une question difficile de halakha se pose dans une ville d’Israël, et le tribunal local ne peut la trancher. Ses sages montent à Jérusalem. Ils interrogent le tribunal à l’entrée du Har HaBayith, puis celui de l’entrée de l’Azara. Si aucun ne sait répondre, tous se rendent au Grand Sanhédrin, à Lichkat HaGazith.',
       },
       gazis_semicircle: {
         title: '« Comme la moitié d’une aire ronde » à Lichkat HaGazith',
-        narration: 'À cheval sur le mur sud de l’Azara — pour moitié sur sol saint et pour moitié sur sol profane, car seuls les rois de la maison de David peuvent s’asseoir dans l’Azara — Lichkat HaGazith accueille les soixante-et-onze anciens en un vaste demi-cercle dans sa moitié profane (l’Av Beith Din à la droite du Nassi et le ‘Hakham à sa gauche), avec deux scribes debout consignant acquittements et condamnations, et trois rangées de disciples assis devant eux.',
+        narration: 'Lichkat HaGazith se trouve pour moitié sur un sol saint et pour moitié sur un sol ordinaire. Seuls les rois de la maison de David peuvent s’asseoir dans l’Azara ; le Sanhédrin siège donc dans la moitié ordinaire. Les soixante-et-onze anciens forment un demi-cercle pour se voir les uns les autres. Deux scribes se tiennent debout devant eux, et trois rangées de disciples sont assises en face.',
       },
       gazis_lineage: {
         title: 'Examiner la prêtrise — vêtus de blanc pour l’Avoda',
-        narration: 'C’est là aussi que le Grand Sanhédrin vérifie la généalogie et l’aptitude des Kohanim. Le Kohen reconnu pur et sans défaut s’enveloppe d’un lin blanc éclatant, franchit la limite vers l’Azara pour servir auprès de ses frères, et célèbre un jour de fête en s’écriant : « Béni soit l’Omniprésent qu’aucune tache n’ait été trouvée dans la descendance d’Aharon ! »',
+        narration: 'Le Sanhédrin y juge aussi les Kohanim. Celui chez qui l’on trouve une cause d’inaptitude s’habille de noir et s’en va. Celui qui est reconnu apte s’habille de blanc et entre servir avec ses frères. On faisait de ce jour une fête et l’on disait : « Béni soit l’Omniprésent, car aucune inaptitude n’a été trouvée dans la descendance d’Aharon. »',
       },
       gazis_torah: {
         title: '« De Sion sortira la Torah »',
-        narration: 'Siégeant depuis le Tamid du matin jusqu’à celui de l’après-midi tout près de l’Autel et du Sanctuaire, le Sanhédrin procède au vote et diffuse une loi de Torah claire et unifiée dans chaque communauté — maintenant tout Israël uni dans une Halakha vivante.',
+        narration: 'Le Sanhédrin siège du Tamid du matin jusqu’au Tamid de l’après-midi, et la question lui est posée. S’il a reçu une tradition, il répond. Sinon, on vote et l’on suit la majorité. D’ici, la halakha se répand dans tout Israël : « Car de Sion sortira la Torah. »',
       },
     },
   },
@@ -211,19 +211,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       parah_heifer: {
         title: 'La vache rousse sans défaut approche de Chaar Chouchan',
-        narration: 'Après sept jours de purification rigoureuse, le Kohen Gadol vêtu de lin blanc s’apprête à conduire la génisse entièrement rousse et sans défaut — sur laquelle aucun joug ne fut jamais posé — à travers l’esplanade orientale vers Chaar Chouchan, surmontée du relief sculpté de Chouchan HaBira.',
+        narration: 'Le Kohen qui brûlera la vache rousse a été mis à part durant sept jours et aspergé des cendres des vaches précédentes. Vêtu de lin blanc, il arrive à la porte orientale, sur laquelle est sculptée Chouchan HaBira. La vache est entièrement rousse, sans défaut, et n’a jamais porté de joug.',
       },
       parah_causeway: {
         title: 'Arches sur arches au-dessus de la vallée du Kidron',
-        narration: 'Depuis Chaar Chouchan s’étire une haute chaussée de pierre bâtie d’arches sur arches, chaque arche centrée sur un pilier plein en dessous, afin qu’aucune tombe cachée dans la vallée ne transmette d’impureté vers le haut. Les anciens d’Israël marchent à pied en tête tandis que le Kohen, la génisse et leurs aides avancent vers le Har HaMich’ha.',
+        narration: 'Une chaussée mène de la porte orientale au Har HaMich’ha. Elle est faite d’arches sur arches, chaque arche reposant au-dessus d’un pilier plein, afin que l’impureté d’une tombe cachée en dessous n’atteigne pas ceux qui la traversent. Les anciens d’Israël marchent en avant. Le Kohen, la vache et tous ceux qui l’assistent les suivent.',
       },
       parah_sightline: {
         title: 'Par-dessus le mur oriental abaissé, droit vers l’entrée du Héikhal',
-        narration: 'Chaque muraille du Har HaBayith s’élevait très haut sauf le mur oriental, volontairement abaissé pour que le Kohen debout sur le Har HaMich’ha, tourné vers l’ouest, puisse plonger le regard au-dessus du mur et du linteau de la porte orientale jusque dans l’entrée du Héikhal en aspergeant sept fois le sang de sa paume nue vers le Kodesh HaKodachim.',
+        narration: 'Tous les murs du Har HaBayith sont hauts, sauf le mur oriental. On l’a construit plus bas pour que le Kohen debout sur le Har HaMich’ha puisse voir par-dessus. Tourné vers l’ouest, il aperçoit l’entrée du Héikhal et asperge le sang dans sa direction sept fois, de la paume de la main.',
       },
       parah_ashes: {
         title: 'Cèdre, hysope et laine cramoisie — des cendres partagées en trois',
-        narration: 'Du bois de cèdre, de l’hysope et de la laine écarlate sont jetés dans la haute tour de bois enflammée. Une fois consumées, les cendres sont broyées, tamisées et divisées en trois parts — pour le ‘Héil, pour le Har HaMich’ha et pour les vingt-quatre gardes sacerdotales — purifiant Israël jusqu’à ce que la dixième vache rousse soit préparée par Mélekh HaMachia’h.',
+        narration: 'On jette dans le feu du bois de cèdre, de l’hysope et de la laine écarlate. Puis on bat les cendres, on les tamise et on les divise en trois parts : une pour le ‘Héil, une pour le Har HaMich’ha et une pour toutes les gardes de Kohanim. Neuf vaches rousses furent préparées, de Moché jusqu’à la destruction. Le roi Machia’h préparera la dixième.',
       },
     },
   },
@@ -233,19 +233,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       hakhel_galleries: {
         title: 'Hommes, femmes et enfants emplissent l’Ezrat Nachim',
-        narration: 'À l’issue du premier jour de fête de Soukkoth suivant l’année de Chemitta, les trompettes résonnent dans tout Jérusalem. Une haute Bima de bois se dresse au centre de l’Ezrat Nachim tandis qu’hommes, femmes et même jeunes enfants remplissent le parvis et les galeries — amenés afin qu’une récompense soit accordée à ceux qui les portent.',
+        narration: 'Le premier jour de Soukkoth qui suit une année de Chemitta vient de s’achever, et les trompettes sonnent dans tout Jérusalem pour rassembler le peuple. Une estrade de bois se dresse au milieu de l’Ezrat Nachim. Les hommes viennent apprendre et les femmes viennent écouter. Et pourquoi amener les petits enfants ? Pour donner une récompense à ceux qui les amènent.',
       },
       hakhel_relay: {
         title: 'Le Séfer Torah passe de main en main',
-        narration: 'Pour glorifier la Torah à travers de nombreuses mains honorées, le ministre de la synagogue saisit le Séfer Torah et le remet au chef de la synagogue ; celui-ci le donne au Ségan, le Ségan le transmet au Kohen Gadol, et le Kohen Gadol le présente au roi, qui se tient debout avec révérence pour le recevoir.',
+        narration: 'Le Séfer Torah passe de main en main, pour l’honorer devant le peuple. Le préposé de la synagogue le donne au chef de la synagogue. Celui-ci le donne au Ségan, et le Ségan au Kohen Gadol. Le Kohen Gadol le donne au roi, qui se tient debout pour le recevoir.',
       },
       hakhel_brother: {
         title: '« Ne crains pas, Agrippas — tu es notre frère ! »',
-        narration: 'Bien qu’il lui soit permis de s’asseoir, le roi Agrippas se tient debout pour lire dans Dévarim — depuis « Élé HaDévarim » et le Chéma jusqu’aux dîmes, au passage royal, aux bénédictions et aux malédictions — s’attirant l’éloge des Sages. Lorsqu’il parvient à « Tu ne pourras placer sur toi un étranger », des larmes coulent sur ses joues, et la multitude s’écrie : « Ne crains pas, Agrippas — tu es notre frère, tu es notre frère ! » (La Guémara met en garde contre la flatterie en Sota 41b, soulignant à la fois la chaleur de l’instant et l’exigence rigoureuse de la Torah.)',
+        narration: 'Le roi a le droit de s’asseoir, mais Agrippas lit debout, et les Sages l’en louent. Il lit dans Dévarim jusqu’aux mots : « Tu ne pourras pas placer sur toi un étranger. » Des larmes coulent de ses yeux. Le peuple s’écrie : « Ne crains pas, Agrippas ! Tu es notre frère, tu es notre frère ! » La Guémara condamne sévèrement cette flatterie.',
       },
       hakhel_trumpets: {
         title: 'Huit bénédictions et trompettes d’argent — comme au mont Sinaï',
-        narration: 'Le roi récite huit bénédictions : une avant la lecture de la Torah, et sept ensuite — sur l’Avoda, l’action de grâce, les fêtes, le Mikdach, Israël, les Kohanim et la prière. Tandis que les trompettes d’argent résonnent à travers l’Ezrat Nachim, chaque auditeur écoute la Torah dans une crainte et une joie frémissante, comme s’il se tenait à nouveau au mont Sinaï.',
+        narration: 'Après la lecture, le roi bénit la Torah et ajoute sept bénédictions : pour l’Avoda, pour l’action de grâce, pour les fêtes, pour le Mikdach, pour Israël, pour les Kohanim, et une prière finale. Tous doivent écouter avec crainte et avec une joie tremblante, comme au jour où la Torah fut donnée au Sinaï.',
       },
     },
   },
@@ -255,19 +255,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shechinah_east: {
         title: '« Voici que la Gloire du D.ieu d’Israël venait de l’Orient ! »',
-        narration: 'Conduit vers la grande Porte d’Orient du Sanctuaire futur, Ézéchiel contemple la Gloire de Hachem approchant depuis l’est — Sa voix comme le grondement des grandes eaux, et la terre entière illuminée par Sa Présence rayonnante.',
+        narration: 'Ézéchiel est conduit à la porte tournée vers l’orient. La Gloire du D.ieu d’Israël vient de l’orient. Sa voix est comme le bruit des grandes eaux, et la terre resplendit de Sa Gloire.',
       },
       shechinah_enters: {
         title: 'La Gloire de Hachem remplit le Troisième Beith HaMikdach',
-        narration: 'Franchissant les Portes d’Orient pour pénétrer dans la Maison haute de cent coudées, la Gloire de Hachem emplit tout le Troisième Sanctuaire. Une voix retentit de l’intérieur : « Voici le lieu de Mon trône et le lieu de la plante de Mes pieds, où Je demeurerai parmi les enfants d’Israël à jamais ! »',
+        narration: 'La Gloire de Hachem entre dans la Maison par la porte tournée vers l’orient et remplit la Maison. Ézéchiel entend une voix lui parler de l’intérieur : « Voici le lieu de Mon trône et le lieu de la plante de Mes pieds, où Je résiderai parmi les enfants d’Israël à jamais. »',
       },
       shechinah_sealed: {
         title: '« Cette porte demeurera fermée — elle ne sera pas ouverte »',
-        narration: 'Ézéchiel est ramené vers la porte extérieure du Sanctuaire tournée vers l’orient, et elle est fermée. Hachem déclare : « Cette porte restera fermée ; elle ne sera pas ouverte et nul homme n’y entrera, car Hachem, le D.ieu d’Israël, est entré par elle — et elle restera fermée. » La scène suit le Malbim, qui y voit la porte orientale du parvis extérieur. La Michna, le Rambam et Rachi y voient le guichet sud du Héikhal.',
+        narration: 'Ézéchiel est ramené à la porte extérieure tournée vers l’orient, et elle est fermée. Hachem dit : « Cette porte restera fermée. Nul n’y entrera, car Hachem, le D.ieu d’Israël, est entré par elle. » La scène suit le Malbim : c’est la porte orientale du parvis extérieur. La Michna, le Rambam et Rachi y voient la petite porte sud du Héikhal.',
       },
       shechinah_nasi: {
         title: 'Le Nassi dans le vestibule de la porte — « Hachem Chamma ! » à jamais',
-        narration: 'Pourtant, le Nassi — que le Radak identifie au roi Machia’h — entre par le vestibule occidental de cette porte pour s’asseoir et prendre le pain devant Hachem (un repas festif permis en dehors du Parvis intérieur, comme du pain de Chélamim) et ressort par le même chemin, tandis que le Sanctuaire rebâti demeure dans une paix éternelle et que la ville se nomme dès ce jour « Hachem Chamma — Hachem est Là ! »',
+        narration: 'Le Nassi, qui est selon le Radak le roi Machia’h, entre par le vestibule de cette porte et s’y assied pour manger le pain devant Hachem. Ce repas de fête a lieu hors du Parvis intérieur, comme le pain que l’on mange avec des Chélamim. Il ressort par le même chemin. Depuis ce jour, le nom de la ville est « Hachem Chamma » — Hachem est là.',
       },
     },
   },
@@ -373,15 +373,15 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       expansion_assembly: {
         title: 'Roi, prophète, Ourim et Toumim et Sanhédrin de soixante-et-onze',
-        narration: 'Ni les murailles de Jérusalem ni les parvis du Beith HaMikdach ne peuvent jamais être agrandis par simple décret royal. Comme le codifie le Rambam d’après Chévouoth, toute extension exige un roi, un prophète, le Kohen Gadol portant les Ourim et Toumim, et le Grand Sanhédrin de soixante-et-onze réunis ensemble devant le Sanctuaire (pour Jérusalem, on emploie deux pains de Toda ; pour l’Azara, les restes d’une Min’ha, chéyaréi min’ha).',
+        narration: 'Un roi ne peut agrandir Jérusalem ni l’Azara de sa propre autorité. Il faut un roi, un prophète, le Kohen Gadol avec les Ourim et Toumim, et le Sanhédrin de soixante-et-onze. Pour la ville, on apporte deux pains de Toda. Pour l’Azara, on utilise les restes d’une Min’ha.',
       },
       expansion_todah_procession: {
         title: 'Deux pains de Toda le long de la nouvelle limite',
-        narration: 'Marchant le long du nouveau périmètre tracé, des Kohanim portent deux pains ‘hamets de Toda devant le Sanhédrin (Beith HaBé’hira 6:12 : le tribunal les suit). Sur la parole du prophète, comme l’explique Chévouoth 15b, le pain intérieur plus proche du Sanctuaire est porté en avant et mangé dans la nouvelle enceinte pour sceller sa sainteté, tandis que le pain extérieur qui suit est brûlé au terme du parcours.',
+        narration: 'Deux pains ‘hamets de Toda sont portés le long de la nouvelle limite, l’un derrière l’autre, et le Sanhédrin marche à leur suite. À la fin, le pain intérieur est mangé et le pain extérieur est brûlé. La Guémara dit que l’un et l’autre se faisaient sur la parole d’un prophète.',
       },
       expansion_tehillim_corner: {
         title: '« Mizmor Chir ‘Hanoukat HaBayith » à chaque angle du nouveau mur',
-        narration: 'S’arrêtant à l’angle sud-est extérieur (mise en scène stylisée des limites au sein du Grand Parvis ; l’extension de l’Azara elle-même utilise les restes de Min’ha), le chœur des Léviim élève lyres de cèdre, harpes et cymbales de bronze tandis que les Kohanim sonnent des trompettes d’argent. Récitant le Psaume 30 — « Mizmor Chir ‘Hanoukat HaBayith » — et le Psaume 91, ils consacrent chaque pierre et chaque angle à jamais.',
+        narration: 'On s’arrête à chaque angle et à chaque grande pierre. Les Léviim jouent de la lyre, de la harpe et des cymbales, et les Kohanim sonnent des trompettes d’argent. On récite le Psaume 30, « Cantique pour l’inauguration de la Maison », et le Psaume 91. La limite est tracée ici dans le Grand Parvis seulement pour montrer l’ordre de la procession.',
       },
     },
   },
@@ -391,15 +391,15 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       urim_approach: {
         title: 'Uniquement pour le roi, le Beith Din (Sanhédrin) ou le besoin de la nation',
-        narration: 'À l’époque du Premier Temple — alors que la Chékhina résidait visiblement dans le Dévir — les Ourim et Toumim ne pouvaient jamais être consultés pour une affaire privée. Seuls un roi, le Grand Beith Din (Sanhédrin), ou celui dont dépendait toute la communauté s’approchaient du Kohen Gadol dans l’Azara, face à l’Aron.',
+        narration: 'Au temps du Premier Temple, nul n’interroge les Ourim et Toumim pour une affaire privée. Seuls le roi, le Beith Din ou celui dont dépend toute la communauté peuvent les interroger. Le roi s’approche avec respect du Kohen Gadol, qui se tient face à l’Aron.',
       },
       urim_question: {
         title: 'Tourné vers l’ouest — une seule question murmurée à la fois',
-        narration: 'Revêtu des huit Bigdéi Zahav, le Kohen Gadol se tient dans l’Ezrat Kohanim, tourné vers l’ouest face à l’Aron et à la Chékhina. Le roi ou le représentant du Beith Din se tient humblement derrière lui dans l’Ezrat Israël — jamais face à lui comme un égal — et murmure une unique question à voix basse, tel un fidèle priant seul devant son Créateur.',
+        narration: 'Le Kohen Gadol porte ses huit vêtements. Le roi se tient derrière lui, face à son dos. On ne pose qu’une question à la fois. Il ne la pose pas à voix haute, et il ne se contente pas de la penser. Il la dit tout bas, comme une personne qui prie seule devant Hachem.',
       },
       urim_letters_answer: {
         title: 'Les pierres du ‘Hochen s’avancent et brillent de la réponse',
-        narration: 'Gravés sur les douze pierres précieuses du ‘Hochen figurent les noms des douze tribus, Avraham, Yits’hak, Yaakov et Chivtéi Yéchouroun (le Rambam 9:7 écrit Chivtéi Yah) — contenant chaque lettre de l’alphabet hébraïque. Enveloppé par Roua’h HaKodesh, le Kohen Gadol abaisse les yeux tandis que les lettres choisies s’avancent légèrement et luisent d’une chaude lumière dorée, épelant le conseil divin.',
+        narration: 'Sur les pierres du ‘Hochen sont gravés les noms des douze tribus, avec Avraham, Yits’hak, Yaakov et Chivtéi Yéchouroun, de sorte que toutes les lettres de l’alphabet hébraïque s’y trouvent. Le Rambam écrit Chivtéi Yah. Par le Roua’h HaKodesh, le Kohen Gadol voit des lettres ressortir des pierres et les assemble pour former la réponse.',
       },
     },
   },
@@ -651,15 +651,15 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       chanah_approach: {
         title: 'L’ascension annuelle vers Chilo',
-        narration: 'Année après année, Elkana et ‘Hanna montent de Ramatayim vers le Sanctuaire de Chilo aux murs de pierre, recouvert des tentures tissées du Michkan.',
+        narration: 'Année après année, Elkana monte de Ramatayim avec sa famille pour se prosterner devant Hachem à Chilo. Le Sanctuaire y a des murs de pierre, et les tentures tissées du Michkan lui servent de toit. ‘Hanna n’a pas d’enfant, et son cœur est lourd.',
       },
       chanah_doorpost: {
         title: '« Seules ses lèvres remuaient » — apprendre au monde à prier',
-        narration: 'Debout devant le Héikhal tandis qu’Éli HaKohen est assis près du montant de la porte, ‘Hanna épanche son cœur dans une Amida murmurée en silence — enseignant à toutes les générations les lois de la prière.',
+        narration: '‘Hanna se tient debout et prie devant Hachem, tandis qu’Éli HaKohen est assis sur son siège près du montant de la porte. Ses lèvres remuent, mais on n’entend pas sa voix. La Guémara apprend d’elle comment chaque Juif doit prier : avec le cœur, avec les lèvres et à voix basse.',
       },
       chanah_blessing: {
         title: '« Va en paix — que le D.ieu d’Israël exauce ta demande »',
-        narration: 'Reconnaissant la profondeur de sa ferveur, Éli la bénit avec Roua’h HaKodesh. Son visage n’est plus abattu, et dans l’année elle berce le jeune Chémouel HaNavi.',
+        narration: 'Éli la croit ivre. ‘Hanna répond : « J’ai épanché mon âme devant Hachem. » Alors Éli la bénit : « Va en paix, et que le D.ieu d’Israël t’accorde ta demande. » Son visage n’est plus triste, et avant qu’une année se soit écoulée, Chmouel vient au monde.',
       },
       chanah_shmuel: {
         title: '« C’est pour cet enfant que j’ai prié » — le jeune Chémouel au Sanctuaire',
@@ -673,19 +673,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shlomo_assemble: {
         title: 'Tout Israël se rassemble au mois de Tichri',
-        narration: 'Sept années de pierres taillées en silence dans la carrière et de cèdre du Liban s’achèvent onze mois plus tard, en Tichri. Les anciens et les tribus emplissent le grand Parvis intérieur (Azara) devant les deux colonnes de bronze Yakhin et Boaz.',
+        narration: 'La construction de la Maison a duré sept ans. En Tichri, onze mois après son achèvement, le roi Chélomo rassemble tout Israël pour l’inaugurer. Les anciens et les tribus remplissent l’Azara devant les deux colonnes de bronze, Yakhin et Boaz.',
       },
       shlomo_aron: {
         title: 'L’Aron entre sous les Kérouvim de dix coudées',
-        narration: 'Les Kohanim portent l’Aron HaBrith entre les parois d’or du Héikhal jusque dans le Dévir de cèdre et d’or, sous les ailes déployées des deux immenses Kérouvim — et une Nuée rayonnante remplit la Maison !',
+        narration: 'Les Kohanim portent l’Aron HaBrit à travers le Héikhal doré jusque dans le Devir. Ils le déposent sous les ailes des deux grands Kérouvim, hauts chacun de dix amot. Lorsqu’ils sortent, une nuée remplit la Maison, car la gloire d’Hachem la remplit.',
       },
       shlomo_prayer: {
         title: '« Les cieux mêmes ne peuvent Vous contenir »',
-        narration: 'Debout devant le grand Autel de pierre de Chélomo (large de vingt coudées au foyer au-dessus de sa base de vingt-huit coudées), tandis que la Mer de fonte repose sur douze taureaux au sud-est de la Maison, soit au sud-ouest de l’Autel (I Melakhim 7:39), le roi Chélomo étend ses paumes vers le Ciel, priant Hachem d’exaucer toute prière tournée vers cette Maison.',
+        narration: 'Chélomo se tient devant le grand Autel de pierre et étend les mains vers le ciel : « Les cieux mêmes ne peuvent Te contenir, à plus forte raison cette Maison ! » Il demande qu’Hachem entende toute prière dite vers ce lieu. Le Yam de Chélomo repose sur ses douze bœufs, au sud-ouest de l’Autel.',
       },
       shlomo_fire: {
         title: 'Un feu céleste descend et quatorze jours de joie',
-        narration: 'Un feu descend du Ciel sur l’Autel tandis que tout Israël se prosterne sur le dallage en proclamant « Ki tov, ki lé-olam ‘hasdo ! » — célébrant sept jours d’inauguration (mangeant même le jour de Yom Kippour, approuvé par une voix céleste) ainsi que les sept jours de Soukkoth.',
+        narration: 'Un feu descend du Ciel sur l’Autel. Tout Israël le voit, se prosterne sur le dallage et rend grâce : « Ki tov, ki léolam ‘hasdo ! » Ils se réjouissent sept jours pour l’inauguration et sept jours pour Soukkoth. Cette année-là, ils mangèrent même à Yom Kippour, et une voix céleste leur dit : « Vous êtes tous destinés au monde futur. »',
       },
     },
   },
@@ -695,19 +695,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shimon_goral: {
         title: 'Miracle 1 : le sort « LaHachem » toujours dans sa main droite',
-        narration: 'Durant toutes les quarante années où Chimon HaTsadik — l’un des derniers membres de la Grande Assemblée — servit comme Kohen Gadol au Second Temple, chaque Yom Kippour, vêtu des Bigdéi Lavan lors du tirage au sort des boucs, le simple lot en bois de buis (echkéroa) « LaHachem » montait miraculeusement dans sa main droite. Les lots en or ne vinrent que plus tard, avec Ben Gamla.',
+        narration: 'Durant les quarante années où Chimon HaTsadik sert comme Kohen Gadol, le lot marqué « LaHachem » monte chaque Yom Kippour dans sa main droite. Vêtu des Bigdéi Lavan, il se tient devant les deux boucs et tire les deux lots de l’urne. Ils sont en simple buis. Les lots en or vinrent plus tard, avec Ben Gamla.',
       },
       shimon_wool: {
         title: 'Miracle 2 : le ruban cramoisi blanchissait toujours comme la neige',
-        narration: 'Devant l’immense portail de l’Oulam, le fil de laine cramoisi noué pour Yom Kippour devenait invariablement aussi blanc que la neige — proclamant le pardon divin manifeste à travers Israël.',
+        narration: 'À Yom Kippour, un ruban de laine cramoisie est suspendu à l’entrée de l’Oulam. Durant toutes les années de Chimon HaTsadik, il devient blanc, et le peuple sait qu’il est pardonné : « Si vos fautes sont comme le cramoisi, elles deviendront blanches comme la neige. »',
       },
       shimon_menorah: {
         title: 'Miracle 3 : la lampe occidentale brûlait sans interruption',
-        narration: 'À l’intérieur du Héikhal doré, bien que chaque godet reçoive exactement le même demi-log d’huile d’olive pure, le Ner HaMaaravi brûlait sans cesse jour et nuit — allumant toutes les autres lampes à partir de sa flamme avant d’être nettoyé, rempli de sa mesure d’huile et rallumé par elles.',
+        narration: 'Chaque lampe de la Menora reçoit le même demi-log d’huile. Pourtant, la lampe occidentale brûle encore quand les autres se sont éteintes. C’est à elle que le Kohen allume les autres, et c’est elle qu’il nettoie en dernier. La Guémara y voit un témoignage pour le monde entier que la Chékhina réside en Israël.',
       },
       shimon_fire: {
         title: 'Miracle 4 : deux bûches entretenaient le grand feu de l’Autel',
-        narration: 'Une fois le feu disposé sur le Mizbéa’h et les deux bûches prescrites ajoutées par les Kohanim, il brûlait tout le jour jusqu’au soir sans nécessiter d’autre bois — et la bénédiction reposait sur l’Omer, les Chtei HaLé’hem et le Lé’hem HaPanim.',
+        narration: 'Les Kohanim disposent le feu sur le Mizbéa’h et ajoutent les deux bûches que requiert la mitsva. Le feu reste vif toute la journée, et il ne faut plus de bois. Une bénédiction repose aussi sur le Omer, les Deux Pains et le Lé’hem HaPanim : un Kohen en mange la valeur d’une olive et il est rassasié.',
       },
     },
   },
@@ -717,19 +717,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       agrippas_steps: {
         title: 'La flûte et le bœuf aux cornes dorées montent vers Jérusalem',
-        narration: 'Devant le haut Mur méridional d’Hérode et les larges marches de ‘Houlda, les cultivateurs de chaque contrée marchent derrière un bœuf aux cornes dorées couronné de rameaux d’olivier, tandis que les artisans de Jérusalem se lèvent pour les saluer.',
+        narration: 'Des cultivateurs de chaque région montent à Jérusalem avec leurs prémices. Une flûte joue devant eux, et un bœuf ouvre la marche, les cornes recouvertes d’or et une couronne d’olivier sur la tête. Les artisans de la ville se lèvent et les saluent : « Nos frères, vous êtes venus en paix ! » Ils atteignent ici les larges marches du sud.',
       },
       agrippas_shoulder: {
         title: 'Même le roi Agrippas hisse le panier sur son épaule !',
-        narration: 'Arrivé sur le Har HaBayith, chaque pèlerin — fût-ce le roi Agrippas lui-même — charge son propre panier de Bikourim sur son épaule et marche humblement vers l’Azara sous le Sanctuaire de marbre étincelant.',
+        narration: 'La flûte joue devant eux jusqu’au Har HaBayith. Là, chacun charge son propre panier sur son épaule. La Michna dit : « Même le roi Agrippas prend le panier sur son épaule et entre jusqu’à ce qu’il atteigne l’Azara. »',
       },
       agrippas_hallel: {
         title: '« Aromimkha Hachem Ki Dilitani ! »',
-        narration: 'Alors que le roi franchit Chaar Nikanor pour pénétrer dans l’Azara, le chœur des Léviim sur le Dou’han entonne le Psaume 30 : « Je Vous exalte, Hachem, car Vous m’avez relevé ! »',
+        narration: 'Le roi franchit Cha’ar Nikanor et entre dans l’Azara, le panier sur l’épaule. À cet instant, les Léviim sur le Doukhan se mettent à chanter : « Je T’exalterai, Hachem, car Tu m’as relevé, et Tu n’as pas laissé mes ennemis se réjouir de moi. »',
       },
       agrippas_tenufah: {
         title: 'Ténoufa et Mikra Bikourim à l’angle sud-ouest',
-        narration: 'Debout près de l’angle sud-ouest du grand Autel, le Kohen glisse ses mains sous celles du roi et balance le panier avec lui pendant « Arami Oved Avi » — puis il le dépose au pied du Mizbéa’h et se prosterne en signe de gratitude.',
+        narration: 'Le roi commence le passage de reconnaissance, le panier encore sur l’épaule. À « Arami oved avi », il le descend et le tient par le bord. Le Kohen place ses mains dessous, et ils le balancent ensemble. Le roi termine, pose le panier à côté du Mizbéa’h, à son angle sud-ouest, se prosterne et sort.',
       },
     },
   },
@@ -761,19 +761,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       esrog_water_gate: {
         title: 'La fiole d’or venue du Chiloa’h',
-        narration: 'Le matin de Soukkoth, la joyeuse procession remonte de la source du Chiloa’h en portant une fiole d’or étincelante contenant trois log d’eau vive. En franchissant Chaar HaMayim au sud de l’Azara, les Kohanim sonnent Tékia–Térou’a–Tékia sur les trompettes d’argent tandis que les pèlerins réunis au sud de l’Ezrat Israël lèvent leurs loulavim (main droite) et leurs étroguim (main gauche).',
+        narration: 'Le matin de Soukkoth, on remplit au Chiloa’h une fiole d’or de trois log et on la monte au Mikdach. Arrivés à Cha’ar HaMayim, les Kohanim sonnent Tékia, Téroua, Tékia. Dans l’Ezrat Israël, les pèlerins tiennent le loulav dans la main droite et l’étrog dans la gauche.',
       },
       esrog_feet_pour: {
         title: '« Lève tes mains ! » — le défi du Sadducéen',
-        narration: 'Au sommet de l’angle sud-ouest du Mizbéa’h se dressent les deux coupes d’argent (séfalim) destinées au vin et à l’eau. Parce qu’un Kohen Gadol sadducéen (Tossefta : boéthussien) rejetait la Loi orale de Nissou’h HaMayim (Halakha LéMoché MiSinaï), il incline délibérément la fiole d’or vers le bas et verse l’eau sacrée sur ses propres pieds plutôt que dans l’entonnoir d’argent !',
+        narration: 'À l’angle sud-ouest du Mizbéa’h se trouvent deux coupes d’argent, l’une pour l’eau et l’autre pour le vin. Le Kohen qui verse ce jour-là est un Tsédouki, qui n’accepte pas la Torah orale ni sa mitsva de Nissoukh HaMayim. Il retourne la fiole et verse l’eau sur ses propres pieds.',
       },
       esrog_pelted: {
         title: 'Une pluie d’étroguim dans l’Azara',
-        narration: 'Aussitôt, les pèlerins assemblés dans l’Ezrat Israël crient leur juste indignation et bombardent le Kohen Gadol rebelle avec leurs étroguim dorés ! Les cédrats lumineux décrivent de longs arcs paraboliques à travers l’Azara ensoleillée vers l’angle sud-ouest de l’Autel — si violemment que la corne (kéren) de l’angle du Mizbéa’h est ébréchée ce jour-là.',
+        narration: 'Tout le peuple le lapide avec ses étroguim. Les étroguim volent à travers l’Azara, de l’Ezrat Israël jusqu’à l’angle sud-ouest du Mizbéa’h. Ce même jour, l’une des cornes du Mizbéa’h est ébréchée.',
       },
       esrog_salt_horn: {
         title: 'Le bloc de sel et le cri « Hagba yadékha ! »',
-        narration: 'Comme une pierre d’autel assez ébréchée pour accrocher l’ongle est invalide, on presse un bloc de sel scintillant (sel de Sodome selon la tradition) dans la corne sud-ouest endommagée — non pour la rendre apte aux sacrifices, mais par respect pour le Mizbéa’h afin qu’il ne demeure jamais visiblement abîmé. Une fois l’Autel réparé, à chaque Soukkoth Israël crie au Kohen officiant : « Lève tes mains ! »',
+        narration: 'On apporte un bloc de sel et on en bouche l’ébréchure. Cela ne rend pas le Mizbéa’h apte à l’Avoda, car une ébréchure qui retient l’ongle le rend impropre. On le fait pour son honneur, afin qu’on ne le voie pas abîmé. Depuis lors, le peuple crie au Kohen qui verse : « Lève la main ! »',
       },
     },
   },
@@ -783,19 +783,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       yoash_hidden: {
         title: 'Six années caché dans la Maison de Hachem',
-        narration: 'Sauvé nourrisson de l’impie Atalia par sa tante Yéhochéva et par Yéhoyada HaKohen Gadol, le dernier héritier survivant de la maison de David grandit secrètement pendant six ans dans une chambre supérieure dissimulée du Premier Temple (Rachi : au-dessus du Kodesh HaKodachim).',
+        narration: 'Atalia a fait périr la famille royale de Yéhouda. Yéhochéva, l’épouse de Yéhoyada le Kohen, sauve un seul nourrisson, Yoach, le fils de son frère. Pendant six ans, ils le cachent dans la Maison d’Hachem. Rachi explique : dans la chambre haute du Kodech HaKodachim. L’enfant est le dernier de la maison de David.',
       },
       yoash_guards: {
         title: 'Les lances et boucliers du roi David entourent l’Azara',
-        narration: 'La septième année, un jour de Chabbath, Yéhoyada fait sortir les lances et les boucliers dorés du roi David entreposés dans le Sanctuaire, et dispose les gardes entrantes et sortantes de Léviim en un arc protecteur allant de l’aile droite à l’aile gauche de la Maison, encerclant le Mizbéa’h.',
+        narration: 'La septième année, Yéhoyada montre le fils du roi aux officiers. Le Chabbat, il leur remet les lances et les boucliers du roi David conservés dans la Maison d’Hachem. Les Léviim se tiennent, l’arme à la main, du côté droit de la Maison jusqu’au côté gauche, près de l’Autel et de la Maison, tout autour du roi.',
       },
       yoash_crowned: {
         title: '« Yé’hi HaMélekh ! » — couronne et Torah posées sur Yoach',
-        narration: 'Yéhoyada conduit le jeune Yoach, âgé de sept ans, près de la colonne royale dans l’Azara, pose sur lui la couronne royale (HaNézer) et le témoignage du Séfer Torah (HaÉdout — Avoda Zara 44a enseigne que la couronne miraculeuse portait elle-même témoignage), puis l’oint roi. Les trompettes éclatent tandis que le peuple dans l’Ezrat Israël applaudit et s’écrie : « Vive le roi ! »',
+        narration: 'Yéhoyada fait sortir le fils du roi, pose sur lui la couronne et l’Édout, la Torah, et l’oint. Le peuple bat des mains et s’écrie : « Vive le roi ! » À sept ans, Yoach se tient près de la colonne, selon la coutume des rois, tandis que les trompettes sonnent et que tout le peuple se réjouit.',
       },
       yoash_chest: {
         title: 'Le coffre de bois percé à côté de l’Autel',
-        narration: 'Vingt-trois ans plus tard, se souvenant du Sanctuaire qui l’avait abrité, le roi Yoach place avec Yéhoyada un coffre de bois au couvercle percé d’un trou sur le côté droit (nord) en entrant dans la Maison, près du seuil de la Porte d’Orient. Tout Yéhouda apporte joyeusement de l’argent pour réparer chaque fissure du Premier Temple.',
+        narration: 'Yoach veut réparer la Maison qui l’a abrité, mais la vingt-troisième année de son règne, ses brèches sont encore ouvertes. Yéhoyada prend un coffre, perce un trou dans son couvercle et le place près de l’Autel, à droite en entrant dans la Maison. Le peuple apporte son argent avec joie, et l’on en paie les artisans qui réparent la Maison.',
       },
     },
   },
@@ -805,19 +805,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shohevah_lamps: {
         title: 'Quatre candélabres d’or de cinquante coudées illuminent Jérusalem',
-        narration: 'À la tombée du premier jour de Soukkoth, quatre jeunes Kohanim gravissent les quatre échelles de chaque immense candélabre d’or dans l’Ezrat Nachim, portant chacun 30 log d’huile pure — soit 120 log par candélabre (480 log pour les quatre candélabres et leurs seize vasques d’or) — jusqu’à ce qu’aucune cour de Jérusalem ne reste sans lumière !',
+        narration: 'À l’issue du premier jour de Soukkoth, on descend dans l’Ezrat Nachim. Chaque candélabre d’or est haut de cinquante amot, avec quatre coupes d’or à son sommet et quatre échelles. Quatre jeunes Kohanim y montent avec des cruches contenant ensemble cent vingt log d’huile. Aucune cour de Jérusalem ne reste sans sa lumière.',
       },
       shohevah_torches: {
         title: 'Huit torches enflammées — sans jamais se toucher',
-        narration: 'Des sages pieux et des hommes de bonnes actions dansent devant les candélabres avec des torches ardentes et des chants de louange. Rabban Chimon ben Gamliel lance huit torches enflammées en l’air simultanément — lançant l’une tout en rattrapant l’autre sans qu’elles ne se touchent ni ne frôlent le sol — puis se prosterne en kida en équilibre sur ses deux pouces pour baiser le dallage du parvis !',
+        narration: 'Des hommes pieux et des hommes d’action dansent, des torches à la main, et chantent des louanges à Hachem. Rabban Chimon ben Gamliel prend huit torches enflammées. Il en lance une et en rattrape une, sans qu’aucune touche l’autre. Quand il se prosterne, il appuie ses deux pouces au sol, se penche, embrasse le dallage et se redresse. C’est ce qu’on appelle la kida.',
       },
       shohevah_steps: {
         title: 'Les quinze Chir HaMaaloth sur les marches semi-circulaires',
-        narration: 'D’innombrables Léviim se dressent sur les quinze marches semi-circulaires descendant de Chaar Nikanor vers l’Ezrat Nachim — correspondant aux quinze Cantiques des Montées dans les Téhillim — jouant de la harpe, de la lyre, des cymbales et des trompettes toute la nuit.',
+        narration: 'Les Léviim se tiennent sur les quinze marches qui descendent de l’Ezrat Israël vers l’Ezrat Nachim. Elles correspondent aux quinze Cantiques des degrés des Téhilim. Avec harpes, lyres, cymbales et instruments sans nombre, ils chantent toute la nuit, et des Kohanim se tiennent parmi eux avec les trompettes.',
       },
       shohevah_dawn: {
         title: '« Nos yeux sont tournés vers Hachem ! » — trompettes de l’aube à la Porte d’Orient',
-        narration: 'Au chant du coq, deux Kohanim sonnent Tékia–Térou’a–Tékia à Chaar Nikanor, puis sur la dixième marche, puis dans le parvis, en marchant jusqu’à la Porte d’Orient. Se retournant vers l’ouest face au Héikhal, ils proclament : « Nos ancêtres tournaient le dos à cette Maison, mais nous sommes à Hachem et vers Hachem sont tournés nos yeux ! »',
+        narration: 'Au chant du coq, deux Kohanim à la porte supérieure sonnent Tékia, Téroua, Tékia. Ils sonnent encore sur la dixième marche, puis dans la cour, et avancent jusqu’à la porte qui mène vers l’est. Là, ils se tournent vers l’ouest et disent : « Nos pères, en ce lieu, tournaient le dos au Héikhal. Mais nous, nous sommes à Hachem, et vers Hachem sont nos yeux. »',
       },
     },
   },
@@ -827,19 +827,19 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       chanukah_stones: {
         title: 'Déposer les pierres profanées de l’Autel (Beith HaMoked)',
-        narration: 'Le 23 Mar’hechvan (avant la nouvelle inauguration du 25 Kislev), les ‘Hachmonaïm démontent les pierres de l’Autel extérieur profané par les Grecs et les entreposent avec respect dans Beith HaMoked — jusqu’à la venue du prophète Éliyahou — tout en bâtissant un nouveau Mizbéa’h pur en pierres intactes. (La Michna place les pierres dans la chambre nord-est de Beith HaMoked. L’emplacement de ce bâtiment dans la Maison d’Ezra n’est pas consigné ; le modèle ne le construit donc pas et montre les pierres mises de côté au nord de l’Azara.)',
+        narration: 'Les Grecs ont profané le Mizbéa’h. Les ‘Hachmonaïm en démontent les pierres et les mettent de côté avec honneur, jusqu’à ce qu’Éliyahou vienne témoigner à leur sujet. Puis ils bâtissent un nouveau Mizbéa’h de pierres entières. La Michna nomme la chambre nord-est du Beit HaMoked. Son emplacement dans la Maison d’Ezra n’est pas consigné ; les pierres sont donc montrées au nord de l’Azara.',
       },
       chanukah_cruse: {
         title: 'Sept broches de fer et une fiole portant le sceau du Kohen Gadol',
-        narration: 'La Ménora d’or ayant été pillée, les ‘Hachmonaïm façonnent un chandelier à sept branches avec des broches de fer recouvertes d’étain. Fouillant le Héikhal plongé dans l’obscurité, ils découvrent une unique fiole intacte d’huile d’olive pure portant encore le sceau préservé du Kohen Gadol.',
+        narration: 'La Menora d’or a disparu. Les ‘Hachmonaïm en fabriquent une avec sept broches de fer recouvertes d’étain. Ils cherchent de l’huile dans le Héikhal, et toute a été touchée par les Grecs. Puis ils trouvent une seule fiole qui porte encore le sceau du Kohen Gadol.',
       },
       chanukah_kindling: {
         title: 'L’huile d’un seul jour brûle miraculeusement huit jours',
-        narration: 'La fiole solitaire contient à peine assez d’huile pour une seule nuit — pourtant, tandis que le Kohen verse l’huile et allume les sept lampes, un miracle s’accomplit au cœur du Sanctuaire : les flammes brûlent avec constance pendant huit jours sans faiblir.',
+        narration: 'La fiole contient de l’huile pour un seul jour. Un Kohen la verse dans les sept lampes et les allume, et un miracle se produit. Les lampes brûlent pendant huit jours.',
       },
       chanukah_hallel: {
         title: 'Huit jours de Hallel et d’action de grâce pour toutes les générations',
-        narration: 'Huit jours entiers durant, les lampes miraculeuses brûlent jusqu’à ce que de la nouvelle huile d’olive pure soit pressée et apportée à Jérusalem. Dehors, dans l’Azara, Kohanim, Léviim et tout Israël entonnent un joyeux Hallel et des chants de louange — instituant dès l’année suivante les huit jours de ‘Hanouka à jamais.',
+        narration: 'Pendant ces huit jours, on presse une huile nouvelle et pure. Dans l’Azara, les Kohanim, les Léviim et tout Israël chantent le Hallel et rendent grâce à Hachem. L’année suivante, les Sages fixent ces huit jours comme jours de Hallel et de reconnaissance, pour toutes les générations.',
       },
     },
   },

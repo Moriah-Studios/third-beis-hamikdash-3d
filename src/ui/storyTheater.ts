@@ -14,7 +14,7 @@ import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
 import { STORY_COMMENTARIES } from '../data/storyCommentaries';
-import { createNarrator, formatNoVoiceNotice, type Narrator } from '../engine/narrator';
+import { createNarrator, estimateNarrationMs, formatNoVoiceNotice, splitNarration, type Narrator } from '../engine/narrator';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
 import { buildStoryShareUrl, shareItem, shareLabel } from './shareLink';
 
@@ -84,6 +84,36 @@ function rectsOverlap(l: number, t: number, r: number, b: number, o: ObstacleRec
   return l < o.right && r > o.left && t < o.bottom && b > o.top;
 }
 
+/** A caption is read a little faster than it is spoken (about 17 letters a second in English). */
+const CAPTION_READING_RATE = 1.15;
+
+export interface StoryCaptionCue {
+  readonly text: string;
+  /** Second of the scene at which the next caption takes over. */
+  readonly end: number;
+}
+
+/** Splits a narration into short captions for viewers who watch without the narrator. They fill at least `minSec`. */
+export function storyCaptionCues(text: string, lang: Lang, minSec: number): readonly StoryCaptionCue[] {
+  const chunks = splitNarration(text);
+  const spans = chunks.map((chunk) => estimateNarrationMs(chunk, lang, CAPTION_READING_RATE) / 1000);
+  const stretch = Math.max(1, minSec / Math.max(1e-3, spans.reduce((sum, span) => sum + span, 0)));
+  let end = 0;
+  return chunks.map((chunk, i) => ({ text: chunk, end: end += spans[i]! * stretch }));
+}
+
+/**
+ * Narration often outlasts the authored glide. Instead of freezing on the last frame, the camera keeps
+ * easing toward the same target, by at most 6% of the distance, until the text ends at `untilSec`.
+ */
+export function withStoryDrift(scene: StoryScene, untilSec: number): StoryScene {
+  const last = scene.glide[scene.glide.length - 1];
+  if (!last || scene.glide.length < 2 || untilSec - last.t < 2) return scene;
+  const k = Math.min(0.06, (untilSec - last.t) * 0.006);
+  const at = (i: 0 | 1 | 2): number => last.pos[i] + (last.target[i] - last.pos[i]) * k;
+  return { ...scene, glide: [...scene.glide, { ...last, t: untilSec, pos: [at(0), at(1), at(2)] }] };
+}
+
 function esc(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
@@ -134,6 +164,12 @@ export function createStoryTheater(
   announcer.setAttribute('aria-live', 'polite');
   announcer.setAttribute('aria-atomic', 'true');
   parent.appendChild(announcer);
+
+  // Each cut opens from a short dip to dark, so that the cast and camera of the next scene do not pop in.
+  const veil = document.createElement('div');
+  veil.setAttribute('aria-hidden', 'true');
+  veil.style.cssText = 'position:fixed;inset:0;background:#0b0806;opacity:0;pointer-events:none';
+  parent.insertBefore(veil, labelLayer);
   let lastAnnounced = '';
   const announce = (msg: string): void => {
     const clean = msg.trim();
@@ -153,6 +189,12 @@ export function createStoryTheater(
   let labelsMode: 'brief' | 'on' | 'off' = 'brief';
   let currentChunk = '';
   let narrationDone = true;
+  /** The last scene has played to its end, so Play starts the story again. */
+  let finished = false;
+  let captionCues: readonly StoryCaptionCue[] = [];
+  /** Length of the present scene in seconds: its action, or its text when that takes longer. */
+  let sceneSpan = 1;
+  let scrubPointer: number | null = null;
   let narrator: Narrator | null = null;
   let lastNoVoiceKey = '';
   const interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
@@ -233,11 +275,26 @@ export function createStoryTheater(
     const sc = s.scenes[idx]!;
     return getLocaleStories(lang)?.[s.id]?.scenes[sc.id];
   };
+  const sceneNarration = (): string =>
+    spec ? sceneOverlay(spec, sceneIdx)?.narration ?? spec.scenes[sceneIdx]!.narration[baseLang(lang)] : '';
+  /** The narrator (or its reading timer) paces the captions. Without it, the clock of the scene does. */
+  const isNarrated = (): boolean => interactive && voiceOn && soundOn;
+  const syncPacing = (): void => {
+    if (!spec) return;
+    const { durationSec } = spec.scenes[sceneIdx]!;
+    const text = sceneNarration();
+    captionCues = interactive ? storyCaptionCues(text, lang, durationSec) : [];
+    sceneSpan = !interactive ? durationSec
+      : Math.max(durationSec, isNarrated() ? estimateNarrationMs(text, lang) / 1000 : captionCues.at(-1)?.end ?? 0);
+  };
+  const captionText = (): string =>
+    currentChunk
+    || (captionCues.find((cue) => elapsed < cue.end) ?? captionCues.at(-1))?.text
+    || firstSentence(sceneNarration());
   const syncSubtitleLine = (): void => {
     const el = bar.querySelector<HTMLElement>('[data-st-subtitle]');
     if (!el || !spec) return;
-    const narr = sceneOverlay(spec, sceneIdx)?.narration ?? spec.scenes[sceneIdx]!.narration[baseLang(lang)];
-    const text = currentChunk || firstSentence(narr);
+    const text = captionText();
     if (el.textContent !== text) el.textContent = text;
   };
 
@@ -248,6 +305,7 @@ export function createStoryTheater(
   };
 
   const startSceneNarration = (): void => {
+    syncPacing();
     if (!spec || !interactive || !voiceOn || !soundOn || !playing) {
       stopNarration();
       syncSubtitleLine();
@@ -322,7 +380,8 @@ export function createStoryTheater(
       : labelsMode === 'on'
         ? (misc?.labelsOn ?? (isHe ? 'תוויות קבועות' : 'Labels On'))
         : (misc?.labelsOff ?? (isHe ? 'ללא תוויות' : 'Labels Off'));
-    const subtitleText = currentChunk || firstSentence(sceneNarrText);
+    const subtitleText = captionText();
+    const progress = Math.min(100, (elapsed / sceneSpan) * 100);
     const soundLabel = soundOn
       ? (misc ? t(lang, 'soundOn') : (isHe ? 'צליל' : 'Sound On'))
       : (misc ? t(lang, 'soundOff') : (isHe ? 'מושתק' : 'Muted'));
@@ -337,8 +396,8 @@ export function createStoryTheater(
         </div>
         <div class="st-controls" dir="${isHe ? 'rtl' : 'ltr'}">
           <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.prev}</span><span class="st-label">${esc(t(lang, 'prev'))}</span></button>
-          <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? t(lang, 'pause') : t(lang, 'play'))}</button>
-          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(soundLabel)}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundLabel)}</span></button>
+          <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play aria-keyshortcuts="Space">${esc(playing ? t(lang, 'pause') : finished ? t(lang, 'replay') : t(lang, 'play'))}</button>
+          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" aria-keyshortcuts="M" title="${esc(soundLabel)}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundLabel)}</span></button>
           <button type="button" class="pt-mini-btn${voiceActive ? ' is-sfx-on' : ''}" data-st-voice aria-pressed="${voiceActive}">${esc(voiceLabel)}</button>
           <button type="button" class="pt-mini-btn" data-st-labels aria-pressed="${labelsMode !== 'off'}">${esc(labelsText)}</button>
           <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(t(lang, 'next'))}</span></button>
@@ -347,7 +406,7 @@ export function createStoryTheater(
           <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">${ST_ICONS.close}</span><span class="st-label">${esc(misc?.exit ?? (isHe ? 'סיום' : 'Exit'))}</span></button>
         </div>
       </div>
-      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(t(lang, 'filmTime'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
+      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" style="touch-action:none" aria-label="${esc(t(lang, 'filmTime'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress)}"><i data-st-fill style="width:${progress.toFixed(1)}%"></i></div>
       <h3 class="st-scene-title">${esc(sceneTitleText)}</h3>
       <div class="st-reading" data-st-reading tabindex="0">
         <p class="st-narration">${esc(sceneNarrText)}</p>
@@ -356,7 +415,10 @@ export function createStoryTheater(
       <div class="st-foot">
         <button type="button" class="st-commentary-toggle" lang="${lang}" data-st-commentary aria-controls="${commentary.id}" aria-expanded="${!commentary.hidden}">${commentaryTitle()} <bdi dir="ltr">(${STORY_COMMENTARIES[spec.id].length})</bdi></button>
         <div class="st-dots">
-          ${spec.scenes.map((_, i) => `<button type="button" class="st-dot${i === sceneIdx ? ' is-on' : ''}" data-st-jump="${i}" aria-label="${i + 1}"></button>`).join('')}
+          ${spec.scenes.map((sc, i) => {
+            const name = esc(`${i + 1}. ${locStory?.scenes[sc.id]?.title ?? sc.title[eff]}`);
+            return `<button type="button" class="st-dot${i === sceneIdx ? ' is-on' : ''}" data-st-jump="${i}" aria-label="${name}" title="${name}"${i === sceneIdx ? ' aria-current="step"' : ''}></button>`;
+          }).join('')}
         </div>
         ${scene.sourceId ? `<button type="button" class="pt-src-link" data-st-src="${scene.sourceId}">${esc(t(lang, 'sources'))}</button>` : '<span></span>'}
       </div>
@@ -377,18 +439,23 @@ export function createStoryTheater(
     if (!spec) return;
     sceneIdx = Math.max(0, Math.min(spec.scenes.length - 1, idx));
     elapsed = 0;
+    finished = false;
+    scrubPointer = null;
     const scene = spec.scenes[sceneIdx]!;
-    host.applyScene(spec, scene, sceneIdx);
+    currentChunk = '';
+    syncPacing();
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (interactive && !reducedMotion) veil.animate?.([{ opacity: 0.92 }, { opacity: 0 }], { duration: 480, easing: 'ease-out' });
+    host.applyScene(spec, withStoryDrift(scene, sceneSpan), sceneIdx);
     if (!soundOn || !playing) {
       host.stopStoryAmbience?.();
     }
-    currentChunk = '';
     render();
     startSceneNarration();
     const locScene = sceneOverlay(spec, sceneIdx);
     const sceneTitleText = locScene?.title ?? scene.title[baseLang(lang)];
-    const sceneNarrText = locScene?.narration ?? scene.narration[baseLang(lang)];
-    announce(`${sceneTitleText}. ${firstSentence(sceneNarrText)}`);
+    // Without the narrator, a screen reader reads the whole scene. With it, only the opening line, to avoid two voices.
+    announce(`${sceneTitleText}. ${isNarrated() ? firstSentence(sceneNarration()) : sceneNarration()}`);
   };
 
   const start = (id: StoryId, initialSoundOn?: boolean): void => {
@@ -433,17 +500,37 @@ export function createStoryTheater(
     if (slider && slider.getAttribute('aria-valuenow') !== value) slider.setAttribute('aria-valuenow', value);
   };
 
+  /** Moves to a share of the present scene, from 0 to 1. The caption follows unless the narrator holds it. */
+  const seek = (ratio: number): void => {
+    const wasFinished = finished;
+    elapsed = Math.max(0, Math.min(1, ratio)) * sceneSpan;
+    finished = false;
+    syncProgress(elapsed / sceneSpan);
+    syncSubtitleLine();
+    if (wasFinished) render();
+  };
+  const seekToPointer = (clientX: number): void => {
+    const rect = bar.querySelector('[data-st-scrub]')?.getBoundingClientRect();
+    if (!rect?.width) return;
+    const raw = (clientX - rect.left) / rect.width;
+    // Stop short of the end, so that letting go does not cut to the next scene.
+    seek(Math.max(0, Math.min(0.99, baseLang(lang) === 'he' ? 1 - raw : raw)));
+  };
+
   const update = (dt: number): void => {
-    if (!spec || !playing) return;
+    // A finger or pointer that holds the time bar also holds the clock.
+    if (!spec || !playing || scrubPointer !== null) return;
     const scene = spec.scenes[sceneIdx]!;
     elapsed += dt;
-    syncProgress(elapsed / scene.durationSec);
-    const readyToAdvance = elapsed >= scene.durationSec && (!interactive || !voiceOn || !soundOn || narrationDone);
+    syncProgress(elapsed / sceneSpan);
+    if (!currentChunk) syncSubtitleLine();
+    const readyToAdvance = isNarrated() ? elapsed >= scene.durationSec && narrationDone : elapsed >= sceneSpan;
     if (readyToAdvance) {
       if (sceneIdx + 1 < spec.scenes.length) {
         enterScene(sceneIdx + 1);
       } else {
         playing = false;
+        finished = true;
         stopNarration();
         host.stopStoryAmbience?.();
         render();
@@ -457,6 +544,7 @@ export function createStoryTheater(
     host.setSfxEnabled?.(soundOn);
     if (!soundOn) {
       stopNarration();
+      syncPacing();
       host.stopStoryAmbience?.();
     } else if (playing) {
       const sc = spec.scenes[sceneIdx]!;
@@ -503,7 +591,7 @@ export function createStoryTheater(
     if (!spec) return;
     const wasReading = !commentary.hidden;
     if (wasReading) closeCommentary(false);
-    if (!playing && sceneIdx === spec.scenes.length - 1 && elapsed >= spec.scenes[sceneIdx]!.durationSec) {
+    if (!playing && sceneIdx === spec.scenes.length - 1 && (finished || elapsed >= sceneSpan)) {
       playing = true;
       enterScene(0);
     } else {
@@ -530,18 +618,25 @@ export function createStoryTheater(
     bar.querySelector<HTMLButtonElement>('[data-st-commentary]')?.focus({ preventScroll: true });
   });
 
+  // The bar itself holds the pointer: its contents are rebuilt whenever a label changes.
+  bar.addEventListener('pointerdown', (ev) => {
+    if (!spec || ev.button !== 0 || !(ev.target as HTMLElement | null)?.closest('[data-st-scrub]')) return;
+    scrubPointer = ev.pointerId;
+    bar.setPointerCapture?.(ev.pointerId);
+    seekToPointer(ev.clientX);
+  });
+  bar.addEventListener('pointermove', (ev) => {
+    if (ev.pointerId === scrubPointer) seekToPointer(ev.clientX);
+  });
+  const endScrub = (ev: PointerEvent): void => {
+    if (ev.pointerId === scrubPointer) scrubPointer = null;
+  };
+  bar.addEventListener('pointerup', endScrub);
+  bar.addEventListener('pointercancel', endScrub);
+  bar.addEventListener('lostpointercapture', endScrub);
+
   bar.addEventListener('click', (ev) => {
-    const scrub = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-st-scrub]');
-    if (scrub && spec) {
-      const rect = scrub.getBoundingClientRect();
-      if (rect.width > 0) {
-        const raw = (ev.clientX - rect.left) / rect.width;
-        const ratio = Math.max(0, Math.min(0.99, baseLang(lang) === 'he' ? 1 - raw : raw));
-        elapsed = ratio * spec.scenes[sceneIdx]!.durationSec;
-        syncProgress(ratio);
-      }
-      return;
-    }
+    if ((ev.target as HTMLElement | null)?.closest('[data-st-scrub]')) return;
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
     if ('stToggle' in btn.dataset) {
@@ -562,7 +657,10 @@ export function createStoryTheater(
       if (voiceOn && playing && soundOn) {
         lastNoVoiceKey = '';
         startSceneNarration();
-      } else stopNarration();
+      } else {
+        stopNarration();
+        syncPacing();
+      }
       render();
       return;
     }
@@ -595,14 +693,12 @@ export function createStoryTheater(
     if (target?.closest?.('[data-st-scrub]') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.code)) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      const duration = spec.scenes[sceneIdx]!.durationSec;
       const forward = ev.code === 'ArrowUp' || ev.code === (baseLang(lang) === 'he' ? 'ArrowLeft' : 'ArrowRight');
       const ratio = ev.code === 'Home' ? 0 : ev.code === 'End' ? 1
-        : Math.max(0, Math.min(1, elapsed / duration + (forward ? 0.05 : -0.05)));
-      elapsed = duration * ratio;
+        : Math.max(0, Math.min(1, elapsed / sceneSpan + (forward ? 0.05 : -0.05)));
+      seek(ratio);
       // Hold the last frame so End cannot trigger an automatic scene change.
       if (ratio === 1 && playing) togglePlay();
-      syncProgress(ratio);
       return;
     }
     if (ev.code !== 'Escape' && target && commentary.contains(target)) return;
@@ -611,6 +707,10 @@ export function createStoryTheater(
       ev.preventDefault();
       ev.stopImmediatePropagation();
       togglePlay();
+    } else if (ev.code === 'KeyM' && !ev.repeat) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      toggleSound();
     } else if (ev.code === 'ArrowRight' || ev.code === 'ArrowLeft') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -791,7 +891,7 @@ export function createStoryTheater(
     const yiStory = getLocaleStories(lang)?.[spec.id];
     const yiScene = yiStory?.scenes[scene.id];
     const totalScenes = spec.scenes.length;
-    const progress = Math.min(1, elapsed / scene.durationSec);
+    const progress = Math.min(1, elapsed / sceneSpan);
     const sceneCountTpl = getLocaleMisc(lang)?.sceneCount;
     return {
       id: spec.id,
@@ -830,6 +930,7 @@ export function createStoryTheater(
       for (const m of labelMetrics) { m.w = 0; m.h = 0; }
       invalidateObstacles();
       currentChunk = '';
+      syncPacing();
       if (!commentary.hidden) renderCommentary();
       if (spec) {
         render();
@@ -841,6 +942,7 @@ export function createStoryTheater(
       soundOn = on;
       if (!soundOn) {
         stopNarration();
+        syncPacing();
         host.stopStoryAmbience?.();
       } else if (spec && playing) {
         const sc = spec.scenes[sceneIdx];
@@ -867,6 +969,7 @@ export function createStoryTheater(
       host.stopStoryAmbience?.();
       syncBodyClasses(false);
       labelLayer.remove();
+      veil.remove();
       bar.remove();
       commentary.remove();
       announcer.remove();

@@ -110,6 +110,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       en: 'Why did the leaders share six wagons when they could have brought twelve? The Rebbe explains that the Mishkan teaches that every resource brought into sacred service should be used to its full capacity.',
       he: 'מדוע הביאו הנשיאים שש עגלות בשותפות, כשיכלו להביא שתים עשרה? הרבי מסביר שהמשכן מלמד שיש לנצל במלואו כל דבר המוקדש לעבודת ה׳.',
     }),
+    commentary(rashi, { en: 'Bamidbar 7:89 · He heard the voice', he: 'במדבר ז׳, פ״ט · וישמע את הקול' }, {
+      en: 'Rashi rejects the thought that the voice was faint. The Torah says “the voice,” meaning the same powerful voice that spoke with Moshe at Sinai. Yet when it reached the doorway it stopped, and it did not go out beyond the Ohel.',
+      he: 'רש״י שולל את האפשרות שהיה זה קול נמוך. התורה אומרת ״את הקול״ — הוא הקול שנדבר עם משה בסיני. ואף על פי כן, כשהגיע לפתח היה נפסק ולא יצא אל מחוץ לאוהל.',
+    }),
   ],
   eldad_meidad_elders: [
     commentary(rashi, { en: 'Bamidbar 11:16–17, 26 · Sanhedrin 17a · Seventy-two slips and the humility of Eldad and Meidad', he: 'במדבר י״א, ט״ז–י״ז, כ״ו · סנהדרין י״ז ע״א · שבעים ושניים פתקים וענוות אלדד ומידד' }, {
@@ -654,6 +658,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       en: 'Metzudas David explains that Chaggai calls both Temples “this House” because both stand on the same site. Chaggai acknowledges the disparity that troubled the elders and urges the people to keep building, since Hashem will bless them through this House as well.',
       he: 'מצודת דוד מסביר שחגי קורא לשני הבתים ״הבית הזה״ מפני ששניהם עומדים באותו מקום. חגי מכיר בהבדל שהכאיב לזקנים ומעודד את העם להמשיך לבנות, כי ה׳ יברך אותם גם באמצעות הבית הזה.',
     }),
+    commentary(bavli, { en: 'Bava Basra 3a · Greater will be the glory of this latter House', he: 'בבא בתרא ג׳ ע״א · גדול יהיה כבוד הבית הזה האחרון' }, {
+      en: 'Chaggai promised that the glory of this latter House would be greater than that of the first. The Gemara records two explanations, one that it was greater in its building and one that it stood for more years, and concludes that both came true.',
+      he: 'חגי הבטיח שגדול יהיה כבוד הבית הזה האחרון מן הראשון. הגמרא מביאה שני פירושים, האחד בבניין והאחר בשנים, ומסיקה ששניהם נתקיימו.',
+    }),
   ],
   ezra_water_gate_torah: [
     commentary({ en: 'Tanach · Rashi & Metzudas David', he: 'תנ״ך · רש״י ומצודת דוד' }, { en: 'Nechemyah 8:1–5 · Gathering before the Water Gate on the first of Tishrei', he: 'נחמיה ח׳, א׳–ה׳ · האסיפה לפני שער המים באחד בתשרי' }, {
@@ -685,6 +693,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Yoma 39a · Each kohen received an olive’s bulk', he: 'חידושי אגדות, יומא ל״ט ע״א · וכל כהן שמגיעו כזית' }, {
       en: 'Maharsha distinguishes two blessings in the portions distributed in Shimon HaTzaddik’s time. There was enough for each kohen to receive an olive’s bulk, and that small portion itself could satisfy him or even leave him with some to spare.',
       he: 'המהרש״א מבחין בשתי ברכות במנות שחולקו בימי שמעון הצדיק. היה די לתת לכל כהן כזית, ומנה קטנה זו עצמה יכלה להשביעו ואף להותיר.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Tefillah 14:10', he: 'משנה תורה, הלכות תפילה י״ד, י׳' }, {
+      en: 'Rambam records what changed when Shimon HaTzaddik died. From then on the Kohanim no longer blessed the people with the Explicit Name, even in the Mikdash, so that a person who was not worthy would not learn it.',
+      he: 'הרמב״ם כותב מה השתנה כשמת שמעון הצדיק. מאז פסקו הכהנים מלברך בשם המפורש, אפילו במקדש, כדי שלא ילמד אותו אדם שאינו הגון.',
     }),
   ],
   shimon_alexander: [
@@ -761,6 +773,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(bartenura, { en: 'Yoma 3:10 · Miracles befell his doors', he: 'יומא ג׳, י׳ · נעשו נסים לדלתותיו' }, {
       en: 'Bartenura explains the Mishnah’s reference to miracles by retelling the voyage from Alexandria. When the ship reached the port of Akko, the door that had been thrown overboard emerged from beneath the side of the ship.',
       he: 'רבי עובדיה מברטנורא מפרש את רמז המשנה לנסים באמצעות סיפור ההפלגה מאלכסנדריה. כשהגיעה הספינה לנמל עכו, בצבצה הדלת שהושלכה לים מתחת לדופן הספינה.',
+    }),
+    commentary(bavli, { en: 'Yoma 38a · Bronze that shone like gold', he: 'יומא ל״ח ע״א · נחושת המאירה כשל זהב' }, {
+      en: 'The Gemara gives two reasons why these doors were not replaced with gold like those of the other gates. Miracles had been done with them, and some say that their bronze had a golden color. Rabbi Eliezer ben Yaakov adds that it was refined bronze that shone like gold.',
+      he: 'הגמרא מביאה שני טעמים מדוע לא הוחלפו דלתות אלו בדלתות של זהב כשאר השערים. נעשו בהן נסים, ויש אומרים שנחושתן הייתה מוצהבת. רבי אליעזר בן יעקב מוסיף שהייתה זו נחושת מזוקקת שהאירה כשל זהב.',
     }),
   ],
   terumas_hadeshen_payis: [
@@ -1010,6 +1026,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       en: 'Ramban explains that differences of interpretation could otherwise turn one Torah into many. The Torah makes the ruling of the Great Court at the chosen place binding so that Israel can follow one law.',
       he: 'הרמב״ן מסביר שריבוי הדעות בפירוש עלול לעשות את התורה לכמה תורות. התורה חייבה לשמוע להכרעת בית הדין הגדול שבמקום הנבחר כדי שתהיה לישראל תורה אחת.',
     }),
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Sanhedrin 1:3', he: 'משנה תורה, הלכות סנהדרין א׳, ג׳' }, {
+      en: 'Rambam describes the seating. The Nasi sits at the head, in the place of Moshe Rabbeinu, with the Av Beis Din at his right. The others sit before them in a half circle, so that the Nasi and the Av Beis Din can see them all.',
+      he: 'הרמב״ם מתאר את סדר הישיבה. הנשיא יושב בראש ועומד תחת משה רבינו, ואב בית הדין לימינו. השאר יושבים לפניהם כחצי גורן עגולה, כדי שיהיו הנשיא ואב בית הדין רואים את כולם.',
+    }),
   ],
   parah_adumah: [
     commentary(rashi, { en: 'Bamidbar 19:4 · Toward the front of the Ohel Moed', he: 'במדבר י״ט, ד׳ · אל נכח פני אהל מועד' }, {
@@ -1050,6 +1070,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       en: 'The Rebbe explains why the king leads Hakhel: his leadership reaches the whole people, as does the mitzvah itself. The gathering is intended to deepen reverence for Hashem and shape the observance of every mitzvah in the years that follow.',
       he: 'הרבי מבאר מדוע המלך עומד בראש מעמד הקהל: הנהגתו מקיפה את העם כולו, כשם שהמצווה עצמה מקיפה את כולו. המעמד נועד להעמיק את יראת ה׳ ולהשפיע על קיום כל המצוות גם בשנים שלאחריו.',
     }),
+    commentary(rashi, { en: 'Sotah 41a · “You are our brother”', he: 'סוטה מ״א ע״א · אחינו אתה' }, {
+      en: 'Rashi explains the exchange. King Agrippas wept because the verse against appointing a foreign king applied to him, and the people called him “our brother” because his mother was of Israel. The Gemara on the next page condemns that answer as flattery.',
+      he: 'רש״י מבאר את הדברים. המלך אגריפס בכה מפני שהפסוק האוסר למנות מלך נכרי נוגע אליו, והעם קרא לו ״אחינו״ מפני שאמו הייתה מישראל. הגמרא בעמוד הבא מגנה תשובה זו כחנופה.',
+    }),
   ],
   agrippas_bikkurim: [
     commentary(rambam, { en: 'Mishneh Torah, Hilchos Bikkurim 3:12', he: 'משנה תורה, הלכות ביכורים ג׳, י״ב' }, {
@@ -1063,6 +1087,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 2, Ki Savo', he: 'לקוטי שיחות חלק ב׳, כי תבוא' }, {
       en: 'The Rebbe examines the gratitude of a farmer who has labored over a crop and gives its best first fruits to the kohanim. The gift acknowledges that even the yield produced through human effort comes from Hashem.',
       he: 'הרבי עומד על הכרת הטוב של חקלאי שעמל על יבולו ונותן לכהנים את ראשית פירותיו המובחרים. בנתינה זו הוא מודה שגם היבול שהושג בעמל ידיו מקורו בברכת ה׳.',
+    }),
+    commentary(bavli, { en: 'Kiddushin 33a · How precious is a mitzvah in its time', he: 'קידושין ל״ג ע״א · כמה חביבה מצווה בשעתה' }, {
+      en: 'Craftsmen at work stood up for those who brought Bikkurim, although they were not required to stop work and stand for Torah scholars. Rabbi Yosei bar Avin learns from this how precious a mitzvah is at the time it is being done.',
+      he: 'בעלי אומנויות עמדו מפני מביאי הביכורים, אף שאינם חייבים להפסיק ממלאכתם ולעמוד מפני תלמידי חכמים. רבי יוסי בר אבין למד מכאן כמה חביבה מצווה בשעתה.',
     }),
   ],
   esrog_nisuch: [
@@ -1435,6 +1463,10 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:19', he: 'משנה תורה, הלכות תעניות ה׳, י״ט' }, {
       en: 'All these fasts will be annulled in the days of Mashiach. More than that, they will become festivals and days of joy and gladness. Rambam brings Zecharyah’s promise as his proof, up to its closing words, “love truth and peace.”',
       he: 'כל הצומות האלו עתידים ליבטל לימות המשיח. ולא עוד, אלא שהם עתידים להיות ימים טובים וימי ששון ושמחה. הרמב״ם מביא כראיה את הבטחת זכריה, עד סיומה: ״והאמת והשלום אהבו״.',
+    }),
+    commentary(bavli, { en: 'Rosh Hashanah 18b · The death of the righteous', he: 'ראש השנה י״ח ע״ב · מיתתן של צדיקים' }, {
+      en: 'The Gemara dates the fast to the third of Tishrei, the day Gedalyah ben Achikam was killed by Yishmael ben Nesanyah. It is counted with the fasts for the Beis HaMikdash to teach that the death of the righteous is as grave as the burning of the House of our G-d.',
+      he: 'הגמרא קובעת את הצום בשלושה בתשרי, היום שבו נהרג גדליה בן אחיקם בידי ישמעאל בן נתניה. הוא נמנה עם הצומות על בית המקדש ללמדך ששקולה מיתתן של צדיקים כשריפת בית אלוקינו.',
     }),
   ],
 };

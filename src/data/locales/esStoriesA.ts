@@ -852,22 +852,22 @@ export const ES_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       nikanor_harbor: {
         title: 'De la tormenta de Alejandría al puerto de Ako',
         narration:
-          'Navegando desde Alejandría con dos monumentales puertas de bronce destinadas al Beit HaMikdash, Nikanor enfrenta una feroz tempestad. Los marineros arrojan una puerta al mar; cuando intentan arrojar la segunda, Nikanor se abraza a ella clamando: «¡Arrojadme a mí con ella!». Al instante el mar se calma, y al atracar en Ako, la puerta perdida emerge milagrosamente de debajo del casco de la nave.',
+          'Nikanor trae de Alejandría dos puertas de bronce para el Beit HaMikdash. Se levanta una tormenta, y los marineros arrojan una puerta al mar. Cuando van por la segunda, él se aferra a ella: «¡Arrójenme con ella!». Al instante el mar se calma. En el puerto de Aco, la puerta perdida emerge de debajo del barco.',
       },
       nikanor_hoist: {
         title: 'Izando las puertas gemelas sobre los quince peldaños',
         narration:
-          'Escoltadas hasta Jerusalén con trompetas y cantos, ambas hojas de bronce bruñido atraviesan Ezrat Nashim y son izadas por los quince peldaños semicirculares para coronar el Portón Superior de diez por veinte amot que separa Ezrat Nashim de Ezrat Yisrael.',
+          'Las dos puertas son subidas a Jerusalén, llevadas a través de Ezrat Nashim y erigidas en lo alto de los quince escalones redondeados. Allí cierran la puerta superior, de diez amot de ancho y veinte de alto, entre Ezrat Nashim y Ezrat Israel.',
       },
       nikanor_sages: {
         title: 'Por qué Jazal las dejaron en bronce sin revestir',
         narration:
-          'Cuando más tarde todos los demás portones de la Azará fueron sustituidos por oro puro, Jazal decretaron que las puertas de Nikanor permanecieran intactas, en homenaje eterno al milagro manifiesto obrado con ellas en el mar; y otros dicen que además su fino bronce corintio brillaba con un esplendor que rivalizaba con el oro.',
+          'Más tarde todas las puertas de la Azará se cambian por oro, excepto Sháar Nikanor. Sus puertas quedan como están, porque se hizo un milagro por ellas. Otros dicen que es porque su bronce brilla como el oro.',
       },
       nikanor_gleam: {
         title: '«Recordado con alabanza» — Un fulgor de bronce cual oro sobre los patios',
         narration:
-          'Flanqueado por sus dos portillos laterales y enmarcando la Azará iluminada por el sol, el Mizbeaj y el imponente Heijal al fondo, Sháar Nikanor resplandece para cada generación de peregrinos, cumpliendo el tributo eterno de la Mishná: «Milagros se hicieron por las puertas de Nikanor, y fue recordado con alabanza».',
+          'El sol de la tarde cae sobre las puertas de bronce. A los lados del portal hay dos puertas pequeñas, y a través de él se ven la Azará, el Mizbéaj y el Heijal. La Mishná dice: «Se hicieron milagros por las puertas de Nikanor, y se lo recordaba con alabanza».',
       },
     },
   },

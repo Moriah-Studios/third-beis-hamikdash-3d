@@ -114,7 +114,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       choni_thanksgiving_mount: {
         title: 'Un toro de gratitud en Har HaBayit',
-        narration: 'Llueve tanto que el pueblo asciende a Har HaBayit. En el límite de la Azará, Joni exclama: «¡Tráiganme un toro de gratitud!» Apoya ambas manos sobre él (semijá) y ora para que cesen las lluvias. Las nubes se disipan y brilla el sol. Shimón ben Shétaj le envía un mensaje: «Si no fueras Joni, decretaría la excomunión sobre ti. Pero eres como un hijo amado que ruega a su padre y su padre le concede su deseo. “Que se alegren tu padre y tu madre”.»',
+        narration: 'La lluvia no cesa, y por ella el pueblo sube a Har HaBayit. Joni pide un toro de gratitud. Apoya ambas manos sobre él y ora para que la lluvia termine. Las nubes se dispersan y brilla el sol. Shimón ben Shétaj le manda decir: «Si no fueras Joni, te impondría la excomunión. Pero ¿qué puedo hacer? Eres como un hijo que ruega a su padre, y su padre hace lo que le pide».',
       },
     },
   },
@@ -190,19 +190,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       gazis_ascent: {
         title: 'Tres tribunales ascendentes en Har HaBayit',
-        narration: 'Cuando surge una cuestión halájica difícil en cualquier ciudad de Israel, el sabio local asciende a Jerusalén: primero al Tribunal de Veintitrés en la entrada de Har HaBayit, luego al segundo Tribunal de Veintitrés en el portón de la Azará en Ezrat Nashim, y si aún no se resuelve, avanza hasta el Gran Sanhedrín de Setenta y Uno.',
+        narration: 'En una ciudad de Israel surge una difícil cuestión de halajá, y el tribunal local no logra resolverla. Sus sabios suben a Jerusalén. Preguntan al tribunal de la entrada de Har HaBayit y luego al de la entrada de la Azará. Si tampoco allí lo saben, todos acuden al Gran Sanhedrín, en Lishkat HaGazit.',
       },
       gazis_semicircle: {
         title: '«Como media era circular» en Lishkat HaGazit',
-        narration: 'Situada a caballo sobre el muro sur de la Azará —la mitad en terreno sagrado y la mitad en terreno profano, pues solo los reyes de la Casa de David pueden sentarse en la Azará—, Lishkat HaGazit sienta a los setenta y un ancianos en un gran semicírculo dentro de su mitad profana (con el Av Beit Din a la derecha del Nasí y el Jajam a su izquierda), con dos escribas de pie ante ellos registrando la absolución y la condena, y tres filas de discípulos sentadas delante de ellos.',
+        narration: 'Lishkat HaGazit está mitad en suelo santo y mitad en suelo común. Solo los reyes de la Casa de David pueden sentarse en la Azará; por eso el Sanhedrín se sienta en la mitad común. Los setenta y un ancianos forman un semicírculo para verse unos a otros. Dos escribas están de pie ante ellos, y tres filas de discípulos se sientan enfrente.',
       },
       gazis_lineage: {
         title: 'Examinando al sacerdocio: vestido de blanco para la Avodá',
-        narration: 'Aquí también el Gran Sanhedrín examina el linaje y la idoneidad de los Kohanim. El Kóhen confirmado puro y sin defecto se envuelve en radiante lino blanco, cruza el umbral hacia la Azará para servir junto a sus hermanos y celebra un día festivo exclamando: «¡Bendito sea el Omnipresente que no halló defecto alguno en la simiente de Aharón!»',
+        narration: 'Aquí el Sanhedrín juzga también a los Kohanim. Aquel en quien se halla un impedimento se viste de negro y se marcha. Aquel que resulta apto se viste de blanco y entra a servir con sus hermanos. Hacían de ese día una fiesta y decían: «Bendito sea el Omnipresente, porque no se halló impedimento en la descendencia de Aharón».',
       },
       gazis_torah: {
         title: '«De Tzión saldrá la Torá»',
-        narration: 'Reunidos desde el Tamid matutino hasta el Tamid vespertino, directamente junto al Altar y al Santuario, los integrantes del Sanhedrín votan y difunden la ley de la Torá clara y unificada a cada comunidad, manteniendo a todo Israel unido en una sola Halajá viva.',
+        narration: 'El Sanhedrín se sienta desde el Tamid de la mañana hasta el Tamid de la tarde, y la pregunta se plantea ante él. Si han recibido una tradición, responden. Si no, votan y siguen a la mayoría. Desde aquí la halajá sale a todo Israel: «Porque de Sión saldrá la Torá».',
       },
     },
   },
@@ -212,19 +212,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       parah_heifer: {
         title: 'La novilla roja sin defecto se acerca a Sháar Shushán',
-        narration: 'Tras siete días de estricta purificación, el Kóhen Gadol, vestido de lino blanco, se prepara para conducir a la novilla completamente roja y sin defecto —sobre la cual jamás ha reposado un yugo— a través de la explanada oriental hacia Sháar Shushán, coronada por el relieve tallado de Shushán HaBirá.',
+        narration: 'El Kóhen que quemará la vaca roja fue apartado durante siete días y rociado con cenizas de las vacas anteriores. Ahora llega, vestido de lino blanco, al portón oriental, en el que está tallada Shushán HaBirá. La vaca es completamente roja, no tiene defecto y nunca ha llevado yugo.',
       },
       parah_causeway: {
         title: 'Arcos sobre arcos sobre el valle del Kidrón',
-        narration: 'Desde Sháar Shushán se extiende una imponente calzada de piedra construida con arcos sobre arcos, cada arco centrado sobre un pilar macizo inferior para que ninguna tumba oculta en el valle transmita impureza hacia arriba. Los ancianos de Israel caminan adelante a pie mientras el Kóhen, la novilla y todos sus ayudantes cruzan hacia Har HaMishjá.',
+        narration: 'Una calzada lleva del portón oriental a Har HaMishjá. Está hecha de arcos sobre arcos, y cada arco se alza sobre un pilar macizo, para que la impureza de una tumba oculta abajo no alcance a quienes cruzan. Los ancianos de Israel van delante. Los siguen el Kóhen, la vaca y todos los que lo ayudan.',
       },
       parah_sightline: {
         title: 'Sobre el bajo muro oriental, directo al portal del Heijal',
-        narration: 'Todos los muros de Har HaBayit se alzaban elevados excepto el muro oriental, edificado deliberadamente bajo para que el Kóhen, de pie en Har HaMishjá mirando al oeste, pudiera contemplar por encima de él y de la cornisa del portón oriental el portal del Heijal mientras rociaba la sangre siete veces desde la palma desnuda hacia Kodesh HaKodashim.',
+        narration: 'Todos los muros de Har HaBayit son altos, excepto el oriental. Se construyó más bajo para que el Kóhen, de pie en Har HaMishjá, pudiera mirar por encima. De cara al oeste, ve la entrada del Heijal y rocía la sangre hacia ella siete veces con la palma de la mano.',
       },
       parah_ashes: {
         title: 'Cedro, hisopo y lana carmesí: cenizas divididas en tres',
-        narration: 'Madera de cedro, hisopo y lana escarlata se arrojan a la ardiente pira de leña. Una vez consumidas, las cenizas se trituran, se tamizan y se dividen en tres porciones —para el Jeil, para Har HaMishjá y para los veinticuatro turnos sacerdotales—, purificando a Israel hasta que la décima novilla roja sea preparada por Mélej HaMashíaj.',
+        narration: 'Se arrojan al fuego madera de cedro, hisopo y lana escarlata. Después se machacan las cenizas, se tamizan y se dividen en tres partes: una para el Jeil, otra para Har HaMishjá y otra para todas las guardias de Kohanim. Desde Moshé hasta la destrucción se prepararon nueve vacas rojas. La décima la preparará el Rey Mashíaj.',
       },
     },
   },
@@ -234,19 +234,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       hakhel_galleries: {
         title: 'Hombres, mujeres y niños llenan Ezrat Nashim',
-        narration: 'Al término del primer día festivo de Sukot posterior al año de Shemitá, resuenan trompetas por toda Jerusalén. Una alta Bimá de madera se alza en el centro de Ezrat Nashim mientras hombres, mujeres e incluso niños pequeños colman el patio y las galerías, traídos para que se otorgue recompensa a quienes los cargan.',
+        narration: 'Ha terminado el primer día de Sucot posterior a un año de Shemitá, y las trompetas suenan por toda Jerusalén para reunir al pueblo. En medio de Ezrat Nashim se alza una plataforma de madera. Los hombres vienen a aprender y las mujeres a escuchar. ¿Y por qué traen a los niños pequeños? Para dar recompensa a quienes los traen.',
       },
       hakhel_relay: {
         title: 'El Séfer Torá pasa de mano en mano',
-        narration: 'Para glorificar a la Torá por medio de muchas manos honradas, el asistente de la sinagoga toma el Séfer Torá y lo entrega al jefe de la sinagoga; este se lo pasa al Segán, el Segán al Kóhen Gadol y el Kóhen Gadol lo presenta al rey, quien permanece de pie con reverencia para recibirlo.',
+        narration: 'El Séfer Torá pasa de mano en mano, para honrarlo ante el pueblo. El asistente de la sinagoga lo entrega al jefe de la sinagoga. Este lo da al Segán, y el Segán al Kóhen Gadol. El Kóhen Gadol lo entrega al rey, que se pone de pie para recibirlo.',
       },
       hakhel_brother: {
         title: '«¡No tema, Agripas: usted es nuestro hermano!»',
-        narration: 'Aunque tenía permitido sentarse, el rey Agripas permanece de pie para leer de Devarim —desde «Éleh HaDevarim» y el Shemá hasta los diezmos, el pasaje del rey y las bendiciones y maldiciones—, mereciendo la alabanza de los Sabios. Al llegar a «No podrás poner sobre ti a un extranjero», las lágrimas brotan de sus ojos y la multitud exclama: «¡No tema, Agripas: usted es nuestro hermano, nuestro hermano!» (La Guemará advierte contra la adulación en Sotá 41b, señalando tanto la calidez del momento como la estricta norma de la Torá.)',
+        narration: 'El rey puede sentarse, pero Agripas lee de pie, y los Sabios lo elogian. Lee de Devarim hasta llegar a las palabras: «No podrás poner sobre ti a un extranjero». Las lágrimas corren de sus ojos. El pueblo exclama: «¡No temas, Agripas! ¡Tú eres nuestro hermano, tú eres nuestro hermano!». La Guemará condena con dureza esta adulación.',
       },
       hakhel_trumpets: {
         title: 'Ocho bendiciones y trompetas de plata, como en el Monte Sinaí',
-        narration: 'El rey recita ocho bendiciones: una antes de leer la Torá y siete después —Avodá, gratitud, las festividades, el Mikdash, Israel, los Kohanim y la plegaria—. Mientras las trompetas de plata resuenan por Ezrat Nashim, cada oyente escucha la Torá con temor reverente y júbilo estremecido, como si se encontrara nuevamente en el Monte Sinaí.',
+        narration: 'Después de la lectura, el rey bendice la Torá y añade siete bendiciones: por la Avodá, por la gratitud, por las festividades, por el Mikdash, por Israel, por los Kohanim, y una plegaria final. Todos deben escuchar con temor y con alegría temblorosa, como en el día en que la Torá fue entregada en Sinaí.',
       },
     },
   },
@@ -256,19 +256,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shechinah_east: {
         title: '«¡He aquí que la Gloria del Di-s de Israel venía del oriente!»',
-        narration: 'Conducido al grandioso Portón Oriental del Santuario futuro, Yejezkel contempla la Gloria de Hashem acercándose desde el este: Su voz es como el estruendo de aguas impetuosas, y la tierra entera resplandece con Su radiante Presencia.',
+        narration: 'Yejezkel es llevado al portón que mira al este. La Gloria del Di-s de Israel viene del este. Su voz es como el sonido de muchas aguas, y la tierra resplandece con Su Gloria.',
       },
       shechinah_enters: {
         title: 'La Gloria de Hashem llena el Tercer Beit HaMikdash',
-        narration: 'Atravesando los Portones Orientales hacia la Casa de cien amot, la Gloria de Hashem llena todo el Tercer Santuario. Una voz clama desde su interior: «¡Este es el lugar de Mi trono y el lugar de las plantas de Mis pies, donde moraré entre los hijos de Israel para siempre!»',
+        narration: 'La Gloria de Hashem entra en la Casa por el portón que mira al este y llena la Casa. Yejezkel oye una voz que le habla desde el interior: «Este es el lugar de Mi trono y el lugar de las plantas de Mis pies, donde moraré entre los hijos de Israel para siempre».',
       },
       shechinah_sealed: {
         title: '«Este portón permanecerá cerrado: no será abierto»',
-        narration: 'Yejezkel es llevado de vuelta al portón exterior del Santuario que mira al este, y está cerrado. Hashem declara: «Este portón permanecerá cerrado; no será abierto y ningún hombre entrará por él, porque Hashem, el Di-s de Israel, ha entrado por él; y permanecerá cerrado». La escena sigue al Malbim, que lo explica como el portón oriental del patio exterior. La Mishná, el Rambam y Rashi lo explican como el postigo sur del Heijal.',
+        narration: 'Yejezkel es llevado de vuelta al portón exterior que mira al este, y está cerrado. Hashem dice: «Este portón permanecerá cerrado. Nadie entrará por él, porque Hashem, el Di-s de Israel, ha entrado por él». La escena sigue al Malbim: es el portón oriental del patio exterior. La Mishná, el Rambam y Rashi explican que es la pequeña puerta sur del Heijal.',
       },
       shechinah_nasi: {
         title: 'El Nasí en el vestíbulo del portón: «¡Hashem Shamá!» para siempre',
-        narration: 'No obstante, el Nasí —a quien el Radak identifica con el Rey Mashíaj— entra por el vestíbulo occidental del portón para sentarse y participar del pan ante Hashem (una comida festiva permitida fuera del Patio Interior, como el pan de shelamim) y sale por ese mismo camino, mientras el Santuario reconstruido se alza en paz eterna y el nombre de la ciudad desde aquel día en adelante es «Hashem Shamá: ¡Hashem está Allí!».',
+        narration: 'El Nasí, que según el Radak es el Rey Mashíaj, entra por el vestíbulo de ese portón y se sienta allí a comer pan ante Hashem. Esta comida festiva es fuera del Patio Interior, como el pan que se come con los Shelamim. Sale por el mismo camino. Desde aquel día el nombre de la ciudad es «Hashem Shamá»: Hashem está allí.',
       },
     },
   },
@@ -374,15 +374,15 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       expansion_assembly: {
         title: 'Rey, profeta, Urim veTumim y Sanhedrín de setenta y uno',
-        narration: 'Ni las murallas de Jerusalén ni los patios del Beit HaMikdash pueden ampliarse jamás por decreto real solamente. Tal como codifica el Rambam según Shevuot, toda ampliación exige un rey, un profeta, el Kóhen Gadol portando los Urim veTumim y el Gran Sanhedrín de Setenta y Uno reunidos ante el Santuario (ampliar Jerusalén requiere dos panes de Todá; ampliar la Azará requiere sheyarei minjá).',
+        narration: 'Un rey no puede ampliar Jerusalén ni la Azará por su sola orden. Hacen falta un rey, un profeta, el Kóhen Gadol con los Urim veTumim y el Sanhedrín de setenta y uno. Para la ciudad se traen dos panes de Todá. Para la Azará se usa el resto de una Minjá.',
       },
       expansion_todah_procession: {
         title: 'Dos panes de Todá a lo largo del nuevo límite',
-        narration: 'Caminando por el perímetro recién demarcado, los Kohanim llevan dos panes jametz de Todá por delante del Sanhedrín (Beit HaBejirá 6:12: el tribunal los sigue detrás). Por palabra del profeta, como explica Shevuot 15b, el pan interior más cercano al Santuario se lleva en alto y se come dentro del nuevo límite para sellar su santidad, mientras que el pan exterior que sigue detrás se quema al concluir.',
+        narration: 'Dos panes jametz de Todá se llevan a lo largo del nuevo límite, uno detrás del otro, y el Sanhedrín camina tras ellos. Al final, el pan interior se come y el exterior se quema. La Guemará dice que ambas cosas se hacían por palabra de un profeta.',
       },
       expansion_tehillim_corner: {
         title: '«Mizmor Shir Janukat HaBayit» en cada esquina del nuevo muro',
-        narration: 'Deteniéndose en la esquina sureste exterior (escenificación estilizada del límite dentro del Gran Patio; ampliar la propia Azará emplea sheyarei minjá), el coro levítico eleva liras de cedro, arpas y címbalos de bronce mientras los Kohanim hacen sonar trompetas de plata. Recitando Tehilim 30 —«Mizmor Shir Janukat HaBayit»— y Tehilim 91, consagran cada piedra y cada ángulo para siempre.',
+        narration: 'Se detienen en cada esquina y en cada piedra grande. Los Leviim tocan liras, arpas y címbalos, y los Kohanim hacen sonar trompetas de plata. Recitan el Salmo 30, «Cántico para la inauguración de la Casa», y el Salmo 91. El límite se marca aquí dentro del Gran Patio solo para mostrar el orden de la procesión.',
       },
     },
   },
@@ -392,15 +392,15 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       urim_approach: {
         title: 'Solo para el rey, el Beit Din (Sanhedrín) o la necesidad nacional',
-        narration: 'Durante la época del Primer Templo —mientras la Shejiná moraba visiblemente dentro del Devir—, los Urim veTumim jamás podían consultarse por un asunto privado. Solo un rey, el Gran Beit Din (Sanhedrín) o aquel de quien dependía toda la comunidad se acercaba al Kóhen Gadol en la Azará, mirando hacia el Arón.',
+        narration: 'En los días del Primer Templo nadie consulta los Urim veTumim por un asunto privado. Solo pueden preguntar el rey, el Beit Din o alguien de quien depende toda la comunidad. El rey se acerca con reverencia al Kóhen Gadol, que está de cara al Arón.',
       },
       urim_question: {
         title: 'Mirando al oeste: una pregunta silenciosa por vez',
-        narration: 'Revestido con las ocho Bigdei Zahav, el Kóhen Gadol permanece en Ezrat Kohanim mirando al oeste, hacia el Arón y la Shejiná. El rey o el representante del Beit Din se sitúa humildemente detrás de él en Ezrat Israel —nunca frente a él como un igual— y susurra en voz baja una sola pregunta, como una persona que ora a solas ante su Creador.',
+        narration: 'El Kóhen Gadol lleva sus ocho vestiduras. El rey está detrás de él, de cara a su espalda. Se hace una sola pregunta a la vez. No la dice en voz alta, ni se limita a pensarla. Pregunta en voz baja, como quien reza a solas ante Hashem.',
       },
       urim_letters_answer: {
         title: 'Las piedras del Joshen sobresalen y brillan con la respuesta',
-        narration: 'Grabados en las doce gemas del Joshen figuran los nombres de las doce tribus, Avraham, Yitzjak, Yaakov y Shivtei Yeshurún (Rambam 9:7 escribe Shivtei Yah), que contienen todas las letras del Álef-Bet. Envuelto por Rúaj HaKódesh, el Kóhen Gadol contempla hacia abajo mientras las letras elegidas sobresalen sutilmente y resplandecen con una cálida luz dorada, componiendo el consejo Divino.',
+        narration: 'En las piedras del Joshen están los nombres de las doce tribus, junto con Avraham, Yitzjak, Yaakov y Shivtei Yeshurún, para que estén todas las letras del alfabeto hebreo. El Rambam escribe Shivtei Yah. Por medio de Rúaj HaKódesh, el Kóhen Gadol ve que las letras sobresalen de las piedras y las une para formar la respuesta.',
       },
     },
   },
@@ -652,15 +652,15 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       chanah_approach: {
         title: 'El ascenso anual a Shiló',
-        narration: 'Año tras año, Elkaná y Janá ascienden desde Ramatáyim al Santuario de muros de piedra en Shiló, cubierto con los tapices tejidos del Mishkán.',
+        narration: 'Año tras año, Elkaná sube desde Ramatáyim con su familia para postrarse ante Hashem en Shiló. El Santuario tiene allí muros de piedra, y los tapices tejidos del Mishkán son su techo. Janá no tiene hijos, y su corazón está afligido.',
       },
       chanah_doorpost: {
         title: '«Solo sus labios se movían»: enseñando al mundo cómo orar',
-        narration: 'De pie ante el Heijal mientras Elí HaKóhen permanece sentado en su asiento junto al dintel, Janá derrama su corazón en una Amidá murmurada en silencio, enseñando a todas las generaciones las leyes de la plegaria.',
+        narration: 'Janá está de pie y reza ante Hashem, mientras Elí HaKóhen permanece sentado en su silla junto a la jamba de la puerta. Sus labios se mueven, pero su voz no se oye. La Guemará aprende de ella cómo debe rezar todo judío: con el corazón, con los labios y en voz baja.',
       },
       chanah_blessing: {
         title: '«Vaya en paz: que el Di-s de Israel le conceda su petición»',
-        narration: 'Comprendiendo su profunda devoción, Elí la bendice con Rúaj HaKódesh. Su semblante ya no está abatido, y antes de un año sostiene en brazos al pequeño Shmuel HaNaví.',
+        narration: 'Elí cree que está ebria. Janá responde: «He derramado mi alma ante Hashem». Entonces Elí la bendice: «Ve en paz, y que el Di-s de Israel te conceda tu petición». Su rostro ya no está triste, y antes de que pase un año nace Shmuel.',
       },
       chanah_shmuel: {
         title: '«Por este niño oré»: el joven Shmuel en el Santuario',
@@ -674,19 +674,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shlomo_assemble: {
         title: 'Todo Israel se congrega en el mes de Tishrei',
-        narration: 'Siete años de silenciosa sillería tallada en cantera y cedro del Líbano culminan once meses después en Tishrei. Ancianos y tribus colman el gran Patio Interior (Azará) ante las dos columnas de bronce Yajín y Boaz.',
+        narration: 'La construcción de la Casa duró siete años. En Tishrei, once meses después de terminarla, el rey Shlomó reúne a todo Israel para inaugurarla. Los ancianos y las tribus llenan la Azará ante las dos columnas de bronce, Yajín y Bóaz.',
       },
       shlomo_aron: {
         title: 'El Arón entra bajo los Keruvim de diez amot',
-        narration: 'Los Kohanim portan el Arón HaBrit entre los muros dorados del Heijal hacia el Devir de cedro y oro, bajo las alas extendidas de los dos colosales Keruvim, ¡y una Nube radiante llena la Casa!',
+        narration: 'Los Kohanim llevan el Arón HaBrit a través del Heijal dorado hasta el Devir. Lo colocan bajo las alas de los dos grandes Kruvim, de diez amot de altura cada uno. Cuando salen, una nube llena la Casa, porque la gloria de Hashem la llena.',
       },
       shlomo_prayer: {
         title: '«Ni los cielos pueden contenerte»',
-        narration: 'De pie ante el gran Altar de piedra de Shlomó (veinte amot en la pira sobre su base de veintiocho amot) mientras el Mar Fundido reposa sobre doce bueyes al sureste de la Casa, es decir, al suroeste del Altar (Melajim I 7:39), el rey Shlomó extiende sus palmas hacia el cielo, rogando que Hashem escuche toda plegaria dirigida hacia esta Casa.',
+        narration: 'Shlomó está de pie ante el gran Altar de piedra y extiende sus manos hacia el cielo: «Ni los cielos pueden contenerte, ¡cuánto menos esta Casa!». Pide que Hashem escuche toda plegaria dirigida a este lugar. El Yam de Shlomó descansa sobre sus doce bueyes, al suroeste del Altar.',
       },
       shlomo_fire: {
         title: 'Desciende fuego celestial y catorce días de alegría',
-        narration: 'Desciende fuego del Cielo sobre el Altar mientras todo Israel se postra sobre el pavimento de piedra exclamando «¡Ki tov, ki leolam jasdó!», celebrando siete días de dedicación (incluso comiendo en Yom Kipur, confirmado por una voz celestial) más los siete días de Sukot.',
+        narration: 'Un fuego desciende del Cielo sobre el Altar. Todo Israel lo ve, se postra sobre el suelo de piedra y da gracias: «¡Ki tov, ki leolam jasdó!». Se alegran siete días por la inauguración y siete días por Sucot. Aquel año comieron incluso en Yom Kipur, y una voz celestial les dijo: «Todos ustedes están destinados al Mundo Venidero».',
       },
     },
   },
@@ -696,19 +696,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shimon_goral: {
         title: 'Milagro 1: La suerte «LaHashem» siempre en su mano derecha',
-        narration: 'Durante los cuarenta años en que Shimón HaTzadik —remanente de la Gran Asamblea— sirvió como Kóhen Gadol en el Segundo Templo, cada Yom Kipur, estando de pie con Bigdei Laván en el sorteo de los machos cabríos, la sencilla suerte de madera de boj (eshkeroa) «LaHashem» subía milagrosamente en su mano derecha. Las suertes de oro llegaron solo después, con Ben Gamla.',
+        narration: 'Durante los cuarenta años en que Shimón HaTzadik sirve como Kóhen Gadol, la suerte marcada «LaHashem» sube en su mano derecha cada Yom Kipur. Vestido con Bigdei Laván, está de pie ante los dos machos cabríos y saca ambas suertes de la urna. Son de simple madera de boj. Las de oro llegaron después, con Ben Gamla.',
       },
       shimon_wool: {
         title: 'Milagro 2: La cinta carmesí siempre se tornaba blanca como la nieve',
-        narration: 'Ante el imponente portal del Ulam, el hilo de lana carmesí atado en Yom Kipur se tornaba invariablemente blanco puro como la nieve, proclamando el manifiesto perdón Divino sobre Israel.',
+        narration: 'En Yom Kipur cuelga una tira de lana carmesí a la entrada del Ulam. En todos los años de Shimón HaTzadik se vuelve blanca, y el pueblo sabe que ha sido perdonado: «Si sus pecados son como el carmesí, quedarán blancos como la nieve».',
       },
       shimon_menorah: {
         title: 'Milagro 3: La luminaria occidental ardía sin cesar',
-        narration: 'Dentro del Heijal dorado, aunque cada copa recibía exactamente el mismo medio log de aceite de oliva puro, la Ner HaMaaraví ardía continuamente día y noche, encendiendo todas las demás luminarias con su llama antes de ser limpiada, reabastecida con su medida de aceite y reencendida a partir de ellas.',
+        narration: 'Cada lámpara de la Menorá recibe la misma medida de aceite, medio log. Sin embargo, la lámpara occidental sigue ardiendo cuando las demás ya se han apagado. De ella enciende el Kóhen las otras, y es la última que limpia. La Guemará lo llama un testimonio ante el mundo entero de que la Shejiná reside en Israel.',
       },
       shimon_fire: {
         title: 'Milagro 4: Dos leños sostenían el gran fuego del Altar',
-        narration: 'Una vez que los Kohanim disponían el fuego sobre el Mizbéaj y añadían los dos leños requeridos, ardía todo el día hasta el atardecer sin necesitar más madera, y la bendición reposaba en el Ómer, los Dos Panes y el Lejem HaPanim.',
+        narration: 'Los Kohanim disponen el fuego sobre el Mizbéaj y añaden los dos leños que exige la mitzvá. El fuego se mantiene fuerte todo el día, y no hace falta más leña. También reposa una bendición sobre el Ómer, los Dos Panes y el Léjem HaPanim: un Kóhen come un trozo del tamaño de una aceituna y queda saciado.',
       },
     },
   },
@@ -718,19 +718,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       agrippas_steps: {
         title: 'La flauta y el buey dorado ascienden hacia Jerusalén',
-        narration: 'Ante el imponente Muro Sur de Herodes y las amplias Escalinatas de Juldá, agricultores de cada distrito marchan tras un buey de cuernos dorados coronado con hojas de olivo mientras los artesanos de Jerusalén se ponen de pie para saludarlos.',
+        narration: 'Labradores de cada comarca suben a Jerusalén con sus primicias. Una flauta suena ante ellos, y un buey marcha delante, con los cuernos cubiertos de oro y una corona de olivo en la cabeza. Los artesanos de la ciudad se ponen de pie y los saludan: «¡Hermanos nuestros, han venido en paz!». Aquí llegan a la ancha escalinata del sur.',
       },
       agrippas_shoulder: {
         title: '¡Incluso el rey Agripas alza la cesta sobre su hombro!',
-        narration: 'Al llegar a Har HaBayit, cada peregrino —incluso el propio rey Agripas— alza su propia cesta de Bikkurim sobre su hombro y camina humildemente hacia la Azará bajo el reluciente Santuario de mármol.',
+        narration: 'La flauta suena ante ellos hasta que llegan a Har HaBayit. Allí cada uno carga su propia canasta al hombro. La Mishná dice: «Incluso el rey Agripas toma la canasta sobre su hombro y entra hasta llegar a la Azará».',
       },
       agrippas_hallel: {
         title: '«¡Aromimjá Hashem Ki Dilitani!»',
-        narration: 'Cuando el rey atraviesa Sháar Nikanor hacia la Azará, el coro levítico en el Duján prorrumpe en el Salmo 30: «¡Te exaltaré, Hashem, porque me has levantado!»',
+        narration: 'El rey entra por Sháar Nikanor en la Azará con la canasta al hombro. En ese momento los Leviim, sobre el Duján, comienzan a cantar: «Te exaltaré, Hashem, porque me has levantado y no has dejado que mis enemigos se alegren de mí».',
       },
       agrippas_tenufah: {
         title: 'Tenufá y Mikrá Bikkurim en la esquina suroeste',
-        narration: 'De pie junto a la esquina suroeste del gran Altar, el Kóhen coloca sus manos debajo de las del rey y mecen juntos la cesta durante «Aramí Oved Aví»; luego la deposita junto al Altar y se postra en gratitud.',
+        narration: 'El rey comienza el pasaje de gratitud con la canasta aún al hombro. Al llegar a «Arami oved avi» la baja y la sostiene por el borde. El Kóhen pone sus manos debajo, y juntos la mecen. El rey termina, deja la canasta junto al Mizbéaj, en su esquina suroeste, se postra y sale.',
       },
     },
   },
@@ -762,19 +762,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       esrog_water_gate: {
         title: 'La redoma de oro del Shiloaj',
-        narration: 'En la mañana de Sukot, la gozosa procesión asciende desde el manantial del Shiloaj llevando una resplandeciente redoma de oro de tres log con agua viva. Al ingresar por Sháar HaMayim en el lado sur de la Azará, los Kohanim hacen sonar Tekiá–Teruá–Tekiá en trompetas de plata mientras los peregrinos reunidos en la parte sur de Ezrat Israel alzan sus lulavim (mano derecha) y etroguim (mano izquierda).',
+        narration: 'En la mañana de Sucot llenan en el Shilóaj un frasco de oro de tres log y lo suben al Mikdash. Al llegar a Sháar HaMáyim, los Kohanim tocan Tekiá, Teruá, Tekiá. En Ezrat Israel, los peregrinos sostienen el lulav en la mano derecha y el etrog en la izquierda.',
       },
       esrog_feet_pour: {
         title: '«¡Alza tu mano!»: el desafío del saduceo',
-        narration: 'En la cima de la esquina suroeste del Mizbéaj se encuentran los dos cuencos de plata (sefalim) para el vino y el agua. Porque un Kóhen Gadol saduceo (Tosefta: boetusiano) rechazó la Ley Oral de Nisuj HaMayim (Halajá LeMoshé MiSinai), inclina deliberadamente la redoma de oro hacia abajo y vierte el agua sagrada sobre sus propios pies en lugar de hacerlo dentro del embudo de plata.',
+        narration: 'En la esquina suroeste del Mizbéaj hay dos copas de plata, una para el agua y otra para el vino. El Kóhen que vierte ese día es un Tzedukí, que no acepta la Torá Oral ni su mitzvá de Nisuj HaMáyim. Inclina el frasco y derrama el agua sobre sus propios pies.',
       },
       esrog_pelted: {
         title: 'Una lluvia de etroguim en la Azará',
-        narration: 'Al instante, los peregrinos congregados en Ezrat Israel claman con justa indignación y arrojan sus etroguim dorados al Kóhen Gadol rebelde. Brillantes cítricos vuelan en largos arcos parabólicos sobre la soleada Azará hacia la esquina suroeste del Altar, con tal ímpetu que ese mismo día se astilla el cuerno (keren) del Mizbéaj.',
+        narration: 'Todo el pueblo le arroja sus etroguim. Los etroguim vuelan por la Azará, desde Ezrat Israel hasta la esquina suroeste del Mizbéaj. Ese mismo día se desportilla uno de los cuernos del Mizbéaj.',
       },
       esrog_salt_horn: {
         title: 'El terrón de sal y el clamor «¡Hagbá yadejá!»',
-        narration: 'Como una piedra del Altar astillada lo suficiente para trabar una uña resulta inválida, colocan un reluciente terrón de sal (tradicionalmente sal de Sdom) en el cuerno suroeste dañado —no para validarlo para el sacrificio, sino en honor al Mizbéaj, para que jamás luzca visiblemente defectuoso—. Tras reparar el Altar, en cada Sukot Israel clama al Kóhen oficiante: «¡Alza tu mano!»',
+        narration: 'Traen un bloque de sal y tapan con él la melladura del cuerno. Eso no hace al Mizbéaj apto para la Avodá, pues una melladura en la que se engancha la uña lo invalida. Se hace por su honor, para que no se lo vea dañado. Desde entonces el pueblo le grita al Kóhen que vierte: «¡Levanta la mano!».',
       },
     },
   },
@@ -784,19 +784,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       yoash_hidden: {
         title: 'Seis años oculto dentro de la Casa de Hashem',
-        narration: 'Rescatado siendo bebé de la malvada Atalyá por su tía Yehosheva y por Yehoyadá HaKóhen Gadol, el último heredero sobreviviente de la Casa de David crece en secreto durante seis años en una cámara superior oculta del Primer Templo (Rashi: sobre Kodesh HaKodashim).',
+        narration: 'Atalia ha exterminado a la familia real de Yehudá. Yehosheva, la esposa de Yehoyadá el Kóhen, salva a un solo bebé, Yoash, hijo de su hermano. Durante seis años lo ocultan en la Casa de Hashem. Rashi explica: en la cámara superior de Kódesh HaKodashim. El niño es el último de la casa de David.',
       },
       yoash_guards: {
         title: 'Las lanzas y escudos del rey David rodean la Azará',
-        narration: 'En el séptimo año, en Shabat, Yehoyadá saca las lanzas y los escudos dorados del rey David guardados en el Santuario y dispone los turnos entrantes y salientes de Leviím en un arco protector desde el ala derecha de la Casa hasta la izquierda, rodeando el Altar.',
+        narration: 'En el séptimo año, Yehoyadá muestra a los oficiales al hijo del rey. En Shabat les entrega las lanzas y los escudos del rey David que se guardan en la Casa de Hashem. Los Leviim están de pie con las armas en la mano, desde el lado derecho de la Casa hasta el izquierdo, junto al Altar y a la Casa, alrededor del rey.',
       },
       yoash_crowned: {
         title: '«¡Yejí HaMélej!»: la corona y la Torá sobre Yoash',
-        narration: 'Yehoyadá conduce a Yoash, de siete años, junto a la columna real en la Azará, coloca sobre él la corona real (HaNézer) y el testimonio del Séfer Torá (HaEdut: Avodá Zará 44a enseña que la milagrosa corona misma daba testimonio) y lo unge como rey. Resuenan las trompetas mientras el pueblo en Ezrat Israel aplaude y ruge: «¡Viva el rey!»',
+        narration: 'Yehoyadá saca al hijo del rey, pone sobre él la corona y el Edut, la Torá, y lo unge. El pueblo aplaude y exclama: «¡Viva el rey!». Con siete años, Yoash está de pie junto a la columna, según la costumbre de los reyes, mientras suenan las trompetas y todo el pueblo se alegra.',
       },
       yoash_chest: {
         title: 'El arca de madera perforada junto al Altar',
-        narration: 'Veintitrés años después, recordando el Santuario que lo protegió, el rey Yoash junto con Yehoyadá coloca un arca de madera con un orificio perforado en su tapa en el lado derecho (norte) de quien entra a la Casa, junto al umbral del Portón Oriental. Todo Yehudá trae con júbilo plata para reparar toda grieta del Primer Templo.',
+        narration: 'Yoash quiere reparar la Casa que lo amparó, pero en el año veintitrés de su reinado sus grietas siguen abiertas. Yehoyadá toma un cofre, perfora un agujero en su tapa y lo coloca junto al Altar, a la derecha de quien entra en la Casa. El pueblo trae su plata con alegría, y con ella se paga a los artesanos que reparan la Casa.',
       },
     },
   },
@@ -806,19 +806,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       shohevah_lamps: {
         title: 'Cuatro candelabros de oro de cincuenta amot iluminan Jerusalén',
-        narration: 'Al término del primer día festivo de Sukot, cuatro jóvenes Kohanim suben por las cuatro escaleras de cada colosal candelabro dorado en Ezrat Nashim con 30 log de aceite puro cada uno —120 log por candelabro (480 log entre los cuatro candelabros y sus dieciséis cuencos de oro)—, ¡hasta que ningún patio de Jerusalén queda sin luz!',
+        narration: 'Al terminar el primer día de Sucot bajan a Ezrat Nashim. Cada candelabro de oro mide cincuenta amot de alto, con cuatro copas de oro en la cima y cuatro escaleras. Cuatro jóvenes Kohanim suben con jarras que contienen en total ciento veinte log de aceite. Ningún patio de Jerusalén queda sin su luz.',
       },
       shohevah_torches: {
         title: 'Ocho antorchas llameantes sin tocarse nunca entre sí',
-        narration: 'Sabios piadosos y hombres de buenas obras danzan ante los candelabros con antorchas encendidas y cantos de alabanza. Rabán Shimón ben Gamliel arroja al aire ocho antorchas ardientes a la vez —lanzando una y atrapando otra de modo que jamás se toquen entre sí ni caigan al suelo— y se inclina en kidá sobre sus dos pulgares para besar el piso del patio.',
+        narration: 'Hombres piadosos y hombres de acción bailan con antorchas en las manos y cantan alabanzas a Hashem. Rabán Shimón ben Gamliel toma ocho antorchas encendidas. Lanza una y atrapa otra, y ninguna toca a las demás. Al postrarse apoya los dos pulgares en el suelo, se inclina, besa el piso y se levanta. Eso se llama kidá.',
       },
       shohevah_steps: {
         title: 'Los quince Shir HaMaalot en los escalones semicirculares',
-        narration: 'Innumerables Leviím se sitúan sobre los quince escalones semicirculares que descienden de Sháar Nikanor a Ezrat Nashim —correspondientes a los quince Cantos de Ascensión de Tehilim— tocando arpas, liras, címbalos y trompetas durante toda la noche.',
+        narration: 'Los Leviim están de pie sobre los quince escalones que bajan de Ezrat Israel a Ezrat Nashim. Corresponden a los quince Cánticos de las Subidas de Tehilim. Con arpas, liras, címbalos e instrumentos sin número cantan toda la noche, y entre ellos hay Kohanim con las trompetas.',
       },
       shohevah_dawn: {
         title: '«¡Nuestros ojos están puestos en Hashem!»: trompetas del alba en el Portón Oriental',
-        narration: 'Al canto del gallo, dos Kohanim hacen sonar Tekiá–Teruá–Tekiá en el Portón de Nikanor, en el décimo escalón y en el patio, marchando hacia el Portón Oriental. Volviéndose al oeste hacia el Heijal proclaman: «Nuestros antepasados volvieron la espalda a esta Casa, ¡pero nosotros somos de Hashem y hacia Hashem miran nuestros ojos!»',
+        narration: 'Cuando canta el gallo, dos Kohanim en la puerta superior tocan Tekiá, Teruá, Tekiá. Tocan de nuevo en el décimo escalón y otra vez en el patio, y siguen hasta la puerta que da al este. Allí se vuelven hacia el oeste y dicen: «Nuestros padres, en este lugar, daban la espalda al Heijal. Pero nosotros somos de Hashem, y hacia Hashem están nuestros ojos».',
       },
     },
   },
@@ -828,19 +828,19 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       chanukah_stones: {
         title: 'Almacenamiento de las piedras profanadas del Altar (Beit HaMoked)',
-        narration: 'El 23 de Marjeshván (antes de la rededicación del 25 de Kislev), los Jashmonaim desmontan las piedras del Altar exterior profanadas por los griegos y las guardan respetuosamente en Beit HaMoked —hasta que llegue el profeta Eliyahu— mientras construyen un nuevo y puro Mizbéaj con piedras enteras. (La Mishná sitúa las piedras en la cámara nororiental de Beit HaMoked. El lugar de ese edificio en la Casa de Ezra no está registrado, por lo que este modelo no lo construye y muestra las piedras apartadas en la Azará norte.)',
+        narration: 'Los griegos han profanado el Mizbéaj. Los Jashmonaim desmontan sus piedras y las guardan con honor, hasta que venga Eliyahu y dé testimonio sobre ellas. Luego construyen un Mizbéaj nuevo de piedras enteras. La Mishná nombra la cámara noreste de Beit HaMoked. Su lugar en la Casa de Ezra no quedó registrado, por eso las piedras se muestran en el norte de la Azará.',
       },
       chanukah_cruse: {
         title: 'Siete espetones de hierro y una vasija con el sello del Kóhen Gadol',
-        narration: 'Saqueada la Menorah de oro, los Jashmonaim fabrican una Menorah de siete brazos con espetones de hierro recubiertos de estaño. Registrando el Heijal oscurecido, hallan una sola vasija intacta de aceite de oliva puro que aún conserva íntegro el sello del Kóhen Gadol.',
+        narration: 'La Menorá de oro ya no está. Los Jashmonaim hacen una con siete varas de hierro recubiertas de estaño. Buscan aceite en el Heijal, y todo ha sido tocado por los griegos. Entonces encuentran una sola vasija que aún lleva el sello del Kóhen Gadol.',
       },
       chanukah_kindling: {
         title: 'Aceite para un día arde milagrosamente durante ocho',
-        narration: 'La solitaria vasija contiene apenas aceite suficiente para el encendido de una sola noche; pero cuando el Kóhen vierte y enciende las siete luminarias, ocurre un milagro dentro del Santuario: las llamas arden de manera constante durante ocho días sin menguar.',
+        narration: 'La vasija tiene aceite para un solo día. Un Kóhen lo vierte en las siete lámparas y las enciende, y ocurre un milagro. Las lámparas arden durante ocho días.',
       },
       chanukah_hallel: {
         title: 'Ocho días de Halel y gratitud para todas las generaciones',
-        narration: 'Durante ocho días completos perduran las luminarias milagrosas hasta que se prensa y se trae aceite de oliva puro nuevo a Jerusalén. En la Azará, Kohanim, Leviím y todo Israel elevan gozoso Halel y gratitud, instaurando al año siguiente los ocho días de Jánuca para siempre.',
+        narration: 'En esos ocho días se prensa aceite nuevo y puro. En la Azará, los Kohanim, los Leviim y todo Israel cantan Halel y dan gracias a Hashem. Al año siguiente los Sabios fijan esos ocho días como días de Halel y agradecimiento, para todas las generaciones.',
       },
     },
   },

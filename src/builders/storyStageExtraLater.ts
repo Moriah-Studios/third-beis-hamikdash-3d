@@ -668,6 +668,7 @@ class Staging {
   figure(dress: DetailedDress, at: Vec3, yaw: number): DetailedHumanRig {
     const bank = getSharedHumanAssetBank();
     const rig = buildDetailedHuman(bank, dress);
+    rig.root.userData.storyActor = { role: dress, action: 'idle' };
     this.host.putObj(rig.root, at[0], at[2], yaw, at[1]);
     this.cleaners.push(() => {
       rig.root.removeFromParent();
@@ -801,6 +802,7 @@ function crowd(stage: Staging, dress: CrowdDress, spots: CrowdSpot[], seated = f
         const material = child.material === bank.goldMat ? standard(0xffffff, 0.27, 0.73, true) : standard(0xffffff, 0.86, 0.03, true);
         const inst = new THREE.InstancedMesh(geometry, material, batch.length);
         inst.name = dress === 'elder' ? 'Seated elders' : `Crowd: ${dress}`;
+        inst.userData.storyActor = { role: crowdDress[dress], action: seated ? 'seated_watch' : 'idle' };
         const transform = new THREE.Object3D();
         // One shared pose per crowd section, distributed by row as a wave of raised arms.
         // Dress variety for woman_modern comes from WOMAN_MODERN_PALETTES per variant without tinting faces/hair.
@@ -4292,7 +4294,8 @@ function hillelNasi(stage: Staging) {
     // Single-metal rows of rounded-bottom bezichin (Pesachim 5:5), running E–W toward the Mizbeach.
     const bowl = basin(s < 0 ? 'gold' : 'silver', undefined, true);
     for (let i = 0; i < 6; i++) {
-      const priest = stage.actor('kohen_white', [4.5 + 2.0 * i, AZARAH_FLOOR, s * 12], [-13, s * 12], 'idle');
+      // Six in a row on the floor of the Azarah, between the Mizbeach and the Duchan seam at x = 11.5.
+      const priest = stage.actor('kohen_white', [4.6 + 1.28 * i, AZARAH_FLOOR, s * 12], [-13, s * 12], 'idle');
       offerBeforeHim(stage, priest);
       stage.grip(bowl.clone(), priest.torso).position.set(0, 0.37, 0.49);
     }
@@ -5975,7 +5978,7 @@ function heleneSunriseFlash(stage: Staging) {
     ['kohen_white', -24, AZARAH_FLOOR, -21],
     ['kohen_white', -19.4, AZARAH_FLOOR, -24],
     ['kohen_white', -24, AZARAH_FLOOR, 21],
-    ['kohen_white', -19.4, AZARAH_FLOOR, 24],
+    ['kohen_white', -24.2, AZARAH_FLOOR, 25.6],
     ['pilgrim_herodian', 18.2, YISRAEL_FLOOR, -11],
     ['pilgrim_herodian', 21.8, YISRAEL_FLOOR, -4],
     ['pilgrim_herodian', 18.6, YISRAEL_FLOOR, 4],
@@ -6036,7 +6039,8 @@ function heleneRememberedGood(stage: Staging) {
     stage.actor('pilgrim_herodian', [63, NASHIM_FLOOR, s * 12], [-51, 0], 'idle');
   }
   for (const [i, z] of [-1.5, 0, 1.5].entries()) {
-    stage.walk('kohen_white', [20 - i * 2.5, YISRAEL_FLOOR, z], [12 - i * 2.5, YISRAEL_FLOOR, z], 11);
+    // They halt in Ezras Yisrael before the raised Duchan step (x = 13).
+    stage.walk('kohen_white', [26 - i * 2.5, YISRAEL_FLOOR, z], [19.6 - i * 2.4, YISRAEL_FLOOR, z], 11);
   }
 }
 
@@ -6313,6 +6317,7 @@ function showbread(p: PropModel, x: number, y: number, z: number) {
 }
 
 function bakery(stage: Staging, wages: boolean) {
+  // The whole bakery stands west of x = 11.5, where the Azarah floor drops to the Duchan steps.
   const oven = new PropModel();
   turned(oven, 'stoneWarm', [[0, 0], [.83, 0], [.83, .55], [.88, .62], [0, .62]]);
   // Stagger the radial brick joints, leaving the mouth open on the south.
@@ -6329,8 +6334,8 @@ function bakery(stage: Staging, wages: boolean) {
   for (let i = -2; i <= 2; i++) oven.oval('ochre', [.09, .11, .14], [i * .16, .68, .25]);
   oven.box('endgrain', [.35, .032, .46], [0, .74, .67]);
   oven.rod('cedar', [0, .74, .86], [0, 1.03, 1.68], .029);
-  stage.put(oven.finish('Domed brick oven and peel'), [8, AZARAH_FLOOR, 44]);
-  radiance(stage, [8, AZARAH_FLOOR + 1.68, 45.1], 1.22, .74, .92);
+  stage.put(oven.finish('Domed brick oven and peel'), [5.8, AZARAH_FLOOR, 44]);
+  radiance(stage, [5.8, AZARAH_FLOOR + 1.68, 45.1], 1.22, .74, .92);
   const table = new PropModel();
   for (const s of SIGNS) table.box('stone', [.15, .86, .72], [s * .68, .43, 0]);
   table.box('marble', [1.88, .1, .92], [0, .91, 0]);
@@ -6338,12 +6343,12 @@ function bakery(stage: Staging, wages: boolean) {
     showbread(table, i * .58, .96, s * .22);
     if (!wages && s > 0) table.box('gold', [.36, .04, .03], [i * .58, .98, .39]); // Defus mold frame beside row
   }
-  stage.put(table.finish('Six loaves of Lechem HaPanim'), [11.8, AZARAH_FLOOR, 43.2]);
+  stage.put(table.finish('Six loaves of Lechem HaPanim'), [9.6, AZARAH_FLOOR, 43.2]);
   if (!wages) {
-    const baker = stage.actor('kohen_white', [7.5, AZARAH_FLOOR, 47.95], [7.5, 44], 'idle');
+    const baker = stage.actor('kohen_white', [5.3, AZARAH_FLOOR, 47.95], [5.3, 44], 'idle');
     const reach = handReach(baker);
     stage.animate(t => { reach(-.24, .22 + .025 * Math.sin(t), .22); });
-    const inspector = stage.actor('kohen_white', [11.8, AZARAH_FLOOR, 45.7], [11.8, 43.2], 'idle');
+    const inspector = stage.actor('kohen_white', [9.6, AZARAH_FLOOR, 45.7], [9.6, 43.2], 'idle');
     const loaf = new PropModel();
     showbread(loaf, .15, 0, 0);
     const lift = handReach(inspector);
@@ -6354,8 +6359,8 @@ function bakery(stage: Staging, wages: boolean) {
       inspector.head.rotation.x = .29;
     });
     carry(stage, inspector, loaf.finish('Unbroken loaf'));
-    radiance(stage, [11.8, AZARAH_FLOOR + 2.55, 45.2], .85, .48, .25);
-    stage.actor('kohen_white', [13.0, AZARAH_FLOOR, 44.6], [11.8, 43.2], 'idle');
+    radiance(stage, [9.6, AZARAH_FLOOR + 2.55, 45.2], .85, .48, .25);
+    stage.actor('kohen_white', [11.2, AZARAH_FLOOR, 45.4], [9.6, 43.2], 'idle');
     return;
   }
   // Sealed cedar-and-bronze spice chest (Avtinas) in place of an unenclosed outdoor mortar.
@@ -6364,7 +6369,7 @@ function bakery(stage: Staging, wages: boolean) {
   chest.box('endgrain', [.96, .08, .58], [0, .52, 0]);
   for (const s of SIGNS) chest.box('bronze', [.05, .52, .56], [s * .32, .26, 0]);
   chest.box('bronze', [.12, .10, .04], [0, .44, .28]);
-  stage.put(chest.finish('Sealed Ketores spice chest'), [4.8, AZARAH_FLOOR, 44]);
+  stage.put(chest.finish('Sealed Ketores spice chest'), [2.6, AZARAH_FLOOR, 44]);
   for (let i = -1; i <= 1; i++) {
     const sage = stage.host.place('kohen_white', 8.5 + i * 2, 50.3, 8.5, 48.3, 'idle',
       { elder: true, fixedY: AZARAH_FLOOR, label: i === 0 ? { en: 'Elders of the Court', he: 'זקני בית דין' } : undefined });
@@ -7794,7 +7799,7 @@ function shekelEqualTamid(stage: Staging) {
   }
   // Five barefoot Anshei Ma'amad standing in Ezras Yisrael representing the entire nation.
   for (let i = 0; i < 5; i++) {
-    stage.actor('pilgrim_herodian', [17 + i, YISRAEL_FLOOR, -14 + i * 2.5], [-4, -23.5], 'idle');
+    stage.actor('pilgrim_herodian', [20.4 + (i % 2) * 1.1, YISRAEL_FLOOR, -14 + i * 2.5], [-4, -23.5], 'idle');
   }
 }
 
@@ -8098,13 +8103,11 @@ function duchanBlessing(stage: Staging, finale: boolean) {
   }
   radiance(stage, [-49.7, 16, 0], 16, 10, .27);
   // ALL inner-court Yisraelim strictly inside Ezras Yisrael (x >= 40.5 > 39)! Zero unauthorized Yisraelim in Ezras Kohanim.
-  const ezrasXs = [40.5, 44.0, 47.5];
-  const ezrasZs = [24, 30, 36, 42];
+  // They fill the open floor between the Duchan and the east gate; beyond |z| = 18 the gate chambers are solid.
+  const ezrasRows = [[43.4, 5.0, 11.0], [46.0, 8.0, 14.5], [48.4, 5.0, 11.0]] as const;
   for (const s of SIGNS) {
-    ezrasXs.forEach((x, xi) => {
-      const z = s * ezrasZs[(xi * 2) % ezrasZs.length]!;
-      const z2 = s * ezrasZs[(xi * 2 + 1) % ezrasZs.length]!;
-      for (const zz of [z, z2]) {
+    ezrasRows.forEach(([x, near, far]) => {
+      for (const zz of [s * near, s * far]) {
         const man = stage.actor('modern_frum', [x, innerY, zz], [-48, 0], 'idle');
         stage.animate(t => {
           man.head.rotation.x = finale ? -0.06 + 0.02 * Math.sin(t + x) : 0.22 + 0.035 * Math.sin(t + x);

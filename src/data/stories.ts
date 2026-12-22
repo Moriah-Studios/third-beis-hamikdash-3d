@@ -57,14 +57,17 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shiloh_whisper',
         title: { en: 'The Annual Ascent to Shiloh', he: 'העלייה לרגל אל משכן שילה' },
         narration: {
-          en: 'Year after year, Elkanah and Chanah ascend from Ramasayim to the stone-walled Sanctuary of Shiloh roofed with the Mishkan’s woven tapestries.',
-          he: 'מימים ימימה עולים אלקנה וחנה מהר אפרים אל משכן שילה — קירות אבן ומעליהם יריעות המשכן.',
+          en: 'Year after year Elkanah goes up from Ramasayim with his family to bow before Hashem at Shiloh. The Sanctuary there has walls of stone, and the woven Yerios of the Mishkan are its roof. Chanah has no children, and her heart is heavy.',
+          he: 'מדי שנה בשנה עולה אלקנה עם ביתו מן הרמתיים להשתחוות לה׳ בשילה. כותלי המשכן שם אבנים מלמטה, ויריעות המשכן פרוסות עליו מלמעלה. לחנה אין ילדים, וליבה מר לה.',
         },
-        citation: { en: 'Shmuel I 1:3, 1:9 · Zevachim 118b', he: 'שמואל א׳ א׳, ג׳, ט׳ · זבחים קי״ח ע״ב' },
+        citation: {
+          en: 'Shmuel I 1:3–8 · Zevachim 118a',
+          he: 'שמואל א׳ א׳, ג׳–ח׳ · זבחים קי״ח ע״א',
+        },
         sourceId: 'shiloh_kodashim_kalim',
         glide: [
           { t: 0, pos: [-12, 7.2, 14], target: [-32, 2.2, 3.8], fov: 54 },
-          { t: 10, pos: [-31, 7, 2], target: [-54, 3, 2], fov: 50 },
+          { t: 9.5, pos: [-38.2, 5.4, 3.2], target: [-50, 3, 0.2], fov: 50 },
         ],
       },
       {
@@ -75,8 +78,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shiloh_whisper',
         title: { en: '“Only Her Lips Moved” — Teaching the World How to Pray', he: '״רק שפתיה נעות וקולה לא ישמע״' },
         narration: {
-          en: 'Standing before the Heichal while Eli HaKohen sits upon his seat by the doorpost, Chanah pours out her heart in whisper-quiet Amidah — teaching all generations the laws of prayer.',
-          he: 'בעומדה לפני היכל ה׳ ועלי הכהן יושב על הכיסא על מזוזת ההיכל, שופכת חנה את ליבה בלחש ומלמדת את כל הדורות הלכות תפילה.',
+          en: 'Chanah stands and prays before Hashem while Eli HaKohen sits on his chair by the doorpost. Her lips move, but her voice is not heard. The Gemara learns from her how every Jew should pray: with the heart, with the lips, and quietly.',
+          he: 'חנה עומדת ומתפללת לפני ה׳, ועלי הכהן יושב על הכיסא על מזוזת היכל ה׳. רק שפתיה נעות וקולה לא יישמע. מכאן למדו בגמרא כיצד מתפלל כל אדם מישראל: יכוון את ליבו, יחתוך בשפתיו, ולא יגביה את קולו.',
         },
         citation: { en: 'Shmuel I 1:12–13 · Berachos 31a–b', he: 'שמואל א׳ א׳, י״ב–י״ג · ברכות ל״א ע״א–ע״ב' },
         sourceId: 'shiloh_doorpost_eli',
@@ -93,10 +96,13 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ketores_hush',
         title: { en: '“Go in Peace — May the G-d of Israel Grant Your Request”', he: '״לכי לשלום ואלוקי ישראל יתן את שֵׁלָתֵךְ״' },
         narration: {
-          en: 'Realizing her profound devotion, Eli blesses her with Ruach HaKodesh. Her face is no longer downcast, and within the year she cradles young Shmuel HaNavi.',
-          he: 'בהכירו את עומק תפילתה מברך אותה עלי ברוח הקודש: ״לכי לשלום״ — ופניה לא היו לה עוד, ולתקופת הימים נולד שמואל הנביא.',
+          en: 'Eli thinks that she is drunk. Chanah answers: “I have poured out my soul before Hashem.” Then Eli blesses her: “Go in peace, and may the G-d of Israel grant your request.” Her face is no longer sad, and before a year has passed Shmuel is born.',
+          he: 'עלי חושב אותה לשיכורה, וחנה משיבה: ״ואשפוך את נפשי לפני ה׳״. אז מברך אותה עלי: ״לכי לשלום, ואלוקי ישראל ייתן את שֵׁלָתֵךְ״. ופניה לא היו לה עוד, ולתקופות הימים נולד שמואל.',
         },
-        citation: { en: 'Shmuel I 1:17–20', he: 'שמואל א׳ א׳, י״ז–כ׳' },
+        citation: {
+          en: 'Shmuel I 1:13–20',
+          he: 'שמואל א׳ א׳, י״ג–כ׳',
+        },
         sourceId: 'shiloh_doorpost_eli',
         glide: [
           { t: 0, pos: [-82, 4.6, -6], target: [-93, 3.2, 2.0], fov: 46 },
@@ -137,14 +143,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shofar_fanfare',
         title: { en: 'All Israel Assembles in the Month of Tishrei', he: 'הקהלת כל ישראל בירח האיתנים' },
         narration: {
-          en: 'Seven years of silent quarry-cut ashlar and Lebanon cedar culminate eleven months later in Tishrei. Elders and tribes fill the great Inner Court (Azarah) before the two bronze pillars Yachin and Boaz.',
-          he: 'שבע שנות בנייה בדממה באבן שלמה וארזי לבנון מגיעות לשיאן לאחר אחד עשר חודש בירח האיתנים. זקני ישראל ושבטיו נקהלים בעזרה הפנימית לפני עמודי יכין ובועז.',
+          en: 'The building of the House took seven years. In Tishrei, eleven months after it was finished, King Shlomo gathers all Israel to dedicate it. The elders and the tribes fill the Azarah before the two bronze pillars, Yachin and Boaz.',
+          he: 'שבע שנים נמשכה בניית הבית. בירח האיתנים, אחד עשר חודש לאחר שנשלמה, מקהיל שלמה המלך את כל ישראל לחנוך אותו. הזקנים והשבטים ממלאים את העזרה לפני שני עמודי הנחושת, יכין ובועז.',
         },
         citation: { en: 'Melachim I 6:38, 8:1–4', he: 'מלכים א׳ ו׳, ל״ח · ח׳, א׳–ד׳' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [22, 10.5, 22], target: [4, 5.0, 0], fov: 52 },
-          { t: 10, pos: [3.2, 6.8, -11.5], target: [10.5, 4.4, 0], fov: 52 },
+          { t: 8, pos: [3.2, 9, 14], target: [10.6, 4.4, 0], fov: 48 },
         ],
       },
       {
@@ -155,14 +161,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ketores_hush',
         title: { en: 'The Aron Enters Beneath the Ten-Amah Cheruvim', he: 'הכנסת ארון הברית תחת כנפי הכרובים' },
         narration: {
-          en: 'The Kohanim carry the Aron HaBris between the golden Heichal walls into the cedar-and-gold Devir beneath the outstretched wings of the two colossal Cheruvim — and a radiant Cloud fills the House!',
-          he: 'הכהנים נושאים את ארון הברית דרך היכל הזהב אל תוך הדביר תחת כנפי הכרובים הענקיים — וענן כבוד ה׳ ממלא את הבית!',
+          en: 'The Kohanim carry the Aron HaBris through the golden Heichal and into the Devir. They set it down under the wings of the two great Cheruvim, each of them ten amos high. When they come out, a cloud fills the House, for the glory of Hashem fills it.',
+          he: 'הכהנים נושאים את ארון הברית דרך היכל הזהב אל הדביר, ומניחים אותו תחת כנפי שני הכרובים הגדולים, שקומת כל אחד מהם עשר אמות. בצאתם מן הקודש מלא הענן את הבית, כי מלא כבוד ה׳ את בית ה׳.',
         },
         citation: { en: 'Melachim I 8:6–11 · Yoma 54a · Menachos 98b', he: 'מלכים א׳ ח׳, ו׳–י״א · יומא נ״ד ע״א · מנחות צ״ח ע״ב' },
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-94, 5.8, 3.6], target: [-107, 2.8, 0], fov: 50 },
-          { t: 11, pos: [-114, 5.6, 3.2], target: [-124, 3.0, 0], fov: 50 },
+          { t: 9, pos: [-108, 5.4, 0], target: [-122, 3.4, 0], fov: 54 },
         ],
       },
       {
@@ -173,14 +179,17 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: '“Even the Heavens Cannot Contain You”', he: '״הנה השמיים ושמי השמיים לא יכלכלוך״' },
         narration: {
-          en: 'Standing before Shlomo’s great stone Altar (twenty amos across the pyre above its twenty-eight-amah base) as the Molten Sea rests on twelve oxen southeast of the House and southwest of the Altar (I Melachim 7:39), King Shlomo spreads his palms heavenward, praying that Hashem hear every prayer turned toward this House.',
-          he: 'בעומדו לפני מזבח האבנים הגדול של שלמה (עשרים אמה במקום המערכה על יסוד של עשרים ושמונה אמה), בעוד ים שלמה עומד על שנים עשר הבקר בדרום־מזרח הבית, שהוא מדרום־מערב למזבח (מלכים א׳ ז׳, ל״ט), פורש שלמה כפיו השמימה ומתפלל שישמע ה׳ כל תפילה הפונה אל הבית הזה.',
+          en: 'Shlomo stands before the great stone Altar and spreads his hands toward heaven: “Even the heavens cannot contain You, and how much less this House!” He asks that Hashem hear every prayer that is said toward this place. Yam Shel Shlomo stands on its twelve oxen southwest of the Altar.',
+          he: 'שלמה עומד לפני מזבח האבנים הגדול ופורש כפיו השמיימה: ״הנה השמיים ושמי השמיים לא יכלכלוך, אף כי הבית הזה אשר בניתי!״ הוא מבקש שישמע ה׳ כל תפילה שיתפללו אל המקום הזה. ים שלמה עומד על שנים עשר הבקר מדרום־מערב למזבח.',
         },
-        citation: { en: 'Melachim I 8:22–30, 8:54', he: 'מלכים א׳ ח׳, כ״ב–ל׳, נ״ד' },
+        citation: {
+          en: 'Melachim I 7:39, 8:22–30',
+          he: 'מלכים א׳ ז׳, ל״ט · ח׳, כ״ב–ל׳',
+        },
         sourceId: 'rishon_bronze_altar',
         glide: [
           { t: 0, pos: [21, 8.8, 16], target: [-2, 4.8, 0], fov: 50 },
-          { t: 11, pos: [3.2, 6.8, -11.5], target: [10.5, 4.4, 0], fov: 50 },
+          { t: 9, pos: [3.2, 9, 14], target: [10.6, 4.4, 0], fov: 46 },
         ],
       },
       {
@@ -191,8 +200,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'celestial_fire',
         title: { en: 'Heavenly Fire Descends & Fourteen Days of Joy', he: 'אש יורדת מן השמיים וארבעה עשר ימי שמחה' },
         narration: {
-          en: 'Fire descends from Heaven onto the Altar as all Israel bows upon the stone pavement crying “Ki tov, ki le’olam chasdo!” — celebrating seven days of dedication (even feasting on Yom Kippur, affirmed by a heavenly voice) plus the seven days of Sukkos.',
-          he: 'אש יורדת מן השמיים אל המזבח וכל בני ישראל כורעים על הרצפה ומודים ״כי טוב כי לעולם חסדו״ — שבעת ימי החנוכה (ואף סעדו ביום הכיפורים על פי הוראת שעה ויצאה בת קול) ושבעת ימי חג הסוכות.',
+          en: 'Fire comes down from Heaven onto the Altar. All Israel sees it, bows to the stone floor and gives thanks: “Ki tov, ki le’olam chasdo!” They rejoice for seven days of dedication and seven days of Sukkos. They ate even on Yom Kippur that year, and a heavenly voice told them: “All of you are destined for the World to Come.”',
+          he: 'אש יורדת מן השמיים על המזבח. כל בני ישראל רואים, כורעים אפיים ארצה על הרצפה ומודים: ״כי טוב, כי לעולם חסדו״. שבעה ימים הם שמחים בחנוכת הבית ושבעה ימים בחג הסוכות. אותה שנה אכלו אף ביום הכיפורים, ויצאה בת קול ואמרה להם: ״כולכם מזומנים לחיי העולם הבא״.',
         },
         citation: { en: 'Divrei HaYamim II 7:1–3 · Mo’ed Katan 9a', he: 'דברי הימים ב׳ ז׳, א׳–ג׳ · מועד קטן ט׳ ע״א' },
         sourceId: 'rishon_bronze_altar',
@@ -217,14 +226,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ketores_hush',
         title: { en: 'Miracle 1: The Lot “LaHashem” Always in His Right Hand', he: 'נס ראשון: גורל ״לה׳״ עולה בימינו תמיד' },
         narration: {
-          en: 'Throughout all forty years that Shimon HaTzaddik — a remnant of the Great Assembly — served as Kohen Gadol in the Second Temple, every Yom Kippur, standing in Bigdei Lavan at the goat lottery, the plain boxwood lot (eshkeroa) “LaHashem” miraculously came up in his right hand. Golden lots came only later, with Ben Gamla.',
-          he: 'כל ארבעים שנה ששימש שמעון הצדיק — משיירי כנסת הגדולה — ככהן גדול בבית שני, בכל יום כיפור, בשעה שעמד בבגדי לבן להטיל גורלות על השעירים, היה גורל ״לה׳״ — גורל פשוט של אשכרוע — עולה בימינו בלא יוצא מן הכלל. גורלות של זהב נעשו רק אחר כך, בימי בן גמלא.',
+          en: 'In all the forty years that Shimon HaTzaddik serves as Kohen Gadol, the lot marked “LaHashem” comes up in his right hand every Yom Kippur. He stands in Bigdei Lavan before the two goats and lifts both lots from the urn. They are plain boxwood. The golden lots came later, with Ben Gamla.',
+          he: 'כל ארבעים השנה ששימש שמעון הצדיק בכהונה גדולה היה גורל ״לה׳״ עולה בימינו בכל יום כיפור. הוא עומד בבגדי לבן לפני שני השעירים ומעלה מן הקלפי את שני הגורלות. גורלות של אשכרוע היו, ורק אחר כך עשה בן גמלא גורלות של זהב.',
         },
         citation: { en: 'Yoma 37a, 39a', he: 'יומא ל״ז ע״א, ל״ט ע״א' },
         sourceId: 'kalpi_goralos',
         glide: [
           { t: 0, pos: [5.0, 20.2, -26.5], target: [8.3, 18.0, -15.0], fov: 46 },
-          { t: 10, pos: [3.6, 19.6, -27.5], target: [8.3, 18.0, -15.0], fov: 46 },
+          { t: 8, pos: [-0.5, 21.3, -20.9], target: [9.7, 18.8, -15], fov: 46 },
         ],
       },
       {
@@ -235,14 +244,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: 'Miracle 2: The Crimson Strip Always Turned Snow-White', he: 'נס שני: לשון של זהורית מלבינה תמיד' },
         narration: {
-          en: 'Before the towering Ulam doorway, the crimson wool thread tied for Yom Kippur invariably turned pure white as snow — proclaiming open Divine forgiveness across Israel.',
-          he: 'לפני פתח האולם המתנשא הייתה לשון של זהורית הופכת לבנה כשלג מדי שנה — אות גלוי לסליחת עוונותיהם של ישראל.',
+          en: 'On Yom Kippur a strip of crimson wool hangs at the entrance of the Ulam. In all the years of Shimon HaTzaddik it turns white, and the people know that they have been forgiven: “If your sins are like crimson, they shall become white as snow.”',
+          he: 'ביום הכיפורים תלויה לשון של זהורית על פתח האולם. כל ימי שמעון הצדיק היא מלבינה, והעם יודעים שנתכפר להם: ״אם יהיו חטאיכם כשנים, כשלג ילבינו״.',
         },
         citation: { en: 'Yoma 39a, 67a–68b · Yeshayahu 1:18', he: 'יומא ל״ט ע״א, ס״ז ע״א–ס״ח ע״ב · ישעיהו א׳, י״ח' },
         sourceId: 'ulam',
         glide: [
-          { t: 0, pos: [-24, 21.5, -15], target: [-43.5, 24.0, -0.5], fov: 56 },
-          { t: 10, pos: [-27, 21.5, -11], target: [-43.5, 24.0, -0.5], fov: 54 },
+          { t: 0, pos: [-29.5, 20.6, -7.5], target: [-40, 22.2, -0.6], fov: 56 },
+          { t: 8, pos: [-31.5, 20.2, 4.2], target: [-42.5, 22.6, -0.8], fov: 56 },
         ],
       },
       {
@@ -253,14 +262,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ketores_hush',
         title: { en: 'Miracle 3: The Western Lamp Burned Unceasingly', he: 'נס שלישי: נר מערבי דולק תמיד' },
         narration: {
-          en: 'Inside the golden Heichal, though each cup received the exact same half-log of pure olive oil, the Ner HaMa’aravi burned continuously day and night — kindling all the other lamps from its flame before being cleaned, refilled with its oil measure, and rekindled from them.',
-          he: 'בתוך ההיכל היה הנר המערבי דולק ברציפות יום ולילה אף שלא נתנו בו שמן יותר משאר הנרות — ממנו היו מדליקים את שאר הנרות, ולאחר מכן מנקים אותו, ממלאים אותו בחצי לוג שמן ומדליקים אותו מחדש משאר הנרות.',
+          en: 'Every lamp of the Menorah receives the same half-log of oil. Yet the western lamp still burns when the others have gone out. From it the Kohen lights the others, and he cleans it last of all. The Gemara calls it a testimony to all the world that the Shechinah rests in Israel.',
+          he: 'כל נרות המנורה מקבלים מידה אחת של שמן, חצי לוג לכל נר. ובכל זאת נר מערבי עודנו דולק כשכבו חבריו. ממנו מדליק הכהן את השאר, ובו הוא מסיים. על כך אומרת הגמרא: ״עדות היא לבאי עולם שהשכינה שורה בישראל״.',
         },
         citation: { en: 'Yoma 39a · Shabbos 22b', he: 'יומא ל״ט ע״א · שבת כ״ב ע״ב' },
         sourceId: 'menorah',
         glide: [
-          { t: 0, pos: [-86.5, 25.7, 6.6], target: [-99, 24.9, 5.8], fov: 48 },
-          { t: 10, pos: [-90.5, 25.3, 5.8], target: [-99.2, 25.0, 6.1], fov: 45 },
+          { t: 0, pos: [-87, 25.9, 3], target: [-99, 24.9, 5.8], fov: 48 },
+          { t: 8, pos: [-101.8, 26.6, 3.4], target: [-98.9, 24.8, 6.1], fov: 50 },
         ],
       },
       {
@@ -271,14 +280,17 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'celestial_fire',
         title: { en: 'Miracle 4: Two Logs Sustained the Great Altar Fire', he: 'נס רביעי: שני גזירי עצים הספיקו כל היום' },
         narration: {
-          en: 'Once the Kohanim arranged the fire on the Mizbeach and added the two required logs, it burned all day until evening without needing further wood — and blessing rested in the Omer, Two Loaves, and Lechem HaPanim.',
-          he: 'לאחר שסידרו הכהנים את המערכה והוסיפו את שני גזירי העצים כמצוותם, דלקה האש כל היום עד הערב בלא להזדקק עוד לעצים, וברכה הייתה משולחת בעומר, בשתי הלחם ובלחם הפנים.',
+          en: 'The Kohanim arrange the fire on the Mizbeach and add the two logs that the mitzvah requires. The fire stays strong all day, and they need no more wood. A blessing also rests on the Omer, the Two Loaves and the Lechem HaPanim: a Kohen eats a piece the size of an olive and is satisfied.',
+          he: 'הכהנים מסדרים את המערכה על המזבח ומוסיפים שני גזירי עצים כדי לקיים מצוות עצים. האש מתגברת כל היום כולו, ואין הם צריכים להביא עוד. גם בעומר, בשתי הלחם ובלחם הפנים הברכה משתלחת: כהן שמגיעו כזית אוכלו ושבע.',
         },
-        citation: { en: 'Yoma 39a–b', he: 'יומא ל״ט ע״א–ע״ב' },
+        citation: {
+          en: 'Yoma 39a',
+          he: 'יומא ל״ט ע״א',
+        },
         sourceId: 'mizbeach_haolah',
         glide: [
           { t: 0, pos: [18, 25.0, 35], target: [-11, 16.5, 11], fov: 56 },
-          { t: 10, pos: [12, 27.5, 32], target: [-11, 22.8, 12], fov: 54 },
+          { t: 9, pos: [8.5, 24.6, 31.5], target: [-6, 20.8, 14], fov: 50 },
         ],
       },
     ],
@@ -297,14 +309,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'bikkurim_flute',
         title: { en: 'The Flute & Gilded Ox Ascend Toward Jerusalem', he: 'החליל והשור שקרניו מצופות זהב עולים לירושלים' },
         narration: {
-          en: 'Before Herod’s towering Southern Wall and broad Chuldah Steps, farmers from every district march behind a gilded-horn ox crowned with olive leaves as Jerusalem’s artisans rise in greeting.',
-          he: 'למרגלות הכותל הדרומי של הורדוס והמעלות הרחבות צועדים מביאי הביכורים מכל עבר אחרי השור שקרניו מצופות זהב ועטרת זית בראשו, ואומני ירושלים קמים לברכם לשלום.',
+          en: 'Farmers from every district come up to Jerusalem with their first fruits. A flute plays before them, and an ox walks ahead, its horns covered with gold and a wreath of olive on its head. The craftsmen of the city rise and greet them: “Our brothers, you have come in peace!” Here they reach the broad southern steps.',
+          he: 'מביאי הביכורים עולים לירושלים מכל המעמדות. החליל מכה לפניהם, והשור הולך לפניהם, קרניו מצופות זהב ועטרת של זית בראשו. בעלי האומנויות שבעיר עומדים מפניהם ושואלים בשלומם: ״אחינו, באתם לשלום!״ כאן הם מגיעים אל המעלות הרחבות שבדרום.',
         },
         citation: { en: 'Bikkurim 3:3', he: 'משנה ביכורים ג׳, ג׳' },
         sourceId: 'herodian_retaining_enclosure',
         glide: [
-          { t: 0, pos: [-78, -84, 586], target: [-98, -87, 552], fov: 54 },
-          { t: 10, pos: [-82, -83, 578], target: [-98, -85, 540], fov: 54 },
+          { t: 0, pos: [-94.2, -46.9, 529], target: [-97.3, -56.4, 557.7], fov: 54 },
+          { t: 8, pos: [-92.5, -55, 547.2], target: [-97.3, -57.5, 557.7], fov: 46 },
         ],
       },
       {
@@ -315,14 +327,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'bikkurim_flute',
         title: { en: 'Even King Agrippas Lifts the Basket onto His Shoulder!', he: 'אפילו אגריפס המלך נוטל את הסל על כתפו!' },
         narration: {
-          en: 'Upon reaching Har HaBayis, every pilgrim — even King Agrippas himself — lifts his own Bikkurim basket onto his shoulder and walks humbly toward the Azarah beneath the gleaming marble Sanctuary.',
-          he: 'בהגיעם אל הר הבית נוטל כל אדם — ואפילו אגריפס המלך בעצמו — את סל הביכורים על כתפו ונכנס בענווה לעזרה מתחת למקדש השיש המבהיק.',
+          en: 'The flute plays before them until they reach Har HaBayis. There everyone lifts his own basket onto his shoulder. The Mishnah says: “Even King Agrippas takes the basket on his shoulder and goes in until he reaches the Azarah.”',
+          he: 'החליל מכה לפניהם עד שמגיעים להר הבית. שם נוטל כל אחד את סלו על כתפו. אומרת המשנה: ״אפילו אגריפס המלך נוטל הסל על כתפו ונכנס, עד שמגיע לעזרה״.',
         },
         citation: { en: 'Bikkurim 3:4', he: 'משנה ביכורים ג׳, ד׳' },
         sourceId: 'sheni_ezras_nashim',
         glide: [
-          { t: 0, pos: [122, 12.5, 22], target: [96, 7.5, 4], fov: 54 },
-          { t: 10, pos: [94, 11.8, 18], target: [68, 8.2, 2], fov: 54 },
+          { t: 0, pos: [44.2, 19.6, 19.3], target: [68, 9.8, 2], fov: 54 },
+          { t: 8, pos: [56.8, 11.3, 5.6], target: [68, 8.8, 2], fov: 46 },
         ],
       },
       {
@@ -333,14 +345,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: '“Aromimcha Hashem Ki Dilisani!”', he: '״ארוממך ה׳ כי דליתני!״' },
         narration: {
-          en: 'As the king steps through Sha’ar Nikanor into the Azarah, the Levitical choir on the Duchan bursts into Psalm 30: “I will exalt You, Hashem, for You have lifted me up!”',
-          he: 'בהיכנסו בשער ניקנור אל תוך העזרה פוצחים הלוויים שעל הדוכן בשיר מזמור ל׳: ״ארוממך ה׳ כי דליתני ולא שימחת אויביי לי!״',
+          en: 'The king comes through Sha’ar Nikanor into the Azarah with the basket on his shoulder. At that moment the Levi’im on the Duchan begin to sing: “I will exalt You, Hashem, for You have raised me up, and have not let my enemies rejoice over me.”',
+          he: 'המלך נכנס בשער ניקנור אל העזרה והסל על כתפו. באותה שעה פותחים הלוויים שעל הדוכן בשיר: ״ארוממך ה׳ כי דיליתני, ולא שימחת אויביי לי״.',
         },
         citation: { en: 'Bikkurim 3:4 · Tehillim 30:2', he: 'משנה ביכורים ג׳, ד׳ · תהילים ל׳, ב׳' },
         sourceId: 'sheni_nikanor_fifteen_steps',
         glide: [
-          { t: 0, pos: [4, 21.0, 16], target: [20, 18.2, 1], fov: 52 },
-          { t: 10, pos: [6, 20.5, 12], target: [16, 18.5, 1], fov: 50 },
+          { t: 0, pos: [4, 21, 2], target: [19, 16.8, 1.4], fov: 52 },
+          { t: 8, pos: [6, 18.9, -1.6], target: [15.2, 15.9, 1.4], fov: 46 },
         ],
       },
       {
@@ -351,14 +363,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'bikkurim_flute',
         title: { en: 'Tenufah & Mikra Bikkurim at the Southwest Corner', he: 'תנופה ומקרא ביכורים בצד המזבח' },
         narration: {
-          en: 'Standing beside the southwest corner of the great Altar, the Kohen places his hands beneath the king’s hands and waves the basket with him during “Arami Oved Avi” — then sets it beside the Altar and bows in gratitude.',
-          he: 'לצד הקרן הדרומית־מערבית של המזבח מניח הכהן ידו תחת ידי המביא ומניפים יחד בקריאת ״ארמי אובד אבי״, מניח בצד המזבח, משתחווה ויוצא בשמחה.',
+          en: 'The king begins the passage of thanks with the basket still on his shoulder. At “Arami oved avi” he takes it down and holds it by its rim. The Kohen puts his hands beneath it, and together they wave it. The king finishes, sets the basket beside the Mizbeach at its southwest corner, bows and goes out.',
+          he: 'המלך פותח ב״הגדתי היום״ ועוד הסל על כתפו. הגיע ל״ארמי אובד אבי״ — מוריד את הסל מעל כתפו ואוחזו בשפתותיו, והכהן מניח ידו תחתיו ומניפו. הוא גומר את כל הפרשה, מניח את הסל בצד המזבח בקרן דרומית־מערבית, משתחווה ויוצא.',
         },
         citation: { en: 'Bikkurim 3:6 · Devarim 26:5–10', he: 'משנה ביכורים ג׳, ו׳ · דברים כ״ו, ה׳–י׳' },
         sourceId: 'mizbeach_haolah',
         glide: [
           { t: 0, pos: [-36.5, 22.8, 37.5], target: [-24.5, 19.8, 17.5], fov: 54 },
-          { t: 10, pos: [-34.5, 23.4, 34.5], target: [-24.0, 20.2, 16.5], fov: 53 },
+          { t: 8, pos: [-29, 21.3, 31.4], target: [-24.2, 18.8, 20.6], fov: 46 },
         ],
       },
     ],
@@ -385,8 +397,9 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         sourceId: 'tishah_beav_churban',
         glide: [
           { t: 0, pos: [-77, 8.5, 28], target: [-112, 1.8, 1.0], fov: 54 },
-          { t: 5.5, pos: [-81, 7.5, 23], target: [-113, 1.5, 1.0], fov: 52 },
-          { t: 12, pos: [-84, 7.0, 20], target: [-106, 1.8, 1.0], fov: 52 },
+          { t: 5.5, pos: [-98, 7.6, 106], target: [-112, 2.4, 70], fov: 52 },
+          { t: 9, pos: [-97.5, 6, 88], target: [-112, 2.8, 85], fov: 48 },
+          { t: 12.5, pos: [-106, 4.4, 77], target: [-112.4, 3.2, 87], fov: 50 },
         ],
       },
       {
@@ -405,8 +418,9 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         sourceId: 'tishah_beav_churban',
         glide: [
           { t: 0, pos: [-137, 7.6, 25], target: [-114, 2.2, 2.0], fov: 56 },
-          { t: 14, pos: [-128, 7.0, 22], target: [-110, 2.0, 2.5], fov: 52 },
-          { t: 29, pos: [-119, 6.6, 18.5], target: [-104, 2.0, 3.5], fov: 48 },
+          { t: 6, pos: [-138, 9, 64], target: [-114, 2.4, 12], fov: 54 },
+          { t: 13, pos: [-130, 8.4, 109], target: [-115.5, 2.6, 74], fov: 52 },
+          { t: 22, pos: [-122.7, 5.8, 99.4], target: [-113.8, 2.8, 87.2], fov: 46 },
         ],
       },
       {
@@ -423,9 +437,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Zechariah 8:4–5 · Yechezkel 40–43 · Bamidbar 10:2', he: 'זכריה ח׳, ד׳–ה׳ · יחזקאל מ׳–מ״ג · במדבר י׳, ב׳' },
         sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [214, 4.0, 16], target: [176, 3.4, 16], fov: 50 },
-          { t: 6, pos: [210, 8.5, 30], target: [158, 4.5, 14], fov: 54 },
-          { t: 14, pos: [204, 14, 40], target: [-40, 22, 6], fov: 62 },
+          { t: 0, pos: [209, 6.5, 31], target: [170, 7, 14], fov: 54 },
+          { t: 11, pos: [187.5, 4.6, 27.5], target: [171.5, 2.2, 17], fov: 50 },
         ],
       },
       {
@@ -444,7 +457,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         glide: [
           { t: 0, pos: [412, 26, 98], target: [316, -34, 14], fov: 56 },
           { t: 7, pos: [374, 20, 68], target: [298, -28, 12], fov: 56 },
-          { t: 14, pos: [316, 12, 28], target: [224, 6, 4], fov: 56 },
+          { t: 14, pos: [298, 10, 20], target: [262, -2, 2], fov: 54 },
         ],
       },
     ],
@@ -469,14 +482,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shofar_fanfare',
         title: { en: 'The Golden Flask from Shiloach', he: 'צלוחית הזהב ממעיין השילוח בשער המים' },
         narration: {
-          en: 'On Sukkos morning, the joyous procession ascends from the Shiloach spring carrying a gleaming three-log golden flask of living water. Entering Sha’ar HaMayim on the south side of the Azarah, Kohanim sound Tekiah–Teruah–Tekiah on silver trumpets as pilgrims gathered in southern Ezras Yisrael lift their lulavim (right hand) and esrogim (left hand).',
-          he: 'בבוקר חג הסוכות עולה התהלוכה השמחה ממעיין השילוח עם צלוחית זהב המכילה שלושה לוגים של מים חיים. עם הכניסה בשער המים שבדרום העזרה תוקעים הכהנים בחצוצרות הכסף תקיעה, תרועה ותקיעה וההמונים העומדים בעזרת ישראל מניפים לולב בימין ואתרוג בשמאל.',
+          en: 'On Sukkos morning a golden flask holding three log is filled at the Shiloach and brought up to the Mikdash. When the Kohanim reach Sha’ar HaMayim they sound Tekiah, Teruah, Tekiah. In Ezras Yisrael the pilgrims hold the lulav in the right hand and the esrog in the left.',
+          he: 'בבוקר של סוכות ממלאים צלוחית של זהב, מחזקת שלושה לוגין, מן השילוח ומעלים אותה למקדש. הגיעו לשער המים — תקעו והריעו ותקעו. בעזרת ישראל אוחזים עולי הרגל לולב בימין ואתרוג בשמאל.',
         },
         citation: { en: 'Mishnah Sukkah 4:9 · Sukkah 37b · Yeshayahu 12:3', he: 'משנה סוכה ד׳, ט׳ · סוכה ל״ז ע״ב · ישעיהו י״ב, ג׳' },
         sourceId: 'shiloach_pilgrimage',
         glide: [
-          { t: 0, pos: [6, 25, 24], target: [-2, 17, 56], fov: 66 },
-          { t: 10, pos: [-28, 21.5, 42], target: [-17, 18.2, 54], fov: 52 },
+          { t: 0, pos: [-10, 21.2, 42], target: [-20, 18.6, 62], fov: 54 },
+          { t: 8, pos: [-28, 21.5, 42], target: [-17, 18.2, 54], fov: 52 },
         ],
       },
       {
@@ -487,8 +500,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ketores_hush',
         title: { en: '“Raise Your Hands!” — The Sadducee’s Defiance', he: '״הגבה ידך!״ — הצדוקי מנסך על גבי רגליו' },
         narration: {
-          en: 'Atop the southwest corner of the Mizbeach stand the two silver bowls (sefalim) for wine and water. Because a Sadducee Kohen Gadol (Tosefta: Boethusian) rejected the Oral Law of Nisuch HaMayim (Halachah LeMoshe MiSinai), he deliberately tilts the golden flask downward and pours the sacred water onto his own feet instead of into the silver funnel!',
-          he: 'בקרן הדרומית־מערבית של המזבח קבועים שני ספלי הכסף ליין ולמים. כהן גדול צדוקי (ובתוספתא: בייתוסי) שכפר בהלכה למשה מסיני של ניסוך המים מטה במכוון את צלוחית הזהב כלפי מטה ושופך את המים המקודשים על גבי רגליו במקום אל תוך הספל!',
+          en: 'At the southwest corner of the Mizbeach stand two silver bowls, one for the water and one for the wine. The Kohen who pours that day is a Tzeduki, who does not accept the Oral Torah and its mitzvah of Nisuch HaMayim. He turns the flask and pours the water on his own feet.',
+          he: 'בקרן דרומית־מערבית של המזבח עומדים שני ספלים של כסף, אחד של מים ואחד של יין. הכהן המנסך באותו יום הוא צדוקי, שאינו מודה בתורה שבעל פה ובמצוות ניסוך המים. הוא הופך את הצלוחית ומנסך את המים על גבי רגליו.',
         },
         citation: { en: 'Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16', he: 'משנה סוכה ד׳, ט׳ · סוכה מ״ח ע״ב · תוספתא סוכה ג׳, ט״ז' },
         sourceId: 'mizbeach_haolah',
@@ -505,15 +518,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shofar_fanfare',
         title: { en: 'A Storm of Esrogim in the Azarah', he: 'גשם של אתרוגים בעזרה — פגימת קרן המזבח' },
         narration: {
-          en: 'Instantly the assembled pilgrims in Ezras Yisrael cry out in righteous outrage and pelt the rebellious Kohen Gadol with their golden esrogim! Bright citrons soar in long parabolic arcs across the sunlit Azarah onto the southwest corner of the Altar — so fiercely that the corner horn (keren) of the Mizbeach is chipped that very day.',
-          he: 'מיד זועקים עולי הרגל הנאספים בעזרת ישראל ורוגמים את הכהן הגדול הצדוקי באתרוגיהם! אתרוגים זהובים עפים בקשתות ארוכות מעל העזרה אל הקרן הדרומית־מערבית של המזבח — ובעוצמת הרגימה נפגמה באותו היום קרן המזבח.',
+          en: 'All the people pelt him with their esrogim. The esrogim fly across the Azarah from Ezras Yisrael to the southwest corner of the Mizbeach. That same day one of the horns of the Mizbeach is chipped.',
+          he: 'ורגמוהו כל העם באתרוגיהם. האתרוגים עפים על פני העזרה, מעזרת ישראל אל קרן דרומית־מערבית של המזבח. ואותו היום נפגמה קרן המזבח.',
         },
         citation: { en: 'Mishnah Sukkah 4:9 · Sukkah 48b', he: 'משנה סוכה ד׳, ט׳ · סוכה מ״ח ע״ב' },
         sourceId: 'mizbeach_haolah',
         glide: [
           { t: 0, pos: [-28, 30, 62], target: [-4, 20, 28], fov: 62 },
-          { t: 6, pos: [-32, 29.5, 42], target: [-20, altarTopY - 0.5, 18], fov: 56 },
-          { t: 11, pos: [-35.5, 29.0, 24.5], target: [-25.5, altarTopY + 0.7, 12.8], fov: 52 },
+          { t: 9, pos: [-18.8, 30.5, 24], target: [-24.5, 27.6, 11.1], fov: 46 },
         ],
       },
       {
@@ -524,8 +536,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: 'The Lump of Salt & The Cry “Hagbah Yadecha!”', he: 'בול של מלח בקרן המזבח והקריאה ״הגבה ידך!״' },
         narration: {
-          en: 'Because an altar stone chipped enough to catch a fingernail is invalid, they press a glistening lump of salt (traditionally Sodom salt) into the damaged southwest horn — not to validate it for sacrifice, but out of honor for the Mizbeach so it never stands visibly blemished. After the altar is repaired, at each Sukkos Israel cries to the officiating Kohen: “Raise your hands!”',
-          he: 'מאחר שאבן מזבח שנפגמה כדי חגירת ציפורן פסולה, מביאים בול של מלח (ומסורת: מלח סדומית) ומהדקים אותו בקרן הדרומית־מערבית — לא כדי להכשירו לעבודה אלא מפני כבוד המזבח שלא ייראה פגום. לאחר תיקון המזבח קוראים כל ישראל למנסך: ״הגבה ידך!״',
+          en: 'They bring a lump of salt and close the chip in the horn. This does not make the Mizbeach fit for the Avodah, because a chip that catches a fingernail disqualifies it. It is done for its honor, so that it is not seen damaged. Ever since, the people call to the Kohen who pours: “Raise your hand!”',
+          he: 'הביאו בול של מלח וסתמו בו את הפגם שבקרן. לא מפני שהוכשר המזבח לעבודה, שהרי פגימה שחוגרת בה הציפורן פוסלת אותו, אלא מפני כבודו, שלא ייראה מזבח פגום. מאז אומרים לכהן המנסך: ״הגבה ידך!״',
         },
         citation: { en: 'Sukkah 48b · Chullin 18a · Mishnah Sukkah 4:9', he: 'סוכה מ״ח ע״ב · חולין י״ח ע״א · משנה סוכה ד׳, ט׳' },
         sourceId: 'mizbeach_haolah',
@@ -545,19 +557,22 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
       {
         id: 'yoash_hidden',
         era: 'bayis_rishon',
-        lighting: 'twilight',
+        lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'shiloh_whisper',
         title: { en: 'Six Years Hidden Inside the House of Hashem', he: 'שש שנים במחבוא בבית ה׳' },
         narration: {
-          en: 'Rescued as an infant from wicked Athaliah by his aunt Yehosheva and Yehoyada HaKohen Gadol, the last surviving heir of the House of David grows up secretly for six years inside a concealed upper chamber of the First Temple (Rashi: above Kodesh HaKodashim).',
-          he: 'יהושבע ויהוידע הכהן הגדול מצילים את יואש התינוק מיד עתליה, ובמשך שש שנים גדל שריד בית דוד בסתר בעליית בית המקדש הראשון (רש״י: עליית בית קודש הקודשים).',
+          en: 'Asalyah has killed the royal family of Yehudah. Yehosheva, the wife of Yehoyada the Kohen, saves one baby, her brother’s son Yoash. For six years they hide him in the House of Hashem. Rashi explains that it was in the upper chamber of Kodesh HaKodashim. The boy is the last of the House of David.',
+          he: 'עתליה איבדה את כל זרע הממלכה. יהושבע, אשת יהוידע הכהן, מצילה תינוק אחד, את יואש בן אחיה. שש שנים הם מחביאים אותו בבית ה׳. מפרש רש״י: בעליית בית קודש הקודשים. הילד הוא הנצר האחרון לבית דוד.',
         },
-        citation: { en: 'Melachim II 11:2–3 · Divrei HaYamim II 22:11–12', he: 'מלכים ב׳ י״א, ב׳–ג׳ · דברי הימים ב׳ כ״ב, י״א–י״ב' },
+        citation: {
+          en: 'Melachim II 11:1–3 with Rashi · Divrei HaYamim II 22:10–12',
+          he: 'מלכים ב׳ י״א, א׳–ג׳ ורש״י · דברי הימים ב׳ כ״ב, י׳–י״ב',
+        },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-70.5, 6.2, -31.5], target: [-78.5, 2.2, -21.5], fov: 48 },
-          { t: 10, pos: [-73.5, 5.4, -29.0], target: [-78.5, 2.0, -21.5], fov: 46 },
+          { t: 0, pos: [-70.2, 4.6, -22.4], target: [-78.6, 2.5, -21.4], fov: 54 },
+          { t: 8, pos: [-72, 3.9, -22.2], target: [-78.6, 2.2, -21.4], fov: 46 },
         ],
       },
       {
@@ -568,10 +583,13 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shiloh_whisper',
         title: { en: 'King David’s Spears & Shields Surround the Azarah', he: 'חניתות ושלטי דוד המלך מקיפים את העזרה' },
         narration: {
-          en: 'In the seventh year on Shabbos, Yehoyada brings out King David’s spears and gilded shields stored in the Sanctuary and stations the incoming and outgoing divisions of Levi’im in a protective arc from the right wing of the House to the left, encircling the Altar.',
-          he: 'בשנה השביעית ביום השבת מוציא יהוידע את החניתות ואת שלטי דוד המלך מבית ה׳ ומעמיד את משמרות הלוויים סביב העזרה והמזבח מכתף הבית הימנית עד כתף הבית השמאלית.',
+          en: 'In the seventh year Yehoyada shows the king’s son to the officers. On Shabbos he gives them the spears and shields of King David that are kept in the House of Hashem. The Levi’im stand with weapons in hand from the right side of the House to the left, by the Altar and by the House, all around the king.',
+          he: 'בשנה השביעית מראה יהוידע לשרי המאות את בן המלך. בשבת הוא נותן להם את החניתות ואת השלטים אשר לדוד המלך, השמורים בבית ה׳. הלוויים עומדים איש וכליו בידו מכתף הבית הימנית עד כתף הבית השמאלית, למזבח ולבית, על המלך סביב.',
         },
-        citation: { en: 'Melachim II 11:9–11 · Divrei HaYamim II 23:9–10', he: 'מלכים ב׳ י״א, ט׳–י״א · דברי הימים ב׳ כ״ג, ט׳–י׳' },
+        citation: {
+          en: 'Melachim II 11:4–11 · Divrei HaYamim II 23:7–10',
+          he: 'מלכים ב׳ י״א, ד׳–י״א · דברי הימים ב׳ כ״ג, ז׳–י׳',
+        },
         sourceId: 'mizbeach_haolah',
         glide: [
           { t: 0, pos: [24, 11.0, 22], target: [2.0, 2.8, 0], fov: 54 },
@@ -586,14 +604,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: '“Yechi HaMelech!” — Crown & Torah Placed on Yoash', he: '״יחי המלך!״ — הנזר והעדות על ראש יואש' },
         narration: {
-          en: 'Yehoyada leads seven-year-old Yoash beside the royal pillar in the Azarah, sets the royal crown (HaNezer) and the Sefer Torah testimony (HaEidus — Avodah Zarah 44a teaches the miraculous crown itself bore testimony) upon him, and anoints him king. Trumpets ring out as the people in Ezras Yisrael clap their hands and roar: “Long live the King!”',
-          he: 'יהוידע מוציא את יואש בן השבע אל העמוד שבעזרה, נותן עליו את הנזר ואת העדות (עבודה זרה מ״ד ע״א: הנזר עצמו העיד על המלכות; רש״י וסנהדרין כ״א: ספר התורה) ומושח אותו למלך — והחצוצרות תוקעות וכל העם בעזרת ישראל מכים כף וקוראים: ״יחי המלך!״',
+          en: 'Yehoyada brings out the king’s son, places on him the crown and the Eidus, the Torah, and anoints him. The people clap their hands and call: “Long live the king!” Seven years old, Yoash stands by the pillar, as is the custom of kings, while the trumpets sound and all the people rejoice.',
+          he: 'יהוידע מוציא את בן המלך, נותן עליו את הנזר ואת העדות, היא התורה, ומושח אותו. העם מכים כף וקוראים: ״יחי המלך!״ בן שבע שנים עומד יואש על העמוד כמשפט המלכים, תוקעים בחצוצרות, וכל עם הארץ שמח.',
         },
         citation: { en: 'Melachim II 11:12–14 · Avodah Zarah 44a · Sanhedrin 21b', he: 'מלכים ב׳ י״א, י״ב–י״ד · עבודה זרה מ״ד ע״א · סנהדרין כ״א ע״ב' },
         sourceId: 'musical_instruments',
         glide: [
-          { t: 0, pos: [24, 8.2, 14], target: [9.5, 2.8, 0], fov: 56 },
-          { t: 11, pos: [21, 7.2, -13], target: [9.5, 3.0, 0], fov: 54 },
+          { t: 0, pos: [24.1, 7.6, 3.2], target: [14.7, 3.7, -1], fov: 54 },
+          { t: 9, pos: [23.2, 4.5, -0.1], target: [14.7, 2.7, -1], fov: 46 },
         ],
       },
       {
@@ -604,14 +622,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'bikkurim_flute',
         title: { en: 'The Bored Wooden Chest Beside the Altar', he: 'ארון העץ המנוקב לצד המזבח לבדק הבית' },
         narration: {
-          en: 'Twenty-three years later, remembering the Sanctuary that sheltered him, King Yoash together with Yehoyada places a wooden chest with a hole bored in its lid on the right (north) side of one entering the House, beside the East Gate threshold. All Judah joyfully brings silver to repair every breach of the First Temple.',
-          he: 'כעבור עשרים ושלוש שנים, בזכרו את המקדש שהגן עליו, מציבים המלך יואש ויהוידע הכהן הגדול ארון עץ שנקוב חור בדלתו מימין הנכנס לבית (מצפון), לצד שער המזרח — וכל יהודה באים בשמחה וממלאים אותו כסף לחיזוק בדק הבית.',
+          en: 'Yoash wants to repair the House that sheltered him, but in the twenty-third year of his reign its breaches are still open. Yehoyada takes a chest, bores a hole in its lid and sets it beside the Altar, on the right as one enters the House. The people bring their silver with joy, and it pays the craftsmen who repair the House.',
+          he: 'יואש רוצה לחזק את הבית שבו הוסתר, אך בשנת עשרים ושלוש למלכו עדיין לא תוקן בדק הבית. יהוידע לוקח ארון אחד, נוקב חור בדלתו ונותן אותו אצל המזבח, מימין לנכנס לבית ה׳. העם מביאים את כספם בשמחה, ובו משלמים לעושי המלאכה המחזקים את הבית.',
         },
         citation: { en: 'Melachim II 12:7, 12:10–13 · Divrei HaYamim II 24:8–11', he: 'מלכים ב׳ י״ב, ז׳, י׳–י״ג · דברי הימים ב׳ כ״ד, ח׳–י״א' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [35, 7.6, -18], target: [23.5, 2.4, -7.2], fov: 50 },
-          { t: 10, pos: [31, 6.4, -14], target: [24.2, 2.2, -6.5], fov: 46 },
+          { t: 0, pos: [10.5, 7.4, 1.5], target: [17, 2.2, -4], fov: 52 },
+          { t: 8, pos: [9.6, 4.8, -2.6], target: [16, 2.1, -5.2], fov: 50 },
         ],
       },
     ],
@@ -630,14 +648,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'celestial_fire',
         title: { en: 'Four Fifty-Amah Golden Lampstands Illuminate Jerusalem', he: 'ארבע מנורות זהב בנות חמישים אמה מאירות את ירושלים' },
         narration: {
-          en: 'At the close of the first festival day of Sukkos, four young Kohanim ascend the four ladders of each towering golden lampstand in Ezras Nashim with 30 log of pure oil each — 120 log per lampstand (480 log across all four lampstands and their sixteen golden bowls) — until not a single courtyard in Jerusalem remains unlit!',
-          he: 'במוצאי יום טוב הראשון של סוכות עולים ארבעה מפרחי כהונה בסולמות של כל אחת מארבע מנורות הזהב הענקיות בעזרת נשים, ובידי כל אחד שלושים לוג שמן — מאה ועשרים לוג לכל מנורה (ארבע מאות ושמונים לוג בארבע המנורות ובשישה עשר הספלים) — ולא הייתה חצר בירושלים שלא הייתה מאירה מאור בית השואבה!',
+          en: 'As the first day of Sukkos ends, the Kohanim go down to Ezras Nashim. Each golden lampstand is fifty amos high, with four golden bowls at its top and four ladders. Four young Kohanim climb up with jars that hold a hundred and twenty log of oil together. No courtyard in Jerusalem is left without its light.',
+          he: 'במוצאי יום טוב הראשון של חג יורדים לעזרת נשים. גובהה של כל מנורת זהב חמישים אמה, ארבעה ספלים של זהב בראשה וארבעה סולמות לה. ארבעה ילדים מפרחי כהונה עולים ובידיהם כדים של שמן, מאה ועשרים לוג בין כולם. לא הייתה חצר בירושלים שאינה מאירה מאור בית השואבה.',
         },
         citation: { en: 'Mishnah Sukkah 5:2–3 · Sukkah 52b–53a', he: 'משנה סוכה ה׳, ב׳–ג׳ · סוכה נ״ב ע״ב–נ״ג ע״א' },
         sourceId: 'shohevah_lampstands',
         glide: [
           { t: 0, pos: [128, 28, 42], target: [76, 32, 0], fov: 66 },
-          { t: 11, pos: [110, 22, 26], target: [74, 28, 0], fov: 60 },
+          { t: 11.5, pos: [90.7, 10.9, -12.8], target: [85.8, 8.4, -1.8], fov: 46 },
         ],
       },
       {
@@ -648,14 +666,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: 'Eight Flaming Torches — Never Touching One Another', he: 'שמונה אבוקות של אור — ואינן נוגעות זו בזו' },
         narration: {
-          en: 'Pious sages and men of deeds dance before the lampstands with blazing torches and songs of praise. Rabban Shimon ben Gamliel tosses eight burning torches aloft simultaneously — throwing one and catching one so they never touch each other or the ground — and bows in kidah on his two thumbs to kiss the courtyard floor!',
-          he: 'חסידים ואנשי מעשה מרקדים לפני המנורות באבוקות של אור ובדברי שירות ותשבחות, ורבן שמעון בן גמליאל מלהטט בשמונה אבוקות של אור — זורק אחת ונוטל אחת ואינן נוגעות זו בזו — ומשתחווה קידה על שני אגודליו ונושק את הרצפה!',
+          en: 'Pious men and men of deeds dance with torches in their hands and sing praises to Hashem. Rabban Shimon ben Gamliel takes eight burning torches. He throws one and catches one, and no torch touches another. When he bows, he presses his two thumbs into the floor, bends down, kisses the floor and rises. This is called kidah.',
+          he: 'חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם ואומרים שירות ותושבחות. רבן שמעון בן גמליאל נוטל שמונה אבוקות של אור, זורק אחת ונוטל אחת, ואין נוגעות זו בזו. וכשהוא משתחווה נועץ שני גודליו בארץ, שוחה, נושק את הרצפה וזוקף. וזו היא קידה.',
         },
         citation: { en: 'Mishnah Sukkah 5:4 · Sukkah 53a', he: 'משנה סוכה ה׳, ד׳ · סוכה נ״ג ע״א' },
         sourceId: 'sheni_ezras_nashim',
         glide: [
           { t: 0, pos: [95.0, 11.4, 16.0], target: [77.5, 10.2, 0], fov: 50 },
-          { t: 11, pos: [92.5, 11.0, -14.5], target: [77.5, 10.2, 0], fov: 50 },
+          { t: 9, pos: [87.7, 11.4, -3], target: [76, 8.8, -4.3], fov: 46 },
         ],
       },
       {
@@ -666,14 +684,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: 'The Fifteen Shir HaMa’alos on the Semicircular Steps', he: 'חמש עשרה שיר המעלות על חמש עשרה המדרגות' },
         narration: {
-          en: 'Countless Levi’im stand upon the fifteen semicircular steps descending from Sha’ar Nikanor into Ezras Nashim — corresponding to the fifteen Songs of Ascent in Tehillim — playing harps, lyres, cymbals, and trumpets through the night.',
-          he: 'לוויים בכינורות ובנבלים ובמצלתיים ובחצוצרות ובכלי שיר בלא מספר עומדים על חמש עשרה המעלות היורדות משער ניקנור לעזרת נשים, כנגד חמש עשרה שיר המעלות שבתהילים.',
+          en: 'The Levi’im stand on the fifteen steps that go down from Ezras Yisrael to Ezras Nashim. The steps correspond to the fifteen Songs of Ascent in Tehillim. With harps, lyres, cymbals and instruments without number they sing through the night, while Kohanim stand among them with the trumpets.',
+          he: 'הלוויים עומדים על חמש עשרה המעלות היורדות מעזרת ישראל לעזרת נשים, כנגד חמישה עשר שיר המעלות שבתהלים. בכינורות, בנבלים, במצלתיים ובכלי שיר בלא מספר הם אומרים שירה כל הלילה, ועמהם כהנים בחצוצרות.',
         },
         citation: { en: 'Mishnah Sukkah 5:4 · Middos 2:5', he: 'משנה סוכה ה׳, ד׳ · מדות ב׳, ה׳' },
         sourceId: 'sheni_nikanor_fifteen_steps',
         glide: [
           { t: 0, pos: [66, 13.8, 16], target: [37, 9.0, 0], fov: 50 },
-          { t: 10, pos: [60, 14.5, -14], target: [37, 9.2, 0], fov: 48 },
+          { t: 8, pos: [46.8, 12.3, -11.2], target: [35.1, 9.8, -9.9], fov: 46 },
         ],
       },
       {
@@ -684,8 +702,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shofar_fanfare',
         title: { en: '“Our Eyes Are Unto Hashem!” — Dawn Trumpets at the East Gate', he: '״אנו לי־ה ולי־ה עינינו!״ — תקיעות השחר בשער המזרח' },
         narration: {
-          en: 'At cockcrow two Kohanim sound Tekiah–Teruah–Tekiah at Nikanor Gate, on the tenth step, and in the court, marching to the East Gate. Turning back west toward the Heichal they proclaim: “Our ancestors turned their backs on this House, but we are to Hashem and to Hashem are our eyes!”',
-          he: 'הגיעו לקריאת הגבר תוקעים ומריעים ותוקעים שני כהנים בחצוצרות בשער ניקנור, במעלה העשירית ובעזרה עד שער המזרח, פונים מערבה אל ההיכל ואומרים: ״אנו לי־ה ולי־ה עינינו!״',
+          en: 'When the rooster crows, two Kohanim at the upper gate sound Tekiah, Teruah, Tekiah. They sound again on the tenth step and again in the court, and walk on to the gate that leads out to the east. There they turn to the west and say: “Our fathers in this place turned their backs to the Heichal. But we are to Hashem, and to Hashem are our eyes.”',
+          he: 'קרא הגבר — שני כהנים שבשער העליון תוקעים ומריעים ותוקעים. הגיעו למעלה עשירית — תקעו והריעו ותקעו, הגיעו לעזרה — תקעו והריעו ותקעו, עד שמגיעים לשער היוצא מזרחה. שם הופכים פניהם למערב ואומרים: ״אבותינו שהיו במקום הזה, אחוריהם אל היכל ה׳, ואנו לי־ה, ולי־ה עינינו״.',
         },
         citation: { en: 'Mishnah Sukkah 5:4 · Yechezkel 8:16', he: 'משנה סוכה ה׳, ד׳ · יחזקאל ח׳, ט״ז' },
         sourceId: 'sheni_ezras_nashim',
@@ -710,14 +728,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'shofar_fanfare',
         title: { en: 'Storing the Defiled Altar Stones (Beis HaMoked)', he: 'גניזת אבני המזבח ששיקצו מלכי יוון בבית המוקד' },
         narration: {
-          en: 'On the 23rd of Marcheshvan (prior to the 25th of Kislev rededication), the Chashmonaim dismantle the stones of the outer Altar defiled by the Greeks and store them respectfully in Beis HaMoked — until the prophet Eliyahu arrives — while building a pure new Mizbeach of whole stones. (The Mishnah puts the stones in the northeast chamber of Beis HaMoked. The place of that building in the House of Ezra is not recorded, so this model does not build it and shows the stones set aside in the northern Azarah.)',
-          he: 'בכ״ג במרחשוון (קודם לחנוכת כ״ה בכסלו) מפרקים החשמונאים את אבני המזבח ששיקצו מלכי יוון וגונזים אותן בלשכה שבבית המוקד עד שיבוא אליהו — ובונים מזבח חדש מאבנים שלמות. (המשנה מניחה את האבנים בלשכה המזרחית צפונית שבבית המוקד. מקומו של בית המוקד בבית שבנה עזרא לא נתפרש, ולכן אינו בנוי בדגם זה, והאבנים מוצגות מונחות בצפון העזרה.)',
+          en: 'The Greeks have defiled the Mizbeach. The Chashmonaim take its stones apart and put them away with honor, until Eliyahu comes and testifies about them. Then they build a new Mizbeach of whole stones. The Mishnah names the northeast chamber of Beis HaMoked. Its place in the House of Ezra is not recorded, so the stones are shown in the northern Azarah.',
+          he: 'היוונים שיקצו את המזבח. בני חשמונאי מפרקים את אבניו וגונזים אותן בכבוד, עד שיבוא אליהו ויעיד עליהן, ובונים מזבח חדש מאבנים שלמות. המשנה מזכירה את הלשכה הצפונית־מזרחית שבבית המוקד. מקומו בבית של עזרא לא נתפרש, ולכן האבנים מוצגות כאן בצפון העזרה.',
         },
         citation: { en: 'Mishnah Middos 1:6 · Megillas Ta’anis, 23 Marcheshvan · Avodah Zarah 52b', he: 'משנה מדות א׳, ו׳ · מגילת תענית, כ״ג במרחשוון · עבודה זרה נ״ב ע״ב' },
         sourceId: 'sheni_beis_hamoked',
         glide: [
-          { t: 0, pos: [-26, 22, -36], target: [-40, 18.0, -48], fov: 52 },
-          { t: 10, pos: [-31, 20.8, -39], target: [-40, 17.8, -48], fov: 48 },
+          { t: 0, pos: [-66, 29.6, -48.1], target: [-36.6, 19.8, -48.1], fov: 54 },
+          { t: 8, pos: [-47.8, 21.3, -51.7], target: [-36.6, 18.8, -48.1], fov: 46 },
         ],
       },
       {
@@ -728,8 +746,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ketores_hush',
         title: { en: 'Seven Iron Spits & One Cruse Bearing the Kohen Gadol’s Seal', he: 'שבעה שפודין של ברזל ופך אחד חתום בחותמו של כהן גדול' },
         narration: {
-          en: 'With the golden Menorah plundered, the Chashmonaim fashion a seven-branched Menorah from iron spits overlaid with tin. Searching the darkened Heichal, they uncover a single untouched cruse of pure olive oil still bearing the intact seal of the Kohen Gadol.',
-          he: 'משנבזזה מנורת הזהב עושים החשמונאים מנורה משבעה שפודין של ברזל ומחפים אותם בבדיל — ובדקו בהיכל ומצאו פך אחד של שמן טהור המונח בחותמו של כהן גדול.',
+          en: 'The golden Menorah is gone. The Chashmonaim make a Menorah from seven iron spits, overlaid with tin. They search the Heichal for oil, and all of it has been touched by the Greeks. Then they find one jar that still bears the seal of the Kohen Gadol.',
+          he: 'מנורת הזהב איננה. בני חשמונאי עושים מנורה משבעה שיפודים של ברזל וחיפו אותם בבדיל. הם מחפשים שמן בהיכל, וכל השמנים נטמאו. ואז הם מוצאים פך אחד של שמן שהיה מונח בחותמו של כהן גדול.',
         },
         citation: { en: 'Shabbos 21b · Rosh Hashanah 24b · Menachos 28b', he: 'שבת כ״א ע״ב · ראש השנה כ״ד ע״ב · מנחות כ״ח ע״ב' },
         sourceId: 'ezra_hasmonean_menorah',
@@ -746,14 +764,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'celestial_fire',
         title: { en: 'One Day’s Oil Burns Miraculously for Eight Days', he: 'שמן ליום אחד מאיר בנס שמונה ימים' },
         narration: {
-          en: 'The solitary cruse holds barely enough oil for a single night’s kindling — yet as the Kohen pours and lights the seven lamps, a miracle unfolds inside the Sanctuary: the flames burn steadily for eight days without diminishing.',
-          he: 'לא היה בפך אלא להדליק יום אחד בלבד — אך משמדליק הכהן את שבעת הנרות מתרחש נס גלוי בהיכל, והאש מאירה בעוז שמונה ימים בלא להחסיר.',
+          en: 'The jar holds oil for one day. A Kohen pours it into the seven lamps and lights them, and a miracle happens. The lamps burn for eight days.',
+          he: 'אין בפך אלא שמן להדליק יום אחד. כהן יוצק ממנו לשבעת הנרות ומדליק אותם, ונעשה נס. מן הפך הזה מדליקים שמונה ימים.',
         },
         citation: { en: 'Shabbos 21b · Rambam Hilchos Megillah VeChanukah 3:2', he: 'שבת כ״א ע״ב · רמב״ם הלכות מגילה וחנוכה ג׳, ב׳' },
         sourceId: 'ezra_hasmonean_menorah',
         glide: [
-          { t: 0, pos: [-90.5, 24.5, 8.6], target: [-98.2, 24.2, 5.6], fov: 50 },
-          { t: 10, pos: [-88.5, 25.0, 7.6], target: [-98.2, 24.2, 5.6], fov: 50 },
+          { t: 0, pos: [-112, 31.1, -2.7], target: [-96.7, 25.9, 4.7], fov: 54 },
+          { t: 8, pos: [-108.4, 27.4, 5.9], target: [-96.7, 24.8, 4.7], fov: 46 },
         ],
       },
       {
@@ -764,8 +782,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'geulah_chorus',
         title: { en: 'Eight Days of Hallel & Thanksgiving for All Generations', he: 'שמונת ימי הלל והודאה לכל הדורות' },
         narration: {
-          en: 'For eight full days the miraculous lamps endure until fresh pure olive oil is pressed and brought to Jerusalem. Out in the Azarah, Kohanim, Levi’im, and all Israel raise joyful Hallel and thanksgiving — establishing the following year the eight days of Chanukah forever.',
-          he: 'שמונה ימים תמימים דולקת המנורה בנס עד שכותשים ומביאים שמן זית זך חדש — ובעזרה פוצחים הכהנים, הלוויים וכל ישראל בהלל והודאה וקובעים לשנה אחרת שמונת ימי חנוכה לדורות.',
+          en: 'In those eight days the people press new, pure oil. In the Azarah the Kohanim, the Levi’im and all Israel sing Hallel and thank Hashem. The next year the Sages establish these eight days as days of Hallel and thanksgiving, for all generations.',
+          he: 'באותם שמונה ימים כותשים זיתים ומוציאים מהם שמן טהור. בעזרה אומרים הכהנים, הלוויים וכל ישראל הלל ומודים לה׳. לשנה אחרת קבעום ועשאום ימים טובים בהלל ובהודאה, לדורות עולם.',
         },
         citation: { en: 'Shabbos 21b · Rambam Hilchos Megillah VeChanukah 3:3', he: 'שבת כ״א ע״ב · רמב״ם הלכות מגילה וחנוכה ג׳, ג׳' },
         sourceId: 'leviim_choir',

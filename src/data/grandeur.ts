@@ -807,12 +807,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     group: 'bayis_sheni_ezra',
     en: {
       title: 'The Rain of Esrogim — Water Libation on Sukkos',
-      subtitle: 'A Sadducee Kohen Gadol pours the Shiloach water onto his feet at the Altar — and all Israel pelts him with esrogim',
+      subtitle: 'A Tzeduki Kohen pours the Shiloach water onto his feet at the Altar — and all Israel pelts him with esrogim',
       badge: 'Sukkah 4:9 · 48b · Tosefta 3:16 · 4 Scenes',
     },
     he: {
       title: 'ניסוך המים וגשם האתרוגים בסוכות',
-      subtitle: 'כהן גדול צדוקי שופך את מי השילוח על רגליו בראש המזבח — וכל העם רוגמים אותו באתרוגיהם',
+      subtitle: 'כהן צדוקי שופך את מי השילוח על רגליו בראש המזבח — וכל העם רוגמים אותו באתרוגיהם',
       badge: 'סוכה ד׳, ט׳ · מ״ח ע״ב · תוספתא ג׳, ט״ז · 4 סצנות',
     },
   },

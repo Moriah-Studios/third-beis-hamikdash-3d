@@ -1031,6 +1031,11 @@ function buildHarpProp(mats: StageMats, geo: GeoPool): THREE.Group {
     return mergeAndDispose(parts);
   });
   g.add(new THREE.Mesh(woodGeo, mats.propVertexColor), new THREE.Mesh(metalGeo, mats.gold));
+  // `play_harp` points the left forearm straight ahead (1.5 rad from hanging). Turn the kinnor back
+  // by the same angle, so it stands upright on the palm with its strings before the right hand.
+  g.name = 'Kinnor';
+  g.rotation.x = 1.5;
+  g.position.set(-0.1, 0.14, 0.03);
   return g;
 }
 
@@ -2063,6 +2068,8 @@ export function createStoryStage(): StoryStageController {
       rig.root.position.set(p0[0] * AMAH, p0[1] * AMAH, p0[2] * AMAH);
       rig.baseYaw = Math.atan2(lookX - xA, lookZ - zA);
       rig.root.rotation.y = rig.baseYaw;
+      // Lets the staging audit check each figure's zone, posture and footing by role.
+      rig.root.userData.storyActor = { role, action };
       if (opts.walkTo) {
         const p1: Vec3 = opts.fixedY !== undefined
           ? [opts.walkTo[0], opts.fixedY, opts.walkTo[1]]
@@ -2994,13 +3001,13 @@ export function createStoryStage(): StoryStageController {
       replaceExhibits('Bayis Sheni', 'entry-1', 'entry--1', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3');
       const agrippas = place('king_agrippas', 28, 2, -13, 0, 'carry_shoulder', {
         label: { en: 'King Agrippas Entering Azarah', he: 'אגריפס המלך נכנס לעזרה' },
-        walkTo: [12, 2],
+        walkTo: [15.2, 2],
         walkDur: 10,
       });
       attachShoulderBasket(agrippas, true);
 
-      // Levi'im sing & play kinnoros ON THE DUCHAN (x in [10, 14]); ONLY Kohanim blow silver Chatzotzros (Bamidbar 10:8)!
-      const choirSpots: readonly [number, number][] = [[11.0, -5.2], [13.0, -8.5], [11.0, -11.2], [11.0, 5.2], [13.0, 8.5], [11.0, 11.2]];
+      // Levi'im sing & play kinnoros ON THE DUCHAN (x in [12, 14]); ONLY Kohanim blow silver Chatzotzros (Bamidbar 10:8)!
+      const choirSpots: readonly [number, number][] = [[12.4, -5.2], [13.0, -8.5], [12.4, -11.2], [12.4, 5.2], [13.0, 8.5], [12.4, 11.2]];
       for (let i = 0; i < choirSpots.length; i++) {
         const [lx, lz] = choirSpots[i]!;
         const isTrumpet = i % 3 === 1;
@@ -3080,7 +3087,7 @@ export function createStoryStage(): StoryStageController {
       };
       const yawEndA = tanYaw(pathA, 1);
       const yawStartB = tanYaw(pathB, 0);
-      const PAUSE_YAW = 1.95; // body stays on its path; only the head turns toward the four Tannaim (south-east of the fox)
+      const PAUSE_YAW = 1.3; // body stays on its path; only the head turns toward the four Tannaim (south of the fox)
       // beat 1 (0..3.5): out of the breach; beat 2 (3.5..5.5): pause by the fallen stone; beat 3 (5.5..11): trot away east
       const arcAt = (ts: number): number => {
         if (ts < 3.5) return lenA * ease(Math.max(0, ts) / 3.5);
@@ -3160,12 +3167,14 @@ export function createStoryStage(): StoryStageController {
       // POST-CHURBAN ruined Kodesh HaKodashim (Makkos 24b / Michah 3:12): Even HaShtiyah centered at canonical datum x = -124 amos!
       const ruins = buildChurbanRuins(mats, geo);
       putObj(ruins, -124, 0, 0, 0);
-      // Rabban Gamliel, R' Elazar ben Azaryah and R' Yehoshua bowed in grief, facing the ruined Devir (west)
-      place('tanna_sage', -101, 12.4, -124, 0, 'weep', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
-      place('tanna_sage', -100, 4.4, -124, 0, 'weep', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
-      place('tanna_sage', -97, 8.6, -124, 0, 'weep', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
+      // Rabban Gamliel, R' Elazar ben Azaryah and R' Yehoshua bowed in grief, facing the ruined Devir (north of them).
+      // They stand on Har HaBayis south of the Chel (z > 83): the site keeps its kedushah in ruins (Beis HaBechirah 6:16),
+      // so nobody walks in the place of the Azarah or the Heichal, and they see the fox from there.
+      place('tanna_sage', -119, 87.2, -124, 0, 'weep', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
+      place('tanna_sage', -115.4, 86.2, -124, 0, 'weep', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
+      place('tanna_sage', -111.6, 87.4, -124, 0, 'weep', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
       // Rabbi Akiva stands calm and radiant, gazing toward the eastern sky
-      place('tanna_sage', -91.5, 7.6, -60, 12, 'speak_joy', {
+      place('tanna_sage', -106.6, 86.4, -78, 62, 'speak_joy', {
         label: { en: 'Rabbi Akiva (Smiling)', he: 'רבי עקיבא (מחייך)' },
         fixedY: 0,
       });
@@ -3175,17 +3184,17 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'akiva_faith') {
-      // Amid the ruins (canonical x = -124 datum) Rabbi Akiva consoles his colleagues as dawn glows in the east.
+      // Still on Har HaBayis outside the Chel, with the ruins (canonical x = -124 datum) behind them, Rabbi Akiva consoles his colleagues as dawn glows in the east.
       const ruins = buildChurbanRuins(mats, geo);
       putObj(ruins, -124, 0, 0, 0);
       addEastGlow(ruins);
-      place('tanna_sage', -108.5, 4.5, -99, 4.5, 'consoling', {
+      place('tanna_sage', -118.5, 87.0, -109, 87.0, 'consoling', {
         label: { en: 'Rabbi Akiva', he: 'רבי עקיבא' },
         fixedY: 0,
       });
-      place('tanna_sage', -102.5, 0.6, -108.5, 4.5, 'comforted', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
-      place('tanna_sage', -101.5, 4.6, -108.5, 4.5, 'comforted', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
-      place('tanna_sage', -102.5, 8.6, -108.5, 4.5, 'comforted', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
+      place('tanna_sage', -112.5, 83.9, -118.5, 87.0, 'comforted', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
+      place('tanna_sage', -111.5, 87.1, -118.5, 87.0, 'comforted', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
+      place('tanna_sage', -112.5, 90.6, -118.5, 87.0, 'comforted', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
       const stepFox = addAkivaFox(ruins, false);
       fxUpdate = (_elapsed, sceneElapsed) => {
         stepFox(sceneElapsed);
@@ -3338,7 +3347,7 @@ export function createStoryStage(): StoryStageController {
     }
 
     // =========================================================================
-    // STORY #63: THE ESROGIM OF SUKKOS — SADDUCEE KOHEN GADOL AT NISUCH HAMAYIM
+    // STORY #63: THE ESROGIM OF SUKKOS — THE TZEDUKI KOHEN AT NISUCH HAMAYIM (Sukkah 48b: `a certain Tzeduki`, not a Kohen Gadol)
     // (Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16 — Bayis Sheni before Herod)
     // All lay pilgrims stand strictly in Ezras Yisrael (x >= 14, y = 13.54, Keilim 1:8–9)!
     // =========================================================================
@@ -3403,9 +3412,9 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 0.42,
       });
 
-      // The Sadducee Kohen Gadol deliberately tilting the golden flask steeply DOWNWARD onto his own feet!
-      const sadducee = place('kohen_gadol_zahav', -24.4, 10.6, -26.8, 14.5, 'pour_feet', {
-        label: { en: 'Sadducee Kohen Gadol Pouring on His Feet', he: 'הכהן הצדוקי מנסך על גבי רגליו' },
+      // The Tzeduki Kohen deliberately tilting the golden flask steeply DOWNWARD onto his own feet!
+      const sadducee = place('kohen_white', -24.4, 10.6, -26.8, 14.5, 'pour_feet', {
+        label: { en: 'The Tzeduki Kohen Pouring on His Feet', he: 'הכהן הצדוקי מנסך על גבי רגליו' },
         fixedY: altarTopY,
       });
       const tiltedFlask = buildGoldenFlaskProp(mats, geo);
@@ -3499,9 +3508,9 @@ export function createStoryStage(): StoryStageController {
       putObj(droppedFlaskWrap, -23.6, 10.7, 0.0, restFlaskY);
       droppedFlaskWrap.visible = false;
 
-      // The Sadducee Kohen Gadol recoiling & shielding himself on the SW corner of the Mizbeach!
-      place('kohen_gadol_zahav', -24.4, 11.2, 16, 50, 'shield_recoil', {
-        label: { en: 'Sadducee Kohen Gadol Pelted with Esrogim!', he: 'הכהן הגדול הצדוקי נרגם באתרוגים!' },
+      // The Tzeduki Kohen recoiling & shielding himself on the SW corner of the Mizbeach!
+      place('kohen_white', -24.4, 11.2, 16, 50, 'shield_recoil', {
+        label: { en: 'The Tzeduki Kohen Pelted with Esrogim', he: 'הכהן הצדוקי נרגם באתרוגים' },
         fixedY: altarTopY,
       });
 
@@ -3874,9 +3883,10 @@ export function createStoryStage(): StoryStageController {
 
       // Sculpted limestone & bronze-collared royal crowning pillar (HaAmud) cleanly clear of seven-year-old Yoash!
       const pillarGroup = buildRoyalPillarProp(mats, geo);
-      putObj(pillarGroup, 2.2, -2.0, 0, 0.06);
+      // Divrei HaYamim II 23:13: the king stands `al amudo bamavo`, by his pillar at the entrance, so in Ezras Yisrael near the east gate.
+      putObj(pillarGroup, 14.4, -2.2, 0, 0.06);
 
-      const yoash = place('child_shmuel', 4.65, 0.0, 14.0, 0.0, 'idle', {
+      const yoash = place('child_shmuel', 16.6, 0.0, 26.0, 0.0, 'idle', {
         label: { en: 'King Yoash (Age 7)', he: 'יואש המלך בן שבע' },
         labelYOffsetM: 1.55,
         fixedY: 0.06,
@@ -3898,7 +3908,7 @@ export function createStoryStage(): StoryStageController {
         yoash.rightForearm.rotation.set(-1.52, 0, -0.12);
       };
 
-      place('elder_kohen_gadol', 2.4, 1.3, 4.65, 0.0, 'bless', {
+      place('elder_kohen_gadol', 14.4, 1.3, 16.6, 0.0, 'bless', {
         label: { en: 'Yehoyada Crowns & Anoints Yoash', he: 'יהוידע ממליך ומושח את יואש' },
         labelYOffsetM: 2.14,
         fixedY: 0.06,
@@ -3906,7 +3916,7 @@ export function createStoryStage(): StoryStageController {
 
       // Two Kohanim sounding silver trumpets aligned cleanly to their lips beside the new king
       for (const tz of [-3.6, 3.6] as const) {
-        const trumpeter = place('kohen_white', 3.4, tz, 14.0, tz, 'blow_trumpet', {
+        const trumpeter = place('kohen_white', 13.2, tz * 1.2, 24.0, tz * 1.2, 'blow_trumpet', {
           label: tz < 0 ? { en: 'Silver Trumpets: “Yechi HaMelech!”', he: 'חצוצרות: ״יחי המלך!״' } : undefined,
           labelYOffsetM: 1.88,
           fixedY: 0.06,
@@ -3914,7 +3924,7 @@ export function createStoryStage(): StoryStageController {
         trumpeter.head.add(buildLipTrumpetProp(mats, geo));
       }
 
-      // Cheering & clapping Israelite crowd STRICTLY in Ezras Yisrael (x >= 14.8, clear of Duchan |z| >= 7.5)!
+      // Cheering & clapping Israelite crowd STRICTLY in Ezras Yisrael, on the open floor between the Duchan wings (|z| < 7.5)!
       const BIBLICAL_DYES: readonly (readonly [number, number, number])[] = [
         [0.92, 0.86, 0.72],
         [0.44, 0.58, 0.78],
@@ -3927,12 +3937,12 @@ export function createStoryStage(): StoryStageController {
       ];
       const yoashDyedGeos = new Map<string, THREE.BufferGeometry>();
       const crowd: readonly [number, number][] = [
-        [15.2, -5.2], [16.5, -2.4], [15.8, 0.5], [16.5, 3.4], [15.2, 5.2],
-        [19.2, -4.0], [21.5, -0.8], [19.4, 3.2],
+        [18.2, -5.8], [20.4, -3.8], [22.4, -1.4], [22.6, 1.6], [20.4, 4.0], [18.2, 6.0],
+        [23.8, -4.4], [24.0, 4.4],
       ];
       const crowdActions: readonly ActorAction[] = ['clap', 'cheer', 'clap', 'speak_joy', 'clap', 'pray_arms_up', 'cheer', 'speak_joy'];
       crowd.forEach(([cx, cz], idx) => {
-        const rig = place('pilgrim_biblical', cx, cz, 4.65, 0.0, crowdActions[idx % crowdActions.length]!, {
+        const rig = place('pilgrim_biblical', cx, cz, 16.6, 0.0, crowdActions[idx % crowdActions.length]!, {
           fixedY: 0.06,
           phase: idx * 1.73 + 0.4,
           seed: idx + 1,
@@ -3945,9 +3955,10 @@ export function createStoryStage(): StoryStageController {
     if (sceneId === 'yoash_chest') {
       // Suppress conflicting ambient court Kohanim.
       replaceExhibits('Bayis Rishon', 'silver-1', 'silver--1', 'service-1', 'service--1', 'ramp-0', 'ramp-1', 'ramp-2');
-      // Bored wooden chest on the NORTH (right of entering from East Gate!) beside East Gate threshold (II Melachim 12:10, II DH 24:8)!
+      // "Beside the Altar, on the right as one enters" (Melachim II 12:10): north of the way in from the East Gate, on the line
+      // between Ezras Yisrael (x > 14), where the donors stand, and Ezras Kohanim, where the Kohanim receive the silver.
       const chest = buildYoashChestProp(mats, geo);
-      putObj(chest, 24.2, -6.8, -0.25, 0.06);
+      putObj(chest, 14.8, -5.6, -0.25, 0.06);
       labels.push({
         id: 'yoash-chest',
         text: { en: 'King Yoash’s Bored Treasury Chest', he: 'ארון העץ המנוקב לבדק הבית' },
@@ -3956,26 +3967,26 @@ export function createStoryStage(): StoryStageController {
       });
 
       // Adult King Yoash (Year 23) & elder Yehoyada HaKohen Gadol together beside the chest
-      place('king_shlomo', 22.8, -8.2, 26.0, -7.2, 'speak_joy', {
+      place('king_shlomo', 16.9, -7.2, 14.8, -5.6, 'speak_joy', {
         label: { en: 'King Yoash Overseeing Temple Repairs', he: 'המלך יואש מפקח על בדק הבית' },
         fixedY: 0.06,
       });
-      place('elder_kohen_gadol', 22.8, -5.2, 24.2, -6.8, 'idle', {
+      place('elder_kohen_gadol', 14.8, -8.2, 14.8, -5.6, 'idle', {
         label: { en: 'Yehoyada HaKohen Gadol', he: 'יהוידע הכהן הגדול' },
         fixedY: 0.06,
       });
       // Two doorway-keeping Kohanim matching the plural label
-      place('kohen_white', 23.6, -9.8, 24.2, -6.8, 'idle', {
+      place('kohen_white', 12.9, -7.2, 14.8, -5.6, 'idle', {
         label: { en: 'Doorway-Keeping Kohanim', he: 'הכהנים שומרי הסף' },
         fixedY: 0.06,
       });
-      place('kohen_white', 23.6, -4.0, 24.2, -6.8, 'idle', { fixedY: 0.06 });
+      place('kohen_white', 13.0, -3.6, 14.8, -5.6, 'idle', { fixedY: 0.06 });
 
-      // Joyful Judah donors outside Ezras Kohanim (x >= 26.2, outer East Gate threshold!) depositing silver
-      place('pilgrim_biblical', 26.4, -7.4, 24.2, -6.8, 'speak_joy', { fixedY: 0.06, seed: 1 });
-      place('pilgrim_biblical', 28.8, -9.2, 24.2, -6.8, 'walk', { walkTo: [27.4, -8.2], walkDur: 9, fixedY: 0.06, seed: 2 });
-      place('pilgrim_biblical', 31.2, -11.0, 24.2, -6.8, 'walk', { walkTo: [28.6, -9.6], walkDur: 10, fixedY: 0.06, seed: 3 });
-      place('pilgrim_biblical', 28.0, -5.4, 24.2, -6.8, 'cheer', { fixedY: 0.06, seed: 4 });
+      // Joyful donors of Yehudah come in through the open East Gate (|z| < 5) and stay in Ezras Yisrael.
+      place('pilgrim_biblical', 17.4, -4.8, 14.8, -5.6, 'speak_joy', { fixedY: 0.06, seed: 1 });
+      place('pilgrim_biblical', 29.6, -1.6, 14.8, -5.6, 'walk', { walkTo: [19.0, -2.8], walkDur: 9, fixedY: 0.06, seed: 2 });
+      place('pilgrim_biblical', 32.4, 0.9, 14.8, -5.6, 'walk', { walkTo: [21.4, -0.4], walkDur: 10, fixedY: 0.06, seed: 3 });
+      place('pilgrim_biblical', 16.4, -2.4, 14.8, -5.6, 'cheer', { fixedY: 0.06, seed: 4 });
       return;
     }
 
@@ -4241,12 +4252,34 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.4,
       });
       place('elder_kohen_gadol', -36.5, -45.5, -40.0, -48.0, 'idle', {
-        label: { en: 'Mattisyahu & the Chashmonaim', he: 'מתתיהו ובני חשמונאי' },
+        label: { en: 'The Chashmonaim Kohanim', he: 'הכהנים בני חשמונאי' },
         fixedY: 16.04,
       });
       place('kohen_white', -37.8, -48.0, -40.0, -48.0, 'idle', { fixedY: 16.04 });
       place('kohen_white', -42.4, -47.2, -40.0, -48.0, 'idle', { fixedY: 16.04 });
       place('kohen_white', -34.0, -46.0, -40.0, -48.0, 'walk', { walkTo: [-36.2, -47.6], walkDur: 9, fixedY: 16.04 });
+      // Kohanim still bringing the defiled stones, each held against the chest in both arms (Avodah Zarah 52b; Middos 1:6).
+      const bearers = ([[-26.0, -42.0, -36.6, -50.6], [-23.4, -44.6, -34.2, -51.6]] as const).map(([fx, fz, tx, tz], i) => {
+        const bearer = place('kohen_white', fx, fz, -40.0, -48.0, 'walk', {
+          walkTo: [tx, tz], walkDur: 9.5 + i, fixedY: 16.04,
+          label: i === 0 ? { en: 'Kohanim Setting the Stones Aside', he: 'הכהנים גונזים את האבנים' } : undefined,
+        });
+        const block = new THREE.Mesh(geo.get(`chanukah-carried-stone-${i}`, () =>
+          coloredPart(geo.box(0.44 - i * 0.05, 0.24, 0.30), i ? 0xbfb29a : 0xc8bba4, [0, 0, 0])), mats.propVertexColor);
+        block.name = 'Defiled altar stone in both arms';
+        block.position.set(0, 0.12, 0.36);
+        bearer.torso.add(block);
+        return bearer;
+      });
+      fxUpdate = () => {
+        for (const bearer of bearers) {
+          bearer.torso.rotation.x = 0.07;
+          bearer.leftArm.rotation.set(-0.5, 0, 0.06);
+          bearer.rightArm.rotation.set(-0.5, 0, -0.06);
+          bearer.leftForearm.rotation.set(-1.02, 0, 0);
+          bearer.rightForearm.rotation.set(-1.02, 0, 0);
+        }
+      };
       return;
     }
 
@@ -4364,9 +4397,9 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       place('elder_kohen_gadol', 6.0, 0, -13.0, 0, 'pray_arms_up', {
         label: { en: 'Hallel & Thanksgiving in the Purified Azarah', he: 'הלל והודאה בעזרה המטוהרת' },
       });
-      // CRITICAL (Bamidbar 10:8): Levi'im play kinnoros on the Duchan; ONLY Kohanim blow silver Chatzotzros!
+      // CRITICAL (Bamidbar 10:8): Levi'im play kinnoros on the Duchan (x >= 11.5); ONLY Kohanim blow silver Chatzotzros!
       for (const lz of [-7.2, -3.8] as const) {
-        const levi = place('levi_choir', 10.7, lz, 14.0, lz, 'play_harp', {
+        const levi = place('levi_choir', 12.6, lz, 14.0, lz, 'play_harp', {
           label: lz === -7.2 ? { en: 'Levitical Orchestra & Hallel Choir', he: 'הלוויים בשירת ההלל' } : undefined,
         });
         levi.leftHandHold.add(buildHarpProp(mats, geo));
@@ -4631,7 +4664,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         case 'play_harp':
           a.leftArm.rotation.x = -0.65;
           a.leftForearm.rotation.x = -0.85;
-          a.rightArm.rotation.x = -0.7 + Math.sin(t * 6.5) * 0.16;
+          a.rightArm.rotation.set(-0.7 + Math.sin(t * 6.5) * 0.16, 0, 0.24);
           a.rightForearm.rotation.x = -0.95 + Math.cos(t * 6.5) * 0.20;
           break;
         case 'play_flute':
@@ -4685,7 +4718,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.leftForearm.rotation.x = -0.45;
           break;
         case 'pour_feet':
-          // Sadducee Kohen Gadol deliberately lowering & tilting the golden flask down onto his own feet
+          // The Tzeduki Kohen deliberately lowering & tilting the golden flask down onto his own feet
           a.torso.rotation.x = 0.14;
           a.head.rotation.x = 0.24;
           a.rightArm.rotation.x = -0.72 + Math.sin(t * 2.0) * 0.05;
@@ -4695,7 +4728,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.leftForearm.rotation.x = -0.45;
           break;
         case 'shield_recoil':
-          // Sadducee Kohen Gadol recoiling and shielding his head from the storm of esrogim!
+          // The Tzeduki Kohen recoiling and shielding his head from the storm of esrogim!
           a.torso.rotation.x = -0.14 + Math.sin(t * 7.5) * 0.06;
           a.torso.rotation.y = Math.sin(t * 4.8) * 0.22;
           a.head.rotation.x = 0.26;
