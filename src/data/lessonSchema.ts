@@ -364,35 +364,44 @@ export function cloneShiurLesson(lesson: ShiurLesson): ShiurLesson {
   return JSON.parse(JSON.stringify(lesson)) as ShiurLesson;
 }
 
-/**
- * Human-readable problems that keep a draft from being previewed or shared. Empty when the draft is sound.
- * Each message names the stop (1-based) it concerns, or none for the lesson itself.
- */
+export interface ShiurIssue {
+  /** The stop (1-based) it concerns, or null for the lesson itself. */
+  readonly stop: number | null;
+  /** The `data-field` of the control to correct in the builder, or null when no one control is at fault. */
+  readonly field: 'titleEn' | 'stopTitleEn' | 'noteEn' | 'promptEn' | 'explainEn' | 'choiceEn' | 'addTarget' | null;
+  /** Which answer choice (0-based), for `choiceEn`. */
+  readonly choice?: number;
+  readonly message: string;
+}
+
+/** Human-readable problems that keep a draft from being previewed or shared, in reading order. Empty when the draft is sound. */
 export function shiurIssues(
   lesson: ShiurLesson,
   lang: 'en' | 'he' = 'en',
   options: { maxStops?: number } = {},
-): { stop: number | null; message: string }[] {
-  const issues: { stop: number | null; message: string }[] = [];
+): ShiurIssue[] {
+  const issues: ShiurIssue[] = [];
   const he = lang === 'he';
   const maxStops = options.maxStops ?? SHIUR_LIMITS.stops;
-  const add = (stop: number | null, en: string, heMsg: string) => issues.push({ stop, message: he ? heMsg : en });
-  if (!lesson.title.en.trim()) add(null, 'Give the tour an English title.', 'יש להזין כותרת באנגלית לסיור.');
-  if (!lesson.stops.length) add(null, 'Add at least one stop.', 'יש להוסיף לפחות תחנה אחת.');
-  if (lesson.stops.length > maxStops) add(null, `This format holds at most ${maxStops} stops.`, `ניתן לכלול לכל היותר ${maxStops} תחנות.`);
+  const add = (stop: number | null, field: ShiurIssue['field'], en: string, heMsg: string, choice?: number) =>
+    issues.push({ stop, field, message: he ? heMsg : en, ...(choice !== undefined ? { choice } : {}) });
+  if (!lesson.title.en.trim()) add(null, 'titleEn', 'Give the tour an English title.', 'יש להזין כותרת באנגלית לסיור.');
+  if (!lesson.stops.length) add(null, null, 'Add at least one stop.', 'יש להוסיף לפחות תחנה אחת.');
+  if (lesson.stops.length > maxStops) add(null, null, `This format holds at most ${maxStops} stops.`, `ניתן לכלול לכל היותר ${maxStops} תחנות.`);
   lesson.stops.forEach((stop, i) => {
     const at = i + 1;
-    if (!stop.title.en.trim()) add(at, 'Give the stop an English title.', 'יש להזין כותרת באנגלית לתחנה.');
-    if (!stop.note.en.trim()) add(at, 'Write the teacher note in English.', 'יש לכתוב את הערת המורה באנגלית.');
+    if (!stop.title.en.trim()) add(at, 'stopTitleEn', 'Give the stop an English title.', 'יש להזין כותרת באנגלית לתחנה.');
+    if (!stop.note.en.trim()) add(at, 'noteEn', 'Write the teacher note in English.', 'יש לכתוב את הערת המורה באנגלית.');
     const c = stop.challenge;
     if (!c) return;
-    if (!c.prompt.en.trim()) add(at, 'The challenge needs an English prompt.', 'יש להזין שאלה באנגלית לאתגר.');
-    if (!c.explanation.en.trim()) add(at, 'The challenge needs an English explanation.', 'יש להזין הסבר באנגלית לאתגר.');
+    if (!c.prompt.en.trim()) add(at, 'promptEn', 'The challenge needs an English prompt.', 'יש להזין שאלה באנגלית לאתגר.');
+    if (!c.explanation.en.trim()) add(at, 'explainEn', 'The challenge needs an English explanation.', 'יש להזין הסבר באנגלית לאתגר.');
     if (c.kind === 'mc') {
-      if (c.choices.length < SHIUR_LIMITS.minChoices) add(at, 'A multiple-choice question needs at least two choices.', 'שאלת בחירה צריכה לפחות שתי אפשרויות.');
-      if (c.choices.some((choice) => !choice.en.trim())) add(at, 'Fill in every choice in English.', 'יש למלא כל אפשרות באנגלית.');
-      if (!Number.isInteger(c.correctIndex) || c.correctIndex < 0 || c.correctIndex >= c.choices.length) add(at, 'Mark one choice as correct.', 'יש לסמן תשובה אחת כנכונה.');
-    } else if (!c.targetSourceIds.some(isShiurSource)) add(at, 'Pick at least one target for the "Find It in 3D!" challenge.', 'יש לבחור לפחות מבנה אחד לאתגר ״מצאו אותו בתלת־ממד״.');
+      if (c.choices.length < SHIUR_LIMITS.minChoices) add(at, null, 'A multiple-choice question needs at least two choices.', 'שאלת בחירה צריכה לפחות שתי אפשרויות.');
+      const empty = c.choices.findIndex((choice) => !choice.en.trim());
+      if (empty >= 0) add(at, 'choiceEn', 'Fill in every choice in English.', 'יש למלא כל אפשרות באנגלית.', empty);
+      if (!Number.isInteger(c.correctIndex) || c.correctIndex < 0 || c.correctIndex >= c.choices.length) add(at, null, 'Mark one choice as correct.', 'יש לסמן תשובה אחת כנכונה.');
+    } else if (!c.targetSourceIds.some(isShiurSource)) add(at, 'addTarget', 'Pick at least one target for the "Find It in 3D!" challenge.', 'יש לבחור לפחות מבנה אחד לאתגר ״מצאו אותו בתלת־ממד״.');
   });
   return issues;
 }
@@ -527,8 +536,16 @@ export function decodeShiurHash(hash: string): ShiurLesson | null {
   }
 }
 
-/** The full link to a lesson, keeping the current page and dropping any older hash. */
-export function shiurShareUrl(lesson: ShiurLesson, base: string = typeof location !== 'undefined' ? location.href : ''): string {
-  const bare = base.split('#')[0] ?? '';
-  return bare + encodeShiurHash(lesson);
+/**
+ * The full link to a lesson: this page, the language and the lesson. Nothing else of the address goes along, so that a
+ * teacher's own `?quality=`, `?live=` or open tour never reaches the students.
+ */
+export function shiurShareUrl(lesson: ShiurLesson, base: string = typeof location !== 'undefined' ? location.href : '', lang?: string): string {
+  const hash = encodeShiurHash(lesson);
+  if (!URL.canParse(base)) return hash;
+  const from = new URL(base);
+  const page = new URL(from.pathname, from.origin);
+  const language = lang ?? from.searchParams.get('lang');
+  if (language) page.searchParams.set('lang', language);
+  return page.href + hash;
 }

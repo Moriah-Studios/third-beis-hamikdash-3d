@@ -85,6 +85,7 @@ import {
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 import { SHARE_ICON, buildShittahShareUrl, buildSourceShareUrl, encodeShittah, shareItem, shareLabel } from './shareLink';
+import { holdFocus } from './heldFocus';
 
 export type HudMode = 'full' | 'cinema' | 'hidden';
 export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
@@ -1668,7 +1669,9 @@ export class TempleHUD {
     const era = this.actions.state.era;
     const fullEntry = sourceCardsReady() ? getLoadedSources()?.SOURCE_MAP[id] : undefined;
     const needsHe = baseLang(lang) === 'he' && !areHebrewSourcesLoaded();
+    // The card is written anew when its prose, the language or the amah changes. Its reader keeps the place.
     if (fullEntry) {
+      const restoreFocus = holdFocus(detail, 'h3');
       detail.innerHTML = sourceDetail(fullEntry, lang, amahStandard, era);
       detail.dataset.amah = amahStandard;
       detail.dataset.era = era;
@@ -1676,6 +1679,8 @@ export class TempleHUD {
       if (opened) detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
       this.syncExpand();
       this.syncShittah();
+      this.syncBookmark();
+      restoreFocus();
       if (needsHe && !this.hebrewSourcesLoading) {
         this.hebrewSourcesLoading = true;
         void ensureHebrewSources()
@@ -1694,11 +1699,14 @@ export class TempleHUD {
       return;
     }
     const meta = SOURCE_INDEX_MAP[id]!;
+    const restoreFocus = holdFocus(detail, 'h3');
     detail.innerHTML = sourceDetailPreview(meta, lang, era);
     detail.dataset.amah = amahStandard;
     detail.dataset.era = era;
     detail.dataset.full = '0';
     this.syncShittah();
+    this.syncBookmark();
+    restoreFocus();
     const tasks: Promise<unknown>[] = [ensureFullSources(), ensureCertainty(), ensureShittos()];
     if (needsHe) tasks.push(ensureHebrewSources());
     void Promise.all(tasks)
@@ -1708,21 +1716,26 @@ export class TempleHUD {
         if (!loaded) return;
         const curAmah = this.actions.state.shittah.amahStandard;
         const curEra = this.actions.state.era;
+        const restoreAfterLoad = holdFocus(detail, 'h3');
         detail.innerHTML = sourceDetail(loaded, this.lang, curAmah, curEra);
         detail.dataset.amah = curAmah;
         detail.dataset.era = curEra;
         detail.dataset.full = '1';
         this.syncExpand();
         this.syncShittah();
+        this.syncBookmark();
+        restoreAfterLoad();
       })
       .catch((error: unknown) => {
         console.error(error);
         if (this.listeners.signal.aborted || this.shownSource !== id) return;
         const copy = SOURCE_LOAD_ERROR[this.lang];
+        const restoreAfterError = holdFocus(detail, '[data-retry-source]');
         detail.innerHTML = `<div class="src-load-error" role="alert"><p>${escapeHtml(copy.msg)}</p><button type="button" class="hud-button" data-retry-source>${escapeHtml(copy.retry)}</button></div>`;
         detail.querySelector('[data-retry-source]')?.addEventListener('click', () => {
           this.renderSourceDetail(id, this.lang, this.actions.state.shittah.amahStandard);
         }, { once: true });
+        restoreAfterError();
       });
   }
 
@@ -1745,8 +1758,14 @@ export class TempleHUD {
     this.placeSheetForTap();
     this.setDrawer(true);
     article.parentElement!.scrollTop = 0;
-    article.querySelector<HTMLElement>('h3')!.focus({ preventScroll: true });
+    this.focusSourceCard();
     return true;
+  }
+
+  /** Go to the title of the source card, if it is open. A shared link needs this once more, after the page has opened. */
+  focusSourceCard(): void {
+    if (!this.drawerOpen || this.ref('drawer').dataset.view !== 'detail') return;
+    this.ref('sourceDetail').querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
   }
 
   /**
@@ -2464,7 +2483,7 @@ export class TempleHUD {
         const yiFast = yiFastStoryText(promo.storyId, promo.timing, this.lang);
         spotlightBtn.dataset.timing = promo.timing;
         spotlightBtn.innerHTML = `<span class="hud-story-spotlight-badge">${escapeHtml(yiFast?.badge ?? promo.badge[baseLang(this.lang)])}</span><span class="hud-story-spotlight-text">${escapeHtml(yiFast?.cta ?? promo.cta[baseLang(this.lang)])}</span>`;
-        spotlightBtn.title = yiFast?.title ?? promo.loaderTitle[baseLang(this.lang)];
+        spotlightBtn.title = yiFast?.title ?? promo.loaderTitle[this.lang];
         spotlightBtn.onclick = () => {
           this.closeOverlays();
           this.actions.watchStory(promo.storyId);
@@ -2532,7 +2551,7 @@ export class TempleHUD {
       const yiFast = yiFastStoryText(promo.storyId, promo.timing, lang);
       promoEl.dataset.timing = promo.timing;
       this.write('livePromoText', yiFast?.cta ?? promo.cta[eff]);
-      this.ref('livePromoBtn').title = yiFast?.title ?? promo.loaderTitle[eff];
+      this.ref('livePromoBtn').title = yiFast?.title ?? promo.loaderTitle[lang];
     }
     this.publishLiveRowHeight();
     this.syncFeaturedPlay();
@@ -2746,16 +2765,21 @@ export class TempleHUD {
           presetsBox.replaceChildren(...nodes);
         }
       }
-
-      const bmBtn = this.ref('sourceDetail').querySelector<HTMLButtonElement>('[data-bookmark-source]');
-      if (bmBtn) {
-        const sid = bmBtn.dataset.bookmarkSource ?? '';
-        const isSaved = signedIn && acct.bookmarks.some((b) => b.kind === 'source' && b.sourceId === sid);
-        bmBtn.hidden = false;
-        bmBtn.textContent = t(this.lang, isSaved ? 'bookmarkedSource' : 'bookmarkSource');
-        bmBtn.setAttribute('aria-pressed', String(isSaved));
-      }
     }
+    this.syncBookmark();
+  }
+
+  /** The Save button of the open source card. It stays hidden where the site has no accounts. */
+  private syncBookmark(): void {
+    const acct = this.actions.state.account;
+    const button = this.ref('sourceDetail').querySelector<HTMLButtonElement>('[data-bookmark-source]');
+    if (!button || !acct?.authConfigured) return;
+    const sid = button.dataset.bookmarkSource ?? '';
+    const isSaved = acct.status === 'signed_in' && Boolean(acct.user)
+      && acct.bookmarks.some((b) => b.kind === 'source' && b.sourceId === sid);
+    button.hidden = false;
+    button.textContent = t(this.lang, isSaved ? 'bookmarkedSource' : 'bookmarkSource');
+    button.setAttribute('aria-pressed', String(isSaved));
   }
 
   private syncShittah(): void {

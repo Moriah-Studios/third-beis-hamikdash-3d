@@ -2850,6 +2850,15 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 
 /* On its side a phone has little height. The bars shrink, and the sheets stand at the far edge. */
 @media (max-height: 500px) {
+  .src-tabs button { padding: 3px 8px 2px; }
+  .hud .hud-drawer > header { padding-block: 0; }
+  .src-filter input { height: 44px; min-height: 44px; }
+  .src-pills button { min-height: 44px; padding: 4px 10px; font-size: 0.75rem; }
+  .hud .src-pills-cue { width: 44px; min-width: 44px; min-height: 44px; padding-inline-end: 4px; }
+  .src-row { min-height: 44px; }
+}
+/* A mouse can also use a short window, and it can hit 36px. */
+@media (max-height: 500px) and (pointer: fine) {
   .src-tabs button { min-height: 36px; padding: 3px 8px 2px; }
   .hud .hud-drawer > header .hud-icon { min-width: 36px; min-height: 36px; }
   .hud .dispute .hud-button { min-height: 36px; padding: 4px 10px; }
@@ -2857,22 +2866,25 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .shittah-sub-group > summary, .hud .choice-primary, .hud .choice-sub { min-height: 36px; }
   .hud [data-shittah-reset], .hud [data-shittah-expand-all], .hud [data-shittah-view] { min-height: 36px; padding-inline: 10px; }
   .hud .today-card button { min-height: 36px; }
+  .src-filter input { height: 36px; min-height: 36px; font-size: 0.85rem; }
+  .src-pills button { min-height: 36px; padding: 4px 10px; font-size: 0.75rem; }
+  .hud .src-pills-cue { width: 36px; min-width: 36px; min-height: 36px; padding-inline-end: 4px; }
+  .src-row { min-height: 36px; }
+}
+@media (max-height: 500px) {
   .hud .hud-drawer :is(.src-detail, .src-tour, .src-catalog, .src-panel) {
     -webkit-mask-image: none;
     mask-image: none;
     padding-bottom: 6px;
   }
   .src-filter { padding: 3px 10px 2px; }
-  .src-filter input { height: 36px; min-height: 36px; font-size: 0.85rem; }
   .src-pills-wrap { margin-top: 2px; }
   .src-pills { gap: 5px; margin-top: 2px; padding-bottom: 0; }
   .src-pills-wrap > .src-pills { margin-top: 0; }
-  .src-pills button { min-height: 36px; padding: 4px 10px; font-size: 0.75rem; }
-  .hud .src-pills-cue { width: 36px; min-width: 36px; min-height: 36px; padding-inline-end: 4px; }
   .src-count { margin-top: 1px; font-size: 0.75rem; line-height: 1.12; }
   .hud:lang(he) .src-count, .hud:lang(yi) .src-count { font-size: 0.75rem; line-height: 1.14; }
   .src-catalog > ul { padding-bottom: 6px; }
-  .src-row { padding: 3px 10px; gap: 0 6px; min-height: 36px; }
+  .src-row { padding: 3px 10px; gap: 0 6px; }
   .src-row-en { font-size: 0.75rem; line-height: 1.15; }
   .src-row-he { max-width: 10.5rem; font-size: 0.92rem; line-height: 1.15; }
   .hud:lang(he) .src-row-he, .hud:lang(yi) .src-row-he { max-width: none; font-size: 0.96rem; line-height: 1.16; }
@@ -3230,6 +3242,20 @@ body.deterministic .hud-restore { display: none !important; }
 .fb-modal:lang(he) .fb-button, .fb-modal:lang(yi) .fb-button { font-size: 0.98rem; letter-spacing: 0; }
 .fb-modal:lang(he) .fb-field input[type='text'], .fb-modal:lang(yi) .fb-field input[type='text'], .fb-modal:lang(he) .fb-field input[type='email'], .fb-modal:lang(yi) .fb-field input[type='email'], .fb-modal:lang(he) .fb-field textarea, .fb-modal:lang(yi) .fb-field textarea { font-size: 1rem; }
 .hud:lang(he) .src-report, .hud:lang(yi) .src-report { font-size: 0.9rem; }
+
+/* A finger needs 44px on every control of a source card, also on the ones that look like plain links. */
+@media (pointer: coarse) {
+  .src-report-row { gap: 0 18px; }
+  .hud .src-report {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud .src-report[hidden] { display: none; }
+  .hud .src-back { min-height: 44px; }
+  .src-sub > summary { align-content: center; min-height: 44px; }
+}
 
 @media (max-width: 559px) {
   .hud .fb-modal { place-items: end center; padding: 0; }
@@ -3893,7 +3919,7 @@ body.has-story-theater .hud-live-day {
 }
 .st-meta { flex: 1 1 auto; }
 .st-controls { flex: 0 0 auto; gap: 4px; }
-.st-controls .pt-mini-btn { padding: 3px 6px; }
+.st-controls .pt-mini-btn { min-height: 24px; padding: 3px 6px; }
 .st-badge {
   flex-shrink: 0;
   padding: 2px 8px;
@@ -4095,7 +4121,7 @@ body.has-story-theater .hud-live-day {
 .st-commentary:lang(yi),
 .st-commentary-toggle:lang(he), .st-commentary-toggle:lang(yi) { font-family: var(--font-hebrew); font-size: 0.96rem; }
 @media (pointer: coarse) {
-  .st-commentary-toggle { min-height: 36px; }
+  .st-commentary-toggle { min-height: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .st-commentary:not([hidden]) { animation: st-commentary-open 160ms ease-out both; }
@@ -4428,7 +4454,7 @@ body.has-story-theater .hud-live-day {
     padding: 3px 10px;
     gap: 1px;
   }
-  .st-controls .pt-mini-btn { min-width: 36px; min-height: 36px; padding: 3px 6px; }
+  .st-controls .pt-mini-btn { min-width: 44px; min-height: 44px; padding: 3px 6px; }
 }
 .awe-title { font: 600 0.75rem/1.3 var(--font-ui); letter-spacing: 0.09em; text-transform: uppercase; color: var(--hud-gold); }
 .hud:lang(he) .awe-title, .hud:lang(yi) .awe-title { font-family: var(--font-hebrew); font-size: 0.9rem; letter-spacing: 0; text-transform: none; }
@@ -5461,11 +5487,11 @@ body.keilim-studio-active .cutaway-card {
     display: none;
   }
   .ki-banner-btn {
-    min-height: 40px;
+    min-height: 44px;
     padding: 4px 12px;
   }
   .ki-banner-close {
-    min-width: 40px;
+    min-width: 44px;
     padding: 0;
   }
 
@@ -5705,7 +5731,8 @@ body.keilim-studio-active .cutaway-card {
     min-height: 44px;
   }
   .ki-link-btn {
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 4px 10px;
   }
 }
@@ -5733,24 +5760,9 @@ body.keilim-studio-active .cutaway-card {
   .ki-mobile-sub,
   .ki-amah-pill,
   .ki-subtitle { display: none; }
-  .ki-close-btn {
-    min-width: 36px;
-    min-height: 36px;
-    width: 36px;
-    height: 36px;
-  }
   .ki-close-icon { font-size: 1.1rem; }
-  .ki-nav-row [data-ki-scroll] {
-    flex-basis: 36px;
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-    font-size: 1.05rem;
-  }
   .ki-category-tabs { padding-block: 0; gap: 4px; }
   .ki-category-btn {
-    min-height: 36px;
     padding: 2px 10px;
     font-size: 0.75rem;
     line-height: 1.15;
@@ -5762,7 +5774,6 @@ body.keilim-studio-active .cutaway-card {
   }
   .ki-vessel-tabs { padding: 0; gap: 4px; }
   .ki-vessel-btn {
-    min-height: 36px;
     padding: 2px 10px;
     font-size: 0.75rem;
     line-height: 1.15;
@@ -5787,16 +5798,11 @@ body.keilim-studio-active .cutaway-card {
     border-bottom: 0;
   }
   .ki-overlay[data-mobile-dock="quick"] .ki-mobile-tabs-row { gap: 4px; }
-  .ki-overlay[data-mobile-dock="quick"] .ki-dock-chevron-btn {
-    min-width: 34px;
-    min-height: 34px;
-  }
   .ki-overlay[data-mobile-dock="quick"] .ki-mobile-tab-pills {
     display: flex;
     gap: 4px;
   }
   .ki-overlay[data-mobile-dock="quick"] .ki-dock-tab {
-    min-height: 34px;
     padding: 4px 10px;
     font-size: 0.75rem;
   }
@@ -5810,16 +5816,12 @@ body.keilim-studio-active .cutaway-card {
     font-size: 0.75rem;
     white-space: nowrap;
   }
-  .ki-overlay[data-mobile-dock="quick"] .ki-quick-slider {
-    height: 34px;
-    min-width: 54px;
-  }
+  .ki-overlay[data-mobile-dock="quick"] .ki-quick-slider { min-width: 54px; }
   .ki-overlay[data-mobile-dock="quick"] .ki-quick-val {
     min-width: 30px;
     font-size: 0.75rem;
   }
   .ki-overlay[data-mobile-dock="quick"] .ki-quick-btn {
-    min-height: 34px;
     padding: 4px 10px;
     font-size: 0.75rem;
   }
@@ -5827,7 +5829,7 @@ body.keilim-studio-active .cutaway-card {
   .ki-overlay[data-mobile-dock="controls"] .ki-dock-stack,
   .ki-overlay[data-mobile-dock="parts"] .ki-dock-stack {
     inset-inline: auto max(8px, env(safe-area-inset-right));
-    top: calc(max(4px, env(safe-area-inset-top)) + 78px);
+    top: calc(var(--ki-nav-bottom, 120px) + 4px);
     bottom: max(4px, env(safe-area-inset-bottom));
     width: min(320px, 44vw);
     justify-content: flex-end;
@@ -5840,6 +5842,56 @@ body.keilim-studio-active .cutaway-card {
   .ki-overlay[data-mobile-dock="parts"] .ki-parts-panel {
     max-height: calc(100dvh - 140px);
   }
+  /* There is no room for a list that scrolls between fixed rows, so the whole panel scrolls. */
+  .ki-overlay[data-mobile-dock="parts"] .ki-parts-panel {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .ki-overlay[data-mobile-dock="parts"] .ki-parts-panel > * { flex: none; }
+  .ki-overlay[data-mobile-dock="parts"] .ki-parts-list {
+    padding-bottom: 8px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+/* On touch the shelves move up beside the round buttons, so 44px rows do not cover more of the vessel. */
+@media (max-height: 520px) and (max-width: 960px) and (pointer: coarse) {
+  .ki-header-top { align-items: flex-start; }
+  /* The row itself is always left to right, so the space for the buttons is set by side. */
+  .ki-header-top + .ki-nav-row { margin: -24px 102px 0 0; }
+  .ki-overlay[dir='rtl'] .ki-header-top + .ki-nav-row { margin: -24px 0 0 102px; }
+  .ki-nav-row [data-ki-scroll] { flex-basis: 44px; width: 44px; min-width: 44px; }
+}
+/* A mouse in a short window gets the compact buttons. Touch keeps the 44px of the dock above. */
+@media (max-height: 520px) and (max-width: 960px) and (pointer: fine) {
+  .ki-close-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+  }
+  .ki-nav-row [data-ki-scroll] {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 1.05rem;
+  }
+  .ki-category-btn {
+    min-height: 36px;
+  }
+  .ki-vessel-btn {
+    min-height: 36px;
+  }
+  .ki-overlay[data-mobile-dock="quick"] .ki-dock-chevron-btn {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .ki-overlay[data-mobile-dock="quick"] :is(.ki-dock-tab, .ki-quick-btn) { min-height: 34px; }
+  .ki-overlay[data-mobile-dock="quick"] .ki-quick-slider { height: 34px; }
 }
 
 /* Study tools live in Play and the scrollable More menu. */
@@ -6089,15 +6141,20 @@ body.keilim-studio-active .cutaway-card {
   .ki-badge { padding: 1px 7px; font-size: 0.6875rem; }
   .ki-measure-pill { padding: 1px 7px; font-size: 0.6875rem; }
   .ki-header-actions { flex-wrap: nowrap; gap: 5px; }
-  .ki-header .ki-action-btn, .ki-header .ki-close-btn { width: auto; height: auto; min-width: 36px; min-height: 36px; padding: 3px 10px; font-size: 0.75rem; }
-  .ki-nav-row [data-ki-scroll] { flex-basis: 36px; width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 1.1rem; }
-  .ki-category-btn { min-height: 36px; padding: 2px 10px; font-size: 0.76rem; }
-  .ki-vessel-btn { min-height: 36px; padding: 2px 12px; font-size: 0.75rem; }
+  .ki-header .ki-action-btn, .ki-header .ki-close-btn { width: auto; height: auto; padding: 3px 10px; font-size: 0.75rem; }
+  .ki-nav-row [data-ki-scroll] { font-size: 1.1rem; }
+  .ki-category-btn { padding: 2px 10px; font-size: 0.76rem; }
+  .ki-vessel-btn { padding: 2px 12px; font-size: 0.75rem; }
   .ki-category-tabs { padding-block: 0; }
   .ki-vessel-tabs { padding-block: 0 1px; }
   /* Narrower side panels keep the poles and legs of the tall vessels clear. */
   .ki-controls { width: min(316px, calc(100vw - 24px)); gap: 7px; padding: 9px 11px; bottom: max(10px, env(safe-area-inset-bottom)); }
   .ki-parts-panel { width: min(312px, calc(100vw - 24px)); bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+@media (min-width: 821px) and (max-height: 700px) and (pointer: fine) {
+  .ki-header .ki-action-btn, .ki-header .ki-close-btn { width: auto; height: auto; min-width: 36px; min-height: 36px; }
+  .ki-nav-row [data-ki-scroll] { flex-basis: 36px; width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+  .ki-category-btn, .ki-vessel-btn { min-height: 36px; }
 }
 body.is-classroom :is(.hud-timeline, .hud-stage, .hud-help, .hud-pad),
 body.shiur-active :is(.hud-timeline, .hud-stage, .hud-card, .hud-help),
@@ -6571,12 +6628,12 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 }
 
 @media (max-height: 500px) {
-  /* Keep Story Theater compact (<= 40% height = 156px on 844×390) with >= 36×36 px controls. */
+  /* Keep Story Theater compact with controls a finger can hit. With a mouse it is smaller still, see below. */
   .story-theater {
     bottom: max(6px, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    max-height: min(40dvh, 156px);
+    max-height: min(48dvh, 176px);
     overflow: hidden;
     padding: 3px 10px;
     gap: 1px;
@@ -6586,7 +6643,7 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .story-theater .st-top { flex-wrap: nowrap; gap: 8px; margin: 0; }
   .story-theater .st-meta { width: auto; flex: 1 1 auto; min-width: 0; }
   .story-theater .st-controls { width: auto; flex: none; gap: 4px; }
-  .story-theater .st-controls .pt-mini-btn { flex: 0 0 auto; min-width: 36px; min-height: 36px; padding: 3px 6px; }
+  .story-theater .st-controls .pt-mini-btn { flex: 0 0 auto; padding: 3px 6px; }
   .story-theater .st-scrub { height: 8px; padding: 2px 0; margin: 0; }
   .story-theater .st-scrub::before { top: 2px; height: 4px; }
   .story-theater .st-scrub i { height: 4px; }
@@ -6620,30 +6677,17 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 36px;
-    min-height: 36px;
     padding: 2px 10px;
     font-size: 0.75rem;
     white-space: nowrap;
   }
   .story-theater .st-dot {
-    flex: 0 0 36px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    min-width: 36px;
-    height: 36px;
-    min-height: 36px;
     padding: 0;
   }
   .story-theater .st-dot::after { width: 8px; height: 8px; }
-  .st-commentary-close {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-  }
 
   /* Give landscape Playthrough Story card full vertical room below the compact compass bar. */
   .pt-card:not(.is-collapsed) {
@@ -6662,6 +6706,21 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .pt-card.is-collapsed {
     top: auto;
   }
+}
+/* Buttons a finger can hit. They take their room from the scene. */
+@media (max-height: 500px) {
+  .story-theater .st-controls .pt-mini-btn,
+  .story-theater .st-foot :is(.st-commentary-toggle, .pt-src-link),
+  .st-commentary-close { min-width: 44px; min-height: 44px; }
+  .story-theater .st-dot { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+}
+/* A mouse gets the smaller buttons, and the scene keeps the room (<= 40% height = 156px on 844×390). */
+@media (max-height: 500px) and (pointer: fine) {
+  .story-theater { max-height: min(40dvh, 156px); }
+  .story-theater .st-controls .pt-mini-btn { flex: 0 0 auto; min-width: 36px; min-height: 36px; }
+  .story-theater .st-foot :is(.st-commentary-toggle, .pt-src-link) { min-width: 36px; min-height: 36px; }
+  .story-theater .st-dot { flex: 0 0 36px; width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
+  .st-commentary-close { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
 }
 
 .pt-card.has-more-below {
@@ -7642,6 +7701,14 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
     font-size: 0.84rem;
     line-height: 1.28;
   }
+}
+@media (max-height: 500px) {
+  .story-theater.is-subtitle .st-controls .pt-mini-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) and (pointer: fine) {
   .story-theater.is-subtitle .st-controls .pt-mini-btn {
     min-width: 36px;
     min-height: 36px;
@@ -7819,7 +7886,8 @@ body.pt-active .pt-compass { top: calc(max(10px, env(safe-area-inset-top)) + var
   font-size: 0.86rem;
 }
 @media (max-width: 820px), (pointer: coarse) {
-  .ki-shittah-chip { min-height: 36px; padding: 5px 11px; }
+  .ki-shittah-chip { min-height: 44px; padding: 5px 11px; }
+  .ki-shittos-summary { min-height: 44px; }
 }
 
 /* Signed-in translation reviewer highlight-to-suggest overlay */
@@ -8048,7 +8116,9 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   border-radius: 8px;
   background: #0c0a0d;
   color: var(--hud-ivory);
-  font: 400 1rem/1.4 inherit;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.4;
 }
 .ir-select, .ir-input { min-height: 44px; }
 .ir-textarea { resize: vertical; min-height: 82px; }
@@ -8109,7 +8179,10 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--hud-ivory);
-  font: 600 0.9rem/1.2 inherit;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
 }
 .ir-btn-primary { background: var(--hud-gold); border-color: var(--hud-gold); color: #161108; }
@@ -8862,7 +8935,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   .hud-walk-exit { bottom: calc(var(--hud-bottom-y) + 28px); }
 }
 
-/* Mobile Landscape: keeps the right-edge vertical rail with 36px+ touch targets */
+/* Mobile Landscape: keeps the right-edge vertical rail with 44px touch targets */
 @media (max-height: 500px) {
   :root {
     --hud-rail-w: 62px;
@@ -8977,7 +9050,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   }
   .hud.has-drawer .hud-drawer { transform: none; }
   .hud .hud-drawer > header.hud-drawer-head { min-height: 40px; padding: 3px 6px 3px 10px; }
-  .hud .hud-drawer > header.hud-drawer-head .hud-icon { min-width: 36px; min-height: 36px; width: 36px; height: 36px; }
+  .hud .hud-drawer > header.hud-drawer-head .hud-icon { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
   .hud .hud-explore-subtabs button,
   .hud .shittos-mode-seg button,
   .hud :is(.views-toggle-btn, .views-lens-btn),
@@ -8986,8 +9059,8 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   .hud [data-panel='settings'] .hud-sound-summary,
   .hud [data-panel='settings'] .hud-time-live,
   .hud [data-panel='settings'] .hud-time-stop,
-  .hud [data-panel='settings'] .hud-mix-hrtf { min-height: 36px; }
-  .hud [data-panel='settings'] .hud-time-stop { width: 36px; }
+  .hud [data-panel='settings'] .hud-mix-hrtf { min-height: 44px; }
+  .hud [data-panel='settings'] .hud-time-stop { width: 44px; }
   .hud > .temple-minimap {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 48px + var(--hud-vv-top, 0px));
     inset-inline-end: calc(var(--hud-rail-w) + max(6px, var(--safe-inline-end)) + 6px);
@@ -9005,6 +9078,21 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     width: auto;
     max-width: calc(100vw - var(--hud-rail-w) - 24px - var(--safe-inline-start) - var(--safe-inline-end));
   }
+}
+
+/* A mouse in a short window gets the compact drawer buttons. */
+@media (max-height: 500px) and (pointer: fine) {
+  .hud .hud-drawer > header.hud-drawer-head .hud-icon { min-width: 36px; min-height: 36px; width: 36px; height: 36px; }
+  .hud .hud-explore-subtabs button,
+  .hud .shittos-mode-seg button,
+  .hud :is(.views-toggle-btn, .views-lens-btn),
+  .hud [data-panel='settings'] .hud-extras > *,
+  .hud [data-panel='settings'] .hud-setting-row .hud-select,
+  .hud [data-panel='settings'] .hud-sound-summary,
+  .hud [data-panel='settings'] .hud-time-live,
+  .hud [data-panel='settings'] .hud-time-stop,
+  .hud [data-panel='settings'] .hud-mix-hrtf { min-height: 36px; }
+  .hud [data-panel='settings'] .hud-time-stop { width: 36px; }
 }
 
 /* Coarse-pointer tablets (min-height >= 501px) get >= 44px rail & top targets */

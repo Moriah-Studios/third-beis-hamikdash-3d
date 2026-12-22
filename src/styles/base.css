@@ -172,7 +172,8 @@ body:not(.is-ready) #ui { visibility: hidden; }
   padding-top: clamp(0.5rem, 10vh, 7rem);
   padding-top: clamp(0.5rem, 10dvh, 7rem);
 }
-.loader-top { display: grid; justify-items: center; width: 100%; }
+/* The column may shrink below its longest line, so nothing in it can push the page wider than a phone. */
+.loader-top { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; }
 #loader .hebrew { margin: 0; font: 400 clamp(2.5rem, 5.4vw, 4rem)/1.15 var(--font-hebrew); color: var(--gold); }
 #loader h1 {
   margin: 0.5rem 0 0;
@@ -190,6 +191,9 @@ html[lang='he'] #loader h1, html[lang='yi'] #loader h1 { letter-spacing: 0; }
   color: var(--parchment-dim);
 }
 .loader-depth-group { white-space: nowrap; }
+@media (max-width: 600px) {
+  .loader-depth-group { max-width: 100%; white-space: normal; text-align: center; }
+}
 .loader-depth i { white-space: pre; font-style: normal; color: var(--gold); }
 /* The Hebrew font has small numerals, so the interface font draws them. It has no Hebrew letters. */
 html:lang(he) .loader-depth, html:lang(yi) .loader-depth { font-size: 0.98rem; }
@@ -279,12 +283,14 @@ body.is-failed .loader-status-row {
   background: rgba(24, 19, 15, 0.78);
 }
 body.is-failed #loader .status { color: #ffb4a0; max-width: 46rem; }
+.loader-slow-live { max-width: 100%; }
 .loader-slow {
   margin-top: 14px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 8px;
-  max-width: 34rem;
+  max-width: min(34rem, 100%);
   text-align: center;
 }
 .loader-slow[hidden] { display: none; }
@@ -303,6 +309,7 @@ body.is-failed #loader .status { color: #ffb4a0; max-width: 46rem; }
   color: #efe5cf;
 }
 .loader-ultra-low-btn {
+  max-width: 100%;
   min-height: 44px;
   padding: 8px 18px;
   border: 1px solid rgba(212, 175, 55, 0.72);

@@ -12,6 +12,7 @@
 import '../styles/passport.css';
 import { topDialog } from '../cinematic/flythrough';
 import { getAccountSnapshot, resolvePassportMerge, subscribeAccount, type AccountSnapshot } from '../data/accountClient';
+import { DATE_LOCALES } from './dateLocales';
 import { SHARED_WORDS, accountErrorText } from './accountShared';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
@@ -20,7 +21,7 @@ import {
   getLoadedLocale,
   getLocaleContent,
   getLocalePlaythroughs,
-  getLocaleSourceTitle,
+  getLocaleKeliTitle,
   isExtraLang,
   isRtlLang,
 } from '../data/i18n';
@@ -331,15 +332,6 @@ function formatBytes(bytes: number, lang: Lang): string {
   const kb = Math.max(1, Math.round(bytes / 1024));
   return `<span dir="ltr">${kb}</span> ${esc(w(lang, 'kbUnit'))}`;
 }
-
-const DATE_LOCALES: Readonly<Record<Lang, string>> = {
-  en: 'en-US',
-  he: 'he-IL',
-  yi: 'yi',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  ru: 'ru-RU',
-};
 
 function formatDate(iso: string | null, lang: Lang): string {
   if (!iso) return '';
@@ -712,7 +704,7 @@ export function createPassportModal(
     const localizedLabel = (item: { readonly id: string; readonly en: string; readonly he: string }): string => {
       if (localePack) {
         if (category === 'era') return localePack.eras[item.id]?.name ?? (baseLang(lang) === 'he' ? item.he : item.en);
-        if (category === 'keilim') return getLocaleSourceTitle(lang, item.id) ?? (baseLang(lang) === 'he' ? item.he : item.en);
+        if (category === 'keilim') return getLocaleKeliTitle(lang, item.id) ?? (baseLang(lang) === 'he' ? item.he : item.en);
         if (category === 'story') return localePack.stories[item.id] ?? (baseLang(lang) === 'he' ? item.he : item.en);
         if (category === 'playthrough') return localePack.playthroughs[item.id]?.title ?? (baseLang(lang) === 'he' ? item.he : item.en);
         if (category === 'shittah') return localePack.shittahControls[item.id]?.title ?? (baseLang(lang) === 'he' ? item.he : item.en);
@@ -817,13 +809,18 @@ export function createPassportModal(
             .join('')}</div>`
         : `<p class="pp-empty">${esc(w(lang, 'badgesEmpty'))}</p>`;
 
+    // A built-in Shiur also has a title in some languages beside English and Hebrew.
+    const shiurTitle = (entry: (typeof passportState.shiurimCompleted)[number]): string => {
+      const title = (baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn) ?? entry.title;
+      return getLocaleContent(lang)?.starterShiurim?.[title] ?? title;
+    };
     const shiurimHtml =
       passportState.shiurimCompleted.length > 0
         ? `<ul class="pp-shiur-list">${passportState.shiurimCompleted
             .map(
               (entry) => `
                 <li class="pp-shiur-row">
-                  <span class="pp-shiur-title">${esc((baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn) ?? entry.title)}</span>
+                  <span class="pp-shiur-title">${esc(shiurTitle(entry))}</span>
                   <span class="pp-shiur-meta">
                     ${entry.total > 0 ? `<span class="pp-shiur-score">${formatRatio(entry.score, entry.total)}</span>` : ''}
                     <span>${esc(formatShortDate(entry.dateIso, lang))}</span>
@@ -1100,8 +1097,7 @@ export function createPassportModal(
         updateOfflineSection();
         root.querySelector<HTMLElement>('[data-pp-action="clear-cache-cancel"]')?.focus({ preventScroll: true });
       } else if (action === 'clear-cache-cancel') {
-        confirmClearCacheOpen = false;
-        updateOfflineSection();
+        closeConfirmPrompt();
       } else if (action === 'clear-cache-confirm') {
         confirmClearCacheOpen = false;
         void handleClearCache();
@@ -1117,8 +1113,7 @@ export function createPassportModal(
         updateOfflineSection();
         root.querySelector<HTMLElement>('[data-pp-action="reset-cancel"]')?.focus({ preventScroll: true });
       } else if (action === 'reset-cancel') {
-        confirmResetOpen = false;
-        updateOfflineSection();
+        closeConfirmPrompt();
       } else if (action === 'reset-confirm') {
         confirmResetOpen = false;
         resetPassport();
@@ -1141,13 +1136,24 @@ export function createPassportModal(
     else if (launch === 'shittah') callbacks.onOpenShittah?.(id as keyof ShittahOptions);
   };
 
+  /** Close an open "are you sure" prompt and return to the button that opened it. False when none is open. */
+  const closeConfirmPrompt = (): boolean => {
+    const trigger = confirmResetOpen ? 'reset-ask' : confirmClearCacheOpen ? 'clear-cache-ask' : null;
+    if (!trigger) return false;
+    confirmResetOpen = false;
+    confirmClearCacheOpen = false;
+    updateOfflineSection();
+    root.querySelector<HTMLElement>(`[data-pp-action="${trigger}"]`)?.focus({ preventScroll: true });
+    return true;
+  };
+
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!opened || event.defaultPrevented || !root.contains(topDialog() ?? null)) return;
     // Keep native button activation intact, but never bubble shortcuts to the scene.
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
-      close();
+      if (!closeConfirmPrompt()) close();
     } else if (event.key === 'Tab') {
       const list = getFocusable();
       const first = list[0], last = list.at(-1);

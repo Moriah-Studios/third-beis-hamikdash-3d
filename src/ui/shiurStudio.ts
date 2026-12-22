@@ -14,7 +14,7 @@ import '../styles/shiur.css';
 import { topDialog } from '../cinematic/flythrough';
 import { STARTER_SHIURIM } from '../data/curricula';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
-import { baseLang, ensureHebrewSources, getLocaleContent, getLocaleEra, getLocaleSourceTitle, getLocalizedSource, type Lang } from '../data/i18n';
+import { baseLang, ensureHebrewSources, getLocaleContent, getLocaleEra, getLocaleKeliTitle, getLocaleSourceTitle, getLocalizedSource, isRtlLang, type Lang } from '../data/i18n';
 import { PASSPORT_CATALOG } from '../data/progressStore';
 import {
   SHIUR_CLOUD_LIMITS,
@@ -33,6 +33,7 @@ import {
   shiurShareUrl,
   type ShiurCameraAmos,
   type ShiurChallenge,
+  type ShiurIssue,
   type ShiurLesson,
   type ShiurLighting,
   type ShiurPlayMode,
@@ -54,7 +55,7 @@ import { createNarrator, formatNoVoiceNotice } from '../engine/narrator';
 import { sharedShiurId } from '../data/progressStore';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
-import { SHARED_WORDS, accountDateText, accountErrorText, copyToClipboard, stopCountText } from './accountShared';
+import { SHARED_WORDS, accountDateText, accountErrorText, challengeCountText, copyToClipboard, stopCountText } from './accountShared';
 import { scrollIntoContainer } from './scrollGuard';
 
 // ---------------------------------------------------------------------------
@@ -192,7 +193,6 @@ const S = {
     'Start a ready-made Shiur, or remix one in the builder. Every Shiur lives inside its own link, so nothing needs a sign-in.',
     'התחילו שיעור מוכן, או שנו אותו בעורך. כל שיעור נשמר בתוך הקישור שלו, ולכן אין צורך בהרשמה.',
   ],
-  meta: ['{0} stops · {1} challenges', '{0} תחנות · {1} אתגרים'],
   start: ['Start Shiur', 'התחלת השיעור'],
   remix: ['Remix in Builder', 'עריכה בעורך'],
   openLinkTitle: ['Open a shared Shiur', 'פתיחת שיעור שקיבלתם'],
@@ -469,6 +469,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     removeStopPrompt: string; removeStopYes: string;
     removeChoicePrompt: string; removeChoiceYes: string;
     editPrompt: string; fixPrompt: string;
+    exitPrompt: string; exitYes: string; exitNo: string;
     cancel: string;
   }>> = {
     en: {
@@ -482,6 +483,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       removeChoiceYes: 'Remove Choice',
       editPrompt: 'Your draft has changes that are not saved to your account. Replace it with this saved tour?',
       fixPrompt: 'This lesson has Latin letters in its Hebrew text. It must be corrected in the builder before it can play. Replace your current draft with it?',
+      exitPrompt: 'Leave this Shiur? Your answers and your place in it will be lost.',
+      exitYes: 'Leave Shiur',
+      exitNo: 'Keep Learning',
       cancel: 'Cancel',
     },
     he: {
@@ -495,6 +499,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       removeChoiceYes: 'הסרת אפשרות',
       editPrompt: 'בטיוטה יש שינויים שלא נשמרו בחשבון. להחליף אותה בסיור השמור?',
       fixPrompt: 'בשיעור זה יש אותיות לועזיות בתוך העברית, ויש לתקן אותן בעורך לפני ההפעלה. להחליף בו את הטיוטה הנוכחית?',
+      exitPrompt: 'לצאת מן השיעור? התשובות והמקום שבו אתם עומדים לא יישמרו.',
+      exitYes: 'יציאה מן השיעור',
+      exitNo: 'המשך הלימוד',
       cancel: 'ביטול',
     },
     yi: {
@@ -508,6 +515,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       removeChoiceYes: 'אַראָפּנעמען ענטפער',
       editPrompt: 'אין דער טיוטע זענען דאָ ענדערונגען וואָס זענען ניט געהאַלטן אינעם קאָנטע. פאַרבייטן זי מיטן געהאַלטענעם שפּאַציר?',
       fixPrompt: 'אינעם העברעאישן טעקסט פונעם שיעור זענען דאָ לאַטיינישע אותיות, און מען דאַרף זיי פאַרריכטן פאַרן שפּילן. פאַרבייטן די איצטיגע טיוטע מיט אים?',
+      exitPrompt: 'אַרויסגיין פונעם שיעור? די ענטפערס און דער פּלאַץ וואו איר האַלט וועלן ניט געהאַלטן ווערן.',
+      exitYes: 'אַרויסגיין',
+      exitNo: 'ווייטער לערנען',
       cancel: 'פאַרמאַכן',
     },
     fr: {
@@ -521,6 +531,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       removeChoiceYes: 'Retirer',
       editPrompt: 'Votre brouillon contient des modifications non enregistrées dans votre compte. Le remplacer par cette visite enregistrée ?',
       fixPrompt: 'Le texte hébreu de cette leçon contient des lettres latines, à corriger dans l’éditeur avant la lecture. Remplacer votre brouillon actuel par cette leçon ?',
+      exitPrompt: 'Quitter ce Chiour ? Vos réponses et votre progression seront perdues.',
+      exitYes: 'Quitter',
+      exitNo: 'Continuer l’étude',
       cancel: 'Annuler',
     },
     ru: {
@@ -534,6 +547,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       removeChoiceYes: 'Удалить',
       editPrompt: 'В черновике есть изменения, не сохранённые в аккаунте. Заменить его этой сохранённой экскурсией?',
       fixPrompt: 'В ивритском тексте этого урока есть латинские буквы. Перед запуском их нужно исправить в редакторе. Заменить текущий черновик этим уроком?',
+      exitPrompt: 'Выйти из шиура? Ваши ответы и место, на котором Вы остановились, не сохранятся.',
+      exitYes: 'Выйти',
+      exitNo: 'Продолжить учёбу',
       cancel: 'Отмена',
     },
     es: {
@@ -547,16 +563,20 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       removeChoiceYes: 'Eliminar',
       editPrompt: 'Su borrador tiene cambios que no están guardados en su cuenta. ¿Reemplazarlo con este recorrido guardado?',
       fixPrompt: 'El texto hebreo de esta lección contiene letras latinas y hay que corregirlo en el editor antes de reproducirla. ¿Reemplazar su borrador actual con ella?',
+      exitPrompt: '¿Salir de este Shiur? Se perderán sus respuestas y su avance.',
+      exitYes: 'Salir',
+      exitNo: 'Seguir estudiando',
       cancel: 'Cancelar',
     },
   };
   const cw = () => CONFIRM_WORDS[lang];
-  const renderConfirmBar = (prompt: string, confirmLabel: string, onConfirm: () => void, style: 'danger' | 'primary' = 'danger'): HTMLElement =>
+  const renderConfirmBar = (prompt: string, confirmLabel: string, onConfirm: () => void, style: 'danger' | 'primary' = 'danger',
+    onCancel: () => void = cancelQuestion, cancelLabel: string = cw().cancel): HTMLElement =>
     h('div', { class: 'shiur-confirm-bar', role: 'alertdialog', 'aria-label': prompt },
       h('p', {}, prompt),
       h('div', { class: 'shiur-row' },
-        h('button', { type: 'button', class: `shiur-btn shiur-btn-small shiur-btn-${style}`, onclick: onConfirm }, confirmLabel),
-        h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-confirm-cancel', onclick: cancelQuestion }, cw().cancel)));
+        h('button', { type: 'button', class: `shiur-btn shiur-btn-small shiur-btn-${style}`, 'data-shiur-key': 'confirm-yes', onclick: onConfirm }, confirmLabel),
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-confirm-cancel', 'data-shiur-key': 'confirm-cancel', onclick: onCancel }, cancelLabel)));
   /** Show the inline question in place and put the focus on Cancel, the harmless answer. */
   function ask(question: Question, opener = ''): void {
     pendingConfirm = question;
@@ -589,6 +609,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   let phase: 'stop' | 'summary' = 'stop';
   let results: StopResult[] = [];
   let collapsed = false;
+  /** The player is asking whether to leave and lose the answers. */
+  let askingToLeave = false;
   let reported = false;
   let applySeq = 0;
   let disposed = false;
@@ -609,16 +631,28 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   let printNode: HTMLElement | null = null;
   let printTimer: ReturnType<typeof setTimeout> | undefined;
   let returnFocus: HTMLElement | null = null;
+  /** What had the focus when the running lesson was opened. */
+  let lessonOpener: HTMLElement | null = null;
 
   const t = (key: StringKey, ...args: (string | number)[]): string =>
     fmt(getLocaleContent(lang)?.shiurWords[key] ?? S[key][baseLang(lang) === 'he' ? 1 : 0], ...args);
 
-  /** A bilingual element. The element carries its own language, so English text in a Hebrew page reads left to right. */
-  const bi = <K extends keyof HTMLElementTagNameMap>(tag: K, text: ShiurText, cls = ''): HTMLElementTagNameMap[K] => {
-    const he = baseLang(lang) === 'he' && !!text.he;
-    return h(tag, { class: cls, lang: he ? 'he' : 'en', dir: he ? 'rtl' : 'ltr' }, he ? text.he : text.en);
+  interface SpokenText { text: string; lang: Lang }
+  /**
+   * The text to show, with the language it is really in. A lesson holds English and Hebrew. The built-in lessons also
+   * have a translation in some other languages. An English note in a French or Hebrew page stays English.
+   */
+  const spoken = (text: ShiurText): SpokenText => {
+    if (baseLang(lang) === 'he' && text.he) return { text: text.he, lang: 'he' };
+    const translated = getLocaleContent(lang)?.starterShiurim?.[text.en];
+    return translated ? { text: translated, lang } : { text: text.en, lang: 'en' };
   };
-  const pick = (text: ShiurText): string => (baseLang(lang) === 'he' && text.he ? text.he : text.en);
+  const pick = (text: ShiurText): string => spoken(text).text;
+  /** An element with one text of a lesson. It carries its own language, so English text in a Hebrew page reads left to right. */
+  const bi = <K extends keyof HTMLElementTagNameMap>(tag: K, text: ShiurText, cls = ''): HTMLElementTagNameMap[K] => {
+    const shown = spoken(text);
+    return h(tag, { class: cls, lang: shown.lang, dir: isRtlLang(shown.lang) ? 'rtl' : 'ltr' }, shown.text);
+  };
 
   // ---- skeleton -----------------------------------------------------------
 
@@ -695,7 +729,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (document.body.classList.contains('keilim-studio-active')) return;
     event.preventDefault();
     event.stopPropagation();
-    exitFromPlayer();
+    if (askingToLeave) stayInLesson();
+    else exitFromPlayer();
   }
 
   root.addEventListener('keydown', event => {
@@ -815,7 +850,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         return h('article', { class: 'shiur-card' },
           bi('h3', starter.title),
           starter.description ? bi('p', starter.description, 'shiur-card-desc') : null,
-          h('p', { class: 'shiur-meta' }, t('meta', starter.stops.length, challenges)),
+          h('p', { class: 'shiur-meta' }, `${stopCountText(starter.stops.length, lang)} · ${challengeCountText(challenges, lang)}`),
           h('ol', { class: 'shiur-card-stops' }, ...starter.stops.map((stop) => bi('li', stop.title))),
           h('div', { class: 'shiur-row shiur-card-actions' },
             h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => startLesson(cloneShiurLesson(starter), { builtIn: true }) }, t('start')),
@@ -1107,6 +1142,14 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     return res.tour;
   }
 
+  /** The buttons below the stops change when sharing goes on or off. Name the next one, unless the user has gone on typing. */
+  function focusAction(act: 'copy-short' | 'create-short'): void {
+    if (!modalOpen || document.activeElement?.matches('input, textarea, select')) return;
+    const button = modalBody.querySelector<HTMLElement>(`[data-shiur-act="${act}"]`);
+    scrollIntoContainer(button, modalBody, { block: 'nearest', pad: 12 });
+    button?.focus({ preventScroll: true });
+  }
+
   function shareDraft(): void {
     void withAccount(async () => {
       let id = editingTourId;
@@ -1122,6 +1165,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         persistDraft(draftDirty);
       }
       refreshBuilder();
+      focusAction('copy-short');
       await copyShortLink(res.shareUrl, modalBody.querySelector<HTMLElement>('.shiur-actions'));
     });
   }
@@ -1137,6 +1181,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         persistDraft(draftDirty);
       }
       refreshBuilder();
+      focusAction('create-short');
       toast(tc('linkOff'));
     });
   }
@@ -1214,12 +1259,12 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
             } }, tc('saveAsNew'))
             : null,
           canShare && !shareUrl
-            ? h('button', { type: 'button', class: 'shiur-btn', 'data-asks': 'share', onclick: () => {
+            ? h('button', { type: 'button', class: 'shiur-btn', 'data-asks': 'share', 'data-shiur-act': 'create-short', onclick: () => {
               if (cleanDraft(SHIUR_CLOUD_LIMITS.stops)) ask({ kind: 'share' }, 'share');
             } }, tc('createShortLink'))
             : null,
           canShare && shareUrl
-            ? h('button', { type: 'button', class: 'shiur-btn', onclick: () => {
+            ? h('button', { type: 'button', class: 'shiur-btn', 'data-shiur-act': 'copy-short', onclick: () => {
               lastLink = shareUrl;
               void copyShortLink(shareUrl, modalBody.querySelector<HTMLElement>('.shiur-actions'));
             } }, tc('copyShortLink'))
@@ -1243,7 +1288,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   const keliLabel = (id: string): string => {
     const item = PASSPORT_CATALOG.keilim.find((k) => k.id === id);
-    return item ? (baseLang(lang) === 'he' ? item.he : item.en) : sourceLabel(id);
+    return item ? getLocaleKeliTitle(lang, id) ?? (baseLang(lang) === 'he' ? item.he : item.en) : sourceLabel(id);
   };
 
   function renderStopEditor(stop: ShiurStop, i: number): HTMLElement {
@@ -1413,19 +1458,39 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   function showHebrewError(): void {
     const field = [...modalBody.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[lang="he"], textarea[lang="he"]')]
       .find(el => /[A-Za-z]/.test(el.value));
-    if (field) {
-      const details = field.closest('details');
-      if (details) details.open = true;
-      field.setAttribute('aria-invalid', 'true');
-      field.setCustomValidity(t('invalidHebrew'));
-      field.addEventListener('input', () => {
-        field.removeAttribute('aria-invalid');
-        field.setCustomValidity('');
-      }, { once: true });
-      scrollIntoContainer(field, modalBody, { block: 'nearest', pad: 12 });
-      field.focus({ preventScroll: true });
-    }
+    if (field) flagField(field, t('invalidHebrew'));
     toast(t('invalidHebrew'));
+  }
+
+  /** Open the stop a control is in, mark the control as wrong until it is edited, and put the focus on it. */
+  function flagField(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, message: string): void {
+    const details = field.closest('details');
+    if (details) details.open = true;
+    field.setAttribute('aria-invalid', 'true');
+    field.setCustomValidity(message);
+    // In Hebrew, the Hebrew text beside an empty English field fills it in, so an edit to either one counts.
+    (field.closest('.shiur-pair') ?? field).addEventListener('input', () => {
+      field.removeAttribute('aria-invalid');
+      field.setCustomValidity('');
+    }, { once: true });
+    // In the middle, because the row of buttons stays over the bottom of the scrolling part.
+    scrollIntoContainer(field, modalBody, { block: 'center' });
+    field.focus({ preventScroll: true });
+  }
+
+  /** Say what is missing and take the user to the control that lacks it. */
+  function showIssue(issue: ShiurIssue): void {
+    const message = (issue.stop !== null ? t('stopN', issue.stop) + ': ' : '') + issue.message;
+    const stop = issue.stop !== null ? draft.stops[issue.stop - 1] : undefined;
+    if (stop) openStops.add(stop);
+    rerenderBuilder();
+    const scope = issue.stop !== null ? modalBody.querySelectorAll<HTMLElement>('details.shiur-stop')[issue.stop - 1] : modalBody;
+    const field = issue.field
+      ? scope?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[data-field="${issue.field}"]`)[issue.choice ?? 0]
+      : undefined;
+    if (field) flagField(field, message);
+    else if (scope && scope !== modalBody) scrollIntoContainer(scope, modalBody, { block: 'nearest', pad: 12 });
+    toast(message);
   }
 
   /** Mirror non-empty Hebrew text into blank English fields when saving/sharing from Hebrew mode. */
@@ -1450,16 +1515,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (baseLang(lang) === 'he') fillEnglishFromHebrew(candidate);
     const issues = shiurIssues(candidate, baseLang(lang), { maxStops });
     const first = issues[0];
-    if (first) {
-      if (first.stop !== null) {
-        const stop = draft.stops[first.stop - 1];
-        if (stop) openStops.add(stop);
-        rerenderBuilder();
-        scrollIntoContainer(modalBody.querySelectorAll<HTMLDetailsElement>('details.shiur-stop')[first.stop - 1], modalBody, { block: 'nearest', pad: 12 });
-      }
-      toast((first.stop !== null ? t('stopN', first.stop) + ': ' : '') + first.message);
-      return null;
-    }
+    if (first) { showIssue(first); return null; }
     const clean = sanitizeShiurLesson(candidate, { maxStops });
     if (!clean) toast(t('badLink'));
     return clean;
@@ -1474,7 +1530,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const clean = cleanDraft(SHIUR_LIMITS.stops);
     if (!clean) return;
     let url: string;
-    try { url = shiurShareUrl(clean); } catch { toast(t('badLink')); return; }
+    try { url = shiurShareUrl(clean, location.href, lang); } catch { toast(t('badLink')); return; }
     lastLink = url;
     box.value = url;
     box.hidden = false;
@@ -1496,14 +1552,18 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     (modal.querySelector<HTMLElement>('.shiur-tab[aria-selected="true"]') ?? modal)?.focus({ preventScroll: true });
   }
 
+  /** Return the focus to what opened a window, or to the Explore button when that is gone from the page. */
+  function focusBack(opener: HTMLElement | null): void {
+    const usable = opener?.isConnected && opener !== document.body && opener.getClientRects().length && !opener.closest('[hidden], [inert]');
+    (usable ? opener : document.querySelector<HTMLElement>('[data-rail="explore"]'))?.focus({ preventScroll: true });
+  }
+
   function closeLibrary(): void {
     if (!modalOpen) return;
     modalOpen = false;
     pendingConfirm = null;
     setHidden(modal, true);
-    const launcher = returnFocus?.isConnected && returnFocus !== document.body && returnFocus.getClientRects().length
-      && !returnFocus.closest('[hidden], [inert]') ? returnFocus : document.querySelector<HTMLElement>('[data-rail="explore"]');
-    launcher?.focus({ preventScroll: true });
+    focusBack(returnFocus);
     returnFocus = null;
     emit();
   }
@@ -1521,6 +1581,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       return;
     }
     const wasModal = modalOpen;
+    const from = wasModal ? returnFocus : document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // A lesson started from inside another one goes back to where the first was opened.
+    if (!lesson || !from || !player.contains(from)) lessonOpener = from;
     if (lesson) callbacks.onExit?.();
     clearAutoDwell();
     narrator.stop();
@@ -1533,6 +1596,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     index = 0;
     phase = 'stop';
     collapsed = false;
+    askingToLeave = false;
     reported = false;
     results = clean.stops.map(() => ({ status: 'open', misses: 0, hintShown: false }));
     if (wasModal) { modalOpen = false; setHidden(modal, true); returnFocus = null; }
@@ -1552,12 +1616,6 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     showHebrewError();
   }
 
-  interface SpokenText { text: string; lang: Lang }
-  /** The text on screen, with the language it is really in. An English note stays English when the page is in Hebrew or French. */
-  const spoken = (text: ShiurText): SpokenText => {
-    const he = baseLang(lang) === 'he' && !!text.he;
-    return { text: he ? text.he! : text.en, lang: he ? 'he' : 'en' };
-  };
   const spokenOnStop = (stop: ShiurStop): SpokenText[] =>
     [stop.title, stop.note, ...(stop.challenge ? [stop.challenge.prompt] : [])].map(spoken);
 
@@ -1619,6 +1677,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (to >= lesson.stops.length) { finishRun(); return; }
     index = Math.max(0, to);
     phase = 'stop';
+    askingToLeave = false;
     renderPlayer();
     applyCurrent();
   }
@@ -1639,6 +1698,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     ++applySeq;
     phase = 'summary';
     collapsed = false;
+    askingToLeave = false;
     const { score: got, total } = score();
     if (!preview && !reported) {
       reported = true;
@@ -1665,6 +1725,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     narrator.stop();
     lesson = null;
     cloudShared = false;
+    askingToLeave = false;
     results = [];
     cleanupPrint();
     setHidden(player, true);
@@ -1674,10 +1735,37 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     emit();
   }
 
+  /** True when leaving now would lose something: an answer, a try or a hint, or the place in the lesson. A preview has nothing to lose. */
+  const hasProgress = (): boolean => lesson !== null && !preview && phase === 'stop'
+    && (index > 0 || results.some((r) => r.status !== 'open' || r.misses > 0 || r.hintShown));
+
+  /** Leave the lesson. With answers at stake, ask first. */
   function exitFromPlayer(): void {
+    if (!hasProgress()) { leaveLesson(); return; }
+    if (askingToLeave) return;
+    askingToLeave = true;
+    // The tour must not walk on under the question.
+    clearAutoDwell();
+    narrator.stop();
+    renderPlayer();
+    player.querySelector<HTMLElement>('.shiur-confirm-cancel')?.focus({ preventScroll: true });
+  }
+
+  function stayInLesson(): void {
+    askingToLeave = false;
+    renderPlayer();
+    player.querySelector<HTMLElement>('[data-shiur-key="exit"]')?.focus({ preventScroll: true });
+    if (autoRead) speakCurrentStop();
+  }
+
+  function leaveLesson(): void {
     const wasPreview = preview;
     endLesson();
-    if (wasPreview) openLibrary('builder');
+    if (wasPreview) {
+      openLibrary('builder');
+      returnFocus = lessonOpener;
+    } else focusBack(lessonOpener);
+    lessonOpener = null;
   }
 
   function sourceButton(id: string, label = t('viewSource'), key = 'source'): HTMLElement {
@@ -1866,7 +1954,10 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const nav = h('div', { class: 'shiur-p-nav' },
       h('button', { type: 'button', class: 'shiur-btn', 'data-shiur-key': 'prev', ...(index === 0 ? { disabled: true } : {}), onclick: () => go(index - 1) }, t('prev')),
       h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary shiur-next', 'data-shiur-key': 'next', onclick: () => go(index + 1) }, last ? t('finish') : t('next')));
-    return h('div', { class: 'shiur-p-card' }, head, actions, sharedNotice(current), ...notices, dots, body, nav);
+    const leaveQuestion = askingToLeave
+      ? renderConfirmBar(cw().exitPrompt, cw().exitYes, leaveLesson, 'danger', stayInLesson, cw().exitNo)
+      : null;
+    return h('div', { class: 'shiur-p-card' }, head, leaveQuestion, actions, sharedNotice(current), ...notices, dots, body, nav);
   }
 
   /** Save someone's shared tour to the user's own account. A signed-out user signs in first and the copy follows by itself. */

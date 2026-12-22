@@ -9,6 +9,8 @@ export const ADMIN_USERS_PATH = '/api/admin/users';
 export const ADMIN_USERS_CSV_PATH = '/api/admin/users/export.csv';
 export const ADMIN_FEEDBACK_PATH = '/api/admin/feedback';
 export const ADMIN_FEEDBACK_CSV_PATH = '/api/admin/feedback/export.csv';
+/** Room for an 8,000-character reply in any language, plus the subject and JSON escapes. */
+export const REPLY_MAX_BODY_BYTES = 32_768;
 
 export function isAdminPagePath(pathname: string): boolean {
   return pathname === ADMIN_PATH || pathname === ADMIN_SLASH_PATH || pathname === ADMIN_HTML_PATH;
@@ -646,7 +648,8 @@ export async function handleAdminUsersApi(
     if (!Number.isSafeInteger(id) || id <= 0) {
       return deps.json({ ok: false, error: 'invalid_id' }, 400, headers);
     }
-    const raw = await deps.readBody(request, 16_384);
+    // A Hebrew or Russian letter is 2 UTF-8 bytes and a line break is 2 more once escaped, so 8,000 characters need well over 16 KB.
+    const raw = await deps.readBody(request, REPLY_MAX_BODY_BYTES);
     let body: unknown;
     try {
       body = JSON.parse(raw);

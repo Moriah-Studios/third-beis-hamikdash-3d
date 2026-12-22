@@ -37,7 +37,7 @@
     <!-- Add the class "is-ready" to <body> to fade this out. -->
     <div id="loader">
       <div id="loader-lang" class="loader-lang">
-        <select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="Language">
+        <select class="loader-lang-btn loader-lang-select" data-loader-lang-select autocomplete="off" aria-label="Language">
           <option value="en" lang="en" selected>EN · English</option>
           <option value="he" lang="he">עברית</option>
           <option value="yi" lang="yi">ייִדיש</option>
@@ -57,9 +57,11 @@
             <p class="status" id="loader-status" role="status" aria-live="polite">Interactive 3D Temple Explorer</p>
           </div>
           <div class="loader-progress" id="loader-progress" role="progressbar" aria-labelledby="loader-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loader-progress-fill" style="width:0%"></i></div>
-          <div id="loader-slow" class="loader-slow" hidden>
-            <p id="loader-slow-hint" class="loader-slow-hint"></p>
-            <button id="loader-ultra-low" class="loader-ultra-low-btn" type="button"></button>
+          <div id="loader-slow-live" class="loader-slow-live" role="status" aria-live="polite">
+            <div id="loader-slow" class="loader-slow" hidden>
+              <p id="loader-slow-hint" class="loader-slow-hint"></p>
+              <button id="loader-ultra-low" class="loader-ultra-low-btn" type="button"></button>
+            </div>
           </div>
         </div>
         <div id="loader-actions" class="loader-actions" hidden></div>

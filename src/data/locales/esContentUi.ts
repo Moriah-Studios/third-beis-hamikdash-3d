@@ -840,7 +840,6 @@ export const ES_SHIUR_WORDS: Readonly<Record<string, string>> = {
   tabStarter: 'Shiurim iniciales',
   tabBuilder: 'Crear / editar Shiur',
   libraryIntro: 'Inicie un Shiur listo para usar o adáptelo en el editor. Cada Shiur vive dentro de su propio enlace, sin necesidad de iniciar sesión.',
-  meta: '{0} paradas · {1} desafíos',
   start: 'Iniciar Shiur',
   remix: 'Editar en el creador',
   openLinkTitle: 'Abrir un Shiur compartido',

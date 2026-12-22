@@ -140,6 +140,9 @@ export interface LiveRelatedEvent {
   title: LiveText
 }
 
+/** One text in each language of the app. */
+export type LoaderText = Readonly<Record<'en' | 'he' | 'yi' | 'fr' | 'ru' | 'es', string>>
+
 export type FeaturedFastStoryId = 'asarah_beteves' | 'shivah_asar_betammuz' | 'tishah_beav' | 'tzom_gedalyah'
 
 export interface FeaturedStoryPromo {
@@ -149,8 +152,9 @@ export interface FeaturedStoryPromo {
   readonly timing: 'today' | 'upcoming'
   readonly badge: LiveText
   readonly cta: LiveText
-  readonly loaderTitle: LiveText
-  readonly loaderSub: LiveText
+  /** The button on the opening screen shows before any language pack has loaded, so all six languages are here. */
+  readonly loaderTitle: LoaderText
+  readonly loaderSub: LoaderText
 }
 
 export type TrumpetBlastCategory =
@@ -702,56 +706,168 @@ const FEATURED_STORY_COPY: Readonly<Record<FeaturedFastStoryId, Readonly<Record<
     upcoming: {
       badge: text('10 Teves', 'עשרה בטבת'),
       cta: text('10 Teves · Siege of Jerusalem 3D →', 'עשרה בטבת · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Watch 10 Teves: The Siege of Jerusalem (3D)', 'צפו בעשרה בטבת: המצור על ירושלים'),
-      loaderSub: text('Animated 3D story · Bayis Rishon to Bayis Shlishi', 'סיפור מונפש בתלת־ממד · מבית ראשון לבית שלישי'),
+      loaderTitle: {
+        en: 'Watch 10 Teves: The Siege of Jerusalem (3D)',
+        he: 'צפו בעשרה בטבת: המצור על ירושלים',
+        yi: 'זעט עשרה בטבת: דער מצור אויף ירושלים',
+        fr: 'À voir pour le 10 Téveth : le siège de Jérusalem (3D)',
+        ru: '10 Тевета: осада Иерусалима (3D)',
+        es: 'Vea el 10 de Tevet: el sitio de Jerusalén (3D)',
+      },
+      loaderSub: {
+        en: 'Animated 3D story · Bayis Rishon to Bayis Shlishi',
+        he: 'סיפור מונפש בתלת־ממד · מבית ראשון לבית שלישי',
+        yi: 'אַן אַנימירטער סיפור · פון בית ראשון ביז בית שלישי',
+        fr: 'Récit animé en 3D · de Bayith Richon à Bayith Chlichi',
+        ru: 'Анимированный 3D-сюжет · от Бейт Ришон до Бейт Шлиши',
+        es: 'Relato animado en 3D · de Bayit Rishón a Bayit Shlishí',
+      },
     },
     today: {
       badge: text('Today · 10 Teves', 'היום · עשרה בטבת'),
       cta: text('Today: 10 Teves · Watch 3D Story →', 'היום עשרה בטבת · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Today: 10 Teves · The Siege of Jerusalem (3D)', 'היום עשרה בטבת: המצור על ירושלים'),
-      loaderSub: text('The siege of Jerusalem & Zecharyah’s promise', 'המצור על ירושלים והבטחת זכריה'),
+      loaderTitle: {
+        en: 'Today: 10 Teves · The Siege of Jerusalem (3D)',
+        he: 'היום עשרה בטבת: המצור על ירושלים',
+        yi: 'היינט עשרה בטבת: דער מצור אויף ירושלים',
+        fr: 'Aujourd’hui 10 Téveth : le siège de Jérusalem (3D)',
+        ru: 'Сегодня 10 Тевета: осада Иерусалима (3D)',
+        es: 'Hoy, 10 de Tevet: el sitio de Jerusalén (3D)',
+      },
+      loaderSub: {
+        en: 'The siege of Jerusalem & Zecharyah’s promise',
+        he: 'המצור על ירושלים והבטחת זכריה',
+        yi: 'דער מצור אויף ירושלים און די הבטחה פון זכריה',
+        fr: 'Le siège de Jérusalem et la promesse de Zekharia',
+        ru: 'Осада Иерусалима и обещание Зхарьи',
+        es: 'El sitio de Jerusalén y la promesa de Zejariá',
+      },
     },
   },
   shivah_asar_betammuz: {
     upcoming: {
       badge: text('17 Tammuz', 'י״ז בתמוז'),
       cta: text('17 Tammuz · Breach of the Wall 3D →', 'י״ז בתמוז · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Watch 17 Tammuz: The Walls Breached (3D)', 'צפו בי״ז בתמוז: הבקעת החומה'),
-      loaderSub: text('Animated 3D story · From the Luchos to the Tamid', 'סיפור מונפש בתלת־ממד · מן הלוחות עד התמיד'),
+      loaderTitle: {
+        en: 'Watch 17 Tammuz: The Walls Breached (3D)',
+        he: 'צפו בי״ז בתמוז: הבקעת החומה',
+        yi: 'זעט שבעה עשר בתמוז: די חומה ווערט דורכגעבראָכן',
+        fr: 'À voir pour le 17 Tammouz : la brèche dans la muraille (3D)',
+        ru: '17 Тамуза: пролом стены (3D)',
+        es: 'Vea el 17 de Tamuz: la brecha en la muralla (3D)',
+      },
+      loaderSub: {
+        en: 'Animated 3D story · From the Luchos to the Tamid',
+        he: 'סיפור מונפש בתלת־ממד · מן הלוחות עד התמיד',
+        yi: 'אַן אַנימירטער סיפור · פון די לוחות ביזן תמיד',
+        fr: 'Récit animé en 3D · des Lou’hoth au Tamid',
+        ru: 'Анимированный 3D-сюжет · от Лухот до Тамида',
+        es: 'Relato animado en 3D · de las Lujot al Tamid',
+      },
     },
     today: {
       badge: text('Today · 17 Tammuz', 'היום · י״ז בתמוז'),
       cta: text('Today: 17 Tammuz · Watch 3D Story →', 'היום י״ז בתמוז · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Today: 17 Tammuz · The Walls Breached (3D)', 'היום י״ז בתמוז: הבקעת החומה'),
-      loaderSub: text('Five calamities & Zecharyah’s promise of joy', 'חמש הפורענויות והבטחת זכריה לששון'),
+      loaderTitle: {
+        en: 'Today: 17 Tammuz · The Walls Breached (3D)',
+        he: 'היום י״ז בתמוז: הבקעת החומה',
+        yi: 'היינט שבעה עשר בתמוז: די חומה ווערט דורכגעבראָכן',
+        fr: 'Aujourd’hui 17 Tammouz : la brèche dans la muraille (3D)',
+        ru: 'Сегодня 17 Тамуза: пролом стены (3D)',
+        es: 'Hoy, 17 de Tamuz: la brecha en la muralla (3D)',
+      },
+      loaderSub: {
+        en: 'Five calamities & Zecharyah’s promise of joy',
+        he: 'חמש הפורענויות והבטחת זכריה לששון',
+        yi: 'פינף צרות און די הבטחה פון זכריה אויף ששון',
+        fr: 'Cinq calamités et la promesse de joie de Zekharia',
+        ru: 'Пять бедствий и обещание радости у Зхарьи',
+        es: 'Cinco calamidades y la promesa de alegría de Zejariá',
+      },
     },
   },
   tishah_beav: {
     upcoming: {
       badge: text('Tishah BeAv', 'תשעה באב'),
       cta: text('Tishah BeAv · Remember the Mikdash 3D →', 'תשעה באב · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Watch Tishah BeAv: Remembering the Mikdash (3D)', 'צפו בתשעה באב: זכר לחורבן המקדש'),
-      loaderSub: text('Animated 3D story · Both Batei Mikdash & rebuilding', 'סיפור מונפש בתלת־ממד · החורבן והבניין לעתיד'),
+      loaderTitle: {
+        en: 'Watch Tishah BeAv: Remembering the Mikdash (3D)',
+        he: 'צפו בתשעה באב: זכר לחורבן המקדש',
+        yi: 'זעט תשעה באב: אַ זכר צום בית המקדש',
+        fr: 'À voir pour Ticha BeAv : le souvenir du Mikdach (3D)',
+        ru: 'Тиша бе-Ав: память о Микдаше (3D)',
+        es: 'Vea Tishá BeAv: el recuerdo del Mikdash (3D)',
+      },
+      loaderSub: {
+        en: 'Animated 3D story · Both Batei Mikdash & rebuilding',
+        he: 'סיפור מונפש בתלת־ממד · החורבן והבניין לעתיד',
+        yi: 'אַן אַנימירטער סיפור · ביידע חורבנות און דער בנין לעתיד',
+        fr: 'Récit animé en 3D · les deux Batei Mikdach et la reconstruction',
+        ru: 'Анимированный 3D-сюжет · оба Храма и восстановление',
+        es: 'Relato animado en 3D · ambos Batei Mikdash y la reconstrucción',
+      },
     },
     today: {
       badge: text('Today · Tishah BeAv', 'היום · תשעה באב'),
       cta: text('Today: Tishah BeAv · Watch 3D Story →', 'היום תשעה באב · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Today: Tishah BeAv · Remembering the Mikdash (3D)', 'היום תשעה באב: זכר לחורבן המקדש'),
-      loaderSub: text('From the burning Sanctuary to Bayis Shlishi', 'מן השרפה בהיכל ועד בניין בית שלישי'),
+      loaderTitle: {
+        en: 'Today: Tishah BeAv · Remembering the Mikdash (3D)',
+        he: 'היום תשעה באב: זכר לחורבן המקדש',
+        yi: 'היינט תשעה באב: אַ זכר צום בית המקדש',
+        fr: 'Aujourd’hui Ticha BeAv : le souvenir du Mikdach (3D)',
+        ru: 'Сегодня Тиша бе-Ав: память о Микдаше (3D)',
+        es: 'Hoy, Tishá BeAv: el recuerdo del Mikdash (3D)',
+      },
+      loaderSub: {
+        en: 'From the burning Sanctuary to Bayis Shlishi',
+        he: 'מן השרפה בהיכל ועד בניין בית שלישי',
+        yi: 'פונעם שריפה אין היכל ביזן בנין פון בית שלישי',
+        fr: 'Du Heikhal en flammes à Bayith Chlichi',
+        ru: 'От горящего Эйхала до Бейт Шлиши',
+        es: 'Del Heijal en llamas a Bayit Shlishí',
+      },
     },
   },
   tzom_gedalyah: {
     upcoming: {
       badge: text('Tzom Gedalyah', 'צום גדליה'),
       cta: text('Tzom Gedalyah · Remnant of Yehudah 3D →', 'צום גדליה · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Watch Tzom Gedalyah: Remnant of Yehudah (3D)', 'צפו בצום גדליה: שארית יהודה'),
-      loaderSub: text('Animated 3D story · Memory & consolation', 'סיפור מונפש בתלת־ממד · זיכרון ונחמה'),
+      loaderTitle: {
+        en: 'Watch Tzom Gedalyah: Remnant of Yehudah (3D)',
+        he: 'צפו בצום גדליה: שארית יהודה',
+        yi: 'זעט צום גדליה: די שארית פון יהודה',
+        fr: 'À voir pour Tsom Guedalia : le reste de Yéhouda (3D)',
+        ru: 'Цом Гедалья: остаток Йеуды (3D)',
+        es: 'Vea Tzom Gedalyá: el remanente de Yehudá (3D)',
+      },
+      loaderSub: {
+        en: 'Animated 3D story · Memory & consolation',
+        he: 'סיפור מונפש בתלת־ממד · זיכרון ונחמה',
+        yi: 'אַן אַנימירטער סיפור · זכרון און נחמה',
+        fr: 'Récit animé en 3D · mémoire et consolation',
+        ru: 'Анимированный 3D-сюжет · память и утешение',
+        es: 'Relato animado en 3D · memoria y consuelo',
+      },
     },
     today: {
       badge: text('Today · Tzom Gedalyah', 'היום · צום גדליה'),
       cta: text('Today: Tzom Gedalyah · Watch 3D Story →', 'היום צום גדליה · צפו בסיפור בתלת־ממד ←'),
-      loaderTitle: text('Today: Tzom Gedalyah · Remnant of Yehudah (3D)', 'היום צום גדליה: שארית יהודה'),
-      loaderSub: text('Gedalyah ben Achikam & Zecharyah’s promise', 'גדליה בן אחיקם והבטחת זכריה'),
+      loaderTitle: {
+        en: 'Today: Tzom Gedalyah · Remnant of Yehudah (3D)',
+        he: 'היום צום גדליה: שארית יהודה',
+        yi: 'היינט צום גדליה: די שארית פון יהודה',
+        fr: 'Aujourd’hui Tsom Guedalia : le reste de Yéhouda (3D)',
+        ru: 'Сегодня Цом Гедалья: остаток Йеуды (3D)',
+        es: 'Hoy, Tzom Gedalyá: el remanente de Yehudá (3D)',
+      },
+      loaderSub: {
+        en: 'Gedalyah ben Achikam & Zecharyah’s promise',
+        he: 'גדליה בן אחיקם והבטחת זכריה',
+        yi: 'גדליה בן אחיקם און די הבטחה פון זכריה',
+        fr: 'Guedalia ben A’hikam et la promesse de Zekharia',
+        ru: 'Гедалья бен Ахикам и обещание Зхарьи',
+        es: 'Gedalyá ben Ajikam y la promesa de Zejariá',
+      },
     },
   },
 }

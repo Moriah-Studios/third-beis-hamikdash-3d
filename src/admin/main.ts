@@ -1,3 +1,5 @@
+import { fmtDate, fmtDateTime, replyErrorText, utcTitle } from './format';
+
 interface AdminUserRow {
   id: number;
   email: string;
@@ -79,6 +81,15 @@ interface AdminFeedbackResponse {
   items?: AdminFeedbackRow[];
 }
 
+type FeedbackStatus = AdminFeedbackRow['status'];
+
+/** An unsent reply. Drafts live in memory only, one per feedback record. */
+interface ReplyDraft {
+  subject: string;
+  message: string;
+  replyTo: string;
+}
+
 type AdminTab = 'users' | 'feedback';
 type UserFilter = 'all' | 'opted_in' | 'verified' | 'unverified' | 'google' | 'password' | 'admins';
 type FeedbackFilter = 'all' | 'open' | 'replied' | 'archived' | 'with_email' | 'signed_in';
@@ -102,7 +113,15 @@ const FEEDBACK_FILTERS: ReadonlyArray<{ id: FeedbackFilter; label: string }> = [
   { id: 'signed_in', label: 'Signed-In' },
 ];
 
+const FEEDBACK_STATUSES: ReadonlyArray<{ id: FeedbackStatus; label: string }> = [
+  { id: 'open', label: 'Open' },
+  { id: 'replied', label: 'Replied' },
+  { id: 'archived', label: 'Archived' },
+];
+
 const PAGE_SIZE = 50;
+/** The reply dialog cannot close while a reply is on its way, so a lost connection must end the wait. */
+const REPLY_TIMEOUT_MS = 45_000;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -120,20 +139,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function fmtDate(iso: string): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-function fmtDateTime(iso: string): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
 function safeHttpUrl(raw: string): string {
   try {
     const u = new URL(raw);
@@ -142,6 +147,14 @@ function safeHttpUrl(raw: string): string {
     return '';
   }
 }
+
+/** `disabled` would drop keyboard focus from a control that is in use, so busy and end-of-list controls stay focusable. */
+function setOff(control: HTMLElement, off: boolean): void {
+  if (off) control.setAttribute('aria-disabled', 'true');
+  else control.removeAttribute('aria-disabled');
+}
+
+const isOff = (control: HTMLElement): boolean => control.getAttribute('aria-disabled') === 'true';
 
 function statCard(label: string, value: string): HTMLElement {
   return el('div', { class: 'adm-stat' }, el('p', { class: 'adm-stat-label' }, label), el('p', { class: 'adm-stat-val' }, value));
@@ -180,7 +193,14 @@ function mountAdmin(): void {
   let replyTarget: AdminFeedbackRow | null = null;
   let replySending = false;
   let replyError = '';
-  let lastTriggerEl: HTMLElement | null = null;
+  /** Where the record stood in the table, in case it leaves the list while the dialog is open. */
+  let replyRowIndex = 0;
+  const replyDrafts = new Map<number, ReplyDraft>();
+
+  // Row actions
+  /** Statuses chosen in the table but not saved yet, so a refresh does not drop them. */
+  const pendingStatus = new Map<number, FeedbackStatus>();
+  const busyRows = new Set<number>();
 
   const shell = el('div', { class: 'adm-shell' });
   const headerSub = el('p', { class: 'adm-sub' }, 'Loading administrator session…');
@@ -301,7 +321,7 @@ function mountAdmin(): void {
   }
 
   const userRefreshBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Refresh');
-  userRefreshBtn.addEventListener('click', () => { void loadUsers(); });
+  userRefreshBtn.addEventListener('click', () => { if (!isOff(userRefreshBtn)) void loadUsers(); });
 
   const exportOptInLink = el('a', {
     class: 'adm-link-btn adm-btn-primary',
@@ -347,17 +367,17 @@ function mountAdmin(): void {
     ),
   );
 
-  const userPagerInfo = el('span', {});
+  const userPagerInfo = el('span', { role: 'status' });
   const userPrevBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Previous');
   const userNextBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Next');
   userPrevBtn.addEventListener('click', () => {
-    if (userOffset <= 0) return;
+    if (isOff(userPrevBtn) || userOffset <= 0) return;
     userOffset = Math.max(0, userOffset - PAGE_SIZE);
     void loadUsers();
   });
   userNextBtn.addEventListener('click', () => {
     const total = userData?.totalMatching ?? 0;
-    if (userOffset + PAGE_SIZE >= total) return;
+    if (isOff(userNextBtn) || userOffset + PAGE_SIZE >= total) return;
     userOffset += PAGE_SIZE;
     void loadUsers();
   });
@@ -377,7 +397,8 @@ function mountAdmin(): void {
   // -------------------------------------------------------------------------
   // Panel 2: All Feedback (anonymous + contact info + signed-in + email reply)
   // -------------------------------------------------------------------------
-  const fbBannerSlot = el('div', {});
+  const fbErrorSlot = el('div', {});
+  const fbNoticeSlot = el('div', { role: 'status' });
   const fbStatsGrid = el('section', { class: 'adm-stats', 'aria-label': 'Feedback totals' });
 
   const fbSearchInput = el('input', {
@@ -387,6 +408,7 @@ function mountAdmin(): void {
     'aria-label': 'Search feedback submissions',
   });
   fbSearchInput.addEventListener('input', () => {
+    clearFbNotice();
     fbQuery = fbSearchInput.value.trim();
     fbOffset = 0;
     if (fbSearchTimer !== undefined) window.clearTimeout(fbSearchTimer);
@@ -403,6 +425,7 @@ function mountAdmin(): void {
     }, item.label);
     btn.addEventListener('click', () => {
       if (fbFilter === item.id) return;
+      clearFbNotice();
       fbFilter = item.id;
       fbOffset = 0;
       for (const [id, b] of fbFilterButtons) b.setAttribute('aria-pressed', String(id === fbFilter));
@@ -413,7 +436,11 @@ function mountAdmin(): void {
   }
 
   const fbRefreshBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Refresh');
-  fbRefreshBtn.addEventListener('click', () => { void loadFeedback(); });
+  fbRefreshBtn.addEventListener('click', () => {
+    if (isOff(fbRefreshBtn)) return;
+    clearFbNotice();
+    void loadFeedback();
+  });
 
   const fbExportLink = el('a', {
     class: 'adm-link-btn adm-btn-primary',
@@ -452,17 +479,19 @@ function mountAdmin(): void {
     ),
   );
 
-  const fbPagerInfo = el('span', {});
+  const fbPagerInfo = el('span', { role: 'status' });
   const fbPrevBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Previous');
   const fbNextBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Next');
   fbPrevBtn.addEventListener('click', () => {
-    if (fbOffset <= 0) return;
+    if (isOff(fbPrevBtn) || fbOffset <= 0) return;
+    clearFbNotice();
     fbOffset = Math.max(0, fbOffset - PAGE_SIZE);
     void loadFeedback();
   });
   fbNextBtn.addEventListener('click', () => {
     const total = fbData?.totalMatching ?? 0;
-    if (fbOffset + PAGE_SIZE >= total) return;
+    if (isOff(fbNextBtn) || fbOffset + PAGE_SIZE >= total) return;
+    clearFbNotice();
     fbOffset += PAGE_SIZE;
     void loadFeedback();
   });
@@ -471,7 +500,8 @@ function mountAdmin(): void {
   const feedbackPanel = el(
     'section',
     { id: 'adm-panel-feedback', role: 'tabpanel', 'aria-labelledby': 'adm-tab-feedback' },
-    fbBannerSlot,
+    fbErrorSlot,
+    fbNoticeSlot,
     fbStatsGrid,
     fbToolbar,
     fbFilterRow,
@@ -482,19 +512,16 @@ function mountAdmin(): void {
   // -------------------------------------------------------------------------
   // Reply Modal (sends via Cloudflare Email Service with Reply-To: info@ or feedback@)
   // -------------------------------------------------------------------------
-  const replyModalBackdrop = el('div', { class: 'adm-modal-backdrop', hidden: '' });
-  const replyModalCard = el('div', {
-    class: 'adm-modal',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-labelledby': 'adm-reply-title',
-  });
+  // A native modal dialog keeps the page behind it inert. The card fills it, so a click on the dialog itself is a click on the backdrop.
+  const replyDialog = el('dialog', { class: 'adm-dialog', 'aria-labelledby': 'adm-reply-title' });
+  const replyModalCard = el('div', { class: 'adm-modal' });
   const replyTitleEl = el('h2', { id: 'adm-reply-title' }, 'Reply to Feedback');
   const replyCloseBtn = el('button', { type: 'button', class: 'adm-btn', 'aria-label': 'Close reply dialog' }, 'Close');
   const replyMetaEl = el('div', { class: 'adm-reply-meta' });
   const replyOriginalEl = el('div', { class: 'adm-reply-orig' });
   const replyPrevEl = el('div', { class: 'adm-reply-prev' });
   const replyErrorSlot = el('div', {});
+  const replyProgressEl = el('p', { class: 'adm-reply-progress', role: 'status' });
 
   const replyToSelect = el(
     'select',
@@ -531,6 +558,7 @@ function mountAdmin(): void {
     el('label', { class: 'adm-field-label', for: 'adm-reply-body' }, 'Message'),
     replyBodyInput,
     replyErrorSlot,
+    replyProgressEl,
     el('div', { class: 'adm-modal-actions' }, replySendBtn, replyMailtoFallback, replyCancelBtn),
   );
 
@@ -541,24 +569,47 @@ function mountAdmin(): void {
     replyPrevEl,
     replyForm,
   );
-  replyModalBackdrop.append(replyModalCard);
+  replyDialog.append(replyModalCard);
 
-  function closeReplyModal(): void {
-    replyTarget = null;
-    replySending = false;
-    replyError = '';
-    replyModalBackdrop.hidden = true;
-    lastTriggerEl?.focus();
-    lastTriggerEl = null;
+  const recipientOf = (item: AdminFeedbackRow): string => (item.email || item.accountEmail).trim();
+  const defaultSubject = (item: AdminFeedbackRow): string => `Re: ${item.title || 'Your feedback'} · The Third Beis HaMikdash`;
+
+  function keepReplyDraft(): void {
+    if (!replyTarget) return;
+    const draft: ReplyDraft = {
+      subject: replySubjectInput.value,
+      message: replyBodyInput.value,
+      replyTo: replyToSelect.value,
+    };
+    if (draft.message.trim() || draft.subject !== defaultSubject(replyTarget)) replyDrafts.set(replyTarget.id, draft);
+    else replyDrafts.delete(replyTarget.id);
   }
 
-  function openReplyModal(item: AdminFeedbackRow, trigger: HTMLElement): void {
-    const recipient = (item.email || item.accountEmail).trim();
-    if (!recipient) return;
-    replyTarget = item;
-    replySending = false;
+  /** Close the dialog and keep any unsent text. A reply that is being sent keeps the dialog open. */
+  function closeReplyModal(): void {
+    if (replySending) {
+      replyProgressEl.textContent = 'Still sending. This dialog can close once the reply has been sent.';
+      return;
+    }
+    if (replyDialog.open) replyDialog.close();
+  }
+
+  // Runs for every way the dialog can close, including one the browser forces.
+  replyDialog.addEventListener('close', () => {
+    const id = replyTarget?.id;
+    replyTarget = null;
     replyError = '';
-    lastTriggerEl = trigger;
+    renderFeedback();
+    if (id !== undefined) focusFbRow({ id, control: 'reply', index: replyRowIndex });
+  });
+
+  function openReplyModal(item: AdminFeedbackRow): void {
+    const recipient = recipientOf(item);
+    if (!recipient || replySending || replyDialog.open) return;
+    clearFbNotice();
+    replyTarget = item;
+    replyRowIndex = Math.max(0, fbData?.items?.indexOf(item) ?? 0);
+    replyError = '';
 
     replyTitleEl.textContent = `Reply to ${item.name || recipient}`;
     replyMetaEl.replaceChildren(
@@ -582,15 +633,24 @@ function mountAdmin(): void {
       replyPrevEl.replaceChildren();
     }
 
-    replySubjectInput.value = `Re: ${item.title || 'Your feedback'} · The Third Beis HaMikdash`;
-    replyBodyInput.value = '';
+    const draft = replyDrafts.get(item.id);
+    replySubjectInput.value = draft?.subject ?? defaultSubject(item);
+    replyBodyInput.value = draft?.message ?? '';
+    replyToSelect.value = draft?.replyTo ?? 'info@mikdash.app';
+    syncReplyMailto();
+    renderReplyState();
+    replyDialog.showModal();
+    replyBodyInput.focus();
+    replyProgressEl.textContent = draft ? 'Your unsent draft was restored.' : '';
+  }
+
+  function syncReplyMailto(): void {
+    if (!replyTarget) return;
+    const body = replyBodyInput.value ? `&body=${encodeURIComponent(replyBodyInput.value)}` : '';
     replyMailtoFallback.setAttribute(
       'href',
-      `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(replySubjectInput.value)}`,
+      `mailto:${encodeURIComponent(recipientOf(replyTarget))}?subject=${encodeURIComponent(replySubjectInput.value)}${body}`,
     );
-    renderReplyState();
-    replyModalBackdrop.hidden = false;
-    replyBodyInput.focus();
   }
 
   function renderReplyState(): void {
@@ -608,37 +668,52 @@ function mountAdmin(): void {
         ),
       );
     }
-    replySendBtn.disabled = replySending;
+    for (const control of [replySendBtn, replyCloseBtn, replyCancelBtn]) setOff(control, replySending);
+    replySubjectInput.readOnly = replySending;
+    replyBodyInput.readOnly = replySending;
+    replyToSelect.disabled = replySending;
     replySendBtn.textContent = replySending ? 'Sending…' : 'Send Email Reply';
+    replyProgressEl.textContent = replySending ? 'Sending your reply…' : '';
   }
 
-  replySubjectInput.addEventListener('input', () => {
-    if (!replyTarget) return;
-    const recipient = (replyTarget.email || replyTarget.accountEmail).trim();
-    replyMailtoFallback.setAttribute(
-      'href',
-      `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(replySubjectInput.value)}&body=${encodeURIComponent(replyBodyInput.value)}`,
-    );
+  replyForm.addEventListener('input', () => {
+    keepReplyDraft();
+    syncReplyMailto();
   });
-  replyBodyInput.addEventListener('input', () => {
-    if (!replyTarget) return;
-    const recipient = (replyTarget.email || replyTarget.accountEmail).trim();
-    replyMailtoFallback.setAttribute(
-      'href',
-      `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(replySubjectInput.value)}&body=${encodeURIComponent(replyBodyInput.value)}`,
-    );
-  });
-
   replyCloseBtn.addEventListener('click', closeReplyModal);
   replyCancelBtn.addEventListener('click', closeReplyModal);
-  replyModalBackdrop.addEventListener('click', (e) => {
-    if (e.target === replyModalBackdrop) closeReplyModal();
+
+  // A drag that starts on selected text and ends on the backdrop is not a request to close.
+  let pressedBackdrop = false;
+  replyDialog.addEventListener('pointerdown', (e) => { pressedBackdrop = e.target === replyDialog; });
+  replyDialog.addEventListener('click', (e) => {
+    if (e.target === replyDialog && pressedBackdrop) closeReplyModal();
   });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !replyModalBackdrop.hidden) {
+  // The system back gesture sends `cancel` without a key press.
+  replyDialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    closeReplyModal();
+  });
+  replyDialog.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
       e.preventDefault();
       closeReplyModal();
+      return;
     }
+    if (e.key !== 'Tab') return;
+    const stops = [...replyDialog.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')]
+      .filter((node) => !node.matches(':disabled') && node.getClientRects().length > 0);
+    const first = stops[0];
+    const last = stops.at(-1);
+    if (!first || !last) return;
+    if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (replyDrafts.size > 0 || replySending) e.preventDefault();
   });
 
   replyForm.addEventListener('submit', (e) => {
@@ -650,42 +725,54 @@ function mountAdmin(): void {
     if (!message) {
       replyError = 'Please write a reply message before sending.';
       renderReplyState();
+      replyBodyInput.focus();
       return;
     }
+    const target = replyTarget;
+    keepReplyDraft();
     replySending = true;
     replyError = '';
     renderReplyState();
-    const targetId = replyTarget.id;
-    const targetEmail = (replyTarget.email || replyTarget.accountEmail).trim();
-    void fetch(`/api/admin/feedback/${targetId}/reply`, {
+    /** The dialog shows the problem; if the browser forced it shut, the page does. The draft stays either way. */
+    const fail = (text: string): void => {
+      replySending = false;
+      if (replyDialog.open) {
+        replyError = text;
+        renderReplyState();
+      } else {
+        fbError = text;
+        renderFeedback();
+      }
+    };
+    void fetch(`/api/admin/feedback/${target.id}/reply`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ subject, message, replyTo }),
+      signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
     })
       .then(async (res) => {
         const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
         if (!res.ok || !body?.ok) {
-          replyError = body?.error === 'email_not_configured'
-            ? 'Email sending is not enabled on this Cloudflare Worker yet. Use "Open in Mail App" below, or enable Email Sending in Wrangler.'
-            : (body?.error ? `Could not send reply (${body.error}).` : `Could not send reply (HTTP ${res.status}).`);
-          replySending = false;
-          renderReplyState();
+          fail(replyErrorText(body?.error, res.status));
           return;
         }
-        fbStatusNotice = `Reply sent to ${targetEmail} (Reply-To: ${replyTo}).`;
+        replySending = false;
+        replyDrafts.delete(target.id);
+        pendingStatus.delete(target.id);
+        fbStatusNotice = `Reply sent to ${recipientOf(target)} (Reply-To: ${replyTo}).`;
         closeReplyModal();
         await loadFeedback();
       })
-      .catch(() => {
-        replyError = 'Network error while sending reply.';
-        replySending = false;
-        renderReplyState();
+      .catch((error: unknown) => {
+        fail(error instanceof DOMException && error.name === 'TimeoutError'
+          ? 'The server did not answer in time, so the reply may already have been sent. Check this record before you send it again.'
+          : 'Network error while sending reply.');
       });
   });
 
   const mainEl = el('main', { id: 'adm-main', tabindex: '-1' }, tabList, usersPanel, feedbackPanel);
-  shell.append(head, mainEl, replyModalBackdrop);
+  shell.append(head, mainEl, replyDialog);
   root.replaceChildren(shell);
 
   function renderTabs(): void {
@@ -756,8 +843,8 @@ function mountAdmin(): void {
             el('td', {}, authBadges),
             el('td', {}, emailCell),
             el('td', { class: 'adm-num' }, `${u.tourCount} / ${u.bookmarkCount} / ${u.presetCount}`),
-            el('td', { class: 'adm-num', title: u.createdAt }, fmtDate(u.createdAt)),
-            el('td', { class: 'adm-num', title: u.lastLoginAt }, fmtDateTime(u.lastLoginAt)),
+            el('td', { class: 'adm-num', title: utcTitle(u.createdAt) }, fmtDate(u.createdAt)),
+            el('td', { class: 'adm-num', title: utcTitle(u.lastLoginAt) }, fmtDateTime(u.lastLoginAt)),
           ),
         );
       }
@@ -770,19 +857,63 @@ function mountAdmin(): void {
     userPagerInfo.textContent = total === 0
       ? '0 users'
       : `Showing ${start}–${end} of ${total} matching user${total === 1 ? '' : 's'}`;
-    userPrevBtn.disabled = userLoading || userOffset <= 0;
-    userNextBtn.disabled = userLoading || userOffset + PAGE_SIZE >= total;
-    userRefreshBtn.disabled = userLoading;
+    setOff(userPrevBtn, userLoading || userOffset <= 0);
+    setOff(userNextBtn, userLoading || userOffset + PAGE_SIZE >= total);
+    setOff(userRefreshBtn, userLoading);
+  }
+
+  interface FbFocus { id: number; control: string; index: number }
+
+  /** The table is rebuilt after every change, so remember the focused control by its record, not by its element. */
+  function heldFbFocus(): FbFocus | null {
+    const active = document.activeElement;
+    const row = active instanceof HTMLElement ? active.closest<HTMLTableRowElement>('tr[data-fb-id]') : null;
+    if (!row || !fbTbody.contains(row)) return null;
+    return {
+      id: Number(row.dataset.fbId),
+      control: (active as HTMLElement).dataset.control ?? 'status',
+      index: [...fbTbody.children].indexOf(row),
+    };
+  }
+
+  function focusFbRow({ id, control, index }: FbFocus): void {
+    const row = fbTbody.querySelector<HTMLElement>(`tr[data-fb-id="${id}"]`);
+    if (row) {
+      (row.querySelector<HTMLElement>(`[data-control="${control}"]:not([hidden])`)
+        ?? row.querySelector<HTMLElement>('[data-control="status"]'))?.focus();
+      return;
+    }
+    // The record left this list: go to the one that took its place, on the harmless status menu.
+    const rows = fbTbody.querySelectorAll<HTMLElement>('tr[data-fb-id]');
+    (rows[Math.min(index, rows.length - 1)]?.querySelector<HTMLElement>('[data-control="status"]') ?? fbRefreshBtn).focus();
+  }
+
+  function restoreFbFocus(held: FbFocus | null): void {
+    if (held && !replyDialog.open) focusFbRow(held);
+  }
+
+  /** "Reply sent" and similar notes describe the last action; the next action makes them out of date. */
+  function clearFbNotice(): void {
+    if (!fbStatusNotice && !fbError) return;
+    fbStatusNotice = '';
+    fbError = '';
+    renderFbBanner();
+  }
+
+  function renderFbBanner(): void {
+    const notice = fbError ? '' : fbStatusNotice;
+    if (fbErrorSlot.textContent !== fbError) {
+      fbErrorSlot.replaceChildren(...(fbError ? [el('div', { class: 'adm-banner is-err', role: 'alert' }, fbError)] : []));
+    }
+    if (fbNoticeSlot.textContent !== notice) {
+      fbNoticeSlot.replaceChildren(...(notice ? [el('div', { class: 'adm-banner is-ok' }, notice)] : []));
+    }
   }
 
   function renderFeedback(): void {
+    const held = heldFbFocus();
     renderTabs();
-    fbBannerSlot.replaceChildren();
-    if (fbError) {
-      fbBannerSlot.append(el('div', { class: 'adm-banner is-err', role: 'alert' }, fbError));
-    } else if (fbStatusNotice) {
-      fbBannerSlot.append(el('div', { class: 'adm-banner is-ok', role: 'status' }, fbStatusNotice));
-    }
+    renderFbBanner();
 
     const st = fbData?.stats;
     fbStatsGrid.replaceChildren(
@@ -808,7 +939,7 @@ function mountAdmin(): void {
           submitterCell.append(el('div', { class: 'adm-user-name' }, item.name || '—'));
           if (item.email) {
             submitterCell.append(
-              el('div', { class: 'adm-user-email' }, el('a', { class: 'adm-issue-link', href: `mailto:${item.email}` }, item.email)),
+              el('div', { class: 'adm-user-email' }, el('a', { class: 'adm-issue-link', 'data-control': 'email', href: `mailto:${item.email}` }, item.email)),
             );
           }
           if (item.accountEmail) {
@@ -830,7 +961,7 @@ function mountAdmin(): void {
           { class: 'adm-badges' },
           el('span', { class: 'adm-badge' }, item.category || 'feedback'),
           issueUrl
-            ? el('a', { class: 'adm-issue-link', href: issueUrl, target: '_blank', rel: 'noopener noreferrer' }, item.publicIssueNumber ? `Issue #${item.publicIssueNumber} ↗` : 'Public Issue ↗')
+            ? el('a', { class: 'adm-issue-link', 'data-control': 'issue', href: issueUrl, target: '_blank', rel: 'noopener noreferrer' }, item.publicIssueNumber ? `Issue #${item.publicIssueNumber} ↗` : 'Public Issue ↗')
             : null,
           item.era ? el('span', { class: 'adm-user-email' }, item.era) : null,
         );
@@ -844,42 +975,77 @@ function mountAdmin(): void {
           );
         }
 
+        const busy = busyRows.has(item.id);
         const statusSelect = el(
           'select',
-          { class: 'adm-select', 'aria-label': `Status for feedback #${item.id}` },
-          el('option', { value: 'open' }, 'Open'),
-          el('option', { value: 'replied' }, 'Replied'),
-          el('option', { value: 'archived' }, 'Archived'),
+          { class: 'adm-select', 'data-control': 'status', 'aria-label': `Status for feedback #${item.id}` },
+          ...FEEDBACK_STATUSES.map(({ id, label }) => el('option', { value: id }, label)),
         );
-        statusSelect.value = item.status;
+        statusSelect.value = pendingStatus.get(item.id) ?? item.status;
+        const statusSaveBtn = el(
+          'button',
+          { type: 'button', class: 'adm-btn adm-btn-primary', 'data-control': 'status-save', 'aria-label': `Save status for feedback #${item.id}` },
+          busy ? 'Saving…' : 'Save',
+        );
+        statusSaveBtn.hidden = !pendingStatus.has(item.id);
+        setOff(statusSaveBtn, busy);
+        // Arrow keys change a closed menu one step at a time, so choosing a status never writes it. Save, or Enter, does.
         statusSelect.addEventListener('change', () => {
-          const next = statusSelect.value as 'open' | 'replied' | 'archived';
-          statusSelect.disabled = true;
-          void updateFeedbackStatus(item.id, next).finally(() => { statusSelect.disabled = false; });
+          const next = statusSelect.value as FeedbackStatus;
+          if (next === item.status) pendingStatus.delete(item.id);
+          else pendingStatus.set(item.id, next);
+          statusSaveBtn.hidden = next === item.status;
+        });
+        const saveStatus = (): void => {
+          const next = pendingStatus.get(item.id);
+          if (!next || busyRows.has(item.id)) return;
+          clearFbNotice();
+          void updateFeedbackStatus(item.id, next);
+        };
+        statusSaveBtn.addEventListener('click', saveStatus);
+        statusSelect.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' || !pendingStatus.has(item.id)) return;
+          e.preventDefault();
+          saveStatus();
         });
 
         const actionBtns = el('div', { class: 'adm-row-actions' });
         if (replyEmail) {
-          const replyBtn = el('button', { type: 'button', class: 'adm-btn adm-btn-primary' }, item.lastRepliedAt ? 'Reply Again' : 'Reply');
-          replyBtn.addEventListener('click', () => openReplyModal(item, replyBtn));
+          const hasDraft = replyDrafts.has(item.id);
+          const label = hasDraft ? 'Continue Draft' : (item.lastRepliedAt ? 'Reply Again' : 'Reply');
+          const replyBtn = el('button', {
+            type: 'button',
+            class: 'adm-btn adm-btn-primary',
+            'data-control': 'reply',
+            'aria-label': `${label} ${hasDraft ? 'for' : 'to'} feedback #${item.id}`,
+            'aria-haspopup': 'dialog',
+          }, label);
+          replyBtn.addEventListener('click', () => openReplyModal(item));
           actionBtns.append(replyBtn);
         }
-        const deleteBtn = el('button', { type: 'button', class: 'adm-btn adm-btn-danger' }, 'Delete');
+        const deleteBtn = el('button', {
+          type: 'button',
+          class: 'adm-btn adm-btn-danger',
+          'data-control': 'delete',
+          'aria-label': `Delete feedback #${item.id}`,
+        }, 'Delete');
+        setOff(deleteBtn, busy);
         deleteBtn.addEventListener('click', () => {
+          if (busyRows.has(item.id)) return;
+          clearFbNotice();
           if (!window.confirm(`Permanently delete feedback record #${item.id}?`)) return;
-          deleteBtn.disabled = true;
-          void deleteFeedbackItem(item.id).finally(() => { deleteBtn.disabled = false; });
+          void deleteFeedbackItem(item.id);
         });
         actionBtns.append(deleteBtn);
 
         fbTbody.append(
           el(
             'tr',
-            {},
+            { 'data-fb-id': String(item.id) },
             submitterCell,
             reportCell,
-            el('td', {}, statusSelect),
-            el('td', { class: 'adm-num', title: item.createdAt }, fmtDateTime(item.createdAt)),
+            el('td', {}, el('div', { class: 'adm-row-actions' }, statusSelect, statusSaveBtn)),
+            el('td', { class: 'adm-num', title: utcTitle(item.createdAt) }, fmtDateTime(item.createdAt)),
             el('td', {}, actionBtns),
           ),
         );
@@ -893,9 +1059,10 @@ function mountAdmin(): void {
     fbPagerInfo.textContent = total === 0
       ? '0 records'
       : `Showing ${start}–${end} of ${total} matching feedback record${total === 1 ? '' : 's'}`;
-    fbPrevBtn.disabled = fbLoading || fbOffset <= 0;
-    fbNextBtn.disabled = fbLoading || fbOffset + PAGE_SIZE >= total;
-    fbRefreshBtn.disabled = fbLoading;
+    setOff(fbPrevBtn, fbLoading || fbOffset <= 0);
+    setOff(fbNextBtn, fbLoading || fbOffset + PAGE_SIZE >= total);
+    setOff(fbRefreshBtn, fbLoading);
+    restoreFbFocus(held);
   }
 
   async function loadUsers(): Promise<void> {
@@ -982,44 +1149,48 @@ function mountAdmin(): void {
     }
   }
 
-  async function updateFeedbackStatus(id: number, status: 'open' | 'replied' | 'archived'): Promise<void> {
+  /** Run one write for one row, then reload the list. A failed write keeps the row as it was and says why. */
+  async function changeFbRow(id: number, init: RequestInit, failed: string, done: string, onDone: () => void): Promise<void> {
+    if (busyRows.has(id)) return;
+    busyRows.add(id);
+    renderFeedback();
+    let problem = '';
     try {
-      const res = await fetch(`/api/admin/feedback/${id}`, {
-        method: 'PATCH',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      if (!res.ok) {
-        fbError = `Could not update status (HTTP ${res.status}).`;
-        renderFeedback();
-        return;
-      }
-      await loadFeedback();
+      const res = await fetch(`/api/admin/feedback/${id}`, { credentials: 'same-origin', ...init });
+      if (!res.ok) problem = `${failed} (HTTP ${res.status}).`;
     } catch {
-      fbError = 'Network error while updating feedback status.';
-      renderFeedback();
+      problem = `${failed}: network error.`;
     }
+    busyRows.delete(id);
+    if (problem) {
+      fbError = problem;
+      renderFeedback();
+      return;
+    }
+    onDone();
+    fbStatusNotice = done;
+    await loadFeedback();
   }
 
-  async function deleteFeedbackItem(id: number): Promise<void> {
-    try {
-      const res = await fetch(`/api/admin/feedback/${id}`, {
-        method: 'DELETE',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) {
-        fbError = `Could not delete feedback record (HTTP ${res.status}).`;
-        renderFeedback();
-        return;
-      }
-      await loadFeedback();
-    } catch {
-      fbError = 'Network error while deleting feedback record.';
-      renderFeedback();
-    }
-  }
+  const updateFeedbackStatus = (id: number, status: FeedbackStatus): Promise<void> => changeFbRow(
+    id,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ status }),
+    },
+    `Could not update the status of feedback #${id}`,
+    `Feedback #${id} is now ${FEEDBACK_STATUSES.find((s) => s.id === status)?.label.toLowerCase() ?? status}.`,
+    () => { pendingStatus.delete(id); },
+  );
+
+  const deleteFeedbackItem = (id: number): Promise<void> => changeFbRow(
+    id,
+    { method: 'DELETE', headers: { Accept: 'application/json' } },
+    `Could not delete feedback #${id}`,
+    `Feedback #${id} was deleted.`,
+    () => { pendingStatus.delete(id); replyDrafts.delete(id); },
+  );
 
   renderUsers();
   renderFeedback();

@@ -623,6 +623,18 @@ export const getLocaleKedushahLevel = (lang: Lang, id: string) => getLocaleConte
 export const getLocaleKedushahRole = (lang: Lang, role: string) => getLocaleContent(lang)?.kedushahRoles[role]
 export const getLocalePracticeLabel = (lang: Lang, practice: string) => getLocaleContent(lang)?.practiceLabels[practice]
 export const getLocaleSourceTitle = (lang: Lang, id: string) => getLocaleContent(lang)?.sourceTitles[id]
+/** The short name of a sacred vessel, or of a shelf of the Keilim Studio, in Yiddish, French, Russian or Spanish. */
+export const getLocaleKeliName = (lang: Lang, id: string) => getLocaleContent(lang)?.keilimNames[id]
+/**
+ * The full name of a sacred vessel in those languages: the title of its source card, or else its short name.
+ * The Keilim Studio, the Visitor Passport and the Shiur builder all name a vessel with this.
+ */
+export function getLocaleKeliTitle(lang: Lang, id: string): string | undefined {
+  const title = getLocaleSourceTitle(lang, id)
+  // The studio and the passport mark excavated finds themselves, so the title need not end with it.
+  const context = ` · ${getLocaleKeliName(lang, 'archaeology')}`
+  return title?.endsWith(context) ? title.slice(0, -context.length) : title ?? getLocaleKeliName(lang, id)
+}
 export const getLocaleChangelog = (lang: Lang, version: string) => getLocaleContent(lang)?.changelog[version]
 export const getLocaleMisc = (lang: Lang) => getLocaleContent(lang)?.miscUi
 export const getLocaleSources = (lang: Lang): LocaleSourcesMap | null => {

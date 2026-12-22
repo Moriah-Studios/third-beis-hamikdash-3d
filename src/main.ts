@@ -89,6 +89,7 @@ import {
   getMyTour,
   getSharedTour,
   initAccountSession,
+  lastAccountError,
   saveBookmark,
   saveMyTour,
   saveShittahPreset,
@@ -144,6 +145,7 @@ import {
   localizeEraName,
 } from './data/i18n';
 import type { Lang } from './data/i18n';
+import { DATE_LOCALES } from './ui/dateLocales';
 import type { FeaturedStoryPromo, LiveMikdashMoment, LiveTimeZone } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
@@ -170,6 +172,7 @@ import MarbleWorker from './materials/textures?worker';
 import { loadPhotorealisticTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
+import { holdFocus } from './ui/heldFocus';
 import { encodeShittah } from './ui/shareLink';
 import { getKedushahZone, setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
@@ -334,7 +337,7 @@ const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
 const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !filmRequested && !startClassroom && !startShiur
-  && params.get('walk') !== '1' && !startSource && !startSharedShittah && !['event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
+  && params.get('walk') !== '1' && !startSource && !startSharedShittah && !['event', 'seq', 'lighting', 'hour', 'today', 'at', 'tour'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
 const liveTimeZone: LiveTimeZone = params.get('tz')?.toLowerCase() === 'jerusalem' ? 'Asia/Jerusalem' : 'local';
@@ -397,7 +400,21 @@ function storedValue(key: string): string | null {
 const storedLanguage = (): string | null => storedValue(LANGUAGE_KEY);
 const storedShittah = (): string | null => storedValue(SHITTAH_KEY);
 
+/**
+ * The page shows its language menu before this script runs. A language picked there is the reader's latest wish, so it
+ * comes before the address and the stored language.
+ */
+function langPickedBeforeBoot(): Lang | null {
+  const select = document.querySelector<HTMLSelectElement>('#loader-lang [data-loader-lang-select]');
+  const option = select?.selectedOptions[0];
+  if (!option || option.defaultSelected || !isLang(option.value)) return null;
+  try { window.localStorage.setItem(LANGUAGE_KEY, option.value); } catch { /* Storage can be closed to the page. */ }
+  return option.value;
+}
+
 function resolveInitialLang(): Lang {
+  const picked = langPickedBeforeBoot();
+  if (picked) return picked;
   const fromUrl = params.get('lang');
   if (isLang(fromUrl)) return fromUrl;
   const fromStorage = storedLanguage();
@@ -852,6 +869,9 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('keilim')
   || params.has('kli')
   || params.has('story')
+  || params.has('tour')
+  || params.has('verify_email')
+  || params.has('reset_password')
   || startSource !== null
   || Boolean(startTab)
   || initialCutaway.on
@@ -861,16 +881,48 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
 function renderLoaderLang(): void {
   const langEl = document.getElementById('loader-lang');
   if (!langEl) return;
+  const select = langEl.querySelector<HTMLSelectElement>('[data-loader-lang-select]');
+  if (select && select.options.length === SUPPORTED_LANGS.length) {
+    // Change the menu in place: a new one would close under the reader's finger and lose the focus.
+    select.setAttribute('aria-label', t(lang, 'langLabel'));
+    if (select.value !== lang) select.value = lang;
+    return;
+  }
   langEl.innerHTML = `<select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="${t(lang, 'langLabel')}">${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${LANG_LABELS[code].short === LANG_LABELS[code].native ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`}</option>`).join('')}</select>`;
+}
+
+/** The lines that every visitor sees while the scene loads, also on a shared link that skips the opening menu. */
+function renderLoaderText(): void {
+  const depthEl = document.getElementById('loader-depth');
+  if (depthEl) {
+    depthEl.innerHTML = LOADER_DEPTH
+      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
+      .join('<i class="loader-depth-break"> · </i>');
+  }
+  const licenseEl = document.getElementById('loader-license');
+  if (licenseEl) {
+    licenseEl.innerHTML = `<a href="/privacy" target="_blank" rel="noopener">${t(lang, 'privacyPolicy')}</a>`
+      + `<span aria-hidden="true"> · </span>`
+      + `<a href="/terms" target="_blank" rel="noopener">${t(lang, 'termsOfService')}</a>`
+      + `<span aria-hidden="true"> · </span>`
+      + `<a href="/LICENSE" target="_blank" rel="noopener">${t(lang, 'gplLicenseShort')}</a>`;
+  }
 }
 
 /** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
 function renderLoaderOptions(): void {
+  const loader = document.getElementById('loader');
+  const restoreFocus = loader ? holdFocus(loader, '[data-loader-enter]') : null;
   renderLoaderLang();
+  renderLoaderText();
+  renderLoaderMenus();
+  restoreFocus?.();
+}
+
+function renderLoaderMenus(): void {
   const box = document.getElementById('loader-options');
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
-  const eff = baseLang(lang);
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
     <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
@@ -879,17 +931,11 @@ function renderLoaderOptions(): void {
     </button>`;
   const featuredBtn = loaderFeaturedPromo ? `
     <button type="button" class="loader-featured-btn" data-loader-opt="featured_story" data-timing="${loaderFeaturedPromo.timing}" aria-pressed="false">
-      <span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i>${loaderFeaturedPromo.loaderTitle[eff]}</span>
-      <span class="loader-featured-sub">${loaderFeaturedPromo.loaderSub[eff]}</span>
+      <span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i>${loaderFeaturedPromo.loaderTitle[lang]}</span>
+      <span class="loader-featured-sub">${loaderFeaturedPromo.loaderSub[lang]}</span>
     </button>` : '';
   const play = LOADER_MENUS.play;
 
-  const depthEl = document.getElementById('loader-depth');
-  if (depthEl) {
-    depthEl.innerHTML = LOADER_DEPTH
-      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
-      .join('<i class="loader-depth-break"> · </i>');
-  }
   actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${loaderTextOf('enter')}</span></button>`;
   // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
   box.innerHTML = `
@@ -904,14 +950,6 @@ function renderLoaderOptions(): void {
       </div>
       ${option('existing_platform')}${option('pilgrims_ascent')}${option('explore')}
     </div>`;
-  const licenseEl = document.getElementById('loader-license');
-  if (licenseEl) {
-    licenseEl.innerHTML = `<a href="/privacy" target="_blank" rel="noopener">${t(lang, 'privacyPolicy')}</a>`
-      + `<span aria-hidden="true"> · </span>`
-      + `<a href="/terms" target="_blank" rel="noopener">${t(lang, 'termsOfService')}</a>`
-      + `<span aria-hidden="true"> · </span>`
-      + `<a href="/LICENSE" target="_blank" rel="noopener">${t(lang, 'gplLicenseShort')}</a>`;
-  }
   box.hidden = false;
   actionsEl.hidden = false;
   syncLoaderOptions();
@@ -921,7 +959,6 @@ function renderLoaderOptions(): void {
 function syncLoaderOptions(): void {
   const loader = document.getElementById('loader');
   if (!loader || bypassLoaderPicker) return;
-  const eff = baseLang(lang);
   const enter = loader.querySelector<HTMLElement>('[data-loader-enter]');
   if (enter) {
     const chosen = pendingStartOption === 'default';
@@ -935,7 +972,7 @@ function syncLoaderOptions(): void {
     button.setAttribute('aria-pressed', String(chosen));
     if (id === 'featured_story') {
       const sub = button.querySelector('.loader-featured-sub');
-      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? loaderTextOf('opensSoon') : loaderFeaturedPromo.loaderSub[eff];
+      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? loaderTextOf('opensSoon') : loaderFeaturedPromo.loaderSub[lang];
       continue;
     }
     const sub = button.querySelector('.loader-opt-sub');
@@ -953,7 +990,9 @@ const QUALITY_STORAGE_KEY = 'tbhm_quality';
 let slowLoaderTimer: number | undefined;
 let slowLoaderBound = false;
 
+/** Fills the offer of the lighter view. Its live region reads it out, so it stays empty until the offer is due. */
 const syncSlowLoaderText = (): void => {
+  if (document.getElementById('loader-slow')?.hidden !== false) return;
   const hint = document.getElementById('loader-slow-hint');
   const btn = document.getElementById('loader-ultra-low');
   if (hint) hint.textContent = t(lang, 'loaderSlowHint');
@@ -1003,7 +1042,6 @@ function switchToUltraLowFromLoader(): void {
 }
 
 function initLoaderPicker(): void {
-  renderLoaderLang();
   const loader = document.getElementById('loader');
   if (!loader) return;
   const ultraBtn = document.getElementById('loader-ultra-low');
@@ -1036,8 +1074,8 @@ function initLoaderPicker(): void {
     if (!sel || !isLang(sel.value)) return;
     applyLoaderLang(sel.value);
   });
-  if (bypassLoaderPicker) return;
   renderLoaderOptions();
+  if (bypassLoaderPicker) return;
   void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
     if (document.body.classList.contains('is-ready')) return;
     const promo = featuredStoryForDate(gregorianToHebrew(liveNow(), true, liveTimeZone));
@@ -1074,7 +1112,6 @@ function initLoaderPicker(): void {
   window.addEventListener('keydown', (ev) => {
     if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
     if (ev.key === 'Escape' && openLoaderMenu) {
-      // The first Escape closes the menu, the second enters.
       const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
       openLoaderMenu = null;
       syncLoaderOptions();
@@ -1083,9 +1120,10 @@ function initLoaderPicker(): void {
       return;
     }
     if (!sceneLoadedForPicker) return;
-    const focused = (ev.target as HTMLElement | null)?.closest?.('button, a');
-    if (ev.key === 'Enter' && focused && loader.contains(focused)) return;
     if (ev.key === 'Enter' || ev.key === 'Escape') {
+      // A focused control keeps both keys: Enter presses it, and Escape closes the language menu.
+      const focused = (ev.target as HTMLElement | null)?.closest?.('button, a, select');
+      if (focused && loader.contains(focused)) return;
       ev.preventDefault();
       launchStartOption?.(pendingStartOption ?? 'default');
     }
@@ -1523,7 +1561,6 @@ async function boot(): Promise<Temple> {
 
   // Slow-load boot watchdog: offer one-tap switch to ultra_low after 5.5 s.
   if (initialQuality !== 'ultra_low' && !deterministic) {
-    syncSlowLoaderText();
     const btn = document.getElementById('loader-ultra-low');
     if (btn && !slowLoaderBound) {
       slowLoaderBound = true;
@@ -1532,9 +1569,9 @@ async function boot(): Promise<Temple> {
     slowLoaderTimer = window.setTimeout(() => {
       slowLoaderTimer = undefined;
       if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
-      syncSlowLoaderText();
       const box = document.getElementById('loader-slow');
       if (box) box.hidden = false;
+      syncSlowLoaderText();
     }, 5500);
   }
 
@@ -3040,6 +3077,13 @@ async function boot(): Promise<Temple> {
     ru: 'Загрузка:',
     es: 'Cargando',
   };
+  // A screen reader only follows a live region that was on the page before its text, so this one is there from the start.
+  const eraStatusEl = document.createElement('p');
+  eraStatusEl.id = 'era-status';
+  eraStatusEl.className = 'sr-only';
+  eraStatusEl.setAttribute('role', 'status');
+  eraStatusEl.setAttribute('aria-live', 'polite');
+  ui.appendChild(eraStatusEl);
   let eraVeilEl: HTMLDivElement | null = null;
   let eraVeilDelayTimer: number | undefined;
   let eraVeilToken = 0;
@@ -3052,6 +3096,7 @@ async function boot(): Promise<Temple> {
     if (!eraVeilEl) return;
     eraVeilEl.classList.remove('is-visible');
     eraVeilEl.hidden = true;
+    eraStatusEl.textContent = '';
   };
   const showEraVeil = (targetEra: TempleEraId, immediate: boolean): number => {
     const token = ++eraVeilToken;
@@ -3066,8 +3111,7 @@ async function boot(): Promise<Temple> {
         eraVeilEl = document.createElement('div');
         eraVeilEl.id = 'era-veil';
         eraVeilEl.className = 'era-veil';
-        eraVeilEl.setAttribute('role', 'status');
-        eraVeilEl.setAttribute('aria-live', 'polite');
+        eraVeilEl.setAttribute('aria-hidden', 'true');
         eraVeilEl.hidden = true;
         ui.appendChild(eraVeilEl);
       }
@@ -3093,6 +3137,9 @@ async function boot(): Promise<Temple> {
       card.append(heTitle, label, bar);
       eraVeilEl.appendChild(card);
       eraVeilEl.hidden = false;
+      eraStatusEl.lang = lang;
+      eraStatusEl.dir = eraVeilEl.dir;
+      eraStatusEl.textContent = label.textContent;
       void eraVeilEl.offsetWidth;
       eraVeilEl.classList.add('is-visible');
     };
@@ -6491,6 +6538,11 @@ async function boot(): Promise<Temple> {
     }
     return out;
   };
+  /** A save from the scene has no form to show its problem in, so a toast explains it. The words load with the first problem. */
+  const toastAccountError = async (code: string | null | undefined): Promise<void> => {
+    const { accountErrorText } = await import('./ui/accountShared');
+    hud.toast(accountErrorText(code, lang), 6000);
+  };
   const saveViewBookmark = async (title: string, note: string): Promise<boolean> => {
     const snap = getAccountSnapshot();
     if (snap.status !== 'signed_in') {
@@ -6862,8 +6914,9 @@ async function boot(): Promise<Temple> {
         void openAccountModal('views').catch(studyError);
         return;
       }
-      const eraTitle = TEMPLE_ERA_MAP[era][baseLang(lang)].name;
-      void saveViewBookmark(eraTitle, '').catch(studyError);
+      void saveViewBookmark(localizeEraName(lang, TEMPLE_ERA_MAP[era]), '').then((saved) => {
+        if (!saved) return toastAccountError(lastAccountError());
+      }).catch(studyError);
     },
     saveCurrentShittahQuick() {
       const snap = getAccountSnapshot();
@@ -6872,10 +6925,11 @@ async function boot(): Promise<Temple> {
         return;
       }
       void saveShittahPreset({
-        name: `${TEMPLE_ERA_MAP[era][baseLang(lang)].name} (${new Date().toLocaleDateString()})`,
+        name: `${localizeEraName(lang, TEMPLE_ERA_MAP[era])} (${new Intl.DateTimeFormat(DATE_LOCALES[lang], { dateStyle: 'medium' }).format(new Date())})`,
         options: currentShittahRecord(),
       }).then((res) => {
-        if (res.ok) hud.toast(t(lang, 'shittahSavedToast'), 3600);
+        if (!res.ok) return toastAccountError(res.error);
+        hud.toast(t(lang, 'shittahSavedToast'), 3600);
       }).catch(studyError);
     },
     applyCustomShittahPreset(options) {
@@ -6892,7 +6946,10 @@ async function boot(): Promise<Temple> {
       if (existing) {
         void openAccountModal('views').catch(studyError);
       } else {
-        void saveBookmark({ kind: 'source', sourceId, title, eraId: era }).then(() => hud.sync()).catch(studyError);
+        void saveBookmark({ kind: 'source', sourceId, title, eraId: era }).then((res) => {
+          hud.sync();
+          if (!res.ok) return toastAccountError(res.error);
+        }).catch(studyError);
       }
     },
     openArchStudio() { openKeilimStudio('soreg_warning_stone'); },
@@ -7340,6 +7397,15 @@ async function boot(): Promise<Temple> {
   syncLoaderLanguage = (next) => setLanguage(next);
   // Shared non-blocking account probe & inline reviewer bootstrap (zero duplicate /auth/me requests).
   accountUnsub = subscribeAccount(() => { hud.sync(); });
+  /** Settles once the page has opened. Until then #ui is inert: nobody sees a toast, and nothing in a window can take the focus. */
+  let markUiReady = (): void => {};
+  const uiReady = new Promise<void>((resolve) => { markUiReady = resolve; });
+  const openUi = (): void => {
+    document.body.classList.add('is-ready');
+    ui.inert = false;
+    if (loaderEl) loaderEl.inert = true;
+    markUiReady();
+  };
   const sharedTourParam = params.get('tour')?.trim() ?? '';
   const verifyEmailParam = params.get('verify_email')?.trim() ?? '';
   const resetPasswordParam = params.get('reset_password')?.trim() ?? '';
@@ -7356,17 +7422,22 @@ async function boot(): Promise<Temple> {
           cleanUrl.searchParams.delete('verify_email');
           window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
           const vRes = await verifyEmailToken(verifyEmailParam);
+          await uiReady;
+          if (inlineReviewerDisposed) return;
           hud.toast(t(lang, vRes.ok ? 'emailVerifiedToast' : 'emailVerifyFailedToast'), 5000);
         }
         if (resetPasswordParam) {
           const cleanUrl = new URL(window.location.href);
           cleanUrl.searchParams.delete('reset_password');
           window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          await uiReady;
+          if (inlineReviewerDisposed) return;
           void openAccountModal('account', { authMode: 'reset', resetToken: resetPasswordParam }).catch(studyError);
         }
         if (sharedTourParam) {
-          const sharedRes = await getSharedTour(sharedTourParam);
-          if (sharedRes.ok && sharedRes.tour && !inlineReviewerDisposed) {
+          const [sharedRes] = await Promise.all([getSharedTour(sharedTourParam), uiReady]);
+          if (inlineReviewerDisposed) return;
+          if (sharedRes.ok && sharedRes.tour) {
             const studio = await loadShiur();
             studio.startLesson(sharedRes.tour.lesson, { cloudShared: true });
           } else {
@@ -7407,6 +7478,13 @@ async function boot(): Promise<Temple> {
       hud.toast(t(lang, 'welcomeExploreToast'), 4500);
     }
   };
+  /** A shared link opened its story, vessel or source card while #ui was inert. Start the keyboard and the screen reader there. */
+  const focusLinkedSurface = (): void => {
+    if (ui.contains(document.activeElement)) return;
+    const surface = storyTheater?.active ? '[data-st-play]' : keilimUi?.active ? '.ki-close-btn' : null;
+    if (surface) ui.querySelector<HTMLElement>(surface)?.focus({ preventScroll: true });
+    else if (startSource) hud.focusSourceCard();
+  };
   let stage2Started = false;
   let triggerStage2: (() => void) | null = null;
   let pendingWebgpuFallbackToast = webgpuRequested && Boolean(webgpuFallbackReason);
@@ -7417,9 +7495,7 @@ async function boot(): Promise<Temple> {
   };
   const enterExperience = (choice: LoaderChoice): void => {
     if (choice !== 'live' && !(choice === 'default' && startLive)) deferredLiveCancelled = true;
-    document.body.classList.add('is-ready');
-    ui.inert = false;
-    if (loaderEl) loaderEl.inert = true;
+    openUi();
     flushWebgpuFallbackToast();
     if (choice === 'default') {
       if (startLive) goLive();
@@ -7590,9 +7666,8 @@ async function boot(): Promise<Temple> {
   window.addEventListener('pagehide', dismissWebglLostBanner);
 
   if (bypassLoaderPicker) {
-    document.body.classList.add('is-ready');
-    ui.inert = false;
-    if (loaderEl) loaderEl.inert = true;
+    openUi();
+    focusLinkedSurface();
     flushWebgpuFallbackToast();
     offerWalkthrough();
     triggerStage2?.();

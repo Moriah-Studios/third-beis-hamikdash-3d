@@ -839,7 +839,6 @@ export const FR_SHIUR_WORDS: Readonly<Record<string, string>> = {
   tabStarter: 'Chiourim prêts à l’emploi',
   tabBuilder: 'Créer / Modifier un chiour',
   libraryIntro: 'Lancez un chiour prêt à l’emploi, ou modifiez-le dans l’éditeur. Chaque chiour tient dans son propre lien : aucune connexion n’est requise.',
-  meta: '{0} arrêts · {1} défis',
   start: 'Démarrer le chiour',
   remix: 'Modifier dans l’éditeur',
   openLinkTitle: 'Ouvrir un chiour partagé',

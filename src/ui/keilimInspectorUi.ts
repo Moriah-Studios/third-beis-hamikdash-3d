@@ -14,7 +14,7 @@
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
-import { baseLang, getLocaleContent, localizeShittahControl } from '../data/i18n';
+import { baseLang, getLocaleContent, getLocaleKeliName, getLocaleKeliTitle, localizeShittahControl } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
@@ -30,6 +30,11 @@ import {
 } from '../builders/keilimInspector';
 import { scrollIntoContainer } from './scrollGuard';
 import { SHARE_ICON, buildKeilimShareUrl, encodeShittah, shareItem, shareLabel } from './shareLink';
+
+type NamedKli = (typeof INSPECTABLE_KEILIM)[number];
+/** A vessel's name in the language of the page. English and Hebrew live on the vessel, the other languages in their packs. */
+const fullName = (lang: Lang, kli: NamedKli): string => getLocaleKeliTitle(lang, kli.id) ?? kli.title[baseLang(lang)];
+const shortName = (lang: Lang, kli: NamedKli): string => getLocaleKeliName(lang, kli.id) ?? kli.shortTitle[baseLang(lang)];
 
 export type MobileDockMode = 'mini' | 'quick' | 'controls' | 'parts';
 
@@ -333,7 +338,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   const scrollSelectedPartIntoView = (): void => {
     if (!selectedPartId) return;
     const card = root.querySelector<HTMLElement>(`[data-ki-part-card="${CSS.escape(selectedPartId)}"]`);
-    scrollIntoContainer(card, card?.closest<HTMLElement>('.ki-parts-list'), { block: 'nearest', behavior: 'smooth', pad: 8 });
+    scrollIntoContainer(card, partsScroller(), { block: 'nearest', behavior: 'smooth', pad: 8 });
+  };
+
+  /** What scrolls in the parts panel: the list, or the whole panel on a phone on its side. */
+  const partsScroller = (): HTMLElement | null => {
+    const panel = root.querySelector<HTMLElement>('.ki-parts-panel');
+    return panel && getComputedStyle(panel).overflowY === 'auto' ? panel : root.querySelector<HTMLElement>('.ki-parts-list');
   };
 
   const scrollActiveVesselIntoView = (): void => {
@@ -370,7 +381,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }
 
     const prevControlsScroll = root.querySelector<HTMLElement>('.ki-controls')?.scrollTop ?? 0;
-    const prevPartsScroll = root.querySelector<HTMLElement>('.ki-parts-list')?.scrollTop ?? 0;
+    const prevPartsScroll = partsScroller()?.scrollTop ?? 0;
     const prevFocusEl = document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
       ? document.activeElement
       : null;
@@ -414,8 +425,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const compareActive = Boolean(compareId && pairedId && compareId === pairedId);
     const compareLegendHtml = compareActive && pairedKli
       ? `<div class="ki-compare-legend" role="status" aria-live="polite">
-          <span class="ki-compare-pill is-primary">${esc(isArchaeology ? t.compareArch : t.comparePrimary)}: ${esc(kli.shortTitle[eff])}</span>
-          <span class="ki-compare-pill is-secondary">${esc(isArchaeology ? t.comparePrimary : t.compareArch)}: ${esc(pairedKli.shortTitle[eff])}</span>
+          <span class="ki-compare-pill is-primary">${esc(isArchaeology ? t.compareArch : t.comparePrimary)}: ${esc(shortName(lang, kli))}</span>
+          <span class="ki-compare-pill is-secondary">${esc(isArchaeology ? t.comparePrimary : t.compareArch)}: ${esc(shortName(lang, pairedKli))}</span>
         </div>`
       : '';
 
@@ -430,13 +441,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const categoryHtml = KLI_CATEGORIES.map((group) => {
       const current = group === category;
       return `<button type="button" class="ki-category-btn${current ? ' is-active' : ''}" data-ki-category="${group.id}" aria-pressed="${current}">
-        ${esc(group.title[eff])}<span class="ki-category-count">${group.vessels.length}</span>
+        ${esc(getLocaleKeliName(lang, group.id) ?? group.title[eff])}<span class="ki-category-count">${group.vessels.length}</span>
       </button>`;
     }).join('');
     const vesselPillsHtml = category.vessels.map((id) => {
       const k = INSPECTABLE_KEILIM.find((item) => item.id === id)!;
       const isCurrent = k.id === kli.id;
-      return `<button type="button" class="ki-vessel-btn${isCurrent ? ' is-active' : ''}" data-ki-kli="${k.id}" aria-pressed="${isCurrent}">${esc(k.shortTitle[eff])}</button>`;
+      return `<button type="button" class="ki-vessel-btn${isCurrent ? ' is-active' : ''}" data-ki-kli="${k.id}" aria-pressed="${isCurrent}">${esc(shortName(lang, k))}</button>`;
     }).join('');
     const navRow = (name: string, label: string, buttons: string) => `
       <div class="ki-nav-row" dir="ltr">
@@ -557,7 +568,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <span class="ki-measure-pill">${formatMeasure(kli.measure[eff], eff, amahStandard, isArchaeology, true)}</span>
             </div>
             <h2 class="ki-title">
-              <span class="ki-title-main">${esc(kli.title[eff])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
+              <span class="ki-title-main">${esc(fullName(lang, kli))}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
             </h2>
             <div class="ki-mobile-sub-row">
               <p class="ki-mobile-sub"${isHe ? '' : ' lang="he"'}>${esc(mobileSubtitle)}</p>
@@ -570,7 +581,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
             ${options.onExportGlb ? `<button type="button" class="ki-action-btn ki-desktop-only" data-ki-export${exportingGlb ? ' disabled' : ''}>${esc(exportingGlb ? t.exportingGlb : t.exportGlb)}</button>` : ''}
             ${pairedKli ? `<button type="button" class="ki-action-btn ki-desktop-only${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
             <button type="button" class="ki-action-btn ki-action-gold ki-desktop-only" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
-            <button type="button" class="ki-action-btn ki-share-btn" data-ki-share aria-label="${esc(`${shareLabel(lang, 'share')}: ${kli.title[eff]}`)}" title="${esc(shareLabel(lang, 'shareKli'))}">${SHARE_ICON}<span class="ki-share-label">${esc(shareLabel(lang, 'share'))}</span></button>
+            <button type="button" class="ki-action-btn ki-share-btn" data-ki-share aria-label="${esc(`${shareLabel(lang, 'share')}: ${fullName(lang, kli)}`)}" title="${esc(shareLabel(lang, 'shareKli'))}">${SHARE_ICON}<span class="ki-share-label">${esc(shareLabel(lang, 'share'))}</span></button>
             <button type="button" class="ki-close-btn" data-ki-close aria-label="${esc(t.exitStudio)}" title="${esc(t.exitStudio)}">
               <span class="ki-close-label">${esc(t.exitStudio)}</span>
               <span class="ki-close-icon" aria-hidden="true">×</span>
@@ -777,7 +788,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     railObserver.observe(root.querySelector('.ki-header')!);
     const controlsEl = root.querySelector<HTMLElement>('.ki-controls');
     if (controlsEl && prevControlsScroll !== 0) controlsEl.scrollTop = prevControlsScroll;
-    const partsListEl = root.querySelector<HTMLElement>('.ki-parts-list');
+    const partsListEl = partsScroller();
     if (partsListEl && prevPartsScroll !== 0) partsListEl.scrollTop = prevPartsScroll;
     if (prevFocusEl) {
       let restored: HTMLElement | null = null;
@@ -829,9 +840,9 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }
 
     if (btn.hasAttribute('data-ki-share') && state) {
-      const { id, title } = state.kli;
+      const { kli } = state;
       const shittahParam = currentShittah ? encodeShittah(currentShittah) : '';
-      void shareItem(buildKeilimShareUrl({ kliId: id, explode: explodeVal, lang, shittahParam }), title[baseLang(lang)], lang);
+      void shareItem(buildKeilimShareUrl({ kliId: kli.id, explode: explodeVal, lang, shittahParam }), fullName(lang, kli), lang);
       return;
     }
 

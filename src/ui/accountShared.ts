@@ -4,6 +4,7 @@
  * `accountErrorText` has one explanation, in all six languages, for every error code the account API can send.
  * `scripts/test.mjs` checks the list against the Worker source.
  */
+import { DATE_LOCALES } from './dateLocales';
 import type { Lang } from '../data/i18n';
 
 const MESSAGES = {
@@ -410,7 +411,7 @@ export const SHARED_WORDS = {
 // Counts and dates in the language of the page, not of the browser
 // ---------------------------------------------------------------------------
 
-const INTL_LOCALES: Readonly<Record<Lang, string>> = { en: 'en-US', he: 'he-IL', yi: 'yi', fr: 'fr-FR', ru: 'ru-RU', es: 'es-ES' };
+const PLURAL_LOCALES: Readonly<Record<Lang, string>> = { en: 'en-US', he: 'he-IL', yi: 'yi', fr: 'fr-FR', ru: 'ru-RU', es: 'es-ES' };
 
 type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { readonly other: string };
 
@@ -423,17 +424,29 @@ const STOP_FORMS: Readonly<Record<Lang, PluralForms>> = {
   es: { one: '{0} parada', other: '{0} paradas' },
 };
 
+const CHALLENGE_FORMS: Readonly<Record<Lang, PluralForms>> = {
+  en: { one: '{0} challenge', other: '{0} challenges' },
+  he: { one: 'אתגר אחד', two: 'שני אתגרים', other: '{0} אתגרים' },
+  yi: { one: 'איין פראַגע', other: '{0} פראַגעס' },
+  fr: { one: '{0} défi', other: '{0} défis' },
+  ru: { one: '{0} задание', few: '{0} задания', many: '{0} заданий', other: '{0} задания' },
+  es: { one: '{0} desafío', other: '{0} desafíos' },
+};
+
+const countText = (table: Readonly<Record<Lang, PluralForms>>, count: number, lang: Lang): string =>
+  (table[lang][new Intl.PluralRules(PLURAL_LOCALES[lang]).select(count)] ?? table[lang].other).replace('{0}', String(count));
+
 /** "1 stop", "3 stops", "5 остановок". */
-export function stopCountText(count: number, lang: Lang): string {
-  const forms = STOP_FORMS[lang];
-  return (forms[new Intl.PluralRules(INTL_LOCALES[lang]).select(count)] ?? forms.other).replace('{0}', String(count));
-}
+export const stopCountText = (count: number, lang: Lang): string => countText(STOP_FORMS, count, lang);
+
+/** "1 challenge", "4 challenges", "4 задания". */
+export const challengeCountText = (count: number, lang: Lang): string => countText(CHALLENGE_FORMS, count, lang);
 
 /** A date, with the time of day unless `dateOnly`. Empty for a value that is not a date. */
 export function accountDateText(iso: string | null | undefined, lang: Lang, dateOnly = false): string {
   const date = new Date(iso ?? '');
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat(INTL_LOCALES[lang], dateOnly ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(DATE_LOCALES[lang], dateOnly ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 // ---------------------------------------------------------------------------

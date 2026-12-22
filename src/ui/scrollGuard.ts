@@ -51,7 +51,8 @@ export function scrollIntoContainer(
     } else if (tRect.top < cRect.top + pad) {
       deltaY = tRect.top - (cRect.top + pad);
     } else if (tRect.bottom > cRect.bottom - pad) {
-      deltaY = tRect.bottom - (cRect.bottom - pad);
+      // A target taller than the container shows its start, not its end.
+      deltaY = Math.min(tRect.bottom - (cRect.bottom - pad), tRect.top - (cRect.top + pad));
     }
   }
 

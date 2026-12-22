@@ -24,11 +24,13 @@ import {
   RU_CONTEXT_PINS,
   RU_CUTAWAY,
   RU_ERA_COMPARISON,
+  RU_KEILIM_NAMES,
   RU_KEILIM_UI,
   RU_MINIMAP_UI,
   RU_MINIMAP_ZONES,
   RU_SCALE_REF,
 } from './ruOverlays';
+import { RU_STARTER_SHIURIM } from './ruStarterShiurim';
 import type { LocaleContentPack } from './types';
 
 export * from './ruContentUi';
@@ -53,11 +55,13 @@ export const LOCALE_CONTENT: LocaleContentPack = {
   compareBarWords: RU_COMPARE_BAR_WORDS,
   commandPaletteWords: RU_COMMAND_PALETTE_WORDS,
   shiurWords: RU_SHIUR_WORDS,
+  starterShiurim: RU_STARTER_SHIURIM,
   miscUi: RU_MISC_UI,
   shittahSummaries: RU_SHITTAH_SUMMARIES,
   eras: RU_ERAS,
   sourceTitles: RU_SOURCE_TITLES,
   keilimUi: RU_KEILIM_UI,
+  keilimNames: RU_KEILIM_NAMES,
   minimapZones: RU_MINIMAP_ZONES,
   minimapUi: RU_MINIMAP_UI,
   certaintyLens: RU_CERTAINTY_LENS,

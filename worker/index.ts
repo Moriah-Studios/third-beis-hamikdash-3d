@@ -2195,6 +2195,21 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   const safeNextJson = JSON.stringify(safeNext).replace(/</g, '\\u003c');
   const cspNonce = randomBase64Url(16);
   const loginHref = `${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(safeNext)}&email_consent=1`;
+  const nextPathname = safeNext.split(/[?#]/)[0] ?? '';
+  const forAdmin = nextPathname === ADMIN_PATH || nextPathname === ADMIN_SLASH_PATH;
+  const gate = forAdmin
+    ? {
+        page: 'Admin Console',
+        heading: 'Admin Console',
+        sub: 'Sign in with an administrator account to manage users and feedback.',
+        resetNext: ADMIN_PATH,
+      }
+    : {
+        page: 'Translation Review',
+        heading: 'Language Review Workbench',
+        sub: 'Sign in to review translations and suggest edits for your assigned languages.',
+        resetNext: TRANSLATE_PATH,
+      };
   const passwordFormHtml = opts.passwordEnabled
     ? `<div class="tabs" role="group" aria-label="Sign in options">
         <button type="button" class="tab" id="mode-login" aria-pressed="true">Sign in</button>
@@ -2439,7 +2454,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
               credentials: 'same-origin',
-              body: JSON.stringify({ email, next: '/translate' }),
+              body: JSON.stringify({ email, next: '${gate.resetNext}' }),
             });
             const data = await resp.json().catch(() => ({}));
             forgotMsg.hidden = false;
@@ -2480,7 +2495,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
               resetErr.textContent = messages[data.error] || 'Could not reset password. Please try again.';
               return;
             }
-            window.location.assign(nextUrl.split('?')[0] || '/translate');
+            window.location.assign(nextUrl.split('?')[0] || '${gate.resetNext}');
           } catch {
             resetErr.hidden = false;
             resetErr.textContent = 'Network error. Please try again.';
@@ -2550,7 +2565,7 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Sign In · Translation Review · Third Beis HaMikdash</title>
+  <title>Sign In · ${gate.page} · Third Beis HaMikdash</title>
   <style>
     *,*::before,*::after{box-sizing:border-box}
     [hidden]{display:none!important}
@@ -2585,14 +2600,16 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
     .back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;margin-top:12px;color:#c9bfa9;font-size:.88rem;text-decoration:none}
     .back:hover{color:#e2b65a;text-decoration:underline}
     .link-btn{background:none;border:0;color:#e2b65a;font:500 .88rem/1 system-ui,-apple-system,sans-serif;cursor:pointer;min-height:36px;padding:4px 8px;text-decoration:underline;justify-self:center}
-    @media (max-height:450px){body{padding:12px}main{padding:18px 22px}.tab,input,.pw-toggle,.back{min-height:36px}.btn{min-height:40px}.sub{margin-bottom:12px}}
+    @media (max-height:450px){body{padding:12px}main{padding:18px 22px}.sub{margin-bottom:12px}}
+    @media (max-height:450px) and (pointer:fine){.tab,input,.pw-toggle,.back{min-height:36px}.btn{min-height:40px}}
+    @media (pointer:coarse){.link-btn{min-height:44px}}
   </style>
 </head>
 <body>
   <main>
     <p class="kicker">Third Beis HaMikdash</p>
-    <h1>Language Review Workbench</h1>
-    <p class="sub">Sign in to review translations and suggest edits for your assigned languages.</p>
+    <h1>${gate.heading}</h1>
+    <p class="sub">${gate.sub}</p>
     ${passwordFormHtml}
     ${dividerHtml}
     ${googleHtml}
@@ -2633,6 +2650,7 @@ function reviewErrorHtml(
     unsubscribe_failed: ['We could not unsubscribe you', 'Something went wrong on our side and your email preferences did not change. Please try the link again.'],
     server_error: ['Something went wrong', 'The page could not be loaded. Please try again.'],
     auth_lookup_failed: ['Something went wrong', 'We could not check your account. Please try again.'],
+    admin_required: ['Administrator access required', 'The account you are signed in with is not an administrator. To open the Admin Console, sign out and sign in with an administrator account.'],
   };
   const [title, body] = messages[code] ?? ['Access denied', 'This page requires authorized access.'];
   // Return people to the page they started from; without a valid sign-in cookie that is the home page, never /translate.
@@ -2640,6 +2658,32 @@ function reviewErrorHtml(
   const retryConsent = retryTx?.emailConsent === true ? '&amp;email_consent=1' : '';
   const retry = code === 'oauth_cancelled' || code === 'oauth_failed' || code === 'oauth_state_invalid' || code === 'id_token_invalid'
     ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(retryNext)}${retryConsent}">Try signing in again</a></p>`
+    : '';
+  // Signing out needs a same-origin POST, so this page alone carries one nonce-guarded script.
+  const canSignOut = code === 'admin_required';
+  const cspNonce = canSignOut ? randomBase64Url(16) : '';
+  const signOut = canSignOut
+    ? `<p><button type="button" id="sign-out">Sign out</button></p>
+    <p id="sign-out-status" role="status"></p>
+    <script nonce="${cspNonce}">
+      (() => {
+        const button = document.getElementById('sign-out');
+        const status = document.getElementById('sign-out-status');
+        button.addEventListener('click', async () => {
+          if (button.getAttribute('aria-disabled') === 'true') return;
+          button.setAttribute('aria-disabled', 'true');
+          status.textContent = 'Signing out…';
+          try {
+            const resp = await fetch('${AUTH_LOGOUT_PATH}', { method: 'POST', credentials: 'same-origin' });
+            if (!resp.ok) throw new Error('sign_out_failed');
+            window.location.assign('${ADMIN_PATH}');
+          } catch {
+            button.removeAttribute('aria-disabled');
+            status.textContent = 'Could not sign out. Please try again.';
+          }
+        });
+      })();
+    </script>`
     : '';
   const html = `<!doctype html>
 <html lang="en">
@@ -2653,7 +2697,10 @@ function reviewErrorHtml(
     main{max-width:460px;padding:28px;border:1px solid rgba(226,182,90,.35);border-radius:10px;background:#15120f}
     h1{margin:0 0 10px;font-size:1.35rem;color:#e2b65a}
     p{margin:0 0 16px;line-height:1.55;color:#d6ccb6}
-    a{color:#e2b65a;display:inline-flex;align-items:center;min-height:44px}
+    a,button{color:#e2b65a;display:inline-flex;align-items:center;min-height:44px}
+    button{padding:0 18px;border:1px solid rgba(226,182,90,.45);border-radius:8px;background:transparent;font:inherit;cursor:pointer}
+    button:hover{background:rgba(226,182,90,.12)}
+    :focus-visible{outline:2px solid #e2b65a;outline-offset:2px}
   </style>
 </head>
 <body>
@@ -2661,6 +2708,7 @@ function reviewErrorHtml(
     <h1>${title}</h1>
     <p>${body}</p>
     ${retry}
+    ${signOut}
     <p><a href="/">Return to The Third Beis HaMikdash</a></p>
   </main>
 </body>
@@ -2675,6 +2723,9 @@ function reviewErrorHtml(
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      ...(canSignOut
+        ? { 'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${cspNonce}'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` }
+        : {}),
     },
   });
 }
@@ -3462,7 +3513,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (!(await withinNamedRateLimit('forgot_email', email, EMAIL_SEND_ADDR_RATE_LIMIT))) {
         return json({ ok: false, error: 'rate_limited' }, 429, secHeaders);
       }
-      const nextRaw = typeof input.next === 'string' && input.next.startsWith('/translate') ? '/translate' : '/';
+      const nextRaw = input.next === ADMIN_PATH ? ADMIN_PATH : (typeof input.next === 'string' && input.next.startsWith('/translate') ? '/translate' : '/');
       const dbUser = await env.DB.prepare('SELECT id, display_name FROM users WHERE email = ? LIMIT 1')
         .bind(email).first<{ id: number; display_name: string }>();
       // Always respond 200 ok:true regardless of whether email exists (anti-enumeration).

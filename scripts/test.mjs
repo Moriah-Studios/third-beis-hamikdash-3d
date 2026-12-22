@@ -14455,6 +14455,7 @@ async function main() {
     await checkUxAuditWave4(vite);
     await checkMountGrounding(vite);
     await checkAdminUsersDashboard(vite);
+    await checkAccountsSharingLoaderAdminUx(vite);
     await checkLodHysteresis(vite);
     await checkPersistentImmutableAssetCache();
     await checkArchitectureGeometryCache(vite);
@@ -18632,7 +18633,8 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
     }
 
     // 3. Deep content parity against yi* schema templates & live catalogs
-    assertSchema(`${lang}.CONTENT`, lc, yiContent.LOCALE_CONTENT);
+    // `starterShiurim` is optional: only Russian has it, and Yiddish shows the Hebrew of the lessons.
+    assertSchema(`${lang}.CONTENT`, lc, yiContent.LOCALE_CONTENT, new Set(['starterShiurim']));
     // Yiddish also covers the bilingual entries of sources.ts. `untranslatedSourceSummaries` in ratchet.json counts those that fr, ru and es still lack.
     assertSchema(`${lang}.SOURCES`, ls, Object.fromEntries(
       Object.entries(yiSources.LOCALE_SOURCES).filter(([id]) => Object.hasOwn(ls, id) || sourcesMod.SOURCE_ENTRIES.some((e) => e.id === id)),
@@ -23783,6 +23785,193 @@ async function checkMountGrounding(vite) {
   console.log(`  PASS  walls closed from under the lowest to over the highest terrain, ${freeEdges.length / 2} collar edges seated, tunnels open, paving laid once, stream banked`);
 }
 
+/** The 34 findings of the 10-persona review of accounts, sharing, the opening screen and /admin. */
+async function checkAccountsSharingLoaderAdminUx(vite) {
+  console.log('\nUI/UX Review: Accounts, Easy Sharing, Opening Screen & /admin');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
+  const LATIN = /\p{Script=Latin}/u;
+  const mainSrc = read('src/main.ts');
+  const mainCss = read('src/styles/main.css');
+  const adminSrc = read('src/admin/main.ts');
+  const adminCss = read('src/styles/admin.css');
+  const order = (src, ...parts) => parts.reduce((from, part) => {
+    const at = src.indexOf(part, from);
+    assert.ok(at >= 0, `Expected ${JSON.stringify(part)} after offset ${from}`);
+    return at + part.length;
+  }, 0);
+
+  // ---- Opening screen and shared links ----
+  const bypass = /const bypassLoaderPicker = [^;]+;/.exec(mainSrc)[0];
+  const ownPurpose = /const OWN_PURPOSE = [^;]+;/.exec(read('src/ui/onboarding.ts'))[0];
+  for (const name of ['tour', 'verify_email', 'reset_password']) {
+    assert.ok(bypass.includes(`params.has('${name}')`), `?${name}= must skip the opening menu`);
+    assert.ok(ownPurpose.includes(`'${name}'`), `?${name}= must not open the first-visit card`);
+  }
+  // The text of the loader is written before the early return, also on a link that skips the menu.
+  order(mainSrc, 'function renderLoaderOptions(): void {', 'renderLoaderText();', 'renderLoaderMenus();', 'function renderLoaderMenus(): void {', '|| bypassLoaderPicker) return;');
+  order(mainSrc, 'function initLoaderPicker(', 'renderLoaderOptions();\n  if (bypassLoaderPicker) return;');
+  // #ui is inert until the page opens, so a toast or a window that needs the focus waits for that.
+  order(mainSrc, 'await verifyEmailToken(verifyEmailParam);', 'await uiReady;', "'emailVerifiedToast'");
+  order(mainSrc, "searchParams.delete('reset_password')", 'await uiReady;');
+  assert.ok(mainSrc.includes('Promise.all([getSharedTour(sharedTourParam), uiReady])'), 'A shared tour must open after the page does');
+  order(mainSrc, 'openUi();\n', 'focusLinkedSurface();');
+  assert.ok(mainSrc.includes(".closest?.('button, a, select')"), 'Enter and Escape on the language menu must not start the app');
+  order(mainSrc, 'function langPickedBeforeBoot()', 'option.defaultSelected', 'const picked = langPickedBeforeBoot();');
+  order(mainSrc, "eraStatusEl.setAttribute('role', 'status');", 'ui.appendChild(eraStatusEl);');
+  assert.equal(mainSrc.split('return toastAccountError(').length - 1, 3, 'Each quick save must show why it failed');
+  order(read('index.html'), 'id="loader-slow-live"', 'role="status"', 'id="loader-slow"');
+  const baseCss = read('src/styles/base.css');
+  assert.match(baseCss, /\.loader-top\s*\{[^}]*minmax\(0, 1fr\)/, 'The opening screen must not be wider than a phone');
+  assert.match(baseCss, /\.loader-ultra-low-btn\s*\{[^}]*max-width: 100%/);
+
+  // A source card is written anew when its full text arrives. The focused control must get the focus back.
+  assert.ok(read('src/ui/hud.ts').split('holdFocus(').length - 1 >= 1 && read('src/ui/hud.ts').includes('focusSourceCard'), 'hud.ts must hold the focus of a source card');
+
+  // ---- Share links ----
+  const { shiurShareUrl, shiurIssues, decodeShiurHash } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
+  const { STARTER_SHIURIM } = await vite.ssrLoadModule('/src/data/curricula.ts');
+  const lesson = STARTER_SHIURIM[0];
+  const shared = new URL(shiurShareUrl(lesson, 'https://mikdash.app/?quality=ultra_low&live=0&tour=abc&reset_password=secret&lang=fr#old', 'ru'));
+  assert.equal(shared.origin + shared.pathname, 'https://mikdash.app/');
+  assert.deepEqual([...shared.searchParams], [['lang', 'ru']], 'A tour link must carry the language and none of the sender’s other settings');
+  assert.equal(decodeShiurHash(shared.hash).title.en, lesson.title.en);
+  assert.equal(new URL(shiurShareUrl(lesson, 'https://mikdash.app/?live=0&lang=he')).search, '?lang=he');
+  assert.equal(new URL(shiurShareUrl(lesson, 'https://mikdash.app/?live=0')).search, '');
+
+  // Each problem names the field to correct.
+  const draft = structuredClone(lesson);
+  draft.title.en = ' ';
+  draft.stops[0].note.en = '';
+  draft.stops[1].title.en = '';
+  const issues = shiurIssues(draft);
+  assert.deepEqual(issues.map(({ stop, field }) => [stop, field]), [[null, 'titleEn'], [1, 'noteEn'], [2, 'stopTitleEn']]);
+  const studioSrc = read('src/ui/shiurStudio.ts');
+  for (const field of ['titleEn', 'stopTitleEn', 'noteEn', 'promptEn', 'explainEn', 'choiceEn', 'addTarget']) {
+    assert.match(studioSrc, new RegExp(`(pairFields|textField)\\('${field}'|\\}, '${field}'\\)`), `The tour builder has no field ${field}`);
+  }
+  assert.ok(studioSrc.includes("setAttribute('aria-invalid', 'true')"), 'A missing field must be marked');
+  assert.ok(studioSrc.includes("focusAction('copy-short')"), 'After a short link is made, the focus goes to its copy button');
+  assert.ok(studioSrc.includes('askingToLeave') && studioSrc.includes('hasProgress'), 'Escape must ask before it drops the answers of a learner');
+
+  // ---- Words, plurals and dates ----
+  const { stopCountText, challengeCountText, accountDateText } = await vite.ssrLoadModule('/src/ui/accountShared.ts');
+  const { DATE_LOCALES } = await vite.ssrLoadModule('/src/ui/dateLocales.ts');
+  const ru = (fn) => [1, 2, 4, 5, 11, 21, 22, 25].map((n) => fn(n, 'ru'));
+  assert.deepEqual(ru(stopCountText), ['1 остановка', '2 остановки', '4 остановки', '5 остановок', '11 остановок', '21 остановка', '22 остановки', '25 остановок']);
+  assert.deepEqual(ru(challengeCountText), ['1 задание', '2 задания', '4 задания', '5 заданий', '11 заданий', '21 задание', '22 задания', '25 заданий']);
+  assert.equal(challengeCountText(1, 'en'), '1 challenge');
+  assert.equal(challengeCountText(4, 'en'), '4 challenges');
+  for (const lang of ['he', 'yi']) {
+    for (const n of [1, 2, 7]) assert.ok(!LATIN.test(stopCountText(n, lang) + challengeCountText(n, lang)));
+    for (let month = 0; month < 12; month += 1) {
+      const text = new Intl.DateTimeFormat(DATE_LOCALES[lang], { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(2026, month, 9, 15, 5));
+      assert.ok(!LATIN.test(text), `${lang} date has Latin letters: ${text}`);
+    }
+    assert.ok(!LATIN.test(accountDateText('2026-12-09T10:00:00Z', lang)));
+  }
+
+  const i18n = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { RU_STARTER_SHIURIM } = await vite.ssrLoadModule('/src/data/locales/ruStarterShiurim.ts');
+  const starterText = new Set();
+  const collect = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.en === 'string' && typeof node.he === 'string') starterText.add(node.en);
+    for (const value of Object.values(node)) collect(value);
+  };
+  collect(STARTER_SHIURIM);
+  assert.ok(starterText.size > 60);
+  assert.deepEqual([...starterText].filter((en) => !/[А-я]/.test(RU_STARTER_SHIURIM[en] ?? '')), [], 'A line of a built-in Shiur has no Russian text');
+  assert.deepEqual(Object.keys(RU_STARTER_SHIURIM).filter((en) => !starterText.has(en)), [], 'A Russian line belongs to no built-in Shiur');
+
+  const live = await vite.ssrLoadModule('/src/data/liveSchedule.ts');
+  const promos = new Map();
+  for (const month of [4, 5, 7, 10]) {
+    for (let day = 1; day <= 29; day += 1) {
+      const promo = live.featuredStoryForDate({ month, day, dayOfWeek: 2, isShabbos: false });
+      if (promo) promos.set(`${promo.storyId}:${promo.timing}`, promo);
+    }
+  }
+  assert.ok(promos.size >= 7, `Expected every fast-day promo, found ${[...promos.keys()]}`);
+  for (const [key, promo] of promos) {
+    for (const text of [promo.loaderTitle, promo.loaderSub]) {
+      assert.deepEqual(Object.keys(text).sort(), [...LANGS].sort(), `${key} is not in all 6 languages`);
+      assert.equal(new Set(Object.values(text)).size, LANGS.length, `${key} repeats a text instead of translating it`);
+      assert.ok(!LATIN.test(text.he + text.yi), `${key} has Latin letters in Hebrew or Yiddish`);
+    }
+  }
+
+  // Every shelf and vessel of the Keilim Studio has a name in each language, and the studio uses it.
+  const { INSPECTABLE_KEILIM, KLI_CATEGORIES } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
+  const ids = [...KLI_CATEGORIES.map(({ id }) => id), ...INSPECTABLE_KEILIM.map(({ id }) => id)];
+  for (const lang of ['yi', 'fr', 'ru', 'es']) {
+    await i18n.ensureLocalePack(lang);
+    const { keilimNames } = i18n.getLocaleContent(lang);
+    assert.deepEqual(Object.keys(keilimNames).sort(), [...new Set(ids)].sort(), `${lang} vessel names do not match the studio`);
+    for (const { id, title } of INSPECTABLE_KEILIM) {
+      const full = i18n.getLocaleKeliTitle(lang, id);
+      assert.ok(full && keilimNames[id].trim(), `${lang} has no name for ${id}`);
+      if (lang === 'yi') assert.ok(!LATIN.test(full + keilimNames[id]), `yi name of ${id} has Latin letters`);
+      if (lang === 'ru') assert.ok(/[А-я]/.test(full) && /[А-я]/.test(keilimNames[id]) && full !== title.en, `ru name of ${id} is not Russian`);
+    }
+  }
+  assert.ok(read('src/ui/keilimInspectorUi.ts').includes('getLocaleKeliTitle('));
+
+  // ---- Touch sizes ----
+  const rulesIn = (css, media) => css.split(media).slice(1).map((rest) => {
+    let depth = 1;
+    for (let i = 0; i < rest.length; i += 1) {
+      if (rest[i] === '{') depth += 1;
+      if (rest[i] === '}' && --depth === 0) return rest.slice(0, i);
+    }
+    return rest;
+  }).join('\n');
+  const coarse = rulesIn(mainCss, '@media (pointer: coarse) {');
+  for (const selector of [/\.hud \.src-report \{[^}]*min-height: 44px/, /\.hud \.src-back \{ min-height: 44px/, /\.src-sub > summary \{[^}]*min-height: 44px/, /\.st-commentary-toggle \{ min-height: 44px/]) {
+    assert.match(coarse, selector, 'A source card or story control is under 44px on touch');
+  }
+  // A phone on its side matches these windows too, so sizes under 44px need a mouse.
+  for (const media of ['@media (max-height: 500px) {', '@media (max-height: 520px) and (max-width: 960px) {', '@media (min-width: 821px) and (max-height: 700px) {']) {
+    for (const rule of rulesIn(mainCss, media).match(/[^{}]+\{[^{}]*\}/g) ?? []) {
+      if (!/\.(src-|story-theater|st-|ki-|hud-drawer|shittah-|shittos-|choice-|dispute|today-card)/.test(rule)) continue;
+      assert.ok(!/min-height: (2[89]|3\d|4[0-3])px/.test(rule.replace(/\.(hud-drawer-head|ki-header-top) \{[^}]*\}/, '')), `${media} makes a control too small for a finger: ${rule.trim()}`);
+    }
+  }
+  assert.match(read('src/styles/passport.css'), /\.pp-item-text \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere/);
+  const { scrollIntoContainer } = await vite.ssrLoadModule('/src/ui/scrollGuard.ts');
+  const box = (top, bottom, extra = {}) => ({ getBoundingClientRect: () => ({ top, bottom, left: 0, right: 10, width: 10, height: bottom - top }), ...extra });
+  const scrolledBy = (target) => {
+    let moved = 0;
+    scrollIntoContainer(target, box(0, 200, { scrollHeight: 900, clientHeight: 200, scrollBy: (_x, y) => { moved = y; } }), { pad: 0 });
+    return moved;
+  };
+  assert.equal(scrolledBy(box(250, 300)), 100, 'A target that fits comes in at the lower edge');
+  assert.equal(scrolledBy(box(250, 700)), 250, 'A target taller than its box shows its start');
+
+  // ---- /admin ----
+  const { parseServerDate, utcTitle, replyErrorText } = await vite.ssrLoadModule('/src/admin/format.ts');
+  assert.equal(parseServerDate('2026-12-09 23:30:00').toISOString(), '2026-12-09T23:30:00.000Z', 'A database time is UTC');
+  assert.equal(parseServerDate('2026-12-09T23:30:00+02:00').toISOString(), '2026-12-09T21:30:00.000Z');
+  assert.equal(parseServerDate('not a date'), null);
+  assert.equal(utcTitle('2026-12-09 23:30:00'), '2026-12-09 23:30 UTC');
+  assert.match(replyErrorText('too_large', 413), /too long/);
+  assert.ok(adminSrc.includes('replyDialog.showModal();'), 'The reply must open in a modal dialog, which holds the focus');
+  order(adminSrc, 'function closeReplyModal(): void {', 'if (replySending) {', 'return;', 'replyDialog.close()');
+  order(adminSrc, 'const replyDrafts = new Map', 'replyDrafts.set(replyTarget.id, draft)', 'replyDrafts.get(item.id)');
+  assert.match(adminSrc, /setAttribute\('aria-disabled', 'true'\)/, 'A busy control must keep the focus');
+  assert.ok(!/font:[^;]*\d[^;]*\binherit\b/.test(adminCss + mainCss), '`font` with a size cannot also take `inherit`');
+  assert.match(rulesIn(adminCss, '@media (pointer: coarse) {'), /font-size: 16px/);
+  assert.ok(rulesIn(adminCss, '@media (forced-colors: active) {').includes('aria-pressed'));
+  order(adminCss, '\n.adm-btn,\n', '\n.adm-btn-danger {');
+
+  // ---- Account and passport windows ----
+  const accountSrc = read('src/ui/accountModal.ts');
+  order(accountSrc, 'const noteDrafts = new Map', 'restoreDrafts');
+  assert.ok(read('src/ui/passportModal.ts').includes('closeConfirmPrompt()'), 'Escape must close the reset question before the passport');
+
+  console.log('  PASS  shared-link boot, focus, 44px touch sizes, clean share links, 6-language words & dates, vessel names, and /admin drafts, UTC times & long replies');
+}
+
 async function checkAdminUsersDashboard(vite) {
   console.log('\nDedicated /admin Users Dashboard & Fail-Closed Admin API');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -23859,11 +24048,21 @@ async function checkAdminUsersDashboard(vite) {
   // 1. Unauthenticated requests are blocked (sign-in gate on /admin, 401 on API)
   const anonPage = await worker.fetch(new Request('https://mikdash.app/admin'), env);
   assert.ok(!(await anonPage.text()).includes('ASSET:/admin.html'), '/admin must not serve admin.html when unauthenticated');
+  // The sign-in page names the Admin Console, and the reviewers' page keeps its own name.
+  const gateOf = async (route) => (await (await worker.fetch(new Request(`https://mikdash.app${route}`), env)).text());
+  const adminGate = await gateOf('/admin');
+  assert.ok(adminGate.includes('<h1>Admin Console</h1>') && !adminGate.includes('Language Review Workbench'), '/admin must ask for an administrator, not a reviewer');
+  assert.ok((await gateOf('/translate')).includes('<h1>Language Review Workbench</h1>'));
   const anonApi = await worker.fetch(new Request('https://mikdash.app/api/admin/users'), env);
   assert.equal(anonApi.status, 401);
 
   // 2. Regular signed-in user gets 403 on /admin, /api/admin/users, and CSV export
-  assert.equal((await worker.fetch(new Request('https://mikdash.app/admin', { headers: { Cookie: userCookie } }), env)).status, 403);
+  const deniedPage = await worker.fetch(new Request('https://mikdash.app/admin', { headers: { Cookie: userCookie } }), env);
+  assert.equal(deniedPage.status, 403);
+  const deniedHtml = await deniedPage.text();
+  const deniedNonce = /<script nonce="([^"]+)">/.exec(deniedHtml)?.[1];
+  assert.ok(deniedHtml.includes('id="sign-out"') && deniedHtml.includes("'/auth/logout'"), 'The 403 page of /admin must let the visitor sign out and change accounts');
+  assert.ok(deniedNonce && deniedPage.headers.get('Content-Security-Policy').includes(`script-src 'nonce-${deniedNonce}'`), 'The sign-out script must run under a nonce');
   assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/users', { headers: { Cookie: userCookie } }), env)).status, 403);
   assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/users/export.csv', { headers: { Cookie: userCookie } }), env)).status, 403);
 
@@ -24020,6 +24219,21 @@ async function checkAdminUsersDashboard(vite) {
   }), emailEnv);
   assert.equal(spoofRes.status, 200);
   assert.equal(sentEmails[1].replyTo?.email, 'info@mikdash.app');
+  // The form allows 8,000 characters. In Hebrew or Russian, with line breaks, that is more than 16 KB of UTF-8.
+  const { REPLY_MAX_BODY_BYTES } = await vite.ssrLoadModule('/worker/adminApi.ts');
+  for (const line of ['תודה רבה על ההערה\n', 'Спасибо за замечание\n']) {
+    const message = line.repeat(500).slice(0, 7_999) + '!';
+    const body = JSON.stringify({ subject: line.trim(), message, replyTo: 'info@mikdash.app' });
+    assert.ok(message.length === 8_000 && Buffer.byteLength(body) > 14_500 && Buffer.byteLength(body) < REPLY_MAX_BODY_BYTES);
+    const longRes = await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+      body,
+    }), emailEnv);
+    assert.equal(longRes.status, 200, 'An 8,000-character Hebrew or Russian reply must be sent');
+    assert.ok(sentEmails.at(-1).text.includes(message.slice(0, 200)));
+  }
+  assert.ok(REPLY_MAX_BODY_BYTES >= 32_768, 'The reply body limit must hold 8,000 characters of 2 bytes, plus JSON escapes');
 
   // Cross-origin PATCH is blocked (403); same-origin PATCH updates status; CSV neutralizes formula; DELETE removes record
   assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}`, {

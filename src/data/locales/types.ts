@@ -171,11 +171,15 @@ export interface LocaleContentPack {
   readonly compareBarWords: Readonly<Record<string, string>>;
   readonly commandPaletteWords: Readonly<Record<string, string>>;
   readonly shiurWords: Readonly<Record<string, string>>;
+  /** Text of the built-in Shiurim, keyed by the exact English text. A string that is missing shows in English. */
+  readonly starterShiurim?: Readonly<Record<string, string>>;
   readonly miscUi: LocaleMiscUi;
   readonly shittahSummaries: Readonly<Record<string, readonly string[]>>;
   readonly eras: Readonly<Record<string, LocaleEraOverlay>>;
   readonly sourceTitles: Readonly<Record<string, string>>;
   readonly keilimUi: Readonly<Record<string, string>>;
+  /** Names of the Keilim Studio shelves and short names of its vessels, by id. */
+  readonly keilimNames: Readonly<Record<string, string>>;
   readonly minimapZones: Readonly<Record<string, { readonly name: string; readonly entryRule: string }>>;
   readonly minimapUi: Readonly<Record<string, string>>;
   readonly certaintyLens: Readonly<Record<string, string>>;

@@ -144,6 +144,7 @@ const WORDS = {
   deleteConfirmWord: { en: 'Type {0} to confirm', he: 'הקלידו {0} לאישור', yi: 'שרייבט {0} צו באַשטעטיגן', fr: 'Tapez {0} pour confirmer', ru: 'Введите {0} для подтверждения', es: 'Escriba {0} para confirmar' },
   deleteWord: { en: 'DELETE', he: 'מחיקה', yi: 'אויסמעקן', fr: 'SUPPRIMER', ru: 'УДАЛИТЬ', es: 'ELIMINAR' },
   deleteBtn: { en: 'Permanently delete', he: 'מחיקה סופית', yi: 'אויסמעקן אויף אייביג', fr: 'Supprimer définitivement', ru: 'Удалить навсегда', es: 'Eliminar definitivamente' },
+  unsavedText: { en: 'Not saved yet.', he: 'עדיין לא נשמר.', yi: 'נאָך ניט געהאַלטן.', fr: 'Pas encore enregistré.', ru: 'Ещё не сохранено.', es: 'Aún sin guardar.' },
   savedOk: { en: 'Saved.', he: 'נשמר.', yi: 'געהאַלטן.', fr: 'Enregistré.', ru: 'Сохранено.', es: 'Guardado.' },
   pwUpdated: { en: 'Password updated.', he: 'הסיסמה עודכנה.', yi: 'דער פּאַסוואָרד איז געביטן געוואָרן.', fr: 'Mot de passe mis à jour.', ru: 'Пароль обновлён.', es: 'Contraseña actualizada.' },
   errPwMismatch: { en: 'Passwords do not match.', he: 'הסיסמאות אינן תואמות.', yi: 'די פּאַסוואָרדן זיינען ניט גלייך.', fr: 'Les mots de passe ne correspondent pas.', ru: 'Пароли не совпадают.', es: 'Las contraseñas no coinciden.' },
@@ -404,9 +405,35 @@ export function createAccountModal(
   };
 
   const valueOf = (id: string): string => byId<HTMLInputElement | HTMLTextAreaElement>(id)?.value ?? '';
+  /**
+   * Text typed in a note or a title and not saved yet, by field id. It outlives a change of tab and closing the window,
+   * until it is saved or someone else signs in. Passwords are never kept here.
+   */
+  const noteDrafts = new Map<string, string>();
+  let draftsOwner = '';
+  const KEEPS_DRAFT = /^acct-(?:source-note-.+|view-title|view-note|preset-name|preset-note)$/;
+  const forgetDrafts = (): void => {
+    noteDrafts.clear();
+    draftsOwner = '';
+  };
+  /** Say under a field that the text brought back to it is not in the account. */
+  const markUnsaved = (node: HTMLElement): void => {
+    const id = `${node.id}-unsaved`;
+    if (byId(id)) return;
+    node.closest('.acct-field')?.append(el('p', { class: 'acct-hint', id }, t('unsavedText')));
+    describedBy(node, id, true);
+  };
+
   /** The text is saved: from now on the field shows what the account holds. */
   const settle = (...ids: string[]): void => {
-    for (const id of ids) delete byId(id)?.dataset.dirty;
+    for (const id of ids) {
+      noteDrafts.delete(id);
+      const node = byId(id);
+      if (!node) continue;
+      delete node.dataset.dirty;
+      byId(`${id}-unsaved`)?.remove();
+      describedBy(node, `${id}-unsaved`, false);
+    }
   };
   const empty = (...ids: string[]): void => {
     settle(...ids);
@@ -421,6 +448,11 @@ export function createAccountModal(
     if (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) return;
     node.dataset.dirty = 'true';
     if (node.id === 'acct-email') typedEmail = node.value;
+    if (KEEPS_DRAFT.test(node.id)) {
+      // An empty note is an edit too. An empty title or a new note is just an empty form.
+      if (node.value || node instanceof HTMLTextAreaElement) noteDrafts.set(node.id, node.value);
+      else noteDrafts.delete(node.id);
+    }
     if (node.hasAttribute('aria-invalid')) {
       node.removeAttribute('aria-invalid');
       describedBy(node, 'acct-error', false);
@@ -455,13 +487,24 @@ export function createAccountModal(
     }
   };
 
-  /** Draw a screen. Unsaved text and scroll position survive when it is the same screen as before. */
+  const restoreDrafts = (): void => {
+    for (const [id, value] of noteDrafts) {
+      const node = byId<HTMLInputElement | HTMLTextAreaElement>(id);
+      if (!node) continue;
+      node.value = value;
+      node.dataset.dirty = 'true';
+      markUnsaved(node);
+    }
+  };
+
+  /** Draw a screen. Unsaved text and scroll position survive when it is the same screen as before; notes always do. */
   const draw = (nextScreen: string, build: () => Node[]): void => {
     const same = nextScreen === screen;
     const typed = same ? typedFields() : [];
     const scroll = same ? body.scrollTop : 0;
     screen = nextScreen;
     body.replaceChildren(...build());
+    if (nextScreen.startsWith('tab-')) restoreDrafts();
     restoreFields(typed);
     body.scrollTop = scroll;
   };
@@ -997,9 +1040,11 @@ export function createAccountModal(
               'aria-describedby': titleId,
               onclick: () => {
                 void run(async () => {
-                  const res = await updateBookmark(bm.id, { note: valueOf(noteId) });
+                  const sent = valueOf(noteId);
+                  const res = await updateBookmark(bm.id, { note: sent });
                   if (!res.ok) { failWith(res.error, { payload_too_large: noteId, content_rejected: noteId }); return; }
-                  settle(noteId);
+                  // Text typed while the request was running is not in the account yet.
+                  if ((noteDrafts.get(noteId) ?? sent) === sent) settle(noteId);
                   setOk(t('savedOk'));
                 });
               },
@@ -1095,6 +1140,7 @@ export function createAccountModal(
     const clearPassport = byId<HTMLInputElement>('acct-clear-passport')?.checked ?? false;
     const res = await logoutAccount(allSessions, { clearPassport });
     if (!res.ok) { setError(t('stillSignedIn', errorText(res.error))); return; }
+    forgetDrafts();
     go(() => { authMode = 'login'; tab = 'tours'; });
     setOk(t('signedOutOk'));
   };
@@ -1285,6 +1331,9 @@ export function createAccountModal(
   };
 
   const drawSignedIn = (snap: AccountSnapshot): void => {
+    const owner = String(snap.user?.id ?? '');
+    if (owner !== draftsOwner) forgetDrafts();
+    draftsOwner = owner;
     drawHead(snap.user?.name || snap.user?.email || t('titleSignedIn'), {
       kicker: t('titleSignedIn'),
       avatar: userInitials(snap.user),

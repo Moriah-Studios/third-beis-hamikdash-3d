@@ -168,6 +168,7 @@
   background: rgba(0, 0, 0, 0.35);
 }
 .shiur-input:focus { border-color: var(--shiur-gold); }
+.shiur-input[aria-invalid='true'] { border-color: var(--shiur-bad); box-shadow: 0 0 0 1px var(--shiur-bad); }
 textarea.shiur-input { resize: vertical; min-height: 78px; }
 select.shiur-input { background: #1a1610; }
 .shiur-filter { min-height: 34px; }
