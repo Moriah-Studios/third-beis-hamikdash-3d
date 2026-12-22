@@ -18,6 +18,8 @@
   --z-hud-bar: 20;
   --z-tip: 22;
   --z-overlay-scene: 26;
+  /* The one-time sign-up card: over the controls and the labels of the scene, under every bar, drawer and window. */
+  --z-nudge: 27;
   --z-kedushah: 30;
   --z-tour: 31;
   --z-overlay-bar: 32;
@@ -61,7 +63,7 @@
   transition: opacity 150ms ease, border-color 150ms ease;
 }
 .hud:is([data-mode='hidden'], [data-mode='cinema']) > .hud-restore:hover { opacity: 1; border-color: var(--hud-gold); color: var(--hud-gold); }
-.hud[data-mode='cinema'] :is(.hud-top, .hud-timeline, .hud-drawer, .hud-toast, .hud-help, .hud-tip, .hud-live-row, .hud-live, .hud-live-more, .hud-live-promo, .hud-live-day, .hud-stage, .hud-stage-labels, .hud-pad, .fb-modal, .apps-modal, .measure-pill, .onb) { display: none; }
+.hud[data-mode='cinema'] :is(.hud-top, .hud-timeline, .hud-drawer, .hud-toast, .hud-help, .hud-tip, .hud-live-row, .hud-live, .hud-live-more, .hud-live-promo, .hud-live-day, .hud-stage, .hud-stage-labels, .hud-pad, .fb-modal, .apps-modal, .measure-pill, .onb, .signup-nudge) { display: none; }
 .hud [hidden] { display: none !important; }
 .hud[data-mode='full'] :is(.hud-vignette, .hud-bar) { display: none; }
 
@@ -9298,6 +9300,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   .ki-dock,
   .ki-mobile-mini,
   .onb-card,
+  .signup-nudge,
   .overheard-pill,
   .cmdp-backdrop,
   .ir-pill,
@@ -9355,6 +9358,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     .ki-dock,
     .ki-mobile-mini,
     .onb-card,
+    .signup-nudge,
     .overheard-pill,
     .cmdp-backdrop,
     .ir-pill,
@@ -9646,4 +9650,177 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
 @media (max-width: 820px), (max-height: 520px) and (max-width: 960px) {
   .ki-header .ki-share-btn { width: 44px; padding: 0; border-radius: 999px; }
   .ki-header .ki-share-label { display: none; }
+}
+
+/* ==========================================================================
+ * "Continue with Google" (src/ui/googleSignIn.ts), in the account window and on the sign-up card
+ * ========================================================================== */
+.acct-btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid rgba(224, 190, 90, 0.7);
+  border-radius: 6px;
+  background: #fdfaf2;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  color: #1f1a12;
+  font: 600 1rem/1.25 var(--font-ui);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.acct-btn-google:is(:hover, :focus-visible) {
+  border-color: var(--hud-gold);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(224, 190, 90, 0.55), 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.acct-btn-google:focus-visible { outline: 3px solid var(--hud-gold); outline-offset: 3px; }
+.acct-btn-google:active { background: #f1e9d6; }
+.acct-btn-google:lang(he), .acct-btn-google:lang(yi) { font-family: var(--font-hebrew); font-size: 1.12rem; }
+.acct-dialog[data-busy] .acct-btn-google { cursor: progress; }
+.acct-google-mark { display: block; flex: none; width: 20px; height: 20px; }
+
+/* ==========================================================================
+ * The one-time sign-up card (src/ui/signupNudge.ts). It has no backdrop, so the scene around it stays free.
+ * `data-spot` is the place that the script found free of controls: `main`, or else `alt`.
+ * ========================================================================== */
+.signup-nudge-layer { display: contents; }
+.signup-nudge {
+  position: absolute;
+  z-index: var(--z-nudge);
+  top: max(12px, env(safe-area-inset-top, 0px));
+  inset-inline-end: calc(var(--hud-edge) + var(--hud-rail-w) + 10px);
+  display: grid;
+  grid-template: 'title close' 'body body' 'google google' 'note note' 'legal legal' 'actions actions' / minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px 0;
+  box-sizing: border-box;
+  width: min(352px, calc(100% - 2 * var(--hud-edge)));
+  padding: 6px 6px 12px;
+  padding-inline: 16px;
+  border: 1px solid var(--hud-gold);
+  border-radius: 10px;
+  background-color: rgba(13, 11, 8, 0.94);
+  backdrop-filter: var(--panel-blur-md);
+  -webkit-backdrop-filter: var(--panel-blur-md);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+  color: var(--hud-ivory);
+  pointer-events: auto;
+}
+/* Beside the map, below the bar, in a window too low for both the card and the map. */
+.signup-nudge[data-spot='alt'] {
+  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 88px);
+  inset-inline-end: calc(var(--hud-edge) + var(--hud-rail-w) + 210px);
+}
+/* Whatever opens over the scene has the place at once. The script follows a moment later. */
+.hud:is(.has-drawer, .has-more, .has-era-menu) .signup-nudge,
+body:is(.story-active, .pt-active, .keilim-studio-active, .is-classroom, .shiur-active, .has-search, .has-walkthrough) .signup-nudge { display: none; }
+.signup-nudge-title { grid-area: title; margin: 0; font: 500 1.06rem/1.3 var(--font-display); letter-spacing: 0.01em; color: var(--hud-gold); text-wrap: balance; }
+.hud .signup-nudge-close {
+  grid-area: close;
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: -10px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font: 400 1.4rem/1 var(--font-ui);
+}
+.hud .signup-nudge-close:hover { border-color: var(--hud-hair); background: rgba(224, 190, 90, 0.12); }
+.signup-nudge-body { grid-area: body; margin: 0; font: 400 0.88rem/1.45 var(--font-ui); }
+.signup-nudge .acct-btn-google { grid-area: google; margin-top: 2px; }
+.signup-nudge-note { grid-area: note; margin: 0; font: 400 0.75rem/1.4 var(--font-ui); color: var(--hud-dim); }
+.signup-nudge-legal { grid-area: legal; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.signup-nudge-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--hud-gold);
+  font: 400 0.8rem/1.3 var(--font-ui);
+  text-decoration: underline;
+}
+.signup-nudge-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 8px; }
+.hud .signup-nudge-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--hud-hair);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  font: 500 0.86rem/1.25 var(--font-ui);
+}
+.hud .signup-nudge-btn:hover { border-color: var(--hud-gold); background: rgba(224, 190, 90, 0.16); }
+.hud .signup-nudge-btn.is-quiet { flex: 0 1 auto; border-color: transparent; background: transparent; color: var(--hud-dim); }
+.hud .signup-nudge-btn.is-quiet:hover { color: var(--hud-ivory); text-decoration: underline; }
+.hud .signup-nudge-btn.is-primary { border-color: var(--hud-gold); background: var(--hud-gold); color: #1a1409; font-weight: 600; }
+.hud .signup-nudge :is(button, a):focus-visible { outline: 2px solid var(--hud-gold); outline-offset: 2px; }
+.signup-nudge:is(:lang(he), :lang(yi)) :is(.signup-nudge-title, .signup-nudge-body, .signup-nudge-note, .signup-nudge-legal a, .signup-nudge-btn) { font-family: var(--font-hebrew); letter-spacing: 0; }
+.signup-nudge:is(:lang(he), :lang(yi)) .signup-nudge-title { font-size: 1.24rem; }
+.signup-nudge:is(:lang(he), :lang(yi)) .signup-nudge-body { font-size: 1rem; line-height: 1.4; }
+.signup-nudge:is(:lang(he), :lang(yi)) :is(.signup-nudge-note, .signup-nudge-legal a) { font-size: 0.88rem; line-height: 1.35; }
+.hud .signup-nudge:is(:lang(he), :lang(yi)) .signup-nudge-btn { font-size: 0.98rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .signup-nudge { animation: signup-nudge-in 240ms ease-out; }
+}
+@keyframes signup-nudge-in { from { opacity: 0; } }
+@media (pointer: coarse), (max-width: 820px) {
+  .signup-nudge-legal a { min-width: 44px; min-height: 44px; }
+  .signup-nudge { row-gap: 4px; }
+  .signup-nudge .acct-btn-google { margin-block: 4px; }
+}
+/* A phone or a tablet held upright: above the dock and whatever stands on it. */
+@media (max-width: 820px) and (min-height: 501px) {
+  .signup-nudge, .signup-nudge[data-spot='alt'] {
+    --nudge-under: calc(var(--hud-dock-h) + 73px);
+    top: auto;
+    bottom: var(--nudge-under);
+    inset-inline-end: var(--hud-edge);
+    width: min(400px, calc(100% - 2 * var(--hud-edge)));
+  }
+  /* The camera switch stands on the stage card. */
+  .hud.has-stage .signup-nudge { --nudge-under: calc(var(--hud-stage-bottom) + var(--hud-stage-h, 132px) + 73px); }
+  /* On foot the exit button and the thumb pad stand there. */
+  .hud.is-walking .signup-nudge { --nudge-under: 172px; }
+  .hud.is-walking.has-stage .signup-nudge { --nudge-under: calc(var(--hud-edge) + var(--hud-stage-h, 132px) + 174px); }
+  .signup-nudge[data-spot='alt'] .signup-nudge-body { display: none; }
+}
+/* A phone held sideways: two columns, in the corner between the camera switch and the rail, or above the stage card.
+ * The script measures the switch, because its width depends on the language. */
+@media (max-height: 500px) {
+  .signup-nudge, .signup-nudge[data-spot='alt'] {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    grid-template: 'title google close' 'note legal legal' 'note actions actions' / minmax(0, 1fr) minmax(0, 1.3fr) 44px;
+    gap: 0 12px;
+    inset-inline-end: calc(var(--hud-edge) + var(--hud-rail-w) + 10px + var(--nudge-pad, 0px));
+    width: min(534px, calc(100% - var(--hud-rail-w) - 2 * var(--hud-edge) - var(--nudge-beside, 262px) - var(--nudge-pad, 0px) - 18px));
+    padding-block: 6px;
+  }
+  .signup-nudge[data-spot='alt'] {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 46px);
+    bottom: auto;
+    inset-inline-end: calc(var(--hud-edge) + var(--hud-rail-w) + max(58px, var(--nudge-pad, 0px) + 10px));
+    width: min(488px, calc(100% - var(--hud-rail-w) - 2 * var(--hud-edge) - var(--nudge-beside, 262px) - max(58px, var(--nudge-pad, 0px) + 10px) - 8px));
+  }
+  /* From right to left, the thumb pad stands between the rail and the card. */
+  .hud[dir='rtl'].has-touch.is-walking .signup-nudge { --nudge-pad: 112px; }
+  .signup-nudge .acct-btn-google { gap: 8px; padding-inline: 6px; font-size: 0.88rem; }
+  .signup-nudge .acct-btn-google:is(:lang(he), :lang(yi)) { font-size: 1rem; }
+  .signup-nudge-note { align-self: start; line-height: 1.3; }
+  .signup-nudge-actions { flex-wrap: nowrap; gap: 4px; }
+  .hud .signup-nudge-btn { min-width: 0; padding-inline: 8px; }
+  .signup-nudge-body { display: none; }
+  .signup-nudge-title { font-size: 0.98rem; }
+  .signup-nudge:is(:lang(he), :lang(yi)) .signup-nudge-title { font-size: 1.1rem; }
+}
+@media (forced-colors: active) {
+  .signup-nudge, .acct-btn-google, .hud .signup-nudge-btn, .hud .signup-nudge-close { border-color: ButtonText; }
+  .hud .signup-nudge :is(button, a):focus-visible, .acct-btn-google:focus-visible { outline-color: Highlight; }
 }

@@ -43,7 +43,8 @@ import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { topDialog } from '../cinematic/flythrough';
 import { SHARED_WORDS, accountDateText, accountErrorText, copyToClipboard, stopCountText } from './accountShared';
-import { isNativeApp, saveOrShareFile } from '../platform';
+import { createGoogleButton } from './googleSignIn';
+import { saveOrShareFile } from '../platform';
 import { scrollIntoContainer } from './scrollGuard';
 
 export type AccountModalTab = 'tours' | 'views' | 'presets' | 'account';
@@ -83,7 +84,6 @@ const WORDS = {
   tabAccount: { en: 'Account & Sync', he: 'חשבון וסנכרון', yi: 'קאָנטע און סינק', fr: 'Compte et synchro', ru: 'Аккаунт и синхронизация', es: 'Cuenta y sincronización' },
   signIn: { en: 'Sign In', he: 'כניסה', yi: 'אַריינגיין', fr: 'Se connecter', ru: 'Войти', es: 'Entrar' },
   createAccount: { en: 'Create Account', he: 'יצירת חשבון', yi: 'מאַכן אַ קאָנטע', fr: 'Créer un compte', ru: 'Создать аккаунт', es: 'Crear cuenta' },
-  googleBtn: { en: 'Continue with Google', he: 'המשך עם חשבון גוגל', yi: 'ווייטער מיט גוגל', fr: 'Continuer avec Google', ru: 'Продолжить с Google', es: 'Continuar con Google' },
   or: { en: 'or', he: 'או', yi: 'אָדער', fr: 'ou', ru: 'или', es: 'o' },
   name: { en: 'Display name', he: 'שם תצוגה', yi: 'נאָמען', fr: 'Nom affiché', ru: 'Отображаемое имя', es: 'Nombre para mostrar' },
   email: { en: 'Email', he: 'דוא״ל', yi: 'אימעיל', fr: 'E-mail', ru: 'Эл. почта', es: 'Correo electrónico' },
@@ -521,6 +521,7 @@ export function createAccountModal(
     return () => {
       if (active.isConnected) return;
       const target = byId(active.id) ?? byId('acct-modal-title');
+      if (target && body.contains(target)) scrollIntoContainer(target, body, { block: 'nearest', pad: 14 });
       target?.focus({ preventScroll: true });
       if (caret && target?.id === active.id && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
         target.setSelectionRange(caret[0], caret[1]);
@@ -686,7 +687,9 @@ export function createAccountModal(
       const active = document.activeElement;
       if (!backdrop.contains(active) || active === backdrop || active === (ev.shiftKey ? first : last)) {
         ev.preventDefault();
-        (ev.shiftKey ? last : first)?.focus({ preventScroll: true });
+        const next = ev.shiftKey ? last : first;
+        if (next && body.contains(next)) scrollIntoContainer(next, body, { block: 'nearest', pad: 14 });
+        next?.focus({ preventScroll: true });
       }
     }
   };
@@ -832,6 +835,19 @@ export function createAccountModal(
     drawHead(reg ? t('createAccount') : t('titleSignedOut'), { kicker: t('kicker') });
     draw(reg ? 'register' : 'login', () => {
       const kids: Node[] = [];
+      // The quickest way in comes first, so that it is in view without scrolling, also on a phone.
+      if (snap.providers.google) {
+        kids.push(
+          createGoogleButton({
+            id: 'acct-google',
+            lang,
+            describedBy: 'acct-google-note',
+            onNative: () => { void run(async () => { if (!(await startNativeGoogleSignIn())) setError(errorText('oauth_failed')); }); },
+          }),
+          el('p', { class: 'acct-hint', id: 'acct-google-note' }, t('googleConsentNote')),
+          legalLinks());
+        if (snap.providers.password) kids.push(el('div', { class: 'acct-divider' }, el('span', {}, t('or'))));
+      }
       if (snap.providers.password) {
         kids.push(
           el('div', { class: 'acct-auth-tabs', role: 'group', 'aria-labelledby': 'acct-modal-title' },
@@ -857,25 +873,6 @@ export function createAccountModal(
           !reg && snap.emailConfigured
             ? el('button', { type: 'button', id: 'acct-forgot', class: 'acct-btn-link', onclick: () => go(() => { authMode = 'forgot'; }) }, t('forgotPassword'))
             : null));
-      }
-      if (snap.providers.google) {
-        const nextParam = encodeURIComponent(window.location.pathname + window.location.search);
-        if (snap.providers.password) kids.push(el('div', { class: 'acct-divider' }, el('span', {}, t('or'))));
-        kids.push(
-          el('a', {
-            class: 'acct-btn',
-            id: 'acct-google',
-            href: `/auth/google/login?next=${nextParam}&email_consent=1`,
-            'aria-describedby': 'acct-google-note',
-            onclick: (event: Event) => {
-              if (!isNativeApp()) return;
-              // Google does not allow its sign-in inside an app, so the app opens the browser.
-              event.preventDefault();
-              void run(async () => { if (!(await startNativeGoogleSignIn())) setError(errorText('oauth_failed')); });
-            },
-          }, t('googleBtn')),
-          el('p', { class: 'acct-hint', id: 'acct-google-note' }, t('googleConsentNote')),
-          legalLinks());
       }
       kids.push(el('p', { class: 'acct-hint' }, t('guestNote')));
       return kids;

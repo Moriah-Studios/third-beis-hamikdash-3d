@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { createMiniDom, MiniEvent } from './lib/miniDom.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
-import { checkNativeAuth, checkNativeProject, checkPlatformLayer } from './test-native-app.mjs';
+import { checkNativeAuth, checkNativeProject, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HAS_LATIN = /[A-Za-z]/;
@@ -14009,6 +14010,449 @@ async function checkPlaythroughRoutes(vite) {
   console.log('  PASS  roles, carried things and conversation topics fit each step');
 }
 
+/** Google comes first in the account window, and the sign-up card shows once, to a guest, beside the scene. */
+async function checkSignupInvitation(vite) {
+  console.log('\nGoogle sign-in first, and the one-time sign-up card');
+  const [account, progress, { createAccountModal }, { createSignupNudge, offersSignupNudge, SIGNUP_NUDGE_KEY }, { GOOGLE_BUTTON_TEXT }, { closeTopLayer }] = await Promise.all([
+    '/src/data/accountClient.ts', '/src/data/progressStore.ts', '/src/ui/accountModal.ts', '/src/ui/signupNudge.ts', '/src/ui/googleSignIn.ts', '/src/platform/closeTopLayer.ts',
+  ].map((file) => vite.ssrLoadModule(file)));
+  const LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
+  const BOTH = { password: true, google: true };
+  const GUEST = { ok: true, signedIn: false, authConfigured: true, emailConfigured: true, providers: BOTH };
+  const MEMBER = { ...GUEST, signedIn: true, user: { id: 7, sub: 'password:7', email: 'guest@example.org', name: 'Guest' }, authProvider: 'password' };
+  const settle = () => new Promise((done) => { setTimeout(done, 5); });
+  const until = async (done) => { for (let i = 0; i < 1000 && !done(); i++) await settle(); };
+  /** Every word that a visitor sees or hears in `node`. */
+  const wordsIn = (node) => [node.textContent, ...[node, ...node.querySelectorAll('*')].flatMap((n) => ['aria-label', 'title', 'placeholder'].map((name) => n.getAttribute(name) ?? ''))].join(' ');
+  /** Runs `play` on a page of its own, with the answers of `/auth/me` in `server.me`. */
+  const onPage = async ({ query = '', me = GUEST }, play) => {
+    const dom = createMiniDom({ url: `https://mikdash.app/${query && `?${query}`}` });
+    const server = { me, asked: [] };
+    const fetchMe = async (url) => {
+      server.asked.push(String(url));
+      return server.me ? Response.json(server.me) : new Response('{}', { status: 503 });
+    };
+    await withGlobals({ ...dom.globals, fetch: fetchMe }, async () => {
+      progress.resetPassport();
+      await account.initAccountSession({ loadData: false });
+      await play({ ...dom, server });
+      progress.resetPassport();
+      server.me = GUEST;
+      await account.initAccountSession({ loadData: false });
+    });
+  };
+  const checkGoogleButton = (button, lang, address) => {
+    assert.equal(button.localName, 'a');
+    assert.ok(button.classList.contains('acct-btn-google'));
+    assert.equal(button.textContent, GOOGLE_BUTTON_TEXT[lang]);
+    assert.equal(button.getAttribute('href'), `/auth/google/login?next=${encodeURIComponent(address)}&email_consent=1`);
+    const [mark, ...more] = button.querySelectorAll('svg');
+    assert.equal(more.length, 0);
+    assert.equal(mark.namespaceURI, 'http://www.w3.org/2000/svg');
+    assert.equal(mark.getAttribute('aria-hidden'), 'true');
+    assert.deepEqual(mark.children.map((p) => p.getAttribute('fill')).sort(), ['#34A853', '#4285F4', '#EA4335', '#FBBC05'], 'the mark has the four colours of Google');
+    assert.equal(button.querySelectorAll('img, image, use').length, 0, 'the mark is drawn in the page');
+    assert.ok(button.attributes.every(({ name }) => !/^on|^style$/.test(name)), 'nothing inline, for the content policy');
+  };
+  const legalOf = (node) => node.querySelectorAll('a').map((a) => a.getAttribute('href'));
+
+  // 1. The account window. Google, what it means and the legal links stand first, then "or", then the form.
+  const openWindow = (document, lang) => {
+    const toasts = [];
+    const modal = createAccountModal(document.body, { onToast: (text) => toasts.push(text) }, lang);
+    modal.open('account');
+    const at = (id) => document.querySelector(`#${id}`);
+    return { modal, at, body: at('acct-panel'), press: (id) => at(id).click() };
+  };
+  const orderOf = (body) => body.children.map((node) => node.id || node.className || node.localName);
+  const FULL = ['acct-google', 'acct-google-note', 'acct-legal', 'acct-divider', 'acct-auth-tabs', 'acct-form', 'acct-hint'];
+  for (const lang of LANGS) {
+    await onPage({ query: 'era=mishkan&at=1,2' }, async ({ document, server }) => {
+      const { modal, at, body, press } = openWindow(document, lang);
+      for (const mode of ['login', 'register']) {
+        press(`acct-mode-${mode}`);
+        assert.deepEqual(orderOf(body), FULL, `${lang}, ${mode}: Google must stand above the form`);
+        const all = body.querySelectorAll('*');
+        assert.ok(all.indexOf(at('acct-google')) < all.indexOf(at('acct-mode-login')) && all.indexOf(at('acct-google')) < all.indexOf(at('acct-email')));
+        checkGoogleButton(at('acct-google'), lang, '/?era=mishkan&at=1,2');
+        assert.equal(at('acct-google').getAttribute('aria-describedby'), 'acct-google-note');
+        assert.ok(at('acct-google-note').textContent.length > 40, `${lang}: the consent note is missing`);
+        assert.deepEqual(legalOf(body.children[2]), ['/privacy', '/terms']);
+        if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(document.querySelector('.acct-dialog')), HAS_LATIN, `${lang}, ${mode}`);
+      }
+      // An account by email still needs the tick for the emails.
+      const consent = at('acct-email-consent');
+      assert.deepEqual([consent.type, consent.checked], ['checkbox', false]);
+      const before = server.asked.length;
+      body.querySelector('form').dispatchEvent(new MiniEvent('submit', { cancelable: true }));
+      await until(() => at('acct-error').textContent);
+      assert.equal(server.asked.length, before, 'without the tick nothing is sent');
+      assert.equal(document.activeElement, consent);
+      assert.ok(at('acct-error').textContent.length > 5);
+      modal.dispose();
+    });
+  }
+  await onPage({}, async ({ document, server }) => {
+    const { modal, at, body } = openWindow(document, 'en');
+    // Typed text, the focus and the caret survive a redraw.
+    const email = at('acct-email');
+    email.value = 'someone@example.org';
+    email.type = 'text';
+    email.dispatchEvent(new MiniEvent('input', { bubbles: true }));
+    email.focus();
+    email.setSelectionRange(3, 5);
+    modal.setLanguage('fr');
+    assert.notEqual(at('acct-email'), email);
+    assert.equal(at('acct-email').value, 'someone@example.org');
+    assert.equal(document.activeElement, at('acct-email'));
+    assert.deepEqual([at('acct-email').selectionStart, at('acct-email').selectionEnd], [3, 5]);
+    // Only what the server offers.
+    for (const [providers, order] of [[{ password: true, google: false }, FULL.slice(4)], [{ password: false, google: true }, [...FULL.slice(0, 3), 'acct-hint']]]) {
+      server.me = { ...GUEST, providers };
+      await account.initAccountSession({ loadData: false });
+      assert.deepEqual(orderOf(body), order, JSON.stringify(providers));
+    }
+    modal.dispose();
+  });
+  // In the app the same button opens the browser of the phone.
+  for (const opens of [true, false]) {
+    const android = fakeAndroid(opens ? {} : { 'Browser.open': () => { throw new Error('no browser'); } });
+    await onPage({}, async ({ document, window }) => {
+      window.Capacitor = android.Capacitor;
+      const { modal, at, press } = openWindow(document, 'en');
+      assert.equal(press('acct-google'), false, 'the app stays on its own page');
+      const opened = () => android.calls.find(([name]) => name === 'Browser.open');
+      await until(() => opened() && (opens || at('acct-error').textContent));
+      await settle();
+      assert.ok(opened()[1].url.startsWith('https://mikdash.app/auth/native/start?'));
+      assert.equal(at('acct-error').textContent === '', opens, 'when no browser opens, the window says so');
+      modal.dispose();
+      delete window.Capacitor;
+    });
+  }
+  console.log('  PASS  Account window: Google above the form in six languages, drawn mark, consent, legal links, kept text and focus, app sign-in');
+
+  // 2. The card, on a page with a bar at the top and one control that can stand in its way.
+  const SPOTS = { main: [828, 12, 1180, 346], alt: [628, 100, 980, 434] };
+  const withCard = (options, play) => onPage(options, async (page) => {
+    const { document, window, advance } = page;
+    const add = (parent, className, box) => {
+      const node = document.createElement('button');
+      node.className = className;
+      node.box = box;
+      parent.append(node);
+      return node;
+    };
+    const ui = document.createElement('div');
+    ui.id = 'ui';
+    ui.style.pointerEvents = 'none';
+    document.body.append(ui);
+    document.body.classList.add('is-ready');
+    const accountButton = add(ui, 'hud-account-btn', [254, 17, 286, 51]);
+    const obstacle = add(ui, 'obstacle', null);
+    const scene = { free: true, still: true };
+    const log = { email: 0, googleFailed: 0 };
+    const make = (lang = options.lang ?? 'en') => createSignupNudge({
+      lang,
+      params: new URLSearchParams(window.location.search),
+      mount: (node) => { ui.append(node); document.querySelector('#signup-nudge').box = () => SPOTS[document.querySelector('#signup-nudge').dataset.spot]; },
+      clear: () => scene.free,
+      settled: () => scene.still,
+      onEmail: () => { log.email++; },
+      onGoogleFailed: () => { log.googleFailed++; },
+    });
+    const listeners = window.listenerCount;
+    const nudge = make();
+    const at = (id) => document.querySelector(`#signup-nudge${id && `-${id}`}`);
+    const stored = () => window.localStorage.getItem(SIGNUP_NUDGE_KEY);
+    await play({
+      ...page, nudge, make, scene, log, accountButton, obstacle, at, stored,
+      shown: () => Boolean(at('')) && !at('').hidden,
+      /** A guest who has earned a stamp and stands still in the open scene. */
+      appear: () => { progress.recordKeliInspected('menorah'); advance(3000); assert.ok(!at('').hidden, 'the card must show after a stamp'); },
+      over: (why) => {
+        assert.equal(stored(), '1', `${why}: the answer must be kept`);
+        assert.equal(at(''), null, `${why}: the card must leave the page`);
+        assert.equal(page.timers.size, 0, `${why}: nothing keeps running`);
+        assert.equal(window.listenerCount, listeners, `${why}: nothing keeps listening`);
+        progress.recordEraVisited('mishkan');
+        advance(600_000);
+        assert.equal(at(''), null, `${why}: the card came back`);
+        assert.equal(make(), null, `${why}: the next visit has no card`);
+      },
+    });
+    nudge?.dispose();
+  });
+
+  // Never by itself after a cold start. Two and a half minutes of looking around are enough, and only those count.
+  await withCard({}, ({ advance, sleep, shown, scene, document, stored }) => {
+    advance(60_000);
+    scene.free = false;
+    advance(600_000);
+    scene.free = true;
+    document.hidden = true;
+    advance(600_000);
+    document.hidden = false;
+    sleep(3_600_000);
+    advance(80_000);
+    assert.equal(shown(), false, 'a drawer, a hidden tab and a sleeping computer are not looking around');
+    advance(12_000);
+    assert.equal(shown(), true, 'the card shows after 150 seconds of looking around');
+    assert.equal(stored(), null);
+  });
+  await withCard({}, ({ advance, shown }) => {
+    advance(149_000);
+    assert.equal(shown(), false);
+  });
+
+  // A first stamp of any kind, a finished story or another era. The card waits until everything is closed and still.
+  const stamps = {
+    era: () => progress.recordEraVisited('mishkan'),
+    kli: () => progress.recordKeliInspected('menorah'),
+    playthrough: () => progress.recordPlaythroughCompleted(progress.PASSPORT_PLAYTHROUGH_IDS[0]),
+    badge: () => progress.recordMitzvahBadge('Aliyah LaRegel'),
+    story: () => progress.recordStoryWatched(progress.PASSPORT_STORY_IDS[0]),
+    shittah: () => progress.recordShittahExplored(progress.PASSPORT_SHITTAH_KEYS[0]),
+    'finished again': (nudge) => nudge.milestone(),
+  };
+  for (const [name, earn] of Object.entries(stamps)) {
+    await withCard({}, ({ advance, shown, scene, nudge }) => {
+      advance(5000);
+      scene.free = false;
+      advance(1000);
+      earn(nudge);
+      advance(30_000);
+      assert.equal(shown(), false, `${name}: not over a story, a window or a drawer`);
+      scene.free = true;
+      advance(1400);
+      assert.equal(shown(), false, `${name}: not at once when it closes`);
+      advance(1200);
+      assert.equal(shown(), true, `${name}: about a second and a half later`);
+    });
+  }
+  await withCard({}, ({ advance, shown, scene, nudge }) => {
+    progress.recordSourceRead('mishnah_middos');
+    advance(10_000);
+    assert.equal(shown(), false, 'one source card is not a reason yet');
+    scene.still = false;
+    nudge.milestone();
+    scene.free = false;
+    advance(1000);
+    scene.free = true;
+    advance(5000);
+    assert.equal(shown(), false, 'not while the camera flies home');
+    scene.still = true;
+    advance(1000);
+    assert.equal(shown(), true);
+  });
+  await withCard({}, ({ advance, shown, scene, nudge }) => {
+    scene.still = false;
+    nudge.milestone();
+    advance(8000);
+    assert.equal(shown(), true, 'a flight that takes too long does not keep the card away');
+  });
+
+  // Whoever has an account, cannot make one here, or came for something else, never sees it.
+  for (const [name, options] of Object.entries({
+    'signed in': { me: MEMBER },
+    unavailable: { me: null },
+    'not configured': { me: { ...GUEST, authConfigured: false } },
+    'no provider': { me: { ...GUEST, providers: { password: false, google: false } } },
+  })) {
+    await withCard(options, ({ advance, at, shown, nudge }) => {
+      nudge.milestone();
+      progress.recordKeliInspected('menorah');
+      for (let i = 0; i < 100; i++) { advance(5000); assert.equal(at('') !== null && shown(), false, name); }
+    });
+  }
+  await withCard({}, ({ advance, shown, nudge }) => {
+    globalThis.navigator.onLine = false;
+    nudge.milestone();
+    advance(300_000);
+    assert.equal(shown(), false, 'without a connection there is nothing to sign in to');
+    globalThis.navigator.onLine = true;
+    advance(3000);
+    assert.equal(shown(), true);
+  });
+  for (const query of ['deterministic=1', 'classroom=1', 'capture=1', 'era=mishkan&classroom=1', 'tour=abc', 'verify_email=x', 'reset_password=x']) {
+    await withCard({ query }, ({ nudge, at, timers }) => {
+      assert.equal(offersSignupNudge(new URLSearchParams(query)), false, query);
+      assert.deepEqual([nudge, at(''), timers.size], [null, null, 0], query);
+    });
+  }
+  await withCard({ query: 'era=mishkan&classroom=0' }, ({ nudge }) => assert.ok(nudge));
+  await onPage({}, ({ window }) => {
+    window.localStorage.getItem = () => { throw new Error('storage is blocked'); };
+    assert.equal(offersSignupNudge(new URLSearchParams()), false, 'a browser that keeps nothing would show it at every visit');
+  });
+  console.log('  PASS  Sign-up card: not on a cold start; after a stamp, a finished story, another era or 150 s; never for members, classes, captures or links');
+
+  // The card takes nothing from the scene: no focus, no backdrop, no control under it.
+  await withCard({}, ({ advance, at, shown, appear, document, obstacle, scene, window, stored }) => {
+    appear();
+    const card = at('');
+    assert.equal(document.activeElement, document.body, 'the focus stays where it was');
+    assert.equal(card.getAttribute('role'), 'region');
+    assert.equal(document.querySelector(`#${card.getAttribute('aria-labelledby')}`).textContent, 'Save your progress & custom tours');
+    assert.equal(document.querySelectorAll('[aria-modal]').length, 0);
+    assert.equal(card.closest('.signup-nudge-layer').box, null, 'its layer has no size of its own');
+    assert.deepEqual(card.querySelectorAll('button, a').map((n) => [n.id || n.getAttribute('href'), n.tabIndex]), [
+      ['signup-nudge-close', 0], ['signup-nudge-google', 0], ['/privacy', 0], ['/terms', 0], ['signup-nudge-email', 0], ['signup-nudge-later', 0],
+    ], 'Tab reaches every button');
+    assert.equal(document.querySelector('.signup-nudge-layer [role="status"]').textContent, 'Save your progress & custom tours', 'a screen reader hears of it once');
+    // A drawer opens: the card makes room at once and comes back later, unanswered.
+    scene.free = false;
+    document.body.click();
+    advance(1);
+    assert.equal(shown(), false);
+    assert.equal(stored(), null);
+    scene.free = true;
+    advance(1400);
+    assert.equal(shown(), false);
+    advance(1200);
+    assert.equal(shown(), true);
+    // A control needs its place: it moves, or waits.
+    obstacle.box = [990, 300, 1180, 700];
+    advance(500);
+    assert.deepEqual([shown(), card.dataset.spot], [true, 'alt']);
+    obstacle.box = [600, 300, 1180, 700];
+    window.dispatchEvent(new MiniEvent('resize'));
+    advance(1);
+    assert.equal(shown(), false, 'with no free place it stays away');
+    obstacle.box = null;
+    advance(3000);
+    assert.deepEqual([shown(), card.dataset.spot], [true, 'main']);
+  });
+
+  // Every answer is for good.
+  const press = (id) => ({ at }) => { at(id).click(); };
+  const escape = ({ document }) => {
+    const event = new MiniEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    let passedOn = 0;
+    const page = () => { passedOn++; };
+    document.addEventListener('keydown', page);
+    document.activeElement.dispatchEvent(event);
+    document.removeEventListener('keydown', page);
+    return [event.defaultPrevented, passedOn];
+  };
+  for (const [name, answer] of Object.entries({
+    'Not now': press('later'),
+    'the ×': press('close'),
+    Escape: (card) => assert.deepEqual(escape(card), [true, 0], 'Escape closes the card and nothing else'),
+    'Back on Android': () => assert.equal(closeTopLayer(), true),
+    Google: ({ at }) => { checkGoogleButton(at('google'), 'en', '/'); assert.equal(at('google').click(), true, 'the link must work as a link'); },
+    email: press('email'),
+    'an answer in another tab': ({ window }) => {
+      window.localStorage.setItem(SIGNUP_NUDGE_KEY, '1');
+      window.dispatchEvent(new MiniEvent('storage', { key: SIGNUP_NUDGE_KEY, newValue: '1' }));
+    },
+  })) {
+    await withCard({}, (card) => {
+      card.appear();
+      answer(card);
+      card.over(name);
+      assert.equal(card.log.email, name === 'email' ? 1 : 0);
+      if (name === 'Escape') assert.deepEqual(escape(card), [false, 1], 'the next Escape belongs to the page');
+      if (name === 'Back on Android') assert.equal(closeTopLayer(), false, 'the next Back leaves the app');
+    });
+  }
+  await withCard({}, async ({ appear, server, over }) => {
+    appear();
+    server.me = MEMBER;
+    await account.initAccountSession({ loadData: false });
+    over('signing in');
+  });
+  // One layer at a time: under an open window, Escape is not for the card.
+  await withCard({}, (card) => {
+    assert.deepEqual(escape(card), [false, 1], 'a card that does not show takes no key');
+    card.appear();
+    card.scene.free = false;
+    assert.deepEqual(escape(card), [false, 1], 'the window above the card goes first');
+    assert.equal(card.stored(), null);
+  });
+  // Someone at the keyboard goes on from the account button. A press with the mouse moves no focus.
+  for (const byKeyboard of [true, false]) {
+    await withCard({}, ({ appear, at, document, accountButton }) => {
+      appear();
+      document.byKeyboard = byKeyboard;
+      at('later').focus();
+      at('later').click();
+      assert.equal(document.activeElement, byKeyboard ? accountButton : document.body);
+    });
+  }
+  for (const opens of [true, false]) {
+    const android = fakeAndroid(opens ? {} : { 'Browser.open': () => { throw new Error('no browser'); } });
+    await withCard({}, async ({ window, appear, at, over, log }) => {
+      window.Capacitor = android.Capacitor;
+      appear();
+      assert.equal(at('google').click(), false, 'the app stays on its own page');
+      const opened = () => android.calls.filter(([name]) => name === 'Browser.open').length;
+      await until(() => opened() && (opens || log.googleFailed));
+      await settle();
+      assert.equal(opened(), 1);
+      assert.equal(log.googleFailed, opens ? 0 : 1);
+      over('Google in the app');
+      delete window.Capacitor;
+    });
+  }
+  console.log('  PASS  Sign-up card: no focus taken, makes room, one layer for Escape and Back, and every answer is for good');
+
+  // Six languages, and a change of language while it shows.
+  const seen = new Set();
+  for (const lang of LANGS) {
+    await withCard({ lang }, ({ appear, at, document }) => {
+      appear();
+      const card = at('');
+      const layer = document.querySelector('.signup-nudge-layer');
+      assert.deepEqual([layer.lang, layer.dir], [lang, lang === 'he' || lang === 'yi' ? 'rtl' : 'ltr']);
+      checkGoogleButton(at('google'), lang, '/');
+      assert.equal(at('google').getAttribute('aria-describedby'), 'signup-nudge-note');
+      assert.deepEqual(legalOf(card.querySelector('.signup-nudge-legal')), ['/privacy', '/terms']);
+      const words = [at('title'), card.querySelector('.signup-nudge-body'), at('note'), at('email'), at('later')].map((n) => n.textContent);
+      assert.ok(words.every((word) => word.length > 3) && at('close').getAttribute('aria-label').length > 3, lang);
+      for (const word of words) { assert.ok(!seen.has(word), `${lang} repeats another language: ${word}`); seen.add(word); }
+      if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(layer), HAS_LATIN, lang);
+    });
+  }
+  await withCard({}, ({ appear, at, nudge, shown }) => {
+    appear();
+    nudge.setLanguage('he');
+    assert.ok(shown());
+    assert.equal(at('google').textContent, GOOGLE_BUTTON_TEXT.he);
+  });
+  for (const [providers, ids] of [
+    [{ password: true, google: false }, ['close', 'email', 'later']],
+    [{ password: false, google: true }, ['close', 'google', 'later']],
+  ]) {
+    await withCard({ me: { ...GUEST, providers } }, ({ appear, at }) => {
+      appear();
+      assert.deepEqual(at('').querySelectorAll('[id]').map((n) => n.id.replace('signup-nudge-', '')).filter((id) => !['title', 'note'].includes(id)), ids);
+      assert.equal(at('note') !== null, providers.google, 'the note is about Google');
+    });
+  }
+
+  // 3. Style and wiring: over the scene controls and under every drawer and window, and out of the first download.
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const css = read('src/styles/main.css');
+  const layerOf = Object.fromEntries([...css.matchAll(/(--z-[\w-]+):\s*(\d+);/g)].map(([, name, value]) => [name, Number(value)]));
+  assert.ok(layerOf['--z-nudge'] > 24 && layerOf['--z-nudge'] < layerOf['--z-drawer'] && layerOf['--z-nudge'] < layerOf['--z-modal'], JSON.stringify(layerOf));
+  const rule = (selector) => css.slice(css.indexOf(`\n${selector} {`)).split('}')[0];
+  assert.match(rule('.signup-nudge'), /z-index: var\(--z-nudge\)/);
+  assert.match(rule('.signup-nudge'), /backdrop-filter: var\(--panel-blur-md\)/);
+  assert.ok(Number(/min-height: (\d+)px/.exec(rule('.acct-btn-google'))[1]) >= 44);
+  assert.match(css, /\.acct-btn-google:focus-visible \{ outline: 3px solid/);
+  const main = read('src/main.ts');
+  assert.doesNotMatch(main, /^\s*import\s+(?!type\b)[^;'"]*signupNudge/m, 'main.ts must load the sign-up card later');
+  assert.match(main, /await import\('\.\/ui\/signupNudge'\)/);
+  const free = main.slice(main.indexOf('const sceneFree = '), main.indexOf('let walkthrough: '));
+  for (const part of ['is-ready', 'hud.overlayOpen', "hud.mode === 'full'", "film.mode === 'explore'", 'vr?.isPresenting', 'classroom?.enabled', 'shiurStudio?.active', 'guidedTour?.active', 'storyTheater?.active', 'playthroughCtrl?.active', 'keilimUi?.active']) {
+    assert.ok(free.includes(part), `the card must wait for ${part}`);
+  }
+  const load = main.slice(main.indexOf('const loadSignupNudge = '), main.indexOf('let markUiReady'));
+  for (const part of ['sceneFree()', 'has-walkthrough', 'topDialog()', "authMode: 'register'"]) assert.ok(load.includes(part), `the card must know ${part}`);
+  console.log('  PASS  Sign-up card: six languages, layers, touch sizes and late loading');
+}
+
 async function main() {
   // Early sanity check: verify installed Three.js matches package-lock.json to diagnose stale shader-chunk crashes immediately.
   const installedThree = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
@@ -14465,6 +14909,7 @@ async function main() {
     await checkNativeAuth(vite);
     await checkPlatformLayer(vite);
     await checkNativeProject(vite);
+    await checkSignupInvitation(vite);
     await checkPlaythroughMinigames(vite);
     await checkPlaythroughRoutes(vite);
 

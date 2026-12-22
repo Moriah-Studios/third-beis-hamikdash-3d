@@ -1565,6 +1565,12 @@ export class TempleHUD {
     this.element.appendChild(node);
   }
 
+  /** Remove an attached node so future language rebuilds do not re-append it. */
+  detach(node: HTMLElement): void {
+    this.attached.delete(node);
+    node.remove();
+  }
+
   /** The ruler turned itself on or off, by Escape or by its own button. */
   setMeasuring(on: boolean): void {
     this.measuring = on;

@@ -22,7 +22,7 @@ const caches = { default: { match: async () => undefined, put: async () => {} } 
 const sha256 = (value) => createHash('sha256').update(value).digest('base64url');
 
 /** Runs `fn` with other global values, and puts the former ones back. */
-async function withGlobals(values, fn) {
+export async function withGlobals(values, fn) {
   const before = Object.keys(values).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   for (const [name, value] of Object.entries(values)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   try {
@@ -359,7 +359,7 @@ export async function checkNativeAuth(vite) {
 }
 
 /** Stands in for the app around the page. `calls` lists what the page asked of it. */
-function fakeAndroid(overrides = {}) {
+export function fakeAndroid(overrides = {}) {
   const calls = [];
   const listeners = {};
   const store = {};

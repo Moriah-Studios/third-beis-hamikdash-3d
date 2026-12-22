@@ -83,6 +83,7 @@ import type { EraGhostOverlayController } from './builders/eraGhostOverlay';
 import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
 import type { AccountModalController, AccountModalTab, AccountAuthMode } from './ui/accountModal';
+import type { SignupNudgeController } from './ui/signupNudge';
 import {
   completeNativeAuthCallback,
   deleteMyTour,
@@ -113,7 +114,7 @@ import {
 } from './data/progressStore';
 import type { BuiltVessels } from './builders/sacredVessels';
 import { buildTempleArchitectureAsync, prefetchArchitectureGeometry } from './builders/templeArchitecture';
-import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls } from './cinematic/flythrough';
+import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls, topDialog } from './cinematic/flythrough';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
@@ -3342,6 +3343,7 @@ async function boot(): Promise<Temple> {
       else runFly();
     }
     if (changed && started) syncViewerMinimap();
+    if (started && changed && fly) signupNudge?.milestone();
     syncAddress();
     return eraLoad;
   };
@@ -4030,6 +4032,7 @@ async function boot(): Promise<Temple> {
                   audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
                   audioEngine?.setDuck('music', speaking ? 0.18 : 1);
                 },
+                onFinish() { signupNudge?.milestone(); },
                 onExit() {
                   storyToken++;
                   activeStoryCue = null;
@@ -4267,6 +4270,7 @@ async function boot(): Promise<Temple> {
                   teleportVrToAmos(standAt(stPos[0] + nx * 3.8, stPos[2] + nz * 3.8), stPos, true);
                   syncPlaythroughVrFrame(0);
                 },
+                onFinish() { signupNudge?.milestone(); },
                 onExit() {
                   playthroughToken++;
                   setSolitaryHeichal(false);
@@ -5315,12 +5319,14 @@ async function boot(): Promise<Temple> {
   let inlineReviewerTimer: number | undefined;
   let accountModal: AccountModalController | undefined;
   let accountUnsub: (() => void) | undefined;
+  let signupNudge: SignupNudgeController | undefined;
 
   const setLanguage = (next: Lang): void => {
     lang = next;
     palette?.setLang(lang);
     inlineReviewer?.setLanguage(lang);
     accountModal?.setLanguage(lang);
+    signupNudge?.setLanguage(lang);
     compareBar?.setLang(lang);
     labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
@@ -7184,16 +7190,19 @@ async function boot(): Promise<Temple> {
     hud.sync();
   };
 
+  /** The viewer looks around freely, with nothing open over the scene. */
+  const sceneFree = (): boolean => document.body.classList.contains('is-ready') && hud.mode === 'full' && !hud.overlayOpen
+    && film.mode === 'explore' && !sequence?.playing && !cutawayOn && !vr?.isPresenting && exporting === null
+    && !actions.state.studyModalOpen && !classroom?.enabled && !shiurStudio?.active && !guidedTour?.active
+    && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active;
+
   let walkthrough: Walkthrough | undefined;
   const openWalkthrough = (): Walkthrough => (walkthrough ??= new Walkthrough({
     lang,
     counts: { eras: TEMPLE_ERAS.length, shittos: SHITTAH_KEYS.length, stories: STORY_MENU.length },
     root: ui,
     mount: (node) => hud.attach(node),
-    clear: () => document.body.classList.contains('is-ready') && hud.mode === 'full' && !hud.overlayOpen
-      && film.mode === 'explore' && !sequence?.playing && !cutawayOn && !vr?.isPresenting && exporting === null
-      && !actions.state.studyModalOpen && !classroom?.enabled && !shiurStudio?.active && !guidedTour?.active
-      && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active,
+    clear: sceneFree,
     settled: () => !film.flying,
     walking: () => film.walking,
   }));
@@ -7232,6 +7241,8 @@ async function boot(): Promise<Temple> {
     accountUnsub = undefined;
     accountModal?.dispose();
     accountModal = undefined;
+    signupNudge?.dispose();
+    signupNudge = undefined;
     if (resizeRaf !== undefined) {
       window.cancelAnimationFrame(resizeRaf);
       resizeRaf = undefined;
@@ -7481,6 +7492,21 @@ async function boot(): Promise<Temple> {
   syncLoaderLanguage = (next) => setLanguage(next);
   // Shared non-blocking account probe & inline reviewer bootstrap (zero duplicate /auth/me requests).
   accountUnsub = subscribeAccount(() => { hud.sync(); });
+  /** The one-time invitation to make a free account. It loads after the page has opened, and only for a guest. */
+  const loadSignupNudge = async (): Promise<void> => {
+    const { createSignupNudge } = await import('./ui/signupNudge');
+    if (inlineReviewerDisposed) return;
+    signupNudge = createSignupNudge({
+      lang,
+      params,
+      mount: (node) => { hud.attach(node); return () => hud.detach(node); },
+      clear: () => sceneFree() && !document.body.classList.contains('has-walkthrough') && !personCardCtrl?.isOpen
+        && !listenIn?.isOpen && !compareBar?.isOpen() && (eraVeilEl?.hidden ?? true) && !topDialog(),
+      settled: () => !film.flying,
+      onEmail: () => { void openAccountModal('account', { authMode: 'register' }).catch(studyError); },
+      onGoogleFailed: () => { void toastAccountError('oauth_failed').catch(studyError); },
+    }) ?? undefined;
+  };
   /** Settles once the page has opened. Until then #ui is inert: nobody sees a toast, and nothing in a window can take the focus. */
   let markUiReady = (): void => {};
   const uiReady = new Promise<void>((resolve) => { markUiReady = resolve; });
@@ -7509,6 +7535,8 @@ async function boot(): Promise<Temple> {
         const snap = await initAccountSession({ loadData: true, applyRemotePrefs: false });
         if (inlineReviewerDisposed) return;
         hud.sync();
+        // A lesson from a link may be a pupil's. Nobody asks a pupil to make an account.
+        if (snap.status === 'signed_out' && snap.authConfigured && !startShiur) void uiReady.then(loadSignupNudge).catch(() => {});
         if (verifyEmailParam) {
           const cleanUrl = new URL(window.location.href);
           cleanUrl.searchParams.delete('verify_email');

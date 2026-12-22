@@ -115,6 +115,8 @@ export interface PlaythroughHost {
   onSpeakingChange?(speaking: boolean): void;
   openSource(sourceId: string): void;
   teleportToStation?(): void;
+  /** The last step is done. */
+  onFinish?(): void;
   onExit(): void;
 }
 
@@ -1537,6 +1539,7 @@ export function createPlaythroughOverlay(
     announcer.textContent = '';
     renderAll();
       syncWalkBodyClass();
+      host.onFinish?.();
     }
   };
 

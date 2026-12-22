@@ -41,6 +41,8 @@ export interface StoryTheaterHost {
   onSpeakingChange?(speaking: boolean): void;
   onNoVoice?(msg: string): void;
   openSource(sourceId: string): void;
+  /** The last scene has played to its end. */
+  onFinish?(): void;
   onExit(): void;
 }
 
@@ -534,6 +536,7 @@ export function createStoryTheater(
         stopNarration();
         host.stopStoryAmbience?.();
         render();
+        host.onFinish?.();
       }
     }
   };
