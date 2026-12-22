@@ -523,6 +523,7 @@ export const LOCALE_RU = {
     topic: 'Тема',
     loadingComparison: 'Загрузка сравнения…',
     loadingSources: 'Загрузка полных источников Торы…',
+    loadingShittos: 'Загрузка шитот…',
     widen: 'Расширить',
     narrow: 'Сузить',
     avodahNote: 'На каждом этапе меняются ракурс камеры, освещение, облачения и местоположение Коэна Гадоля.',

@@ -33,12 +33,7 @@
   --z-modal: 52;
   --z-toast: 54;
 }
-/* Hebrew has no capitals to space out, no italics, and its own face at every size. */
-html[lang='he'], html[lang='yi'] {
-  --font-display: var(--font-hebrew);
-  --font-serif: var(--font-hebrew);
-  --font-ui: var(--font-hebrew);
-}
+/* Hebrew has no capitals to space out and no italics. */
 .hud:lang(he) :is(button, select, input, p, span, h2, h3, h4, h5, strong, cite, td, th, dt, dd, li), .hud:lang(yi) :is(button, select, input, p, span, h2, h3, h4, h5, strong, cite, td, th, dt, dd, li) { letter-spacing: 0; font-style: normal; }
 
 /* base.css gives children of #ui pointer input; the full-screen root must not take it. */
@@ -1343,17 +1338,6 @@ html[lang='he'], html[lang='yi'] {
   outline-offset: 2px;
 }
 
-/* ---------------------------------------------------------------- loading */
-
-body.is-failed #loader .status { color: #ffb4a0; max-width: 46rem; }
-
-/* Frame capture: nothing may move on the wall clock. */
-body.deterministic *, body.deterministic *::before, body.deterministic *::after {
-  transition: none !important;
-  animation: none !important;
-}
-body.deterministic.is-ready #loader { display: none; }
-
 /* ----------------------------------------------- shittos, eras and avodah */
 
 .src-panel { flex: 1; min-height: 0; padding: 14px 16px 26px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
@@ -2318,8 +2302,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .is-following .live-dot,
-  .hud-live-promo[data-timing='today'] .hud-live-promo-dot,
-  .loader-featured-btn[data-timing='today'] .loader-featured-dot { animation: none; }
+  .hud-live-promo[data-timing='today'] .hud-live-promo-dot { animation: none; }
   .pt-bar i { transition: none; }
 }
 
@@ -6683,64 +6666,7 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .st-reading, .gt-caption, .pt-card { scroll-behavior: smooth; }
 }
 
-/* -------------------------------------------- the opening button and the first visit */
-
-.loader-enter-btn { display: inline-grid; align-content: center; justify-items: center; gap: 3px; padding-block: 8px; }
-.loader-featured-btn {
-  display: inline-grid;
-  align-content: center;
-  justify-items: center;
-  gap: 2px;
-  max-width: min(460px, 100%);
-  margin-top: 0.9rem;
-  padding: 9px 20px;
-  border: 1px solid rgba(230, 184, 76, 0.68);
-  border-radius: 999px;
-  background: rgba(230, 184, 76, 0.12);
-  color: #f6d878;
-  cursor: pointer;
-  transition: background 180ms ease, border-color 180ms ease;
-}
-.loader-featured-btn:hover,
-.loader-featured-btn[aria-pressed='true'] {
-  border-color: #f6d878;
-  background: rgba(230, 184, 76, 0.24);
-}
-.loader-featured-title {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  font: 600 0.88rem/1.25 var(--font-ui);
-}
-.loader-featured-sub {
-  font: 400 0.76rem/1.25 var(--font-ui);
-  color: var(--parchment-dim);
-}
-html:lang(he) .loader-featured-title, html:lang(yi) .loader-featured-title { font-family: var(--font-hebrew); font-size: 1.04rem; }
-html:lang(he) .loader-featured-sub, html:lang(yi) .loader-featured-sub { font-family: var(--font-hebrew); font-size: 0.9rem; }
-.loader-featured-dot {
-  position: relative;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #f6d878;
-}
-.loader-featured-btn[data-timing='today'] .loader-featured-dot {
-  background: #ffcf5c;
-  box-shadow: 0 0 0 2px rgba(255, 207, 92, 0.7);
-}
-.loader-featured-btn[data-timing='today'] .loader-featured-dot::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 207, 92, 0.6);
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: promo-pulse 2.2s ease-out infinite;
-}
+/* --------------------------------------------------------------- the first visit */
 
 /* The layer takes no pointer input, so the scene around the card stays free. */
 body.has-walkthrough .hud-help,
@@ -9365,6 +9291,9 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   color: var(--hud-ivory);
   font-size: 0.85rem;
 }
+@media (pointer: coarse), (max-width: 820px) {
+  .hud .src-load-error .hud-button { min-height: 44px; }
+}
 .webgl-lost-banner {
   position: fixed;
   z-index: var(--z-toast);
@@ -9431,7 +9360,6 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
   .live-dot,
   .hud-live-promo-dot,
-  .loader-featured-dot,
   .st-dot::after,
   .hud-time-stop::after {
     forced-color-adjust: none;

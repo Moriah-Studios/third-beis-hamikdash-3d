@@ -683,7 +683,18 @@ export default defineConfig({
             { name: 'three-webgpu', test: /\/node_modules\/three\/(?:build\/three\.(?:webgpu(?:\.nodes)?|tsl)\.js|examples\/jsm\/tsl\/|examples\/jsm\/lighting\/LightProbeGrid\.js$)/ },
             { name: 'webgpu-tsl', test: /\/src\/(?:engine\/webgpuRuntime|materials\/tslShaders)\.ts$/ },
             // Static imports, preloaded in parallel with the entry. Reuse the model across HUD-only releases.
-            { name: 'temple-model', test: /\/src\/(builders\/(templeArchitecture|sacredVessels)|engine\/scene)\.ts$/ },
+            { name: 'temple-model', test: /\/src\/(builders\/templeArchitecture|engine\/scene)\.ts$/ },
+            // Loaded after the first frame, or before it when the page opens inside the House. main.ts loads each of these with
+            // import(). Without a group of its own, a module can be merged into a chunk that the opening screen preloads.
+            { name: 'sacred-vessels', test: /\/src\/builders\/sacredVessels\.ts$/ },
+            { name: 'shittos', test: /\/src\/data\/shittos\.ts$/ },
+            { name: 'certainty', test: /\/src\/data\/certainty\.ts$/ },
+            { name: 'asset-library', test: /\/src\/engine\/assetLibrary\.ts$/ },
+            // Needed at the start. Left alone, these two joined a chunk named after a lazy module.
+            { name: 'canvas-textures', test: /\/src\/materials\/textures\.ts$/ },
+            { name: 'spec-compiler', test: /\/src\/(specs\/shittos|builders\/specCompiler)\.ts$/ },
+            // Small tables that the start needs. One request in place of six.
+            { name: 'boot-data', test: /\/src\/data\/(shittahDefaults|certaintyLevels|firstTempleChannel|units|herodianMount|sequencesMeta)\.ts$/ },
             { name: 'sources-en', test: /\/src\/data\/sources\.ts$/ },
             { name: 'sources-he', test: /\/src\/data\/sourcesHe\.ts$/ },
             { name: 'kohanim', test: /\/src\/builders\/kohanim\.ts$/ },

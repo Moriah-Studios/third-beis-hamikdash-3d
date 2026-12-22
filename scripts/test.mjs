@@ -7446,8 +7446,8 @@ async function checkPass21(vite) {
   );
   assert.ok(
     body.includes('if (Object.keys(options).length === 1)')
-      && body.includes('if (away) setEra(readingHome(away.key, era), false);')
-      && body.includes("else if (changed.length > 0 && changed.every(({ key }) => !readingShownIn(key, era)))")
+      && body.includes('if (away) setEra(readingHome(away, era), false);')
+      && body.includes("else if (changed.length > 0 && changed.every((key) => !readingShownIn(key, era)))")
       && body.includes("setEra('bayis_shlishi', false);"),
     'setShittah must jump only for single hidden toggles or presets where zero changed readings apply in the current era',
   );
@@ -8251,8 +8251,8 @@ async function checkPass28(vite) {
   );
   assert.ok(
     hudSrc.includes('class="hud-live-promo"') && hudSrc.includes('syncFeaturedPlay()')
-    && cssSrc.includes('.hud-live-promo') && cssSrc.includes('.loader-featured-btn'),
-    'hud.ts and main.css must wire .hud-live-promo and .loader-featured-btn'
+    && cssSrc.includes('.hud-live-promo') && read('src/styles/base.css').includes('.loader-featured-btn {'),
+    'hud.ts and main.css must wire .hud-live-promo, and base.css must style .loader-featured-btn on the opening screen'
   );
   assert.ok(
     svSrc.includes('featuredStory?: FeaturedStoryPromo | null') && svSrc.includes('is-featured-today'),
@@ -13751,9 +13751,9 @@ async function main() {
     await checkPersistentImmutableAssetCache();
     await checkArchitectureGeometryCache(vite);
     await checkVisualRealismParity(vite);
-
     await checkKorbanPesachWalk(vite);
     await checkWalkKeys(vite);
+    await checkDeferredStartup(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -22395,6 +22395,155 @@ async function checkVisualRealismParity(vite) {
       'the WebGPU bake must first give the neutral room to the TSL surfaces, or each bake makes the gold redder');
   }
   console.log('  PASS  WebGPU rooms, stone, lamps and depth readers match WebGL2 with 0 tslFallback');
+}
+
+/** The source files that the page loads before `boot()` starts: every static import from src/main.ts on. */
+function startupModules() {
+  const seen = new Set();
+  const visit = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (!file.endsWith('.ts')) return;
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of src.matchAll(/^(?:import|export)\s+(?!type\b)(?:[\w*{][^;'"]*?\bfrom\s*)?['"](\.{1,2}\/[^'"?]+)['"]/gm)) {
+      const target = path.posix.join(path.posix.dirname(file), m[1]);
+      const found = [target, `${target}.ts`, `${target}/index.ts`].find((f) => fs.existsSync(path.join(ROOT, f)) && fs.statSync(path.join(ROOT, f)).isFile());
+      assert.ok(found, `${file} imports ${m[1]}, which does not exist`);
+      visit(found);
+    }
+  };
+  visit('src/main.ts');
+  return seen;
+}
+
+/** Modules that the opening screen must not wait for. Each loads with import(). */
+const DEFERRED_MODULES = [
+  'src/builders/sacredVessels.ts',
+  'src/builders/firstTempleArchaeology.ts',
+  'src/data/shittos.ts',
+  'src/data/certainty.ts',
+  'src/data/sources.ts',
+  'src/engine/assetLibrary.ts',
+  'src/styles/main.css',
+];
+
+async function checkDeferredStartup(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. The import graph of the start. It needs no build, so CI checks it too.
+  const startup = startupModules();
+  assert.ok(startup.has('src/engine/scene.ts') && startup.has('src/data/shittahDefaults.ts') && startup.size > 30,
+    'The walk over the imports of src/main.ts must reach the modules of the start');
+  // vite.config.ts sends the imports of sources.ts that only check ids to sourcesIndex.ts.
+  const heavy = DEFERRED_MODULES.filter((file) => startup.has(file) && file !== 'src/data/sources.ts');
+  assert.deepEqual(heavy, [], 'src/main.ts must reach these modules only through import()');
+
+  // 2. Each has a chunk of its own, so that the bundler cannot merge it into a chunk that index.html preloads.
+  const { default: config } = await vite.ssrLoadModule('/vite.config.ts');
+  const groups = config.build.rollupOptions.output.codeSplitting.groups;
+  const chunkOf = (file) => groups.find(({ test }) => test.test(`/repo/${file}`))?.name;
+  for (const file of ['src/builders/sacredVessels.ts', 'src/data/shittos.ts', 'src/data/certainty.ts', 'src/engine/assetLibrary.ts']) {
+    const name = chunkOf(file);
+    assert.ok(name, `vite.config.ts must give ${file} a chunk of its own`);
+    for (const other of startup) assert.notEqual(chunkOf(other), name, `${other} is needed at the start, so it must not share the chunk "${name}" with ${file}`);
+  }
+
+  // 3. The built page, if there is a build of this source.
+  const page = path.join(ROOT, 'dist/index.html');
+  const newest = Math.max(...[...startup, 'vite.config.ts', 'index.html'].map((file) => fs.statSync(path.join(ROOT, file)).mtimeMs));
+  if (fs.existsSync(page) && fs.statSync(page).mtimeMs > newest) {
+    const html = fs.readFileSync(page, 'utf8');
+    const critical = [...html.matchAll(/<(?:script|link)\b[^>]*>/g)].map(([tag]) => tag)
+      .filter((tag) => tag.startsWith('<script') || /rel="(?:modulepreload|stylesheet)"/.test(tag))
+      .map((tag) => /(?:src|href)="\.?\/?([^"]+)"/.exec(tag)?.[1]).filter(Boolean);
+    assert.ok(critical.length > 5, 'dist/index.html must list the files of the start');
+    const late = critical.filter((file) => /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology)-[\w-]+\.js$/i.test(file));
+    assert.deepEqual(late, [], 'dist/index.html must not preload the words of the readings, the vessels or the models');
+    const styles = critical.filter((file) => file.endsWith('.css'));
+    const styleBytes = styles.reduce((sum, file) => sum + fs.statSync(path.join(ROOT, 'dist', file)).size, 0);
+    assert.ok(styles.length === 1 && styleBytes < 40_000, `Only base.css may block the first paint, not ${styleBytes} bytes in ${styles.length} files`);
+    // A page that is offline still needs them all.
+    const offline = JSON.parse(read('dist/offline-manifest.json')).assets;
+    for (const part of [/\/shittos-[\w-]+\.js$/, /\/sacred-vessels-/, /\/certainty-/, /\/asset-library-/]) {
+      assert.ok(offline.some((file) => part.test(file)), `dist/offline-manifest.json must list ${part}`);
+    }
+    const hudStyles = offline.filter((file) => file.endsWith('.css') && !critical.includes(file)
+      && fs.readFileSync(path.join(ROOT, 'dist', file), 'utf8').includes('.era-veil'));
+    assert.equal(hudStyles.length, 1, 'dist/offline-manifest.json must list the deferred main.css');
+  } else {
+    console.log('  NOTE  No current dist/index.html, so only the import graph was checked. Run "npm run build" first to check the built page.');
+  }
+
+  // 4. shittahDefaults.ts holds the choices without their words. The words must describe the same choices.
+  const defaults = await vite.ssrLoadModule('/src/data/shittahDefaults.ts');
+  const shittos = await vite.ssrLoadModule('/src/data/shittos.ts');
+  assert.equal(shittos.DEFAULT_SHITTAH, defaults.DEFAULT_SHITTAH, 'shittos.ts must re-export DEFAULT_SHITTAH, not copy it');
+  assert.deepEqual([...defaults.SHITTAH_KEYS], shittos.SHITTAH_CONTROLS.map(({ key }) => key), 'SHITTAH_KEYS must match SHITTAH_CONTROLS');
+  assert.equal((await defaults.ensureShittos()).SHITTAH_CONTROLS, shittos.SHITTAH_CONTROLS);
+  assert.equal(defaults.getLoadedShittos()?.SHITTAH_PRESETS, shittos.SHITTAH_PRESETS, 'shittos.ts must register itself when it loads');
+  assert.deepEqual(defaults.changedShittahKeys({ ...defaults.DEFAULT_SHITTAH }), []);
+  for (const { id, options } of shittos.SHITTAH_PRESETS) {
+    assert.deepEqual(defaults.changedShittahKeys(options),
+      shittos.SHITTAH_CONTROLS.map(({ key }) => key).filter((key) => options[key] !== undefined && options[key] !== defaults.DEFAULT_SHITTAH[key]),
+      `changedShittahKeys must find the changed readings of ${id}`);
+  }
+  const levels = await vite.ssrLoadModule('/src/data/certaintyLevels.ts');
+  const certainty = await vite.ssrLoadModule('/src/data/certainty.ts');
+  assert.equal(certainty.CERTAINTY_META, levels.CERTAINTY_META);
+  await levels.ensureCertainty();
+  assert.equal(typeof levels.getLoadedCertainty(), 'function', 'certainty.ts must register itself when it loads');
+
+  // 5. The styles of the opening screen are all in base.css, because main.css arrives after the first paint.
+  const mainSrc = read('src/main.ts');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const baseCss = strip(read('src/styles/base.css'));
+  const hudCss = strip(read('src/styles/main.css'));
+  const loaderClasses = new Set([...`${read('index.html')}\n${mainSrc}`.matchAll(/class(?:Name)?\s*=\s*["'`]([^"'`$]*)/g)]
+    .flatMap(([, names]) => names.split(/\s+/)).filter((name) => name.startsWith('loader-')));
+  assert.ok(loaderClasses.has('loader-featured-btn') && loaderClasses.has('loader-inner') && loaderClasses.size > 15);
+  for (const name of loaderClasses) {
+    assert.ok(new RegExp(`\\.${name}(?![\\w-])`).test(baseCss), `base.css must style .${name} on the opening screen`);
+  }
+  assert.ok(!/(?:\.loader-|#loader\b)[^{}]*\{/.test(hudCss), 'main.css must not style the opening screen, which paints before it');
+  const hudAt = mainSrc.indexOf('new TempleHUD(');
+  const stylesAt = mainSrc.lastIndexOf('hudStylesTask]', hudAt);
+  assert.ok(stylesAt > 0 && hudAt - stylesAt < 200, 'main.ts must await main.css right before it builds the interface');
+
+  // 6. The vessels: built before the first frame for exact capture and deep links, and right after it otherwise.
+  assert.ok(/const fastBoot = !deterministic\b/.test(mainSrc), 'Exact capture must build everything before the first frame');
+  const defer = mainSrc.match(/const deferVessels = ([^;]+);/)?.[1] ?? '';
+  for (const part of ['fastBoot', '!initialCutaway.on', "startEra === 'bayis_shlishi'", '!filmRequested', '!startNeedsShittos', "params.get('walk') !== '1'"]) {
+    assert.ok(defer.includes(part), `The vessels may follow the first frame only if ${part}`);
+  }
+  assert.ok(/const vesselsModTask = deferVessels \? null : loadVesselsLib\(\);/.test(mainSrc), 'Only the plain opening shot may defer the vessels');
+  const firstFrame = mainSrc.indexOf('  if (deferVessels) {');
+  assert.ok(firstFrame > 0 && mainSrc.lastIndexOf('draw(false);', firstFrame) > mainSrc.indexOf('new TempleHUD('),
+    'The vessels must start only after the first frame is drawn');
+  assert.ok(/requestIdleCallback\(hydrate, \{ timeout: \d+ \}\)/.test(mainSrc.slice(firstFrame, firstFrame + 500)), 'The vessels must start right after the first frame');
+  // Every feature that shows, copies or moves the vessels awaits them. The text runs from its name to the next declaration beside it.
+  const partOf = (name) => {
+    const at = mainSrc.search(new RegExp(`\\n  (?:const|let|async function|function) ${name}\\b`));
+    assert.ok(at > 0, `main.ts must declare ${name}`);
+    const rest = mainSrc.slice(at + 1);
+    const end = rest.slice(1).search(/\n  (?:const|let|async function|function) \w/);
+    return end < 0 ? rest : rest.slice(0, end + 1);
+  };
+  for (const name of ['syncEra', 'syncShittah', 'syncSequence', 'syncFestival', 'syncCutaway', 'syncSubterranean', 'syncCertainty', 'startStory',
+    'startPlaythrough', 'openKeilimStudio', 'enterVR', 'ensureGuidedTour', 'loadShiur', 'settleScene', 'exportGLB']) {
+    assert.ok(partOf(name).includes('ensureVesselsBuilt()'), `${name} must await the vessels`);
+  }
+  const install = partOf('installVessels');
+  for (const step of ['applyVesselShittah()', 'vesselsSlot.add(', 'engine.addAnimated(', 'engine.visibility.add(', 'settleVessels(', 'draw(false)']) {
+    assert.ok(install.includes(step), `installVessels must call ${step} so that late vessels match the scene`);
+  }
+  const replay = partOf('applyVesselShittah');
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  for (const [setter, key] of [['setCheruvimFacing', 'cheruvimFacing'], ['setLechemShape', 'lechemShape'], ['setAronPoles', 'aronPoles'],
+    ['setMenorahBase', 'menorahBase'], ['setShulchanMisgeres', 'shulchanMisgeres']]) {
+    assert.ok(vesselsSrc.includes(`export function ${setter}(`), `sacredVessels.ts must export ${setter}`);
+    assert.ok(replay.includes(`${setter}(vessels.group, shittah.${key})`), `applyVesselShittah must replay ${key}`);
+  }
+  console.log('  PASS  The start leaves out the readings, certainty, vessels, models and main.css, and late vessels match the scene');
 }
 
 main().catch((err) => {

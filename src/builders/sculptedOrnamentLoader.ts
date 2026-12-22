@@ -2,7 +2,8 @@
  * Lazy HD/Lite sculpted ornament and hillside flora swapper.
  *
  * Holds its models through `createHeroAssetScope()` from `src/engine/assetLibrary.ts` (not the shared
- * `loadHeroAsset()` / `disposeHeroAsset()` pair, whose callers all count as one holder) to upgrade tagged LOD-0
+ * `loadHeroAsset()` / `disposeHeroAsset()` pair, whose callers all count as one holder; the library itself loads with the
+ * first `high` or `ultra` request, so that it stays out of the initial bundle) to upgrade tagged LOD-0
  * `InstancedMesh` ornaments (`temple_rosette_sculpt`, `temple_pomegranate_sculpt`)
  * and hillside groves (`judean_olive_sculpt`, `judean_cypress_sculpt`), plus the Judean landscape set
  * (limestone crag, bedrock ledge, karst scarp, talus boulder, gnarled olive, batha scrub, tussock grass) on desktop
@@ -11,7 +12,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
+import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
 import { applyBoxUV } from '../materials/textures';
 import { indexExact, refreshOrnament } from '../engine/visibility';
@@ -294,7 +295,14 @@ export function createSculptedAssetSwapper(
   let currentTier: HeroAssetTier | null = null;
   const activeTiers = new Map<SculptedOrnamentName, HeroAssetTier>();
   const swappedGeos = new Map<string, THREE.BufferGeometry>();
-  const assets = createHeroAssetScope();
+  let assets: HeroAssetScope | null = null;
+  const loadAsset = async (asset: SculptedOrnamentName, tier: HeroAssetTier): Promise<THREE.Group> => {
+    const { createHeroAssetScope } = await import('../engine/assetLibrary');
+    // `dispose()` has released the scope for good, so a request that waited for the library must not start a load.
+    if (disposed) throw new Error('The swapper was disposed while the asset library loaded');
+    assets ??= createHeroAssetScope();
+    return assets.load(asset, tier);
+  };
   /**
    * In-flight requests of this swapper, counted by `${asset}:${tier}`. A request that finishes stale or fails must
    * not free a model that a newer request still waits for: the scope rejects a load that it released meanwhile.
@@ -332,7 +340,7 @@ export function createSculptedAssetSwapper(
     }
     for (const g of swappedGeos.values()) g.dispose();
     swappedGeos.clear();
-    for (const [name, tier] of activeTiers) assets.release(name, tier);
+    for (const [name, tier] of activeTiers) assets?.release(name, tier);
     activeTiers.clear();
   };
 
@@ -373,7 +381,7 @@ export function createSculptedAssetSwapper(
       try {
         loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette, withPatina }]) => {
           try {
-            const group = await assets.load(asset, nextTier);
+            const group = await loadAsset(asset, nextTier);
             const geo = palette
               ? extractFoliageGeometry(group, palette)
               : extractOrnamentGeometry(group, 1.2, ornamentScale, withPatina);
@@ -388,7 +396,7 @@ export function createSculptedAssetSwapper(
       /** Free `asset` at `nextTier` unless this swapper shows it or another request still waits for it. */
       const releaseUnused = (asset: SculptedOrnamentName, holders: ReadonlyMap<SculptedOrnamentName, HeroAssetTier>) => {
         if (holders.get(asset) === nextTier || pendingLoads.has(slotKey(asset, nextTier))) return;
-        assets.release(asset, nextTier);
+        assets?.release(asset, nextTier);
       };
 
       if (disposed || myToken !== token) {
@@ -433,7 +441,7 @@ export function createSculptedAssetSwapper(
         if (![...swappedGeos.values()].includes(oldGeo)) oldGeo.dispose();
       }
       for (const [name, tier] of prevAssets) {
-        if (activeTiers.get(name) !== tier && !pendingLoads.has(slotKey(name, tier))) assets.release(name, tier);
+        if (activeTiers.get(name) !== tier && !pendingLoads.has(slotKey(name, tier))) assets?.release(name, tier);
       }
       // A load whose extraction came back empty (or failed) is shown nowhere: free it unless it is still wanted.
       for (const [, asset, geo] of loaded) {
@@ -446,7 +454,7 @@ export function createSculptedAssetSwapper(
       disposed = true;
       ++token;
       restoreBases(collectTargets());
-      assets.releaseAll();
+      assets?.releaseAll();
       currentTier = null;
     },
   };

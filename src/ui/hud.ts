@@ -67,8 +67,9 @@ import type { AvodahSequence, SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
 import type { ChangelogEntry } from '../data/changelog';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
-import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
-import type { ShittahOptions } from '../data/shittos';
+import { ensureCertainty, getLoadedCertainty } from '../data/certaintyLevels';
+import { DEFAULT_SHITTAH, SHITTAH_KEYS, changedShittahKeys, ensureShittos, getLoadedShittos } from '../data/shittahDefaults';
+import type { ShittahOptions } from '../data/shittahDefaults';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, formatHalachicMetric, worldMetersToTempleAmos, type AmahStandardId } from '../data/units';
 import { CHAPTER_SOURCES, SOURCE_INDEX_MAP, areFullSourcesLoaded, ensureFullSources, getLoadedSources } from '../data/sourcesIndex';
 import type { SourceIndexEntry } from '../data/sourcesIndex';
@@ -308,6 +309,18 @@ const railForView = (view: string | undefined): RailId => {
   if (view === 'shittos' || view === 'avodah' || view === 'views' || view === 'settings') return view;
   return 'explore';
 };
+/** A source card needs the full prose, the certainty badges and the words of the Shittos. */
+const sourceCardsReady = (): boolean => areFullSourcesLoaded() && getLoadedCertainty() !== null && getLoadedShittos() !== null;
+
+const SOURCE_LOAD_ERROR: Readonly<Record<Lang, { readonly msg: string; readonly retry: string }>> = {
+  en: { msg: 'Could not load source details.', retry: 'Retry' },
+  he: { msg: 'טעינת פרטי המקור נכשלה.', retry: 'ניסיון מחדש' },
+  yi: { msg: 'מען האָט ניט געקענט לאָדן די מקור־פרטים.', retry: 'פּרובירן נאָכאַמאָל' },
+  fr: { msg: 'Impossible de charger les détails de la source.', retry: 'Réessayer' },
+  ru: { msg: 'Не удалось загрузить сведения об источнике.', retry: 'Повторить' },
+  es: { msg: 'No se pudieron cargar los detalles de la fuente.', retry: 'Reintentar' },
+};
+
 const DRAWER_TITLE_KEYS: Readonly<Record<DrawerTab | 'detail', string>> = {
   tour: 'railExplore',
   eras: 'railExplore',
@@ -674,7 +687,7 @@ function template(lang: Lang): string {
     <button type="button" class="src-back" data-ref="sourceBack"></button>
     <article data-ref="sourceDetail"></article>
   </div>
-  <div class="src-panel" data-panel="shittos" data-shittos-view="presets">${shittosPanel(lang)}</div>
+  <div class="src-panel" data-panel="shittos" data-ref="shittosPanel" data-shittos-view="presets">${shittosPanel(lang)}</div>
   <div class="src-panel" data-panel="eras">
     ${erasPanel(lang)}
   </div>
@@ -1445,6 +1458,7 @@ export class TempleHUD {
   private scope: EraScope = 'all';
   private hebrewSourcesLoading = false;
   private fullSourcesLoading = false;
+  private shittosLoading: Promise<boolean> | null = null;
   private shownSource: string | null = null;
   private focus: Focus | null = null;
   private exporting = false;
@@ -1550,6 +1564,7 @@ export class TempleHUD {
       this.renderSourceDetail(this.shownSource, lang, amahStandard, opened);
     }
     this.ref('drawer').dataset.view = view;
+    if (view === 'shittos') void this.loadShittosPanel();
     this.syncShittosView();
     this.setWide(wide);
     this.setDrawer(this.drawerOpen);
@@ -1667,7 +1682,7 @@ export class TempleHUD {
   private renderSourceDetail(id: string, lang: Lang, amahStandard: AmahStandardId, opened?: boolean[]): void {
     const detail = this.ref('sourceDetail');
     const era = this.actions.state.era;
-    const fullEntry = getLoadedSources()?.SOURCE_MAP[id];
+    const fullEntry = sourceCardsReady() ? getLoadedSources()?.SOURCE_MAP[id] : undefined;
     const needsHe = baseLang(lang) === 'he' && !areHebrewSourcesLoaded();
     if (fullEntry) {
       detail.innerHTML = sourceDetail(fullEntry, lang, amahStandard, era);
@@ -1700,7 +1715,7 @@ export class TempleHUD {
     detail.dataset.era = era;
     detail.dataset.full = '0';
     this.syncShittah();
-    const tasks: Promise<unknown>[] = [ensureFullSources()];
+    const tasks: Promise<unknown>[] = [ensureFullSources(), ensureCertainty(), ensureShittos()];
     if (needsHe) tasks.push(ensureHebrewSources());
     void Promise.all(tasks)
       .then(() => {
@@ -1719,15 +1734,7 @@ export class TempleHUD {
       .catch((error: unknown) => {
         console.error(error);
         if (this.listeners.signal.aborted || this.shownSource !== id) return;
-        const retryMsg: Readonly<Record<Lang, { msg: string; retry: string }>> = {
-          en: { msg: 'Could not load source details.', retry: 'Retry' },
-          he: { msg: 'טעינת פרטי המקור נכשלה.', retry: 'ניסיון מחדש' },
-          yi: { msg: 'מען האָט ניט געקענט לאָדן די מקור־פרטים.', retry: 'פּרובירן נאָכאַמאָל' },
-          fr: { msg: 'Impossible de charger les détails de la source.', retry: 'Réessayer' },
-          ru: { msg: 'Не удалось загрузить сведения об источнике.', retry: 'Повторить' },
-          es: { msg: 'No se pudieron cargar los detalles de la fuente.', retry: 'Reintentar' },
-        };
-        const copy = retryMsg[this.lang];
+        const copy = SOURCE_LOAD_ERROR[this.lang];
         detail.innerHTML = `<div class="src-load-error" role="alert"><p>${escapeHtml(copy.msg)}</p><button type="button" class="hud-button" data-retry-source>${escapeHtml(copy.retry)}</button></div>`;
         detail.querySelector('[data-retry-source]')?.addEventListener('click', () => {
           this.renderSourceDetail(id, this.lang, this.actions.state.shittah.amahStandard);
@@ -1741,7 +1748,7 @@ export class TempleHUD {
     const article = this.ref('sourceDetail');
     const amahStandard = this.actions.state.shittah.amahStandard;
     const era = this.actions.state.era;
-    const expectedFull = areFullSourcesLoaded() ? '1' : '0';
+    const expectedFull = sourceCardsReady() ? '1' : '0';
     if (this.shownSource !== id || article.dataset.amah !== amahStandard || article.dataset.era !== era || article.dataset.full !== expectedFull) {
       this.renderSourceDetail(id, this.lang, amahStandard);
     }
@@ -1795,6 +1802,13 @@ export class TempleHUD {
   openShittah(key: keyof ShittahOptions): void {
     this.shittosViewMode = 'granular';
     if (!this.openTab('shittos')) return;
+    if (!getLoadedShittos()) {
+      // Come back once the panel has its controls, unless the reader has moved on.
+      void this.loadShittosPanel().then((ready) => {
+        if (ready && this.drawerOpen && this.tab === 'shittos') this.openShittah(key);
+      });
+      return;
+    }
     this.syncShittosView();
     this.viewControl(key);
     // The view may be in another era, whose list puts this control at the top.
@@ -2560,8 +2574,55 @@ export class TempleHUD {
     this.ref('guided').scrollTop = 0;
   }
 
+  /**
+   * Fill the panel of the Shittos. Its words load when it first opens, and the panel says so until then.
+   * Gives true when the controls are in place.
+   */
+  private loadShittosPanel(): Promise<boolean> {
+    if (this.refs.has('shittahGroups')) return Promise.resolve(true);
+    if (getLoadedShittos()) {
+      this.drawShittosPanel();
+      return Promise.resolve(true);
+    }
+    return (this.shittosLoading ??= ensureShittos()
+      .then(() => {
+        if (this.listeners.signal.aborted) return false;
+        this.drawShittosPanel();
+        return true;
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+        if (this.listeners.signal.aborted) return false;
+        const panel = this.ref('shittosPanel');
+        panel.innerHTML = `<div class="src-load-error" role="alert"><p>${escapeHtml(t(this.lang, 'loadingFailed'))}</p><button type="button" class="hud-button" data-retry-shittos>${escapeHtml(SOURCE_LOAD_ERROR[this.lang].retry)}</button></div>`;
+        panel.querySelector('[data-retry-shittos]')!.addEventListener('click', (event) => {
+          event.stopPropagation();
+          this.drawShittosPanel();
+          // The button that had the focus is gone. Give the focus to the first control, unless the reader has moved on.
+          void this.loadShittosPanel().then(() => {
+            if (document.activeElement === document.body) panel.querySelector('button')?.focus({ preventScroll: true });
+          });
+        }, { once: true });
+        return false;
+      })
+      .finally(() => { this.shittosLoading = null; }));
+  }
+
+  /** Write the panel of the Shittos anew: the controls if they have loaded, otherwise the note that they are on the way. */
+  private drawShittosPanel(): void {
+    const panel = this.ref('shittosPanel');
+    panel.innerHTML = shittosPanel(this.lang);
+    for (const node of panel.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
+    this.syncShittosView();
+    this.syncShittosGroups();
+    // The presets of the account are in this panel too.
+    this.written.delete('accountSig');
+    this.syncAccount();
+  }
+
   /** The controls of the era in view stand first, and those of the other eras are folded away below them. */
   private syncShittosGroups(): void {
+    if (!this.refs.has('shittahGroups')) return;
     this.ref('shittahGroups').innerHTML = shittosGroups(this.lang, this.actions.state.era, this.otherErasOpen);
     this.syncShittah();
     this.syncShittahExpandBtn();
@@ -2697,10 +2758,15 @@ export class TempleHUD {
   }
 
   private syncShittah(): void {
+    const loaded = getLoadedShittos();
+    // Until the words load, nothing on the page shows a reading.
+    if (!loaded) return;
+    const { SHITTAH_CONTROLS, SHITTAH_PRESETS } = loaded;
     const { shittah } = this.actions.state;
     const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === shittah[key]));
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-preset]')) card.setAttribute('aria-pressed', String(card.dataset.preset === preset?.id));
-    this.ref('shittahCustom').hidden = preset !== undefined;
+    const custom = this.refs.get('shittahCustom');
+    if (custom) custom.hidden = preset !== undefined;
     for (const { key, values } of SHITTAH_CONTROLS) {
       this.element.querySelectorAll<HTMLElement>(`[data-shittah="${key}"]`).forEach((card) => {
         card.setAttribute('aria-pressed', String(values[Number(card.dataset.option)] === shittah[key]));
@@ -3497,7 +3563,7 @@ export class TempleHUD {
       nextTab.focus({ preventScroll: true });
     }, { signal });
     // A `toggle` event does not bubble, so it is caught on the way down.
-    this.ref('shittahGroups').addEventListener('toggle', (event) => {
+    this.ref('shittosPanel').addEventListener('toggle', (event) => {
       const details = event.target as HTMLDetailsElement;
       // A list that was replaced still reports its last change.
       if (!details.isConnected) return;
@@ -3628,7 +3694,7 @@ export class TempleHUD {
       this.film.flyToPoi(poi);
       this.makeRoom();
     } else if (preset) {
-      this.applyShittah(SHITTAH_PRESETS.find((p) => p.id === preset)!.options);
+      this.applyShittah(getLoadedShittos()!.SHITTAH_PRESETS.find((p) => p.id === preset)!.options);
     } else if ('shittahExpandAll' in button.dataset) {
       const zones = Array.from(this.ref('shittahGroups').querySelectorAll<HTMLDetailsElement>('.shittah-zone'));
       const openAll = zones.some((z) => !z.open);
@@ -3638,7 +3704,7 @@ export class TempleHUD {
     } else if ('shittahReset' in button.dataset) {
       this.applyShittah(DEFAULT_SHITTAH);
     } else if (shittah) {
-      const control = SHITTAH_CONTROLS.find((c) => c.key === shittah)!;
+      const control = getLoadedShittos()!.SHITTAH_CONTROLS.find((c) => c.key === shittah)!;
       this.pressShittah(button, () => this.applyShittah({ [control.key]: control.values[Number(button.dataset.option)] } as Partial<ShittahOptions>));
     } else if (shittahView) {
       this.pressShittah(button, () => {
@@ -3743,7 +3809,7 @@ export class TempleHUD {
         button.setAttribute('aria-pressed', String(this.stageLabelsOn));
         this.syncStageLabels();
       } else if (stageShittah && stageOption !== undefined) {
-        const ctrl = SHITTAH_CONTROLS.find((c) => c.key === stageShittah);
+        const ctrl = getLoadedShittos()?.SHITTAH_CONTROLS.find((c) => c.key === stageShittah);
         if (!ctrl) return;
         const val = ctrl.values[Number(stageOption)];
         if (val !== undefined) actions.setShittah({ [ctrl.key]: val } as Partial<ShittahOptions>);
@@ -3870,8 +3936,13 @@ export class TempleHUD {
 
   /** Look at the matter in dispute: in the era in view if it has it, otherwise in an era that does. */
   private viewControl(key: string): void {
+    const loaded = getLoadedShittos();
+    if (!loaded) {
+      void ensureShittos().then(() => this.viewControl(key)).catch((error: unknown) => console.error(error));
+      return;
+    }
     recordShittahExplored(key);
-    const control = SHITTAH_CONTROLS.find((c) => c.key === key)!;
+    const control = loaded.SHITTAH_CONTROLS.find((c) => c.key === key)!;
     const { era } = this.actions.state;
     const home = readingHome(key, era);
     if (home !== era) this.enterEra(home);
@@ -3881,7 +3952,7 @@ export class TempleHUD {
       const idx = (control.values as readonly unknown[]).indexOf(this.actions.state.shittah[control.key]);
       const opt = localized.options[idx] ?? localized.options[0]!;
       return {
-        title: `${localized.title} · ${opt.label}`, hebrew: `${control.he.title} · ${shittahChoice(control, 'he', this.actions.state.shittah).label}`,
+        title: `${localized.title} · ${opt.label}`, hebrew: `${control.he.title} · ${loaded.shittahChoice(control, 'he', this.actions.state.shittah).label}`,
         dimension: '', caption: opt.description, source: opt.citation,
       };
     });
@@ -3890,11 +3961,11 @@ export class TempleHUD {
   private applyShittah(options: Partial<ShittahOptions>): void {
     const { state } = this.actions;
     const { era, shittah } = state;
-    const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
+    const changed = changedShittahKeys(options, shittah);
     this.actions.setShittah(options);
-    const cause = changed.find(({ key }) => !readingShownIn(key, era));
+    const cause = changed.find((key) => !readingShownIn(key, era));
     // Coming from an earlier era, the old viewpoint means nothing here: look at the matter in dispute.
-    if (state.era !== era && cause && !state.sequence) this.viewControl(cause.key);
+    if (state.era !== era && cause && !state.sequence) this.viewControl(cause);
     // A view that is explained by a card keeps its card in step.
     else if (this.focus?.serial === this.film.viewSerial && this.focus.key.startsWith('shittah:')) this.written.delete('card');
   }
@@ -3919,9 +3990,9 @@ export class TempleHUD {
 
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
-    if (!areFullSourcesLoaded() && !this.fullSourcesLoading) {
+    if ((!areFullSourcesLoaded() || !getLoadedCertainty()) && !this.fullSourcesLoading) {
       this.fullSourcesLoading = true;
-      void ensureFullSources()
+      void Promise.all([ensureFullSources(), ensureCertainty()])
         .then(() => {
           if (this.listeners.signal.aborted) return;
           this.written.delete('sourceQuery');
@@ -3950,7 +4021,7 @@ export class TempleHUD {
         });
     }
     const { era } = this.actions.state;
-    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${areFullSourcesLoaded() ? 1 : 0}|${areHebrewSourcesLoaded() ? 1 : 0}|${query}`;
+    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${areFullSourcesLoaded() ? 1 : 0}|${getLoadedCertainty() ? 1 : 0}|${areHebrewSourcesLoaded() ? 1 : 0}|${query}`;
     if (this.written.get('sourceQuery') === signature) return;
     this.written.set('sourceQuery', signature);
     const found = findSources(query, this.category, this.scope, era);
@@ -4085,7 +4156,10 @@ export class TempleHUD {
     if (tab === 'avodah') this.actions.loadEvents();
     if (tab === 'eras') this.loadComparison();
     if (tab === 'sources') this.listSources();
-    if (tab === 'shittos') this.syncShittosView();
+    if (tab === 'shittos') {
+      void this.loadShittosPanel();
+      this.syncShittosView();
+    }
     this.syncTabs();
     this.setDrawer(true);
   }
@@ -4643,9 +4717,12 @@ export class TempleHUD {
     const { lang } = this;
     const eff = baseLang(lang);
     const { state } = this.actions;
-    const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === state.shittah[key]));
-    const shittahSummary = preset ? localizeShittahPreset(lang, preset).name : [t(lang, 'custom'), ...SHITTAH_CONTROLS
-      .filter(({ key }) => state.shittah[key] !== DEFAULT_SHITTAH[key])
+    // `openFeedback` loads the words of the Shittos first. If that failed, the report still says that a choice was made.
+    const shittos = getLoadedShittos();
+    const changed = changedShittahKeys(state.shittah);
+    const preset = shittos?.SHITTAH_PRESETS.find(({ options }) => SHITTAH_KEYS.every((key) => options[key] === state.shittah[key]));
+    const shittahSummary = preset ? localizeShittahPreset(lang, preset).name : !changed.length ? '' : [t(lang, 'custom'), ...(shittos?.SHITTAH_CONTROLS ?? [])
+      .filter(({ key }) => changed.includes(key))
       .map((control) => {
         const localized = localizeShittahControl(lang, control);
         const idx = (control.values as readonly unknown[]).indexOf(state.shittah[control.key]);
@@ -4678,7 +4755,7 @@ export class TempleHUD {
     this.showTip(null, 0, 0);
     if (this.measuring) this.actions.setMeasure(false);
     if (this.feedback) return this.feedback.open(prefill);
-    void import('./feedbackModal').then(({ FeedbackModal }) => {
+    void Promise.all([import('./feedbackModal'), ensureShittos().catch(() => null)]).then(([{ FeedbackModal }]) => {
       if (this.listeners.signal.aborted || this.currentMode !== 'full' || this.feedback) return;
       this.closeModals();
       this.feedback = new FeedbackModal(() => this.feedbackContext());

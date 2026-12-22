@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../builders/firstTempleArchaeology';
+import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
@@ -35,8 +35,8 @@ import {
   segmentBearing,
   type Point2,
 } from '../data/herodianMount';
-import { DEFAULT_SHITTAH } from '../data/shittos';
-import type { ShittahOptions } from '../data/shittos';
+import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
+import type { ShittahOptions } from '../data/shittahDefaults';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
 import { CEDAR_ALTAR, SHITTAH_SPECS, vesselTurns } from '../specs/shittos';

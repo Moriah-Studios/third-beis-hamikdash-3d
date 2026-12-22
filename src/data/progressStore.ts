@@ -11,7 +11,7 @@
 import { TEMPLE_ERAS, type TempleEraId } from './eras';
 import { PLAYTHROUGH_MENU, STORY_MENU, type PlaythroughMenuId, type StoryId } from './grandeur';
 import type { PlaythroughId } from './playthroughs';
-import { SHITTAH_CONTROLS, type ShittahOptions } from './shittos';
+import { SHITTAH_KEYS, type ShittahOptions } from './shittahDefaults';
 import { SOURCE_LIBRARY, SOURCE_MAP } from './sourcesIndex';
 import type { InspectableKliId } from '../builders/keilimInspector';
 
@@ -161,9 +161,7 @@ export const PASSPORT_STORY_IDS: readonly StoryId[] = STORY_MENU.map((s) => s.id
 export const PASSPORT_PLAYTHROUGH_IDS: readonly PlaythroughMenuId[] = PLAYTHROUGH_MENU.map(
   (p) => p.id,
 );
-export const PASSPORT_SHITTAH_KEYS: readonly ShittahControlKey[] = SHITTAH_CONTROLS.map(
-  (c) => c.key,
-);
+export const PASSPORT_SHITTAH_KEYS: readonly ShittahControlKey[] = SHITTAH_KEYS;
 
 const KEILIM_ID_SET: ReadonlySet<string> = new Set(PASSPORT_KEILIM_IDS);
 const PLAYTHROUGH_ID_SET: ReadonlySet<string> = new Set(Object.keys(PLAYTHROUGH_ID_MAP));
@@ -223,6 +221,7 @@ const KEILIM_FALLBACK_LABELS: Readonly<Record<InspectableKliId, { readonly en: s
   shemen_hamishchah: { en: 'Anointing Oil (Shemen HaMishchah)', he: 'שמן המשחה' },
 };
 
+/** The names in the passport. Those of the Shittos are in passportModal.ts, because their words load with that window. */
 export const PASSPORT_CATALOG = {
   eras: TEMPLE_ERAS.map(
     (era): PassportCatalogItem<TempleEraId> => ({
@@ -252,13 +251,6 @@ export const PASSPORT_CATALOG = {
       id: pt.id,
       en: pt.en.title,
       he: pt.he.title,
-    }),
-  ),
-  shittos: SHITTAH_CONTROLS.map(
-    (ctrl): PassportCatalogItem<ShittahControlKey> => ({
-      id: ctrl.key,
-      en: ctrl.en.title,
-      he: ctrl.he.title,
     }),
   ),
 } as const;

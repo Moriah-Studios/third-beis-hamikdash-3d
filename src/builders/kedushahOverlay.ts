@@ -5,7 +5,7 @@ import {
   areaAt, kedushahZoneAt, korbanosLawForZone, kedushahAccess, kedushahAreas, kedushahRule, KEDUSHAH_ROLES, OUTSIDE,
   type KedushahArea, type KedushahRoleId, type KedushahZone,
 } from '../data/kedushahZones'
-import { DEFAULT_SHITTAH, type ShittahOptions } from '../data/shittos'
+import { DEFAULT_SHITTAH, type ShittahOptions } from '../data/shittahDefaults'
 import { baseLang, getLocaleKedushahLevel, getLocaleKedushahRole, isRtlLang, type Lang } from '../data/i18n'
 import { terrainHeightAt } from '../engine/scene'
 import '../styles/kedushah.css'

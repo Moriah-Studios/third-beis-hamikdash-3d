@@ -3,7 +3,7 @@ import {
   LEVELS, MIZBEACH_HAOLAH, SANCTUARY, ULAM,
 } from './dimensions'
 import { ERA_LAYOUT, type TempleEraId } from './eras'
-import { DEFAULT_SHITTAH, type ShittahOptions } from './shittos'
+import { DEFAULT_SHITTAH, type ShittahOptions } from './shittahDefaults'
 
 export type KedushahAccess = 'permitted' | 'conditional' | 'restricted'
 export const KEDUSHAH_ROLES = {

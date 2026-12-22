@@ -3,8 +3,8 @@
  * No state and no events; hud.ts owns those. Every function takes the language,
  * and in Hebrew none of them returns a Latin letter.
  */
-import { CERTAINTY_META, getSourceCertainty } from '../data/certainty';
-import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
+import { CERTAINTY_META, getLoadedCertainty } from '../data/certaintyLevels';
+import type { CertaintyInfo, CertaintyLevel } from '../data/certaintyLevels';
 import { POI_LIST } from '../data/dimensions';
 import { ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
@@ -45,8 +45,8 @@ import type { SequenceLibrary } from '../data/sequencesMeta';
 import type { AvodahStageGuide } from '../data/avodahGuide';
 import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
-import { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_PRESETS, SHITTAH_ZONES, subShittahPresetsOf } from '../data/shittos';
-import type { ShittahOptions } from '../data/shittos';
+import { SHITTAH_KEYS, getLoadedShittos } from '../data/shittahDefaults';
+import type { ShittahOptions, ShittosCatalogue } from '../data/shittahDefaults';
 import { formatHalachicMetric, type AmahStandardId } from '../data/units';
 import {
   SOURCE_INDEX,
@@ -110,9 +110,10 @@ function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
   return map;
 }
 
-function certaintyOf(e: SourceLike): CertaintyInfo {
+/** The badge of a source, or null until `ensureCertainty()` has loaded the badges. */
+function certaintyOf(e: SourceLike): CertaintyInfo | null {
   const inline = 'certainty' in e && e.certainty ? e.certainty : getLoadedSources()?.SOURCE_MAP[e.id]?.certainty;
-  if (!inline) return getSourceCertainty(e.id);
+  if (!inline) return getLoadedCertainty()?.(e.id) ?? null;
   const { level, en, he } = inline;
   const { [level]: { en: { label }, he: { label: labelHe } } } = CERTAINTY_META;
   return { level, en: { label, reason: en }, he: { label: labelHe, reason: he } };
@@ -287,7 +288,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
-export type ShittahControl = (typeof SHITTAH_CONTROLS)[number];
+export type ShittahControl = ShittosCatalogue['SHITTAH_CONTROLS'][number];
 
 /**
  * Every Shittah control mapped to the canonical Torah source item(s) it governs.
@@ -436,19 +437,23 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   tamidMenorahInterleave: ['avodah_menorah', 'avodah_ketores'],
 };
 
-const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
-for (const control of SHITTAH_CONTROLS) {
-  for (const sourceId of SHITTAH_SOURCE_LINKS[control.key]) {
-    if (!Object.hasOwn(SOURCE_INDEX_MAP, sourceId)) throw new Error(`No source "${sourceId}" for shittah "${control.key}"`);
-    let list = SHITTAH_BY_SOURCE.get(sourceId);
-    if (!list) SHITTAH_BY_SOURCE.set(sourceId, (list = []));
-    if (!list.includes(control)) list.push(control);
+const SHITTAH_KEYS_BY_SOURCE = new Map<string, (keyof ShittahOptions)[]>();
+for (const key of SHITTAH_KEYS) {
+  for (const sourceId of SHITTAH_SOURCE_LINKS[key]) {
+    if (!Object.hasOwn(SOURCE_INDEX_MAP, sourceId)) throw new Error(`No source "${sourceId}" for shittah "${key}"`);
+    let list = SHITTAH_KEYS_BY_SOURCE.get(sourceId);
+    if (!list) SHITTAH_KEYS_BY_SOURCE.set(sourceId, (list = []));
+    if (!list.includes(key)) list.push(key);
   }
 }
 
-/** All Shittah opinion controls applicable to a Torah source item, in canonical control order. */
+/** How many Shittah controls apply to a Torah source item. This needs none of their words. */
+const shittahCountForSource = (sourceId: string): number => SHITTAH_KEYS_BY_SOURCE.get(sourceId)?.length ?? 0;
+
+/** All Shittah opinion controls applicable to a Torah source item, in canonical control order. Empty until `ensureShittos()` has loaded them. */
 export function shittahControlsForSource(sourceId: string): readonly ShittahControl[] {
-  return SHITTAH_BY_SOURCE.get(sourceId) ?? [];
+  const keys = SHITTAH_KEYS_BY_SOURCE.get(sourceId);
+  return keys ? getLoadedShittos()?.SHITTAH_CONTROLS.filter(({ key }) => keys.includes(key)) ?? [] : [];
 }
 
 /** Whether the model of that era changes with this reading. */
@@ -794,6 +799,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   comparison: ['Side-by-Side Comparison', 'השוואה בין התקופות'], topic: ['Topic', 'נושא'],
   loadingComparison: ['Loading the comparison…', 'ההשוואה נטענת…'],
   loadingSources: ['Loading full Torah sources…', 'טוען את המקורות המלאים…'],
+  loadingShittos: ['Loading the Shittos…', 'השיטות נטענות…'],
   widen: ['Widen', 'הרחבה'], narrow: ['Narrow', 'צמצום'],
   avodahNote: ['Each sequence moves the camera, the light, the garments and the Kohen Gadol from stage to stage.',
     'בכל שלב משתנים המבט, התאורה, הבגדים ומקומו של הכהן הגדול.'],
@@ -1058,16 +1064,16 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
   const texts = fullLoaded ? getTexts(lang) : null;
   let grouped = false;
   return entries.map((e) => {
-    const { level, [eff]: certainty } = certaintyOf(e);
-    const locCert = getLocaleCertainty(lang, level);
-    const certLabel = locCert?.label ?? certainty.label;
-    const certTitle = locCert?.description ?? certainty.reason;
+    const certainty = certaintyOf(e);
+    const locCert = certainty && getLocaleCertainty(lang, certainty.level);
+    const badge = certainty ? `<span class="src-row-certainty" title="${escapeHtml(locCert?.description ?? certainty[eff].reason)}">${dot(certainty.level)}${escapeHtml(locCert?.label ?? certainty[eff].label)}</span>
+          · ` : '';
     const locTitle = getLocaleSourceTitle(lang, e.id);
     const rowTitlePrimary = isRtlLang(lang) ? '' : (locTitle ?? e.titleEn);
     const rowTitleHe = (lang === 'yi' ? locTitle : undefined) ?? e.titleHe;
     const details = texts?.get(e.id)?.subDetails?.length ?? ('subDetailCount' in e ? e.subDetailCount : (e.subDetails?.length ?? 0));
     const citationCount = 'citations' in e ? e.citations.length : e.citationCount;
-    const shittahCount = shittahControlsForSource(e.id).length;
+    const shittahCount = shittahCountForSource(e.id);
     const archaeology = isArchaeologySource(e);
     const heading = archaeology && !grouped ? archaeologyHeading(lang) : '';
     grouped ||= archaeology;
@@ -1076,8 +1082,7 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
       <button type="button" class="src-row" data-source="${e.id}"${archaeology ? ' data-kind="archaeology"' : ''}>
         ${!isRtlLang(lang) ? `<span class="src-row-en">${mixed(rowTitlePrimary)}</span>` : ''}
         <span class="src-row-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml(rowTitleHe)}</span>
-        <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certTitle)}">${dot(level)}${escapeHtml(certLabel)}</span>
-          · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, citationCount, 'source', 'sourcePlural')}${
+        <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}${badge}${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, citationCount, 'source', 'sourcePlural')}${
           details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}${
           shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
       </button>
@@ -1134,9 +1139,20 @@ function itemShittosSection(sourceId: string, lang: Lang, era: TempleEraId): str
     </section>`;
 }
 
+/** The certainty of a source, on its card. Empty until the badges have loaded. */
+function certaintyLine(e: SourceLike, lang: Lang): string {
+  const eff = baseLang(lang);
+  const badge = certaintyOf(e);
+  if (!badge) return '';
+  const { level, [eff]: certainty } = badge;
+  return `
+    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(getLocaleCertainty(lang, level)?.description ?? CERTAINTY_META[level][eff].description)}">
+      <strong>${escapeHtml(getLocaleCertainty(lang, level)?.label ?? certainty.label)}</strong> ${say(lang, certainty.reason)}
+    </p>`;
+}
+
 export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: TempleEraId = 'bayis_shlishi'): string {
   const eff = baseLang(lang);
-  const { level, [eff]: certainty } = certaintyOf(e);
   const isArch = isArchaeologySource(e);
   const kind = isArch ? ' data-kind="archaeology"' : '';
   return `
@@ -1147,10 +1163,7 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: Temple
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml((lang === 'yi' ? getLocaleSourceTitle(lang, e.id) : undefined) ?? e.titleHe)}</span>
       ${eff === 'en' ? `<span class="src-title-en">${mixed(getLocaleSourceTitle(lang, e.id) ?? e.titleEn)}</span>` : ''}
-    </h3>
-    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(getLocaleCertainty(lang, level)?.description ?? CERTAINTY_META[level][eff].description)}">
-      <strong>${escapeHtml(getLocaleCertainty(lang, level)?.label ?? certainty.label)}</strong> ${say(lang, certainty.reason)}
-    </p>
+    </h3>${certaintyLine(e, lang)}
     <p class="src-summary">${escapeHtml(t(lang, 'loadingSources'))}</p>
     ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
@@ -1166,7 +1179,6 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: Temple
 export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh', era: TempleEraId = 'bayis_shlishi'): string {
   const eff = baseLang(lang);
   const text = areFullSourcesLoaded() ? (getTexts(lang).get(e.id) ?? localise(e, lang)) : localise(e, lang);
-  const { level, [eff]: certainty } = certaintyOf(e);
   const details = text.subDetails ?? [];
   const isArch = isArchaeologySource(e);
   const fmtDim = (d: string): string => formatHalachicMetric(d, amahStandard, { isArchaeology: isArch });
@@ -1195,10 +1207,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml((lang === 'yi' ? getLocaleSourceTitle(lang, e.id) : undefined) ?? e.titleHe)}</span>
       ${eff === 'en' ? `<span class="src-title-en">${mixed(text.title || e.titleEn)}</span>` : ''}
-    </h3>
-    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(getLocaleCertainty(lang, level)?.description ?? CERTAINTY_META[level][eff].description)}">
-      <strong>${escapeHtml(getLocaleCertainty(lang, level)?.label ?? certainty.label)}</strong> ${say(lang, certainty.reason)}
-    </p>
+    </h3>${certaintyLine(e, lang)}
     ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, fmtDim(text.dimension))}</p>` : ''}
     ${scaleNoteHtml ? `<p class="src-scale-note src-detail-scale-note" role="note">${scaleNoteHtml}</p>` : ''}
     ${isSourceSummaryEnglishFallback(e.id, lang) ? `<p class="src-lang-fallback" role="note">${escapeHtml(t(lang, 'sourceEnglishOnlyNotice'))}</p>` : ''}
@@ -1256,7 +1265,7 @@ const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId
   const eff = baseLang(lang);
   return TEMPLE_ERA_MAP[era].highlights.map((h) => {
     const srcId = HIGHLIGHT_SOURCE[h.id];
-    const shittahCount = srcId ? shittahControlsForSource(srcId).length : 0;
+    const shittahCount = srcId ? shittahCountForSource(srcId) : 0;
     const locHl = getLocaleEra(lang, era)?.highlights[h.id];
     const hlLabel = locHl?.label ?? h[eff].label;
     const hlDetail = locHl?.detail ?? h[eff].detail;
@@ -1409,7 +1418,7 @@ export const tourRows = (
   const he = POI_HE[p.id]!;
   const locPoi = getLocalePoi(lang, p.id);
   const more = POI_SOURCE.get(p.id);
-  const shittahCount = more ? shittahControlsForSource(more).length : 0;
+  const shittahCount = more ? shittahCountForSource(more) : 0;
   const lines = locPoi
     ? { dim: formatHalachicMetric(locPoi.dimension, amahStandard), caption: locPoi.caption, source: isRtlLang(lang) ? he.citation : p.source }
     : isRtlLang(lang)
@@ -1440,7 +1449,7 @@ function shownWhere(lang: Lang, key: keyof ShittahOptions): string {
 }
 
 /** One control. A reading of another era names its eras beside the title, so it is clear where a choice leads. */
-function disputeCard(control: (typeof SHITTAH_CONTROLS)[number], lang: Lang, elsewhere: boolean): string {
+function disputeCard(control: ShittahControl, lang: Lang, elsewhere: boolean): string {
   const { title, options: choices } = localizeShittahControl(lang, control);
   return `
   <section class="dispute" role="group" aria-label="${escapeHtml(title)}">
@@ -1469,8 +1478,19 @@ const SUB_SHITTAH_LABEL: Readonly<Record<Lang, string>> = {
   es: 'Sub-opiniones',
 };
 
-/** The presets and granular zone controls behind a quick Presets | Granular switch. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
+/**
+ * The presets and granular zone controls behind a quick Presets | Granular switch. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view.
+ * Until `ensureShittos()` has loaded the words, the panel shows its title and a note that they are on the way.
+ */
 export const shittosPanel = (lang: Lang): string => {
+  const loaded = getLoadedShittos();
+  if (!loaded) return `
+  <header class="panel-head">
+    <h3>${t(lang, 'shittosTitle')}</h3>
+    <p>${t(lang, 'shittosNote')}</p>
+  </header>
+  <p class="src-count" role="status">${escapeHtml(t(lang, 'loadingShittos'))}</p>`;
+  const { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_PRESETS, subShittahPresetsOf } = loaded;
   const subLabel = escapeHtml(SUB_SHITTAH_LABEL[lang]);
   return `
   <header class="panel-head">
@@ -1525,8 +1545,11 @@ export const shittosPanel = (lang: Lang): string => {
   <div data-ref="shittahGroups" data-shittos-pane="granular"></div>`;
 };
 
-/** The controls that change the era in view grouped into collapsible architectural zones, and below them, folded away, those of the other eras grouped by zone. The choice itself is marked by hud.ts, with aria-pressed. */
+/** The controls that change the era in view grouped into collapsible architectural zones, and below them, folded away, those of the other eras grouped by zone. The choice itself is marked by hud.ts, with aria-pressed. Empty until `ensureShittos()` has loaded the controls. */
 export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean): string {
+  const loaded = getLoadedShittos();
+  if (!loaded) return '';
+  const { SHITTAH_CONTROLS, SHITTAH_ZONES } = loaded;
   // What belongs to this era alone comes before what every era shares within each zone.
   const here = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era))
     .sort((a, b) => readingEras(a.key).length - readingEras(b.key).length);
@@ -1727,7 +1750,7 @@ export function stageBody(
       <h3>${escapeHtml(t(lang, 'stageShittosTitle'))}</h3>
       ${guide.shittos.map((note, idx) => {
         const noteText = locGuide?.shittos?.[idx] ?? note[eff];
-        const ctrl = note.shittahKey ? SHITTAH_CONTROLS.find((c) => c.key === note.shittahKey) : undefined;
+        const ctrl = note.shittahKey ? getLoadedShittos()?.SHITTAH_CONTROLS.find((c) => c.key === note.shittahKey) : undefined;
         if (!ctrl || !shittah) return `<p class="stage-shittah-note">${escapeHtml(noteText)}</p>`;
         const loc = localizeShittahControl(lang, ctrl);
         return `

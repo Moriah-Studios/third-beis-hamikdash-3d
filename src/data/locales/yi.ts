@@ -523,6 +523,7 @@ export const LOCALE_YI: LocalePack = {
     topic: 'ענין',
     loadingComparison: 'לאָדט דעם פאַרגלייך…',
     loadingSources: 'לאָדט די פולע תורה־מקורות…',
+    loadingShittos: 'לאָדט די שיטות…',
     widen: 'ברייטער',
     narrow: 'שמעלער',
     avodahNote: 'יעדער טייל טוישט די קאַמעראַ, דאָס ליכט, די בגדים און דאָס אָרט פונעם כהן גדול.',

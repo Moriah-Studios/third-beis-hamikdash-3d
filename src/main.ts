@@ -29,7 +29,6 @@
  *
  * Automation: window.__TEMPLE_APP__ (see TempleAppApi).
  */
-import './styles/main.css';
 
 // Recover once if an open tab requests a lazy chunk purged by a newer service worker deploy.
 if (typeof window !== 'undefined') {
@@ -106,7 +105,7 @@ import {
   PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted,
   recordShittahExplored, recordStoryWatched,
 } from './data/progressStore';
-import { buildSacredVessels, setAronPoles, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres } from './builders/sacredVessels';
+import type { BuiltVessels } from './builders/sacredVessels';
 import { buildTempleArchitectureAsync, prefetchArchitectureGeometry } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls } from './cinematic/flythrough';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
@@ -153,8 +152,9 @@ import type { LivingCast, LivingView } from './builders/livingAvodah';
 import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, SEQUENCE_IDS } from './data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
 import type { SequenceStage } from './data/sequences';
-import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
-import type { ShittahOptions, ShittahPresetId } from './data/shittos';
+import { ensureCertainty } from './data/certaintyLevels';
+import { DEFAULT_SHITTAH, SHITTAH_KEYS, changedShittahKeys, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
+import type { ShittahOptions, ShittahPresetId } from './data/shittahDefaults';
 import { SOURCE_INDEX_MAP, ensureFullSources, getLoadedSources, type SourceCategory } from './data/sourcesIndex';
 import {
   QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, inHillClearing, nearGroundCoverFor, nearWaterPath, toMaterialQuality,
@@ -444,30 +444,43 @@ const SHITTAH_PRESET_ALIASES: Readonly<Record<string, string>> = {
   tyt: 'tosefos_yom_tov',
 };
 
-/** A preset id, single choices such as `keveshDirection:east`, or a preset followed by choices. What it does not know, it skips. */
+/** Whether `readShittah` needs the presets and values in shittos.ts for this text. The defaults and the length of the amah do not. */
+const shittahTextNeedsWords = (text: string): boolean =>
+  text.split(',').some((part) => !['', 'default', 'amahStandard'].includes(part.split(':')[0]!));
+
+/**
+ * A preset id, single choices such as `keveshDirection:east`, or a preset followed by choices. What it does not know, it skips.
+ * Await `ensureShittos()` first if `shittahTextNeedsWords(text)`.
+ */
 function readShittah(text: string): Partial<ShittahOptions> {
+  const shittos = getLoadedShittos();
   const chosen: Record<string, unknown> = {};
   for (const part of text.split(',')) {
     const [key, value] = part.split(':');
     const resolvedKey = (key !== undefined && SHITTAH_PRESET_ALIASES[key]) || key;
-    const preset = SHITTAH_PRESETS.find(({ id }) => id === resolvedKey);
-    const control = SHITTAH_CONTROLS.find((c) => c.key === key);
+    const preset = shittos?.SHITTAH_PRESETS.find(({ id }) => id === resolvedKey);
+    const control = shittos?.SHITTAH_CONTROLS.find((c) => c.key === key);
     if (key === 'default') Object.assign(chosen, DEFAULT_SHITTAH);
-    else if (preset) Object.assign(chosen, preset.options);
+    else if (key === 'amahStandard') {
+      if (value !== undefined && Object.hasOwn(AMAH_STANDARDS, value)) chosen.amahStandard = value;
+    } else if (preset) Object.assign(chosen, preset.options);
     else if (control && value !== undefined) {
-      const option = resolveShittahValue(control.key, value);
+      const option = shittos!.resolveShittahValue(control.key, value);
       if (option !== undefined) chosen[control.key] = option;
     }
   }
   return chosen as Partial<ShittahOptions>;
 }
 
-/** The shortest text that `readShittah` turns back into these options. Empty for the defaults. */
+/**
+ * A text that `readShittah` turns back into these options. Empty for the defaults. It is the id of a preset if one matches
+ * and shittos.ts has loaded, otherwise the list of choices.
+ */
 function writeShittah(options: ShittahOptions): string {
-  const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== DEFAULT_SHITTAH[key]);
+  const changed = changedShittahKeys(options);
   if (!changed.length) return '';
-  const preset = SHITTAH_PRESETS.find((p) => SHITTAH_CONTROLS.every(({ key }) => p.options[key] === options[key]));
-  return preset?.id ?? changed.map(({ key }) => `${key}:${options[key]}`).join(',');
+  const preset = getLoadedShittos()?.SHITTAH_PRESETS.find((p) => SHITTAH_KEYS.every((key) => p.options[key] === options[key]));
+  return preset?.id ?? changed.map((key) => `${key}:${options[key]}`).join(',');
 }
 
 /** Remember the user's chosen Shittos in browser storage and keep any `?shittah=` query param in sync. */
@@ -487,6 +500,11 @@ function persistShittah(options: ShittahOptions): void {
     if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
   }
 }
+
+/** The readings to start with: those of the address, otherwise the last choice of this visitor. Automation starts from the defaults. */
+const startShittah = params.has('shittah') ? (params.get('shittah') ?? '') : (deterministic ? '' : (storedShittah() ?? ''));
+/** True if the start needs the words in shittos.ts, for example for `?shittah=rashi_middos` or `?lechemShape=rashi_boat`. */
+const startNeedsShittos = shittahTextNeedsWords(startShittah) || SHITTAH_KEYS.some((key) => key !== 'amahStandard' && params.has(key));
 
 const REALISM_KEY = 'beis-hamikdash:realism';
 const asRealism = (value: string | null): AvodahRealismMode | null =>
@@ -726,12 +744,12 @@ const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
     },
     // Each control is one detail on which the opinions differ.
     {
-      en: `${SHITTAH_CONTROLS.length} Halachic Debates`,
-      he: `${SHITTAH_CONTROLS.length} מחלוקות בהלכה`,
-      yi: `${SHITTAH_CONTROLS.length} הלכה־מחלוקות`,
-      fr: `${SHITTAH_CONTROLS.length} débats halachiques`,
-      ru: `${SHITTAH_CONTROLS.length} галахических споров`,
-      es: `${SHITTAH_CONTROLS.length} debates halájicos`,
+      en: `${SHITTAH_KEYS.length} Halachic Debates`,
+      he: `${SHITTAH_KEYS.length} מחלוקות בהלכה`,
+      yi: `${SHITTAH_KEYS.length} הלכה־מחלוקות`,
+      fr: `${SHITTAH_KEYS.length} débats halachiques`,
+      ru: `${SHITTAH_KEYS.length} галахических споров`,
+      es: `${SHITTAH_KEYS.length} debates halájicos`,
     },
   ],
 ];
@@ -1403,6 +1421,13 @@ const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
   };
 };
 
+let hudStyles: Promise<unknown> | null = null;
+/**
+ * The styles of the interface over the scene. The opening screen needs only base.css, which index.html links, so its first
+ * paint does not wait for these. Whatever puts an element of the interface on the page awaits them first.
+ */
+const loadHudStyles = (): Promise<unknown> => (hudStyles ??= import('./styles/main.css'));
+
 async function boot(): Promise<Temple> {
   if (!deterministic) void prefetchArchitectureGeometry();
   let started = false;
@@ -1522,6 +1547,8 @@ async function boot(): Promise<Temple> {
   const loadAvodahGuide = async () => {
     const [mod] = await Promise.all([
       avodahGuideLib ?? import('./data/avodahGuide'),
+      // The card of a stage has buttons for the readings that change it.
+      ensureShittos().catch(() => null),
       isExtraLang(lang) ? ensureLocaleAvodah(lang).catch(() => {}) : Promise.resolve(),
     ]);
     return (avodahGuideLib ??= mod);
@@ -1554,6 +1581,15 @@ async function boot(): Promise<Temple> {
   const fastBoot = !deterministic && !startId && !askedEvent && !startClassroom && !startShiur
     && !params.has('inspect') && !params.has('keilim') && !params.has('kli')
     && !params.has('story') && !point('at');
+  /**
+   * The opening shot shows the Mount from outside, so the vessels and the altars can follow the first frame. They come
+   * before it when the address leads to something that shows, copies or moves them, and in exact capture.
+   */
+  const deferVessels = fastBoot && !initialCutaway.on && startEra === 'bayis_shlishi' && !filmRequested && !startNeedsShittos
+    && !params.has('lens') && params.get('walk') !== '1' && params.get('matmoniyos') !== '1';
+  // Exact capture opens its drawers complete, so it loads these words before the first frame too.
+  const wordsTask = deterministic || startNeedsShittos
+    ? Promise.all([ensureShittos(), deterministic ? ensureCertainty() : null]).catch((error: unknown) => console.error(error)) : null;
   // Without its library the app opens as if the address had named no festival.
   const eventTask = askedEvent && loadEvents().then(() => askedEvent, (error: unknown) => {
     console.error(error);
@@ -1589,6 +1625,10 @@ async function boot(): Promise<Temple> {
 
   status(t(lang, 'loadingMountain'), 16);
   await yieldPaint();
+  // The opening screen has painted. The styles of the interface now load beside the scene. A failure stops the start where they are awaited.
+  const hudStylesTask = loadHudStyles();
+  hudStylesTask.catch(() => {});
+  if (deterministic) await hudStylesTask;
   const rendererParam = params.get('renderer');
   const storedRenderer = (() => {
     try { return deterministic ? null : window.localStorage.getItem('mikdash-renderer'); } catch { return null; }
@@ -1702,6 +1742,11 @@ async function boot(): Promise<Temple> {
 
   status(t(lang, 'loadingMaterials'), 34);
   await yieldPaint();
+  let vesselsLib: typeof import('./builders/sacredVessels') | null = null;
+  const loadVesselsLib = async () => (vesselsLib ??= await import('./builders/sacredVessels'));
+  const vesselsModTask = deferVessels ? null : loadVesselsLib();
+  // It is awaited only after the house stands. Until then a failed load must not count as unhandled.
+  vesselsModTask?.catch(() => {});
   const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = baseLang(lang) === 'he'
     ? (isExtraLang(lang)
@@ -1745,14 +1790,17 @@ async function boot(): Promise<Temple> {
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
 
-  // Build architecture & vessels concurrently while Stage 1 exterior photos & kohanim chunk download!
+  // Build the architecture, and the vessels if the first frame needs them, while Stage 1 exterior photos & kohanim chunk download!
   status(t(lang, 'loadingHouse'), 54);
   await yieldPaint();
   const architecture = await buildTempleArchitectureAsync(materials, { cache: !deterministic });
   status(t(lang, 'loadingVessels'), 70);
   await yieldPaint();
-  const vessels = buildSacredVessels(materials);
-  await yieldPaint();
+  let vessels: BuiltVessels | null = null;
+  if (vesselsModTask) {
+    vessels = (await vesselsModTask).buildSacredVessels(materials);
+    await yieldPaint();
+  }
   skinMaps = deterministic && photos ? await photos : createPlaceholderSkinMaps();
   if (!deterministic && photos) {
     void photos.then((maps) => {
@@ -1765,11 +1813,19 @@ async function boot(): Promise<Temple> {
     }).catch((error: unknown) => console.error(error));
   }
   materials.syncLinked();
-  setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
-  setLechemShape(vessels.group, DEFAULT_SHITTAH.lechemShape);
-  setAronPoles(vessels.group, DEFAULT_SHITTAH.aronPoles);
-  setMenorahBase(vessels.group, DEFAULT_SHITTAH.menorahBase);
-  setShulchanMisgeres(vessels.group, DEFAULT_SHITTAH.shulchanMisgeres);
+  /** Bring the vessels in step with the readings in force. A reading that builds or moves a part is in shittahVisuals.ts. */
+  const applyVesselShittah = (): void => {
+    if (!vessels || !vesselsLib) return;
+    vesselsLib.setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
+    vesselsLib.setLechemShape(vessels.group, shittah.lechemShape);
+    vesselsLib.setAronPoles(vessels.group, shittah.aronPoles);
+    vesselsLib.setMenorahBase(vessels.group, shittah.menorahBase);
+    vesselsLib.setShulchanMisgeres(vessels.group, shittah.shulchanMisgeres);
+  };
+  applyVesselShittah();
+  /** Holds the place of the vessels while they follow the first frame. See `ensureVesselsBuilt`. */
+  const vesselsSlot = new THREE.Group();
+  vesselsSlot.name = 'Sacred vessels slot';
   type KohanimCast = ReturnType<typeof import('./builders/kohanim').buildKohanim>;
   const kohanimSlot = new THREE.Group();
   kohanimSlot.name = 'Kohanim and Leviim slot';
@@ -1847,9 +1903,9 @@ async function boot(): Promise<Temple> {
   };
   if (kohanimModTask) {
     status(t(lang, 'loadingKohanim'), 84);
-    const { buildKohanim, MEIL_HEMS } = await kohanimModTask;
+    const [maps, { buildKohanim, MEIL_HEMS }] = await Promise.all([ensureSkinMaps(), kohanimModTask]);
     meilRashiName = MEIL_HEMS.rashi_36;
-    kohanim = buildKohanim(materials, skinMaps);
+    kohanim = buildKohanim(materials, maps);
     kohanimLoaded = true;
     kohanim.setQuality(engine.quality);
     kohanim.setGarmentShittah?.({
@@ -1884,7 +1940,7 @@ async function boot(): Promise<Temple> {
     status(t(lang, 'loadingLight'), 84);
     await yieldPaint();
   }
-  const modules = kohanimLoaded ? [architecture, vessels, kohanim] : [architecture, vessels];
+  const modules = [architecture, ...(vessels ? [vessels] : []), ...(kohanimLoaded ? [kohanim] : [])];
   // The era builders own visibility inside this group. Hiding their common
   // parent also covers eras and sequence figures loaded while it is hidden.
   const temples = new THREE.Group();
@@ -1929,30 +1985,65 @@ async function boot(): Promise<Temple> {
     engine.addAnimated(module);
     engine.visibility.add(module.group);
   }
+  if (!vessels) temples.add(vesselsSlot);
   if (!kohanimLoaded) {
     temples.add(kohanimSlot);
     engine.visibility.add(kohanimSlot);
   }
-  // Keep every shittah-controlled area, effect and figure live. Only the
-  // workshop's solid vessels are fixed, its flames are siblings of the solids.
+  // Keep every shittah-controlled area, effect and figure live.
   freezeStaticTransforms(architecture.group, new Set([
     'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
   ]));
-  const solids = vessels.group.getObjectByName('Sacred vessels');
-  if (solids) {
-    vessels.group.matrixAutoUpdate = false;
-    freezeStaticTransforms(solids, new Set(['menorah_straight', 'kevesh_south', 'incense_altar_shmos']));
-  }
-  engine.onAtmosphere((state) => vessels.setAtmosphere?.(state));
+  /** Only the workshop's solid vessels are fixed, its flames are siblings of the solids. The fires follow the light of the hour. */
+  const settleVessels = (built: BuiltVessels): void => {
+    const solids = built.group.getObjectByName('Sacred vessels');
+    if (solids) {
+      built.group.matrixAutoUpdate = false;
+      freezeStaticTransforms(solids, new Set(['menorah_straight', 'kevesh_south', 'incense_altar_shmos']));
+    }
+    engine.onAtmosphere((state) => built.setAtmosphere?.(state));
+  };
+  if (vessels) settleVessels(vessels);
   const beams = addHeichalBeams(engine, architecture.group);
   temples.add(beams);
 
   // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
-  const bases = { architecture: architecture.group, vessels: vessels.group, kohanim: kohanim.group };
-  const thirdTemple = [architecture.group, vessels.group, kohanimLoaded ? kohanim.group : kohanimSlot, beams];
+  const vesselsRoot = vessels?.group ?? vesselsSlot;
+  const bases = { architecture: architecture.group, vessels: vesselsRoot, kohanim: kohanim.group };
+  const thirdTemple = [architecture.group, vesselsRoot, kohanimLoaded ? kohanim.group : kohanimSlot, beams];
   const modelRoots: THREE.Object3D[] = [...thirdTemple, surveyed];
   const pickRoots = [temples, surveyed, ...(engine.terrain ? [engine.terrain.group] : [])];
   const priorityPickRoots: THREE.Object3D[] = [];
+  /** Put the vessels that followed the first frame into their slot, in step with the readings, the light and the scale of the moment. */
+  const installVessels = (built: BuiltVessels): void => {
+    vessels = built;
+    bases.vessels = built.group;
+    modules.splice(1, 0, built);
+    materials.syncLinked();
+    applyVesselShittah();
+    vesselsSlot.add(built.group);
+    engine.addAnimated(built);
+    // This measures the boxes for the culling, at whatever length of the amah the Temple has now.
+    engine.visibility.add(built.group);
+    settleVessels(built);
+    engine.visibility.invalidateShadows();
+    invalidateInteriorReflection();
+    if (started) draw(false);
+  };
+  let vesselsTask: Promise<void> | null = null;
+  /**
+   * The vessels, built once. They start right after the first frame, and whatever shows, copies or moves them awaits them
+   * here. A failed load is tried again at the next call.
+   */
+  const ensureVesselsBuilt = (): Promise<void> => {
+    if (vessels) return Promise.resolve();
+    return (vesselsTask ??= loadVesselsLib()
+      .then((lib) => installVessels(lib.buildSacredVessels(materials)))
+      .catch((error: unknown) => {
+        vesselsTask = null;
+        throw error;
+      }));
+  };
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
   let audioEngine: AudioEngine | undefined;
@@ -2247,8 +2338,10 @@ async function boot(): Promise<Temple> {
   /** Measure the vessels and the lazy parts again. The culling keeps the boxes from when it first saw them. */
   const remeasure = (): void => {
     const { visibility } = engine;
-    visibility.remove(vessels.group);
-    visibility.add(vessels.group);
+    if (vessels) {
+      visibility.remove(vessels.group);
+      visibility.add(vessels.group);
+    }
     for (const [group, old] of [[variants?.group, false], [avodah?.group, false], [avodah?.eraGroup, true], [earlier?.group, true]] as const) {
       if (!group) continue;
       visibility.remove(group);
@@ -2270,7 +2363,7 @@ async function boot(): Promise<Temple> {
   let earlier: TempleErasController | undefined;
   const syncEra = onDemand(
     async () => {
-      const maps = await ensureSkinMaps();
+      const [maps] = await Promise.all([ensureSkinMaps(), ensureVesselsBuilt()]);
       void maps.loadCharacterPhotos();
       if (showPeople) await ensurePeople();
       // Hydrate Sanctuary-interior stations (plus blessing pair) to HERO before copyFigure() snapshots them.
@@ -2359,7 +2452,11 @@ async function boot(): Promise<Temple> {
   };
   // After this frame's portal test, before shadows and animateVisible(). The
   // first frame back outdoors therefore gets the current absolute film time.
-  engine.visibility.onExteriorChange = syncLifeVisibility;
+  engine.visibility.onExteriorChange = () => {
+    syncLifeVisibility();
+    // A step indoors tries again if the vessels could not load after the first frame.
+    if (started && !vessels && !engine.visibility.exteriorVisible) void ensureVesselsBuilt().catch((error: unknown) => console.error(error));
+  };
   const syncLife = onDemand(
     async () => {
       const outdoors = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
@@ -2393,7 +2490,8 @@ async function boot(): Promise<Temple> {
   let variants: ShittahController | undefined;
   const syncShittah = onDemand(
     async () => {
-      const { buildShittahVisuals } = await import('./builders/shittahVisuals');
+      // It moves the figures and the vessels, so it needs both. The lowest quality leaves the figures out until then.
+      const [{ buildShittahVisuals }] = await Promise.all([import('./builders/shittahVisuals'), ensurePeople(), ensureVesselsBuilt()]);
       const controller = buildShittahVisuals(materials, bases);
       controller.onMoved = remeasure;
       return attach(controller, true);
@@ -2422,7 +2520,7 @@ async function boot(): Promise<Temple> {
   };
   const syncSequence = onDemand(
     async () => {
-      const maps = await ensureSkinMaps();
+      const [maps] = await Promise.all([ensureSkinMaps(), ensureVesselsBuilt()]);
       if (deterministic || started) void maps.loadCharacterPhotos();
       await ensurePeople();
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, maps, bases), true);
@@ -2476,6 +2574,7 @@ async function boot(): Promise<Temple> {
       try {
         void ensureSkinMaps();
         void ensurePeople();
+        await ensureVesselsBuilt();
         festival = (await import('./builders/festivalStaging')).buildFestivalStaging(materials, temples);
       } catch (error) {
         // Not a reason to stop the rest of the app. The next festival that is opened tries again.
@@ -2665,7 +2764,9 @@ async function boot(): Promise<Temple> {
   // Subterranean Matmoniyos cutaway chamber beneath Even HaShtiyah (lazy-loaded on demand).
   const syncMatmoniyos = onDemand(
     async () => {
-      const { buildMatmoniyosCutaway, MATMONIYOS_BOUNDS, MATMONIYOS_CAMERA } = await import('./builders/matmoniyosCutaway');
+      const [{ buildMatmoniyosCutaway, MATMONIYOS_BOUNDS, MATMONIYOS_CAMERA }, { setCheruvimFacing }] = await Promise.all([
+        import('./builders/matmoniyosCutaway'), loadVesselsLib(),
+      ]);
       matmoniyosCam = MATMONIYOS_CAMERA;
       matmoniyosBounds = MATMONIYOS_BOUNDS;
       matmoniyos = buildMatmoniyosCutaway(materials);
@@ -2738,7 +2839,7 @@ async function boot(): Promise<Temple> {
   };
   const syncCutaway = onDemand(
     async () => {
-      const { createSanctuaryCutaway } = await import('./builders/sanctuaryCutaway');
+      const [{ createSanctuaryCutaway }] = await Promise.all([import('./builders/sanctuaryCutaway'), ensureVesselsBuilt()]);
       cutaway = createSanctuaryCutaway(ui, {
         onJumpYomKippurStage(stageId) {
           startSequence('yom_kippur', stageId, false);
@@ -3157,11 +3258,7 @@ async function boot(): Promise<Temple> {
     else if (next.taimPlan === 'rambam_nested' && next.lionFootprint !== 'rambam_taper') next.taimPlan = 'row_cells';
     shittah = next;
     scaleTo(shittah.amahStandard);
-    setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
-    setLechemShape(vessels.group, shittah.lechemShape);
-    setAronPoles(vessels.group, shittah.aronPoles);
-    setMenorahBase(vessels.group, shittah.menorahBase);
-    setShulchanMisgeres(vessels.group, shittah.shulchanMisgeres);
+    applyVesselShittah();
     kohanim.setGarmentShittah?.({
       kohenHedyotAvnet: shittah.kohenHedyotAvnet,
       meilCut: shittah.meilCut,
@@ -3183,12 +3280,12 @@ async function boot(): Promise<Temple> {
     });
     lens?.setEra(era, shittah);
     if (matmoniyos) {
-      setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
+      vesselsLib?.setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
       matmoniyos.setAronFate?.(shittah.aronFateCutaway);
     }
     presentDay?.setHarHaBayisAlignment?.(shittah.harHaBayisAlignment);
     // The length of the amah scales the whole Temple and needs no other geometry.
-    syncShittah(SHITTAH_CONTROLS.some(({ key }) => key !== 'amahStandard' && shittah[key] !== DEFAULT_SHITTAH[key]));
+    syncShittah(changedShittahKeys(shittah).some((key) => key !== 'amahStandard'));
     syncEra(inEarlierEra());
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     life?.setSheniChambersOrder(shittah.sheniChambersOrder);
@@ -3233,15 +3330,15 @@ async function boot(): Promise<Temple> {
     }
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
-    const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
+    const changed = changedShittahKeys(options, shittah);
     applyShittah(options);
-    for (const { key } of changed) recordShittahExplored(key);
-    const away = changed.find(({ key }) => !readingShownIn(key, era));
+    for (const key of changed) recordShittahExplored(key);
+    const away = changed.find((key) => !readingShownIn(key, era));
     // Single toggle not shown in this era: jump to its home era. A preset or reset stays in the
     // current era as long as at least one changed reading applies here, switching only if none do.
     if (Object.keys(options).length === 1) {
-      if (away) setEra(readingHome(away.key, era), false);
-    } else if (changed.length > 0 && changed.every(({ key }) => !readingShownIn(key, era))) {
+      if (away) setEra(readingHome(away, era), false);
+    } else if (changed.length > 0 && changed.every((key) => !readingShownIn(key, era))) {
       setEra('bayis_shlishi', false);
     }
   };
@@ -3650,6 +3747,7 @@ async function boot(): Promise<Temple> {
       const [{ TANACH_STORIES }] = await Promise.all([
         import('./data/stories'),
         isExtraLang(lang) ? ensureLocaleStories(lang).catch(() => {}) : Promise.resolve(),
+        ensureVesselsBuilt(),
         !storyTheater || !storyStage || !playthroughSfx
           ? Promise.all([
             import('./ui/storyTheater'),
@@ -3869,6 +3967,7 @@ async function boot(): Promise<Temple> {
       const [{ PLAYTHROUGH_META }] = await Promise.all([
         import('./data/playthroughWorldData'),
         isExtraLang(lang) ? ensureLocalePlaythroughs(lang).catch(() => {}) : Promise.resolve(),
+        ensureVesselsBuilt(),
         !playthroughCtrl || !playthroughWorld || !playthroughSfx
           ? Promise.all([
             import('./ui/playthroughOverlay'),
@@ -4415,6 +4514,7 @@ async function boot(): Promise<Temple> {
         import('./builders/keilimInspector'),
         import('./ui/keilimInspectorUi'),
         import('three/addons/controls/OrbitControls.js'),
+        ensureVesselsBuilt(),
       ]);
       if (!isCurrent()) return;
       keilimStudioSetShittah = setKeilimStudioShittah;
@@ -5519,6 +5619,8 @@ async function boot(): Promise<Temple> {
     }
   };
   const settleScene = async (): Promise<void> => {
+    // Whoever waits for the scene waits for the vessels too.
+    if (!vessels) await ensureVesselsBuilt().catch((error: unknown) => console.error(error));
     await waitForScene();
     settle();
   };
@@ -5544,6 +5646,7 @@ async function boot(): Promise<Temple> {
     }
   };
   const exportGLB = (opts?: ExportOptions) => capture(async () => {
+    await ensureVesselsBuilt();
     if (pending.size) await settleScene();
     prepareFigures();
     return exportModel(modelRoots.filter((root) => root !== beams && root.visible), opts, engine.renderer);
@@ -5651,6 +5754,7 @@ async function boot(): Promise<Temple> {
     if (!vr) {
       const [{ createVRController }] = await Promise.all([
         import('./engine/vrController'),
+        ensureVesselsBuilt(),
         ensureFullSources().catch(() => {}),
         baseLang(lang) === 'he' ? ensureHebrewSources().catch(() => {}) : Promise.resolve(),
       ]);
@@ -5798,9 +5902,10 @@ async function boot(): Promise<Temple> {
     if (today === 'present_only') setPresentDay('off');
   };
 
-  const currentPreset = () => SHITTAH_PRESETS.find(({ options }) =>
-    SHITTAH_CONTROLS.every(({ key }) => options[key] === shittah[key]));
-  const presetOptions = (id: ShittahPresetId) => SHITTAH_PRESETS.find((preset) => preset.id === id)?.options;
+  // Only the comparison bar asks for these, and it imports shittos.ts.
+  const currentPreset = () => getLoadedShittos()?.SHITTAH_PRESETS.find(({ options }) =>
+    SHITTAH_KEYS.every((key) => options[key] === shittah[key]));
+  const presetOptions = (id: ShittahPresetId) => getLoadedShittos()?.SHITTAH_PRESETS.find((preset) => preset.id === id)?.options;
   const openComparison = async (): Promise<void> => {
     if (compareRequested || hud.mode === 'cinema') return;
     compareRequested = true;
@@ -5932,7 +6037,7 @@ async function boot(): Promise<Temple> {
   ];
   const syncSubterranean = onDemand(
     async () => {
-      const { buildSubterraneanXray } = await import('./builders/subterraneanXray');
+      const [{ buildSubterraneanXray }] = await Promise.all([import('./builders/subterraneanXray'), ensureVesselsBuilt()]);
       subterraneanXray = buildSubterraneanXray();
       subterraneanXray.setLanguage(lang);
       engine.scene.add(subterraneanXray.group);
@@ -5947,7 +6052,7 @@ async function boot(): Promise<Temple> {
   );
   const syncCertainty = onDemand(
     async () => {
-      const { createCertaintyLens } = await import('./builders/certaintyLens');
+      const [{ createCertaintyLens }] = await Promise.all([import('./builders/certaintyLens'), ensureVesselsBuilt()]);
       certaintyLens = createCertaintyLens();
       certaintyLens.setLanguage(lang);
       return certaintyLens;
@@ -6035,6 +6140,7 @@ async function boot(): Promise<Temple> {
   const ensureGuidedTour = async (): Promise<GuidedTourController> => {
     const [{ createGuidedTourController }] = await Promise.all([
       import('./ui/guidedTourBar'),
+      ensureVesselsBuilt(),
       isExtraLang(lang) ? ensureLocaleTours(lang).catch(() => {}) : Promise.resolve(),
     ]);
     guidedTour ??= createGuidedTourController(ui, {
@@ -6173,7 +6279,7 @@ async function boot(): Promise<Temple> {
   let beforeShiur: (ShiurCapturedView & { kedushah: boolean; today: PresentDayMode; mode: HudMode }) | undefined;
   const loadShiur = async (): Promise<ShiurStudio> => {
     const [{ createShiurStudio }, { isShiurKeli }] = await Promise.all([
-      import('./ui/shiurStudio'), import('./data/lessonSchema'),
+      import('./ui/shiurStudio'), import('./data/lessonSchema'), ensureVesselsBuilt(),
     ]);
     shiurStudio ??= createShiurStudio(ui, {
       captureCurrentView,
@@ -6393,11 +6499,12 @@ async function boot(): Promise<Temple> {
       case 'ceremony': startSequence(action.id, 0, true); break;
       case 'kli': openKeilimStudio(action.id); break;
       case 'shittah': {
-        const preset = SHITTAH_PRESETS.find((p) => p.id === action.id);
-        if (preset) {
+        void ensureShittos().then(({ SHITTAH_PRESETS }) => {
+          const preset = SHITTAH_PRESETS.find((p) => p.id === action.id);
+          if (!preset) return;
           actions.setShittah(preset.options);
           actions.refresh();
-        }
+        }).catch(studyError);
         break;
       }
       case 'korban': startSequence('korbanos', action.stage, true); break;
@@ -6791,7 +6898,8 @@ async function boot(): Promise<Temple> {
       out.y = (-stageProjVec.y * 0.5 + 0.5) * cachedViewH;
     },
   };
-  await hebrewSourcesTask;
+  // The interface measures itself as it is built, so its styles come first.
+  await Promise.all([hebrewSourcesTask, wordsTask, hudStylesTask]);
   const hud = new TempleHUD(ui, film, actions, {
     mode: startHud,
     lang,
@@ -6823,7 +6931,7 @@ async function boot(): Promise<Temple> {
   let walkthrough: Walkthrough | undefined;
   const openWalkthrough = (): Walkthrough => (walkthrough ??= new Walkthrough({
     lang,
-    counts: { eras: TEMPLE_ERAS.length, shittos: SHITTAH_CONTROLS.length, stories: STORY_MENU.length },
+    counts: { eras: TEMPLE_ERAS.length, shittos: SHITTAH_KEYS.length, stories: STORY_MENU.length },
     root: ui,
     mount: (node) => hud.attach(node),
     clear: () => document.body.classList.contains('is-ready') && hud.mode === 'full' && !hud.overlayOpen
@@ -6966,21 +7074,16 @@ async function boot(): Promise<Temple> {
   film.seek(startTime);
   if (startHour !== null && !startGuide && !startLighting) film.setSolarHour(startHour);
   else if (!startGuide && !startLighting) film.setLighting('auto');
-  const initialShittah = params.has('shittah')
-    ? (params.get('shittah') ?? '')
-    : (deterministic ? '' : (storedShittah() ?? ''));
-  const parsedShittah = readShittah(initialShittah);
-  for (const control of SHITTAH_CONTROLS) {
-    const direct = params.get(control.key);
-    if (direct !== null) {
-      const option = resolveShittahValue(control.key, direct);
-      if (option !== undefined) (parsedShittah as Record<string, unknown>)[control.key] = option;
-    }
+  const parsedShittah = readShittah(startShittah);
+  for (const key of SHITTAH_KEYS) {
+    const direct = params.get(key);
+    // A parameter such as `lechemShape=rashi_boat` is the same choice as `shittah=lechemShape:rashi_boat`.
+    if (direct !== null) Object.assign(parsedShittah, readShittah(`${key}:${direct}`));
   }
   const amahParam = params.get('amah')?.trim().toLowerCase();
   const shittahHasExplicitAmah = (params.get('shittah') ?? '').split(',').some((part) => {
     const [key, value] = part.split(':');
-    return key === 'amahStandard' && value !== undefined && resolveShittahValue('amahStandard', value) !== undefined;
+    return key === 'amahStandard' && value !== undefined && Object.hasOwn(AMAH_STANDARDS, value);
   });
   if (amahParam && Object.hasOwn(AMAH_STANDARDS, amahParam) && !shittahHasExplicitAmah) {
     parsedShittah.amahStandard = amahParam as AmahStandardId;
@@ -7082,6 +7185,11 @@ async function boot(): Promise<Temple> {
     }
   } else {
     draw(deterministic);
+  }
+  if (deferVessels) {
+    const hydrate = (): void => { void ensureVesselsBuilt().catch((error: unknown) => console.error(error)); };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(hydrate, { timeout: 200 });
+    else window.setTimeout(hydrate, 0);
   }
   if (!deterministic) {
     loadDeferredFonts();
@@ -7222,6 +7330,7 @@ async function boot(): Promise<Temple> {
       const stage2Tasks: Promise<unknown>[] = [];
       if (fastBoot) {
         stage2Tasks.push(
+          ensureVesselsBuilt(),
           skinMaps.upgradeExteriorPhotos().then(() => {
             if (document.body.classList.contains('is-failed')) return;
             architecture.syncMaterials();
@@ -7269,6 +7378,8 @@ async function boot(): Promise<Temple> {
         if (deferInterior) engine.bakeInteriorReflection();
         if (started) draw(false);
       });
+      // The words behind the drawers come last, so that a drawer opens at once and still opens after the connection drops.
+      if (!nav.connection?.saveData) void Promise.allSettled([ensureShittos(), ensureCertainty()]);
     };
     // Start Stage-2 hydration during #loader idle time so Enter opens cleanly, while staying idempotent if clicked early.
     triggerStage2 = (): void => {
@@ -7760,7 +7871,9 @@ async function boot(): Promise<Temple> {
     closeKeilimStudio() {
       closeKeilimStudio();
     },
-    setShittah(options) {
+    async setShittah(options) {
+      // Without a wait if they are here already, so that a capture can set readings and draw in one step.
+      if (typeof options === 'string' && !getLoadedShittos()) await ensureShittos();
       setShittah(typeof options === 'string' ? readShittah(options) : options);
       return settleScene();
     },
@@ -8033,7 +8146,8 @@ if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
       banner.style.opacity = '0.72';
       triggerAppReload();
     });
-    document.body.appendChild(banner);
+    // The opening screen may still be up without the styles of the interface.
+    void loadHudStyles().catch(() => {}).then(() => document.body.appendChild(banner));
   };
   const registerSw = (): void => {
     const hadController = Boolean(navigator.serviceWorker.controller);

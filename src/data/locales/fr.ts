@@ -529,6 +529,7 @@ export const LOCALE_FR: LocalePack = {
     topic: 'Sujet',
     loadingComparison: 'Chargement de la comparaison…',
     loadingSources: 'Chargement des sources complètes de la Torah…',
+    loadingShittos: 'Chargement des chittoth…',
     widen: 'Élargir',
     narrow: 'Réduire',
     avodahNote: 'Chaque séquence déplace la caméra, la lumière, les vêtements et le Kohen Gadol d’une étape à l’autre.',

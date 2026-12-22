@@ -23,7 +23,7 @@ import {
   isRtlLang,
 } from '../data/i18n';
 import type { Lang } from '../data/i18n';
-import type { ShittahOptions } from '../data/shittos';
+import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
 import type { InspectableKliId } from '../builders/keilimInspector';
 import {
   PASSPORT_CATALOG,
@@ -33,6 +33,7 @@ import {
   importPassportJson,
   resetPassport,
   subscribePassport,
+  type PassportCatalogItem,
   type PassportState,
   type PassportSummary,
 } from '../data/progressStore';
@@ -47,6 +48,11 @@ import {
   type OfflinePrecacheProgress,
 } from '../engine/offlineCache';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
+
+/** The names of the Shittos. The other names are in `PASSPORT_CATALOG`. */
+const SHITTAH_ITEMS = SHITTAH_CONTROLS.map(({ key, en, he }): PassportCatalogItem<keyof ShittahOptions> => (
+  { id: key, en: en.title, he: he.title }
+));
 
 // ---------------------------------------------------------------------------
 // Public Interfaces
@@ -831,7 +837,7 @@ export function createPassportModal(
             ${renderCategoryCard('catKeilim', 'keilim', PASSPORT_CATALOG.keilim, keilimSet, Boolean(callbacks.onOpenKeilim))}
             ${renderCategoryCard('catStories', 'story', PASSPORT_CATALOG.stories, storiesSet, Boolean(callbacks.onOpenStory))}
             ${renderCategoryCard('catPlaythroughs', 'playthrough', PASSPORT_CATALOG.playthroughs, playthroughsSet, Boolean(callbacks.onOpenPlaythrough))}
-            ${renderCategoryCard('catShittos', 'shittah', PASSPORT_CATALOG.shittos, shittosSet, Boolean(callbacks.onOpenShittah), true)}
+            ${renderCategoryCard('catShittos', 'shittah', SHITTAH_ITEMS, shittosSet, Boolean(callbacks.onOpenShittah), true)}
           </div>
 
           <div class="pp-achievements">

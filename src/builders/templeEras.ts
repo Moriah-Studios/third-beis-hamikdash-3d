@@ -32,8 +32,8 @@ import {
 } from '../data/herodianMount';
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { AMAH_STANDARDS } from '../data/units';
-import { DEFAULT_SHITTAH } from '../data/shittos';
-import type { ShittahOptions } from '../data/shittos';
+import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
+import type { ShittahOptions } from '../data/shittahDefaults';
 import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, parochesEdgeAt,
 } from '../cinematic/flythrough';

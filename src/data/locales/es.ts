@@ -522,6 +522,7 @@ export const LOCALE_ES = {
     topic: 'Tema',
     loadingComparison: 'Cargando la comparación…',
     loadingSources: 'Cargando las fuentes completas de la Torá…',
+    loadingShittos: 'Cargando las Shittot…',
     widen: 'Ensanchar',
     narrow: 'Estrechar',
     avodahNote: 'Cada secuencia desplaza la cámara, la luz, las vestiduras y al Kóhen Gadol de una etapa a otra.',
