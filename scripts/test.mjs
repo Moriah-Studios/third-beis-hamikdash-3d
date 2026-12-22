@@ -13728,7 +13728,7 @@ async function main() {
     await checkPass139Wave5Shittos(vite);
     await checkPass140Wave6Shittos(vite);
     await checkPass141Wave7FinalShittos(vite);
-    await checkPass128DesktopPerf();
+    await checkPass128DesktopPerf(vite);
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
@@ -18286,7 +18286,7 @@ async function checkPass141Wave7FinalShittos(vite) {
   console.log('  PASS  Pass #141: Wave 7 Final Sweep (139 controls = 87/87 4-stage audit complete, 3D setters & 6-lang parity)');
 }
 
-function checkPass128DesktopPerf() {
+async function checkPass128DesktopPerf(vite) {
   console.log('\nPass #128: Desktop Performance (pixel caps, governor, radiosity culling, half-res AO, near shadow throttle, hero pool, minimap & CSS blur)');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -18317,10 +18317,19 @@ function checkPass128DesktopPerf() {
   );
   assert.ok(
     sceneSrc.includes('function isIntegratedDesktopGpu(')
+      && sceneSrc.includes('export function isLowVramOrIntegratedGpuName(')
+      && sceneSrc.includes('const sampleDt = Math.min(dt, 250);')
       && sceneSrc.includes('SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;')
       && sceneSrc.includes('SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;'),
-    'scene.ts must auto-tier integrated desktop GPUs to medium and toggle pomScale/groundDetail on fast presets',
+    'scene.ts must auto-tier integrated & <=4 GB laptop GPUs to medium, clamp slow governor frames, and toggle pomScale/groundDetail on fast presets',
   );
+  const { isLowVramOrIntegratedGpuName } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  for (const lowName of ['', 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)', 'ANGLE (NVIDIA, NVIDIA RTX A500 Laptop GPU Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 2050 Direct3D11)', 'ANGLE (NVIDIA, NVIDIA T550 Laptop GPU Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Direct3D11)']) {
+    assert.equal(isLowVramOrIntegratedGpuName(lowName), true, `Expected medium-tier cap for GPU: ${lowName || '(masked)'}`);
+  }
+  for (const highName of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Direct3D11)', 'ANGLE (AMD, AMD Radeon RX 7800 XT Direct3D11)', 'Apple M3 Max']) {
+    assert.equal(isLowVramOrIntegratedGpuName(highName), false, `Expected high-tier eligibility for GPU: ${highName}`);
+  }
 
   const shadersSrc = read('src/materials/shaders.ts');
   assert.ok(

@@ -4121,12 +4121,28 @@ function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
   return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(readWebGLRendererName(renderer));
 }
 
-/** Detect integrated or entry-level desktop GPUs so auto-quality selects 'medium' instead of 'high' (zero extra GL contexts). */
+/** Classify a GPU renderer string: returns true for masked/unknown, integrated, or <=4 GB laptop GPUs that should auto-cap at 'medium'. */
+export function isLowVramOrIntegratedGpuName(name: string): boolean {
+  const trimmed = name.trim();
+  // Privacy-hardened browsers mask WEBGL_debug_renderer_info; never gamble on 'high' without confirming a high-VRAM GPU.
+  if (!trimmed) return true;
+  // Explicitly cap known <=4 GB / entry-level laptop & workstation discrete GPUs to prevent Windows D3D11/ANGLE TDR crashes.
+  if (/(?:RTX\s*(?:2050|3050|A500|A1000|500\s*Ada)|Quadro\s*[TP](?:500|520|550|600|620|1000|1200)|\bT(?:500|550|600|1000|1200)\b|\bMX\d{3}\b|GTX\s*(?:1050|1650)|Radeon\s*RX\s*(?:5300|5500|6400|6500)|Arc\s*A3\d\d)/i.test(trimmed)) {
+    return true;
+  }
+  if (/Intel|UHD|Iris|HD Graphics|Vega [3678]|Radeon\(TM\) Graphics|Radeon Graphics|Apple M1(?!\s*(?:Pro|Max|Ultra))|Apple GPU|Mesa/i.test(trimmed)) {
+    return true;
+  }
+  // Only allow auto-'high' for positively identified >=6-8 GB discrete / workstation / Apple Pro-Max-Ultra GPUs.
+  if (/(?:RTX\s*(?:20[6-9]0|30[6-9]0|40[6-9]0|50[6-9]0|A[2-6]000|[2-6]000\s*Ada)|GTX\s*(?:10[78]0|1660)|Radeon\s*RX\s*(?:6[6-9]\d\d|7[6-9]\d\d|90[6-9]\d)|Apple\s*M[1-9]\s*(?:Pro|Max|Ultra))/i.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+/** Detect integrated or entry-level/<=4 GB desktop GPUs so auto-quality selects 'medium' instead of 'high' (zero extra GL contexts). */
 function isIntegratedDesktopGpu(renderer: THREE.WebGLRenderer): boolean {
-  const name = readWebGLRendererName(renderer);
-  if (!name) return false;
-  if (/RTX|GTX|GeForce|Quadro|Radeon RX|Arc A|Apple M[2-9]|Apple M1\s*(?:Pro|Max|Ultra)/i.test(name)) return false;
-  return /Intel|UHD|Iris|HD Graphics|Vega [3678]|Radeon\(TM\) Graphics|Radeon Graphics|Apple M1(?!\s*(?:Pro|Max|Ultra))|Apple GPU|Mesa/i.test(name);
+  return isLowVramOrIntegratedGpuName(readWebGLRendererName(renderer));
 }
 /**
  * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
@@ -4410,6 +4426,7 @@ export class TempleEngine {
   /** Frame-time governor for touch devices and desktop HiDPI. `governedRatio` caps the pixel ratio below the preset; null means no cap. */
   private readonly isTouchDevice: boolean;
   private readonly governorEligible: boolean;
+  private readonly autoQualityEnabled: boolean;
   private governedRatio: number | null = null;
   private govLast = 0;
   private govEma = 0;
@@ -4524,6 +4541,7 @@ export class TempleEngine {
       && ((typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window);
     // Deterministic capture and callers that fix the pixel ratio must get the same picture every time.
     this.governorEligible = !isCapture() && options.pixelRatio === undefined && typeof window !== 'undefined';
+    this.autoQualityEnabled = Boolean(options.autoQuality);
     let initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
     this.qualityPreset = initialQuality;
 
@@ -4635,6 +4653,13 @@ export class TempleEngine {
         this.visibility.bindShadowMap(this.renderer);
         this.sun.shadow.map?.dispose();
         this.sun.shadow.map = null;
+        // Break GPU OOM / Windows TDR crash loops by stepping down one quality tier after context loss.
+        const saferTier: QualityPreset | null = this.qualityPreset === 'ultra' || this.qualityPreset === 'high'
+          ? 'medium'
+          : this.qualityPreset === 'medium'
+            ? 'low'
+            : null;
+        if (saferTier) this.setQuality(saferTier);
         this.skyDirty = true;
         this.resetEnvironments();
         this.visibility.invalidateShadows();
@@ -6275,14 +6300,33 @@ export class TempleEngine {
     // A gap, a first frame or a static frame in between does not measure the speed of drawing.
     if (!moving || last === 0) return;
     const dt = now - last;
-    if (dt <= 0 || dt > 250) return;
+    // Ignore true background/tab-switch gaps (> 1.5 s), but clamp severe slow frames (250..1500 ms) so slideshow GPUs still step down.
+    if (dt <= 0 || dt > 1500) return;
+    const sampleDt = Math.min(dt, 250);
     // About 45 frames: alpha = 2 / (45 + 1).
-    this.govEma = this.govSamples === 0 ? dt : this.govEma + (dt - this.govEma) * 0.0435;
+    this.govEma = this.govSamples === 0 ? sampleDt : this.govEma + (sampleDt - this.govEma) * 0.0435;
     this.govSamples++;
     const current = this.governedRatio ?? base;
     if (this.govSamples >= 20 && this.govEma > 45) {
       this.govFastSince = 0;
-      if (now - this.govChangedAt < 2500 || current <= floor + 1e-6) return;
+      if (now - this.govChangedAt < 2500) return;
+      if (current <= floor + 1e-6) {
+        // Pixel-ratio scaling already hit its floor and frame time is still severe: step down one quality tier when auto-quality is active.
+        if (this.autoQualityEnabled && this.govEma > 55) {
+          const lowerTier: QualityPreset | null = this.qualityPreset === 'ultra'
+            ? 'high'
+            : this.qualityPreset === 'high'
+              ? 'medium'
+              : this.qualityPreset === 'medium'
+                ? 'low'
+                : null;
+          if (lowerTier) {
+            this.govChangedAt = now;
+            this.setQuality(lowerTier);
+          }
+        }
+        return;
+      }
       if (now - this.govRaisedAt < 20_000) {
         this.govNoRaiseUntil = now + this.govHoldMs;
         this.govHoldMs = Math.min(this.govHoldMs * 2, 120_000);
