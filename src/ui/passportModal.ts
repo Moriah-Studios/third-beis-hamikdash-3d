@@ -11,6 +11,8 @@
  */
 import '../styles/passport.css';
 import { topDialog } from '../cinematic/flythrough';
+import { getAccountSnapshot, resolvePassportMerge, subscribeAccount, type AccountSnapshot } from '../data/accountClient';
+import { SHARED_WORDS, accountErrorText } from './accountShared';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
 import {
@@ -189,6 +191,42 @@ const WORDS = {
 
 type WordKey = keyof typeof WORDS;
 
+/** What the window says instead of "only on this device" while someone is signed in, because the progress is then also in the account. */
+const SIGNED_IN_WORDS = {
+  subtitle: {
+    en: 'Track your journey across all six Sanctuaries, sacred vessels, stories, and halachic opinions. Your progress is kept on this device and in your account.',
+    he: 'עקבו אחר המסע שלכם בשש תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות. ההתקדמות נשמרת במכשיר זה ובחשבון שלכם.',
+    yi: 'גייט נאָך אייער נסיעה דורך אַלע זעקס תקופות, די הייליקע כלים, מעשיות און שיטות. דער פּראָגרעס ווערט געהאַלטן אויף דעם מכשיר און אין אייער קאָנטע.',
+    fr: 'Suivez votre parcours à travers les six Sanctuaires, les ustensiles sacrés, les récits et les avis halachiques. Vos progrès sont conservés sur cet appareil et dans votre compte.',
+    ru: 'Отмечайте свой путь по шести Храмам, священной утвари, рассказам и галахическим мнениям. Успехи хранятся на этом устройстве и в вашем аккаунте.',
+    es: 'Siga su recorrido por los seis Santuarios, los utensilios sagrados, los relatos y las opiniones halájicas. Su progreso se guarda en este dispositivo y en su cuenta.',
+  },
+  privacyNote: {
+    en: 'You are signed in. This progress is kept on this device and synced to your account.',
+    he: 'אתם מחוברים לחשבון. ההתקדמות נשמרת במכשיר זה ומסונכרנת עם החשבון שלכם.',
+    yi: 'איר זענט אַריין אין קאָנטע. דער פּראָגרעס ווערט געהאַלטן אויף דעם מכשיר און געסינקט מיט אייער קאָנטע.',
+    fr: 'Vous êtes connecté. Ces progrès sont conservés sur cet appareil et synchronisés avec votre compte.',
+    ru: 'Вы вошли в аккаунт. Эти успехи хранятся на устройстве и синхронизируются с аккаунтом.',
+    es: 'Ha iniciado sesión. Este progreso se guarda en este dispositivo y se sincroniza con su cuenta.',
+  },
+  privacyNotSynced: {
+    en: 'You are signed in, but the last sync with your account failed. This progress is kept on this device.',
+    he: 'אתם מחוברים לחשבון, אך הסנכרון האחרון נכשל. ההתקדמות נשמרת במכשיר זה.',
+    yi: 'איר זענט אַריין אין קאָנטע, אָבער דער לעצטער סינק איז ניט געראָטן. דער פּראָגרעס ווערט געהאַלטן אויף דעם מכשיר.',
+    fr: 'Vous êtes connecté, mais la dernière synchronisation a échoué. Ces progrès sont conservés sur cet appareil.',
+    ru: 'Вы вошли в аккаунт, но последняя синхронизация не удалась. Эти успехи хранятся на устройстве.',
+    es: 'Ha iniciado sesión, pero la última sincronización falló. Este progreso se guarda en este dispositivo.',
+  },
+  resetConfirmPrompt: {
+    en: 'Reset the progress on this device? Your account keeps its own copy and brings it back at the next sync. To leave this device empty, sign out first.',
+    he: 'לאפס את ההתקדמות במכשיר זה? בחשבון נשמר עותק, והוא יחזיר אותה בסנכרון הבא. כדי להשאיר את המכשיר ריק, צאו תחילה מן החשבון.',
+    yi: 'אויסמעקן דעם פּראָגרעס אויף דעם מכשיר? די קאָנטע האַלט אַ קאָפּיע און ברענגט אים צוריק ביים קומענדיגן סינק. אויב דער מכשיר זאָל בלייבן ליידיג, גייט פריער אַרויס פון דער קאָנטע.',
+    fr: 'Réinitialiser les progrès sur cet appareil ? Votre compte garde sa copie et la rétablira à la prochaine synchronisation. Pour laisser cet appareil vide, déconnectez-vous d’abord.',
+    ru: 'Сбросить успехи на этом устройстве? В аккаунте остаётся копия, и при следующей синхронизации она вернётся. Чтобы устройство осталось пустым, сначала выйдите из аккаунта.',
+    es: '¿Restablecer el progreso en este dispositivo? Su cuenta conserva una copia y la recuperará en la próxima sincronización. Para dejar vacío este dispositivo, cierre primero la sesión.',
+  },
+} as const satisfies Record<string, Readonly<Record<Lang, string>>>;
+
 /** Pure Hebrew translations for all 28 canonical & era-adapted playthrough badges in `src/data/playthroughs.ts`. */
 const MITZVAH_BADGE_HE: Readonly<Record<string, string>> = {
   'Korban Pesach': 'שה תמים לפסח',
@@ -264,6 +302,17 @@ function esc(text: string): string {
 function w(lang: Lang, key: WordKey): string {
   return getLocaleContent(lang)?.passportWords[key] ?? WORDS[key][baseLang(lang) === 'he' ? 1 : 0];
 }
+
+/** The copy that depends on whether the progress also goes to an account. */
+function accountCopy(lang: Lang, key: 'subtitle' | 'privacyNote' | 'resetConfirmPrompt', snap: AccountSnapshot): string {
+  if (snap.status !== 'signed_in' || snap.passportMerge) return w(lang, key);
+  if (key === 'privacyNote' && snap.syncStatus === 'error') return SIGNED_IN_WORDS.privacyNotSynced[lang];
+  return SIGNED_IN_WORDS[key][lang];
+}
+
+/** The parts of the account this window shows. */
+const accountViewOf = (snap: AccountSnapshot): string =>
+  [snap.status, snap.passportMerge?.localOnly ?? '', snap.syncStatus === 'error'].join('|');
 
 function formatRatio(completed: number, total: number, bare = false): string {
   return bare ? `${completed} / ${total}` : `<span dir="ltr">${completed} / ${total}</span>`;
@@ -391,6 +440,8 @@ export function createPassportModal(
   let confirmClearCacheOpen = false;
   let feedbackText = '';
   let feedbackTimer = 0;
+  let mergeError = '';
+  let accountView = accountViewOf(getAccountSnapshot());
 
   let passportState: PassportState = getPassportState();
   let passportSummary: PassportSummary = getPassportSummary();
@@ -480,6 +531,22 @@ export function createPassportModal(
     )}`;
     size.innerHTML = formatBytes(precacheProgress.bytesEstimate, lang);
     urlEl.textContent = formatAssetLabel(precacheProgress.currentUrl, lang);
+  };
+
+  /** Asked once, when someone signs in on a device that already holds other progress. */
+  const renderMergeHtml = (): string => {
+    const merge = getAccountSnapshot().passportMerge;
+    if (!merge) return '';
+    return `
+      <section class="pp-confirm-bar" aria-labelledby="${uid}-merge">
+        <p id="${uid}-merge">${esc(SHARED_WORDS.mergePrompt[lang].replace('{0}', String(merge.localOnly)))} ${esc(SHARED_WORDS.mergeHint[lang])}</p>
+        ${mergeError ? `<p role="alert">${esc(mergeError)}</p>` : ''}
+        <div class="pp-confirm-actions">
+          <button type="button" class="pp-btn pp-btn-primary" data-pp-action="merge-yes">${esc(SHARED_WORDS.mergeYes[lang])}</button>
+          <button type="button" class="pp-btn" data-pp-action="merge-no">${esc(SHARED_WORDS.mergeNo[lang])}</button>
+        </div>
+      </section>
+    `;
   };
 
   const renderOfflineCardHtml = (): string => {
@@ -584,14 +651,14 @@ export function createPassportModal(
           </div>
         </div>
         <div class="pp-confirm-bar" data-pp-confirm ${confirmResetOpen ? '' : 'hidden'}>
-          <p>${esc(w(lang, 'resetConfirmPrompt'))}</p>
+          <p>${esc(accountCopy(lang, 'resetConfirmPrompt', getAccountSnapshot()))}</p>
           <div class="pp-confirm-actions">
             <button type="button" class="pp-btn pp-btn-danger" data-pp-action="reset-confirm">${esc(w(lang, 'resetConfirmBtn'))}</button>
             <button type="button" class="pp-btn" data-pp-action="reset-cancel">${esc(w(lang, 'resetCancelBtn'))}</button>
           </div>
         </div>
         <p class="pp-feedback" data-pp-feedback role="status" aria-live="polite">${esc(feedbackText)}</p>
-        <p class="pp-privacy-note">${esc(w(lang, 'privacyNote'))}</p>
+        <p class="pp-privacy-note">${esc(accountCopy(lang, 'privacyNote', getAccountSnapshot()))}</p>
       </section>
     `;
   };
@@ -781,7 +848,7 @@ export function createPassportModal(
           <div class="pp-head-titles">
             <p class="pp-kicker">${esc(w(lang, 'kicker'))}</p>
             <h2 tabindex="-1" id="${uid}-title">${esc(w(lang, 'title')).replace('לא־מקוונת', '<span class="pp-nowrap">לא־מקוונת</span>')}</h2>
-            <p id="${uid}-sub" class="pp-subtitle">${esc(w(lang, 'subtitle'))}</p>
+            <p id="${uid}-sub" class="pp-subtitle">${esc(accountCopy(lang, 'subtitle', getAccountSnapshot()))}</p>
           </div>
           <button
             type="button"
@@ -793,6 +860,7 @@ export function createPassportModal(
         </header>
 
         <div class="pp-body">
+          ${renderMergeHtml()}
           <section class="pp-mastery" aria-label="${esc(w(lang, 'masteryTitle'))}">
             <div class="pp-mastery-top">
               <div class="pp-mastery-label">
@@ -861,6 +929,15 @@ export function createPassportModal(
   // -------------------------------------------------------------------------
   // Actions
   // -------------------------------------------------------------------------
+
+  const answerMerge = async (choice: 'merge' | 'separate'): Promise<void> => {
+    mergeError = '';
+    await resolvePassportMerge(choice);
+    if (signal.aborted || !opened) return;
+    if (getAccountSnapshot().passportMerge) mergeError = accountErrorText(null, lang);
+    render();
+    if (!mergeError) root.querySelector<HTMLElement>(`#${uid}-title`)?.focus({ preventScroll: true });
+  };
 
   const startPrecache = async (): Promise<void> => {
     if (precacheAbort) return;
@@ -1013,6 +1090,8 @@ export function createPassportModal(
     const action = target.dataset.ppAction;
     if (action) {
       if (action === 'close') close();
+      else if (action === 'merge-yes') void answerMerge('merge');
+      else if (action === 'merge-no') void answerMerge('separate');
       else if (action === 'prepare-cache') void startPrecache();
       else if (action === 'cancel-cache') cancelPrecache();
       else if (action === 'clear-cache-ask') {
@@ -1123,6 +1202,12 @@ export function createPassportModal(
   const unsubscribePassport = subscribePassport(() => {
     if (opened) render();
   });
+  const unsubscribeAccount = subscribeAccount((snap) => {
+    const next = accountViewOf(snap);
+    if (next === accountView) return;
+    accountView = next;
+    if (opened) render();
+  });
 
   return {
     element: root,
@@ -1145,6 +1230,7 @@ export function createPassportModal(
       precacheAbort?.abort();
       precacheAbort = null;
       unsubscribePassport();
+      unsubscribeAccount();
       listeners.abort();
       window.cancelAnimationFrame(openFrame);
       window.clearTimeout(feedbackTimer);

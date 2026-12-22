@@ -8701,8 +8701,9 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     padding: 0 4px 0 10px;
     border-radius: 10px;
   }
-  [dir='rtl'] .hud-top { padding: 0 10px 0 4px; }
-  .hud .hud-top-actions :is(.hud-search-btn, .hud-quick-sound, .hud-quick) {
+  /* Both edges, or the longer Hebrew title pushes the last buttons off the screen instead of being shortened. */
+  [dir='rtl'] .hud-top { left: var(--hud-edge); right: var(--hud-edge); padding: 0 10px 0 4px; }
+  .hud .hud-top-actions :is(.hud-search-btn, .hud-account-btn, .hud-quick-sound, .hud-quick) {
     width: 44px;
     min-width: 44px;
     height: 44px;
@@ -8865,7 +8866,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     right: var(--hud-edge);
     padding: 0 9px 0 5px;
   }
-  .hud .hud-top-actions :is(.hud-search-btn, .hud-quick-sound, .hud-quick) {
+  .hud .hud-top-actions :is(.hud-search-btn, .hud-account-btn, .hud-quick-sound, .hud-quick) {
     width: 44px;
     min-width: 44px;
     height: 44px;
@@ -8991,7 +8992,7 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
 
 /* Coarse-pointer tablets (min-height >= 501px) get >= 44px rail & top targets */
 @media (pointer: coarse) and (min-height: 501px) and (min-width: 821px) {
-  .hud .hud-top-actions :is(.hud-search-btn, .hud-quick-sound, .hud-quick) {
+  .hud .hud-top-actions :is(.hud-search-btn, .hud-account-btn, .hud-quick-sound, .hud-quick) {
     min-width: 44px;
     min-height: 44px;
   }

@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { defineConfig, type Plugin } from 'vite';
 import { CHANGELOG_ENTRIES } from './src/data/changelog';
+import { shittahOptionsError } from './worker/accountApi';
 
 const APP_VERSION = CHANGELOG_ENTRIES[0]?.version ?? '0.1.0';
 const buildEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -260,7 +261,14 @@ function reviewDevRoute(): Plugin {
           req.on('data', (chunk: Uint8Array) => { raw += decoder.decode(chunk, { stream: true }); });
           req.on('end', () => {
             raw += decoder.decode();
-            try { cb(raw ? (JSON.parse(raw) as Record<string, unknown>) : {}); }
+            try {
+              // Same check as the Worker, so that dev refuses what production refuses.
+              const body = (raw ? JSON.parse(raw) : {}) as Record<string, any>;
+              const stops: any[] = body.stops ?? body.lesson?.stops ?? [];
+              const bad = [body.options, body.payload?.shittah, ...stops.map((s) => s?.shittah)].map(shittahOptionsError).find(Boolean);
+              if (bad) { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: bad })); return; }
+              cb(body);
+            }
             catch { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: 'invalid_json' })); }
           });
         };
@@ -290,6 +298,7 @@ function reviewDevRoute(): Plugin {
             signedIn: true,
             user: { sub: 'local-dev', email: activeEmail, name: activeName },
             authProvider: 'local_dev',
+            hasPassword: false,
             mustChangePassword: false,
             emailVerified: devEmailVerified,
             marketingEmailsOptIn: devMarketingOptIn,

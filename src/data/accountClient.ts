@@ -9,6 +9,7 @@ import {
   getPassportState,
   isApplyingRemoteMerge,
   mergePassportState,
+  resetPassport,
   subscribePassport,
   type PassportState,
 } from './progressStore';
@@ -106,6 +107,8 @@ export interface AccountSnapshot {
   readonly providers: { readonly password: boolean; readonly google: boolean };
   readonly user: AccountUser | null;
   readonly authProvider: string | null;
+  /** The account has a password, whichever way this session signed in. */
+  readonly hasPassword: boolean;
   readonly emailVerified: boolean;
   readonly marketingEmailsOptIn: boolean;
   readonly emailConsentAt: string;
@@ -113,8 +116,14 @@ export interface AccountSnapshot {
   readonly tours: readonly CloudTourSummary[];
   readonly bookmarks: readonly UserBookmark[];
   readonly presets: readonly UserShittahPreset[];
+  /** Why saved tours, views or presets could not be loaded, so an empty list is not taken for "none saved". */
+  readonly loadError: string | null;
   readonly syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  readonly syncError: string | null;
+  /** The last sync that succeeded. A later failure does not change it. */
   readonly lastSyncedAt: string | null;
+  /** Set while this device holds progress that is not in the account and the user has not said what to do with it. Nothing syncs until then. */
+  readonly passportMerge: { readonly localOnly: number } | null;
 }
 
 export type AccountListener = (snap: AccountSnapshot) => void;
@@ -128,6 +137,7 @@ const EMPTY_SNAPSHOT: AccountSnapshot = {
   providers: { password: false, google: false },
   user: null,
   authProvider: null,
+  hasPassword: false,
   emailVerified: false,
   marketingEmailsOptIn: false,
   emailConsentAt: '',
@@ -135,11 +145,40 @@ const EMPTY_SNAPSHOT: AccountSnapshot = {
   tours: [],
   bookmarks: [],
   presets: [],
+  loadError: null,
   syncStatus: 'idle',
+  syncError: null,
   lastSyncedAt: null,
+  passportMerge: null,
 };
 
+/** Everything that belongs to a signed-in user, cleared. What the site offers (providers, email) is left as it is. */
+const NO_USER = {
+  user: null,
+  authProvider: null,
+  hasPassword: false,
+  emailVerified: false,
+  marketingEmailsOptIn: false,
+  emailConsentAt: '',
+  mustChangePassword: false,
+  tours: [],
+  bookmarks: [],
+  presets: [],
+  loadError: null,
+  syncStatus: 'idle',
+  syncError: null,
+  lastSyncedAt: null,
+  passportMerge: null,
+} as const satisfies Partial<AccountSnapshot>;
+
+/** The account whose progress this device's Learning Passport holds. */
+const PASSPORT_LINK_KEY = 'mikdash-passport-account-v1';
+/** Progress made on this device by someone who chose to keep it out of the account. Put back at sign-out. */
+const GUEST_PASSPORT_KEY = 'mikdash-passport-guest-v1';
+
 let snapshot: AccountSnapshot = { ...EMPTY_SNAPSHOT };
+let lastError: string | null = null;
+let pendingRemotePassport: PassportState | null = null;
 const listeners = new Set<AccountListener>();
 let passportUnsub: (() => void) | null = null;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -171,6 +210,51 @@ export function setRemotePrefsHandler(handler: ((prefs: UserPrefs) => void) | nu
   onRemotePrefs = handler;
 }
 
+/** The code of the most recent failed request. For callers that are told only that something failed. */
+export function lastAccountError(): string | null {
+  return lastError;
+}
+
+function readStored(key: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Returns false when this browser does not keep the value. */
+function writeStored(key: string, value: string | null): boolean {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, value);
+    return value === null || globalThis.localStorage?.getItem(key) === value;
+  } catch {
+    return false;
+  }
+}
+
+function readGuestPassport(): Partial<PassportState> | null {
+  const raw = readStored(GUEST_PASSPORT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Partial<PassportState>;
+  } catch {
+    return null;
+  }
+}
+
+/** After sign-out: put back the progress that was kept out of the account and forget which account was here. */
+function releasePassport(): void {
+  const guest = readGuestPassport();
+  if (guest) mergePassportState(guest);
+  writeStored(GUEST_PASSPORT_KEY, null);
+  writeStored(PASSPORT_LINK_KEY, null);
+  pendingRemotePassport = null;
+}
+
+const accountKeyOf = (user: AccountUser | null): string => (user ? String(user.id ?? user.sub) : '');
+
 async function apiJson<T extends Record<string, unknown>>(
   url: string,
   init?: RequestInit,
@@ -187,15 +271,13 @@ async function apiJson<T extends Record<string, unknown>>(
     });
     const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
     if (!resp.ok || data.ok === false) {
-      return {
-        ok: false,
-        error: typeof data.error === 'string' ? data.error : `http_${resp.status}`,
-        status: resp.status,
-      };
+      lastError = typeof data.error === 'string' ? data.error : `http_${resp.status}`;
+      return { ok: false, error: lastError, status: resp.status };
     }
     return { ...(data as T), ok: true };
   } catch {
-    return { ok: false, error: 'network_error', status: 0 };
+    lastError = 'network_error';
+    return { ok: false, error: lastError, status: 0 };
   }
 }
 
@@ -211,7 +293,7 @@ function stopPassportAutoSync(): void {
 function ensurePassportAutoSync(): void {
   if (passportUnsub) return;
   passportUnsub = subscribePassport(() => {
-    if (snapshot.status !== 'signed_in' || isApplyingRemoteMerge()) return;
+    if (snapshot.status !== 'signed_in' || snapshot.passportMerge || isApplyingRemoteMerge()) return;
     if (syncTimer !== null) clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       syncTimer = null;
@@ -235,8 +317,30 @@ function passportSignature(p: Partial<PassportState>): string {
   });
 }
 
+/** How many passport entries, or better Shiur scores, are on this device but not in the account. */
+export function countLocalOnlyProgress(local: Partial<PassportState>, remote: Partial<PassportState> | null | undefined): number {
+  const missing = (mine: readonly string[] | undefined, theirs: readonly string[] | undefined): number => {
+    const known = new Set(theirs ?? []);
+    return (mine ?? []).filter((id) => !known.has(id)).length;
+  };
+  const scores = new Map((remote?.shiurimCompleted ?? []).map((s) => [s.id, s.score]));
+  return missing(local.erasVisited, remote?.erasVisited)
+    + missing(local.keilimInspected, remote?.keilimInspected)
+    + missing(local.playthroughsCompleted, remote?.playthroughsCompleted)
+    + missing(local.mitzvahBadges, remote?.mitzvahBadges)
+    + missing(local.storiesWatched, remote?.storiesWatched)
+    + missing(local.shittosExplored, remote?.shittosExplored)
+    + missing(local.sourcesRead, remote?.sourcesRead)
+    + (local.shiurimCompleted ?? []).filter((s) => s.score > (scores.get(s.id) ?? -1)).length;
+}
+
+/** Opening the page records the era it opens in, for every visitor. That alone is not progress to ask about. */
+function onlyOpenedPage(local: Partial<PassportState>): boolean {
+  return (local.erasVisited ?? []).length === 1 && countLocalOnlyProgress(local, null) === 1;
+}
+
 export async function syncPassportNow(prefs?: UserPrefs): Promise<boolean> {
-  if (snapshot.status !== 'signed_in' || snapshot.mustChangePassword) return false;
+  if (snapshot.status !== 'signed_in' || snapshot.mustChangePassword || snapshot.passportMerge) return false;
   setSnapshot({ syncStatus: 'syncing' });
   const local = getPassportState();
   const res = await apiJson<{ passport: PassportState; passportUpdatedAt: string }>('/api/account/state', {
@@ -244,12 +348,33 @@ export async function syncPassportNow(prefs?: UserPrefs): Promise<boolean> {
     body: JSON.stringify({ passport: local, ...(prefs ? { prefs } : {}) }),
   });
   if (!res.ok) {
-    setSnapshot({ syncStatus: 'error' });
+    setSnapshot({ syncStatus: 'error', syncError: res.error });
     return false;
   }
   if (res.passport) mergePassportState(res.passport);
-  setSnapshot({ syncStatus: 'synced', lastSyncedAt: res.passportUpdatedAt || new Date().toISOString() });
+  setSnapshot({ syncStatus: 'synced', syncError: null, lastSyncedAt: res.passportUpdatedAt || new Date().toISOString() });
   return true;
+}
+
+/**
+ * Answer to `passportMerge`. `merge` adds this device's progress to the account. `separate` sets it aside
+ * until sign-out and shows the account's own progress. Returns true when the account is in sync afterwards.
+ */
+export async function resolvePassportMerge(choice: 'merge' | 'separate'): Promise<boolean> {
+  if (snapshot.status !== 'signed_in' || !snapshot.passportMerge) return false;
+  if (choice === 'separate') {
+    const earlier = readGuestPassport();
+    if (earlier) mergePassportState(earlier);
+    // Nothing is removed from this device unless the copy was really stored.
+    if (!writeStored(GUEST_PASSPORT_KEY, JSON.stringify(getPassportState()))) return false;
+    resetPassport();
+  }
+  const remote = pendingRemotePassport;
+  pendingRemotePassport = null;
+  writeStored(PASSPORT_LINK_KEY, accountKeyOf(snapshot.user));
+  mergePassportState(remote);
+  setSnapshot({ passportMerge: null });
+  return syncPassportNow();
 }
 
 export async function savePrefs(prefs: UserPrefs): Promise<boolean> {
@@ -273,22 +398,43 @@ export async function refreshAccountData(applyRemotePrefs = false): Promise<void
   if (toursRes.ok && Array.isArray(toursRes.tours)) patch.tours = toursRes.tours;
   if (bmRes.ok && Array.isArray(bmRes.bookmarks)) patch.bookmarks = bmRes.bookmarks;
   if (presetsRes.ok && Array.isArray(presetsRes.presets)) patch.presets = presetsRes.presets;
-  if (stateRes.ok) {
+  const failedList = [toursRes, bmRes, presetsRes].find((r) => !r.ok);
+  patch.loadError = failedList && !failedList.ok ? failedList.error : null;
+  if (snapshot.status !== 'signed_in') return;
+  if (!stateRes.ok) {
+    patch.syncStatus = 'error';
+    patch.syncError = stateRes.error;
+  } else {
     const localBefore = getPassportState();
     const remotePassport = stateRes.passport;
-    mergePassportState(remotePassport);
-    const localAfter = getPassportState();
-    if (passportSignature(localAfter) !== passportSignature(remotePassport)) {
-      void syncPassportNow();
+    const localOnly = countLocalOnlyProgress(localBefore, remotePassport);
+    const accountKey = accountKeyOf(snapshot.user);
+    if (localOnly > 0 && !onlyOpenedPage(localBefore) && readStored(PASSPORT_LINK_KEY) !== accountKey) {
+      // First sign-in with progress already on this device. It may be someone else's, so ask before sending it.
+      pendingRemotePassport = remotePassport;
+      patch.passportMerge = { localOnly };
+      patch.syncStatus = 'idle';
+      patch.syncError = null;
     } else {
-      patch.syncStatus = 'synced';
-      patch.lastSyncedAt = stateRes.passportUpdatedAt || localBefore.updatedAtIso || new Date().toISOString();
+      pendingRemotePassport = null;
+      patch.passportMerge = null;
+      writeStored(PASSPORT_LINK_KEY, accountKey);
+      mergePassportState(remotePassport);
+      const localAfter = getPassportState();
+      if (passportSignature(localAfter) !== passportSignature(remotePassport)) {
+        setSnapshot({ passportMerge: null });
+        void syncPassportNow();
+      } else {
+        patch.syncStatus = 'synced';
+        patch.syncError = null;
+        patch.lastSyncedAt = stateRes.passportUpdatedAt || localBefore.updatedAtIso || new Date().toISOString();
+      }
     }
     if (applyRemotePrefs && stateRes.prefs && Object.keys(stateRes.prefs).length > 0) {
       onRemotePrefs?.(stateRes.prefs);
     }
   }
-  if (Object.keys(patch).length > 0) setSnapshot(patch);
+  setSnapshot(patch);
 }
 
 /**
@@ -300,6 +446,7 @@ export async function initAccountSession(opts: { loadData?: boolean; applyRemote
     signedIn: boolean;
     user: AccountUser | null;
     authProvider?: string;
+    hasPassword?: boolean;
     mustChangePassword?: boolean;
     emailVerified?: boolean;
     marketingEmailsOptIn?: boolean;
@@ -316,15 +463,7 @@ export async function initAccountSession(opts: { loadData?: boolean; applyRemote
       authConfigured: false,
       emailConfigured: false,
       providers: { password: false, google: false },
-      user: null,
-      authProvider: null,
-      emailVerified: false,
-      marketingEmailsOptIn: false,
-      emailConsentAt: '',
-      mustChangePassword: false,
-      tours: [],
-      bookmarks: [],
-      presets: [],
+      ...NO_USER,
     });
     return snapshot;
   }
@@ -337,16 +476,7 @@ export async function initAccountSession(opts: { loadData?: boolean; applyRemote
       authConfigured: Boolean(res.authConfigured),
       emailConfigured: Boolean(res.emailConfigured),
       providers,
-      user: null,
-      authProvider: null,
-      emailVerified: false,
-      marketingEmailsOptIn: false,
-      emailConsentAt: '',
-      mustChangePassword: false,
-      tours: [],
-      bookmarks: [],
-      presets: [],
-      syncStatus: 'idle',
+      ...NO_USER,
     });
     return snapshot;
   }
@@ -358,6 +488,7 @@ export async function initAccountSession(opts: { loadData?: boolean; applyRemote
     providers,
     user: res.user,
     authProvider: res.authProvider ?? null,
+    hasPassword: res.hasPassword ?? res.authProvider === 'password',
     emailVerified: Boolean(res.emailVerified),
     marketingEmailsOptIn: Boolean(res.marketingEmailsOptIn),
     emailConsentAt: typeof res.emailConsentAt === 'string' ? res.emailConsentAt : '',
@@ -397,26 +528,30 @@ export async function registerAccount(
   return res;
 }
 
-export async function logoutAccount(allSessions = false): Promise<ApiResult<{ revokedAll?: boolean }>> {
+/**
+ * Sign out. The session on this device ends only when the server confirms it, because the sign-in
+ * cookie is out of reach of this page. After any error the user is still signed in.
+ *
+ * `clearPassport` also removes the account's progress from this device, once it is safely in the account.
+ */
+export async function logoutAccount(
+  allSessions = false,
+  opts: { clearPassport?: boolean } = {},
+): Promise<ApiResult<{ revokedAll?: boolean }>> {
+  // While the merge question is open, the progress on this device is not the account's and stays.
+  const clearPassport = Boolean(opts.clearPassport) && !snapshot.passportMerge;
+  if (clearPassport && !(await syncPassportNow())) {
+    return { ok: false, error: 'passport_not_synced', status: 0 };
+  }
   const res = await apiJson<{ revokedAll?: boolean }>('/auth/logout', {
     method: 'POST',
     body: JSON.stringify({ allSessions }),
   });
+  if (!res.ok) return res;
   stopPassportAutoSync();
-  setSnapshot({
-    status: 'signed_out',
-    user: null,
-    authProvider: null,
-    emailVerified: false,
-    marketingEmailsOptIn: false,
-    emailConsentAt: '',
-    mustChangePassword: false,
-    tours: [],
-    bookmarks: [],
-    presets: [],
-    syncStatus: 'idle',
-    lastSyncedAt: null,
-  });
+  setSnapshot({ status: 'signed_out', ...NO_USER });
+  if (clearPassport) resetPassport();
+  releasePassport();
   return res;
 }
 
@@ -499,18 +634,8 @@ export async function deleteAccount(payload: { password?: string; confirm?: 'DEL
   });
   if (res.ok) {
     stopPassportAutoSync();
-    setSnapshot({
-      status: 'signed_out',
-      user: null,
-      authProvider: null,
-      emailVerified: false,
-      mustChangePassword: false,
-      tours: [],
-      bookmarks: [],
-      presets: [],
-      syncStatus: 'idle',
-      lastSyncedAt: null,
-    });
+    setSnapshot({ status: 'signed_out', ...NO_USER });
+    releasePassport();
   }
   return res;
 }
@@ -571,8 +696,26 @@ export async function shareMyTour(
   return res;
 }
 
+/** The share token in a pasted `https://…/?tour=…` link, or null. */
+export function sharedTourToken(text: string): string | null {
+  const raw = /[?&]tour=([^&#\s]+)/.exec(text.trim())?.[1];
+  if (!raw) return null;
+  let token = raw;
+  try { token = decodeURIComponent(raw); } catch { /* keep the raw text */ }
+  return /^[A-Za-z0-9_-]{6,64}$/.test(token) ? token : null;
+}
+
 export async function getSharedTour(token: string): Promise<ApiResult<{ tour: SharedTourRecord }>> {
-  return apiJson<{ tour: SharedTourRecord }>(`/api/tours/shared/${encodeURIComponent(token)}`);
+  const res = await apiJson<{ tour: SharedTourRecord }>(`/api/tours/shared/${encodeURIComponent(token)}`);
+  // A link that was turned off never works again. Take it out of the address bar so a reload or a copied address does not repeat the error.
+  if (!res.ok && res.status === 404 && typeof window !== 'undefined') {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('tour') === token) {
+      url.searchParams.delete('tour');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  }
+  return res;
 }
 
 export async function saveBookmark(input: {

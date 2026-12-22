@@ -1383,15 +1383,24 @@ async function createAuthToken(
   return rawToken;
 }
 
+interface GoogleUserRow {
+  id: number;
+  role: 'user' | 'admin';
+  session_version: number;
+  display_name: string;
+}
+
 async function upsertGoogleUser(
   db: D1Database,
   user: { sub: string; email: string; name: string; avatarUrl: string },
   isAdmin: boolean,
   emailConsent = false,
-): Promise<{ id: number; role: 'user' | 'admin'; session_version: number } | null> {
+): Promise<GoogleUserRow | null> {
   const nowIso = new Date().toISOString();
   const email = user.email.toLowerCase();
   const role: 'user' | 'admin' = isAdmin ? 'admin' : 'user';
+  // Registration without a name stores the part of the address before the @. The Google name may replace that, never a chosen name.
+  const defaultName = email.split('@')[0]!;
 
   // 1. Match Google identity by (provider, provider_sub) first.
   let existingBySub: { id: number } | null = null;
@@ -1408,32 +1417,32 @@ async function upsertGoogleUser(
       return await db.prepare(
         `UPDATE users
          SET email = ?,
-             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             display_name = CASE WHEN TRIM(display_name) != '' THEN display_name ELSE ? END,
              avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
              role = ?,
              email_verified = 1,
              updated_at = ?,
              last_login_at = ?
          WHERE id = ?
-         RETURNING id, role, session_version`,
+         RETURNING id, role, session_version, display_name`,
       )
-        .bind(email, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
-        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+        .bind(email, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
+        .first<GoogleUserRow>();
     } catch (error) {
       if (!isMissingEmailVerifiedColumnError(error)) throw error;
       return await db.prepare(
         `UPDATE users
          SET email = ?,
-             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             display_name = CASE WHEN TRIM(display_name) != '' THEN display_name ELSE ? END,
              avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
              role = ?,
              updated_at = ?,
              last_login_at = ?
          WHERE id = ?
-         RETURNING id, role, session_version`,
+         RETURNING id, role, session_version, display_name`,
       )
-        .bind(email, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
-        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+        .bind(email, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
+        .first<GoogleUserRow>();
     }
   }
 
@@ -1455,7 +1464,7 @@ async function upsertGoogleUser(
       : existingByEmail.provider === 'google';
     if (!wasVerified) {
       // Clear any unverified registrant's password and bump session_version to revoke their cookies.
-      let updated: { id: number; role: 'user' | 'admin'; session_version: number } | null = null;
+      let updated: GoogleUserRow | null = null;
       try {
         updated = await db.prepare(
           `UPDATE users
@@ -1474,10 +1483,10 @@ async function upsertGoogleUser(
                updated_at = ?,
                last_login_at = ?
            WHERE id = ?
-           RETURNING id, role, session_version`,
+           RETURNING id, role, session_version, display_name`,
         )
           .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso, existingByEmail.id)
-          .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+          .first<GoogleUserRow>();
       } catch (error) {
         if (!isMissingEmailVerifiedColumnError(error) && !isMissingEmailConsentColumnError(error)) throw error;
         updated = await db.prepare(
@@ -1493,10 +1502,10 @@ async function upsertGoogleUser(
                updated_at = ?,
                last_login_at = ?
            WHERE id = ?
-           RETURNING id, role, session_version`,
+           RETURNING id, role, session_version, display_name`,
         )
           .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
-          .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+          .first<GoogleUserRow>();
       }
       if (updated) {
         // Never let a verified Google owner inherit tours, bookmarks, presets, state, or tokens from an unverified squatter.
@@ -1522,33 +1531,33 @@ async function upsertGoogleUser(
         `UPDATE users
          SET provider = 'google',
              provider_sub = ?,
-             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             display_name = CASE WHEN ? != '' AND (TRIM(display_name) = '' OR display_name = ?) THEN ? ELSE display_name END,
              avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
              role = ?,
              email_verified = 1,
              updated_at = ?,
              last_login_at = ?
          WHERE id = ?
-         RETURNING id, role, session_version`,
+         RETURNING id, role, session_version, display_name`,
       )
-        .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
-        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+        .bind(user.sub, user.name, defaultName, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+        .first<GoogleUserRow>();
     } catch (error) {
       if (!isMissingEmailVerifiedColumnError(error)) throw error;
       return await db.prepare(
         `UPDATE users
          SET provider = 'google',
              provider_sub = ?,
-             display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
+             display_name = CASE WHEN ? != '' AND (TRIM(display_name) = '' OR display_name = ?) THEN ? ELSE display_name END,
              avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
              role = ?,
              updated_at = ?,
              last_login_at = ?
          WHERE id = ?
-         RETURNING id, role, session_version`,
+         RETURNING id, role, session_version, display_name`,
       )
-        .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
-        .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+        .bind(user.sub, user.name, defaultName, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
+        .first<GoogleUserRow>();
     }
   }
 
@@ -1559,16 +1568,16 @@ async function upsertGoogleUser(
        VALUES ('google', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
        ON CONFLICT(provider, provider_sub) DO UPDATE SET
          email = excluded.email,
-         display_name = excluded.display_name,
+         display_name = CASE WHEN TRIM(users.display_name) != '' THEN users.display_name ELSE excluded.display_name END,
          avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
          role = excluded.role,
          email_verified = 1,
          updated_at = excluded.updated_at,
          last_login_at = excluded.last_login_at
-       RETURNING id, role, session_version`,
+       RETURNING id, role, session_version, display_name`,
     )
       .bind(user.sub, email, user.name, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso)
-      .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+      .first<GoogleUserRow>();
   } catch (error) {
     if (!isMissingEmailVerifiedColumnError(error) && !isMissingEmailConsentColumnError(error)) throw error;
     return await db.prepare(
@@ -1576,15 +1585,15 @@ async function upsertGoogleUser(
        VALUES ('google', ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(provider, provider_sub) DO UPDATE SET
          email = excluded.email,
-         display_name = excluded.display_name,
+         display_name = CASE WHEN TRIM(users.display_name) != '' THEN users.display_name ELSE excluded.display_name END,
          avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
          role = excluded.role,
          updated_at = excluded.updated_at,
          last_login_at = excluded.last_login_at
-       RETURNING id, role, session_version`,
+       RETURNING id, role, session_version, display_name`,
     )
       .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
-      .first<{ id: number; role: 'user' | 'admin'; session_version: number }>();
+      .first<GoogleUserRow>();
   }
 }
 
@@ -2608,16 +2617,29 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   });
 }
 
-function reviewErrorHtml(status: number, code: string): Response {
+function reviewErrorHtml(
+  status: number,
+  code: string,
+  retryTx: { readonly next?: unknown; readonly emailConsent?: unknown } | null = null,
+): Response {
   const messages: Record<string, [string, string]> = {
     auth_not_configured: ['Sign-in unavailable', 'Sign-in is not yet configured for this environment.'],
+    oauth_cancelled: ['Sign-in cancelled', 'You did not finish signing in with Google. Nothing was changed, and the whole site works without an account.'],
     oauth_failed: ['Sign-in failed', 'We could not complete Google sign-in. Please try again.'],
     oauth_state_invalid: ['Sign-in expired', 'Your sign-in session expired or did not match. Please try again.'],
     id_token_invalid: ['Sign-in denied', 'Your Google account could not be verified. Please make sure your email is verified and try again.'],
+    unsubscribe_unavailable: ['Unsubscribe unavailable', 'We cannot change email preferences right now. Please try the link again later.'],
+    unsubscribe_link_invalid: ['This unsubscribe link does not work', 'The link is incomplete or out of date. Open the link from the most recent email, or sign in and turn off update emails in My Account.'],
+    unsubscribe_failed: ['We could not unsubscribe you', 'Something went wrong on our side and your email preferences did not change. Please try the link again.'],
+    server_error: ['Something went wrong', 'The page could not be loaded. Please try again.'],
+    auth_lookup_failed: ['Something went wrong', 'We could not check your account. Please try again.'],
   };
   const [title, body] = messages[code] ?? ['Access denied', 'This page requires authorized access.'];
-  const retry = code === 'oauth_failed' || code === 'oauth_state_invalid' || code === 'id_token_invalid'
-    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(TRANSLATE_PATH)}">Try signing in again</a></p>`
+  // Return people to the page they started from; without a valid sign-in cookie that is the home page, never /translate.
+  const retryNext = sanitizeReturnPath(typeof retryTx?.next === 'string' ? retryTx.next : null, '/');
+  const retryConsent = retryTx?.emailConsent === true ? '&amp;email_consent=1' : '';
+  const retry = code === 'oauth_cancelled' || code === 'oauth_failed' || code === 'oauth_state_invalid' || code === 'id_token_invalid'
+    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(retryNext)}${retryConsent}">Try signing in again</a></p>`
     : '';
   const html = `<!doctype html>
 <html lang="en">
@@ -2653,6 +2675,46 @@ function reviewErrorHtml(status: number, code: string): Response {
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    },
+  });
+}
+
+/** `bodyHtml` is built only from fixed copy and URL-encoded values. */
+function unsubscribePageHtml(title: string, bodyHtml: string): Response {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>${title} · Third Beis HaMikdash</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font-family:system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}
+    main{max-width:460px;padding:28px;border:1px solid rgba(226,182,90,.35);border-radius:10px;background:#15120f}
+    h1{margin:0 0 10px;font-size:1.35rem;color:#e2b65a}
+    p{margin:0 0 14px;line-height:1.55;color:#d6ccb6}
+    a{color:#e2b65a;display:inline-flex;align-items:center;min-height:44px}
+    button{min-height:44px;margin:0 0 10px;padding:10px 20px;border:0;border-radius:6px;background:#e2b65a;color:#1a1208;font:600 1rem system-ui,-apple-system,sans-serif;cursor:pointer}
+    :is(a,button):focus-visible{outline:3px solid #fff;outline-offset:2px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>${title}</h1>
+    ${bodyHtml}
+  </main>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     },
   });
 }
@@ -2710,15 +2772,16 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
-    if (url.searchParams.get('error')) {
-      const resp = reviewErrorHtml(400, 'oauth_failed');
+    const txRaw = readCookie(request, names.oauth);
+    const tx = txRaw ? await verifyCookiePayload(txRaw, google.sessionSecret) : null;
+    const oauthError = url.searchParams.get('error');
+    if (oauthError) {
+      const resp = reviewErrorHtml(400, oauthError === 'access_denied' ? 'oauth_cancelled' : 'oauth_failed', tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
     const code = url.searchParams.get('code')?.trim() ?? '';
     const queryState = url.searchParams.get('state')?.trim() ?? '';
-    const txRaw = readCookie(request, names.oauth);
-    const tx = txRaw ? await verifyCookiePayload(txRaw, google.sessionSecret) : null;
     if (
       !code
       || !queryState
@@ -2729,7 +2792,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       || typeof tx.codeVerifier !== 'string'
       || !constantTimeEqual(queryState, tx.state)
     ) {
-      const resp = reviewErrorHtml(400, 'oauth_state_invalid');
+      const resp = reviewErrorHtml(400, 'oauth_state_invalid', tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
@@ -2750,13 +2813,13 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       });
     } catch (error) {
       console.error('auth: token exchange failed', error);
-      const resp = reviewErrorHtml(502, 'oauth_failed');
+      const resp = reviewErrorHtml(502, 'oauth_failed', tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
     if (!tokenResp.ok) {
       console.error('auth: token exchange answered', tokenResp.status);
-      const resp = reviewErrorHtml(400, 'oauth_failed');
+      const resp = reviewErrorHtml(400, 'oauth_failed', tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
@@ -2764,7 +2827,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     try {
       tokenJson = await tokenResp.json();
     } catch {
-      const resp = reviewErrorHtml(502, 'oauth_failed');
+      const resp = reviewErrorHtml(502, 'oauth_failed', tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
@@ -2774,18 +2837,20 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       user = await verifyGoogleIdToken(idToken, google.clientId, tx.nonce);
     } catch (error) {
       console.error('auth: id_token verification failed', error);
-      const resp = reviewErrorHtml(403, 'id_token_invalid');
+      const resp = reviewErrorHtml(403, 'id_token_invalid', tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
     }
 
     let sessionVersion = 1;
+    let sessionName = user.name;
     if (env.DB) {
       try {
         const upserted = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
         if (upserted && typeof upserted.session_version === 'number') {
           sessionVersion = Number(upserted.session_version);
         }
+        if (upserted?.display_name) sessionName = upserted.display_name;
       } catch (error) {
         console.error('auth: user upsert failed', error);
       }
@@ -2793,7 +2858,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
 
     const nowSec = Math.floor(Date.now() / 1000);
     const sessionValue = await signCookiePayload(
-      { v: 1, sub: user.sub, email: user.email, name: user.name, authProvider: 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+      { v: 1, sub: user.sub, email: user.email, name: sessionName, authProvider: 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
       google.sessionSecret,
     );
     const nextPath = sanitizeReturnPath(typeof tx.next === 'string' ? tx.next : null, TRANSLATE_PATH);
@@ -3263,8 +3328,10 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         if (identity && identity.authProvider !== 'local_dev') {
           await incrementSessionVersion(env.DB, identity.email);
         }
-      } catch {
-        // Proceed clearing local cookie even if session lookup fails.
+      } catch (error) {
+        // The other sessions are still open. Keep this one too, so the user is told and can try again.
+        console.error('auth: sign-out of all sessions failed', error);
+        return json({ ok: false, error: 'logout_all_failed' }, 503, secHeaders);
       }
     }
     const names = cookieNames(url);
@@ -3506,10 +3573,12 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         headers: { ...secHeaders, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
       });
     }
+    // The confirmation form is a browser POST and gets a page back. RFC 8058 mail clients do not ask for HTML and get JSON.
+    const wantsHtml = request.method === 'GET' || /\btext\/html\b/i.test(request.headers.get('Accept') ?? '');
     const secret = getSessionSecret(env);
     if (!env.DB || !secret) {
-      return request.method === 'GET'
-        ? reviewErrorHtml(503, 'auth_not_configured')
+      return wantsHtml
+        ? reviewErrorHtml(503, 'unsubscribe_unavailable')
         : json({ ok: false, error: 'auth_not_configured' }, 503, secHeaders);
     }
     let token = url.searchParams.get('token')?.trim() ?? '';
@@ -3527,9 +3596,20 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     }
     const verified = await verifyUnsubscribeToken(token, secret);
     if (!verified) {
-      return request.method === 'GET'
-        ? reviewErrorHtml(400, 'invalid_token')
+      return wantsHtml
+        ? reviewErrorHtml(400, 'unsubscribe_link_invalid')
         : json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
+    }
+    if (request.method === 'GET') {
+      // Mail scanners open every link in a message, so opening the link must never change the preference by itself.
+      return unsubscribePageHtml(
+        'Unsubscribe from project updates?',
+        `<p>Press the button to stop project update emails from mikdash.app. Essential account security emails (such as password resets) will still be sent if requested.</p>
+    <form method="post" action="${AUTH_UNSUBSCRIBE_PATH}?token=${encodeURIComponent(token)}">
+      <button type="submit">Unsubscribe</button>
+    </form>
+    <p><a href="/">Keep my emails and return to the site</a></p>`,
+      );
     }
     try {
       await env.DB.prepare(
@@ -3537,46 +3617,18 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       ).bind(new Date().toISOString(), verified.uid, verified.email).run();
     } catch (error) {
       console.error('auth: unsubscribe failed', error);
-      return request.method === 'GET'
-        ? reviewErrorHtml(500, 'server_error')
+      return wantsHtml
+        ? reviewErrorHtml(500, 'unsubscribe_failed')
         : json({ ok: false, error: 'server_error' }, 500, secHeaders);
     }
-    if (request.method === 'POST') {
+    if (!wantsHtml) {
       return json({ ok: true, marketingEmailsOptIn: false }, 200, secHeaders);
     }
-    const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex, nofollow" />
-  <title>Unsubscribed · Third Beis HaMikdash</title>
-  <style>
-    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font-family:system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}
-    main{max-width:460px;padding:28px;border:1px solid rgba(226,182,90,.35);border-radius:10px;background:#15120f}
-    h1{margin:0 0 10px;font-size:1.35rem;color:#e2b65a}
-    p{margin:0 0 14px;line-height:1.55;color:#d6ccb6}
-    a{color:#e2b65a;display:inline-flex;align-items:center;min-height:44px}
-  </style>
-</head>
-<body>
-  <main>
-    <h1>Unsubscribed</h1>
-    <p>You have been unsubscribed from mikdash.app project update emails. Essential account security emails (such as password resets) will still be sent if requested. You can change your preference anytime in My Account.</p>
-    <p><a href="/">Return to The Third Beis HaMikdash</a></p>
-  </main>
-</body>
-</html>`;
-    return new Response(html, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Robots-Tag': 'noindex, nofollow',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-      },
-    });
+    return unsubscribePageHtml(
+      'Unsubscribed',
+      `<p>You have been unsubscribed from mikdash.app project update emails. Essential account security emails (such as password resets) will still be sent if requested. You can change your preference anytime in My Account.</p>
+    <p><a href="/">Return to The Third Beis HaMikdash</a></p>`,
+    );
   }
 
   if (url.pathname === AUTH_ME_PATH) {
@@ -3635,6 +3687,8 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
           }
           : { sub: identity.sub, email: identity.email, name: identity.name },
         authProvider: identity.authProvider,
+        // The sign-in method can change (a password account that later uses Google keeps its password), so report the password itself.
+        hasPassword: Boolean(dbUser?.password_hash),
         mustChangePassword: identity.mustChangePassword,
         emailVerified: identity.emailVerified,
         marketingEmailsOptIn: dbUser ? Number(dbUser.marketing_emails_opt_in ?? 0) === 1 : true,
@@ -4201,7 +4255,7 @@ async function handlePostDecision(
   reviewer: ReviewerIdentity,
   db: D1Database | undefined,
   env: Env,
-): Promise<{ ok: true; id: number; approvalStatus: Exclude<ApprovalStatus, 'pending'>; decision: ReviewDecision; prDispatched: boolean }> {
+): Promise<{ ok: true; id: number; approvalStatus: Exclude<ApprovalStatus, 'pending'>; decision: ReviewDecision; prDispatched: boolean; prDispatchStatus: PrDispatchStatus }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
   const raw = await readBody(request, MAX_BODY_BYTES);

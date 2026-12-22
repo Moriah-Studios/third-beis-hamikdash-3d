@@ -61,12 +61,15 @@ const VALID_REALISM: ReadonlySet<string> = new Set(['classroom', 'realistic']);
 
 const MAX_TOURS_PER_USER = 50;
 const MAX_TOUR_STOPS = 24;
-const MAX_TOUR_PAYLOAD_BYTES = 128 * 1024;
+/** 24 stops that each store every Shittah option (about 5 KB per stop) plus bilingual notes. */
+const MAX_TOUR_PAYLOAD_BYTES = 256 * 1024;
 const MAX_VIEW_BOOKMARKS = 100;
 const MAX_SOURCE_BOOKMARKS = 200;
 const MAX_BOOKMARK_PAYLOAD_BYTES = 16 * 1024;
 const MAX_SHITTAH_PRESETS = 30;
 const MAX_SHITTAH_PAYLOAD_BYTES = 8 * 1024;
+/** Must stay above the number of `SHITTAH_CONTROLS` (139 today). */
+export const MAX_SHITTAH_KEYS = 256;
 const MAX_STATE_BODY_BYTES = 256 * 1024;
 const MAX_SHIURIM = 50;
 const MAX_ARRAY_ITEMS = 500;
@@ -152,20 +155,27 @@ function cleanCamera(value: unknown): { pos: [number, number, number]; target: [
   return fov !== undefined ? { pos, target, fov } : { pos, target };
 }
 
-function cleanShittahOptions(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) return undefined;
-  const out: Record<string, string> = {};
-  let count = 0;
-  for (const [k, v] of Object.entries(value)) {
-    if (count >= 80) break;
-    if (!/^[a-zA-Z0-9_]{1,48}$/.test(k)) continue;
-    if (typeof v !== 'string') continue;
-    const cleaned = cleanText(v, 64);
-    if (!cleaned || !/^[a-zA-Z0-9_-]{1,64}$/.test(cleaned)) continue;
-    out[k] = cleaned;
-    count++;
+/**
+ * Reason a Shittah selection cannot be stored in full, or null. The API rejects such a selection
+ * with 400 and never stores part of it. The dev mock in `vite.config.ts` can share this check.
+ */
+export function shittahOptionsError(value: unknown): 'too_many_options' | 'invalid_options' | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) return 'invalid_options';
+  const entries = Object.entries(value);
+  if (entries.length > MAX_SHITTAH_KEYS) return 'too_many_options';
+  for (const [k, v] of entries) {
+    if (!/^[a-zA-Z0-9_]{1,48}$/.test(k)) return 'invalid_options';
+    if (typeof v !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(v)) return 'invalid_options';
   }
-  return count > 0 ? out : undefined;
+  return null;
+}
+
+function cleanShittahOptions(value: unknown): Record<string, string> | undefined {
+  const problem = shittahOptionsError(value);
+  if (problem) throw new ApiError(400, problem);
+  if (!isRecord(value) || Object.keys(value).length === 0) return undefined;
+  return { ...(value as Record<string, string>) };
 }
 
 function checkTextContentRules(
@@ -1308,6 +1318,9 @@ export async function handleAccountAndDataApi(
         const note = body.note !== undefined ? cleanText(body.note, 300, true) : existing.note;
         const nextOptions = body.options !== undefined ? cleanShittahOptions(body.options) : undefined;
         const optionsJson = nextOptions ? JSON.stringify(nextOptions) : existing.options_json;
+        if (new TextEncoder().encode(optionsJson).byteLength > MAX_SHITTAH_PAYLOAD_BYTES) {
+          throw new ApiError(413, 'payload_too_large');
+        }
         const nowIso = new Date().toISOString();
         await db.prepare(
           'UPDATE user_shittah_presets SET name = ?, note = ?, options_json = ?, updated_at = ? WHERE id = ? AND user_id = ?',

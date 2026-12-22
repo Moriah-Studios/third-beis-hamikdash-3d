@@ -131,6 +131,15 @@
   white-space: nowrap;
 }
 
+.acct-head-text {
+  min-width: 0;
+}
+
+/* Receives the focus when a screen changes, so that its name is read out. It is not a control. */
+.acct-head h2:focus {
+  outline: none;
+}
+
 .acct-close {
   flex: none;
   display: grid;
@@ -241,6 +250,90 @@
   color: #d7f5dd;
 }
 
+/* The two message lines are always in the page and take no room while empty. */
+.acct-message {
+  flex: none;
+  display: block;
+  margin: 10px 18px 0;
+}
+
+.acct-message:empty {
+  display: none;
+}
+
+.acct-banner-text {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 6px;
+}
+
+.acct-banner-text p {
+  margin: 0;
+}
+
+.acct-banner-warn {
+  color: #ffd391;
+}
+
+.acct-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(240, 180, 100, 0.6);
+  border-radius: 4px;
+  background: rgba(240, 180, 100, 0.1);
+}
+
+.acct-confirm-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.acct-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.acct-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hud-gold, #e0be5a);
+  text-decoration: underline;
+}
+
+.acct-consent {
+  display: grid;
+}
+
+.acct-consent .acct-legal {
+  padding-inline-start: 28px;
+}
+
+.acct-sync-line {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--hud-dim, #cdc2ac);
+}
+
+.acct-sync-line[data-kind='error'] {
+  color: #f8c7c7;
+}
+
+.acct-dialog[data-busy] {
+  cursor: progress;
+}
+
+.acct-dialog[data-busy] .acct-btn {
+  cursor: progress;
+}
+
 .acct-auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -291,6 +384,12 @@
   background: rgba(0, 0, 0, 0.38);
   color: var(--hud-ivory, #f6efe0);
   font-size: 16px;
+}
+
+:is(.acct-input, .acct-check input)[aria-invalid='true'],
+.acct-textarea[aria-invalid='true'] {
+  border-color: #e87e7e;
+  box-shadow: 0 0 0 1px #e87e7e;
 }
 
 .acct-textarea {
@@ -358,7 +457,7 @@
 }
 
 .acct-btn-link {
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 8px;
   border: 0;
   background: transparent;
@@ -508,6 +607,29 @@
   accent-color: var(--hud-gold, #e0be5a);
 }
 
+/* Four tabs do not fit in one row on a phone. Show them all in two rows instead of cutting one off. */
+@media (max-width: 560px) {
+  .acct-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 4px;
+    overflow: visible;
+  }
+  .acct-tab {
+    white-space: normal;
+    padding: 6px 8px;
+  }
+  .acct-head {
+    padding: 10px 14px;
+  }
+  .acct-body {
+    padding: 14px 14px 20px;
+  }
+  .acct-message {
+    margin-inline: 14px;
+  }
+}
+
 @media (max-height: 450px) {
   .acct-head {
     padding: 10px 14px;
@@ -515,12 +637,38 @@
   .acct-body {
     padding: 12px 14px 16px;
   }
+  .acct-message {
+    margin: 8px 14px 0;
+    padding: 6px 10px;
+  }
+}
+
+/* Short windows on a computer. A phone held sideways keeps the 44px touch size. */
+@media (max-height: 450px) and (pointer: fine) {
   .acct-close,
   .acct-tab,
   .acct-auth-tab,
   .acct-btn,
+  .acct-btn-link,
+  .acct-legal a,
   .acct-input {
     min-height: 36px;
+  }
+}
+
+/* High-contrast modes replace the gold with one system colour, so the selected tab needs a shape of its own. */
+@media (forced-colors: active) {
+  .acct-tab,
+  .acct-auth-tab {
+    border: 2px solid transparent;
+  }
+  .acct-tab[aria-selected='true'],
+  .acct-auth-tab[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+  .acct-modal :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 }
 

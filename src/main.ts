@@ -84,7 +84,6 @@ import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
 import type { AccountModalController, AccountModalTab, AccountAuthMode } from './ui/accountModal';
 import {
-  deleteBookmark,
   deleteMyTour,
   getAccountSnapshot,
   getMyTour,
@@ -6451,6 +6450,7 @@ async function boot(): Promise<Temple> {
       onEditTour(tourId) {
         void Promise.all([loadShiur(), getMyTour(tourId)]).then(([studio, res]) => {
           if (res.ok && res.tour) studio.editSavedTour(res.tour);
+          else hud.toast(t(lang, 'sharedTourNotFound'), 4000);
         }).catch(studyError);
       },
       onCreateTour() {
@@ -6779,7 +6779,7 @@ async function boot(): Promise<Temple> {
       }
       const existing = snap.bookmarks.find((b) => b.kind === 'source' && b.sourceId === sourceId);
       if (existing) {
-        void deleteBookmark(existing.id).then(() => hud.sync()).catch(studyError);
+        void openAccountModal('views').catch(studyError);
       } else {
         void saveBookmark({ kind: 'source', sourceId, title, eraId: era }).then(() => hud.sync()).catch(studyError);
       }

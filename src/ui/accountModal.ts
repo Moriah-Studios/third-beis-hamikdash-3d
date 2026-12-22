@@ -3,6 +3,7 @@
  *
  * - Signed-out: Sign In, Create Account, Forgot Password, Reset Password, Google OIDC
  * - Signed-in: My Tours, Saved Views & Notes, Shittah Presets, Account & Sync
+ * - Messages, password visibility and sync progress change in place. A redraw keeps typed text, focus and caret.
  * - Zero external avatar images (uses gold monogram initials to keep CSP strict)
  * - Full 6-language copy (en, he pure Hebrew, yi Chabad Yiddish, fr, ru, es)
  */
@@ -15,6 +16,9 @@ import {
   deleteMyTour,
   exportAccountData,
   getAccountSnapshot,
+  getMyTour,
+  initAccountSession,
+  lastAccountError,
   loginAccount,
   logoutAccount,
   refreshAccountData,
@@ -22,6 +26,7 @@ import {
   requestPasswordReset,
   resendVerificationEmail,
   resetPasswordWithToken,
+  resolvePassportMerge,
   saveShittahPreset,
   shareMyTour,
   subscribeAccount,
@@ -36,6 +41,8 @@ import {
 import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { topDialog } from '../cinematic/flythrough';
+import { SHARED_WORDS, accountDateText, accountErrorText, copyToClipboard, stopCountText } from './accountShared';
+import { scrollIntoContainer } from './scrollGuard';
 
 export type AccountModalTab = 'tours' | 'views' | 'presets' | 'account';
 export type AccountAuthMode = 'login' | 'register' | 'forgot' | 'reset';
@@ -63,6 +70,7 @@ export interface AccountModalController {
 }
 
 const WORDS = {
+  ...SHARED_WORDS,
   kicker: { en: 'Optional Account', he: 'חשבון אישי (רשות)', yi: 'אייגענער קאָנטע (ניט קיין חוב)', fr: 'Compte facultatif', ru: 'Необязательный аккаунт', es: 'Cuenta opcional' },
   titleSignedOut: { en: 'Sign in', he: 'כניסה לחשבון', yi: 'אַריינגיין אין קאָנטע', fr: 'Connexion', ru: 'Вход в аккаунт', es: 'Iniciar sesión' },
   titleSignedIn: { en: 'My Account', he: 'החשבון שלי', yi: 'מיין קאָנטע', fr: 'Mon compte', ru: 'Мой аккаунт', es: 'Mi cuenta' },
@@ -86,18 +94,18 @@ const WORDS = {
   pwHint: { en: 'At least 10 characters; avoid common words or your email.', he: 'לפחות 10 תווים; הימנעו ממילים נפוצות או מכתובת הדוא״ל.', yi: 'ווייניגסטנס 10 אותיות; ניצט ניט קיין פשוטע ווערטער אָדער אייער אימעיל.', fr: 'Au moins 10 caractères ; évitez les mots courants ou votre e-mail.', ru: 'Минимум 10 символов; избегайте простых слов и вашей почты.', es: 'Al menos 10 caracteres; evite palabras comunes o su correo.' },
   forgotPassword: { en: 'Forgot password?', he: 'שכחתם סיסמה?', yi: 'פאַרגעסן דעם פּאַסוואָרד?', fr: 'Mot de passe oublié ?', ru: 'Забыли пароль?', es: '¿Olvidó su contraseña?' },
   sendReset: { en: 'Send reset link', he: 'שליחת קישור איפוס', yi: 'שיקן אַ לינק צו בייטן', fr: 'Envoyer le lien', ru: 'Отправить ссылку', es: 'Enviar enlace' },
-  resetSent: { en: 'If an account matches that email, a reset link is on its way.', he: 'אם קיים חשבון התואם לכתובת זו, קישור איפוס נשלח כעת.', yi: 'אויב עס איז דאָ אַ קאָנטע מיט דעם אימעיל, קומט אַ לינק אָן באַלד.', fr: 'Si un compte correspond, un lien de réinitialisation a été envoyé.', ru: 'Если аккаунт существует, ссылка для сброса отправлена.', es: 'Si existe una cuenta con ese correo, se ha enviado un enlace.' },
+  resetSent: { en: 'If an account matches that email, a reset link is on its way.', he: 'אם קיים חשבון התואם לכתובת זו, קישור איפוס נשלח כעת.', yi: 'אויב עס איז דאָ אַ קאָנטע מיט דעם אימעיל, קומט אַ לינק אָן באַלד.', fr: 'Si un compte correspond à cet e-mail, un lien de réinitialisation vient d’être envoyé.', ru: 'Если аккаунт с этой почтой существует, ссылка для сброса пароля уже отправлена.', es: 'Si existe una cuenta con ese correo, se ha enviado un enlace para restablecer la contraseña.' },
   backToSignIn: { en: 'Back to sign in', he: 'חזרה לכניסה', yi: 'צוריק צו אַריינגיין', fr: 'Retour à la connexion', ru: 'Назад ко входу', es: 'Volver a iniciar sesión' },
   resetSubmit: { en: 'Set new password', he: 'שמירת סיסמה חדשה', yi: 'אַוועקשטעלן נייעם פּאַסוואָרד', fr: 'Enregistrer le mot de passe', ru: 'Сохранить новый пароль', es: 'Guardar nueva contraseña' },
-  guestNote: { en: 'Everything works without an account. Sign in only to save custom tours, views, Shittah presets, and sync your Learning Passport across devices.', he: 'הכול פתוח גם ללא חשבון. הכניסה מיועדת לשמירת סיורים אישיים, מבטים, ערכות שיטות וסנכרון ספר המסעות בין מכשירים.', yi: 'אַלץ אַרבעט אויך אָן אַ קאָנטע. גייט נאָר אַריין צו האַלטן אייגענע שפּאַצירן, בליקן, שיטות־סעטס און דעם לימוד־פּאַספּאָרט.', fr: 'Tout reste accessible sans compte. Connectez-vous pour enregistrer vos visites, vues et profils de Shittos.', ru: 'Всё доступно и без аккаунта. Вход нужен для сохранения экскурсий, видов, наборов и синхронизации паспорта.', es: 'Todo funciona sin cuenta. Inicie sesión para guardar recorridos, vistas, perfiles y sincronizar su pasaporte.' },
-  verifyBanner: { en: 'Verify your email to enable unlisted share links for your custom tours.', he: 'אמתו את הדוא״ל כדי להפעיל קישורי שיתוף לסיורים האישיים שלכם.', yi: 'באַשטעטיגט אייער אימעיל כדי צו קענען טיילן לינקס פון אייערע שפּאַצירן.', fr: 'Vérifiez votre e-mail pour activer les liens de partage.', ru: 'Подтвердите почту, чтобы создавать ссылки для обмена.', es: 'Verifique su correo para habilitar enlaces para compartir.' },
+  guestNote: { en: 'Everything works without an account. Sign in only to save custom tours, views, Shittah presets, and sync your Learning Passport across devices.', he: 'הכול פתוח גם ללא חשבון. הכניסה מיועדת לשמירת סיורים אישיים, מבטים, ערכות שיטות וסנכרון ספר המסעות בין מכשירים.', yi: 'אַלץ אַרבעט אויך אָן אַ קאָנטע. גייט נאָר אַריין צו האַלטן אייגענע שפּאַצירן, בליקן, שיטות־סעטס און דעם לימוד־פּאַספּאָרט.', fr: 'Tout reste accessible sans compte. Connectez-vous seulement pour enregistrer vos visites, vues et profils de Shittos, et synchroniser votre passeport d’apprentissage entre appareils.', ru: 'Всё доступно и без аккаунта. Вход нужен только для сохранения экскурсий, видов и наборов мнений и для синхронизации учебного паспорта между устройствами.', es: 'Todo funciona sin cuenta. Inicie sesión solo para guardar recorridos, vistas y perfiles de Shittos, y sincronizar su pasaporte de aprendizaje entre dispositivos.' },
+  verifyBanner: { en: 'Verify your email to enable unlisted share links for your custom tours.', he: 'אמתו את הדוא״ל כדי להפעיל קישורי שיתוף לסיורים האישיים שלכם.', yi: 'באַשטעטיגט אייער אימעיל כדי צו קענען טיילן לינקס פון אייערע שפּאַצירן.', fr: 'Vérifiez votre e-mail pour activer les liens de partage de vos visites personnalisées.', ru: 'Подтвердите почту, чтобы создавать ссылки на свои экскурсии.', es: 'Verifique su correo para poder crear enlaces para compartir sus recorridos.' },
+  verifyGoogleWarn: { en: 'Verify before you sign in with Google. If you use Google first, this unverified account is reset and everything saved in it is deleted.', he: 'אמתו את הדוא״ל לפני כניסה עם חשבון גוגל. אם תיכנסו קודם עם גוגל, החשבון שטרם אומת יאופס וכל מה שנשמר בו יימחק.', yi: 'באַשטעטיגט דעם אימעיל איידער איר גייט אַריין מיט גוגל. אויב איר ניצט ערשט גוגל, ווערט די ניט־באַשטעטיגטע קאָנטע אויסגעמעקט מיט אַלץ וואָס איז געהאַלטן דערין.', fr: 'Vérifiez-le avant de vous connecter avec Google. Sinon, ce compte non vérifié sera réinitialisé et tout son contenu supprimé.', ru: 'Подтвердите почту до входа через Google. Иначе этот неподтверждённый аккаунт будет сброшен, а всё сохранённое в нём удалено.', es: 'Verifíquelo antes de entrar con Google. Si usa Google primero, esta cuenta sin verificar se restablecerá y se borrará todo lo guardado en ella.' },
   resendVerify: { en: 'Resend email', he: 'שליחה חוזרת', yi: 'שיקן נאָכאַמאָל', fr: 'Renvoyer', ru: 'Отправить ещё раз', es: 'Reenviar correo' },
-  verifySent: { en: 'Verification email sent. Check your inbox.', he: 'דוא״ל אימות נשלח. בדקו את תיבת הדואר.', yi: 'מען האָט געשיקט דעם אימעיל. קוקט אינעם אינבאָקס.', fr: 'E-mail de vérification envoyé.', ru: 'Письмо с подтверждением отправлено.', es: 'Correo de verificación enviado.' },
+  verifySent: { en: 'Verification email sent. Check your inbox.', he: 'דוא״ל אימות נשלח. בדקו את תיבת הדואר.', yi: 'מען האָט געשיקט דעם אימעיל. קוקט אינעם אינבאָקס.', fr: 'E-mail de vérification envoyé. Consultez votre boîte de réception.', ru: 'Письмо с подтверждением отправлено. Проверьте входящие.', es: 'Correo de verificación enviado. Revise su bandeja de entrada.' },
   verified: { en: 'Verified', he: 'מאומת', yi: 'באַשטעטיגט', fr: 'Vérifié', ru: 'Подтверждён', es: 'Verificado' },
   unverified: { en: 'Unverified', he: 'טרם אומת', yi: 'ניט באַשטעטיגט', fr: 'Non vérifié', ru: 'Не подтверждён', es: 'No verificado' },
   newTour: { en: '+ Create Custom Tour', he: '+ יצירת סיור אישי', yi: '+ מאַכן אַן אייגענעם שפּאַציר', fr: '+ Créer une visite', ru: '+ Создать экскурсию', es: '+ Crear recorrido' },
-  noTours: { en: 'No saved tours yet. Build a custom tour or Shiur with up to 24 stops and share it with a short link.', he: 'עדיין אין סיורים שמורים. בנו סיור או שיעור אישי עם עד 24 תחנות ושתפו בקישור קצר.', yi: 'נאָך ניט קיין געהאַלטענע שפּאַצירן. בויט אַן אייגענעם שפּאַציר מיט ביז 24 פּונקטן און טיילט אים מיט אַ קורצן לינק.', fr: 'Aucune visite enregistrée. Créez un parcours jusqu’à 24 étapes.', ru: 'Сохранённых экскурсий пока нет. Создайте маршрут до 24 остановок.', es: 'Aún no hay recorridos guardados. Cree uno de hasta 24 paradas.' },
-  stopsCount: { en: '{0} stops', he: '{0} תחנות', yi: '{0} פּונקטן', fr: '{0} étapes', ru: '{0} ост.', es: '{0} paradas' },
+  noTours: { en: 'No saved tours yet. Build a custom tour or Shiur with up to 24 stops and share it with a short link.', he: 'עדיין אין סיורים שמורים. בנו סיור או שיעור אישי עם עד 24 תחנות ושתפו בקישור קצר.', yi: 'נאָך ניט קיין געהאַלטענע שפּאַצירן. בויט אַן אייגענעם שפּאַציר מיט ביז 24 פּונקטן און טיילט אים מיט אַ קורצן לינק.', fr: 'Aucune visite enregistrée. Créez une visite ou un cours jusqu’à 24 étapes et partagez-le par un lien court.', ru: 'Сохранённых экскурсий пока нет. Создайте экскурсию или урок до 24 остановок и поделитесь короткой ссылкой.', es: 'Aún no hay recorridos guardados. Cree un recorrido o Shiur de hasta 24 paradas y compártalo con un enlace corto.' },
   private: { en: 'Private', he: 'פרטי', yi: 'פּריוואַט', fr: 'Privé', ru: 'Личная', es: 'Privado' },
   unlisted: { en: 'Unlisted link', he: 'קישור לא־רשום', yi: 'אומגעליסטעטער לינק', fr: 'Lien non répertorié', ru: 'По ссылке', es: 'Enlace oculto' },
   play: { en: 'Play', he: 'הפעלה', yi: 'שפּילן', fr: 'Lancer', ru: 'Запустить', es: 'Iniciar' },
@@ -108,18 +116,18 @@ const WORDS = {
   del: { en: 'Delete', he: 'מחיקה', yi: 'אַוועקנעמען', fr: 'Supprimer', ru: 'Удалить', es: 'Eliminar' },
   savedViews: { en: 'Saved 3D Views', he: 'מבטים שמורים', yi: 'געהאַלטענע בליקן', fr: 'Vues enregistrées', ru: 'Сохранённые виды', es: 'Vistas guardadas' },
   saveViewHere: { en: 'Save current view', he: 'שמירת המבט הנוכחי', yi: 'האַלטן דעם איצטיגן בליק', fr: 'Enregistrer la vue actuelle', ru: 'Сохранить текущий вид', es: 'Guardar vista actual' },
-  viewTitlePh: { en: 'Title for this view…', he: 'כותרת למבט זה…', yi: 'נאָמען פאַר דעם בליק…', fr: 'Titre de cette vue…', ru: 'Название вида…', es: 'Título de esta vista…' },
-  notePh: { en: 'Optional study note…', he: 'הערת לימוד (לא חובה)…', yi: 'הערה צום לימוד (ניט קיין חוב)…', fr: 'Note d’étude (facultatif)…', ru: 'Заметка (необязательно)…', es: 'Nota de estudio (opcional)…' },
+  viewTitlePh: { en: 'Title for this view', he: 'כותרת למבט זה', yi: 'נאָמען פאַר דעם בליק', fr: 'Titre de cette vue', ru: 'Название вида', es: 'Título de esta vista' },
+  notePh: { en: 'Optional study note', he: 'הערת לימוד (לא חובה)', yi: 'הערה צום לימוד (ניט קיין חוב)', fr: 'Note d’étude (facultatif)', ru: 'Заметка (необязательно)', es: 'Nota de estudio (opcional)' },
   save: { en: 'Save', he: 'שמירה', yi: 'האַלטן', fr: 'Enregistrer', ru: 'Сохранить', es: 'Guardar' },
-  noViews: { en: 'Save your favorite angles, eras, and lighting to return in one click or add them to a custom tour.', he: 'שמרו זוויות, תקופות ותאורה מועדפות לחזרה מהירה או להוספה לסיור אישי.', yi: 'האַלט אייערע ליבע ווינקלען, תקופות און ליכט צו קומען צוריק מיט איין קליק.', fr: 'Enregistrez vos angles favoris pour y revenir en un clic.', ru: 'Сохраняйте любимые ракурсы для быстрого возврата.', es: 'Guarde sus ángulos favoritos para volver en un clic.' },
+  noViews: { en: 'Save your favorite angles, eras, and lighting to return in one click or add them to a custom tour.', he: 'שמרו זוויות, תקופות ותאורה מועדפות לחזרה מהירה או להוספה לסיור אישי.', yi: 'האַלט אייערע ליבע ווינקלען, תקופות און ליכט צו קומען צוריק מיט איין קליק אָדער זיי צולייגן צו אַ שפּאַציר.', fr: 'Enregistrez vos angles, époques et éclairages favoris pour y revenir en un clic ou les ajouter à une visite.', ru: 'Сохраняйте любимые ракурсы, эпохи и освещение, чтобы вернуться одним нажатием или добавить их в экскурсию.', es: 'Guarde sus ángulos, épocas e iluminación favoritos para volver en un clic o añadirlos a un recorrido.' },
   openView: { en: 'Jump to view', he: 'מעבר למבט', yi: 'גיין צום בליק', fr: 'Ouvrir la vue', ru: 'Открыть вид', es: 'Ir a la vista' },
   addToTour: { en: 'Add to tour', he: 'הוספה לסיור', yi: 'צולייגן צום שפּאַציר', fr: 'Ajouter à la visite', ru: 'Добавить в экскурсию', es: 'Añadir al recorrido' },
   sourceNotes: { en: 'Bookmarked Sources & Notes', he: 'מקורות שמורים והערות', yi: 'געהאַלטענע מקורות און הערות', fr: 'Sources et notes', ru: 'Закладки источников', es: 'Fuentes y notas' },
-  noSources: { en: 'Star any Torah source card while exploring to keep bookmarks and personal notes here.', he: 'סמנו כרטיס מקור תוך כדי סיור כדי לשמור כאן סימניות והערות אישיות.', yi: 'באַצייכנט יעדן תורה־מקור צו האַלטן דאָ סימנים און אייגענע הערות.', fr: 'Ajoutez un favori depuis n’importe quelle fiche source.', ru: 'Добавьте источник в закладки из любой карточки.', es: 'Guarde cualquier ficha de fuente desde el explorador.' },
+  noSources: { en: 'Star any Torah source card while exploring to keep bookmarks and personal notes here.', he: 'סמנו כרטיס מקור תוך כדי סיור כדי לשמור כאן סימניות והערות אישיות.', yi: 'באַצייכנט יעדן תורה־מקור צו האַלטן דאָ סימנים און אייגענע הערות.', fr: 'Pendant l’exploration, ajoutez l’étoile à une fiche de source pour retrouver ici vos favoris et vos notes personnelles.', ru: 'Отмечайте карточки источников звёздочкой, чтобы хранить здесь закладки и личные заметки.', es: 'Marque con la estrella cualquier ficha de fuente mientras explora para guardar aquí marcadores y notas personales.' },
   openSource: { en: 'Open source', he: 'פתיחת המקור', yi: 'עפנען דעם מקור', fr: 'Ouvrir', ru: 'Открыть', es: 'Abrir' },
   saveShittah: { en: 'Save current Shittos', he: 'שמירת השיטות הנוכחיות', yi: 'האַלטן די איצטיגע שיטות', fr: 'Enregistrer les Shittos', ru: 'Сохранить текущие мнения', es: 'Guardar Shittos actuales' },
-  presetNamePh: { en: 'Preset name…', he: 'שם הערכה…', yi: 'נאָמען פונעם סעט…', fr: 'Nom du profil…', ru: 'Название набора…', es: 'Nombre del perfil…' },
-  noPresets: { en: 'Save your preferred combination of scholarly opinions and apply it anytime in one click.', he: 'שמרו צירוף שיטות מועדף והפעילו אותו בכל עת בלחיצה אחת.', yi: 'האַלט אייער אויסגעקליבענעם קאָמבינאַציע פון שיטות און נוצט עס מיט איין קליק.', fr: 'Enregistrez vos combinaisons de Shittos favorites.', ru: 'Сохраняйте свои наборы мнений и применяйте их одним нажатием.', es: 'Guarde sus combinaciones favoritas de Shittos.' },
+  presetNamePh: { en: 'Preset name', he: 'שם הערכה', yi: 'נאָמען פונעם סעט', fr: 'Nom du profil', ru: 'Название набора', es: 'Nombre del perfil' },
+  noPresets: { en: 'Save your preferred combination of scholarly opinions and apply it anytime in one click.', he: 'שמרו צירוף שיטות מועדף והפעילו אותו בכל עת בלחיצה אחת.', yi: 'האַלט אייער אויסגעקליבענעם קאָמבינאַציע פון שיטות און נוצט עס מיט איין קליק.', fr: 'Enregistrez votre combinaison préférée de Shittos et appliquez-la à tout moment en un clic.', ru: 'Сохраняйте свои наборы мнений и применяйте их в любой момент одним нажатием.', es: 'Guarde su combinación preferida de Shittos y aplíquela en cualquier momento con un clic.' },
   apply: { en: 'Apply', he: 'הפעלה', yi: 'נוצן', fr: 'Appliquer', ru: 'Применить', es: 'Aplicar' },
   profileHeading: { en: 'Profile', he: 'פרטי חשבון', yi: 'פּראָפיל', fr: 'Profil', ru: 'Профиль', es: 'Perfil' },
   syncHeading: { en: 'Learning Passport Cloud Sync', he: 'סנכרון ספר המסעות', yi: 'סינק פון לימוד־פּאַספּאָרט', fr: 'Synchro du passeport', ru: 'Синхронизация паспорта', es: 'Sincronización del pasaporte' },
@@ -132,42 +140,28 @@ const WORDS = {
   signOutAll: { en: 'Sign out all devices', he: 'יציאה מכל המכשירים', yi: 'אַרויסגיין פון אַלע מכשירים', fr: 'Déconnecter partout', ru: 'Выйти везде', es: 'Salir en todos los dispositivos' },
   exportData: { en: 'Export my data', he: 'ייצוא הנתונים שלי', yi: 'אַרויספירן מיינע דאַטן', fr: 'Exporter mes données', ru: 'Экспорт данных', es: 'Exportar mis datos' },
   deleteHeading: { en: 'Delete account', he: 'מחיקת חשבון', yi: 'אויסמעקן קאָנטע', fr: 'Supprimer le compte', ru: 'Удалить аккаунт', es: 'Eliminar cuenta' },
-  deleteHint: { en: 'Permanently removes your account and all saved tours, views, presets, and synced progress.', he: 'מוחק לצמיתות את החשבון ואת כל הסיורים, המבטים, הערכות וההתקדמות המסונכרנת.', yi: 'מעקט אויס אייער קאָנטע און אַלע געהאַלטענע שפּאַצירן, בליקן, סעטס און סינק־פּראָגרעס.', fr: 'Supprime définitivement votre compte et toutes vos données.', ru: 'Навсегда удаляет аккаунт и все сохранённые данные.', es: 'Elimina permanentemente su cuenta y todos sus datos guardados.' },
-  deleteConfirmWord: { en: 'Type DELETE to confirm', he: 'הקלידו מחיקה לאישור', yi: 'שרייבט אויסמעקן צו באַשטעטיגן', fr: 'Tapez DELETE pour confirmer', ru: 'Введите DELETE для подтверждения', es: 'Escriba DELETE para confirmar' },
+  deleteHint: { en: 'Permanently removes your account and all saved tours, views, presets, and synced progress.', he: 'מוחק לצמיתות את החשבון ואת כל הסיורים, המבטים, הערכות וההתקדמות המסונכרנת.', yi: 'מעקט אויס אייער קאָנטע און אַלע געהאַלטענע שפּאַצירן, בליקן, סעטס און סינק־פּראָגרעס.', fr: 'Supprime définitivement votre compte et toutes les visites, vues, profils de Shittos et progrès synchronisés.', ru: 'Навсегда удаляет аккаунт, все сохранённые экскурсии, виды, наборы мнений и синхронизированные успехи.', es: 'Elimina permanentemente su cuenta y todos los recorridos, vistas, perfiles y el progreso sincronizado.' },
+  deleteConfirmWord: { en: 'Type {0} to confirm', he: 'הקלידו {0} לאישור', yi: 'שרייבט {0} צו באַשטעטיגן', fr: 'Tapez {0} pour confirmer', ru: 'Введите {0} для подтверждения', es: 'Escriba {0} para confirmar' },
+  deleteWord: { en: 'DELETE', he: 'מחיקה', yi: 'אויסמעקן', fr: 'SUPPRIMER', ru: 'УДАЛИТЬ', es: 'ELIMINAR' },
   deleteBtn: { en: 'Permanently delete', he: 'מחיקה סופית', yi: 'אויסמעקן אויף אייביג', fr: 'Supprimer définitivement', ru: 'Удалить навсегда', es: 'Eliminar definitivamente' },
-  linkCopied: { en: 'Share link copied.', he: 'קישור השיתוף הועתק.', yi: 'דער שער־לינק איז קאָפּירט געוואָרן.', fr: 'Lien copié.', ru: 'Ссылка скопирована.', es: 'Enlace copiado.' },
   savedOk: { en: 'Saved.', he: 'נשמר.', yi: 'געהאַלטן.', fr: 'Enregistré.', ru: 'Сохранено.', es: 'Guardado.' },
-  deletedOk: { en: 'Deleted.', he: 'נמחק.', yi: 'אַוועקגענומען.', fr: 'Supprimé.', ru: 'Eliminado.', es: 'Eliminado.' },
   pwUpdated: { en: 'Password updated.', he: 'הסיסמה עודכנה.', yi: 'דער פּאַסוואָרד איז געביטן געוואָרן.', fr: 'Mot de passe mis à jour.', ru: 'Пароль обновлён.', es: 'Contraseña actualizada.' },
-  errGeneric: { en: 'Something went wrong. Please try again.', he: 'אירעה שגיאה. נסו שוב.', yi: 'עפּעס איז ניט געגאַנגען. פּרובירט נאָכאַמאָל.', fr: 'Une erreur est survenue.', ru: 'Произошла ошибка. Попробуйте снова.', es: 'Algo salió mal. Inténtelo de nuevo.' },
-  errCreds: { en: 'Incorrect email or password.', he: 'דוא״ל או סיסמה שגויים.', yi: 'פאַלשער אימעיל אָדער פּאַסוואָרד.', fr: 'E-mail ou mot de passe incorrect.', ru: 'Неверная почта или пароль.', es: 'Correo o contraseña incorrectos.' },
   errPwMismatch: { en: 'Passwords do not match.', he: 'הסיסמאות אינן תואמות.', yi: 'די פּאַסוואָרדן זיינען ניט גלייך.', fr: 'Les mots de passe ne correspondent pas.', ru: 'Пароли не совпадают.', es: 'Las contraseñas no coinciden.' },
-  errEmailNeeded: { en: 'Please verify your email first before creating a share link.', he: 'יש לאמת את הדוא״ל תחילה לפני יצירת קישור שיתוף.', yi: 'באַשטעטיגט ערשט אייער אימעיל איידער איר מאַכט אַ שער־לינק.', fr: 'Vérifiez d’abord votre e-mail.', ru: 'Сначала подтвердите почту.', es: 'Verifique primero su correo.' },
-  errAccountUnavail: { en: 'Unable to create an account with that email. Try signing in instead.', he: 'לא ניתן ליצור חשבון עם כתובת זו. נסו להיכנס.', yi: 'מען קען ניט מאַכן אַ קאָנטע מיט דעם אימעיל. פּרובירט אַריינצוגיין.', fr: 'Impossible de créer un compte avec cet e-mail.', ru: 'Не удалось создать аккаунт с этой почтой.', es: 'No se pudo crear una cuenta con ese correo.' },
-  errHebrewLatin: { en: 'Hebrew fields cannot contain Latin letters.', he: 'שדות עבריים אינם יכולים להכיל אותיות לועזיות.', yi: 'העברעאישע פעלדער קענען ניט האָבן קיין לאַטיינישע אותיות.', fr: 'Les champs hébreux ne peuvent pas contenir de lettres latines.', ru: 'Поля на иврите не могут содержать латиницу.', es: 'Los campos hebreos no pueden contener letras latinas.' },
   emailConsentLabel: {
     en: 'I agree to receive account and occasional project update emails from mikdash.app (you can unsubscribe anytime).',
-    he: 'אני מסכים לקבל הודעות חשבון ועדכונים מעת לעת מן האתר (ניתן לבטל בכל עת).',
-    yi: 'איך בין מסכים צו באַקומען קאָנטע־מעסעדזשעס און נייעס פון צייט צו צייט (מען קען זיך אָפּזאָגן יעדע צייט).',
+    he: 'אני מסכים לקבל הודעות חשבון ועדכונים מעת לעת מאתר ״בית המקדש השלישי בתלת־ממד״ (ניתן לבטל בכל עת).',
+    yi: 'איך בין מסכים צו באַקומען קאָנטע־מעסעדזשעס און נייעס פון צייט צו צייט פונעם וועבזייטל ״דער דריטער בית המקדש״ (מען קען זיך אָפּזאָגן יעדע צייט).',
     fr: 'J’accepte de recevoir des e-mails de compte et des mises à jour occasionnelles de mikdash.app (désinscription possible à tout moment).',
     ru: 'Я согласен получать письма об аккаунте и редкие обновления проекта от mikdash.app (можно отписаться в любой момент).',
     es: 'Acepto recibir correos de la cuenta y actualizaciones ocasionales de mikdash.app (puede darse de baja en cualquier momento).',
   },
   googleConsentNote: {
     en: 'By creating an account with Google, you agree to receive account and occasional project update emails from mikdash.app (opt out anytime in My Account).',
-    he: 'יצירת חשבון באמצעות גוגל מהווה הסכמה לקבל הודעות חשבון ועדכונים מעת לעת (ניתן לבטל בכל עת בהגדרות החשבון).',
-    yi: 'מיטן מאַכן אַ קאָנטע דורך גוגל זענט איר מסכים צו באַקומען קאָנטע־מעסעדזשעס און נייעס פון צייט צו צייט (מען קען זיך אָפּזאָגן אין מיין קאָנטע).',
-    fr: 'En créant un compte avec Google, vous acceptez de recevoir des e-mails de compte et des mises à jour occasionnelles (désinscription dans Mon compte).',
-    ru: 'Создавая аккаунт через Google, вы соглашаетесь получать письма об аккаунте и редкие обновления (отписаться можно в настройках аккаунта).',
-    es: 'Al crear una cuenta con Google, acepta recibir correos de la cuenta y actualizaciones ocasionales (puede desactivarlo en Mi cuenta).',
-  },
-  errEmailConsent: {
-    en: 'Please agree to receive emails from mikdash.app to create an account.',
-    he: 'יש לאשר קבלת הודעות דוא״ל כדי ליצור חשבון.',
-    yi: 'ביטע באַשטעטיגט אַז איר זענט מסכים צו באַקומען אימעילס צו מאַכן אַ קאָנטע.',
-    fr: 'Veuillez accepter de recevoir des e-mails de mikdash.app pour créer un compte.',
-    ru: 'Подтвердите согласие на получение писем от mikdash.app для создания аккаунта.',
-    es: 'Acepte recibir correos de mikdash.app para crear una cuenta.',
+    he: 'יצירת חשבון באמצעות גוגל מהווה הסכמה לקבל הודעות חשבון ועדכונים מעת לעת מאתר ״בית המקדש השלישי בתלת־ממד״ (ניתן לבטל בכל עת בהגדרות החשבון).',
+    yi: 'מיטן מאַכן אַ קאָנטע דורך גוגל זענט איר מסכים צו באַקומען קאָנטע־מעסעדזשעס און נייעס פון צייט צו צייט פונעם וועבזייטל ״דער דריטער בית המקדש״ (מען קען זיך אָפּזאָגן אין מיין קאָנטע).',
+    fr: 'En créant un compte avec Google, vous acceptez de recevoir des e-mails de compte et des mises à jour occasionnelles de mikdash.app (désinscription possible à tout moment dans Mon compte).',
+    ru: 'Создавая аккаунт через Google, вы соглашаетесь получать письма об аккаунте и редкие обновления проекта от mikdash.app (отписаться можно в любой момент в настройках аккаунта).',
+    es: 'Al crear una cuenta con Google, acepta recibir correos de la cuenta y actualizaciones ocasionales de mikdash.app (puede desactivarlo en cualquier momento en Mi cuenta).',
   },
   emailPrefsHeading: {
     en: 'Email Preferences',
@@ -193,6 +187,26 @@ const WORDS = {
     ru: 'Обязательные письма безопасности (например, сброс пароля) отправляются только по запросу.',
     es: 'Los correos esenciales de seguridad solo se envían cuando los solicita.',
   },
+  privacyPolicy: { en: 'Privacy Policy', he: 'מדיניות הפרטיות', yi: 'פּריוואַטקייט־פּאָליטיק', fr: 'Politique de confidentialité', ru: 'Политика конфиденциальности', es: 'Política de privacidad' },
+  terms: { en: 'Terms of Service', he: 'תנאי השימוש', yi: 'באַדינגונגען פון ניצן', fr: 'Conditions d’utilisation', ru: 'Условия использования', es: 'Términos del servicio' },
+  showPw: { en: 'Show password', he: 'הצגה של הסיסמה', yi: 'ווייזן דעם פּאַסוואָרד', fr: 'Afficher le mot de passe', ru: 'Показать пароль', es: 'Mostrar contraseña' },
+  hidePw: { en: 'Hide password', he: 'הסתרה של הסיסמה', yi: 'באַהאַלטן דעם פּאַסוואָרד', fr: 'Masquer le mot de passe', ru: 'Скрыть пароль', es: 'Ocultar contraseña' },
+  titleForgot: { en: 'Forgot your password?', he: 'איפוס סיסמה', yi: 'פאַרגעסן דעם פּאַסוואָרד', fr: 'Mot de passe oublié', ru: 'Восстановление пароля', es: 'Recuperar contraseña' },
+  titleReset: { en: 'Choose a new password', he: 'בחירת סיסמה חדשה', yi: 'אויסקלויבן אַ נייעם פּאַסוואָרד', fr: 'Choisir un nouveau mot de passe', ru: 'Новый пароль', es: 'Elegir una nueva contraseña' },
+  backToAccount: { en: 'Back to My Account', he: 'חזרה לחשבון שלי', yi: 'צוריק צו מיין קאָנטע', fr: 'Retour à mon compte', ru: 'Назад в мой аккаунт', es: 'Volver a mi cuenta' },
+  cancel: { en: 'Cancel', he: 'ביטול', yi: 'אָפּרופן', fr: 'Annuler', ru: 'Отмена', es: 'Cancelar' },
+  titleNeeded: { en: 'Enter a name first.', he: 'הקלידו תחילה שם.', yi: 'שרייבט צוערשט אַ נאָמען.', fr: 'Saisissez d’abord un nom.', ru: 'Сначала введите название.', es: 'Escriba primero un nombre.' },
+  linkManual: { en: 'The link is ready, but this browser did not copy it. Copy it from the box below the tour.', he: 'הקישור מוכן, אך הדפדפן לא העתיק אותו. העתיקו אותו מן התיבה שמתחת לסיור.', yi: 'דער לינק איז גרייט, אָבער דער בראַוזער האָט אים ניט קאָפּירט. קאָפּירט אים פונעם קעסטל אונטערן שפּאַציר.', fr: 'Le lien est prêt, mais ce navigateur ne l’a pas copié. Copiez-le dans le champ sous la visite.', ru: 'Ссылка готова, но браузер её не скопировал. Скопируйте её из поля под экскурсией.', es: 'El enlace está listo, pero este navegador no lo copió. Cópielo del recuadro debajo del recorrido.' },
+  linkBox: { en: 'Share link', he: 'קישור לשיתוף', yi: 'שער־לינק', fr: 'Lien de partage', ru: 'Ссылка для обмена', es: 'Enlace para compartir' },
+  updated: { en: 'Updated {0}', he: 'עודכן ב־{0}', yi: 'דערהיינטיגט {0}', fr: 'Modifié le {0}', ru: 'Изменено {0}', es: 'Actualizado el {0}' },
+  syncedAt: { en: 'Synced. Last sync: {0}', he: 'מסונכרן. סנכרון אחרון: {0}', yi: 'געסינקט. לעצטער סינק: {0}', fr: 'Synchronisé. Dernière synchro : {0}', ru: 'Синхронизировано. Последний раз: {0}', es: 'Sincronizado. Última vez: {0}' },
+  syncFailed: { en: 'Not synced. {0}', he: 'לא מסונכרן. {0}', yi: 'ניט געסינקט. {0}', fr: 'Non synchronisé. {0}', ru: 'Не синхронизировано. {0}', es: 'Sin sincronizar. {0}' },
+  lastSync: { en: 'Last successful sync: {0}', he: 'סנכרון מוצלח אחרון: {0}', yi: 'לעצטער געלונגענער סינק: {0}', fr: 'Dernière synchro réussie : {0}', ru: 'Последняя успешная синхронизация: {0}', es: 'Última sincronización correcta: {0}' },
+  neverSynced: { en: 'Not synced yet.', he: 'טרם סונכרן.', yi: 'נאָך ניט געסינקט.', fr: 'Pas encore synchronisé.', ru: 'Ещё не синхронизировано.', es: 'Aún sin sincronizar.' },
+  syncWaiting: { en: 'Sync is waiting for your answer to the question above.', he: 'הסנכרון ממתין לתשובתכם לשאלה שלמעלה.', yi: 'דער סינק וואַרט אויף אייער ענטפער צו דער פראַגע אויבן.', fr: 'La synchro attend votre réponse à la question ci-dessus.', ru: 'Синхронизация ждёт ответа на вопрос выше.', es: 'La sincronización espera su respuesta a la pregunta de arriba.' },
+  clearPassport: { en: 'When I sign out, also remove my learning progress from this device (for a shared computer). It stays in my account.', he: 'ביציאה, להסיר גם את התקדמות הלימוד שלי ממכשיר זה (למחשב משותף). היא תישאר בחשבון שלי.', yi: 'ווען איך גיי אַרויס, אויך אַראָפּנעמען מיין לימוד־פּראָגרעס פון דעם מכשיר (פאַר אַ בשותפותדיגן קאָמפּיוטער). עס בלייבט אין מיין קאָנטע.', fr: 'À la déconnexion, retirer aussi mes progrès de cet appareil (ordinateur partagé). Ils restent dans mon compte.', ru: 'При выходе также убрать мои успехи с этого устройства (для общего компьютера). В аккаунте они останутся.', es: 'Al salir, quitar también mi progreso de este dispositivo (para un equipo compartido). Se conserva en mi cuenta.' },
+  signedOutOk: { en: 'You are signed out on this device.', he: 'יצאתם מן החשבון במכשיר זה.', yi: 'איר זענט אַרויס פון דער קאָנטע אויף דעם מכשיר.', fr: 'Vous êtes déconnecté sur cet appareil.', ru: 'Вы вышли из аккаунта на этом устройстве.', es: 'Ha cerrado la sesión en este dispositivo.' },
+  stillSignedIn: { en: 'You are still signed in on this device. {0}', he: 'עדיין לא יצאתם מן החשבון במכשיר זה. {0}', yi: 'איר זענט נאָך אַלץ אַריין אין קאָנטע אויף דעם מכשיר. {0}', fr: 'Vous êtes toujours connecté sur cet appareil. {0}', ru: 'Вы всё ещё в аккаунте на этом устройстве. {0}', es: 'Sigue con la sesión iniciada en este dispositivo. {0}' },
 } as const;
 
 type WordKey = keyof typeof WORDS;
@@ -218,6 +232,33 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** `DELETE` or the word shown in any of the six languages, in upper or lower case. */
+export function isDeleteWord(text: string): boolean {
+  const typed = text.trim().toLocaleUpperCase();
+  return Object.values(WORDS.deleteWord).some((w) => w.toLocaleUpperCase() === typed);
+}
+
+/** Which field an error belongs to, by the start of the error code. */
+type FieldMap = Readonly<Record<string, string>>;
+
+const PASSWORD_CHANGE_FIELDS: FieldMap = {
+  invalid_credentials: 'acct-current-password',
+  invalid_current_password: 'acct-current-password',
+  password_: 'acct-new-password',
+};
+
+interface FieldSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly input: HTMLInputElement | HTMLTextAreaElement;
+  readonly hint?: string;
+}
+
+/** The parts of the account that a tab draws. Sync progress is left out: it updates one line in place. */
+function drawnState(snap: AccountSnapshot): string {
+  return JSON.stringify({ ...snap, syncStatus: null, syncError: null, lastSyncedAt: null });
+}
+
 export function createAccountModal(
   container: HTMLElement,
   callbacks: AccountModalCallbacks,
@@ -228,22 +269,21 @@ export function createAccountModal(
   let tab: AccountModalTab = 'tours';
   let authMode: AccountAuthMode = 'login';
   let resetToken = '';
-  let banner: { kind: 'info' | 'ok' | 'error'; text: string } | null = null;
-  let showPw = false;
   let disposed = false;
   let returnFocus: HTMLElement | null = null;
   let busy = false;
   let pendingCurrentPw = '';
+  let typedEmail = '';
+  /** Name of the screen in `body`. Typed text and focus are carried over only while it stays the same. */
+  let screen = '';
+  let drawn = '';
+  /** The open question ("delete this?", "share this?") and the button that asked it. */
+  let question: { key: string; from: string; sharedAs?: string } | null = null;
+  /** A link the browser would not copy, shown under its tour. */
+  let manualLink: { tourId: string; url: string } | null = null;
 
   const t = (key: WordKey, ...args: (string | number)[]): string => fmt(WORDS[key][lang], ...args);
-  const errorText = (code: string): string => {
-    if (code === 'invalid_credentials') return t('errCreds');
-    if (code === 'account_unavailable') return t('errAccountUnavail');
-    if (code === 'email_verification_required') return t('errEmailNeeded');
-    if (code === 'email_consent_required') return t('errEmailConsent');
-    if (code === 'hebrew_contains_latin') return t('errHebrewLatin');
-    return t('errGeneric');
-  };
+  const errorText = (code: string | null | undefined): string => accountErrorText(code, lang);
 
   const backdrop = el('div', {
     class: 'acct-modal',
@@ -257,27 +297,322 @@ export function createAccountModal(
   const dialog = el('div', { class: 'acct-dialog' });
   const head = el('header', { class: 'acct-head' });
   const tabsEl = el('div', { class: 'acct-tabs', role: 'tablist' });
-  const body = el('div', { class: 'acct-body' });
-  dialog.append(head, tabsEl, body);
+  // Both regions stay in the page for good, outside the scrolling part, so a message is always in view and always announced.
+  const alertEl = el('p', { class: 'acct-banner acct-message', 'data-kind': 'error', id: 'acct-error', role: 'alert' });
+  const statusEl = el('p', { class: 'acct-banner acct-message', 'data-kind': 'ok', id: 'acct-status', role: 'status' });
+  const body = el('div', { class: 'acct-body', id: 'acct-panel' });
+  dialog.append(head, tabsEl, alertEl, statusEl, body);
   backdrop.append(dialog);
   container.append(backdrop);
 
-  const setBanner = (next: typeof banner): void => {
-    banner = next;
+  const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
+    (id ? backdrop.querySelector<T>(`#${CSS.escape(id)}`) : null);
+
+  // ---- Messages -------------------------------------------------------------
+
+  const describedBy = (node: HTMLElement, id: string, on: boolean): void => {
+    const ids = new Set((node.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean));
+    if (on) ids.add(id); else ids.delete(id);
+    if (ids.size > 0) node.setAttribute('aria-describedby', [...ids].join(' '));
+    else node.removeAttribute('aria-describedby');
+  };
+
+  const clearInvalid = (): void => {
+    for (const node of body.querySelectorAll<HTMLElement>('[aria-invalid]')) {
+      node.removeAttribute('aria-invalid');
+      describedBy(node, 'acct-error', false);
+    }
+  };
+
+  const clearMessages = (): void => {
+    alertEl.textContent = '';
+    statusEl.textContent = '';
+    clearInvalid();
+  };
+
+  /** Show an error next to the form, without redrawing it. `fieldId` is the field to correct, if there is one. */
+  const setError = (text: string, fieldId = ''): void => {
+    statusEl.textContent = '';
+    clearInvalid();
+    alertEl.textContent = text;
+    const field = byId(fieldId);
+    if (!field) return;
+    field.setAttribute('aria-invalid', 'true');
+    describedBy(field, 'acct-error', true);
+    scrollIntoContainer(field, body, { block: 'nearest', pad: 14 });
+    field.focus({ preventScroll: true });
+  };
+
+  const setOk = (text: string): void => {
+    clearInvalid();
+    alertEl.textContent = '';
+    statusEl.textContent = text;
+  };
+
+  const failWith = (code: string, fields: FieldMap = {}): void => {
+    const prefix = Object.keys(fields).find((p) => code.startsWith(p));
+    setError(errorText(code), prefix ? fields[prefix] : '');
+  };
+
+  /** One request at a time. A second press while the first is running does nothing. */
+  const run = async (work: () => Promise<void>): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    dialog.dataset.busy = 'true';
+    clearMessages();
+    try {
+      await work();
+    } finally {
+      busy = false;
+      delete dialog.dataset.busy;
+    }
+  };
+
+  // ---- Fields ---------------------------------------------------------------
+
+  const field = ({ id, label, input, hint }: FieldSpec, wrap?: HTMLElement): HTMLElement => {
+    input.id = id;
+    input.classList.add(input instanceof HTMLTextAreaElement ? 'acct-textarea' : 'acct-input');
+    if (hint) describedBy(input, `${id}-hint`, true);
+    return el('div', { class: 'acct-field' },
+      el('label', { for: id }, label),
+      wrap ?? input,
+      hint ? el('p', { class: 'acct-hint', id: `${id}-hint` }, hint) : null);
+  };
+
+  const passwordField = (id: string, label: string, autocomplete: string, opts: { hint?: string; value?: string } = {}): HTMLElement => {
+    const input = el('input', { type: 'password', maxlength: 128, autocomplete, required: true, dir: 'ltr', value: opts.value ?? '' });
+    const toggle = el('button', {
+      type: 'button',
+      class: 'acct-btn',
+      id: `${id}-toggle`,
+      'aria-controls': id,
+      'aria-label': t('showPw'),
+      onclick: () => showPassword(id, input.type === 'password'),
+    }, t('show'));
+    return field({ id, label, input, ...(opts.hint ? { hint: opts.hint } : {}) }, el('div', { class: 'acct-pw-row' }, input, toggle));
+  };
+
+  /** Changes the field in place: the typed password and the caret stay. */
+  const showPassword = (id: string, visible: boolean): void => {
+    const input = byId<HTMLInputElement>(id);
+    const toggle = byId(`${id}-toggle`);
+    if (!input || !toggle) return;
+    input.type = visible ? 'text' : 'password';
+    toggle.textContent = visible ? t('hide') : t('show');
+    toggle.setAttribute('aria-label', visible ? t('hidePw') : t('showPw'));
+  };
+
+  const valueOf = (id: string): string => byId<HTMLInputElement | HTMLTextAreaElement>(id)?.value ?? '';
+  /** The text is saved: from now on the field shows what the account holds. */
+  const settle = (...ids: string[]): void => {
+    for (const id of ids) delete byId(id)?.dataset.dirty;
+  };
+  const empty = (...ids: string[]): void => {
+    settle(...ids);
+    for (const id of ids) {
+      const input = byId<HTMLInputElement>(id);
+      if (input) input.value = '';
+    }
+  };
+
+  body.addEventListener('input', (ev) => {
+    const node = ev.target;
+    if (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) return;
+    node.dataset.dirty = 'true';
+    if (node.id === 'acct-email') typedEmail = node.value;
+    if (node.hasAttribute('aria-invalid')) {
+      node.removeAttribute('aria-invalid');
+      describedBy(node, 'acct-error', false);
+    }
+  });
+
+  // ---- Drawing --------------------------------------------------------------
+
+  interface TypedField {
+    readonly id: string;
+    readonly value: string;
+    readonly checked: boolean;
+    readonly shown: boolean;
+  }
+
+  const typedFields = (): TypedField[] =>
+    [...body.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-dirty][id]')].map((node) => ({
+      id: node.id,
+      value: node.value,
+      checked: node instanceof HTMLInputElement && node.checked,
+      shown: node instanceof HTMLInputElement && node.type === 'text' && byId(`${node.id}-toggle`) !== null,
+    }));
+
+  const restoreFields = (fields: readonly TypedField[]): void => {
+    for (const f of fields) {
+      const node = byId<HTMLInputElement | HTMLTextAreaElement>(f.id);
+      if (!node) continue;
+      node.dataset.dirty = 'true';
+      if (node instanceof HTMLInputElement && node.type === 'checkbox') node.checked = f.checked;
+      else node.value = f.value;
+      if (f.shown) showPassword(f.id, true);
+    }
+  };
+
+  /** Draw a screen. Unsaved text and scroll position survive when it is the same screen as before. */
+  const draw = (nextScreen: string, build: () => Node[]): void => {
+    const same = nextScreen === screen;
+    const typed = same ? typedFields() : [];
+    const scroll = same ? body.scrollTop : 0;
+    screen = nextScreen;
+    body.replaceChildren(...build());
+    restoreFields(typed);
+    body.scrollTop = scroll;
+  };
+
+  /** Remember where the focus is. The returned function puts it, and the caret, back after a redraw; if the control is gone, on the heading. */
+  const keepFocus = (): (() => void) => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === backdrop || !backdrop.contains(active)) return () => { /* nothing to put back */ };
+    const caret = (active instanceof HTMLInputElement && /^(?:text|password)$/.test(active.type)) || active instanceof HTMLTextAreaElement
+      ? [active.selectionStart, active.selectionEnd] as const
+      : null;
+    return () => {
+      if (active.isConnected) return;
+      const target = byId(active.id) ?? byId('acct-modal-title');
+      target?.focus({ preventScroll: true });
+      if (caret && target?.id === active.id && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+        target.setSelectionRange(caret[0], caret[1]);
+      }
+    };
+  };
+
+  const go = (change: () => void): void => {
+    change();
+    question = null;
+    manualLink = null;
+    clearMessages();
     render();
   };
+
+  const drawHead = (title: string, opts: { kicker: string; avatar?: string; subline?: string }): void => {
+    head.replaceChildren(
+      el('div', { class: 'acct-head-main' },
+        opts.avatar ? el('div', { class: 'acct-avatar', 'aria-hidden': 'true' }, opts.avatar) : null,
+        el('div', { class: 'acct-head-text' },
+          el('p', { class: 'acct-kicker' }, opts.kicker),
+          el('h2', { id: 'acct-modal-title', tabindex: '-1' }, title),
+          opts.subline ? el('p', { class: 'acct-subline', dir: 'ltr' }, opts.subline) : null)),
+      el('button', { type: 'button', class: 'acct-close', id: 'acct-close', 'aria-label': t('close'), onclick: close }, '×'),
+    );
+  };
+
+  /** Inline yes/no question. Escape or Cancel closes only the question and returns to the button that asked it. */
+  const questionBar = (opts: { text: string; hint?: string; yes: string; danger?: boolean; onYes: () => Promise<void> }): HTMLElement =>
+    el('div', { class: 'acct-confirm', role: 'group', 'aria-labelledby': 'acct-question' },
+      el('p', { class: 'acct-confirm-text', id: 'acct-question' }, opts.text),
+      opts.hint ? el('p', { class: 'acct-hint' }, opts.hint) : null,
+      el('div', { class: 'acct-row' },
+        el('button', {
+          type: 'button',
+          id: 'acct-question-yes',
+          class: opts.danger ? 'acct-btn acct-btn-danger' : 'acct-btn acct-btn-primary',
+          onclick: () => { void run(opts.onYes); },
+        }, opts.yes),
+        el('button', { type: 'button', id: 'acct-question-no', class: 'acct-btn', onclick: () => cancelQuestion() }, t('cancel'))));
+
+  const ask = (key: string, from: string, sharedAs?: string): void => {
+    question = { key, from, ...(sharedAs ? { sharedAs } : {}) };
+    clearMessages();
+    render();
+    // Start on the harmless answer.
+    scrollIntoContainer(byId('acct-question-no'), body, { block: 'nearest', pad: 14 });
+    byId('acct-question-no')?.focus({ preventScroll: true });
+  };
+
+  const cancelQuestion = (): void => {
+    const from = question?.from ?? '';
+    question = null;
+    render();
+    const back = byId(from) ?? byId('acct-modal-title');
+    scrollIntoContainer(back, body, { block: 'nearest', pad: 14 });
+    back?.focus({ preventScroll: true });
+  };
+
+  const deleteQuestion = (key: string, title: string, remove: () => Promise<{ ok: boolean; error?: string }>): HTMLElement | null =>
+    question?.key === key
+      ? questionBar({
+        // Isolated, so that an English title does not disturb the punctuation of a Hebrew question.
+        text: t('deletePrompt', `\u2068${title}\u2069`),
+        yes: t('del'),
+        danger: true,
+        onYes: async () => {
+          const res = await remove();
+          if (!res.ok && res.error !== 'not_found') {
+            setError(errorText(res.error));
+            return;
+          }
+          question = null;
+          if (!res.ok) await refreshAccountData(false);
+          render();
+          setOk(t('deletedOk'));
+        },
+      })
+      : null;
+
+  /** The item a question was about can disappear in a refresh. */
+  const dropStaleQuestion = (snap: AccountSnapshot): void => {
+    if (!question) return;
+    const id = question.key.slice(question.key.indexOf(':') + 1);
+    if (![...snap.tours, ...snap.bookmarks, ...snap.presets].some((item) => item.id === id)) question = null;
+  };
+
+  const legalLinks = (): HTMLElement =>
+    el('p', { class: 'acct-legal' },
+      el('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, t('privacyPolicy')),
+      el('a', { href: '/terms', target: '_blank', rel: 'noopener' }, t('terms')));
+
+  // ---- Closing and keys -----------------------------------------------------
 
   const close = (): void => {
     if (!isOpen) return;
     isOpen = false;
     backdrop.hidden = true;
     backdrop.inert = true;
-    banner = null;
-    if (returnFocus?.isConnected && !returnFocus.closest('[hidden], [inert]')) {
-      returnFocus.focus({ preventScroll: true });
-    }
+    question = null;
+    manualLink = null;
+    clearMessages();
+    // Do not keep typed passwords in a closed window.
+    body.replaceChildren();
+    screen = '';
+    typedEmail = '';
+    pendingCurrentPw = '';
+    // A press with the mouse leaves the focus nowhere, so there may be no opener to go back to.
+    const opener = [returnFocus, document.querySelector<HTMLElement>('.hud-account-btn')]
+      .find((n) => n && n.isConnected && n !== document.body && n.getClientRects().length > 0 && !n.closest('[hidden], [inert]'));
+    opener?.focus({ preventScroll: true });
     returnFocus = null;
     callbacks.onClose?.();
+  };
+
+  const TABS: readonly [AccountModalTab, WordKey][] = [
+    ['tours', 'tabTours'],
+    ['views', 'tabViews'],
+    ['presets', 'tabPresets'],
+    ['account', 'tabAccount'],
+  ];
+
+  /** Arrow keys follow the reading direction, as the tabs do. */
+  const tabForKey = (key: string): AccountModalTab | null => {
+    const at = TABS.findIndex(([id]) => id === tab);
+    const step = isRtlLang(lang) ? -1 : 1;
+    const next = key === 'ArrowRight' ? at + step
+      : key === 'ArrowLeft' ? at - step
+        : key === 'Home' ? 0
+          : key === 'End' ? TABS.length - 1
+            : null;
+    return next === null ? null : TABS[(next + TABS.length) % TABS.length]![0];
+  };
+
+  const selectTab = (next: AccountModalTab): void => {
+    go(() => { tab = next; });
+    byId(`acct-tab-${next}`)?.focus({ preventScroll: true });
   };
 
   const onKey = (ev: KeyboardEvent): void => {
@@ -285,11 +620,22 @@ export function createAccountModal(
     ev.stopPropagation();
     if (ev.key === 'Escape') {
       ev.preventDefault();
-      close();
-    } else if (ev.key === 'Tab') {
+      if (question) cancelQuestion();
+      else close();
+      return;
+    }
+    if (ev.target instanceof HTMLElement && ev.target.getAttribute('role') === 'tab' && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      const next = tabForKey(ev.key);
+      if (next) {
+        ev.preventDefault();
+        selectTab(next);
+        return;
+      }
+    }
+    if (ev.key === 'Tab') {
       const items = [...backdrop.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href]',
-      )].filter((n) => n.getClientRects().length > 0);
+      )].filter((n) => n.tabIndex >= 0 && n.getClientRects().length > 0);
       const first = items[0];
       const last = items.at(-1);
       const active = document.activeElement;
@@ -304,159 +650,201 @@ export function createAccountModal(
     if (ev.target === backdrop) close();
   });
 
-  const renderBanner = (): HTMLElement | null => {
-    if (!banner) return null;
-    return el('div', { class: 'acct-banner', 'data-kind': banner.kind, role: 'status' }, el('span', {}, banner.text));
+  // ---- Signed out, and password screens -------------------------------------
+
+  const drawForcedPassword = (): void => {
+    drawHead(t('changePwHeading'), { kicker: t('kicker') });
+    draw('force-password', () => [
+      el('form', {
+        class: 'acct-form',
+        onsubmit: (ev: Event) => {
+          ev.preventDefault();
+          void run(async () => {
+            const next = valueOf('acct-new-password');
+            if (next !== valueOf('acct-confirm-password')) { setError(t('errPwMismatch'), 'acct-confirm-password'); return; }
+            const res = await changePassword(valueOf('acct-current-password'), next);
+            if (!res.ok) { failWith(res.error, PASSWORD_CHANGE_FIELDS); return; }
+            pendingCurrentPw = '';
+            setOk(t('pwUpdated'));
+          });
+        },
+      },
+      passwordField('acct-current-password', t('currentPassword'), 'current-password', { value: pendingCurrentPw }),
+      passwordField('acct-new-password', t('newPassword'), 'new-password', { hint: t('pwHint') }),
+      passwordField('acct-confirm-password', t('confirmPassword'), 'new-password'),
+      el('button', { type: 'submit', id: 'acct-submit', class: 'acct-btn acct-btn-primary' }, t('updatePw'))),
+    ]);
   };
 
-  const renderAuthView = (snap: AccountSnapshot): void => {
-    tabsEl.hidden = true;
-    const isForcePw = snap.status === 'signed_in' && snap.mustChangePassword;
-    head.replaceChildren(
-      el('div', { class: 'acct-head-main' },
-        el('div', {},
-          el('p', { class: 'acct-kicker' }, t('kicker')),
-          el('h2', { id: 'acct-modal-title' }, isForcePw ? t('changePwHeading') : t('titleSignedOut')))),
-      el('button', { type: 'button', class: 'acct-close', 'aria-label': t('close'), onclick: close }, '×'),
-    );
-
-    const kids: (Node | null)[] = [renderBanner()];
-
-    if (isForcePw) {
-      const curIn = el('input', { class: 'acct-input', type: 'password', autocomplete: 'current-password', value: pendingCurrentPw, required: true });
-      const newIn = el('input', { class: 'acct-input', type: 'password', autocomplete: 'new-password', required: true });
-      const cfmIn = el('input', { class: 'acct-input', type: 'password', autocomplete: 'new-password', required: true });
-      kids.push(el('form', {
+  const drawReset = (snap: AccountSnapshot): void => {
+    drawHead(t('titleReset'), { kicker: t('kicker') });
+    const signedIn = snap.status === 'signed_in';
+    draw('reset', () => [
+      el('form', {
         class: 'acct-form',
-        onsubmit: async (ev: Event) => {
+        onsubmit: (ev: Event) => {
           ev.preventDefault();
-          if (busy) return;
-          if (newIn.value !== cfmIn.value) { setBanner({ kind: 'error', text: t('errPwMismatch') }); return; }
-          busy = true;
-          const res = await changePassword(curIn.value, newIn.value);
-          busy = false;
-          if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-          pendingCurrentPw = '';
-          setBanner({ kind: 'ok', text: t('pwUpdated') });
+          void run(async () => {
+            const next = valueOf('acct-new-password');
+            if (next !== valueOf('acct-confirm-password')) { setError(t('errPwMismatch'), 'acct-confirm-password'); return; }
+            const res = await resetPasswordWithToken(resetToken, next);
+            if (!res.ok) { failWith(res.error, { password_: 'acct-new-password' }); return; }
+            callbacks.onToast(t('pwUpdated'));
+            go(() => { resetToken = ''; authMode = 'login'; });
+            setOk(t('pwUpdated'));
+          });
         },
       },
-      el('div', { class: 'acct-field' }, el('label', {}, t('currentPassword')), curIn),
-      el('div', { class: 'acct-field' }, el('label', {}, t('newPassword')), newIn, el('p', { class: 'acct-hint' }, t('pwHint'))),
-      el('div', { class: 'acct-field' }, el('label', {}, t('confirmPassword')), cfmIn),
-      el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, t('updatePw'))));
-      body.replaceChildren(...kids.filter((n): n is Node => n !== null));
-      return;
-    }
+      passwordField('acct-new-password', t('newPassword'), 'new-password', { hint: t('pwHint') }),
+      passwordField('acct-confirm-password', t('confirmPassword'), 'new-password'),
+      el('button', { type: 'submit', id: 'acct-submit', class: 'acct-btn acct-btn-primary' }, t('resetSubmit')),
+      el('div', { class: 'acct-row' },
+        el('button', { type: 'button', id: 'acct-back', class: 'acct-btn-link', onclick: () => go(() => { resetToken = ''; authMode = 'login'; }) },
+          signedIn ? t('backToAccount') : t('backToSignIn')),
+        !signedIn && snap.emailConfigured
+          ? el('button', { type: 'button', id: 'acct-forgot', class: 'acct-btn-link', onclick: () => go(() => { resetToken = ''; authMode = 'forgot'; }) }, t('sendReset'))
+          : null)),
+    ]);
+  };
 
-    if (authMode === 'reset' && resetToken) {
-      const newIn = el('input', { class: 'acct-input', type: 'password', autocomplete: 'new-password', required: true });
-      const cfmIn = el('input', { class: 'acct-input', type: 'password', autocomplete: 'new-password', required: true });
-      kids.push(el('form', {
+  const drawForgot = (): void => {
+    drawHead(t('titleForgot'), { kicker: t('kicker') });
+    draw('forgot', () => [
+      el('form', {
         class: 'acct-form',
-        onsubmit: async (ev: Event) => {
+        onsubmit: (ev: Event) => {
           ev.preventDefault();
-          if (busy) return;
-          if (newIn.value !== cfmIn.value) { setBanner({ kind: 'error', text: t('errPwMismatch') }); return; }
-          busy = true;
-          const res = await resetPasswordWithToken(resetToken, newIn.value);
-          busy = false;
-          if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-          resetToken = '';
-          authMode = 'login';
-          callbacks.onToast(t('pwUpdated'));
-          setBanner({ kind: 'ok', text: t('pwUpdated') });
+          void run(async () => {
+            const res = await requestPasswordReset(valueOf('acct-email').trim(), '/');
+            if (!res.ok) { failWith(res.error, { invalid_email: 'acct-email' }); return; }
+            setOk(t('resetSent'));
+          });
         },
       },
-      el('div', { class: 'acct-field' }, el('label', {}, t('newPassword')), newIn, el('p', { class: 'acct-hint' }, t('pwHint'))),
-      el('div', { class: 'acct-field' }, el('label', {}, t('confirmPassword')), cfmIn),
-      el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, t('resetSubmit')),
-      el('button', { type: 'button', class: 'acct-btn-link', onclick: () => { authMode = 'login'; resetToken = ''; banner = null; render(); } }, t('backToSignIn'))));
-      body.replaceChildren(...kids.filter((n): n is Node => n !== null));
+      emailField(),
+      el('button', { type: 'submit', id: 'acct-submit', class: 'acct-btn acct-btn-primary' }, t('sendReset')),
+      el('button', { type: 'button', id: 'acct-back', class: 'acct-btn-link', onclick: () => go(() => { authMode = 'login'; }) }, t('backToSignIn'))),
+    ]);
+  };
+
+  const emailField = (): HTMLElement => field({
+    id: 'acct-email',
+    label: t('email'),
+    input: el('input', { type: 'email', dir: 'ltr', maxlength: 254, autocomplete: 'email', required: true, value: typedEmail }),
+  });
+
+  /** Accounts are switched off here, or the server did not answer. Everything else in the app still works. */
+  const drawUnavailable = (snap: AccountSnapshot): void => {
+    drawHead(t('titleSignedOut'), { kicker: t('kicker') });
+    const loading = snap.status === 'loading';
+    draw(loading ? 'loading' : 'unavailable', () => [
+      el('p', { class: 'acct-empty' }, loading ? t('loading') : errorText('auth_not_configured')),
+      loading ? el('span', { hidden: true }) : el('div', { class: 'acct-row' },
+        el('button', {
+          type: 'button',
+          id: 'acct-retry',
+          class: 'acct-btn',
+          onclick: () => {
+            void run(async () => {
+              const next = await initAccountSession({ loadData: true, applyRemotePrefs: false });
+              if (next.status === 'unavailable' || (next.status !== 'signed_in' && !next.authConfigured)) setError(errorText('auth_not_configured'));
+            });
+          },
+        }, t('retry'))),
+    ]);
+  };
+
+  const signInOrRegister = async (reg: boolean): Promise<void> => {
+    const email = valueOf('acct-email').trim();
+    const pw = valueOf('acct-password');
+    const consent = byId<HTMLInputElement>('acct-email-consent')?.checked ?? false;
+    if (reg && pw !== valueOf('acct-confirm-password')) { setError(t('errPwMismatch'), 'acct-confirm-password'); return; }
+    if (reg && !consent) { setError(errorText('email_consent_required'), 'acct-email-consent'); return; }
+    // Needed if the account must choose a new password: that screen appears before the call below returns.
+    pendingCurrentPw = reg ? '' : pw;
+    const res = reg
+      ? await registerAccount(email, pw, valueOf('acct-name').trim(), consent)
+      : await loginAccount(email, pw);
+    if (!res.ok) {
+      pendingCurrentPw = '';
+      failWith(res.error, {
+        invalid_email: 'acct-email',
+        invalid_name: 'acct-name',
+        account_unavailable: 'acct-email',
+        email_consent_required: 'acct-email-consent',
+        invalid_credentials: 'acct-password',
+        password_: 'acct-password',
+      });
       return;
     }
+    if (!('mustChangePassword' in res && res.mustChangePassword)) pendingCurrentPw = '';
+    typedEmail = '';
+    if ('verificationEmailSent' in res && res.verificationEmailSent) setOk(t('verifySent'));
+  };
 
-    if (authMode === 'forgot') {
-      const emailIn = el('input', { class: 'acct-input', type: 'email', dir: 'ltr', autocomplete: 'email', required: true });
-      kids.push(el('form', {
-        class: 'acct-form',
-        onsubmit: async (ev: Event) => {
-          ev.preventDefault();
-          if (busy) return;
-          busy = true;
-          const res = await requestPasswordReset(emailIn.value.trim(), '/');
-          busy = false;
-          if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-          setBanner({ kind: 'ok', text: t('resetSent') });
-        },
-      },
-      el('div', { class: 'acct-field' }, el('label', {}, t('email')), emailIn),
-      el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, t('sendReset')),
-      el('button', { type: 'button', class: 'acct-btn-link', onclick: () => { authMode = 'login'; banner = null; render(); } }, t('backToSignIn'))));
-      body.replaceChildren(...kids.filter((n): n is Node => n !== null));
-      return;
-    }
-
+  const drawSignIn = (snap: AccountSnapshot): void => {
     const reg = authMode === 'register';
-    kids.push(el('div', { class: 'acct-auth-tabs', role: 'group' },
-      el('button', { type: 'button', class: 'acct-auth-tab', 'aria-pressed': String(!reg), onclick: () => { authMode = 'login'; banner = null; render(); } }, t('signIn')),
-      el('button', { type: 'button', class: 'acct-auth-tab', 'aria-pressed': String(reg), onclick: () => { authMode = 'register'; banner = null; render(); } }, t('createAccount')),
-    ));
+    drawHead(reg ? t('createAccount') : t('titleSignedOut'), { kicker: t('kicker') });
+    draw(reg ? 'register' : 'login', () => {
+      const kids: Node[] = [];
+      if (snap.providers.password) {
+        kids.push(
+          el('div', { class: 'acct-auth-tabs', role: 'group', 'aria-labelledby': 'acct-modal-title' },
+            el('button', { type: 'button', id: 'acct-mode-login', class: 'acct-auth-tab', 'aria-pressed': String(!reg), onclick: () => go(() => { authMode = 'login'; }) }, t('signIn')),
+            el('button', { type: 'button', id: 'acct-mode-register', class: 'acct-auth-tab', 'aria-pressed': String(reg), onclick: () => go(() => { authMode = 'register'; }) }, t('createAccount'))),
+          el('form', {
+            class: 'acct-form',
+            onsubmit: (ev: Event) => {
+              ev.preventDefault();
+              void run(() => signInOrRegister(reg));
+            },
+          },
+          reg ? field({ id: 'acct-name', label: t('name'), input: el('input', { type: 'text', dir: 'auto', maxlength: 120, autocomplete: 'name' }) }) : null,
+          emailField(),
+          passwordField('acct-password', t('password'), reg ? 'new-password' : 'current-password', reg ? { hint: t('pwHint') } : {}),
+          reg ? passwordField('acct-confirm-password', t('confirmPassword'), 'new-password') : null,
+          reg ? el('div', { class: 'acct-consent' },
+            el('label', { class: 'acct-check', for: 'acct-email-consent' },
+              el('input', { id: 'acct-email-consent', type: 'checkbox' }),
+              el('span', {}, t('emailConsentLabel'))),
+            legalLinks()) : null,
+          el('button', { type: 'submit', id: 'acct-submit', class: 'acct-btn acct-btn-primary' }, reg ? t('createAccount') : t('signIn')),
+          !reg && snap.emailConfigured
+            ? el('button', { type: 'button', id: 'acct-forgot', class: 'acct-btn-link', onclick: () => go(() => { authMode = 'forgot'; }) }, t('forgotPassword'))
+            : null));
+      }
+      if (snap.providers.google) {
+        const nextParam = encodeURIComponent(window.location.pathname + window.location.search);
+        if (snap.providers.password) kids.push(el('div', { class: 'acct-divider' }, el('span', {}, t('or'))));
+        kids.push(
+          el('a', { class: 'acct-btn', id: 'acct-google', href: `/auth/google/login?next=${nextParam}&email_consent=1`, 'aria-describedby': 'acct-google-note' }, t('googleBtn')),
+          el('p', { class: 'acct-hint', id: 'acct-google-note' }, t('googleConsentNote')),
+          legalLinks());
+      }
+      kids.push(el('p', { class: 'acct-hint' }, t('guestNote')));
+      return kids;
+    });
+  };
 
-    const nameIn = el('input', { class: 'acct-input', type: 'text', maxlength: 120, autocomplete: 'name' });
-    const emailIn = el('input', { class: 'acct-input', type: 'email', dir: 'ltr', maxlength: 254, autocomplete: 'email', required: true });
-    const pwIn = el('input', { class: 'acct-input', type: showPw ? 'text' : 'password', maxlength: 128, autocomplete: reg ? 'new-password' : 'current-password', required: true });
-    const cfmIn = el('input', { class: 'acct-input', type: showPw ? 'text' : 'password', maxlength: 128, autocomplete: 'new-password', required: true });
-    const consentIn = el('input', { id: 'acct-email-consent', type: 'checkbox' });
+  // ---- Tours ----------------------------------------------------------------
 
-    kids.push(el('form', {
-      class: 'acct-form',
-      onsubmit: async (ev: Event) => {
-        ev.preventDefault();
-        if (busy) return;
-        const email = emailIn.value.trim();
-        const pw = pwIn.value;
-        if (reg && pw !== cfmIn.value) { setBanner({ kind: 'error', text: t('errPwMismatch') }); return; }
-        if (reg && !consentIn.checked) { setBanner({ kind: 'error', text: t('errEmailConsent') }); return; }
-        busy = true;
-        const res = reg
-          ? await registerAccount(email, pw, nameIn.value.trim(), consentIn.checked)
-          : await loginAccount(email, pw);
-        busy = false;
-        if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-        if (!reg && 'mustChangePassword' in res && res.mustChangePassword) {
-          pendingCurrentPw = pw;
-        }
-        banner = null;
-        if (reg && 'verificationEmailSent' in res && res.verificationEmailSent) {
-          banner = { kind: 'info', text: t('verifySent') };
-        }
-        render();
-      },
-    },
-    reg ? el('div', { class: 'acct-field' }, el('label', {}, t('name')), nameIn) : null,
-    el('div', { class: 'acct-field' }, el('label', {}, t('email')), emailIn),
-    el('div', { class: 'acct-field' },
-      el('label', {}, t('password')),
-      el('div', { class: 'acct-pw-row' },
-        pwIn,
-        el('button', { type: 'button', class: 'acct-btn', onclick: () => { showPw = !showPw; pwIn.type = showPw ? 'text' : 'password'; cfmIn.type = showPw ? 'text' : 'password'; render(); } }, showPw ? t('hide') : t('show'))),
-      reg ? el('p', { class: 'acct-hint' }, t('pwHint')) : null),
-    reg ? el('div', { class: 'acct-field' }, el('label', {}, t('confirmPassword')), cfmIn) : null,
-    reg ? el('label', { class: 'acct-check', for: 'acct-email-consent' }, consentIn, el('span', {}, t('emailConsentLabel'))) : null,
-    el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, reg ? t('createAccount') : t('signIn')),
-    !reg && snap.emailConfigured
-      ? el('button', { type: 'button', class: 'acct-btn-link', onclick: () => { authMode = 'forgot'; banner = null; render(); } }, t('forgotPassword'))
-      : null));
+  const linkBox = (url: string): HTMLElement => {
+    const input = el('input', { type: 'text', readonly: true, dir: 'ltr', value: url, onfocus: () => input.select() });
+    return field({ id: 'acct-link', label: t('linkBox'), input });
+  };
 
-    if (snap.providers.google) {
-      const nextParam = encodeURIComponent(window.location.pathname + window.location.search);
-      kids.push(el('div', { class: 'acct-divider' }, el('span', {}, t('or'))));
-      kids.push(el('a', { class: 'acct-btn', href: `/auth/google/login?next=${nextParam}&email_consent=1` }, t('googleBtn')));
-      kids.push(el('p', { class: 'acct-hint' }, t('googleConsentNote')));
+  const copyLink = async (tourId: string, url: string): Promise<void> => {
+    if (await copyToClipboard(url, dialog)) {
+      manualLink = null;
+      render();
+      setOk(t('linkCopied'));
+      return;
     }
-
-    kids.push(el('p', { class: 'acct-hint' }, t('guestNote')));
-    body.replaceChildren(...kids.filter((n): n is Node => n !== null));
+    manualLink = { tourId, url };
+    render();
+    scrollIntoContainer(byId('acct-link'), body, { block: 'nearest', pad: 14 });
+    byId('acct-link')?.focus({ preventScroll: true });
+    setOk(t('linkManual'));
   };
 
   const renderToursTab = (snap: AccountSnapshot): Node[] => {
@@ -466,54 +854,79 @@ export function createAccountModal(
         el('button', { type: 'button', class: 'acct-btn acct-btn-primary', onclick: () => { close(); callbacks.onCreateTour(); } }, t('newTour'))),
     ];
     if (snap.tours.length === 0) {
-      out.push(el('p', { class: 'acct-empty' }, t('noTours')));
+      if (!snap.loadError) out.push(el('p', { class: 'acct-empty' }, t('noTours')));
       return out;
     }
     const list = el('div', { class: 'acct-list' });
     for (const tour of snap.tours) {
       const titleText = baseLang(lang) === 'he' && tour.title.he ? tour.title.he : tour.title.en;
       const isUnlisted = tour.visibility === 'unlisted' && Boolean(tour.shareUrl);
-      list.append(el('article', { class: 'acct-card' },
+      const titleId = `acct-tour-title-${tour.id}`;
+      const updated = accountDateText(tour.updatedAt, lang, true);
+      const shareId = `acct-tour-share-${tour.id}`;
+      const delId = `acct-tour-delete-${tour.id}`;
+      const btn = (attrs: Record<string, unknown>, label: string): HTMLElement =>
+        el('button', { type: 'button', class: 'acct-btn', 'aria-describedby': titleId, ...attrs }, label);
+      list.append(el('article', { class: 'acct-card', 'aria-labelledby': titleId },
         el('div', { class: 'acct-card-head' },
           el('div', {},
-            el('h4', { class: 'acct-card-title' }, titleText),
-            el('p', { class: 'acct-card-meta' }, t('stopsCount', tour.stopCount))),
+            el('h4', { class: 'acct-card-title', id: titleId, dir: 'auto' }, titleText),
+            el('p', { class: 'acct-card-meta' }, [stopCountText(tour.stopCount, lang), updated ? t('updated', updated) : ''].filter(Boolean).join(' · '))),
           el('span', { class: 'acct-badge', 'data-kind': isUnlisted ? 'unlisted' : 'private' }, isUnlisted ? t('unlisted') : t('private'))),
         el('div', { class: 'acct-row' },
-          el('button', { type: 'button', class: 'acct-btn acct-btn-primary', onclick: () => { close(); callbacks.onPlayTour(tour.id); } }, t('play')),
-          el('button', { type: 'button', class: 'acct-btn', onclick: () => { close(); callbacks.onEditTour(tour.id); } }, t('edit')),
+          btn({ class: 'acct-btn acct-btn-primary', onclick: () => { close(); callbacks.onPlayTour(tour.id); } }, t('play')),
+          btn({ onclick: () => { close(); callbacks.onEditTour(tour.id); } }, t('edit')),
           isUnlisted && tour.shareUrl
-            ? el('button', { type: 'button', class: 'acct-btn', onclick: async () => {
-              try { await navigator.clipboard.writeText(tour.shareUrl!); callbacks.onToast(t('linkCopied')); } catch { setBanner({ kind: 'info', text: tour.shareUrl! }); }
-            } }, t('copyLink'))
-            : el('button', { type: 'button', class: 'acct-btn', onclick: async () => {
-              const res = await shareMyTour(tour.id, 'unlisted');
-              if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-              if (res.shareUrl) {
-                try { await navigator.clipboard.writeText(res.shareUrl); } catch { /* ignore */ }
-              }
-              callbacks.onToast(t('linkCopied'));
-              render();
-            } }, t('share')),
+            ? btn({ id: shareId, onclick: () => { void run(() => copyLink(tour.id, tour.shareUrl!)); } }, t('copyLink'))
+            : btn({
+              id: shareId,
+              onclick: () => {
+                void run(async () => {
+                  // The tour may carry its own author. Viewers see that name, not the account's.
+                  const res = await getMyTour(tour.id);
+                  if (!res.ok) { setError(errorText(res.error)); return; }
+                  ask(`share:${tour.id}`, shareId, res.tour.lesson.author || snap.user?.name || '');
+                });
+              },
+            }, t('share')),
           isUnlisted
-            ? el('button', { type: 'button', class: 'acct-btn', onclick: async () => {
-              await shareMyTour(tour.id, 'private');
-              render();
-            } }, t('makePrivate'))
+            ? btn({
+              id: `acct-tour-private-${tour.id}`,
+              onclick: () => {
+                void run(async () => {
+                  const res = await shareMyTour(tour.id, 'private');
+                  if (!res.ok) { setError(errorText(res.error)); return; }
+                  manualLink = null;
+                  render();
+                  setOk(t('linkOff'));
+                });
+              },
+            }, t('makePrivate'))
             : null,
-          el('button', { type: 'button', class: 'acct-btn acct-btn-danger', onclick: async () => {
-            const res = await deleteMyTour(tour.id);
-            if (!res.ok) setBanner({ kind: 'error', text: errorText(res.error) });
-            else callbacks.onToast(t('deletedOk'));
-          } }, t('del')))));
+          btn({ id: delId, class: 'acct-btn acct-btn-danger', onclick: () => ask(`del:${tour.id}`, delId) }, t('del'))),
+        question?.key === `share:${tour.id}`
+          ? questionBar({
+            text: question.sharedAs ? `${t('sharePrompt')} ${t('sharedAs', question.sharedAs)}` : t('sharePrompt'),
+            ...(question.sharedAs ? { hint: t('sharedAsHint') } : {}),
+            yes: t('share'),
+            onYes: async () => {
+              const res = await shareMyTour(tour.id, 'unlisted');
+              if (!res.ok || !res.shareUrl) { setError(errorText(res.ok ? null : res.error)); return; }
+              question = null;
+              await copyLink(tour.id, res.shareUrl);
+            },
+          })
+          : null,
+        deleteQuestion(`del:${tour.id}`, titleText, () => deleteMyTour(tour.id)),
+        manualLink?.tourId === tour.id ? linkBox(manualLink.url) : null));
     }
     out.push(list);
     return out;
   };
 
+  // ---- Views and source notes -----------------------------------------------
+
   const renderViewsTab = (snap: AccountSnapshot): Node[] => {
-    const viewTitle = el('input', { class: 'acct-input', type: 'text', maxlength: 120, placeholder: t('viewTitlePh') });
-    const viewNote = el('input', { class: 'acct-input', type: 'text', maxlength: 600, placeholder: t('notePh') });
     const views = snap.bookmarks.filter((b) => b.kind === 'view');
     const sources = snap.bookmarks.filter((b) => b.kind === 'source');
 
@@ -521,272 +934,421 @@ export function createAccountModal(
       el('div', { class: 'acct-section-head' }, el('h3', {}, t('savedViews'))),
       el('form', {
         class: 'acct-card',
-        onsubmit: async (ev: Event) => {
+        onsubmit: (ev: Event) => {
           ev.preventDefault();
-          if (!viewTitle.value.trim()) return;
-          const ok = await callbacks.onSaveCurrentView(viewTitle.value.trim(), viewNote.value.trim());
-          if (ok) { viewTitle.value = ''; viewNote.value = ''; setBanner({ kind: 'ok', text: t('savedOk') }); }
+          void run(async () => {
+            const title = valueOf('acct-view-title').trim();
+            if (!title) { setError(t('titleNeeded'), 'acct-view-title'); return; }
+            const saved = await callbacks.onSaveCurrentView(title, valueOf('acct-view-note').trim());
+            if (!saved) { setError(errorText(lastAccountError())); return; }
+            empty('acct-view-title', 'acct-view-note');
+            setOk(t('savedOk'));
+          });
         },
       },
-      viewTitle,
-      viewNote,
+      field({ id: 'acct-view-title', label: t('viewTitlePh'), input: el('input', { type: 'text', dir: 'auto', maxlength: 120, 'aria-required': 'true' }) }),
+      field({ id: 'acct-view-note', label: t('notePh'), input: el('input', { type: 'text', dir: 'auto', maxlength: 600 }) }),
       el('div', { class: 'acct-row' },
-        el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, t('saveViewHere')))),
+        el('button', { type: 'submit', id: 'acct-view-save', class: 'acct-btn acct-btn-primary' }, t('saveViewHere')))),
     ];
 
     if (views.length === 0) {
-      out.push(el('p', { class: 'acct-empty' }, t('noViews')));
+      if (!snap.loadError) out.push(el('p', { class: 'acct-empty' }, t('noViews')));
     } else {
       const list = el('div', { class: 'acct-list' });
       for (const bm of views) {
         const eraName = bm.eraId && TEMPLE_ERA_MAP[bm.eraId as TempleEraId]
           ? TEMPLE_ERA_MAP[bm.eraId as TempleEraId][baseLang(lang)].name
           : bm.eraId;
-        list.append(el('article', { class: 'acct-card' },
+        const titleId = `acct-view-title-${bm.id}`;
+        const delId = `acct-view-delete-${bm.id}`;
+        list.append(el('article', { class: 'acct-card', 'aria-labelledby': titleId },
           el('div', { class: 'acct-card-head' },
             el('div', {},
-              el('h4', { class: 'acct-card-title' }, bm.title),
+              el('h4', { class: 'acct-card-title', id: titleId, dir: 'auto' }, bm.title),
               el('p', { class: 'acct-card-meta' }, [eraName, bm.note].filter(Boolean).join(' · ')))),
           el('div', { class: 'acct-row' },
-            el('button', { type: 'button', class: 'acct-btn acct-btn-primary', onclick: () => { close(); callbacks.onOpenView(bm); } }, t('openView')),
-            el('button', { type: 'button', class: 'acct-btn', onclick: () => { close(); callbacks.onAddViewToTour(bm); } }, t('addToTour')),
-            el('button', { type: 'button', class: 'acct-btn acct-btn-danger', onclick: async () => { await deleteBookmark(bm.id); callbacks.onToast(t('deletedOk')); } }, t('del')))));
+            el('button', { type: 'button', class: 'acct-btn acct-btn-primary', 'aria-describedby': titleId, onclick: () => { close(); callbacks.onOpenView(bm); } }, t('openView')),
+            el('button', { type: 'button', class: 'acct-btn', 'aria-describedby': titleId, onclick: () => { close(); callbacks.onAddViewToTour(bm); } }, t('addToTour')),
+            el('button', { type: 'button', id: delId, class: 'acct-btn acct-btn-danger', 'aria-describedby': titleId, onclick: () => ask(`del:${bm.id}`, delId) }, t('del'))),
+          deleteQuestion(`del:${bm.id}`, bm.title, () => deleteBookmark(bm.id))));
       }
       out.push(list);
     }
 
     out.push(el('div', { class: 'acct-section-head' }, el('h3', {}, t('sourceNotes'))));
     if (sources.length === 0) {
-      out.push(el('p', { class: 'acct-empty' }, t('noSources')));
+      if (!snap.loadError) out.push(el('p', { class: 'acct-empty' }, t('noSources')));
     } else {
       const list = el('div', { class: 'acct-list' });
       for (const bm of sources) {
-        const noteIn = el('textarea', { class: 'acct-textarea', maxlength: 2000, placeholder: t('notePh') }, bm.note);
-        list.append(el('article', { class: 'acct-card' },
-          el('h4', { class: 'acct-card-title' }, bm.title),
-          noteIn,
+        const titleId = `acct-source-title-${bm.id}`;
+        const noteId = `acct-source-note-${bm.id}`;
+        const delId = `acct-source-delete-${bm.id}`;
+        list.append(el('article', { class: 'acct-card', 'aria-labelledby': titleId },
+          el('h4', { class: 'acct-card-title', id: titleId, dir: 'auto' }, bm.title),
+          field({ id: noteId, label: t('notePh'), input: el('textarea', { maxlength: 2000, dir: 'auto', 'aria-describedby': titleId }, bm.note) }),
           el('div', { class: 'acct-row' },
-            el('button', { type: 'button', class: 'acct-btn acct-btn-primary', onclick: () => { close(); callbacks.onOpenSource(bm.sourceId); } }, t('openSource')),
-            el('button', { type: 'button', class: 'acct-btn', onclick: async () => {
-              const res = await updateBookmark(bm.id, { note: noteIn.value });
-              if (res.ok) callbacks.onToast(t('savedOk'));
-            } }, t('save')),
-            el('button', { type: 'button', class: 'acct-btn acct-btn-danger', onclick: async () => { await deleteBookmark(bm.id); callbacks.onToast(t('deletedOk')); } }, t('del')))));
+            el('button', { type: 'button', class: 'acct-btn acct-btn-primary', 'aria-describedby': titleId, onclick: () => { close(); callbacks.onOpenSource(bm.sourceId); } }, t('openSource')),
+            el('button', {
+              type: 'button',
+              id: `acct-source-save-${bm.id}`,
+              class: 'acct-btn',
+              'aria-describedby': titleId,
+              onclick: () => {
+                void run(async () => {
+                  const res = await updateBookmark(bm.id, { note: valueOf(noteId) });
+                  if (!res.ok) { failWith(res.error, { payload_too_large: noteId, content_rejected: noteId }); return; }
+                  settle(noteId);
+                  setOk(t('savedOk'));
+                });
+              },
+            }, t('save')),
+            el('button', { type: 'button', id: delId, class: 'acct-btn acct-btn-danger', 'aria-describedby': titleId, onclick: () => ask(`del:${bm.id}`, delId) }, t('del'))),
+          deleteQuestion(`del:${bm.id}`, bm.title, () => deleteBookmark(bm.id))));
       }
       out.push(list);
     }
     return out;
   };
 
+  // ---- Shittah presets ------------------------------------------------------
+
   const renderPresetsTab = (snap: AccountSnapshot): Node[] => {
-    const nameIn = el('input', { class: 'acct-input', type: 'text', maxlength: 80, placeholder: t('presetNamePh') });
-    const noteIn = el('input', { class: 'acct-input', type: 'text', maxlength: 300, placeholder: t('notePh') });
     const out: Node[] = [
       el('div', { class: 'acct-section-head' }, el('h3', {}, t('tabPresets'))),
       el('form', {
         class: 'acct-card',
-        onsubmit: async (ev: Event) => {
+        onsubmit: (ev: Event) => {
           ev.preventDefault();
-          if (!nameIn.value.trim()) return;
-          const res = await saveShittahPreset({
-            name: nameIn.value.trim(),
-            note: noteIn.value.trim(),
-            options: callbacks.getCurrentShittahOptions(),
+          void run(async () => {
+            const name = valueOf('acct-preset-name').trim();
+            if (!name) { setError(t('titleNeeded'), 'acct-preset-name'); return; }
+            const res = await saveShittahPreset({
+              name,
+              note: valueOf('acct-preset-note').trim(),
+              options: callbacks.getCurrentShittahOptions(),
+            });
+            if (!res.ok) { failWith(res.error, { invalid_name: 'acct-preset-name' }); return; }
+            empty('acct-preset-name', 'acct-preset-note');
+            setOk(t('savedOk'));
           });
-          if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-          nameIn.value = '';
-          noteIn.value = '';
-          setBanner({ kind: 'ok', text: t('savedOk') });
         },
       },
-      nameIn,
-      noteIn,
+      field({ id: 'acct-preset-name', label: t('presetNamePh'), input: el('input', { type: 'text', dir: 'auto', maxlength: 80, 'aria-required': 'true' }) }),
+      field({ id: 'acct-preset-note', label: t('notePh'), input: el('input', { type: 'text', dir: 'auto', maxlength: 300 }) }),
       el('div', { class: 'acct-row' },
-        el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, t('saveShittah')))),
+        el('button', { type: 'submit', id: 'acct-preset-save', class: 'acct-btn acct-btn-primary' }, t('saveShittah')))),
     ];
 
     if (snap.presets.length === 0) {
-      out.push(el('p', { class: 'acct-empty' }, t('noPresets')));
-    } else {
-      const list = el('div', { class: 'acct-list' });
-      for (const preset of snap.presets) {
-        list.append(el('article', { class: 'acct-card' },
-          el('h4', { class: 'acct-card-title' }, preset.name),
-          preset.note ? el('p', { class: 'acct-card-meta' }, preset.note) : null,
-          el('div', { class: 'acct-row' },
-            el('button', { type: 'button', class: 'acct-btn acct-btn-primary', onclick: () => { close(); callbacks.onApplyPreset(preset); } }, t('apply')),
-            el('button', { type: 'button', class: 'acct-btn acct-btn-danger', onclick: async () => { await deleteShittahPreset(preset.id); callbacks.onToast(t('deletedOk')); } }, t('del')))));
-      }
-      out.push(list);
+      if (!snap.loadError) out.push(el('p', { class: 'acct-empty' }, t('noPresets')));
+      return out;
     }
+    const list = el('div', { class: 'acct-list' });
+    for (const preset of snap.presets) {
+      const titleId = `acct-preset-title-${preset.id}`;
+      const delId = `acct-preset-delete-${preset.id}`;
+      list.append(el('article', { class: 'acct-card', 'aria-labelledby': titleId },
+        el('h4', { class: 'acct-card-title', id: titleId, dir: 'auto' }, preset.name),
+        preset.note ? el('p', { class: 'acct-card-meta', dir: 'auto' }, preset.note) : null,
+        el('div', { class: 'acct-row' },
+          el('button', { type: 'button', class: 'acct-btn acct-btn-primary', 'aria-describedby': titleId, onclick: () => { close(); callbacks.onApplyPreset(preset); } }, t('apply')),
+          el('button', { type: 'button', id: delId, class: 'acct-btn acct-btn-danger', 'aria-describedby': titleId, onclick: () => ask(`del:${preset.id}`, delId) }, t('del'))),
+        deleteQuestion(`del:${preset.id}`, preset.name, () => deleteShittahPreset(preset.id))));
+    }
+    out.push(list);
     return out;
   };
 
-  const renderAccountTab = (snap: AccountSnapshot): Node[] => {
-    const nameIn = el('input', { class: 'acct-input', type: 'text', maxlength: 120, value: snap.user?.name ?? '' });
-    const curPw = el('input', { class: 'acct-input', type: 'password', autocomplete: 'current-password' });
-    const newPw = el('input', { class: 'acct-input', type: 'password', autocomplete: 'new-password' });
-    const delInput = el('input', {
-      class: 'acct-input',
-      type: snap.authProvider === 'password' ? 'password' : 'text',
-      placeholder: snap.authProvider === 'password' ? t('password') : t('deleteConfirmWord'),
-    });
+  // ---- Account and sync -----------------------------------------------------
 
+  const syncText = (snap: AccountSnapshot): string => {
+    if (snap.passportMerge) return t('syncWaiting');
+    const last = accountDateText(snap.lastSyncedAt, lang);
+    if (snap.syncStatus === 'syncing') return t('syncing');
+    if (snap.syncStatus === 'error') {
+      return `${t('syncFailed', errorText(snap.syncError))} ${last ? t('lastSync', last) : t('neverSynced')}`;
+    }
+    return last ? t('syncedAt', last) : t('neverSynced');
+  };
+
+  /** Sync progress changes often. Update its line only, so that an open form is never touched. */
+  const updateSync = (snap: AccountSnapshot): void => {
+    const line = byId('acct-sync-line');
+    const button = byId<HTMLButtonElement>('acct-sync-now');
+    if (!line || !button) return;
+    line.textContent = syncText(snap);
+    line.dataset.kind = snap.syncStatus;
+    button.textContent = snap.syncStatus === 'error' ? t('retry') : t('syncNow');
+    button.hidden = snap.passportMerge !== null;
+  };
+
+  const syncNow = async (): Promise<void> => {
+    if (await syncPassportNow()) await refreshAccountData(false);
+    const snap = getAccountSnapshot();
+    if (snap.syncStatus === 'error') setError(t('syncFailed', errorText(snap.syncError)));
+    else if (!snap.passportMerge) setOk(t('synced'));
+  };
+
+  const signOut = async (allSessions: boolean): Promise<void> => {
+    const clearPassport = byId<HTMLInputElement>('acct-clear-passport')?.checked ?? false;
+    const res = await logoutAccount(allSessions, { clearPassport });
+    if (!res.ok) { setError(t('stillSignedIn', errorText(res.error))); return; }
+    go(() => { authMode = 'login'; tab = 'tours'; });
+    setOk(t('signedOutOk'));
+  };
+
+  const renderAccountTab = (snap: AccountSnapshot): Node[] => {
     const emailOptIn = el('input', {
       id: 'acct-marketing-opt-in',
       type: 'checkbox',
-      ...(snap.marketingEmailsOptIn ? { checked: true } : {}),
-      onchange: async () => {
-        const res = await updateAccountProfile({ marketingEmailsOptIn: emailOptIn.checked });
-        if (!res.ok) {
-          emailOptIn.checked = !emailOptIn.checked;
-          setBanner({ kind: 'error', text: errorText(res.error) });
-        } else {
-          callbacks.onToast(t('savedOk'));
-        }
+      'aria-describedby': 'acct-marketing-hint',
+      onchange: () => {
+        const wanted = emailOptIn.checked;
+        void run(async () => {
+          const res = await updateAccountProfile({ marketingEmailsOptIn: wanted });
+          settle('acct-marketing-opt-in');
+          const box = byId<HTMLInputElement>('acct-marketing-opt-in');
+          if (box) box.checked = getAccountSnapshot().marketingEmailsOptIn;
+          if (!res.ok) setError(errorText(res.error));
+          else setOk(t('savedOk'));
+        });
       },
     });
-    if (snap.marketingEmailsOptIn) emailOptIn.checked = true;
+    emailOptIn.checked = snap.marketingEmailsOptIn;
 
     const out: Node[] = [
       el('form', {
         class: 'acct-card',
-        onsubmit: async (ev: Event) => {
+        onsubmit: (ev: Event) => {
           ev.preventDefault();
-          const res = await updateAccountProfile({ name: nameIn.value.trim() });
-          if (!res.ok) setBanner({ kind: 'error', text: errorText(res.error) });
-          else setBanner({ kind: 'ok', text: t('savedOk') });
+          void run(async () => {
+            const res = await updateAccountProfile({ name: valueOf('acct-name').trim() });
+            if (!res.ok) { failWith(res.error, { invalid_name: 'acct-name' }); return; }
+            settle('acct-name');
+            render();
+            setOk(t('savedOk'));
+          });
         },
       },
       el('h3', { class: 'acct-card-title' }, t('profileHeading')),
-      el('div', { class: 'acct-field' }, el('label', {}, t('name')), nameIn),
+      field({ id: 'acct-name', label: t('name'), input: el('input', { type: 'text', dir: 'auto', maxlength: 120, autocomplete: 'name', value: snap.user?.name ?? '' }) }),
       el('div', { class: 'acct-row' },
-        el('button', { type: 'submit', class: 'acct-btn acct-btn-primary' }, t('save')),
+        el('button', { type: 'submit', id: 'acct-name-save', class: 'acct-btn acct-btn-primary' }, t('save')),
         el('span', { class: 'acct-badge', 'data-kind': snap.emailVerified ? 'verified' : 'warn' }, snap.emailVerified ? t('verified') : t('unverified')))),
       el('div', { class: 'acct-card' },
         el('h3', { class: 'acct-card-title' }, t('emailPrefsHeading')),
         el('label', { class: 'acct-check', for: 'acct-marketing-opt-in' }, emailOptIn, el('span', {}, t('emailPrefsToggle'))),
-        el('p', { class: 'acct-hint' }, t('emailPrefsHint'))),
+        el('p', { class: 'acct-hint', id: 'acct-marketing-hint' }, t('emailPrefsHint'))),
       el('div', { class: 'acct-card' },
         el('h3', { class: 'acct-card-title' }, t('syncHeading')),
-        el('p', { class: 'acct-card-meta' }, snap.syncStatus === 'syncing' ? t('syncing') : t('synced')),
+        el('p', { class: 'acct-sync-line', id: 'acct-sync-line' }),
         el('div', { class: 'acct-row' },
-          el('button', { type: 'button', class: 'acct-btn', onclick: async () => {
-            await syncPassportNow();
-            await refreshAccountData(false);
-            callbacks.onToast(t('synced'));
-          } }, t('syncNow')),
-          el('button', { type: 'button', class: 'acct-btn', onclick: async () => {
-            const res = await exportAccountData();
-            if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-            const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'mikdash-account-export.json';
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          } }, t('exportData')),
-          el('button', { type: 'button', class: 'acct-btn', onclick: async () => { await logoutAccount(false); banner = null; render(); } }, t('signOut')),
-          el('button', { type: 'button', class: 'acct-btn', onclick: async () => { await logoutAccount(true); banner = null; render(); } }, t('signOutAll')))),
+          el('button', { type: 'button', id: 'acct-sync-now', class: 'acct-btn', onclick: () => { void run(syncNow); } }, t('syncNow')),
+          el('button', {
+            type: 'button',
+            id: 'acct-export',
+            class: 'acct-btn',
+            onclick: () => {
+              void run(async () => {
+                const res = await exportAccountData();
+                if (!res.ok) { setError(errorText(res.error)); return; }
+                const url = URL.createObjectURL(new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' }));
+                el('a', { href: url, download: 'mikdash-account-export.json' }).click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              });
+            },
+          }, t('exportData')))),
+      el('div', { class: 'acct-card' },
+        el('h3', { class: 'acct-card-title' }, t('signOut')),
+        // While the merge question is open, the progress on this device is not the account's to remove.
+        snap.passportMerge ? null : el('label', { class: 'acct-check', for: 'acct-clear-passport' },
+          el('input', { id: 'acct-clear-passport', type: 'checkbox' }),
+          el('span', {}, t('clearPassport'))),
+        el('div', { class: 'acct-row' },
+          el('button', { type: 'button', id: 'acct-sign-out', class: 'acct-btn', onclick: () => { void run(() => signOut(false)); } }, t('signOut')),
+          el('button', { type: 'button', id: 'acct-sign-out-all', class: 'acct-btn', onclick: () => { void run(() => signOut(true)); } }, t('signOutAll')))),
     ];
 
-    if (snap.authProvider === 'password') {
+    if (snap.hasPassword) {
       out.push(el('form', {
         class: 'acct-card',
-        onsubmit: async (ev: Event) => {
+        onsubmit: (ev: Event) => {
           ev.preventDefault();
-          const res = await changePassword(curPw.value, newPw.value);
-          if (!res.ok) setBanner({ kind: 'error', text: errorText(res.error) });
-          else { curPw.value = ''; newPw.value = ''; setBanner({ kind: 'ok', text: t('pwUpdated') }); }
+          void run(async () => {
+            const res = await changePassword(valueOf('acct-current-password'), valueOf('acct-new-password'));
+            if (!res.ok) { failWith(res.error, PASSWORD_CHANGE_FIELDS); return; }
+            empty('acct-current-password', 'acct-new-password');
+            setOk(t('pwUpdated'));
+          });
         },
       },
       el('h3', { class: 'acct-card-title' }, t('changePwHeading')),
-      el('div', { class: 'acct-field' }, el('label', {}, t('currentPassword')), curPw),
-      el('div', { class: 'acct-field' }, el('label', {}, t('newPassword')), newPw, el('p', { class: 'acct-hint' }, t('pwHint'))),
-      el('button', { type: 'submit', class: 'acct-btn' }, t('updatePw'))));
+      passwordField('acct-current-password', t('currentPassword'), 'current-password'),
+      passwordField('acct-new-password', t('newPassword'), 'new-password', { hint: t('pwHint') }),
+      el('div', { class: 'acct-row' },
+        el('button', { type: 'submit', id: 'acct-password-save', class: 'acct-btn' }, t('updatePw')))));
     }
 
     out.push(el('form', {
       class: 'acct-card',
-      onsubmit: async (ev: Event) => {
+      onsubmit: (ev: Event) => {
         ev.preventDefault();
-        const val = delInput.value;
-        const res = snap.authProvider === 'password'
-          ? await deleteAccount({ password: val })
-          : await deleteAccount({ confirm: val.trim() === 'DELETE' || val.trim() === 'מחיקה' || val.trim() === 'אויסמעקן' ? 'DELETE' : undefined });
-        if (!res.ok) { setBanner({ kind: 'error', text: errorText(res.error) }); return; }
-        callbacks.onToast(t('deletedOk'));
-        close();
+        void run(async () => {
+          const typed = valueOf('acct-delete-confirm');
+          if (!snap.hasPassword && !isDeleteWord(typed)) { setError(errorText('confirm_required'), 'acct-delete-confirm'); return; }
+          const res = await deleteAccount(snap.hasPassword ? { password: typed } : { confirm: 'DELETE' });
+          if (!res.ok) {
+            // Only the password was asked for, so do not blame the email address.
+            failWith(res.error === 'invalid_credentials' ? 'invalid_current_password' : res.error,
+              { invalid_: 'acct-delete-confirm', confirm_required: 'acct-delete-confirm' });
+            return;
+          }
+          callbacks.onToast(t('deletedOk'));
+          close();
+        });
       },
     },
     el('h3', { class: 'acct-card-title' }, t('deleteHeading')),
     el('p', { class: 'acct-hint' }, t('deleteHint')),
-    delInput,
-    el('button', { type: 'submit', class: 'acct-btn acct-btn-danger' }, t('deleteBtn'))));
+    snap.hasPassword
+      ? passwordField('acct-delete-confirm', t('currentPassword'), 'current-password')
+      : field({
+        id: 'acct-delete-confirm',
+        label: t('deleteConfirmWord', t('deleteWord')),
+        input: el('input', { type: 'text', dir: 'auto', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' }),
+      }),
+    el('div', { class: 'acct-row' },
+      el('button', { type: 'submit', id: 'acct-delete', class: 'acct-btn acct-btn-danger' }, t('deleteBtn')))));
 
     return out;
   };
 
-  const render = (): void => {
-    if (disposed) return;
-    backdrop.lang = lang;
-    backdrop.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
-    const snap = getAccountSnapshot();
-    if (snap.status !== 'signed_in' || snap.mustChangePassword) {
-      renderAuthView(snap);
-      return;
-    }
-    tabsEl.hidden = false;
-    head.replaceChildren(
-      el('div', { class: 'acct-head-main' },
-        el('div', { class: 'acct-avatar', 'aria-hidden': 'true' }, userInitials(snap.user)),
-        el('div', {},
-          el('p', { class: 'acct-kicker' }, t('titleSignedIn')),
-          el('h2', { id: 'acct-modal-title' }, snap.user?.name || snap.user?.email || t('titleSignedIn')),
-          el('p', { class: 'acct-subline', dir: 'ltr' }, snap.user?.email || ''))),
-      el('button', { type: 'button', class: 'acct-close', 'aria-label': t('close'), onclick: close }, '×'),
-    );
-    const tabDefs: readonly [AccountModalTab, WordKey][] = [
-      ['tours', 'tabTours'],
-      ['views', 'tabViews'],
-      ['presets', 'tabPresets'],
-      ['account', 'tabAccount'],
-    ];
-    tabsEl.replaceChildren(...tabDefs.map(([id, key]) =>
+  // ---- Notices above every tab ----------------------------------------------
+
+  const verifyNotice = (snap: AccountSnapshot): HTMLElement | null => {
+    if (snap.emailVerified || !snap.emailConfigured) return null;
+    return el('div', { class: 'acct-banner', 'data-kind': 'info' },
+      el('div', { class: 'acct-banner-text' },
+        el('p', {}, t('verifyBanner')),
+        snap.providers.google && snap.hasPassword ? el('p', { class: 'acct-banner-warn' }, t('verifyGoogleWarn')) : null),
+      el('button', {
+        type: 'button',
+        id: 'acct-resend',
+        class: 'acct-btn',
+        onclick: () => {
+          void run(async () => {
+            const res = await resendVerificationEmail();
+            if (!res.ok) setError(errorText(res.error));
+            else setOk(res.alreadyVerified ? t('verified') : t('verifySent'));
+          });
+        },
+      }, t('resendVerify')));
+  };
+
+  const mergeNotice = (snap: AccountSnapshot): HTMLElement | null => {
+    if (!snap.passportMerge) return null;
+    const answer = (choice: 'merge' | 'separate') => (): void => {
+      void run(async () => {
+        await resolvePassportMerge(choice);
+        const next = getAccountSnapshot();
+        if (next.passportMerge) setError(errorText(null));
+        else if (next.syncStatus === 'error') setError(t('syncFailed', errorText(next.syncError)));
+        else setOk(t('synced'));
+      });
+    };
+    return el('div', { class: 'acct-confirm', role: 'group', 'aria-labelledby': 'acct-merge-text' },
+      el('p', { class: 'acct-confirm-text', id: 'acct-merge-text' }, t('mergePrompt', snap.passportMerge.localOnly)),
+      el('p', { class: 'acct-hint' }, t('mergeHint')),
+      el('div', { class: 'acct-row' },
+        el('button', { type: 'button', id: 'acct-merge-yes', class: 'acct-btn acct-btn-primary', onclick: answer('merge') }, t('mergeYes')),
+        el('button', { type: 'button', id: 'acct-merge-no', class: 'acct-btn', onclick: answer('separate') }, t('mergeNo'))));
+  };
+
+  const loadNotice = (snap: AccountSnapshot): HTMLElement | null => {
+    if (!snap.loadError || tab === 'account') return null;
+    return el('div', { class: 'acct-banner', 'data-kind': 'error' },
+      el('div', { class: 'acct-banner-text' }, el('p', {}, `${t('loadFailed')} ${errorText(snap.loadError)}`)),
+      el('button', {
+        type: 'button',
+        id: 'acct-reload',
+        class: 'acct-btn',
+        onclick: () => {
+          void run(async () => {
+            await refreshAccountData(false);
+            const failed = getAccountSnapshot().loadError;
+            if (failed) setError(errorText(failed));
+          });
+        },
+      }, t('retry')));
+  };
+
+  const drawSignedIn = (snap: AccountSnapshot): void => {
+    drawHead(snap.user?.name || snap.user?.email || t('titleSignedIn'), {
+      kicker: t('titleSignedIn'),
+      avatar: userInitials(snap.user),
+      subline: snap.user?.email ?? '',
+    });
+    tabsEl.setAttribute('aria-label', t('titleSignedIn'));
+    tabsEl.replaceChildren(...TABS.map(([id, key]) =>
       el('button', {
         type: 'button',
         role: 'tab',
+        id: `acct-tab-${id}`,
         class: 'acct-tab',
         'aria-selected': String(tab === id),
-        onclick: () => { tab = id; banner = null; render(); },
+        'aria-controls': 'acct-panel',
+        tabindex: tab === id ? '0' : '-1',
+        onclick: () => selectTab(id),
       }, t(key))));
-
-    const kids: Node[] = [];
-    const b = renderBanner();
-    if (b) kids.push(b);
-    if (!snap.emailVerified && snap.emailConfigured) {
-      kids.push(el('div', { class: 'acct-banner', 'data-kind': 'info' },
-        el('span', {}, t('verifyBanner')),
-        el('button', {
-          type: 'button',
-          class: 'acct-btn',
-          onclick: async () => {
-            const res = await resendVerificationEmail();
-            if (!res.ok) setBanner({ kind: 'error', text: errorText(res.error) });
-            else setBanner({ kind: 'ok', text: t('verifySent') });
-          },
-        }, t('resendVerify'))));
-    }
-    if (tab === 'tours') kids.push(...renderToursTab(snap));
-    else if (tab === 'views') kids.push(...renderViewsTab(snap));
-    else if (tab === 'presets') kids.push(...renderPresetsTab(snap));
-    else kids.push(...renderAccountTab(snap));
-    body.replaceChildren(...kids);
+    body.setAttribute('role', 'tabpanel');
+    body.setAttribute('aria-labelledby', `acct-tab-${tab}`);
+    dropStaleQuestion(snap);
+    draw(`tab-${tab}`, () => [
+      mergeNotice(snap),
+      verifyNotice(snap),
+      loadNotice(snap),
+      ...(tab === 'tours' ? renderToursTab(snap)
+        : tab === 'views' ? renderViewsTab(snap)
+          : tab === 'presets' ? renderPresetsTab(snap)
+            : renderAccountTab(snap)),
+    ].filter((n): n is Node => n !== null));
+    updateSync(snap);
   };
 
-  const unsub = subscribeAccount(() => {
-    if (isOpen && !disposed) render();
+  function render(): void {
+    if (disposed) return;
+    const restoreFocus = keepFocus();
+    drawScreen(getAccountSnapshot());
+    restoreFocus();
+  }
+
+  const drawScreen = (snap: AccountSnapshot): void => {
+    backdrop.lang = lang;
+    backdrop.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+    drawn = drawnState(snap);
+    const resetting = authMode === 'reset' && resetToken !== '';
+    const signedIn = snap.status === 'signed_in' && !snap.mustChangePassword && !resetting;
+    tabsEl.hidden = !signedIn;
+    if (signedIn) {
+      drawSignedIn(snap);
+      return;
+    }
+    body.removeAttribute('role');
+    body.removeAttribute('aria-labelledby');
+    // A password-reset link works whoever is signed in here.
+    if (resetting) drawReset(snap);
+    else if (snap.status === 'signed_in') drawForcedPassword();
+    else if (snap.status === 'loading' || snap.status === 'unavailable' || !snap.authConfigured) drawUnavailable(snap);
+    else if (authMode === 'forgot') drawForgot();
+    else drawSignIn(snap);
+  };
+
+  const unsub = subscribeAccount((snap) => {
+    if (!isOpen || disposed) return;
+    if (drawnState(snap) === drawn) updateSync(snap);
+    else render();
   });
 
   return {
@@ -804,12 +1366,15 @@ export function createAccountModal(
       backdrop.inert = false;
       render();
       backdrop.focus({ preventScroll: true });
+      if (getAccountSnapshot().status === 'loading') void initAccountSession({ loadData: true, applyRemotePrefs: false });
     },
     close,
     setLanguage(next) {
       if (lang === next) return;
       lang = next;
-      if (isOpen) render();
+      if (!isOpen) return;
+      clearMessages();
+      render();
     },
     dispose() {
       if (disposed) return;

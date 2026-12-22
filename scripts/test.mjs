@@ -13741,6 +13741,7 @@ async function main() {
     await checkKeveshNightGlowFix();
     await checkHomepageResponsivenessAndLegal();
     await checkPass143UserAccountsAndCustomTours(vite);
+    await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
     await checkUxAuditWave2(vite);
     await checkUxAuditWave3(vite);
@@ -20648,6 +20649,478 @@ async function checkPass143UserAccountsAndCustomTours(vite) {
     }
   }
   console.log('  PASS  Pass #143: Accounts, email consent/unsubscribe, Cloudflare Email verification & reset, squatter wipe, 24-stop tours, bookmarks, presets, passport merge & cascade delete');
+}
+
+async function checkAccountTourUxFixes(vite) {
+  console.log('\nAccounts & Custom Tours UX fixes (ACCT-UX-01 … 36): draft reload, all Shittah controls, error text, honest sync and sign-out, unsubscribe page');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { DatabaseSync } = await import('node:sqlite');
+  const LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
+  const memoryStorage = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, keys: () => [...m.keys()] };
+  };
+
+  // 1. One draft, one key, one write function. A reload brings back unfinished stops and the tour being edited (ACCT-UX-01, 19, 20).
+  const draftMod = await vite.ssrLoadModule('/src/data/tourDraft.ts');
+  const { TOUR_DRAFT_KEY, OLD_TOUR_DRAFT_KEY, readTourDraft, writeTourDraft, rememberPendingCopy, takePendingCopy } = draftMod;
+  const unfinished = {
+    v: 1,
+    id: 'my-tour',
+    title: { en: 'My tour ' },
+    playMode: 'guided',
+    stops: [
+      { title: { en: 'The Mizbeach', he: 'המזבח' }, note: { en: 'The outer altar.' }, era: 'bayis_shlishi', shittah: { amahStandard: 'rav_chaim_naeh' } },
+      { title: { en: '' }, note: { en: 'A note without a title yet' }, era: 'mishkan' },
+      { title: { en: 'Half a question' }, note: { en: '' }, era: 'bayis_sheni', challenge: { kind: 'mc', prompt: { en: '' }, choices: [{ en: 'Seven' }, { en: '' }], correctIndex: 0, explanation: { en: '' } } },
+    ],
+  };
+  {
+    const storage = memoryStorage();
+    assert.equal(readTourDraft(storage), null, 'No draft before the first edit');
+    const draft = { lesson: unfinished, dirty: true, editingTourId: 'abc123', shareUrl: 'https://mikdash.app/?tour=tok_123456', visibility: 'unlisted' };
+    assert.equal(writeTourDraft(storage, draft), true);
+    assert.deepEqual(storage.keys(), [TOUR_DRAFT_KEY], 'The draft must be stored once, under one key');
+    const back = readTourDraft(storage);
+    assert.equal(back.lesson.stops.length, 3, 'Unfinished stops must survive a reload');
+    assert.equal(back.lesson.title.en, 'My tour ', 'Text being typed must come back exactly');
+    assert.deepEqual(back.lesson.stops.map((s) => [s.title.en, s.note.en]), unfinished.stops.map((s) => [s.title.en, s.note.en]));
+    assert.equal(back.lesson.stops[0].title.he, 'המזבח');
+    assert.deepEqual(back.lesson.stops[0].shittah, { amahStandard: 'rav_chaim_naeh' });
+    assert.equal(back.lesson.stops[2].challenge.choices.length, 2, 'A half-written question must survive a reload');
+    assert.equal(back.editingTourId, 'abc123', 'After a reload, Save must update the same tour');
+    assert.equal(back.shareUrl, draft.shareUrl);
+    assert.equal(back.visibility, 'unlisted');
+    assert.equal(back.dirty, true);
+    writeTourDraft(storage, { ...draft, dirty: false });
+    assert.equal(readTourDraft(storage).dirty, false, 'A draft saved to the account must not come back as unsaved');
+    // Reading and writing over and over must not change the draft.
+    const once = readTourDraft(storage);
+    writeTourDraft(storage, once);
+    assert.deepEqual(readTourDraft(storage), once);
+    writeTourDraft(storage, null);
+    assert.deepEqual(storage.keys(), []);
+  }
+  {
+    // Older versions kept two copies. The newer one wins and the second key goes away.
+    const lessonNamed = (en) => ({ ...unfinished, title: { en } });
+    const storage = memoryStorage();
+    storage.setItem(TOUR_DRAFT_KEY, JSON.stringify({ v: 2, savedAt: 100, lesson: lessonNamed('Older'), dirty: true, editingTourId: null }));
+    storage.setItem(OLD_TOUR_DRAFT_KEY, JSON.stringify({ savedAt: 200, lesson: lessonNamed('Newer'), dirty: true, editingTourId: 'id9' }));
+    const migrated = readTourDraft(storage);
+    assert.equal(migrated.lesson.title.en, 'Newer');
+    assert.equal(migrated.editingTourId, 'id9');
+    assert.deepEqual(storage.keys(), [TOUR_DRAFT_KEY]);
+    // The oldest format is the bare lesson. A draft found only under the old key is kept too.
+    const bare = memoryStorage();
+    bare.setItem(OLD_TOUR_DRAFT_KEY, JSON.stringify(unfinished));
+    assert.equal(readTourDraft(bare).lesson.stops.length, 3);
+    assert.deepEqual(bare.keys(), [TOUR_DRAFT_KEY]);
+    // If this browser cannot store the draft, nothing is lost and the caller is told.
+    const full = memoryStorage();
+    full.setItem(OLD_TOUR_DRAFT_KEY, JSON.stringify(unfinished));
+    full.setItem = () => { throw new Error('QuotaExceededError'); };
+    assert.equal(readTourDraft(full).lesson.stops.length, 3);
+    assert.deepEqual(full.keys(), [OLD_TOUR_DRAFT_KEY], 'The only stored copy must not be removed when the new one could not be written');
+    assert.equal(writeTourDraft(full, readTourDraft(full)), false);
+    const broken = memoryStorage();
+    broken.setItem(TOUR_DRAFT_KEY, '{not json');
+    assert.equal(readTourDraft(broken), null);
+  }
+  {
+    // "Save a Copy" is remembered across sign-in: once, and for an hour (ACCT-UX-28).
+    const whole = { ...unfinished, stops: [unfinished.stops[0]] };
+    const storage = memoryStorage();
+    assert.equal(rememberPendingCopy(storage, whole, 1000), true);
+    assert.equal(takePendingCopy(storage, 2000).title.en, 'My tour');
+    assert.equal(takePendingCopy(storage, 2000), null, 'A remembered copy must be saved once');
+    rememberPendingCopy(storage, whole, 1000);
+    assert.equal(takePendingCopy(storage, 1000 + 61 * 60 * 1000), null, 'A request from long ago must not save anything');
+  }
+  const studioSrc = read('src/ui/shiurStudio.ts');
+  assert.equal((studioSrc.match(/\bwriteTourDraft\(/g) ?? []).length, 1, 'shiurStudio.ts must store the draft from one place');
+  assert.ok(!/['"]mikdash-(?:tour|shiur)-draft-v1['"]/.test(studioSrc), 'shiurStudio.ts must leave the draft keys to tourDraft.ts');
+
+  // 2. A Worker with an in-memory database.
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON;');
+  for (const mf of fs.readdirSync(path.join(ROOT, 'migrations')).filter((f) => f.endsWith('.sql')).sort()) sqlite.exec(read(`migrations/${mf}`));
+  const prepare = (sql) => {
+    let args = [];
+    const run = () => {
+      const s = sqlite.prepare(sql);
+      if (/^\s*(SELECT|WITH)|RETURNING/i.test(sql)) return { results: s.all(...args), success: true, meta: {} };
+      const r = s.run(...args);
+      return { results: [], success: true, meta: { changes: Number(r.changes ?? 0), last_row_id: Number(r.lastInsertRowid ?? 0) } };
+    };
+    const stmt = {
+      bind(...values) { args = values; return stmt; },
+      async first() { return sqlite.prepare(sql).get(...args) ?? null; },
+      async all() { return run(); },
+      async run() { return run(); },
+      runNow: run,
+    };
+    return stmt;
+  };
+  let failWrites = false;
+  const DB = {
+    prepare(sql) {
+      if (failWrites && /^\s*UPDATE users/i.test(sql)) throw new Error('D1 is down');
+      return prepare(sql);
+    },
+    async batch(stmts) {
+      sqlite.exec('BEGIN');
+      try { const out = stmts.map((s) => s.runNow()); sqlite.exec('COMMIT'); return out; }
+      catch (err) { sqlite.exec('ROLLBACK'); throw err; }
+    },
+    async exec(sql) { sqlite.exec(sql); return { count: 1, duration: 0 }; },
+  };
+  const workerMod = await vite.ssrLoadModule('/worker/index.ts');
+  const sessionSecret = '0123456789abcdef0123456789abcdef0123456789abcdef';
+  const env = {
+    ASSETS: { async fetch() { return new Response('ok', { status: 200 }); } },
+    DB,
+    SESSION_SECRET: sessionSecret,
+    GOOGLE_CLIENT_ID: 'test-client-id',
+    GOOGLE_CLIENT_SECRET: 'test-client-secret',
+  };
+  // The rate limiter uses the Workers cache, which Node does not have.
+  const hadCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  Object.defineProperty(globalThis, 'caches', { configurable: true, value: { default: { match: async () => undefined, put: async () => {} } } });
+  const origin = 'https://mikdash.app';
+  let ip = 1;
+  const cookieFrom = (resp, name) => resp.headers.getSetCookie().find((c) => c.startsWith(`${name}=`) && !c.startsWith(`${name}=;`))?.split(';')[0];
+  const send = (method, target, { body, cookie, headers } = {}) => workerMod.default.fetch(new Request(origin + target, {
+    method,
+    headers: {
+      Origin: origin,
+      'CF-Connecting-IP': `198.51.100.${ip++ % 250}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...(headers ?? {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }), env);
+  const register = async (email, name) => {
+    const resp = await send('POST', '/auth/register', { body: { email, password: 'Mikdash#Pass!2026', name, emailConsent: true } });
+    assert.equal(resp.status, 201, `register ${email}`);
+    return cookieFrom(resp, '__Host-mikdash_session');
+  };
+  const dina = await register('dina@example.org', 'Morah Dina');
+
+  // 3. Every Shittah control is stored and comes back, in presets, saved views and tours (ACCT-UX-02).
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { MAX_SHITTAH_KEYS, shittahOptionsError } = await vite.ssrLoadModule('/worker/accountApi.ts');
+  const controls = Object.keys(DEFAULT_SHITTAH).length;
+  assert.ok(controls >= 139 && controls < MAX_SHITTAH_KEYS, `The server must accept all ${controls} Shittah controls (limit ${MAX_SHITTAH_KEYS})`);
+  const allOptions = { ...DEFAULT_SHITTAH };
+  assert.equal(shittahOptionsError(allOptions), null);
+  const presetMade = await send('POST', '/api/shittah-presets', { cookie: dina, body: { name: 'Every control', options: allOptions } });
+  assert.equal(presetMade.status, 201);
+  const presetId = (await presetMade.json()).preset.id;
+  const loadPreset = async () => (await (await send('GET', '/api/shittah-presets', { cookie: dina })).json()).presets.find((p) => p.id === presetId).options;
+  assert.deepEqual(await loadPreset(), allOptions, 'A preset must come back with every control');
+  assert.equal((await send('PUT', `/api/shittah-presets/${presetId}`, { cookie: dina, body: { name: 'Renamed', options: allOptions } })).status, 200);
+  assert.deepEqual(await loadPreset(), allOptions, 'Editing a preset must keep every control');
+  const viewPayload = { cameraAmos: { pos: [40, 12, 30], target: [0, 6, 0] }, shittah: allOptions };
+  assert.equal((await send('POST', '/api/bookmarks', { cookie: dina, body: { kind: 'view', title: 'All controls', eraId: 'bayis_shlishi', payload: viewPayload } })).status, 201);
+  const savedView = (await (await send('GET', '/api/bookmarks', { cookie: dina })).json()).bookmarks.find((b) => b.kind === 'view');
+  assert.deepEqual(savedView.payload.shittah, allOptions, 'A saved view must come back with every control');
+  const bigTour = {
+    v: 1,
+    title: { en: 'Every control at every stop' },
+    stops: Array.from({ length: 24 }, (_, i) => ({ title: { en: `Stop ${i + 1}` }, note: { en: 'Note.' }, era: 'bayis_shlishi', shittah: allOptions })),
+  };
+  const tourMade = await send('POST', '/api/tours', { cookie: dina, body: bigTour });
+  assert.equal(tourMade.status, 201);
+  const tourId = (await tourMade.json()).tour.id;
+  const loadedTour = (await (await send('GET', `/api/tours/${tourId}`, { cookie: dina })).json()).tour.lesson;
+  assert.equal(loadedTour.stops.length, 24);
+  for (const stop of loadedTour.stops) assert.deepEqual(stop.shittah, allOptions, 'A tour stop must come back with every control');
+  // Too much, or something else, is refused as a whole. It is never cut to size.
+  const tooMany = Object.fromEntries(Array.from({ length: MAX_SHITTAH_KEYS + 1 }, (_, i) => [`key${i}`, 'a']));
+  for (const [options, code] of [[tooMany, 'too_many_options'], [{ ...allOptions, 'bad key!': 'a' }, 'invalid_options'], [{ amahStandard: 5 }, 'invalid_options'], [['a'], 'invalid_options']]) {
+    assert.equal(shittahOptionsError(options), code);
+    for (const [target, body] of [
+      ['/api/shittah-presets', { name: 'Bad', options }],
+      ['/api/bookmarks', { kind: 'view', title: 'Bad', eraId: 'bayis_shlishi', payload: { ...viewPayload, shittah: options } }],
+      ['/api/tours', { ...bigTour, stops: [{ ...bigTour.stops[0], shittah: options }] }],
+    ]) {
+      const resp = await send('POST', target, { cookie: dina, body });
+      assert.equal(resp.status, 400, `${target} must refuse ${code}`);
+      assert.equal((await resp.json()).error, code);
+    }
+  }
+
+  // 4. Every error code the account API can send has its own text in all six languages (ACCT-UX-10).
+  const shared = await vite.ssrLoadModule('/src/ui/accountShared.ts');
+  const { ACCOUNT_ERROR_KEYS, accountErrorText, SHARED_WORDS, stopCountText, accountDateText } = shared;
+  const workerSrc = read('worker/index.ts');
+  const authStart = workerSrc.indexOf('async function handleAuthRoute(');
+  const authEnd = workerSrc.indexOf('async function handleTranslatePage(');
+  assert.ok(authStart > 0 && authEnd > authStart);
+  const codes = new Set(['network_error', 'password_contains_email', 'limit_reached', 'content_rejected']);
+  for (const src of [workerSrc.slice(authStart, authEnd), read('worker/accountApi.ts'), read('worker/emailService.ts')]) {
+    for (const m of src.matchAll(/(?:error|reason|code): '([a-z0-9_]+)'|(?:error|reason|code): [^,}\n]*\?\? '([a-z0-9_]+)'|new (?:ApiError|Rejected)\(\s*\d+,\s*'([a-z0-9_]+)'/g)) codes.add(m[1] ?? m[2] ?? m[3]);
+  }
+  for (const m of /\): ((?:'password_[a-z_]+' \| )+)null \{/.exec(workerSrc)[1].matchAll(/'([a-z_]+)'/g)) codes.add(m[1]);
+  for (const m of /export function shittahOptionsError\([^)]*\): ([^{]+)\{/.exec(read('worker/accountApi.ts'))[1].matchAll(/'([a-z_]+)'/g)) codes.add(m[1]);
+  assert.ok(codes.size >= 45, `Expected to find the Worker's error codes, got only ${codes.size}`);
+  const generic = Object.fromEntries(LANGS.map((l) => [l, accountErrorText('no_such_code', l)]));
+  for (const code of codes) {
+    assert.ok(Object.hasOwn(ACCOUNT_ERROR_KEYS, code), `Worker error code ${code} has no text in accountShared.ts`);
+    for (const lang of LANGS) {
+      const text = accountErrorText(code, lang);
+      assert.ok(text.length > 3 && text !== generic[lang] && !text.includes(code), `${code} needs its own ${lang} text`);
+      if (lang === 'he' || lang === 'yi') assert.ok(!/[A-Za-z]/.test(text), `Latin letters in ${lang} text for ${code}: ${text}`);
+    }
+  }
+  assert.equal(accountErrorText('http_502', 'en'), accountErrorText('server_error', 'en'));
+  for (const [key, words] of Object.entries(SHARED_WORDS)) {
+    assert.deepEqual(Object.keys(words).sort(), [...LANGS].sort(), `SHARED_WORDS.${key} must have six languages`);
+  }
+  for (const rel of ['src/ui/accountShared.ts', 'src/ui/accountModal.ts', 'src/ui/shiurStudio.ts', 'src/ui/passportModal.ts']) {
+    for (const m of read(rel).matchAll(/\b(?:he|yi):\s*(['"`])((?:(?!\1).)*)\1/g)) {
+      if (/^(?:he-IL|yi)$/.test(m[2])) continue; // locale names for Intl
+      assert.ok(!/[A-Za-z]/.test(m[2].replace(/\$\{[^}]*\}/g, '')), `Latin letters in Hebrew or Yiddish text in ${rel}: ${m[2]}`);
+    }
+  }
+
+  // 5. Counts and dates follow the language of the page (ACCT-UX-30, 33).
+  assert.equal(SHARED_WORDS.deletedOk.ru, 'Удалено.');
+  assert.deepEqual([1, 2, 5, 21].map((n) => stopCountText(n, 'ru')), ['1 остановка', '2 остановки', '5 остановок', '21 остановка']);
+  assert.deepEqual([1, 2, 3].map((n) => stopCountText(n, 'he')), ['תחנה אחת', 'שתי תחנות', '3 תחנות']);
+  assert.deepEqual([0, 1, 2].map((n) => stopCountText(n, 'en')), ['0 stops', '1 stop', '2 stops']);
+  assert.deepEqual([1, 2].map((n) => stopCountText(n, 'yi')), ['איין פּונקט', '2 פּונקטן']);
+  assert.match(accountDateText('2026-12-21T12:00:00Z', 'ru', true), /дек/);
+  assert.equal(accountDateText('not a date', 'en'), '');
+
+  // 6. The account window: delete word, consent text with the site name and both legal links (ACCT-UX-21, 31).
+  const { isDeleteWord } = await vite.ssrLoadModule('/src/ui/accountModal.ts');
+  for (const word of ['DELETE', ' delete ', 'מחיקה', 'אויסמעקן', 'supprimer', 'удалить', 'ELIMINAR']) assert.ok(isDeleteWord(word), `${word} must confirm the deletion`);
+  for (const word of ['', 'yes', 'DELET', 'מחק']) assert.ok(!isDeleteWord(word), `${word} must not confirm the deletion`);
+  const modalSrc = read('src/ui/accountModal.ts');
+  const consent = /emailConsentLabel: \{([\s\S]*?)\n  \},/.exec(modalSrc)[1];
+  assert.match(consent, /he: '[^']*בית המקדש השלישי/, 'The Hebrew consent text must name the site');
+  assert.match(consent, /yi: '[^']*דער דריטער בית המקדש/, 'The Yiddish consent text must name the site');
+  assert.match(modalSrc, /'\/privacy'/);
+  assert.match(modalSrc, /'\/terms'/);
+  for (const rel of ['src/ui/accountModal.ts', 'src/ui/shiurStudio.ts']) assert.doesNotMatch(read(rel), /\b(?:window\.)?(?:confirm|alert|prompt)\(\s*['"`t]/, `${rel} must not use browser dialogs`);
+
+  // 7. While a tour plays on a small screen, the navigation rail is out of the way. The account button is big enough to touch (ACCT-UX-03, 16).
+  assert.match(read('src/styles/shiur.css'), /@media \(max-width: 820px\), \(max-height: 520px\) \{\s*body\.shiur-active:not\(\.is-classroom\) :is\(\.hud-rail, \.hud-modes-float\) \{\s*display: none !important;/);
+  const touchRules = [...read('src/styles/main.css').matchAll(/\.hud \.hud-top-actions :is\(([^)]*)\) \{([^}]*)\}/g)].filter((m) => /44px/.test(m[2]));
+  assert.ok(touchRules.length >= 1, 'main.css must size the top bar buttons for touch');
+  for (const m of touchRules) assert.ok(m[1].includes('.hud-account-btn'), 'The account button must be in every 44px touch rule');
+
+  // 8. /auth/me says whether the account has a password, whatever this session signed in with (ACCT-UX-12).
+  const me = async (cookie) => (await send('GET', '/auth/me', { cookie })).json();
+  assert.equal((await me(dina)).hasPassword, true);
+
+  // 9. Google sign-in: a returning user keeps the name they chose. Cancelling leads back home (ACCT-UX-12, 23, 25).
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const jwk = { ...await crypto.subtle.exportKey('jwk', pair.publicKey), kid: 'k-acct-ux' };
+  const b64u = (text) => Buffer.from(text).toString('base64url');
+  const realFetch = globalThis.fetch;
+  const startGoogle = async (next) => {
+    const resp = await send('GET', `/auth/google/login?next=${encodeURIComponent(next)}&email_consent=1`);
+    const to = new URL(resp.headers.get('Location'));
+    return { state: to.searchParams.get('state'), nonce: to.searchParams.get('nonce'), cookie: resp.headers.getSetCookie()[0].split(';')[0] };
+  };
+  const googleSignIn = async (who) => {
+    const { state, nonce, cookie } = await startGoogle('/');
+    const now = Math.floor(Date.now() / 1000);
+    const head = `${b64u(JSON.stringify({ alg: 'RS256', kid: jwk.kid, typ: 'JWT' }))}.${b64u(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'test-client-id', email_verified: true, nonce, iat: now - 5, exp: now + 3600, ...who }))}`;
+    const idToken = `${head}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(head))).toString('base64url')}`;
+    workerMod.clearGoogleCertCacheForTests();
+    globalThis.fetch = async (u) => {
+      const url = String(typeof u === 'string' ? u : u.url);
+      if (url.includes('oauth2.googleapis.com/token')) return Response.json({ id_token: idToken });
+      if (url.includes('googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [jwk] });
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+    try {
+      const resp = await send('GET', `/auth/google/callback?code=c&state=${encodeURIComponent(state)}`, { cookie });
+      assert.equal(resp.status, 302);
+      return cookieFrom(resp, '__Host-mikdash_session');
+    } finally {
+      globalThis.fetch = realFetch;
+      workerMod.clearGoogleCertCacheForTests();
+    }
+  };
+  const levi = { sub: 'g-levi', email: 'levi@example.org', name: 'Levi From Google' };
+  const leviFirst = await googleSignIn(levi);
+  assert.equal((await me(leviFirst)).user.name, 'Levi From Google', 'A first Google sign-in takes the Google name');
+  assert.equal((await me(leviFirst)).hasPassword, false);
+  assert.equal((await send('PATCH', '/api/account/profile', { cookie: leviFirst, body: { name: 'Rabbi Levi' } })).status, 200);
+  const leviAgain = await googleSignIn(levi);
+  assert.equal((await me(leviAgain)).user.name, 'Rabbi Levi', 'Signing in with Google again must keep the chosen name');
+  // A verified password account that adds Google keeps its name, its tours and its password.
+  sqlite.prepare("UPDATE users SET email_verified = 1 WHERE email = 'dina@example.org'").run();
+  const dinaGoogle = await googleSignIn({ sub: 'g-dina', email: 'dina@example.org', name: 'Dina From Google' });
+  const dinaMe = await me(dinaGoogle);
+  assert.equal(dinaMe.user.name, 'Morah Dina');
+  assert.equal(dinaMe.authProvider, 'google_oidc');
+  assert.equal(dinaMe.hasPassword, true, 'A Google session of an account with a password must be asked for that password');
+  assert.equal((await (await send('GET', '/api/tours', { cookie: dinaGoogle })).json()).tours.length, 1);
+  for (const [next, want] of [['/', '%2F'], ['/?era=mishkan', '%2F%3Fera%3Dmishkan'], ['/translate', '%2Ftranslate']]) {
+    const { state, cookie } = await startGoogle(next);
+    const resp = await send('GET', `/auth/google/callback?error=access_denied&state=${encodeURIComponent(state)}`, { cookie });
+    const html = await resp.text();
+    assert.match(html, /Sign-in cancelled/);
+    assert.ok(html.includes(`next=${want}&amp;email_consent=1"`), `After a cancelled sign-in from ${next}, trying again must lead back there`);
+  }
+  assert.match(await (await send('GET', '/auth/google/callback?error=access_denied&state=x')).text(), /next=%2F"/, 'Without a sign-in cookie, trying again must lead home');
+
+  // 10. Opening the unsubscribe link changes nothing. Its button, and one-click mail clients, act at once (ACCT-UX-23).
+  const dinaId = sqlite.prepare("SELECT id FROM users WHERE email = 'dina@example.org'").get().id;
+  const wantsEmail = () => Number(sqlite.prepare('SELECT marketing_emails_opt_in AS o FROM users WHERE id = ?').get(dinaId).o) === 1;
+  const unsub = `/auth/unsubscribe?token=${encodeURIComponent(await workerMod.createUnsubscribeToken(dinaId, 'dina@example.org', sessionSecret))}`;
+  const page = await send('GET', unsub);
+  assert.equal(page.status, 200);
+  const pageHtml = await page.text();
+  assert.match(pageHtml, /<form method="post" action="\/auth\/unsubscribe\?token=/);
+  assert.doesNotMatch(pageHtml, /<script/i, 'The confirmation page must work without scripts');
+  assert.equal(wantsEmail(), true, 'A mail scanner that opens the link must not unsubscribe anyone');
+  // The page sends no referrer, so browsers send `Origin: null` with the form.
+  const html = { Accept: 'text/html,application/xhtml+xml', 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null' };
+  failWrites = true;
+  try {
+    const failed = await send('POST', unsub, { headers: html });
+    assert.equal(failed.status, 500);
+    assert.doesNotMatch(await failed.text(), /You have been unsubscribed/);
+  } finally {
+    failWrites = false;
+  }
+  const byButton = await send('POST', unsub, { headers: html });
+  assert.match(await byButton.text(), /You have been unsubscribed/);
+  assert.equal(wantsEmail(), false);
+  sqlite.prepare('UPDATE users SET marketing_emails_opt_in = 1 WHERE id = ?').run(dinaId);
+  const oneClick = await send('POST', unsub, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  assert.equal(oneClick.status, 200);
+  assert.equal((await oneClick.json()).ok, true);
+  assert.equal(wantsEmail(), false, 'RFC 8058 one-click unsubscribe must act without a second step');
+  const badLink = await send('GET', '/auth/unsubscribe?token=broken');
+  assert.equal(badLink.status, 400);
+  const badHtml = await badLink.text();
+  assert.match(badHtml, /This unsubscribe link does not work/);
+  assert.doesNotMatch(badHtml, /Access denied/);
+
+  // 11. The account client says what really happened (ACCT-UX-08, 22, 26, 35, 36).
+  const client = await vite.ssrLoadModule('/src/data/accountClient.ts');
+  const progress = await vite.ssrLoadModule('/src/data/progressStore.ts');
+  assert.equal(client.countLocalOnlyProgress({ erasVisited: ['mishkan', 'shiloh'], sourcesRead: ['a'] }, { erasVisited: ['mishkan'] }), 2);
+  assert.equal(client.countLocalOnlyProgress({ shiurimCompleted: [{ id: 's', score: 3 }] }, { shiurimCompleted: [{ id: 's', score: 3 }] }), 0);
+  assert.equal(client.countLocalOnlyProgress({ shiurimCompleted: [{ id: 's', score: 4 }] }, { shiurimCompleted: [{ id: 's', score: 3 }] }), 1);
+  for (const [text, want] of [
+    ['https://mikdash.app/?tour=AbC_123-xyz', 'AbC_123-xyz'],
+    ['  mikdash.app/?lang=he&tour=AbC_123-xyz#top ', 'AbC_123-xyz'],
+    ['https://mikdash.app/?tour=', null],
+    ['https://mikdash.app/?tour=<b>', null],
+    ['https://mikdash.app/#shiur=abc', null],
+  ]) assert.equal(client.sharedTourToken(text), want, text);
+
+  const store = memoryStorage();
+  const hadStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: store });
+  const emptyPassport = { erasVisited: [], keilimInspected: [], playthroughsCompleted: [], mitzvahBadges: [], storiesWatched: [], shittosExplored: [], sourcesRead: [], shiurimCompleted: [], updatedAtIso: '' };
+  const server = { fail: {}, remote: { ...emptyPassport, erasVisited: ['mishkan'] }, puts: [] };
+  const fakeFetch = async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    const failure = server.fail[`${method} ${url}`];
+    if (failure === 'offline') throw new TypeError('Failed to fetch');
+    if (failure) return Response.json({ ok: false, error: 'server_error' }, { status: failure });
+    if (url === '/auth/me') return Response.json({ ok: true, signedIn: true, authConfigured: true, emailConfigured: true, providers: { password: true, google: true }, user: { id: 7, sub: 's', email: 'a@example.org', name: 'A' }, authProvider: 'google', hasPassword: true, emailVerified: true });
+    if (url === '/api/account/state' && method === 'PUT') { server.puts.push(JSON.parse(init.body)); return Response.json({ ok: true, passport: server.remote, passportUpdatedAt: '2026-12-21T10:00:00.000Z' }); }
+    if (url === '/api/account/state') return Response.json({ ok: true, passport: server.remote, passportUpdatedAt: '2026-12-20T10:00:00.000Z', prefs: {} });
+    if (url === '/auth/logout') return Response.json({ ok: true });
+    if (url === '/api/tours') return Response.json({ ok: true, tours: [] });
+    if (url === '/api/bookmarks') return Response.json({ ok: true, bookmarks: [] });
+    if (url === '/api/shittah-presets') return Response.json({ ok: true, presets: [] });
+    throw new Error(`Unexpected fetch: ${method} ${url}`);
+  };
+  globalThis.fetch = fakeFetch;
+  try {
+    // Opening the page records one era for every visitor. That alone must not raise the question at every first sign-in.
+    progress.resetPassport();
+    progress.mergePassportState({ ...emptyPassport, erasVisited: ['bayis_shlishi'] });
+    let snap = await client.initAccountSession();
+    assert.equal(snap.passportMerge, null);
+    await client.logoutAccount();
+    server.puts.length = 0;
+    // Progress already on the device is not sent to the account before the user agrees.
+    progress.resetPassport();
+    progress.mergePassportState({ ...emptyPassport, erasVisited: ['shiloh', 'mishkan'] });
+    snap = await client.initAccountSession();
+    assert.equal(snap.hasPassword, true, 'hasPassword must reach the account window');
+    assert.deepEqual(snap.passportMerge, { localOnly: 1 });
+    assert.equal(await client.syncPassportNow(), false);
+    assert.equal(server.puts.length, 0, 'Nothing may be sent while the question is open');
+    // "Keep separate" shows the account's progress and puts the other progress back at sign-out.
+    assert.equal(await client.resolvePassportMerge('separate'), true);
+    assert.deepEqual([...progress.getPassportState().erasVisited], ['mishkan']);
+    assert.deepEqual(server.puts.at(-1).passport.erasVisited, ['mishkan'], 'Progress kept separate must not reach the account');
+    assert.equal(client.getAccountSnapshot().syncStatus, 'synced');
+    const goodSync = client.getAccountSnapshot().lastSyncedAt;
+    assert.equal(goodSync, '2026-12-21T10:00:00.000Z');
+
+    // A failed sync is reported, and the time of the last good one stays.
+    server.fail['PUT /api/account/state'] = 500;
+    assert.equal(await client.syncPassportNow(), false);
+    snap = client.getAccountSnapshot();
+    assert.deepEqual([snap.syncStatus, snap.syncError, snap.lastSyncedAt], ['error', 'server_error', goodSync]);
+    // Progress is removed from the device only when the account has it.
+    const kept = await client.logoutAccount(false, { clearPassport: true });
+    assert.deepEqual([kept.ok, kept.error], [false, 'passport_not_synced']);
+    assert.equal(client.getAccountSnapshot().status, 'signed_in');
+    delete server.fail['PUT /api/account/state'];
+    assert.equal(await client.syncPassportNow(), true);
+    assert.equal(client.getAccountSnapshot().syncError, null);
+
+    // Sign-out that did not reach the server is not a sign-out.
+    for (const [failure, code] of [[500, 'server_error'], ['offline', 'network_error']]) {
+      server.fail['POST /auth/logout'] = failure;
+      const out = await client.logoutAccount();
+      assert.deepEqual([out.ok, out.error], [false, code]);
+      assert.equal(client.getAccountSnapshot().status, 'signed_in', 'A failed sign-out must not look like a sign-out');
+      assert.equal(client.getAccountSnapshot().user.email, 'a@example.org');
+    }
+    delete server.fail['POST /auth/logout'];
+    assert.equal((await client.logoutAccount(false, { clearPassport: true })).ok, true);
+    snap = client.getAccountSnapshot();
+    assert.deepEqual([snap.status, snap.user, snap.hasPassword], ['signed_out', null, false]);
+    assert.deepEqual([...progress.getPassportState().erasVisited].sort(), ['mishkan', 'shiloh'], 'Progress that was kept separate must come back at sign-out');
+
+    // "Add to my account" sends it.
+    progress.resetPassport();
+    progress.mergePassportState({ ...emptyPassport, erasVisited: ['shiloh'], sourcesRead: ['menorah'] });
+    snap = await client.initAccountSession();
+    assert.deepEqual(snap.passportMerge, { localOnly: 2 });
+    assert.equal(await client.resolvePassportMerge('merge'), true);
+    assert.deepEqual([...server.puts.at(-1).passport.erasVisited].sort(), ['mishkan', 'shiloh']);
+    // The same account on the same device is not asked again.
+    server.remote = { ...emptyPassport };
+    assert.equal((await client.initAccountSession()).passportMerge, null);
+    // A list that could not be loaded is not an empty list.
+    server.fail['GET /api/tours'] = 500;
+    assert.equal((await client.initAccountSession()).loadError, 'server_error');
+    delete server.fail['GET /api/tours'];
+    await client.logoutAccount();
+  } finally {
+    globalThis.fetch = realFetch;
+    if (hadStorage) Object.defineProperty(globalThis, 'localStorage', hadStorage);
+    else delete globalThis.localStorage;
+    progress.resetPassport();
+  }
+
+  if (hadCaches) Object.defineProperty(globalThis, 'caches', hadCaches);
+  else delete globalThis.caches;
+
+  // 12. The privacy page describes what an account stores (ACCT-UX-22).
+  const privacy = read('public/privacy.html');
+  assert.match(privacy, /hashed/i);
+  assert.doesNotMatch(privacy, /encrypted password/i);
+  console.log(`  PASS  Tour draft survives a reload, ${controls} Shittah controls saved and loaded, ${codes.size} error codes explained in 6 languages, sync and sign-out report failures`);
 }
 
 async function checkUxAuditWave1(vite) {

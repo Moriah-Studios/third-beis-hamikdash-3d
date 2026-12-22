@@ -63,7 +63,7 @@ To enable sending to arbitrary user email addresses in production:
 
 - Email/password sign-up **requires** explicit agreement (`emailConsent: true`) to receive account and occasional project update emails.
 - Google sign-up discloses the same agreement beneath the button and passes `email_consent=1` on sign-up. Returning Google logins **never** overwrite an existing user's opt-out preference.
-- Users can opt out anytime inside **My Account → Email Preferences** (`PATCH /api/account/profile` with `{ marketingEmailsOptIn: false }`) or via the signed RFC 8058 one-click unsubscribe link (`GET`/`POST /auth/unsubscribe?token=...`) included on every non-essential project update email sent by `sendProjectUpdateEmail()`.
+- Users can opt out anytime inside **My Account → Email Preferences** (`PATCH /api/account/profile` with `{ marketingEmailsOptIn: false }`) or via the signed unsubscribe link (`/auth/unsubscribe?token=...`) included on every non-essential project update email sent by `sendProjectUpdateEmail()`. `GET` shows a page with one confirmation button and changes nothing, so that mail scanners that open links do not unsubscribe anyone. `POST` unsubscribes at once (RFC 8058 one-click).
 
 ---
 
