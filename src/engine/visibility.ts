@@ -15,7 +15,9 @@
  *
  * The shadow map is kept while it still holds every caster that the view needs.
  *
- * What is in the frame depends only on the camera, the light and the frame size.
+ * What is in the frame depends only on the camera, the light and the frame size. The one
+ * exception is a live view close to a detail threshold: there it keeps the level it already
+ * shows (LOD_HYSTERESIS). An `exact` set never does.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -602,6 +604,14 @@ const SHADOW_INTERVAL = 4;
 /** A live view draws casters up to this far outside of what it needs, so that the map lasts while the camera moves. */
 const SHADOW_MARGIN = 12;
 const MIN_CASTER = 0.85;
+/**
+ * A live view leaves its level only this far past a threshold, as a share of it: out to 110 % for a coarser
+ * copy, in to 90 % for a finer one. Within that band a step, a head bob or a small orbit changes nothing.
+ */
+const LOD_HYSTERESIS = 0.1;
+/** After a cut, levels are chosen afresh: the eye moved this far in one frame, in metres, or a pixel changed by this factor. */
+const LOD_JUMP = 4;
+const LOD_ZOOM = 1.25;
 const instance = new THREE.Matrix4();
 const transform = new THREE.Matrix4();
 const movingCenter = new THREE.Vector3();
@@ -690,6 +700,8 @@ interface RootGroup {
   unlisten?: () => void;
   /** Below the Temple root, so drawn at the scale of the amah standard. */
   templed?: boolean;
+  /** Switched off, so its items have no detail level to keep. */
+  dormant?: boolean;
 }
 
 export class VisibilitySet {
@@ -751,6 +763,9 @@ export class VisibilitySet {
   private lastPatchEnabled = false;
   private lastPatchCount = -1;
   private readonly eye = new THREE.Vector3();
+  /** The view for which the present detail levels were chosen. A pixel below 0 means that they no longer count. */
+  private readonly lodEye = new THREE.Vector3();
+  private lodPixel = -1;
   private readonly sweep = new THREE.Vector3();
   private readonly views: View[] = [];
   private viewCount = 0;
@@ -836,6 +851,7 @@ export class VisibilitySet {
     if (this.house === HOUSES[era]) return;
     this.house = HOUSES[era];
     this.frame = houseToWorld(this.house, this.amahScale);
+    this.lodPixel = -1;
     this.invalidateShadows();
   }
 
@@ -875,6 +891,7 @@ export class VisibilitySet {
       for (const item of group.items) if (item.canonical) templeBoxToWorld(item.canonical, scale, item.box);
     }
     this.lastPatchPixel = -1;
+    this.lodPixel = -1;
     this.invalidateShadows();
   }
 
@@ -1000,8 +1017,18 @@ export class VisibilitySet {
     let changed = false;
     let ezrasNashimIncluded = false, doubleParoches = true, existingPlatform = false;
     let doubleLandingY: number | undefined, tripleLandingY: number | undefined;
-    for (const { root, items: group } of this.groups) {
-      if (!standing(root)) continue;
+    for (const entry of this.groups) {
+      const { root, items: group } = entry;
+      if (!standing(root)) {
+        if (!entry.dormant) for (const item of group) item.seen = item.drawn = NONE;
+        entry.dormant = true;
+        continue;
+      }
+      if (entry.dormant) {
+        entry.dormant = false;
+        for (const batch of entry.patches.values()) batch.levels.fill(-2);
+        this.stale = true;
+      }
       if (root.name === 'ezras_nashim_third') ezrasNashimIncluded = true;
       if (root.name === 'bayis-shlishi-existing-platform') existingPlatform = true;
       if (root.userData.doubleParoches === false) doubleParoches = false;
@@ -1059,6 +1086,8 @@ export class VisibilitySet {
       }
       const batch = batches.get(object);
       if (batch) {
+        // The batch outlives its registration. Its levels do not.
+        batch.levels.fill(-2);
         group.patches.set(object, batch);
         this.patches.push(batch);
       } else if (worldBounds) {
@@ -1501,11 +1530,27 @@ export class VisibilitySet {
 
   // --- The frame ------------------------------------------------------------
 
-  /** The detail level whose error stays below `limit` metres. */
-  private levelFor({ errors }: Pick<Item, 'errors'>, limit: number): number {
+  /**
+   * The detail level whose error stays below `limit` metres. From a level that is `held`, each threshold
+   * on the way must be passed by LOD_HYSTERESIS. Without one (NONE) the answer depends on `limit` alone.
+   */
+  private levelFor({ errors }: Pick<Item, 'errors'>, limit: number, held: number): number {
     let level = 0;
     while (level + 1 < errors.length && errors[level + 1]! <= limit) level++;
+    if (held < 0) return level;
+    while (level > held && errors[level]! * (1 + LOD_HYSTERESIS) > limit) level--;
+    while (level < held && errors[level + 1]! * (1 - LOD_HYSTERESIS) <= limit) level++;
     return level;
+  }
+
+  /** Whether this frame must choose its levels without regard to the last one. */
+  private forgetsLevels(pixel: number): boolean {
+    const cut = this.exact || this.lastPatchEnabled !== this.enabled
+      || pixel > this.lodPixel * LOD_ZOOM || pixel * LOD_ZOOM < this.lodPixel
+      || this.eye.distanceToSquared(this.lodEye) > LOD_JUMP * LOD_JUMP;
+    this.lodEye.copy(this.eye);
+    this.lodPixel = pixel;
+    return cut;
   }
 
   private subterraneanHidden(item: Item): boolean {
@@ -1550,8 +1595,11 @@ export class VisibilitySet {
     return false;
   }
 
-  /** The detail level of an item in the shadow map, or NONE if its shadow stays out of sight. */
-  private casterLevel(item: Item, sun: THREE.Vector3, pixel: number, texel: number, margin: number): number {
+  /**
+   * The detail level of an item in the shadow map, or NONE if its shadow stays out of sight. `held` is its level in the
+   * last map. Ask for the needed and for the planned level with the same one, or a map could fall short as soon as it is drawn.
+   */
+  private casterLevel(item: Item, sun: THREE.Vector3, pixel: number, texel: number, margin: number, held: number): number {
     if (this.subterraneanHidden(item) || this.devirHidden(item) || this.sanctuaryInteriorHidden(item) || this.farHidden(item)) return NONE;
     const { box } = item;
     const camDist = box.distanceToPoint(this.eye);
@@ -1575,7 +1623,7 @@ export class VisibilitySet {
     this.sweep.copy(sun).multiplyScalar(-drop);
     if (!this.shades(box, margin)) return NONE;
     // The shadow map cannot hold more detail than its own texels.
-    return this.levelFor(item, Math.max(blur, texel));
+    return this.levelFor(item, Math.max(blur, texel), held);
   }
 
   /**
@@ -1614,6 +1662,7 @@ export class VisibilitySet {
     const projY = Math.abs(camera.projectionMatrix.elements[5] ?? 0);
     const tanHalfFov = projY > 1e-4 ? 1 / projY : Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     const pixel = ((2 * tanHalfFov) / Math.max(1, height)) * this.detailScale;
+    const afresh = this.forgetsLevels(pixel);
     // Ground, rocks and groves are entirely outdoors. Skip the patch pass when camera & settings are unchanged.
     const bypass = !this.enabled || this.cutaway || this.exact || this.probeOverride
       || !!camera.userData.aerial || !!camera.userData.overview || !!camera.userData.roofOff
@@ -1635,7 +1684,7 @@ export class VisibilitySet {
         let changed = false;
         for (let i = 0; i < batch.patches.length; i++) {
           const { box, spheres } = batch.patches[i]!;
-          let level = !this.enabled ? 0 : this.seesBox(box, false, 1) && this.seesCell(box) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel) : NONE;
+          let level = !this.enabled ? 0 : this.seesBox(box, false, 1) && this.seesCell(box) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel, afresh ? NONE : batch.levels[i]!) : NONE;
           // This was three's second test when each patch had its own draw.
           if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
           if (batch.levels[i] === level) continue;
@@ -1697,13 +1746,13 @@ export class VisibilitySet {
       // pass (e.g. daylight returning). Its mask records spatial demand only.
       item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item) && !this.farHidden(item)
         && this.seesBox(box, item.inside, item.rooms) && this.seesCell(box, item)
-        ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
+        ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel, afresh ? NONE : item.seen)) : NONE;
       if (item.ornaments && !this.exact && item.seen !== NONE) {
         const batch = item.ornaments[item.seen];
         batch?.select(this.seesOrnament);
         if (batch?.mesh.count === 0) item.seen = NONE;
       }
-      item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
+      item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0, afresh ? NONE : item.drawn) : NONE;
       if (item.drawn !== NONE && !visible) due = true;
       if (item.needed === NONE) continue;
       // A finer copy than needed is as good, but only the same copy gives the same pixels.
@@ -1730,7 +1779,7 @@ export class VisibilitySet {
     for (let i = 0; i < items.length; i++) {
       const item = items[i]!;
       item.planned = this.exact || item.needed === 0 || !item.casts || !standing(item.anchor)
-        ? item.needed : this.casterLevel(item, sun, pixel, shadowTexel, this.views[0]!.room ? 0.6 : SHADOW_MARGIN);
+        ? item.needed : this.casterLevel(item, sun, pixel, shadowTexel, this.views[0]!.room ? 0.6 : SHADOW_MARGIN, afresh ? NONE : item.drawn);
       item.drawn = item.planned;
       if (!item.moving) continue;
       item.drawnAt.copy(item.box.min);

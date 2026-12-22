@@ -13743,6 +13743,7 @@ async function main() {
     await checkUxAuditWave4(vite);
     await checkMountGrounding(vite);
     await checkAdminUsersDashboard(vite);
+    await checkLodHysteresis(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -20778,6 +20779,195 @@ async function checkAdminUsersDashboard(vite) {
   assert.ok(read('src/main.ts').includes('showEraVeil') && read('src/styles/main.css').includes('.era-veil'), 'Era transition veil must be wired in main.ts and main.css');
   assert.ok(read('AGENTS.md').includes('Mandatory 10-Persona UI/UX Review Gate'), 'AGENTS.md must codify mandatory UI/UX review');
   console.log('  PASS  /admin fail-closed auth (401/403), admin users API, formula-safe CSV, era transition veil & UI/UX review gate verified');
+}
+
+async function checkLodHysteresis(vite) {
+  console.log('\nLOD hysteresis: levels hold inside the band, exact frames keep no history');
+  const THREE = await import('three');
+  const { VisibilitySet, detailLevels, registerPatches } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+  const sun = new THREE.Vector3(0.4, 0.8, 0.4).normalize();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshBasicMaterial();
+  const errors = [0, 0.04, 0.08];
+  const HEIGHT = 1000;
+  const FOV = 42;
+  const pixel = (2 * Math.tan((FOV * Math.PI) / 360)) / HEIGHT;
+  // Distances from the eye at which each coarser copy errs by exactly one pixel.
+  const [near, far] = [errors[1] / pixel, errors[2] / pixel];
+  const stateless = (d) => errors.findLastIndex((e) => e <= d * pixel);
+
+  /** One ornament and one landscape patch in the same place, seen from `d` metres away. */
+  const stage = (exact = false, height = HEIGHT) => {
+    const scene = new THREE.Scene();
+    const lods = errors.map(() => new THREE.Mesh(geometry, material));
+    for (const lod of lods) lod.castShadow = true;
+    const shown = () => {
+      const on = lods.flatMap((lod, i) => (lod.layers.mask ? [i] : []));
+      assert.ok(on.length <= 1, `Only one level may be drawn, not ${on}`);
+      return on[0] ?? -1;
+    };
+    let shadow = -1;
+    const stub = { shadowMap: { render: () => { shadow = shown(); }, autoUpdate: true, needsUpdate: true } };
+    const vis = new VisibilitySet(scene, stub);
+    vis.exact = exact;
+    const ornament = detailLevels(lods, errors);
+    ornament.position.set(0, 5, 0);
+    const box = new THREE.Box3(new THREE.Vector3(-0.5, 4.5, -0.5), new THREE.Vector3(0.5, 5.5, 0.5));
+    const patchRoot = new THREE.Object3D();
+    let patch = -1;
+    let compactions = 0;
+    registerPatches(patchRoot, [{ box, spheres: errors.map(() => box.getBoundingSphere(new THREE.Sphere())) }], errors, (levels) => {
+      patch = levels[0];
+      compactions++;
+    });
+    const root = new THREE.Group();
+    root.add(ornament, patchRoot);
+    scene.add(root);
+    vis.add(root);
+    const cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.3, 1000);
+    let at = 0;
+    let redrawn = false;
+    const look = (d, away = false) => {
+      at = d;
+      cam.position.set(0, 5, d + 0.5);
+      cam.lookAt(0, 5, away ? 1000 : 0);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      redrawn = vis.update(cam, sun, 0.001, height);
+      if (redrawn) stub.shadowMap.render([], scene, cam);
+      assert.equal(patch, shown(), `Ornament and patch must agree at ${d.toFixed(2)} m`);
+      return shown();
+    };
+    /** Go there in steps of a moving camera, never in a cut. */
+    const walk = (d) => {
+      while (Math.abs(d - at) > 1) look(at + Math.sign(d - at));
+      return look(d);
+    };
+    return { vis, root, cam, look, walk, compactions: () => compactions, shadow: () => shadow, redrawn: () => redrawn };
+  };
+
+  // 1. Each threshold is passed later on the way out than on the way back, and is passed in the end.
+  {
+    const { look, walk } = stage();
+    assert.equal(look(near * 0.7), 0);
+    for (const [from, to, threshold] of [[0, 1, near], [1, 2, far]]) {
+      assert.equal(walk(threshold * 1.08), from, `Level ${from} must hold just past ${threshold.toFixed(1)} m`);
+      assert.equal(walk(threshold * 1.12), to, `Level ${to} must follow past the band`);
+    }
+    for (const [from, to, threshold] of [[2, 1, far], [1, 0, near]]) {
+      assert.equal(walk(threshold * 0.92), from, `Level ${from} must hold just within ${threshold.toFixed(1)} m`);
+      assert.equal(walk(threshold * 0.88), to, `Level ${to} must follow within the band`);
+    }
+  }
+
+  // 2. No flapping: an eye that swings across a threshold changes nothing, whichever level it brought along.
+  for (const threshold of [near, far]) {
+    for (const start of [0.8, 1.2]) {
+      const { look, walk, compactions } = stage();
+      look(threshold * start);
+      const held = walk(threshold * (start < 1 ? 0.99 : 1.01));
+      assert.equal(held, stateless(threshold * start));
+      const before = compactions();
+      const plain = new Set();
+      for (let i = 0; i < 120; i++) {
+        const d = threshold + Math.sin(i * 0.7) * threshold * 0.03;
+        plain.add(stateless(d));
+        assert.equal(look(d), held, `Level flapped at ${d.toFixed(2)} m around ${threshold.toFixed(1)} m`);
+      }
+      assert.equal(plain.size, 2, 'The swing must cross the plain threshold, or this test proves nothing');
+      assert.equal(compactions(), before, 'Patches must not be compacted again inside the band');
+    }
+  }
+
+  // 3. Exact frames depend on the pose alone: any path gives the plain threshold, also right after live frames.
+  {
+    const { vis, look } = stage(true);
+    const poses = [0.7, 0.95, 1.05, 0.99, 1.01, 0.93, 1.3, 1.07].flatMap((k) => [near * k, far * k]);
+    for (const path of [poses, poses.toReversed(), poses.toSorted((a, b) => a - b), poses.toSorted((a, b) => b - a)]) {
+      for (const d of path) assert.equal(look(d), stateless(d), `Exact level at ${d.toFixed(2)} m depends on the path`);
+    }
+    vis.exact = false;
+    look(near * 0.98);
+    assert.equal(look(near * 1.02), 0, 'A live view holds its level');
+    vis.exact = true;
+    assert.equal(look(near * 1.02), 1, 'An exact view drops the level that a live view held');
+    // The shadow map follows the same rule.
+    const { look: lookExact, shadow } = stage(true);
+    for (const d of poses) {
+      lookExact(d);
+      assert.equal(shadow(), stateless(d), `Exact shadow level at ${d.toFixed(2)} m depends on the path`);
+    }
+  }
+
+  // 4. After a cut the level is the plain one, even inside the band.
+  {
+    const { vis, root, cam, look, walk } = stage();
+    for (const [from, to] of [[near * 0.7, near * 1.05], [near * 1.4, near * 0.95], [far * 0.7, far * 1.05], [far * 1.3, far * 0.95]]) {
+      look(from);
+      assert.equal(look(to), stateless(to), `A cut from ${from.toFixed(1)} to ${to.toFixed(1)} m kept an old level`);
+    }
+    const past = near * 1.05;
+    const hold = () => {
+      look(near * 0.7);
+      assert.equal(walk(past), 0, 'The level must be held before each reset');
+    };
+    hold();
+    look(past, true);
+    assert.equal(look(past), 1, 'Out of sight, the level must be forgotten');
+    hold();
+    root.visible = false;
+    look(past);
+    root.visible = true;
+    assert.equal(look(past), 1, 'A root that was switched off must come back at the plain level');
+    hold();
+    vis.remove(root);
+    vis.add(root);
+    assert.equal(look(past), 1, 'A root that is registered again must start at the plain level');
+    hold();
+    vis.setEra('bayis_sheni');
+    assert.equal(look(past), 1, 'Another era must start at the plain level');
+    hold();
+    vis.enabled = false;
+    look(past);
+    vis.enabled = true;
+    assert.equal(look(past), 1, 'Full detail must not linger after the set is switched on again');
+    // A cut of the lens: from a long lens back to the usual one, on the same spot.
+    cam.fov = 20;
+    assert.equal(look(past), 0);
+    cam.fov = FOV;
+    assert.equal(look(past), 1, 'A cut of the lens must settle at the plain level');
+  }
+
+  // 5. The shadow map keeps its level too, and a map that was just drawn is good for the same view.
+  {
+    const { vis, look, walk, shadow } = stage();
+    // A live map is planned for an eye up to 12 m nearer.
+    const middle = near + 12;
+    look(middle * 0.75);
+    walk(middle);
+    const held = shadow();
+    for (let i = 0; i < 60; i++) {
+      vis.invalidateShadows();
+      look(middle + Math.sin(i * 0.7) * 1.5);
+      assert.equal(shadow(), held, 'The shadow level flapped inside the band');
+    }
+    // In a frame of three times the height the band is wider than those 12 m. A held caster must still satisfy the view.
+    const tall = stage(false, HEIGHT * 3);
+    const levels = new Set();
+    for (let d = far * 3 * 1.2; d > far * 3 * 0.8; d -= 2) {
+      tall.vis.invalidateShadows();
+      tall.look(d);
+      assert.ok(tall.redrawn());
+      levels.add(tall.shadow());
+      // A still view skips the test of the casters, so move the eye a little.
+      tall.look(d + 0.01);
+      assert.ok(!tall.redrawn(), `The shadow map is drawn again and again at ${d.toFixed(1)} m`);
+    }
+    assert.deepEqual([...levels], [2, 1], 'The walk must pass one shadow threshold');
+  }
+  geometry.dispose();
+  material.dispose();
+  console.log('  PASS  thresholds held within 10 % both ways, exact frames stateless, cuts settle at once, shadow map stable');
 }
 
 main().catch((err) => {
