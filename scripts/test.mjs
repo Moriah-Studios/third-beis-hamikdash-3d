@@ -506,12 +506,12 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
   const checks = [];
   const check = (label, fn) => checks.push([label, fn]);
 
-  // 1. No bare wood inside the Heichal or the Devir. I Melachim 6:22; Rambam, Beis HaBechirah 1:12 (everything overlaid with gold).
+  // 1. No bare wood inside the Heichal or the Devir. I Melachim 6:22; Rambam, Beis HaBechirah 1:11 (everything overlaid with gold).
   check('1. Zero bare cedar (inCedar) in the Heichal, Devir, carved registers, Paroches pillars and Heichal doors', () => {
     const interiors = ['buildHeichal', 'buildDevir', 'carvedRegister', 'buildCurtain', 'doorFrame'];
     for (const name of interiors) {
       const body = stripComments(functionSource(archSrc, name));
-      assert.ok(!/inCedar|lebanon_cedar|lebanonCedar/.test(body), `${name} in templeArchitecture.ts must not use bare cedar (inCedar); the Kodesh and Devir are overlaid with gold (I Melachim 6:22, Beis HaBechirah 1:12)`);
+      assert.ok(!/inCedar|lebanon_cedar|lebanonCedar/.test(body), `${name} in templeArchitecture.ts must not use bare cedar (inCedar); the Kodesh and Devir are overlaid with gold (I Melachim 6:22, Beis HaBechirah 1:11)`);
     }
     // The leaves of the Heichal doors are built inside buildUlam, so check their look there.
     const leafLook = /look0\s*=\s*\{[^}]*\}/.exec(stripComments(functionSource(archSrc, 'buildUlam')));
@@ -7764,12 +7764,12 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 39,
-    shiloh: 28,
-    bayis_rishon: 37,
-    bayis_sheni_ezra: 57,
-    bayis_sheni: 85,
-    bayis_shlishi: 91,
+    mishkan: 40,
+    shiloh: 29,
+    bayis_rishon: 38,
+    bayis_sheni_ezra: 59,
+    bayis_sheni: 86,
+    bayis_shlishi: 90,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -11754,7 +11754,7 @@ async function checkPass85(vite) {
   const vesselsSrc = read('src/builders/sacredVessels.ts');
   const mainSrc = read('src/main.ts');
   const keilimSrc = read('src/builders/keilimInspector.ts');
-  for (const marker of ['mishkan-kerashim-tapered', 'mishkan-roof-pitched', 'rishon-ulam-120', 'sheni-azarah-13-gates']) {
+  for (const marker of ['mishkan-kerashim-tapered', 'mishkan-roof-raised', 'rishon-ulam-120', 'sheni-azarah-13-gates']) {
     assert.ok(erasSrc.includes(marker), `templeEras.ts missing ${marker}`);
   }
   assert.ok(erasSrc.includes("'shushan_amah_rods'") || visualsSrc.includes("'shushan_amah_rods'"), 'Missing shushan_amah_rods 3D relic');
@@ -13851,6 +13851,9 @@ async function main() {
     await checkPass115ImmersiveUi(vite);
     await checkPass118ToursAndNarrator(vite);
     await checkStage3PbrAndRadiosity(vite);
+    // Before checkJudeanLandscapeWave1. That one loads `three` itself through this server, and builder modules loaded after it get a
+    // second copy of Three.js, so their `instanceof` tests no longer know the materials.
+    await checkHalachicAccuracyWave2(vite);
     await checkJudeanLandscapeWave1(vite);
     await checkPass119FormalRamchalAndEzrasNashim(vite);
     await checkPass120LocaleAndNativeParity(vite);
@@ -18168,22 +18171,23 @@ async function checkPass132MishkanFullAccuracyCoverings(vite) {
     'coverings() must default cutaway = false');
   const covFn = erasSrc.match(/function coverings\([\s\S]*?\n\/\*\* The peg of a tent/)?.[0] ?? '';
   assert.ok(covFn.length > 0, 'Could not slice coverings() in templeEras.ts');
-  assert.ok(covFn.includes('const hem = cutaway && s > 0 ? 8.16 : hemOfWool;')
+  // The length of each layer comes from the reading, never from the side: only the cutaway draws up the south.
+  assert.ok(covFn.includes('const hem = cutaway && s > 0 ? 8.16 : wool;')
     && covFn.includes('const hem = cutaway && s > 0 ? 9.0 : hemOfHair;')
     && covFn.includes('const drops = [[-1, roof - hemOfHair], [1, roof - (cutaway ? 9.0 : hemOfHair)]] as const;'),
     'coverings() must drape symmetrically on north & south and space all 50 clasps evenly when !cutaway');
-  assert.ok(covFn.includes('if (cutaway) {\n    const roll ='),
+  assert.match(covFn, /if \(cutaway\) \{\s+const \[k, roof\] = [^\n]+\n\s+const roll =/,
     'coverings() must gate south-side cloth rolls behind if (cutaway)');
-  assert.ok(covFn.includes('skins(m.ram, 0.09, west, 0.74, 2.1, 0.4, 0.05);')
-    && covFn.includes('skins(m.tachash, 0.18, west, 0.4, 2.6, 1.1, 0.09);'),
+  assert.ok(covFn.includes('skins(roof, m.ram, 0.09, west, 0.74, 2.1, 0.4, 0.05);')
+    && covFn.includes('skins(roof, m.tachash, 0.18, west, 0.4, 2.6, 1.1, 0.09);'),
     'coverings() must cover the full 30-amah roof from west with both skin layers when !cutaway');
-  assert.ok(covFn.includes('for (const s of signs) {\n      for (const i of range(8)) {')
-    && covFn.includes('for (const z of [-4.2, -1.4, 1.4, 4.2]) {'),
+  assert.match(covFn, /for \(const s of signs\) \{\s+for \(const i of range\(8\)\) \{/);
+  assert.ok(covFn.includes('for (const z of [-4.2, -1.4, 1.4, 4.2]) {'),
     'coverings() must place symmetrical tent cords & pegs on north, south, and west when !cutaway');
 
   // 2. buildMishkan wires normal flat coverings (cutaway=false) inside w.roof and cutaway reveal outside w.roof
   assert.ok(erasSrc.includes("w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, false));"),
-    'mishkan-roof-flat must invoke coverings(..., false)');
+    'buildMishkan must lay the coverings with coverings(..., false)');
   assert.ok(erasSrc.includes("w.variant('mishkan-roof-cutaway', false, () => {")
     && erasSrc.includes('w.group.userData.sanctuaryCutawayLayers = true;')
     && erasSrc.includes("w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, true));")
@@ -18559,10 +18563,11 @@ async function checkPass135Wave1Shittos(vite) {
   assert.ok(readingShownIn('rishonTenVessels', 'bayis_rishon') && !readingShownIn('rishonTenVessels', 'bayis_sheni'));
   assert.ok(readingShownIn('sheniParochesCount', 'bayis_sheni') && readingShownIn('sheniParochesCount', 'bayis_sheni_ezra') && !readingShownIn('sheniParochesCount', 'bayis_shlishi'));
 
-  // 3. Citation cleanups (Radak on Yechezkel 40:17 & Tzitz 2-line / 1-line)
+  // 3. Citation cleanups (Radak’s two pavements on Yechezkel 40:17 & Tzitz 2-line / 1-line)
   const ritzpahCtrl = SHITTAH_CONTROLS.find((c) => c.key === 'ritzpah');
-  assert.ok(ritzpahCtrl && !/Radak/i.test(ritzpahCtrl.en.optionB.citation), 'ritzpah on_columns must not cite Radak');
-  assert.ok(/Radak/i.test(ritzpahCtrl.en.optionA.citation), 'ritzpah on_ground should cite Radak');
+  // Radak on Yechezkel 40:17 describes two pavements: a lower one on the ground and an upper one on columns.
+  assert.match(ritzpahCtrl.en.optionA.description, /Radak also mentions a lower pavement on the ground/);
+  assert.match(ritzpahCtrl.en.optionB.description, /Rashi, Radak and Metzudas David describe an upper pavement on columns/);
   const ezrasCtrl = SHITTAH_CONTROLS.find((c) => c.key === 'ezrasNashim');
   assert.ok(ezrasCtrl && !/Radak/i.test(ezrasCtrl.en.optionA.citation) && !/רד״ק/.test(ezrasCtrl.he.optionA.citation), 'ezrasNashim omitted must not cite Radak');
   assert.match(SOURCE_MAP.tzitz.summary, /two lines/i);
@@ -18632,7 +18637,7 @@ async function checkPass136Wave2Shittos(vite) {
   assert.ok(readingShownIn('mishkanRamTachash', 'mishkan') && !readingShownIn('mishkanRamTachash', 'bayis_shlishi'));
   assert.ok(readingShownIn('yamShelShlomoShape', 'bayis_rishon') && !readingShownIn('yamShelShlomoShape', 'bayis_sheni'));
   assert.ok(readingShownIn('herodianMarbleCourses', 'bayis_sheni') && !readingShownIn('herodianMarbleCourses', 'bayis_shlishi'));
-  assert.ok(readingShownIn('nikanorStepsCurve', 'bayis_sheni') && readingShownIn('nikanorStepsCurve', 'bayis_shlishi'));
+  assert.ok(readingShownIn('nikanorStepsCurve', 'bayis_sheni') && readingShownIn('nikanorStepsCurve', 'bayis_sheni_ezra') && !readingShownIn('nikanorStepsCurve', 'bayis_shlishi'));
 
   // 3. Exported 3D setters present
   for (const fn of ['setCheruvimFacing', 'setShulchanDimensions', 'setBeisHaMitbachayimGrid', 'setNisuchSefalimMaterial']) {
@@ -18802,7 +18807,7 @@ async function checkPass140Wave6Shittos(vite) {
     assert.ok(!/[A-Za-z]/.test(diffs.rows[0].labelHe + diffs.rows[0].deltaHe + diffs.rows[0].optionLabelA.he + diffs.rows[0].optionLabelB.he), `Hebrew diff for ${key} must contain 0 Latin`);
   }
   assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === 'yomKippurHeichalRoute').values], ['south_altar_menorah', 'center_altar_shulchan', 'north_shulchan_wall']);
-  assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === 'hakhelBimahLocation').values], ['azarah_court', 'ezras_nashim', 'har_habayis_plaza']);
+  assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === 'hakhelBimahLocation').values], ['ezras_nashim', 'azarah_court', 'har_habayis_plaza']);
   assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === 'kodsheiKodashimAltarTop').values], ['floor_north_only', 'whole_altar_top', 'north_half_altar_top']);
   assert.equal(SHITTAH_PRESETS.find((p) => p.id === 'rashi_middos')?.options.hakhelBimahLocation, 'ezras_nashim');
   assert.ok(readingShownIn('beisHaMokedLambsCorner', 'bayis_sheni') && !readingShownIn('beisHaMokedLambsCorner', 'bayis_shlishi'));
@@ -21716,6 +21721,200 @@ async function checkUxAuditWave4(vite) {
   console.log(`  PASS  UX Audit Wave 4 (0 <11px fonts, dvh/overscroll, blur cleanup, ${nSrcTotal} sources/${nStories} stories/${nKeilim} Keilim parity, 5×5 visual gate)`);
 }
 
+/** Halachic and historical accuracy, wave 2: what is shown by default agrees with the controls, the sources and the spec. */
+async function checkHalachicAccuracyWave2(vite) {
+  console.log('\nHalachic & historical accuracy, wave 2 (HAL-01/02/05–08/11/18–20/22, HIST-01/02, one Menorah)');
+  const load = (file) => vite.ssrLoadModule(file);
+  const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, SHITTAH_VALUE_ALIASES } = await load('/src/data/shittos.ts');
+  const { AMAH: amah, ULAM } = await load('/src/data/dimensions.ts');
+  const { WalkGround } = await load('/src/cinematic/flythrough.ts');
+  const { SOURCE_LIBRARY } = await load('/src/data/sources.ts');
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+  // 1. HAL-01, 02, 06, 07: readings that no accepted source supports may not return, in the code, the languages or the docs.
+  const unattested = ['malbim_terraced_7_8_10', 'carved_cedar', 'ibn_ezra_pitched', 'ramban_inside', 'concave_bowl', 'nested_flights', 'ramban_tapered'];
+  // A saved link may still name the tapered Kerashim after the Ramban. It opens the reading of Rabbi Yehudah.
+  assert.deepEqual(SHITTAH_VALUE_ALIASES.mishkanKerashim, { ramban_tapered: 'r_yehudah_tapered' });
+  for (const file of [...walkFiles(path.join(ROOT, 'src'), ['.ts']), ...walkFiles(path.join(ROOT, 'docs'), ['.md'])]) {
+    const text = fs.readFileSync(file, 'utf8').replace("ramban_tapered: 'r_yehudah_tapered'", '');
+    for (const id of unattested) assert.ok(!text.includes(id), `${path.relative(ROOT, file)} names the removed reading ${id}`);
+  }
+  for (const { key, values } of SHITTAH_CONTROLS) {
+    assert.equal(values[0], DEFAULT_SHITTAH[key], `${key}: the first reading in the list must be the default`);
+    assert.ok(!values.some((value) => unattested.includes(value)), `${key} offers a removed reading`);
+  }
+  for (const { id, options } of SHITTAH_PRESETS) {
+    for (const [key, value] of Object.entries(options)) {
+      assert.ok(SHITTAH_CONTROLS.find((c) => c.key === key)?.values.includes(value), `Preset ${id} sets ${key} to ${value}, which is not a reading`);
+    }
+  }
+
+  // 2. HAL-05: the king reads in the Ezras Nashim (Sotah 7:8; Rambam, Chagigah 3:4).
+  assert.equal(DEFAULT_SHITTAH.hakhelBimahLocation, 'ezras_nashim');
+
+  // 3. HAL-18–20, 22, HIST-02: corrected references.
+  const summaryOf = (id) => {
+    const entry = SOURCE_LIBRARY.find((e) => e.id === id);
+    assert.ok(entry, `Source ${id} missing`);
+    return JSON.stringify(entry);
+  };
+  assert.match(summaryOf('kaftor_vaferach_har_habayis'), /II:691/, 'The Radbaz on the stone beneath the dome is II:691');
+  for (const file of ['src/data/shittos.ts', 'src/data/sources.ts']) {
+    for (const [ref] of read(file).matchAll(/Radbaz[^'\n]{0,40}(?:II|2|I{1,3}):\d+/g)) assert.match(ref, /II:691$/, `${file}: ${ref}`);
+    for (const [ref] of read(file).matchAll(/Beis HaBechirah(?:', '| )1:12[^\n]{0,160}/g)) assert.ok(!/gold|gild/i.test(ref), `${file} cites Beis HaBechirah 1:12 for the gold, which is 1:11: ${ref.slice(0, 90)}`);
+  }
+  assert.ok(!/itched|Ibn Ezra|Abarbanel/.test(summaryOf('mishkan_tent_roof')), 'No Rishon describes a pitched roof over the Mishkan');
+
+  // 4. HAL-11: the doorway of the Ulam is fourteen amos wide by default, in the plan, the spec, the walk and the model.
+  assert.deepEqual([...ULAM.opening.z], [-7, 7]);
+  assert.equal(DEFAULT_SHITTAH.shlishiUlamPortalWidth, 'radak_14_amos');
+  assert.match(read('docs/TORAH_SPEC.md'), /radak_14_amos/);
+  const [x0, x1] = ULAM.opening.x;
+  const floor = ULAM.opening.y[0];
+  for (const [reading, open] of [['radak_14_amos', false], ['rambam_20_amos', true]]) {
+    const walk = new WalkGround();
+    walk.setEra('bayis_shlishi');
+    walk.setShittah({ ...DEFAULT_SHITTAH, shlishiUlamPortalWidth: reading });
+    for (const z of [-8.6, 8.6]) assert.equal(walk.holds([(x0 + x1) / 2, floor, z]), open, `${reading}: ${open ? 'nothing' : 'a pier'} must stand at z = ${z} in the doorway of the Ulam`);
+    assert.ok(walk.holds([(x0 + x1) / 2, floor, 0]), `${reading}: the middle of the doorway must be open`);
+  }
+
+  // The whole model without people, as main.ts puts it together.
+  const THREE_MOD = await import('three');
+  const { createMaterialLibrary } = await load('/src/materials/textures.ts');
+  const { buildTempleArchitecture } = await load('/src/builders/templeArchitecture.ts');
+  const { buildSacredVessels } = await load('/src/builders/sacredVessels.ts');
+  const { buildTempleEras } = await load('/src/builders/templeEras.ts');
+  const { buildShittahVisuals } = await load('/src/builders/shittahVisuals.ts');
+  const lib = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+  const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+    ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+    : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })), set: () => true });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) } });
+  const world = new THREE_MOD.Group();
+  let eras;
+  try {
+    const third = new THREE_MOD.Group();
+    const [architecture, vessels] = [buildTempleArchitecture(lib), buildSacredVessels(lib)];
+    third.add(architecture.group, vessels.group);
+    // Empty groups stand for the Kohanim that the controls move.
+    const people = new THREE_MOD.Group();
+    const withPeople = (run) => {
+      for (let tries = 0; tries < 40; tries++) {
+        try {
+          return run();
+        } catch (error) {
+          const name = /^No figure is named "(.+)"$/.exec(error?.message)?.[1];
+          if (!name || people.getObjectByName(name)) throw error;
+          people.add(Object.assign(new THREE_MOD.Group(), { name }));
+        }
+      }
+      return assert.fail('Too many figures are missing');
+    };
+    const variants = withPeople(() => buildShittahVisuals(lib, { architecture: architecture.group, vessels: vessels.group, kohanim: people }));
+    third.add(variants.group);
+    eras = buildTempleEras(lib, [third], { persistentGeometryCache: false });
+    world.add(third, eras.group);
+    const drawn = (object) => {
+      for (let o = object; o; o = o.parent) if (!o.visible || o.userData.shadowOnly) return false;
+      return true;
+    };
+    /** What is drawn in the box from `lo` to `hi`, in amos, of the meshes and copies whose middle lies in it. */
+    const within = (root, [ax, ay, az], [bx, by, bz], wanted = () => true) => {
+      world.updateMatrixWorld(true);
+      const box = new THREE_MOD.Box3(new THREE_MOD.Vector3(ax, ay, az).multiplyScalar(amah), new THREE_MOD.Vector3(bx, by, bz).multiplyScalar(amah));
+      const found = [];
+      root.traverse((o) => {
+        if (!o.isMesh || !drawn(o) || !wanted(o)) return;
+        if (box.containsPoint(new THREE_MOD.Box3().setFromObject(o).getCenter(new THREE_MOD.Vector3()))) found.push(o);
+      });
+      return found;
+    };
+
+    // 5. HAL-11 in the model: the clear width of the drawn doorway.
+    const portalWidth = () => {
+      world.updateMatrixWorld(true);
+      const from = new THREE_MOD.Vector3((x1 - 0.5) * amah, (floor + 5) * amah, 0);
+      return [-1, 1].reduce((sum, side) => {
+        const hit = new THREE_MOD.Raycaster(from, new THREE_MOD.Vector3(0, 0, side), 0, 20 * amah).intersectObject(third, true).find(({ object }) => object.isMesh && drawn(object));
+        assert.ok(hit, 'The doorway of the Ulam must have two jambs');
+        return sum + hit.distance / amah;
+      }, 0);
+    };
+    assert.ok(Math.abs(portalWidth() - 14) < 0.1, `The doorway of the Ulam must be 14 amos wide by default, is ${portalWidth().toFixed(2)}`);
+    withPeople(() => variants.apply({ ...DEFAULT_SHITTAH, shlishiUlamPortalWidth: 'rambam_20_amos' }));
+    assert.ok(Math.abs(portalWidth() - 20) < 0.1, `rambam_20_amos must open the doorway of the Ulam to 20 amos, is ${portalWidth().toFixed(2)}`);
+    withPeople(() => variants.apply({ ...DEFAULT_SHITTAH }));
+
+    // 6. One lampstand in each place, with one shape of feet and of goblets, whatever the readings are.
+    const shapes = (parts, key) => [...new Set(parts.map((o) => { for (; o; o = o.parent) if (o.userData[key]) return o.userData[key]; return null; }).filter(Boolean))];
+    const metal = (o) => /Chased gold|Emergency/.test(o.material.name);
+    const third0 = within(vessels.group, [-101, floor, 3], [-97, floor + 4, 9], metal);
+    assert.deepEqual(shapes(third0, 'menorahGoblets'), ['upright'], 'The Third House must open with the goblets of the default reading');
+    const plainLook = { gold_mikshah: false, non_gold_hollow: true, wood_r_yose: true };
+    for (const era of ['bayis_rishon', 'mishkan', 'bayis_sheni']) {
+      eras.setEra(era);
+      const root = eras.group.children.find((child) => child.visible);
+      for (const menorahBranches of ['straight', 'curved']) {
+        for (const menorahEmergency of Object.keys(plainLook)) {
+          for (const [menorahGoblets, menorahBase] of [['upright', 'rambam_tripod'], ['inverted_rambam', 'rashi_box']]) {
+            const options = { ...DEFAULT_SHITTAH, menorahBranches, menorahEmergency, menorahGoblets, menorahBase };
+            eras.applyShittah(options);
+            const at = `${era} with ${menorahBranches}, ${menorahEmergency}, ${menorahGoblets}, ${menorahBase}`;
+            const stands = ['era_menorah_straight', 'era_menorah_curved'].flatMap((name) => root.getObjectByName(name)?.children ?? []).filter(drawn);
+            assert.equal(stands.length, 1, `${at}: only one set of lampstands may be drawn`);
+            const plain = plainLook[menorahEmergency];
+            const parts = [];
+            stands[0].traverse((o) => { if (o.isMesh && drawn(o) && metal(o)) parts.push(o); });
+            assert.ok(parts.length, `${at}: the Menorah is missing`);
+            assert.deepEqual(shapes(parts, 'menorahBase'), [menorahBase], `${at}: one shape of feet`);
+            assert.deepEqual(shapes(parts, 'menorahGoblets'), plain ? [] : [menorahGoblets], `${at}: ${plain ? 'a Menorah that is not of gold has no goblets' : 'one shape of goblets'}`);
+            assert.ok(parts.every((o) => /Emergency/.test(o.material.name) === plain), `${at}: every part must be of one material, not ${[...new Set(parts.map((o) => o.material.name))].join(' and ')}`);
+            // Of the same reading there is one copy in each place: the lamp in the middle of the Menorah stands there once.
+            const middles = [];
+            stands[0].traverse((o) => { if (o.name === 'copy: Menorah' && drawn(o)) middles.push(o.getWorldPosition(new THREE_MOD.Vector3()).toArray().map((v) => v.toFixed(2)).join()); });
+            assert.equal(new Set(middles).size, middles.length, `${at}: two lampstands stand in one place`);
+            assert.ok(middles.length <= 1, `${at}: ${middles.length} lampstands stand apart from the ten`);
+          }
+        }
+      }
+      eras.applyShittah({ ...DEFAULT_SHITTAH });
+      // The export of the model shows the round branches beside the straight ones.
+      assert.ok(root.getObjectByName('era_menorah_curved').children.some((set) => set.visible && set.children.length), `${era}: the golden lampstands with round branches must be ready for the export`);
+      // The bowls of Levonah stand between the two stacks or on them, not both.
+      let tables = 0;
+      root.traverse((o) => {
+        const bowls = o.name.startsWith('copy: ') ? o.children.filter((part) => part.name === 'Bazichei Levonah' && drawn(part)).length : 0;
+        assert.ok(bowls <= 1, `${era}: the bowls of Levonah are drawn in both places`);
+        tables += bowls;
+      });
+      assert.ok(tables >= 1, `${era}: the table must have its bowls of Levonah`);
+    }
+  } finally {
+    eras?.dispose?.();
+    if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument);
+    else delete globalThis.document;
+  }
+
+  // 7. HAL-05 in the walk: the platform of the king stops a walker where the reading puts it, and nowhere else.
+  const { ERA_LAYOUT } = await load('/src/data/eras.ts');
+  const { HAKHEL_PLATFORM } = await load('/src/specs/shittos.ts');
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    const floors = { ezras_nashim: ERA_LAYOUT[era].levels.nashim, har_habayis_plaza: 0 };
+    for (const hakhelBimahLocation of SHITTAH_CONTROLS.find((c) => c.key === 'hakhelBimahLocation').values) {
+      const walk = new WalkGround();
+      walk.setEra(era);
+      walk.setShittah({ ...DEFAULT_SHITTAH, hakhelBimahLocation });
+      for (const [place, level] of Object.entries(floors)) {
+        const [x, z] = HAKHEL_PLATFORM.places[place];
+        assert.equal(walk.holds([x, level, z]), place !== hakhelBimahLocation, `${era}, ${hakhelBimahLocation}: the platform at ${place}`);
+      }
+    }
+  }
+  console.log('  PASS  Removed readings stay out, the Ulam doorway is 14 amos (20 by choice), one Menorah in each place, plain walls under the Third House');
+}
+
 /** UX-059: the retaining walls, the courts and the stream meet the ground on every terrain that can lie under them. */
 async function checkMountGrounding(vite) {
   console.log('\nRetaining walls, court paving & stream banks seated in the ground (UX-059)');
@@ -21786,6 +21985,20 @@ async function checkMountGrounding(vite) {
     }
   }
   assert.ok(columns > 40 && dark / columns < light / columns - 0.05, `Masonry must darken where it meets the ground, got ${(dark / columns).toFixed(2)} against ${(light / columns).toFixed(2)}`);
+
+  // 1b. HIST-01: the walls of Har HaBayis under the Third House are plain ashlar. The flat pilasters of Herod’s upper wall
+  // belong to bayis_sheni alone. A pilaster stands out half an amah or more from the wall between two of them.
+  for (const [name, [run]] of Object.entries({ east: sides.east, north: sides.north })) {
+    const faces = [];
+    for (let u = 60; u < run.len - 60; u += 0.45) {
+      const hit = cast(walls, run.at(u, scene.APPROACH_LEVEL - 2.2, 4), run.outward.map((v) => -v), 6)[0];
+      if (hit) faces.push(hit.distance);
+    }
+    faces.sort((a, b) => a - b);
+    assert.ok(faces.length > 300, `${name} wall must stand under the court of the Third House`);
+    const relief = faces[Math.floor(faces.length * 0.98)] - faces[Math.floor(faces.length * 0.02)];
+    assert.ok(relief < 0.12, `The ${name} wall under the Third House must be plain ashlar without pilasters, but it stands out by ${relief.toFixed(2)} m`);
+  }
 
   // 2. The rock collar has no free edge above ground: an open edge is either against the masonry or under the lowest terrain.
   const openEdges = (geometry) => {

@@ -3990,40 +3990,32 @@ export function buildUlamSteps(kit: Kit): void {
   }
 }
 
-/** The hundred-amah front with the Ulam behind it. */
-function buildFront(kit: Kit): void {
-  const { facade: f, opening } = ULAM;
-  const back = -66;
-  const half = f.z[1];
-  const door = opening.z[1];
+/**
+ * The doorway in the front of the Ulam, `2 × door` amos wide: the piers that narrow it, its gilded jambs, and the five beams of
+ * the amaltra above, each 1 amah wider than the one below on both sides (Middos 3:7).
+ *
+ * The front is twenty amos wide inside. In Yechezkel 40:48 its side walls take three amos on the north and three on the south,
+ * so a doorway of fourteen remains (Rashi, Radak). That is `ULAM.opening` and the area 'ulam_portal_14', shown by default.
+ * `shlishiUlamPortalWidth: 'rambam_20_amos'` shows the doorway of the Second House instead: twenty amos, without these piers.
+ */
+export function buildUlamPortal(kit: Kit, door: number): void {
+  const { interior, opening } = ULAM;
   const head = opening.y[1];
-  // Underside of the top cornice. Above it: the roof, the ma'akeh and the koleh orev, 100 amos in all (Middos 4:6).
-  const crown = FLOOR + 100 - ROOF_STACK;
-
+  const full = interior.z[1];
   kit.about('marble_wave_wall', () => {
-    // Sukkah 51b: one course stands out and the next stands back, like waves of the sea.
-    for (let i = 0; FLOOR + i * 2 < crown; i++) {
-      const y: P2 = [FLOOR + i * 2, Math.min(crown, FLOOR + 2 + i * 2)];
-      const d = i % 2 ? 0.16 : 0;
-      const stone = (['waveBlue', 'waveGreen', 'wavePale'] as const)[i % 3]!; // matches jerusalem-marble-wave row order (blue, green, pale)
-      if (y[1] <= head) {
-        for (const s of signs) {
-          // The wings are solid but for Beis HaChalifos and the windows of the crowns.
-          for (const piece of carve({ x: [back + d, FACE - d], y, z: side(s, 10.3, half - d) }, ulamHollows(s))) kit.bounds(stone, piece, FROM_FLOOR);
-          kit.box(stone, -55, FACE - d, ...y, ...side(s, door, 10.3), FROM_FLOOR);
-        }
-      } else {
-        kit.box(stone, back + d, FACE - d, ...y, -half + d, half - d, FROM_FLOOR);
-      }
+    for (let i = 0; FLOOR + i * 2 < head; i++) {
+      const { y, d, stone } = waveCourse(i, head);
+      for (const s of signs) kit.box(stone, -55, FACE - d, ...y, ...side(s, door, full + 0.3), FROM_FLOOR);
     }
   });
-
-  // Portal: gilded jambs, then the five beams of the amaltra, each 1 amah wider on both sides (Middos 3:7).
+  // The floor of the Ulam is laid as far as the narrower doorway. A wider one needs the rest.
+  if (door > opening.z[1]) for (const s of signs) kit.box('inShish', -55, FACE, FLOOR - 0.6, FLOOR, ...side(s, opening.z[1], door));
   for (const s of signs) {
     const [a, b] = side(s, door, door + 1.5);
     kit.chamferBox('shish', FACE - 0.1, FACE + 0.5, FLOOR, head, a, b, 0.08);
-    kit.chamferBox('gold', FACE - 0.1, FACE + 0.66, FLOOR, head, ...side(s, door, door + 0.35), 0.05);
-    kit.chamferBox('gold', FACE - 0.1, FACE + 0.6, FLOOR, head, ...side(s, door + 1.2, door + 1.5), 0.05);
+    // The plates of gold lie over the edges of the stone and reach into the wall, so no two faces share a plane.
+    kit.chamferBox('gold', FACE - 0.3, FACE + 0.66, FLOOR, head, ...side(s, door - 0.03, door + 0.35), 0.05);
+    kit.chamferBox('gold', FACE - 0.3, FACE + 0.6, FLOOR, head, ...side(s, door + 1.2, door + 1.53), 0.05);
     for (const y of bays(FLOOR + 1, head - 1, 9)) kit.put('rosette', [FACE + 0.48, y, s * (door + 0.78)], { ry: Math.PI / 2, s: 0.38 });
   }
   for (const i of range(5)) {
@@ -4036,6 +4028,39 @@ function buildFront(kit: Kit): void {
     for (const z of bays(-w, w, 8 + i)) kit.put('rosette', [FACE + out, y + 0.5, z], { ry: Math.PI / 2, s: 0.3 });
     if (i < 4) kit.chamferBox('shish', FACE - 0.2, FACE + 0.45, y + 1, y + 2, -w - 0.4, w + 0.4, 0.06);
   }
+}
+
+/** Sukkah 51b: one course of the front stands out and the next stands back, like waves of the sea. `top` ends the last course. */
+function waveCourse(i: number, top: number): { y: P2; d: number; stone: 'waveBlue' | 'waveGreen' | 'wavePale' } {
+  return {
+    y: [FLOOR + i * 2, Math.min(top, FLOOR + 2 + i * 2)],
+    d: i % 2 ? 0.16 : 0,
+    stone: (['waveBlue', 'waveGreen', 'wavePale'] as const)[i % 3]!, // matches jerusalem-marble-wave row order (blue, green, pale)
+  };
+}
+
+/** The hundred-amah front with the Ulam behind it. Its doorway is an area of its own: see `buildUlamPortal`. */
+function buildFront(kit: Kit): void {
+  const { facade: f, opening } = ULAM;
+  const back = -66;
+  const half = f.z[1];
+  const head = opening.y[1];
+  // Underside of the top cornice. Above it: the roof, the ma'akeh and the koleh orev, 100 amos in all (Middos 4:6).
+  const crown = FLOOR + 100 - ROOF_STACK;
+
+  kit.about('marble_wave_wall', () => {
+    for (let i = 0; FLOOR + i * 2 < crown; i++) {
+      const { y, d, stone } = waveCourse(i, crown);
+      if (y[1] <= head) {
+        for (const s of signs) {
+          // The wings are solid but for Beis HaChalifos and the windows of the crowns.
+          for (const piece of carve({ x: [back + d, FACE - d], y, z: side(s, 10.3, half - d) }, ulamHollows(s))) kit.bounds(stone, piece, FROM_FLOOR);
+        }
+      } else {
+        kit.box(stone, back + d, FACE - d, ...y, -half + d, half - d, FROM_FLOOR);
+      }
+    }
+  });
 
   // Giant pilasters from the base to the main cornice.
   for (const s of signs) {
@@ -5803,7 +5828,7 @@ export function layFoundationDressing(scale: number, outer: number, top: number,
   const ceiling = crest - CORNICE_DROP - 0.4;
   // The pier under the outlet of the stream stands against the eastern side.
   const mid = half + outlet.z * AMAH * scale, wide = (outlet.half + 0.4) * AMAH * scale;
-  dressWall(dressing, runE, crest, { start: mitre, stop: mitre, blocked: [[mid - wide - 1, mid + wide + 1]], corniceGaps: [[mid - wide, mid + wide]] });
+  dressWall(dressing, runE, crest, { start: mitre, stop: mitre, corniceGaps: [[mid - wide, mid + wide]] });
   laySocle(dressing, runE, SOCLE_CORNER, mid - wide, 0.55, 12, ceiling);
   laySocle(dressing, runE, mid + wide, runE.len - SOCLE_CORNER, 0.55, 12, ceiling);
   layCollar(collar, runE, 0, mid - wide - 1.4, 'corner');
@@ -6082,7 +6107,7 @@ export async function buildTempleArchitectureAsync(materials: MaterialLibrary, {
 }
 
 /**
- * The group 'ulam_steps_12' can be hidden for another shittah. The masonry comes from the last finished
+ * The groups 'ulam_steps_12' and 'ulam_portal_14' can be hidden for another shittah. The masonry comes from the last finished
  * `prefetchArchitectureGeometry`, if that found any, and is built here otherwise.
  */
 export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
@@ -6289,6 +6314,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
     area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
     area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
+    area('ulam_portal_14', 'sanctuary_facade', (kit) => buildUlamPortal(kit, ULAM.opening.z[1]), true);
     innerArea('the House', 'taim_side_chambers', (kit) => {
       buildPlinthAndStairs(kit);
       kit.about('sanctuary_facade', () => buildFront(kit));
@@ -6382,8 +6408,8 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     const [fx0, fx1] = ULAM.facade.x;
     const [hx0, hx1] = HEICHAL.doorway.x;
     for (const s of signs) {
-      // Ulam eastern portal piers
-      addBoxM(fx0, fx1, FLOOR, FLOOR + 40, s < 0 ? -ULAM.facade.z[1] : ULAM.opening.z[1], s < 0 ? -ULAM.opening.z[1] : ULAM.facade.z[1]);
+      // Ulam eastern portal piers. The part that narrows the doorway to fourteen amos casts with its own area, 'ulam_portal_14'.
+      addBoxM(fx0, fx1, FLOOR, FLOOR + 40, s < 0 ? -ULAM.facade.z[1] : ULAM.interior.z[1], s < 0 ? -ULAM.interior.z[1] : ULAM.facade.z[1]);
       // Heichal doorway jambs inside the Ulam
       addBoxM(hx0, hx1, FLOOR, FLOOR + 20, s < 0 ? -10 : 5, s < 0 ? -5 : 10);
     }
@@ -6438,8 +6464,8 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     skirt.userData.sourceId = 'har_habayis';
     group.add(skirt);
 
-    // Dress the three sides that stand past the Herodian East Wall like the walls beside them: courses, pilasters,
-    // stepped socle and bedrock collar. The ground is only known in world metres, so they are laid there, at the length
+    // Dress the three sides that stand past the Herodian East Wall like the walls beside them: plain courses,
+    // a stepped socle and a bedrock collar. The ground is only known in world metres, so they are laid there, at the length
     // of the amah in view, and brought back into the scale of the group. Until then each is a plain box of its size.
     const dressed = ([['chazon-ish-wall-dressing', palette.get('limestone', true)], ['chazon-ish-wall-bedrock', bedrockMaterial(materials, 'Chazon Ish wall bedrock')]] as const)
       .map(([name, material]) => {

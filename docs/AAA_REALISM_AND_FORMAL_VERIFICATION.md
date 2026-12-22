@@ -58,7 +58,7 @@ flowchart LR
 #### Layer C — Optional Standalone `proofs/lean/` Theorem Module
 Keep Lean 4 **strictly optional, standalone, and decoupled from 3D rendering**. A ~300-line `proofs/lean/` package can machine-prove timeless primary-source arithmetic theorems:
 - **Mishnah Middos 2:1 / 5:1–2:** 500×500 *Har HaBayis*, `187 × 135` inner court segment sums (`11 + 11 + 32 + 22 + 11 + 100 = 187`, `11 + 11 + 6 + 6 + 40 + 6 + 6 + 11 + 11...` with exact Rambam/Middos reconciliation).
-- **Rambam *Beis HaBechirah* 4:4–6:** Nested 38 *Ta'im* sums & `Yetzi'im` setback progression (5, 6, 7 amos).
+- **Rambam *Beis HaBechirah* 4:4–5, 4:10:** Nested 38 *Ta'im* sums & `Yetzi'im` setback progression (5, 6, 7 amos).
 - **Yechezkel 40–42:** Gatehouse internal room/wall sums (`50 × 25`), outer court margins, and `500 reeds × 6 amos = 3,000 amos`.
 - **Ramchal *Mishkanei Elyon*:** Standalone proof of `317 × 312` court, `11`-amah rear margin, `60`-amah *Eilim*, and `50`-amah gate heights.
 

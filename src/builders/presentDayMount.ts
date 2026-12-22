@@ -2155,31 +2155,37 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
   let mode: PresentDayMode = 'off'
   let opacity = 0.35
   let alignment: HarHaBayisAlignmentOption = 'koren_rock'
+  let shownEra: TempleEraId = 'bayis_shlishi'
   let disposed = false
   let ready = Promise.resolve()
 
-  function applyAlignment(target?: THREE.Group) {
-    if (!target) return
-    if (alignment === 'radbaz_tiferes') {
-      // Radbaz / Tiferes Yisrael ("rubo min haDarom"): subtle south-west alignment shift.
-      target.position.set(-6, 0, 14)
-      target.scale.set(1, 1, 1)
-    } else if (alignment === 'goren_south') {
-      // R' Shlomo Goren survey (~50 cm Har HaBayis datum & southern offset).
-      target.position.set(4, 0, 24)
-      target.scale.set(0.94, 1, 0.94)
-    } else {
-      target.position.set(0, 0, 0)
-      target.scale.set(1, 1, 1)
+  /** How far today's Mount lies from its place in the first option, in amos east and south. */
+  function alignmentOffset(era: TempleEraId): readonly [number, number] {
+    // Middos 2:1, "the largest part of it from the south": the precinct is 14 amos further north, so today's Mount is that much further south.
+    if (alignment === 'radbaz_tiferes') return [0, 14]
+    // R' Goren: the rock is the place of the Altar, and not of the Kodesh HaKodashim.
+    if (alignment === 'goren_south') return [ERA_LAYOUT[era].altar[0] - stoneX, 0]
+    return [0, 0]
+  }
+
+  /** Beside the Temple of the model, today's Mount moves. When today's Mount stands alone it stays on its hill, and the measured squares move. */
+  function applyAlignment() {
+    if (!model) return
+    const [east, south] = alignmentOffset(shownEra)
+    const alone = mode === 'present_only'
+    const { alignmentGroup, ribbon, ghost } = model
+    alignmentGroup.position.set(alone ? 0 : east * AMAH, 0, alone ? 0 : south * AMAH)
+    for (const square of [ribbon, ghost]) square.position.set(alone ? -east * AMAH : 0, 0, alone ? -south * AMAH : 0)
+    for (const part of [alignmentGroup, ribbon, ghost]) {
+      part.updateMatrix()
+      part.updateMatrixWorld(true)
     }
-    target.updateMatrix()
-    target.updateMatrixWorld(true)
   }
 
   function construct() {
     const textures: THREE.Texture[] = []
     // Alignment container holds the present-day Mount survey & glass silhouettes so
-    // `setHarHaBayisAlignment` shifts/scales today's Mount relative to the Temple & 500×500 footprint.
+    // `setHarHaBayisAlignment` shifts today's Mount relative to the Temple & 500×500 footprint.
     const alignmentGroup = new THREE.Group()
     alignmentGroup.name = 'Present-day alignment'
     group.add(alignmentGroup)
@@ -2341,7 +2347,6 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         refreshStaticRoot(group)
       }),
     ]).then(() => undefined)
-    applyAlignment(alignmentGroup)
     return { textures, alignmentGroup, today, overlay, walls, stone, court, front, line, ribbon, ghost, base, drawn: '' }
   }
   let model: ReturnType<typeof construct> | undefined
@@ -2406,6 +2411,8 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         root.visible = false
       }
     } else restore()
+    shownEra = era
+    applyAlignment()
     const drawn = `${era} ${mode}`
     if (!model || model.drawn === drawn || mode === 'off') return
     model.ribbon.geometry.dispose()
@@ -2422,7 +2429,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     setHarHaBayisAlignment(next: HarHaBayisAlignmentOption) {
       if (disposed) return
       alignment = next
-      applyAlignment(model?.alignmentGroup)
+      applyAlignment()
       if (model) refreshStaticRoot(group)
     },
     setOpacity(value) {

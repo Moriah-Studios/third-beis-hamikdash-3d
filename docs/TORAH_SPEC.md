@@ -85,7 +85,7 @@ Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and
 
 | Element | X east → west a | Depth a / m | N–S clear extent or opening a / m |
 |---|---:|---:|---|
-| Front wall | −50 → −55 | 5 / 2.4 | default reading: 20 a / 9.6 m, ±10 / ±4.8 (Middos 3:7, Beis HaBechirah 4:8). Radak on 40:48 as the option: 14 a / 6.72 m, ±7 / ±3.36 |
+| Front wall | −50 → −55 | 5 / 2.4 | default reading: 14 a / 6.72 m, ±7 / ±3.36 (Yechezkel 40:48 with Rashi and Radak). Option: 20 a / 9.6 m, ±10 / ±4.8 (Middos 3:7, Beis HaBechirah 4:8) |
 | Ulam | −55 → −66 | 11 / 5.28 | ±10 / ±4.8 |
 | Heichal jambs | −66 → −72 | 6 / 2.88 | opening ±5 / ±2.4 |
 | Kodesh | −72 → −112 | 40 / 19.2 | ±10 / ±4.8 |
@@ -95,7 +95,7 @@ Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and
 | Rear cell | −140 → −144 | 4 / 1.92 | ±10 / ±4.8 |
 | Rear foundation | −144 → −150 | 6 / 2.88 | above ground 5 / 2.4 thick |
 
-The front wall row gives the readings that `shlishiUlamPortalWidth` offers. The wall itself (`ULAM.opening`) is still cut at ±7 under both, so the default view does not yet show the full twenty amos.
+The front wall row gives the two readings of `shlishiUlamPortalWidth`. Yechezkel 40:48 gives a width of three amos on each side of the gate. Rashi and Radak read them as wall, which leaves 14 of the 20 amos open. This is the default `radak_14_amos` (`ULAM.opening`, ±7). The two three-amah pieces are `ULAM_PORTAL_CHEEKS`. The option `rambam_20_amos` leaves them out and opens the wall to ±10, as in the Second House. The geometry, the colliders of the walk and this table use the same constants.
 
 **5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,10,0) a = (−59.52,4.80,0) m marks the structural Sanctuary datum `U`; the gilded interior floor slab sits at `U + 0.08` a (`10.08` a in Bayis Shlishi, matching `templeEras.ts`, `sequences.ts`, Unity, and Unreal), which is the floor datum of the Even HaShtiyah. Its three-etzba projection is 3/24 amah / 0.06 m (Yoma 5:2, 53b). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
 
@@ -191,7 +191,7 @@ Positions below are base centres unless otherwise specified. The exported childr
 * The Yesod projects along the whole north and west and returns just 1 a / 0.48 m along east and south. Do not draw a square slab with a little southeast notch. Two Shitin openings lie in the southwest (`z = 15.38, 15.78` inside the `5/6`-amah ledge), feeding the 1-amah Azarah *Amah* drainage channel in *Bayis Sheni* and *Ezra*. Keep their drainage separate from the prophetic water.
 * Three wood arrangements, a central Tapuach and a vertical smoke column borrow from Tamid 2, Yoma 45a, Avos 5:5 and Yoma 21b. Fire radii and the third location serve the film.
 * The southern ramp projects 32 × 16 a / 15.36 × 7.68 m horizontally. Its main ascent runs from Z 46.3733 (`46⅓ + 0.04`) to 14.3733 (`14⅓ + 0.04`) a. The 0.04 a / 19.2 mm gap visualises separation. Its sloped underside clears the `15⅙` Sovev ledge. Extrude `KEVESH.profile` across X ±8 a. `rampY(z)` places feet on its inclined face. Two narrow branches reach the Yesod (`z = 16.04`) and Sovev (`z = 15.2067`). Two tables stand west of both ramps at X −18 a / −8.64 m, marble for portions and silver for vessels.
-* North of the altar the 24 rings use six rows of four by default, the first opinion in Middos 3:5 (Beis HaBechirah 5:13). Four rows of six, the Mishnah’s “some say”, is the Shittah option. Eight marble tables and eight low pillars with cedar caps and hook levels follow Middos 3:5 and Tamid 3:5. The grid spacing and the model’s orientation of the rows are choices.
+* North of the altar the 24 rings use six rows of four by default, the first opinion in Middos 3:5 (Beis HaBechirah 5:14). Four rows of six, the Mishnah’s “some say”, is the Shittah option. Eight marble tables and eight low pillars with cedar caps and hook levels follow Middos 3:5 and Tamid 3:5. The grid spacing and the model’s orientation of the rows are choices.
 * The split Duchan leaves the central aisle open. Six Kinoros and two Nevalim are held by the eight visible musicians. Two silver Chatzotzros belong to priests. Mizrakim rest on the silver table. The Magrefah north of the Ulam steps marks Tamid 5:6. Its exact form is uncertain. This is a sample of performers, without asserting a full Levitical complement (Arachin 2:5–6, Klei HaMikdash 3).
 
 ## Surface schedule
@@ -201,7 +201,7 @@ Hex values are sRGB art direction. Use shallow alternating course offsets within
 | Material | sRGB | Use and precedent |
 |---|---|---|
 | Shish, Kachal, Marmora | #A9BFB6 · #587D98 · #FAF5E9 | Green-grey, blue-grey and pale stone courses, relief 0.08 a / 38.4 mm |
-| Limestone | #E7DCC5 | Pale dressed stone and altar finish, Beis HaBechirah 1:13–15 |
+| Limestone | #E7DCC5 | Pale dressed stone and altar finish, Beis HaBechirah 1:13–16 |
 | Gold, silver | #F4C458 · #CED8DF | Vessels, doors, trumpet metal, Shemos 25–30 and Bamidbar 10:2 |
 | Bronze | #B87943 | Pillars, basin and eastern doors. The Corinthian-bronze look adapts the exceptional copper alloy tradition of Yoma 38a concerning Nicanor’s doors from Alexandria. The gates are not identified historically. |
 | Cedar, olivewood, acacia | #905234 · #BD9157 · #985B37 | Carved panels, large figures, vessel cores, I Melachim 6 and Shemos 25 |

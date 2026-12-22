@@ -639,11 +639,11 @@ export const LOCALE_FR: LocalePack = {
     },
     rambam_rebbe: {
       name: 'Rambam et le Rabbi · Beith HaBe’hira',
-      summary: 'Le plan de Hilkhoth Beith HaBe’hira du Rambam tel qu’exposé par le Rabbi de Loubavitch dans Likoutei Si’hoth : Ménora à branches droites obliques avec calices coniques inversés et socle à 3 pieds, 12 marches de l’Oulam, Ezrat Nachim avec 4 chambres découvertes aux angles et 15 marches semi-circulaires, Soreg et ‘Héil, Kévech au sud, Yessod partiel et 72 clochettes — unissant la descente du Temple céleste à son achèvement terrestre par le Roi Machia’h. L’Ezrat Nachim est une adaptation schématique de 86 × 135 coudées intégrée au parvis de la vision d’Ézéchiel.',
+      summary: 'Le plan de Hilkhoth Beith HaBe’hira du Rambam tel qu’exposé par le Rabbi de Loubavitch dans Likoutei Si’hoth : Ménora à branches droites obliques avec calices coniques inversés et socle à 3 pieds, 12 marches de l’Oulam, entrée de l’Oulam de 20 coudées, Ezrat Nachim avec 4 chambres découvertes aux angles et 15 marches semi-circulaires, Soreg et ‘Héil, Kévech au sud, Yessod partiel et 72 clochettes — unissant la descente du Temple céleste à son achèvement terrestre par le Roi Machia’h. L’Ezrat Nachim est une adaptation schématique de 86 × 135 coudées intégrée au parvis de la vision d’Ézéchiel.',
     },
     raavad_hasagos: {
       name: 'Raavad · Hassagoth sur le Rambam',
-      summary: 'Principales gloses du Raavad (avec Rachi et Tossefoth) sur Hilkhoth Beith HaBe’hira et Klei HaMikdach : avnet de lin pur pour le Kohen Hédyot, Me’il entier non fendu, ustensiles du Héikhal à la moitié intérieure et Argaman pourpre royal. À titre de comparaison s’y ajoutent deux lectures d’autres sources : l’autel extérieur compté entièrement en coudées de six téfa’him (54 téfa’him jusqu’au foyer, 60 avec les cornes) et « Chivtei Yechouroun » (Yoma 73b) aux lettres lumineuses décrites par le Ramban.',
+      summary: 'Gloses du Raavad sur Hilkhoth Beith HaBé’hira et Klei HaMikdach : la Ménora et le Choul’han tous deux dans la longueur de la Maison, un Me’il entier non fendu, un Argaman tissé de deux espèces ou de trois couleurs, et le bois permis hors du parvis des Cohanim. À titre de comparaison s’y ajoutent deux lectures d’autres sources : l’autel extérieur de Rabbi Yéhouda, compté uniquement en coudées de six téfa’him (54 téfa’him jusqu’au foyer, 60 avec les cornes), et « Chivtei Yechouroun » (Yoma 73b) aux lettres lumineuses décrites par le Ramban.',
     },
     rashi_middos: {
       name: 'Rachi et Midoth',
@@ -651,7 +651,7 @@ export const LOCALE_FR: LocalePack = {
     },
     tosefos_yom_tov: {
       name: 'Tossefoth Yom Tov · Midoth',
-      summary: 'Les mesures de Midoth appliquées au plan prophétique. Le doute concernant l’Amah Traksin conduit à suspendre deux voiles, et le plafond s’élève à quarante coudées. Le Yessod demeure partiel à l’est et au sud. Le Second Temple a les treize portes de l’Azara selon Abba Yossi ben ‘Hanan.',
+      summary: 'Les mesures de Midoth appliquées au plan prophétique. Le doute concernant l’Amah Traksin conduit à suspendre deux voiles, le plafond s’élève à quarante coudées et l’entrée de l’Oulam a vingt coudées de large. Le Yessod demeure partiel à l’est et au sud. Le Second Temple a les treize portes de l’Azara selon Abba Yossi ben ‘Hanan.',
     },
     gra_chazon_ish: {
       name: 'Étude des mesures · roseaux et coudées',
@@ -667,7 +667,7 @@ export const LOCALE_FR: LocalePack = {
     },
     malbim: {
       name: 'Malbim',
-      summary: 'Deux voiles pendent au mur épais de deux coudées, l’extérieur ouvert au sud et l’intérieur au nord. L’autel intérieur en bois mesure 2 × 2 × 3 coudées, la Ritsfa repose au sol et le mont s’étend sur 3 000 coudées de chaque côté.',
+      summary: 'Deux voiles pendent au mur épais de deux coudées, l’extérieur ouvert au sud et l’intérieur au nord. L’autel intérieur mesure 2 × 2 × 3 coudées, avec une âme de bois entièrement recouverte d’or pur ; la Ritsfa repose au sol et le mont s’étend sur 3 000 coudées de chaque côté. Une paire de piliers se dresse devant chaque volée de marches, et les Kérouvim sculptés montent jusqu’au-dessus de l’entrée, avec des formes mesurées plus haut.',
     },
     ramchal_mishkanei_elyon: {
       name: 'Ram’hal · Michkanei Elyon',
@@ -675,7 +675,7 @@ export const LOCALE_FR: LocalePack = {
     },
     tiferes_yisrael: {
       name: 'Tiféreth Israël · Yakhin ouBoaz et Tsourath Beith HaMikdach',
-      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara, un socle de Ménora en forme de boîte et un rebord (misguéreth) du Choul’han surélevé.',
+      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara et les quinze marches sur toute la largeur d’Ezrat Nachim. Le socle de Ménora en forme de boîte et le rebord (misguéreth) au-dessus du plateau du Choul’han viennent de Rachi et de Rabbi Yossé.',
     },
     rosh_shemayah: {
       name: 'Roch et Rabbi Chémaya · Plan de Midoth',
@@ -683,15 +683,15 @@ export const LOCALE_FR: LocalePack = {
     },
     ramban_mishkan: {
       name: 'Ramban · ‘Houmach et synthèse du Michkan',
-      summary: 'Réunit les lectures du Ramban : planches du Michkan effilées jusqu’à un doigt (etsba) au sommet, barres de l’Arche le long des grands côtés de 2½ coudées et lettres lumineuses du ‘Hochen. Le Me’il du Ramban a deux pans et s’ouvre devant ; le modèle montre les deux pans avec des ouvertures sur les côtés. Le socle de la Ménora est la boîte à trois pieds de Rachi.',
+      summary: 'Réunit les lectures du Ramban : barres de l’Arche le long des grands côtés de 2½ coudées et lettres lumineuses du ‘Hochen. Le Me’il du Ramban a deux pans et s’ouvre devant ; le modèle montre les deux pans avec des ouvertures sur les côtés. Les planches du Michkan et le socle de la Ménora, une boîte à trois pieds, suivent Rachi.',
     },
     gra_yechezkel: {
       name: 'Gaon de Vilna · Ézéchiel 40–48 et Éliyahou Rabba',
       summary: 'Parvis extérieur ouvert sans Ezrat Nachim séparée, plan en gradins du Sanctuaire, mesure standard de la coudée à 48 cm, branches courbes de la Ménora et treize portes de l’Azara selon Abba Yossi ben ‘Hanan.',
     },
     abarbanel_shlishi: {
-      name: 'Abarbanel · Ézéchiel 40–48 et Chemoth 26',
-      summary: 'Combine la tente à toit en pente (chipou’a ohel) du Michkan selon Abarbanel, le parvis extérieur ouvert sans Ezrat Nachim, la façade monumentale de 120 coudées de l’Oulam du Premier Temple et les branches courbes de la Ménora.',
+      name: 'Abarbanel · Ézéchiel 40–48',
+      summary: 'Parvis extérieur ouvert sans Ezrat Nachim séparée, façade de 120 coudées de l’Oulam du Premier Temple et branches courbes de la Ménora. Le Michkan garde son toit plat par défaut.',
     },
   },
   shittahControls: {
@@ -729,7 +729,10 @@ export const LOCALE_FR: LocalePack = {
     },
     ritzpah: {
       title: 'Ritsfa devant les chambres',
-      options: ['Au sol', 'Sur colonnes'],
+      options: [
+        'Au sol',
+        'Sur colonnes',
+      ],
     },
     cheruvimFacing: {
       title: 'Visages des Kérouvim sur la Kaporèth',
@@ -749,7 +752,10 @@ export const LOCALE_FR: LocalePack = {
     },
     westernBuilding: {
       title: 'Le Binyan à l’ouest',
-      options: ['Édifice séparé', 'Le Sanctuaire et ses cellules'],
+      options: [
+        'Édifice séparé',
+        'Le Sanctuaire et ses cellules',
+      ],
     },
     ezrasNashim: {
       title: 'Ezrat Nachim (Parvis des femmes)',
@@ -794,7 +800,10 @@ export const LOCALE_FR: LocalePack = {
     },
     gateEilim: {
       title: 'Piliers des portes',
-      options: ['Dans le corps de garde', 'Soixante coudées de haut'],
+      options: [
+        'Malbim · Dans le corps de garde',
+        'Rachi, Metsoudat David et Ram’hal · Soixante coudées de haut',
+      ],
     },
     lishkosHakodesh: {
       title: 'Chambres le long du Sanctuaire',
@@ -814,7 +823,10 @@ export const LOCALE_FR: LocalePack = {
     },
     kohenHedyotAvnet: {
       title: 'Ceinture (Avnet) du Kohen Hédyot',
-      options: ['Rambam · Chaatnez (laine et lin)', 'Rachi et Raavad · Lin pur'],
+      options: [
+        'Rabbi et Rambam · Chaatnez (laine et lin)',
+        'R’ Élazar b’R’ Chimon · Lin pur',
+      ],
     },
     meilCut: {
       title: 'Coupe du Me’il',
@@ -830,15 +842,24 @@ export const LOCALE_FR: LocalePack = {
     },
     bazichimPlacement: {
       title: 'Emplacement des Bazikhim (coupes d’encens)',
-      options: ['Rambam · Sur la table à côté des piles', 'Rachi et Mena’hoth · Au sommet des piles de pain'],
+      options: [
+        'Abba Chaoul et Rambam · Sur la table, entre les piles',
+        'Sages · Au sommet des piles de pain',
+      ],
     },
     heichalVesselDepth: {
       title: 'Profondeur des ustensiles dans le Héikhal',
-      options: ['Rambam · Tiers intérieur du Héikhal', 'Raavad et Kessef Michné · Moitié intérieure'],
+      options: [
+        'Rambam · Tiers intérieur du Héikhal',
+        'Baraïta et Rachi · Moitié intérieure du Héikhal',
+      ],
     },
     argamanHue: {
       title: 'Teinte de la laine Argaman',
-      options: ['Rambam · Rouge profond / cramoisi', 'Raavad · Pourpre royal / nuancé'],
+      options: [
+        'Rambam · Rouge profond / cramoisi',
+        'Raavad · Tissé de deux espèces ou de trois couleurs',
+      ],
     },
     choshenUrimMode: {
       title: 'Gravure du ‘Hochen et Ourim et Toumim',
@@ -854,11 +875,17 @@ export const LOCALE_FR: LocalePack = {
     },
     mishkanKerashim: {
       title: 'Épaisseur des planches du Michkan (Kérachim)',
-      options: ['Rachi et R’ Né’hémya · 1 coudée uniforme', 'Ramban et R’ Yéhouda · Effilée jusqu’à 1 etsba'],
+      options: [
+        'Rachi et R’ Né’hémya · 1 coudée uniforme',
+        'R’ Yéhouda · Effilée jusqu’à 1 etsba',
+      ],
     },
     mishkanRoof: {
-      title: 'Profil du toit du Michkan',
-      options: ['Rachi · Toit plat horizontal', 'Ibn Ezra et Abarbanel · Tente à double pente'],
+      title: 'Couches du toit du Michkan',
+      options: [
+        'Rachi · Poil de chèvre posé directement sur le lin',
+        'Netsiv · Un téfa’h d’air sous le poil de chèvre',
+      ],
     },
     mishkanCourtyardMasach: {
       title: 'Voile d’entrée est du parvis (Masakh)',
@@ -878,7 +905,10 @@ export const LOCALE_FR: LocalePack = {
     },
     shulchanMisgeres: {
       title: 'Position du cadre du Choul’han (Misguéreth)',
-      options: ['Rambam et Tossefoth · Ceinture sous le plateau', 'Rachi · Rebord surélevé au-dessus du plateau'],
+      options: [
+        'Sages · Sous le plateau',
+        'R’ Yossé · Au-dessus du plateau',
+      ],
     },
     rishonUlamHeight: {
       title: 'Hauteur de l’Oulam du Premier Temple',
@@ -886,7 +916,10 @@ export const LOCALE_FR: LocalePack = {
     },
     sheniAzarahGates: {
       title: 'Nombre de portes de l’Azara au Second Temple',
-      options: ['Midoth et Rambam · 7 portes', 'Abba Yossi ben ‘Hanan · 13 portes'],
+      options: [
+        'Midoth et Rambam · 7 portes',
+        'Abba Yossi ben ‘Hanan · 13 portes',
+      ],
     },
     masterLayout: {
       title: 'Plan d’ensemble du Troisième Temple',
@@ -910,7 +943,10 @@ export const LOCALE_FR: LocalePack = {
     },
     mishkanAltarHeight: {
       title: 'Hauteur de l’autel de bronze et Karkov (Michkan)',
-      options: ['R. Yéhouda · 3 coudées (Karkov à mi-hauteur)', 'R. Yossé et Rachi · 10 coudées (Karkov à 6 coudées)'],
+      options: [
+        'R. Yéhouda · 3 coudées (Karkov à mi-hauteur)',
+        'R’ Yossé · 10 coudées (Karkov à 6 coudées)',
+      ],
     },
     kiyorSpigots: {
       title: 'Robinets du Kiyor et roue Moukhni de Ben Katin',
@@ -934,14 +970,17 @@ export const LOCALE_FR: LocalePack = {
     },
     shulchanTubes: {
       title: 'Supports du Choul‘han (Sénifim vs Misguéret seule)',
-      options: ['Sages et Rambam · 4 Sénifim fourchus et 28 demi-roseaux', 'R. Yéhouda · Demi-roseaux maintenus par la Misguéret (sans Sénifim)'],
+      options: [
+        'Sages et Rambam · 4 Sénifim fourchus et 28 demi-roseaux',
+        'R’ Yossé · La Misguéreth maintient le pain (sans Sénifim)',
+      ],
     },
     harHaBayisAlignment: {
       title: 'Positionnement du Temple sur le Har HaBayith',
       options: [
-        'R’ Zalman Koren · Even HaChtiya au Dôme du Rocher',
-        'Radbaz et Tiféreth Israël · Décalage sud « rouvo min haDarom »',
-        'Rav Chélomo Goren · Relevé du Har HaBayith (~50 cm)',
+        'Radbaz et R’ Zalman Koren · Even HaChtiya sous le dôme',
+        'Middoth 2:1 · Étude du plus grand espace ouvert au sud',
+        'Rav Chélomo Goren · L’Autel sur le rocher',
       ],
     },
     techeilesHue: {
@@ -949,14 +988,17 @@ export const LOCALE_FR: LocalePack = {
       options: ['Rav Herzog · Bleu ciel / royal (Murex)', 'Rabbi de Radzyn · Indigo marin profond'],
     },
     mishkanYeriosSide: {
-      title: 'Emplacement des Yérioth du Michkan (extérieur vs intérieur)',
-      options: ['Rachi · À l’extérieur des Kérachim', 'Ramban · Tendues à l’intérieur contre les murs'],
+      title: 'Jusqu’où descendent les Yérioth du Michkan',
+      options: [
+        'Rachi et R’ Né’hémya · Deux coudées au-dessus du sol',
+        'R’ Yéhouda · Jusqu’aux socles',
+      ],
     },
     rishonTenVessels: {
       title: 'Les dix Choul’hanoth et dix Ménoroth de Chélomo (Premier Temple)',
       options: [
-        'R’ Yossé b’R’ Yéhouda et R’ Élazar · Les 10 tables garnies et 10 Ménoroth allumées',
-        'Tanna Kamma et Rambam · Seuls la table et la Ménora de Moché en service',
+        'R’ Élazar ben Chamoua · Les dix en service',
+        'Tanna Kamma et R’ Yossé b’R’ Yéhouda · Seules celles de Moché',
       ],
     },
     nerMaaraviWicks: {
@@ -973,7 +1015,10 @@ export const LOCALE_FR: LocalePack = {
     },
     meilBellsPlacement: {
       title: 'Disposition des clochettes du Me’il',
-      options: ['Rachi et Rambam · En alternance entre les grenades', 'Ramban · Enfermées dans des grenades creuses'],
+      options: [
+        'Rachi et Rambam · En alternance entre les grenades',
+        'Ramban · Enfermées dans des grenades creuses',
+      ],
     },
     soregMaterial: {
       title: 'Matériau du Soreg',
@@ -1005,7 +1050,7 @@ export const LOCALE_FR: LocalePack = {
     mishkanKlaimWeave: {
       title: 'Tissage des tentures du parvis du Michkan (Kélaïm)',
       options: [
-        'Ibn Ezra et Rambam · Lin opaque au tissage serré',
+        'Abarbanel · Lin tissé, tout blanc',
         'Rachi · Maille ajourée comme une voile de navire (Kéla Sefina)',
       ],
     },
@@ -1019,8 +1064,8 @@ export const LOCALE_FR: LocalePack = {
     yachinBoazPlacement: {
       title: 'Emplacement des colonnes Yakhin et Boaz (Premier Temple)',
       options: [
-        'Rachi et Ralbag · Colonnes indépendantes de 18 coudées devant l’Oulam',
-        'Radak · Colonnes de 17½ coudées à l’intérieur du porche de l’Oulam',
+        'Malbim · Devant l’Oulam',
+        'Rachi, Radak et Metsoudat David · À l’intérieur de l’Oulam',
       ],
     },
     shulchanDimensions: {
@@ -1052,10 +1097,10 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     nikanorStepsCurve: {
-      title: 'Courbure des 15 marches devant la porte de Nikanor',
+      title: 'Largeur des quinze marches devant Nikanor',
       options: [
-        'Tossefoth Yom Tov et Tiféreth Israël · Demi-tambour convexe saillant vers l’est',
-        'Croissant concave creusé vers l’ouest',
+        'Michna · Une demi-aire ronde devant la porte',
+        'Tiféreth Israël · Sur toute la largeur du parvis',
       ],
     },
     tzitzCords: {
@@ -1076,7 +1121,7 @@ export const LOCALE_FR: LocalePack = {
       title: 'Silhouette de l’Éfod (vêtements sacerdotaux)',
       options: [
         'Rachi · Tablier dorsal cintré à partir de la taille',
-        'Rambam · Vêtement dorsal rectangulaire des épaules aux talons',
+        'Rambam · Pan dorsal des aisselles aux pieds',
       ],
     },
     altarHornsHollow: {
@@ -1096,8 +1141,8 @@ export const LOCALE_FR: LocalePack = {
     shkufimAtumimGlazing: {
       title: 'Fenêtres Chékoufim Atoumim (Premier Temple)',
       options: [
-        'Rachi et Radak · Embrasures ouvertes évasées rayonnant la lumière au-dehors',
-        'Ralbag · Panneaux scellés d’albâtre translucide',
+        'Les Sages, Rachi, Radak et Ralbag · Étroites au-dedans, larges au-dehors',
+        'Metsoudat David et Abarbanel · Closes par une plaque claire',
       ],
     },
     mishkanTwoAronos: {
@@ -1124,7 +1169,7 @@ export const LOCALE_FR: LocalePack = {
     kiyorMuchni: {
       title: 'Mécanisme du Moukhni de Ben Katin (Kiyor)',
       options: [
-        'Rachi · Treuil en bois descendant le Kiyor dans une citerne souterraine',
+        'Rachi et Raavad · Roue descendant le Kiyor dans la citerne',
         'Rambam · Réservoir d’eau profane (‘Houlin) raccordé au Kiyor',
       ],
     },
@@ -1136,10 +1181,10 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     shlishiWallFinish: {
-      title: 'Finition des murs en cèdre (Troisième Temple)',
+      title: 'Murs du Troisième Temple : jusqu’où montent les Kérouvim sculptés',
       options: [
-        'Radak · Boiseries de cèdre sculpté recouvertes de feuilles d’or',
-        'Sens littéral · Panneaux de cèdre du Liban sculpté et huilé',
+        'Radak · Sculptés du sol au plafond, le tout en or',
+        'Malbim · Sculptés jusqu’au-dessus de l’entrée, formes mesurées plus haut',
       ],
     },
     altarWhitewashCadence: {
@@ -1153,7 +1198,7 @@ export const LOCALE_FR: LocalePack = {
       title: 'Alliage des portes de Nikanor',
       options: [
         'R’ Éliézer ben Yaakov · Bronze corinthien à éclat doré (Né’hocheth Kalaniyta)',
-        'Tanna Kamma · Bronze cuivré poli',
+        'Tanna Kamma · Bronze laissé nu à cause des miracles',
       ],
     },
     chelStepsWrap: {
@@ -1166,8 +1211,8 @@ export const LOCALE_FR: LocalePack = {
     shlishiUlamPortalWidth: {
       title: 'Largeur du portail de l’Oulam (Troisième Temple)',
       options: [
-        'Rambam et Middoth · Portail ouvert de 20 coudées',
-        'Radak · Passage libre de 14 coudées flanqué de jambages de 3 coudées et de colonnes',
+        'Rachi, Radak et Malbim · 14 coudées',
+        'Middoth et Rambam · 20 coudées, comme dans le Deuxième Temple',
       ],
     },
     ulamAmaltraos: {
@@ -1180,8 +1225,8 @@ export const LOCALE_FR: LocalePack = {
     rishonDevirDoorposts: {
       title: 'Montants du Dévir et du Héikhal (Premier Temple)',
       options: [
-        'Rachi · Montants en bois d’olivier chanfreinés à 5 pans (Dévir) et 4 pans (Héikhal)',
-        'Ralbag · Montants rectangulaires à coupe droite',
+        'Rachi et Metsoudat David · Cinq pans au Dévir, quatre au Héikhal',
+        'Ralbag et Malbim · La cinquième porte et la quatrième',
       ],
     },
     aronZerCrown: {
@@ -1230,15 +1275,15 @@ export const LOCALE_FR: LocalePack = {
     machtahGoldHue: {
       title: 'Teinte d’or de l’encensoir Ma’hta (Yoma 44b–45a)',
       options: [
-        'Encensoir quotidien de 4 kav · Or vert pâle (Zahav Yarok)',
-        'Encensoir de Yom Kippour de 3 kav · Or pourpre profond (Zahav Parvayim)',
+        'Chaque jour · Or pâle',
+        'Yom Kippour · Or rouge (Zahav Parvayim)',
       ],
     },
     sheniAzarahTimber: {
       title: 'Bois apparent dans l’Azara (Second Temple)',
       options: [
         'Rambam · Strictement aucun bois apparent dans l’Azara',
-        'Raavad · Lambris de cèdre dans Lichkath Parhédrin et balcons en bois d’Ezrat Nachim',
+        'Raavad · Bois permis hors du parvis des Cohanim',
       ],
     },
     sacredLiquidMeasures: {
@@ -1251,8 +1296,8 @@ export const LOCALE_FR: LocalePack = {
     lishkasHaEtzLayout: {
       title: 'Disposition de Lichkath HaEts (Middoth 5:4)',
       options: [
-        'R’ Éliézer ben Yaakov · Alignée au sud aux côtés de HaGola et HaGazith',
-        'Abba Chaoul · Directement en retrait sous un même toit commun',
+        'Ordre de la Michna · En une seule rangée',
+        'Abba Chaoul et Rambam · Derrière les deux autres',
       ],
     },
     beisHaMokedPishpesh: {
@@ -1284,17 +1329,17 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     rishonYatziaStairs: {
-      title: 'Escaliers de l’annexe Yatsia du Premier Temple (Mélakhim I 6:8)',
+      title: 'Yatsia du Premier Temple : monter d’un étage à l’autre (Loulim)',
       options: [
-        'Rachi · Escalier en colimaçon (Loulim) dans la travée du Yatsia',
-        'Radak et Ralbag · Volées droites superposées en cèdre',
+        'Rachi, Radak et Metsoudat David · Escaliers en colimaçon',
+        'Radak, second commentaire · Trappes dans les planchers',
       ],
     },
     shlishiCourtElevations: {
-      title: 'Niveaux des parvis du Troisième Temple (Ézéchiel 40:17–37)',
+      title: 'Escaliers du Troisième Temple : piliers (Eilim) devant les marches',
       options: [
-        'Rabbi de Loubavitch et Rambam · Héikhal et Dévir de plain-pied avec degrés concentriques de 7 et 8 marches',
-        'Malbim · Parvis en terrasses à perrons de pierre de 7, 8 et 10 marches',
+        'Rachi et Radak · Escaliers sans piliers propres',
+        'Malbim · Une paire de piliers devant chaque escalier',
       ],
     },
     kinnorStringsEra: {
@@ -1308,8 +1353,8 @@ export const LOCALE_FR: LocalePack = {
     magrefahForm: {
       title: 'Forme et registres de la Magréfa (Arakhin 10b)',
       options: [
-        'Baraïta · Orgue à tuyaux 10 × 10 produisant cent sons',
-        'Chmouel · Sommier multi-rangs 100 × 10 produisant mille sons',
+        'Chmouel · Dix trous, cent sons',
+        'Baraïta · Mille sons',
         'Rachi · Lourde pelle de bronze coulé servant d’instrument à percussion',
       ],
     },
@@ -1371,11 +1416,11 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     hakhelBimahLocation: {
-      title: 'Emplacement de la Bima de Hakhel (Sota 41a–b ; Tossefta 7:8)',
+      title: 'Emplacement de la Bima de Hakhel (Sota 40b–41b ; Rambam, ’Haguiga 3:3–4)',
       options: [
-        'Tanna Kamma et Rambam · Estrade de bois dressée dans l’Azara',
-        'Rav ‘Hisda et Rachi · Estrade de bois dressée dans Ezrat Nachim',
-        'R’ Éliézer ben Yaakov · Estrade de bois sur l’esplanade du Har HaBayith',
+        'Rav ‘Hisda et Rambam · Dans l’Ezrat Nachim',
+        'Texte de la Michna · Dans l’Azara',
+        'R’ Éliézer ben Yaakov · Sur le Har HaBayith',
       ],
     },
     beisHaMokedLambsCorner: {
@@ -1423,10 +1468,10 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     kedushahGradesUlamAltar: {
-      title: 'Degrés de sainteté entre l’Oulam et l’Autel (Kélim 1:9)',
+      title: 'Sainteté de l’espace entre l’Oulam et l’Autel (Kélim 1:9)',
       options: [
-        'Tanna Kamma · Dix degrés de sainteté',
-        'R’ Yossé · Onzième degré interdisant l’accès aux Cohanim aux mains et pieds non lavés',
+        'Tanna Kamma et Rambam · Un degré au-dessous du Héikhal',
+        'R’ Yossé · Égal au Héikhal en cinq points',
       ],
     },
     pesachShabbosFlaying: {

@@ -290,7 +290,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["silver_kevesh_table","vessels","שולחן הכסף במערב הכבש ושלושה עשר שולחנות","Silver Service-Vessel Table West of the Kevesh & All 13 Tables",5,0],
   ["yechezkel_altar_tiers","architecture","מדרגות מזבח העולה בחזון יחזקאל","Yechezkel 43:13–17 Prophetic Altar Tiers",7,0],
   ["mishkan_kerashim_taper","architecture","עובי קרשי המשכן · שווים או הולכים ודקים","Mishkan Kerashim · Uniform vs. Tapered Thickness",6,0],
-  ["mishkan_tent_roof","architecture","גג המשכן · שטוח או משופע כשפוי אוהל","Mishkan Flat Roof vs. Pitched Shipei Ohel",6,0],
+  ["mishkan_tent_roof","architecture","גג המשכן · יריעות העזים על השש או מוגבהות טפח","Mishkan Roof · Goat Hair on the Linen or a Tefach Above It",6,0],
   ["aron_badim_orientation","vessels","כיוון בדי הארון · באורכו או ברוחבו","Aron Carrying Poles (Badim) · Long-Side vs. Short-End",8,0],
   ["rishon_ulam_120","architecture","אולם בית ראשון · שלושים אמה לעומת מאה ועשרים","Bayis Rishon Ulam · 30-Amah vs. 120-Amah Tower Facade",6,0],
   ["thirteen_azarah_gates","architecture","שבעה ושלושה עשר שערי העזרה ושלוש עשרה השתחוויות","7 vs. 13 Azarah Gates & 13 Prostrations, Shofaros & Tables",10,0],

@@ -636,11 +636,11 @@ export const LOCALE_ES = {
     },
     rambam_rebbe: {
       name: 'Rambam y el Rebe · Beit HaBejirá',
-      summary: 'El plano de Hiljot Beit HaBejirá del Rambam tal como lo expone el Rebe de Lubavitch en Likkutei Sijot: Menorah diagonal recta con copas cónicas invertidas y base de 3 patas, 12 peldaños al Ulam, Ezrat Nashim con 4 cámaras descubiertas y 15 escalones semicirculares, Soreg y Jeil, Kévesh sur, Yesod parcial y 72 campanillas — uniendo el descenso del Templo Celestial con su culminación terrenal por el Rey Mashíaj. La Ezrat Nashim es una adaptación esquemática de 86 × 135 amot integrada en el patio de la visión de Yejezkel.',
+      summary: 'El plano de Hiljot Beit HaBejirá del Rambam tal como lo expone el Rebe de Lubavitch en Likkutei Sijot: Menorah diagonal recta con copas cónicas invertidas y base de 3 patas, 12 peldaños al Ulam, entrada del Ulam de 20 amot, Ezrat Nashim con 4 cámaras descubiertas y 15 escalones semicirculares, Soreg y Jeil, Kévesh sur, Yesod parcial y 72 campanillas — uniendo el descenso del Templo Celestial con su culminación terrenal por el Rey Mashíaj. La Ezrat Nashim es una adaptación esquemática de 86 × 135 amot integrada en el patio de la visión de Yejezkel.',
     },
     raavad_hasagos: {
       name: 'Ra’avad · Hasagot sobre el Rambam',
-      summary: 'Principales glosas del Ra’avad (junto con Rashi y Tosafot) sobre Hiljot Beit HaBejirá y Klei HaMikdash: avnet de lino puro para el Kóhen Hediot, Meíl entero sin aberturas, recipientes del Heijal en la mitad interior y Argamán púrpura real. Para comparar se añaden dos lecturas de otras fuentes: el Altar exterior contado por completo en amot de seis tefajim (54 tefajim hasta el hogar, 60 con los cuernos) y «Shivtei Yeshurún» (Yomá 73b) con las letras luminosas que describe el Rambán.',
+      summary: 'Glosas del Ra’avad sobre Hiljot Beit HaBejirá y Klei HaMikdash: la Menorah y el Shulján, ambos a lo largo de la Casa; un Meíl entero, sin aberturas; Argamán tejido de dos especies o de tres colores; y madera permitida fuera del atrio de los Cohanim. Para comparar se añaden dos lecturas de otras fuentes: el Altar exterior de Rabí Yehudá, medido solo en amot de seis tefajim (54 tefajim hasta el hogar, 60 con los cuernos), y «Shivtei Yeshurún» (Yomá 73b) con las letras luminosas que describe el Rambán.',
     },
     rashi_middos: {
       name: 'Rashi y Middot',
@@ -648,7 +648,7 @@ export const LOCALE_ES = {
     },
     tosefos_yom_tov: {
       name: 'Tosefot Yom Tov · Middot',
-      summary: 'Las medidas de Middot dentro del plano profético. La duda sobre la Amá Traksín conduce a dos cortinas, y el techo alcanza cuarenta amot de altura. El Yesod permanece parcial al este y al sur. El Segundo Templo tiene las trece puertas de la Azará según Abba Yosi ben Janán.',
+      summary: 'Las medidas de Middot dentro del plano profético. La duda sobre la Amá Traksín conduce a dos cortinas, el techo alcanza cuarenta amot de altura y la entrada del Ulam mide veinte amot de ancho. El Yesod permanece parcial al este y al sur. El Segundo Templo tiene las trece puertas de la Azará según Abba Yosi ben Janán.',
     },
     gra_chazon_ish: {
       name: 'Estudio de medidas · cañas y amot',
@@ -664,7 +664,7 @@ export const LOCALE_ES = {
     },
     malbim: {
       name: 'Malbim',
-      summary: 'Dos cortinas cuelgan del muro de dos amot: la exterior abierta al sur y la interior al norte. El altar interior de madera mide 2 × 2 × 3 amot, la Ritzpá descansa sobre el suelo y el monte tiene 3,000 amot por lado.',
+      summary: 'Dos cortinas cuelgan del muro de dos amot: la exterior abierta al sur y la interior al norte. El altar interior mide 2 × 2 × 3 amot, con núcleo de madera recubierto por completo de oro puro; la Ritzpá descansa sobre el suelo y el monte tiene 3,000 amot por lado. Un par de pilares se alza ante cada tramo de escalones, y los Keruvim tallados llegan hasta por encima de la entrada, con formas medidas más arriba.',
     },
     ramchal_mishkanei_elyon: {
       name: 'Ramjal · Mishkanei Elyón',
@@ -672,7 +672,7 @@ export const LOCALE_ES = {
     },
     tiferes_yisrael: {
       name: 'Tiféret Israel · Yajín uBoaz y Tzurat Beit HaMikdash',
-      summary: 'Sigue la silueta escalonada de león (100 y 70 amot) y el orden de las cámaras de Middot, con siete puertas de la Azará, pedestal cuadrado de la Menorah y borde elevado (misguéret) del Shulján.',
+      summary: 'Sigue la silueta escalonada de león (100 y 70 amot) y el orden de las cámaras de Middot, con siete puertas de la Azará y los quince escalones a todo lo ancho de Ezrat Nashim. El pedestal cuadrado de la Menorah y el borde (misguéret) sobre la tabla del Shulján provienen de Rashi y Rabí Yosi.',
     },
     rosh_shemayah: {
       name: 'Rosh y R’ Shemayá · Plano de Middot',
@@ -680,15 +680,15 @@ export const LOCALE_ES = {
     },
     ramban_mishkan: {
       name: 'Rambán · Jumash y síntesis del Mishkán',
-      summary: 'Reúne las lecturas del Rambán: tablas del Mishkán ahusadas hasta un dedo (etzba) en la cima, varas del Arca a lo largo de los lados largos de 2½ amot y letras luminosas en el Joshen. El Meíl del Rambán tiene dos paños y se abre por delante; el modelo muestra los dos paños con aberturas a los lados. La base de la Menorah es la caja con tres patas de Rashi.',
+      summary: 'Reúne las lecturas del Rambán: varas del Arca a lo largo de los lados largos de 2½ amot y letras luminosas en el Joshen. El Meíl del Rambán tiene dos paños y se abre por delante; el modelo muestra los dos paños con aberturas a los lados. Las tablas del Mishkán y la base de la Menorah, una caja con tres patas, siguen a Rashi.',
     },
     gra_yechezkel: {
       name: 'Gaón de Vilna · Yejezkel 40–48 y Eliyahu Rabbá',
       summary: 'Patio exterior abierto sin Ezrat Nashim separada, plano escalonado del Santuario, medida estándar de amá de 48 cm, brazos curvos de la Menorah y trece puertas de la Azará según Abba Yosi ben Janán.',
     },
     abarbanel_shlishi: {
-      name: 'Abarbanel · Yejezkel 40–48 y Shemot 26',
-      summary: 'Combina el techo inclinado de tienda (shipua óhel) del Mishkán según Abarbanel, patio exterior abierto sin Ezrat Nashim, fachada monumental de 120 amot del Ulam del Primer Templo y brazos curvos de la Menorah.',
+      name: 'Abarbanel · Yejezkel 40–48',
+      summary: 'Patio exterior abierto sin Ezrat Nashim separada, fachada de 120 amot del Ulam del Primer Templo y brazos curvos de la Menorah. El Mishkán conserva su techo plano predeterminado.',
     },
   },
 
@@ -855,8 +855,8 @@ export const LOCALE_ES = {
     gateEilim: {
       title: 'Pilares de las puertas',
       options: {
-        gatehouse: 'Dentro de la casa de la puerta',
-        sixty_amos: 'Sesenta amot de altura',
+        gatehouse: 'Malbim · Dentro de la casa de la puerta',
+        sixty_amos: 'Rashi, Metzudat David y Ramjal · Sesenta amot de altura',
       },
     },
     lishkosHakodesh: {
@@ -884,8 +884,8 @@ export const LOCALE_ES = {
     kohenHedyotAvnet: {
       title: 'Cinto (Avnet) del Kóhen Hediot',
       options: {
-        rambam_shaatnez: 'Rambam · Shaatnez (lana y lino)',
-        rashi_linen: 'Rashi y Ra’avad · Lino puro',
+        rambam_shaatnez: 'Rabí y Rambam · Shaatnez (lana y lino)',
+        rashi_linen: 'R. Elazar b’R. Shimón · Lino puro',
       },
     },
     meilCut: {
@@ -912,22 +912,22 @@ export const LOCALE_ES = {
     bazichimPlacement: {
       title: 'Ubicación de los Bazijim (copas de incienso)',
       options: {
-        rambam_beside: 'Rambam · Sobre la mesa junto a las pilas',
-        rashi_atop: 'Rashi y Menajot · Sobre la cima de las pilas de pan',
+        rambam_beside: 'Abba Shaul y Rambam · Sobre la mesa, entre las pilas',
+        rashi_atop: 'Sabios · Encima de las pilas de pan',
       },
     },
     heichalVesselDepth: {
       title: 'Profundidad de los recipientes en el Heijal',
       options: {
         rambam_third: 'Rambam · Tercio interior del Heijal',
-        raavad_half: 'Ra’avad y Kesef Mishné · Mitad interior',
+        raavad_half: 'Baraita y Rashi · Mitad interior del Heijal',
       },
     },
     argamanHue: {
       title: 'Tono de la lana Argamán',
       options: {
         rambam_crimson: 'Rambam · Rojo profundo / carmesí',
-        raavad_purple: 'Ra’avad · Púrpura real / matizado',
+        raavad_purple: 'Ra’avad · Tejido de dos especies o tres colores',
       },
     },
     choshenUrimMode: {
@@ -949,14 +949,14 @@ export const LOCALE_ES = {
       title: 'Grosor de las tablas del Mishkán (Kerashim)',
       options: {
         rashi_uniform: 'Rashi y R’ Nejemía · 1 amá uniforme',
-        ramban_tapered: 'Rambán y R’ Yehudá · Ahusada hasta 1 etzba',
+        r_yehudah_tapered: 'R’ Yehudá · Ahusada hasta 1 etzba',
       },
     },
     mishkanRoof: {
-      title: 'Perfil del techo del Mishkán',
+      title: 'Capas del techo del Mishkán',
       options: {
-        rashi_flat: 'Rashi · Techo plano horizontal',
-        ibn_ezra_pitched: 'Ibn Ezra y Abarbanel · Tienda a dos aguas',
+        rashi_flat: 'Rashi · Pelo de cabra directamente sobre el lino',
+        netziv_raised_ohel: 'Netziv · Un tefaj de aire bajo el pelo de cabra',
       },
     },
     mishkanCourtyardMasach: {
@@ -990,8 +990,8 @@ export const LOCALE_ES = {
     shulchanMisgeres: {
       title: 'Posición del marco del Shulján (Misguéret)',
       options: {
-        rambam_below: 'Rambam y Tosafot · Faldón bajo el tablero',
-        rashi_above: 'Rashi · Borde elevado sobre el tablero',
+        rambam_below: 'Sabios · Bajo el tablero',
+        rashi_above: 'R. Yosé · Sobre el tablero',
       },
     },
     rishonUlamHeight: {
@@ -1047,7 +1047,7 @@ export const LOCALE_ES = {
       title: 'Altura del altar de bronce y Karkov (Mishkán)',
       options: {
         r_yehudah_3: 'R. Yehudá · 3 amot (Karkov a media altura)',
-        r_yose_10: 'R. Yosé y Rashi · 10 amot (Karkov a 6 amot)',
+        r_yose_10: 'R. Yosé · 10 amot (Karkov a 6 amot)',
       },
     },
     kiyorSpigots: {
@@ -1089,15 +1089,15 @@ export const LOCALE_ES = {
       title: 'Soportes del Shulján (Senifim frente a solo Misguéret)',
       options: {
         chachamim_senifim: 'Sabios y Rambam · 4 Senifim bifurcados y 28 medias cañas',
-        r_yehudah_no_senifim: 'R. Yehudá · Medias cañas apoyadas en la Misguéret (sin Senifim)',
+        r_yehudah_no_senifim: 'R. Yosé · La Misguéret sostiene el pan (sin Senifim)',
       },
     },
     harHaBayisAlignment: {
       title: 'Ubicación del Templo en el Har HaBayit',
       options: {
-        koren_rock: 'R’ Zalman Koren · Even HaShtiyah en la Cúpula de la Roca',
-        radbaz_tiferes: 'Radbaz y Tiféret Israel · Desplazamiento sur «rubo min haDarom»',
-        goren_south: 'Rav Shlomó Goren · Medición del Har HaBayit (~50 cm)',
+        koren_rock: 'Radbaz y R’ Zalman Koren · Even HaShtiyah bajo la cúpula',
+        radbaz_tiferes: 'Middot 2:1 · Estudio del mayor espacio abierto al sur',
+        goren_south: 'Rav Shlomó Goren · El Altar sobre la roca',
       },
     },
     techeilesHue: {
@@ -1108,17 +1108,17 @@ export const LOCALE_ES = {
       },
     },
     mishkanYeriosSide: {
-      title: 'Ubicación de las Yeriot del Mishkán (exterior frente a interior)',
+      title: 'Hasta dónde bajan las Yeriot del Mishkán',
       options: {
-        rashi_outside: 'Rashi · Por fuera de los Kerashim',
-        ramban_inside: 'Rambán · Colgadas por dentro revistiendo los muros',
+        rashi_outside: 'Rashi y R’ Nejemía · Dos amot sobre el suelo',
+        r_yehudah_to_sockets: 'R’ Yehudá · Hasta las basas',
       },
     },
     rishonTenVessels: {
       title: 'Las diez mesas y diez Menorot de Shlomó (Primer Templo)',
       options: {
-        all_ten_active: 'R’ Yosi b’R’ Yehudá y R’ Elazar · Las 10 mesas con pan y 10 Menorot encendidas',
-        moshe_only: 'Tana Kama y Rambam · Solo la mesa y Menorah originales de Moshé activas',
+        all_ten_active: 'R. Elazar ben Shamúa · Las diez en uso',
+        moshe_only: 'Tana Kama y R. Yosi b’R. Yehudá · Solo las de Moshé',
       },
     },
     nerMaaraviWicks: {
@@ -1182,7 +1182,7 @@ export const LOCALE_ES = {
     mishkanKlaimWeave: {
       title: 'Tejido de los cortinajes del atrio del Mishkán (Kelaím)',
       options: {
-        woven_linen: 'Ibn Ezra y Rambam · Lino opaco de tejido tupido',
+        woven_linen: 'Abarbanel · Lino tejido, todo blanco',
         netted_mesh: 'Rashi · Malla calada como vela de barco (Kela Sefiná)',
       },
     },
@@ -1196,8 +1196,8 @@ export const LOCALE_ES = {
     yachinBoazPlacement: {
       title: 'Ubicación de las columnas Yajín y Boaz (Primer Templo)',
       options: {
-        before_ulam: 'Rashi y Ralbag · Columnas independientes de 18 amot ante el Ulam',
-        inside_ulam: 'Radak · Columnas de 17½ amot dentro del pórtico del Ulam',
+        before_ulam: 'Malbim · Ante el Ulam',
+        inside_ulam: 'Rashi, Radak y Metzudat David · Dentro del Ulam',
       },
     },
     shulchanDimensions: {
@@ -1229,10 +1229,10 @@ export const LOCALE_ES = {
       },
     },
     nikanorStepsCurve: {
-      title: 'Curvatura de los 15 peldaños ante Sháar Nikanor',
+      title: 'Anchura de los quince peldaños ante Nikanor',
       options: {
-        convex_drum: 'Tosefot Yom Tov y Tiféret Israel · Semicilindro convexo proyectado al este',
-        concave_bowl: 'Media luna cóncava retranqueada hacia el oeste',
+        convex_drum: 'Mishná · Media era redonda ante la puerta',
+        tiferes_full_width: 'Tiféret Israel · A todo lo ancho del atrio',
       },
     },
     tzitzCords: {
@@ -1253,7 +1253,7 @@ export const LOCALE_ES = {
       title: 'Silueta del Efod (vestiduras sacerdotales)',
       options: {
         rashi_apron: 'Rashi · Delantal dorsal curvado desde la cintura',
-        rambam_back_vest: 'Rambam · Vestidura dorsal rectangular de los hombros a los talones',
+        rambam_back_vest: 'Rambam · Panel dorsal de las axilas a los pies',
       },
     },
     altarHornsHollow: {
@@ -1273,8 +1273,8 @@ export const LOCALE_ES = {
     shkufimAtumimGlazing: {
       title: 'Ventanas Shekufim Atumim (Primer Templo)',
       options: {
-        open_splayed: 'Rashi y Radak · Troneras abiertas abocinadas que irradian luz hacia afuera',
-        ralbag_sealed: 'Ralbag · Paneles sellados de alabastro translúcido',
+        open_splayed: 'Los Sabios, Rashi, Radak y Ralbag · Estrechas por dentro, anchas por fuera',
+        ralbag_sealed: 'Metzudat David y Abarbanel · Cerradas con una lámina clara',
       },
     },
     mishkanTwoAronos: {
@@ -1301,7 +1301,7 @@ export const LOCALE_ES = {
     kiyorMuchni: {
       title: 'Mecanismo del Mujní de Ben Katín (Kiyor)',
       options: {
-        rashi_winch_wheel: 'Rashi · Torno de madera que bajaba el Kiyor a la cisterna subterránea',
+        rashi_winch_wheel: 'Rashi y Ra’avad · Rueda que bajaba el Kiyor a la cisterna',
         rambam_holding_tank: 'Rambam · Depósito auxiliar de agua común (Julín) acoplado al Kiyor',
       },
     },
@@ -1313,10 +1313,10 @@ export const LOCALE_ES = {
       },
     },
     shlishiWallFinish: {
-      title: 'Acabado de los muros de cedro (Tercer Templo)',
+      title: 'Muros del Tercer Templo: hasta dónde llegan los Keruvim tallados',
       options: {
-        gilded_cedar: 'Radak · Tallados de cedro revestidos con pan de oro',
-        carved_cedar: 'Lectura literal · Paneles aceitados de cedro del Líbano tallado',
+        gilded_cedar: 'Radak · Tallados del suelo al techo, todo en oro',
+        malbim_measured_panels: 'Malbim · Tallados hasta encima de la entrada, formas medidas más arriba',
       },
     },
     altarWhitewashCadence: {
@@ -1330,7 +1330,7 @@ export const LOCALE_ES = {
       title: 'Aleación de las puertas de Nikanor',
       options: {
         corinthian_gold_sheen: 'R’ Eliézer ben Yaakov · Bronce corintio de brillo dorado (Nejoshet Kalaniyta)',
-        burnished_copper: 'Tana Kama · Bronce cobrizo bruñido',
+        burnished_copper: 'Tana Kama · Bronce sin dorar por los milagros',
       },
     },
     chelStepsWrap: {
@@ -1343,8 +1343,8 @@ export const LOCALE_ES = {
     shlishiUlamPortalWidth: {
       title: 'Anchura del portal del Ulam (Tercer Templo)',
       options: {
-        rambam_20_amos: 'Rambam y Middot · Portal abierto de 20 amot',
-        radak_14_amos: 'Radak · Entrada libre de 14 amot flanqueada por jambas de 3 amot y pilares',
+        radak_14_amos: 'Rashi, Radak y Malbim · 14 amot',
+        rambam_20_amos: 'Middot y Rambam · 20 amot, como en el Segundo Templo',
       },
     },
     ulamAmaltraos: {
@@ -1357,8 +1357,8 @@ export const LOCALE_ES = {
     rishonDevirDoorposts: {
       title: 'Jambas del Devir y del Heijal (Primer Templo)',
       options: {
-        rashi_chamfered_five: 'Rashi · Jambas de olivo biseladas de 5 caras (Devir) y 4 caras (Heijal)',
-        ralbag_rectangular: 'Ralbag · Jambas rectangulares de corte recto',
+        rashi_chamfered_five: 'Rashi y Metzudat David · Cinco caras en el Devir, cuatro en el Heijal',
+        ralbag_rectangular: 'Ralbag y Malbim · La quinta entrada y la cuarta',
       },
     },
     aronZerCrown: {
@@ -1407,15 +1407,15 @@ export const LOCALE_ES = {
     machtahGoldHue: {
       title: 'Tonalidad áurea del brasero Majtá (Yomá 44b–45a)',
       options: {
-        zahav_yarok_daily: 'Brasero diario de 4 kav · Oro verdoso pálido (Zahav Yarok)',
-        zahav_parvayim_yk: 'Brasero de Yom Kipur de 3 kav · Oro carmesí intenso (Zahav Parvayim)',
+        zahav_yarok_daily: 'Todos los días · Oro pálido',
+        zahav_parvayim_yk: 'Yom Kipur · Oro rojo (Zahav Parvayim)',
       },
     },
     sheniAzarahTimber: {
       title: 'Madera vista en la Azará (Segundo Templo)',
       options: {
         rambam_zero_timber: 'Rambam · Estrictamente cero madera vista dentro de la Azará',
-        raavad_wood_panel: 'Ra’avad · Revestimiento de cedro en Lishkat Parhedrín y balcones de madera en Ezrat Nashim',
+        raavad_wood_panel: 'Ra’avad · Madera permitida fuera del atrio de los Cohanim',
       },
     },
     sacredLiquidMeasures: {
@@ -1428,8 +1428,8 @@ export const LOCALE_ES = {
     lishkasHaEtzLayout: {
       title: 'Disposición de Lishkat HaEtz (Middot 5:4)',
       options: {
-        inline_south_row: 'R. Eliézer ben Yaakov · En fila al sur junto a HaGolá y HaGazit',
-        shared_roof_rear: 'Abba Shaul · Directamente detrás de ellas bajo un único techo común',
+        inline_south_row: 'Orden de la Mishná · En una sola fila',
+        shared_roof_rear: 'Abba Shaul y Rambam · Detrás de las otras dos',
       },
     },
     beisHaMokedPishpesh: {
@@ -1461,17 +1461,17 @@ export const LOCALE_ES = {
       },
     },
     rishonYatziaStairs: {
-      title: 'Escaleras del anexo Yatzía en el Primer Templo (Reyes I 6:8)',
+      title: 'Yatzía del Primer Templo: cómo se subía entre los pisos (Lulim)',
       options: {
-        spiral_lulim: 'Rashi · Escalera de caracol (Lulim) en el hueco del Yatzía',
-        nested_flights: 'Radak y Ralbag · Tramos rectos superpuestos de madera de cedro',
+        spiral_lulim: 'Rashi, Radak y Metzudat David · Escaleras de caracol',
+        radak_arubah: 'Radak, segunda explicación · Aberturas en los pisos',
       },
     },
     shlishiCourtElevations: {
-      title: 'Niveles de los atrios del Tercer Templo (Yejezkel 40:17–37)',
+      title: 'Escaleras del Tercer Templo: pilares (Eilim) ante los peldaños',
       options: {
-        coplanar_rebbe_rambam: 'Rebe de Lubavitch y Rambam · Heijal y Devir coplanares con ascensos concéntricos de 7 y 8 peldaños',
-        malbim_terraced_7_8_10: 'Malbim · Atrios escalonados con escalinatas de piedra de 7, 8 y 10 peldaños',
+        coplanar_rebbe_rambam: 'Rashi y Radak · Escaleras sin pilares propios',
+        malbim_step_eilim: 'Malbim · Un par de pilares ante cada escalera',
       },
     },
     kinnorStringsEra: {
@@ -1485,8 +1485,8 @@ export const LOCALE_ES = {
     magrefahForm: {
       title: 'Forma y sonidos de la Magrefá (Arajín 10b)',
       options: {
-        hundred_sound_organ: 'Baraita · Órgano de tubos 10 × 10 de cien sonidos',
-        thousand_sound_pipes: 'Shmuel · Caja multihileras 100 × 10 de mil sonidos',
+        hundred_sound_organ: 'Shmuel · Diez orificios, cien sonidos',
+        thousand_sound_pipes: 'Baraita · Mil sonidos',
         bronze_percussion_shovel: 'Rashi · Pesada pala de bronce fundido usada como percusión',
       },
     },
@@ -1548,11 +1548,11 @@ export const LOCALE_ES = {
       },
     },
     hakhelBimahLocation: {
-      title: 'Ubicación de la Bimá de Hakhel (Sotá 41a–b; Tosefta 7:8)',
+      title: 'Ubicación de la Bimá de Hakhel (Sotá 40b–41b; Rambam, Jaguigá 3:3–4)',
       options: {
-        azarah_court: 'Tanna Kamma y Rambam · Tarima de madera erigida en la Azará',
-        ezras_nashim: 'Rav Jisdá y Rashi · Tarima de madera erigida en Ezrat Nashim',
-        har_habayis_plaza: 'R. Eliézer ben Yaakov · Tarima de madera en la explanada de Har HaBayit',
+        ezras_nashim: 'Rav Jisdá y Rambam · En Ezrat Nashim',
+        azarah_court: 'Texto de la Mishná · En la Azará',
+        har_habayis_plaza: 'R. Eliézer ben Yaakov · En Har HaBayit',
       },
     },
     beisHaMokedLambsCorner: {
@@ -1600,10 +1600,10 @@ export const LOCALE_ES = {
       },
     },
     kedushahGradesUlamAltar: {
-      title: 'Grados de santidad entre el Ulam y el Altar (Keilim 1:9)',
+      title: 'Santidad del espacio entre el Ulam y el Altar (Keilim 1:9)',
       options: {
-        ten_grades_tanna_kamma: 'Tanna Kamma · Diez grados de santidad',
-        eleven_grades_r_yose: 'R. Yosé · Undécimo grado que veda el paso a Cohanim sin lavarse manos y pies',
+        ten_grades_tanna_kamma: 'Tanna Kamma y Rambam · Un grado por debajo del Heijal',
+        eleven_grades_r_yose: 'R. Yosé · Igual al Heijal en cinco cosas',
       },
     },
     pesachShabbosFlaying: {

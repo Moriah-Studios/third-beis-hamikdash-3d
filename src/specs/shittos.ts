@@ -1,5 +1,5 @@
-import { AMAH, CHEL, GATE_EILIM, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LISHKOS_RAMCHAL, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, chelStrips, soregRuns } from '../data/dimensions';
-import type { SoregKind } from '../data/dimensions';
+import { AMAH, CHEL, GATE_EILIM, GATES, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LISHKOS_RAMCHAL, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, ULAM, chelStrips, soregRuns } from '../data/dimensions';
+import type { Bounds, SoregKind } from '../data/dimensions';
 import type { ShittahOptions } from '../data/shittos';
 import { SCALE_PIVOT_AMOS } from '../data/units';
 import type { ArchitecturalSpec, MeasureBounds, MeasureSpan, Slab, SpecPrimitive, Wall } from './schema';
@@ -136,6 +136,47 @@ export const NASHIM_STEPS = {
   notch: Math.max(...INNER_GATES.find((g) => g.side === 'east')!.steps.map((b) => b.z[1])) + 0.25,
   treads: Array.from({ length: 16 }, (_, i) => ({ radius: 11.2 + i * 0.62, top: 4.02 - i * (4.02 - 0.30) / 15 })),
 } as const;
+/**
+ * The fifteen steps before Nikanor across the whole width of the court, as Tiferes Yisrael (Yachin on Middos 2:3, 2:5) has them.
+ * The half round stays in the middle, for he too has the steps bulge there. On each side of it the same fifteen steps go on
+ * along the wall, up to `end`. That join is reconstructed. All in amos; the lists run from the top step down.
+ */
+export interface StepWings {
+  /** The middle of the half round, on the outer line of the gate wall, and the face of the wall that the wings lean on. */
+  readonly gateX: number; readonly faceX: number;
+  /** Where the wings end, from the middle line: at the corner chambers, or at the wall of the court. */
+  readonly end: number;
+  /** Ground below the steps. */
+  readonly foot: number;
+  /** For each step: its top, the radius of the half round, and how far the wing reaches east. */
+  readonly steps: readonly { readonly top: number; readonly radius: number; readonly front: number }[];
+  /** Left open down to the ground before the store rooms of the Levi'im (Middos 2:6), by |z|, and how high they are. */
+  readonly doors: readonly (readonly [number, number])[]; readonly doorHeight: number;
+}
+const wings = (plan: Omit<StepWings, 'steps'>, treads: readonly { top: number; radius: number }[], run: number): StepWings =>
+  ({ ...plan, steps: treads.map(({ top, radius }, i) => ({ top, radius, front: plan.faceX + 1 + run * i })) });
+/** The steps of both Second Houses: half an amah high and deep, from the pavement at 6 to Nikanor at 13.5. */
+const secondHouseTreads = Array.from({ length: 15 }, (_, i) => ({ top: 13.5 - i * 0.5, radius: 6 + i * 0.5 }));
+export const STEP_WINGS: Readonly<Record<'bayis_shlishi' | 'bayis_sheni' | 'bayis_sheni_ezra', StepWings>> = {
+  bayis_shlishi: wings({ gateX: 100, faceX: 102.5, end: 43, foot: 0.02, doors: [], doorHeight: 0 }, NASHIM_STEPS.treads, 0.62),
+  bayis_sheni: wings({ gateX: 28, faceX: 28, end: 27.5, foot: 6, doors: [[15.6, 19.4], [21.6, 25.4]], doorHeight: 6 }, secondHouseTreads, 0.5),
+  bayis_sheni_ezra: wings({ gateX: 28, faceX: 28, end: 67.5, foot: 6, doors: [], doorHeight: 0 }, secondHouseTreads, 0.5),
+};
+/** The stretches of a wing that stand on the ground, by |z|, from `from` outward. */
+export function wingSpans({ doors, end }: StepWings, from: number): (readonly [number, number])[] {
+  const cuts = [from, ...doors.flat(), end];
+  return Array.from({ length: cuts.length / 2 }, (_, i) => [cuts[2 * i]!, cuts[2 * i + 1]!] as const);
+}
+/**
+ * The wooden platform of the king for Hakhel (Sotah 7:8), as it stands in both Second Houses on an ordinary day: a square deck
+ * with a rail, and steps on its west. `places` has its middle as [x, z] for each opinion of `hakhelBimahLocation`. At Hakhel
+ * itself the platform is in the middle of its court (`EventSite.bimah` in data/events.ts). On other days the
+ * model keeps it in the Ezras Nashim north of the way to Nikanor, clear of the walks and of the guided journeys. All in amos.
+ */
+export const HAKHEL_PLATFORM = {
+  half: 2.6, plinth: 0.18, deck: 1.8, rail: 1.55, steps: 4, tread: 0.48, stairHalf: 1.35,
+  places: { ezras_nashim: [58, -20], azarah_court: [20, -44], har_habayis_plaza: [212, 40] },
+} as const;
 const [courtWest, courtEast] = EZRAS_NASHIM_THIRD.x;
 const { half: courtHalf, wall: courtWall, height: courtHeight, floor: courtFloor } = EZRAS_NASHIM_THIRD;
 
@@ -244,6 +285,36 @@ const gateEilim = spec('gate_eilim_60', GATE_EILIM.map((b, i) => slab(`gate-ayil
 const lishkosRamchal = spec('lishkos_ramchal', LISHKOS_RAMCHAL.map(({ side: name, plot }) =>
   slab(`lishkos-ramchal-${name}`, 'ramchal_lishkos_hakodesh', 'jerusalemLimestone', plot, 'noFloor')));
 
+/**
+ * Malbim (Yechezkel 40:22, 26, 31, 49): "and its Eilim before them" means two pillars, each one amah by one amah, that stood before
+ * the steps for beauty, one on each side. The steps themselves do not change. Their height is not given. `height` is reconstructed.
+ */
+const ayilHeight = 9;
+const pairBefore = (axis: 'x' | 'z', at: readonly [number, number], inside: number, floor: number): readonly Bounds[] =>
+  signs.map((s) => {
+    const y = [floor, floor + ayilHeight] as const, across = side(s, inside, inside + 1);
+    return axis === 'x' ? { x: at, y, z: across } : { x: across, y, z: at };
+  });
+/** Clear of the cheek walls of the steps, which end 1.05 amos beyond the foot of a gate flight. */
+const gateAyil = ({ side: at, steps }: typeof GATES[number]): readonly Bounds[] => {
+  const { x, y, z } = steps[0]!;
+  const [axis, foot, dir] = at === 'east' ? ['x', x[1], 1] as const : at === 'south' ? ['z', z[1], 1] as const : ['z', z[0], -1] as const;
+  const [near, far] = [foot + dir * 1.35, foot + dir * 2.35];
+  return pairBefore(axis, [Math.min(near, far), Math.max(near, far)], 5.3, y[0]);
+};
+const ulamFoot = ULAM.stairs[0]!;
+export const STEP_EILIM = {
+  /** Those that stand with every reading of the courts. */
+  always: [
+    ...GATES.filter((g) => !(g.inner && g.side === 'east')).flatMap(gateAyil),
+    ...pairBefore('x', [ulamFoot.x[1] + 1, ulamFoot.x[1] + 2], ulamFoot.z[1] + 0.4, ulamFoot.y[0]),
+  ],
+  /** Before the inner east gate. With Ezras Nashim its fifteen steps take the place of this flight. */
+  innerEast: GATES.filter((g) => g.inner && g.side === 'east').flatMap(gateAyil),
+} as const;
+const stepEilim = (id: string, pillars: readonly Bounds[]): ArchitecturalSpec =>
+  spec(id, pillars.map((b, i) => slab(`step-ayil-${i + 1}`, 'ulam_steps', 'jerusalemLimestone', b, 'noFloor')));
+
 export const SHITTAH_SPECS = {
   paroches_offset: curtains,
   yesod_all_round: yesod,
@@ -256,4 +327,6 @@ export const SHITTAH_SPECS = {
   soreg_chel_rear: fence('soreg_chel_rear', 'rear'),
   gate_eilim_60: gateEilim,
   lishkos_ramchal: lishkosRamchal,
+  malbim_step_eilim: stepEilim('malbim_step_eilim', STEP_EILIM.always),
+  malbim_step_eilim_inner_east: stepEilim('malbim_step_eilim_inner_east', STEP_EILIM.innerEast),
 } as const;

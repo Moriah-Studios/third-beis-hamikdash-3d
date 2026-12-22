@@ -812,13 +812,12 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const court = new ShadedFaces();
   layEsplanade(court, parapets, exitHoles);
 
-  // 4a. Coursed facing, sill, pilasters and string course of the outer walls. The Western Wall keeps the plain face
-  // that stands today; only its two corners turn the mouldings.
+  // 4a. Plain coursed facing of the outer walls, as they stand today, under a string course. On the Western Wall the
+  // string course only turns the two corners.
   const slot = proj(ne, se, streamExit);
-  const joint: readonly [number, number] = [runE.len - 44.5, runE.len - 20];
   const ends = (run: WallRun) => ({ start: mitreOf(run, false), stop: mitreOf(run, true) });
   dressWall(facing, runN, ESPLANADE_Y, ends(runN));
-  dressWall(facing, runE, ESPLANADE_Y, { ...ends(runE), blocked: [[slot - 3.4, slot + 3.4], joint], corniceGaps: [[slot - 2.7, slot + 2.7]] });
+  dressWall(facing, runE, ESPLANADE_Y, { ...ends(runE), corniceGaps: [[slot - 2.7, slot + 2.7]] });
   dressWall(facing, runS, ESPLANADE_Y, { ...ends(runS), openings: southApertures.map(({ a, b }) => ({ u0: a, u1: b, y0: gateBotY, y1: gateTopY })) });
   for (const [run, stop] of [[runWestLow, false], [runWestUp, true]] as const) {
     layFacing(facing, run, 0, run.len, ESPLANADE_Y - 1.2);

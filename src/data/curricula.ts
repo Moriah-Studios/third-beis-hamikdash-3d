@@ -239,8 +239,8 @@ export const THREE_TEMPLES: ShiurLesson = {
     {
       title: { en: 'The Mishkan in the Desert', he: 'המשכן במדבר' },
       note: {
-        en: 'The Mishkan was thirty amos long and ten wide and high. It was built of forty-eight gold-covered boards on silver sockets (Shmos 26:15–30), and four coverings were spread over it. Compare Rashi/R’ Nechemyah (uniform amah thickness, flat roof) with Ramban/R’ Yehudah (tapered boards) and Ibn Ezra/Chizkuni (pitched Shipei Ohel roof). It stood in a courtyard of a hundred by fifty amos and could be carried through the desert.',
-        he: 'המשכן היה באורך שלושים אמה, ברוחב עשר אמות ובגובה עשר. הוא נבנה מארבעים ושמונה קרשים מצופי זהב על אדני כסף (שמות כו, טו–ל), וארבעה כיסויים נפרשו מעליו. השוו בין שיטת רש״י ורבי נחמיה (עובי אמה שווה וגג שטוח) לרמב״ן ורבי יהודה (קרשים הולכים ודקים) ולאבן עזרא וחזקוני (שפוי אוהל). הוא עמד בחצר שאורכה מאה אמה ורחבה חמישים, ואפשר היה לשאת אותו במדבר.',
+        en: 'The Mishkan was thirty amos long and ten wide and high. It was built of forty-eight gold-covered boards on silver sockets (Shmos 26:15–30), and four coverings were spread over it. Compare the boards of R’ Nechemyah and Rashi (an even amah thick) with those of R’ Yehudah (narrowing upward), and the goat hair lying on the linen (Rashi) with the goat hair a tefach above it (Netziv). It stood in a courtyard of a hundred by fifty amos and could be carried through the desert.',
+        he: 'המשכן היה באורך שלושים אמה, ברוחב עשר אמות ובגובה עשר. הוא נבנה מארבעים ושמונה קרשים מצופי זהב על אדני כסף (שמות כו, טו–ל), וארבעה כיסויים נפרשו מעליו. השוו בין הקרשים של רבי נחמיה ורש״י (עובי אמה שווה) לקרשים של רבי יהודה (כלים והולכים), ובין יריעות העזים המונחות על השש (רש״י) ליריעות העזים הגבוהות ממנו טפח (נצי״ב). הוא עמד בחצר שאורכה מאה אמה ורחבה חמישים, ואפשר היה לשאת אותו במדבר.',
       },
       era: 'mishkan',
       cameraAmos: { pos: [-93, 16, 22], target: [-113, 7, 5], fov: 55 },

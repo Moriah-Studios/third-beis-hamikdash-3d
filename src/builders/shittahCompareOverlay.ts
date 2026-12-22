@@ -377,11 +377,12 @@ const DRAW: Readonly<Record<ShittahGhostKey, Draw>> = {
     const shiloh = era === 'shiloh';
     const { x0, x1, height } = ERA_LAYOUT.mishkan.tent;
     // The stone walls at Shiloh are two amos thick, so the cloth reaches farther out.
-    const [half, west, east, eave] = shiloh ? [7.5, x0 - 2.5, x1 + 2.35, height + 0.7] : [6.45, x0 - 0.95, x1 + 0.85, height - 0.31];
-    if (b.mishkanRoof === 'ibn_ezra_pitched') {
-      const ridge = height + (shiloh ? 4.5 : 3.89);
-      s.prism('z', [[-half, eave], [half, eave], [0, ridge]], west, east - west);
-    } else s.box(boxOf(west, east, height + (shiloh ? 0.7 : 0.2), height + (shiloh ? 1 : 0.5), -half, half));
+    const [half, west, east] = shiloh ? [7.5, x0 - 2.5, x1 + 2.35] : [6.45, x0 - 0.95, x1 + 0.85];
+    const lie = height + (shiloh ? 0.7 : 0.2);
+    // The Netziv's tefach of air: the goat hair stands that much above the place where it lies for Rashi.
+    const lift = b.mishkanRoof === 'netziv_raised_ohel' ? TEFACH / AMAH : 0;
+    s.box(boxOf(west, east, lie + lift, height + (shiloh ? 1 : 0.5) + lift, -half, half));
+    if (lift) for (const z of [-half, half]) for (const x of [west, east]) s.line([x, lie, z], [x, lie + lift, z]);
   },
   mishkanCourtyardMasach: (s, { b }) => {
     const cx1 = ERA_LAYOUT.mishkan.courtyard.x1;

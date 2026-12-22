@@ -1,6 +1,6 @@
 /**
  * Masonry for the retaining walls and the open courts of the mount, in world metres: a facing whose shade
- * follows the ground, a stepped socle, mouldings and pilasters, a collar of bedrock and talus where the wall
+ * follows the ground, a stepped socle, a string course, a collar of bedrock and talus where the wall
  * meets the hill, and framed paving.
  *
  * Every face carries baked shade as vertex colours, so it costs no light, no texture and no shader of its own.
@@ -290,61 +290,6 @@ function layMoulding(out: ShadedFaces, run: WallRun, u0: number, u1: number, pro
   }
 }
 
-/** Upright pier with a flat band for its capital. A mitred end is left open for the pier on the next wall. */
-function layPier(out: ShadedFaces, run: WallRun, u0: number, u1: number, y0: number, y1: number, o: number, start: End = 'cap', stop: End = 'cap'): void {
-  const capY = y1 - 0.62;
-  const jitter = Math.floor(latticeHash(Math.round(run.courseU(u0) * 3), 11) * 4) / 4;
-  for (const [ya, yb, oa, wide] of [[y0, capY, o, 0], [capY, y1, o + 0.13, 0.13]] as const) {
-    const p = (d: number) => endAt(u0 - (start === 'cap' ? wide : 0), start, -1, d);
-    const q = (d: number) => endAt(u1 + (stop === 'cap' ? wide : 0), stop, 1, d);
-    const side = (d: number, y: number): Vec3 => run.at(d, y, 0);
-    const lowShade = wide ? 1 : 0.86;
-    out.face(
-      [run.at(p(oa), ya, oa), run.at(q(oa), ya, oa), run.at(q(oa), yb, oa), run.at(p(oa), yb, oa)],
-      [plainUv(run, p(oa), ya, jitter), plainUv(run, q(oa), ya, jitter), plainUv(run, q(oa), yb, jitter), plainUv(run, p(oa), yb, jitter)],
-      [weathered(lowShade, run.courseU(u0), ya), weathered(lowShade, run.courseU(u1), ya), weathered(1, run.courseU(u1), yb), weathered(1, run.courseU(u0), yb)],
-      run.outward,
-    );
-    for (const [u, end, sign] of [[p(oa), start, -1], [q(oa), stop, 1]] as const) {
-      if (end !== 'cap') continue;
-      out.face(
-        [side(u, ya), run.at(u, ya, oa), run.at(u, yb, oa), side(u, yb)],
-        [[0, ya / 9.2], [oa / 11.5, ya / 9.2], [oa / 11.5, yb / 9.2], [0, yb / 9.2]],
-        [weathered(0.62, u, ya), weathered(0.84, u, ya), weathered(0.88, u, yb), weathered(0.66, u, yb)],
-        [run.along[0] * sign, 0, run.along[1] * sign],
-      );
-    }
-    if (wide) {
-      out.face(
-        [run.at(p(0), ya, 0), run.at(q(0), ya, 0), run.at(q(oa), ya, oa), run.at(p(oa), ya, oa)],
-        [plainUv(run, p(0), 0), plainUv(run, q(0), 0), plainUv(run, q(oa), oa), plainUv(run, p(oa), oa)],
-        [[0.5, 0.49, 0.46], [0.5, 0.49, 0.46], [0.66, 0.65, 0.62], [0.66, 0.65, 0.62]],
-        [0, -1, 0],
-      );
-    }
-  }
-}
-
-/** The recessed wall between two pilasters, darker in its corners and under the string course. */
-function layBay(out: ShadedFaces, run: WallRun, u0: number, u1: number, y0: number, y1: number): void {
-  const edge = Math.min(0.55, (u1 - u0) / 3);
-  const us = [u0, u0 + edge, u1 - edge, u1], ys = [y0, y0 + 0.7, y1 - 1.5, y1];
-  const seed = Math.round(run.courseU(u0) * 2);
-  const du = Math.floor(latticeHash(seed, 3) * 4) / 4, dv = Math.floor(latticeHash(seed, 9) * 4) / 4;
-  const shade = (i: number, j: number): number => (i === 0 || i === 3 ? 0.72 : 0.96) * (j === 0 ? 0.82 : j === 3 ? 0.66 : 1);
-  for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 3; j++) {
-      const quad = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const;
-      out.face(
-        quad.map(([p, q]) => run.at(us[p]!, ys[q]!, 0)),
-        quad.map(([p, q]) => plainUv(run, us[p]!, ys[q]!, du, dv)),
-        quad.map(([p, q]) => weathered(shade(p, q), run.courseU(us[p]!), ys[q]!)),
-        run.outward,
-      );
-    }
-  }
-}
-
 /** One stretch of the stepped socle: its courses from the lowest and widest to the highest, as [top, out]. */
 export interface SocleStep { readonly u0: number; readonly u1: number; readonly courses: readonly Uv[]; readonly bottom: number }
 
@@ -459,9 +404,6 @@ export function laySocleCorner(out: ShadedFaces, p: WallRun, pStop: boolean, q: 
 
 /** The string course that caps a retaining wall starts this far below the court on top of it. */
 export const CORNICE_DROP = 1.92;
-/** Ledge from which the pilasters rise, below the court. On the southern wall it clears the lintels of the Chuldah gates. */
-const SILL_DROP = [9.22, 8.47] as const;
-const PILASTER = { width: 1.5, out: 0.42, pitch: 4.6 } as const;
 const corniceProfile = (crest: number): Uv[] => {
   const foot = crest - CORNICE_DROP;
   return [
@@ -469,72 +411,36 @@ const corniceProfile = (crest: number): Uv[] => {
     [foot + 1.24, 0.88], [foot + 1.36, 0.98], [foot + 1.62, 0.98], [crest - 0.03, 0],
   ];
 };
-const sillProfile = (crest: number): Uv[] => {
-  const [foot, top] = [crest - SILL_DROP[0], crest - SILL_DROP[1]];
-  return [[foot, 0], [foot + 0.12, 0.54], [foot + 0.36, 0.6], [top, 0]];
-};
-const pierSpan = (crest: number): [number, number] => [crest - SILL_DROP[1] - 0.45, crest - CORNICE_DROP + 0.17];
-
 type Spans = readonly (readonly [number, number])[];
 export interface WallDress {
   readonly start: End;
   readonly stop: End;
-  /** Stretches that stay plain, without sill and pilasters. */
-  readonly blocked?: Spans;
   readonly corniceGaps?: Spans;
   readonly openings?: readonly Opening[];
 }
 
 /**
- * Lay the whole outer face of a retaining wall whose court is at `crest`: coursed facing below, flat pilasters over a
- * sloped ledge above, and a string course at the top. This is the known Herodian treatment of such a wall
- * (Me'aras HaMachpelah in Chevron still stands with it).
+ * Lay the whole outer face of a retaining wall whose court is at `crest`: plain coursed ashlar from the ground up, and a
+ * string course that closes it at the top. The flat pilasters of Me'aras HaMachpelah belong to the upper wall that Herod
+ * built, and stand on Bayis Sheni (`wallPiers` in templeEras.ts). The outer walls of today have none
+ * in view, and no source gives any to the foundation of the Third House.
  */
-export function dressWall(out: ShadedFaces, run: WallRun, crest: number, { start, stop, blocked = [], corniceGaps = [], openings = [] }: WallDress): void {
-  const free = (gaps: Spans): [number, number][] => {
-    const spans: [number, number][] = [];
-    let from = 0;
-    for (const [g0, g1] of [...gaps].sort((p, q) => p[0] - q[0])) {
-      if (g0 > from) spans.push([from, g0]);
-      from = Math.max(from, g1);
-    }
-    if (from < run.len) spans.push([from, run.len]);
-    return spans;
-  };
-  const startOf = (u: number): End => (u === 0 ? start : 'cap');
-  const stopOf = (u: number): End => (u === run.len ? stop : 'cap');
-  for (const [u0, u1] of free(corniceGaps)) layMoulding(out, run, u0, u1, corniceProfile(crest), startOf(u0), stopOf(u1));
-  // Pilasters need the sill well above the ground, so they stop where the ridge rises.
-  const [sillFoot, sillTop] = [crest - SILL_DROP[0], crest - SILL_DROP[1]];
-  const ridge: [number, number][] = [];
-  for (let u = 0; u < run.len; u += 2) if (run.groundOver(u, Math.min(run.len, u + 2)).max > sillFoot - 2.4) ridge.push([u, Math.min(run.len, u + 2)]);
-  const zones = free([...blocked, ...ridge]).filter(([u0, u1]) => u1 - u0 > 9);
-  const [pierFoot, pierHead] = pierSpan(crest);
-  for (const [u0, u1] of zones) {
-    layMoulding(out, run, u0, u1, sillProfile(crest), startOf(u0), stopOf(u1));
-    const [w0, w1] = [u0 === 0 ? 2.4 : 2, u1 === run.len ? 2.4 : 2];
-    layPier(out, run, u0, u0 + w0, pierFoot, pierHead, PILASTER.out, startOf(u0), 'cap');
-    layPier(out, run, u1 - w1, u1, pierFoot, pierHead, PILASTER.out, 'cap', stopOf(u1));
-    const clear = u1 - w1 - u0 - w0 + PILASTER.width;
-    const n = Math.max(1, Math.round(clear / PILASTER.pitch));
-    const pitch = clear / n;
-    for (let i = 0; i < n; i++) {
-      const left = u0 + w0 + i * pitch, right = left + pitch - PILASTER.width;
-      layBay(out, run, left, right, sillTop, crest - CORNICE_DROP);
-      if (i + 1 < n) layPier(out, run, right, right + PILASTER.width, pierFoot, pierHead, PILASTER.out);
-    }
-    layFacing(out, run, u0, u1, sillFoot, openings);
+export function dressWall(out: ShadedFaces, run: WallRun, crest: number, { start, stop, corniceGaps = [], openings = [] }: WallDress): void {
+  const spans: [number, number][] = [];
+  let from = 0;
+  for (const [g0, g1] of [...corniceGaps].sort((p, q) => p[0] - q[0])) {
+    if (g0 > from) spans.push([from, g0]);
+    from = Math.max(from, g1);
   }
-  for (const [u0, u1] of free(zones)) layFacing(out, run, u0, u1, crest - 1.2, openings);
+  if (from < run.len) spans.push([from, run.len]);
+  for (const [u0, u1] of spans) layMoulding(out, run, u0, u1, corniceProfile(crest), u0 === 0 ? start : 'cap', u1 === run.len ? stop : 'cap');
+  layFacing(out, run, 0, run.len, crest - 1.2, openings);
 }
 
-/** Turn the mouldings of a dressed wall a short way round its corner, onto a wall that is plain. */
+/** Turn the string course of a dressed wall a short way round its corner, onto a wall that has none. */
 export function dressReturn(out: ShadedFaces, run: WallRun, crest: number, stop: boolean, mitre: End): void {
-  const span = (w: number): [number, number] => (stop ? [run.len - w, run.len] : [0, w]);
-  const ends: [End, End] = stop ? ['cap', mitre] : [mitre, 'cap'];
-  layMoulding(out, run, ...span(2.9), corniceProfile(crest), ...ends);
-  layMoulding(out, run, ...span(2.7), sillProfile(crest), ...ends);
-  layPier(out, run, ...span(2.4), ...pierSpan(crest), PILASTER.out, ...ends);
+  const [u0, u1] = stop ? [run.len - 2.9, run.len] : [0, 2.9];
+  layMoulding(out, run, u0, u1, corniceProfile(crest), stop ? 'cap' : mitre, stop ? mitre : 'cap');
 }
 
 /**

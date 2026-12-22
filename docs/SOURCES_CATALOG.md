@@ -263,7 +263,7 @@ The broad stair rises from court level at Y = 4 to the House floor at Y = 10.
 **12 risers × ½ amah · 6 amos or 2.88 m total**
 
 - Yechezkel 40:49 — The Hebrew verse mentions steps without giving their number.
-- Rambam, Hilchos Beis HaBechirah 4:10 and 6:3 — Counts twelve steps leading to the Ulam.
+- Rambam, Hilchos Beis HaBechirah 6:4 — Counts twelve steps leading to the Ulam.
 - Mishnah Middos 3:6 — Counts twelve steps with half-amah risers in the earlier approach.
 - Rashi on Yechezkel 40:49 — Supplies twelve steps in his explanation of the ascent.
 
@@ -286,7 +286,7 @@ A broad front rises above the narrower House. Five projecting beams step out ove
 | **Amaltara · five projecting beams**<br>Model spans 16–24 amos · 7.68–11.52 m | Mishnah Middos 3:7 — Each overhangs its predecessor by an amah at either end.<br>Rambam, Hilchos Beis HaBechirah 4:8 — Describes stone courses between the beams above a twenty-amah opening. |
 | **Gilded jambs, pilasters and upper façade** | Yechezkel 41:25–26 — Describes woodwork, palms and windows at the porch. The blind arches, lattices and rosette pattern are artistic additions. |
 
-**Reading used here.** The model narrows the opening to fourteen amos and adapts the lintels to fit. The cedar finish, gold edging and upper window pattern are illustrative.
+**Reading used here.** The opening is fourteen amos wide, as Rashi and Radak read Yechezkel 40:48, and the lintels are fitted to it. A control opens it to the twenty amos of Middos 3:7 and the Rambam. The cedar finish, gold edging and upper window pattern are illustrative.
 
 <a id="yachin_boaz"></a>
 
@@ -344,7 +344,7 @@ The porch lies between the columns and the Heichal doors. Two bread tables flank
 - Rambam, Hilchos Beis HaBechirah 4:5 — Includes the porch and its walls in the earlier transverse section.
 - Rambam, Hilchos Beis HaBechirah 4:8 — Gives a forty-amah entrance height and describes the open front.
 
-**Reading used here.** Bayis Sheni has the twenty-amah opening of Middos 3:7. In Bayis Shlishi, two three-amah shoulders leave fourteen amos clear. Both models show the five lintels, cedar ties, gold chains and crowns.
+**Reading used here.** Bayis Sheni has the twenty-amah opening of Middos 3:7. In Bayis Shlishi, two three-amah shoulders leave fourteen amos clear, and a control shows the twenty amos of the Rambam there too. Both models show the five lintels, cedar ties, gold chains and crowns.
 
 <a id="heichal_doors"></a>
 
@@ -1105,7 +1105,7 @@ Three priests tend the wood and embers with billets and a rake. The largest fire
 - Bavli Yoma 45a — Records differing counts of daily arrangements.
 - Rambam, Hilchos Temidin UMusafin 2:1–9 — Gives three daily arrangements and leaves the third location open.
 - Mishnah Tamid 4:1 — One Kohen receives the blood of the daily lamb in a Mizrak and dashes it at the corners of the altar.
-- Rambam, Hilchos Temidin UMusafin 1:9, 6:4 — Rules the same for the morning and the afternoon Tamid: one Kohen receives the blood and brings it to the altar himself.
+- Rambam, Hilchos Temidin UMusafin 4:6, 4:8 — Rules the same for the morning and the afternoon Tamid: one Kohen receives the blood and brings it to the altar himself.
 
 **Reading used here.** Fire sizes, the northwest position, moving sparks, colours and the three simultaneous work poses belong to the film. For the Tamid a single Kohen walks the blood to the altar; the row of Kohanim who pass bowls is only for the Korban Pesach.
 
@@ -1134,7 +1134,7 @@ Pairs of Kohanim carry bowls at the northern tables, inside the north gate, in t
 - Bavli Zevachim 14b — Mentions the bowl that is passed from Kohen to Kohen in the Pesach service (nayid purta).
 - Rambam, Hilchos Korban Pesach 1:13–14 — Describes the rows of Kohanim who receive the full bowl and hand back the empty one, in the Pesach service.
 - Mishnah Tamid 4:1 — In the daily Tamid one Kohen receives the blood in a Mizrak and walks it to the altar.
-- Rambam, Hilchos Temidin UMusafin 1:9, 6:4 — The same law for the daily offerings: the Kohen who receives the blood brings it to the altar himself.
+- Rambam, Hilchos Temidin UMusafin 4:6, 4:8 — The same law for the daily offerings: the Kohen who receives the blood brings it to the altar himself.
 
 **Reading used here.** The eight two-handed carrying poses illustrate vessel transport by one Kohen at a time. For the Tamid and the ordinary offerings of an individual a single Kohen receives the blood in a Mizrak and walks it straight to the Mizbeach; passing it down a shurah (the full bowl forward, the empty one back, silver and gold in separate rows) was unique to the Korban Pesach. Tamid 3:4 refers only to bringing out the 93 vessels from Lishkas HaKeilim. The stations do not reenact the entire Pesach sequence.
 

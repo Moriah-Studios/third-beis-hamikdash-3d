@@ -14,12 +14,13 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, KEVESH, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, WATER_PATH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
-import type { SoregKind, SoregRun, Vec3 } from '../data/dimensions';
+import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, HEICHAL, KEVESH, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, WATER_PATH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import type { Bounds, SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
-import { CEDAR_ALTAR as CEDAR_ALTAR_SIZE, EZRAS_NASHIM_THIRD, NASHIM_STEPS, vesselTurns } from '../specs/shittos';
+import { CEDAR_ALTAR as CEDAR_ALTAR_SIZE, EZRAS_NASHIM_THIRD, NASHIM_STEPS, STEP_EILIM, STEP_WINGS, vesselTurns } from '../specs/shittos';
+import { buildStepWings } from './stepWings';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly } from '../engine/visibility';
@@ -31,7 +32,7 @@ import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronPoles, setAronZerCrown, setBazichimPlacement, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setLechemShape, setMagrefahForm, setMenorahBase, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanMisgeres, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
-import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
+import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, buildUlamPortal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -88,13 +89,13 @@ function eastRamp(w: Workshop): void {
   });
 }
 
-/** Yechezkel 41:22: 2 × 2 × 3 amos wooden-core incense altar wholly overlaid with pure gold (Chagigah 27a; Radak & Malbim; Beis HaBechirah 1:12 — zero exposed bare wood in the Heichal). Its size is shared with the walkers' ground. */
+/** Yechezkel 41:22: 2 × 2 × 3 amos wooden-core incense altar wholly overlaid with pure gold (Chagigah 27a; Radak & Malbim), so no bare wood shows in the Heichal. Its size is shared with the walkers' ground. */
 const CEDAR_ALTAR = { ...CEDAR_ALTAR_SIZE, horn: [0.27, 0.42, 0.27] as Vec3 };
 function cedarAltar(w: Workshop): void {
   const { m } = w;
   const { size, height, horn } = CEDAR_ALTAR;
   const [x, floor, z] = MIZBEACH_HAZAHAV.position;
-  // Chagigah 27a ("וכי של עץ היה והלא מצופה זהב היה?") & Beis HaBechirah 1:12: wooden core wholly overlaid with pure gold.
+  // Chagigah 27a ("וכי של עץ היה והלא מצופה זהב היה?"): wooden core wholly overlaid with pure gold.
   const bodyGold = m.pureGold;
   const gold = m.pureGold;
   const g = w.section('Yechezkel gold-overlaid incense altar', 'mizbeach_hazahav', [x, floor, z]);
@@ -1013,7 +1014,14 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-taim-row': ({ taimPlan, lionFootprint }) => !(taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper'),
   'sheni-taim-nested': ({ taimPlan, lionFootprint }) => taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper',
   'sheni-azarah-13-gates': (opts) => ((opts as ShittahOptions & { sheniAzarahGates?: 'middos_7' | 'abba_yosi_13' }).sheniAzarahGates ?? 'middos_7') === 'abba_yosi_13',
-  'mishkan-yerios-inside': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'ramban_inside',
+  'mishkan-linen-rashi': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'rashi_outside',
+  'mishkan-linen-r-yehudah': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'r_yehudah_to_sockets',
+  'mishkan-hair-rashi': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'rashi_outside',
+  'mishkan-hair-rashi-raised': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'rashi_outside',
+  'mishkan-hair-r-yehudah': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'r_yehudah_to_sockets',
+  'mishkan-hair-r-yehudah-raised': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'r_yehudah_to_sockets',
+  'mishkan-roof-flat': ({ mishkanRoof }) => mishkanRoof === 'rashi_flat',
+  'mishkan-roof-raised': ({ mishkanRoof }) => mishkanRoof === 'netziv_raised_ohel',
   'rishon-ten-active': ({ rishonTenVessels }) => rishonTenVessels === 'all_ten_active',
   'rishon-ten-moshe-only': ({ rishonTenVessels }) => rishonTenVessels === 'moshe_only',
   'sheni-soreg-limestone': ({ soregMaterial }) => soregMaterial === 'limestone_lattice',
@@ -1022,6 +1030,8 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-paroches-single': ({ sheniParochesCount }) => sheniParochesCount === 'r_yose_single',
   'mishkan-cover-two': ({ mishkanRamTachash }) => mishkanRamTachash === 'two_coverings',
   'mishkan-cover-composite': ({ mishkanRamTachash }) => mishkanRamTachash === 'single_composite',
+  'mishkan-cover-two-raised': ({ mishkanRamTachash }) => mishkanRamTachash === 'two_coverings',
+  'mishkan-cover-composite-raised': ({ mishkanRamTachash }) => mishkanRamTachash === 'single_composite',
   'mishkan-klaim-woven': ({ mishkanKlaimWeave }) => mishkanKlaimWeave === 'woven_linen',
   'mishkan-klaim-mesh': ({ mishkanKlaimWeave }) => mishkanKlaimWeave === 'netted_mesh',
   'rishon-yam-square-cyl': ({ yamShelShlomoShape }) => yamShelShlomoShape === 'square_cylinder',
@@ -1030,8 +1040,9 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'rishon-yb-inside': ({ yachinBoazPlacement }) => yachinBoazPlacement === 'inside_ulam',
   'sheni-maakeh-four': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
   'sheni-maakeh-four-taper': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
-  'sheni-nikanor-convex': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'convex_drum',
-  'sheni-nikanor-concave': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'concave_bowl',
+  'sheni-nikanor-full-width': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'tiferes_full_width',
+  'sheni-singers-round': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'convex_drum',
+  'sheni-singers-wide': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'tiferes_full_width',
   'mishkan-second-aron': ({ mishkanTwoAronos }) => mishkanTwoAronos === 'two_aronos',
   'mishkan-michbar-exterior': ({ mishkanMichbar }) => mishkanMichbar === 'rashi_exterior_net',
   'mishkan-michbar-exterior-10': ({ mishkanMichbar }) => mishkanMichbar === 'rashi_exterior_net',
@@ -1048,7 +1059,7 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'rishon-mechonot-rashi': ({ rishonMechonotProportions }) => rishonMechonotProportions === 'rashi_stepped_collar',
   'rishon-mechonot-ralbag': ({ rishonMechonotProportions }) => rishonMechonotProportions === 'ralbag_cubic_frame',
   'rishon-yatzia-spiral': ({ rishonYatziaStairs }) => rishonYatziaStairs === 'spiral_lulim',
-  'rishon-yatzia-nested': ({ rishonYatziaStairs }) => rishonYatziaStairs === 'nested_flights',
+  'rishon-yatzia-hatches': ({ rishonYatziaStairs }) => rishonYatziaStairs === 'radak_arubah',
   'sheni-haetz-shared-roof': ({ lishkasHaEtzLayout }) => lishkasHaEtzLayout === 'shared_roof_rear',
   'sheni-moked-pishpesh': ({ beisHaMokedPishpesh }) => beisHaMokedPishpesh === 'dawn_wicket_pishpesh',
   'sheni-pinchas-gatehouse-bays': ({ pinchasChavitinPlacement }) => pinchasChavitinPlacement === 'nikanor_gatehouse_bays',
@@ -1171,57 +1182,10 @@ function ezrasNashimStepsConvex(kit: Kit): void {
   }
 }
 
-/** 15 recessed concave semicircular marble steps curving westward into the inner-east gate threshold (Middos 2:5). */
-function ezrasNashimStepsConcave(kit: Kit): void {
-  const x0 = EZRAS_NASHIM_THIRD.x[0];
-  const { treads } = NASHIM_STEPS;
-  const outerR = treads[15]!.radius;
-  const cx = x0 + outerR;
-  const concaveSlice = (rIn: number, y0: number, height: number): THREE.BufferGeometry => {
-    const shape = new THREE.Shape();
-    shape.moveTo(x0, -outerR);
-    shape.lineTo(cx, -outerR);
-    shape.lineTo(cx, -rIn);
-    shape.absarc(cx, 0, rIn, -Math.PI / 2, -Math.PI * 1.5, true);
-    shape.lineTo(cx, outerR);
-    shape.lineTo(x0, outerR);
-    shape.closePath();
-    return new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 32 })
-      .rotateX(-Math.PI / 2)
-      .translate(0, y0, 0);
-  };
-  let prevY = 0.02;
-  for (let step = 15; step >= 0; step--) {
-    const yTop = treads[step]!.top;
-    const rIn = 10.5 + (15 - step) * 0.62;
-    const gilded = step > 0 && step % 5 === 0;
-    const h = Math.max(0.06, yTop - prevY);
-    if (gilded) {
-      const bodyH = Math.max(0.02, h - 0.08);
-      kit.add('shish', concaveSlice(rIn, prevY, bodyH));
-      kit.add('gold', concaveSlice(rIn - 0.04, prevY + bodyH, 0.08));
-    } else {
-      kit.add('shish', concaveSlice(rIn, prevY, h));
-    }
-    prevY = yTop;
-  }
-  // Flush arched culvert mouth at the base of the lowest concave step where the Mayim Yotzim stream (z = 3.0) emerges.
-  {
-    const rLowest = 10.5;
-    const zStream = 3.0;
-    const xCulv = cx - Math.sqrt(rLowest * rLowest - zStream * zStream);
-    const halfStream = 0.55;
-    for (const s of signs) {
-      kit.box('shish', xCulv - 0.55, xCulv + 0.24, 0.02, 0.34, zStream + (s < 0 ? -0.90 : halfStream), zStream + (s < 0 ? -halfStream : 0.90));
-    }
-    kit.quad('dark', [
-      [xCulv + 0.16, 0.09, zStream - halfStream],
-      [xCulv + 0.16, 0.09, zStream + halfStream],
-      [xCulv + 0.16, 0.33, zStream + halfStream],
-      [xCulv + 0.16, 0.33, zStream - halfStream],
-    ], [xCulv + 1, 0.2, zStream]);
-    kit.box('gold', xCulv + 0.20, xCulv + 0.27, 0.31, 0.40, zStream - 0.13, zStream + 0.13);
-  }
+/** The fifteen steps go on along the wall to the corner chambers on both sides of the half round (Tiferes Yisrael on Middos 2:3, 2:5). */
+function ezrasNashimStepWings(kit: Kit): void {
+  const lip = (index: number): number => (index > 0 && index % 5 === 0 ? 0.08 : 0);
+  buildStepWings(STEP_WINGS.bayis_shlishi, (g, _index, isLip) => kit.add(isLip ? 'gold' : 'shish', g), lip);
 }
 
 /**
@@ -1248,40 +1212,6 @@ function chelRampartWall(kit: Kit, kind: SoregKind): void {
       kit.slab('kachal', axis, [v - 0.78, v + 0.78], [wallH + 1.35, wallH + 1.65], [t0 - 0.30, t1 + 0.30]);
     }
   }
-}
-
-/**
- * Radak (Yechezkel 40:48–49): 14-amah Ulam portal framed by twin 3-amah carved limestone portal jamb cheeks
- * (`z = ±7..±10`, full doorway height) and twin freestanding flanking `amudim` columns at the Ulam doorway (`x = -55..-50`).
- */
-function ulamPortal14(kit: Kit): void {
-  const floor = LEVELS.sanctuary; // 10
-  const head = ULAM.opening.y[1]; // 50
-  const xIn = ULAM.facade.x[0]; // -55
-  const xOut = ULAM.facade.x[1]; // -50
-  for (const s of signs) {
-    const [z0, z1] = s < 0 ? [-10.0, -7.0] : [7.0, 10.0];
-    // Twin 3-amah carved limestone portal jamb cheeks spanning full doorway height & proud of facade face
-    kit.chamferBox('limestone', xIn - 0.14, xOut + 0.62, floor, head, z0, z1, 0.08);
-    kit.chamferBox('shish', xIn - 0.20, xOut + 0.72, floor, floor + 1.25, z0 - 0.08, z1 + 0.08, 0.06);
-    kit.chamferBox('shish', xIn - 0.20, xOut + 0.72, head - 1.25, head, z0 - 0.08, z1 + 0.08, 0.06);
-    // Vertical carved pilaster strips & gilded borders framing the inner 3-amah cheek faces
-    kit.chamferBox('gold', xIn - 0.18, xOut + 0.76, floor + 1.25, head - 1.25, s < 0 ? -7.26 : 7.0, s < 0 ? -7.0 : 7.26, 0.04);
-    kit.chamferBox('shish', xOut + 0.56, xOut + 0.80, floor + 1.25, head - 1.25, s < 0 ? -9.4 : 7.6, s < 0 ? -7.6 : 9.4, 0.05);
-    // Twin freestanding flanking amudim columns seated right inside the Ulam doorway embrasure (x = -52.5, z = ±6.15, clear of stream at z = 3)
-    const cz = s * 6.15;
-    const cx = -52.5;
-    kit.chamferBox('kachal', cx - 0.98, cx + 0.98, floor, floor + 0.45, cz - 0.98, cz + 0.98, 0.05);
-    kit.chamferBox('shish', cx - 0.86, cx + 0.86, floor + 0.45, floor + 1.05, cz - 0.86, cz + 0.86, 0.06);
-    kit.add('shish', new THREE.CylinderGeometry(0.68, 0.78, head - floor - 3.6, 20).translate(cx, floor + 1.05 + (head - floor - 3.6) / 2, cz));
-    // Molded necking ring, lotus bell capital & gilded abacus crowning each flanking amud
-    kit.add('gold', new THREE.TorusGeometry(0.72, 0.09, 8, 20).rotateX(Math.PI / 2).translate(cx, head - 2.55, cz));
-    kit.add('gold', new THREE.CylinderGeometry(1.06, 0.70, 1.55, 20).translate(cx, head - 1.78, cz));
-    kit.chamferBox('shish', cx - 1.12, cx + 1.12, head - 1.0, head - 0.15, cz - 1.12, cz + 1.12, 0.06);
-  }
-  // Carved limestone & marble lintel architrave bridging the twin 3-amah cheek shoulders
-  kit.chamferBox('shish', xIn - 0.16, xOut + 0.78, head - 0.15, head + 0.85, -10.15, 10.15, 0.08);
-  kit.chamferBox('gold', xOut + 0.72, xOut + 0.92, head + 0.12, head + 0.48, -10.0, 10.0, 0.04);
 }
 
 /**
@@ -1414,11 +1344,12 @@ function buildEzekielStreamWide(
 /**
  * Radak (Yechezkel 41:25 — "ve'av etz el pnei ha'ulam meihachutz"): monumental projecting carved Lebanon cedar
  * canopy cornice beam supported by six stepped sculpted corbel brackets crowning the outer Bayis Shlishi Ulam portal.
+ * `door` is half the width of the doorway below it.
  */
-function avEtzCornice(kit: Kit): void {
+function avEtzCornice(kit: Kit, door: number): void {
   const face = ULAM.facade.x[1]; // -50
   const head = ULAM.opening.y[1]; // 50 (LEVELS.sanctuary + 40)
-  const span = 11.6;
+  const span = door + 4.6;
   // Main projecting carved Lebanon cedar canopy beam clearing the portal & lower amaltra beams.
   kit.chamferBox('cedar', face + 0.72, face + 3.55, head - 0.55, head + 2.15, -span, span, 0.12);
   // Stepped overhanging carved cedar cornice crown & drip mouldings.
@@ -1426,17 +1357,20 @@ function avEtzCornice(kit: Kit): void {
   kit.chamferBox('gold', face + 3.48, face + 3.70, head - 0.52, head - 0.26, -span - 0.08, span + 0.08, 0.04);
   kit.chamferBox('gold', face + 4.02, face + 4.24, head + 2.82, head + 3.10, -span - 0.64, span + 0.64, 0.04);
   // Decorative gilded rosette frieze across the outer carved cedar fascia.
-  for (let i = 0; i < 11; i++) {
-    const rz = -10.2 + (i * 20.4) / 10;
+  const rosettes = Math.round((span - 1.4) / 1.02);
+  for (let i = 0; i <= rosettes; i++) {
+    const rz = (span - 1.4) * ((2 * i) / rosettes - 1);
     kit.put('rosette', [face + 3.56, head + 0.80, rz], { ry: Math.PI / 2, s: 0.42 });
   }
   // Underside coffer ribs along the projecting cedar soffit.
-  for (let z = -10.5; z <= 10.5; z += 2.1) {
+  const ribs = Math.round((span - 1.1) / 1.05);
+  for (let i = 0; i <= ribs; i++) {
+    const z = (span - 1.1) * ((2 * i) / ribs - 1);
     kit.box('cedar', face + 0.90, face + 3.35, head - 0.85, head - 0.55, z - 0.16, z + 0.16);
   }
-  // Six stepped & scroll-curved carved Lebanon cedar corbel brackets on the flanking portal piers (|z| >= 8.2, clear of doorway |z| <= 7).
+  // Six stepped & scroll-curved carved Lebanon cedar corbel brackets beside the doorway.
   for (const s of signs) {
-    for (const cz of [8.2, 9.8, 11.2]) {
+    for (const cz of [door + 1.2, door + 2.8, door + 4.2]) {
       const z0 = s * cz - 0.42;
       const z1 = s * cz + 0.42;
       // Stepped corbel profile descending from y = head - 0.55 down to head - 4.35, anchored flush to the portal face.
@@ -1456,77 +1390,84 @@ function avEtzCornice(kit: Kit): void {
 }
 
 /**
- * Malbim (Yechezkel 40:22–49): sculpted stepped marble terrace aprons & gilded threshold cheek balustrades
- * accentuating the ascending three-tier court elevations at the Outer Court (7-step), Inner Court (8-step),
- * and Sanctuary Ulam (10-amah terraced ascent) transitions.
+ * Malbim (Yechezkel 40:22, 26, 31, 49): two pillars of one amah by one amah with palms on them, before the steps, "one on each side".
+ * `STEP_EILIM` in specs/shittos.ts has their places. The steps stay as they are. Their height is reconstructed.
  */
-function malbimTerracedAprons(kit: Kit): void {
-  // Helper for gate-axis stepped terrace wings flanking the central 10-amah stair run (|q| ∈ [5.1, 9.6]).
-  const gateApron = (side: 'east' | 'north' | 'south', face: number, floor: number, steps: number): void => {
-    const dir = side === 'north' ? -1 : 1;
-    const axis: 'x' | 'z' = side === 'east' ? 'z' : 'x';
-    const dSpan = (d0: number, d1: number): [number, number] => {
-      const a = dir * (face - d1);
-      const b = dir * (face - d0);
-      return [Math.min(a, b), Math.max(a, b)];
-    };
-    const put = (mat: 'shish' | 'kachal' | 'gold' | 'limestone', q0: number, q1: number, y0: number, y1: number, d0: number, d1: number): void => {
-      const [da, db] = dSpan(d0, d1);
-      kit.slab(mat, axis, [q0, q1], [y0, y1], [da, db]);
-    };
-    // Proud carved marble & gilded threshold terrace band at the summit of each gate ascent.
-    put('shish', -9.8, 9.8, floor - 0.04, floor + 0.12, -0.1, 1.45);
-    put('gold', -9.6, 9.6, floor + 0.12, floor + 0.18, 0.05, 0.38);
-    // Twin stepped marble terrace wings + blue-marble plinth borders & gilded newel cheek finials flanking the stairs.
+function stepEilim(kit: Kit, pillars: readonly Bounds[], source: (pillar: Bounds) => string): void {
+  for (const pillar of pillars) kit.about(source(pillar), () => {
+    const { x, y: [y0, y1], z } = pillar;
+    const foot = [...x, ...z] as const;
+    kit.chamferBox('limestone', x[0], x[1], y0, y1 - 0.5, z[0], z[1], 0.05);
+    kit.ring('shish', foot, y0, [[0, 0], [0.14, 0], [0.14, 0.5], [0.05, 0.62], [0, 0.62]]);
+    kit.ring('shish', foot, y1 - 1.1, [[0, 0], [0.06, 0.1], [0.06, 0.25], [0.2, 0.6], [0, 0.6]]);
+    kit.chamferBox('shish', x[0] - 0.22, x[1] + 0.22, y1 - 0.5, y1, z[0] - 0.22, z[1] + 0.22, 0.05);
+    const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
     for (const s of signs) {
-      const [qIn, qOut] = s < 0 ? [-9.6, -5.05] : [5.05, 9.6];
-      const [cheekA, cheekB] = s < 0 ? [-9.85, -9.15] : [9.15, 9.85];
-      for (let i = 0; i < steps; i++) {
-        const yTop = floor - (steps - 1 - i) * 0.5;
-        const yBot = floor - steps * 0.5 - 0.05;
-        const d0 = i - steps;
-        const d1 = d0 + 1.02;
-        put('shish', qIn, qOut, yBot, yTop, d0, d1);
-        put('kachal', qIn, qOut, yTop - 0.08, yTop + 0.02, d0, d0 + 0.22);
-        put('limestone', cheekA, cheekB, yBot, yTop + 1.15, d0, d1);
-        put('shish', cheekA - 0.08, cheekB + 0.08, yTop + 1.15, yTop + 1.38, d0 - 0.04, d1 + 0.04);
-      }
-      // Corner terrace newel piers at the foot and head of each wing balustrade.
-      for (const [nd, ny] of [[-steps - 0.35, floor - steps * 0.5], [0.45, floor]] as const) {
-        put('shish', cheekA - 0.16, cheekB + 0.16, ny - 0.05, ny + 1.75, nd - 0.45, nd + 0.45);
-        put('gold', cheekA - 0.10, cheekB + 0.10, ny + 1.75, ny + 1.98, nd - 0.36, nd + 0.36);
-      }
+      kit.put('palm', [cx, y0 + 0.75, (s < 0 ? z[0] : z[1]) - s * 0.01], { ry: s < 0 ? Math.PI : 0, s: [0.21, 0.66, 0.4] });
+      kit.put('palm', [(s < 0 ? x[0] : x[1]) - s * 0.01, y0 + 0.75, cz], { ry: (s * Math.PI) / 2, s: [0.21, 0.66, 0.4] });
     }
-  };
+  });
+}
 
-  // 1. Outer Court (7-step) approaches on East, North, and South gates.
-  for (const side of ['east', 'north', 'south'] as const) gateApron(side, 250, LEVELS.outer, 7);
-  // 2. Inner Court (8-step) approaches on East, North, and South gates.
-  for (const side of ['east', 'north', 'south'] as const) gateApron(side, 100, LEVELS.inner, 8);
+/**
+ * Malbim (Yechezkel 41:16–20): Keruvim and palms go from the ground to above the doorway. Higher up the wall carries "measures".
+ * These boards of gold cover the reliefs of the upper wall. The squares and lozenges on them are reconstructed.
+ */
+const PANEL = { from: LEVELS.sanctuary + 24.32, to: LEVELS.sanctuary + 36.92, proud: 0.07 } as const;
+type Span = [number, number];
+/** One field of the upper wall: a smooth board, and on it a row of equal raised shapes, squares and lozenges by turns. */
+function measuredField(kit: Kit, axis: 'x' | 'z', a: Span, y: Span, face: number, out: number): void {
+  const through = (t0: number, t1: number): Span => [face + out * t0, face + out * t1];
+  const [w, h] = [a[1] - a[0], y[1] - y[0]];
+  kit.slab('inSatin', axis, a, y, through(-0.05, PANEL.proud));
+  const cell = Math.min(2.2, w, h);
+  const [columns, rows] = [Math.max(1, Math.floor(w / cell)), Math.max(1, Math.floor(h / cell))];
+  for (let c = 0; c < columns; c++) for (let r = 0; r < rows; r++) {
+    const [u, v] = [a[0] + (w * (c + 0.5)) / columns, y[0] + (h * (r + 0.5)) / rows];
+    const reach = Math.min(w / columns, h / rows) / 2 - 0.16;
+    if (reach < 0.2) continue;
+    const shape = (size: number, turned: boolean): [number, number][] => (turned
+      ? [[u - size, v], [u, v - size], [u + size, v], [u, v + size]]
+      : [[u - size, v - size], [u + size, v - size], [u + size, v + size], [u - size, v + size]]);
+    kit.plate('inGold', axis, shape(reach, false), through(PANEL.proud - 0.01, PANEL.proud + 0.05));
+    kit.plate('inGold', axis, shape(reach * ((c + r) % 2 ? 0.62 : 0.92), !((c + r) % 2)), through(PANEL.proud + 0.04, PANEL.proud + 0.12));
+  }
+}
 
-  // 3. Sanctuary Ulam terrace apron (10 stepped marble risers from Azarah y = 4 up to Sanctuary y = 10, flanking |z| ∈ [12.05, 16.8]).
-  const [xHead, xFoot] = [-50, -31];
-  const [yLo, yHi] = [LEVELS.inner, LEVELS.sanctuary];
-  const terraceSteps = 10;
-  const run = xFoot - xHead; // 19 amos
-  kit.box('shish', xHead - 0.15, xHead + 1.35, yHi - 0.06, yHi + 0.12, -17.0, 17.0);
-  kit.box('gold', xHead + 0.05, xHead + 0.42, yHi + 0.12, yHi + 0.19, -16.8, 16.8);
+/** The upper walls of the Heichal, between the pilasters and round the windows. */
+function measuredHeichal(kit: Kit): void {
+  const { from, to } = PANEL;
+  const [x0, x1] = HEICHAL.interior.x;
+  const half = HEICHAL.interior.z[1];
+  /** The faces of the pilasters of `buildHeichal`, each 1.15 wide with a little room. */
+  const posts = [x0 + 0.7, -104.5, -96.5, -88.5, -80.5, x1 - 1.2];
+  const reach = 0.72;
   for (const s of signs) {
-    const [zIn, zOut] = s < 0 ? [-16.6, -12.04] : [12.04, 16.6];
-    const [chA, chB] = s < 0 ? [-17.1, -16.3] : [16.3, 17.1];
-    for (let i = 0; i < terraceSteps; i++) {
-      const xa = xHead + (i * run) / terraceSteps;
-      const xb = xHead + ((i + 1) * run) / terraceSteps;
-      const yTop = yHi - (i * (yHi - yLo)) / terraceSteps;
-      kit.box('shish', xa, xb, yLo - 0.04, yTop, zIn, zOut);
-      kit.box('kachal', xb - 0.24, xb + 0.02, yTop - 0.08, yTop + 0.02, zIn, zOut);
-      kit.box('limestone', xa, xb, yLo - 0.04, yTop + 1.25, chA, chB);
-      kit.box('shish', xa - 0.04, xb + 0.04, yTop + 1.25, yTop + 1.48, chA - 0.08, chB + 0.08);
-    }
-    for (const [nx, ny] of [[xFoot + 0.35, yLo], [xHead - 0.25, yHi]] as const) {
-      kit.box('shish', nx - 0.55, nx + 0.55, ny - 0.04, ny + 1.95, chA - 0.18, chB + 0.18);
-      kit.box('gold', nx - 0.44, nx + 0.44, ny + 1.95, ny + 2.22, chA - 0.12, chB + 0.12);
-    }
+    const windows = HEICHAL.windows.filter((b) => Math.sign(b.z[0] + b.z[1]) === s);
+    posts.slice(1).forEach((post, i) => {
+      const bay: Span = [posts[i]! + reach, post - reach];
+      const hole = windows.find(({ x }) => x[0] > bay[0] && x[1] < bay[1]);
+      if (!hole) throw new Error('Each bay of the Heichal wall has its window');
+      // Clear of the golden frame and the sill of the window.
+      const [w0, w1, low, high] = [hole.x[0] - 0.64, hole.x[1] + 0.64, hole.y[0] - 0.54, hole.y[1] + 0.44];
+      measuredField(kit, 'x', bay, [from, low], s * half, -s);
+      measuredField(kit, 'x', [bay[0], w0], [low, high], s * half, -s);
+      measuredField(kit, 'x', [w1, bay[1]], [low, high], s * half, -s);
+      kit.slab('inSatin', 'x', bay, [high, to], [s * (half + 0.05), s * (half - PANEL.proud)]);
+    });
+  }
+  // The eastern wall, and the western one above the doorway of the Kodesh HaKodashim.
+  measuredField(kit, 'z', [-half + 0.1, half - 0.1], [from, to], x1, -1);
+  measuredField(kit, 'z', [-half + 0.1, half - 0.1], [from, to], x0, 1);
+  kit.mould('inGold', 'z', [-half, half], x0, 1, from - 0.62, [[0, 0], [0.24, 0.15], [0.24, 0.45], [0, 0.6]]);
+}
+
+/** The same above twenty amos in the Kodesh HaKodashim, for the reading that has its ceiling at forty. */
+function measuredDevir(kit: Kit): void {
+  const { x: [x0, x1], half } = DEVIR;
+  const posts = [-9.2, -3.27, 3.27, 9.2];
+  for (const [axis, middle, face, out] of [['x', (x0 + x1) / 2, -half, 1], ['x', (x0 + x1) / 2, half, -1], ['z', 0, x0, 1], ['z', 0, x1, -1]] as const) {
+    posts.slice(1).forEach((post, i) => measuredField(kit, axis, [middle + posts[i]! + 0.62, middle + post - 0.62], [PANEL.from, PANEL.to], face, out));
   }
 }
 
@@ -2087,12 +2028,14 @@ export function buildShittahVisuals(
   }
   const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', (kit) => ezrasNashimThird(kit, extraMaterials));
   const showNashimStepsConvex = lazyArea('ezras_nashim_steps_convex', 'sheni_ezras_nashim', ezrasNashimStepsConvex);
-  const showNashimStepsConcave = lazyArea('ezras_nashim_steps_concave', 'sheni_ezras_nashim', ezrasNashimStepsConcave);
+  const showNashimStepWings = lazyArea('ezras_nashim_steps_full_width', 'sheni_ezras_nashim', ezrasNashimStepWings);
   const showChelRampart = lazyArea('chel_rampart', 'outer_court_ritzpah', (kit) => chelRampartWall(kit, 'ring'), true);
   const showChelRampartNashim = lazyArea('chel_rampart_nashim', 'outer_court_ritzpah', (kit) => chelRampartWall(kit, 'nashim'), true);
   const showChelRampartRear = lazyArea('chel_rampart_rear', 'outer_court_ritzpah', (kit) => chelRampartWall(kit, 'rear'), true);
-  const showAvEtzCornice = lazyArea('av_etz_cornice', 'ulam', avEtzCornice, true);
-  const showUlamPortal14 = lazyArea('ulam_portal_14', 'ulam', ulamPortal14);
+  const showAvEtzCornice = lazyArea('av_etz_cornice', 'ulam', (kit) => avEtzCornice(kit, ULAM.opening.z[1]), true);
+  const showAvEtzCorniceWide = lazyArea('av_etz_cornice_20', 'ulam', (kit) => avEtzCornice(kit, ULAM.interior.z[1]), true);
+  // Middos 3:7: the doorway of the Second House, twenty amos wide. It takes the place of the 14-amah doorway of the base model.
+  const showUlamPortal20 = lazyArea('ulam_portal_20', 'sanctuary_facade', (kit) => buildUlamPortal(kit, ULAM.interior.z[1]), true);
   let wideStreamTex: THREE.DataTexture | undefined;
   let wideStreamMat: THREE.MeshStandardMaterial | undefined;
   const getWideStreamMat = (): THREE.MeshStandardMaterial => {
@@ -2140,7 +2083,9 @@ export function buildShittahVisuals(
   };
   const showEzekielStreamWide = lazyArea('ezekiel_stream_wide', 'prophetic_spring', (kit) => buildEzekielStreamWide(kit, getWideStreamMat()));
   const showRoofMaakehFour = lazyArea('roof_maakeh_four', 'roof_kalai_orev', roofMaakehFour, true);
-  const showMalbimTerracedAprons = lazyArea('malbim_terraced_aprons', 'outer_court_ritzpah', malbimTerracedAprons);
+  const showStepEilim = lazyArea('malbim_step_eilim', 'ulam_steps', (kit) => stepEilim(kit, STEP_EILIM.always,
+    ({ x, z }) => (Math.max(...x.map(Math.abs), ...z.map(Math.abs)) > 200 ? 'outer_gates' : x[0] < -20 ? 'ulam_steps' : 'inner_gates')), true);
+  const showStepEilimInnerEast = lazyArea('malbim_step_eilim_inner_east', 'inner_gates', (kit) => stepEilim(kit, STEP_EILIM.innerEast, () => 'inner_gates'), true);
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
   // Far from every lamp, so both use the materials without point lights.
   const showGateEilim = lazyArea('gate_eilim_60', 'ramchal_gate_eilim', buildGateEilim, true);
@@ -2157,75 +2102,8 @@ export function buildShittahVisuals(
   }, true);
   const showOpenYard = lazyArea('open_yard', 'gizrah', openYard);
   const showDevir40 = lazyArea('devir_40', 'kodesh_hakodashim', upperDevir);
-  let devir40Group: THREE.Group | undefined;
-
-  // Bayis Shlishi shlishiWallFinish: lazy warm oiled carved Lebanon cedarwood finish for Heichal & Devir relief panels
-  // (Yechezkel 41:16–20 literal sechif etz), keeping templeArchitecture.ts default gilded gold 100% untouched.
-  const wallFinishOriginals = new Map<THREE.Mesh, THREE.Material>();
-  let cedarReliefMatVC: THREE.MeshStandardMaterial | undefined;
-  let cedarReliefMatPlain: THREE.MeshStandardMaterial | undefined;
-  let cedarPanelMatVC: THREE.MeshStandardMaterial | undefined;
-  let cedarPanelMatPlain: THREE.MeshStandardMaterial | undefined;
-  const makeCarvedCedarMat = (kind: 'relief' | 'panel', vertexColors: boolean): THREE.MeshStandardMaterial => {
-    const src = materials.lebanonCedar;
-    const mat = src.clone();
-    mat.name = `shlishi carved cedar ${kind}${vertexColors ? ' vc' : ''}`;
-    mat.onBeforeCompile = src.onBeforeCompile;
-    mat.customProgramCacheKey = src.customProgramCacheKey;
-    mat.defines = { ...mat.defines, TB_INDOOR_SURFACE: '' };
-    mat.vertexColors = vertexColors;
-    mat.color.set(kind === 'relief' ? '#c2834b' : '#ad6e3b');
-    mat.roughness = kind === 'relief' ? 0.56 : 0.64;
-    mat.metalness = kind === 'relief' ? 0.08 : 0.05;
-    mat.envMap = goldenRoom();
-    mat.envMapIntensity = kind === 'relief' ? 0.52 : 0.44;
-    if (kind === 'relief' && materials.goldCheruvimRelief.normalMap) {
-      mat.normalMap = materials.goldCheruvimRelief.normalMap;
-      mat.normalScale = new THREE.Vector2(1.05, 1.05);
-    }
-    materials.linkClone('lebanonCedar', mat, {
-      preserveColor: true,
-      preserveRoughness: true,
-      preserveNormalScale: kind === 'relief',
-      skipNormalMap: kind === 'relief',
-    });
-    extraMaterials.push(mat);
-    return mat;
-  };
-  const applyShlishiWallFinish = (mode: ShittahOptions['shlishiWallFinish']): void => {
-    const cedar = mode === 'carved_cedar';
-    if (!cedar) {
-      for (const [mesh, orig] of wallFinishOriginals) mesh.material = orig;
-      return;
-    }
-    const targets: THREE.Object3D[] = [];
-    for (const areaName of ['Heichal', 'Kodesh HaKodashim'] as const) {
-      const area = refs.architecture.children.find((o) => o.name === areaName);
-      if (area) targets.push(area);
-    }
-    if (devir40Group) targets.push(devir40Group);
-    for (const root of targets) {
-      root.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
-        const orig = wallFinishOriginals.get(o) ?? o.material;
-        const mName = orig.name;
-        const isRelief = mName === 'goldCheruvimRelief (room)';
-        const isPanel = mName === 'pureGold (satin)';
-        if (!isRelief && !isPanel) return;
-        if (!wallFinishOriginals.has(o)) wallFinishOriginals.set(o, orig);
-        const hasVC = Boolean(o.geometry.getAttribute('color'));
-        if (isRelief) {
-          o.material = hasVC
-            ? (cedarReliefMatVC ??= makeCarvedCedarMat('relief', true))
-            : (cedarReliefMatPlain ??= makeCarvedCedarMat('relief', false));
-        } else {
-          o.material = hasVC
-            ? (cedarPanelMatVC ??= makeCarvedCedarMat('panel', true))
-            : (cedarPanelMatPlain ??= makeCarvedCedarMat('panel', false));
-        }
-      });
-    }
-  };
+  const showMeasuredHeichal = lazyArea('malbim_measured_heichal', 'pure_gold_relief', measuredHeichal);
+  const showMeasuredDevir = lazyArea('malbim_measured_devir', 'pure_gold_relief', measuredDevir);
   // Not a part of the Ulam that starts hidden: the earlier Temples copy its doors whatever is hidden there, and would get both readings.
   const showArtzmita = lazyArea(HEICHAL_DOOR_GROUPS.rabbi_yehudah, 'heichal_doors', buildArtzmitaDoors);
   const showParochesOffsetBase = lazyArea('paroches_offset', 'paroches', (kit) => {
@@ -2885,8 +2763,7 @@ export function buildShittahVisuals(
       const high = v === 'amos_40';
       if (high && !toggleLowCeiling) toggleLowCeiling = lowCeiling(refs.architecture);
       toggleLowCeiling?.(!high);
-      devir40Group = showDevir40(high);
-      if (high && current.shlishiWallFinish === 'carved_cedar') applyShlishiWallFinish('carved_cedar');
+      showDevir40(high);
     },
     westernBuilding: () => {},
     meilBells: (v) => {
@@ -2994,13 +2871,15 @@ export function buildShittahVisuals(
     mishkanMichbar: () => {},
     mishkanCornerKetzoos: () => {},
     kiyorMuchni: (v) => setKiyorMuchni(refs.vessels, v),
-    shlishiAvEtz: (v) => showAvEtzCornice(v === 'radak_exterior_cornice'),
-    shlishiWallFinish: (v) => applyShlishiWallFinish(v),
+    // With the doorway below it, in `apply`.
+    shlishiAvEtz: () => {},
+    // With the ceiling of the Kodesh HaKodashim, in `apply`.
+    shlishiWallFinish: () => {},
     altarWhitewashCadence: (v) => { setAltarWhitewashCadence(refs.vessels, v); setAltarWhitewashCadence(group, v); },
     nikanorDoorsAlloy: () => {},
     // Wave 4 Shittos Expansion:
     chelStepsWrap: () => {},
-    shlishiUlamPortalWidth: (v) => showUlamPortal14(v === 'radak_14_amos'),
+    shlishiUlamPortalWidth: () => {},
     ulamAmaltraos: () => {},
     rishonDevirDoorposts: () => {},
     aronZerCrown: (v) => setAronZerCrown(refs.vessels, v),
@@ -3023,7 +2902,8 @@ export function buildShittahVisuals(
     gazisPartitionSeating: () => {},
     rishonMechonotProportions: () => {},
     rishonYatziaStairs: () => {},
-    shlishiCourtElevations: (v) => showMalbimTerracedAprons(v === 'malbim_terraced_7_8_10'),
+    // With the layout and Ezras Nashim, in `apply`.
+    shlishiCourtElevations: () => {},
     kinnorStringsEra: (v) => { setKinnorStrings(refs.vessels, v); setKinnorStrings(group, v); },
     magrefahForm: (v) => { setMagrefahForm(refs.vessels, v); setMagrefahForm(group, v); },
     choshenPouchCutaway: () => {},
@@ -3178,9 +3058,19 @@ export function buildShittahVisuals(
     showChelRampart(chelRampartOn && options.ezrasNashim === 'omitted');
     showChelRampartNashim(chelRampartOn && options.ezrasNashim === 'included');
     showChelRampartRear(chelRampartOn && options.westernBuilding === 'open_yard');
-    if (options.devirCeiling !== prev.devirCeiling && options.shlishiWallFinish === 'carved_cedar') {
-      applyShlishiWallFinish('carved_cedar');
-    }
+    // One doorway of the Ulam stands at a time, with the cornice that fits it.
+    const wideDoor = options.shlishiUlamPortalWidth === 'rambam_20_amos';
+    show(defaults, 'ulam_portal_14', !wideDoor);
+    showUlamPortal20(wideDoor);
+    const avEtz = options.shlishiAvEtz === 'radak_exterior_cornice';
+    showAvEtzCornice(avEtz && !wideDoor);
+    showAvEtzCorniceWide(avEtz && wideDoor);
+    const measured = options.shlishiWallFinish === 'malbim_measured_panels';
+    showMeasuredHeichal(measured);
+    showMeasuredDevir(measured && options.devirCeiling === 'amos_40');
+    const eilim = !ramchal && options.shlishiCourtElevations === 'malbim_step_eilim';
+    showStepEilim(eilim);
+    showStepEilimInnerEast(eilim && options.ezrasNashim === 'omitted');
     if (options.altarYesod !== prev.altarYesod && options.altarYesod === 'all_round') {
       setAltarWhitewashCadence(group, options.altarWhitewashCadence);
     }
@@ -3191,9 +3081,8 @@ export function buildShittahVisuals(
     showNashimChambersRoof(options.ezrasNashim === 'included' && options.ezrasNashimChambersRoof === 'roofed_perimeter');
     const nashimOn = options.ezrasNashim === 'included';
     showNashimDualBaysThird(nashimOn && options.ezrasNashimInterior === 'ezras_kohanim_dual_bays');
-    const concaveSteps = options.nikanorStepsCurve === 'concave_bowl';
-    showNashimStepsConvex(nashimOn && !concaveSteps);
-    showNashimStepsConcave(nashimOn && concaveSteps);
+    showNashimStepsConvex(nashimOn);
+    showNashimStepWings(nashimOn && options.nikanorStepsCurve === 'tiferes_full_width');
     current = { ...options };
     update(last);
   };
@@ -3211,7 +3100,8 @@ export function buildShittahVisuals(
     root.traverse((o) => {
       if (o.name === DOOR_STAND) stands.push(o);
       const wanted = Object.hasOwn(VARIANT_VISIBILITY, o.name) ? VARIANT_VISIBILITY[o.name] : undefined;
-      if (wanted) turnOn(o, wanted(options));
+      // What a festival or a story has put away stays away.
+      if (wanted) turnOn(o, wanted(options) && !o.userData.festivalHidden && !o.userData.storyHidden);
     });
     for (const stand of stands) {
       const { rabbi_yehudah: name } = HEICHAL_DOOR_GROUPS;
@@ -3350,26 +3240,24 @@ export function buildShittahVisuals(
     }
     if (era === 'mishkan') {
       const ext = options as ShittahOptions & {
-        mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
-        mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
+        mishkanKerashim?: 'rashi_uniform' | 'r_yehudah_tapered';
+        mishkanRoof?: 'rashi_flat' | 'netziv_raised_ohel';
         mishkanCourtyardMasach?: 'baraisa_offset' | 'inline_rolled';
         mishkanDegalim?: 'bamidbar_rabbah_emblems' | 'rashi_colors';
       };
-      const taper = ext.mishkanKerashim === 'ramban_tapered';
-      const pitched = ext.mishkanRoof === 'ibn_ezra_pitched';
+      const taper = ext.mishkanKerashim === 'r_yehudah_tapered';
       const inlineMasach = ext.mishkanCourtyardMasach === 'inline_rolled';
       const solidDegalim = ext.mishkanDegalim === 'rashi_colors';
       for (const o of all('mishkan-kerashim-uniform')) o.visible = !taper;
       for (const o of all('mishkan-kerashim-tapered')) o.visible = taper;
-      for (const o of all('mishkan-roof-flat')) o.visible = !pitched;
-      for (const o of all('mishkan-roof-pitched')) o.visible = pitched;
+      for (const name of [
+        'mishkan-roof-flat', 'mishkan-roof-raised', 'mishkan-linen-rashi', 'mishkan-linen-r-yehudah', 'mishkan-hair-rashi', 'mishkan-hair-r-yehudah',
+        'mishkan-hair-rashi-raised', 'mishkan-hair-r-yehudah-raised', 'mishkan-cover-two', 'mishkan-cover-composite', 'mishkan-cover-two-raised', 'mishkan-cover-composite-raised',
+      ]) for (const o of all(name)) o.visible = VARIANT_VISIBILITY[name]!(options);
       for (const o of all('mishkan-masach-baraisa')) o.visible = !inlineMasach;
       for (const o of all('mishkan-masach-inline')) o.visible = inlineMasach;
       for (const o of all('mishkan-degalim-emblems')) o.visible = !solidDegalim;
       for (const o of all('mishkan-degalim-solid')) o.visible = solidDegalim;
-      for (const o of all('mishkan-yerios-inside')) o.visible = VARIANT_VISIBILITY['mishkan-yerios-inside']!(options);
-      for (const o of all('mishkan-cover-two')) o.visible = VARIANT_VISIBILITY['mishkan-cover-two']!(options);
-      for (const o of all('mishkan-cover-composite')) o.visible = VARIANT_VISIBILITY['mishkan-cover-composite']!(options);
       for (const o of all('mishkan-klaim-woven')) o.visible = VARIANT_VISIBILITY['mishkan-klaim-woven']!(options);
       for (const o of all('mishkan-klaim-mesh')) o.visible = VARIANT_VISIBILITY['mishkan-klaim-mesh']!(options);
       for (const o of all('mishkan-second-aron')) o.visible = VARIANT_VISIBILITY['mishkan-second-aron']!(options);
@@ -3392,7 +3280,7 @@ export function buildShittahVisuals(
       for (const o of all('rishon-mechonot-rashi')) o.visible = VARIANT_VISIBILITY['rishon-mechonot-rashi']!(options);
       for (const o of all('rishon-mechonot-ralbag')) o.visible = VARIANT_VISIBILITY['rishon-mechonot-ralbag']!(options);
       for (const o of all('rishon-yatzia-spiral')) o.visible = VARIANT_VISIBILITY['rishon-yatzia-spiral']!(options);
-      for (const o of all('rishon-yatzia-nested')) o.visible = VARIANT_VISIBILITY['rishon-yatzia-nested']!(options);
+      for (const o of all('rishon-yatzia-hatches')) o.visible = VARIANT_VISIBILITY['rishon-yatzia-hatches']!(options);
       for (const o of all('rishon-altar-20x20-bronze')) o.visible = VARIANT_VISIBILITY['rishon-altar-20x20-bronze']!(options);
       for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
       const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
@@ -3449,8 +3337,6 @@ export function buildShittahVisuals(
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      for (const [mesh, orig] of wallFinishOriginals) mesh.material = orig;
-      wallFinishOriginals.clear();
       restoreLayout();
       master?.group.removeFromParent();
       master?.dispose();

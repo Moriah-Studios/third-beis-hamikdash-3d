@@ -58,7 +58,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   westernBuilding: [
     'El Gaón de Vilna (Biur HaGrá), Tosefot Yom Tov (Tzurat HaBayit §§20–21) y Abarbanel entienden el Binyán de 70 × 90 amot como un edificio occidental independiente situado más allá de la Guizrá de 20 amot.',
-    'Rashi, Metzudat David y el Malbim entienden el Binyán como la Casa misma con sus celdas laterales. El patio detrás de ella permanece abierto.',
+    'Rashi, el Radak, Metzudat David y el Malbim entienden el Binyán como la Casa misma con sus celdas laterales. El patio detrás de ella permanece abierto.',
   ],
   ezrasNashim: [
     'Yejezkel especifica únicamente la Azará de 100 × 100 y las treinta cámaras exteriores a lo largo de la Ritzpá, sin un recinto separado para Ezrat Nashim.',
@@ -101,8 +101,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Rabí Yehudá (Middot 3:6) enseña que el descanso superior mide cinco amot en lugar de cuatro, formando cuatro tramos de 3, 3, 3 y 5 amot que llenan las 22 amot entre el Mizbéaj y el Ulam.',
   ],
   gateEilim: [
-    'Siguiendo a Rashi, el Radak y Metzudat David sobre Yejezkel 40:14, los postes (eilim) de cada puerta son jambas o pilastras estructurales integradas en la casa de la puerta hasta su techo de 25 amot, mientras que las sesenta amot del versículo miden el tramo de patio o muro adyacente y no pilares independientes de 60 amot.',
-    'Dos pilares de dos amot de grosor y sesenta de altura, con palmeras sobre ellos, se alzan en los extremos del Ulam de cada puerta. Las puertas exteriores tienen su Ulam por dentro y las interiores por fuera, de modo que las parejas se enfrentan a través del patio. El Ramjal fija la altura de las puertas en cincuenta amot; el modelo conserva sus casas de puerta más bajas.',
+    'Los pilares de cada puerta quedan dentro de la casa de la puerta, hasta su techo de 25 amot. El Malbim (Yejezkel 40:14) entiende las sesenta amot como una longitud a lo largo del muro del atrio, no como una altura.',
+    'Rashi y Metzudat David (Yejezkel 40:14) explican que los pilares de cada puerta medían sesenta amot de alto. El modelo los muestra como los describe el Ramjal: dos pilares de dos amot de grosor, con palmeras, en los extremos del Ulam de cada puerta. El modelo conserva sus casas de puerta más bajas.',
   ],
   lishkosHakodesh: [
     'Una hilera de cien amot y otra de cincuenta se alzan a cada lado de un corredor de diez amot. Los pisos superiores retroceden detrás de galerías abiertas.',
@@ -139,11 +139,11 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   heichalVesselDepth: [
     'La Menorah y el Shulján se sitúan a un tercio del camino desde la Parojet hasta la puerta (a ~13⅓ amot dentro del Heijal de 40 amot), con el Altar de Oro ligeramente desplazado hacia el este.',
-    'Sitúa la Menorah y el Shulján en el punto medio del Heijal de 40 amot (a 20 amot de la Parojet), manteniendo el Altar de Oro ligeramente al este de ellos.',
+    'Una Baraita (Menajot 98b) dice que los utensilios estaban «desde la mitad de la Casa hacia dentro» y otra «desde un tercio». Rashi explica que ambas se refieren a las veinte amot interiores del Heijal de cuarenta. El modelo los pone en el límite exterior de ese espacio, a veinte amot de la Parojet.',
   ],
   argamanHue: [
     'El Rambam describe el Argamán como lana teñida de rojo (adom), distinta del Tejélet azul cielo y del escarlata Tola’at Shani.',
-    'El Ra’avad señala que el Argamán tiene un intenso tono púrpura real o rojizo-violáceo mixto, acorde con la tradición clásica del púrpura de Tiro.',
+    'El Ra’avad (Klei HaMikdash 8:13) explica el nombre argamán como «tejido» (arug) de dos especies o de tres colores. El modelo muestra esa mezcla como un tono púrpura.',
   ],
   choshenUrimMode: [
     'Además de los nombres de las tribus y de Avraham, Yitzjak y Yaakov, el Joshen lleva «Shivtei Yah». Las letras de la respuesta sobresalen (boltot) de las piedras, como dice Rabí Yojanán. Reish Lakish dice que se unen (mitztarfot), y Rashi explica ambas opiniones.',
@@ -159,8 +159,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Cada tabla mide una amá de grosor en la base y se ahúsa suavemente hacia arriba hasta un ancho de dedo (etzba) en la cima.',
   ],
   mishkanRoof: [
-    'Las capas de lino, pelo de cabra, pieles de carnero y pieles de tájash se extienden planas horizontalmente sobre el techo de diez amot.',
-    'Las cubiertas se elevan hacia una cumbrera central (shipua óhel) que desciende por ambos lados para desviar la lluvia y el viento.',
+    'El lino, el pelo de cabra, las pieles de carnero y las de tájash se extienden planas, una directamente sobre otra, sobre las diez amot de anchura.',
+    'El techo sigue siendo plano. El Netziv (Haamek Davar, Shemot 26:7) escribe que el pelo de cabra es una tienda propia y no una cubierta apoyada en el lino, pues no hay tienda de menos de un tefaj. Propone que entre ambos se colocaban varas de un tefaj de ancho.',
   ],
   mishkanCourtyardMasach: [
     'Se alza sobre sus cuatro pilares diez amot al este de la línea del patio (derivado de Bamidbar 4:26), completamente bajada para cubrir la abertura mientras las personas entran por ambos extremos.',
@@ -179,8 +179,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'El pie de la Menorah está hecho en forma de caja, y de él salen tres patas hacia abajo.',
   ],
   shulchanMisgeres: [
-    'El marco de madera de un tefaj une las cuatro patas debajo del tablero para reforzar la mesa, dejando la superficie superior lisa.',
-    'El marco de un tefaj se eleva por encima de la superficie superior del Shulján como un borde alrededor de los cantos.',
+    'El marco de un tefaj une las cuatro patas bajo el tablero, y la superficie queda lisa. Así responden los Sabios a R. Yosé (Menajot 96b); Rashi (Shemot 25:25) trae ambas opiniones.',
+    'El marco de un tefaj se eleva sobre la mesa alrededor de sus bordes, como en las mesas de los príncipes (Menajot 96b; Rashi, Shemot 25:25).',
   ],
   rishonUlamHeight: [
     'Sigue la altura de 30 amot de la sala principal del Santuario, creando una línea de techo horizontal unificada.',
@@ -212,7 +212,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   mishkanAltarHeight: [
     'El altar portátil de bronce mide literalmente tres amot de alto, con su repisa de paso Karkov de una amá a media altura sobre la reja de cobre.',
-    'Según Rabí Yehudá y Rashi, las tres amot se miden estrictamente por encima del borde del Karkov (situado a 6 amot), dando una altura total de diez amot acorde con la cortina más alta.',
+    'R. Yosé (Zevajim 59b–60a) aprende del altar interior que la altura es el doble del largo, diez amot. Las tres amot del versículo se miden desde el borde del Karkov hacia arriba. Rashi trae ambas opiniones.',
   ],
   kiyorSpigots: [
     'Ben Katín amplió el Kiyor a doce grifos de bronce (Dadim) para doce Kohanim a la vez, y construyó el torno de madera Mujní para sumergirlo durante la noche.',
@@ -235,25 +235,25 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Entiende Kipá como una sala interior abovedada o arqueada coronada exteriormente por una terraza plana de sillería y un parapeto de diez tefajim a juego con las cámaras contiguas.',
   ],
   shulchanTubes: [
-    'Veintiocho cañas doradas huecas partidas longitudinalmente en semicilindros separan los panes de Lejem HaPanim para que el aire circule libremente.',
-    'Tubos dorados redondos, enteros y huecos descansan en los Senifim bifurcados entre cada par de panes en ambas pilas.',
+    'Cuatro soportes de oro bifurcados (Senifim) se alzan junto al Shulján y sostienen las veintiocho medias cañas huecas que separan los panes (Menajot 11:6).',
+    'R. Yosé dice que no había Senifim: el marco de la mesa (Misguéret) mantenía el pan en su lugar (Menajot 96b).',
   ],
   harHaBayisAlignment: [
-    'El estudio del Rav Zalman Koren sitúa la Even HaShtiyah y el Kodesh HaKodashim sobre la roca bajo la Cúpula de la Roca, de acuerdo con el Radbaz, el Kaftor VaFeraj y las medidas de la explanada herodiana.',
-    'Siguiendo la Mishná Middot 2:1 («rubo min haDarom»), el Radbaz y Tiféret Israel, el cuadrado de 500 × 500 amot deja el mayor espacio abierto al sur, luego al este, al norte y por último al oeste, desplazando el trazado hacia el sur.',
-    'El levantamiento topográfico del Rav Shlomó Goren sobre el Har HaBayit, basado en una amá de unos 50 cm, el muro oriental y las cisternas subterráneas, desplaza el santuario hacia el sur.',
+    'El Radbaz (II:691) escribe que la piedra bajo la cúpula es la Even HaShtiyah. El Rav Zalman Koren calcula desde ese punto el cuadrado de 500 × 500 amot.',
+    'La Mishná dice que el mayor espacio abierto de Har HaBayit estaba al sur, luego al este, luego al norte y el menor al oeste. Este estudio sitúa el recinto catorce amot más al norte que la primera opción para que ese orden se vea mejor. La medida del desplazamiento es ilustrativa.',
+    'El Rav Goren sostiene que la roca bajo la cúpula es el lugar del Altar, de modo que el Kodesh HaKodashim estaba más al oeste. El modelo coloca el Monte actual con la roca en el lugar del Altar.',
   ],
   techeilesHue: [
     'Según el Rav Yitzjak HaLeví Herzog y Menajot 43b («el Tejélet se asemeja al mar y el mar al cielo»), el jilazón (Murex) produce un tono azul cielo o azul real luminoso.',
     'Según el Rebe de Radzyn (Baal HaTejélet), el Tejélet tiene un intenso tono índigo marino profundo que evoca las profundidades del mar.',
   ],
   mishkanYeriosSide: [
-    'Según Rashi sobre Shemot 26, los cortinajes bordados (Yeriot) cubren el techo y cuelgan por la cara exterior de las tablas revestidas de oro (Kerashim), dejando visibles las paredes doradas en el interior.',
-    'Según el Rambán sobre Shemot 26:1, las Yeriot tejidas con Keruvim colgaban por el interior revistiendo los muros del Mishkán para que sus figuras se vieran dentro del Santuario, mientras las cortinas de pelo de cabra cubrían el exterior.',
+    'La parte alta de las tablas mide una amá de grosor, así que de cada lado cuelgan ocho amot de las Yeriot tejidas. Quedan a la vista las basas y una amá de las tablas. El pelo de cabra cubre esa amá de las tablas y deja las basas descubiertas (Shabat 98b; Rashi, Shemot 26:5, 13).',
+    'Las tablas se estrechan hasta un dedo, así que de cada lado cuelgan nueve amot de las Yeriot tejidas y solo quedan a la vista las basas. El pelo de cabra baja una amá más y las cubre (Shabat 98b). Esta medida corresponde a las tablas ahusadas.',
   ],
   rishonTenVessels: [
-    'Según Rabí Yosi hijo de Rabí Yehudá y Rabí Elazar (Menajot 98b–99a), se disponía el Lejem HaPanim sobre las diez mesas hechas por Shlomó y se encendían las diez Menorot en el Heijal.',
-    'Según el Tana Kama (Menajot 99a) y el Rambam (Beit HaBejirá 3:12), solo el Shulján y la Menorah originales de Moshé se usaban en la Avodá, mientras que los diez de Shlomó los flanqueaban por honor y como respaldo.',
+    'Según Rabí Elazar ben Shamúa (Menajot 99a), se disponía el Lejem HaPanim sobre todas las mesas hechas por Shlomó y se encendían todas sus Menorot.',
+    'Shlomó hizo diez mesas y diez Menorot, pero solo se disponía el pan sobre la mesa de Moshé y solo se encendía la Menorah de Moshé (Menajot 99a).',
   ],
   nerMaaraviWicks: [
     'Según Rabí Elazar hijo de Rabí Shimón (Menajot 98b) y el Rambam (Beit HaBejirá 3:7–8), las seis lámparas exteriores miran hacia el tallo central, y la lámpara central —el Ner HaMaaraví— mira al oeste hacia el Kodesh HaKodashim.',
@@ -273,7 +273,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Bartenura y Tiféret Israel sobre Middot 2:3, el Soreg era una celosía de diez tefajim hecha de listones diagonales de madera entrecruzados.',
   ],
   altarMaarachos: [
-    'Según Rabí Yosi (Yomá 45a) y el Rambam (Temidín UMusafín 2:6–9), arden tres piras cada día —la gran pira, la de brasas para el incienso y la del fuego perpetuo— más una cuarta en Yom Kipur.',
+    'Según Rabí Yosi (Yomá 45a) y el Rambam (Temidín UMusafín 2:4–5), arden tres piras cada día —la gran pira, la de brasas para el incienso y la del fuego perpetuo— más una cuarta en Yom Kipur.',
     'Según Rabí Meir (Yomá 45a), se disponen cuatro piras cada día (añadiendo una pira para los miembros restantes) y cinco en Yom Kipur.',
     'Según Rabí Yehudá (Yomá 45a), se disponen dos piras cada día —la gran pira y la del incienso— y tres en Yom Kipur.',
   ],
@@ -290,7 +290,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Rabí Nejemía (Shabat 28a), constituían una única cubierta compuesta: mitad de pieles de carnero teñidas de rojo y mitad de pieles de tájash.',
   ],
   mishkanKlaimWeave: [
-    'Según Ibn Ezra y el Rambam sobre Shemot 27:9, los cortinajes del atrio (Kelaím) estaban tejidos con lino opaco y tupido cerrando el perímetro del Mishkán.',
+    'Según Abarbanel (Shemot 27:9), la urdimbre y la trama eran por completo de lino, blanco y sin bordado, como la vela de un barco.',
     'Según Rashi sobre Shemot 27:9, los cortinajes presentaban una malla calada semejante a la vela de un barco (Kela Sefiná), dejando pasar el aire y la luz.',
   ],
   yamShelShlomoShape: [
@@ -298,8 +298,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Radak y el Ralbag, el Mar de Shlomó era un gran recipiente circular acampanado de base a borde a lo largo de sus cinco amot de altura.',
   ],
   yachinBoazPlacement: [
-    'Según Rashi y el Ralbag (Reyes I 7:15, 21), las columnas de bronce Yajín y Boaz, de dieciocho amot de altura, se erguían de forma independiente ante la fachada del Ulam.',
-    'Según el Radak, Yajín y Boaz medían diecisiete amot y media de altura y se ubicaban en el interior del pórtico del Ulam.',
+    'El Malbim (Reyes I 7:21) explica que Shlomó erigió las columnas ante el Ulam y junto a él. Dos fustes de bronce de dieciocho amot llevan capiteles de cinco amot.',
+    'Las columnas están dentro del Ulam. Crónicas II 3:15 da treinta y cinco amot para ambas juntas. El Radak (Reyes I 7:15) explica que media amá de cada fuste entraba en su capitel, así que de cada una se ven diecisiete amot y media.',
   ],
   shulchanDimensions: [
     'Según Rabí Meir (Mishná Menajot 11:5), el Shulján medía doce por seis tefajim (amá de seis tefajim), dejando un espacio central de dos tefajim entre las dos pilas y paredes levantadas de dos tefajim en cada pan.',
@@ -318,8 +318,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Rabá (Bavá Batrá 4a), las hiladas alternaban únicamente dos clases de piedra: Shish y Marmorá.',
   ],
   nikanorStepsCurve: [
-    'Según Tosefot Yom Tov y Tiféret Israel sobre Middot 2:5, los quince peldaños semicirculares formaban un semicilindro convexo que sobresalía hacia el este dentro de Ezrat Nashim.',
-    'Según la otra lectura arquitectónica, los quince peldaños se curvaban en una media luna cóncava retranqueada hacia el oeste ante el umbral de Sháar Nikanor.',
+    'Quince peldaños redondeados sobresalen hacia el este, dentro de Ezrat Nashim, ante la puerta, como media era redonda (Middot 2:5).',
+    'Según Tiféret Israel (Middot 2:3), los quince peldaños recorrían todo el ancho de norte a sur, no solo ante la puerta, y también sobresalían en el centro. Aquí el medio círculo queda en el centro, y a ambos lados siguen peldaños rectos a lo largo del muro hasta las cámaras de las esquinas. El punto donde se unen es una reconstrucción.',
   ],
   tzitzCords: [
     'Según Rashi sobre Shemot 28:37, el Mizraji y el Netziv, el Tzitz se sujetaba con tres cordones de Tejélet: dos lazos laterales y un tercer cordón central que pasaba por encima de la Mitznefet.',
@@ -331,7 +331,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   ephodSilhouette: [
     'Según Rashi sobre Shemot 28:6, el Efod formaba un delantal dorsal curvado semejante a una falda de monta, que cubría la espalda desde la cintura hacia abajo.',
-    'Según el Rambam (Klei HaMikdash 9:9), el Efod era una vestidura dorsal rectangular completa que descendía desde los hombros hasta los talones.',
+    'Según el Rambam (Klei HaMikdash 9:9), el Efod es tan ancho como la espalda, de hombro a hombro, y baja por detrás desde la altura de las axilas hasta los pies. Lleva cosidas dos hombreras.',
   ],
   altarHornsHollow: [
     'Según el Rambam (Beit HaBejirá 2:8; Zevajim 54b), los cuatro cuernos esquineros del altar (1 × 1 amá) eran huecos y abiertos por la parte superior.',
@@ -343,7 +343,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   shkufimAtumimGlazing: [
     'Según Rashi y el Radak sobre Reyes I 6:4, las ventanas «Shekufim Atumim» eran aberturas abocinadas —estrechas por dentro y anchas por fuera— que irradiaban la luz del Santuario al mundo.',
-    'Según el Ralbag sobre Reyes I 6:4, las ventanas estaban cerradas con finas láminas selladas de alabastro translúcido que dejaban pasar la luz.',
+    'Metzudat David (Reyes I 6:4) explica que las ventanas estaban cerradas con una lámina clara, como el vidrio, para poder mirar a través de ella. El Malbim cita la misma lectura de Abarbanel.',
   ],
   mishkanTwoAronos: [
     'Según el Talmud de Babilonia (Bavá Batrá 14a–b), había un único Arón en el Kodesh HaKodashim que guardaba tanto las Lujot enteras como los fragmentos de las primeras Lujot.',
@@ -366,32 +366,32 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Radak sobre Yejezkel 41:25, el «Av Etz» era una cornisa exterior saliente de cedro tallado sobre la fachada del Ulam.',
   ],
   shlishiWallFinish: [
-    'Según el Radak sobre Yejezkel 41:16–20, los relieves de querubines y palmeras tallados en cedro del Tercer Templo se revisten con pan de oro, al igual que en el Templo de Shlomó.',
-    'Según la lectura llana de Yejezkel 41:16–20, los muros lucen paneles vistos de cedro del Líbano finamente tallado y aceitado, sin revestimiento de oro.',
+    'El oro cubre las tablas de cedro en todos los muros. Según el Radak (Yejezkel 41:18–20), los Keruvim y las palmeras se tallaban desde el suelo hasta lo alto, y «por encima de la entrada» se refiere solo al muro oriental.',
+    'También aquí los muros son de oro: el Malbim (Yejezkel 41:16–20) explica que se pusieron tablas sobre la piedra para poder dorarlas. Los Keruvim y las palmeras llegan hasta encima de la entrada; más arriba el muro lleva formas medidas, cuyo dibujo aquí es una reconstrucción.',
   ],
   altarWhitewashCadence: [
     'Según el Tana Kama (Mishná Middot 3:4), el altar se blanqueaba con cal dos veces al año: antes de Pésaj y antes de Sucot.',
     'Según Rabí (Mishná Middot 3:4), el altar se blanqueaba de nuevo con un paño cada viernes (Erev Shabat) debido a la sangre de las ofrendas.',
   ],
   nikanorDoorsAlloy: [
-    'Según Rabí Eliézer ben Yaakov (Yomá 38a), las puertas de Nikanor estaban fundidas en bronce corintio (Nejoshet Kalaniyta) con un resplandor dorado pálido semejante al oro.',
-    'Según el Tana Kama (Yomá 38a), las puertas de Nikanor eran de bronce cobrizo bruñido, dejadas sin chapado de oro en memoria de su milagro.',
+    'Según Rabí Eliézer ben Yaakov (Yomá 38a), las puertas quedaron sin dorar porque eran de bronce corintio (Nejoshet Kalaniyta), que resplandecía como el oro.',
+    'Todas las puertas del Templo se cambiaron por otras de oro salvo las de Nikanor, porque se hicieron milagros con ellas (Yomá 38a). Otros dicen que fue porque su bronce brillaba. El tono rojizo es una reconstrucción.',
   ],
   chelStepsWrap: [
     'Según Tosefot Yom Tov sobre Mishná Middot 2:3, la escalinata de doce peldaños del Jeil se hallaba únicamente en el costado oriental, frente a la entrada de Ezrat Nashim.',
     'Según Tiféret Israel sobre Mishná Middot 2:3, los doce peldaños del Jeil rodeaban los tres costados norte, este y sur alrededor del recinto de la Azará.',
   ],
   shlishiUlamPortalWidth: [
-    'Según el Rambam (Beit HaBejirá 4:6) y la Mishná Middot, el portal abierto del Ulam medía veinte amot de anchura libre.',
-    'Según el Radak sobre Yejezkel 40:48–49, la entrada libre del Ulam en el Tercer Templo mide catorce amot, flanqueada por jambas laterales de tres amot y columnas (Amudim).',
+    'El frente del Ulam mide veinte amot por dentro, y sus muros laterales ocupan tres amot al norte y tres al sur; queda una entrada de catorce amot (Yejezkel 40:48). Rashi señala que en el Segundo Templo la entrada era más ancha, de veinte amot.',
+    'La entrada del Ulam en el Segundo Templo medía veinte amot de ancho y cuarenta de alto (Middot 3:7; Rambam, Beit HaBejirá 4:8). Esta opción da al Templo futuro esa misma entrada para comparar.',
   ],
   ulamAmaltraos: [
     'Según Tiféret Israel sobre Mishná Middot 3:7, las cinco Amaltraot eran dinteles escalonados de roble Milá empotrados a ras de la fachada sobre el portal del Ulam.',
     'Según Ezrat Kohanim y el Aruj HaShulján HaAtid (Middot 3:7), las cinco Amaltraot eran vigas salientes de cedro tallado proyectadas sobre la entrada del Ulam.',
   ],
   rishonDevirDoorposts: [
-    'Según Rashi sobre Reyes I 6:31 y 33, las jambas de madera de olivo de la entrada del Devir tenían cinco caras biseladas y las del Heijal cuatro caras.',
-    'Según el Ralbag sobre Reyes I 6:31 y 33, las jambas del Devir y del Heijal tenían corte rectangular recto, expresando el texto su proporción respecto al ancho del muro.',
+    'Las jambas de olivo del Devir tienen cinco caras y no son cuadradas; las del Heijal tienen cuatro (Reyes I 6:31, 33).',
+    'El Ralbag y el Malbim (Reyes I 6:31, 33) leen «quinta» y «cuarta» como un recuento de entradas desde fuera: el atrio grande, el atrio de los Cohanim, el Ulam, el Heijal como cuarta y el Devir como quinta. El versículo no da entonces una forma especial, así que aquí las jambas son rectangulares.',
   ],
   aronZerCrown: [
     'Según Rashi sobre Shemot 25:11 y Yomá 72b, la caja exterior de oro del Arón se elevaba por encima de la Kaporet de un tefaj de espesor, rodeándola como una corona de oro.',
@@ -419,20 +419,20 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Malbim sobre Yejezkel 47:1–5, las aguas corren por un canal labrado con bordillos de piedra que se ensancha desde el Ulam a través de la Azará.',
   ],
   machtahGoldHue: [
-    'Según Yomá 44b–45a, el brasero diario de incienso tenía capacidad para cuatro kav y estaba forjado en oro verdoso pálido (Zahav Yarok).',
-    'Según Yomá 44b–45a, el brasero usado por el Cohén Gadol en Yom Kipur tenía capacidad para tres kav y era de oro rojo carmesí intenso (Zahav Parvayim).',
+    'Cada día se recogían las brasas con una pala de plata de cuatro kav y se vertían en una de oro de tres. R. Menajem dice que el oro de cada día era pálido (yarok) (Yomá 4:4).',
+    'En Yom Kipur el Cohén Gadol recogía las brasas con una pala de oro de tres kav y entraba con ella. Era ligera y de mango largo. R. Menajem dice que su oro era rojo; la Guemará lo identifica con Zahav Parvayim (Yomá 4:4, 45a).',
   ],
   sheniAzarahTimber: [
     'Según el Rambam (Beit HaBejirá 1:9), no debía haber madera vista alguna en la edificación de la Azará, únicamente piedra, ladrillo y cal.',
-    'Según el Ra’avad sobre Beit HaBejirá 1:9, sí se permitía el revestimiento de cedro en Lishkat Parhedrín y las galerías de madera (Guezuztraot) en Ezrat Nashim.',
+    'El Ra’avad (Beit HaBejirá 1:9) limita la prohibición a la madera junto al Altar, es decir, al atrio de los Cohanim desde la puerta de Nikanor hacia dentro. En Ezrat Nashim y en Har HaBayit se permite. Lo prueba con la cámara de madera del Cohén Gadol y las galerías de Simjat Beit HaShoevá.',
   ],
   sacredLiquidMeasures: [
     'Según el Tanna Kamma y el Rambam (Menajot 9:2), había siete recipientes líquidos independientes sin graduación para las libaciones del Templo.',
     'Según R. Elazar bar Tzadok (Menajot 9:2), existía un único Hin con marcas de calibración grabadas en su interior para cada medida.',
   ],
   lishkasHaEtzLayout: [
-    'Según R. Eliézer ben Yaakov (Middot 5:4), Lishkat HaEtz se alineaba en la hilera sur junto a Lishkat HaGolá y Lishkat HaGazit.',
-    'Según Abba Shaul (Middot 5:4), Lishkat HaEtz se ubicaba directamente detrás de ellas, cubiertas todas bajo un solo techo unificado.',
+    'La Mishná (Middot 5:4) enumera juntas Lishkat HaEtz, HaGolá y HaGazit. Este plano las coloca una junto a otra en ese orden a lo largo del muro sur.',
+    'Lishkat HaEtz era la cámara del Cohén Gadol. Estaba detrás de las otras dos, y un techo de igual altura cubría las tres (Middot 5:4; Rambam, Beit HaBejirá 5:17). El Rambam sitúa las tres en el norte; el modelo las deja en el sur, como la Mishná.',
   ],
   beisHaMokedPishpesh: [
     'Según el Tanna Kamma (Middot 1:7), la puerta sur de Beit HaMoked era una entrada ordinaria hacia la Azará sin postigo adicional.',
@@ -451,12 +451,12 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Ralbag sobre Reyes I 7:27 y 35, cada Mejoná conformaba un armazón cúbico completo de bronce de 4 × 4 × 3 amot.',
   ],
   rishonYatziaStairs: [
-    'Según Rashi sobre Reyes I 6:8, el ascenso entre los pisos del anexo Yatzía se realizaba mediante una escalera de caracol (Lulim).',
-    'Según el Radak y el Ralbag sobre Reyes I 6:8, tramos rectos superpuestos de madera de cedro comunicaban los pisos del Yatzía.',
+    'Un lul es un pilar hueco con peldaños alrededor de su interior; quien sube va dando vueltas de piso en piso (Reyes I 6:8).',
+    'El Radak (Reyes I 6:8) añade que lul puede significar una abertura (arubá) por la que se subía de un piso a otro, como usan la palabra los Sabios. Las escaleras de mano son una reconstrucción.',
   ],
   shlishiCourtElevations: [
-    'Según el Rebe de Lubavitch y el Rambam (Yejezkel 40:17–37), el Heijal y el Devir permanecen al mismo nivel tras ascensos concéntricos de 7 y 8 peldaños.',
-    'Según el Malbim sobre Yejezkel 40:17–37, los atrios se escalonan en terrazas con escalinatas salientes de piedra de 7, 8 y 10 peldaños.',
+    'Siete peldaños suben a cada puerta exterior, ocho a cada puerta interior y doce al Ulam, como en el Segundo Templo. El Heijal y el Devir comparten un mismo suelo.',
+    'Los peldaños no cambian. El Malbim (Yejezkel 40:22, 26, 31, 49) entiende que dos pilares de una amá por una amá, tallados con palmeras, se alzaban como adorno ante los peldaños, uno a cada lado. Su altura es una reconstrucción.',
   ],
   kinnorStringsEra: [
     'Según Arajín 13b, el Kinor tocado por los Leviím en el Beit HaMikdash tenía siete cuerdas.',
@@ -464,8 +464,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Arajín 13b, en el Mundo Venidero (Olam HaBá), será un Nevel Asor de diez cuerdas.',
   ],
   magrefahForm: [
-    'Según la Baraita en Arajín 10b, la Magrefá era un órgano de 10 tubos con 10 orificios cada uno, capaz de emitir cien sonidos.',
-    'Según Shmuel en Arajín 10b, constaba de una caja de 100 conductos con 10 orificios cada uno, generando mil sonidos.',
+    'Según Shmuel (Arajín 10b–11a), la Magrefá tenía diez orificios y cada uno daba diez clases de tono, cien en total.',
+    'La Baraita (Arajín 11a) describe un instrumento de una amá por una amá cuyos diez orificios daban cada uno cien clases de tono, mil en total. Rav Najmán bar Itzjak dice que ese número es una exageración. Los cien tubos del modelo son una reconstrucción.',
     'Según Rashi sobre Arajín 10b, la Magrefá era una pesada pala de bronce fundido que retumbaba con gran estruendo al arrojarla entre el Ulam y el Altar.',
   ],
   choshenPouchCutaway: [
@@ -502,9 +502,9 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según los Jajamim (Yomá 3:7), las vestiduras blancas de la mañana valían dieciocho mané y las de la tarde doce mané, sumando treinta mané en total.',
   ],
   hakhelBimahLocation: [
-    'Según el Tanna Kamma y el Rambam (Sotá 41a), la tarima de madera del rey para la lectura de Hakhel se levantaba dentro de la Azará.',
-    'Según Rav Jisdá y Rashi (Sotá 41b), la Bimá de madera de la ceremonia de Hakhel se erigía en Ezrat Nashim.',
-    'Según R. Eliézer ben Yaakov (Tosefta Sotá 7:8), la Bimá de Hakhel se emplazaba en la amplia explanada de Har HaBayit.',
+    'Rav Jisdá explica que el rey podía sentarse porque la tarima estaba en Ezrat Nashim. El Rambam dictamina que se traía una gran tarima de madera y se colocaba en medio de Ezrat Nashim, donde el rey subía y se sentaba. El modelo la muestra en el centro durante el Hakhel; los demás días está junto al camino hacia la puerta de Nikanor.',
+    'La Mishná (Sotá 7:8) dice que se hacía para el rey una tarima de madera «en la Azará», y según la primera opinión de la Baraita se leía allí. En ese sentido literal, un rey de la casa de David podía sentarse incluso en el atrio interior.',
+    'R. Eliézer ben Yaakov dice que se leía en Har HaBayit, por el versículo «ante la plaza que está ante la Puerta del Agua» (Nejemiá 8:3).',
   ],
   beisHaMokedLambsCorner: [
     'Según Mishná Middot 1:6, la Cámara de los Corderos (Lishkat HaTlaim) ocupaba la esquina suroeste de Beit HaMoked.',
@@ -533,8 +533,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según R. Janiná ben Antígonos (Arajín 2:4), los flautistas del Jalil eran Leviim, al igual que los demás músicos del Santuario.',
   ],
   kedushahGradesUlamAltar: [
-    'Según el Tanna Kamma (Keilim 1:6–9), existen diez grados de santidad y el espacio entre el Ulam y el Altar excluye a los Cohanim con defecto físico o cabellera sin cortar.',
-    'Según R. Yosé (Keilim 1:9), el espacio entre el Ulam y el Altar conforma un undécimo grado al vedar también la entrada a los Cohanim que no se hayan lavado manos y pies.',
+    'Los Cohanim con un defecto o con el cabello descuidado no entran en el espacio entre el Ulam y el Altar. A quien no se ha lavado manos y pies solo se le prohíbe el Heijal, un grado más alto.',
+    'R. Yosé dice que este espacio es como el Heijal en cinco cosas: no entran quienes tienen un defecto, el cabello descuidado, bebieron vino o no se lavaron manos y pies, y todos se retiran de él durante el Ketoret.',
   ],
   pesachShabbosFlaying: [
     'Según los Sabios (Pesajim 5:9), cuando no quedaban ganchos disponibles, se apoyaban finas varas lisas de madera sobre los hombros para colgar y desollar el Korbán Pésaj incluso en Shabat.',
@@ -1038,7 +1038,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   silver_kevesh_table: 'Mesa de plata de utensilios al oeste del Kévesh y las 13 mesas',
   yechezkel_altar_tiers: 'Niveles del altar profético en Yejezkel 43:13–17',
   mishkan_kerashim_taper: 'Kerashim del Mishkán · grosor uniforme frente a ahusado',
-  mishkan_tent_roof: 'Techo plano del Mishkán frente a shipua óhel inclinado',
+  mishkan_tent_roof: 'Techo del Mishkán · pelo de cabra sobre el lino o un tefaj por encima',
   aron_badim_orientation: 'Varas de carga del Arón (Badim) · lado largo frente a extremo corto',
   rishon_ulam_120: 'Ulam de Bayit Rishón · fachada de 30 amot frente a torre de 120 amot',
   thirteen_azarah_gates: '7 frente a 13 puertas de la Azará y 13 postraciones, shofarot y mesas',

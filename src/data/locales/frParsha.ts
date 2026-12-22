@@ -165,7 +165,7 @@ export const FR_PARSHA: Readonly<Record<string, LocaleParshaOverlay>> = {
     parshaName: 'Parachat Vayakhel',
     shortName: 'Vayakhel',
     title: 'Betsalel façonne le Michkan — Tapisseries, Kérachim et ustensiles sacrés',
-    summary: 'Commençant par le Chabbath — pour enseigner que la construction du Sanctuaire ne le supplante jamais — Betsalel réalise les quarante-huit Kérachim (épaisseur uniforme selon Rachi et R’ Né’hemya, ou effilés selon le Ramban et R’ Yéhouda ; Rachbam sur le Bériach HaTikhon) et déploie quatre couvertures (toit plat ou toit incliné Chipouï Ohel selon Ibn Ezra et ‘Hizkouni).',
+    summary: 'Commençant par le Chabbath — pour enseigner que la construction du Sanctuaire ne le supplante jamais — Betsalel réalise les quarante-huit Kérachim (épaisseur uniforme selon Rachi et R’ Né’hemya, ou effilés vers le haut selon R’ Yéhouda) et déploie quatre couvertures sur un toit plat (le Netsiv élève le poil de chèvre d’un téfa’h au-dessus du lin).',
     actionLabel: 'Examiner le Choul’han en 3D',
   },
   pekudei: {

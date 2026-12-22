@@ -24,7 +24,7 @@ import { inspectionOnShabbos } from '../data/sequences';
 import { FESTIVAL_SITES, getEventForEra, SHENI_WATCH } from '../data/events';
 import { sheniWatchPost } from '../data/harHabayisLife';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
-import { WalkGround } from '../cinematic/flythrough';
+import { WalkGround, putHakhelPlatformAway } from '../cinematic/flythrough';
 import { EZRAS_NASHIM_THIRD, NASHIM_STEPS } from '../specs/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
@@ -10607,6 +10607,12 @@ function haloTexture(): THREE.Texture {
   return texture;
 }
 
+/**
+ * The platform of the king in the Second Houses on other days (`HAKHEL_VARIANTS` in templeEras.ts). Hakhel has its own, and the
+ * crowds of the other festivals need the place. All three opinions go, for the reading can change while a festival is in view.
+ */
+const HAKHEL_PLATFORMS = ['sheni-hakhel-nashim', 'sheni-hakhel-azarah', 'sheni-hakhel-har'];
+
 /** Where an object stands, in amos. Figures stand at their own origin, and the vessels are modelled at their place. */
 function placeOf(object: THREE.Object3D, out: V3): V3 {
   let vessel: THREE.Mesh | undefined;
@@ -10802,16 +10808,22 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   /** Put out of sight what the pieces in view replace. When an era is still loading, nothing is found, and `main.ts` asks again. */
   const takeOver = (): void => {
     giveBack();
+    putHakhelPlatformAway('festival', shown.length > 0);
     const wanted = shown.flatMap(({ hides = [] }) => hides);
-    if (!temples || !wanted.length) return;
+    const secondHouse = lastEra === 'bayis_sheni' || lastEra === 'bayis_sheni_ezra';
+    if (!temples || !shown.length || (!wanted.length && !secondHouse)) return;
     const at = new THREE.Vector3();
+    const hide = (object: THREE.Object3D): void => {
+      object.userData.festivalHidden = true;
+      object.visible = false;
+      away.push(object);
+    };
     const look = (object: THREE.Object3D): void => {
+      if (secondHouse && HAKHEL_PLATFORMS.includes(object.name)) hide(object);
       if (!object.visible || object === group) return;
       const here = wanted.filter(({ name }) => name === object.name);
       if (here.length && here.some(({ near: [x, y, z] }) => Math.hypot(placeOf(object, at).x - x, at.z - z) < 3 && Math.abs(at.y - y) < 5)) {
-        object.userData.festivalHidden = true;
-        object.visible = false;
-        away.push(object);
+        hide(object);
       } else {
         for (const child of object.children) look(child);
       }
@@ -10927,6 +10939,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     dispose() {
       if (temples) setKohenGadolTefillinVisible(temples, true, 'festival');
       giveBack();
+      putHakhelPlatformAway('festival', false);
       if (built) free(built);
       kit?.dispose();
       for (const halo of halos) halo.material.dispose();

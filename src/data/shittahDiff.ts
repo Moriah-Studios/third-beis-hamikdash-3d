@@ -235,7 +235,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   argamanHue: {
     rambam_crimson: { en: 'Argaman of deep red', he: 'ארגמן אדום עמוק' },
-    raavad_purple: { en: 'Argaman of royal purple', he: 'ארגמן סגול מלכותי' },
+    raavad_purple: { en: 'Argaman woven of several colours, shown as purple', he: 'ארגמן ארוג מכמה צבעים, המוצג כסגול' },
   },
   choshenUrimMode: {
     rambam_yah_bulging: { en: '“Shivtei Yah” and raised letters', he: '״שבטי יה״ ואותיות בולטות' },
@@ -248,13 +248,13 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   mishkanKerashim: {
     rashi_uniform: { en: 'Planks 1 amah thick from base to top', he: 'קרשים בעובי אמה אחת מלמטה ועד למעלה' },
-    ramban_tapered: { en: 'Planks 1 amah thick at the base and 1 etzba at the top', he: 'קרשים בעובי אמה אחת למטה ואצבע אחת למעלה' },
+    r_yehudah_tapered: { en: 'Planks 1 amah thick at the base and 1 etzba at the top', he: 'קרשים בעובי אמה אחת למטה ואצבע אחת למעלה' },
   },
   mishkanRoof: {
-    rashi_flat: { en: 'Flat roof over the 10-amah width', he: 'גג שטוח על פני רוחב 10 אמות' },
-    ibn_ezra_pitched: {
-      en: 'Pitched roof with a central ridge', he: 'גג משופע ובו שדרה מרכזית',
-      to: { en: 'ridge 3.8 amos higher in the model', he: 'השדרה גבוהה ב־3.8 אמות בדגם' },
+    rashi_flat: { en: 'Goat-hair curtains lying directly on the linen', he: 'יריעות העזים מונחות ישירות על יריעות השש' },
+    netziv_raised_ohel: {
+      en: 'Goat-hair curtains 1 tefach above the linen, on poles', he: 'יריעות העזים טפח מעל יריעות השש, על גבי כלונסאות',
+      to: { en: 'the upper coverings 1 tefach higher', he: 'הכיסויים העליונים גבוהים בטפח אחד' },
     },
   },
   mishkanCourtyardMasach: {
@@ -351,24 +351,24 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   shulchanTubes: {
     chachamim_senifim: { en: '4 forked gold Senifim uprights + 28 split half-reeds', he: 'ארבעה סניפי זהב מפוצלים ועשרים ושמונה חצאי קנים' },
-    r_yehudah_no_senifim: { en: '28 split half-reeds braced by Misgeres (no Senifim — R’ Yehudah)', he: 'עשרים ושמונה חצאי קנים בתמיכת המסגרת ללא סניפים (רבי יהודה)' },
+    r_yehudah_no_senifim: { en: 'No Senifim, the bread held by the Misgeres (R’ Yose)', he: 'בלא סניפים, והמסגרת מעמידה את הלחם (רבי יוסי)' },
   },
   harHaBayisAlignment: {
-    koren_rock: { en: 'Even HaShtiyah centered on the Dome of the Rock (R’ Zalman Koren)', he: 'אבן השתייה במרכז כיפת הסלע (הרב זלמן קורן)' },
-    radbaz_tiferes: { en: 'Northern shift with largest open court to the south (Radbaz & Tiferes Yisrael)', he: 'הסטה צפונה עם רוב ההר מן הדרום (רדב״ז ותפארת ישראל)' },
-    goren_south: { en: 'Southern shift on the Herodian platform (R’ Shlomo Goren)', he: 'הסטה דרומה על הרחבה ההרודיאנית (הרב שלמה גורן)' },
+    koren_rock: { en: 'Even HaShtiyah beneath the dome (Radbaz & R’ Zalman Koren)', he: 'אבן השתייה תחת הכיפה (רדב״ז והרב זלמן קורן)' },
+    radbaz_tiferes: { en: 'Precinct 14 amos further north, for the order of Middos 2:1', he: 'המתחם 14 אמה צפונה יותר, לפי הסדר שבמדות ב, א' },
+    goren_south: { en: 'Altar on the rock, Kodesh HaKodashim to its west (R’ Shlomo Goren)', he: 'המזבח על הסלע וקודש הקודשים במערבו (הרב שלמה גורן)' },
   },
   techeilesHue: {
     murex_sky: { en: 'Sunlit sky / royal blue (Murex trunculus — Rav Herzog)', he: 'תכלת שמים מלכותית (ארגמון קהה קוצים — הרב הרצוג)' },
     radzyn_indigo: { en: 'Deep sea-indigo (Sefunei Temunei Chol — Radzyner Rebbe)', he: 'כחול ים עמוק (ספוני טמוני חול — האדמו״ר מראדזין)' },
   },
   mishkanYeriosSide: {
-    rashi_outside: { en: 'Yeri’os draped outside the Kerashim (Rashi)', he: 'יריעות המשכן פרושות מחוץ לקרשים (רש״י)' },
-    ramban_inside: { en: 'Yeri’os hung inside lining the Kerashim (Ramban)', he: 'יריעות המשכן תלויות מבפנים על פני הקרשים (רמב״ן)' },
+    rashi_outside: { en: 'Woven curtains end 2 amos above the ground, goat hair 1 amah (Rashi & R’ Nechemyah)', he: 'יריעות השש מסתיימות 2 אמות מעל הקרקע ויריעות העזים אמה אחת (רש״י ורבי נחמיה)' },
+    r_yehudah_to_sockets: { en: 'Woven curtains end 1 amah above the ground, goat hair covers the sockets (R’ Yehudah)', he: 'יריעות השש מסתיימות אמה אחת מעל הקרקע ויריעות העזים מכסות את האדנים (רבי יהודה)' },
   },
   rishonTenVessels: {
-    all_ten_active: { en: 'All 10 Shulchanos loaded & all 10 Menoros lit (R’ Yose b’R’ Yehudah)', he: 'כל עשרת השולחנות ערוכים וכל עשר המנורות דולקות (רבי יוסי ברבי יהודה)' },
-    moshe_only: { en: 'Only Moshe’s original Shulchan & Menorah active (Tanna Kamma & Rambam)', he: 'רק שולחנו ומנורתו של משה בשימוש (תנא קמא ורמב״ם)' },
+    all_ten_active: { en: 'Bread on all 10 tables and all 10 Menoros lit (R’ Elazar ben Shammua)', he: 'לחם על כל 10 השולחנות וכל 10 המנורות דולקות (רבי אלעזר בן שמוע)' },
+    moshe_only: { en: 'Only the table and Menorah of Moshe in use (Tanna Kamma & R’ Yose b’R’ Yehudah)', he: 'רק השולחן והמנורה של משה בשימוש (תנא קמא ורבי יוסי ברבי יהודה)' },
   },
   nerMaaraviWicks: {
     middle_inward: { en: 'Middle lamp faces west, outer 6 angled inward (R’ Elazar b’R’ Shimon & Rambam)', he: 'הנר האמצעי פונה למערב וששת הנרות כלפיו (רבי אלעזר ברבי שמעון ורמב״ם)' },
@@ -405,7 +405,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     single_composite: { en: 'One single composite upper covering: half ram skins, half Tachash skins (R’ Nechemyah)', he: 'מכסה עליון אחד מחובר: חציו עורות אילים וחציו עורות תחשים (רבי נחמיה)' },
   },
   mishkanKlaimWeave: {
-    woven_linen: { en: 'Tightly woven opaque twisted-linen courtyard hangings (Ibn Ezra & Rambam)', he: 'קלעי פשתן שזור ארוגים בצפיפות ואטומים (אבן עזרא ורמב״ם)' },
+    woven_linen: { en: 'Closely woven white linen hangings (Abarbanel)', he: 'קלעי פשתן לבן ארוגים בצפיפות (אברבנאל)' },
     netted_mesh: { en: 'Semi-open netted sail-mesh — nekavim nekavim (Rashi)', he: 'מעשה רשת פתוח למחצה — נקבים נקבים כקלע ספינה (רש״י)' },
   },
   yamShelShlomoShape: {
@@ -413,8 +413,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     full_cylinder: { en: 'Full 5-amah circular flared cylindrical bowl atop the 12 oxen (Radak & Ralbag)', he: 'אגן עגול מלא בגובה 5 אמות על גבי 12 הבקר (רד״ק ורלב״ג)' },
   },
   yachinBoazPlacement: {
-    before_ulam: { en: 'Freestanding 18-amah bronze pillars before the Ulam facade (Rashi & Ralbag)', he: 'עמודי נחושת חופשיים בני 18 אמה לפני חזית האולם (רש״י ורלב״ג)' },
-    inside_ulam: { en: '17½-amah shafts standing inside the Ulam porch beneath the lintel (Radak)', he: 'עמודים בני 17.5 אמות העומדים בתוך האולם תחת המשקוף (רד״ק)' },
+    before_ulam: { en: '18-amah bronze pillars before the Ulam and next to it (Malbim)', he: 'עמודי נחושת בני 18 אמה לפני האולם וסמוך לו (מלבי״ם)' },
+    inside_ulam: { en: 'Pillars inside the Ulam, 17½ amos of each shaft in view (Rashi, Radak & Metzudas David)', he: 'עמודים בתוך האולם, ומכל אחד נראות 17.5 אמות (רש״י, רד״ק ומצודת דוד)' },
   },
   shulchanDimensions: {
     r_meir_12x6: { en: '12 × 6 tefachim tabletop (6-tefach amah), 2-tefach central gap & 2-tefach loaf walls (R’ Meir)', he: `שולחן ${ltr('12 × 6')} טפחים (אמה בת 6 טפחים), רווח 2 טפחים ודפנות לחם של 2 טפחים (רבי מאיר)` },
@@ -433,8 +433,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     two_stones: { en: 'Two stone courses only: Shish & Marmora, omitting Kachal (Rabbah)', he: 'שני סוגי אבנים בלבד: שיש ומרמרא ללא כוחל (רבה)' },
   },
   nikanorStepsCurve: {
-    convex_drum: { en: 'Convex semicircular drum projecting east into Ezras Nashim (Tosefos Yom Tov & Tiferes Yisrael)', he: 'חצי גורן בולטת מזרחה לתוך עזרת הנשים (תוספות יום טוב ותפארת ישראל)' },
-    concave_bowl: { en: 'Concave half-moon amphitheater recessed westward', he: 'חצי ירח קעור השקוע כלפי מערב' },
+    convex_drum: { en: 'Fifteen rounded steps before the gate only (Mishnah Middos 2:5)', he: 'חמש עשרה מעלות מוקפות כנגד השער בלבד (משנה מדות ב, ה)' },
+    tiferes_full_width: { en: 'Fifteen steps across the whole width: the half round in the middle and straight steps beside it, up to the corner chambers (Tiferes Yisrael)', he: 'חמש עשרה מעלות בכל הרוחב: חצי העיגול באמצע ומעלות ישרות משני צדדיו, עד לשכות הקרן (תפארת ישראל)' },
   },
   tzitzCords: {
     three_cords: { en: '3 Techeiles cords: 2 side ties + 1 central crown cord over the Mitznefes (Rashi, Sifsei Chachamim & Netziv)', he: '3 פתילי תכלת: 2 קשרי צד ופתיל אמצעי העובר על גבי המצנפת (רש״י, שפתי חכמים ונצי״ב)' },
@@ -446,7 +446,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   ephodSilhouette: {
     rashi_apron: { en: 'Curved riding-apron wrapping hips from waist down with Cheshev belt & shoulder straps (Rashi)', he: 'סינר מעוגל מן המותניים ומטה מאחור עם חשב וכתפות (רש״י)' },
-    rambam_back_vest: { en: 'Full rectangular shoulder-to-heel woven back vestment (Rambam)', he: 'יריעת גב מרובעת מכתף אל כתף עד העקבים (רמב״ם)' },
+    rambam_back_vest: { en: 'Back panel from opposite the armpits down to the feet (Rambam)', he: 'בגד גב מכנגד אצילי הידיים ועד הרגליים (רמב״ם)' },
   },
   altarHornsHollow: {
     rambam_hollow: { en: 'Four hollow open-topped 1 × 1 amah corner horn boxes (Rambam)', he: `ארבע תיבות קרן חלולות בנות ${ltr('1 × 1')} אמה (רמב״ם)` },
@@ -457,8 +457,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     rambam_rampart: { en: '10-amah-high vertical masonry rampart wall inside Soreg (Rambam)', he: 'חומת אבן זקופה בגובה 10 אמות לפנים מן הסורג (רמב״ם)' },
   },
   shkufimAtumimGlazing: {
-    open_splayed: { en: 'Open outward-splayed stone embrasures radiating light outward (Rashi & Radak)', he: 'פתחי אבן פתוחים ומתרחבים החוצה להוצאת האור (רש״י ורד״ק)' },
-    ralbag_sealed: { en: 'Sealed translucent alabaster/crystal clerestory window panes (Ralbag)', he: 'חלונות אטומים בלוחות אבן שקופה או בדולח (רלב״ג)' },
+    open_splayed: { en: 'Open windows, narrow inside and wide outside (the Sages, Rashi, Radak & Ralbag)', he: 'חלונות פתוחים, צרים מבפנים ורחבים מבחוץ (חז״ל, רש״י, רד״ק ורלב״ג)' },
+    ralbag_sealed: { en: 'Windows closed with a clear pane (Metzudas David & Abarbanel)', he: 'חלונות סתומים במחיצה בהירה (מצודת דוד ואברבנאל)' },
   },
   mishkanTwoAronos: {
     single_aron: { en: 'Single golden Aron in Devir holding both whole & broken Luchos (Bavli)', he: 'ארון זהב אחד בדביר ובו הלוחות השלמים ושברי הלוחות (בבלי)' },
@@ -473,7 +473,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     protruding_elbow: { en: '½-amah protruding double-thicknessed corner elbows locked by gold rings (Netziv)', he: 'מרפקי פינה כפולים הבולטים חצי אמה החוצה ונעולים בטבעות זהב (נצי״ב)' },
   },
   kiyorMuchni: {
-    rashi_winch_wheel: { en: 'Ben Katin’s wooden winch wheel lowering Kiyor into underground cistern overnight (Rashi)', he: 'גלגל כננת מעץ המשקיע את הכיור בבור בלילה (רש״י)' },
+    rashi_winch_wheel: { en: 'Wheel lowering the Kiyor into the cistern every evening (Rashi & Ra’avad)', he: 'גלגל המשקע את הכיור בבור בכל ערב (רש״י וראב״ד)' },
     rambam_holding_tank: { en: 'Attached non-sacred (Chulin) holding reservoir continuously feeding Kiyor (Rambam)', he: 'מאגר חולין מחובר לצד הכיור המזין אותו בקביעות (רמב״ם)' },
   },
   shlishiAvEtz: {
@@ -481,32 +481,38 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     radak_exterior_cornice: { en: 'Exterior projecting carved cedar facade cornice over Ulam portal (Radak)', he: 'כרכוב ארז מגולף ובולט בחזית האולם מעל הפתח (רד״ק)' },
   },
   shlishiWallFinish: {
-    gilded_cedar: { en: 'Gold-leaf overlaid carved cedar paneling in Heichal & Devir (Radak)', he: 'לוחות ארז מגולפים ומצופים זהב טהור בהיכל ובדביר (רד״ק)' },
-    carved_cedar: { en: 'Warm oiled carved Lebanon cedar paneling without gold plating (Yechezkel)', he: 'לוחות ארז לבנון משומנים ומגולפים ללא ציפוי זהב (יחזקאל)' },
+    gilded_cedar: { en: 'Gold walls, carved with Keruvim and palms from floor to ceiling (Radak)', he: 'כתלים מצופים זהב, כרובים ותמורות מן הארץ עד למעלה (רד״ק)' },
+    malbim_measured_panels: { en: 'Gold walls, carved to above the doorway, with measured shapes higher up (Malbim)', he: 'כתלים מצופים זהב, כרובים ותמורות עד מעל הפתח ומידות למעלה מהם (מלבי״ם)' },
   },
   altarWhitewashCadence: {
     twice_yearly: { en: 'Whitewashed twice yearly before Pesach & Sukkos — warm ivory plaster (Tanna Kamma)', he: 'סיוד פעמיים בשנה לפני פסח וסוכות — גוון שנהב חם (תנא קמא)' },
     weekly_erev_shabbos: { en: 'Freshly whitewashed every Erev Shabbos — crisp bright gleaming lime (Rebbi)', he: 'סיוד רענן בכל ערב שבת — סיד לבן ומבהיק (רבי)' },
   },
   nikanorDoorsAlloy: {
-    corinthian_gold_sheen: { en: 'Corinthian bronze (Nechoshet Kalaniyta) with pale golden sheen (R’ Eliezer ben Yaakov)', he: 'נחושת קלוניתא המצהיבה בגוון זהב בהיר (רבי אליעזר בן יעקב)' },
-    burnished_copper: { en: 'Rich burnished reddish copper-bronze saved from the sea (Tanna Kamma)', he: 'נחושת ממורקת בגוון אדמדם־ברונזה שנצלה בים (תנא קמא)' },
+    corinthian_gold_sheen: { en: 'Corinthian bronze that shines like gold (R’ Eliezer ben Yaakov)', he: 'נחושת קלוניתא המאירה כזהב (רבי אליעזר בן יעקב)' },
+    burnished_copper: { en: 'Reddish bronze, left without gold because of the miracles (Tanna Kamma)', he: 'נחושת אדמדמת שלא צופתה זהב מפני הנסים (תנא קמא)' },
   },
   chelStepsWrap: {
     east_flight_only: { en: 'Single 12-step eastern stone flight from Chel to Ezras Nashim (Tosefos Yom Tov & Ezras Kohanim)', he: 'גרם מזרחי אחד של 12 מעלות מן החיל לעזרת הנשים (תוספות יום טוב ועזרת כהנים)' },
     three_side_wrap: { en: '12-step flights wrapping all 3 N/E/S sides of the Chel terrace (Tiferes Yisrael)', he: '12 מעלות המקיפות את שלוש רוחות החיל בצפון, במזרח ובדרום (תפארת ישראל)' },
   },
   shlishiUlamPortalWidth: {
-    rambam_20_amos: { en: 'Full 20-amah open Ulam portal (Rambam & Middos)', he: 'פתח אולם פתוח ברוחב 20 אמה (רמב״ם ומדות)', to: { en: '+6 amos wider clear opening', he: '6 אמות רחב יותר' } },
-    radak_14_amos: { en: '14-amah clear portal with 3-amah jamb cheeks (ketefos) & flanking pillars (Radak)', he: 'פתח של 14 אמה עם כתפות בנות 3 אמות ועמודים משני צדיו (רד״ק)', to: { en: '−6 amos narrower clear opening', he: '6 אמות צר יותר' } },
+    radak_14_amos: {
+      en: 'Ulam doorway of 14 amos between two 3-amah side walls (Rashi, Radak & Malbim)', he: 'פתח אולם של 14 אמה בין שתי כתפות של 3 אמות (רש״י, רד״ק ומלבי״ם)',
+      to: { en: '6 amos narrower', he: 'צר ב־6 אמות' },
+    },
+    rambam_20_amos: {
+      en: 'Ulam doorway of 20 amos, the measure of the Second House (Middos & Rambam)', he: 'פתח אולם של 20 אמה כמידת בית שני (מדות ורמב״ם)',
+      to: { en: '6 amos wider', he: 'רחב ב־6 אמות' },
+    },
   },
   ulamAmaltraos: {
     flush_milas_oak: { en: '5 stepped flush milas oak lintel beams recessed in Ulam masonry (Tiferes Yisrael)', he: '5 קורות אלון מילא מדורגות ומשוקעות בקו כותל האולם (תפארת ישראל)' },
     projecting_cedar: { en: '5 projecting carved Lebanon cedar lintel beams stepping outward (Ezras Kohanim & Aruch HaShulchan HaAsid)', he: '5 קורות ארז לבנון מגולפות ובולטות קדימה מחזית האולם (עזרת כהנים וערוך השולחן העתיד)' },
   },
   rishonDevirDoorposts: {
-    rashi_chamfered_five: { en: '5-sided beveled Devir olivewood jambs & 4-sided chamfered Heichal jambs (Rashi)', he: 'מזוזות עצי שמן מחומשות בדביר ומרובעות משופעות בהיכל (רש״י)' },
-    ralbag_rectangular: { en: 'Square-cut rectangular olivewood jambs, 1/5 & 1/4 of wall width (Ralbag)', he: 'מזוזות עצי שמן מלבניות ישרות, חמישית ורביעית מרוחב הכותל (רלב״ג)' },
+    rashi_chamfered_five: { en: 'Five-sided doorposts at the Devir, four-sided at the Heichal (Rashi & Metzudas David)', he: 'מזוזות בנות חמש צלעות בדביר וארבע בהיכל (רש״י ומצודת דוד)' },
+    ralbag_rectangular: { en: 'Plain rectangular doorposts; the verse counts doorways (Ralbag & Malbim)', he: 'מזוזות פשוטות ומרובעות; הכתוב מונה את הפתחים (רלב״ג ומלבי״ם)' },
   },
   aronZerCrown: {
     rashi_raised_crown: { en: 'Outer gold Aron wall rises above the 1-tefach Kapores as a raised crown rim (Rashi)', he: 'דופן ארון הזהב עולה מעל הכפורת בת הטפח כעטרת כתר מוגבהת (רש״י)' },
@@ -534,20 +540,20 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     devir_origin_wide: { en: 'Carved stone-kerbed spring channel widening rapidly from the Ulam miftan across the Azarah (Malbim)', he: 'תעלת מעיין מאבן מסותתת המתרחבת מפתח המפתן על פני העזרה (מלבי״ם)' },
   },
   machtahGoldHue: {
-    zahav_yarok_daily: { en: 'Daily pale greenish-gold (Zahav Yarok) 4-kav coal pan (Tanna Kamma)', he: 'מחתת 4 קבין של זהב ירוק בהיר שבכל יום (תנא קמא)' },
-    zahav_parvayim_yk: { en: 'Yom Kippur deep crimson-burnished Zahav Parvayim thin-walled 3-kav pan with long handle (R’ Yose)', he: 'מחתת 3 קבין דקת דופן וארוכת קנה מזהב פרווים אדמדם ליום הכיפורים (רבי יוסי)' },
+    zahav_yarok_daily: { en: 'Pan of pale gold for every day', he: 'מחתת זהב ירוק של כל יום' },
+    zahav_parvayim_yk: { en: 'Light 3-kav pan of red gold with a long handle for Yom Kippur', he: 'מחתה קלה של זהב אדום בת 3 קבין ובעלת יד ארוכה ליום הכיפורים' },
   },
   sheniAzarahTimber: {
     rambam_zero_timber: { en: 'Strictly zero exposed timber inside the Azarah — dressed stone throughout (Rambam)', he: 'אפס עץ גלוי בכל כתלי העזרה — אבן גזית בלבד (רמב״ם)' },
-    raavad_wood_panel: { en: 'Carved cedar paneling in Lishkas Parhedrin (Lishkas HaEtz) & wooden Ezras Nashim balconies (Ra’avad)', he: 'חיפוי עץ ארז בלשכת פרהדרין וגזוזטראות עץ בעזרת הנשים (ראב״ד)' },
+    raavad_wood_panel: { en: 'Carved cedar paneling in the chamber of the Kohen Gadol & wooden Ezras Nashim balconies (Ra’avad)', he: 'חיפוי עץ ארז בלשכת כהן גדול וגזוזטראות עץ בעזרת הנשים (ראב״ד)' },
   },
   sacredLiquidMeasures: {
     seven_separate: { en: '7 distinct unmarked liquid vessels: Hin, ½, ⅓, ¼ Hin, Log, ½, ¼ Log (Tanna Kamma & Rambam)', he: '7 כלי מידת לח נפרדים: הין, חצי, שליש, רבע הין, לוג, חצי ורבע לוג (תנא קמא ורמב״ם)' },
     single_graduated_hin: { en: '1 single graduated Hin vessel with interior calibration marks for bull, ram & lamb (R’ Elazar bar Tzadok)', he: 'כלי הין אחד בעל שנתות פנימיות לנסכי פר, איל וכבש (רבי אלעזר בר צדוק)' },
   },
   lishkasHaEtzLayout: {
-    inline_south_row: { en: 'Lishkas HaEtz (Parhedrin) inline beside HaGolah & HaGazis along southern Azarah wall (R’ Eliezer ben Yaakov)', he: 'לשכת העץ (פרהדרין) בשורה אחת לצד הגולה והגזית בדרום העזרה (רבי אליעזר בן יעקב)' },
-    shared_roof_rear: { en: 'Lishkas HaEtz (Parhedrin) directly behind HaGolah & HaGazis under one shared roof (Abba Shaul)', he: 'לשכת העץ (פרהדרין) מאחורי הגולה והגזית תחת גג אחד משותף (אבא שאול)' },
+    inline_south_row: { en: 'Lishkas HaEtz in one row with HaGolah and HaGazis (order of the Mishnah)', he: 'לשכת העץ בשורה אחת עם הגולה והגזית (סדר המשנה)' },
+    shared_roof_rear: { en: 'Lishkas HaEtz behind HaGolah and HaGazis under one level roof (Abba Shaul & Rambam)', he: 'לשכת העץ אחורי הגולה והגזית וגג שלושתן שווה (אבא שאול ורמב״ם)' },
   },
   beisHaMokedPishpesh: {
     standard_south_gate: { en: 'Standard full-height south Beis HaMoked doorway into the Azarah (Tanna Kamma)', he: 'שער דרומי רגיל במלוא גובהו מבית המוקד אל העזרה (תנא קמא)' },
@@ -566,12 +572,12 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     ralbag_cubic_frame: { en: 'Full 4 × 4 × 3 amah open-frame cubic bronze carriage holding the laver inside its upper rim (Ralbag)', he: `מרכבת נחושת קובייתית פתוחה בת ${ltr('4 × 4 × 3')} אמות האוחזת את הכיור בשפתה (רלב״ג)` },
   },
   rishonYatziaStairs: {
-    spiral_lulim: { en: 'Winding spiral staircases (lulim) inside southern Yatzi’a bay (Rashi)', he: 'מדרגות לולייניות (לולים) באגף הדרומי של היציע (רש״י)' },
-    nested_flights: { en: 'Straight nested cedar stair flights with timber landings (Radak & Ralbag)', he: 'גרמי מדרגות ארז ישרים ומשולבים עם משטחי מעבר (רד״ק ורלב״ג)' },
+    spiral_lulim: { en: 'Winding stairs in a hollow pillar (Rashi, Radak & Metzudas David)', he: 'מדרגות מתעגלות בעמוד חלול (רש״י, רד״ק ומצודת דוד)' },
+    radak_arubah: { en: 'Hatches in the floors, climbed by ladder (Radak, second explanation)', he: 'ארובות בתקרות ועולים בהן בסולם (רד״ק בפירוש שני)' },
   },
   shlishiCourtElevations: {
-    coplanar_rebbe_rambam: { en: 'Concentric 7/8 step rise with strictly coplanar Heichal–Devir floor (Lubavitcher Rebbe & Rambam)', he: 'עליית 7 ו־8 מעלות קונצנטרית ורצפת היכל־דביר מישורית אחת (הרבי מליובאוויטש ורמב״ם)' },
-    malbim_terraced_7_8_10: { en: 'Terraced 7/8/10 stone step-apron elevations across the courts (Malbim & Gra)', he: 'מפלסי אבן מדורגים בחצרות (7, 8 ו־10) לקראת ההיכל (מלבי״ם והגר״א)' },
+    coplanar_rebbe_rambam: { en: 'Flights of 7, 8 and 12 steps without pillars before them', he: 'גרמי מעלות של 7, 8 ו־12 בלא אילים לפניהם' },
+    malbim_step_eilim: { en: 'A pair of 1 × 1-amah pillars with palms before each flight (Malbim)', he: 'זוג אילים של אמה על אמה ותמורים עליהם לפני כל גרם מעלות (מלבי״ם)' },
   },
   kinnorStringsEra: {
     seven_strings_temple: { en: '7-string Kinnor of the First & Second Temples (Bavli Arachin 13b)', he: 'כינור של 7 נימין בימי הבית הראשון והשני (בבלי ערכין יג ע״ב)' },
@@ -579,8 +585,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     ten_strings_asor: { en: '10-string Asor/Nevel of Olam HaBa (R’ Yehudah)', he: 'נבל עשור של 10 נימין לעולם הבא (רבי יהודה)' },
   },
   magrefahForm: {
-    hundred_sound_organ: { en: '10 holes × 10 pipes (100 tones) bronze wind-chest organ (Baraisa)', he: 'תיבת נשיפה בעלת 10 נקבים ו־10 קנים — 100 מיני זמר (ברייתא)' },
-    thousand_sound_pipes: { en: '100 holes × 10 tones (1,000 sounds) multi-rank bronze pipe chest (Shmuel)', he: 'תיבת קנים מרובת שורות בעלת 100 נקבים — 1,000 מיני זמר (שמואל)' },
+    hundred_sound_organ: { en: '10 holes × 10 tones, 100 sounds (Shmuel)', he: '10 נקבים ובכל אחד 10 מיני זמר, בסך הכול 100 (שמואל)' },
+    thousand_sound_pipes: { en: '10 holes × 100 tones, 1,000 sounds (Baraisa)', he: '10 נקבים ובכל אחד 100 מיני זמר, בסך הכול 1,000 (ברייתא)' },
     bronze_percussion_shovel: { en: 'Heavy cast-bronze ash shovel flung as a resonant signal (Rashi)', he: 'יעה נחושת כבד המושלך להשמעת קול הזעקה (רש״י)' },
   },
   choshenPouchCutaway: {
@@ -617,9 +623,9 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     chachamim_18_maneh: { en: 'Royal 18-maneh morning & 12-maneh afternoon Bigdei Lavan — 30 maneh total (Chachamim & Rambam)', he: 'בגדי לבן של 18 מנה בשחרית ו־12 מנה בערב — 30 מנה סך הכול (חכמים ורמב״ם)' },
   },
   hakhelBimahLocation: {
-    azarah_court: { en: 'Royal wooden Hakhel Bimah erected inside the Azarah court (Tanna Kamma & Mishnah Sotah 7:8)', he: 'בימת עץ מלכותית למעמד הקהל בתוך העזרה (תנא קמא ומשנה סוטה ז, ח)' },
-    ezras_nashim: { en: 'Royal wooden Hakhel Bimah erected inside Ezras Nashim (Rav Chisda & Rashi)', he: 'בימת עץ מלכותית למעמד הקהל בתוך עזרת הנשים (רב חסדא ורש״י)' },
-    har_habayis_plaza: { en: 'Royal wooden Hakhel Bimah erected on the outer Har HaBayis plaza (R’ Eliezer ben Yaakov)', he: 'בימת עץ מלכותית למעמד הקהל ברחבת הר הבית החיצונה (רבי אליעזר בן יעקב)' },
+    ezras_nashim: { en: 'Wooden platform of the king in Ezras Nashim (Rav Chisda & Rambam)', he: 'בימת העץ של המלך בעזרת הנשים (רב חסדא ורמב״ם)' },
+    azarah_court: { en: 'Wooden platform of the king in the Azarah (wording of Mishnah Sotah 7:8)', he: 'בימת העץ של המלך בעזרה (לשון משנה סוטה ז, ח)' },
+    har_habayis_plaza: { en: 'Wooden platform of the king on Har HaBayis (R’ Eliezer ben Yaakov)', he: 'בימת העץ של המלך בהר הבית (רבי אליעזר בן יעקב)' },
   },
   beisHaMokedLambsCorner: {
     middos_sw_corner: { en: 'Inspected Tamid lambs chamber (Lishkas HaTlaim) in the SW corner of Beis HaMoked (Mishnah Middos 1:6 & Rambam)', he: 'לשכת הטלאים המבוקרים לתמיד בפינה הדרומית־מערבית של בית המוקד (משנה מדות א, ו ורמב״ם)' },
@@ -648,8 +654,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     r_chanina_leviim: { en: 'Levi’im playing the festive Chalil before the Altar (R’ Chanina ben Antigonus)', he: 'לויים מנגנים בחליל לפני המזבח (רבי חנינא בן אנטיגנוס)' },
   },
   kedushahGradesUlamAltar: {
-    ten_grades_tanna_kamma: { en: '10 grades of sanctity — unwashed Kohanim barred beyond Bein HaUlam LaMizbeach for Heichal entry (Tanna Kamma)', he: '10 קדושות — מניעת כניסה להיכל מבין האולם ולמזבח (תנא קמא)' },
-    eleven_grades_r_yose: { en: '11th distinct sanctity grade barring unwashed Kohanim from all of Bein HaUlam LaMizbeach & widening Ketores pullback (R’ Yose)', he: 'מעלת קדושה 11 האוסרת את כל בין האולם ולמזבח ומרחיבה את פרישת הקטורת (רבי יוסי)' },
+    ten_grades_tanna_kamma: { en: 'Unwashed Kohanim barred only from the Heichal (Tanna Kamma & Rambam)', he: 'מי שאינו רחוץ ידיים ורגליים אסור רק בהיכל (תנא קמא ורמב״ם)' },
+    eleven_grades_r_yose: { en: 'Unwashed Kohanim barred from the whole space between the Ulam and the Altar (R’ Yose)', he: 'מי שאינו רחוץ ידיים ורגליים אסור בכל בין האולם ולמזבח (רבי יוסי)' },
   },
   pesachShabbosFlaying: {
     chachamim_staves: { en: 'Smooth peeled wooden staves rested across shoulders to hang & flay Korban Pesach on Shabbos (Chachamim)', he: 'מקלות עץ דקים וחלקים על הכתפיים לתלייה והפשטת הפסח בשבת (חכמים)' },
@@ -668,8 +674,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     r_yehudah_no_extra: { en: 'No extra immersion beyond the 7th-day immersion (R’ Yehudah)', he: 'בלא טבילה נוספת מעבר לטבילת היום השביעי (רבי יהודה)' },
   },
   bikkurimBasketTiming: {
-    tanna_kamma_on_shoulder: { en: 'Bikkurim basket stays on shoulder until “Arami oved avi”, then held by rim with Kohen for Tenufah (Tanna Kamma)', he: 'סל הביכורים על הכתף עד ״ארמי אובד אבי״ ואז יורד לתנופה עם הכהן (תנא קמא)' },
-    r_yehudah_lowered_arami: { en: 'Bikkurim basket lowered from shoulder earlier at the start of the declaration (R’ Yehudah)', he: 'סל הביכורים יורד מן הכתף מוקדם יותר בתחילת מקרא ביכורים (רבי יהודה)' },
+    tanna_kamma_on_shoulder: { en: 'Basket stays on the shoulder until the whole passage is read (Tanna Kamma)', he: 'הסל נשאר על הכתף עד סוף הפרשה (תנא קמא)' },
+    r_yehudah_lowered_arami: { en: 'Basket lowered at “Arami oved avi” and waved with the Kohen (R’ Yehudah & Rambam)', he: 'הסל יורד ב״ארמי אובד אבי״ ומונף עם הכהן (רבי יהודה ורמב״ם)' },
   },
   altarFirewoodSpecies: {
     tanna_kamma_olive_vine: { en: 'Only olivewood & grapevine disqualified from Outer Altar pyres — favoring fig, nut & oil-pine logs (Tanna Kamma)', he: 'זית וגפן בלבד פסולים למערכה — עדיפות לתאנה, אגוז ועץ שמן (תנא קמא)' },
@@ -677,7 +683,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   ikkarShirahFocus: {
     bapeh_vocal_primary: { en: 'Essential Levitical song is vocal — choir of ≥12 Levi’im foregrounded on the Duchan (Chachamim)', he: 'עיקר שירה בפה — מקהלת 12 לויים ומעלה בקדמת הדוכן (חכמים)' },
-    bichli_instrumental_primary: { en: 'Essential Levitical song is instrumental — harp, lyre & cymbal orchestra foregrounded on the Duchan (R’ Yose)', he: 'עיקר שירה בכלי — תזמורת נבלים, כינורות וצלצל בקדמת הדוכן (רבי יוסי)' },
+    bichli_instrumental_primary: { en: 'Essential Levitical song is instrumental — harp, lyre & cymbal orchestra foregrounded on the Duchan (R’ Yose b’R’ Yehudah)', he: 'עיקר שירה בכלי — תזמורת נבלים, כינורות וצלצל בקדמת הדוכן (רבי יוסי ברבי יהודה)' },
   },
   outerAltarFootprintStudy: {
     standard_footprint: { en: 'Standard stone altar footprints: 28 × 28 (Bayis Rishon) and 32 × 32 amos (Bayis Shlishi)', he: `מתאר בסיס מזבח מקובל: ${ltr('28 × 28')} (בית ראשון) ו־${ltr('32 × 32')} אמות (בית שלישי)` },

@@ -19,7 +19,7 @@ import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
-  MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
+  MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_PORTAL_CHEEKS, ULAM_TABLES,
   WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
@@ -39,7 +39,7 @@ import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
-import { CEDAR_ALTAR, SHITTAH_SPECS, vesselTurns } from '../specs/shittos';
+import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
@@ -664,7 +664,7 @@ const FLOOR_COLLIDERS = new Set<Bounds>([
 /** Colliders that some reading takes away. See `thirdGround`. */
 /** What the pillared chambers of Ramchal replace: both plots, and the kitchen in the south. He has one in the north only. */
 const TWO_ROW_LISHKOS: readonly Bounds[] = LISHKOS_HAKODESH.flatMap((l) => (l.side === 'south' ? [l.plot, l.kitchen] : [l.plot]));
-const DISPUTED = new Set<Bounds>([...TWO_ROW_LISHKOS, BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches, ...HEICHAL.doors]);
+const DISPUTED = new Set<Bounds>([...TWO_ROW_LISHKOS, BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches, ...HEICHAL.doors, ...ULAM_PORTAL_CHEEKS]);
 const FIXED_TEMPLE: readonly Solid[] = [
   // The sacred 500×500 amah platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
@@ -1597,6 +1597,24 @@ function nikanorSteps(east: number, floor: number): Solid {
   } };
 }
 
+/**
+ * The same steps along the wall on both sides of the half round, for the reading that has them across the whole width of the
+ * court (Tiferes Yisrael on Middos 2:3, 2:5). See `STEP_WINGS`. Over the doors of the store rooms only the top landing goes on.
+ */
+function stepWingGround(plan: StepWings): Solid[] {
+  const { gateX, faceX, foot, steps, doors, doorHeight } = plan;
+  const [first, second, last] = [steps[0]!, steps[1]!, steps.at(-1)!];
+  const run = second.front - first.front;
+  const top = (x: number): number =>
+    steps[THREE.MathUtils.clamp(Math.ceil((x - first.front) / run - 1e-6), 0, steps.length - 1)]!.top;
+  const from = Math.sqrt(first.radius ** 2 - (first.front - gateX) ** 2);
+  const across = (s: number, [a, b]: readonly [number, number]): Span => (s < 0 ? [-b, -a] : [a, b]);
+  return [-1, 1].flatMap((s) => [
+    ...wingSpans(plan, from).map((span): Solid => ({ x: [faceX, last.front], z: across(s, span), base: 0, top })),
+    ...doors.map((door): Solid => ({ x: [faceX, first.front], z: across(s, door), base: foot + doorHeight + 0.5, top: () => first.top, overhead: true })),
+  ]);
+}
+
 function ulamFlights(front: number, base: number, reading: ShittahOptions): Solid[] {
   let west = front;
   return secondTempleUlamTreads(reading.ulamRovadin).map((depth, i) => {
@@ -1708,6 +1726,7 @@ function ezraGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ]),
     ...wall('z', -half, half, nz.x1, w1, 0, 20, [{ a: -5, b: 5, to: 18 }]),
     nikanorSteps(nz.x0, lv.nashim),
+    ...(reading.nikanorStepsCurve === 'tiferes_full_width' ? stepWingGround(STEP_WINGS.bayis_sheni_ezra) : []),
     ...wall('z', -out, out, az.x1, nz.x0, 0, 29.5, [{ a: -5, b: 5, to: 25.5 }]),
     slab(14, nz.x0, -out, out, yisrael), ...duchanGround(yisrael, court, half, reading.duchanSteps === 'tanna_kamma'), slab(w0, 10, -out, out, court),
     ...wall('z', -half, half, w0, az.x0, 0, 30), ...wall('x', w0, az.x1, -out, -half, 0, 30), ...wall('x', w0, az.x1, half, out, 0, 30),
@@ -2212,6 +2231,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...galleryGround(nz.x0, nz.x1, half, lv.nashim),
     // Half a round threshing floor of fifteen steps.
     nikanorSteps(nz.x0, lv.nashim),
+    ...(reading.nikanorStepsCurve === 'tiferes_full_width' ? stepWingGround(STEP_WINGS.bayis_sheni) : []),
     // The gate of Nikanor, split into two height bands so all 4 Levi'im vault arches (Middos 2:6) stay open!
     ...wall('z', -out, out, az.x1, nz.x0, 0, 12, [
       { a: -25.4, b: -21.6 }, { a: -19.4, b: -15.6 }, { a: -5, b: 5 }, { a: 15.6, b: 19.4 }, { a: 21.6, b: 25.4 },
@@ -2368,10 +2388,33 @@ const thirdGround = (
   ...(reading.altarYesod === 'all_round' ? shittahGround('yesod_all_round') : []),
   ...(reading.paroches === 'offset' ? shittahGround('paroches_offset') : PARTITION.paroches.map(wallBlock)),
   ...(reading.ritzpah === 'on_columns' ? shittahGround('ritzpah_on_columns') : []),
+  ...(reading.shlishiUlamPortalWidth === 'radak_14_amos' ? ULAM_PORTAL_CHEEKS.map(wallBlock) : []),
   ...(reading.ezrasNashim === 'included' ? shittahGround('ezras_nashim_third') : []),
+  ...(reading.ezrasNashim === 'included' && reading.nikanorStepsCurve === 'tiferes_full_width' ? stepWingGround(STEP_WINGS.bayis_shlishi) : []),
   ...(reading.gateEilim === 'sixty_amos' ? shittahGround('gate_eilim_60') : []),
+  ...(reading.shlishiCourtElevations === 'malbim_step_eilim' ? shittahGround('malbim_step_eilim') : []),
+  ...(reading.shlishiCourtElevations === 'malbim_step_eilim' && reading.ezrasNashim !== 'included' ? shittahGround('malbim_step_eilim_inner_east') : []),
   ...(reading.lishkosHakodesh === 'ramchal_pillars' ? shittahGround('lishkos_ramchal') : TWO_ROW_LISHKOS.map(wallBlock)),
 ];
+
+/** Who has put the platform of Hakhel away: a festival or a story has its own, or has people where it stands. */
+const hakhelPlatformAway = new Set<'festival' | 'story'>();
+export function putHakhelPlatformAway(by: 'festival' | 'story', away: boolean): void {
+  if (away) hakhelPlatformAway.add(by);
+  else hakhelPlatformAway.delete(by);
+}
+/** The platform of the king in the Second Houses, up to its rail. It is the king's, so nobody walks up. See `HAKHEL_PLATFORM`. */
+function hakhelPlatformGround(era: 'bayis_sheni' | 'bayis_sheni_ezra', where: ShittahOptions['hakhelBimahLocation']): Solid[] {
+  const { half, plinth, deck, rail, steps, tread, stairHalf, places } = HAKHEL_PLATFORM;
+  const [cx, cz] = places[where];
+  const { levels } = ERA_LAYOUT[era];
+  const floor = where === 'ezras_nashim' ? levels.nashim : where === 'azarah_court' ? levels.yisrael : 0;
+  const solid = (x0: number, x1: number, reach: number, height: number): Solid => ({
+    x: [x0, x1], z: [cz - reach, cz + reach], base: floor, noFloor: true,
+    top: () => (hakhelPlatformAway.size ? -Infinity : floor + height),
+  });
+  return [solid(cx - half - plinth, cx + half + plinth, half + plinth, deck + rail), solid(cx - half - steps * tread, cx - half, stairHalf, deck)];
+}
 
 /** Everything that carries or stops a walker in an era. */
 function groundOf(
@@ -2384,7 +2427,7 @@ function groundOf(
   // The close rows of vessels in Bayis Rishon have no room to turn, and stay as they are (see `applyToEra` in builders/shittahVisuals.ts).
   const orientation = era === 'bayis_rishon' ? DEFAULT_SHITTAH.vesselOrientation : reading.vesselOrientation;
   const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
-    ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}:${reading.sheniParochesCount}`
+    ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}:${reading.sheniParochesCount}:${reading.nikanorStepsCurve}:${reading.hakhelBimahLocation}`
     : '';
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
@@ -2392,7 +2435,11 @@ function groundOf(
   const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}` : '';
   const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}${rishonExtra}`;
   let solids = eraGrounds.get(key);
-  if (!solids) eraGrounds.set(key, solids = ERA_GROUNDS[era](vesselTurns(orientation), reading, rishonBroadWall));
+  if (!solids) {
+    solids = ERA_GROUNDS[era](vesselTurns(orientation), reading, rishonBroadWall);
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') solids = [...solids, ...hakhelPlatformGround(era, reading.hakhelBimahLocation)];
+    eraGrounds.set(key, solids);
+  }
   return solids;
 }
 

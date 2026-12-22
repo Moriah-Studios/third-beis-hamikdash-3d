@@ -173,7 +173,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   heichalVesselDepth: THIRD_ONLY,
   argamanHue: THIRD_ONLY,
   choshenUrimMode: THIRD_ONLY,
-  menorahEmergency: THIRD_ONLY,
+  menorahEmergency: EVERY_ERA,
   // Pass #85: Mishkan, Kelim, Bayis Rishon & Bayis Sheni Shittah controls.
   mishkanKerashim: ['mishkan'],
   mishkanRoof: ['mishkan'],
@@ -217,7 +217,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   beisHaMitbachayimGrid: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   roofMaakehHeight: ['bayis_sheni', 'bayis_shlishi'],
   herodianMarbleCourses: HEROD_ONLY,
-  nikanorStepsCurve: ['bayis_sheni', 'bayis_shlishi'],
+  nikanorStepsCurve: SECOND_HOUSE,
   tzitzCords: EVERY_ERA,
   nisuchSefalimMaterial: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   // Wave 3 Shittos expansion.

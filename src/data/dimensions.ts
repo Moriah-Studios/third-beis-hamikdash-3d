@@ -638,8 +638,8 @@ export const MIZBEACH_HAOLAH = {
     })),
   ),
   chutHasikra: { y: 4 + t(29), height: 0.1, material: 'tolaasShani' },
-  // Within the horns, one amah all round for the walk of the Kohanim; the 24⅔ × 24⅔ inside it is the place of the fires (BHB 2:8, Middos 3:1).
-  makomHamaarachah: { x: [-altarFireHalf, altarFireHalf] as Span, z: [-altarFireHalf, altarFireHalf] as Span, walkway: 1, source: 'Middos 3:1 • Beis HaBechirah 2:8' },
+  // Within the horns, one amah all round for the walk of the Kohanim; the 24⅔ × 24⅔ inside it is the place of the fires (BHB 2:7, Middos 3:1).
+  makomHamaarachah: { x: [-altarFireHalf, altarFireHalf] as Span, z: [-altarFireHalf, altarFireHalf] as Span, walkway: 1, source: 'Middos 3:1 • Beis HaBechirah 2:7' },
   maarachos: [
     { position: pt(7, altarTop, 0), radius: 4 },
     { position: pt(-8, altarTop, 8), radius: 2 },
@@ -1219,6 +1219,12 @@ const portal = (opening: Bounds, halfWidth: number, top: number): Bounds[] => [
   ...signs.map((s) => box(...opening.x, opening.y[0], opening.y[1], ...reflected(s, opening.z[1], halfWidth))),
   box(...opening.x, opening.y[1], top, -halfWidth, halfWidth),
 ]
+/**
+ * The three amos of wall on each side of the opening of the Ulam (Yechezkel 40:48, "the breadth of the gate"). They narrow
+ * its twenty amos to fourteen (Rashi, Radak), the default. For Rambam (Beis HaBechirah 4:8) they are not there.
+ */
+export const ULAM_PORTAL_CHEEKS: readonly Bounds[] = signs.map((s) =>
+  box(...ULAM.opening.x, ...ULAM.opening.y, ...reflected(s, ULAM.opening.z[1], ULAM.interior.z[1])))
 const itemBounds = ({ position: [x, y, z], size: [w, h, d] }: Item) =>
   box(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2)
 export const WALL_COLLIDERS: readonly Bounds[] = [
@@ -1237,7 +1243,8 @@ export const WALL_COLLIDERS: readonly Bounds[] = [
   BINYAN_ACHORAI.bounds,
   BINYAN_ACHORAI.plinth,
   ...ULAM.stairs,
-  ...portal(ULAM.opening, 50, F + 100),
+  ...portal({ ...ULAM.opening, z: ULAM.interior.z }, 50, F + 100),
+  ...ULAM_PORTAL_CHEEKS,
   ...portal(HEICHAL.doorway, 10, F + 100),
   ...portal(PARTITION.opening, 10, F + 100),
   ...HEICHAL.doors,

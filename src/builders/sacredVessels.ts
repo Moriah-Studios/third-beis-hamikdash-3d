@@ -2069,7 +2069,7 @@ export function setSacredLiquidMeasures(root: THREE.Object3D, mode: SacredLiquid
 
 export type MagrefahFormOption = 'hundred_sound_organ' | 'thousand_sound_pipes' | 'bronze_percussion_shovel';
 
-/** Toggle the Azarah Magrefah between the 10-pipe 100-sound wind-chest organ (Tanna Kamma, Arachin 10b), Shmuel's 100-pipe 1,000-sound multi-rank chest, and Rashi's heavy cast-bronze ash shovel (Tamid 5:6). */
+/** Toggle the Azarah Magrefah between the 10-pipe instrument of a hundred sounds (Shmuel, Arachin 10b–11a), the one of a thousand sounds (the Baraisa there), and Rashi's heavy cast-bronze ash shovel (Tamid 5:6). */
 export function setMagrefahForm(root: THREE.Object3D, mode: MagrefahFormOption): void {
   root.traverse((part) => {
     if (part.userData.magrefahForm) {
@@ -2195,7 +2195,7 @@ export function setMenorahEmergencyWood(root: THREE.Object3D, mode: MenorahEmerg
       let replaced = false;
       const nextMats = mats.map((mat, idx) => {
         if (!(mat instanceof THREE.MeshStandardMaterial) || mat.transparent) return mat;
-        if (mat.name === 'Lamp oil' || mat.name === 'Lamp wick') return mat;
+        if (['Lamp oil', 'Lamp wick', 'Olive oil', 'Linen wick'].includes(mat.name)) return mat;
         const isEmergencyMat = mat.name === 'Emergency non-gold Menorah' || mat.userData?.menorahEmergencyMat === true;
         if (isEmergencyMat) {
           if (!seenEmergencyMats.has(mat)) {
@@ -3123,10 +3123,10 @@ export function buildLampstand(
     // Gevi’im: sibling batched sections for Rambam's inverted goblets (wide mouth down, Menachos 3:7) vs upright goblets (wide mouth up).
     const gobletsInverted = section('Menorah', 'menorah');
     gobletsInverted.userData.menorahGoblets = 'inverted_rambam';
-    gobletsInverted.visible = true;
+    gobletsInverted.visible = false;
     const gobletsUpright = section('Menorah', 'menorah');
     gobletsUpright.userData.menorahGoblets = 'upright';
-    gobletsUpright.visible = false;
+    gobletsUpright.visible = true;
     const gevia = gobletGeometry();
     const geviaUpright = gobletGeometry();
     geviaUpright.rotateX(Math.PI);
@@ -4264,7 +4264,7 @@ function exteriorAltar(w: Workshop) {
     a.chutHasikra.height,
     0.018,
   );
-  // Makom HaMa'arachah (BHB 2:8, Middos 3:1): the 24⅔ × 24⅔ for the fires, inside the 1-amah walk of the Kohanim and the horns.
+  // Makom HaMa'arachah (BHB 2:7, Middos 3:1): the 24⅔ × 24⅔ for the fires, inside the 1-amah walk of the Kohanim and the horns.
   // A low kerb of the same whitewashed stone marks its edge, and the bed inside is darkened by the soot of the fires.
   const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
   const sootSlab = at(tiers, origin);
@@ -5377,7 +5377,7 @@ function music({ m, section }: Workshop) {
   const gold = m.pureGold,
     cedar = m.lebanonCedar;
   // The Levi’im and the Kohanim hold the harps, lyres and silver trumpets. See kohanim.ts.
-  // 1) Default Magrefah ('hundred_sound_organ'): 10-pipe wind-chest organ (Tanna Kamma, Arachin 10b).
+  // 1) Default Magrefah ('hundred_sound_organ'): ten pipes with ten tones each (Shmuel, Arachin 10b–11a).
   const rake = section('Magrefah', 'magrefah', INSTRUMENTS.magrefah.position);
   rake.userData.magrefahForm = 'hundred_sound_organ';
   rake.visible = true;
@@ -5403,7 +5403,7 @@ function music({ m, section }: Workshop) {
     );
   }
 
-  // 2) Sibling Magrefah ('thousand_sound_pipes'): Shmuel's grand 100-pipe multi-rank tiered bronze pipe chest (Arachin 10b).
+  // 2) Sibling Magrefah ('thousand_sound_pipes'): a thousand tones (the Baraisa in Arachin 11a). The hundred pipes are reconstructed.
   const grandOrgan = section('Magrefah (1000-sound pipes)', 'magrefah', INSTRUMENTS.magrefah.position);
   grandOrgan.userData.magrefahForm = 'thousand_sound_pipes';
   grandOrgan.visible = false;
@@ -5435,7 +5435,7 @@ function music({ m, section }: Workshop) {
     box(grandOrgan, gold, [0, 0.38 + rankBoost * 0.45, rz], [2.28, 0.018, 0.016]);
   }
 
-  // 3) Sibling Magrefah ('bronze_percussion_shovel'): Rashi / Tanna Kamma heavy cast-bronze ash shovel (Tamid 5:6).
+  // 3) Sibling Magrefah ('bronze_percussion_shovel'): Rashi's heavy cast-bronze ash shovel (Tamid 30b, Arachin 10b).
   const shovel = section('Magrefah (bronze shovel)', 'magrefah', INSTRUMENTS.magrefah.position);
   shovel.userData.magrefahForm = 'bronze_percussion_shovel';
   shovel.visible = false;

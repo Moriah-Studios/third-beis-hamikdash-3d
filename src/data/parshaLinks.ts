@@ -661,10 +661,10 @@ export const PARSHA_SPOTLIGHTS: Readonly<Record<ParshaSpotlightId, ParshaSpotlig
     shortName: txt('Vayakhel', 'ויקהל'),
     title: txt('Betzalel Crafts the Mishkan — Tapestries, Kerashim & Sacred Vessels', 'מלאכת בצלאל — יריעות המשכן, הקרשים וכלי הקודש'),
     summary: txt(
-      'Opening with Shabbos — teaching that building the Sanctuary never overrides Shabbos — Betzalel crafts the forty-eight Kerashim (uniform thickness per Rashi/R’ Nechemyah vs. tapered per Ramban/R’ Yehudah; Rashbam on Beriach HaTichon) and spreads four coverings (flat roof vs. pitched Shipei Ohel per Ibn Ezra & Chizkuni).',
-      'לאחר אזהרת השבת המלמדת שאין מלאכת המשכן דוחה שבת, בונה בצלאל את ארבעים ושמונה הקרשים (עובי שווה לפי רש״י ורבי נחמיה או מתדקקים לפי רמב״ן ורבי יהודה; רשב״ם על הבריח התיכון) ואת ארבעת הכיסויים (גג שטוח או שפוי אוהל לפי אבן עזרא וחזקוני).',
+      'Opening with Shabbos — teaching that building the Sanctuary never overrides Shabbos — Betzalel crafts the forty-eight Kerashim (an even amah thick per Rashi and R’ Nechemyah, or narrowing upward per R’ Yehudah) and spreads four coverings over a flat roof (the Netziv raises the goat hair a tefach above the linen).',
+      'לאחר אזהרת השבת המלמדת שאין מלאכת המשכן דוחה שבת, בונה בצלאל את ארבעים ושמונה הקרשים (עובי שווה לפי רש״י ורבי נחמיה, או כלים והולכים לפי רבי יהודה) ואת ארבעת הכיסויים על גג שטוח (הנצי״ב מגביה את יריעות העזים טפח מעל השש).',
     ),
-    citation: txt('Shemos 35:1–3, 37:1–29 · Shabbos 98b · Ramban · Ibn Ezra · Rashbam · Chizkuni', 'שמות ל״ה, א׳–ג׳; ל״ז, א׳–כ״ט · שבת צ״ח ע״ב · רמב״ן · אבן עזרא · רשב״ם · חזקוני'),
+    citation: txt('Shemos 35:1–3, 37:1–29 · Shabbos 98b · Rashi on Shemos 26:5 · Ha’amek Davar on Shemos 26:7', 'שמות ל״ה, א׳–ג׳; ל״ז, א׳–כ״ט · שבת צ״ח ע״ב · רש״י על שמות כ״ו, ה׳ · העמק דבר על שמות כ״ו, ז׳'),
     actionLabel: txt('Inspect the Shulchan in 3D Studio', 'בחינת השולחן בתלת־ממד'),
     era: 'mishkan',
     sourceId: 'mishkan_kerashim_taper',

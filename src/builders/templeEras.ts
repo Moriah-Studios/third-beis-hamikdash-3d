@@ -68,8 +68,10 @@ import {
 } from '../materials/shaders';
 import type { AnimatedEffect, AnimatedMaterial, AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
+import { HAKHEL_PLATFORM, STEP_WINGS, type StepWings } from '../specs/shittos';
+import { buildStepWings } from './stepWings';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
-import { buildLampstand, createWorkshop, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setMagrefahForm, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc } from './sacredVessels';
+import { buildLampstand, createWorkshop, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setMagrefahForm, setMenorahBase, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
@@ -93,8 +95,8 @@ export interface TempleErasController {
    * the men copied into the earlier eras, and the Kohen Gadol of the era, stand only at the hour of their Avodah.
    */
   syncAvodahVisibility: () => void;
-  setMishkanKerashim: (mode: 'rashi_uniform' | 'ramban_tapered') => void;
-  setMishkanRoof: (mode: 'rashi_flat' | 'ibn_ezra_pitched') => void;
+  setMishkanKerashim: (mode: 'rashi_uniform' | 'r_yehudah_tapered') => void;
+  setMishkanRoof: (mode: 'rashi_flat' | 'netziv_raised_ohel') => void;
   setMishkanCourtyardMasach: (mode: 'baraisa_offset' | 'inline_rolled') => void;
   setMishkanDegalim: (mode: 'bamidbar_rabbah_emblems' | 'rashi_colors') => void;
   setRishonUlamHeight: (mode: 'melachim_30' | 'divrei_hayamim_120') => void;
@@ -1596,14 +1598,22 @@ function disposeInstancedMesh(inst: THREE.InstancedMesh): void {
   inst.dispose();
 }
 
+/**
+ * The gold of a Menorah that the Third model shows in another metal or in wood at this moment (`setMenorahEmergencyWood`).
+ * An era sets the finish of its own copy, so it must start from the gold.
+ */
+const asMade = (mesh: THREE.Mesh): THREE.Material | THREE.Material[] =>
+  (mesh.userData.menorahGoldOrigMat_0 as THREE.Material | undefined) ?? mesh.material;
+
 /** The same mesh in another place. Geometry, material and instance matrices are shared.
  * Only tag `__eraSharedInstanceAttrs` for genuinely cross-era shared sources so intra-era
  * `Detail` LOD copies still release their own uploaded instance buffers on disposal. */
 function copyMesh(from: THREE.Mesh, sharedInstanceAttrs = false): THREE.Mesh {
   const many = from as THREE.InstancedMesh;
+  const material = asMade(from);
   let to: THREE.Mesh;
   if (many.isInstancedMesh) {
-    const copy = new THREE.InstancedMesh(from.geometry, from.material, 0);
+    const copy = new THREE.InstancedMesh(from.geometry, material, 0);
     copy.instanceMatrix = many.instanceMatrix;
     copy.instanceColor = many.instanceColor;
     if (sharedInstanceAttrs || Boolean(from.userData?.__eraShared || from.userData?.__eraSharedInstanceAttrs)) {
@@ -1612,7 +1622,7 @@ function copyMesh(from: THREE.Mesh, sharedInstanceAttrs = false): THREE.Mesh {
     copy.count = many.count;
     copy.computeBoundingSphere();
     to = copy;
-  } else to = new THREE.Mesh(from.geometry, from.material);
+  } else to = new THREE.Mesh(from.geometry, material);
   to.name = from.name;
   to.castShadow = from.castShadow;
   to.receiveShadow = from.receiveShadow;
@@ -2213,6 +2223,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
   if (from.userData.kiyorSpigots) to.userData.kiyorSpigots = from.userData.kiyorSpigots;
   if (from.userData.kiyorMuchni) to.userData.kiyorMuchni = true;
   if (from.userData.menorahBase) to.userData.menorahBase = from.userData.menorahBase;
+  if (from.userData.menorahGoblets) to.userData.menorahGoblets = from.userData.menorahGoblets;
   return to;
 }
 
@@ -2721,10 +2732,26 @@ function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
 /** The only shape of Lechem HaPanim that an earlier era shows (`sacredVessels.ts` builds `rambam_box` and `rashi_boat`). */
 const DEFAULT_LECHEM_SHAPE = 'rambam_box';
 
+/**
+ * The Third model builds some parts once for each reading, side by side, and hides all but one. A copy ignores visibility,
+ * so take the default alone, whatever the last choice left shown. Twelve loaves and two bowls of Levonah a table, not twice that.
+ * The feet and the goblets of the Menorah come in every shape, for the eras show those readings too. See `lampstandShape`.
+ */
+function isDefaultPart({ userData }: THREE.Object3D): boolean {
+  return (userData.lechemShape ?? DEFAULT_LECHEM_SHAPE) === DEFAULT_LECHEM_SHAPE
+    && (userData.aronPoles ?? 'rashi_long') === 'rashi_long'
+    && (userData.bazichimPlacement ?? 'rambam_beside') === 'rambam_beside'
+    && (userData.shulchanMisgeres ?? 'rambam_below') === 'rambam_below';
+}
+
+/** The part of a lampstand that only one reading has: its feet (`setMenorahBase`) or its goblets (`setMenorahGoblets`). */
+const lampstandShape = ({ userData: { menorahBase, menorahGoblets } }: THREE.Object3D): { menorahBase?: string; menorahGoblets?: string } =>
+  (menorahBase ? { menorahBase } : menorahGoblets ? { menorahGoblets } : {});
+
 /** What the eras borrow: materials, the parts of the Third model, and its people. */
 class Store {
   staticBatch?: StaticEraBatch;
-  private bent: THREE.Object3D[] | null = null;
+  private readonly lampstands = new Map<string, THREE.Object3D[]>();
   private rooms: RoomMats | null = null;
 
   constructor(
@@ -2736,26 +2763,19 @@ class Store {
 
   get room(): RoomMats { return (this.rooms ??= roomMats(this.m, this.roots)); }
 
-  /** The parts of the Third model with these names. */
+  /** The parts of the Third model with these names, in the default reading. */
   parts(...names: string[]): THREE.Object3D[] {
     const found: THREE.Object3D[] = [];
     for (const name of names) {
       const before = found.length;
-      for (const root of this.roots) {
-        // Never borrow alternate Shittah variants (e.g. kevesh_east or menorah_curved) into earlier eras.
-        if (root.name === 'Shittah variants') continue;
-        root.traverse((o) => {
-          if (o.name !== name || !marksOf(o).sourceId) return;
-          // The Third model builds two groups of loaves, box and boat, one of them hidden. A copy ignores visibility, so
-          // take the default shape alone, whatever the last Shittah choice left shown. Twelve loaves a table, not twenty-four.
-          const shape = o.userData.lechemShape as string | undefined;
-          if (shape !== undefined && shape !== DEFAULT_LECHEM_SHAPE) return;
-          if (o.userData.aronPoles !== undefined && o.userData.aronPoles !== 'rashi_long') return;
-          if (o.userData.menorahBase !== undefined && o.userData.menorahBase !== 'rambam_tripod') return;
-          if (o.userData.shulchanMisgeres !== undefined && o.userData.shulchanMisgeres !== 'rambam_below') return;
-          found.push(o);
-        });
-      }
+      const search = (o: THREE.Object3D): void => {
+        // Never borrow a variant of a reading (kevesh_east, menorah_curved, menorah_emergency_straight), at whatever depth the
+        // variants hang: the lampstand of another reading would then stand beside the default one.
+        if (o.name === 'Shittah variants') return;
+        if (o.name === name && marksOf(o).sourceId && isDefaultPart(o)) found.push(o);
+        for (const child of o.children) search(child);
+      };
+      for (const root of this.roots) search(root);
       if (found.length === before) throw new Error(`The Third model has no part named "${name}"`);
     }
     return found;
@@ -2765,35 +2785,34 @@ class Store {
     return this.options.kohanimGroup?.children.find((o) => o.name === station) ?? null;
   }
 
-  /** The Menorah with round branches, in the place of that of the Third model. Built when it is first asked for. */
-  get curvedMenorah(): THREE.Object3D[] {
-    if (!this.bent) {
-      const { workshop, finish } = createWorkshop(this.library, 'Menorah with round branches');
-      buildLampstand(workshop, roundBranch);
+  /**
+   * The Menorah of one reading, in the place of that of the Third model: with straight or round branches, and with all its
+   * ornaments or, when it is not of gold, without them (Beis HaBechirah 3:4–5). Only the golden one with straight branches is
+   * borrowed. The others are built when they are first asked for.
+   */
+  menorah(curved: boolean, plain: boolean): THREE.Object3D[] {
+    if (!curved && !plain) return this.parts('Menorah');
+    const name = `Menorah with ${curved ? 'round' : 'straight'} branches${plain ? ', not of gold' : ''}`;
+    let found = this.lampstands.get(name);
+    if (!found) {
+      const { workshop, finish } = createWorkshop(this.library, name);
+      buildLampstand(workshop, curved ? roundBranch : undefined, { emergency: plain });
       const { group } = finish();
       group.updateMatrixWorld(true);
-      this.bent = [];
-      group.traverse((o) => {
-        if (!marksOf(o).sourceId) return;
-        if (o.userData.menorahBase !== undefined && o.userData.menorahBase !== 'rambam_tripod') return;
-        this.bent!.push(o);
-      });
+      found = [];
+      group.traverse((o) => { if (marksOf(o).sourceId) found!.push(o); });
+      this.lampstands.set(name, found);
     }
-    return this.bent;
+    return found;
   }
 
   dispose(): void {
-    if (this.bent) {
-      const geos = new Set<THREE.BufferGeometry>();
-      for (const obj of this.bent) {
-        obj.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (mesh.geometry) geos.add(mesh.geometry);
-        });
-      }
-      for (const geo of geos) geo.dispose();
-      this.bent = null;
+    const geos = new Set<THREE.BufferGeometry>();
+    for (const root of [...this.lampstands.values()].flat()) {
+      root.traverse((o) => { if (isMesh(o)) geos.add(o.geometry); });
     }
+    for (const geo of geos) geo.dispose();
+    this.lampstands.clear();
     this.rooms = null;
     this.m.dispose();
   }
@@ -2961,7 +2980,8 @@ class Workshop {
   private lastShittah: ShittahOptions = DEFAULT_SHITTAH;
   private readonly borrowedStations = new Set<string>();
   /** Every copy of a station, so that one at the wrong hour of the day can be taken away from all its places. */
-  private readonly doubles: { station: string; group: THREE.Group; body: Man | null }[] = [];
+  private readonly doubles: { station: string; group: THREE.Group; body: Man | null; reading?: (options: ShittahOptions) => boolean }[] = [];
+  private dormant: ReadonlySet<string> = new Set();
   private readonly ownedEffects: THREE.Object3D[] = [];
   readonly ownedTextures: THREE.Texture[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -2977,9 +2997,12 @@ class Workshop {
   private readonly nightGlowParts: THREE.BufferGeometry[] = [];
   private nightGlowMesh: THREE.Mesh | null = null;
   private nightGlowMat: THREE.MeshBasicMaterial | null = null;
-  /** Lampstands with straight branches, and those with round ones once they were asked for. */
+  /**
+   * Lampstands with straight and with round branches. Each holds one group with all ornaments and one without
+   * (`Store.menorah`), and one alone of the four is shown. All but the first are built once they are asked for.
+   */
   private readonly straight = new THREE.Group();
-  private round: THREE.Group | null = null;
+  private readonly round = new THREE.Group();
   private pool: AnimatedMaterial<THREE.MeshPhysicalMaterial> | null = null;
   /** The walls and curtains of the House, where they spare detail on what they hide. */
   screens: Screens | null = null;
@@ -2991,7 +3014,8 @@ class Workshop {
     this.m = store.m;
     this.home = this.site = siteOf(name);
     this.straight.name = 'era_menorah_straight';
-    this.group.add(this.straight);
+    this.round.name = 'era_menorah_curved';
+    this.group.add(this.straight, this.round);
   }
 
   get group(): THREE.Group { return this.site.group; }
@@ -3294,7 +3318,7 @@ class Workshop {
         for (let i = 0; i < (many.isInstancedMesh ? many.count : 1); i++) {
           const place = new THREE.Matrix4();
           if (many.isInstancedMesh) many.getMatrixAt(i, place);
-          const rawMaterial = mesh.material as THREE.Material;
+          const rawMaterial = asMade(mesh) as THREE.Material;
           const material = overrideMaterial ? overrideMaterial(rawMaterial, mesh) : rawMaterial;
           const shape = new THREE.BufferGeometry();
           for (const key of ['position', 'normal', 'uv', ...(material.vertexColors ? ['color'] : [])]) shape.setAttribute(key, mesh.geometry.getAttribute(key).clone());
@@ -3342,7 +3366,7 @@ class Workshop {
   /** Lampstands at these places (the floor under each), with seven flames. `lit` are those whose middle lamp casts light. */
   menorahs(spots: readonly Spot[], source: string, lit: readonly number[], flameVariant?: string): void {
     this.lampstands.push({ spots, source });
-    this.standLamps(this.straight, this.store.parts('Menorah'), spots, source);
+    this.standLamps(this.lampstandSet(this.straight, false), this.store.menorah(false, false), spots, source);
     let flameList = this.flames;
     if (flameVariant) {
       flameList = this.variantFlames.get(flameVariant) ?? [];
@@ -3384,12 +3408,32 @@ class Workshop {
     });
   }
 
+  /** The group of `branches` with the lampstands that are plain or not. */
+  private lampstandSet(branches: THREE.Group, plain: boolean): THREE.Group {
+    let set = branches.children.find(({ userData }) => userData.plainLampstands === plain) as THREE.Group | undefined;
+    if (!set) {
+      set = new THREE.Group();
+      set.name = plain ? 'lampstands not of gold' : 'lampstands of gold';
+      set.userData.plainLampstands = plain;
+      branches.add(set);
+    }
+    return set;
+  }
+
   private standLamps(into: THREE.Group, parts: readonly THREE.Object3D[], spots: readonly Spot[], source: string): void {
-    if (spots.length === 1) this.exhibit(parts, MENORAH.position, spots[0]!, 1, source, into);
-    else {
-      this.row(parts, MENORAH.position, spots, 0.009, source, into);
-      const added = into.children.at(-1);
-      if (added) added.userData.menorahFloorY = spots[0]!.at[1] * AMAH;
+    if (spots.length === 1) {
+      this.exhibit(parts, MENORAH.position, spots[0]!, 1, source, into);
+      return;
+    }
+    // A row is one mesh for each material, so each shape of the feet and of the goblets is a row of its own.
+    const rows = new Map<string, THREE.Object3D[]>();
+    for (const part of parts) {
+      const key = Object.values(lampstandShape(part)).join();
+      rows.set(key, [...(rows.get(key) ?? []), part]);
+    }
+    for (const row of rows.values()) {
+      this.row(row, MENORAH.position, spots, 0.009, source, into);
+      Object.assign(into.children.at(-1)!.userData, lampstandShape(row[0]!), { menorahFloorY: spots[0]!.at[1] * AMAH });
     }
   }
 
@@ -3406,7 +3450,8 @@ class Workshop {
   }
 
   /** Put one of the men of the Third model at `at`, in amos, with his feet on the ground. `yaw` 0 looks south. */
-  person(station: string, at: V3, yaw: number): THREE.Group | undefined {
+  /** `reading` tells with which readings of the disputes he stands in this place. Without it he always does. */
+  person(station: string, at: V3, yaw: number, reading?: (options: ShittahOptions) => boolean): THREE.Group | undefined {
     const from = this.store.person(station);
     if (!from) return undefined;
     this.borrowedStations.add(station);
@@ -3418,15 +3463,16 @@ class Workshop {
     this.group.add(group);
     updateFigureBounds(group);
     this.joints.push(...joints);
-    this.doubles.push({ station, group, body });
+    this.doubles.push({ station, group, body, reading });
     return group;
   }
 
   /** Show only the stations whose Avodah is at this hour. Stations in `dormant` are taken away, with their shadows. */
   syncAvodah(dormant: ReadonlySet<string>): void {
+    this.dormant = dormant;
     let changed = false;
-    for (const { station, group, body } of this.doubles) {
-      const avodahActive = !dormant.has(station);
+    for (const { station, group, body, reading } of this.doubles) {
+      const avodahActive = !dormant.has(station) && (reading?.(this.lastShittah) ?? true);
       group.userData.avodahActive = avodahActive;
       const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);
       if (group.visible === !away && (!body || body.isParked === away)) continue;
@@ -3472,24 +3518,26 @@ class Workshop {
   private applyShittah(options: ShittahOptions): void {
     this.lastShittah = options;
     this.home.group.userData.doubleParoches = this.isDoubleParoches();
-    const { menorahBranches, meilBells } = options;
+    const { menorahBranches, menorahEmergency, meilBells } = options;
     const curved = menorahBranches === 'curved';
-    if (curved && !this.round) {
-      this.round = new THREE.Group();
-      this.round.name = 'era_menorah_curved';
-      for (const { spots, source } of this.lampstands) this.standLamps(this.round, this.store.curvedMenorah, spots, source);
-      this.group.add(this.round);
-      lighten(this.round, this.screens);
-      if (this.screens) screenParts(this.round, this.screens);
+    const plain = menorahEmergency !== 'gold_mikshah';
+    const shown = this.lampstandSet(curved ? this.round : this.straight, plain);
+    if (!shown.children.length && this.lampstands.length) {
+      const parts = this.store.menorah(curved, plain);
+      for (const { spots, source } of this.lampstands) this.standLamps(shown, parts, spots, source);
+      lighten(shown, this.screens);
+      if (this.screens) screenParts(shown, this.screens);
     }
     this.straight.visible = !curved && !this.straight.userData.storyHidden;
-    if (this.round) this.round.visible = curved && !this.round.userData.storyHidden;
+    this.round.visible = curved && !this.round.userData.storyHidden;
+    // The export of the model shows the branches that are out of view as well, so they too keep the right set.
+    for (const set of [...this.straight.children, ...this.round.children]) set.visible = set.userData.plainLampstands === plain;
     const worn: string = MEIL_HEMS[meilBells];
     const hems: readonly string[] = Object.values(MEIL_HEMS);
     this.kohenGadol?.traverse((o) => { if (hems.includes(o.name)) o.visible = o.name === worn; });
     const opts = options as ShittahOptions & {
-      mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
-      mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
+      mishkanKerashim?: 'rashi_uniform' | 'r_yehudah_tapered';
+      mishkanRoof?: 'rashi_flat' | 'netziv_raised_ohel';
       mishkanCourtyardMasach?: 'baraisa_offset' | 'inline_rolled';
       mishkanDegalim?: 'bamidbar_rabbah_emblems' | 'rashi_colors';
       rishonUlamHeight?: 'melachim_30' | 'divrei_hayamim_120';
@@ -3502,14 +3550,14 @@ class Workshop {
       }
     };
     if (opts.mishkanKerashim !== undefined) {
-      const taper = opts.mishkanKerashim === 'ramban_tapered';
+      const taper = opts.mishkanKerashim === 'r_yehudah_tapered';
       setVariant('mishkan-kerashim-uniform', !taper);
       setVariant('mishkan-kerashim-tapered', taper);
     }
     if (opts.mishkanRoof !== undefined) {
-      const pitched = opts.mishkanRoof === 'ibn_ezra_pitched';
-      setVariant('mishkan-roof-flat', !pitched);
-      setVariant('mishkan-roof-pitched', pitched);
+      const raised = opts.mishkanRoof === 'netziv_raised_ohel';
+      setVariant('mishkan-roof-flat', !raised);
+      setVariant('mishkan-roof-raised', raised);
     }
     if (opts.mishkanCourtyardMasach !== undefined) {
       const inline = opts.mishkanCourtyardMasach === 'inline_rolled';
@@ -3539,6 +3587,7 @@ class Workshop {
     setKiyorSpigots(this.group, options.kiyorSpigots);
     setKiyorMuchni(this.group, options.kiyorMuchni);
     setKiyorPedestalShape(this.group, options.kiyorPedestalShape);
+    setMenorahBase(this.group, options.menorahBase);
     setMenorahHeight(this.group, options.menorahHeight);
     setMenorahGoblets(this.group, options.menorahGoblets);
     setNerMaaraviWicks(this.group, options.nerMaaraviWicks);
@@ -3558,12 +3607,20 @@ class Workshop {
     setYomKippurMatzlifArc(this.group, options.yomKippurMatzlifArc);
     setTamidMenorahInterleave(this.group, options.tamidMenorahInterleave);
     if (options.mishkanYeriosSide !== undefined) {
-      setVariant('mishkan-yerios-inside', options.mishkanYeriosSide === 'ramban_inside');
+      const down = options.mishkanYeriosSide === 'r_yehudah_to_sockets';
+      setVariant('mishkan-linen-rashi', !down);
+      setVariant('mishkan-linen-r-yehudah', down);
+      for (const suffix of ['', '-raised']) {
+        setVariant(`mishkan-hair-rashi${suffix}`, !down);
+        setVariant(`mishkan-hair-r-yehudah${suffix}`, down);
+      }
     }
     if (options.mishkanRamTachash !== undefined) {
       const composite = options.mishkanRamTachash === 'single_composite';
-      setVariant('mishkan-cover-two', !composite);
-      setVariant('mishkan-cover-composite', composite);
+      for (const suffix of ['', '-raised']) {
+        setVariant(`mishkan-cover-two${suffix}`, !composite);
+        setVariant(`mishkan-cover-composite${suffix}`, composite);
+      }
     }
     if (options.mishkanKlaimWeave !== undefined) {
       const mesh = options.mishkanKlaimWeave === 'netted_mesh';
@@ -3586,9 +3643,10 @@ class Workshop {
       setVariant('sheni-maakeh-four-taper', four);
     }
     if (options.nikanorStepsCurve !== undefined) {
-      const concave = options.nikanorStepsCurve === 'concave_bowl';
-      setVariant('sheni-nikanor-convex', !concave);
-      setVariant('sheni-nikanor-concave', concave);
+      const wide = options.nikanorStepsCurve === 'tiferes_full_width';
+      setVariant('sheni-nikanor-full-width', wide);
+      setVariant('sheni-singers-round', !wide);
+      setVariant('sheni-singers-wide', wide);
     }
     if (options.rishonTenVessels !== undefined) {
       const active = options.rishonTenVessels === 'all_ten_active';
@@ -3672,9 +3730,9 @@ class Workshop {
       setVariant('rishon-mechonot-ralbag', ralbag);
     }
     if (options.rishonYatziaStairs !== undefined) {
-      const nested = options.rishonYatziaStairs === 'nested_flights';
-      setVariant('rishon-yatzia-spiral', !nested);
-      setVariant('rishon-yatzia-nested', nested);
+      const hatches = options.rishonYatziaStairs === 'radak_arubah';
+      setVariant('rishon-yatzia-spiral', !hatches);
+      setVariant('rishon-yatzia-hatches', hatches);
     }
     if (options.lishkasHaEtzLayout !== undefined) {
       setVariant('sheni-haetz-shared-roof', options.lishkasHaEtzLayout === 'shared_roof_rear');
@@ -3698,9 +3756,13 @@ class Workshop {
       setVariant('sheni-ulam-relay-flag', !strip);
     }
     if (options.hakhelBimahLocation !== undefined) {
-      setVariant('sheni-hakhel-azarah', options.hakhelBimahLocation === 'azarah_court');
-      setVariant('sheni-hakhel-nashim', options.hakhelBimahLocation === 'ezras_nashim');
-      setVariant('sheni-hakhel-har', options.hakhelBimahLocation === 'har_habayis_plaza');
+      // A festival or a story puts them away for a while (`festivalHidden`, `storyHidden`). `avodahActive` tells it which one comes back.
+      for (const [name, where] of HAKHEL_VARIANTS) {
+        const platform = this.variants.get(name)?.site.group;
+        if (!platform) continue;
+        platform.userData.avodahActive = where === options.hakhelBimahLocation;
+        platform.visible = platform.userData.avodahActive && !platform.userData.festivalHidden && !platform.userData.storyHidden;
+      }
     }
     if (options.beisHaMokedLambsCorner !== undefined) {
       const nw = options.beisHaMokedLambsCorner === 'tamid_nw_corner';
@@ -3745,6 +3807,8 @@ class Workshop {
       setVariant('sheni-pesach-door-bolts', options.pesachDoorsClosing === 'rava_manual_noalin');
     }
     for (const hook of this.shittahHooks) hook(options);
+    // Some men stand in another place with another reading.
+    this.syncAvodah(this.dormant);
   }
 
   finish(): BuiltEra {
@@ -5547,6 +5611,18 @@ function pillarOfCloud(tall: number, radius: number): AnimatedEffect {
 }
 
 /**
+ * How far the cloths hang: the lower edge of the linen at the sides and at the back, that of the goat hair at the sides, and how
+ * much of the goat hair lies on the ground behind. With planks an amah thick at the top (R' Nechemyah, and Rashi on Shemos 26:5,
+ * 26:13) the linen ends two amos above the ground and the goat hair leaves the sockets bare. With planks that narrow to a
+ * fingerbreadth (R' Yehudah) an amah more hangs down on each side. Shabbos 98b.
+ */
+interface Hang { readonly wool: number; readonly woolBack: number; readonly hair: number; readonly trail: number }
+const HANGS: Readonly<Record<'rashi' | 'r_yehudah', Hang>> = {
+  rashi: { wool: 2.04, woolBack: 2.04, hair: 1.07, trail: 1.5 },
+  r_yehudah: { wool: 1.04, woolBack: 0.07, hair: 0.07, trail: 2 },
+};
+
+/**
  * The four coverings of the Mishkan, one over the other. The ten Yeri'os end two amos above the ground, and the eleven of
  * goat hair one amah lower, at the top of the sockets. Their sixth is doubled over the front, and at the back they
  * reach the ground (Shemos 26:9–13, with Rashi). The skins lie on the roof alone, each a covering of its own: that is one of
@@ -5556,139 +5632,148 @@ function pillarOfCloud(tall: number, radius: number): AnimatedEffect {
  * and `top` is that of the boards.
  */
 function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = false): void {
-  const { kit: k, m } = w;
-  const roof = top + 0.07;
+  const { m } = w;
+  /** The linen lies on the boards. The goat hair lies on it, or a tefach above it. */
+  const linenTop = top + 0.07;
   const wrinkle = (x: number, z: number): number => 0.022 * Math.sin(x * 2.1 + z * 0.9) + 0.016 * Math.sin(z * 3.3 - x * 1.3);
   /** How far a cloth stands out from the edge of the roof, `drop` amos below it. It clears the bars and their rings. */
   const out = (drop: number): number => 0.58 * (1 - Math.exp(-1.6 * drop)) + 0.045 * drop;
   const within = (drop: number): number => 0.49 * (1 - Math.exp(-1.6 * drop)) + 0.03 * drop;
   const folds = (t: number, n: number): number => 0.5 + 0.5 * Math.sin(t * TAU * n + 0.9 * Math.sin(t * TAU * n * 0.23));
-  const [hemOfWool, hemOfHair] = [2.04, 1.07];
   const [west, east, half] = [x0 - 1.06, x1 + 1, 6.05];
 
   // --- The Yeri'os ------------------------------------------------------------------------
-  for (const s of signs) {
-    const hem = cutaway && s > 0 ? 8.16 : hemOfWool;
-    const cols = cutaway ? (s > 0 ? 60 : 24) : 40;
-    k.add(m.yerios, sheetOf(5, cols, v3(0, 0, s), (d, t, o) => {
-      const drop = d * (roof - hem);
-      o.x = lerp(west - 0.04 - within(drop), x1 + 0.4, t);
-      o.y = roof - 0.03 - drop;
-      o.z = s * (half - 0.02 + within(drop) + 0.05 * folds(t, 21) * d);
-      o.u = (o.x - x1) / YERIAH;
-      o.v = (o.y - hemOfWool) / YERIAH;
+  const linen = ({ wool, woolBack }: Hang): void => {
+    const k = w.kit;
+    for (const s of signs) {
+      const hem = cutaway && s > 0 ? 8.16 : wool;
+      const cols = cutaway ? (s > 0 ? 60 : 24) : 40;
+      k.add(m.yerios, sheetOf(5, cols, v3(0, 0, s), (d, t, o) => {
+        const drop = d * (linenTop - hem);
+        o.x = lerp(west - 0.04 - within(drop), x1 + 0.4, t);
+        o.y = linenTop - 0.03 - drop;
+        o.z = s * (half - 0.02 + within(drop) + 0.05 * folds(t, 21) * d);
+        o.u = (o.x - x1) / YERIAH;
+        o.v = (o.y - wool) / YERIAH;
+      }), false);
+    }
+    k.add(m.yerios, sheetOf(6, 40, v3(-1, 0, 0), (d, t, o) => {
+      const drop = d * (linenTop - woolBack);
+      o.z = cutaway
+        ? lerp(-half - 0.3, half + 0.02 + within(drop) * (1 - 0.6 * smoothstep(drop, 1.9, 2.6)), t)
+        : lerp(-half - 0.35, half + 0.35, t);
+      o.x = west + 0.02 - within(drop) - 0.04 * folds(t, 9) * d;
+      o.y = linenTop - 0.03 - drop;
+      o.u = o.z / YERIAH;
+      o.v = (o.y - woolBack) / YERIAH;
     }), false);
-  }
-  k.add(m.yerios, sheetOf(6, 40, v3(-1, 0, 0), (d, t, o) => {
-    const drop = d * (roof - hemOfWool);
-    o.z = cutaway
-      ? lerp(-half - 0.3, half + 0.02 + within(drop) * (1 - 0.6 * smoothstep(drop, 1.9, 2.6)), t)
-      : lerp(-half - 0.35, half + 0.35, t);
-    o.x = west + 0.02 - within(drop) - 0.04 * folds(t, 9) * d;
-    o.y = roof - 0.03 - drop;
-    o.u = o.z / YERIAH;
-    o.v = (o.y - hemOfWool) / YERIAH;
-  }), false);
+  };
 
   // --- The goat hair ----------------------------------------------------------------------
-  k.add(m.goat, sheetOf(6, 40, v3(0, 1, 0), (s, t, o) => {
-    o.x = lerp(west, east, t);
-    o.z = lerp(-half, half, s);
-    o.y = roof + wrinkle(o.x, o.z);
-    o.u = (x1 - o.x) / YERIAH;
-    o.v = o.z / YERIAH;
-  }), false);
-  for (const s of signs) {
-    const hem = cutaway && s > 0 ? 9.0 : hemOfHair;
-    const rows = cutaway && s > 0 ? 5 : 14;
-    k.add(m.goat, sheetOf(rows, 96, v3(0, 0, s), (d, t, o) => {
-      const drop = d * (roof - hem);
-      o.x = lerp(west - 0.06 - out(drop), east + 0.02, t);
-      o.z = s * (half + out(drop) + (0.05 + 0.16 * d) * folds(t, 22) * d);
-      o.y = roof + wrinkle(o.x, s * half) * (1 - d) - drop + 0.05 * folds(t, 22) * d;
+  const hairOnTop = (roof: number): void => {
+    const k = w.kit;
+    k.add(m.goat, sheetOf(6, 40, v3(0, 1, 0), (s, t, o) => {
+      o.x = lerp(west, east, t);
+      o.z = lerp(-half, half, s);
+      o.y = roof + wrinkle(o.x, o.z);
       o.u = (x1 - o.x) / YERIAH;
-      o.v = (half + drop) / YERIAH;
+      o.v = o.z / YERIAH;
     }), false);
-  }
-  // The back: trails evenly on the ground like the hem of a gown (Shabbos 98b), or tied up at the south in cutaway mode.
-  k.add(m.goat, sheetOf(20, 72, v3(-1, 0.2, 0), (d, t, o) => {
-    const reachOut = out(d * (roof - 1)) + 0.12;
-    const z = cutaway
-      ? lerp(-half - reachOut, half + Math.min(0.56, reachOut), t)
-      : lerp(-half - reachOut, half + reachOut, t);
-    const up = cutaway ? smoothstep(z, -2.2, 6.2) : 0;
-    const hem = cutaway ? 0.07 + 8.3 * up ** 1.25 : 0.07;
-    const trail = cutaway ? 1.5 * (1 - smoothstep(z, -4.5, 0.5)) : 1.5;
-    const reach = d * (roof - hem + trail);
-    const drop = Math.min(reach, roof - hem);
-    const lies = reach - drop;
-    const fold = folds(t, 10);
-    const gathered = cutaway ? smoothstep(z, 1.5, 6) * smoothstep(d, 0.25, 1) : 0;
-    o.z = z;
-    o.x = west - out(drop) - (0.06 + 0.2 * d) * fold * smoothstep(d, 0, 0.3) - 0.3 * gathered * folds(t, 26) - lies;
-    o.y = roof - drop + (lies > 0 ? 0.1 * fold * (1 - lies / 1.6) : 0);
-    o.u = (x1 - west + reach) / YERIAH;
-    o.v = z / YERIAH;
-  }), false);
-  // The front: half of the sixth Yeri'ah, doubled, hangs two amos over the Masach.
-  k.add(m.goat, sheetOf(12, 44, v3(1, 0, 0), (s, t, o) => {
-    const inner = s > 0.5;
-    const d = inner ? 2 - 2 * s : 2 * s;
-    const drop = d * 2.05;
-    o.z = lerp(-half - 0.35 * d, half + 0.35 * d, t);
-    o.x = east + 0.2 * (1 - Math.exp(-3 * drop)) + 0.1 * folds(t, 9) * d - (inner ? 0.09 * Math.min(1, (1 - d) * 8 + 0.3) : 0);
-    o.y = roof - drop + 0.04 * folds(t, 9) * d;
-    o.u = (o.x - x1 + drop) / YERIAH;
-    o.v = o.z / YERIAH;
-  }), false);
-
-  // --- The fifty copper clasps (Karsei Nechoshes) that join the two sets of the goat hair. Shemos 26:11 -------------------
-  // Five Yeri'os make one set and six the other, and the sixth of those is doubled over the front, where it hangs two amos. So the
-  // seam lies 24 - 2 = 22 amos from the front. The clasps follow it over the roof and down both sides, at equal steps, each on the
-  // cloth with its hook across the seam. The skins above hide them where they lie, and the drops below the skins show them.
-  {
-    const seam = x1 - 22;
-    const drops = [[-1, roof - hemOfHair], [1, roof - (cutaway ? 9.0 : hemOfHair)]] as const;
-    /** A point of the seam, with the way the cloth faces there: (y, z) and its normal. */
-    const line: { y: number; z: number; ny: number; nz: number }[] = [];
-    const down = (s: -1 | 1, reach: number, upward: boolean): void => {
-      const n = 24;
-      for (let i = 0; i <= n; i++) {
-        const dropped = upward ? reach * (1 - i / n) : reach * (i / n);
-        const share = dropped / reach;
-        // The cloth stands out from the wall by `out`, and its folds by up to this much.
-        const bulge = out(dropped) + (0.05 + 0.16 * share) * share + 0.05;
-        line.push({ y: roof - dropped, z: s * (half + bulge), ny: 0, nz: s });
-      }
-    };
-    down(drops[0][0], drops[0][1], true);
-    for (let i = 1; i < 24; i++) {
-      const z = lerp(-half, half, i / 24);
-      line.push({ y: roof + wrinkle(seam, z) + 0.05, z, ny: 1, nz: 0 });
+    // The front: half of the sixth Yeri'ah, doubled, hangs two amos over the Masach.
+    k.add(m.goat, sheetOf(12, 44, v3(1, 0, 0), (s, t, o) => {
+      const inner = s > 0.5;
+      const d = inner ? 2 - 2 * s : 2 * s;
+      const drop = d * 2.05;
+      o.z = lerp(-half - 0.35 * d, half + 0.35 * d, t);
+      o.x = east + 0.2 * (1 - Math.exp(-3 * drop)) + 0.1 * folds(t, 9) * d - (inner ? 0.09 * Math.min(1, (1 - d) * 8 + 0.3) : 0);
+      o.y = roof - drop + 0.04 * folds(t, 9) * d;
+      o.u = (o.x - x1 + drop) / YERIAH;
+      o.v = o.z / YERIAH;
+    }), false);
+  };
+  const hairAtSides = (roof: number, { hair: hemOfHair, trail: onGround }: Hang, name: string): void => {
+    const k = w.kit;
+    for (const s of signs) {
+      const hem = cutaway && s > 0 ? 9.0 : hemOfHair;
+      const rows = cutaway && s > 0 ? 5 : 14;
+      k.add(m.goat, sheetOf(rows, 96, v3(0, 0, s), (d, t, o) => {
+        const drop = d * (roof - hem);
+        o.x = lerp(west - 0.06 - out(drop), east + 0.02, t);
+        o.z = s * (half + out(drop) + (0.05 + 0.16 * d) * folds(t, 22) * d);
+        o.y = roof + wrinkle(o.x, s * half) * (1 - d) - drop + 0.05 * folds(t, 22) * d;
+        o.u = (x1 - o.x) / YERIAH;
+        o.v = (half + drop) / YERIAH;
+      }), false);
     }
-    down(drops[1][0], drops[1][1], false);
-    const lengths = [0];
-    for (let i = 1; i < line.length; i++) lengths.push(lengths[i - 1]! + Math.hypot(line[i]!.y - line[i - 1]!.y, line[i]!.z - line[i - 1]!.z));
-    const total = lengths.at(-1)!;
-    const places = range(50).map((i) => {
-      const at = ((i + 0.5) / 50) * total;
-      let k2 = 1;
-      while (k2 < line.length - 1 && lengths[k2]! < at) k2++;
-      const [p, q] = [line[k2 - 1]!, line[k2]!];
-      const t = clamp((at - lengths[k2 - 1]!) / Math.max(1e-6, lengths[k2]! - lengths[k2 - 1]!), 0, 1);
-      const [y, z] = [lerp(p.y, q.y, t), lerp(p.z, q.z, t)];
-      const [ny, nz] = [lerp(p.ny, q.ny, t), lerp(p.nz, q.nz, t)];
-      return mx([seam, y, z], [Math.atan2(nz, ny), 0, 0]);
-    });
-    // A hook of copper through the loops of both sets. Its arch stands out from the cloth.
-    const clasp = new Sculpt();
-    clasp.tube(spline([v3(-0.2, -0.01, 0), v3(-0.14, 0.03, 0), v3(0, 0.0, 0), v3(0.14, 0.03, 0), v3(0.2, -0.01, 0)], 12), () => 0.026, 6, { domeStart: true, domeEnd: true });
-    clasp.blob(place(0, 0.015, 0, 0.045, 0.03, 0.04), 8);
-    batch(w, w.noPointLights(m.bronze), clasp.build(), places, cutaway ? 'mishkan-copper-clasps-cutaway' : 'mishkan-copper-clasps', { shadow: null });
-  }
+    // The back: trails evenly on the ground like the hem of a gown (Shabbos 98b), or tied up at the south in cutaway mode.
+    k.add(m.goat, sheetOf(20, 72, v3(-1, 0.2, 0), (d, t, o) => {
+      const reachOut = out(d * (roof - 1)) + 0.12;
+      const z = cutaway
+        ? lerp(-half - reachOut, half + Math.min(0.56, reachOut), t)
+        : lerp(-half - reachOut, half + reachOut, t);
+      const up = cutaway ? smoothstep(z, -2.2, 6.2) : 0;
+      const hem = cutaway ? 0.07 + 8.3 * up ** 1.25 : 0.07;
+      const trail = cutaway ? onGround * (1 - smoothstep(z, -4.5, 0.5)) : onGround;
+      const reach = d * (roof - hem + trail);
+      const drop = Math.min(reach, roof - hem);
+      const lies = reach - drop;
+      const fold = folds(t, 10);
+      const gathered = cutaway ? smoothstep(z, 1.5, 6) * smoothstep(d, 0.25, 1) : 0;
+      o.z = z;
+      o.x = west - out(drop) - (0.06 + 0.2 * d) * fold * smoothstep(d, 0, 0.3) - 0.3 * gathered * folds(t, 26) - lies;
+      o.y = roof - drop + (lies > 0 ? 0.1 * fold * (1 - lies / 1.6) : 0);
+      o.u = (x1 - west + reach) / YERIAH;
+      o.v = z / YERIAH;
+    }), false);
+    // --- The fifty copper clasps (Karsei Nechoshes) that join the two sets of the goat hair. Shemos 26:11 -------------------
+    // Five Yeri'os make one set and six the other, and the sixth of those is doubled over the front, where it hangs two amos. So the
+    // seam lies 24 - 2 = 22 amos from the front. The clasps follow it over the roof and down both sides, at equal steps, each on the
+    // cloth with its hook across the seam. The skins above hide them where they lie, and the drops below the skins show them.
+    {
+      const seam = x1 - 22;
+      const drops = [[-1, roof - hemOfHair], [1, roof - (cutaway ? 9.0 : hemOfHair)]] as const;
+      /** A point of the seam, with the way the cloth faces there: (y, z) and its normal. */
+      const line: { y: number; z: number; ny: number; nz: number }[] = [];
+      const down = (s: -1 | 1, reach: number, upward: boolean): void => {
+        const n = 24;
+        for (let i = 0; i <= n; i++) {
+          const dropped = upward ? reach * (1 - i / n) : reach * (i / n);
+          const share = dropped / reach;
+          // The cloth stands out from the wall by `out`, and its folds by up to this much.
+          const bulge = out(dropped) + (0.05 + 0.16 * share) * share + 0.05;
+          line.push({ y: roof - dropped, z: s * (half + bulge), ny: 0, nz: s });
+        }
+      };
+      down(drops[0][0], drops[0][1], true);
+      for (let i = 1; i < 24; i++) {
+        const z = lerp(-half, half, i / 24);
+        line.push({ y: roof + wrinkle(seam, z) + 0.05, z, ny: 1, nz: 0 });
+      }
+      down(drops[1][0], drops[1][1], false);
+      const lengths = [0];
+      for (let i = 1; i < line.length; i++) lengths.push(lengths[i - 1]! + Math.hypot(line[i]!.y - line[i - 1]!.y, line[i]!.z - line[i - 1]!.z));
+      const total = lengths.at(-1)!;
+      const places = range(50).map((i) => {
+        const at = ((i + 0.5) / 50) * total;
+        let k2 = 1;
+        while (k2 < line.length - 1 && lengths[k2]! < at) k2++;
+        const [p, q] = [line[k2 - 1]!, line[k2]!];
+        const t = clamp((at - lengths[k2 - 1]!) / Math.max(1e-6, lengths[k2]! - lengths[k2 - 1]!), 0, 1);
+        const [y, z] = [lerp(p.y, q.y, t), lerp(p.z, q.z, t)];
+        const [ny, nz] = [lerp(p.ny, q.ny, t), lerp(p.nz, q.nz, t)];
+        return mx([seam, y, z], [Math.atan2(nz, ny), 0, 0]);
+      });
+      // A hook of copper through the loops of both sets. Its arch stands out from the cloth.
+      const clasp = new Sculpt();
+      clasp.tube(spline([v3(-0.2, -0.01, 0), v3(-0.14, 0.03, 0), v3(0, 0.0, 0), v3(0.14, 0.03, 0), v3(0.2, -0.01, 0)], 12), () => 0.026, 6, { domeStart: true, domeEnd: true });
+      clasp.blob(place(0, 0.015, 0, 0.045, 0.03, 0.04), 8);
+      batch(w, w.noPointLights(m.bronze), clasp.build(), places, `mishkan-copper-clasps${name}`, { shadow: null });
+    }
+  };
 
   // --- The rolls along the south, with their ties (cutaway layer reveal only) ---------------
   if (cutaway) {
+    const [k, roof] = [w.kit, linenTop];
     const roll = (mat: THREE.Material, y: number, z: number, r: number, [a, b]: readonly [number, number], turn: number): void => {
       const bays = 8;
       const path = range(bays * 6 + 1).map((i) => {
@@ -5712,6 +5797,7 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
   // Full 30-amah roof coverage in normal view; stepped back at the west in cutaway view so every layer shows.
   const outline = (c: number, hide: number): number => Math.abs(Math.sin((c * Math.PI) / hide)) ** 0.55;
   const skins = (
+    roof: number,
     mat: THREE.Material,
     lift: number,
     from: number,
@@ -5752,27 +5838,54 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
       }
     }, { outward: v3(0, 1, 0) }).build(), false);
   };
-  if (cutaway) {
-    skins(m.ram, 0.09, x0 + 1.5, 0.74, 2.1, 0.4);
-    skins(m.tachash, 0.18, x0 + 5.2, 0.4, 2.6, 1.1);
-  } else {
-    w.variant('mishkan-cover-two', true, () => {
-      skins(m.ram, 0.09, west, 0.74, 2.1, 0.4, 0.05);
-      skins(m.tachash, 0.18, west, 0.4, 2.6, 1.1, 0.09);
+  const skinsOnTop = (roof: number, suffix: string): void => {
+    w.variant(`mishkan-cover-two${suffix}`, true, () => {
+      skins(roof, m.ram, 0.09, west, 0.74, 2.1, 0.4, 0.05);
+      skins(roof, m.tachash, 0.18, west, 0.4, 2.6, 1.1, 0.09);
     });
     // R' Nechemyah (Shabbos 28a; Rashi Shemos 26:14): single composite skin covering —
     // western half red-dyed ram skins + eastern half Tachash skins joined along the centerline at one thickness.
-    w.variant('mishkan-cover-composite', false, () => {
+    w.variant(`mishkan-cover-composite${suffix}`, false, () => {
       const centerX = mid(west, east);
-      skins(m.ram, 0.10, west, 0.62, 2.1, 0.4, 0.06, centerX, true, false);
-      skins(m.tachash, 0.10, centerX, 0.62, 2.6, 1.1, 0.06, east, false, true);
+      skins(roof, m.ram, 0.10, west, 0.62, 2.1, 0.4, 0.06, centerX, true, false);
+      skins(roof, m.tachash, 0.10, centerX, 0.62, 2.6, 1.1, 0.06, east, false, true);
       w.kit.slab(m.rope, centerX - 0.07, centerX + 0.07, roof + 0.08, roof + 0.145, -half - 0.08, half + 0.08, false);
     });
+  };
+
+  if (cutaway) {
+    linen(HANGS.rashi);
+    hairOnTop(linenTop);
+    hairAtSides(linenTop, HANGS.rashi, '-cutaway');
+    skins(linenTop, m.ram, 0.09, x0 + 1.5, 0.74, 2.1, 0.4);
+    skins(linenTop, m.tachash, 0.18, x0 + 5.2, 0.4, 2.6, 1.1);
+  } else {
+    w.variant('mishkan-linen-rashi', true, () => linen(HANGS.rashi));
+    w.variant('mishkan-linen-r-yehudah', false, () => linen(HANGS.r_yehudah));
+    /** The goat hair and the skins, `air` above the linen. */
+    const tent = (air: number, suffix: string): void => {
+      hairOnTop(linenTop + air);
+      skinsOnTop(linenTop + air, suffix);
+      w.variant(`mishkan-hair-rashi${suffix}`, true, () => hairAtSides(linenTop + air, HANGS.rashi, suffix));
+      w.variant(`mishkan-hair-r-yehudah${suffix}`, false, () => hairAtSides(linenTop + air, HANGS.r_yehudah, `-r-yehudah${suffix}`));
+    };
+    w.variant('mishkan-roof-flat', true, () => tent(0, ''));
+    // The Netziv (Ha'amek Davar, Shemos 26:7): no tent is less than a tefach, so poles a tefach wide part the goat hair from the linen.
+    w.variant('mishkan-roof-raised', false, () => w.about('mishkan_tent_roof', () => {
+      const tefach = 1 / 6;
+      tent(tefach, '-raised');
+      for (const i of range(9)) {
+        const x = lerp(x0 - 0.6, x1 + 0.3, i / 8);
+        w.kit.slab(m.cedar, x - tefach / 2, x + tefach / 2, linenTop - 0.02, linenTop + tefach - 0.05, -half + 0.04, half - 0.04);
+      }
+    }));
   }
 
   // --- Cords and pegs, so that the wind does not lift the cloth (Rashi, Shemos 35:18) ---------
   const cords: THREE.Matrix4[] = [];
   const pegs: THREE.Matrix4[] = [];
+  // Tied at the height of Rashi's hem. Where the goat hair goes on to the ground, the cord passes through it there.
+  const hemOfHair = HANGS.rashi.hair;
   const tie = (a: V3, b: V3): void => {
     cords.push(link(a, [b[0], 0.3, b[2]], 0.03));
     pegs.push(mx(b, [(b[2] - a[2]) * 0.16, 0, (a[0] - b[0]) * 0.16], [0.85, 0.85, 0.85]));
@@ -5780,20 +5893,20 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
   if (cutaway) {
     for (const i of range(8)) {
       const x = lerp(x0 - 0.8, x1 + 0.6, i / 7);
-      tie([x, hemOfHair + 0.05, -half - out(roof - hemOfHair) - 0.12], [x, 0, -half - 3.1]);
+      tie([x, hemOfHair + 0.05, -half - out(linenTop - hemOfHair) - 0.12], [x, 0, -half - 3.1]);
     }
     tie([west - 1.1, 1.6, 0.9], [west - 2.9, 0, 1.2]);
     // The corner that is drawn up hangs from the roof.
-    cords.push(link([west - 0.98, 8.45, half + 0.32], [west - 0.1, roof + 0.02, half - 0.1], 0.04));
+    cords.push(link([west - 0.98, 8.45, half + 0.32], [west - 0.1, linenTop + 0.02, half - 0.1], 0.04));
   } else {
     for (const s of signs) {
       for (const i of range(8)) {
         const x = lerp(x0 - 0.8, x1 + 0.6, i / 7);
-        tie([x, hemOfHair + 0.05, s * (half + out(roof - hemOfHair) + 0.12)], [x, 0, s * (half + 3.1)]);
+        tie([x, hemOfHair + 0.05, s * (half + out(linenTop - hemOfHair) + 0.12)], [x, 0, s * (half + 3.1)]);
       }
     }
     for (const z of [-4.2, -1.4, 1.4, 4.2]) {
-      tie([west - out(roof - 1.6) - 0.12, 1.6, z], [west - 3.6, 0, z]);
+      tie([west - out(linenTop - 1.6) - 0.12, 1.6, z], [west - 3.6, 0, z]);
     }
   }
   batch(w, m.rope, ropeGeometry(14, 4, 3), cords, cutaway ? 'tent-cords-cutaway' : 'tent-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
@@ -6645,7 +6758,7 @@ function buildMishkan(store: Store): BuiltEra {
         add(m.gold, new THREE.ExtrudeGeometry(capShape, { depth: 0.08, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, half - 0.08, 0));
       });
     });
-    // Tapered Kerashim (Shabbos 98b; Ramban on Shemos 26:16): 1 amah thick at base tapering smoothly to 1 etzba (~0.042 amah) at top.
+    // Tapered Kerashim (R' Yehudah, Shabbos 98b): 1 amah thick at base tapering smoothly to 1 etzba (~0.042 amah) at top.
     w.variant('mishkan-kerashim-tapered', false, () => {
       const etzba = 1 / 24;
       const slope = (1 - etzba) / (by1 - by0);
@@ -6739,32 +6852,6 @@ function buildMishkan(store: Store): BuiltEra {
         }
       }
     });
-    // Ramban (Shemos 26:1): woven Yeri'os line the interior N/S/W faces of the Kerashim inside the Kodesh & Devir
-    // (y = 1.07..10.0, leaving the 1-amah silver sockets visible and recessed slightly inward from the gold boards so zero z-fighting).
-    w.variant('mishkan-yerios-inside', false, () => {
-      const vk = w.kit;
-      const [yBot, yTop] = [1.07, 10.0];
-      const [xInW, xInE] = [tentW + 0.08, tentE - 0.04];
-      const zIn = 4.92;
-      for (const s of signs) {
-        vk.add(m.yerios, sheetOf(5, 36, v3(0, 0, -s), (d, t, o) => {
-          const pleat = 0.022 * (0.5 + 0.5 * Math.sin(t * TAU * 18)) * (0.25 + 0.75 * d);
-          o.x = lerp(xInW, xInE, t);
-          o.y = lerp(yTop, yBot, d);
-          o.z = s * (zIn - pleat);
-          o.u = (tentE - o.x) / YERIAH;
-          o.v = (o.y - yBot) / YERIAH;
-        }), false);
-      }
-      vk.add(m.yerios, sheetOf(5, 16, v3(1, 0, 0), (d, t, o) => {
-        const pleat = 0.022 * (0.5 + 0.5 * Math.sin(t * TAU * 6)) * (0.25 + 0.75 * d);
-        o.x = xInW + pleat;
-        o.y = lerp(yTop, yBot, d);
-        o.z = lerp(-zIn, zIn, t);
-        o.u = o.z / YERIAH;
-        o.v = (o.y - yBot) / YERIAH;
-      }), false);
-    });
     // Thick shadow-casting silver backing sunk below the sand plane (y = -0.25..by0) behind the rounded socket lips,
     // sealing seams and eliminating shadow-bias sawtooth sunlight leaks along the south wall base.
     k.slab(socketSilver, tentW - 0.88, tentW - 0.12, -0.25, by0, -5.9, 5.9);
@@ -6833,97 +6920,8 @@ function buildMishkan(store: Store): BuiltEra {
     };
 
     w.roof(() => {
-      w.variant('mishkan-roof-flat', true, () => {
-        w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, false));
-        innerCeilingAndClasps(w.kit);
-      });
-
-      // Pitched/gabled ridge tent (shipei ohel — Ibn Ezra & Abarbanel on Shemos 26:1–14) with all 4 Torah layers:
-      // inner woven Yerios + 50 gold clasps, goat-hair Yeri'os Izim + side/west drapery + 50 copper clasps, red-dyed ram skins, and Tachash skins.
-      w.variant('mishkan-roof-pitched', false, () => {
-        w.about('mishkan_tent_roof', () => {
-          const rk = w.kit;
-          const ridgeY = by1 + 3.8;
-          const xWest = tentW - 0.95;
-          const xEast = tentE + 0.85;
-          // Central cedar/gold ridge beam & gable king posts.
-          rk.rod(m.gold, [xWest, ridgeY - 0.14, 0], [xEast, ridgeY - 0.14, 0], 0.16, 10);
-          for (const gx of [tentW - 0.5, L.parochesX, tentE + 0.45]) {
-            rk.rod(m.gold, [gx, by1 - 0.05, 0], [gx, ridgeY - 0.14, 0], 0.13, 10);
-          }
-          // 1. Inner woven Yerios + 2. Outer goat-hair tent slopes (draping down over outer walls to y = 2.0) + 3. Red ram skins + 4. Tachash skins.
-          for (const s of signs) {
-            rk.add(m.yerios, sheetOf(3, 24, v3(0, -1, -s * 0.6), (u, t, o) => {
-              o.x = lerp(tentW, tentE, t);
-              o.z = s * lerp(0, 5.15, u);
-              o.y = lerp(ridgeY - 0.22, by1 - 0.02, u);
-              o.u = (tentE - o.x) / YERIAH;
-              o.v = u * 1.4;
-            }), false);
-            rk.add(m.goat, sheetOf(6, 24, v3(0, 1, s * 0.6), (u, t, o) => {
-              o.x = lerp(xWest, xEast, t);
-              if (u <= 0.72) {
-                const f = u / 0.72;
-                o.z = s * lerp(0, 6.28, f);
-                o.y = lerp(ridgeY + 0.05, by1 - 0.18, f) - 0.06 * Math.sin(f * Math.PI);
-              } else {
-                const f = (u - 0.72) / 0.28;
-                o.z = s * (6.28 + 0.04 * Math.sin(f * Math.PI));
-                o.y = lerp(by1 - 0.18, 2.0, f);
-              }
-              o.u = (xEast - o.x) / YERIAH;
-              o.v = u * 2.2;
-            }), false);
-            // Red-dyed ram skins (Oros Eilim Me'odamim) layered over the middle roof slopes.
-            rk.add(m.ram, sheetOf(4, 18, v3(0, 1, s * 0.6), (u, t, o) => {
-              o.x = lerp(tentW + 0.4, tentE - 0.3, t);
-              o.z = s * lerp(0, 5.2, u);
-              o.y = lerp(ridgeY + 0.14, by1 + 0.65, u) - 0.04 * Math.sin(u * Math.PI);
-              o.u = (tentE - o.x) / 6;
-              o.v = u * 1.3;
-            }), false);
-            // Multicolored Tachash skins (Oros Techashim) crowning the upper ridge.
-            rk.add(m.tachash, sheetOf(3, 16, v3(0, 1, s * 0.6), (u, t, o) => {
-              o.x = lerp(tentW + 1.4, tentE - 1.2, t);
-              o.z = s * lerp(0, 3.1, u);
-              o.y = lerp(ridgeY + 0.23, lerp(ridgeY + 0.23, by1 + 0.75, 0.56), u);
-              o.u = (tentE - o.x) / 5;
-              o.v = u * 0.9;
-            }), false);
-          }
-          // West exterior goat-hair back-drop hanging down to y = 2.0 behind the west Kerashim.
-          rk.add(m.goat, sheetOf(4, 12, v3(-1, 0, 0), (u, t, o) => {
-            o.x = xWest - 0.06 * Math.sin(u * Math.PI);
-            o.z = lerp(-6.22, 6.22, t);
-            o.y = lerp(by1 - 0.15, 2.0, u);
-            o.u = t * 2.4;
-            o.v = u * 1.8;
-          }), false);
-          // 50 inner golden clasps (Kersim) + 50 outer copper clasps along the Paroches line (Shemos 26:6, 11).
-          for (let i = 0; i < 50; i++) {
-            const f = (i / 49) * 2 - 1;
-            const u = Math.abs(f);
-            const zIn = f * 4.85;
-            const yIn = lerp(ridgeY - 0.26, by1 - 0.06, u);
-            rk.add(m.gold, new THREE.TorusGeometry(0.055, 0.018, 5, 10).translate(L.parochesX, yIn, zIn), false);
-            const zOut = f * 5.85;
-            const yOut = lerp(ridgeY + 0.08, by1 - 0.10, u);
-            rk.add(m.bronze, new THREE.TorusGeometry(0.055, 0.018, 5, 10).translate(L.parochesX, yOut, zOut), false);
-          }
-          // East & west triangular gable curtains closing the ridge ends.
-          for (const [gx, dir] of [[xWest + 0.05, -1], [xEast - 0.05, 1]] as const) {
-            const tri = new THREE.Shape();
-            tri.moveTo(-6.2, by1 - 0.1);
-            tri.lineTo(6.2, by1 - 0.1);
-            tri.lineTo(0, ridgeY + 0.04);
-            tri.closePath();
-            const gGeo = new THREE.ShapeGeometry(tri);
-            gGeo.rotateY(dir * Math.PI / 2);
-            gGeo.translate(gx, 0, 0);
-            rk.add(m.goat, gGeo, false);
-          }
-        });
-      });
+      w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1, false));
+      innerCeilingAndClasps(w.kit);
     });
 
     // Cutaway-only layered reveal (rolled south curtains + stepped skins), hidden unless Sanctuary Cutaway's 4 Coverings tab is active.
@@ -9072,7 +9070,7 @@ function buildRishon(store: Store): BuiltEra {
     for (const d of signs) k.slab(m.limestone, -89 + d * 1.75 - 0.35, -89 + d * 1.75 + 0.35, 0, 4.1, out, out + 0.35);
     k.slab(m.limestone, -91.3, -86.7, 4.0, 4.3, out, out + 0.4);
     // SE Yatzi'a stairwell bay (x = -78..-70, z = 23..25.35, clear of Mechonot at z >= 25.84 and Yatzi'a slits):
-    // Rashi (I Melachim 6:8): spiral stone & cedar lulim stairwell drum vs. Radak/Ralbag: straight nested cedar stair flights with landings.
+    // Rashi and Radak (I Melachim 6:8): a hollow pillar with steps round its inside. Radak's second explanation: an opening (arubah) in each floor.
     w.variant('rishon-yatzia-spiral', true, () => {
       const sk = w.kit;
       const cx = -74.0;
@@ -9118,7 +9116,7 @@ function buildRishon(store: Store): BuiltEra {
         sk.add(stairCedar, tread);
       }
     });
-    w.variant('rishon-yatzia-nested', false, () => {
+    w.variant('rishon-yatzia-hatches', false, () => {
       const nk = w.kit;
       const x0 = -78.0;
       const x1 = -70.0;
@@ -9128,35 +9126,29 @@ function buildRishon(store: Store): BuiltEra {
       const stairTrim = w.noPointLights(m.ashlar);
       const stairCedar = w.noPointLights(m.cedar);
       const stairDark = w.noPointLights(m.dark);
-      // Open-front rectangular stone loggia bay housing three straight nested cedar stair flights.
+      // A stone bay, open in front, so that the hatches in the floors can be seen.
       nk.slab(stairTrim, x0 - 0.12, x1 + 0.12, court, 0.42, z0, z1 + 0.12);
       nk.slab(stairStone, x0, x0 + 0.92, 0.42, 15.4, z0, z1);
       nk.slab(stairStone, x1 - 0.92, x1, 0.42, 15.4, z0, z1);
       nk.slab(stairDark, x0 + 0.92, x1 - 0.92, 0.42, 15.0, z0 + 0.02, z0 + 0.14, false);
-      // Storey fascia lintels & upper roof parapet crowning the nested stair bay.
+      // Storey fascia lintels & upper roof parapet crowning the bay.
       for (const sy of [4.85, 9.85, 14.85]) nk.slab(stairTrim, x0 - 0.10, x1 + 0.10, sy, sy + 0.45, z1 - 0.34, z1 + 0.12);
       nk.slab(stairStone, x0 - 0.06, x1 + 0.06, 15.30, 16.05, z0, z1 + 0.06);
       nk.slab(stairTrim, x0 - 0.18, x1 + 0.18, 16.05, 16.35, z0 - 0.06, z1 + 0.18);
-      // Intermediate ashlar landings at 2nd storey (y = 5.0, east) and 3rd storey (y = 10.0, west).
-      nk.slab(stairTrim, x1 - 2.15, x1 - 0.92, 4.72, 5.02, z0 + 0.14, z1 - 0.22);
-      nk.slab(stairTrim, x0 + 0.92, x0 + 2.15, 9.72, 10.02, z0 + 0.14, z1 - 0.22);
-      // Three straight nested zig-zag cedar stair flights (W->E, E->W, W->E) with stringers & handrails.
-      const buildFlight = (fx0: number, fx1: number, fy0: number, fy1: number, fz0: number, fz1: number): void => {
-        const steps = 9;
-        for (let i = 0; i < steps; i++) {
-          const t0 = i / steps;
-          const t1 = (i + 1) / steps;
-          const sx0 = lerp(fx0, fx1, t0);
-          const sx1 = lerp(fx0, fx1, t1);
-          const sy = lerp(fy0, fy1, t1);
-          nk.slab(stairCedar, Math.min(sx0, sx1), Math.max(sx0, sx1), sy - 0.26, sy, fz0, fz1);
-        }
-        nk.rod(stairCedar, [fx0, fy0 + 0.12, fz1 - 0.06], [fx1, fy1 + 0.12, fz1 - 0.06], 0.11, 6);
-        nk.rod(stairCedar, [fx0, fy0 + 1.15, fz1 - 0.06], [fx1, fy1 + 1.15, fz1 - 0.06], 0.075, 6);
-      };
-      buildFlight(x0 + 1.05, x1 - 2.15, 0.42, 5.0, z0 + 0.24, z1 - 0.36);
-      buildFlight(x1 - 2.15, x0 + 2.15, 5.0, 10.0, z0 + 0.24, z1 - 0.36);
-      buildFlight(x0 + 2.15, x1 - 1.05, 10.0, 14.85, z0 + 0.24, z1 - 0.36);
+      // The floors of the middle and the upper storey, each with its hatch and a ladder through it. The ladders are reconstructed.
+      const [fx0, fx1, fz0, fz1] = [x0 + 0.92, x1 - 0.92, z0 + 0.14, z1 - 0.34];
+      const [hz0, hz1] = [fz0 + 0.3, fz1 - 0.24];
+      for (const [hatch, foot, floor, top] of [[-76, -74.4, 0.42, 5], [-72, -73.6, 5, 10]] as const) {
+        const [hx0, hx1] = [hatch - 0.8, hatch + 0.8];
+        for (const [a, b, c, d] of [[fx0, hx0, fz0, fz1], [hx1, fx1, fz0, fz1], [hx0, hx1, fz0, hz0], [hx0, hx1, hz1, fz1]] as const) nk.slab(stairTrim, a, b, top - 0.3, top, c, d);
+        // A rim of cedar round the hatch.
+        for (const x of [hx0, hx1]) nk.slab(stairCedar, x - 0.08, x + 0.08, top, top + 0.16, hz0 - 0.08, hz1 + 0.08);
+        for (const z of [hz0, hz1]) nk.slab(stairCedar, hx0 + 0.08, hx1 - 0.08, top, top + 0.16, z - 0.08, z + 0.08);
+        const head = hatch + Math.sign(hatch - foot) * 0.32;
+        const at = (y: number): number => lerp(foot, head, (y - floor) / (top + 1.1 - floor));
+        for (const z of [hz0 + 0.2, hz1 - 0.2]) nk.rod(stairCedar, [foot, floor, z], [head, top + 1.1, z], 0.07, 6);
+        for (let y = floor + 0.5; y < top + 0.9; y += 0.55) nk.rod(stairCedar, [at(y), y, hz0 + 0.2], [at(y), y, hz1 - 0.2], 0.05, 6);
+      }
     });
     // --- Ulam, 20 wide and 10 deep, overlaid within with pure gold (II Divrei HaYamim 3:4; I Melachim 6:22).
     k.wall(m.limestone, 'x', -68, -58, 10, 16, 0, H);
@@ -10041,6 +10033,11 @@ function ulamCrimsonAndRelay(
   });
 }
 
+/** The three places of the platform of Hakhel, as variant groups. festivalStaging.ts and storyStage.ts know them by these names. */
+export const HAKHEL_VARIANTS = [
+  ['sheni-hakhel-nashim', 'ezras_nashim'], ['sheni-hakhel-azarah', 'azarah_court'], ['sheni-hakhel-har', 'har_habayis_plaza'],
+] as const;
+
 /**
  * Wave 6 — Royal wooden Hakhel Bimah podium (Sotah 7:8): cedar timber deck, 4 turned corner balusters,
  * balustrade rails, western ascent steps, golden lectern & Sefer Torah scroll.
@@ -10050,9 +10047,8 @@ function hakhelBimahVariants(w: Workshop, lv: { readonly nashim: number; readonl
   const cedar = w.noPointLights(m.cedar);
   const gold = w.noPointLights(m.gold);
   const linen = w.noPointLights(m.linen);
+  const { half, deck: deckH, rail: railH, steps, tread, places } = HAKHEL_PLATFORM;
   const buildBimah = (bk: Kit, cx: number, floorY: number, cz: number): void => {
-    const half = 2.6;
-    const deckH = 1.8;
     const deckY = floorY + deckH;
     // Heavy cedar foundation plinth, timber podium body & overhanging deck cornice.
     bk.slab(cedar, cx - half - 0.18, cx + half + 0.18, floorY, floorY + 0.28, cz - half - 0.18, cz + half + 0.18);
@@ -10060,7 +10056,6 @@ function hakhelBimahVariants(w: Workshop, lv: { readonly nashim: number; readonl
     bk.slab(cedar, cx - half - 0.12, cx + half + 0.12, deckY - 0.18, deckY, cz - half - 0.12, cz + half + 0.12);
     bk.slab(gold, cx - half - 0.16, cx + half + 0.16, deckY - 0.22, deckY - 0.12, cz - half - 0.16, cz + half + 0.16, false);
     // Four turned corner balusters with gilded caps + perimeter cedar railing (open on the western stair side).
-    const railH = 1.55;
     for (const sx of signs) {
       for (const sz of signs) {
         const px = cx + sx * (half - 0.18);
@@ -10086,10 +10081,10 @@ function hakhelBimahVariants(w: Workshop, lv: { readonly nashim: number; readonl
       bk.cyl(cedar, eastX, deckY + 0.30, cz + i * 0.62, 0.055, railH - 0.44, 6);
     }
     // Four cedar ascent steps descending westward (-X) with stepped cheek stringers.
-    for (let i = 0; i < 4; i++) {
-      const stepTop = floorY + ((4 - i) * deckH) / 4;
-      const sx1 = cx - half - i * 0.48;
-      const sx0 = sx1 - 0.48;
+    for (let i = 0; i < steps; i++) {
+      const stepTop = floorY + ((steps - i) * deckH) / steps;
+      const sx1 = cx - half - i * tread;
+      const sx0 = sx1 - tread;
       bk.slab(cedar, sx0, sx1, floorY, stepTop, cz - 1.15, cz + 1.15);
       for (const sz of signs) {
         const cz0 = cz + (sz < 0 ? -1.35 : 1.15);
@@ -10112,9 +10107,12 @@ function hakhelBimahVariants(w: Workshop, lv: { readonly nashim: number; readonl
     }
   };
   w.about('hakhel_bimah', () => {
-    w.variant('sheni-hakhel-azarah', true, () => buildBimah(w.kit, 20, lv.yisrael + 0.04, 44));
-    w.variant('sheni-hakhel-nashim', false, () => buildBimah(w.kit, 112, lv.nashim + 0.04, 0));
-    w.variant('sheni-hakhel-har', false, () => buildBimah(w.kit, 205, 0.04, 26));
+    const floors = { ezras_nashim: lv.nashim, azarah_court: lv.yisrael, har_habayis_plaza: 0 } as const;
+    // The default is the Ezras Nashim (Rav Chisda in Sotah 41b, and Rambam in Chagigah 3:4).
+    for (const [name, where] of HAKHEL_VARIANTS) {
+      const [x, z] = places[where];
+      w.variant(name, where === 'ezras_nashim', () => buildBimah(w.kit, x, floors[where] + 0.04, z));
+    }
   });
 }
 
@@ -10333,12 +10331,8 @@ function buildEzra(store: Store): BuiltEra {
 
   // --- Fifteen semicircular steps to the eastern gate of the Azarah --------------------------------
   w.about('sheni_nikanor_fifteen_steps', () => {
-    w.variant('sheni-nikanor-convex', true, () => {
-      fifteenSteps(w.kit, m.ashlar, m.ashlar, nz.x0, lv.nashim);
-    });
-    w.variant('sheni-nikanor-concave', false, () => {
-      fifteenStepsConcave(w.kit, m.ashlar, m.ashlar, nz.x0, lv.nashim);
-    });
+    fifteenSteps(k, m.ashlar, m.ashlar, nz.x0, lv.nashim);
+    w.variant('sheni-nikanor-full-width', false, () => fifteenStepWings(w.kit, m.ashlar, m.ashlar, STEP_WINGS.bayis_sheni_ezra));
   });
   w.about('herod_vs_ezra_renovation', () => {
     k.wall(m.old, 'z', -wz, wz, az.x1, nz.x0, 0, lv.yisrael + 16, [{ a: -5, b: 5, y0: lv.yisrael - 0.45, y1: lv.yisrael + gateH }]);
@@ -14175,30 +14169,9 @@ function fifteenSteps(k: Kit, stone: THREE.Material, lip: THREE.Material, x: num
   k.slab(lip, x - 0.35, x + 0.12, floor + 7.4, floor + 7.52, -6.0, 6.0);
 }
 
-/** Recessed concave semicircular 15-step amphitheater flight curving westward into the Nikanor threshold (Middos 2:5). */
-function fifteenStepsConcave(k: Kit, stone: THREE.Material, lip: THREE.Material, x: number, floor: number): void {
-  const outerR = 13.5;
-  const cx = x + outerR;
-  const concaveSlice = (rIn: number, y0: number, height: number): THREE.BufferGeometry => {
-    const shape = new THREE.Shape();
-    shape.moveTo(x, -outerR);
-    shape.lineTo(cx, -outerR);
-    shape.lineTo(cx, -rIn);
-    shape.absarc(cx, 0, rIn, -Math.PI / 2, -Math.PI * 1.5, true);
-    shape.lineTo(cx, outerR);
-    shape.lineTo(x, outerR);
-    shape.closePath();
-    return new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 32 })
-      .rotateX(-Math.PI / 2)
-      .translate(0, y0, 0);
-  };
-  for (let i = 1; i <= 15; i++) {
-    const rIn = 6 + 0.5 * (i - 1);
-    const y0 = floor + 0.5 * (i - 1);
-    k.add(stone, concaveSlice(rIn, y0, 0.4));
-    k.add(lip, concaveSlice(rIn - 0.05, y0 + 0.4, 0.1));
-  }
-  k.slab(lip, x - 0.35, x + 0.12, floor + 7.4, floor + 7.52, -6.0, 6.0);
+/** The same fifteen steps along the wall on both sides of the half round, as wide as the court (Tiferes Yisrael on Middos 2:3, 2:5). */
+function fifteenStepWings(k: Kit, stone: THREE.Material, lip: THREE.Material, plan: StepWings): void {
+  buildStepWings(plan, (g, _index, isLip) => k.add(isLip ? lip : stone, g), () => 0.1);
 }
 
 /** The wall between Ezras Nashim and Ezras Yisrael with all its openings, cut from one piece, so that no light shines through a joint. */
@@ -17343,16 +17316,14 @@ function buildSheni(store: Store): BuiltEra {
 
   // --- Fifteen curved steps, half a threshing floor, up to the Nikanor gate. Middos 2:5 --------
   w.about('sheni_nikanor_fifteen_steps', () => {
-    w.variant('sheni-nikanor-convex', true, () => {
-      fifteenSteps(w.kit, m.shish, m.marmora, nz.x0, lv.nashim);
-    });
-    w.variant('sheni-nikanor-concave', false, () => {
-      fifteenStepsConcave(w.kit, m.shish, m.marmora, nz.x0, lv.nashim);
-    });
+    fifteenSteps(k, m.shish, m.marmora, nz.x0, lv.nashim);
+    w.variant('sheni-nikanor-full-width', false, () => fifteenStepWings(w.kit, m.shish, m.marmora, STEP_WINGS.bayis_sheni));
   });
   // The Levi'im of Simchas Beis HaSho'evah, with harps, on both sides of the way up.
   const singers = [[3, [26, 46, 66, 84]], [8, [28, 52, 78]], [12, [40, 72]]] as const;
-  const contacts: THREE.Matrix4[] = [];
+  // Where the steps go on along the wall, those near the ends of the half round stand on the straight part, on the same step.
+  const byReading = { both: [] as THREE.Matrix4[], round: [] as THREE.Matrix4[], wide: [] as THREE.Matrix4[] };
+  const isWide = ({ nikanorStepsCurve }: ShittahOptions): boolean => nikanorStepsCurve === 'tiferes_full_width';
   let voice = 0;
   for (const [i, angles] of singers) {
     // The marble lip projects 0.05 amah. The soles extend about 0.12 behind the
@@ -17360,12 +17331,18 @@ function buildSheni(store: Store): BuiltEra {
     const tread = 6 + 0.5 * (15 - i) + 0.05 - 0.25;
     const r = tread - 0.065;
     const y = lv.nashim + 0.5 * i;
+    const front = STEP_WINGS.bayis_sheni.steps[15 - i]!.front;
     for (const angle of angles) {
       for (const s of signs) {
         const a = (s * angle * Math.PI) / 180;
         const yaw = Math.PI / 2 - a;
-        w.person(`music-${s}-${voice % 4}`, [nz.x0 + r * Math.cos(a), y, r * Math.sin(a)], yaw);
-        contacts.push(mx([nz.x0 + tread * Math.cos(a), y, tread * Math.sin(a)], [0, yaw, 0]));
+        const station = `music-${s}-${voice % 4}`;
+        const covered = nz.x0 + tread * Math.cos(a) < front;
+        w.person(station, [nz.x0 + r * Math.cos(a), y, r * Math.sin(a)], yaw, covered ? (o) => !isWide(o) : undefined);
+        byReading[covered ? 'round' : 'both'].push(mx([nz.x0 + tread * Math.cos(a), y, tread * Math.sin(a)], [0, yaw, 0]));
+        if (!covered) continue;
+        w.person(station, [front - 0.315, y, r * Math.sin(a)], EAST, isWide);
+        byReading.wide.push(mx([front - 0.25, y, tread * Math.sin(a)], [0, EAST, 0]));
       }
       voice++;
     }
@@ -17380,7 +17357,9 @@ function buildSheni(store: Store): BuiltEra {
     name: 'Nikanor contact shade', vertexColors: true, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
-  batch(w, shade, contact, contacts, 'nikanor-singer-contacts', { shadow: null });
+  batch(w, shade, contact, byReading.both, 'nikanor-singer-contacts', { shadow: null });
+  w.variant('sheni-singers-round', true, () => batch(w, shade, contact, byReading.round, 'nikanor-singer-contacts-round', { shadow: null }));
+  w.variant('sheni-singers-wide', false, () => batch(w, shade, contact, byReading.wide, 'nikanor-singer-contacts-wide', { shadow: null }));
 
   // --- Azarah: floors, steps between the courts, walls ---------------------------------------
   w.about('azarah', () => {

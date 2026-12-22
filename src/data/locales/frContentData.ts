@@ -52,7 +52,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   westernBuilding: [
     'Le Gaon de Vilna (Biour HaGra), Tossefoth Yom Tov (Tsourat HaBayith §§ 20–21) et Abarbanel comprennent le Binyan de 70 × 90 coudées comme un édifice occidental distinct situé au-delà de la Guizra de 20 coudées.',
-    'Rachi, le Metsoudat David et le Malbim interprètent le Binyan comme la Maison elle-même avec ses cellules latérales. Le parvis situé derrière elle reste ouvert.',
+    'Rachi, le Radak, le Metsoudat David et le Malbim interprètent le Binyan comme la Maison elle-même avec ses cellules latérales. Le parvis situé derrière elle reste ouvert.',
   ],
   ezrasNashim: [
     'Ézéchiel ne mentionne que l’Azara de 100 × 100 et les trente chambres extérieures le long de la Ritspa, sans enceinte distincte pour l’Ezrat Nachim.',
@@ -95,8 +95,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Rabbi Yéhouda (Midoth 3:6) enseigne que le palier supérieur mesure cinq coudées au lieu de quatre, formant quatre volées de 3, 3, 3 et 5 coudées qui emplissent les 22 coudées entre le Mizbéa’h et l’Oulam.',
   ],
   gateEilim: [
-    'Selon Rachi, le Radak et le Metsoudat David sur Ézéchiel 40:14, les montants (Éilim) de chaque porte sont des jambages ou pilastres intégrés au corps de garde jusqu’à son toit à 25 coudées, tandis que les soixante coudées du verset mesurent la portée du parvis ou du mur attenant et non des piliers autonomes de 60 coudées.',
-    'Deux piliers épais de deux coudées et hauts de soixante, ornés de palmiers, se dressent aux extrémités de l’Oulam de chaque porte. Les portes extérieures ont leur Oulam à l’intérieur et les portes intérieures à l’extérieur, si bien que les paires se font face à travers le parvis. Le Ram’hal donne aux portes cinquante coudées de haut ; le modèle conserve ses corps de garde plus bas.',
+    'Les piliers de chaque porte restent dans le corps de garde, jusqu’à son toit de 25 coudées. Le Malbim (Ézéchiel 40:14) comprend les soixante coudées comme une longueur le long du mur du parvis, et non comme une hauteur.',
+    'Rachi et le Metsoudat David (Ézéchiel 40:14) expliquent que les piliers de chaque porte avaient soixante coudées de haut. Le modèle les montre comme les décrit le Ram’hal : deux piliers épais de deux coudées, ornés de palmiers, aux extrémités de l’Oulam de chaque porte. Le modèle conserve ses corps de garde plus bas.',
   ],
   lishkosHakodesh: [
     'Une rangée de cent coudées et une rangée de cinquante se dressent de part et d’autre d’une allée de dix coudées. Les étages supérieurs se retirent en retrait derrière des galeries ouvertes.',
@@ -133,11 +133,11 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   heichalVesselDepth: [
     'La Ménora et le Choul’han se dressent au tiers de la distance allant de la Parokheth vers la porte (à environ 13⅓ coudées à l’intérieur du Héikhal de 40 coudées), l’autel d’or étant légèrement décalé vers l’est.',
-    'Place la Ménora et le Choul’han au milieu du Héikhal de 40 coudées (à 20 coudées de la Parokheth), tout en maintenant l’autel d’or légèrement à l’est de ceux-ci.',
+    'Une Baraïta (Mena’hoth 98b) dit que les ustensiles se trouvaient « à partir de la moitié de la Maison vers l’intérieur » et une autre « à partir d’un tiers ». Rachi explique que toutes deux désignent les vingt coudées intérieures du Héikhal, long de quarante. Le modèle les place à la limite extérieure de cet espace, à vingt coudées de la Parokheth.',
   ],
   argamanHue: [
     'Le Rambam décrit l’Argaman comme de la laine teinte en rouge (adom), distincte du bleu azur Tékhélèth et de l’écarlate Tola’ath Chani.',
-    'Le Raavad note que l’Argaman présente une riche teinte pourpre royale ou rouge violacé, conforme à la tradition classique de la pourpre de Tyr.',
+    'Le Raavad (Klei HaMikdach 8:13) explique le nom argaman par « tissé » (aroug) de deux espèces ou de trois couleurs. Le modèle rend ce mélange par un ton pourpre.',
   ],
   choshenUrimMode: [
     'Outre les noms des tribus et ceux d’Avraham, Yits’hak et Yaakov, le Chochen porte « Chivtei Yah ». Les lettres de la réponse ressortent en relief (boltoth) des pierres selon Rabbi Yo’hanan. Rech Lakich dit qu’elles s’assemblent (mitstarefoth), et Rachi explique les deux avis.',
@@ -153,8 +153,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Chaque planche est épaisse d’une coudée à la base et s’effile régulièrement vers le haut jusqu’à une largeur de doigt (ètsba) au sommet.',
   ],
   mishkanRoof: [
-    'Les couches de lin, de poil de chèvre, de peaux de bélier et de ta’hach s’étendent horizontalement à plat au-dessus du plafond de dix coudées.',
-    'Les tentures montent vers une crête centrale (chipou’a ohel) inclinée de part et d’autre pour évacuer la pluie et le vent.',
+    'Le lin, le poil de chèvre, les peaux de bélier et celles de ta’hach s’étendent à plat, l’un directement sur l’autre, sur les dix coudées de largeur.',
+    'Le toit reste plat. Le Netsiv (Haamek Davar, Chémoth 26:7) écrit que le poil de chèvre forme une tente à part et non une couverture posée sur le lin, car il n’est pas de tente de moins d’un téfa’h. Il propose que l’on plaçait entre les deux des perches larges d’un téfa’h.',
   ],
   mishkanCourtyardMasach: [
     'Se dresse sur ses quatre piliers à dix coudées à l’est de l’alignement du parvis (déduit de Bamidbar 4:26), entièrement abaissé pour masquer l’ouverture tandis que l’on entre en contournant ses extrémités.',
@@ -173,8 +173,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Le pied de la Ménora est façonné comme un coffre, d’où descendent trois pieds.',
   ],
   shulchanMisgeres: [
-    'Le cadre en bois d’un téfa’h relie les quatre pieds sous le plateau afin de renforcer la table, laissant le dessus affleurant.',
-    'Le cadre d’un téfa’h s’élève au-dessus de la surface supérieure du Choul’han comme un rebord tout autour des bords.',
+    'Le cadre d’un téfa’h relie les quatre pieds sous le plateau, et le dessus reste plat. Ainsi les Sages répondent-ils à R’ Yossé (Mena’hoth 96b) ; Rachi (Chémoth 25:25) rapporte les deux avis.',
+    'Le cadre d’un téfa’h s’élève au-dessus de la table, tout autour de ses bords, comme aux tables des princes (Mena’hoth 96b ; Rachi, Chémoth 25:25).',
   ],
   rishonUlamHeight: [
     'Suit la hauteur de 30 coudées du grand hall du Sanctuaire, offrant une ligne de toiture horizontale unifiée.',
@@ -206,7 +206,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   mishkanAltarHeight: [
     'L’autel portatif en bronze mesure littéralement trois coudées de haut, avec son rebord de circulation (Karkov) large d’une coudée à mi-hauteur et le treillis de cuivre au-dessous.',
-    'Selon Rabbi Yéhouda et Rachi, les trois coudées se mesurent uniquement au-dessus du rebord du Karkov (à 6 coudées de haut), donnant une hauteur totale de dix coudées égale au rideau supérieur.',
+    'R’ Yossé (Zeva’him 59b–60a) apprend de l’autel intérieur que la hauteur est le double de la longueur, soit dix coudées. Les trois coudées du verset se mesurent à partir du bord du Karkov. Rachi rapporte les deux avis.',
   ],
   kiyorSpigots: [
     'Ben Katin équipa le Kiyor de douze robinets en bronze (Dadim) pour douze Kohanim simultanément, et construisit le treuil en bois (Moukhni) pour l’immerger pendant la nuit.',
@@ -229,25 +229,25 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Interprète Kipa comme une salle intérieure voûtée en arc, couronnée extérieurement d’une terrasse plate en pierre de taille et d’un parapet de dix téfa’him assorti aux chambres voisines.',
   ],
   shulchanTubes: [
-    'Vingt-huit roseaux creux en or fendus dans la longueur en demi-cylindres séparent les miches du Lé’hem HaPanim afin que l’air circule librement.',
-    'Des tubes ronds creux entiers en or reposent dans les Sénifim fourchus entre chaque paire de miches sur les deux piles.',
+    'Quatre supports d’or fourchus (Sénifim) se dressent à côté du Choul’han et portent les vingt-huit demi-roseaux creux qui séparent les pains (Mena’hoth 11:6).',
+    'R’ Yossé dit qu’il n’y avait pas de Sénifim : le cadre de la table (Misguéreth) maintenait le pain en place (Mena’hoth 96b).',
   ],
   harHaBayisAlignment: [
-    'Le relevé du Rav Zalman Koren situe l’Even HaChtiya et le Kodesh HaKodachim sur le rocher du Dôme du Rocher, conformément au Radbaz, au Kaftor VaFéra’h et aux mesures de l’esplanade hérodienne.',
-    'Suivant Michna Middoth 2:1 (« rouvo min haDarom »), le Radbaz et le Tiféreth Israël, le carré de 500 × 500 coudées réserve le plus grand espace ouvert au sud, puis à l’est, au nord et enfin à l’ouest, décalant l’implantation vers le sud.',
-    'Le relevé géodésique du Rav Chélomo Goren sur le Har HaBayith, fondé sur une coudée d’environ 50 cm, le mur oriental et les citernes souterraines, décale l’ensemble vers le sud.',
+    'Le Radbaz (II:691) écrit que la pierre sous le dôme est l’Even HaChtiya. Le Rav Zalman Koren calcule à partir de ce point le carré de 500 × 500 coudées.',
+    'La Michna dit que le plus grand espace ouvert du Har HaBayith était au sud, puis à l’est, puis au nord, et le plus petit à l’ouest. Cette étude place l’enceinte quatorze coudées plus au nord que le premier choix afin que cet ordre se voie mieux. La mesure du décalage est illustrative.',
+    'Le Rav Goren soutient que le rocher sous le dôme est l’emplacement de l’Autel, si bien que le Kodesh HaKodachim se trouvait plus à l’ouest. Le modèle place le Mont actuel de sorte que le rocher se trouve à l’Autel.',
   ],
   techeilesHue: [
     'Selon le Rav Yits’hak HaLévi Herzog et Mena’hoth 43b (« le Tékhélèth ressemble à la mer et la mer au ciel »), le ‘hilazon (Murex) produit une teinte bleu ciel à bleu royal éclatante.',
     'Selon le Rabbi de Radzyn (Baal HaTékhélèth), le Tékhélèth présente une riche nuance indigo marin profond évoquant les profondeurs de la mer.',
   ],
   mishkanYeriosSide: [
-    'Selon Rachi sur Chémoth 26, les tentures brodées (Yérioth) recouvrent le toit et retombent à l’extérieur des planches dorées (Kérachim), laissant les parois d’or apparentes à l’intérieur.',
-    'Selon le Ramban sur Chémoth 26:1, les Yérioth tissées de Kérouvim tapissaient l’intérieur des parois du Michkan afin que leurs motifs soient visibles dans le Sanctuaire, tandis que les tentures en poil de chèvre couvraient l’extérieur.',
+    'Le haut des planches a une coudée d’épaisseur : huit coudées des Yérioth tissées pendent donc de chaque côté. Les socles et une coudée des planches restent visibles. Le poil de chèvre couvre cette coudée des planches et laisse les socles découverts (Chabbat 98b ; Rachi, Chémoth 26:5, 13).',
+    'Les planches s’amincissent jusqu’à un doigt : neuf coudées des Yérioth tissées pendent donc de chaque côté et seuls les socles restent visibles. Le poil de chèvre descend une coudée plus bas et les couvre (Chabbat 98b). Cette mesure va avec les planches effilées.',
   ],
   rishonTenVessels: [
-    'Selon Rabbi Yossé ben Rabbi Yéhouda et Rabbi Élazar (Mena’hoth 98b–99a), on disposait le pain de proposition sur les dix tables fabriquées par Chélomo et l’on allumait les dix Ménoroth dans le Héikhal.',
-    'Selon le Tanna Kamma (Mena’hoth 99a) et le Rambam (Beith HaBé’hira 3:12), seuls le Choul’han et la Ménora originels de Moché servaient à l’Avoda, les dix de Chélomo se dressant de part et d’autre pour la gloire et en réserve.',
+    'Selon Rabbi Élazar ben Chamoua (Mena’hoth 99a), on disposait le pain de proposition sur toutes les tables faites par Chélomo et l’on allumait toutes ses Ménoroth.',
+    'Chélomo fit dix tables et dix Ménoroth, mais on ne disposait le pain que sur la table de Moché et l’on n’allumait que la Ménora de Moché (Mena’hoth 99a).',
   ],
   nerMaaraviWicks: [
     'Selon Rabbi Élazar ben Rabbi Chimon (Mena’hoth 98b) et le Rambam (Beith HaBé’hira 3:7–8), les six lampes extérieures sont tournées vers la tige centrale, et la lampe centrale — le Ner HaMaaravi — fait face à l’ouest vers le Kodesh HaKodachim.',
@@ -267,7 +267,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Bartenoura et le Tiféreth Israël sur Middoth 2:3, le Soreg était un treillis de dix téfa’him fait de lattes de bois disposées en diagonale et entrecroisées.',
   ],
   altarMaarachos: [
-    'Selon Rabbi Yossé (Yoma 45a) et le Rambam (Témidin OuMoussafin 2:6–9), trois bûchers brûlent chaque jour — le grand bûcher, celui des braises de l’encens et celui du feu perpétuel — plus un quatrième à Yom Kippour.',
+    'Selon Rabbi Yossé (Yoma 45a) et le Rambam (Témidin OuMoussafin 2:4–5), trois bûchers brûlent chaque jour — le grand bûcher, celui des braises de l’encens et celui du feu perpétuel — plus un quatrième à Yom Kippour.',
     'Selon Rabbi Méir (Yoma 45a), quatre bûchers sont dressés chaque jour (incluant un bûcher distinct pour les membres restants) et cinq à Yom Kippour.',
     'Selon Rabbi Yéhouda (Yoma 45a), deux bûchers seulement sont dressés chaque jour — le grand bûcher et celui de l’encens — et trois à Yom Kippour.',
   ],
@@ -284,7 +284,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Rabbi Né’hémya (Chabbath 28a), elles ne constituaient qu’une seule couverture composite, moitié en peaux de bélier teintes en rouge et moitié en peaux de Ta’hach.',
   ],
   mishkanKlaimWeave: [
-    'Selon Ibn Ezra et le Rambam sur Chémoth 27:9, les tentures du parvis (Kélaïm) étaient tissées d’un lin serré et opaque clôturant l’enceinte du Michkan.',
+    'Selon Abarbanel (Chémoth 27:9), la chaîne et la trame étaient entièrement de lin, blanc et sans broderie, comme la voile d’un navire.',
     'Selon Rachi sur Chémoth 27:9, les tentures étaient tissées en maille ajourée semblable à une voile de navire (Kéla Sefina), laissant passer l’air et la lumière.',
   ],
   yamShelShlomoShape: [
@@ -292,8 +292,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Radak et le Ralbag, la Mer de Chélomo formait un vaste bassin circulaire évasé de la base au rebord sur toute sa hauteur de cinq coudées.',
   ],
   yachinBoazPlacement: [
-    'Selon Rachi et le Ralbag (Mélakhim I 7:15, 21), les colonnes de bronze Yakhin et Boaz, hautes de dix-huit coudées, se dressaient de manière indépendante devant la façade de l’Oulam.',
-    'Selon le Radak, Yakhin et Boaz mesuraient dix-sept coudées et demie de haut et se tenaient à l’intérieur du porche de l’Oulam.',
+    'Le Malbim (Mélakhim I 7:21) explique que Chélomo dressa les colonnes devant l’Oulam et tout près de lui. Deux fûts de bronze de dix-huit coudées portent des chapiteaux de cinq coudées.',
+    'Les colonnes se tiennent dans l’Oulam. Divré HaYamim II 3:15 donne trente-cinq coudées pour les deux ensemble. Le Radak (Mélakhim I 7:15) explique qu’une demi-coudée de chaque fût entrait dans son chapiteau : on en voit donc dix-sept et demie.',
   ],
   shulchanDimensions: [
     'Selon Rabbi Méir (Michna Ména’hoth 11:5), le Choul’han mesurait douze téfa’him sur six (coudée de six téfa’him), laissant un espace central de deux téfa’him entre les deux piles et des bords relevés de deux téfa’him sur chaque pain.',
@@ -312,8 +312,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Rabba (Bava Batra 4a), les assises alternaient uniquement deux variétés de pierres : Chich et Marmora.',
   ],
   nikanorStepsCurve: [
-    'Selon Tossefoth Yom Tov et Tiféreth Israël sur Middoth 2:5, les quinze marches semi-circulaires formaient un demi-tambour convexe s’avançant vers l’est dans l’Ezrat Nachim.',
-    'Selon l’autre lecture architecturale, les quinze marches s’incurvaient en un croissant concave creusé vers l’ouest devant le seuil de la porte de Nikanor.',
+    'Quinze marches arrondies s’avancent vers l’est dans l’Ezrat Nachim, devant la porte, comme la moitié d’une aire ronde (Middoth 2:5).',
+    'Selon Tiféreth Israël (Middoth 2:3), les quinze marches couraient sur toute la largeur, du nord au sud, et pas seulement devant la porte ; elles s’avançaient aussi au milieu. Ici, le demi-cercle reste au milieu, et des marches droites le prolongent des deux côtés, le long du mur, jusqu’aux chambres d’angle. Leur jonction est reconstituée.',
   ],
   tzitzCords: [
     'Selon Rachi sur Chémoth 28:37, le Mizra’hi et le Netsiv, le Tsits était retenu par trois cordons de Tékhélèth : deux liens latéraux et un troisième cordon central passant par-dessus la Mitsnéfèth.',
@@ -325,7 +325,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   ephodSilhouette: [
     'Selon Rachi sur Chémoth 28:6, l’Éfod formait un tablier dorsal cintré semblable à une jupe d’équitation, enveloppant le dos de la taille jusqu’aux pieds.',
-    'Selon le Rambam (Klei HaMikdach 9:9), l’Éfod était un vêtement dorsal rectangulaire descendant en droite ligne des épaules jusqu’aux talons.',
+    'Selon le Rambam (Klei HaMikdach 9:9), l’Éfod est large comme le dos, d’une épaule à l’autre, et descend par-derrière depuis la hauteur des aisselles jusqu’aux pieds. Deux épaulières y sont cousues.',
   ],
   altarHornsHollow: [
     'Selon le Rambam (Beith HaBé’hira 2:8 ; Zéva’him 54b), les quatre cornes d’angle de l’autel (1 × 1 coudée) étaient creuses et ouvertes à leur sommet.',
@@ -337,7 +337,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   shkufimAtumimGlazing: [
     'Selon Rachi et le Radak sur Mélakhim I 6:4, les fenêtres « Chékoufim Atoumim » étaient des embrasures ouvertes, étroites à l’intérieur et évasées vers l’extérieur, diffusant la lumière du Sanctuaire vers le monde.',
-    'Selon le Ralbag sur Mélakhim I 6:4, les fenêtres étaient closes par de fines plaques d’albâtre translucide laissant passer la lumière tout en protégeant l’intérieur.',
+    'Le Metsoudat David (Mélakhim I 6:4) explique que les fenêtres étaient closes par une cloison claire, comme du verre, à travers laquelle on pouvait regarder. Le Malbim rapporte la même lecture au nom d’Abarbanel.',
   ],
   mishkanTwoAronos: [
     'Selon le Talmud de Babylone (Bava Batra 14a–b), un seul Aron reposait dans le Kodesh HaKodachim, renfermant à la fois les Lou’hoth entières et les fragments des premières Lou’hoth.',
@@ -360,32 +360,32 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Radak sur Ézéchiel 41:25, l’« Av Ets » était une corniche extérieure saillante en bois de cèdre sculpté couronnant la façade de l’Oulam.',
   ],
   shlishiWallFinish: [
-    'Selon le Radak sur Ézéchiel 41:16–20, les reliefs de chérubins et de palmiers sculptés dans le cèdre du Troisième Temple sont revêtus de feuilles d’or, comme dans le Temple de Chélomo.',
-    'Selon le sens littéral d’Ézéchiel 41:16–20, les parois présentent des panneaux apparents de cèdre du Liban finement sculpté et huilé, sans dorure.',
+    'L’or recouvre les planches de cèdre sur tous les murs. Selon le Radak (Ézéchiel 41:18–20), les Kérouvim et les palmiers étaient sculptés du sol jusqu’en haut, et « au-dessus de l’entrée » ne concerne que le mur oriental.',
+    'Ici aussi les murs sont en or : le Malbim (Ézéchiel 41:16–20) explique que l’on posait des planches sur la pierre afin de pouvoir les dorer. Les Kérouvim et les palmiers montent jusqu’au-dessus de l’entrée ; plus haut, le mur porte des formes mesurées, dont le dessin est ici reconstitué.',
   ],
   altarWhitewashCadence: [
     'Selon le Tanna Kamma (Michna Middoth 3:4), l’autel était blanchi à la chaux deux fois par an : une fois avant Pessa’h et une fois avant Soukkoth.',
     'Selon Rabbi (Michna Middoth 3:4), l’autel était fraîchement blanchi au linge chaque vendredi (Erev Chabbath) en raison du sang des offrandes.',
   ],
   nikanorDoorsAlloy: [
-    'Selon Rabbi Éliézer ben Yaakov (Yoma 38a), les portes de Nikanor étaient coulées en bronze corinthien (Né’hocheth Kalaniyta) resplendissant d’un éclat d’or pâle.',
-    'Selon le Tanna Kamma (Yoma 38a), les portes de Nikanor étaient faites de bronze cuivré poli, demeuré sans placage d’or en souvenir de leur miracle.',
+    'Selon Rabbi Éliézer ben Yaakov (Yoma 38a), les portes restèrent sans dorure parce qu’elles étaient en bronze corinthien (Né’hocheth Kalaniyta), qui brillait comme l’or.',
+    'Toutes les portes du Temple furent remplacées par de l’or, sauf celles de Nikanor, car des miracles se produisirent avec elles (Yoma 38a). D’autres disent que c’est parce que leur bronze brillait. La teinte rougeâtre est reconstituée.',
   ],
   chelStepsWrap: [
     'Selon Tossefoth Yom Tov sur Michna Middoth 2:3, la volée de douze marches montant du ‘Héil se trouvait uniquement sur le côté est, devant l’entrée d’Ezrat Nachim.',
     'Selon Tiféreth Israël sur Michna Middoth 2:3, les douze marches du ‘Héil enveloppaient les trois côtés nord, est et sud autour de l’enceinte de l’Azara.',
   ],
   shlishiUlamPortalWidth: [
-    'Selon le Rambam (Beith HaBé’hira 4:6) et la Michna Middoth, le portail ouvert de l’Oulam mesurait vingt coudées de largeur d’un seul tenant.',
-    'Selon le Radak sur Ézéchiel 40:48–49, l’ouverture libre de l’Oulam dans le Troisième Temple mesure quatorze coudées, encadrée de deux jambages de trois coudées et de colonnes (Amoudim).',
+    'La façade de l’Oulam mesure vingt coudées à l’intérieur, et ses murs latéraux en occupent trois au nord et trois au sud ; il reste une entrée de quatorze coudées (Ézéchiel 40:48). Rachi note que l’entrée du Deuxième Temple était plus large, de vingt coudées.',
+    'L’entrée de l’Oulam du Deuxième Temple avait vingt coudées de large et quarante de haut (Middoth 3:7 ; Rambam, Beith HaBé’hira 4:8). Ce choix donne au Temple futur cette même entrée, pour comparer.',
   ],
   ulamAmaltraos: [
     'Selon Tiféreth Israël sur Michna Middoth 3:7, les cinq Amaltraoth étaient des linteaux étagés en chêne de Mila encastrés à fleur de la façade au-dessus du portail de l’Oulam.',
     'Selon Ezrath Cohanim et l’Aroukh HaChoul’han HaAtid (Middoth 3:7), les cinq Amaltraoth étaient des poutres de cèdre finement sculptées faisant saillie sur la façade.',
   ],
   rishonDevirDoorposts: [
-    'Selon Rachi sur Mélakhim I 6:31 et 33, les montants en bois d’olivier de l’entrée du Dévir présentaient un profil chanfreiné à cinq pans, et ceux du Héikhal un profil à quatre pans.',
-    'Selon le Ralbag sur Mélakhim I 6:31 et 33, les montants du Dévir et du Héikhal étaient de coupe rectangulaire droite, les fractions du texte indiquant leur proportion par rapport au mur.',
+    'Les montants en bois d’olivier du Dévir ont cinq pans et ne sont pas carrés ; ceux du Héikhal en ont quatre (Mélakhim I 6:31, 33).',
+    'Le Ralbag et le Malbim (Mélakhim I 6:31, 33) lisent « cinquième » et « quatrième » comme un compte des portes depuis l’extérieur : le grand parvis, le parvis des Cohanim, l’Oulam, le Héikhal en quatrième et le Dévir en cinquième. Le verset ne donne alors aucune forme particulière : les montants sont ici simplement rectangulaires.',
   ],
   aronZerCrown: [
     'Selon Rachi sur Chémoth 25:11 et Yoma 72b, le coffre extérieur en or de l’Aron s’élevait au-dessus de la Kaporèth épaisse d’un téfa’h, formant tout autour une couronne d’or saillante.',
@@ -413,20 +413,20 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Malbim sur Ézéchiel 47:1–5, la source s’écoule déjà dans un chenal de pierre taillée à margelles qui s’élargit depuis l’Oulam à travers l’Azara.',
   ],
   machtahGoldHue: [
-    'Selon Yoma 44b–45a, l’encensoir quotidien contenait quatre kav et était façonné en or vert pâle (Zahav Yarok).',
-    'Selon Yoma 44b–45a, l’encensoir employé par le Cohen Gadol à Yom Kippour contenait trois kav et était façonné en or rouge pourpre profond (Zahav Parvayim).',
+    'Chaque jour, on prenait les braises avec une pelle d’argent de quatre kav et on les versait dans une pelle d’or de trois. R’ Mena’hem dit que l’or de chaque jour était pâle (yarok) (Yoma 4:4).',
+    'À Yom Kippour, le Cohen Gadol prenait les braises avec une pelle d’or de trois kav et entrait avec elle. Elle était légère et son manche était long. R’ Mena’hem dit que son or était rouge ; la Guémara y voit le Zahav Parvayim (Yoma 4:4, 45a).',
   ],
   sheniAzarahTimber: [
     'Selon le Rambam (Beith HaBé’hira 1:9), aucun bois apparent ne devait entrer dans la construction de l’Azara, uniquement la pierre, la brique et la chaux.',
-    'Selon le Raavad sur Beith HaBé’hira 1:9, les lambris de cèdre de Lichkath Parhédrin et les galeries en bois (Guezouztraoth) d’Ezrat Nachim étaient autorisés.',
+    'Le Raavad (Beith HaBé’hira 1:9) limite l’interdiction au bois proche de l’Autel, c’est-à-dire au parvis des Cohanim depuis la porte de Nikanor vers l’intérieur. Dans l’Ezrat Nachim et sur le Har HaBayith, il est permis. Il en donne pour preuves la chambre en bois du Cohen Gadol et les galeries de Sim’hat Beith HaChoéva.',
   ],
   sacredLiquidMeasures: [
     'Selon le Tanna Kamma et le Rambam (Ména’hoth 9:2), le Sanctuaire disposait de sept récipients distincts sans graduation pour les libations liquides.',
     'Selon R’ Éléazar bar Tsadok (Ména’hoth 9:2), une unique mesure de Hin comportait des repères de jauge gravés à l’intérieur pour chaque fraction.',
   ],
   lishkasHaEtzLayout: [
-    'Selon R’ Éliézer ben Yaakov (Middoth 5:4), Lichkath HaEts s’alignait dans la rangée sud aux côtés de Lichkath HaGola et de Lichkath HaGazith.',
-    'Selon Abba Chaoul (Middoth 5:4), Lichkath HaEts se situait directement derrière elles, toutes trois réunies sous un même toit continu.',
+    'La Michna (Middoth 5:4) énumère ensemble Lichkath HaEts, HaGola et HaGazith. Ce plan les place côte à côte dans cet ordre le long du mur sud.',
+    'Lichkath HaEts était la chambre du Cohen Gadol. Elle se trouvait derrière les deux autres, et un toit de même hauteur couvrait les trois (Middoth 5:4 ; Rambam, Beith HaBé’hira 5:17). Le Rambam place les trois au nord ; le modèle les garde au sud, comme la Michna.',
   ],
   beisHaMokedPishpesh: [
     'Selon le Tanna Kamma (Middoth 1:7), la porte sud du Beith HaMoked ouvrait simplement vers l’Azara sans guichet annexe.',
@@ -445,12 +445,12 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Ralbag sur Mélakhim I 7:27 et 35, chaque Mékhona formait une armature cubique complète en bronze de 4 × 4 × 3 coudées.',
   ],
   rishonYatziaStairs: [
-    'Selon Rachi sur Mélakhim I 6:8, on montait aux étages de l’annexe Yatsia par un escalier hélicoïdal en colimaçon (Loulim).',
-    'Selon le Radak et le Ralbag sur Mélakhim I 6:8, des volées droites superposées en bois de cèdre reliaient les étages du Yatsia.',
+    'Un loul est un pilier creux garni de marches tout autour ; celui qui monte tourne d’un étage à l’autre (Mélakhim I 6:8).',
+    'Le Radak (Mélakhim I 6:8) ajoute que loul peut désigner une ouverture (arouba) par laquelle on montait d’un étage à l’autre, comme l’emploient les Sages. Les échelles sont reconstituées.',
   ],
   shlishiCourtElevations: [
-    'Selon le Rabbi de Loubavitch et le Rambam (Ézéchiel 40:17–37), le Héikhal et le Dévir demeurent de plain-pied au-delà de montées concentriques de 7 et 8 marches.',
-    'Selon le Malbim sur Ézéchiel 40:17–37, les parvis s’étagent en terrasses successives desservies par des perrons de pierre de 7, 8 et 10 marches.',
+    'Sept marches montent à chaque porte extérieure, huit à chaque porte intérieure et douze à l’Oulam, comme dans le Deuxième Temple. Le Héikhal et le Dévir partagent un même sol.',
+    'Les marches ne changent pas. Le Malbim (Ézéchiel 40:22, 26, 31, 49) comprend que deux piliers d’une coudée sur une, ornés de palmiers, se dressaient pour la beauté devant les marches, un de chaque côté. Leur hauteur est reconstituée.',
   ],
   kinnorStringsEra: [
     'Selon Arakhin 13b, le Kinnor joué par les Léviim au Beith HaMikdach comptait sept cordes.',
@@ -458,8 +458,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Arakhin 13b, dans le Monde à venir (Olam HaBa), il s’agira d’un Nével Assor à dix cordes.',
   ],
   magrefahForm: [
-    'Selon la Baraïta d’Arakhin 10b, la Magréfa était un orgue de 10 tuyaux percés chacun de 10 trous, produisant cent sons distincts.',
-    'Selon Chmouel dans Arakhin 10b, son sommier comportait 100 conduits à 10 ouvertures chacun, délivrant mille sonorités.',
+    'Selon Chmouel (Arakhin 10b–11a), la Magréfa avait dix trous et chacun donnait dix sortes de sons, cent en tout.',
+    'La Baraïta (Arakhin 11a) décrit un instrument d’une coudée sur une dont les dix trous donnaient chacun cent sortes de sons, mille en tout. Rav Na’hman bar Yits’hak dit que ce nombre est une exagération. Les cent tuyaux du modèle sont reconstitués.',
     'Selon Rachi sur Arakhin 10b, la Magréfa était une lourde pelle en bronze coulé qui résonnait puissamment lorsqu’on la jetait entre l’Oulam et l’Autel.',
   ],
   choshenPouchCutaway: [
@@ -496,9 +496,9 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon les ‘Hakhamim (Yoma 3:7), les vêtements blancs du matin valaient dix-huit manés et ceux de l’après-midi douze manés, soit trente manés en tout.',
   ],
   hakhelBimahLocation: [
-    'Selon le Tanna Kamma et le Rambam (Sota 41a), l’estrade de bois du roi pour la lecture de Hakhel se dressait à l’intérieur de l’Azara.',
-    'Selon Rav ‘Hisda et Rachi (Sota 41b), la Bima en bois de la cérémonie de Hakhel était érigée dans Ezrat Nachim.',
-    'Selon R’ Éliézer ben Yaakov (Tossefta Sota 7:8), la Bima de Hakhel s’élevait sur la vaste esplanade du Har HaBayith.',
+    'Rav ‘Hisda explique que le roi pouvait s’asseoir parce que l’estrade se trouvait dans l’Ezrat Nachim. Le Rambam tranche que l’on apportait une grande estrade de bois, que l’on dressait au milieu de l’Ezrat Nachim, et que le roi y montait et s’y asseyait. Le modèle la montre au milieu pendant le Hakhel ; les autres jours, elle se tient à côté du chemin vers la porte de Nikanor.',
+    'La Michna (Sota 7:8) dit que l’on faisait pour le roi une estrade de bois « dans l’Azara », et selon le premier avis de la Baraïta on lisait là. Dans ce sens littéral, un roi de la maison de David pouvait s’asseoir même dans le parvis intérieur.',
+    'R’ Éliézer ben Yaakov dit que l’on lisait sur le Har HaBayith, d’après le verset « devant la place qui est devant la porte de l’Eau » (Né’hémya 8:3).',
   ],
   beisHaMokedLambsCorner: [
     'Selon Michna Middoth 1:6, la chambre des agneaux (Lichkath HaTélaïm) occupait l’angle sud-ouest de Beith HaMoked.',
@@ -527,8 +527,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon R’ ‘Hanina ben Antigonos (Arakhin 2:4), les joueurs de ‘Halil étaient des Léviim, comme les autres musiciens du Sanctuaire.',
   ],
   kedushahGradesUlamAltar: [
-    'Selon le Tanna Kamma (Kélim 1:6–9), on compte dix degrés de sainteté, l’espace entre l’Oulam et l’Autel excluant les Cohanim porteurs d’un défaut physique ou à la chevelure non taillée.',
-    'Selon R’ Yossé (Kélim 1:9), l’espace entre l’Oulam et l’Autel forme un onzième degré distinct en interdisant également l’accès aux Cohanim dont les mains et les pieds n’ont pas été lavés.',
+    'Les Cohanim atteints d’un défaut ou aux cheveux négligés n’entrent pas dans l’espace entre l’Oulam et l’Autel. Celui qui ne s’est pas lavé les mains et les pieds n’est exclu que du Héikhal, un degré plus haut.',
+    'R’ Yossé dit que cet espace est comme le Héikhal en cinq points : n’y entrent pas ceux qui ont un défaut, les cheveux négligés, qui ont bu du vin ou qui ne se sont pas lavé les mains et les pieds, et tous s’en retirent pendant la Kétoreth.',
   ],
   pesachShabbosFlaying: [
     'Selon les Sages (Pessa’him 5:9), faute de crochets disponibles, on posait de fins bâtons de bois lisses sur les épaules pour suspendre et dépouiller le Korban Pessa’h, même le Chabbat.',
@@ -1032,7 +1032,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   silver_kevesh_table: 'Table d’argent des ustensiles à l’ouest du Kévech et les 13 tables',
   yechezkel_altar_tiers: 'Degrés de l’autel prophétique d’Ézéchiel 43:13–17',
   mishkan_kerashim_taper: 'Kérachim du Michkan · épaisseur uniforme contre effilée',
-  mishkan_tent_roof: 'Toit plat du Michkan contre Chipou’a Ohel incliné',
+  mishkan_tent_roof: 'Toit du Michkan · poil de chèvre sur le lin ou un téfa’h au-dessus',
   aron_badim_orientation: 'Barres de portage de l’Aron (Badim) · grands côtés contre petits côtés',
   rishon_ulam_120: 'Oulam du Premier Temple · façade de 30 coudées contre tour de 120 coudées',
   thirteen_azarah_gates: '7 contre 13 portes de l’Azara et 13 prosternations, chofaroth et tables',

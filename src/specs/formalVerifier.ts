@@ -622,7 +622,7 @@ export function runFormalVerification(): FormalVerificationReport {
     p.detail = `E–W ${formatRat(ew)}, N–S ${formatRat(ns)}, Nashim 135 × 135, Traksin 1 amah, both curtains leave a positive passage (parts: source literals)`;
   }));
 
-  theorems.push(theorem(9, 'Rambam Beis HaBechirah 4:4–6: thirty-eight Ta\'im', 'Middos 4:3–4 • Beis HaBechirah 4:4–6', (p) => {
+  theorems.push(theorem(9, 'Rambam Beis HaBechirah 4:4–5, 4:10: thirty-eight Ta\'im', 'Middos 4:3–4 • Beis HaBechirah 4:4–5, 4:10', (p) => {
     const taim = ERA_SPECS.bayis_sheni.taim;
     if (!p.that(!!taim, 'BAYIS_SHENI_SPEC.taim is missing') || !taim) return;
     const side = [6, 6, 5, 3, 5].map((n) => amos(n)); // source literal

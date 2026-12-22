@@ -24,6 +24,11 @@ export type ShittahPresetId =
   | 'gra_yechezkel'
   | 'abarbanel_shlishi'
 
+/**
+ * The ids are kept stable so that old links and saved choices still open. Some of them carry a name that is not the
+ * authority for the reading (for example `raavad_half`, `rashi_linen` and `radbaz_tiferes`). The labels and citations in
+ * `shittos.ts` say whose reading each one is.
+ */
 export interface ShittahOptions {
   lechemShape: 'rambam_box' | 'rashi_boat'
   menorahBranches: 'straight' | 'curved'
@@ -60,8 +65,8 @@ export interface ShittahOptions {
   argamanHue: 'rambam_crimson' | 'raavad_purple'
   choshenUrimMode: 'rambam_yah_bulging' | 'rashi_yeshurun_glow'
   menorahEmergency: 'gold_mikshah' | 'non_gold_hollow' | 'wood_r_yose'
-  mishkanKerashim: 'rashi_uniform' | 'ramban_tapered'
-  mishkanRoof: 'rashi_flat' | 'ibn_ezra_pitched'
+  mishkanKerashim: 'rashi_uniform' | 'r_yehudah_tapered'
+  mishkanRoof: 'rashi_flat' | 'netziv_raised_ohel'
   mishkanCourtyardMasach: 'baraisa_offset' | 'inline_rolled'
   mishkanDegalim: 'bamidbar_rabbah_emblems' | 'rashi_colors'
   aronPoles: 'rashi_long' | 'ramban_short'
@@ -83,7 +88,7 @@ export interface ShittahOptions {
   shulchanTubes: 'chachamim_senifim' | 'r_yehudah_no_senifim'
   harHaBayisAlignment: 'koren_rock' | 'radbaz_tiferes' | 'goren_south'
   techeilesHue: 'murex_sky' | 'radzyn_indigo'
-  mishkanYeriosSide: 'rashi_outside' | 'ramban_inside'
+  mishkanYeriosSide: 'rashi_outside' | 'r_yehudah_to_sockets'
   rishonTenVessels: 'all_ten_active' | 'moshe_only'
   nerMaaraviWicks: 'middle_inward' | 'westernmost' | 'second_east'
   menorahGoblets: 'upright' | 'inverted_rambam'
@@ -100,7 +105,7 @@ export interface ShittahOptions {
   beisHaMitbachayimGrid: 'six_by_four' | 'four_by_six'
   roofMaakehHeight: 'three_plus_one' | 'four_excluded'
   herodianMarbleCourses: 'three_stones' | 'two_stones'
-  nikanorStepsCurve: 'convex_drum' | 'concave_bowl'
+  nikanorStepsCurve: 'convex_drum' | 'tiferes_full_width'
   tzitzCords: 'three_cords' | 'two_cords'
   nisuchSefalimMaterial: 'silver_bowls' | 'plaster_bowls'
   ephodSilhouette: 'rashi_apron' | 'rambam_back_vest'
@@ -112,11 +117,11 @@ export interface ShittahOptions {
   mishkanCornerKetzoos: 'flush_joinery' | 'protruding_elbow'
   kiyorMuchni: 'rashi_winch_wheel' | 'rambam_holding_tank'
   shlishiAvEtz: 'rashi_interior_beams' | 'radak_exterior_cornice'
-  shlishiWallFinish: 'gilded_cedar' | 'carved_cedar'
+  shlishiWallFinish: 'gilded_cedar' | 'malbim_measured_panels'
   altarWhitewashCadence: 'twice_yearly' | 'weekly_erev_shabbos'
   nikanorDoorsAlloy: 'corinthian_gold_sheen' | 'burnished_copper'
   chelStepsWrap: 'east_flight_only' | 'three_side_wrap'
-  shlishiUlamPortalWidth: 'rambam_20_amos' | 'radak_14_amos'
+  shlishiUlamPortalWidth: 'radak_14_amos' | 'rambam_20_amos'
   ulamAmaltraos: 'flush_milas_oak' | 'projecting_cedar'
   rishonDevirDoorposts: 'rashi_chamfered_five' | 'ralbag_rectangular'
   aronZerCrown: 'rashi_raised_crown' | 'flush_lip_band'
@@ -133,8 +138,8 @@ export interface ShittahOptions {
   pinchasChavitinPlacement: 'nashim_west_pavilions' | 'nikanor_gatehouse_bays'
   gazisPartitionSeating: 'inlaid_marble_line' | 'low_masonry_divider'
   rishonMechonotProportions: 'rashi_stepped_collar' | 'ralbag_cubic_frame'
-  rishonYatziaStairs: 'spiral_lulim' | 'nested_flights'
-  shlishiCourtElevations: 'coplanar_rebbe_rambam' | 'malbim_terraced_7_8_10'
+  rishonYatziaStairs: 'spiral_lulim' | 'radak_arubah'
+  shlishiCourtElevations: 'coplanar_rebbe_rambam' | 'malbim_step_eilim'
   kinnorStringsEra: 'seven_strings_temple' | 'eight_strings_mashiach' | 'ten_strings_asor'
   magrefahForm: 'hundred_sound_organ' | 'thousand_sound_pipes' | 'bronze_percussion_shovel'
   choshenPouchCutaway: 'closed_breastplate' | 'urim_parchment_peek'
@@ -145,7 +150,7 @@ export interface ShittahOptions {
   birchasKohanimHeight: 'rambam_below_tzitz' | 'r_yehudah_above_tzitz'
   terumasHaDeshenGarments: 'four_bigdei_kehunah' | 'two_worn_linen'
   bigdeiLavanGrade: 'r_meir_pelusin_12' | 'chachamim_18_maneh'
-  hakhelBimahLocation: 'azarah_court' | 'ezras_nashim' | 'har_habayis_plaza'
+  hakhelBimahLocation: 'ezras_nashim' | 'azarah_court' | 'har_habayis_plaza'
   beisHaMokedLambsCorner: 'middos_sw_corner' | 'tamid_nw_corner'
   heichalGreatGatePassage: 'north_pishpesh_inside' | 'r_yehudah_wall_thickness'
   thirteenVsFourteenProstrations: 'thirteen_standard' | 'fourteen_dir_haetzim'
@@ -260,7 +265,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   altarWhitewashCadence: 'twice_yearly',
   nikanorDoorsAlloy: 'corinthian_gold_sheen',
   chelStepsWrap: 'east_flight_only',
-  shlishiUlamPortalWidth: 'rambam_20_amos',
+  shlishiUlamPortalWidth: 'radak_14_amos',
   ulamAmaltraos: 'flush_milas_oak',
   rishonDevirDoorposts: 'rashi_chamfered_five',
   aronZerCrown: 'rashi_raised_crown',
@@ -289,7 +294,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   birchasKohanimHeight: 'rambam_below_tzitz',
   terumasHaDeshenGarments: 'four_bigdei_kehunah',
   bigdeiLavanGrade: 'r_meir_pelusin_12',
-  hakhelBimahLocation: 'azarah_court',
+  hakhelBimahLocation: 'ezras_nashim',
   beisHaMokedLambsCorner: 'middos_sw_corner',
   heichalGreatGatePassage: 'north_pishpesh_inside',
   thirteenVsFourteenProstrations: 'thirteen_standard',

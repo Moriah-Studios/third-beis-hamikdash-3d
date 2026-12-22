@@ -164,7 +164,7 @@ export const ES_PARSHA: Readonly<Record<string, LocaleParshaOverlay>> = {
     parshaName: 'Parashat Vayakhel',
     shortName: 'Vayakhel',
     title: 'Betzalel construye el Mishkán — Tapices, Kerashim y vasos sagrados',
-    summary: 'Comenzando con Shabat — enseñando que edificar el Santuario nunca prevalece sobre Shabat —, Betzalel labra los cuarenta y ocho Kerashim (de grosor uniforme según Rashi y R. Nejemiá frente a afinados según Rambán y R. Yehudá; Rashbam sobre el Beríaj HaTijón) y tiende las cuatro cubiertas (techo plano frente a Shipei Óhel inclinado según Ibn Ezra y Jizkuni).',
+    summary: 'Comenzando con Shabat — enseñando que edificar el Santuario nunca prevalece sobre Shabat —, Betzalel labra los cuarenta y ocho Kerashim (de grosor uniforme según Rashi y R. Nejemiá, o afinados hacia arriba según R. Yehudá) y tiende las cuatro cubiertas sobre un techo plano (el Netziv eleva el pelo de cabra un tefaj sobre el lino).',
     actionLabel: 'Inspeccione el Shulján en el Estudio 3D',
   },
   pekudei: {

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
+import { putHakhelPlatformAway } from '../cinematic/flythrough';
 import { gradedTerrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
@@ -2003,6 +2004,26 @@ export function createStoryStage(): StoryStageController {
     currentScene = null;
   };
 
+  /** The platform of the king stands in the Second Houses on ordinary days (`HAKHEL_VARIANTS` in templeEras.ts). A story has its own, or people in its place. */
+  const putHakhelPlatformsAway = (): void => {
+    const platforms: THREE.Object3D[] = [];
+    for (const era of ['Bayis Sheni', 'Bayis Sheni before Herod']) {
+      group.parent?.getObjectByName(era)?.traverse((o) => { if (o.name.startsWith('sheni-hakhel-')) platforms.push(o); });
+    }
+    for (const o of platforms) {
+      o.userData.storyHidden = true;
+      o.visible = false;
+    }
+    putHakhelPlatformAway('story', true);
+    addCleanup(() => {
+      putHakhelPlatformAway('story', false);
+      for (const o of platforms) {
+        delete o.userData.storyHidden;
+        o.visible = o.userData.avodahActive !== false && !o.userData.festivalHidden;
+      }
+    });
+  };
+
   const setScene = (
     sceneId: string | null,
     standAt: (xAmos: number, zAmos: number, preferredY?: number) => Vec3,
@@ -2010,6 +2031,7 @@ export function createStoryStage(): StoryStageController {
     clear();
     if (!sceneId) return;
     currentScene = sceneId;
+    putHakhelPlatformsAway();
 
     const place = (
       role: ActorRole,
