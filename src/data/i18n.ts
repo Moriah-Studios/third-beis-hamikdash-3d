@@ -1,8 +1,10 @@
 import { AMAH, HAR_HABAYIS, FLYTHROUGH_CHAPTERS, POI_LIST } from './dimensions'
+import type { TempleEraId } from './eras'
 import type { FestivalEventId } from './events'
 import type { LocalePack } from './locales/fr'
 import type {
   LocaleAvodahPack,
+  LocaleBystanderText,
   LocaleContentPack,
   LocaleEventOverlay,
   LocaleParshaOverlay,
@@ -11,6 +13,8 @@ import type {
   LocaleStoryOverlay,
   LocaleTourOverlay,
 } from './locales/types'
+import type { BilingualText } from './playthroughs'
+import type { BystanderDirection, JourneyBystander } from './playthroughWorldData'
 import { SOURCE_INDEX_MAP, getLoadedSources } from './sourcesIndex'
 import type { SourceCategory, TorahCitation } from './sourcesIndex'
 
@@ -917,6 +921,59 @@ export function localizePlaythrough<T extends { readonly title: string; readonly
   return pack ? { ...fallback, title: pack.title, subtitle: pack.subtitle } : fallback
 }
 
+/** What one bystander shows and says in one language. `spokenLang` is the language of the text itself, for the narrator. */
+export interface LocalizedBystander extends LocaleBystanderText {
+  readonly verb: string
+  readonly spokenLang: Lang
+}
+
+const BYSTANDER_VERBS = {
+  inspect: { en: 'Inspect', he: 'עיין בכתובת' },
+  speak: { en: 'Speak with', he: 'שוחח עם' },
+} as const
+
+/** The verb of the interact prompt: the tactile action if there is one, or a verb that fits the kind. */
+export function bystanderVerb(bystander: JourneyBystander): BilingualText {
+  return bystander.tactileAction?.label ?? (bystander.kind === 'tablet' ? BYSTANDER_VERBS.inspect : BYSTANDER_VERBS.speak)
+}
+
+/** Text of a playthrough bystander. The locale pack comes first. Hebrew stands in for Yiddish, and English for the others, only while it loads. */
+export function localizeBystander(bystander: JourneyBystander, lang: Lang, era: TempleEraId): LocalizedBystander {
+  const eff = baseLang(lang)
+  const { name, role, speech, citation, ambientCallout, tactileAction } = bystander
+  const pack = getLocalePlaythroughs(lang)
+  const entry = pack?.bystanders[bystander.id]
+  const own: LocaleBystanderText = {
+    name: name[eff],
+    role: role[eff],
+    speech: speech[eff],
+    citation: citation[eff],
+    ambientCallout: ambientCallout?.[eff],
+    tactileLabel: tactileAction?.label[eff],
+    tactileResult: tactileAction?.result[eff],
+  }
+  if (!pack || !entry) return { ...own, verb: bystanderVerb(bystander)[eff], spokenLang: eff }
+  const text = { ...own, ...entry, ...entry.eras?.[era] }
+  return {
+    name: text.name,
+    role: text.role,
+    speech: text.speech,
+    citation: text.citation,
+    // A bystander may have no callout or action in this era, though its entry has one for another era.
+    ambientCallout: ambientCallout && text.ambientCallout,
+    tactileLabel: tactileAction && text.tactileLabel,
+    tactileResult: tactileAction && text.tactileResult,
+    verb: (tactileAction && text.tactileLabel) ?? (bystander.kind === 'tablet' ? pack.ptUi.verbInspect : pack.ptUi.verbSpeak),
+    spokenLang: lang,
+  }
+}
+
+/** The live directions of a bystander. `name` and `verb` are those of the next station, already in `lang`. */
+export function localizeBystanderDirection(dir: BystanderDirection, lang: Lang, name: string, verb: string): string {
+  const words = getLocalePlaythroughs(lang)?.bystanderDirections
+  return words ? words.line(words.compass[dir.compass], dir.distM, name, verb, words.tips[dir.tip]) : dir[baseLang(lang)]
+}
+
 export function localizeKorbanStageTitle(lang: Lang, id: string, fallback: string): string {
   return getLoadedLocale(lang)?.korbanos[id] ?? fallback
 }
@@ -996,6 +1053,24 @@ export function isSourceSummaryEnglishFallback(id: string, lang: Lang): boolean 
   return !loc || loc.summary.trim() === entry.summary.trim();
 }
 
+/** The text of a locale pack over a Hebrew or English entry. The citations always stay those of the entry. */
+function overlaySource(loc: LocaleSourceEntry, base: Omit<LocalizedSourceEntry, 'title'>): LocalizedSourceEntry {
+  return {
+    title: loc.title,
+    dimension: loc.dimension ?? base.dimension,
+    summary: loc.summary,
+    citations: base.citations,
+    subDetails: base.subDetails && loc.subDetails
+      ? base.subDetails.map((sd, i) => ({
+          ...sd,
+          label: loc.subDetails![i]?.label ?? sd.label,
+          dimension: loc.subDetails![i]?.dimension ?? sd.dimension,
+        }))
+      : base.subDetails,
+    reconciliation: loc.reconciliation ?? base.reconciliation,
+  }
+}
+
 export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry {
   if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) throw new RangeError('Unknown source ' + id)
   const effective = baseLang(lang)
@@ -1003,61 +1078,20 @@ export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry
   const locTitle = getLocaleSourceTitle(lang, id)
   if (effective === 'he' && heSources && Object.hasOwn(heSources, id)) {
     const heEntry = heSources[id]!
-    if (loc) {
-      return {
-        title: loc.title,
-        dimension: loc.dimension ?? heEntry.dimension,
-        summary: loc.summary,
-        citations: heEntry.citations,
-        subDetails: heEntry.subDetails && loc.subDetails
-          ? heEntry.subDetails.map((sd, i) => ({
-              ...sd,
-              label: loc.subDetails![i]?.label ?? sd.label,
-              dimension: loc.subDetails![i]?.dimension ?? sd.dimension,
-            }))
-          : heEntry.subDetails,
-        reconciliation: loc.reconciliation ?? heEntry.reconciliation,
-      }
-    }
+    if (loc) return overlaySource(loc, heEntry)
     if (locTitle) return { ...heEntry, title: locTitle }
     return heEntry
   }
   const entry = getLoadedSources()?.SOURCE_MAP[id]
   if (entry) {
-    if (effective === 'he') {
-      if (entry.hebrew) {
-        return {
-          title: locTitle ?? entry.titleHe,
-          ...entry.hebrew,
-        }
-      }
-      return {
-        title: locTitle ?? entry.titleHe,
-        dimension: entry.dimension,
-        summary: entry.summary,
-        citations: entry.citations,
-        subDetails: entry.subDetails,
-        reconciliation: entry.reconciliation,
-      }
+    const base = (effective === 'he' && entry.hebrew) || entry
+    // The pack comes before the inline Hebrew. Otherwise Yiddish would show Hebrew.
+    if (loc) return overlaySource(loc, base)
+    const { dimension, summary, citations, subDetails, reconciliation } = base
+    return {
+      title: locTitle ?? (effective === 'he' ? entry.titleHe : entry.titleEn),
+      dimension, summary, citations, subDetails, reconciliation,
     }
-    if (loc) {
-      return {
-        title: loc.title,
-        dimension: loc.dimension ?? entry.dimension,
-        summary: loc.summary,
-        citations: entry.citations,
-        subDetails: entry.subDetails && loc.subDetails
-          ? entry.subDetails.map((sd, i) => ({
-              ...sd,
-              label: loc.subDetails![i]?.label ?? sd.label,
-              dimension: loc.subDetails![i]?.dimension ?? sd.dimension,
-            }))
-          : entry.subDetails,
-        reconciliation: loc.reconciliation ?? entry.reconciliation,
-      }
-    }
-    const { titleEn, dimension, summary, citations, subDetails, reconciliation } = entry
-    return { title: locTitle ?? titleEn, dimension, summary, citations, subDetails, reconciliation }
   }
   const meta = SOURCE_INDEX_MAP[id]!
   return {

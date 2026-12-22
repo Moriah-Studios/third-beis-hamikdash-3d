@@ -22,6 +22,11 @@ import {
 import type { Bounds } from '../data/dimensions';
 import { gradedTerrainHeightAt, onTerrainGradeChange, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
+import {
+  ARCH_BUILDER_VERSION, ARCH_DB_NAME, IndexedDbGeometryCache, canCacheGeometry, deserializeBufferGeometry, formatGeometryCacheKey,
+  serializeBufferGeometry,
+} from '../engine/geometryWorkerPool';
+import type { GeometryCacheKey, SerializedGeometry } from '../engine/geometryWorkerPool';
 import { createSculptedAssetSwapper } from './sculptedOrnamentLoader';
 import { tagSource } from '../engine/sourceTags';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
@@ -75,6 +80,9 @@ interface Palette {
   tile(mat: Mat): readonly [number, number];
   /** Register a derived clone (such as a Devir probe clone) so `sync()` keeps its textures upgraded. */
   linkClone(base: THREE.MeshStandardMaterial, clone: THREE.MeshStandardMaterial): void;
+  /** A name for a material of this palette, or for the base of a derived clone. `named` finds it again in any palette. */
+  nameOf(material: THREE.Material): string | undefined;
+  named(name: string): THREE.Material;
   /** Copy maps again when the library was upgraded after the rooms were built. */
   sync(): void;
 }
@@ -341,10 +349,15 @@ function createPalette(library: MaterialLibrary): Palette {
     if (!material) made.set(mat, (material = make(mat)));
     return distant && !mat.startsWith('in') ? noPointLights(material, mat) : material;
   };
-  return {
-    get,
+  const names = new Map<THREE.Material, string>();
+  const note = <T extends THREE.Material>(material: T, mat: Mat, distant: boolean, ao: boolean): T => {
+    if (!names.has(material)) names.set(material, `${mat}|${distant ? 1 : 0}|${ao ? 1 : 0}`);
+    return material;
+  };
+  const palette: Palette = {
+    get: (mat, distant = false) => note(get(mat, distant), mat, distant, false),
     getVertexAO(mat, distant = false) {
-      const base = get(mat, distant);
+      const base = palette.get(mat, distant);
       if (!ARCH_AO_MATS.has(mat) || !(base instanceof THREE.MeshStandardMaterial) || base.vertexColors) return base;
       let copy = vertexAOCache.get(base);
       if (!copy) {
@@ -360,7 +373,7 @@ function createPalette(library: MaterialLibrary): Palette {
         copy = m;
         vertexAOCache.set(base, copy);
       }
-      return copy;
+      return note(copy, mat, distant, true);
     },
     tile(mat) {
       if (mat === 'inRelief' || mat === 'relief') return [RELIEF_TILE, RELIEF_TILE];
@@ -371,6 +384,13 @@ function createPalette(library: MaterialLibrary): Palette {
     linkClone(base, clone) {
       const entry = linked.find((l) => l.copy === base);
       if (entry) linked.push({ mat: entry.mat, copy: clone, source: entry.source });
+      const name = names.get(base);
+      if (name) names.set(clone, name);
+    },
+    nameOf: (material) => names.get(material),
+    named(name) {
+      const [mat, distant, ao] = name.split('|') as [Mat, string, string];
+      return ao === '1' ? palette.getVertexAO(mat, distant === '1') : palette.get(mat, distant === '1');
     },
     sync() {
       for (const { mat, copy, source } of linked) {
@@ -388,6 +408,7 @@ function createPalette(library: MaterialLibrary): Palette {
       }
     },
   };
+  return palette;
 }
 
 // ---------------------------------------------------------------------------
@@ -459,7 +480,7 @@ interface SourceParts { source: string; parts: Part[] }
 
 /** Multiple source entries sharing one material in a single draw call; raycast picks the exact sourceId by faceIndex. */
 class Merged extends THREE.Mesh {
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly spans: readonly Span[]) {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, readonly spans: readonly Span[]) {
     super(geometry, material);
   }
 
@@ -477,7 +498,7 @@ class Merged extends THREE.Mesh {
 }
 /** Multiple source entries sharing one instanced ornament geometry & material; raycast picks sourceId by instanceId. */
 class SourcedInstancedMesh extends THREE.InstancedMesh {
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly sources: readonly string[]) {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, readonly sources: readonly string[]) {
     super(geometry, material, sources.length);
   }
 
@@ -5797,8 +5818,276 @@ export function layFoundationDressing(scale: number, outer: number, top: number,
   return [dressing, collar];
 }
 
-/** The group 'ulam_steps_12' can be hidden for another shittah. */
+// ---------------------------------------------------------------------------
+// The masonry of an earlier visit
+// ---------------------------------------------------------------------------
+
+/**
+ * One object of the finished masonry. Its buffers and its material are given by number and by name, so the record holds
+ * plain data only. Whatever is not mentioned has the default of three.js.
+ */
+interface SavedNode {
+  name: string;
+  /** Absent for a group. */
+  geometry?: number;
+  material?: string;
+  /** Source entries of a merged mesh by triangle, or of an ornament batch by instance. */
+  spans?: Span[];
+  /** Number of the payload that holds the placements of an ornament, and their sphere. */
+  placed?: number;
+  sphere?: number[];
+  /** Position, quaternion and scale. */
+  pose?: number[];
+  still?: true;
+  casts?: true;
+  receives?: true;
+  hidden?: true;
+  uncullable?: true;
+  order?: number;
+  layers?: number;
+  data?: Record<string, unknown>;
+  children?: SavedNode[];
+}
+/** The masonry in the stages in which it joins the group, and all of its buffers. */
+interface SavedMasonry { stages: SavedNode[][]; geometries: readonly SerializedGeometry[] }
+/** The outer courts and the House up to the Ulam, then the Heichal and the Devir, then the pooled stone of them all. */
+const MASONRY_STAGES = 3;
+
+const SHADOW_NAME = 'shadow';
+const isPlain = (value: unknown): boolean => value === null || ['string', 'number', 'boolean'].includes(typeof value)
+  || (Array.isArray(value) && value.every(isPlain));
+
+/**
+ * Note finished masonry down before anything can change it. Vertex buffers are shared with the live geometry, because
+ * nothing writes into them later; the engine does move placements, so those are copied. Undefined when some object holds
+ * more than a record can carry. The masonry is then simply built on every visit.
+ */
+function recordMasonry(stages: readonly (readonly THREE.Object3D[])[], palette: Palette): SavedMasonry | undefined {
+  const geometries: SerializedGeometry[] = [];
+  const numbers = new Map<THREE.BufferGeometry, number>();
+  let complete = true;
+  const plain = new THREE.Object3D();
+  const note = (object: THREE.Object3D): SavedNode => {
+    const node: SavedNode = { name: object.name };
+    const { position: p, quaternion: q, scale: s } = object;
+    if (!p.equals(plain.position) || !q.equals(plain.quaternion) || !s.equals(plain.scale)) node.pose = [...p.toArray(), ...q.toArray(), ...s.toArray()];
+    if (!object.matrixAutoUpdate) node.still = true;
+    if (object.castShadow) node.casts = true;
+    if (object.receiveShadow) node.receives = true;
+    if (!object.visible) node.hidden = true;
+    if (!object.frustumCulled) node.uncullable = true;
+    if (object.renderOrder) node.order = object.renderOrder;
+    if (object.layers.mask !== plain.layers.mask) node.layers = object.layers.mask;
+    if (Object.keys(object.userData).length) node.data = { ...object.userData };
+    const known: unknown[] = [THREE.Group, THREE.Mesh, Merged, THREE.InstancedMesh, SourcedInstancedMesh];
+    if (!known.includes(object.constructor) || Object.hasOwn(object, 'raycast') || !Object.values(object.userData).every(isPlain)) complete = false;
+    if (object instanceof THREE.Mesh) {
+      const geometry = object.geometry as THREE.BufferGeometry;
+      if (Object.keys(geometry.morphAttributes).length || Object.keys(geometry.userData).length || geometry.drawRange.count !== Infinity) complete = false;
+      let number = numbers.get(geometry);
+      if (number === undefined) {
+        numbers.set(geometry, (number = geometries.length));
+        geometries.push(serializeBufferGeometry(geometry, geometry.name, { cloneBuffers: false }).payload);
+      }
+      node.geometry = number;
+      node.material = object.material === CASTER ? SHADOW_NAME : palette.nameOf(object.material);
+      if (!node.material) complete = false;
+      if (object instanceof Merged) node.spans = object.spans.map((span) => ({ ...span }));
+    }
+    if (object instanceof THREE.InstancedMesh) {
+      if (object.instanceColor || object.morphTexture) complete = false;
+      node.placed = geometries.length;
+      const matrices = (object.instanceMatrix.array as Float32Array).slice(0, object.count * 16);
+      geometries.push({ id: '', index: null, groups: [], attributes: [{ name: 'instanceMatrix', buffer: matrices.buffer, itemSize: 16, arrayType: 'float32', normalized: false }] });
+      if (object.boundingSphere) node.sphere = [...object.boundingSphere.center.toArray(), object.boundingSphere.radius];
+      if (object instanceof SourcedInstancedMesh) {
+        node.spans = [];
+        object.sources.forEach((source, i) => {
+          const last = node.spans!.at(-1);
+          if (last?.source === source) last.end = i + 1;
+          else node.spans!.push({ source, end: i + 1 });
+        });
+      }
+    }
+    if (object.children.length) node.children = object.children.map(note);
+    return node;
+  };
+  const saved = stages.map((objects) => objects.map(note));
+  return complete && stages.length === MASONRY_STAGES ? { stages: saved, geometries } : undefined;
+}
+
+/** Put recorded masonry together again in the materials of `palette`. Throws on a damaged record, before anything is in the scene. */
+function restoreMasonry({ stages, geometries }: SavedMasonry, palette: Palette): THREE.Object3D[][] {
+  if (stages.length !== MASONRY_STAGES) throw new Error('Incomplete masonry record');
+  const made: THREE.BufferGeometry[] = [];
+  const geometryOf = (number: number): THREE.BufferGeometry => {
+    if (made[number]) return made[number];
+    const geometry = deserializeBufferGeometry(geometries[number]!);
+    const { count } = geometry.getAttribute('position');
+    let last = -1;
+    for (const corner of (geometry.index?.array ?? []) as Uint32Array) if (corner > last) last = corner;
+    if (last >= count || Object.values(geometry.attributes).some((attribute) => attribute.count !== count)) throw new Error('Damaged geometry record');
+    return (made[number] = geometry);
+  };
+  const raise = (node: SavedNode): THREE.Object3D => {
+    let object: THREE.Object3D;
+    if (node.geometry === undefined) object = new THREE.Group();
+    else {
+      const geometry = geometryOf(node.geometry);
+      const material = node.material === SHADOW_NAME ? CASTER : palette.named(node.material!);
+      if (node.placed !== undefined) {
+        const matrices = new Float32Array(geometries[node.placed]!.attributes[0]!.buffer);
+        const sources = node.spans?.flatMap(({ source, end }, i) => Array<string>(end - (node.spans![i - 1]?.end ?? 0)).fill(source));
+        if (sources && sources.length !== matrices.length / 16) throw new Error('Damaged placement record');
+        const mesh = sources ? new SourcedInstancedMesh(geometry, material, sources) : new THREE.InstancedMesh(geometry, material, matrices.length / 16);
+        mesh.instanceMatrix.array.set(matrices);
+        if (node.sphere) mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3().fromArray(node.sphere), node.sphere[3]);
+        object = mesh;
+      } else object = node.spans ? new Merged(geometry, material, node.spans) : new THREE.Mesh(geometry, material);
+    }
+    object.name = node.name;
+    if (node.pose) {
+      object.position.fromArray(node.pose);
+      object.quaternion.fromArray(node.pose, 3);
+      object.scale.fromArray(node.pose, 7);
+    }
+    object.castShadow = !!node.casts;
+    object.receiveShadow = !!node.receives;
+    object.visible = !node.hidden;
+    object.frustumCulled = !node.uncullable;
+    object.renderOrder = node.order ?? 0;
+    if (node.layers !== undefined) object.layers.mask = node.layers;
+    if (node.still) object.matrixAutoUpdate = false;
+    object.updateMatrix();
+    if (node.data) object.userData = node.data;
+    if (node.children) object.add(...node.children.map(raise));
+    return object;
+  };
+  try {
+    return stages.map((nodes) => nodes.map(raise));
+  } catch (error) {
+    for (const geometry of made) geometry?.dispose();
+    throw error;
+  }
+}
+
+/**
+ * The content hash of the chunk that holds this module, from its address. It changes with this file and, through the
+ * names of the chunks that it imports, with every measure and helper behind the masonry. A source file on a
+ * development server or in a test has no such hash, so there nothing old can come back after an edit.
+ */
+const builtChunk = (): string | null => /\/([\w.-]+-[\w-]{8})\.js(?:[?#]|$)/.exec(import.meta.url)?.[1] ?? null;
+
+/** Milliseconds after the build before the masonry is written, so that the write stays clear of the first frames. */
+const SAVE_DELAY = 4000;
+/** The longest wait for the disk, in milliseconds: about as long as building takes. Reading takes a few hundred. */
+const READ_LIMIT = 3000;
+
+export interface ArchitectureCacheOptions {
+  /** Stands for the content hash of the built code. Only tests give it. */
+  buildId?: string;
+  saveDelay?: number;
+}
+/** One look at the disk, used up by the next build. */
+interface MasonryRead {
+  key: GeometryCacheKey;
+  saveDelay: number;
+  done: Promise<void>;
+  /** Whether the disk holds usable masonry. Then nothing has to be written. */
+  found: boolean;
+  saved?: SavedMasonry;
+}
+let masonryRead: MasonryRead | undefined;
+
+/**
+ * Read the masonry of an earlier visit, for the next call of `buildTempleArchitecture`. Call it early and do not wait
+ * for it, or use `buildTempleArchitectureAsync`. Without this call the cache is neither read nor written.
+ *
+ * The key holds what decides the vertex buffers: the version of the record, the built code, and the length of the amah
+ * that they are laid out in. Three things are left out because they change no buffer of the masonry:
+ * - the amah standard of the visitor, which scales the finished group;
+ * - the quality tier, which chooses materials, detail levels and sculpted ornaments afterwards;
+ * - the grade of the terrain. All that is seated on it (the stream, its bed, pool and boulders, and the foundation of a
+ *   longer amah) is no part of the record and is laid on every visit.
+ */
+export function prefetchArchitectureGeometry({ buildId = builtChunk() ?? undefined, saveDelay = SAVE_DELAY }: ArchitectureCacheOptions = {}): Promise<void> {
+  if (masonryRead) return masonryRead.done;
+  if (!buildId || !canCacheGeometry()) return Promise.resolve();
+  const read: MasonryRead = {
+    key: {
+      appVersion: ARCH_BUILDER_VERSION, era: 'bayis_shlishi', shittahHash: 'all', amahCm: Math.round(AMAH * 1000) / 10,
+      quality: 'all', bucket: buildId,
+    },
+    saveDelay, done: Promise.resolve(), found: false,
+  };
+  masonryRead = read;
+  read.done = withMasonryCache(async (cache) => {
+    const entry = await cache.getEntry(read.key);
+    if (!entry || !Array.isArray(entry.manifest)) return;
+    read.found = true;
+    // A build that did not wait has no more use for it.
+    if (masonryRead === read) read.saved = { stages: entry.manifest as SavedNode[][], geometries: entry.geometries };
+  });
+  return read.done;
+}
+
+/** Storage can fail at any time, as when a private window closes. The masonry is then built, and no error reaches the page. */
+async function withMasonryCache(use: (cache: IndexedDbGeometryCache) => Promise<void>): Promise<void> {
+  const cache = new IndexedDbGeometryCache({ dbName: ARCH_DB_NAME });
+  try {
+    await use(cache);
+  } catch {
+    // The caller goes on without the cache.
+  } finally {
+    await cache.close().catch(() => undefined);
+  }
+}
+
+/** Write the masonry when the page has nothing better to do. Returns a function that calls it off. */
+function saveMasonry(read: MasonryRead, masonry: SavedMasonry): () => void {
+  let waiting: SavedMasonry | undefined = masonry;
+  const write = async (): Promise<void> => {
+    await read.done;
+    const made = waiting;
+    waiting = undefined;
+    if (!made || read.found) return;
+    await withMasonryCache(async (cache) => {
+      // Masonry of older code can never be read again, and it may take the room that this one needs.
+      const wanted = formatGeometryCacheKey(read.key);
+      await cache.prune((key) => formatGeometryCacheKey(key) === wanted);
+      await cache.put(read.key, made.geometries, undefined, made.stages);
+    });
+  };
+  const timer = setTimeout(() => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { void write(); }, { timeout: 10_000 });
+    else void write();
+  }, read.saveDelay);
+  return () => {
+    waiting = undefined;
+    clearTimeout(timer);
+  };
+}
+
+/**
+ * `buildTempleArchitecture` after a short wait for the masonry of an earlier visit. `cache: false` neither reads nor
+ * writes, for captures that must not depend on earlier visits.
+ */
+export async function buildTempleArchitectureAsync(materials: MaterialLibrary, { cache = true, ...options }: ArchitectureCacheOptions & { cache?: boolean } = {}): Promise<BuiltModule> {
+  if (cache) {
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([prefetchArchitectureGeometry(options), new Promise<void>((resolve) => { limit = setTimeout(resolve, READ_LIMIT); })]);
+    clearTimeout(limit);
+  } else masonryRead = undefined;
+  return buildTempleArchitecture(materials);
+}
+
+/**
+ * The group 'ulam_steps_12' can be hidden for another shittah. The masonry comes from the last finished
+ * `prefetchArchitectureGeometry`, if that found any, and is built here otherwise.
+ */
 export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
+  const read = masonryRead;
+  masonryRead = undefined;
   const group = new THREE.Group();
   group.name = 'temple-architecture';
   const palette = createPalette(materials);
@@ -5810,6 +6099,25 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   };
   areaBuilders.set(group, make);
   const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
+  let restored: THREE.Object3D[][] | undefined;
+  if (read?.saved) {
+    try {
+      restored = restoreMasonry(read.saved, palette);
+    } catch (error) {
+      console.warn('The saved masonry cannot be used and is built again.', error);
+      read.found = false;
+    }
+    read.saved = undefined;
+  }
+  /** Stages of masonry that never move or change. A finished stage from an earlier visit takes the place of its build. */
+  const stages: THREE.Object3D[][] = [];
+  const masonry = (build: () => void): void => {
+    const first = group.children.length;
+    const finished = restored?.[stages.length];
+    if (finished) for (const object of finished) group.add(object);
+    else build();
+    stages.push(group.children.slice(first));
+  };
 
   const flushPool = (
     pool: Map<Mat, SourceParts[]>,
@@ -5961,37 +6269,41 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     if (name === 'Ulam' || name === 'Heichal') mergeMatchingInstancedOrnaments(built, true);
     group.add(built);
   };
-  outerArea('Har HaBayis', 'outer_wall', buildMount);
-  // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
-  for (const gate of GATES) if (!gate.inner) outerArea(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
-  innerArea('inner gates', 'inner_gates', (kit) => {
-    for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
-    kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
+  masonry(() => {
+    outerArea('Har HaBayis', 'outer_wall', buildMount);
+    // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
+    for (const gate of GATES) if (!gate.inner) outerArea(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
+    innerArea('inner gates', 'inner_gates', (kit) => {
+      for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
+      kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
+    });
+    outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
+    // Its own mesh, because the pooled paving carries no tints. It lies at the level of the court, so it stays in every reading.
+    const courtPaving = tagSource(new THREE.Mesh(layCourtPaving().build(), palette.getVertexAO('pave', true)), 'outer_court_ritzpah');
+    courtPaving.name = 'outer-court-paving';
+    courtPaving.receiveShadow = true;
+    courtPaving.userData.shadowWidth = NO_SHADOW;
+    group.add(courtPaving);
+    innerArea('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
+    for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
+    // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
+    area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
+    area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
+    innerArea('the House', 'taim_side_chambers', (kit) => {
+      buildPlinthAndStairs(kit);
+      kit.about('sanctuary_facade', () => buildFront(kit));
+      buildBody(kit);
+    }, HOUSE_EXTERIOR_MATS, true);
+    innerArea('Ulam', 'ulam', buildUlam, EXTERIOR_INNER_MATS);
   });
-  outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
-  // Its own mesh, because the pooled paving carries no tints. It lies at the level of the court, so it stays in every reading.
-  const courtPaving = tagSource(new THREE.Mesh(layCourtPaving().build(), palette.getVertexAO('pave', true)), 'outer_court_ritzpah');
-  courtPaving.name = 'outer-court-paving';
-  courtPaving.receiveShadow = true;
-  courtPaving.userData.shadowWidth = NO_SHADOW;
-  group.add(courtPaving);
-  innerArea('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
-  for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
-  // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
-  area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
-  area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
-  innerArea('the House', 'taim_side_chambers', (kit) => {
-    buildPlinthAndStairs(kit);
-    kit.about('sanctuary_facade', () => buildFront(kit));
-    buildBody(kit);
-  }, HOUSE_EXTERIOR_MATS, true);
-  innerArea('Ulam', 'ulam', buildUlam, EXTERIOR_INNER_MATS);
   const beams = createSunbeamShafts();
   beams.userData.shadowWidth = NO_SHADOW;
   // Kept outside Heichal's tagged group so transparent sunbeams never inherit sourceId = 'heichal'.
   group.add(beams);
-  innerArea('Heichal', 'heichal', buildHeichal, EXTERIOR_INNER_MATS);
-  area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
+  masonry(() => {
+    innerArea('Heichal', 'heichal', buildHeichal, EXTERIOR_INNER_MATS);
+    area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
+  });
   // Give the Devir its own cached clones of interior gold materials so a dedicated Devir CubeCamera probe
   // reflects the Aron and Paroches cleanly without affecting the Heichal.
   const devirGroup = group.children[group.children.length - 1];
@@ -6028,15 +6340,22 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   }
   const updaters: Updater[] = [];
   innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make, bedrockMaterial(materials, 'Stream bed rock'))), EXTERIOR_INNER_MATS);
-  flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
-  flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
+  // With restored masonry the pools hold only the kerbs of the stream, which are part of the restored batch.
+  masonry(() => {
+    flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
+    flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
+  });
   // These area outlines are already in metres, with identity local transforms (including spring outlets).
   // `batchShadowOutlines` checks `standing(part)` so toggling `ulam_steps_12`, `open_yard`, or spring outlets updates shadows cleanly.
   const outlines: THREE.Mesh[] = [];
   group.traverse(part => {
     if (part instanceof THREE.Mesh && part.material === CASTER && part.geometry.index && part.geometry.index.count > 0) outlines.push(part);
   });
+  // Restored outlines were simplified before they were recorded, and a second pass would change them.
+  const finishedOutlines = new Set<THREE.Object3D>();
+  if (restored) for (const object of stages.flat()) object.traverse((part) => finishedOutlines.add(part));
   for (const part of outlines) {
+    if (finishedOutlines.has(part)) continue;
     const simplified = part.name === 'Ulam: shadow'
       ? simplifyShadowOutline(part.geometry, 0.16)
       : simplifyShadowOutline(part.geometry, 0.22);
@@ -6044,6 +6363,11 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       part.geometry.dispose();
       part.geometry = simplified;
     }
+  }
+  let saving: (() => void) | undefined;
+  if (read && !restored) {
+    const made = recordMasonry(stages, palette);
+    if (made) saving = saveMasonry(read, made);
   }
   batchShadowOutlines(group, outlines);
   // Lean ~120-tri structural shadow proxy for the Ulam facade piers, jambs, lintel & Heichal doorway
@@ -6154,6 +6478,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       return ornamentSwapper.setQuality(q);
     },
     dispose() {
+      saving?.();
       ornamentSwapper.dispose();
     },
   };

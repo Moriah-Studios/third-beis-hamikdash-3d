@@ -107,7 +107,7 @@ import {
   recordShittahExplored, recordStoryWatched,
 } from './data/progressStore';
 import { buildSacredVessels, setAronPoles, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres } from './builders/sacredVessels';
-import { buildTempleArchitecture } from './builders/templeArchitecture';
+import { buildTempleArchitectureAsync, prefetchArchitectureGeometry } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls } from './cinematic/flythrough';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, amah, meters } from './data/dimensions';
@@ -1368,6 +1368,8 @@ const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
 };
 
 async function boot(): Promise<Temple> {
+  if (!deterministic) void prefetchArchitectureGeometry();
+  let started = false;
   document.body.classList.toggle('deterministic', deterministic);
   if (!isLocalePackLoaded(lang)) {
     await ensureLocalePack(lang).catch((error: unknown) => console.error(error));
@@ -1710,7 +1712,7 @@ async function boot(): Promise<Temple> {
   // Build architecture & vessels concurrently while Stage 1 exterior photos & kohanim chunk download!
   status(t(lang, 'loadingHouse'), 54);
   await yieldPaint();
-  const architecture = buildTempleArchitecture(materials);
+  const architecture = await buildTempleArchitectureAsync(materials, { cache: !deterministic });
   status(t(lang, 'loadingVessels'), 70);
   await yieldPaint();
   const vessels = buildSacredVessels(materials);
@@ -4675,7 +4677,7 @@ async function boot(): Promise<Temple> {
     const next = here.href.replace(/%2C/g, ',').replace(/%3A/g, ':');
     if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
   };
-  let started = false;
+  // (started hoisted to top of boot() so async photo callbacks never hit TDZ on fast IndexedDB restores)
 
   /** Move a playing sequence on. The time of a stage starts when the camera has arrived. */
   const advanceSequence = (dt: number): void => {

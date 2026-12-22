@@ -73,6 +73,8 @@ export interface CachedGeometryEntry {
   readonly key: string;
   readonly meta: GeometryCacheKey;
   readonly geometries: readonly SerializedGeometry[];
+  /** Plain data that says how the caller puts the geometries together again. */
+  readonly manifest?: unknown;
   readonly byteLength: number;
   readonly lastAccess: number;
   readonly createdAt: number;
@@ -371,7 +373,7 @@ const DEFAULT_DB_NAME = 'mikdash-compiled-geometry-v1';
 const STORE_NAME = 'geometries';
 // LRU bookkeeping must never deserialize/rewrite the whole 128 MB of vertex data.
 const META_STORE = 'metadata';
-type GeometryMeta = Omit<CachedGeometryEntry, 'geometries'>;
+type GeometryMeta = Omit<CachedGeometryEntry, 'geometries' | 'manifest'>;
 const LAST_ACCESS_INDEX = 'byLastAccess';
 const DEFAULT_BYTE_BUDGET = 128 * 1024 * 1024; // 128 MB
 
@@ -452,7 +454,7 @@ export class IndexedDbGeometryCache {
             records.onsuccess = () => {
               const cursor = records.result;
               if (!cursor) return;
-              const { geometries: _buffers, ...info } = cursor.value as CachedGeometryEntry;
+              const { geometries: _buffers, manifest: _manifest, ...info } = cursor.value as CachedGeometryEntry;
               meta.put(info);
               cursor.continue();
             };
@@ -503,6 +505,14 @@ export class IndexedDbGeometryCache {
     cacheKey: GeometryCacheKey | string,
     token?: CancellationToken,
   ): Promise<readonly SerializedGeometry[] | null> {
+    return (await this.getEntry(cacheKey, token))?.geometries ?? null;
+  }
+
+  /** The whole record, with the manifest that `put` stored beside the geometries. */
+  async getEntry(
+    cacheKey: GeometryCacheKey | string,
+    token?: CancellationToken,
+  ): Promise<CachedGeometryEntry | null> {
     token?.throwIfCancelled();
     const db = await this.openDb();
     token?.throwIfCancelled();
@@ -519,12 +529,12 @@ export class IndexedDbGeometryCache {
         this.misses++;
         return null;
       }
-      const { geometries: _buffers, ...info } = record;
+      const { geometries: _buffers, manifest: _manifest, ...info } = record;
       tx.objectStore(META_STORE).put({ ...info, lastAccess: Date.now() });
       await txDone(tx);
       token?.throwIfCancelled();
       this.hits++;
-      return record.geometries;
+      return record;
     } catch (err) {
       if (err instanceof CancellationError) throw err;
       this.misses++;
@@ -536,6 +546,7 @@ export class IndexedDbGeometryCache {
     cacheKey: GeometryCacheKey,
     geometries: readonly SerializedGeometry[],
     token?: CancellationToken,
+    manifest?: unknown,
   ): Promise<boolean> {
     token?.throwIfCancelled();
     const db = await this.openDb();
@@ -567,7 +578,7 @@ export class IndexedDbGeometryCache {
       }
       const now = Date.now();
       const info: GeometryMeta = { key, meta: cacheKey, byteLength: newBytes, lastAccess: now, createdAt: now };
-      store.put({ ...info, geometries });
+      store.put(manifest === undefined ? { ...info, geometries } : { ...info, geometries, manifest });
       meta.put(info);
       await txDone(inspectTx);
       this.evictions += evicted;
@@ -590,6 +601,24 @@ export class IndexedDbGeometryCache {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /** Delete every bundle whose key is not wanted, without reading any geometry. */
+  async prune(keep: (key: GeometryCacheKey) => boolean): Promise<void> {
+    const db = await this.openDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction([STORE_NAME, META_STORE], 'readwrite');
+      const meta = tx.objectStore(META_STORE);
+      for (const entry of (await reqPromise(meta.getAll())) as GeometryMeta[]) {
+        if (keep(entry.meta)) continue;
+        tx.objectStore(STORE_NAME).delete(entry.key);
+        meta.delete(entry.key);
+      }
+      await txDone(tx);
+    } catch {
+      // Old bundles stay until the next successful write.
     }
   }
 
@@ -658,6 +687,14 @@ export class IndexedDbGeometryCache {
 const kitVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const kitCommit = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'local';
 export const ERA_BUILDER_VERSION = `kit-1/${kitVersion}/${kitCommit}`;
+
+/**
+ * Bump when the record of the Third Temple's masonry changes shape (see `prefetchArchitectureGeometry`). The code and
+ * the measures behind the masonry need no bump: the content hash of the built model chunk is part of the key too.
+ */
+export const ARCH_BUILDER_VERSION = 'arch-1';
+/** Apart from the earlier eras, so that neither pushes the other out of its byte budget. */
+export const ARCH_DB_NAME = 'mikdash-architecture-geometry-v1';
 
 // One speculative read per Temple root. Never keep a scene, mesh, or material
 // alive via the cache. A synchronous build consumes only an already-ready hit.

@@ -1503,6 +1503,62 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
   ];
 }
 
+export type BystanderCompass =
+  | 'east' | 'west' | 'south' | 'north'
+  | 'southeast' | 'southwest' | 'northeast' | 'northwest';
+
+export type BystanderTip =
+  | 'kohen_gadol_alone' | 'kohen_gadol_azarah' | 'levi' | 'kohen' | 'mishkan' | 'har_habayis_circuit' | 'pilgrim_path';
+
+/** The English and Hebrew directions, and the parts from which a locale pack builds its own sentence. */
+export interface BystanderDirection extends BilingualText {
+  readonly compass: BystanderCompass;
+  readonly distM: number;
+  readonly tip: BystanderTip;
+}
+
+const COMPASS_TEXT: Readonly<Record<BystanderCompass, BilingualText>> = {
+  east: { en: 'east (Mizrach)', he: 'מזרחה' },
+  west: { en: 'west (Ma’arav)', he: 'מערבה' },
+  south: { en: 'south (Darom)', he: 'דרומה' },
+  north: { en: 'north (Tzafon)', he: 'צפונה' },
+  southeast: { en: 'south-east', he: 'דרום־מזרחה' },
+  southwest: { en: 'south-west', he: 'דרום־מערבה' },
+  northeast: { en: 'north-east', he: 'צפון־מזרחה' },
+  northwest: { en: 'north-west', he: 'צפון־מערבה' },
+};
+
+const DIRECTION_TIPS: Readonly<Record<BystanderTip, BilingualText>> = {
+  kohen_gadol_alone: {
+    en: 'All Kohanim have withdrawn from the Sanctuary so you may enter in utter awe.',
+    he: 'כל הכהנים פרשו מן הקודש כדי שתיכנס בקדושה ובדממה.',
+  },
+  kohen_gadol_azarah: {
+    en: 'The Segan and your brother Kohanim await your step in the Azarah.',
+    he: 'הסגן ואחיך הכהנים ממתינים לך בעזרה.',
+  },
+  levi: {
+    en: 'Remember: the Levi’im keep the watch and sing from the Duchan, and never step into the Kohanim’s court.',
+    he: 'זכור: הלוויים שומרים במשמרתם ושרים מן הדוכן, ואינם נכנסים לעזרת הכהנים.',
+  },
+  kohen: {
+    en: 'Remember: serve barefoot on the sacred pavement and proceed directly with your watch.',
+    he: 'זכור: עבודת הקודש נעשית יחף על הרצפה — המשך ישירות עם אנשי המשמר.',
+  },
+  mishkan: {
+    en: 'Enter through the eastern Courtyard screen; only Kohanim approach the Tent of Meeting itself.',
+    he: 'היכנס דרך מסך שער החצר שבמזרח; אל אוהל מועד עצמו נכנסים הכהנים בלבד.',
+  },
+  har_habayis_circuit: {
+    en: 'Keep to the right as you circle Har HaBayis (Middos 2:2); Yisraelim enter up to Ezras Yisrael while Kohanim serve inside by the Mizbeach.',
+    he: 'היכנס דרך ימין בהר הבית (מידות ב׳, ב׳); ישראלים נכנסים עד עזרת ישראל והכהנים משרתים לפנים ליד המזבח.',
+  },
+  pilgrim_path: {
+    en: 'Follow the golden path ahead and keep to the right with the stream of pilgrims (Middos 2:2).',
+    he: 'לך בעקבות סימני הזהב והקף דרך ימין עם קהל עולי הרגל (מידות ב׳, ב׳).',
+  },
+};
+
 /**
  * Compute halachically & historically appropriate live directions spoken by any Kohen, Levite,
  * artisan, or fellow pilgrim guiding the player toward their current objective!
@@ -1515,7 +1571,7 @@ export function getBystanderDirection(
   playerAmos: readonly [number, number, number],
   stationAmos: readonly [number, number, number] | null,
   interact = STEP_INTERACTIONS[specId][stepIdx],
-): BilingualText | null {
+): BystanderDirection | null {
   if (bystander.kind === 'tablet' || !stationAmos) return null;
 
   if (!interact) return null;
@@ -1525,64 +1581,28 @@ export function getBystanderDirection(
   const distM = Math.max(1, Math.round(Math.hypot(dx, dz) * 0.48));
 
   // Temple compass direction (+X = East/Mizrach, -X = West/Ma'arav, -Z = North/Tzafon, +Z = South/Darom)
-  let dirEn = 'straight ahead';
-  let dirHe = 'ישר קדימה';
-  if (Math.abs(dx) > Math.abs(dz) * 1.4) {
-    dirEn = dx > 0 ? 'east (Mizrach)' : 'west (Ma’arav)';
-    dirHe = dx > 0 ? 'מזרחה' : 'מערבה';
-  } else if (Math.abs(dz) > Math.abs(dx) * 1.4) {
-    dirEn = dz > 0 ? 'south (Darom)' : 'north (Tzafon)';
-    dirHe = dz > 0 ? 'דרומה' : 'צפונה';
-  } else {
-    dirEn = `${dz > 0 ? 'south' : 'north'}-${dx > 0 ? 'east' : 'west'}`;
-    dirHe = `${dz > 0 ? 'דרום' : 'צפון'}־${dx > 0 ? 'מזרחה' : 'מערבה'}`;
-  }
+  const compass: BystanderCompass = Math.abs(dx) > Math.abs(dz) * 1.4
+    ? (dx > 0 ? 'east' : 'west')
+    : Math.abs(dz) > Math.abs(dx) * 1.4
+      ? (dz > 0 ? 'south' : 'north')
+      : `${dz > 0 ? 'south' : 'north'}${dx > 0 ? 'east' : 'west'}`;
 
-  const role = PLAYTHROUGH_META[specId].role;
-  const halachicTip: BilingualText = (() => {
-    if (role === 'kohen_gadol') {
-      return stepIdx >= 2
-        ? {
-          en: 'All Kohanim have withdrawn from the Sanctuary so you may enter in utter awe.',
-          he: 'כל הכהנים פרשו מן הקודש כדי שתיכנס בקדושה ובדממה.',
-        }
-        : {
-          en: 'The Segan and your brother Kohanim await your step in the Azarah.',
-          he: 'הסגן ואחיך הכהנים ממתינים לך בעזרה.',
-        };
-    }
-    if (role === 'levi') {
-      return {
-        en: 'Remember: the Levi’im keep the watch and sing from the Duchan, and never step into the Kohanim’s court.',
-        he: 'זכור: הלוויים שומרים במשמרתם ושרים מן הדוכן, ואינם נכנסים לעזרת הכהנים.',
-      };
-    }
-    if (role === 'kohen') {
-      return {
-        en: 'Remember: serve barefoot on the sacred pavement and proceed directly with your watch.',
-        he: 'זכור: עבודת הקודש נעשית יחף על הרצפה — המשך ישירות עם אנשי המשמר.',
-      };
-    }
-    if (era === 'mishkan' || era === 'shiloh') {
-      return {
-        en: 'Enter through the eastern Courtyard screen; only Kohanim approach the Tent of Meeting itself.',
-        he: 'היכנס דרך מסך שער החצר שבמזרח; אל אוהל מועד עצמו נכנסים הכהנים בלבד.',
-      };
-    }
-    return bystander.kind === 'kohen' || bystander.kind === 'levi'
-      ? {
-        en: 'Keep to the right as you circle Har HaBayis (Middos 2:2); Yisraelim enter up to Ezras Yisrael while Kohanim serve inside by the Mizbeach.',
-        he: 'היכנס דרך ימין בהר הבית (מידות ב׳, ב׳); ישראלים נכנסים עד עזרת ישראל והכהנים משרתים לפנים ליד המזבח.',
-      }
-      : {
-        en: 'Follow the golden path ahead and keep to the right with the stream of pilgrims (Middos 2:2).',
-        he: 'לך בעקבות סימני הזהב והקף דרך ימין עם קהל עולי הרגל (מידות ב׳, ב׳).',
-      };
-  })();
+  const { role } = PLAYTHROUGH_META[specId];
+  const tip: BystanderTip = role === 'kohen_gadol' ? (stepIdx >= 2 ? 'kohen_gadol_alone' : 'kohen_gadol_azarah')
+    : role === 'levi' ? 'levi'
+      : role === 'kohen' ? 'kohen'
+        : era === 'mishkan' || era === 'shiloh' ? 'mishkan'
+          : bystander.kind === 'kohen' || bystander.kind === 'levi' ? 'har_habayis_circuit'
+            : 'pilgrim_path';
+  const to = COMPASS_TEXT[compass];
+  const advice = DIRECTION_TIPS[tip];
 
   return {
-    en: `Directions: Head ${dirEn} (~${distM} m) to ${interact.actorName.en} (${interact.actionVerb.en}). ${halachicTip.en}`,
-    he: `הכוונה: פנה ${dirHe} (כ־${distM} מ׳) אל ${interact.actorName.he} (${interact.actionVerb.he}). ${halachicTip.he}`,
+    compass,
+    distM,
+    tip,
+    en: `Directions: Head ${to.en} (~${distM} m) to ${interact.actorName.en} (${interact.actionVerb.en}). ${advice.en}`,
+    he: `הכוונה: פנה ${to.he} (כ־${distM} מ׳) אל ${interact.actorName.he} (${interact.actionVerb.he}). ${advice.he}`,
   };
 }
 

@@ -2,6 +2,8 @@
  * Canonical TypeScript interfaces for lazy-loaded locale content packs
  * (`yi`, `fr`, `es`, `ru`). Types only — zero runtime code.
  */
+import type { TempleEraId } from '../eras';
+import type { BystanderCompass, BystanderTip } from '../playthroughWorldData';
 
 export interface LocaleChapterEntry {
   readonly title: string;
@@ -316,6 +318,33 @@ export interface LocalePlaythroughUi {
   readonly dirBackLeft: string;
   readonly metersUnit: string;
   readonly pressEToPrefix?: string;
+  /** Verb of the interact pill for a tablet, and for a person without a tactile action. */
+  readonly verbInspect: string;
+  readonly verbSpeak: string;
+  /** Replies to the player's greeting, in the order of `GREET_REPLIES` in playthroughWorld.ts. */
+  readonly greetReplies: readonly string[];
+}
+
+export interface LocaleBystanderText {
+  readonly name: string;
+  readonly role: string;
+  readonly speech: string;
+  readonly citation: string;
+  readonly ambientCallout?: string;
+  readonly tactileLabel?: string;
+  readonly tactileResult?: string;
+}
+
+/** The text of one bystander. `eras` holds only what an era says differently from the text above it. */
+export interface LocaleBystanderEntry extends LocaleBystanderText {
+  readonly eras?: { readonly [era in TempleEraId]?: Partial<LocaleBystanderText> };
+}
+
+/** The live directions that a bystander gives. `line` takes the finished compass word, name, verb and tip. */
+export interface LocaleBystanderDirections {
+  readonly compass: Readonly<Record<BystanderCompass, string>>;
+  readonly tips: Readonly<Record<BystanderTip, string>>;
+  readonly line: (compass: string, distM: number, name: string, verb: string, tip: string) => string;
 }
 
 export interface LocalePlaythroughPack {
@@ -330,6 +359,8 @@ export interface LocalePlaythroughPack {
   }>>;
   readonly bikkurimItems: Readonly<Record<string, { readonly label: string; readonly note: string }>>;
   readonly stepInteractions: Readonly<Record<string, readonly { readonly actorName: string; readonly actionVerb: string; readonly greeting: string }[]>>;
+  readonly bystanders: Readonly<Record<string, LocaleBystanderEntry>>;
+  readonly bystanderDirections: LocaleBystanderDirections;
   readonly ptUi: LocalePlaythroughUi;
 }
 

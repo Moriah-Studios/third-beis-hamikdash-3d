@@ -8,6 +8,8 @@
  * Noms divins respectueux uniquement (`Hachem`, `D.ieu`, `l’Éternel`).
  */
 import type {
+  LocaleBystanderDirections,
+  LocaleBystanderEntry,
   LocalePlaythroughOverlay,
   LocalePlaythroughPack,
   LocalePlaythroughUi,
@@ -1069,6 +1071,199 @@ export const FR_STEP_INTERACTIONS: Readonly<Record<string, readonly {
   ],
 };
 
+export const FR_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
+  bystander_levi_camp: {
+    name: 'Lévi de la famille de Kehath',
+    role: 'Gardien du Michkan',
+    speech: '« Nous campons tout contre le parvis pour garder les objets sacrés, et nous les portons sur l’épaule chaque fois que la Nuée s’élève ! »',
+    citation: 'Bamidbar 3, 29–31 · 7, 9',
+    eras: {
+      shiloh: { speech: 'Nos ancêtres ont porté les objets sacrés sur l’épaule à travers le désert.' },
+    },
+  },
+  bystander_pilgrim_camp: {
+    name: 'Famille de la tribu de Yehouda',
+    role: 'Fidèles du campement',
+    speech: '« Regardez le rideau de l’est, en tékhélet, argaman et écarlate : le parfum de la Kétoreth vient jusqu’ici ! »',
+    citation: 'Chémoth 27, 16',
+  },
+  bystander_woman_shiloh_camp: {
+    name: 'Femme d’Éphraïm à l’entrée',
+    role: 'Mère en pèlerinage, dans le camp extérieur',
+    ambientCallout: '« Priez avec le cœur, comme ‘Hanna à Chilo. »',
+    speech: '« Ici, près de l’entrée extérieure, nous épanchons notre cœur dans une prière silencieuse — comme ‘Hanna à Chilo, dont les lèvres remuaient sans bruit et dont la prière est devenue le modèle de toutes les générations d’Israël. »',
+    citation: 'Chemouel I 1, 13 · Berakhoth 31a',
+    eras: {
+      mishkan: {
+        speech: 'Chaque famille campe sous sa bannière autour du Ohel Moed.',
+        citation: 'Bamidbar 2, 2',
+      },
+    },
+  },
+  bystander_shlishi_pilgrim: {
+    name: 'Compagnon de pèlerinage',
+    role: 'Pèlerin en habits de Yom Tov',
+    ambientCallout: '« ‘Hag Saméa’h ! Regardez la porte de l’est ! »',
+    speech: '« Biméhéra béyaménou ! Marcher enfin pieds nus sur le Mont que nous avons étudié dans Yé’hezkel et dans Middoth ! »',
+    citation: 'Yé’hezkel 42, 15–20 · Middoth 2, 1',
+  },
+  bystander_shlishi_woman: {
+    name: 'Pèlerine juive sur l’esplanade extérieure',
+    role: 'Pèlerine en tenue de Yom Tov pudique',
+    ambientCallout: '« Regardez la source vive de Yé’hezkel ! »',
+    speech: '« Être debout, pieds nus, sur le dallage extérieur du Temple rebâti, et voir les eaux vives couler vers l’est depuis le seuil du Sanctuaire, comme Yé’hezkel l’a prophétisé : les prières de nos mères pendant deux mille ans sont exaucées ! »',
+    citation: 'Yé’hezkel 40, 17–19 · 47, 1–12',
+  },
+  bystander_shlishi_shofar: {
+    name: 'Les treize troncs en forme de Chofar',
+    role: 'Troncs d’offrandes du Temple',
+    ambientCallout: 'Donnez le Ma’hatsith HaChékel',
+    speech: 'Treize troncs en forme de trompe (Chofaroth), marqués selon leur usage : Chekalim, offrandes d’oiseaux, bois, encens et dons volontaires.',
+    tactileLabel: 'Déposer un demi-shékel d’argent',
+    tactileResult: 'Un tintement ! Votre demi-shékel d’argent tombe dans le tronc recourbé : vous avez votre part dans le Tamid de la communauté !',
+    citation: 'Chékalim 6, 5',
+  },
+  bystander_shlishi_levi: {
+    name: 'Lévi chanteur sur le Doukhan',
+    role: 'Musicien lévite',
+    ambientCallout: '« Écoutez les harpes des Léviim ! »',
+    speech: '« Attendez le début de la libation de vin : douze instruments des Léviim jouent ensemble pour le Chir Chel Yom ! »',
+    tactileLabel: 'Écouter les trompettes et les harpes',
+    tactileResult: 'Les trompettes d’argent sonnent Tekia–Teroua–Tekia dans la Azara, et les Léviim entonnent le Chir Chel Yom !',
+    citation: 'Arakhin 2, 3–6 · Tamid 7, 3',
+  },
+  bystander_shlishi_kohen: {
+    name: 'Kohen près des anneaux d’abattage',
+    role: 'Kohen de la garde',
+    ambientCallout: '« Chalom, avancez avec soin près des anneaux. »',
+    speech: '« Vingt-quatre anneaux fixés dans le dallage du nord, des tables de marbre et des poutres de cèdre : ici, tout reste impeccable. »',
+    citation: 'Middoth 3, 5 · Tamid 3, 5',
+  },
+  bystander_rishon_levi: {
+    name: 'Lévi du chœur d’Assaf',
+    role: 'Musicien du Temple',
+    speech: '« Le roi David a réparti les chanteurs en vingt-quatre gardes. Écoutez les cymbales de bronze résonner contre le cèdre du Liban ! »',
+    citation: 'Divré HaYamim I 25, 1–8',
+  },
+  bystander_rishon_kohen: {
+    name: 'Kohen près de la Mer de bronze',
+    role: 'Garde de Yehoyariv',
+    speech: '« Regardez les douze bœufs de bronze qui portent la Mer du roi Chélomo : deux mille bath d’eau pure pour les Kohanim ! »',
+    citation: 'Melakhim I 7, 23–26',
+  },
+  bystander_sheni_azarah_kohen: {
+    name: 'Kohen de la garde de la Azara',
+    role: 'Ezrath Kohanim',
+    ambientCallout: '« Tout Israël attend votre Avoda ! »',
+    speech: '« Ici, dans la Azara, les Kohanim remuent le sang du taureau pour qu’il ne fige pas, et regardent l’entrée du Oulam avec crainte et en silence. »',
+    citation: 'Yoma 4, 3 · Middoth 2, 6',
+  },
+  bystander_sheni_rings_kohen: {
+    name: 'Kohen près des anneaux du nord',
+    role: 'Beith HaMitba’haïm',
+    ambientCallout: '« Les anneaux du nord sont prêts. »',
+    speech: '« Vingt-quatre anneaux au nord du Mizbéa’h de 32 × 32 amoth, huit tables de marbre et les piliers de cèdre du Beith HaMitba’haïm. »',
+    citation: 'Middoth 3, 5 · Yoma 4, 3',
+  },
+  bystander_galil_pilgrim: {
+    name: 'Pèlerin de Galilée',
+    role: 'Compagnon de pèlerinage',
+    ambientCallout: '« Chalom aléikhem ! Nous venons de Tsippori ! »',
+    speech: '« Nous avons marché quatre jours depuis Tsippori ! Levez les yeux vers ces énormes pierres de taille : qui a jamais vu un édifice pareil ? »',
+    citation: 'Baba Bathra 4a',
+    eras: {
+      bayis_sheni_ezra: {
+        speech: 'Après la reconstruction du Temple, ceux qui étaient revenus d’exil célébrèrent Pessa’h dans la joie.',
+        citation: 'Ezra 6, 19–22',
+      },
+    },
+  },
+  bystander_sheni_huldah_mother: {
+    name: 'Mère de Galilée sur les marches du sud',
+    role: 'Famille de pèlerins aux portes de ‘Houlda',
+    ambientCallout: '« Nous montons en famille pour la fête ! »',
+    speech: '« Trois fois par an, toute notre famille monte de Galilée par ces larges marches du sud jusqu’à la double porte de ‘Houlda : parents et enfants se réjouissent ensemble devant Hachem aux Chaloch Régalim ! »',
+    citation: 'Dévarim 16, 16 · Pessa’him 64b',
+    eras: {
+      bayis_sheni_ezra: {
+        name: 'Mère en pèlerinage',
+        role: 'Famille de pèlerins',
+        speech: 'Nous amenons notre famille pour nous réjouir devant Hachem.',
+      },
+    },
+  },
+  bystander_mikveh_pool: {
+    name: 'Marches du Mikvé des pèlerins',
+    role: 'Bassin de purification',
+    ambientCallout: 'Purifiez-vous avant de monter',
+    speech: 'Des dizaines de mikvaoth taillés dans la roche bordaient les marches du sud, pour que des dizaines de milliers de pèlerins puissent s’immerger avant d’entrer sur le Har HaBayith.',
+    tactileLabel: 'Se laver et s’immerger',
+    tactileResult: 'L’eau de pluie fraîche vous ranime. Vous ressortez en état de pureté, prêt à monter pieds nus sur le Har HaBayith !',
+    citation: '‘Haguiga 3, 6 · Berakhoth 9, 5',
+    eras: {
+      bayis_sheni_ezra: { speech: 'Les pèlerins se préparent à approcher du Sanctuaire en état de pureté.' },
+    },
+  },
+  bystander_sheni_shofar: {
+    name: 'Les treize troncs en forme de Chofar',
+    role: 'Troncs d’offrandes de l’Ezrath Nachim',
+    ambientCallout: 'Donnez le Ma’hatsith HaChékel',
+    speech: 'Treize troncs en forme de trompe se trouvaient dans le Temple. Les pèlerins y déposaient leur demi-shékel annuel et leurs dons volontaires.',
+    tactileLabel: 'Déposer un demi-shékel d’argent',
+    tactileResult: 'Un tintement ! Votre demi-shékel d’argent résonne dans le tronc recourbé : vous avez votre part dans chaque Tamid quotidien !',
+    citation: 'Chékalim 6, 5',
+  },
+  bystander_sheni_ezras_nashim_woman: {
+    name: 'Mère de Jérusalem dans l’Ezrath Nachim',
+    role: 'Fidèle près des troncs en forme de Chofar',
+    ambientCallout: '« Ici, nous apportons les Kinnim et nous regardons depuis les balcons ! »',
+    speech: '« Ici, dans l’Ezrath Nachim, les jeunes mères déposent des pièces dans le tronc des Kinnim pour leurs offrandes d’oiseaux. Et les nuits de Souccoth, nous remplissons les balcons de bois (Guezouztra) pour regarder la danse des torches de Sim’hath Beith HaChoéva ! »',
+    citation: 'Middoth 2, 5 · Chékalim 6, 5 · Soucca 51b',
+  },
+  bystander_soreg_tablet: {
+    name: 'Le treillis du Soreg et son inscription',
+    role: 'Clôture de dix tefa’him',
+    ambientCallout: 'Lire l’inscription du Soreg',
+    speech: 'Avertissement gravé dans la pierre le long du Soreg, haut de dix tefa’him, qui marque la limite du ‘Héil. Les rois grecs y ouvrirent treize brèches, réparées par la suite.',
+    citation: 'Middoth 2, 3 · Kélim 1, 8',
+    eras: {
+      bayis_sheni_ezra: { speech: 'Le Soreg marque la limite du ‘Héil.' },
+    },
+  },
+  bystander_sheni_levi: {
+    name: 'Lévi sur les quinze marches',
+    role: 'Chanteur des Chir HaMaaloth',
+    ambientCallout: '« Le Chir HaMaaloth commence ! »',
+    speech: '« Quinze marches en demi-cercle, comme les quinze Chir HaMaaloth des Tehilim : ici résonnent nos harpes et nos lyres ! »',
+    tactileLabel: 'Écouter le chœur des Léviim et les trompettes',
+    tactileResult: 'Harpes, lyres et trompettes d’argent résonnent dans toute l’Ezrath Nachim !',
+    citation: 'Middoth 2, 5 · Soucca 5, 4',
+  },
+};
+
+export const FR_BYSTANDER_DIRECTIONS: LocaleBystanderDirections = {
+  compass: {
+    east: 'vers l’est (Mizra’h)',
+    west: 'vers l’ouest (Maarav)',
+    south: 'vers le sud (Darom)',
+    north: 'vers le nord (Tsafon)',
+    southeast: 'vers le sud-est',
+    southwest: 'vers le sud-ouest',
+    northeast: 'vers le nord-est',
+    northwest: 'vers le nord-ouest',
+  },
+  tips: {
+    kohen_gadol_alone: 'Tous les Kohanim se sont retirés du Sanctuaire pour que vous y entriez dans la crainte et le silence.',
+    kohen_gadol_azarah: 'Le Ségan et vos frères Kohanim vous attendent dans la Azara.',
+    levi: 'Rappel : les Léviim montent la garde et chantent sur le Doukhan. Ils n’entrent jamais dans la cour des Kohanim.',
+    kohen: 'Rappel : on sert pieds nus sur le dallage sacré. Avancez directement avec votre garde.',
+    mishkan: 'Entrez par le rideau du parvis, à l’est. Seuls les Kohanim s’approchent du Ohel Moed.',
+    har_habayis_circuit: 'Sur le Har HaBayith, circulez par la droite (Middoth 2, 2). Les Israélites vont jusqu’à l’Ezrath Israël, et les Kohanim servent plus loin, près du Mizbéa’h.',
+    pilgrim_path: 'Suivez les points dorés et restez à droite avec le flot des pèlerins (Middoth 2, 2).',
+  },
+  line: (compass, distM, name, verb, tip) => `Indications : allez ${compass}, à env. ${distM} m, jusqu’à l’étape « ${name} » (${verb}). ${tip}`,
+};
+
 export const FR_PT_UI: LocalePlaythroughUi = {
   listen: 'Écouter',
   stop: 'Arrêter',
@@ -1157,6 +1352,9 @@ export const FR_PT_UI: LocalePlaythroughUi = {
   dirBackRight: 'en arrière à droite',
   dirLeft: 'à gauche',
   dirBackLeft: 'en arrière à gauche',
+  verbInspect: 'Lire l’inscription',
+  verbSpeak: 'Parler avec',
+  greetReplies: ['« Chalom aléikhem ! »', '« Beroukhim habaïm ! »', '« ‘Hag Saméa’h ! »'],
   metersUnit: 'm',
   pressEToPrefix: '[E] ',
 };
@@ -1168,5 +1366,7 @@ export const LOCALE_PLAYTHROUGHS: LocalePlaythroughPack = {
   sheepCandidates: FR_SHEEP_CANDIDATES,
   bikkurimItems: FR_BIKKURIM_ITEMS,
   stepInteractions: FR_STEP_INTERACTIONS,
+  bystanders: FR_BYSTANDERS,
+  bystanderDirections: FR_BYSTANDER_DIRECTIONS,
   ptUi: FR_PT_UI,
 };

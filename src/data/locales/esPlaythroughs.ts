@@ -7,6 +7,8 @@
  * reverente: siempre «Hashem», «Di-s» o «el Eterno».
  */
 import type {
+  LocaleBystanderDirections,
+  LocaleBystanderEntry,
   LocalePlaythroughOverlay,
   LocalePlaythroughPack,
   LocalePlaythroughUi,
@@ -1068,6 +1070,199 @@ export const ES_STEP_INTERACTIONS: Readonly<Record<string, readonly {
   ],
 };
 
+export const ES_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
+  bystander_levi_camp: {
+    name: 'Leví de la familia de Kehat',
+    role: 'Guardián del Mishkán',
+    speech: '«Acampamos junto al patio para custodiar los objetos sagrados, ¡y los cargamos al hombro cada vez que se eleva la Nube!»',
+    citation: 'Bamidbar 3:29–31 · 7:9',
+    eras: {
+      shiloh: { speech: 'Nuestros antepasados llevaron los objetos sagrados al hombro por el desierto.' },
+    },
+  },
+  bystander_pilgrim_camp: {
+    name: 'Familia de la tribu de Yehudá',
+    role: 'Fieles del campamento',
+    speech: '«Mire la cortina oriental de tejélet, argamán y carmesí: ¡el aroma de la Ketóret llega hasta aquí!»',
+    citation: 'Shemot 27:16',
+  },
+  bystander_woman_shiloh_camp: {
+    name: 'Mujer de Efraim en la entrada',
+    role: 'Madre peregrina en el campamento exterior',
+    ambientCallout: '«Rece con el corazón, como Janá en Shiló».',
+    speech: '«Aquí, junto a la entrada exterior, abrimos el corazón en una plegaria silenciosa, como Janá en Shiló: sus labios se movían sin voz, y su plegaria quedó como modelo para todas las generaciones de Israel».',
+    citation: 'Shmuel I 1:13 · Berajot 31a',
+    eras: {
+      mishkan: {
+        speech: 'Cada familia acampa bajo su estandarte alrededor del Ohel Moed.',
+        citation: 'Bamidbar 2:2',
+      },
+    },
+  },
+  bystander_shlishi_pilgrim: {
+    name: 'Compañero de peregrinación',
+    role: 'Peregrino con ropa de Yom Tov',
+    ambientCallout: '«¡Jag Saméaj! ¡Mire la puerta oriental!»',
+    speech: '«¡Bimherá beyameinu! ¡Por fin caminamos descalzos por el Monte que estudiamos en Yejezkel y en Middot!»',
+    citation: 'Yejezkel 42:15–20 · Middot 2:1',
+  },
+  bystander_shlishi_woman: {
+    name: 'Peregrina judía en la explanada exterior',
+    role: 'Peregrina con ropa recatada de Yom Tov',
+    ambientCallout: '«¡Mire el manantial vivo de Yejezkel!»',
+    speech: '«Estar descalza sobre el pavimento exterior del Templo reconstruido y ver las aguas vivas fluir hacia el este desde el umbral del Santuario, tal como profetizó Yejezkel: ¡las plegarias de nuestras madres durante dos mil años han sido respondidas!»',
+    citation: 'Yejezkel 40:17–19 · 47:1–12',
+  },
+  bystander_shlishi_shofar: {
+    name: 'Las trece alcancías con forma de shofar',
+    role: 'Alcancías del Templo',
+    ambientCallout: 'Dé el Majatzit HaShékel',
+    speech: 'Trece alcancías con forma de trompeta (Shofarot), cada una con su destino escrito: Shekalim, ofrendas de aves, leña, incienso y donaciones voluntarias.',
+    tactileLabel: 'Depositar medio shékel de plata',
+    tactileResult: '¡Clinc! Su medio shékel de plata cae en la alcancía curva: ¡ya tiene su parte en el Tamid de la comunidad!',
+    citation: 'Shekalim 6:5',
+  },
+  bystander_shlishi_levi: {
+    name: 'Leví cantor en el Duján',
+    role: 'Músico leví',
+    ambientCallout: '«¡Escuche las arpas de los Leviím!»',
+    speech: '«Espere a que empiece la libación de vino: ¡doce instrumentos de los Leviím suenan juntos en el Shir Shel Yom!»',
+    tactileLabel: 'Escuchar las trompetas y las arpas',
+    tactileResult: '¡Las trompetas de plata tocan Tekiá–Teruá–Tekiá en la Azará y los Leviím entonan el Shir Shel Yom!',
+    citation: 'Arajín 2:3–6 · Tamid 7:3',
+  },
+  bystander_shlishi_kohen: {
+    name: 'Kóhen junto a las argollas de la shejitá',
+    role: 'Kóhen de la guardia',
+    ambientCallout: '«Shalom, camine con cuidado cerca de las argollas».',
+    speech: '«Veinticuatro argollas fijas en el pavimento del norte, mesas de mármol y vigas de cedro: aquí todo se mantiene impecable».',
+    citation: 'Middot 3:5 · Tamid 3:5',
+  },
+  bystander_rishon_levi: {
+    name: 'Leví del coro de Asaf',
+    role: 'Músico del Templo',
+    speech: '«El rey David organizó a los cantores en veinticuatro guardias. ¡Escuche cómo resuenan los címbalos de bronce en el cedro del Líbano!»',
+    citation: 'Divrei HaYamim I 25:1–8',
+  },
+  bystander_rishon_kohen: {
+    name: 'Kóhen junto al Mar de bronce',
+    role: 'Guardia de Yehoyariv',
+    speech: '«Mire los doce bueyes de bronce que sostienen el Mar del rey Shlomó: ¡dos mil bat de agua pura para los Kohanim!»',
+    citation: 'Melajim I 7:23–26',
+  },
+  bystander_sheni_azarah_kohen: {
+    name: 'Kóhen de la guardia de la Azará',
+    role: 'Ezrat Kohanim',
+    ambientCallout: '«¡Todo Israel espera su Avodá!»',
+    speech: '«Aquí, en la Azará, los Kohanim remueven la sangre del novillo para que no se coagule y miran la entrada del Ulam con temor reverente y en silencio».',
+    citation: 'Yomá 4:3 · Middot 2:6',
+  },
+  bystander_sheni_rings_kohen: {
+    name: 'Kóhen junto a las argollas del norte',
+    role: 'Beit HaMitbajáyim',
+    ambientCallout: '«Las argollas del norte están listas».',
+    speech: '«Veinticuatro argollas al norte del Mizbéaj de 32 × 32 amot, ocho mesas de mármol y los pilares de cedro del Beit HaMitbajáyim».',
+    citation: 'Middot 3:5 · Yomá 4:3',
+  },
+  bystander_galil_pilgrim: {
+    name: 'Peregrino de la Galilea',
+    role: 'Compañero de peregrinación',
+    ambientCallout: '«¡Shalom aleijem! ¡Venimos de Tzipori!»',
+    speech: '«¡Caminamos cuatro días desde Tzipori! Mire hacia arriba esas enormes piedras labradas: ¿quién ha visto jamás un edificio así?»',
+    citation: 'Bava Batra 4a',
+    eras: {
+      bayis_sheni_ezra: {
+        speech: 'Después de reconstruir el Templo, los que regresaron del exilio celebraron Pésaj con alegría.',
+        citation: 'Ezra 6:19–22',
+      },
+    },
+  },
+  bystander_sheni_huldah_mother: {
+    name: 'Madre de la Galilea en las escalinatas del sur',
+    role: 'Familia peregrina en las puertas de Julda',
+    ambientCallout: '«¡Subimos con toda la familia para la fiesta!»',
+    speech: '«Tres veces al año toda nuestra familia sube desde la Galilea por estas amplias escalinatas del sur hasta la puerta doble de Julda: ¡padres e hijos se alegran juntos ante Hashem en los Shalosh Regalim!»',
+    citation: 'Devarim 16:16 · Pesajim 64b',
+    eras: {
+      bayis_sheni_ezra: {
+        name: 'Madre peregrina',
+        role: 'Familia peregrina',
+        speech: 'Traemos a nuestra familia para alegrarnos ante Hashem.',
+      },
+    },
+  },
+  bystander_mikveh_pool: {
+    name: 'Escalones de la mikve de los peregrinos',
+    role: 'Baño de purificación',
+    ambientCallout: 'Purifíquese antes de subir',
+    speech: 'Decenas de mikva’ot excavadas en la roca bordeaban las escalinatas del sur, para que decenas de miles de peregrinos pudieran sumergirse antes de entrar en Har HaBayit.',
+    tactileLabel: 'Lavarse y sumergirse',
+    tactileResult: 'El agua fresca de lluvia le reanima. ¡Sale en estado de pureza, en condiciones de subir descalzo a Har HaBayit!',
+    citation: 'Jaguigá 3:6 · Berajot 9:5',
+    eras: {
+      bayis_sheni_ezra: { speech: 'Los peregrinos se preparan para acercarse al Santuario en estado de pureza.' },
+    },
+  },
+  bystander_sheni_shofar: {
+    name: 'Las trece alcancías con forma de shofar',
+    role: 'Alcancías de la Ezrat Nashim',
+    ambientCallout: 'Dé el Majatzit HaShékel',
+    speech: 'En el Templo había trece alcancías con forma de trompeta. Los peregrinos depositaban en ellas su medio shékel anual y sus donaciones voluntarias.',
+    tactileLabel: 'Depositar medio shékel de plata',
+    tactileResult: '¡Clinc! Su medio shékel de plata resuena en la alcancía curva: ¡tiene su parte en cada Tamid diario!',
+    citation: 'Shekalim 6:5',
+  },
+  bystander_sheni_ezras_nashim_woman: {
+    name: 'Madre de Jerusalén en la Ezrat Nashim',
+    role: 'Reza junto a las alcancías con forma de shofar',
+    ambientCallout: '«¡Aquí traemos los Kinim y miramos desde los balcones!»',
+    speech: '«Aquí, en la Ezrat Nashim, las madres que han dado a luz depositan monedas en la alcancía de los Kinim para sus ofrendas de aves. ¡Y en las noches de Sucot llenamos los balcones de madera (Guezuztrá) para ver la danza de las antorchas de Simjat Beit HaShoevá!»',
+    citation: 'Middot 2:5 · Shekalim 6:5 · Sucá 51b',
+  },
+  bystander_soreg_tablet: {
+    name: 'La celosía del Soreg y su inscripción',
+    role: 'Cerca de diez tefajim',
+    ambientCallout: 'Leer la inscripción del Soreg',
+    speech: 'Advertencia grabada en piedra junto al Soreg, de diez tefajim de alto, que marca el límite del Jeil. Los reyes griegos abrieron en él trece brechas, que después fueron reparadas.',
+    citation: 'Middot 2:3 · Keilim 1:8',
+    eras: {
+      bayis_sheni_ezra: { speech: 'El Soreg marca el límite del Jeil.' },
+    },
+  },
+  bystander_sheni_levi: {
+    name: 'Leví en los quince escalones',
+    role: 'Cantor de los Shir HaMaalot',
+    ambientCallout: '«¡Empieza el Shir HaMaalot!»',
+    speech: '«Quince escalones semicirculares, como los quince Shir HaMaalot de Tehilim: ¡aquí suenan nuestras arpas y liras!»',
+    tactileLabel: 'Escuchar el coro de los Leviím y las trompetas',
+    tactileResult: '¡Arpas, liras y trompetas de plata resuenan en toda la Ezrat Nashim!',
+    citation: 'Middot 2:5 · Sucá 5:4',
+  },
+};
+
+export const ES_BYSTANDER_DIRECTIONS: LocaleBystanderDirections = {
+  compass: {
+    east: 'hacia el este (Mizraj)',
+    west: 'hacia el oeste (Maarav)',
+    south: 'hacia el sur (Darom)',
+    north: 'hacia el norte (Tzafón)',
+    southeast: 'hacia el sureste',
+    southwest: 'hacia el suroeste',
+    northeast: 'hacia el noreste',
+    northwest: 'hacia el noroeste',
+  },
+  tips: {
+    kohen_gadol_alone: 'Todos los Kohanim se han retirado del Santuario para que usted entre con temor reverente y en silencio.',
+    kohen_gadol_azarah: 'El Segán y sus hermanos Kohanim le esperan en la Azará.',
+    levi: 'Recuerde: los Leviím hacen guardia y cantan en el Duján, y nunca entran en el patio de los Kohanim.',
+    kohen: 'Recuerde: se sirve descalzo sobre el pavimento sagrado. Avance directamente con su guardia.',
+    mishkan: 'Entre por la cortina oriental del patio. Solo los Kohanim se acercan al Ohel Moed.',
+    har_habayis_circuit: 'En Har HaBayit se circula por la derecha (Middot 2:2). Los Yisraelim llegan hasta la Ezrat Yisrael, y los Kohanim sirven más adentro, junto al Mizbéaj.',
+    pilgrim_path: 'Siga los puntos dorados y manténgase a la derecha con los demás peregrinos (Middot 2:2).',
+  },
+  line: (compass, distM, name, verb, tip) => `Indicaciones: vaya ${compass}, unos ${distM} m, hasta la parada «${name}» (${verb}). ${tip}`,
+};
+
 export const ES_PT_UI: LocalePlaythroughUi = {
   listen: 'Escuchar',
   stop: 'Detener',
@@ -1156,6 +1351,9 @@ export const ES_PT_UI: LocalePlaythroughUi = {
   dirBackRight: 'atrás a la derecha',
   dirLeft: 'a la izquierda',
   dirBackLeft: 'atrás a la izquierda',
+  verbInspect: 'Leer la inscripción',
+  verbSpeak: 'Hablar con',
+  greetReplies: ['«¡Shalom aleijem!»', '«¡Brujim habaím!»', '«¡Jag Saméaj!»'],
   metersUnit: 'm',
   pressEToPrefix: '[E] ',
 };
@@ -1167,5 +1365,7 @@ export const LOCALE_PLAYTHROUGHS: LocalePlaythroughPack = {
   sheepCandidates: ES_SHEEP_CANDIDATES,
   bikkurimItems: ES_BIKKURIM_ITEMS,
   stepInteractions: ES_STEP_INTERACTIONS,
+  bystanders: ES_BYSTANDERS,
+  bystanderDirections: ES_BYSTANDER_DIRECTIONS,
   ptUi: ES_PT_UI,
 };

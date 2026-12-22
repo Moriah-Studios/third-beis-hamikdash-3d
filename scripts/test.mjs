@@ -13717,6 +13717,7 @@ async function main() {
     await checkTopBarScrollLock(vite);
     await checkPass126ShaderStabilityAndFoleyBank(vite);
     await checkPass126FullFrEsRuTranslationCoverage(vite);
+    await checkBystanderAndYiddishSourceLocalization(vite);
     await checkPass132MishkanFullAccuracyCoverings(vite);
     await checkPass133MishkanCampDegalim(vite);
     await checkPass127PinchZoomResilience(vite);
@@ -13745,6 +13746,7 @@ async function main() {
     await checkAdminUsersDashboard(vite);
     await checkLodHysteresis(vite);
     await checkPersistentImmutableAssetCache();
+    await checkArchitectureGeometryCache(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16765,6 +16767,9 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   walk('YI_SHEEP_CANDIDATES', yp.YI_SHEEP_CANDIDATES, true);
   walk('YI_BIKKURIM_ITEMS', yp.YI_BIKKURIM_ITEMS, true);
   walk('YI_STEP_INTERACTIONS', yp.YI_STEP_INTERACTIONS, true);
+  walk('YI_BYSTANDERS', yp.YI_BYSTANDERS, true);
+  walk('YI_BYSTANDER_DIRECTIONS', { ...yp.YI_BYSTANDER_DIRECTIONS, line: yp.YI_BYSTANDER_DIRECTIONS.line('צו מזרח', 12, 'דער סורג', 'לייענען', 'גייט') }, true);
+  walk('YI_PT_UI', Object.fromEntries(Object.entries(yp.YI_PT_UI).filter(([, v]) => typeof v !== 'function')), true);
   walk('YI_AVODAH_SEQUENCES', ya.YI_AVODAH_SEQUENCES, true);
   walk('YI_AVODAH_GUIDES', ya.YI_AVODAH_GUIDES, false);
   walk('YI_PARSHA', ypar.YI_PARSHA, true);
@@ -17360,6 +17365,140 @@ async function checkPass126ShaderStabilityAndFoleyBank(vite) {
   console.log(`  PASS  Pass #126: ${ids.length} CC0 Foley clips (${(totalBytes / 1024).toFixed(1)} KB), sw mikdash-v${swVer}, gadolGlow locked to group & personHalo fix verified`);
 }
 
+async function checkBystanderAndYiddishSourceLocalization(vite) {
+  console.log('\nPlaythrough bystanders & tablets in yi/fr/ru/es, and the Yiddish of every source in sources.ts');
+  const i18n = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const world = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const sources = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { HAR_HABAYIS_SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/harHabayisLife.ts');
+  const { ARCHAEOLOGY_EXPANSION_ENTRIES } = await vite.ssrLoadModule('/src/data/archaeologyExpansion.ts');
+  const { YI_SOURCES_A } = await vite.ssrLoadModule('/src/data/locales/yiSourcesA.ts');
+  const { YI_SOURCES_B } = await vite.ssrLoadModule('/src/data/locales/yiSourcesB.ts');
+  const LANGS = ['yi', 'fr', 'ru', 'es'];
+  const ERAS = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const LATIN = /\p{Script=Latin}/u;
+  const FIELDS = ['name', 'role', 'speech', 'citation', 'ambientCallout', 'tactileLabel', 'tactileResult', 'verb'];
+
+  // Every bystander that any journey shows in any era, so a new one or a new era variant cannot be missed.
+  const shown = [];
+  for (const journey of Object.keys(PLAYTHROUGHS)) {
+    for (const era of ERAS) for (const b of world.getJourneyBystanders(journey, era)) shown.push({ journey, era, b });
+  }
+  const ids = [...new Set(shown.map(({ b }) => b.id))].sort();
+  assert.equal(ids.length, 19, `Expected 19 bystanders, got ${ids.length}`);
+
+  // The English variants of each field, which every language must keep apart.
+  const variants = (field, text) => {
+    const byId = new Map();
+    for (const { era, b } of shown) {
+      if (!byId.has(b.id)) byId.set(b.id, new Map());
+      byId.get(b.id).set(b[field].en, [...(byId.get(b.id).get(b[field].en) ?? []), text(b, era)]);
+    }
+    return byId;
+  };
+
+  for (const lang of LANGS) {
+    await i18n.ensureLocalePack(lang);
+    await i18n.ensureLocalePlaythroughs(lang);
+    const pack = i18n.getLocalePlaythroughs(lang);
+    assert.deepEqual(Object.keys(pack.bystanders).sort(), ids, `${lang}: bystander ids mismatch`);
+    for (const { era, b } of shown) {
+      const loc = i18n.localizeBystander(b, lang, era);
+      const at = `${lang}.${b.id} (${era})`;
+      assert.equal(loc.spokenLang, lang, `${at} must be spoken in its own language`);
+      assert.equal(Boolean(loc.ambientCallout), Boolean(b.ambientCallout), `${at} callout mismatch`);
+      assert.equal(Boolean(loc.tactileLabel), Boolean(b.tactileAction), `${at} tactile label mismatch`);
+      assert.equal(Boolean(loc.tactileResult), Boolean(b.tactileAction), `${at} tactile result mismatch`);
+      const fallback = i18n.localizeBystander(b, lang === 'yi' ? 'he' : 'en', era);
+      for (const field of FIELDS) {
+        const value = loc[field];
+        if (value === undefined) continue;
+        assert.ok(value.trim(), `${at}.${field} is empty`);
+        if (lang === 'yi') assert.ok(!LATIN.test(value), `${at}.${field} has Latin letters: ${value}`);
+        if (lang === 'ru') assert.ok(/[А-Яа-яЁё]/.test(value), `${at}.${field} has no Cyrillic: ${value}`);
+        // A place name or a citation may be the same in two languages. A sentence, a callout or a verb may not.
+        if (!['role', 'citation'].includes(field)) assert.notEqual(value, fallback[field], `${at}.${field} still shows the fallback: ${value}`);
+      }
+    }
+    for (const field of ['name', 'speech']) {
+      for (const [id, byEn] of variants(field, (b, era) => i18n.localizeBystander(b, lang, era)[field])) {
+        const texts = [...byEn.values()].map((list) => new Set(list));
+        assert.ok(texts.every((set) => set.size === 1), `${lang}.${id}.${field} differs where English does not`);
+        assert.equal(new Set(texts.flatMap((set) => [...set])).size, byEn.size, `${lang}.${id}.${field} lost an era variant`);
+      }
+    }
+
+    // Directions: each compass point and each tip, with a real station.
+    assert.equal(pack.ptUi.greetReplies.length, 3, `${lang}: greetReplies must match GREET_REPLIES`);
+    const seen = { compass: new Set(), tip: new Set() };
+    for (const { journey, era, b } of shown) {
+      for (const stepIdx of [0, 2]) {
+        for (const [dx, dz] of [[50, 0], [-50, 0], [0, 50], [0, -50], [50, 50], [-50, 50], [50, -50], [-50, -50]]) {
+          const dir = world.getBystanderDirection(b, journey, stepIdx, era, [0, 0, 0], [dx, 0, dz]);
+          if (b.kind === 'tablet') { assert.equal(dir, null); continue; }
+          seen.compass.add(dir.compass);
+          seen.tip.add(dir.tip);
+          const station = pack.stepInteractions[journey][stepIdx];
+          const line = i18n.localizeBystanderDirection(dir, lang, station.actorName, station.actionVerb);
+          const { compass, tips } = pack.bystanderDirections;
+          for (const part of [compass[dir.compass], String(dir.distM), station.actorName, station.actionVerb, tips[dir.tip]]) {
+            assert.ok(part && line.includes(part), `${lang}: directions lost "${part}": ${line}`);
+          }
+          if (lang === 'yi') assert.ok(!LATIN.test(line), `yi directions have Latin letters: ${line}`);
+        }
+      }
+    }
+    assert.equal(seen.compass.size, 8);
+    assert.deepEqual([...seen.tip].sort(), Object.keys(pack.bystanderDirections.tips).sort(), `${lang}: a direction tip is unused or missing`);
+  }
+
+  // The tablet of the bug report.
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    const soreg = world.getJourneyBystanders('oleh_regel_pesach', era).find((b) => b.id === 'bystander_soreg_tablet');
+    const yi = i18n.localizeBystander(soreg, 'yi', era);
+    const he = i18n.localizeBystander(soreg, 'he', era);
+    assert.equal(he.speech, soreg.speech.he);
+    for (const field of ['name', 'role', 'ambientCallout', 'speech', 'verb']) assert.notEqual(yi[field], he[field], `Soreg ${field} (${era}) shows Hebrew in Yiddish`);
+    const all = FIELDS.map((f) => yi[f] ?? '').join(' ');
+    assert.doesNotMatch(all, /שגובהו|המציין|מציין את|קרא את|עיין/, 'Soreg tablet keeps Modern Hebrew phrasing');
+    assert.match(yi.speech, /דער סורג|אויפן סורג/);
+  }
+
+  // The overlay may not read the two-language fields of a bystander itself.
+  const overlay = fs.readFileSync(path.join(ROOT, 'src/ui/playthroughOverlay.ts'), 'utf8');
+  assert.doesNotMatch(overlay, /\b(?:b|openBystander!?)\.(?:name|role|speech|citation|ambientCallout|tactileAction\.\w+)\[/, 'playthroughOverlay.ts must render bystanders through localizeBystander');
+
+  // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
+  const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
+  const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
+  assert.equal(own.length, 226, `Expected 226 entries in sources.ts, got ${own.length}`);
+  await i18n.ensureHebrewSources();
+  await i18n.ensureLocaleSources('yi');
+  let inline = 0;
+  for (const entry of own) {
+    const yi = YI_SOURCES_A[entry.id] ?? YI_SOURCES_B[entry.id];
+    assert.ok(yi, `Missing Yiddish source ${entry.id}`);
+    assert.ok(!(YI_SOURCES_A[entry.id] && YI_SOURCES_B[entry.id]), `Yiddish source ${entry.id} is in both parts`);
+    assert.ok(!LATIN.test(JSON.stringify(Object.values(yi).map((v) => (Array.isArray(v) ? v.map(Object.values) : v)))), `Yiddish source ${entry.id} has Latin letters`);
+    const shownYi = i18n.getLocalizedSource(entry.id, 'yi');
+    const shownHe = i18n.getLocalizedSource(entry.id, 'he');
+    assert.equal(shownYi.summary, yi.summary, `getLocalizedSource(${entry.id}, yi) must show the Yiddish summary`);
+    assert.equal(shownYi.title, yi.title);
+    assert.deepEqual(shownYi.citations, shownHe.citations, `getLocalizedSource(${entry.id}, yi) must keep the Hebrew citations`);
+    if (!entry.hebrew) continue;
+    // Inline Hebrew once came before the Yiddish pack.
+    inline++;
+    assert.equal(shownHe.summary, entry.hebrew.summary, `getLocalizedSource(${entry.id}, he) must keep its inline Hebrew`);
+    assert.notEqual(shownYi.summary, entry.hebrew.summary, `getLocalizedSource(${entry.id}, yi) shows the inline Hebrew`);
+    assert.equal(yi.subDetails?.length ?? 0, entry.hebrew.subDetails?.length ?? 0, `${entry.id}: Yiddish details do not match the entry`);
+    assert.equal(Boolean(yi.dimension), Boolean(entry.hebrew.dimension), `${entry.id}: Yiddish dimension does not match the entry`);
+    assert.equal(Boolean(yi.reconciliation), Boolean(entry.hebrew.reconciliation), `${entry.id}: Yiddish reconciliation does not match the entry`);
+  }
+  assert.equal(inline, 25, 'Expected 25 entries with inline Hebrew in sources.ts');
+  console.log(`  PASS  ${ids.length} bystanders × ${LANGS.length} languages in every era, directions & greetings; ${own.length} Yiddish sources, ${inline} over inline Hebrew`);
+}
+
 async function checkPass126FullFrEsRuTranslationCoverage(vite) {
   console.log('\nPass #126: Full French, Spanish & Russian Coverage, Lazy Loading, Guardrails, /translate Parity & v1.32.0');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -17499,7 +17638,10 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
 
     // 3. Deep content parity against yi* schema templates & live catalogs
     assertSchema(`${lang}.CONTENT`, lc, yiContent.LOCALE_CONTENT);
-    assertSchema(`${lang}.SOURCES`, ls, yiSources.LOCALE_SOURCES);
+    // Yiddish also covers the bilingual entries of sources.ts. `untranslatedSourceSummaries` in ratchet.json counts those that fr, ru and es still lack.
+    assertSchema(`${lang}.SOURCES`, ls, Object.fromEntries(
+      Object.entries(yiSources.LOCALE_SOURCES).filter(([id]) => Object.hasOwn(ls, id) || sourcesMod.SOURCE_ENTRIES.some((e) => e.id === id)),
+    ));
     assertSchema(`${lang}.TOURS`, lt, yiTours.LOCALE_TOURS);
     assertSchema(`${lang}.PLAYTHROUGHS`, lp, yiPt.LOCALE_PLAYTHROUGHS, new Set(['pressEToPrefix']));
     assertSchema(`${lang}.AVODAH`, la, yiAv.LOCALE_AVODAH);
@@ -21378,6 +21520,240 @@ async function checkPersistentImmutableAssetCache() {
     assert.equal(await worker.request(VENDOR), undefined, 'the legacy host worker must not answer requests');
   }
   console.log(`  PASS  public/sw.js ${CURRENT}: persistent ${IMMUTABLE} survives deploys, prunes safely, rejects bad responses & clears on the legacy host`);
+}
+
+/** As much of IndexedDB as the geometry cache uses, in memory. Values are cloned in and out, as a browser does. */
+function memoryIndexedDb() {
+  const databases = new Map();
+  const request = (tx, run) => {
+    const req = {};
+    if (tx) tx.open++;
+    setImmediate(() => {
+      req.result = run();
+      req.onsuccess?.();
+      if (tx) setImmediate(() => { if (!--tx.open) tx.oncomplete?.(); });
+    });
+    return req;
+  };
+  const connect = (stores) => ({
+    objectStoreNames: { contains: (name) => stores.has(name) },
+    createObjectStore(name) { stores.set(name, new Map()); return this.transaction().objectStore(name); },
+    close() {},
+    transaction() {
+      const tx = { open: 0 };
+      tx.objectStore = (name) => {
+        const rows = stores.get(name);
+        return {
+          get: (key) => request(tx, () => structuredClone(rows.get(key))),
+          getAll: () => request(tx, () => [...rows.values()].map((row) => structuredClone(row))),
+          put: (row) => { const copy = structuredClone(row); return request(tx, () => { rows.set(copy.key, copy); }); },
+          delete: (key) => request(tx, () => { rows.delete(key); }),
+          clear: () => request(tx, () => { rows.clear(); }),
+        };
+      };
+      return tx;
+    },
+  });
+  return {
+    databases,
+    open(name) {
+      const req = {};
+      setImmediate(() => {
+        const fresh = !databases.has(name);
+        if (fresh) databases.set(name, new Map());
+        req.result = connect(databases.get(name));
+        if (fresh) req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+}
+
+/** Speedup #5: the masonry of an earlier visit is the same as newly built masonry, in every byte and every mark. */
+async function checkArchitectureGeometryCache(vite) {
+  console.log('\nMasonry of the Third Temple kept between visits (IndexedDB)');
+  const T = await import('three');
+  const pool = await vite.ssrLoadModule('/src/engine/geometryWorkerPool.ts');
+  const { buildJerusalemTerrain } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+  const { sourceIdOf } = await vite.ssrLoadModule('/src/engine/sourceTags.ts');
+  const { buildTempleArchitecture, buildTempleArchitectureAsync, prefetchArchitectureGeometry } = await vite.ssrLoadModule('/src/builders/templeArchitecture.ts');
+  for (const file of ['src/builders/templeArchitecture.ts', 'src/engine/geometryWorkerPool.ts']) {
+    assert.ok(!/\.transfer\(/.test(fs.readFileSync(path.join(ROOT, file), 'utf8')), `${file} must never detach a buffer`);
+  }
+
+  const saved = ['document', 'indexedDB'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+    ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+    : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })), set: () => true });
+  const define = (name, value) => Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  define('document', { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) });
+  const idb = memoryIndexedDb();
+  // Processor time, because other work on the machine makes the clock useless.
+  const timed = async (run) => {
+    const start = process.cpuUsage();
+    const module = await run();
+    const { user, system } = process.cpuUsage(start);
+    return { module, ms: (user + system) / 1000 };
+  };
+  const library = (quality) => createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, quality);
+  const low = library('low'), high = library('high');
+  const terrain = buildJerusalemTerrain(new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant' ? () => ({ material: new T.MeshStandardMaterial(), dispose() {} })
+    : key === 'syncLinked' ? () => {} : new T.MeshStandardMaterial()) }), new Proxy({}, { get: () => ({ value: new T.Vector3(0, 1, 0) }) }), { keepClear: () => false });
+  const stored = () => [...(idb.databases.get(pool.ARCH_DB_NAME)?.get('metadata')?.values() ?? [])];
+  const until = async (done) => { for (let i = 0; i < 400 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 5)); };
+
+  /** Assert that two groups are alike in every object, buffer and material, and share buffers and materials alike. */
+  const alike = (a, b) => {
+    const pairs = new Map();
+    const twin = (x, y, where) => {
+      if (pairs.has(x)) assert.equal(pairs.get(x), y, `${where} must be shared by the same objects`);
+      else assert.ok(![...pairs.values()].includes(y), `${where} must not be shared by more objects`);
+      const first = !pairs.has(x);
+      pairs.set(x, y);
+      return first;
+    };
+    const bytes = ({ array }) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
+    let objects = 0, size = 0;
+    const visit = (x, y, path) => {
+      const where = `${path}/${x.name}`;
+      objects++;
+      assert.equal(y.constructor, x.constructor, `${where}: class`);
+      for (const key of ['name', 'castShadow', 'receiveShadow', 'visible', 'frustumCulled', 'renderOrder', 'matrixAutoUpdate', 'count']) assert.equal(y[key], x[key], `${where}: ${key}`);
+      assert.equal(y.layers.mask, x.layers.mask, `${where}: layers`);
+      assert.deepEqual(y.matrix.elements, x.matrix.elements, `${where}: matrix`);
+      const { sunbeamMaterial: _a, ...marks } = x.userData;
+      const { sunbeamMaterial: _b, ...marks2 } = y.userData;
+      assert.deepEqual(marks2, marks, `${where}: userData`);
+      assert.deepEqual([y.spans, y.sources], [x.spans, x.sources], `${where}: source entries`);
+      if (x.isMesh && twin(x.geometry, y.geometry, `${where}: geometry`)) {
+        const [g, h] = [x.geometry, y.geometry];
+        assert.deepEqual(Object.keys(h.attributes), Object.keys(g.attributes), `${where}: attributes`);
+        for (const [name, from] of [...Object.entries(g.attributes), ['index', g.index]]) {
+          const to = name === 'index' ? h.index : h.getAttribute(name);
+          if (!from) { assert.ok(!to, `${where}: must stay without index`); continue; }
+          assert.equal(to.array.constructor, from.array.constructor, `${where}: type of ${name}`);
+          assert.deepEqual([to.itemSize, to.normalized, to.count, to.usage], [from.itemSize, from.normalized, from.count, from.usage], `${where}: layout of ${name}`);
+          assert.ok(bytes(to).equals(bytes(from)), `${where}: ${name} must be the same in every byte`);
+          size += from.array.byteLength;
+        }
+        assert.deepEqual([h.groups, h.boundingBox, h.boundingSphere, h.name, h.drawRange], [g.groups, g.boundingBox, g.boundingSphere, g.name, g.drawRange], `${where}: bounds and groups`);
+      }
+      if (x.isInstancedMesh) {
+        assert.ok(bytes(y.instanceMatrix).equals(bytes(x.instanceMatrix)), `${where}: placements`);
+        assert.deepEqual(y.boundingSphere, x.boundingSphere, `${where}: sphere of the placements`);
+      }
+      if (x.isMesh && x.material.name !== 'architecture shadow' && twin(x.material, y.material, `${where}: material`)) {
+        for (const key of ['type', 'name', 'defines', 'vertexColors', 'side', 'roughness', 'metalness', 'envMapIntensity']) assert.deepEqual(y.material[key], x.material[key], `${where}: material ${key}`);
+        if (x.material.color) assert.ok(y.material.color.equals(x.material.color), `${where}: material colour`);
+      }
+      assert.equal(y.children.length, x.children.length, `${where}: children`);
+      x.children.forEach((child, i) => visit(child, y.children[i], where));
+    };
+    visit(a, b, '');
+    return { objects, size };
+  };
+
+  try {
+    // Without IndexedDB, or without the hash of a built chunk, nothing is read, and the plain call works.
+    delete globalThis.indexedDB;
+    await prefetchArchitectureGeometry({ buildId: 'a' });
+    define('indexedDB', idb);
+    await prefetchArchitectureGeometry();
+    assert.equal(idb.databases.size, 0, 'Source files on a development server must not use the cache');
+
+    // First visit: built, then written later. What the page does with the placements meanwhile is not written.
+    await prefetchArchitectureGeometry({ buildId: 'a', saveDelay: 20 });
+    const miss = { module: buildTempleArchitecture(low) };
+    const moved = [];
+    miss.module.group.traverse((o) => { if (o.isInstancedMesh && o.count) moved.push([o, o.instanceMatrix.array.slice()]); });
+    for (const [o] of moved) o.instanceMatrix.array.fill(7);
+    assert.equal(stored().length, 0, 'The build must not wait for the disk');
+    await until(() => stored().length);
+    for (const [o, was] of moved) o.instanceMatrix.array.set(was);
+    assert.equal(stored().length, 1, 'The masonry must be written after the build');
+    assert.equal(stored()[0].meta.appVersion, pool.ARCH_BUILDER_VERSION);
+    miss.module.group.traverse((o) => { if (o.isMesh) for (const { array } of Object.values(o.geometry.attributes)) assert.ok(!array.buffer.detached, `${o.name}: buffer detached by the write`); });
+
+    // Second visit, with another quality tier: the key leaves the tier out, so the record must fit it as well.
+    await prefetchArchitectureGeometry({ buildId: 'a', saveDelay: 0 });
+    const hit = { module: buildTempleArchitecture(high) };
+    const { objects, size } = alike(miss.module.group, hit.module.group);
+    assert.ok(objects > 400 && size > 4e7, `Only ${objects} objects and ${size} bytes were compared`);
+
+    // A damaged record is not used. The masonry is built and written again.
+    const quiet = console.warn;
+    const warned = [];
+    console.warn = (...args) => warned.push(args[0]);
+    try {
+      const rows = idb.databases.get(pool.ARCH_DB_NAME).get('geometries');
+      const [record] = rows.values();
+      const { attributes } = record.geometries[0];
+      attributes[0].buffer = attributes[0].buffer.slice(0, 12);
+      const { createdAt: written } = stored()[0];
+      const mended = await buildTempleArchitectureAsync(low, { buildId: 'a', saveDelay: 0 });
+      await until(() => stored()[0].createdAt > written);
+      assert.ok(warned.length === 1 && stored()[0].createdAt > written, 'A damaged record must be reported and replaced');
+      alike(miss.module.group, mended.group);
+      mended.dispose();
+    } finally {
+      console.warn = quiet;
+    }
+    // A click finds the same source entry, on merged masonry and on ornaments.
+    const found = new Set();
+    const ray = new T.Raycaster();
+    for (const { module } of [miss, hit]) module.group.updateMatrixWorld(true);
+    for (let i = 0; i < 60; i++) {
+      ray.set(new T.Vector3(-120 + i * 3.7, 90, Math.sin(i * 2.3) * 100), new T.Vector3(Math.sin(i) * 0.5, -1, Math.cos(i * 1.7) * 0.5).normalize());
+      const [a, b] = [miss, hit].map(({ module }) => {
+        const [first] = ray.intersectObject(module.group, true);
+        return first && { name: first.object.name, source: sourceIdOf(first.object), distance: first.distance, face: first.faceIndex, instance: first.instanceId };
+      });
+      assert.deepEqual(b, a, `Ray ${i} must meet the same stone`);
+      if (a) found.add(a.source);
+    }
+    assert.ok(found.size >= 5, `The rays met only ${[...found]}`);
+
+    // Textures that arrive later reach restored masonry through its palette.
+    const limestone = [];
+    const map = new T.Texture();
+    hit.module.group.traverse((o) => { if (o.isMesh && o.material.name.startsWith(high.jerusalemLimestone.name)) limestone.push(o.material); });
+    high.jerusalemLimestone.map = map;
+    hit.module.syncMaterials();
+    assert.ok(limestone.length > 0 && limestone.every((material) => material.map === map), 'Restored masonry must take textures that arrive later');
+
+    // On graded ground the stream and its boulders are laid anew, and the restored masonry still equals a fresh build.
+    const bed = ({ group }) => Buffer.from(group.getObjectByName('stream-bed-and-banks').geometry.getAttribute('position').array.slice().buffer);
+    const before = bed(hit.module);
+    terrain.setModernAerial(null, null, true);
+    await prefetchArchitectureGeometry({ buildId: 'a', saveDelay: 0 });
+    // The library has painted its textures by now, so the times are those of the geometry.
+    const { module: graded, ms: restoring } = await timed(() => buildTempleArchitecture(low));
+    await prefetchArchitectureGeometry({ buildId: 'a', saveDelay: 0 });
+    const { module: fresh, ms: building } = await timed(() => buildTempleArchitectureAsync(low, { cache: false }));
+    assert.ok(restoring < building / 3, `Restoring took ${restoring.toFixed(0)} ms and building ${building.toFixed(0)} ms`);
+    alike(fresh.group, graded.group);
+    assert.ok(!bed(graded).equals(before), 'This check needs ground that differs from that of the first visit');
+    terrain.setModernAerial(null, null, false);
+
+    // Another build of the app neither reads this record nor keeps it.
+    const next = await timed(() => buildTempleArchitectureAsync(low, { buildId: 'b', saveDelay: 0 }));
+    assert.ok(next.ms > building / 3, 'Code that has changed must build its own masonry');
+    await until(() => stored()[0]?.meta.bucket === 'b');
+    assert.deepEqual(stored().map(({ meta }) => meta.bucket), ['b'], 'Masonry of an older build must be deleted');
+
+    for (const module of [miss.module, hit.module, graded, fresh, next.module]) module.dispose();
+    console.log(`  PASS  ${objects} objects & ${(size / 1e6).toFixed(1)} MB alike in every byte across tier and terrain; built in ${building.toFixed(0)} ms, restored in ${restoring.toFixed(0)} ms`);
+  } finally {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+    terrain.dispose();
+    low.dispose();
+    high.dispose();
+  }
 }
 
 main().catch((err) => {

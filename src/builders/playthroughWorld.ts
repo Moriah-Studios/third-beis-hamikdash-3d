@@ -25,6 +25,7 @@ import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
+import { bystanderVerb } from '../data/i18n';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
 import type { QualityPreset } from '../engine/scene';
 import { createSculptedAnimalManager, type SculptedAnimalTarget, type SculptedOverlayAttachment } from './sculptedAnimalLoader';
@@ -59,6 +60,9 @@ export interface ScreenCallout {
   readonly text: BilingualText;
   readonly speaker: BilingualText;
   readonly opacity: number;
+  /** The overlay takes the words of the other languages from the bystander, or from its greeting reply of this index. */
+  readonly bystander?: JourneyBystander;
+  readonly greetReplyIdx?: number;
 }
 
 export interface PlaythroughWorldState {
@@ -1727,6 +1731,7 @@ interface LiveParticle {
 // Controller Implementation
 // ---------------------------------------------------------------------------
 
+/** Each locale pack holds the same replies in the same order, as `ptUi.greetReplies`. */
 const GREET_REPLIES: readonly BilingualText[] = [
   { en: '“Shalom aleichem!”', he: '״שלום עליכם!״' },
   { en: '“Bruchim ha’ba’im!”', he: '״ברוכים הבאים!״' },
@@ -1797,7 +1802,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     readonly hitBox: THREE.Mesh;
     readonly beacon: { group: THREE.Group; ring: THREE.Mesh; diamond: THREE.Mesh };
     greetTimer: number;
-    greetReply?: BilingualText;
+    greetReplyIdx?: number;
     callout?: { -readonly [K in keyof ScreenCallout]: ScreenCallout[K] };
     nearby?: { info: InteractableInfo; distAmos: number };
   }
@@ -1974,7 +1979,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         const d = Math.hypot(n.info.posAmos[0] - feetAmos[0], n.info.posAmos[2] - feetAmos[2]);
         if (d < 28) {
           n.greetTimer = 2.8;
-          n.greetReply = GREET_REPLIES[replied % GREET_REPLIES.length]!;
+          n.greetReplyIdx = replied % GREET_REPLIES.length;
           replied++;
         }
       }
@@ -2184,11 +2189,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
           id: b.id,
           kind: 'bystander',
           name: b.name,
-          verb: b.tactileAction
-            ? b.tactileAction.label
-            : b.kind === 'tablet'
-              ? { en: 'Inspect', he: 'עיין בכתובת' }
-              : { en: 'Speak with', he: 'שוחח עם' },
+          verb: bystanderVerb(b),
           posAmos,
           interactRadius: 8.5,
           bystander: b,
@@ -2543,8 +2544,9 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   const getVisibleCallouts = (camera: THREE.Camera, width: number, height: number, feetAmos: Vec3): ScreenCallout[] => {
     callouts.length = 0;
     for (const n of nodes) {
-      const text = n.greetTimer > 0 && n.greetReply
-        ? n.greetReply
+      const replyIdx = n.greetTimer > 0 ? n.greetReplyIdx : undefined;
+      const text = replyIdx !== undefined
+        ? GREET_REPLIES[replyIdx]!
         : n.info.bystander?.ambientCallout ?? null;
       if (!text) continue;
       const dist = Math.hypot(n.info.posAmos[0] - feetAmos[0], n.info.posAmos[2] - feetAmos[2]);
@@ -2556,10 +2558,11 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const sx = (projScratch.x * 0.5 + 0.5) * width;
       const sy = (-projScratch.y * 0.5 + 0.5) * height;
       if (sx < 60 || sx > width - 60 || sy < 90 || sy > height - 90) continue;
-      const callout = n.callout ??= { id: n.info.id, x: sx, y: sy, text, speaker: n.info.name, opacity: 1 };
+      const callout = n.callout ??= { id: n.info.id, x: sx, y: sy, text, speaker: n.info.name, opacity: 1, bystander: n.info.bystander };
       callout.x = sx;
       callout.y = sy;
       callout.text = text;
+      callout.greetReplyIdx = replyIdx;
       callout.opacity = Math.min(1, Math.max(0.25, 1 - (dist / maxD) * 0.65));
       callouts.push(callout);
       if (callouts.length >= 2) break;

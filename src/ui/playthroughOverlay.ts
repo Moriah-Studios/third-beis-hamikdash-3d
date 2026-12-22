@@ -18,7 +18,7 @@
 import { recordPlaythroughCompleted } from '../data/progressStore';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { baseLang, getLocalePlaythroughs, getLocaleSourceTitle, getLocalizedSource, isExtraLang, type Lang } from '../data/i18n';
+import { areHebrewSourcesLoaded, areLocaleSourcesLoaded, baseLang, ensureHebrewSources, ensureLocaleSources, getLocalePlaythroughs, getLocaleSourceTitle, getLocalizedSource, isExtraLang, localizeBystander, localizeBystanderDirection, type Lang, type LocalizedBystander } from '../data/i18n';
 import type { LocalePlaythroughUi } from '../data/locales/types';
 import type { SourceEntry } from '../data/sources';
 import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
@@ -44,6 +44,7 @@ import {
   resolveStepLayout,
   SHEEP_CANDIDATES,
   SHEEP_INSPECTION_GUIDE,
+  type BystanderDirection,
   type JourneyBystander,
   type PlayerPropId,
   type StepWorldLayout,
@@ -424,6 +425,29 @@ export function createPlaythroughOverlay(
   const actorNameText = (): string => locInter()?.actorName ?? current().interaction.actorName[baseLang(lang)];
   const actionVerbText = (): string => locInter()?.actionVerb ?? current().interaction.actionVerb[baseLang(lang)];
   const greetingText = (): string => locInter()?.greeting ?? current().interaction.greeting[baseLang(lang)];
+  // The callout and the prompt read this in every frame, so the text of each bystander is kept until the language, its pack or the era changes.
+  const bystanderTexts = new Map<JourneyBystander, LocalizedBystander>();
+  let bystanderTextsLang: Lang | null = null;
+  let bystanderTextsEra: TempleEraId | null = null;
+  let bystanderTextsPack: ReturnType<typeof locPt> = null;
+  const bystanderText = (b: JourneyBystander): LocalizedBystander => {
+    const pack = locPt();
+    if (bystanderTextsLang !== lang || bystanderTextsEra !== era || bystanderTextsPack !== pack) {
+      bystanderTexts.clear();
+      bystanderTextsLang = lang;
+      bystanderTextsEra = era;
+      bystanderTextsPack = pack;
+    }
+    let text = bystanderTexts.get(b);
+    if (!text) bystanderTexts.set(b, text = localizeBystander(b, lang, era));
+    return text;
+  };
+  const directionText = (dir: BystanderDirection): string =>
+    localizeBystanderDirection(dir, lang, actorNameText(), actionVerbText());
+  const targetNameText = (info: InteractableInfo): string =>
+    info.kind === 'station' ? actorNameText() : info.bystander ? bystanderText(info.bystander).name : info.name[baseLang(lang)];
+  const targetVerbText = (info: InteractableInfo): string =>
+    info.kind === 'station' ? actionVerbText() : info.bystander ? bystanderText(info.bystander).verb : info.verb[baseLang(lang)];
   const landmarkTitleText = (entry: SourceEntry): string =>
     (isExtraLang(lang) ? getLocaleSourceTitle(lang, entry.id) : undefined) ?? (baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn);
 
@@ -441,7 +465,8 @@ export function createPlaythroughOverlay(
       return { text: `${landmarkTitleText(inspectedLandmark)}. ${loc.summary}`, lang: hasLocTitle && hasLocSummary ? lang : eff };
     }
     if (openBystander && !stationOpen && mode !== 'story') {
-      return { text: `${openBystander.name[eff]}. ${openBystander.speech[eff]}`, lang: eff };
+      const b = bystanderText(openBystander);
+      return { text: `${b.name}. ${b.speech}`, lang: b.spokenLang };
     }
     if (mode === 'story' || stationOpen) {
       const { step } = current();
@@ -952,14 +977,15 @@ export function createPlaythroughOverlay(
 
     // Bystander / Tactile Surroundings conversation & live directions card
     if (openBystander && !stationOpen && mode !== 'story') {
-      const b = openBystander;
-      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
+      const b = bystanderText(openBystander);
+      const { sourceId } = openBystander;
+      const dir = getBystanderDirection(openBystander, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
       setElHidden(card, false);
-      announce(b.name[eff]);
+      announce(b.name);
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
-            <span class="pt-role">${esc(b.role[eff])}</span>
+            <span class="pt-role">${esc(b.role)}</span>
           </div>
           <div class="pt-head-btns">
             ${speakBtnHtml()}
@@ -967,18 +993,18 @@ export function createPlaythroughOverlay(
             <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(ui?.keepWalking ?? (isHe ? 'חזור להליכה' : 'Keep Walking'))}</button>
           </div>
         </div>
-        <h3 class="pt-title">${esc(b.name[eff])}</h3>
-        <p class="pt-body">${esc(b.speech[eff])}</p>
-        ${b.tactileAction ? (
+        <h3 class="pt-title">${esc(b.name)}</h3>
+        <p class="pt-body">${esc(b.speech)}</p>
+        ${b.tactileLabel && b.tactileResult ? (
           bystanderTactileDone
-            ? `<div class="pt-feedback is-ok"><p class="pt-fb-text">${esc(b.tactileAction.result[eff])}</p></div>`
-            : `<div class="pt-footer" style="margin-bottom:8px"><button type="button" class="pt-btn pt-btn-primary" data-pt-tactile>${esc(b.tactileAction.label[eff])}</button></div>`
+            ? `<div class="pt-feedback is-ok"><p class="pt-fb-text">${esc(b.tactileResult)}</p></div>`
+            : `<div class="pt-footer" style="margin-bottom:8px"><button type="button" class="pt-btn pt-btn-primary" data-pt-tactile>${esc(b.tactileLabel)}</button></div>`
         ) : ''}
-        ${dir ? `<p class="pt-dir-box">${esc(dir[eff])}</p>` : ''}
+        ${dir ? `<p class="pt-dir-box">${esc(directionText(dir))}</p>` : ''}
         <div class="pt-fb-foot">
-          <span class="pt-cite">${esc(b.citation[eff])}</span>
+          <span class="pt-cite">${esc(b.citation)}</span>
           <div class="pt-head-btns">
-            ${b.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${b.sourceId}">${esc(ui?.sources ?? (isHe ? 'למקורות' : 'Sources'))}</button>` : ''}
+            ${sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${sourceId}">${esc(ui?.sources ?? (isHe ? 'למקורות' : 'Sources'))}</button>` : ''}
             ${dir ? `<button type="button" class="pt-btn pt-btn-primary pt-btn-sm" data-pt-follow-dir>${esc(ui?.followDir ?? (isHe ? 'צעד לפי ההכוונה' : 'Follow Directions'))}</button>` : ''}
           </div>
         </div>
@@ -1311,6 +1337,14 @@ export function createPlaythroughOverlay(
     announcer.textContent = '';
     renderAll();
     focusAction();
+    // The texts of the sources load with the sources drawer. Without them this card would show English, or Hebrew in Yiddish.
+    const heMissing = baseLang(lang) === 'he' && !areHebrewSourcesLoaded();
+    const packMissing = isExtraLang(lang) && !areLocaleSourcesLoaded(lang);
+    if (heMissing || packMissing) {
+      void Promise.allSettled([heMissing ? ensureHebrewSources() : null, packMissing ? ensureLocaleSources(lang) : null]).then(() => {
+        if (inspectedLandmark === entry) renderCard();
+      });
+    }
   };
 
   const runQuickAction = (act: string): void => {
@@ -1406,8 +1440,8 @@ export function createPlaythroughOverlay(
     setElHidden(interactBtn, !showPill);
     if (showPill && nearest) {
       const { info } = nearest;
-      const pillVerb = info.kind === 'station' ? actionVerbText() : info.verb[baseLang(lang)];
-      const pillName = info.kind === 'station' ? actorNameText() : info.name[baseLang(lang)];
+      const pillVerb = targetVerbText(info);
+      const pillName = targetNameText(info);
       const pillText = ui
         ? (isTouchDevice() || !ui.pressEToPrefix
           ? `• ${pillVerb} — ${pillName}`
@@ -1436,8 +1470,10 @@ export function createPlaythroughOverlay(
       el.style.opacity = c.opacity.toFixed(2);
       const station = c.id === 'station';
       const eff = baseLang(lang);
-      const txt = station ? greetingText() : c.text[eff];
-      const spk = station ? actorNameText() : c.speaker[eff];
+      const own = c.bystander && bystanderText(c.bystander);
+      const reply = c.greetReplyIdx === undefined ? undefined : ptUi()?.greetReplies[c.greetReplyIdx];
+      const txt = station ? greetingText() : (reply ?? (c.greetReplyIdx === undefined ? own?.ambientCallout : undefined) ?? c.text[eff]);
+      const spk = station ? actorNameText() : (own?.name ?? c.speaker[eff]);
       if (el.dataset.lastTxt !== txt) {
         el.dataset.lastTxt = txt;
         el.innerHTML = `<span class="pt-callout-name">${esc(spk)}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
@@ -1778,16 +1814,16 @@ export function createPlaythroughOverlay(
       );
     } else if (openBystander && !stationOpen) {
       panelMode = 'bystander';
-      const b = openBystander;
-      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
-      heading = `${b.name[eff]} · ${b.role[eff]}`;
-      body = b.speech[eff];
-      extraNote = dir ? dir[eff] : b.citation[eff];
-      if (b.tactileAction && bystanderTactileDone) {
-        feedback = { ok: true, text: b.tactileAction.result[eff], citation: b.citation[eff] };
+      const b = bystanderText(openBystander);
+      const dir = getBystanderDirection(openBystander, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
+      heading = `${b.name} · ${b.role}`;
+      body = b.speech;
+      extraNote = dir ? directionText(dir) : b.citation;
+      if (b.tactileResult && bystanderTactileDone) {
+        feedback = { ok: true, text: b.tactileResult, citation: b.citation };
       }
-      if (b.tactileAction && !bystanderTactileDone) {
-        buttons.push({ action: 'tactile', label: b.tactileAction.label[eff], accent: 'gold' });
+      if (b.tactileLabel && !bystanderTactileDone) {
+        buttons.push({ action: 'tactile', label: b.tactileLabel, accent: 'gold' });
       }
       if (dir) {
         buttons.push({ action: 'teleport_station', label: ui?.vrTeleport ?? (isHe ? 'השתגר ליעד הבא' : 'Teleport to Station'), accent: 'green' });
@@ -1923,13 +1959,13 @@ export function createPlaythroughOverlay(
       heading = `${actionVerbText()} — ${actorNameText()}`;
       body = st.title;
       extraNote = nearestTarget
-        ? `${ui?.vrNearby ?? (isHe ? 'קרוב ליעד: ' : 'Nearby: ')}${nearestTarget.info.kind === 'station' ? actorNameText() : nearestTarget.info.name[eff]}`
+        ? `${ui?.vrNearby ?? (isHe ? 'קרוב ליעד: ' : 'Nearby: ')}${targetNameText(nearestTarget.info)}`
         : `${st.location} · ${distText}`;
       if (nearestTarget) {
         buttons.push({
           action: 'interact_nearest',
           label: ui
-            ? `${nearestTarget.info.kind === 'station' ? actionVerbText() : nearestTarget.info.verb[eff]} — ${nearestTarget.info.kind === 'station' ? actorNameText() : nearestTarget.info.name[eff]}`
+            ? `${targetVerbText(nearestTarget.info)} — ${targetNameText(nearestTarget.info)}`
             : isHe
               ? formatInteractHe(nearestTarget.info.verb.he, nearestTarget.info.name.he)
               : `${nearestTarget.info.verb.en} — ${nearestTarget.info.name.en}`,
