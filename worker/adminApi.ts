@@ -1,3 +1,4 @@
+import type { EmailSendResult } from './emailService';
 import type { D1Database, ReviewerIdentity } from './index';
 
 export const ADMIN_PATH = '/admin';
@@ -26,6 +27,16 @@ export interface AdminApiDeps {
   ): Promise<boolean>;
   allowedOrigins: ReadonlySet<string>;
   readBody(request: Request, maxBytes?: number): Promise<string>;
+  sendFeedbackReply(opts: {
+    to: string;
+    name: string;
+    subject: string;
+    replyText: string;
+    originalTitle: string;
+    publicIssueUrl?: string;
+    replyTo?: string;
+  }): Promise<EmailSendResult>;
+  isEmailConfigured(): boolean;
   json(data: unknown, status?: number, extra?: Record<string, string>): Response;
 }
 
@@ -76,12 +87,18 @@ interface RawFeedbackRow {
   page_url: string;
   status: string;
   created_at: string;
+  last_replied_at?: string;
+  last_reply_subject?: string;
+  last_reply_body?: string;
+  replied_by?: string;
 }
 
 const VALID_FILTERS = new Set(['all', 'opted_in', 'verified', 'unverified', 'google', 'password', 'admins']);
 const VALID_FEEDBACK_STATUSES = new Set(['open', 'replied', 'archived']);
-const VALID_FEEDBACK_FILTERS = new Set(['all', 'open', 'replied', 'archived', 'signed_in']);
+const VALID_FEEDBACK_FILTERS = new Set(['all', 'open', 'replied', 'archived', 'with_email', 'signed_in']);
 const FEEDBACK_ITEM_RE = /^\/api\/admin\/feedback\/(\d+)$/;
+const FEEDBACK_REPLY_RE = /^\/api\/admin\/feedback\/(\d+)\/reply$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const FEEDBACK_CONTACTS_DDL = [
   `CREATE TABLE IF NOT EXISTS feedback_contacts (
@@ -99,10 +116,21 @@ const FEEDBACK_CONTACTS_DDL = [
     era TEXT NOT NULL DEFAULT '',
     page_url TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'replied', 'archived')),
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_replied_at TEXT NOT NULL DEFAULT '',
+    last_reply_subject TEXT NOT NULL DEFAULT '',
+    last_reply_body TEXT NOT NULL DEFAULT '',
+    replied_by TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_contacts_status_created ON feedback_contacts(status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_contacts_email ON feedback_contacts(email)`,
+] as const;
+
+const FEEDBACK_REPLY_ALTER_DDL = [
+  "ALTER TABLE feedback_contacts ADD COLUMN last_replied_at TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE feedback_contacts ADD COLUMN last_reply_subject TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE feedback_contacts ADD COLUMN last_reply_body TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE feedback_contacts ADD COLUMN replied_by TEXT NOT NULL DEFAULT ''",
 ] as const;
 
 function isMissingMigration0006Error(error: unknown): boolean {
@@ -116,14 +144,31 @@ function isMissingFeedbackTableError(error: unknown): boolean {
   return /feedback_contacts/i.test(msg) && /no such table/i.test(msg);
 }
 
-/** Ensure `feedback_contacts` exists so personal feedback delivery works immediately even before migration 0007 is applied manually. */
+function isMissingReplyColumnError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /last_replied_at|last_reply_subject|last_reply_body|replied_by/i.test(msg)
+    && /no such column|has no column/i.test(msg);
+}
+
+/** Ensure `feedback_contacts` exists so feedback delivery works immediately even before migrations 0007/0008 are applied manually. */
 export async function ensureFeedbackContactsTable(db: D1Database): Promise<void> {
   for (const sql of FEEDBACK_CONTACTS_DDL) {
     await db.prepare(sql).run();
   }
 }
 
-/** Persist private feedback submitter details & signed-in account email for the `/admin` console. */
+async function ensureFeedbackReplyColumns(db: D1Database): Promise<void> {
+  for (const sql of FEEDBACK_REPLY_ALTER_DDL) {
+    try {
+      await db.prepare(sql).run();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (!/duplicate column/i.test(msg)) throw error;
+    }
+  }
+}
+
+/** Persist feedback submission (and optional personal info / signed-in account email) for the `/admin` console. */
 export async function recordFeedbackContact(db: D1Database, entry: FeedbackContactInsert): Promise<boolean> {
   const insert = async (): Promise<void> => {
     await db.prepare(
@@ -152,7 +197,7 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
     return true;
   } catch (error) {
     if (!isMissingFeedbackTableError(error)) {
-      console.error('feedback: failed to store private contact in D1', error);
+      console.error('feedback: failed to store feedback record in D1', error);
       return false;
     }
     try {
@@ -168,7 +213,6 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
 
 function escapeCsvCell(raw: string | number | boolean | null | undefined): string {
   const s = raw == null ? '' : String(raw);
-  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
   return safe;
@@ -215,6 +259,8 @@ function buildFeedbackFilterClause(filter: string, q: string): { whereSql: strin
   if (VALID_FEEDBACK_STATUSES.has(filter)) {
     conds.push('f.status = ?');
     bindings.push(filter);
+  } else if (filter === 'with_email') {
+    conds.push("(f.email <> '' OR f.account_email <> '')");
   } else if (filter === 'signed_in') {
     conds.push("f.account_email <> ''");
   }
@@ -346,18 +392,22 @@ async function queryFeedbackWithStats(
   limit: number,
   offset: number,
 ): Promise<{
-  stats: { total: number; open: number; replied: number; archived: number; signedIn: number };
+  stats: { total: number; open: number; replied: number; archived: number; withEmail: number; signedIn: number };
   totalMatching: number;
   items: RawFeedbackRow[];
 }> {
-  const runQueries = async () => {
+  const runQueries = async (includeReplyCols: boolean) => {
     const { whereSql, bindings } = buildFeedbackFilterClause(filter, q);
+    const replyCols = includeReplyCols
+      ? ', f.last_replied_at, f.last_reply_subject, f.last_reply_body, f.replied_by'
+      : '';
     const [statsRow, countRow, listRes] = await Promise.all([
       db.prepare(
         `SELECT COUNT(*) AS total,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_cnt,
                 SUM(CASE WHEN status = 'replied' THEN 1 ELSE 0 END) AS replied_cnt,
                 SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END) AS archived_cnt,
+                SUM(CASE WHEN email <> '' OR account_email <> '' THEN 1 ELSE 0 END) AS with_email_cnt,
                 SUM(CASE WHEN account_email <> '' THEN 1 ELSE 0 END) AS signed_in_cnt
          FROM feedback_contacts`,
       ).first<{
@@ -365,12 +415,13 @@ async function queryFeedbackWithStats(
         open_cnt: number | null;
         replied_cnt: number | null;
         archived_cnt: number | null;
+        with_email_cnt: number | null;
         signed_in_cnt: number | null;
       }>(),
       db.prepare(`SELECT COUNT(*) AS c FROM feedback_contacts f ${whereSql}`).bind(...bindings).first<{ c: number }>(),
       db.prepare(
         `SELECT f.id, f.user_id, f.name, f.email, f.account_email, f.category, f.title, f.excerpt,
-                f.public_issue_number, f.public_issue_url, f.source_id, f.era, f.page_url, f.status, f.created_at
+                f.public_issue_number, f.public_issue_url, f.source_id, f.era, f.page_url, f.status, f.created_at${replyCols}
          FROM feedback_contacts f
          ${whereSql}
          ORDER BY f.created_at DESC, f.id DESC
@@ -383,6 +434,7 @@ async function queryFeedbackWithStats(
         open: Number(statsRow?.open_cnt ?? 0),
         replied: Number(statsRow?.replied_cnt ?? 0),
         archived: Number(statsRow?.archived_cnt ?? 0),
+        withEmail: Number(statsRow?.with_email_cnt ?? 0),
         signedIn: Number(statsRow?.signed_in_cnt ?? 0),
       },
       totalMatching: Number(countRow?.c ?? 0),
@@ -391,15 +443,25 @@ async function queryFeedbackWithStats(
   };
 
   try {
-    return await runQueries();
+    return await runQueries(true);
   } catch (error) {
-    if (!isMissingFeedbackTableError(error)) throw error;
-    await ensureFeedbackContactsTable(db);
-    return {
-      stats: { total: 0, open: 0, replied: 0, archived: 0, signedIn: 0 },
-      totalMatching: 0,
-      items: [],
-    };
+    if (isMissingFeedbackTableError(error)) {
+      await ensureFeedbackContactsTable(db);
+      return {
+        stats: { total: 0, open: 0, replied: 0, archived: 0, withEmail: 0, signedIn: 0 },
+        totalMatching: 0,
+        items: [],
+      };
+    }
+    if (isMissingReplyColumnError(error)) {
+      try {
+        await ensureFeedbackReplyColumns(db);
+        return await runQueries(true);
+      } catch {
+        return await runQueries(false);
+      }
+    }
+    throw error;
   }
 }
 
@@ -410,9 +472,9 @@ export async function handleAdminUsersApi(
   deps: AdminApiDeps,
 ): Promise<Response> {
   const headers = adminNoStoreHeaders();
-  const isMutation = request.method === 'PATCH' || request.method === 'DELETE';
+  const isMutation = request.method === 'POST' || request.method === 'PATCH' || request.method === 'DELETE';
   if (request.method !== 'GET' && !isMutation) {
-    return deps.json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'GET, PATCH, DELETE' });
+    return deps.json({ ok: false, error: 'method_not_allowed' }, 405, { ...headers, Allow: 'GET, POST, PATCH, DELETE' });
   }
   if (isMutation) {
     const origin = request.headers.get('Origin');
@@ -515,6 +577,7 @@ export async function handleAdminUsersApi(
     return deps.json({
       ok: true,
       adminEmail: reviewer.email,
+      emailSendingConfigured: deps.isEmailConfigured(),
       stats: result.stats,
       totalMatching: result.totalMatching,
       limit,
@@ -535,6 +598,10 @@ export async function handleAdminUsersApi(
         pageUrl: f.page_url || '',
         status: f.status || 'open',
         createdAt: f.created_at || '',
+        lastRepliedAt: f.last_replied_at || '',
+        lastReplySubject: f.last_reply_subject || '',
+        lastReplyBody: f.last_reply_body || '',
+        repliedBy: f.replied_by || '',
       })),
     }, 200, headers);
   }
@@ -544,7 +611,7 @@ export async function handleAdminUsersApi(
     const filter = VALID_FEEDBACK_FILTERS.has(rawFilter) ? rawFilter : 'all';
     const result = await queryFeedbackWithStats(db, filter, '', 10_000, 0);
     const lines = [
-      ['id', 'created_at', 'status', 'name', 'email', 'account_email', 'category', 'title', 'public_issue_number', 'public_issue_url', 'era', 'source_id', 'excerpt'].join(','),
+      ['id', 'created_at', 'status', 'name', 'email', 'account_email', 'category', 'title', 'public_issue_number', 'public_issue_url', 'era', 'source_id', 'details', 'last_replied_at', 'replied_by'].join(','),
       ...result.items.map((f) => [
         escapeCsvCell(f.id),
         escapeCsvCell(f.created_at || ''),
@@ -559,6 +626,8 @@ export async function handleAdminUsersApi(
         escapeCsvCell(f.era || ''),
         escapeCsvCell(f.source_id || ''),
         escapeCsvCell(f.excerpt || ''),
+        escapeCsvCell(f.last_replied_at || ''),
+        escapeCsvCell(f.replied_by || ''),
       ].join(',')),
     ];
     return new Response(`${lines.join('\r\n')}\r\n`, {
@@ -566,9 +635,109 @@ export async function handleAdminUsersApi(
       headers: {
         ...headers,
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="mikdash-feedback-contacts.csv"',
+        'Content-Disposition': 'attachment; filename="mikdash-feedback.csv"',
       },
     });
+  }
+
+  const replyMatch = FEEDBACK_REPLY_RE.exec(url.pathname);
+  if (replyMatch && request.method === 'POST') {
+    const id = Number(replyMatch[1]);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return deps.json({ ok: false, error: 'invalid_id' }, 400, headers);
+    }
+    const raw = await deps.readBody(request, 16_384);
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return deps.json({ ok: false, error: 'invalid_json' }, 400, headers);
+    }
+    const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    const subject = typeof obj.subject === 'string'
+      ? obj.subject.replace(/[\r\n\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 180)
+      : '';
+    const message = typeof obj.message === 'string'
+      ? obj.message.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, 8000)
+      : '';
+    if (!message) {
+      return deps.json({ ok: false, error: 'empty_message' }, 400, headers);
+    }
+
+    let row: RawFeedbackRow | null = null;
+    try {
+      row = await db.prepare(
+        `SELECT id, name, email, account_email, title, public_issue_url
+         FROM feedback_contacts WHERE id = ? LIMIT 1`,
+      ).bind(id).first<RawFeedbackRow>();
+    } catch (error) {
+      if (isMissingFeedbackTableError(error)) return deps.json({ ok: false, error: 'not_found' }, 404, headers);
+      throw error;
+    }
+    if (!row) {
+      return deps.json({ ok: false, error: 'not_found' }, 404, headers);
+    }
+
+    const to = (row.email || row.account_email || '').trim().toLowerCase();
+    if (!to || !EMAIL_RE.test(to)) {
+      return deps.json({ ok: false, error: 'no_recipient_email' }, 400, headers);
+    }
+
+    const finalSubject = subject || `Re: ${row.title || 'Your feedback'} · The Third Beis HaMikdash`;
+    const ALLOWED_REPLY_TO = new Set(['info@mikdash.app', 'feedback@mikdash.app']);
+    const requestedReplyTo = typeof obj.replyTo === 'string' ? obj.replyTo.trim().toLowerCase() : '';
+    const replyTo = ALLOWED_REPLY_TO.has(requestedReplyTo) ? requestedReplyTo : 'info@mikdash.app';
+    const sent = await deps.sendFeedbackReply({
+      to,
+      name: row.name || '',
+      subject: finalSubject,
+      replyText: message,
+      originalTitle: row.title || '',
+      publicIssueUrl: row.public_issue_url || '',
+      replyTo,
+    });
+    if (!sent.sent) {
+      const status = sent.reason === 'email_not_configured' ? 503 : 502;
+      return deps.json({ ok: false, error: sent.reason ?? 'email_delivery_failed' }, status, headers);
+    }
+
+    const repliedAt = new Date().toISOString();
+    const saveReply = async (): Promise<void> => {
+      await db.prepare(
+        `UPDATE feedback_contacts
+         SET status = 'replied',
+             last_replied_at = ?,
+             last_reply_subject = ?,
+             last_reply_body = ?,
+             replied_by = ?
+         WHERE id = ?`,
+      ).bind(repliedAt, finalSubject, message, reviewer.email, id).run();
+    };
+    try {
+      await saveReply();
+    } catch (error) {
+      if (isMissingReplyColumnError(error)) {
+        try {
+          await ensureFeedbackReplyColumns(db);
+          await saveReply();
+        } catch {
+          await db.prepare("UPDATE feedback_contacts SET status = 'replied' WHERE id = ?").bind(id).run();
+        }
+      } else {
+        throw error;
+      }
+    }
+
+    return deps.json({
+      ok: true,
+      id,
+      to,
+      replyTo,
+      subject: finalSubject,
+      status: 'replied',
+      repliedAt,
+      repliedBy: reviewer.email,
+    }, 200, headers);
   }
 
   const itemMatch = FEEDBACK_ITEM_RE.exec(url.pathname);

@@ -20824,6 +20824,20 @@ async function checkAdminUsersDashboard(vite) {
     assert.equal(signedInFb.status, 200);
     assert.equal(ghCalls.length, 2);
     assert.ok(!ghCalls[1].body.body.includes('guest@example.com'), 'Public GitHub issue must NEVER leak signed-in user email');
+
+    // (c) Completely anonymous feedback (NO name, NO email, NO session) STILL lands in /admin console
+    const bareAnonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.73' },
+      body: JSON.stringify({
+        category: 'torah',
+        title: 'Anonymous source note',
+        details: 'Full anonymous feedback body should appear in /admin.',
+        context: { era: 'Mishkan' },
+      }),
+    }), fbEnv);
+    assert.equal(bareAnonFb.status, 200);
+    assert.equal(ghCalls.length, 3);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -20833,29 +20847,71 @@ async function checkAdminUsersDashboard(vite) {
   assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/feedback', { headers: { Cookie: userCookie } }), env)).status, 403);
   assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/feedback/export.csv', { headers: { Cookie: userCookie } }), env)).status, 403);
 
-  // Admin lists both records, verifies signed-in email was recorded, tests PATCH/DELETE + CSRF + formula-safe CSV
+  // Admin lists all 3 records (with email, signed-in, and completely anonymous)
   const fbListRes = await worker.fetch(new Request('https://mikdash.app/api/admin/feedback', { headers: { Cookie: adminCookie } }), env);
   assert.equal(fbListRes.status, 200);
   const fbList = await fbListRes.json();
   assert.equal(fbList.ok, true);
-  assert.equal(fbList.stats.total, 2);
-  assert.equal(fbList.stats.open, 2);
+  assert.equal(fbList.stats.total, 3);
+  assert.equal(fbList.stats.open, 3);
+  assert.equal(fbList.stats.withEmail, 2);
   assert.equal(fbList.stats.signedIn, 1);
   const signedInRec = fbList.items.find((r) => r.title === 'Add Mizbeach diagram');
   const anonRec = fbList.items.find((r) => r.title === 'Gate texture flickers');
+  const bareAnonRec = fbList.items.find((r) => r.title === 'Anonymous source note');
   assert.ok(signedInRec && signedInRec.accountEmail === 'guest@example.com' && signedInRec.email === 'guest@example.com', 'Logged-in feedback must record account email');
   assert.ok(anonRec && anonRec.email === 'visitor@example.org' && anonRec.publicIssueNumber === 701, 'Anonymous feedback contact must link to public issue');
+  assert.ok(bareAnonRec && bareAnonRec.email === '' && bareAnonRec.excerpt.includes('Full anonymous feedback body'), 'Feedback without email must still appear in /admin');
+
+  // Admin reply via Cloudflare Email Service: Reply-To defaults to info@mikdash.app, supports feedback@mikdash.app, rejects spoofed/non-admin/no-email
+  const sentEmails = [];
+  const emailEnv = { ...env, EMAIL: { async send(msg) { sentEmails.push(msg); } }, EMAIL_FROM: 'noreply@mikdash.app' };
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${signedInRec.id}/reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: userCookie },
+    body: JSON.stringify({ subject: 'Hi', message: 'Denied' }),
+  }), emailEnv)).status, 403);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${bareAnonRec.id}/reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+    body: JSON.stringify({ subject: 'Hi', message: 'Cannot email anonymous' }),
+  }), emailEnv)).status, 400);
+  assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${signedInRec.id}/reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+    body: JSON.stringify({ subject: 'Thanks!', message: 'We added the Mizbeach diagram.', replyTo: 'feedback@mikdash.app' }),
+  }), env)).status, 503, 'Missing EMAIL binding must return 503 email_not_configured');
+  const replyRes = await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${signedInRec.id}/reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+    body: JSON.stringify({ subject: 'Thanks!', message: 'We added the Mizbeach diagram.', replyTo: 'feedback@mikdash.app' }),
+  }), emailEnv);
+  assert.equal(replyRes.status, 200);
+  const replyJson = await replyRes.json();
+  assert.equal(replyJson.to, 'guest@example.com');
+  assert.equal(replyJson.replyTo, 'feedback@mikdash.app');
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].to, 'guest@example.com');
+  assert.equal(sentEmails[0].replyTo?.email, 'feedback@mikdash.app');
+  // Spoofed replyTo falls back to info@mikdash.app
+  const spoofRes = await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}/reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+    body: JSON.stringify({ subject: 'Fixed!', message: 'Resolved.', replyTo: 'evil@attacker.test' }),
+  }), emailEnv);
+  assert.equal(spoofRes.status, 200);
+  assert.equal(sentEmails[1].replyTo?.email, 'info@mikdash.app');
 
   // Cross-origin PATCH is blocked (403); same-origin PATCH updates status; CSV neutralizes formula; DELETE removes record
   assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Cookie: adminCookie },
-    body: JSON.stringify({ status: 'replied' }),
+    body: JSON.stringify({ status: 'archived' }),
   }), env)).status, 403);
   assert.equal((await worker.fetch(new Request(`https://mikdash.app/api/admin/feedback/${anonRec.id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
-    body: JSON.stringify({ status: 'replied' }),
+    body: JSON.stringify({ status: 'archived' }),
   }), env)).status, 200);
   const fbCsvRes = await worker.fetch(new Request('https://mikdash.app/api/admin/feedback/export.csv', { headers: { Cookie: adminCookie } }), env);
   assert.equal(fbCsvRes.status, 200);
@@ -20867,7 +20923,7 @@ async function checkAdminUsersDashboard(vite) {
     headers: { Origin: 'https://mikdash.app', Cookie: adminCookie },
   }), env)).status, 200);
   const afterDel = await (await worker.fetch(new Request('https://mikdash.app/api/admin/feedback', { headers: { Cookie: adminCookie } }), env)).json();
-  assert.equal(afterDel.stats.total, 1);
+  assert.equal(afterDel.stats.total, 2);
 
   // 4. Wiring checks: wrangler.jsonc, sw.js bypass, vite.config.ts offline-manifest exclusion, era veil & UI/UX process gate
   const wranglerJson = JSON.parse(read('wrangler.jsonc'));

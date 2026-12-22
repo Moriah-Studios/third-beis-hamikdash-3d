@@ -231,3 +231,60 @@ export async function sendProjectUpdateEmail(
     },
   });
 }
+
+export async function sendAdminFeedbackReplyEmail(
+  env: EmailEnv,
+  opts: {
+    to: string;
+    name: string;
+    subject: string;
+    replyText: string;
+    originalTitle: string;
+    publicIssueUrl?: string;
+    replyTo?: string;
+  },
+): Promise<EmailSendResult> {
+  const safeName = safeGreetingName(opts.name);
+  const cleanSubject = opts.subject.replace(/[\r\n\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 180)
+    || `Re: ${opts.originalTitle || 'Your feedback'} · The Third Beis HaMikdash`;
+  const cleanReply = opts.replyText.replace(/\r\n?/g, '\n').trim();
+  const paragraphsHtml = cleanReply
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 12px;">${escapeHtml(p).replace(/\n/g, '<br />')}</p>`)
+    .join('');
+  const ctaUrl = opts.publicIssueUrl && /^https?:\/\//i.test(opts.publicIssueUrl)
+    ? opts.publicIssueUrl
+    : 'https://mikdash.app/';
+  const ctaLabel = opts.publicIssueUrl && /^https?:\/\//i.test(opts.publicIssueUrl)
+    ? 'View Public Report'
+    : 'Open The Third Beis HaMikdash';
+  const html = renderEmailLayout({
+    preheader: cleanReply.slice(0, 140),
+    heading: opts.originalTitle ? `Re: ${opts.originalTitle}` : 'Reply to your feedback',
+    greeting: `Shalom ${safeName},`,
+    bodyHtml: paragraphsHtml,
+    ctaLabel,
+    ctaUrl,
+    footnote:
+      'You are receiving this email in direct response to feedback you submitted on mikdash.app. You can reply directly to this message to continue the conversation.',
+  });
+  const textLines = [
+    `Shalom ${safeName},`,
+    '',
+    cleanReply,
+    '',
+    `${ctaLabel}: ${ctaUrl}`,
+    '',
+    '— The Third Beis HaMikdash 3D (mikdash.app)',
+  ];
+  const replyToAddr = opts.replyTo?.trim();
+  return deliver(env, {
+    to: opts.to,
+    subject: cleanSubject,
+    html,
+    text: textLines.join('\n'),
+    ...(replyToAddr && replyToAddr.includes('@')
+      ? { replyTo: { email: replyToAddr, name: 'The Third Beis HaMikdash Team' } }
+      : {}),
+  });
+}

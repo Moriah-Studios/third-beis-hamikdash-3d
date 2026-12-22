@@ -162,6 +162,149 @@ body {
   background: rgba(240, 138, 122, 0.14);
 }
 
+.adm-banner.is-ok {
+  border-color: rgba(121, 210, 156, 0.48);
+  background: rgba(121, 210, 156, 0.12);
+  color: #c9f5db;
+}
+
+.adm-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-replied-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--adm-ok);
+}
+
+.adm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 4, 7, 0.78);
+  overscroll-behavior: contain;
+}
+
+.adm-modal-backdrop[hidden] {
+  display: none;
+}
+
+.adm-modal {
+  width: min(600px, 100%);
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 22px;
+  border: 1px solid var(--adm-hair);
+  border-radius: 14px;
+  background: var(--adm-card);
+  color: var(--adm-ivory);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.adm-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--adm-hair);
+}
+
+.adm-modal-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.adm-reply-meta {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--adm-dim);
+}
+
+.adm-reply-meta strong {
+  color: var(--adm-ivory);
+}
+
+.adm-reply-orig,
+.adm-reply-prev {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-hair);
+  border-radius: 8px;
+  background: var(--adm-card-alt);
+}
+
+.adm-reply-orig-label {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--adm-gold);
+  margin-bottom: 4px;
+}
+
+.adm-reply-orig-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--adm-ivory);
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.adm-reply-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.adm-field-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--adm-dim);
+}
+
+.adm-field-full {
+  width: 100%;
+}
+
+.adm-input,
+.adm-textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--adm-hair);
+  border-radius: 8px;
+  background: var(--adm-bg);
+  color: var(--adm-ivory);
+  font: 400 14px/1.45 inherit;
+}
+
+.adm-input {
+  min-height: 44px;
+}
+
+.adm-textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.adm-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .adm-kicker {
   margin: 0 0 4px;
   font-size: 12px;

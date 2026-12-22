@@ -52,6 +52,10 @@ interface AdminFeedbackRow {
   pageUrl: string;
   status: 'open' | 'replied' | 'archived';
   createdAt: string;
+  lastRepliedAt: string;
+  lastReplySubject: string;
+  lastReplyBody: string;
+  repliedBy: string;
 }
 
 interface AdminFeedbackStats {
@@ -59,6 +63,7 @@ interface AdminFeedbackStats {
   open: number;
   replied: number;
   archived: number;
+  withEmail: number;
   signedIn: number;
 }
 
@@ -66,6 +71,7 @@ interface AdminFeedbackResponse {
   ok: boolean;
   error?: string;
   adminEmail?: string;
+  emailSendingConfigured?: boolean;
   stats?: AdminFeedbackStats;
   totalMatching?: number;
   limit?: number;
@@ -75,7 +81,7 @@ interface AdminFeedbackResponse {
 
 type AdminTab = 'users' | 'feedback';
 type UserFilter = 'all' | 'opted_in' | 'verified' | 'unverified' | 'google' | 'password' | 'admins';
-type FeedbackFilter = 'all' | 'open' | 'replied' | 'archived' | 'signed_in';
+type FeedbackFilter = 'all' | 'open' | 'replied' | 'archived' | 'with_email' | 'signed_in';
 
 const USER_FILTERS: ReadonlyArray<{ id: UserFilter; label: string }> = [
   { id: 'all', label: 'All' },
@@ -92,7 +98,8 @@ const FEEDBACK_FILTERS: ReadonlyArray<{ id: FeedbackFilter; label: string }> = [
   { id: 'open', label: 'Open' },
   { id: 'replied', label: 'Replied' },
   { id: 'archived', label: 'Archived' },
-  { id: 'signed_in', label: 'Signed-In Users' },
+  { id: 'with_email', label: 'With Email' },
+  { id: 'signed_in', label: 'Signed-In' },
 ];
 
 const PAGE_SIZE = 50;
@@ -158,15 +165,22 @@ function mountAdmin(): void {
   let userSearchTimer: number | undefined;
   let userFetchToken = 0;
 
-  // Feedback contacts state
+  // Feedback state
   let fbQuery = '';
   let fbFilter: FeedbackFilter = 'all';
   let fbOffset = 0;
   let fbLoading = true;
   let fbError = '';
+  let fbStatusNotice = '';
   let fbData: AdminFeedbackResponse | null = null;
   let fbSearchTimer: number | undefined;
   let fbFetchToken = 0;
+
+  // Reply modal state
+  let replyTarget: AdminFeedbackRow | null = null;
+  let replySending = false;
+  let replyError = '';
+  let lastTriggerEl: HTMLElement | null = null;
 
   const shell = el('div', { class: 'adm-shell' });
   const headerSub = el('p', { class: 'adm-sub' }, 'Loading administrator session…');
@@ -184,7 +198,7 @@ function mountAdmin(): void {
       'div',
       {},
       el('p', { class: 'adm-kicker' }, 'The Third Beis HaMikdash 3D · Admin Console'),
-      el('h1', {}, 'Users & Feedback Contacts'),
+      el('h1', {}, 'Users & Feedback'),
       headerSub,
     ),
     el(
@@ -196,7 +210,7 @@ function mountAdmin(): void {
     ),
   );
 
-  // Top-level tabs: Users | Feedback Contacts
+  // Top-level tabs: User Accounts | Feedback
   const usersCountBadge = el('span', { class: 'adm-tab-badge' }, '0');
   const fbOpenBadge = el('span', { class: 'adm-tab-badge is-gold' }, '0');
   const tabUsersBtn = el(
@@ -222,7 +236,7 @@ function mountAdmin(): void {
       'aria-selected': String(activeTab === 'feedback'),
       'aria-controls': 'adm-panel-feedback',
     },
-    'Feedback Contacts ',
+    'Feedback ',
     fbOpenBadge,
   );
   const tabList = el('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': 'Admin sections' }, tabUsersBtn, tabFeedbackBtn);
@@ -361,16 +375,16 @@ function mountAdmin(): void {
   );
 
   // -------------------------------------------------------------------------
-  // Panel 2: Feedback Contacts (private submitter info + logged-in account email)
+  // Panel 2: All Feedback (anonymous + contact info + signed-in + email reply)
   // -------------------------------------------------------------------------
   const fbBannerSlot = el('div', {});
-  const fbStatsGrid = el('section', { class: 'adm-stats', 'aria-label': 'Feedback contact totals' });
+  const fbStatsGrid = el('section', { class: 'adm-stats', 'aria-label': 'Feedback totals' });
 
   const fbSearchInput = el('input', {
     type: 'search',
     class: 'adm-search',
-    placeholder: 'Search by name, email, subject, or #issue…',
-    'aria-label': 'Search feedback contacts',
+    placeholder: 'Search by name, email, subject, details, or #issue…',
+    'aria-label': 'Search feedback submissions',
   });
   fbSearchInput.addEventListener('input', () => {
     fbQuery = fbSearchInput.value.trim();
@@ -379,7 +393,7 @@ function mountAdmin(): void {
     fbSearchTimer = window.setTimeout(() => { void loadFeedback(); }, 220);
   });
 
-  const fbFilterRow = el('div', { class: 'adm-filters', role: 'group', 'aria-label': 'Filter feedback contacts' });
+  const fbFilterRow = el('div', { class: 'adm-filters', role: 'group', 'aria-label': 'Filter feedback' });
   const fbFilterButtons = new Map<FeedbackFilter, HTMLButtonElement>();
   for (const item of FEEDBACK_FILTERS) {
     const btn = el('button', {
@@ -404,8 +418,8 @@ function mountAdmin(): void {
   const fbExportLink = el('a', {
     class: 'adm-link-btn adm-btn-primary',
     href: '/api/admin/feedback/export.csv',
-    download: 'mikdash-feedback-contacts.csv',
-  }, 'Export Contacts CSV');
+    download: 'mikdash-feedback.csv',
+  }, 'Export Feedback CSV');
 
   const fbToolbar = el(
     'div',
@@ -428,7 +442,7 @@ function mountAdmin(): void {
           'tr',
           {},
           el('th', { scope: 'col' }, 'Submitter'),
-          el('th', { scope: 'col' }, 'Report & Linked Issue'),
+          el('th', { scope: 'col' }, 'Feedback & Linked Issue'),
           el('th', { scope: 'col' }, 'Status'),
           el('th', { scope: 'col' }, 'Received'),
           el('th', { scope: 'col' }, 'Actions'),
@@ -465,8 +479,213 @@ function mountAdmin(): void {
     fbPager,
   );
 
+  // -------------------------------------------------------------------------
+  // Reply Modal (sends via Cloudflare Email Service with Reply-To: info@ or feedback@)
+  // -------------------------------------------------------------------------
+  const replyModalBackdrop = el('div', { class: 'adm-modal-backdrop', hidden: '' });
+  const replyModalCard = el('div', {
+    class: 'adm-modal',
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-labelledby': 'adm-reply-title',
+  });
+  const replyTitleEl = el('h2', { id: 'adm-reply-title' }, 'Reply to Feedback');
+  const replyCloseBtn = el('button', { type: 'button', class: 'adm-btn', 'aria-label': 'Close reply dialog' }, 'Close');
+  const replyMetaEl = el('div', { class: 'adm-reply-meta' });
+  const replyOriginalEl = el('div', { class: 'adm-reply-orig' });
+  const replyPrevEl = el('div', { class: 'adm-reply-prev' });
+  const replyErrorSlot = el('div', {});
+
+  const replyToSelect = el(
+    'select',
+    { id: 'adm-reply-to', class: 'adm-select adm-field-full' },
+    el('option', { value: 'info@mikdash.app' }, 'info@mikdash.app'),
+    el('option', { value: 'feedback@mikdash.app' }, 'feedback@mikdash.app'),
+  );
+  const replySubjectInput = el('input', {
+    id: 'adm-reply-subject',
+    type: 'text',
+    class: 'adm-input adm-field-full',
+    maxlength: '180',
+    required: '',
+  });
+  const replyBodyInput = el('textarea', {
+    id: 'adm-reply-body',
+    class: 'adm-textarea adm-field-full',
+    rows: '6',
+    maxlength: '8000',
+    placeholder: 'Write your reply…',
+    required: '',
+  });
+  const replySendBtn = el('button', { type: 'submit', class: 'adm-btn adm-btn-primary' }, 'Send Email Reply');
+  const replyMailtoFallback = el('a', { class: 'adm-link-btn', href: '#' }, 'Open in Mail App');
+  const replyCancelBtn = el('button', { type: 'button', class: 'adm-btn' }, 'Cancel');
+
+  const replyForm = el(
+    'form',
+    { class: 'adm-reply-form' },
+    el('label', { class: 'adm-field-label', for: 'adm-reply-to' }, 'Reply-To address'),
+    replyToSelect,
+    el('label', { class: 'adm-field-label', for: 'adm-reply-subject' }, 'Subject'),
+    replySubjectInput,
+    el('label', { class: 'adm-field-label', for: 'adm-reply-body' }, 'Message'),
+    replyBodyInput,
+    replyErrorSlot,
+    el('div', { class: 'adm-modal-actions' }, replySendBtn, replyMailtoFallback, replyCancelBtn),
+  );
+
+  replyModalCard.append(
+    el('div', { class: 'adm-modal-head' }, replyTitleEl, replyCloseBtn),
+    replyMetaEl,
+    replyOriginalEl,
+    replyPrevEl,
+    replyForm,
+  );
+  replyModalBackdrop.append(replyModalCard);
+
+  function closeReplyModal(): void {
+    replyTarget = null;
+    replySending = false;
+    replyError = '';
+    replyModalBackdrop.hidden = true;
+    lastTriggerEl?.focus();
+    lastTriggerEl = null;
+  }
+
+  function openReplyModal(item: AdminFeedbackRow, trigger: HTMLElement): void {
+    const recipient = (item.email || item.accountEmail).trim();
+    if (!recipient) return;
+    replyTarget = item;
+    replySending = false;
+    replyError = '';
+    lastTriggerEl = trigger;
+
+    replyTitleEl.textContent = `Reply to ${item.name || recipient}`;
+    replyMetaEl.replaceChildren(
+      el('div', {}, el('strong', {}, 'To: '), item.name ? `${item.name} <${recipient}>` : recipient),
+      item.publicIssueNumber
+        ? el('div', {}, el('strong', {}, 'Linked Issue: '), `#${item.publicIssueNumber} — ${item.title}`)
+        : el('div', {}, el('strong', {}, 'Topic: '), item.title || '—'),
+    );
+    replyOriginalEl.replaceChildren(
+      el('div', { class: 'adm-reply-orig-label' }, 'Original feedback'),
+      el('p', { class: 'adm-reply-orig-text' }, item.excerpt || '(No details provided)'),
+    );
+    if (item.lastRepliedAt) {
+      replyPrevEl.hidden = false;
+      replyPrevEl.replaceChildren(
+        el('div', { class: 'adm-reply-orig-label' }, `Previous reply (${fmtDateTime(item.lastRepliedAt)}${item.repliedBy ? ` by ${item.repliedBy}` : ''})`),
+        el('p', { class: 'adm-reply-orig-text' }, item.lastReplyBody || item.lastReplySubject),
+      );
+    } else {
+      replyPrevEl.hidden = true;
+      replyPrevEl.replaceChildren();
+    }
+
+    replySubjectInput.value = `Re: ${item.title || 'Your feedback'} · The Third Beis HaMikdash`;
+    replyBodyInput.value = '';
+    replyMailtoFallback.setAttribute(
+      'href',
+      `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(replySubjectInput.value)}`,
+    );
+    renderReplyState();
+    replyModalBackdrop.hidden = false;
+    replyBodyInput.focus();
+  }
+
+  function renderReplyState(): void {
+    replyErrorSlot.replaceChildren();
+    if (replyError) {
+      replyErrorSlot.append(el('div', { class: 'adm-banner is-err', role: 'alert' }, replyError));
+    } else if (fbData && fbData.emailSendingConfigured === false) {
+      replyErrorSlot.append(
+        el(
+          'div',
+          { class: 'adm-banner', role: 'status' },
+          'Cloudflare Email Service is not enabled on this environment yet. You can still use "Open in Mail App", or run ',
+          el('code', {}, 'npx wrangler email sending enable mikdash.app'),
+          '.',
+        ),
+      );
+    }
+    replySendBtn.disabled = replySending;
+    replySendBtn.textContent = replySending ? 'Sending…' : 'Send Email Reply';
+  }
+
+  replySubjectInput.addEventListener('input', () => {
+    if (!replyTarget) return;
+    const recipient = (replyTarget.email || replyTarget.accountEmail).trim();
+    replyMailtoFallback.setAttribute(
+      'href',
+      `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(replySubjectInput.value)}&body=${encodeURIComponent(replyBodyInput.value)}`,
+    );
+  });
+  replyBodyInput.addEventListener('input', () => {
+    if (!replyTarget) return;
+    const recipient = (replyTarget.email || replyTarget.accountEmail).trim();
+    replyMailtoFallback.setAttribute(
+      'href',
+      `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(replySubjectInput.value)}&body=${encodeURIComponent(replyBodyInput.value)}`,
+    );
+  });
+
+  replyCloseBtn.addEventListener('click', closeReplyModal);
+  replyCancelBtn.addEventListener('click', closeReplyModal);
+  replyModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === replyModalBackdrop) closeReplyModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !replyModalBackdrop.hidden) {
+      e.preventDefault();
+      closeReplyModal();
+    }
+  });
+
+  replyForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!replyTarget || replySending) return;
+    const subject = replySubjectInput.value.trim();
+    const message = replyBodyInput.value.trim();
+    const replyTo = replyToSelect.value;
+    if (!message) {
+      replyError = 'Please write a reply message before sending.';
+      renderReplyState();
+      return;
+    }
+    replySending = true;
+    replyError = '';
+    renderReplyState();
+    const targetId = replyTarget.id;
+    const targetEmail = (replyTarget.email || replyTarget.accountEmail).trim();
+    void fetch(`/api/admin/feedback/${targetId}/reply`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ subject, message, replyTo }),
+    })
+      .then(async (res) => {
+        const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !body?.ok) {
+          replyError = body?.error === 'email_not_configured'
+            ? 'Email sending is not enabled on this Cloudflare Worker yet. Use "Open in Mail App" below, or enable Email Sending in Wrangler.'
+            : (body?.error ? `Could not send reply (${body.error}).` : `Could not send reply (HTTP ${res.status}).`);
+          replySending = false;
+          renderReplyState();
+          return;
+        }
+        fbStatusNotice = `Reply sent to ${targetEmail} (Reply-To: ${replyTo}).`;
+        closeReplyModal();
+        await loadFeedback();
+      })
+      .catch(() => {
+        replyError = 'Network error while sending reply.';
+        replySending = false;
+        renderReplyState();
+      });
+  });
+
   const mainEl = el('main', { id: 'adm-main', tabindex: '-1' }, tabList, usersPanel, feedbackPanel);
-  shell.append(head, mainEl);
+  shell.append(head, mainEl, replyModalBackdrop);
   root.replaceChildren(shell);
 
   function renderTabs(): void {
@@ -561,40 +780,47 @@ function mountAdmin(): void {
     fbBannerSlot.replaceChildren();
     if (fbError) {
       fbBannerSlot.append(el('div', { class: 'adm-banner is-err', role: 'alert' }, fbError));
+    } else if (fbStatusNotice) {
+      fbBannerSlot.append(el('div', { class: 'adm-banner is-ok', role: 'status' }, fbStatusNotice));
     }
 
     const st = fbData?.stats;
     fbStatsGrid.replaceChildren(
-      statCard('Total Contacts', st ? String(st.total) : '—'),
+      statCard('Total Feedback', st ? String(st.total) : '—'),
       statCard('Open', st ? String(st.open) : '—'),
       statCard('Replied', st ? String(st.replied) : '—'),
-      statCard('Archived', st ? String(st.archived) : '—'),
-      statCard('Signed-In Submitters', st ? String(st.signedIn) : '—'),
+      statCard('With Email', st ? String(st.withEmail) : '—'),
+      statCard('Signed-In', st ? String(st.signedIn) : '—'),
     );
 
     fbTbody.replaceChildren();
     if (fbLoading && !fbData) {
-      fbTbody.append(el('tr', {}, el('td', { colspan: '5', class: 'adm-empty' }, 'Loading feedback contacts…')));
+      fbTbody.append(el('tr', {}, el('td', { colspan: '5', class: 'adm-empty' }, 'Loading feedback…')));
     } else if (!fbData?.items || fbData.items.length === 0) {
-      fbTbody.append(el('tr', {}, el('td', { colspan: '5', class: 'adm-empty' }, 'No feedback contact records match this filter.')));
+      fbTbody.append(el('tr', {}, el('td', { colspan: '5', class: 'adm-empty' }, 'No feedback submissions match this filter.')));
     } else {
       for (const item of fbData.items) {
+        const replyEmail = (item.email || item.accountEmail).trim();
         const submitterCell = el('td', {});
-        submitterCell.append(el('div', { class: 'adm-user-name' }, item.name || '—'));
-        if (item.email) {
-          submitterCell.append(
-            el('div', { class: 'adm-user-email' }, el('a', { class: 'adm-issue-link', href: `mailto:${item.email}` }, item.email)),
-          );
-        }
-        if (item.accountEmail) {
-          const same = item.accountEmail.toLowerCase() === item.email.toLowerCase();
-          submitterCell.append(
-            el(
-              'div',
-              { class: 'adm-badges' },
-              el('span', { class: 'adm-badge is-gold' }, same ? 'Signed-in account' : `Account: ${item.accountEmail}`),
-            ),
-          );
+        if (!item.name && !replyEmail) {
+          submitterCell.append(el('span', { class: 'adm-badge' }, 'Anonymous'));
+        } else {
+          submitterCell.append(el('div', { class: 'adm-user-name' }, item.name || '—'));
+          if (item.email) {
+            submitterCell.append(
+              el('div', { class: 'adm-user-email' }, el('a', { class: 'adm-issue-link', href: `mailto:${item.email}` }, item.email)),
+            );
+          }
+          if (item.accountEmail) {
+            const same = item.accountEmail.toLowerCase() === item.email.toLowerCase();
+            submitterCell.append(
+              el(
+                'div',
+                { class: 'adm-badges' },
+                el('span', { class: 'adm-badge is-gold' }, same ? 'Signed-in account' : `Account: ${item.accountEmail}`),
+              ),
+            );
+          }
         }
 
         const reportCell = el('td', {});
@@ -612,6 +838,11 @@ function mountAdmin(): void {
         if (item.excerpt) {
           reportCell.append(el('p', { class: 'adm-excerpt' }, item.excerpt));
         }
+        if (item.lastRepliedAt) {
+          reportCell.append(
+            el('div', { class: 'adm-replied-note' }, `Replied ${fmtDateTime(item.lastRepliedAt)}${item.repliedBy ? ` · ${item.repliedBy}` : ''}`),
+          );
+        }
 
         const statusSelect = el(
           'select',
@@ -627,12 +858,19 @@ function mountAdmin(): void {
           void updateFeedbackStatus(item.id, next).finally(() => { statusSelect.disabled = false; });
         });
 
+        const actionBtns = el('div', { class: 'adm-row-actions' });
+        if (replyEmail) {
+          const replyBtn = el('button', { type: 'button', class: 'adm-btn adm-btn-primary' }, item.lastRepliedAt ? 'Reply Again' : 'Reply');
+          replyBtn.addEventListener('click', () => openReplyModal(item, replyBtn));
+          actionBtns.append(replyBtn);
+        }
         const deleteBtn = el('button', { type: 'button', class: 'adm-btn adm-btn-danger' }, 'Delete');
         deleteBtn.addEventListener('click', () => {
-          if (!window.confirm(`Permanently delete private contact record #${item.id}?`)) return;
+          if (!window.confirm(`Permanently delete feedback record #${item.id}?`)) return;
           deleteBtn.disabled = true;
           void deleteFeedbackItem(item.id).finally(() => { deleteBtn.disabled = false; });
         });
+        actionBtns.append(deleteBtn);
 
         fbTbody.append(
           el(
@@ -642,7 +880,7 @@ function mountAdmin(): void {
             reportCell,
             el('td', {}, statusSelect),
             el('td', { class: 'adm-num', title: item.createdAt }, fmtDateTime(item.createdAt)),
-            el('td', {}, deleteBtn),
+            el('td', {}, actionBtns),
           ),
         );
       }
@@ -654,7 +892,7 @@ function mountAdmin(): void {
     const end = fbOffset + shown;
     fbPagerInfo.textContent = total === 0
       ? '0 records'
-      : `Showing ${start}–${end} of ${total} matching contact${total === 1 ? '' : 's'}`;
+      : `Showing ${start}–${end} of ${total} matching feedback record${total === 1 ? '' : 's'}`;
     fbPrevBtn.disabled = fbLoading || fbOffset <= 0;
     fbNextBtn.disabled = fbLoading || fbOffset + PAGE_SIZE >= total;
     fbRefreshBtn.disabled = fbLoading;
@@ -726,8 +964,8 @@ function mountAdmin(): void {
       const body = (await res.json().catch(() => null)) as AdminFeedbackResponse | null;
       if (!res.ok || !body?.ok) {
         fbError = body?.error === 'admin_required'
-          ? 'Administrator access is required to view feedback contacts.'
-          : (body?.error ? `Could not load feedback contacts (${body.error}).` : `Could not load feedback contacts (HTTP ${res.status}).`);
+          ? 'Administrator access is required to view feedback.'
+          : (body?.error ? `Could not load feedback (${body.error}).` : `Could not load feedback (HTTP ${res.status}).`);
         fbLoading = false;
         renderFeedback();
         return;
@@ -738,7 +976,7 @@ function mountAdmin(): void {
       renderFeedback();
     } catch {
       if (token !== fbFetchToken) return;
-      fbError = 'Network error while loading feedback contacts.';
+      fbError = 'Network error while loading feedback.';
       fbLoading = false;
       renderFeedback();
     }
@@ -772,13 +1010,13 @@ function mountAdmin(): void {
         headers: { Accept: 'application/json' },
       });
       if (!res.ok) {
-        fbError = `Could not delete contact record (HTTP ${res.status}).`;
+        fbError = `Could not delete feedback record (HTTP ${res.status}).`;
         renderFeedback();
         return;
       }
       await loadFeedback();
     } catch {
-      fbError = 'Network error while deleting feedback contact.';
+      fbError = 'Network error while deleting feedback record.';
       renderFeedback();
     }
   }

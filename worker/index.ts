@@ -33,6 +33,7 @@ import {
 } from './adminApi';
 import {
   isEmailConfigured,
+  sendAdminFeedbackReplyEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
   type SendEmailBinding,
@@ -401,6 +402,8 @@ export default {
         withinNamedRateLimit,
         allowedOrigins: allowedOrigins(env),
         readBody,
+        sendFeedbackReply: (opts) => sendAdminFeedbackReplyEmail(env, opts),
+        isEmailConfigured: () => isEmailConfigured(env),
         json,
       });
     }
@@ -500,57 +503,55 @@ async function handleFeedback(
     signedInIdentity = null;
   }
 
-  // Deliver optional name/email (and signed-in user's account email) privately to the /admin console (D1).
-  // Never included in the public GitHub issue.
+  let publicNumber: number | undefined;
+  let publicUrl = '';
+  try {
+    const created = (await upstream.json()) as { number?: unknown; html_url?: unknown };
+    if (typeof created.number === 'number') publicNumber = created.number;
+    if (typeof created.html_url === 'string') publicUrl = created.html_url;
+  } catch {
+    // Proceed even if response JSON could not be parsed.
+  }
+
+  // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console.
+  // Personal info (name, email, signed-in account email) is NEVER included in the public GitHub issue.
   const contactRequested = Boolean(report.name || report.email);
   const accountEmail = signedInIdentity?.email ?? '';
-  const shouldStorePrivate = contactRequested || Boolean(accountEmail);
+  const effectiveName = report.name || signedInIdentity?.name || '';
+  const effectiveEmail = report.email || accountEmail;
   let contactDelivered: boolean | undefined = contactRequested ? false : undefined;
-  if (shouldStorePrivate) {
-    let publicNumber: number | undefined;
-    let publicUrl = '';
-    try {
-      const created = (await upstream.json()) as { number?: unknown; html_url?: unknown };
-      if (typeof created.number === 'number') publicNumber = created.number;
-      if (typeof created.html_url === 'string') publicUrl = created.html_url;
-    } catch {
-      // Proceed even if response JSON could not be parsed.
-    }
 
-    const effectiveName = report.name || signedInIdentity?.name || '';
-    const effectiveEmail = report.email || accountEmail;
-    const excerpt = report.details.length > 600 ? `${report.details.slice(0, 600)}…` : report.details;
-
-    if (env.DB) {
-      let userId: number | null = null;
-      if (accountEmail) {
-        try {
-          const row = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-            .bind(accountEmail)
-            .first<{ id: number }>();
-          if (row && typeof row.id === 'number') userId = row.id;
-        } catch {
-          userId = null;
-        }
+  if (env.DB) {
+    let userId: number | null = null;
+    if (accountEmail) {
+      try {
+        const row = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
+          .bind(accountEmail)
+          .first<{ id: number }>();
+        if (row && typeof row.id === 'number') userId = row.id;
+      } catch {
+        userId = null;
       }
-      const saved = await recordFeedbackContact(env.DB, {
-        userId,
-        name: effectiveName,
-        email: effectiveEmail,
-        accountEmail,
-        category: report.category,
-        title: report.title,
-        excerpt,
-        publicIssueNumber: publicNumber ?? null,
-        publicIssueUrl: publicUrl,
-        sourceId: report.context.sourceId || '',
-        era: report.context.era || report.context.eraId || '',
-        pageUrl: report.context.pageUrl || '',
-      });
-      if (saved) contactDelivered = true;
     }
+    const saved = await recordFeedbackContact(env.DB, {
+      userId,
+      name: effectiveName,
+      email: effectiveEmail,
+      accountEmail,
+      category: report.category,
+      title: report.title,
+      excerpt: report.details,
+      publicIssueNumber: publicNumber ?? null,
+      publicIssueUrl: publicUrl,
+      sourceId: report.context.sourceId || '',
+      era: report.context.era || report.context.eraId || '',
+      pageUrl: report.context.pageUrl || '',
+    });
+    if (saved && contactRequested) contactDelivered = true;
+  }
 
-    // Optional secondary mirror ONLY if PRIVATE_GITHUB_REPO is explicitly configured in the environment.
+  // Optional secondary mirror ONLY if PRIVATE_GITHUB_REPO is explicitly configured and contact/account info exists.
+  if (contactRequested || accountEmail) {
     const configuredPrivateRepo = /^[\w.-]+\/[\w.-]+$/.test(env.PRIVATE_GITHUB_REPO ?? '')
       ? env.PRIVATE_GITHUB_REPO!
       : '';
@@ -578,7 +579,7 @@ async function handleFeedback(
           }),
         });
         if (priv.status === 201) {
-          contactDelivered = true;
+          if (contactRequested) contactDelivered = true;
         } else {
           console.error('feedback: private contact delivery answered', priv.status, (await priv.text().catch(() => '')).slice(0, 500));
         }
