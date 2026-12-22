@@ -21,7 +21,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, animationVisible,
+  AGX_LOOK_GLSL, CONTACT_REACH, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SUN_BOUNCE, animationVisible,
   createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
@@ -48,7 +48,7 @@ import type { TempleEraId } from '../data/eras';
 import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
-import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
+import { HOUSES, VisibilitySet, registerPatches, simplifyGeometry, indexGeometry, templeBoxToWorld } from './visibility';
 import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
 import { MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
 
@@ -168,25 +168,20 @@ patchChunk('lights_fragment_begin',
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }`);
 
-/**
- * A fire has size, but a point light does not: one metre from the great pyre it would be a hundred times as strong
- * as the sun. The light of each lamp levels off at this strength instead, and far away it stays as it was.
- */
-const NEAREST_LIGHT = 5;
+/** GLSL text of a list of numbers from the shared constants. */
+const glslVec3 = (v: readonly [number, number, number]): string => `vec3( ${v.map((n) => n.toFixed(3)).join(', ')} )`;
+
 patchChunk('lights_pars_begin',
   'light.color *= getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );',
   `light.color *= getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
-    light.color /= 1.0 + max( light.color.r, max( light.color.g, light.color.b ) ) / ${NEAREST_LIGHT.toFixed(1)};`);
+    light.color /= 1.0 + max( light.color.r, max( light.color.g, light.color.b ) ) / ${LAMP_LIGHT.nearest.toFixed(1)};`);
 
 /**
- * The fill lights of the rooms stand for light that golden walls throw back and forth. As points they would show in
- * polished gold as one hot spot on a dark ground. So most of their light comes from a wide part of the room: it
- * counts as indirect light, with no hard highlight, and the shade in hollows applies to it. It is paler than the
- * lamps, because part of it came in through the windows.
- *
- * In every era these lights have the decay 1.6, which nothing else has.
+ * The fill lights of the rooms. As points they would show in polished gold as one hot spot on a dark ground. So most
+ * of their light counts as indirect light, with no hard highlight, and the shade in hollows applies to it. It is
+ * paler than the lamps, because part of it came in through the windows. The numbers are in `LAMP_LIGHT`.
  */
-const ROOM_DECAY = 1.6;
+const ROOM_DECAY = LAMP_LIGHT.decay;
 /** How far the light of the Ulam falls outside at night, in metres: over the twelve steps and the court before them. */
 const ULAM_REACH = 26;
 patchChunk('lights_fragment_begin', 'IncidentLight directLight;', `IncidentLight directLight;
@@ -202,8 +197,8 @@ patchChunk('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance
     vec3 tbSunDirW = normalize( ( vec4( directionalLights[ 0 ].direction, 0.0 ) * viewMatrix ).xyz );
     vec3 tbAntiHoriz = normalize( vec3( - tbSunDirW.x, - 0.18, - tbSunDirW.z ) + vec3( 1e-4, 0.0, 0.0 ) );
     float tbBounceAmt = max( 0.0, dot( tbBounceW, tbAntiHoriz ) * 0.5 + 0.5 ) * ( 1.0 - abs( tbBounceW.y ) * 0.32 );
-    float tbSunScale = min( dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ), 5.5 );
-    irradiance += vec3( 1.0, 0.84, 0.62 ) * ( tbBounceAmt * tbSunScale * 0.072 );
+    float tbSunScale = min( dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ), ${SUN_BOUNCE.most.toFixed(1)} );
+    irradiance += ${glslVec3(SUN_BOUNCE.color)} * ( tbBounceAmt * tbSunScale * ${SUN_BOUNCE.share.toFixed(3)} );
   #endif`);
 patchChunk(
   'lights_fragment_begin',
@@ -238,12 +233,12 @@ patchChunk('lights_fragment_begin', /#pragma unroll_loop_start(?=\s+for \( int i
         || max( dot( geometryNormal, tbTo ), dot( geometryClearcoatNormal, tbTo ) ) > 0.0 ) ) {
         getPointLightInfo( pointLight, geometryPosition, directLight );
         if ( tbIsRoom ) {
-          vec3 tbRoom = directLight.color * vec3( 1.0, 1.24, 1.8 );
+          vec3 tbRoom = directLight.color * ${glslVec3(LAMP_LIGHT.tint)};
           float tbSide = 0.5 + 0.5 * dot( geometryNormal, directLight.direction );
           float tbLobe = 0.5 + 0.5 * dot( tbMirror, directLight.direction );
-          tbRoomDiffuse += tbRoom * ( 0.18 + 0.42 * tbSide );
-          tbRoomGloss += tbRoom * ( 0.04 + 0.74 * tbLobe * tbLobe * tbLobe + tbLow * vec3( 0.28, 0.21, 0.105 ) );
-          directLight.color *= 0.6;
+          tbRoomDiffuse += tbRoom * ( ${LAMP_LIGHT.diffuse[0].toFixed(3)} + ${LAMP_LIGHT.diffuse[1].toFixed(3)} * tbSide );
+          tbRoomGloss += tbRoom * ( ${LAMP_LIGHT.gloss[0].toFixed(3)} + ${LAMP_LIGHT.gloss[1].toFixed(3)} * tbLobe * tbLobe * tbLobe + tbLow * ${glslVec3(LAMP_LIGHT.floor)} );
+          directLight.color *= ${LAMP_LIGHT.direct.toFixed(3)};
         }
         if ( pointLight.color.b == 0.0 ) {
           float tbDown = dot( directLight.direction, viewMatrix[ 1 ].xyz );
@@ -285,6 +280,52 @@ patchChunk('shadowmap_pars_fragment', /vec2 texelSize = [\s\S]*?\) \* 0\.2;/, `v
         }`);
 
 /**
+ * Room probes. See SHARED_ROOM_PROBES: a reflected ray inside the Heichal or the Devir runs to the wall that it
+ * hits before the cube map is read. A wall close to the surface also shows sharper than a far one, because the cone
+ * of a rough reflection is still narrow there (Lagarde and de Rousiers 2014, 4.10.2). The TSL form is
+ * `RoomProbeNode` in tslShaders.ts.
+ */
+patchChunk('envmap_physical_pars_fragment', 'vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float roughness ) {', `
+  #ifdef TB_INDOOR_SURFACE
+    uniform vec3 uTbRoomMin[ 2 ], uTbRoomMax[ 2 ], uTbRoomEye[ 2 ];
+    // xyz: the direction to look in from the probe; w: the share of the roughness that is left.
+    vec4 tbRoomRay( const in vec3 ray, const in float roughness ) {
+      vec3 at = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
+      vec3 way = ray + ( 1.0 - step( 1e-5, abs( ray ) ) ) * 1e-4;
+      vec4 result = vec4( ray, 1.0 );
+      for ( int i = 0; i < 2; i ++ ) {
+        vec3 low = uTbRoomMin[ i ], high = uTbRoomMax[ i ];
+        if ( high.y > low.y && all( greaterThan( at, low - ${ROOM_PROBE_SLACK.toFixed(2)} ) ) && all( lessThan( at, high + ${ROOM_PROBE_SLACK.toFixed(2)} ) ) ) {
+          vec3 from = clamp( at, low + 0.01, high - 0.01 );
+          vec3 reach = max( ( high - from ) / way, ( low - from ) / way );
+          float run = min( reach.x, min( reach.y, reach.z ) );
+          vec3 seen = from + way * run - uTbRoomEye[ i ];
+          float far = max( length( seen ), 1e-3 );
+          result = vec4( seen / far, mix( clamp( run / far, ${ROOM_PROBE_SHARPEST.toFixed(2)}, 1.0 ), 1.0, roughness ) );
+          break;
+        }
+      }
+      return result;
+    }
+  #endif
+  vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float roughness ) {`);
+patchChunk('envmap_physical_pars_fragment', 'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );',
+  `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
+      float tbRoomRough = roughness;
+      #ifdef TB_INDOOR_SURFACE
+        vec4 tbRoom = tbRoomRay( reflectVec, roughness );
+        reflectVec = tbRoom.xyz;
+        tbRoomRough *= tbRoom.w;
+      #endif`);
+patchChunk('envmap_physical_pars_fragment', 'textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) )',
+  'textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( tbRoomRough ) )');
+/** The brushed golden floor of the House (the one surface with both marks) has no shader patch of its own. */
+patchChunk('color_fragment', /$/, `
+#if defined( TB_INDOOR_SURFACE ) && defined( TB_NO_SHEET_WAVE )
+  ${GLSL_GOLD_FLOOR}
+#endif`);
+
+/**
  * Beaten sheets are never quite flat. Broad waves, longer than the hammer marks in the textures, bend what the
  * metal mirrors, so a beam or a wall of gold shows light and shade along its length and not one even colour. They
  * follow the texture coordinates but do not fit into a tile, so they do not repeat with it.
@@ -319,6 +360,8 @@ patchChunk('lights_physical_fragment', 'material.roughness = max( roughnessFacto
  * stay under 8, and no lit surface needs more than 64.
  */
 patchChunk('color_fragment', 'diffuseColor *= vColor;', 'diffuseColor *= clamp( vColor, 0.0, 8.0 );');
+/** Give AgX its look (contrast and colour depth). The WebGPU renderer gets the same step in `webgpuRuntime.ts`. */
+patchChunk('tonemapping_pars_fragment', 'color = AgXOutsetMatrix * color;', AGX_LOOK_GLSL);
 // Safe finite clamp compatible with 16-bit half-float GPUs (max 65504) — avoids 1e6 overflow turning pixels black.
 THREE.ShaderChunk.opaque_fragment = `
 outgoingLight = vec3(
@@ -382,41 +425,42 @@ interface Preset {
 const PRESETS: Record<TimeOfDay, Preset> = {
   // Low sun above Har HaZeisim, almost on the axis of the eastern gates. At 14°
   // it clears the inner gate and reaches through the Heichal doorway. The shade
-  // takes its light from the blue sky overhead.
+  // takes its light from the blue sky overhead. This sun meets the marble and gold of the façade head on, so it stays
+  // weaker than the afternoon sun, and only true glints of gold bloom.
   tamid_morning: {
-    bearing: 92, elevation: 14, sunColor: [1.0, 0.69, 0.36], sunIntensity: 5.4,
+    bearing: 92, elevation: 14, sunColor: [1.0, 0.74, 0.44], sunIntensity: 5.1,
     glowBearing: 92, glowElevation: 8,
     zenith: [0.065, 0.175, 0.47], middle: [0.22, 0.38, 0.62],
     horizonSun: [1.28, 0.80, 0.42], horizonAnti: [0.47, 0.50, 0.59],
     glow: [1.30, 0.72, 0.29], discRadiance: 34, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.75, cloudLit: [1.50, 0.98, 0.60], cloudShade: [0.40, 0.45, 0.56],
-    fogDensity: 0.00042, mist: 0.0050, mistColor: [1.10, 0.78, 0.48], hemisphere: 0.18, environment: 0.76,
-    exposure: 0.72, exposureIndoors: 0.74,
-    bloom: 0.26, bloomThreshold: 2.3, beams: 1.0, lampGlow: 0.18, rooms: 1,
+    fogDensity: 0.00042, mist: 0.0050, mistColor: [1.10, 0.78, 0.48], hemisphere: 0.16, environment: 0.64,
+    exposure: 0.73, exposureIndoors: 0.74,
+    bloom: 0.18, bloomThreshold: 3.0, beams: 1.0, lampGlow: 0.18, rooms: 1,
   },
   // White marble in full sun has to stay below white, so that its joints and veins still show. The sun is warm and the sky deep,
   // so that the limestone keeps its honey tone in the light and the joints stay cool in the shade.
   midday: {
-    bearing: 172, elevation: 62, sunColor: [1.0, 0.915, 0.765], sunIntensity: 4.5,
+    bearing: 172, elevation: 62, sunColor: [1.0, 0.91, 0.755], sunIntensity: 4.9,
     glowBearing: 172, glowElevation: 62,
     zenith: [0.031, 0.125, 0.45], middle: [0.115, 0.305, 0.68],
     horizonSun: [0.66, 0.76, 0.87], horizonAnti: [0.58, 0.70, 0.84],
     glow: [0.55, 0.52, 0.44], discRadiance: 40, discSize: 0.0105, moon: 0, stars: 0,
     clouds: 0.55, cloudLit: [1.35, 1.35, 1.35], cloudShade: [0.60, 0.67, 0.78],
-    fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.15, environment: 0.62,
+    fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.14, environment: 0.58,
     exposure: 0.64, exposureIndoors: 0.72,
     bloom: 0.16, bloomThreshold: 2.8, beams: 0.3, lampGlow: 0.12, rooms: 1,
   },
   // The ninth hour of a winter day, between the slaughter of the afternoon Tamid and its offering. From here
   // the sun clears the House, so it still reaches the altar, and the shadows run long to the north-east.
   tamid_afternoon: {
-    bearing: 218, elevation: 24, sunColor: [1.0, 0.64, 0.31], sunIntensity: 5.6,
+    bearing: 218, elevation: 24, sunColor: [1.0, 0.66, 0.33], sunIntensity: 6.1,
     glowBearing: 224, glowElevation: 16,
     zenith: [0.052, 0.14, 0.39], middle: [0.25, 0.35, 0.53],
     horizonSun: [1.34, 0.76, 0.33], horizonAnti: [0.49, 0.47, 0.53],
     glow: [1.30, 0.64, 0.22], discRadiance: 32, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.9, cloudLit: [1.62, 0.95, 0.50], cloudShade: [0.39, 0.39, 0.48],
-    fogDensity: 0.00045, mist: 0.0030, mistColor: [1.12, 0.72, 0.42], hemisphere: 0.17, environment: 0.74,
+    fogDensity: 0.00045, mist: 0.0030, mistColor: [1.12, 0.72, 0.42], hemisphere: 0.15, environment: 0.62,
     exposure: 0.74, exposureIndoors: 0.74,
     bloom: 0.28, bloomThreshold: 2.3, beams: 0.85, lampGlow: 0.24, rooms: 1,
   },
@@ -457,16 +501,41 @@ const DEEP_NIGHT: Preset = {
  * so ~17:30 reads as low amber late-afternoon sun rather than cool slate-blue moonlight dusk.
  */
 const GOLDEN_HOUR: Preset = {
-  bearing: 256, elevation: 10, sunColor: [1.0, 0.56, 0.24], sunIntensity: 4.8,
+  bearing: 256, elevation: 10, sunColor: [1.0, 0.60, 0.27], sunIntensity: 6.4,
   glowBearing: 262, glowElevation: 6,
   zenith: [0.042, 0.11, 0.31], middle: [0.24, 0.27, 0.42],
   horizonSun: [1.45, 0.68, 0.24], horizonAnti: [0.46, 0.39, 0.46],
   glow: [1.55, 0.64, 0.18], discRadiance: 26, discSize: 0.0145, moon: 0, stars: 0,
   clouds: 0.78, cloudLit: [1.72, 0.88, 0.40], cloudShade: [0.34, 0.30, 0.40],
-  fogDensity: 0.00046, mist: 0.0038, mistColor: [1.22, 0.66, 0.34], hemisphere: 0.15, environment: 0.72,
+  fogDensity: 0.00046, mist: 0.0038, mistColor: [1.22, 0.66, 0.34], hemisphere: 0.13, environment: 0.58,
   exposure: 0.76, exposureIndoors: 0.74,
   bloom: 0.29, bloomThreshold: 2.2, beams: 0.65, lampGlow: 0.45, rooms: 0.9,
 };
+
+/**
+ * How much of its colour the sky keeps when it lights stone. The picture of the sky is graded deep blue. Used as a
+ * light at full strength, that blue paints every shadow on white limestone ultramarine, which no eye and no camera
+ * sees: both adapt, and shade reads as a cool grey. By day the light keeps `SKYLIGHT_CHROMA_DAY` of its colour and
+ * all of its strength (luma does not change). Moonlight may stay bluer.
+ */
+const SKYLIGHT_CHROMA_DAY = 0.48;
+const SKYLIGHT_CHROMA_NIGHT = 0.66;
+const skylightChroma = (stars: number): number =>
+  lerp(SKYLIGHT_CHROMA_DAY, SKYLIGHT_CHROMA_NIGHT, THREE.MathUtils.clamp(stars, 0, 1));
+
+export function keepChroma(color: THREE.Color, keep: number): THREE.Color {
+  const luma = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+  return color.setRGB(lerp(luma, color.r, keep), lerp(luma, color.g, keep), lerp(luma, color.b, keep));
+}
+
+/** Adapt the uniforms of an environment bake (both back ends bake from them). The visible sky is not touched. */
+function adaptSkylight(sky: SkyUniforms, stars: number): void {
+  const keep = skylightChroma(stars);
+  keepChroma(sky.uZenith.value, keep);
+  keepChroma(sky.uMiddle.value, keep);
+  keepChroma(sky.uCloudShade.value, keep);
+  keepChroma(sky.uHorizonAnti.value, lerp(keep, 1, 0.5));
+}
 
 type SolarKey = TimeOfDay | 'golden_hour' | 'deep_night';
 const SOLAR_KEYS: readonly SolarKey[] = [...TIMES_OF_DAY, 'golden_hour', 'deep_night'];
@@ -493,7 +562,8 @@ const LIGHT_LEVELS = ['glowBearing', 'glowElevation', 'clouds', 'stars', 'fogDen
 function mixPresets(a: Preset, b: Preset, amount: number, out: Preset): Preset {
   const near = amount < 0.5 ? a : b;
   const sameLight = a.bearing === b.bearing && a.elevation === b.elevation && a.moon === b.moon;
-  const light = THREE.MathUtils.smoothstep(Math.abs(amount - 0.5) * 2, 0, 1);
+  // The light is out only around the change itself. For most of the way it shines at its full strength.
+  const light = THREE.MathUtils.smoothstep(Math.abs(amount - 0.5) * 2, 0, 0.55);
   out.bearing = near.bearing;
   out.elevation = near.elevation;
   out.sunColor = near.sunColor;
@@ -1504,7 +1574,9 @@ uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${G
         float tbWall = tbWallBand * tbTerraced;
         tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.65);
         tbCol *= 1.0 - 0.26 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
-        diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);
+        // Dry earth and scrub throw back a fifth to a third of the light, much less than dressed stone does.
+        tbCol = max(mix(vec3(dot(tbCol, vec3(0.2126, 0.7152, 0.0722))), tbCol, 1.18), vec3(0.0));
+        diffuseColor.rgb = tbCol * (0.56 + 0.42 * tbFine);
         if (uAerialBlend > 0.001) {
           vec2 tbUvNear = (tbP - uAerialNearRect.xy) * uAerialNearRect.zw;
           vec2 tbUvWide = (tbP - uAerialWideRect.xy) * uAerialWideRect.zw;
@@ -2918,7 +2990,8 @@ interface Beam {
 }
 
 const USE_AGX = typeof location === 'undefined' || new URLSearchParams(location.search).get('tm') !== 'aces';
-const AGX_EXPOSURE_SCALE = 1.02;
+/** The look darkens the middle tones, so AgX asks for a little more light than ACES. */
+const AGX_EXPOSURE_SCALE = 1.16;
 const HERODIAN_SHADOW_MIN = new THREE.Vector3(-186, -36, -254);
 const HERODIAN_SHADOW_MAX = new THREE.Vector3(152, 109 * AMAH + 1, 264);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -3194,6 +3267,21 @@ const SHAFT_NORM = ((1 - Math.pow(0.91, 20)) / (1 - 0.91)) / ((1 - Math.pow(SHAF
 /** The brightest shaft the composite adds. The shaft target stores the light as a share of it. */
 const SHAFT_MAX = 0.24;
 
+const shaftForward = new THREE.Vector3();
+/**
+ * How much of the sun shafts a view shows, 0..1: none under a low sun, none with the sun at the back, and less the
+ * farther the sun lies outside of the picture. `at` receives the place of the sun on the screen (-1..1). Both back
+ * ends use it. Without it the shafts lie over views away from the sun as a grey veil.
+ */
+export function shaftFade(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, at: THREE.Vector3): number {
+  const elevation = THREE.MathUtils.smoothstep(sun.y, 0.04, 0.22);
+  if (elevation === 0) return 0;
+  const facing = THREE.MathUtils.smoothstep(camera.getWorldDirection(shaftForward).dot(sun), 0.05, 0.35);
+  if (facing === 0) return 0;
+  at.copy(camera.position).addScaledVector(sun, 1000).project(camera);
+  return elevation * facing * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(at.x), Math.abs(at.y)), 0.85, 2.4));
+}
+
 /**
  * Screen-space sun shafts from the depth of the contact-shade prepass. It is no longer a pass of its own over the full
  * picture: ContactShadePass calls `renderShafts` between its AO and its composite, and adds the result in that same
@@ -3265,7 +3353,6 @@ class GodraysPass extends Pass {
   /** The colour of the shafts for the composite, set by `prepare`. */
   readonly shaftColor = new THREE.Color(1.0, 0.9, 0.72);
   private readonly tmpWorld = new THREE.Vector3();
-  private readonly tmpFwd = new THREE.Vector3();
   private baseStrength = 0.22;
   private readonly contact: ContactShadePass;
   private readonly cam: THREE.PerspectiveCamera;
@@ -3299,18 +3386,12 @@ class GodraysPass extends Pass {
   }
 
   private updateStrength(): number {
-    const elevFade = THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.04, 0.22);
-    if (elevFade === 0) return 0;
-    this.cam.getWorldDirection(this.tmpFwd);
-    const faceFade = THREE.MathUtils.smoothstep(this.tmpFwd.dot(this.sunDirWorld), 0.05, 0.35);
-    if (faceFade === 0) return 0;
-    this.tmpWorld.copy(this.cam.position).addScaledVector(this.sunDirWorld, 1000).project(this.cam);
+    const fade = shaftFade(this.cam, this.sunDirWorld, this.tmpWorld);
+    if (fade === 0) return 0;
     (this.mat.uniforms.uSunScreenUv!.value as THREE.Vector2).set(this.tmpWorld.x * 0.5 + 0.5, this.tmpWorld.y * 0.5 + 0.5);
     this.shaftColor.copy(this.sunColor);
     this.mat.uniforms.uAspect!.value = this.cam.aspect;
-    const offEdge = Math.max(Math.abs(this.tmpWorld.x), Math.abs(this.tmpWorld.y));
-    const edgeFade = 1 - THREE.MathUtils.smoothstep(offEdge, 0.85, 2.4);
-    const strength = this.baseStrength * elevFade * faceFade * edgeFade;
+    const strength = this.baseStrength * fade;
     this.mat.uniforms.uStrength!.value = strength;
     return strength;
   }
@@ -3540,6 +3621,7 @@ class ContactShadePass extends Pass {
       tNormal: { value: null },
       uAmount: { value: 1 },
       uSamples: { value: 12 },
+      uFar: { value: CONTACT_REACH.fadeInside },
       uContactShadow: { value: 0.56 },
       uDaylight: { value: 1 },
       uSunViewDir: { value: new THREE.Vector3(0.6, 0.6, 0.5).normalize() },
@@ -3559,7 +3641,7 @@ class ContactShadePass extends Pass {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tDiffuse, tAo, tDepth, tNormal, tShafts;
-      uniform float uAmount, uSamples, uContactShadow, uDaylight, uShaftOn;
+      uniform float uAmount, uSamples, uFar, uContactShadow, uDaylight, uShaftOn;
       uniform vec3 uSunViewDir, uClipMin, uClipMax, uShaftColor;
       uniform mat4 uProj, uInvProj, uCamWorld;
       uniform vec2 uTexel;
@@ -3583,8 +3665,8 @@ class ContactShadePass extends Pass {
           // Screen-space GTAO inside CONTACT_BOX using IGN-rotated golden-angle horizon taps.
           vec3 wHere = (uCamWorld * vec4(pHere, 1.0)).xyz;
           bool inBox = all(greaterThanEqual(wHere, uClipMin)) && all(lessThanEqual(wHere, uClipMax));
-          if (inBox && dist > 0.15 && dist < 135.0) {
-            float radiusW = 1.3;
+          if (inBox && dist > 0.15 && dist < uFar) {
+            float radiusW = clamp(dist * ${CONTACT_REACH.perMetre.toFixed(3)}, ${CONTACT_REACH.near.toFixed(1)}, ${CONTACT_REACH.far.toFixed(1)});
             float projScale = abs(uProj[1][1]) * 0.5 / max(dist, 0.25);
             float radiusUv = clamp(radiusW * projScale, 2.0 * uTexel.y, 0.09);
             float aspect = uTexel.x / max(uTexel.y, 1e-6);
@@ -3607,8 +3689,8 @@ class ContactShadePass extends Pass {
               float falloff = 1.0 - smoothstep(radiusW * 0.35, radiusW * 1.45, dLen);
               occ += max(0.0, nd - 0.06) * falloff;
             }
-            float distFade = 1.0 - smoothstep(80.0, 135.0, dist);
-            ao = clamp(1.0 - (occ / float(taps)) * 1.65 * distFade, 0.22, 1.0);
+            float distFade = 1.0 - smoothstep(uFar * 0.6, uFar, dist);
+            ao = clamp(1.0 - (occ / float(taps)) * ${CONTACT_REACH.strength.toFixed(2)} * distFade, 0.22, 1.0);
           }
           // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
           if (uContactShadow > 0.01 && uDaylight > 0.01) {
@@ -3878,6 +3960,8 @@ class ContactShadePass extends Pass {
     // Screen-space GTAO only samples within 0.9 m inside CONTACT_BOX, so distant props contribute zero visible AO.
     const camPos = this.camera.getWorldPosition(this.tmpCamPos);
     const camInsideMount = CONTACT_BOX.containsPoint(camPos);
+    // From within the mount, what lies beyond 120 m is left out below, so the shade ends about there.
+    this.aoMat.uniforms.uFar!.value = camInsideMount ? CONTACT_REACH.fadeInside : CONTACT_REACH.fadeOutside;
     let writeCullable = 0;
     for (let i = 0; i < cachedCullable.length; i++) {
       const mesh = cachedCullable[i]!;
@@ -4033,6 +4117,56 @@ function markLightLayer(material: THREE.Material): void {
     || LIGHT_LAYER in defines) return;
   defines[LIGHT_LAYER] = '';
   material.needsUpdate = true;
+}
+
+const probedMaterials = new WeakSet<THREE.Material>();
+
+/** Give a surface of the rooms the boxes of the room probes. Copies of a bound material are bound again, harmlessly. */
+function bindRoomProbes(material: THREE.Material): void {
+  if (!material.defines || !('TB_INDOOR_SURFACE' in material.defines) || probedMaterials.has(material)) return;
+  probedMaterials.add(material);
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = function (this: THREE.Material, shader, renderer) {
+    before.call(this, shader, renderer);
+    Object.assign(shader.uniforms, SHARED_ROOM_PROBES);
+  };
+  // Three takes the text of the hook as the program key of a material that has none of its own. This wrapper reads
+  // the same around every hook, so it answers with the text of the hook inside.
+  material.onBeforeCompile.toString = () => `${before.toString()} // room probes`;
+  material.needsUpdate = true;
+}
+
+/**
+ * Set the boxes of the Heichal and the Devir for the active era and amah. The rooms of HOUSES reach into their walls
+ * (and, in the earlier Houses, through their doorways), so take that off again to get the faces of the walls.
+ */
+function placeRoomProbes(era: TempleEraId, heichal: THREE.Vector3, devir: THREE.Vector3): void {
+  const { rooms, portals } = HOUSES[era];
+  const third = era === 'bayis_shlishi';
+  const last = rooms.length - 1;
+  const canonical = [last - 1, last].map((index) => {
+    const room = rooms[index]!.clone().expandByVector(
+      third ? new THREE.Vector3(-1.4 * AMAH, -1.4 * AMAH, -4.4 * AMAH) : new THREE.Vector3().setScalar(-1.5 * AMAH));
+    if (!third) {
+      room.max.x = Math.min(room.max.x, portals[index - 1]!.min.x);
+      if (portals[index]) room.min.x = Math.max(room.min.x, portals[index]!.max.x);
+    }
+    return room;
+  });
+  // The probes tell the scale of the amah: they lie at fixed shares of the two rooms.
+  const share = (box: THREE.Box3, at: number) => lerp(box.min.x, box.max.x, at);
+  const scale = (heichal.x - devir.x) / (share(rooms[last - 1]!, 0.5) - share(rooms[last]!, 0.62));
+  for (const [i, eye] of [heichal, devir].entries()) {
+    const box = templeBoxToWorld(canonical[i]!, scale);
+    SHARED_ROOM_PROBES.uTbRoomMin.value[i]!.copy(box.min);
+    SHARED_ROOM_PROBES.uTbRoomMax.value[i]!.copy(box.max);
+    SHARED_ROOM_PROBES.uTbRoomEye.value[i]!.copy(eye);
+  }
+}
+
+/** Without boxes, a cube map counts as endlessly far away, as in three itself. */
+function clearRoomProbes(): void {
+  for (const { value } of [SHARED_ROOM_PROBES.uTbRoomMin, SHARED_ROOM_PROBES.uTbRoomMax]) for (const v of value) v.set(0, 0, 0);
 }
 
 interface Quality {
@@ -4397,6 +4531,7 @@ export class TempleEngine {
   private particlePass: ParticleRenderPass | null = null;
   private contactPass: ContactShadePass | null = null;
   private godrays: GodraysPass | null = null;
+  private readonly shaftAt = new THREE.Vector3();
   private filmicGrade: FilmicGradePass | null = null;
   private readonly composerTargetFormat: ComposerFormat | null;
   readonly materials: MaterialLibrary;
@@ -5013,7 +5148,8 @@ export class TempleEngine {
       interior: this.interior,
       godrays: {
         enabled: !stereo && !isFastPreset(this.qualityPreset) && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5,
-        strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value),
+        strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value)
+          * shaftFade(this.camera, this.skyUniforms.uSunDirection.value, this.shaftAt),
       },
       ssr: !stereo && this.qualityPreset === 'ultra',
     });
@@ -5157,6 +5293,7 @@ export class TempleEngine {
       // Bake using the shared scratch uniforms and persistent rig. Cap envSize at 256 (128 on low).
       const sky = this.envSkyUniforms;
       this.setSky(sky, this.environmentLight);
+      adaptSkylight(sky, this.environmentLight.stars);
       const envSize = isFastPreset(this.qualityPreset) ? 128 : 256;
       env = this.webgpu && this.tslBridge
         ? this.webgpu.bakeEnvironment(sky, this.tslBridge, envSize)
@@ -5207,6 +5344,7 @@ export class TempleEngine {
     fog.density = p.fogDensity;
     if (SHARED_WEATHER.uRain.value) this.applyWeatherLight();
     this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
+    keepChroma(this.hemisphere.color, skylightChroma(p.stars));
     // Warm sunlit Jerusalem limestone bounce: prevent cool midday sky haze from draining underside warmth.
     this.sunTint.copy(u.uSunRadiance.value).multiplyScalar(0.18).add(haze);
     this.sunTint.setRGB(
@@ -5274,6 +5412,10 @@ export class TempleEngine {
           this.interiorRadiosity.intensity = 0;
           setInteriorReflectionEnvMap(null);
           setDevirReflectionEnvMap(null);
+          clearRoomProbes();
+          // The surfaces that draw here are the TSL ones. Without this they would still mirror the last bake, and
+          // each new bake would add the red of the gold once more.
+          this.tslBridge?.syncFrame();
           // One walk for both cubes: nothing moves between them on this path.
           const baked = this.withWorldMatrices(
             () => this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir));
@@ -5281,6 +5423,7 @@ export class TempleEngine {
           const oldDevir = this.devirPmrem;
           this.interiorPmrem = baked.heichal as unknown as THREE.WebGLRenderTarget;
           setInteriorReflectionEnvMap(baked.heichal.texture);
+          if (!position) placeRoomProbes(this.visibility.getEra(), heichalPos, devir);
           if (baked.devir) {
             this.devirPmrem = baked.devir as unknown as THREE.WebGLRenderTarget;
             setDevirReflectionEnvMap(baked.devir.texture);
@@ -5345,6 +5488,7 @@ export class TempleEngine {
         // Seed with neutral goldenRoom during capture so repeated re-bakes never compound energy into themselves.
         setInteriorReflectionEnvMap(null);
         setDevirReflectionEnvMap(null);
+        clearRoomProbes();
         if (QUALITY[this.qualityPreset].shadows) {
           this.shadowBox.copy(shell).intersect(this.visibility.shadowBounds);
           if (this.shadowBox.isEmpty()) this.shadowBox.copy(shell);
@@ -5374,6 +5518,7 @@ export class TempleEngine {
         const oldDevir = this.devirPmrem;
         this.interiorPmrem = nextPmrem;
         setInteriorReflectionEnvMap(nextPmrem.texture);
+        if (!position) placeRoomProbes(this.visibility.getEra(), heichalPos, devir);
         if (nextDevir) {
           this.devirPmrem = nextDevir;
           setDevirReflectionEnvMap(nextDevir.texture);
@@ -5588,6 +5733,10 @@ export class TempleEngine {
     if (material && !Array.isArray(material)) markLightLayer(material);
     this.contactPass?.trackObject(part);
     this.particlePass?.trackObject(part);
+    if (material && !this.tslBridge) {
+      if (Array.isArray(material)) material.forEach(bindRoomProbes);
+      else bindRoomProbes(material);
+    }
     if (geometry?.hasAttribute('aSlice')) {
       setFireSlices(part as THREE.Mesh, isFastPreset(this.qualityPreset) && !this.visibility.exact);
     }

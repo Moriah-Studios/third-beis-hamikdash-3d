@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_FIRE_LIGHTS, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
+import { GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -270,7 +270,76 @@ export interface MacroVariationOptions {
   pom?: boolean;
   /** Use beaten-gold micro-normal detail map instead of crystalline limestone micro-normal (default false). */
   isGold?: boolean;
+  /**
+   * The photograph of this material is a course of cut stones, so each place in a wall or a floor may show another
+   * stone of it (see STONE_LATTICES). It takes effect only while the photograph is on the material (default false).
+   */
+  stones?: boolean;
 }
+
+/**
+ * How the stones lie in the two photographs that cover most of the Mount. Both are true courses: every stone of one
+ * photograph has the same size, so any stone can stand in the place of any other and all joints still meet. Without
+ * that, the same 32 stones and 8 slabs come back every 11.5 m and 5.6 m, which reads as a printed grid from above.
+ *
+ * `cols` × `rows` stones make one tile. `even` and `odd` give where the first joint stands in the courses 0, 2, 4...
+ * and 1, 3, 5... from the bottom, as a share of the width. `plain` is the share of the slabs that lose their dark
+ * corner insets.
+ */
+export const STONE_LATTICES = {
+  ashlar: { cols: 4, rows: 8, even: 0.125, odd: 0, plain: 0 },
+  slabs: { cols: 2, rows: 4, even: 0.1245, odd: 0.2975, plain: 0.6 },
+} as const;
+export type StoneLattice = keyof typeof STONE_LATTICES;
+
+/** Mark a photograph as a course of stones. Copies of the texture keep the mark; painted maps never have it. */
+export function markStoneLattice(photo: THREE.Texture | null | undefined, lattice: StoneLattice): void {
+  if (photo) photo.userData.tbStoneLattice = lattice;
+}
+
+/** `cols`, `rows`, `even`, `odd` of the photograph on a material, or zeros when it has none. */
+export function stoneLatticeOf(map: THREE.Texture | null | undefined, out: THREE.Vector4): THREE.Vector4 {
+  const lattice = STONE_LATTICES[map?.userData.tbStoneLattice as StoneLattice];
+  return lattice ? out.set(lattice.cols, lattice.rows, lattice.even, lattice.odd) : out.set(0, 0, 0, 0);
+}
+export const stonePlainShareOf = (map: THREE.Texture | null | undefined): number =>
+  STONE_LATTICES[map?.userData.tbStoneLattice as StoneLattice]?.plain ?? 0;
+
+/** Tones of cut stone from one quarry, darkest to lightest and rose to honey: how far each stone strays. */
+export const STONE_TONES = { light: 0.17, warm: 0.075, blue: 0.15 } as const;
+/** How much light the darkest rain streak takes from a wall. */
+export const STREAK_DEPTH = 0.2;
+
+/**
+ * `tbStoneMove`: how far to move the texture coordinate `at`, so that its place shows another stone. `cell` gets the
+ * number of the place, and it is the seed for the tone of the stone. The TSL twin is `stoneMove` in tslShaders.ts.
+ */
+const GLSL_STONE_LATTICE = /* glsl */ `
+uniform vec4 uTbLattice;
+uniform float uTbPlain;
+vec3 tbCellHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yxz + 33.33);
+  return fract((q.xxy + q.yzz) * q.zyx);
+}
+vec2 tbStoneMove(vec2 at, out vec2 cell) {
+  float row = floor(at.y * uTbLattice.y);
+  float joint = mod(row, 2.0) < 0.5 ? uTbLattice.z : uTbLattice.w;
+  float along = (at.x - joint) * uTbLattice.x;
+  cell = vec2(floor(along), row);
+  vec3 pick = tbCellHash(cell);
+  float up = floor(pick.x * uTbLattice.y);
+  float across = floor(pick.y * uTbLattice.x);
+  float other = mod(row + up, 2.0) < 0.5 ? uTbLattice.z : uTbLattice.w;
+  vec2 move = vec2(across / uTbLattice.x + other - joint, up / uTbLattice.y);
+  if (pick.z < uTbPlain) {
+    // Cover the corner insets with the face of the same slab. The joint around the slab stays.
+    vec2 inSlab = vec2(fract(along), fract(at.y * uTbLattice.y)) - 0.5;
+    vec2 off = abs(inSlab);
+    if (off.x > 0.383 && off.x < 0.489 && off.y > 0.27) move.x -= sign(inSlab.x) * 0.125;
+  }
+  return move;
+}`;
 
 /**
  * Break up visible repetition on large surfaces with slow brightness/warmth
@@ -289,8 +358,17 @@ export function addMacroVariation(
   const weathering = options?.weathering ?? 0.8;
   const pomStrength = options?.pom ? 0.022 : 0.0;
   const isGold = options?.isGold === true;
+  const stones = options?.stones === true && !isGold;
   const noiseTex = getSharedNoise2D();
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = function (this: THREE.MeshStandardMaterial | undefined, shader) {
+    if (stones) {
+      // Copies of this material run this hook too, and some of them carry another photograph. So ask the material
+      // that draws, at each draw: its map can also arrive or go long after the program was made.
+      const drawn = this ?? material;
+      const lattice = new THREE.Vector4();
+      shader.uniforms.uTbLattice = { get value() { return stoneLatticeOf(drawn.map, lattice); } } as THREE.IUniform;
+      shader.uniforms.uTbPlain = { get value() { return stonePlainShareOf(drawn.map); } } as THREE.IUniform;
+    }
     Object.assign(shader.uniforms, {
       uTbWeatherRain: SHARED_WEATHER.uRain, uTbWeatherWet: material.name === 'lebanonCedar' ? { value: 0 } : SHARED_WEATHER.uWetness,
       uTbWeatherTime: SHARED_WEATHER.uTime,
@@ -332,11 +410,24 @@ export function addMacroVariation(
 
     let frag = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbPomScale;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}`);
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbPomScale;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE_LATTICE : ''}`);
+
+    // Read a map at the moved place. Next to a joint the move jumps, so the mip level must come from the plain
+    // coordinate, or every stone would get a blurred rim.
+    const sampleStone = (chunk: string, map: string, at: string): string => chunk.replace(
+      `texture2D( ${map}, ${at} )`,
+      stones ? `textureGrad( ${map}, ${at} + tbPomOff, dFdx( ${at} ), dFdy( ${at} ) )` : `texture2D( ${map}, ${at} + tbPomOff )`,
+    );
 
     // Compute 6-step tangent-space Parallax Occlusion Mapping offset unconditionally before map sampling.
     const pomHeader = /* glsl */ `
-      vec2 tbPomOff = vec2(0.0);
+      vec2 tbStone = vec2(0.0);
+      vec2 tbStoneCell = vec2(0.0);
+      ${stones ? `
+      #ifdef USE_MAP
+        if (uTbLattice.x > 0.0) tbStone = tbStoneMove(vMapUv, tbStoneCell);
+      #endif` : ''}
+      vec2 tbPomOff = tbStone;
       vec3 tbWorldN = length(vTbMacroN) > 1e-6 ? normalize(vTbMacroN) : vec3(0.0, 1.0, 0.0);
       vec3 tbCamVec = vTbMacro - cameraPosition;
       float tbCamDist = length(tbCamVec);
@@ -364,7 +455,7 @@ export function addMacroVariation(
             tbRay = clamp(tbRay, vec2(-0.028), vec2(0.028));
             float tbCurLayer = 1.0;
             vec2 tbStepUv = tbRay / 6.0;
-            vec2 tbCurUv = vMapUv;
+            vec2 tbCurUv = vMapUv + tbStone;
             float tbH = textureLod(roughnessMap, tbCurUv, 0.0).a;
             float tbPrevDiff = 0.0;
             for (int k = 0; k < 6; k++) {
@@ -385,7 +476,8 @@ export function addMacroVariation(
 
     frag = frag
       .replace('#include <map_fragment>', /* glsl */ `${pomHeader}
-        ${THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv + tbPomOff )')}
+        ${sampleStone(THREE.ShaderChunk.map_fragment, 'map', 'vMapUv')}
+        ${isGold ? GLSL_GOLD_FLOOR : ''}
         // Fast 2-tap texture macro noise + stochastic per-patch anti-tiling across huge Har HaBayis courts.
         vec2 tbMp = (vTbMacro.xz + vec2(vTbMacro.y * 0.61, -vTbMacro.y * 0.47)) * uTbMacro.y;
         vec2 tbPair = tbTexNoise2Pair(tbMp);
@@ -394,6 +486,27 @@ export function addMacroVariation(
         float tbStoch = tbTexNoise2(vTbMacro.xz * 0.085 + vec2(11.4, -7.2)) - 0.5;
         diffuseColor.rgb *= 1.0 + (tbM * 2.0 + tbStoch * 0.45) * uTbMacro.x;
         diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * (tbM2 + tbStoch * 0.25) * uTbMacro.x;
+        ${stones ? `
+        // Every block came out of the quarry with a tone of its own.
+        #ifdef USE_MAP
+        if (uTbLattice.x > 0.0) {
+          vec2 tbPerPixel = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * uTbLattice.xy;
+          float tbToneFade = 1.0 - smoothstep(0.45, 1.3, max(tbPerPixel.x, tbPerPixel.y));
+          vec3 tbTone = tbCellHash(tbStoneCell + 57.3) - 0.5;
+          diffuseColor.rgb *= 1.0 + (tbTone.x * ${STONE_TONES.light.toFixed(3)} + tbTone.y * vec3(${STONE_TONES.warm.toFixed(3)}, 0.0, -${STONE_TONES.blue.toFixed(3)})) * tbToneFade;
+        }
+        #endif
+        #ifndef TB_INDOOR_SURFACE
+        {
+          // Three thousand winters: rain has washed long streaks down the faces of the walls.
+          float tbWall = 1.0 - smoothstep(0.2, 0.5, abs(tbWorldN.y));
+          if (tbWall > 0.0) {
+            float tbAcross = dot(vTbMacro.xz, vec2(-tbWorldN.z, tbWorldN.x));
+            float tbRun = tbTexNoise2(vec2(tbAcross * 1.35, vTbMacro.y * 0.11 + 3.7)) * tbTexNoise2(vec2(tbAcross * 0.31 + 9.1, vTbMacro.y * 0.07));
+            diffuseColor.rgb *= 1.0 - vec3(0.72, 0.86, 1.0) * (smoothstep(0.16, 0.62, tbRun) * tbWall * ${STREAK_DEPTH.toFixed(3)} * uTbMacroOpt.y);
+          }
+        }
+        #endif` : ''}
         // Phase 2: distance-faded micro-grain mineral depth (zero moiré at distance).
         vec2 tbGrainP = tbMp * 6.7 + 41.2;
         float tbGrainRate = max(length(dFdx(tbGrainP)), length(dFdy(tbGrainP)));
@@ -442,7 +555,7 @@ export function addMacroVariation(
           float tbAsh = smoothstep(0.9, 1.65, tbTapD) * (1.0 - smoothstep(2.5, 3.45 + tbStoch * 0.35, tbTapD)) * tbUp;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.52, 0.49), tbAsh * 0.46);
         }`)
-      .replace('#include <roughnessmap_fragment>', /* glsl */ `${THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'texture2D( roughnessMap, vRoughnessMapUv + tbPomOff )')}
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `${sampleStone(THREE.ShaderChunk.roughnessmap_fragment, 'roughnessMap', 'vRoughnessMapUv')}
         // Phase 2: distance-faded micro-roughness breakup (reuses tbMicro/tbGrainFade from map_fragment).
         roughnessFactor = clamp(roughnessFactor + (tbMicro - 0.5) * 0.09 * tbGrainFade * uTbMacroOpt.x, 0.04, 1.0);
         // Phase 6: wet stone drops roughness sharply for realistic specular sheen near Kiyor & water channel; worn steps subtly polish.
@@ -473,17 +586,16 @@ export function addMacroVariation(
           roughnessFactor = mix(roughnessFactor, 0.09, tbPool);
         }
         #endif`}`)
-      .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'texture2D( aoMap, vAoMapUv + tbPomOff )'))
-      .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'texture2D( metalnessMap, vMetalnessMapUv + tbPomOff )'))
-      .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps
-        .replace('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vNormalMapUv + tbPomOff )')
+      .replace('#include <aomap_fragment>', sampleStone(THREE.ShaderChunk.aomap_fragment, 'aoMap', 'vAoMapUv'))
+      .replace('#include <metalnessmap_fragment>', sampleStone(THREE.ShaderChunk.metalnessmap_fragment, 'metalnessMap', 'vMetalnessMapUv'))
+      .replace('#include <normal_fragment_maps>', /* glsl */ `${sampleStone(THREE.ShaderChunk.normal_fragment_maps, 'normalMap', 'vNormalMapUv')
         .replace(
           'mapN.xy *= normalScale;',
           /* glsl */ `mapN.xy *= normalScale;
           if (uTbDetailReady > 0.5) {
             float tbMicroFade = (1.0 - smoothstep(4.0, 30.0, tbCamDist)) * (0.45 + 0.55 * uTbMacroOpt.x);
             if (tbMicroFade > 0.01) {
-              vec3 tbMN = texture2D(uTbMicroNormal, (vNormalMapUv + tbPomOff) * uTbMicroScale).xyz * 2.0 - 1.0;
+              vec3 tbMN = texture2D(uTbMicroNormal, (vNormalMapUv + tbPomOff - tbStone) * uTbMicroScale).xyz * 2.0 - 1.0;
               tbMN.xy *= ${isGold ? '0.24' : '0.48'} * tbMicroFade;
               vec3 tbT1 = normalize(mapN) + vec3(0.0, 0.0, 1.0);
               vec3 tbU2 = normalize(tbMN) * vec3(-1.0, -1.0, 1.0);
@@ -541,8 +653,8 @@ export function addMacroVariation(
 
     shader.fragmentShader = frag;
   };
-  material.customProgramCacheKey = () => (isGold ? 'tb-macro-gold' : 'tb-macro');
-  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering, pom: pomStrength > 0, isGold };
+  material.customProgramCacheKey = () => (stones ? 'tb-macro-stone' : isGold ? 'tb-macro-gold' : 'tb-macro');
+  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering, pom: pomStrength > 0, isGold, stones };
 }
 
 // ---------------------------------------------------------------------------
@@ -1923,8 +2035,8 @@ const RECIPES: Record<MaterialName, Recipe> = {
   avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
   avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
   marbleWaveWall: { size: 1024, bump: 10, cavity: 1.22, painter: marbleWaveWallPainter, macro: [0.08, 14], macroOpt: { roughAmount: 0.85, weathering: 0.65 } },
-  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true } },
-  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.11, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true } },
+  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true, stones: true } },
+  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.11, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true, stones: true } },
   altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5], macroOpt: { roughAmount: 0.6, weathering: 0.2, pom: true } },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {

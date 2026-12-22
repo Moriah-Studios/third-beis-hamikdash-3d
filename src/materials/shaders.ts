@@ -255,6 +255,78 @@ const NEUTRAL_TERRAIN_EROSION: THREE.DataTexture = (() => {
   return tex;
 })();
 
+/**
+ * The look on top of AgX. Base AgX is made to be graded: used plain, it turns sunlit limestone grey and gold to
+ * clay. This is the standard AgX look step (a power, then saturation around luma, both in the log-encoded display
+ * space, where it cannot shift a hue or clip a highlight). One source for both back ends: `AGX_LOOK_GLSL` goes into
+ * three's own AgX chunk, and `agxLookToneMapping` in `webgpuRuntime.ts` reads the same numbers.
+ */
+export const AGX_LOOK = { power: 1.24, saturation: 1.2 } as const;
+export const AGX_LOOK_GLSL = /* glsl */ `color = pow( max( color, vec3( 0.0 ) ), vec3( ${AGX_LOOK.power.toFixed(3)} ) );
+	color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${AGX_LOOK.saturation.toFixed(3)} ), vec3( 0.0 ) );
+	color = AgXOutsetMatrix * color;`;
+
+/**
+ * Polished gold throws back all of the red light, 77% of the green and 34% of the blue (measured, linear). The
+ * painted and photographed gold of this model holds much less green and blue. Seen once, that is only a deep yellow,
+ * but in a room of gold the light meets it several times and turns redder each time, until the House looks like
+ * clay. So no gold surface may be redder than this. The numbers lie a little under the measured ones, for the deeper
+ * yellow that beaten gold has under an open sky. Both back ends use them.
+ */
+export const GOLD_REFLECTANCE = [1, 0.72, 0.29] as const;
+export const GLSL_GOLD_FLOOR = /* glsl */ `diffuseColor.rgb = max( diffuseColor.rgb, diffuseColor.r * vec3( ${GOLD_REFLECTANCE.map((v) => v.toFixed(3)).join(', ')} ) );`;
+
+/**
+ * The two reflection probes of the House (0 Heichal, 1 Devir), with the box of the room that each one stands in, in
+ * world metres. A cube map alone shows every point of a floor the same picture, as if the walls were endlessly far
+ * away, so a golden floor looks like one flat colour. With the box, a ray first runs to the wall that it really hits:
+ * the Paroches then stands mirrored at its own foot, and each lamp under itself. `min` = `max` turns a probe off.
+ */
+export const SHARED_ROOM_PROBES = {
+  uTbRoomMin: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+  uTbRoomMax: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+  uTbRoomEye: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+};
+/** How far outside of the box a surface may lie (mouldings and linings) and still belong to the room, in metres. */
+export const ROOM_PROBE_SLACK = 0.3;
+/**
+ * The least share of its roughness that a surface keeps next to the wall that it mirrors. Less than this, and the
+ * dents of beaten gold draw hard streaks of the coarse cube map along the mouldings.
+ */
+export const ROOM_PROBE_SHARPEST = 0.6;
+
+/**
+ * Reach of the contact shade in metres. At arm's length it is a hand's breadth of dark along a joint; seen from the
+ * Mount of Olives the shade that shows is the broad one, in colonnades and at the feet of walls. So the reach grows
+ * with the distance, and with it the shade still covers a few pixels there. Both back ends use these numbers.
+ */
+export const CONTACT_REACH = { near: 1.3, perMetre: 0.03, far: 5, strength: 1.9, fadeInside: 135, fadeOutside: 340 } as const;
+
+/**
+ * How the lamps, the fill lights of the rooms and the light that sunlit stone throws back act on a surface. The GLSL
+ * is in the light chunk of scene.ts, the TSL in `HouseLampNode` and `HouseSunNode` of tslShaders.ts.
+ *
+ * A fire has size, but a point light does not: one metre from the great pyre it would be a hundred times as strong as
+ * the sun. The light of each lamp levels off at `nearest` instead, and far away it stays as it was.
+ *
+ * The fill lights stand for light that golden walls throw back and forth. In every era they have the decay `decay`,
+ * which nothing else has. Most of their light is indirect (`diffuse`: everywhere, and more on the side of the light;
+ * `gloss`: the same for mirrored light), and only `direct` of it comes from the point itself. The indirect part must
+ * stay well below the light of the room probes. Else every wall is equally bright, and gold without darks looks like
+ * paint.
+ */
+export const LAMP_LIGHT = {
+  nearest: 5,
+  decay: 1.6,
+  tint: [1, 1.24, 1.8],
+  diffuse: [0.09, 0.3],
+  gloss: [0.02, 0.5],
+  floor: [0.16, 0.12, 0.06],
+  direct: 0.6,
+} as const;
+/** Warm light from sunlit limestone on whatever faces away from the sun, as a share of the sun (`most` at the most). */
+export const SUN_BOUNCE = { color: [1, 0.84, 0.62], share: 0.072, most: 5.5 } as const;
+
 /** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
 export const SHARED_DETAIL_MAPS: {
   stoneMicroNormal: { value: THREE.Texture };

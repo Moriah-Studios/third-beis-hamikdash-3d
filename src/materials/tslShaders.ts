@@ -14,11 +14,13 @@
  */
 import * as THREE from 'three';
 import {
-  type Node,
+  type Node, type NodeBuilder,
+  DirectionalLightNode, PointLightNode,
   PointsNodeMaterial, LineBasicNodeMaterial,
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
+  PMREMNode,
 } from 'three/webgpu';
 import {
   Discard, Fn, If, Loop, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
@@ -30,7 +32,9 @@ import {
   normalGeometry,
   normalWorldGeometry,
   diffuseColor,
+  materialAO,
   materialEmissive,
+  materialMetalness,
   materialNormal,
   materialRoughness,
   mod,
@@ -72,6 +76,7 @@ import {
   modelWorldMatrixInverse,
   materialColor,
   positionGeometry,
+  reflect,
   referenceAttribute,
   select,
   uniformTexture,
@@ -96,7 +101,11 @@ import {
   instanceIndex,
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
-import { SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_WEATHER, getSharedCrackleTexture, getSharedNoise2D } from './shaders';
+import {
+  GOLD_REFLECTANCE, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
+  getSharedCrackleTexture, getSharedNoise2D,
+} from './shaders';
+import { STONE_TONES, STREAK_DEPTH, stoneLatticeOf, stonePlainShareOf } from './textures';
 
 // ---------------------------------------------------------------------------
 // Public contracts
@@ -810,6 +819,145 @@ function applyNormalMapSpecularAA(mat: MeshStandardNodeMaterial): boolean {
   return true;
 }
 
+/** `GLSL_GOLD_FLOOR`: no gold surface may be redder than polished gold is. */
+const goldFloor = (color: Node<'vec3'>): Node<'vec3'> => max(color, vec3(...GOLD_REFLECTANCE).mul(color.r));
+
+/** `tbCellHash` of the stone lattice in textures.ts: three even random numbers for the place of a stone. */
+const cellHash = (cell: Node<'vec2'>): Node<'vec3'> => {
+  const q = fract(vec3(cell.x, cell.y, cell.x).mul(vec3(0.1031, 0.1030, 0.0973)));
+  const m = q.add(dot(q, q.yxz.add(33.33)));
+  return fract(m.xxy.add(m.yzz).mul(m.zyx));
+};
+
+/** `tbStoneMove` of textures.ts: how far to move the texture coordinate `at`, so that its place shows another stone. */
+const stoneMove = (at: Node<'vec2'>, lattice: Node<'vec4'>, plain: Node<'float'>): { move: Node<'vec2'>; cell: Node<'vec2'> } => {
+  const row = floor(at.y.mul(lattice.y));
+  const jointOf = (course: Node<'float'>) => select(fract(course.mul(0.5)).lessThan(0.25), lattice.z, lattice.w);
+  const joint = jointOf(row);
+  const along = at.x.sub(joint).mul(lattice.x);
+  const cell = vec2(floor(along), row);
+  const pick = cellHash(cell);
+  const up = floor(pick.x.mul(lattice.y));
+  const across = floor(pick.y.mul(lattice.x));
+  // Cover the corner insets with the face of the same slab. The joint around the slab stays.
+  const inSlab = vec2(fract(along), fract(at.y.mul(lattice.y))).sub(0.5);
+  const off = abs(inSlab);
+  const inset = pick.z.lessThan(plain).and(off.x.greaterThan(0.383)).and(off.x.lessThan(0.489)).and(off.y.greaterThan(0.27));
+  const move = vec2(
+    across.div(lattice.x).add(jointOf(row.add(up))).sub(joint).sub(select(inset, sign(inSlab.x).mul(0.125), float(0))),
+    up.div(lattice.y),
+  );
+  return { cell, move: select(lattice.x.greaterThan(0), move, vec2(0)) };
+};
+
+const roomMin = uniformArray<'vec3'>(SHARED_ROOM_PROBES.uTbRoomMin.value, 'vec3');
+const roomMax = uniformArray<'vec3'>(SHARED_ROOM_PROBES.uTbRoomMax.value, 'vec3');
+const roomEye = uniformArray<'vec3'>(SHARED_ROOM_PROBES.uTbRoomEye.value, 'vec3');
+
+/** `tbRoomRay` of scene.ts. xyz: the direction to look in from the probe; w: the share of the roughness that is left. */
+const roomRay = (ray: Node<'vec3'>, rough: Node<'float'>): Node<'vec4'> => {
+  const way = ray.add(float(1).sub(step(vec3(1e-5), abs(ray))).mul(1e-4));
+  let result: Node<'vec4'> = vec4(ray, 1);
+  // The first room that holds the point wins, so it comes last here.
+  for (const index of [1, 0]) {
+    const low = roomMin.element(index);
+    const high = roomMax.element(index);
+    const margin = min(positionWorld.sub(low), high.sub(positionWorld)).add(ROOM_PROBE_SLACK);
+    const within = high.y.greaterThan(low.y).and(min(min(margin.x, margin.y), margin.z).greaterThan(0));
+    const from = clamp(positionWorld, low.add(0.01), high.sub(0.01));
+    const reach = max(high.sub(from).div(way), low.sub(from).div(way));
+    const run = min(reach.x, min(reach.y, reach.z));
+    const seen = from.add(way.mul(run)).sub(roomEye.element(index));
+    const far = max(length(seen), 1e-3);
+    result = select(within, vec4(seen.div(far), mix(clamp(run.div(far), ROOM_PROBE_SHARPEST, 1), float(1), rough)), result);
+  }
+  return result;
+};
+
+type EnvironmentContext = { getUV(node: Node, builder: unknown): Node<'vec3'>; getTextureLevel(node: Node): Node<'float'> };
+type ContextBuilder = { context: EnvironmentContext; addContext(context: EnvironmentContext): EnvironmentContext; setContext(context: EnvironmentContext): void };
+
+/**
+ * A reflection probe with the box of its room (see SHARED_ROOM_PROBES and `getIBLRadiance` in scene.ts). Three asks an
+ * environment node for two things: the mirrored light, which goes through the box here, and the light on a matt
+ * surface, along the plain normal, which stays as it is in both back ends.
+ */
+class RoomProbeNode extends PMREMNode {
+  static get type() { return 'RoomProbeNode'; }
+
+  setup(builder: never): Node<'vec3'> {
+    const build = (): Node<'vec3'> => (PMREMNode.prototype as unknown as { setup(builder: never): Node<'vec3'> }).setup.call(this, builder);
+    const state = builder as unknown as ContextBuilder;
+    const ray = state.context.getUV(this, builder);
+    if ((ray as Node) === normalWorld) return build();
+    const rough = state.context.getTextureLevel(this);
+    const seen = roomRay(ray, rough).toVar();
+    const before = state.addContext({ getUV: () => seen.xyz, getTextureLevel: () => rough.mul(seen.w) });
+    const light = build();
+    state.setContext(before);
+    return light;
+  }
+}
+
+/** What a light may add to while a surface is set up, next to the direct light that it returns. */
+type LightingState = {
+  material: THREE.Material & { tbLamps?: string };
+  context: { irradiance: Node<'vec3'>; radiance: Node<'vec3'> };
+};
+const upInView = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+
+/**
+ * The lamps as the light chunk of scene.ts has them: no lamp is stronger than `LAMP_LIGHT.nearest`, a fill light of a
+ * room is mostly indirect light, a wood fire (no blue) stands behind the edge of its altar, and a surface with
+ * `TB_NO_POINT_LIGHTS` gets no lamp at all.
+ */
+export class HouseLampNode extends PointLightNode {
+  static get type() { return 'HouseLampNode'; }
+
+  setupDirect(builder: NodeBuilder) {
+    const { material, context: light } = builder as unknown as LightingState;
+    if (material.tbLamps === 'off') return undefined;
+    const direct = super.setupDirect(builder);
+    if (!direct) return undefined;
+    const toLamp = (direct.lightDirection as Node<'vec3'>).toVar();
+    const raw = (direct.lightColor as Node<'vec3'>).toVar();
+    const shine = raw.div(max(raw.x, max(raw.y, raw.z)).div(LAMP_LIGHT.nearest).add(1)).toVar();
+    if (Math.abs((this.light?.decay ?? 0) - LAMP_LIGHT.decay) < 0.01) {
+      const room = shine.mul(vec3(...LAMP_LIGHT.tint)).toVar();
+      const mirrored = reflect(positionViewDirection.negate(), normalView).toVar();
+      const side = dot(normalView, toLamp).mul(0.5).add(0.5);
+      const lobe = dot(mirrored, toLamp).mul(0.5).add(0.5);
+      // The floor of these rooms is golden too. Upright gold mirrors it, so it must not look like a black pit.
+      const low = float(1).sub(smoothstep(-0.75, 0, dot(mirrored, upInView)));
+      light.irradiance.addAssign(room.mul(side.mul(LAMP_LIGHT.diffuse[1]).add(LAMP_LIGHT.diffuse[0])));
+      light.radiance.addAssign(room.mul(vec3(...LAMP_LIGHT.floor).mul(low).add(lobe.pow(3).mul(LAMP_LIGHT.gloss[1])).add(LAMP_LIGHT.gloss[0])));
+      return { lightDirection: toLamp, lightColor: shine.mul(LAMP_LIGHT.direct) };
+    }
+    const below = dot(this.getLightVector(builder) as Node<'vec3'>, upInView);
+    const hidden = smoothstep(2.6, 3.4, below).mul(smoothstep(0.30, 0.66, dot(toLamp, upInView)));
+    return { lightDirection: toLamp, lightColor: shine.mul(select(raw.z.equal(0), float(1).sub(hidden), float(1))) };
+  }
+}
+
+/** The sun, with the warm light that sunlit limestone throws back on whatever faces away from it (`SUN_BOUNCE`). */
+export class HouseSunNode extends DirectionalLightNode {
+  static get type() { return 'HouseSunNode'; }
+
+  setupDirect(builder: NodeBuilder) {
+    const { context: light } = builder as unknown as LightingState;
+    const direct = super.setupDirect(builder);
+    if (!direct) return undefined;
+    // The colour before the shadow: stone in the shade is lit by the sunny ground in front of it.
+    const own = this as unknown as { baseColorNode: Node<'vec3'> | null; colorNode: Node<'vec3'> };
+    const toSun = cameraWorldMatrix.mul(vec4(direct.lightDirection as Node<'vec3'>, 0)).xyz;
+    const from = normalize(vec3(toSun.x.negate().add(1e-4), -0.18, toSun.z.negate()));
+    const facing = max(dot(normalWorld, from).mul(0.5).add(0.5), 0).mul(float(1).sub(abs(normalWorld.y).mul(0.32)));
+    const strength = min(dot(own.baseColorNode ?? own.colorNode, vec3(0.2126, 0.7152, 0.0722)), SUN_BOUNCE.most);
+    light.irradiance.addAssign(vec3(...SUN_BOUNCE.color).mul(facing.mul(strength).mul(SUN_BOUNCE.share)));
+    return direct;
+  }
+}
+
 /**
  * Incrementally mirror any texture or scalar updates that arrived asynchronously (photo/marble maps).
  *
@@ -840,7 +988,12 @@ function syncMaterialMirror(mirror: MaterialMirror, mapsSweep = true): void {
     }
     if (applyNormalMapSpecularAA(target)) changed = true;
   }
-  if (target.envMap !== src.envMap) { target.envMap = src.envMap; changed = true; }
+  if (target.envMap !== src.envMap) {
+    target.envMap = src.envMap;
+    // A new bake of a room comes with a new picture. The node takes it as it is, and nothing compiles again.
+    if (target.envNode instanceof RoomProbeNode && src.envMap) target.envNode.value = src.envMap;
+    else changed = true;
+  }
   if (!target.color.equals(src.color)) target.color.copy(src.color);
   if (!target.emissive.equals(src.emissive)) target.emissive.copy(src.emissive);
   if (target.emissiveIntensity !== src.emissiveIntensity) target.emissiveIntensity = src.emissiveIntensity;
@@ -914,6 +1067,8 @@ export function createTslSceneBridge(options: {
   skyUniforms: SkyUniformRefs;
   groundAerialUniforms?: GroundAerialUniformRefs | null;
   terrainClearUniforms?: TerrainClearUniformRefs | null;
+  /** Samples per pixel of the pass that draws now. */
+  sampleCount?: () => number;
 }): TslSceneBridge {
   const noiseTex = getSharedNoise2D();
   const { sampleNoise2, sampleNoise2Pair, sampleNoise3, sampleNoise3Pair, fbm2Fast } = makeNoiseHelpers(noiseTex);
@@ -1275,10 +1430,34 @@ export function createTslSceneBridge(options: {
     roughAmount = 1.0,
     weathering = 0.8,
     isGold = false,
+    stones = false,
   ): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
     mat.userData._tbAllowNormalAA = true;
+    // Every map of a stone material is read at the moved place, with the derivatives of the plain coordinate: next to
+    // a joint the move jumps. The numbers follow the map that is on the material at that draw (see `addMacroVariation`).
+    const latticeValue = new THREE.Vector4();
+    const placeValue = new THREE.Vector4(1, 1, 0, 0);
+    const lattice = uniform(latticeValue).onRenderUpdate(() => stoneLatticeOf(mat.map, latticeValue));
+    const plain = uniform(0).onRenderUpdate(() => stonePlainShareOf(mat.map));
+    const place = uniform(placeValue).onRenderUpdate(() =>
+      mat.map ? placeValue.set(mat.map.repeat.x, mat.map.repeat.y, mat.map.offset.x, mat.map.offset.y) : placeValue);
+    const stoneAt = stones ? uv().mul(place.xy).add(place.zw) : null;
+    const stone = stoneAt && stoneMove(stoneAt, lattice, plain);
+    const atStone = <T extends 'vec3' | 'vec4' | 'float'>(node: Node<T>): Node<T> => (stone
+      ? context(node, {
+        getUV: () => uv().add(stone.move.div(place.xy)),
+        getTextureGradient: () => [dFdx(uv()), dFdy(uv())],
+      }) as unknown as Node<T>
+      : node);
+    const mapColor = convert(atStone(materialColor as unknown as Node<'vec4'>), 'vec4') as Node<'vec4'>;
+    const surfaceColor = isGold ? vec4(goldFloor(mapColor.rgb), mapColor.a) : mapColor;
+    const surfaceRoughness = atStone(materialRoughness as Node<'float'>);
+    if (stone) {
+      mat.metalnessNode = atStone(materialMetalness as Node<'float'>);
+      mat.aoNode = atStone(materialAO as Node<'float'>);
+    }
     const invMetres = 1 / Math.max(0.1, metres);
     const indoor = Boolean(src.defines && 'TB_INDOOR_SURFACE' in src.defines);
     const receivesRain = !isGold && !indoor && src.name !== 'lebanonCedar';
@@ -1293,13 +1472,31 @@ export function createTslSceneBridge(options: {
       const stoch = sampleNoise2(positionWorld.xz.mul(0.085).add(vec2(11.4, -7.2))).sub(0.5);
       const lumMod = float(1.0).add(m1.mul(2.0).add(stoch.mul(0.45)).mul(amount));
       const warmMod = vec3(1.0, 1.0, 1.0).add(vec3(0.5, 0.0, -0.8).mul(m2.add(stoch.mul(0.25)).mul(amount)));
-      const col = (convert(materialColor, 'vec4') as Node<'vec4'>).mul(vec4(warmMod.mul(lumMod), 1));
+      const col = surfaceColor.mul(vec4(warmMod.mul(lumMod), 1));
+      let tone: Node<'vec3'> = vec3(1);
+      if (stone && stoneAt) {
+        // Every block came out of the quarry with a tone of its own.
+        const perPixel = max(abs(dFdx(stoneAt)), abs(dFdy(stoneAt))).mul(lattice.xy);
+        const toneFade = float(1).sub(smoothstep(0.45, 1.3, max(perPixel.x, perPixel.y)));
+        const own = cellHash(stone.cell.add(57.3)).sub(0.5);
+        tone = vec3(1).add(vec3(own.x.mul(STONE_TONES.light)).add(vec3(STONE_TONES.warm, 0, -STONE_TONES.blue).mul(own.y))
+          .mul(toneFade).mul(select(lattice.x.greaterThan(0), float(1), float(0))));
+        if (!indoor) {
+          // Rain has washed long streaks down the faces of the walls.
+          const faceN = normalWorldGeometry;
+          const upright = float(1).sub(smoothstep(0.2, 0.5, abs(faceN.y)));
+          const alongWall = dot(positionWorld.xz, vec2(faceN.z.negate(), faceN.x));
+          const washed = sampleNoise2(vec2(alongWall.mul(1.35), positionWorld.y.mul(0.11).add(3.7)))
+            .mul(sampleNoise2(vec2(alongWall.mul(0.31).add(9.1), positionWorld.y.mul(0.07))));
+          tone = tone.mul(vec3(1).sub(vec3(0.72, 0.86, 1.0).mul(smoothstep(0.16, 0.62, washed).mul(upright).mul(STREAK_DEPTH * weathering))));
+        }
+      }
       // Phase 2: distance-faded micro-grain mineral depth (zero moiré at distance).
       const grainP = mp.mul(6.7).add(41.2);
       const grainRate = max(length(dFdx(grainP)), length(dFdy(grainP)));
       const grainFade = float(1.0).sub(smoothstep(0.25, 0.85, grainRate));
       const micro = sampleNoise2(grainP);
-      let rgb = col.rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
+      let rgb = col.rgb.mul(tone).mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
       // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
       const up = smoothstep(0.65, 0.96, normalWorldGeometry.y);
       const dustNoise = clamp(pair.x.mul(1.15).sub(0.15), 0.0, 1.0);
@@ -1337,8 +1534,8 @@ export function createTslSceneBridge(options: {
       const up = smoothstep(0.65, 0.96, normalWorldGeometry.y);
       const wet = evalWetFactor(positionWorld, up, stoch, weathering);
       const wear = evalWearFactor(positionWorld, up, weathering);
-      const baseR = max(float(0.04), materialRoughness.add(rMicro.sub(0.5).mul(0.09 * roughAmount).mul(rFade)).sub(wear.mul(0.14)));
-      const rBreakup = mix(clamp(baseR, 0.04, 1.0), min(materialRoughness, float(0.14)), wet);
+      const baseR = max(float(0.04), surfaceRoughness.add(rMicro.sub(0.5).mul(0.09 * roughAmount).mul(rFade)).sub(wear.mul(0.14)));
+      const rBreakup = mix(clamp(baseR, 0.04, 1.0), min(surfaceRoughness, float(0.14)), wet);
       // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
       const geoN = normalViewGeometry;
       const ndx = dFdx(geoN);
@@ -1350,7 +1547,7 @@ export function createTslSceneBridge(options: {
     })();
 
     if (src.normalMap) {
-      const baseN = materialNormal;
+      const baseN = atStone(materialNormal as Node<'vec3'>);
       mat.normalNode = Fn(() => {
         const camDist = length(positionWorld.sub(cameraPosition));
         const microFade = float(1.0).sub(smoothstep(float(4.0), float(30.0), camDist))
@@ -1380,20 +1577,18 @@ export function createTslSceneBridge(options: {
       })();
     }
 
-    if (receivesRain && !src.normalMap) mat.normalNode = Fn(() => rippleNormal(materialNormal))();
+    if (receivesRain && !src.normalMap) mat.normalNode = Fn(() => rippleNormal(atStone(materialNormal as Node<'vec3'>)))();
     if (indoor) {
       mat.emissiveNode = materialEmissive;
     } else {
-      // Match WebGL2 firelights (diffuse + Blinn-Phong specular) + subtle warm anti-solar limestone radiosity bounce.
+      // Match WebGL2 firelights (diffuse + Blinn-Phong specular). The light from sunlit stone is in `HouseSunNode`.
       mat.emissiveNode = Fn(() => {
         const wn = normalize(normalWorldGeometry);
         const camVec = cameraPosition.sub(positionWorld);
         const viewDir = camVec.div(max(length(camVec), float(1e-4)));
-        const alb = (convert(materialColor, 'vec4') as Node<'vec4'>).rgb;
-        const fire = evalFireLightsTsl(positionWorld, wn, viewDir, alb, materialRoughness);
-        const antiSun = max(float(0.0), dot(wn, mainSkyNodes.uSunDir.negate()));
-        const bounce = isGold ? vec3(0) : alb.mul(vec3(0.055, 0.044, 0.030)).mul(antiSun.mul(0.65).add(0.15)).mul(float(1).sub(smoothstep(0.0, 0.5, mainSkyNodes.uStars)));
-        return materialEmissive.add(fire).add(bounce);
+        const alb = surfaceColor.rgb;
+        const fire = evalFireLightsTsl(positionWorld, wn, viewDir, alb, surfaceRoughness);
+        return materialEmissive.add(fire);
       })();
       // Unified directional horizon fog parity with WebGL2 `tb-macro`.
       mat.setupFog = (builder, color) => {
@@ -1590,7 +1785,9 @@ export function createTslSceneBridge(options: {
       const stones = float(0.62).add(sampleNoise2(vec2(dot(p, vec2(0.8, 0.6)).mul(1.7), positionWorld.y.mul(3.6))).mul(0.55));
       col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.65));
       col = col.mul(float(1.0).sub(terraced.mul(smoothstep(float(0.82), float(1.0), stepVal)).mul(0.26)));
-      col = col.mul(float(0.78).add(fine.mul(0.44)));
+      // Dry earth and scrub throw back a fifth to a third of the light, much less than dressed stone does.
+      col = max(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, float(1.18)), vec3(0.0));
+      col = col.mul(float(0.56).add(fine.mul(0.42)));
 
       if (nearMap && wideMap) {
         const uvNear = clamp(p.sub(uAerialNearRect.xy).mul(uAerialNearRect.zw), vec2(0.0), vec2(1.0));
@@ -3044,6 +3241,11 @@ export function createTslSceneBridge(options: {
       ? new MeshPhysicalNodeMaterial()
       : new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
+    // The brushed golden floor of the House (the one surface with both marks), as in `color_fragment` of scene.ts.
+    if (src.defines && 'TB_INDOOR_SURFACE' in src.defines && 'TB_NO_SHEET_WAVE' in src.defines) {
+      const floorColor = convert(materialColor, 'vec4') as Node<'vec4'>;
+      mat.colorNode = vec4(goldFloor(floorColor.rgb), floorColor.a);
+    }
     return mat;
   };
 
@@ -4208,8 +4410,12 @@ export function createTslSceneBridge(options: {
     const noColor = src.vertexColors && !geometry.hasAttribute('color');
     const isNode = 'isNodeMaterial' in src && src.isNodeMaterial;
     const isShader = src instanceof THREE.ShaderMaterial;
-    const custom = src.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
-    if (!noColor && (isNode || (!isShader && !custom))) return src;
+    // A surface of the rooms needs its room probe, even when it has no shader patch of its own.
+    const inRoom = src instanceof THREE.MeshStandardMaterial && !!src.defines && 'TB_INDOOR_SURFACE' in src.defines;
+    const custom = inRoom || src.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
+    // A text field of the material is part of the program key of three; what is in `defines` is not.
+    const lamps = 'defines' in src && src.defines && 'TB_NO_POINT_LIGHTS' in (src.defines as object) ? 'off' : 'on';
+    if (!noColor && (isNode || (!isShader && !custom))) return Object.assign(src, { tbLamps: lamps });
 
     // Keep variants independent when one material is shared across different LOD geometries.
     const layout = ['color', 'aSway', 'course', 'aStone', 'aTowerMix', 'aWallTop', 'aLeaf', 'aDye', 'aHairMask', 'aTrimMask', 'aAltColor', 'aShore', 'uv', 'normal', 'aSlice', 'aIsSpark', 'aKind', 'aGrain', 'aLog', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
@@ -4317,6 +4523,16 @@ export function createTslSceneBridge(options: {
           tslMeta?.weathering ?? 0.8,
           false,
         );
+      } else if (cacheKey === 'tb-macro-stone') {
+        nodeMat = createMacroStandardMaterial(
+          src,
+          tslMeta?.amount ?? 0.12,
+          tslMeta?.metres ?? 11,
+          tslMeta?.roughAmount ?? 1.0,
+          tslMeta?.weathering ?? 0.8,
+          false,
+          geometry.hasAttribute('uv'),
+        );
       } else if (cacheKey === 'tb-gate-sway') {
         const mat = createGenericStandardNodeMaterial(src);
         const gate = world(positionGeometry);
@@ -4354,6 +4570,9 @@ export function createTslSceneBridge(options: {
         nodeMat = createBeatenGoldMaterial(src);
       } else if (cacheKey === 'har-habayis-cloth-dye') {
         nodeMat = createHarHabayisClothMaterial(src, mesh);
+      } else if (src.onBeforeCompile === THREE.Material.prototype.onBeforeCompile) {
+        // Here only for its room probe: the plain surface needs no shader of its own.
+        nodeMat = createGenericStandardNodeMaterial(src);
       } else {
         nodeMat = createBuilderMaterial(src, mesh, cacheKey);
       }
@@ -4393,6 +4612,16 @@ export function createTslSceneBridge(options: {
       nodeMat = basic;
     }
 
+    if (isShader && options.sampleCount) {
+      // The soft particles read the depth of the pass that draws them, and WGSL has one texture type for a depth with
+      // one sample and another for a depth with four. Three does not put that in its cache key, so it would use the
+      // shader from the room probes (one sample) in the picture (four), and WebGPU then drops the whole frame.
+      // Three reads the fields of a material for each new key, but asks `customProgramCacheKey` only once.
+      const { sampleCount } = options;
+      Object.defineProperty(nodeMat, 'tbPassSamples', { enumerable: true, get: () => `${sampleCount()} samples` });
+    }
+    if (inRoom && nodeMat instanceof MeshStandardNodeMaterial && src.envMap) nodeMat.envNode = new RoomProbeNode(src.envMap);
+    Object.assign(nodeMat, { tbLamps: lamps });
     if (noColor) nodeMat.vertexColors = false;
     if ('update' in src && typeof src.update === 'function') Object.assign(nodeMat, { update: src.update.bind(src) });
     variants.set(key, nodeMat);

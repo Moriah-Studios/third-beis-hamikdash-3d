@@ -13022,7 +13022,7 @@ async function checkStage3PbrAndRadiosity(vite) {
   // Stage 3D: WebGPU Ultra MRT normal normalization + SSGI/radiosity balancing + engine pack radiosity sync
   const gpuSrc = read('src/engine/webgpuRuntime.ts');
   assert.ok(
-    gpuSrc.includes("normalize(scenePass.getTextureNode('normal').xyz)")
+    gpuSrc.includes('normalize(normalMap.sample(at).xyz)')
       && gpuSrc.includes('THREE.MathUtils.lerp(0.75, 0.42'),
     'webgpuRuntime.ts must normalize mrtNormal and balance SSGI against Sanctuary SH radiosity',
   );
@@ -13748,6 +13748,7 @@ async function main() {
     await checkLodHysteresis(vite);
     await checkPersistentImmutableAssetCache();
     await checkArchitectureGeometryCache(vite);
+    await checkVisualRealismParity(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -21963,6 +21964,160 @@ async function checkArchitectureGeometryCache(vite) {
     low.dispose();
     high.dispose();
   }
+}
+
+/** Look of the stone, the gold and the light: what a later edit could break without an error message. */
+async function checkVisualRealismParity(vite) {
+  console.log('\nVisual realism: stone shuffle, shared light constants, room probes & WebGL2 <-> WebGPU parity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const THREE = await import('three');
+  const shaders = await vite.ssrLoadModule('/src/materials/shaders.ts');
+  const textures = await vite.ssrLoadModule('/src/materials/textures.ts');
+  const scene = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { HouseLampNode, HouseSunNode, createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
+  const runtimeSrc = read('src/engine/webgpuRuntime.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+
+  // 1. The shuffle shows another stone in each place, but every joint must stay where it is.
+  {
+    const mod = (a, b) => a - b * Math.floor(a / b);
+    const near = (a, b) => Math.abs(mod(a - b + 0.5, 1) - 0.5) < 1e-9;
+    for (const [name, { cols, rows, even, odd }] of Object.entries(textures.STONE_LATTICES)) {
+      const jointOf = (row) => (mod(row, 2) < 0.5 ? even : odd);
+      for (let i = 0; i < 400; i++) {
+        const x = (i * 0.61803398875) % 7 - 3;
+        const y = (i * 0.41421356237) % 5 - 2;
+        const [up, across] = [i % rows, (i * 7) % cols];
+        const row = Math.floor(y * rows);
+        const joint = jointOf(row);
+        const moved = [x + across / cols + jointOf(row + up) - joint, y + up / rows];
+        assert.ok(near(mod((x - joint) * cols, 1), mod((moved[0] - jointOf(Math.floor(moved[1] * rows + 1e-9))) * cols, 1)),
+          `${name}: an upright joint moved at ${x}, ${y}`);
+        assert.ok(near(mod(y * rows, 1), mod(moved[1] * rows, 1)), `${name}: a bed joint moved at ${x}, ${y}`);
+      }
+    }
+    assert.ok(tslSrc.includes('across.div(lattice.x).add(jointOf(row.add(up))).sub(joint)'), 'the TSL shuffle must take the joint of the new row');
+  }
+
+  // 2. Only a photograph of cut stone is shuffled, its copies are too, and a map that arrives late takes effect.
+  {
+    const photo = new THREE.Texture();
+    textures.markStoneLattice(photo, 'ashlar');
+    const out = new THREE.Vector4();
+    assert.deepEqual(textures.stoneLatticeOf(photo.clone(), out).toArray(), [4, 8, 0.125, 0], 'a copy of a stone photograph must keep its lattice');
+    assert.deepEqual(textures.stoneLatticeOf(new THREE.Texture(), out).toArray(), [0, 0, 0, 0], 'a painted map has no lattice');
+    const wall = new THREE.MeshStandardMaterial();
+    textures.addMacroVariation(wall, 0.12, 11, { stones: true });
+    assert.equal(wall.customProgramCacheKey(), 'tb-macro-stone');
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const program = { uniforms: {}, vertexShader, fragmentShader };
+    wall.onBeforeCompile(program);
+    assert.equal(program.uniforms.uTbLattice.value.x, 0);
+    wall.map = photo;
+    assert.equal(program.uniforms.uTbLattice.value.x, 4, 'the lattice must follow the map of the material without a new program');
+    assert.ok(program.fragmentShader.includes('tbStoneMove(') && !program.fragmentShader.includes('#include <map_fragment>'),
+      'the stone program must read its photograph through the shuffle');
+    wall.dispose();
+  }
+  console.log('  PASS  stone shuffle keeps every joint, follows the live map, and leaves painted maps alone');
+
+  // 3. One set of numbers for both back ends.
+  {
+    const { AGX_LOOK, LAMP_LIGHT, SUN_BOUNCE, GOLD_REFLECTANCE } = shaders;
+    const tone = THREE.ShaderChunk.tonemapping_pars_fragment;
+    assert.ok(tone.includes(`vec3( ${AGX_LOOK.power.toFixed(3)} )`) && tone.includes(AGX_LOOK.saturation.toFixed(3)), 'the AgX look must be in the GLSL chunk');
+    const light = THREE.ShaderChunk.lights_fragment_begin;
+    for (const value of [...LAMP_LIGHT.diffuse, ...LAMP_LIGHT.gloss, ...LAMP_LIGHT.floor, LAMP_LIGHT.direct, SUN_BOUNCE.share]) {
+      assert.ok(light.includes(value.toFixed(3)), `the light chunk must hold ${value} of the shared constants`);
+    }
+    assert.ok(LAMP_LIGHT.diffuse[0] <= 0.12 && LAMP_LIGHT.gloss[0] <= 0.03, 'even fill light must stay low, or the golden rooms lose their darks');
+    assert.ok(GOLD_REFLECTANCE[1] >= 0.7 && GOLD_REFLECTANCE[2] >= 0.28, 'gold must keep enough green and blue, or a golden room looks like clay');
+    for (const word of ['AGX_LOOK.power', 'AGX_LOOK.saturation', 'CONTACT_REACH.perMetre', 'CONTACT_REACH.strength', 'CONTACT_REACH.fadeOutside',
+      'registerNode(HouseLampNode)', 'registerNode(HouseSunNode)']) {
+      assert.ok(runtimeSrc.includes(word), `webgpuRuntime.ts must use ${word}`);
+    }
+    assert.equal(HouseLampNode.type, 'HouseLampNode');
+    assert.equal(HouseSunNode.type, 'HouseSunNode');
+  }
+
+  // 4. Daylight from the sky is less blue than its picture, but just as strong.
+  {
+    const luma = (c) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+    const sky = new THREE.Color().setRGB(0.115, 0.305, 0.68);
+    const soft = scene.keepChroma(sky.clone(), 0.48);
+    assert.ok(Math.abs(luma(soft) - luma(sky)) < 1e-6, 'keepChroma must not change the strength of the light');
+    assert.ok(soft.b - soft.r < 0.5 * (sky.b - sky.r), 'keepChroma must take blue out of the shade');
+  }
+
+  // 5. Sun shafts show towards the sun only, with one rule for both back ends.
+  {
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
+    const sun = new THREE.Vector3(0, 0.3, 1).normalize();
+    const at = new THREE.Vector3();
+    camera.lookAt(sun);
+    camera.updateMatrixWorld();
+    assert.ok(scene.shaftFade(camera, sun, at) > 0.9, 'a view towards the sun shows its shafts');
+    camera.lookAt(sun.clone().negate());
+    camera.updateMatrixWorld();
+    assert.equal(scene.shaftFade(camera, sun, at), 0, 'a view away from the sun must not get a veil of light');
+    assert.equal((read('src/engine/scene.ts').match(/shaftFade\(this\./g) ?? []).length, 2, 'both back ends must use shaftFade');
+  }
+  console.log('  PASS  tone look, lamps, sun bounce, contact reach, sky light and sun shafts share one source');
+
+  // 6. The WebGPU bridge: rooms get their probe, a new bake compiles nothing, and lamps skip what WebGL2 skips.
+  {
+    const v3 = () => ({ value: new THREE.Vector3() });
+    const color = () => ({ value: new THREE.Color() });
+    let samples = 1;
+    const bridge = createTslSceneBridge({
+      sampleCount: () => samples,
+      skyUniforms: {
+        uTime: { value: 0 }, uSunDirection: v3(), uGlowDirection: v3(), uSunRadiance: color(), uZenith: color(), uMiddle: color(),
+        uHorizonSun: color(), uHorizonAnti: color(), uGlow: color(), uCloudLit: color(), uCloudShade: color(), uDisc: v3(),
+        uClouds: { value: 0 }, uStars: { value: 0 }, uMist: { value: new THREE.Vector4() },
+      },
+    });
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const upgrade = (material) => {
+      const mesh = new THREE.Mesh(box, material);
+      bridge.upgradeObject(mesh);
+      return mesh.material;
+    };
+    const bake = () => Object.assign(new THREE.CubeTexture(), { isRenderTargetTexture: true });
+    const floor = new THREE.MeshStandardMaterial({ name: 'inFloor', metalness: 1, envMap: bake() });
+    floor.defines = { ...floor.defines, TB_INDOOR_SURFACE: '', TB_NO_SHEET_WAVE: '' };
+    const golden = upgrade(floor);
+    assert.notEqual(golden, floor, 'a surface of the rooms needs its TSL form even without a shader patch of its own');
+    assert.ok(!golden.userData.tslFallback, 'the golden floor must not land in the generic fallback');
+    assert.equal(golden.envNode?.type, 'RoomProbeNode');
+    const { envNode, version } = golden;
+    floor.envMap = bake();
+    bridge.syncFrame();
+    assert.equal(golden.envNode, envNode);
+    assert.equal(golden.envNode.value, floor.envMap, 'the probe node must take the new bake');
+    assert.equal(golden.version, version, 'a new bake must not compile the material again');
+
+    const wall = new THREE.MeshStandardMaterial();
+    textures.addMacroVariation(wall, 0.12, 11, { stones: true });
+    const stone = upgrade(wall);
+    assert.ok(stone.isNodeMaterial && !stone.userData.tslFallback, "'tb-macro-stone' needs a TSL twin");
+    assert.equal(stone.tbLamps, 'on');
+    const far = new THREE.MeshStandardMaterial();
+    far.defines = { ...far.defines, TB_NO_POINT_LIGHTS: '' };
+    assert.equal(upgrade(far).tbLamps, 'off', 'TB_NO_POINT_LIGHTS must reach the lamp node on WebGPU');
+
+    // The sample count of the pass is part of the program key of a surface that reads depth.
+    const veil = upgrade(new THREE.ShaderMaterial({ name: 'some-veil', transparent: true }));
+    const key = () => Object.keys(veil).includes('tbPassSamples') && String(veil.tbPassSamples);
+    const one = key();
+    samples = 4;
+    assert.ok(one && one !== key(), 'the room probe (one sample) and the picture (four) must not share a program');
+    bridge.dispose();
+    box.dispose();
+    assert.ok(/clearRoomProbes\(\);[\s\S]{0,400}?this\.tslBridge\?\.syncFrame\(\);[\s\S]{0,300}?bakeInteriorProbes\(/.test(read('src/engine/scene.ts')),
+      'the WebGPU bake must first give the neutral room to the TSL surfaces, or each bake makes the gold redder');
+  }
+  console.log('  PASS  WebGPU rooms, stone, lamps and depth readers match WebGL2 with 0 tslFallback');
 }
 
 main().catch((err) => {

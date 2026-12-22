@@ -20,7 +20,7 @@
  */
 import * as THREE from 'three';
 import {
-  anisotropyFor, cappedDimensions, textureCap, textureQuality, disposeMaps, getRendererMaxAnisotropy, isWebGpuRenderer, rgbToRgba,
+  anisotropyFor, cappedDimensions, textureCap, textureQuality, disposeMaps, getRendererMaxAnisotropy, isWebGpuRenderer, markStoneLattice, rgbToRgba,
   type MaterialLibrary, type MaterialName, type MaterialQuality,
 } from './textures';
 import { SHARED_DETAIL_MAPS, resetSharedDetailMaps } from './shaders';
@@ -1357,8 +1357,12 @@ function applyBaseUpgrades(
   apply('avneiKachal', 'kachal', { strength: 0.75, roughness: 0.36, polish: 0.40, cavity: 0.7 });
   apply('avneiMarmora', 'marmora', { strength: 0.75, roughness: 0.36, polish: 0.40, cavity: 0.7 });
   apply('corinthianBronze', 'bronze', { strength: 0.95, roughness: 0.30, metalness: 0.92, metal: 'all', polish: 0.42, cavity: 0.85 });
+  // Both photographs are true courses, so the shader may put any stone in any place. See STONE_LATTICES.
+  markStoneLattice(photos.limestone, 'ashlar');
+  markStoneLattice(photos.pavement, 'slabs');
   apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.22, cavity: 1.75 });
-  apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.36, cavity: 1.65 });
+  // Trodden paving is darker than a dressed wall. The tint also keeps form in the courts under the noon sun.
+  apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.36, cavity: 1.65, tint: [0.87, 0.85, 0.80] });
   apply('goldCheruvimRelief', 'goldRelief', {
     strength: 1.65, roughness: 0.32, metalness: 0.9, metal: 'all', polish: 0.38, cavity: 1.05, tint: [1.16, 1.02, 0.78],
   });

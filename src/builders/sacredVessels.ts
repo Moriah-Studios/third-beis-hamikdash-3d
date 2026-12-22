@@ -33,6 +33,7 @@ import { detailLevels, indexExact, simplifyGeometry } from '../engine/visibility
 import { chamferBox, goldenRoom, registerInteriorEnvMaterial } from './templeArchitecture';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import {
+  GOLD_REFLECTANCE,
   createAltarFireSystem,
   createKetoresIncenseSystem,
   createMenorahFlame,
@@ -932,7 +933,7 @@ function getHammeredDentMap(): THREE.DataTexture {
 export function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.MeshStandardMaterial {
   const dentMap = getHammeredDentMap();
   const gold = new THREE.MeshStandardMaterial({
-    name: 'Beaten gold', color: 0xf3bd4c, metalness: 0.96, roughness: 0.27, vertexColors: true,
+    name: 'Beaten gold', color: new THREE.Color(...GOLD_REFLECTANCE).multiplyScalar(0.92), metalness: 0.96, roughness: 0.27, vertexColors: true,
     envMap: goldenRoom(), envMapIntensity: 0.95,
   });
   gold.userData = { ...source.userData, tileMeters: undefined };

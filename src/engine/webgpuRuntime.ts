@@ -1,8 +1,8 @@
 /** Dynamic entry point for the optional WebGPU renderer. Keep all runtime TSL imports here. */
 import * as THREE from 'three';
-import { CubeCamera, CubeRenderTarget, type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
+import { BlendMode, CubeCamera, CubeRenderTarget, type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, smoothstep, texture,
+  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, log2, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, select as pick, smoothstep, texture,
   textureSize, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -14,7 +14,8 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
-import { createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
+import { AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE } from '../materials/shaders';
+import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
 
@@ -77,10 +78,43 @@ const MAX_CACHED_PIPELINES = 2;
 const PARKED_SIZE = 16;
 type Resizable = { setSize(width: number, height: number): void };
 
-/** Reach of the contact shade in metres, as in the WebGL2 ContactShadePass. */
-const CONTACT_RADIUS = 1.3;
+/** Smallest reach of the contact shade in metres, as in the WebGL2 ContactShadePass. It grows with the distance. */
+const CONTACT_RADIUS = CONTACT_REACH.near;
 /** Offsets in texels of the contact shade, along each axis. */
 const BLUR_STEPS = [-2.25, -0.75, 0.75, 2.25] as const;
+
+/**
+ * AgX with the look of `AGX_LOOK_GLSL`. This is three's own `agxToneMapping` (the same matrices, curve and order of
+ * steps as its GLSL chunk), with the look before the outset matrix. `initWebGpuRuntime` puts it in the place of the
+ * plain one, so the post pipelines and a direct render to the screen both use it.
+ */
+const agxLookToneMapping = Fn(([color, exposure]: [Node<'vec3'>, Node<'float'>]) => {
+  const toRec2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));
+  const toSrgb = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+  const inset = mat3(
+    vec3(0.856627153315983, 0.137318972929847, 0.11189821299995),
+    vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903),
+    vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859),
+  );
+  const outset = mat3(
+    vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826),
+    vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294),
+    vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405),
+  );
+  const minEv = -12.47393;
+  const maxEv = 4.026069;
+  const linear = inset.mul(toRec2020.mul(color.mul(exposure))) as Node<'vec3'>;
+  const x = clamp(log2(max(linear, vec3(1e-10))).sub(minEv).div(maxEv - minEv), vec3(0), vec3(1)).toVar();
+  const x2 = x.mul(x).toVar();
+  const x4 = x2.mul(x2).toVar();
+  const curve = x4.mul(x2).mul(15.5).sub(x4.mul(x).mul(40.14)).add(x4.mul(31.96)).sub(x2.mul(x).mul(6.868))
+    .add(x2.mul(0.4298)).add(x.mul(0.1191)).sub(0.00232);
+  const deep = pow(max(curve, vec3(0)), vec3(AGX_LOOK.power)).toVar();
+  const luma = dot(deep, vec3(0.2126, 0.7152, 0.0722));
+  const rich = max(mix(vec3(luma), deep, float(AGX_LOOK.saturation)), vec3(0));
+  const display = pow(max(outset.mul(rich) as Node<'vec3'>, vec3(0)), vec3(2.2));
+  return clamp(toSrgb.mul(display) as Node<'vec3'>, vec3(0), vec3(1));
+});
 
 /**
  * WebGPU port of ContactShadePass in scene.ts. The normals are rebuilt from depth, so no second colour target is
@@ -98,8 +132,8 @@ function createContactShade(
   const depth = scenePass.getTextureNode('depth');
   // Use MRT view-space normal on Ultra; fall back to depth reconstruction on High/Medium.
   const occlusion = ao(depth, (mrtNormal ?? null) as unknown as Node, camera);
-  occlusion.radius.value = CONTACT_RADIUS;
-  occlusion.scale.value = 1.15;
+  // GTAONode takes an exponent, and the disc of taps on WebGL2 a factor. 0.7 of the factor gives the same depth of shade.
+  occlusion.scale.value = CONTACT_REACH.strength * 0.7;
   // Reading this node runs the pass. r187 loses the coordinate of a pass texture when `level` follows `sample`, so
   // the reads beside the pixel go through a plain texture node.
   const shadeMap = occlusion.getTextureNode();
@@ -107,6 +141,17 @@ function createContactShade(
   const toView = uniform(camera.projectionMatrixInverse);
   const toClip = uniform(camera.projectionMatrix);
   const toWorld = uniform(camera.matrixWorld);
+  // The reach grows with the distance (see CONTACT_REACH). The pass reads both as plain numbers of its own pixel.
+  const reachHere = clamp(
+    getViewPosition(uv(), depth.sample(uv()).r, toView).z.negate().mul(CONTACT_REACH.perMetre),
+    float(CONTACT_REACH.near), float(CONTACT_REACH.far),
+  );
+  occlusion.radius = reachHere as unknown as typeof occlusion.radius;
+  occlusion.thickness = reachHere.div(CONTACT_REACH.near) as unknown as typeof occlusion.thickness;
+  // Fade out at the same distance as on WebGL2, from inside and from outside of the mount.
+  const eye = new THREE.Vector3();
+  const farHere = uniform(CONTACT_REACH.fadeInside as number).onRenderUpdate(() =>
+    bounds.containsPoint(eye.setFromMatrixPosition(camera.matrixWorld)) ? CONTACT_REACH.fadeInside : CONTACT_REACH.fadeOutside);
   const sunView = uniform(new THREE.Vector3(0.6, 0.6, 0.5).normalize());
   const contactStrength = uniform(0.56);
   const daylight = uniform(1.0);
@@ -152,7 +197,7 @@ function createContactShade(
           weight.addAssign(share);
         }
       }
-      shade.assign(total.div(weight));
+      shade.assign(mix(total.div(weight), float(1), smoothstep(farHere.mul(0.6), farHere, here.z.negate())));
 
       // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate, border fade & daylight gate.
       const dist = here.z.negate();
@@ -236,12 +281,20 @@ function createPostProcessing(
     const enableTraa = withUltra && useTraa;
     const scenePass = pass(scene, camera, { samples: enableTraa ? 0 : 4 });
     if (withUltra) {
-      scenePass.setMRT(enableTraa
-        ? mrt({ output, velocity, normal: normalView, metalRough: vec2(metalness, roughness) })
-        : mrt({ output, normal: normalView, metalRough: vec2(metalness, roughness) }));
+      // Light shafts, smoke and glass are drawn over the walls, but the screen-space effects need the wall behind them.
+      // So only surfaces that write depth write their normal; else each shaft leaves its outline in the shade.
+      const solid = uniform(1).onReference(({ material }) => material).onObjectUpdate(({ material }) => (material?.depthWrite === false ? 0 : 1));
+      // Sparks have no normal at all. Zero times "not a number" is still no number, so they get a plain one instead.
+      const facing = pick(solid.greaterThan(0), normalView, vec3(0, 0, 1));
+      const surface = { normal: vec4(facing, solid), metalRough: vec4(metalness, roughness, 0, solid) };
+      const targets = mrt(enableTraa ? { output, velocity, ...surface } : { output, ...surface });
+      targets.setBlendMode('normal', new BlendMode(THREE.NormalBlending)).setBlendMode('metalRough', new BlendMode(THREE.NormalBlending));
+      scenePass.setMRT(targets);
     }
     const rawColor = scenePass.getTextureNode('output');
-    const mrtNormal = withUltra ? normalize(scenePass.getTextureNode('normal').xyz) : null;
+    // The screen-space effects read normals beside their own pixel, so they need a node with `sample(uv)`.
+    const normalMap = withUltra ? scenePass.getTextureNode('normal') : null;
+    const mrtNormal = normalMap ? sample((at) => normalize(normalMap.sample(at).xyz)) : null;
     const mrtMetalRough = withUltra ? scenePass.getTextureNode('metalRough') : null;
     // Match WebGL2's outgoingLight clamp (0..64) so specular/vertex-color spikes never blow up bloom.
     const safeColor = vec4(clamp(rawColor.rgb, vec3(0.0), vec3(64.0)), rawColor.a);
@@ -255,7 +308,7 @@ function createPostProcessing(
     const godraysGain = uniform(0);
     let litRgb: Node<'vec3'> = baseRgb;
     if (withUltra) {
-      const normalNode = (mrtNormal ?? getNormalFromDepth(uv(), depthTex.value as unknown as Node, uniform(camera.projectionMatrixInverse)));
+      const normalNode = mrtNormal!;
       // Multi-bounce Screen-Space Global Illumination (color bleed only — ContactShade owns AO to avoid double-darkening).
       ssgiNode = ssgi(safeColor, depthTex, normalNode, camera);
       ssgiNode.resolutionScale = 0.5;
@@ -277,12 +330,13 @@ function createPostProcessing(
           { depth: depthTex, normal: normalNode, camera, quality: 'fast' },
         );
         ssgiDenoiseNode = spatialDenoise;
-        giSource = spatialDenoise.getTextureNode();
+        giSource = (spatialDenoise.getTextureNode() as unknown as Node<'vec4'>).rgb;
       }
       const giRgb = clamp(baseRgb.add(giSource.mul(0.65)), vec3(0.0), vec3(64.0));
       const metalNode = mrtMetalRough ? mrtMetalRough.x : float(0);
       const roughNode = mrtMetalRough ? mrtMetalRough.y : float(0.8);
-      ssrNode = ssr(vec4(giRgb, 1.0), depthTex, normalNode, {
+      // The rays look up the picture of the scene pass itself: that needs a texture, not a colour of this pixel.
+      ssrNode = ssr(rawColor, depthTex, normalNode, {
         camera,
         metalnessNode: metalNode,
         roughnessNode: roughNode,
@@ -296,7 +350,10 @@ function createPostProcessing(
       const ssrRgb = (convert(ssrNode, 'vec4') as Node<'vec4'>);
       // Mask SSR strictly to polished marble, wet puddles, bronze & brushed gold (rough limestone/cloth stay matte).
       const ssrMask = smoothstep(float(0.50), float(0.08), roughNode).mul(mix(float(0.28), float(1.0), metalNode));
-      litRgb = mix(giRgb, ssrRgb.rgb, clamp(ssrRgb.a, 0.0, 0.45).mul(ssrMask));
+      // Since r188 the node gives plain light, already multiplied by its coverage (`a`), so `mix` would darken every hit
+      // twice. The mirrored light takes the place of that share of the surface, and gold tints what it mirrors.
+      const mirrored = clamp(ssrRgb.rgb, vec3(0.0), vec3(64.0)).mul(mix(vec3(1.0), vec3(...GOLD_REFLECTANCE), metalNode));
+      litRgb = giRgb.mul(float(1.0).sub(clamp(ssrRgb.a, 0.0, 0.45).mul(ssrMask))).add(mirrored.mul(ssrMask));
     }
     if (withContact && sunLight) {
       godraysNode = godrays(depthTex, camera, sunLight);
@@ -544,6 +601,12 @@ export async function initWebGpuRuntime(_options: {
       await renderer.dispose();
       return { ok: false, reason: 'Three.js selected a non-WebGPU backend.' };
     }
+    // `addToneMapping` refuses a second function for the same constant, so set it in the map itself.
+    renderer.library.toneMappingNodes.set(
+      THREE.AgXToneMapping, agxLookToneMapping as unknown as (color: Node, exposure: Node) => Node);
+    // The light chunk of scene.ts changes how lamps and the sun light a surface. These nodes do the same in TSL.
+    THREE.PointLight.registerNode(HouseLampNode);
+    THREE.DirectionalLight.registerNode(HouseSunNode);
 
     const { info, limits } = adapter;
     const pmrem = new PMREMGenerator(renderer);
@@ -562,7 +625,7 @@ export async function initWebGpuRuntime(_options: {
           maxTextureDimension2D: limits.maxTextureDimension2D,
           maxBufferSize: limits.maxBufferSize,
         },
-        createTslBridge: createTslSceneBridge,
+        createTslBridge: (options) => createTslSceneBridge({ ...options, sampleCount: () => renderer.currentSamples }),
         createPostProcessing: (scene, camera, bounds, sunLight) => createPostProcessing(renderer, scene, camera, bounds, sunLight),
         bakeEnvironment: (sky, bridge, size) => {
           if (!envRig) envRig = createEnvironmentRig(sky, bridge);
