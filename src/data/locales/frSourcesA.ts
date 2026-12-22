@@ -898,13 +898,13 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   beis_hamitbachayim: {
     title: 'Beith HaMitba’haïm · aire de service nord',
     summary:
-      'Au nord de l’autel se dressent vingt-quatre demi-anneaux de sol (Tabaoth — un pour chacune des 24 gardes sacerdotales) près de huit poteaux bas coiffés de cèdre et huit tables de marbre placées entre eux. Selon Rachi (Soucca 56a), Bartenoura et Tiféreth Israël (Midoth 3:5), chaque anneau actif était un demi-anneau semi-circulaire dressé (‘hatsi tabaath), articulé d’un côté et ouvert de l’autre pour glisser et bloquer le cou de l’animal — sauf l’anneau n° 15 (garde de Bilga), riveté à jamais en signe de blâme (Soucca 5:8).',
+      'Au nord de l’autel, 24 anneaux au sol (Tabaoth), un par garde sacerdotale, côtoient huit poteaux bas coiffés de cèdre et huit tables de marbre disposées entre les poteaux (Midoth 3:5). Dans les modèles du Second Temple à l’époque d’Ezra et du Troisième Temple, les 24 anneaux forment des arcs de cercle verticaux. Chaque demi-anneau pivote à une extrémité et s’ouvre à l’autre pour laisser passer le cou de l’animal avant la che’hita (Rachi sur Soucca 56a, Bartenoura sur Soucca 5:8 et Tiféreth Israël sur Tamid 4:1).',
     subDetails: [
       {
         label: '24 Tabaoth · demi-anneaux semi-circulaires de sol',
       },
       {
-        label: 'Anneau verrouillé de la garde de Bilga (n° 15)',
+        label: 'Anneau n° 15 · garde de Bilga',
       },
       {
         label: 'Huit Nanasim et Ankalioth',
@@ -916,7 +916,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       },
     ],
     reconciliation:
-      'Les 23 anneaux actifs sont modelés en demi-anneaux semi-circulaires dressés sur charnière avec extrémité ouverte (Rachi, Soucca 56a ; Bartenoura et Tiféreth Israël, Midoth 3:5), tandis que l’anneau n° 15 (Bilga, 15e garde selon I Chroniques 24:14) est scellé immobile sous une bride de fer forgé (Soucca 5:8, 56b — sanction décrétée au Second Temple et représentée ici à titre d’étude). Chaque table de marbre se place entre deux poteaux voisins (Midoth 3:5), et un seul Kohen porte son Mizrak pour les offrandes courantes.',
+      'Seul le modèle du Second Temple à l’époque d’Hérode présente 23 anneaux mobiles et un anneau immobilisé par des brides en fer forgé. L’anneau n° 15 revient à Bilga, quinzième garde (I Chroniques 24:14). Ezra a vécu avant que les Sages n’imposent cette sanction à Bilga au temps du Second Temple, « taba’atah kevoua » (Michna Soucca 5:8, Talmud de Babylone, Soucca 56a–b). Yé’hezkel 40–48 ne précise pas que cette sanction se prolonge dans le Troisième Temple. Pour les offrandes ordinaires, un seul Kohen porte son Mizrak. Seul le Korban Pessa’h donne lieu à une chaîne de Kohanim.',
   },
   ulam_tables: {
     title: 'Tables des pains de l’Oulam',

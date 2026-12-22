@@ -8729,7 +8729,9 @@ async function checkPass61(vite) {
   const { buildSacredVessels } = await vite.ssrLoadModule('/src/builders/sacredVessels.ts');
   const stub = new THREE.MeshStandardMaterial();
   stub.userData.tileMeters = [1, 1];
-  const vessels = buildSacredVessels(new Proxy({}, { get: () => stub }));
+  const vessels = buildSacredVessels(new Proxy({}, { get: (_, key) =>
+    key === 'createLinkedVariant' ? () => ({ material: stub, dispose() {} }) : stub,
+  }));
   let vesselMeshes = 0;
   let aronMeshes = 0;
   let badNormals = 0;
@@ -8752,6 +8754,7 @@ async function checkPass61(vite) {
   vessels.group.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose?.();
   });
+  vessels.dispose();
   stub.dispose();
   assert.ok(vesselMeshes > 0 && aronMeshes > 0, `Expected sacred vessel meshes (total=${vesselMeshes}, aron=${aronMeshes})`);
   assert.equal(badAronNormals, 0, `Expected 0 non-unit/zero normal vertices on aron_habris, got ${badAronNormals}`);
@@ -10210,7 +10213,6 @@ async function checkPass73(vite) {
   assert.ok(
     erasSrc.includes('const stripPointLights = (root: THREE.Object3D): void => {')
       && erasSrc.includes("stripPointLights(w.exhibit(store.parts('Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables', 'Shitin Vault'),")
-      && erasSrc.includes("stripPointLights(w.exhibit(store.parts('Taba’os', 'Nanasim and Ankalios', 'Rinsing tables'),")
       && erasSrc.includes('const machbarBronze = w.noPointLights(m.bronze);')
       && erasSrc.includes('const campCedar = w.noPointLights(m.cedar);')
       && erasSrc.includes('const townJudean = w.noPointLights(m.judean);')
@@ -20214,17 +20216,7 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     xray.dispose();
   }
 
-  // 9. Taba'os semicircular half-rings & Mishmar Bilgah permanently locked ring (#15, Sukkah 5:8)
-  const vesselsSrc = read('src/builders/sacredVessels.ts');
-  assert.ok(
-    vesselsSrc.includes('const BILGAH_RING_INDEX = 14;')
-      && vesselsSrc.includes('const buildBilgahLockedRing =')
-      && vesselsSrc.includes("bilgahSocket.name = 'Bilgah locked ring (15th Mishmar · Sukkah 5:8)';")
-      && vesselsSrc.includes('r * Math.sin(theta)'),
-    'sacredVessels.ts must model standing semicircular half-ring Taba’os and Mishmar Bilgah’s permanently locked ring (#15)',
-  );
-
-  // 10. Legal pages (Terms of Service & Privacy Policy): CSP-safe static HTML, routing & UI links
+  // 9. Legal pages (Terms of Service & Privacy Policy): CSP-safe static HTML, routing & UI links
   const termsHtml = read('public/terms.html');
   const privacyHtml = read('public/privacy.html');
   const wranglerCfg = read('wrangler.jsonc');
@@ -20247,6 +20239,90 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
   );
 
   console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release, linked city mats, auto-clone tracking, X-Ray water picking, Settings sync, Terms/Privacy & 6-lang recovery UI verified');
+}
+
+/** Check the assembled scenes, including the copied exhibits and their Shittah switches. */
+async function checkMitbachayimGrids(load, world, eras, lib, applyThird) {
+  const T = await import('three');
+  const { BEIS_HAMITBACHAYIM } = await load('/src/data/dimensions.ts');
+  const { DEFAULT_SHITTAH } = await load('/src/data/shittos.ts');
+  const { createTslSceneBridge } = await load('/src/materials/tslShaders.ts');
+  const bridge = createTslSceneBridge({ skyUniforms: {} });
+  const key = ([x, , z]) => [x, z].map((v) => v.toFixed(3)).join(',');
+  const grids = {
+    six_by_four: BEIS_HAMITBACHAYIM.rings.map((ring) => ring.position),
+    four_by_six: Array.from({ length: 24 }, (_, i) => [-9 + 6 * (i % 4), 4, -18.5 - 2.4 * Math.floor(i / 4)]),
+  };
+  const disposed = new Set();
+  const materials = new Set();
+  // Return to the Third Temple after displaying Bilgah so a leaked lock or stale selection also fails.
+  for (const era of ['bayis_shlishi', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+    eras.setEra(era);
+    const locked = era === 'bayis_sheni';
+    for (const [mode, positions] of Object.entries(grids)) {
+      const label = era + ' ' + mode;
+      const options = { ...DEFAULT_SHITTAH, beisHaMitbachayimGrid: mode };
+      applyThird(options);
+      eras.applyShittah(options);
+      const shown = [];
+      world.traverseVisible((o) => { if (o.userData.mitbachayimGrid) shown.push(o); });
+      assert.deepEqual(shown.map((o) => o.userData.mitbachayimGrid), [mode], label);
+      const grid = shown[0];
+      assert.equal(grid.userData.sourceId, 'beis_hamitbachayim', label);
+      // Count the finest version only. The Third Temple uses detailLevels, copies use THREE.LOD.
+      const meshes = grid.children.map((o) => o.isLOD || o.userData.detailErrors ? o.children[0] : o);
+      const active = meshes.find((o) => o.isInstancedMesh && o.material.name === 'corinthianBronze');
+      assert.ok(active, label + ' missing pivoting arches');
+      const matrix = new T.Matrix4();
+      const locations = Array.from({ length: active.count }, (_, i) => {
+        active.getMatrixAt(i, matrix);
+        return key(new T.Vector3().setFromMatrixPosition(matrix).toArray());
+      });
+      assert.deepEqual(locations.sort(), positions.filter((_, i) => !locked || i !== 14).map(key).sort(), label);
+      const fixed = meshes.filter((o) => !o.isInstancedMesh && o.material.name !== 'avneiShish');
+      assert.equal(fixed.length, locked ? 2 : 0, label + ' fixed arch and hardware');
+      if (era === 'bayis_sheni_ezra') {
+        assert.ok(meshes.every((o) => 'TB_NO_POINT_LIGHTS' in o.material.defines), label + ' outdoor materials');
+      }
+      if (!locked) continue;
+      const arch = fixed.find((o) => o.material === lib.corinthianBronze);
+      const clamps = fixed.find((o) => o.material.name === 'Wrought iron');
+      assert.ok(arch && clamps, label + ' bronze arch and iron lock');
+      for (const part of [arch, clamps]) {
+        part.geometry.computeBoundingBox();
+        const box = part.geometry.boundingBox;
+        const center = box.getCenter(new T.Vector3());
+        const [x, , z] = positions[14];
+        assert.ok(Math.hypot(center.x - x, center.z - z) < 0.01, label + ' ring #15');
+        assert.ok(box.max.x - box.min.x > 0.95 && box.max.y - box.min.y > 0.5, label + ' spans both ends and the crest');
+      }
+      const iron = clamps.material;
+      const { r, g, b } = iron.color;
+      assert.ok(0.2126 * r + 0.7152 * g + 0.0722 * b > 0.25, label + ' iron must remain legible');
+      assert.equal(iron.defines.TB_NO_POINT_LIGHTS, '');
+      assert.equal(iron.vertexColors, false);
+      if (!materials.has(iron)) {
+        materials.add(iron);
+        iron.addEventListener('dispose', () => disposed.add(iron));
+      }
+      bridge.upgradeObject(grid);
+      assert.equal(clamps.material.tbLamps, 'off');
+      grid.traverse((o) => { if (o.isMesh) assert.ok(!o.material.userData.tslFallback, label + ' TSL fallback'); });
+    }
+  }
+  const map = lib.silverVessel.map;
+  const replacement = new T.Texture();
+  lib.silverVessel.map = replacement;
+  lib.syncLinked('silverVessel');
+  for (const iron of materials) {
+    assert.equal(iron.map, replacement, 'Iron follows silverVessel texture reloads');
+    assert.deepEqual([iron.color.getHex(), iron.roughness, iron.metalness], [0x8f949a, 0.42, 0.62]);
+  }
+  lib.silverVessel.map = map;
+  lib.syncLinked('silverVessel');
+  replacement.dispose();
+  bridge.dispose();
+  return () => assert.deepEqual(disposed, materials, 'Herodian eviction releases the linked iron');
 }
 
 function checkPass142PerfGuardrails() {
@@ -23431,8 +23507,14 @@ async function checkHalachicAccuracyWave2(vite) {
       });
       assert.ok(tables >= 1, `${era}: the table must have its bowls of Levonah`);
     }
+    const checkReleased = await checkMitbachayimGrids(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
+    eras.dispose();
+    eras = null;
+    checkReleased();
+    console.log('  PASS  Both Taba’os grids in all three eras, Bilgah #15 only in Herodian Bayis Sheni, linked iron, TSL and disposal');
   } finally {
     eras?.dispose?.();
+    lib.dispose();
     if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument);
     else delete globalThis.document;
   }

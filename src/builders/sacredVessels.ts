@@ -46,6 +46,8 @@ import {
 
 export interface BuiltVessels {
   group: THREE.Group;
+  /** Release linked materials owned by the bundle before the shared library is torn down. */
+  dispose?: () => void;
   update: (elapsed: number) => void;
   /** Light of the hour for every fire, flame and incense cloud. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
@@ -4944,25 +4946,32 @@ function basin({ m, section, animate }: Workshop) {
   box(tank, bronze, [-0.04, pipeY - 0.06, 0], [0.26, 0.14, 0.28], 0.015);
 }
 
-function serviceAreas({ m, section }: Workshop) {
+function wroughtIron(m: MaterialLibrary) {
+  return m.createLinkedVariant('silverVessel', {
+    name: 'Wrought iron', color: 0x8f949a, roughness: 0.42, metalness: 0.62, noPointLights: true,
+  });
+}
+
+// Ezra borrows the Third Temple grids. Only the later Second Temple gets the penalty of Sukkah 5:8.
+function ringGrids({ m, section }: Workshop, iron: Mat, lockBilgah: boolean) {
   const bronze = m.corinthianBronze;
   const marble = m.avneiShish;
-  const iron = new THREE.MeshStandardMaterial({ name: 'Wrought iron', color: 0x504c4a, metalness: 0.82, roughness: 0.48 });
-  iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
-  const BILGAH_RING_INDEX = 14; // 15th Mishmar out of 24 (I Divrei HaYamim 24:14; Mishnah Sukkah 5:8 / 56a–b)
-  const buildRingSocket = (socket: Group) => {
-    const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
-    // Standing semicircular half-ring arch (chatzi taba'as / keshes; Rashi Sukkah 56a, Bartenura & Tiferes Yisrael Middos 3:5):
-    // hinged on a floor pivot pin at one end (-r) and open on the latch end (+r) above a recessed floor catch-slot.
-    const [r, wire] = [Math.min(0.46, (size[0] - size[1]) / 2), size[1] / 2];
-    const arch: Vec3[] = [];
+  const BILGAH_RING_INDEX = 14; // Fifteenth priestly watch (I Divrei HaYamim 24:14).
+  const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
+  const [r, wire] = [Math.min(0.46, (size[0] - size[1]) / 2), size[1] / 2];
+  // Rashi and Bartenura on Sukkah 56a / 5:8, Tiferes Yisrael on Tamid 4:1.
+  const arch = (socket: Group, open: boolean) => {
+    const path: Vec3[] = [];
     for (let i = 0; i <= 12; i++) {
       const theta = (i * Math.PI) / 12;
-      // Leave a visible 0.045-amah open clearance at the free catch-end (p'suchah m'tzad echad, Rashi Sukkah 56a).
-      const lift = i === 12 ? 0.045 : i === 11 ? 0.02 : 0;
-      arch.push([-r * Math.cos(theta), 0.04 + wire + r * Math.sin(theta) + lift, 0]);
+      // Only a movable ring clears the catch at the free end.
+      const lift = !open ? 0 : i === 12 ? 0.045 : i === 11 ? 0.02 : 0;
+      path.push([-r * Math.cos(theta), 0.04 + wire + r * Math.sin(theta) + lift, 0]);
     }
-    tube(socket, bronze, arch, wire, 24);
+    tube(socket, bronze, path, wire, 24);
+  };
+  const buildRingSocket = (socket: Group) => {
+    arch(socket, true);
     // Floor pivot plate & twin lugs + horizontal hinge pin at the anchored (-r) end
     hewn(socket, bronze, [-r, 0.018, 0], [0.24, 0.036, 0.30], 0.008);
     for (const s of sides) hewn(socket, bronze, [-r, 0.068, s * 0.085], [0.16, 0.11, 0.06], 0.014);
@@ -4972,37 +4981,22 @@ function serviceAreas({ m, section }: Workshop) {
     for (const s of sides) hewn(socket, bronze, [r, 0.044, s * 0.095], [0.14, 0.042, 0.048], 0.008);
   };
   const buildBilgahLockedRing = (socket: Group) => {
-    const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
-    // Mishmar Bilgah's permanently fixed half-ring (Sukkah 5:8, 56a–b — "u'taba'atah kevuah"):
-    // semicircular arch riveted/clamped immobile into the marble socket with a heavy forged iron strap & masonry lock cap.
-    const [r, wire] = [Math.min(0.46, (size[0] - size[1]) / 2), size[1] / 2];
-    const arch: Vec3[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const theta = (i * Math.PI) / 12;
-      // Sealed flat-closed into the marble socket (slightly flattened immobile arch flush at both ends)
-      arch.push([-r * Math.cos(theta), 0.03 + wire + r * 0.52 * Math.sin(theta), 0]);
-    }
-    tube(socket, iron, arch, wire * 1.08, 24);
-    // Heavy iron anchor blocks permanently riveting BOTH ends of Bilgah's half-ring into the floor stone
-    hewn(socket, iron, [-r, 0.055, 0], [0.28, 0.11, 0.32], 0.012);
-    hewn(socket, iron, [r, 0.055, 0], [0.30, 0.12, 0.34], 0.012);
-    // Cross-bolted iron locking strap clamping the crest of the half-ring down to the floor plate
+    // The clamps illustrate "taba’atah kevuah". The ring itself is the same bronze arch.
+    arch(socket, false);
+    // Bolt the crest to the floor strap, and fasten each end in a riveted collar.
+    const crest = 0.04 + r + 2 * wire;
     hewn(socket, iron, [0, 0.022, 0], [r * 2.15, 0.044, 0.24], 0.008);
-    hewn(socket, iron, [0, 0.04 + wire + r * 0.52, 0], [0.22, 0.06, 0.34], 0.01);
+    hewn(socket, iron, [0, crest, 0], [0.22, 0.06, 0.34], 0.01);
     for (const s of sides) {
-      rod(socket, iron, [0, 0.02, s * 0.13], [0, 0.05 + wire + r * 0.52, s * 0.13], 0.028, 0.028, 8);
-      hewn(socket, iron, [s * r, 0.118, 0], [0.10, 0.034, 0.10], 0.008);
+      rod(socket, iron, [0, 0.02, s * 0.13], [0, crest, s * 0.13], 0.028, 0.028, 8);
+      hewn(socket, iron, [s * r, 0.06, 0], [0.30, 0.12, 0.34], 0.012);
+      for (const side of sides) relief(socket, iron, [s * r, 0.12, side * 0.114], [0.032, 0.018, 0.032], 'y');
     }
   };
   const populateRingGrid = (sec: Group, positions: readonly Vec3[]) => {
-    const activePositions = positions.filter((_, i) => i !== BILGAH_RING_INDEX);
+    const activePositions = lockBilgah ? positions.filter((_, i) => i !== BILGAH_RING_INDEX) : positions;
     crowd(sec, activePositions.map((position) => place(position)), buildRingSocket);
-    const bilgahPos = positions[BILGAH_RING_INDEX];
-    if (bilgahPos) {
-      const bilgahSocket = at(sec, bilgahPos);
-      bilgahSocket.name = 'Bilgah locked ring (15th Mishmar · Sukkah 5:8)';
-      buildBilgahLockedRing(bilgahSocket);
-    }
+    if (lockBilgah) buildBilgahLockedRing(at(sec, positions[BILGAH_RING_INDEX]!));
     // The socket of each ring: a dressed collar of marble that stands a little proud of the paving, with the ring sunk within it.
     for (const position of positions) {
       const collar = turned(sec, marble, position, [[0.83, 0], [0.83, 0.026], [0.8, 0.048], [0.7, 0.048], [0.665, 0.02], [0.665, 0]], 24);
@@ -5023,6 +5017,35 @@ function serviceAreas({ m, section }: Workshop) {
     -18.5 - 2.4 * Math.floor(i / 4),
   ]);
   populateRingGrid(rings4x6, positions4x6);
+  return [rings, rings4x6];
+}
+
+/** Detached templates for exhibit(). The Herodian era alone owns their geometry and linked iron. */
+export function buildHerodianRingGrids(m: MaterialLibrary) {
+  const { workshop, finish } = createWorkshop(m, 'Herodian Taba’os');
+  const iron = wroughtIron(m);
+  const parts = ringGrids(workshop, iron.material, true);
+  const { group } = finish();
+  return {
+    parts,
+    dispose() {
+      group.traverse((part) => {
+        if (part instanceof THREE.InstancedMesh) part.dispose();
+        if (part instanceof THREE.Mesh) part.geometry.dispose();
+      });
+      iron.dispose();
+    },
+  };
+}
+
+function serviceAreas(workshop: Workshop) {
+  const { m, section } = workshop;
+  const bronze = m.corinthianBronze;
+  const marble = m.avneiShish;
+  const variant = wroughtIron(m);
+  const iron = variant.material;
+  ringGrids(workshop, iron, false);
+
   /** A hook that comes out of a plate towards +Z, bends down and ends in a point. `size` is its length in amos. */
   function hook(parent: Group, mat: Mat, p: Vec3, size: number, angle = 0) {
     const fitting = at(parent, p);
@@ -5084,6 +5107,16 @@ function serviceAreas({ m, section }: Workshop) {
   }
   const porch = section('Ulam bread tables', 'ulam_tables');
   for (const item of ULAM_TABLES) table(porch, item.material === 'gold' ? m.pureGold : marble, item, true);
+
+  // The main workshop lives as long as the library. An earlier bundle teardown must unlink just once.
+  const silver = m.silverVessel;
+  const dispose = () => {
+    if (!silver.hasEventListener('dispose', dispose)) return;
+    silver.removeEventListener('dispose', dispose);
+    variant.dispose();
+  };
+  silver.addEventListener('dispose', dispose);
+  return dispose;
 }
 
 function serviceVessels({ m, section }: Workshop) {
@@ -5748,7 +5781,7 @@ const SANCTUARY_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
 /** Sections borrowed into earlier eras via templeEras.ts Store.parts(); hide originals rather than removing them. */
 const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
   'Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables',
-  'Kano', 'Kiyor', 'Dadim', 'Dadim (2 spigots)', 'Muchni', 'Taba’os', 'Nanasim and Ankalios',
+  'Kano', 'Kiyor', 'Dadim', 'Dadim (2 spigots)', 'Muchni', 'Taba’os', 'Taba’os (4×6)', 'Nanasim and Ankalios',
   'Rinsing tables', 'Ulam bread tables', 'Tapuach',
 ]);
 
@@ -6218,7 +6251,7 @@ function buildMainWorkshop(materials: MaterialLibrary): BuiltVessels {
   workshop.named('incense_altar_shmos', () => incense(workshop));
   exteriorAltar(workshop);
   basin(workshop);
-  serviceAreas(workshop);
+  const dispose = serviceAreas(workshop);
   serviceVessels(workshop);
   music(workshop);
   // Single batched contact-AO skirt mesh grounding the hero Sanctuary vessels onto inFloor (zero extra lights).
@@ -6255,6 +6288,7 @@ function buildMainWorkshop(materials: MaterialLibrary): BuiltVessels {
     aoGeos.push(nonIdx);
   }
   const built = finish();
+  built.dispose = dispose;
   const solids = built.group.getObjectByName('Sacred vessels');
   if (solids instanceof THREE.Group) {
     coalesceHeroAndShelfSections(solids);

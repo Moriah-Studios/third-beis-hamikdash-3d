@@ -71,7 +71,7 @@ import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { HAKHEL_PLATFORM, STEP_WINGS, type StepWings } from '../specs/shittos';
 import { buildStepWings } from './stepWings';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, place, spline, updateFigureBounds } from './kohanim';
-import { buildLampstand, createWorkshop, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setMagrefahForm, setMenorahBase, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc } from './sacredVessels';
+import { buildHerodianRingGrids, buildLampstand, createWorkshop, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronZerCrown, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setMagrefahForm, setMenorahBase, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 import { TRIBAL_DEGALIM_SPECS, createDegalimBannerAtlas, degelAtlasUV } from './mishkanDegalimAtlas';
 
@@ -1111,7 +1111,6 @@ function leanHearthGeometry(seed: number): THREE.BufferGeometry {
 const STATIC_COPY_STANDS = new Set([
   'copy: Yesod',
   'copy: Kevesh offering tables',
-  'copy: Taba’os',
   'copy: Ulam bread tables',
   'copy: Tapuach',
 ]);
@@ -2220,6 +2219,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
   // Preserve Shittah variant & orientation tags when copying vessels into earlier eras.
   if (from.userData.nerMaaravi) to.userData.nerMaaravi = true;
   if (from.userData.shulchanSenifim) to.userData.shulchanSenifim = true;
+  if (from.userData.mitbachayimGrid) to.userData.mitbachayimGrid = from.userData.mitbachayimGrid;
   if (from.userData.kiyorSpigots) to.userData.kiyorSpigots = from.userData.kiyorSpigots;
   if (from.userData.kiyorMuchni) to.userData.kiyorMuchni = true;
   if (from.userData.menorahBase) to.userData.menorahBase = from.userData.menorahBase;
@@ -3242,6 +3242,8 @@ class Workshop {
       for (const place of places) this.shade.add(mesh.geometry, place, sheet);
     };
     const visit = (o: THREE.Object3D): void => {
+      // Keep the shadows on the selected grid instead of baking both readings into the static shadow.
+      if (o.userData.mitbachayimGrid) return;
       const lod = o as THREE.LOD;
       const versions = lod.isLOD ? lod.levels.map(({ object }) => object as THREE.Mesh) : isMesh(o) ? [o] : [];
       if (versions[0]?.castShadow && !dark) cast(versions[lod.isLOD ? Math.max(0, lod.levels.findIndex(({ distance }) => distance >= (SHADOW_CELL.least * STRAY) / PIXEL)) : 0]!);
@@ -10612,7 +10614,7 @@ function buildEzra(store: Store): BuiltEra {
   w.about('kiyor', () => kiyor(w, [kx, court, kz], 1.3));
   w.person('wash-east', [kx + 3.05, court, kz], WEST);
   w.person('wash-south', [kx - 3.05, court, kz], EAST);
-  stripPointLights(w.exhibit(store.parts('Taba’os', 'Nanasim and Ankalios', 'Rinsing tables'), [0, 4, 0], { at: [ax, court, 0] }));
+  stripPointLights(w.exhibit(store.parts('Taba’os', 'Taba’os (4×6)', 'Nanasim and Ankalios', 'Rinsing tables'), [0, 4, 0], { at: [ax, court, 0] }));
   for (const s of signs) {
     w.person(`service-${s}`, [ax + s * 8.4, court, -31.4], SOUTH);
     w.person(`silver-${s}`, [6, court, s * 5], WEST);
@@ -17932,7 +17934,8 @@ function buildSheni(store: Store): BuiltEra {
   for (const z of [3.4, 6.5, 9.6]) for (const s of signs) w.person(`blessing-${s}`, [-50.5, lv.ulam, s * z], EAST);
 
   // --- Beis HaMitbachayim: 24 rings, eight posts, marble tables -------------------------------
-  w.exhibit(store.parts('Taba’os', 'Nanasim and Ankalios', 'Rinsing tables'), [0, 4, 0], { at: [ax, court, 0] });
+  const rings = buildHerodianRingGrids(store.library);
+  w.exhibit([...rings.parts, ...store.parts('Nanasim and Ankalios', 'Rinsing tables')], [0, 4, 0], { at: [ax, court, 0] });
   for (const s of signs) {
     w.person(`service-${s}`, [ax + s * 8.4, court, -31.4], SOUTH);
     w.person(`north-${s}`, [ax + s * 2, court, -46], SOUTH);
@@ -18415,6 +18418,7 @@ function buildSheni(store: Store): BuiltEra {
     archaeology.group.removeFromParent();
     for (const resource of archaeology.disposables) resource.dispose();
     dispose();
+    rings.dispose();
   };
   return built;
 }

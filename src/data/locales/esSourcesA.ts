@@ -898,13 +898,13 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   beis_hamitbachayim: {
     title: 'Beit HaMitbajayim · zona de servicio norte',
     summary:
-      'Al norte del altar se alzan veinticuatro medias argollas de suelo (Taba’ot — una por cada una de las 24 guardias sacerdotales) junto a ocho postes bajos rematados en cedro y ocho mesas de mármol entre ellos. Según Rashi (Sucá 56a), Bartenura y Tiféret Israel (Middot 3:5), cada argolla activa era un semiarco vertical (jatzi taba’at), articulado en un extremo y abierto en el otro para introducir y sujetar el cuello del animal — salvo la argolla n.º 15 (guardia de Bilgá), remachada inmóvil como sanción perpetua (Sucá 5:8).',
+      'Al norte del altar hay 24 argollas en el suelo (Taba’ot), una por cada guardia sacerdotal, junto a ocho postes bajos rematados en cedro y ocho mesas de mármol entre ellos (Middot 3:5). En los modelos del Segundo Templo en tiempos de Ezra y del Tercer Templo, las 24 argollas forman arcos semicirculares verticales. Cada una gira sobre un eje en un extremo y queda abierta en el otro para introducir el cuello del animal antes de la shejitá (Rashi sobre Sucá 56a, Bartenura sobre Sucá 5:8 y Tiféret Israel sobre Tamid 4:1).',
     subDetails: [
       {
         label: '24 Taba’ot · medias argollas semicirculares de suelo',
       },
       {
-        label: 'Argolla sellada de la guardia de Bilgá (n.º 15)',
+        label: 'Argolla n.º 15 · guardia de Bilgá',
       },
       {
         label: 'Ocho Nanasim y Ankaliot',
@@ -916,7 +916,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       },
     ],
     reconciliation:
-      'Las 23 argollas activas se construyen como semiarcos verticales con bisagra lateral y extremo abierto (Rashi, Sucá 56a; Bartenura y Tiféret Israel, Middot 3:5), mientras que la argolla n.º 15 (Bilgá, 15.ª guardia según I Crónicas 24:14) queda fijada inmóvil bajo una brida de hierro forjado (Sucá 5:8, 56b — decretada en el Segundo Templo y mostrada aquí para estudio). Cada mesa de mármol se sitúa entre dos postes vecinos (Middot 3:5), y un solo Kóhen porta su Mizrak en las ofrendas ordinarias.',
+      'Solo el modelo del Segundo Templo en tiempos de Herodes muestra 23 argollas móviles y una inmovilizada con abrazaderas de hierro forjado. La argolla n.º 15 corresponde a Bilgá, la decimoquinta guardia (I Crónicas 24:14). Ezra vivió antes de que los Sabios impusieran esta sanción a Bilgá en la época del Segundo Templo, «taba’atá kevuá» (Mishná Sucá 5:8, Talmud de Babilonia, Sucá 56a–b). Yejezkel 40–48 no indica que la sanción continúe en el Tercer Templo. Para las ofrendas ordinarias un solo Kóhen lleva su Mizrak. Solo para el Korbán Pésaj los Kohanim se pasan los recipientes en fila.',
   },
   ulam_tables: {
     title: 'Mesas de pan del Ulam',
