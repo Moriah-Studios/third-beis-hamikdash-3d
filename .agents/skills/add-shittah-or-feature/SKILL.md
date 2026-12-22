@@ -216,6 +216,10 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
    - Touch target sizes (`>= 44×44` portrait / `>= 36×36` landscape)
 3. Confirm **`0` console errors, `0` uncaught page errors, and `0` failed HTTP requests (4xx/5xx)**.
 4. Record screenshots/findings briefly and fix any defect before committing.
+5. **Mandatory Independent UI/UX Review Gate (for any new or substantially modified UI surface, modal, drawer, overlay, or user flow):**
+   - Launch a **fresh independent read-only review agent** that did not author the UI change to audit it against [`docs/USER_PERSONAS.md`](docs/USER_PERSONAS.md) (`P1`–`P10`) and [`docs/UX_AUDIT.md`](docs/UX_AUDIT.md).
+   - Verify: (1) zero sign-in walls / clean guest & offline classroom UX, (2) single-layer `Escape` & focus trap/restoration, (3) `>= 44×44 px` coarse touch targets, `>= 11 px` font floor, `dvh` fallbacks, `overscroll-behavior: contain`, and `backdrop-filter` gated off `low`/`ultra_low` & `prefers-reduced-transparency`, (4) z-index tokens & zero pill/drawer collisions, (5) 6-language & RTL purity (`en`, `he`, `yi`, `fr`, `ru`, `es`), and (6) live Playwright visual inspection across `1440×900`/`1280×720` EN & HE RTL, `390×844`, and `844×390`.
+   - Fix all **Critical** and **High** findings before committing.
 
 ---
 
@@ -256,7 +260,7 @@ Whenever adding or substantially editing ANY 3D story (`src/data/stories*.ts`, `
 - [ ] Gate 3: Macro/micro normals (tangent-space `tbn` / TSL cotangent frame; `inFloor` decoupled from `pureGold` patina + `beatenGoldNormal` + dual PMREM probes; 4-way PBR sync + 2×2 check), chamfers, contact AO discs, diffuse bounce (no flat emissive), `FrontSide`, `.dispose()` / `C3 - C2 = 0/0/0/0`
 - [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, localized sculpted AABBs & `ASSET_TIER_SIMPLIFY`/`sculptedTriCaps` budgets (no `span > 60 m` LOD-0 locks), `weldIndexedGeometry`/`IndexedTemplateCache` + `matrixAutoUpdate = false`, no static boot prose imports in `main.ts`/`flythrough.ts`, `invalidateInteriorReflection()` (no sync cubemap bakes), WebGL2/WebGPU pass-resolution symmetry (`0` `tslFallback`), dirty-checked crowds/audio, `backdrop-filter` gating + `content-visibility: auto`, `ultra_low` compatible, `npm run ratchet` passes
 - [ ] Gate 5: 100% pure Hebrew + `dir="ltr"` isolates, reverent names (`G-d` / `D.ieu` / `Б-г` / `Di-s` / `אלוק*`), RTL mirroring, `fr`/`ru`/`es` bundles updated if active
-- [ ] Gate 6: `ShittahZoneId` + `readingShownIn`, CSS z-index tokens, touch targets (`44×44` / `36×36`), `hScroll = false`, `display: none` / `inert`
+- [ ] Gate 6: `ShittahZoneId` + `readingShownIn`, CSS z-index tokens, touch targets (`44×44` / `36×36`), `hScroll = false`, `display: none` / `inert`, 10-persona UI/UX review gate (`docs/USER_PERSONAS.md`)
 - [ ] Gate 7: `export-engine-pack.mjs --modular --data-only` & `validate-engine-pack.mjs` (or N/A justified)
 - [ ] Gate 8: `checkPassXX()` in `scripts/test.mjs`, plain-language EN/HE `changelog.ts`, `typecheck` + `test` + `validateBlueprint` + `build`
 - [ ] Gate 9: Headless Chromium EN & HE visual critique (`1280×720`, `390×844`, `844×390`), `0` console/page/HTTP errors

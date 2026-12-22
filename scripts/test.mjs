@@ -13742,6 +13742,7 @@ async function main() {
     await checkUxAuditWave3(vite);
     await checkUxAuditWave4(vite);
     await checkMountGrounding(vite);
+    await checkAdminUsersDashboard(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -20659,6 +20660,124 @@ async function checkMountGrounding(vite) {
   platform.dispose();
   lib.dispose();
   console.log(`  PASS  walls closed from under the lowest to over the highest terrain, ${freeEdges.length / 2} collar edges seated, tunnels open, paving laid once, stream banked`);
+}
+
+async function checkAdminUsersDashboard(vite) {
+  console.log('\nDedicated /admin Users Dashboard & Fail-Closed Admin API');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { DatabaseSync } = await import('node:sqlite');
+  const migrations = fs.readdirSync(path.join(ROOT, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON;');
+  for (const mf of migrations) sqlite.exec(read(`migrations/${mf}`));
+  const makeD1 = (db) => ({
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...values) { args = values; return stmt; },
+        async first() { return db.prepare(sql).get(...args) ?? null; },
+        async all() { return { results: db.prepare(sql).all(...args), success: true, meta: {} }; },
+        async run() { const r = db.prepare(sql).run(...args); return { results: [], success: true, meta: { changes: Number(r.changes ?? 0), last_row_id: Number(r.lastInsertRowid ?? 0) } }; },
+      };
+      return stmt;
+    },
+    async batch(stmts) {
+      db.exec('BEGIN');
+      try { const out = []; for (const s of stmts) out.push(await s.all()); db.exec('COMMIT'); return out; }
+      catch (err) { db.exec('ROLLBACK'); throw err; }
+    },
+    async exec(sql) { db.exec(sql); return { count: 1, duration: 0 }; },
+  });
+
+  const workerMod = await vite.ssrLoadModule('/worker/index.ts');
+  const worker = workerMod.default;
+  const sessionSecret = '0123456789abcdef0123456789abcdef0123456789abcdef';
+  const env = {
+    ASSETS: {
+      async fetch(req) {
+        const p = new URL(req.url).pathname;
+        return new Response(`<html><body>ASSET:${p}</body></html>`, { status: 200, headers: { 'Content-Type': 'text/html' } });
+      },
+    },
+    DB: makeD1(sqlite),
+    SESSION_SECRET: sessionSecret,
+    REVIEW_ADMIN_EMAILS: 'admin@mikdash.app',
+  };
+  const cookieOf = (resp) => (resp.headers.getSetCookie ? resp.headers.getSetCookie() : [resp.headers.get('Set-Cookie')])
+    .find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+
+  // Seed one regular user (with formula-like display name) and one admin user
+  const regUser = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+    body: JSON.stringify({ email: 'guest@example.com', password: 'StrongVault#99!x', name: '=SUM(A1:A2)', emailConsent: true }),
+  }), env);
+  assert.equal(regUser.status, 201);
+  const userCookie = cookieOf(regUser);
+
+  const regAdmin = await worker.fetch(new Request('https://mikdash.app/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+    body: JSON.stringify({ email: 'owner@example.com', password: 'MikdashVault#99!z', name: 'Site Admin', emailConsent: true }),
+  }), { ...env, REVIEW_ADMIN_EMAILS: '' });
+  assert.equal(regAdmin.status, 201);
+  sqlite.prepare("UPDATE users SET email_verified = 1, role = 'admin' WHERE email = 'owner@example.com'").run();
+  env.REVIEW_ADMIN_EMAILS = 'owner@example.com';
+  const loginAdmin = await worker.fetch(new Request('https://mikdash.app/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+    body: JSON.stringify({ email: 'owner@example.com', password: 'MikdashVault#99!z' }),
+  }), env);
+  assert.equal(loginAdmin.status, 200);
+  const adminCookie = cookieOf(loginAdmin);
+
+  // Add a saved tour for guest@example.com
+  const guestRow = sqlite.prepare("SELECT id FROM users WHERE email = 'guest@example.com'").get();
+  sqlite.prepare("INSERT INTO user_tours (id, user_id, title_en, stop_count, payload_json) VALUES ('t1', ?, 'My Tour', 3, '{}')").run(guestRow.id);
+
+  // 1. Unauthenticated requests are blocked (sign-in gate on /admin, 401 on API)
+  const anonPage = await worker.fetch(new Request('https://mikdash.app/admin'), env);
+  assert.ok(!(await anonPage.text()).includes('ASSET:/admin.html'), '/admin must not serve admin.html when unauthenticated');
+  const anonApi = await worker.fetch(new Request('https://mikdash.app/api/admin/users'), env);
+  assert.equal(anonApi.status, 401);
+
+  // 2. Regular signed-in user gets 403 on /admin, /api/admin/users, and CSV export
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/admin', { headers: { Cookie: userCookie } }), env)).status, 403);
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/users', { headers: { Cookie: userCookie } }), env)).status, 403);
+  assert.equal((await worker.fetch(new Request('https://mikdash.app/api/admin/users/export.csv', { headers: { Cookie: userCookie } }), env)).status, 403);
+
+  // 3. Verified admin gets 200 on /admin, accurate stats/search/counts, zero secrets, and formula-safe CSV
+  const adminPage = await worker.fetch(new Request('https://mikdash.app/admin', { headers: { Cookie: adminCookie } }), env);
+  assert.equal(adminPage.status, 200);
+  assert.ok((await adminPage.text()).includes('ASSET:/admin.html'), 'Verified admin must receive admin.html');
+
+  const listRes = await worker.fetch(new Request('https://mikdash.app/api/admin/users?q=guest&filter=opted_in', { headers: { Cookie: adminCookie } }), env);
+  assert.equal(listRes.status, 200);
+  const listJson = await listRes.json();
+  assert.equal(listJson.ok, true);
+  assert.equal(listJson.migration0006Applied, true);
+  assert.equal(listJson.stats.totalUsers, 2);
+  assert.equal(listJson.stats.optedInUsers, 2);
+  assert.equal(listJson.stats.totalTours, 1);
+  assert.equal(listJson.totalMatching, 1);
+  assert.equal(listJson.users[0].email, 'guest@example.com');
+  assert.equal(listJson.users[0].tourCount, 1);
+  assert.equal('password_hash' in listJson.users[0], false);
+  assert.equal('provider_sub' in listJson.users[0], false);
+
+  const csvRes = await worker.fetch(new Request('https://mikdash.app/api/admin/users/export.csv?opted_in=1', { headers: { Cookie: adminCookie } }), env);
+  assert.equal(csvRes.status, 200);
+  const csvText = await csvRes.text();
+  assert.ok(csvText.includes("'=SUM(A1:A2)"), 'CSV export must neutralize formula injection');
+
+  // 4. Wiring checks: wrangler.jsonc, sw.js bypass, vite.config.ts offline-manifest exclusion, era veil & UI/UX process gate
+  const wranglerJson = JSON.parse(read('wrangler.jsonc'));
+  assert.ok(wranglerJson.assets.run_worker_first.includes('/admin') && wranglerJson.assets.run_worker_first.includes('/admin.html'));
+  assert.ok(read('public/sw.js').includes("url.pathname === '/admin'"), 'public/sw.js must bypass /admin');
+  assert.ok(read('vite.config.ts').includes("admin: 'admin.html'") && read('vite.config.ts').includes("fileName === 'admin.html'"));
+  assert.ok(read('src/main.ts').includes('showEraVeil') && read('src/styles/main.css').includes('.era-veil'), 'Era transition veil must be wired in main.ts and main.css');
+  assert.ok(read('AGENTS.md').includes('Mandatory 10-Persona UI/UX Review Gate'), 'AGENTS.md must codify mandatory UI/UX review');
+  console.log('  PASS  /admin fail-closed auth (401/403), admin users API, formula-safe CSV, era transition veil & UI/UX review gate verified');
 }
 
 main().catch((err) => {

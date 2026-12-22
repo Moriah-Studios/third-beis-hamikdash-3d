@@ -2859,11 +2859,82 @@ async function boot(): Promise<Temple> {
   let compareRequested = false;
   let comparison: { a: ShittahOptions; b: ShittahOptions; opacity: number } | undefined;
 
+  /** Translucent transition veil shown only when switching eras actually waits on async chunks/geometry. */
+  const ERA_LOADING_PREFIX: Readonly<Record<Lang, string>> = {
+    en: 'Loading',
+    he: 'טוען את',
+    yi: 'לאָדט',
+    fr: 'Chargement :',
+    ru: 'Загрузка:',
+    es: 'Cargando',
+  };
+  let eraVeilEl: HTMLDivElement | null = null;
+  let eraVeilDelayTimer: number | undefined;
+  let eraVeilToken = 0;
+  const hideEraVeil = (token?: number): void => {
+    if (token !== undefined && token !== eraVeilToken) return;
+    if (eraVeilDelayTimer !== undefined) {
+      window.clearTimeout(eraVeilDelayTimer);
+      eraVeilDelayTimer = undefined;
+    }
+    if (!eraVeilEl) return;
+    eraVeilEl.classList.remove('is-visible');
+    eraVeilEl.hidden = true;
+  };
+  const showEraVeil = (targetEra: TempleEraId, immediate: boolean): number => {
+    const token = ++eraVeilToken;
+    if (deterministic || !started || vr?.isPresenting) return token;
+    if (eraVeilDelayTimer !== undefined) {
+      window.clearTimeout(eraVeilDelayTimer);
+      eraVeilDelayTimer = undefined;
+    }
+    const reveal = (): void => {
+      if (token !== eraVeilToken || deterministic || vr?.isPresenting) return;
+      if (!eraVeilEl) {
+        eraVeilEl = document.createElement('div');
+        eraVeilEl.id = 'era-veil';
+        eraVeilEl.className = 'era-veil';
+        eraVeilEl.setAttribute('role', 'status');
+        eraVeilEl.setAttribute('aria-live', 'polite');
+        eraVeilEl.hidden = true;
+        ui.appendChild(eraVeilEl);
+      }
+      const eraInfo = TEMPLE_ERA_MAP[targetEra];
+      const localizedName = localizeEraName(lang, eraInfo);
+      eraVeilEl.lang = lang;
+      eraVeilEl.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+      eraVeilEl.replaceChildren();
+      const card = document.createElement('div');
+      card.className = 'era-veil-card';
+      const heTitle = document.createElement('p');
+      heTitle.className = 'era-veil-he';
+      heTitle.lang = 'he';
+      heTitle.dir = 'rtl';
+      heTitle.textContent = eraInfo.he.name;
+      const label = document.createElement('p');
+      label.className = 'era-veil-label';
+      label.textContent = `${ERA_LOADING_PREFIX[lang]} ${localizedName}…`;
+      const bar = document.createElement('div');
+      bar.className = 'era-veil-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      bar.appendChild(document.createElement('i'));
+      card.append(heTitle, label, bar);
+      eraVeilEl.appendChild(card);
+      eraVeilEl.hidden = false;
+      void eraVeilEl.offsetWidth;
+      eraVeilEl.classList.add('is-visible');
+    };
+    if (immediate) reveal();
+    else eraVeilDelayTimer = window.setTimeout(reveal, 140);
+    return token;
+  };
+
   /** A sequence that is open goes on in the new era, at the same stage. */
   const setEra = (next: TempleEraId, fly: boolean): Promise<void> | undefined => {
     const prevEra = era;
     const changed = next !== era;
     let eraLoad: Promise<void> | undefined;
+    let veilToken: number | undefined;
     // Explicitly selecting an era (fly = true) exits "Today only" so the chosen Temple is visible.
     if (fly && today === 'present_only') setPresentDay('off');
     // The vault closes first, so that the new era opens at the view from before it and not under the ground.
@@ -2890,9 +2961,13 @@ async function boot(): Promise<Temple> {
       personCardCtrl?.updateCallouts([], lang);
       ruler?.clear();
       const waitingForEra = inEarlierEra() && !earlier;
+      if (waitingForEra && started) {
+        veilToken = showEraVeil(next, true);
+      }
       try {
         eraLoad = syncEra(inEarlierEra());
       } catch (error) {
+        if (veilToken !== undefined) hideEraVeil(veilToken);
         era = prevEra;
         deferredEraUi = false;
         pendingVrPrevEra = null;
@@ -2900,6 +2975,12 @@ async function boot(): Promise<Temple> {
         console.error('Era build failed:', error);
         hud.notify('studyFailed');
         return undefined;
+      }
+      if (veilToken !== undefined && !eraLoad) {
+        hideEraVeil(veilToken);
+        veilToken = undefined;
+      } else if (eraLoad && veilToken === undefined && started) {
+        veilToken = showEraVeil(next, false);
       }
       if (waitingForEra && !earlier) {
         deferredEraUi = true;
@@ -2931,8 +3012,18 @@ async function boot(): Promise<Temple> {
         materials.evictUnusedTiles(engine.scene);
       }
       if (started) {
-        if (eraLoad) void eraLoad.then(() => { invalidateInteriorReflection(); });
-        else invalidateInteriorReflection();
+        if (eraLoad) {
+          const activeToken = veilToken;
+          void eraLoad.then(() => {
+            invalidateInteriorReflection();
+          }).finally(() => {
+            if (activeToken !== undefined) {
+              window.requestAnimationFrame(() => hideEraVeil(activeToken));
+            }
+          });
+        } else {
+          invalidateInteriorReflection();
+        }
       }
     }
     if (sequence && changed) {
@@ -2944,7 +3035,12 @@ async function boot(): Promise<Temple> {
       const { pos, target, fov } = changed && started
         ? remapCameraAcrossEras(prevEra, next, prevCamAmos, prevTargetAmos, prevFov)
         : TEMPLE_ERA_MAP[next].overviewCameraAmos;
-      if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
+      const runFly = (): void => {
+        if (era !== next || vr?.isPresenting) return;
+        film.flyTo(templeMeters(pos), templeMeters(target), fov);
+      };
+      if (eraLoad && started && !deterministic) void eraLoad.then(runFly);
+      else runFly();
     }
     if (changed && started) syncViewerMinimap();
     syncAddress();

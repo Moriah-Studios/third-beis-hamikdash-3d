@@ -112,13 +112,13 @@ function offlineManifest(): Plugin {
       const emittedMobileTex = new Map<string, string>();
       const translateOnly = new Set<string>();
       for (const [fileName, item] of Object.entries(bundle)) {
-        if (item.type === 'chunk' && item.isEntry && item.name === 'translate') {
+        if (item.type === 'chunk' && item.isEntry && (item.name === 'translate' || item.name === 'admin')) {
           translateOnly.add(fileName);
         }
       }
       for (const [fileName, item] of Object.entries(bundle)) {
-        if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'offline-manifest.json') continue;
-        if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review)(?:[-./]|$)/i.test(fileName)) continue;
+        if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'admin.html' || fileName === 'offline-manifest.json') continue;
+        if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review|admin)(?:[-./]|$)/i.test(fileName)) continue;
         if (fileName.startsWith('textures/') && /-(?:512|1024)\.webp$/i.test(fileName)) {
           emittedMobileTex.set(fileName.replace(/-(?:512|1024)\.webp$/i, '.webp'), fileName);
           continue;
@@ -217,6 +217,11 @@ function reviewDevRoute(): Plugin {
         const parsed = new URL(rawUrl, 'http://127.0.0.1');
         if (parsed.pathname === '/translate' || parsed.pathname === '/translate/') {
           req.url = `/translate.html${parsed.search}`;
+          next();
+          return;
+        }
+        if (parsed.pathname === '/admin' || parsed.pathname === '/admin/') {
+          req.url = `/admin.html${parsed.search}`;
           next();
           return;
         }
@@ -665,6 +670,7 @@ export default defineConfig({
       input: {
         main: 'index.html',
         translate: 'translate.html',
+        admin: 'admin.html',
       },
       output: {
         // Rolldown's manualChunks equivalent. Keep shared dimensions and era

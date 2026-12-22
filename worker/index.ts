@@ -23,6 +23,14 @@
 
 import { handleAccountAndDataApi, isAccountOrDataPath } from './accountApi';
 import {
+  ADMIN_HTML_PATH,
+  ADMIN_PATH,
+  ADMIN_SLASH_PATH,
+  handleAdminUsersApi,
+  isAdminApiPath,
+  isAdminPagePath,
+} from './adminApi';
+import {
   isEmailConfigured,
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -383,6 +391,16 @@ export default {
     }
     if (url.pathname.startsWith(TRANSLATE_API_PREFIX)) {
       return handleTranslateApi(request, env, url);
+    }
+    if (isAdminPagePath(url.pathname)) {
+      return handleAdminPage(request, env, url);
+    }
+    if (isAdminApiPath(url.pathname)) {
+      return handleAdminUsersApi(request, env.DB, url, {
+        authenticateAdmin: (req, u) => authenticateReviewer(req, env, u),
+        withinNamedRateLimit,
+        json,
+      });
     }
     if (isAccountOrDataPath(url.pathname)) {
       return handleAccountAndDataApi(request, env, url, {
@@ -3630,6 +3648,63 @@ async function handleTranslatePage(request: Request, env: Env, url: URL): Promis
   headers.set(
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self'; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  );
+  return new Response(request.method === 'HEAD' ? null : assetResp.body, {
+    status: assetResp.status,
+    statusText: assetResp.statusText,
+    headers,
+  });
+}
+
+async function handleAdminPage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method Not Allowed', {
+      status: 405,
+      headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+    });
+  }
+  let reviewer: ReviewerIdentity | null;
+  try {
+    reviewer = await authenticateReviewer(request, env, url);
+  } catch (error) {
+    if (error instanceof Rejected) return reviewErrorHtml(error.status, error.code);
+    return reviewErrorHtml(500, 'server_error');
+  }
+  if (!reviewer) {
+    return signInGateHtml(`${ADMIN_PATH}${url.search}`, {
+      passwordEnabled: isPasswordAuthConfigured(env),
+      googleEnabled: Boolean(getGoogleAuthConfig(env)),
+    });
+  }
+  if (!reviewer.isAdmin) {
+    return reviewErrorHtml(403, 'admin_required');
+  }
+  if (url.pathname === ADMIN_SLASH_PATH) {
+    const dest = new URL(ADMIN_PATH, url.origin);
+    dest.search = url.search;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: dest.toString(),
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  const assetResp = await env.ASSETS.fetch(new Request(new URL(ADMIN_HTML_PATH, url.origin), { method: request.method }));
+  const headers = new Headers(assetResp.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'private, no-store');
+  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   );
   return new Response(request.method === 'HEAD' ? null : assetResp.body, {
     status: assetResp.status,

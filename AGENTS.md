@@ -45,9 +45,10 @@ Before modifying 3D builders, colliders, eras, Torah data, or UI overlays in thi
      8. **GLB texture deduplication, `ImageBitmap` decoding & SW hygiene:** Deduplicate embedded GLB textures via ref-counted content hashing (`assetLibrary.ts`), pair tier eviction with `disposeHeroAsset()`, decode PBR textures off-thread via `createImageBitmap`, skip repeat-visit SW background revalidation on version-pinned assets (`/textures/*`, `/models/*`, `/data/*`), and cache `.glb`/`.ktx2` + Cloudflare `_headers`.
      9. **Behavior-first regression tests & Three.js version lock:** Test invariants behaviorally in `scripts/test.mjs` rather than fragile single-line whitespace substrings, and verify installed `node_modules/three` matches `package-lock.json`.
      10. **Per-frame CPU hygiene:** Use a single explicit `updateMatrixWorld()` per frame (`withWorldMatrices`), dirty-check `FarBatch`/contact-shadow/audio/VR/minimap updates, skip animating static-batched figures, and reuse scratch objects in hot getters.
-5. **UI Stacking & Accessibility:**
+5. **UI Stacking, Accessibility & Mandatory UI/UX Review:**
    - Respect the CSS z-index tokens in `src/styles/main.css` (`--z-drawer: 42`, `--z-modal: 52` strictly above Story/Playthrough/Cutaway/Studio overlays `26–36`).
    - Use `display: none` / `inert` (never `opacity: 0` alone) for hidden overlays; guard global HUD shortcuts when modal/cinema/studio modes are active.
+   - **Mandatory 10-Persona UI/UX Review Gate:** Every new or substantially modified UI surface, modal, drawer, overlay, or interactive user flow must undergo an independent read-only UI/UX & accessibility review against [docs/USER_PERSONAS.md](docs/USER_PERSONAS.md) (`P1`–`P10`) and [docs/UX_AUDIT.md](docs/UX_AUDIT.md) before shipping — checking guest zero-wall access, single-layer `Escape`, focus trap/restoration, `>= 44×44 px` coarse touch targets, `>= 11 px` font floor, `dvh` fallbacks, `overscroll-behavior: contain`, `backdrop-filter` tier/reduced-transparency gating, 6-language & RTL fidelity, and live Playwright screenshots across desktop EN/HE RTL + mobile portrait/landscape (`0` unresolved Critical/High findings).
 
 ## Required Verification Before Every Commit
 
