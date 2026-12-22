@@ -59,6 +59,7 @@ import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
   GLSL_NOISE,
+  SHARED_DETAIL_MAPS,
   createAltarFireSystem,
   createKetoresIncenseSystem,
   createMenorahFlame,
@@ -5063,6 +5064,76 @@ function sheniSunbeams(U: number, lowerTop: number): AnimatedEffect {
       const sunFactor = Math.max(0.15, Math.min(1, 0.4 + state.sunDirection.x * 0.6 + Math.max(0, state.sunDirection.y) * 0.35));
       lastStrength = baseStrength * state.beamStrength * sunFactor;
       (material.uniforms.uColor!.value as THREE.Color).copy(state.sunRadiance).multiplyScalar(0.62);
+      syncStrength();
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+/**
+ * Diagonal volumetric sunlight shafts streaming through the Royal Stoa's raised southern clerestory bays
+ * across the 162 Corinthian columns onto the opus sectile nave floor (Josephus, Antiquities 15.11.5).
+ * Merged into one draw call using `createVolumetricSunbeamMaterial` (full WebGL2 + WebGPU TSL parity).
+ */
+function royalStoaSunbeams(): AnimatedEffect {
+  const { southMid, southYaw } = HERODIAN_WALLS_AMOS;
+  const yaw = southYaw + Math.PI;
+  const wallIn = 6.2;
+  const inX = -Math.sin(southYaw), inZ = -Math.cos(southYaw);
+  const frame = mx([southMid[0] + inX * wallIn, 0, southMid[1] + inZ * wallIn], [0, yaw, 0]);
+  const down = new THREE.Vector3(0, -1, 0);
+  const dirWorld = new THREE.Vector3(0.14, -0.89, 0.43).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  const q = new THREE.Quaternion().setFromUnitVectors(down, dirWorld);
+  const shafts: THREE.BufferGeometry[] = [];
+  // 13 evenly spaced clerestory bays across the 520-amah basilica nave (u = -195..+195 every 32.5 amos).
+  for (let i = 0; i < 13; i++) {
+    const u = -195 + i * 32.5;
+    const p = new THREE.Vector3(u, 33.6, 18.9).applyMatrix4(frame).multiplyScalar(AMAH);
+    const geo = createSunbeamGeometry(16.8, 1.05, 2.55, 0.52);
+    geo.applyQuaternion(q);
+    geo.translate(p.x, p.y, p.z);
+    shafts.push(geo);
+  }
+  const geometry = mergeGeometries(shafts, false)!;
+  for (const s of shafts) s.dispose();
+  const baseStrength = 0.085;
+  const material = createVolumetricSunbeamMaterial({ strength: baseStrength, softness: 2.1, dust: 0.78 });
+  material.uniforms.uSeed!.value = 4.19;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'royal-stoa-sunbeams';
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.renderOrder = 30;
+  mesh.raycast = () => undefined;
+  const object = new THREE.Group();
+  object.name = 'royal-stoa-sunbeams';
+  object.add(mesh);
+  let intensity = 1;
+  let lastStrength = baseStrength;
+  const syncStrength = (): void => {
+    const eff = lastStrength * intensity;
+    material.uniforms.uStrength!.value = eff;
+    object.visible = eff > 0.004;
+  };
+  return {
+    object,
+    light: null,
+    update(elapsed) {
+      if (object.visible) material.update(elapsed);
+    },
+    setIntensity(value) {
+      intensity = Math.max(0, value);
+      syncStrength();
+    },
+    setAtmosphere(state) {
+      // Strongest when the sun stands in the southern sky; cleanly fades out at twilight/night.
+      const day = Math.max(0, Math.min(1, state.sunDirection.y * 2.4));
+      const southBias = Math.max(0.25, Math.min(1, 0.55 + state.sunDirection.z * 0.45));
+      lastStrength = baseStrength * Math.max(state.beamStrength, 0.45 * day) * day * southBias;
+      (material.uniforms.uColor!.value as THREE.Color).copy(state.sunRadiance).multiplyScalar(0.58);
       syncStrength();
     },
     dispose() {
@@ -18243,18 +18314,21 @@ function buildSheni(store: Store): BuiltEra {
     for (const mat4 of links) k.add(m.gold, linkGeo.clone().applyMatrix4(mat4), false);
     linkGeo.dispose();
   });
-  // Smooth burnished gold clones for Bayis Sheni Heichal & Devir flat walls/cornices bound to live probes.
+  // Burnished beaten-gold clones for Bayis Sheni Heichal & Devir walls/cornices bound to live room reflection probes.
+  // Uses tangent-space `SHARED_DETAIL_MAPS.beatenGoldNormal` (decoupled from pureGold's 0.6 m patina maps) so Menorah
+  // and sunbeam highlights glide across subtle hammered relief rather than flat mirror planes (zero bare wood).
   const makeSheniFlatGold = (name: string, env: number, _emissiveIntensity: number): THREE.MeshStandardMaterial => {
     const src = room.gold as THREE.MeshStandardMaterial;
+    const isCornice = name.includes('cornice');
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${name})`;
     copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
-    copy.metalness = 0.90;
-    copy.roughness = Math.min(copy.roughness, 0.42);
-    copy.normalMap = null;
-    if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
+    copy.metalness = isCornice ? 0.94 : 0.92;
+    copy.roughness = isCornice ? 0.30 : 0.34;
+    copy.normalMap = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
+    copy.normalScale = new THREE.Vector2(isCornice ? 0.16 : 0.12, isCornice ? 0.16 : 0.12);
     copy.emissive.setHex(0x000000);
     copy.emissiveIntensity = 0;
     copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
@@ -18264,7 +18338,15 @@ function buildSheni(store: Store): BuiltEra {
         preserveMetalness: true,
         preserveNormalScale: true,
         skipNormalMap: true,
-        onSync: (mat) => { mat.vertexColors = false; mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0; },
+        onSync: (mat) => {
+          mat.vertexColors = false;
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+          if (mat.normalMap !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) {
+            mat.normalMap = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
+            mat.needsUpdate = true;
+          }
+        },
       });
     }
     registerInteriorEnvMaterial(copy, name.includes('devir') ? 'devir' : 'heichal');
@@ -18292,10 +18374,17 @@ function buildSheni(store: Store): BuiltEra {
         // Keep the x = -100 pishpesh visually gilded in row_cells, and open in rambam_nested.
         w.variant('sheni-taim-row', true, () => w.kit.slab(wallGold, westPishpesh.a, westPishpesh.b, floor, U + 6, -10, -9.62));
       }
-      for (const [lo, hi] of [[floor, floor + 0.7], [U + 19, U + 19.6], [lowerTop - 1.2, lowerTop - 0.2]] as const) {
-        const gap = northDoor && lo === floor ? holes.map((g) => ({ ...g, y1: hi })) : [];
+      for (const [lo, hi] of [[floor, floor + 0.7], [floor + 4.35, floor + 4.72], [U + 19, U + 19.6], [lowerTop - 1.2, lowerTop - 0.2]] as const) {
+        const gap = northDoor && lo < U + 6 ? holes.map((g) => ({ ...g, y0: Math.max(lo, g.y0), y1: Math.min(hi, g.y1) })) : [];
         const corniceMat = lo === floor ? wallGold : corniceGold;
         k.wall(corniceMat, 'x', x0, x1, s < 0 ? -9.8 : 9.62, s < 0 ? -9.62 : 9.8, lo, hi, gap);
+      }
+      // Subtle gilded vertical wall pilasters framing recessed gold bays so candlelight & sunbeams catch architectural relief.
+      const pilasterZ0 = s < 0 ? -9.8 : 9.64;
+      const pilasterZ1 = s < 0 ? -9.64 : 9.8;
+      for (let px = x0 + 3.25; px < x1 - 2.0; px += 6.5) {
+        if (northDoor && holes.some((h) => px + 0.55 > h.a && px - 0.55 < h.b)) continue;
+        k.slab(corniceGold, px - 0.34, px + 0.34, floor + 0.7, lowerTop - 1.2, pilasterZ0, pilasterZ1);
       }
     }
     // The Devir ceiling and its openings are built with the Aliyah.
@@ -18390,6 +18479,7 @@ function buildSheni(store: Store): BuiltEra {
   w.fill('Heichal west', [-102, U + 18], 20, 14.5);
   w.fill('Devir', [-121, U + 13.5], 5.5, 10.5);
   w.fx(sheniSunbeams(U, lowerTop), [0, 0, 0]);
+  w.fx(royalStoaSunbeams(), [0, 0, 0]);
   w.kohenGadolAt('bayis_sheni');
   // On the top step of the stone, 0.9 above the floor (Tamid 3:9, Beis HaBechirah 3:11).
   w.person('lights', [-99, floor + 0.9, sheniMenorahZ], WEST);

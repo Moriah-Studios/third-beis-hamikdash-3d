@@ -465,7 +465,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     horizonSun: [1.28, 0.80, 0.42], horizonAnti: [0.47, 0.50, 0.59],
     glow: [1.30, 0.72, 0.29], discRadiance: 34, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.75, cloudLit: [1.50, 0.98, 0.60], cloudShade: [0.40, 0.45, 0.56],
-    fogDensity: 0.00042, mist: 0.0050, mistColor: [1.10, 0.78, 0.48], hemisphere: 0.16, environment: 0.64,
+    fogDensity: 0.00042, mist: 0.0074, mistColor: [1.14, 0.80, 0.52], hemisphere: 0.16, environment: 0.64,
     exposure: 0.73, exposureIndoors: 0.74,
     bloom: 0.18, bloomThreshold: 3.0, beams: 1.0, lampGlow: 0.18, rooms: 1,
   },

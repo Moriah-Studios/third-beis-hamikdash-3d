@@ -41,15 +41,20 @@ public:
     FTempleVfxBinding Effects;
     UPROPERTY(EditAnywhere, Category="Temple", meta=(ClampMin="0", ClampMax="24"))
     float SolarHour = 12;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    bool bSolarTimelapse = false;
     UPROPERTY(Transient)
     TObjectPtr<ATemplePackLoader> Loader;
     UFUNCTION(BlueprintCallable, Category="Temple")
     void SetSolarHour(float Hour);
+    UFUNCTION(BlueprintCallable, Category="Temple")
+    void SetTimelapse(bool bEnabled);
     FString AvodahLabel(bool Hebrew) const;
     bool bFailed = false;
 
 protected:
     virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     UPROPERTY(Transient)

@@ -178,6 +178,8 @@ export const LOCALE_ES = {
     timeOfDay: 'Hora del día en Jerusalén',
     timeLive: 'En vivo',
     timeLiveHint: 'Seguir la hora actual en Jerusalén',
+    timeTimelapse: 'Día 24h',
+    timeTimelapseHint: 'Reproducir el paso continuo del amanecer a la noche',
     tamid_morning: 'Tamid matutino',
     midday: 'Mediodía',
     tamid_afternoon: 'Tamid vespertino',

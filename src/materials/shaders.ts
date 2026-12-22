@@ -2019,20 +2019,22 @@ void main() {
     // Where a ribbon of smoke folds over, it is thicker.
     d += exp(-dist * dist) * mix(0.85, 0.30, loose) * (0.55 + 0.90 * smoothstep(-0.35, 0.35, swing * (fi - 0.9)));
   }
-  // Soft veil around the threads.
+  // Soft veil around the threads + slender luminous Avtinas rising staff-core filament (Yoma 38a).
   float veilDist = (x - centre) / mix(0.035, 0.50, loose);
-  d = d * 0.62 + exp(-veilDist * veilDist) * mix(0.16, 0.20, loose);
+  float staffDist = (x - centre) / mix(0.0085, 0.044, loose);
+  float staffCore = exp(-staffDist * staffDist) * (1.0 - smoothstep(0.08, 0.62, y));
+  d = d * 0.62 + exp(-veilDist * veilDist) * mix(0.16, 0.20, loose) + staffCore * 0.52;
   float grain = tbTexNoise3(vec3(x * 5.2 + sway * 2.0, y * 8.4 - t * 4.2, s + t * 0.5)) * 0.6
               + tbTexNoise3(vec3(x * 12.0 - sway * 3.0, y * 17.0 - t * 7.0, s + 7.0 + t)) * 0.4;
-  d *= smoothstep(0.18, 0.80, grain + 0.10);
+  d *= smoothstep(0.16, 0.78, grain + 0.12 + staffCore * 0.22);
   d *= smoothstep(0.0, 0.03, y) * (1.0 - smoothstep(0.50, 1.0, y)) * (1.0 - smoothstep(0.7, 1.0, abs(x)));
   vec3 viewDir = normalize(vWorld - cameraPosition);
-  float forward = 0.74 + 0.80 * pow(max(dot(viewDir, uSunDirection), 0.0), 4.0);
+  float forward = 0.78 + 0.85 * pow(max(dot(viewDir, uSunDirection), 0.0), 4.0) + staffCore * 0.34;
   // Translucent at its densest, so hands and vestments behind it stay readable. A sheet that the
   // camera nearly touches fades out.
-  float alpha = 0.54 * (1.0 - exp(-d * uIntensity)) * smoothstep(0.35, 1.5, length(vWorld - cameraPosition));
+  float alpha = 0.58 * (1.0 - exp(-d * uIntensity)) * smoothstep(0.35, 1.5, length(vWorld - cameraPosition));
   if (alpha < 0.003) discard;
-  gl_FragColor = vec4(uGlow * forward * alpha, alpha * 0.80) * tbParticleContact(0.32);
+  gl_FragColor = vec4(uGlow * forward * alpha, alpha * 0.82) * tbParticleContact(0.32);
   ${FRAGMENT_OUTPUT}
 }
 `;

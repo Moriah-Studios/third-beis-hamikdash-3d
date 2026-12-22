@@ -235,6 +235,8 @@ export interface TempleAppApi {
   getExposure(): number;
   /** Set the sky and the Avodah that stands at its post to any hour of the solar clock, `[0, 24)`. */
   setSolarHour(hour: number): void;
+  /** Enable or disable continuous 24-hour dawn-to-night solar timelapse sweep. */
+  setTimelapse(on: boolean): void;
   /** The hour, its window of the Avodah, whether a tale shows every station, and which stations stand now (Third model and the era in view). */
   /** `ambientAvodahSlot`: the living cast of free roam that is in the courts now, or null. `ambientActors`: how many men it has. */
   getAvodahState(): {
@@ -353,7 +355,7 @@ const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
 const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !filmRequested && !startClassroom && !startShiur
-  && params.get('walk') !== '1' && !startSource && !startSharedShittah && !['event', 'seq', 'lighting', 'hour', 'today', 'at', 'tour'].some((name) => params.has(name)));
+  && params.get('walk') !== '1' && !startSource && !startSharedShittah && !['event', 'seq', 'lighting', 'hour', 'timelapse', 'today', 'at', 'tour'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
 const liveTimeZone: LiveTimeZone = params.get('tz')?.toLowerCase() === 'jerusalem' ? 'Asia/Jerusalem' : 'local';
@@ -2399,6 +2401,10 @@ async function boot(): Promise<Temple> {
   let following = false;
   /** While the present hour is followed, the slider shows the current live hour and the sky goes with it. */
   let liveHourOn = false;
+  const prefersReducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let timelapseOn = !prefersReducedMotion && (params.get('timelapse') === '1' || params.get('timelapse') === 'true');
+  let lastTimelapseHudSync = 0;
 
   // Camera, HUD and share links change synchronously. A first import applies
   // the *current* state, even if the viewer switched away while it loaded.
@@ -3637,6 +3643,7 @@ async function boot(): Promise<Temple> {
       }
     } else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
     if (!preserveTime) {
+      timelapseOn = false;
       film.setLighting(following ? moment!.lighting : sceneState.lighting);
       // While the present hour is followed, the current live hour is the light, not the preset of the stage.
       if (following && liveHourOn) tickLiveHour();
@@ -3694,11 +3701,13 @@ async function boot(): Promise<Temple> {
         syncMountMode();
       }
       if (momentSpec.sequence) {
+        timelapseOn = false;
         startSequence(momentSpec.sequence.id, momentSpec.sequence.stage, false, momentSpec.lighting);
         film.setLighting(momentSpec.lighting);
         flushEraFrame();
         return;
       }
+      timelapseOn = false;
       leaveSequence();
       film.setLighting(momentSpec.lighting);
       // The walls of the Mount were surveyed in metres and keep their size.
@@ -3954,6 +3963,7 @@ async function boot(): Promise<Temple> {
                       || scene.id === 'yochanan_records_hour'
                       || scene.id.startsWith('yishmael_'),
                     );
+                    timelapseOn = false;
                     film.pause();
                     film.setWalking(false);
                     film.setLighting(scene.lighting);
@@ -4161,6 +4171,7 @@ async function boot(): Promise<Temple> {
                     } else {
                       leaveSequence();
                     }
+                    timelapseOn = false;
                     film.pause();
                     film.setLighting(step.lighting);
                     lastPlaythroughWorldState = worldState;
@@ -4911,6 +4922,7 @@ async function boot(): Promise<Temple> {
       return;
     }
     moment = schedule.getLiveMikdashMoment(liveNow(), { timeZone: liveTimeZone });
+    timelapseOn = false;
     following = true;
     startSequence(guideOf(moment), moment.stageId, false);
     if (following) {
@@ -6051,6 +6063,7 @@ async function boot(): Promise<Temple> {
           setEra(next) { setEra(next, false); refresh(); },
           setShittah(options) { actions.setShittah(options); },
           setLighting(choice) {
+            timelapseOn = false;
             film.setLighting(choice);
             if (!actions.state.isNight && isNightWatchOpen()) {
               leaveSequence();
@@ -6388,6 +6401,7 @@ async function boot(): Promise<Temple> {
         if (today === 'present_only') setPresentDay('off');
         const applyStop = (): void => {
           if (token !== tourEnterToken) return;
+          timelapseOn = false;
           film.pause();
           if (stop.sequence) startSequence(stop.sequence.id, stop.sequence.stage, false);
           film.setLighting(stop.lighting);
@@ -6536,8 +6550,10 @@ async function boot(): Promise<Temple> {
         applyShittah({ ...beforeShiur.shittah, ...stop.shittah });
         setKedushah(stop.kedushahOverlay ?? beforeShiur.kedushah);
         if (stop.solarHour !== undefined) {
+          timelapseOn = false;
           film.setSolarHour(stop.solarHour);
         } else if (stop.lighting) {
+          timelapseOn = false;
           const hourByLight: Record<NonNullable<typeof stop.lighting>, number> = {
             dawn: 5.75,
             morning: 8.5,
@@ -6664,7 +6680,10 @@ async function boot(): Promise<Temple> {
     const targetEra = (bm.eraId || era) as TempleEraId;
     const applyAfter = (): void => {
       if (p.shittah) applyShittah(p.shittah as Partial<ShittahOptions>);
-      if (p.solarHour !== undefined) film.setSolarHour(p.solarHour);
+      if (p.solarHour !== undefined) {
+        timelapseOn = false;
+        film.setSolarHour(p.solarHour);
+      }
       if (p.overlays) {
         setKedushah(Boolean(p.overlays.kedushah));
         if (p.overlays.sanctuaryCutaway !== undefined && p.overlays.sanctuaryCutaway !== cutawayOn) setSanctuaryCutaway(Boolean(p.overlays.sanctuaryCutaway));
@@ -6882,6 +6901,7 @@ async function boot(): Promise<Temple> {
         const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
         return film.solarHour < 5.5 || film.solarHour >= (sunset ?? 19);
       },
+      get timelapse() { return timelapseOn; },
     },
     loadEvents() {
       if (library && sequenceLib && avodahGuideLib) return;
@@ -6892,9 +6912,10 @@ async function boot(): Promise<Temple> {
     },
     refresh, exportGLB, setEra,
     setSolarHour(hour) {
-      // The viewer's own hour ends the follow of the present hour. Only sky, light and who stands where change.
+      // The viewer's own hour ends the follow of the present hour and pauses any running timelapse.
       following = false;
       liveHourOn = false;
+      timelapseOn = false;
       film.setSolarHour(hour);
       if (!actions.state.isNight && isNightWatchOpen()) {
         leaveSequence();
@@ -6902,6 +6923,17 @@ async function boot(): Promise<Temple> {
       }
       syncAvodahClock();
       syncLifeVisibility();
+      hud.sync();
+    },
+    setTimelapse(on) {
+      timelapseOn = Boolean(on);
+      if (timelapseOn) {
+        deferredLiveCancelled = true;
+        following = false;
+        liveHourOn = false;
+        lastTimelapseHudSync = 0;
+        if (film.manualSolarHour === null) film.setSolarHour(film.solarHour);
+      }
       hud.sync();
     },
     setClassroom(on) { void setClassroom(on).catch(studyError); },
@@ -7474,7 +7506,7 @@ async function boot(): Promise<Temple> {
       void momentTask.then((live) => {
         if (!live || deferredLiveCancelled || document.body.classList.contains('is-failed')) return;
         moment = live;
-        if (!sequence && !film.playing && !storyTheater?.active && !keilimUi?.active) {
+        if (!sequence && !film.playing && !storyTheater?.active && !keilimUi?.active && !timelapseOn) {
           following = true;
           liveHourOn = true;
           if (!fastBoot || document.body.classList.contains('is-ready')) {
@@ -7914,6 +7946,19 @@ async function boot(): Promise<Temple> {
         return;
       } else {
         storyTheater?.update(dt);
+        if (timelapseOn && dt > 0) {
+          const curHour = film.solarHour;
+          // Linger gracefully through golden dawn (05:00–07:00) and sunset/twilight (16:30–19:30).
+          const scenicWindow = (curHour >= 5.0 && curHour <= 7.0) || (curHour >= 16.5 && curHour <= 19.5);
+          const rate = scenicWindow ? 0.28 : 0.56;
+          film.setSolarHour(normalizeSolarHour(curHour + dt * rate));
+          if (now - lastTimelapseHudSync > 125) {
+            lastTimelapseHudSync = now;
+            syncAvodahClock();
+            syncLifeVisibility();
+            hud.sync();
+          }
+        }
         film.update(dt, storyTheater?.active ? storyTheater.sceneElapsed : undefined);
         if (film.walking && !playthroughCtrl?.active) {
           const w = film.getWalkerState(walkerFrame);
@@ -7955,7 +8000,7 @@ async function boot(): Promise<Temple> {
           }
         }
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
-        const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
+        const activePre = cameraMovedPre || timelapseOn || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
         // After idle without input on a static view, gently pace decorative redraws.
         const deepIdle = (coarsePointer ? now - lastInput > 8000 : now - lastInput > 10000) && !playthroughCtrl?.active && exporting === null;
         const idleInterval = deepIdle ? (coarsePointer ? 60 : 55) : engine.quality === 'low' ? 38 : 33;
@@ -7970,7 +8015,7 @@ async function boot(): Promise<Temple> {
         settle(dt);
       }
       const cameraMoved = !vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld);
-      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
+      const activeMotion = vr?.isPresenting || cameraMoved || timelapseOn || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
       if (activeMotion) idleSince = now;
       lastDraw = now;
       // Only frames of a moving view tell the resolution governor how fast drawing is.
@@ -8087,6 +8132,7 @@ async function boot(): Promise<Temple> {
       settle();
     },
     setLighting(preset) {
+      timelapseOn = false;
       film.setLighting(preset);
       if (!actions.state.isNight && isNightWatchOpen()) {
         leaveSequence();
@@ -8253,6 +8299,10 @@ async function boot(): Promise<Temple> {
       actions.setSolarHour(hour);
       settle();
     },
+    setTimelapse(on) {
+      actions.setTimelapse?.(on);
+      settle();
+    },
     getAvodahState() {
       syncAvodahClock();
       const hour = film.solarHour;
@@ -8378,6 +8428,7 @@ window.__TEMPLE_APP__ = {
   getWeather: () => built().getWeather(),
   getExposure: () => built().getExposure(),
   setSolarHour: (hour) => built().setSolarHour(hour),
+  setTimelapse: (on) => built().setTimelapse(on),
   getAvodahState: () => built().getAvodahState(),
   setHudMode: (mode) => built().setHudMode(mode),
   renderFrame: () => built().renderFrame(),

@@ -273,6 +273,120 @@ void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString
         }
     }
 }
+
+void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName)
+{
+    if (!MeshComp || !MeshComp->GetStaticMesh())
+        return;
+
+    const FString LowerNode = NodeName.ToLower();
+    const bool bIsDecalOrFx = LowerNode.Contains(TEXT("contact-shadow")) || LowerNode.Contains(TEXT("ao-disc")) ||
+                              LowerNode.Contains(TEXT("sunbeam")) || LowerNode.Contains(TEXT("halo")) ||
+                              LowerNode.Contains(TEXT("smoke")) || LowerNode.Contains(TEXT("flame"));
+    if (!bIsDecalOrFx)
+    {
+        // Ensure every solid architectural surface participates in Lumen GI surface cache & contact shadows.
+        MeshComp->bAffectDynamicIndirectLighting = true;
+        MeshComp->bAffectDistanceFieldLighting = true;
+        MeshComp->bCastContactShadow = true;
+    }
+
+    const int32 SlotCount = MeshComp->GetNumMaterials();
+    for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+    {
+        UMaterialInterface *Mat = MeshComp->GetMaterial(Slot);
+        if (!Mat)
+            continue;
+        const FString LowerMat = Mat->GetName().ToLower();
+        // Skip materials already tuned by TuneCharacterMeshMaterials or TuneSanctuaryFloorAndWetStone.
+        if (ClassifyCharacterMaterial(Mat->GetName()) != ETempleCharacterMaterial::None)
+            continue;
+        if (LowerMat.Contains(TEXT("infloor")) || LowerMat.Contains(TEXT("goldfloor")) ||
+            LowerMat.Contains(TEXT("sanctuary-floor")) || LowerMat.Contains(TEXT("wet-stone")) ||
+            LowerMat.Contains(TEXT("wet_stone")))
+            continue;
+
+        enum class EArchMat : uint8 { None, ParochesWool, Gold, BronzeSilver, HonedMarble, AshlarStone, CedarWood };
+        EArchMat Kind = EArchMat::None;
+
+        // Paroches & Yerios must stay strictly matte four-yarn wool with zero metallic sheen (CONSTITUTION Art. II).
+        if (LowerMat.Contains(TEXT("paroches")) || LowerMat.Contains(TEXT("yerios")) || LowerMat.Contains(TEXT("tapestry")))
+            Kind = EArchMat::ParochesWool;
+        else if (LowerMat.Contains(TEXT("gold")) || LowerMat.Contains(TEXT("zahav")) ||
+                 LowerMat.Contains(TEXT("heichal-wall")) || LowerMat.Contains(TEXT("devir-wall")) ||
+                 LowerMat.Contains(TEXT("heichal-cornice")) || LowerMat.Contains(TEXT("devir-cornice")) ||
+                 LowerMat.Contains(TEXT("inrelief")) || LowerMat.Contains(TEXT("incarved")))
+            Kind = EArchMat::Gold;
+        else if (LowerMat.Contains(TEXT("bronze")) || LowerMat.Contains(TEXT("nikanor")) ||
+                 LowerMat.Contains(TEXT("silver")) || LowerMat.Contains(TEXT("kesef")))
+            Kind = EArchMat::BronzeSilver;
+        else if (LowerMat.Contains(TEXT("shish")) || LowerMat.Contains(TEXT("kachal")) ||
+                 LowerMat.Contains(TEXT("marmora")) || LowerMat.Contains(TEXT("marble")) ||
+                 LowerMat.Contains(TEXT("wave")) || LowerMat.Contains(TEXT("opus")))
+            Kind = EArchMat::HonedMarble;
+        else if (LowerMat.Contains(TEXT("cedar")) || LowerMat.Contains(TEXT("coffer")) ||
+                 LowerMat.Contains(TEXT("timber")) || LowerMat.Contains(TEXT("wood")))
+            Kind = EArchMat::CedarWood;
+        else if (LowerMat.Contains(TEXT("limestone")) || LowerMat.Contains(TEXT("ashlar")) ||
+                 LowerMat.Contains(TEXT("masonry")) || LowerMat.Contains(TEXT("judean")) ||
+                 LowerMat.Contains(TEXT("stone")) || LowerMat.Contains(TEXT("bedrock")))
+            Kind = EArchMat::AshlarStone;
+
+        if (Kind == EArchMat::None)
+            continue;
+
+        UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
+        if (!MID)
+            MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
+        if (!MID)
+            continue;
+
+        switch (Kind)
+        {
+        case EArchMat::ParochesWool:
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.92f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.22f);
+            MID->SetScalarParameterValue(TEXT("Sheen"), 0.65f);
+            MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.75f);
+            break;
+        case EArchMat::Gold:
+        {
+            const bool bWallPlate = LowerMat.Contains(TEXT("wall")) || LowerMat.Contains(TEXT("satin"));
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.95f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), bWallPlate ? 0.34f : 0.27f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.72f);
+            break;
+        }
+        case EArchMat::BronzeSilver:
+        {
+            const bool bSilver = LowerMat.Contains(TEXT("silver")) || LowerMat.Contains(TEXT("kesef"));
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.92f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), bSilver ? 0.24f : 0.29f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.70f);
+            break;
+        }
+        case EArchMat::HonedMarble:
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.43f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.54f);
+            break;
+        case EArchMat::CedarWood:
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.62f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.38f);
+            break;
+        case EArchMat::AshlarStone:
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.78f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.34f);
+            MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
+            break;
+        default:
+            break;
+        }
+    }
+}
 } // namespace
 ATemplePackLoader::ATemplePackLoader()
 {
@@ -688,6 +802,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 M->SetCanEverAffectNavigation(false);
                 TuneCharacterMeshMaterials(M, N.Name);
                 TuneSanctuaryFloorAndWetStone(M, N.Name);
+                TuneTempleArchitectureMaterials(M, N.Name);
             }
         }
         for (int I = 0; I < Nodes.Num(); ++I)
@@ -1101,6 +1216,8 @@ void ATemplePackLoader::FrameStep()
     if (auto Host = Cast<ATempleExperienceBootstrap>(UGameplayStatics::GetActorOfClass(
         this, ATempleExperienceBootstrap::StaticClass())))
     {
+        if (Host->bSolarTimelapse)
+            Host->SetTimelapse(false);
         const auto &Light = S->Lighting;
         Host->SetSolarHour(Light == "night" ? 21.f : Light == "twilight" ? 17.75f
             : Light == "tamid_morning" ? 7.f : Light == "tamid_afternoon" ? 15.f : 12.f);

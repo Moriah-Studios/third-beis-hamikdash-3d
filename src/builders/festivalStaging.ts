@@ -649,6 +649,55 @@ function createPoolMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
   });
 }
 
+/** GPU-animated rising sparks & embers drifting upward from the 16 Simchas Beis HaShoevah oil bowls. Zero CPU uploads. */
+function createEmberMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    ...PREMULTIPLIED,
+    name: 'festival-embers',
+    side: THREE.DoubleSide,
+    uniforms: { uTime, uGlow },
+    vertexShader: /* glsl */ `
+      attribute vec4 aEmber;
+      uniform float uTime;
+      varying vec2 vPlace;
+      varying vec2 vLife;
+      ${GLSL_BILLBOARD}
+      void main() {
+        mat4 toWorld = modelMatrix * instanceMatrix;
+        vec3 base = toWorld[3].xyz;
+        float sc = length(toWorld[1].xyz);
+        float speed = 0.13 + 0.11 * fract(aEmber.x * 7.31);
+        float life = fract(uTime * speed + aEmber.x);
+        float spin = aEmber.x * 6.2831853 + life * (3.2 + 4.4 * fract(aEmber.x * 13.7));
+        float radial = aEmber.y * sc * (0.28 + 1.18 * pow(life, 0.72));
+        vec3 centre = base + vec3(cos(spin) * radial, life * aEmber.z * sc, sin(spin) * radial);
+        vec3 toEye, right;
+        tbBillboard(cameraPosition - centre, toEye, right);
+        vec3 up = normalize(cross(toEye, right));
+        float sz = aEmber.w * sc * (1.0 - 0.52 * life);
+        vec3 p = centre + (right * position.x + up * position.y) * sz;
+        vPlace = position.xy;
+        vLife = vec2(life, fract(aEmber.x * 19.3));
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uGlow;
+      varying vec2 vPlace;
+      varying vec2 vLife;
+      void main() {
+        float d = 1.0 - smoothstep(0.0, 0.5, length(vPlace));
+        float core = d * d * d;
+        float life = vLife.x;
+        float env = smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.42, 1.0, life));
+        float twinkle = 0.58 + 0.42 * sin(uTime * (6.5 + vLife.y * 11.5) + vLife.y * 47.0);
+        vec3 col = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.30, 0.04), smoothstep(0.08, 0.78, life));
+        vec3 outCol = col * core * env * twinkle * uGlow * 2.35;
+        gl_FragColor = vec4(outCol, 0.0);
+        ${LIGHT_OUTPUT}
+      }`,
+  });
+}
+
 /** A soft dark patch under what moves. */
 function createContactMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -1984,6 +2033,7 @@ class Kit {
   readonly paint = createPaint(this.clock);
   readonly card = createCardMaterial(this.clock);
   readonly pool = createPoolMaterial(this.clock);
+  readonly embers = createEmberMaterial(this.clock);
   readonly sukkosLampGold: THREE.MeshStandardMaterial;
   private readonly flame = createFlameMaterial(this.clock);
   private readonly contact = createContactMaterial();
@@ -2261,8 +2311,8 @@ class Kit {
 
   private syncSimchah(): void {
     const g = this.simchah ? this.clock.uGlow.value : 0;
-    this.clock.uSimchah.value = 0.22 * g;
-    this.sukkosLampGold.emissiveIntensity = 0.38 * g;
+    this.clock.uSimchah.value = 0.32 * g;
+    this.sukkosLampGold.emissiveIntensity = 0.48 * g;
   }
 
   /** Toggle warm golden Simchas Beis HaShoevah shaft emissive & crowd rim glow. */
@@ -2304,7 +2354,7 @@ class Kit {
 
   dispose(): void {
     this.rest();
-    for (const material of [this.paint, this.card, this.pool, this.sukkosLampGold, this.flame, this.contact]) material.dispose();
+    for (const material of [this.paint, this.card, this.pool, this.embers, this.sukkosLampGold, this.flame, this.contact]) material.dispose();
   }
 }
 
@@ -2579,15 +2629,60 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       m.within(frame(right.x, right.y + 0.1, right.z + 0.05, 0, 1.15), () => drawJug(m, cut, linear(0x9a5a38), 0.8));
     });
     const glow = kit.flames(fires, 3);
-    // 1-call InstancedMesh (5 golden radial floor-light pools: 4 beneath lampstands + 1 broad Ezras Nashim bridge pool).
+    // Single-draw-call GPU-animated rising sparks & embers from all 16 oil bowls (0 CPU per-frame cost).
+    const embersPerBowl = 16;
+    const bowlCenters: V3[] = [];
+    for (const stand of lampstands.at) {
+      for (const k of range(4)) {
+        const turn = k * EAST;
+        const out = v3(Math.sin(turn), 0, Math.cos(turn));
+        bowlCenters.push(toV3(stand).addScaledVector(out, LAMPSTAND.armReach * scale).add(v3(0, 50.2 * scale, 0)));
+      }
+    }
+    const emberCount = bowlCenters.length * embersPerBowl;
+    const emberData = new Float32Array(emberCount * 4);
+    const emberGeo = kit.own(new THREE.PlaneGeometry(1, 1));
+    emberGeo.setAttribute('aEmber', new THREE.InstancedBufferAttribute(emberData, 4));
+    const embers = kit.own(new THREE.InstancedMesh(emberGeo, kit.embers, emberCount));
+    embers.name = 'festival-lampstand-embers';
+    embers.castShadow = false;
+    embers.receiveShadow = false;
+    embers.renderOrder = 23;
+    embers.frustumCulled = false;
+    const emberMat = new THREE.Matrix4();
+    let eIdx = 0;
+    for (let b = 0; b < bowlCenters.length; b++) {
+      const c = bowlCenters[b]!;
+      for (let j = 0; j < embersPerBowl; j++) {
+        const h1 = ((b * 37 + j * 17 + 11) * 0.6180339887) % 1;
+        const h2 = ((b * 53 + j * 29 + 7) * 0.7548776662) % 1;
+        const h3 = ((b * 71 + j * 43 + 3) * 0.5698402909) % 1;
+        emberData.set([
+          h1,
+          0.75 + h2 * 1.95,
+          8.5 + h3 * 12.5,
+          0.22 + h2 * 0.24,
+        ], eIdx * 4);
+        emberMat.makeScale(scale, scale, scale).setPosition(c.x, c.y, c.z);
+        embers.setMatrixAt(eIdx, emberMat);
+        eIdx++;
+      }
+    }
+    embers.instanceMatrix.needsUpdate = true;
+    tagSource(embers, 'sheni_ezras_nashim');
+
+    // 1-call InstancedMesh (warm golden radial floor-light pools beneath the 4 lampstands, central dance floor & Nikanor approach).
     const poolSpecs: readonly { at: Vec3; radius: number; strength: number; seed: number }[] = [
       ...lampstands.at.map((at, i) => ({
         at: [at[0], at[1] + 0.06, at[2]] as const,
-        radius: 40 * scale,
-        strength: 0.22,
+        radius: 42 * scale,
+        strength: 0.28,
         seed: i + 1,
       })),
-      { at: [gathering[0], gathering[1] + 0.05, gathering[2]] as const, radius: 50 * scale, strength: 0.14, seed: 7 },
+      { at: [gathering[0], gathering[1] + 0.05, gathering[2]] as const, radius: 54 * scale, strength: 0.19, seed: 7 },
+      ...((era === 'bayis_sheni' || era === 'bayis_sheni_ezra')
+        ? [{ at: [42, gathering[1] + 0.07, 0] as const, radius: 34 * scale, strength: 0.20, seed: 11 }]
+        : []),
     ];
     const poolGeo = kit.own(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
     poolGeo.setAttribute('aPool', new THREE.InstancedBufferAttribute(
@@ -2609,7 +2704,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     pools.instanceMatrix.needsUpdate = true;
     tagSource(pools, 'sheni_ezras_nashim');
     pieces.push(piece(['sukkos_lampstands'], [
-      stands, kit.many('ladders', 'sheni_ezras_nashim', ladder, ladders), kit.many('young Kohanim', 'sheni_ezras_nashim', boy, boys, { shadow: false }), glow.mesh, pools,
+      stands, kit.many('ladders', 'sheni_ezras_nashim', ladder, ladders), kit.many('young Kohanim', 'sheni_ezras_nashim', boy, boys, { shadow: false }), glow.mesh, embers, pools,
     ], {
       lamps: lampstands.at.map((at, i) => ({ at: v3(at[0], at[1] + 51 * scale, at[2]), color: 0xffa14a, power: 46 * scale ** 1.25, seed: i + 1 })),
     }));

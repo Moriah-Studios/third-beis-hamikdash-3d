@@ -186,6 +186,8 @@ export const LOCALE_FR: LocalePack = {
     timeOfDay: 'Heure du jour à Jérusalem',
     timeLive: 'Direct',
     timeLiveHint: 'Suivre l’heure actuelle à Jérusalem',
+    timeTimelapse: 'Cycle 24h',
+    timeTimelapseHint: 'Animer la course du soleil de l’aube à la nuit',
     tamid_morning: 'Tamid du matin',
     midday: 'Midi',
     tamid_afternoon: 'Tamid de l’après-midi',

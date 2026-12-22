@@ -306,6 +306,8 @@ const messages: Record<string, readonly [string, string]> = {
   timeOfDay: ['Time of day in Jerusalem', 'שעה ביום בירושלים'],
   timeLive: ['Live', 'חי'],
   timeLiveHint: ['Follow the present hour in Jerusalem', 'מעקב אחר השעה בירושלים עכשיו'],
+  timeTimelapse: ['Timelapse', 'רצף יום'],
+  timeTimelapseHint: ['Play a continuous dawn-to-night solar sweep', 'הרצת מהלך השמש משחר ועד לילה'],
   tamid_morning: ['Morning Tamid', 'תמיד של שחר'],
   midday: ['Midday', 'צהריים'],
   tamid_afternoon: ['Afternoon Tamid', 'תמיד של בין הערביים'],

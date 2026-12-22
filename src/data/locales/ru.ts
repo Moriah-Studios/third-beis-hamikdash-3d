@@ -180,6 +180,8 @@ export const LOCALE_RU = {
     timeOfDay: 'Время суток в Иерусалиме',
     timeLive: 'Вживую',
     timeLiveHint: 'Следовать текущему часу в Иерусалиме',
+    timeTimelapse: 'Сутки',
+    timeTimelapseHint: 'Плавный ход солнца от рассвета до ночи',
     tamid_morning: 'Утренний Тамид',
     midday: 'Полдень',
     tamid_afternoon: 'Послеполуденный Тамид',

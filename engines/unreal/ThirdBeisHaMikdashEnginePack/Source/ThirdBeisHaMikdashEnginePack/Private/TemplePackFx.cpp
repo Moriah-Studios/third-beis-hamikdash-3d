@@ -1,5 +1,6 @@
 #include "TemplePackFx.h"
 #include "TemplePackData.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/Texture2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -52,6 +53,48 @@ void UTemplePackFxComponent::Tongue(int32 Layer, FVector At, double Radius, doub
             }
         }
     }
+}
+
+void UTemplePackFxComponent::EmberCluster(FVector At, double Radius, double RiseHeight, int32 SparkCount, double Seed)
+{
+    auto &B = Batches[Embers];
+    const double SparkSize = FMath::Clamp(Radius * 0.055, 1.4, 9.0);
+    for (int32 K = 0; K < SparkCount; ++K)
+    {
+        const double H1 = FMath::Frac((Seed * 13.7 + K * 0.6180339887) * 3.17);
+        const double H2 = FMath::Frac((Seed * 29.3 + K * 0.7548776662) * 5.23);
+        const double Drift = Radius * (0.25 + 0.95 * H2);
+        const double Rise = RiseHeight * (0.65 + 0.55 * H1);
+        const int32 BaseIdx = B.Rest.Num();
+        // Tiny vertical incandescent diamond quad for each drifting spark.
+        B.Rest.Add(FVertex{At + FVector(-SparkSize, 0., 0.), H1, Rise, Drift});
+        B.Rest.Add(FVertex{At + FVector(0., -SparkSize, SparkSize * 1.4), H1, Rise, Drift});
+        B.Rest.Add(FVertex{At + FVector(SparkSize, 0., 0.), H1, Rise, Drift});
+        B.Rest.Add(FVertex{At + FVector(0., SparkSize, -SparkSize * 1.4), H1, Rise, Drift});
+        B.Quad(BaseIdx, BaseIdx + 1, BaseIdx + 3, BaseIdx + 2);
+    }
+}
+
+void UTemplePackFxComponent::SpawnFireLight(FVector LocalAt, float IntensityCd, float TempK, float AttenuationCm,
+    float SourceRadiusCm, float IndirectScale, float VolumetricScale, bool bCastShadows, float JitterCm, double Phase)
+{
+    auto *Light = NewObject<UPointLightComponent>(GetOwner());
+    Light->SetMobility(EComponentMobility::Movable);
+    Light->SetupAttachment(this);
+    Light->SetRelativeLocation(LocalAt);
+    Light->SetIntensityUnits(ELightUnits::Candelas);
+    Light->SetIntensity(IntensityCd);
+    Light->SetUseTemperature(true);
+    Light->SetTemperature(TempK);
+    Light->SetAttenuationRadius(AttenuationCm);
+    Light->SetSourceRadius(SourceRadiusCm);
+    Light->SetSoftSourceRadius(SourceRadiusCm * 1.6f);
+    Light->SetCastShadows(bCastShadows);
+    Light->bUseInverseSquaredFalloff = true;
+    Light->SetIndirectLightingIntensity(IndirectScale);
+    Light->SetVolumetricScatteringIntensity(VolumetricScale);
+    Light->RegisterComponent();
+    FireLights.Add(FFireLight{Light, LocalAt, IntensityCd, JitterCm, Phase});
 }
 
 void UTemplePackFxComponent::Basin(FVector At, double Radius)
@@ -171,15 +214,41 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
             Tongue(Core, P, R * .22, H * .68, A);
         }
         Tongue(Smoke, Fires[I] * U, R * .78, I ? R * 4. : U * (Tent ? 26. : First ? 55. : Ezra ? 60. : 85.), I);
+        EmberCluster(Fires[I] * U + FVector(0., 0., R * 0.45), R * 1.15, I == 0 ? R * 4.2 : R * 2.4, I == 0 ? 28 : 12, I + 1.0);
+        // Real physical Lumen GI & volumetric scattering firelight at each altar pyre.
+        SpawnFireLight(
+            Fires[I] * U + FVector(0., 0., R * 0.72),
+            I == 0 ? (Tent ? 950.f : 2200.f) : 650.f,
+            1920.f,
+            I == 0 ? (Tent ? 1800.f : 3600.f) : 1800.f,
+            static_cast<float>(R * 0.55),
+            I == 0 ? 2.6f : 2.0f,
+            I == 0 ? 3.2f : 1.8f,
+            I == 0,
+            I == 0 ? 7.5f : 4.0f,
+            I * 3.7 + 1.1);
     }
+    FVector MenorahSum = FVector::ZeroVector;
     for (int32 I = 0; I < Lamps.Num(); ++I)
     {
+        MenorahSum += Lamps[I];
         Tongue(Amber, Lamps[I] * U, U * .047, U * .24, I * 1.3);
         Tongue(Core, Lamps[I] * U, U * .028, U * .16, I * 1.3);
     }
-    for (FVector P : Incense)
-        for (int32 I = 0; I < 3; ++I)
-            Tongue(Smoke, P * U, U * .19, U * 4.2, I * 2.1);
+    if (!Lamps.IsEmpty())
+    {
+        // Real warm golden Lumen bounce light centered over the 7-branched Menorah inside the Heichal.
+        const FVector MenorahCenter = (MenorahSum / double(Lamps.Num())) * U + FVector(0., 0., U * 0.25);
+        SpawnFireLight(MenorahCenter, 145.f, 2150.f, 2400.f, 38.f, 3.4f, 2.2f, true, 1.8f, 9.3);
+    }
+    for (int32 I = 0; I < Incense.Num(); ++I)
+    {
+        const FVector P = Incense[I];
+        for (int32 K = 0; K < 3; ++K)
+            Tongue(Smoke, P * U, U * .19, U * 4.2, K * 2.1);
+        EmberCluster(P * U + FVector(0., 0., U * 0.08), U * 0.22, U * 1.6, 8, 21.0 + I);
+        SpawnFireLight(P * U + FVector(0., 0., U * 0.14), 22.f, 1850.f, 420.f, 14.f, 1.8f, 1.5f, false, 0.8f, 17.5 + I);
+    }
 
     if (Third)
         Stream(Path, AmahMeters);
@@ -198,6 +267,7 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
 
     Batches[Amber].Color = FLinearColor(9.f, 1.6f, .035f, .48f);
     Batches[Core].Color = FLinearColor(24.f, 16.f, 4.f, .94f);
+    Batches[Embers].Color = FLinearColor(28.f, 9.5f, 1.2f, .92f);
     Batches[Smoke].Color = FLinearColor(.56f, .51f, .46f, .115f);
     Batches[Water].Color = Batches[SurveyWater].Color = FLinearColor(.024f, .44f, .64f, .63f);
     for (auto &B : Batches)
@@ -206,7 +276,7 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
             continue;
         auto Mesh = NewObject<UProceduralMeshComponent>(GetOwner());
         Mesh->SetupAttachment(&B == &Batches[SurveyWater] ? SurveyRoot : this);
-        Mesh->SetTranslucentSortPriority(&B == &Batches[Core] ? 2 : &B == &Batches[Amber] ? 1 : 0);
+        Mesh->SetTranslucentSortPriority(&B == &Batches[Embers] ? 3 : &B == &Batches[Core] ? 2 : &B == &Batches[Amber] ? 1 : 0);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->SetCastShadow(false);
@@ -270,6 +340,16 @@ void UTemplePackFxComponent::Animate(bool bCreate)
             const auto &V = B.Rest[I];
             FVector &P = B.Points[I];
             P = V.Base;
+            if (Layer == Embers)
+            {
+                const double Cycle = FMath::Frac(Seconds * (0.24 + 0.16 * FMath::Frac(V.Phase * 7.13)) + V.Phase);
+                const double Spin = V.Phase * 2. * UE_DOUBLE_PI + Cycle * 5.2;
+                const double Radial = V.Radius * (0.22 + 0.95 * FMath::Pow(Cycle, 0.75));
+                P.X += FMath::Cos(Spin) * Radial;
+                P.Y += FMath::Sin(Spin) * Radial;
+                P.Z += Cycle * V.Height;
+                continue;
+            }
             const double T = V.Phase + Seconds * (Layer == Smoke ? -1.6 : 5.);
             if (Wet)
             {
@@ -316,6 +396,24 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
             Item.Material->SetVectorParameterValue(TEXT("TintColorAndOpacity"),
                 FLinearColor(.035f, .41f + .06f * Wave, .6f + .08f * Wave, .58f));
         }
+    for (auto &Fire : FireLights)
+    {
+        if (!Fire.Light.IsValid())
+            continue;
+        const double T = Seconds + Fire.Phase;
+        const float Flicker = 1.f
+            + 0.08f * static_cast<float>(FMath::Sin(T * 7.3))
+            + 0.05f * static_cast<float>(FMath::Sin(T * 13.7 + 1.4))
+            + 0.04f * static_cast<float>(FMath::Cos(T * 3.1));
+        Fire.Light->SetIntensity(Fire.BaseIntensity * Flicker);
+        if (Fire.JitterCm > 0.f)
+        {
+            Fire.Light->SetRelativeLocation(Fire.RestLocation + FVector(
+                Fire.JitterCm * FMath::Sin(T * 5.9),
+                Fire.JitterCm * FMath::Cos(T * 4.7 + 0.9),
+                Fire.JitterCm * 0.45f * FMath::Sin(T * 8.3)));
+        }
+    }
     Animate(false);
 }
 
@@ -324,6 +422,10 @@ void UTemplePackFxComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
     for (auto &Item : Imported)
         if (Item.Mesh.IsValid() && !bDestroyingHierarchy)
             Item.Mesh->SetRelativeLocation(Item.Rest);
+    for (auto &Fire : FireLights)
+        if (Fire.Light.IsValid() && !bDestroyingHierarchy)
+            Fire.Light->DestroyComponent();
+    FireLights.Reset();
     for (auto &B : Batches)
         if (B.Mesh.IsValid() && !bDestroyingHierarchy)
             B.Mesh->DestroyComponent();

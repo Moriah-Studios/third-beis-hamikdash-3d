@@ -10,6 +10,7 @@ Usage: ./engines/unreal/Build-Linux.sh [options]
   --config Shipping|Development  Build configuration (default Shipping)
   --release-tag TAG              Engine Pack release (default v1.4.0)
   --bundle-pack                  Download, verify and stage the Desktop HD pack
+  --cook-nanite                  Import bundled GLBs as cooked Nanite + Lumen meshes (Desktop + --bundle-pack)
   --out-dir PATH                 Archive directory (default ./LinuxBuild)
   --help                         Show this help
 EOF
@@ -26,10 +27,12 @@ config=Shipping
 release_tag=v1.4.0
 out_dir=LinuxBuild
 delivery=online
+cook_nanite=false
 while (( $# )); do
     case "$1" in
         --help) usage; exit 0 ;;
         --bundle-pack) delivery=offline; shift; continue ;;
+        --cook-nanite) cook_nanite=true; shift; continue ;;
         --ue-root|--mode|--config|--release-tag|--out-dir)
             [[ -n ${2:-} && $2 != --* ]] || fail "Missing value for $1 (see --help)"
             ;;
@@ -80,10 +83,19 @@ generator=(--platform Linux --out "$host" --mode "${mode,,}" --ue-version "$vers
 if [[ $delivery == offline ]]; then
     generator+=(--bundle-pack)
 fi
+if [[ $cook_nanite == true ]]; then
+    [[ $delivery == offline && $mode == Desktop ]] || fail "--cook-nanite requires --bundle-pack and --mode Desktop"
+    generator+=(--cook-nanite)
+fi
 python3 "$scripts/scaffold_windows_project.py" "${generator[@]}"
 
 # The cooker loads the freshly generated C++ project's editor modules.
 "$build" "${game}Editor" Linux Development "-Project=$project" -WaitMutex
+if [[ $cook_nanite == true ]]; then
+    editor_cmd="$engine/Binaries/Linux/UnrealEditor-Cmd"
+    [[ -x $editor_cmd ]] || fail "Missing executable $editor_cmd for --cook-nanite"
+    "$editor_cmd" "$project" "-ExecutePythonScript=$scripts/cook_nanite_pack.py" -unattended -nop4 -nosplash -NullRHI
+fi
 "$uat" BuildCookRun "-project=$project" -noP4 -platform=Linux "-clientconfig=$config" \
     -cook -build -stage -pak -package -archive "-archivedirectory=$archive" -utf8output -unattended
 

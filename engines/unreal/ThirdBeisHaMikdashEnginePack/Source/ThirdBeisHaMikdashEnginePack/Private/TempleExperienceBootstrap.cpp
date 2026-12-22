@@ -42,6 +42,7 @@ constexpr FService Services[] = {
 
 ATempleExperienceBootstrap::ATempleExperienceBootstrap()
 {
+    PrimaryActorTick.bCanEverTick = true;
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Rig")));
     Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
     Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
@@ -212,6 +213,23 @@ FString ATempleExperienceBootstrap::AvodahLabel(bool Hebrew) const
     return Hebrew ? Service.Hebrew : Service.English;
 }
 
+void ATempleExperienceBootstrap::SetTimelapse(bool bEnabled)
+{
+    bSolarTimelapse = bEnabled;
+    if (Overlay)
+        Overlay->Rebuild();
+}
+
+void ATempleExperienceBootstrap::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!bSolarTimelapse || DeltaSeconds <= 0.f)
+        return;
+    const bool bScenicWindow = (SolarHour >= 5.0f && SolarHour <= 7.0f) || (SolarHour >= 16.5f && SolarHour <= 19.5f);
+    const float Rate = bScenicWindow ? 0.28f : 0.56f;
+    SetSolarHour(FMath::Fmod(SolarHour + DeltaSeconds * Rate, 24.f));
+}
+
 void ATempleExperienceBootstrap::SetSolarHour(float Hour)
 {
     SolarHour = FMath::IsFinite(Hour) ? FMath::Clamp(Hour, 0.f, 24.f) : 12.f;
@@ -225,15 +243,28 @@ void ATempleExperienceBootstrap::SetSolarHour(float Hour)
     Moon->SetIntensity(.3 * FMath::Max(0., -ToSun.Z));
     Sun->SetTemperature(2600 + 3700 * FMath::Clamp(ToSun.Z * 2., 0., 1.));
     Moon->SetTemperature(7500 - 800 * ToSun.Z);
+    const float SunZ = static_cast<float>(ToSun.Z);
+    // Low-sun golden-hour god-rays and dawn Kidron Valley mist bank (burns off cleanly by midday).
+    const float GoldenBand = FMath::SmoothStep(-0.04f, 0.14f, SunZ) * (1.f - FMath::SmoothStep(0.24f, 0.58f, SunZ));
+    const float DawnMist = (SolarHour >= 4.75f && SolarHour <= 8.5f)
+        ? FMath::SmoothStep(4.75f, 6.0f, SolarHour) * (1.f - FMath::SmoothStep(6.8f, 8.5f, SolarHour))
+        : 0.f;
+    Sun->BloomScale = FMath::Lerp(0.14f, 0.30f, GoldenBand);
+    if (PostProcess)
+    {
+        const float NightAlpha = 1.f - FMath::SmoothStep(-0.08f, 0.12f, SunZ);
+        PostProcess->Settings.BloomIntensity = FMath::Lerp(0.24f, 0.38f, FMath::Max(NightAlpha, GoldenBand * 0.7f));
+    }
     if (Fog)
     {
-        const float SunZ = static_cast<float>(ToSun.Z);
         const FLinearColor NightAir(0.03f, 0.05f, 0.12f);
         const FLinearColor GoldenAir(0.86f, 0.52f, 0.28f);
         const FLinearColor MiddayAir(0.46f, 0.62f, 0.84f);
         const float DawnAlpha = FMath::SmoothStep(-0.12f, 0.08f, SunZ);
         const float DayAlpha = FMath::SmoothStep(0.06f, 0.45f, SunZ);
         Fog->SetFogInscatteringColor(FMath::Lerp(FMath::Lerp(NightAir, GoldenAir, DawnAlpha), MiddayAir, DayAlpha));
+        Fog->SetFogDensity(FMath::Lerp(0.0042f, 0.0110f, FMath::Max(DawnMist, GoldenBand * 0.45f)));
+        Fog->VolumetricFogExtinctionScale = FMath::Lerp(0.60f, 1.35f, FMath::Max(GoldenBand, DawnMist * 0.85f));
     }
     int32 Next = SolarHour < 5.5f ? 4 : 0;
     while (Next < 4 && SolarHour >= Services[Next].Until)

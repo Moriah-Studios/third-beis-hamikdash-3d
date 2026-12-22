@@ -6,6 +6,7 @@
 
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class UTexture2D;
 class UStaticMeshComponent;
@@ -44,7 +45,15 @@ private:
         FLinearColor Color;
         void Quad(int32 A, int32 B, int32 C, int32 D);
     };
-    enum { Amber, Core, Smoke, Water, SurveyWater, Count };
+    struct FFireLight
+    {
+        TWeakObjectPtr<UPointLightComponent> Light;
+        FVector RestLocation;
+        float BaseIntensity = 100.f;
+        float JitterCm = 0.f;
+        double Phase = 0.;
+    };
+    enum { Amber, Core, Embers, Smoke, Water, SurveyWater, Count };
     FBatch Batches[Count];
     UPROPERTY()
     TObjectPtr<UMaterialInterface> Surface;
@@ -60,9 +69,14 @@ private:
         double Phase;
     };
     TArray<FImportedWater> Imported;
+    TArray<FFireLight> FireLights;
     double Seconds = 0;
     void Animate(bool bCreate);
     void Tongue(int32 Layer, FVector At, double Radius, double Height, double Phase);
+    void EmberCluster(FVector At, double Radius, double RiseHeight, int32 SparkCount, double Seed);
+    void SpawnFireLight(FVector LocalAt, float IntensityCd, float TempK, float AttenuationCm,
+                        float SourceRadiusCm, float IndirectScale, float VolumetricScale,
+                        bool bCastShadows, float JitterCm, double Phase);
     void Basin(FVector At, double Radius);
     void Pool(FVector At, double HalfX, double HalfY);
     void Stream(const TArray<FVector> &Path, double Unit);

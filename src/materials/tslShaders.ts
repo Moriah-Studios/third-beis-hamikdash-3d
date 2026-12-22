@@ -2891,7 +2891,9 @@ export function createTslSceneBridge(options: {
         .add(sampleNoise2(vec2(y.mul(6.2).sub(t.mul(3.1)), seed.add(9))).sub(0.5).mul(0.26));
       const offset = x.sub(sway.mul(loose));
       const veil = offset.div(loose.mul(0.465).add(0.035));
-      let density: Node<'float'> = exp(veil.mul(veil).negate()).mul(0.18);
+      const staff = offset.div(loose.mul(0.0355).add(0.0085));
+      const staffCore = exp(staff.mul(staff).negate()).mul(float(1).sub(smoothstep(0.08, 0.62, y)));
+      let density: Node<'float'> = exp(veil.mul(veil).negate()).mul(0.18).add(staffCore.mul(0.52));
       for (let i = 0; i < 3; i++) {
         const swing = sampleNoise2(vec2(y.mul(4.2 + i * 1.7).sub(t.mul(2.3 + i * 0.6)), seed.add(i * 5.3))).sub(0.5);
         const delta = offset.sub(swing.mul(loose.mul(0.78).add(smoothstep(0, 0.12, y).mul(0.07))));
@@ -2900,13 +2902,13 @@ export function createTslSceneBridge(options: {
       }
       const grain = sampleNoise3(vec3(x.mul(5.2).add(sway.mul(2)), y.mul(8.4).sub(t.mul(4.2)), seed.add(t.mul(0.5))));
       const fade = smoothstep(0, 0.03, y).mul(float(1).sub(smoothstep(0.5, 1, y)))
-        .mul(float(1).sub(smoothstep(0.7, 1, abs(x)))).mul(smoothstep(0.08, 0.7, grain));
+        .mul(float(1).sub(smoothstep(0.7, 1, abs(x)))).mul(smoothstep(0.08, 0.7, grain.add(staffCore.mul(0.22))));
       const opacity = float(1).sub(exp(density.mul(fade).mul(uIntensity).negate()));
-      return opacity.mul(0.43).mul(smoothstep(0.35, 1.5, distance(cameraPosition, positionWorld)));
+      return opacity.mul(0.48).mul(smoothstep(0.35, 1.5, distance(cameraPosition, positionWorld)));
     });
 
     const forward = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), sun), 0), 4);
-    mat.colorNode = uGlow.mul(forward.mul(0.8).add(0.74));
+    mat.colorNode = uGlow.mul(forward.mul(0.85).add(0.82));
     mat.opacityNode = wispDensity().mul(particleContact(0.32));
     bridgeShaderHandle(src, mat);
     return mat;
@@ -3498,6 +3500,31 @@ export function createTslSceneBridge(options: {
         // Soft-clamp peak below 0.42 so overlapping lampstand pools stay warm amber instead of clipping white.
         const col = min(poolCol.div(poolCol.mul(1.4).add(1.0)), vec3(0.42, 0.26, 0.10));
         mat.fragmentNode = vec4(col, 0);
+        break;
+      }
+      case 'festival-embers': {
+        const ember = attribute('aEmber', 'vec4');
+        const transform = modelWorldMatrix.mul(instanceMatrix());
+        const base = transform.mul(vec4(0, 0, 0, 1)).xyz;
+        const sc = length(transform.mul(vec4(up, 0)).xyz);
+        const speed = float(0.13).add(fract(ember.x.mul(7.31)).mul(0.11));
+        const life = fract(uTime.mul(speed).add(ember.x));
+        const spin = ember.x.mul(6.2831853).add(life.mul(float(3.2).add(fract(ember.x.mul(13.7)).mul(4.4))));
+        const radial = ember.y.mul(sc).mul(float(0.28).add(pow(life, 0.72).mul(1.18)));
+        const centre = base.add(vec3(cos(spin).mul(radial), life.mul(ember.z).mul(sc), sin(spin).mul(radial)));
+        const eye = unit(cameraPosition.sub(centre));
+        const across = unit(cross(up, eye), right);
+        const vertical = normalize(cross(eye, across));
+        const sz = ember.w.mul(sc).mul(float(1).sub(life.mul(0.52)));
+        mat.vertexNode = project(centre.add(across.mul(p.x).add(vertical.mul(p.y)).mul(sz)));
+        const vPlace = varying(p.xy);
+        const vLife = varying(vec2(life, fract(ember.x.mul(19.3))));
+        const d = float(1).sub(smoothstep(0, 0.5, length(vPlace)));
+        const core = d.mul(d).mul(d);
+        const env = smoothstep(0, 0.08, vLife.x).mul(float(1).sub(smoothstep(0.42, 1.0, vLife.x)));
+        const twinkle = float(0.58).add(sin(uTime.mul(float(6.5).add(vLife.y.mul(11.5))).add(vLife.y.mul(47.0))).mul(0.42));
+        const col = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.30, 0.04), smoothstep(0.08, 0.78, vLife.x));
+        mat.fragmentNode = vec4(col.mul(core).mul(env).mul(twinkle).mul(bindUniform(u.uGlow, 1)).mul(2.35), 0);
         break;
       }
       case 'festival-contact':

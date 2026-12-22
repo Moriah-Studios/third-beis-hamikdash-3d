@@ -151,6 +151,7 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     else if (Group == "action")
     {
         if (Id == "language") bHebrew = !bHebrew;
+        if (Id == "timelapse") Host->SetTimelapse(!Host->bSolarTimelapse);
         if (Id == "otherEraShittos") bShowOtherEraShittos = !bShowOtherEraShittos;
         if (Id == "compact") bCompact = !bCompact;
         if (Id == "panel") L->TogglePanel();
@@ -312,8 +313,17 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
             .SliderHandleColor(Gold).IsFocusable(false)
             .Value_Lambda([this] { return Host.IsValid() ? Host->SolarHour : 0.f; })
             .OnValueChanged_Lambda([this](float Hour) {
-                if (Host.IsValid()) Host->SetSolarHour(FMath::GridSnap(Hour, .25f));
+                if (Host.IsValid())
+                {
+                    if (Host->bSolarTimelapse) Host->SetTimelapse(false);
+                    Host->SetSolarHour(FMath::GridSnap(Hour, .25f));
+                }
             })
+        ];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 7, 6)
+        [
+            Button(bHebrew ? TEXT("רצף יום") : TEXT("Timelapse"), TEXT("action"), TEXT("timelapse"),
+                   Host.IsValid() && Host->bSolarTimelapse)
         ];
         Heading(bHebrew ? TEXT("גרירה בלחצן הימני לסיבוב · מקש רווח להפעלה ולעצירה · 1–6 לבחירת תקופה")
                         : TEXT("Right drag to look · WASD to move · E/Q to rise or descend · F to walk"));

@@ -43,6 +43,16 @@ engine = check("Config/DefaultEngine.ini", "GameDefaultMap=/Engine/Maps/Entry",
                f"GlobalDefaultGameMode=/Script/{plugin}.TempleExperienceGameMode",
                "r.DynamicGlobalIlluminationMethod=1", "r.ReflectionMethod=1",
                "r.Nanite.ProjectEnabled=True", "r.SupportSkyAtmosphere=True")
+if not vr:
+    check("Config/DefaultEngine.ini",
+          "r.AntiAliasingMethod=4",
+          "r.RayTracing=True",
+          "r.Lumen.HardwareRayTracing=True",
+          "r.Lumen.Reflections.HardwareRayTracing=True",
+          "r.Lumen.HardwareRayTracing.LightingMode=2",
+          "r.GBufferFormat=5",
+          "r.VolumetricFog=1",
+          "r.Shadow.Virtual.MaxPhysicalPages=4096")
 if args.platform == "Linux":
     assert "Linux" in project["TargetPlatforms"]
     assert "Linux" in plugins[plugin]["SupportedTargetPlatforms"]

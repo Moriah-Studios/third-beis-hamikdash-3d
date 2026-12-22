@@ -148,6 +148,8 @@ export interface SceneState {
   readonly isNight?: boolean;
   /** Whether the sky is actively following live Jerusalem night hours. */
   readonly liveNight?: boolean;
+  /** Whether continuous 24-hour dawn-to-night solar timelapse is currently sweeping. */
+  readonly timelapse?: boolean;
   /** Optional account snapshot (from `accountClient.ts`) for top-bar badge, presets, and bookmarks. */
   readonly account?: AccountSnapshot;
 }
@@ -164,6 +166,8 @@ export interface HudActions {
   refresh(): void;
   /** The viewer chose an hour of the solar clock, `[0, 24)`. This ends the follow of the present hour. */
   setSolarHour(hour: number): void;
+  /** Toggle continuous 24-hour dawn-to-night solar timelapse sweep. */
+  setTimelapse?(on: boolean): void;
   exportGLB(): Promise<ArrayBuffer>;
   setLanguage(lang: Lang): void;
   /** Show an era. With `fly`, go to its overview. A sequence that is open goes on there. */
@@ -751,7 +755,7 @@ function template(lang: Lang): string {
       <div class="hud-extras" data-ref="extras">
         ${group('settingsGroupView', 'Display & Lighting', 'תצוגה ותאורה')}
         <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
-          <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
+          <output class="hud-time-clock" data-ref="timeClock" dir="ltr" aria-live="off">06:30</output>
           <span class="hud-time-track">
             <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
             <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => {
@@ -761,7 +765,10 @@ function template(lang: Lang): string {
             }).join('')}</span>
           </span>
           <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
-          <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
+          <span class="hud-time-actions">
+            <button type="button" class="hud-button hud-time-timelapse" data-ref="timeTimelapse" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}" aria-pressed="false" title="${w('timeTimelapseHint')}">${w('timeTimelapse')}</button>
+            <button type="button" class="hud-button hud-time-live" data-ref="timeLive" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
+          </span>
         </div>
         <label class="hud-setting-row">
           <span class="hud-setting-label">${w('langLabel')}</span>
@@ -2003,6 +2010,9 @@ export class TempleHUD {
     this.syncTime(film.solarHour);
     if (this.changed('timeLive', state.live?.following ?? false)) {
       this.ref('timeLive').setAttribute('aria-pressed', String(state.live?.following ?? false));
+    }
+    if (this.changed('timeTimelapse', state.timelapse ?? false)) {
+      this.ref('timeTimelapse').setAttribute('aria-pressed', String(state.timelapse ?? false));
     }
     if (this.changed('chapter', chapter) || modeChanged || walkingChanged || eraChanged) {
       this.write('chapterLabel', film.mode === 'cinematic'
@@ -3411,6 +3421,9 @@ export class TempleHUD {
         this.actions.refresh();
       });
     }
+    click(this.ref('timeTimelapse'), () => {
+      this.actions.setTimelapse?.(!(this.actions.state.timelapse ?? false));
+    });
     click(this.ref('timeLive'), () => {
       this.actions.goLive();
       this.makeRoom();

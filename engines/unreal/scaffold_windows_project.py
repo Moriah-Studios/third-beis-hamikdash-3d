@@ -80,11 +80,13 @@ def generate(args):
         metadata["EngineVersion"] = args.ue_version + ".0"
         write(descriptor, json.dumps(metadata, indent=2))
     pack_plugin = {"Name": PLUGIN, "Enabled": True}
+    plugins = [pack_plugin, {"Name": "Niagara", "Enabled": True}, {"Name": "OpenXR", "Enabled": vr}]
+    if args.cook_nanite:
+        plugins.append({"Name": "PythonScriptPlugin", "Enabled": True})
     project = {
         "FileVersion": 3, "EngineAssociation": args.ue_version,
         "Modules": [{"Name": GAME, "Type": "Runtime", "LoadingPhase": "Default"}],
-        "Plugins": [pack_plugin, {"Name": "Niagara", "Enabled": True},
-                    {"Name": "OpenXR", "Enabled": vr}],
+        "Plugins": plugins,
     }
     if args.platform == "Linux":
         project["TargetPlatforms"] = ["Linux"]
@@ -132,6 +134,19 @@ DefaultGraphicsRHI=DefaultGraphicsRHI_Vulkan
         graphics = """[/Script/WindowsTargetPlatform.WindowsTargetSettings]
 DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
 +D3D12TargetedShaderFormats=PCD3D_SM6"""
+    desktop_ultra = "" if vr else """r.AntiAliasingMethod=4
+r.RayTracing=True
+r.Lumen.HardwareRayTracing=True
+r.Lumen.Reflections.HardwareRayTracing=True
+r.Lumen.HardwareRayTracing.LightingMode=2
+r.Lumen.Reflections.MaxRoughnessToTrace=0.6
+r.GBufferFormat=5
+r.VolumetricFog=1
+r.VolumetricFog.GridPixelSize=4
+r.VolumetricFog.GridSizeZ=128
+r.VolumetricCloud.Shadow.SampleAtmosphericLightShadowmap=1
+r.Shadow.Virtual.MaxPhysicalPages=4096
+r.Shadow.Virtual.SMRT.RayCountDirectional=8"""
     write("Config/DefaultEngine.ini", f"""
 [/Script/EngineSettings.GameMapsSettings]
 GameDefaultMap=/Engine/Maps/Entry
@@ -147,8 +162,10 @@ r.ReflectionMethod=1
 r.Nanite.ProjectEnabled=True
 r.SupportSkyAtmosphere=True
 r.Shadow.Virtual.Enable=1
+{desktop_ultra}
 """)
     staging = '+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' if args.bundle_pack else ""
+    cook_nanite = '+DirectoriesToAlwaysCook=(Path="/Game/TempleNanite")' if args.cook_nanite else ""
     write("Config/DefaultGame.ini", f"""
 [/Script/EngineSettings.GeneralProjectSettings]
 ProjectName={GAME}
@@ -161,6 +178,7 @@ ReleaseTag={args.release_tag}
 [/Script/UnrealEd.ProjectPackagingSettings]
 +MapsToCook=(FilePath="/Engine/Maps/Entry")
 +DirectoriesToAlwaysCook=(Path="/Interchange")
+{cook_nanite}
 {staging}
 """)
     # Desktop input is polled directly by the pawn. Keep XR axes separate to avoid doubling WASD.
@@ -186,6 +204,7 @@ if __name__ == "__main__":
     parser.add_argument("--ue-version", choices=["5.5", "5.4"], default="5.5")
     parser.add_argument("--release-tag", default="v1.4.0")
     parser.add_argument("--bundle-pack", nargs="?", const="download", metavar="ZIP_OR_DIRECTORY")
+    parser.add_argument("--cook-nanite", action="store_true")
     parser.add_argument("--copy-plugin", action="store_true")
     parser.add_argument("--skip-codec", action="store_true")
     generate(parser.parse_args())

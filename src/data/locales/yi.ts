@@ -163,6 +163,8 @@ export const LOCALE_YI: LocalePack = {
     timeOfDay: 'שעה פונעם טאָג אין ירושלים',
     timeLive: 'לייוו',
     timeLiveHint: 'נאָכגיין די איצטיגע שעה אין ירושלים',
+    timeTimelapse: 'טאָג־גאַנג',
+    timeTimelapseHint: 'שפּילן דעם זון־גאַנג פֿון פרי ביז נאַכט',
     tamid_morning: 'תמיד של שחר',
     midday: 'מיטאָג',
     tamid_afternoon: 'תמיד של בין הערביים',

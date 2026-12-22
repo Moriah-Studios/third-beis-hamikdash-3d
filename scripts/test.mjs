@@ -27408,12 +27408,26 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
       }
       root.add(new T.Mesh(box, skyMat));
       root.add(new T.Mesh(box, envStoneMat));
+      const emberMat = new THREE.ShaderMaterial({
+        name: 'festival-embers',
+        uniforms: { uTime: { value: 0 }, uGlow: { value: 1 } },
+      });
+      const emberGeo = new THREE.PlaneGeometry(1, 1);
+      emberGeo.setAttribute('aEmber', new THREE.InstancedBufferAttribute(new Float32Array([0.2, 1.0, 10.0, 0.25]), 4));
+      const emberMesh = new THREE.InstancedMesh(emberGeo, emberMat, 1);
+      emberMesh.name = 'festival-lampstand-embers';
+      root.add(emberMesh);
       bridge.upgradeObject(root);
       const audit = gpuBackend.auditSceneWebGpuReadiness(root);
-      assert.equal(audit.tslFallbackMaterials, 0, `Expected 0 runtime tslFallbackMaterials, got ${audit.tslFallbackMaterials}`);
+      const fbNames = [];
+      root.traverse((o) => { if (o.material?.userData?.tslFallback) fbNames.push(`${o.name}:${o.material.name}`); });
+      assert.equal(audit.tslFallbackMaterials, 0, `Expected 0 runtime tslFallbackMaterials, got ${audit.tslFallbackMaterials} (${fbNames.join(', ')})`);
       assert.equal(audit.readinessPct, 100, `Expected 100% WebGPU/TSL readiness, got ${audit.readinessPct}%`);
       assert.ok(audit.tslNodeMaterials >= 10, `Expected MaterialLibrary custom hooks to bridge to TSL NodeMaterials, got ${audit.tslNodeMaterials}`);
+      assert.ok(!emberMesh.material.userData?.tslFallback, 'festival-embers must bridge to TSL with 0 fallback');
       box.dispose();
+      emberGeo.dispose();
+      emberMat.dispose();
       skyMat.dispose();
       envStoneMat.dispose();
       lib.dispose();
@@ -27424,6 +27438,84 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
     }
   }
   console.log(`  PASS  device.lost wiring, WebGPU/WebGL2 adaptive passes & 0 runtime tslFallback (${tslFallbackGuards} <= 3 default guards) verified`);
+
+  // Browser P1 Visual & Atmosphere Upgrades regression checks
+  {
+    const erasSrc = read('src/builders/templeEras.ts');
+    const festSrc = read('src/builders/festivalStaging.ts');
+    const tslSrcP1 = read('src/materials/tslShaders.ts');
+    const mainSrcP1 = read('src/main.ts');
+    const hudSrcP1 = read('src/ui/hud.ts');
+    assert.ok(
+      erasSrc.includes('SHARED_DETAIL_MAPS.beatenGoldNormal.value')
+        && erasSrc.includes('function royalStoaSunbeams()')
+        && erasSrc.includes('w.fx(royalStoaSunbeams(), [0, 0, 0]);'),
+      'templeEras.ts must wire beatenGoldNormal on Sheni gold walls and royalStoaSunbeams()',
+    );
+    assert.ok(
+      festSrc.includes("name: 'festival-embers'")
+        && festSrc.includes("embers.name = 'festival-lampstand-embers'")
+        && tslSrcP1.includes("case 'festival-embers':"),
+      'festivalStaging.ts and tslShaders.ts must wire festival-embers with WebGPU TSL parity',
+    );
+    assert.ok(
+      mainSrcP1.includes('setTimelapse(on)')
+        && hudSrcP1.includes('data-ref="timeTimelapse"'),
+      'main.ts and hud.ts must wire continuous solar timelapse toggle',
+    );
+    const { t } = await vite.ssrLoadModule('/src/data/i18n.ts');
+    const enLabel = t('en', 'timeTimelapse');
+    const heLabel = t('he', 'timeTimelapse');
+    const heHint = t('he', 'timeTimelapseHint');
+    assert.ok(enLabel && heLabel && heHint, 'i18n.ts must define timeTimelapse and timeTimelapseHint');
+    assert.ok(!/[A-Za-z]/.test(heLabel), `Latin in Hebrew timeTimelapse: ${heLabel}`);
+    assert.ok(!/[A-Za-z]/.test(heHint), `Latin in Hebrew timeTimelapseHint: ${heHint}`);
+    for (const locFile of ['es.ts', 'fr.ts', 'ru.ts', 'yi.ts']) {
+      const locSrc = read(`src/data/locales/${locFile}`);
+      assert.ok(locSrc.includes('timeTimelapse:') && locSrc.includes('timeTimelapseHint:'), `${locFile} must translate timeTimelapse & timeTimelapseHint`);
+    }
+    console.log('  PASS  Browser P1 upgrades (Sheni beaten-gold walls, Ketores staff core, Royal Stoa sun-shafts, Sukkos GPU embers & 6-lang Timelapse) verified');
+
+    // Unreal Engine 5 Wave 1 photorealism, Lumen firelight, Halachic PBR, Timelapse & cook-time Nanite checks
+    const ueScaffold = read('engines/unreal/scaffold_windows_project.py');
+    const ueFxCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackFx.cpp');
+    const ueLoaderCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp');
+    const ueBootCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
+    const ueSlateCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
+    const ueCookNanite = read('engines/unreal/cook_nanite_pack.py');
+    assert.ok(
+      ueScaffold.includes('r.AntiAliasingMethod=4')
+        && ueScaffold.includes('r.Lumen.HardwareRayTracing=True')
+        && ueScaffold.includes('r.Lumen.Reflections.HardwareRayTracing=True')
+        && ueScaffold.includes('r.GBufferFormat=5')
+        && ueScaffold.includes('r.VolumetricFog=1')
+        && ueScaffold.includes('r.Shadow.Virtual.MaxPhysicalPages=4096'),
+      'scaffold_windows_project.py must configure desktop TSR, HWRT Lumen, high-precision GBuffer, Volumetric Fog & VSM',
+    );
+    assert.ok(
+      ueFxCpp.includes('void UTemplePackFxComponent::EmberCluster(')
+        && ueFxCpp.includes('void UTemplePackFxComponent::SpawnFireLight(')
+        && ueFxCpp.includes('SetIndirectLightingIntensity(IndirectScale)'),
+      'TemplePackFx.cpp must wire EmberCluster and Lumen physical SpawnFireLight rigs',
+    );
+    assert.ok(
+      ueLoaderCpp.includes('void TuneTempleArchitectureMaterials(')
+        && ueLoaderCpp.includes('case EArchMat::ParochesWool:')
+        && ueLoaderCpp.includes('bAffectDynamicIndirectLighting = true;'),
+      'TemplePackLoader.cpp must wire TuneTempleArchitectureMaterials with matte Paroches wool and Lumen indirect lighting flags',
+    );
+    assert.ok(
+      ueBootCpp.includes('void ATempleExperienceBootstrap::SetTimelapse(')
+        && ueBootCpp.includes('const float DawnMist =')
+        && ueSlateCpp.includes('TEXT("רצף יום")'),
+      'TempleExperienceBootstrap.cpp and TemplePackSlateOverlay.cpp must wire dynamic dawn mist and bilingual Timelapse',
+    );
+    assert.ok(
+      ueCookNanite.includes('nanite.enabled = True') && ueCookNanite.includes('support_ray_tracing'),
+      'cook_nanite_pack.py must enable Nanite and ray-tracing support on cooked static meshes',
+    );
+    console.log('  PASS  UE5 Wave 1 (HWRT Lumen/TSR/VSM, physical firelight + embers, Halachic PBR, dawn mist, Timelapse & cook-time Nanite) verified');
+  }
 }
 
 main().catch((err) => {
