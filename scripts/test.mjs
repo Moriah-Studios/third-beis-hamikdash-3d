@@ -27409,11 +27409,11 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
       root.add(new T.Mesh(box, skyMat));
       root.add(new T.Mesh(box, envStoneMat));
       const emberMat = new THREE.ShaderMaterial({
-        name: 'festival-embers',
+        name: 'festival-flame',
         uniforms: { uTime: { value: 0 }, uGlow: { value: 1 } },
       });
       const emberGeo = new THREE.PlaneGeometry(1, 1);
-      emberGeo.setAttribute('aEmber', new THREE.InstancedBufferAttribute(new Float32Array([0.2, 1.0, 10.0, 0.25]), 4));
+      emberGeo.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array([0.2, 1.0, -10.0]), 3));
       const emberMesh = new THREE.InstancedMesh(emberGeo, emberMat, 1);
       emberMesh.name = 'festival-lampstand-embers';
       root.add(emberMesh);
@@ -27424,7 +27424,7 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
       assert.equal(audit.tslFallbackMaterials, 0, `Expected 0 runtime tslFallbackMaterials, got ${audit.tslFallbackMaterials} (${fbNames.join(', ')})`);
       assert.equal(audit.readinessPct, 100, `Expected 100% WebGPU/TSL readiness, got ${audit.readinessPct}%`);
       assert.ok(audit.tslNodeMaterials >= 10, `Expected MaterialLibrary custom hooks to bridge to TSL NodeMaterials, got ${audit.tslNodeMaterials}`);
-      assert.ok(!emberMesh.material.userData?.tslFallback, 'festival-embers must bridge to TSL with 0 fallback');
+      assert.ok(!emberMesh.material.userData?.tslFallback, 'festival-flame ember mode must bridge to TSL with 0 fallback');
       box.dispose();
       emberGeo.dispose();
       emberMat.dispose();
@@ -27453,10 +27453,10 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
       'templeEras.ts must wire beatenGoldNormal on Sheni gold walls and royalStoaSunbeams()',
     );
     assert.ok(
-      festSrc.includes("name: 'festival-embers'")
-        && festSrc.includes("embers.name = 'festival-lampstand-embers'")
-        && tslSrcP1.includes("case 'festival-embers':"),
-      'festivalStaging.ts and tslShaders.ts must wire festival-embers with WebGPU TSL parity',
+      festSrc.includes("embers.name = 'festival-lampstand-embers'")
+        && festSrc.includes('if (aFlame.z < 0.0)')
+        && tslSrcP1.includes('const isEmber = festival ? flame.z.lessThan(0.0)'),
+      'festivalStaging.ts and tslShaders.ts must wire rising embers on festival-flame with WebGPU TSL parity',
     );
     assert.ok(
       mainSrcP1.includes('setTimelapse(on)')

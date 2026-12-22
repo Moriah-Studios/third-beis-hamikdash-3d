@@ -548,8 +548,8 @@ const LIGHT_OUTPUT = /* glsl */ `
 const FLAME_CARD = { half: 2.1, foot: -1.6, top: 2.5 };
 
 /**
- * Flames on cards that turn to the eye. The place and the height of a flame come from its instance.
- * `aFlame` holds a seed, the breadth, and how much of the glow it carries.
+ * Flames and rising embers on cards that turn to the eye. The place and height come from each instance.
+ * `aFlame.z >= 0`: flame (`[seed, breadth, glow]`); `aFlame.z < 0`: rising spark (`[seed, radialAmos, -riseAmos]`).
  */
 function createFlameMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -559,20 +559,37 @@ function createFlameMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
     uniforms: { uTime, uGlow },
     vertexShader: /* glsl */ `
       attribute vec3 aFlame;
+      uniform float uTime;
       varying vec2 vPlace;
       varying vec3 vFlame;
       ${GLSL_BILLBOARD}
       void main() {
         mat4 toWorld = modelMatrix * instanceMatrix;
-        vec3 centre = toWorld[3].xyz;
+        vec3 base = toWorld[3].xyz;
         float size = length(toWorld[1].xyz);
+        if (aFlame.z < 0.0) {
+          float speed = 0.13 + 0.11 * fract(aFlame.x * 7.31);
+          float life = fract(uTime * speed + aFlame.x);
+          float spin = aFlame.x * 6.2831853 + life * (3.2 + 4.4 * fract(aFlame.x * 13.7));
+          float radial = aFlame.y * size * (0.28 + 1.18 * pow(life, 0.72));
+          vec3 centre = base + vec3(cos(spin) * radial, life * (-aFlame.z) * size, sin(spin) * radial);
+          vec3 toEye, right;
+          tbBillboard(cameraPosition - centre, toEye, right);
+          vec3 up = normalize(cross(toEye, right));
+          float sz = (0.22 + 0.24 * fract(aFlame.x * 13.7)) * size * (1.0 - 0.52 * life);
+          vec3 p = centre + (right * position.x + up * position.y) * sz;
+          vPlace = position.xy;
+          vFlame = vec3(life, fract(aFlame.x * 19.3), -1.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          return;
+        }
         vec3 toEye, right;
-        tbBillboard(cameraPosition - centre, toEye, right);
+        tbBillboard(cameraPosition - base, toEye, right);
         // Lean a little towards an eye that looks from above, so that the glow stays round.
         vec3 up = normalize(vec3(0.0, 1.0, 0.0) - toEye * toEye.y * 0.7);
         vPlace = position.xy;
         vFlame = aFlame;
-        vec3 p = centre + (right * position.x + up * position.y) * size;
+        vec3 p = base + (right * position.x + up * position.y) * size;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -581,6 +598,18 @@ function createFlameMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
       varying vec3 vFlame;
       ${GLSL_NOISE}
       void main() {
+        if (vFlame.z < -0.5) {
+          float d = 1.0 - smoothstep(0.0, 0.5, length(vPlace));
+          float core = d * d * d;
+          float life = vFlame.x;
+          float env = smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.42, 1.0, life));
+          float twinkle = 0.58 + 0.42 * sin(uTime * (6.5 + vFlame.y * 11.5) + vFlame.y * 47.0);
+          vec3 col = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.30, 0.04), smoothstep(0.08, 0.78, life));
+          vec3 outCol = col * core * env * twinkle * uGlow * 2.35;
+          gl_FragColor = vec4(outCol, 0.0);
+          ${LIGHT_OUTPUT}
+          return;
+        }
         float seed = vFlame.x * 37.7;
         float t = uTime * 1.7 + seed;
         float y = max(vPlace.y, 0.0);
@@ -644,55 +673,6 @@ function createPoolMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
         // Soft-clamp peak below 0.42 so overlapping lampstand pools stay warm amber instead of clipping white.
         poolCol = min(poolCol / (1.0 + poolCol * 1.4), vec3(0.42, 0.26, 0.10));
         gl_FragColor = vec4(poolCol, 0.0);
-        ${LIGHT_OUTPUT}
-      }`,
-  });
-}
-
-/** GPU-animated rising sparks & embers drifting upward from the 16 Simchas Beis HaShoevah oil bowls. Zero CPU uploads. */
-function createEmberMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    ...PREMULTIPLIED,
-    name: 'festival-embers',
-    side: THREE.DoubleSide,
-    uniforms: { uTime, uGlow },
-    vertexShader: /* glsl */ `
-      attribute vec4 aEmber;
-      uniform float uTime;
-      varying vec2 vPlace;
-      varying vec2 vLife;
-      ${GLSL_BILLBOARD}
-      void main() {
-        mat4 toWorld = modelMatrix * instanceMatrix;
-        vec3 base = toWorld[3].xyz;
-        float sc = length(toWorld[1].xyz);
-        float speed = 0.13 + 0.11 * fract(aEmber.x * 7.31);
-        float life = fract(uTime * speed + aEmber.x);
-        float spin = aEmber.x * 6.2831853 + life * (3.2 + 4.4 * fract(aEmber.x * 13.7));
-        float radial = aEmber.y * sc * (0.28 + 1.18 * pow(life, 0.72));
-        vec3 centre = base + vec3(cos(spin) * radial, life * aEmber.z * sc, sin(spin) * radial);
-        vec3 toEye, right;
-        tbBillboard(cameraPosition - centre, toEye, right);
-        vec3 up = normalize(cross(toEye, right));
-        float sz = aEmber.w * sc * (1.0 - 0.52 * life);
-        vec3 p = centre + (right * position.x + up * position.y) * sz;
-        vPlace = position.xy;
-        vLife = vec2(life, fract(aEmber.x * 19.3));
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime, uGlow;
-      varying vec2 vPlace;
-      varying vec2 vLife;
-      void main() {
-        float d = 1.0 - smoothstep(0.0, 0.5, length(vPlace));
-        float core = d * d * d;
-        float life = vLife.x;
-        float env = smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.42, 1.0, life));
-        float twinkle = 0.58 + 0.42 * sin(uTime * (6.5 + vLife.y * 11.5) + vLife.y * 47.0);
-        vec3 col = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.30, 0.04), smoothstep(0.08, 0.78, life));
-        vec3 outCol = col * core * env * twinkle * uGlow * 2.35;
-        gl_FragColor = vec4(outCol, 0.0);
         ${LIGHT_OUTPUT}
       }`,
   });
@@ -2033,9 +2013,8 @@ class Kit {
   readonly paint = createPaint(this.clock);
   readonly card = createCardMaterial(this.clock);
   readonly pool = createPoolMaterial(this.clock);
-  readonly embers = createEmberMaterial(this.clock);
   readonly sukkosLampGold: THREE.MeshStandardMaterial;
-  private readonly flame = createFlameMaterial(this.clock);
+  readonly flame = createFlameMaterial(this.clock);
   private readonly contact = createContactMaterial();
   private readonly shapes = new Map<string, { readonly geometry: THREE.BufferGeometry; users: number }>();
   private readonly waters = new Set<ReturnType<typeof createPropheticWaterMaterial>>();
@@ -2354,7 +2333,7 @@ class Kit {
 
   dispose(): void {
     this.rest();
-    for (const material of [this.paint, this.card, this.pool, this.embers, this.sukkosLampGold, this.flame, this.contact]) material.dispose();
+    for (const material of [this.paint, this.card, this.pool, this.sukkosLampGold, this.flame, this.contact]) material.dispose();
   }
 }
 
@@ -2640,10 +2619,10 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       }
     }
     const emberCount = bowlCenters.length * embersPerBowl;
-    const emberData = new Float32Array(emberCount * 4);
+    const emberData = new Float32Array(emberCount * 3);
     const emberGeo = kit.own(new THREE.PlaneGeometry(1, 1));
-    emberGeo.setAttribute('aEmber', new THREE.InstancedBufferAttribute(emberData, 4));
-    const embers = kit.own(new THREE.InstancedMesh(emberGeo, kit.embers, emberCount));
+    emberGeo.setAttribute('aFlame', new THREE.InstancedBufferAttribute(emberData, 3));
+    const embers = kit.own(new THREE.InstancedMesh(emberGeo, kit.flame, emberCount));
     embers.name = 'festival-lampstand-embers';
     embers.castShadow = false;
     embers.receiveShadow = false;
@@ -2660,9 +2639,8 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         emberData.set([
           h1,
           0.75 + h2 * 1.95,
-          8.5 + h3 * 12.5,
-          0.22 + h2 * 0.24,
-        ], eIdx * 4);
+          -(8.5 + h3 * 12.5),
+        ], eIdx * 3);
         emberMat.makeScale(scale, scale, scale).setPosition(c.x, c.y, c.z);
         embers.setMatrixAt(eIdx, emberMat);
         eIdx++;

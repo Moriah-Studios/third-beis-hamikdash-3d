@@ -3473,19 +3473,42 @@ export function createTslSceneBridge(options: {
         const festival = src.name === 'festival-flame';
         const flame = festival ? vec4(attribute('aFlame', 'vec3'), 0) : attribute('aFlame', 'vec4');
         const pool = flame.w.greaterThan(0.5);
+        const isEmber = festival ? flame.z.lessThan(0.0) : float(0).greaterThan(1);
         const transform = modelWorldMatrix.mul(instanceMatrix());
         const spot = attribute('aSpot', 'vec4');
-        const center = festival ? transform.mul(vec4(0, 0, 0, 1)).xyz : world(spot.xyz);
+        const baseCenter = festival ? transform.mul(vec4(0, 0, 0, 1)).xyz : world(spot.xyz);
         const size = festival ? length(transform.mul(vec4(up, 0)).xyz) : spot.w;
+        const speed = float(0.13).add(fract(flame.x.mul(7.31)).mul(0.11));
+        const life = fract(uTime.mul(speed).add(flame.x));
+        const spin = flame.x.mul(6.2831853).add(life.mul(float(3.2).add(fract(flame.x.mul(13.7)).mul(4.4))));
+        const radial = flame.y.mul(size).mul(float(0.28).add(pow(life, 0.72).mul(1.18)));
+        const emberCenter = baseCenter.add(vec3(cos(spin).mul(radial), life.mul(flame.z.negate()).mul(size), sin(spin).mul(radial)));
+        const center = select(isEmber, emberCenter, baseCenter);
         const eye = unit(cameraPosition.sub(center));
         const across = select(pool, right, unit(cross(up, eye), right));
-        const vertical = select(pool, vec3(0, 0, 1), normalize(up.sub(eye.mul(eye.y).mul(0.7))));
+        const vertical = select(
+          isEmber,
+          normalize(cross(eye, across)),
+          select(pool, vec3(0, 0, 1), normalize(up.sub(eye.mul(eye.y).mul(0.7)))),
+        );
+        const emberSz = float(0.22).add(fract(flame.x.mul(13.7)).mul(0.24)).mul(size).mul(float(1).sub(life.mul(0.52)));
+        const quadScale = select(isEmber, emberSz, size);
         const place = festival ? p.xy : select(pool, p.xy.mul(2), p.xy.mul(4.2).add(vec2(0, 0.45)));
-        mat.vertexNode = project(center.add(across.mul(place.x).add(vertical.mul(place.y)).mul(size)));
-        mat.fragmentNode = flameFragment({
-          vPlace: varying(place), vFlame: flame, uTime, uGlow: bindUniform(u.uGlow, 1),
+        mat.vertexNode = project(center.add(across.mul(place.x).add(vertical.mul(place.y)).mul(quadScale)));
+        const vPlace = varying(place);
+        const vLife = varying(vec2(life, fract(flame.x.mul(19.3))));
+        const uGlow = bindUniform(u.uGlow, 1);
+        const flameOut = flameFragment({
+          vPlace, vFlame: flame, uTime, uGlow,
           detail: float(src.name === 'flames of the living Avodah' ? 0 : 1),
         });
+        const d = float(1).sub(smoothstep(0, 0.5, length(vPlace)));
+        const core = d.mul(d).mul(d);
+        const env = smoothstep(0, 0.08, vLife.x).mul(float(1).sub(smoothstep(0.42, 1.0, vLife.x)));
+        const twinkle = float(0.58).add(sin(uTime.mul(float(6.5).add(vLife.y.mul(11.5))).add(vLife.y.mul(47.0))).mul(0.42));
+        const emberCol = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.30, 0.04), smoothstep(0.08, 0.78, vLife.x));
+        const emberOut = vec4(emberCol.mul(core).mul(env).mul(twinkle).mul(uGlow).mul(2.35), 0);
+        mat.fragmentNode = select(isEmber, emberOut, flameOut);
         break;
       }
       case 'festival-pool': {
@@ -3500,31 +3523,6 @@ export function createTslSceneBridge(options: {
         // Soft-clamp peak below 0.42 so overlapping lampstand pools stay warm amber instead of clipping white.
         const col = min(poolCol.div(poolCol.mul(1.4).add(1.0)), vec3(0.42, 0.26, 0.10));
         mat.fragmentNode = vec4(col, 0);
-        break;
-      }
-      case 'festival-embers': {
-        const ember = attribute('aEmber', 'vec4');
-        const transform = modelWorldMatrix.mul(instanceMatrix());
-        const base = transform.mul(vec4(0, 0, 0, 1)).xyz;
-        const sc = length(transform.mul(vec4(up, 0)).xyz);
-        const speed = float(0.13).add(fract(ember.x.mul(7.31)).mul(0.11));
-        const life = fract(uTime.mul(speed).add(ember.x));
-        const spin = ember.x.mul(6.2831853).add(life.mul(float(3.2).add(fract(ember.x.mul(13.7)).mul(4.4))));
-        const radial = ember.y.mul(sc).mul(float(0.28).add(pow(life, 0.72).mul(1.18)));
-        const centre = base.add(vec3(cos(spin).mul(radial), life.mul(ember.z).mul(sc), sin(spin).mul(radial)));
-        const eye = unit(cameraPosition.sub(centre));
-        const across = unit(cross(up, eye), right);
-        const vertical = normalize(cross(eye, across));
-        const sz = ember.w.mul(sc).mul(float(1).sub(life.mul(0.52)));
-        mat.vertexNode = project(centre.add(across.mul(p.x).add(vertical.mul(p.y)).mul(sz)));
-        const vPlace = varying(p.xy);
-        const vLife = varying(vec2(life, fract(ember.x.mul(19.3))));
-        const d = float(1).sub(smoothstep(0, 0.5, length(vPlace)));
-        const core = d.mul(d).mul(d);
-        const env = smoothstep(0, 0.08, vLife.x).mul(float(1).sub(smoothstep(0.42, 1.0, vLife.x)));
-        const twinkle = float(0.58).add(sin(uTime.mul(float(6.5).add(vLife.y.mul(11.5))).add(vLife.y.mul(47.0))).mul(0.42));
-        const col = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.30, 0.04), smoothstep(0.08, 0.78, vLife.x));
-        mat.fragmentNode = vec4(col.mul(core).mul(env).mul(twinkle).mul(bindUniform(u.uGlow, 1)).mul(2.35), 0);
         break;
       }
       case 'festival-contact':
