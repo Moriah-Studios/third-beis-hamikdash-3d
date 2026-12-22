@@ -26,6 +26,7 @@ import { SOURCE_MAP } from '../data/sources';
 import { NASHIM_STEPS } from '../specs/shittos';
 import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import { lendFarShadowShape } from '../engine/visibility';
 import {
   CROWD_FLOATS_PER_INSTANCE,
   CROWD_TINT_FLOATS_PER_INSTANCE,
@@ -4670,6 +4671,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     return g;
   };
   let currentHi = false;
+  const takeBackShadowShapes: (() => void)[] = [];
 
   // --- The shared parts -------------------------------------------------------------------------
   const uNightBounce = { value: new THREE.Vector3(0, 0, 0) };
@@ -4768,6 +4770,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const geom = altAttr ? wrapWithAltColor(baseGeom, altAttr) : baseGeom;
     const mesh = new THREE.InstancedMesh(geom, own[MATERIAL_OF[name]], room);
     mesh.name = `har-habayis: ${name}`;
+    // These people walk. `StaticShadowCache` then draws them over the kept shadow of the walls, where before each step
+    // counted as a change of the walls and the whole map was drawn again.
+    mesh.userData.poseSource = 'har-habayis';
     if (leader) mesh.instanceMatrix = layers.get(leader)!.instanceMatrix;
     else {
       // The constructor makes unit matrices, and `column` leaves their fourth numbers as they are.
@@ -4779,6 +4784,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     configureLayerMesh(mesh, name, !MERGED_PROP_LAYERS.has(name));
     layers.set(name, mesh);
+    // From the air 200 sculpted people were 380,000 of the 450,000 triangles in the sun map.
+    if (BODY_HEAD_SHADOW_LAYERS.has(name)) {
+      takeBackShadowShapes.push(lendFarShadowShape(mesh, () => getPartGeom(name as FigurePart, 'far', currentModern)));
+    }
   }
 
   // Per-person two-tier LOD buckets: near uses 'near' (Low/Med) or sculpted 'hi' (High/Ultra),
@@ -6926,6 +6935,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       disposed = true;
       strikeListener = null;
       group.removeFromParent();
+      for (const takeBack of takeBackShadowShapes) takeBack();
       const geomsToDispose = new Set<THREE.BufferGeometry>(partGeomCache.values());
       for (const pair of parts) {
         if (pair.farGeomOwned) geomsToDispose.add(pair.far.mesh.geometry);

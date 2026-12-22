@@ -49,6 +49,9 @@ import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
 import { HOUSES, VisibilitySet, registerPatches, simplifyGeometry, indexGeometry, templeBoxToWorld } from './visibility';
+import { FrameGovernor, GpuFrameTimer, sceneSamples, type FrameBound, type TimerQueryContext } from './frameGovernor';
+import { updateFrameMatrices } from './frameMatrices';
+import { compareOpaque, setOrderEye } from './opaqueOrder';
 import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
 import { MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
 
@@ -2992,6 +2995,45 @@ interface Beam {
 const USE_AGX = typeof location === 'undefined' || new URLSearchParams(location.search).get('tm') !== 'aces';
 /** The look darkens the middle tones, so AgX asks for a little more light than ACES. */
 const AGX_EXPOSURE_SCALE = 1.16;
+
+/** How a quality tier turns light into a picture. */
+export interface ToneProfile {
+  mapping: THREE.ToneMapping;
+  /** Share of the exposure of the preset. */
+  exposure: number;
+  /** Share of the light from the sky and from the hemisphere light, out of doors. */
+  ambient: number;
+}
+
+/**
+ * From 'medium' up, bloom, contact shade and the filmic grade shape the picture after AgX. 'low' and 'ultra_low' draw
+ * straight to the canvas and have none of these, and AgX alone left them grey: the brightest marble at noon reached 67 %
+ * of white. ACES has the contrast built in, for the same work per pixel. The shade that these tiers do not draw is
+ * partly made up for by a little less light from the sky, so that sunlit and shaded walls stand apart. At night the sky
+ * is all the light there is, so it keeps its strength.
+ * `night` is 0 by day and 1 under the stars. `?tm=aces` asks for ACES on every tier.
+ */
+export function toneProfileFor(preset: QualityPreset, night = 0, agx = USE_AGX): ToneProfile {
+  if (!isFastPreset(preset)) {
+    return agx
+      ? { mapping: THREE.AgXToneMapping, exposure: AGX_EXPOSURE_SCALE, ambient: 1 }
+      : { mapping: THREE.ACESFilmicToneMapping, exposure: 1, ambient: 1 };
+  }
+  const dark = THREE.MathUtils.clamp(night, 0, 1);
+  return { mapping: THREE.ACESFilmicToneMapping, exposure: lerp(0.93, 1.18, dark), ambient: lerp(0.8, 1, dark) };
+}
+
+/**
+ * How much of the haze and of the valley mist a view keeps, 1 = all. From the air, by day, the whole city and the hills
+ * lie one to three kilometres off, and the haze that gives depth from the courts turned them into one grey field. So it
+ * thins as the eye rises above the walls (25 m to 90 m) and as the sun climbs (16° to 34°). Low light keeps all of it:
+ * early morning, golden hour, moonlight.
+ */
+export function aerialHaze(eyeY: number, sunHeight: number, moon: number): { fog: number; mist: number } {
+  const clear = THREE.MathUtils.smoothstep(eyeY, 25, 90)
+    * THREE.MathUtils.smoothstep(sunHeight, 0.276, 0.559) * (1 - THREE.MathUtils.clamp(moon, 0, 1));
+  return { fog: 1 - 0.36 * clear, mist: 1 - 0.6 * clear };
+}
 const HERODIAN_SHADOW_MIN = new THREE.Vector3(-186, -36, -254);
 const HERODIAN_SHADOW_MAX = new THREE.Vector3(152, 109 * AMAH + 1, 264);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -3005,100 +3047,12 @@ const UP = new THREE.Vector3(0, 1, 0);
 const CONTACT_BOX = new THREE.Box3(
   new THREE.Vector3(-190, APPROACH_LEVEL - 42, -260),
   new THREE.Vector3(155, 112 * AMAH, 270));
-const CONTACT_BOX_PADDED = CONTACT_BOX.clone().expandByScalar(2);
-
-const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
-  'sky',
-  'ground',
-  'jerusalem-city',
-  'modern-day-jerusalem',
-  'existing-chuldah-sconces',
-  'distant-figures-batch',
-  'distant-era-figures-batch',
-  'kohanim-contact-shadows',
-  'body-shadow',
-  'living-shadow-caster',
-  'palm',
-  'olives-near',
-  'olives-far',
-  'cypress-near',
-  'cypress-far',
-  'outcrops',
-  'olives-near-gnarled',
-  'karst-scarps',
-  'talus-scree',
-  'maquis-scrub',
-  'terrace-grass',
-  'era-courtyardPavement-far_ws',
-  'soreg-lattice',
-  'soreg-posts',
-  'Nanasim and Ankalios',
-  'houses of the town',
-  'olive trees',
-  'grass',
-  'loose stones',
-  'camp of the Levi\'im',
-  'courtyard-pegs',
-  'tent-pegs',
-  'courtyard-cords',
-  'tent-cords',
-  'era-era-rope',
-  'mishkan-copper-clasps',
-  'shiloh-clasps',
-  'shiloh-rings',
-  'gold-rings',
-  'nashim-rafters',
-  'ezra-beam-ends',
-  'yatzia-beam-ends',
-  'volute capitals',
-  'moriah-bedrock',
-  'chutHaSikra',
-]);
-
-function isNonContactObject(object: THREE.Object3D): boolean {
-  const { name } = object;
-  if (!name) return false;
-  if (NON_CONTACT_NAMES.has(name)) return true;
-  return name.startsWith('har-habayis: ')
-    || name === 'har-habayis-contact-shadows'
-    || name.startsWith('har-habayis-far:')
-    || name.startsWith('har-habayis-tiny:')
-    || name.startsWith('har-habayis target:')
-    || name.startsWith('era-shadow')
-    || name.endsWith(': shadow');
-}
-
-const FILIGREE_NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
-  'rosette',
-  'rosetteIn',
-  'palm',
-  'palmGold',
-  'palmIn',
-  'boss',
-  'bossGold',
-  'bossIn',
-  'ring',
-  'ringGold',
-  'ringIn',
-  'leaf',
-  'grapes',
-  'pomegranate',
-  'curtainRing',
-  'strip',
-]);
-
-function isFiligreeNonContact(object: THREE.Object3D): boolean {
-  const { name } = object;
-  if (!name || (object as THREE.Mesh).castShadow) return false;
-  const colon = name.lastIndexOf(': ');
-  const leaf = colon >= 0 ? name.slice(colon + 2) : name;
-  return FILIGREE_NON_CONTACT_NAMES.has(leaf);
-}
-
 /**
  * Ground-truth ambient occlusion, fitted to this scene:
- *  - Fire, smoke, water, light shafts and the sky cast none. They are left out of the depth picture.
- *  - Distant city, hillside terrain/scatter, far figures, and subterranean sconces outside CONTACT_BOX are skipped too.
+ *  - It reads the depth that the scene pass already drew and resolved, and rebuilds the normals from that depth, as the
+ *    WebGPU back end does. So it costs no second draw of the scene (62 calls and 586,000 triangles in the overview).
+ *  - Fire, smoke, water, light shafts and the sky write no depth, so they cast none.
+ *  - Surfaces outside CONTACT_BOX, or beyond the reach of CONTACT_REACH, get none.
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */
@@ -3120,9 +3074,12 @@ class ParticleRenderPass extends RenderPass {
    * depth, so no pass after this one pays for a multisampled draw and a resolve blit.
    */
   private readonly sceneTarget: THREE.WebGLRenderTarget;
+  private readonly format: ComposerFormat;
   private readonly chain: PostChain;
   /** Exact capture: resolve the depth every frame, so a soft particle never waits a frame for it. */
   exact = false;
+  /** The contact shade and the sun shafts read the depth of this same picture, so resolve it in every frame. */
+  shareDepth = false;
   /** A soft particle was in the last picture, so this frame resolves the MSAA depth for the copy. */
   private depthResolveWanted = true;
   private readonly lastEye = new THREE.Vector3();
@@ -3144,6 +3101,7 @@ class ParticleRenderPass extends RenderPass {
   ) {
     super(scene, camera);
     this.chain = chain;
+    this.format = format;
     this.sceneTarget = new THREE.WebGLRenderTarget(16, 16, {
       type: format.type,
       samples: format.samples,
@@ -3154,6 +3112,9 @@ class ParticleRenderPass extends RenderPass {
     });
     this.sceneTarget.texture.name = 'scene-msaa';
   }
+
+  /** Depth of the picture just drawn, single-sample. Valid after the pass while `shareDepth` is on. */
+  get depthTexture(): THREE.DepthTexture { return this.sceneTarget.depthTexture!; }
 
   /** A cloned material has uniforms of its own, which no pass fills, so it does not count. */
   private static readsDepth(object: THREE.Object3D): object is THREE.Mesh {
@@ -3199,6 +3160,12 @@ class ParticleRenderPass extends RenderPass {
   override setSize(width: number, height: number): void {
     this.invalidate();
     SHARED_PARTICLE_DEPTH.uDepthInvSize.value.set(1 / Math.max(1, Math.floor(width)), 1 / Math.max(1, Math.floor(height)));
+    // A very large picture takes fewer samples (see `sceneSamples`). A capture always takes them all.
+    const samples = this.exact ? this.format.samples : this.format.samplesFor?.(width * height) ?? this.format.samples;
+    if (samples !== this.sceneTarget.samples) {
+      this.sceneTarget.samples = samples;
+      this.sceneTarget.dispose();
+    }
     this.sceneTarget.setSize(width, height);
     this.particleDepthTarget?.setSize(width, height);
   }
@@ -3213,8 +3180,8 @@ class ParticleRenderPass extends RenderPass {
     depth.uDepthTex.value = this.valid ? this.particleDepthTarget!.depthTexture : null;
     depth.uDepthReady.value = Number(this.valid && this.lastEye.distanceToSquared(cam.position) < 1
       && this.lastRotation.angleTo(cam.quaternion) < 0.15 && this.lastProjection.equals(cam.projectionMatrix));
-    // The MSAA resolve copies the depth only while a soft particle reads it. Without one, it blits colour alone.
-    const depthResolved = this.exact || this.depthResolveWanted || read.samples === 0;
+    // The MSAA resolve copies the depth only while a later pass or a soft particle reads it. Else it blits colour alone.
+    const depthResolved = this.exact || this.shareDepth || this.depthResolveWanted || read.samples === 0;
     read.resolveDepthBuffer = depthResolved;
     try {
       super.render(renderer, writeBuffer, read, deltaTime, maskActive);
@@ -3283,7 +3250,7 @@ export function shaftFade(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, a
 }
 
 /**
- * Screen-space sun shafts from the depth of the contact-shade prepass. It is no longer a pass of its own over the full
+ * Screen-space sun shafts from the depth of the scene pass. It is no longer a pass of its own over the full
  * picture: ContactShadePass calls `renderShafts` between its AO and its composite, and adds the result in that same
  * composite. Two small draws at a quarter of the size in each direction: a sky mask (each texel averages the depth
  * texels under it), then the radial blur of that mask, so each full-size pixel reads one filtered texel.
@@ -3314,7 +3281,7 @@ class GodraysPass extends Pass {
       float tbSky(vec2 uv) { return smoothstep(0.9990, 0.9998, texture2D(tDepth, uv).r); }
       #ifdef TB_SKY_MASK
       void main() {
-        // Four taps across this texel: the 2 x 2 depth texels under it at half size, most of the 3 x 3 on 'ultra'.
+        // Four taps spread over the 4 x 4 depth texels under this texel.
         vec2 o = uMaskTexel * 0.25;
         float sky = tbSky(vUv + vec2(-o.x, -o.y)) + tbSky(vUv + vec2(o.x, -o.y))
           + tbSky(vUv + vec2(-o.x, o.y)) + tbSky(vUv + vec2(o.x, o.y));
@@ -3354,12 +3321,12 @@ class GodraysPass extends Pass {
   readonly shaftColor = new THREE.Color(1.0, 0.9, 0.72);
   private readonly tmpWorld = new THREE.Vector3();
   private baseStrength = 0.22;
-  private readonly contact: ContactShadePass;
+  private readonly source: ParticleRenderPass;
   private readonly cam: THREE.PerspectiveCamera;
 
-  constructor(contact: ContactShadePass, camera: THREE.PerspectiveCamera, type: THREE.TextureDataType) {
+  constructor(source: ParticleRenderPass, camera: THREE.PerspectiveCamera, type: THREE.TextureDataType) {
     super();
-    this.contact = contact;
+    this.source = source;
     this.cam = camera;
     this.needsSwap = false;
     this.maskMat = this.mat.clone();
@@ -3404,9 +3371,9 @@ class GodraysPass extends Pass {
     (this.maskMat.uniforms.uMaskTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
   }
 
-  /** Draw the shafts of this frame from the contact-shade depth. Returns the texture that the composite adds. */
+  /** Draw the shafts of this frame from the scene depth. Returns the texture that the composite adds. */
   renderShafts(renderer: THREE.WebGLRenderer): THREE.Texture {
-    this.maskMat.uniforms.tDepth!.value = this.contact.depthTexture;
+    this.maskMat.uniforms.tDepth!.value = this.source.depthTexture;
     renderer.setRenderTarget(this.maskTarget);
     this.maskQuad.render(renderer);
     this.mat.uniforms.tMask!.value = this.maskTarget.texture;
@@ -3602,13 +3569,10 @@ class FilmicGradePass extends OutputPass {
 }
 
 class ContactShadePass extends Pass {
-  private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  readonly normalMaterial = new THREE.MeshNormalMaterial({ side: THREE.FrontSide });
-  private readonly normalRenderTarget: THREE.WebGLRenderTarget;
+  /** The pass that drew the scene. Its resolved depth is the only input besides the picture itself. */
+  private readonly source: ParticleRenderPass;
   private readonly aoRenderTarget: THREE.WebGLRenderTarget;
-  readonly depthTexture: THREE.DepthTexture;
-  get normalTexture(): THREE.Texture { return this.normalRenderTarget.texture; }
   private readonly shade = new THREE.ShaderMaterial({
     name: 'contact-shade',
     depthTest: false,
@@ -3618,7 +3582,6 @@ class ContactShadePass extends Pass {
       tDiffuse: { value: null },
       tAo: { value: null },
       tDepth: { value: null },
-      tNormal: { value: null },
       uAmount: { value: 1 },
       uSamples: { value: 12 },
       uFar: { value: CONTACT_REACH.fadeInside },
@@ -3640,7 +3603,7 @@ class ContactShadePass extends Pass {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tAo, tDepth, tNormal, tShafts;
+      uniform sampler2D tDiffuse, tAo, tDepth, tShafts;
       uniform float uAmount, uSamples, uFar, uContactShadow, uDaylight, uShaftOn;
       uniform vec3 uSunViewDir, uClipMin, uClipMax, uShaftColor;
       uniform mat4 uProj, uInvProj, uCamWorld;
@@ -3652,15 +3615,31 @@ class ContactShadePass extends Pass {
         return view.xyz / max(view.w, 1e-5);
       }
       #ifdef TB_AO_HALF_RES
+      vec3 tbTexelPos(ivec2 at, vec2 invSize) {
+        return tbViewPos((vec2(at) + 0.5) * invSize, texelFetch(tDepth, at, 0).r);
+      }
+      // View-space normal from the depth. Of each pair of neighbours the one nearer in depth lies on the same surface,
+      // so an edge does not bend the normal. A neighbour outside of the picture reads as very near, so it never wins.
+      vec3 tbTexelNormal(ivec2 at, vec3 here, vec2 invSize) {
+        vec3 l = here - tbTexelPos(at - ivec2(1, 0), invSize);
+        vec3 r = tbTexelPos(at + ivec2(1, 0), invSize) - here;
+        vec3 d = here - tbTexelPos(at - ivec2(0, 1), invSize);
+        vec3 u = tbTexelPos(at + ivec2(0, 1), invSize) - here;
+        vec3 n = cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(u.z) ? d : u);
+        float len = length(n);
+        return len > 1e-12 ? n / len : vec3(0.0, 0.0, 1.0);
+      }
       void main() {
-        float cDepth = texture2D(tDepth, vUv).r;
+        ivec2 depthSize = textureSize(tDepth, 0);
+        vec2 invSize = 1.0 / vec2(depthSize);
+        ivec2 at = min(ivec2(vUv * vec2(depthSize)), depthSize - 1);
+        float cDepth = texelFetch(tDepth, at, 0).r;
         float ao = 1.0;
         float contactHit = 0.0;
         if (cDepth < 0.9999) {
-          vec3 pHere = tbViewPos(vUv, cDepth);
+          vec3 pHere = tbViewPos((vec2(at) + 0.5) * invSize, cDepth);
           float dist = -pHere.z;
-          vec3 nEnc = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
-          vec3 viewN = length(nEnc) > 1e-4 ? normalize(nEnc) : vec3(0.0, 0.0, 1.0);
+          vec3 viewN = tbTexelNormal(at, pHere, invSize);
           float jitter = tbIgn(gl_FragCoord.xy);
           // Screen-space GTAO inside CONTACT_BOX using IGN-rotated golden-angle horizon taps.
           vec3 wHere = (uCamWorld * vec4(pHere, 1.0)).xyz;
@@ -3750,23 +3729,9 @@ class ContactShadePass extends Pass {
   private readonly aoMat: THREE.ShaderMaterial;
   private readonly aoQuad: FullScreenQuad;
   private readonly screen = new FullScreenQuad(this.shade);
-  private readonly hidden: THREE.Object3D[] = [];
-  private readonly cachedTransparents: THREE.Object3D[] = [];
-  private readonly transparentSet = new Set<THREE.Object3D>();
-  private readonly cachedNonContact: THREE.Object3D[] = [];
-  private readonly nonContactSet = new Set<THREE.Object3D>();
-  private readonly cachedCullable: THREE.Mesh[] = [];
-  private readonly cullableSet = new Set<THREE.Mesh>();
   private readonly tmpCamPos = new THREE.Vector3();
-  private readonly tmpObjPos = new THREE.Vector3();
-  private readonly tmpSphere = new THREE.Sphere();
   private readonly tmpSunView = new THREE.Vector3();
   private readonly sunDirWorld = new THREE.Vector3(1, 0.3, 0).normalize();
-  private transparentsDirty = true;
-  /** An entry came or went, so look once for entries that no longer hang on the scene. */
-  private connectivityDirty = true;
-  /** Frames since that look. A builder can also detach a mesh without an event. */
-  private sincePrune = 0;
   private resolutionScale = 0.5;
   private readonly chain: PostChain;
   /** Drawn between the AO and the composite, and added in the composite, while it is enabled. */
@@ -3783,91 +3748,10 @@ class ContactShadePass extends Pass {
     this.resolutionScale = scale;
   }
 
-  invalidateTransparents(): void {
-    this.transparentsDirty = true;
-  }
-
-  /** Incrementally register a newly added scene object if it is transparent, writes no depth, or lies outside CONTACT_BOX. */
-  trackObject(object: THREE.Object3D): void {
-    if (isNonContactObject(object) || isFiligreeNonContact(object)) {
-      if (!this.nonContactSet.has(object)) {
-        this.nonContactSet.add(object);
-        this.cachedNonContact.push(object);
-        this.connectivityDirty = true;
-      }
-      return;
-    }
-    const mesh = object as THREE.Mesh;
-    const material = mesh.material;
-    if (!material) return;
-    const first = Array.isArray(material) ? material[0] : material;
-    if (first && (first.transparent || !first.depthWrite)) {
-      if (!this.transparentSet.has(object)) {
-        this.transparentSet.add(object);
-        this.cachedTransparents.push(object);
-        this.connectivityDirty = true;
-      }
-      return;
-    }
-    if (mesh.isMesh && !this.cullableSet.has(mesh)) {
-      this.cullableSet.add(mesh);
-      this.cachedCullable.push(mesh);
-      this.connectivityDirty = true;
-    }
-  }
-
-  /** Remove an object subtree from the transparent, non-contact & cullable caches so detached meshes can be GC'd. */
-  untrackObject(root: THREE.Object3D): void {
-    if (this.transparentSet.size === 0 && this.nonContactSet.size === 0 && this.cullableSet.size === 0) return;
-    let removedTransparent = false;
-    let removedNonContact = false;
-    let removedCullable = false;
-    root.traverse((object) => {
-      if (this.transparentSet.delete(object)) removedTransparent = true;
-      if (this.nonContactSet.delete(object)) removedNonContact = true;
-      if ((object as THREE.Mesh).isMesh && this.cullableSet.delete(object as THREE.Mesh)) removedCullable = true;
-    });
-    if (removedTransparent || removedNonContact || removedCullable) this.connectivityDirty = true;
-    if (removedTransparent) {
-      let write = 0;
-      for (let i = 0; i < this.cachedTransparents.length; i++) {
-        const obj = this.cachedTransparents[i]!;
-        if (this.transparentSet.has(obj)) this.cachedTransparents[write++] = obj;
-      }
-      this.cachedTransparents.length = write;
-    }
-    if (removedNonContact) {
-      let write = 0;
-      for (let i = 0; i < this.cachedNonContact.length; i++) {
-        const obj = this.cachedNonContact[i]!;
-        if (this.nonContactSet.has(obj)) this.cachedNonContact[write++] = obj;
-      }
-      this.cachedNonContact.length = write;
-    }
-    if (removedCullable) {
-      let write = 0;
-      for (let i = 0; i < this.cachedCullable.length; i++) {
-        const obj = this.cachedCullable[i]!;
-        if (this.cullableSet.has(obj)) this.cachedCullable[write++] = obj;
-      }
-      this.cachedCullable.length = write;
-    }
-  }
-
-  private isConnected(object: THREE.Object3D): boolean {
-    let cur: THREE.Object3D | null = object;
-    while (cur) {
-      if (cur === this.scene) return true;
-      cur = cur.parent;
-    }
-    return false;
-  }
-
   override setSize(width: number, height: number): void {
     this.shafts?.setSize(width, height);
     const w = Math.max(1, Math.floor(width * this.resolutionScale));
     const h = Math.max(1, Math.floor(height * this.resolutionScale));
-    this.normalRenderTarget.setSize(w, h);
     this.aoRenderTarget.setSize(w, h);
     (this.shade.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
     (this.aoMat.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
@@ -3880,23 +3764,13 @@ class ContactShadePass extends Pass {
     }
   }
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, chain: PostChain) {
+  constructor(source: ParticleRenderPass, camera: THREE.PerspectiveCamera, chain: PostChain) {
     super();
-    this.scene = scene;
+    this.source = source;
     this.camera = camera;
     this.chain = chain;
     // It writes the composer's first target every frame and reads the chain, so it never swaps the two.
     this.needsSwap = false;
-    this.normalMaterial.side = THREE.FrontSide;
-    this.depthTexture = new THREE.DepthTexture(16, 16, THREE.UnsignedIntType);
-    this.depthTexture.minFilter = THREE.NearestFilter;
-    this.depthTexture.magFilter = THREE.NearestFilter;
-    this.normalRenderTarget = new THREE.WebGLRenderTarget(16, 16, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      type: THREE.HalfFloatType,
-      depthTexture: this.depthTexture,
-    });
     this.aoRenderTarget = new THREE.WebGLRenderTarget(16, 16, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -3912,121 +3786,11 @@ class ContactShadePass extends Pass {
   override render(
     renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
   ): void {
-    const { hidden, cachedTransparents, transparentSet, cachedNonContact, nonContactSet, cachedCullable, cullableSet } = this;
-    if (this.transparentsDirty) {
-      cachedTransparents.length = 0;
-      transparentSet.clear();
-      cachedNonContact.length = 0;
-      nonContactSet.clear();
-      cachedCullable.length = 0;
-      cullableSet.clear();
-      this.scene.traverse((object) => { this.trackObject(object); });
-      this.transparentsDirty = false;
-    }
-    const prune = this.connectivityDirty || ++this.sincePrune >= 600;
-    if (prune) {
-      this.connectivityDirty = false;
-      this.sincePrune = 0;
-    }
-    let write = 0;
-    for (let i = 0; i < cachedTransparents.length; i++) {
-      const object = cachedTransparents[i]!;
-      if (prune && !this.isConnected(object)) {
-        transparentSet.delete(object);
-        continue;
-      }
-      cachedTransparents[write++] = object;
-      if (object.visible && object.parent) {
-        object.visible = false;
-        hidden.push(object);
-      }
-    }
-    cachedTransparents.length = write;
-    let writeNonContact = 0;
-    for (let i = 0; i < cachedNonContact.length; i++) {
-      const object = cachedNonContact[i]!;
-      if (prune && !this.isConnected(object)) {
-        nonContactSet.delete(object);
-        continue;
-      }
-      cachedNonContact[writeNonContact++] = object;
-      if (object.visible && object.parent) {
-        object.visible = false;
-        hidden.push(object);
-      }
-    }
-    cachedNonContact.length = writeNonContact;
-    // Skip distant, tiny, or out-of-clip-box meshes from the GTAO normal/depth prepass.
-    // Screen-space GTAO only samples within 0.9 m inside CONTACT_BOX, so distant props contribute zero visible AO.
-    const camPos = this.camera.getWorldPosition(this.tmpCamPos);
-    const camInsideMount = CONTACT_BOX.containsPoint(camPos);
-    // From within the mount, what lies beyond 120 m is left out below, so the shade ends about there.
+    const camInsideMount = CONTACT_BOX.containsPoint(this.camera.getWorldPosition(this.tmpCamPos));
     this.aoMat.uniforms.uFar!.value = camInsideMount ? CONTACT_REACH.fadeInside : CONTACT_REACH.fadeOutside;
-    let writeCullable = 0;
-    for (let i = 0; i < cachedCullable.length; i++) {
-      const mesh = cachedCullable[i]!;
-      if (prune && !this.isConnected(mesh)) {
-        cullableSet.delete(mesh);
-        continue;
-      }
-      cachedCullable[writeCullable++] = mesh;
-      // The visibility pass empties the layers of what this view cannot see. Those draw nothing here either.
-      if (!mesh.visible || !mesh.parent || mesh.layers.mask === 0) continue;
-      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-        mesh.getWorldPosition(this.tmpObjPos);
-        if (this.tmpObjPos.distanceToSquared(camPos) > 14 * 14) {
-          mesh.visible = false;
-          hidden.push(mesh);
-        }
-        continue;
-      }
-      const localSphere = (mesh as THREE.InstancedMesh).isInstancedMesh
-        ? (mesh as THREE.InstancedMesh).boundingSphere
-        : mesh.geometry?.boundingSphere;
-      if (!localSphere) continue;
-      const ws = this.tmpSphere.copy(localSphere).applyMatrix4(mesh.matrixWorld);
-      const r = ws.radius;
-      if (!CONTACT_BOX_PADDED.intersectsSphere(ws)) {
-        mesh.visible = false;
-        hidden.push(mesh);
-        continue;
-      }
-      const closestDist = Math.max(0, ws.center.distanceTo(camPos) - r);
-      if ((r < 2.5 && closestDist > 42) || (r < 8.0 && closestDist > 75) || (camInsideMount && closestDist > 120)) {
-        mesh.visible = false;
-        hidden.push(mesh);
-      }
-    }
-    cachedCullable.length = writeCullable;
-    // The sun's shadow map of this frame is ready. Do not draw it again for the depth/normal prepass.
-    const { autoUpdate, needsUpdate } = renderer.shadowMap;
-    const prevOverride = this.scene.overrideMaterial;
-    const prevBg = this.scene.background;
-    const prevFog = this.scene.fog;
-    const prevAutoClear = renderer.autoClear;
-    renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
-    try {
-      this.scene.overrideMaterial = this.normalMaterial;
-      this.scene.background = null;
-      this.scene.fog = null;
-      renderer.autoClear = true;
-      renderer.setRenderTarget(this.normalRenderTarget);
-      renderer.clear();
-      renderer.render(this.scene, this.camera);
-    } finally {
-      this.scene.overrideMaterial = prevOverride;
-      this.scene.background = prevBg;
-      this.scene.fog = prevFog;
-      renderer.autoClear = prevAutoClear;
-      renderer.shadowMap.autoUpdate = autoUpdate;
-      renderer.shadowMap.needsUpdate = needsUpdate;
-      for (const object of hidden) object.visible = true;
-      hidden.length = 0;
-    }
     const contactShadow = 0.56 * THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.06, 0.22);
     this.tmpSunView.copy(this.sunDirWorld).transformDirection(this.camera.matrixWorldInverse).normalize();
-    this.aoMat.uniforms.tDepth!.value = this.depthTexture;
-    this.aoMat.uniforms.tNormal!.value = this.normalTexture;
+    this.aoMat.uniforms.tDepth!.value = this.source.depthTexture;
     (this.aoMat.uniforms.uProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrix);
     (this.aoMat.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
     (this.aoMat.uniforms.uCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
@@ -4048,17 +3812,7 @@ class ContactShadePass extends Pass {
   }
 
   override dispose(): void {
-    this.cachedTransparents.length = 0;
-    this.transparentSet.clear();
-    this.cachedNonContact.length = 0;
-    this.nonContactSet.clear();
-    this.cachedCullable.length = 0;
-    this.cullableSet.clear();
-    this.hidden.length = 0;
-    this.normalRenderTarget.dispose();
     this.aoRenderTarget.dispose();
-    this.depthTexture.dispose();
-    this.normalMaterial.dispose();
     this.aoMat.dispose();
     this.aoQuad.dispose();
     this.shade.dispose();
@@ -4212,6 +3966,45 @@ const SAFARI_PIXEL_RATIO_CAP: Record<QualityPreset, number> = {
   ultra: 1.5,
 };
 
+/**
+ * DPR ceiling on desktop. Above these ratios 4x MSAA and FXAA already hide the steps, and each further tenth costs 13 to
+ * 17 % more shaded pixels. Phones keep the ratio of the preset: their pictures are small. 'ultra' keeps the full 2.0.
+ */
+const DESKTOP_PIXEL_RATIO_CAP: Partial<Record<QualityPreset, number>> = { medium: 1.25, high: 1.5 };
+
+/** The most pixels a preset draws, whatever the size of the display. */
+const PIXEL_BUDGET: Record<QualityPreset, number> = {
+  ultra: 8_300_000,
+  high: 3_686_400,
+  medium: 2_500_000,
+  low: 1_600_000,
+  ultra_low: 1_000_000,
+};
+
+export interface DisplaySize {
+  /** `devicePixelRatio` of the display. */
+  device: number;
+  /** A ratio that the caller has set, as captures do. It keeps the cap of the preset and nothing else. */
+  fixed?: number;
+  /** Size of the picture in CSS pixels, 0 while it is not known. */
+  width: number;
+  height: number;
+  touch: boolean;
+  webkit?: boolean;
+}
+
+/** Pixel ratio of a preset on a display: tighter on Safari (Retina), on touch screens, and on 4K and 5K displays. */
+export function pixelRatioFor(preset: QualityPreset, { device, fixed, width, height, touch, webkit = isWebKit }: DisplaySize): number {
+  let cap = webkit ? SAFARI_PIXEL_RATIO_CAP[preset] : QUALITY[preset].pixelRatio;
+  if (touch) cap = Math.min(cap, 1.5);
+  else if (fixed === undefined) cap = Math.min(cap, DESKTOP_PIXEL_RATIO_CAP[preset] ?? cap);
+  let ratio = Math.min(fixed ?? device, cap);
+  if (fixed === undefined && width > 0 && height > 0) {
+    ratio = Math.min(ratio, Math.sqrt(PIXEL_BUDGET[preset] / (width * height)));
+  }
+  return Math.max(touch ? 0.75 : isFastPreset(preset) ? 0.55 : 0.65, ratio);
+}
+
 /** Hard cap on cached PMREM environment cubemaps (fits all 4 TimeOfDay presets, LRU-evicts extras). */
 const MAX_CACHED_ENVIRONMENTS = 4;
 
@@ -4231,10 +4024,11 @@ export function nearGroundCoverFor(preset: QualityPreset): readonly [boolean, bo
   return [preset === 'high' || preset === 'ultra', preset !== 'ultra_low' && preset !== 'low'];
 }
 
-/** Frame capture drives the engine moment by moment, and each moment must always look the same. */
 /** Lowest pixel ratio the frame-time governor will use on touch vs desktop HiDPI. */
 const GOVERNOR_FLOOR = 0.85;
 const DESKTOP_GOVERNOR_FLOOR = 0.65;
+/** The tier that takes over when the smallest picture of a tier is still far too slow. */
+const LEANER_TIER: Partial<Record<QualityPreset, QualityPreset>> = { ultra: 'high', high: 'medium', medium: 'low' };
 
 /** Read the GPU renderer string from the single primary WebGL context (zero extra GL contexts). */
 function readWebGLRendererName(renderer: THREE.WebGLRenderer): string {
@@ -4278,12 +4072,20 @@ export function isLowVramOrIntegratedGpuName(name: string): boolean {
 function isIntegratedDesktopGpu(renderer: THREE.WebGLRenderer): boolean {
   return isLowVramOrIntegratedGpuName(readWebGLRendererName(renderer));
 }
+let captureQuery: string | undefined;
+let capturing = false;
 /**
- * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
- * 16.7 ms at best, so 16 ms could never be reached there; 18.5 ms still sits well below the 28 ms step-down limit.
+ * Frame capture drives the engine moment by moment, and each moment must always look the same.
+ * Three places ask in every frame, so the address is parsed only when it has changed.
  */
-const GOVERNOR_FAST_MS = 18.5;
-const isCapture = (): boolean => new URLSearchParams(window.location.search).get('deterministic') === '1';
+const isCapture = (): boolean => {
+  const { search } = window.location;
+  if (search !== captureQuery) {
+    captureQuery = search;
+    capturing = new URLSearchParams(search).get('deterministic') === '1';
+  }
+  return capturing;
+};
 
 /** The choice in the address, such as `?quality=ultra_low` or `?q=ultra`. */
 function requestedQuality(): QualityPreset | undefined {
@@ -4319,12 +4121,13 @@ function canRenderHalfFloat(gl: WebGL2RenderingContext): boolean {
 }
 
 /** Colour type of the post chain, and the MSAA samples of the scene target. */
-type ComposerFormat = { type: THREE.TextureDataType; samples: number };
+type ComposerFormat = { type: THREE.TextureDataType; samples: number; samplesFor?: (pixels: number) => number };
 
 function targetOptions(renderer: THREE.WebGLRenderer, requested: number): ComposerFormat {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   let type: THREE.TextureDataType = THREE.UnsignedByteType;
   let samples = 0;
+  const usable: number[] = [];
   if (renderer.capabilities.isWebGL2) {
     try {
       if (canRenderHalfFloat(gl)) type = THREE.HalfFloatType;
@@ -4336,7 +4139,9 @@ function targetOptions(renderer: THREE.WebGLRenderer, requested: number): Compos
           gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? [];
         const depth = supported(gl.DEPTH_COMPONENT24);
         for (const n of supported(type === THREE.HalfFloatType ? gl.RGBA16F : gl.RGBA8)) {
-          if (n > samples && n <= requested && depth.includes(n)) samples = n;
+          if (n > requested || !depth.includes(n)) continue;
+          usable.push(n);
+          if (n > samples) samples = n;
         }
       }
     } catch {
@@ -4344,7 +4149,12 @@ function targetOptions(renderer: THREE.WebGLRenderer, requested: number): Compos
       samples = 0;
     }
   }
-  return { type, samples };
+  // A driver without the smaller count keeps the larger one: never a picture without any MSAA.
+  const samplesFor = (pixels: number): number => {
+    const wanted = sceneSamples(pixels, samples);
+    return usable.includes(wanted) ? wanted : samples;
+  };
+  return { type, samples, samplesFor };
 }
 
 /**
@@ -4558,19 +4368,14 @@ export class TempleEngine {
   /** Size in CSS pixels of the last `resize`, so the governor can change only the pixel ratio. */
   private drawWidth = 0;
   private drawHeight = 0;
-  /** Frame-time governor for touch devices and desktop HiDPI. `governedRatio` caps the pixel ratio below the preset; null means no cap. */
   private readonly isTouchDevice: boolean;
   private readonly governorEligible: boolean;
   private readonly autoQualityEnabled: boolean;
-  private governedRatio: number | null = null;
-  private govLast = 0;
-  private govEma = 0;
-  private govSamples = 0;
-  private govChangedAt = 0;
-  private govFastSince = 0;
-  private govNoRaiseUntil = 0;
-  private govRaisedAt = -Infinity;
-  private govHoldMs = 15_000;
+  /** Adaptive resolution from the frame time and, where the browser tells, the GPU time. Its `ratio` caps the preset's. */
+  private readonly governor = new FrameGovernor();
+  /** Null on touch devices (tiled GPUs report no useful time per frame), WebGPU, captures and software renderers. */
+  private gpuTimer: GpuFrameTimer | null = null;
+  private readonly noteGpuTime = (ms: number): void => this.governor.noteGpu(ms);
   private readonly skyUniforms = createSkyUniforms();
   private readonly envSkyUniforms = createSkyUniforms();
   private readonly sunTint = new THREE.Color();
@@ -4616,8 +4421,8 @@ export class TempleEngine {
   private nearShadowHadMoving = true;
   private nearShadowAge = 0;
   private nearShadowSize = 0;
-  private targetExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
-  private currentExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+  private targetExposure = 0.74;
+  private currentExposure = 0.74;
   private exposureSnapped = false;
   private readonly environments = new Map<SolarKey | number, { texture: THREE.Texture; dispose(): void }>();
   private studioEnvironmentActive = false;
@@ -4759,6 +4564,7 @@ export class TempleEngine {
         this.qualityPreset = 'medium';
       }
       targetFormat = targetOptions(this.renderer, samples);
+      this.createGpuTimer();
       const { domElement } = this.renderer;
       const { signal } = this.contextEvents;
       domElement.addEventListener('webglcontextlost', (event) => {
@@ -4769,6 +4575,8 @@ export class TempleEngine {
       }, { signal });
       domElement.addEventListener('webglcontextrestored', () => {
         this.contextLost = false;
+        // The old queries went with the context.
+        this.createGpuTimer();
         this.contextLostHandler?.(false);
         const rebakeInterior = this.interiorBakedOnce;
         this.interiorBakedOnce = false;
@@ -4794,7 +4602,7 @@ export class TempleEngine {
           : this.qualityPreset === 'medium'
             ? 'low'
             : null;
-        if (saferTier) this.setQuality(saferTier);
+        if (saferTier) this.stepDownTo(saferTier);
         this.skyDirty = true;
         this.resetEnvironments();
         this.visibility.invalidateShadows();
@@ -4812,7 +4620,7 @@ export class TempleEngine {
       this.rendererSummary = gpuName ? `WebGL2 · ${gpuName}` : 'WebGL2';
     }
 
-    this.renderer.toneMapping = USE_AGX ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = toneProfileFor(initialQuality).mapping;
     // Update the headset pose before our visibility pass, once per stereo frame.
     this.renderer.xr.cameraAutoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -4821,6 +4629,8 @@ export class TempleEngine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // `render` asks for a new map when the last one no longer holds (WebGLRenderer).
     if (!this.webgpu) this.renderer.shadowMap.autoUpdate = false;
+    // Near things first, so that the depth test drops what stands behind them before it is shaded.
+    this.renderer.setOpaqueSort(compareOpaque);
     this.renderer.setClearColor(0x0b0a0d, 1);
     this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
@@ -4981,11 +4791,11 @@ export class TempleEngine {
     this.particlePass = new ParticleRenderPass(this.scene, this.camera, chain, targetFormat);
     this.particlePass.exact = this.visibility.exact;
     this.composer.addPass(this.particlePass);
-    this.contactPass = new ContactShadePass(this.scene, this.camera, chain);
+    this.contactPass = new ContactShadePass(this.particlePass, this.camera, chain);
     this.contactShade = this.contactPass;
     this.composer.addPass(this.contactPass);
     // The shafts are drawn and added inside ContactShadePass, at a quarter of the size.
-    this.godrays = new GodraysPass(this.contactPass, this.camera, targetFormat.type);
+    this.godrays = new GodraysPass(this.particlePass, this.camera, targetFormat.type);
     this.contactPass.shafts = this.godrays;
     const prevStrength = this.bloom.strength;
     const prevThreshold = this.bloom.threshold;
@@ -4998,7 +4808,6 @@ export class TempleEngine {
         ...this.bloom.renderTargetsVertical]) {
         buffer.texture.type = THREE.UnsignedByteType;
       }
-      this.contactShade.normalTexture.type = THREE.UnsignedByteType;
     }
     // Ease in above the threshold, so highlights do not pop while the camera moves.
     (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
@@ -5031,6 +4840,14 @@ export class TempleEngine {
     const resizeSky = prevSky[0] !== nextSky[0] || prevSky[1] !== nextSky[1]
       || isFastPreset(this.qualityPreset) !== isFastPreset(preset);
     this.qualityPreset = preset;
+    // Before anything draws under the new tier: a pipeline of the WebGPU back end reads the tone mapping when it is built.
+    const { mapping } = this.toneProfile();
+    if (this.renderer.toneMapping !== mapping) {
+      this.renderer.toneMapping = mapping;
+      // The two curves need different exposures, so do not ease from one to the other.
+      this.exposureSnapped = false;
+    }
+    this.setInterior(this.interior);
     SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;
     SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;
     this.updateInteriorRadiosity();
@@ -5103,8 +4920,8 @@ export class TempleEngine {
     this.syncWebgpuPost(this.renderer.xr.isPresenting);
     if (this.contactShade && this.contactPass) {
       this.contactShade.enabled = q.contactSamples > 0;
+      this.particlePass!.shareDepth = this.contactShade.enabled;
       this.contactPass.setResolutionScale(preset === 'ultra' ? 0.75 : 0.5);
-      this.contactPass.invalidateTransparents();
       if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     }
     this.resize(...this.fixedSize);
@@ -5237,7 +5054,7 @@ export class TempleEngine {
     if (active) {
       this.selectEnvironment();
       this.applyStudioLightingOverrides();
-      this.targetExposure = this.light.exposure * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+      this.targetExposure = this.light.exposure * this.toneProfile().exposure;
       if (!this.exposureSnapped || isCapture()) {
         this.currentExposure = this.targetExposure;
         this.exposureSnapped = true;
@@ -5563,6 +5380,10 @@ export class TempleEngine {
     }
   }
 
+  private toneProfile(): ToneProfile {
+    return toneProfileFor(this.qualityPreset, this.light.stars);
+  }
+
   /**
    * Adjust for a camera inside a building. Sky light does not pass through
    * walls, but image-based light ignores them. 1 lowers it and sets the
@@ -5572,7 +5393,7 @@ export class TempleEngine {
     this.interior = THREE.MathUtils.clamp(amount, 0, 1);
     if (this.studioEnvironmentActive) {
       this.applyStudioLightingOverrides();
-      this.targetExposure = this.light.exposure * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+      this.targetExposure = this.light.exposure * this.toneProfile().exposure;
       if (!this.exposureSnapped || isCapture()) {
         this.currentExposure = this.targetExposure;
         this.exposureSnapped = true;
@@ -5581,10 +5402,11 @@ export class TempleEngine {
       return;
     }
     const p = this.light;
-    const dim = lerp(1, 0.34, this.interior);
+    const tone = this.toneProfile();
+    const dim = lerp(tone.ambient, 0.34, this.interior);
     this.scene.environmentIntensity = p.environment * dim;
     this.hemisphere.intensity = p.hemisphere * dim;
-    this.targetExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+    this.targetExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * tone.exposure;
     if (!this.exposureSnapped || isCapture()) {
       this.currentExposure = this.targetExposure;
       this.exposureSnapped = true;
@@ -5731,7 +5553,6 @@ export class TempleEngine {
     part.addEventListener('childremoved', this.onPartRemoved);
     const { geometry, material } = part as THREE.Mesh;
     if (material && !Array.isArray(material)) markLightLayer(material);
-    this.contactPass?.trackObject(part);
     this.particlePass?.trackObject(part);
     if (material && !this.tslBridge) {
       if (Array.isArray(material)) material.forEach(bindRoomProbes);
@@ -5759,7 +5580,6 @@ export class TempleEngine {
 
   /** Detach listeners and drop cached references when an object subtree leaves the scene graph. */
   private release(part: THREE.Object3D): void {
-    this.contactPass?.untrackObject(part);
     this.particlePass?.untrackObject(part);
     part.traverse((node) => {
       node.removeEventListener('childadded', this.onPart);
@@ -6277,17 +6097,33 @@ export class TempleEngine {
     }
     this.animateVisible(this.skyUniforms.uTime.value);
     // One walk of the scene graph for the whole frame, after the animation has moved things. The near shadow, the
-    // shadow map, the scene draw and the contact-shade prepass (or the WebGPU passes) all reuse it.
-    this.withWorldMatrices(() => this.drawFrame(cam, eye, stereo));
+    // shadow map and the scene draw (or the WebGPU passes) all reuse it.
+    // Only for this draw: the studio and the weather set and read the full haze.
+    const fog = this.scene.fog as THREE.FogExp2;
+    const mist = this.skyUniforms.uMist.value;
+    const { density } = fog;
+    const { w } = mist;
+    const haze = aerialHaze(eye.y, this.skyUniforms.uSunDirection.value.y, this.light.moon);
+    fog.density = density * haze.fog;
+    mist.w = w * haze.mist;
+    setOrderEye(eye);
+    this.gpuTimer?.begin();
+    try {
+      this.withWorldMatrices(() => this.drawFrame(cam, eye, stereo));
+    } finally {
+      this.gpuTimer?.end();
+      fog.density = density;
+      mist.w = w;
+    }
   }
 
   /**
    * Bring every world matrix up to date with one walk, then run `draw` with three's own walk switched off, so the
-   * renders inside it (near shadow, shadow map, scene, contact-shade prepass, cube faces, WebGPU passes) do not walk
+   * renders inside it (near shadow, shadow map, scene, cube faces, WebGPU passes) do not walk
    * the whole graph again each. The flag is put back after, so a render of this scene from elsewhere still walks.
    */
   private withWorldMatrices<T>(draw: () => T): T {
-    this.scene.updateMatrixWorld();
+    updateFrameMatrices(this.scene, this.visibility.exact);
     const auto = this.scene.matrixWorldAutoUpdate;
     this.scene.matrixWorldAutoUpdate = false;
     try {
@@ -6320,7 +6156,7 @@ export class TempleEngine {
         this.contactShade!.enabled = prevContact;
       }
     } else {
-      // The shafts need the depth of the contact shade, and a sky to come from: a closed Heichal or Devir shows none.
+      // ContactShadePass draws the shafts, and they need a sky to come from: a closed Heichal or Devir shows none.
       const outdoors = this.visibility.exteriorVisible;
       this.godrays?.prepare(this.contactPass!.enabled && outdoors && this.interior < 0.25 && this.light.moon < 0.5);
       this.particlePass!.outdoors = outdoors;
@@ -6379,33 +6215,29 @@ export class TempleEngine {
     this.visibility.invalidateShadows();
   }
 
-  /** Pixel ratio ceiling for the active preset (tighter on Safari/WebKit Retina, touch, and 4K/5K displays). */
+  /** Pixel ratio of the active preset on this display. The governor may go below it. */
   private presetPixelRatio(): number {
-    const rawCap = isWebKit ? SAFARI_PIXEL_RATIO_CAP[this.qualityPreset] : QUALITY[this.qualityPreset].pixelRatio;
-    const cap = this.isTouchDevice ? Math.min(rawCap, 1.5) : rawCap;
-    let ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), cap);
-    if (this.fixedPixelRatio === undefined && this.drawWidth > 0 && this.drawHeight > 0) {
-      const maxPixels = this.qualityPreset === 'ultra' ? 8_300_000
-        : this.qualityPreset === 'high' ? 3_686_400
-          : this.qualityPreset === 'medium' ? 2_500_000
-            : this.qualityPreset === 'low' ? 1_600_000
-              : 1_000_000;
-      ratio = Math.min(ratio, Math.sqrt(maxPixels / Math.max(1, this.drawWidth * this.drawHeight)));
-    }
-    const minRatio = this.isTouchDevice ? 0.75 : isFastPreset(this.qualityPreset) ? 0.55 : 0.65;
-    return Math.max(minRatio, ratio);
+    return pixelRatioFor(this.qualityPreset, {
+      device: window.devicePixelRatio || 1,
+      fixed: this.fixedPixelRatio,
+      width: this.drawWidth,
+      height: this.drawHeight,
+      touch: this.isTouchDevice,
+    });
   }
 
   /** The pixel ratio in use: the device's, within the preset's cap and the governor's. */
   private effectiveRatio(): number {
     const ratio = this.presetPixelRatio();
-    return this.governedRatio === null ? ratio : Math.min(ratio, this.governedRatio);
+    return this.governor.ratio === null ? ratio : Math.min(ratio, this.governor.ratio);
   }
 
   /** Apply the pixel ratio and size to the renderer and composer. Leaves the camera and shadows alone. */
   private applyDrawSize(): void {
     const { drawWidth: w, drawHeight: h } = this;
     const ratio = this.effectiveRatio();
+    // Times of the old size are still on their way.
+    this.gpuTimer?.invalidate();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     // On 'low' quality or while paused we keep composer render targets dormant (16x16) to save VRAM.
@@ -6424,94 +6256,53 @@ export class TempleEngine {
   }
 
   private resetGovernor(): void {
-    this.governedRatio = null;
-    this.govLast = 0;
-    this.govEma = 0;
-    this.govSamples = 0;
-    this.govFastSince = 0;
-    this.govRaisedAt = -Infinity;
-    this.govNoRaiseUntil = 0;
-    this.govHoldMs = 15_000;
+    this.governor.reset();
+    this.gpuTimer?.invalidate();
+  }
+
+  /** Measure GPU time only where the governor may act on it, so a capture or a fixed ratio issues no queries at all. */
+  private createGpuTimer(): void {
+    this.gpuTimer = null;
+    if (!this.governorEligible || this.isTouchDevice || this.webgpu || isSoftwareWebGL(this.renderer)) return;
+    const timer = new GpuFrameTimer(this.renderer.getContext() as unknown as TimerQueryContext);
+    if (timer.supported) this.gpuTimer = timer;
   }
 
   /**
-   * Adaptive resolution for phones and tablets. Call once per frame that is about to be drawn, before `render`,
-   * with the frame's timestamp and whether the view is moving. Frames of a static view are paced on purpose
-   * and say nothing about speed, so they are skipped. When the average frame time stays above 28 ms the pixel
-   * ratio steps down by 0.1 (not below 0.85); when it stays fast for 4 s it steps back up toward the preset's cap.
+   * Adaptive resolution. Call once per frame that is about to be drawn, before `render`, with the frame's timestamp
+   * and whether the view is moving. The rules are in `FrameGovernor`: a slow frame that the GPU held up gets a smaller
+   * picture, one that the script held up keeps its size, and a leaner tier takes over when the smallest size is still
+   * far too slow. Nothing happens in captures, with a fixed `pixelRatio` or in a headset.
    */
   noteFrame(now: number, moving: boolean): void {
     if (!this.governorEligible || this.disposed || this.renderer.xr.isPresenting) return;
-    const base = this.presetPixelRatio();
-    const floor = this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR;
-    const last = this.govLast;
-    this.govLast = moving ? now : 0;
-    // A gap, a first frame or a static frame in between does not measure the speed of drawing.
-    if (!moving || last === 0) return;
-    const dt = now - last;
-    // Ignore true background/tab-switch gaps (> 1.5 s), but clamp severe slow frames (250..1500 ms) so slideshow GPUs still step down.
-    if (dt <= 0 || dt > 1500) return;
-    const sampleDt = Math.min(dt, 250);
-    // About 45 frames: alpha = 2 / (45 + 1).
-    this.govEma = this.govSamples === 0 ? sampleDt : this.govEma + (sampleDt - this.govEma) * 0.0435;
-    this.govSamples++;
-    const current = this.governedRatio ?? base;
-    if (this.govSamples >= 20 && this.govEma > 45) {
-      this.govFastSince = 0;
-      if (now - this.govChangedAt < 2500) return;
-      if (current <= floor + 1e-6) {
-        // Pixel-ratio scaling already hit its floor and frame time is still severe: step down one quality tier when auto-quality is active.
-        if (this.autoQualityEnabled && this.govEma > 55) {
-          const lowerTier: QualityPreset | null = this.qualityPreset === 'ultra'
-            ? 'high'
-            : this.qualityPreset === 'high'
-              ? 'medium'
-              : this.qualityPreset === 'medium'
-                ? 'low'
-                : null;
-          if (lowerTier) {
-            this.govChangedAt = now;
-            this.setQuality(lowerTier);
-          }
-        }
-        return;
-      }
-      if (now - this.govRaisedAt < 20_000) {
-        this.govNoRaiseUntil = now + this.govHoldMs;
-        this.govHoldMs = Math.min(this.govHoldMs * 2, 120_000);
-      }
-      this.stepGovernor(Math.max(floor, Math.round((current - 0.15) * 100) / 100), now);
-      return;
-    }
-    if (this.govSamples < 45) return;
-    if (this.govEma > 28) {
-      this.govFastSince = 0;
-      if (now - this.govChangedAt < 2500 || current <= floor + 1e-6) return;
-      // A step down soon after a step up means the higher ratio is too heavy: wait longer before trying again.
-      if (now - this.govRaisedAt < 20_000) {
-        this.govNoRaiseUntil = now + this.govHoldMs;
-        this.govHoldMs = Math.min(this.govHoldMs * 2, 120_000);
-      }
-      this.stepGovernor(Math.max(floor, Math.round((current - 0.1) * 100) / 100), now);
-    } else if (this.govEma < GOVERNOR_FAST_MS && this.governedRatio !== null) {
-      if (this.govFastSince === 0) this.govFastSince = now;
-      if (now - this.govFastSince < 4000 || now < this.govNoRaiseUntil || now - this.govChangedAt < 2500) return;
-      const next = Math.round((current + 0.1) * 100) / 100;
-      this.govRaisedAt = now;
-      this.stepGovernor(next >= base - 1e-6 ? null : next, now);
-    } else {
-      this.govFastSince = 0;
-    }
+    this.gpuTimer?.poll(this.noteGpuTime);
+    const lowerTier = this.autoQualityEnabled ? LEANER_TIER[this.qualityPreset] : undefined;
+    const action = this.governor.noteFrame(now, moving, {
+      base: this.presetPixelRatio(),
+      floor: this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR,
+      canStepTier: lowerTier !== undefined,
+    });
+    if (action.kind === 'ratio') {
+      if (this.drawWidth > 0) this.applyDrawSize();
+    } else if (action.kind === 'tier' && lowerTier) this.stepDownTo(lowerTier);
   }
 
-  private stepGovernor(ratio: number | null, now: number): void {
-    this.governedRatio = ratio;
-    this.govChangedAt = now;
-    this.govFastSince = 0;
-    // The average describes the old size. Collect fresh frames before the next decision.
-    this.govSamples = 0;
-    this.govLast = 0;
-    if (this.drawWidth > 0 && !this.renderer.xr.isPresenting) this.applyDrawSize();
+  /**
+   * The engine itself chose a leaner tier. The viewer's page did not ask for it, so tell the figures, the city and the
+   * style sheet (which drops blurs over the canvas on the fast tiers), as a choice in the settings would.
+   */
+  private stepDownTo(tier: QualityPreset): void {
+    this.setQuality(tier);
+    for (const item of this.animated) (item as { setQuality?: (tier: QualityPreset) => void }).setQuality?.(tier);
+    if (typeof document !== 'undefined') document.documentElement.dataset.quality = tier;
+  }
+
+  /** What the governor sees and does, for the frame-rate read-out and for measurements. */
+  getFrameStats(): { ratio: number; width: number; height: number; frameMs: number | null; gpuMs: number | null; bound: FrameBound; gpuTimer: boolean } {
+    const { width, height } = this.renderer.domElement;
+    const { frameMs, gpuMs, bound } = this.governor;
+    return { ratio: this.effectiveRatio(), width, height, frameMs, gpuMs, bound, gpuTimer: this.gpuTimer !== null };
   }
 
   setContextLostHandler(cb: ((lost: boolean) => void) | null): void {
@@ -6522,6 +6313,8 @@ export class TempleEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.contextLostHandler = null;
+    this.gpuTimer?.dispose();
+    this.gpuTimer = null;
     this.streaks.dispose();
     this.dustSprites?.removeFromParent();
     this.dustSprites?.geometry.dispose();

@@ -633,7 +633,11 @@ function clip(box: THREE.Box3, plane: THREE.Plane): void {
 
 /** One depth draw for fixed, indexed outlines in the same coordinate system.
  * Keep each original as the visibility anchor, including its parent switches.
- * Only the index stream changes, and only when a different subset is needed. */
+ * Only the index stream changes, and only when a different subset is needed.
+ *
+ * The far sun map and the near cascade ('high' and 'ultra') need different subsets, often in the same frame. Each has
+ * an index stream of its own. With one shared stream, every near redraw rewrote the subset of the far map and back
+ * again: two uploads each time, and `StaticShadowCache` saw a changed caster and never kept the standing walls. */
 type CompactShadows = (layer?: number) => void;
 const shadowBatches = new WeakMap<THREE.Mesh, CompactShadows>();
 
@@ -665,31 +669,70 @@ export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): voi
   let start = 0;
   const ranges = included.map(part => {
     const end = start + part.geometry.index!.count;
-    const range = { part, indices: source.subarray(start, end), active: true };
+    const range = { part, indices: source.subarray(start, end) };
     start = end;
     return range;
   });
+  const far: ShadowSubset = { index, active: ranges.map(() => true), count: index.count };
+  let near: ShadowSubset | null = null;
   shadowBatches.set(mesh, (layer = ON) => {
+    let subset = far;
+    if (layer !== ON) {
+      // Made on the first near redraw, so the tiers without a near cascade hold one stream.
+      near ??= {
+        index: new THREE.BufferAttribute(source.slice(), 1).setUsage(THREE.DynamicDrawUsage),
+        active: ranges.map(() => true),
+        count: source.length,
+      };
+      subset = near;
+    }
+    const { index: stream, active: was } = subset;
     let changed = false;
-    for (const range of ranges) {
-      const { part } = range;
+    for (let i = 0; i < ranges.length; i++) {
+      const { part } = ranges[i]!;
       const active = (part.layers.mask & layer) !== 0 && part.castShadow && standing(part);
       part.layers.mask &= ~layer;
-      if (range.active !== active) changed = true;
-      range.active = active;
+      if (was[i] !== active) changed = true;
+      was[i] = active;
     }
     if (changed) {
       let count = 0;
-      for (const range of ranges) {
-        if (!range.active) continue;
-        index.array.set(range.indices, count);
-        count += range.indices.length;
+      for (let i = 0; i < ranges.length; i++) {
+        if (!was[i]) continue;
+        const { indices } = ranges[i]!;
+        stream.array.set(indices, count);
+        count += indices.length;
       }
-      geometry.setDrawRange(0, count);
-      index.needsUpdate = true;
+      subset.count = count;
+      stream.needsUpdate = true;
     }
-    mesh.layers.mask = geometry.drawRange.count ? layer : OFF;
+    if (geometry.index !== stream) geometry.setIndex(stream);
+    geometry.setDrawRange(0, subset.count);
+    mesh.layers.mask = subset.count ? layer : OFF;
   });
+}
+
+/** The parts of a shadow batch that one shadow map draws. */
+interface ShadowSubset {
+  readonly index: THREE.BufferAttribute;
+  /** One flag for each part, as in the stream now. */
+  readonly active: boolean[];
+  count: number;
+}
+
+/**
+ * Coarser shapes for the far sun map. One of its texels covers 9 to 14 cm of the ground, so a head is two texels wide,
+ * and its 960 triangles leave the same shade as 100. The picture and the near cascade keep the mesh's own shape.
+ */
+const farShadowShapes = new Map<THREE.Mesh, () => THREE.BufferGeometry>();
+
+/**
+ * Draw `mesh` into the far sun map with the geometry that `shape` gives. An instanced mesh keeps its places.
+ * Returns the function that takes it back: call it when the mesh is disposed.
+ */
+export function lendFarShadowShape(mesh: THREE.Mesh, shape: () => THREE.BufferGeometry): () => void {
+  farShadowShapes.set(mesh, shape);
+  return () => { farShadowShapes.delete(mesh); };
 }
 
 interface RootGroup {
@@ -721,6 +764,8 @@ export class VisibilitySet {
   private readonly boundMaps = new WeakSet<THREE.WebGLShadowMap>();
   private readonly stripped = new WeakSet<THREE.Mesh>();
   private readonly mixed = new Map<THREE.InstancedMesh, THREE.InstancedMesh>();
+  /** The own geometry of each mesh that has its shape for the far sun map on, for the time of that one draw. */
+  private readonly reshaped = new Map<THREE.Mesh, THREE.BufferGeometry>();
   private readonly portalGraph = new PortalVisibilityGraph();
   private cellMask = ALL_CELLS_MASK;
   private exitCell = 0;
@@ -917,6 +962,8 @@ export class VisibilitySet {
   }
 
   private restoreLayers(): void {
+    for (const [mesh, own] of this.reshaped) mesh.geometry = own;
+    this.reshaped.clear();
     for (const { shadowBatch } of this.groups) if (shadowBatch) shadowBatch.mesh.layers.mask = OFF;
     for (const [mesh, proxy] of this.mixed) {
       const index = mesh.children.indexOf(proxy);
@@ -1969,6 +2016,11 @@ export class VisibilitySet {
   }
 
   private showCasters(): void {
+    for (const [mesh, shape] of farShadowShapes) {
+      if (!mesh.castShadow || !mesh.visible || this.reshaped.has(mesh)) continue;
+      this.reshaped.set(mesh, mesh.geometry);
+      mesh.geometry = shape();
+    }
     const { items } = this;
     if (this.probeOverride) {
       for (let i = 0; i < items.length; i++) {

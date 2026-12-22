@@ -278,6 +278,8 @@ function createPostProcessing(
   function createPipeline(withContact: boolean, withUltra: boolean) {
     // Keep 4x MSAA + FXAA on Ultra by default so skinned heroes & instanced walkers never leave temporal ghost trails
     // (Three.js velocity MRT lacks skeletal/instanced motion vectors). Opt into TRAANode explicitly via `?traa=1`.
+    // `sceneSamples` takes 2 samples above 4.2 megapixels on WebGL2. WebGPU offers 1 or 4 and nothing between, and 1
+    // would show steps on every parapet, so it stays at 4 here.
     const enableTraa = withUltra && useTraa;
     const scenePass = pass(scene, camera, { samples: enableTraa ? 0 : 4 });
     if (withUltra) {

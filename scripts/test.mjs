@@ -2555,19 +2555,20 @@ async function checkPass20(vite) {
   }
   console.log('  PASS  tslShaders.ts & shaders.ts WebGPU 5-wave/tbNet caustics parity + TB_NO_POINT_LIGHTS');
 
-  // 3. scene.ts: ContactShadePass FrontSide, self-contained r188 GTAO/contact pass, incremental trackObject, setMountShadowMode, 6.0 s skyBaker
+  // 3. scene.ts: self-contained r188 GTAO/contact pass on the shared scene depth, setMountShadowMode, 6.0 s skyBaker
   const sceneSrc = read('src/engine/scene.ts');
-  assert.ok(sceneSrc.includes('this.normalMaterial.side = THREE.FrontSide;'),
-    'ContactShadePass normalMaterial must use THREE.FrontSide');
+  const contactSrc = sceneSrc.slice(sceneSrc.indexOf('class ContactShadePass extends Pass'), sceneSrc.indexOf('export type QualityPreset'));
+  assert.ok(contactSrc.length > 1000 && !/\.render\(this\.scene|overrideMaterial|MeshNormalMaterial/.test(contactSrc),
+    'ContactShadePass must read the depth of the scene pass and never draw the scene a second time');
   assert.ok(sceneSrc.includes('class ContactShadePass extends Pass') && sceneSrc.includes('uSamples'),
     'ContactShadePass must extend Pass directly with r188 self-contained GTAO & contact shadow raymarch');
-  assert.ok(sceneSrc.includes('trackObject(object: THREE.Object3D): void') && sceneSrc.includes('this.contactPass?.trackObject(part);'),
-    'ContactShadePass must use incremental trackObject registration');
+  assert.ok(sceneSrc.includes('trackObject(object: THREE.Object3D): void') && sceneSrc.includes('this.particlePass?.trackObject(part);'),
+    'ParticleRenderPass must use incremental trackObject registration');
   assert.ok(sceneSrc.includes('setMountShadowMode(mode: MountTerrainMode): void'),
     'TempleEngine must expose setMountShadowMode');
   assert.ok(sceneSrc.includes('Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0'),
     'Live skyBaker refresh cadence must be 6.0 s');
-  console.log('  PASS  scene.ts ContactShadePass FrontSide/8-tap/trackObject, setMountShadowMode & 6.0 s skyBaker');
+  console.log('  PASS  scene.ts ContactShadePass shared depth/8-tap, setMountShadowMode & 6.0 s skyBaker');
 
   // 4. jerusalemCity.ts & templeEras.ts: Shiloach Pool, Azarah Amah & Beis HaMoked Mikveh use createPropheticWaterMaterial
   const citySrc = read('src/builders/jerusalemCity.ts');
@@ -3763,17 +3764,17 @@ async function checkSafariMemoryFixes() {
     'TempleEngine must implement pauseGpu/resumeGpu and guard render() while paused');
   console.log('  PASS  rAF-coalesced resize & visibilitychange rAF pause / GPU shedding');
 
-  // 4. ContactShadePass untrack/prune & roomLights cleanup (no dead PointLight 'dispose' listener)
+  // 4. ParticleRenderPass untrack & roomLights cleanup (no dead PointLight 'dispose' listener)
   assert.ok(sceneSrc.includes('untrackObject(root: THREE.Object3D): void')
-    && sceneSrc.includes('this.isConnected(object)'),
-    'ContactShadePass must untrack removed subtrees and prune disconnected entries');
+    && sceneSrc.includes('this.particlePass?.untrackObject(part);'),
+    'ParticleRenderPass must untrack removed subtrees');
   assert.ok(sceneSrc.includes("part.addEventListener('childremoved', this.onPartRemoved);")
     && sceneSrc.includes('private release(part: THREE.Object3D): void')
     && sceneSrc.includes('private pruneRoomLights(): void'),
-    'TempleEngine must clean up listeners, contactPass, and roomLights on subtree removal');
+    'TempleEngine must clean up listeners, particlePass, and roomLights on subtree removal');
   assert.ok(!sceneSrc.includes("light.addEventListener('dispose'"),
     'roomLights must not rely on non-existent Three.js r187 PointLight dispose events');
-  console.log('  PASS  ContactShadePass untrack/prune & roomLights removal cleanup');
+  console.log('  PASS  ParticleRenderPass untrack & roomLights removal cleanup');
 
   // 5. Keilim Studio clean disposal on close (no parked vessel/buffers/programs)
   const closeFn = mainSrc.match(/const closeKeilimStudio = \(\): void => \{[\s\S]*?\n  \};/);
@@ -5321,21 +5322,12 @@ async function checkPass43(vite) {
   console.log('\nPass #43 Perf Round 10, Festival/Chamber Staging Fixes, Sources 57.6cm Note, stageCount Wrap & Bayis Shlishi Living Dress');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-  // 1. scene.ts: ContactShadePass skips NON_CONTACT_NAMES & Safari 3e8c280 guards stay intact
+  // 1. scene.ts: Safari 3e8c280 guards stay intact
   const sceneSrc = read('src/engine/scene.ts');
-  for (const name of ['sky', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces']) {
-    assert.ok(sceneSrc.includes(`'${name}'`), `scene.ts NON_CONTACT_NAMES must include '${name}'`);
-  }
-  assert.ok(
-    sceneSrc.includes('const NON_CONTACT_NAMES: ReadonlySet<string>')
-    && (sceneSrc.includes('NON_CONTACT_NAMES.has(object.name)') || sceneSrc.includes('NON_CONTACT_NAMES.has(name)'))
-    && sceneSrc.includes('isNonContactObject(object)'),
-    'scene.ts ContactShadePass must cull NON_CONTACT_NAMES roots',
-  );
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
   }
-  console.log('  PASS  scene.ts ContactShadePass NON_CONTACT_NAMES & Safari 3e8c280 guards verified');
+  console.log('  PASS  scene.ts Safari 3e8c280 guards verified');
 
   // 2. Perf Round 10/11: templeArchitecture.ts, shaders.ts, existingPlatform.ts, sacredVessels.ts, kohanim.ts
   const archSrc = read('src/builders/templeArchitecture.ts');
@@ -5600,20 +5592,17 @@ async function checkPass44(_vite) {
   );
   console.log('  PASS  hud.ts, main.css & flythrough.ts a11y/reduced-motion/night-hint verified');
 
-  // 5. scene.ts: 192x96 polar terrain grid, NON_CONTACT_NAMES, Safari 3e8c280 guards
+  // 5. scene.ts: 192x96 polar terrain grid, Safari 3e8c280 guards
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
     sceneSrc.includes('const TERRAIN_AROUND = 192;')
     && sceneSrc.includes('const TERRAIN_RINGS = 96;'),
     'scene.ts must use 192x96 polar terrain grid'
   );
-  for (const name of ['sky', 'ground', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces', 'distant-figures-batch', 'olives-near', 'olives-far', 'cypress-near', 'cypress-far', 'outcrops']) {
-    assert.ok(sceneSrc.includes(`'${name}'`), `scene.ts NON_CONTACT_NAMES must include '${name}'`);
-  }
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
   }
-  console.log('  PASS  scene.ts 192x96 terrain, NON_CONTACT_NAMES & Safari 3e8c280 guards verified');
+  console.log('  PASS  scene.ts 192x96 terrain & Safari 3e8c280 guards verified');
 
   // 6. templeArchitecture.ts: collar beads gated by gilded, outer distant columns start at coarse[0]
   const archSrc = read('src/builders/templeArchitecture.ts');
@@ -6797,19 +6786,18 @@ async function checkPass53(vite) {
   assert.equal((keilimSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'keilimInspector.ts must add zero PointLights');
   console.log('  PASS  keilimInspector.ts tzitzCord, trumpetSilver & kalpi_collar warm wood clone (TB_NO_POINT_LIGHTS)');
 
-  // 6. scene.ts: ContactShadePass non-contact & distance prepass culling, zero added PointLights, Safari guards intact
+  // 6. scene.ts: contact shade limited to CONTACT_BOX, zero added PointLights, Safari guards intact
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
-    sceneSrc.includes('function isNonContactObject(')
-      && sceneSrc.includes('private readonly cachedCullable: THREE.Mesh[] = [];')
-      && sceneSrc.includes('CONTACT_BOX_PADDED')
+    sceneSrc.includes('uClipMin: { value: CONTACT_BOX.min.clone() }')
+      && sceneSrc.includes('bool inBox = all(greaterThanEqual(wHere, uClipMin))')
       && sceneSrc.includes('const isWebKit =')
       && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
       && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
-    'scene.ts ContactShadePass must include cachedCullable & isNonContactObject while keeping Safari guards intact',
+    'scene.ts ContactShadePass must shade only inside CONTACT_BOX while keeping Safari guards intact',
   );
   assert.equal((sceneSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'scene.ts must add zero PointLights');
-  console.log('  PASS  scene.ts ContactShadePass culling, zero PointLights & Safari guards intact');
+  console.log('  PASS  scene.ts ContactShadePass bounds, zero PointLights & Safari guards intact');
 
   // 7. changelog.ts documents Pass #53 user-facing highlights cleanly (EN + 100% pure Hebrew, no Pass # prefix)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
@@ -6925,13 +6913,6 @@ async function checkPass54(vite) {
     'templeEras.ts must have continuous southWall cut, ringOuter = bayPitch / 2 + 0.002, colsPerRow = 40 (162 total), and reach = 8.2 * SQRT1_2',
   );
   console.log('  PASS  templeEras.ts southWall cut, Triple Gate ringOuter, 162-col Royal Stoa & Yam reach');
-
-  // 6. scene.ts 'palm' in NON_CONTACT_NAMES
-  const sceneSrc = read('src/engine/scene.ts');
-  const nonContactBlock = sceneSrc.match(/const NON_CONTACT_NAMES:[\s\S]*?\n\]\);/);
-  assert.ok(nonContactBlock && nonContactBlock[0].includes("'palm',"),
-    "scene.ts NON_CONTACT_NAMES must include 'palm'");
-  console.log("  PASS  scene.ts 'palm' in NON_CONTACT_NAMES");
 
   // 7. changelog.ts documents Pass #54 user-facing highlights cleanly (EN + 100% pure Hebrew, no Pass # prefix)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
@@ -7356,18 +7337,15 @@ async function checkPass58(vite) {
   );
   console.log('  PASS  jerusalemCity.ts & tslShaders.ts night window thresholds matched (0.83, 70.0, 1.8, 0.82)');
 
-  // 4. scene.ts: GOLDEN_HOUR keyframe at 17.4 & 'existing-herodian-walls' removed from NON_CONTACT_NAMES
+  // 4. scene.ts: GOLDEN_HOUR keyframe at 17.4
   const sceneSrc = read('src/engine/scene.ts');
-  const nonContactBlock = sceneSrc.match(/const NON_CONTACT_NAMES: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/);
-  assert.ok(nonContactBlock, 'Could not locate NON_CONTACT_NAMES in scene.ts');
   assert.ok(
     sceneSrc.includes('const GOLDEN_HOUR: Preset = {')
       && sceneSrc.includes("[17.4, 'golden_hour']")
-      && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, golden_hour: GOLDEN_HOUR, deep_night: DEEP_NIGHT };')
-      && !nonContactBlock[1].includes("'existing-herodian-walls'"),
-    'scene.ts missing GOLDEN_HOUR at 17.4 or still excludes existing-herodian-walls in NON_CONTACT_NAMES',
+      && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, golden_hour: GOLDEN_HOUR, deep_night: DEEP_NIGHT };'),
+    'scene.ts missing GOLDEN_HOUR at 17.4',
   );
-  console.log("  PASS  scene.ts GOLDEN_HOUR keyframe at 17.4 & 'existing-herodian-walls' removed from NON_CONTACT_NAMES");
+  console.log("  PASS  scene.ts GOLDEN_HOUR keyframe at 17.4");
 
   // 5. main.ts: isNight excludes || engine.timeOfDay === 'twilight' & calls materials.evictUnusedTiles(engine.scene)
   const mainSrc = read('src/main.ts');
@@ -8304,12 +8282,10 @@ async function checkPass59(vite) {
       && sceneSrc.includes('polarGridHeight(grade, x, z, 1)')
       && sceneSrc.includes('polarGridHeight(grade, x, z, 2)')
       && sceneSrc.includes('export function onTerrainGradeChange(')
-      && sceneSrc.includes('for (const notify of gradeListeners) notify();')
-      && !sceneSrc.includes('Herodian exterior walls, far figures, and subterranean sconces outside CONTACT_BOX')
-      && sceneSrc.includes('Distant city, hillside terrain/scatter, far figures, and subterranean sconces outside CONTACT_BOX'),
-    'src/engine/scene.ts missing gradedTerrainHeightAt, polarGridHeight (stride 1 & 2), onTerrainGradeChange, or cleaned ContactShadePass comment',
+      && sceneSrc.includes('for (const notify of gradeListeners) notify();'),
+    'src/engine/scene.ts missing gradedTerrainHeightAt, polarGridHeight (stride 1 & 2) or onTerrainGradeChange',
   );
-  console.log('  PASS  scene.ts gradedTerrainHeightAt, polarGridHeight, onTerrainGradeChange & cleaned AO comment verified');
+  console.log('  PASS  scene.ts gradedTerrainHeightAt, polarGridHeight & onTerrainGradeChange verified');
 
   // 4. src/builders/templeArchitecture.ts: reseatOuterStream, gradedTerrainHeightAt in buildStream, kevesh-east-night-fire-glow & ulamWater
   const archSrc = read('src/builders/templeArchitecture.ts');
@@ -9791,16 +9767,6 @@ async function checkPass70(vite) {
   );
   console.log('  PASS  sacredVessels.ts coalesceHeroAndShelfSections & NEVER_COALESCE_SECTIONS');
 
-  // 5. scene.ts: FILIGREE_NON_CONTACT_NAMES / isFiligreeNonContact in ContactShadePass
-  const sceneSrc = read('src/engine/scene.ts');
-  assert.ok(
-    sceneSrc.includes('const FILIGREE_NON_CONTACT_NAMES: ReadonlySet<string>')
-      && sceneSrc.includes('function isFiligreeNonContact(object: THREE.Object3D): boolean')
-      && sceneSrc.includes('if (isNonContactObject(object) || isFiligreeNonContact(object))'),
-    'scene.ts ContactShadePass must filter filigree via FILIGREE_NON_CONTACT_NAMES / isFiligreeNonContact()',
-  );
-  console.log('  PASS  scene.ts ContactShadePass filigree exclusion');
-
   // 6. templeEras.ts: chamber() cutaway coping c ± 2.0 & jambHigh = Math.min(high, tall)
   const erasSrc = read('src/builders/templeEras.ts');
   const chamberSrc = functionSource(erasSrc, 'chamber');
@@ -10153,14 +10119,7 @@ async function checkPass72(vite) {
       && erasSrc.includes('w.m = interiorMats;\n    try {\n      beisHaMoked(w, wallTop, lv.kohanim);'),
     'templeEras.ts missing Workshop.noPointLights or buildSheni exterior clones preserving beisHaMoked interiorMats',
   );
-  const sceneSrc = read('src/engine/scene.ts');
-  assert.ok(
-    sceneSrc.includes("'era-courtyardPavement-far_ws',")
-      && sceneSrc.includes("'soreg-posts',")
-      && sceneSrc.includes("'Nanasim and Ankalios',"),
-    'scene.ts NON_CONTACT_NAMES missing Pass #72 exterior cull entries',
-  );
-  console.log('  PASS  templeEras.ts noPointLights & scene.ts NON_CONTACT_NAMES');
+  console.log('  PASS  templeEras.ts noPointLights');
 }
 
 async function checkPass73(vite) {
@@ -10243,7 +10202,7 @@ async function checkPass73(vite) {
   assert.deepStrictEqual(sukSteps[3].spawnAmos, [-18, 26.5]);
   console.log('  PASS  playthroughWorldData.ts bayis_shlishi routes & cameras (all 5 playthroughs)');
 
-  // 5. templeEras.ts & scene.ts: early 4 eras exterior noPointLights, stripPointLights, NON_CONTACT_NAMES, retaining-walls/platform-deck TB_NO_POINT_LIGHTS
+  // 5. templeEras.ts & scene.ts: early 4 eras exterior noPointLights, stripPointLights, retaining-walls/platform-deck TB_NO_POINT_LIGHTS
   const erasSrc = read('src/builders/templeEras.ts');
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
@@ -10260,16 +10219,10 @@ async function checkPass73(vite) {
   );
   assert.ok(
     sceneSrc.includes("stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };")
-      && sceneSrc.includes("deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };")
-      && sceneSrc.includes("'houses of the town',")
-      && sceneSrc.includes("'camp of the Levi\\'im',")
-      && sceneSrc.includes("'ezra-beam-ends',")
-      && sceneSrc.includes("'yatzia-beam-ends',")
-      && sceneSrc.includes("'moriah-bedrock',")
-      && sceneSrc.includes("'chutHaSikra',"),
-    'scene.ts missing Pass #73 retaining-walls/platform-deck TB_NO_POINT_LIGHTS or NON_CONTACT_NAMES entries',
+      && sceneSrc.includes("deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };"),
+    'scene.ts missing Pass #73 retaining-walls/platform-deck TB_NO_POINT_LIGHTS',
   );
-  console.log('  PASS  templeEras.ts early-4-era noPointLights/stripPointLights & scene.ts TB_NO_POINT_LIGHTS/NON_CONTACT_NAMES');
+  console.log('  PASS  templeEras.ts early-4-era noPointLights/stripPointLights & scene.ts TB_NO_POINT_LIGHTS');
 
   // 6. main.css, base.css & index.html: SW focus outline, skip-link, tabindex="-1", synced description & og:image:alt
   const mainCss = read('src/styles/main.css');
@@ -13158,7 +13111,6 @@ async function checkJudeanLandscapeWave1(vite) {
     ['maquis-scrub', 'judean_maquis_scrub_sculpt'], ['terrace-grass', 'judean_tussock_grass_sculpt'],
   ]) {
     assert.ok(sceneSrc.includes(`'${node}': ['${asset}', `), `scene.ts landscapeSculpts must map ${node} to ${asset}`);
-    assert.ok(sceneSrc.includes(`'${node}',`), `scene.ts NON_CONTACT_NAMES must include '${node}'`);
   }
   assert.ok(sceneSrc.includes("ledges.userData.sculptAsset = 'judean_bedrock_ledge_sculpt'"), 'scene.ts must tag moriah-bedrock ledges');
   assert.ok(
@@ -13886,6 +13838,7 @@ async function main() {
     await checkPass140Wave6Shittos(vite);
     await checkPass141Wave7FinalShittos(vite);
     await checkPass128DesktopPerf(vite);
+    await checkFrameGovernorAndLeanTiers(vite);
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
@@ -18873,7 +18826,8 @@ async function checkPass128DesktopPerf(vite) {
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
     sceneSrc.includes('const DESKTOP_GOVERNOR_FLOOR = 0.65;')
-      && !sceneSrc.includes('if (!this.isTouchDevice && base <= 1.5) return;'),
+      && !sceneSrc.includes('if (!this.isTouchDevice && base <= 1.5) return;')
+      && read('src/engine/frameGovernor.ts').includes('const sampleDt = Math.min(dt, 250);'),
     'scene.ts must lower DESKTOP_GOVERNOR_FLOOR to 0.65 and remove the base <= 1.5 governor early return',
   );
   assert.ok(
@@ -18898,10 +18852,9 @@ async function checkPass128DesktopPerf(vite) {
   assert.ok(
     sceneSrc.includes('function isIntegratedDesktopGpu(')
       && sceneSrc.includes('export function isLowVramOrIntegratedGpuName(')
-      && sceneSrc.includes('const sampleDt = Math.min(dt, 250);')
       && sceneSrc.includes('SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;')
       && sceneSrc.includes('SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;'),
-    'scene.ts must auto-tier integrated & <=4 GB laptop GPUs to medium, clamp slow governor frames, and toggle pomScale/groundDetail on fast presets',
+    'scene.ts must auto-tier integrated & <=4 GB laptop GPUs to medium, and toggle pomScale/groundDetail on fast presets',
   );
   const { isLowVramOrIntegratedGpuName } = await vite.ssrLoadModule('/src/engine/scene.ts');
   for (const lowName of ['', 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)', 'ANGLE (NVIDIA, NVIDIA RTX A500 Laptop GPU Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 2050 Direct3D11)', 'ANGLE (NVIDIA, NVIDIA T550 Laptop GPU Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Direct3D11)']) {
@@ -18947,6 +18900,425 @@ async function checkPass128DesktopPerf(vite) {
     'main.css must disable backdrop-filter on low/ultra_low and main.ts must sync dataset.quality',
   );
   console.log('  PASS  Pass #128: desktop & low-tier performance guards verified');
+}
+
+async function checkFrameGovernorAndLeanTiers(vite) {
+  console.log('\nFrame governor, GPU timer, draw order, hidden subtrees, shadow streams, and the look of the lean tiers');
+  const THREE = await import('three');
+  const gov = await vite.ssrLoadModule('/src/engine/frameGovernor.ts');
+  const { FrameGovernor, GpuFrameTimer, classifyFrame, sceneSamples, MSAA_FULL_PIXELS } = gov;
+
+  // 1. What holds a frame up.
+  assert.equal(classifyFrame(30, null), 'unknown', 'Without a GPU time nobody can tell');
+  assert.equal(classifyFrame(30, 27), 'gpu');
+  assert.equal(classifyFrame(30, 6), 'cpu');
+  assert.equal(classifyFrame(30, 18), 'unknown', 'Between the two shares both matter');
+
+  /** Draw for `seconds` at `ms` per frame. `gpu` is the GPU time of a frame at the ratio in use, or null. */
+  const drive = (governor, clock, { seconds, ms, gpu = null, moving = true, base = 1, floor = 0.65, canStepTier = true }) => {
+    const actions = [];
+    for (const until = clock.now + seconds * 1000; clock.now < until;) {
+      const ratio = governor.ratio ?? base;
+      clock.now += typeof ms === 'function' ? ms(ratio) : ms;
+      if (gpu) governor.noteGpu(gpu(ratio));
+      const action = governor.noteFrame(clock.now, moving, { base, floor, canStepTier });
+      if (action.kind !== 'none') actions.push({ ...action, at: clock.now });
+      if (action.kind === 'tier') break;
+    }
+    return actions;
+  };
+
+  // 2. A GPU that is too slow: the ratio goes down in small steps until the frame fits, and the tier stays.
+  {
+    const governor = new FrameGovernor();
+    const gpu = (ratio) => 32 * ratio ** 2;
+    const actions = drive(governor, { now: 1000 }, { seconds: 40, ms: (r) => Math.max(16.7, gpu(r) + 1), gpu });
+    assert.ok(actions.length > 0 && actions.every(({ kind }) => kind === 'ratio'), 'A GPU-bound view changes its resolution before its tier');
+    let from = 1;
+    for (const { ratio } of actions.filter((a) => a.ratio !== null)) {
+      assert.ok(from - ratio <= 0.25 + 1e-9, `One step may take at most 0.25 off, not ${from - ratio}`);
+      from = ratio;
+    }
+    assert.ok(governor.ratio >= 0.65 && governor.ratio < 1);
+    assert.ok(gpu(governor.ratio) < 28, 'The size it settles on is no longer slow');
+    for (let i = 1; i < actions.length; i++) assert.ok(actions[i].at - actions[i - 1].at >= 2500, 'Two steps lie at least 2.5 s apart');
+  }
+
+  // 3. A slow script with an idle GPU keeps every pixel. After eight seconds far below par a tier with fewer draws takes over.
+  {
+    const governor = new FrameGovernor();
+    assert.deepEqual(drive(governor, { now: 1000 }, { seconds: 30, ms: 40, gpu: () => 5 }), [], 'A CPU-bound view at 25 fps keeps its resolution and its tier');
+    assert.equal(governor.ratio, null);
+    assert.equal(governor.bound, 'cpu');
+    const clock = { now: 1000 };
+    const slow = drive(new FrameGovernor(), clock, { seconds: 30, ms: 80, gpu: () => 5 });
+    assert.deepEqual(slow.map(({ kind }) => kind), ['tier']);
+    assert.ok(slow[0].at >= 9000, 'One stall is no reason to leave the tier');
+    assert.deepEqual(drive(new FrameGovernor(), { now: 1000 }, { seconds: 30, ms: 80, gpu: () => 5, canStepTier: false }), [], 'A tier that the viewer chose stays');
+  }
+
+  // 4. Without the timer the frame time decides: down to the floor, and then one tier down.
+  {
+    const governor = new FrameGovernor();
+    const actions = drive(governor, { now: 1000 }, { seconds: 60, ms: 90 });
+    assert.equal(actions.at(-1).kind, 'tier');
+    const ratios = actions.slice(0, -1).map(({ ratio }) => ratio);
+    assert.ok(ratios.length >= 2 && ratios.at(-1) === 0.65, `The resolution goes down to the floor first: ${ratios}`);
+    assert.ok(ratios.every((r, i) => i === 0 || r < ratios[i - 1]));
+    const locked = drive(new FrameGovernor(), { now: 1000 }, { seconds: 60, ms: 90, canStepTier: false });
+    assert.ok(locked.length > 0 && locked.every(({ kind }) => kind === 'ratio'), 'A tier that the viewer chose stays');
+  }
+
+  // 5. HiDPI detail gives way to a steady 60 Hz, but a mild delay never goes below one pixel per CSS pixel.
+  {
+    const governor = new FrameGovernor();
+    drive(governor, { now: 1000 }, { seconds: 60, ms: 24, gpu: () => 22, base: 1.5 });
+    assert.equal(governor.ratio, 1);
+    assert.deepEqual(drive(new FrameGovernor(), { now: 1000 }, { seconds: 30, ms: 24, base: 1.5 }), [], 'Without a GPU time 24 ms is no reason to act');
+  }
+
+  // 6. Back up once there is room, and not while the measured GPU time rules it out.
+  {
+    const governor = new FrameGovernor();
+    const clock = { now: 1000 };
+    drive(governor, clock, { seconds: 5, ms: 36 });
+    assert.ok(governor.ratio < 1);
+    const low = governor.ratio;
+    drive(governor, clock, { seconds: 15, ms: 16.7, gpu: () => 13.5 });
+    assert.equal(governor.ratio, low, 'More pixels would not fit in the budget');
+    drive(governor, clock, { seconds: 60, ms: 16.7, gpu: () => 4 });
+    assert.equal(governor.ratio, null, 'A fast view returns to the ratio of the preset');
+  }
+
+  // 7. Static frames, a hidden tab and a new choice of quality.
+  {
+    const governor = new FrameGovernor();
+    assert.deepEqual(drive(governor, { now: 1000 }, { seconds: 60, ms: 120, moving: false }), [], 'A paced static view says nothing about speed');
+    assert.equal(governor.frameMs, null);
+    drive(governor, { now: 1000 }, { seconds: 8, ms: 60 });
+    assert.ok(governor.ratio !== null);
+    governor.reset();
+    assert.deepEqual([governor.ratio, governor.frameMs, governor.gpuMs], [null, null, null]);
+    governor.noteFrame(1000, true, { base: 1, floor: 0.65, canStepTier: true });
+    governor.noteFrame(9000, true, { base: 1, floor: 0.65, canStepTier: true });
+    assert.equal(governor.frameMs, null, 'A gap of eight seconds is a hidden tab and not a slow frame');
+  }
+
+  // 8. The timer polls, drops what it cannot trust, and gives every query back.
+  {
+    const EXT = { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 };
+    const context = (ext = EXT) => {
+      const gl = {
+        QUERY_RESULT: 10, QUERY_RESULT_AVAILABLE: 11, CURRENT_QUERY: 12,
+        live: new Set(), open: null, foreign: null, disjoint: false, begun: 0,
+        getExtension: () => ext,
+        createQuery: () => { const q = { ready: false, ns: 0 }; gl.live.add(q); return q; },
+        deleteQuery: (q) => { gl.live.delete(q); },
+        beginQuery: (_, q) => { assert.equal(gl.open, null, 'Only one query may be open'); gl.open = q; q.ready = false; gl.begun++; },
+        endQuery: () => { assert.ok(gl.open); gl.open = null; },
+        getQuery: () => gl.foreign ?? gl.open,
+        getQueryParameter: (q, name) => {
+          if (name === 11) return q.ready;
+          assert.ok(q.ready, 'Asking for a result that is not there would stall the frame');
+          return q.ns;
+        },
+        getParameter: () => { const was = gl.disjoint; gl.disjoint = false; return was; },
+      };
+      return gl;
+    };
+    const frames = (timer, count) => { for (let i = 0; i < count; i++) { timer.begin(); timer.end(); } };
+    const taken = [];
+    const take = (ms) => taken.push(ms);
+    const finish = (gl, ns) => { for (const q of gl.live) { q.ready = true; q.ns = ns; } };
+
+    const none = context(null);
+    const off = new GpuFrameTimer(none);
+    assert.equal(off.supported, false);
+    frames(off, 10);
+    off.poll(take);
+    off.dispose();
+    assert.equal(none.begun, 0, 'Without the extension there is no GL call');
+    const throws = context();
+    throws.getExtension = () => { throw new Error('blocked'); };
+    assert.equal(new GpuFrameTimer(throws).supported, false);
+
+    const gl = context();
+    const timer = new GpuFrameTimer(gl);
+    assert.equal(timer.supported, true);
+    frames(timer, 4);
+    assert.equal(gl.begun, 2, 'Every second frame is measured');
+    timer.poll(take);
+    assert.deepEqual(taken, [], 'No result yet, and no waiting for one');
+    finish(gl, 7_500_000);
+    timer.poll(take);
+    assert.deepEqual(taken.splice(0), [7.5, 7.5]);
+
+    frames(timer, 40);
+    assert.ok(gl.live.size <= 4, 'A slow driver never makes the queue grow');
+    finish(gl, 9e6);
+    timer.invalidate();
+    timer.poll(take);
+    assert.deepEqual(taken, [], 'Times of the size before do not count');
+    frames(timer, 2);
+    finish(gl, 9e6);
+    gl.disjoint = true;
+    timer.poll(take);
+    assert.deepEqual(taken, [], 'A disjoint GPU clock makes the times worthless');
+
+    const { begun } = gl;
+    gl.foreign = {};
+    frames(timer, 6);
+    assert.equal(gl.begun, begun, 'A profiler that has a query open keeps it');
+    gl.foreign = null;
+    frames(timer, 4);
+    timer.dispose();
+    assert.equal(gl.live.size, 0, 'Each query is deleted');
+  }
+
+  // 9. How large a picture each tier draws, and with how many samples.
+  const { pixelRatioFor, toneProfileFor, aerialHaze } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  {
+    const at = (preset, width, height, device, more = {}) => pixelRatioFor(preset, { device, width, height, touch: false, webkit: false, ...more });
+    for (const preset of ['ultra_low', 'low', 'medium', 'high', 'ultra']) {
+      for (const [w, h, device] of [[1920, 1080, 1], [2560, 1440, 1], [1920, 1080, 2], [3840, 2160, 1], [3840, 2160, 2]]) {
+        const ratio = at(preset, w, h, device);
+        const budget = { ultra_low: 1e6, low: 1.6e6, medium: 2.5e6, high: 3_686_400, ultra: 8.3e6 }[preset];
+        assert.ok(ratio <= device && (w * h * ratio ** 2 <= budget * 1.001 || ratio === 0.55 || ratio === 0.65), `${preset} ${w}x${h}@${device}: ${ratio}`);
+      }
+    }
+    assert.equal(at('high', 1280, 720, 2), 1.5);
+    assert.equal(at('medium', 1280, 720, 2), 1.25);
+    assert.equal(at('ultra', 1280, 720, 2), 2);
+    assert.equal(at('high', 1920, 1080, 1), 1, 'A plain 1080p display keeps each of its pixels');
+    assert.equal(at('high', 390, 844, 3, { touch: true }), 1.5);
+    assert.equal(at('high', 3840, 2160, 2, { fixed: 1 }), 1, 'A fixed ratio ignores the size of the display');
+    assert.equal(at('high', 3840, 2160, 2, { fixed: 1.75 }), 1.75, 'A fixed ratio ignores the desktop ceiling');
+
+    assert.equal(sceneSamples(1920 * 1080), 4);
+    assert.equal(sceneSamples(2560 * 1440), 4, '1440p keeps 4 samples');
+    assert.equal(sceneSamples(MSAA_FULL_PIXELS + 1), 2);
+    assert.equal(sceneSamples(3840 * 2160, 0), 0, 'A target without MSAA stays without');
+  }
+  const sceneSrc = fs.readFileSync(path.join(ROOT, 'src/engine/scene.ts'), 'utf8');
+  assert.match(sceneSrc, /this\.governorEligible = !isCapture\(\) && options\.pixelRatio === undefined/, 'Captures and fixed ratios bypass the governor');
+  assert.match(sceneSrc, /createGpuTimer\(\): void \{\s*this\.gpuTimer = null;\s*if \(!this\.governorEligible \|\| this\.isTouchDevice/, 'Captures issue no GPU query');
+  const contact = sceneSrc.match(/\nclass ContactShadePass [\s\S]*?\n\}\n/)[0];
+  assert.ok(contact.includes('this.source.depthTexture') && !contact.includes('overrideMaterial') && !/renderer\.render\(/.test(contact),
+    'The contact shade reads the depth of the picture and never draws the scene a second time');
+
+  // 10. Opaque meshes: near before far, materials together within one step, and a wide floor after what stands on it.
+  {
+    const { compareOpaque, setOrderEye } = await vite.ssrLoadModule('/src/engine/opaqueOrder.ts');
+    const eye = new THREE.Vector3(100, 5, -40);
+    let next = 0;
+    /** A mesh whose centre is `away` metres from the eye, in a direction of its own. */
+    const item = (name, away, material, { radius = 0.1, scale = 1, renderOrder = 0, groupOrder = 0, materialVariant } = {}) => {
+      const id = next++;
+      const at = new THREE.Vector3(Math.sin(id), 0.2, Math.cos(id)).setLength(away).add(eye);
+      const center = new THREE.Vector3(3, 1, -2);
+      return {
+        name, id, z: 0, groupOrder, renderOrder, material: { id: material }, materialVariant,
+        geometry: { boundingSphere: new THREE.Sphere(center, radius) },
+        object: { matrixWorld: new THREE.Matrix4().compose(at.addScaledVector(center, -scale), new THREE.Quaternion(), new THREE.Vector3(scale, scale, scale)) },
+      };
+    };
+    const names = (...items) => { setOrderEye(eye); return items.sort(compareOpaque).map(({ name }) => name).join(' '); };
+    assert.equal(names(item('far', 200, 1), item('near', 5, 9)), 'near far', 'Depth comes before material');
+    assert.equal(names(item('a1', 2, 1), item('b', 3, 2), item('a2', 6, 1)), 'a1 a2 b', 'Neighbours of one material share its set-up');
+    assert.equal(names(item('plain', 2, 1, { materialVariant: 1 }), item('b', 1, 2), item('other', 1, 1, { materialVariant: 2 }), item('plain2', 9, 1, { materialVariant: 1 })), 'plain plain2 other b');
+    assert.equal(names(item('floor', 10, 1, { radius: 300 }), item('wall', 60, 2)), 'wall floor');
+    assert.equal(names(item('floor', 10, 1, { radius: 1, scale: 300 }), item('wall', 60, 2)), 'wall floor', 'The scale of the mesh counts');
+    assert.equal(names(item('late', 1, 1, { renderOrder: 2 }), item('first', 500, 1, { renderOrder: -1 })), 'first late');
+    assert.equal(names(item('late', 1, 1, { groupOrder: 1 }), item('first', 500, 1, { renderOrder: 5 })), 'first late');
+    // Three reuses its records, and the camera moves. A depth kept from another mesh or frame would spoil the order.
+    const reused = item('was near', 1, 1);
+    names(reused, item('x', 2, 1));
+    const { object } = item('', 400, 1);
+    Object.assign(reused, { name: 'now far', id: next++, object });
+    compareOpaque(reused, item('y', 2, 1));
+    const mid = item('mid', 100, 1);
+    assert.equal(names(reused, mid), 'mid now far');
+    eye.setFromMatrixPosition(object.matrixWorld);
+    assert.equal(names(mid, reused), 'now far mid', 'The order follows the camera');
+    // A sort needs a consistent order, whatever the input.
+    const many = Array.from({ length: 60 }, (_, i) => item(`m${i}`, (i * 37) % 90, i % 5, { radius: (i * 7) % 40 }));
+    many.push(item('empty', 3, 1, { radius: -1 }), { ...item('no sphere', 3, 1), geometry: null });
+    const order = names(...many);
+    assert.equal(names(...[...many].reverse()), order);
+    assert.match(sceneSrc, /setOpaqueSort\(compareOpaque\)/);
+    assert.match(sceneSrc, /setOrderEye\(eye\);\s*this\.gpuTimer\?\.begin\(\);/);
+  }
+
+  // 11. Hidden parts cost no matrix work, and nothing is ever shown with an old matrix.
+  {
+    const { updateFrameMatrices, forgetHiddenParts, HIDDEN_EVERY } = await vite.ssrLoadModule('/src/engine/frameMatrices.ts');
+    forgetHiddenParts();
+    const scene = new THREE.Scene();
+    const parent = new THREE.Group();
+    const hidden = new THREE.Group();
+    const leaf = new THREE.Object3D();
+    leaf.position.x = 1;
+    scene.add(parent.add(hidden.add(leaf)));
+    hidden.visible = false;
+    const x = () => leaf.matrixWorld.elements[12];
+    updateFrameMatrices(scene);
+    assert.equal(x(), 1, 'What is hidden from the start is worked out once');
+
+    let worked = 0;
+    const own = leaf.updateMatrix;
+    leaf.updateMatrix = function count() { worked++; own.call(this); };
+    for (let i = 0; i < HIDDEN_EVERY * 10; i++) updateFrameMatrices(scene);
+    assert.equal(worked, 10, `A hidden part is refreshed in every ${HIDDEN_EVERY}th frame only`);
+
+    // The parent moves while the child is hidden, and comes to rest. The first frame that shows the child has it right.
+    for (let wait = 0; wait < HIDDEN_EVERY; wait++) {
+      hidden.visible = false;
+      parent.position.x += 10;
+      for (let i = 0; i <= wait; i++) updateFrameMatrices(scene);
+      hidden.visible = true;
+      updateFrameMatrices(scene);
+      assert.equal(x(), parent.position.x + 1, `Shown after ${wait + 1} hidden frames`);
+    }
+    hidden.visible = false;
+    parent.position.x = -5;
+    updateFrameMatrices(scene, true);
+    assert.equal(x(), -4, 'A capture works out everything');
+    parent.position.x = 7;
+    scene.updateMatrixWorld();
+    assert.equal(x(), 8, 'Every other call is three\'s own full walk');
+  }
+
+  // 12. The near cascade has an index stream of its own, so its redraws leave the far sun map, and its cache, alone.
+  {
+    const { batchShadowOutlines, indexGeometry, VisibilitySet } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+    const root = new THREE.Group();
+    const material = new THREE.MeshBasicMaterial();
+    const parts = [0, 40].map((z) => {
+      const geometry = new THREE.BoxGeometry(4, 4, 4).translate(0, 2, z);
+      const mesh = new THREE.Mesh(geometry.index ? geometry : indexGeometry(geometry), material);
+      mesh.castShadow = true;
+      root.add(mesh);
+      return mesh;
+    });
+    batchShadowOutlines(root, parts);
+    const batch = root.children.find(({ name }) => name === 'Static architectural shadows');
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const shadowMap = { render: () => {}, autoUpdate: true, needsUpdate: true };
+    const vis = new VisibilitySet(scene, { shadowMap });
+    vis.setEra('bayis_shlishi');
+    vis.add(root);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1000);
+    camera.position.set(30, 20, 20);
+    camera.lookAt(0, 0, 20);
+    camera.updateMatrixWorld();
+    vis.update(camera, new THREE.Vector3(0.4, 0.8, 0.4).normalize(), 0.1, 720);
+    const far = batch.geometry.index;
+    const { version } = far;
+    const seen = [];
+    for (const z of [0, 40, 0]) {
+      const box = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(0, 2, z), new THREE.Vector3(8, 8, 8));
+      vis.withNearShadowCasters(box, () => {
+        const { index, drawRange } = batch.geometry;
+        seen.push({ index, count: drawRange.count, first: index.array[0] });
+      });
+    }
+    assert.ok(seen.every(({ index, count }) => index !== far && count === 36), 'The near cascade draws only the block inside its box');
+    assert.equal(seen[0].index, seen[1].index, 'and holds one stream');
+    assert.notEqual(seen[0].first, seen[1].first);
+    assert.equal(seen[0].first, seen[2].first);
+    assert.equal(far.version, version, 'The stream of the far map was not written');
+  }
+
+  // 13. The visitors stand in the far sun map in a coarse shape, as moving casters, and nowhere else.
+  {
+    const { VisibilitySet } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+    const { StaticShadowCache } = await vite.ssrLoadModule('/src/engine/staticShadowCache.ts');
+    const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
+    const base = new THREE.MeshStandardMaterial();
+    base.userData.tileMeters = [1, 1];
+    const life = buildHarHabayisLife({ avneiShish: base, jerusalemLimestone: base, pureGold: base, lebanonCedar: base, corinthianBronze: base });
+    life.setQuality('high');
+    const crowd = [];
+    life.group.traverse((mesh) => { if (mesh.isInstancedMesh && mesh.castShadow) crowd.push(mesh); });
+    assert.ok(crowd.length > 10, 'Visitors cast shadows on high');
+    assert.ok(crowd.every(({ userData }) => userData.poseSource !== undefined), 'A walking visitor must not count as a standing wall');
+    const scene = new THREE.Scene();
+    scene.add(life.group);
+    for (const mesh of crowd) { mesh.visible = true; mesh.count = 1; }
+    const triangles = () => crowd.reduce((sum, { geometry: g }) => sum + (g.index?.count ?? g.attributes.position.count) / 3, 0);
+    let inMap = 0;
+    const sun = new THREE.DirectionalLight();
+    const shadowMap = { render: () => { inMap = triangles(); }, autoUpdate: false, needsUpdate: true };
+    new VisibilitySet(scene, { shadowMap });
+    const own = triangles();
+    const shapes = crowd.map(({ geometry }) => geometry);
+    shadowMap.render([sun], scene, new THREE.PerspectiveCamera());
+    assert.ok(inMap > 0 && inMap < own * 0.35, `The sun map takes ${inMap} triangles for figures of ${own}`);
+    assert.ok(crowd.every(({ geometry }, i) => geometry === shapes[i]), 'The picture keeps the sculpted figures');
+    // The signature of the standing walls stays the same while the visitors walk.
+    const cache = new StaticShadowCache({ scene, light: sun, usable: () => true, revision: () => '' });
+    const layers = new THREE.Layers();
+    cache.scan(scene, layers);
+    const casters = cache.moving.length;
+    assert.equal(casters, crowd.length, 'All of them are drawn over the kept map');
+    life.dispose();
+    shadowMap.render([sun], scene, new THREE.PerspectiveCamera());
+    assert.ok(crowd.every(({ geometry }, i) => geometry === shapes[i]), 'A crowd that is gone lends nothing');
+  }
+
+  // 14. The tiers that draw straight to the canvas have contrast of their own. The others keep the look of AgX.
+  {
+    for (const preset of ['medium', 'high', 'ultra']) {
+      assert.deepEqual(toneProfileFor(preset, 0, true), { mapping: THREE.AgXToneMapping, exposure: 1.16, ambient: 1 });
+      assert.deepEqual(toneProfileFor(preset, 1, true), toneProfileFor(preset, 0, true));
+      assert.deepEqual(toneProfileFor(preset, 0, false), { mapping: THREE.ACESFilmicToneMapping, exposure: 1, ambient: 1 });
+    }
+    // Three's ACES (its GLSL chunk), to look at the picture that a tone profile gives and not at its numbers.
+    const aces = (light, exposure) => {
+      const v = light * exposure / 0.6;
+      const fit = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+      return Math.min(1, Math.max(0, fit)) ** (1 / 2.2);
+    };
+    for (const preset of ['ultra_low', 'low']) {
+      const day = toneProfileFor(preset, 0, true);
+      const night = toneProfileFor(preset, 1, true);
+      assert.equal(day.mapping, THREE.ACESFilmicToneMapping);
+      assert.ok(aces(1, day.exposure) > 0.85, `Sunlit marble must come near white, not ${aces(1, day.exposure)}`);
+      assert.ok(aces(1, day.exposure) - aces(0.15 * day.ambient, day.exposure) > 0.45, 'Shade must stand apart from sun');
+      assert.ok(day.ambient >= 0.7 && day.ambient < 1, 'Shade is deeper than before, and still open');
+      assert.equal(night.ambient, 1, 'At night the sky is the only light');
+      assert.ok(night.exposure > day.exposure);
+    }
+  }
+
+  // 15. The city is clear from the air by day. Every other view keeps its haze.
+  {
+    const noon = aerialHaze(120, 0.8, 0);
+    assert.ok(noon.fog <= 0.7 && noon.fog >= 0.5 && noon.mist <= 0.5 && noon.mist > 0, 'Thinner, and never gone');
+    for (const [name, view] of Object.entries({
+      'from the courts': [2, 0.8, 0], 'from a roof': [25, 0.8, 0], 'in golden light': [150, 0.2, 0], 'by moonlight': [150, 0.8, 1],
+    })) assert.deepEqual(aerialHaze(...view), { fog: 1, mist: 1 }, `${name} the haze stays as it was`);
+    let last = 1;
+    for (let y = 20; y <= 100; y += 1) {
+      const { fog } = aerialHaze(y, 0.8, 0);
+      assert.ok(fog <= last && last - fog < 0.02, 'A rising camera never sees the haze jump');
+      last = fog;
+    }
+    assert.match(sceneSrc, /finally \{\s*this\.gpuTimer\?\.end\(\);\s*fog\.density = density;\s*mist\.w = w;/, 'The full haze is back after each draw');
+  }
+
+  // 16. Quiet chrome stays readable on a phone.
+  {
+    const css = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]*\.is-chrome-quiet[^{}]*)\{([^{}]*)\}/g)]
+      .map(([, selector, body]) => ({ selector: selector.trim(), opacity: /(?:^|;|\s)opacity:\s*([\d.]+)/.exec(body)?.[1] }))
+      .filter(({ opacity }) => opacity !== undefined);
+    assert.ok(rules.length >= 2);
+    for (const { selector, opacity } of rules) assert.ok(Number(opacity) >= 0.82, `${selector} fades the HUD to ${opacity}`);
+    assert.match(css, /@media \(prefers-contrast: more\) \{\s*\.hud[^{]*\.is-chrome-quiet[^{]*\{\s*opacity: 1;/);
+  }
+  console.log('  PASS  governor tells GPU from CPU, timer never waits, captures bypass both, lean tiers keep contrast, quiet HUD >= 0.82');
 }
 
 async function checkAstraPipelineInvariants(vite) {
