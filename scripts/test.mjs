@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { assertChelParity } from './lib/shittahParity.mjs';
+import { checkNativeAuth, checkNativeProject, checkPlatformLayer } from './test-native-app.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HAS_LATIN = /[A-Za-z]/;
@@ -14460,6 +14461,9 @@ async function main() {
     await checkEnginePackInactiveSolids(vite);
     await checkVrFrameRate(vite);
     await checkPipelineWorkflows();
+    await checkNativeAuth(vite);
+    await checkPlatformLayer(vite);
+    await checkNativeProject(vite);
     await checkPlaythroughMinigames(vite);
     await checkPlaythroughRoutes(vite);
 
@@ -25304,7 +25308,8 @@ async function checkDeferredStartup(vite) {
   assert.deepEqual(heavy, [], 'src/main.ts must reach these modules only through import()');
 
   // 2. Each has a chunk of its own, so that the bundler cannot merge it into a chunk that index.html preloads.
-  const { default: config } = await vite.ssrLoadModule('/vite.config.ts');
+  const { default: configFor } = await vite.ssrLoadModule('/vite.config.ts');
+  const config = configFor({ command: 'build', mode: 'production' });
   const groups = config.build.rollupOptions.output.codeSplitting.groups;
   const chunkOf = (file) => groups.find(({ test }) => test.test(`/repo/${file}`))?.name;
   for (const file of ['src/builders/sacredVessels.ts', 'src/data/shittos.ts', 'src/data/certainty.ts', 'src/engine/assetLibrary.ts']) {
@@ -25893,7 +25898,8 @@ async function checkOfflineManifestIntegrity(vite) {
   const { checkDist } = await import('./check-dist.mjs');
 
   // 1. The plugin sees the bundle after Vite removed chunks from it, and lists workers and WebAssembly.
-  const { default: config } = await vite.ssrLoadModule('/vite.config.ts');
+  const { default: configFor } = await vite.ssrLoadModule('/vite.config.ts');
+  const config = configFor({ command: 'build', mode: 'production' });
   const plugin = config.plugins.find(({ name }) => name === 'offline-manifest');
   assert.equal(plugin.enforce, 'post', 'offline-manifest must run after the plugins of Vite');
   assert.equal(plugin.generateBundle.order, 'post', 'offline-manifest must run after the generateBundle hooks that delete chunks');

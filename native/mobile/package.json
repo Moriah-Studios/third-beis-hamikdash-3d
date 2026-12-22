@@ -1,0 +1,23 @@
+{
+  "name": "beis-hamikdash-3d-mobile",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "Capacitor 9 shell for the Android app (app.mikdash). The web build in ../../dist-native is its content.",
+  "type": "module",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "typescript": "^5.9.3"
+  }
+}

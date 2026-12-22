@@ -22,6 +22,7 @@
  */
 
 import { handleAccountAndDataApi, isAccountOrDataPath } from './accountApi';
+import { withNativeClients } from './nativeAuth';
 import {
   ADMIN_HTML_PATH,
   ADMIN_PATH,
@@ -361,7 +362,7 @@ class Rejected extends Error {
   }
 }
 
-export default {
+const site = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     // Existing registrations still need a same-origin script update.
@@ -444,6 +445,27 @@ export default {
       console.error('feedback: unexpected error', error);
       return json({ ok: false, error: 'server_error' }, 500, cors);
     }
+  },
+};
+
+/** Requests of the Android, iOS and desktop apps go through `nativeAuth.ts` first. */
+export default {
+  fetch(request: Request, env: Env): Promise<Response> {
+    return withNativeClients(request, env, (inner) => site.fetch(inner, env), {
+      json,
+      readBody,
+      getSessionSecret,
+      signCookiePayload,
+      verifyCookiePayload,
+      cookieNames,
+      readCookie,
+      buildCookieHeader,
+      randomBase64Url,
+      sha256Base64Url,
+      constantTimeEqual,
+      withinNamedRateLimit,
+      sessionTtlSeconds: SESSION_TTL_SECONDS,
+    });
   },
 };
 

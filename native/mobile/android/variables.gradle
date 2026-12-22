@@ -1,0 +1,25 @@
+import groovy.json.JsonSlurper
+
+// Version, app id and SDK levels of every app come from native/version.json.
+def nativeVersion = new JsonSlurper().parse(new File(rootDir, '../../version.json'), 'UTF-8')
+
+ext {
+    appId = nativeVersion.appId
+    appVersionCode = nativeVersion.versionCode
+    appVersionName = nativeVersion.version
+    minSdkVersion = nativeVersion.minSdk
+    compileSdkVersion = nativeVersion.targetSdk
+    targetSdkVersion = nativeVersion.targetSdk
+    androidxActivityVersion = '1.13.0'
+    androidxAppCompatVersion = '1.8.0'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    androidxCoreVersion = '1.19.1'
+    androidxFragmentVersion = '1.9.1'
+    coreSplashScreenVersion = '1.2.0'
+    androidxWebkitVersion = '1.17.1'
+    androidxWindowVersion = '1.5.1'
+    junitVersion = '4.13.2'
+    androidxJunitVersion = '1.3.0'
+    androidxEspressoCoreVersion = '3.7.0'
+    cordovaAndroidVersion = '15.1.0'
+}

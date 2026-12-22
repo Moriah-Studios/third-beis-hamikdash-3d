@@ -4,6 +4,7 @@ import { ensureHebrewSources, getLocalizedSource, type Lang, type LocalizedSourc
 import { SOURCE_LIBRARY, isArchaeologySource, type SourceEntry } from '../data/sources'
 import { SHITTAH_CONTROLS, shittahChoice, type ShittahOptions } from '../data/shittos'
 import { AMAH_STANDARDS } from '../data/units'
+import { getPublicHref, isNativeApp, printDocument } from '../platform'
 
 export interface PrintableSheetOptions {
   lang: 'en' | 'he'
@@ -57,11 +58,15 @@ function collectFontFaceCss(): string {
 }
 
 /** Bound from here, because the security policy of the site allows no inline handlers in the sheet. */
-const bindPrint = (sheet: Window) => sheet.document.querySelector('[data-print]')?.addEventListener('click', () => sheet.print())
+const bindPrint = (sheet: Window, html: string) => sheet.document.querySelector('[data-print]')?.addEventListener('click', () => {
+  if (isNativeApp()) void printDocument(sheet.document.title, html)
+  else sheet.print()
+})
 
 /** Opens synchronously to preserve the browser's user-gesture popup permission. */
 export async function openPrintableSourceSheet(options: PrintableSheetOptions): Promise<void> {
-  const popup = window.open('', '_blank')
+  // The app has one window. Opening another one would write the sheet over the scene.
+  const popup = isNativeApp() ? null : window.open('', '_blank')
   if (popup) {
     popup.document.documentElement.lang = options.lang
     popup.document.documentElement.dir = options.lang === 'he' ? 'rtl' : 'ltr'
@@ -138,7 +143,7 @@ export async function openPrintableSourceSheet(options: PrintableSheetOptions): 
       )}</div>`
       : ''
 
-    const url = options.shareUrl ?? window.location.href
+    const url = options.shareUrl ?? getPublicHref()
     const pair = (en: string, he: string) => `<span lang="en" dir="ltr">${escape(en)}</span> / <span lang="he" dir="rtl">${escape(he)}</span>`
     const fontFaceCss = collectFontFaceCss()
     const footerLicense = options.lang === 'he'
@@ -175,15 +180,15 @@ footer{margin-top:2em;border-top:1px solid #ccc;padding-top:.8em;font-size:.9em;
 
     if (popup) {
       popup.document.open(); popup.document.write(html); popup.document.close()
-      bindPrint(popup)
+      bindPrint(popup, html)
       popup.focus(); popup.print()
     } else {
       const dialog = document.createElement('dialog')
       dialog.setAttribute('aria-label', options.lang === 'he' ? 'דף מקורות להדפסה' : 'Printable source sheet')
       dialog.style.cssText = 'position:fixed;z-index:var(--z-modal,52);width:min(95vw,1000px);height:90vh;padding:1rem'
-      const close = document.createElement('button'); close.textContent = options.lang === 'he' ? 'סגירה' : 'Close'
+      const close = document.createElement('button'); close.textContent = options.lang === 'he' ? 'סגירה' : 'Close'; close.style.cssText = 'min-width:44px;min-height:44px'
       const frame = document.createElement('iframe'); frame.title = dialog.getAttribute('aria-label') ?? 'Printable source sheet'; frame.style.cssText = 'width:100%;height:90%;border:0'
-      frame.addEventListener('load', () => { if (frame.contentWindow) bindPrint(frame.contentWindow) })
+      frame.addEventListener('load', () => { if (frame.contentWindow) bindPrint(frame.contentWindow, html) })
       frame.srcdoc = html
       close.onclick = () => dialog.close(); dialog.addEventListener('close', () => dialog.remove(), { once: true })
       dialog.append(close, frame); document.body.append(dialog); dialog.showModal()

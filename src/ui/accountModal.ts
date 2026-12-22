@@ -29,6 +29,7 @@ import {
   resolvePassportMerge,
   saveShittahPreset,
   shareMyTour,
+  startNativeGoogleSignIn,
   subscribeAccount,
   syncPassportNow,
   updateAccountProfile,
@@ -42,6 +43,7 @@ import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { topDialog } from '../cinematic/flythrough';
 import { SHARED_WORDS, accountDateText, accountErrorText, copyToClipboard, stopCountText } from './accountShared';
+import { isNativeApp, saveOrShareFile } from '../platform';
 import { scrollIntoContainer } from './scrollGuard';
 
 export type AccountModalTab = 'tours' | 'views' | 'presets' | 'account';
@@ -860,7 +862,18 @@ export function createAccountModal(
         const nextParam = encodeURIComponent(window.location.pathname + window.location.search);
         if (snap.providers.password) kids.push(el('div', { class: 'acct-divider' }, el('span', {}, t('or'))));
         kids.push(
-          el('a', { class: 'acct-btn', id: 'acct-google', href: `/auth/google/login?next=${nextParam}&email_consent=1`, 'aria-describedby': 'acct-google-note' }, t('googleBtn')),
+          el('a', {
+            class: 'acct-btn',
+            id: 'acct-google',
+            href: `/auth/google/login?next=${nextParam}&email_consent=1`,
+            'aria-describedby': 'acct-google-note',
+            onclick: (event: Event) => {
+              if (!isNativeApp()) return;
+              // Google does not allow its sign-in inside an app, so the app opens the browser.
+              event.preventDefault();
+              void run(async () => { if (!(await startNativeGoogleSignIn())) setError(errorText('oauth_failed')); });
+            },
+          }, t('googleBtn')),
           el('p', { class: 'acct-hint', id: 'acct-google-note' }, t('googleConsentNote')),
           legalLinks());
       }
@@ -1200,9 +1213,8 @@ export function createAccountModal(
               void run(async () => {
                 const res = await exportAccountData();
                 if (!res.ok) { setError(errorText(res.error)); return; }
-                const url = URL.createObjectURL(new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' }));
-                el('a', { href: url, download: 'mikdash-account-export.json' }).click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                const file = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+                if (!(await saveOrShareFile(file, 'mikdash-account-export.json'))) setError(errorText(null));
               });
             },
           }, t('exportData')))),

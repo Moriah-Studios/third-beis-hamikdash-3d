@@ -10,8 +10,10 @@
  *  - `cancel()` still fires `end` or `error` on the old utterance: every callback carries a serial number.
  *  - `pause()` does nothing, or ends the speech, on Android: a pause cancels, and `resume()` repeats the current chunk.
  *  - `getVoices()` is empty until `voiceschanged`, which some browsers never fire: the first call waits for a short time.
+ *  - The WebView of the Android app has no `speechSynthesis` at all: the app reads with the voices of the device instead.
  */
 import type { Lang } from '../data/i18n';
+import { canSpeakNative, hasNativeSpeech, onNativeSpeechChange, speakNative, stopNativeSpeech } from '../platform';
 
 export type NarratorRate = 0.85 | 1 | 1.15;
 export const NARRATOR_RATES: readonly NarratorRate[] = [0.85, 1, 1.15];
@@ -371,6 +373,8 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
   const synth = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'
     ? window.speechSynthesis
     : null;
+  const nativeVoice = synth === null && hasNativeSpeech();
+  let nativeSpeaking = false;
 
   let voices: readonly SpeechSynthesisVoice[] = [];
   let waitedForVoices = synth === null;
@@ -424,6 +428,7 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
   };
 
   const canSpeak = (lang: Lang): boolean => {
+    if (nativeVoice) return !unavailable.has(lang) && canSpeakNative(lang);
     if (!synth || unavailable.has(lang)) return false;
     if (!voices.length) readVoices();
     if (voices.length) return voiceFor(lang) !== null;
@@ -437,6 +442,10 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
     window.clearTimeout(timer);
     recording?.release();
     recording = null;
+    if (nativeSpeaking) {
+      nativeSpeaking = false;
+      stopNativeSpeech();
+    }
     if (!current) return;
     current = null;
     cancelledAt = performance.now();
@@ -458,6 +467,7 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
     serial++;
     window.clearTimeout(timer);
     current = null;
+    nativeSpeaking = false;
     job.index++;
     if (job.index < job.chunks.length) runChunk();
     else finish();
@@ -538,6 +548,34 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
     // An utterance sent right after a cancel can be lost. Otherwise start at once: Safari wants the first one inside the tap.
     if (performance.now() - cancelledAt < 80) timer = window.setTimeout(start, 80);
     else start();
+  };
+
+  const runNativeVoice = (chunk: string, lang: Lang): void => {
+    const own = serial;
+    const toTimer = (): void => {
+      if (own !== serial) return;
+      silence();
+      runTimer(chunk, lang);
+    };
+    nativeSpeaking = true;
+    setSpeaking(true);
+    if (own !== serial) return;
+    // The device reports the end of every text. This is for an engine that stops working without a word.
+    timer = window.setTimeout(toTimer, chunkMs(chunk, lang, rate) * 2.2 + START_LIMIT_MS + 3000);
+    void speakNative(formatSpokenText(chunk, lang), lang, rate).then((outcome) => {
+      if (own !== serial) return;
+      if (outcome === 'done') {
+        failures = 0;
+        advance(own);
+        return;
+      }
+      nativeSpeaking = false;
+      if (outcome === 'unavailable') {
+        unavailable.add(lang);
+        options.onVoicesChange?.();
+      } else if (outcome === 'failed' && ++failures >= 2) refused = true;
+      toTimer();
+    });
   };
 
   function runRecording(active: Job, url: string): void {
@@ -639,6 +677,10 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
         return;
       }
     }
+    if (nativeVoice && !muted && !refused && canSpeak(lang)) {
+      runNativeVoice(chunk, lang);
+      return;
+    }
     if (!synth || muted || refused) {
       runTimer(chunk, lang);
       return;
@@ -708,6 +750,7 @@ function createRawNarrator(options: NarratorOptions = {}): Narrator {
   };
 
   readVoices();
+  if (nativeVoice) onNativeSpeechChange(() => { if (!disposed) options.onVoicesChange?.(); });
   // Old Safari has no addEventListener here.
   synth?.addEventListener?.('voiceschanged', onVoices);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);

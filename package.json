@@ -11,6 +11,8 @@
     "test:visual": "node scripts/test-visual.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "build:native": "tsc --noEmit && vite build --mode native && node scripts/check-dist-native.mjs",
+    "test:native": "node scripts/test-native-offline.mjs",
     "preview": "vite preview",
     "export:engine": "node scripts/export-engine-pack.mjs",
     "ratchet": "node scripts/ratchet.mjs",

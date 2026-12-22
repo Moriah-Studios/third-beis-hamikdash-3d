@@ -27,6 +27,7 @@ import {
 } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
+import { isNativeApp, saveOrShareFile } from '../platform';
 import type { InspectableKliId } from '../builders/keilimInspector';
 import {
   PASSPORT_CATALOG,
@@ -543,14 +544,20 @@ export function createPassportModal(
 
   const renderOfflineCardHtml = (): string => {
     const isCaching = precacheAbort !== null;
-    const cachePillClass = !cacheStatus.supported
-      ? 'is-offline'
-      : cacheStatus.ready
-        ? 'is-ready'
-        : 'is-warn';
+    // The app holds every file from the start, so there is nothing to download or to clear.
+    const inApp = isNativeApp();
+    const cachePillClass = inApp
+      ? 'is-ready'
+      : !cacheStatus.supported
+        ? 'is-offline'
+        : cacheStatus.ready
+          ? 'is-ready'
+          : 'is-warn';
 
     let cachePillText: string;
-    if (!cacheStatus.supported) {
+    if (inApp) {
+      cachePillText = esc(w(lang, 'pillReady'));
+    } else if (!cacheStatus.supported) {
       cachePillText = esc(w(lang, 'pillUnsupported'));
     } else if (cacheStatus.ready) {
       const dateStr = formatDate(cacheStatus.lastCachedIso, lang);
@@ -592,7 +599,7 @@ export function createPassportModal(
             <span class="pp-pill ${netPillClass}"><i class="pp-pill-dot" aria-hidden="true"></i>${esc(netPillLabel)}</span>
           </div>
         </div>
-        <p class="pp-offline-desc">${esc(w(lang, 'offlineDesc'))}</p>
+        <p class="pp-offline-desc" ${inApp ? 'hidden' : ''}>${esc(w(lang, 'offlineDesc'))}</p>
         <div class="pp-offline-progress" data-pp-progress ${precacheProgress ? '' : 'hidden'}>
           <div class="pp-progress-meta">
             <span data-pp-progress-counts>${
@@ -612,24 +619,24 @@ export function createPassportModal(
           }</p>
         </div>
         <div class="pp-offline-actions">
-          <button
+          ${inApp ? '' : `<button
             type="button"
             class="pp-btn ${isCaching ? 'pp-btn-danger' : 'pp-btn-primary'}"
             data-pp-action="${isCaching ? 'cancel-cache' : 'prepare-cache'}"
             ${!cacheStatus.supported ? 'disabled' : ''}
-          >${esc(w(lang, isCaching ? 'cancelBtn' : 'prepareBtn'))}</button>
+          >${esc(w(lang, isCaching ? 'cancelBtn' : 'prepareBtn'))}</button>`}
           <button
             type="button"
             class="pp-btn"
             data-pp-action="toggle-filtered"
             aria-pressed="${networkStatus.manualOverride ? 'true' : 'false'}"
           >${esc(w(lang, networkStatus.manualOverride ? 'filteredModeOn' : 'filteredModeOff'))}</button>
-          <button
+          ${inApp ? '' : `<button
             type="button"
             class="pp-btn"
             data-pp-action="clear-cache-ask"
             ${isCaching || cacheStatus.cachedCount === 0 ? 'disabled' : ''}
-          >${esc(w(lang, 'clearCacheBtn'))}</button>
+          >${esc(w(lang, 'clearCacheBtn'))}</button>`}
           <button type="button" class="pp-btn" data-pp-action="export">${EXPORT_SVG}<span>${esc(w(lang, 'exportBtn'))}</span></button>
           <button type="button" class="pp-btn" data-pp-action="import">${IMPORT_SVG}<span>${esc(w(lang, 'importBtn'))}</span></button>
           <button type="button" class="pp-btn pp-btn-danger" data-pp-action="reset-ask">${esc(w(lang, 'resetBtn'))}</button>
@@ -1002,14 +1009,7 @@ export function createPassportModal(
     const json = exportPassportJson();
     try {
       const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = 'mikdash-passport.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      if (!(await saveOrShareFile(blob, 'mikdash-passport.json', 'application/json'))) throw new Error('The file was not saved');
       setFeedback(w(lang, 'exportedMsg'));
     } catch {
       try {

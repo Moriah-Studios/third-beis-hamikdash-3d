@@ -84,6 +84,7 @@ import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
 import type { AccountModalController, AccountModalTab, AccountAuthMode } from './ui/accountModal';
 import {
+  completeNativeAuthCallback,
   deleteMyTour,
   getAccountSnapshot,
   getMyTour,
@@ -100,6 +101,11 @@ import {
   type UserBookmark,
   type UserShittahPreset,
 } from './data/accountClient';
+import {
+  apiFetch, getPublicHref, getPublicOrigin, getPublicPageUrl, isNativeApp, registerAppUrlOpenHandler, registerBackButtonHandler, saveOrShareFile,
+  startPlatform, triggerHaptic,
+} from './platform';
+import { closeTopLayer } from './platform/closeTopLayer';
 import type { KedushahController } from './builders/kedushahOverlay';
 import {
   PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted,
@@ -1130,6 +1136,33 @@ function initLoaderPicker(): void {
   });
 }
 initLoaderPicker();
+
+/** Set by the start of the scene. `null`: signed in. */
+let showSignInResult: ((error: string | null) => void) | null = null;
+
+/** A link that opened the app: the end of a Google sign-in, or a page of the site. */
+async function openAppLink(link: string): Promise<void> {
+  const signIn = await completeNativeAuthCallback(link);
+  if (signIn) {
+    triggerHaptic(signIn.ok ? 'success' : 'error');
+    await ready;
+    showSignInResult?.(signIn.ok ? null : signIn.error);
+    return;
+  }
+  const url = URL.canParse(link) ? new URL(link) : null;
+  if (url?.origin !== getPublicOrigin() || url.pathname !== '/') return;
+  const { search, hash } = window.location;
+  if (url.search === search && url.hash === hash) return;
+  window.location.assign(`/${url.search}${url.hash}`);
+  // Another hash alone does not load the page again.
+  if (url.search === search) window.location.reload();
+}
+
+if (isNativeApp()) {
+  startPlatform();
+  registerBackButtonHandler(closeTopLayer);
+  registerAppUrlOpenHandler((link) => { void openAppLink(link); });
+}
 
 let lastProgressPct = 8;
 function status(message: string, progressPct?: number): void {
@@ -4770,12 +4803,7 @@ async function boot(): Promise<Temple> {
               const pivot = keilimStage?.group.getObjectByName('KeilimStudioPivot') ?? keilimStage?.group;
               if (!pivot) throw new Error('Keilim stage unavailable');
               const buf = await exportModel([pivot], undefined, engine.renderer);
-              const url = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
-              const link = document.createElement('a');
-              link.href = url;
-              link.download = `${kliId}.glb`;
-              link.click();
-              window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+              if (!(await saveOrShareFile(new Blob([buf], { type: 'model/gltf-binary' }), `${kliId}.glb`))) throw new Error('The file was not saved');
               hud.toast(t(lang, 'exported', (buf.byteLength / 1048576).toFixed(1)).replace('third-beis-hamikdash', kliId), 5000);
             } catch (error) {
               console.error('Keilim GLB export failed:', error);
@@ -5384,7 +5412,7 @@ async function boot(): Promise<Temple> {
     }
     // Commas and colons are allowed in a query, and the link stays readable with them.
     const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
-    return `${window.location.origin}${window.location.pathname}?${text}`;
+    return `${getPublicPageUrl()}?${text}`;
   };
 
   /**
@@ -5406,7 +5434,7 @@ async function boot(): Promise<Temple> {
     else query.delete('walk');
     // Commas and colons are allowed in a query, and the link stays readable with them.
     const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
-    return `${window.location.origin}${window.location.pathname}?${text}`;
+    return `${getPublicPageUrl()}?${text}`;
   };
 
   /** Full location, camera, mode, lighting, and overlay state attached to Feedback reports for exact reproduction. */
@@ -5480,7 +5508,7 @@ async function boot(): Promise<Temple> {
       amahStandard,
       shittahParam: encodeShittah(shittah),
       overlays: overlayParts.join(', '),
-      pageUrl: window.location.href,
+      pageUrl: getPublicHref(),
       timestamp: new Date().toISOString(),
     };
   };
@@ -7406,6 +7434,14 @@ async function boot(): Promise<Temple> {
     if (loaderEl) loaderEl.inert = true;
     markUiReady();
   };
+  if (isNativeApp()) {
+    showSignInResult = (error) => {
+      if (error === null) void openAccountModal('account').catch(studyError);
+      else if (error !== 'oauth_cancelled') {
+        void import('./ui/accountShared').then(({ accountErrorText }) => hud.toast(accountErrorText(error, lang), 6000)).catch(studyError);
+      }
+    };
+  }
   const sharedTourParam = params.get('tour')?.trim() ?? '';
   const verifyEmailParam = params.get('verify_email')?.trim() ?? '';
   const resetPasswordParam = params.get('reset_password')?.trim() ?? '';
@@ -7445,7 +7481,7 @@ async function boot(): Promise<Temple> {
           }
         }
         if (snap.status !== 'signed_in' || inlineReviewerDisposed) return;
-        const meRes = await fetch('/translate/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const meRes = await apiFetch('/translate/api/me', { headers: { Accept: 'application/json' } });
         if (!meRes.ok || inlineReviewerDisposed) return;
         const me = (await meRes.json()) as {
           ok?: boolean;
@@ -8298,7 +8334,8 @@ window.__TEMPLE_APP__ = {
   getShareUrl: () => built().getShareUrl(),
 };
 
-if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
+// The build for the apps has every file on the device, and no sw.js.
+if (!isNativeApp() && import.meta.env.MODE !== 'native' && !deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
   let activeSwReg: ServiceWorkerRegistration | null = null;
   let reloadingForUpdate = false;
   const triggerAppReload = (): void => {

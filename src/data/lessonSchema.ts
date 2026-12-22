@@ -14,6 +14,7 @@ import { PASSPORT_CATALOG } from './progressStore';
 import { TEMPLE_ERA_MAP, type TempleEraId } from './eras';
 import { SOURCE_MAP } from './sourcesIndex';
 import { SHITTAH_CONTROLS, type ShittahOptions } from './shittos';
+import { getPublicHref } from '../platform';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -540,7 +541,7 @@ export function decodeShiurHash(hash: string): ShiurLesson | null {
  * The full link to a lesson: this page, the language and the lesson. Nothing else of the address goes along, so that a
  * teacher's own `?quality=`, `?live=` or open tour never reaches the students.
  */
-export function shiurShareUrl(lesson: ShiurLesson, base: string = typeof location !== 'undefined' ? location.href : '', lang?: string): string {
+export function shiurShareUrl(lesson: ShiurLesson, base: string = getPublicHref(), lang?: string): string {
   const hash = encodeShiurHash(lesson);
   if (!URL.canParse(base)) return hash;
   const from = new URL(base);

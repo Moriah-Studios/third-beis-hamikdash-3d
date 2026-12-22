@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["0000000000.app.mikdash"],
+        "components": [
+          { "/": "/auth/native/done", "comment": "The end of Google sign-in" },
+          { "/": "/", "?": "?*", "comment": "Shared views, stories, sources and lessons" }
+        ]
+      }
+    ]
+  }
+}

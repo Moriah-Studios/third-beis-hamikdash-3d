@@ -8,6 +8,7 @@ import type { TempleEraId } from '../data/eras';
 import type { Lang } from '../data/i18n';
 import { DEFAULT_SHITTAH, SHITTAH_KEYS, changedShittahKeys, getLoadedShittos } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
+import { getPublicPageUrl, isNativeApp, shareContent } from '../platform';
 
 type ShareLabel =
   | 'share' | 'shareLink' | 'shareItem' | 'shareKli' | 'shareStory' | 'shareShittah' | 'shareReading' | 'siteName'
@@ -128,7 +129,7 @@ function shareUrlOf(entries: readonly (readonly [string, string | null | undefin
   const query = new URLSearchParams();
   for (const [name, value] of entries) if (value) query.set(name, value);
   const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
-  return `${window.location.origin}${window.location.pathname}?${text}`;
+  return `${getPublicPageUrl()}?${text}`;
 }
 
 /** The amah, unless it is the usual one or the readings name it already. */
@@ -282,6 +283,10 @@ export type ShareOutcome = 'shared' | 'cancelled' | 'copied' | 'manual';
 
 /** Share the link through the system or copy it. It says "copied" only when that is so. */
 export async function shareOrCopyLink({ url, title, text, lang, preferNativeShare, onToast }: ShareRequest): Promise<ShareOutcome> {
+  if (isNativeApp()) {
+    const outcome = await shareContent({ url, title, text: text ?? title });
+    if (outcome === 'shared' || outcome === 'cancelled') return outcome;
+  }
   const native = preferNativeShare ?? window.matchMedia?.('(pointer: coarse)').matches === true;
   if (native && typeof navigator.share === 'function') {
     try {

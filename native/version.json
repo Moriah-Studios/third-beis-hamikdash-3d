@@ -1,0 +1,7 @@
+{
+  "version": "1.36.0",
+  "versionCode": 100,
+  "appId": "app.mikdash",
+  "minSdk": 26,
+  "targetSdk": 37
+}

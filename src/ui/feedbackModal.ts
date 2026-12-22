@@ -16,6 +16,7 @@
  */
 
 import { getLoadedLocale, getLocaleContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+import { apiFetch } from '../platform';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
 
 export type FeedbackCategory = 'torah' | 'visual' | 'bug' | 'suggestion';
@@ -928,9 +929,8 @@ export class FeedbackModal {
     const abort = new AbortController();
     const timer = window.setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
     try {
-      const response = await fetch(ENDPOINT, {
+      const response = await apiFetch(ENDPOINT, {
         method: 'POST',
-        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
         signal: abort.signal,

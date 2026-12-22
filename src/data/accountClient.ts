@@ -16,6 +16,7 @@ import {
 import type { TempleEraId } from './eras';
 import type { Lang } from './i18n';
 import type { AmahStandardId } from './units';
+import { apiFetch, clearAuthToken, getApiBaseUrl, isNativeApp, openExternalAuthUrl, readSecret, setAuthToken, writeSecret } from '../platform';
 
 export interface AccountUser {
   readonly id?: number;
@@ -260,8 +261,7 @@ async function apiJson<T extends Record<string, unknown>>(
   init?: RequestInit,
 ): Promise<ApiResult<T>> {
   try {
-    const resp = await fetch(url, {
-      credentials: 'same-origin',
+    const resp = await apiFetch(url, {
       headers: {
         Accept: 'application/json',
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -273,6 +273,11 @@ async function apiJson<T extends Record<string, unknown>>(
     if (!resp.ok || data.ok === false) {
       lastError = typeof data.error === 'string' ? data.error : `http_${resp.status}`;
       return { ok: false, error: lastError, status: resp.status };
+    }
+    // An app gets its session here, on sign-in and again when the password or the name changes. The website has a cookie.
+    if (isNativeApp() && typeof data.token === 'string') {
+      await setAuthToken(data.token);
+      delete data.token;
     }
     return { ...(data as T), ok: true };
   } catch {
@@ -471,6 +476,7 @@ export async function initAccountSession(opts: { loadData?: boolean; applyRemote
   const providers = res.providers ?? { password: false, google: false };
   if (!res.signedIn || !res.user) {
     stopPassportAutoSync();
+    if (isNativeApp()) await clearAuthToken();
     setSnapshot({
       status: 'signed_out',
       authConfigured: Boolean(res.authConfigured),
@@ -512,6 +518,58 @@ export async function loginAccount(email: string, password: string): Promise<Api
   return res;
 }
 
+// ---- Google sign-in in the apps (OAuth with PKCE, in the browser of the phone) ------------------------------------
+
+const NATIVE_REDIRECT_URI = 'app.mikdash:/auth/callback';
+const NATIVE_REDIRECT_PAGE = 'https://mikdash.app/auth/native/done';
+/** The app may be closed while the browser is in front, so what it must remember is in the secure store. */
+const NATIVE_SIGN_IN_KEY = 'google-sign-in';
+const NATIVE_SIGN_IN_LIMIT_MS = 15 * 60 * 1000;
+
+const base64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const randomText = (): string => base64Url(crypto.getRandomValues(new Uint8Array(32)));
+
+/** Opens Google sign-in in the browser. The answer comes back through `completeNativeAuthCallback`. False when no browser opened. */
+export async function startNativeGoogleSignIn(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  const state = randomText();
+  const verifier = randomText();
+  const challenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  await writeSecret(NATIVE_SIGN_IN_KEY, JSON.stringify({ state, verifier, startedAt: Date.now() }));
+  const query = new URLSearchParams({
+    state, code_challenge: challenge, code_challenge_method: 'S256', redirect_uri: NATIVE_REDIRECT_URI, email_consent: '1',
+  });
+  return openExternalAuthUrl(`${getApiBaseUrl()}/auth/native/start?${query.toString()}`);
+}
+
+/**
+ * Finishes the sign-in with the link that opened the app. Null when the link has nothing to do with a sign-in that this
+ * device started: another link, an old one, or one that somebody else sent.
+ */
+export async function completeNativeAuthCallback(link: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string } | null> {
+  if (!isNativeApp()) return null;
+  let url: URL;
+  try { url = new URL(link); } catch { return null; }
+  const isScheme = url.protocol === 'app.mikdash:' && url.pathname === '/auth/callback';
+  if (!isScheme && `${url.origin}${url.pathname}` !== NATIVE_REDIRECT_PAGE) return null;
+  let pending: { state?: unknown; verifier?: unknown; startedAt?: unknown } = {};
+  try { pending = JSON.parse((await readSecret(NATIVE_SIGN_IN_KEY)) ?? '{}') as typeof pending; } catch { /* Nothing was started. */ }
+  const { state, verifier, startedAt } = pending;
+  if (typeof state !== 'string' || typeof verifier !== 'string' || typeof startedAt !== 'number') return null;
+  if (url.searchParams.get('state') !== state || Date.now() - startedAt > NATIVE_SIGN_IN_LIMIT_MS) return null;
+  await writeSecret(NATIVE_SIGN_IN_KEY, null);
+  const code = url.searchParams.get('code');
+  if (!code) return { ok: false, error: url.searchParams.get('error') ?? 'oauth_failed' };
+  const res = await apiJson<{ user: AccountUser }>('/auth/native/token', {
+    method: 'POST',
+    body: JSON.stringify({ code, code_verifier: verifier, redirect_uri: NATIVE_REDIRECT_URI }),
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+  await initAccountSession({ loadData: true, applyRemotePrefs: true });
+  return { ok: true };
+}
+
 export async function registerAccount(
   email: string,
   password: string,
@@ -549,6 +607,7 @@ export async function logoutAccount(
   });
   if (!res.ok) return res;
   stopPassportAutoSync();
+  if (isNativeApp()) await clearAuthToken();
   setSnapshot({ status: 'signed_out', ...NO_USER });
   if (clearPassport) resetPassport();
   releasePassport();
@@ -634,6 +693,7 @@ export async function deleteAccount(payload: { password?: string; confirm?: 'DEL
   });
   if (res.ok) {
     stopPassportAutoSync();
+    if (isNativeApp()) await clearAuthToken();
     setSnapshot({ status: 'signed_out', ...NO_USER });
     releasePassport();
   }

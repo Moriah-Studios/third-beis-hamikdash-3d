@@ -1,9 +1,11 @@
 import sharp from 'sharp';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type UserConfig } from 'vite';
+import nativeVersion from './native/version.json';
 import { CHANGELOG_ENTRIES } from './src/data/changelog';
 import { shittahOptionsError } from './worker/accountApi';
 
-const APP_VERSION = CHANGELOG_ENTRIES[0]?.version ?? '0.1.0';
+/** `native/version.json` holds the version of the website and of the apps. `npm test` compares it with the changelog. */
+const APP_VERSION = nativeVersion.version;
 const buildEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const APP_COMMIT = (buildEnv?.WORKERS_CI_COMMIT_SHA || buildEnv?.CF_PAGES_COMMIT_SHA || buildEnv?.GITHUB_SHA || '').slice(0, 7);
 
@@ -662,15 +664,74 @@ function reviewDevRoute(): Plugin {
   };
 }
 
+/** Web addresses without an extension. The local server of the app answers them with index.html, so the app needs the file. */
+const LEGAL_LINKS: readonly (readonly [string, string])[] = [['/privacy', '/privacy.html'], ['/terms', '/terms.html'], ['/LICENSE', '/license.txt']];
+/** Files of `public/` that only the website needs. */
+const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sw\.js|LICENSE|basis|.*\.ktx2)$/;
+
+/** The policy of `public/_headers` for a `<meta>` tag. The app may also call the API on mikdash.app. */
+function nativeContentSecurityPolicy(headers: string): string {
+  const policy = /^\s*Content-Security-Policy:\s*(.+)$/m.exec(headers)?.[1];
+  if (!policy) throw new Error('public/_headers has no Content-Security-Policy');
+  return policy.split(';').map((directive) => directive.trim())
+    // Browsers ignore frame-ancestors in a <meta> tag and report an error.
+    .filter((directive) => directive && !directive.startsWith('frame-ancestors'))
+    .map((directive) => (directive.startsWith('connect-src') ? `${directive} https://mikdash.app` : directive))
+    .join('; ');
+}
+
+/** `vite build --mode native`: writes what an app package needs to `dist-native/`, and nothing that only the website uses. */
+function nativeBundle(): Plugin {
+  let publicDir = '';
+  let outDir = '';
+  let policy = '';
+  const nativePage = (page: string): string => {
+    const html = LEGAL_LINKS.reduce((text, [from, to]) => text.replaceAll(`href="${from}"`, `href="${to}"`), page);
+    const charset = /<meta charset="utf-8"\s*\/?>/i;
+    if (!charset.test(html)) throw new Error('The page needs <meta charset="utf-8"> before its Content-Security-Policy');
+    return html.replace(charset, (tag) => `${tag}\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+  };
+  return {
+    name: 'native-bundle',
+    apply: 'build',
+    configResolved(config) { publicDir = config.publicDir; outDir = `${config.root}/${config.build.outDir}`; },
+    async buildStart() {
+      const latest = CHANGELOG_ENTRIES[0]?.version;
+      if (latest !== APP_VERSION) this.error(`native/version.json has ${APP_VERSION}, but the latest changelog entry is ${latest}`);
+      policy = nativeContentSecurityPolicy(await this.fs.readFile(`${publicDir}/_headers`, { encoding: 'utf8' }));
+    },
+    transformIndexHtml: { order: 'post', handler: nativePage },
+    async writeBundle() {
+      const copy = async (dir: string): Promise<void> => {
+        for (const name of await this.fs.readdir(`${publicDir}/${dir}`)) {
+          const rel = `${dir}${name}`;
+          if (WEB_ONLY.test(rel)) continue;
+          if ((await this.fs.stat(`${publicDir}/${rel}`)).isDirectory()) {
+            await this.fs.mkdir(`${outDir}/${rel}`, { recursive: true });
+            await copy(`${rel}/`);
+          } else await this.fs.copyFile(`${publicDir}/${rel}`, `${outDir}/${rel}`);
+        }
+      };
+      await copy('');
+      await this.fs.copyFile(`${publicDir}/LICENSE`, `${outDir}/license.txt`);
+      for (const page of ['privacy.html', 'terms.html']) {
+        await this.fs.writeFile(`${outDir}/${page}`, nativePage(await this.fs.readFile(`${publicDir}/${page}`, { encoding: 'utf8' })));
+      }
+    },
+  };
+}
+
 // `base: './'` keeps every asset URL relative, so the same build works from
 // GitHub Pages sub-paths, a local static server and the dev server.
-export default defineConfig({
+export default defineConfig(({ command, mode }): UserConfig => ({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __APP_COMMIT__: JSON.stringify(APP_COMMIT),
+    // Not set in the dev server and in the tests: `src/platform/index.ts` then looks for the bridge of the app at run time.
+    ...(command === 'build' ? { __MIKDASH_NATIVE__: JSON.stringify(mode === 'native') } : {}),
   },
-  plugins: [mobileTextures(), offlineManifest(), deferSourcesIndex(), reviewDevRoute()],
+  plugins: [mobileTextures(), mode === 'native' ? nativeBundle() : offlineManifest(), deferSourcesIndex(), reviewDevRoute()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {
@@ -682,11 +743,13 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    outDir: 'dist',
+    outDir: mode === 'native' ? 'dist-native' : 'dist',
+    // nativeBundle() copies the files that the app needs.
+    copyPublicDir: mode !== 'native',
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1600,
     rollupOptions: {
-      input: {
+      input: mode === 'native' ? { main: 'index.html' } : {
         main: 'index.html',
         translate: 'translate.html',
         admin: 'admin.html',
@@ -744,4 +807,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

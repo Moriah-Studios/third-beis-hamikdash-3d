@@ -10,6 +10,15 @@
 /LICENSE
   Content-Type: text/plain; charset=utf-8
 
+# Android and Apple read these to open links to this site in the app. scripts/stamp-app-links.mjs fills them in.
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Cache-Control: public, max-age=3600
+
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+  Cache-Control: public, max-age=3600
+
 # Service Worker script must always be revalidated so shell cache version bumps take effect immediately.
 /sw.js
   Cache-Control: no-cache

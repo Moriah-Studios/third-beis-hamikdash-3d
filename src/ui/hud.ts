@@ -58,6 +58,7 @@ import {
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { AvodahStageGuide } from '../data/avodahGuide';
+import { saveOrShareFile } from '../platform';
 import { installViewportScrollLock, scrollIntoLocalScrollParent } from './scrollGuard';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
 import type { Narrator } from '../engine/narrator';
@@ -4869,12 +4870,7 @@ export class TempleHUD {
       // Let the message paint before the exporter occupies the main thread.
       await new Promise((resolve) => window.setTimeout(resolve, 60));
       const buffer = await this.actions.exportGLB();
-      const url = URL.createObjectURL(new Blob([buffer], { type: 'model/gltf-binary' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${name}.glb`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      if (!(await saveOrShareFile(new Blob([buffer], { type: 'model/gltf-binary' }), `${name}.glb`))) throw new Error('The file was not saved');
       this.toast(t(this.lang, 'exported', (buffer.byteLength / 1048576).toFixed(1)).replace('third-beis-hamikdash', name), 5000);
     } catch (error) {
       console.error(error);

@@ -5,6 +5,7 @@
  * returns a reviewer identity — zero bytes in the initial bundle for regular visitors.
  */
 import { baseLang, isRtlLang, type Lang } from '../data/i18n';
+import { apiFetch } from '../platform';
 import { loadCoreCatalog, loadSourcesCatalog, type CatalogEntry } from '../review/catalog';
 import { reviewSectionLabel, reviewValidationMessage, type ReviewUiLang } from '../review/reviewStrings';
 import {
@@ -842,10 +843,9 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
     submitResult = null;
     renderModal();
     try {
-      const resp = await fetch('/translate/api/suggestions', {
+      const resp = await apiFetch('/translate/api/suggestions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        credentials: 'same-origin',
         body: JSON.stringify({
           lang: currentLang,
           summary: 'In-app highlight suggestion',
