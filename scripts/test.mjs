@@ -13755,6 +13755,7 @@ async function main() {
     await checkKorbanPesachWalk(vite);
     await checkWalkKeys(vite);
     await checkDeferredStartup(vite);
+    await checkCoplanarAudit();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -23017,6 +23018,118 @@ async function checkDeferredStartup(vite) {
     assert.ok(replay.includes(`${setter}(vessels.group, shittah.${key})`), `applyVesselShittah must replay ${key}`);
   }
   console.log('  PASS  The start leaves out the readings, certainty, vessels, models and main.css, and late vessels match the scene');
+}
+
+/** The offline audit of Z-fighting (`npm run audit:coplanar`) finds what flickers, and nothing else. The scan of the eras stays out of this run. */
+async function checkCoplanarAudit() {
+  console.log('\nCoplanar Z-fighting audit: detector on synthetic faces');
+  const THREE_MOD = await import('three');
+  const { findCoplanarOverlaps } = await import('./audit-coplanar.mjs');
+  const paint = (color, more = {}) => new THREE_MOD.MeshStandardMaterial({ color, ...more });
+  /** A square of `size` metres that looks up, at a height that no power of two divides. */
+  const tile = (material, { size = 2, at = [200, 0.48 * 7.3, -120], turn = 0 } = {}) => {
+    const mesh = new THREE_MOD.Mesh(new THREE_MOD.PlaneGeometry(size, size), material);
+    mesh.rotation.x = -Math.PI / 2 + turn;
+    mesh.position.set(...at);
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  };
+  const height = 0.48 * 7.3;
+  const find = (...meshes) => findCoplanarOverlaps(meshes).sites;
+  const red = tile(paint('red'));
+
+  // 1. Two floors of different colour in one plane, one of them half a metre aside. It moves nothing.
+  const blue = tile(paint('blue'), { at: [200.5, height, -120] });
+  const before = [red, blue].map((mesh) => [...mesh.geometry.getAttribute('position').array, ...mesh.matrixWorld.elements]);
+  const [clash, ...rest] = find(red, blue);
+  assert.ok(clash && !rest.length, 'Two floors of different colour in one plane are one finding');
+  assert.equal(clash.kind, 'color');
+  assert.ok(Math.abs(clash.area - 3) < 1e-3, `The overlap is 1.5 m by 2 m, not ${clash.area} m²`);
+  assert.deepEqual(clash.normal, [0, 1, 0]);
+  assert.deepEqual([red, blue].map((mesh) => [...mesh.geometry.getAttribute('position').array, ...mesh.matrixWorld.elements]), before, 'The audit only reports');
+
+  // 2. Another material, or another place on the same texture.
+  assert.equal(find(red, tile(paint('red', { roughness: 0.2 })))[0]?.kind, 'material');
+  const mapped = paint('white', { map: new THREE_MOD.DataTexture(new Uint8Array(4), 1, 1) });
+  const shifted = tile(mapped);
+  shifted.geometry.getAttribute('uv').array.forEach((k, i, all) => { all[i] = k + 0.3; });
+  assert.equal(find(tile(mapped), shifted)[0]?.kind, 'uv');
+  shifted.geometry.getAttribute('uv').array.forEach((k, i, all) => { all[i] = k + 0.7; });
+  assert.equal(find(tile(mapped), shifted).length, 0, 'A texture that is shifted by a whole tile looks the same');
+
+  // 3. Instances, slopes, and faces that a matrix mirrors.
+  const row = new THREE_MOD.InstancedMesh(new THREE_MOD.PlaneGeometry(1, 1), paint('green'), 2);
+  row.setMatrixAt(0, red.matrixWorld);
+  row.setMatrixAt(1, new THREE_MOD.Matrix4().makeTranslation(500, 0, 0));
+  assert.ok(Math.abs(find(red, row)[0]?.area - 1) < 1e-3, 'An instance counts where its matrix puts it');
+  assert.equal(find(tile(paint('red'), { turn: 0.5 }), tile(paint('blue'), { turn: 0.5 })).length, 1, 'A slope is a plane too');
+  const mirrored = tile(paint('blue'));
+  mirrored.scale.x = -1;
+  assert.equal(find(red, mirrored).length, 1, 'three.js keeps the front of a mirrored mesh in front');
+
+  // 4. What does not flicker.
+  const hiddenGroup = new THREE_MOD.Group();
+  hiddenGroup.visible = false;
+  const inHidden = tile(paint('blue'));
+  hiddenGroup.add(inHidden);
+  const hidden = tile(paint('blue'));
+  hidden.visible = false;
+  const versions = new THREE_MOD.Group();
+  versions.userData.detailErrors = [0, 0.1];
+  const coarse = tile(paint('blue'));
+  versions.add(new THREE_MOD.Group(), coarse);
+  const lod = new THREE_MOD.LOD();
+  const far = tile(paint('blue'));
+  lod.addLevel(new THREE_MOD.Group(), 0).addLevel(far, 50);
+  for (const [why, mesh] of Object.entries({
+    'faces back to back': tile(paint('blue'), { turn: Math.PI }),
+    'a decal with polygonOffset': tile(paint('blue', { polygonOffset: true, polygonOffsetFactor: -1 })),
+    'a transparent surface': tile(paint('blue', { transparent: true, opacity: 0.5 })),
+    'an additive glow': tile(paint('blue', { blending: THREE_MOD.AdditiveBlending })),
+    'a surface that writes no depth': tile(paint('blue', { depthWrite: false })),
+    'a hidden mesh': hidden,
+    'a mesh in a hidden group': inHidden,
+    'a coarser version of a detailLevels group': coarse,
+    'a farther level of a THREE.LOD': far,
+    'a floor one centimetre higher': tile(paint('blue'), { at: [200, height + 0.01, -120] }),
+    'a floor that only shares an edge': tile(paint('blue'), { at: [202, height, -120] }),
+  })) assert.equal(find(red, mesh).length, 0, `The audit must not report ${why}`);
+
+  // 5. A doubled face that looks the same wastes triangles and does not flicker.
+  const twice = findCoplanarOverlaps([red, tile(paint('red'))]);
+  assert.deepEqual([twice.sites.length, twice.duplicates.length], [0, 1]);
+
+  // 6. Nobody sees a clash inside a solid block.
+  const block = new THREE_MOD.Mesh(new THREE_MOD.BoxGeometry(6, 6, 6), paint('gray'));
+  block.position.set(200, height, -120);
+  const buried = findCoplanarOverlaps([red, blue, block]);
+  assert.equal(buried.sites.length, 0, 'The audit must not report what a solid block encloses');
+  assert.ok(buried.enclosed > 0);
+
+  // 7. A few changed meshes against an earlier scan, as the audit does for each Shittah reading.
+  const { index } = findCoplanarOverlaps([red, block]);
+  assert.equal(findCoplanarOverlaps([blue], { background: index, gone: new Set([block]) }).sites.length, 1);
+  assert.equal(findCoplanarOverlaps([blue], { background: index, gone: new Set([red]) }).sites.length, 0);
+
+  // 8. Faces of the size of a courtyard are kept apart from the small ones, and must meet them all the same.
+  const court = tile(paint('gray'), { size: 300 });
+  const lawn = tile(paint('green'), { size: 200, at: [260, height, -100] });
+  assert.ok(Math.abs(find(red, court)[0]?.area - 4) < 1e-3, 'A small face on a large one');
+  assert.ok(Math.abs(find(court, lawn)[0]?.area - 200 * 190) < 1, 'Two large faces');
+  for (const [scan, ground] of [[red, court], [court, red], [lawn, court]]) {
+    const background = findCoplanarOverlaps([ground]).index;
+    assert.equal(findCoplanarOverlaps([scan], { background }).sites.length, 1, 'A large face in the scan or in the background');
+    assert.equal(findCoplanarOverlaps([scan], { background, gone: new Set([ground]) }).sites.length, 0);
+  }
+  const hill = new THREE_MOD.Mesh(new THREE_MOD.BoxGeometry(50, 50, 50), paint('gray'));
+  hill.position.copy(block.position);
+  assert.equal(find(red, blue, hill).length, 0, 'Large faces enclose too');
+
+  const { coplanarOverlaps } = JSON.parse(fs.readFileSync(path.join(ROOT, 'ratchet.json'), 'utf8'));
+  for (const name of ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan', 'shittahReadings']) {
+    assert.ok(Number.isInteger(coplanarOverlaps.ceilings[name]), `ratchet.json must hold a ceiling of coplanar overlaps for ${name}`);
+  }
+  console.log('  PASS  clashes in colour, material and texture found; back-to-back, decal, transparent, hidden, coarser and enclosed faces left out');
 }
 
 main().catch((err) => {

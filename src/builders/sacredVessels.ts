@@ -2128,6 +2128,7 @@ export type GoldenAltarSprinklingOption = 'tanna_kamma_circuits' | 'r_eliezer_st
 export function setGoldenAltarSprinkling(root: THREE.Object3D, mode: GoldenAltarSprinklingOption): void {
   root.userData.goldenAltarSprinkling = mode;
   root.traverse((part) => {
+    if (part === root) return;
     if (part.userData.goldenAltarSprinkling) {
       part.visible = part.userData.goldenAltarSprinkling === mode;
     }
