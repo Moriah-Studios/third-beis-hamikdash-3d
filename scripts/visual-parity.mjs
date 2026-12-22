@@ -340,7 +340,8 @@ async function captureBackend({ chromium, url }, {
     page.setDefaultTimeout(180_000);
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
 
-    const qs = `?renderer=${encodeURIComponent(renderer)}&hud=hidden&deterministic=1&autoplay=0&quality=${encodeURIComponent(quality)}`;
+    const swFlag = renderer === 'webgpu' && allowSoftware ? '&force_sw_webgpu=1' : '';
+    const qs = `?renderer=${encodeURIComponent(renderer)}${swFlag}&hud=hidden&deterministic=1&autoplay=0&quality=${encodeURIComponent(quality)}`;
     await page.goto(`${url}${qs}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__), { timeout: 60_000 });
     await page.evaluate(async () => {

@@ -170,6 +170,15 @@ import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { AudioBusName, AudioEngine, AudioMixerState, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
 import type { GpuAdapterReport } from './engine/gpuBackend';
+import {
+  detectCapacitorNativeShell,
+  formatWebGpuAdapterName,
+  isFlagshipDesktopGpuName,
+  isSoftwareGpuName,
+  probeWebGpuHardwareAdapter,
+  resolveRendererSelection,
+  type WebGpuNavigatorLike,
+} from './engine/gpuClassifier';
 import type { VRController, VRSourceCard } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
@@ -1556,11 +1565,16 @@ async function boot(): Promise<Temple> {
     && !explicitQuality
     && !storedQuality
     && (Boolean(nav.connection?.saveData) || nav.connection?.effectiveType === '2g' || nav.connection?.effectiveType === 'slow-2g');
-  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/i.test(ua)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isMobileOs = isIOS || /Android/i.test(ua);
+  const isStandaloneVr = /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
+  const isAutomatedOrHeadless = /Googlebot|Google-InspectionTool|GoogleOther|APIs-Google|AdsBot-Google|Mediapartners-Google|Storebot-Google|bingbot|Chrome-Lighthouse|HeadlessChrome|PTST/i.test(ua)
+    || Boolean((navigator as Navigator & { webdriver?: boolean }).webdriver);
   const isMobileDevice = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
     || 'ontouchstart' in window
-    || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || /Mobi|Android|iPhone|iPad|iPod/i.test(ua)
     || Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 600;
   const detectInitialQuality = (): QualityPreset => {
     if (explicitQuality) return explicitQuality;
@@ -1568,15 +1582,11 @@ async function boot(): Promise<Temple> {
     if (saveDataPreferred) return 'ultra_low';
     // Keep automated deterministic captures fast on SwiftShader unless ?q= is passed explicitly.
     if (deterministic) return 'low';
-    const ua = navigator.userAgent;
-    const isAutomatedOrHeadless = /Googlebot|Google-InspectionTool|GoogleOther|APIs-Google|AdsBot-Google|Mediapartners-Google|Storebot-Google|bingbot|Chrome-Lighthouse|HeadlessChrome|PTST/i.test(ua)
-      || Boolean((navigator as Navigator & { webdriver?: boolean }).webdriver);
     if (isAutomatedOrHeadless) return 'ultra_low';
     const mem = nav.deviceMemory;
     const cores = nav.hardwareConcurrency;
     const dpr = window.devicePixelRatio || 1;
     const minDim = Math.min(window.innerWidth || 1024, window.innerHeight || 768);
-    const isStandaloneVr = /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
     if (isStandaloneVr) return 'low';
     if (isMobileDevice) {
       if ((mem !== undefined && mem <= 2) || (cores !== undefined && cores <= 2)) return 'ultra_low';
@@ -1728,20 +1738,54 @@ async function boot(): Promise<Temple> {
   hudStylesTask.catch(() => {});
   if (deterministic) await hudStylesTask;
   const rendererParam = params.get('renderer');
+  const forceSoftwareWebGpu = params.get('force_sw_webgpu') === '1';
   const storedRenderer = (() => {
     try { return deterministic ? null : window.localStorage.getItem('mikdash-renderer'); } catch { return null; }
   })();
-  const webgpuRequested = rendererParam === 'webgpu' || (rendererParam !== 'webgl' && storedRenderer === 'webgpu');
-  let webgpuRuntime: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null = null;
-  let webgpuFallbackReason: string | null = null;
-  if (webgpuRequested) {
+  const webgpuLostInSession = (() => {
+    try { return !deterministic && Boolean(window.sessionStorage.getItem('mikdash-webgpu-lost')); } catch { return false; }
+  })();
+  const webgpuLostRecoveryNotice = (() => {
     try {
-      const { initWebGpuRuntime } = await import('./engine/webgpuRuntime');
-      const init = await initWebGpuRuntime({
-        preserveDrawingBuffer: deterministic,
+      if (deterministic || !window.sessionStorage.getItem('mikdash-webgpu-lost-notice')) return false;
+      window.sessionStorage.removeItem('mikdash-webgpu-lost-notice');
+      return true;
+    } catch { return false; }
+  })();
+  const navGpu = typeof navigator !== 'undefined' ? (navigator as Navigator & { gpu?: WebGpuNavigatorLike }).gpu : undefined;
+  const rendererDecision = resolveRendererSelection({
+    rendererParam,
+    storedRenderer,
+    forceSoftwareWebGpu,
+    deterministic,
+    isMobileOrTouch: isMobileDevice,
+    isMobileOs,
+    isWebXrOrHeadset: isStandaloneVr,
+    isCapacitorNative: detectCapacitorNativeShell(),
+    hasNavigatorGpu: Boolean(navGpu),
+    webgpuLostInSession,
+    isAutomatedOrHeadless,
+  });
+  const webgpuRequested = rendererDecision.explicitWebGpu;
+  let webgpuRuntime: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null = null;
+  let webgpuFallbackReason: string | null = rendererDecision.explicitWebGpu ? rendererDecision.reason : null;
+  if (rendererDecision.tryWebGpu) {
+    try {
+      // Probe and classify hardware adapter before downloading the optional three/webgpu + TSL chunks.
+      const probe = await probeWebGpuHardwareAdapter(navGpu, {
+        forceSoftwareWebGpu: rendererDecision.allowSoftwareWebGpu,
       });
-      if (init.ok) webgpuRuntime = init.runtime;
-      else webgpuFallbackReason = init.reason;
+      if (!probe.accepted) {
+        webgpuFallbackReason = probe.reason;
+      } else {
+        const { initWebGpuRuntime } = await import('./engine/webgpuRuntime');
+        const init = await initWebGpuRuntime({
+          preserveDrawingBuffer: deterministic,
+          forceSoftwareWebGpu: rendererDecision.allowSoftwareWebGpu,
+        });
+        if (init.ok) webgpuRuntime = init.runtime;
+        else webgpuFallbackReason = init.reason;
+      }
     } catch (error) {
       webgpuFallbackReason = error instanceof Error ? error.message : String(error);
     }
@@ -1794,19 +1838,22 @@ async function boot(): Promise<Temple> {
     }
   }
   engine.renderer.info.autoReset = false;
-  const gpuRendererName = (() => {
-    try {
-      const gl = engine.renderer.getContext();
-      if (!gl || !('getParameter' in gl)) return '';
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
-    } catch {
-      return '';
-    }
-  })();
-  const isSoftwareRenderer = /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(gpuRendererName);
-  const isFlagshipDesktopGpu = !isMobileDevice
-    && /RTX\s*\d|Radeon RX\s*[6-9]\d{2,3}|Apple M[2-9]\s*(?:Pro|Max|Ultra)|Arc\s*[AB][5-9]\d{2}|GeForce GTX 1080/i.test(gpuRendererName);
+  const gpuRendererName = engine.activeBackend === 'webgpu'
+    ? formatWebGpuAdapterName(engine.webgpuAdapterInfo)
+    : (() => {
+        try {
+          const gl = engine.renderer.getContext();
+          if (!gl || !('getParameter' in gl)) return '';
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+        } catch {
+          return '';
+        }
+      })();
+  const isSoftwareRenderer = engine.activeBackend === 'webgpu'
+    ? Boolean(engine.webgpuAdapterClassification?.isSoftware)
+    : isSoftwareGpuName(gpuRendererName);
+  const isFlagshipDesktopGpu = !isMobileDevice && isFlagshipDesktopGpuName(gpuRendererName);
   if (!deterministic && !explicitQuality && !storedQuality) {
     if (isSoftwareRenderer && engine.quality !== 'ultra_low') {
       engine.setQuality('ultra_low');
@@ -5394,7 +5441,8 @@ async function boot(): Promise<Temple> {
     query.set('q', engine.quality);
     if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode);
     if (classroom?.enabled) query.set('classroom', '1');
-    if (webgpuRequested) query.set('renderer', 'webgpu');
+    if (rendererParam === 'auto') query.set('renderer', 'auto');
+    else if (webgpuRequested) query.set('renderer', 'webgpu');
     if (cutawayOn) {
       const tab = cutaway?.getTab?.() ?? cutawayTab;
       query.set('cutaway', tab ?? '1');
@@ -7014,14 +7062,22 @@ async function boot(): Promise<Temple> {
     startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
     setRenderer(mode) {
       try {
-        if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
-        else window.localStorage.removeItem('mikdash-renderer');
+        if (mode === 'webgpu') {
+          window.localStorage.setItem('mikdash-renderer', 'webgpu');
+          window.sessionStorage.removeItem('mikdash-webgpu-lost');
+        } else {
+          window.localStorage.removeItem('mikdash-renderer');
+        }
       } catch {
         // Ignore storage restrictions.
       }
       const url = new URL(window.location.href);
-      if (mode === 'webgpu') url.searchParams.set('renderer', 'webgpu');
-      else url.searchParams.delete('renderer');
+      if (mode === 'webgpu') {
+        url.searchParams.set('renderer', 'webgpu');
+      } else {
+        url.searchParams.delete('renderer');
+        url.searchParams.delete('force_sw_webgpu');
+      }
       const nextHref = url.toString();
       if (nextHref === window.location.href) window.location.reload();
       else window.location.assign(nextHref);
@@ -7523,7 +7579,7 @@ async function boot(): Promise<Temple> {
   };
   let stage2Started = false;
   let triggerStage2: (() => void) | null = null;
-  let pendingWebgpuFallbackToast = webgpuRequested && Boolean(webgpuFallbackReason);
+  let pendingWebgpuFallbackToast = (webgpuRequested && Boolean(webgpuFallbackReason)) || webgpuLostRecoveryNotice;
   const flushWebgpuFallbackToast = (): void => {
     if (!pendingWebgpuFallbackToast) return;
     pendingWebgpuFallbackToast = false;
@@ -8151,10 +8207,11 @@ async function boot(): Promise<Temple> {
     }),
     async getGpuReport() {
       const { probeGpuCapabilities } = await import('./engine/gpuBackend');
-      return probeGpuCapabilities(engine.scene, webgpuRequested, {
+      return probeGpuCapabilities(engine.scene, webgpuRequested || rendererDecision.autoMode, {
         activeBackend: engine.activeBackend,
         fallbackReason: engine.webgpuFallbackReason,
         adapterInfo: engine.webgpuAdapterInfo,
+        adapterClassification: engine.webgpuAdapterClassification,
       });
     },
     debugProfileScene: () => ({

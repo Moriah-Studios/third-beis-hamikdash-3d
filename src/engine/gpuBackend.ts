@@ -12,6 +12,11 @@
  *    with automatic seamless WebGL2 fallback when hardware WebGPU is unavailable.
  */
 import * as THREE from 'three';
+import {
+  readWebGpuAdapterInfo,
+  type WebGpuAdapterClassification,
+  type WebGpuNavigatorLike,
+} from './gpuClassifier';
 
 export interface GpuAdapterReport {
   readonly activeBackend: 'webgl2' | 'webgpu';
@@ -25,7 +30,9 @@ export interface GpuAdapterReport {
     readonly description: string;
     readonly maxTextureDimension2D: number;
     readonly maxBufferSize: number;
+    readonly isFallbackAdapter?: boolean;
   };
+  readonly adapterClassification?: WebGpuAdapterClassification;
   readonly sceneShaderAudit?: {
     readonly totalMaterials: number;
     readonly pbrReadyMaterials: number;
@@ -41,13 +48,7 @@ export interface GpuRuntimeState {
   readonly activeBackend: 'webgl2' | 'webgpu';
   readonly fallbackReason?: string | null;
   readonly adapterInfo?: GpuAdapterReport['adapterInfo'];
-}
-
-interface NavigatorGpuLike {
-  requestAdapter(opts?: { powerPreference?: 'high-performance' | 'low-power' }): Promise<{
-    info?: { vendor?: string; architecture?: string; device?: string; description?: string };
-    limits?: { maxTextureDimension2D?: number; maxBufferSize?: number };
-  } | null>;
+  readonly adapterClassification?: WebGpuAdapterClassification;
 }
 
 /** Audit a live Three.js scene graph to measure PBR/WebGPU-TSL migration readiness. */
@@ -70,10 +71,15 @@ export function auditSceneWebGpuReadiness(root: THREE.Object3D): NonNullable<Gpu
         else tslNodeMaterials += 1;
       } else if ((m as THREE.ShaderMaterial).isShaderMaterial) {
         glslShaderMaterials += 1;
-      } else if (m.onBeforeCompile && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) {
-        glslOnBeforeCompileHooks += 1;
       } else {
-        pbrReadyMaterials += 1;
+        const protoObc = (Object.getPrototypeOf(m) as THREE.Material | null)?.onBeforeCompile;
+        const hasCustomObc = Boolean(
+          m.onBeforeCompile
+          && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
+          && m.onBeforeCompile !== protoObc,
+        );
+        if (hasCustomObc) glslOnBeforeCompileHooks += 1;
+        else pbrReadyMaterials += 1;
       }
     }
   });
@@ -98,7 +104,7 @@ export async function probeGpuCapabilities(
   webgpuRequested = false,
   runtimeState?: GpuRuntimeState,
 ): Promise<GpuAdapterReport> {
-  const nav = typeof navigator !== 'undefined' ? (navigator as unknown as { gpu?: NavigatorGpuLike }) : undefined;
+  const nav = typeof navigator !== 'undefined' ? (navigator as unknown as { gpu?: WebGpuNavigatorLike }) : undefined;
   const sceneShaderAudit = scene ? auditSceneWebGpuReadiness(scene) : undefined;
   const activeBackend: 'webgl2' | 'webgpu' = runtimeState?.activeBackend ?? 'webgl2';
 
@@ -109,6 +115,7 @@ export async function probeGpuCapabilities(
       webgpuRequested: true,
       fallbackReason: null,
       adapterInfo: runtimeState?.adapterInfo,
+      adapterClassification: runtimeState?.adapterClassification,
       sceneShaderAudit,
     };
   }
@@ -124,7 +131,9 @@ export async function probeGpuCapabilities(
   }
 
   try {
-    const adapter = await nav.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    const adapter =
+      (await nav.gpu.requestAdapter({ powerPreference: 'high-performance' })) ??
+      (await nav.gpu.requestAdapter());
     if (!adapter) {
       return {
         activeBackend: 'webgl2',
@@ -135,31 +144,25 @@ export async function probeGpuCapabilities(
       };
     }
 
-    const info = adapter.info ?? {};
-    const limits = adapter.limits ?? {};
+    const classification = await readWebGpuAdapterInfo(adapter);
     const hasGlslBlockers = sceneShaderAudit
       ? (sceneShaderAudit.glslShaderMaterials > 0 || sceneShaderAudit.glslOnBeforeCompileHooks > 0)
       : true;
 
     return {
       activeBackend: 'webgl2',
-      webgpuAvailable: true,
+      webgpuAvailable: classification.hardwareEligible,
       webgpuRequested,
       fallbackReason:
         runtimeState?.fallbackReason ??
+        classification.reason ??
         (webgpuRequested
           ? 'WebGPU initialization fell back safely to WebGL2.'
           : hasGlslBlockers
-            ? 'WebGPU adapter ready; running default WebGL2 (launch with ?renderer=webgpu for live WebGPU/TSL mode).'
+            ? 'WebGPU adapter ready; running default WebGL2 (launch with ?renderer=auto or ?renderer=webgpu for live WebGPU/TSL mode).'
             : null),
-      adapterInfo: runtimeState?.adapterInfo ?? {
-        vendor: info.vendor ?? 'unknown',
-        architecture: info.architecture ?? 'unknown',
-        device: info.device ?? 'unknown',
-        description: info.description ?? 'WebGPU Adapter',
-        maxTextureDimension2D: limits.maxTextureDimension2D ?? 8192,
-        maxBufferSize: limits.maxBufferSize ?? 268435456,
-      },
+      adapterInfo: runtimeState?.adapterInfo ?? classification.info,
+      adapterClassification: runtimeState?.adapterClassification ?? classification,
       sceneShaderAudit,
     };
   } catch (error) {

@@ -18,12 +18,20 @@ import { AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE } from '../materials/shaders'
 import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
+import {
+  classifyWebGpuAdapter,
+  isLowVramOrIntegratedGpuName,
+  isSoftwareGpuName,
+  readWebGpuAdapterInfo,
+  type WebGpuAdapterClassification,
+} from './gpuClassifier';
 
 export type { GroundAerialUniformRefs, SkyUniformRefs, TerrainClearUniformRefs, TslSceneBridge } from '../materials/tslShaders';
+export { classifyWebGpuAdapter, isLowVramOrIntegratedGpuName, isSoftwareGpuName, readWebGpuAdapterInfo, type WebGpuAdapterClassification };
 
 type AdapterInfo = NonNullable<GpuAdapterReport['adapterInfo']>;
 
-interface PostEffects {
+export interface PostEffects {
   bloom: { enabled: boolean; strength: number; radius: number; threshold: number };
   /** `samples` per pixel, at `resolutionScale` of the width and height of the picture. */
   contactShade: { enabled: boolean; samples: number; resolutionScale: number };
@@ -33,15 +41,20 @@ interface PostEffects {
   moon?: number;
   /** Optional interior blend (0 = outdoors, 1 = inside Sanctuary) to balance SSGI against baked SH radiosity. */
   interior?: number;
-  /** Optional volumetric godrays toggle and strength (zero indoors or under moonlight). */
-  godrays?: { enabled: boolean; strength: number };
-  /** Optional ultra-tier screen-space reflections (SSRNode). */
-  ssr?: boolean;
+  /** Optional volumetric godrays toggle, strength, and resolution scale (quarter-res 0.25 matches WebGL2). */
+  godrays?: { enabled: boolean; strength: number; resolutionScale?: number };
+  /** Optional ultra-tier screen-space reflections (SSRNode): boolean or adaptive toggle/scale. */
+  ssr?: boolean | { enabled: boolean; resolutionScale?: number };
+  /** Optional ultra-tier screen-space global illumination (SSGINode): adaptive toggle/scale. */
+  ssgi?: { enabled: boolean; resolutionScale?: number };
 }
 
 export interface WebGpuRuntimeHandle {
   readonly renderer: WebGPURenderer;
   readonly adapterInfo: AdapterInfo;
+  readonly adapterClassification: WebGpuAdapterClassification;
+  /** Subscribe to unexpected WebGPU device loss (never fires during intentional dispose()). */
+  onDeviceLost(handler: (info: { reason: string | null; message: string }) => void): void;
   createTslBridge: typeof createTslSceneBridge;
   /** Surfaces outside of `contactBounds`, in world metres, get no contact shade. */
   createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3, sunLight?: THREE.DirectionalLight): {
@@ -70,10 +83,10 @@ export type WebGpuInitResult =
 
 type PipelineMode = 'none' | 'bloom' | 'bloom+ao' | 'bloom+ao+ssr';
 /**
- * Pipelines kept per mode: the one in use and the one before it. A switch back (a preset changed and changed back)
- * then compiles nothing. The idle one gives back its targets (see `park`), so it holds shaders, not memory.
+ * Pipelines kept per mode ('bloom+ao+ssr', 'bloom+ao', 'bloom'): adaptive Ultra step-down and recovery
+ * then compile nothing. Idle pipelines shrink their targets (see `park`), holding shaders, not memory.
  */
-const MAX_CACHED_PIPELINES = 2;
+const MAX_CACHED_PIPELINES = 3;
 /** Size the idle pipeline's targets shrink to. Each node sizes them again from the drawing buffer on its next frame. */
 const PARKED_SIZE = 16;
 type Resizable = { setSize(width: number, height: number): void };
@@ -304,9 +317,11 @@ function createPostProcessing(
     const baseRgb = contact?.shaded ?? safeColor.rgb;
     const depthTex = scenePass.getTextureNode('depth');
     let ssgiNode: ReturnType<typeof ssgi> | null = null;
-    let ssgiDenoiseNode: { dispose(): void; setSize?(w: number, h: number): void } | null = null;
+    let ssgiDenoiseNode: { dispose(): void; setSize?(w: number, h: number): void; getUpdateBeforeType?: () => string } | null = null;
     let ssrNode: ReturnType<typeof ssr> | null = null;
     let godraysNode: ReturnType<typeof godrays> | null = null;
+    const ssgiGain = uniform(1);
+    const ssrGain = uniform(1);
     const godraysGain = uniform(0);
     let litRgb: Node<'vec3'> = baseRgb;
     if (withUltra) {
@@ -321,20 +336,22 @@ function createPostProcessing(
       ssgiNode.radius.value = 4.2;
       // Temporal filtering requires TRAANode; without TRAA, filter single-frame GI spatially via r188 DenoiseNode.
       ssgiNode.useTemporalFiltering = enableTraa;
+      ssgiNode.getUpdateBeforeType = () => (ssgiGain.value > 0 ? 'frame' : 'none');
       let giSource: Node<'vec3'> = ssgiNode.getGINode();
       if (!enableTraa) {
         // three@0.188 DenoiseNode accepts `(inputNode, { depth, normal, camera })`; @types/three@0.187 lags behind.
         const spatialDenoise = (denoise as unknown as (
           input: Node,
           options: { depth: Node; normal: Node; camera: THREE.Camera; quality?: 'fast' | 'quality' },
-        ) => { getTextureNode(): Node<'vec3'>; dispose(): void; setSize?(w: number, h: number): void })(
+        ) => { getTextureNode(): Node<'vec3'>; dispose(): void; setSize?(w: number, h: number): void; getUpdateBeforeType?: () => string })(
           ssgiNode.getGINode(),
           { depth: depthTex, normal: normalNode, camera, quality: 'fast' },
         );
+        spatialDenoise.getUpdateBeforeType = () => (ssgiGain.value > 0 ? 'frame' : 'none');
         ssgiDenoiseNode = spatialDenoise;
         giSource = (spatialDenoise.getTextureNode() as unknown as Node<'vec4'>).rgb;
       }
-      const giRgb = clamp(baseRgb.add(giSource.mul(0.65)), vec3(0.0), vec3(64.0));
+      const giRgb = clamp(baseRgb.add(giSource.mul(0.65).mul(ssgiGain)), vec3(0.0), vec3(64.0));
       const metalNode = mrtMetalRough ? mrtMetalRough.x : float(0);
       const roughNode = mrtMetalRough ? mrtMetalRough.y : float(0.8);
       // The rays look up the picture of the scene pass itself: that needs a texture, not a colour of this pixel.
@@ -349,9 +366,10 @@ function createPostProcessing(
       ssrNode.quality.value = 0.5;
       ssrNode.maxDistance.value = 32;
       ssrNode.intensity.value = 0.38;
+      ssrNode.getUpdateBeforeType = () => (ssrGain.value > 0 ? 'frame' : 'none');
       const ssrRgb = (convert(ssrNode, 'vec4') as Node<'vec4'>);
       // Mask SSR strictly to polished marble, wet puddles, bronze & brushed gold (rough limestone/cloth stay matte).
-      const ssrMask = smoothstep(float(0.50), float(0.08), roughNode).mul(mix(float(0.28), float(1.0), metalNode));
+      const ssrMask = smoothstep(float(0.50), float(0.08), roughNode).mul(mix(float(0.28), float(1.0), metalNode)).mul(ssrGain);
       // Since r188 the node gives plain light, already multiplied by its coverage (`a`), so `mix` would darken every hit
       // twice. The mirrored light takes the place of that share of the surface, and gold tints what it mirrors.
       const mirrored = clamp(ssrRgb.rgb, vec3(0.0), vec3(64.0)).mul(mix(vec3(1.0), vec3(...GOLD_REFLECTANCE), metalNode));
@@ -359,7 +377,8 @@ function createPostProcessing(
     }
     if (withContact && sunLight) {
       godraysNode = godrays(depthTex, camera, sunLight);
-      godraysNode.resolutionScale = 0.5;
+      // Quarter-res matches WebGL2 GodraysPass (width/4 x height/4) for strict WebGL2 <-> WebGPU pass-resolution symmetry.
+      godraysNode.resolutionScale = 0.25;
       godraysNode.raymarchSteps.value = 32;
       godraysNode.density.value = 0.35;
       godraysNode.maxDensity.value = 0.28;
@@ -396,6 +415,8 @@ function createPostProcessing(
       setContactScale: contact?.setResolutionScale ?? null,
       ssrNode,
       ssgiNode,
+      ssgiGain,
+      ssrGain,
       godraysNode,
       godraysGain,
       pipeline,
@@ -465,8 +486,11 @@ function createPostProcessing(
      * Cheap enough for every frame. A pipeline is built only for a mode that has none yet; a switch back to the
      * mode before reuses its pipeline.
      */
-    setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: useSsr }: PostEffects) {
-      const next: PipelineMode = contactShade.enabled && useSsr
+    setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: ssrOpt, ssgi: ssgiOpt }: PostEffects) {
+      const ssrCfg = typeof ssrOpt === 'object' ? ssrOpt : { enabled: Boolean(ssrOpt) };
+      const ssgiCfg = ssgiOpt ?? { enabled: ssrCfg.enabled };
+      const ultraPassesActive = ssrCfg.enabled || ssgiCfg.enabled;
+      const next: PipelineMode = contactShade.enabled && ultraPassesActive
         ? 'bloom+ao+ssr'
         : contactShade.enabled
           ? 'bloom+ao'
@@ -477,8 +501,17 @@ function createPostProcessing(
       if (!effects) return;
       if (sunDirection) effects.updateSun?.(sunDirection, moon ?? 0);
       if (effects.ssgiNode) {
+        effects.ssgiGain.value = ssgiCfg.enabled ? 1 : 0;
+        if (ssgiCfg.resolutionScale !== undefined) effects.ssgiNode.resolutionScale = ssgiCfg.resolutionScale;
         // Pair SSGI gently with baked Sanctuary SH radiosity so interiors never double-brighten.
         effects.ssgiNode.giIntensity.value = THREE.MathUtils.lerp(0.75, 0.42, THREE.MathUtils.clamp(interior ?? 0, 0, 1));
+      }
+      if (effects.ssrNode) {
+        effects.ssrGain.value = ssrCfg.enabled ? 1 : 0;
+        if (ssrCfg.resolutionScale !== undefined) effects.ssrNode.resolutionScale = ssrCfg.resolutionScale;
+      }
+      if (effects.godraysNode && grOpt?.resolutionScale !== undefined) {
+        effects.godraysNode.resolutionScale = grOpt.resolutionScale;
       }
       effects.godraysGain.value = grOpt?.enabled ? grOpt.strength : 0;
       const { glow, occlusion } = effects;
@@ -576,10 +609,12 @@ function createEnvironmentRig(sky: SkyUniformRefs, bridge: TslSceneBridge) {
   };
 }
 
-export async function initWebGpuRuntime(_options: {
+export async function initWebGpuRuntime(options: {
   antialias?: boolean;
   /** Accepted for parity with WebGL options. WebGPU has no preserved swap chain. */
   preserveDrawingBuffer?: boolean;
+  /** Allow software/fallback adapters (only for explicit `?renderer=webgpu&force_sw_webgpu=1`). */
+  forceSoftwareWebGpu?: boolean;
 } = {}): Promise<WebGpuInitResult> {
   const gpu = typeof navigator !== 'undefined' ? navigator.gpu : undefined;
   if (!gpu) return { ok: false, reason: 'WebGPU is unavailable in this browser or context.' };
@@ -590,6 +625,14 @@ export async function initWebGpuRuntime(_options: {
       (await gpu.requestAdapter({ powerPreference: 'high-performance' })) ??
       (await gpu.requestAdapter());
     if (!adapter) return { ok: false, reason: 'No compatible WebGPU adapter found.' };
+
+    const adapterClassification = await readWebGpuAdapterInfo(adapter);
+    if (adapterClassification.isSoftware && !options.forceSoftwareWebGpu) {
+      return {
+        ok: false,
+        reason: adapterClassification.reason ?? 'Software WebGPU adapter rejected; falling back to WebGL2.',
+      };
+    }
 
     const renderer = candidate = new WebGPURenderer({
       antialias: true,
@@ -610,7 +653,28 @@ export async function initWebGpuRuntime(_options: {
     THREE.PointLight.registerNode(HouseLampNode);
     THREE.DirectionalLight.registerNode(HouseSunNode);
 
-    const { info, limits } = adapter;
+    let disposing = false;
+    let deviceLostHandled = false;
+    let deviceLostHandler: ((lostInfo: { reason: string | null; message: string }) => void) | null = null;
+    let pendingLostInfo: { reason: string | null; message: string } | null = null;
+    const notifyDeviceLost = (lostInfo: { reason?: string | null; message?: string }) => {
+      if (disposing || deviceLostHandled) return;
+      deviceLostHandled = true;
+      const normalized = {
+        reason: lostInfo.reason ?? 'unknown',
+        message: lostInfo.message ?? 'WebGPU device lost.',
+      };
+      if (deviceLostHandler) deviceLostHandler(normalized);
+      else pendingLostInfo = normalized;
+    };
+    renderer.onDeviceLost = notifyDeviceLost;
+    // r187+ suppresses "destroyed" even when the browser tears down the GPU process unexpectedly.
+    // Clean teardown sets `disposing = true` first so intentional disposal never triggers recovery.
+    const { device } = renderer.backend as { device?: GPUDevice };
+    void device?.lost.then((lostInfo) => {
+      notifyDeviceLost(lostInfo);
+    });
+
     const pmrem = new PMREMGenerator(renderer);
     let envRig: ReturnType<typeof createEnvironmentRig> | null = null;
     let interiorCubeTarget: CubeRenderTarget | null = null;
@@ -619,15 +683,17 @@ export async function initWebGpuRuntime(_options: {
       ok: true,
       runtime: {
         renderer,
-        adapterInfo: {
-          vendor: info?.vendor ?? 'unknown',
-          architecture: info?.architecture ?? 'unknown',
-          device: info?.device ?? 'unknown',
-          description: info?.description ?? 'WebGPU Adapter',
-          maxTextureDimension2D: limits.maxTextureDimension2D,
-          maxBufferSize: limits.maxBufferSize,
+        adapterInfo: adapterClassification.info,
+        adapterClassification,
+        onDeviceLost(handler) {
+          deviceLostHandler = handler;
+          if (pendingLostInfo) {
+            const info = pendingLostInfo;
+            pendingLostInfo = null;
+            handler(info);
+          }
         },
-        createTslBridge: (options) => createTslSceneBridge({ ...options, sampleCount: () => renderer.currentSamples }),
+        createTslBridge: (opts) => createTslSceneBridge({ ...opts, sampleCount: () => renderer.currentSamples }),
         createPostProcessing: (scene, camera, bounds, sunLight) => createPostProcessing(renderer, scene, camera, bounds, sunLight),
         bakeEnvironment: (sky, bridge, size) => {
           if (!envRig) envRig = createEnvironmentRig(sky, bridge);
@@ -672,6 +738,8 @@ export async function initWebGpuRuntime(_options: {
           return { heichal, devir };
         },
         async dispose() {
+          disposing = true;
+          deviceLostHandler = null;
           interiorCubeTarget?.dispose();
           interiorCubeTarget = null;
           interiorCubeCamera = null;

@@ -29,6 +29,173 @@ export const GOVERNOR_GPU_SLOW_MS = 21;
 export const GOVERNOR_TIER_MS = 55;
 /** The GPU time that a frame should fit in at 60 Hz, with some room for the browser's own compositor. */
 export const GPU_BUDGET_MS = 14;
+/** Sustained fast period required before re-enabling or raising a stepped-down post pass. */
+export const POST_STEP_UP_HOLD_MS = 5000;
+/** Fraction of GPU_BUDGET_MS required as headroom before stepping an expensive post pass back up. */
+const POST_RECOVERY_GPU_SHARE = 0.82;
+
+export type AdaptivePostPreset = 'ultra_low' | 'low' | 'medium' | 'high' | 'ultra';
+export type AdaptivePostBackend = 'webgl2' | 'webgpu';
+
+export interface AdaptivePostProfile {
+  /** Post-pass step-down level: 0 = full preset post quality, higher = progressively lighter passes. */
+  readonly level: number;
+  /** Whether ContactShade (GTAO + screen-space contact shadows) is active. */
+  readonly contactShadeEnabled: boolean;
+  /** Resolution scale of ContactShade targets (identical across WebGL2 and WebGPU). */
+  readonly contactShadeScale: number;
+  /** Whether WebGPU Ultra SSGI is active. */
+  readonly ssgiEnabled: boolean;
+  /** Resolution scale of WebGPU Ultra SSGI target. */
+  readonly ssgiScale: number;
+  /** Whether WebGPU Ultra SSR is active. */
+  readonly ssrEnabled: boolean;
+  /** Resolution scale of WebGPU Ultra SSR target. */
+  readonly ssrScale: number;
+  /** Whether volumetric sun shafts / godrays are active. */
+  readonly godraysEnabled: boolean;
+  /** Resolution scale of volumetric godrays (0.25 on both WebGL2 and WebGPU for pass symmetry). */
+  readonly godraysScale: number;
+}
+
+/** Number of adaptive post-pass step-down levels available before dropping viewport pixel ratio. */
+export function maxPostLevelFor(preset: AdaptivePostPreset, backend: AdaptivePostBackend): number {
+  if (preset === 'ultra') return backend === 'webgpu' ? 3 : 2;
+  if (preset === 'high') return 1;
+  return 0;
+}
+
+/**
+ * Resolve post-pass toggles and target resolution scales for `(preset, backend, level)`.
+ * Maintains strict WebGL2 <-> WebGPU pass-resolution symmetry: ContactShade steps 0.75 -> 0.5 -> off
+ * on Ultra (0.5 -> off on High), Godrays run at quarter-res (0.25) on both backends, and WebGPU Ultra
+ * downscales then disables SSGI/SSR before dropping ContactShade or viewport pixel ratio.
+ */
+export function adaptivePostProfile(
+  preset: AdaptivePostPreset,
+  backend: AdaptivePostBackend,
+  requestedLevel: number,
+): AdaptivePostProfile {
+  const maxLevel = maxPostLevelFor(preset, backend);
+  const level = Math.max(0, Math.min(maxLevel, Math.trunc(requestedLevel || 0)));
+  if (preset === 'ultra') {
+    if (backend === 'webgpu') {
+      if (level === 0) {
+        return {
+          level: 0,
+          contactShadeEnabled: true,
+          contactShadeScale: 0.75,
+          ssgiEnabled: true,
+          ssgiScale: 0.5,
+          ssrEnabled: true,
+          ssrScale: 0.5,
+          godraysEnabled: true,
+          godraysScale: 0.25,
+        };
+      }
+      if (level === 1) {
+        return {
+          level: 1,
+          contactShadeEnabled: true,
+          contactShadeScale: 0.5,
+          ssgiEnabled: true,
+          ssgiScale: 0.25,
+          ssrEnabled: true,
+          ssrScale: 0.25,
+          godraysEnabled: true,
+          godraysScale: 0.25,
+        };
+      }
+      if (level === 2) {
+        return {
+          level: 2,
+          contactShadeEnabled: true,
+          contactShadeScale: 0.5,
+          ssgiEnabled: false,
+          ssgiScale: 0.25,
+          ssrEnabled: false,
+          ssrScale: 0.25,
+          godraysEnabled: true,
+          godraysScale: 0.25,
+        };
+      }
+      return {
+        level: 3,
+        contactShadeEnabled: false,
+        contactShadeScale: 0.5,
+        ssgiEnabled: false,
+        ssgiScale: 0.25,
+        ssrEnabled: false,
+        ssrScale: 0.25,
+        godraysEnabled: false,
+        godraysScale: 0.25,
+      };
+    }
+    // WebGL2 Ultra: symmetric ContactShade (0.75 -> 0.5 -> off) and quarter-res Godrays (0.25).
+    if (level === 0) {
+      return {
+        level: 0,
+        contactShadeEnabled: true,
+        contactShadeScale: 0.75,
+        ssgiEnabled: false,
+        ssgiScale: 0,
+        ssrEnabled: false,
+        ssrScale: 0,
+        godraysEnabled: true,
+        godraysScale: 0.25,
+      };
+    }
+    if (level === 1) {
+      return {
+        level: 1,
+        contactShadeEnabled: true,
+        contactShadeScale: 0.5,
+        ssgiEnabled: false,
+        ssgiScale: 0,
+        ssrEnabled: false,
+        ssrScale: 0,
+        godraysEnabled: true,
+        godraysScale: 0.25,
+      };
+    }
+    return {
+      level: 2,
+      contactShadeEnabled: false,
+      contactShadeScale: 0.5,
+      ssgiEnabled: false,
+      ssgiScale: 0,
+      ssrEnabled: false,
+      ssrScale: 0,
+      godraysEnabled: false,
+      godraysScale: 0.25,
+    };
+  }
+  if (preset === 'high') {
+    const on = level === 0;
+    return {
+      level,
+      contactShadeEnabled: on,
+      contactShadeScale: 0.5,
+      ssgiEnabled: false,
+      ssgiScale: 0,
+      ssrEnabled: false,
+      ssrScale: 0,
+      godraysEnabled: on,
+      godraysScale: 0.25,
+    };
+  }
+  return {
+    level: 0,
+    contactShadeEnabled: false,
+    contactShadeScale: 0.5,
+    ssgiEnabled: false,
+    ssgiScale: 0,
+    ssrEnabled: false,
+    ssrScale: 0,
+    godraysEnabled: false,
+    godraysScale: 0.25,
+  };
+}
 
 /** Above this share of the frame time the GPU is what the frame waited for, below the other one it is not. */
 const GPU_BOUND_SHARE = 0.7;
@@ -54,10 +221,14 @@ export interface GovernorLimits {
   floor: number;
   /** True while a leaner tier exists and the viewer has not chosen the tier. */
   canStepTier: boolean;
+  /** Optional number of expensive post-pass step-down levels to exhaust before dropping viewport pixel ratio. */
+  maxPostLevel?: number;
 }
 
 export type GovernorAction =
   | { kind: 'none' }
+  /** Step expensive post passes down (higher level) or back up (lower level). 0 = full preset passes. */
+  | { kind: 'post'; level: number }
   /** Draw at this pixel ratio. Null: the preset's own ratio, without a limit. */
   | { kind: 'ratio'; ratio: number | null }
   | { kind: 'tier' };
@@ -69,6 +240,8 @@ const round = (ratio: number): number => Math.round(ratio * 100) / 100;
 export class FrameGovernor {
   /** The limit in force, or null while the preset's own ratio is used. */
   ratio: number | null = null;
+  /** Active post-pass step-down level (0 = full preset post quality, higher = lighter passes). */
+  postLevel = 0;
   private last = 0;
   private ema = 0;
   private samples = 0;
@@ -80,6 +253,9 @@ export class FrameGovernor {
   private raisedAt = -Infinity;
   private noRaiseUntil = 0;
   private holdMs = 15_000;
+  private postRaisedAt = -Infinity;
+  private noPostRaiseUntil = 0;
+  private postHoldMs = 15_000;
 
   /** Average time between moving frames, in milliseconds, or null before there is one. */
   get frameMs(): number | null { return this.samples > 0 ? this.ema : null; }
@@ -92,12 +268,16 @@ export class FrameGovernor {
   /** Forget everything, for example after the viewer chose another quality. */
   reset(): void {
     this.ratio = null;
+    this.postLevel = 0;
     this.last = 0;
     this.ema = 0;
     this.fastSince = 0;
     this.raisedAt = -Infinity;
     this.noRaiseUntil = 0;
     this.holdMs = 15_000;
+    this.postRaisedAt = -Infinity;
+    this.noPostRaiseUntil = 0;
+    this.postHoldMs = 15_000;
     this.restart();
   }
 
@@ -121,7 +301,7 @@ export class FrameGovernor {
    * One frame is about to be drawn. Frames of a static view are paced on purpose and say nothing about speed, so
    * they are skipped. Returns what to change, and has already taken a new ratio over into `ratio`.
    */
-  noteFrame(now: number, moving: boolean, { base, floor, canStepTier }: GovernorLimits): GovernorAction {
+  noteFrame(now: number, moving: boolean, { base, floor, canStepTier, maxPostLevel = 0 }: GovernorLimits): GovernorAction {
     const { last } = this;
     this.last = moving ? now : 0;
     // A gap, a first frame or a static frame in between does not measure the speed of drawing.
@@ -137,6 +317,7 @@ export class FrameGovernor {
     const severe = ema > GOVERNOR_SEVERE_MS;
     if (this.samples < (severe ? 20 : 45)) return NONE;
     const current = Math.min(this.ratio ?? base, base);
+    const maxPost = Math.max(0, Math.trunc(maxPostLevel));
     const bound = classifyFrame(ema, gpuMs);
     const settled = now - this.changedAt >= 2500;
 
@@ -153,6 +334,14 @@ export class FrameGovernor {
     if (ema > GOVERNOR_SLOW_MS || gpuLate) {
       this.fastSince = 0;
       if (!settled) return NONE;
+      // Step down expensive post passes (SSGI / SSR / ContactShade) first, preserving native viewport sharpness.
+      if (this.postLevel < maxPost) {
+        if (now - this.postRaisedAt < 20_000) {
+          this.noPostRaiseUntil = now + this.postHoldMs;
+          this.postHoldMs = Math.min(this.postHoldMs * 2, 120_000);
+        }
+        return this.stepPost(this.postLevel + 1, now);
+      }
       const least = ema > GOVERNOR_SLOW_MS ? floor : Math.max(floor, Math.min(1, base));
       if (current <= least + 1e-6) {
         // The smallest picture is still far too slow: step down one quality tier.
@@ -176,6 +365,13 @@ export class FrameGovernor {
       this.raisedAt = now;
       return this.step(next >= base - 1e-6 ? null : next, now);
     }
+    if (ema < GOVERNOR_FAST_MS && this.ratio === null && this.postLevel > 0) {
+      if (this.fastSince === 0) this.fastSince = now;
+      if (now - this.fastSince < POST_STEP_UP_HOLD_MS || now < this.noPostRaiseUntil || !settled) return NONE;
+      if (gpuMs !== null && now - this.fastSince < 20_000 && gpuMs > GPU_BUDGET_MS * POST_RECOVERY_GPU_SHARE) return NONE;
+      this.postRaisedAt = now;
+      return this.stepPost(this.postLevel - 1, now);
+    }
     this.fastSince = 0;
     return NONE;
   }
@@ -186,6 +382,14 @@ export class FrameGovernor {
       return Math.min(severe ? 0.25 : 0.15, Math.max(0.05, current * (1 - Math.sqrt(GPU_BUDGET_MS / gpuMs))));
     }
     return severe ? 0.15 : 0.1;
+  }
+
+  private stepPost(level: number, now: number): GovernorAction {
+    this.postLevel = level;
+    this.changedAt = now;
+    this.fastSince = 0;
+    this.restart();
+    return { kind: 'post', level };
   }
 
   private step(ratio: number | null, now: number): GovernorAction {

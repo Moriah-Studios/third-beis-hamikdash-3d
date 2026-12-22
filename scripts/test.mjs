@@ -14429,6 +14429,7 @@ async function main() {
     await checkPass141Wave7FinalShittos(vite);
     await checkPass128DesktopPerf(vite);
     await checkFrameGovernorAndLeanTiers(vite);
+    await checkWebGpuHardwareGatingAndAdaptiveUltra(vite);
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
@@ -26574,6 +26575,410 @@ async function checkPipelineWorkflows() {
   }
   assert.ok(!/^ +if:.*epic/m.test(compile), 'no later step may be skipped for want of a secret');
   console.log('  PASS  CI checks dist/ and the engine pack, and the Unreal build fails without its secrets');
+}
+
+/** WebGPU hardware gating, software-adapter rejection, integrated tier cap, ?renderer=auto, device.lost & adaptive Ultra step-down. */
+async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
+  console.log('\nWebGPU Hardware Gating, Adaptive Ultra Step-Down & ?renderer=auto Policy');
+  const THREE = await import('three');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const classifier = await vite.ssrLoadModule('/src/engine/gpuClassifier.ts');
+  const gov = await vite.ssrLoadModule('/src/engine/frameGovernor.ts');
+  const sceneMod = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const gpuBackend = await vite.ssrLoadModule('/src/engine/gpuBackend.ts');
+  const webgpuRuntime = await vite.ssrLoadModule('/src/engine/webgpuRuntime.ts');
+  const tslMod = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
+  const {
+    classifyWebGpuAdapter,
+    detectCapacitorNativeShell,
+    isFlagshipDesktopGpuName,
+    isLowVramOrIntegratedGpuName,
+    isSoftwareGpuName,
+    probeWebGpuHardwareAdapter,
+    resolveRendererSelection,
+    shouldAutoSelectWebGpu,
+  } = classifier;
+  const {
+    FrameGovernor,
+    POST_STEP_UP_HOLD_MS,
+    adaptivePostProfile,
+    maxPostLevelFor,
+  } = gov;
+
+  // 1. Software adapter rejection (SwiftShader, llvmpipe, lavapipe, Microsoft Basic Render Driver, WARP, isFallbackAdapter)
+  const softwareAdapters = [
+    { name: 'SwiftShader', adapter: { isFallbackAdapter: false, info: { vendor: 'google', architecture: 'swiftshader', device: '', description: 'SwiftShader Device (Subzero)' } } },
+    { name: 'llvmpipe', adapter: { isFallbackAdapter: false, info: { vendor: 'mesa', architecture: 'llvmpipe', device: '', description: 'llvmpipe (LLVM 17.0.6, 256 bits)' } } },
+    { name: 'lavapipe', adapter: { isFallbackAdapter: false, info: { vendor: 'mesa', architecture: 'lavapipe', device: '', description: 'llvmpipe/lavapipe Vulkan software' } } },
+    { name: 'Microsoft Basic Render Driver', adapter: { isFallbackAdapter: false, info: { vendor: 'microsoft', architecture: '', device: '', description: 'Microsoft Basic Render Driver' } } },
+    { name: 'WARP', adapter: { isFallbackAdapter: false, info: { vendor: 'microsoft', architecture: 'warp', device: '', description: 'D3D12 WARP Adapter' } } },
+    { name: 'adapter.isFallbackAdapter=true', adapter: { isFallbackAdapter: true, info: { vendor: 'nvidia', architecture: 'ada-lovelace', device: 'rtx-4090', description: 'NVIDIA GeForce RTX 4090' } } },
+    { name: 'info.isFallbackAdapter=true', adapter: { isFallbackAdapter: false, info: { vendor: 'amd', architecture: 'rdna-3', device: 'rx-7900-xtx', description: 'AMD Radeon RX 7900 XTX', isFallbackAdapter: true } } },
+  ];
+  for (const { name, adapter } of softwareAdapters) {
+    const c = classifyWebGpuAdapter(adapter);
+    assert.equal(c.tier, 'software', `${name}: expected software tier`);
+    assert.equal(c.isSoftware, true, `${name}: expected isSoftware=true`);
+    assert.equal(c.hardwareEligible, false, `${name}: expected hardwareEligible=false`);
+    assert.equal(c.isLowVramOrIntegrated, true, `${name}: software adapter must never qualify for high/ultra`);
+    assert.ok(c.reason && /WebGL2/i.test(c.reason), `${name}: expected WebGL2 fallback reason`);
+
+    const mockGpu = { requestAdapter: async () => adapter };
+    const rejected = await probeWebGpuHardwareAdapter(mockGpu);
+    assert.equal(rejected.accepted, false, `${name}: probeWebGpuHardwareAdapter must reject software adapter by default`);
+    assert.ok(rejected.reason, `${name}: rejected probe must explain reason`);
+
+    const forced = await probeWebGpuHardwareAdapter(mockGpu, { forceSoftwareWebGpu: true });
+    assert.equal(forced.accepted, true, `${name}: forceSoftwareWebGpu=true must allow explicit override`);
+  }
+
+  // Fallback to default requestAdapter() when high-performance returns null
+  {
+    let calls = 0;
+    const hwAdapter = { isFallbackAdapter: false, info: { vendor: 'nvidia', architecture: 'ada-lovelace', device: 'rtx-4070', description: 'NVIDIA GeForce RTX 4070' } };
+    const mockGpu = {
+      async requestAdapter(opts) {
+        calls++;
+        return opts?.powerPreference === 'high-performance' ? null : hwAdapter;
+      },
+    };
+    const res = await probeWebGpuHardwareAdapter(mockGpu);
+    assert.equal(calls, 2, 'probeWebGpuHardwareAdapter must retry default requestAdapter() when high-performance returns null');
+    assert.equal(res.accepted, true);
+    assert.equal(res.classification?.tier, 'discrete_high_vram');
+  }
+
+  // Live initWebGpuRuntime() rejection on mocked software navigator.gpu (falls back cleanly to WebGL2)
+  {
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    try {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        writable: true,
+        value: {
+          gpu: {
+            requestAdapter: async () => ({
+              isFallbackAdapter: false,
+              info: { vendor: 'google', architecture: 'swiftshader', device: '', description: 'SwiftShader Device (Subzero)' },
+            }),
+          },
+        },
+      });
+      const init = await webgpuRuntime.initWebGpuRuntime();
+      assert.equal(init.ok, false, 'initWebGpuRuntime must reject SwiftShader adapter cleanly');
+      assert.match(init.reason, /software|fallback|SwiftShader/i);
+
+      // Also verify probeGpuCapabilities reports webgpuAvailable: false for software adapters
+      const report = await gpuBackend.probeGpuCapabilities();
+      assert.equal(report.webgpuAvailable, false, 'probeGpuCapabilities must mark software WebGPU adapter as unavailable for hardware WebGPU');
+      assert.equal(report.adapterClassification?.isSoftware, true);
+    } finally {
+      if (prevNavigator) Object.defineProperty(globalThis, 'navigator', prevNavigator);
+      else delete globalThis.navigator;
+    }
+  }
+  console.log('  PASS  Software WebGPU adapters (SwiftShader/llvmpipe/lavapipe/Basic Render/WARP/isFallbackAdapter) cleanly rejected to WebGL2 unless ?force_sw_webgpu=1');
+
+  // 2. Integrated / <=4 GB / unknown WebGPU adapters cap quality tier to 'medium' (shared with scene.ts)
+  const integratedAdapters = [
+    { name: 'Intel UHD', adapter: { isFallbackAdapter: false, info: { vendor: 'intel', architecture: 'gen-12lp', device: '', description: 'Intel(R) UHD Graphics 770' } } },
+    { name: 'Intel Iris Xe', adapter: { isFallbackAdapter: false, info: { vendor: 'intel', architecture: 'gen-12lp', device: '', description: 'Intel(R) Iris(R) Xe Graphics' } } },
+    { name: 'AMD Radeon Graphics (iGPU)', adapter: { isFallbackAdapter: false, info: { vendor: 'amd', architecture: 'rdna-2', device: '', description: 'AMD Radeon(TM) Graphics' } } },
+    { name: 'AMD Radeon Graphics plain', adapter: { isFallbackAdapter: false, info: { vendor: 'amd', architecture: 'rdna-2', device: '', description: 'AMD Radeon Graphics' } } },
+    { name: 'RTX 3050 4GB', adapter: { isFallbackAdapter: false, info: { vendor: 'nvidia', architecture: 'ampere', device: 'rtx-3050', description: 'NVIDIA GeForce RTX 3050 Laptop GPU' } } },
+    { name: 'Unknown / masked adapter', adapter: { isFallbackAdapter: false, info: { vendor: '', architecture: '', device: '', description: '' } } },
+    { name: 'Base Apple M1', adapter: { isFallbackAdapter: false, info: { vendor: 'apple', architecture: 'metal-3', device: '', description: 'Apple M1' } } },
+  ];
+  for (const { name, adapter } of integratedAdapters) {
+    const c = classifyWebGpuAdapter(adapter);
+    assert.equal(c.isSoftware, false, `${name}: should be hardware, not software`);
+    assert.equal(c.hardwareEligible, true, `${name}: hardware WebGPU adapter`);
+    assert.equal(c.tier, 'integrated_or_low_vram', `${name}: expected integrated_or_low_vram tier`);
+    assert.equal(c.isLowVramOrIntegrated, true, `${name}: must cap auto-quality to medium`);
+    assert.equal(c.isFlagshipDesktop, false, `${name}: must not promote to ultra`);
+    assert.equal(sceneMod.isLowVramOrIntegratedGpuName(c.label), isLowVramOrIntegratedGpuName(c.label), `${name}: scene.ts must share identical classifier`);
+  }
+
+  // 3. Discrete desktop hardware GPUs (NVIDIA RTX / AMD RX / Apple M-series Pro/Max/Ultra)
+  const discreteAdapters = [
+    { name: 'NVIDIA RTX 4070', adapter: { isFallbackAdapter: false, info: { vendor: 'nvidia', architecture: 'ada-lovelace', device: 'rtx-4070', description: 'NVIDIA GeForce RTX 4070' } } },
+    { name: 'AMD Radeon RX 7800 XT', adapter: { isFallbackAdapter: false, info: { vendor: 'amd', architecture: 'rdna-3', device: 'rx-7800-xt', description: 'AMD Radeon RX 7800 XT' } } },
+    { name: 'Apple M3 Max', adapter: { isFallbackAdapter: false, info: { vendor: 'apple', architecture: 'metal-3', device: 'apple-m3-max', description: 'Apple M3 Max' } } },
+    { name: 'Apple M2 Pro', adapter: { isFallbackAdapter: false, info: { vendor: 'apple', architecture: 'metal-3', device: 'apple-m2-pro', description: 'Apple M2 Pro' } } },
+  ];
+  for (const { name, adapter } of discreteAdapters) {
+    const c = classifyWebGpuAdapter(adapter);
+    assert.equal(c.isSoftware, false, `${name}: discrete GPU is not software`);
+    assert.equal(c.hardwareEligible, true, `${name}: discrete GPU is hardware-eligible`);
+    assert.equal(c.tier, 'discrete_high_vram', `${name}: expected discrete_high_vram tier`);
+    assert.equal(c.isLowVramOrIntegrated, false, `${name}: eligible for high/ultra`);
+    assert.equal(c.isFlagshipDesktop, true, `${name}: eligible for flagship ultra promotion`);
+    assert.equal(isFlagshipDesktopGpuName(c.label), true);
+  }
+  assert.equal(isSoftwareGpuName('SwiftShader'), true);
+  assert.equal(isSoftwareGpuName('lavapipe'), true);
+  assert.equal(isSoftwareGpuName('D3D12 WARP'), true);
+  assert.equal(isSoftwareGpuName('NVIDIA GeForce RTX 4070'), false);
+
+  // 4. WebGL2 safe default + ?renderer=auto desktop hardware gating matrix
+  const desktopEnv = {
+    deterministic: false,
+    isMobileOrTouch: false,
+    isMobileOs: false,
+    isWebXrOrHeadset: false,
+    isCapacitorNative: false,
+    hasNavigatorGpu: true,
+    webgpuLostInSession: false,
+    isAutomatedOrHeadless: false,
+  };
+  // Default (no ?renderer= and no saved preference) stays safely on WebGL2!
+  {
+    const def = resolveRendererSelection({ ...desktopEnv, rendererParam: null, storedRenderer: null, forceSoftwareWebGpu: false });
+    assert.equal(def.tryWebGpu, false, 'Default with no ?renderer= must stay safely on WebGL2');
+    assert.equal(def.autoMode, false);
+    assert.equal(def.explicitWebGpu, false);
+  }
+  // ?renderer=auto selects WebGPU on verified desktop hardware (discrete + integrated) and rejects software/mobile/WebXR/Capacitor/deterministic/webgl
+  for (const { name, adapter } of [...discreteAdapters, ...integratedAdapters]) {
+    const c = classifyWebGpuAdapter(adapter);
+    assert.equal(shouldAutoSelectWebGpu(desktopEnv, c), true, `?renderer=auto must select WebGPU for desktop hardware (${name})`);
+  }
+  for (const { name, adapter } of softwareAdapters) {
+    const c = classifyWebGpuAdapter(adapter);
+    assert.equal(shouldAutoSelectWebGpu(desktopEnv, c), false, `?renderer=auto must reject software adapter (${name}) to WebGL2`);
+  }
+  const rtxClass = classifyWebGpuAdapter(discreteAdapters[0].adapter);
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, isMobileOrTouch: true }, rtxClass), false, 'Mobile/touch stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, isMobileOs: true }, rtxClass), false, 'iOS/Android stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, isWebXrOrHeadset: true }, rtxClass), false, 'WebXR / VR headset stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, isCapacitorNative: true }, rtxClass), false, 'Native Capacitor shell stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, deterministic: true }, rtxClass), false, '?deterministic=1 stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, rendererParam: 'webgl' }, rtxClass), false, '?renderer=webgl stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, webgpuLostInSession: true }, rtxClass), false, 'Prior session device.lost stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu({ ...desktopEnv, hasNavigatorGpu: false }, rtxClass), false, 'Missing navigator.gpu stays on WebGL2');
+  assert.equal(shouldAutoSelectWebGpu(desktopEnv, null), false, 'Null adapter stays on WebGL2');
+
+  // Explicit ?renderer=webgpu & ?force_sw_webgpu=1 rules
+  {
+    const exp = resolveRendererSelection({ ...desktopEnv, rendererParam: 'webgpu', storedRenderer: null, forceSoftwareWebGpu: false });
+    assert.equal(exp.tryWebGpu, true);
+    assert.equal(exp.explicitWebGpu, true);
+    assert.equal(exp.allowSoftwareWebGpu, false, '?renderer=webgpu without force_sw_webgpu=1 must still reject software adapters');
+
+    const expSw = resolveRendererSelection({ ...desktopEnv, rendererParam: 'webgpu', storedRenderer: null, forceSoftwareWebGpu: true });
+    assert.equal(expSw.tryWebGpu, true);
+    assert.equal(expSw.allowSoftwareWebGpu, true, '?renderer=webgpu&force_sw_webgpu=1 permits software WebGPU');
+
+    const webglOverride = resolveRendererSelection({ ...desktopEnv, rendererParam: 'webgl', storedRenderer: 'webgpu', forceSoftwareWebGpu: true });
+    assert.equal(webglOverride.tryWebGpu, false, '?renderer=webgl overrides stored webgpu preference');
+  }
+
+  // Capacitor native shell detection
+  assert.equal(detectCapacitorNativeShell({ Capacitor: { isNativePlatform: () => true } }), true);
+  assert.equal(detectCapacitorNativeShell({ Capacitor: { getPlatform: () => 'ios' } }), true);
+  assert.equal(detectCapacitorNativeShell({ location: { protocol: 'capacitor:' } }), true);
+  assert.equal(detectCapacitorNativeShell({ location: { protocol: 'https:' } }), false);
+  console.log('  PASS  Integrated/unknown WebGPU tier cap, discrete desktop gating, WebGL2 safe default & ?renderer=auto rules verified');
+
+  // 5. Adaptive Ultra / High post-pass step-down before pixel ratio + hysteresis step-up + WebGL2 <-> WebGPU symmetry
+  assert.equal(maxPostLevelFor('ultra', 'webgpu'), 3);
+  assert.equal(maxPostLevelFor('ultra', 'webgl2'), 2);
+  assert.equal(maxPostLevelFor('high', 'webgpu'), 1);
+  assert.equal(maxPostLevelFor('high', 'webgl2'), 1);
+  assert.equal(maxPostLevelFor('medium', 'webgpu'), 0);
+  assert.equal(maxPostLevelFor('low', 'webgl2'), 0);
+
+  // Strict WebGL2 <-> WebGPU pass-resolution symmetry
+  const ultraWgpu0 = adaptivePostProfile('ultra', 'webgpu', 0);
+  const ultraWgpu1 = adaptivePostProfile('ultra', 'webgpu', 1);
+  const ultraWgpu2 = adaptivePostProfile('ultra', 'webgpu', 2);
+  const ultraWgpu3 = adaptivePostProfile('ultra', 'webgpu', 3);
+  const ultraGl0 = adaptivePostProfile('ultra', 'webgl2', 0);
+  const ultraGl1 = adaptivePostProfile('ultra', 'webgl2', 1);
+  const ultraGl2 = adaptivePostProfile('ultra', 'webgl2', 2);
+  assert.deepEqual(
+    [ultraWgpu0.contactShadeScale, ultraWgpu0.ssgiEnabled, ultraWgpu0.ssgiScale, ultraWgpu0.ssrEnabled, ultraWgpu0.ssrScale, ultraWgpu0.godraysScale],
+    [0.75, true, 0.5, true, 0.5, 0.25],
+    'Ultra WebGPU level 0 profile',
+  );
+  assert.deepEqual(
+    [ultraWgpu1.contactShadeScale, ultraWgpu1.ssgiEnabled, ultraWgpu1.ssgiScale, ultraWgpu1.ssrEnabled, ultraWgpu1.ssrScale, ultraWgpu1.godraysScale],
+    [0.5, true, 0.25, true, 0.25, 0.25],
+    'Ultra WebGPU level 1 downscales SSGI/SSR (0.25) and ContactShade (0.5)',
+  );
+  assert.deepEqual(
+    [ultraWgpu2.contactShadeEnabled, ultraWgpu2.contactShadeScale, ultraWgpu2.ssgiEnabled, ultraWgpu2.ssrEnabled],
+    [true, 0.5, false, false],
+    'Ultra WebGPU level 2 disables SSGI/SSR while preserving half-res ContactShade',
+  );
+  assert.deepEqual(
+    [ultraWgpu3.contactShadeEnabled, ultraWgpu3.ssgiEnabled, ultraWgpu3.ssrEnabled, ultraWgpu3.godraysEnabled],
+    [false, false, false, false],
+    'Ultra WebGPU level 3 disables ContactShade and Godrays before pixel ratio drops',
+  );
+  assert.equal(ultraWgpu0.contactShadeScale, ultraGl0.contactShadeScale, 'Ultra level 0 ContactShade scale symmetric');
+  assert.equal(ultraWgpu1.contactShadeScale, ultraGl1.contactShadeScale, 'Ultra level 1 ContactShade scale symmetric');
+  assert.equal(ultraWgpu0.godraysScale, ultraGl0.godraysScale, 'Godrays quarter-res (0.25) symmetric across WebGL2 & WebGPU');
+  assert.equal(ultraGl2.contactShadeEnabled, false, 'Ultra WebGL2 final post step disables ContactShade before pixel ratio');
+  assert.deepEqual(adaptivePostProfile('high', 'webgpu', 0), adaptivePostProfile('high', 'webgl2', 0), 'High level 0 symmetric');
+  assert.deepEqual(adaptivePostProfile('high', 'webgpu', 1), adaptivePostProfile('high', 'webgl2', 1), 'High level 1 symmetric');
+
+  // Behavioral FrameGovernor step-down order: post passes (1 -> 2 -> 3) BEFORE pixel ratio drops, then ratio, then tier
+  {
+    const governor = new FrameGovernor();
+    const clock = { now: 1000 };
+    const actions = [];
+    const run = (seconds, ms, opts = {}) => {
+      const { base = 1.5, floor = 0.65, canStepTier = true, maxPostLevel = 3, gpu = null } = opts;
+      for (const until = clock.now + seconds * 1000; clock.now < until;) {
+        clock.now += ms;
+        if (gpu !== null) governor.noteGpu(gpu);
+        const a = governor.noteFrame(clock.now, true, { base, floor, canStepTier, maxPostLevel });
+        if (a.kind !== 'none') actions.push({ ...a, at: clock.now, ratioAfter: governor.ratio, postAfter: governor.postLevel });
+        if (a.kind === 'tier') break;
+      }
+    };
+
+    run(14, 38, { base: 1.5, maxPostLevel: 3 });
+    assert.ok(actions.length >= 4, `Expected >= 4 step-downs on sustained 38 ms Ultra frames, got ${actions.length}`);
+    assert.deepEqual(
+      actions.slice(0, 3).map((a) => [a.kind, a.level, a.ratioAfter]),
+      [['post', 1, null], ['post', 2, null], ['post', 3, null]],
+      'Governor must step down Ultra post passes (1 -> 2 -> 3) BEFORE dropping viewport pixel ratio',
+    );
+    assert.equal(actions[3].kind, 'ratio', 'Only after exhausting all post step-downs may viewport pixel ratio drop');
+    assert.ok(actions[3].ratio < 1.5, 'Viewport pixel ratio must drop below base once post step-downs are exhausted');
+
+    // Step-up hysteresis: recover viewport pixel ratio to null FIRST, then wait POST_STEP_UP_HOLD_MS before raising post passes
+    const beforeUp = actions.length;
+    run(25, 15, { base: 1.5, maxPostLevel: 3 });
+    const upActions = actions.slice(beforeUp);
+    const firstRatioUp = upActions.findIndex((a) => a.kind === 'ratio');
+    const firstPostUp = upActions.findIndex((a) => a.kind === 'post');
+    assert.ok(firstRatioUp >= 0 && firstPostUp > firstRatioUp, 'Viewport pixel ratio must recover back to native before post passes step back up');
+    assert.equal(upActions[firstPostUp].level, 2, 'First post recovery steps 3 -> 2');
+    assert.equal(upActions[firstPostUp].ratioAfter, null, 'Pixel ratio must already be back to null before post recovery');
+
+    // Anti-flapping hysteresis: if frame times turn slow right after a post step-up, engage backoff hold before retrying
+    const backoffBase = actions.length;
+    run(4, 38, { base: 1.5, maxPostLevel: 3 });
+    const reDrop = actions.slice(backoffBase).find((a) => a.kind === 'post' && a.level === 3);
+    assert.ok(reDrop, 'Slowdown right after post step-up must step post level back down to 3');
+    const holdCheckStart = actions.length;
+    run(8, 15, { base: 1.5, maxPostLevel: 3 });
+    assert.equal(
+      actions.slice(holdCheckStart).some((a) => a.kind === 'post'),
+      false,
+      `Hysteresis hold must prevent post pass from flapping back up within 8 s (POST_STEP_UP_HOLD_MS=${POST_STEP_UP_HOLD_MS})`,
+    );
+    // After waiting out the 15 s backoff window, sustained fast frames cleanly recover all the way to level 0
+    run(45, 15, { base: 1.5, maxPostLevel: 3 });
+    assert.equal(governor.postLevel, 0, 'Sustained fast frames after backoff must recover all post passes back to level 0');
+    assert.equal(governor.ratio, null, 'Viewport pixel ratio must remain native at full recovery');
+
+    // Severe slow frames still reach tier step-down after post passes + pixel ratio hit floor
+    const severeGov = new FrameGovernor();
+    const sClock = { now: 1000 };
+    const sActions = [];
+    for (const until = sClock.now + 90_000; sClock.now < until;) {
+      sClock.now += 90;
+      const a = severeGov.noteFrame(sClock.now, true, { base: 1.0, floor: 0.65, canStepTier: true, maxPostLevel: 3 });
+      if (a.kind !== 'none') sActions.push(a);
+      if (a.kind === 'tier') break;
+    }
+    assert.deepEqual(sActions.slice(0, 3), [{ kind: 'post', level: 1 }, { kind: 'post', level: 2 }, { kind: 'post', level: 3 }]);
+    assert.equal(sActions.at(-1)?.kind, 'tier', 'Severe slow frames must still step down quality tier after post + ratio floor');
+  }
+  console.log('  PASS  Adaptive Ultra/High post-pass step-down before pixel ratio, hysteresis backoff & WebGL2<->WebGPU symmetry verified');
+
+  // 6. Runtime wiring invariants (device.lost + adaptive WebGPU/WebGL2 passes + 0 runtime tslFallback)
+  const wgpuSrc = read('src/engine/webgpuRuntime.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    wgpuSrc.includes('onDeviceLost(handler)')
+      && wgpuSrc.includes('let disposing = false;')
+      && wgpuSrc.includes('ssgiNode.getUpdateBeforeType = () => (ssgiGain.value > 0 ? \'frame\' : \'none\')')
+      && wgpuSrc.includes('ssrNode.getUpdateBeforeType = () => (ssrGain.value > 0 ? \'frame\' : \'none\')')
+      && wgpuSrc.includes('godraysNode.resolutionScale = 0.25'),
+    'webgpuRuntime.ts must guard device.lost against dispose(), gate SSGI/SSR via getUpdateBeforeType, and use quarter-res godrays (0.25)',
+  );
+  assert.ok(
+    sceneSrc.includes('this.webgpu.onDeviceLost(')
+      && sceneSrc.includes('this.contextLostHandler?.(true)')
+      && sceneSrc.includes('adapterClass?.isLowVramOrIntegrated')
+      && sceneSrc.includes('maxPostLevel: maxPostLevelFor(this.qualityPreset, this.activeBackend)'),
+    'scene.ts must cap low-VRAM WebGPU adapters to medium, notify contextLostHandler on device.lost, and wire adaptive post step-down',
+  );
+  const tslFallbackGuards = (tslSrc.match(/tslFallback\s*=\s*true/g) ?? []).length;
+  assert.ok(tslFallbackGuards <= 3, `Expected <= 3 defensive default tslFallback guards in tslShaders.ts, found ${tslFallbackGuards}`);
+
+  // Verify 0 runtime tslFallback across the entire MaterialLibrary + sky/environment bridged materials
+  {
+    const prevDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const stubCtx = new Proxy({}, {
+      get: (_, key) => {
+        if (key === 'getImageData' || key === 'createImageData') return () => ({ data: new Uint8ClampedArray(64) });
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+        return () => {};
+      },
+    });
+    try {
+      Object.defineProperty(globalThis, 'document', {
+        configurable: true,
+        writable: true,
+        value: { createElement: () => ({ width: 4, height: 4, getContext: () => stubCtx }) },
+      });
+      const T = await vite.ssrLoadModule('three');
+      const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+      const skyUniforms = {
+        uTime: { value: 0 },
+        uSunDirection: { value: new T.Vector3(0.5, 0.7, 0.5).normalize() },
+        uGlowDirection: { value: new T.Vector3(0.5, 0.7, 0.5).normalize() },
+        uSunRadiance: { value: new T.Color(1, 0.95, 0.85) },
+        uZenith: { value: new T.Color(0.15, 0.35, 0.75) },
+        uMiddle: { value: new T.Color(0.35, 0.55, 0.85) },
+        uHorizonSun: { value: new T.Color(0.9, 0.8, 0.6) },
+        uHorizonAnti: { value: new T.Color(0.5, 0.65, 0.85) },
+        uGlow: { value: new T.Color(1, 0.8, 0.5) },
+        uCloudLit: { value: new T.Color(1, 1, 1) },
+        uCloudShade: { value: new T.Color(0.5, 0.55, 0.65) },
+        uDisc: { value: new T.Vector3(1, 0.05, 0) },
+        uClouds: { value: 0.2 },
+        uStars: { value: 0 },
+        uMist: { value: new T.Vector4(0, 0, 0, 0) },
+      };
+      const fakeRenderer = { capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } };
+      const lib = createMaterialLibrary(fakeRenderer, 'high');
+      const bridge = tslMod.createTslSceneBridge({ skyUniforms });
+      const root = new T.Group();
+      const box = new T.BoxGeometry(1, 1, 1);
+      const skyMat = bridge.createSkyDomeMaterial(skyUniforms, true);
+      const envStoneMat = bridge.createEnvironmentStoneMaterial(skyUniforms);
+      for (const [key, value] of Object.entries(lib)) {
+        if (!value || !value.isMaterial) continue;
+        const mesh = new T.Mesh(box, value);
+        mesh.name = key;
+        root.add(mesh);
+      }
+      root.add(new T.Mesh(box, skyMat));
+      root.add(new T.Mesh(box, envStoneMat));
+      bridge.upgradeObject(root);
+      const audit = gpuBackend.auditSceneWebGpuReadiness(root);
+      assert.equal(audit.tslFallbackMaterials, 0, `Expected 0 runtime tslFallbackMaterials, got ${audit.tslFallbackMaterials}`);
+      assert.equal(audit.readinessPct, 100, `Expected 100% WebGPU/TSL readiness, got ${audit.readinessPct}%`);
+      assert.ok(audit.tslNodeMaterials >= 10, `Expected MaterialLibrary custom hooks to bridge to TSL NodeMaterials, got ${audit.tslNodeMaterials}`);
+      box.dispose();
+      skyMat.dispose();
+      envStoneMat.dispose();
+      lib.dispose();
+      bridge.dispose();
+    } finally {
+      if (prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
+      else delete globalThis.document;
+    }
+  }
+  console.log(`  PASS  device.lost wiring, WebGPU/WebGL2 adaptive passes & 0 runtime tslFallback (${tslFallbackGuards} <= 3 default guards) verified`);
 }
 
 main().catch((err) => {

@@ -49,7 +49,14 @@ import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
 import { HOUSES, VisibilitySet, registerPatches, simplifyGeometry, indexGeometry, templeBoxToWorld } from './visibility';
-import { FrameGovernor, GpuFrameTimer, sceneSamples, type FrameBound, type TimerQueryContext } from './frameGovernor';
+import {
+  FrameGovernor, GpuFrameTimer, adaptivePostProfile, maxPostLevelFor, sceneSamples,
+  type AdaptivePostProfile, type FrameBound, type TimerQueryContext,
+} from './frameGovernor';
+import {
+  isLowVramOrIntegratedGpuName as classifyLowVramOrIntegratedGpuName,
+  isSoftwareGpuName,
+} from './gpuClassifier';
 import { updateFrameMatrices } from './frameMatrices';
 import { compareOpaque, setOrderEye } from './opaqueOrder';
 import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
@@ -3785,6 +3792,8 @@ class ContactShadePass extends Pass {
   private readonly tmpSunView = new THREE.Vector3();
   private readonly sunDirWorld = new THREE.Vector3(1, 0.3, 0).normalize();
   private resolutionScale = 0.5;
+  private lastWidth = 0;
+  private lastHeight = 0;
   private readonly chain: PostChain;
   /** Drawn between the AO and the composite, and added in the composite, while it is enabled. */
   shafts: GodraysPass | null = null;
@@ -3796,17 +3805,25 @@ class ContactShadePass extends Pass {
     this.aoMat.uniforms.uDaylight!.value = daylight;
   }
 
-  setResolutionScale(scale: number): void {
-    this.resolutionScale = scale;
-  }
-
-  override setSize(width: number, height: number): void {
-    this.shafts?.setSize(width, height);
+  private resizeAoTarget(width: number, height: number): void {
     const w = Math.max(1, Math.floor(width * this.resolutionScale));
     const h = Math.max(1, Math.floor(height * this.resolutionScale));
     this.aoRenderTarget.setSize(w, h);
     (this.shade.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
     (this.aoMat.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
+  }
+
+  setResolutionScale(scale: number): void {
+    if (this.resolutionScale === scale) return;
+    this.resolutionScale = scale;
+    if (this.lastWidth > 0 && this.lastHeight > 0) this.resizeAoTarget(this.lastWidth, this.lastHeight);
+  }
+
+  override setSize(width: number, height: number): void {
+    this.lastWidth = width;
+    this.lastHeight = height;
+    this.shafts?.setSize(width, height);
+    this.resizeAoTarget(width, height);
   }
 
   updateGtaoMaterial(opts: { samples?: number }): void {
@@ -4098,26 +4115,12 @@ function readWebGLRendererName(renderer: THREE.WebGLRenderer): string {
 
 /** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
 function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
-  return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(readWebGLRendererName(renderer));
+  return isSoftwareGpuName(readWebGLRendererName(renderer));
 }
 
 /** Classify a GPU renderer string: returns true for masked/unknown, integrated, or <=4 GB laptop GPUs that should auto-cap at 'medium'. */
 export function isLowVramOrIntegratedGpuName(name: string): boolean {
-  const trimmed = name.trim();
-  // Privacy-hardened browsers mask WEBGL_debug_renderer_info; never gamble on 'high' without confirming a high-VRAM GPU.
-  if (!trimmed) return true;
-  // Explicitly cap known <=4 GB / entry-level laptop & workstation discrete GPUs to prevent Windows D3D11/ANGLE TDR crashes.
-  if (/(?:RTX\s*(?:2050|3050|A500|A1000|500\s*Ada)|Quadro\s*[TP](?:500|520|550|600|620|1000|1200)|\bT(?:500|550|600|1000|1200)\b|\bMX\d{3}\b|GTX\s*(?:1050|1650)|Radeon\s*RX\s*(?:5300|5500|6400|6500)|Arc\s*A3\d\d)/i.test(trimmed)) {
-    return true;
-  }
-  if (/Intel|UHD|Iris|HD Graphics|Vega [3678]|Radeon\(TM\) Graphics|Radeon Graphics|Apple M1(?!\s*(?:Pro|Max|Ultra))|Apple GPU|Mesa/i.test(trimmed)) {
-    return true;
-  }
-  // Only allow auto-'high' for positively identified >=6-8 GB discrete / workstation / Apple Pro-Max-Ultra GPUs.
-  if (/(?:RTX\s*(?:20[6-9]0|30[6-9]0|40[6-9]0|50[6-9]0|A[2-6]000|[2-6]000\s*Ada)|GTX\s*(?:10[78]0|1660)|Radeon\s*RX\s*(?:6[6-9]\d\d|7[6-9]\d\d|90[6-9]\d)|Apple\s*M[1-9]\s*(?:Pro|Max|Ultra))/i.test(trimmed)) {
-    return false;
-  }
-  return true;
+  return classifyLowVramOrIntegratedGpuName(name);
 }
 
 /** Detect integrated or entry-level/<=4 GB desktop GPUs so auto-quality selects 'medium' instead of 'high' (zero extra GL contexts). */
@@ -4384,6 +4387,7 @@ export class TempleEngine {
   readonly rendererSummary: string;
   readonly webgpuFallbackReason: string | null;
   readonly webgpuAdapterInfo: WebGpuRuntimeHandle['adapterInfo'] | undefined;
+  readonly webgpuAdapterClassification: WebGpuRuntimeHandle['adapterClassification'] | undefined;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   composer: EffectComposer | null = null;
@@ -4541,32 +4545,46 @@ export class TempleEngine {
     this.activeBackend = this.webgpu ? 'webgpu' : 'webgl2';
     this.webgpuFallbackReason = this.webgpu ? null : (options.webgpuFallbackReason ?? null);
     this.webgpuAdapterInfo = this.webgpu?.adapterInfo;
+    this.webgpuAdapterClassification = this.webgpu?.adapterClassification;
 
     let targetFormat: ComposerFormat | null = null;
     if (this.webgpu) {
       const gpuRenderer = this.webgpu.renderer;
-      const lost = (info: { reason: string | null; message: string }) => {
+      // Apply the same integrated / <=4 GB / unknown auto-tier cap WebGL2 uses so weak WebGPU adapters never stall on 'high'/'ultra'.
+      const adapterClass = this.webgpu.adapterClassification;
+      if (options.autoQuality && !isFastPreset(initialQuality) && adapterClass?.isSoftware) {
+        initialQuality = 'low';
+        this.qualityPreset = 'low';
+      } else if (options.autoQuality && (initialQuality === 'high' || initialQuality === 'ultra') && adapterClass?.isLowVramOrIntegrated) {
+        initialQuality = 'medium';
+        this.qualityPreset = 'medium';
+      }
+      const handleDeviceLost = (info: { reason: string | null; message: string }) => {
         if (this.disposed || this.contextLost) return;
         this.contextLost = true;
         console.error('WebGPU device lost:', info.reason, info.message);
+        // Surface recovery UI immediately so there is never a silent black-screen hang.
+        this.contextLostHandler?.(true);
         // A lost device cannot render again. Keep automated captures on the
-        // requested backend, but let viewers continue in the selected era.
+        // requested backend, but let viewers continue in the selected era on WebGL2.
         if (isCapture()) return;
         try { window.localStorage.removeItem('mikdash-renderer'); } catch { /* ignore */ }
-        const url = new URL(window.location.href);
-        url.searchParams.set('renderer', 'webgl');
-        for (const item of this.animated) {
-          if (item.getEra) url.searchParams.set('era', item.getEra());
+        try {
+          window.sessionStorage.setItem('mikdash-webgpu-lost', info.reason ?? 'unknown');
+          window.sessionStorage.setItem('mikdash-webgpu-lost-notice', '1');
+        } catch { /* ignore */ }
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('renderer', 'webgl');
+          for (const item of this.animated) {
+            if (item.getEra) url.searchParams.set('era', item.getEra());
+          }
+          window.location.replace(url);
+        } catch {
+          // If navigation is restricted, the contextLostHandler recovery banner remains visible.
         }
-        window.location.replace(url);
       };
-      gpuRenderer.onDeviceLost = lost;
-      // r187 suppresses "destroyed" even when the browser tore down the GPU
-      // process unexpectedly. Engine disposal is already guarded above.
-      const { device } = gpuRenderer.backend as { device?: GPUDevice };
-      void device?.lost.then((info) => {
-        if (info.reason === 'destroyed') lost(info);
-      });
+      this.webgpu.onDeviceLost(handleDeviceLost);
       this.renderer = gpuRenderer as unknown as THREE.WebGLRenderer;
     } else {
       const requestedInitial = initialQuality;
@@ -4969,13 +4987,7 @@ export class TempleEngine {
     this.staticShadowCache?.invalidate();
     if (!this.webgpu && !isFastPreset(preset)) this.ensureComposer();
     this.bloom.enabled = q.bloom;
-    this.syncWebgpuPost(this.renderer.xr.isPresenting);
-    if (this.contactShade && this.contactPass) {
-      this.contactShade.enabled = q.contactSamples > 0;
-      this.particlePass!.shareDepth = this.contactShade.enabled;
-      this.contactPass.setResolutionScale(preset === 'ultra' ? 0.75 : 0.5);
-      if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
-    }
+    this.applyAdaptivePost();
     this.resize(...this.fixedSize);
   }
 
@@ -4997,9 +5009,35 @@ export class TempleEngine {
     this.bootFastFrame = on;
   }
 
-  /** Bring the WebGPU effects in step with the quality, the light and the headset. Nothing happens on WebGL2. */
+  /** Current adaptive post-pass profile for the active quality preset, backend, and governor step level. */
+  private activePostProfile(): AdaptivePostProfile {
+    return adaptivePostProfile(this.qualityPreset, this.activeBackend, this.governor.postLevel);
+  }
+
+  /** Apply adaptive post-pass step-down / recovery symmetrically across WebGL2 and WebGPU. */
+  private applyAdaptivePost(): void {
+    const q = QUALITY[this.qualityPreset];
+    const post = this.activePostProfile();
+    if (this.webgpu) {
+      this.syncWebgpuPost(this.renderer.xr.isPresenting);
+      return;
+    }
+    if (this.contactShade && this.contactPass) {
+      const enabled = q.contactSamples > 0 && post.contactShadeEnabled;
+      this.contactShade.enabled = enabled;
+      this.particlePass!.shareDepth = enabled;
+      this.contactPass.setResolutionScale(post.contactShadeScale);
+      if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
+    }
+  }
+
+  /** Bring the WebGPU effects in step with the quality, adaptive post level, the light and the headset. Nothing happens on WebGL2. */
   private syncWebgpuPost(stereo: boolean): void {
     const { contactSamples } = QUALITY[this.qualityPreset];
+    const post = this.activePostProfile();
+    const contactOn = !stereo && contactSamples > 0 && post.contactShadeEnabled;
+    const godraysOn = !stereo && !isFastPreset(this.qualityPreset) && post.godraysEnabled
+      && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5;
     this.webgpuPost?.setEffects({
       bloom: {
         enabled: !stereo && !isFastPreset(this.qualityPreset) && this.bloom.enabled,
@@ -5008,19 +5046,27 @@ export class TempleEngine {
         threshold: this.bloom.threshold,
       },
       contactShade: {
-        enabled: !stereo && contactSamples > 0,
+        enabled: contactOn,
         samples: contactSamples,
-        resolutionScale: this.qualityPreset === 'ultra' ? 0.75 : 0.5,
+        resolutionScale: post.contactShadeScale,
       },
       sunDirection: this.skyUniforms.uSunDirection.value,
       moon: this.light.moon,
       interior: this.interior,
       godrays: {
-        enabled: !stereo && !isFastPreset(this.qualityPreset) && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5,
+        enabled: godraysOn,
         strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value)
           * shaftFade(this.camera, this.skyUniforms.uSunDirection.value, this.shaftAt),
+        resolutionScale: post.godraysScale,
       },
-      ssr: !stereo && this.qualityPreset === 'ultra',
+      ssr: {
+        enabled: !stereo && post.ssrEnabled,
+        resolutionScale: post.ssrScale,
+      },
+      ssgi: {
+        enabled: !stereo && post.ssgiEnabled,
+        resolutionScale: post.ssgiScale,
+      },
     });
   }
 
@@ -6210,7 +6256,8 @@ export class TempleEngine {
     } else {
       // ContactShadePass draws the shafts, and they need a sky to come from: a closed Heichal or Devir shows none.
       const outdoors = this.visibility.exteriorVisible;
-      this.godrays?.prepare(this.contactPass!.enabled && outdoors && this.interior < 0.25 && this.light.moon < 0.5);
+      const post = this.activePostProfile();
+      this.godrays?.prepare(this.contactPass!.enabled && post.godraysEnabled && outdoors && this.interior < 0.25 && this.light.moon < 0.5);
       this.particlePass!.outdoors = outdoors;
       this.composer!.render(0);
     }
@@ -6334,8 +6381,12 @@ export class TempleEngine {
       base: this.presetPixelRatio(),
       floor: this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR,
       canStepTier: lowerTier !== undefined,
+      maxPostLevel: maxPostLevelFor(this.qualityPreset, this.activeBackend),
     });
-    if (action.kind === 'ratio') {
+    if (action.kind === 'post') {
+      this.gpuTimer?.invalidate();
+      this.applyAdaptivePost();
+    } else if (action.kind === 'ratio') {
       if (this.drawWidth > 0) this.applyDrawSize();
     } else if (action.kind === 'tier' && lowerTier) this.stepDownTo(lowerTier);
   }
@@ -6351,10 +6402,10 @@ export class TempleEngine {
   }
 
   /** What the governor sees and does, for the frame-rate read-out and for measurements. */
-  getFrameStats(): { ratio: number; width: number; height: number; frameMs: number | null; gpuMs: number | null; bound: FrameBound; gpuTimer: boolean } {
+  getFrameStats(): { ratio: number; postLevel: number; width: number; height: number; frameMs: number | null; gpuMs: number | null; bound: FrameBound; gpuTimer: boolean } {
     const { width, height } = this.renderer.domElement;
-    const { frameMs, gpuMs, bound } = this.governor;
-    return { ratio: this.effectiveRatio(), width, height, frameMs, gpuMs, bound, gpuTimer: this.gpuTimer !== null };
+    const { frameMs, gpuMs, bound, postLevel } = this.governor;
+    return { ratio: this.effectiveRatio(), postLevel, width, height, frameMs, gpuMs, bound, gpuTimer: this.gpuTimer !== null };
   }
 
   setContextLostHandler(cb: ((lost: boolean) => void) | null): void {
