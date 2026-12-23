@@ -1023,6 +1023,7 @@ export const RU_SOURCE_TITLES: Readonly<Record<string, string>> = {
   shivah_asar_betammuz_breach: 'Семнадцатое тамуза: пять бедствий и пролом стены',
   tishah_beav_churban: 'Девятое ава: два разрушения и вечное Присутствие',
   tzom_gedalyah_remnant: 'Пост Гедалии (3 тишрея): остаток и возвращение',
+  tzidkiyahu_escape_cave: 'Пещера Цидкиягу и Ворота между двух стен',
   adar_shulchanim: 'Столы адара · полшекеля',
   thirteen_parochos: 'Тринадцать завес Парохет Второго Храма',
   pinchas_96_niches: 'Девяносто шесть ниш для облачений · палата Пинхаса',

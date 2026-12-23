@@ -3502,8 +3502,8 @@ async function checkPass110(vite) {
       assert.ok(src.includes(sc.id), 'Missing 3D scene ' + sc.id);
     }
   }
-  assert.equal(Object.keys(TANACH_STORIES).length, 77, 'Complete story catalog must total 77 stories');
-  assert.equal(Object.keys(STORY_COMMENTARIES).length, 77, 'Complete commentary catalog must total 77 stories');
+  assert.ok(Object.keys(TANACH_STORIES).length >= 78, 'Complete story catalog must total at least 78 stories');
+  assert.equal(Object.keys(STORY_COMMENTARIES).length, Object.keys(TANACH_STORIES).length, 'Complete commentary catalog must match TANACH_STORIES');
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl110 = CHANGELOG_ENTRIES.find(e => e.version === '1.11.0');
   assert.ok(cl110, 'Missing changelog entry 1.11.0');
@@ -9672,38 +9672,38 @@ async function checkPass68(vite) {
   // 5. Synced live counts across docs & Unity package
   const readme = read('README.md');
   assert.ok(
-    readme.includes('77 animated Tanach & Gemara stories (308 scenes)')
-      && readme.includes('77 Animated 3D Stories (308 scenes)')
-      && readme.includes('200 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (315 total)')
+    readme.includes('78 animated Tanach & Gemara stories (312 scenes)')
+      && readme.includes('78 Animated 3D Stories (312 scenes)')
+      && readme.includes('201 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (316 total)')
       && readme.includes('51 artifacts'),
-    'README.md counts out of sync (expected 77/308 stories, 200/115/315 sources, 51 artifacts)',
+    'README.md counts out of sync (expected 78/312 stories, 201/115/316 sources, 51 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
-    torahSpec.includes('**Torah & Chazal Sources** (159 core entries, 200 total with addenda)')
+    torahSpec.includes('**Torah & Chazal Sources** (160 core entries, 201 total with addenda)')
       && torahSpec.includes('**Archaeological Context** (43 core entries, 115 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 315 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 315 entries)',
+    sourcesCatalog.includes('full in-app library of 316 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 316 entries)',
   );
   const enginePipeline = read('docs/ENGINE_PIPELINE.md');
   assert.ok(
-    enginePipeline.includes('sources.json             # Unified bilingual catalog (315 entries')
-      && enginePipeline.includes('stories.json             # TANACH_STORIES (77 multi-scene stories, 308 scenes)')
-      && enginePipeline.includes('315-entry Torah Sources Drawer'),
-    'docs/ENGINE_PIPELINE.md counts out of sync (expected 315/77/308)',
+    enginePipeline.includes('sources.json             # Unified bilingual catalog (316 entries')
+      && enginePipeline.includes('stories.json             # TANACH_STORIES (78 multi-scene stories, 312 scenes)')
+      && enginePipeline.includes('316-entry Torah Sources Drawer'),
+    'docs/ENGINE_PIPELINE.md counts out of sync (expected 316/78/312)',
   );
   const unityReadme = read('engines/unity/README.md');
   assert.ok(
-    unityReadme.includes('315-entry Torah Sources Drawer'),
-    'engines/unity/README.md count out of sync (expected 315-entry)',
+    unityReadme.includes('316-entry Torah Sources Drawer'),
+    'engines/unity/README.md count out of sync (expected 316-entry)',
   );
   const unityPkg = JSON.parse(read('engines/unity/package.json'));
   assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
-  console.log('  PASS  Synced docs & Unity counts (200/115/315 sources, 77/308 stories, 51 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (201/115/316 sources, 78/312 stories, 51 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -11679,8 +11679,8 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 202, `Expected 202 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 202, 'Expected 202 SOURCE_ENTRIES_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 203, `Expected 203 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 203, 'Expected 203 SOURCE_ENTRIES_HE');
   assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
@@ -11864,9 +11864,9 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 202, 'Expected 202 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 202, 'Expected 202 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 202, 'Expected 202 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 203, 'Expected 203 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 203, 'Expected 203 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 203, 'Expected 203 SOURCE_TEXTS_HE');
   assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
@@ -14930,7 +14930,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 73);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 74);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -14943,7 +14943,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 19, 9, 25, 6]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 20, 9, 25, 6]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -15229,6 +15229,7 @@ async function main() {
     await checkHomepageResponsivenessAndLegal();
     await checkPass143UserAccountsAndCustomTours(vite);
     await checkPass144StoryStagingAndCameras(vite);
+    await checkPass146TzidkiyahuEscapeAndCave(vite);
     await checkCityExpansionAcrossEras(vite);
     await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
@@ -15718,7 +15719,7 @@ async function checkPass116SearchAndNav(vite) {
     assertPureHebrewValue(item.titleHe, `searchIndex.${item.id}.titleHe`);
     assertPureHebrewValue(item.subtitleHe, `searchIndex.${item.id}.subtitleHe`);
   }
-  assert.equal(byCat.stories, 77, `Expected 77 indexed stories, got ${byCat.stories}`);
+  assert.equal(byCat.stories, 78, `Expected 78 indexed stories, got ${byCat.stories}`);
   assert.equal(byCat.ceremonies, 28, `Expected 28 indexed ceremonies, got ${byCat.ceremonies}`);
   assert.ok(byCat.keilim >= 33, `Expected >=33 indexed keilim, got ${byCat.keilim}`);
   assert.equal(byCat.shittos, 15, `Expected 15 indexed shittos, got ${byCat.shittos}`);
@@ -18126,8 +18127,8 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   const nonFast = STORY_MENU.filter((s) => !fastIds.has(s.id));
   assert.deepEqual(
     STORY_GROUPS.map((g) => nonFast.filter((s) => s.group === g.id).length).filter(Boolean),
-    [14, 19, 9, 25, 6],
-    'STORY_MENU chronological non-fast group counts must be [14, 19, 9, 25, 6]',
+    [14, 20, 9, 25, 6],
+    'STORY_MENU chronological non-fast group counts must be [14, 20, 9, 25, 6]',
   );
   assert.ok(menuIdx('shmuel_david_blueprint') < menuIdx('shlomo_givon_dream'), 'Shlomo Givon must follow David');
   assert.ok(menuIdx('chizkiyahu_great_pesach') < menuIdx('chizkiyahu_sancheriv'), 'Chizkiyahu Yr 1 Great Pesach must precede Yr 14 siege');
@@ -19261,7 +19262,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 237, `Expected 237 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 238, `Expected 238 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;
@@ -22641,7 +22642,7 @@ async function checkHomepageResponsivenessAndLegal() {
  * storyStage.ts and storyStageExtraLater.ts tag each figure with `userData.storyActor`.
  */
 async function checkPass144StoryStagingAndCameras(vite) {
-  console.log('\nPass #144: All 77 Stories — Kedushah Zones, Footing, Camera Clearance, Captions & Commentaries');
+  console.log('\nPass #144: All 78 Stories — Kedushah Zones, Footing, Camera Clearance, Captions & Commentaries');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
   const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
   const { createStoryStage } = await vite.ssrLoadModule('/src/builders/storyStage.ts');
@@ -22652,7 +22653,7 @@ async function checkPass144StoryStagingAndCameras(vite) {
   const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const T = await vite.ssrLoadModule('three');
   const scenes = Object.values(TANACH_STORIES).flatMap((story) => story.scenes.map((scene) => ({ story, scene })));
-  assert.equal(scenes.length, 308);
+  assert.equal(scenes.length, 312);
   const grounds = new Map();
   const groundOf = (era) => {
     if (!grounds.has(era)) {
@@ -22834,7 +22835,7 @@ async function checkPass144StoryStagingAndCameras(vite) {
 
   // 5. Every story has at least four commentaries.
   for (const [id, list] of Object.entries(STORY_COMMENTARIES)) assert.ok(list.length >= 4, `${id} needs at least 4 commentaries`);
-  console.log(`  PASS  ${figures} figure positions, 308 camera paths, captions in ${SUPPORTED_LANGS.length} languages and 77 commentary sets checked`);
+  console.log(`  PASS  ${figures} figure positions, 312 camera paths, captions in ${SUPPORTED_LANGS.length} languages and 78 commentary sets checked`);
 }
 
 /** The camps, towns and quarters of all six eras: seated on the ground, clear of what stands there, culled in sectors, and marked with their sources. */
@@ -29184,6 +29185,298 @@ async function checkSukkosEraGating(vite) {
     'hud eraNote must scope localized bayis_shlishi note');
 
   console.log('  PASS  Simchas Beis HaSho’evah gated out of Mishkan & Shiloh across metadata, data, guide, 3D, main, UI & 6 locales');
+}
+
+async function checkPass146TzidkiyahuEscapeAndCave(vite) {
+  console.log('\nPass #146: King Tzidkiyahu’s Night Escape Story (4 Scenes) & Subterranean X-Ray Me’aras Tzidkiyahu');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const T = await vite.ssrLoadModule('three');
+  const { STORY_MENU } = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const { SOURCE_ENTRIES, SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const { SOURCE_INDEX_MAP } = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const { SOURCE_CERTAINTY } = await vite.ssrLoadModule('/src/data/certainty.ts');
+  const { SUPPORTED_LANGS, ensureLocalePack, ensureLocaleSources, ensureLocaleStories, getLocaleStories, getLocalizedSource } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { SCALE_PIVOT_METERS } = await vite.ssrLoadModule('/src/data/units.ts');
+  const { kedushahZoneAt } = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { drawnTerrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { insideCityWalls } = await vite.ssrLoadModule('/src/builders/jerusalemWalls.ts');
+  const { CHIZKIYAHU_TUNNEL_POINTS } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
+  const { createStoryStage } = await vite.ssrLoadModule('/src/builders/storyStage.ts');
+  const { withStoryDrift } = await vite.ssrLoadModule('/src/ui/storyTheater.ts');
+  const { buildSubterraneanXray, TZIDKIYAHU_ESCAPE_CAVE_POINTS } = await vite.ssrLoadModule('/src/builders/subterraneanXray.ts');
+  const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
+
+  // 1. Chronological order & story metadata
+  const menuIdx = (id) => STORY_MENU.findIndex((s) => s.id === id);
+  const menuItem = STORY_MENU.find((s) => s.id === 'tzidkiyahu_escape');
+  assert.equal(menuItem?.group, 'bayis_rishon', 'tzidkiyahu_escape must belong to bayis_rishon');
+  assert.ok(
+    menuIdx('yechezkel_shechinah_ten_stages') < menuIdx('tzidkiyahu_escape')
+      && menuIdx('tzidkiyahu_escape') < menuIdx('ezra_foundation'),
+    'tzidkiyahu_escape must sit chronologically between yechezkel_shechinah_ten_stages and ezra_foundation',
+  );
+  const story = TANACH_STORIES.tzidkiyahu_escape;
+  assert.ok(story && story.scenes.length === 4, 'tzidkiyahu_escape must have exactly 4 scenes');
+  assert.deepEqual(
+    story.scenes.map((s) => s.id),
+    ['tzidkiyahu_breach_night', 'tzidkiyahu_two_walls_gate', 'tzidkiyahu_cave_passage', 'tzidkiyahu_arvos_yericho'],
+  );
+  for (const sc of story.scenes) {
+    assert.equal(sc.era, 'bayis_rishon', `${sc.id} must use era bayis_rishon`);
+    assert.equal(sc.sourceId, 'tzidkiyahu_escape_cave', `${sc.id} must reference tzidkiyahu_escape_cave`);
+  }
+  assert.equal(story.scenes[2].hideTemple, true, 'tzidkiyahu_cave_passage must set hideTemple: true');
+  assert.equal(story.scenes[3].hideTemple, true, 'tzidkiyahu_arvos_yericho must set hideTemple: true');
+  assert.equal(STORY_COMMENTARIES.tzidkiyahu_escape?.length, 4, 'tzidkiyahu_escape must have 4 commentaries');
+
+  // 2. Source card, certainty, distinctions & 6-language parity / purity
+  assert.ok(SOURCE_ENTRIES.some((e) => e.id === 'tzidkiyahu_escape_cave'), 'SOURCE_ENTRIES missing tzidkiyahu_escape_cave');
+  assert.ok(SOURCE_MAP.tzidkiyahu_escape_cave, 'SOURCE_MAP missing tzidkiyahu_escape_cave');
+  assert.ok(SOURCE_INDEX_MAP.tzidkiyahu_escape_cave, 'SOURCE_INDEX_MAP missing tzidkiyahu_escape_cave');
+  assert.equal(SOURCE_INDEX_MAP.tzidkiyahu_escape_cave.citationCount, SOURCE_MAP.tzidkiyahu_escape_cave.citations.length);
+  assert.equal(SOURCE_ENTRIES_HE.tzidkiyahu_escape_cave?.citations?.length, SOURCE_MAP.tzidkiyahu_escape_cave.citations.length);
+  assert.equal(SOURCE_CERTAINTY.tzidkiyahu_escape_cave?.level, 'locked');
+  assert.match(SOURCE_MAP.tzidkiyahu_escape_cave.summary, /Chizkiyahu/i, 'Source card must distinguish from Chizkiyahu’s Tunnel');
+  assert.match(SOURCE_MAP.tzidkiyahu_escape_cave.summary, /Herodian|Second Temple/i, 'Source card must distinguish from modern northern quarry');
+
+  checkAllHeFields(menuItem, 'STORY_MENU.tzidkiyahu_escape');
+  checkAllHeFields(story, 'TANACH_STORIES.tzidkiyahu_escape');
+  checkAllHeFields(STORY_COMMENTARIES.tzidkiyahu_escape, 'STORY_COMMENTARIES.tzidkiyahu_escape');
+  assertPureHebrewValue(SOURCE_ENTRIES_HE.tzidkiyahu_escape_cave, 'SOURCE_ENTRIES_HE.tzidkiyahu_escape_cave');
+  assertPureHebrewValue(SOURCE_CERTAINTY.tzidkiyahu_escape_cave.he, 'SOURCE_CERTAINTY.tzidkiyahu_escape_cave.he');
+
+  for (const lang of SUPPORTED_LANGS) {
+    await ensureLocalePack(lang);
+    await ensureLocaleSources(lang);
+    await ensureLocaleStories(lang);
+    const src = getLocalizedSource('tzidkiyahu_escape_cave', lang);
+    assert.ok(src?.summary?.length > 40, `Missing ${lang} summary for tzidkiyahu_escape_cave`);
+    if (lang === 'he' || lang === 'yi') {
+      assertPureHebrewValue(src.title, `source.${lang}.title`);
+      assertPureHebrewValue(src.summary, `source.${lang}.summary`);
+    }
+    if (lang !== 'en' && lang !== 'he') {
+      const stOverlay = getLocaleStories(lang)?.tzidkiyahu_escape;
+      assert.ok(stOverlay && Object.keys(stOverlay.scenes).length === 4, `Missing ${lang} story overlay for tzidkiyahu_escape`);
+      if (lang === 'yi') assertPureHebrewValue(stOverlay, 'yi.tzidkiyahu_escape');
+    }
+  }
+
+  // Changelog 1.37.0 check
+  const cl37 = CHANGELOG_ENTRIES.find((e) => e.version === '1.37.0');
+  assert.ok(cl37 && cl37.en.length === cl37.he.length && cl37.en.length >= 2, 'changelog.ts missing 1.37.0');
+  assertPureHebrewValue(cl37.title.he, 'CHANGELOG[1.37.0].title.he');
+  assertPureHebrewValue(cl37.he, 'CHANGELOG[1.37.0].he');
+  assert.doesNotMatch(cl37.en.join(' '), /\bPass\s*#?\d+|\.ts\b|\.mjs\b/i, 'changelog 1.37.0 must stay plain-language');
+
+  // 3. 3D Staging: kedushah, Amah 48 / 54 / 57.6 cm grounding, Shiloach clearance, grips, & 16:9 / 4:3 / 390x844 camera framing
+  const AMAH_SCALES = [1, 0.54 / AMAH, 0.576 / AMAH];
+  const placed = (scale) => new T.Matrix4()
+    .makeTranslation(SCALE_PIVOT_METERS[0] * (1 - scale), 0, 0)
+    .multiply(new T.Matrix4().makeScale(scale, scale, scale));
+  const ground = new WalkGround();
+  ground.setEra('bayis_rishon');
+  const stage = createStoryStage();
+  const v = new T.Vector3();
+  const aspectSpecs = [['16:9', 1280 / 720], ['4:3', 1024 / 768], ['390x844', 390 / 844]];
+  try {
+    // 3a. Scene 1 (Ophel Royal Quarter & Babylonian watchfires) across all 3 Amah scales
+    stage.group.matrix.identity();
+    stage.group.updateMatrixWorld(true);
+    stage.setScene('tzidkiyahu_breach_night', (x, z, y = 0) => ground.stand(x, z, y) ?? [x, 0, z]);
+    for (const scale of AMAH_SCALES) {
+      stage.group.matrix.copy(placed(scale));
+      stage.group.updateMatrixWorld(true);
+      stage.update(4, 4);
+      stage.group.updateMatrixWorld(true);
+      const courtLand = stage.group.getObjectByName('Ophel Royal Quarter courtyard');
+      const siegeLand = stage.group.getObjectByName('Ground of the siege');
+      assert.ok(courtLand && siegeLand, 'Scene 1 must stage both Ophel courtyard and siege watchfires in surveyed world-meter groups');
+      assert.ok(courtLand.matrixWorld.elements.every((n, i) => Math.abs(n - (i % 5 === 0 ? 1 : 0)) < 1e-9), `Scene 1 courtyard moved at scale ${scale}`);
+      assert.ok(siegeLand.matrixWorld.elements.every((n, i) => Math.abs(n - (i % 5 === 0 ? 1 : 0)) < 1e-9), `Scene 1 siege moved at scale ${scale}`);
+      let actorCount = 0;
+      stage.group.traverse((obj) => {
+        if (obj.userData.storyActor) {
+          actorCount++;
+          obj.getWorldPosition(v);
+          assert.ok(Math.abs(v.y - (-23.0)) < 0.05, `Scene 1 actor foot drifted to y=${v.y.toFixed(2)} at scale ${scale}`);
+          const kz = kedushahZoneAt('bayis_rishon', v.x / AMAH, v.z / AMAH);
+          assert.equal(kz.id, 'jerusalem', `Scene 1 actor must stand outside Har HaBayis/Azarah (got ${kz.id})`);
+          assert.ok(!ground.blocked(v.x / AMAH, v.z / AMAH, v.y / AMAH), 'Scene 1 actor stands inside a wall');
+        }
+      });
+      assert.ok(actorCount >= 5, `Scene 1 expected >= 5 actors, got ${actorCount}`);
+      // Verify distant Babylonian watchfires stay outside city walls & grounded on drawnTerrainHeightAt
+      const fires = siegeLand.getObjectByName('Siege campfire cores');
+      assert.ok(fires && fires.isInstancedMesh && fires.count >= 8, 'Scene 1 missing Babylonian watchfire cores');
+      const fm = new T.Matrix4();
+      for (let i = 0; i < fires.count; i++) {
+        fires.getMatrixAt(i, fm);
+        v.setFromMatrixPosition(fm.premultiply(fires.matrixWorld));
+        assert.ok(!insideCityWalls('bayis_rishon', v.x, v.z, 20), `Scene 1 watchfire ${i} must stay outside city walls`);
+        assert.ok(Math.abs(v.y - (drawnTerrainHeightAt(v.x, v.z) + 1.44)) < 0.5, `Scene 1 watchfire ${i} ungrounded at scale ${scale}`);
+      }
+    }
+
+    // 3b. Scene 2 (Sha'ar Bein HaChomosayim & Gan HaMelech) across all 3 Amah scales + Shiloach clearance
+    stage.group.matrix.identity();
+    stage.group.updateMatrixWorld(true);
+    stage.setScene('tzidkiyahu_two_walls_gate', (x, z, y = 0) => ground.stand(x, z, y) ?? [x, 0, z]);
+    for (const scale of AMAH_SCALES) {
+      stage.group.matrix.copy(placed(scale));
+      stage.group.updateMatrixWorld(true);
+      for (const sec of [0, 5, 11]) {
+        stage.update(sec, sec);
+        stage.group.updateMatrixWorld(true);
+        const gateLand = stage.group.getObjectByName('Gate Between the Two Walls and Gan HaMelech');
+        assert.ok(gateLand, 'Scene 2 missing surveyed gate/garden group');
+        assert.ok(gateLand.matrixWorld.elements.every((n, i) => Math.abs(n - (i % 5 === 0 ? 1 : 0)) < 1e-9), `Scene 2 gate group moved at scale ${scale}`);
+        stage.group.traverse((obj) => {
+          if (obj.userData.storyActor) {
+            obj.getWorldPosition(v);
+            // Flat stone-paved walkway along midZ = 716.0 follows drawnTerrainHeightAt(v.x, 716.0) + 0.28 across the full 5.2 m corridor width
+            const expectedY = drawnTerrainHeightAt(v.x, 716.0) + 0.28;
+            assert.ok(Math.abs(v.y - expectedY) < 0.08, `Scene 2 actor ungrounded (${v.y.toFixed(2)} vs ${expectedY.toFixed(2)}) at scale ${scale}, t=${sec}`);
+            assert.equal(kedushahZoneAt('bayis_rishon', v.x / AMAH, v.z / AMAH).level, 0, 'Scene 2 Gan HaMelech must be strictly outside Har HaBayis (Devarim 16:21)');
+            // Cleanly clear of Shiloach portal (x = -66, z = 800..850)
+            assert.ok(Math.hypot(v.x + 66, v.z - 825) > 120, 'Scene 2 actors must stay cleanly clear of Shiloach portal');
+          }
+          if (obj.isMesh && !obj.isSkinnedMesh) {
+            const box = new T.Box3().setFromObject(obj);
+            assert.ok(box.max.x > -40 || box.min.z < 790, `Scene 2 mesh "${obj.name}" encroaches on Shiloach portal (x=-66, z=800..850)`);
+          }
+        });
+      }
+    }
+
+    // 3c. Scene 3 (Dry Cave Passage) material & geometry invariants
+    stage.group.matrix.identity();
+    stage.group.updateMatrixWorld(true);
+    stage.setScene('tzidkiyahu_cave_passage', (x, z, y = 0) => [x, y, z]);
+    stage.update(5, 5);
+    stage.group.updateMatrixWorld(true);
+    const caveVault = stage.group.getObjectByName('Me’aras Tzidkiyahu dry karst cave vault');
+    assert.ok(caveVault && caveVault.isMesh, 'Scene 3 missing dry karst cave vault');
+    assert.ok(caveVault.geometry.index, 'Scene 3 cave vault must be indexed');
+    assert.ok(caveVault.geometry.getAttribute('color'), 'Scene 3 cave vault must have vertex colors');
+    assert.equal(caveVault.material.side, T.FrontSide, 'Scene 3 cave vault must use FrontSide');
+    assert.ok('TB_NO_POINT_LIGHTS' in (caveVault.material.defines ?? {}), 'Scene 3 cave vault must define TB_NO_POINT_LIGHTS');
+    assert.equal(caveVault.castShadow, false, 'Scene 3 cave vault must keep castShadow = false');
+    const sc3 = story.scenes[2];
+    for (const wp of withStoryDrift(sc3, sc3.durationSec + 10).glide) {
+      assert.ok(Math.abs(wp.pos[2]) <= 2.4 && wp.pos[1] >= 2.8 && wp.pos[1] <= 5.5, `Scene 3 camera outside clear cave lane: ${wp.pos}`);
+    }
+
+    // 3d. Scene 4 (Arvos Yericho, sculpted craggy cliff escarpment, sculpted deer & cave mouth)
+    stage.setScene('tzidkiyahu_arvos_yericho', (x, z, y = 0) => [x, y, z]);
+    stage.update(6, 6);
+    stage.group.updateMatrixWorld(true);
+    const cliffMesh = stage.group.getObjectByName('Arvos Yericho desert escarpment and cave mouth');
+    assert.ok(cliffMesh && cliffMesh.isMesh && cliffMesh.geometry.index, 'Scene 4 missing indexed sculpted Arvos Yericho escarpment');
+    assert.equal(cliffMesh.material.side, T.FrontSide, 'Scene 4 cliff mesh must use FrontSide');
+    assert.ok('TB_NO_POINT_LIGHTS' in (cliffMesh.material.defines ?? {}), 'Scene 4 cliff mesh must define TB_NO_POINT_LIGHTS');
+    assert.ok(stage.group.getObjectByName('Sculpted deer (tzvi)'), 'Scene 4 missing sculpted deer (tzvi)');
+    assert.ok(stage.group.getObjectByName('Desert cavalry mount'), 'Scene 4 missing cavalry mount');
+
+    // 3e. Framing & unobstructed sightline check across 16:9, 4:3, and 390x844 portrait mobile for all 4 scenes
+    const losRay = new T.Raycaster();
+    for (const sc of story.scenes) {
+      stage.group.matrix.identity();
+      stage.group.updateMatrixWorld(true);
+      stage.setScene(sc.id, (x, z, y = 0) => ground.stand(x, z, y) ?? [x, 0, z]);
+      const drifted = withStoryDrift(sc, sc.durationSec + 8);
+      for (const wp of drifted.glide) {
+        const tSec = Math.min(sc.durationSec, wp.t);
+        stage.update(tSec, tSec);
+        stage.group.updateMatrixWorld(true);
+        let kingNode = null;
+        stage.group.traverse((o) => { if (o.userData.storyActor?.role === 'king_shlomo') kingNode = o; });
+        assert.ok(kingNode, `${sc.id} missing King Tzidkiyahu`);
+        const kingHead = kingNode.localToWorld(new T.Vector3(0, 1.45, 0));
+        if (sc.id === 'tzidkiyahu_two_walls_gate') {
+          const gateMasonry = stage.group.getObjectByName('Sha’ar Bein HaChomosayim double-walled gatehouse');
+          assert.ok(gateMasonry, 'Scene 2 missing gatehouse masonry');
+          const camPos = new T.Vector3(wp.pos[0] * AMAH, wp.pos[1] * AMAH, wp.pos[2] * AMAH);
+          const toKing = kingHead.clone().sub(camPos);
+          losRay.set(camPos, toKing.clone().normalize());
+          losRay.far = toKing.length() - 0.35;
+          const hits = losRay.intersectObject(gateMasonry, true);
+          assert.equal(hits.length, 0, `Scene 2 camera at t=${wp.t} is occluded by double-wall gatehouse masonry`);
+        }
+        const deerNode = sc.id === 'tzidkiyahu_arvos_yericho' ? stage.group.getObjectByName('Sculpted deer (tzvi)') : null;
+        const deerPos = deerNode ? deerNode.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.9, 0)) : null;
+
+        for (const [labelA, aspect] of aspectSpecs) {
+          const cam = new T.PerspectiveCamera(wp.fov, aspect, 0.1, 2000);
+          cam.position.set(wp.pos[0] * AMAH, wp.pos[1] * AMAH, wp.pos[2] * AMAH);
+          cam.lookAt(wp.target[0] * AMAH, wp.target[1] * AMAH, wp.target[2] * AMAH);
+          cam.updateMatrixWorld(true);
+          const pk = kingHead.clone().project(cam);
+          assert.ok(pk.z >= -1 && pk.z <= 1 && Math.abs(pk.x) <= 0.88 && pk.y >= -0.78 && pk.y <= 0.88,
+            `${sc.id} (${labelA}, t=${wp.t}): King Tzidkiyahu out of frame NDC=(${pk.x.toFixed(2)}, ${pk.y.toFixed(2)}, ${pk.z.toFixed(2)})`);
+          if (deerPos) {
+            const pd = deerPos.clone().project(cam);
+            assert.ok(pd.z >= -1 && pd.z <= 1 && Math.abs(pd.x) <= 0.92 && pd.y >= -0.75 && pd.y <= 0.92,
+              `${sc.id} (${labelA}, t=${wp.t}): Tzvi deer out of frame NDC=(${pd.x.toFixed(2)}, ${pd.y.toFixed(2)}, ${pd.z.toFixed(2)})`);
+          }
+        }
+      }
+    }
+  } finally {
+    stage.dispose();
+  }
+
+  // 4. Subterranean X-Ray Me'aras Tzidkiyahu visibility, separation, raycast picking & disposal
+  const xray = buildSubterraneanXray();
+  try {
+    const caveGroup = xray.group.getObjectByName('Me’aras Tzidkiyahu Escape Cave');
+    assert.ok(caveGroup && caveGroup.getObjectByName('TzidkiyahuEscapeCaveRibbon'), 'Subterranean X-Ray missing TzidkiyahuEscapeCaveRibbon');
+    assert.ok(caveGroup.getObjectByName('TzidkiyahuCavePalaceMarker'), 'Subterranean X-Ray missing TzidkiyahuCavePalaceMarker');
+    // Verify zero overlap with Chizkiyahu's Water Tunnel (minimum 2D separation >= 80 m)
+    let minSep = Infinity;
+    for (const [cx, , cz] of TZIDKIYAHU_ESCAPE_CAVE_POINTS) {
+      for (const [hx, , hz] of CHIZKIYAHU_TUNNEL_POINTS) {
+        minSep = Math.min(minSep, Math.hypot(cx - hx, cz - hz));
+      }
+    }
+    assert.ok(minSep >= 80, `Me'aras Tzidkiyahu must stay clearly separate from Chizkiyahu's Tunnel (min sep ${minSep.toFixed(1)} m)`);
+    // FrontSide + TB_NO_POINT_LIGHTS on cave group meshes
+    caveGroup.traverse((o) => {
+      if (o.isMesh && o.material?.isMeshStandardMaterial) {
+        assert.equal(o.material.side, T.FrontSide, `${o.name} must use FrontSide`);
+        assert.ok('TB_NO_POINT_LIGHTS' in (o.material.defines ?? {}), `${o.name} must define TB_NO_POINT_LIGHTS`);
+      }
+    });
+    // Era visibility & clickable hit tube (via real SourcePicker priorityRoots!)
+    const pickCam = new T.PerspectiveCamera(50, 1, 0.5, 2000);
+    const picker = new SourcePicker([], pickCam, [xray.pickable]);
+    xray.pickable.updateMatrixWorld(true);
+    xray.setVisible(false, 'bayis_rishon');
+    assert.equal(picker.pickRay(new T.Vector3(245, 50, 368), new T.Vector3(0, -1, 0)), null, 'X-Ray off must not pick tzidkiyahu_escape_cave');
+    xray.setVisible(true, 'bayis_rishon');
+    assert.equal(caveGroup.visible, true, 'Me’aras Tzidkiyahu must be visible in bayis_rishon X-Ray');
+    assert.equal(picker.pickRay(new T.Vector3(245, 50, 368), new T.Vector3(0, -1, 0)), 'tzidkiyahu_escape_cave', 'Clicking Me’aras Tzidkiyahu ribbon must open tzidkiyahu_escape_cave card');
+    xray.setVisible(true, 'bayis_sheni');
+    assert.equal(caveGroup.visible, false, 'Me’aras Tzidkiyahu must hide in bayis_sheni X-Ray');
+    assert.equal(picker.pickRay(new T.Vector3(245, 50, 368), new T.Vector3(0, -1, 0)), null, 'bayis_sheni X-Ray must not pick tzidkiyahu_escape_cave');
+    xray.setVisible(true, 'bayis_shlishi');
+    assert.equal(caveGroup.visible, false, 'Me’aras Tzidkiyahu must hide in bayis_shlishi X-Ray');
+  } finally {
+    xray.dispose();
+  }
+
+  // Zero new PointLights & zero new TSL fallbacks
+  assert.equal((read('src/builders/storyStageExtraLater.ts').match(/new THREE\.PointLight\(/g) ?? []).length, 0);
+  assert.equal((read('src/builders/subterraneanXray.ts').match(/new THREE\.PointLight\(/g) ?? []).length, 0);
+  assert.ok((read('src/materials/tslShaders.ts').match(/tslFallback\s*=\s*true/g) ?? []).length <= 3);
+
+  console.log('  PASS  Pass #146: tzidkiyahu_escape (4 scenes, 6 langs, 48/54/57.6 cm grounding, 16:9/4:3/390x844 framing) & Subterranean X-Ray tzidkiyahu_escape_cave verified');
 }
 
 main().catch((err) => {

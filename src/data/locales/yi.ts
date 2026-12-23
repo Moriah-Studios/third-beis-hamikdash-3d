@@ -1588,6 +1588,7 @@ export const LOCALE_YI: LocalePack = {
     yoshiyahu_aron: 'יאשיהו המלך באַהאַלט דעם ארון הברית',
     yirmiyahu_gate_sermon: 'ירמיהו׳ס דרשה ביים שער — ״היכל ה׳ המה״',
     yechezkel_shechinah_ten_stages: 'יחזקאל׳ס חזון: די שכינה גייט אַוועק אין צען מסעות',
+    tzidkiyahu_escape: 'צדקיהו המלך׳ס אַנטלויפן ביינאַכט און מערת צדקיהו',
     jerusalem_expansion: 'מערן אויף ירושלים און די עזרות',
     urim_vetumim_inquiry: 'פרעגן ביי די אורים ותומים',
     ezra_foundation: 'וויינען און שמחה־קולות ביים יסוד פון בית שני',

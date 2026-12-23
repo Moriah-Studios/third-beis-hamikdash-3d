@@ -607,6 +607,32 @@ export const FR_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
     },
   },
+  tzidkiyahu_escape: {
+    title: 'La fuite nocturne du roi Tsidkiyahou et la Grotte de Tsidkiyahou',
+    sourceBadge: 'Mélakhim II 25:3–5 · Yirmeyahou 39:2–5, 52:6–8 · Rachi · Eikha Rabba 1:41',
+    scenes: {
+      tzidkiyahu_breach_night: {
+        title: 'Nuit du neuf Tammouz — La muraille est ouverte',
+        narration:
+          'Le neuf Tammouz de la onzième année du roi Tsidkiyahou, la famine accable Jérusalem et la muraille extérieure est percée. Au-delà des remparts orientaux brûlent les feux de garde babyloniens sur la crête. Dans la cour du quartier royal de l’Ophel, hors du Mont du Temple, le roi Tsidkiyahou rassemble ses gardes à la tombée de la nuit pour s’échapper vers la Arava.',
+      },
+      tzidkiyahu_two_walls_gate: {
+        title: 'La Porte entre les deux murailles, près du Jardin du Roi',
+        narration:
+          'À la faveur de l’obscurité, le roi Tsidkiyahou et sa suite se glissent par Chaar Bein Ha’Homotayim — la Porte entre les deux murailles, près du Gan HaMélekh, le jardin royal en terrasses à la pointe sud de la Cité de David et près du bassin de Siloé. Couvrant leurs lampes à huile en silence, ils quittent la ville assiégée.',
+      },
+      tzidkiyahu_cave_passage: {
+        title: 'Méarat Tsidkiyahou — La grotte souterraine vers Jéricho',
+        narration:
+          'Rachi et Eikha Rabba enseignent qu’une longue grotte calcaire sèche s’étendait sous terre depuis le palais de Tsidkiyahou jusqu’aux plaines de Jéricho — distincte tant du tunnel hydraulique de ‘Hizkiyahou que de la carrière surtout hérodienne située sous le nord de la Vieille Ville. À la lueur discrète des torches, le roi et ses compagnons avancent vers l’est dans le passage obscur.',
+      },
+      tzidkiyahu_arvos_yericho: {
+        title: 'Le cerf au-dessus de la grotte dans les plaines de Jéricho',
+        narration:
+          'Sur l’escarpement désertique des plaines de Jéricho, Hachem fit courir un cerf à la surface, juste au-dessus de la grotte. Les soldats babyloniens le poursuivirent jusqu’à l’entrée de la grotte à l’instant même où le roi Tsidkiyahou émergeait au clair de lune, accomplissant la prophétie de Ye’hezkel et la complainte d’Eikha : « Le souffle de nos narines, l’oint d’Hachem, a été pris dans leurs fosses. »',
+      },
+    },
+  },
   zechariah_azarah: {
     title: 'Zekharya ben Yehoyada dans l’Azara',
     sourceBadge: 'Divré HaYamim II 24:17–22 · Guittin 57b · Yerouchalmi Taanit 4:5',

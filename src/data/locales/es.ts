@@ -1744,6 +1744,7 @@ export const LOCALE_ES = {
     yoshiyahu_sefer_torah: 'Yoshiyahu y el Séfer Torá hallado en el Templo',
     yirmiyahu_gate_sermon: 'El discurso de Yirmiyahu en la puerta del Templo («¡Heijal Hashem!»)',
     yechezkel_shechinah_ten_stages: 'La visión de Yejezkel: la Shejiná se aleja en diez etapas',
+    tzidkiyahu_escape: 'La huida nocturna del rey Tzidkiyahu y la Cueva de Tzidkiyahu',
     hillel_simchas_hashoevah: 'Hilel en Simjat Beit HaSho’evá: «Si Yo estoy aquí, todos están aquí»',
     bava_ben_buta_semichah: 'Bava ben Buta: 3.000 ovejas y cabras y la semijá en Yom Tov',
     yochanan_bas_kol: 'Yojanán Kohén Gadol y la Bat Kol desde el Kódesh HaKodashim',

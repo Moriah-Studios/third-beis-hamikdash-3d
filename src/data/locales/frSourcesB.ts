@@ -353,6 +353,11 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Tsom Guédalya (3 Tichri) : le reste et le retour',
     summary: 'Guédalya ben A’hikam exhorta le reste demeuré dans le pays à récolter le vin, les fruits d’été et l’huile. Après son assassinat à Mitspa, la crainte poussa le peuple en Égypte. Des générations plus tard, les exilés de retour se rassemblèrent à Jérusalem et rétablirent le Tamid.',
   },
+  tzidkiyahu_escape_cave: {
+    title: 'Grotte de Tsidkiyahou et Porte entre les deux murailles',
+    summary: 'Dans la nuit du neuf Tammouz (vers 586 av. n. è.), après la brèche dans la muraille, le roi Tsidkiyahou et ses hommes fuirent par Chaar Bein Ha’Homotayim, la Porte entre les deux murailles près du Jardin du Roi (à côté du bassin de Siloé), vers la Arava. Rachi et Eikha Rabba expliquent qu’une grotte souterraine reliait le palais de Tsidkiyahou aux plaines de Jéricho, et qu’Hachem envoya un cerf courir au-dessus de la grotte afin que les soldats babyloniens le poursuivent jusqu’à sa sortie au moment où le roi émergeait. Ce passage midrachique (vers 586 av. n. è., vers Jéricho) se distingue nettement tant du tunnel hydraulique de ‘Hizkiyahou (vers 701 av. n. è.) que de la carrière moderne dite « Grotte de Sédécias » sous le nord de la Vieille Ville, principalement d’époque hérodienne.',
+    reconciliation: 'Le Tanakh mentionne explicitement la Porte entre les deux murailles près du Jardin du Roi et les plaines de Jéricho ; Rachi, Eikha Rabba, Midrach Tan’houma et Yalkout Chimoni transmettent le récit de la grotte et du cerf. Le tracé souterrain en vue rayons X est une reconstitution illustrative, clairement séparée du tunnel de ‘Hizkiyahou et de la carrière hérodienne du nord.',
+  },
   adar_shulchanim: {
     title: 'Les tables d’Adar · le demi-chékel',
     summary: 'Le premier Adar retentit l’appel pour le demi-chékel, qui finance les offrandes communautaires. Le quinze, les changeurs installent leurs tables dans les villes, et le vingt-cinq dans le Mikdach. Dans le Mikdach, celui qui a besoin de libations paie l’officier des jetons (‘Hossamoth) et reçoit sa libation en échange du jeton.',

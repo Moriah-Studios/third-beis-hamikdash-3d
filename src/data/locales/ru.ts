@@ -1745,6 +1745,7 @@ export const LOCALE_RU = {
     yoshiyahu_sefer_torah: 'Йошияу и Сефер Тора, найденный в Храме',
     yirmiyahu_gate_sermon: 'Речь Йирмеяу у ворот Храма («Эйхаль Ашем!»)',
     yechezkel_shechinah_ten_stages: 'Видение Йехезкеля: Шхина удаляется в десять этапов',
+    tzidkiyahu_escape: 'Ночной побег царя Цидкиягу и Пещера Цидкиягу',
     hillel_simchas_hashoevah: 'Гилель на Симхат Бейт а-Шоэва: «Если Я здесь — все здесь!»',
     bava_ben_buta_semichah: 'Бава бен Бута: 3000 овец и коз и смиха в Йом-Тов',
     yochanan_bas_kol: 'Йоханан Коэн Гадоль и Бат Коль из Кодеш а-Кодашим',

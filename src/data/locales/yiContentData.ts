@@ -1026,6 +1026,7 @@ export const YI_SOURCE_TITLES: Readonly<Record<string, string>> = {
   shivah_asar_betammuz_breach: 'שבעה עשר בתמוז: די פינף צרות און דורכברעכן די חומה',
   tishah_beav_churban: 'תשעה באב: צוויי חורבנות און די אייביגע שכינה',
   tzom_gedalyah_remnant: 'צום גדליה (ג׳ תשרי): די שארית און צוריקקומען',
+  tzidkiyahu_escape_cave: 'מערת צדקיהו און שער בין החומותיים',
   adar_shulchanim: 'די טישן פון אדר · מחצית השקל',
   thirteen_parochos: 'די דרייצן פרוכות אין בית שני',
   pinchas_96_niches: '96 קליידער־נישעס · לשכת פנחס',

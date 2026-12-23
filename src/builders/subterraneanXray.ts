@@ -62,7 +62,7 @@ const SKIP_NAME_RE =
 const NOOP_RAYCAST = () => undefined;
 
 const LEGEND_COPY: Readonly<Record<Lang, {
-  title: string; bedrock: string; cave: string; cisterns: string; step: string;
+  title: string; bedrock: string; cave: string; cisterns: string; step: string; tzidkiyahuCave: string;
   hydro: { bayis_rishon: string; bayis_sheni: string; bayis_shlishi: string };
 }>> = {
   en: {
@@ -71,6 +71,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cave: 'Cave & Golden Lower Arch',
     cisterns: 'Cisterns (incl. #8 Great Sea)',
     step: 'Ritmeyer NW Bedrock Step',
+    tzidkiyahuCave: 'Me’aras Tzidkiyahu (Escape Cave → Jericho)',
     hydro: {
       bayis_rishon: 'Gihon → Chizkiyahu’s Tunnel → Shiloach',
       bayis_sheni: 'Lower Aqueduct & Bethesda',
@@ -83,6 +84,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cave: 'מערת אבן השתייה והקשת התחתונה',
     cisterns: 'בורות מים (כולל בור 8)',
     step: 'המדרגה הצפון־מערבית',
+    tzidkiyahuCave: 'מערת צדקיהו (מעבר המילוט אל ערבות יריחו)',
     hydro: {
       bayis_rishon: 'הגיחון, נקבת חזקיהו ובריכת השילוח',
       bayis_sheni: 'האמה התחתונה ובית חסדא',
@@ -95,6 +97,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cave: 'מערת אבן השתייה און גאָלדענער בויגן',
     cisterns: 'וואַסער־גריבער (כולל בור 8)',
     step: 'צפון־מערב פעלז־טרעפּ',
+    tzidkiyahuCave: 'מערת צדקיהו (אַנטלויף־הייל קיין יריחו)',
     hydro: {
       bayis_rishon: 'גיחון, חזקיהו המלך׳ס טונעל און בריכת השילוח',
       bayis_sheni: 'אונטערשטע וואַסער־לייטונג',
@@ -107,6 +110,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cave: 'Grotte et arche inférieure',
     cisterns: 'Citernes (dont n° 8, Grande Mer)',
     step: 'Marche rocheuse NO (Ritmeyer)',
+    tzidkiyahuCave: 'Grotte de Tsidkiyahou (passage vers Jéricho)',
     hydro: {
       bayis_rishon: 'Gui’hon → Tunnel de ‘Hizkiyahou → Siloé',
       bayis_sheni: 'Aqueduc inférieur et Béthesda',
@@ -119,6 +123,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cave: 'Пещера и нижняя арка',
     cisterns: 'Цистерны (вкл. № 8 Великое море)',
     step: 'СЗ ступень скалы (Ритмайер)',
+    tzidkiyahuCave: 'Пещера Цидкиягу (подземный ход к Иерихону)',
     hydro: {
       bayis_rishon: 'Гихон → Тоннель Хизкиягу → Шилоах',
       bayis_sheni: 'Нижний акведук и Бейт-Хасда',
@@ -131,6 +136,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cave: 'Cueva y arco dorado inferior',
     cisterns: 'Cisternas (incl. n.º 8 Gran Mar)',
     step: 'Escalón rocoso NO (Ritmeyer)',
+    tzidkiyahuCave: 'Cueva de Tzidkiyahu (pasaje hacia Jericó)',
     hydro: {
       bayis_rishon: 'Guijón → Túnel de Jizkiyahu → Siloé',
       bayis_sheni: 'Acueducto inferior y Betesda',
@@ -144,10 +150,28 @@ const SWATCH_COLORS = {
   cave: '#d99b38',
   cisterns: '#29c7f0',
   step: '#f2c94c',
+  tzidkiyahuCave: '#f09d38',
   hydroRishon: '#1ec8ff',
   hydroSheni: '#36e0d2',
   hydroShlishi: '#5be8ff',
 } as const;
+
+/**
+ * Traditional Midrashic route of Me'aras Tzidkiyahu (Rashi on II Melachim 25:4; Eichah Rabbah 1:41),
+ * originating beneath the Ophel Royal Palace / Sha'ar Bein HaChomosayim axis and running eastward
+ * beneath Nachal Kidron toward Arvos Yericho — strictly separated from Chizkiyahu's Water Tunnel (z >= 472).
+ */
+export const TZIDKIYAHU_ESCAPE_CAVE_POINTS: readonly (readonly [number, number, number])[] = [
+  [52, -31.5, 236],   // Beneath the Ophel Royal Palace (Beis HaMelech)
+  [74, -39.0, 268],   // Below eastern Ophel fortification terrace
+  [112, -52.0, 305],  // Below Sha'ar Bein HaChomosayim / eastern slope
+  [168, -62.5, 342],  // Deep rock-cut passage passing north of Gihon beneath Kidron edge
+  [245, -63.0, 368],  // Crossing beneath Nachal Kidron into the eastern bedrock flank
+  [345, -54.0, 378],  // Tunneling eastward beneath the southern Mount of Olives ridge
+  [475, -36.0, 372],  // Continuing eastward beneath the Judean Desert crest
+  [625, -14.0, 355],  // Deep passage descending eastward toward the Aravah
+  [790, 8.0, 332],    // Eastern approach toward Arvos Yericho (Plains of Jericho)
+];
 
 function applyNoPointLights(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
@@ -752,11 +776,13 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const pickHitMat = trackMat(new THREE.MeshBasicMaterial({ name: 'XrayHydroPickMat', side: THREE.FrontSide }));
   const rishonPickGroup = new THREE.Group();
   rishonPickGroup.name = 'PickHydroBayisRishon';
+  const tzidkiyahuPickGroup = new THREE.Group();
+  tzidkiyahuPickGroup.name = 'PickTzidkiyahuEscapeCave';
   const sheniPickGroup = new THREE.Group();
   sheniPickGroup.name = 'PickHydroBayisSheni';
   const shlishiPickGroup = new THREE.Group();
   shlishiPickGroup.name = 'PickHydroBayisShlishi';
-  pickable.add(rishonPickGroup, sheniPickGroup, shlishiPickGroup);
+  pickable.add(rishonPickGroup, tzidkiyahuPickGroup, sheniPickGroup, shlishiPickGroup);
 
   /**
    * Build an exact masonry polyline `CurvePath` with straight `LineCurve3` runs joined by tight
@@ -919,6 +945,8 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     baseEmissive = 0.85,
     pick?: { parent: THREE.Object3D; sourceId: string },
     cornerRadius?: number,
+    coreColor = 0xd8faff,
+    beadColor = 0xdcfaff,
   ): PulseRibbon => {
     let curve: THREE.Curve<THREE.Vector3>;
     let tubeGeo: THREE.BufferGeometry;
@@ -965,14 +993,14 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     }
 
     const edgeGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(edgePts));
-    const edgeMat = makeLineMat(`${name}Core`, 0xd8faff, 0.92);
+    const edgeMat = makeLineMat(`${name}Core`, coreColor, 0.92);
     const edgeLine = disableRaycast(new THREE.Line(edgeGeo, edgeMat));
     edgeLine.name = `${name}CoreLine`;
     edgeLine.renderOrder = 4;
     parent.add(edgeLine);
 
     const beadGeo = trackGeo(new THREE.ConeGeometry(radius * 1.45, radius * 3.1, 8));
-    const beadMat = makeStdMat(`${name}BeadMat`, 0xdcfaff, color, 1.15, 0.88, 0.2, 0.1);
+    const beadMat = makeStdMat(`${name}BeadMat`, beadColor, color, 1.15, 0.88, 0.2, 0.1);
     const beads = disableRaycast(new THREE.InstancedMesh(beadGeo, beadMat, beadCount));
     beads.name = `${name}FlowPulses`;
     beads.renderOrder = 4;
@@ -1028,6 +1056,37 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   siloamRing.renderOrder = 3;
   rishonHydroGroup.add(siloamRing);
   group.add(rishonHydroGroup);
+
+  // 6a-2. Bayis Rishon ONLY: Me'aras Tzidkiyahu (Traditional Escape Passage -> Arvos Yericho)
+  // Warm amber/ochre corridor strictly separate from Chizkiyahu's Water Tunnel (cyan) so both read side-by-side.
+  const tzidkiyahuCaveGroup = new THREE.Group();
+  tzidkiyahuCaveGroup.name = 'Me’aras Tzidkiyahu Escape Cave';
+  tagSource(tzidkiyahuCaveGroup, 'tzidkiyahu_escape_cave');
+  createHydroRibbon(
+    tzidkiyahuCaveGroup,
+    'TzidkiyahuEscapeCaveRibbon',
+    TZIDKIYAHU_ESCAPE_CAVE_POINTS,
+    0xf09d38,
+    0xd47614,
+    1.85,
+    14,
+    0.12,
+    0.72,
+    0.88,
+    { parent: tzidkiyahuPickGroup, sourceId: 'tzidkiyahu_escape_cave' },
+    undefined,
+    0xffe6a8,
+    0xffd680,
+  );
+  const palaceEntryRingGeo = trackGeo(new THREE.TorusGeometry(7.2, 0.72, 8, 28));
+  const palaceEntryMat = makeStdMat('TzidkiyahuCaveEntryMat', 0xf6b550, 0xd97d18, 0.92, 0.78, 0.28, 0.12);
+  const palaceEntryRing = disableRaycast(new THREE.Mesh(palaceEntryRingGeo, palaceEntryMat));
+  palaceEntryRing.name = 'TzidkiyahuCavePalaceMarker';
+  palaceEntryRing.rotation.x = Math.PI / 2;
+  palaceEntryRing.position.set(...TZIDKIYAHU_ESCAPE_CAVE_POINTS[0]!);
+  palaceEntryRing.renderOrder = 3;
+  tzidkiyahuCaveGroup.add(palaceEntryRing);
+  group.add(tzidkiyahuCaveGroup);
 
   // 6b. Bayis Sheni: Lower Aqueduct (Ein Eitam approach -> Mt. Zion -> Wilson's Arch -> cisterns),
   //     High-Head Beis HaTevilah Siphon reconstruction, Middos 3:2 Azarah Amah -> Kidron outflow, & Bethesda valley watershed
@@ -1295,6 +1354,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
             : SWATCH_COLORS.hydroShlishi;
       if (hKey === 'bayis_sheni') children.push(makeLegendItem(SWATCH_COLORS.hydroRishon, copy.hydro.bayis_rishon));
       children.push(makeLegendItem(hSwatch, copy.hydro[hKey]));
+      if (currentEra === 'bayis_rishon') {
+        children.push(makeLegendItem(SWATCH_COLORS.tzidkiyahuCave, copy.tzidkiyahuCave));
+      }
     }
     legend.replaceChildren(...children);
   };
@@ -1302,9 +1364,11 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const syncEraRibbons = (): void => {
     const hKey = eraHydroKey(currentEra);
     rishonHydroGroup.visible = hKey === 'bayis_rishon' || hKey === 'bayis_sheni';
+    tzidkiyahuCaveGroup.visible = currentEra === 'bayis_rishon';
     sheniHydroGroup.visible = hKey === 'bayis_sheni';
     shlishiHydroGroup.visible = hKey === 'bayis_shlishi';
     rishonPickGroup.visible = rishonHydroGroup.visible;
+    tzidkiyahuPickGroup.visible = tzidkiyahuCaveGroup.visible;
     sheniPickGroup.visible = sheniHydroGroup.visible;
     shlishiPickGroup.visible = shlishiHydroGroup.visible;
   };

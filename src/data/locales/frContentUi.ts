@@ -396,6 +396,14 @@ export const FR_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const FR_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.37.0': {
+    date: '23 décembre 2026',
+    title: 'La fuite nocturne du roi Tsidkiyahou et la Grotte de Tsidkiyahou',
+    items: [
+      'Ajout d’une nouvelle histoire du Premier Temple en quatre scènes retraçant la sortie nocturne du roi Tsidkiyahou le neuf Tammouz par la Porte entre les deux murailles près du Jardin du Roi, la grotte décrite par Rachi et Eikha Rabba, et le cerf au-dessus de la sortie dans les plaines de Jéricho.',
+      'Ajout du passage souterrain de Méarat Tsidkiyahou dans la vue rayons X du Premier Temple, distinct du tunnel hydraulique de ‘Hizkiyahou, avec sa fiche de sources en six langues.',
+    ],
+  },
   '1.36.0': {
     date: '22 décembre 2026',
     title: 'Les couteaux et le vestiaire de Pina’has',

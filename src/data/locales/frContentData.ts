@@ -1014,6 +1014,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   shivah_asar_betammuz_breach: 'Dix-sept Tammouz : les cinq tragédies et la brèche du mur',
   tishah_beav_churban: 'Ticha BéAv : les deux destructions et la présence éternelle',
   tzom_gedalyah_remnant: 'Tsom Guédalya (3 Tichri) : le reste et le retour',
+  tzidkiyahu_escape_cave: 'Grotte de Tsidkiyahou et Porte entre les deux murailles',
   adar_shulchanim: 'Les tables d’Adar · le demi-chékel',
   thirteen_parochos: 'Les treize Parokhoth du Second Temple',
   pinchas_96_niches: 'Quatre-vingt-seize niches à vêtements · chambre de Pina’has',

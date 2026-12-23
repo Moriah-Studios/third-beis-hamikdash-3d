@@ -354,6 +354,11 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Tzom Guedaliá (3 de Tishrei): el remanente y el retorno',
     summary: 'Guedaliá ben Ajikam exhortó al remanente a recoger vino, frutos de verano y aceite. Tras su asesinato en Mitzpá, el temor empujó al pueblo a Egipto. Generaciones después, los exiliados que regresaron se reunieron en Jerusalén y restablecieron el Tamid.',
   },
+  tzidkiyahu_escape_cave: {
+    title: 'Me’arat Tzidkiyahu y la Puerta entre las Dos Murallas',
+    summary: 'En la noche del nueve de Tamuz (hacia 586 a. e. c.), tras abrirse la brecha en la muralla, el rey Tzidkiyahu y sus hombres huyeron por Sháar Bein HaJomotayim, la Puerta entre las Dos Murallas junto al Jardín del Rey (junto a la Piscina de Siloé), hacia la Aravá. Rashi y Ejá Rabá explican que una cueva subterránea se extendía desde el palacio de Tzidkiyahu hasta las llanuras de Jericó, y que Hashem envió un ciervo sobre la cueva para que los soldados babilonios lo persiguieran hasta su salida cuando el rey emergía. Este pasaje midráshico (hacia 586 a. e. c., hacia Jericó) se distingue tanto del túnel de agua de Jizkiyahu (hacia 701 a. e. c.) como de la cantera moderna llamada «Cueva de Sedequías» bajo el norte de la Ciudad Vieja, datada principalmente en época herodiana.',
+    reconciliation: 'El Tanaj menciona expresamente la Puerta entre las Dos Murallas junto al Jardín del Rey y las llanuras de Jericó; Rashi, Ejá Rabá, Midrash Tanjuma y Yalkut Shimoni transmiten la tradición de la cueva y el ciervo. El trazado subterráneo en rayos X es una reconstrucción ilustrativa, separada del túnel de Jizkiyahu y de la cantera herodiana del norte.',
+  },
   adar_shulchanim: {
     title: 'Las mesas de Adar · el medio shékel',
     summary: 'El primero de Adar se proclama el aporte del medio shékel, con el que se costean las ofrendas comunitarias. El quince los cambistas instalan sus mesas en las ciudades, y el veinticinco en el Mikdash. Allí, quien necesita libaciones paga al encargado de las fichas (Jotamot) y recibe su libación a cambio de la ficha.',

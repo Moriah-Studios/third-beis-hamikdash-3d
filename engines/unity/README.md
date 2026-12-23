@@ -29,7 +29,7 @@ Drop-in Unity URP package for loading the Third Beis HaMikdash 3D models (`.glb`
 - **`TemplePackGuide`** (part of the controller): Plays any story, sequence, playthrough or festival with smooth camera flights, and adds the Sanctuary cutaway and the keyboard shortcuts.
 - **`TemplePackRuler`**: Measures between two points in amos and in metres.
 - **`TemplePackHudStudy`** (part of the HUD): The Learn page, the playback card, the 100 amos of the Heichal, the ruler readout and the Shittos.
-- **`TemplePackHud` & `HebrewRtlHelper`**: Responsive dark-gold UGUI HUD with Era summary cards, Camera Highlights, Keilim Studio controls, searchable 315-entry Torah Sources Drawer (with camera focus), visual-order Hebrew RTL shaping, and World-Space XR panel mode.
+- **`TemplePackHud` & `HebrewRtlHelper`**: Responsive dark-gold UGUI HUD with Era summary cards, Camera Highlights, Keilim Studio controls, searchable 316-entry Torah Sources Drawer (with camera focus), visual-order Hebrew RTL shaping, and World-Space XR panel mode.
 - **`TemplePackXrRig`**: Zero-dependency `UnityEngine.XR` rig supporting Meta Quest (OpenXR) smooth locomotion/snap-turn, Keilim tabletop presentation, right-stick Explode + grip X-Ray, and Apple Vision Pro (PolySpatial) World-Space HUD anchoring.
 - **`TemplePackSetupWindow` & `TemplePackBuildScript`** (`Editor/`): One-click scene setup, `com.unity.meshopt.decompress` / OpenXR / PolySpatial installers, URP + glTFast shader retention, and batch-mode CI build entry point for `.github/workflows/build-unity-apps.yml`.
 

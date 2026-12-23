@@ -178,6 +178,7 @@ const ALIASES: readonly (readonly string[])[] = [
   ['aaron', 'aharon', 'אהרן', 'אהרון'],
   ['david', 'dovid', 'דוד'],
   ['ezekiel', 'yechezkel', 'יחזקאל'],
+  ['zedekiah', 'tzidkiyahu', 'צדקיהו'],
   ['herod', 'herodian', 'hordus', 'הורדוס'],
   ['maimonides', 'rambam', 'רמב״ם'],
   ['nachmanides', 'ramban', 'רמב״ן'],
@@ -337,7 +338,9 @@ async function loadIndex(): Promise<readonly SearchItem[]> {
         he: [titleHe, join(group?.hebrew, temple?.he.name)],
         extra: id === 'chizkiyahu_tunnel'
           ? ['Hezekiah', 'Hezekiah’s tunnel', 'Gihon', 'Gichon', 'גיחון', 'חזקיהו המלך׳ס טונעל', 'Tunnel de ‘Hizkiyahou', 'Siloé', 'Тоннель Хизкиягу', 'Шилоах', 'Túnel de Jizkiyahu']
-          : [],
+          : id === 'tzidkiyahu_escape_cave'
+            ? ['Zedekiah', 'Zedekiah’s Cave', 'Mearas Tzidkiyahu', 'Arvos Yericho', 'Gan HaMelech', 'מערת צדקיהו', 'ערבות יריחו', 'גן המלך', 'מערת צדקיהו המלך', 'Grotte de Tsidkiyahou', 'Cueva de Tzidkiyahu', 'Пещера Цидкиягу']
+            : [],
       }
     }),
     ...TOOL_DRAFTS,

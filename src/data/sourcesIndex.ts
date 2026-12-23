@@ -269,6 +269,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["shivah_asar_betammuz_breach","avodah","שבעה עשר בתמוז · חמש הפורענויות והבקעת החומה","Seventeenth of Tammuz: The Five Tragedies & Breach of the Wall",7,0],
   ["tishah_beav_churban","avodah","תשעה באב · חורבן שני הבתים והשראת השכינה","Tishah BeAv: The Two Destructions & Eternal Presence",7,0],
   ["tzom_gedalyah_remnant","avodah","צום גדליה בג׳ בתשרי · השארית והשיבה","Tzom Gedalyah (3 Tishrei): The Remnant & Return",5,0],
+  ["tzidkiyahu_escape_cave","architecture","מערת צדקיהו ושער בין החומותיים","Me’aras Tzidkiyahu & the Gate Between the Two Walls",8,0,"bayis_rishon","",[360,-10,620,185,-110,345,54]],
   ["adar_shulchanim","avodah","השולחנות של אדר · מחצית השקל","The tables of Adar · the half-shekel",3,0],
   ["thirteen_parochos","vessels","שלוש עשרה הפרוכות שבבית שני","The Thirteen Parochos of Bayis Sheni",7,0],
   ["pinchas_96_niches","garments","תשעים ושישה חלונות בגדי כהונה · לשכת פנחס","Ninety-Six Garment Niches · Pinchas’s Chamber",6,0],

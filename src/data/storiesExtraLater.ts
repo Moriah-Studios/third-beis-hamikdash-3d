@@ -3457,4 +3457,116 @@ export const LATER_EXTRA_STORIES = {
       },
     ],
   },
+
+  tzidkiyahu_escape: {
+    id: 'tzidkiyahu_escape',
+    title: {
+      en: 'King Tzidkiyahu’s Night Escape & Me’aras Tzidkiyahu',
+      he: 'בריחת צדקיהו המלך בלילה ומערת צדקיהו',
+    },
+    sourceBadge: {
+      en: 'Melachim II 25:3–5 · Yirmiyahu 39:2–5, 52:6–8 · Rashi · Eichah Rabbah 1:41',
+      he: 'מלכים ב׳ כ״ה, ג׳–ה׳ · ירמיהו ל״ט, ב׳–ה׳; נ״ב, ו׳–ח׳ · רש״י · איכה רבה א׳, מ״א',
+    },
+    scenes: [
+      {
+        id: 'tzidkiyahu_breach_night',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 13,
+        audioCue: 'ruin_wind',
+        title: {
+          en: 'Nightfall on the Ninth of Tammuz — The Wall Is Breached',
+          he: 'ליל תשעה בתמוז — הובקעה העיר',
+        },
+        narration: {
+          en: 'On the ninth of Tammuz in the eleventh year of King Tzidkiyahu, famine grips Jerusalem and the outer wall is breached. Beyond the eastern walls Babylonian watchfires burn across the ridge. In the Ophel Royal Quarter courtyard below Har HaBayis, King Tzidkiyahu gathers his royal guards as night falls, preparing to slip out toward the Aravah.',
+          he: 'בתשעה בתמוז בשנת אחת עשרה לצדקיהו המלך כבד הרעב בירושלים והובקעה חומת העיר. מעבר לחומות המזרח בוערות מדורות מחנה בבל על הרכס. בחצר הרובע המלכותי שבעופל, מחוץ להר הבית, אוסף צדקיהו המלך את אנשי המלחמה עם רדת הלילה, ויוצא בדרכו אל הערבה.',
+        },
+        citation: {
+          en: 'Melachim II 25:3–4 · Yirmiyahu 39:2–4 · 52:6–7',
+          he: 'מלכים ב׳ כ״ה, ג׳–ד׳ · ירמיהו ל״ט, ב׳–ד׳ · נ״ב, ו׳–ז׳',
+        },
+        sourceId: 'tzidkiyahu_escape_cave',
+        glide: [
+          { t: 0, pos: [74, -40.5, 344], target: [98, -45.5, 329], fov: 52 },
+          { t: 11, pos: [81, -43.0, 338], target: [101, -45.2, 328], fov: 48 },
+        ],
+      },
+      {
+        id: 'tzidkiyahu_two_walls_gate',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 13,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'The Gate Between the Two Walls by the King’s Garden',
+          he: '״דרך שער בין החומותיים אשר על גן המלך״',
+        },
+        narration: {
+          en: 'Under cover of darkness, King Tzidkiyahu and his retinue slip through Sha’ar Bein HaChomosayim — the Gate Between the Two Walls beside Gan HaMelech, the terraced King’s Garden near the southern tip of the City of David and Berechas HaShiloach. Shielding their oil lamps in silence, they leave the besieged city behind.',
+          he: 'באישון לילה חומקים צדקיהו המלך ואנשיו דרך שער בין החומותיים אשר על גן המלך — הגן המדורג שבדרום עיר דוד, סמוך לבריכת השילוח. כשהם מצניעים את נרות השמן בדממה, הם יוצאים מן העיר הנצורה.',
+        },
+        citation: {
+          en: 'Melachim II 25:4 · Yirmiyahu 39:4, 52:7 · Nechemyah 3:15',
+          he: 'מלכים ב׳ כ״ה, ד׳ · ירמיהו ל״ט, ד׳; נ״ב, ז׳ · נחמיה ג׳, ט״ו',
+        },
+        sourceId: 'tzidkiyahu_escape_cave',
+        glide: [
+          { t: 0, pos: [164, -138.2, 1493.8], target: [120, -144.8, 1491.7], fov: 54 },
+          { t: 11, pos: [154, -139.6, 1492.8], target: [128, -143.6, 1491.7], fov: 50 },
+        ],
+      },
+      {
+        id: 'tzidkiyahu_cave_passage',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        hideTemple: true,
+        durationSec: 13,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'Me’aras Tzidkiyahu — The Subterranean Cave to Jericho',
+          he: 'מערת צדקיהו — המערה התת־קרקעית עד ערבות יריחו',
+        },
+        narration: {
+          en: 'Rashi and Eichah Rabbah teach that a long, dry limestone cave stretched underground from Tzidkiyahu’s palace all the way to the plains of Jericho — distinct from Chizkiyahu’s water tunnel and from the predominantly Herodian quarry beneath the northern Old City. By quiet torchlight the king and his companions press eastward through the dark passage.',
+          he: 'רש״י ואיכה רבה מלמדים כי מערה חצובה ויבשה נמשכה מתחת לאדמה מביתו של צדקיהו ועד ערבות יריחו — מובחנת מנקבת המים של חזקיהו ומן המחצבה הצפונית שמתוארכת בעיקרה לימי הורדוס ובית שני. לאור לפידים שקטים מתקדמים המלך ואנשיו מזרחה במעבר החשוך.',
+        },
+        citation: {
+          en: 'Rashi on Melachim II 25:4 · Eichah Rabbah 1:41 · Yalkut Shimoni §250',
+          he: 'רש״י על מלכים ב׳ כ״ה, ד׳ · איכה רבה א׳, מ״א · ילקוט שמעוני רמז ר״נ',
+        },
+        sourceId: 'tzidkiyahu_escape_cave',
+        glide: [
+          { t: 0, pos: [12, 3.8, 1.8], target: [-6, 2.7, -0.2], fov: 54 },
+          { t: 11, pos: [32, 3.7, 1.5], target: [14, 2.7, 0.0], fov: 52 },
+        ],
+      },
+      {
+        id: 'tzidkiyahu_arvos_yericho',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        hideTemple: true,
+        durationSec: 14,
+        audioCue: 'ruin_wind',
+        title: {
+          en: 'The Deer Above the Cave at Arvos Yericho',
+          he: 'הצבי מעל פי המערה בערבות יריחו',
+        },
+        narration: {
+          en: 'At the rocky desert escarpment of Arvos Yericho, Hashem sent a deer running across the hillside directly above the cave. Babylonian soldiers chased the deer right to the cave mouth just as King Tzidkiyahu stepped out into the moonlight, fulfilling Yechezkel’s prophecy and the lament of Eichah: “The breath of our nostrils, the anointed of Hashem, was caught in their pits.”',
+          he: 'במצוקי המדבר של ערבות יריחו זימן הקב״ה צבי שרץ על פני הגבעה בדיוק מעל המערה. חיילי בבל רדפו אחר הצבי והגיעו אל פי המערה בדיוק כשיצא צדקיהו המלך אל אור הירח, לקיים את נבואת יחזקאל ואת קינת איכה: ״רוח אפינו משיח ה׳ נלכד בשחיתותם״.',
+        },
+        citation: {
+          en: 'Melachim II 25:5 · Rashi 25:4 · Eichah Rabbah 1:41 · Yechezkel 12:12–13 · Eichah 4:20',
+          he: 'מלכים ב׳ כ״ה, ה׳ · רש״י כ״ה, ד׳ · איכה רבה א׳, מ״א · יחזקאל י״ב, י״ב–י״ג · איכה ד׳, כ׳',
+        },
+        sourceId: 'tzidkiyahu_escape_cave',
+        glide: [
+          { t: 0, pos: [21, 10.5, 36], target: [-3.5, 5.8, -2.5], fov: 56 },
+          { t: 12, pos: [16, 9.2, 31], target: [-4.5, 5.8, -2.0], fov: 54 },
+        ],
+      },
+    ],
+  },
 } satisfies Record<string, TanachStorySpec>;

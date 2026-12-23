@@ -6,7 +6,7 @@
 
 ---
 
-## Already Implemented Stories (77 Stories — Chronological `STORY_MENU` Order `[14, 19, 9, 25, 6] + 4 Fast = 77`)
+## Already Implemented Stories (78 Stories — Chronological `STORY_MENU` Order `[14, 20, 9, 25, 6] + 4 Fast = 78`)
 
 Verified directly against [`src/data/grandeur.ts`](../src/data/grandeur.ts), [`src/data/stories.ts`](../src/data/stories.ts), [`src/data/storiesExtraEarly.ts`](../src/data/storiesExtraEarly.ts), and [`src/data/storiesExtraLater.ts`](../src/data/storiesExtraLater.ts):
 
@@ -45,7 +45,8 @@ Verified directly against [`src/data/grandeur.ts`](../src/data/grandeur.ts), [`s
 | 31 | `yoshiyahu_aron` | King Yoshiyahu Conceals the Aron HaBris | `bayis_rishon` → `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
 | 32 | `yirmiyahu_gate_sermon` | Yirmiyahu’s Temple Gate Sermon (*“Heichal Hashem!”*) | `bayis_rishon` | `storiesExtraEarly.ts` |
 | 33 | `yechezkel_shechinah_ten_stages` | *Yechezkel*’s Vision of the *Shechinah* Departing in 10 Stages | `bayis_rishon` | `storiesExtraEarly.ts` |
-| 34 | `ezra_foundation` | Weeping & Shouting at the Second Temple Foundation | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
+| 34 | `tzidkiyahu_escape` | King Tzidkiyahu’s Night Escape & *Me’aras Tzidkiyahu* | `bayis_rishon` | `storiesExtraLater.ts` |
+| 35 | `ezra_foundation` | Weeping & Shouting at the Second Temple Foundation | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
 | 35 | `ezra_water_gate_torah` | *Ezra HaSofer*’s Public Torah Reading at the Water Gate | `bayis_sheni_ezra` | `storiesExtraLater.ts` |
 | 36 | `shimon_alexander` | Shimon HaTzaddik & Alexander the Great | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
 | 37 | `shimon_hatzaddik` | Shimon HaTzaddik’s Forty Years of Miracles | `bayis_sheni_ezra` | `stories.ts` |

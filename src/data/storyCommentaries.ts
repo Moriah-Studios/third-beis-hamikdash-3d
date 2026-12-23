@@ -609,6 +609,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'לצד עשר המסעות של הסתלקות השכינה משמיעה הגמרא במגילה כ״ט ע״א את נחמת הדורות של ישראל: ״בכל מקום שגלו ישראל שכינה עמהם״. אף שהכבוד הגלוי נסתלק מהר הבית, לא עזבה השכינה את בני ישראל מעולם, אלא ליוותה אותם בכל גלות וגלות כשהיא מצפה יחד עמהם לשיבה בשמחה אל ציון.',
     }),
   ],
+  tzidkiyahu_escape: [
+    commentary(rashi, { en: 'Melachim II 25:4 · The subterranean cave and the deer', he: 'מלכים ב׳ כ״ה, ד׳ · המערה התת־קרקעית והצבי' }, {
+      en: 'Rashi explains how King Tzidkiyahu slipped past the Babylonian army surrounding the city: “There was a cave from Tzidkiyahu’s house extending all the way to the plains of Jericho, and he fled through it. And what did the Holy One, Blessed be He, do? He brought a deer that ran along the roof of the cave, and the Chaldeans pursued it. When the deer reached the mouth of the cave, Tzidkiyahu was emerging, and they seized him.”',
+      he: 'רש״י מבאר כיצד יצא צדקיהו המלך מבין חיל הכשדים הסובב את העיר: ״מערה הייתה מביתו של צדקיהו עד ערבות יריחו, וברח דרך המערה. ומה עשה הקב״ה? זימן צבי אחד שהלך על גג המערה, והיו הכשדים רודפים אחריו; כיוון שהגיע הצבי לפי המערה היה צדקיהו יוצא, ותפשוהו״.',
+    }),
+    commentary(midrashRabbah, { en: 'Eichah Rabbah 1:41 · Yalkut Shimoni, Melachim II §250', he: 'איכה רבה א׳, מ״א · ילקוט שמעוני מלכים ב׳ רמז ר״נ' }, {
+      en: 'Eichah Rabbah, Midrash Tanchuma, and Yalkut Shimoni preserve this teaching alongside the parallel verse in Yirmiyahu 39:4 and 52:7. Even a hidden subterranean passage stretching miles beneath the hills could not alter what Hashem had decreed; when the moment came, a single deer on the surface guided the pursuers to the exact rocky opening at Arvos Yericho.',
+      he: 'איכה רבה, מדרש תנחומא וילקוט שמעוני משמרים מסורת זו לצד המקבילות בירמיהו ל״ט, ד׳ ובנ״ב, ז׳. גם מערה נסתרת הנמשכת מן העיר ועד ערבות יריחו לא יכלה לבטל גזירת שמיים: בבוא השעה הוביל צבי אחד על פני הקרקע את הרודפים בדיוק אל פי המערה שבערבות יריחו.',
+    }),
+    commentary({ en: 'Radak & Metzudas David', he: 'רד״ק ומצודת דוד' }, { en: 'Melachim II 25:4 · Nechemyah 3:15 · The Gate Between the Two Walls', he: 'מלכים ב׳ כ״ה, ד׳ · נחמיה ג׳, ט״ו · שער בין החומותיים וגן המלך' }, {
+      en: 'Radak and Metzudas David explain that Jerusalem had an inner wall and an outer fortification wall near the royal garden (Gan HaMelech), which Nechemyah 3:15 situates beside the Pool of Shiloach at the southern edge of the City of David. This First Temple escape passage (~586 BCE) is entirely separate from both Chizkiyahu’s water tunnel (~701 BCE) and the northern Old City quarry popularly nicknamed “Zedekiah’s Cave,” which excavations date primarily to the Herodian Second Temple era.',
+      he: 'הרד״ק ומצודת דוד מבארים כי לירושלים היו חומה פנימית וחומה חיצונה סמוך לגן המלך, אשר נחמיה ג׳, ט״ו ממקם ליד בריכת השילוח בקצה הדרומי של עיר דוד. מערת מילוט זו מימי חורבן בית ראשון (סביב 586 לפנה״ס) מובחנת לחלוטין הן מנקבת המים של חזקיהו (סביב 701 לפנה״ס) והן מן המחצבה שבצפון העיר העתיקה המכונה בלשון העם ״מערת צדקיהו״, שמתוארכת ארכאולוגית בעיקרה לימי בית שני והורדוס.',
+    }),
+    commentary({ en: 'Yechezkel & Eichah (with Rashi)', he: 'יחזקאל ואיכה (עם רש״י)' }, { en: 'Yechezkel 12:12–13 · Eichah 4:20 · Prophecy and royal dignity', he: 'יחזקאל י״ב, י״ב–י״ג · איכה ד׳, כ׳ · הנבואה וכבוד המלך' }, {
+      en: 'Years before the breach, Yechezkel 12:12–13 foretold that the prince in Jerusalem would depart through darkness and be caught in Hashem’s net. Yet Eichah 4:20 — explained by Rashi as referring to King Tzidkiyahu — speaks of him with deep honor and compassion: “The breath of our nostrils, the anointed of Hashem, was caught in their pits.” Chazal teach that Tzidkiyahu was a righteous monarch whose generation’s failings overtook him, calling Israel in every age to sincere teshuvah.',
+      he: 'שנים קודם הבקעת העיר ניבא יחזקאל (י״ב, י״ב–י״ג) שהנשיא בירושלים ייצא בעלטה ויילקח ברשת ה׳. ועם זאת מדברת מגילת איכה (ד׳, כ׳ — שפירש רש״י על צדקיהו המלך) בכבוד עמוק ובחמלה: ״רוח אפינו משיח ה׳ נלכד בשחיתותם״. חז״ל מלמדים שצדקיהו היה צדיק שגזירת הדור השיגה אותו, ומכאן הקריאה המתמדת לתשובה שלמה.',
+    }),
+  ],
   jerusalem_expansion: [
     commentary(rashi, { en: 'Shevuos 15b · Two loaves of Todah', he: 'שבועות ט״ו ע״ב · שתי תודות' }, {
       en: 'Rashi explains that the Sanhedrin follows behind the two chametz loaves of Todah along the newly expanded boundary of Jerusalem: on the word of the Prophet, the inner loaf is eaten inside the consecrated perimeter while the outer loaf is burned once the procession concludes.',

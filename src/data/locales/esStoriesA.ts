@@ -611,6 +611,32 @@ export const ES_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
     },
   },
+  tzidkiyahu_escape: {
+    title: 'La huida nocturna del rey Tzidkiyahu y la Cueva de Tzidkiyahu',
+    sourceBadge: 'Melajim II 25:3–5 · Yirmiyahu 39:2–5, 52:6–8 · Rashi · Ejá Rabá 1:41',
+    scenes: {
+      tzidkiyahu_breach_night: {
+        title: 'Noche del nueve de Tamuz — Se abre brecha en la muralla',
+        narration:
+          'El nueve de Tamuz, en el undécimo año del rey Tzidkiyahu, el hambre asola Jerusalén y se abre una brecha en la muralla exterior. Más allá de los muros orientales arden las hogueras babilonias sobre la cresta. En el patio del barrio real del Ofel, fuera de Har HaBayit, el rey Tzidkiyahu reúne a sus guardias al caer la noche para escapar hacia la Aravá.',
+      },
+      tzidkiyahu_two_walls_gate: {
+        title: 'La Puerta entre las Dos Murallas junto al Jardín del Rey',
+        narration:
+          'Al amparo de la oscuridad, el rey Tzidkiyahu y su séquito se deslizan por Sháar Bein HaJomotayim — la Puerta entre las Dos Murallas junto a Gan HaMélej, el jardín real en terrazas junto al extremo sur de la Ciudad de David y la Piscina de Siloé. Cubriendo en silencio sus lámparas de aceite, dejan atrás la ciudad sitiada.',
+      },
+      tzidkiyahu_cave_passage: {
+        title: 'Me’arat Tzidkiyahu — La cueva subterránea hacia Jericó',
+        narration:
+          'Rashi y Ejá Rabá enseñan que una larga cueva caliza y seca se extendía bajo tierra desde el palacio de Tzidkiyahu hasta las llanuras de Jericó — distinta tanto del túnel de agua de Jizkiyahu como de la cantera principalmente herodiana bajo el norte de la Ciudad Vieja. A la discreta luz de las antorchas, el rey y sus acompañantes avanzan hacia el este por el oscuro pasaje.',
+      },
+      tzidkiyahu_arvos_yericho: {
+        title: 'El ciervo sobre la boca de la cueva en las llanuras de Jericó',
+        narration:
+          'En el escarpado desierto de las llanuras de Jericó, Hashem envió un ciervo que corrió sobre la colina justo encima de la cueva. Los soldados babilonios persiguieron al ciervo hasta la boca de la cueva justo cuando el rey Tzidkiyahu salía a la luz de la luna, cumpliéndose la profecía de Yejezkel y el lamento de Ejá: «El aliento de nuestras narices, el ungido de Hashem, fue apresado en sus fosas».',
+      },
+    },
+  },
   zechariah_azarah: {
     title: 'Zejariá ben Yehoyadá en la Azará',
     sourceBadge: 'Divrei HaYamim II 24:17–22 · Guitín 57b · Yerushalmi Taanit 4:5',

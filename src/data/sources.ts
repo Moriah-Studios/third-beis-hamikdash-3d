@@ -2398,6 +2398,29 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
+    id: 'tzidkiyahu_escape_cave', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'Me’aras Tzidkiyahu & the Gate Between the Two Walls',
+    titleHe: 'מערת צדקיהו ושער בין החומותיים',
+    focusAmos: view([360, -10, 620], [185, -110, 345], 54),
+    summary: 'On the night of the Ninth of Tammuz (~586 BCE), after the city wall was breached, King Tzidkiyahu and his men fled through Sha’ar Bein HaChomosayim asher al Gan HaMelech (the Gate Between the Two Walls by the King’s Garden, beside the Pool of Shiloach) toward the Aravah. Rashi and Eichah Rabbah explain that a subterranean cave extended from Tzidkiyahu’s palace all the way to Arvos Yericho, and that Hashem sent a deer (tzvi) across the ground above the cave so Babylonian soldiers chased it right to the cave mouth as the king emerged. This Midrashic escape passage (~586 BCE, running eastward toward Jericho) is distinct from both Chizkiyahu’s Water Tunnel (~701 BCE, Gihon to Shiloach) and the modern quarry popularly called “Zedekiah’s Cave / Solomon’s Quarries” beneath the northern Old City (archaeologically primarily Second Temple/Herodian).',
+    citations: [
+      cite('Melachim II', '25:3–5', 'Records the Ninth of Tammuz breach, the night escape by the Gate Between the Two Walls by the King’s Garden toward the Aravah, and the king’s overtaking in Arvos Yericho.'),
+      cite('Yirmiyahu', '39:2–5; 52:6–8', 'Parallel First Temple accounts of the breach in Tzidkiyahu’s eleventh year, the flight through the Gate Between the Two Walls by the King’s Garden, and Arvos Yericho.'),
+      cite('Nechemyah', '3:15', 'Locates Gan HaMelech (the King’s Garden) beside Berechas HaShiloach and the stairs descending from the City of David.'),
+      cite('Rashi on Melachim II', '25:4', 'Explains that a cave ran underground from Tzidkiyahu’s house to Arvos Yericho and that Hashem caused a deer (tzvi) to run above it, drawing the Babylonian pursuers to its exit.'),
+      cite('Eichah Rabbah', '1:41', 'Recounts the subterranean escape cave from Tzidkiyahu’s house to the plains of Jericho and the deer sent above the cave (cf. Midrash Tanchuma).'),
+      cite('Yalkut Shimoni', 'Melachim II §250', 'Preserves the Midrashic account of the cave stretching from Tzidkiyahu’s house to Arvos Yericho and the deer drawing the pursuers to the cave mouth.'),
+      cite('Yechezkel', '12:12–13', 'Foretells that the prince in Jerusalem would depart through a breach in darkness and be caught in Hashem’s net.'),
+      cite('Eichah', '4:20', 'Laments King Tzidkiyahu’s capture: “The breath of our nostrils, the anointed of Hashem, was caught in their pits.”'),
+    ],
+    reconciliation: 'Tanach explicitly names Sha’ar Bein HaChomosayim beside Gan HaMelech and Arvos Yericho; Rashi, Eichah Rabbah, Midrash Tanchuma, and Yalkut Shimoni teach the subterranean cave and the deer. The 3D tunnel corridor in Subterranean X-Ray is an illustrative reconstruction of the Midrashic route, deliberately separated from Chizkiyahu’s Water Tunnel (~701 BCE) and from the predominantly Herodian northern Old City quarry (“Zedekiah’s Cave”).',
+    certainty: {
+      level: 'locked',
+      en: 'Tanach explicitly names the Gate Between the Two Walls by the King’s Garden and Arvos Yericho; Rashi and Eichah Rabbah 1:41 recount the subterranean cave and the deer. The exact underground path shown in 3D is an illustrative reconstruction, distinct from Chizkiyahu’s Tunnel (~701 BCE) and the predominantly Herodian northern quarry.',
+      he: 'המקרא מזכיר במפורש את שער בין החומותיים אשר על גן המלך ואת ערבות יריחו, ורש״י ואיכה רבה א׳, מ״א מספרים על המערה התת־קרקעית ועל הצבי. תוואי המנהרה המוצג בתלת־ממד הוא המחשה בלבד, ומובחן מנקבת חזקיהו ומן המחצבה הצפונית שמתוארכת בעיקרה לימי בית שני.',
+    },
+  },
+  {
     id: 'adar_shulchanim', category: 'avodah', titleEn: 'The tables of Adar · the half-shekel', titleHe: 'השולחנות של אדר · מחצית השקל',
     summary: 'On the first of Adar the call goes out for the half-shekel, which pays for the offerings of the community. On the fifteenth the money changers set up their tables in the towns, and on the twenty-fifth in the Mikdash. In the Mikdash one who needs libations pays the officer of the tokens (Chosamos) and receives his drink-offering for the token.',
     citations: [

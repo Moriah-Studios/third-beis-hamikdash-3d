@@ -1611,6 +1611,7 @@ export const LOCALE_FR: LocalePack = {
     yoshiyahu_sefer_torah: 'Yochiyahou et le Séfer Torah retrouvé dans le Temple',
     yirmiyahu_gate_sermon: 'Le discours de Yirmeyahou à la porte du Temple (« Heikhal Hachem ! »)',
     yechezkel_shechinah_ten_stages: 'La vision d’Ézéchiel : la Chékhina se retire en dix étapes',
+    tzidkiyahu_escape: 'La fuite nocturne du roi Tsidkiyahou et la Grotte de Tsidkiyahou',
     hillel_simchas_hashoevah: 'Hillel à Sim’hat Beith HaChoéva : « Si Je suis ici, tous sont ici ! »',
     bava_ben_buta_semichah: 'Bava ben Bouta : 3 000 ovins et la Sémikha à Yom Tov',
     yochanan_bas_kol: 'Yo’hanan Kohen Gadol et la Bat Kol venue du Kodech HaKodachim',
