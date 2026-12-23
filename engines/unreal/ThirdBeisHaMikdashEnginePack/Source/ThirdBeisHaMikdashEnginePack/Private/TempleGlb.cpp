@@ -71,11 +71,12 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
         for (J Primitive : Mesh["primitives"].List())
             for (auto &P : Primitive["attributes"].Obj()->Values)
             {
+                const FString AttrKey = JsonKey(P.Key);
                 int32 Index = J{P.Value}.Int();
                 Require(Accessors.IsValidIndex(Index));
                 J A = Accessors[Index];
                 int32 Type = A["componentType"].Int();
-                if (Type == 5126 || P.Key.StartsWith(TEXT("JOINTS_")))
+                if (Type == 5126 || AttrKey.StartsWith(TEXT("JOINTS_")))
                     continue;
                 Require(Type >= 5120 && Type <= 5123);
                 int32 Width = Type < 5122 ? 1 : 2;
@@ -120,7 +121,7 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
                 A.Obj()->RemoveField(TEXT("normalized"));
                 A.Obj()->RemoveField(TEXT("min"));
                 A.Obj()->RemoveField(TEXT("max"));
-                if (P.Key == "POSITION")
+                if (AttrKey == TEXT("POSITION"))
                 {
                     TArray<TSharedPtr<FJsonValue>> Lo, Hi;
                     for (int K = 0; K < 3; ++K)

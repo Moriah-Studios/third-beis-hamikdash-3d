@@ -15,6 +15,11 @@ inline void Require(bool Ok, FString Reason = TEXT("Invalid Engine Pack data"))
     if (!Ok)
         throw Reason;
 }
+template <typename KeyT>
+inline FString JsonKey(const KeyT &Key)
+{
+    return FString(*Key);
+}
 inline bool Safe(const FString &Path)
 {
     if (Path.IsEmpty() || Path.Len() > 240 || Path.StartsWith(TEXT("/")) || Path.Contains(TEXT("..")) ||
@@ -114,7 +119,7 @@ struct J
     {
         TMap<FString, FString> A;
         for (auto &I : Obj()->Values)
-            A.Add(I.Key, J{I.Value}.Str());
+            A.Add(JsonKey(I.Key), J{I.Value}.Str());
         return A;
     }
 };

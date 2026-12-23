@@ -108,9 +108,10 @@ static void Modular(FTempleData &D, J A, J C)
     B.UnscaledNodes = A["unscaledNodes"].Strings();
     for (auto &P : A["amahStandards"].Obj()->Values)
     {
+        const FString StdKey = JsonKey(P.Key);
         J V{P.Value};
-        auto &S = B.AmahStandards.Add(P.Key);
-        S.Id = P.Key;
+        auto &S = B.AmahStandards.Add(StdKey);
+        S.Id = StdKey;
         S.Label = Pair(V["label"]);
         S.Meters = V["meters"].Num();
         Require(S.Meters > 0);
@@ -126,12 +127,12 @@ static void Modular(FTempleData &D, J A, J C)
     for (auto &P : C["eras"].Obj()->Values)
     {
         J E{P.Value};
-        auto &H = D.Physics.Add(P.Key);
+        auto &H = D.Physics.Add(JsonKey(P.Key));
         Solids(E["base"], H.Base);
         for (auto &Q : E["deltas"].Obj()->Values)
         {
             J V{Q.Value};
-            auto &Delta = H.Deltas.Add(Q.Key);
+            auto &Delta = H.Deltas.Add(JsonKey(Q.Key));
             Solids(V["add"], Delta.Add);
             for (J I : V["remove"].List())
             {
@@ -356,7 +357,8 @@ static void ReadJourneys(FTempleData &D, J Catalog)
         J Contexts = Catalog["eraStepContexts"][TCHAR_TO_UTF8(*Item.Key)];
         for (const auto &LayoutEntry : Layouts.Obj()->Values)
         {
-            auto &P = Program(D, V, TEXT("play"), LayoutEntry.Key, Pair(V["title"]));
+            const FString LayoutKey = JsonKey(LayoutEntry.Key);
+            auto &P = Program(D, V, TEXT("play"), LayoutKey, Pair(V["title"]));
             P.Badge = Pair(V["roleBadge"]);
             P.Overview = Pair(V["subtitle"]);
             P.CompletionTitle = Pair(V["completionTitle"]);
@@ -398,9 +400,10 @@ static void ReadEvents(FTempleData &D, J Catalog)
         J Base = Sites[TCHAR_TO_UTF8(*V["era"].Str())];
         for (const auto &SiteEntry : Sites.Obj()->Values)
         {
-            auto &P = Program(D, V, TEXT("festival"), SiteEntry.Key, Field(V, "title"));
+            const FString SiteKey = JsonKey(SiteEntry.Key);
+            auto &P = Program(D, V, TEXT("festival"), SiteKey, Field(V, "title"));
             ReadStages(P, V);
-            if (SiteEntry.Key == V.Get("era"))
+            if (SiteKey == V.Get("era"))
                 continue;
             J To{SiteEntry.Value};
             const double Scale = To["scale"].Num() / Base["scale"].Num();
@@ -470,9 +473,10 @@ static void ReadSupplement(FTempleData &D, J Notes)
 {
     for (const auto &Item : Notes["korbanNotes"].Obj()->Values)
     {
+        const FString NoteKey = JsonKey(Item.Key);
         J V{Item.Value};
-        D.ClassroomNotes.Add(Item.Key, Pair(V["classroom"]));
-        D.RealisticNotes.Add(Item.Key, Pair(V["realistic"]));
+        D.ClassroomNotes.Add(NoteKey, Pair(V["classroom"]));
+        D.RealisticNotes.Add(NoteKey, Pair(V["realistic"]));
     }
     for (const auto &Item : Notes["commentaries"].Obj()->Values)
     {
@@ -483,7 +487,7 @@ static void ReadSupplement(FTempleData &D, J Notes)
             Text.En += Who.En + TEXT(" · ") + Work.En + TEXT("\n") + Explanation.En + TEXT("\n\n");
             Text.He += Who.He + TEXT(" · ") + Work.He + TEXT("\n") + Explanation.He + TEXT("\n\n");
         }
-        D.Commentaries.Add(Item.Key, Text);
+        D.Commentaries.Add(JsonKey(Item.Key), Text);
     }
 }
 } // namespace Temple
@@ -509,7 +513,7 @@ bool FTempleData::Read(const FString &Root, FString &Error)
         Require(F.AmahMeters > 0);
         if (M["data"].Has())
             for (auto &P : M["data"].Obj()->Values)
-                F.Data.Add(P.Key, Entry({P.Value}, false));
+                F.Data.Add(JsonKey(P.Key), Entry({P.Value}, false));
         J Models = M["models"].Has() ? M["models"] : M;
         for (J I : Models["eras"].List(false))
             F.Eras.Add(Entry(I, true));
@@ -607,7 +611,7 @@ bool FTempleData::Read(const FString &Root, FString &Error)
             J Catalog = Data(TEXT("sequences"));
             if (Catalog["byEra"].Has())
                 for (const auto &P : Catalog["byEra"].Obj()->Values)
-                    ReadSequences(*this, J{P.Value}, P.Key);
+                    ReadSequences(*this, J{P.Value}, JsonKey(P.Key));
             else if (Catalog["AVODAH_SEQUENCES"].Has())
                 ReadSequences(*this, Catalog["AVODAH_SEQUENCES"], TEXT("all"));
         }

@@ -20,6 +20,7 @@
 #include "InterchangeManager.h"
 #include "InterchangeSourceData.h"
 #include "Misc/Paths.h"
+#include "Runtime/Launch/Resources/Version.h"
 #include "UObject/Package.h"
 
 namespace
@@ -775,11 +776,21 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             for (auto& Entry : Meshes)
             {
                 UStaticMesh* Mesh = Entry.Value;
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 7)
+                FMeshNaniteSettings NaniteCfg = Mesh->GetNaniteSettings();
+                if (Mesh->GetNumSourceModels() && Mesh->IsMeshDescriptionValid(0) && !NaniteCfg.bEnabled)
+                {
+                    NaniteCfg.bEnabled = true;
+                    Mesh->SetNaniteSettings(NaniteCfg);
+                    Mesh->Build(false);
+                }
+#else
                 if (Mesh->GetNumSourceModels() && Mesh->IsMeshDescriptionValid(0) && !Mesh->NaniteSettings.bEnabled)
                 {
                     Mesh->NaniteSettings.bEnabled = true;
                     Mesh->Build(false);
                 }
+#endif
             }
 #endif
         if (Meshes.Num() != File->MeshCount)
