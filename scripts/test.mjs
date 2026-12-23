@@ -14987,6 +14987,7 @@ async function main() {
     await checkAstraPipelineInvariants(vite);
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
+    await checkOpeningPrewarm(vite);
     await checkKtx2StonePilot(vite);
     await checkOpusReviewFixes(vite);
     await checkCryptoTweetReviewFixes(vite);
@@ -21184,6 +21185,189 @@ function checkPass142PerfGuardrails() {
   }
 
   console.log('  PASS  Pass #142: 10 performance guardrails, WebGL2/WebGPU parity, indexed geometry, SW/headers, CSS compositor & 5 new engine modules verified');
+}
+
+async function checkOpeningPrewarm(vite) {
+  // Use the same Material constructors as the TSL bridge's instanceof checks.
+  const T = await import('three');
+  const photos = await vite.ssrLoadModule('/src/materials/photoTextures.ts');
+  const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+  const { TempleEngine } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { createPostProcessing } = await vite.ssrLoadModule('/src/engine/webgpuRuntime.ts');
+  const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
+  const { auditSceneWebGpuReadiness } = await vite.ssrLoadModule('/src/engine/gpuBackend.ts');
+  const location = { search: '' };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const requests = [], decoded = [];
+  const stones = ['jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash'];
+  class Bitmap {
+    width = 512; height = 512; closes = 0;
+    close() { this.closes++; }
+  }
+  let wait;
+  const browser = {
+    window: { location }, location, ImageBitmap: Bitmap,
+    fetch: async (url) => {
+      requests.push(url);
+      return { ok: true, blob: async () => url };
+    },
+    createImageBitmap: async (url, options) => {
+      const image = Object.assign(new Bitmap(), { url, options });
+      decoded.push(image);
+      await wait;
+      return image;
+    },
+  };
+  const prefetch = photos.prefetchStage1ExteriorTextures;
+  await withGlobals(browser, async () => {
+    try {
+      prefetch('ultra_low');
+      location.search = '?deterministic=1';
+      prefetch('high');
+      location.search = '';
+      for (const key of ['window', 'fetch', 'createImageBitmap']) {
+        await withGlobals({ [key]: undefined }, () => prefetch('low'));
+      }
+      assert.deepEqual(requests, []);
+
+      const renderer = { capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } };
+      for (const [quality, progressiveExterior, suffix] of [['low', false, '-512'], ['high', true, '-512'], ['medium', true, ''], ['ultra', false, '']]) {
+        requests.length = decoded.length = 0;
+        const gate = Promise.withResolvers();
+        wait = quality === 'low' ? gate.promise : undefined;
+        const expected = stones.map((key) => `./textures/${key}${suffix}.webp`);
+        prefetch(quality, progressiveExterior);
+        prefetch(quality, progressiveExterior);
+        assert.deepEqual(requests, expected, 'Only the four stone albedos may start before engine init');
+        await tick();
+        assert.deepEqual(decoded.map((image) => image.url), expected);
+        assert.ok(decoded.every((image) => image.options.imageOrientation === 'flipY'));
+        const library = createMaterialLibrary(renderer, quality);
+        const load = photos.loadPhotorealisticTextures(library, renderer, {
+          quality, progressiveExterior, deferInterior: true, deferCharacters: true,
+        });
+        gate.resolve();
+        await load;
+        assert.equal(new Set(requests).size, requests.length, 'Duplicate Stage-1 HTTP requests');
+        assert.equal(decoded.length, requests.length, 'Duplicate Stage-1 decodes');
+        for (const [i, name] of ['jerusalemLimestone', 'courtyardPavement', 'marbleWaveWall', 'altarWhitewash'].entries()) {
+          assert.equal(library[name].map.image, decoded[i], name + ' must consume the original bitmap');
+          assert.equal(decoded[i].closes, 0);
+        }
+        library.dispose();
+        photos.disposeSharedDetailMaps();
+        assert.ok(decoded.slice(0, stones.length).every((image) => image.closes === 1));
+      }
+      decoded.length = 0;
+      const late = Promise.withResolvers();
+      wait = late.promise;
+      prefetch('low');
+      await tick();
+      photos.disposeSharedDetailMaps();
+      late.resolve();
+      await tick();
+      assert.equal(decoded.length, 4);
+      assert.ok(decoded.every((image) => image.closes === 1), 'Late unclaimed decodes must close once');
+      decoded.length = 0;
+      let expire;
+      await withGlobals({ setTimeout: (fn) => { expire = fn; } }, () => prefetch('medium'));
+      await tick();
+      expire(); // Engine creation failed and the real loader was never called.
+      await tick();
+      assert.equal(decoded.length, 4);
+      assert.ok(decoded.every((image) => image.closes === 1), 'Abandoned prefetch must expire');
+      await withGlobals({ fetch: async () => { throw new Error('offline'); } }, async () => {
+        prefetch('high');
+        await tick(); // A rejection without a handler fails the Node suite here.
+      });
+    } finally {
+      photos.disposeSharedDetailMaps();
+    }
+  });
+  console.log('  PASS  4 opening stone maps, 4 tiers, no duplicate requests or decodes, safe offline and late teardown');
+
+  await withGlobals({ location, window: { location } }, async () => {
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(), geometry = new T.BoxGeometry();
+    const skyMaterial = new T.ShaderMaterial({ name: 'sky-dome' });
+    const sky = new T.Mesh(geometry, skyMaterial);
+    const stone = new T.Mesh(geometry, new T.MeshStandardMaterial());
+    const light = new T.HemisphereLight();
+    scene.add(sky, stone, light, new T.Group());
+    const bridge = createTslSceneBridge({ skyUniforms: {} });
+    for (const gpu of [false, true]) {
+      let target = null, mrt = null, lost = false;
+      const calls = [];
+      const renderer = {
+        getContext: () => ({ isContextLost: () => lost }),
+        getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+        getRenderTarget: () => target, setRenderTarget(value) { target = value; },
+        getMRT: () => mrt, setMRT(value) { mrt = value; },
+        getDrawingBufferSize: (v) => v.set(64, 32),
+        compileAsync: async (...args) => { calls.push({ args, target, mrt }); },
+      };
+      const engine = Object.assign(Object.create(TempleEngine.prototype), {
+        scene, camera, sky, terrain: { openingMeshes: [stone] }, qualityPreset: 'high',
+        renderer: gpu ? {} : renderer, particlePass: gpu ? null : { sceneTarget: {} },
+      });
+      if (gpu) {
+        bridge.upgradeObject(scene);
+        engine.tslBridge = bridge;
+        engine.webgpu = { renderer };
+        engine.webgpuPost = createPostProcessing(renderer, scene, camera, new T.Box3());
+        engine.webgpuPost.setEffects({
+          bloom: { enabled: true, strength: 1, radius: 1, threshold: 1 },
+          contactShade: { enabled: true, samples: 4, resolutionScale: 0.5 }, ssr: true,
+        });
+      }
+      await engine.prewarmShadersAsync();
+      assert.equal(calls.length, 1);
+      const [scope, view, lighting] = calls[0].args;
+      assert.deepEqual(scope.children, [sky, stone]);
+      assert.equal(view, camera);
+      assert.equal(lighting, scene);
+      assert.ok(calls[0].target && (!gpu || calls[0].mrt), 'Compile with the active scene pass attachments');
+      assert.equal(target, null);
+      assert.equal(mrt, null);
+      assert.equal(stone.parent, scene);
+      assert.equal(light.visible, true);
+      if (gpu) {
+        assert.ok(sky.material.isNodeMaterial);
+        assert.equal(auditSceneWebGpuReadiness(scope).tslFallbackMaterials, 0);
+      }
+      await engine.prewarmShadersAsync(stone);
+      assert.equal(calls[1].args[0], stone);
+      location.search = '?deterministic=1';
+      await engine.prewarmShadersAsync();
+      location.search = '';
+      engine.qualityPreset = 'ultra_low';
+      await engine.prewarmShadersAsync();
+      engine.qualityPreset = 'low';
+      engine.contextLost = true;
+      await engine.prewarmShadersAsync();
+      engine.contextLost = false;
+      if (!gpu) {
+        lost = true;
+        await engine.prewarmShadersAsync();
+        lost = false;
+      }
+      assert.equal(calls.length, 2);
+      engine.qualityPreset = 'high';
+      for (const compile of [undefined, () => { throw new Error('lost'); }, async () => { throw new Error('lost'); }]) {
+        renderer.compileAsync = compile;
+        await engine.prewarmShadersAsync(stone);
+        assert.equal(target, null);
+        assert.equal(mrt, null);
+      }
+      renderer.compileAsync = () => new Promise(() => {});
+      await withGlobals({ setTimeout: (fn) => queueMicrotask(fn) }, () => engine.prewarmShadersAsync(stone));
+      engine.webgpuPost?.dispose();
+    }
+    bridge.dispose();
+    geometry.dispose();
+    skyMaterial.dispose();
+    stone.material.dispose();
+  });
+  console.log('  PASS  Scoped WebGL2 and WebGPU prewarm, target restoration, 0 TSL fallbacks, context/error/timeout guards');
 }
 
 /** Exterior stone as KTX2 behind `?ktx2=1`: the files, the transcoder, the loader in photoTextures.ts and the headers. */

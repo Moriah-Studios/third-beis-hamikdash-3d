@@ -61,6 +61,7 @@ export interface WebGpuRuntimeHandle {
   /** Surfaces outside of `contactBounds`, in world metres, get no contact shade. */
   createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3, sunLight?: THREE.DirectionalLight): {
     render(): void;
+    withSceneTarget<T>(submit: () => T): T;
     setEffects(effects: PostEffects): void;
     dispose(): void;
   };
@@ -312,7 +313,7 @@ function createContactShade(
   return { occlusion, terms, shaded, updateSun, setResolutionScale };
 }
 
-function createPostProcessing(
+export function createPostProcessing(
   renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3,
   sunLight?: THREE.DirectionalLight,
 ) {
@@ -506,6 +507,7 @@ function createPostProcessing(
     const pipeline = new RenderPipeline(renderer, aa);
     pipeline.outputColorTransform = false;
     return {
+      scenePass,
       glow,
       occlusion: contact?.occlusion ?? null,
       updateSun: contact?.updateSun ?? null,
@@ -628,6 +630,26 @@ function createPostProcessing(
         // GTAONode bakes the sample count into its shader and compiles again by itself when the count changes.
         occlusion.samples.value = contactShade.samples;
         effects.setContactScale?.(contactShade.resolutionScale);
+      }
+    },
+    // As in PassNode.compileAsync, match the scene pass's samples and Ultra MRT attachments,
+    // but allow the engine to submit only a small subtree. Never retain state across an await.
+    withSceneTarget<T>(submit: () => T): T {
+      if (!effects) return submit();
+      const { scenePass } = effects;
+      const previous = renderer.getRenderTarget();
+      const face = renderer.getActiveCubeFace();
+      const mip = renderer.getActiveMipmapLevel();
+      const mrt = renderer.getMRT();
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      scenePass.setSize(size.x, size.y);
+      try {
+        renderer.setRenderTarget(scenePass.renderTarget);
+        renderer.setMRT(scenePass.getMRT());
+        return submit();
+      } finally {
+        renderer.setRenderTarget(previous, face, mip);
+        renderer.setMRT(mrt);
       }
     },
     render() {

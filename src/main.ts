@@ -186,7 +186,7 @@ import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker';
-import { loadPhotorealisticTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
+import { loadPhotorealisticTextures, prefetchStage1ExteriorTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import { holdFocus } from './ui/heldFocus';
@@ -1693,6 +1693,7 @@ async function boot(): Promise<Temple> {
     && !params.has('inspect') && !params.has('keilim') && !params.has('kli')
     // The readings of a shared opinion move the Kohanim, so they must stand before it is shown.
     && !params.has('story') && !startSource && !startSharedShittah && !point('at');
+  if (!deterministic) prefetchStage1ExteriorTextures(initialQuality, fastBoot);
   /**
    * The opening shot shows the Mount from outside, so the vessels and the altars can follow the first frame. They come
    * before it when the address leads to something that shows, copies or moves them, and in exact capture.
@@ -7224,6 +7225,8 @@ async function boot(): Promise<Temple> {
       out.y = (-stageProjVec.y * 0.5 + 0.5) * cachedViewH;
     },
   };
+  // The scene and lights are in place. Let compilation overlap the HUD and remaining boot paints.
+  if (!deterministic) void engine.prewarmShadersAsync();
   // The interface measures itself as it is built, so its styles come first.
   await Promise.all([hebrewSourcesTask, wordsTask, hudStylesTask]);
   const hud = new TempleHUD(ui, film, actions, {

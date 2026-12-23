@@ -132,10 +132,9 @@ const INTERIOR_PHOTOS = new Set<PhotoName>([
   'goldRelief', 'paroches', 'parochesBack', 'cedar', 'bronze',
   'shish', 'kachal', 'marmora', 'avnet',
 ]);
-/** Stage-1 exterior priority order so primary courtyard/retaining-wall surfaces begin fetching first. */
-const EXTERIOR_STAGE1_ORDER: readonly PhotoName[] = [
-  'limestone', 'pavement', 'marbleWave', 'whitewash', 'tashbetz',
-];
+/** Only the opening stone albedos are speculative. Linen waits for the normal loader, aerials for the city. */
+const STAGE1_STONE = ['limestone', 'pavement', 'marbleWave', 'whitewash'] as const;
+const EXTERIOR_STAGE1_ORDER: readonly PhotoName[] = [...STAGE1_STONE, 'tashbetz'];
 
 /**
  * Smaller copies that `npm run build` writes beside the originals (`mobileTextures` in `vite.config.ts`). Keep both lists
@@ -195,6 +194,10 @@ const DETAIL_FILES = {
 const ownedDetailTextures = new Set<THREE.Texture>();
 
 export function disposeSharedDetailMaps(): void {
+  ++activePhotoToken; // A loader still decoding must dispose its results instead of installing them.
+  releaseStage1Prefetch();
+  for (const bitmap of stage1StoneImages) bitmap.close();
+  stage1StoneImages.clear();
   for (const t of ownedDetailTextures) disposeTextureAndBitmap(t);
   ownedDetailTextures.clear();
   resetSharedDetailMaps();
@@ -212,6 +215,7 @@ function disposeTextureAndBitmap(tex: THREE.Texture | null | undefined, keepImag
     typeof ImageBitmap !== 'undefined' &&
     img instanceof ImageBitmap
   ) {
+    stage1StoneImages.delete(img);
     img.close();
   }
 }
@@ -924,8 +928,8 @@ const canDecodeImageBitmap = (): boolean =>
   typeof fetch === 'function' &&
   typeof createImageBitmap === 'function';
 
-async function decodeImageBitmapOffThread(url: string, wantFlipY: boolean): Promise<ImageBitmap> {
-  const response = await fetch(url, { credentials: 'same-origin' });
+async function decodeImageBitmapOffThread(url: string, wantFlipY: boolean, signal?: AbortSignal): Promise<ImageBitmap> {
+  const response = await fetch(url, { credentials: 'same-origin', signal });
   if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
   const blob = await response.blob();
   return createImageBitmap(blob, {
@@ -933,6 +937,51 @@ async function decodeImageBitmapOffThread(url: string, wantFlipY: boolean): Prom
     premultiplyAlpha: 'none',
     colorSpaceConversion: 'none',
   });
+}
+
+function openingQuality(quality: MaterialQuality, progressive = false): MaterialQuality {
+  return progressive && (quality === 'high' || quality === 'ultra') ? 'low' : quality;
+}
+
+const stage1Prefetch = new Map<string, { bitmap: Promise<ImageBitmap>; controller: AbortController }>();
+const stage1StoneImages = new Set<ImageBitmap>();
+let prefetchExpiry: ReturnType<typeof setTimeout> | undefined;
+
+function releaseStage1Prefetch(): void {
+  clearTimeout(prefetchExpiry);
+  prefetchExpiry = undefined;
+  for (const { bitmap, controller } of stage1Prefetch.values()) {
+    controller.abort();
+    // A decode already handed to the browser can still finish after abort().
+    void bitmap.then((image) => image.close(), () => {});
+  }
+  stage1Prefetch.clear();
+}
+
+/** Start the opening downloads before renderer selection. No GPU resources or material library required. */
+export function prefetchStage1ExteriorTextures(quality: MaterialQuality | 'ultra_low', progressiveExterior = false): void {
+  if (quality === 'ultra_low' || originalsOnly() || !canDecodeImageBitmap()) return;
+  const cap = textureCap(openingQuality(quality, progressiveExterior));
+  for (const name of STAGE1_STONE) {
+    const url = `./textures/${FILES[name]}.webp`;
+    const key = mobileVariant(url, cap) ?? url;
+    if (stage1Prefetch.has(key) || resolveKtx2CandidateUrl(key)) continue;
+    const controller = new AbortController();
+    const bitmap = decodeImageBitmapOffThread(key, true, controller.signal);
+    // Observe errors immediately, preserving the rejection for the loader's normal fallback path.
+    void bitmap.catch(() => {});
+    stage1Prefetch.set(key, { bitmap, controller });
+  }
+  // A failed engine init or software-renderer downgrade may skip the photo loader altogether.
+  if (stage1Prefetch.size) prefetchExpiry ??= setTimeout(releaseStage1Prefetch, 30_000);
+}
+
+function takeOrDecodeBitmap(url: string, flipY: boolean): Promise<ImageBitmap> {
+  const entry = flipY && stage1Prefetch.get(url);
+  if (!entry) return decodeImageBitmapOffThread(url, flipY);
+  stage1Prefetch.delete(url); // Transfer ownership before awaiting, including in-flight decodes.
+  if (!stage1Prefetch.size) releaseStage1Prefetch();
+  return entry.bitmap;
 }
 
 async function loadImage(url: string): Promise<HTMLImageElement> {
@@ -971,8 +1020,8 @@ export async function loadCappedPhoto(
   if (canDecodeImageBitmap()) {
     try {
       const bitmap = variant
-        ? await decodeImageBitmapOffThread(variant, wantFlipY).catch(() => decodeImageBitmapOffThread(url, wantFlipY))
-        : await decodeImageBitmapOffThread(url, wantFlipY);
+        ? await takeOrDecodeBitmap(variant, wantFlipY).catch(() => takeOrDecodeBitmap(url, wantFlipY))
+        : await takeOrDecodeBitmap(url, wantFlipY);
       const [width, height] = cappedDimensions(bitmap.width, bitmap.height, cap);
       if (width === bitmap.width && height === bitmap.height) {
         const texture = new THREE.Texture(bitmap);
@@ -1406,8 +1455,8 @@ export async function loadPhotorealisticTextures(
   const activeQuality = options?.quality ?? textureQuality();
   const deferCharacters = options?.deferCharacters ?? false;
   const deferInterior = options?.deferInterior ?? false;
-  const progressive = Boolean(options?.progressiveExterior) && (activeQuality === 'high' || activeQuality === 'ultra');
-  const stage1Quality: MaterialQuality = progressive ? 'low' : activeQuality;
+  const stage1Quality = openingQuality(activeQuality, options?.progressiveExterior);
+  const progressive = stage1Quality !== activeQuality;
   const stage1DerivedSize = derivedSizeFor(stage1Quality);
   const stage1OrmAniso = roleAnisotropy('orm', stage1Quality, maxAnisotropy);
   const microAniso = roleAnisotropy('micro', stage1Quality, maxAnisotropy);
@@ -1491,6 +1540,12 @@ export async function loadPhotorealisticTextures(
   const bakedPairs = Object.fromEntries(bakedList) as Partial<Record<PhotoName, BakedPair | null>>;
 
   if (token === activePhotoToken) {
+    // GPU detection may have changed the tier. Discard any unclaimed variants now.
+    releaseStage1Prefetch();
+    for (const name of STAGE1_STONE) {
+      const image = photos[name]?.image;
+      if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) stage1StoneImages.add(image);
+    }
     applyDetailMaps(details, detailSize, bakedNormals);
     applyBaseUpgrades(materials, photos, stage1DerivedSize, stage1OrmAniso, false, bakedPairs);
     materials.syncLinked();

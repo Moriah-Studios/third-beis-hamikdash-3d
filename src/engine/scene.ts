@@ -2092,6 +2092,8 @@ export type MountTerrainMode = 'square' | 'herodian' | 'none';
 
 export interface JerusalemTerrain {
   readonly group: THREE.Group;
+  /** One representative mesh per opening terrain, limestone and pavement shader. */
+  readonly openingMeshes: readonly THREE.Mesh[];
   heightAt(x: number, z: number): number;
   setPlatformVisible(visible: boolean): void;
   /** Switch terrain retaining platform between the 500×500 square, Herod's expanded enclosure (built by bayis_sheni), and bare hill (present_only). */
@@ -2605,8 +2607,9 @@ export function buildJerusalemTerrain(
     mesh.receiveShadow = true;
     group.add(mesh);
     platform.push(mesh);
+    return mesh;
   };
-  pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace', rishonTerraceMat, ezraTerraceMat);
+  const terrace = pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace', rishonTerraceMat, ezraTerraceMat);
   if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
 
   // Trees and rocks, placed by seeded rejection sampling.
@@ -2992,6 +2995,7 @@ export function buildJerusalemTerrain(
 
   return {
     group,
+    openingMeshes: [ground, riserMesh, terrace],
     heightAt(x, z) {
       const road = grade?.nearest(x, z, 4.7);
       let h = grade && road ? road.height + grade.deck : gradedHeight(x, z);
@@ -3155,7 +3159,7 @@ class ParticleRenderPass extends RenderPass {
    * The scene is drawn here, with MSAA, and resolved once. The composer's own targets are single-sample and have no
    * depth, so no pass after this one pays for a multisampled draw and a resolve blit.
    */
-  private readonly sceneTarget: THREE.WebGLRenderTarget;
+  readonly sceneTarget: THREE.WebGLRenderTarget;
   private readonly format: ComposerFormat;
   private readonly chain: PostChain;
   /** Exact capture: resolve the depth every frame, so a soft particle never waits a frame for it. */
@@ -5256,6 +5260,54 @@ export class TempleEngine {
   /** Skip expensive contact-shade (GTAO) and godray passes for the single fast opening paint frame. */
   setBootFastFrame(on: boolean): void {
     this.bootFastFrame = on;
+  }
+
+  /** Submit only the opening shaders (or an explicit subtree). Never wait for this on the paint path. */
+  async prewarmShadersAsync(target?: THREE.Object3D): Promise<void> {
+    if (this.disposed || this.contextLost || this.gpuPaused || this.qualityPreset === 'ultra_low'
+      || (typeof window !== 'undefined' && isCapture())) return;
+    const renderer = this.webgpu?.renderer ?? this.renderer;
+    if (typeof renderer.compileAsync !== 'function') return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (!this.webgpu && this.renderer.getContext?.()?.isContextLost?.()) return;
+      const scope = target ?? new THREE.Group();
+      if (!target) {
+        // r188 traverses even hidden descendants synchronously on WebGL. Borrow only these leaves
+        // without reparenting them, disturbing visibility, or updating their world matrices.
+        scope.matrixWorldAutoUpdate = false;
+        scope.children.push(this.sky);
+        for (const mesh of this.terrain?.openingMeshes ?? []) {
+          if (mesh.visible) scope.children.push(mesh);
+        }
+      }
+      // r188 compiles argument one. Argument three supplies the real lights, fog and environment.
+      const submit = () => renderer.compileAsync(scope, this.camera, this.scene);
+      let work: Promise<unknown>;
+      if (this.webgpu) {
+        this.tslBridge?.syncFrame();
+        work = this.webgpuPost ? this.webgpuPost.withSceneTarget(submit) : submit();
+      } else if (this.particlePass && !isFastPreset(this.qualityPreset)) {
+        // Match the composer's linear HDR shader variants. Restore state before yielding to a draw.
+        const previous = this.renderer.getRenderTarget();
+        const face = this.renderer.getActiveCubeFace();
+        const mip = this.renderer.getActiveMipmapLevel();
+        try {
+          this.renderer.setRenderTarget(this.particlePass.sceneTarget);
+          work = submit();
+        } finally {
+          this.renderer.setRenderTarget(previous, face, mip);
+        }
+      } else {
+        work = submit();
+      }
+      await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, 1500); })]);
+    } catch {
+      // Best effort only. A lost device or unavailable program leaves compilation to the normal draw.
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Current adaptive post-pass profile for the active quality preset, backend, and governor step level. */
