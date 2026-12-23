@@ -602,7 +602,16 @@ FText STemplePackOverlay::StatusLabel() const
         return FText::GetEmpty();
     auto L = Host->Loader.Get();
     if (L->IsImporting() || (L->ActiveEra.IsEmpty() && !Host->bFailed))
+    {
+        if (L->GetWantedLayerCount() > 0)
+        {
+            const int32 Pct = FMath::RoundToInt(L->GetImportProgress() * 100.f);
+            const FString PctStr = FString::FromInt(Pct) + TEXT("%");
+            return FText::FromString(
+                (bHebrew ? FString(TEXT("טוען את בית המקדש… ")) : FString(TEXT("Loading Beis HaMikdash… "))) + PctStr);
+        }
         return FText::FromString(bHebrew ? TEXT("טוען את בית המקדש…") : TEXT("Loading Beis HaMikdash…"));
+    }
     if (Host->bFailed)
     {
         if (!Host->FailureReason.IsEmpty())
