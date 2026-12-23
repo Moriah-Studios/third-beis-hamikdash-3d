@@ -1,11 +1,10 @@
 import sharp from 'sharp';
 import { defineConfig, type Plugin, type UserConfig } from 'vite';
-import nativeVersion from './native/version.json';
 import { CHANGELOG_ENTRIES } from './src/data/changelog';
 import { shittahOptionsError } from './worker/accountApi';
 
-/** `native/version.json` holds the version of the website and of the apps. `npm test` compares it with the changelog. */
-const APP_VERSION = nativeVersion.version;
+/** `CHANGELOG_ENTRIES[0].version` holds the version of the website and of the apps. */
+const APP_VERSION = CHANGELOG_ENTRIES[0]?.version ?? '0.0.0';
 const buildEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const APP_COMMIT = (buildEnv?.WORKERS_CI_COMMIT_SHA || buildEnv?.CF_PAGES_COMMIT_SHA || buildEnv?.GITHUB_SHA || '').slice(0, 7);
 
@@ -694,8 +693,6 @@ function nativeBundle(): Plugin {
     apply: 'build',
     configResolved(config) { publicDir = config.publicDir; outDir = `${config.root}/${config.build.outDir}`; },
     async buildStart() {
-      const latest = CHANGELOG_ENTRIES[0]?.version;
-      if (latest !== APP_VERSION) this.error(`native/version.json has ${APP_VERSION}, but the latest changelog entry is ${latest}`);
       policy = nativeContentSecurityPolicy(await this.fs.readFile(`${publicDir}/_headers`, { encoding: 'utf8' }));
     },
     transformIndexHtml: { order: 'post', handler: nativePage },

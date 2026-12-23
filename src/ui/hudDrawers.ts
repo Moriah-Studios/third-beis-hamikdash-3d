@@ -529,10 +529,10 @@ interface AppCard {
 }
 
 const APP_CARDS: readonly AppCard[] = [
-  { id: 'quest', title: 'appsQuestTitle', body: 'appsQuestBody', tip: 'appsQuestTip', tags: ['app.mikdash', 'APK', 'OpenXR'], downloadUrl: `${LATEST_RELEASE}/download/ThirdBeisHaMikdash-MetaQuest.apk`, guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
-  { id: 'android', title: 'appsAndroidTitle', body: 'appsAndroidBody', tags: ['app.mikdash', 'APK'], downloadUrl: `${LATEST_RELEASE}/download/ThirdBeisHaMikdash-Android.apk`, guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
-  { id: 'desktop', title: 'appsDesktopTitle', body: 'appsDesktopBody', tags: ['Unity', 'Unreal Engine 5.4 / 5.5', 'desktop-hd'], downloadUrl: LATEST_RELEASE, guide: `${REPOSITORY}/blob/main/engines/unreal/README.md` },
-  { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], downloadUrl: LATEST_RELEASE, guide: `${REPOSITORY}/blob/main/docs/ENGINE_PIPELINE.md` },
+  { id: 'quest', title: 'appsQuestTitle', body: 'appsQuestBody', tip: 'appsQuestTip', tags: ['app.mikdash', 'APK', 'OpenXR'], downloadUrl: `${LATEST_RELEASE}/download/ThirdBeisHaMikdash-MetaQuest.apk`, guide: RELEASES_URL },
+  { id: 'android', title: 'appsAndroidTitle', body: 'appsAndroidBody', tags: ['app.mikdash', 'APK'], downloadUrl: `${LATEST_RELEASE}/download/ThirdBeisHaMikdash-Android.apk`, guide: RELEASES_URL },
+  { id: 'desktop', title: 'appsDesktopTitle', body: 'appsDesktopBody', tags: ['Unity', 'Unreal Engine 5.4 / 5.5', 'desktop-hd'], downloadUrl: LATEST_RELEASE, guide: RELEASES_URL },
+  { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], downloadUrl: LATEST_RELEASE, guide: RELEASES_URL },
 ];
 
 const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]';

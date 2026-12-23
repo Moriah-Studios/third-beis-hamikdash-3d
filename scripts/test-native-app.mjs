@@ -1,14 +1,12 @@
 /**
- * Tests of the Android app: sign-in, the platform layer, the native project and its build. `scripts/test.mjs` runs them.
- * They call the real Worker with an in-memory D1 database, and the real page modules with a stand-in for `window.Capacitor`.
+ * Tests of the app sign-in and platform layer (`worker/nativeAuth.ts` and `src/platform/`). `scripts/test.mjs` runs them.
+ * Native Android/Capacitor project tests live in `Moriah-Studios/mikdash-native`.
  */
 import assert from 'node:assert/strict';
 import { createHash, createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { checkNativePolicy } from './check-dist-native.mjs';
-import { assetLinks, normalizeFingerprint, PLACEHOLDER_SHA256 } from './stamp-app-links.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -543,109 +541,3 @@ export async function checkPlatformLayer(vite) {
   console.log('  PASS  website unchanged; in the app: API address, token store, files, haptics, Back, links, voices and Google sign-in');
 }
 
-export async function checkNativeProject(vite) {
-  console.log('\nAndroid app: project and build (native/, .github/workflows/build-mobile.yml)');
-  const version = JSON.parse(read('native/version.json'));
-  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
-  assert.equal(version.version, CHANGELOG_ENTRIES[0].version, 'native/version.json must have the version of the newest changelog entry');
-  assert.ok(Number.isInteger(version.versionCode) && version.versionCode >= 100);
-  assert.deepEqual([version.appId, version.minSdk, version.targetSdk], ['app.mikdash', 26, 37]);
-
-  const { default: config } = await vite.ssrLoadModule('/native/mobile/capacitor.config.ts');
-  assert.equal(config.appId, version.appId);
-  assert.equal(path.resolve(ROOT, 'native/mobile', config.webDir), path.join(ROOT, 'dist-native'));
-  assert.equal(config.server.androidScheme, 'https', 'the API accepts https://localhost');
-  assert.equal(config.server.url, undefined, 'the app must not load its pages from a server');
-  assert.equal(config.android.allowMixedContent, false);
-  const packages = JSON.parse(read('native/mobile/package.json'));
-  for (const [name, range] of Object.entries({ ...packages.dependencies, ...packages.devDependencies })) {
-    if (name.startsWith('@capacitor/')) assert.match(range, /^\D?9\./, `${name} must be version 9`);
-  }
-
-  // One Vite config, two builds.
-  const { default: viteConfig } = await vite.ssrLoadModule('/vite.config.ts');
-  const [web, native] = ['production', 'native'].map((mode) => viteConfig({ command: 'build', mode }));
-  const pluginNames = ({ plugins }) => plugins.map(({ name }) => name);
-  assert.deepEqual([web.build.outDir, native.build.outDir], ['dist', 'dist-native']);
-  assert.deepEqual([web.define.__MIKDASH_NATIVE__, native.define.__MIKDASH_NATIVE__], ['false', 'true']);
-  assert.ok(pluginNames(web).includes('offline-manifest') && !pluginNames(web).includes('native-bundle'));
-  assert.ok(pluginNames(native).includes('native-bundle') && !pluginNames(native).includes('offline-manifest'));
-  assert.deepEqual(Object.keys(native.build.rollupOptions.input), ['main'], 'the staff pages stay out of the app');
-
-  // The website must stay free of Capacitor packages.
-  const rootPackage = JSON.parse(read('package.json'));
-  assert.ok(!Object.keys({ ...rootPackage.dependencies, ...rootPackage.devDependencies }).some((name) => name.startsWith('@capacitor/')));
-  const sources = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).filter((file) => /\.tsx?$/.test(file));
-  for (const file of sources) assert.doesNotMatch(read(path.join('src', file)), /(?:from|import)\s*\(?['"]@capacitor\//, `src/${file} must not import a Capacitor package`);
-
-  const android = 'native/mobile/android';
-  const gradle = read(`${android}/app/build.gradle`);
-  assert.ok(read(`${android}/variables.gradle`).includes("'../../version.json'"), 'Gradle must read native/version.json');
-  assert.doesNotMatch(gradle, /versionCode\s+\d|versionName\s+["']/, 'Gradle must not hold a version of its own');
-  for (const name of ['MIKDASH_UPLOAD_KEYSTORE', 'MIKDASH_KEYSTORE_PASSWORD', 'MIKDASH_KEY_ALIAS', 'MIKDASH_KEY_PASSWORD']) assert.ok(gradle.includes(`System.getenv('${name}')`), `${name} must come from the environment`);
-
-  const manifest = read(`${android}/app/src/main/AndroidManifest.xml`).replace(/<!--[\s\S]*?-->/g, '');
-  const filters = [...manifest.matchAll(/<intent-filter([^>]*)>([\s\S]*?)<\/intent-filter>/g)].map(([, attributes, body]) => ({ attributes, body }));
-  const appLinks = filters.find(({ body }) => body.includes('android:host="mikdash.app"'));
-  assert.ok(appLinks.attributes.includes('android:autoVerify="true"') && appLinks.body.includes('android:path="/auth/native/done"'));
-  assert.ok(filters.some(({ body }) => body.includes('android:scheme="app.mikdash"') && body.includes('category.BROWSABLE')));
-  for (const text of ['android:hardwareAccelerated="true"', 'android:usesCleartextTraffic="false"', 'android:allowBackup="false"', 'android.intent.action.TTS_SERVICE']) {
-    assert.ok(manifest.includes(text), `AndroidManifest.xml must have ${text}`);
-  }
-  assert.doesNotMatch(manifest, /screenOrientation|android:debuggable/);
-  assert.match(manifest, /<provider[^>]*FileProvider"[^>]*android:exported="false"/);
-  // Every resource that the manifest and the themes name must be in the project or in a library.
-  const res = path.join(ROOT, android, 'app/src/main/res');
-  for (const [, folder, name] of manifest.matchAll(/@(mipmap|xml)\/(\w+)/g)) {
-    assert.ok(fs.readdirSync(res).some((dir) => dir.startsWith(folder) && fs.readdirSync(path.join(res, dir)).some((file) => path.parse(file).name === name)), `missing resource @${folder}/${name}`);
-  }
-  assert.ok(read(`${android}/app/src/main/java/app/mikdash/MainActivity.java`).includes('registerPlugin(MikdashNativePlugin.class)'));
-
-  // The page calls the plugin by name, so each name must exist on the other side.
-  const plugin = read(`${android}/app/src/main/java/app/mikdash/MikdashNativePlugin.java`);
-  const methods = new Set([...plugin.matchAll(/@PluginMethod\s+public void (\w+)\(PluginCall call\)/g)].map(([, name]) => name));
-  const used = new Set([...read('src/platform/capacitor.ts').matchAll(/'MikdashNative', '(\w+)'/g)].map(([, name]) => name));
-  assert.deepEqual([...used].sort(), [...methods].sort());
-  const { SUPPORTED_LANGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
-  const voices = [...plugin.matchAll(/^\s+\{ "(\w\w)", "/gm)].map(([, lang]) => lang);
-  assert.deepEqual(voices.sort(), [...SUPPORTED_LANGS].sort(), 'every language of the page needs its voices');
-  assert.ok(plugin.includes('"AndroidKeyStore"') && plugin.includes('"AES/GCM/NoPadding"'));
-
-  // Links to the app.
-  const [links] = JSON.parse(read('public/.well-known/assetlinks.json'));
-  assert.equal(links.target.package_name, version.appId);
-  assert.deepEqual(links.relation, ['delegate_permission/common.handle_all_urls']);
-  assert.ok(links.target.sha256_cert_fingerprints.length > 0 && links.target.sha256_cert_fingerprints.every((value) => /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(value)));
-  const plain = 'ab'.repeat(32);
-  assert.equal(JSON.parse(assetLinks([plain]))[0].target.sha256_cert_fingerprints[0], normalizeFingerprint(plain));
-  assert.throws(() => normalizeFingerprint(PLACEHOLDER_SHA256));
-  assert.throws(() => normalizeFingerprint('AA:BB'));
-  assert.ok(JSON.parse(read('public/.well-known/apple-app-site-association')).applinks.details[0].appIDs[0].endsWith(`.${version.appId}`));
-  const headers = read('public/_headers');
-  for (const file of ['assetlinks.json', 'apple-app-site-association']) assert.match(headers, new RegExp(`^/\\.well-known/${file.replace('.', '\\.')}\\n(?:  .*\\n)*?  Content-Type: application/json`, 'm'));
-
-  // The policy of the app follows the one of the website.
-  const policy = /^\s*Content-Security-Policy:\s*(.+)$/m.exec(headers)[1].split(';').map((part) => part.trim()).filter((part) => part && !part.startsWith('frame-ancestors'))
-    .map((part) => (part.startsWith('connect-src') ? `${part} ${SITE}` : part)).join('; ');
-  const page = (content) => `<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${content}"><script src="a.js"></script></head>`;
-  assert.deepEqual(checkNativePolicy(page(policy), headers), []);
-  assert.equal(checkNativePolicy(page(policy.replace(` ${SITE}`, '')), headers).length, 1);
-  assert.equal(checkNativePolicy(page(`${policy}; frame-ancestors 'none'`), headers).length, 1);
-  assert.equal(checkNativePolicy('<head></head>', headers).length, 1);
-
-  // The build on GitHub.
-  const workflow = read('.github/workflows/build-mobile.yml');
-  const at = (step) => {
-    assert.ok(workflow.includes(step), `build-mobile.yml must have "${step}"`);
-    return workflow.indexOf(step);
-  };
-  const order = ['npm run build:native', 'npm run test:native', 'npx cap sync android', 'gradlew --no-daemon assembleDebug', 'gradlew --no-daemon bundleRelease'].map(at);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.ok(!workflow.slice(0, order[3]).replace(/^ *#.*$/gm, '').includes('secrets.'), 'the debug APK needs no secret');
-  for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) assert.match(action, /@[0-9a-f]{40}$/, `${action} must be pinned to a commit`);
-  assert.match(workflow, /^permissions:\n {2}contents: read$/m);
-  const guide = read('native/mobile/README.md');
-  for (const [, name] of workflow.matchAll(/secrets\.(\w+)/g)) assert.ok(guide.includes(`\`${name}\``), `native/mobile/README.md does not name the secret ${name}`);
-  assert.ok(rootPackage.scripts['build:native'].includes('vite build --mode native') && rootPackage.scripts['build:native'].includes('check-dist-native.mjs'));
-  console.log(`  PASS  version ${version.version} (${version.versionCode}), Capacitor config, Gradle, manifest, plugin, app links, page policy and workflow`);
-}

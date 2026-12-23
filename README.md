@@ -187,9 +187,9 @@ GitHub Releases provide the models from [mikdash.app](https://mikdash.app) as mo
 
 | Engine | Release ZIP suffix | Integration |
 |---|---|---|
-| Unity / Meta Quest 3 | `-meshopt.zip` | [Unity setup](engines/unity/README.md) |
-| Unreal Engine 5.4/5.5 (Windows and PCVR) | `-desktop-hd.zip` | [MIT-licensed C++ plugin and setup](engines/unreal/README.md) in `engines/unreal/` |
-| Godot 4.3+ | `-godot.zip` | [Godot project](engines/godot/) |
+| Unity / Meta Quest 3 | `-meshopt.zip` | Maintained in the private `Moriah-Studios/mikdash-native` repository |
+| Unreal Engine 5.4–5.9 (Windows, Linux, and PCVR) | `-desktop-hd.zip` | Maintained in the private `Moriah-Studios/mikdash-native` repository |
+| Godot 4.3+ | `-godot.zip` | Maintained in the private `Moriah-Studios/mikdash-native` repository |
 
 The exported models and data retain their own GPL-3.0 license.
 

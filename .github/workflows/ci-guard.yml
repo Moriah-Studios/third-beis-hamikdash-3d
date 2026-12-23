@@ -60,7 +60,3 @@ jobs:
       - run: npm run build
       - name: Compare the offline manifest with the build
         run: node scripts/check-dist.mjs
-      - name: Export and validate a modular engine pack (data only)
-        run: |
-          npm run export:engine -- --data-only --modular --out=out/engine-pack
-          node scripts/validate-engine-pack.mjs out/engine-pack --expect-mode=data-only --expect-modular=true
