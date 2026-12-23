@@ -2843,7 +2843,7 @@ async function boot(): Promise<Temple> {
           if (!deterministic && started) draw(false);
         },
       });
-      engine.terrain?.setTunnelOpenings(hasChizkiyahuTunnel(era) && today !== 'present_only');
+      engine.terrain?.setTunnelOpenings(hasChizkiyahuTunnel(era) && today !== 'present_only', era);
       jerusalemCity.setQuality(engine.quality);
       engine.scene.add(jerusalemCity.group);
       freezeStaticTransforms(jerusalemCity.group);
@@ -3097,7 +3097,7 @@ async function boot(): Promise<Temple> {
     earlier?.setRishonBroadWall(rishonBroadWall);
     festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
-    engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only');
+    engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only', era);
     jerusalemCity?.setPresentOnly(today === 'present_only');
     syncPresentDayReligiousLandmarks(jerusalemCity);
     if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
@@ -3313,7 +3313,7 @@ async function boot(): Promise<Temple> {
         compareOverlay?.setComparison(comparison.a, comparison.b, era, comparison.opacity);
       }
       presentDay?.setEra(era);
-      engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only');
+      engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only', era);
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);

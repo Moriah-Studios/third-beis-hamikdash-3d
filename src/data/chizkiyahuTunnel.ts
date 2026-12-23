@@ -6,21 +6,19 @@ import type { TempleEraId } from './eras';
 // spring and lower basin. These are reconstruction stations, not survey fixes.
 // The inscription's 1,200 amos is a reading, not a scale factor for this layer.
 export const GIHON = { x: 148, z: 472, bed: -85.9, entry: 424, grade: -58.2, steps: 150 };
-export const SHILOACH = { x: -66, z: 809.6, bed: -86.2 };
+// The inlet is cut 44 cm below the coping. With 30 cm of water that
+// leaves 14 cm of freeboard, and two shallow steps onto the dry side.
+export const SHILOACH = { x: -66, z: 809.6, bed: -86.64, rim: -86.2 };
+export const CHANNEL_HALF = 0.56;
+export const INLET_HALF = 0.84;
+export const INLET_WALK = 1.45;
+export const OPEN_STAIRS = 20;
 export const WATER_DEPTH = 0.3;
 export const TUNNEL_LENGTH = 533;
 export const TUNNEL_INTERVALS = 1333;
 export const TUNNEL_WALK_RADIUS = 0.29;
-export const COVER_START = 756;
-
-// The excavation cuts through both triangulations of the hill. Keep its
-// roof flush with the uphill end of the trench and taper into the flanks.
-export function shiloachCoverHeight(x: number, z: number) {
-  const approach = MathUtils.smoothstep(z, COVER_START - 4, COVER_START) * Math.max(0, 766 - z) * 0.13;
-  return SHILOACH.bed + 4.32 + approach - Math.max(0, Math.abs(x - SHILOACH.x) - 1.16) * 2.38;
-}
 export const SHILOACH_STEPS = Array.from({ length: 15 }, (_, i) => ({
-  y: SHILOACH.bed - (i + 1) * 0.24,
+  y: SHILOACH.rim - (i + 1) * 0.24,
   run: i === 4 || i === 9 ? 1.8 : 0.38,
 }));
 
@@ -46,7 +44,7 @@ function stations() {
 export const CHIZKIYAHU_TUNNEL_POINTS = stations();
 
 export function vaultHeight(distance: number): number {
-  return 2.15 + 1.6 * MathUtils.smoothstep(distance, TUNNEL_LENGTH - 116, TUNNEL_LENGTH);
+  return 2.15 + 0.1 * MathUtils.smoothstep(distance, TUNNEL_LENGTH - 116, TUNNEL_LENGTH);
 }
 
 export const stairRun = (GIHON.z - GIHON.entry) / GIHON.steps;
@@ -57,9 +55,12 @@ export const stairHeight = (i: number) => MathUtils.lerp(GIHON.grade, GIHON.bed,
 function outlet(era: TempleEraId) {
   // The coarse polar mesh sits about 0.33 m above the analytic park
   // floor at z=841. Keep the last tread within a walking step of both.
-  const steps = era === 'bayis_sheni' ? SHILOACH_STEPS
+  const depth = SHILOACH.rim - SHILOACH.bed;
+  const steps = era === 'bayis_sheni' ? SHILOACH_STEPS.map(({ y, run }, i) => ({
+    y: y - (i === SHILOACH_STEPS.length - 1 ? WATER_DEPTH : depth), run,
+  }))
     : era === 'bayis_shlishi' ? Array.from({ length: 52 }, (_, i) => ({ y: MathUtils.lerp(SHILOACH.bed, -96.18, (i + 1) / 52), run: 0.52 }))
-    : Array.from({ length: 7 }, (_, i) => ({ y: SHILOACH.bed - (i + 1) * 0.2, run: (842.96 - SHILOACH.z - 4.5) / 7 }));
+    : Array.from({ length: 7 }, (_, i) => ({ y: MathUtils.lerp(SHILOACH.bed, -87.6 - WATER_DEPTH, (i + 1) / 7), run: (842.96 - SHILOACH.z - 4.5) / 7 }));
   let start = SHILOACH.z;
   return [{ y: SHILOACH.bed, run: 4.5 }, ...steps].map(({ y, run }) => {
     const z = start;
@@ -77,12 +78,55 @@ export function outletKey(era: TempleEraId) {
   return era === 'bayis_sheni' || era === 'bayis_shlishi' ? era : 'earlier';
 }
 
-// A level side exit leads from the wet inlet across the north coping
-// to the hillside. The upper landing is flush with grade at (-76, 801).
-export function onShiloachLanding(x: number, z: number, era: TempleEraId): boolean {
-  if (!hasChizkiyahuTunnel(era)) return false;
-  return (z >= SHILOACH.z && z <= SHILOACH.z + 4.5 && x >= -77 && x <= SHILOACH.x)
-    || (x >= -77 && x <= -75 && z >= 801 && z < SHILOACH.z);
+// Before the later pool was cut, the valley floor continued down to
+// the dam basin at z=842. Slopes on either side return to natural grade.
+export const EARLY_BASIN_X = [-124, -111, -97, -79, -69, -66, -63, -58, -45, -27];
+export const EARLY_BASIN_Z = [796, 807, 809.6, 842, 842.96];
+export function earlyBasinHeight(x: number, z: number) {
+  if (x < EARLY_BASIN_X[0]! || x > EARLY_BASIN_X.at(-1)! || z < EARLY_BASIN_Z[0]! || z > EARLY_BASIN_Z.at(-1)!) return -Infinity;
+  const across = [-12, -3.2, -1.15, 0.25, 0.54, 0, 0.54, 0.15, -3.8, -12];
+  const along = [-97, -87.25, -86.94, -88.3, -97];
+  const sample = (p: number, axis: number[], levels: number[]) => {
+    let i = 1;
+    while (i < axis.length - 1 && p > axis[i]!) i++;
+    return MathUtils.lerp(levels[i - 1]!, levels[i]!, (p - axis[i - 1]!) / (axis[i]! - axis[i - 1]!));
+  };
+  return sample(x, EARLY_BASIN_X, across) + sample(z, EARLY_BASIN_Z, along);
+}
+
+// Dressed landing from the spring pool's south coping to the first
+// rock stair, with level access from the east side of the springhouse.
+export const SPRING_RIM = -56.94;
+export const SPRING_LANDING = -58.09;
+export const springSteps = Array.from({ length: 6 }, (_, i) => ({
+  z: 420.6 + 0.32 * i, y: MathUtils.lerp(SPRING_RIM, SPRING_LANDING, (i + 1) / 7),
+}));
+
+export function springApproach(x: number, z: number): number | null {
+  if (x < 144 || x > 152 || z < 420 || z >= GIHON.entry) return null;
+  if (z < 420.6) return SPRING_RIM;
+  if (z < 422.52) return springSteps[Math.floor((z - 420.6) / 0.32)]!.y;
+  return x > 149 ? -57.88 : SPRING_LANDING;
+}
+
+// Only the west kerb opens onto the coping. The north side of the
+// coping is the rock face, with no separate walkway into the hillside.
+export function westExit(z: number) {
+  return z > 810.4 && z < 812.8;
+}
+
+export function shiloachLanding(x: number, z: number, era: TempleEraId): number | null {
+  if (z < SHILOACH.z || z > 843 || !hasChizkiyahuTunnel(era)) return null;
+  const offset = Math.abs(x - SHILOACH.x);
+  if (era !== 'bayis_sheni' && offset >= INLET_HALF && offset <= INLET_HALF + INLET_WALK) {
+    const tread = OUTLETS[outletKey(era)].find(t => z <= t.end);
+    return tread ? tread.y + (SHILOACH.rim - SHILOACH.bed) : null;
+  }
+  if (z > SHILOACH.z + 4.5 || x < (era === 'bayis_sheni' ? -115.6 : SHILOACH.x - INLET_HALF) || x > SHILOACH.x) return null;
+  if (westExit(z) && x > SHILOACH.x - INLET_HALF) {
+    return x > SHILOACH.x - CHANNEL_HALF ? SHILOACH.bed : (SHILOACH.rim + SHILOACH.bed) / 2;
+  }
+  return SHILOACH.rim;
 }
 
 export interface ChannelSection {
@@ -116,12 +160,12 @@ export function chizkiyahuTunnelInfo(x: number, z: number, era: TempleEraId, y?:
   if (z < GIHON.z && Math.abs(x - GIHON.x) < 1.25 && z >= GIHON.entry) {
     const step = Math.min(GIHON.steps, 1 + Math.floor((z - GIHON.entry) / stairRun));
     const floor = stairHeight(step);
-    const ceiling = step <= 20 ? Infinity : floor + 2.3;
+    const ceiling = step <= OPEN_STAIRS ? Infinity : floor + 2.3;
     if (y !== undefined && (y < floor - 0.6 || y > ceiling + 0.1)) return null;
     return { x: GIHON.x, z, floor, ceiling, offset: Math.abs(x - GIHON.x), distance: z - GIHON.z };
   }
   if (z > SHILOACH.z && Math.abs(x - SHILOACH.x) < 1.25) {
-    if (z > 810.4 && z < 812.8 && x < SHILOACH.x) return null;
+    if (westExit(z) && x < SHILOACH.x) return null;
     const tread = OUTLETS[outletKey(era)].find(t => z <= t.end);
     if (!tread) return null;
     return { x: SHILOACH.x, z, floor: tread.y, ceiling: Infinity, offset: Math.abs(x - SHILOACH.x), distance: TUNNEL_LENGTH + z - SHILOACH.z };

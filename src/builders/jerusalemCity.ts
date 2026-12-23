@@ -25,8 +25,10 @@
  *                            Ophel Mikva'os & stepped Shiloach Pool)
  */
 import * as THREE from 'three';
-import { OUTLETS, SHILOACH, SHILOACH_STEPS } from '../data/chizkiyahuTunnel';
+import { GIHON, INLET_HALF, OUTLETS, SHILOACH, SHILOACH_STEPS, SPRING_LANDING, SPRING_RIM, springSteps } from '../data/chizkiyahuTunnel';
 import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
+import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine/tunnelOpenings';
+import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetYaw, type RoadTread } from '../engine/steppedRoad';
 import { indexExact, refreshStaticRoot } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
@@ -106,38 +108,8 @@ const OPHEL_RIDGE_PATH: readonly [number, number][] = [
   [0, 214],
 ];
 
-// The lower Tyropoeon terrace occupies local u=74..126 and d=0.2..50 amos.
 const [robinsonX, robinsonZ] = HERODIAN_WORLD_METERS.robinson;
-const westStreetYaw = Math.atan2(
-  HERODIAN_WORLD_METERS.bend[1] - HERODIAN_WORLD_METERS.sw[1],
-  HERODIAN_WORLD_METERS.sw[0] - HERODIAN_WORLD_METERS.bend[0],
-);
-const tyropoeonLanding: [number, number] = [
-  robinsonX + 60.48 * Math.cos(westStreetYaw) + 8.5 * Math.sin(westStreetYaw),
-  robinsonZ - 60.48 * Math.sin(westStreetYaw) + 8.5 * Math.cos(westStreetYaw),
-];
 const [huldahX, huldahZ] = HERODIAN_WORLD_METERS.doubleGate;
-
-// True 1-to-1 georeferenced Stepped Pilgrimage Road (~530 m stepped climb from Shiloach north coping
-// at z=809.6 m to Tyropoeon landing below Robinson's Arch; ~598 m from Shiloach Pool center to SW corner).
-const PILGRIMAGE_PATH: readonly [number, number][] = [
-  [-96.4, 809.6], // 0: outer face of Shiloach Pool north coping (pool north steps at z=812.6)
-  [-96.4, 806.1], // 1: 3.5 m stepped approach rising from Shiloach north coping onto lower Tyropoeon grade
-  [-102.0, 760.0], // 2: lower Tyropoeon stepped climb (drainage channel directly beneath)
-  [-108.0, 710.0], // 3
-  [-114.5, 658.0], // 4
-  [-119.5, 622.0], // 5: Lower Plaza south edge (14 × 26 m terrace, z=596..622)
-  [-120.5, 596.0], // 6: Lower Plaza north edge (~215 m N of pool, ~360 m S of SW)
-  [-121.0, 588.0], // 7: Stepped Pink-Limestone Podium (IAA 25046, on eastern street edge)
-  [-123.0, 535.0], // 8: Conical Stone Measuring Table & central market square (south end)
-  [-125.0, 505.0], // 9: north end of measuring-table straight
-  [-126.5, 475.0], // 10
-  [-131.5, 418.0], // 11
-  [-136.0, 370.0], // 12: Givati / Acra western flank
-  [-143.0, 328.0], // 13
-  [-155.0, 303.0], // 14: approach bend toward Robinson's Arch
-  tyropoeonLanding, // 15: connects flush to Robinson's Arch street (u=60.48 m, d=8.5 m, -70 amos)
-];
 
 const OPHEL_SPUR_PATH: readonly [number, number][] = [
   [-139.67, 348],
@@ -918,18 +890,7 @@ interface CityRoads {
   markets: MarketBay[];
 }
 
-// West stalls alternate with east stalls along the 600 m climb (~14 west + ~14 east).
-// Leave the Lower Plaza, Podium, Measuring Table frontage, and junctions open.
-function marketSide(z: number): number {
-  if (z > 741 && z < 775) return -1;
-  if (z > 670 && z < 710) return 1;
-  if (z > 630 && z < 652) return -1;
-  if (z > 466 && z < 498) return 1;
-  if (z > 432 && z < 454) return -1;
-  return 0;
-}
-
-const SHILOACH_RIM = SHILOACH.bed;
+const SHILOACH_RIM = SHILOACH.rim;
 const SHILOACH_COPING = 1.5;
 
 function openCurb(z: number, side: number): boolean {
@@ -941,129 +902,76 @@ function openCurb(z: number, side: number): boolean {
 function addRoadStrip(
   parts: THREE.BufferGeometry[],
   curbParts: THREE.BufferGeometry[],
-  pts: readonly [number, number][],
-  width: number,
+  courses: readonly RoadTread[],
   tile: readonly [number, number],
   curbTile: readonly [number, number],
-  stepMeters = 6.5,
-  yOffset = 0.38,
-  curbHeight = 0.72,
-  skirtDepth = 8,
-  fixedGrades: Readonly<Record<number, number>> = {},
+  curbHeight: number,
+  skirtDepth: number,
   route?: PilgrimTread[],
   exhibits?: { plaza: THREE.BufferGeometry[]; covers: THREE.Matrix4[] },
 ): void {
   let sinceCover = 20;
-  for (let s = 0; s < pts.length - 1; s++) {
-    const plaza = pts === PILGRIMAGE_PATH && s === 5;
-    const span = plaza ? 14 : width;
-    const half = span / 2;
-    const [ax, az] = pts[s]!;
-    const [bx, bz] = pts[s + 1]!;
-    const dist = Math.hypot(bx - ax, bz - az);
-    const rise = Math.abs(fixedGrades[s + 1] - fixedGrades[s]);
-    const n = Math.max(1, Math.round(dist / stepMeters), Number.isFinite(rise) ? Math.ceil(rise / 0.19) : 0);
-    const yaw = Math.atan2(az - bz, bx - ax);
-    const len = dist / n;
-    const junctionShear = (before: number, after: number): number => {
-      const a = pts[before];
-      const b = pts[after];
-      if (!a || !b) return 0;
-      const adjacentYaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
-      return Math.tan((adjacentYaw - yaw) / 2);
+  for (const tread of courses) {
+    const { mx, mz, yaw, len, y: gy, half, plaza, interior } = tread;
+    const span = half * 2;
+    route?.push(tread);
+    // Miter the first and last tread to the neighbouring strip at bends.
+    const treadBox = (height: number, depth: number, lateral: number): THREE.BoxGeometry => {
+      const box = new THREE.BoxGeometry(len, height, depth);
+      const positions = box.getAttribute('position');
+      for (let vertex = 0; vertex < positions.count; vertex++) {
+        const x = positions.getX(vertex);
+        const z = positions.getZ(vertex) + lateral;
+        const shear = x < 0 ? tread.start : tread.end;
+        positions.setXYZ(vertex, x + z * shear, positions.getY(vertex), z);
+      }
+      box.computeVertexNormals();
+      return box.rotateY(yaw);
     };
-    const startShear = pts === PILGRIMAGE_PATH && s === 0 ? 0 : junctionShear(s - 1, s);
-    const endShear = junctionShear(s + 1, s + 2);
-    for (let i = 0; i < n; i++) {
-      const mx = ax + ((bx - ax) * (i + 0.5)) / n;
-      const mz = az + ((bz - az) * (i + 0.5)) / n;
-      const t = (i + 0.5) / n;
-      const start = fixedGrades[s];
-      const end = fixedGrades[s + 1];
-      const nx = Math.sin(yaw);
-      const nz = Math.cos(yaw);
-      const tx = Math.cos(yaw);
-      const tz = -Math.sin(yaw);
-      const sampleHalf = plaza ? 8 : half + (curbHeight > 0 ? 0.9 : 0);
-      const crossOffsets = plaza ? [-8, -6, -4, -2, 0, 2, 4, 6, 8] : [-sampleHalf, -half * 0.5, 0, half * 0.5, sampleHalf];
-      const alongOffsets = [-len * 0.5, 0, len * 0.5];
-      let treadTerrainMax = -Infinity;
-      for (const ds of alongOffsets) {
-        for (const dw of crossOffsets) {
-          treadTerrainMax = Math.max(treadTerrainMax, terrainHeightAt(mx + tx * ds + nx * dw, mz + tz * ds + nz * dw));
-        }
-      }
-      const grade = treadTerrainMax + yOffset;
-      const endpointMax = (ex: number, ez: number): number => Math.max(
-        terrainHeightAt(ex, ez),
-        terrainHeightAt(ex + nx * sampleHalf, ez + nz * sampleHalf),
-        terrainHeightAt(ex - nx * sampleHalf, ez - nz * sampleHalf),
-      );
-      const rawGy = start !== undefined && end !== undefined
-        ? THREE.MathUtils.lerp(start, end, t)
-        : grade + (start === undefined ? 0 : (start - endpointMax(ax, az) - yOffset) * (1 - t))
-          + (end === undefined ? 0 : (end - endpointMax(bx, bz) - yOffset) * t);
-      const minClear = pts === PILGRIMAGE_PATH ? 0.45 : 0;
-      const gy = Math.max(rawGy, treadTerrainMax + minClear);
-      route?.push({ mx, mz, yaw, len, y: gy, start: i === 0 ? startShear : 0, end: i === n - 1 ? endShear : 0 });
-      // Miter the first and last tread to the neighbouring strip at bends.
-      const treadBox = (height: number, depth: number, lateral: number): THREE.BoxGeometry => {
-        const box = new THREE.BoxGeometry(len, height, depth);
-        const positions = box.getAttribute('position');
-        for (let vertex = 0; vertex < positions.count; vertex++) {
-          const x = positions.getX(vertex);
-          const z = positions.getZ(vertex) + lateral;
-          const shear = x < 0 ? (i === 0 ? startShear : 0) : (i === n - 1 ? endShear : 0);
-          positions.setXYZ(vertex, x + z * shear, positions.getY(vertex), z);
-        }
-        box.computeVertexNormals();
-        return box.rotateY(yaw);
-      };
-      const surfaceDepth = 0.22;
-      const paving = plaza && exhibits ? exhibits.plaza : parts;
-      sinceCover += len;
-      // A cover replaces a patch of pavement. Stay clear of mitred end
-      // treads so the rectangular cut fits even on the steep sections.
-      if (exhibits && i > 0 && i < n - 1 && len > 0.8 && mz > 295 && mz < 800
-          && sinceCover >= 20 && Math.abs(mz - 588) > 3 && Math.abs(mz - 520) > 6) {
-        const slab = new THREE.Shape();
-        slab.moveTo(-len / 2, -half);
-        slab.lineTo(len / 2, -half);
-        slab.lineTo(len / 2, half);
-        slab.lineTo(-len / 2, half);
-        slab.closePath();
-        const socket = new THREE.Path();
-        socket.moveTo(-0.265, -0.30);
-        socket.lineTo(-0.265, 0.30);
-        socket.lineTo(0.265, 0.30);
-        socket.lineTo(0.265, -0.30);
-        socket.closePath();
-        slab.holes.push(socket);
-        const bed = new THREE.ExtrudeGeometry(slab, { depth: surfaceDepth, bevelEnabled: false })
-          .rotateX(-Math.PI / 2).rotateY(yaw).translate(mx, gy - surfaceDepth, mz);
-        paving.push(applyBoxUV(bed, tile));
-        exhibits.covers.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(mx, gy, mz));
-        sinceCover = 0;
-      } else {
-        const bedRaw = treadBox(surfaceDepth, span, 0).translate(mx, gy - surfaceDepth * 0.5, mz);
-        paving.push(applyBoxUV(bedRaw, tile));
-        bedRaw.dispose();
-      }
-      const footing = treadBox(skirtDepth - surfaceDepth, span, 0)
-        .translate(mx, gy - (skirtDepth + surfaceDepth) * 0.5, mz);
-      curbParts.push(applyBoxUV(footing, TILE_METERS.jerusalemLimestone));
-      footing.dispose();
-      if (curbHeight > 0) {
-        const curbSkirt = Math.min(skirtDepth, 6.0);
-        for (const side of [-1, 1] as const) {
-          const opening = pts === PILGRIMAGE_PATH && openCurb(mz, side);
-          const lip = opening ? 0.08 : curbHeight;
-          const curbRaw = treadBox(lip + curbSkirt, 0.9, side * (half + 0.45))
-            .translate(mx, gy + (lip - curbSkirt) * 0.5, mz);
-          const curb = curbRaw.toNonIndexed();
-          curbRaw.dispose();
-          curbParts.push(applyBoxUV(curb, curbTile));
-        }
+    const surfaceDepth = 0.22;
+    const paving = plaza && exhibits ? exhibits.plaza : parts;
+    sinceCover += len;
+    // A cover replaces a patch of pavement. Stay clear of mitred end
+    // treads so the rectangular cut fits even on the steep sections.
+    if (exhibits && interior && len > 0.8 && mz > 295 && mz < 800
+        && sinceCover >= 20 && Math.abs(mz - 588) > 3 && Math.abs(mz - 520) > 6) {
+      const slab = new THREE.Shape();
+      slab.moveTo(-len / 2, -half);
+      slab.lineTo(len / 2, -half);
+      slab.lineTo(len / 2, half);
+      slab.lineTo(-len / 2, half);
+      slab.closePath();
+      const socket = new THREE.Path();
+      socket.moveTo(-0.265, -0.30);
+      socket.lineTo(-0.265, 0.30);
+      socket.lineTo(0.265, 0.30);
+      socket.lineTo(0.265, -0.30);
+      socket.closePath();
+      slab.holes.push(socket);
+      const bed = new THREE.ExtrudeGeometry(slab, { depth: surfaceDepth, bevelEnabled: false })
+        .rotateX(-Math.PI / 2).rotateY(yaw).translate(mx, gy - surfaceDepth, mz);
+      paving.push(applyBoxUV(bed, tile));
+      exhibits.covers.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(mx, gy, mz));
+      sinceCover = 0;
+    } else {
+      const bedRaw = treadBox(surfaceDepth, span, 0).translate(mx, gy - surfaceDepth * 0.5, mz);
+      paving.push(applyBoxUV(bedRaw, tile));
+      bedRaw.dispose();
+    }
+    const footing = treadBox(skirtDepth - surfaceDepth, span, 0)
+      .translate(mx, gy - (skirtDepth + surfaceDepth) * 0.5, mz);
+    curbParts.push(applyBoxUV(footing, TILE_METERS.jerusalemLimestone));
+    footing.dispose();
+    if (curbHeight > 0) {
+      const curbSkirt = Math.min(skirtDepth, 6.0);
+      for (const side of [-1, 1] as const) {
+        const opening = exhibits && openCurb(mz, side);
+        const lip = opening ? 0.08 : curbHeight;
+        const curbRaw = treadBox(lip + curbSkirt, 0.9, side * (half + 0.45))
+          .translate(mx, gy + (lip - curbSkirt) * 0.5, mz);
+        const curb = curbRaw.toNonIndexed();
+        curbRaw.dispose();
+        curbParts.push(applyBoxUV(curb, curbTile));
       }
     }
   }
@@ -1208,10 +1116,81 @@ function buildArchaeologicalLandmarks(
     addBoxMeshPart(stone, gx0 - 2, gx1 + 1, gFoot, gBaseY + 8, gz0 - 2, gz0 + 3, stoneTile);
     addBoxMeshPart(stone, gx0 - 2, gx1 + 1, gFoot, gBaseY + 8, gz1 - 3, gz1 + 2, stoneTile);
     addBoxMeshPart(shish, gx0 - 0.4, gx1 + 0.4, gTopY, gTopY + 0.85, gz0 - 0.4, gz1 + 0.4, shishTile);
-    // Spring outlet pool & stone water channel feeding southward down the Kidron floor
-    const poolFoot = footprintTerrainMin(138, 152, 400, 422) - 12;
-    addBoxMeshPart(stone, 138, 152, poolFoot, gBaseY + 0.9, 400, 422, stoneTile);
-    addBoxMeshPart(water, 141, 150, gBaseY + 0.4, gBaseY + 0.98, 402, 420, paveTile);
+    // Reconstructed springhouse. The slab and water stay outside the tower.
+    // Step the downhill retaining courses into both polar meshes and stop
+    // the approach at the stair cut, with no foundation across the stairs.
+    const foot = Math.min(...[144, 148, 153].flatMap(x => [399, 421, 432].map(z => polarGridMinHeightAt(x, z)))) - 2;
+    const ashlar = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
+      addBoxMeshPart(stone, x0, x1, y0, y1, z0, z1, stoneTile);
+    const floor = SPRING_RIM - 0.4;
+    ashlar(gx1, 152, foot, floor, 400, 420.6);
+    for (let i = 0; i < 3; i++) {
+      const edge = 152.6 - i * 0.2;
+      ashlar(152, edge, foot, floor - 0.88 + 0.31 * i, 400, 420.6);
+    }
+    for (const [left, right] of [[gx1, 145.3], [150.7, 152]]) {
+      ashlar(left, right, floor, SPRING_RIM, 400, 420.6);
+    }
+    ashlar(145.3, 150.7, floor, SPRING_RIM, 400, 401.6);
+    ashlar(145.3, 150.7, floor, SPRING_RIM, 420, 420.6);
+    addWaterPlanePart(water, 145.3, 150.7, SPRING_RIM - 0.18, 401.6, 420, paveTile);
+    for (const { z, y } of springSteps) ashlar(gx1, 152, foot, y, z, z + 0.32);
+    ashlar(gx1, 149, foot, SPRING_LANDING, 422.52, GIHON.entry);
+    ashlar(149, 152, foot, -57.88, 422.52, GIHON.entry);
+
+    const spring = SPRING_LANDING + 1.96, top = spring + 1.38;
+    const arch = new THREE.Shape();
+    arch.moveTo(-1, 0);
+    arch.absarc(0, 0, 1, Math.PI, 0, true);
+    arch.lineTo(1, top - spring);
+    arch.lineTo(-1, top - spring);
+    arch.closePath();
+    stone.push(applyBoxUV(new THREE.ExtrudeGeometry(arch, { depth: 0.84, bevelEnabled: false, curveSegments: 10 })
+      .translate(GIHON.x, spring, 423.35), stoneTile));
+    for (const [left, right] of [[gx1, 147], [149, 152]]) {
+      ashlar(left, right, foot, top, 423.35, 431.4);
+    }
+    // Stone dressings frame the opening on the pool side.
+    for (const side of [-1, 1]) {
+      const x = GIHON.x + side * 1.18;
+      ashlar(x - 0.18, x + 0.18, SPRING_LANDING, spring, 423.21, 423.35);
+    }
+    for (let i = 0; i < 11; i++) {
+      const wedge = new THREE.Shape();
+      const a = (i + 0.018) * Math.PI / 11, b = (i + 0.982) * Math.PI / 11;
+      const outer = i === 5 ? 1.37 : 1.32;
+      wedge.moveTo(Math.cos(a), Math.sin(a));
+      wedge.lineTo(outer * Math.cos(a), outer * Math.sin(a));
+      wedge.lineTo(outer * Math.cos(b), outer * Math.sin(b));
+      wedge.lineTo(Math.cos(b), Math.sin(b));
+      wedge.closePath();
+      shish.push(applyBoxUV(new THREE.ExtrudeGeometry(wedge, { depth: 0.16, bevelEnabled: false })
+        .translate(GIHON.x, spring, 423.2), shishTile));
+    }
+    ashlar(147, 149, GIHON.grade - 0.16, top, 430.4, 431.4);
+    ashlar(gx1, 152.18, top, top + 0.33, 423.15, 431.6);
+    ashlar(gx1, 152, top + 0.33, top + 0.61, 423.35, 431.4);
+    for (const z of [423.5, 429.65]) {
+      ashlar(152, 152.55, foot, top - 0.4, z, z + 1.55);
+      ashlar(152.55, 152.85, foot, top - 1.86, z, z + 1.55);
+    }
+
+    // Face the retaining cut with the city's dressed limestone. Follow
+    // the actual break in grade and stop at both reveals of the arch.
+    const face: number[] = [];
+    const at = (x: number, y: number) => [x, y, shiloachFaceZ(y) + 0.003];
+    const mouth = SHILOACH_OPENING_HALF;
+    for (const [start, end] of [[-87, SHILOACH.x - mouth], [SHILOACH.x + mouth, -45]]) {
+      const n = Math.ceil(end - start);
+      for (let i = 0; i < n; i++) {
+        const a = THREE.MathUtils.lerp(start, end, i / n), b = THREE.MathUtils.lerp(start, end, (i + 1) / n);
+        const ha = shiloachTerrain(a, SHILOACH.z, -97), hb = shiloachTerrain(b, SHILOACH.z, -97);
+        face.push(...at(a, -97), ...at(b, -97), ...at(a, ha), ...at(a, ha), ...at(b, -97), ...at(b, hb));
+      }
+    }
+    const patch = new THREE.BufferGeometry();
+    patch.setAttribute('position', new THREE.Float32BufferAttribute(face, 3));
+    stone.push(applyBoxUV(patch, stoneTile));
 
     register(core, makeMergedMesh('ir-david-millo-gihon-stone', stone, mats.limestone, 'ir_david'));
     register(core, makeMergedMesh('ir-david-millo-gihon-trim', shish, mats.shish, 'ir_david'));
@@ -1512,14 +1491,14 @@ function buildArchaeologicalLandmarks(
     // crossing the sunken Givati moat via the Iron Age guarded cedar-timber trestle bridge, and descending
     // flush into the north coping terrace of the terraced Shiloach reservoir.
     const bridgeGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
-    addRoadStrip(pave, stone, PROMENADE_PATH.slice(0, 3), 7.5, paveTile, stoneTile, 5.0, 0.35, 0.55, 14, {
+    addRoadStrip(pave, stone, steppedRoad(PROMENADE_PATH.slice(0, 3), 7.5, 5.0, 0.35, {
       0: gateY,
       2: bridgeGrades.northY,
-    });
-    addRoadStrip(pave, stone, PROMENADE_PATH.slice(3), 7.5, paveTile, stoneTile, 2.5, 0.35, 0.55, 14, {
+    }), paveTile, stoneTile, 0.55, 14);
+    addRoadStrip(pave, stone, steppedRoad(PROMENADE_PATH.slice(3), 7.5, 2.5, 0.35, {
       0: bridgeGrades.southY,
       4: SHILOACH_FIRST_RIM_Y,
-    });
+    }), paveTile, stoneTile, 0.55, 14);
 
     register(rishonOphel, makeMergedMesh('ir-david-rishon-stone', stone, mats.limestone, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-earth-roof', roof, mats.earthRoof, 'ir_david'));
@@ -1572,7 +1551,8 @@ function buildArchaeologicalLandmarks(
     const tFoot = footprintTerrainMin(75, 92, 224, 240) - 16;
     addBoxMeshPart(stone, 75, 92, tFoot, tGround + 12.5, 224, 240, stoneTile);
     // Short courses keep the uphill edge clear of the terrain on the steep Ezra ridge.
-    addRoadStrip(pave, stone, EZRA_PROMENADE_PATH, 6.0, paveTile, stoneTile, 2, 0.35, 0.45, 12, { 3: SHILOACH_FIRST_RIM_Y }, roads.ezra);
+    addRoadStrip(pave, stone, steppedRoad(EZRA_PROMENADE_PATH, 6.0, 2, 0.35, { 3: SHILOACH_FIRST_RIM_Y }),
+      paveTile, stoneTile, 0.45, 12, roads.ezra);
 
     register(ezraOphel, makeMergedMesh('ir-david-ezra-stone', stone, mats.limestone, 'nehemiah_wall_northern_tower'));
     register(ezraOphel, makeMergedMesh('ir-david-ezra-pave', pave, mats.pave, 'nehemiah_wall_northern_tower'));
@@ -1685,8 +1665,8 @@ function buildArchaeologicalLandmarks(
       addBoxMeshPart(stone, left, right, -97, -87.216, from, to, stoneTile);
     side(-112, -111.04, 842, 864);
     side(-58.96, -58, 842, 864);
-    side(-111.04, SHILOACH.x - 0.84, 842, north);
-    side(SHILOACH.x + 0.84, -58.96, 842, north);
+    side(-111.04, SHILOACH.x - INLET_HALF, 842, north);
+    side(SHILOACH.x + INLET_HALF, -58.96, 842, north);
     side(-112, -58, 864, 866);
     addWaterPlanePart(water, -111.04, -58.96, -87.6, north, 864, paveTile);
     register(basin, makeMergedMesh('ezra-lower-basin', stone, mats.limestone, 'chizkiyahu_tunnel'));
@@ -1708,13 +1688,16 @@ function buildArchaeologicalLandmarks(
     addBoxMeshPart(stone, px0 - 3, px1 + 3, -96.5, floorY, pz0 - 3, pz1 + 3, stoneTile);
     const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
       const left = px0 + inset, right = px1 - inset, north = pz0 + inset, south = pz1 - inset;
-      const lip = Math.max(right, SHILOACH.x + 0.86);
-      addBoxMeshPart(parts, left, lip, floorY, y, north, north + run, tile);
+      // Leave the full waterway and both stone linings out of every course.
+      addBoxMeshPart(parts, left, SHILOACH.x - INLET_HALF, floorY, y, north, north + run, tile);
+      if (right > SHILOACH.x + INLET_HALF) {
+        addBoxMeshPart(parts, SHILOACH.x + INLET_HALF, right, floorY, y, north, north + run, tile);
+      }
       addBoxMeshPart(parts, left, right, floorY, y, south - run, south, tile);
       addBoxMeshPart(parts, left, left + run, floorY, y, north + run, south - run, tile);
-      const belowInlet = right - run < SHILOACH.x + 0.86 ? inletEnd : north + run;
-      if (belowInlet > north + run && right > SHILOACH.x + 0.86) {
-        addBoxMeshPart(parts, SHILOACH.x + 0.86, right, floorY, y, north + run, belowInlet, tile);
+      const belowInlet = right - run < SHILOACH.x + INLET_HALF ? inletEnd : north + run;
+      if (belowInlet > north + run && right > SHILOACH.x + INLET_HALF) {
+        addBoxMeshPart(parts, SHILOACH.x + INLET_HALF, right, floorY, y, north + run, belowInlet, tile);
       }
       addBoxMeshPart(parts, right - run, right, floorY, y, belowInlet, south - run, tile);
     };
@@ -1725,45 +1708,13 @@ function buildArchaeologicalLandmarks(
       inset += run;
     }
     addWaterPlanePart(water, px0 + inset, px1 - inset, waterY, pz0 + inset, pz1 - inset, paveTile);
-    addWaterPlanePart(water, px1 - inset, SHILOACH.x + 0.86, waterY, pz0 + inset, inletEnd, paveTile);
+    addWaterPlanePart(water, px1 - inset, SHILOACH.x + INLET_HALF, waterY, pz0 + inset, inletEnd, paveTile);
     // Stepped Pilgrimage Road climbing ~530 m from Shiloach north landing up the western slope to Tyropoeon Street.
     // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool, computed strictly
     // above sampled terrain across its entire ±8 m width and 26 m length (+0.55 m minimum clearance).
     const plazaParts: THREE.BufferGeometry[] = [];
     const covers: THREE.Matrix4[] = [];
-    const [pSouthX, pSouthZ] = PILGRIMAGE_PATH[5]!;
-    const [pNorthX, pNorthZ] = PILGRIMAGE_PATH[6]!;
-    const pClear = 0.55;
-    let plazaSouthSample = -Infinity;
-    let plazaNorthSample = -Infinity;
-    for (let dx = -8; dx <= 8; dx += 2) {
-      plazaSouthSample = Math.max(plazaSouthSample, terrainHeightAt(pSouthX + dx, pSouthZ));
-      plazaNorthSample = Math.max(plazaNorthSample, terrainHeightAt(pNorthX + dx, pNorthZ));
-    }
-    let plazaLift = 0;
-    for (let k = 0; k <= 26; k++) {
-      const f = k / 26;
-      const sx = THREE.MathUtils.lerp(pSouthX, pNorthX, f);
-      const sz = THREE.MathUtils.lerp(pSouthZ, pNorthZ, f);
-      const baseY = THREE.MathUtils.lerp(plazaSouthSample, plazaNorthSample, f) + pClear;
-      for (let dx = -8; dx <= 8; dx += 2) {
-        plazaLift = Math.max(plazaLift, terrainHeightAt(sx + dx, sz) + pClear - baseY);
-      }
-    }
-    const plazaSouthY = plazaSouthSample + pClear + plazaLift;
-    const plazaNorthY = plazaNorthSample + pClear + plazaLift;
-    const [s1x, s1z] = PILGRIMAGE_PATH[1]!;
-    const [s2x, s2z] = PILGRIMAGE_PATH[2]!;
-    const s1Yaw = Math.atan2(s1z - s2z, s2x - s1x);
-    const s1Nx = Math.sin(s1Yaw);
-    const s1Nz = Math.cos(s1Yaw);
-    const shiloachLandingY = Math.max(
-      terrainHeightAt(s1x, s1z),
-      terrainHeightAt(s1x + s1Nx * 5.2, s1z + s1Nz * 5.2),
-      terrainHeightAt(s1x - s1Nx * 5.2, s1z - s1Nz * 5.2),
-    ) + pClear;
-    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, pClear, 0.78, 15,
-      { 0: rimY, 1: shiloachLandingY, 5: plazaSouthY, 6: plazaNorthY, 15: -70 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
+    addRoadStrip(pave, stone, pilgrimageTreads(), paveTile, shishTile, 0.78, 15, roads.herodian, { plaza: plazaParts, covers });
     const lids = own(new THREE.InstancedMesh(own(drainCoverGeometry()), mats.shish, covers.length));
     lids.name = 'pilgrimage-two-hole-covers';
     covers.forEach((matrix, i) => {
@@ -1782,7 +1733,7 @@ function buildArchaeologicalLandmarks(
     const cheekW = 0.55;
     const laneStartX = px - 7.4;
     const laneCenterZ = pz + 3.2;
-    let prevStepY = plazaNorthY;
+    let prevStepY = pilgrimageTreads().filter(t => t.plaza).at(-1)!.y;
     for (let i = 0; i < laneSteps; i++) {
       const sx1 = laneStartX - i * stepRun;
       const sx0 = sx1 - stepRun;
@@ -1832,8 +1783,8 @@ function buildArchaeologicalLandmarks(
     }
     const [plazaX, plazaZ] = HULDAH_APPROACH[0]!;
     const plazaY = terrainHeightAt(plazaX, plazaZ) + 0.7;
-    addRoadStrip(pave, stone, OPHEL_SPUR_PATH, 7.2, paveTile, stoneTile, 2.8, 0.42, 0.5, 8,
-      { 3: plazaY }, roads.spur);
+    addRoadStrip(pave, stone, steppedRoad(OPHEL_SPUR_PATH, 7.2, 2.8, 0.42, { 3: plazaY }),
+      paveTile, stoneTile, 0.5, 8, roads.spur);
     // Continuous terrain-following sloped paved ramp to the Southern Steps foot (z = 264.83),
     // eliminating the clipped detached slabs between the flanking Double Gate mikva'os.
     {
@@ -4355,7 +4306,6 @@ export function buildJerusalemCity(
 
         const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
         modernAerialMat = aerialRoofMat;
-        if (era === 'bayis_shlishi' && isModernAerialActive()) tunnel.setCoverMaterial(aerialRoofMat);
         const aerialWallMat = own(createAerialWallMaterial());
 
         const roofMesh = new THREE.Mesh(roofGeo, aerialRoofMat);
@@ -4766,7 +4716,6 @@ export function buildJerusalemCity(
     // in Bayis Shlishi (they remain visible across ancient eras and when Modern City is toggled off).
     const showAncientLandmarks = show && (!isShlishi || !existingPlatformOn);
     tunnel.setEra(era);
-    tunnel.setCoverMaterial(isShlishi && aerialActive ? modernAerialMat : null);
     landmarks.setVisibility(showAncientLandmarks, era, registerLazySubtree);
     const previousBatch = pilgrims.group.children[0];
     pilgrims.setModernAerialVisible(aerialActive || !showAncientLandmarks);

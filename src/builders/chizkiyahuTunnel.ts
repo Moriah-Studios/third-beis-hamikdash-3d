@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { TempleEraId } from '../data/eras';
 import {
-  CHIZKIYAHU_TUNNEL_POINTS as points, COVER_START, GIHON, OUTLETS, SHILOACH, TUNNEL_INTERVALS, TUNNEL_LENGTH,
-  WATER_DEPTH, hasChizkiyahuTunnel, outletKey, shiloachCoverHeight, stairHeight, stairRun, vaultHeight,
+  CHIZKIYAHU_TUNNEL_POINTS as points, CHANNEL_HALF, INLET_HALF, INLET_WALK, GIHON, OPEN_STAIRS, OUTLETS, SHILOACH, TUNNEL_INTERVALS, TUNNEL_LENGTH,
+  WATER_DEPTH, hasChizkiyahuTunnel, outletKey, stairHeight, stairRun, vaultHeight,
 } from '../data/chizkiyahuTunnel';
 import { tagSource } from '../engine/sourceTags';
 import { Carving, KTAV_IVRI, SHILOACH_LINES, fbm2, limestoneTone } from './stoneCarving';
@@ -94,6 +94,7 @@ export function buildChizkiyahuTunnel() {
     name: 'Flowing Gihon', map: flow, color: 0x66d9dc, transparent: true, opacity: 0.56, depthWrite: false,
   }));
   const stone = standard('Tunnel threshold limestone', { map: stoneMap, color: 0xc7ab87, roughness: 0.93, emissive: 0x443222 });
+  const dressed = standard('Dressed inlet limestone', { color: 0xe2ccb0, bumpMap: stoneMap, bumpScale: 0.002, roughness: 0.92 });
   const clay = standard('Oil lamp clay', { color: 0x984e22, emissive: 0x81340d, roughness: 0.76 });
   const flame = standard('Olive oil flame', { color: 0xffe58b, emissive: 0xffad35, emissiveIntensity: 3 });
   const unit = own(new THREE.BoxGeometry());
@@ -149,9 +150,11 @@ export function buildChizkiyahuTunnel() {
       for (let j = 0; j < count; j++) {
         const [r, h] = ring[j]!;
         const n = fbm2(d * 3.8, h * 4.5, r > 0 ? 13 : 21);
-        const recess = alcove && r * side > 0 && h >= 1.16 && h <= 1.5 ? 0.26
-          : r > 0 && Math.abs(TUNNEL_LENGTH - d - 7) < 1.1 && h >= 0.9 && h <= 1.58 ? 0.19 : 0;
-        const R = endRing ? r : r + Math.sign(r) * (n * 0.065 + recess);
+        // Dress a flat panel directly in the east wall. The surrounding
+        // rings form its bevel, with the lettering just inside this plane.
+        const niche = r > 0 && Math.abs(SHILOACH.z - z - 7) < 1.1 && h >= 0.9 && h <= 1.58;
+        const recess = alcove && r * side > 0 && h >= 1.16 && h <= 1.5 ? 0.26 : 0;
+        const R = niche ? 0.68 : endRing ? r : r + Math.sign(r) * (n * 0.065 + recess);
         const glow = 1 / (1 + (delta * pitch) ** 2 + 2 * (r - 0.56 * side) ** 2 + 3 * (h - 1.31) ** 2);
         const wet = h < 0.31 ? 0.42 : 1;
         const k = wet * (0.77 + 0.32 * n + 0.14 * Math.sin(5 * d + h * 3)) * (1 - 0.13 * h / height);
@@ -159,8 +162,8 @@ export function buildChizkiyahuTunnel() {
         wall.point(at(R, h + (!endRing && h > height - 0.5 ? n * 0.055 : 0)), u / 1.7, d / 1.7,
           [k * (0.3 + glow * 2.9), k * (0.24 + glow * 1.17), k * (0.17 + glow * 0.32)]);
       }
-      surface.point(at(-0.62, WATER_DEPTH), 0, d / 2);
-      surface.point(at(0.62, WATER_DEPTH), 1, d / 2);
+      surface.point(at(endRing ? -CHANNEL_HALF : -0.62, WATER_DEPTH), 0, d / 2);
+      surface.point(at(endRing ? CHANNEL_HALF : 0.62, WATER_DEPTH), 1, d / 2);
     }
     add(group, 'Rock-cut vault', new THREE.Mesh(wall.geometry(count), rock));
     add(group, 'Gihon water', new THREE.Mesh(surface.geometry(2), water));
@@ -198,12 +201,12 @@ export function buildChizkiyahuTunnel() {
   const carving = new Carving(832, 358);
   carving.text(SHILOACH_LINES, { glyphs: KTAV_IVRI, rtl: true, margin: 16, aspect: 1.25, pen: 0.32,
     tracking: 1.1, ascent: 6.6, descent: 1.2, leading: 1.2, seed: 5 });
-  const { map, bump } = carving.textures({ tone: limestoneTone([0.8, 0.73, 0.6], 12, 0.04), groove: [0.25, 0.19, 0.13] });
+  const { map, bump } = carving.textures({ tone: limestoneTone([0.76, 0.68, 0.56], 12, 0.04), groove: [0.25, 0.19, 0.13], feather: true });
   const tablet = standard('Ktav Ivri', { map: own(map), bumpMap: own(bump), bumpScale: 0.006,
-    emissiveMap: map, emissive: 0xffd6a2, emissiveIntensity: 0.56, roughness: 0.94 });
-  const face = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.49, 0.14), tablet);
+    transparent: true, depthWrite: false, emissiveMap: map, emissive: 0xffd6a2, emissiveIntensity: 0.56, roughness: 0.94 });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.49), tablet);
   face.rotation.y = -Math.PI / 2;
-  face.position.set(SHILOACH.x + 0.68, SHILOACH.bed + 1.29, SHILOACH.z - 7);
+  face.position.set(SHILOACH.x + 0.678, SHILOACH.bed + 1.24, SHILOACH.z - 7);
   tagSource(add(group, 'Shiloach inscription', face), 'shiloach_inscription');
 
   const masonry = boxes(group, 'Gihon descent and portal jambs', unit, stone);
@@ -213,85 +216,70 @@ export function buildChizkiyahuTunnel() {
   for (let i = 0; i < GIHON.steps; i++) {
     const z = GIHON.entry + (i + 0.5) * stairRun, y = stairHeight(i + 1);
     masonry.put(GIHON.x, y - 0.16, z, 1.16, 0.32, stairRun);
-    const top = i < 20 ? GIHON.grade + 0.32 : y + 2.6;
+    const top = i < OPEN_STAIRS ? GIHON.grade + 0.04 - 0.028 * (z - GIHON.entry) : y + 2.6;
     for (const side of [-1, 1]) masonry.put(GIHON.x + side * 0.74, (y + top) / 2, z, 0.36, top - y, stairRun);
-    if (i >= 20) masonry.put(GIHON.x, y + 2.45, z, 1.12, 0.3, stairRun);
+    if (i >= OPEN_STAIRS) masonry.put(GIHON.x, y + 2.45, z, 1.12, 0.3, stairRun);
   }
-  const lintelZ = GIHON.entry + stairRun * 20;
-  masonry.put(GIHON.x, (GIHON.grade + stairHeight(20) + 2.3) / 2, lintelZ + 0.22, 1.88,
-    GIHON.grade - stairHeight(20) - 2.3 + 0.4, 0.44);
+  const lintelZ = GIHON.entry + stairRun * OPEN_STAIRS;
+  const soffit = stairHeight(OPEN_STAIRS) + 2.3;
+  const lip = GIHON.grade - 0.09;
+  masonry.put(GIHON.x, (lip + soffit) / 2, lintelZ + 0.22, 1.84, lip - soffit, 0.44);
+  // Fill the head of the cut and its reveals, entirely behind the cliff.
+  const crown = vaultHeight(TUNNEL_LENGTH) + 0.25;
   for (const side of [-1, 1]) {
-    masonry.put(GIHON.x + side * 0.76, GIHON.grade - 1.65, lintelZ, 0.4, 4.1, 0.72);
-    masonry.put(SHILOACH.x + side * 0.91, SHILOACH.bed + 1.8, SHILOACH.z - 0.25, 0.7, 3.6, 0.5);
+    masonry.put(SHILOACH.x + side * 0.73, SHILOACH.bed + crown / 2, SHILOACH.z - 0.2, 0.34, crown, 0.4);
   }
-  masonry.put(SHILOACH.x, SHILOACH.bed + 3.91, SHILOACH.z - 0.26, 2.52, 0.62, 0.5);
-  // The dry way off the inlet meets the hill on its west side.
-  masonry.put(-76, -91.6, 805.3, 2, 10.8, 8.6);
+  masonry.put(SHILOACH.x, SHILOACH.bed + crown + 0.373, SHILOACH.z - 0.2, 1.8, 0.746, 0.4);
   masonry.flush();
-
-  // The two polar grids dip at different places near the excavation.
-  // A tapered rock bank covers the last vault and keys into both surfaces.
-  const bank = strip();
-  const bankY = (x: number, z: number) =>
-    shiloachCoverHeight(SHILOACH.x + x, z) + 0.09 * fbm2(x, z, 14);
-  for (let z = COVER_START - 4; z <= 810; z++) {
-    const pz = Math.min(z, SHILOACH.z);
-    for (const x of [-8, -3, -1.16, 0, 1.16, 3, 8]) {
-      const y = bankY(x, z);
-      bank.point([SHILOACH.x + x, y, pz], x / 2, z / 2);
-    }
-  }
-  const cover = add(group, 'Shiloach rock bank', new THREE.Mesh(bank.geometry(7), stone));
-  // Close only the exposed flanks. The centre stays open through the jambs.
-  for (const side of [-1, 1]) {
-    const flank = strip();
-    const xs = [-8, -3, -1.16, -0.94].map(x => x * side);
-    if (side < 0) xs.reverse();
-    for (const top of [true, false]) for (const x of xs) {
-      const y = top ? bankY(x, 810) : -98.5;
-      flank.point([SHILOACH.x + x, y, SHILOACH.z - 0.01], x / 2, y / 2);
-    }
-    add(group, 'Shiloach rock face', new THREE.Mesh(flank.geometry(xs.length), stone));
-  }
 
   const exits = new Map<string, THREE.Group>();
   for (const [key, treads] of Object.entries(OUTLETS)) {
     const exit = new THREE.Group();
     exits.set(key, exit);
     group.add(exit);
-    const coping = boxes(exit, 'Shiloach outlet steps', unit, stone);
+    const coping = boxes(exit, 'Shiloach outlet steps', unit, dressed);
     const runnel = strip();
-    if (key !== 'bayis_sheni') coping.put(-71.9, -91.6, 811.85, 10.2, 10.8, 4.5);
-    for (const { z, end, y } of treads) {
+    const width = INLET_HALF - CHANNEL_HALF;
+    const depth = SHILOACH.rim - SHILOACH.bed;
+    for (const [i, { z, end, y }] of treads.entries()) {
+      const bottom = key === 'bayis_sheni' ? -92 : -97;
       const mid = (z + end) / 2;
+      const top = key === 'bayis_sheni' && i === treads.length - 1 ? y + WATER_DEPTH : y + depth;
+      coping.put(SHILOACH.x, (bottom + y) / 2, mid, CHANNEL_HALF * 2, y - bottom, end - z);
+      // The earlier feeders have no surrounding Herodian pavement. Seat
+      // their flanking walks on the descending terraces of the lower basin.
       if (key !== 'bayis_sheni') {
-        const bottom = -97;
-        coping.put(SHILOACH.x, (bottom + y) / 2, mid, 1.6, y - bottom, end - z);
+        for (const side of [-1, 1]) {
+          coping.put(SHILOACH.x + side * (INLET_HALF + INLET_WALK / 2), (bottom + top) / 2,
+            mid, INLET_WALK, top - bottom, end - z);
+        }
       }
       for (const side of [-1, 1]) {
-        if (side === -1 && z === SHILOACH.z) {
-          coping.put(SHILOACH.x - 0.72, y + 0.07, 810, 0.24, 0.36, 0.8);
-          coping.put(SHILOACH.x - 0.72, y + 0.07, 813.45, 0.24, 0.36, 1.3);
-        } else coping.put(SHILOACH.x + side * 0.72, y + 0.07, mid, 0.24, 0.36, end - z);
+        const kerb = (from: number, to: number, h: number) => {
+          coping.put(SHILOACH.x + side * (CHANNEL_HALF + width / 2), (h + bottom) / 2, (from + to) / 2,
+            width, h - bottom, to - from);
+        };
+        if (side < 0 && !i) {
+          kerb(z, 810.4, top + 0.045);
+          kerb(810.4, 812.8, (top + y) / 2);
+          kerb(812.8, end, top + 0.045);
+        } else kerb(z, end, top + 0.045);
       }
-      for (const pz of [z, end]) for (const side of [-1, 1]) {
-        runnel.point([SHILOACH.x + side * 0.605, y + WATER_DEPTH, pz], (side + 1) / 2, (TUNNEL_LENGTH + pz - SHILOACH.z) / 2);
+      // A continuous sheet between the kerbs, descending over each sill
+      // and meeting the pool at its water level without a second surface.
+      for (const side of [-1, 1]) {
+        runnel.point([SHILOACH.x + side * CHANNEL_HALF, y + WATER_DEPTH, z],
+          (side + 1) / 2, (TUNNEL_LENGTH + z - SHILOACH.z) / 2);
       }
     }
     const last = treads.at(-1)!;
-    // Let the water spill over the final sill into the receiving basin.
-    for (const side of [-1, 1]) runnel.point([SHILOACH.x + side * 0.605, last.y, last.end],
-      (side + 1) / 2, (TUNNEL_LENGTH + last.end - SHILOACH.z + WATER_DEPTH) / 2);
+    for (const side of [-1, 1]) runnel.point([SHILOACH.x + side * CHANNEL_HALF, last.y + WATER_DEPTH, last.end],
+      (side + 1) / 2, (TUNNEL_LENGTH + last.end - SHILOACH.z) / 2);
     coping.flush();
     add(exit, 'Shiloach runnel', new THREE.Mesh(runnel.geometry(2), water));
   }
   return {
     group,
-    // Borrow the city's world-projected Bing material above the covered
-    // excavation. Its textures and shader lifetime belong to JerusalemCity.
-    setCoverMaterial(aerial: THREE.MeshStandardMaterial | null) {
-      cover.material = aerial ?? stone;
-    },
     setEra(era: TempleEraId) {
       group.visible = hasChizkiyahuTunnel(era);
       for (const [key, exit] of exits) exit.visible = key === outletKey(era);

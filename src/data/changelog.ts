@@ -26,12 +26,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: { en: 'December 22, 2026', he: '22 בדצמבר 2026' },
     title: { en: 'The knife stores and Pinchas’s wardrobe', he: 'בית החליפות ולשכת פנחס המלביש' },
     en: [
-      'Walk through Chizkiyahu’s Tunnel from Shiloach to the Gihon Spring. Look for the inscription on the right or trace the water in the underground view.',
+      'Follow the stone channel at Shiloach into Chizkiyahu’s Tunnel. Look for the inscription cut into the right wall and climb the stairs to the Gihon Spring.',
       'Explore the 24 knife niches in Beis HaChalifos. Only in Herod’s Temple is Bilgah’s niche sealed. Choose Meleches Shlomo in Shittos to see separate storage for damaged knives.',
       'In Pinchas’s chamber, Hebrew labels identify the four garments alongside the names of the 24 priestly watches.',
     ],
     he: [
-      'לכו בנקבת חזקיהו מבריכת השילוח למעיין הגיחון. חפשו את הכתובת מימין או עקבו אחר זרימת המים בתצוגה התת־קרקעית.',
+      'לכו לאורך תעלת האבן בבריכת השילוח אל נקבת חזקיהו. חפשו את הכתובת החצובה בקיר הימני ועלו במדרגות אל מעיין הגיחון.',
       'בבית החליפות מוצגים 24 חלונות לסכיני השחיטה. רק בבית הורדוס חלונה של בלגה סתום. בחירה בשיטת מלאכת שלמה מציגה גם גניזה נפרדת לסכינים שנפגמו.',
       'בלשכת פנחס המלביש נוספו שמות ארבעת הבגדים לצד שמות 24 משמרות הכהונה.',
     ],

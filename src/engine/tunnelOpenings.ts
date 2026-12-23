@@ -1,8 +1,99 @@
-import { COVER_START, GIHON, SHILOACH, stairRun } from '../data/chizkiyahuTunnel';
+import { GIHON, OPEN_STAIRS, SHILOACH, stairRun } from '../data/chizkiyahuTunnel';
+
+// The excavated basin has a steep north face. The polar grid alone
+// spreads its drop over up to 64 m, cutting back through the hillside.
+// Describe the broad, gently descending eastern shoulder and the cut
+// face as planes. Intersect them with each LOD, so the height query and
+// the drawn surface have exactly the same breaks, even at the pool lip.
+type Point = [number, number, number];
+type Plane = (x: number, z: number) => number;
+export const SHILOACH_OPENING_HALF = 0.64;
+const faceHeight = -82.6, faceSlope = 52;
+export const shiloachFaceZ = (y: number) => SHILOACH.z + (faceHeight - y) / faceSlope;
+const slopes: Plane[] = [
+  (x, z) => -83.38 + (SHILOACH.z - z) * 0.029 + (x + 66) * 0.023,
+  (x, z) => -83.72 + (x + 69) * 0.26 + (SHILOACH.z - z) * 0.018,
+  x => -86.5 + (x + 84) * 1.8,
+  (x, z) => -83.45 - (x + 64) * 0.12 + (SHILOACH.z - z) * 0.012,
+  x => -86.5 - (x + 36) * 1.1,
+  (x, z) => -86.5 + (x + 76) * 0.47 + (SHILOACH.z - z) * 0.34,
+  (x, z) => -86.5 - (x + 56) * 0.34 + (SHILOACH.z - z) * 0.13,
+  (_x, z) => faceHeight - (z - SHILOACH.z) * faceSlope,
+];
+
+export function shiloachTerrain(x: number, z: number, y: number) {
+  if (z < 740 || z > 810 || x < -91 || x > -24) return y;
+  let rock = Infinity;
+  for (const plane of slopes) rock = Math.min(rock, plane(x, z));
+  return Math.max(y, rock);
+}
+
+export function refinePoolRim(positions: Float32Array, layers: Uint32Array[][]) {
+  const extra: number[] = [];
+  const point = (i: number): Point => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!];
+  // Split a convex polygon at a plane, preserving winding on both sides.
+  function split(poly: Point[], distance: (x: number, y: number, z: number) => number) {
+    const inside: Point[] = [], outside: Point[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const u = distance(...a), v = distance(...b);
+      if (u >= 0) inside.push(a);
+      if (u <= 0) outside.push(a);
+      if (u * v < 0) {
+        const t = u / (u - v);
+        const p: Point = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+        inside.push(p);
+        outside.push(p);
+      }
+    }
+    return [inside, outside] as const;
+  }
+  for (const tiles of layers) tiles.forEach((tile, k) => {
+    const out: number[] = [];
+    const emit = (poly: Point[], plane?: Plane) => {
+      if (poly.length < 3) return;
+      const base = (positions.length + extra.length) / 3;
+      for (const [x, y, z] of poly) extra.push(x, plane ? plane(x, z) : y, z);
+      for (let j = 2; j < poly.length; j++) out.push(base, base + j - 1, base + j);
+    };
+    let start = 0;
+    for (let i = 0; i < tile.length; i += 3) {
+      const a = tile[i]!, b = tile[i + 1]!, c = tile[i + 2]!;
+      const za = positions[a * 3 + 2]!, zb = positions[b * 3 + 2]!, zc = positions[c * 3 + 2]!;
+      if (Math.max(za, zb, zc) < 740 || Math.min(za, zb, zc) > 810) continue;
+      const xa = positions[a * 3]!, xb = positions[b * 3]!, xc = positions[c * 3]!;
+      if (Math.max(xa, xb, xc) < -91 || Math.min(xa, xb, xc) > -24) continue;
+      let low = [point(a), point(b), point(c)];
+      const unchanged: Point[][] = [];
+      for (const plane of slopes) {
+        const [below, above] = split(low, (x, y, z) => plane(x, z) - y);
+        unchanged.push(above);
+        low = below;
+      }
+      if (low.length < 3) continue;
+      out.push(...tile.subarray(start, i));
+      start = i + 3;
+      for (const poly of unchanged) emit(poly);
+      // Only the lowest plane at each point forms the new ground.
+      for (const plane of slopes) {
+        let patch = low;
+        for (const other of slopes) {
+          if (other !== plane) patch = split(patch, (x, _, z) => other(x, z) - plane(x, z))[0];
+        }
+        emit(patch, plane);
+      }
+    }
+    if (start) tiles[k] = Uint32Array.from(out.concat(Array.from(tile.subarray(start))));
+  });
+  const refined = new Float32Array(positions.length + extra.length);
+  refined.set(positions);
+  refined.set(extra, positions.length);
+  return refined;
+}
 
 const openings = [
-  [GIHON.x - 0.65, GIHON.x + 0.65, GIHON.entry, GIHON.entry + 20 * stairRun],
-  [SHILOACH.x - 1.05, SHILOACH.x + 1.05, COVER_START, SHILOACH.z],
+  [GIHON.x - 0.65, GIHON.x + 0.65, GIHON.entry, GIHON.entry + OPEN_STAIRS * stairRun],
+  [SHILOACH.x - SHILOACH_OPENING_HALF, SHILOACH.x + SHILOACH_OPENING_HALF, SHILOACH.z, SHILOACH.z + 0.32],
 ] as const;
 
 /**
@@ -26,7 +117,7 @@ export function cutTunnelOpenings(positions: Float32Array, fine: Uint32Array[], 
     for (let i = 0; i < tile.length; i += 3) {
       const a = tile[i]!, b = tile[i + 1]!, c = tile[i + 2]!;
       const za = positions[3 * a + 2]!, zb = positions[3 * b + 2]!, zc = positions[3 * c + 2]!;
-      if (Math.max(za, zb, zc) < GIHON.entry || Math.min(za, zb, zc) > SHILOACH.z) continue;
+      if (Math.max(za, zb, zc) < GIHON.entry || Math.min(za, zb, zc) > SHILOACH.z + 0.32) continue;
       const xa = positions[3 * a]!, xb = positions[3 * b]!, xc = positions[3 * c]!;
       for (const [left, right, north, south] of openings) {
         if (Math.max(xa, xb, xc) <= left || Math.min(xa, xb, xc) >= right ||

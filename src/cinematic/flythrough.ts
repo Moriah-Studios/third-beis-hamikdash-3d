@@ -13,8 +13,7 @@
  * Data in src/data/dimensions.ts is in amos; this file converts to metres once.
  */
 import * as THREE from 'three';
-import { chizkiyahuTunnelInfo, clampChannelCamera, COVER_START, hasChizkiyahuTunnel, onShiloachLanding,
-  SHILOACH, shiloachCoverHeight, TUNNEL_WALK_RADIUS, type ChannelSection } from '../data/chizkiyahuTunnel';
+import { chizkiyahuTunnelInfo, clampChannelCamera, earlyBasinHeight, hasChizkiyahuTunnel, shiloachLanding, springApproach, TUNNEL_WALK_RADIUS, type ChannelSection } from '../data/chizkiyahuTunnel';
 export { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
@@ -43,6 +42,7 @@ import type { ShittahOptions } from '../data/shittahDefaults';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
+import { pilgrimageFloor } from '../engine/steppedRoad';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
@@ -2617,17 +2617,21 @@ export class WalkGround {
     } : solid));
   }
 
+  cityFloor(x: number, z: number): number | null {
+    if (!hasChizkiyahuTunnel(this.era)) return null;
+    if (this.era === 'bayis_sheni' && z < 809.6) return pilgrimageFloor(x, z) ?? springApproach(x, z);
+    if (z < 424 && !(this.era === 'bayis_shlishi' && this.existingPlatform)) return springApproach(x, z);
+    const landing = shiloachLanding(x, z, this.era);
+    if (landing !== null || this.era === 'bayis_shlishi' || this.era === 'bayis_sheni') return landing;
+    const shelf = earlyBasinHeight(x, z);
+    return Number.isFinite(shelf) ? Math.max(shelf, terrainHeightAt(x, z)) : null;
+  }
+
   private baseFloor(x: number, z: number): number {
     const scale = this.amahMeters / BASE_AMAH_METERS;
     const ground = scale === 1 ? baseGround(x, z) : baseGround(this.worldX(x) / AMAH, z * scale) / scale;
-    const worldZ = z * this.amahMeters;
-    if (worldZ < COVER_START - 4 || worldZ > SHILOACH.z + 4.5 || !hasChizkiyahuTunnel(this.era)) return ground;
-    const worldX = this.worldX(x);
-    if (onShiloachLanding(worldX, worldZ, this.era)) return SHILOACH.bed / this.amahMeters;
-    if (worldZ <= SHILOACH.z && Math.abs(worldX - SHILOACH.x) < 8) {
-      return Math.max(ground, shiloachCoverHeight(worldX, worldZ) / this.amahMeters);
-    }
-    return ground;
+    const landing = this.cityFloor(this.worldX(x), z * this.amahMeters);
+    return landing === null ? ground : landing / this.amahMeters;
   }
 
   setShittah(options: Partial<ShittahOptions>): void {
@@ -2665,6 +2669,12 @@ export class WalkGround {
     if (Math.abs(x) > OUTER_WALK || z < -OUTER_WALK || z > OUTER_WALK_SOUTH) return true;
     const channel = this.channel(x, z, feet);
     if (channel) return channel.offset > TUNNEL_WALK_RADIUS + 1e-6;
+    const wz = z * this.amahMeters;
+    if (wz >= 423.35 && wz < 431.4 && hasChizkiyahuTunnel(this.era)
+        && !(this.era === 'bayis_shlishi' && this.existingPlatform)) {
+      const wx = this.worldX(x);
+      if (wx >= 144 && wx <= 152 && (Math.abs(wx - 148) > 0.72 || wz >= 424)) return true;
+    }
     const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + STEP;
     // Gently slim shoulder clearance inside the 1-amah Amah Traksin corridor (Yoma 5:1)
@@ -3896,7 +3906,8 @@ export class CinematicFlythrough {
     const surveyX = this.era === 'bayis_sheni' ? xAmos : cam.x / AMAH;
     const surveyZ = this.era === 'bayis_sheni' ? zAmos : cam.z / AMAH;
     const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
-    let floorY = terrainHeightAt(cam.x, cam.z);
+    let floorY = channel && channel.offset <= TUNNEL_WALK_RADIUS
+      ? channel.floor : this.ground.cityFloor(cam.x, cam.z) ?? terrainHeightAt(cam.x, cam.z);
     let inTunnel = false;
     // Check navigable Beis HaMoked / Beis HaTevilah underground tunnel BEFORE the |modelCam| <= 120.5 sacred-square clamp!
     const mokedTunnel = this.era === 'bayis_sheni' ? sheniMokedTunnelInfo(xAmos, zAmos, camYAmos) : null;

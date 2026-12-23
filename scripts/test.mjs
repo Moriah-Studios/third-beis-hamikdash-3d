@@ -297,16 +297,18 @@ async function checkRambamPass(vite) {
 async function checkChizkiyahuTunnel(vite) {
   const T = await import('three');
   const { WalkGround, chizkiyahuTunnelInfo } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
-  const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { terrainHeightAt, drawnTerrainHeightAt, inHillClearing } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { pilgrimageTreads } = await vite.ssrLoadModule('/src/engine/steppedRoad.ts');
   const { CHIZKIYAHU_TUNNEL_POINTS: path, GIHON, SHILOACH, OUTLETS, outletKey, stairRun, stairHeight,
-    TUNNEL_WALK_RADIUS, clampChannelCamera } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
+    CHANNEL_HALF, WATER_DEPTH, SPRING_LANDING, springSteps, SPRING_RIM, TUNNEL_WALK_RADIUS, clampChannelCamera } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
   const { buildChizkiyahuTunnel } = await vite.ssrLoadModule('/src/builders/chizkiyahuTunnel.ts');
   const { buildSubterraneanXray } = await vite.ssrLoadModule('/src/builders/subterraneanXray.ts');
   const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
   const tunnel = buildChizkiyahuTunnel(), xray = buildSubterraneanXray();
   const bridge = createTslSceneBridge({ skyUniforms: {} });
   const walk = new WalkGround();
-  const entrance = [148, terrainHeightAt(148, 423.7), 423.7];
+  const approach = [[148, SPRING_RIM, 420.3], ...springSteps.map(({z, y}) => [148, y, z + 0.16]),
+    [148, SPRING_LANDING, 423.7]];
   const stairs = Array.from({ length: GIHON.steps }, (_, i) =>
     [GIHON.x, stairHeight(i + 1), GIHON.entry + (i + 0.5) * stairRun]);
   const resources = new Set();
@@ -314,12 +316,51 @@ async function checkChizkiyahuTunnel(vite) {
     const length = path.reduce((d, p, i) => i ? d + new T.Vector3(...p).distanceTo(new T.Vector3(...path[i - 1])) : 0, 0);
     assert.ok(Math.abs(length - 533) < 0.01 && path.slice(1).every((p, i) => p[1] < path[i][1]));
     assert.deepEqual(path[0], [148, -85.9, 472]);
-    assert.ok(new T.Vector3(...path.at(-1)).distanceTo(new T.Vector3(-66, -86.2, 809.6)) < 1e-8);
+    assert.ok(new T.Vector3(...path.at(-1)).distanceTo(new T.Vector3(-66, -86.64, 809.6)) < 1e-8);
     const inscription = tunnel.group.getObjectByName('Shiloach inscription');
     assert.equal(inscription.userData.sourceId, 'shiloach_inscription');
     assert.ok(inscription.position.x > SHILOACH.x && SHILOACH.z - inscription.position.z === 7);
     assert.ok(inscription.material.map.isDataTexture && inscription.material.bumpMap.isDataTexture);
     assert.ok(new Set(inscription.material.map.image.data).size > 60);
+    assert.equal(inscription.geometry.type, 'PlaneGeometry', 'Only the inward face bears letters');
+    tunnel.group.updateMatrixWorld(true);
+    const vaults = tunnel.group.children.filter(o => o.name === 'Rock-cut vault');
+    assert.ok(vaults.length);
+    for (const z of [802.08, 802.6, 803.12]) for (const y of [1.02, 1.24, 1.46]) {
+      const ray = new T.Raycaster(new T.Vector3(-66, SHILOACH.bed + y, z), new T.Vector3(1, 0, 0));
+      const wall = ray.intersectObjects(vaults, false)[0], writing = ray.intersectObject(inscription, false)[0];
+      assert.ok(writing && wall && writing.distance > 0.64 && wall.distance > writing.distance
+        && wall.distance - writing.distance < 0.004, 'Inscription must lie flush in the recessed bedrock');
+    }
+    for (let x = 112; x <= 162; x++) for (let z = 388; z <= 440; z++) assert.ok(inHillClearing(x, z));
+    // Test the real, roughened cross sections AND the instances (a high
+    // extraneous box does not show up in a centre-line clearance test).
+    const v = new T.Vector3(), matrix = new T.Matrix4();
+    for (const [label, ground] of [['smooth', terrainHeightAt], ['fine', (x,z) => drawnTerrainHeightAt(x,z,false)],
+      ['coarse', (x,z) => drawnTerrainHeightAt(x,z,true)]]) {
+      let cover = Infinity, protrusion = -Infinity;
+      tunnel.group.traverse(mesh => {
+        // Only the open flume and the pavement IN the pool are above ground.
+        if (!mesh.isMesh || mesh.name === 'Shiloach outlet steps' || mesh.name === 'Shiloach runnel') return;
+        const position = mesh.geometry.attributes.position;
+        for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+          if (mesh.isInstancedMesh) mesh.getMatrixAt(i, matrix);
+          for (let j = 0; j < position.count; j++) {
+            v.fromBufferAttribute(position, j);
+            if (mesh.isInstancedMesh) v.applyMatrix4(matrix);
+            v.applyMatrix4(mesh.matrixWorld);
+            const clearance = ground(v.x, v.z) - v.y;
+            if (mesh.name === 'Rock-cut vault') cover = Math.min(cover, clearance);
+            const portal = (Math.abs(v.x - 148) <= 1 && v.z >= 423.99 && v.z <= 431)
+              || (Math.abs(v.x + 66) <= 1 && v.z >= 809 && v.z <= 809.601);
+            assert.ok(clearance >= (portal ? -0.35 : 0), label + ': ' + mesh.name + ' protrudes at ' + v.toArray());
+            protrusion = Math.max(protrusion, -clearance);
+          }
+        }
+      });
+      assert.ok(cover > 0.8, label + ' vault cover ' + cover);
+      console.log('  PASS  ' + label + ' minimum vault cover ' + cover.toFixed(6) + ' m, maximum protrusion ' + protrusion.toFixed(6) + ' m');
+    }
     const flow = tunnel.group.getObjectByName('Gihon water').material;
     assert.ok(flow.transparent && !flow.depthWrite);
     tunnel.update(1);
@@ -351,7 +392,22 @@ async function checkChizkiyahuTunnel(vite) {
       assert.equal(shown, active && era !== 'bayis_shlishi', era);
       assert.equal(!!chizkiyahuTunnelInfo(99, 550, era, -85), active);
       if (!active) continue;
-      const treads = OUTLETS[outletKey(era)].map(({ z, end, y }) => [-66, y, (z + end) / 2]);
+      const outlet = OUTLETS[outletKey(era)];
+      const treads = outlet.map(({ z, end, y }) => [-66, y, (z + end) / 2]);
+      // Both edges stay straight from the cut to the pool. Check every
+      // water station, including the drop to the last pool sill.
+      const channels = [];
+      tunnel.group.traverseVisible(o => { if (o.name === 'Shiloach runnel') channels.push(o); });
+      assert.equal(channels.length, 1);
+      const stream = channels[0].geometry.attributes.position;
+      assert.equal(stream.count, 2 * (outlet.length + 1));
+      for (let i = 0; i < stream.count; i++) {
+        const { z, y } = outlet[Math.floor(i / 2)] ?? { z: outlet.at(-1).end, y: outlet.at(-1).y };
+        assert.ok(Math.abs(stream.getX(i) - (SHILOACH.x + (i % 2 ? 1 : -1) * CHANNEL_HALF)) < 1e-5);
+        assert.ok(Math.abs(stream.getY(i) - y - WATER_DEPTH) < 1e-5 && Math.abs(stream.getZ(i) - z) < 0.0001);
+      }
+      if (era !== 'bayis_shlishi') assert.ok(Math.abs(stream.getY(stream.count - 1)
+        - (era === 'bayis_sheni' ? -89.8 : -87.6)) < 1e-5);
       for (const u of [0.48, 0.54, 0.576]) {
         walk.setAmahMeters(u);
         const feet = ([x, y, z]) => [walk.amosX(x), y / u, z / u];
@@ -368,7 +424,8 @@ async function checkChizkiyahuTunnel(vite) {
           }
           return next;
         };
-        const route = [entrance, ...stairs, ...path, ...treads];
+        const entry = era === 'bayis_shlishi' ? [[148, terrainHeightAt(148, 423.7), 423.7]] : approach;
+        const route = [...entry, ...stairs, ...path, ...treads];
         if (era === 'bayis_shlishi') {
           const z = OUTLETS.bayis_shlishi.at(-1).end + 0.25;
           route.push([-66, terrainHeightAt(-66, z), z]);
@@ -377,14 +434,23 @@ async function checkChizkiyahuTunnel(vite) {
           let at = feet(direction[0]);
           for (const p of direction) at = advance(at, p);
         }
-        // The west opening goes out onto the dry north coping and then to natural grade.
-        let at = feet(path.at(-1));
-        for (const p of [[-66, -86.2, 811.6], [-76, -86.2, 811.6], [-76, -86.2, 801.1],
-          [-76, terrainHeightAt(-76, 800.7), 800.7]]) at = advance(at, p);
+        // Two shallow rises onto the dry coping. Continue onto the
+        // actual pilgrimage paving wherever that street is present.
+        const dry = [path.at(-1), [-66, SHILOACH.bed, 811.6], [-66.7, -86.42, 811.6], [-68, SHILOACH.rim, 811.6]];
+        if (era === 'bayis_sheni') {
+          // At 57.6 cm the scaled Mount's south wall intersects the
+          // last bend (z < 303). Never walk through that retaining wall.
+          const road = pilgrimageTreads().filter(t => u !== 0.576 || t.mz >= 303);
+          dry.push([-96.4, SHILOACH.rim, 811.6], ...road.map(t => [t.mx, t.y, t.mz]));
+        }
+        for (const direction of [dry, dry.slice().reverse()]) {
+          let at = feet(direction[0]);
+          for (const p of direction) at = advance(at, p);
+        }
         const [x, y, z] = feet(path[Math.floor(path.length / 2)]);
         const spot = walk.stand(x, z, y + 1.62 / u);
         assert.ok(spot && Math.abs(spot[1] - y) < 1e-6 && walk.floor(x, z, 0) > y + 5 / u);
-        const slide = walk.step(feet([-66, -86.2, 803]), 3 / u, -1 / u);
+        const slide = walk.step(feet([-66, SHILOACH.bed, 803]), 3 / u, -1 / u);
         const wall = walk.channel(slide[0], slide[2], slide[1]);
         assert.ok(wall && Math.abs(wall.offset - TUNNEL_WALK_RADIUS) < 1e-6 && slide[2] * u < 802.1);
         const eye = new T.Vector3(-65.55, -80, 803);
@@ -2341,7 +2407,7 @@ async function checkPass18(vite) {
 
 async function checkPass19(vite) {
   console.log('\nPass #19 Jerusalem Basins/Walls/Road, Shittos/Doorways, Cameras, Actors & Distance Floor Z-Fighting');
-  const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { terrainHeightAt, drawnTerrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
   const { HERODIAN_WORLD_METERS, HERODIAN_SURVEY } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
   const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
   const { DEFAULT_SHITTAH, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -2382,117 +2448,33 @@ async function checkPass19(vite) {
   }
   console.log(`  PASS  0.000 m Mount anchor drift; Shiloach max=${shiloachMax.toFixed(2)} m, Struthion max=${struthionMax.toFixed(2)} m`);
 
-  // 2. Pilgrimage Road & Lower Plaza full-width terrain clearance (>= +0.25 m across left/center/right)
+  // 2. Pilgrimage Road & Lower Plaza full-width terrain clearance, including the curbs
   const jerusalemSrc = fs.readFileSync(path.join(ROOT, 'src/builders/jerusalemCity.ts'), 'utf8');
-  assert.ok(jerusalemSrc.includes('const minClear = pts === PILGRIMAGE_PATH ? 0.45 : 0;'), 'Pilgrimage Road must enforce minClear >= 0.45 m');
-  assert.ok(jerusalemSrc.includes('const pClear = 0.55;'), 'Lower Plaza must enforce pClear = 0.55 m');
-  const pathBlock = jerusalemSrc.match(/const PILGRIMAGE_PATH:[\s\S]*?\];/);
-  assert.ok(pathBlock, 'PILGRIMAGE_PATH array not found');
-  const roadPts = [...pathBlock[0].matchAll(/\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
-  assert.ok(roadPts.length >= 14, `Expected >= 14 explicit PILGRIMAGE_PATH pts, got ${roadPts.length}`);
-  const pSouth = roadPts[5], pNorth = roadPts[6];
-  let plazaSouthSample = -Infinity, plazaNorthSample = -Infinity;
-  for (let dx = -8; dx <= 8; dx += 2) {
-    plazaSouthSample = Math.max(plazaSouthSample, terrainHeightAt(pSouth[0] + dx, pSouth[1]));
-    plazaNorthSample = Math.max(plazaNorthSample, terrainHeightAt(pNorth[0] + dx, pNorth[1]));
-  }
-  let plazaLift = 0;
-  for (let k = 0; k <= 26; k++) {
-    const f = k / 26;
-    const sx = pSouth[0] + (pNorth[0] - pSouth[0]) * f;
-    const sz = pSouth[1] + (pNorth[1] - pSouth[1]) * f;
-    const baseY = plazaSouthSample + (plazaNorthSample - plazaSouthSample) * f + 0.55;
-    for (let dx = -8; dx <= 8; dx += 2) {
-      plazaLift = Math.max(plazaLift, terrainHeightAt(sx + dx, sz) + 0.55 - baseY);
+  // Probe the actual courses used by the builder, including the
+  // previously omitted last span, the mitres, the plaza and the curbs.
+  const { pilgrimageTreads, marketSide } = await vite.ssrLoadModule('/src/engine/steppedRoad.ts');
+  const road = pilgrimageTreads();
+  assert.ok(road.length > 200 && road[0].mz > 809 && road.at(-1).mz < 291 && road.some(t => t.plaza));
+  assert.ok(road[0].y >= -86.2 && road[0].y <= -85.95);
+  let minClear = Infinity;
+  for (const [i, t] of road.entries()) {
+    const { mx, mz, yaw, len, start, end, y, half } = t;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    if (i) {
+      const rise = y - road[i - 1].y;
+      assert.ok(rise >= 0 && rise <= 0.32, 'Irregular rise of ' + rise + ' m near ' + mz);
+    }
+    const offsets = Array.from({ length: 25 }, (_, j) => (j - 12) * (t.plaza ? 8 : half + 0.9) / 12);
+    if (marketSide(mz)) offsets.push(marketSide(mz) * 7.55, marketSide(mz) * 11.6);
+    for (const lateral of offsets) for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+      const u = (f - 0.5) * len + lateral * (start * (1 - f) + end * f);
+      const x = mx + u * c + lateral * s, z = mz - u * s + lateral * c;
+      const gap = y - Math.max(terrainHeightAt(x, z), drawnTerrainHeightAt(x, z, false), drawnTerrainHeightAt(x, z, true));
+      assert.ok(gap >= 0.45 - 1e-5, 'Tread ' + i + ' at ' + [x,z] + ' has only ' + gap + ' m clearance');
+      minClear = Math.min(minClear, gap);
     }
   }
-  const plazaSouthY = plazaSouthSample + 0.55 + plazaLift;
-  const plazaNorthY = plazaNorthSample + 0.55 + plazaLift;
-  for (let k = 0; k <= 26; k++) {
-    const f = k / 26;
-    const sx = pSouth[0] + (pNorth[0] - pSouth[0]) * f;
-    const sz = pSouth[1] + (pNorth[1] - pSouth[1]) * f;
-    const deckY = plazaSouthY + (plazaNorthY - plazaSouthY) * f;
-    for (const dx of [-8, 0, 8]) {
-      const clear = deckY - terrainHeightAt(sx + dx, sz);
-      assert.ok(clear >= 0.25, `Lower Plaza clearance at f=${f.toFixed(2)}, dx=${dx} must be >= +0.25 m (got ${clear.toFixed(2)} m)`);
-    }
-  }
-  // Verify Pilgrimage Road Shiloach north junction is pinned to prevent excavated-endpoint overshoot
-  assert.ok(
-    jerusalemSrc.includes('{ 0: rimY, 1: shiloachLandingY, 5: plazaSouthY, 6: plazaNorthY, 15: -70 * AMAH }'),
-    'Pilgrimage Road must pin index 1 (shiloachLandingY) so the excavated Shiloach rim cannot overshoot tread height',
-  );
-  {
-    const shiloachRim = -86.2;
-    const pClear = 0.55;
-    const minClear = 0.45;
-    const half = 8.6 / 2;
-    const sampleHalf = half + 0.9;
-    const [s1x, s1z] = roadPts[1];
-    const [s2x, s2z] = roadPts[2];
-    const s1Yaw = Math.atan2(s1z - s2z, s2x - s1x);
-    const s1Nx = Math.sin(s1Yaw), s1Nz = Math.cos(s1Yaw);
-    const shiloachLandingY = Math.max(
-      terrainHeightAt(s1x, s1z),
-      terrainHeightAt(s1x + s1Nx * sampleHalf, s1z + s1Nz * sampleHalf),
-      terrainHeightAt(s1x - s1Nx * sampleHalf, s1z - s1Nz * sampleHalf),
-    ) + pClear;
-    const fixed = { 0: shiloachRim, 1: shiloachLandingY };
-    let prevGy = null;
-    for (const s of [0, 1]) {
-      const [ax, az] = roadPts[s];
-      const [bx, bz] = roadPts[s + 1];
-      const dist = Math.hypot(bx - ax, bz - az);
-      const rise = Math.abs(fixed[s + 1] - fixed[s]);
-      const n = Math.max(1, Math.round(dist / 2.5), Number.isFinite(rise) ? Math.ceil(rise / 0.19) : 0);
-      const yaw = Math.atan2(az - bz, bx - ax);
-      const len = dist / n;
-      const nx = Math.sin(yaw), nz = Math.cos(yaw);
-      const tx = Math.cos(yaw), tz = -Math.sin(yaw);
-      const endpointMax = (ex, ez) => Math.max(
-        terrainHeightAt(ex, ez),
-        terrainHeightAt(ex + nx * sampleHalf, ez + nz * sampleHalf),
-        terrainHeightAt(ex - nx * sampleHalf, ez - nz * sampleHalf),
-      );
-      for (let i = 0; i < n; i++) {
-        const mx = ax + ((bx - ax) * (i + 0.5)) / n;
-        const mz = az + ((bz - az) * (i + 0.5)) / n;
-        const t = (i + 0.5) / n;
-        let treadTerrainMax = -Infinity;
-        for (const ds of [-len * 0.5, 0, len * 0.5]) {
-          for (const dw of [-sampleHalf, -half * 0.5, 0, half * 0.5, sampleHalf]) {
-            treadTerrainMax = Math.max(treadTerrainMax, terrainHeightAt(mx + tx * ds + nx * dw, mz + tz * ds + nz * dw));
-          }
-        }
-        const grade = treadTerrainMax + pClear;
-        const start = fixed[s], end = fixed[s + 1];
-        const rawGy = start !== undefined && end !== undefined
-          ? start + (end - start) * t
-          : grade + (start === undefined ? 0 : (start - endpointMax(ax, az) - pClear) * (1 - t))
-            + (end === undefined ? 0 : (end - endpointMax(bx, bz) - pClear) * t);
-        const gy = Math.max(rawGy, treadTerrainMax + minClear);
-        if (s === 0 && i === 0) {
-          assert.ok(
-            gy >= shiloachRim && gy <= shiloachRim + 0.25,
-            `First Pilgrimage Road tread off Shiloach coping must be in [${shiloachRim}, ${shiloachRim + 0.25}] m (got ${gy.toFixed(3)} m)`,
-          );
-        }
-        if (prevGy !== null) {
-          const dy = gy - prevGy;
-          assert.ok(
-            dy >= -0.01 && dy <= 0.45,
-            `Pilgrimage Road step at s=${s} i=${i} must rise smoothly in [-0.01, 0.45] m (got dy=${dy.toFixed(3)} m, ${prevGy.toFixed(3)} -> ${gy.toFixed(3)})`,
-          );
-        }
-        assert.ok(
-          gy - treadTerrainMax >= minClear - 1e-6,
-          `Pilgrimage Road clearance at s=${s} i=${i} must be >= ${minClear} m (got ${(gy - treadTerrainMax).toFixed(3)} m)`,
-        );
-        prevGy = gy;
-      }
-    }
-  }
+  console.log('  PASS  ' + road.length + ' treads clear both polar meshes, min ' + minClear.toFixed(6) + ' m');
   // Verify two-tier wall helpers & source tag exist (split south/west zones since Pass #35)
   assert.ok(
     jerusalemSrc.includes("{ parts: [outerWalls.south], source: 'jerusalem_city_walls_circuit' }")
@@ -2500,7 +2482,7 @@ async function checkPass19(vite) {
     'Excavated city walls missing source span in MergedCityMesh',
   );
   assert.ok(jerusalemSrc.includes("tagSource(estCityWalls, 'jerusalem_city_walls_circuit')"), 'Estimated city walls missing source tag');
-  console.log('  PASS  Pilgrimage Road & Lower Plaza full-width clearance >= +0.25 m & two-tier city wall tagging');
+  console.log('  PASS  Pilgrimage Road & Lower Plaza full-width clearance >= +0.45 m & two-tier city wall tagging');
 
   // 3. jerusalem_city_walls_circuit bilingual source card & pure Hebrew
   const wallCard = SOURCE_MAP.jerusalem_city_walls_circuit;
@@ -22735,16 +22717,45 @@ async function checkCityExpansionAcrossEras(vite) {
     ground.updateMatrixWorld(true);
     ground.material = new T.MeshBasicMaterial({ side: T.DoubleSide });
     const down = new T.Raycaster();
+    // The earlier dam has sloping ground under its approach instead of
+    // the open Herodian excavation. It must change even with both cuts open.
+    const dam = slopes.group.getObjectByName('Ir David slope to the dam');
+    for (const era of ['bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi']) {
+      slopes.setTunnelOpenings(true, era);
+      const early = era === 'bayis_rishon' || era === 'bayis_sheni_ezra';
+      assert.equal(dam.visible, early);
+      if (early) {
+        down.set(new T.Vector3(-66, 100, 830), new T.Vector3(0, -1, 0));
+        const y = down.intersectObject(dam, false)[0]?.point.y;
+        assert.ok(y < -87.36 && y > -88.5 && Math.abs(y - slopes.heightAt(-66, 830)) < 1e-4);
+      }
+    }
     // Cut the actual fine and coarse triangles, then restore the uncut terrain.
     for (const coarse of [true, false]) {
       slopes.setCoarse(coarse);
       for (const open of [true, false]) {
         slopes.setTunnelOpenings(open);
-        for (const [x, z] of [[148, 427], [-66, 759], [-66, 802]]) {
+        for (const [x, z] of [[148, 427], [-66, 809.73]]) {
           for (const dx of [0, -2, 2]) {
             down.set(new T.Vector3(x + dx, 100, z), new T.Vector3(0, -1, 0));
             assert.equal(down.intersectObject(ground, false).length > 0, !open || dx !== 0,
               `Terrain portal at ${x + dx},${z}, coarse=${coarse}, open=${open}`);
+          }
+        }
+        for (const z of [759, 770, 781, 798, 802, 807, 809.45]) {
+          down.set(new T.Vector3(-66, 100, z), new T.Vector3(0, -1, 0));
+          const hit = down.intersectObject(ground, false)[0];
+          assert.ok(hit && Math.abs(hit.point.y - drawnTerrainHeightAt(-66, z)) < 0.002,
+            'Missing or detached ground above the tunnel at ' + z);
+        }
+        if (open) for (const dx of [-0.42, 0, 0.42]) for (const eye of [0.5, 1.65]) {
+          for (const [a, b] of [
+            [[148, -58.2, 424.02], [148, -85.9, 472]],
+            [[-66, -86.62, 799], [-66, -86.64, 813]],
+          ]) {
+            const origin = new T.Vector3(...a), delta = new T.Vector3(...b).sub(origin);
+            const ray = new T.Raycaster(origin.add(new T.Vector3(dx, eye, 0)), delta.clone().normalize(), 0, delta.length());
+            assert.equal(ray.intersectObject(ground, false).length, 0, 'Terrain blocks a portal');
           }
         }
       }
@@ -22924,12 +22935,27 @@ async function checkCityExpansionAcrossEras(vite) {
       const meshes = cityMeshes(city);
       if (era.startsWith('bayis_')) {
         // A walk query cannot see a city wall footing or a house built over the outlet.
-        const { CHIZKIYAHU_TUNNEL_POINTS: route } = await load('/src/data/chizkiyahuTunnel.ts');
+        const { CHIZKIYAHU_TUNNEL_POINTS: route, OUTLETS, SPRING_RIM } = await load('/src/data/chizkiyahuTunnel.ts');
         const visible = [];
         city.group.traverseVisible(o => { if (o.isMesh && o.geometry.attributes.position) visible.push(o); });
+        const topAt = (x, z) => {
+          const ray = new T.Raycaster(new T.Vector3(x, -50, z), new T.Vector3(0, -1, 0));
+          return ray.intersectObjects(visible, false)[0]?.point.y;
+        };
+        for (const x of [145.5, 148, 150.5]) for (const z of [402, 410, 419.8]) {
+          const water = topAt(x, z);
+          assert.ok(Math.abs(water - (SPRING_RIM - 0.18)) < 0.001 && water > gradedTerrainHeightAt(x, z),
+            era + ' Gihon pool blocked or below grade at ' + [x, z, water]);
+        }
+        if (era === 'bayis_sheni') for (const {z, end, y} of OUTLETS.bayis_sheni) {
+          const mid = (z + end) / 2;
+          const surface = topAt(-66, mid);
+          assert.ok(surface > y && surface < y + 0.31, 'Paving crosses the runnel at ' + mid);
+          assert.ok(topAt(-65.2, mid) > surface, 'Missing recessed inlet kerb at ' + mid);
+        }
         for (const [from, to] of [
           [[148, -56.7, 423.9], [148, -84.25, 472]],
-          [[-66, -84.55, 770], [-66, -84.55, 814]],
+          [[-66, -84.97, 770], [-66, -84.99, 814]],
           ...[662, 697].map(i => [route[i - 2], route[i + 3]]
             .map(([x, y, z]) => [x, y + 1.5, z])),
         ]) for (const dx of [-0.27, 0, 0.27]) for (const [start, end] of [[from, to], [to, from]]) {

@@ -9,8 +9,8 @@
  * Determinism: the picture depends only on `elapsed`, the preset and the
  * camera, plus any weather transition requested by the caller.
  */
-import { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
-import { cutTunnelOpenings } from './tunnelOpenings';
+import { chizkiyahuTunnelInfo, EARLY_BASIN_X, EARLY_BASIN_Z, earlyBasinHeight } from '../data/chizkiyahuTunnel';
+import { cutTunnelOpenings, refinePoolRim, shiloachTerrain } from './tunnelOpenings';
 import { createAzarahDustMotes } from '../builders/ambientAvodahFx';
 import { SHARED_WEATHER } from '../materials/textures';
 import * as THREE from 'three';
@@ -135,7 +135,7 @@ export function nearWaterPath(x: number, z: number, radius: number, feetY?: numb
  * `buildJerusalemTerrain` adds `inMountExclusion` itself, so Har HaBayis stays clear whatever is passed here.
  */
 export function inHillClearing(x: number, z: number): boolean {
-  if (x >= 144 && x <= 153 && z >= 419 && z <= 435) return true;
+  if (x >= 112 && x <= 162 && z >= 388 && z <= 440) return true;
   // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
   if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
   if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
@@ -1255,6 +1255,10 @@ function rishonMoatCarveDelta(x: number, z: number): number {
 
 /** Ground height in metres at any point outside the platform. */
 export function terrainHeightAt(x: number, z: number): number {
+  return shiloachTerrain(x, z, terrainSample(x, z));
+}
+
+function terrainSample(x: number, z: number): number {
   // A rounded square distance, so the valleys wrap the corners of the platform.
   const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
   const base = rawNewBase(x, z);
@@ -1402,7 +1406,7 @@ function polarGridHeight(
     const aa = (a / TERRAIN_AROUND) * Math.PI * 2;
     const px = Math.cos(aa) * rr;
     const pz = Math.sin(aa) * rr;
-    return [px, applyRoadGrade(grade, px, pz), pz];
+    return [px, applyRoadGrade(grade, px, pz, terrainSample(px, pz)), pz];
   };
   // Matches the exact triangle split in buildJerusalemTerrain: (i0, i1, i2) and (i1, i3, i2) for both fine (1) and coarse (2) LODs.
   const triY = (a: [number, number, number], b: [number, number, number], c: [number, number, number]): number | null => {
@@ -1418,7 +1422,7 @@ function polarGridHeight(
     return triY(v00, v01, v10) ?? triY(v01, v11, v10);
   };
   // The rings are drawn as chords, up to 0.4 m inside of their circles. A point between the two lies in the next cell.
-  return cellY(ring) ?? (chords && ring + 2 * stride <= TERRAIN_RINGS ? cellY(ring + stride) : null) ?? applyRoadGrade(grade, x, z);
+  return shiloachTerrain(x, z, cellY(ring) ?? (chords && ring + 2 * stride <= TERRAIN_RINGS ? cellY(ring + stride) : null) ?? applyRoadGrade(grade, x, z));
 }
 
 /** Ground height in metres including the active Modern Jerusalem perimeter road embankment and coarse stride-2 LOD envelope (or pass `aerial` explicitly). */
@@ -1426,8 +1430,8 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
   const grade = aerial === undefined ? activeTerrainGrade : modernPerimeter(aerial);
   return Math.max(
     applyRoadGrade(grade, x, z),
-    polarGridHeight(grade, x, z, 1),
-    polarGridHeight(grade, x, z, 2),
+    polarGridHeight(grade, x, z, 1, true),
+    polarGridHeight(grade, x, z, 2, true),
   );
 }
 
@@ -1435,8 +1439,8 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
 let drawnGroundStride: 1 | 2 = 1;
 
 /** Height in metres of the ground as it is drawn now, for what must stand on it far from the Mount, where the grid is coarse. */
-export function drawnTerrainHeightAt(x: number, z: number): number {
-  return polarGridHeight(activeTerrainGrade, x, z, drawnGroundStride, true);
+export function drawnTerrainHeightAt(x: number, z: number, coarse = drawnGroundStride === 2): number {
+  return polarGridHeight(activeTerrainGrade, x, z, coarse ? 2 : 1, true);
 }
 
 /** Lowest terrain surface (m) across continuous `terrainHeightAt`, road grading, and both stride-1 (`q=high`) & stride-2 (`q=low`) polar grids. */
@@ -2108,7 +2112,7 @@ export interface JerusalemTerrain {
   setBroadWallClear(active: boolean): void;
   /** Carve the Givati rock-cut defensive moat into the terrain mesh strictly during Bayis Rishon. */
   setRishonMoatCarve(active: boolean): void;
-  setTunnelOpenings(active: boolean): void;
+  setTunnelOpenings(active: boolean, era?: TempleEraId): void;
   /**
    * Show the near Judean ground cover: `maquis-scrub` and `terrace-grass` (`visible`), and the slope
    * `karst-scarps` and `talus-scree` (`rocks`, default `visible`). All four start shown.
@@ -2140,7 +2144,7 @@ export function buildJerusalemTerrain(
   const around = TERRAIN_AROUND;
   const rings = TERRAIN_RINGS;
   const inner = TERRAIN_INNER;
-  const positions = new Float32Array(around * (rings + 1) * 3);
+  let positions = new Float32Array(around * (rings + 1) * 3);
   for (let r = 0, o = 0; r <= rings; r++) {
     const radius = inner * Math.pow(TERRAIN_RADIUS / inner, r / rings);
     for (let a = 0; a < around; a++) {
@@ -2148,7 +2152,7 @@ export function buildJerusalemTerrain(
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       positions[o++] = x;
-      positions[o++] = terrainHeightAt(x, z);
+      positions[o++] = terrainSample(x, z);
       positions[o++] = z;
     }
   }
@@ -2167,9 +2171,7 @@ export function buildJerusalemTerrain(
   const whole = new THREE.BufferGeometry();
   whole.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   whole.setIndex(new THREE.BufferAttribute(index, 1));
-  whole.computeVertexNormals();
   // Keep the original 48 visibility boxes, but gather their indices into one draw.
-  // The normals above came from the entire grid, including both sides of every seam.
   const dummyAerialTex = own(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1));
   dummyAerialTex.needsUpdate = true;
   const aerialUniforms: GroundAerialUniforms = {
@@ -2184,6 +2186,25 @@ export function buildJerusalemTerrain(
   ground.name = 'ground';
   ground.receiveShadow = true;
   group.add(ground);
+
+  // Only the small dam catchment exists in the earlier eras. Restore
+  // the shelf under the feeder, sharing the hillside material and LODs.
+  const shelf = own(new THREE.BufferGeometry());
+  const shelfVertices: number[] = [], shelfIndex: number[] = [];
+  const columns = EARLY_BASIN_X.length;
+  for (const z of EARLY_BASIN_Z) for (const x of EARLY_BASIN_X) {
+    const i = shelfVertices.length / 3;
+    shelfVertices.push(x, earlyBasinHeight(x, z), z);
+    if (i >= columns && i % columns) shelfIndex.push(i - columns - 1, i - 1, i, i, i - columns, i - columns - 1);
+  }
+  shelf.setAttribute('position', new THREE.Float32BufferAttribute(shelfVertices, 3));
+  shelf.setIndex(shelfIndex);
+  shelf.computeVertexNormals();
+  const earlierBasin = new THREE.Mesh(shelf, ground.material);
+  earlierBasin.name = 'Ir David slope to the dam';
+  earlierBasin.visible = false;
+  earlierBasin.userData.neverCastsShadow = true;
+  group.add(earlierBasin);
   const [tileA, tileR] = [24, 32];
   const tiles: Uint32Array[] = [];
   const coarseTiles: Uint32Array[] = [];
@@ -2221,14 +2242,17 @@ export function buildJerusalemTerrain(
       tileBounds.push({ box, spheres: [sphere] });
     }
   }
+  const originalCount = positions.length / 3;
+  positions = refinePoolRim(positions, [tiles, coarseTiles]);
   const cuts = cutTunnelOpenings(positions, tiles, coarseTiles);
-  const normals = new Float32Array(cuts.expanded.length);
-  normals.set(whole.getAttribute('normal').array);
-  cuts.refresh(normals);
   whole.setAttribute('position', new THREE.BufferAttribute(cuts.expanded, 3));
+  const normals = new Float32Array(cuts.expanded.length);
   whole.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   const capacity = cuts.tiles.reduce((n, tile) => n + tile.length, 0);
-  index = new Uint32Array(Math.max(index.length, capacity));
+  const coarseRim: number[] = [];
+  for (const tile of coarseTiles) for (const i of tile) if (i >= originalCount) coarseRim.push(i);
+  const normalCount = tiles.reduce((n, tile) => n + tile.length, coarseRim.length);
+  index = new Uint32Array(Math.max(normalCount, capacity));
   whole.setIndex(new THREE.BufferAttribute(index, 1));
   let openings = false;
   let coarseGround = false;
@@ -2277,17 +2301,20 @@ export function buildJerusalemTerrain(
     cuts.expanded.set(positions);
     cuts.refresh(cuts.expanded);
     whole.getAttribute('position').needsUpdate = true;
+    // Include both levels' new rim vertices in the normal calculation.
     // The immutable tile lists already contain every triangle.
     let offset = 0;
     for (const tile of tiles) {
       index.set(tile, offset);
       offset += tile.length;
     }
-    index.fill(0, offset);
+    index.set(coarseRim, offset);
+    index.fill(0, normalCount);
     whole.computeVertexNormals();
     cuts.refresh(normals);
     if (lastGroundLevels) compactGround(lastGroundLevels);
   };
+  rebuildGroundSurface();
   const setGrade = (next: typeof grade) => {
     if (grade === next) return;
     grade = next;
@@ -3000,6 +3027,7 @@ export function buildJerusalemTerrain(
       const road = grade?.nearest(x, z, 4.7);
       let h = grade && road ? road.height + grade.deck : gradedHeight(x, z);
       if (rishonMoatCarve) h -= rishonMoatCarveDelta(x, z);
+      if (earlierBasin.visible) h = Math.max(h, earlyBasinHeight(x, z));
       return h;
     },
     aerialUniforms,
@@ -3008,7 +3036,8 @@ export function buildJerusalemTerrain(
       broadWallClear.value = active ? 1 : 0;
     },
     setRishonMoatCarve,
-    setTunnelOpenings(active) {
+    setTunnelOpenings(active, era) {
+      earlierBasin.visible = active && (era === 'bayis_rishon' || era === 'bayis_sheni_ezra');
       if (openings === active) return;
       openings = active;
       if (lastGroundLevels) compactGround(lastGroundLevels);
