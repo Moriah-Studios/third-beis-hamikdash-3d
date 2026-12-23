@@ -52,6 +52,33 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     {
         return Pending.Num() != 0;
     }
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    int32 GetPendingLayerCount() const
+    {
+        return Pending.Num();
+    }
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    int32 GetWantedLayerCount() const
+    {
+        return Wanted.Num();
+    }
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    float GetImportProgress() const
+    {
+        if (Wanted.IsEmpty())
+        {
+            return Pending.IsEmpty() ? 1.f : 0.f;
+        }
+        int32 Done = 0;
+        for (const FString &Path : Wanted)
+        {
+            if (!Pending.Contains(Path) && MountedLayers.FindRef(Path).IsValid())
+            {
+                ++Done;
+            }
+        }
+        return FMath::Clamp(float(Done) / float(Wanted.Num()), 0.f, 1.f);
+    }
     virtual void Tick(float DeltaSeconds) override;
     UPROPERTY(BlueprintAssignable, Category = "Temple")
     FTempleChanged OnLayersChanged;
