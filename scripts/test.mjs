@@ -29065,7 +29065,7 @@ async function checkLazyHudDrawers(vite) {
 
   // 2. Wayland-safe viewport mouse capture, cursor delta, keyboard turning, and sub-stepped stair climbing.
   assert.ok(
-    uePawnCpp.includes('DoesWidgetHaveMouseCapture') && uePawnCpp.includes('GetGameViewportWidget')
+    uePawnCpp.includes('ViewportWidget->HasMouseCapture()') && uePawnCpp.includes('GetGameViewportWidget')
       && uePawnCpp.includes('GetCursorPos') && uePawnCpp.includes('STemplePackOverlay')
       && uePawnCpp.includes('EKeys::PageUp') && uePawnCpp.includes('EKeys::PageDown'),
     'TempleExplorerPawn.cpp must exclude viewport capture, read Slate cursor pos, and bind keyboard turning',

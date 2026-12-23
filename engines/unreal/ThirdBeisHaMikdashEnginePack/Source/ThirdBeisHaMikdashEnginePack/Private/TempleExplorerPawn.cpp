@@ -143,7 +143,7 @@ void ATempleExplorerPawn::Tick(float Dt)
         if (UGameViewportClient* GVC = World->GetGameViewport())
             ViewportWidget = GVC->GetGameViewportWidget();
     const bool bViewportCaptured = bSlate && ViewportWidget.IsValid()
-        && FSlateApplication::Get().DoesWidgetHaveMouseCapture(ViewportWidget);
+        && ViewportWidget->HasMouseCapture();
     // SViewport captures the mouse itself on click; only treat non-viewport captors (menus/sliders) as UI capture.
     bool bUiCapture = !VR && bSlate && FSlateApplication::Get().HasAnyMouseCaptor() && !bViewportCaptured;
     if (!bUiCapture && !VR && bSlate && !bDragging && !bPanning)
