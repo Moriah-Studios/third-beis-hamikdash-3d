@@ -519,78 +519,163 @@ export async function loginAccount(email: string, password: string): Promise<Api
   return res;
 }
 
-type GooglePopupResult = { ok: boolean; fallback?: boolean; error?: string };
-let activeGooglePopup: Window | null = null;
+type GooglePopupResult = { ok: boolean; fallback?: boolean; redirect?: string; error?: string };
+type GoogleMode = 'login' | 'link';
+interface GoogleAttempt {
+  id: string;
+  mode: GoogleMode;
+  popup: Window;
+  finish(result: GooglePopupResult): void;
+  cancel(): void;
+}
 
-/** Open in the click gesture. The anchor can still navigate if the browser refused the popup. */
+const GOOGLE_TIMEOUT = 600_000;
+let activeGoogle: GoogleAttempt | null = null;
+let googleChannel: BroadcastChannel | undefined;
+const detached = new Map<string, { mode: GoogleMode; expires: number }>();
+
+export function focusGooglePopup(): boolean {
+  if (!activeGoogle) return false;
+  try { activeGoogle.popup.focus(); } catch { /* Browser isolation can detach this handle. */ }
+  return true;
+}
+
+export function cancelGooglePopup(): void {
+  activeGoogle?.cancel();
+}
+
+export function disposeGoogleSignIn(): void {
+  cancelGooglePopup();
+  googleChannel?.close();
+  googleChannel = undefined;
+  detached.clear();
+  window.removeEventListener('pagehide', disposeGoogleSignIn);
+}
+
+const refreshAfterGoogle = () => initAccountSession({ loadData: true, applyRemotePrefs: false });
+
+function receiveGoogle({ data }: MessageEvent): void {
+  if (data?.type !== 'mikdash-auth-complete' || typeof data.ok !== 'boolean') return;
+  if (activeGoogle && data.attemptId === activeGoogle.id && data.mode === activeGoogle.mode) {
+    activeGoogle.finish(data.ok ? { ok: true } : { ok: false, error: typeof data.error === 'string' ? data.error : 'oauth_failed' });
+    return;
+  }
+  // A provider's COOP can make a still-open popup look closed. Only accept a
+  // late result for a transaction that this tab actually started.
+  const pending = detached.get(data.attemptId);
+  if (!pending || pending.mode !== data.mode) return;
+  detached.delete(data.attemptId);
+  if (pending.expires > Date.now() && data.ok) void refreshAfterGoogle();
+}
+
+function listenForGoogle(): void {
+  if (googleChannel) return;
+  try {
+    googleChannel = new window.BroadcastChannel('mikdash-auth');
+    googleChannel.onmessage = receiveGoogle;
+    window.addEventListener('pagehide', disposeGoogleSignIn);
+  } catch { /* The same-origin opener still works without BroadcastChannel. */ }
+}
+
+export async function unlinkGoogle(currentPassword: string): Promise<GooglePopupResult> {
+  const res = await apiJson('/auth/google/unlink', { method: 'POST', body: JSON.stringify({ currentPassword }) });
+  if (!res.ok) return { ok: false, error: res.error };
+  const current = await refreshAfterGoogle();
+  return current.user && !current.user.hasGoogle ? { ok: true } : { ok: false, error: lastAccountError() ?? 'not_authenticated' };
+}
+
+/** Open in the click gesture. For links, reserve the window while the Worker checks the current password. */
 export async function startWebGooglePopup(
-  { mode = 'login', emailConsent, signal }: { mode?: 'login' | 'link'; emailConsent?: boolean; signal?: AbortSignal } = {},
+  { mode = 'login', emailConsent, signal, currentPassword, lang = 'en' }: {
+    mode?: GoogleMode; emailConsent?: boolean; signal?: AbortSignal; currentPassword?: string; lang?: Lang;
+  } = {},
   onOpened?: () => void,
 ): Promise<GooglePopupResult> {
-  if (activeGooglePopup) {
+  if (focusGooglePopup()) {
     onOpened?.();
-    activeGooglePopup.focus();
     return { ok: false, error: 'oauth_cancelled' };
   }
-  const query = new URLSearchParams({ popup: '1', mode });
+  const attemptId = randomText();
+  const query = new URLSearchParams({ popup: '1', mode, attemptId, lang });
   if (emailConsent && mode === 'login') query.set('email_consent', '1');
+  const target = `/auth/google/login?${query}`;
+  const authorize = () => apiJson('/auth/google/link-auth', {
+    method: 'POST', body: JSON.stringify({ currentPassword, attemptId }), signal,
+  });
   const left = Math.round((window.screenX || 0) + (window.innerWidth - 500) / 2);
   const top = Math.round((window.screenY || 0) + (window.innerHeight - 640) / 2);
   let popup: Window | null;
   try {
-    popup = window.open(`/auth/google/login?${query}`, '_blank', `popup=yes,width=500,height=640,left=${left},top=${top}`);
+    popup = window.open(mode === 'link' ? 'about:blank' : target, '_blank', `popup=yes,width=500,height=640,left=${left},top=${top}`);
   } catch {
     popup = null;
   }
-  if (!popup) return { ok: false, fallback: true };
+  if (!popup || popup.closed) {
+    if (mode === 'login') return { ok: false, fallback: true };
+    const auth = await authorize();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    query.delete('popup');
+    query.set('next', window.location.pathname + window.location.search);
+    return { ok: false, fallback: true, redirect: `/auth/google/login?${query}` };
+  }
   onOpened?.();
-  activeGooglePopup = popup;
+  listenForGoogle();
   const originalUser = snapshot.user?.id;
+  const expires = Date.now() + GOOGLE_TIMEOUT;
+  for (const [id, pending] of detached) if (pending.expires <= Date.now()) detached.delete(id);
   const result = await new Promise<GooglePopupResult>((resolve) => {
-    let channel: BroadcastChannel | undefined;
     let grace: number | undefined;
     const finish = (answer: GooglePopupResult): void => {
+      if (activeGoogle?.id !== attemptId) return;
       window.clearInterval(poll);
       window.clearTimeout(grace);
       window.clearTimeout(deadline);
       window.removeEventListener('message', fromPopup);
       window.removeEventListener('pagehide', cancel);
       signal?.removeEventListener('abort', cancel);
-      channel?.close();
-      activeGooglePopup = null;
+      activeGoogle = null;
       resolve(answer);
     };
     const cancel = (): void => {
       finish({ ok: false, error: 'oauth_cancelled' });
       try { popup.close(); } catch { /* The browser may have detached the popup. */ }
     };
-    const receive = ({ data }: MessageEvent): void => {
-      if (data?.type !== 'mikdash-auth-complete' || data.mode !== mode || typeof data.ok !== 'boolean') return;
-      finish(data.ok ? { ok: true } : { ok: false, error: typeof data.error === 'string' ? data.error : 'oauth_failed' });
-    };
     const fromPopup = (event: MessageEvent): void => {
-      if (event.origin === window.location.origin && event.source === popup) receive(event);
+      if (event.origin === window.location.origin && event.source === popup) receiveGoogle(event);
     };
-    try {
-      channel = new window.BroadcastChannel('mikdash-auth');
-      channel.onmessage = receive;
-    } catch { /* The opener still works in browsers without BroadcastChannel. */ }
+    const checkClosed = async () => {
+      const me = await apiJson<{ signedIn: boolean; user: AccountUser | null }>('/auth/me');
+      if (activeGoogle?.id !== attemptId) return;
+      if (me.ok && me.signedIn && me.user && (mode === 'login' ? me.user.id !== originalUser : me.user.id === originalUser && me.user.hasGoogle)) {
+        finish({ ok: true });
+      } else {
+        if (googleChannel) detached.set(attemptId, { mode, expires });
+        finish({ ok: false, error: 'oauth_cancelled' });
+      }
+    };
+    activeGoogle = { popup, id: attemptId, mode, finish, cancel };
     window.addEventListener('message', fromPopup);
     window.addEventListener('pagehide', cancel);
-    const deadline = window.setTimeout(cancel, 600_000); // Lifetime of the signed OAuth transaction.
+    const deadline = window.setTimeout(cancel, GOOGLE_TIMEOUT);
     const poll = window.setInterval(() => {
-      // Cross-origin isolation can detach the window while Google still has focus.
-      // On return, leave time for a final queued message before treating a close as cancellation.
       if (popup.closed && document.hasFocus?.() !== false && grace === undefined) {
-        grace = window.setTimeout(cancel, 500);
+        grace = window.setTimeout(() => { void checkClosed(); }, 500);
       }
     }, 250);
-    if (signal?.aborted) cancel();
-    else signal?.addEventListener('abort', cancel);
+    if (signal?.aborted) { cancel(); return; }
+    signal?.addEventListener('abort', cancel);
+    if (mode === 'link') void authorize().then((auth) => {
+      if (activeGoogle?.id !== attemptId) return;
+      if (auth.ok) {
+        try { popup.location.replace(target); return; } catch { /* Closed before authorization. */ }
+      }
+      finish({ ok: false, error: auth.ok ? 'oauth_cancelled' : auth.error });
+      popup.close();
+    });
   });
   if (!result.ok) return result;
-  // The message carries no identity. Only the HttpOnly session can supply one.
-  const current = await initAccountSession({ loadData: true, applyRemotePrefs: false });
+  // Messages carry no identity. Only the HttpOnly session can supply one.
+  const current = await refreshAfterGoogle();
   if (current.status === 'unavailable') return { ok: false, error: lastAccountError() ?? 'network_error' };
   if (!current.user || (mode === 'link' && (current.user.id !== originalUser || !current.user.hasGoogle))) {
     return { ok: false, error: 'not_authenticated' };
@@ -700,7 +785,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
     body: JSON.stringify({ currentPassword, newPassword }),
   });
   if (res.ok) {
-    setSnapshot({ mustChangePassword: false });
+    setSnapshot({ mustChangePassword: false, hasPassword: true });
     await refreshAccountData(false);
   }
   return res;

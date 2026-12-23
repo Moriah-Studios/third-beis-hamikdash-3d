@@ -31,6 +31,9 @@ import {
   shareMyTour,
   startNativeGoogleSignIn,
   startWebGooglePopup,
+  cancelGooglePopup,
+  focusGooglePopup,
+  unlinkGoogle,
   subscribeAccount,
   syncPassportNow,
   updateAccountProfile,
@@ -79,13 +82,21 @@ const WORDS = {
     en: 'Link Google Account', he: 'קישור חשבון גוגל', yi: 'פאַרבינדן אַ גוגל־קאָנטע',
     fr: 'Associer un compte Google', ru: 'Привязать аккаунт Google', es: 'Vincular cuenta de Google',
   },
+  unlinkGoogle: {
+    en: 'Unlink Google', he: 'ניתוק חשבון גוגל', yi: 'אָפּטרענען גוגל',
+    fr: 'Dissocier Google', ru: 'Отвязать Google', es: 'Desvincular Google',
+  },
+  googleUnlinked: {
+    en: 'Google account unlinked.', he: 'חשבון גוגל נותק.', yi: 'די גוגל־קאָנטע איז אָפּגעטרענט.',
+    fr: 'Compte Google dissocié.', ru: 'Аккаунт Google отвязан.', es: 'Cuenta de Google desvinculada.',
+  },
+  keepGoogle: {
+    en: 'You need a password before you can unlink Google.', he: 'כדי לנתק את חשבון גוגל יש להגדיר קודם סיסמה.', yi: 'איר דאַרפט פריער באַשטימען אַ פּאַסוואָרד כּדי אָפּצוטרענען גוגל.',
+    fr: 'Définissez un mot de passe avant de dissocier Google.', ru: 'Для отвязки Google сначала задайте пароль.', es: 'Cree una contraseña antes de desvincular Google.',
+  },
   googleConnected: {
     en: 'Google connected', he: 'חשבון גוגל מקושר', yi: 'גוגל איז פאַרבונדן',
     fr: 'Compte Google associé', ru: 'Аккаунт Google привязан', es: 'Cuenta de Google vinculada',
-  },
-  googleLinked: {
-    en: 'Google account linked.', he: 'חשבון גוגל קושר בהצלחה.', yi: 'די גוגל־קאָנטע איז איצט פאַרבונדן.',
-    fr: 'Votre compte Google a été associé.', ru: 'Аккаунт Google успешно привязан.', es: 'Se ha vinculado la cuenta de Google.',
   },
   linkOnWeb: {
     en: 'To link Google, sign in to this account on the website and open Account & Sync.',
@@ -123,12 +134,12 @@ const WORDS = {
   guestNote: { en: 'Everything works without an account. Sign in only to save custom tours, views, Shittah presets, and sync your Learning Passport across devices.', he: 'הכול פתוח גם ללא חשבון. הכניסה מיועדת לשמירת סיורים אישיים, מבטים, ערכות שיטות וסנכרון ספר המסעות בין מכשירים.', yi: 'אַלץ אַרבעט אויך אָן אַ קאָנטע. גייט נאָר אַריין צו האַלטן אייגענע שפּאַצירן, בליקן, שיטות־סעטס און דעם לימוד־פּאַספּאָרט.', fr: 'Tout reste accessible sans compte. Connectez-vous seulement pour enregistrer vos visites, vues et profils de Shittos, et synchroniser votre passeport d’apprentissage entre appareils.', ru: 'Всё доступно и без аккаунта. Вход нужен только для сохранения экскурсий, видов и наборов мнений и для синхронизации учебного паспорта между устройствами.', es: 'Todo funciona sin cuenta. Inicie sesión solo para guardar recorridos, vistas y perfiles de Shittos, y sincronizar su pasaporte de aprendizaje entre dispositivos.' },
   verifyBanner: { en: 'Verify your email to enable unlisted share links for your custom tours.', he: 'אמתו את הדוא״ל כדי להפעיל קישורי שיתוף לסיורים האישיים שלכם.', yi: 'באַשטעטיגט אייער אימעיל כדי צו קענען טיילן לינקס פון אייערע שפּאַצירן.', fr: 'Vérifiez votre e-mail pour activer les liens de partage de vos visites personnalisées.', ru: 'Подтвердите почту, чтобы создавать ссылки на свои экскурсии.', es: 'Verifique su correo para poder crear enlaces para compartir sus recorridos.' },
   verifyGoogleWarn: {
-    en: 'Before signing in with Google, verify your email or link Google in Account & Sync. Otherwise, signing in with Google using this email will erase your saved data.',
-    he: 'לפני כניסה עם גוגל, אמתו את הדוא״ל או קשרו את חשבון גוגל תחת ״חשבון וסנכרון״. אחרת כניסה עם גוגל באותה כתובת תמחק את הנתונים ששמרתם.',
-    yi: 'איידער איר גייט אַריין מיט גוגל, באַשטעטיגט דעם אימעיל אָדער פאַרבינדט גוגל אונטער ״קאָנטע און סינק״. אַנדערש וועט אַריינגיין מיט גוגל מיט דעם אימעיל אויסמעקן אַלץ וואָס איר האָט געהאַלטן.',
-    fr: 'Avant de vous connecter avec Google, vérifiez votre adresse ou associez Google dans « Compte et synchro ». Sinon, la connexion avec Google à cette adresse effacera vos données.',
-    ru: 'Перед входом через Google подтвердите почту или привяжите Google в разделе «Аккаунт и синхронизация». Иначе вход через Google с этой почтой удалит ваши данные.',
-    es: 'Antes de entrar con Google, verifique su correo o vincule Google en «Cuenta y sincronización». De lo contrario, entrar con Google con ese correo borrará sus datos guardados.',
+    en: 'Verify your email before signing in with Google to keep your saved data. Until then, you can only link a Google account with this same email.',
+    he: 'כדי לשמור על הנתונים שלכם, אמתו את כתובת הדואר לפני הכניסה עם גוגל. עד אז אפשר לקשר רק חשבון גוגל עם אותה כתובת.',
+    yi: 'כדי צו היטן אייערע דאַטן, באַשטעטיקט אייער אימעיל איידער איר גייט אַריין מיט גוגל. ביז דעמאָלט קענט איר בלויז פאַרבינדן אַ גוגל־קאָנטע מיט דער זעלבער אַדרעס.',
+    fr: 'Pour conserver vos données, vérifiez votre adresse avant de vous connecter avec Google. D’ici là, seul un compte Google avec la même adresse peut être associé.',
+    ru: 'Чтобы сохранить данные, подтвердите почту перед входом через Google. До этого можно привязать только аккаунт Google с тем же адресом.',
+    es: 'Para conservar sus datos, verifique el correo antes de entrar con Google. Hasta entonces solo puede vincular una cuenta de Google con la misma dirección.',
   },
   resendVerify: { en: 'Resend email', he: 'שליחה חוזרת', yi: 'שיקן נאָכאַמאָל', fr: 'Renvoyer', ru: 'Отправить ещё раз', es: 'Reenviar correo' },
   verifySent: { en: 'Verification email sent. Check your inbox.', he: 'דוא״ל אימות נשלח. בדקו את תיבת הדואר.', yi: 'מען האָט געשיקט דעם אימעיל. קוקט אינעם אינבאָקס.', fr: 'E-mail de vérification envoyé. Consultez votre boîte de réception.', ru: 'Письмо с подтверждением отправлено. Проверьте входящие.', es: 'Correo de verificación enviado. Revise su bandeja de entrada.' },
@@ -211,12 +222,12 @@ const WORDS = {
     es: 'Recibir actualizaciones ocasionales por correo',
   },
   emailPrefsHint: {
-    en: 'Essential account security emails (like password resets) are sent only when requested.',
-    he: 'הודעות אבטחה חיוניות לחשבון (כגון איפוס סיסמה) נשלחות רק על פי בקשתכם.',
-    yi: 'וויכטיגע זיכערקייטס־אימעילס (ווי בייטן אַ פּאַסוואָרד) ווערן געשיקט נאָר ווען איר בעט.',
-    fr: 'Les e-mails de sécurité essentiels sont envoyés uniquement sur demande.',
-    ru: 'Обязательные письма безопасности (например, сброс пароля) отправляются только по запросу.',
-    es: 'Los correos esenciales de seguridad solo se envían cuando los solicita.',
+    en: 'You’ll still receive security emails, including password resets and notices when Google is linked or unlinked.',
+    he: 'הודעות אבטחה יישלחו גם אם תבטלו את העדכונים, כולל איפוס סיסמה וקישור או ניתוק של חשבון גוגל.',
+    yi: 'איר וועט ווייטער באַקומען זיכערקייטס־אימעילס וועגן בייטן דעם פּאַסוואָרד און פאַרבינדן אָדער אָפּטרענען אַ גוגל־קאָנטע.',
+    fr: 'Vous recevrez toujours les e-mails de sécurité, notamment pour la réinitialisation du mot de passe et l’association ou la dissociation de Google.',
+    ru: 'Письма безопасности о сбросе пароля, привязке или отвязке Google будут приходить независимо от этой настройки.',
+    es: 'Seguirá recibiendo correos de seguridad al restablecer la contraseña o al vincular o desvincular Google.',
   },
   privacyPolicy: { en: 'Privacy Policy', he: 'מדיניות הפרטיות', yi: 'פּריוואַטקייט־פּאָליטיק', fr: 'Politique de confidentialité', ru: 'Политика конфиденциальности', es: 'Política de privacidad' },
   terms: { en: 'Terms of Service', he: 'תנאי השימוש', yi: 'באַדינגונגען פון ניצן', fr: 'Conditions d’utilisation', ru: 'Условия использования', es: 'Términos del servicio' },
@@ -225,7 +236,6 @@ const WORDS = {
   titleForgot: { en: 'Forgot your password?', he: 'איפוס סיסמה', yi: 'פאַרגעסן דעם פּאַסוואָרד', fr: 'Mot de passe oublié', ru: 'Восстановление пароля', es: 'Recuperar contraseña' },
   titleReset: { en: 'Choose a new password', he: 'בחירת סיסמה חדשה', yi: 'אויסקלויבן אַ נייעם פּאַסוואָרד', fr: 'Choisir un nouveau mot de passe', ru: 'Новый пароль', es: 'Elegir una nueva contraseña' },
   backToAccount: { en: 'Back to My Account', he: 'חזרה לחשבון שלי', yi: 'צוריק צו מיין קאָנטע', fr: 'Retour à mon compte', ru: 'Назад в мой аккаунт', es: 'Volver a mi cuenta' },
-  cancel: { en: 'Cancel', he: 'ביטול', yi: 'אָפּרופן', fr: 'Annuler', ru: 'Отмена', es: 'Cancelar' },
   titleNeeded: { en: 'Enter a name first.', he: 'הקלידו תחילה שם.', yi: 'שרייבט צוערשט אַ נאָמען.', fr: 'Saisissez d’abord un nom.', ru: 'Сначала введите название.', es: 'Escriba primero un nombre.' },
   linkManual: { en: 'The link is ready, but this browser did not copy it. Copy it from the box below the tour.', he: 'הקישור מוכן, אך הדפדפן לא העתיק אותו. העתיקו אותו מן התיבה שמתחת לסיור.', yi: 'דער לינק איז גרייט, אָבער דער בראַוזער האָט אים ניט קאָפּירט. קאָפּירט אים פונעם קעסטל אונטערן שפּאַציר.', fr: 'Le lien est prêt, mais ce navigateur ne l’a pas copié. Copiez-le dans le champ sous la visite.', ru: 'Ссылка готова, но браузер её не скопировал. Скопируйте её из поля под экскурсией.', es: 'El enlace está listo, pero este navegador no lo copió. Cópielo del recuadro debajo del recorrido.' },
   linkBox: { en: 'Share link', he: 'קישור לשיתוף', yi: 'שער־לינק', fr: 'Lien de partage', ru: 'Ссылка для обмена', es: 'Enlace para compartir' },
@@ -333,7 +343,19 @@ export function createAccountModal(
   const alertEl = el('p', { class: 'acct-banner acct-message', 'data-kind': 'error', id: 'acct-error', role: 'alert' });
   const statusEl = el('p', { class: 'acct-banner acct-message', 'data-kind': 'ok', id: 'acct-status', role: 'status' });
   const body = el('div', { class: 'acct-body', id: 'acct-panel' });
-  dialog.append(head, tabsEl, alertEl, statusEl, body);
+  const waitingText = el('span', { role: 'status', 'aria-live': 'polite' });
+  const cancelPopup = el('button', { type: 'button', class: 'acct-btn', id: 'acct-google-cancel', onclick: cancelGooglePopup });
+  const waiting = el('div', { class: 'acct-google-wait', hidden: true }, waitingText, cancelPopup);
+  const showWaiting = (pending: boolean): void => {
+    const form = byId('acct-google-form');
+    if (pending && form?.contains(document.activeElement)) byId('acct-google-link')?.focus({ preventScroll: true });
+    if (form) form.hidden = pending;
+    waiting.hidden = !pending;
+    waitingText.textContent = pending ? t('googleWaiting') : '';
+    cancelPopup.textContent = t('cancel');
+    if (!pending && document.activeElement === cancelPopup) (byId('acct-google') ?? byId('acct-google-confirm'))?.focus();
+  };
+  dialog.append(head, tabsEl, alertEl, statusEl, waiting, body);
   backdrop.append(dialog);
   container.append(backdrop);
 
@@ -388,7 +410,7 @@ export function createAccountModal(
 
   /** One request at a time. A second press while the first is running does nothing. */
   const run = async (work: () => Promise<void>): Promise<void> => {
-    if (busy) return;
+    if (busy) { if (!waiting.hidden) focusGooglePopup(); return; }
     busy = true;
     dialog.dataset.busy = 'true';
     clearMessages();
@@ -596,9 +618,9 @@ export function createAccountModal(
     question = { key, from, ...(sharedAs ? { sharedAs } : {}) };
     clearMessages();
     render();
-    // Start on the harmless answer.
-    scrollIntoContainer(byId('acct-question-no'), body, { block: 'nearest', pad: 14 });
-    byId('acct-question-no')?.focus({ preventScroll: true });
+    const first = byId('acct-google-password') ?? byId('acct-question-no');
+    scrollIntoContainer(first, body, { block: 'nearest', pad: 14 });
+    first?.focus({ preventScroll: true });
   };
 
   const cancelQuestion = (): void => {
@@ -634,6 +656,10 @@ export function createAccountModal(
   /** The item a question was about can disappear in a refresh. */
   const dropStaleQuestion = (snap: AccountSnapshot): void => {
     if (!question) return;
+    if (question.key.startsWith('google-')) {
+      if (!snap.providers.google || !snap.hasPassword || question.key !== (snap.user?.hasGoogle ? 'google-unlink' : 'google-link')) question = null;
+      return;
+    }
     const id = question.key.slice(question.key.indexOf(':') + 1);
     if (![...snap.tours, ...snap.bookmarks, ...snap.presets].some((item) => item.id === id)) question = null;
   };
@@ -696,7 +722,8 @@ export function createAccountModal(
     ev.stopPropagation();
     if (ev.key === 'Escape') {
       ev.preventDefault();
-      if (question) cancelQuestion();
+      if (!waiting.hidden) cancelGooglePopup();
+      else if (question) cancelQuestion();
       else close();
       return;
     }
@@ -874,6 +901,7 @@ export function createAccountModal(
             describedBy: 'acct-google-note',
             signal: popupLifetime.signal,
             run,
+            onWaiting: showWaiting,
             onError: (code) => setError(errorText(code)),
             onNative: () => { void run(async () => { if (!(await startNativeGoogleSignIn())) setError(errorText('oauth_failed')); }); },
           }),
@@ -1188,16 +1216,57 @@ export function createAccountModal(
     setOk(t('signedOutOk'));
   };
 
-  const linkGoogle = async (): Promise<void> => {
-    if (isNativeApp()) { setOk(t('linkOnWeb')); return; }
+  const changeGoogle = async (unlink: boolean): Promise<void> => {
     const { signal } = popupLifetime;
-    const result = await startWebGooglePopup({ mode: 'link', signal });
+    const currentPassword = valueOf('acct-google-password');
+    const pending = unlink ? unlinkGoogle(currentPassword) : startWebGooglePopup({ mode: 'link', currentPassword, signal, lang });
+    empty('acct-google-password');
+    if (!unlink) showWaiting(true);
+    const result = await pending;
+    if (!unlink) showWaiting(false);
     if (signal.aborted) return;
-    if (result.fallback) {
-      const next = window.location.pathname + window.location.search;
-      window.location.assign(`/auth/google/login?mode=link&next=${encodeURIComponent(next)}`);
-    } else if (result.ok) setOk(t('googleLinked'));
-    else if (result.error !== 'oauth_cancelled') setError(errorText(result.error));
+    if (result.fallback && result.redirect) {
+      window.location.assign(result.redirect);
+    } else if (result.ok) {
+      question = null;
+      const message = t(unlink ? 'googleUnlinked' : 'googleLinked');
+      setOk(message);
+      callbacks.onToast(message);
+      if (document.activeElement === byId('acct-modal-title')) byId('acct-google-link')?.focus();
+    } else if (result.error !== 'oauth_cancelled') {
+      failWith(result.error ?? 'oauth_failed', { invalid_current_password: 'acct-google-password' });
+    }
+  };
+
+  const googleControls = (snap: AccountSnapshot): HTMLElement => {
+    const linked = Boolean(snap.user?.hasGoogle);
+    const action = t(linked ? 'unlinkGoogle' : 'linkGoogle');
+    const id = linked ? 'acct-google-unlink' : 'acct-google-link';
+    const confirm = () => {
+      if (focusGooglePopup() || busy) return;
+      if (!linked && isNativeApp()) { setOk(t('linkOnWeb')); return; }
+      ask(linked ? 'google-unlink' : 'google-link', id);
+    };
+    return el('div', { class: 'acct-google-access' },
+      linked ? el('div', { class: 'acct-row' },
+        el('span', { id: 'acct-google-link', class: 'acct-badge', 'data-kind': 'verified', tabindex: '-1' }, t('googleConnected')),
+        el('button', { type: 'button', id, class: 'acct-btn', disabled: !snap.hasPassword, onclick: confirm }, action))
+        : el('button', { type: 'button', id, class: 'acct-btn-google', onclick: confirm }, googleMark(), el('span', {}, action)),
+      !snap.hasPassword && el('p', { class: 'acct-hint' }, t('keepGoogle')),
+      question?.from === id && el('form', {
+        id: 'acct-google-form', class: 'acct-confirm', 'aria-label': action, hidden: !waiting.hidden,
+        onsubmit: (ev: Event) => {
+          ev.preventDefault();
+          void run(() => changeGoogle(linked));
+        },
+      },
+      passwordField('acct-google-password', t('currentPassword'), 'current-password'),
+      el('div', { class: 'acct-row' },
+        el('button', { type: 'submit', id: 'acct-google-confirm', class: 'acct-btn acct-btn-primary' }, action),
+        el('button', { type: 'button', id: 'acct-question-no', class: 'acct-btn', onclick: () => {
+          if (!waiting.hidden) cancelGooglePopup();
+          cancelQuestion();
+        } }, t('cancel')))));
   };
 
   const renderAccountTab = (snap: AccountSnapshot): Node[] => {
@@ -1220,29 +1289,26 @@ export function createAccountModal(
     emailOptIn.checked = snap.marketingEmailsOptIn;
 
     const out: Node[] = [
-      el('form', {
-        class: 'acct-card',
-        onsubmit: (ev: Event) => {
-          ev.preventDefault();
-          void run(async () => {
-            const res = await updateAccountProfile({ name: valueOf('acct-name').trim() });
-            if (!res.ok) { failWith(res.error, { invalid_name: 'acct-name' }); return; }
-            settle('acct-name');
-            render();
-            setOk(t('savedOk'));
-          });
+      el('div', { class: 'acct-card' },
+        el('form', {
+          class: 'acct-profile-form',
+          onsubmit: (ev: Event) => {
+            ev.preventDefault();
+            void run(async () => {
+              const res = await updateAccountProfile({ name: valueOf('acct-name').trim() });
+              if (!res.ok) { failWith(res.error, { invalid_name: 'acct-name' }); return; }
+              settle('acct-name');
+              render();
+              setOk(t('savedOk'));
+            });
+          },
         },
-      },
-      el('h3', { class: 'acct-card-title' }, t('profileHeading')),
-      field({ id: 'acct-name', label: t('name'), input: el('input', { type: 'text', dir: 'auto', maxlength: 120, autocomplete: 'name', value: snap.user?.name ?? '' }) }),
-      el('div', { class: 'acct-row' },
-        el('button', { type: 'submit', id: 'acct-name-save', class: 'acct-btn acct-btn-primary' }, t('save')),
-        el('span', { class: 'acct-badge', 'data-kind': snap.emailVerified ? 'verified' : 'warn' }, snap.emailVerified ? t('verified') : t('unverified')),
-        snap.providers.google && snap.user?.hasGoogle &&
-          el('span', { id: 'acct-google-link', class: 'acct-badge', 'data-kind': 'verified', tabindex: '-1' }, t('googleConnected'))),
-      snap.providers.google && !snap.user?.hasGoogle && el('button', {
-        type: 'button', id: 'acct-google-link', class: 'acct-btn-google', onclick: () => { void run(linkGoogle); },
-      }, googleMark(), el('span', {}, t('linkGoogle')))),
+        el('h3', { class: 'acct-card-title' }, t('profileHeading')),
+        field({ id: 'acct-name', label: t('name'), input: el('input', { type: 'text', dir: 'auto', maxlength: 120, autocomplete: 'name', value: snap.user?.name ?? '' }) }),
+        el('div', { class: 'acct-row' },
+          el('button', { type: 'submit', id: 'acct-name-save', class: 'acct-btn acct-btn-primary' }, t('save')),
+          el('span', { class: 'acct-badge', 'data-kind': snap.emailVerified ? 'verified' : 'warn' }, snap.emailVerified ? t('verified') : t('unverified')))),
+        snap.providers.google && googleControls(snap)),
       el('div', { class: 'acct-card' },
         el('h3', { class: 'acct-card-title' }, t('emailPrefsHeading')),
         el('label', { class: 'acct-check', for: 'acct-marketing-opt-in' }, emailOptIn, el('span', {}, t('emailPrefsToggle'))),
@@ -1391,7 +1457,7 @@ export function createAccountModal(
 
   const drawSignedIn = (snap: AccountSnapshot): void => {
     const owner = String(snap.user?.id ?? '');
-    if (owner !== draftsOwner) forgetDrafts();
+    if (owner !== draftsOwner) { forgetDrafts(); question = null; }
     draftsOwner = owner;
     drawHead(snap.user?.name || snap.user?.email || t('titleSignedIn'), {
       kicker: t('titleSignedIn'),
@@ -1433,6 +1499,7 @@ export function createAccountModal(
   }
 
   const drawScreen = (snap: AccountSnapshot): void => {
+    if (!waiting.hidden) showWaiting(true);
     backdrop.lang = lang;
     backdrop.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
     drawn = drawnState(snap);

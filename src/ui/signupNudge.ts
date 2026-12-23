@@ -9,7 +9,8 @@
  *
  * main.ts loads this file after the page has opened and only for a guest, so it costs the start nothing.
  */
-import { getAccountSnapshot, startNativeGoogleSignIn, subscribeAccount } from '../data/accountClient';
+import { SHARED_WORDS } from './accountShared';
+import { cancelGooglePopup, getAccountSnapshot, startNativeGoogleSignIn, subscribeAccount } from '../data/accountClient';
 import { isRtlLang, type Lang } from '../data/i18n';
 import { getPassportState, subscribePassport, type PassportState } from '../data/progressStore';
 import { isNativeApp } from '../platform';
@@ -74,8 +75,8 @@ export interface SignupNudgeOptions {
   settled(): boolean;
   /** Open the account window on "Create Account". */
   onEmail(): void;
-  /** The app could not open the browser for Google. */
-  onGoogleFailed(): void;
+  onGoogleFailed(error: string): void;
+  onSignedIn(message: string): void;
 }
 
 export interface SignupNudgeController {
@@ -133,6 +134,7 @@ export function createSignupNudge(options: SignupNudgeOptions): SignupNudgeContr
 
   let { lang } = options;
   let ended = false;
+  let waiting = false;
   let visible = false;
   let due = false;
   let announced = false;
@@ -202,10 +204,14 @@ export function createSignupNudge(options: SignupNudgeOptions): SignupNudgeContr
           describedBy: note.id,
           signal,
           onLeave: finish,
+          onWaiting(pending) {
+            waiting = pending;
+            if (!ended) drawActions();
+          },
           onError: options.onGoogleFailed,
           onNative: () => {
             finish();
-            void startNativeGoogleSignIn().catch(() => false).then((opened) => { if (!opened) options.onGoogleFailed(); });
+            void startNativeGoogleSignIn().catch(() => false).then((opened) => { if (!opened) options.onGoogleFailed('oauth_failed'); });
           },
         }),
         note);
@@ -213,13 +219,26 @@ export function createSignupNudge(options: SignupNudgeOptions): SignupNudgeContr
     const legalRow = make('div', 'signup-nudge-legal');
     legalRow.append(legal('/privacy', WORDS.privacy[lang]), legal('/terms', WORDS.terms[lang]));
     const actions = make('div', 'signup-nudge-actions');
-    if (password) {
-      actions.append(button(google ? 'signup-nudge-btn' : 'signup-nudge-btn is-primary', 'signup-nudge-email', WORDS.email[lang], () => {
-        finish();
-        options.onEmail();
-      }));
-    }
-    actions.append(button('signup-nudge-btn is-quiet', 'signup-nudge-later', WORDS.notNow[lang], dismiss));
+    const drawActions = () => {
+      const restore = document.activeElement?.id === 'signup-nudge-cancel';
+      actions.replaceChildren();
+      if (waiting) {
+        const status = make('span', 'signup-nudge-wait', SHARED_WORDS.googleWaiting[lang]);
+        status.setAttribute('aria-live', 'polite');
+        status.setAttribute('role', 'status');
+        actions.append(status, button('signup-nudge-btn', 'signup-nudge-cancel', SHARED_WORDS.cancel[lang], cancelGooglePopup));
+        return;
+      }
+      if (password) {
+        actions.append(button(google ? 'signup-nudge-btn' : 'signup-nudge-btn is-primary', 'signup-nudge-email', WORDS.email[lang], () => {
+          finish();
+          options.onEmail();
+        }));
+      }
+      actions.append(button('signup-nudge-btn is-quiet', 'signup-nudge-later', WORDS.notNow[lang], dismiss));
+      if (restore) card.querySelector<HTMLElement>('#signup-nudge-google')?.focus({ preventScroll: true });
+    };
+    drawActions();
     kids.push(legalRow, actions);
     card.replaceChildren(...kids);
   };
@@ -271,8 +290,14 @@ export function createSignupNudge(options: SignupNudgeOptions): SignupNudgeContr
   const check = (): void => {
     if (ended) return;
     if (getAccountSnapshot().status === 'signed_in') {
-      // They have an account now. No invitation after they sign out either.
+      // The session subscription runs before the popup promise finishes.
       finish();
+      if (waiting) {
+        if (!document.querySelector('[role="dialog"][aria-modal="true"]')) {
+          document.querySelector<HTMLElement>('.hud-account-btn')?.focus({ preventScroll: true });
+        }
+        options.onSignedIn(SHARED_WORDS.googleSignedIn[lang]);
+      }
       return;
     }
     const now = performance.now();
@@ -336,7 +361,8 @@ export function createSignupNudge(options: SignupNudgeOptions): SignupNudgeContr
     if (event.key !== 'Escape' || !visible || event.defaultPrevented || event.isComposing || !options.clear()) return;
     event.preventDefault();
     event.stopPropagation();
-    dismiss();
+    if (waiting) cancelGooglePopup();
+    else dismiss();
   }, { signal, capture: true });
   // A press may open a drawer or a window. The card makes room at once, after the press has done its work.
   for (const type of ['click', 'keyup', 'resize']) {

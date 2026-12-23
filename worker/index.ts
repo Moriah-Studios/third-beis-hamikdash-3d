@@ -21,7 +21,8 @@
  * that the file type-checks without extra packages.
  */
 
-import { handleAccountAndDataApi, isAccountOrDataPath } from './accountApi';
+import { accountErrorText } from '../src/ui/accountShared';
+import { handleAccountAndDataApi, hasGoogle, isAccountOrDataPath } from './accountApi';
 import { withNativeClients } from './nativeAuth';
 import {
   ADMIN_HTML_PATH,
@@ -36,6 +37,7 @@ import {
   isEmailConfigured,
   sendAdminFeedbackReplyEmail,
   sendFeedbackNotificationEmail,
+  sendGoogleLinkNotification,
   sendPasswordResetEmail,
   sendVerificationEmail,
   type SendEmailBinding,
@@ -1079,11 +1081,17 @@ function parseJsonObject(bytes: Uint8Array): Record<string, unknown> {
   return parsed;
 }
 
-function cookieNames(url: URL): { session: string; oauth: string; secure: boolean } {
+const GOOGLE_ATTEMPT = /^[a-zA-Z0-9_-]{20,64}$/;
+const GOOGLE_PROOF_TTL = 300;
+
+function cookieNames(url: URL, state = url.searchParams.get('state') ?? ''): { session: string; oauth: string; secure: boolean } {
   const secure = url.protocol === 'https:';
+  // Only use the public prefix to find the cookie. Verify the full state against its signed value.
+  const attempt = state.split('.')[0]!;
+  const suffix = GOOGLE_ATTEMPT.test(attempt) ? `_${attempt}` : '';
   return {
     session: secure ? '__Host-mikdash_session' : 'mikdash_session',
-    oauth: secure ? '__Host-mikdash_oauth' : 'mikdash_oauth',
+    oauth: (secure ? '__Host-mikdash_oauth' : 'mikdash_oauth') + suffix,
     secure,
   };
 }
@@ -1435,16 +1443,13 @@ async function createAuthToken(
   return rawToken;
 }
 
-function hasGoogle(user: Pick<UserRow, 'provider' | 'provider_sub'> | null): boolean {
-  return user?.provider === 'google' && Boolean(user.provider_sub);
-}
-
 interface GoogleUserRow {
   id: number;
   email: string;
   role: 'user' | 'admin';
   session_version: number;
   display_name: string;
+  newly_linked?: number;
 }
 
 async function upsertGoogleUser(
@@ -1470,7 +1475,7 @@ async function upsertGoogleUser(
            role = CASE WHEN email = ? THEN ? ELSE role END,
            email_verified = CASE WHEN email = ? THEN 1 ELSE email_verified END,
            updated_at = ?, last_login_at = ?
-       WHERE provider = 'google' AND provider_sub = ?
+       WHERE provider = 'google' AND provider_sub = ? AND email_verified = 1
        RETURNING id, email, role, session_version, display_name`,
     ).bind(user.name, user.avatarUrl, user.avatarUrl, email, role, email, nowIso, nowIso, user.sub).first<GoogleUserRow>();
   } catch (error) {
@@ -1500,9 +1505,9 @@ async function upsertGoogleUser(
     ).bind(email).first<{ id: number; provider?: string; password_hash?: string }>();
   }
   if (existingByEmail && Number.isSafeInteger(existingByEmail.id)) {
-    // Email-based sign-in must never replace a different linked subject.
-    if (existingByEmail.provider === 'google') return null;
+    // A verified owner can reclaim even a legacy unverified squat with a foreign link.
     const wasVerified = Number(existingByEmail.email_verified) === 1;
+    if (existingByEmail.provider === 'google' && existingByEmail.email_verified !== 0) return null;
     if (!wasVerified) {
       // Clear any unverified registrant's password and bump session_version to revoke their cookies.
       let updated: GoogleUserRow | null = null;
@@ -1523,8 +1528,8 @@ async function upsertGoogleUser(
                session_version = session_version + 1,
                updated_at = ?,
                last_login_at = ?
-           WHERE id = ? AND provider != 'google' AND email_verified = 0
-           RETURNING id, email, role, session_version, display_name`,
+           WHERE id = ? AND email_verified = 0
+           RETURNING id, email, role, session_version, display_name, 1 AS newly_linked`,
         )
           .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso, existingByEmail.id)
           .first<GoogleUserRow>();
@@ -1543,7 +1548,7 @@ async function upsertGoogleUser(
                updated_at = ?,
                last_login_at = ?
            WHERE id = ? AND provider != 'google'
-           RETURNING id, email, role, session_version, display_name`,
+           RETURNING id, email, role, session_version, display_name, 1 AS newly_linked`,
         )
           .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
           .first<GoogleUserRow>();
@@ -1579,7 +1584,7 @@ async function upsertGoogleUser(
              updated_at = ?,
              last_login_at = ?
          WHERE id = ? AND provider != 'google'
-         RETURNING id, email, role, session_version, display_name`,
+         RETURNING id, email, role, session_version, display_name, 1 AS newly_linked`,
       )
         .bind(user.sub, user.name, defaultName, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
         .first<GoogleUserRow>();
@@ -1595,7 +1600,7 @@ async function upsertGoogleUser(
              updated_at = ?,
              last_login_at = ?
          WHERE id = ? AND provider != 'google'
-         RETURNING id, email, role, session_version, display_name`,
+         RETURNING id, email, role, session_version, display_name, 1 AS newly_linked`,
       )
         .bind(user.sub, user.name, defaultName, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
         .first<GoogleUserRow>();
@@ -2665,17 +2670,35 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   });
 }
 
+const GOOGLE_PAGE = {
+  en: ['Signed in', 'Google account linked', 'you can close this window', 'Return to Mikdash'],
+  he: ['נכנסתם לחשבון', 'חשבון גוגל קושר בהצלחה', 'אפשר לסגור את החלון', 'חזרה לבית המקדש'],
+  yi: ['איר זענט אַריין אין קאָנטע', 'די גוגל־קאָנטע איז איצט פאַרבונדן', 'איר קענט פאַרמאַכן דאָס פענצטער', 'צוריק צום בית המקדש'],
+  fr: ['Connexion réussie', 'Compte Google associé', 'vous pouvez fermer cette fenêtre', 'Retour à Mikdash'],
+  es: ['Sesión iniciada', 'Cuenta de Google vinculada', 'puede cerrar esta ventana', 'Volver a Mikdash'],
+  ru: ['Вход выполнен', 'Аккаунт Google привязан', 'можно закрыть это окно', 'Вернуться в Микдаш'],
+} as const;
+function googleLang(value: unknown): keyof typeof GOOGLE_PAGE {
+  return typeof value === 'string' && Object.hasOwn(GOOGLE_PAGE, value) ? value as keyof typeof GOOGLE_PAGE : 'en';
+}
+
 /** No app shell or credentials in the popup. Only fixed result codes reach the opener. */
-function googlePopupHtml(mode: 'login' | 'link', status: number, error?: string): Response {
+function googleResultHtml(
+  tx: { popup?: unknown; mode?: unknown; attemptId?: unknown; lang?: unknown; next?: unknown; emailConsent?: unknown } | null,
+  status: number, error?: string,
+): Response {
+  const mode = tx?.mode === 'link' ? 'link' : 'login';
+  const lang = googleLang(tx?.lang);
+  if (error && !tx?.popup && lang === 'en' && mode === 'login' && error !== 'google_link_exists') {
+    const response = reviewErrorHtml(status, error, tx);
+    response.headers.set('X-Auth-Error', error);
+    return response;
+  }
+  const [signed, linked, close, back] = GOOGLE_PAGE[lang];
   const nonce = randomBase64Url(18);
-  const message = JSON.stringify({ type: 'mikdash-auth-complete', ok: !error, mode, error }).replaceAll('<', '\\u003c');
-  const text = error ? 'Google sign-in did not finish' : mode === 'link' ? 'Google account linked' : 'Signed in';
-  return new Response(`<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${text}</title>
-<style>body{display:grid;min-height:90vh;place-items:center;background:#15120f;color:#f3ead6;font:1.1rem/1.5 system-ui;text-align:center}</style>
-<p>${text} — you can close this window.</p>
-<script nonce="${nonce}">
+  const message = JSON.stringify({ type: 'mikdash-auth-complete', ok: !error, mode, attemptId: tx?.attemptId, error }).replaceAll('<', '\\u003c');
+  const text = error ? accountErrorText(error, lang) : mode === 'link' ? linked : signed;
+  const script = tx?.popup ? `<script nonce="${nonce}">
   const result = ${message};
   try {
     const channel = new BroadcastChannel('mikdash-auth');
@@ -2684,16 +2707,22 @@ function googlePopupHtml(mode: 'login' | 'link', status: number, error?: string)
   } catch {}
   try { window.opener?.postMessage(result, window.location.origin); } catch {}
   window.close();
-</script></html>`, {
+</script>` : '';
+  return new Response(`<!doctype html>
+<html lang="${lang}" dir="${lang === 'he' || lang === 'yi' ? 'rtl' : 'ltr'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${text}</title>
+<style>body{display:grid;min-height:90vh;place-items:center;background:#15120f;color:#f3ead6;font:1.1rem/1.5 system-ui;text-align:center}main{max-width:32em;padding:1em}a{display:inline-flex;align-items:center;min-height:44px;color:#e0be5a}</style>
+<main><p>${text}${tx?.popup ? ' — ' + close + '.' : ''}</p><a href="/">${back}</a></main>
+${script}</html>`, {
     status,
     headers: {
+      ...(error ? { 'X-Auth-Error': error } : {}),
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex, nofollow',
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
       'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`,
     },
   });
@@ -2707,7 +2736,6 @@ function reviewErrorHtml(
   const messages: Record<string, [string, string]> = {
     auth_not_configured: ['Sign-in unavailable', 'Sign-in is not yet configured for this environment.'],
     not_authenticated: ['Sign in again', 'Your session has ended or changed. Sign in again before linking Google.'],
-    google_already_linked: ['Google account already linked', 'One of these accounts already has a different link. Nothing was changed.'],
     oauth_cancelled: ['Sign-in cancelled', 'You did not finish signing in with Google. Nothing was changed, and the whole site works without an account.'],
     oauth_failed: ['Sign-in failed', 'We could not complete Google sign-in. Please try again.'],
     oauth_state_invalid: ['Sign-in expired', 'Your sign-in session expired or did not match. Please try again.'],
@@ -2723,9 +2751,8 @@ function reviewErrorHtml(
   // Return people to the page they started from; without a valid sign-in cookie that is the home page, never /translate.
   const retryNext = sanitizeReturnPath(typeof retryTx?.next === 'string' ? retryTx.next : null, '/');
   const retryConsent = retryTx?.emailConsent === true ? '&amp;email_consent=1' : '';
-  const retryMode = retryTx?.mode === 'link' ? '&amp;mode=link' : '';
   const retry = code === 'oauth_cancelled' || code === 'oauth_failed' || code === 'oauth_state_invalid' || code === 'id_token_invalid'
-    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(retryNext)}${retryConsent}${retryMode}">Try again</a></p>`
+    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(retryNext)}${retryConsent}">Try again</a></p>`
     : '';
   // Signing out needs a same-origin POST, so this page alone carries one nonce-guarded script.
   const canSignOut = code === 'admin_required';
@@ -2838,6 +2865,70 @@ function unsubscribePageHtml(title: string, bodyHtml: string): Response {
   });
 }
 
+function proofCookie(url: URL, attempt: string): string {
+  return `${cookieNames(url).session}_google_link_${attempt}`;
+}
+
+/** Bound to this transaction and the exact session that proved the password, even across two tabs. */
+async function validLinkProof(request: Request, url: URL, attempt: string, secret: string): Promise<boolean> {
+  const raw = readCookie(request, proofCookie(url, attempt));
+  const session = readCookie(request, cookieNames(url).session);
+  if (!raw || !session || !GOOGLE_ATTEMPT.test(attempt)) return false;
+  const proof = await verifyCookiePayload(raw, secret);
+  return proof?.purpose === 'google_link' && proof.attempt === attempt && proof.session === await sha256Base64Url(session);
+}
+
+async function changeGoogleAccess(request: Request, env: Env, url: URL, headers: Record<string, string>): Promise<Response> {
+  const fail = (status: number, error: string) => json({ ok: false, error }, status, headers);
+  const secret = getSessionSecret(env);
+  if (!env.DB || !secret) return fail(503, 'auth_not_configured');
+  if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') return fail(415, 'unsupported_media_type');
+  try {
+    const identity = await resolveRequestIdentity(request, env, url);
+    if (!identity?.userId || identity.mustChangePassword) return fail(401, 'not_authenticated');
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (!await withinNamedRateLimit('google_access', `${ip}:${identity.email}`, LOGIN_PAIR_RATE_LIMIT)) return fail(429, 'rate_limited');
+    const raw = await readBody(request, MAX_AUTH_BODY_BYTES);
+    let input: unknown;
+    try { input = JSON.parse(raw); } catch { return fail(400, 'invalid_json'); }
+    if (!isRecord(input) || typeof input.currentPassword !== 'string') return fail(400, 'invalid_body');
+    const row = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ? AND session_version = ?')
+      .bind(identity.userId, identity.sessionVersion).first<{ password_hash: string }>();
+    if (!row?.password_hash || !await verifyPassword(input.currentPassword, row.password_hash)) return fail(401, 'invalid_current_password');
+    const names = cookieNames(url);
+    const now = Math.floor(Date.now() / 1000);
+    const response = json({ ok: true }, 200, headers);
+    if (url.pathname === '/auth/google/link-auth') {
+      const attempt = input.attemptId;
+      const session = readCookie(request, names.session);
+      if (!session || typeof attempt !== 'string' || !GOOGLE_ATTEMPT.test(attempt)) return fail(400, 'invalid_body');
+      const proof = await signCookiePayload({
+        purpose: 'google_link', attempt, session: await sha256Base64Url(session), exp: now + GOOGLE_PROOF_TTL,
+      }, secret);
+      response.headers.append('Set-Cookie', buildCookieHeader(proofCookie(url, attempt), proof, GOOGLE_PROOF_TTL, names.secure));
+    } else {
+      // Revoke old Google sessions too. Never remove the only credential.
+      const saved = await env.DB.prepare(
+        `UPDATE users SET provider = 'password', provider_sub = email, updated_at = ?, session_version = session_version + 1
+         WHERE id = ? AND session_version = ? AND provider = 'google' AND password_hash != ''
+         RETURNING session_version`,
+      ).bind(new Date().toISOString(), identity.userId, identity.sessionVersion).first<{ session_version: number }>();
+      if (!saved) return fail(401, 'not_authenticated');
+      const session = await signCookiePayload({
+        v: 1, sub: identity.email, email: identity.email, name: identity.name, authProvider: 'password',
+        sv: saved.session_version, iat: now, exp: now + SESSION_TTL_SECONDS,
+      }, secret);
+      response.headers.append('Set-Cookie', buildCookieHeader(names.session, session, SESSION_TTL_SECONDS, names.secure));
+      await sendGoogleLinkNotification(env, identity.email, false);
+    }
+    return response;
+  } catch (error) {
+    if (error instanceof Rejected) return fail(error.status, error.code);
+    console.error('auth: Google access change failed', error);
+    return fail(500, 'server_error');
+  }
+}
+
 async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === AUTH_GOOGLE_LOGIN_PATH) {
     if (request.method !== 'GET') {
@@ -2845,7 +2936,10 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     }
     const mode = url.searchParams.get('mode') === 'link' ? 'link' : 'login';
     const popup = url.searchParams.get('popup') === '1';
-    const fail = (status: number, error: string) => popup ? googlePopupHtml(mode, status, error) : reviewErrorHtml(status, error);
+    const requested = url.searchParams.get('attemptId') ?? '';
+    const attemptId = GOOGLE_ATTEMPT.test(requested) ? requested : randomBase64Url(18);
+    const lang = googleLang(url.searchParams.get('lang'));
+    const fail = (status: number, error: string) => googleResultHtml({ mode, popup, attemptId, lang }, status, error);
     const google = getGoogleAuthConfig(env);
     if (!google) return fail(503, 'auth_not_configured');
     let linkUserId: number | undefined;
@@ -2853,12 +2947,14 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       try {
         const session = await resolveRequestIdentity(request, env, url);
         if (!session?.userId || session.mustChangePassword) return fail(401, 'not_authenticated');
+        if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return fail(403, 'origin_not_allowed');
+        if (!await validLinkProof(request, url, attemptId, google.sessionSecret)) return fail(403, 'google_reauth_required');
         linkUserId = session.userId;
       } catch {
         return fail(503, 'auth_lookup_failed');
       }
     }
-    const state = randomBase64Url(24);
+    const state = `${attemptId}.${randomBase64Url(24)}`;
     const nonce = randomBase64Url(24);
     const codeVerifier = randomBase64Url(32);
     const codeChallenge = await sha256Base64Url(codeVerifier);
@@ -2866,10 +2962,10 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     const emailConsent = mode === 'login' && url.searchParams.get('email_consent') === '1';
     const nowSec = Math.floor(Date.now() / 1000);
     const txCookie = await signCookiePayload(
-      { v: 1, state, nonce, codeVerifier, next, emailConsent, popup, mode, linkUserId, exp: nowSec + OAUTH_TX_TTL_SECONDS },
+      { v: 1, state, nonce, codeVerifier, next, emailConsent, popup, mode, linkUserId, attemptId, lang, exp: nowSec + OAUTH_TX_TTL_SECONDS },
       google.sessionSecret,
     );
-    const names = cookieNames(url);
+    const names = cookieNames(url, state);
     const authUrl = new URL(GOOGLE_AUTH_URL);
     authUrl.searchParams.set('client_id', google.clientId);
     authUrl.searchParams.set('redirect_uri', `${url.origin}${AUTH_GOOGLE_CALLBACK_PATH}`);
@@ -2904,9 +3000,16 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     const tx = txRaw && secret ? await verifyCookiePayload(txRaw, secret) : null;
     // Never take the presentation, link target or mode from callback query parameters.
     const mode = tx?.mode === 'link' ? 'link' : 'login';
-    const fail = (status: number, error: string): Response => {
-      const resp = tx?.popup === true ? googlePopupHtml(mode, status, error) : reviewErrorHtml(status, error, tx);
+    const attempt = typeof tx?.attemptId === 'string' ? tx.attemptId : '';
+    const clearTransaction = (resp: Response) => {
       resp.headers.append('Set-Cookie', clearOauth);
+      if (mode === 'link' && GOOGLE_ATTEMPT.test(attempt)) {
+        resp.headers.append('Set-Cookie', buildCookieHeader(proofCookie(url, attempt), '', 0, names.secure));
+      }
+    };
+    const fail = (status: number, error: string): Response => {
+      const resp = googleResultHtml(tx, status, error);
+      clearTransaction(resp);
       return resp;
     };
     if (!google) return fail(503, 'auth_not_configured');
@@ -2935,6 +3038,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       if (!linkSession?.userId || linkSession.mustChangePassword || linkSession.userId !== tx.linkUserId) {
         return fail(401, 'not_authenticated');
       }
+      if (!await validLinkProof(request, url, attempt, google.sessionSecret)) return fail(403, 'google_reauth_required');
     }
 
     let tokenResp: Response;
@@ -2987,17 +3091,30 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
            SET provider = 'google', provider_sub = ?, updated_at = ?,
                email_verified = CASE WHEN email = ? COLLATE NOCASE THEN 1 ELSE email_verified END
            WHERE id = ? AND email = ? AND session_version = ?
-             AND (provider != 'google' OR provider_sub = ?)
+             AND (email_verified = 1 OR email = ? COLLATE NOCASE)
+             AND provider != 'google'
            RETURNING id, email, display_name, session_version`,
         ).bind(user.sub, new Date().toISOString(), user.email, linkSession.userId,
-          linkSession.email, linkSession.sessionVersion, user.sub).first<GoogleUserRow>();
-        if (!linked) return fail(409, 'google_already_linked');
-        sessionVersion = linked.session_version;
-        sessionName = linked.display_name || linkSession.name;
-        sessionEmail = linked.email;
+          linkSession.email, linkSession.sessionVersion, user.email).first<GoogleUserRow>();
+        if (!linked) {
+          const current = await env.DB.prepare(
+            'SELECT provider, provider_sub, email_verified FROM users WHERE id = ? AND session_version = ?',
+          ).bind(linkSession.userId, linkSession.sessionVersion).first<UserRow>();
+          if (!current) return fail(401, 'not_authenticated');
+          if (!current.email_verified && linkSession.email !== user.email.toLowerCase()) return fail(403, 'email_verify_required');
+          if (!hasGoogle(current)) return fail(409, 'google_already_linked');
+          if (current.provider_sub !== user.sub) return fail(409, 'google_link_exists');
+          // Repeating the same link changes nothing and sends no duplicate notice.
+        } else {
+          await sendGoogleLinkNotification(env, linked.email, true);
+        }
+        sessionVersion = linkSession.sessionVersion;
+        sessionName = linked?.display_name || linkSession.name;
+        sessionEmail = linkSession.email;
       } else if (env.DB) {
         const saved = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
-        if (!saved) return fail(409, 'google_already_linked');
+        if (!saved) return fail(409, 'google_link_exists');
+        if (saved.newly_linked) await sendGoogleLinkNotification(env, saved.email, true);
         sessionVersion = saved.session_version;
         sessionName = saved.display_name || user.name;
         sessionEmail = saved.email;
@@ -3014,16 +3131,18 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       google.sessionSecret,
     );
     const nextPath = sanitizeReturnPath(typeof tx.next === 'string' ? tx.next : null, TRANSLATE_PATH);
-    const resp = tx.popup === true ? googlePopupHtml(mode, 200) : new Response(null, {
+    const redirect = new URL(nextPath, url.origin);
+    if (mode === 'link') redirect.searchParams.set('google_linked', attempt);
+    const resp = tx.popup === true ? googleResultHtml(tx, 200) : new Response(null, {
       status: 302,
       headers: {
-        Location: new URL(nextPath, url.origin).toString(),
+        Location: redirect.toString(),
         'Cache-Control': 'no-store',
         'X-Robots-Tag': 'noindex, nofollow',
         'X-Content-Type-Options': 'nosniff',
       },
     });
-    resp.headers.append('Set-Cookie', clearOauth);
+    clearTransaction(resp);
     resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
     return resp;
   }
@@ -3033,6 +3152,12 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
   const crossSite = request.headers.get('Sec-Fetch-Site') === 'cross-site';
   const originAllowed = !crossSite && (origin === url.origin || (origin !== null && origins.has(origin)));
   const secHeaders = reviewSecurityHeaders(originAllowed ? origin : null);
+
+  if (url.pathname === '/auth/google/link-auth' || url.pathname === '/auth/google/unlink') {
+    if (request.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405, { ...secHeaders, Allow: 'POST' });
+    if (crossSite || origin !== url.origin) return json({ ok: false, error: 'origin_not_allowed' }, 403, secHeaders);
+    return changeGoogleAccess(request, env, url, secHeaders);
+  }
 
   if (url.pathname === AUTH_REGISTER_PATH) {
     if (request.method === 'OPTIONS') {
@@ -3530,12 +3655,19 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         "UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at = '' RETURNING id",
       ).bind(nowIso, row.id).first<{ id: number }>();
       if (!consumed) return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
-      await env.DB.batch([
+      const [prior] = await env.DB.batch([
+        env.DB.prepare("SELECT id FROM users WHERE id = ? AND email_verified = 0 AND provider = 'google'").bind(row.user_id),
         env.DB.prepare("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'verify_email' AND used_at = ''")
           .bind(nowIso, row.user_id),
-        env.DB.prepare('UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?')
+        // Legacy unverified accounts could have a foreign Google identity. Do not promote it.
+        env.DB.prepare(`UPDATE users SET email_verified = 1, updated_at = ?,
+          provider = CASE WHEN email_verified = 0 THEN 'password' ELSE provider END,
+          provider_sub = CASE WHEN email_verified = 0 THEN email ELSE provider_sub END,
+          session_version = session_version + CASE WHEN email_verified = 0 AND provider = 'google' THEN 1 ELSE 0 END
+          WHERE id = ?`)
           .bind(nowIso, row.user_id),
       ]);
+      if (prior?.results?.length) await sendGoogleLinkNotification(env, row.email, false);
       return json({ ok: true, email: row.email, emailVerified: true }, 200, secHeaders);
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, secHeaders);
@@ -3678,7 +3810,8 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       ).bind(nowIso, row.id).first<{ id: number }>();
       if (!consumed) return json({ ok: false, error: 'invalid_token' }, 400, secHeaders);
       const passwordHash = await hashPassword(newPassword);
-      await env.DB.batch([
+      const [previous] = await env.DB.batch([
+        env.DB.prepare('SELECT provider FROM users WHERE id = ?').bind(row.user_id),
         env.DB.prepare("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'reset_password' AND used_at = ''")
           .bind(nowIso, row.user_id),
         env.DB.prepare(
@@ -3686,15 +3819,15 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
            SET password_hash = ?,
                password_updated_at = ?,
                must_change_password = 0,
-               -- Recovery by the mailbox owner must revoke any link made by an unverified registrant.
-               provider = CASE WHEN email_verified = 0 THEN 'password' ELSE provider END,
-               provider_sub = CASE WHEN email_verified = 0 THEN email ELSE provider_sub END,
+               provider = 'password',
+               provider_sub = email,
                email_verified = 1,
                session_version = session_version + 1,
                updated_at = ?
            WHERE id = ?`,
         ).bind(passwordHash, nowIso, nowIso, row.user_id),
       ]);
+      if (previous?.results?.[0]?.provider === 'google') await sendGoogleLinkNotification(env, row.email, false);
       await clearAccountLockout(env.DB, ip, row.email);
       const updated = await env.DB.prepare(
         'SELECT id, provider, provider_sub, email, display_name, role, session_version FROM users WHERE id = ? LIMIT 1',
@@ -3764,7 +3897,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       // Mail scanners open every link in a message, so opening the link must never change the preference by itself.
       return unsubscribePageHtml(
         'Unsubscribe from project updates?',
-        `<p>Press the button to stop project update emails from mikdash.app. Essential account security emails (such as password resets) will still be sent if requested.</p>
+        `<p>Press the button to stop project update emails from mikdash.app. You will still receive security emails about password resets and changes to Google sign-in.</p>
     <form method="post" action="${AUTH_UNSUBSCRIBE_PATH}?token=${encodeURIComponent(token)}">
       <button type="submit">Unsubscribe</button>
     </form>
@@ -3786,7 +3919,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     }
     return unsubscribePageHtml(
       'Unsubscribed',
-      `<p>You have been unsubscribed from mikdash.app project update emails. Essential account security emails (such as password resets) will still be sent if requested. You can change your preference anytime in My Account.</p>
+      `<p>You have been unsubscribed from mikdash.app project update emails. You will still receive security emails about password resets and changes to Google sign-in. You can change your preference anytime in My Account.</p>
     <p><a href="/">Return to The Third Beis HaMikdash</a></p>`,
     );
   }

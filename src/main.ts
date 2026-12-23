@@ -2256,7 +2256,7 @@ async function boot(): Promise<Temple> {
   };
   const {
     AWE_MOMENTS, CinematicFlythrough, PASSPORT_KEILIM_IDS, SOURCE_INDEX_MAP, STORY_MENU, SceneInspector, SourcePicker,
-    TEMPLE_ERA_MAP, TempleHUD, WALKTHROUGH_KEY, Walkthrough, cameraForEraZone, classifyEraZone, deleteMyTour, encodeShittah,
+    TEMPLE_ERA_MAP, TempleHUD, WALKTHROUGH_KEY, Walkthrough, cameraForEraZone, classifyEraZone, deleteMyTour, disposeGoogleSignIn, encodeShittah,
     ensureFullSources, getAccountSnapshot, getKedushahZone, getLoadedSources, getMyTour, getSharedTour, initAccountSession,
     lastAccountError, offersWalkthrough, readingHome, readingShownIn, recordEraVisited, recordKeliInspected, recordShiurCompleted,
     recordShittahExplored, recordStoryWatched, remapCameraAcrossEras, resetStuckOrbitControls, saveBookmark, saveMyTour,
@@ -7397,6 +7397,7 @@ async function boot(): Promise<Temple> {
     }
     inlineReviewer?.dispose();
     inlineReviewer = undefined;
+    disposeGoogleSignIn();
     accountUnsub?.();
     accountUnsub = undefined;
     accountModal?.dispose();
@@ -7651,7 +7652,8 @@ async function boot(): Promise<Temple> {
   }
   syncLoaderLanguage = (next) => setLanguage(next);
   // Shared non-blocking account probe & inline reviewer bootstrap (zero duplicate /auth/me requests).
-  accountUnsub = subscribeAccount(() => { hud.sync(); });
+  let syncReviewer: (() => void) | undefined;
+  accountUnsub = subscribeAccount(() => { hud.sync(); syncReviewer?.(); });
   /** The one-time invitation to make a free account. It loads after the page has opened, and only for a guest. */
   const loadSignupNudge = async (): Promise<void> => {
     const { createSignupNudge } = await import('./ui/signupNudge');
@@ -7664,7 +7666,8 @@ async function boot(): Promise<Temple> {
         && !listenIn?.isOpen && !compareBar?.isOpen() && (eraVeilEl?.hidden ?? true) && !topDialog(),
       settled: () => !film.flying,
       onEmail: () => { void openAccountModal('account', { authMode: 'register' }).catch(studyError); },
-      onGoogleFailed: () => { void toastAccountError('oauth_failed').catch(studyError); },
+      onGoogleFailed: (code) => { void toastAccountError(code).catch(studyError); },
+      onSignedIn: (message) => hud.toast(message, 4500),
     }) ?? undefined;
   };
   /** Settles once the page has opened. Until then #ui is inert: nobody sees a toast, and nothing in a window can take the focus. */
@@ -7695,6 +7698,15 @@ async function boot(): Promise<Temple> {
         const snap = await initAccountSession({ loadData: true, applyRemotePrefs: false });
         if (inlineReviewerDisposed) return;
         hud.sync();
+        if (params.has('google_linked')) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('google_linked');
+          window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          if (snap.user?.hasGoogle) void uiReady.then(async () => {
+            const { SHARED_WORDS } = await import('./ui/accountShared');
+            if (!inlineReviewerDisposed) hud.toast(SHARED_WORDS.googleLinked[lang], 4500);
+          }).catch(studyError);
+        }
         // A lesson from a link may be a pupil's. Nobody asks a pupil to make an account.
         if (snap.status === 'signed_out' && snap.authConfigured && !startShiur) void uiReady.then(loadSignupNudge).catch(() => {});
         if (verifyEmailParam) {
@@ -7724,18 +7736,32 @@ async function boot(): Promise<Temple> {
             hud.toast(t(lang, 'sharedTourNotFound'), 4500);
           }
         }
-        if (snap.status !== 'signed_in' || inlineReviewerDisposed) return;
+      })().catch(() => {});
+    }, deterministic || sharedTourParam || verifyEmailParam || resetPasswordParam ? 0 : 600);
+    let reviewerKey = '';
+    let revision = 0;
+    syncReviewer = () => {
+      const snap = getAccountSnapshot();
+      const key = snap.user ? JSON.stringify([snap.user.email, snap.mustChangePassword]) : '';
+      if (key === reviewerKey) return;
+      reviewerKey = key;
+      const current = ++revision;
+      inlineReviewer?.dispose();
+      inlineReviewer = undefined;
+      if (!key) return;
+      const stale = () => inlineReviewerDisposed || current !== revision;
+      void (async () => {
         const meRes = await apiFetch('/translate/api/me', { headers: { Accept: 'application/json' } });
-        if (!meRes.ok || inlineReviewerDisposed) return;
+        if (!meRes.ok || stale()) return;
         const me = (await meRes.json()) as {
           ok?: boolean;
           reviewer?: import('./ui/inlineReviewer').InlineReviewerIdentity;
           mustChangePassword?: boolean;
           dbConfigured?: boolean;
         };
-        if (!me.ok || !me.reviewer || inlineReviewerDisposed) return;
+        if (!me.ok || !me.reviewer || stale()) return;
         const { createInlineReviewer } = await import('./ui/inlineReviewer');
-        if (inlineReviewerDisposed) return;
+        if (stale()) return;
         inlineReviewer = createInlineReviewer({
           reviewer: me.reviewer,
           mustChangePassword: Boolean(me.mustChangePassword),
@@ -7745,7 +7771,7 @@ async function boot(): Promise<Temple> {
           onSwitchLang: setLanguage,
         });
       })().catch(() => {});
-    }, deterministic || sharedTourParam || verifyEmailParam || resetPasswordParam ? 0 : 600);
+    };
   }
   /** Once, for a first visit: quiet toast instead of an auto-popping 4-card modal. Full walkthrough stays in Settings. */
   const offerWalkthrough = (): void => {

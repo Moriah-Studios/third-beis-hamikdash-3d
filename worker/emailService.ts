@@ -127,6 +127,13 @@ async function deliver(env: EmailEnv, payload: Omit<SendEmailPayload, 'from'>): 
   }
 }
 
+/** Security notices go to the primary address regardless of marketing preferences. */
+export function sendGoogleLinkNotification(env: EmailEnv, to: string, linked: boolean): Promise<EmailSendResult> {
+  const subject = `Google sign-in ${linked ? 'linked to' : 'removed from'} your Mikdash account`;
+  const text = `${subject}. If you did not make this change, reset your password at https://mikdash.app/ right away. This removes linked Google sign-in and signs out other devices.`;
+  return deliver(env, { to, subject, text });
+}
+
 export async function sendVerificationEmail(
   env: EmailEnv,
   opts: { to: string; name: string; verifyUrl: string },

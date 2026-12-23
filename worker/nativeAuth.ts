@@ -34,7 +34,7 @@ const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   'POST /auth/forgot-password', 'POST /auth/reset-password', 'POST /api/feedback',
 ]);
 const PRIVATE_ROUTES: ReadonlySet<string> = new Set([
-  'POST /auth/password', 'POST /auth/verify-email/resend', 'GET /translate/api/me', 'GET /translate/api/suggestions', 'POST /translate/api/suggestions',
+  'POST /auth/password', 'POST /auth/google/unlink', 'POST /auth/verify-email/resend', 'GET /translate/api/me', 'GET /translate/api/suggestions', 'POST /translate/api/suggestions',
 ]);
 
 const TOKEN_VERSION = 'native1';
@@ -276,7 +276,7 @@ async function startGoogle(
   login.searchParams.set('next', '/');
   if (url.searchParams.get('email_consent') === '1') login.searchParams.set('email_consent', '1');
   const answer = await site(new Request(login, { headers: request.headers }));
-  const names = deps.cookieNames(url);
+  const names = deps.cookieNames(new URL(answer.headers.get('Location') ?? '/', url));
   const cookie = answer.headers.getSetCookie().find((value) => value.startsWith(`${names.oauth}=`));
   const tx = cookie ? await deps.verifyCookiePayload(cookie.slice(names.oauth.length + 1).split(';')[0]!, secret) : null;
   if (answer.status !== 302 || !tx || typeof tx.exp !== 'number') return appRedirect(redirectUri, { error: 'auth_not_configured', state });
@@ -316,7 +316,7 @@ async function finishGoogle(
   const { state, codeChallenge, redirectUri } = native;
   const session = answer.status === 302 ? await newSessionOf(answer, names.session, secret, deps) : null;
   if (!session) {
-    const error = url.searchParams.get('error') === 'access_denied' ? 'oauth_cancelled' : 'oauth_failed';
+    const error = answer.headers.get('X-Auth-Error') ?? 'oauth_failed';
     return appRedirect(redirectUri, { error, state }, clear);
   }
   try {

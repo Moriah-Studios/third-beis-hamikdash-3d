@@ -57,12 +57,36 @@ const MESSAGES = {
     es: 'Su sesión ha caducado. Salga y vuelva a iniciar sesión.',
   },
   googleAlreadyLinked: {
-    en: 'One of these accounts is already linked to a different account. No changes were made.',
-    he: 'אחד החשבונות כבר מקושר לחשבון אחר. לא בוצעו שינויים.',
-    yi: 'איינע פון די קאָנטעס איז שוין פאַרבונדן מיט אַן אַנדער קאָנטע. גאָרנישט איז געביטן געוואָרן.',
-    fr: 'L’un de ces comptes est déjà associé à un autre compte. Aucune modification n’a été effectuée.',
-    ru: 'Один из этих аккаунтов уже связан с другим аккаунтом. Ничего не изменилось.',
-    es: 'Una de estas cuentas ya está vinculada a otra. No se ha realizado ningún cambio.',
+    en: 'This Google account is linked to another Mikdash account. Choose a different Google account or unlink it from the other account first.',
+    he: 'חשבון גוגל זה מקושר לחשבון אחר באתר. בחרו חשבון גוגל אחר או נתקו תחילה את הקישור בחשבון האחר.',
+    yi: 'די גוגל־קאָנטע איז פאַרבונדן מיט אַן אַנדער קאָנטע אויפן וועבזייטל. קלייבט אַן אַנדער גוגל־קאָנטע אָדער טרענט זי פריער פון דער אַנדערער קאָנטע.',
+    fr: 'Ce compte Google est associé à un autre compte Mikdash. Choisissez-en un autre ou dissociez-le d’abord de cet autre compte.',
+    ru: 'Этот аккаунт Google связан с другим аккаунтом Микдаша. Выберите другой аккаунт Google или сначала отвяжите этот.',
+    es: 'Esta cuenta de Google está vinculada a otra cuenta de Mikdash. Elija otra cuenta de Google o desvincúlela primero de la otra cuenta.',
+  },
+  googleLinkExists: {
+    en: 'Your Mikdash account already uses a different Google account. Sign in with that account or your password and unlink it in My Account first.',
+    he: 'חשבון אחר של גוגל כבר מקושר לחשבונכם באתר. היכנסו באמצעותו או בעזרת הסיסמה ונתקו את הקישור דרך החשבון שלי.',
+    yi: 'אייער קאָנטע איז שוין פאַרבונדן מיט אַן אַנדער גוגל־קאָנטע. גייט אַריין מיט איר אָדער מיטן פּאַסוואָרד און טרענט זי אונטער „מיין קאָנטע“.',
+    fr: 'Votre compte Mikdash utilise déjà un autre compte Google. Connectez-vous avec celui-ci ou votre mot de passe, puis dissociez-le dans Mon compte.',
+    ru: 'К вашему аккаунту Микдаша уже привязан другой аккаунт Google. Войдите через него или по паролю и отвяжите его в разделе «Мой аккаунт».',
+    es: 'Su cuenta de Mikdash ya usa otra cuenta de Google. Entre con esa cuenta o su contraseña y desvincúlela en Mi cuenta.',
+  },
+  verifyForGoogle: {
+    en: 'Verify your email before linking a different Google account.',
+    he: 'אמתו את כתובת הדואר שלכם לפני קישור חשבון גוגל עם כתובת אחרת.',
+    yi: 'באַשטעטיקט אייער אימעיל איידער איר פאַרבינדט אַ גוגל־קאָנטע מיט אַן אַנדער אַדרעס.',
+    fr: 'Vérifiez votre adresse e-mail avant d’associer un compte Google avec une autre adresse.',
+    ru: 'Подтвердите почту, прежде чем привязывать аккаунт Google с другим адресом.',
+    es: 'Verifique su correo antes de vincular una cuenta de Google con otra dirección.',
+  },
+  confirmForGoogle: {
+    en: 'Enter your current password again in My Account to link Google.',
+    he: 'הזינו שוב את הסיסמה הנוכחית בחשבון שלי כדי לקשר את חשבון גוגל.',
+    yi: 'שרייבט ווידער דעם איצטיקן פּאַסוואָרד אונטער „מיין קאָנטע“ צו פאַרבינדן גוגל.',
+    fr: 'Saisissez à nouveau votre mot de passe actuel dans Mon compte pour associer Google.',
+    ru: 'Снова введите текущий пароль в разделе «Мой аккаунт», чтобы привязать Google.',
+    es: 'Vuelva a escribir su contraseña actual en Mi cuenta para vincular Google.',
   },
   googleFailed: {
     en: 'We couldn’t verify your Google account. Please try again.',
@@ -350,6 +374,9 @@ export const ACCOUNT_ERROR_KEYS: Readonly<Record<string, MessageKey>> = {
   unauthenticated: 'sessionEnded',
   not_authenticated: 'sessionEnded',
   google_already_linked: 'googleAlreadyLinked',
+  google_link_exists: 'googleLinkExists',
+  email_verify_required: 'verifyForGoogle',
+  google_reauth_required: 'confirmForGoogle',
   oauth_failed: 'googleFailed',
   oauth_state_invalid: 'googleFailed',
   id_token_invalid: 'googleFailed',
@@ -417,6 +444,19 @@ export function accountErrorText(code: string | null | undefined, lang: Lang): s
 // ---------------------------------------------------------------------------
 
 export const SHARED_WORDS = {
+  cancel: { en: 'Cancel', he: 'ביטול', yi: 'אָפּרופן', fr: 'Annuler', ru: 'Отмена', es: 'Cancelar' },
+  googleLinked: {
+    en: 'Google account linked.', he: 'חשבון גוגל קושר בהצלחה.', yi: 'די גוגל־קאָנטע איז איצט פאַרבונדן.',
+    fr: 'Votre compte Google a été associé.', ru: 'Аккаунт Google успешно привязан.', es: 'Se ha vinculado la cuenta de Google.',
+  },
+  googleWaiting: {
+    en: 'Waiting for Google sign-in…', he: 'ממתינים לכניסה עם גוגל…', yi: 'מען וואַרט אויפן אַריינגאַנג מיט גוגל…',
+    fr: 'Connexion avec Google en attente…', ru: 'Ожидание входа через Google…', es: 'Esperando el inicio de sesión con Google…',
+  },
+  googleSignedIn: {
+    en: 'Signed in.', he: 'נכנסתם לחשבון.', yi: 'איר זענט אַריין אין קאָנטע.',
+    fr: 'Connexion réussie.', ru: 'Вход выполнен.', es: 'Sesión iniciada.',
+  },
   retry: { en: 'Try again', he: 'ניסיון נוסף', yi: 'פּרובירן נאָכאַמאָל', fr: 'Réessayer', ru: 'Попробовать снова', es: 'Reintentar' },
   loading: { en: 'Loading…', he: 'טוען…', yi: 'עס לאָדנט זיך…', fr: 'Chargement…', ru: 'Загрузка…', es: 'Cargando…' },
   loadFailed: { en: 'Your saved items could not be loaded.', he: 'לא ניתן היה לטעון את הפריטים השמורים.', yi: 'מען האָט ניט געקענט לאָדן אייערע געהאַלטענע זאַכן.', fr: 'Vos éléments enregistrés n’ont pas pu être chargés.', ru: 'Не удалось загрузить сохранённое.', es: 'No se pudieron cargar sus elementos guardados.' },

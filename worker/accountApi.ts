@@ -534,19 +534,25 @@ function secHeaders(origin: string | null): Record<string, string> {
   };
 }
 
-async function resolveDbUserId(db: D1Database, identity: BaseIdentity): Promise<{ id: number; display_name: string; password_hash: string; provider: string; email_verified: number; marketing_emails_opt_in?: number; email_consent_at?: string; created_at: string } | null> {
+export function hasGoogle(user: { provider: string; provider_sub: string } | null): boolean {
+  return user?.provider === 'google' && Boolean(user.provider_sub);
+}
+
+type AccountRow = { id: number; display_name: string; password_hash: string; provider: string; provider_sub: string; email_verified: number; marketing_emails_opt_in?: number; email_consent_at?: string; created_at: string };
+
+async function resolveDbUserId(db: D1Database, identity: BaseIdentity): Promise<AccountRow | null> {
   const email = identity.email.trim().toLowerCase();
-  let row: { id: number; display_name: string; password_hash: string; provider: string; email_verified: number; marketing_emails_opt_in?: number; email_consent_at?: string; created_at: string } | null = null;
+  let row: AccountRow | null = null;
   try {
     row = await db.prepare(
-      'SELECT id, display_name, password_hash, provider, email_verified, marketing_emails_opt_in, email_consent_at, created_at FROM users WHERE email = ? LIMIT 1',
-    ).bind(email).first<{ id: number; display_name: string; password_hash: string; provider: string; email_verified: number; marketing_emails_opt_in?: number; email_consent_at?: string; created_at: string }>();
+      'SELECT id, display_name, password_hash, provider, provider_sub, email_verified, marketing_emails_opt_in, email_consent_at, created_at FROM users WHERE email = ? LIMIT 1',
+    ).bind(email).first<AccountRow>();
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error ?? '');
     if (!/marketing_emails_opt_in|email_consent_at/i.test(msg)) throw error;
     row = await db.prepare(
-      'SELECT id, display_name, password_hash, provider, email_verified, created_at FROM users WHERE email = ? LIMIT 1',
-    ).bind(email).first<{ id: number; display_name: string; password_hash: string; provider: string; email_verified: number; created_at: string }>();
+      'SELECT id, display_name, password_hash, provider, provider_sub, email_verified, created_at FROM users WHERE email = ? LIMIT 1',
+    ).bind(email).first<AccountRow>();
   }
   if (!row && identity.authProvider === 'local_dev') {
     const nowIso = new Date().toISOString();
@@ -554,9 +560,9 @@ async function resolveDbUserId(db: D1Database, identity: BaseIdentity): Promise<
       `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, session_version, email_verified, marketing_emails_opt_in, email_consent_at, updated_at, last_login_at)
        VALUES ('local_dev', 'local-dev', ?, ?, '', 'user', 1, 1, 1, ?, ?, ?)
        ON CONFLICT(provider, provider_sub) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at
-       RETURNING id, display_name, password_hash, provider, email_verified, marketing_emails_opt_in, email_consent_at, created_at`,
+       RETURNING id, display_name, password_hash, provider, provider_sub, email_verified, marketing_emails_opt_in, email_consent_at, created_at`,
     ).bind(email, identity.name || 'Local Dev', nowIso, nowIso, nowIso)
-      .first<{ id: number; display_name: string; password_hash: string; provider: string; email_verified: number; marketing_emails_opt_in?: number; email_consent_at?: string; created_at: string }>();
+      .first<AccountRow>();
   }
   return row;
 }
@@ -766,7 +772,7 @@ export async function handleAccountAndDataApi(
           id: userId,
           email: identity.email,
           name: nextName,
-          hasGoogle: dbUser.provider === 'google',
+          hasGoogle: hasGoogle(dbUser),
           marketingEmailsOptIn: nextOptIn,
           emailConsentAt: nextConsentAt,
         },

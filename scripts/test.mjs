@@ -14132,6 +14132,7 @@ async function checkSignupInvitation(vite) {
       progress.resetPassport();
       await account.initAccountSession({ loadData: false });
       await play({ ...dom, server });
+      account.disposeGoogleSignIn();
       progress.resetPassport();
       server.me = GUEST;
       await account.initAccountSession({ loadData: false });
@@ -14141,7 +14142,7 @@ async function checkSignupInvitation(vite) {
     assert.equal(button.localName, 'a');
     assert.ok(button.classList.contains('acct-btn-google'));
     assert.equal(button.textContent, GOOGLE_BUTTON_TEXT[lang]);
-    assert.equal(button.getAttribute('href'), `/auth/google/login?next=${encodeURIComponent(address)}&email_consent=1`);
+    assert.equal(button.getAttribute('href'), `/auth/google/login?next=${encodeURIComponent(address)}&email_consent=1&lang=${lang}`);
     const [mark, ...more] = button.querySelectorAll('svg');
     assert.equal(more.length, 0);
     assert.equal(mark.namespaceURI, 'http://www.w3.org/2000/svg');
@@ -14158,7 +14159,7 @@ async function checkSignupInvitation(vite) {
     const modal = createAccountModal(document.body, { onToast: (text) => toasts.push(text) }, lang);
     modal.open('account');
     const at = (id) => document.querySelector(`#${id}`);
-    return { modal, at, body: at('acct-panel'), press: (id) => at(id).click() };
+    return { modal, at, toasts, body: at('acct-panel'), press: (id) => at(id).click() };
   };
   const orderOf = (body) => body.children.map((node) => node.id || node.className || node.localName);
   const FULL = ['acct-google', 'acct-google-note', 'acct-legal', 'acct-divider', 'acct-auth-tabs', 'acct-form', 'acct-hint'];
@@ -14212,8 +14213,12 @@ async function checkSignupInvitation(vite) {
   });
   const popupPage = ({ window }) => {
     const calls = [];
-    const popup = { closed: false, close() { this.closed = true; } };
-    window.open = (...args) => { calls.push(args); popup.closed = false; return popup; };
+    const popup = {
+      closed: false, focused: 0, close() { this.closed = true; }, focus() { this.focused++; },
+      location: { replace(url) { popup.url = url; } },
+    };
+    window.open = (...args) => { calls.push(args); popup.closed = false; popup.url = args[0]; return popup; };
+    const attempt = () => new URL(popup.url, window.location.origin).searchParams.get('attemptId');
     let channel;
     window.BroadcastChannel = class {
       constructor(name) { this.name = name; channel = this; }
@@ -14221,9 +14226,9 @@ async function checkSignupInvitation(vite) {
     };
     return {
       calls, popup, channel: () => channel,
-      broadcast: (mode, error) => channel.onmessage({ data: { type: 'mikdash-auth-complete', mode, ok: !error, error } }),
+      broadcast: (mode, error, attemptId = attempt()) => channel.onmessage({ data: { type: 'mikdash-auth-complete', mode, attemptId, ok: !error, error } }),
       post: (origin, source, mode, error) => window.dispatchEvent(new MiniEvent('message', {
-        origin, source, data: { type: 'mikdash-auth-complete', mode, ok: !error, error },
+        origin, source, data: { type: 'mikdash-auth-complete', mode, attemptId: attempt(), ok: !error, error },
       })),
     };
   };
@@ -14235,9 +14240,8 @@ async function checkSignupInvitation(vite) {
     progress.subscribePassport(() => {})(); // Install the persistent cross-tab storage listener before counting popup listeners.
     const listeners = window.listenerCount;
     const clean = () => {
-      assert.equal(window.listenerCount, listeners);
+      assert.equal(window.listenerCount, listeners + (channel().closed ? 0 : 1), 'only the app-wide teardown remains');
       assert.equal(timers.size, 0);
-      assert.ok(channel().closed);
       assert.equal(window.location.href, href);
     };
     let preferencesApplied = 0;
@@ -14246,12 +14250,15 @@ async function checkSignupInvitation(vite) {
     assert.equal(calls.length, 1, 'Google opens synchronously');
     const url = new URL(calls[0][0], origin);
     assert.equal(url.pathname, '/auth/google/login');
-    assert.deepEqual(Object.fromEntries(url.searchParams), { popup: '1', mode: 'login', email_consent: '1' });
+    const attemptId = url.searchParams.get('attemptId');
+    assert.match(attemptId, /^[a-zA-Z0-9_-]{20,64}$/);
+    assert.deepEqual(Object.fromEntries(url.searchParams), { popup: '1', mode: 'login', lang: 'en', email_consent: '1', attemptId });
     assert.match(calls[0][2], /popup=yes,width=500,height=640,left=390,top=80/);
     assert.equal(channel().name, 'mikdash-auth');
     post('https://wrong.example', popup, 'login', 'oauth_failed');
     post(origin, {}, 'login', 'oauth_failed');
     broadcast('link', 'google_already_linked');
+    broadcast('login', 'oauth_failed', 'another-tab');
     popup.close();
     advance(450);
     assert.ok(!channel().closed, 'allow a close before message delivery');
@@ -14271,7 +14278,10 @@ async function checkSignupInvitation(vite) {
     advance(1000);
     assert.deepEqual(await closed, { ok: false, error: 'oauth_cancelled' });
     clean();
-    const failed = account.startWebGooglePopup({ mode: 'link' });
+    assert.deepEqual(server.asked, ['/auth/me'], 'probe the session before assuming cancellation');
+    server.asked.length = 0;
+    const failed = account.startWebGooglePopup({ mode: 'link', currentPassword: 'secret' });
+    await settle();
     post(origin, popup, 'link', 'google_already_linked');
     assert.deepEqual(await failed, { ok: false, error: 'google_already_linked' });
     clean();
@@ -14280,6 +14290,7 @@ async function checkSignupInvitation(vite) {
     assert.equal((await leave).error, 'oauth_cancelled');
     assert.ok(popup.closed);
     clean();
+    assert.ok(channel().closed);
     delete window.BroadcastChannel;
     const openerOnly = account.startWebGooglePopup();
     post(origin, popup, 'login', 'oauth_failed');
@@ -14287,7 +14298,20 @@ async function checkSignupInvitation(vite) {
     window.open = () => null;
     assert.deepEqual(await account.startWebGooglePopup(), { ok: false, fallback: true });
     clean();
-    assert.deepEqual(server.asked, [], 'failure, cancellation and fallback do not reload the session');
+    window.open = () => ({ closed: true });
+    assert.deepEqual(await account.startWebGooglePopup(), { ok: false, fallback: true });
+    assert.deepEqual(server.asked, ['/auth/google/link-auth']);
+  });
+  await onPage({}, async (page) => {
+    const { popup, broadcast } = popupPage(page);
+    const detached = account.startWebGooglePopup();
+    popup.close();
+    page.advance(1000);
+    assert.equal((await detached).error, 'oauth_cancelled');
+    page.server.me = linkedMember;
+    broadcast('login');
+    await settle();
+    assert.equal(account.getAccountSnapshot().user.hasGoogle, true, 'late COOP completion refreshes this tab');
   });
 
   const { accountErrorText } = await vite.ssrLoadModule('/src/ui/accountShared.ts');
@@ -14295,8 +14319,13 @@ async function checkSignupInvitation(vite) {
   for (const lang of LANGS) {
     await onPage({ me: MEMBER }, async (page) => {
       const { document, server } = page;
-      const { calls, broadcast } = popupPage(page);
-      const { modal, at, press } = openWindow(document, lang);
+      const { popup, calls, broadcast } = popupPage(page);
+      const { modal, at, press, toasts } = openWindow(document, lang);
+      const submit = async () => {
+        at('acct-google-password').value = 'secret';
+        at('acct-google-form').dispatchEvent(new MiniEvent('submit', { cancelable: true }));
+        await settle();
+      };
       const button = at('acct-google-link');
       assert.equal(button.localName, 'button');
       assert.equal(button.type, 'button');
@@ -14306,16 +14335,28 @@ async function checkSignupInvitation(vite) {
       if (lang === 'en') assert.equal(button.textContent, 'Link Google Account');
       if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(button), HAS_LATIN);
       press('acct-google-link');
-      assert.equal(calls[0][0], '/auth/google/login?popup=1&mode=link');
+      assert.equal(calls.length, 0);
+      assert.equal(document.activeElement, at('acct-google-password'));
+      await submit();
+      assert.equal(calls[0][0], 'about:blank');
+      assert.ok(server.asked.includes('/auth/google/link-auth'));
+      assert.ok(popup.url.startsWith('/auth/google/login?popup=1&mode=link&attemptId=') && popup.url.endsWith('&lang=' + lang));
+      const waiting = document.querySelector('.acct-google-wait');
+      assert.equal(waiting.hidden, false);
+      assert.equal(at('acct-google-form').hidden, true, 'only one Cancel button while Google is open');
+      assert.equal(waiting.querySelector('[role="status"]').getAttribute('aria-live'), 'polite');
+      if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(waiting) + wordsIn(at('acct-google-form')), HAS_LATIN);
+      press('acct-google-link');
+      assert.equal(popup.focused, 1);
       broadcast('link', 'google_already_linked');
       await settle();
       assert.equal(at('acct-error').textContent, accountErrorText('google_already_linked', lang));
       const name = at('acct-name');
       name.value = 'My draft';
       name.dispatchEvent(new MiniEvent('input', { bubbles: true }));
-      if (lang === 'en') button.focus();
+      if (lang === 'en') at('acct-google-link').focus();
       else { name.focus(); name.setSelectionRange(1, 3); }
-      press('acct-google-link');
+      await submit();
       server.me = linkedMember;
       broadcast('link');
       await settle();
@@ -14332,6 +14373,17 @@ async function checkSignupInvitation(vite) {
         assert.equal(at('acct-status').textContent, 'Google account linked.');
       }
       if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(badge) + wordsIn(at('acct-status')), HAS_LATIN);
+      assert.equal(toasts.at(-1), at('acct-status').textContent);
+      press('acct-google-unlink');
+      if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(at('acct-google-form')), HAS_LATIN);
+      server.me = MEMBER;
+      await submit();
+      assert.ok(server.asked.includes('/auth/google/unlink'));
+      assert.equal(at('acct-google-link').localName, 'button');
+      assert.equal(toasts.at(-1), at('acct-status').textContent);
+      server.me = { ...linkedMember, hasPassword: false };
+      await account.initAccountSession({ loadData: false });
+      assert.ok(at('acct-google-unlink').hasAttribute('disabled'));
       server.me = { ...linkedMember, providers: { google: false, password: true } };
       await account.initAccountSession({ loadData: false });
       assert.equal(at('acct-google-link'), null);
@@ -14346,13 +14398,15 @@ async function checkSignupInvitation(vite) {
   assert.equal(connected.size, 6);
   await onPage({ me: MEMBER, query: 'era=shiloh' }, async (page) => {
     const { window, document } = page;
-    const { modal, press } = openWindow(document, 'en');
+    const { modal, press, at } = openWindow(document, 'en');
     let redirect;
     window.open = () => null;
     window.location.assign = (url) => { redirect = url; };
     press('acct-google-link');
+    at('acct-google-password').value = 'secret';
+    at('acct-google-form').dispatchEvent(new MiniEvent('submit', { cancelable: true }));
     await settle();
-    assert.equal(redirect, '/auth/google/login?mode=link&next=%2F%3Fera%3Dshiloh');
+    assert.match(redirect, /^\/auth\/google\/login\?mode=link&attemptId=[a-zA-Z0-9_-]+&lang=en&next=%2F%3Fera%3Dshiloh$/);
     modal.dispose();
   });
   await onPage({}, async (page) => {
@@ -14363,8 +14417,14 @@ async function checkSignupInvitation(vite) {
     await settle();
     assert.equal(at('acct-error').textContent, accountErrorText('oauth_failed', 'en'));
     press('acct-google');
+    press('acct-google');
+    assert.equal(popup.focused, 1);
+    press('acct-google-cancel');
+    await settle();
+    assert.ok(popup.closed && modal.isOpen);
+    press('acct-google');
     modal.close();
-    assert.ok(channel().closed && popup.closed);
+    assert.ok(!channel().closed && popup.closed);
     assert.equal(page.timers.size, 0);
     modal.dispose();
   });
@@ -14414,7 +14474,8 @@ async function checkSignupInvitation(vite) {
       clear: () => scene.free,
       settled: () => scene.still,
       onEmail: () => { log.email++; },
-      onGoogleFailed: () => { log.googleFailed++; },
+      onGoogleFailed: (error) => { log.googleFailed++; log.error = error; },
+      onSignedIn: (message) => { log.message = message; },
     });
     const listeners = window.listenerCount;
     const nudge = make();
@@ -14451,15 +14512,19 @@ async function checkSignupInvitation(vite) {
     assert.equal(stored(), null);
     assert.equal(log.googleFailed, 0);
     at('google').click();
-    broadcast('login', 'oauth_failed');
+    broadcast('login', 'google_already_linked');
     await settle();
     assert.equal(log.googleFailed, 1);
+    assert.equal(log.error, 'google_already_linked');
     assert.equal(stored(), null);
     at('google').click();
     advance(1);
     server.me = linkedMember;
     broadcast('login');
     await settle();
+    assert.equal(log.message, 'Signed in.');
+    assert.equal(page.document.activeElement, page.accountButton);
+    account.disposeGoogleSignIn();
     over('successful Google popup');
   });
   // Never by itself after a cold start. Two and a half minutes of looking around are enough, and only those count.
@@ -16033,7 +16098,7 @@ async function checkPass117LanguageReview(vite) {
     const nonce = googleRedirect.searchParams.get('nonce');
     const challenge = googleRedirect.searchParams.get('code_challenge');
     const oauthSetCookie = loginResp.headers.get('Set-Cookie');
-    assert.ok(oauthSetCookie.includes('__Host-mikdash_oauth=') && oauthSetCookie.includes('HttpOnly') && oauthSetCookie.includes('Secure'));
+    assert.ok(oauthSetCookie.startsWith(`__Host-mikdash_oauth_${state.split('.')[0]}=`) && oauthSetCookie.includes('HttpOnly') && oauthSetCookie.includes('Secure'));
     const oauthPair = oauthSetCookie.split(';')[0];
 
     // Mismatched state or missing cookie -> 400
@@ -16094,7 +16159,7 @@ async function checkPass117LanguageReview(vite) {
     const derivedChallenge = createHash('sha256').update(verifier).digest('base64url');
     assert.equal(derivedChallenge, challenge, 'PKCE code_verifier must hash to login code_challenge');
     const allCookies = goodCb.headers.getSetCookie ? goodCb.headers.getSetCookie() : [goodCb.headers.get('Set-Cookie')];
-    assert.ok(allCookies.some((c) => c.startsWith('__Host-mikdash_oauth=;') && c.includes('Max-Age=0')), 'OAuth tx cookie must be cleared');
+    assert.ok(allCookies.some((c) => c.startsWith(`__Host-mikdash_oauth_${state.split('.')[0]}=;`) && c.includes('Max-Age=0')), 'OAuth tx cookie must be cleared');
     const mintedSessionPair = allCookies.find((c) => c.startsWith('__Host-mikdash_session='));
     assert.ok(mintedSessionPair && mintedSessionPair.includes('HttpOnly') && mintedSessionPair.includes('Secure') && mintedSessionPair.includes('SameSite=Lax'), 'Session cookie flags invalid');
 
@@ -24218,7 +24283,8 @@ async function checkAccountTourUxFixes(vite) {
   const authEnd = workerSrc.indexOf('async function handleTranslatePage(');
   assert.ok(authStart > 0 && authEnd > authStart);
   const codes = new Set(['network_error', 'password_contains_email', 'limit_reached', 'content_rejected',
-    'oauth_cancelled', 'oauth_failed', 'oauth_state_invalid', 'id_token_invalid', 'not_authenticated', 'google_already_linked']);
+    'oauth_cancelled', 'oauth_failed', 'oauth_state_invalid', 'id_token_invalid', 'not_authenticated', 'google_already_linked',
+    'google_link_exists', 'google_reauth_required', 'email_verify_required']);
   for (const src of [workerSrc.slice(authStart, authEnd), read('worker/accountApi.ts'), read('worker/emailService.ts')]) {
     for (const m of src.matchAll(/(?:error|reason|code): '([a-z0-9_]+)'|(?:error|reason|code): [^,}\n]*\?\? '([a-z0-9_]+)'|new (?:ApiError|Rejected)\(\s*\d+,\s*'([a-z0-9_]+)'/g)) codes.add(m[1] ?? m[2] ?? m[3]);
   }
@@ -24347,7 +24413,7 @@ async function checkAccountTourUxFixes(vite) {
     assert.equal(headers.get('Cache-Control'), 'private, no-store');
     assert.equal(headers.get('X-Robots-Tag'), 'noindex, nofollow');
     assert.equal(headers.get('X-Frame-Options'), 'DENY');
-    assert.equal(headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
+    assert.equal(headers.get('Cross-Origin-Opener-Policy'), null, 'keep the non-isolated opener for browsers without BroadcastChannel');
     const html = await response.text();
     const [, nonce, script] = /<script nonce="([\w-]+)">([\s\S]*?)<\/script>/.exec(html);
     assert.ok(nonce.length >= 20 && !nonces.has(nonce));
@@ -24355,7 +24421,8 @@ async function checkAccountTourUxFixes(vite) {
     assert.equal(headers.get('Content-Security-Policy'), `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`);
     assert.doesNotMatch(html, /<script[^>]*src=|<iframe|@example\.org|http[s]?:\/\//);
     if (!error) assert.match(html, /you can close this window/);
-    const expected = { type: 'mikdash-auth-complete', ok: !error, mode, ...(error ? { error } : {}) };
+    const attemptId = /"attemptId":"([a-zA-Z0-9_-]{20,64})"/.exec(script)[1];
+    const expected = { type: 'mikdash-auth-complete', ok: !error, mode, attemptId, ...(error ? { error } : {}) };
     const observed = [];
     runInNewContext(script, {
       BroadcastChannel: class {
@@ -24367,7 +24434,7 @@ async function checkAccountTourUxFixes(vite) {
     });
     assert.deepEqual(observed, [['mikdash-auth', expected], 'channel closed', [origin, expected], 'closed']);
     const cookies = headers.getSetCookie();
-    if (!atLogin) assert.ok(cookies.some((c) => /^__Host-mikdash_oauth=;.*Max-Age=0/.test(c)));
+    if (!atLogin) assert.ok(cookies.some((c) => c.startsWith(`__Host-mikdash_oauth_${attemptId}=;`) && c.includes('Max-Age=0')));
     const session = cookieFrom(response, '__Host-mikdash_session');
     if (error) assert.equal(session, undefined, 'a failure must never switch sessions');
     else assert.ok(session && cookies.some((c) => c.startsWith(session) && c.includes('HttpOnly') && c.includes('Secure')));
@@ -24378,71 +24445,163 @@ async function checkAccountTourUxFixes(vite) {
   assert.equal((await me(signed)).user.hasGoogle, true);
   const cancelTx = await startGoogle('/', 'popup=1');
   await checkPopup(await send('GET', `/auth/google/callback?error=access_denied&state=${cancelTx.state}`, cancelTx), 'login', 400, 'oauth_cancelled');
-  await checkPopup(await send('GET', '/auth/google/callback?code=c&state=wrong', cancelTx), 'login', 400, 'oauth_state_invalid');
+  await checkPopup(await send('GET', `/auth/google/callback?code=c&state=${cancelTx.state}wrong`, cancelTx), 'login', 400, 'oauth_state_invalid');
   await checkPopup(await send('GET', '/auth/google/login?mode=link&popup=1'), 'link', 401, 'not_authenticated', true);
   assert.equal((await send('GET', '/auth/google/login?mode=link')).status, 401);
   const accountCookie = await register('primary@example.org', 'Primary Name');
   const beforeLink = await me(accountCookie);
   assert.equal(beforeLink.user.hasGoogle, false);
   const google = { sub: 'different-google', email: 'different@example.org', name: 'Different Name' };
-  const startLink = async (cookie = accountCookie) => {
-    const tx = await startGoogle('/', 'mode=link&popup=1', cookie);
+  const notices = [];
+  env.EMAIL = { send: async (message) => { notices.push(message); } };
+  const currentPassword = 'Mikdash#Pass!2026';
+  const proofFor = async (cookie) => {
+    const attemptId = crypto.randomUUID();
+    const auth = await send('POST', '/auth/google/link-auth', { cookie, body: { currentPassword, attemptId } });
+    assert.equal(auth.status, 200);
+    const [proof] = auth.headers.getSetCookie();
+    assert.ok(proof.includes('HttpOnly') && proof.includes('Secure') && proof.includes('Max-Age=300'));
+    return { proof: proof.split(';')[0], attemptId };
+  };
+  const startLink = async (cookie = accountCookie, popup = true) => {
+    const { attemptId, proof } = await proofFor(cookie);
+    const tx = await startGoogle('/?era=shiloh', `mode=link&popup=${+popup}&attemptId=${attemptId}&lang=en`, cookie + '; ' + proof);
     const state = await workerMod.verifyCookiePayload(tx.cookie.split('=')[1], sessionSecret);
     assert.equal(state.mode, 'link');
-    assert.equal(state.popup, true);
+    assert.equal(state.popup, popup);
     assert.equal(state.linkUserId, (await me(cookie)).user.id);
-    return tx;
+    assert.equal(state.attemptId, attemptId);
+    assert.equal(state.lang, 'en');
+    return { ...tx, cookie: tx.cookie + '; ' + proof };
   };
   const link = async (who, cookie = accountCookie) => {
     const tx = await startLink(cookie);
     return googleCallback(who, { ...tx, cookie: tx.cookie + '; ' + cookie });
   };
+  const denied = async (route, cookie, body, status, error, headers) => {
+    const resp = await send('POST', '/auth/google/' + route, { cookie, body, headers });
+    assert.equal(resp.status, status);
+    assert.equal((await resp.json()).error, error);
+    assert.equal(resp.headers.get('Set-Cookie'), null);
+  };
+  const body = { currentPassword, attemptId: crypto.randomUUID() };
+  await denied('link-auth', '', body, 401, 'not_authenticated');
+  await denied('link-auth', accountCookie, body, 403, 'origin_not_allowed', { 'Sec-Fetch-Site': 'cross-site' });
+  await denied('link-auth', accountCookie, { ...body, currentPassword: 'wrong' }, 401, 'invalid_current_password');
+  await checkPopup(await send('GET', '/auth/google/login?mode=link&popup=1', { cookie: accountCookie }), 'link', 403, 'google_reauth_required', true);
+  const valid = await proofFor(accountCookie);
+  const linkUrl = `/auth/google/login?mode=link&popup=1&attemptId=${valid.attemptId}`;
+  const cookie = accountCookie + '; ' + valid.proof;
+  await checkPopup(await send('GET', linkUrl, { cookie, headers: { 'Sec-Fetch-Site': 'cross-site' } }), 'link', 403, 'origin_not_allowed', true);
+  await checkPopup(await send('GET', linkUrl + 'x', { cookie }), 'link', 403, 'google_reauth_required', true);
+  const stale = await workerMod.verifyCookiePayload(valid.proof.split('=')[1], sessionSecret);
+  const expiredCookie = cookie.split('=').slice(0, -1).join('=') + '=' + await workerMod.signCookiePayload({ ...stale, exp: 1 }, sessionSecret);
+  await checkPopup(await send('GET', linkUrl, { cookie: expiredCookie }), 'link', 403, 'google_reauth_required', true);
   const pending = await startLink();
   await checkPopup(await googleCallback(google, pending), 'link', 401, 'not_authenticated');
   await checkPopup(await googleCallback(google, { ...pending, cookie: pending.cookie + '; ' + dina }), 'link', 401, 'not_authenticated');
-  await checkPopup(await link(levi), 'link', 409, 'google_already_linked');
+  await checkPopup(await googleCallback(google, { ...pending, cookie: pending.cookie.split(';')[0] + '; ' + accountCookie }), 'link', 403, 'google_reauth_required');
   await checkPopup(await link({ ...google, email_verified: false }), 'link', 403, 'id_token_invalid');
   await checkPopup(await link({ ...google, sub: '' }), 'link', 403, 'id_token_invalid');
-  assert.deepEqual(await me(accountCookie), beforeLink);
+  await checkPopup(await link(google), 'link', 403, 'email_verify_required');
+  assert.deepEqual(await me(accountCookie), { ...beforeLink, emailConfigured: true });
+  assert.equal(notices.length, 0);
+  // The real owner can reclaim an unverified address even with a legacy foreign binding.
+  const squat = await register('squat@example.org', 'Squatter');
+  const squatId = (await me(squat)).user.id;
+  sqlite.prepare("UPDATE users SET provider = 'google', provider_sub = 'old-backdoor' WHERE id = ?").run(squatId);
+  const reclaimed = await me(await googleSignIn({ sub: 'real-owner', email: 'squat@example.org' }));
+  assert.equal(reclaimed.user.id, squatId);
+  assert.ok(reclaimed.emailVerified && !reclaimed.hasPassword && reclaimed.user.hasGoogle);
+  assert.equal((await me(squat)).signedIn, false);
+  const legacy = await register('legacy@example.org', 'Legacy');
+  const legacyId = (await me(legacy)).user.id;
+  sqlite.prepare("UPDATE users SET provider = 'google', provider_sub = 'legacy-foreign' WHERE id = ?").run(legacyId);
+  const tokenFromMailbox = new URL(/https:\/\/mikdash\.app\/[^\s]*verify_email=[^\s]+/.exec(notices.at(-1).text)[0]).searchParams.get('verify_email');
+  const verifiedLegacy = await send('POST', '/auth/verify-email', { body: { token: tokenFromMailbox } });
+  assert.equal(verifiedLegacy.status, 200);
+  assert.equal((await me(legacy)).signedIn, false);
+  assert.equal(sqlite.prepare('SELECT provider FROM users WHERE id = ?').get(legacyId).provider, 'password');
+  assert.match(notices.at(-1).subject, /removed/);
+  sqlite.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(beforeLink.user.id);
+  await checkPopup(await link(levi), 'link', 409, 'google_already_linked');
+  notices.length = 0;
   const linked = await checkPopup(await link(google), 'link', 200);
   const afterLink = await me(linked);
   assert.deepEqual(afterLink.user, { ...beforeLink.user, hasGoogle: true });
   assert.equal(afterLink.authProvider, 'password');
   assert.equal(afterLink.hasPassword, true);
-  assert.equal(afterLink.emailVerified, false);
-  assert.equal((await me(accountCookie)).user.hasGoogle, true);
-  await checkPopup(await link(google), 'link', 200); // Same link is idempotent.
-  await checkPopup(await link({ ...google, sub: 'other-sub' }), 'link', 409, 'google_already_linked');
-  await checkPopup(await googleCallback({ sub: 'other-sub', email: beforeLink.user.email }, await startGoogle('/', 'popup=1')), 'login', 409, 'google_already_linked');
+  assert.equal(afterLink.emailVerified, true);
+  await checkPopup(await link(google), 'link', 200);
+  assert.equal(notices.length, 1, 'repeat link sends no duplicate security notice');
+  assert.equal(notices[0].to, beforeLink.user.email);
+  assert.match(notices[0].subject, /Google sign-in linked/);
+  await checkPopup(await link({ ...google, sub: 'other-sub' }), 'link', 409, 'google_link_exists');
+  await checkPopup(await googleCallback({ sub: 'other-sub', email: beforeLink.user.email }, await startGoogle('/', 'popup=1')), 'login', 409, 'google_link_exists');
+  const appState = crypto.randomUUID();
+  const nativeQuery = new URLSearchParams({
+    state: appState, redirect_uri: 'app.mikdash:/auth/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256',
+  });
+  const appLogin = await send('GET', '/auth/native/start?' + nativeQuery);
+  const appParams = new URL(appLogin.headers.get('Location')).searchParams;
+  const appCollision = await googleCallback({ sub: 'other-sub', email: beforeLink.user.email }, {
+    state: appParams.get('state'), nonce: appParams.get('nonce'), cookie: appLogin.headers.getSetCookie()[0].split(';')[0],
+  });
+  assert.equal(appCollision.status, 302);
+  assert.deepEqual(Object.fromEntries(new URL(appCollision.headers.get('Location')).searchParams), { state: appState, error: 'google_link_exists' });
   const returning = await me(await googleSignIn(google));
   assert.equal(returning.user.id, beforeLink.user.id);
   assert.equal(returning.user.email, beforeLink.user.email);
-  assert.equal(returning.emailVerified, false, 'a later sign-in cannot verify an unrelated primary email');
-  const passwordSignIn = await send('POST', '/auth/login', { body: { email: beforeLink.user.email, password: 'Mikdash#Pass!2026' } });
+  const passwordSignIn = await send('POST', '/auth/login', { body: { email: beforeLink.user.email, password: currentPassword } });
   assert.equal((await passwordSignIn.json()).user.hasGoogle, true);
   const sameEmail = await register('matching@example.org', 'Matching Name');
   const matching = { sub: 'matching-google', email: 'MATCHING@example.org' };
   const verified = await me(await checkPopup(await link(matching, sameEmail), 'link', 200));
   assert.ok(verified.emailVerified && verified.hasPassword && verified.user.hasGoogle);
-  const redirectTx = await startGoogle('/?era=shiloh', 'mode=link', sameEmail);
+  const redirectTx = await startLink(sameEmail, false);
   const redirect = await googleCallback(matching, { ...redirectTx, cookie: redirectTx.cookie + '; ' + sameEmail });
   assert.equal(redirect.status, 302);
-  assert.equal(redirect.headers.get('Location'), origin + '/?era=shiloh');
+  assert.equal(redirect.headers.get('Location'), origin + '/?era=shiloh&google_linked=' + redirectTx.state.split('.')[0]);
   const revoked = await startLink();
-  sqlite.prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?').run(beforeLink.user.id);
+  await denied('unlink', leviAgain, { currentPassword }, 401, 'invalid_current_password');
+  await denied('unlink', linked, { currentPassword: 'wrong' }, 401, 'invalid_current_password');
+  const unlinked = await send('POST', '/auth/google/unlink', { cookie: linked, body: { currentPassword } });
+  assert.equal(unlinked.status, 200);
+  const fresh = cookieFrom(unlinked, '__Host-mikdash_session');
+  assert.equal((await me(fresh)).user.hasGoogle, false);
+  assert.equal((await me(linked)).signedIn, false);
+  assert.equal(notices.at(-1).to, beforeLink.user.email);
+  assert.match(notices.at(-1).subject, /removed/);
   await checkPopup(await googleCallback(google, { ...revoked, cookie: revoked.cookie + '; ' + accountCookie }), 'link', 401, 'not_authenticated');
-  // Mailbox recovery keeps a verified owner's link, but cannot leave a different
-  // Google account in control of an address that the registrant never verified.
-  for (const owner of [beforeLink, verified]) {
+  await checkPopup(await link(google, fresh), 'link', 200);
+  // Password recovery always severs prior Google access, including after mailbox verification.
+  for (const owner of [afterLink, verified]) {
     const token = crypto.randomUUID();
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))).toString('hex');
     sqlite.prepare("INSERT INTO auth_tokens (user_id, email, purpose, token_hash, expires_at) VALUES (?, ?, 'reset_password', ?, ?)")
       .run(owner.user.id, owner.user.email, hash, new Date(Date.now() + 60_000).toISOString());
     const reset = await send('POST', '/auth/reset-password', { body: { token, newPassword: 'Recovered#Pass!2026' } });
     assert.equal(reset.status, 200);
-    assert.equal((await reset.json()).user.hasGoogle, owner.emailVerified);
+    assert.equal((await reset.json()).user.hasGoogle, false);
+    assert.match(notices.at(-1).subject, /removed/);
+    assert.equal(notices.at(-1).to, owner.user.email);
   }
-  console.log('  PASS  Google OAuth popup HTML, CSP, cookies, both transports, session binding, collisions, matching email, primary address and redirect fallback');
+  assert.notEqual((await me(await googleSignIn(google))).user.id, afterLink.user.id);
+  assert.equal((await me(await googleSignIn(matching))).user.id, verified.user.id);
+  const tabs = await Promise.all(['he', 'yi', 'en', 'fr', 'es', 'ru'].map(lang => startGoogle('/', 'popup=1&lang=' + lang)));
+  const cookies = tabs.map(tab => tab.cookie).join('; ');
+  assert.equal(new Set(tabs.map(tab => tab.cookie.split('=')[0])).size, tabs.length);
+  for (const [index, tab] of tabs.entries()) {
+    const lang = ['he', 'yi', 'en', 'fr', 'es', 'ru'][index];
+    const resp = await send('GET', '/auth/google/callback?error=access_denied&state=' + tab.state, { cookie: cookies });
+    const html = await resp.text();
+    const rtl = lang === 'he' || lang === 'yi';
+    assert.ok(html.includes(`lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"`));
+    assert.ok(html.includes(accountErrorText('oauth_cancelled', lang)) && html.includes(tab.state.split('.')[0]));
+    if (rtl) assert.doesNotMatch(html.match(/<main>(.+)<\/main>/)[1].replace(/<[^>]+>/g, ''), /[A-Za-z]/);
+  }
+  delete env.EMAIL;
+  console.log('  PASS  Google OAuth per-tab cookies, nonce CSP, localized completion, password proof, email verification, recovery, collisions, unlink and security notices');
 
   // 10. Opening the unsubscribe link changes nothing. Its button, and one-click mail clients, act at once (ACCT-UX-23).
   const dinaId = sqlite.prepare("SELECT id FROM users WHERE email = 'dina@example.org'").get().id;

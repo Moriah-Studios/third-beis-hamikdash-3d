@@ -9704,7 +9704,22 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
 .acct-btn-google:focus-visible { outline: 3px solid var(--hud-gold); outline-offset: 3px; }
 .acct-btn-google:active { background: #f1e9d6; }
 .acct-btn-google:lang(he), .acct-btn-google:lang(yi) { font-family: var(--font-hebrew); font-size: 1.12rem; }
-.acct-dialog[data-busy] .acct-btn-google { cursor: progress; }
+.acct-google-access [hidden] { display: none; }
+.acct-profile-form, .acct-google-access { display: grid; gap: 8px; min-width: 0; }
+.acct-google-access .acct-btn { white-space: normal; min-width: 44px; }
+.acct-google-access input { min-height: 44px; }
+.acct-google-wait:not([hidden]) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 14px;
+  color: var(--hud-gold);
+}
+.acct-dialog[data-busy] #acct-google-cancel { min-width: 44px; cursor: pointer; }
+.signup-nudge-wait { flex: 1; align-self: center; font-size: 0.875rem; line-height: 1.25; }
+.hud #signup-nudge-cancel { min-width: 44px; min-height: 44px; }
 .acct-google-mark { display: block; flex: none; width: 20px; height: 20px; }
 
 /* ==========================================================================

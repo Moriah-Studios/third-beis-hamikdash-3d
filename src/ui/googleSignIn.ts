@@ -5,7 +5,7 @@
  * `.acct-btn-google` in main.css.
  */
 import type { Lang } from '../data/i18n';
-import { startWebGooglePopup } from '../data/accountClient';
+import { focusGooglePopup, startWebGooglePopup } from '../data/accountClient';
 import { isNativeApp } from '../platform';
 
 export const GOOGLE_BUTTON_TEXT: Readonly<Record<Lang, string>> = {
@@ -41,8 +41,8 @@ export function googleMark(): SVGSVGElement {
 }
 
 /** Google sign-in on the website. It comes back to the present address. */
-const signInHref = (): string =>
-  `/auth/google/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}&email_consent=1`;
+const signInHref = (lang: Lang): string =>
+  `/auth/google/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}&email_consent=1&lang=${lang}`;
 
 export interface GoogleButtonOptions {
   readonly id: string;
@@ -53,16 +53,17 @@ export interface GoogleButtonOptions {
   readonly onNative: () => void;
   /** On web, only after sign-in or just before a full-page redirect. */
   readonly onLeave?: () => void;
+  readonly onWaiting: (waiting: boolean) => void;
   readonly onError: (error: string) => void;
   readonly signal: AbortSignal;
   readonly run?: (work: () => Promise<void>) => Promise<void>;
 }
 
-export function createGoogleButton({ id, lang, describedBy, onNative, onLeave, onError, signal, run }: GoogleButtonOptions): HTMLAnchorElement {
+export function createGoogleButton({ id, lang, describedBy, onNative, onLeave, onWaiting, onError, signal, run }: GoogleButtonOptions): HTMLAnchorElement {
   const link = document.createElement('a');
   link.id = id;
   link.className = 'acct-btn-google';
-  link.setAttribute('href', signInHref());
+  link.setAttribute('href', signInHref(lang));
   link.setAttribute('aria-describedby', describedBy);
   const label = document.createElement('span');
   label.textContent = GOOGLE_BUTTON_TEXT[lang];
@@ -73,13 +74,16 @@ export function createGoogleButton({ id, lang, describedBy, onNative, onLeave, o
       onNative();
       return;
     }
+    if (focusGooglePopup()) { event.preventDefault(); return; }
     // The address follows the era and the view, which can change while the button is on the page.
-    link.setAttribute('href', signInHref());
+    link.setAttribute('href', signInHref(lang));
     const signIn = async (): Promise<void> => {
       // A browser decides whether to follow the link before a promise settles.
-      const pending = startWebGooglePopup({ mode: 'login', emailConsent: true, signal }, () => event.preventDefault());
+      const pending = startWebGooglePopup({ mode: 'login', emailConsent: true, signal, lang }, () => event.preventDefault());
       if (!event.defaultPrevented) { onLeave?.(); return; }
+      onWaiting(true);
       const result = await pending;
+      onWaiting(false);
       if (signal.aborted) return;
       if (result.ok) onLeave?.();
       else if (result.error && result.error !== 'oauth_cancelled') onError(result.error);

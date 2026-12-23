@@ -8,6 +8,7 @@ export { CinematicFlythrough, lightingAt, resetStuckOrbitControls, topDialog } f
 export {
   completeNativeAuthCallback,
   deleteMyTour,
+  disposeGoogleSignIn,
   getAccountSnapshot,
   getMyTour,
   getSharedTour,
