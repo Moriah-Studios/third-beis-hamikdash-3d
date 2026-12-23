@@ -25,6 +25,7 @@
 #include "Runtime/Launch/Resources/Version.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/UnrealType.h"
 
 namespace
 {
@@ -763,7 +764,13 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         AssetsPipeline->bUseSourceNameForAsset = false;
         if (AssetsPipeline->MeshPipeline)
         {
-            AssetsPipeline->MeshPipeline->bCombineStaticMeshes = false;
+            // Disable static mesh combining across UE 5.4-5.9 even if Epic renames the UPROPERTY.
+            if (FBoolProperty *CombineProp = FindFProperty<FBoolProperty>(
+                    AssetsPipeline->MeshPipeline->GetClass(), TEXT("bCombineStaticMeshes")))
+                CombineProp->SetPropertyValue_InContainer(AssetsPipeline->MeshPipeline, false);
+            else if (FBoolProperty *CombinePropAlt = FindFProperty<FBoolProperty>(
+                         AssetsPipeline->MeshPipeline->GetClass(), TEXT("CombineStaticMeshes")))
+                CombinePropAlt->SetPropertyValue_InContainer(AssetsPipeline->MeshPipeline, false);
             AssetsPipeline->MeshPipeline->bBuildNanite = false;
             AssetsPipeline->MeshPipeline->bGenerateLightmapUVs = false;
         }
@@ -771,11 +778,6 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
     }
     FString Destination = TEXT("/Game/TempleRuntime/") + FGuid::NewGuid().ToString();
     auto Result = Manager.ImportAssetAsync(Destination, Source, Params);
-    if (!Result.IsValid())
-    {
-        FailedLayer(Path, TEXT("Interchange ImportAssetAsync rejected ") + Path);
-        return;
-    }
     TWeakObjectPtr<ATemplePackLoader> Weak(this);
     TWeakObjectPtr<USceneComponent> Ticket(Layer);
     Result->OnDone([Weak, Ticket, Path, File, Destination, AssetsPipeline](auto &Done) {

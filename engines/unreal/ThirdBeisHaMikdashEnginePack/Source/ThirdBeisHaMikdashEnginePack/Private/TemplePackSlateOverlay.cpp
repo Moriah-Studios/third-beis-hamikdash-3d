@@ -97,17 +97,17 @@ FSlateFontInfo DocFont(bool bBold, int32 Size)
                 return nullptr;
             TSharedPtr<FCompositeFont> Comp = MakeShared<FCompositeFont>();
             Comp->DefaultTypeface.Fonts.Add(
-                FTypefaceEntry(FName(TEXT("Regular")), FFontData(Base, EFontHinting::Default, EFontLoadingPolicy::LazyLoad)));
+                FTypefaceEntry(FName(TEXT("Regular")), Base, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
             if (!HebrewPath.IsEmpty())
             {
                 FCompositeSubFont Sub;
                 Sub.CharacterRanges.Add(FInt32Range::Inclusive(0x0590, 0x05FF));
                 Sub.CharacterRanges.Add(FInt32Range::Inclusive(0xFB1D, 0xFB4F));
                 Sub.Typeface.Fonts.Add(
-                    FTypefaceEntry(FName(TEXT("Regular")), FFontData(HebrewPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad)));
+                    FTypefaceEntry(FName(TEXT("Regular")), HebrewPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
                 Comp->SubTypefaces.Add(MoveTemp(Sub));
                 Comp->FallbackTypeface.Typeface.Fonts.Add(
-                    FTypefaceEntry(FName(TEXT("Regular")), FFontData(HebrewPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad)));
+                    FTypefaceEntry(FName(TEXT("Regular")), HebrewPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
             }
             return Comp;
         };
