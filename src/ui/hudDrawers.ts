@@ -509,7 +509,7 @@ function drawerPanelsTemplate(lang: Lang): string {
 // Apps & VR, What's New, and Keyboard Shortcuts dialogs
 // ---------------------------------------------------------------------------
 
-const REPOSITORY = 'https://github.com/shliachtx/third-beis-hamikdash-3d';
+const REPOSITORY = 'https://github.com/Moriah-Studios/third-beis-hamikdash-3d';
 const RELEASES_URL = `${REPOSITORY}/releases`;
 const LATEST_RELEASE = `${RELEASES_URL}/latest`;
 

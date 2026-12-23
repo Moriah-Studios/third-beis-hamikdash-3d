@@ -27,7 +27,7 @@ const DEFAULT_CAMERA_FOV: float = 50.0
 
 # Release that this template matches. A pack from an older release, such as v1.1.0, still loads.
 const DEFAULT_RELEASE_TAG: String = "v1.4.0"
-const DEFAULT_RELEASE_REPOSITORY: String = "shliachtx/third-beis-hamikdash-3d"
+const DEFAULT_RELEASE_REPOSITORY: String = "Moriah-Studios/third-beis-hamikdash-3d"
 const GODOT_PACK_VARIANT: String = "godot"
 
 # Exact glTF scatter names only. Far trees and other LODs keep their original meshes.

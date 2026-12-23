@@ -35,6 +35,7 @@ import {
 import {
   isEmailConfigured,
   sendAdminFeedbackReplyEmail,
+  sendFeedbackNotificationEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
   type SendEmailBinding,
@@ -91,6 +92,7 @@ interface Env {
   EMAIL?: SendEmailBinding;
   EMAIL_FROM?: string;
   EMAIL_FROM_NAME?: string;
+  FEEDBACK_NOTIFY_EMAIL?: string;
 }
 
 export const REVIEW_LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'] as const;
@@ -241,8 +243,9 @@ interface Report {
   context: Context;
 }
 
-const DEFAULT_REPO = 'shliachtx/third-beis-hamikdash-3d';
+const DEFAULT_REPO = 'Moriah-Studios/third-beis-hamikdash-3d';
 const FEEDBACK_PATH = '/api/feedback';
+const DEFAULT_FEEDBACK_NOTIFY_EMAIL = 'info@mikdash.app';
 const DEFAULT_ORIGIN = 'https://mikdash.app';
 const LEGACY_ORIGIN = 'https://mikdash.farbreng.org';
 
@@ -610,6 +613,33 @@ async function handleFeedback(
       }
     }
   }
+
+  // Notify info@mikdash.app (or FEEDBACK_NOTIFY_EMAIL override) for every non-honeypot submission.
+  const notifyRaw = (env.FEEDBACK_NOTIFY_EMAIL ?? DEFAULT_FEEDBACK_NOTIFY_EMAIL).trim();
+  if (notifyRaw && !/^(off|none|false|disabled)$/i.test(notifyRaw) && notifyRaw.includes('@')) {
+    const notifyResult = await sendFeedbackNotificationEmail(env, {
+      to: notifyRaw,
+      categoryBadge: meta.badge,
+      categoryPrefix: meta.prefix,
+      title: report.title,
+      details: report.details,
+      torahSource: report.torahSource,
+      senderName: effectiveName,
+      senderEmail: effectiveEmail,
+      accountEmail,
+      publicIssueNumber: publicNumber,
+      publicIssueUrl: publicUrl,
+      era: report.context.era || report.context.eraId || '',
+      location: report.context.location || '',
+      sourceId: report.context.sourceId || '',
+      sourceTitle: report.context.sourceTitle || '',
+      pageUrl: report.context.pageUrl || '',
+      shareUrl: report.context.shareUrl || '',
+      adminUrl: `${url.origin}/admin`,
+    });
+    if (notifyResult.sent && contactRequested) contactDelivered = true;
+  }
+
   return contactRequested ? { ok: true, contactDelivered } : { ok: true };
 }
 

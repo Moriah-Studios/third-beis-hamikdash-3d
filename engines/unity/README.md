@@ -7,7 +7,7 @@ Drop-in Unity URP package for loading the Third Beis HaMikdash 3D models (`.glb`
 1. Open your **Unity 6 (URP)** project.
 2. Open **Window → Package Manager → `+` → Add package from git URL…** and paste:
    ```text
-   https://github.com/shliachtx/third-beis-hamikdash-3d.git?path=/engines/unity
+   https://github.com/Moriah-Studios/third-beis-hamikdash-3d.git?path=/engines/unity
    ```
    - `com.unity.cloud.gltfast` installs automatically and `ThirdBeisHaMikdash.EnginePack.asmdef` defines `GLTFAST` automatically via `versionDefines`.
 3. Install **`com.unity.meshopt.decompress`** via **Package Manager → `+` → Add package by name…** (or click the one-click button in Step 4) so glTFast decodes the compressed `-meshopt.zip` GLBs.

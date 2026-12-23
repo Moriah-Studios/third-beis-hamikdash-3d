@@ -20,7 +20,7 @@ namespace ThirdBeisHaMikdash.EnginePack
     public static class TemplePackDownloader
     {
         public const string DefaultReleaseTag = "v1.4.0";
-        public const string DefaultRepository = "shliachtx/third-beis-hamikdash-3d";
+        public const string DefaultRepository = "Moriah-Studios/third-beis-hamikdash-3d";
 
         /// <summary>The pack that every release has. As a variant it also means "the best pack for this device".</summary>
         public const string StandardVariant = "meshopt";

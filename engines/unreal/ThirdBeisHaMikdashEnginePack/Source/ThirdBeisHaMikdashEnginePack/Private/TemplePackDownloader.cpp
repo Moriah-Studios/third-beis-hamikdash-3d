@@ -47,7 +47,7 @@ void UTemplePackDownloader::Download(FString ReleaseTag)
 }
 void UTemplePackDownloader::Fetch(bool Hd, FString Expected)
 {
-    FString Url = FString::Printf(TEXT("https://github.com/shliachtx/third-beis-hamikdash-3d/releases/download/%s/"
+    FString Url = FString::Printf(TEXT("https://github.com/Moriah-Studios/third-beis-hamikdash-3d/releases/download/%s/"
                                        "third-beis-hamikdash-engine-pack-%s-%s.zip"),
                                   *Tag, *Tag, Hd ? TEXT("desktop-hd") : TEXT("meshopt"));
     if (Expected.IsEmpty())

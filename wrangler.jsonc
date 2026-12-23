@@ -13,10 +13,11 @@
     }
   ],
   "vars": {
-    "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
+    "GITHUB_REPO": "Moriah-Studios/third-beis-hamikdash-3d",
     "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private",
     "EMAIL_FROM": "noreply@mikdash.app",
-    "EMAIL_FROM_NAME": "The Third Beis HaMikdash"
+    "EMAIL_FROM_NAME": "The Third Beis HaMikdash",
+    "FEEDBACK_NOTIFY_EMAIL": "info@mikdash.app"
   },
   "d1_databases": [
     {
@@ -28,10 +29,11 @@
   ],
   "previews": {
     "vars": {
-      "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
+      "GITHUB_REPO": "Moriah-Studios/third-beis-hamikdash-3d",
       "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private",
       "EMAIL_FROM": "noreply@mikdash.app",
-      "EMAIL_FROM_NAME": "The Third Beis HaMikdash"
+      "EMAIL_FROM_NAME": "The Third Beis HaMikdash",
+      "FEEDBACK_NOTIFY_EMAIL": "info@mikdash.app"
     },
     "d1_databases": [
       {
