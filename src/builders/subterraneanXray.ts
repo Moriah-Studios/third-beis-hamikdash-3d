@@ -157,18 +157,18 @@ const SWATCH_COLORS = {
 } as const;
 
 /**
- * Traditional Midrashic route of Me'aras Tzidkiyahu (Rashi on II Melachim 25:4; Eichah Rabbah 1:41),
+ * Traditional route of Me'aras Tzidkiyahu (Rashi on II Melachim 25:4),
  * originating beneath the Ophel Royal Palace / Sha'ar Bein HaChomosayim axis and running eastward
- * beneath Nachal Kidron toward Arvos Yericho — strictly separated from Chizkiyahu's Water Tunnel (z >= 472).
+ * strictly underground beneath Nachal Kidron toward Arvos Yericho — strictly separated from Chizkiyahu's Water Tunnel (z >= 472).
  */
 export const TZIDKIYAHU_ESCAPE_CAVE_POINTS: readonly (readonly [number, number, number])[] = [
-  [52, -31.5, 236],   // Beneath the Ophel Royal Palace (Beis HaMelech)
-  [74, -39.0, 268],   // Below eastern Ophel fortification terrace
-  [112, -52.0, 305],  // Below Sha'ar Bein HaChomosayim / eastern slope
-  [168, -62.5, 342],  // Deep rock-cut passage passing north of Gihon beneath Kidron edge
-  [245, -63.0, 368],  // Crossing beneath Nachal Kidron into the eastern bedrock flank
-  [345, -54.0, 378],  // Tunneling eastward beneath the southern Mount of Olives ridge
-  [475, -36.0, 372],  // Continuing eastward beneath the Judean Desert crest
+  [52, -33.5, 236],   // Beneath the Ophel Royal Palace (Beis HaMelech)
+  [74, -46.0, 268],   // Below eastern Ophel fortification terrace
+  [112, -62.5, 305],  // Deep below Sha'ar Bein HaChomosayim / eastern Kidron slope
+  [168, -68.0, 342],  // Deep rock-cut passage passing north of Gihon beneath Kidron edge
+  [245, -66.5, 368],  // Crossing beneath Nachal Kidron into the eastern bedrock flank
+  [345, -57.0, 378],  // Tunneling eastward beneath the southern Mount of Olives ridge
+  [475, -38.0, 372],  // Continuing eastward beneath the Judean Desert crest
   [625, -14.0, 355],  // Deep passage descending eastward toward the Aravah
   [790, 8.0, 332],    // Eastern approach toward Arvos Yericho (Plains of Jericho)
 ];
@@ -990,6 +990,16 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       hitMesh.name = `${name}PickHitbox`;
       tagSource(hitMesh, pick.sourceId);
       pick.parent.add(hitMesh);
+      // Cap both endpoints so downward/oblique rays right on start/end coordinates always register reliably
+      const capRadius = Math.max(radius * 2.5, 2.4);
+      const capGeo = trackGeo(new THREE.SphereGeometry(capRadius, 8, 6));
+      for (const [suffix, pt] of [['Start', pts[0]!], ['End', pts[pts.length - 1]!]] as const) {
+        const cap = new THREE.Mesh(capGeo, pickHitMat);
+        cap.name = `${name}PickCap${suffix}`;
+        cap.position.set(pt[0], pt[1], pt[2]);
+        tagSource(cap, pick.sourceId);
+        pick.parent.add(cap);
+      }
     }
 
     const edgeGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(edgePts));
@@ -1533,6 +1543,10 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       restoreGhostedMaterials();
       group.removeFromParent();
       legend?.remove();
+      for (let i = 0; i < pulseRibbons.length; i++) {
+        pulseRibbons[i]?.beads.dispose();
+      }
+      pulseRibbons.length = 0;
       for (let i = 0; i < geometries.length; i++) {
         geometries[i]?.dispose();
       }

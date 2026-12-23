@@ -29,11 +29,11 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       he: 'בריחת צדקיהו המלך בלילה ומערת צדקיהו',
     },
     en: [
-      'Added a new four-scene First Temple story tracing King Tzidkiyahu’s night escape on the Ninth of Tammuz through the Gate Between the Two Walls by the King’s Garden, the dry subterranean cave taught by Rashi and Eichah Rabbah, and the deer above the cave mouth at Arvos Yericho.',
+      'Added a new four-scene First Temple story tracing King Tzidkiyahu’s night escape on the Ninth of Tammuz through the Gate Between the Two Walls by the King’s Garden, the subterranean cave taught by Rashi on Melachim II 25:4 (shown in illustrative 3D reconstruction), and the deer above the cave mouth at Arvos Yericho.',
       'Added the Me’aras Tzidkiyahu escape-cave corridor to the First Temple underground X-Ray view, clearly distinguished from Chizkiyahu’s water tunnel and accompanied by a full source card in all six languages.',
     ],
     he: [
-      'נוסף סיפור בית ראשון חדש בארבע סצנות המתאר את בריחת צדקיהו המלך בליל תשעה בתמוז דרך שער בין החומותיים אשר על גן המלך, את המערה התת־קרקעית היבשה על פי רש״י ואיכה רבה ואת הצבי מעל פי המערה בערבות יריחו.',
+      'נוסף סיפור בית ראשון חדש בארבע סצנות המתאר את בריחת צדקיהו המלך בליל תשעה בתמוז דרך שער בין החומותיים אשר על גן המלך, את המערה התת־קרקעית על פי רש״י על מלכים ב׳ כ״ה, ד׳ (בשחזור המחשה בתלת־ממד) ואת הצבי מעל פי המערה בערבות יריחו.',
       'נוסף תוואי מערת צדקיהו לתצוגת הרנטגן התת־קרקעית של בית ראשון, בהבחנה ברורה מנקבת המים של חזקיהו ובליווי כרטיסיית מקורות מלאה בכל שש השפות.',
     ],
   },

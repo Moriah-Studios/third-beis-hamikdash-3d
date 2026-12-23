@@ -27,6 +27,22 @@ export function worldMetersToTempleAmos(wx: number, wy: number, wz: number, scal
   return [(wx - BASE_AMAH_METERS * SACRED_POINT_X * (1 - scale)) / unit, wy / unit, wz / unit];
 }
 
+/**
+ * Convert a StoryScene camera glide waypoint into world metres.
+ * Scenes staged in unscaled real-world terrain groups (`surveyedCamera: true`) stay pinned at `BASE_AMAH_METERS`
+ * across all Amah standards (48 / 54 / 57.6 cm), matching `Staging.surveyed()`.
+ */
+export function storyGlideToWorldMeters(
+  point: readonly [number, number, number],
+  scale = 1,
+  surveyedCamera = false,
+): [number, number, number] {
+  if (surveyedCamera) {
+    return [point[0] * BASE_AMAH_METERS, point[1] * BASE_AMAH_METERS, point[2] * BASE_AMAH_METERS];
+  }
+  return templeAmosToWorldMeters(point[0], point[1], point[2], scale);
+}
+
 export const AMAH_STANDARDS = {
   rav_chaim_naeh: { meters: BASE_AMAH_METERS, label: { en: 'Rav Chaim Naeh (48 cm)', he: 'שיעור רבי חיים נאה (48 ס״מ)' } },
   rav_moshe_54: { meters: 0.54, label: { en: 'Rav Moshe Feinstein (54 cm)', he: 'שיעור הגר״מ פיינשטיין (54 ס״מ)' } },

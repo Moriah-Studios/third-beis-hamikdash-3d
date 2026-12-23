@@ -609,7 +609,7 @@ export const FR_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
   },
   tzidkiyahu_escape: {
     title: 'La fuite nocturne du roi Tsidkiyahou et la Grotte de Tsidkiyahou',
-    sourceBadge: 'Mélakhim II 25:3–5 · Yirmeyahou 39:2–5, 52:6–8 · Rachi · Eikha Rabba 1:41',
+    sourceBadge: 'Mélakhim II 25:3–5 · Yirmeyahou 39:2–5, 52:6–8 · Né’hémya 3:15 · Rachi 25:4',
     scenes: {
       tzidkiyahu_breach_night: {
         title: 'Nuit du neuf Tammouz — La muraille est ouverte',
@@ -624,12 +624,12 @@ export const FR_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       tzidkiyahu_cave_passage: {
         title: 'Méarat Tsidkiyahou — La grotte souterraine vers Jéricho',
         narration:
-          'Rachi et Eikha Rabba enseignent qu’une longue grotte calcaire sèche s’étendait sous terre depuis le palais de Tsidkiyahou jusqu’aux plaines de Jéricho — distincte tant du tunnel hydraulique de ‘Hizkiyahou que de la carrière surtout hérodienne située sous le nord de la Vieille Ville. À la lueur discrète des torches, le roi et ses compagnons avancent vers l’est dans le passage obscur.',
+          'Rachi sur Mélakhim II 25:4 enseigne qu’une grotte souterraine s’étendait depuis la maison de Tsidkiyahou jusqu’aux plaines de Jéricho. Comme les versets ne décrivent pas son intérieur, ce passage calcaire sec éclairé aux torches est une reconstitution 3D illustrative — distincte du tunnel hydraulique de ‘Hizkiyahou (vers 701 av. n. è.) et, en contexte archéologique, de la carrière multi-époques située sous le nord de la Vieille Ville.',
       },
       tzidkiyahu_arvos_yericho: {
         title: 'Le cerf au-dessus de la grotte dans les plaines de Jéricho',
         narration:
-          'Sur l’escarpement désertique des plaines de Jéricho, Hachem fit courir un cerf à la surface, juste au-dessus de la grotte. Les soldats babyloniens le poursuivirent jusqu’à l’entrée de la grotte à l’instant même où le roi Tsidkiyahou émergeait au clair de lune, accomplissant la prophétie de Ye’hezkel et la complainte d’Eikha : « Le souffle de nos narines, l’oint d’Hachem, a été pris dans leurs fosses. »',
+          'Sur l’escarpement désertique des plaines de Jéricho, Rachi explique qu’Hachem fit courir un cerf à la surface, juste au-dessus de la grotte. Les soldats babyloniens le poursuivirent jusqu’à l’entrée de la grotte à l’instant même où le roi Tsidkiyahou émergeait au clair de lune, accomplissant la prophétie de Ye’hezkel — et rappelant le verset d’Eikha appliqué à Tsidkiyahou dans le second commentaire de R. Yossef Kara : « Le souffle de nos narines, l’oint d’Hachem, a été pris dans leurs fosses. »',
       },
     },
   },

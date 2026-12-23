@@ -401,7 +401,7 @@ export const ES_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
     date: '23 de diciembre de 2026',
     title: 'La huida nocturna del rey Tzidkiyahu y Me’arat Tzidkiyahu',
     items: [
-      'Se añadió una nueva historia del Primer Templo en cuatro escenas sobre la huida nocturna del rey Tzidkiyahu el nueve de Tamuz por la Puerta entre las Dos Murallas junto al Jardín del Rey, la cueva descrita por Rashi y Ejá Rabá, y el ciervo sobre su salida en las llanuras de Jericó.',
+      'Se añadió una nueva historia del Primer Templo en cuatro escenas sobre la huida nocturna del rey Tzidkiyahu el nueve de Tamuz por la Puerta entre las Dos Murallas junto al Jardín del Rey, la cueva descrita por Rashi sobre Melajim II 25:4 (en reconstrucción 3D ilustrativa), y el ciervo sobre su salida en las llanuras de Jericó.',
       'Se añadió el pasaje subterráneo de Me’arat Tzidkiyahu en la vista subterránea de rayos X del Primer Templo, diferenciado del túnel de agua de Jizkiyahu y acompañado de su ficha de fuentes en seis idiomas.',
     ],
   },

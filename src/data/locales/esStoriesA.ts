@@ -613,7 +613,7 @@ export const ES_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
   },
   tzidkiyahu_escape: {
     title: 'La huida nocturna del rey Tzidkiyahu y la Cueva de Tzidkiyahu',
-    sourceBadge: 'Melajim II 25:3–5 · Yirmiyahu 39:2–5, 52:6–8 · Rashi · Ejá Rabá 1:41',
+    sourceBadge: 'Melajim II 25:3–5 · Yirmiyahu 39:2–5, 52:6–8 · Nejemyá 3:15 · Rashi 25:4',
     scenes: {
       tzidkiyahu_breach_night: {
         title: 'Noche del nueve de Tamuz — Se abre brecha en la muralla',
@@ -628,12 +628,12 @@ export const ES_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       tzidkiyahu_cave_passage: {
         title: 'Me’arat Tzidkiyahu — La cueva subterránea hacia Jericó',
         narration:
-          'Rashi y Ejá Rabá enseñan que una larga cueva caliza y seca se extendía bajo tierra desde el palacio de Tzidkiyahu hasta las llanuras de Jericó — distinta tanto del túnel de agua de Jizkiyahu como de la cantera principalmente herodiana bajo el norte de la Ciudad Vieja. A la discreta luz de las antorchas, el rey y sus acompañantes avanzan hacia el este por el oscuro pasaje.',
+          'Rashi sobre Melajim II 25:4 enseña que una cueva subterránea se extendía desde la casa de Tzidkiyahu hasta las llanuras de Jericó. Como los versículos no describen su interior, este pasaje calizo seco iluminado con antorchas es una reconstrucción 3D ilustrativa — distinta del túnel de agua de Jizkiyahu (hacia 701 a. e. c.) y, en contexto arqueológico, de la cantera de múltiples épocas situada bajo el norte de la Ciudad Vieja.',
       },
       tzidkiyahu_arvos_yericho: {
         title: 'El ciervo sobre la boca de la cueva en las llanuras de Jericó',
         narration:
-          'En el escarpado desierto de las llanuras de Jericó, Hashem envió un ciervo que corrió sobre la colina justo encima de la cueva. Los soldados babilonios persiguieron al ciervo hasta la boca de la cueva justo cuando el rey Tzidkiyahu salía a la luz de la luna, cumpliéndose la profecía de Yejezkel y el lamento de Ejá: «El aliento de nuestras narices, el ungido de Hashem, fue apresado en sus fosas».',
+          'En el escarpado desierto de las llanuras de Jericó, Rashi explica que Hashem envió un ciervo que corrió sobre la colina justo encima de la cueva. Los soldados babilonios persiguieron al ciervo hasta la boca de la cueva justo cuando el rey Tzidkiyahu salía a la luz de la luna, cumpliéndose la profecía de Yejezkel — y recordando el lamento de Ejá aplicado a Tzidkiyahu en el segundo comentario de R. Yosef Kara: «El aliento de nuestras narices, el ungido de Hashem, fue apresado en sus fosas».',
       },
     },
   },

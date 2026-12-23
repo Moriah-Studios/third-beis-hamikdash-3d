@@ -400,7 +400,7 @@ export const FR_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
     date: '23 décembre 2026',
     title: 'La fuite nocturne du roi Tsidkiyahou et la Grotte de Tsidkiyahou',
     items: [
-      'Ajout d’une nouvelle histoire du Premier Temple en quatre scènes retraçant la sortie nocturne du roi Tsidkiyahou le neuf Tammouz par la Porte entre les deux murailles près du Jardin du Roi, la grotte décrite par Rachi et Eikha Rabba, et le cerf au-dessus de la sortie dans les plaines de Jéricho.',
+      'Ajout d’une nouvelle histoire du Premier Temple en quatre scènes retraçant la sortie nocturne du roi Tsidkiyahou le neuf Tammouz par la Porte entre les deux murailles près du Jardin du Roi, la grotte décrite par Rachi sur Mélakhim II 25:4 (en reconstitution 3D illustrative), et le cerf au-dessus de la sortie dans les plaines de Jéricho.',
       'Ajout du passage souterrain de Méarat Tsidkiyahou dans la vue rayons X du Premier Temple, distinct du tunnel hydraulique de ‘Hizkiyahou, avec sa fiche de sources en six langues.',
     ],
   },

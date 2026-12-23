@@ -711,12 +711,12 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     en: {
       title: 'King Tzidkiyahu’s Night Escape & Me’aras Tzidkiyahu',
       subtitle: 'The Ninth of Tammuz breach, the Gate Between the Two Walls by the King’s Garden, the hidden cave & the deer at Arvos Yericho',
-      badge: 'Melachim II 25 · Yirmiyahu 39, 52 · Rashi · Eichah Rabbah 1:41 · 4 Scenes',
+      badge: 'Melachim II 25 · Yirmiyahu 39, 52 · Nechemyah 3 · Rashi · 4 Scenes',
     },
     he: {
       title: 'בריחת צדקיהו המלך בלילה ומערת צדקיהו',
       subtitle: 'הבקעת העיר בתשעה בתמוז, שער בין החומותיים אשר על גן המלך, המערה הנסתרת והצבי בערבות יריחו',
-      badge: 'מלכים ב׳ כ״ה · ירמיהו ל״ט, נ״ב · רש״י · איכה רבה א׳, מ״א · 4 סצנות',
+      badge: 'מלכים ב׳ כ״ה · ירמיהו ל״ט, נ״ב · נחמיה ג׳ · רש״י · 4 סצנות',
     },
   },
   {

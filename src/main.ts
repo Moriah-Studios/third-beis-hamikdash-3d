@@ -98,7 +98,7 @@ import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic
 import { AMAH, HEICHAL, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
 import {
-  AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
+  AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, storyGlideToWorldMeters, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
 } from './data/units';
 import { ERA_FILM_SECONDS, TEMPLE_ERA_IDS } from './data/eraLayout';
 import type { EraCamera, TempleEraId } from './data/eras';
@@ -3643,10 +3643,10 @@ async function boot(): Promise<Temple> {
     perspective: 'first_person',
   };
 
-  const teleportVrToAmos = (posAmos: Vec3, targetAmos: Vec3, preferWalk = false): void => {
+  const teleportVrToAmos = (posAmos: Vec3, targetAmos: Vec3, preferWalk = false, surveyed = false): void => {
     if (!vr?.isPresenting) return;
-    let p = templeMeters(posAmos);
-    const tgt = templeMeters(targetAmos);
+    let p = storyGlideToWorldMeters(posAmos, temples.scale.x, surveyed);
+    const tgt = storyGlideToWorldMeters(targetAmos, temples.scale.x, surveyed);
     let floorY = film.getFloorHeight(p[0], p[2], p[1] - 1.65)
       ?? (preferWalk ? film.getTopWalkableFloor(p[0], p[2]) : null);
     if (preferWalk && floorY === null) {
@@ -4116,21 +4116,22 @@ async function boot(): Promise<Temple> {
                     } else {
                       playthroughSfx?.stopStoryAmbience();
                     }
+                    const glideMeters = (pt: Vec3): Vec3 => storyGlideToWorldMeters(pt, temples.scale.x, Boolean(scene.surveyedCamera));
                     if (vr?.isPresenting) {
                       if (scene.glide.length >= 1) {
                         const w = scene.glide[0]!;
-                        teleportVrToAmos(w.pos, w.target, false);
+                        teleportVrToAmos(w.pos, w.target, false, Boolean(scene.surveyedCamera));
                       }
                     } else if (scene.glide.length >= 2) {
                       film.playGlide(scene.glide.map((w) => ({
                         t: w.t,
-                        pos: templeMeters(w.pos),
-                        target: templeMeters(w.target),
+                        pos: glideMeters(w.pos),
+                        target: glideMeters(w.target),
                         fov: w.fov,
                       })));
                     } else if (scene.glide.length === 1) {
                       const w = scene.glide[0]!;
-                      film.flyTo(templeMeters(w.pos), templeMeters(w.target), w.fov);
+                      film.flyTo(glideMeters(w.pos), glideMeters(w.target), w.fov);
                     }
                     syncStoryFrame();
                     syncViewerMinimap();

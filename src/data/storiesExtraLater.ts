@@ -3465,14 +3465,15 @@ export const LATER_EXTRA_STORIES = {
       he: 'בריחת צדקיהו המלך בלילה ומערת צדקיהו',
     },
     sourceBadge: {
-      en: 'Melachim II 25:3–5 · Yirmiyahu 39:2–5, 52:6–8 · Rashi · Eichah Rabbah 1:41',
-      he: 'מלכים ב׳ כ״ה, ג׳–ה׳ · ירמיהו ל״ט, ב׳–ה׳; נ״ב, ו׳–ח׳ · רש״י · איכה רבה א׳, מ״א',
+      en: 'Melachim II 25:3–5 · Yirmiyahu 39:2–5, 52:6–8 · Nechemyah 3:15 · Rashi 25:4',
+      he: 'מלכים ב׳ כ״ה, ג׳–ה׳ · ירמיהו ל״ט, ב׳–ה׳; נ״ב, ו׳–ח׳ · נחמיה ג׳, ט״ו · רש״י כ״ה, ד׳',
     },
     scenes: [
       {
         id: 'tzidkiyahu_breach_night',
         era: 'bayis_rishon',
         lighting: 'twilight',
+        surveyedCamera: true,
         durationSec: 13,
         audioCue: 'ruin_wind',
         title: {
@@ -3497,6 +3498,7 @@ export const LATER_EXTRA_STORIES = {
         id: 'tzidkiyahu_two_walls_gate',
         era: 'bayis_rishon',
         lighting: 'twilight',
+        surveyedCamera: true,
         durationSec: 13,
         audioCue: 'ketores_hush',
         title: {
@@ -3513,8 +3515,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
-          { t: 0, pos: [164, -138.2, 1493.8], target: [120, -144.8, 1491.7], fov: 54 },
-          { t: 11, pos: [154, -139.6, 1492.8], target: [128, -143.6, 1491.7], fov: 50 },
+          { t: 0, pos: [194.8, -129.6, 1384.0], target: [158.0, -138.0, 1365.4], fov: 56 },
+          { t: 11, pos: [186.2, -131.0, 1379.6], target: [166.5, -137.0, 1363.2], fov: 52 },
         ],
       },
       {
@@ -3529,12 +3531,12 @@ export const LATER_EXTRA_STORIES = {
           he: 'מערת צדקיהו — המערה התת־קרקעית עד ערבות יריחו',
         },
         narration: {
-          en: 'Rashi and Eichah Rabbah teach that a long, dry limestone cave stretched underground from Tzidkiyahu’s palace all the way to the plains of Jericho — distinct from Chizkiyahu’s water tunnel and from the predominantly Herodian quarry beneath the northern Old City. By quiet torchlight the king and his companions press eastward through the dark passage.',
-          he: 'רש״י ואיכה רבה מלמדים כי מערה חצובה ויבשה נמשכה מתחת לאדמה מביתו של צדקיהו ועד ערבות יריחו — מובחנת מנקבת המים של חזקיהו ומן המחצבה הצפונית שמתוארכת בעיקרה לימי הורדוס ובית שני. לאור לפידים שקטים מתקדמים המלך ואנשיו מזרחה במעבר החשוך.',
+          en: 'Rashi on Melachim II 25:4 teaches that a subterranean cave extended from Tzidkiyahu’s house all the way to Arvos Yericho. Because the verses do not describe the cave’s interior, this dry torchlit limestone passage is an illustrative 3D reconstruction — distinct from Chizkiyahu’s water tunnel (~701 BCE) and, in Archaeological Context, from the multi-period quarry beneath the northern Old City.',
+          he: 'רש״י על מלכים ב׳ כ״ה, ד׳ מלמד כי מערה תת־קרקעית נמשכה מביתו של צדקיהו עד ערבות יריחו. מאחר שהמקראות אינם מתארים את פנים המערה, מעבר אבן הגיר היבש והמואר בלפידים הוא שחזור המחשה בתלת־ממד — מובחן מנקבת המים של חזקיהו (סביב 701 לפנה״ס), ובהקשר ארכאולוגי גם ממחצבת צפון העיר העתיקה ששימשה בתקופות רבות.',
         },
         citation: {
-          en: 'Rashi on Melachim II 25:4 · Eichah Rabbah 1:41 · Yalkut Shimoni §250',
-          he: 'רש״י על מלכים ב׳ כ״ה, ד׳ · איכה רבה א׳, מ״א · ילקוט שמעוני רמז ר״נ',
+          en: 'Rashi on Melachim II 25:4 · Yirmiyahu 39:4, 52:7',
+          he: 'רש״י על מלכים ב׳ כ״ה, ד׳ · ירמיהו ל״ט, ד׳; נ״ב, ז׳',
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
@@ -3554,17 +3556,17 @@ export const LATER_EXTRA_STORIES = {
           he: 'הצבי מעל פי המערה בערבות יריחו',
         },
         narration: {
-          en: 'At the rocky desert escarpment of Arvos Yericho, Hashem sent a deer running across the hillside directly above the cave. Babylonian soldiers chased the deer right to the cave mouth just as King Tzidkiyahu stepped out into the moonlight, fulfilling Yechezkel’s prophecy and the lament of Eichah: “The breath of our nostrils, the anointed of Hashem, was caught in their pits.”',
-          he: 'במצוקי המדבר של ערבות יריחו זימן הקב״ה צבי שרץ על פני הגבעה בדיוק מעל המערה. חיילי בבל רדפו אחר הצבי והגיעו אל פי המערה בדיוק כשיצא צדקיהו המלך אל אור הירח, לקיים את נבואת יחזקאל ואת קינת איכה: ״רוח אפינו משיח ה׳ נלכד בשחיתותם״.',
+          en: 'At the rocky desert escarpment of Arvos Yericho, Rashi explains that Hashem sent a deer running across the hillside directly above the cave. Babylonian soldiers chased the deer right to the cave mouth just as King Tzidkiyahu stepped out into the moonlight, fulfilling Yechezkel’s prophecy — and recalling the lament applied to him in R. Yosef Kara’s second commentary on Eichah: “The breath of our nostrils, the anointed of Hashem, was caught in their pits.”',
+          he: 'במצוקי המדבר של ערבות יריחו מבאר רש״י כי הקב״ה זימן צבי שרץ על פני הגבעה בדיוק מעל המערה. חיילי בבל רדפו אחר הצבי והגיעו אל פי המערה בדיוק כשיצא צדקיהו המלך אל אור הירח, לקיים את נבואת יחזקאל — וברוח פירושו השני של רבי יוסף קרא על איכה: ״רוח אפינו משיח ה׳ נלכד בשחיתותם״.',
         },
         citation: {
-          en: 'Melachim II 25:5 · Rashi 25:4 · Eichah Rabbah 1:41 · Yechezkel 12:12–13 · Eichah 4:20',
-          he: 'מלכים ב׳ כ״ה, ה׳ · רש״י כ״ה, ד׳ · איכה רבה א׳, מ״א · יחזקאל י״ב, י״ב–י״ג · איכה ד׳, כ׳',
+          en: 'Melachim II 25:5 · Rashi 25:4 · Yechezkel 12:12–13 · Eichah 4:20 (R. Yosef Kara)',
+          he: 'מלכים ב׳ כ״ה, ה׳ · רש״י כ״ה, ד׳ · יחזקאל י״ב, י״ב–י״ג · איכה ד׳, כ׳ (ר׳ יוסף קרא)',
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
-          { t: 0, pos: [21, 10.5, 36], target: [-3.5, 5.8, -2.5], fov: 56 },
-          { t: 12, pos: [16, 9.2, 31], target: [-4.5, 5.8, -2.0], fov: 54 },
+          { t: 0, pos: [10, 11.4, 51], target: [-4.2, 6.2, -4.6], fov: 59 },
+          { t: 12, pos: [8.5, 10.6, 45], target: [-4.4, 6.1, -4.4], fov: 57 },
         ],
       },
     ],

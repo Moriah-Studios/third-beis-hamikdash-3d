@@ -28,6 +28,8 @@ export interface StoryScene {
   readonly sourceId?: string;
   /** Hide the standing Sanctuary (e.g. post-Churban ruined Har HaBayis in Makkos 24b). */
   readonly hideTemple?: boolean;
+  /** Keep camera glide coordinates in unscaled real-world metres (matching `Staging.surveyed()`) across all Amah standards. */
+  readonly surveyedCamera?: boolean;
   /** Optional festival/avodah sequence to animate live 3D actors during this scene. */
   readonly sequence?: { readonly id: GuideId; readonly stage: number };
   /** Animated camera glide in world amos from start pose to end pose. */
