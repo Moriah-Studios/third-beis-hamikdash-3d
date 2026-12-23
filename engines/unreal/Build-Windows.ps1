@@ -47,6 +47,12 @@ if ($CookNanite) {
 Write-Host "Building in $work"
 & python @generator
 if ($LASTEXITCODE) { throw 'Project generation failed' }
+$fontDest = Join-Path $hostDir 'Content\TempleFonts'
+New-Item -ItemType Directory -Force -Path $fontDest | Out-Null
+foreach ($font in 'Roboto-Regular.ttf','Roboto-Bold.ttf','NotoSansHebrew-Regular.ttf','NotoSansHebrew-Bold.ttf','DroidSansFallback.ttf') {
+    $srcFont = Join-Path $engine "Content\Slate\Fonts\$font"
+    if (Test-Path $srcFont) { Copy-Item -LiteralPath $srcFont -Destination (Join-Path $fontDest $font) -Force }
+}
 $game = 'ThirdBeisHaMikdash'
 $project = Join-Path $hostDir "$game.uproject"
 # The cooker needs the editor modules for a newly generated C++ project.

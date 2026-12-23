@@ -10,7 +10,7 @@ public class ThirdBeisHaMikdashEnginePack : ModuleRules
         });
         PrivateDependencyModuleNames.AddRange(new[] {
             "Json", "JsonUtilities", "InterchangeCore", "InterchangeEngine",
-            "InterchangeImport", "ProceduralMeshComponent", "InputCore", "HeadMountedDisplay", "XRBase"
+            "InterchangeImport", "InterchangePipelines", "ProceduralMeshComponent", "InputCore", "HeadMountedDisplay", "XRBase"
         });
         AddEngineThirdPartyPrivateStaticDependencies(Target, "zlib", "OpenSSL");
         bUseUnity = false;

@@ -89,6 +89,16 @@ if [[ $cook_nanite == true ]]; then
 fi
 python3 "$scripts/scaffold_windows_project.py" "${generator[@]}"
 
+# Stage Latin + Hebrew Slate TTF fonts from the engine so Hebrew glyphs never render as tofu in Shipping.
+mkdir -p "$host/Content/TempleFonts"
+for font in Roboto-Regular.ttf Roboto-Bold.ttf NotoSansHebrew-Regular.ttf NotoSansHebrew-Bold.ttf DroidSansFallback.ttf; do
+    if [[ -f "$engine/Content/Slate/Fonts/$font" ]]; then
+        cp "$engine/Content/Slate/Fonts/$font" "$host/Content/TempleFonts/$font"
+    fi
+done
+# Also pick up any renamed Hebrew fallback TTF UE 5.9 ships under Engine/Content/Slate/Fonts.
+find "$engine/Content/Slate/Fonts" -maxdepth 2 -type f \( -iname "*hebrew*.ttf" -o -iname "*droid*.ttf" \) -exec cp -n {} "$host/Content/TempleFonts/" \; 2>/dev/null || true
+
 # The cooker loads the freshly generated C++ project's editor modules.
 "$build" "${game}Editor" Linux Development "-Project=$project" -WaitMutex
 if [[ $cook_nanite == true ]]; then

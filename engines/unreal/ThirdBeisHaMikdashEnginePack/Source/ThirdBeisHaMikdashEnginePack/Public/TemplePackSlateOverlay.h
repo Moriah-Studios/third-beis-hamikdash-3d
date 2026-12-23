@@ -25,21 +25,38 @@ private:
     int32 Revision = INDEX_NONE;
     bool bCompact = false;
     bool bHudHidden = false;
+    bool bEraMenuOpen = false;
     bool bResetScroll = true;
-    FString Tab = TEXT("era");
+    // Website rail tab: explore | shittos | avodah | views | sources | settings | account
+    FString RailTab = TEXT("explore");
+    // Sub-tab inside Explore: era | story | play | kli
+    FString ExploreSub = TEXT("era");
+    // Sub-tab inside Avodah: sequence | festival
+    FString AvodahSub = TEXT("sequence");
     FString Local(const FTempleText& Value) const;
     FString ActiveEraTitle(const ATemplePackLoader *Loader) const;
+    FString ActiveEraHebrewTitle(const ATemplePackLoader *Loader) const;
     FString AmahBadgeText(const ATemplePackLoader *Loader) const;
+    bool IsWalking() const;
     TSharedRef<SWidget> Button(FString Label, FString Group, FString Id, bool Selected = false);
-    TSharedRef<SWidget> TopTabButton(FString Label, FString Id, bool Selected);
+    TSharedRef<SWidget> PillButton(FString Label, FString Group, FString Id, bool Selected = false);
+    TSharedRef<SWidget> SubTabButton(FString Label, FString Group, FString Id, bool Selected);
+    TSharedRef<SWidget> RailButton(FString Label, FString Id, bool Selected);
     TSharedRef<SWidget> DrawerItem(FString Label, FString Group, FString Id, bool Selected);
+    TSharedRef<SWidget> EraMenuCard(ATemplePackLoader *Loader);
+    TSharedRef<SWidget> LivePillRow();
+    TSharedRef<SWidget> TitleCard(ATemplePackLoader *Loader);
+    TSharedRef<SWidget> ModesFloatPill(ATemplePackLoader *Loader);
+    TSharedRef<SWidget> VerticalRail(ATemplePackLoader *Loader);
     TSharedRef<SWidget> Cinema(ATemplePackLoader *Loader);
     TSharedRef<SWidget> BottomTimeline(ATemplePackLoader *Loader);
-    void BuildRail(ATemplePackLoader *Loader);
+    void BuildDrawerContent(ATemplePackLoader *Loader);
+    void BuildTimeControls(ATemplePackLoader *Loader);
     void BuildAccountPanel(ATemplePackLoader *Loader);
     FText ZoneLabel() const;
     FText StatusLabel() const;
     FText ClockShortLabel() const;
+    FText ClockLabel() const;
     bool bHebrew = false;
     bool bAllEras = false;
     bool bShowOtherEraShittos = false;
@@ -51,6 +68,5 @@ private:
     FString InputPresetName;
     FString Study;
     FString Detail;
-    FText ClockLabel() const;
     void Choose(FString Group, FString Id);
 };

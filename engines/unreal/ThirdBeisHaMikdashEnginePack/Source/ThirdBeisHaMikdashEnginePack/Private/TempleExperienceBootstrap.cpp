@@ -23,10 +23,13 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
+#include <cstdio>
 
 namespace
 {
@@ -79,7 +82,7 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Sun->OcclusionMaskDarkness = 0.30f;
     Sun->bEnableLightShaftBloom = true;
     Sun->BloomScale = 0.18f;
-    Sun->BloomThreshold = 1.2f;
+    Sun->BloomThreshold = 1.6f;
     // Jerusalem (~750 m ASL) physical atmosphere with warm limestone ground bounce and ozone Chappuis/multi-scattering parity.
     Air->BottomRadius = 6360.0f;
     Air->GroundAlbedo = FColor(186, 166, 134);
@@ -213,7 +216,12 @@ void ATempleExperienceBootstrap::Ready(bool Success, FString Path)
 void ATempleExperienceBootstrap::Failed(FString Reason)
 {
     UE_LOG(LogTemp, Error, TEXT("Temple Pack: %s"), *Reason);
+    FailureReason = Reason;
     bFailed = true;
+    // Always surface errors in Shipping builds where UE_LOG is compiled out.
+    std::fprintf(stderr, "TemplePack ERROR: %s\n", TCHAR_TO_UTF8(*Reason));
+    std::fflush(stderr);
+    FFileHelper::SaveStringToFile(Reason + LINE_TERMINATOR, *(FPaths::ProjectSavedDir() / TEXT("TemplePackError.txt")));
     if (Overlay)
         Overlay->Rebuild();
 }
@@ -266,7 +274,11 @@ void ATempleExperienceBootstrap::SetGraphicsQuality(int32 Level)
             SetCVarFloat(TEXT("r.DynamicRes.MinScreenPercentage"), Detected <= 1 ? 55.f : 65.f);
             SetCVarFloat(TEXT("r.DynamicRes.MaxScreenPercentage"), 100.f);
             SetCVarFloat(TEXT("r.DynamicRes.FrameTimeBudget"), 16.6f);
+#if !PLATFORM_LINUX
             SetCVarInt(TEXT("r.Lumen.HardwareRayTracing"), Detected >= 2 ? 1 : 0);
+#else
+            SetCVarInt(TEXT("r.Lumen.HardwareRayTracing"), 0);
+#endif
             SetCVarInt(TEXT("r.VolumetricFog"), Detected >= 1 ? 1 : 0);
             if (Fog)
                 Fog->bEnableVolumetricFog = Detected >= 1;
@@ -282,7 +294,11 @@ void ATempleExperienceBootstrap::SetGraphicsQuality(int32 Level)
             SetCVarFloat(TEXT("r.DynamicRes.MinScreenPercentage"), GraphicsQuality == 0 ? 50.f : GraphicsQuality == 1 ? 60.f : 75.f);
             SetCVarFloat(TEXT("r.DynamicRes.MaxScreenPercentage"), GraphicsQuality == 0 ? 75.f : GraphicsQuality == 1 ? 88.f : 100.f);
             SetCVarFloat(TEXT("r.DynamicRes.FrameTimeBudget"), 16.6f);
+#if !PLATFORM_LINUX
             SetCVarInt(TEXT("r.Lumen.HardwareRayTracing"), GraphicsQuality >= 2 ? 1 : 0);
+#else
+            SetCVarInt(TEXT("r.Lumen.HardwareRayTracing"), 0);
+#endif
             SetCVarInt(TEXT("r.VolumetricFog"), GraphicsQuality >= 1 ? 1 : 0);
             if (Fog)
                 Fog->bEnableVolumetricFog = GraphicsQuality >= 1;
@@ -313,8 +329,9 @@ void ATempleExperienceBootstrap::SetSolarHour(float Hour)
     const FVector ToSun(-FMath::Sin(Angle), FMath::Sin(Lat)*FMath::Cos(Angle), FMath::Cos(Lat)*FMath::Cos(Angle));
     Sun->SetWorldRotation((-ToSun).Rotation());
     Moon->SetWorldRotation(ToSun.Rotation());
-    Sun->SetIntensity(85000 * FMath::Max(0., ToSun.Z));
-    Moon->SetIntensity(.3 * FMath::Max(0., -ToSun.Z));
+    // Calibrated to UE5 default SkyAtmosphere lux scale (ExtendDefaultLuminanceRange=False: ~10–12 lux midday).
+    Sun->SetIntensity(11.5f * FMath::Max(0.f, static_cast<float>(ToSun.Z)));
+    Moon->SetIntensity(0.28f * FMath::Max(0.f, static_cast<float>(-ToSun.Z)));
     Sun->SetTemperature(2600 + 3700 * FMath::Clamp(ToSun.Z * 2., 0., 1.));
     Moon->SetTemperature(7500 - 800 * ToSun.Z);
     const float SunZ = static_cast<float>(ToSun.Z);

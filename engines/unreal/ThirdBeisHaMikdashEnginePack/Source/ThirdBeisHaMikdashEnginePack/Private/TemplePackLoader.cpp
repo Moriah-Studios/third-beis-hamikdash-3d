@@ -19,9 +19,12 @@
 #include "Engine/StaticMesh.h"
 #include "InterchangeManager.h"
 #include "InterchangeSourceData.h"
+#include "InterchangeGenericAssetsPipeline.h"
+#include "InterchangeGenericMeshPipeline.h"
 #include "Misc/Paths.h"
 #include "Runtime/Launch/Resources/Version.h"
 #include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace
 {
@@ -666,6 +669,7 @@ void ATemplePackLoader::CommitLayers()
             return A.Id == "vfx-water-source" ? V.Spring.IsNull() : V.Menorah.IsNull();
         });
         Host->bFailed = false;
+        Host->FailureReason.Empty();
     }
     for (const auto &Path : Wanted)
         MountedLayers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(false);
@@ -745,18 +749,45 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
 {
     auto &Manager = UInterchangeManager::GetInterchangeManager();
     auto Source = UInterchangeManager::CreateSourceData(File->Temporary);
+    if (!Source)
+    {
+        FailedLayer(Path, TEXT("Interchange could not create source data for ") + Path);
+        return;
+    }
     FImportAssetParameters Params;
     Params.bIsAutomated = true;
+    TStrongObjectPtr<UInterchangeGenericAssetsPipeline> AssetsPipeline(
+        NewObject<UInterchangeGenericAssetsPipeline>(GetTransientPackage()));
+    if (AssetsPipeline.IsValid())
+    {
+        AssetsPipeline->bUseSourceNameForAsset = false;
+        if (AssetsPipeline->MeshPipeline)
+        {
+            AssetsPipeline->MeshPipeline->bCombineStaticMeshes = false;
+            AssetsPipeline->MeshPipeline->bBuildNanite = false;
+            AssetsPipeline->MeshPipeline->bGenerateLightmapUVs = false;
+        }
+        Params.OverridePipelines.Add(FSoftObjectPath(AssetsPipeline.Get()));
+    }
     FString Destination = TEXT("/Game/TempleRuntime/") + FGuid::NewGuid().ToString();
     auto Result = Manager.ImportAssetAsync(Destination, Source, Params);
+    if (!Result.IsValid())
+    {
+        FailedLayer(Path, TEXT("Interchange ImportAssetAsync rejected ") + Path);
+        return;
+    }
     TWeakObjectPtr<ATemplePackLoader> Weak(this);
     TWeakObjectPtr<USceneComponent> Ticket(Layer);
-    Result->OnDone([Weak, Ticket, Path, File, Destination](auto &Done) {
+    Result->OnDone([Weak, Ticket, Path, File, Destination, AssetsPipeline](auto &Done) {
         TMap<int32, UStaticMesh *> Meshes;
-        for (UObject *Asset : Done.GetImportedObjects())
+        const TArray<UObject *> Imported = Done.GetImportedObjects();
+        TArray<FString> SampleNames;
+        for (UObject *Asset : Imported)
         {
-            if (!IsValid(Asset) || !Asset->GetOutermost()->GetName().StartsWith(Destination))
+            if (!IsValid(Asset))
                 continue;
+            if (SampleNames.Num() < 4)
+                SampleNames.Add(Asset->GetClass()->GetName() + TEXT(":") + Asset->GetName());
             Asset->ClearFlags(RF_Standalone);
             Asset->SetFlags(RF_Transient);
             if (auto Mesh = Cast<UStaticMesh>(Asset))
@@ -795,7 +826,10 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
 #endif
         if (Meshes.Num() != File->MeshCount)
         {
-            Self->FailedLayer(Path, TEXT("Interchange mesh mapping failed for ") + Path);
+            const FString Sample = SampleNames.IsEmpty() ? TEXT("none") : FString::Join(SampleNames, TEXT(", "));
+            Self->FailedLayer(Path, FString::Printf(
+                TEXT("Interchange mesh mapping failed for %s (meshes %d/%d, objs %d: %s)"),
+                *Path, Meshes.Num(), File->MeshCount, Imported.Num(), *Sample));
             return;
         }
         TArray<USceneComponent *> Nodes;
@@ -990,7 +1024,7 @@ void ATemplePackLoader::ConfigureTempleAtmosphere()
     auto Sun = Part<UDirectionalLightComponent>(this, RootComponent);
     Sun->SetAtmosphereSunLight(true);
     Sun->SetWorldRotation(FRotator(-28, -35, 0));
-    Sun->SetIntensity(45000.f);
+    Sun->SetIntensity(10.5f);
     Sun->SetLightColor(FLinearColor(1.f, .84f, .68f));
     Sun->ContactShadowLength = 0.045f;
     Sun->ContactShadowCastingIntensity = 0.85f;

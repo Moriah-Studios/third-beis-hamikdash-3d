@@ -48,7 +48,7 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     double CurrentAmahScale = 1.;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
-    bool bPanelOpen = true;
+    bool bPanelOpen = false;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     bool bCutaway = false;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")

@@ -134,7 +134,33 @@ DefaultGraphicsRHI=DefaultGraphicsRHI_Vulkan
         graphics = """[/Script/WindowsTargetPlatform.WindowsTargetSettings]
 DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
 +D3D12TargetedShaderFormats=PCD3D_SM6"""
-    desktop_ultra = "" if vr else """r.AntiAliasingMethod=4
+    if vr:
+        desktop_ultra = ""
+    elif args.platform == "Linux":
+        # Linux Vulkan: Software Lumen (Global Distance Fields) avoids NVIDIA Vulkan SM6 HWRT/MegaLights NVVM failures
+        # while retaining full Lumen GI, Lumen Reflections, Virtual Shadow Maps, Volumetric Fog/Clouds, and TSR.
+        desktop_ultra = """r.AntiAliasingMethod=4
+r.RayTracing=False
+r.Lumen.HardwareRayTracing=False
+r.Lumen.Reflections.HardwareRayTracing=False
+r.Lumen.Reflections.MaxRoughnessToTrace=0.6
+r.GBufferFormat=5
+r.VolumetricFog=1
+r.VolumetricFog.GridPixelSize=4
+r.VolumetricFog.GridSizeZ=128
+r.VolumetricCloud.Shadow.SampleAtmosphericLightShadowmap=1
+r.Shadow.Virtual.MaxPhysicalPages=4096
+r.Shadow.Virtual.SMRT.RayCountDirectional=8
+r.DynamicRes.OperationMode=2
+r.DynamicRes.MinScreenPercentage=55
+r.DynamicRes.MaxScreenPercentage=100
+r.DynamicRes.FrameTimeBudget=16.6
+r.Streaming.PoolSize=2048
+r.Streaming.LimitPoolSizeToVRAM=1
+r.ShaderPipelineCache.Enabled=1
+r.PSOPrecaching=1"""
+    else:
+        desktop_ultra = """r.AntiAliasingMethod=4
 r.RayTracing=True
 r.Lumen.HardwareRayTracing=True
 r.Lumen.Reflections.HardwareRayTracing=True
@@ -156,7 +182,7 @@ r.Streaming.LimitPoolSizeToVRAM=1
 r.ShaderPipelineCache.Enabled=1
 r.PSOPrecaching=1"""
     ue_minor = int(args.ue_version.split(".")[1])
-    megalights_section = "" if (vr or ue_minor < 8) else """
+    megalights_section = "" if (vr or ue_minor < 8 or args.platform == "Linux") else """
 [SystemSettings]
 r.MegaLights.Allowed=1
 r.MegaLights.EnableForProject=1"""
@@ -178,6 +204,7 @@ r.Shadow.Virtual.Enable=1
 {desktop_ultra}
 {megalights_section}
 """)
+    (out / "Content/TempleFonts").mkdir(parents=True, exist_ok=True)
     staging = '+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' if args.bundle_pack else ""
     cook_nanite = '+DirectoriesToAlwaysCook=(Path="/Game/TempleNanite")' if args.cook_nanite else ""
     write("Config/DefaultGame.ini", f"""
@@ -190,8 +217,13 @@ bStartInVR={vr}
 ReleaseTag={args.release_tag}
 
 [/Script/UnrealEd.ProjectPackagingSettings]
+InternationalizationPreset=All
++CulturesToStage=en
++CulturesToStage=he
 +MapsToCook=(FilePath="/Engine/Maps/Entry")
 +DirectoriesToAlwaysCook=(Path="/Interchange")
++DirectoriesToAlwaysCook=(Path="/InterchangeAssets")
++DirectoriesToAlwaysStageAsNonUFS=(Path="TempleFonts")
 {cook_nanite}
 {staging}
 """)

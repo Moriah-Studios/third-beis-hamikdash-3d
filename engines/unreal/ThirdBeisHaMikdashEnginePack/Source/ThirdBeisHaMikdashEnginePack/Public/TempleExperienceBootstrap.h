@@ -69,6 +69,7 @@ public:
     void ApplyCloudPreset(const FTempleCloudPreset &Preset);
     FString AvodahLabel(bool Hebrew) const;
     bool bFailed = false;
+    FString FailureReason;
 
 protected:
     virtual void BeginPlay() override;

@@ -46,20 +46,27 @@ engine = check("Config/DefaultEngine.ini", "GameDefaultMap=/Engine/Maps/Entry",
 if not vr:
     check("Config/DefaultEngine.ini",
           "r.AntiAliasingMethod=4",
-          "r.RayTracing=True",
-          "r.Lumen.HardwareRayTracing=True",
-          "r.Lumen.Reflections.HardwareRayTracing=True",
-          "r.Lumen.HardwareRayTracing.LightingMode=2",
           "r.GBufferFormat=5",
           "r.VolumetricFog=1",
           "r.Shadow.Virtual.MaxPhysicalPages=4096",
           "r.DynamicRes.OperationMode=2",
           "r.Streaming.LimitPoolSizeToVRAM=1",
           "r.PSOPrecaching=1")
-    if int(version.split(".")[1]) >= 8:
+    if args.platform == "Linux":
         check("Config/DefaultEngine.ini",
-              "r.MegaLights.Allowed=1",
-              "r.MegaLights.EnableForProject=1")
+              "r.RayTracing=False",
+              "r.Lumen.HardwareRayTracing=False",
+              "r.Lumen.Reflections.HardwareRayTracing=False")
+    else:
+        check("Config/DefaultEngine.ini",
+              "r.RayTracing=True",
+              "r.Lumen.HardwareRayTracing=True",
+              "r.Lumen.Reflections.HardwareRayTracing=True",
+              "r.Lumen.HardwareRayTracing.LightingMode=2")
+        if int(version.split(".")[1]) >= 8:
+            check("Config/DefaultEngine.ini",
+                  "r.MegaLights.Allowed=1",
+                  "r.MegaLights.EnableForProject=1")
 if args.platform == "Linux":
     assert "Linux" in project["TargetPlatforms"]
     assert "Linux" in plugins[plugin]["SupportedTargetPlatforms"]

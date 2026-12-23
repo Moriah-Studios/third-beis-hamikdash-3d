@@ -1,13 +1,16 @@
 #include "TemplePackSlateOverlay.h"
 #include "TempleAccountClient.h"
 #include "TempleExperienceBootstrap.h"
+#include "TempleExplorerPawn.h"
 #include "TemplePackData.h"
 #include "TemplePackLoader.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Fonts/CompositeFont.h"
 #include "Framework/Text/TextLayout.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/Input/SButton.h"
@@ -21,37 +24,194 @@
 
 namespace
 {
-// Documentary HUD palette synced with web src/styles/main.css tokens.
-const FLinearColor Gold = FLinearColor::FromSRGBColor(FColor(224, 190, 90));         // --hud-gold (#e0be5a)
-const FLinearColor GoldBright = FLinearColor::FromSRGBColor(FColor(246, 216, 120));  // badge highlight (#f6d878)
-const FLinearColor Glass = FLinearColor::FromSRGBColor(FColor(13, 11, 8, 232));      // --hud-glass
-const FLinearColor Surface = FLinearColor::FromSRGBColor(FColor(23, 19, 13, 242));   // recessed card (#17130d)
-const FLinearColor Ivory = FLinearColor::FromSRGBColor(FColor(246, 239, 224));       // --hud-ivory (#f6efe0)
-const FLinearColor Dim = FLinearColor::FromSRGBColor(FColor(205, 194, 172));         // --hud-dim (#cdc2ac)
-const FLinearColor Hairline(Gold.R, Gold.G, Gold.B, .42f);                           // --hud-hair
+// Documentary HUD palette synced 1:1 with web src/styles/main.css tokens.
+const FLinearColor Gold = FLinearColor::FromSRGBColor(FColor(224, 190, 90));          // --hud-gold (#e0be5a)
+const FLinearColor GoldBright = FLinearColor::FromSRGBColor(FColor(246, 216, 120));   // badge highlight (#f6d878)
+const FLinearColor Obsidian = FLinearColor::FromSRGBColor(FColor(11, 9, 7, 240));     // rail & top bar rgba(11,9,7,0.94)
+const FLinearColor Glass = FLinearColor::FromSRGBColor(FColor(13, 11, 8, 224));       // --hud-glass rgba(13,11,8,0.88)
+const FLinearColor MenuGlass = FLinearColor::FromSRGBColor(FColor(14, 12, 9, 250));   // .hud-era-menu rgba(14,12,9,0.98)
+const FLinearColor Surface = FLinearColor::FromSRGBColor(FColor(23, 19, 13, 232));    // recessed card (#17130d)
+const FLinearColor CardShade = FLinearColor::FromSRGBColor(FColor(13, 11, 8, 214));   // .hud-card backdrop
+const FLinearColor Ivory = FLinearColor::FromSRGBColor(FColor(246, 239, 224));        // --hud-ivory (#f6efe0)
+const FLinearColor Dim = FLinearColor::FromSRGBColor(FColor(205, 194, 172));          // --hud-dim (#cdc2ac)
+const FLinearColor LiveGreen = FLinearColor::FromSRGBColor(FColor(79, 208, 138));     // .is-following .live-dot (#4fd08a)
+const FLinearColor Hairline(Gold.R, Gold.G, Gold.B, .42f);                            // --hud-hair
 const FLinearColor SubtleHair(Gold.R, Gold.G, Gold.B, .22f);
 const FLinearColor ActiveFill(Gold.R, Gold.G, Gold.B, .18f);
 const FLinearColor HoverFill(Gold.R, Gold.G, Gold.B, .12f);
 const FLinearColor PressedFill(Gold.R, Gold.G, Gold.B, .26f);
+const FLinearColor PillBase(Ivory.R, Ivory.G, Ivory.B, .06f);
+const FLinearColor DarkInk = FLinearColor::FromSRGBColor(FColor(26, 20, 9));
 
-struct FNavTab
+FString FindFirstExistingFont(const TArray<FString> &Candidates)
+{
+    for (const FString &Path : Candidates)
+        if (!Path.IsEmpty() && FPaths::FileExists(Path))
+            return Path;
+    return FString();
+}
+
+// Build a persistent Latin + Hebrew composite font so Hebrew glyphs never render as tofu in Shipping.
+FSlateFontInfo DocFont(bool bBold, int32 Size)
+{
+    static bool bInitialized = false;
+    static TSharedPtr<FCompositeFont> RegularFont;
+    static TSharedPtr<FCompositeFont> BoldFont;
+    if (!bInitialized)
+    {
+        bInitialized = true;
+        const FString PackFonts = FPaths::ProjectContentDir() / TEXT("TempleFonts");
+        const FString EngFonts = FPaths::EngineContentDir() / TEXT("Slate/Fonts");
+
+        const FString LatinReg = FindFirstExistingFont({
+            PackFonts / TEXT("Roboto-Regular.ttf"),
+            EngFonts / TEXT("Roboto-Regular.ttf"),
+            TEXT("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+            TEXT("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+        });
+        const FString LatinBold = FindFirstExistingFont({
+            PackFonts / TEXT("Roboto-Bold.ttf"),
+            EngFonts / TEXT("Roboto-Bold.ttf"),
+            LatinReg
+        });
+        const FString HebrewReg = FindFirstExistingFont({
+            PackFonts / TEXT("NotoSansHebrew-Regular.ttf"),
+            EngFonts / TEXT("NotoSansHebrew-Regular.ttf"),
+            PackFonts / TEXT("DroidSansFallback.ttf"),
+            EngFonts / TEXT("DroidSansFallback.ttf"),
+            TEXT("/usr/share/fonts/noto/NotoSansHebrew-Regular.ttf"),
+            TEXT("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+            TEXT("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            TEXT("/usr/share/fonts/liberation/LiberationSans-Regular.ttf"),
+            TEXT("C:/Windows/Fonts/arial.ttf")
+        });
+        const FString HebrewBold = FindFirstExistingFont({
+            PackFonts / TEXT("NotoSansHebrew-Bold.ttf"),
+            EngFonts / TEXT("NotoSansHebrew-Bold.ttf"),
+            HebrewReg
+        });
+
+        auto MakeComposite = [](const FString &PrimaryPath, const FString &HebrewPath) -> TSharedPtr<FCompositeFont> {
+            const FString Base = PrimaryPath.IsEmpty() ? HebrewPath : PrimaryPath;
+            if (Base.IsEmpty())
+                return nullptr;
+            TSharedPtr<FCompositeFont> Comp = MakeShared<FCompositeFont>();
+            Comp->DefaultTypeface.Fonts.Add(
+                FTypefaceEntry(FName(TEXT("Regular")), FFontData(Base, EFontHinting::Default, EFontLoadingPolicy::LazyLoad)));
+            if (!HebrewPath.IsEmpty())
+            {
+                FCompositeSubFont Sub;
+                Sub.CharacterRanges.Add(FInt32Range::Inclusive(0x0590, 0x05FF));
+                Sub.CharacterRanges.Add(FInt32Range::Inclusive(0xFB1D, 0xFB4F));
+                Sub.Typeface.Fonts.Add(
+                    FTypefaceEntry(FName(TEXT("Regular")), FFontData(HebrewPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad)));
+                Comp->SubTypefaces.Add(MoveTemp(Sub));
+                Comp->FallbackTypeface.Typeface.Fonts.Add(
+                    FTypefaceEntry(FName(TEXT("Regular")), FFontData(HebrewPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad)));
+            }
+            return Comp;
+        };
+
+        RegularFont = MakeComposite(LatinReg, HebrewReg);
+        BoldFont = MakeComposite(LatinBold, HebrewBold);
+    }
+
+    const TSharedPtr<FCompositeFont> &Chosen = bBold ? BoldFont : RegularFont;
+    if (Chosen.IsValid())
+        return FSlateFontInfo(Chosen, static_cast<float>(Size), FName(TEXT("Regular")));
+    return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
+}
+
+struct FRailItemDef
 {
     const TCHAR *Id;
     const TCHAR *En;
     const TCHAR *He;
 };
 
-constexpr FNavTab NavTabs[] = {
-    {TEXT("era"), TEXT("Eras"), TEXT("תקופות")},
-    {TEXT("story"), TEXT("Stories"), TEXT("סיפורים")},
-    {TEXT("sequence"), TEXT("Avodah"), TEXT("עבודה")},
-    {TEXT("play"), TEXT("Play"), TEXT("מסעות")},
-    {TEXT("festival"), TEXT("Festivals"), TEXT("מועדים")},
-    {TEXT("kli"), TEXT("Keilim"), TEXT("כלים")},
+// Matches RAIL_ITEMS in src/ui/hud.ts (5 primary items + Settings anchored at bottom).
+constexpr FRailItemDef PrimaryRailItems[] = {
+    {TEXT("explore"), TEXT("Explore"), TEXT("סיור")},
+    {TEXT("shittos"), TEXT("Shittos"), TEXT("שיטות")},
+    {TEXT("avodah"), TEXT("Avodah"), TEXT("עבודה")},
+    {TEXT("views"), TEXT("Views"), TEXT("תצוגות")},
     {TEXT("sources"), TEXT("Sources"), TEXT("מקורות")},
-    {TEXT("control"), TEXT("Shittos"), TEXT("שיטות")},
-    {TEXT("settings"), TEXT("Settings"), TEXT("הגדרות")},
 };
+
+// Pure-Slate geometric icons (zero Unicode glyph dependencies, guaranteed crisp on every font/OS).
+TSharedRef<SWidget> RailIcon(const FString &Id, bool Selected)
+{
+    static const FSlateRoundedBoxBrush RingIdle(FLinearColor::Transparent, 7.f, Dim, 1.5f);
+    static const FSlateRoundedBoxBrush RingGold(FLinearColor::Transparent, 7.f, Gold, 1.5f);
+    static const FSlateRoundedBoxBrush FrameIdle(FLinearColor::Transparent, 2.f, Dim, 1.4f);
+    static const FSlateRoundedBoxBrush FrameGold(FLinearColor::Transparent, 2.f, Gold, 1.4f);
+    static const FSlateColorBrush BarIdle(Dim);
+    static const FSlateColorBrush BarGold(Gold);
+    static const FSlateRoundedBoxBrush DotIdle(Dim, 2.5f);
+    static const FSlateRoundedBoxBrush DotGold(Gold, 2.5f);
+    const FSlateBrush *Ring = Selected ? &RingGold : &RingIdle;
+    const FSlateBrush *Frame = Selected ? &FrameGold : &FrameIdle;
+    const FSlateBrush *Bar = Selected ? &BarGold : &BarIdle;
+    const FSlateBrush *Dot = Selected ? &DotGold : &DotIdle;
+
+    if (Id == TEXT("explore"))
+    {
+        return SNew(SBox).WidthOverride(15.f).HeightOverride(15.f)
+        [
+            SNew(SBorder).BorderImage(Ring).HAlign(HAlign_Center).VAlign(VAlign_Center)
+            [SNew(SBox).WidthOverride(5.f).HeightOverride(5.f)[SNew(SBorder).BorderImage(Dot)]]
+        ];
+    }
+    if (Id == TEXT("shittos"))
+    {
+        return SNew(SBox).WidthOverride(15.f).HeightOverride(14.f)
+        [
+            SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 1)[SNew(SBox).HeightOverride(1.6f)[SNew(SBorder).BorderImage(Bar)]]
+            + SVerticalBox::Slot().AutoHeight().Padding(2, 3, 2, 1)[SNew(SBox).HeightOverride(1.6f)[SNew(SBorder).BorderImage(Bar)]]
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[SNew(SBox).HeightOverride(1.6f)[SNew(SBorder).BorderImage(Bar)]]
+        ];
+    }
+    if (Id == TEXT("avodah"))
+    {
+        return SNew(SBox).WidthOverride(15.f).HeightOverride(15.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+        [
+            SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 2)
+              [SNew(SBox).WidthOverride(5.f).HeightOverride(5.f)[SNew(SBorder).BorderImage(Dot)]]
+            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+              [SNew(SBox).WidthOverride(11.f).HeightOverride(7.f)[SNew(SBorder).BorderImage(Ring)]]
+        ];
+    }
+    if (Id == TEXT("views"))
+    {
+        return SNew(SBox).WidthOverride(15.f).HeightOverride(14.f)
+        [
+            SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 3)
+              [SNew(SBox).HeightOverride(5.f)[SNew(SBorder).BorderImage(Frame)]]
+            + SVerticalBox::Slot().AutoHeight().Padding(2, 0)
+              [SNew(SBox).HeightOverride(2.f)[SNew(SBorder).BorderImage(Bar)]]
+            + SVerticalBox::Slot().AutoHeight().Padding(4, 2, 4, 0)
+              [SNew(SBox).HeightOverride(2.f)[SNew(SBorder).BorderImage(Bar)]]
+        ];
+    }
+    if (Id == TEXT("sources"))
+    {
+        return SNew(SBox).WidthOverride(16.f).HeightOverride(14.f)
+        [
+            SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 1, 0)[SNew(SBorder).BorderImage(Frame)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1, 0, 0, 0)[SNew(SBorder).BorderImage(Frame)]
+        ];
+    }
+    // Settings: crisp bordered square with centered hub dot
+    return SNew(SBox).WidthOverride(15.f).HeightOverride(15.f)
+    [
+        SNew(SBorder).BorderImage(Frame).HAlign(HAlign_Center).VAlign(VAlign_Center)
+        [SNew(SBox).WidthOverride(5.f).HeightOverride(5.f)[SNew(SBorder).BorderImage(Dot)]]
+    ];
+}
 
 // Match READING_ERAS in src/ui/sourcesView.ts, including its Bayis Shlishi fallback.
 bool ShittahAppliesToEra(const FString &Key, const FString &Era)
@@ -75,20 +235,18 @@ bool ShittahAppliesToEra(const FString &Key, const FString &Era)
     return Era == "bayis_shlishi";
 }
 
-// Sharp documentary button style matching .hud-button (2px radius, gold hairline).
 const FButtonStyle &DocButton(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 2.f, Hairline, 1.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 2.f, Gold, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 2.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 3.f, Hairline, 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 3.f, Gold, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 3.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 2.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 3.f, Gold, 1.f));
     return Active ? Selected : Normal;
 }
 
-// Borderless top-bar segmented tab style matching website .hud-segment buttons.
-const FButtonStyle &TabButtonStyle(bool Active)
+const FButtonStyle &GoldSolidButton(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
         .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 2.f, FLinearColor::Transparent, 0.f))
@@ -99,39 +257,85 @@ const FButtonStyle &TabButtonStyle(bool Active)
     return Active ? Selected : Normal;
 }
 
-// Drawer list row style matching .hud-era-item (clean surface, gold accent on current).
-const FButtonStyle &RowButtonStyle(bool Active)
+const FButtonStyle &CapsuleButtonStyle(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(Surface, 3.f, SubtleHair, 1.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 3.f, Hairline, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 3.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(PillBase, 14.f, SubtleHair, 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 14.f, Gold, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 14.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 3.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 14.f, Gold, 1.f));
     return Active ? Selected : Normal;
 }
 
-TSharedRef<SWidget> Panel(TSharedRef<SWidget> Body, FMargin Pad = FMargin(12, 8))
+const FButtonStyle &RailButtonStyle(bool Active)
 {
-    static const FSlateRoundedBoxBrush Background(Glass, 3.f, Hairline, 1.f);
-    return SNew(SBorder).BorderImage(&Background).Padding(Pad)
+    static const FButtonStyle Normal = FButtonStyle()
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 4.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(FLinearColor(1.f, 1.f, 1.f, 0.06f), 4.f, SubtleHair, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 4.f, Gold, 1.f));
+    static const FButtonStyle Selected = FButtonStyle(Normal)
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 4.f, Hairline, 1.f));
+    return Active ? Selected : Normal;
+}
+
+const FButtonStyle &BrandTriggerStyle(bool Open)
+{
+    static const FButtonStyle Normal = FButtonStyle()
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 6.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 6.f, Hairline, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 6.f, Gold, 1.f));
+    static const FButtonStyle Selected = FButtonStyle(Normal)
+        .SetNormal(FSlateRoundedBoxBrush(HoverFill, 6.f, Hairline, 1.f));
+    return Open ? Selected : Normal;
+}
+
+const FButtonStyle &RowButtonStyle(bool Active)
+{
+    static const FButtonStyle Normal = FButtonStyle()
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(Ivory.R, Ivory.G, Ivory.B, 0.035f), 4.f, SubtleHair, 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 4.f, Hairline, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 4.f, Gold, 1.f));
+    static const FButtonStyle Selected = FButtonStyle(Normal)
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 4.f, Gold, 1.f));
+    return Active ? Selected : Normal;
+}
+
+const FButtonStyle &EraMenuRowStyle(bool Current)
+{
+    static const FButtonStyle Normal = FButtonStyle()
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor::Transparent, 7.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 7.f, Hairline, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 7.f, Gold, 1.f));
+    static const FButtonStyle Selected = FButtonStyle(Normal)
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 7.f, Gold, 1.f));
+    return Current ? Selected : Normal;
+}
+
+TSharedRef<SWidget> GlassPanel(TSharedRef<SWidget> Body, FMargin Pad = FMargin(12, 8), bool bObsidian = false, float Radius = 4.f)
+{
+    static const FSlateRoundedBoxBrush GlassBrush(Glass, 4.f, Hairline, 1.f);
+    static const FSlateRoundedBoxBrush ObsidianBrush(Obsidian, 4.f, Hairline, 1.f);
+    static const FSlateRoundedBoxBrush MenuBrush(MenuGlass, 10.f, Hairline, 1.f);
+    const FSlateBrush *Brush = Radius >= 9.f ? &MenuBrush : (bObsidian ? &ObsidianBrush : &GlassBrush);
+    return SNew(SBorder).BorderImage(Brush).Padding(Pad)
         .OnMouseButtonDown_Lambda([](const FGeometry &, const FPointerEvent &) { return FReply::Handled(); })
         [Body];
 }
 
-TSharedRef<SWidget> InsetBox(TSharedRef<SWidget> Body, FMargin Pad = FMargin(10, 7))
+TSharedRef<SWidget> InsetBox(TSharedRef<SWidget> Body, FMargin Pad = FMargin(10, 8))
 {
-    static const FSlateRoundedBoxBrush Background(Surface, 2.f, SubtleHair, 1.f);
+    static const FSlateRoundedBoxBrush Background(Surface, 3.f, SubtleHair, 1.f);
     return SNew(SBorder).BorderImage(&Background).Padding(Pad)[Body];
 }
 
 TSharedRef<SWidget> GoldBadge(const FString &Text)
 {
-    static const FSlateRoundedBoxBrush PillBrush(ActiveFill, 10.f, Gold, 1.f);
-    return SNew(SBorder).BorderImage(&PillBrush).Padding(FMargin(8, 2))
+    static const FSlateRoundedBoxBrush PillBrush(ActiveFill, 12.f, Gold, 1.f);
+    return SNew(SBorder).BorderImage(&PillBrush).Padding(FMargin(9, 2))
     [
         SNew(STextBlock).Text(FText::FromString(Text))
-            .Font(FCoreStyle::GetDefaultFontStyle("Bold", 9))
+            .Font(DocFont(true, 9))
             .ColorAndOpacity(GoldBright)
     ];
 }
@@ -139,7 +343,7 @@ TSharedRef<SWidget> GoldBadge(const FString &Text)
 TSharedRef<SWidget> VDivider()
 {
     static const FSlateColorBrush Line(Hairline);
-    return SNew(SBox).WidthOverride(1.f).HeightOverride(24.f)[SNew(SBorder).BorderImage(&Line)];
+    return SNew(SBox).WidthOverride(1.f).HeightOverride(22.f)[SNew(SBorder).BorderImage(&Line)];
 }
 
 TSharedRef<SWidget> HDivider()
@@ -151,7 +355,7 @@ TSharedRef<SWidget> HDivider()
 TSharedRef<SWidget> Caption(const FString &Text, bool Hebrew, bool Accent = false, bool Muted = false, int32 Size = 10)
 {
     return SNew(STextBlock).Text(FText::FromString(Text)).AutoWrapText(true)
-        .Font(FCoreStyle::GetDefaultFontStyle(Accent ? "Bold" : "Regular", Size))
+        .Font(DocFont(Accent, Size))
         .ColorAndOpacity(Accent ? Gold : Muted ? Dim : Ivory)
         .Justification(Hebrew ? ETextJustify::Right : ETextJustify::Left);
 }
@@ -182,11 +386,21 @@ FString STemplePackOverlay::Local(const FTempleText &Value) const
 FString STemplePackOverlay::ActiveEraTitle(const ATemplePackLoader *Loader) const
 {
     if (!Loader || Loader->ActiveEra.IsEmpty())
-        return bHebrew ? TEXT("בית המקדש השלישי") : TEXT("Third Beis HaMikdash");
+        return bHebrew ? TEXT("בית המקדש השלישי") : TEXT("The Third Beis HaMikdash");
     for (const auto &C : Loader->GetPack().Choices)
         if (C.ControlId == "era" && C.Id == Loader->ActiveEra)
             return Local(C.Label);
     return bHebrew ? TEXT("בית המקדש") : TEXT("Beis HaMikdash");
+}
+
+FString STemplePackOverlay::ActiveEraHebrewTitle(const ATemplePackLoader *Loader) const
+{
+    if (!Loader || Loader->ActiveEra.IsEmpty())
+        return TEXT("בית המקדש השלישי");
+    for (const auto &C : Loader->GetPack().Choices)
+        if (C.ControlId == "era" && C.Id == Loader->ActiveEra && !C.Label.He.IsEmpty())
+            return C.Label.He;
+    return TEXT("בית המקדש השלישי");
 }
 
 FString STemplePackOverlay::AmahBadgeText(const ATemplePackLoader *Loader) const
@@ -197,6 +411,14 @@ FString STemplePackOverlay::AmahBadgeText(const ATemplePackLoader *Loader) const
     if (const auto *Std = Loader->GetPack().Assembly.AmahStandards.Find(ActiveStd))
         return FString::SanitizeFloat(Std->Meters * 100., 0) + (bHebrew ? TEXT(" ס״מ") : TEXT(" cm"));
     return bHebrew ? TEXT("48 ס״מ") : TEXT("48 cm");
+}
+
+bool STemplePackOverlay::IsWalking() const
+{
+    if (Host.IsValid())
+        if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Host.Get(), 0)))
+            return Pawn->bWalk;
+    return false;
 }
 
 FText STemplePackOverlay::ClockLabel() const
@@ -232,7 +454,12 @@ FText STemplePackOverlay::StatusLabel() const
     if (L->IsImporting() || (L->ActiveEra.IsEmpty() && !Host->bFailed))
         return FText::FromString(bHebrew ? TEXT("טוען את בית המקדש…") : TEXT("Loading Beis HaMikdash…"));
     if (Host->bFailed)
-        return FText::FromString(bHebrew ? TEXT("שגיאה בטעינה") : TEXT("Load error · see Output Log"));
+    {
+        if (!Host->FailureReason.IsEmpty())
+            return FText::FromString(bHebrew ? (FString(TEXT("שגיאה בטעינה: ")) + Host->FailureReason)
+                                             : (FString(TEXT("Load error: ")) + Host->FailureReason));
+        return FText::FromString(bHebrew ? TEXT("שגיאה בטעינה") : TEXT("Load error"));
+    }
     if (!L->bRuler)
         return FText::GetEmpty();
     if (L->RulerPoints == 2)
@@ -246,17 +473,51 @@ FText STemplePackOverlay::StatusLabel() const
 TSharedRef<SWidget> STemplePackOverlay::Button(FString Label, FString Group, FString Id, bool Selected)
 {
     return SNew(SButton).IsFocusable(false).ButtonStyle(&DocButton(Selected))
-        .ContentPadding(FMargin(9, 5)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+        .ContentPadding(FMargin(10, 5)).HAlign(HAlign_Center).VAlign(VAlign_Center)
         .OnClicked_Lambda([this, Group, Id] { Choose(Group, Id); return FReply::Handled(); })
         [Caption(Label, bHebrew, Selected, false, 10)];
 }
 
-TSharedRef<SWidget> STemplePackOverlay::TopTabButton(FString Label, FString Id, bool Selected)
+TSharedRef<SWidget> STemplePackOverlay::PillButton(FString Label, FString Group, FString Id, bool Selected)
 {
-    return SNew(SButton).IsFocusable(false).ButtonStyle(&TabButtonStyle(Selected))
-        .ContentPadding(FMargin(8, 5)).HAlign(HAlign_Center).VAlign(VAlign_Center)
-        .OnClicked_Lambda([this, Id] { Choose(TEXT("nav"), Id); return FReply::Handled(); })
-        [Caption(Label, bHebrew, Selected, !Selected, 10)];
+    return SNew(SButton).IsFocusable(false).ButtonStyle(&CapsuleButtonStyle(Selected))
+        .ContentPadding(FMargin(11, 4)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+        .OnClicked_Lambda([this, Group, Id] { Choose(Group, Id); return FReply::Handled(); })
+        [Caption(Label, bHebrew, Selected, !Selected, 9)];
+}
+
+TSharedRef<SWidget> STemplePackOverlay::SubTabButton(FString Label, FString Group, FString Id, bool Selected)
+{
+    static const FSlateColorBrush GoldUnderline(Gold);
+    static const FSlateColorBrush ClearUnderline(FLinearColor::Transparent);
+    return SNew(SButton).IsFocusable(false).ButtonStyle(&GoldSolidButton(false))
+        .ContentPadding(FMargin(6, 4, 6, 0)).HAlign(HAlign_Fill).VAlign(VAlign_Bottom)
+        .OnClicked_Lambda([this, Group, Id] { Choose(Group, Id); return FReply::Handled(); })
+    [
+        SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(2, 2, 2, 5)
+          [Caption(Label, bHebrew, Selected, !Selected, 10)]
+        + SVerticalBox::Slot().AutoHeight()
+          [SNew(SBox).HeightOverride(2.f)[SNew(SBorder).BorderImage(Selected ? &GoldUnderline : &ClearUnderline)]]
+    ];
+}
+
+TSharedRef<SWidget> STemplePackOverlay::RailButton(FString Label, FString Id, bool Selected)
+{
+    return SNew(SBox).WidthOverride(68.f).MinDesiredHeight(52.f)
+    [
+        SNew(SButton).IsFocusable(false).ButtonStyle(&RailButtonStyle(Selected))
+            .ContentPadding(FMargin(2, 6)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+            .OnClicked_Lambda([this, Id] { Choose(TEXT("rail"), Id); return FReply::Handled(); })
+        [
+            SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 4)
+              [RailIcon(Id, Selected)]
+            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+              [SNew(STextBlock).Text(FText::FromString(Label)).Font(DocFont(Selected, 8))
+                  .ColorAndOpacity(Selected ? Ivory : Dim)]
+        ]
+    ];
 }
 
 TSharedRef<SWidget> STemplePackOverlay::DrawerItem(FString Label, FString Group, FString Id, bool Selected)
@@ -273,7 +534,7 @@ TSharedRef<SWidget> STemplePackOverlay::DrawerItem(FString Label, FString Group,
         Row->AddSlot().AutoWidth().Padding(8, 0, 0, 0)
             [SNew(SBox).WidthOverride(3.f)[SNew(SBorder).BorderImage(Selected ? &GoldBar : &ClearBar)]];
     return SNew(SButton).IsFocusable(false).ButtonStyle(&RowButtonStyle(Selected))
-        .ContentPadding(FMargin(6, 7)).HAlign(HAlign_Fill)
+        .ContentPadding(FMargin(7, 8)).HAlign(HAlign_Fill)
         .OnClicked_Lambda([this, Group, Id] { Choose(Group, Id); return FReply::Handled(); })
         [Row];
 }
@@ -307,23 +568,40 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     if (!Host.IsValid() || !IsValid(Host->Loader))
         return;
     auto L = Host->Loader.Get();
-    if (Group == "nav")
+    if (Group == "rail")
     {
-        if (L->bPanelOpen && Tab == Id)
-        {
+        bEraMenuOpen = false;
+        if (L->bPanelOpen && RailTab == Id)
             L->TogglePanel();
-        }
         else
         {
-            Tab = Id;
+            RailTab = Id;
             bResetScroll = true;
             Detail.Reset();
             if (!L->bPanelOpen)
                 L->TogglePanel();
         }
     }
+    else if (Group == "exploreSub")
+    {
+        ExploreSub = Id;
+        bResetScroll = true;
+    }
+    else if (Group == "avodahSub")
+    {
+        AvodahSub = Id;
+        bResetScroll = true;
+    }
+    else if (Group == "solarStop")
+    {
+        if (Host->bSolarTimelapse)
+            Host->SetTimelapse(false);
+        Host->SetSolarHour(FCString::Atof(*Id));
+    }
     else if (Group == "action")
     {
+        if (Id == "eraMenu")
+            bEraMenuOpen = !bEraMenuOpen;
         if (Id == "language")
         {
             bHebrew = !bHebrew;
@@ -331,9 +609,19 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
                 Host->Account->SyncStateNow(bHebrew ? TEXT("he") : TEXT("en"));
         }
         if (Id == "timelapse") Host->SetTimelapse(!Host->bSolarTimelapse);
+        if (Id == "modeExplore")
+        {
+            if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Host.Get(), 0)))
+                Pawn->bWalk = false;
+        }
+        if (Id == "modeWalk")
+        {
+            if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Host.Get(), 0)))
+                Pawn->bWalk = true;
+        }
         if (Id == "otherEraShittos") bShowOtherEraShittos = !bShowOtherEraShittos;
         if (Id == "compact") bCompact = !bCompact;
-        if (Id == "hideHud") bHudHidden = !bHudHidden;
+        if (Id == "hideHud") { bHudHidden = !bHudHidden; bEraMenuOpen = false; }
         if (Id == "panel") L->TogglePanel();
         if (Id == "cut") L->ToggleCutaway();
         if (Id == "ruler") L->ToggleRuler();
@@ -404,6 +692,7 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     }
     else if (Group == "era")
     {
+        bEraMenuOpen = false;
         L->LoadEra(Id);
         if (IsValid(Host->Account))
             Host->Account->RecordProgress(TEXT("era"), Id);
@@ -418,6 +707,7 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     else if (Group == "story" || Group == "sequence" || Group == "play" || Group == "festival")
     {
         bCompact = false;
+        bEraMenuOpen = false;
         L->StartProgram(Group, Id);
         if (IsValid(Host->Account) && (Group == "story" || Group == "play"))
             Host->Account->RecordProgress(Group, Id);
@@ -463,6 +753,141 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     Revision = INDEX_NONE;
 }
 
+TSharedRef<SWidget> STemplePackOverlay::EraMenuCard(ATemplePackLoader *Loader)
+{
+    auto List = SNew(SVerticalBox);
+    const auto &Eras = Loader->GetPack().Manifest.Eras;
+    for (const auto &C : Loader->GetPack().Choices)
+    {
+        if (C.ControlId != "era")
+            continue;
+        if (!Eras.ContainsByPredicate([&](const auto &E) { return E.Id == C.Id; }))
+            continue;
+        const bool Current = Loader->ActiveEra == C.Id;
+        auto Names = SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight()
+              [SNew(STextBlock).Text(FText::FromString(C.Label.He.IsEmpty() ? C.Label.En : C.Label.He))
+                  .Font(DocFont(true, 11)).ColorAndOpacity(Gold)
+                  .Justification(bHebrew ? ETextJustify::Right : ETextJustify::Left)];
+        if (!bHebrew)
+            Names->AddSlot().AutoHeight().Padding(0, 1, 0, 0)
+                [SNew(STextBlock).Text(FText::FromString(C.Label.En))
+                    .Font(DocFont(false, 9)).ColorAndOpacity(Current ? Ivory : Dim)];
+        static const FSlateRoundedBoxBrush ActiveDotBrush(Gold, 4.f);
+        auto Row = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Names];
+        if (Current)
+            Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 2, 0)
+                [SNew(SBox).WidthOverride(7.f).HeightOverride(7.f)[SNew(SBorder).BorderImage(&ActiveDotBrush)]];
+        List->AddSlot().AutoHeight().Padding(0, 1)
+        [
+            SNew(SButton).IsFocusable(false).ButtonStyle(&EraMenuRowStyle(Current))
+                .ContentPadding(FMargin(10, 7)).HAlign(HAlign_Fill)
+                .OnClicked_Lambda([this, Id = C.Id] { Choose(TEXT("era"), Id); return FReply::Handled(); })
+                [Row]
+        ];
+    }
+    return SNew(SBox).MinDesiredWidth(268.f).MaxDesiredWidth(320.f)[GlassPanel(List, FMargin(6, 6), false, 10.f)];
+}
+
+TSharedRef<SWidget> STemplePackOverlay::LivePillRow()
+{
+    static const FSlateRoundedBoxBrush LivePillBrush(Glass, 15.f, Hairline, 1.f);
+    static const FSlateRoundedBoxBrush DotBrush(LiveGreen, 4.f);
+    auto LivePill = SNew(SBorder).BorderImage(&LivePillBrush).Padding(FMargin(11, 5))
+        .OnMouseButtonDown_Lambda([this](const FGeometry &, const FPointerEvent &) {
+            Choose(TEXT("rail"), TEXT("views"));
+            return FReply::Handled();
+        })
+    [
+        SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 7, 0)
+          [SNew(SBox).WidthOverride(8.f).HeightOverride(8.f)[SNew(SBorder).BorderImage(&DotBrush)]]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+          [SNew(STextBlock).Text(FText::FromString(bHebrew ? TEXT("עכשיו") : TEXT("LIVE")))
+              .Font(DocFont(true, 9)).ColorAndOpacity(Gold)]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+          [SNew(STextBlock).Font(DocFont(false, 9)).ColorAndOpacity(Ivory).Text(this, &STemplePackOverlay::ClockLabel)]
+    ];
+
+    const bool bSweeping = Host.IsValid() && Host->bSolarTimelapse;
+    auto Row = SNew(SHorizontalBox).Visibility(EVisibility::SelfHitTestInvisible)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)[LivePill]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+          [PillButton(bHebrew ? TEXT("רצף יום") : TEXT("Timelapse"), TEXT("action"), TEXT("timelapse"), bSweeping)];
+    return Row;
+}
+
+TSharedRef<SWidget> STemplePackOverlay::TitleCard(ATemplePackLoader *Loader)
+{
+    static const FSlateColorBrush GoldAccent(Gold);
+    static const FSlateRoundedBoxBrush ShadeBrush(CardShade, 2.f, FLinearColor::Transparent, 0.f);
+    auto TextCol = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight()
+          [SNew(STextBlock).Text(FText::FromString(ActiveEraHebrewTitle(Loader)))
+              .Font(DocFont(true, 16)).ColorAndOpacity(Gold)
+              .Justification(bHebrew ? ETextJustify::Right : ETextJustify::Left)];
+    if (!bHebrew)
+        TextCol->AddSlot().AutoHeight().Padding(0, 2, 0, 0)
+            [SNew(STextBlock).Text(FText::FromString(ActiveEraTitle(Loader)))
+                .Font(DocFont(false, 12)).ColorAndOpacity(Ivory)];
+    TextCol->AddSlot().AutoHeight().Padding(0, 4, 0, 0)
+        [SNew(STextBlock).Font(DocFont(false, 9)).ColorAndOpacity(Dim).Text(this, &STemplePackOverlay::ZoneLabel)
+            .Justification(bHebrew ? ETextJustify::Right : ETextJustify::Left)];
+
+    auto CardRow = SNew(SHorizontalBox);
+    if (!bHebrew)
+        CardRow->AddSlot().AutoWidth().Padding(0, 0, 14, 0)
+            [SNew(SBox).WidthOverride(2.f)[SNew(SBorder).BorderImage(&GoldAccent)]];
+    CardRow->AddSlot().AutoWidth().VAlign(VAlign_Center)[TextCol];
+    if (bHebrew)
+        CardRow->AddSlot().AutoWidth().Padding(14, 0, 0, 0)
+            [SNew(SBox).WidthOverride(2.f)[SNew(SBorder).BorderImage(&GoldAccent)]];
+
+    return SNew(SBorder).BorderImage(&ShadeBrush).Padding(FMargin(14, 10, 22, 10))
+        .Visibility(EVisibility::HitTestInvisible)[CardRow];
+}
+
+TSharedRef<SWidget> STemplePackOverlay::ModesFloatPill(ATemplePackLoader *Loader)
+{
+    const bool bWalk = IsWalking();
+    static const FSlateRoundedBoxBrush SegBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 2.f, Hairline, 1.f);
+    auto ModeSeg = SNew(SBorder).BorderImage(&SegBrush).Padding(FMargin(1))
+    [
+        SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth()
+          [SNew(SButton).IsFocusable(false).ButtonStyle(&GoldSolidButton(!bWalk)).ContentPadding(FMargin(11, 5))
+              .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("modeExplore")); return FReply::Handled(); })
+              [Caption(bHebrew ? TEXT("סיור חופשי") : TEXT("Explore"), bHebrew, !bWalk, bWalk, 9)]]
+        + SHorizontalBox::Slot().AutoWidth()
+          [SNew(SButton).IsFocusable(false).ButtonStyle(&GoldSolidButton(bWalk)).ContentPadding(FMargin(11, 5))
+              .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("modeWalk")); return FReply::Handled(); })
+              [Caption(bHebrew ? TEXT("הליכה") : TEXT("Walk"), bHebrew, bWalk, !bWalk, 9)]]
+    ];
+    auto Row = SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ModeSeg]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 0, 0)
+          [Button(bHebrew ? TEXT("חתך") : TEXT("Cutaway"), TEXT("action"), TEXT("cut"), Loader->bCutaway)]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)
+          [Button(bHebrew ? TEXT("סרגל") : TEXT("Ruler"), TEXT("action"), TEXT("ruler"), Loader->bRuler)];
+    return GlassPanel(Row, FMargin(4, 4), true, 4.f);
+}
+
+TSharedRef<SWidget> STemplePackOverlay::VerticalRail(ATemplePackLoader *Loader)
+{
+    auto Col = SNew(SVerticalBox);
+    for (const auto &Item : PrimaryRailItems)
+    {
+        Col->AddSlot().AutoHeight().Padding(0, 2)
+            [RailButton(bHebrew ? Item.He : Item.En, Item.Id, Loader->bPanelOpen && RailTab == Item.Id)];
+    }
+    Col->AddSlot().FillHeight(1)[SNew(SBox)];
+    Col->AddSlot().AutoHeight().Padding(0, 2)
+        [RailButton(bHebrew ? TEXT("הגדרות") : TEXT("Settings"), TEXT("settings"),
+                    Loader->bPanelOpen && RailTab == TEXT("settings"))];
+    return SNew(SBox).WidthOverride(76.f)[GlassPanel(Col, FMargin(4, 6), true, 4.f)];
+}
+
 void STemplePackOverlay::Rebuild()
 {
     if (!Host.IsValid() || !IsValid(Host->Loader))
@@ -472,121 +897,90 @@ void STemplePackOverlay::Rebuild()
     const float Offset = Scroll && !bResetScroll ? Scroll->GetScrollOffset() : 0.f;
     bResetScroll = false;
 
-    // Auto-restore HUD if the user presses Tab/M to open the drawer while HUD was hidden.
     if (bHudHidden && L->bPanelOpen)
         bHudHidden = false;
 
-    // Website .hud-restore minimal button when HUD is hidden.
+    // Minimal .hud-restore button when HUD is hidden
     if (bHudHidden)
     {
         ChildSlot.Padding(12)
         [
             SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible)
-            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+            + SVerticalBox::Slot().AutoHeight().HAlign(bHebrew ? HAlign_Left : HAlign_Right)
             [
-                Panel(Button(bHebrew ? TEXT("הצג תפריט") : TEXT("Show HUD"), TEXT("action"), TEXT("hideHud"), true), FMargin(4))
+                GlassPanel(Button(bHebrew ? TEXT("הצג תפריט") : TEXT("Show HUD"), TEXT("action"), TEXT("hideHud"), true),
+                           FMargin(4), true, 4.f)
             ]
         ];
         return;
     }
 
-    // 1. Website Documentary Top Bar (.hud-top)
-    auto Bar = SNew(SHorizontalBox);
-    // Two-line brand & active era trigger
-    auto BrandStack = SNew(SVerticalBox)
-        + SVerticalBox::Slot().AutoHeight()
-          [Caption(ActiveEraTitle(L), bHebrew, true, false, 11)]
-        + SVerticalBox::Slot().AutoHeight()
-          [Caption(bHebrew ? TEXT("בית המקדש · תלת־ממד") : TEXT("BEIS HAMIKDASH 3D"), bHebrew, false, true, 8)];
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0, 8, 0)
-    [
-        SNew(SButton).IsFocusable(false).ButtonStyle(&TabButtonStyle(false)).ContentPadding(FMargin(4, 2))
-            .OnClicked_Lambda([this] { Choose(TEXT("nav"), TEXT("era")); return FReply::Handled(); })
-            [BrandStack]
-    ];
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0)[VDivider()];
-    // Zone + Amah standard gold pill badge (.hud-scale + .hud-amah-badge)
-    auto MetaStack = SNew(SHorizontalBox)
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 6, 0)
-          [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 10)).ColorAndOpacity(Dim).Text(this, &STemplePackOverlay::ZoneLabel)]
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0, 6, 0)
-          [GoldBadge(AmahBadgeText(L))];
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[MetaStack];
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0)[VDivider()];
-
-    // Single-row website segmented navigation bar (.hud-segment)
-    static const FSlateRoundedBoxBrush SegmentBrush(Surface, 2.f, SubtleHair, 1.f);
-    auto NavRow = SNew(SHorizontalBox);
-    for (const auto &P : NavTabs)
-        NavRow->AddSlot().AutoWidth().Padding(1, 0)
-            [TopTabButton(bHebrew ? P.He : P.En, P.Id, L->bPanelOpen && Tab == P.Id)];
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0)
-        [SNew(SBorder).BorderImage(&SegmentBrush).Padding(FMargin(2))[NavRow]];
-
-    Bar->AddSlot().FillWidth(1)[SNew(SBox)];
-
-    // Right documentary utility controls: Clock + Timelapse + Cutaway + Ruler + Lang + Hide
-    auto ClockButton = SNew(SButton).IsFocusable(false).ButtonStyle(&DocButton(Host->bSolarTimelapse))
-        .ContentPadding(FMargin(8, 5)).VAlign(VAlign_Center)
-        .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("timelapse")); return FReply::Handled(); })
-    [
-        SNew(SHorizontalBox)
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 5, 0)
-          [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 10)).ColorAndOpacity(Gold).Text(this, &STemplePackOverlay::ClockShortLabel)]
+    // 1. Compact Website Top Bar (.hud-top) — Brand/Era dropdown + Amah pill + minimal actions
+    auto BrandRow = SNew(SHorizontalBox)
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-          [Caption(Host->bSolarTimelapse ? (bHebrew ? TEXT("פעיל") : TEXT("Live")) : (bHebrew ? TEXT("רצף") : TEXT("Sweep")),
-                   bHebrew, Host->bSolarTimelapse, !Host->bSolarTimelapse, 9)]
-    ];
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(3, 0)[ClockButton];
-    auto Action = [&](FString Text, FString Id, bool Active = false) {
-        Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)[Button(Text, TEXT("action"), Id, Active)];
-    };
-    Action(bHebrew ? TEXT("חתך") : TEXT("Cutaway"), TEXT("cut"), L->bCutaway);
-    Action(bHebrew ? TEXT("סרגל") : TEXT("Ruler"), TEXT("ruler"), L->bRuler);
-    Action(bHebrew ? TEXT("EN") : TEXT("עב"), TEXT("language"));
+          [SNew(STextBlock).Text(FText::FromString(ActiveEraHebrewTitle(L)))
+              .Font(DocFont(true, 12)).ColorAndOpacity(Gold)]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 0, 0)
+          [SNew(STextBlock).Text(FText::FromString(bEraMenuOpen ? TEXT("^") : TEXT("v")))
+              .Font(DocFont(true, 9)).ColorAndOpacity(Gold)];
+    auto BrandStack = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight()[BrandRow];
+    if (!bHebrew)
+        BrandStack->AddSlot().AutoHeight().Padding(0, 1, 0, 0)
+            [SNew(STextBlock).Text(FText::FromString(ActiveEraTitle(L)))
+                .Font(DocFont(false, 9)).ColorAndOpacity(Ivory)];
+
     const bool bSignedIn = IsValid(Host->Account) && Host->Account->bSignedIn;
     const FString AccountBtnLabel = bSignedIn
         ? Host->Account->UserInitials()
         : (bHebrew ? TEXT("התחברות") : TEXT("Sign in"));
-    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-        [Button(AccountBtnLabel, TEXT("nav"), TEXT("account"), bSignedIn || (L->bPanelOpen && Tab == TEXT("account")))];
-    Action(bHebrew ? TEXT("הסתר") : TEXT("Hide"), TEXT("hideHud"));
 
-    // 2. Main Stage + Optional Slide-Out Documentary Drawer (.hud-drawer)
-    auto Body = SNew(SHorizontalBox).Visibility(EVisibility::SelfHitTestInvisible);
-    if (L->bPanelOpen)
+    auto TopBar = SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+        [
+            SNew(SButton).IsFocusable(false).ButtonStyle(&BrandTriggerStyle(bEraMenuOpen))
+                .ContentPadding(FMargin(6, 2))
+                .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("eraMenu")); return FReply::Handled(); })
+                [BrandStack]
+        ]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0, 8, 0)
+          [GoldBadge(AmahBadgeText(L))]
+        + SHorizontalBox::Slot().FillWidth(1)[SNew(SBox)]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3, 0)
+          [Button(AccountBtnLabel, TEXT("rail"), TEXT("account"), bSignedIn || (L->bPanelOpen && RailTab == TEXT("account")))]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3, 0)
+          [Button(bHebrew ? TEXT("EN") : TEXT("עב"), TEXT("action"), TEXT("language"))]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3, 0)
+          [Button(bHebrew ? TEXT("הסתר") : TEXT("Hide"), TEXT("action"), TEXT("hideHud"))];
+
+    // 2. Main Left/Center Canvas Workspace (completely unobstructed when drawer is closed!)
+    auto Workspace = SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible);
+    Workspace->AddSlot().AutoHeight()[GlassPanel(TopBar, FMargin(10, 6), true, 4.f)];
+
+    // Second row: Era picker dropdown (when open) OR Live Avodah pill + Status banner
+    auto SubHeader = SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible);
+    if (bEraMenuOpen)
     {
-        FString DrawerTitle = Tab == TEXT("account")
-            ? (bHebrew ? TEXT("חשבון וסנכרון ענן") : TEXT("Account & Cloud Sync"))
-            : (bHebrew ? TEXT("תפריט") : TEXT("Menu"));
-        for (const auto &P : NavTabs)
-            if (Tab == P.Id)
-                DrawerTitle = bHebrew ? P.He : P.En;
-
-        auto DrawerHeader = SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-              [Caption(DrawerTitle, bHebrew, true, false, 12)]
-            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-              [Button(bHebrew ? TEXT("סגור") : TEXT("Close"), TEXT("action"), TEXT("panel"))];
-
-        auto Rail = SNew(SVerticalBox)
-            + SVerticalBox::Slot().AutoHeight().Padding(2, 0, 2, 8)[DrawerHeader]
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[HDivider()]
-            + SVerticalBox::Slot().FillHeight(1)
-              [SAssignNew(Scroll, SScrollBox) + SScrollBox::Slot()[SAssignNew(Menu, SVerticalBox)]];
-        BuildRail(L);
-        Scroll->SetScrollOffset(Offset);
-        Body->AddSlot().AutoWidth().Padding(0, 0, 12, 0)
-            [SNew(SBox).WidthOverride(390)[Panel(Rail, FMargin(14, 12))]];
+        SubHeader->AddSlot().AutoHeight().HAlign(bHebrew ? HAlign_Right : HAlign_Left).Padding(0, 6, 0, 0)
+            [EraMenuCard(L)];
     }
-
-    auto View = SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible);
-    View->AddSlot().AutoHeight().HAlign(HAlign_Center)
+    else
+    {
+        SubHeader->AddSlot().AutoHeight().HAlign(bHebrew ? HAlign_Right : HAlign_Left).Padding(0, 8, 0, 0)
+            [LivePillRow()];
+    }
+    SubHeader->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 8, 0, 0)
     [
-        SNew(SBox).Visibility_Lambda([this] { return StatusLabel().IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
-        [Panel(SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 10)).Text(this, &STemplePackOverlay::StatusLabel).ColorAndOpacity(Gold), FMargin(14, 7))]
+        SNew(SBox).MaxDesiredWidth(640.f)
+            .Visibility_Lambda([this] { return StatusLabel().IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+        [
+            GlassPanel(SNew(STextBlock).Font(DocFont(true, 10)).AutoWrapText(true)
+                .Text(this, &STemplePackOverlay::StatusLabel).ColorAndOpacity(Gold), FMargin(14, 8), true, 4.f)
+        ]
     ];
+    Workspace->AddSlot().AutoHeight()[SubHeader];
 
+    // Center area: clear 3D viewport (plus optional 13-layer Cutaway stack when Cutaway is enabled)
     if (L->bCutaway)
     {
         auto Stack = SNew(SVerticalBox);
@@ -599,30 +993,139 @@ void STemplePackOverlay::Rebuild()
         Stack->AddSlot().AutoHeight().Padding(0, 6, 0, 4)[HDivider()];
         Stack->AddSlot().AutoHeight()
             [Caption(bHebrew ? TEXT("מידות ד׳ ו׳ · בית הבחירה ד׳ ג׳") : TEXT("Middos 4:6 · Beis HaBechirah 4:3"), bHebrew, false, true, 9)];
-        View->AddSlot().FillHeight(1).HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 8)
-            [SNew(SBox).WidthOverride(315)[Panel(SNew(SScrollBox) + SScrollBox::Slot()[Stack], FMargin(13, 10))]];
+        Workspace->AddSlot().FillHeight(1).HAlign(bHebrew ? HAlign_Left : HAlign_Right).VAlign(VAlign_Top).Padding(0, 8)
+            [SNew(SBox).WidthOverride(305.f)[GlassPanel(SNew(SScrollBox) + SScrollBox::Slot()[Stack], FMargin(12, 10))]];
     }
     else
-        View->AddSlot().FillHeight(1)[SNew(SBox).Visibility(EVisibility::HitTestInvisible)];
+        Workspace->AddSlot().FillHeight(1)[SNew(SBox).Visibility(EVisibility::HitTestInvisible)];
 
-    // 3. Bottom Bar: Documentary Story Theater when active, otherwise Website Era & Solar Timeline
+    // Bottom HUD: Story/Avodah Cinema Stage OR Website Title Card + Modes Float + Bottom Timeline
     if (L->Step())
-        View->AddSlot().AutoHeight().HAlign(HAlign_Center)[Cinema(L)];
-    else if (!L->ActiveEra.IsEmpty())
-        View->AddSlot().AutoHeight().HAlign(HAlign_Center)[BottomTimeline(L)];
+    {
+        Workspace->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 4)[Cinema(L)];
+    }
+    else
+    {
+        if (!L->ActiveEra.IsEmpty())
+        {
+            Workspace->AddSlot().AutoHeight().HAlign(bHebrew ? HAlign_Right : HAlign_Left).Padding(8, 0, 8, 8)
+                [TitleCard(L)];
+        }
+        Workspace->AddSlot().AutoHeight().HAlign(bHebrew ? HAlign_Right : HAlign_Left).Padding(0, 0, 0, 8)
+            [ModesFloatPill(L)];
+        Workspace->AddSlot().AutoHeight()[BottomTimeline(L)];
+    }
 
-    Body->AddSlot().FillWidth(1)[View];
-    ChildSlot.Padding(12)
-    [
-        SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible)
-        + SVerticalBox::Slot().AutoHeight()[Panel(Bar, FMargin(10, 7))]
-        + SVerticalBox::Slot().FillHeight(1).Padding(0, 10, 0, 0)[Body]
-    ];
+    // 3. Optional Slide-Out Right-Docked Drawer (.hud-drawer) next to the vertical rail
+    TSharedPtr<SWidget> DrawerWidget;
+    if (L->bPanelOpen)
+    {
+        FString DrawerTitle = RailTab == TEXT("account")
+            ? (bHebrew ? TEXT("חשבון וסנכרון ענן") : TEXT("Account & Cloud Sync"))
+            : RailTab == TEXT("settings")
+                ? (bHebrew ? TEXT("הגדרות") : TEXT("Settings"))
+                : (bHebrew ? TEXT("סיור") : TEXT("Explore"));
+        for (const auto &Item : PrimaryRailItems)
+            if (RailTab == Item.Id)
+                DrawerTitle = bHebrew ? Item.He : Item.En;
+
+        auto DrawerHeader = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+              [Caption(DrawerTitle, bHebrew, true, false, 12)]
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+              [Button(TEXT("×"), TEXT("action"), TEXT("panel"))];
+
+        auto DrawerBox = SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(4, 2, 4, 6)[DrawerHeader];
+
+        // Website .hud-explore-subtabs underlined bar inside Explore drawer
+        if (RailTab == TEXT("explore"))
+        {
+            auto SubBar = SNew(SHorizontalBox)
+                + SHorizontalBox::Slot().FillWidth(1)[SubTabButton(bHebrew ? TEXT("תקופות") : TEXT("Eras"), TEXT("exploreSub"), TEXT("era"), ExploreSub == TEXT("era"))]
+                + SHorizontalBox::Slot().FillWidth(1)[SubTabButton(bHebrew ? TEXT("סיפורים") : TEXT("Stories"), TEXT("exploreSub"), TEXT("story"), ExploreSub == TEXT("story"))]
+                + SHorizontalBox::Slot().FillWidth(1)[SubTabButton(bHebrew ? TEXT("מסעות") : TEXT("Play"), TEXT("exploreSub"), TEXT("play"), ExploreSub == TEXT("play"))]
+                + SHorizontalBox::Slot().FillWidth(1)[SubTabButton(bHebrew ? TEXT("כלים") : TEXT("Keilim"), TEXT("exploreSub"), TEXT("kli"), ExploreSub == TEXT("kli"))];
+            DrawerBox->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[SubBar];
+        }
+
+        DrawerBox->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[HDivider()];
+        DrawerBox->AddSlot().FillHeight(1)
+            [SAssignNew(Scroll, SScrollBox) + SScrollBox::Slot()[SAssignNew(Menu, SVerticalBox)]];
+        BuildDrawerContent(L);
+        Scroll->SetScrollOffset(Offset);
+        DrawerWidget = SNew(SBox).WidthOverride(390.f)[GlassPanel(DrawerBox, FMargin(12, 10), false, 4.f)];
+    }
+
+    // 4. Root Horizontal Shell: Workspace + [Drawer] + Vertical Rail (mirrored for Hebrew RTL)
+    auto RootRow = SNew(SHorizontalBox).Visibility(EVisibility::SelfHitTestInvisible);
+    if (bHebrew)
+    {
+        RootRow->AddSlot().AutoWidth().Padding(0, 0, 8, 0)[VerticalRail(L)];
+        if (DrawerWidget.IsValid())
+            RootRow->AddSlot().AutoWidth().Padding(0, 0, 10, 0)[DrawerWidget.ToSharedRef()];
+        RootRow->AddSlot().FillWidth(1)[Workspace];
+    }
+    else
+    {
+        RootRow->AddSlot().FillWidth(1)[Workspace];
+        if (DrawerWidget.IsValid())
+            RootRow->AddSlot().AutoWidth().Padding(10, 0, 0, 0)[DrawerWidget.ToSharedRef()];
+        RootRow->AddSlot().AutoWidth().Padding(8, 0, 0, 0)[VerticalRail(L)];
+    }
+
+    ChildSlot.Padding(12)[RootRow];
 }
 
 TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader)
 {
-    auto Row = SNew(SHorizontalBox);
+    const bool bSweeping = Host.IsValid() && Host->bSolarTimelapse;
+    static const FSlateRoundedBoxBrush PlayCircle(ActiveFill, 17.f, Gold, 1.f);
+    static const FSlateRoundedBoxBrush PlayIdle(FLinearColor::Transparent, 17.f, Gold, 1.f);
+    static const FButtonStyle PlayStyleIdle = FButtonStyle()
+        .SetNormal(PlayIdle).SetHovered(PlayCircle).SetPressed(PlayCircle);
+    static const FButtonStyle PlayStyleOn = FButtonStyle()
+        .SetNormal(PlayCircle).SetHovered(PlayCircle).SetPressed(PlayCircle);
+
+    static const FSlateColorBrush PauseBarBrush(Gold);
+    TSharedRef<SWidget> PlayIcon = bSweeping
+        ? StaticCastSharedRef<SWidget>(
+            SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().AutoWidth().Padding(1, 0)[SNew(SBox).WidthOverride(2.5f).HeightOverride(10.f)[SNew(SBorder).BorderImage(&PauseBarBrush)]]
+            + SHorizontalBox::Slot().AutoWidth().Padding(2, 0, 1, 0)[SNew(SBox).WidthOverride(2.5f).HeightOverride(10.f)[SNew(SBorder).BorderImage(&PauseBarBrush)]])
+        : StaticCastSharedRef<SWidget>(
+            SNew(STextBlock).Text(FText::FromString(TEXT(">"))).Font(DocFont(true, 11)).ColorAndOpacity(Gold));
+
+    auto Transport = SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
+        [
+            SNew(SBox).WidthOverride(32.f).HeightOverride(32.f)
+            [
+                SNew(SButton).IsFocusable(false).ButtonStyle(bSweeping ? &PlayStyleOn : &PlayStyleIdle)
+                    .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                    .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("timelapse")); return FReply::Handled(); })
+                    [PlayIcon]
+            ]
+        ]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+          [SNew(STextBlock).Font(DocFont(true, 10)).ColorAndOpacity(Gold).Text(this, &STemplePackOverlay::ClockShortLabel)]
+        + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(4, 0)
+        [
+            SNew(SSlider).MinValue(0.f).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
+                .SliderHandleColor(Gold).IsFocusable(false)
+                .Value_Lambda([this] { return Host.IsValid() ? Host->SolarHour : 12.f; })
+                .OnValueChanged_Lambda([this](float Hour) {
+                    if (Host.IsValid())
+                    {
+                        if (Host->bSolarTimelapse) Host->SetTimelapse(false);
+                        Host->SetSolarHour(FMath::GridSnap(Hour, .25f));
+                    }
+                })
+        ]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+          [SNew(STextBlock).Font(DocFont(false, 9)).ColorAndOpacity(Dim).Text(FText::FromString(TEXT("24:00")))];
+
+    auto EraPills = SNew(SHorizontalBox);
     const auto &Eras = Loader->GetPack().Manifest.Eras;
     for (const auto &C : Loader->GetPack().Choices)
     {
@@ -630,16 +1133,53 @@ TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader
             continue;
         if (!Eras.ContainsByPredicate([&](const auto &E) { return E.Id == C.Id; }))
             continue;
-        const bool Active = Loader->ActiveEra == C.Id;
-        Row->AddSlot().AutoWidth().Padding(2, 0)[Button(Local(C.Label), TEXT("era"), C.Id, Active)];
+        EraPills->AddSlot().AutoWidth().Padding(2, 0)
+            [PillButton(Local(C.Label), TEXT("era"), C.Id, Loader->ActiveEra == C.Id)];
     }
-    Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0)[VDivider()];
-    Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0)
-        [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 10)).ColorAndOpacity(Dim).Text(this, &STemplePackOverlay::ClockLabel)];
-    return Panel(Row, FMargin(10, 6));
+
+    auto Col = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Transport]
+        + SVerticalBox::Slot().AutoHeight()[SNew(SScrollBox).Orientation(Orient_Horizontal) + SScrollBox::Slot()[EraPills]];
+    return GlassPanel(Col, FMargin(12, 8), false, 4.f);
 }
 
-void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
+void STemplePackOverlay::BuildTimeControls(ATemplePackLoader *Loader)
+{
+    Menu->AddSlot().AutoHeight().Padding(4, 8, 6, 4)
+        [Caption(bHebrew ? TEXT("שעון מקומי") : TEXT("Local time"), bHebrew, true, false, 11)];
+    auto StopsRow = SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(TEXT("06:30"), TEXT("solarStop"), TEXT("6.5"), false)]
+        + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(TEXT("12:00"), TEXT("solarStop"), TEXT("12.0"), false)]
+        + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(TEXT("15:30"), TEXT("solarStop"), TEXT("15.5"), false)]
+        + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(TEXT("18:00"), TEXT("solarStop"), TEXT("18.0"), false)]
+        + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(TEXT("21:30"), TEXT("solarStop"), TEXT("21.5"), false)];
+
+    auto TimeBox = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+          [SNew(STextBlock).Font(DocFont(true, 11)).Text(this, &STemplePackOverlay::ClockLabel).ColorAndOpacity(Gold)]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 6)
+        [
+            SNew(SSlider).MinValue(0.f).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
+                .SliderHandleColor(Gold).IsFocusable(false)
+                .Value_Lambda([this] { return Host.IsValid() ? Host->SolarHour : 12.f; })
+                .OnValueChanged_Lambda([this](float Hour) {
+                    if (Host.IsValid())
+                    {
+                        if (Host->bSolarTimelapse) Host->SetTimelapse(false);
+                        Host->SetSolarHour(FMath::GridSnap(Hour, .25f));
+                    }
+                })
+        ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[StopsRow]
+        + SVerticalBox::Slot().AutoHeight()
+        [
+            Button(bHebrew ? TEXT("רצף יום") : TEXT("Timelapse"), TEXT("action"), TEXT("timelapse"),
+                   Host.IsValid() && Host->bSolarTimelapse)
+        ];
+    Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(TimeBox, FMargin(10, 9))];
+}
+
+void STemplePackOverlay::BuildDrawerContent(ATemplePackLoader *Loader)
 {
     const auto &Pack = Loader->GetPack();
     auto Heading = [&](const FString &Text, bool Accent = false) {
@@ -661,36 +1201,113 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
             Group == "detail" ? Detail == Id : Group == "study" ? Study == Id : Loader->Options.FindRef(Group) == Id;
         Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 2)[DrawerItem(Label, Group, Id, Active)];
     };
-    if (Tab == "account")
+
+    if (RailTab == TEXT("account"))
     {
         BuildAccountPanel(Loader);
         return;
     }
-    if (Tab == "settings")
+
+    if (RailTab == TEXT("explore"))
     {
-        Heading(bHebrew ? TEXT("שעון מקומי") : TEXT("Local time"), true);
-        auto TimeBox = SNew(SVerticalBox)
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-              [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 11)).Text(this, &STemplePackOverlay::ClockLabel).ColorAndOpacity(Gold)]
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 8)
-            [
-                SNew(SSlider).MinValue(0).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
-                .SliderHandleColor(Gold).IsFocusable(false)
-                .Value_Lambda([this] { return Host.IsValid() ? Host->SolarHour : 0.f; })
-                .OnValueChanged_Lambda([this](float Hour) {
-                    if (Host.IsValid())
-                    {
-                        if (Host->bSolarTimelapse) Host->SetTimelapse(false);
-                        Host->SetSolarHour(FMath::GridSnap(Hour, .25f));
-                    }
-                })
-            ]
-            + SVerticalBox::Slot().AutoHeight()
-            [
-                Button(bHebrew ? TEXT("רצף יום") : TEXT("Timelapse"), TEXT("action"), TEXT("timelapse"),
-                       Host.IsValid() && Host->bSolarTimelapse)
-            ];
-        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(TimeBox, FMargin(10, 9))];
+        if (ExploreSub == TEXT("era") || ExploreSub == TEXT("kli"))
+        {
+            const auto &Models = ExploreSub == TEXT("era") ? Pack.Manifest.Eras : Pack.Manifest.Keilim;
+            for (const auto &C : Pack.Choices)
+            {
+                if (C.ControlId != ExploreSub)
+                    continue;
+                if (!Models.ContainsByPredicate([&](const auto &E) { return E.Id == C.Id; }))
+                    continue;
+                if (ExploreSub == TEXT("era"))
+                {
+                    const bool Current = Loader->ActiveEra == C.Id;
+                    auto Names = SNew(SVerticalBox)
+                        + SVerticalBox::Slot().AutoHeight()
+                          [SNew(STextBlock).Text(FText::FromString(C.Label.He.IsEmpty() ? C.Label.En : C.Label.He))
+                              .Font(DocFont(true, 11)).ColorAndOpacity(Gold)
+                              .Justification(bHebrew ? ETextJustify::Right : ETextJustify::Left)];
+                    if (!bHebrew)
+                        Names->AddSlot().AutoHeight().Padding(0, 1, 0, 0)
+                            [SNew(STextBlock).Text(FText::FromString(C.Label.En))
+                                .Font(DocFont(false, 9)).ColorAndOpacity(Current ? Ivory : Dim)];
+                    static const FSlateRoundedBoxBrush EraDotBrush(Gold, 4.f);
+                    auto Row = SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Names];
+                    if (Current)
+                        Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 2, 0)
+                            [SNew(SBox).WidthOverride(7.f).HeightOverride(7.f)[SNew(SBorder).BorderImage(&EraDotBrush)]];
+                    Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 2)
+                    [
+                        SNew(SButton).IsFocusable(false).ButtonStyle(&RowButtonStyle(Current))
+                            .ContentPadding(FMargin(10, 8)).HAlign(HAlign_Fill)
+                            .OnClicked_Lambda([this, Id = C.Id] { Choose(TEXT("era"), Id); return FReply::Handled(); })
+                            [Row]
+                    ];
+                }
+                else
+                {
+                    Item(ExploreSub, C.Id, Local(C.Label));
+                }
+            }
+            if (ExploreSub == TEXT("kli"))
+                Item(TEXT("kli"), FString(), bHebrew ? TEXT("סיום העיון") : TEXT("Close inspection"));
+            return;
+        }
+        TSet<FString> Seen;
+        for (const auto &P : Pack.Programs)
+            if (P.Mode == ExploreSub && !Seen.Contains(P.Id))
+            {
+                Seen.Add(P.Id);
+                Item(ExploreSub, P.Id, Local(P.Title));
+            }
+        return;
+    }
+
+    if (RailTab == TEXT("avodah"))
+    {
+        auto ToggleRow = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("יומי וקרבנות") : TEXT("Daily & Korbanos"), TEXT("avodahSub"), TEXT("sequence"), AvodahSub == TEXT("sequence"))]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("מועדים") : TEXT("Festivals"), TEXT("avodahSub"), TEXT("festival"), AvodahSub == TEXT("festival"))];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[ToggleRow];
+        TSet<FString> Seen;
+        for (const auto &P : Pack.Programs)
+            if (P.Mode == AvodahSub && !Seen.Contains(P.Id))
+            {
+                Seen.Add(P.Id);
+                Item(AvodahSub, P.Id, Local(P.Title));
+            }
+        return;
+    }
+
+    if (RailTab == TEXT("views"))
+    {
+        Heading(bHebrew ? TEXT("מבנה וחתכים") : TEXT("Structure & Overlays"), true);
+        auto ToolsGrid = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("חתך ההיכל") : TEXT("Sanctuary cutaway"), TEXT("action"), TEXT("cut"), Loader->bCutaway)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("סרגל אמות") : TEXT("Amah ruler"), TEXT("action"), TEXT("ruler"), Loader->bRuler)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[ToolsGrid];
+
+        Heading(bHebrew ? TEXT("מצב מצלמה") : TEXT("Camera mode"), true);
+        const bool bWalk = IsWalking();
+        auto CamRow = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("סיור חופשי") : TEXT("Explore"), TEXT("action"), TEXT("modeExplore"), !bWalk)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("הליכה רגלית") : TEXT("Walk on foot"), TEXT("action"), TEXT("modeWalk"), bWalk)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[CamRow];
+
+        BuildTimeControls(Loader);
+        return;
+    }
+
+    if (RailTab == TEXT("settings"))
+    {
+        BuildTimeControls(Loader);
         Heading(bHebrew ? TEXT("איכות גרפיקה ורזולוציה") : TEXT("Graphics quality & resolution"), true);
         const int32 ActiveQual = Host.IsValid() ? Host->GraphicsQuality : -1;
         auto QualRow = SNew(SHorizontalBox)
@@ -700,15 +1317,30 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
             + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("גבוה") : TEXT("High"), TEXT("quality"), TEXT("2"), ActiveQual == 2)]
             + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("מירבי") : TEXT("Epic"), TEXT("quality"), TEXT("3"), ActiveQual == 3)];
         Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[QualRow];
+
+        if (!Pack.Assembly.AmahStandards.IsEmpty())
+        {
+            Heading(bHebrew ? TEXT("שיעור האמה") : TEXT("Amah standard"), true);
+            for (const auto &Pair : Pack.Assembly.AmahStandards)
+                Item(TEXT("amahStandard"), Pair.Key, Local(Pair.Value.Label) + TEXT(" · ") +
+                    FString::SanitizeFloat(Pair.Value.Meters * 100., 0) + (bHebrew ? TEXT(" ס״מ") : TEXT(" cm")));
+        }
+
+        Heading(bHebrew ? TEXT("חשבון וסנכרון") : TEXT("Account & Cloud Sync"), true);
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)
+            [Button(bHebrew ? TEXT("פתח הגדרות חשבון") : TEXT("Open Account & Cloud Sync"), TEXT("rail"), TEXT("account"), false)];
+
         NoteCard(
             bHebrew ? TEXT("גרירה בלחצן הימני לסיבוב · מקש רווח להפעלה ולעצירה · 1–6 לבחירת תקופה")
                     : TEXT("Right drag to look · WASD to move · E/Q to rise or descend · F to walk"),
             bHebrew ? TEXT("בחר שתי נקודות למדידה בסרגל")
                     : TEXT("1–6 eras · Tab or M drawer · C cutaway · R ruler · Space play/pause"));
+        return;
     }
-    if (Tab == "settings" || Tab == "control")
+
+    if (RailTab == TEXT("shittos"))
     {
-        if (Tab == "control" && !Pack.ShittahPresets.IsEmpty())
+        if (!Pack.ShittahPresets.IsEmpty())
         {
             Heading(bHebrew ? TEXT("מערכות שיטות") : TEXT("Shittah presets"), true);
             const FTempleShittahPreset *ActivePreset = nullptr;
@@ -742,7 +1374,7 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
                 NoteCard(Local(ActivePreset->Summary), FString::Join(Cites, TEXT(" · ")));
             }
         }
-        if (Tab == "control" && !Loader->ActiveEra.IsEmpty())
+        if (!Loader->ActiveEra.IsEmpty())
         {
             const auto *Era = Pack.Choices.FindByPredicate([&](const FTempleChoice &C) {
                 return C.ControlId == "era" && C.Id == Loader->ActiveEra;
@@ -751,17 +1383,12 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
                 FString(TEXT("Relevant to ")) + (Era ? Era->Label.En : FString(TEXT("this era"))), true);
         }
         if (!Pack.Assembly.AmahStandards.IsEmpty())
+        {
             Heading(bHebrew ? TEXT("שיעור האמה") : TEXT("Amah standard"), true);
-        for (const auto &Pair : Pack.Assembly.AmahStandards)
-            Item(TEXT("amahStandard"), Pair.Key, Local(Pair.Value.Label) + TEXT(" · ") +
-                FString::SanitizeFloat(Pair.Value.Meters * 100., 0) + (bHebrew ? TEXT(" ס״מ") : TEXT(" cm")));
-        if (Tab == "account")
-    {
-        BuildAccountPanel(Loader);
-        return;
-    }
-    if (Tab == "settings")
-            return;
+            for (const auto &Pair : Pack.Assembly.AmahStandards)
+                Item(TEXT("amahStandard"), Pair.Key, Local(Pair.Value.Label) + TEXT(" · ") +
+                    FString::SanitizeFloat(Pair.Value.Meters * 100., 0) + (bHebrew ? TEXT(" ס״מ") : TEXT(" cm")));
+        }
 
         auto AddControl = [&](const FTempleChoice &Control, bool bShowEras) {
             Heading(Local(Control.Label), true);
@@ -796,7 +1423,7 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
         {
             FString Label = bShowOtherEraShittos ? TEXT("− ") : TEXT("+ ");
             Label += bHebrew ? TEXT("תקופות אחרות") : TEXT("Other Eras");
-            Label += FString::Printf(TEXT(" (%d)"), Others.Num());
+            Label += TEXT(" (") + FString::FromInt(Others.Num()) + TEXT(")");
             Menu->AddSlot().AutoHeight().Padding(2, 10, 6, 3)
                 [Button(Label, TEXT("action"), TEXT("otherEraShittos"), bShowOtherEraShittos)];
             if (bShowOtherEraShittos)
@@ -805,27 +1432,8 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
         }
         return;
     }
-    if (Tab == "era" || Tab == "kli")
-    {
-        const auto &Models = Tab == "era" ? Pack.Manifest.Eras : Pack.Manifest.Keilim;
-        for (const auto &C : Pack.Choices)
-            if (C.ControlId == Tab && Models.ContainsByPredicate([&](const auto &E) { return E.Id == C.Id; }))
-                Item(Tab, C.Id, Local(C.Label));
-        if (Tab == "kli")
-            Item(Tab, FString(), bHebrew ? TEXT("סיום העיון") : TEXT("Close inspection"));
-        return;
-    }
-    if (Tab != "sources")
-    {
-        TSet<FString> Seen;
-        for (const auto &P : Pack.Programs)
-            if (P.Mode == Tab && !Seen.Contains(P.Id))
-            {
-                Seen.Add(P.Id);
-                Item(Tab, P.Id, Local(P.Title));
-            }
-        return;
-    }
+
+    // Sources tab
     if (Study.IsEmpty()) Study = TEXT("torah");
     auto StudyBar = SNew(SHorizontalBox)
         + SHorizontalBox::Slot().FillWidth(1).Padding(1)[Button(bHebrew ? TEXT("מקורות") : TEXT("Torah"), TEXT("study"), TEXT("torah"), Study == "torah")]
@@ -892,7 +1500,7 @@ void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
                 .IsPassword(bPassword)
                 .BackgroundColor(Surface)
                 .ForegroundColor(Ivory)
-                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+                .Font(DocFont(false, 10))
                 .OnTextChanged_Lambda([OnChange = MoveTemp(OnChange)](const FText &Val) { OnChange(Val); })
         ];
     };
@@ -941,7 +1549,6 @@ void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
         return;
     }
 
-    // Signed-in Profile & Sync status card
     auto ProfileBox = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)
           [Caption(Acc->User.Name.IsEmpty() ? Acc->User.Email : Acc->User.Name, bHebrew, true, false, 11)]
@@ -961,7 +1568,6 @@ void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
         ];
     Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(ProfileBox, FMargin(10, 9))];
 
-    // Learning Passport Summary
     Heading(bHebrew ? TEXT("דרכון הלימוד") : TEXT("Learning Passport"));
     const auto &Pass = Acc->Passport;
     const FString PassSummary = bHebrew
@@ -975,7 +1581,6 @@ void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
                           Pass.ShittosExplored.Num(), Pass.SourcesRead.Num());
     Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(Caption(PassSummary, bHebrew, false, false, 10))];
 
-    // Cloud-Saved 3D Views (Bookmarks)
     Heading(bHebrew ? TEXT("מראות שמורים") : TEXT("Saved 3D views"));
     auto SaveViewBox = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
@@ -1002,7 +1607,6 @@ void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
         Menu->AddSlot().AutoHeight().Padding(6, 2, 6, 6)
             [Caption(bHebrew ? TEXT("אין עדיין מראות שמורים") : TEXT("No saved 3D views yet"), bHebrew, false, true, 9)];
 
-    // Cloud-Saved Custom Shittah Presets
     Heading(bHebrew ? TEXT("מערכות שיטות שמורות") : TEXT("Cloud Shittah presets"));
     auto SavePresetBox = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
@@ -1097,5 +1701,5 @@ TSharedRef<SWidget> STemplePackOverlay::Cinema(ATemplePackLoader *Loader)
             [SNew(SBox).MaxDesiredHeight(260)[InsetBox(SNew(SScrollBox) + SScrollBox::Slot()[Content], FMargin(6, 4))]];
     }
     Column->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2)[Row];
-    return SNew(SBox).WidthOverride(700)[Panel(Column, FMargin(14, 10))];
+    return SNew(SBox).WidthOverride(700)[GlassPanel(Column, FMargin(14, 10), false, 4.f)];
 }
