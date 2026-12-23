@@ -335,6 +335,9 @@ async function loadIndex(): Promise<readonly SearchItem[]> {
         action: { kind: 'source', id },
         en: [titleEn, join(group?.label, temple?.en.name)],
         he: [titleHe, join(group?.hebrew, temple?.he.name)],
+        extra: id === 'chizkiyahu_tunnel'
+          ? ['Hezekiah', 'Hezekiah’s tunnel', 'Gihon', 'Gichon', 'גיחון', 'חזקיהו המלך׳ס טונעל', 'Tunnel de ‘Hizkiyahou', 'Siloé', 'Тоннель Хизкиягу', 'Шилоах', 'Túnel de Jizkiyahu']
+          : [],
       }
     }),
     ...TOOL_DRAFTS,

@@ -25,6 +25,8 @@
  *                            Ophel Mikva'os & stepped Shiloach Pool)
  */
 import * as THREE from 'three';
+import { OUTLETS, SHILOACH, SHILOACH_STEPS } from '../data/chizkiyahuTunnel';
+import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
 import { indexExact, refreshStaticRoot } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
@@ -168,6 +170,7 @@ const LANDMARK_BOUNDS = [
   [110, 156, 388, 436], // Gihon Spring Tower and outlet
   [-58, 98, 174, 274], // Solomonic Ophel wall and Royal Palace
   [-72, 48, 272, 320], // Ophel Mikva'os Plaza
+  [-73, -59, 739, 804], // Shallow rock above the tall outlet vault
   [-118, -52, 804, 876], // 1-to-1 Stepped Shiloach Pool & northern Gihon outlet
   [-28, 4, 608, 644], // Ezra rock-cut Shiloach reservoir
   [-118, -52, 858, 878], // First Temple Siloam Dam and southern retaining wall
@@ -926,12 +929,8 @@ function marketSide(z: number): number {
   return 0;
 }
 
-const SHILOACH_RIM = -86.2;
+const SHILOACH_RIM = SHILOACH.bed;
 const SHILOACH_COPING = 1.5;
-const SHILOACH_STEPS = Array.from({ length: 15 }, (_, i) => ({
-  y: SHILOACH_RIM - (i + 1) * 0.24,
-  run: i === 4 || i === 9 ? 1.8 : 0.38,
-}));
 
 function openCurb(z: number, side: number): boolean {
   return side === marketSide(z)
@@ -1327,7 +1326,8 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, 125, 350, 120, 480, 3.0, 9.0, stoneTile, 72);
     addWallSegment(stone, 58.5, 359.0, 125, 350, 3.0, 9.0, stoneTile, 72);
     addWallSegment(stone, 120, 480, 78, 650, 2.8, 8.5, stoneTile, 80);
-    addWallSegment(stone, 78, 650, -48, 680, 2.8, 8.0, stoneTile, 75);
+    // The southern curtain crosses the tunnel. Key the foot into rock above its crown.
+    addWallSegment(stone, 78, 650, -48, 680, 2.8, 8.0, stoneTile, 75, 4);
     addWallSegment(stone, -48, 680, -64, 480, 2.8, 8.5, stoneTile, 80);
     // Split western Solomonic city wall cleanly at the Givati defensive moat rims with twin flanking corner bastions
     // and an SE moat corner bastion, all anchored deeply below the carved moat floor.
@@ -1563,7 +1563,7 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, 86, 222, 90, 272, 2.4, 7.5, stoneTile, 55);
     addWallSegment(stone, 110, 350, 104, 470, 2.4, 7.2, stoneTile, 65);
     addWallSegment(stone, 104, 470, 72, 646, 2.4, 7.0, stoneTile, 65);
-    addWallSegment(stone, 72, 646, 4, 656, 2.4, 7.0, stoneTile, 55);
+    addWallSegment(stone, 72, 646, 4, 656, 2.4, 7.0, stoneTile, 55, 4);
     addWallSegment(stone, 4, 656, -40, 656, 2.4, 7.0, stoneTile, 55);
     addWallSegment(stone, -40, 656, -48, 460, 2.4, 7.2, stoneTile, 75);
     addWallSegment(stone, -48, 460, -44, 222, 2.4, 7.5, stoneTile, 75);
@@ -1676,6 +1676,23 @@ function buildArchaeologicalLandmarks(
     register(shiloachFirst, ezraWaterMesh);
   });
 
+  // The lower catchment predates the monumental steps. In Rishon it
+  // belongs to the dam builder. Keep its open north inlet in Ezra too.
+  const setEzraCatchment = lazyGroup('ir-david-ezra-catchment', (basin) => {
+    const stone: THREE.BufferGeometry[] = [], water: THREE.BufferGeometry[] = [];
+    const north = OUTLETS.earlier.at(-1)!.end;
+    const side = (left: number, right: number, from: number, to: number) =>
+      addBoxMeshPart(stone, left, right, -97, -87.216, from, to, stoneTile);
+    side(-112, -111.04, 842, 864);
+    side(-58.96, -58, 842, 864);
+    side(-111.04, SHILOACH.x - 0.84, 842, north);
+    side(SHILOACH.x + 0.84, -58.96, 842, north);
+    side(-112, -58, 864, 866);
+    addWaterPlanePart(water, -111.04, -58.96, -87.6, north, 864, paveTile);
+    register(basin, makeMergedMesh('ezra-lower-basin', stone, mats.limestone, 'chizkiyahu_tunnel'));
+    register(basin, makeMergedMesh('ezra-lower-water', water, mats.water, 'chizkiyahu_tunnel'));
+  });
+
   // 5. Second-Temple / Modern Archaeological Monumental Stepped Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva'os
   const setShiloachHerodian = lazyGroup('ir-david-shiloach-herodian', (shiloachHerodian) => {
     const stone: THREE.BufferGeometry[] = [];
@@ -1687,13 +1704,19 @@ function buildArchaeologicalLandmarks(
     // Open-air monumental basin at true 1-to-1 scale centered near [-85.1, 840.6] m.
     const px0 = -112.6, px1 = -57.6, pz0 = 812.6, pz1 = 868.6;
     const rimY = SHILOACH_RIM, waterY = rimY - 3.6, floorY = -92.0;
+    const inletEnd = OUTLETS.bayis_sheni.at(-1)!.end + 1.8;
     addBoxMeshPart(stone, px0 - 3, px1 + 3, -96.5, floorY, pz0 - 3, pz1 + 3, stoneTile);
     const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
       const left = px0 + inset, right = px1 - inset, north = pz0 + inset, south = pz1 - inset;
-      addBoxMeshPart(parts, left, right, floorY, y, north, north + run, tile);
+      const lip = Math.max(right, SHILOACH.x + 0.86);
+      addBoxMeshPart(parts, left, lip, floorY, y, north, north + run, tile);
       addBoxMeshPart(parts, left, right, floorY, y, south - run, south, tile);
       addBoxMeshPart(parts, left, left + run, floorY, y, north + run, south - run, tile);
-      addBoxMeshPart(parts, right - run, right, floorY, y, north + run, south - run, tile);
+      const belowInlet = right - run < SHILOACH.x + 0.86 ? inletEnd : north + run;
+      if (belowInlet > north + run && right > SHILOACH.x + 0.86) {
+        addBoxMeshPart(parts, SHILOACH.x + 0.86, right, floorY, y, north + run, belowInlet, tile);
+      }
+      addBoxMeshPart(parts, right - run, right, floorY, y, belowInlet, south - run, tile);
     };
     ring(-3, 3 + SHILOACH_COPING, rimY, pave, paveTile);
     let inset = SHILOACH_COPING;
@@ -1702,6 +1725,7 @@ function buildArchaeologicalLandmarks(
       inset += run;
     }
     addWaterPlanePart(water, px0 + inset, px1 - inset, waterY, pz0 + inset, pz1 - inset, paveTile);
+    addWaterPlanePart(water, px1 - inset, SHILOACH.x + 0.86, waterY, pz0 + inset, inletEnd, paveTile);
     // Stepped Pilgrimage Road climbing ~530 m from Shiloach north landing up the western slope to Tyropoeon Street.
     // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool, computed strictly
     // above sampled terrain across its entire ±8 m width and 26 m length (+0.55 m minimum clearance).
@@ -1947,6 +1971,7 @@ function buildArchaeologicalLandmarks(
       setRishonOphel(show && isRishon, onAdded);
       setEzraOphel(show && isEzra, onAdded);
       setShiloachFirst(show && (isEzra || isRishon), onAdded);
+      setEzraCatchment(show && isEzra, onAdded);
       setShiloachHerodian(show && isSheni, onAdded);
       setOphelMikvaos(show && isShlishi, onAdded);
     },
@@ -2913,6 +2938,8 @@ export function buildJerusalemCity(
     poolFloor: distantMat(darkPoolFloorMat, 'jerusalemLimestone', { preserveColor: true, preserveRoughness: true, preserveMetalness: true }),
   };
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
+  const tunnel = own(buildChizkiyahuTunnel());
+  pickable.add(tunnel.group);
   const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads, own);
   const pilgrims = buildJerusalemPilgrims(materials, terrainHeightAt, roads);
   quarters.add(pilgrims.group);
@@ -3351,34 +3378,8 @@ export function buildJerusalemCity(
     own({ dispose: materials.linkClone('jerusalemLimestone', pink, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
     flush('mizzi-ahmar-stepped-podium', 'pilgrimage_road_podium', stone, pink);
 
-    // Open-air Second Temple Shiloach Pool (Sukkah 4:9; Reich & Shukron 2004-2009):
-    // NO conjectural 4-sided colonnade — verified open trapezoidal stepped basin with NE Gihon outlet.
-    const rim = SHILOACH_RIM;
-    const springX = -66, springZ = 812.6;
-    for (const s of [-1, 1]) block(springX + s * 1.35, springZ - 1.6, 0.52, 4, rim, rim + 1.38);
-    const vault = new THREE.Shape();
-    vault.absarc(0, 0, 1.61, 0, Math.PI, false);
-    vault.absarc(0, 0, 1.09, Math.PI, 0, true);
-    vault.closePath();
-    dressed(new THREE.ExtrudeGeometry(vault, { depth: 4, bevelEnabled: false, curveSegments: 12 })
-      .translate(springX, rim + 1.38, springZ - 3.6));
-    // Culvert feeder turning east behind the NE inlet opening.
-    block(springX + 4, springZ - 5.6, 12, 4, terrainHeightAt(springX + 4, springZ - 5.6) - 4, rim);
-    block(springX + 4, springZ - 7.15, 12, 0.9, rim, rim + 3);
-    block(springX - 1.55, springZ - 5.15, 0.9, 3.1, rim, rim + 3);
-    block(springX + 5.55, springZ - 4.0, 8.9, 0.8, rim, rim + 3);
-    block(springX + 4, springZ - 5.6, 12, 4, rim + 3, rim + 3.45);
-    block(springX + 4.65, springZ - 5.6, 10.7, 1.4, rim, rim + 0.11, water);
-    block(springX, springZ - 4.25, 1.4, 1.3, rim, rim + 0.11, water);
-    let start = springZ - 3.0;
-    for (const { y, run } of [{ y: rim, run: 3 + SHILOACH_COPING }, ...SHILOACH_STEPS]) {
-      const end = start + run;
-      block(springX, start + run / 2, 1.4, run, y - 0.22, y + 0.11, water);
-      for (const s of [-1, 1]) block(springX + s * 0.82, start + run / 2, 0.24, run, y - 0.22, y + 0.24);
-      start = end;
-    }
-    stashSpan(stone, southStone, 'shiloach_pilgrimage');
-    stash(water, allWater);
+    // The open-air pool's northeast feeder is the walkable tunnel outlet.
+    // No solid culvert or second water strip across its mouth.
 
     // Open-Sky Struthion Pool (Josephus, Wars 5.11.4): NW of Antonia Fortress ([-233.6, -250.5] m).
     // STRICTLY OPEN TO THE SKY in Bayis Sheni — Hadrianic twin barrel vaults were only added in 135 CE.
@@ -4354,6 +4355,7 @@ export function buildJerusalemCity(
 
         const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
         modernAerialMat = aerialRoofMat;
+        if (era === 'bayis_shlishi' && isModernAerialActive()) tunnel.setCoverMaterial(aerialRoofMat);
         const aerialWallMat = own(createAerialWallMaterial());
 
         const roofMesh = new THREE.Mesh(roofGeo, aerialRoofMat);
@@ -4763,6 +4765,8 @@ export function buildJerusalemCity(
     // Hide stylized low-poly ancient City of David / Ophel blocks when real Bing aerial Modern Jerusalem is active
     // in Bayis Shlishi (they remain visible across ancient eras and when Modern City is toggled off).
     const showAncientLandmarks = show && (!isShlishi || !existingPlatformOn);
+    tunnel.setEra(era);
+    tunnel.setCoverMaterial(isShlishi && aerialActive ? modernAerialMat : null);
     landmarks.setVisibility(showAncientLandmarks, era, registerLazySubtree);
     const previousBatch = pilgrims.group.children[0];
     pilgrims.setModernAerialVisible(aerialActive || !showAncientLandmarks);
@@ -4880,6 +4884,7 @@ export function buildJerusalemCity(
     },
     update(elapsed: number) {
       followTempleScale();
+      if (tunnel.group.visible) tunnel.update(elapsed);
       waterMat.update(elapsed);
       pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;

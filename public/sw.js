@@ -12,7 +12,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v126';
+const CACHE_NAME = 'mikdash-v127';
 // Content-hashed /assets/* only. Leave this version alone on a normal deploy; bump it only to discard every stored bundle.
 const IMMUTABLE_CACHE_NAME = 'mikdash-immutable-v1';
 // Above this count, activate removes the oldest bundles that neither the new nor the previous deploy lists.

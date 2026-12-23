@@ -62,6 +62,18 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Piedras colocadas a lo largo de la balaustrada advertían en griego que ningún extranjero podía traspasar la valla y el recinto que rodeaban el Santuario, y que quien fuese sorprendido sería responsable de la muerte que le seguiría. Se conservan una piedra completa y un fragmento, ambos en griego. Josefo menciona también piedras con letras latinas, pero no se ha hallado ninguna.',
   },
+  chizkiyahu_tunnel: {
+    title: 'Túnel de Jizkiyahu (Siloé) · Contexto arqueológico',
+    summary: 'Jizkiyahu llevó el agua del manantial de Guijón a la Ciudad de David. Camine desde el estanque de Siloé contra la corriente. A la derecha, la inscripción cuenta cómo las dos cuadrillas se oyeron y se encontraron, pico contra pico. El trazado de 533 m, las entradas y las lámparas son una reconstrucción.',
+    citationNotes: [
+      { work: 'Reyes II', note: 'El rey construyó el estanque y el canal y llevó agua a la ciudad.' },
+      { work: 'Crónicas II', note: 'Desvió el agua del Guijón superior hacia el oeste, a la Ciudad de David.' },
+      { work: 'Talmud de Babilonia, Berajot', note: 'Los Sabios no aprobaron que cerrara el Guijón.' },
+      { work: 'Talmud de Babilonia, Pesajim', note: 'El cierre del Guijón superior fue uno de los tres actos que los Sabios no aprobaron.' },
+      { work: 'Inscripción de Siloé', note: 'Seis líneas en escritura hebrea antigua describen el encuentro y los 1200 codos que recorrió el agua.' },
+      { work: 'Mishná Sucá', note: 'El agua para la libación se sacaba de Siloé.' },
+    ],
+  },
   shiloach_inscription: {
     title: 'Inscripción del túnel de Shiloaj · Contexto arqueológico',
     summary:

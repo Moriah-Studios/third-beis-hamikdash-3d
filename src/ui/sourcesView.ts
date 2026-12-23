@@ -721,6 +721,7 @@ for (const id of [...Object.values(HIGHLIGHT_SOURCE), ...Object.values(VESSEL_VI
 /** The camera for a source in the era in view. Null when its subject stands in another era. */
 export function sourceView(id: string, era: TempleEraId): EraCamera | null {
   const entry = SOURCE_INDEX_MAP[id]!;
+  if (id === 'chizkiyahu_tunnel' && era !== 'mishkan' && era !== 'shiloh') return entry.focusAmos ?? null;
   if ((entry.era ?? 'bayis_shlishi') === era) return entry.focusAmos ?? null;
   if (era === 'bayis_shlishi') return null;
   // A source of one era can also speak of another: the altar of the Mishkan stood at Shiloh too.
@@ -1181,7 +1182,7 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: Temple
     </h3>${certaintyLine(e, lang)}
     <p class="src-summary">${escapeHtml(t(lang, 'loadingSources'))}</p>
     <div class="src-actions-row">
-      ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
+      ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, e.id === 'chizkiyahu_tunnel' ? 'walk' : 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
       ${shareSourceButton(e.id, lang)}
     </div>
@@ -1230,7 +1231,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
     ${isSourceSummaryEnglishFallback(e.id, lang) ? `<p class="src-lang-fallback" role="note">${escapeHtml(t(lang, 'sourceEnglishOnlyNotice'))}</p>` : ''}
     <p class="src-summary">${say(lang, text.summary)}</p>
     <div class="src-actions-row">
-      ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
+      ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, e.id === 'chizkiyahu_tunnel' ? 'walk' : 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
       ${shareSourceButton(e.id, lang)}
     </div>

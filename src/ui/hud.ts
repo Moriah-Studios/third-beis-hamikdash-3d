@@ -173,6 +173,7 @@ export interface HudActions {
   /** Show an era. With `fly`, go to its overview. A sequence that is open goes on there. */
   setEra(era: TempleEraId, fly: boolean): void;
   setPresentDay(mode: PresentDayMode, opacity?: number): void;
+  walkChannel(): void;
   visitLandmark(id: string): void;
   setScaleReference(on: boolean): void;
   setExistingPlatform(on: boolean): void;
@@ -3746,7 +3747,8 @@ export class TempleHUD {
       this.listSources();
     } else if (fly) {
       this.flyToSource(fly);
-      this.makeRoom();
+      if (fly === 'chizkiyahu_tunnel') this.setDrawer(false);
+      else this.makeRoom();
     } else if (poi) {
       this.enterEra('bayis_shlishi');
       this.film.flyToPoi(poi);
@@ -3970,6 +3972,10 @@ export class TempleHUD {
   private flyToSource(id: string): void {
     if ((id === 'givati_first_temple_channel' || id === 'broad_wall') && !this.actions.state.rishonBroadWall) {
       this.actions.setRishonBroadWall(true);
+    }
+    if (id === 'chizkiyahu_tunnel') {
+      this.actions.walkChannel();
+      return;
     }
     const { focusAmos, poiId, era = 'bayis_shlishi', category } = SOURCE_INDEX_MAP[id]!;
     const flySurveyed = (cam: EraCamera): void => {

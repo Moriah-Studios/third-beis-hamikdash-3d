@@ -9,13 +9,14 @@
  *      with Cistern #8 "The Great Sea" tagged `cistern_8_great_sea`)
  *   4. Golden Gate lower buried double arch (`golden_gate_lower_arch`)
  *   5. Ritmeyer 500-amah NW pre-Herodian bedrock step (`ritmeyer_500_amah_step`)
- *   6. Era-specific hydrology flow ribbons (`warrens_shaft_gihon`,
+ *   6. Era-specific hydrology flow ribbons (`chizkiyahu_tunnel`,
  *      `eitam_lower_aqueduct` + `pools_of_bethesda_aqueducts`, `prophetic_spring`)
  *
  * Every mesh uses `THREE.FrontSide` and `TB_NO_POINT_LIGHTS` on standard materials,
  * with zero dynamic lights, zero custom shaders, and zero per-frame allocations.
  */
 import * as THREE from 'three';
+import { CHIZKIYAHU_TUNNEL_POINTS } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
@@ -71,7 +72,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cisterns: 'Cisterns (incl. #8 Great Sea)',
     step: 'Ritmeyer NW Bedrock Step',
     hydro: {
-      bayis_rishon: 'Gihon → Siloam Tunnel',
+      bayis_rishon: 'Gihon → Chizkiyahu’s Tunnel → Shiloach',
       bayis_sheni: 'Lower Aqueduct & Bethesda',
       bayis_shlishi: 'Threshold Spring (Yechezkel 47)',
     },
@@ -83,7 +84,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cisterns: 'בורות מים (כולל בור 8)',
     step: 'המדרגה הצפון־מערבית',
     hydro: {
-      bayis_rishon: 'הגיחון ונקבת השילוח',
+      bayis_rishon: 'הגיחון, נקבת חזקיהו ובריכת השילוח',
       bayis_sheni: 'האמה התחתונה ובית חסדא',
       bayis_shlishi: 'מעיין מפתן הבית (יחזקאל מ״ז)',
     },
@@ -95,7 +96,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cisterns: 'וואַסער־גריבער (כולל בור 8)',
     step: 'צפון־מערב פעלז־טרעפּ',
     hydro: {
-      bayis_rishon: 'גיחון → שילוח־טונעל',
+      bayis_rishon: 'גיחון, חזקיהו המלך׳ס טונעל און בריכת השילוח',
       bayis_sheni: 'אונטערשטע וואַסער־לייטונג',
       bayis_shlishi: 'קוואַל פון בית המקדש (יחזקאל מ״ז)',
     },
@@ -107,7 +108,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cisterns: 'Citernes (dont n° 8, Grande Mer)',
     step: 'Marche rocheuse NO (Ritmeyer)',
     hydro: {
-      bayis_rishon: 'Gui’hon → Tunnel de Siloé',
+      bayis_rishon: 'Gui’hon → Tunnel de ‘Hizkiyahou → Siloé',
       bayis_sheni: 'Aqueduc inférieur et Béthesda',
       bayis_shlishi: 'Source du seuil (Yé’hezkel 47)',
     },
@@ -119,7 +120,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cisterns: 'Цистерны (вкл. № 8 Великое море)',
     step: 'СЗ ступень скалы (Ритмайер)',
     hydro: {
-      bayis_rishon: 'Гихон → Тоннель Шилоах',
+      bayis_rishon: 'Гихон → Тоннель Хизкиягу → Шилоах',
       bayis_sheni: 'Нижний акведук и Бейт-Хасда',
       bayis_shlishi: 'Источник порога (Иехезкель 47)',
     },
@@ -131,7 +132,7 @@ const LEGEND_COPY: Readonly<Record<Lang, {
     cisterns: 'Cisternas (incl. n.º 8 Gran Mar)',
     step: 'Escalón rocoso NO (Ritmeyer)',
     hydro: {
-      bayis_rishon: 'Guijón → Túnel de Siloé',
+      bayis_rishon: 'Guijón → Túnel de Jizkiyahu → Siloé',
       bayis_sheni: 'Acueducto inferior y Betesda',
       bayis_shlishi: 'Manantial del umbral (Yejezkel 47)',
     },
@@ -159,6 +160,7 @@ function disableRaycast<T extends THREE.Object3D>(obj: T): T {
 }
 
 function eraHydroKey(era: TempleEraId): 'bayis_rishon' | 'bayis_sheni' | 'bayis_shlishi' | null {
+  if (era === 'bayis_sheni_ezra') return 'bayis_rishon';
   if (era === 'bayis_rishon' || era === 'bayis_sheni' || era === 'bayis_shlishi') return era;
   return null;
 }
@@ -923,7 +925,20 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     let edgePts: THREE.Vector3[];
     let hitGeo: THREE.BufferGeometry | null = null;
 
-    if (cornerRadius !== undefined) {
+    if (cornerRadius === 0) {
+      // Already sampled at equal spacing. A second spline would miss the meeting jog.
+      edgePts = pts.map(p => new THREE.Vector3(...p));
+      curve = new class extends THREE.Curve<THREE.Vector3> {
+        constructor() { super(); }
+        getPoint(u: number, target = new THREE.Vector3()) {
+          const f = u * (edgePts.length - 1);
+          const i = Math.min(edgePts.length - 2, Math.floor(f));
+          return target.lerpVectors(edgePts[i]!, edgePts[i + 1]!, f - i);
+        }
+      }();
+      tubeGeo = trackGeo(buildPolylineTube(edgePts, radius, 10));
+      if (pick) hitGeo = trackGeo(buildPolylineTube(edgePts, Math.max(radius * 2.5, 2.4), 6));
+    } else if (cornerRadius !== undefined) {
       const built = buildFilletedPath(pts, cornerRadius);
       curve = built.path;
       edgePts = built.sampled;
@@ -978,23 +993,14 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     return ribbon;
   };
 
-  // 6a. Bayis Rishon: Gihon Spring -> Siloam Tunnel -> Siloam Pool -> Kidron / King's Garden overflow
+  // 6a. The Gihon continued to supply Shiloach during the Second Temple period.
   const rishonHydroGroup = new THREE.Group();
   rishonHydroGroup.name = 'Hydrology Bayis Rishon';
-  tagSource(rishonHydroGroup, 'warrens_shaft_gihon');
+  tagSource(rishonHydroGroup, 'chizkiyahu_tunnel');
   createHydroRibbon(
     rishonHydroGroup,
     'GihonSiloamTunnelRibbon',
-    [
-      [34, -58, 495],
-      [10, -64, 560],
-      [-24, -69, 625],
-      [14, -74, 700],
-      [-18, -79, 765],
-      [-85, -83, 832],
-      [-45, -88, 930], // Overflow past First Temple Siloam Dam
-      [20, -94, 1080], // Continuing outside the southern wall toward the Kidron / King's Garden
-    ],
+    CHIZKIYAHU_TUNNEL_POINTS,
     0x1ec8ff,
     0x0e9be6,
     1.55,
@@ -1002,15 +1008,15 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.16,
     0.72,
     0.85,
-    { parent: rishonPickGroup, sourceId: 'warrens_shaft_gihon' },
+    { parent: rishonPickGroup, sourceId: 'chizkiyahu_tunnel' }, 0,
   );
-  // Spring & Pool marker rings aligned with First Temple Siloam basin (-112..-58, z=827..849)
+  // Spring & Pool marker rings at the two ends of the channel
   const gihonRingGeo = trackGeo(new THREE.TorusGeometry(6.5, 0.7, 8, 28));
   const markerMat = makeStdMat('RishonHydroMarkerMat', 0x3ed8ff, 0x16a2e8, 0.92, 0.78, 0.25, 0.12);
   const gihonRing = disableRaycast(new THREE.Mesh(gihonRingGeo, markerMat));
   gihonRing.name = 'GihonSpringMarker';
   gihonRing.rotation.x = Math.PI / 2;
-  gihonRing.position.set(34, -58, 495);
+  gihonRing.position.set(...CHIZKIYAHU_TUNNEL_POINTS[0]!);
   gihonRing.renderOrder = 3;
   rishonHydroGroup.add(gihonRing);
 
@@ -1018,7 +1024,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const siloamRing = disableRaycast(new THREE.Mesh(siloamRingGeo, markerMat));
   siloamRing.name = 'SiloamPoolMarker';
   siloamRing.rotation.x = Math.PI / 2;
-  siloamRing.position.set(-85, -83, 832);
+  siloamRing.position.set(...CHIZKIYAHU_TUNNEL_POINTS.at(-1)!);
   siloamRing.renderOrder = 3;
   rishonHydroGroup.add(siloamRing);
   group.add(rishonHydroGroup);
@@ -1182,12 +1188,6 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   );
   group.add(shlishiHydroGroup);
 
-  const eraGroups: Record<'bayis_rishon' | 'bayis_sheni' | 'bayis_shlishi', THREE.Group> = {
-    bayis_rishon: rishonHydroGroup,
-    bayis_sheni: sheniHydroGroup,
-    bayis_shlishi: shlishiHydroGroup,
-  };
-
   // Make every subterranean contour, cistern, cave, arch, step & hydrology ribbon
   // unmistakably legible through the ghosted Temple Mount deck.
   group.traverse((obj) => {
@@ -1293,6 +1293,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
           : hKey === 'bayis_sheni'
             ? SWATCH_COLORS.hydroSheni
             : SWATCH_COLORS.hydroShlishi;
+      if (hKey === 'bayis_sheni') children.push(makeLegendItem(SWATCH_COLORS.hydroRishon, copy.hydro.bayis_rishon));
       children.push(makeLegendItem(hSwatch, copy.hydro[hKey]));
     }
     legend.replaceChildren(...children);
@@ -1300,7 +1301,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
 
   const syncEraRibbons = (): void => {
     const hKey = eraHydroKey(currentEra);
-    rishonHydroGroup.visible = hKey === 'bayis_rishon';
+    rishonHydroGroup.visible = hKey === 'bayis_rishon' || hKey === 'bayis_sheni';
     sheniHydroGroup.visible = hKey === 'bayis_sheni';
     shlishiHydroGroup.visible = hKey === 'bayis_shlishi';
     rishonPickGroup.visible = rishonHydroGroup.visible;
@@ -1388,10 +1389,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     c8Mat.emissiveIntensity = 0.76 + 0.18 * Math.sin(elapsed * 1.8 + 0.5);
 
     if (!hKey) return;
-    const activeGroup = eraGroups[hKey];
     for (let r = 0; r < pulseRibbons.length; r++) {
       const ribbon = pulseRibbons[r]!;
-      if (ribbon.beads.parent !== activeGroup && ribbon.beads.parent?.parent !== activeGroup) continue;
+      if (!ribbon.beads.parent?.visible) continue;
 
       ribbon.mat.emissiveIntensity = ribbon.baseEmissive + 0.38 * pulse;
       ribbon.mat.opacity = ribbon.baseOpacity + 0.16 * pulse;

@@ -9,6 +9,8 @@
  * Determinism: the picture depends only on `elapsed`, the preset and the
  * camera, plus any weather transition requested by the caller.
  */
+import { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
+import { cutTunnelOpenings } from './tunnelOpenings';
 import { createAzarahDustMotes } from '../builders/ambientAvodahFx';
 import { SHARED_WEATHER } from '../materials/textures';
 import * as THREE from 'three';
@@ -133,6 +135,7 @@ export function nearWaterPath(x: number, z: number, radius: number, feetY?: numb
  * `buildJerusalemTerrain` adds `inMountExclusion` itself, so Har HaBayis stays clear whatever is passed here.
  */
 export function inHillClearing(x: number, z: number): boolean {
+  if (x >= 144 && x <= 153 && z >= 419 && z <= 435) return true;
   // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
   if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
   if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
@@ -2103,6 +2106,7 @@ export interface JerusalemTerrain {
   setBroadWallClear(active: boolean): void;
   /** Carve the Givati rock-cut defensive moat into the terrain mesh strictly during Bayis Rishon. */
   setRishonMoatCarve(active: boolean): void;
+  setTunnelOpenings(active: boolean): void;
   /**
    * Show the near Judean ground cover: `maquis-scrub` and `terrace-grass` (`visible`), and the slope
    * `karst-scarps` and `talus-scree` (`rocks`, default `visible`). All four start shown.
@@ -2146,7 +2150,7 @@ export function buildJerusalemTerrain(
       positions[o++] = z;
     }
   }
-  const index = new Uint32Array(around * rings * 6);
+  let index = new Uint32Array(around * rings * 6);
   for (let r = 0, o = 0; r < rings; r++) {
     for (let a = 0; a < around; a++) {
       const b = (a + 1) % around;
@@ -2215,11 +2219,21 @@ export function buildJerusalemTerrain(
       tileBounds.push({ box, spheres: [sphere] });
     }
   }
+  const cuts = cutTunnelOpenings(positions, tiles, coarseTiles);
+  const normals = new Float32Array(cuts.expanded.length);
+  normals.set(whole.getAttribute('normal').array);
+  cuts.refresh(normals);
+  whole.setAttribute('position', new THREE.BufferAttribute(cuts.expanded, 3));
+  whole.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  const capacity = cuts.tiles.reduce((n, tile) => n + tile.length, 0);
+  index = new Uint32Array(Math.max(index.length, capacity));
+  whole.setIndex(new THREE.BufferAttribute(index, 1));
+  let openings = false;
   let coarseGround = false;
   let lastGroundLevels: Int8Array | null = null;
   const compactGround = (levels: Int8Array): void => {
     lastGroundLevels = levels;
-    const src = coarseGround ? coarseTiles : tiles;
+    const src = openings ? (coarseGround ? cuts.coarseTiles : cuts.tiles) : (coarseGround ? coarseTiles : tiles);
     let count = 0;
     for (let i = 0; i < src.length; i++) {
       if (levels[i]! < 0) continue;
@@ -2235,6 +2249,7 @@ export function buildJerusalemTerrain(
     }
   };
   whole.index!.setUsage(THREE.DynamicDrawUsage);
+  compactGround(new Int8Array(tiles.length));
   registerPatches(ground, tileBounds, [0], compactGround);
 
   // Keep the natural relief intact for historical eras. Recompute normals
@@ -2257,6 +2272,8 @@ export function buildJerusalemTerrain(
       if (rishonMoatCarve) h -= rishonMoatCarveDelta(vx, vz);
       positions[3 * i + 1] = h;
     }
+    cuts.expanded.set(positions);
+    cuts.refresh(cuts.expanded);
     whole.getAttribute('position').needsUpdate = true;
     // The immutable tile lists already contain every triangle.
     let offset = 0;
@@ -2264,7 +2281,9 @@ export function buildJerusalemTerrain(
       index.set(tile, offset);
       offset += tile.length;
     }
+    index.fill(0, offset);
     whole.computeVertexNormals();
+    cuts.refresh(normals);
     if (lastGroundLevels) compactGround(lastGroundLevels);
   };
   const setGrade = (next: typeof grade) => {
@@ -2985,6 +3004,11 @@ export function buildJerusalemTerrain(
       broadWallClear.value = active ? 1 : 0;
     },
     setRishonMoatCarve,
+    setTunnelOpenings(active) {
+      if (openings === active) return;
+      openings = active;
+      if (lastGroundLevels) compactGround(lastGroundLevels);
+    },
     setNearGroundCoverVisible(visible, rocks = visible) {
       if (maquisScrub) maquisScrub.visible = visible;
       if (terraceGrass) terraceGrass.visible = visible;
@@ -6402,7 +6426,8 @@ export class TempleEngine {
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
-    const minNear = this.interior > 0.2 ? 0.14 : 0.35;
+    const minNear = eye.y < -54 && chizkiyahuTunnelInfo(eye.x, eye.z, this.visibility.getEra(), eye.y)
+      ? 0.055 : this.interior > 0.2 ? 0.14 : 0.35;
     // Walkable stairs and tunnels extend beyond the platform and above the valley floor.
     // Only increase the near plane when clear of both terrain and the plaza elevation.
     const clearance = away > 0 ? Math.max(0, eye.y - Math.max(0, terrainHeightAt(eye.x, eye.z)) - 3) : 0;

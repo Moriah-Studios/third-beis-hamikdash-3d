@@ -294,6 +294,115 @@ async function checkRambamPass(vite) {
   console.log('  PASS  Rambam readings, vessels, Azarah traversal, cameras, inspection and watch');
 }
 
+async function checkChizkiyahuTunnel(vite) {
+  const T = await import('three');
+  const { WalkGround, chizkiyahuTunnelInfo } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { CHIZKIYAHU_TUNNEL_POINTS: path, GIHON, SHILOACH, OUTLETS, outletKey, stairRun, stairHeight,
+    TUNNEL_WALK_RADIUS, clampChannelCamera } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
+  const { buildChizkiyahuTunnel } = await vite.ssrLoadModule('/src/builders/chizkiyahuTunnel.ts');
+  const { buildSubterraneanXray } = await vite.ssrLoadModule('/src/builders/subterraneanXray.ts');
+  const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
+  const tunnel = buildChizkiyahuTunnel(), xray = buildSubterraneanXray();
+  const bridge = createTslSceneBridge({ skyUniforms: {} });
+  const walk = new WalkGround();
+  const entrance = [148, terrainHeightAt(148, 423.7), 423.7];
+  const stairs = Array.from({ length: GIHON.steps }, (_, i) =>
+    [GIHON.x, stairHeight(i + 1), GIHON.entry + (i + 0.5) * stairRun]);
+  const resources = new Set();
+  try {
+    const length = path.reduce((d, p, i) => i ? d + new T.Vector3(...p).distanceTo(new T.Vector3(...path[i - 1])) : 0, 0);
+    assert.ok(Math.abs(length - 533) < 0.01 && path.slice(1).every((p, i) => p[1] < path[i][1]));
+    assert.deepEqual(path[0], [148, -85.9, 472]);
+    assert.ok(new T.Vector3(...path.at(-1)).distanceTo(new T.Vector3(-66, -86.2, 809.6)) < 1e-8);
+    const inscription = tunnel.group.getObjectByName('Shiloach inscription');
+    assert.equal(inscription.userData.sourceId, 'shiloach_inscription');
+    assert.ok(inscription.position.x > SHILOACH.x && SHILOACH.z - inscription.position.z === 7);
+    assert.ok(inscription.material.map.isDataTexture && inscription.material.bumpMap.isDataTexture);
+    assert.ok(new Set(inscription.material.map.image.data).size > 60);
+    const flow = tunnel.group.getObjectByName('Gihon water').material;
+    assert.ok(flow.transparent && !flow.depthWrite);
+    tunnel.update(1);
+    assert.ok(flow.map.offset.y < 0);
+    tunnel.group.traverse(o => {
+      assert.ok(!o.isLight);
+      if (!o.isMesh) return;
+      assert.ok(o.geometry.index && !o.castShadow && o.userData.neverCastsShadow);
+      assert.equal(o.material.side, T.FrontSide);
+      for (const item of [o.geometry, o.material, o.material.map, o.material.bumpMap, o.isInstancedMesh && o]) {
+        if (item && !resources.has(item)) {
+          resources.add(item);
+          item.addEventListener('dispose', () => resources.delete(item));
+        }
+      }
+    });
+    const core = xray.group.getObjectByName('GihonSiloamTunnelRibbonCoreLine');
+    const line = core.geometry.getAttribute('position');
+    assert.equal(line.count, path.length);
+    path.forEach((p, i) => assert.ok(new T.Vector3().fromBufferAttribute(line, i).distanceTo(new T.Vector3(...p)) < 0.0001));
+    for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+      const active = era.startsWith('bayis_');
+      walk.setEra(era);
+      tunnel.setEra(era);
+      xray.setVisible(true, era);
+      assert.equal(tunnel.group.visible, active);
+      let shown = false;
+      xray.group.traverseVisible(o => { if (o === core) shown = true; });
+      assert.equal(shown, active && era !== 'bayis_shlishi', era);
+      assert.equal(!!chizkiyahuTunnelInfo(99, 550, era, -85), active);
+      if (!active) continue;
+      const treads = OUTLETS[outletKey(era)].map(({ z, end, y }) => [-66, y, (z + end) / 2]);
+      for (const u of [0.48, 0.54, 0.576]) {
+        walk.setAmahMeters(u);
+        const feet = ([x, y, z]) => [walk.amosX(x), y / u, z / u];
+        const advance = (at, [x, y, z]) => {
+          const next = walk.step(at, walk.amosX(x) - at[0], z / u - at[2]);
+          const err = Math.hypot(walk.worldX(next[0]) - x, next[1] * u - y, next[2] * u - z);
+          assert.ok(err < 1e-6, `${era} ${u} m, off bed by ${err} m at ${x},${z}`);
+          const section = walk.channel(next[0], next[2], next[1]);
+          if (z >= GIHON.entry && z <= SHILOACH.z && x > -75) assert.ok(section, `Missing section at ${x},${z}`);
+          if (section) {
+            const cam = new T.Vector3(x, y + 6, z);
+            clampChannelCamera(cam, section);
+            assert.ok(cam.y >= y + 0.59 && cam.y <= section.ceiling - 0.25);
+          }
+          return next;
+        };
+        const route = [entrance, ...stairs, ...path, ...treads];
+        if (era === 'bayis_shlishi') {
+          const z = OUTLETS.bayis_shlishi.at(-1).end + 0.25;
+          route.push([-66, terrainHeightAt(-66, z), z]);
+        }
+        for (const direction of [route, route.slice().reverse()]) {
+          let at = feet(direction[0]);
+          for (const p of direction) at = advance(at, p);
+        }
+        // The west opening goes out onto the dry north coping and then to natural grade.
+        let at = feet(path.at(-1));
+        for (const p of [[-66, -86.2, 811.6], [-76, -86.2, 811.6], [-76, -86.2, 801.1],
+          [-76, terrainHeightAt(-76, 800.7), 800.7]]) at = advance(at, p);
+        const [x, y, z] = feet(path[Math.floor(path.length / 2)]);
+        const spot = walk.stand(x, z, y + 1.62 / u);
+        assert.ok(spot && Math.abs(spot[1] - y) < 1e-6 && walk.floor(x, z, 0) > y + 5 / u);
+        const slide = walk.step(feet([-66, -86.2, 803]), 3 / u, -1 / u);
+        const wall = walk.channel(slide[0], slide[2], slide[1]);
+        assert.ok(wall && Math.abs(wall.offset - TUNNEL_WALK_RADIUS) < 1e-6 && slide[2] * u < 802.1);
+        const eye = new T.Vector3(-65.55, -80, 803);
+        clampChannelCamera(eye, chizkiyahuTunnelInfo(eye.x, eye.z, era));
+        assert.ok(Math.abs(eye.x + 66) <= TUNNEL_WALK_RADIUS + 1e-6);
+      }
+    }
+    bridge.upgradeObject(tunnel.group);
+    tunnel.group.traverse(o => { if (o.isMesh) assert.ok(!o.material.userData.tslFallback, o.name); });
+  } finally {
+    bridge.dispose();
+    xray.dispose();
+    tunnel.dispose();
+  }
+  assert.equal(resources.size, 0, 'Tunnel retained a texture, instance, geometry or material');
+  console.log('  PASS  Chizkiyahu’s Tunnel — 24 walks, dry exits, eye clearance, X-Ray, inscription, TSL and disposal');
+}
+
 // Yoma 5:1 — enter at the south end, walk between the curtains and leave at the north end.
 async function checkParochesWalk(vite) {
   const { AMAH_TRAKSIN, parochesEdgeAt, WalkGround, groundElevationAt } =
@@ -6755,7 +6864,7 @@ async function checkPass53(vite) {
   assert.ok(
     archSrc.includes('\\u2067לבית התקיעה לה[—]\\u2069')
       && archSrc.includes('\\u2067לה[כריז]\\u2069 vs. \\u2067לה[בדיל]\\u2069')
-      && archSrc.includes('readonly feather?: boolean;')
+      && read('src/builders/stoneCarving.ts').includes('readonly feather?: boolean;')
       && archSrc.includes('...(look.feather ? { transparent: true, depthWrite: false } : {}),')
       && archSrc.includes('feather: true'),
     'keilimExtraArchaeology.ts must use RLI/PDI bidi isolates and feather: true inscription blend on trumpeting_stone_studio',
@@ -9579,36 +9688,36 @@ async function checkPass68(vite) {
   assert.ok(
     readme.includes('77 animated Tanach & Gemara stories (308 scenes)')
       && readme.includes('77 Animated 3D Stories (308 scenes)')
-      && readme.includes('200 Torah & Chazal entries across six languages, with 114 separate Archaeological Context entries (314 total)')
+      && readme.includes('200 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (315 total)')
       && readme.includes('51 artifacts'),
-    'README.md counts out of sync (expected 77/308 stories, 200/114/314 sources, 51 artifacts)',
+    'README.md counts out of sync (expected 77/308 stories, 200/115/315 sources, 51 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
     torahSpec.includes('**Torah & Chazal Sources** (159 core entries, 200 total with addenda)')
-      && torahSpec.includes('**Archaeological Context** (42 core entries, 114 total with addenda)'),
+      && torahSpec.includes('**Archaeological Context** (43 core entries, 115 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 314 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 314 entries)',
+    sourcesCatalog.includes('full in-app library of 315 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 315 entries)',
   );
   const enginePipeline = read('docs/ENGINE_PIPELINE.md');
   assert.ok(
-    enginePipeline.includes('sources.json             # Unified bilingual catalog (314 entries')
+    enginePipeline.includes('sources.json             # Unified bilingual catalog (315 entries')
       && enginePipeline.includes('stories.json             # TANACH_STORIES (77 multi-scene stories, 308 scenes)')
-      && enginePipeline.includes('314-entry Torah Sources Drawer'),
-    'docs/ENGINE_PIPELINE.md counts out of sync (expected 314/77/308)',
+      && enginePipeline.includes('315-entry Torah Sources Drawer'),
+    'docs/ENGINE_PIPELINE.md counts out of sync (expected 315/77/308)',
   );
   const unityReadme = read('engines/unity/README.md');
   assert.ok(
-    unityReadme.includes('314-entry Torah Sources Drawer'),
-    'engines/unity/README.md count out of sync (expected 314-entry)',
+    unityReadme.includes('315-entry Torah Sources Drawer'),
+    'engines/unity/README.md count out of sync (expected 315-entry)',
   );
   const unityPkg = JSON.parse(read('engines/unity/package.json'));
   assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
-  console.log('  PASS  Synced docs & Unity counts (200/114/314 sources, 77/308 stories, 51 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (200/115/315 sources, 77/308 stories, 51 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -11584,8 +11693,8 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 201, `Expected 201 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 201, 'Expected 201 SOURCE_ENTRIES_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 202, `Expected 202 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 202, 'Expected 202 SOURCE_ENTRIES_HE');
   assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
@@ -11769,9 +11878,9 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 201, 'Expected 201 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 201, 'Expected 201 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 201, 'Expected 201 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 202, 'Expected 202 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 202, 'Expected 202 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 202, 'Expected 202 SOURCE_TEXTS_HE');
   assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
@@ -14725,6 +14834,7 @@ async function main() {
     await checkKorbanosPass9(vite);
     await checkPass10(vite);
     await checkPass13(vite);
+    await checkChizkiyahuTunnel(vite);
     await checkParochesWalk(vite);
     await checkPass16(vite);
     await checkPass17(vite);
@@ -15381,6 +15491,9 @@ async function checkPass116SearchAndNav(vite) {
   assert.ok(byCat.sources >= 197, `Expected >=197 indexed sources, got ${byCat.sources}`);
   assert.ok(searchMod.searchCatalog(items, 'שַׁעַר נִיקָנוֹר').length >= 1, 'Niqqud Hebrew query failed');
   assert.ok(searchMod.searchCatalog(items, 'רמבם').length >= 1, 'Gershayim-free Rambam query failed');
+  for (const query of ['Siloam Tunnel', 'Hezekiah', 'נקבת חזקיהו', 'חזקיהו טונעל', 'Hizkiyahou', 'Тоннель Хизкиягу', 'Túnel de Jizkiyahu']) {
+    assert.ok(searchMod.searchCatalog(items, query).some(item => item.action.kind === 'source' && item.action.id === 'chizkiyahu_tunnel'), query);
+  }
   assert.ok(searchMod.searchCatalog(items, 'shekalim').length >= 1, 'English shekalim query failed');
   assert.ok(read('src/ui/hud.ts').includes('data-ref="searchOpen"'), 'hud.ts missing searchOpen button');
   assert.ok(read('src/styles/main.css').includes('.cmdp-backdrop'), 'main.css missing .cmdp-backdrop');
@@ -18909,7 +19022,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 236, `Expected 236 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 237, `Expected 237 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;
@@ -18922,7 +19035,11 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
     const shownHe = i18n.getLocalizedSource(entry.id, 'he');
     assert.equal(shownYi.summary, yi.summary, `getLocalizedSource(${entry.id}, yi) must show the Yiddish summary`);
     assert.equal(shownYi.title, yi.title);
-    assert.deepEqual(shownYi.citations, shownHe.citations, `getLocalizedSource(${entry.id}, yi) must keep the Hebrew citations`);
+    if (yi.citationNotes) {
+      assert.equal(yi.citationNotes.length, shownHe.citations.length);
+      assert.deepEqual(shownYi.citations, shownHe.citations.map((c, i) => ({ ...c, ...yi.citationNotes[i] })),
+        `${entry.id}: keep all Hebrew references and translate their notes`);
+    } else assert.deepEqual(shownYi.citations, shownHe.citations, `getLocalizedSource(${entry.id}, yi) must keep the Hebrew citations`);
     if (!entry.hebrew) continue;
     // Inline Hebrew once came before the Yiddish pack.
     inline++;
@@ -20649,7 +20766,7 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(84, 80, 24), dir), 'azarah_amah_channel', 'Middos 3:2 Azarah Amas HaMayim -> Kidron outflow ribbon must return azarah_amah_channel');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(58, 80, -580), dir), 'pools_of_bethesda_aqueducts', 'Extended Bethesda northern watershed ribbon outside Second Wall must return pools_of_bethesda_aqueducts');
     xray.setVisible(true, 'bayis_rishon');
-    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(10, 80, 560), dir), 'warrens_shaft_gihon', 'Clicking Gihon/Shiloach tunnel ribbon in Bayis Rishon X-Ray must return warrens_shaft_gihon');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(99, 80, 550), dir), 'chizkiyahu_tunnel', 'Clicking the Gihon/Shiloach ribbon opens its tunnel card');
     xray.setVisible(true, 'bayis_shlishi');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(240, 80, 270), dir), 'prophetic_spring', 'Extended Yechezkel 47 spring ribbon down Kidron must return prophetic_spring');
     xray.setVisible(false, 'bayis_sheni');
@@ -22429,6 +22546,20 @@ async function checkCityExpansionAcrossEras(vite) {
     ground.updateMatrixWorld(true);
     ground.material = new T.MeshBasicMaterial({ side: T.DoubleSide });
     const down = new T.Raycaster();
+    // Cut the actual fine and coarse triangles, then restore the uncut terrain.
+    for (const coarse of [true, false]) {
+      slopes.setCoarse(coarse);
+      for (const open of [true, false]) {
+        slopes.setTunnelOpenings(open);
+        for (const [x, z] of [[148, 427], [-66, 759], [-66, 802]]) {
+          for (const dx of [0, -2, 2]) {
+            down.set(new T.Vector3(x + dx, 100, z), new T.Vector3(0, -1, 0));
+            assert.equal(down.intersectObject(ground, false).length > 0, !open || dx !== 0,
+              `Terrain portal at ${x + dx},${z}, coarse=${coarse}, open=${open}`);
+          }
+        }
+      }
+    }
     const grid = ground.geometry.getAttribute('position');
     for (let k = 0; k < 80; k++) {
       const [turn, r] = [k * 2.399, 260 + k * 18];
@@ -22602,6 +22733,24 @@ async function checkCityExpansionAcrossEras(vite) {
       city.setEra(era);
       await city.ready;
       const meshes = cityMeshes(city);
+      if (era.startsWith('bayis_')) {
+        // A walk query cannot see a city wall footing or a house built over the outlet.
+        const { CHIZKIYAHU_TUNNEL_POINTS: route } = await load('/src/data/chizkiyahuTunnel.ts');
+        const visible = [];
+        city.group.traverseVisible(o => { if (o.isMesh && o.geometry.attributes.position) visible.push(o); });
+        for (const [from, to] of [
+          [[148, -56.7, 423.9], [148, -84.25, 472]],
+          [[-66, -84.55, 770], [-66, -84.55, 814]],
+          ...[662, 697].map(i => [route[i - 2], route[i + 3]]
+            .map(([x, y, z]) => [x, y + 1.5, z])),
+        ]) for (const dx of [-0.27, 0, 0.27]) for (const [start, end] of [[from, to], [to, from]]) {
+          const origin = new T.Vector3(...start);
+          const dir = new T.Vector3(...end).sub(origin);
+          const ray = new T.Raycaster(origin.add(new T.Vector3(dx, 0, 0)), dir.clone().normalize(), 0, dir.length());
+          const hit = ray.intersectObjects(visible, false)[0];
+          assert.ok(!hit, `${era}: ${hit?.object.name} crosses the tunnel near ${hit?.point.toArray()}`);
+        }
+      }
       assert.ok(meshes.length >= 5, `${era}: the surroundings must be built`);
       const layers = new Set(meshes.map((mesh) => mesh.userData.cityLayer));
       assert.ok(layers.has('estimated') && [...layers].every((layer) => layer === 'estimated' || layer === 'attested'), `${era}: each part says how certain it is`);

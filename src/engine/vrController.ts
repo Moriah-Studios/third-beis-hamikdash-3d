@@ -84,6 +84,8 @@ export interface VRControllerOptions {
   camera: THREE.PerspectiveCamera;
   /** World metres. Return null for a blocked or unsupported location. */
   getFloorHeight?: (x: number, z: number, currentY: number) => number | null;
+  /** Constrain the physical head offset as well as stick movement in a low vault. */
+  clampWalkHead?: (head: THREE.Vector3, floor: number) => void;
   /** World metres. Return the highest unblocked walkable floor at (x, z), ignoring stale low Y. */
   getTopFloorHeight?: (x: number, z: number) => number | null;
   /** World metres. Find the closest unblocked walkable floor near (x, z). */
@@ -2870,6 +2872,14 @@ export function createVRController(options: VRControllerOptions): VRController {
           }
         }
       }
+    }
+    if (movementMode !== 'fly' && options.clampWalkHead) {
+      readHead();
+      const x = head.x, y = head.y, z = head.z;
+      options.clampWalkHead(head, rig.position.y);
+      rig.position.x += head.x - x;
+      rig.position.z += head.z - z;
+      trackingRig.position.y += head.y - y;
     }
     rig.updateMatrixWorld(true);
 

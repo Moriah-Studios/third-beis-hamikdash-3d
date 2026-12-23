@@ -872,6 +872,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   eitam_lower_aqueduct: 'Ein Eitam y el Acueducto Inferior · Contexto arqueológico',
   broad_wall: 'Muralla Ancha de Jizkiyahu y el Mishné · Contexto arqueológico',
   soreg_warning_stone: 'Inscripción de advertencia del Soreg en griego · Contexto arqueológico',
+  chizkiyahu_tunnel: 'Túnel de Jizkiyahu (Siloé) · Contexto arqueológico',
   shiloach_inscription: 'Inscripción del túnel de Shiloaj · Contexto arqueológico',
   beqa_weight: 'Pesa de piedra Beka · Contexto arqueológico',
   tyropoeon_gold_bell: 'Campanilla de oro del canal de desagüe · Contexto arqueológico',

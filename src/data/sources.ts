@@ -241,6 +241,22 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
+    id: 'chizkiyahu_tunnel', era: 'bayis_rishon', category: 'archaeology',
+    titleEn: 'Chizkiyahu’s Tunnel (Siloam Tunnel) · Archaeological Context',
+    titleHe: 'נקבת חזקיהו (נקבת השילוח) · רקע ארכיאולוגי',
+    focusAmos: view([-137.5, -176.145, 1684], [-137.5, -178.2, 1674], 60),
+    summary: 'Chizkiyahu brought water from the Gihon Spring into the City of David. Walk upstream from the Shiloach Pool. On the right, the inscription recounts how the two teams heard one another and met axe upon axe. The 533 m route, portals and lamps are reconstructed for this walk.',
+    citations: [
+      cite('Melachim II', '20:20', 'Chizkiyahu made the pool and the conduit and brought water into the city.'),
+      chronicles('32:30', 'He diverted the upper outlet of the Gihon westward to the City of David.'),
+      bavli('Berachos', '10b', 'The Sages did not approve of stopping the Gihon.'),
+      bavli('Pesachim', '56a', 'Stopping the upper Gihon was among the three acts the Sages did not endorse.'),
+      cite('Shiloach tunnel inscription', '1880', 'Six lines in Ktav Ivri describe the breakthrough and a flow of 1,200 amos from spring to pool.'),
+      cite('Mishnah Sukkah', '4:9', 'Water for Nisuch HaMayim was drawn from Shiloach.'),
+    ],
+    certainty: archaeologicalContext,
+  },
+  {
     id: 'shiloach_inscription', era: 'bayis_rishon', category: 'archaeology',
     titleEn: 'Shiloach Tunnel Inscription · Archaeological Context',
     titleHe: 'כתובת נקבת השילוח · רקע ארכיאולוגי',

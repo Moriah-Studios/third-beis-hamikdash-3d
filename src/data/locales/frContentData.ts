@@ -866,6 +866,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   eitam_lower_aqueduct: 'Ein Éitam et aqueduc inférieur · Contexte archéologique',
   broad_wall: 'Mur large d’Ézéchias et quartier de la Michné · Contexte archéologique',
   soreg_warning_stone: 'Inscription d’avertissement du Soreg en grec · Contexte archéologique',
+  chizkiyahu_tunnel: 'Tunnel de ‘Hizkiyahou (Siloé) · Contexte archéologique',
   shiloach_inscription: 'Inscription du tunnel du Chiloa’h · Contexte archéologique',
   beqa_weight: 'Poids en pierre béka · Contexte archéologique',
   tyropoeon_gold_bell: 'Clochette d’or du canal de drainage · Contexte archéologique',

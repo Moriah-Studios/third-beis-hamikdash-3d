@@ -46,6 +46,7 @@ if (typeof window !== 'undefined') {
     }
   });
 }
+import { chizkiyahuTunnelInfo, clampChannelCamera, hasChizkiyahuTunnel } from './data/chizkiyahuTunnel';
 import * as THREE from 'three';
 import { scrollIntoContainer } from './ui/scrollGuard';
 import { setVolumePlumeQuality, setVolumePlumeVr } from './materials/volumePlume';
@@ -2841,6 +2842,7 @@ async function boot(): Promise<Temple> {
           if (!deterministic && started) draw(false);
         },
       });
+      engine.terrain?.setTunnelOpenings(hasChizkiyahuTunnel(era) && today !== 'present_only');
       jerusalemCity.setQuality(engine.quality);
       engine.scene.add(jerusalemCity.group);
       freezeStaticTransforms(jerusalemCity.group);
@@ -3094,6 +3096,7 @@ async function boot(): Promise<Temple> {
     earlier?.setRishonBroadWall(rishonBroadWall);
     festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
+    engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only');
     jerusalemCity?.setPresentOnly(today === 'present_only');
     syncPresentDayReligiousLandmarks(jerusalemCity);
     if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
@@ -3309,6 +3312,7 @@ async function boot(): Promise<Temple> {
         compareOverlay?.setComparison(comparison.a, comparison.b, era, comparison.opacity);
       }
       presentDay?.setEra(era);
+      engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only');
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);
@@ -3551,6 +3555,11 @@ async function boot(): Promise<Temple> {
   const regroundVrForEra = (prevEra: TempleEraId, nextEra: TempleEraId): void => {
     if (!vr?.isPresenting) return;
     const currentYaw = vr.getHeadPose(vrHeadPos);
+    const channel = chizkiyahuTunnelInfo(vrHeadPos.x, vrHeadPos.z, nextEra, vr.rig.position.y);
+    if (channel && vr.getMovementMode() !== 'fly') {
+      vr.reground(vrHeadPos.x, channel.floor, vrHeadPos.z, 'walk');
+      return;
+    }
     const headAmos = templeAmos(vrHeadPos);
     const lookAmos: Vec3 = [
       headAmos[0] - Math.sin(currentYaw) * 10,
@@ -6008,6 +6017,10 @@ async function boot(): Promise<Temple> {
         renderer: engine.renderer, scene: engine.scene, camera: engine.camera,
         // The rig samples the desktop eye on entry and restores the camera on exit.
         getFloorHeight: (x, z, y) => film.getFloorHeight(x, z, y),
+        clampWalkHead(head, floor) {
+          const channel = chizkiyahuTunnelInfo(head.x, head.z, era, floor);
+          if (channel) clampChannelCamera(head, channel);
+        },
         getTopFloorHeight: (x, z) => film.getTopWalkableFloor(x, z),
         findNearestFloor: (x, z, r) => film.findNearestWalkableFloor(x, z, r),
         onSessionChange(active) {
@@ -6771,7 +6784,10 @@ async function boot(): Promise<Temple> {
       case 'korban_seq': startSequence(action.id, 0, true); break;
       case 'playthrough': startPlaythrough(action.id); break;
       case 'era': void setEra(action.id, true); break;
-      case 'source': openSource(action.id); break;
+      case 'source':
+        if (action.id === 'chizkiyahu_tunnel') actions.walkChannel();
+        else openSource(action.id);
+        break;
       case 'tool':
         switch (action.id) {
           case 'guided_tour': actions.openGuidedTour(); break;
@@ -6909,6 +6925,22 @@ async function boot(): Promise<Temple> {
         console.error(error);
         hud.notify('eventFailed');
       });
+    },
+    walkChannel() {
+      actions.playSequence(false);
+      if (today === 'present_only') setPresentDay('off');
+      if (subterraneanOn) setVisualContextLens('subterranean', false);
+      const requested = hasChizkiyahuTunnel(era) ? era : 'bayis_rishon';
+      const go = () => {
+        if (era !== requested || !jerusalemCity) return;
+        const { pos, target } = SOURCE_INDEX_MAP.chizkiyahu_tunnel!.focusAmos!;
+        film.enterChannel(meters(pos), meters(target));
+        refresh();
+      };
+      const change = era !== requested ? setEra(requested, false) : undefined;
+      const city = syncCity(true);
+      if (change || city) void Promise.all([change, city]).then(go, studyError);
+      else go();
     },
     refresh, exportGLB, setEra,
     setSolarHour(hour) {

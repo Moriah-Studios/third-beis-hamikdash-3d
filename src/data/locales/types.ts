@@ -190,6 +190,7 @@ export interface LocaleContentPack {
 }
 
 export interface LocaleSourceEntry {
+  readonly citationNotes?: readonly { readonly work: string; readonly note: string }[];
   readonly title: string;
   readonly dimension?: string;
   readonly summary: string;

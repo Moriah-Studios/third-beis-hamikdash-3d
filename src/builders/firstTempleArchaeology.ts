@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SHILOACH } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { terrainHeightAt } from '../engine/scene';
@@ -951,7 +952,9 @@ export function buildFirstTempleArchaeology(
   for (const [left, right] of [[west, west + 2], [east - 2, east]]) {
     box(damStone, left, right, damFoot, waterY + 0.8, basinNorth, damNorth);
   }
-  box(damStone, west + 2, east - 2, damFoot, waterY + 0.8, basinNorth, basinNorth + 2);
+  for (const [left, right] of [[west + 2, (SHILOACH.x - 0.84) / AMAH], [(SHILOACH.x + 0.84) / AMAH, east - 2]]) {
+    box(damStone, left, right, damFoot, waterY + 0.8, basinNorth, basinNorth + 2);
+  }
   const water = new THREE.MeshStandardMaterial({
     color: 0x277b88, roughness: 0.27, side: THREE.FrontSide,
   });

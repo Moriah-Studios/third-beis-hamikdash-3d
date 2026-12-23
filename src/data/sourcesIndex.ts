@@ -120,6 +120,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["eitam_lower_aqueduct","archaeology","עין עיטם ואמת המים התחתונה · רקע ארכיאולוגי","Ein Eitam and the Lower Aqueduct · Archaeological Context",2,0,"bayis_sheni","",[-240,74,148,-152,34,72,50]],
   ["broad_wall","archaeology","החומה הרחבה של חזקיהו ורובע המשנה · רקע ארכיאולוגי","Chizkiyahu’s Broad Wall and the Mishneh · Archaeological Context",6,0,"bayis_rishon"],
   ["soreg_warning_stone","archaeology","כתובת האזהרה של הסורג ביוונית · רקע ארכיאולוגי","Soreg Warning Inscription in Greek · Archaeological Context",5,0,"bayis_sheni"],
+  ["chizkiyahu_tunnel","archaeology","נקבת חזקיהו (נקבת השילוח) · רקע ארכיאולוגי","Chizkiyahu’s Tunnel (Siloam Tunnel) · Archaeological Context",6,0,"bayis_rishon","",[-137.5,-176.145,1684,-137.5,-178.2,1674,60]],
   ["shiloach_inscription","archaeology","כתובת נקבת השילוח · רקע ארכיאולוגי","Shiloach Tunnel Inscription · Archaeological Context",3,0,"bayis_rishon"],
   ["beqa_weight","archaeology","משקולת בקע · רקע ארכיאולוגי","Beqa Stone Weight · Archaeological Context",3,0,"bayis_rishon"],
   ["tyropoeon_gold_bell","archaeology","פעמון הזהב מתעלת הניקוז · רקע ארכיאולוגי","Gold Bell from the Drainage Channel · Archaeological Context",2,0,"bayis_sheni"],

@@ -13,6 +13,9 @@
  * Data in src/data/dimensions.ts is in amos; this file converts to metres once.
  */
 import * as THREE from 'three';
+import { chizkiyahuTunnelInfo, clampChannelCamera, COVER_START, hasChizkiyahuTunnel, onShiloachLanding,
+  SHILOACH, shiloachCoverHeight, TUNNEL_WALK_RADIUS, type ChannelSection } from '../data/chizkiyahuTunnel';
+export { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
@@ -2615,9 +2618,16 @@ export class WalkGround {
   }
 
   private baseFloor(x: number, z: number): number {
-    if (this.amahMeters === BASE_AMAH_METERS) return baseGround(x, z);
     const scale = this.amahMeters / BASE_AMAH_METERS;
-    return baseGround(this.worldX(x) / AMAH, z * scale) / scale;
+    const ground = scale === 1 ? baseGround(x, z) : baseGround(this.worldX(x) / AMAH, z * scale) / scale;
+    const worldZ = z * this.amahMeters;
+    if (worldZ < COVER_START - 4 || worldZ > SHILOACH.z + 4.5 || !hasChizkiyahuTunnel(this.era)) return ground;
+    const worldX = this.worldX(x);
+    if (onShiloachLanding(worldX, worldZ, this.era)) return SHILOACH.bed / this.amahMeters;
+    if (worldZ <= SHILOACH.z && Math.abs(worldX - SHILOACH.x) < 8) {
+      return Math.max(ground, shiloachCoverHeight(worldX, worldZ) / this.amahMeters);
+    }
+    return ground;
   }
 
   setShittah(options: Partial<ShittahOptions>): void {
@@ -2646,9 +2656,15 @@ export class WalkGround {
     }
   }
 
+  channel(x: number, z: number, height: number): ChannelSection | null {
+    return chizkiyahuTunnelInfo(this.worldX(x), z * this.amahMeters, this.era, height * this.amahMeters);
+  }
+
   /** True when a walker whose feet are at that height has no room there. */
   blocked(x: number, z: number, feet: number): boolean {
     if (Math.abs(x) > OUTER_WALK || z < -OUTER_WALK || z > OUTER_WALK_SOUTH) return true;
+    const channel = this.channel(x, z, feet);
+    if (channel) return channel.offset > TUNNEL_WALK_RADIUS + 1e-6;
     const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + STEP;
     // Gently slim shoulder clearance inside the 1-amah Amah Traksin corridor (Yoma 5:1)
@@ -2690,6 +2706,8 @@ export class WalkGround {
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
   floor(x: number, z: number, feet: number, overhead = true): number {
+    const channel = this.channel(x, z, feet);
+    if (channel) return channel.floor / this.amahMeters;
     const inMokedSub = this.era === 'bayis_sheni' && sheniMokedTunnelInfo(x, z, feet) !== null;
     const base = this.baseFloor(x, z);
     let best = !inMokedSub && base <= feet + STEP ? base : -Infinity;
@@ -2713,6 +2731,8 @@ export class WalkGround {
    * so interior views inside the Heichal, Devir, and Huldah Tunnels remain unobstructed.
    */
   cameraFloor(x: number, z: number, camY: number, clearanceAmos = 1.4): number | null {
+    const channel = this.channel(x, z, camY);
+    if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return channel.floor / this.amahMeters;
     const maxWalkTop = HIGHEST[this.era] + 0.5;
     let probeY = camY;
     let best: number | null = null;
@@ -2764,6 +2784,20 @@ export class WalkGround {
     let cx = at[0], cy = at[1], cz = at[2];
     let moved = false;
     for (let s = 0; s < steps; s++) {
+      // Project the proposed step onto the swept channel. Axis-only sliding
+      // wedges in oblique bends. The normal component alone is discarded.
+      const channel = this.channel(cx + sdx, cz + sdz, cy);
+      if (channel && channel.offset > TUNNEL_WALK_RADIUS) {
+        const from = this.channel(cx, cz, cy);
+        if (from && from.offset <= TUNNEL_WALK_RADIUS + 1e-6) {
+          const f = TUNNEL_WALK_RADIUS / channel.offset;
+          cx = THREE.MathUtils.lerp(this.amosX(channel.x), cx + sdx, f);
+          cz = THREE.MathUtils.lerp(channel.z / this.amahMeters, cz + sdz, f);
+          cy = channel.floor / this.amahMeters;
+          moved = true;
+          continue;
+        }
+      }
       let stepped = false;
       for (let i = 0; i < 3 + GLANCING_TURNS.length; i++) {
         let mx = i === 2 ? 0 : sdx;
@@ -2886,6 +2920,8 @@ export class WalkGround {
 
   /** The nearest place to stand, as feet. Zero-allocation hot loop: a floor just below `eye` comes before the highest walkable surface. */
   stand(x: number, z: number, eye = -Infinity): Vec3 | null {
+    const channel = this.channel(x, z, eye);
+    if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return [x, channel.floor / this.amahMeters, z];
     const maxTop = HIGHEST[this.era];
     const hasEye = Number.isFinite(eye);
     for (let ring = 0; ring <= 60; ring++) {
@@ -3420,12 +3456,21 @@ export class CinematicFlythrough {
     out.overheadDistance = this.overheadSpringDist;
     return out;
   }
-  /** True while the camera is inside a subterranean Huldah Gate tunnel vault. */
+  /** Enter the surveyed channel in its own metre frame, including the pivot correction. */
+  enterChannel(pos: Vec3, target: Vec3): void {
+    this.placeWalker(this.ground.amosX(pos[0]), pos[2] / this.amahMeters,
+      [this.ground.amosX(target[0]), target[1] / this.amahMeters, target[2] / this.amahMeters],
+      { preferredEyeAmos: pos[1] / this.amahMeters, perspective: 'first_person', instant: true });
+  }
+
+  /** True while the camera is inside a subterranean tunnel vault. */
   isCameraInTunnel(worldPos?: THREE.Vector3Like): boolean {
     const cam = worldPos ?? (this.engine.renderer.xr.isPresenting
       ? this.engine.camera.getWorldPosition(this.tunnelProbe)
       : this.engine.camera.position);
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
+    const channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
+    if (channel && channel.offset < 0.55 && Number.isFinite(channel.ceiling)) return true;
     const info = this.tunnelInfo(cam.x, cam.z);
     return info !== null && (info.openShaft || cam.y < esplanadeY);
   }
@@ -3433,9 +3478,11 @@ export class CinematicFlythrough {
   syncVrSurroundings(worldPos: THREE.Vector3Like): void {
     this.applySurroundings(1, worldPos);
   }
-  /** True while the walker's feet are inside a navigable Huldah Gate tunnel vault. */
+  /** True while the walker's feet are inside a navigable tunnel vault. */
   isWalkerInTunnel(): boolean {
     if (!this.isWalking) return false;
+    const channel = this.ground.channel(this.feet[0], this.feet[2], this.feet[1]);
+    if (channel && Number.isFinite(channel.ceiling)) return true;
     const info = this.tunnelInfo(this.ground.worldX(this.feet[0]), this.feet[2] * this.amahMeters);
     return info !== null && !info.openShaft;
   }
@@ -3676,6 +3723,10 @@ export class CinematicFlythrough {
     else if (prevPreset !== null) this.useLighting(prevPreset);
     else this.applyBaseLight(lightingAt(0, era));
     if (this.isWalking) {
+      if (this.ground.channel(prevFeet[0], prevFeet[2], prevFeet[1])) {
+        this.placeWalker(prevFeet[0], prevFeet[2], prevLook, { instant: true, preferredEyeAmos: prevFeet[1] + this.ground.eyeHeightAmos });
+        return;
+      }
       // Preserve the walker's current sanctuary room (Heichal, Devir, Ulam, Kiyor, Azarah) across eras!
       const zone = classifyEraZone(prevEra, [prevFeet[0], prevFeet[1] + this.ground.eyeHeightAmos, prevFeet[2]], prevLook);
       const mapped = walkSpotForEraZone(era, zone);
@@ -3805,6 +3856,25 @@ export class CinematicFlythrough {
     ) return;
     this.lastClampEra = this.era;
     this.lastClampPlatform = this.existingPlatformOn;
+    const prev = this.explorePrevCam;
+    const prior = this.hasExplorePrevCam && chizkiyahuTunnelInfo(prev.x, prev.z, this.era, prev.y);
+    let channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
+    if (prior && prior.offset <= TUNNEL_WALK_RADIUS + 1e-6 && Number.isFinite(prior.ceiling)) {
+      // An orbit can cross a whole wall in a single event. Stay in the
+      // last valid section even if the proposed eye is beyond the rock.
+      channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era);
+      if (!channel) {
+        cam.copy(prev);
+        channel = prior;
+      }
+    }
+    if (channel && Number.isFinite(channel.ceiling)) {
+      clampChannelCamera(cam, channel);
+      this.engine.camera.lookAt(tgt);
+      this.lastClampCam.copy(cam);
+      this.lastClampTarget.copy(tgt);
+      return;
+    }
     const xAmos = this.ground.amosX(cam.x);
     const zAmos = cam.z / this.amahMeters;
     const camYAmos = cam.y / this.amahMeters;
@@ -3903,7 +3973,7 @@ export class CinematicFlythrough {
     }
     if (!this.isWalking) return;
     // Today's platform is surveyed in metres and does not scale with the Temple root.
-    if (wasInTunnel && this.era === 'bayis_shlishi') {
+    if ((wasInTunnel && this.era === 'bayis_shlishi') || chizkiyahuTunnelInfo(worldX, z * previous, this.era, y * previous)) {
       this.feet = [this.ground.amosX(worldX), y * previous / amahMeters, z * previous / amahMeters];
     }
     if (!this.ground.holds(this.feet)) this.feet = this.ground.stand(this.feet[0], this.feet[2], this.feet[1]) ?? this.feet;
@@ -4272,6 +4342,16 @@ export class CinematicFlythrough {
   }
 
   private walkView(dt = 0): void {
+    const channel = this.ground.channel(this.feet[0], this.feet[2], this.feet[1]);
+    // The full chase arm cannot fit in a metre-wide passage. Pull it to
+    // eye level until the walker steps out, keeping the chosen heading.
+    if (channel) {
+      this.position.set(this.ground.worldX(this.feet[0]), this.eyeHeight * this.amahMeters, this.feet[2] * this.amahMeters);
+      clampChannelCamera(this.position, channel);
+      const overhead = this.perspective === 'overhead';
+      this.target.set(0, 0, -3).applyEuler(this.rotation.set(overhead ? -0.12 : this.pitch, overhead ? this.overheadYaw : this.yaw, 0, 'YXZ')).add(this.position);
+      return;
+    }
     const bob = !this.deterministic && this.perspective === 'first_person' && this.walkSpeed > 0.2
       ? Math.sin(this.stridePhase * 2) * 0.032 * Math.min(1, this.walkSpeed / WALK_SPEED_METERS_PER_SEC)
       : 0;

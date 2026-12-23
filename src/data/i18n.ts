@@ -1069,13 +1069,15 @@ export function isSourceSummaryEnglishFallback(id: string, lang: Lang): boolean 
   return !loc || loc.summary.trim() === entry.summary.trim();
 }
 
-/** The text of a locale pack over a Hebrew or English entry. The citations always stay those of the entry. */
+/** The text of a locale pack over a Hebrew or English entry. Keep the citation references in the same order. */
 function overlaySource(loc: LocaleSourceEntry, base: Omit<LocalizedSourceEntry, 'title'>): LocalizedSourceEntry {
   return {
     title: loc.title,
     dimension: loc.dimension ?? base.dimension,
     summary: loc.summary,
-    citations: base.citations,
+    citations: loc.citationNotes
+      ? base.citations.map((c, i) => ({ ...c, ...loc.citationNotes![i], ref: c.ref }))
+      : base.citations,
     subDetails: base.subDetails && loc.subDetails
       ? base.subDetails.map((sd, i) => ({
           ...sd,

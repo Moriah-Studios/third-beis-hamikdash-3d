@@ -62,6 +62,18 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Des stèles placées le long de la balustrade avertissaient en grec qu’aucun non-Juif ne devait franchir la clôture et l’enceinte autour du Sanctuaire, et que quiconque serait pris devrait assumer la responsabilité de la mort qui s’ensuivrait. Une pierre complète et un fragment subsistent, tous deux en grec. Josèphe mentionne également des pierres gravées en lettres latines, mais aucune n’a été retrouvée.',
   },
+  chizkiyahu_tunnel: {
+    title: 'Tunnel de ‘Hizkiyahou (Siloé) · Contexte archéologique',
+    summary: '‘Hizkiyahou a amené les eaux du Gui’hon dans la Cité de David. Remontez le courant depuis le bassin de Siloé. À droite, l’inscription raconte comment les deux équipes se sont entendues puis rejointes, pic contre pic. Le tracé de 533 m, les entrées et les lampes sont reconstitués.',
+    citationNotes: [
+      { work: 'Rois II', note: 'Le roi a fait aménager le bassin et le canal pour amener l’eau dans la ville.' },
+      { work: 'Chroniques II', note: 'Il a détourné les eaux du Gui’hon supérieur vers l’ouest, dans la Cité de David.' },
+      { work: 'Talmud de Babylone, Berakhot', note: 'Les Sages n’ont pas approuvé la fermeture du Gui’hon.' },
+      { work: 'Talmud de Babylone, Pessa’him', note: 'La fermeture du Gui’hon supérieur figure parmi les trois actes désapprouvés par les Sages.' },
+      { work: 'Inscription de Siloé', note: 'Six lignes en hébreu ancien décrivent la jonction et les 1 200 coudées parcourues par l’eau.' },
+      { work: 'Michna Soukka', note: 'On puisait à Siloé l’eau de la libation.' },
+    ],
+  },
   shiloach_inscription: {
     title: 'Inscription du tunnel du Chiloa’h · Contexte archéologique',
     summary:
