@@ -96,7 +96,7 @@ const VARIANTS = {
   menorah_curved: [{ menorahBranches: 'curved' }, 'menorah_straight'],
   kevesh_east: [{ keveshDirection: 'east' }, 'kevesh_south'],
   incense_altar_yechezkel: [{ incenseAltar: 'yechezkel_2x2x3' }, 'incense_altar_shmos'],
-  ezras_nashim_third: [{ ezrasNashim: 'included' }],
+  ezras_nashim_third: [{ ezrasNashim: 'included' }, 'inner_east_straight_steps'],
   yesod_all_round: [{ altarYesod: 'all_round' }],
   ritzpah_on_columns: [{ ritzpah: 'on_columns' }],
   paroches_offset: [{ paroches: 'offset' }, 'Kodesh HaKodashim: paroches'],

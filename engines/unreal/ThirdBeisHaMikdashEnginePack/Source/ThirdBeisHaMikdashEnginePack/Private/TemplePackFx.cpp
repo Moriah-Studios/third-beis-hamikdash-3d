@@ -213,19 +213,19 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
             Tongue(Amber, P, R * .34, H, A);
             Tongue(Core, P, R * .22, H * .68, A);
         }
-        Tongue(Smoke, Fires[I] * U, R * .78, I ? R * 4. : U * (Tent ? 26. : First ? 55. : Ezra ? 60. : 85.), I);
-        EmberCluster(Fires[I] * U + FVector(0., 0., R * 0.45), R * 1.15, I == 0 ? R * 4.2 : R * 2.4, I == 0 ? 28 : 12, I + 1.0);
-        // Real physical Lumen GI & volumetric scattering firelight at each altar pyre.
+        Tongue(Smoke, Fires[I] * U, R * .48, I ? R * 3.2 : U * (Tent ? 22. : First ? 44. : Ezra ? 48. : 68.), I);
+        EmberCluster(Fires[I] * U + FVector(0., 0., R * 0.45), R * 0.95, I == 0 ? R * 3.4 : R * 2.0, I == 0 ? 22 : 10, I + 1.0);
+        // Balanced warm firelight calibrated to UE5 default SkyAtmosphere luminance scale (no fog glare blowout).
         SpawnFireLight(
-            Fires[I] * U + FVector(0., 0., R * 0.72),
-            I == 0 ? (Tent ? 950.f : 2200.f) : 650.f,
-            1920.f,
-            I == 0 ? (Tent ? 1800.f : 3600.f) : 1800.f,
+            Fires[I] * U + FVector(0., 0., R * 0.68),
+            I == 0 ? (Tent ? 18.f : 28.f) : 10.f,
+            2100.f,
+            I == 0 ? (Tent ? 900.f : 1400.f) : 800.f,
             static_cast<float>(R * 0.55),
-            I == 0 ? 2.6f : 2.0f,
-            I == 0 ? 3.2f : 1.8f,
-            I == 0,
-            I == 0 ? 7.5f : 4.0f,
+            I == 0 ? 1.15f : 1.0f,
+            I == 0 ? 0.25f : 0.15f,
+            false,
+            I == 0 ? 6.0f : 3.5f,
             I * 3.7 + 1.1);
     }
     FVector MenorahSum = FVector::ZeroVector;
@@ -237,17 +237,17 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
     }
     if (!Lamps.IsEmpty())
     {
-        // Real warm golden Lumen bounce light centered over the 7-branched Menorah inside the Heichal.
+        // Warm golden Lumen bounce light centered over the 7-branched Menorah inside the Heichal.
         const FVector MenorahCenter = (MenorahSum / double(Lamps.Num())) * U + FVector(0., 0., U * 0.25);
-        SpawnFireLight(MenorahCenter, 145.f, 2150.f, 2400.f, 38.f, 3.4f, 2.2f, true, 1.8f, 9.3);
+        SpawnFireLight(MenorahCenter, 14.f, 2200.f, 1400.f, 38.f, 1.6f, 0.20f, true, 1.5f, 9.3);
     }
     for (int32 I = 0; I < Incense.Num(); ++I)
     {
         const FVector P = Incense[I];
         for (int32 K = 0; K < 3; ++K)
-            Tongue(Smoke, P * U, U * .19, U * 4.2, K * 2.1);
-        EmberCluster(P * U + FVector(0., 0., U * 0.08), U * 0.22, U * 1.6, 8, 21.0 + I);
-        SpawnFireLight(P * U + FVector(0., 0., U * 0.14), 22.f, 1850.f, 420.f, 14.f, 1.8f, 1.5f, false, 0.8f, 17.5 + I);
+            Tongue(Smoke, P * U, U * .16, U * 3.6, K * 2.1);
+        EmberCluster(P * U + FVector(0., 0., U * 0.08), U * 0.22, U * 1.4, 8, 21.0 + I);
+        SpawnFireLight(P * U + FVector(0., 0., U * 0.14), 3.5f, 1950.f, 280.f, 14.f, 1.1f, 0.15f, false, 0.6f, 17.5 + I);
     }
 
     if (Third)
@@ -265,11 +265,11 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
     else if (Third || Era == "bayis_sheni")
         Pool(FVector(-1200, 63000, -6234), 1620, 1820);
 
-    Batches[Amber].Color = FLinearColor(9.f, 1.6f, .035f, .48f);
-    Batches[Core].Color = FLinearColor(24.f, 16.f, 4.f, .94f);
-    Batches[Embers].Color = FLinearColor(28.f, 9.5f, 1.2f, .92f);
-    Batches[Smoke].Color = FLinearColor(.56f, .51f, .46f, .115f);
-    Batches[Water].Color = Batches[SurveyWater].Color = FLinearColor(.024f, .44f, .64f, .63f);
+    Batches[Amber].Color = FLinearColor(3.2f, 0.85f, 0.08f, .52f);
+    Batches[Core].Color = FLinearColor(6.5f, 3.8f, 0.9f, .86f);
+    Batches[Embers].Color = FLinearColor(5.5f, 1.9f, 0.25f, .84f);
+    Batches[Smoke].Color = FLinearColor(.78f, .74f, .68f, .052f);
+    Batches[Water].Color = Batches[SurveyWater].Color = FLinearColor(.08f, .27f, .38f, .54f);
     for (auto &B : Batches)
     {
         if (B.Rest.IsEmpty())
@@ -394,7 +394,7 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
             const double Wave = FMath::Sin(Item.Phase + Seconds * 1.85);
             Item.Mesh->SetRelativeLocation(Item.Rest + FVector(0, 0, Wave * .48));
             Item.Material->SetVectorParameterValue(TEXT("TintColorAndOpacity"),
-                FLinearColor(.035f, .41f + .06f * Wave, .6f + .08f * Wave, .58f));
+                FLinearColor(.08f, .26f + .03f * Wave, .37f + .04f * Wave, .52f));
         }
     for (auto &Fire : FireLights)
     {

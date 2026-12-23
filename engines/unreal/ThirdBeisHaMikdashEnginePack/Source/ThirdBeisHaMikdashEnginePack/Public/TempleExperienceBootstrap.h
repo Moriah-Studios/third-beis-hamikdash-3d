@@ -45,7 +45,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Temple")
     FTempleVfxBinding Effects;
     UPROPERTY(EditAnywhere, Category="Temple", meta=(ClampMin="0", ClampMax="24"))
-    float SolarHour = 12;
+    float SolarHour = 9.5f;
     UPROPERTY(EditAnywhere, Category="Temple")
     bool bSolarTimelapse = false;
     /** -1 = Auto (hardware benchmark + dynamic TSR), 0 = Low, 1 = Medium, 2 = High, 3 = Epic */

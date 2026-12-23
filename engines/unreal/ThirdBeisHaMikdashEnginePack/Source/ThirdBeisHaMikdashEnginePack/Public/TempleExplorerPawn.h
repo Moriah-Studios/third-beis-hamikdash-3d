@@ -41,6 +41,9 @@ private:
     bool bFlightPaused = false;
     bool bCut = false;
     bool bDragging = false;
+    bool bPanning = false;
+    bool bHasLastMouse = false;
+    FVector2D LastMouse = FVector2D::ZeroVector;
     bool bInputReady = false;
     FVector2D Stick = FVector2D::ZeroVector;
     float TurnAxis = 0;

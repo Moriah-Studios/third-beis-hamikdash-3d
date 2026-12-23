@@ -26,7 +26,10 @@ ATempleExplorerPawn::ATempleExplorerPawn()
     SetRootComponent(Capsule);
     Movement = CreateDefaultSubobject<UFloatingPawnMovement>(TEXT("Movement"));
     Movement->SetUpdatedComponent(Capsule);
-    Movement->MaxSpeed = 350;
+    Movement->MaxSpeed = 2400.f;
+    Movement->Acceleration = 16000.f;
+    Movement->Deceleration = 28000.f;
+    Movement->TurningBoost = 12.f;
     VROrigin = CreateDefaultSubobject<USceneComponent>(TEXT("VROrigin"));
     VROrigin->SetupAttachment(Capsule);
     VROrigin->SetRelativeLocation(FVector(0, 0, -88));
@@ -118,21 +121,33 @@ void ATempleExplorerPawn::Tick(float Dt)
         Movement->StopMovementImmediately();
         return;
     }
-    const bool Drag = !VR && PC->IsInputKeyDown(EKeys::RightMouseButton);
-    if (!VR && (!bInputReady || bDragging != Drag))
+    if (!VR && !bInputReady)
     {
         bInputReady = true;
-        bDragging = Drag;
-        PC->bShowMouseCursor = !Drag;
+        PC->bShowMouseCursor = true;
         FInputModeGameAndUI Mode;
         Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         Mode.SetHideCursorDuringCapture(false);
-        // Changing input mode during a drag releases capture on some Linux desktops.
-        if (!Drag)
-            PC->SetInputMode(Mode);
+        PC->SetInputMode(Mode);
     }
     if (!Loader.IsValid())
         Loader = Cast<ATemplePackLoader>(UGameplayStatics::GetActorOfClass(this, ATemplePackLoader::StaticClass()));
+    const bool bRulerActive = Loader.IsValid() && Loader->bRuler;
+    const bool bUiCapture = !VR && FSlateApplication::IsInitialized() && FSlateApplication::Get().HasAnyMouseCaptor();
+    const bool bRightDown = !VR && PC->IsInputKeyDown(EKeys::RightMouseButton);
+    const bool bLeftDown = !VR && !bRulerActive && PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    const bool bMidDown = !VR && PC->IsInputKeyDown(EKeys::MiddleMouseButton);
+    const bool bShiftDown = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+    const bool bSlowDown = PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl) ||
+                           PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
+    const bool Drag = !bUiCapture && (bRightDown || (bLeftDown && !bShiftDown));
+    const bool Pan = !bUiCapture && (bMidDown || (bLeftDown && bShiftDown));
+    if (!Drag && !Pan)
+    {
+        bDragging = false;
+        bPanning = false;
+        bHasLastMouse = false;
+    }
     if (auto L = Loader.Get())
     {
         if (PC->WasInputKeyJustPressed(EKeys::M) || PC->WasInputKeyJustPressed(EKeys::Tab))
@@ -141,7 +156,7 @@ void ATempleExplorerPawn::Tick(float Dt)
             L->ToggleCutaway();
         if (PC->WasInputKeyJustPressed(EKeys::R))
             L->ToggleRuler();
-        if (PC->WasInputKeyJustPressed(EKeys::SpaceBar))
+        if (PC->WasInputKeyJustPressed(EKeys::SpaceBar) && L->Program())
             L->TogglePlayback();
         if (PC->WasInputKeyJustPressed(EKeys::Escape))
             L->StopProgram();
@@ -151,7 +166,7 @@ void ATempleExplorerPawn::Tick(float Dt)
         for (int32 I = 0; I < 6; ++I)
             if (PC->WasInputKeyJustPressed(Keys[I]))
                 L->LoadEra(Eras[I]);
-        if (L->bRuler && !Drag && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+        if (L->bRuler && !bRightDown && !bUiCapture && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
         {
             FHitResult Pick;
             if (PC->GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_Visibility), true, Pick))
@@ -196,12 +211,69 @@ void ATempleExplorerPawn::Tick(float Dt)
         AddActorWorldRotation(FRotator(0, FMath::Sign(Turn) * SnapDegrees, 0));
         bTurnHeld = true;
     }
-    if (Drag)
+    if (Drag || Pan)
     {
-        float X, Y;
-        PC->GetInputMouseDelta(X, Y);
-        AddActorWorldRotation(FRotator(0, X * .2, 0));
-        Camera->SetRelativeRotation(FRotator(FMath::Clamp(Camera->GetRelativeRotation().Pitch + Y * .2, -85., 85.), 0, 0));
+        // Use viewport cursor delta (works reliably on Linux Wayland/Hyprland, X11, and Windows without cursor capture).
+        float DX = 0.f, DY = 0.f;
+        float MX = 0.f, MY = 0.f;
+        if (PC->GetMousePosition(MX, MY))
+        {
+            if (bHasLastMouse)
+            {
+                DX = MX - LastMouse.X;
+                DY = MY - LastMouse.Y;
+            }
+            LastMouse = FVector2D(MX, MY);
+            bHasLastMouse = true;
+        }
+        else
+        {
+            PC->GetInputMouseDelta(DX, DY);
+            DY = -DY;
+        }
+        if (Drag)
+        {
+            bDragging = true;
+            AddActorWorldRotation(FRotator(0, DX * 0.18, 0));
+            Camera->SetRelativeRotation(FRotator(FMath::Clamp(Camera->GetRelativeRotation().Pitch - DY * 0.18, -85., 85.), 0, 0));
+        }
+        else if (Pan && !bWalk)
+        {
+            bPanning = true;
+            const FRotator PanRot = Camera->GetComponentRotation();
+            const FVector RightDir = FRotationMatrix(PanRot).GetUnitAxis(EAxis::Y);
+            const FVector UpDir = FRotationMatrix(PanRot).GetUnitAxis(EAxis::Z);
+            const float PanScale = bShiftDown ? 18.f : 10.f;
+            AddActorWorldOffset((-RightDir * DX + UpDir * DY) * PanScale, false);
+        }
+    }
+    // Mouse wheel zoom / dolly forward-back along camera sightline (matches website scroll zoom).
+    if (!VR && !bUiCapture)
+    {
+        const float Wheel = Axis(EKeys::MouseWheelAxis)
+            + (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1.f : 0.f)
+            - (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1.f : 0.f);
+        if (FMath::Abs(Wheel) > 0.01f)
+        {
+            FRotator ZoomRot = Camera->GetComponentRotation();
+            if (bWalk)
+                ZoomRot.Pitch = 0.f;
+            const float StepCm = bWalk ? 240.f : (bShiftDown ? 2200.f : 950.f);
+            AddActorWorldOffset(ZoomRot.Vector() * (Wheel * StepCm), bWalk);
+        }
+    }
+    // Snappy, zero-float speed tuning for Explore vs Walk mode.
+    if (bWalk)
+    {
+        Movement->MaxSpeed = bShiftDown ? 900.f : (bSlowDown ? 220.f : 440.f);
+        Movement->Acceleration = 10000.f;
+        Movement->Deceleration = 20000.f;
+    }
+    else
+    {
+        Movement->MaxSpeed = bShiftDown ? 6000.f : (bSlowDown ? 550.f : 2400.f);
+        Movement->Acceleration = 18000.f;
+        Movement->Deceleration = 32000.f;
     }
     FRotator View = Camera->GetComponentRotation();
     if (VR)
@@ -214,12 +286,16 @@ void ATempleExplorerPawn::Tick(float Dt)
     View.Roll = 0;
     if (bWalk)
         View.Pitch = 0;
-    AddMovementInput(View.Vector(), Stick.X + Pair(EKeys::W, EKeys::S) + Axis(EKeys::Gamepad_LeftY));
-    AddMovementInput(FRotationMatrix(View).GetUnitAxis(EAxis::Y), Stick.Y + Pair(EKeys::D, EKeys::A) + Axis(EKeys::Gamepad_LeftX));
+    const float FwdInput = Stick.X + Pair(EKeys::W, EKeys::S) + Pair(EKeys::Up, EKeys::Down) + Axis(EKeys::Gamepad_LeftY);
+    const float RightInput = Stick.Y + Pair(EKeys::D, EKeys::A) + Pair(EKeys::Right, EKeys::Left) + Axis(EKeys::Gamepad_LeftX);
+    AddMovementInput(View.Vector(), FwdInput);
+    AddMovementInput(FRotationMatrix(View).GetUnitAxis(EAxis::Y), RightInput);
     if (!bWalk)
     {
         FallSpeed = 0;
-        AddMovementInput(FVector::UpVector, Pair(EKeys::E, EKeys::Q) + Axis(EKeys::Gamepad_RightY));
+        const bool bRiseSpace = (!Loader.IsValid() || !Loader->Program()) && PC->IsInputKeyDown(EKeys::SpaceBar);
+        const float UpInput = Pair(EKeys::E, EKeys::Q) + (bRiseSpace ? 1.f : 0.f) + Axis(EKeys::Gamepad_RightY);
+        AddMovementInput(FVector::UpVector, UpInput);
         return;
     }
     Movement->Velocity.Z = 0;

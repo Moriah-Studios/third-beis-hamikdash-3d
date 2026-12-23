@@ -445,15 +445,28 @@ void FTempleGlb::Prepare(const FString &Source)
         if (!Pbr.Has())
             continue;
 
-        const bool bWater = Name.Contains(TEXT("water"));
+        const bool bWater = Lower.Contains(TEXT("water"));
         const bool bGoldFloor = Name.Contains(TEXT("inFloor")) || Name.Contains(TEXT("goldFloor")) ||
                                 Lower.Contains(TEXT("sanctuary-floor"));
         const bool bWetStone = Lower.Contains(TEXT("wet-stone")) || Lower.Contains(TEXT("wet_stone")) ||
                                Lower.Contains(TEXT("kiyor-basin")) || Lower.Contains(TEXT("stream-edge"));
-        const bool bGold = Name.Contains(TEXT("inGold")) || Name.Contains(TEXT("inCarved")) ||
-                           Name.Contains(TEXT("inSatin")) || Name.Contains(TEXT("pureGold (room)")) ||
-                           Name.Contains(TEXT("pureGold (carved)")) || Name.Contains(TEXT("pureGold (satin)"));
-        const bool bLimestone = Name.Contains(TEXT("limestone"));
+        const bool bGold = Lower.Contains(TEXT("gold")) || Lower.Contains(TEXT("zahav")) ||
+                           Lower.Contains(TEXT("tzitz")) || Name.Contains(TEXT("inGold")) ||
+                           Name.Contains(TEXT("inCarved")) || Name.Contains(TEXT("inSatin"));
+        const bool bBronzeSilver = Lower.Contains(TEXT("bronze")) || Lower.Contains(TEXT("silver")) ||
+                                   Lower.Contains(TEXT("nikanor")) || Lower.Contains(TEXT("kesef")) ||
+                                   Lower.Contains(TEXT("brass")) || Lower.Contains(TEXT("copper")) ||
+                                   Lower.Contains(TEXT("metal"));
+        const bool bMarble = Lower.Contains(TEXT("shish")) || Lower.Contains(TEXT("kachal")) ||
+                             Lower.Contains(TEXT("marmora")) || Lower.Contains(TEXT("marble")) ||
+                             Lower.Contains(TEXT("wave")) || Lower.Contains(TEXT("opus"));
+        const bool bCedarWood = Lower.Contains(TEXT("cedar")) || Lower.Contains(TEXT("wood")) ||
+                                Lower.Contains(TEXT("timber")) || Lower.Contains(TEXT("coffer"));
+        const bool bLimestone = Lower.Contains(TEXT("limestone")) || Lower.Contains(TEXT("pavement")) ||
+                                Lower.Contains(TEXT("courtyard")) || Lower.Contains(TEXT("stone")) ||
+                                Lower.Contains(TEXT("evenhashtiyah")) || Lower.Contains(TEXT("masonry")) ||
+                                Lower.Contains(TEXT("ashlar")) || Lower.Contains(TEXT("bedrock")) ||
+                                Lower.Contains(TEXT("sikra"));
 
         // Keep brushed Sanctuary gold floor micro-relief whisper-subtle so reflections stay smooth.
         if (bGoldFloor && Normal.Has())
@@ -462,15 +475,18 @@ void FTempleGlb::Prepare(const FString &Source)
             Normal.Obj()->SetNumberField(TEXT("scale"), FMath::Min(CurrentScale, 0.04));
         }
 
-        double Metal = Pbr["metallicFactor"].Has() ? Pbr["metallicFactor"].Num() : 1.0;
-        double Rough = Pbr["roughnessFactor"].Has() ? Pbr["roughnessFactor"].Num() : 1.0;
-        bool bWriteMetal = false;
-        bool bWriteRough = false;
+        // glTF 2.0 defaults omitted metallicFactor to 1.0 (pure mirror metal).
+        // Default non-metal architectural materials to dielectric 0.0 so marble/stone never turns into blue chrome.
+        const bool bExplicitMetal = Pbr["metallicFactor"].Has();
+        double Metal = bExplicitMetal ? FMath::Clamp(Pbr["metallicFactor"].Num(), 0.0, 1.0) : 0.0;
+        double Rough = Pbr["roughnessFactor"].Has() ? FMath::Clamp(Pbr["roughnessFactor"].Num(), 0.08, 1.0) : 0.78;
+        bool bWriteMetal = !bExplicitMetal || (Pbr["metallicFactor"].Num() > 1.0) || (Pbr["metallicFactor"].Num() < 0.0);
+        bool bWriteRough = !Pbr["roughnessFactor"].Has() || (Pbr["roughnessFactor"].Num() > 1.0);
 
-        if (bCloth)
+        if (bCloth || bTapestry || Lower.Contains(TEXT("ephod")))
         {
             Metal = 0.0;
-            Rough = 0.98;
+            Rough = 0.94;
             bWriteMetal = bWriteRough = true;
         }
         else if (bCharSkin)
@@ -528,8 +544,14 @@ void FTempleGlb::Prepare(const FString &Source)
         }
         else if (bGold)
         {
-            Metal = 0.97;
-            Rough = Name.Contains(TEXT("satin")) ? 0.32 : 0.19;
+            Metal = 0.95;
+            Rough = Lower.Contains(TEXT("satin")) ? 0.34 : 0.24;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bBronzeSilver)
+        {
+            Metal = 0.92;
+            Rough = Lower.Contains(TEXT("silver")) ? 0.24 : 0.30;
             bWriteMetal = bWriteRough = true;
         }
         else if (bWater)
@@ -538,37 +560,51 @@ void FTempleGlb::Prepare(const FString &Source)
             Rough = 0.08;
             bWriteMetal = bWriteRough = true;
         }
+        else if (bMarble)
+        {
+            // Honed Jerusalem marble (Avnei Shish, Kachal, Marmora) — strictly dielectric, never chrome.
+            Metal = 0.0;
+            Rough = 0.44;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bCedarWood)
+        {
+            Metal = 0.0;
+            Rough = 0.64;
+            bWriteMetal = bWriteRough = true;
+        }
         else if (bLimestone)
         {
             Metal = 0.0;
-            Rough = 0.84;
+            Rough = 0.82;
             bWriteMetal = bWriteRough = true;
         }
 
-        // Prevent flat black crush on dark woven garments, silk bekishes, and velvet kippot.
-        if (bCharSilk || bCharVelvet || bCharCloth)
+        // Clamp baseColorFactor RGB to valid glTF [0, 1] and prevent flat black crush on dark woven garments.
+        auto BaseColor = Pbr["baseColorFactor"];
+        if (BaseColor.Has() && BaseColor.V.IsValid() && BaseColor.V->Type == EJson::Array)
         {
-            auto BaseColor = Pbr["baseColorFactor"];
-            if (BaseColor.Has() && BaseColor.V.IsValid() && BaseColor.V->Type == EJson::Array)
+            auto Channels = BaseColor.V->AsArray();
+            if (Channels.Num() >= 3)
             {
-                auto Channels = BaseColor.V->AsArray();
-                if (Channels.Num() >= 3)
+                bool bChanged = false;
+                const bool bLiftCloth = (bCharSilk || bCharVelvet || bCharCloth);
+                for (int32 C = 0; C < 3; ++C)
                 {
-                    bool bLifted = false;
-                    for (int32 C = 0; C < 3; ++C)
+                    if (!Channels[C].IsValid() || Channels[C]->Type != EJson::Number)
+                        continue;
+                    const double Val = Channels[C]->AsNumber();
+                    if (!FMath::IsFinite(Val))
+                        continue;
+                    const double Clamped = FMath::Clamp(Val, bLiftCloth ? 0.045 : 0.0, 1.0);
+                    if (Clamped != Val)
                     {
-                        if (!Channels[C].IsValid() || Channels[C]->Type != EJson::Number)
-                            continue;
-                        const double Val = Channels[C]->AsNumber();
-                        if (FMath::IsFinite(Val) && Val < 0.045)
-                        {
-                            Channels[C] = MakeShared<FJsonValueNumber>(0.045);
-                            bLifted = true;
-                        }
+                        Channels[C] = MakeShared<FJsonValueNumber>(Clamped);
+                        bChanged = true;
                     }
-                    if (bLifted)
-                        Pbr.Obj()->SetArrayField(TEXT("baseColorFactor"), Channels);
                 }
+                if (bChanged)
+                    Pbr.Obj()->SetArrayField(TEXT("baseColorFactor"), Channels);
             }
         }
 
@@ -579,6 +615,8 @@ void FTempleGlb::Prepare(const FString &Source)
             Rough = MinRough;
             bWriteRough = true;
         }
+        Rough = FMath::Clamp(Rough, MinRough, 1.0);
+        Metal = FMath::Clamp(Metal, 0.0, 1.0);
 
         if (bWriteMetal)
             Pbr.Obj()->SetNumberField(TEXT("metallicFactor"), Metal);

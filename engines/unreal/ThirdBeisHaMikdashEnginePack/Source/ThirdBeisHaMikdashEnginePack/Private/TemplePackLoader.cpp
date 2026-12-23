@@ -21,6 +21,7 @@
 #include "InterchangeManager.h"
 #include "InterchangeSourceData.h"
 #include "InterchangeGenericAssetsPipeline.h"
+#include "InterchangeGenericMaterialPipeline.h"
 #include "InterchangeGenericMeshPipeline.h"
 #include "Misc/Paths.h"
 #include "Runtime/Launch/Resources/Version.h"
@@ -269,13 +270,17 @@ void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString
         if (bGoldFloor)
         {
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.96f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.96f);
             MID->SetScalarParameterValue(TEXT("Roughness"), 0.34f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.34f);
             MID->SetScalarParameterValue(TEXT("NormalScale"), 0.04f);
         }
         else if (bWetStone)
         {
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("Roughness"), 0.22f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.22f);
         }
     }
 }
@@ -347,11 +352,16 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
         if (!MID)
             continue;
 
+        auto SetPbr = [MID](float Metal, float Rough) {
+            MID->SetScalarParameterValue(TEXT("Metallic"), Metal);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), Metal);
+            MID->SetScalarParameterValue(TEXT("Roughness"), Rough);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), Rough);
+        };
         switch (Kind)
         {
         case EArchMat::ParochesWool:
-            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
-            MID->SetScalarParameterValue(TEXT("Roughness"), 0.92f);
+            SetPbr(0.0f, 0.92f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.22f);
             MID->SetScalarParameterValue(TEXT("Sheen"), 0.65f);
             MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.75f);
@@ -359,32 +369,27 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
         case EArchMat::Gold:
         {
             const bool bWallPlate = LowerMat.Contains(TEXT("wall")) || LowerMat.Contains(TEXT("satin"));
-            MID->SetScalarParameterValue(TEXT("Metallic"), 0.95f);
-            MID->SetScalarParameterValue(TEXT("Roughness"), bWallPlate ? 0.34f : 0.27f);
+            SetPbr(0.95f, bWallPlate ? 0.34f : 0.27f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.72f);
             break;
         }
         case EArchMat::BronzeSilver:
         {
             const bool bSilver = LowerMat.Contains(TEXT("silver")) || LowerMat.Contains(TEXT("kesef"));
-            MID->SetScalarParameterValue(TEXT("Metallic"), 0.92f);
-            MID->SetScalarParameterValue(TEXT("Roughness"), bSilver ? 0.24f : 0.29f);
+            SetPbr(0.92f, bSilver ? 0.24f : 0.29f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.70f);
             break;
         }
         case EArchMat::HonedMarble:
-            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
-            MID->SetScalarParameterValue(TEXT("Roughness"), 0.43f);
+            SetPbr(0.0f, 0.43f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.54f);
             break;
         case EArchMat::CedarWood:
-            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
-            MID->SetScalarParameterValue(TEXT("Roughness"), 0.62f);
+            SetPbr(0.0f, 0.62f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.38f);
             break;
         case EArchMat::AshlarStone:
-            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
-            MID->SetScalarParameterValue(TEXT("Roughness"), 0.78f);
+            SetPbr(0.0f, 0.78f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.34f);
             MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
             break;
@@ -758,8 +763,17 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
     }
     FImportAssetParameters Params;
     Params.bIsAutomated = true;
+    // Clone UE's cooked DefaultGLTFAssetsPipeline (or DefaultAssetsPipeline) so pre-cooked glTF Material Instances
+    // (/InterchangeAssets/gltf/MaterialInstances/MI_Default_*) and all embedded textures + vertex colors bind in Shipping.
+    UInterchangeGenericAssetsPipeline *TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
+        nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFAssetsPipeline.DefaultGLTFAssetsPipeline"));
+    if (!TemplatePipeline)
+        TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
+            nullptr, TEXT("/Interchange/Pipelines/DefaultAssetsPipeline.DefaultAssetsPipeline"));
     TStrongObjectPtr<UInterchangeGenericAssetsPipeline> AssetsPipeline(
-        NewObject<UInterchangeGenericAssetsPipeline>(GetTransientPackage()));
+        TemplatePipeline
+            ? DuplicateObject<UInterchangeGenericAssetsPipeline>(TemplatePipeline, GetTransientPackage())
+            : NewObject<UInterchangeGenericAssetsPipeline>(GetTransientPackage()));
     if (AssetsPipeline.IsValid())
     {
         AssetsPipeline->bUseSourceNameForAsset = false;
@@ -775,7 +789,25 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             AssetsPipeline->MeshPipeline->bBuildNanite = false;
             AssetsPipeline->MeshPipeline->bGenerateLightmapUVs = false;
         }
+        if (AssetsPipeline->MaterialPipeline)
+        {
+            // Force Material Instances so runtime Shipping builds reuse cooked /InterchangeAssets/gltf/MI_* shaders
+            // with full baseColor/normal/metallicRoughness/AO textures instead of compiling new graphs (disabled in Shipping).
+            AssetsPipeline->MaterialPipeline->bImportMaterials = true;
+            AssetsPipeline->MaterialPipeline->MaterialImport = EInterchangeMaterialImportOption::ImportAsMaterialInstances;
+        }
         Params.OverridePipelines.Add(FSoftObjectPath(AssetsPipeline.Get()));
+    }
+    // Also attach cooked glTF material/asset pipeline if present in the pak so glTF PBR material parents always resolve.
+    for (const TCHAR *GltfPipePath : {
+             TEXT("/Interchange/Pipelines/DefaultGLTFMaterialPipeline.DefaultGLTFMaterialPipeline"),
+             TEXT("/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline")})
+    {
+        if (UObject *GltfPipe = StaticLoadObject(UObject::StaticClass(), nullptr, GltfPipePath))
+        {
+            Params.OverridePipelines.Add(FSoftObjectPath(GltfPipe));
+            break;
+        }
     }
     FString Destination = TEXT("/Game/TempleRuntime/") + FGuid::NewGuid().ToString();
     auto Result = Manager.ImportAssetAsync(Destination, Source, Params);
@@ -948,6 +980,9 @@ void ATemplePackLoader::ResetNodes()
                 Hidden.Add(C);
             if (Id == "Olivewood cheruv" && ActiveEra == "bayis_shlishi" &&
                 Options.FindRef(TEXT("thirdTempleCheruvim")) == "omitted")
+                Hidden.Add(C);
+            if (Id == "inner_east_straight_steps" && ActiveEra == "bayis_shlishi" &&
+                Options.FindRef(TEXT("ezrasNashim")) == "included")
                 Hidden.Add(C);
             if (ActiveEra != "bayis_rishon")
             {
