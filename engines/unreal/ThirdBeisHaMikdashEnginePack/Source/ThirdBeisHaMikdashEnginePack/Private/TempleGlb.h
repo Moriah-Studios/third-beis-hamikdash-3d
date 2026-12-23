@@ -6,6 +6,7 @@ struct FTempleNode
     FString Name;
     int32 Mesh = INDEX_NONE, Parent = INDEX_NONE;
     FTransform Local;
+    TArray<FTransform> Instances;
 };
 struct FTempleGlb
 {

@@ -129,6 +129,7 @@ if [[ ! -f $linux/$game.sh ]]; then
     fi
 fi
 chmod +x "$linux/$game.sh"
+[[ -f $linux/$game/Content/TempleFonts/NotoSansHebrew-Regular.ttf ]] || fail "Missing staged Hebrew font TempleFonts/NotoSansHebrew-Regular.ttf"
 if [[ $delivery == offline ]]; then
     for entry in manifest.json data models LICENSE; do
         [[ -e $linux/$game/Content/TemplePack/$entry ]] || fail "Missing staged TemplePack/$entry"

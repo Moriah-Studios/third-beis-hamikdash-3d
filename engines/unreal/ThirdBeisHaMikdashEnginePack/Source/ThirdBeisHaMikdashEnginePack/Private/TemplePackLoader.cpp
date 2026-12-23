@@ -13,6 +13,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Async/Async.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -843,10 +844,23 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 C->ComponentTags.Add(FName(*N.Name));
             if (N.Mesh >= 0)
             {
-                auto M = Part<UStaticMeshComponent>(Ticket->GetOwner(), C);
-                M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                M->SetStaticMesh(Meshes.FindRef(N.Mesh));
-                M->SetCanEverAffectNavigation(false);
+                UStaticMeshComponent *M = nullptr;
+                if (!N.Instances.IsEmpty())
+                {
+                    auto ISM = Part<UInstancedStaticMeshComponent>(Ticket->GetOwner(), C);
+                    ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    ISM->SetStaticMesh(Meshes.FindRef(N.Mesh));
+                    ISM->SetCanEverAffectNavigation(false);
+                    ISM->AddInstances(N.Instances, false);
+                    M = ISM;
+                }
+                else
+                {
+                    M = Part<UStaticMeshComponent>(Ticket->GetOwner(), C);
+                    M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    M->SetStaticMesh(Meshes.FindRef(N.Mesh));
+                    M->SetCanEverAffectNavigation(false);
+                }
                 TuneCharacterMeshMaterials(M, N.Name);
                 TuneSanctuaryFloorAndWetStone(M, N.Name);
                 TuneTempleArchitectureMaterials(M, N.Name);

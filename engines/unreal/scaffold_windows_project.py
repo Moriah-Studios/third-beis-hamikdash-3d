@@ -16,6 +16,24 @@ ROOT = Path(__file__).resolve().parent
 GAME = "ThirdBeisHaMikdash"
 PLUGIN = GAME + "EnginePack"
 RELEASES = "https://github.com/shliachtx/third-beis-hamikdash-3d/releases/download"
+NOTO_HEBREW_BASE = "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansHebrew"
+NOTO_HEBREW_FONTS = {
+    "NotoSansHebrew-Regular.ttf": "a7fa16fffb27bedb060a0866267c29e9859aeb9c21cc33f5b3aaf6eb062eca85",
+    "NotoSansHebrew-Bold.ttf": "a30243d1c625eaf63bb889f036fe9de97e81d9248976f89e6e4252f9668c832e",
+}
+
+
+def install_hebrew_fonts(destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    for name, expected in NOTO_HEBREW_FONTS.items():
+        target = destination / name
+        if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == expected:
+            continue
+        with urlopen(f"{NOTO_HEBREW_BASE}/{name}", timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"SHA-256 mismatch for {name}")
+        target.write_bytes(data)
 
 
 def bundle(source, tag, destination):
@@ -205,6 +223,8 @@ r.Shadow.Virtual.Enable=1
 {megalights_section}
 """)
     (out / "Content/TempleFonts").mkdir(parents=True, exist_ok=True)
+    if not args.skip_codec:
+        install_hebrew_fonts(out / "Content/TempleFonts")
     staging = '+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' if args.bundle_pack else ""
     cook_nanite = '+DirectoriesToAlwaysCook=(Path="/Game/TempleNanite")' if args.cook_nanite else ""
     write("Config/DefaultGame.ini", f"""

@@ -61,7 +61,8 @@ static void Decode(J View, J E, TArray<uint8> &Bin, int32 Original)
     throw FString(TEXT("Run install_codec.py and rebuild for compressed GLBs"));
 #endif
 }
-// Expand quantized attributes for GLTFCore versions that require FLOAT positions and normals.
+// Expand quantized attributes for GLTFCore versions that require FLOAT positions and normals,
+// and strip custom WebGL shader attributes (_ADYE, _ASHORE, etc.) unused by Unreal Interchange.
 static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
 {
     auto Views = Doc["bufferViews"].List();
@@ -69,9 +70,16 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
     TArray<TSharedPtr<FJsonValue>> Output = Doc["bufferViews"].V->AsArray();
     for (J Mesh : Doc["meshes"].List())
         for (J Primitive : Mesh["primitives"].List())
+        {
+            TArray<FString> RemoveAttrs;
             for (auto &P : Primitive["attributes"].Obj()->Values)
             {
                 const FString AttrKey = JsonKey(P.Key);
+                if (AttrKey.StartsWith(TEXT("_")))
+                {
+                    RemoveAttrs.Add(AttrKey);
+                    continue;
+                }
                 int32 Index = J{P.Value}.Int();
                 Require(Accessors.IsValidIndex(Index));
                 J A = Accessors[Index];
@@ -82,7 +90,7 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
                 int32 Width = Type < 5122 ? 1 : 2;
                 bool Signed = Type % 2 == 0;
                 FString Kind = A["type"].Str();
-                int32 Channels = Kind == "VEC2" ? 2 : Kind == "VEC3" ? 3 : Kind == "VEC4" ? 4 : 0;
+                int32 Channels = Kind == "SCALAR" ? 1 : Kind == "VEC2" ? 2 : Kind == "VEC3" ? 3 : Kind == "VEC4" ? 4 : 0;
                 int32 Count = A["count"].Int(), View = A["bufferView"].Int();
                 Require(Channels && Count && Views.IsValidIndex(View));
                 J B = Views[View];
@@ -133,7 +141,66 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
                     A.Obj()->SetArrayField(TEXT("max"), Hi);
                 }
             }
+            for (const FString &Key : RemoveAttrs)
+                Primitive["attributes"].Obj()->RemoveField(Key);
+        }
     Doc.Obj()->SetArrayField(TEXT("bufferViews"), Output);
+}
+
+static void ReadGpuInstances(J NodeVal, J Doc, const TArray<uint8> &Bin, TArray<FTransform> &OutInstances)
+{
+    J Ext = NodeVal["extensions"];
+    if (!Ext.Has())
+        return;
+    J Inst = Ext["EXT_mesh_gpu_instancing"];
+    if (!Inst.Has() || !Inst["attributes"].Has())
+        return;
+    J Attrs = Inst["attributes"];
+    auto Accessors = Doc["accessors"].List();
+    auto Views = Doc["bufferViews"].List();
+
+    auto ReadFloatVec = [&](const char *Name, int32 ExpectedChannels, TArray<float> &Out, int32 &OutCount) -> bool {
+        if (!Attrs[Name].Has())
+            return false;
+        const int32 AccIdx = Attrs[Name].Int();
+        Require(Accessors.IsValidIndex(AccIdx));
+        J A = Accessors[AccIdx];
+        const int32 Count = A["count"].Int();
+        const int32 ViewIdx = A["bufferView"].Int();
+        const int32 CompType = A["componentType"].Int();
+        Require(Count > 0 && Views.IsValidIndex(ViewIdx) && CompType == 5126);
+        J B = Views[ViewIdx];
+        const int32 Stride = B["byteStride"].Has() ? B["byteStride"].Int() : ExpectedChannels * 4;
+        const int64 Start = int64(Offset(B)) + Offset(A);
+        Require(Stride >= ExpectedChannels * 4 &&
+                Start + int64(Count - 1) * Stride + ExpectedChannels * 4 <= Bin.Num());
+        Out.SetNumUninitialized(Count * ExpectedChannels);
+        for (int32 I = 0; I < Count; ++I)
+            FMemory::Memcpy(Out.GetData() + I * ExpectedChannels, Bin.GetData() + Start + int64(I) * Stride, ExpectedChannels * 4);
+        OutCount = Count;
+        return true;
+    };
+
+    TArray<float> Pos, Rot, Scl;
+    int32 CountPos = 0, CountRot = 0, CountScl = 0;
+    const bool bPos = ReadFloatVec("TRANSLATION", 3, Pos, CountPos);
+    const bool bRot = ReadFloatVec("ROTATION", 4, Rot, CountRot);
+    const bool bScl = ReadFloatVec("SCALE", 3, Scl, CountScl);
+    const int32 Count = FMath::Max3(CountPos, CountRot, CountScl);
+    if (Count <= 0)
+        return;
+    OutInstances.Reserve(Count);
+    for (int32 I = 0; I < Count; ++I)
+    {
+        FTransform T = FTransform::Identity;
+        if (bPos && I < CountPos)
+            T.SetLocation(GltfMetersToUnrealCm(FVector(Pos[I * 3], Pos[I * 3 + 1], Pos[I * 3 + 2])));
+        if (bRot && I < CountRot)
+            T.SetRotation(FQuat(-Rot[I * 4], -Rot[I * 4 + 2], -Rot[I * 4 + 1], Rot[I * 4 + 3]).GetNormalized());
+        if (bScl && I < CountScl)
+            T.SetScale3D(FVector(Scl[I * 3], Scl[I * 3 + 2], Scl[I * 3 + 1]));
+        OutInstances.Add(T);
+    }
 }
 static FTransform Local(J V)
 {
@@ -211,7 +278,8 @@ void FTempleGlb::Prepare(const FString &Source)
     {
         TArray<TSharedPtr<FJsonValue>> Keep;
         for (J E : Doc[K].List(true))
-            if (E.Str() != "EXT_meshopt_compression" && E.Str() != "KHR_mesh_quantization")
+            if (E.Str() != "EXT_meshopt_compression" && E.Str() != "KHR_mesh_quantization" &&
+                E.Str() != "EXT_mesh_gpu_instancing")
                 Keep.Add(E.V);
         if (Keep.Num())
             Doc.Obj()->SetArrayField(UTF8_TO_TCHAR(K), Keep);
@@ -235,6 +303,7 @@ void FTempleGlb::Prepare(const FString &Source)
         {
             Node.Mesh = V["mesh"].Int();
             Require(Meshes.IsValidIndex(Node.Mesh));
+            ReadGpuInstances(V, Doc, Bin, Node.Instances);
         }
         for (J C : V["children"].List(true))
         {
