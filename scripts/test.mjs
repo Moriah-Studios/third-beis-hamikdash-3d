@@ -25469,7 +25469,9 @@ async function checkAdminUsersDashboard(vite) {
   assert.ok(csvText.includes("'=SUM(A1:A2)"), 'CSV export must neutralize formula injection');
 
   // 3b. Feedback personal info & signed-in account email -> /admin console (NEVER sent to public GitHub issue)
+  //     + notification email to info@mikdash.app via Cloudflare Email Service
   const ghCalls = [];
+  const notifyEmails = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const u = typeof input === 'string' ? input : input.url;
@@ -25484,7 +25486,13 @@ async function checkAdminUsersDashboard(vite) {
     return origFetch(input, init);
   };
   try {
-    const fbEnv = { ...env, GITHUB_TOKEN: 'gh-test-token', GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d' };
+    const fbEnv = {
+      ...env,
+      GITHUB_TOKEN: 'gh-test-token',
+      GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d',
+      EMAIL_FROM: 'noreply@mikdash.app',
+      EMAIL: { async send(msg) { notifyEmails.push(msg); } },
+    };
     // (a) Anonymous feedback with personal info
     const anonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
       method: 'POST',
@@ -25505,6 +25513,12 @@ async function checkAdminUsersDashboard(vite) {
     assert.equal(ghCalls.length, 1, 'Only the public GitHub issue should be filed when PRIVATE_GITHUB_REPO is unset');
     assert.ok(!ghCalls[0].body.body.includes('visitor@example.org'), 'Public GitHub issue must NEVER contain visitor email');
     assert.ok(!ghCalls[0].body.body.includes('IMPORTXML'), 'Public GitHub issue must NEVER contain visitor name');
+    assert.equal(notifyEmails.length, 1, 'Feedback notification email must be sent to info@mikdash.app');
+    assert.equal(notifyEmails[0].to, 'info@mikdash.app');
+    assert.equal(notifyEmails[0].replyTo?.email, 'visitor@example.org');
+    assert.ok(notifyEmails[0].subject.includes('#701') && notifyEmails[0].subject.includes('Gate texture flickers'));
+    assert.ok(notifyEmails[0].text.includes('Flicker near east gate.'));
+    assert.ok(notifyEmails[0].html.includes('&quot;http://evil&quot;'), 'Feedback email HTML must escape visitor input');
 
     // (b) Signed-in feedback WITHOUT filling name/email -> automatically records signed-in account email
     const signedInFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
@@ -25520,6 +25534,10 @@ async function checkAdminUsersDashboard(vite) {
     assert.equal(signedInFb.status, 200);
     assert.equal(ghCalls.length, 2);
     assert.ok(!ghCalls[1].body.body.includes('guest@example.com'), 'Public GitHub issue must NEVER leak signed-in user email');
+    assert.equal(notifyEmails.length, 2);
+    assert.equal(notifyEmails[1].to, 'info@mikdash.app');
+    assert.equal(notifyEmails[1].replyTo?.email, 'guest@example.com');
+    assert.ok(notifyEmails[1].subject.includes('Add Mizbeach diagram'));
 
     // (c) Completely anonymous feedback (NO name, NO email, NO session) STILL lands in /admin console
     const bareAnonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
@@ -25534,6 +25552,71 @@ async function checkAdminUsersDashboard(vite) {
     }), fbEnv);
     assert.equal(bareAnonFb.status, 200);
     assert.equal(ghCalls.length, 3);
+    assert.equal(notifyEmails.length, 3);
+    assert.equal(notifyEmails[2].to, 'info@mikdash.app');
+    assert.equal(notifyEmails[2].replyTo, undefined, 'Anonymous feedback without email must omit replyTo');
+
+    // (d) Honeypot submission must send 0 emails and 0 GitHub issues
+    const botFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.74' },
+      body: JSON.stringify({
+        category: 'bug',
+        title: 'Bot spam',
+        details: 'Spam body',
+        website: 'https://spam.example',
+        context: {},
+      }),
+    }), fbEnv);
+    assert.equal(botFb.status, 200);
+    assert.equal(ghCalls.length, 3, 'Honeypot must not create a GitHub issue');
+    assert.equal(notifyEmails.length, 3, 'Honeypot must not send a notification email');
+
+    // (e) Email send failure is non-fatal (returns 200 ok: true)
+    const failingEmailEnv = { ...fbEnv, EMAIL: { async send() { throw new Error('smtp down'); } } };
+    const failEmailFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.75' },
+      body: JSON.stringify({
+        category: 'bug',
+        title: 'Non-fatal email test',
+        details: 'Should still succeed.',
+        context: {},
+      }),
+    }), failingEmailEnv);
+    assert.equal(failEmailFb.status, 200);
+    assert.equal((await failEmailFb.json()).ok, true);
+
+    // (f) FEEDBACK_NOTIFY_EMAIL='off' skips notification; custom address overrides recipient
+    const offFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.76' },
+      body: JSON.stringify({
+        category: 'bug',
+        title: 'Notify disabled test',
+        details: 'Should skip email.',
+        context: {},
+      }),
+    }), { ...fbEnv, FEEDBACK_NOTIFY_EMAIL: 'off' });
+    assert.equal(offFb.status, 200);
+    assert.equal(notifyEmails.length, 3, 'FEEDBACK_NOTIFY_EMAIL=off must skip notification email');
+
+    const customFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.77' },
+      body: JSON.stringify({
+        category: 'bug',
+        title: 'Notify override test',
+        details: 'Should send to custom address.',
+        context: {},
+      }),
+    }), { ...fbEnv, FEEDBACK_NOTIFY_EMAIL: 'custom@mikdash.app' });
+    assert.equal(customFb.status, 200);
+    assert.equal(notifyEmails.length, 4);
+    assert.equal(notifyEmails[3].to, 'custom@mikdash.app');
+
+    // Clean up extra test records (d)-(f) so /admin stats assertions below verify the 3 core rows cleanly
+    sqlite.prepare("DELETE FROM feedback_contacts WHERE title IN ('Non-fatal email test', 'Notify disabled test', 'Notify override test')").run();
   } finally {
     globalThis.fetch = origFetch;
   }

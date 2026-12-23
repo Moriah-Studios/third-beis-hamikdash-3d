@@ -288,3 +288,141 @@ export async function sendAdminFeedbackReplyEmail(
       : {}),
   });
 }
+
+function safeHeaderLine(value: string, max: number): string {
+  return value.replace(/[\r\n\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function safeHttpUrl(value?: string): string {
+  const raw = (value ?? '').trim();
+  return /^https?:\/\//i.test(raw) ? raw : '';
+}
+
+export async function sendFeedbackNotificationEmail(
+  env: EmailEnv,
+  opts: {
+    to: string;
+    categoryBadge: string;
+    categoryPrefix: string;
+    title: string;
+    details: string;
+    torahSource?: string;
+    senderName?: string;
+    senderEmail?: string;
+    accountEmail?: string;
+    publicIssueNumber?: number;
+    publicIssueUrl?: string;
+    era?: string;
+    location?: string;
+    sourceId?: string;
+    sourceTitle?: string;
+    pageUrl?: string;
+    shareUrl?: string;
+    adminUrl?: string;
+  },
+): Promise<EmailSendResult> {
+  const toAddr = safeHeaderLine(opts.to, 254);
+  if (!toAddr.includes('@')) return { sent: false, reason: 'invalid_email' };
+
+  const cleanPrefix = safeHeaderLine(opts.categoryPrefix || 'Feedback', 40);
+  const cleanTitle = safeHeaderLine(opts.title || 'New feedback', 120);
+  const issueSuffix = typeof opts.publicIssueNumber === 'number' ? ` (#${opts.publicIssueNumber})` : '';
+  const subject = `[${cleanPrefix}] ${cleanTitle}${issueSuffix} · Feedback`.slice(0, 180);
+
+  const safeBadge = safeHeaderLine(opts.categoryBadge || cleanPrefix, 80);
+  const safeSenderName = safeHeaderLine(opts.senderName ?? '', 100);
+  const safeSenderEmail = safeHeaderLine(opts.senderEmail ?? '', 254);
+  const safeAccountEmail = safeHeaderLine(opts.accountEmail ?? '', 254);
+  const replyEmail = safeSenderEmail.includes('@')
+    ? safeSenderEmail
+    : safeAccountEmail.includes('@')
+      ? safeAccountEmail
+      : '';
+
+  const issueUrl = safeHttpUrl(opts.publicIssueUrl);
+  const pageUrl = safeHttpUrl(opts.pageUrl);
+  const shareUrl = safeHttpUrl(opts.shareUrl);
+  const adminUrl = safeHttpUrl(opts.adminUrl) || 'https://mikdash.app/admin';
+
+  const cleanDetails = opts.details.replace(/\r\n?/g, '\n').trim();
+  const detailHtml = cleanDetails
+    ? cleanDetails
+        .split(/\n{2,}/)
+        .map((p) => `<p style="margin:0 0 10px;">${escapeHtml(p).replace(/\n/g, '<br />')}</p>`)
+        .join('')
+    : '<p style="margin:0 0 10px;color:#a89e88;"><em>(No additional details provided)</em></p>';
+
+  const metaRows: Array<[string, string]> = [];
+  metaRows.push(['Category', safeBadge]);
+  if (safeSenderName) metaRows.push(['Name', safeSenderName]);
+  if (safeSenderEmail) metaRows.push(['Email', safeSenderEmail]);
+  if (safeAccountEmail && safeAccountEmail !== safeSenderEmail) metaRows.push(['Account', safeAccountEmail]);
+  if (opts.torahSource) metaRows.push(['Torah Source', safeHeaderLine(opts.torahSource, 200)]);
+  if (opts.era) metaRows.push(['Era', safeHeaderLine(opts.era, 120)]);
+  if (opts.location) metaRows.push(['Location', safeHeaderLine(opts.location, 160)]);
+  if (opts.sourceTitle || opts.sourceId) {
+    metaRows.push(['Source Ref', safeHeaderLine([opts.sourceTitle, opts.sourceId].filter(Boolean).join(' · '), 200)]);
+  }
+
+  const metaHtml = metaRows
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:3px 10px 3px 0;color:#a89e88;font-size:13px;vertical-align:top;white-space:nowrap;">${escapeHtml(label)}</td><td style="padding:3px 0;color:#f3ead6;font-size:13px;word-break:break-word;">${escapeHtml(value)}</td></tr>`,
+    )
+    .join('');
+
+  const linkItems: string[] = [];
+  if (issueUrl) {
+    const label = typeof opts.publicIssueNumber === 'number' ? `GitHub Issue #${opts.publicIssueNumber}` : 'Public GitHub Issue';
+    linkItems.push(`<a href="${escapeHtml(issueUrl)}" style="color:#e0be5a;text-decoration:underline;">${escapeHtml(label)}</a>`);
+  }
+  if (shareUrl) {
+    linkItems.push(`<a href="${escapeHtml(shareUrl)}" style="color:#e0be5a;text-decoration:underline;">3D View Link</a>`);
+  }
+  if (pageUrl && pageUrl !== shareUrl) {
+    linkItems.push(`<a href="${escapeHtml(pageUrl)}" style="color:#e0be5a;text-decoration:underline;">Page URL</a>`);
+  }
+  const linksHtml = linkItems.length
+    ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.6;">${linkItems.join(' · ')}</p>`
+    : '';
+
+  const html = renderEmailLayout({
+    preheader: `${safeBadge}: ${cleanTitle}`,
+    heading: cleanTitle,
+    greeting: replyEmail ? `New feedback from ${safeSenderName || replyEmail}:` : 'New anonymous feedback received:',
+    bodyHtml: `
+      <div style="margin:0 0 16px;">${detailHtml}</div>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-top:1px solid #352b19;padding-top:10px;">
+        ${metaHtml}
+      </table>
+      ${linksHtml}
+    `,
+    ctaLabel: 'Open Admin Console',
+    ctaUrl: adminUrl,
+    footnote: replyEmail
+      ? 'Replying to this email sends your response directly to the submitter. You can also manage and reply inside /admin.'
+      : 'No contact email was provided for this submission. You can triage it inside /admin.',
+  });
+
+  const textLines: string[] = [
+    `New feedback on mikdash.app: ${cleanTitle}`,
+    '',
+    ...metaRows.map(([k, v]) => `${k}: ${v}`),
+    '',
+    cleanDetails || '(No additional details provided)',
+  ];
+  if (issueUrl) textLines.push('', `Public GitHub Issue: ${issueUrl}`);
+  if (shareUrl) textLines.push(`3D View Link: ${shareUrl}`);
+  if (pageUrl && pageUrl !== shareUrl) textLines.push(`Page URL: ${pageUrl}`);
+  textLines.push('', `Admin Console: ${adminUrl}`);
+
+  return deliver(env, {
+    to: toAddr,
+    subject,
+    html,
+    text: textLines.join('\n'),
+    ...(replyEmail
+      ? { replyTo: safeSenderName ? { email: replyEmail, name: safeSenderName } : { email: replyEmail } }
+      : {}),
+  });
+}
