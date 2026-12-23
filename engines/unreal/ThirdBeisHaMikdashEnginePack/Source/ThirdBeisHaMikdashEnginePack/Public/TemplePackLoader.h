@@ -149,6 +149,8 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> NeutralWhiteLinearTex;
     UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> NeutralWhiteSrgbTex;
+    UPROPERTY(Transient)
     TObjectPtr<UTexture2D> NeutralFlatNormalTex;
     TMap<TWeakObjectPtr<USceneComponent>, FTransform> Originals;
     TArray<TWeakObjectPtr<USceneComponent>> Collisions;
