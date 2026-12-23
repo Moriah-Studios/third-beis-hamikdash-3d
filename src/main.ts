@@ -1340,6 +1340,7 @@ async function exportModel(
   const copies = new Map<string, THREE.CanvasTexture | null>();
   const undo: (() => void)[] = [];
   try {
+    let lampIndex = 0;
     for (const root of roots) {
       undo.push(onlyFullDetail(root));
       // Keep anchors in the effect's own hierarchy so a vessel swap also hides its VFX.
@@ -1351,7 +1352,8 @@ async function exportModel(
         anchors.push([parent, node]);
       };
       root.traverseVisible((object) => {
-        if (object.name === 'altar-fire' || object.name === 'ketores') anchor(object, 'vfx-' + object.name);
+        if (object.name === 'altar-fire' || object.name.startsWith('altar-maarachah-')) anchor(object, 'vfx-altar-fire');
+        else if (object.name === 'ketores') anchor(object, 'vfx-ketores');
         if (object instanceof THREE.Mesh && object.name === 'water: still') {
           // The middle vertex of the first cross-section is the head of the rendered stream.
           if (object.matrixAutoUpdate) object.updateMatrix();
@@ -1364,7 +1366,7 @@ async function exportModel(
             for (let i = 0; i < object.count; i++) {
               const instance = new THREE.Matrix4();
               object.getMatrixAt(i, instance);
-              anchor(object.parent!, 'vfx-menorah-lamp-' + i, instance.premultiply(object.matrix));
+              anchor(object.parent!, 'vfx-menorah-lamp-' + lampIndex++, instance.premultiply(object.matrix));
             }
           }
           object.visible = false;
