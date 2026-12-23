@@ -5,8 +5,20 @@
 #include "TemplePackLoader.generated.h"
 
 struct FTempleGlb;
+class UTexture2D;
+class UMaterialInstanceDynamic;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTempleChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTempleFailure, FString, Reason);
+
+USTRUCT()
+struct FTempleLayerAssets
+{
+    GENERATED_BODY()
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UTexture2D>> Textures;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
+};
 
 UCLASS(Blueprintable)
 class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
@@ -132,6 +144,12 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     TSet<FString> Pending;
     TMap<FString, TWeakObjectPtr<USceneComponent>> MountedLayers;
     TMap<FString, TWeakObjectPtr<USceneComponent>> SurveyLayers;
+    UPROPERTY(Transient)
+    TMap<FString, FTempleLayerAssets> LayerAssets;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> NeutralWhiteLinearTex;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> NeutralFlatNormalTex;
     TMap<TWeakObjectPtr<USceneComponent>, FTransform> Originals;
     TArray<TWeakObjectPtr<USceneComponent>> Collisions;
     TArray<const FTempleShittahRule *> ActiveRules;

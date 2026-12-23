@@ -1308,14 +1308,22 @@ TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader
             continue;
         if (!Eras.ContainsByPredicate([&](const auto &E) { return E.Id == C.Id; }))
             continue;
-        // Keep bottom timeline pills crisp single-line labels.
-        FString ShortLabel = Local(C.Label);
-        int32 ParenIdx = INDEX_NONE;
-        if (ShortLabel.FindChar(TEXT('('), ParenIdx) && ParenIdx > 0)
-            ShortLabel = ShortLabel.Left(ParenIdx).TrimEnd();
-        int32 DotIdx = ShortLabel.Find(TEXT(" · "));
-        if (DotIdx > 0 && ShortLabel.Len() > 22)
-            ShortLabel = ShortLabel.Left(DotIdx).TrimEnd();
+        // Keep bottom timeline pills crisp single-line labels with distinct Ezra vs Herod names.
+        FString ShortLabel;
+        if (C.Id == TEXT("bayis_sheni_ezra"))
+            ShortLabel = bHebrew ? TEXT("בית שני · עזרא") : TEXT("Bayis Sheni · Ezra");
+        else if (C.Id == TEXT("bayis_sheni"))
+            ShortLabel = bHebrew ? TEXT("בית שני · הורדוס") : TEXT("Bayis Sheni · Herod");
+        else
+        {
+            ShortLabel = Local(C.Label);
+            int32 ParenIdx = INDEX_NONE;
+            if (ShortLabel.FindChar(TEXT('('), ParenIdx) && ParenIdx > 0)
+                ShortLabel = ShortLabel.Left(ParenIdx).TrimEnd();
+            int32 DotIdx = ShortLabel.Find(TEXT(" · "));
+            if (DotIdx > 0 && ShortLabel.Len() > 22)
+                ShortLabel = ShortLabel.Left(DotIdx).TrimEnd();
+        }
         EraPills->AddSlot().AutoWidth().Padding(2, 0)
             [PillButton(ShortLabel, TEXT("era"), C.Id, Loader->ActiveEra == C.Id)];
     }

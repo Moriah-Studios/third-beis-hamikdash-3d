@@ -9,7 +9,7 @@ public class ThirdBeisHaMikdashEnginePack : ModuleRules
             "Core", "CoreUObject", "Engine", "UMG", "HTTP", "Slate", "SlateCore", "Niagara"
         });
         PrivateDependencyModuleNames.AddRange(new[] {
-            "ApplicationCore", "Json", "JsonUtilities", "InterchangeCore", "InterchangeEngine",
+            "ApplicationCore", "Json", "JsonUtilities", "ImageWrapper", "InterchangeCore", "InterchangeEngine",
             "InterchangeImport", "InterchangePipelines", "ProceduralMeshComponent", "InputCore", "HeadMountedDisplay", "XRBase"
         });
         AddEngineThirdPartyPrivateStaticDependencies(Target, "zlib", "OpenSSL");

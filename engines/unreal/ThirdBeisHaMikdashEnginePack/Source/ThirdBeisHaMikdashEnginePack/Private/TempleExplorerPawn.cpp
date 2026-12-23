@@ -3,6 +3,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "TemplePackLoader.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/HitResult.h"
 #include "CollisionQueryParams.h"
@@ -10,10 +11,12 @@
 #include "Kismet/GameplayStatics.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "GameFramework/PlayerController.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Layout/WidgetPath.h"
+#include "Widgets/SViewport.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputCoreTypes.h"
 #include "MotionControllerComponent.h"
@@ -134,16 +137,32 @@ void ATempleExplorerPawn::Tick(float Dt)
     if (!Loader.IsValid())
         Loader = Cast<ATemplePackLoader>(UGameplayStatics::GetActorOfClass(this, ATemplePackLoader::StaticClass()));
     const bool bRulerActive = Loader.IsValid() && Loader->bRuler;
-    bool bUiCapture = !VR && FSlateApplication::IsInitialized() && FSlateApplication::Get().HasAnyMouseCaptor();
-    if (!bUiCapture && !VR && FSlateApplication::IsInitialized() && !bDragging && !bPanning)
+    const bool bSlate = FSlateApplication::IsInitialized();
+    TSharedPtr<SViewport> ViewportWidget;
+    if (UWorld* World = GetWorld())
+        if (UGameViewportClient* GVC = World->GetGameViewport())
+            ViewportWidget = GVC->GetGameViewportWidget();
+    const bool bViewportCaptured = bSlate && ViewportWidget.IsValid()
+        && FSlateApplication::Get().DoesWidgetHaveMouseCapture(ViewportWidget);
+    // SViewport captures the mouse itself on click; only treat non-viewport captors (menus/sliders) as UI capture.
+    bool bUiCapture = !VR && bSlate && FSlateApplication::Get().HasAnyMouseCaptor() && !bViewportCaptured;
+    if (!bUiCapture && !VR && bSlate && !bDragging && !bPanning)
     {
-        // Ignore viewport drags/wheel zoom when the cursor is hovering over a Slate HUD panel or open drawer.
+        // Ignore viewport drags/wheel zoom when hovering over an interactive Slate HUD panel or open drawer.
         const FWidgetPath UnderCursor = FSlateApplication::Get().LocateWindowUnderMouse(
             FSlateApplication::Get().GetCursorPos(), FSlateApplication::Get().GetInteractiveTopLevelWindows());
         if (UnderCursor.IsValid())
         {
             const FName TopType = UnderCursor.GetLastWidget()->GetType();
-            bUiCapture = TopType != TEXT("SViewport") && TopType != TEXT("SGameLayerManager") && TopType != TEXT("SWindow");
+            const bool bPassthrough = TopType == TEXT("SViewport")
+                || TopType == TEXT("SGameLayerManager")
+                || TopType == TEXT("SWindow")
+                || TopType == TEXT("SDPIScaler")
+                || TopType == TEXT("SOverlay")
+                || TopType == TEXT("SWeakWidget")
+                || TopType == TEXT("SConstraintCanvas")
+                || TopType == TEXT("STemplePackOverlay");
+            bUiCapture = !bPassthrough;
         }
     }
     const bool bRightDown = !VR && PC->IsInputKeyDown(EKeys::RightMouseButton);
@@ -225,10 +244,21 @@ void ATempleExplorerPawn::Tick(float Dt)
     }
     if (Drag || Pan)
     {
-        // Use viewport cursor delta (works reliably on Linux Wayland/Hyprland, X11, and Windows without cursor capture).
+        // Read global Slate cursor pos first so click-drag works reliably on Wayland/Hyprland, X11, and Windows.
         float DX = 0.f, DY = 0.f;
         float MX = 0.f, MY = 0.f;
-        if (PC->GetMousePosition(MX, MY))
+        if (bSlate)
+        {
+            const FVector2D CursorPos = FSlateApplication::Get().GetCursorPos();
+            if (bHasLastMouse)
+            {
+                DX = static_cast<float>(CursorPos.X - LastMouse.X);
+                DY = static_cast<float>(CursorPos.Y - LastMouse.Y);
+            }
+            LastMouse = CursorPos;
+            bHasLastMouse = true;
+        }
+        else if (PC->GetMousePosition(MX, MY))
         {
             if (bHasLastMouse)
             {
@@ -243,6 +273,8 @@ void ATempleExplorerPawn::Tick(float Dt)
             PC->GetInputMouseDelta(DX, DY);
             DY = -DY;
         }
+        DX = FMath::Clamp(DX, -240.f, 240.f);
+        DY = FMath::Clamp(DY, -240.f, 240.f);
         if (Drag)
         {
             bDragging = true;
@@ -259,6 +291,22 @@ void ATempleExplorerPawn::Tick(float Dt)
             AddActorWorldOffset((-RightDir * DX + UpDir * DY) * PanScale, false);
         }
     }
+    // Smooth keyboard head turning (Arrows always; Q/E + PageUp/PageDown in Walk mode).
+    if (!VR)
+    {
+        float KeyYaw = static_cast<float>(Pair(EKeys::Right, EKeys::Left));
+        if (bWalk)
+            KeyYaw += static_cast<float>(Pair(EKeys::E, EKeys::Q));
+        if (FMath::Abs(KeyYaw) > 0.01f)
+            AddActorWorldRotation(FRotator(0.f, FMath::Clamp(KeyYaw, -1.f, 1.f) * 95.f * Dt, 0.f));
+        if (bWalk)
+        {
+            const float KeyPitch = static_cast<float>(Pair(EKeys::PageUp, EKeys::PageDown));
+            if (FMath::Abs(KeyPitch) > 0.01f)
+                Camera->SetRelativeRotation(FRotator(
+                    FMath::Clamp(Camera->GetRelativeRotation().Pitch + KeyPitch * 65.f * Dt, -85.f, 85.f), 0.f, 0.f));
+        }
+    }
     // Mouse wheel zoom / dolly forward-back along camera sightline (matches website scroll zoom).
     if (!VR && !bUiCapture)
     {
@@ -269,9 +317,15 @@ void ATempleExplorerPawn::Tick(float Dt)
         {
             FRotator ZoomRot = Camera->GetComponentRotation();
             if (bWalk)
+            {
                 ZoomRot.Pitch = 0.f;
-            const float StepCm = bWalk ? 240.f : (bShiftDown ? 2200.f : 950.f);
-            AddActorWorldOffset(ZoomRot.Vector() * (Wheel * StepCm), bWalk);
+                StepUpMove(ZoomRot.Vector() * (Wheel * 240.f));
+            }
+            else
+            {
+                const float StepCm = bShiftDown ? 2200.f : 950.f;
+                AddActorWorldOffset(ZoomRot.Vector() * (Wheel * StepCm), false);
+            }
         }
     }
     // Snappy, zero-float speed tuning for Explore vs Walk mode.
@@ -299,23 +353,119 @@ void ATempleExplorerPawn::Tick(float Dt)
     if (bWalk)
         View.Pitch = 0;
     const float FwdInput = Stick.X + Pair(EKeys::W, EKeys::S) + Pair(EKeys::Up, EKeys::Down) + Axis(EKeys::Gamepad_LeftY);
-    const float RightInput = Stick.Y + Pair(EKeys::D, EKeys::A) + Pair(EKeys::Right, EKeys::Left) + Axis(EKeys::Gamepad_LeftX);
-    AddMovementInput(View.Vector(), FwdInput);
-    AddMovementInput(FRotationMatrix(View).GetUnitAxis(EAxis::Y), RightInput);
+    const float RightInput = Stick.Y + Pair(EKeys::D, EKeys::A) + Axis(EKeys::Gamepad_LeftX);
     if (!bWalk)
     {
+        bOnWalkGround = false;
         FallSpeed = 0;
+        AddMovementInput(View.Vector(), FwdInput);
+        AddMovementInput(FRotationMatrix(View).GetUnitAxis(EAxis::Y), RightInput);
         const bool bRiseSpace = (!Loader.IsValid() || !Loader->Program()) && PC->IsInputKeyDown(EKeys::SpaceBar);
         const float UpInput = Pair(EKeys::E, EKeys::Q) + (bRiseSpace ? 1.f : 0.f) + Axis(EKeys::Gamepad_RightY);
         AddMovementInput(FVector::UpVector, UpInput);
         return;
     }
-    Movement->Velocity.Z = 0;
+    Movement->Velocity = FVector::ZeroVector;
+    const FVector MoveDir = (View.Vector() * FwdInput + FRotationMatrix(View).GetUnitAxis(EAxis::Y) * RightInput).GetClampedToMaxSize(1.f);
+    if (!MoveDir.IsNearlyZero())
+        StepUpMove(MoveDir * (Movement->MaxSpeed * Dt));
     FallSpeed = FMath::Min(1200.f, FallSpeed + Dt * 980.f);
     FHitResult Hit;
     AddActorWorldOffset(FVector(0, 0, -FallSpeed * Dt), true, &Hit);
+    bOnWalkGround = Hit.IsValidBlockingHit() && Hit.ImpactNormal.Z >= 0.55f;
     if (Hit.IsValidBlockingHit())
         FallSpeed = 0;
+}
+
+bool ATempleExplorerPawn::StepUpMove(const FVector& DeltaXY)
+{
+    constexpr double MaxStepHeight = 42.0;
+    constexpr double StepDownSnap = 38.0;
+    constexpr double MaxSubStepCm = 14.0;
+    const FVector Horizontal(DeltaXY.X, DeltaXY.Y, 0.0);
+    const double Dist = Horizontal.Size();
+    if (Dist < KINDA_SMALL_NUMBER)
+        return false;
+
+    auto IsUnwalkableWall = [](const UPrimitiveComponent* Comp) -> bool {
+        return Comp && (Comp->CanCharacterStepUpOn == ECB_No
+            || Comp->GetWalkableSlopeOverride().GetWalkableSlopeBehavior() == WalkableSlope_Unwalkable);
+    };
+
+    const int32 Steps = FMath::Max(1, FMath::CeilToInt(Dist / MaxSubStepCm));
+    const FVector SubDelta = Horizontal / static_cast<double>(Steps);
+    bool bMoved = false;
+    for (int32 I = 0; I < Steps; ++I)
+    {
+        const FVector BeforeStep = GetActorLocation();
+        FHitResult Hit;
+        AddActorWorldOffset(SubDelta, true, &Hit);
+        if (Hit.IsValidBlockingHit())
+        {
+            FVector Rem = SubDelta * (1.0 - Hit.Time);
+            Rem.Z = 0.0;
+            bool bStepped = false;
+            if (!IsUnwalkableWall(Hit.GetComponent()) && Rem.SizeSquared2D() > 1e-4)
+            {
+                const FVector StartPos = GetActorLocation();
+                FHitResult UpHit;
+                AddActorWorldOffset(FVector(0.0, 0.0, MaxStepHeight), true, &UpHit);
+                const double LiftedZ = GetActorLocation().Z - StartPos.Z;
+                if (LiftedZ > 1.0)
+                {
+                    FHitResult FwdHit;
+                    AddActorWorldOffset(Rem, true, &FwdHit);
+                    FHitResult DownHit;
+                    AddActorWorldOffset(FVector(0.0, 0.0, -(LiftedZ + 8.0)), true, &DownHit);
+                    const double NetRise = GetActorLocation().Z - StartPos.Z;
+                    if (DownHit.IsValidBlockingHit()
+                        && DownHit.ImpactNormal.Z >= 0.55f
+                        && NetRise > 0.5
+                        && NetRise <= MaxStepHeight + 0.5
+                        && !IsUnwalkableWall(DownHit.GetComponent()))
+                    {
+                        bStepped = true;
+                        bOnWalkGround = true;
+                        FallSpeed = 0.f;
+                    }
+                }
+                if (!bStepped)
+                    SetActorLocation(StartPos, false, nullptr, ETeleportType::TeleportPhysics);
+            }
+            if (!bStepped)
+            {
+                FVector WallNorm(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, 0.0);
+                if (WallNorm.Normalize())
+                {
+                    const FVector Slide = FVector::VectorPlaneProject(Rem, WallNorm);
+                    if (Slide.SizeSquared2D() > 1e-4)
+                    {
+                        FHitResult SlideHit;
+                        AddActorWorldOffset(Slide, true, &SlideHit);
+                    }
+                }
+            }
+        }
+        else if (bOnWalkGround)
+        {
+            const FVector BeforeDown = GetActorLocation();
+            FHitResult DownHit;
+            AddActorWorldOffset(FVector(0.0, 0.0, -StepDownSnap), true, &DownHit);
+            if (DownHit.IsValidBlockingHit()
+                && DownHit.ImpactNormal.Z >= 0.55f
+                && !IsUnwalkableWall(DownHit.GetComponent()))
+            {
+                FallSpeed = 0.f;
+            }
+            else
+            {
+                SetActorLocation(BeforeDown, false, nullptr, ETeleportType::TeleportPhysics);
+            }
+        }
+        if ((GetActorLocation() - BeforeStep).SizeSquared2D() > 1e-4)
+            bMoved = true;
+    }
+    return bMoved;
 }
 
 void ATempleExplorerPawn::RegroundAfterEraChange(const FString& EraId)

@@ -29042,6 +29042,75 @@ async function checkLazyHudDrawers(vite) {
     }
   }
   console.log('  PASS  Track C: hudDrawers isolated async chunk, non-preloaded in index.html, pure HE copy & before/after load state machine verified');
+
+// UE 5.9 Engine Pack live-testing regression invariants (controls, color, stairs, textures, Fire Lion, crowd, timeline labels).
+{
+  const ueRoot = 'engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack';
+  const ueBuild = read(`${ueRoot}/ThirdBeisHaMikdashEnginePack.Build.cs`);
+  const ueBoot = read(`${ueRoot}/Private/TempleExperienceBootstrap.cpp`);
+  const uePawnH = read(`${ueRoot}/Public/TempleExplorerPawn.h`);
+  const uePawnCpp = read(`${ueRoot}/Private/TempleExplorerPawn.cpp`);
+  const ueGlbH = read(`${ueRoot}/Private/TempleGlb.h`);
+  const ueGlbCpp = read(`${ueRoot}/Private/TempleGlb.cpp`);
+  const ueLoaderH = read(`${ueRoot}/Public/TemplePackLoader.h`);
+  const ueLoaderCpp = read(`${ueRoot}/Private/TemplePackLoader.cpp`);
+  const ueFxH = read(`${ueRoot}/Public/TemplePackFx.h`);
+  const ueFxCpp = read(`${ueRoot}/Private/TemplePackFx.cpp`);
+  const ueSlateCpp = read(`${ueRoot}/Private/TemplePackSlateOverlay.cpp`);
+
+  // 1. Physically accurate ozone Chappuis absorption (never 1.0f which absorbs red+green sunlight).
+  assert.match(ueBoot, /OtherAbsorptionScale\s*=\s*0\.001881f\s*;/, 'UE5 SkyAtmosphere ozone absorption must be 0.001881f');
+  assert.ok(!/OtherAbsorptionScale\s*=\s*1\.0f/.test(ueBoot), 'UE5 SkyAtmosphere must not restore 531x ozone absorption');
+
+  // 2. Wayland-safe viewport mouse capture, cursor delta, keyboard turning, and sub-stepped stair climbing.
+  assert.ok(
+    uePawnCpp.includes('DoesWidgetHaveMouseCapture') && uePawnCpp.includes('GetGameViewportWidget')
+      && uePawnCpp.includes('GetCursorPos') && uePawnCpp.includes('STemplePackOverlay')
+      && uePawnCpp.includes('EKeys::PageUp') && uePawnCpp.includes('EKeys::PageDown'),
+    'TempleExplorerPawn.cpp must exclude viewport capture, read Slate cursor pos, and bind keyboard turning',
+  );
+  assert.ok(
+    uePawnH.includes('StepUpMove') && uePawnCpp.includes('ATempleExplorerPawn::StepUpMove')
+      && uePawnCpp.includes('CanCharacterStepUpOn == ECB_No') && uePawnCpp.includes('WalkableSlope_Unwalkable'),
+    'TempleExplorerPawn must implement sub-stepped Walk-mode stair climbing respecting hard wall colliders',
+  );
+
+  // 3. Shipping-safe GLB texture & PBR hydration + matte altar/whitewash roughness.
+  assert.ok(ueBuild.includes('"ImageWrapper"'), 'Build.cs must depend on ImageWrapper for Shipping GLB texture decoding');
+  assert.ok(
+    ueGlbH.includes('FTempleGlbImage') && ueGlbH.includes('FTempleGlbMaterial')
+      && ueGlbCpp.includes('RawImages') && ueGlbCpp.includes('MeshMaterials')
+      && ueGlbCpp.includes('whitewash') && ueGlbCpp.includes('mizbeach'),
+    'TempleGlb must preserve embedded image bytes, mesh material slots, and matte altar/whitewash tuning',
+  );
+  assert.ok(
+    ueLoaderH.includes('FTempleLayerAssets') && ueLoaderH.includes('NeutralWhiteLinearTex')
+      && ueLoaderCpp.includes('bImportTextures = true') && ueLoaderCpp.includes('IImageWrapperModule')
+      && ueLoaderCpp.includes('NeutralFlatNormalTex') && ueLoaderCpp.includes('GetAllTextureParameterInfo')
+      && ueLoaderCpp.includes('LayerAssets.Remove(Path)') && ueLoaderCpp.includes('LayerAssets.Reset()'),
+    'TemplePackLoader must enable Interchange texture import and hydrate missing Shipping GLB textures cleanly',
+  );
+
+  // 4. Translucent HDR Fire Lion (ari-ravutz) + animated living crowd & standalone Kohanim/Levi'im figures.
+  assert.ok(
+    ueFxCpp.includes('ari-ravutz') && ueFxCpp.includes('FireStatues')
+      && ueFxH.includes('BindLivingPeople') && ueFxCpp.includes('UTemplePackFxComponent::BindLivingPeople')
+      && ueFxCpp.includes('AnimatePeople') && ueFxCpp.includes('MarkRenderStateDirty')
+      && ueLoaderCpp.includes('Effects->BindLivingPeople'),
+    'TemplePackFx must convert ari-ravutz into glowing HDR fire and animate instanced crowd + standalone figures',
+  );
+
+  // 5. Distinct Ezra vs Herod bottom timeline pills (pure Hebrew).
+  assert.ok(
+    ueSlateCpp.includes('Bayis Sheni · Ezra') && ueSlateCpp.includes('בית שני · עזרא')
+      && ueSlateCpp.includes('Bayis Sheni · Herod') && ueSlateCpp.includes('בית שני · הורדוס'),
+    'TemplePackSlateOverlay.cpp must distinguish Ezra vs Herod Bayis Sheni timeline pills',
+  );
+  assertPureHebrewValue('בית שני · עזרא', 'TemplePackSlateOverlay.cpp Ezra pill');
+  assertPureHebrewValue('בית שני · הורדוס', 'TemplePackSlateOverlay.cpp Herod pill');
+
+  console.log('  PASS  UE 5.9 Engine Pack invariants: color, drag/turn, stairs, GLB textures, matte altar, Fire Lion, crowd & timeline labels verified');
+}
 }
 
 main().catch((err) => {

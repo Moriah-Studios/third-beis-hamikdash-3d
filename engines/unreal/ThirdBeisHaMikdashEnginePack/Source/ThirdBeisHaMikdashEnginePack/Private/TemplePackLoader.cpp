@@ -18,17 +18,24 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "TextureResource.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Modules/ModuleManager.h"
 #include "InterchangeManager.h"
 #include "InterchangeSourceData.h"
 #include "InterchangeGenericAssetsPipeline.h"
 #include "InterchangeGenericMaterialPipeline.h"
 #include "InterchangeGenericMeshPipeline.h"
+#include "InterchangeGenericTexturePipeline.h"
 #include "Misc/Paths.h"
 #include "Runtime/Launch/Resources/Version.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
 #include <cstdio>
+#include <initializer_list>
 
 namespace
 {
@@ -137,6 +144,7 @@ ETempleCharacterMaterial ClassifyCharacterMaterial(const FString &RawName)
 }
 
 void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName,
+                                const TArray<FString> &SlotNames,
                                 TMap<UMaterialInterface *, UMaterialInstanceDynamic *> &MidCache)
 {
     if (!MeshComp || !MeshComp->GetStaticMesh())
@@ -161,7 +169,10 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
         if (!Mat)
             continue;
 
-        const ETempleCharacterMaterial Kind = ClassifyCharacterMaterial(Mat->GetName());
+        const FString EffectiveName = SlotNames.IsValidIndex(Slot) && !SlotNames[Slot].IsEmpty()
+            ? SlotNames[Slot]
+            : Mat->GetName();
+        const ETempleCharacterMaterial Kind = ClassifyCharacterMaterial(EffectiveName);
         if (Kind == ETempleCharacterMaterial::None)
             continue;
 
@@ -172,15 +183,19 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
         }
 
         bIsCharacterMesh = true;
-        if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
-        {
-            MeshComp->SetMaterial(Slot, *Existing);
-            continue;
-        }
-        UMaterialInstanceDynamic *MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
+        UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
         if (!MID)
-            continue;
-        MidCache.Add(Mat, MID);
+        {
+            if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
+            {
+                MeshComp->SetMaterial(Slot, *Existing);
+                continue;
+            }
+            MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
+            if (!MID)
+                continue;
+            MidCache.Add(Mat, MID);
+        }
 
         switch (Kind)
         {
@@ -252,6 +267,7 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
 }
 
 void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString &NodeName,
+                                   const TArray<FString> &SlotNames,
                                    TMap<UMaterialInterface *, UMaterialInstanceDynamic *> &MidCache)
 {
     if (!MeshComp || !MeshComp->GetStaticMesh())
@@ -264,24 +280,29 @@ void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString
         UMaterialInterface *Mat = MeshComp->GetMaterial(Slot);
         if (!Mat)
             continue;
-        const FString LowerMat = Mat->GetName().ToLower();
+        const FString EffectiveName = SlotNames.IsValidIndex(Slot) && !SlotNames[Slot].IsEmpty()
+            ? SlotNames[Slot]
+            : Mat->GetName();
+        const FString LowerMat = EffectiveName.ToLower();
         const bool bGoldFloor = LowerMat.Contains(TEXT("infloor")) || LowerMat.Contains(TEXT("goldfloor")) ||
                                 LowerMat.Contains(TEXT("sanctuary-floor")) || LowerNode.Contains(TEXT("sanctuary-floor"));
         const bool bWetStone = LowerMat.Contains(TEXT("wet-stone")) || LowerMat.Contains(TEXT("wet_stone")) ||
                                LowerMat.Contains(TEXT("kiyor-basin")) || LowerMat.Contains(TEXT("stream-edge"));
         if (!bGoldFloor && !bWetStone)
             continue;
-        if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
-        {
-            MeshComp->SetMaterial(Slot, *Existing);
-            continue;
-        }
         UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
         if (!MID)
+        {
+            if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
+            {
+                MeshComp->SetMaterial(Slot, *Existing);
+                continue;
+            }
             MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
-        if (!MID)
-            continue;
-        MidCache.Add(Mat, MID);
+            if (!MID)
+                continue;
+            MidCache.Add(Mat, MID);
+        }
         if (bGoldFloor)
         {
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.96f);
@@ -301,6 +322,7 @@ void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString
 }
 
 void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName,
+                                     const TArray<FString> &SlotNames,
                                      TMap<UMaterialInterface *, UMaterialInstanceDynamic *> &MidCache)
 {
     if (!MeshComp || !MeshComp->GetStaticMesh())
@@ -309,7 +331,8 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
     const FString LowerNode = NodeName.ToLower();
     const bool bIsDecalOrFx = LowerNode.Contains(TEXT("contact-shadow")) || LowerNode.Contains(TEXT("ao-disc")) ||
                               LowerNode.Contains(TEXT("sunbeam")) || LowerNode.Contains(TEXT("halo")) ||
-                              LowerNode.Contains(TEXT("smoke")) || LowerNode.Contains(TEXT("flame"));
+                              LowerNode.Contains(TEXT("smoke")) || LowerNode.Contains(TEXT("flame")) ||
+                              LowerNode.Contains(TEXT("ari-ravutz"));
     if (!bIsDecalOrFx)
     {
         // Ensure every solid architectural surface participates in Lumen GI surface cache & contact shadows.
@@ -324,16 +347,19 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
         UMaterialInterface *Mat = MeshComp->GetMaterial(Slot);
         if (!Mat)
             continue;
-        const FString LowerMat = Mat->GetName().ToLower();
+        const FString EffectiveName = SlotNames.IsValidIndex(Slot) && !SlotNames[Slot].IsEmpty()
+            ? SlotNames[Slot]
+            : Mat->GetName();
+        const FString LowerMat = EffectiveName.ToLower();
         // Skip materials already tuned by TuneCharacterMeshMaterials or TuneSanctuaryFloorAndWetStone.
-        if (ClassifyCharacterMaterial(Mat->GetName()) != ETempleCharacterMaterial::None)
+        if (ClassifyCharacterMaterial(EffectiveName) != ETempleCharacterMaterial::None)
             continue;
         if (LowerMat.Contains(TEXT("infloor")) || LowerMat.Contains(TEXT("goldfloor")) ||
             LowerMat.Contains(TEXT("sanctuary-floor")) || LowerMat.Contains(TEXT("wet-stone")) ||
-            LowerMat.Contains(TEXT("wet_stone")))
+            LowerMat.Contains(TEXT("wet_stone")) || LowerMat.Contains(TEXT("ari-ravutz")))
             continue;
 
-        enum class EArchMat : uint8 { None, ParochesWool, Gold, BronzeSilver, HonedMarble, AshlarStone, CedarWood };
+        enum class EArchMat : uint8 { None, ParochesWool, Gold, BronzeSilver, HonedMarble, AshlarStone, MattePlaster, CedarWood };
         EArchMat Kind = EArchMat::None;
 
         // Paroches & Yerios must stay strictly matte four-yarn wool with zero metallic sheen (CONSTITUTION Art. II).
@@ -354,25 +380,37 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
         else if (LowerMat.Contains(TEXT("cedar")) || LowerMat.Contains(TEXT("coffer")) ||
                  LowerMat.Contains(TEXT("timber")) || LowerMat.Contains(TEXT("wood")))
             Kind = EArchMat::CedarWood;
+        else if (LowerMat.Contains(TEXT("whitewash")) || LowerMat.Contains(TEXT("plaster")) ||
+                 LowerMat.Contains(TEXT("soot")) || LowerMat.Contains(TEXT("tapuach")) ||
+                 HasMaterialToken(LowerMat, TEXT("ash")) || HasMaterialToken(LowerMat, TEXT("ashes")) ||
+                 LowerMat.Contains(TEXT("hearth")))
+            Kind = EArchMat::MattePlaster;
         else if (LowerMat.Contains(TEXT("limestone")) || LowerMat.Contains(TEXT("ashlar")) ||
                  LowerMat.Contains(TEXT("masonry")) || LowerMat.Contains(TEXT("judean")) ||
-                 LowerMat.Contains(TEXT("stone")) || LowerMat.Contains(TEXT("bedrock")))
+                 LowerMat.Contains(TEXT("stone")) || LowerMat.Contains(TEXT("bedrock")) ||
+                 LowerMat.Contains(TEXT("altar")) || LowerMat.Contains(TEXT("mizbeach")) ||
+                 LowerMat.Contains(TEXT("pavement")) || LowerMat.Contains(TEXT("courtyard")) ||
+                 LowerMat.Contains(TEXT("stair")) || LowerMat.Contains(TEXT("step")) ||
+                 LowerMat.Contains(TEXT("ramp")) || LowerMat.Contains(TEXT("wall")) ||
+                 LowerMat.Contains(TEXT("facade")) || HasMaterialToken(LowerMat, TEXT("sid")))
             Kind = EArchMat::AshlarStone;
 
         if (Kind == EArchMat::None)
             continue;
 
-        if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
-        {
-            MeshComp->SetMaterial(Slot, *Existing);
-            continue;
-        }
         UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
         if (!MID)
+        {
+            if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
+            {
+                MeshComp->SetMaterial(Slot, *Existing);
+                continue;
+            }
             MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
-        if (!MID)
-            continue;
-        MidCache.Add(Mat, MID);
+            if (!MID)
+                continue;
+            MidCache.Add(Mat, MID);
+        }
 
         auto SetPbr = [MID](float Metal, float Rough) {
             MID->SetScalarParameterValue(TEXT("Metallic"), Metal);
@@ -410,9 +448,14 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
             SetPbr(0.0f, 0.62f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.38f);
             break;
+        case EArchMat::MattePlaster:
+            SetPbr(0.0f, 0.94f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.22f);
+            MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
+            break;
         case EArchMat::AshlarStone:
-            SetPbr(0.0f, 0.78f);
-            MID->SetScalarParameterValue(TEXT("Specular"), 0.34f);
+            SetPbr(0.0f, 0.85f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.26f);
             MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
             break;
         default:
@@ -544,6 +587,7 @@ void ATemplePackLoader::RemoveLayer(const FString &Path)
 {
     auto Survey = SurveyLayers.FindRef(Path).Get();
     SurveyLayers.Remove(Path);
+    LayerAssets.Remove(Path);
     auto Main = MountedLayers.FindRef(Path).Get();
     MountedLayers.Remove(Path);
     Pending.Remove(Path);
@@ -609,6 +653,7 @@ void ATemplePackLoader::UnloadPack()
     for (auto &Path : Paths)
         RemoveLayer(Path);
     Originals.Reset();
+    LayerAssets.Reset();
     Anchors.Reset();
     ActiveRules.Reset();
     Wanted.Reset();
@@ -685,7 +730,11 @@ void ATemplePackLoader::CommitLayers()
     Effects = Part<UTemplePackFxComponent>(Main->GetOwner(), Main);
     Effects->Build(ActiveEra, Anchors, Pack.WaterPath, Pack.Assembly.BaseAmahMeters, RootComponent);
     for (const auto &Path : Wanted)
-        Effects->BindWater(MountedLayers.FindChecked(Path).Get());
+    {
+        USceneComponent *LayerComp = MountedLayers.FindChecked(Path).Get();
+        Effects->BindWater(LayerComp);
+        Effects->BindLivingPeople(LayerComp);
+    }
     // Do not let the bootstrap add opaque placeholder shapes over native effects.
     if (auto Host = Cast<ATempleExperienceBootstrap>(UGameplayStatics::GetActorOfClass(
         this, ATempleExperienceBootstrap::StaticClass())))
@@ -856,6 +905,11 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         {
             AssetsPipeline->MaterialPipeline->bImportMaterials = true;
             AssetsPipeline->MaterialPipeline->MaterialImport = EInterchangeMaterialImportOption::ImportAsMaterialInstances;
+            if (!AssetsPipeline->MaterialPipeline->TexturePipeline)
+                AssetsPipeline->MaterialPipeline->TexturePipeline = NewObject<UInterchangeGenericTexturePipeline>(
+                    AssetsPipeline->MaterialPipeline, UInterchangeGenericTexturePipeline::StaticClass(), TEXT("TexturePipeline"));
+            if (AssetsPipeline->MaterialPipeline->TexturePipeline)
+                AssetsPipeline->MaterialPipeline->TexturePipeline->bImportTextures = true;
             if (GltfTemplate && GltfTemplate->MaterialPipeline)
             {
                 if (FProperty *ParentProp = FindFProperty<FProperty>(
@@ -962,6 +1016,334 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 TCHAR_TO_UTF8(*Path), MissingCount, File->MeshCount, TCHAR_TO_UTF8(*MissingSample));
             std::fflush(stderr);
         }
+        // Shipping-safe GLB texture & PBR hydration (bypasses Interchange Shipping texture-drop bugs).
+        auto MakeSolidTex = [](UObject *Outer, uint8 B, uint8 G, uint8 R, uint8 A, bool bSRGB, TextureCompressionSettings Comp) -> UTexture2D *
+        {
+            UTexture2D *Tex = UTexture2D::CreateTransient(1, 1, PF_B8G8R8A8);
+            if (!Tex)
+                return nullptr;
+            Tex->Rename(nullptr, Outer);
+            Tex->NeverStream = true;
+            Tex->SRGB = bSRGB;
+            Tex->CompressionSettings = Comp;
+            Tex->Filter = TF_Nearest;
+            Tex->AddressX = TA_Wrap;
+            Tex->AddressY = TA_Wrap;
+            if (FTexturePlatformData *PD = Tex->GetPlatformData())
+            {
+                if (PD->Mips.IsEmpty())
+                {
+                    FTexture2DMipMap *Mip0 = new FTexture2DMipMap();
+                    Mip0->SizeX = 1;
+                    Mip0->SizeY = 1;
+                    PD->Mips.Add(Mip0);
+                }
+                FTexture2DMipMap &Mip = PD->Mips[0];
+                Mip.BulkData.Lock(LOCK_READ_WRITE);
+                uint8 *Dst = static_cast<uint8 *>(Mip.BulkData.Realloc(4));
+                Dst[0] = B;
+                Dst[1] = G;
+                Dst[2] = R;
+                Dst[3] = A;
+                Mip.BulkData.Unlock();
+            }
+            Tex->UpdateResource();
+            return Tex;
+        };
+        if (!Self->NeutralWhiteLinearTex)
+            Self->NeutralWhiteLinearTex = MakeSolidTex(Self, 255, 255, 255, 255, false, TC_Masks);
+        if (!Self->NeutralFlatNormalTex)
+            Self->NeutralFlatNormalTex = MakeSolidTex(Self, 255, 128, 128, 255, false, TC_Normalmap);
+
+        FTempleLayerAssets &Assets = Self->LayerAssets.FindOrAdd(Path);
+        TMap<int32, UTexture2D *> DecodedTexCache;
+        TMap<int32, UMaterialInstanceDynamic *> HydratedMatCache;
+        IImageWrapperModule &ImageWrapperMod = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+
+        auto DecodeGlbTexture = [&](int32 ImgIdx, uint8 UsageTag, bool bClampS, bool bClampT) -> UTexture2D *
+        {
+            if (!File->RawImages.IsValidIndex(ImgIdx) || File->RawImages[ImgIdx].Compressed.IsEmpty())
+                return nullptr;
+            const int32 CacheKey = (ImgIdx << 2) | (UsageTag & 3);
+            if (UTexture2D **Found = DecodedTexCache.Find(CacheKey))
+                return *Found;
+            const FTempleGlbImage &Img = File->RawImages[ImgIdx];
+            const EImageFormat ImgFmt = Img.bPng ? EImageFormat::PNG : EImageFormat::JPEG;
+            TSharedPtr<IImageWrapper> Wrapper = ImageWrapperMod.CreateImageWrapper(ImgFmt);
+            if (!Wrapper.IsValid() || !Wrapper->SetCompressed(Img.Compressed.GetData(), Img.Compressed.Num()))
+            {
+                DecodedTexCache.Add(CacheKey, nullptr);
+                return nullptr;
+            }
+            TArray64<uint8> RawBGRA;
+            if (!Wrapper->GetRaw(ERGBFormat::BGRA, 8, RawBGRA))
+            {
+                DecodedTexCache.Add(CacheKey, nullptr);
+                return nullptr;
+            }
+            const int32 W = Wrapper->GetWidth();
+            const int32 H = Wrapper->GetHeight();
+            if (W <= 0 || H <= 0 || RawBGRA.Num() < int64(W) * int64(H) * 4)
+            {
+                DecodedTexCache.Add(CacheKey, nullptr);
+                return nullptr;
+            }
+            const bool bNormal = (UsageTag == 2);
+            const bool bSRGB = (UsageTag == 0);
+            if (bNormal)
+            {
+                // Flip green channel (OpenGL +Y -> DirectX -Y normal convention in UE5).
+                const int64 PixelCount = int64(W) * int64(H);
+                for (int64 P = 0; P < PixelCount; ++P)
+                    RawBGRA[P * 4 + 1] = uint8(255 - RawBGRA[P * 4 + 1]);
+            }
+            UTexture2D *Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
+            if (!Tex || !Tex->GetPlatformData())
+            {
+                DecodedTexCache.Add(CacheKey, nullptr);
+                return nullptr;
+            }
+            Tex->Rename(nullptr, Self);
+            Tex->NeverStream = true;
+            Tex->SRGB = bSRGB;
+            Tex->CompressionSettings = bNormal ? TC_Normalmap : (bSRGB ? TC_Default : TC_Masks);
+            Tex->LODGroup = TEXTUREGROUP_World;
+            Tex->Filter = TF_Trilinear;
+            Tex->AddressX = bClampS ? TA_Clamp : TA_Wrap;
+            Tex->AddressY = bClampT ? TA_Clamp : TA_Wrap;
+
+            FTexturePlatformData *PD = Tex->GetPlatformData();
+            if (PD->Mips.IsEmpty())
+            {
+                FTexture2DMipMap *Mip0 = new FTexture2DMipMap();
+                Mip0->SizeX = W;
+                Mip0->SizeY = H;
+                PD->Mips.Add(Mip0);
+            }
+            {
+                FTexture2DMipMap &Mip0 = PD->Mips[0];
+                Mip0.SizeX = W;
+                Mip0.SizeY = H;
+                const int64 Bytes0 = int64(W) * int64(H) * 4;
+                Mip0.BulkData.Lock(LOCK_READ_WRITE);
+                void *Dst0 = Mip0.BulkData.Realloc(Bytes0);
+                FMemory::Memcpy(Dst0, RawBGRA.GetData(), Bytes0);
+                Mip0.BulkData.Unlock();
+            }
+
+            // Generate box-filtered mipmaps down to 1x1 so distant stone/marble never shimmers.
+            TArray<uint8> PrevMip;
+            PrevMip.Append(RawBGRA.GetData(), W * H * 4);
+            int32 PrevW = W;
+            int32 PrevH = H;
+            for (int32 MipLevel = 1; MipLevel < 12 && (PrevW > 1 || PrevH > 1); ++MipLevel)
+            {
+                const int32 CurW = FMath::Max(1, PrevW >> 1);
+                const int32 CurH = FMath::Max(1, PrevH >> 1);
+                TArray<uint8> CurMip;
+                CurMip.SetNumUninitialized(CurW * CurH * 4);
+                for (int32 Y = 0; Y < CurH; ++Y)
+                {
+                    const int32 Y0 = FMath::Min(PrevH - 1, Y * 2);
+                    const int32 Y1 = FMath::Min(PrevH - 1, Y * 2 + 1);
+                    for (int32 X = 0; X < CurW; ++X)
+                    {
+                        const int32 X0 = FMath::Min(PrevW - 1, X * 2);
+                        const int32 X1 = FMath::Min(PrevW - 1, X * 2 + 1);
+                        const int32 Idx[4] = {
+                            (Y0 * PrevW + X0) * 4,
+                            (Y0 * PrevW + X1) * 4,
+                            (Y1 * PrevW + X0) * 4,
+                            (Y1 * PrevW + X1) * 4
+                        };
+                        const int32 DstIdx = (Y * CurW + X) * 4;
+                        if (bNormal)
+                        {
+                            float NX = 0.f, NY = 0.f, NZ = 0.f;
+                            for (int32 K = 0; K < 4; ++K)
+                            {
+                                NX += (float(PrevMip[Idx[K] + 2]) / 127.5f) - 1.f;
+                                NY += (float(PrevMip[Idx[K] + 1]) / 127.5f) - 1.f;
+                                NZ += (float(PrevMip[Idx[K] + 0]) / 127.5f) - 1.f;
+                            }
+                            const float Len = FMath::Sqrt(NX * NX + NY * NY + NZ * NZ);
+                            if (Len > 1e-5f) { NX /= Len; NY /= Len; NZ /= Len; }
+                            else { NX = 0.f; NY = 0.f; NZ = 1.f; }
+                            CurMip[DstIdx + 2] = uint8(FMath::Clamp(FMath::RoundToInt((NX * 0.5f + 0.5f) * 255.f), 0, 255));
+                            CurMip[DstIdx + 1] = uint8(FMath::Clamp(FMath::RoundToInt((NY * 0.5f + 0.5f) * 255.f), 0, 255));
+                            CurMip[DstIdx + 0] = uint8(FMath::Clamp(FMath::RoundToInt((NZ * 0.5f + 0.5f) * 255.f), 0, 255));
+                            CurMip[DstIdx + 3] = 255;
+                        }
+                        else
+                        {
+                            for (int32 C = 0; C < 4; ++C)
+                            {
+                                const int32 Sum = PrevMip[Idx[0] + C] + PrevMip[Idx[1] + C]
+                                    + PrevMip[Idx[2] + C] + PrevMip[Idx[3] + C];
+                                CurMip[DstIdx + C] = uint8((Sum + 2) >> 2);
+                            }
+                        }
+                    }
+                }
+                FTexture2DMipMap *NewMip = new FTexture2DMipMap();
+                NewMip->SizeX = CurW;
+                NewMip->SizeY = CurH;
+                NewMip->BulkData.Lock(LOCK_READ_WRITE);
+                void *DstM = NewMip->BulkData.Realloc(CurMip.Num());
+                FMemory::Memcpy(DstM, CurMip.GetData(), CurMip.Num());
+                NewMip->BulkData.Unlock();
+                PD->Mips.Add(NewMip);
+                PrevMip = MoveTemp(CurMip);
+                PrevW = CurW;
+                PrevH = CurH;
+            }
+            Tex->UpdateResource();
+            Assets.Textures.Add(Tex);
+            DecodedTexCache.Add(CacheKey, Tex);
+            return Tex;
+        };
+
+        struct FGlTfParamMap
+        {
+            FName BaseColorTex, NormalTex, MRTex, OccTex, EmissiveTex;
+            FName MetallicScalar, RoughnessScalar, NormalScaleScalar, OccStrengthScalar, AlphaCutoffScalar;
+            FName BaseColorVec, EmissiveVec, BaseColorTilingVec;
+        };
+        static TMap<FString, FGlTfParamMap> CachedParamMaps;
+        auto GetParamMap = [&](UMaterialInterface *Parent) -> const FGlTfParamMap &
+        {
+            const FString Key = Parent->GetPathName();
+            if (const FGlTfParamMap *Existing = CachedParamMaps.Find(Key))
+                return *Existing;
+            FGlTfParamMap Map;
+            TArray<FMaterialParameterInfo> TexInfos, ScalInfos, VecInfos;
+            TArray<FGuid> Ids;
+            Parent->GetAllTextureParameterInfo(TexInfos, Ids);
+            Parent->GetAllScalarParameterInfo(ScalInfos, Ids);
+            Parent->GetAllVectorParameterInfo(VecInfos, Ids);
+            auto PickTex = [&](const TCHAR *Exact, std::initializer_list<const TCHAR *> Alts) -> FName {
+                for (const auto &I : TexInfos)
+                    if (I.Name.ToString().Equals(Exact, ESearchCase::IgnoreCase))
+                        return I.Name;
+                for (const auto &I : TexInfos)
+                {
+                    const FString Low = I.Name.ToString().ToLower();
+                    for (const TCHAR *Alt : Alts)
+                        if (Low.Contains(Alt))
+                            return I.Name;
+                }
+                return FName(Exact);
+            };
+            auto PickScalar = [&](const TCHAR *Exact, const TCHAR *Alt) -> FName {
+                for (const auto &I : ScalInfos)
+                    if (I.Name.ToString().Equals(Exact, ESearchCase::IgnoreCase))
+                        return I.Name;
+                if (Alt)
+                    for (const auto &I : ScalInfos)
+                        if (I.Name.ToString().Equals(Alt, ESearchCase::IgnoreCase))
+                            return I.Name;
+                return FName(Exact);
+            };
+            auto PickVec = [&](const TCHAR *Exact, const TCHAR *Alt) -> FName {
+                for (const auto &I : VecInfos)
+                    if (I.Name.ToString().Equals(Exact, ESearchCase::IgnoreCase))
+                        return I.Name;
+                if (Alt)
+                    for (const auto &I : VecInfos)
+                        if (I.Name.ToString().Equals(Alt, ESearchCase::IgnoreCase))
+                            return I.Name;
+                return FName(Exact);
+            };
+            Map.BaseColorTex = PickTex(TEXT("BaseColorTexture"), {TEXT("basecolor"), TEXT("albedo"), TEXT("diffuse")});
+            Map.NormalTex = PickTex(TEXT("NormalTexture"), {TEXT("normal")});
+            Map.MRTex = PickTex(TEXT("MetallicRoughnessTexture"), {TEXT("metallicroughness"), TEXT("roughnessmetallic")});
+            Map.OccTex = PickTex(TEXT("OcclusionTexture"), {TEXT("occlusion")});
+            Map.EmissiveTex = PickTex(TEXT("EmissiveTexture"), {TEXT("emissive")});
+            Map.MetallicScalar = PickScalar(TEXT("MetallicFactor"), TEXT("Metallic"));
+            Map.RoughnessScalar = PickScalar(TEXT("RoughnessFactor"), TEXT("Roughness"));
+            Map.NormalScaleScalar = PickScalar(TEXT("NormalScale"), nullptr);
+            Map.OccStrengthScalar = PickScalar(TEXT("OcclusionStrength"), nullptr);
+            Map.AlphaCutoffScalar = PickScalar(TEXT("AlphaCutoff"), nullptr);
+            Map.BaseColorVec = PickVec(TEXT("BaseColorFactor"), TEXT("BaseColor"));
+            Map.EmissiveVec = PickVec(TEXT("EmissiveFactor"), TEXT("EmissiveColor"));
+            for (const auto &I : VecInfos)
+            {
+                const FString Low = I.Name.ToString().ToLower();
+                if (Low.Contains(TEXT("basecolor")) && (Low.Contains(TEXT("tiling")) || Low.Contains(TEXT("transform")) || Low.Contains(TEXT("scale"))))
+                {
+                    Map.BaseColorTilingVec = I.Name;
+                    break;
+                }
+            }
+            if (CachedParamMaps.IsEmpty())
+            {
+                FString TexNames, ScalNames, VecNames;
+                for (const auto &I : TexInfos) TexNames += (TexNames.IsEmpty() ? TEXT("") : TEXT(",")) + I.Name.ToString();
+                for (const auto &I : ScalInfos) ScalNames += (ScalNames.IsEmpty() ? TEXT("") : TEXT(",")) + I.Name.ToString();
+                for (const auto &I : VecInfos) VecNames += (VecNames.IsEmpty() ? TEXT("") : TEXT(",")) + I.Name.ToString();
+                std::fprintf(stderr, "TemplePack: Parent %s params tex=[%s] scalar=[%s] vec=[%s]\n",
+                    TCHAR_TO_UTF8(*Key), TCHAR_TO_UTF8(*TexNames), TCHAR_TO_UTF8(*ScalNames), TCHAR_TO_UTF8(*VecNames));
+                std::fflush(stderr);
+            }
+            return CachedParamMaps.Add(Key, Map);
+        };
+
+        auto PickParentMaterial = [](const FTempleGlbMaterial &GM) -> UMaterialInterface *
+        {
+            const bool bBlend = GM.AlphaMode == TEXT("BLEND");
+            const bool bMask = GM.AlphaMode == TEXT("MASK");
+            const TCHAR *ObjPath = nullptr;
+            if (GM.bUnlit)
+            {
+                if (bBlend)
+                    ObjPath = GM.bDoubleSided
+                        ? TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Blend_DS.MI_Unlit_Blend_DS")
+                        : TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Blend.MI_Unlit_Blend");
+                else if (bMask)
+                    ObjPath = GM.bDoubleSided
+                        ? TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Mask_DS.MI_Unlit_Mask_DS")
+                        : TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Mask.MI_Unlit_Mask");
+                else
+                    ObjPath = GM.bDoubleSided
+                        ? TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Opaque_DS.MI_Unlit_Opaque_DS")
+                        : TEXT("/InterchangeAssets/gltf/M_Unlit.M_Unlit");
+            }
+            else if (bBlend)
+            {
+                ObjPath = GM.bDoubleSided
+                    ? TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Blend_DS.MI_Default_Blend_DS")
+                    : TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Blend.MI_Default_Blend");
+            }
+            else if (bMask)
+            {
+                ObjPath = GM.bDoubleSided
+                    ? TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Mask_DS.MI_Default_Mask_DS")
+                    : TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Mask.MI_Default_Mask");
+            }
+            else
+            {
+                ObjPath = GM.bDoubleSided
+                    ? TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Opaque_DS.MI_Default_Opaque_DS")
+                    : TEXT("/InterchangeAssets/gltf/M_Default.M_Default");
+            }
+            UMaterialInterface *Loaded = LoadObject<UMaterialInterface>(nullptr, ObjPath);
+            if (!Loaded)
+                Loaded = LoadObject<UMaterialInterface>(nullptr, TEXT("/InterchangeAssets/gltf/M_Default.M_Default"));
+            return Loaded;
+        };
+
+        auto IsMissingUserTex = [](UMaterialInterface *Mat, const FName &ParamName) -> bool
+        {
+            if (!Mat)
+                return true;
+            UTexture *Bound = nullptr;
+            if (!Mat->GetTextureParameterValue(FMaterialParameterInfo(ParamName), Bound) || !Bound)
+                return true;
+            const FString PathName = Bound->GetPathName();
+            return PathName.StartsWith(TEXT("/InterchangeAssets/")) || PathName.StartsWith(TEXT("/Engine/"));
+        };
+
+        int32 HydratedCount = 0;
         TMap<UMaterialInterface *, UMaterialInstanceDynamic *> MidCache;
         TArray<USceneComponent *> Nodes;
         for (auto &N : File->Nodes)
@@ -992,10 +1374,102 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                     M->SetStaticMesh(SM);
                     M->SetCanEverAffectNavigation(false);
                 }
-                TuneCharacterMeshMaterials(M, N.Name, MidCache);
-                TuneSanctuaryFloorAndWetStone(M, N.Name, MidCache);
-                TuneTempleArchitectureMaterials(M, N.Name, MidCache);
+
+                TArray<FString> SlotNames;
+                const int32 NumSlots = M->GetNumMaterials();
+                SlotNames.SetNum(NumSlots);
+                if (File->MeshMaterials.IsValidIndex(N.Mesh))
+                {
+                    const TArray<int32> &MeshMats = File->MeshMaterials[N.Mesh];
+                    for (int32 Slot = 0; Slot < NumSlots; ++Slot)
+                    {
+                        if (!MeshMats.IsValidIndex(Slot))
+                            continue;
+                        const int32 GlbMatIdx = MeshMats[Slot];
+                        if (!File->Materials.IsValidIndex(GlbMatIdx))
+                            continue;
+                        const FTempleGlbMaterial &GM = File->Materials[GlbMatIdx];
+                        SlotNames[Slot] = GM.Name;
+                        UMaterialInterface *CurMat = M->GetMaterial(Slot);
+                        const bool bHasDeclaredTex = GM.BaseColorImage != INDEX_NONE
+                            || GM.NormalImage != INDEX_NONE
+                            || GM.MetallicRoughnessImage != INDEX_NONE
+                            || GM.OcclusionImage != INDEX_NONE
+                            || GM.EmissiveImage != INDEX_NONE;
+                        bool bNeedsHydration = (TexCount == 0 && (bHasDeclaredTex || GM.RoughnessFactor >= 0.7f));
+                        if (!bNeedsHydration && bHasDeclaredTex)
+                        {
+                            if ((GM.BaseColorImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("BaseColorTexture")))
+                                || (GM.NormalImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("NormalTexture")))
+                                || (GM.MetallicRoughnessImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("MetallicRoughnessTexture")))
+                                || (GM.OcclusionImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("OcclusionTexture")))
+                                || (GM.EmissiveImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("EmissiveTexture"))))
+                                bNeedsHydration = true;
+                        }
+                        if (!bNeedsHydration)
+                            continue;
+                        if (UMaterialInstanceDynamic **CachedMid = HydratedMatCache.Find(GlbMatIdx))
+                        {
+                            M->SetMaterial(Slot, *CachedMid);
+                            continue;
+                        }
+                        UMaterialInterface *ParentMat = PickParentMaterial(GM);
+                        if (!ParentMat)
+                            continue;
+                        UMaterialInstanceDynamic *MID = UMaterialInstanceDynamic::Create(ParentMat, Self);
+                        if (!MID)
+                            continue;
+                        const FGlTfParamMap &PM = GetParamMap(ParentMat);
+                        if (UTexture2D *BaseTex = DecodeGlbTexture(GM.BaseColorImage, 0, GM.BaseClampS, GM.BaseClampT))
+                            MID->SetTextureParameterValue(PM.BaseColorTex, BaseTex);
+                        if (UTexture2D *NormTex = DecodeGlbTexture(GM.NormalImage, 2, GM.NormalClampS, GM.NormalClampT))
+                            MID->SetTextureParameterValue(PM.NormalTex, NormTex);
+                        else if (Self->NeutralFlatNormalTex)
+                            MID->SetTextureParameterValue(PM.NormalTex, Self->NeutralFlatNormalTex);
+                        if (UTexture2D *MRTex = DecodeGlbTexture(GM.MetallicRoughnessImage, 1, GM.MRClampS, GM.MRClampT))
+                            MID->SetTextureParameterValue(PM.MRTex, MRTex);
+                        else if (Self->NeutralWhiteLinearTex)
+                            MID->SetTextureParameterValue(PM.MRTex, Self->NeutralWhiteLinearTex);
+                        if (UTexture2D *OccTex = DecodeGlbTexture(GM.OcclusionImage, 1, GM.OccClampS, GM.OccClampT))
+                            MID->SetTextureParameterValue(PM.OccTex, OccTex);
+                        else if (Self->NeutralWhiteLinearTex)
+                            MID->SetTextureParameterValue(PM.OccTex, Self->NeutralWhiteLinearTex);
+                        if (UTexture2D *EmTex = DecodeGlbTexture(GM.EmissiveImage, 0, GM.EmissiveClampS, GM.EmissiveClampT))
+                            MID->SetTextureParameterValue(PM.EmissiveTex, EmTex);
+
+                        MID->SetVectorParameterValue(PM.BaseColorVec, GM.BaseColorFactor);
+                        MID->SetVectorParameterValue(PM.EmissiveVec, GM.EmissiveFactor);
+                        MID->SetScalarParameterValue(PM.MetallicScalar, GM.MetallicFactor);
+                        MID->SetScalarParameterValue(PM.RoughnessScalar, GM.RoughnessFactor);
+                        MID->SetScalarParameterValue(PM.NormalScaleScalar, GM.NormalScale);
+                        MID->SetScalarParameterValue(PM.OccStrengthScalar, GM.OcclusionStrength);
+                        if (GM.AlphaMode == TEXT("MASK"))
+                            MID->SetScalarParameterValue(PM.AlphaCutoffScalar, GM.AlphaCutoff);
+                        if (!PM.BaseColorTilingVec.IsNone()
+                            && (!FMath::IsNearlyEqual(GM.BaseUvScale.X, 1.f) || !FMath::IsNearlyEqual(GM.BaseUvScale.Y, 1.f)
+                                || !FMath::IsNearlyEqual(GM.BaseUvOffset.X, 0.f) || !FMath::IsNearlyEqual(GM.BaseUvOffset.Y, 0.f)))
+                            MID->SetVectorParameterValue(PM.BaseColorTilingVec,
+                                FLinearColor(GM.BaseUvScale.X, GM.BaseUvScale.Y, GM.BaseUvOffset.X, GM.BaseUvOffset.Y));
+                        // Set standard parameter aliases too so both M_Default and MI_Default_* pick them up.
+                        MID->SetScalarParameterValue(TEXT("Metallic"), GM.MetallicFactor);
+                        MID->SetScalarParameterValue(TEXT("Roughness"), GM.RoughnessFactor);
+                        Assets.Materials.Add(MID);
+                        HydratedMatCache.Add(GlbMatIdx, MID);
+                        M->SetMaterial(Slot, MID);
+                        ++HydratedCount;
+                    }
+                }
+                TuneCharacterMeshMaterials(M, N.Name, SlotNames, MidCache);
+                TuneSanctuaryFloorAndWetStone(M, N.Name, SlotNames, MidCache);
+                TuneTempleArchitectureMaterials(M, N.Name, SlotNames, MidCache);
             }
+        }
+        File->RawImages.Empty();
+        if (HydratedCount > 0 || Assets.Textures.Num() > 0)
+        {
+            std::fprintf(stderr, "TemplePack: Hydrated %s (mats=%d, decodedTex=%d, interchangeTex=%d)\n",
+                TCHAR_TO_UTF8(*Path), HydratedCount, Assets.Textures.Num(), TexCount);
+            std::fflush(stderr);
         }
         for (int I = 0; I < Nodes.Num(); ++I)
         {

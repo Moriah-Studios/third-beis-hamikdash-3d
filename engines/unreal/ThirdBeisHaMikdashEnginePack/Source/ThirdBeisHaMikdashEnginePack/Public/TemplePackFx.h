@@ -10,6 +10,7 @@ class UPointLightComponent;
 class UProceduralMeshComponent;
 class UTexture2D;
 class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 struct FTempleVfxAnchor;
 
 /** Geometry is local to the scaled Temple branch, except surveyed water. */
@@ -20,6 +21,7 @@ class THIRDBEISHAMIKDASHENGINEPACK_API UTemplePackFxComponent : public USceneCom
 public:
     UTemplePackFxComponent();
     void BindWater(USceneComponent *Root);
+    void BindLivingPeople(USceneComponent *Root);
     void Build(const FString &Era, const TArray<FTempleVfxAnchor> &Anchors,
                const TArray<FVector> &Path, double AmahMeters, USceneComponent *SurveyRoot);
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction *Function) override;
@@ -68,10 +70,53 @@ private:
         FVector Rest;
         double Phase;
     };
+    struct FFireStatue
+    {
+        TWeakObjectPtr<UStaticMeshComponent> Mesh;
+        TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+        FVector RestScale = FVector::OneVector;
+        bool bCore = false;
+        double Phase = 0.;
+    };
+    enum class EPersonPartRole : uint8 { Body, Head, Arm, Foot, Prop };
+    struct FPersonPartRef
+    {
+        TWeakObjectPtr<UInstancedStaticMeshComponent> Ism;
+        int32 InstanceIndex = INDEX_NONE;
+        FVector LocalOffset = FVector::ZeroVector;
+        FQuat LocalRot = FQuat::Identity;
+        FVector RestScale = FVector::OneVector;
+        EPersonPartRole Role = EPersonPartRole::Body;
+        float SideSign = 0.f;
+    };
+    struct FPersonCluster
+    {
+        FVector Pivot = FVector::ZeroVector;
+        float BaseYawRad = 0.f;
+        double Phase = 0.;
+        bool bSeated = false;
+        bool bStroller = false;
+        FVector WalkAxis = FVector::ForwardVector;
+        double WalkSpanCm = 0.;
+        double WalkSpeedCm = 0.;
+        TArray<FPersonPartRef> Parts;
+    };
+    struct FStandaloneFigure
+    {
+        TWeakObjectPtr<USceneComponent> Root;
+        FTransform Rest = FTransform::Identity;
+        double Phase = 0.;
+    };
     TArray<FImportedWater> Imported;
+    TArray<FFireStatue> FireStatues;
+    TArray<FPersonCluster> PersonClusters;
+    TArray<FStandaloneFigure> StandaloneFigures;
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> AnimatedIsms;
     TArray<FFireLight> FireLights;
     double Seconds = 0;
+    double PeopleTickAccum = 0.;
     void Animate(bool bCreate);
+    void AnimatePeople();
     void Tongue(int32 Layer, FVector At, double Radius, double Height, double Phase);
     void EmberCluster(FVector At, double Radius, double RiseHeight, int32 SparkCount, double Seed);
     void SpawnFireLight(FVector LocalAt, float IntensityCd, float TempK, float AttenuationCm,
