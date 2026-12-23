@@ -21,6 +21,7 @@ import { apiFetch, clearAuthToken, getApiBaseUrl, isNativeApp, openExternalAuthU
 export interface AccountUser {
   readonly id?: number;
   readonly sub: string;
+  readonly hasGoogle: boolean;
   readonly email: string;
   readonly name: string;
   readonly role?: 'user' | 'admin';
@@ -516,6 +517,85 @@ export async function loginAccount(email: string, password: string): Promise<Api
     await initAccountSession({ loadData: !res.mustChangePassword, applyRemotePrefs: true });
   }
   return res;
+}
+
+type GooglePopupResult = { ok: boolean; fallback?: boolean; error?: string };
+let activeGooglePopup: Window | null = null;
+
+/** Open in the click gesture. The anchor can still navigate if the browser refused the popup. */
+export async function startWebGooglePopup(
+  { mode = 'login', emailConsent, signal }: { mode?: 'login' | 'link'; emailConsent?: boolean; signal?: AbortSignal } = {},
+  onOpened?: () => void,
+): Promise<GooglePopupResult> {
+  if (activeGooglePopup) {
+    onOpened?.();
+    activeGooglePopup.focus();
+    return { ok: false, error: 'oauth_cancelled' };
+  }
+  const query = new URLSearchParams({ popup: '1', mode });
+  if (emailConsent && mode === 'login') query.set('email_consent', '1');
+  const left = Math.round((window.screenX || 0) + (window.innerWidth - 500) / 2);
+  const top = Math.round((window.screenY || 0) + (window.innerHeight - 640) / 2);
+  let popup: Window | null;
+  try {
+    popup = window.open(`/auth/google/login?${query}`, '_blank', `popup=yes,width=500,height=640,left=${left},top=${top}`);
+  } catch {
+    popup = null;
+  }
+  if (!popup) return { ok: false, fallback: true };
+  onOpened?.();
+  activeGooglePopup = popup;
+  const originalUser = snapshot.user?.id;
+  const result = await new Promise<GooglePopupResult>((resolve) => {
+    let channel: BroadcastChannel | undefined;
+    let grace: number | undefined;
+    const finish = (answer: GooglePopupResult): void => {
+      window.clearInterval(poll);
+      window.clearTimeout(grace);
+      window.clearTimeout(deadline);
+      window.removeEventListener('message', fromPopup);
+      window.removeEventListener('pagehide', cancel);
+      signal?.removeEventListener('abort', cancel);
+      channel?.close();
+      activeGooglePopup = null;
+      resolve(answer);
+    };
+    const cancel = (): void => {
+      finish({ ok: false, error: 'oauth_cancelled' });
+      try { popup.close(); } catch { /* The browser may have detached the popup. */ }
+    };
+    const receive = ({ data }: MessageEvent): void => {
+      if (data?.type !== 'mikdash-auth-complete' || data.mode !== mode || typeof data.ok !== 'boolean') return;
+      finish(data.ok ? { ok: true } : { ok: false, error: typeof data.error === 'string' ? data.error : 'oauth_failed' });
+    };
+    const fromPopup = (event: MessageEvent): void => {
+      if (event.origin === window.location.origin && event.source === popup) receive(event);
+    };
+    try {
+      channel = new window.BroadcastChannel('mikdash-auth');
+      channel.onmessage = receive;
+    } catch { /* The opener still works in browsers without BroadcastChannel. */ }
+    window.addEventListener('message', fromPopup);
+    window.addEventListener('pagehide', cancel);
+    const deadline = window.setTimeout(cancel, 600_000); // Lifetime of the signed OAuth transaction.
+    const poll = window.setInterval(() => {
+      // Cross-origin isolation can detach the window while Google still has focus.
+      // On return, leave time for a final queued message before treating a close as cancellation.
+      if (popup.closed && document.hasFocus?.() !== false && grace === undefined) {
+        grace = window.setTimeout(cancel, 500);
+      }
+    }, 250);
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel);
+  });
+  if (!result.ok) return result;
+  // The message carries no identity. Only the HttpOnly session can supply one.
+  const current = await initAccountSession({ loadData: true, applyRemotePrefs: false });
+  if (current.status === 'unavailable') return { ok: false, error: lastAccountError() ?? 'network_error' };
+  if (!current.user || (mode === 'link' && (current.user.id !== originalUser || !current.user.hasGoogle))) {
+    return { ok: false, error: 'not_authenticated' };
+  }
+  return result;
 }
 
 // ---- Google sign-in in the apps (OAuth with PKCE, in the browser of the phone) ------------------------------------

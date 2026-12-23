@@ -766,6 +766,7 @@ export async function handleAccountAndDataApi(
           id: userId,
           email: identity.email,
           name: nextName,
+          hasGoogle: dbUser.provider === 'google',
           marketingEmailsOptIn: nextOptIn,
           emailConsentAt: nextConsentAt,
         },

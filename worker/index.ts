@@ -1435,8 +1435,13 @@ async function createAuthToken(
   return rawToken;
 }
 
+function hasGoogle(user: Pick<UserRow, 'provider' | 'provider_sub'> | null): boolean {
+  return user?.provider === 'google' && Boolean(user.provider_sub);
+}
+
 interface GoogleUserRow {
   id: number;
+  email: string;
   role: 'user' | 'admin';
   session_version: number;
   display_name: string;
@@ -1454,49 +1459,33 @@ async function upsertGoogleUser(
   // Registration without a name stores the part of the address before the @. The Google name may replace that, never a chosen name.
   const defaultName = email.split('@')[0]!;
 
-  // 1. Match Google identity by (provider, provider_sub) first.
-  let existingBySub: { id: number } | null = null;
+  // A linked Google identity can have a different address. Always sign in as the
+  // stored account. A Google address cannot change its primary email or confer a role.
+  let existingBySub: GoogleUserRow | null;
   try {
     existingBySub = await db.prepare(
-      "SELECT id FROM users WHERE provider = 'google' AND provider_sub = ? LIMIT 1",
-    ).bind(user.sub).first<{ id: number }>();
+      `UPDATE users
+       SET display_name = CASE WHEN TRIM(display_name) != '' THEN display_name ELSE ? END,
+           avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+           role = CASE WHEN email = ? THEN ? ELSE role END,
+           email_verified = CASE WHEN email = ? THEN 1 ELSE email_verified END,
+           updated_at = ?, last_login_at = ?
+       WHERE provider = 'google' AND provider_sub = ?
+       RETURNING id, email, role, session_version, display_name`,
+    ).bind(user.name, user.avatarUrl, user.avatarUrl, email, role, email, nowIso, nowIso, user.sub).first<GoogleUserRow>();
   } catch (error) {
-    console.error('auth: provider_sub lookup failed', error);
-    throw error;
+    if (!isMissingEmailVerifiedColumnError(error)) throw error;
+    existingBySub = await db.prepare(
+      `UPDATE users
+       SET display_name = CASE WHEN TRIM(display_name) != '' THEN display_name ELSE ? END,
+           avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
+           role = CASE WHEN email = ? THEN ? ELSE role END,
+           updated_at = ?, last_login_at = ?
+       WHERE provider = 'google' AND provider_sub = ?
+       RETURNING id, email, role, session_version, display_name`,
+    ).bind(user.name, user.avatarUrl, user.avatarUrl, email, role, nowIso, nowIso, user.sub).first<GoogleUserRow>();
   }
-  if (existingBySub && Number.isSafeInteger(existingBySub.id)) {
-    try {
-      return await db.prepare(
-        `UPDATE users
-         SET email = ?,
-             display_name = CASE WHEN TRIM(display_name) != '' THEN display_name ELSE ? END,
-             avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
-             role = ?,
-             email_verified = 1,
-             updated_at = ?,
-             last_login_at = ?
-         WHERE id = ?
-         RETURNING id, role, session_version, display_name`,
-      )
-        .bind(email, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
-        .first<GoogleUserRow>();
-    } catch (error) {
-      if (!isMissingEmailVerifiedColumnError(error)) throw error;
-      return await db.prepare(
-        `UPDATE users
-         SET email = ?,
-             display_name = CASE WHEN TRIM(display_name) != '' THEN display_name ELSE ? END,
-             avatar_url = CASE WHEN ? != '' THEN ? ELSE avatar_url END,
-             role = ?,
-             updated_at = ?,
-             last_login_at = ?
-         WHERE id = ?
-         RETURNING id, role, session_version, display_name`,
-      )
-        .bind(email, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingBySub.id)
-        .first<GoogleUserRow>();
-    }
-  }
+  if (existingBySub) return existingBySub;
 
   // 2. Otherwise check for an existing row with the same email (e.g., an unverified password squat).
   let existingByEmail: { id: number; provider?: string; email_verified?: number; password_hash?: string } | null = null;
@@ -1511,9 +1500,9 @@ async function upsertGoogleUser(
     ).bind(email).first<{ id: number; provider?: string; password_hash?: string }>();
   }
   if (existingByEmail && Number.isSafeInteger(existingByEmail.id)) {
-    const wasVerified = existingByEmail.email_verified !== undefined
-      ? Number(existingByEmail.email_verified) === 1
-      : existingByEmail.provider === 'google';
+    // Email-based sign-in must never replace a different linked subject.
+    if (existingByEmail.provider === 'google') return null;
+    const wasVerified = Number(existingByEmail.email_verified) === 1;
     if (!wasVerified) {
       // Clear any unverified registrant's password and bump session_version to revoke their cookies.
       let updated: GoogleUserRow | null = null;
@@ -1534,8 +1523,8 @@ async function upsertGoogleUser(
                session_version = session_version + 1,
                updated_at = ?,
                last_login_at = ?
-           WHERE id = ?
-           RETURNING id, role, session_version, display_name`,
+           WHERE id = ? AND provider != 'google' AND email_verified = 0
+           RETURNING id, email, role, session_version, display_name`,
         )
           .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso, existingByEmail.id)
           .first<GoogleUserRow>();
@@ -1553,8 +1542,8 @@ async function upsertGoogleUser(
                session_version = session_version + 1,
                updated_at = ?,
                last_login_at = ?
-           WHERE id = ?
-           RETURNING id, role, session_version, display_name`,
+           WHERE id = ? AND provider != 'google'
+           RETURNING id, email, role, session_version, display_name`,
         )
           .bind(user.sub, user.name, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
           .first<GoogleUserRow>();
@@ -1589,8 +1578,8 @@ async function upsertGoogleUser(
              email_verified = 1,
              updated_at = ?,
              last_login_at = ?
-         WHERE id = ?
-         RETURNING id, role, session_version, display_name`,
+         WHERE id = ? AND provider != 'google'
+         RETURNING id, email, role, session_version, display_name`,
       )
         .bind(user.sub, user.name, defaultName, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
         .first<GoogleUserRow>();
@@ -1605,8 +1594,8 @@ async function upsertGoogleUser(
              role = ?,
              updated_at = ?,
              last_login_at = ?
-         WHERE id = ?
-         RETURNING id, role, session_version, display_name`,
+         WHERE id = ? AND provider != 'google'
+         RETURNING id, email, role, session_version, display_name`,
       )
         .bind(user.sub, user.name, defaultName, user.name, user.avatarUrl, user.avatarUrl, role, nowIso, nowIso, existingByEmail.id)
         .first<GoogleUserRow>();
@@ -1618,15 +1607,8 @@ async function upsertGoogleUser(
     return await db.prepare(
       `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, email_verified, marketing_emails_opt_in, email_consent_at, updated_at, last_login_at)
        VALUES ('google', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
-       ON CONFLICT(provider, provider_sub) DO UPDATE SET
-         email = excluded.email,
-         display_name = CASE WHEN TRIM(users.display_name) != '' THEN users.display_name ELSE excluded.display_name END,
-         avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
-         role = excluded.role,
-         email_verified = 1,
-         updated_at = excluded.updated_at,
-         last_login_at = excluded.last_login_at
-       RETURNING id, role, session_version, display_name`,
+       ON CONFLICT DO NOTHING
+       RETURNING id, email, role, session_version, display_name`,
     )
       .bind(user.sub, email, user.name, user.avatarUrl, role, emailConsent ? 1 : 0, emailConsent ? nowIso : '', nowIso, nowIso)
       .first<GoogleUserRow>();
@@ -1635,14 +1617,8 @@ async function upsertGoogleUser(
     return await db.prepare(
       `INSERT INTO users (provider, provider_sub, email, display_name, avatar_url, role, updated_at, last_login_at)
        VALUES ('google', ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(provider, provider_sub) DO UPDATE SET
-         email = excluded.email,
-         display_name = CASE WHEN TRIM(users.display_name) != '' THEN users.display_name ELSE excluded.display_name END,
-         avatar_url = CASE WHEN excluded.avatar_url != '' THEN excluded.avatar_url ELSE users.avatar_url END,
-         role = excluded.role,
-         updated_at = excluded.updated_at,
-         last_login_at = excluded.last_login_at
-       RETURNING id, role, session_version, display_name`,
+       ON CONFLICT DO NOTHING
+       RETURNING id, email, role, session_version, display_name`,
     )
       .bind(user.sub, email, user.name, user.avatarUrl, role, nowIso, nowIso)
       .first<GoogleUserRow>();
@@ -1681,6 +1657,8 @@ async function upsertPasswordUser(
              password_updated_at = ?,
              session_version = session_version + 1,
              must_change_password = ?,
+             provider = CASE WHEN ? = 1 AND email_verified = 0 THEN 'password' ELSE provider END,
+             provider_sub = CASE WHEN ? = 1 AND email_verified = 0 THEN email ELSE provider_sub END,
              email_verified = CASE WHEN ? = 1 THEN 1 ELSE email_verified END,
              display_name = CASE WHEN ? != '' THEN ? ELSE display_name END,
              role = ?,
@@ -1688,7 +1666,7 @@ async function upsertPasswordUser(
          WHERE id = ?
          RETURNING id, display_name, role, session_version, must_change_password`,
       )
-        .bind(user.passwordHash, nowIso, mustChange, emailVerified, trimmedName, trimmedName, role, nowIso, existing.id)
+        .bind(user.passwordHash, nowIso, mustChange, emailVerified, emailVerified, emailVerified, trimmedName, trimmedName, role, nowIso, existing.id)
         .first<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; must_change_password: number }>();
     } catch (error) {
       if (!isMissingMustChangeColumnError(error) && !isMissingEmailVerifiedColumnError(error)) throw error;
@@ -1926,7 +1904,7 @@ export async function resolveRequestIdentity(
   request: Request,
   env: Env,
   url: URL,
-): Promise<BaseIdentity | null> {
+): Promise<(BaseIdentity & { userId?: number; sessionVersion?: number }) | null> {
   const sessionSecret = getSessionSecret(env);
   if (sessionSecret && (isPasswordAuthConfigured(env) || getGoogleAuthConfig(env))) {
     const names = cookieNames(url);
@@ -1942,17 +1920,17 @@ export async function resolveRequestIdentity(
     let mustChangePassword = false;
     let emailVerified = authProvider === 'google_oidc';
     if (env.DB) {
-      let row: { session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
+      let row: { id: number; session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
       try {
         row = await env.DB.prepare(
-          'SELECT session_version, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
-        ).bind(email).first<{ session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
+          'SELECT session_version, id, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
+        ).bind(email).first<{ id: number; session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
       } catch (error) {
         if (isMissingEmailVerifiedColumnError(error) || isMissingMustChangeColumnError(error)) {
           try {
             row = await env.DB.prepare(
-              'SELECT session_version, provider, role FROM users WHERE email = ? LIMIT 1',
-            ).bind(email).first<{ session_version: number; provider?: string; role?: string }>();
+              'SELECT session_version, id, provider, role FROM users WHERE email = ? LIMIT 1',
+            ).bind(email).first<{ id: number; session_version: number; provider?: string; role?: string }>();
           } catch (fallbackErr) {
             console.error('auth: session_version fallback lookup failed', fallbackErr);
             throw new Rejected(503, 'auth_lookup_failed');
@@ -1971,6 +1949,7 @@ export async function resolveRequestIdentity(
       emailVerified = row.email_verified !== undefined
         ? Number(row.email_verified) === 1
         : (row.provider === 'google' || row.role === 'admin');
+      return { sub, email, name, authProvider, mustChangePassword, emailVerified, userId: row.id, sessionVersion: payload.sv };
     }
     return { sub, email, name, authProvider, mustChangePassword, emailVerified };
   }
@@ -2686,13 +2665,49 @@ function signInGateHtml(nextPath: string, opts: { passwordEnabled: boolean; goog
   });
 }
 
+/** No app shell or credentials in the popup. Only fixed result codes reach the opener. */
+function googlePopupHtml(mode: 'login' | 'link', status: number, error?: string): Response {
+  const nonce = randomBase64Url(18);
+  const message = JSON.stringify({ type: 'mikdash-auth-complete', ok: !error, mode, error }).replaceAll('<', '\\u003c');
+  const text = error ? 'Google sign-in did not finish' : mode === 'link' ? 'Google account linked' : 'Signed in';
+  return new Response(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${text}</title>
+<style>body{display:grid;min-height:90vh;place-items:center;background:#15120f;color:#f3ead6;font:1.1rem/1.5 system-ui;text-align:center}</style>
+<p>${text} — you can close this window.</p>
+<script nonce="${nonce}">
+  const result = ${message};
+  try {
+    const channel = new BroadcastChannel('mikdash-auth');
+    channel.postMessage(result);
+    channel.close();
+  } catch {}
+  try { window.opener?.postMessage(result, window.location.origin); } catch {}
+  window.close();
+</script></html>`, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`,
+    },
+  });
+}
+
 function reviewErrorHtml(
   status: number,
   code: string,
-  retryTx: { readonly next?: unknown; readonly emailConsent?: unknown } | null = null,
+  retryTx: { readonly next?: unknown; readonly emailConsent?: unknown; readonly mode?: unknown } | null = null,
 ): Response {
   const messages: Record<string, [string, string]> = {
     auth_not_configured: ['Sign-in unavailable', 'Sign-in is not yet configured for this environment.'],
+    not_authenticated: ['Sign in again', 'Your session has ended or changed. Sign in again before linking Google.'],
+    google_already_linked: ['Google account already linked', 'One of these accounts already has a different link. Nothing was changed.'],
     oauth_cancelled: ['Sign-in cancelled', 'You did not finish signing in with Google. Nothing was changed, and the whole site works without an account.'],
     oauth_failed: ['Sign-in failed', 'We could not complete Google sign-in. Please try again.'],
     oauth_state_invalid: ['Sign-in expired', 'Your sign-in session expired or did not match. Please try again.'],
@@ -2708,8 +2723,9 @@ function reviewErrorHtml(
   // Return people to the page they started from; without a valid sign-in cookie that is the home page, never /translate.
   const retryNext = sanitizeReturnPath(typeof retryTx?.next === 'string' ? retryTx.next : null, '/');
   const retryConsent = retryTx?.emailConsent === true ? '&amp;email_consent=1' : '';
+  const retryMode = retryTx?.mode === 'link' ? '&amp;mode=link' : '';
   const retry = code === 'oauth_cancelled' || code === 'oauth_failed' || code === 'oauth_state_invalid' || code === 'id_token_invalid'
-    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(retryNext)}${retryConsent}">Try signing in again</a></p>`
+    ? `<p><a href="${AUTH_GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(retryNext)}${retryConsent}${retryMode}">Try again</a></p>`
     : '';
   // Signing out needs a same-origin POST, so this page alone carries one nonce-guarded script.
   const canSignOut = code === 'admin_required';
@@ -2827,17 +2843,30 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     if (request.method !== 'GET') {
       return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET', 'Cache-Control': 'no-store' } });
     }
+    const mode = url.searchParams.get('mode') === 'link' ? 'link' : 'login';
+    const popup = url.searchParams.get('popup') === '1';
+    const fail = (status: number, error: string) => popup ? googlePopupHtml(mode, status, error) : reviewErrorHtml(status, error);
     const google = getGoogleAuthConfig(env);
-    if (!google) return reviewErrorHtml(503, 'auth_not_configured');
+    if (!google) return fail(503, 'auth_not_configured');
+    let linkUserId: number | undefined;
+    if (mode === 'link') {
+      try {
+        const session = await resolveRequestIdentity(request, env, url);
+        if (!session?.userId || session.mustChangePassword) return fail(401, 'not_authenticated');
+        linkUserId = session.userId;
+      } catch {
+        return fail(503, 'auth_lookup_failed');
+      }
+    }
     const state = randomBase64Url(24);
     const nonce = randomBase64Url(24);
     const codeVerifier = randomBase64Url(32);
     const codeChallenge = await sha256Base64Url(codeVerifier);
-    const next = sanitizeReturnPath(url.searchParams.get('next'), TRANSLATE_PATH);
-    const emailConsent = url.searchParams.get('email_consent') === '1';
+    const next = sanitizeReturnPath(url.searchParams.get('next'), mode === 'link' ? '/' : TRANSLATE_PATH);
+    const emailConsent = mode === 'login' && url.searchParams.get('email_consent') === '1';
     const nowSec = Math.floor(Date.now() / 1000);
     const txCookie = await signCookiePayload(
-      { v: 1, state, nonce, codeVerifier, next, emailConsent, exp: nowSec + OAUTH_TX_TTL_SECONDS },
+      { v: 1, state, nonce, codeVerifier, next, emailConsent, popup, mode, linkUserId, exp: nowSec + OAUTH_TX_TTL_SECONDS },
       google.sessionSecret,
     );
     const names = cookieNames(url);
@@ -2870,34 +2899,42 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
     const google = getGoogleAuthConfig(env);
     const names = cookieNames(url);
     const clearOauth = buildCookieHeader(names.oauth, '', 0, names.secure);
-    if (!google) {
-      const resp = reviewErrorHtml(503, 'auth_not_configured');
-      resp.headers.append('Set-Cookie', clearOauth);
-      return resp;
-    }
     const txRaw = readCookie(request, names.oauth);
-    const tx = txRaw ? await verifyCookiePayload(txRaw, google.sessionSecret) : null;
-    const oauthError = url.searchParams.get('error');
-    if (oauthError) {
-      const resp = reviewErrorHtml(400, oauthError === 'access_denied' ? 'oauth_cancelled' : 'oauth_failed', tx);
+    const secret = getSessionSecret(env);
+    const tx = txRaw && secret ? await verifyCookiePayload(txRaw, secret) : null;
+    // Never take the presentation, link target or mode from callback query parameters.
+    const mode = tx?.mode === 'link' ? 'link' : 'login';
+    const fail = (status: number, error: string): Response => {
+      const resp = tx?.popup === true ? googlePopupHtml(mode, status, error) : reviewErrorHtml(status, error, tx);
       resp.headers.append('Set-Cookie', clearOauth);
       return resp;
-    }
+    };
+    if (!google) return fail(503, 'auth_not_configured');
+    const oauthError = url.searchParams.get('error');
     const code = url.searchParams.get('code')?.trim() ?? '';
     const queryState = url.searchParams.get('state')?.trim() ?? '';
     if (
-      !code
-      || !queryState
+      !queryState
       || !tx
       || tx.v !== 1
       || typeof tx.state !== 'string'
       || typeof tx.nonce !== 'string'
       || typeof tx.codeVerifier !== 'string'
       || !constantTimeEqual(queryState, tx.state)
-    ) {
-      const resp = reviewErrorHtml(400, 'oauth_state_invalid', tx);
-      resp.headers.append('Set-Cookie', clearOauth);
-      return resp;
+    ) return fail(400, 'oauth_state_invalid');
+    if (oauthError) return fail(400, oauthError === 'access_denied' ? 'oauth_cancelled' : 'oauth_failed');
+    if (!code) return fail(400, 'oauth_state_invalid');
+
+    let linkSession: Awaited<ReturnType<typeof resolveRequestIdentity>> = null;
+    if (mode === 'link') {
+      try {
+        linkSession = await resolveRequestIdentity(request, env, url);
+      } catch {
+        return fail(503, 'auth_lookup_failed');
+      }
+      if (!linkSession?.userId || linkSession.mustChangePassword || linkSession.userId !== tx.linkUserId) {
+        return fail(401, 'not_authenticated');
+      }
     }
 
     let tokenResp: Response;
@@ -2916,23 +2953,17 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       });
     } catch (error) {
       console.error('auth: token exchange failed', error);
-      const resp = reviewErrorHtml(502, 'oauth_failed', tx);
-      resp.headers.append('Set-Cookie', clearOauth);
-      return resp;
+      return fail(502, 'oauth_failed');
     }
     if (!tokenResp.ok) {
       console.error('auth: token exchange answered', tokenResp.status);
-      const resp = reviewErrorHtml(400, 'oauth_failed', tx);
-      resp.headers.append('Set-Cookie', clearOauth);
-      return resp;
+      return fail(400, 'oauth_failed');
     }
     let tokenJson: unknown;
     try {
       tokenJson = await tokenResp.json();
     } catch {
-      const resp = reviewErrorHtml(502, 'oauth_failed', tx);
-      resp.headers.append('Set-Cookie', clearOauth);
-      return resp;
+      return fail(502, 'oauth_failed');
     }
     const idToken = isRecord(tokenJson) && typeof tokenJson.id_token === 'string' ? tokenJson.id_token : '';
     let user: { sub: string; email: string; name: string; avatarUrl: string };
@@ -2940,40 +2971,61 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       user = await verifyGoogleIdToken(idToken, google.clientId, tx.nonce);
     } catch (error) {
       console.error('auth: id_token verification failed', error);
-      const resp = reviewErrorHtml(403, 'id_token_invalid', tx);
-      resp.headers.append('Set-Cookie', clearOauth);
-      return resp;
+      return fail(403, 'id_token_invalid');
     }
 
     let sessionVersion = 1;
     let sessionName = user.name;
-    if (env.DB) {
-      try {
-        const upserted = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
-        if (upserted && typeof upserted.session_version === 'number') {
-          sessionVersion = Number(upserted.session_version);
-        }
-        if (upserted?.display_name) sessionName = upserted.display_name;
-      } catch (error) {
-        console.error('auth: user upsert failed', error);
+    let sessionEmail = user.email;
+    try {
+      if (linkSession) {
+        if (!env.DB || !linkSession.userId || linkSession.sessionVersion === undefined) return fail(401, 'not_authenticated');
+        // One atomic write. The guard prevents replacement on this account and
+        // UNIQUE(provider, provider_sub) prevents claiming another account's Google ID.
+        const linked = await env.DB.prepare(
+          `UPDATE OR IGNORE users
+           SET provider = 'google', provider_sub = ?, updated_at = ?,
+               email_verified = CASE WHEN email = ? COLLATE NOCASE THEN 1 ELSE email_verified END
+           WHERE id = ? AND email = ? AND session_version = ?
+             AND (provider != 'google' OR provider_sub = ?)
+           RETURNING id, email, display_name, session_version`,
+        ).bind(user.sub, new Date().toISOString(), user.email, linkSession.userId,
+          linkSession.email, linkSession.sessionVersion, user.sub).first<GoogleUserRow>();
+        if (!linked) return fail(409, 'google_already_linked');
+        sessionVersion = linked.session_version;
+        sessionName = linked.display_name || linkSession.name;
+        sessionEmail = linked.email;
+      } else if (env.DB) {
+        const saved = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
+        if (!saved) return fail(409, 'google_already_linked');
+        sessionVersion = saved.session_version;
+        sessionName = saved.display_name || user.name;
+        sessionEmail = saved.email;
       }
+    } catch (error) {
+      console.error('auth: Google account update failed', error);
+      return fail(503, 'server_error');
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
     const sessionValue = await signCookiePayload(
-      { v: 1, sub: user.sub, email: user.email, name: sessionName, authProvider: 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+      { v: 1, sub: linkSession?.sub ?? user.sub, email: sessionEmail, name: sessionName,
+        authProvider: linkSession?.authProvider ?? 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
       google.sessionSecret,
     );
     const nextPath = sanitizeReturnPath(typeof tx.next === 'string' ? tx.next : null, TRANSLATE_PATH);
-    const headers = new Headers({
-      Location: new URL(nextPath, url.origin).toString(),
-      'Cache-Control': 'no-store',
-      'X-Robots-Tag': 'noindex, nofollow',
-      'X-Content-Type-Options': 'nosniff',
+    const resp = tx.popup === true ? googlePopupHtml(mode, 200) : new Response(null, {
+      status: 302,
+      headers: {
+        Location: new URL(nextPath, url.origin).toString(),
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
-    headers.append('Set-Cookie', clearOauth);
-    headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
-    return new Response(null, { status: 302, headers });
+    resp.headers.append('Set-Cookie', clearOauth);
+    resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
+    return resp;
   }
 
   const origins = allowedOrigins(env);
@@ -3030,12 +3082,14 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const inviteToken = typeof input.inviteToken === 'string' ? input.inviteToken.trim() : '';
       let created: { id: number; display_name: string; role: 'user' | 'admin'; session_version: number } | null = null;
       let emailVerified = false;
+      let googleLinked = false;
       const passwordHash = await hashPassword(input.password);
       const nowIso = new Date().toISOString();
 
       if (inviteToken) {
         const redeemed = await redeemReviewerInvite(env.DB, inviteToken, email, passwordHash, displayName, isAdminEmail(email, env));
         created = redeemed;
+        googleLinked = redeemed.hasGoogle;
         emailVerified = true;
         try {
           await env.DB.prepare(
@@ -3096,7 +3150,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const names = cookieNames(url);
       const resp = json({
         ok: true,
-        user: { id: created.id, email, name: created.display_name, role: created.role },
+        user: { id: created.id, email, name: created.display_name, role: created.role, hasGoogle: googleLinked },
         authProvider: 'password',
         emailVerified,
         verificationEmailSent,
@@ -3168,7 +3222,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const names = cookieNames(url);
       const resp = json({
         ok: true,
-        user: { id: redeemed.id, email: targetEmail, name: redeemed.display_name, role: redeemed.role },
+        user: { id: redeemed.id, email: targetEmail, name: redeemed.display_name, role: redeemed.role, hasGoogle: redeemed.hasGoogle },
         authProvider: 'password',
         emailVerified: true,
       }, 200, secHeaders);
@@ -3290,7 +3344,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const names = cookieNames(url);
       const resp = json({
         ok: true,
-        user: { id: authenticated.id, email, name: authenticated.name, role: authenticated.role },
+        user: { id: authenticated.id, email, name: authenticated.name, role: authenticated.role, hasGoogle: hasGoogle(dbUser) },
         authProvider: 'password',
         mustChangePassword: authenticated.mustChangePassword,
       }, 200, secHeaders);
@@ -3632,6 +3686,9 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
            SET password_hash = ?,
                password_updated_at = ?,
                must_change_password = 0,
+               -- Recovery by the mailbox owner must revoke any link made by an unverified registrant.
+               provider = CASE WHEN email_verified = 0 THEN 'password' ELSE provider END,
+               provider_sub = CASE WHEN email_verified = 0 THEN email ELSE provider_sub END,
                email_verified = 1,
                session_version = session_version + 1,
                updated_at = ?
@@ -3640,8 +3697,8 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       ]);
       await clearAccountLockout(env.DB, ip, row.email);
       const updated = await env.DB.prepare(
-        'SELECT id, provider_sub, email, display_name, role, session_version FROM users WHERE id = ? LIMIT 1',
-      ).bind(row.user_id).first<{ id: number; provider_sub: string; email: string; display_name: string; role: 'user' | 'admin'; session_version: number }>();
+        'SELECT id, provider, provider_sub, email, display_name, role, session_version FROM users WHERE id = ? LIMIT 1',
+      ).bind(row.user_id).first<UserRow>();
       if (!updated) return json({ ok: false, error: 'server_error' }, 500, secHeaders);
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload({
@@ -3657,7 +3714,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const names = cookieNames(url);
       const resp = json({
         ok: true,
-        user: { id: updated.id, email: updated.email, name: updated.display_name || updated.email.split('@')[0]!, role: updated.role },
+        user: { id: updated.id, email: updated.email, name: updated.display_name || updated.email.split('@')[0]!, role: updated.role, hasGoogle: hasGoogle(updated) },
         emailVerified: true,
       }, 200, secHeaders);
       resp.headers.append('Set-Cookie', buildCookieHeader(names.session, sessionValue, SESSION_TTL_SECONDS, names.secure));
@@ -3787,8 +3844,9 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
             avatarUrl: dbUser.avatar_url,
             role: dbUser.role,
             createdAt: dbUser.created_at,
+            hasGoogle: hasGoogle(dbUser),
           }
-          : { sub: identity.sub, email: identity.email, name: identity.name },
+          : { sub: identity.sub, email: identity.email, name: identity.name, hasGoogle: identity.authProvider === 'google_oidc' },
         authProvider: identity.authProvider,
         // The sign-in method can change (a password account that later uses Google keeps its password), so report the password itself.
         hasPassword: Boolean(dbUser?.password_hash),
@@ -4557,7 +4615,7 @@ async function redeemReviewerInvite(
   passwordHash: string,
   displayName: string,
   isAdmin: boolean,
-): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number }> {
+): Promise<{ id: number; display_name: string; role: 'user' | 'admin'; session_version: number; hasGoogle: boolean }> {
   const tokenHash = await sha256Hex(rawToken);
   const nowIso = new Date().toISOString();
   const invite = await db.prepare(
@@ -4587,7 +4645,9 @@ async function redeemReviewerInvite(
     `INSERT INTO review_audit_log (actor_email, action, target_type, target_id, details_json, created_at)
      VALUES (?, 'reviewer_invite_accepted', 'reviewer', ?, ?, ?)`,
   ).bind(inviteEmail, inviteEmail, JSON.stringify({ inviteId: invite.id }), nowIso).run();
-  return saved;
+  const user = await db.prepare('SELECT provider, provider_sub FROM users WHERE id = ?')
+    .bind(saved.id).first<Pick<UserRow, 'provider' | 'provider_sub'>>();
+  return { ...saved, hasGoogle: hasGoogle(user) };
 }
 
 async function handleCreateReviewerInvite(

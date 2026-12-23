@@ -30,6 +30,7 @@ import {
   saveShittahPreset,
   shareMyTour,
   startNativeGoogleSignIn,
+  startWebGooglePopup,
   subscribeAccount,
   syncPassportNow,
   updateAccountProfile,
@@ -43,8 +44,8 @@ import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { topDialog } from '../cinematic/flythrough';
 import { SHARED_WORDS, accountDateText, accountErrorText, copyToClipboard, stopCountText } from './accountShared';
-import { createGoogleButton } from './googleSignIn';
-import { saveOrShareFile } from '../platform';
+import { createGoogleButton, googleMark } from './googleSignIn';
+import { isNativeApp, saveOrShareFile } from '../platform';
 import { scrollIntoContainer } from './scrollGuard';
 
 export type AccountModalTab = 'tours' | 'views' | 'presets' | 'account';
@@ -74,6 +75,26 @@ export interface AccountModalController {
 
 const WORDS = {
   ...SHARED_WORDS,
+  linkGoogle: {
+    en: 'Link Google Account', he: 'קישור חשבון גוגל', yi: 'פאַרבינדן אַ גוגל־קאָנטע',
+    fr: 'Associer un compte Google', ru: 'Привязать аккаунт Google', es: 'Vincular cuenta de Google',
+  },
+  googleConnected: {
+    en: 'Google connected', he: 'חשבון גוגל מקושר', yi: 'גוגל איז פאַרבונדן',
+    fr: 'Compte Google associé', ru: 'Аккаунт Google привязан', es: 'Cuenta de Google vinculada',
+  },
+  googleLinked: {
+    en: 'Google account linked.', he: 'חשבון גוגל קושר בהצלחה.', yi: 'די גוגל־קאָנטע איז איצט פאַרבונדן.',
+    fr: 'Votre compte Google a été associé.', ru: 'Аккаунт Google успешно привязан.', es: 'Se ha vinculado la cuenta de Google.',
+  },
+  linkOnWeb: {
+    en: 'To link Google, sign in to this account on the website and open Account & Sync.',
+    he: 'לקישור גוגל היכנסו לחשבון זה באתר ופתחו את ״חשבון וסנכרון״.',
+    yi: 'כדי צו פאַרבינדן גוגל, גייט אַריין אין דער קאָנטע אויפן וועבזייטל און עפנט ״קאָנטע און סינק״.',
+    fr: 'Pour associer Google, connectez-vous à ce compte sur le site et ouvrez « Compte et synchro ».',
+    ru: 'Чтобы привязать Google, войдите в этот аккаунт на сайте и откройте раздел «Аккаунт и синхронизация».',
+    es: 'Para vincular Google, entre en esta cuenta en el sitio web y abra «Cuenta y sincronización».',
+  },
   kicker: { en: 'Optional Account', he: 'חשבון אישי (רשות)', yi: 'אייגענער קאָנטע (ניט קיין חוב)', fr: 'Compte facultatif', ru: 'Необязательный аккаунт', es: 'Cuenta opcional' },
   titleSignedOut: { en: 'Sign in', he: 'כניסה לחשבון', yi: 'אַריינגיין אין קאָנטע', fr: 'Connexion', ru: 'Вход в аккаунт', es: 'Iniciar sesión' },
   titleSignedIn: { en: 'My Account', he: 'החשבון שלי', yi: 'מיין קאָנטע', fr: 'Mon compte', ru: 'Мой аккаунт', es: 'Mi cuenta' },
@@ -101,7 +122,14 @@ const WORDS = {
   resetSubmit: { en: 'Set new password', he: 'שמירת סיסמה חדשה', yi: 'אַוועקשטעלן נייעם פּאַסוואָרד', fr: 'Enregistrer le mot de passe', ru: 'Сохранить новый пароль', es: 'Guardar nueva contraseña' },
   guestNote: { en: 'Everything works without an account. Sign in only to save custom tours, views, Shittah presets, and sync your Learning Passport across devices.', he: 'הכול פתוח גם ללא חשבון. הכניסה מיועדת לשמירת סיורים אישיים, מבטים, ערכות שיטות וסנכרון ספר המסעות בין מכשירים.', yi: 'אַלץ אַרבעט אויך אָן אַ קאָנטע. גייט נאָר אַריין צו האַלטן אייגענע שפּאַצירן, בליקן, שיטות־סעטס און דעם לימוד־פּאַספּאָרט.', fr: 'Tout reste accessible sans compte. Connectez-vous seulement pour enregistrer vos visites, vues et profils de Shittos, et synchroniser votre passeport d’apprentissage entre appareils.', ru: 'Всё доступно и без аккаунта. Вход нужен только для сохранения экскурсий, видов и наборов мнений и для синхронизации учебного паспорта между устройствами.', es: 'Todo funciona sin cuenta. Inicie sesión solo para guardar recorridos, vistas y perfiles de Shittos, y sincronizar su pasaporte de aprendizaje entre dispositivos.' },
   verifyBanner: { en: 'Verify your email to enable unlisted share links for your custom tours.', he: 'אמתו את הדוא״ל כדי להפעיל קישורי שיתוף לסיורים האישיים שלכם.', yi: 'באַשטעטיגט אייער אימעיל כדי צו קענען טיילן לינקס פון אייערע שפּאַצירן.', fr: 'Vérifiez votre e-mail pour activer les liens de partage de vos visites personnalisées.', ru: 'Подтвердите почту, чтобы создавать ссылки на свои экскурсии.', es: 'Verifique su correo para poder crear enlaces para compartir sus recorridos.' },
-  verifyGoogleWarn: { en: 'Verify before you sign in with Google. If you use Google first, this unverified account is reset and everything saved in it is deleted.', he: 'אמתו את הדוא״ל לפני כניסה עם חשבון גוגל. אם תיכנסו קודם עם גוגל, החשבון שטרם אומת יאופס וכל מה שנשמר בו יימחק.', yi: 'באַשטעטיגט דעם אימעיל איידער איר גייט אַריין מיט גוגל. אויב איר ניצט ערשט גוגל, ווערט די ניט־באַשטעטיגטע קאָנטע אויסגעמעקט מיט אַלץ וואָס איז געהאַלטן דערין.', fr: 'Vérifiez-le avant de vous connecter avec Google. Sinon, ce compte non vérifié sera réinitialisé et tout son contenu supprimé.', ru: 'Подтвердите почту до входа через Google. Иначе этот неподтверждённый аккаунт будет сброшен, а всё сохранённое в нём удалено.', es: 'Verifíquelo antes de entrar con Google. Si usa Google primero, esta cuenta sin verificar se restablecerá y se borrará todo lo guardado en ella.' },
+  verifyGoogleWarn: {
+    en: 'Before signing in with Google, verify your email or link Google in Account & Sync. Otherwise, signing in with Google using this email will erase your saved data.',
+    he: 'לפני כניסה עם גוגל, אמתו את הדוא״ל או קשרו את חשבון גוגל תחת ״חשבון וסנכרון״. אחרת כניסה עם גוגל באותה כתובת תמחק את הנתונים ששמרתם.',
+    yi: 'איידער איר גייט אַריין מיט גוגל, באַשטעטיגט דעם אימעיל אָדער פאַרבינדט גוגל אונטער ״קאָנטע און סינק״. אַנדערש וועט אַריינגיין מיט גוגל מיט דעם אימעיל אויסמעקן אַלץ וואָס איר האָט געהאַלטן.',
+    fr: 'Avant de vous connecter avec Google, vérifiez votre adresse ou associez Google dans « Compte et synchro ». Sinon, la connexion avec Google à cette adresse effacera vos données.',
+    ru: 'Перед входом через Google подтвердите почту или привяжите Google в разделе «Аккаунт и синхронизация». Иначе вход через Google с этой почтой удалит ваши данные.',
+    es: 'Antes de entrar con Google, verifique su correo o vincule Google en «Cuenta y sincronización». De lo contrario, entrar con Google con ese correo borrará sus datos guardados.',
+  },
   resendVerify: { en: 'Resend email', he: 'שליחה חוזרת', yi: 'שיקן נאָכאַמאָל', fr: 'Renvoyer', ru: 'Отправить ещё раз', es: 'Reenviar correo' },
   verifySent: { en: 'Verification email sent. Check your inbox.', he: 'דוא״ל אימות נשלח. בדקו את תיבת הדואר.', yi: 'מען האָט געשיקט דעם אימעיל. קוקט אינעם אינבאָקס.', fr: 'E-mail de vérification envoyé. Consultez votre boîte de réception.', ru: 'Письмо с подтверждением отправлено. Проверьте входящие.', es: 'Correo de verificación enviado. Revise su bandeja de entrada.' },
   verified: { en: 'Verified', he: 'מאומת', yi: 'באַשטעטיגט', fr: 'Vérifié', ru: 'Подтверждён', es: 'Verificado' },
@@ -275,6 +303,7 @@ export function createAccountModal(
   let disposed = false;
   let returnFocus: HTMLElement | null = null;
   let busy = false;
+  let popupLifetime = new AbortController();
   let pendingCurrentPw = '';
   let typedEmail = '';
   /** Name of the screen in `body`. Typed text and focus are carried over only while it stays the same. */
@@ -618,6 +647,7 @@ export function createAccountModal(
 
   const close = (): void => {
     if (!isOpen) return;
+    popupLifetime.abort();
     isOpen = false;
     backdrop.hidden = true;
     backdrop.inert = true;
@@ -842,6 +872,9 @@ export function createAccountModal(
             id: 'acct-google',
             lang,
             describedBy: 'acct-google-note',
+            signal: popupLifetime.signal,
+            run,
+            onError: (code) => setError(errorText(code)),
             onNative: () => { void run(async () => { if (!(await startNativeGoogleSignIn())) setError(errorText('oauth_failed')); }); },
           }),
           el('p', { class: 'acct-hint', id: 'acct-google-note' }, t('googleConsentNote')),
@@ -1155,6 +1188,18 @@ export function createAccountModal(
     setOk(t('signedOutOk'));
   };
 
+  const linkGoogle = async (): Promise<void> => {
+    if (isNativeApp()) { setOk(t('linkOnWeb')); return; }
+    const { signal } = popupLifetime;
+    const result = await startWebGooglePopup({ mode: 'link', signal });
+    if (signal.aborted) return;
+    if (result.fallback) {
+      const next = window.location.pathname + window.location.search;
+      window.location.assign(`/auth/google/login?mode=link&next=${encodeURIComponent(next)}`);
+    } else if (result.ok) setOk(t('googleLinked'));
+    else if (result.error !== 'oauth_cancelled') setError(errorText(result.error));
+  };
+
   const renderAccountTab = (snap: AccountSnapshot): Node[] => {
     const emailOptIn = el('input', {
       id: 'acct-marketing-opt-in',
@@ -1192,7 +1237,12 @@ export function createAccountModal(
       field({ id: 'acct-name', label: t('name'), input: el('input', { type: 'text', dir: 'auto', maxlength: 120, autocomplete: 'name', value: snap.user?.name ?? '' }) }),
       el('div', { class: 'acct-row' },
         el('button', { type: 'submit', id: 'acct-name-save', class: 'acct-btn acct-btn-primary' }, t('save')),
-        el('span', { class: 'acct-badge', 'data-kind': snap.emailVerified ? 'verified' : 'warn' }, snap.emailVerified ? t('verified') : t('unverified')))),
+        el('span', { class: 'acct-badge', 'data-kind': snap.emailVerified ? 'verified' : 'warn' }, snap.emailVerified ? t('verified') : t('unverified')),
+        snap.providers.google && snap.user?.hasGoogle &&
+          el('span', { id: 'acct-google-link', class: 'acct-badge', 'data-kind': 'verified', tabindex: '-1' }, t('googleConnected'))),
+      snap.providers.google && !snap.user?.hasGoogle && el('button', {
+        type: 'button', id: 'acct-google-link', class: 'acct-btn-google', onclick: () => { void run(linkGoogle); },
+      }, googleMark(), el('span', {}, t('linkGoogle')))),
       el('div', { class: 'acct-card' },
         el('h3', { class: 'acct-card-title' }, t('emailPrefsHeading')),
         el('label', { class: 'acct-check', for: 'acct-marketing-opt-in' }, emailOptIn, el('span', {}, t('emailPrefsToggle'))),
@@ -1287,7 +1337,7 @@ export function createAccountModal(
     return el('div', { class: 'acct-banner', 'data-kind': 'info' },
       el('div', { class: 'acct-banner-text' },
         el('p', {}, t('verifyBanner')),
-        snap.providers.google && snap.hasPassword ? el('p', { class: 'acct-banner-warn' }, t('verifyGoogleWarn')) : null),
+        snap.providers.google && !snap.user?.hasGoogle && snap.hasPassword ? el('p', { class: 'acct-banner-warn' }, t('verifyGoogleWarn')) : null),
       el('button', {
         type: 'button',
         id: 'acct-resend',
@@ -1393,6 +1443,8 @@ export function createAccountModal(
       drawSignedIn(snap);
       return;
     }
+    // A previous account's tabs must leave the focus order on in-place sign-out.
+    tabsEl.replaceChildren();
     body.removeAttribute('role');
     body.removeAttribute('aria-labelledby');
     // A password-reset link works whoever is signed in here.
@@ -1413,6 +1465,7 @@ export function createAccountModal(
     get isOpen() { return isOpen; },
     open(nextTab, opts) {
       if (disposed) return;
+      if (popupLifetime.signal.aborted) popupLifetime = new AbortController();
       if (nextTab) tab = nextTab;
       if (opts?.authMode) authMode = opts.authMode;
       if (opts?.resetToken) { resetToken = opts.resetToken; authMode = 'reset'; }
@@ -1436,6 +1489,7 @@ export function createAccountModal(
     },
     dispose() {
       if (disposed) return;
+      popupLifetime.abort();
       disposed = true;
       unsub();
       document.removeEventListener('keydown', onKey, true);

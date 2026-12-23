@@ -5,6 +5,7 @@
  * `.acct-btn-google` in main.css.
  */
 import type { Lang } from '../data/i18n';
+import { startWebGooglePopup } from '../data/accountClient';
 import { isNativeApp } from '../platform';
 
 export const GOOGLE_BUTTON_TEXT: Readonly<Record<Lang, string>> = {
@@ -25,7 +26,7 @@ const MARK: readonly (readonly [fill: string, d: string])[] = [
   ['#EA4335', 'M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z'],
 ];
 
-function googleMark(): SVGSVGElement {
+export function googleMark(): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   for (const [name, value] of Object.entries({ class: 'acct-google-mark', viewBox: '0 0 18 18', width: '20', height: '20', 'aria-hidden': 'true', focusable: 'false' })) {
     svg.setAttribute(name, value);
@@ -50,11 +51,14 @@ export interface GoogleButtonOptions {
   readonly describedBy: string;
   /** In an app, instead of the link: Google does not allow its sign-in inside an app, so the app opens the browser. */
   readonly onNative: () => void;
-  /** On the website, just before the browser leaves for Google. */
+  /** On web, only after sign-in or just before a full-page redirect. */
   readonly onLeave?: () => void;
+  readonly onError: (error: string) => void;
+  readonly signal: AbortSignal;
+  readonly run?: (work: () => Promise<void>) => Promise<void>;
 }
 
-export function createGoogleButton({ id, lang, describedBy, onNative, onLeave }: GoogleButtonOptions): HTMLAnchorElement {
+export function createGoogleButton({ id, lang, describedBy, onNative, onLeave, onError, signal, run }: GoogleButtonOptions): HTMLAnchorElement {
   const link = document.createElement('a');
   link.id = id;
   link.className = 'acct-btn-google';
@@ -71,7 +75,19 @@ export function createGoogleButton({ id, lang, describedBy, onNative, onLeave }:
     }
     // The address follows the era and the view, which can change while the button is on the page.
     link.setAttribute('href', signInHref());
-    onLeave?.();
+    const signIn = async (): Promise<void> => {
+      // A browser decides whether to follow the link before a promise settles.
+      const pending = startWebGooglePopup({ mode: 'login', emailConsent: true, signal }, () => event.preventDefault());
+      if (!event.defaultPrevented) { onLeave?.(); return; }
+      const result = await pending;
+      if (signal.aborted) return;
+      if (result.ok) onLeave?.();
+      else if (result.error && result.error !== 'oauth_cancelled') onError(result.error);
+    };
+    if (run) {
+      if (link.closest('[data-busy]')) { event.preventDefault(); return; }
+      void run(signIn);
+    } else void signIn();
   });
   return link;
 }

@@ -14114,7 +14114,7 @@ async function checkSignupInvitation(vite) {
   const LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
   const BOTH = { password: true, google: true };
   const GUEST = { ok: true, signedIn: false, authConfigured: true, emailConfigured: true, providers: BOTH };
-  const MEMBER = { ...GUEST, signedIn: true, user: { id: 7, sub: 'password:7', email: 'guest@example.org', name: 'Guest' }, authProvider: 'password' };
+  const MEMBER = { ...GUEST, signedIn: true, user: { hasGoogle: false, id: 7, sub: 'password:7', email: 'guest@example.org', name: 'Guest' }, authProvider: 'password' };
   const settle = () => new Promise((done) => { setTimeout(done, 5); });
   const until = async (done) => { for (let i = 0; i < 1000 && !done(); i++) await settle(); };
   /** Every word that a visitor sees or hears in `node`. */
@@ -14125,6 +14125,7 @@ async function checkSignupInvitation(vite) {
     const server = { me, asked: [] };
     const fetchMe = async (url) => {
       server.asked.push(String(url));
+      if (url === '/api/account/state') return Response.json({ ok: true, passport: progress.getPassportState(), prefs: { lang: 'he' } });
       return server.me ? Response.json(server.me) : new Response('{}', { status: 503 });
     };
     await withGlobals({ ...dom.globals, fetch: fetchMe }, async () => {
@@ -14209,6 +14210,165 @@ async function checkSignupInvitation(vite) {
     }
     modal.dispose();
   });
+  const popupPage = ({ window }) => {
+    const calls = [];
+    const popup = { closed: false, close() { this.closed = true; } };
+    window.open = (...args) => { calls.push(args); popup.closed = false; return popup; };
+    let channel;
+    window.BroadcastChannel = class {
+      constructor(name) { this.name = name; channel = this; }
+      close() { this.closed = true; }
+    };
+    return {
+      calls, popup, channel: () => channel,
+      broadcast: (mode, error) => channel.onmessage({ data: { type: 'mikdash-auth-complete', mode, ok: !error, error } }),
+      post: (origin, source, mode, error) => window.dispatchEvent(new MiniEvent('message', {
+        origin, source, data: { type: 'mikdash-auth-complete', mode, ok: !error, error },
+      })),
+    };
+  };
+  const linkedMember = { ...MEMBER, user: { ...MEMBER.user, hasGoogle: true } };
+  await onPage({ query: 'era=mishkan&at=1,2' }, async (page) => {
+    const { window, server, timers, advance } = page;
+    const { popup, calls, channel, broadcast, post } = popupPage(page);
+    const { href, origin } = window.location;
+    progress.subscribePassport(() => {})(); // Install the persistent cross-tab storage listener before counting popup listeners.
+    const listeners = window.listenerCount;
+    const clean = () => {
+      assert.equal(window.listenerCount, listeners);
+      assert.equal(timers.size, 0);
+      assert.ok(channel().closed);
+      assert.equal(window.location.href, href);
+    };
+    let preferencesApplied = 0;
+    account.setRemotePrefsHandler(() => { preferencesApplied++; });
+    const result = account.startWebGooglePopup({ emailConsent: true });
+    assert.equal(calls.length, 1, 'Google opens synchronously');
+    const url = new URL(calls[0][0], origin);
+    assert.equal(url.pathname, '/auth/google/login');
+    assert.deepEqual(Object.fromEntries(url.searchParams), { popup: '1', mode: 'login', email_consent: '1' });
+    assert.match(calls[0][2], /popup=yes,width=500,height=640,left=390,top=80/);
+    assert.equal(channel().name, 'mikdash-auth');
+    post('https://wrong.example', popup, 'login', 'oauth_failed');
+    post(origin, {}, 'login', 'oauth_failed');
+    broadcast('link', 'google_already_linked');
+    popup.close();
+    advance(450);
+    assert.ok(!channel().closed, 'allow a close before message delivery');
+    server.me = linkedMember;
+    server.asked.length = 0;
+    broadcast('login');
+    post(origin, popup, 'login');
+    assert.deepEqual(await result, { ok: true });
+    assert.equal(account.getAccountSnapshot().user.hasGoogle, true);
+    assert.deepEqual(server.asked.sort(), ['/api/account/state', '/api/bookmarks', '/api/shittah-presets', '/api/tours', '/auth/me']);
+    assert.equal(preferencesApplied, 0, 'the current scene must keep its settings');
+    account.setRemotePrefsHandler(null);
+    clean();
+    server.asked.length = 0;
+    const closed = account.startWebGooglePopup();
+    popup.close();
+    advance(1000);
+    assert.deepEqual(await closed, { ok: false, error: 'oauth_cancelled' });
+    clean();
+    const failed = account.startWebGooglePopup({ mode: 'link' });
+    post(origin, popup, 'link', 'google_already_linked');
+    assert.deepEqual(await failed, { ok: false, error: 'google_already_linked' });
+    clean();
+    const leave = account.startWebGooglePopup();
+    window.dispatchEvent(new MiniEvent('pagehide'));
+    assert.equal((await leave).error, 'oauth_cancelled');
+    assert.ok(popup.closed);
+    clean();
+    delete window.BroadcastChannel;
+    const openerOnly = account.startWebGooglePopup();
+    post(origin, popup, 'login', 'oauth_failed');
+    assert.equal((await openerOnly).error, 'oauth_failed');
+    window.open = () => null;
+    assert.deepEqual(await account.startWebGooglePopup(), { ok: false, fallback: true });
+    clean();
+    assert.deepEqual(server.asked, [], 'failure, cancellation and fallback do not reload the session');
+  });
+
+  const { accountErrorText } = await vite.ssrLoadModule('/src/ui/accountShared.ts');
+  const labels = new Set(), connected = new Set();
+  for (const lang of LANGS) {
+    await onPage({ me: MEMBER }, async (page) => {
+      const { document, server } = page;
+      const { calls, broadcast } = popupPage(page);
+      const { modal, at, press } = openWindow(document, lang);
+      const button = at('acct-google-link');
+      assert.equal(button.localName, 'button');
+      assert.equal(button.type, 'button');
+      assert.ok(button.classList.contains('acct-btn-google'));
+      assert.equal(button.querySelectorAll('svg path').length, 4);
+      labels.add(button.textContent);
+      if (lang === 'en') assert.equal(button.textContent, 'Link Google Account');
+      if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(button), HAS_LATIN);
+      press('acct-google-link');
+      assert.equal(calls[0][0], '/auth/google/login?popup=1&mode=link');
+      broadcast('link', 'google_already_linked');
+      await settle();
+      assert.equal(at('acct-error').textContent, accountErrorText('google_already_linked', lang));
+      const name = at('acct-name');
+      name.value = 'My draft';
+      name.dispatchEvent(new MiniEvent('input', { bubbles: true }));
+      if (lang === 'en') button.focus();
+      else { name.focus(); name.setSelectionRange(1, 3); }
+      press('acct-google-link');
+      server.me = linkedMember;
+      broadcast('link');
+      await settle();
+      const badge = at('acct-google-link');
+      assert.equal(badge.localName, 'span');
+      connected.add(badge.textContent);
+      assert.equal(at('acct-name').value, 'My draft');
+      assert.equal(document.activeElement, lang === 'en' ? badge : at('acct-name'));
+      if (lang !== 'en') assert.deepEqual([at('acct-name').selectionStart, at('acct-name').selectionEnd], [1, 3]);
+      assert.equal(at('acct-status').getAttribute('role'), 'status');
+      assert.ok(at('acct-status').textContent.length > 5);
+      if (lang === 'en') {
+        assert.equal(badge.textContent, 'Google connected');
+        assert.equal(at('acct-status').textContent, 'Google account linked.');
+      }
+      if (lang === 'he' || lang === 'yi') assert.doesNotMatch(wordsIn(badge) + wordsIn(at('acct-status')), HAS_LATIN);
+      server.me = { ...linkedMember, providers: { google: false, password: true } };
+      await account.initAccountSession({ loadData: false });
+      assert.equal(at('acct-google-link'), null);
+      server.me = GUEST;
+      await account.initAccountSession({ loadData: false });
+      assert.equal(at('acct-tab-account'), null, 'no stale account tabs after sign-out');
+      assert.ok(at('acct-google'));
+      modal.dispose();
+    });
+  }
+  assert.equal(labels.size, 6);
+  assert.equal(connected.size, 6);
+  await onPage({ me: MEMBER, query: 'era=shiloh' }, async (page) => {
+    const { window, document } = page;
+    const { modal, press } = openWindow(document, 'en');
+    let redirect;
+    window.open = () => null;
+    window.location.assign = (url) => { redirect = url; };
+    press('acct-google-link');
+    await settle();
+    assert.equal(redirect, '/auth/google/login?mode=link&next=%2F%3Fera%3Dshiloh');
+    modal.dispose();
+  });
+  await onPage({}, async (page) => {
+    const { modal, at, press } = openWindow(page.document, 'en');
+    const { channel, popup, broadcast } = popupPage(page);
+    assert.equal(press('acct-google'), false);
+    broadcast('login', 'oauth_failed');
+    await settle();
+    assert.equal(at('acct-error').textContent, accountErrorText('oauth_failed', 'en'));
+    press('acct-google');
+    modal.close();
+    assert.ok(channel().closed && popup.closed);
+    assert.equal(page.timers.size, 0);
+    modal.dispose();
+  });
+  console.log('  PASS  Google popup: synchronous open, broadcast and same-origin opener, in-place sync, cancel, fallback, cleanup and link UI in six languages');
   // In the app the same button opens the browser of the phone.
   for (const opens of [true, false]) {
     const android = fakeAndroid(opens ? {} : { 'Browser.open': () => { throw new Error('no browser'); } });
@@ -14279,6 +14439,29 @@ async function checkSignupInvitation(vite) {
     nudge?.dispose();
   });
 
+  await withCard({}, async (page) => {
+    const { appear, at, shown, stored, log, server, over, advance } = page;
+    const { popup, broadcast } = popupPage(page);
+    appear();
+    assert.equal(at('google').click(), false);
+    popup.close();
+    advance(1000);
+    await settle();
+    assert.ok(shown());
+    assert.equal(stored(), null);
+    assert.equal(log.googleFailed, 0);
+    at('google').click();
+    broadcast('login', 'oauth_failed');
+    await settle();
+    assert.equal(log.googleFailed, 1);
+    assert.equal(stored(), null);
+    at('google').click();
+    advance(1);
+    server.me = linkedMember;
+    broadcast('login');
+    await settle();
+    over('successful Google popup');
+  });
   // Never by itself after a cold start. Two and a half minutes of looking around are enough, and only those count.
   await withCard({}, ({ advance, sleep, shown, scene, document, stored }) => {
     advance(60_000);
@@ -14435,7 +14618,7 @@ async function checkSignupInvitation(vite) {
     'the ×': press('close'),
     Escape: (card) => assert.deepEqual(escape(card), [true, 0], 'Escape closes the card and nothing else'),
     'Back on Android': () => assert.equal(closeTopLayer(), true),
-    Google: ({ at }) => { checkGoogleButton(at('google'), 'en', '/'); assert.equal(at('google').click(), true, 'the link must work as a link'); },
+    Google: ({ at, window }) => { window.open = () => null; checkGoogleButton(at('google'), 'en', '/'); assert.equal(at('google').click(), true, 'the link must work as a link'); },
     email: press('email'),
     'an answer in another tab': ({ window }) => {
       window.localStorage.setItem(SIGNUP_NUDGE_KEY, '1');
@@ -23978,6 +24161,7 @@ async function checkAccountTourUxFixes(vite) {
   const register = async (email, name) => {
     const resp = await send('POST', '/auth/register', { body: { email, password: 'Mikdash#Pass!2026', name, emailConsent: true } });
     assert.equal(resp.status, 201, `register ${email}`);
+    assert.equal((await resp.json()).user.hasGoogle, false);
     return cookieFrom(resp, '__Host-mikdash_session');
   };
   const dina = await register('dina@example.org', 'Morah Dina');
@@ -24033,7 +24217,8 @@ async function checkAccountTourUxFixes(vite) {
   const authStart = workerSrc.indexOf('async function handleAuthRoute(');
   const authEnd = workerSrc.indexOf('async function handleTranslatePage(');
   assert.ok(authStart > 0 && authEnd > authStart);
-  const codes = new Set(['network_error', 'password_contains_email', 'limit_reached', 'content_rejected']);
+  const codes = new Set(['network_error', 'password_contains_email', 'limit_reached', 'content_rejected',
+    'oauth_cancelled', 'oauth_failed', 'oauth_state_invalid', 'id_token_invalid', 'not_authenticated', 'google_already_linked']);
   for (const src of [workerSrc.slice(authStart, authEnd), read('worker/accountApi.ts'), read('worker/emailService.ts')]) {
     for (const m of src.matchAll(/(?:error|reason|code): '([a-z0-9_]+)'|(?:error|reason|code): [^,}\n]*\?\? '([a-z0-9_]+)'|new (?:ApiError|Rejected)\(\s*\d+,\s*'([a-z0-9_]+)'/g)) codes.add(m[1] ?? m[2] ?? m[3]);
   }
@@ -24096,13 +24281,14 @@ async function checkAccountTourUxFixes(vite) {
   const jwk = { ...await crypto.subtle.exportKey('jwk', pair.publicKey), kid: 'k-acct-ux' };
   const b64u = (text) => Buffer.from(text).toString('base64url');
   const realFetch = globalThis.fetch;
-  const startGoogle = async (next) => {
-    const resp = await send('GET', `/auth/google/login?next=${encodeURIComponent(next)}&email_consent=1`);
+  const startGoogle = async (next, query = 'email_consent=1', session) => {
+    const resp = await send('GET', `/auth/google/login?next=${encodeURIComponent(next)}&${query}`, { cookie: session });
+    assert.equal(resp.status, 302);
     const to = new URL(resp.headers.get('Location'));
+    assert.equal(to.searchParams.get('redirect_uri'), origin + '/auth/google/callback');
     return { state: to.searchParams.get('state'), nonce: to.searchParams.get('nonce'), cookie: resp.headers.getSetCookie()[0].split(';')[0] };
   };
-  const googleSignIn = async (who) => {
-    const { state, nonce, cookie } = await startGoogle('/');
+  const googleCallback = async (who, { state, nonce, cookie }) => {
     const now = Math.floor(Date.now() / 1000);
     const head = `${b64u(JSON.stringify({ alg: 'RS256', kid: jwk.kid, typ: 'JWT' }))}.${b64u(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'test-client-id', email_verified: true, nonce, iat: now - 5, exp: now + 3600, ...who }))}`;
     const idToken = `${head}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(head))).toString('base64url')}`;
@@ -24114,13 +24300,16 @@ async function checkAccountTourUxFixes(vite) {
       throw new Error(`Unexpected fetch: ${url}`);
     };
     try {
-      const resp = await send('GET', `/auth/google/callback?code=c&state=${encodeURIComponent(state)}`, { cookie });
-      assert.equal(resp.status, 302);
-      return cookieFrom(resp, '__Host-mikdash_session');
+      return await send('GET', `/auth/google/callback?code=c&state=${encodeURIComponent(state)}`, { cookie });
     } finally {
       globalThis.fetch = realFetch;
       workerMod.clearGoogleCertCacheForTests();
     }
+  };
+  const googleSignIn = async (who) => {
+    const resp = await googleCallback(who, await startGoogle('/'));
+    assert.equal(resp.status, 302);
+    return cookieFrom(resp, '__Host-mikdash_session');
   };
   const levi = { sub: 'g-levi', email: 'levi@example.org', name: 'Levi From Google' };
   const leviFirst = await googleSignIn(levi);
@@ -24145,6 +24334,115 @@ async function checkAccountTourUxFixes(vite) {
     assert.ok(html.includes(`next=${want}&amp;email_consent=1"`), `After a cancelled sign-in from ${next}, trying again must lead back there`);
   }
   assert.match(await (await send('GET', '/auth/google/callback?error=access_denied&state=x')).text(), /next=%2F"/, 'Without a sign-in cookie, trying again must lead home');
+
+  // Both transports execute the real completion script. No credential, provider response,
+  // URL or session data should ever be delivered to another window.
+  const { runInNewContext } = await import('node:vm');
+  const nonces = new Set();
+  const checkPopup = async (response, mode, status, error, atLogin = false) => {
+    const { headers } = response;
+    assert.equal(response.status, status);
+    assert.equal(headers.get('Location'), null);
+    assert.match(headers.get('Content-Type'), /^text\/html/);
+    assert.equal(headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(headers.get('X-Robots-Tag'), 'noindex, nofollow');
+    assert.equal(headers.get('X-Frame-Options'), 'DENY');
+    assert.equal(headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
+    const html = await response.text();
+    const [, nonce, script] = /<script nonce="([\w-]+)">([\s\S]*?)<\/script>/.exec(html);
+    assert.ok(nonce.length >= 20 && !nonces.has(nonce));
+    nonces.add(nonce);
+    assert.equal(headers.get('Content-Security-Policy'), `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`);
+    assert.doesNotMatch(html, /<script[^>]*src=|<iframe|@example\.org|http[s]?:\/\//);
+    if (!error) assert.match(html, /you can close this window/);
+    const expected = { type: 'mikdash-auth-complete', ok: !error, mode, ...(error ? { error } : {}) };
+    const observed = [];
+    runInNewContext(script, {
+      BroadcastChannel: class {
+        constructor(name) { this.name = name; }
+        postMessage(data) { observed.push([this.name, { ...data }]); }
+        close() { observed.push('channel closed'); }
+      },
+      window: { location: { origin }, opener: { postMessage(data, target) { observed.push([target, { ...data }]); } }, close() { observed.push('closed'); } },
+    });
+    assert.deepEqual(observed, [['mikdash-auth', expected], 'channel closed', [origin, expected], 'closed']);
+    const cookies = headers.getSetCookie();
+    if (!atLogin) assert.ok(cookies.some((c) => /^__Host-mikdash_oauth=;.*Max-Age=0/.test(c)));
+    const session = cookieFrom(response, '__Host-mikdash_session');
+    if (error) assert.equal(session, undefined, 'a failure must never switch sessions');
+    else assert.ok(session && cookies.some((c) => c.startsWith(session) && c.includes('HttpOnly') && c.includes('Secure')));
+    return session;
+  };
+  const loginPopup = await startGoogle('/', 'popup=1');
+  const signed = await checkPopup(await googleCallback(levi, loginPopup), 'login', 200);
+  assert.equal((await me(signed)).user.hasGoogle, true);
+  const cancelTx = await startGoogle('/', 'popup=1');
+  await checkPopup(await send('GET', `/auth/google/callback?error=access_denied&state=${cancelTx.state}`, cancelTx), 'login', 400, 'oauth_cancelled');
+  await checkPopup(await send('GET', '/auth/google/callback?code=c&state=wrong', cancelTx), 'login', 400, 'oauth_state_invalid');
+  await checkPopup(await send('GET', '/auth/google/login?mode=link&popup=1'), 'link', 401, 'not_authenticated', true);
+  assert.equal((await send('GET', '/auth/google/login?mode=link')).status, 401);
+  const accountCookie = await register('primary@example.org', 'Primary Name');
+  const beforeLink = await me(accountCookie);
+  assert.equal(beforeLink.user.hasGoogle, false);
+  const google = { sub: 'different-google', email: 'different@example.org', name: 'Different Name' };
+  const startLink = async (cookie = accountCookie) => {
+    const tx = await startGoogle('/', 'mode=link&popup=1', cookie);
+    const state = await workerMod.verifyCookiePayload(tx.cookie.split('=')[1], sessionSecret);
+    assert.equal(state.mode, 'link');
+    assert.equal(state.popup, true);
+    assert.equal(state.linkUserId, (await me(cookie)).user.id);
+    return tx;
+  };
+  const link = async (who, cookie = accountCookie) => {
+    const tx = await startLink(cookie);
+    return googleCallback(who, { ...tx, cookie: tx.cookie + '; ' + cookie });
+  };
+  const pending = await startLink();
+  await checkPopup(await googleCallback(google, pending), 'link', 401, 'not_authenticated');
+  await checkPopup(await googleCallback(google, { ...pending, cookie: pending.cookie + '; ' + dina }), 'link', 401, 'not_authenticated');
+  await checkPopup(await link(levi), 'link', 409, 'google_already_linked');
+  await checkPopup(await link({ ...google, email_verified: false }), 'link', 403, 'id_token_invalid');
+  await checkPopup(await link({ ...google, sub: '' }), 'link', 403, 'id_token_invalid');
+  assert.deepEqual(await me(accountCookie), beforeLink);
+  const linked = await checkPopup(await link(google), 'link', 200);
+  const afterLink = await me(linked);
+  assert.deepEqual(afterLink.user, { ...beforeLink.user, hasGoogle: true });
+  assert.equal(afterLink.authProvider, 'password');
+  assert.equal(afterLink.hasPassword, true);
+  assert.equal(afterLink.emailVerified, false);
+  assert.equal((await me(accountCookie)).user.hasGoogle, true);
+  await checkPopup(await link(google), 'link', 200); // Same link is idempotent.
+  await checkPopup(await link({ ...google, sub: 'other-sub' }), 'link', 409, 'google_already_linked');
+  await checkPopup(await googleCallback({ sub: 'other-sub', email: beforeLink.user.email }, await startGoogle('/', 'popup=1')), 'login', 409, 'google_already_linked');
+  const returning = await me(await googleSignIn(google));
+  assert.equal(returning.user.id, beforeLink.user.id);
+  assert.equal(returning.user.email, beforeLink.user.email);
+  assert.equal(returning.emailVerified, false, 'a later sign-in cannot verify an unrelated primary email');
+  const passwordSignIn = await send('POST', '/auth/login', { body: { email: beforeLink.user.email, password: 'Mikdash#Pass!2026' } });
+  assert.equal((await passwordSignIn.json()).user.hasGoogle, true);
+  const sameEmail = await register('matching@example.org', 'Matching Name');
+  const matching = { sub: 'matching-google', email: 'MATCHING@example.org' };
+  const verified = await me(await checkPopup(await link(matching, sameEmail), 'link', 200));
+  assert.ok(verified.emailVerified && verified.hasPassword && verified.user.hasGoogle);
+  const redirectTx = await startGoogle('/?era=shiloh', 'mode=link', sameEmail);
+  const redirect = await googleCallback(matching, { ...redirectTx, cookie: redirectTx.cookie + '; ' + sameEmail });
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('Location'), origin + '/?era=shiloh');
+  const revoked = await startLink();
+  sqlite.prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?').run(beforeLink.user.id);
+  await checkPopup(await googleCallback(google, { ...revoked, cookie: revoked.cookie + '; ' + accountCookie }), 'link', 401, 'not_authenticated');
+  // Mailbox recovery keeps a verified owner's link, but cannot leave a different
+  // Google account in control of an address that the registrant never verified.
+  for (const owner of [beforeLink, verified]) {
+    const token = crypto.randomUUID();
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))).toString('hex');
+    sqlite.prepare("INSERT INTO auth_tokens (user_id, email, purpose, token_hash, expires_at) VALUES (?, ?, 'reset_password', ?, ?)")
+      .run(owner.user.id, owner.user.email, hash, new Date(Date.now() + 60_000).toISOString());
+    const reset = await send('POST', '/auth/reset-password', { body: { token, newPassword: 'Recovered#Pass!2026' } });
+    assert.equal(reset.status, 200);
+    assert.equal((await reset.json()).user.hasGoogle, owner.emailVerified);
+  }
+  console.log('  PASS  Google OAuth popup HTML, CSP, cookies, both transports, session binding, collisions, matching email, primary address and redirect fallback');
 
   // 10. Opening the unsubscribe link changes nothing. Its button, and one-click mail clients, act at once (ACCT-UX-23).
   const dinaId = sqlite.prepare("SELECT id FROM users WHERE email = 'dina@example.org'").get().id;

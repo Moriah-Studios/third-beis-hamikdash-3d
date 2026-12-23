@@ -200,7 +200,9 @@ export function createSignupNudge(options: SignupNudgeOptions): SignupNudgeContr
           id: 'signup-nudge-google',
           lang,
           describedBy: note.id,
+          signal,
           onLeave: finish,
+          onError: options.onGoogleFailed,
           onNative: () => {
             finish();
             void startNativeGoogleSignIn().catch(() => false).then((opened) => { if (!opened) options.onGoogleFailed(); });
