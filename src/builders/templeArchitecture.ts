@@ -75,14 +75,16 @@ export type Mat =
   | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron';
 
-interface Palette {
+interface MasonryPalette {
   get(mat: Mat, distant?: boolean): THREE.Material;
   getVertexAO(mat: Mat, distant?: boolean): THREE.Material;
-  tile(mat: Mat): readonly [number, number];
+  /** A stable key, including the lighting and vertex colour variants. */
+  nameOf(material: THREE.Material): string | undefined;
+}
+
+interface Palette extends MasonryPalette {
   /** Register a derived clone (such as a Devir probe clone) so `sync()` keeps its textures upgraded. */
   linkClone(base: THREE.MeshStandardMaterial, clone: THREE.MeshStandardMaterial): void;
-  /** A name for a material of this palette, or for the base of a derived clone. `named` finds it again in any palette. */
-  nameOf(material: THREE.Material): string | undefined;
   named(name: string): THREE.Material;
   /** Copy maps again when the library was upgraded after the rooms were built. */
   sync(): void;
@@ -250,6 +252,15 @@ const ARCH_AO_MATS: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'shish
 /** One relief register is half of its tile (gold-cheruvim-relief-v4.webp has two rows). At this size it is 6 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
+function tileSize(mat: Mat): readonly [number, number] {
+  if (mat === 'inRelief' || mat === 'relief') return [RELIEF_TILE, RELIEF_TILE];
+  if (mat === 'cedar' || mat === 'inCedar') return [2.88, 2.88];
+  const name = LIBRARY[mat];
+  return name ? TILE_METERS[name] : [1, 1];
+}
+
+const paletteKey = (mat: Mat, distant: boolean, ao: boolean): string => `${mat}|${distant ? 1 : 0}|${ao ? 1 : 0}`;
+
 function createPalette(library: MaterialLibrary): Palette {
   const made = new Map<Mat, THREE.Material>();
   const linked: { mat: Mat; copy: THREE.MeshStandardMaterial; source: THREE.MeshStandardMaterial }[] = [];
@@ -354,7 +365,7 @@ function createPalette(library: MaterialLibrary): Palette {
   };
   const names = new Map<THREE.Material, string>();
   const note = <T extends THREE.Material>(material: T, mat: Mat, distant: boolean, ao: boolean): T => {
-    if (!names.has(material)) names.set(material, `${mat}|${distant ? 1 : 0}|${ao ? 1 : 0}`);
+    if (!names.has(material)) names.set(material, paletteKey(mat, distant, ao));
     return material;
   };
   const palette: Palette = {
@@ -377,12 +388,6 @@ function createPalette(library: MaterialLibrary): Palette {
         vertexAOCache.set(base, copy);
       }
       return note(copy, mat, distant, true);
-    },
-    tile(mat) {
-      if (mat === 'inRelief' || mat === 'relief') return [RELIEF_TILE, RELIEF_TILE];
-      if (mat === 'cedar' || mat === 'inCedar') return [2.88, 2.88];
-      const name = LIBRARY[mat];
-      return name ? TILE_METERS[name] : [1, 1];
     },
     linkClone(base, clone) {
       const entry = linked.find((l) => l.copy === base);
@@ -824,7 +829,7 @@ export class Kit {
     name: string,
     /** Id of the source entry for everything outside `about`. */
     private source: string,
-    private readonly palette: Palette,
+    private readonly palette: MasonryPalette,
     private readonly ornaments: (name: string) => OrnamentPart[],
     private readonly distant = false,
     private readonly outerPool?: Map<Mat, SourceParts[]>,
@@ -903,7 +908,7 @@ export class Kit {
   }
 
   add(mat: Mat, geometry: THREE.BufferGeometry, options: AddOptions = {}): void {
-    const { ownUV = false, tile = this.palette.tile(mat), from: [x, y, z] = [0, 0, 0], coarse = [] } = options;
+    const { ownUV = false, tile = tileSize(mat), from: [x, y, z] = [0, 0, 0], coarse = [] } = options;
     const shapes = [geometry, ...coarse.map((c) => c.geometry)].map((source) => {
       const nonIdx = source.index ? source.toNonIndexed() : source;
       if (this.frame) nonIdx.applyMatrix4(this.frame);
@@ -974,7 +979,7 @@ export class Kit {
     const d = z1 - z0;
     if (w < 1e-6 || h < 1e-6 || d < 1e-6) return;
     const b = Math.min(bevel, w * 0.225, h * 0.225, d * 0.225);
-    const g = chamferBox(w, h, d, b, o?.tile ?? this.palette.tile(mat));
+    const g = chamferBox(w, h, d, b, o?.tile ?? tileSize(mat));
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     this.add(mat, g, o);
     // Register only the un-chamfered inner core so 45-degree bevel faces are never culled as buried.
@@ -5197,7 +5202,7 @@ export function layStreamBanks(
   return out;
 }
 
-function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder, bedrock: THREE.Material): Updater[] {
+function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder, bedrock: THREE.Material, court: readonly Reach[]): Updater[] {
   const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.48, shallowColor: '#48b8b8', doubleSide: false, noPointLights: true, floorColor: '#1f5a60' });
   const ulamWater = createPropheticWaterMaterial({ scale: [3.6, 2.2], flow: [0, 0.85], ripple: 0.32, foam: 0.36, clarity: 0.50, deepColor: '#0e8e9e', shallowColor: '#5cf0ea', doubleSide: false, noPointLights: true, floorColor: '#1b6d78' });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.80, clarity: 0.68, deepColor: '#1c9aa8', shallowColor: '#c4f8f4', doubleSide: true, noPointLights: true, floorColor: '#267882' });
@@ -5224,9 +5229,6 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder, bedroc
   lay(waterGeometry(rowsOf(reaches(STAIR_FOOT, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
 
-  // The engine paves the mount just below y = 0, so the court channel has kerbs instead of a cutting.
-  const court = reaches(108, 250, () => COURT_WATER);
-  raisedChannel(kit, court, 0);
   lay(waterGeometry(rowsOf(court)), calm);
   lay(waterGeometry(rowsOf(reaches(250, 257, (x) => lerp(COURT_WATER, -3.5 + COURT_WATER, (x - 250) / 7)))), rapid);
 
@@ -5873,7 +5875,7 @@ const isPlain = (value: unknown): boolean => value === null || ['string', 'numbe
  * nothing writes into them later; the engine does move placements, so those are copied. Undefined when some object holds
  * more than a record can carry. The masonry is then simply built on every visit.
  */
-function recordMasonry(stages: readonly (readonly THREE.Object3D[])[], palette: Palette): SavedMasonry | undefined {
+function recordMasonry(stages: readonly (readonly THREE.Object3D[])[], palette: MasonryPalette): SavedMasonry | undefined {
   const geometries: SerializedGeometry[] = [];
   const numbers = new Map<THREE.BufferGeometry, number>();
   let complete = true;
@@ -5970,7 +5972,8 @@ function restoreMasonry({ stages, geometries }: SavedMasonry, palette: Palette):
     if (node.layers !== undefined) object.layers.mask = node.layers;
     if (node.still) object.matrixAutoUpdate = false;
     object.updateMatrix();
-    if (node.data) object.userData = node.data;
+    // Scene bookkeeping must not leak into a pending idle write of the worker's record.
+    if (node.data) object.userData = { ...node.data };
     if (node.children) object.add(...node.children.map(raise));
     return object;
   };
@@ -5993,26 +5996,59 @@ const builtChunk = (): string | null => /\/([\w.-]+-[\w-]{8})\.js(?:[?#]|$)/.exe
 const SAVE_DELAY = 4000;
 /** The longest wait for the disk, in milliseconds: about as long as building takes. Reading takes a few hundred. */
 const READ_LIMIT = 3000;
+/** Allow for slow phones, but never stall boot indefinitely on a worker that stops responding. */
+const WORKER_LIMIT = 60_000;
 
 export interface ArchitectureCacheOptions {
   /** Stands for the content hash of the built code. Only tests give it. */
   buildId?: string;
   saveDelay?: number;
 }
-/** One look at the disk, used up by the next build. */
+/** One prefetch, consumed by the next build. The disk deadline must not cut short a cold worker build. */
 interface MasonryRead {
-  key: GeometryCacheKey;
+  key?: GeometryCacheKey;
   saveDelay: number;
   done: Promise<void>;
+  building?: Promise<void>;
+  cancel?: () => void;
   /** Whether the disk holds usable masonry. Then nothing has to be written. */
   found: boolean;
   saved?: SavedMasonry;
 }
 let masonryRead: MasonryRead | undefined;
 
+/** The worker runs once on load. Only the main thread owns live materials, terrain and IndexedDB. */
+function startMasonryWorker(read: MasonryRead): void {
+  if (typeof Worker === 'undefined') return;
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL('./architectureWorker.ts', import.meta.url), { type: 'module' });
+  } catch {
+    return; // A restricted WebView may expose Worker but reject construction.
+  }
+  read.building = new Promise<void>((resolve) => {
+    const finish = (saved?: SavedMasonry): void => {
+      clearTimeout(watchdog);
+      worker.onmessage = worker.onmessageerror = worker.onerror = null;
+      worker.terminate();
+      read.cancel = undefined;
+      if (masonryRead === read) read.saved = saved;
+      resolve();
+    };
+    read.cancel = () => finish();
+    const watchdog = setTimeout(read.cancel, WORKER_LIMIT);
+    worker.onmessage = ({ data }: MessageEvent<SavedMasonry | undefined>) => finish(data);
+    worker.onmessageerror = read.cancel;
+    worker.onerror = (event) => {
+      event.preventDefault();
+      finish();
+    };
+  });
+}
+
 /**
- * Read the masonry of an earlier visit, for the next call of `buildTempleArchitecture`. Call it early and do not wait
- * for it, or use `buildTempleArchitectureAsync`. Without this call the cache is neither read nor written.
+ * Look for masonry from an earlier visit and start the worker on a miss. Resolves after the lookup.
+ * Call early without waiting, then let `buildTempleArchitectureAsync` await any build still in flight.
  *
  * The key holds what decides the vertex buffers: the version of the record, the built code, and the length of the amah
  * that they are laid out in. Three things are left out because they change no buffer of the masonry:
@@ -6022,22 +6058,24 @@ let masonryRead: MasonryRead | undefined;
  *   longer amah) is no part of the record and is laid on every visit.
  */
 export function prefetchArchitectureGeometry({ buildId = builtChunk() ?? undefined, saveDelay = SAVE_DELAY }: ArchitectureCacheOptions = {}): Promise<void> {
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1') return Promise.resolve();
   if (masonryRead) return masonryRead.done;
-  if (!buildId || !canCacheGeometry()) return Promise.resolve();
-  const read: MasonryRead = {
-    key: {
-      appVersion: ARCH_BUILDER_VERSION, era: 'bayis_shlishi', shittahHash: 'all', amahCm: Math.round(AMAH * 1000) / 10,
-      quality: 'all', bucket: buildId,
-    },
-    saveDelay, done: Promise.resolve(), found: false,
-  };
+  const key: GeometryCacheKey | undefined = buildId && canCacheGeometry() ? {
+    appVersion: ARCH_BUILDER_VERSION, era: 'bayis_shlishi', shittahHash: 'all', amahCm: Math.round(AMAH * 1000) / 10,
+    quality: 'all', bucket: buildId,
+  } : undefined;
+  if (!key && typeof Worker === 'undefined') return Promise.resolve();
+  const read: MasonryRead = { key, saveDelay, done: Promise.resolve(), found: false };
   masonryRead = read;
-  read.done = withMasonryCache(async (cache) => {
-    const entry = await cache.getEntry(read.key);
+  if (key) read.done = withMasonryCache(async (cache) => {
+    const entry = await cache.getEntry(key);
     if (!entry || !Array.isArray(entry.manifest)) return;
     read.found = true;
     // A build that did not wait has no more use for it.
     if (masonryRead === read) read.saved = { stages: entry.manifest as SavedNode[][], geometries: entry.geometries };
+  });
+  read.done = read.done.then(() => {
+    if (masonryRead === read && !read.found) startMasonryWorker(read);
   });
   return read.done;
 }
@@ -6061,12 +6099,13 @@ function saveMasonry(read: MasonryRead, masonry: SavedMasonry): () => void {
     await read.done;
     const made = waiting;
     waiting = undefined;
-    if (!made || read.found) return;
+    const { key } = read;
+    if (!made || !key || read.found) return;
     await withMasonryCache(async (cache) => {
       // Masonry of older code can never be read again, and it may take the room that this one needs.
-      const wanted = formatGeometryCacheKey(read.key);
+      const wanted = formatGeometryCacheKey(key);
       await cache.prune((key) => formatGeometryCacheKey(key) === wanted);
-      await cache.put(read.key, made.geometries, undefined, made.stages);
+      await cache.put(key, made.geometries, undefined, made.stages);
     });
   };
   const timer = setTimeout(() => {
@@ -6080,46 +6119,42 @@ function saveMasonry(read: MasonryRead, masonry: SavedMasonry): () => void {
 }
 
 /**
- * `buildTempleArchitecture` after a short wait for the masonry of an earlier visit. `cache: false` neither reads nor
- * writes, for captures that must not depend on earlier visits.
+ * Wait for the disk or the cold build it started. Deterministic captures (`cache: false`)
+ * use neither storage nor a worker.
  */
 export async function buildTempleArchitectureAsync(materials: MaterialLibrary, { cache = true, ...options }: ArchitectureCacheOptions & { cache?: boolean } = {}): Promise<BuiltModule> {
   if (cache) {
     let limit: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([prefetchArchitectureGeometry(options), new Promise<void>((resolve) => { limit = setTimeout(resolve, READ_LIMIT); })]);
+    const lookup = prefetchArchitectureGeometry(options);
+    const read = masonryRead;
+    await Promise.race([lookup, new Promise<void>((resolve) => { limit = setTimeout(resolve, READ_LIMIT); })]);
     clearTimeout(limit);
-  } else masonryRead = undefined;
+    if (read?.building) await read.building;
+  } else {
+    masonryRead?.cancel?.();
+    masonryRead = undefined;
+  }
   return buildTempleArchitecture(materials);
 }
 
 /**
- * The groups 'ulam_steps_12' and 'ulam_portal_14' can be hidden for another shittah. The masonry comes from the last finished
- * `prefetchArchitectureGeometry`, if that found any, and is built here otherwise.
+ * Build the same three stages for a live scene or a transferable record. Only the live scene
+ * inserts sunbeams and terrain-dependent water between stages. The fixed channel kerbs belong
+ * to the inner masonry pool in both cases.
  */
-export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
-  const read = masonryRead;
-  masonryRead = undefined;
+function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][], live?: {
+  beams: THREE.Object3D;
+  stream(kit: Kit, group: THREE.Group, make: AreaBuilder, court: readonly Reach[]): void;
+}) {
   const group = new THREE.Group();
   group.name = 'temple-architecture';
-  const palette = createPalette(materials);
   const ornaments = createOrnaments();
   const make: AreaBuilder = (name, source, build, distant = false) => {
     const kit = new Kit(name, source, palette, ornaments, distant, undefined, undefined, undefined, false);
     build(kit);
     return kit.finish();
   };
-  areaBuilders.set(group, make);
   const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
-  let restored: THREE.Object3D[][] | undefined;
-  if (read?.saved) {
-    try {
-      restored = restoreMasonry(read.saved, palette);
-    } catch (error) {
-      console.warn('The saved masonry cannot be used and is built again.', error);
-      read.found = false;
-    }
-    read.saved = undefined;
-  }
   /** Stages of masonry that never move or change. A finished stage from an earlier visit takes the place of its build. */
   const stages: THREE.Object3D[][] = [];
   const masonry = (build: () => void): void => {
@@ -6310,17 +6345,98 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     area('Beis HaChalifos', 'ulam', buildBeisHaChalifos);
   });
   setChalifosMode(group, 'active_niches');
-  const beams = createSunbeamShafts();
-  beams.userData.shadowWidth = NO_SHADOW;
-  // Kept outside Heichal's tagged group so transparent sunbeams never inherit sourceId = 'heichal'.
-  group.add(beams);
+  if (live) {
+    // Kept outside Heichal's tagged group so transparent sunbeams never inherit sourceId = 'heichal'.
+    const { beams } = live;
+    group.add(beams);
+  }
   masonry(() => {
     innerArea('Heichal', 'heichal', buildHeichal, EXTERIOR_INNER_MATS);
     area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
   });
+  const devirGroup = group.children.at(-1);
+  innerArea('spring', 'prophetic_spring', (kit) => {
+    const court = reaches(108, 250, () => COURT_WATER);
+    raisedChannel(kit, court, 0);
+    live?.stream(kit, group, make, court);
+  }, EXTERIOR_INNER_MATS);
+  // With restored masonry the pools hold only the kerbs of the stream, which are part of the restored batch.
+  masonry(() => {
+    flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
+    flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
+  });
+  // These area outlines are already in metres, with identity local transforms (including spring outlets).
+  // `batchShadowOutlines` checks `standing(part)` so toggling `ulam_steps_12`, `open_yard`, or spring outlets updates shadows cleanly.
+  const outlines: THREE.Mesh[] = [];
+  group.traverse(part => {
+    if (part instanceof THREE.Mesh && part.material === CASTER && part.geometry.index && part.geometry.index.count > 0) outlines.push(part);
+  });
+  // Restored outlines were simplified before they were recorded, and a second pass would change them.
+  const finishedOutlines = new Set<THREE.Object3D>();
+  if (restored) for (const object of stages.flat()) object.traverse((part) => finishedOutlines.add(part));
+  for (const part of outlines) {
+    if (finishedOutlines.has(part)) continue;
+    const simplified = part.name === 'Ulam: shadow'
+      ? simplifyShadowOutline(part.geometry, 0.16)
+      : simplifyShadowOutline(part.geometry, 0.22);
+    if (simplified !== part.geometry) {
+      part.geometry.dispose();
+      part.geometry = simplified;
+    }
+  }
+  return { group, make, stages, outlines, devirGroup };
+}
+
+/** Worker entry. The kit needs material identity to merge ornaments, but no textures or renderer. */
+export function buildMasonryRecord(): SavedMasonry | undefined {
+  const materials = new Map<string, THREE.Material>();
+  const token = (mat: Mat, distant = false, ao = false): THREE.Material => {
+    const key = paletteKey(mat, distant && !mat.startsWith('in'), ao && ARCH_AO_MATS.has(mat) && !TINTED.has(mat));
+    let material = materials.get(key);
+    if (!material) {
+      material = new THREE.Material();
+      material.name = key;
+      materials.set(key, material);
+    }
+    return material;
+  };
+  const palette: MasonryPalette = {
+    get: token,
+    getVertexAO: (mat, distant) => token(mat, distant, true),
+    nameOf: (material) => materials.get(material.name) === material ? material.name : undefined,
+  };
+  const { stages } = assembleMasonry(palette);
+  return recordMasonry(stages, palette);
+}
+
+/**
+ * The groups 'ulam_steps_12' and 'ulam_portal_14' can be hidden for another shittah. The masonry comes from the last finished
+ * `prefetchArchitectureGeometry`, if that found any, and is built here otherwise.
+ */
+export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
+  const read = masonryRead;
+  masonryRead = undefined;
+  read?.cancel?.();
+  const palette = createPalette(materials);
+  let restored: THREE.Object3D[][] | undefined;
+  if (read?.saved) {
+    try {
+      restored = restoreMasonry(read.saved, palette);
+    } catch (error) {
+      console.warn('The saved masonry cannot be used and is built again.', error);
+      read.found = false;
+    }
+  }
+  const beams = createSunbeamShafts();
+  beams.userData.shadowWidth = NO_SHADOW;
+  const updaters: Updater[] = [];
+  const { group, make, stages, outlines, devirGroup } = assembleMasonry(palette, restored, {
+    beams,
+    stream: (kit, root, area, court) => updaters.push(...buildStream(kit, root, area, bedrockMaterial(materials, 'Stream bed rock'), court)),
+  });
+  areaBuilders.set(group, make);
   // Give the Devir its own cached clones of interior gold materials so a dedicated Devir CubeCamera probe
   // reflects the Aron and Paroches cleanly without affecting the Heichal.
-  const devirGroup = group.children[group.children.length - 1];
   if (devirGroup) {
     const devirBaseSet = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
     const devirTarget = activeDevirEnvMap ?? activeInteriorEnvMap ?? goldenRoom();
@@ -6352,37 +6468,12 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
         : bindDevirMat(mesh.material);
     });
   }
-  const updaters: Updater[] = [];
-  innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make, bedrockMaterial(materials, 'Stream bed rock'))), EXTERIOR_INNER_MATS);
-  // With restored masonry the pools hold only the kerbs of the stream, which are part of the restored batch.
-  masonry(() => {
-    flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
-    flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
-  });
-  // These area outlines are already in metres, with identity local transforms (including spring outlets).
-  // `batchShadowOutlines` checks `standing(part)` so toggling `ulam_steps_12`, `open_yard`, or spring outlets updates shadows cleanly.
-  const outlines: THREE.Mesh[] = [];
-  group.traverse(part => {
-    if (part instanceof THREE.Mesh && part.material === CASTER && part.geometry.index && part.geometry.index.count > 0) outlines.push(part);
-  });
-  // Restored outlines were simplified before they were recorded, and a second pass would change them.
-  const finishedOutlines = new Set<THREE.Object3D>();
-  if (restored) for (const object of stages.flat()) object.traverse((part) => finishedOutlines.add(part));
-  for (const part of outlines) {
-    if (finishedOutlines.has(part)) continue;
-    const simplified = part.name === 'Ulam: shadow'
-      ? simplifyShadowOutline(part.geometry, 0.16)
-      : simplifyShadowOutline(part.geometry, 0.22);
-    if (simplified !== part.geometry) {
-      part.geometry.dispose();
-      part.geometry = simplified;
-    }
-  }
   let saving: (() => void) | undefined;
-  if (read && !restored) {
-    const made = recordMasonry(stages, palette);
+  if (read?.key && !read.found) {
+    const made = restored ? read.saved : recordMasonry(stages, palette);
     if (made) saving = saveMasonry(read, made);
   }
+  if (read) read.saved = undefined;
   batchShadowOutlines(group, outlines);
   // Lean ~120-tri structural shadow proxy for the Ulam facade piers, jambs, lintel & Heichal doorway
   // so morning sunlight casts crisp portal shadows across the Ulam floor while keeping `Ulam: shadow` excluded.

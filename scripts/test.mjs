@@ -26303,6 +26303,115 @@ async function checkArchitectureGeometryCache(vite) {
     await until(() => stored()[0]?.meta.bucket === 'b');
     assert.deepEqual(stored().map(({ meta }) => meta.bucket), ['b'], 'Masonry of an older build must be deleted');
 
+    // Run the real module in another JS isolate without a DOM. The adapter only supplies the
+    // browser worker API. The worker itself must supply every buffer in its transfer list.
+    const { Worker: Thread } = await import('node:worker_threads');
+    const runWorker = async () => {
+      const { parentPort, workerData } = await import('node:worker_threads');
+      const { createServer } = await import('vite');
+      const server = await createServer({
+        configFile: false, root: workerData.root, server: { middlewareMode: true, watch: null },
+        optimizeDeps: { noDiscovery: true }, logLevel: 'silent',
+      });
+      globalThis.self = {
+        postMessage(data, { transfer }) { parentPort.postMessage({ data, transfer }, transfer); },
+        close() { parentPort.close(); },
+      };
+      await server.ssrLoadModule(workerData.entry);
+      await server.close();
+    };
+    let started = 0, terminated = 0, failure, received, transfers, exit;
+    class MasonryWorker {
+      constructor(url, { type }) {
+        started++;
+        assert.equal(type, 'module');
+        const entry = '/' + path.relative(ROOT, fileURLToPath(url));
+        this.thread = new Thread(`(${runWorker})()`, { eval: true, workerData: { root: ROOT, entry } });
+        this.thread.once('message', ({ data, transfer }) => {
+          received = data;
+          transfers = new Set(transfer);
+          this.onmessage({ data });
+        });
+        this.thread.once('error', (error) => {
+          failure = error;
+          this.onerror(new Event('error', { cancelable: true }));
+        });
+      }
+      terminate() { terminated++; exit = this.thread.terminate(); }
+    }
+    await withGlobals({ Worker: MasonryWorker }, async () => {
+      const options = { buildId: 'worker', saveDelay: 0 };
+      const start = process.threadCpuUsage?.();
+      await prefetchArchitectureGeometry(options);
+      assert.equal(started, 1, 'A miss starts the worker before the scene is ready');
+      const cold = await buildTempleArchitectureAsync(low, options);
+      const cpu = start && process.threadCpuUsage(start);
+      assert.ifError(failure);
+      assert.equal(terminated, 1, 'The worker must terminate as soon as it delivers masonry');
+      assert.equal(started, 1, 'The build joins the prefetch');
+      assert.ok(received && transfers.size > 0);
+      const expected = pool.collectTransferables(received.geometries);
+      assert.ok(expected.length === transfers.size && expected.every((buffer) => transfers.has(buffer)), 'All buffers travel by transfer');
+      const { objects, size } = alike(next.module.group, cold.group);
+      const live = new Set();
+      cold.group.traverse((o) => {
+        if (!o.isMesh) return;
+        for (const attr of [...Object.values(o.geometry.attributes), o.geometry.index]) {
+          if (!attr || !transfers.has(attr.array.buffer)) continue;
+          assert.equal(attr.array.byteLength, attr.array.buffer.byteLength, 'No oversized scratch buffer survives');
+          live.add(attr.array.buffer);
+        }
+      });
+      // Placements can move in the scene, so their original values stay separate for the idle write.
+      const staticBuffers = pool.collectTransferables(received.geometries.filter((g) => g.attributes[0]?.name !== 'instanceMatrix'));
+      assert.ok(staticBuffers.length > 0 && staticBuffers.every((buffer) => live.has(buffer)), 'Hydration must wrap every static buffer directly');
+      // Simulate scene changes before idle persistence, including a non-cloneable live attachment.
+      cold.group.getObjectByName('Beis HaChalifos').userData.runtime = () => {};
+      await exit;
+      await until(() => stored()[0]?.meta.bucket === options.buildId);
+      assert.deepEqual(stored().map(({ meta }) => meta.bucket), [options.buildId]);
+      const repeat = await buildTempleArchitectureAsync(high, options);
+      assert.equal(started, 1, 'An IndexedDB hit must not start a worker');
+      alike(next.module.group, repeat.group);
+      const texture = new T.Texture();
+      low.jerusalemLimestone.map = texture;
+      cold.syncMaterials();
+      const stone = [];
+      cold.group.traverse((o) => { if (o.isMesh && o.material.name.startsWith(low.jerusalemLimestone.name)) stone.push(o.material); });
+      assert.ok(stone.length && stone.every((material) => material.map === texture), 'Worker masonry takes late photos');
+      cold.dispose();
+      repeat.dispose();
+
+      await withGlobals({ location: { search: '?deterministic=1' } }, async () => {
+        await prefetchArchitectureGeometry({ buildId: 'capture' });
+        const capture = await buildTempleArchitectureAsync(low, { cache: false });
+        assert.equal(started, 1, 'Deterministic captures never start a worker');
+        alike(next.module.group, capture.group);
+        capture.dispose();
+      });
+      const timing = cpu ? `, ${((cpu.user + cpu.system) / 1000).toFixed(0)} ms main-thread CPU` : '';
+      console.log(`  PASS  Worker and synchronous builds match for ${objects} objects, ${(size / 1e6).toFixed(1)} MB; ${transfers.size} transferred buffers${timing}, one worker, one termination, no worker on cache hit or capture`);
+    });
+
+    let handled = false, stopped = 0;
+    class FailedWorker {
+      constructor() {
+        queueMicrotask(() => {
+          const error = new Event('error', { cancelable: true });
+          this.onerror(error);
+          handled = error.defaultPrevented;
+        });
+      }
+      terminate() { stopped++; }
+    }
+    await withGlobals({ Worker: FailedWorker }, async () => {
+      const fallback = await buildTempleArchitectureAsync(low, { buildId: 'load-error' });
+      assert.ok(handled && stopped === 1, 'A load error must be handled and the failed worker stopped');
+      alike(next.module.group, fallback.group);
+      fallback.dispose();
+      console.log('  PASS  Failed worker falls back to a complete synchronous scene with no uncaught error');
+    });
+
     for (const module of [miss.module, hit.module, graded, fresh, next.module]) module.dispose();
     console.log(`  PASS  ${objects} objects & ${(size / 1e6).toFixed(1)} MB alike in every byte across tier and terrain; built in ${building.toFixed(0)} ms, restored in ${restoring.toFixed(0)} ms`);
   } finally {
