@@ -6,14 +6,14 @@
  */
 import type { Lang } from '../data/i18n';
 import { capacitorPlatform, isCapacitorNative } from './capacitor';
-import type { HapticKind, NativeShareOutcome, Platform, PlatformName, ShareContent, SpeechOutcome } from './types';
+import type { HapticKind, NativeShareOutcome, Platform, PlatformName, ShareContent, SpeechOutcome, ThermalLevel } from './types';
 import { webPlatform } from './web';
 
-export type { HapticKind, NativeShareOutcome, PlatformName, ShareContent, SpeechOutcome } from './types';
+export type { HapticKind, NativeShareOutcome, PlatformName, ShareContent, SpeechOutcome, ThermalLevel } from './types';
 
 declare const __MIKDASH_NATIVE__: boolean | undefined;
-/** Unset in the dev server and in the tests, where the bridge alone decides. */
-const NATIVE_BUILD = typeof __MIKDASH_NATIVE__ === 'undefined' || __MIKDASH_NATIVE__;
+/** Unset in the dev server and in the tests, where the bridge alone decides. Code behind it falls out of the website build. */
+export const NATIVE_BUILD = typeof __MIKDASH_NATIVE__ === 'undefined' || __MIKDASH_NATIVE__;
 
 const AUTH_TOKEN_KEY = 'session';
 
@@ -45,6 +45,11 @@ export const canSpeakNative = (lang: Lang): boolean => platform().canSpeak(lang)
 export const onNativeSpeechChange = (fn: () => void): void => platform().onSpeechChange(fn);
 export const speakNative = (text: string, lang: Lang, rate: number): Promise<SpeechOutcome> => platform().speak(text, lang, rate);
 export const stopNativeSpeech = (): void => platform().stopSpeech();
+
+/** How hot the device is. Always `nominal` on the website. */
+export const getThermalLevel = (): Promise<ThermalLevel> => platform().thermalLevel();
+/** Runs `fn` with the level of now and with every later one, while the app is in front. */
+export const onThermalLevelChange = (fn: (level: ThermalLevel) => void): void => platform().onThermalChange(fn);
 
 export const openExternalAuthUrl = (url: string): Promise<boolean> => platform().openAuthUrl(url);
 export const getAuthToken = (): Promise<string | null> => platform().readSecret(AUTH_TOKEN_KEY);

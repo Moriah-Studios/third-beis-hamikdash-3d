@@ -23,7 +23,7 @@ export const LEFT_OUT = [
   { pattern: /^sw\.js$/, why: 'the browser stores the service worker itself' },
   { pattern: /^offline-manifest\.json$/, why: 'the list itself, stored by the service worker' },
   { pattern: /^\.well-known\//, why: 'only Android and Apple read it' },
-  { pattern: /^textures\/[\w-]+\.ktx2$/, why: 'the ?ktx2=1 pilot repeats textures that are listed as .webp' },
+  { pattern: /^textures\/[\w-]+\.ktx2$/, why: 'KTX2 duplicates textures listed as .webp' },
 ];
 
 /** Everything in these folders is loaded by the page, whatever its extension. */

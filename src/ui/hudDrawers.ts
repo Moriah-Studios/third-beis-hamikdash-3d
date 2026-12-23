@@ -432,7 +432,7 @@ function drawerPanelsTemplate(lang: Lang): string {
             <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => {
               const win = avodahWindowForHour(h);
               const winLabel = avodahWinLabel(win, lang);
-              return `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" aria-label="${formatSolarHour(h)} · ${escapeHtml(winLabel)}" title="${formatSolarHour(h)} · ${escapeHtml(winLabel)}"></button>`;
+              return `<button type="button" class="hud-time-stop" data-hour="${h}" data-clock="${formatSolarHour(h)}" style="--f:${(h / TIME_MAX).toFixed(4)}" aria-label="${formatSolarHour(h)} · ${escapeHtml(winLabel)}" title="${formatSolarHour(h)} · ${escapeHtml(winLabel)}"></button>`;
             }).join('')}</span>
           </span>
           <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
@@ -822,6 +822,9 @@ export interface HudDrawersHost {
   readonly film: CinematicFlythrough;
   readonly actions: HudActions;
   readonly compact: MediaQueryList;
+  readonly sideDock: MediaQueryList;
+  /** False where the drawer stands beside the scene and cannot be dragged. */
+  drawerIsSheet(): boolean;
   readonly dimensions: Readonly<Record<string, string>>;
   getDrawer(): HTMLElement;
   getSheetHandle(): HTMLElement;
@@ -2513,11 +2516,11 @@ export class HudDrawers {
       drawer.style.height = drawer.style.maxHeight = drawer.style.transform = '';
     };
     signal.addEventListener('abort', reset, { once: true });
-    this.host.compact.addEventListener('change', reset, { signal });
+    for (const query of [this.host.compact, this.host.sideDock]) query.addEventListener('change', reset, { signal });
     this.cancelSheetDragFn = reset;
 
     drawer.addEventListener('pointerdown', (ev) => {
-      if (!this.host.compact.matches || !this.host.isDrawerOpen() || ev.button !== 0 || !ev.isPrimary) return;
+      if (!this.host.drawerIsSheet() || !this.host.isDrawerOpen() || ev.button !== 0 || !ev.isPrimary) return;
       ev.stopPropagation();
       reset();
       suppressClick = false;
@@ -2552,7 +2555,7 @@ export class HudDrawers {
       }
     }, { signal, passive: false });
     for (const name of ['touchstart', 'touchend', 'touchcancel']) {
-      drawer.addEventListener(name, (ev) => { if (this.host.compact.matches) ev.stopPropagation(); }, { signal, passive: true });
+      drawer.addEventListener(name, (ev) => { if (this.host.drawerIsSheet()) ev.stopPropagation(); }, { signal, passive: true });
     }
 
     drawer.addEventListener('pointermove', (ev) => {

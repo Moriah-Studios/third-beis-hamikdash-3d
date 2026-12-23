@@ -4,6 +4,8 @@ export type PlatformName = 'web' | 'android' | 'ios';
 export type HapticKind = 'light' | 'medium' | 'success' | 'error';
 /** `done`: read to the end. `stopped`: ended by `stopNativeSpeech()` or by newer text. `unavailable`: the device has no such voice. */
 export type SpeechOutcome = 'done' | 'stopped' | 'unavailable' | 'failed';
+/** How hot the device is, as Android tells it. From `moderate` on it asks apps to do less, from `severe` on it slows down. */
+export type ThermalLevel = 'nominal' | 'light' | 'moderate' | 'severe' | 'critical';
 export type NativeShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
 
 export interface ShareContent {
@@ -36,6 +38,9 @@ export interface Platform {
   readSecret(key: string): Promise<string | null>;
   /** False when the value is kept only until the app closes. */
   writeSecret(key: string, value: string | null): Promise<boolean>;
+  /** `nominal` where nobody can tell. */
+  thermalLevel(): Promise<ThermalLevel>;
+  onThermalChange(fn: (level: ThermalLevel) => void): void;
   onBack(fn: () => boolean): void;
   onAppUrl(fn: (url: string) => void): void;
   /** Links, printing and other habits of a browser that a WebView does not have. */

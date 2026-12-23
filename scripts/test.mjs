@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, MiniEvent } from './lib/miniDom.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
+import { checkHeatAndDeviceClasses, checkHeatNeverEnlargesThePicture, checkNativeKtx2Default, checkPackagedMasonry, checkPackagedMasonryGate, checkTabletsAndKeyboards } from './test-android-tier1.mjs';
 import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14972,7 +14973,7 @@ async function main() {
     await checkWebGLContextResilienceAndTexStorage(vite);
     checkPass142PerfGuardrails();
     await checkOpeningPrewarm(vite);
-    await checkKtx2StonePilot(vite);
+    await checkKtx2Photos(vite);
     await checkOpusReviewFixes(vite);
     await checkCryptoTweetReviewFixes(vite);
     await checkKeveshNightGlowFix();
@@ -15004,6 +15005,11 @@ async function main() {
     await checkVrFrameRate(vite);
     await checkNativeAuth(vite);
     await checkPlatformLayer(vite);
+    await checkNativeKtx2Default(vite);
+    await checkPackagedMasonryGate();
+    await checkHeatAndDeviceClasses(vite);
+    await checkHeatNeverEnlargesThePicture(vite);
+    await checkTabletsAndKeyboards(vite);
     await checkSignupInvitation(vite);
     await checkPlaythroughMinigames(vite);
     await checkPlaythroughRoutes(vite);
@@ -21345,24 +21351,36 @@ async function checkOpeningPrewarm(vite) {
   console.log('  PASS  Scoped WebGL2 and WebGPU prewarm, target restoration, 0 TSL fallbacks, context/error/timeout guards');
 }
 
-/** Exterior stone as KTX2 behind `?ktx2=1`: the files, the transcoder, the loader in photoTextures.ts and the headers. */
-async function checkKtx2StonePilot(vite) {
-  console.log('\nKTX2 exterior stone pilot (?ktx2=1)');
+/** Verify the deployed files and worker, then exercise renderer selection, export and failure paths. */
+async function checkKtx2Photos(vite) {
+  console.log('\nKTX2 baked surfaces and aerials');
   const vm = await import('node:vm');
   const { default: sharp } = await import('sharp');
   const { buildTranscoder } = await import('./sync-basis-transcoder.mjs');
   const THREE_MOD = await vite.ssrLoadModule('three');
   const photos = await vite.ssrLoadModule('/src/materials/photoTextures.ts');
-  const pilot = photos.KTX2_PILOT_TEXTURES;
+  const keys = photos.KTX2_KEYS;
   const texture = (file) => path.join(ROOT, 'public/textures', file);
 
-  // 1. Every file in the list is there with its WebP, and no other .ktx2 ships. Sanctuary gold is not in the pilot.
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'public/textures')).filter((f) => f.endsWith('.ktx2')).sort(), pilot.map((n) => `${n}.ktx2`).sort());
-  for (const name of pilot) {
-    assert.ok(fs.existsSync(texture(`${name}.webp`)), `${name} needs its .webp to fall back on`);
-    assert.ok(!/gold|cedar|bronze|paroches|choshen/.test(name), `${name} is not exterior stone`);
-    const base = name.replace(/-(?:normal|ormh)$/, '');
-    assert.ok(pilot.includes(`${base}-normal`) && pilot.includes(`${base}-ormh`), `${base} needs both baked maps: a compressed photograph cannot be read back to derive them`);
+  // 1. Compare like with like. WebP also supplies maps derived from readable pixels and the offline pack.
+  const files = fs.readdirSync(texture(''));
+  const aerials = ['har-habayis-today-aerial', 'jerusalem-aerial-near', 'jerusalem-aerial-wide'];
+  const sets = files.filter((f) => f.endsWith('-ormh.webp')).map((f) => f.slice(0, -10));
+  assert.equal(sets.length, 15);
+  assert.deepEqual([...keys].sort(), [...aerials, ...sets.flatMap((base) => [base, base + '-normal', base + '-ormh'])].sort());
+  assert.deepEqual(files.filter((f) => f.endsWith('.ktx2')).sort(), keys.map((n) => n + '.ktx2').sort());
+  const bytes = (suffix, names) => names.reduce((sum, name) => sum + fs.statSync(texture(name + suffix)).size, 0);
+  const webp = files.filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5));
+  const core = (names) => names.filter((n) => !aerials.includes(n));
+  for (const [format, names, coreLimit, totalLimit] of [
+    ['.webp', webp, 16_500_000, 20_500_000],
+    ['.ktx2', keys, 28_200_000, 47_000_000],
+  ]) {
+    const coreSize = bytes(format, core(names));
+    const total = bytes(format, names);
+    assert.ok(coreSize <= coreLimit, `${format} core ${coreSize} exceeds ${coreLimit} bytes`);
+    assert.ok(total <= totalLimit, `${format} total ${total} exceeds ${totalLimit} bytes`);
+    console.log(`  PASS  ${format} core ${coreSize}, aerials ${total - coreSize}, total ${total} bytes`);
   }
 
   // 2. The transcoder matches the installed three, and runs in a worker scope whose CSP forbids code from strings.
@@ -21383,57 +21401,60 @@ async function checkKtx2StonePilot(vite) {
   });
   basis.initializeBasis();
 
-  // 3. Decoded, each file is its WebP with the rows bottom first, as `flipY` ImageBitmaps are, and nothing else changed.
-  const N = 256;
-  for (const name of pilot) {
-    const linear = /-(?:normal|ormh)$/.test(name);
-    const file = new basis.KTX2File(new Uint8Array(fs.readFileSync(texture(`${name}.ktx2`))));
+  // 3. Compare full-resolution rows without alpha premultiplication (ORMH alpha stores height).
+  for (const name of keys) {
+    const normal = name.endsWith('-normal');
+    const packed = name.endsWith('-ormh');
+    const bytes = fs.readFileSync(texture(`${name}.ktx2`));
+    const file = new basis.KTX2File(new Uint8Array(bytes));
     assert.ok(file.isValid() && file.startTranscoding(), `${name}.ktx2 cannot be transcoded`);
     const size = file.getWidth();
-    assert.equal(file.getLevels(), Math.log2(size) + 1, `${name}.ktx2 needs every mip level: the GPU cannot make them`);
-    assert.equal(file.getDFDTransferFunc(), linear ? 1 : 2, `${name}.ktx2 must be tagged ${linear ? 'linear' : 'sRGB'}`);
-    if (name.endsWith('-normal')) assert.ok(file.isUASTC(), `${name}.ktx2 must be UASTC: ETC1S bends the normals`);
-    assert.equal(file.getHasAlpha(), name.endsWith('-ormh'), `${name}.ktx2: only ORMH maps have an alpha channel (height)`);
+    const uastc = file.isUASTC();
+    assert.equal(file.getLevels(), Math.floor(Math.log2(size)) + 1, `${name} needs all mip levels`);
+    assert.equal(file.getDFDTransferFunc(), normal || packed ? 1 : 2, `${name} colour space`);
+    if (normal || /^(gold-cheruvim-relief-v4|paroches-(lion|eagle)-v4|choshen-breastplate|avnet-embroidery)$/.test(name)) {
+      assert.ok(uastc, `${name} must use UASTC`);
+    }
+    assert.equal(bytes.readUInt32LE(44), uastc ? 2 : 1, `${name} requires Zstd for UASTC, BasisLZ for ETC1S`);
+    const original = sharp(texture(`${name}.webp`));
+    const metadata = await original.metadata();
+    assert.equal(file.getHasAlpha(), metadata.hasAlpha, `${name} must preserve the height channel when present`);
+    assert.deepEqual([metadata.width, metadata.height], [size, file.getHeight()], `${name} dimensions`);
     const rgba = new Uint8Array(file.getImageTranscodedSizeInBytes(0, 0, 0, 13));
     assert.ok(file.transcodeImage(rgba, 0, 0, 0, 13, 0, -1, -1));
     file.close();
     file.delete();
-    const { data: webp, info } = await sharp(texture(`${name}.webp`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    assert.deepEqual([info.width, info.height], [size, size], `${name}.ktx2 must have the size of its WebP`);
-    // Average squares of texels. sharp's resize would multiply the ORM channels by the height that is stored in alpha.
-    const step = size / N;
-    const shrink = (from) => {
-      const out = new Float32Array(N * N * 4);
-      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) for (let c = 0; c < 4; c++) {
-        out[(Math.floor(y / step) * N + Math.floor(x / step)) * 4 + c] += from[(y * size + x) * 4 + c] / (step * step);
+    if (!aerials.includes(name)) original.flip();
+    const source = await original.ensureAlpha().raw().toBuffer();
+    const error = [0, 0, 0, 0];
+    let wrongRows = 0, invertedGreen = 0;
+    for (let y = 0; y < size; y++) {
+      const opposite = (size - 1 - 2 * y) * size * 4;
+      for (let i = y * size * 4, end = i + size * 4; i < end; i += 4) {
+        for (let c = 0; c < 4; c++) {
+          error[c] += (rgba[i + c] - source[i + c]) ** 2;
+          wrongRows += (rgba[i + c] - source[i + opposite + c]) ** 2;
+        }
+        if (normal) invertedGreen += (rgba[i + 1] + source[i + 1] - 255) ** 2;
       }
-      return out;
-    };
-    const got = shrink(rgba);
-    const upright = shrink(webp);
-    const rmse = (at) => {
-      const sum = [0, 0, 0, 0];
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < 4; c++) sum[c] += (got[(y * N + x) * 4 + c] - at(x, y, c)) ** 2;
-      return Math.max(...sum.map((v) => Math.sqrt(v / (N * N))));
-    };
-    const flipped = rmse((x, y, c) => upright[((N - 1 - y) * N + x) * 4 + c]);
-    const unflipped = rmse((x, y, c) => upright[(y * N + x) * 4 + c]);
-    assert.ok(flipped < 4, `${name}.ktx2 differs from the flipped WebP by ${flipped.toFixed(1)}/255 RMSE`);
-    assert.ok(unflipped > flipped * 3, `${name}.ktx2 must store its rows bottom first (${flipped.toFixed(1)} flipped, ${unflipped.toFixed(1)} not)`);
-    if (name.endsWith('-normal')) {
-      const inverted = rmse((x, y, c) => { const v = upright[((N - 1 - y) * N + x) * 4 + c]; return c === 1 ? 255 - v : v; });
-      assert.ok(inverted > flipped * 3, `${name}.ktx2 has an inverted green channel`);
     }
+    const rmse = Math.sqrt(Math.max(...error)) / size;
+    const limit = packed && !uastc ? 3 : normal ? 2.5 : packed ? 3.25 : 6.5;
+    assert.ok(rmse <= limit, `${name} worst channel RMSE ${rmse.toFixed(2)} exceeds ${limit}/255`);
+    assert.ok(wrongRows > error.reduce((sum, v) => sum + v), `${name} has upside-down rows`);
+    if (normal) assert.ok(invertedGreen > error[1] * 4, `${name} has an inverted green channel`);
   }
-  console.log(`  PASS  ${pilot.length} files match their WebP with rows bottom first, tagged for colour space, with full mip chains; transcoder in step with three and runs without unsafe-eval`);
+  console.log(`  PASS  ${keys.length} files match WebP orientation, channels, transfer functions and mip chains under the site CSP`);
 
-  // 4. Nothing is looked for until a name is registered, and then only that name.
+  // 4. The opt-out must prevent even the first request.
   const at = (file) => `https://mikdash.app/textures/${file}`;
-  assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement.webp')), null, 'KTX2 must be off by default');
-  photos.registerKtx2Textures(pilot);
+  assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement.webp')), null, 'The full set stays opt-in while its wire cost exceeds WebP');
+  photos.registerKtx2Textures(keys);
+  assert.equal(photos.resolveKtx2CandidateUrl(at('jerusalem-aerial-near.webp'), true), null);
+  assert.equal(photos.resolveKtx2CandidateUrl(at('jerusalem-aerial-near.webp'), false), at('jerusalem-aerial-near.ktx2'));
   assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement-normal.webp?v=2')), at('courtyard-pavement-normal.ktx2?v=2'));
   assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement-512.webp')), null, 'Phones keep the 512 px WebP');
-  assert.equal(photos.resolveKtx2CandidateUrl(at('gold-cheruvim-relief-v4.webp')), null);
+  assert.equal(photos.resolveKtx2CandidateUrl(at('beaten-gold-detail.webp')), null);
 
   // 5. The real KTX2Loader on both kinds of renderer, with a worker that answers without transcoding.
   const { mock } = await import('node:test');
@@ -21456,12 +21477,14 @@ async function checkKtx2StonePilot(vite) {
   const missing = at('courtyard-pavement-ormh.ktx2');
   const stubs = {
     window: globalThis,
+    location: new URL('https://mikdash.app/?ktx2=0'),
     ProgressEvent: Event,
     Worker: FakeWorker,
-    createImageBitmap: async () => ({ width: 512, height: 512, close() {} }),
+    createImageBitmap: async (_, options) => ({ width: options.resizeWidth ?? 512, height: 512, ...options, close() { this.closed = true; } }),
     fetch: async (input) => {
       const url = new URL(typeof input === 'string' ? input : input.url);
       requests.push(url.pathname);
+      if (url.pathname.endsWith('-1024.webp') || url.pathname.endsWith('-512.webp')) return new Response('mobile');
       return url.href === missing ? new Response('gone', { status: 404 }) : new Response(fs.readFileSync(path.join(ROOT, 'public', url.pathname)));
     },
   };
@@ -21471,9 +21494,23 @@ async function checkKtx2StonePilot(vite) {
   try {
     for (const [key, value] of Object.entries(stubs)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
     console.warn = (...args) => warnings.push(args.join(' '));
+    const optedOut = await vite.ssrLoadModule('/src/materials/photoTextures.ts?optout');
+    optedOut.registerKtx2Textures(keys);
+    assert.equal(optedOut.resolveKtx2CandidateUrl(at('courtyard-pavement.webp')), null, '?ktx2=0 overrides registration');
     photos.configureKtx2Textures({ transcoderPath: 'https://mikdash.app/basis' });
     const webgl = { extensions: { has: (name) => name === 'EXT_texture_compression_bptc', get: () => null } };
     const webgpu = { isWebGPURenderer: true, hasFeature: (name) => name === 'texture-compression-bc' };
+    const unsupported = { extensions: { has: () => false } };
+    const astcOnly = { isWebGPURenderer: true, hasFeature: (name) => name === 'texture-compression-astc' };
+    await photos.loadCappedPhoto(at('courtyard-pavement.webp'), 'high', false, { renderer: unsupported });
+    await photos.loadCappedPhoto(at('tashbetz-linen.webp'), 'high', false, { renderer: astcOnly });
+    await photos.loadCappedPhoto(at('courtyard-pavement.webp'), 'low', false, { renderer: webgl });
+    await photos.loadCappedPhoto(at('avnet-embroidery.webp'), 'low', false, { renderer: webgl });
+    await photos.loadCappedPhoto(at('jerusalem-aerial-near.webp'), 'low', true, { renderer: webgl });
+    assert.deepEqual(requests, [
+      '/textures/courtyard-pavement.webp', '/textures/tashbetz-linen.webp', '/textures/courtyard-pavement-512.webp',
+      '/textures/avnet-embroidery.webp', '/textures/jerusalem-aerial-near-1024.webp',
+    ]);
     for (const renderer of [webgl, webgpu]) {
       const colour = await photos.loadCappedPhoto(at('courtyard-pavement.webp'), 'high', false, { renderer });
       const normal = await photos.loadCappedPhoto(at('courtyard-pavement-normal.webp'), 'high', false, { renderer, linear: true });
@@ -21482,6 +21519,21 @@ async function checkKtx2StonePilot(vite) {
       assert.deepEqual([colour.flipY, colour.generateMipmaps, colour.image.width], [false, false, 2048]);
       const medium = await photos.loadCappedPhoto(at('courtyard-pavement.webp'), 'medium', false, { renderer });
       assert.deepEqual([medium.image.width, medium.image.height, medium.mipmaps.length, medium.mipmaps[0].width], [1024, 1024, 3, 1024], 'Medium quality must drop the 2048 px level');
+      // The browser test exercises exportGLB. Check tiled source sharing, cleanup and transforms here too.
+      const tile = colour.clone();
+      tile.repeat.set(3, 4);
+      const material = new THREE_MOD.MeshStandardMaterial({ map: tile, normalMap: normal, emissiveMap: colour });
+      const undo = [];
+      const start = requests.length;
+      await photos.preparePhotoExport([material], 256, undo);
+      assert.equal(requests.length - start, 2, 'GLB should decode each source once');
+      assert.ok(!material.map.isCompressedTexture && !material.normalMap.isCompressedTexture);
+      assert.equal(material.map.image, material.emissiveMap.image);
+      const image = material.map.image;
+      assert.deepEqual([image.width, image.imageOrientation, material.map.flipY], [256, 'flipY', false]);
+      assert.deepEqual(material.map.repeat.toArray(), [3, 4]);
+      for (const restore of undo.reverse()) restore();
+      assert.ok(image.closed && material.map === tile && material.normalMap === normal && material.emissiveMap === colour);
       photos.disposeKtx2Loader();
     }
     assert.ok(configs.length >= 2 && configs.every((c) => c.bptcSupported && !c.astcSupported && !c.etc2Supported), 'WebGL2 and WebGPU must find the same GPU format');
@@ -21493,8 +21545,8 @@ async function checkKtx2StonePilot(vite) {
     assert.equal(photos.resolveKtx2CandidateUrl(at('courtyard-pavement-ormh.webp')), null, 'A missing .ktx2 must not be asked for twice');
     assert.equal(warnings.length, 2, 'Each fallback says so once');
     const seen = requests.length;
-    await photos.loadCappedPhoto(at('gold-cheruvim-relief-v4.webp'), 'high', false, { renderer: webgl });
-    assert.deepEqual(requests.slice(seen), ['/textures/gold-cheruvim-relief-v4.webp'], 'Other textures must not touch KTX2 or the transcoder');
+    await photos.loadCappedPhoto(at('beaten-gold-detail.webp'), 'high', false, { renderer: webgl });
+    assert.deepEqual(requests.slice(seen), ['/textures/beaten-gold-detail.webp'], 'Other textures must not touch KTX2 or the transcoder');
 
     // The workers go away when idle. A worker that never answers costs 15 seconds once, and then everything is WebP.
     const settle = async (done) => { for (let i = 0; i < 500 && !done(); i++) await new Promise((r) => setImmediate(r)); };
@@ -21550,7 +21602,7 @@ async function checkKtx2StonePilot(vite) {
     assert.deepEqual(headersFor(url, 'Cache-Control'), ['public, max-age=604800, stale-while-revalidate=86400'], `public/_headers Cache-Control for ${url}`);
   }
   assert.deepEqual(headersFor('/textures/courtyard-pavement.webp', 'Content-Type'), []);
-  console.log('  PASS  off by default, WebGL2 and WebGPU agree, sRGB and linear maps kept apart, size cap obeyed, WebP fallback, one Content-Type per file');
+  console.log('  PASS  opt-out, WebGL2 and WebGPU agree, sRGB and linear maps kept apart, size cap obeyed, WebP fallback, one Content-Type per file');
 }
 
 async function checkOpusReviewFixes(vite) {
@@ -26720,6 +26772,8 @@ async function checkArchitectureGeometryCache(vite) {
       fallback.dispose();
       console.log('  PASS  Failed worker falls back to a complete synchronous scene with no uncaught error');
     });
+
+    await checkPackagedMasonry(vite, { reference: next.module.group, materials: low, alike, stored, until });
 
     for (const module of [miss.module, hit.module, graded, fresh, next.module]) module.dispose();
     console.log(`  PASS  ${objects} objects & ${(size / 1e6).toFixed(1)} MB alike in every byte across tier and terrain; built in ${building.toFixed(0)} ms, restored in ${restoring.toFixed(0)} ms`);

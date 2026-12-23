@@ -33,6 +33,8 @@ type AdapterInfo = NonNullable<GpuAdapterReport['adapterInfo']>;
 
 export interface PostEffects {
   bloom: { enabled: boolean; strength: number; radius: number; threshold: number };
+  /** Grade the picture and smooth its edges even when no other effect is on, as WebGL2 does from 'medium' up. */
+  grade?: boolean;
   /** `samples` per pixel, at `resolutionScale` of the width and height of the picture. */
   contactShade: { enabled: boolean; samples: number; resolutionScale: number };
   /** Optional world-space sun direction (toward sun) for screen-space contact shadow raymarching. */
@@ -84,10 +86,11 @@ export type WebGpuInitResult =
   | { ok: true; runtime: WebGpuRuntimeHandle }
   | { ok: false; reason: string };
 
-type PipelineMode = 'none' | 'bloom' | 'bloom+ao' | 'bloom+ao+ssr';
+type PipelineMode = 'none' | 'grade' | 'bloom' | 'bloom+ao' | 'bloom+ao+ssr';
 /**
  * Pipelines kept per mode ('bloom+ao+ssr', 'bloom+ao', 'bloom'): adaptive Ultra step-down and recovery
  * then compile nothing. Idle pipelines shrink their targets (see `park`), holding shaders, not memory.
+ * 'grade' is for a hot device that has to do without bloom.
  */
 const MAX_CACHED_PIPELINES = 3;
 /** Size the idle pipeline's targets shrink to. Each node sizes them again from the drawing buffer on its next frame. */
@@ -319,7 +322,7 @@ export function createPostProcessing(
 ) {
   const defaultSunDir = new THREE.Vector3(1, 0.3, 0).normalize();
   const useTraa = typeof location !== 'undefined' && new URLSearchParams(location.search).get('traa') === '1';
-  function createPipeline(withContact: boolean, withUltra: boolean) {
+  function createPipeline(withContact: boolean, withUltra: boolean, withBloom: boolean) {
     // Keep 4x MSAA + FXAA on Ultra by default so skinned heroes & instanced walkers never leave temporal ghost trails
     // (Three.js velocity MRT lacks skeletal/instanced motion vectors). Opt into TRAANode explicitly via `?traa=1`.
     // `sceneSamples` takes 2 samples above 4.2 megapixels on WebGL2. WebGPU offers 1 or 4 and nothing between, and 1
@@ -491,7 +494,8 @@ export function createPostProcessing(
       return vec4(avg.mul(keep), 1.0);
     });
     // Subtle linear HDR filmic color grade & optical vignette matching WebGL2 FilmicGradePass.
-    const preGrade = litRgb.add((convert(glow, 'vec4') as Node<'vec4'>).rgb);
+    // Bloom draws its passes only when the picture reads it.
+    const preGrade = withBloom ? litRgb.add((convert(glow, 'vec4') as Node<'vec4'>).rgb) : litRgb;
     const lifted = pow(max(preGrade.div(0.18), vec3(1e-5)), vec3(1.04)).mul(0.18);
     const graded0 = mix(preGrade, lifted, float(0.45));
     const lumaG = dot(graded0, vec3(0.2126, 0.7152, 0.0722));
@@ -506,6 +510,7 @@ export function createPostProcessing(
       : fxaa(display);
     const pipeline = new RenderPipeline(renderer, aa);
     pipeline.outputColorTransform = false;
+    let drawn = false;
     return {
       scenePass,
       glow,
@@ -521,14 +526,18 @@ export function createPostProcessing(
       airGainU,
       firePosU,
       fireColU,
-      pipeline,
+      draw() {
+        pipeline.render();
+        drawn = true;
+      },
       /**
        * Shrink every target of this pipeline while another one is in use. The compiled shaders stay. Each node
-       * sizes its targets from the drawing buffer again in the first frame that it runs.
+       * sizes its targets from the drawing buffer again in the first frame that it runs. Bloom that was never drawn has
+       * nothing to shrink, and its `setSize` would throw.
        */
       park() {
         const sized: (Resizable | null | undefined)[] = [
-          scenePass, contact?.occlusion, contact?.terms, glow, ssgiNode as unknown as Resizable | null, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
+          scenePass, contact?.occlusion, contact?.terms, drawn && withBloom ? glow : null, ssgiNode as unknown as Resizable | null, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
           aa as unknown as Resizable,
           'textureNode' in aa ? aa.textureNode as unknown as Resizable : null,
         ];
@@ -572,7 +581,7 @@ export function createPostProcessing(
     }
     let pipeline = cache.get(next);
     if (pipeline) cache.delete(next);
-    else pipeline = createPipeline(next !== 'bloom', next === 'bloom+ao+ssr');
+    else pipeline = createPipeline(next !== 'bloom' && next !== 'grade', next === 'bloom+ao+ssr', next !== 'grade');
     cache.set(next, pipeline);
     effects?.park();
     for (const [cachedMode, cached] of cache) {
@@ -588,7 +597,7 @@ export function createPostProcessing(
      * Cheap enough for every frame. A pipeline is built only for a mode that has none yet; a switch back to the
      * mode before reuses its pipeline.
      */
-    setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: ssrOpt, ssgi: ssgiOpt, airLightGain }: PostEffects) {
+    setEffects({ bloom: light, grade, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: ssrOpt, ssgi: ssgiOpt, airLightGain }: PostEffects) {
       const ssrCfg = typeof ssrOpt === 'object' ? ssrOpt : { enabled: Boolean(ssrOpt) };
       const ssgiCfg = ssgiOpt ?? { enabled: ssrCfg.enabled };
       const ultraPassesActive = ssrCfg.enabled || ssgiCfg.enabled;
@@ -598,7 +607,9 @@ export function createPostProcessing(
           ? 'bloom+ao'
           : light.enabled
             ? 'bloom'
-            : 'none';
+            : grade
+              ? 'grade'
+              : 'none';
       if (next !== mode) select(next);
       if (!effects) return;
       if (sunDirection) effects.updateSun?.(sunDirection, moon ?? 0);
@@ -653,7 +664,7 @@ export function createPostProcessing(
       }
     },
     render() {
-      if (effects) effects.pipeline.render();
+      if (effects) effects.draw();
       else renderer.render(scene, camera);
     },
     dispose: release,

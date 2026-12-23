@@ -11,9 +11,12 @@
  *    the browser held the frame up, a smaller picture only costs sharpness, so the governor keeps the resolution.
  *    Without a GPU time it goes by the frame time alone.
  *
+ * `HeatGovernor` is a third part, for the Android app only. It draws less while the device says that it is hot.
+ *
  * Captures (`?deterministic=1`), a fixed `pixelRatio`, software renderers and headsets never reach either part: see
  * `governorEligible` in `scene.ts`.
  */
+import type { ThermalLevel } from '../platform/types';
 
 /** Frame time above which the picture gets smaller, and above which that happens sooner and in larger steps. */
 export const GOVERNOR_SLOW_MS = 28;
@@ -197,6 +200,24 @@ export function adaptivePostProfile(
   };
 }
 
+const PASSES = [
+  ['contactShadeEnabled', 'contactShadeScale'], ['ssgiEnabled', 'ssgiScale'],
+  ['ssrEnabled', 'ssrScale'], ['godraysEnabled', 'godraysScale'],
+] as const;
+
+/**
+ * The first step-down level of this tier, from `from` on, that neither switches on a pass that `before` did without nor
+ * draws one larger. The last level of every tier does without all of them.
+ */
+export function postLevelWithin(before: AdaptivePostProfile, preset: AdaptivePostPreset, backend: AdaptivePostBackend, from = 0): number {
+  const last = maxPostLevelFor(preset, backend);
+  for (let level = from; level < last; level++) {
+    const next = adaptivePostProfile(preset, backend, level);
+    if (PASSES.every(([on, scale]) => !next[on] || (before[on] && next[scale] <= before[scale]))) return level;
+  }
+  return last;
+}
+
 /** Above this share of the frame time the GPU is what the frame waited for, below the other one it is not. */
 const GPU_BOUND_SHARE = 0.7;
 const CPU_BOUND_SHARE = 0.5;
@@ -223,6 +244,8 @@ export interface GovernorLimits {
   canStepTier: boolean;
   /** Optional number of expensive post-pass step-down levels to exhaust before dropping viewport pixel ratio. */
   maxPostLevel?: number;
+  /** False while the device is hot: fast frames are then the aim, and no room for a larger picture or more passes. */
+  canGrow?: boolean;
 }
 
 export type GovernorAction =
@@ -265,10 +288,10 @@ export class FrameGovernor {
 
   get bound(): FrameBound { return this.samples > 0 ? classifyFrame(this.ema, this.gpuMs) : 'unknown'; }
 
-  /** Forget everything, for example after the viewer chose another quality. */
-  reset(): void {
-    this.ratio = null;
-    this.postLevel = 0;
+  /** Forget everything, for example after the viewer chose another quality. `ratio` and `postLevel` are limits that stay in force. */
+  reset(ratio: number | null = null, postLevel = 0): void {
+    this.ratio = ratio;
+    this.postLevel = postLevel;
     this.last = 0;
     this.ema = 0;
     this.fastSince = 0;
@@ -301,7 +324,7 @@ export class FrameGovernor {
    * One frame is about to be drawn. Frames of a static view are paced on purpose and say nothing about speed, so
    * they are skipped. Returns what to change, and has already taken a new ratio over into `ratio`.
    */
-  noteFrame(now: number, moving: boolean, { base, floor, canStepTier, maxPostLevel = 0 }: GovernorLimits): GovernorAction {
+  noteFrame(now: number, moving: boolean, { base, floor, canStepTier, maxPostLevel = 0, canGrow = true }: GovernorLimits): GovernorAction {
     const { last } = this;
     this.last = moving ? now : 0;
     // A gap, a first frame or a static frame in between does not measure the speed of drawing.
@@ -355,7 +378,7 @@ export class FrameGovernor {
       return this.step(Math.max(least, round(current - this.stepDown(current, severe, bound, gpuMs))), now);
     }
 
-    if (ema < GOVERNOR_FAST_MS && this.ratio !== null) {
+    if (canGrow && ema < GOVERNOR_FAST_MS && this.ratio !== null) {
       if (this.fastSince === 0) this.fastSince = now;
       if (now - this.fastSince < 4000 || now < this.noRaiseUntil || !settled) return NONE;
       const next = Math.min(round(current + 0.1), base);
@@ -365,7 +388,7 @@ export class FrameGovernor {
       this.raisedAt = now;
       return this.step(next >= base - 1e-6 ? null : next, now);
     }
-    if (ema < GOVERNOR_FAST_MS && this.ratio === null && this.postLevel > 0) {
+    if (canGrow && ema < GOVERNOR_FAST_MS && this.ratio === null && this.postLevel > 0) {
       if (this.fastSince === 0) this.fastSince = now;
       if (now - this.fastSince < POST_STEP_UP_HOLD_MS || now < this.noPostRaiseUntil || !settled) return NONE;
       if (gpuMs !== null && now - this.fastSince < 20_000 && gpuMs > GPU_BUDGET_MS * POST_RECOVERY_GPU_SHARE) return NONE;
@@ -405,6 +428,125 @@ export class FrameGovernor {
     this.fastSince = 0;
     this.restart();
     return TIER;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Heat
+// ---------------------------------------------------------------------------
+
+/** Time between two steps while the device is hot, and between two steps back once it has cooled down. */
+export const HEAT_STEP_MS = 2500;
+export const COOL_STEP_MS = 5000;
+/** How long the device must stay cooler before the first step back. Longer each time that it got hot again soon after. */
+export const COOL_HOLD_MS = 20_000;
+const COOL_HOLD_MAX_MS = 160_000;
+/** Hot again within this time after a step back means that the step was too early. */
+const COOL_TRIAL_MS = 90_000;
+
+/**
+ * What each level asks for: the largest pixel ratio, how many post passes to do without (as `postLevel`; the shadow map
+ * is halved along with the first one), and how many quality tiers to go down.
+ */
+const HEAT_RELIEF: Readonly<Record<ThermalLevel, { readonly ratio: number; readonly post: number; readonly tiers: number }>> = {
+  nominal: { ratio: Infinity, post: 0, tiers: 0 },
+  light: { ratio: Infinity, post: 0, tiers: 0 },
+  moderate: { ratio: 1, post: 1, tiers: 0 },
+  severe: { ratio: 1, post: 3, tiers: 1 },
+  critical: { ratio: 0, post: 3, tiers: 2 },
+};
+
+export interface HeatLimits {
+  /** The pixel ratio that would be used if the device were cool. */
+  base: number;
+  /** The least it may be. */
+  floor: number;
+  /** True while a leaner tier exists and the viewer has not chosen the tier. */
+  canStepTier: boolean;
+  /** Tiers that heat has taken off so far. */
+  tiersDown: number;
+}
+
+/** `tier`: go one tier down, or back up by one of those that heat took off. */
+export type HeatAction = 'none' | 'post' | 'ratio' | 'tier-down' | 'tier-up';
+
+/**
+ * Draws less before Android slows the GPU down by itself, which would show as stutter. The way down is quick and in small
+ * steps. The way back is slow, because a device that has just cooled down gets hot again at once under the full load.
+ */
+export class HeatGovernor {
+  level: ThermalLevel = 'nominal';
+  /** The limit in force, or null while the device is cool. */
+  ratio: number | null = null;
+  /** The least `postLevel` for `adaptivePostProfile`. Above 0 the shadow map is halved too. */
+  postLevel = 0;
+  /** True when `hear` has taken passes off since the last frame. */
+  private heard = false;
+  private changedAt = -Infinity;
+  private raisedAt = -Infinity;
+  private coolSince: number | null = null;
+  private holdMs = COOL_HOLD_MS;
+
+  /**
+   * True from the moment that the device says it is hot until it has been cool for a while and the tiers and passes are
+   * back. Meanwhile nothing may be drawn larger or with more passes, whoever asks for it.
+   */
+  get active(): boolean { return this.postLevel > 0; }
+
+  /**
+   * The device tells how hot it is. On a hot one the passes go at once, and `ratio`, the pixel ratio in use, becomes the
+   * most that is allowed, so that nothing can grow before the next frame. The time that the device has been cool starts
+   * again, even when it is cool once more before the next frame. True when passes went.
+   */
+  hear(level: ThermalLevel, ratio: number): boolean {
+    this.level = level;
+    const { post } = HEAT_RELIEF[level];
+    if (post === 0) return false;
+    this.coolSince = null;
+    this.ratio = Math.min(this.ratio ?? Infinity, ratio);
+    if (post <= this.postLevel) return false;
+    this.postLevel = post;
+    return this.heard = true;
+  }
+
+  /** Call before each frame. Says what to change, and has already taken over a new `ratio` or `postLevel`. */
+  note(now: number, { base, floor, canStepTier, tiersDown }: HeatLimits): HeatAction {
+    const { post, tiers, ratio: wanted } = HEAT_RELIEF[this.level];
+    // Without a leaner tier only the size of the picture is left.
+    const goal = Math.max(floor, tiers > tiersDown && !canStepTier ? 0 : wanted);
+    const current = Math.min(this.ratio ?? base, base);
+    const waited = now - this.changedAt;
+
+    if (this.heard || post > this.postLevel) return this.hotter(now, () => { this.heard = false; this.postLevel = Math.max(this.postLevel, post); }, 'post');
+    if (tiers > tiersDown && canStepTier) return waited < HEAT_STEP_MS ? 'none' : this.hotter(now, () => {}, 'tier-down');
+    if (current > goal + 1e-6) {
+      return waited < HEAT_STEP_MS ? 'none' : this.hotter(now, () => { this.ratio = Math.max(goal, round(current - 0.1)); }, 'ratio');
+    }
+
+    // Nothing comes back while the device is still hot, not even when it is less hot than before.
+    const back: HeatAction = post > 0 ? 'none' : tiersDown > tiers ? 'tier-up' : this.postLevel > post ? 'post' : this.ratio !== null && this.ratio < Math.min(goal, base) - 1e-6 ? 'ratio' : 'none';
+    if (back === 'none') {
+      this.coolSince = null;
+      if (goal === Infinity) this.ratio = null;
+      return 'none';
+    }
+    this.coolSince ??= now;
+    if (now - this.coolSince < this.holdMs || waited < COOL_STEP_MS) return 'none';
+    this.changedAt = this.raisedAt = now;
+    if (back === 'post') this.postLevel = post;
+    if (back === 'ratio') this.ratio = Math.min(goal, round(current + 0.1));
+    return back;
+  }
+
+  private hotter(now: number, change: () => void, action: HeatAction): HeatAction {
+    if (this.raisedAt !== -Infinity) {
+      this.holdMs = now - this.raisedAt < COOL_TRIAL_MS ? Math.min(this.holdMs * 2, COOL_HOLD_MAX_MS) : COOL_HOLD_MS;
+      this.raisedAt = -Infinity;
+    }
+    this.coolSince = null;
+    this.changedAt = now;
+    change();
+    return action;
   }
 }
 

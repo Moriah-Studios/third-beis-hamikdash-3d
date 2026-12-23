@@ -55,6 +55,9 @@ export const webPlatform: Platform = {
   // The session of the website is a cookie that no script can read.
   readSecret: async () => null,
   writeSecret: async () => false,
+  // No browser tells how hot the device is.
+  thermalLevel: async () => 'nominal',
+  onThermalChange() {},
   onBack() {},
   onAppUrl() {},
   start() {},

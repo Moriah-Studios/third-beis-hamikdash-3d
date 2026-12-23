@@ -5645,6 +5645,12 @@ const METAL = 1;
 
 /** Colours of a texture, softened to what a distant pixel sees. */
 function softColours(map: THREE.Texture, size = 64): (u: number, v: number, out: THREE.Color) => THREE.Color {
+  // GPU blocks have no CanvasImageSource. For the distant single-mesh LOD use the
+  // mean sRGB colours of the two baked garment photographs without downloading them twice.
+  if ((map as THREE.CompressedTexture).isCompressedTexture) {
+    const mean = new THREE.Color(map.name === 'choshen-breastplate' ? 0x7d624c : 0xe1e0d7);
+    return (_u, _v, out) => out.copy(mean);
+  }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;

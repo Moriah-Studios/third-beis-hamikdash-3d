@@ -41,6 +41,7 @@ import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
+import { drawerCoversScene } from '../ui/drawerDock';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
 import { pilgrimageFloor } from '../engine/steppedRoad';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
@@ -3145,7 +3146,7 @@ export function sceneKeysBlocked(event?: KeyboardEvent): boolean {
 
 /**
  * True when camera/walker movement keys (WASD, Q/E, walking Arrows) must yield to UI.
- * Unlike `sceneKeysBlocked()`, a non-modal desktop side drawer does NOT freeze walking
+ * Unlike `sceneKeysBlocked()`, a drawer beside the scene (desktop, tablet) does NOT freeze walking
  * unless focus is inside an editable control (or a tablist/radio for Arrow keys).
  */
 export function cameraMoveKeysBlocked(event?: KeyboardEvent): boolean {
@@ -3156,11 +3157,7 @@ export function cameraMoveKeysBlocked(event?: KeyboardEvent): boolean {
     if (event?.code?.startsWith('Arrow') && holdsKeys(target, '[role="tablist"], [role="tab"], [role="radiogroup"], [role="radio"], [role="menu"], [role="menuitemradio"]')) return true;
   }
   if (document.body.classList.contains('has-search') || document.querySelector('.hud.has-more') || topDialog()) return true;
-  if (document.querySelector('.hud.has-drawer')) {
-    const compactDrawer = window.matchMedia('(max-width: 899px)').matches || window.matchMedia('(max-height: 500px)').matches;
-    if (compactDrawer) return true;
-  }
-  return false;
+  return !!document.querySelector('.hud.has-drawer') && drawerCoversScene();
 }
 
 /** `event.code` names the place of a key, so a Hebrew or Yiddish keyboard has the same keys as an English one. */

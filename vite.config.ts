@@ -143,7 +143,7 @@ function offlineManifest(): Plugin {
           shared.add(rel);
         }
       }
-      // The `.ktx2` pilot (`?ktx2=1`) duplicates textures that are here as `.webp`, so the offline pack leaves it out.
+      // The offline pack includes WebP fallbacks for every KTX2 texture. Store just one format.
       const desktopTex = (await collectPublicAssets(this.fs, `${publicDir}/textures`, 'textures')).filter((rel) => !rel.endsWith('.ktx2'));
       const mobileTex = desktopTex.map((rel) => emittedMobileTex.get(rel) ?? rel);
       const hdModels = await collectPublicAssets(this.fs, `${publicDir}/models/hd`, 'models/hd');
@@ -664,7 +664,7 @@ function reviewDevRoute(): Plugin {
 /** Web addresses without an extension. The local server of the app answers them with index.html, so the app needs the file. */
 const LEGAL_LINKS: readonly (readonly [string, string])[] = [['/privacy', '/privacy.html'], ['/terms', '/terms.html'], ['/LICENSE', '/license.txt']];
 /** Files of `public/` that only the website needs. */
-const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sw\.js|LICENSE|basis|.*\.ktx2)$/;
+const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sw\.js|LICENSE)$/;
 
 /** The policy of `public/_headers` for a `<meta>` tag. The app may also call the API on mikdash.app. */
 function nativeContentSecurityPolicy(headers: string): string {

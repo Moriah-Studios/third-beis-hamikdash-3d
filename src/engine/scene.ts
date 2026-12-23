@@ -50,13 +50,15 @@ import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
 import { HOUSES, VisibilitySet, registerPatches, simplifyGeometry, indexGeometry, templeBoxToWorld } from './visibility';
+import { NATIVE_BUILD, type ThermalLevel } from '../platform';
 import {
-  FrameGovernor, GpuFrameTimer, adaptivePostProfile, maxPostLevelFor, sceneSamples,
+  FrameGovernor, GpuFrameTimer, HeatGovernor, adaptivePostProfile, maxPostLevelFor, postLevelWithin, sceneSamples,
   type AdaptivePostProfile, type FrameBound, type TimerQueryContext,
 } from './frameGovernor';
 import {
   isLowVramOrIntegratedGpuName as classifyLowVramOrIntegratedGpuName,
   isSoftwareGpuName,
+  touchPixelRatioCap,
 } from './gpuClassifier';
 import { updateFrameMatrices } from './frameMatrices';
 import { compareOpaque, setOrderEye } from './opaqueOrder';
@@ -4354,13 +4356,15 @@ export interface DisplaySize {
   width: number;
   height: number;
   touch: boolean;
+  /** `touchPixelRatioCap` of the device. 1.5 while it is not known. */
+  touchCap?: number;
   webkit?: boolean;
 }
 
 /** Pixel ratio of a preset on a display: tighter on Safari (Retina), on touch screens, and on 4K and 5K displays. */
-export function pixelRatioFor(preset: QualityPreset, { device, fixed, width, height, touch, webkit = isWebKit }: DisplaySize): number {
+export function pixelRatioFor(preset: QualityPreset, { device, fixed, width, height, touch, touchCap = 1.5, webkit = isWebKit }: DisplaySize): number {
   let cap = webkit ? SAFARI_PIXEL_RATIO_CAP[preset] : QUALITY[preset].pixelRatio;
-  if (touch) cap = Math.min(cap, 1.5);
+  if (touch) cap = Math.min(cap, touchCap);
   else if (fixed === undefined) cap = Math.min(cap, DESKTOP_PIXEL_RATIO_CAP[preset] ?? cap);
   let ratio = Math.min(fixed ?? device, cap);
   if (fixed === undefined && width > 0 && height > 0) {
@@ -4724,6 +4728,14 @@ export class TempleEngine {
   private readonly autoQualityEnabled: boolean;
   /** Adaptive resolution from the frame time and, where the browser tells, the GPU time. Its `ratio` caps the preset's. */
   private readonly governor = new FrameGovernor();
+  /** Null on the website, where nobody tells how hot the device is. */
+  private readonly heat = NATIVE_BUILD ? new HeatGovernor() : null;
+  /** The tiers that heat took off, the first one first. They come back once the device has cooled down. */
+  private readonly heatTiers: QualityPreset[] = [];
+  /** The viewer picked the present tier while this page was open. */
+  private tierChosen = false;
+  /** Largest pixel ratio on a touch screen, by the GPU of the device. */
+  private touchCap = 1.5;
   /** Null on touch devices (tiled GPUs report no useful time per frame), WebGPU, captures and software renderers. */
   private gpuTimer: GpuFrameTimer | null = null;
   private readonly noteGpuTime = (ms: number): void => this.governor.noteGpu(ms);
@@ -4967,7 +4979,7 @@ export class TempleEngine {
           : this.qualityPreset === 'medium'
             ? 'low'
             : null;
-        if (saferTier) this.stepDownTo(saferTier);
+        if (saferTier) this.switchTierTo(saferTier);
         this.skyDirty = true;
         this.resetEnvironments();
         this.visibility.invalidateShadows();
@@ -4994,6 +5006,10 @@ export class TempleEngine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // `render` asks for a new map when the last one no longer holds (WebGLRenderer).
     if (!this.webgpu) this.renderer.shadowMap.autoUpdate = false;
+    if (this.isTouchDevice) {
+      const { deviceMemory: memory } = navigator as Navigator & { deviceMemory?: number };
+      this.touchCap = touchPixelRatioCap({ memory, gpu: this.webgpu ? this.webgpuAdapterClassification?.label : readWebGLRendererName(this.renderer) });
+    }
     // Near things first, so that the depth test drops what stands behind them before it is shaded.
     this.renderer.setOpaqueSort(compareOpaque);
     this.renderer.setClearColor(0x0b0a0d, 1);
@@ -5185,8 +5201,17 @@ export class TempleEngine {
 
   get quality(): QualityPreset { return this.qualityPreset; }
 
-  /** Trade picture quality for speed. Takes effect in the next frame and may be called at any time. */
-  setQuality(preset: QualityPreset): void {
+  /**
+   * Trade picture quality for speed. Takes effect in the next frame and may be called at any time. `chosen`: the viewer
+   * asked for this tier, so heat neither leaves it nor goes back to the one before.
+   */
+  setQuality(preset: QualityPreset, chosen = false): void {
+    if (chosen) {
+      this.tierChosen = true;
+      this.heatTiers.length = 0;
+    }
+    const ratio = this.effectiveRatio();
+    const passes = this.activePostProfile();
     const prevSky = skyDimensions(this.qualityPreset);
     const nextSky = skyDimensions(preset);
     const resizeSky = prevSky[0] !== nextSky[0] || prevSky[1] !== nextSky[1]
@@ -5212,7 +5237,7 @@ export class TempleEngine {
       if (preset === 'high' || preset === 'ultra') this.updateDust(this.skyUniforms.uTime.value);
       else (this.dustSprites ?? this.dust.mesh).visible = false;
     }
-    this.resetGovernor();
+    this.resetGovernor(ratio, passes);
     if (resizeSky) {
       this.skyBaker?.resize(nextSky[0], nextSky[1]);
       const [envW, envH] = preset === 'high' || preset === 'ultra'
@@ -5230,22 +5255,7 @@ export class TempleEngine {
     const q = QUALITY[preset];
     this.sun.castShadow = q.shadows;
     this.renderer.shadowMap.enabled = q.shadows;
-    const { shadow } = this.sun;
-    if (q.shadows && q.shadowMap > 0) {
-      const size = Math.min(q.shadowMap, getRendererMaxTextureSize(this.renderer));
-      if (shadow.mapSize.x !== size) {
-        shadow.mapSize.set(size, size);
-        // WebGPU's ShadowNode owns and resizes the same target on its next
-        // pass. Only WebGL needs a fresh allocation when the preset changes.
-        if (!this.webgpu) {
-          shadow.map?.dispose();
-          shadow.map = null;
-        }
-      }
-    } else if (!this.webgpu && shadow.map) {
-      shadow.map.dispose();
-      shadow.map = null;
-    }
+    this.sizeShadowMap();
     this.materials.setQuality(toMaterialQuality(preset));
     if (isFastPreset(preset) && (this.interiorPmrem || this.devirPmrem)) {
       setInteriorReflectionEnvMap(null);
@@ -5268,9 +5278,39 @@ export class TempleEngine {
     // Casters, their detail and the map size may all differ under the new tier.
     this.staticShadowCache?.invalidate();
     if (!this.webgpu && !isFastPreset(preset)) this.ensureComposer();
-    this.bloom.enabled = q.bloom;
+    this.switchBloom();
     this.applyAdaptivePost();
     this.resize(...this.fixedSize);
+  }
+
+  /**
+   * Bloom follows the tier. On a hot device a tier does not bring it back once it is off: it returns when the heat governor
+   * gives the passes back.
+   */
+  private switchBloom(): void {
+    this.bloom.enabled = QUALITY[this.qualityPreset].bloom && (this.bloom.enabled || !this.heat?.active);
+  }
+
+  /** Give the shadow map the size of the tier, or half of it while the device is hot. */
+  private sizeShadowMap(): void {
+    const { shadows, shadowMap } = QUALITY[this.qualityPreset];
+    const { shadow } = this.sun;
+    if (shadows && shadowMap > 0) {
+      const wanted = this.heat?.postLevel ? Math.max(1024, shadowMap / 2) : shadowMap;
+      const size = Math.min(wanted, getRendererMaxTextureSize(this.renderer));
+      if (shadow.mapSize.x !== size) {
+        shadow.mapSize.set(size, size);
+        // WebGPU's ShadowNode owns and resizes the same target on its next
+        // pass. Only WebGL needs a fresh allocation when the size changes.
+        if (!this.webgpu) {
+          shadow.map?.dispose();
+          shadow.map = null;
+        }
+      }
+    } else if (!this.webgpu && shadow.map) {
+      shadow.map.dispose();
+      shadow.map = null;
+    }
   }
 
   /** Await any in-flight lazy sculpted flora swap (used by deterministic captures). */
@@ -5341,7 +5381,7 @@ export class TempleEngine {
 
   /** Current adaptive post-pass profile for the active quality preset, backend, and governor step level. */
   private activePostProfile(): AdaptivePostProfile {
-    return adaptivePostProfile(this.qualityPreset, this.activeBackend, this.governor.postLevel);
+    return adaptivePostProfile(this.qualityPreset, this.activeBackend, Math.max(this.governor.postLevel, this.heat?.postLevel ?? 0));
   }
 
   /** Apply adaptive post-pass step-down / recovery symmetrically across WebGL2 and WebGPU. */
@@ -5375,6 +5415,7 @@ export class TempleEngine {
         radius: this.bloom.radius,
         threshold: this.bloom.threshold,
       },
+      grade: !stereo && !isFastPreset(this.qualityPreset),
       contactShade: {
         enabled: contactOn,
         samples: contactSamples,
@@ -6663,13 +6704,13 @@ export class TempleEngine {
       width: this.drawWidth,
       height: this.drawHeight,
       touch: this.isTouchDevice,
+      touchCap: this.touchCap,
     });
   }
 
-  /** The pixel ratio in use: the device's, within the preset's cap and the governor's. */
+  /** The pixel ratio in use: the device's, within the preset's cap, the governor's and that of a hot device. */
   private effectiveRatio(): number {
-    const ratio = this.presetPixelRatio();
-    return this.governor.ratio === null ? ratio : Math.min(ratio, this.governor.ratio);
+    return Math.min(this.presetPixelRatio(), this.governor.ratio ?? Infinity, this.heat?.ratio ?? Infinity);
   }
 
   /** Apply the pixel ratio and size to the renderer and composer. Leaves the camera and shadows alone. */
@@ -6695,8 +6736,18 @@ export class TempleEngine {
     }
   }
 
-  private resetGovernor(): void {
-    this.governor.reset();
+  /**
+   * Another tier starts with the pixel ratio and the passes of its preset. On a hot device it keeps `ratio`, the one in use
+   * so far, if that is smaller, and it gets none of the passes that were off in `passes`: neither a leaner tier nor one that
+   * the viewer picks may draw more. Once cool, the frame governor goes up from there in small steps.
+   */
+  private resetGovernor(ratio: number, passes: AdaptivePostProfile): void {
+    if (this.heat?.active) {
+      const { postLevel } = this.heat;
+      const level = postLevelWithin(passes, this.qualityPreset, this.activeBackend, postLevel);
+      // Up to its own level the heat governor keeps the passes off, and brings them back.
+      this.governor.reset(ratio < this.presetPixelRatio() ? ratio : null, level > postLevel ? level : 0);
+    } else this.governor.reset();
     this.gpuTimer?.invalidate();
   }
 
@@ -6716,27 +6767,79 @@ export class TempleEngine {
    */
   noteFrame(now: number, moving: boolean): void {
     if (!this.governorEligible || this.disposed || this.renderer.xr.isPresenting) return;
+    if (this.heat && this.noteHeat(now, this.heat)) return;
     this.gpuTimer?.poll(this.noteGpuTime);
     const lowerTier = this.autoQualityEnabled ? LEANER_TIER[this.qualityPreset] : undefined;
     const action = this.governor.noteFrame(now, moving, {
-      base: this.presetPixelRatio(),
+      base: Math.min(this.presetPixelRatio(), this.heat?.ratio ?? Infinity),
       floor: this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR,
       canStepTier: lowerTier !== undefined,
       maxPostLevel: maxPostLevelFor(this.qualityPreset, this.activeBackend),
+      canGrow: !this.heat?.active,
     });
     if (action.kind === 'post') {
       this.gpuTimer?.invalidate();
       this.applyAdaptivePost();
     } else if (action.kind === 'ratio') {
       if (this.drawWidth > 0) this.applyDrawSize();
-    } else if (action.kind === 'tier' && lowerTier) this.stepDownTo(lowerTier);
+    } else if (action.kind === 'tier' && lowerTier) {
+      // Too slow whatever the heat, so cooling down must not bring the heavier tier back.
+      this.heatTiers.length = 0;
+      this.switchTierTo(lowerTier);
+    }
   }
 
   /**
-   * The engine itself chose a leaner tier. The viewer's page did not ask for it, so tell the figures, the city and the
+   * How hot the device says it is. Only the Android app knows. A hot one does without the expensive passes from now on, and
+   * nothing grows any more. The next frames do the rest in small steps, see `HeatGovernor`.
+   */
+  setThermalLevel(level: ThermalLevel): void {
+    if (this.governorEligible && this.heat?.hear(level, this.effectiveRatio())) this.applyHeatPasses();
+  }
+
+  /** The heat governor took passes off, or gave them back. The shadow map changes along with them, and bloom comes back. */
+  private applyHeatPasses(): void {
+    this.switchBloom();
+    this.sizeShadowMap();
+    this.staticShadowCache?.invalidate();
+    this.visibility.invalidateShadows();
+    this.applyAdaptivePost();
+  }
+
+  /** Draw less on a hot device, and more again when it has cooled down. True when this frame changed something. */
+  private noteHeat(now: number, heat: HeatGovernor): boolean {
+    const lowerTier = this.autoQualityEnabled && !this.tierChosen ? LEANER_TIER[this.qualityPreset] : undefined;
+    const action = heat.note(now, {
+      base: Math.min(this.presetPixelRatio(), this.governor.ratio ?? Infinity),
+      floor: this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR,
+      canStepTier: lowerTier !== undefined,
+      tiersDown: this.heatTiers.length,
+    });
+    switch (action) {
+      case 'none': return false;
+      case 'ratio':
+        if (this.drawWidth > 0) this.applyDrawSize();
+        break;
+      case 'post':
+        this.applyHeatPasses();
+        break;
+      case 'tier-down':
+        this.heatTiers.push(this.qualityPreset);
+        this.switchTierTo(lowerTier!);
+        break;
+      case 'tier-up':
+        this.switchTierTo(this.heatTiers.pop()!);
+    }
+    // Frame times from before the change say nothing about the frames that follow.
+    this.gpuTimer?.invalidate();
+    return true;
+  }
+
+  /**
+   * The engine itself chose another tier. The viewer's page did not ask for it, so tell the figures, the city and the
    * style sheet (which drops blurs over the canvas on the fast tiers), as a choice in the settings would.
    */
-  private stepDownTo(tier: QualityPreset): void {
+  private switchTierTo(tier: QualityPreset): void {
     this.setQuality(tier);
     for (const item of this.animated) (item as { setQuality?: (tier: QualityPreset) => void }).setQuality?.(tier);
     if (typeof document !== 'undefined') document.documentElement.dataset.quality = tier;

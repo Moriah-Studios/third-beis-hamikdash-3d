@@ -2270,6 +2270,10 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 @media (max-width: 899px) {
   .hud.has-drawer :is(.hud-stage, .temple-minimap, .hud-pad, .measure-pill) { display: none !important; }
 }
+/* On a low screen, such as a large phone on its side, they do not fit either. */
+@media (min-width: 900px) and (max-height: 500px) {
+  .hud.has-drawer :is(.hud-stage, .temple-minimap, .hud-pad) { display: none !important; }
+}
 
 @media (max-width: 1180px) {
   .hud-tabs { display: none; }
@@ -9860,4 +9864,216 @@ body:is(.story-active, .pt-active, .keilim-studio-active, .is-classroom, .shiur-
 @media (forced-colors: active) {
   .signup-nudge, .acct-btn-google, .hud .signup-nudge-btn, .hud .signup-nudge-close { border-color: ButtonText; }
   .hud .signup-nudge :is(button, a):focus-visible, .acct-btn-google:focus-visible { outline-color: Highlight; }
+}
+
+/* ============================================================================
+   Tablets
+   ============================================================================ */
+
+/* A tablet held upright, or the wider part of a split screen. The drawer is no sheet: it stands beside the live scene, between
+   the bar and the dock. Above 820 px the wide layout does the same. Keep this query in step with SIDE_DOCK_QUERY in ui/drawerDock.ts. */
+@media (min-width: 768px) and (max-width: 820px) and (min-height: 501px) and (any-pointer: coarse) {
+  .hud {
+    --hud-bar-h: 58px;
+    --hud-drawer: clamp(352px, 48vw, 392px);
+    --hud-beside-drawer: calc(100vw - var(--hud-drawer) - 3 * var(--hud-edge));
+  }
+  .hud[data-sheet] .hud-drawer {
+    top: calc(var(--hud-top-y) + var(--hud-bar-h) + 8px + var(--hud-vv-top, 0px));
+    bottom: calc(var(--hud-dock-h) + 8px);
+    inset-inline: auto var(--hud-edge);
+    width: var(--hud-drawer);
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border-width: 1px;
+    border-radius: 12px;
+    background: rgba(13, 11, 8, 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transform: translate3d(calc(100% + 24px), 0, 0);
+  }
+  .hud[dir='rtl'][data-sheet] .hud-drawer { transform: translate3d(calc(-100% - 24px), 0, 0); }
+  .hud.has-drawer[data-sheet] .hud-drawer { transform: none; }
+  .hud[data-sheet] .hud-drawer.is-wide { width: calc(100vw - 2 * var(--hud-edge)); }
+  .hud .hud-drawer .hud-sheet-handle { display: none; }
+  .hud .hud-drawer > header.hud-drawer-head, .hud[dir='rtl'] .hud-drawer > header.hud-drawer-head { padding-block: 6px; }
+  /* What stands at the foot of the scene keeps to its part of the screen. */
+  .hud.has-drawer .hud-modes-float { display: block !important; bottom: calc(var(--hud-dock-h) + 10px); }
+  .hud.has-drawer[data-camera='cinematic']:not(.has-stage) .hud-modes-float { bottom: calc(var(--hud-dock-h) + var(--hud-tl-h) + 14px); }
+  .hud.is-walking.has-drawer .hud-modes-float { display: none !important; }
+  .hud.has-drawer[data-camera] .hud-timeline { visibility: visible; inset-inline-end: calc(var(--hud-drawer) + 2 * var(--hud-edge)); }
+  .hud.has-drawer .hud-live-row { max-width: var(--hud-beside-drawer); }
+  .hud.has-drawer[data-mode='full'] .hud-card { max-width: var(--hud-beside-drawer); }
+}
+
+/* The map and the card of the stage do not fit side by side next to the drawer. */
+@media (min-width: 821px) and (max-width: 1199px) and (min-height: 501px) {
+  .hud.has-drawer.has-stage > .temple-minimap { display: none; }
+}
+
+/* Touch targets of 48 by 48 pixels, as Google Play asks of an app for tablets. The one id in the selector beats the sizes
+   that the parts set for a mouse and for a phone. */
+@media (pointer: coarse) and (min-width: 768px) and (min-height: 501px) {
+  .hud:not(#hud-scope) :is(button, select, summary, [role='button'], input:not([type='checkbox'], [type='radio'])) {
+    min-width: 48px;
+    min-height: 48px;
+  }
+  .hud .hud-modes-float .hud-listen { min-width: 48px !important; }
+  .hud .hud-brand-trigger { justify-content: center; }
+  .hud > .temple-minimap[data-compact='true'][data-collapsed='true'] { width: 50px; height: 50px; }
+
+  /* The card of the stage: one row for its choices with a cross to leave, as on a phone, and every step wide enough for a finger. */
+  .hud .hud-stage > header .stage-exit-label { display: none; }
+  .hud .hud-stage > header .stage-exit-icon { display: inline-flex; }
+  .hud .hud-stage > header .stage-exit-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .hud .hud-stage .stage-dots { gap: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .hud .hud-stage .stage-dots::-webkit-scrollbar { display: none; }
+  .hud .hud-stage .stage-dots button { flex: 1 0 48px; padding: 0 2px; background-origin: content-box; background-clip: content-box; }
+}
+/* The narrower card of a tablet on its side: the steps stand in a row of their own. With the details open they share the row of the
+   player and scroll, so that the text gets the height. */
+@media (pointer: coarse) and (min-width: 821px) and (min-height: 501px) {
+  .hud .hud-stage.is-compact > footer { flex-wrap: wrap; justify-content: center; row-gap: 0; }
+  .hud .hud-stage.is-compact .stage-dots { order: -1; flex: 1 0 100%; margin-inline-start: 0; }
+}
+
+/* ============================================================================
+   Phones, and the narrow part of a split screen
+   ============================================================================ */
+
+/* Touch targets of 44 by 44 pixels where a finger is the pointer and the tablet rules above do not apply. */
+@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .hud:not(#hud-scope) :is(button, select, summary, [role='button'], input:not([type='checkbox'], [type='radio'])) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud .hud-brand-trigger { justify-content: center; }
+  .hud .hud-stage .stage-dots { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .hud .hud-stage .stage-dots::-webkit-scrollbar { display: none; }
+  .hud .hud-stage .stage-dots button { flex: 1 0 44px; }
+}
+
+/* The small card of the stage. The title gives way first, so that every button stays on the card. In a language with longer
+   words the row scrolls, from its first button on: with `flex-end` the first ones would be out of reach. */
+@media (max-width: 820px), (max-height: 500px) {
+  .hud .hud-stage.is-compact > header .stage-head { flex: 1 1 0; min-width: 96px; }
+  .hud .hud-stage.is-compact > header .stage-head-actions { justify-content: flex-start; }
+}
+/* Upright phones: next to the choice Classroom | Realistic the other buttons do not fit in one row. They get a second one. */
+@media (max-width: 520px) and (min-height: 501px) {
+  .hud .hud-stage.is-compact > header:has(.hud-realism-stage:not([hidden])) { flex-wrap: wrap; row-gap: 0; }
+  .hud .hud-stage.is-compact > header:has(.hud-realism-stage:not([hidden])) .stage-head-actions { display: contents; }
+  .hud .hud-stage.is-compact > header .hud-realism-stage { margin-inline-end: 0; }
+  .hud .hud-stage.is-compact > header:has(.hud-realism-stage:not([hidden]))::before { content: ''; order: 1; flex: 0 0 100%; height: 4px; }
+  .hud .hud-stage.is-compact > header .stage-head-actions > button { order: 2; }
+  .hud .hud-stage.is-compact > header .hud-realism-stage + button { margin-inline-start: auto; }
+}
+/* A phone on its side: the open card has its title and its buttons in one row, and it may reach up to the row of modes. With less
+   height the header and the views alone filled it, and the buttons of the player fell off its foot. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud .hud-stage:not(.is-compact) { max-height: calc(100vh - 134px); max-height: calc(100dvh - 134px); }
+  .hud .hud-stage:not(.is-compact) > header { flex-wrap: nowrap; }
+  .hud .hud-stage:not(.is-compact) > header .stage-head { flex: 1 1 0; min-width: 96px; }
+  .hud .hud-stage:not(.is-compact) > header .stage-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .hud .hud-stage:not(.is-compact) > header .stage-live-caption { display: none; }
+  .hud .hud-stage:not(.is-compact) > header .stage-head-actions { flex: 0 1 auto; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .hud .hud-stage:not(.is-compact) > header .stage-head-actions::-webkit-scrollbar { display: none; }
+  .hud .hud-stage:not(.is-compact) > header .stage-exit-label { display: none; }
+  .hud .hud-stage:not(.is-compact) > header .stage-exit-icon { display: inline-flex; }
+}
+
+/* The film. From the foot of the screen up: the timeline with its line about the present scene, the row Film | Explore | Walk, and
+   the card of the chapter with its buttons. */
+@media (max-width: 820px), (max-height: 500px) {
+  .hud.has-now-playing[data-camera='cinematic']:not(.has-stage) .hud-modes-float { bottom: calc(var(--hud-dock-h) + var(--hud-tl-h) + 40px); }
+  .hud.has-now-playing[data-camera='cinematic'][data-mode='full']:not(.has-stage) .hud-card { bottom: calc(var(--hud-dock-h) + var(--hud-tl-h) + 106px); }
+}
+@media (max-height: 500px) {
+  .hud.has-now-playing[data-camera='cinematic']:not(.has-stage) .hud-modes-float { bottom: calc(var(--hud-bottom-y) + 78px); }
+  .hud.has-now-playing[data-camera='cinematic'][data-mode='full']:not(.has-stage) .hud-card { bottom: calc(var(--hud-bottom-y) + 140px); }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .hud.has-drawer .hud-live-row { max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge)); }
+}
+/* On an upright phone the open sheet covers the card, as it covers the timeline: the card must not show through it or take the focus.
+   The film sets the visibility of the card in its style attribute, hence the !important. */
+@media (max-width: 767px) and (min-height: 501px) {
+  .hud.has-drawer:not(.sheet-top) .hud-card { visibility: hidden !important; }
+}
+/* A tablet on its side: the timeline shows its chapters too, and its buttons are 48 px high. */
+@media (pointer: coarse) and (min-width: 821px) and (min-height: 501px) {
+  .hud.has-now-playing[data-camera='cinematic']:not(.has-stage) { --hud-base: calc(max(10px, env(safe-area-inset-bottom)) + 152px); }
+  .hud.has-now-playing[data-camera='cinematic'][data-mode='full']:not(.has-stage) .hud-card { bottom: calc(var(--hud-base) + 64px); }
+}
+@media (pointer: coarse) and (min-width: 821px) and (max-width: 1199px) and (min-height: 501px) {
+  .hud.has-drawer[data-camera='cinematic'] > .temple-minimap { display: none; }
+}
+
+/* The open card of the stage under a finger, and on small screens. The details keep at least 96 px. If the header, the views and the
+   player leave less in some language, the whole card scrolls, with the player always at its foot. */
+@media (pointer: coarse), (max-width: 820px), (max-height: 500px) {
+  .hud .hud-stage:not(.is-compact) { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .hud .hud-stage:not(.is-compact) > * { flex: none; }
+  .hud .hud-stage:not(.is-compact) > .stage-body { flex: 1 1 auto; min-height: 96px; overscroll-behavior: contain; }
+  .hud .hud-stage:not(.is-compact) > footer { position: sticky; bottom: 0; background: #0d0b08; }
+}
+@media (pointer: coarse) and (min-width: 821px) and (min-height: 501px) {
+  .hud:not(#hud-scope) .hud-stage:not(.is-compact) { max-height: min(62vh, 520px, calc(100vh - 212px)); max-height: min(62dvh, 520px, calc(100dvh - 212px)); }
+}
+/* Up to the row of modes, and that one up to the pill of the present service. */
+@media (max-width: 820px) and (min-height: 501px) {
+  .hud:not(#hud-scope) .hud-stage:not(.is-compact) {
+    max-height: min(60vh, 520px, calc(100vh - var(--hud-top-y) - var(--hud-bar-h) - var(--hud-dock-h) - 126px));
+    max-height: min(60dvh, 520px, calc(100dvh - var(--hud-top-y) - var(--hud-bar-h) - var(--hud-dock-h) - 126px));
+  }
+}
+/* A phone on its side has width instead of height: the details stand beside the views and the player. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .hud .hud-stage:not(.is-compact):has(> .korban-views-bar:not([hidden])) {
+    display: grid;
+    grid-template: 'head head' auto 'views body' minmax(55px, 1fr) 'player body' auto / minmax(0, 1fr) minmax(0, 1fr);
+    height: calc(100vh - 134px); height: calc(100dvh - 134px);
+  }
+  .hud .hud-stage:not(.is-compact):has(> .korban-views-bar:not([hidden])) > header { grid-area: head; }
+  .hud .hud-stage:not(.is-compact) > .korban-views-bar { grid-area: views; align-content: start; border-top: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .hud .hud-stage:not(.is-compact) > .korban-views-bar:not([hidden]) ~ .stage-body {
+    /* No height of its own: it takes the two rows as they are, and its text scrolls. */
+    grid-area: body; height: 0; min-height: 100%; border-inline-start: 1px solid rgba(212, 175, 55, 0.2);
+  }
+  .hud .hud-stage:not(.is-compact) > .korban-views-bar:not([hidden]) ~ footer { grid-area: player; }
+}
+
+/* The hours in the settings. As marks along the clock slider 15:30 and 18:00 stand 30 px apart, too close for two fingers. Here they
+   are buttons with their hour, in rows below the slider. */
+@media (pointer: coarse), (max-width: 820px), (max-height: 500px) {
+  .hud .hud-menu .hud-extras .hud-time-track { order: 2; flex: 1 1 100%; display: flex; flex-direction: column; height: auto; min-height: 0; }
+  .hud .hud-menu .hud-extras .hud-time-stops {
+    position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(52px, 1fr)); gap: 6px;
+    width: 100%; height: auto; border: 0; pointer-events: auto;
+  }
+  .hud .hud-menu .hud-extras .hud-time-stop {
+    position: static; display: flex; align-items: center; justify-content: center; width: auto; height: auto; transform: none;
+    border: 1px solid var(--hud-hair); border-radius: 4px; background: rgba(224, 190, 90, 0.06); color: var(--hud-ivory);
+    font: 500 0.78rem/1 var(--font-ui); font-variant-numeric: tabular-nums;
+  }
+  .hud .hud-menu .hud-extras .hud-time-stop::before { content: attr(data-clock); }
+  .hud .hud-menu .hud-extras .hud-time-stop::after { content: none; }
+  .hud .hud-menu .hud-extras .hud-time-stop:is(:hover, :focus-visible) { border-color: var(--hud-gold); }
+}
+
+/* A small phone on its side. The bar at the top reaches under the drawer, so the drawer starts below it. The chapter card and the row
+   of modes do not fit beside it and wait until it closes, as on an upright phone. */
+@media (max-height: 500px) and (min-height: 320px) and (max-width: 820px) {
+  .hud:not(#hud-scope) .hud-drawer { top: calc(var(--hud-top-y) + var(--hud-bar-h) + 6px); }
+}
+@media (max-height: 500px) and (max-width: 820px) {
+  .hud.has-drawer :is(.hud-card, .hud-modes-float) { visibility: hidden !important; }
+}
+/* On a phone on its side the open chapter card needs the place of the pill of the present service. */
+@media (max-height: 500px) {
+  .hud[data-camera='cinematic']:not(.has-stage):has(.hud-card.is-expanded .hud-card-toggle:not([hidden])) .hud-live-row { visibility: hidden; }
+  .hud[data-camera='cinematic'][data-mode='full']:not(.has-stage) .hud-card.is-expanded {
+    max-height: calc(100vh - var(--hud-bottom-y) - 196px); max-height: calc(100dvh - var(--hud-bottom-y) - 196px); overflow-y: auto; overscroll-behavior: contain;
+  }
 }

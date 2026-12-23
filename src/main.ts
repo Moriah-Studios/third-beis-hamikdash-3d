@@ -89,6 +89,7 @@ import type { UserBookmark, UserShittahPreset } from './data/accountClient';
 import {
   apiFetch, getPublicHref, getPublicOrigin, getPublicPageUrl, isNativeApp, registerAppUrlOpenHandler, registerBackButtonHandler, saveOrShareFile,
   startPlatform, triggerHaptic,
+  NATIVE_BUILD, onThermalLevelChange,
 } from './platform';
 import { closeTopLayer } from './platform/closeTopLayer';
 import type { KedushahController } from './builders/kedushahOverlay';
@@ -157,6 +158,8 @@ import {
   isSoftwareGpuName,
   probeWebGpuHardwareAdapter,
   resolveRendererSelection,
+  touchDeviceQuality,
+  type TouchDevice,
   type WebGpuNavigatorLike,
 } from './engine/gpuClassifier';
 import type { VRController, VRSourceCard } from './engine/vrController';
@@ -165,7 +168,7 @@ import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { rememberOpeningFinish } from './materials/openingFinish';
 import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker';
-import { loadPhotorealisticTextures, prefetchStage1ExteriorTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
+import { loadPhotorealisticTextures, prefetchStage1ExteriorTextures, preparePhotoExport, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { holdFocus } from './ui/heldFocus';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
@@ -1385,6 +1388,7 @@ async function exportModel(
         parent.add(node);
       }
     }
+    await preparePhotoExport(materials, maxTextureSize, undo);
     for (const material of materials) {
       const slots = material as unknown as Record<string, unknown>;
       for (const [key, value] of Object.entries(slots)) {
@@ -1582,6 +1586,12 @@ async function boot(): Promise<Temple> {
     || 'ontouchstart' in window
     || /Mobi|Android|iPhone|iPad|iPod/i.test(ua)
     || Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 600;
+  const touchDevice: TouchDevice = {
+    shortEdge: Math.min(window.screen?.width || window.innerWidth || 1024, window.screen?.height || window.innerHeight || 768),
+    devicePixelRatio: window.devicePixelRatio || 1,
+    memory: nav.deviceMemory,
+    cores: nav.hardwareConcurrency,
+  };
   const detectInitialQuality = (): QualityPreset => {
     if (explicitQuality) return explicitQuality;
     if (storedQuality) return storedQuality;
@@ -1591,16 +1601,9 @@ async function boot(): Promise<Temple> {
     if (isAutomatedOrHeadless) return 'ultra_low';
     const mem = nav.deviceMemory;
     const cores = nav.hardwareConcurrency;
-    const dpr = window.devicePixelRatio || 1;
-    const minDim = Math.min(window.innerWidth || 1024, window.innerHeight || 768);
     if (isStandaloneVr) return 'low';
-    if (isMobileDevice) {
-      if ((mem !== undefined && mem <= 2) || (cores !== undefined && cores <= 2)) return 'ultra_low';
-      const isTablet = minDim >= 744;
-      const isFlagshipMobile = (mem !== undefined && mem >= 6 && (cores === undefined || cores >= 6))
-        || (isTablet && dpr >= 2 && (cores === undefined || cores >= 6));
-      return isFlagshipMobile ? 'medium' : 'low';
-    }
+    // The name of the GPU is not known yet. It has the last word once there is an engine.
+    if (isMobileDevice) return touchDeviceQuality(touchDevice);
     if ((mem !== undefined && mem < 4) || (cores !== undefined && cores <= 2)) return 'low';
     const isSafari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Android/.test(ua);
     if (isSafari || (mem !== undefined && mem <= 4) || (cores !== undefined && cores <= 4)) return 'medium';
@@ -1870,8 +1873,12 @@ async function boot(): Promise<Temple> {
       && engine.quality === 'high'
     ) {
       engine.setQuality('ultra');
+    } else if (isMobileDevice && !isStandaloneVr && !saveDataPreferred && !isAutomatedOrHeadless && engine.quality === initialQuality) {
+      const quality = touchDeviceQuality({ ...touchDevice, gpu: gpuRendererName });
+      if (quality !== initialQuality) engine.setQuality(quality);
     }
   }
+  if (NATIVE_BUILD && isNativeApp()) onThermalLevelChange((level) => engine.setThermalLevel(level));
   document.documentElement.dataset.quality = engine.quality;
   let cachedViewW = container.clientWidth || window.innerWidth || 1;
   let cachedViewH = container.clientHeight || window.innerHeight || 1;
@@ -5425,7 +5432,7 @@ async function boot(): Promise<Temple> {
   const setQuality = (quality: QualityPreset): void => {
     const prevQuality = engine.quality;
     const wasFast = prevQuality === 'low' || prevQuality === 'ultra_low';
-    engine.setQuality(quality);
+    engine.setQuality(quality, true);
     document.documentElement.dataset.quality = engine.quality;
     persistQuality(quality);
     // Keep any explicit ?q= / ?quality= URL parameter in sync so reloads or WebGPU switches never snap back.
@@ -7518,6 +7525,22 @@ async function boot(): Promise<Temple> {
   });
   const lastView = new THREE.Matrix4();
 
+  // On a tablet the drawer stands beside the scene. The picture then has its middle in the part that stays free.
+  let viewShift = 0;
+  const syncViewShift = (dt: number): void => {
+    const { camera } = engine;
+    // The Studio frames the camera itself, and clears the shift when it opens.
+    if (keilimUi?.active) { viewShift = 0; return; }
+    const goal = vr?.isPresenting ? 0 : hud.sceneShift;
+    if (viewShift === goal && (goal === 0 || camera.view?.fullWidth === cachedViewW)) return;
+    viewShift += (goal - viewShift) * (prefersReducedMotion ? 1 : 1 - Math.exp(-14 * dt));
+    if (Math.abs(goal - viewShift) < 0.5) viewShift = goal;
+    if (viewShift === 0) camera.clearViewOffset();
+    else camera.setViewOffset(cachedViewW, cachedViewH, viewShift, 0, cachedViewW, cachedViewH);
+    // The pose of the camera is the same, but everything that follows the view must move.
+    lastView.elements.fill(0);
+  };
+
   let resizeRaf: number | undefined;
   const resize = () => {
     if (engine.renderer.xr.isPresenting) return;
@@ -8090,6 +8113,7 @@ async function boot(): Promise<Temple> {
       // Clamp long gaps, so a background tab does not skip part of the film.
       const dt = last === null ? 0 : Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
+      syncViewShift(dt);
       if (vr?.isPresenting) {
         // The headset owns the camera. Let flames, water, Playthroughs, Stories and guided Avodah
         // keep moving without the film or orbit controls writing a desktop pose.

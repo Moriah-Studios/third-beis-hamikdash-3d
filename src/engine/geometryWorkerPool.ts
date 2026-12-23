@@ -693,6 +693,10 @@ export const ERA_BUILDER_VERSION = `kit-1/${kitVersion}/${kitCommit}`;
  * the measures behind the masonry need no bump: the content hash of the built model chunk is part of the key too.
  */
 export const ARCH_BUILDER_VERSION = 'arch-1';
+/** The key of that masonry, on the disk and in the package of the Android app. `buildId` is the name of the built model chunk. */
+export const masonryKey = (amah: number, buildId: string): GeometryCacheKey => ({
+  appVersion: ARCH_BUILDER_VERSION, era: 'bayis_shlishi', shittahHash: 'all', amahCm: Math.round(amah * 1000) / 10, quality: 'all', bucket: buildId,
+});
 /** Apart from the earlier eras, so that neither pushes the other out of its byte budget. */
 export const ARCH_DB_NAME = 'mikdash-architecture-geometry-v1';
 

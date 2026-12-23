@@ -24,6 +24,7 @@ import {
   type MaterialLibrary, type MaterialName, type MaterialQuality,
 } from './textures';
 import { SHARED_DETAIL_MAPS, resetSharedDetailMaps } from './shaders';
+import { isNativeApp } from '../platform';
 export { SHARED_DETAIL_MAPS };
 
 // ---------------------------------------------------------------------------
@@ -63,7 +64,7 @@ export interface LoadPhotorealisticOptions {
   deferInterior?: boolean;
   /** Boot high/ultra immediately on 512 px exterior copies, then call `upgradeExteriorPhotos()` after frame 1. */
   progressiveExterior?: boolean;
-  /** KTX2 textures to use in place of `.webp`: `true` for `KTX2_PILOT_TEXTURES`, or a list of base names. */
+  /** Enable all KTX2 textures or just a custom set of base names. The URL opt-out always wins. */
   ktx2?: boolean | Iterable<string>;
 }
 
@@ -221,10 +222,11 @@ function disposeTextureAndBitmap(tex: THREE.Texture | null | undefined, keepImag
 }
 
 // ---------------------------------------------------------------------------
-// Optional Lazy KTX2 Loader Hook
+// GPU-compressed photographs
 // ---------------------------------------------------------------------------
 
 type KTX2LoaderLike = {
+  workerConfig: { bptcSupported: boolean; dxtSupported: boolean; etc2Supported: boolean };
   setTranscoderPath(path: string): KTX2LoaderLike;
   setWorkerLimit(limit: number): KTX2LoaderLike;
   detectSupport(renderer: THREE.WebGLRenderer): KTX2LoaderLike;
@@ -234,16 +236,11 @@ type KTX2LoaderLike = {
   dispose(): void;
 };
 
-/**
- * Exterior stone with a `.ktx2` in `public/textures/`, used with `?ktx2=1`. Write the files with
- * `scripts/optimize-textures.mjs --ktx2 --only=...`; their rows are stored bottom first, see `tryLoadKtx2Texture`.
- *
- * A tile may only be listed together with its `-normal` and `-ormh` maps. Without that pair the maps are derived from
- * the photograph (`derive`), and the pixels of a compressed texture cannot be read back.
- */
-export const KTX2_PILOT_TEXTURES: readonly string[] = [
-  'jerusalem-limestone-ashlar', 'jerusalem-limestone-ashlar-normal', 'jerusalem-limestone-ashlar-ormh',
-  'courtyard-pavement', 'courtyard-pavement-normal', 'courtyard-pavement-ormh',
+/** Only baked triples and world photographs. The remaining materials derive their maps from readable pixels. */
+const KTX2_AERIALS = ['har-habayis-today-aerial', 'jerusalem-aerial-near', 'jerusalem-aerial-wide'];
+export const KTX2_KEYS: readonly string[] = [
+  ...Object.entries(BAKED_PBR_MAPS).flatMap(([name, pair]) => [FILES[name as PhotoName], pair.normal, pair.ormh]),
+  ...KTX2_AERIALS,
 ];
 
 /**
@@ -254,7 +251,13 @@ const KTX2_TRANSCODE_TIMEOUT_TICKS = 15;
 /** The workers and their WebAssembly memory are released when no texture has been asked for in this time. */
 const KTX2_IDLE_DISPOSE_MS = 10_000;
 
-const availableKtx2Keys = new Set<string>();
+const ktx2Preference = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('ktx2');
+/** The Android app holds every `.ktx2` and the transcoder in its package, so they need neither a download nor a network. */
+const ktx2InPackage = isNativeApp();
+// Full coverage saves VRAM, but costs over three times the WebP transfer. The website opts in with ?ktx2=1, the app opts out with ?ktx2=0.
+const availableKtx2Keys = new Set<string>(ktx2Preference === '1' || (ktx2InPackage && ktx2Preference !== '0') ? KTX2_KEYS : []);
+// A tiled clone shares its Source. Keep the original URL and orientation available for GLB captures only.
+const webpSources = new WeakMap<THREE.TextureSource<unknown>, { url: string; flipY: boolean }>();
 const missingKtx2Urls = new Set<string>();
 let ktx2TranscoderPath = `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'}basis/`;
 let lastKnownRenderer: THREE.WebGLRenderer | null = null;
@@ -272,10 +275,6 @@ export function registerKtx2Textures(keys: Iterable<string>): void {
     const clean = k.replace(/\.(?:ktx2|webp)$/i, '');
     if (clean) availableKtx2Keys.add(clean);
   }
-}
-
-if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('ktx2') === '1') {
-  registerKtx2Textures(KTX2_PILOT_TEXTURES);
 }
 
 /** Configure optional KTX2 GPU-compressed texture loading (`0` startup bytes until a `.ktx2` asset is loaded). */
@@ -305,11 +304,14 @@ export function disposeKtx2Loader(): void {
  * The `.ktx2` to use for a `.webp` URL, or null. Only registered names match, so nothing is probed. The 512 px copies
  * for phones have names of their own and stay WebP: a full-size compressed tile takes more memory than they do.
  */
-export function resolveKtx2CandidateUrl(url: string): string | null {
-  if (ktx2Unusable) return null;
+export function resolveKtx2CandidateUrl(url: string, flipY?: boolean): string | null {
+  if (ktx2Preference === '0' || ktx2Unusable) return null;
+  // The offline pack of the website holds the WebP copies only.
+  if (!ktx2InPackage && typeof navigator !== 'undefined' && navigator.onLine === false) return null;
   if (/\.ktx2(?:[?#].*)?$/i.test(url)) return missingKtx2Urls.has(url) ? null : url;
   const [, base, key, query] = /^(.*?([^/?#]+))\.webp([?#].*)?$/i.exec(url) ?? [];
   if (!base || !key || !availableKtx2Keys.has(key)) return null;
+  if (flipY !== undefined && flipY === KTX2_AERIALS.includes(key)) return null;
   const candidate = `${base}.ktx2${query ?? ''}`;
   return missingKtx2Urls.has(candidate) ? null : candidate;
 }
@@ -319,7 +321,7 @@ export function resolveKtx2CandidateUrl(url: string): string | null {
  * and throws when a WebGPURenderer has not finished `init()`; the caller then uses the WebP.
  */
 async function ensureKtx2Loader(renderer: THREE.WebGLRenderer | null): Promise<KTX2LoaderLike | null> {
-  if (!renderer || typeof window === 'undefined' || typeof Worker === 'undefined') return null;
+  if (!renderer || typeof window === 'undefined' || typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') return null;
   ktx2LoaderPromise ??= import('three/examples/jsm/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
     const loader = new KTX2Loader() as unknown as KTX2LoaderLike;
     loader.setTranscoderPath(ktx2TranscoderPath);
@@ -332,7 +334,9 @@ async function ensureKtx2Loader(renderer: THREE.WebGLRenderer | null): Promise<K
     loader.detectSupport(renderer);
     ktx2DetectedRenderer = renderer;
   }
-  return loader;
+  // Require a target for both codecs. Three can only use ASTC for UASTC, and ETC1 cannot carry height in alpha.
+  const formats = loader.workerConfig;
+  return formats.bptcSupported || formats.etc2Supported || formats.dxtSupported ? loader : null;
 }
 
 /** Drop the mip levels above `cap`, so that a compressed texture obeys the same size limit as a photograph. */
@@ -350,8 +354,8 @@ export function capCompressedMips(tex: THREE.CompressedTexture, cap: number | un
  * Load a `.ktx2`, or return null when the `.webp` has to be used.
  *
  * The GPU cannot flip the rows of compressed blocks, so `flipY` stays false and the file itself holds the rows bottom
- * first. That is the same layout as the `flipY` ImageBitmap in `loadCappedPhoto`. Only the rows are reversed: the green
- * channel of a normal map keeps its sign.
+ * first for PBR, top first for geographic aerials. This matches the ImageBitmap in `loadCappedPhoto`.
+ * Only the rows are reversed. The green channel of a normal map keeps its sign.
  */
 async function tryLoadKtx2Texture(
   ktx2Url: string,
@@ -871,17 +875,16 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
   const prevH = (prevImage as { height?: number } | null)?.height ?? 0;
   const nextW = (loaded.image as { width?: number } | null)?.width ?? 0;
   const nextH = (loaded.image as { height?: number } | null)?.height ?? 0;
-  if (preferRgbaLinear || prevW !== nextW || prevH !== nextH || target.flipY !== loaded.flipY || target.colorSpace !== loaded.colorSpace) {
+  if (target.source !== loaded.source || prevW !== nextW || prevH !== nextH || target.format !== loaded.format) {
     target.dispose();
   }
-  target.name = loaded.name;
-  target.image = loaded.image;
-  target.wrapS = loaded.wrapS;
-  target.wrapT = loaded.wrapT;
-  target.anisotropy = loaded.anisotropy;
-  target.flipY = loaded.flipY;
-  target.colorSpace = loaded.colorSpace;
-  target.needsUpdate = true;
+  // Wardrobes keep references to these placeholders. Both renderers dispatch by texture flags.
+  // Switch the whole Source, block format and mip chain together, including on a downgrade to WebP.
+  target.copy(loaded);
+  Object.assign(target, {
+    isCompressedTexture: Boolean((loaded as THREE.CompressedTexture).isCompressedTexture),
+    isDataTexture: Boolean((loaded as THREE.DataTexture).isDataTexture),
+  });
   if (
     prevImage &&
     prevImage !== loaded.image &&
@@ -908,6 +911,14 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
   }
 }
 
+// Wardrobes retain these references across quality changes. A CompressedTexture instance
+// would keep its prototype when switching back to a WebP, even after clearing its flags.
+function wardrobeTexture(source: THREE.Texture): THREE.Texture {
+  const target = new THREE.Texture();
+  upgradeTextureInPlace(target, source);
+  return target;
+}
+
 /** Run async work with bounded concurrency so iOS/mobile devices never decode dozens of large bitmaps at once. */
 async function mapPool<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (limit <= 0 || items.length <= limit) return Promise.all(items.map(fn));
@@ -928,12 +939,17 @@ const canDecodeImageBitmap = (): boolean =>
   typeof fetch === 'function' &&
   typeof createImageBitmap === 'function';
 
-async function decodeImageBitmapOffThread(url: string, wantFlipY: boolean, signal?: AbortSignal): Promise<ImageBitmap> {
+async function decodeImageBitmapOffThread(
+  url: string,
+  wantFlipY: boolean,
+  { signal, size }: { signal?: AbortSignal; size?: number } = {},
+): Promise<ImageBitmap> {
   const response = await fetch(url, { credentials: 'same-origin', signal });
   if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
   const blob = await response.blob();
   return createImageBitmap(blob, {
     imageOrientation: wantFlipY ? 'flipY' : 'none',
+    ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const } : {}),
     premultiplyAlpha: 'none',
     colorSpaceConversion: 'none',
   });
@@ -967,7 +983,7 @@ export function prefetchStage1ExteriorTextures(quality: MaterialQuality | 'ultra
     const key = mobileVariant(url, cap) ?? url;
     if (stage1Prefetch.has(key) || resolveKtx2CandidateUrl(key)) continue;
     const controller = new AbortController();
-    const bitmap = decodeImageBitmapOffThread(key, true, controller.signal);
+    const bitmap = decodeImageBitmapOffThread(key, true, { signal: controller.signal });
     // Observe errors immediately, preserving the rejection for the loader's normal fallback path.
     void bitmap.catch(() => {});
     stage1Prefetch.set(key, { bitmap, controller });
@@ -982,6 +998,41 @@ function takeOrDecodeBitmap(url: string, flipY: boolean): Promise<ImageBitmap> {
   stage1Prefetch.delete(url); // Transfer ownership before awaiting, including in-flight decodes.
   if (!stage1Prefetch.size) releaseStage1Prefetch();
   return entry.bitmap;
+}
+
+/**
+ * GLTFExporter rewrites normal and packed maps using drawImage. Supply a readable WebP only for
+ * capture, once per source, preserving each tile's transform. Leave embedded GLB maps to the renderer.
+ */
+export async function preparePhotoExport(materials: Iterable<THREE.Material>, maxSize: number, undo: (() => void)[]): Promise<void> {
+  const images = new Map<THREE.TextureSource<unknown>, ImageBitmap>();
+  const copies = new Map<THREE.Texture, THREE.Texture>();
+  for (const material of materials) {
+    const slots = material as unknown as Record<string, unknown>;
+    for (const [key, value] of Object.entries(slots)) {
+      const texture = value as THREE.CompressedTexture | null;
+      if (!texture?.isCompressedTexture) continue;
+      const source = webpSources.get(texture.source);
+      if (!source) continue;
+      let copy = copies.get(texture);
+      if (!copy) {
+        let bitmap = images.get(texture.source);
+        if (!bitmap) {
+          bitmap = await decodeImageBitmapOffThread(source.url, source.flipY, { size: Math.min(maxSize, texture.image.width) });
+          images.set(texture.source, bitmap);
+          undo.push(bitmap.close.bind(bitmap));
+        }
+        copy = new THREE.Texture().copy(texture);
+        copy.source = new THREE.TextureSource(bitmap);
+        copy.format = THREE.RGBAFormat;
+        copy.mipmaps = [];
+        copies.set(texture, copy);
+        undo.push(copy.dispose.bind(copy));
+      }
+      slots[key] = copy;
+      undo.push(() => { slots[key] = texture; });
+    }
+  }
 }
 
 async function loadImage(url: string): Promise<HTMLImageElement> {
@@ -1009,11 +1060,14 @@ export async function loadCappedPhoto(
   const cap = originalsOnly() && aerial ? undefined : textureCap(quality, aerial);
   const variant = mobileVariant(url, cap);
 
-  // 1. Optional pre-compressed KTX2 fast path (0 requests unless the name is registered, as `?ktx2=1` does for the pilot).
-  const ktx2Candidate = resolveKtx2CandidateUrl(variant ?? url);
+  // Native 512px maps and deterministic loads have no variant suffix. Guard the tier itself.
+  const ktx2Candidate = quality === 'low' || !canDecodeImageBitmap() ? null : resolveKtx2CandidateUrl(variant ?? url, wantFlipY);
   if (ktx2Candidate) {
     const compressed = await tryLoadKtx2Texture(ktx2Candidate, isLinear, renderer, cap);
-    if (compressed) return compressed;
+    if (compressed) {
+      webpSources.set(compressed.source, { url, flipY: wantFlipY });
+      return compressed;
+    }
   }
 
   // 2. Off-thread `createImageBitmap` decode path (eliminates main-thread HTMLImageElement decode stalls).
@@ -1449,7 +1503,10 @@ export async function loadPhotorealisticTextures(
 ): Promise<PhotorealisticSkinMaps> {
   preferRgbaLinear = isWebGpuRenderer(renderer);
   lastKnownRenderer = renderer;
-  if (options?.ktx2) registerKtx2Textures(options.ktx2 === true ? KTX2_PILOT_TEXTURES : options.ktx2);
+  if (options?.ktx2 !== undefined) {
+    availableKtx2Keys.clear();
+    if (options.ktx2) registerKtx2Textures(options.ktx2 === true ? KTX2_KEYS : options.ktx2);
+  }
 
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
   const activeQuality = options?.quality ?? textureQuality();
@@ -1573,17 +1630,17 @@ export async function loadPhotorealisticTextures(
   const ethiopianTeimaniFace = photos.ethiopianTeimaniFace ?? plainTexture('#7c523c');
   const choshenBreastplate = deferCharacters
     ? plainTexture('#b8923c')
-    : (photos.choshen ?? materials.ephodFabric.map ?? plainTexture('#b8923c'));
+    : wardrobeTexture(photos.choshen ?? materials.ephodFabric.map ?? plainTexture('#b8923c'));
   const choshenNormal = deferCharacters
     ? plainLinearTexture(128, 128, 255)
-    : (bakedPairs.choshen?.normal ?? undefined);
+    : bakedPairs.choshen?.normal && wardrobeTexture(bakedPairs.choshen.normal);
   const choshenOrmh = deferCharacters
     ? plainLinearTexture(255, 180, 64)
-    : (bakedPairs.choshen?.ormh ?? undefined);
+    : bakedPairs.choshen?.ormh && wardrobeTexture(bakedPairs.choshen.ormh);
   const faceAnatomicalNormal = deferCharacters
     ? plainLinearTexture(128, 128, 255)
     : (initFaceAnatNormal ?? undefined);
-  const tashbetzNormal = bakedPairs.tashbetz?.normal ?? undefined;
+  const tashbetzNormal = bakedPairs.tashbetz?.normal && wardrobeTexture(bakedPairs.tashbetz.normal);
 
   const characterTargets: { name: PhotoName; texture: THREE.Texture }[] = [
     { name: 'kohenGadolFace', texture: kohenGadolFace },
@@ -1598,7 +1655,9 @@ export async function loadPhotorealisticTextures(
   ];
   lastCharacterTargets = characterTargets;
   characterPhotosLoaded = !deferCharacters;
-  const tashbetzLinen = photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6');
+  // The wardrobe keeps a mutable wrapper across tier changes. Keep it distinct from the library's tiled source.
+  const linen = photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6');
+  const tashbetzLinen = wardrobeTexture(linen);
   lastTashbetzRef = tashbetzLinen;
 
   let deferredCharMicroTask: Promise<void> | null = null;
@@ -1713,6 +1772,7 @@ export async function loadPhotorealisticTextures(
       if (fullPhotos.tashbetz && lastTashbetzRef) {
         upgradeTextureInPlace(lastTashbetzRef, fullPhotos.tashbetz, derivedSizeFor(q));
       }
+      if (tashbetzNormal && fullBaked.tashbetz) upgradeTextureInPlace(tashbetzNormal, fullBaked.tashbetz.normal);
       materials.syncLinked();
       const keepTextures = collectBaseTextures(materials);
       for (const t of collectActiveDetailTextures()) keepTextures.add(t);
@@ -1862,6 +1922,7 @@ export async function reloadPhotorealisticTextures(
   const bakedNames = (Object.keys(BAKED_PBR_MAPS) as PhotoName[]).filter(
     (n) => !CHARACTER_PHOTOS.has(n) && (includeInterior || !INTERIOR_PHOTOS.has(n)),
   );
+  if (characterPhotosLoaded && existingSkinMaps?.choshenNormal && existingSkinMaps.choshenOrmh) bakedNames.push('choshen');
   const reloadConcurrency = quality === 'low' ? 4 : 12;
   const [photosList, colorDetailList, bakedNormals, bakedList] = await Promise.all([
     mapPool(bootNames, reloadConcurrency, loadPhoto),
@@ -1912,6 +1973,13 @@ export async function reloadPhotorealisticTextures(
   if (existingSkinMaps && photos.tashbetz && lastTashbetzRef) {
     upgradeTextureInPlace(lastTashbetzRef, photos.tashbetz, derivedSize);
     existingSkinMaps.tashbetzLinen = lastTashbetzRef;
+  }
+  if (existingSkinMaps?.tashbetzNormal && bakedPairs.tashbetz) {
+    upgradeTextureInPlace(existingSkinMaps.tashbetzNormal, bakedPairs.tashbetz.normal);
+  }
+  if (existingSkinMaps?.choshenNormal && existingSkinMaps.choshenOrmh && bakedPairs.choshen) {
+    upgradeTextureInPlace(existingSkinMaps.choshenNormal, bakedPairs.choshen.normal);
+    upgradeTextureInPlace(existingSkinMaps.choshenOrmh, bakedPairs.choshen.ormh);
   }
   if (characterPhotosLoaded && lastCharacterTargets && lastLoadPhotoFn) {
     await Promise.all(lastCharacterTargets.map(async ({ name, texture }) => {

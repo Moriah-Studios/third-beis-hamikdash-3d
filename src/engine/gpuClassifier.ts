@@ -137,6 +137,70 @@ export function isFlagshipDesktopGpuName(name: string): boolean {
   return /RTX\s*\d|Radeon\s*RX\s*[6-9]\d{2,3}|Apple\s*M[2-9]\s*(?:Pro|Max|Ultra)|Arc\s*[AB][5-9]\d{2}|GeForce\s*GTX\s*1080/i.test(trimmed);
 }
 
+/** `unknown`: the browser hides the name (Safari says "Apple GPU"), or it is no GPU of a phone or tablet. */
+export type MobileGpuClass = 'flagship' | 'mid' | 'entry' | 'unknown';
+
+/** How strong the GPU of a phone or tablet is, by the name that WebGL gives, with or without the "ANGLE (…)" around it. */
+export function classifyMobileGpuName(name: string): MobileGpuClass {
+  const adreno = /Adreno\D*(\d{3})/i.exec(name);
+  if (adreno) {
+    const model = Number(adreno[1]);
+    // 702 is for watches, 710 to 722 and 810 are for the middle class.
+    if (model >= 825 || (model >= 725 && model < 800)) return 'flagship';
+    return model === 702 || model < 640 ? 'entry' : 'mid';
+  }
+  if (/Immortalis|Mali[- ]G\d-(?:Ultra|Premium|Pro)\b/i.test(name)) return 'flagship';
+  const mali = /Mali[- ]([GT])(\d+)/i.exec(name);
+  if (mali) {
+    const model = Number(mali[2]);
+    if (mali[1]!.toUpperCase() === 'T') return 'entry';
+    if (model >= 710) return 'flagship';
+    return model >= 610 || model === 68 || (model >= 76 && model < 100) ? 'mid' : 'entry';
+  }
+  const xclipse = /Xclipse\s*(\d+)/i.exec(name);
+  if (xclipse) return Number(xclipse[1]) >= 900 ? 'flagship' : 'mid';
+  if (/Apple\s*M\d|PowerVR.*DXT/i.test(name)) return 'flagship';
+  if (/PowerVR|Tegra/i.test(name)) return 'entry';
+  return 'unknown';
+}
+
+export interface TouchDevice {
+  /** Shorter side of the screen in CSS pixels, not of the window: a tablet stays one in split screen. */
+  shortEdge: number;
+  devicePixelRatio: number;
+  /** Gigabytes, as `navigator.deviceMemory`. Safari does not tell. */
+  memory?: number;
+  cores?: number;
+  /** Name of the GPU. Left out before there is a WebGL context. */
+  gpu?: string;
+}
+
+/** Android's own limit between phones and tablets ("sw600dp"). */
+export const TABLET_SHORT_EDGE = 600;
+
+/** The tier that a phone or tablet starts with. 'high' stays a choice in the settings. */
+export function touchDeviceQuality({ shortEdge, devicePixelRatio, memory, cores, gpu = '' }: TouchDevice): 'ultra_low' | 'low' | 'medium' {
+  if ((memory !== undefined && memory <= 2) || (cores !== undefined && cores <= 2)) return 'ultra_low';
+  const tablet = shortEdge >= TABLET_SHORT_EDGE;
+  const plenty = memory !== undefined && memory >= 6 && (cores === undefined || cores >= 6);
+  switch (classifyMobileGpuName(gpu)) {
+    case 'flagship': return 'medium';
+    case 'mid': return tablet || plenty ? 'medium' : 'low';
+    // Cheap phones have 8 GB too. Their GPU is what holds them up.
+    case 'entry': return 'low';
+    default: return plenty || (tablet && devicePixelRatio >= 2 && (cores === undefined || cores >= 6)) ? 'medium' : 'low';
+  }
+}
+
+/**
+ * The most pixels per CSS pixel on a touch screen. Their screens have two to four, which nobody can tell from 1.5 at arm's
+ * length, and each doubling costs four times the shading. A middle-class GPU gets less.
+ */
+export function touchPixelRatioCap({ memory, gpu = '' }: Pick<TouchDevice, 'memory' | 'gpu'>): number {
+  const strength = classifyMobileGpuName(gpu);
+  return strength === 'flagship' || (strength === 'unknown' && (memory === undefined || memory >= 6)) ? 1.5 : 1.25;
+}
+
 /** Combine non-placeholder adapter info fields into a single normalized GPU identity string. */
 export function formatWebGpuAdapterName(
   info?: Pick<WebGpuAdapterInfoFields, 'vendor' | 'architecture' | 'device' | 'description'> | null,

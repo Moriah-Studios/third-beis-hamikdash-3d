@@ -64,6 +64,8 @@ import type { SourceIndexEntry } from '../data/sourcesIndex';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import type { AccountSnapshot } from '../data/accountClient';
+import { SIDE_DOCK_QUERY, sceneShiftBeside } from './drawerDock';
+import { noteKeyboard } from './keyboardUse';
 import { TempleMinimap } from './minimap';
 import type { FeedbackContext } from './feedbackModal';
 import {
@@ -778,8 +780,10 @@ export class TempleHUD {
   private shownSource: string | null = null;
   private focus: Focus | null = null;
   private toastTimer = 0;
-  /** True on a phone or a small tablet, where the drawer is a sheet at the foot of the screen. */
+  /** True on a phone or an upright tablet: one slim bar on top, and the dock at the foot. */
   private readonly compact = window.matchMedia(COMPACT_QUERY);
+  /** True on a tablet, where the drawer stands beside the scene. */
+  private readonly sideDock = window.matchMedia(SIDE_DOCK_QUERY);
   private readonly landscapeShort = window.matchMedia('(max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px)');
   private stageResizeObserver?: ResizeObserver;
   private liveRowResizeObserver?: ResizeObserver;
@@ -801,6 +805,7 @@ export class TempleHUD {
   private cachedMapRect: DOMRect | null = null;
   private cachedTopLimit = 72;
   private cachedBottomLimit = 0;
+  private besideDrawer = 0;
   private sheet: SheetSize = 'normal';
   private dock: SheetDock = 'bottom';
   private drawerOpener: HTMLElement | null = null;
@@ -810,6 +815,10 @@ export class TempleHUD {
   private readonly onCompactChange = (): void => {
     this.minimap.setCompact(this.compact.matches);
     this.setMore(false);
+    this.onDockChange();
+  };
+  /** The drawer became a sheet, or stopped being one. */
+  private readonly onDockChange = (): void => {
     this.placement = null;
     this.sheet = 'normal';
     this.dock = 'bottom';
@@ -834,10 +843,14 @@ export class TempleHUD {
     this.minimap.setCompact(this.compact.matches);
     this.minimap.setPresentOnly(this.actions.state.today === 'present_only');
     this.compact.addEventListener('change', this.onCompactChange);
+    this.sideDock.addEventListener('change', this.onDockChange);
     this.draw();
     this.syncSheet();
     this.setMode(options.mode);
-    window.addEventListener('resize', () => { this.stageLabelRectsAt = 0; }, { signal: this.listeners.signal, passive: true });
+    window.addEventListener('resize', () => {
+      this.stageLabelRectsAt = 0;
+      if (this.drawerOpen) this.measureDrawer();
+    }, { signal: this.listeners.signal, passive: true });
     if (!this.interactive) {
       void this.ensureDrawersLoaded();
     } else {
@@ -846,6 +859,17 @@ export class TempleHUD {
   }
 
   get mode(): HudMode { return this.currentMode; }
+
+  /** On a tablet: how far the picture must move, in pixels, to have its middle beside the open drawer. Else 0. */
+  get sceneShift(): number {
+    return this.drawerOpen && this.sideDock.matches && !this.element.classList.contains('has-wide-drawer') ? this.besideDrawer : 0;
+  }
+
+  /** The place of the drawer without its slide, so that the scene does not follow the slide. */
+  private measureDrawer(): void {
+    const { offsetLeft, offsetWidth } = this.ref('drawer');
+    this.besideDrawer = sceneShiftBeside(offsetLeft, offsetWidth, this.element.clientWidth);
+  }
 
   setMode(mode: HudMode): void {
     this.currentMode = mode;
@@ -990,6 +1014,8 @@ export class TempleHUD {
       film: this.film,
       actions: this.actions,
       compact: this.compact,
+      sideDock: this.sideDock,
+      drawerIsSheet: () => this.drawerIsSheet(),
       dimensions: DIMENSIONS,
       getDrawer: () => this.ref('drawer'),
       getSheetHandle: () => this.ref('sheetHandle'),
@@ -1349,6 +1375,7 @@ export class TempleHUD {
     this.stageResizeObserver?.disconnect();
     this.liveRowResizeObserver?.disconnect();
     this.compact.removeEventListener('change', this.onCompactChange);
+    this.sideDock.removeEventListener('change', this.onDockChange);
     window.clearTimeout(this.toastTimer);
     window.clearTimeout(this.helpTimer);
     window.clearTimeout(this.chromeIdleTimer);
@@ -1479,6 +1506,7 @@ export class TempleHUD {
       const h = panel.hidden ? 0 : Math.ceil(panel.getBoundingClientRect().height);
       if (h > 0) this.element.style.setProperty('--hud-stage-h', `${h}px`);
       else this.element.style.removeProperty('--hud-stage-h');
+      if (h > 0) this.showCurrentDot();
     };
     publish();
     if (typeof ResizeObserver !== 'undefined') {
@@ -1925,6 +1953,7 @@ export class TempleHUD {
           const place = i < sequence.stage ? ' class="is-past"' : i === sequence.stage ? ' aria-current="step"' : '';
           return `<button type="button" data-dot="${i}" title="${name}" aria-label="${name}"${place}></button>`;
         }).join('');
+        this.showCurrentDot();
         this.ref<HTMLButtonElement>('stagePrev').disabled = sequence.stage === 0;
         this.ref<HTMLButtonElement>('stageNext').disabled = sequence.stage === stages.length - 1;
         if (this.stageVoiceOn && (stageChanged || idChanged)) this.speakCurrentStage();
@@ -1943,6 +1972,15 @@ export class TempleHUD {
     }
     const progress = Math.round(sequence.progress * 1000);
     if (this.changed('stageProgress', progress)) this.ref('stageDots').style.setProperty('--progress', `${progress / 10}%`);
+  }
+
+  /** On a touch screen the row of steps can be wider than its card. The present step stays in view. */
+  private showCurrentDot(): void {
+    const dots = this.ref('stageDots');
+    const current = dots.querySelector('[aria-current]');
+    if (!current || dots.scrollWidth <= dots.clientWidth) return;
+    const [row, dot] = [dots.getBoundingClientRect(), current.getBoundingClientRect()];
+    dots.scrollLeft += dot.left + dot.width / 2 - row.left - row.width / 2;
   }
 
   private syncStageExpanded(): void {
@@ -2427,9 +2465,14 @@ export class TempleHUD {
     this.actions.startSequence(sequence.id, stage, sequence.playing);
   }
 
-  /** On a small screen the drawer covers the scene, so it closes when the camera sets off. */
+  /** On a phone the drawer rises from the foot of the screen. On a tablet it stands beside the scene. */
+  private drawerIsSheet(): boolean {
+    return this.compact.matches && !this.sideDock.matches;
+  }
+
+  /** On a small screen the drawer covers the scene, so it closes when the camera sets off. Beside the scene it stays. */
   private makeRoom(): void {
-    if (window.innerWidth < NARROW || this.compact.matches) this.setDrawer(false);
+    if (this.drawerIsSheet() || (window.innerWidth < NARROW && !this.sideDock.matches)) this.setDrawer(false);
     this.drawers?.setWide(false);
   }
 
@@ -2530,6 +2573,7 @@ export class TempleHUD {
     this.syncSheet();
     this.syncToggles();
     if (open) {
+      this.measureDrawer();
       this.drawers?.onDrawerOpened();
     }
   }
@@ -2537,7 +2581,7 @@ export class TempleHUD {
   /** After a tap on a vessel on a phone, the card takes the half of the screen that the finger was not on. */
   private placeSheetForTap(): void {
     const { lastTap } = this;
-    if (!this.compact.matches || !lastTap?.scene || performance.now() - lastTap.at > TAP_WINDOW_MS) return;
+    if (!this.drawerIsSheet() || !lastTap?.scene || performance.now() - lastTap.at > TAP_WINDOW_MS) return;
     this.placement = { size: 'peek', dock: lastTap.y > window.innerHeight * 0.5 ? 'top' : 'bottom' };
   }
 
@@ -2645,6 +2689,7 @@ export class TempleHUD {
   }
 
   private onKey(event: KeyboardEvent): void {
+    noteKeyboard(event);
     if (document.body.classList.contains('has-search') || document.body.classList.contains('has-inline-review')) return;
     const searchKey = (event.ctrlKey || event.metaKey) && (event.code === 'KeyK' || event.key.toLowerCase() === 'k');
     // On a Hebrew keyboard Q also writes a slash, but it doubles as the movement key.

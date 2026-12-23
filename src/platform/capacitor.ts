@@ -4,7 +4,7 @@
  */
 import type { Lang } from '../data/i18n';
 import { guardLegalPageKeys, openLegalPage } from './legalPage';
-import type { HapticKind, Platform } from './types';
+import type { HapticKind, Platform, ThermalLevel } from './types';
 
 export const NATIVE_API_ORIGIN = 'https://mikdash.app';
 
@@ -63,6 +63,10 @@ function base64Of(bytes: Uint8Array): string {
 }
 /** One message to the app. Divisible by 3, so that the pieces of base64 join without padding. */
 const FILE_PIECE_BYTES = 3 * 256 * 1024;
+
+const THERMAL_LEVELS: readonly ThermalLevel[] = ['nominal', 'light', 'moderate', 'severe', 'critical'];
+/** An app that is older than the page, or a phone that does not tell, counts as cool. */
+const thermalLevelOf = (status: unknown): ThermalLevel => THERMAL_LEVELS.find((level) => level === status) ?? 'nominal';
 
 const HAPTICS: Readonly<Record<HapticKind, readonly [method: string, options: Record<string, string>]>> = {
   light: ['impact', { style: 'LIGHT' }],
@@ -206,6 +210,17 @@ const createPlatform = (): Platform => ({
       console.error('native: the secure store could not be written', error);
       return false;
     }
+  },
+
+  thermalLevel: () => call('MikdashNative', 'getThermalStatus').then(({ status }) => thermalLevelOf(status), () => 'nominal' as const),
+  onThermalChange(fn) {
+    let told = false;
+    plugin('MikdashNative')?.addListener?.('thermalStatusChange', ({ status }) => {
+      told = true;
+      fn(thermalLevelOf(status));
+    });
+    // The app only tells of changes. An answer that comes after the first change is out of date.
+    void capacitorPlatform.thermalLevel().then((level) => { if (!told) fn(level); });
   },
 
   onBack(fn) {

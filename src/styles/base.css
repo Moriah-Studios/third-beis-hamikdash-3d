@@ -357,6 +357,10 @@ body.is-ready .loader-lang { opacity: 0; visibility: hidden; pointer-events: non
   color: var(--parchment);
   cursor: pointer;
 }
+/* A tablet: 48 by 48 pixels, as Google Play asks. */
+@media (pointer: coarse) and (min-width: 768px) and (min-height: 501px) {
+  .loader-lang-btn, .loader-more-btn, .loader-lang-select { min-width: 48px; min-height: 48px; }
+}
 .loader-lang-select:hover,
 .loader-lang-select:focus-visible { border-color: var(--gold, #d4af37); }
 

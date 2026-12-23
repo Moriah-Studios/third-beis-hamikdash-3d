@@ -4,7 +4,7 @@
  */
 import type { PickHit, SourcePicker } from '../engine/sourcePicker';
 
-/** A press that moves further than this, in CSS pixels, is a drag. Fingers wander more than a mouse. */
+/** A press that moves further than this, in CSS pixels, is a drag. Fingers and the pen of a tablet wander more than a mouse. */
 const CLICK_SLOP = { mouse: 5, touch: 10 } as const;
 /** Shortest time between two hover searches, in milliseconds. */
 const HOVER_INTERVAL = 90;
@@ -67,7 +67,7 @@ export class SceneInspector {
   private onMove(event: PointerEvent): void {
     const { press } = this;
     if (press && event.pointerId === press.id) {
-      const slop = event.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.mouse;
+      const slop = event.pointerType === 'mouse' ? CLICK_SLOP.mouse : CLICK_SLOP.touch;
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) >= slop) press.moved = true;
     }
     if (event.pointerType === 'touch') return;

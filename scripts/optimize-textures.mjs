@@ -1,11 +1,11 @@
 // Restore the original JPEGs in public/textures (or supply their directory as
 // the first positional argument) to regenerate WebP textures. Without originals,
 // checks the shipped WebP set. Pass `--ktx2` to also emit GPU-compressed KTX2
-// (BasisU UASTC+Zstd for normals and hero maps, ETC1S for diffuse albedos and the pilot's ORMH maps).
+// (BasisU UASTC+Zstd for normals and detailed maps, ETC1S for diffuse albedos and clean ORMH).
 //
-// The app uses KTX2 only for `KTX2_PILOT_TEXTURES` in src/materials/photoTextures.ts, behind `?ktx2=1`. To write them:
+// Regenerate the deployed KTX2 set (all baked triples and aerials) from the shipped WebPs:
 //   npm install --no-save --ignore-scripts ktx2-encoder@0.6.0
-//   node scripts/optimize-textures.mjs --ktx2 --only=jerusalem-limestone-ashlar,courtyard-pavement
+//   node scripts/optimize-textures.mjs --ktx2
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ import ffmpeg from 'ffmpeg-static';
 const HELP = `Usage: node scripts/optimize-textures.mjs [options] [inputDir]
 
 Options:
-  --ktx2          Emit BasisU .ktx2 GPU textures alongside .webp. Uses the npm package \`ktx2-encoder\` (from
+  --ktx2          Emit baked PBR and aerial BasisU .ktx2 files. Uses the npm package \`ktx2-encoder\` (from
                   node_modules, or the file named by KTX2_ENCODER_MODULE), else the \`ktx\` or \`toktx\` CLI
   --only=a,b      Encode only these textures. A base name includes its -normal and -ormh maps
   --dry-run       Inspect inputs and print planned WebP / KTX2 encodings without writing files
@@ -57,7 +57,7 @@ const groups = [
     'kohen-gadol-face-skin', 'kohen-face-skin', 'kohen-young-face-skin',
     'face-elder-sage', 'face-sephardi-man', 'face-woman-modest',
     'face-ashkenazi-man', 'face-ethiopian-teimani-man',
-    'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+    'tashbetz-linen', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
     'skin-micro-detail', 'woven-cloth-detail',
     'jerusalem-limestone-ashlar-normal', 'jerusalem-limestone-ashlar-ormh',
     'courtyard-pavement-normal', 'courtyard-pavement-ormh',
@@ -87,7 +87,7 @@ const groups = [
     'jerusalem-aerial-near',
   ] },
   { size: 512, quality: 82, names: [
-    'tashbetz-linen', 'tashbetz-linen-normal', 'tashbetz-linen-ormh',
+    'tashbetz-linen-normal', 'tashbetz-linen-ormh',
     'avnet-embroidery', 'avnet-embroidery-normal', 'avnet-embroidery-ormh',
     'beaten-gold-detail-normal', 'stone-micro-detail-normal', 'skin-micro-detail-normal', 'woven-cloth-detail-normal',
     'human-face-anatomical-normal', 'human-face-anatomical-ao',
@@ -101,7 +101,9 @@ const groups = [
   ] },
 ];
 
+// Even at quality 255, ETC1S measured only 25–28 dB on the city aerials and embroidered sash.
 const HERO_UASTC_SRGB = new Set([
+  'jerusalem-aerial-wide', 'jerusalem-aerial-near', 'avnet-embroidery',
   'choshen-breastplate',
   'gold-cheruvim-relief-v4',
   'paroches-lion-v4',
@@ -117,18 +119,32 @@ const UNFLIPPED_WORLD_MAPS = new Set([
 ]);
 
 /**
- * Packed ORMH maps where ETC1S was measured to stay within 3/255 RMSE per channel at full size, for a third to a fifth of the UASTC bytes.
+ * Packed maps that stay within 3/255 RMSE per channel at full size with ETC1S quality 255.
+ * Worst channels on the rest: altar 5.14, Choshen 6.54, bronze 3.45, gold 8.61, cedar 8.07.
  * Normal maps must stay UASTC: with ETC1S, 1% of the texels of these stones point 9 to 13 degrees wrong.
  */
-const ETC1S_ORMH = new Set(['jerusalem-limestone-ashlar-ormh', 'courtyard-pavement-ormh']);
+const ETC1S_ORMH = new Set([
+  'jerusalem-limestone-ashlar-ormh', 'courtyard-pavement-ormh', 'jerusalem-marble-wave-ormh',
+  'avnei-shish-marble-ormh', 'avnei-kachal-marble-ormh', 'avnei-marmora-marble-ormh',
+  'paroches-lion-v4-ormh', 'paroches-eagle-v4-ormh', 'tashbetz-linen-ormh', 'avnet-embroidery-ormh',
+]);
+
+// Rate-distortion optimization improves Zstd compression on the smoother maps. Keep the two
+// original stone normals and finely detailed relief and breastplate at full quality.
+const RDO_MAPS = new Set([
+  'altar-whitewash-normal', 'jerusalem-marble-wave-normal', 'lebanon-cedar-normal',
+  'avnei-shish-marble-normal', 'avnei-kachal-marble-normal', 'avnei-marmora-marble-normal',
+  'corinthian-bronze-patina-normal', 'paroches-lion-v4-normal', 'paroches-eagle-v4-normal',
+  'tashbetz-linen-normal', 'avnet-embroidery-normal', 'altar-whitewash-ormh', 'corinthian-bronze-patina-ormh',
+]);
 
 function classifyKtx2Profile(name) {
   const isLinear = /-(?:normal|ormh|ao|alpha)$/.test(name) || name === 'jerusalem-erosion-mask';
   const isNormal = name.endsWith('-normal');
   const mode = (isLinear && !ETC1S_ORMH.has(name)) || HERO_UASTC_SRGB.has(name) ? 'uastc' : 'etc1s';
-  const quality = isLinear ? 255 : 128;
+  const quality = isLinear || name === 'tashbetz-linen' ? 255 : 128;
   const flipY = !UNFLIPPED_WORLD_MAPS.has(name);
-  return { mode, quality, isLinear, isNormal, flipY };
+  return { mode, quality, isLinear, isNormal, flipY, rdo: RDO_MAPS.has(name) };
 }
 
 function detectKtxCli() {
@@ -151,7 +167,7 @@ async function loadWasmEncoder() {
   }
 }
 
-function encodeWithWasm(basis, { data, width, height }, { mode, quality, isLinear, isNormal }) {
+function encodeWithWasm(basis, { data, width, height }, { mode, quality, isLinear, isNormal, rdo }) {
   const encoder = new basis.BasisEncoder();
   try {
     encoder.setCreateKTX2File(true);
@@ -160,6 +176,11 @@ function encodeWithWasm(basis, { data, width, height }, { mode, quality, isLinea
     encoder.setUASTC(mode === 'uastc');
     if (mode === 'uastc') {
       encoder.setPackUASTCFlags(2);
+      if (rdo) {
+        encoder.setRDOUASTC(true);
+        encoder.setRDOUASTCQualityScalar(1);
+        encoder.setRDOUASTCDictSize(1024);
+      }
       encoder.setKTX2UASTCSupercompression(true);
     } else {
       encoder.setQualityLevel(quality);
@@ -255,9 +276,10 @@ if (emitKtx2) {
   let ktxBytes = 0;
   let ktxCount = 0;
   try {
-    for (const { size, names } of groups) {
+    for (const { size, names, aerial } of groups) {
       for (const name of names) {
-        if (!isSelected(name)) continue;
+        const base = name.replace(/-(?:normal|ormh)$/, '');
+        if (!isSelected(name) || (!only && !aerial && !seen.has(`${base}-ormh`))) continue;
         const jpgSource = join(input, name + '.jpg');
         const webpSource = join(output, name + '.webp');
         const srcFile = existsSync(jpgSource) ? jpgSource : webpSource;

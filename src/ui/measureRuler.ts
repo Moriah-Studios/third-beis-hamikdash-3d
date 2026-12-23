@@ -195,14 +195,14 @@ export class MeasureRuler {
     }, { signal });
     canvas.addEventListener('pointermove', (event) => {
       const { press } = this;
-      const slop = event.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.mouse;
+      const slop = event.pointerType === 'mouse' ? CLICK_SLOP.mouse : CLICK_SLOP.touch;
       if (press && event.pointerId === press.id && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= slop) press.moved = true;
     }, { signal });
     canvas.addEventListener('pointerup', (event) => {
       const { press } = this;
       this.press = null;
       if (!this.on || !press || event.pointerId !== press.id) return;
-      const slop = event.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.mouse;
+      const slop = event.pointerType === 'mouse' ? CLICK_SLOP.mouse : CLICK_SLOP.touch;
       // The travel is checked again at release, so a drag that ended where it began is still a drag.
       if (press.moved || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= slop) return;
       this.place(event.clientX, event.clientY);

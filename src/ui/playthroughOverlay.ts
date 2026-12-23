@@ -60,6 +60,7 @@ import type {
   PlaythroughWorldState,
   ScreenCallout,
 } from '../builders/playthroughWorld';
+import { noteKeyboard, showTouchHints } from './keyboardUse';
 import { citeText, createMinigameUi, ensureMinigameText, minigameText, STEP_MINIGAMES, type MinigameId, type MinigameUi } from './playthroughMinigames';
 
 export type PlaythroughPlayMode = 'first_person' | 'overhead' | 'story';
@@ -201,9 +202,6 @@ function relativeArrow(
   const ang = Math.atan2(right, fwd);
   return { arrived: false, angleDeg: Math.round((ang * 180) / Math.PI), distM };
 }
-
-const isTouchDevice = (): boolean =>
-  typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
 
 export function createPlaythroughOverlay(
   parent: HTMLElement,
@@ -679,7 +677,7 @@ export function createPlaythroughOverlay(
     }
     controlsHint.hidden = false;
     controlsHint.classList.toggle('is-dismissed', hintDismissed);
-    const touch = isTouchDevice();
+    const touch = showTouchHints();
     if (!hintDismissed) scheduleHintDismiss(5000);
     const ui = ptUi();
     controlsHint.textContent = ui
@@ -712,7 +710,7 @@ export function createPlaythroughOverlay(
     actionBar.hidden = false;
     const isHe = baseLang(lang) === 'he';
     const ui = ptUi();
-    const touch = isTouchDevice();
+    const touch = showTouchHints();
     const hasUsableProp = props.has('lamb') || props.has('bikkurim_basket') || props.has('shiloach_flask') || props.has('machtah');
     const propLabel = props.has('lamb')
       ? (ui?.petLamb ?? (isHe ? 'לטף את השה' : 'Pet Lamb'))
@@ -1451,12 +1449,12 @@ export function createPlaythroughOverlay(
       const pillVerb = targetVerbText(info);
       const pillName = targetNameText(info);
       const pillText = ui
-        ? (isTouchDevice() || !ui.pressEToPrefix
+        ? (showTouchHints() || !ui.pressEToPrefix
           ? `• ${pillVerb} — ${pillName}`
           : `${ui.pressEToPrefix}${pillVerb} — ${pillName}`)
         : baseLang(lang) === 'he'
           ? `• ${formatInteractHe(info.verb.he, info.name.he)}`
-          : (isTouchDevice() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
+          : (showTouchHints() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
       if (pillText !== lastPillText) {
         lastPillText = pillText;
         interactBtn.textContent = pillText;
@@ -1617,6 +1615,15 @@ export function createPlaythroughOverlay(
   });
 
   const onKeyDown = (ev: KeyboardEvent): void => {
+    // The first key on a tablet: the hints change from the thumb pad to the keys. The new hint gets its full time, so this
+    // press does not dismiss it, however long it is held.
+    const wasTouch = showTouchHints();
+    const keysAreNew = noteKeyboard(ev) && wasTouch;
+    if (keysAreNew && spec) {
+      hintDismissed = false;
+      renderControlsHint();
+      renderActionBar();
+    }
     if (!spec || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (sceneKeysBlocked(ev)) return;
     if (ev.code === 'Escape') {
@@ -1632,7 +1639,7 @@ export function createPlaythroughOverlay(
       } else close();
       return;
     }
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) {
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code) && !keysAreNew && !ev.repeat) {
       dismissHint();
     }
     if (openBystander || inspectedLandmark) return;

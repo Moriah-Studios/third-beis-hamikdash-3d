@@ -24,10 +24,11 @@ import type { Bounds } from '../data/dimensions';
 import { gradedTerrainHeightAt, onTerrainGradeChange, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
 import {
-  ARCH_BUILDER_VERSION, ARCH_DB_NAME, IndexedDbGeometryCache, canCacheGeometry, deserializeBufferGeometry, formatGeometryCacheKey,
+  ARCH_DB_NAME, IndexedDbGeometryCache, canCacheGeometry, deserializeBufferGeometry, formatGeometryCacheKey, masonryKey,
   serializeBufferGeometry,
 } from '../engine/geometryWorkerPool';
 import type { GeometryCacheKey, SerializedGeometry } from '../engine/geometryWorkerPool';
+import { NATIVE_BUILD, isNativeApp } from '../platform';
 import { createSculptedAssetSwapper } from './sculptedOrnamentLoader';
 import { tagSource } from '../engine/sourceTags';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
@@ -5862,7 +5863,7 @@ interface SavedNode {
   children?: SavedNode[];
 }
 /** The masonry in the stages in which it joins the group, and all of its buffers. */
-interface SavedMasonry { stages: SavedNode[][]; geometries: readonly SerializedGeometry[] }
+export interface SavedMasonry { stages: SavedNode[][]; geometries: readonly SerializedGeometry[] }
 /** The outer courts and the House up to the Ulam, then the Heichal and the Devir, then the pooled stone of them all. */
 const MASONRY_STAGES = 3;
 
@@ -6017,16 +6018,34 @@ interface MasonryRead {
 }
 let masonryRead: MasonryRead | undefined;
 
+/**
+ * The Android app holds this masonry finished in its package (see `architectureCache.ts`). Without that file, or with one
+ * of another build, the worker builds it. It is not copied to the disk: the package is as quick to read.
+ */
+async function readPackagedMasonry(read: MasonryRead, key: GeometryCacheKey): Promise<void> {
+  try {
+    const { loadPackagedMasonry } = await import('./architectureCache');
+    const saved = await loadPackagedMasonry(formatGeometryCacheKey(key));
+    if (masonryRead !== read) return;
+    read.saved = saved;
+    read.found = true;
+  } catch (error) {
+    if (masonryRead !== read) return;
+    console.warn('The masonry in the app cannot be used and is built instead.', error);
+    await startMasonryWorker(read);
+  }
+}
+
 /** The worker runs once on load. Only the main thread owns live materials, terrain and IndexedDB. */
-function startMasonryWorker(read: MasonryRead): void {
-  if (typeof Worker === 'undefined') return;
+function startMasonryWorker(read: MasonryRead): Promise<void> | undefined {
+  if (typeof Worker === 'undefined') return undefined;
   let worker: Worker;
   try {
     worker = new Worker(new URL('./architectureWorker.ts', import.meta.url), { type: 'module' });
   } catch {
-    return; // A restricted WebView may expose Worker but reject construction.
+    return undefined; // A restricted WebView may expose Worker but reject construction.
   }
-  read.building = new Promise<void>((resolve) => {
+  return new Promise<void>((resolve) => {
     const finish = (saved?: SavedMasonry): void => {
       clearTimeout(watchdog);
       worker.onmessage = worker.onmessageerror = worker.onerror = null;
@@ -6060,10 +6079,8 @@ function startMasonryWorker(read: MasonryRead): void {
 export function prefetchArchitectureGeometry({ buildId = builtChunk() ?? undefined, saveDelay = SAVE_DELAY }: ArchitectureCacheOptions = {}): Promise<void> {
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1') return Promise.resolve();
   if (masonryRead) return masonryRead.done;
-  const key: GeometryCacheKey | undefined = buildId && canCacheGeometry() ? {
-    appVersion: ARCH_BUILDER_VERSION, era: 'bayis_shlishi', shittahHash: 'all', amahCm: Math.round(AMAH * 1000) / 10,
-    quality: 'all', bucket: buildId,
-  } : undefined;
+  const wanted = buildId ? masonryKey(AMAH, buildId) : undefined;
+  const key = canCacheGeometry() ? wanted : undefined;
   if (!key && typeof Worker === 'undefined') return Promise.resolve();
   const read: MasonryRead = { key, saveDelay, done: Promise.resolve(), found: false };
   masonryRead = read;
@@ -6075,7 +6092,8 @@ export function prefetchArchitectureGeometry({ buildId = builtChunk() ?? undefin
     if (masonryRead === read) read.saved = { stages: entry.manifest as SavedNode[][], geometries: entry.geometries };
   });
   read.done = read.done.then(() => {
-    if (masonryRead === read && !read.found) startMasonryWorker(read);
+    if (masonryRead !== read || read.found) return;
+    read.building = NATIVE_BUILD && isNativeApp() && wanted ? readPackagedMasonry(read, wanted) : startMasonryWorker(read);
   });
   return read.done;
 }
