@@ -102,8 +102,8 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.prepare.outputs.targets) }}
-    # GameCI requires macOS runners for VisionOS builds; all other targets run on ubuntu-latest.
-    runs-on: ${{ matrix.target == 'VisionOS' && 'macos-15' || 'ubuntu-latest' }}
+    # GameCI requires macOS runners for VisionOS builds; all other targets run on Blacksmith Linux.
+    runs-on: ${{ matrix.target == 'VisionOS' && 'macos-15' || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: 60
     steps:
       - name: Verify Unity CI license secrets

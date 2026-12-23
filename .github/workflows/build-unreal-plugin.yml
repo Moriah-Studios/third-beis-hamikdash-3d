@@ -93,7 +93,7 @@ jobs:
     environment: unreal-build
     needs: verify-unreal-plugin
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 90
     env:
       UE_VERSION: ${{ inputs.ue_version || '5.9' }}

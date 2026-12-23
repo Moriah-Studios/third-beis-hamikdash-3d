@@ -28,9 +28,9 @@ on:
         type: boolean
         default: false
       runner_label:
-        description: Linux runner label for the container build (ubuntu-latest or larger runner)
+        description: Linux runner label for the container build (blacksmith-8vcpu-ubuntu-2404, ubuntu-latest, or larger runner)
         type: string
-        default: 'ubuntu-latest'
+        default: 'blacksmith-8vcpu-ubuntu-2404'
       attach_to_release:
         description: Upload the package and checksum to the existing release, replacing matching assets
         type: boolean
@@ -134,7 +134,7 @@ jobs:
     environment: unreal-build
     needs: scaffold-and-validate
     if: github.event_name == 'release' || (inputs.run_packaged_build == true && inputs.use_epic_container == true)
-    runs-on: ${{ inputs.runner_label || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner_label || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: 180
     permissions:
       contents: write
