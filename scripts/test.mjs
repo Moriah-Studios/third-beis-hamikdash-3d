@@ -1553,18 +1553,18 @@ async function checkKorbanosPass9(vite) {
     }
     assert.equal(UI_STRINGS.en.korbanos, 'Order of the Offerings');
     assert.equal(UI_STRINGS.he.korbanos, 'סדר הקרבנות');
-    const hud = read('src/ui/hud.ts');
+    const hud = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
     assert.ok(/const DAILY_GUIDES: readonly GuideId\[\] = \['tamid', 'korbanos'(, \.\.\.INDIVIDUAL_KORBAN_SEQUENCE_IDS)?\]/.test(hud), "hud.ts: 'korbanos' must be listed beside the Tamid");
     assert.ok(/showGuideList\(DAILY_GUIDES\.includes\(sequence\.id\)/.test(hud), "hud.ts: an open 'korbanos' must show the daily list, not the festivals");
     assert.ok(!/GATHERINGS[^\n]*korbanos/.test(hud), "hud.ts: 'korbanos' must not join the festivals");
     assert.ok(/REALISM_GUIDES: readonly GuideId\[\] = \['korbanos'(, \.\.\.INDIVIDUAL_KORBAN_SEQUENCE_IDS)?, 'tamid', 'yom_kippur'\]/.test(hud), 'hud.ts: the stage-player toggle shows for korbanos, individual korban sequences, tamid and yom_kippur');
-    assert.equal((hud.match(/realismToggle\(lang, '(settings|stage)'\)/g) ?? []).length, 2, 'hud.ts: the toggle must stand in the settings menu and in the stage player');
+    assert.equal((hud.match(/realismToggle\(lang, '(settings|stage)'\)/g) ?? []).length, 2, 'hud.ts/hudDrawers.ts: the toggle must stand in the settings menu and in the stage player');
     const main = read('src/main.ts');
     for (const needle of ["params.get('realism')", 'storedValue(REALISM_KEY)', "'beis-hamikdash:realism'", 'service.setRealismMode(realismMode)',
       'avodah?.setRealismMode(mode)', "if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode)", 'realism: realismMode']) {
       assert.ok(main.includes(needle), `main.ts must contain ${needle}`);
     }
-    for (const rel of ['src/ui/hud.ts', 'src/data/i18n.ts', 'src/data/korbanos.ts']) checkInlineHeLiterals(path.join(ROOT, rel));
+    for (const rel of ['src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/data/i18n.ts', 'src/data/korbanos.ts']) checkInlineHeLiterals(path.join(ROOT, rel));
   });
 
   check('3. korbanosLawForZone: pure Hebrew in every zone of every era, and Tzafon north of the altar only', () => {
@@ -5107,7 +5107,7 @@ async function checkPass40(vite) {
   console.log('  PASS  storyStage cull relaxed, storyTheater DOM obstacle avoidance & inline SVG icons verified');
 
   // 5. hud.ts single solar tick row & main.css compact portrait .hud-menu + .st-reading bottom fade
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(
     !hudSrc.includes('list="hud-time-ticks"')
     && !hudSrc.includes('<datalist id="hud-time-ticks">'),
@@ -5558,10 +5558,10 @@ async function checkPass43(vite) {
   assert.ok(noteEn.includes('57.6') && noteHe.includes('57.6'), 'sourcesScaleNote must display 57.6 cm under chazon_ish');
   const noteHeText = noteHe.replace(/<[^>]+>/g, '');
   assert.ok(!/[A-Za-z]/.test(noteHeText), `Hebrew .src-scale-note must have 0 Latin chars, got: ${noteHeText}`);
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(
     hudSrc.includes('data-ref="sourceScaleNote"') && hudSrc.includes('sourcesScaleNote(lang, amahStandard)'),
-    'hud.ts must wire sourceScaleNote under chazon_ish'
+    'hud.ts/hudDrawers.ts must wire sourceScaleNote under chazon_ish'
   );
   const cssSrc = read('src/styles/main.css');
   assert.ok(
@@ -5658,7 +5658,7 @@ async function checkPass44(_vite) {
   console.log('  PASS  templeEras.ts syncAvodah, goldGate jambs/moldings & HaParvah cap verified');
 
   // 4. hud.ts, main.css, flythrough.ts: twilight pill, focusables, role="presentation", reduced motion
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(
     hudSrc.includes("const show = isNight && this.film.mode === 'explore' && state.today === 'off' && !state.sequence && !state.sanctuaryCutaway && !state.studyModalOpen;"),
     'hud.ts syncNightHint() must include && !state.sequence'
@@ -6231,13 +6231,13 @@ async function checkPass48(vite) {
   const zMenu = Number(cssSrc.match(/--z-menu:\s*(\d+)/)?.[1]);
   const zModal = Number(cssSrc.match(/--z-modal:\s*(\d+)/)?.[1]);
   assert.ok(zMenu === 45 && zDrawer < zMenu && zMenu < zModal, `Expected --z-drawer (${zDrawer}) < --z-menu (${zMenu}=45) < --z-modal (${zModal})`);
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(
     hudSrc.includes('class ShortcutsModal extends HudWindow')
       && hudSrc.includes('data-ref="shortcutsOpen"')
       && hudSrc.includes("event.key === '?' || (event.shiftKey && event.code === 'Slash')")
       && hudSrc.includes("(!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ')"),
-    'hud.ts must define ShortcutsModal, More menu button, ? shortcut, and preserve / for sourceSearch',
+    'hud.ts/hudDrawers.ts must define ShortcutsModal, More menu button, ? shortcut, and preserve / for sourceSearch',
   );
   assert.ok(
     hudSrc.includes("if (this.element.classList.contains('has-era-menu')) this.setEraMenu(false);")
@@ -6661,11 +6661,11 @@ async function checkPass51(vite) {
   console.log('  PASS  main.css tablet .measure-pill hide, .hud-help drawer reserve & mobile .cutaway-card cascade');
 
   // 6. hud.ts & guidedTourBar.ts + zero raw Unicode dingbat/symbol glyphs across all 5 UI/cutaway files
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   const tourSrc = read('src/ui/guidedTourBar.ts');
   assert.ok(
     /class ShortcutsModal[\s\S]*?<dt dir="ltr">/.test(hudSrc),
-    'ShortcutsModal in hud.ts must put dir="ltr" on <dt>',
+    'ShortcutsModal in hudDrawers.ts must put dir="ltr" on <dt>',
   );
   assert.ok(hudSrc.includes('${ICONS.sun}') && !hudSrc.includes('☀'),
     'hud.ts must render inline ICONS.sun with zero raw ☀');
@@ -6674,6 +6674,7 @@ async function checkPass51(vite) {
   const rawGlyphs = ['☀', '✕', '★', '✓', '✦', '▾', '▴', '◉'];
   for (const rel of [
     'src/ui/hud.ts',
+    'src/ui/hudDrawers.ts',
     'src/ui/guidedTourBar.ts',
     'src/builders/sanctuaryCutaway.ts',
     'src/ui/passportModal.ts',
@@ -7232,7 +7233,7 @@ async function checkPass56(vite) {
   console.log('  PASS  festivalStaging.ts multitude() jitter & aligned staves bearer hand height');
 
   // 7. hud.ts, sourcesView.ts & main.css: single noResults, backToAllTorah, revealActivePill, .src-pills-cue, @container hud-study, stacked .src-row
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   const svSrc = read('src/ui/sourcesView.ts');
   const cssSrc = read('src/styles/main.css');
   const noResultsCount = (hudSrc.match(/'noResults'/g) ?? []).length;
@@ -7324,11 +7325,11 @@ async function checkPass57(vite) {
   );
   console.log('  PASS  avodahSequences.ts evening_lamps returns null (zero stray teni basket)');
 
-  // 4. hud.ts: closeModals() invoked across all 4 modal openers + .hud-parsha-card with Israel/Diaspora toggle & preserved data-ref="spotlight"
-  const hudSrc = read('src/ui/hud.ts');
+  // 4. hud.ts/hudDrawers.ts: closeModals() invoked across all 4 modal openers + .hud-parsha-card with Israel/Diaspora toggle & preserved data-ref="spotlight"
+  const hudSrc = read('src/ui/hudDrawers.ts');
   const closeCalls = (hudSrc.match(/this\.closeModals\(\);/g) ?? []).length;
   assert.ok(
-    hudSrc.includes('private closeModals(): void {')
+    hudSrc.includes('closeModals(): void {')
       && hudSrc.includes('this.apps?.close();')
       && hudSrc.includes('this.whatsNew?.close();')
       && hudSrc.includes('this.shortcuts?.close();')
@@ -7338,13 +7339,13 @@ async function checkPass57(vite) {
       && hudSrc.includes('data-ref="parshaDiaspora"')
       && hudSrc.includes('data-ref="parshaIsrael"')
       && hudSrc.includes('data-ref="spotlight"'),
-    `hud.ts missing Pass #57 closeModals() mutual exclusion (calls=${closeCalls}) or .hud-parsha-card with Israel/Diaspora toggle & spotlight CTA`,
+    `hudDrawers.ts missing Pass #57 closeModals() mutual exclusion (calls=${closeCalls}) or .hud-parsha-card with Israel/Diaspora toggle & spotlight CTA`,
   );
   // Check each of the 4 modal opener bodies directly
-  for (const opener of ['private openApps():', 'private async openWhatsNew():', 'private openShortcuts():', 'private openFeedback(']) {
+  for (const opener of ['\n  openApps():', '\n  async openWhatsNew():', '\n  openShortcuts():', '\n  openFeedback(']) {
     const start = hudSrc.indexOf(opener);
-    assert.ok(start >= 0, `Missing ${opener} in hud.ts`);
-    assert.ok(hudSrc.slice(start, start + 180).includes('this.closeModals();'), `${opener} must call this.closeModals()`);
+    assert.ok(start >= 0, `Missing ${opener.trim()} in hudDrawers.ts`);
+    assert.ok(hudSrc.slice(start, start + 180).includes('this.closeModals();'), `${opener.trim()} must call this.closeModals()`);
   }
   console.log('  PASS  hud.ts closeModals() across all 4 modal openers & .hud-parsha-card with Israel/Diaspora toggle');
 
@@ -7580,10 +7581,10 @@ async function checkPass21(vite) {
   assert.ok(korbanosStageSrc.includes('THREE.NormalBlending'), 'korbanosStage.ts Classroom rings must use THREE.NormalBlending');
   assert.ok(!korbanosStageSrc.includes('THREE.AdditiveBlending'), 'korbanosStage.ts must not use THREE.AdditiveBlending for Classroom rings');
 
-  const hudSrc = stripComments(fs.readFileSync(path.join(ROOT, 'src/ui/hud.ts'), 'utf8'));
-  const whatsNewMatch = hudSrc.match(/private async openWhatsNew\(\): Promise<void> \{([\s\S]*?)\n  \}/);
-  assert.ok(whatsNewMatch && whatsNewMatch[1].includes('this.setMore(false);'),
-    'hud.ts openWhatsNew() must call this.setMore(false) to close #hud-menu');
+  const hudSrc = stripComments(fs.readFileSync(path.join(ROOT, 'src/ui/hudDrawers.ts'), 'utf8'));
+  const whatsNewMatch = hudSrc.match(/async openWhatsNew\(\): Promise<void> \{([\s\S]*?)\n  \}/);
+  assert.ok(whatsNewMatch && whatsNewMatch[1].includes('this.host.setMore(false);'),
+    'hudDrawers.ts openWhatsNew() must call this.host.setMore(false) to close #hud-menu');
 
   const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8');
   assert.ok(/\.apps-modal\s*\{[\s\S]*?padding:\s*max\(20px,/.test(cssSrc),
@@ -9280,7 +9281,7 @@ async function checkPass65(vite) {
   console.log('  PASS  main.ts awaited cross-era startStory() with monotonic storyToken & minimap hide forwarding');
 
   // 5. hud.ts AppsModal, feedbackModal.ts, keilimInspectorUi.ts focus restoration + Keilim inert sync.
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hudDrawers.ts');
   const fbSrc = read('src/ui/feedbackModal.ts');
   const kiUiSrc = read('src/ui/keilimInspectorUi.ts');
   assert.ok(
@@ -9474,17 +9475,18 @@ async function checkPass66(vite) {
   console.log('  PASS  keilimInspector.ts Y=50% cutaway nudge, Mizbeach polygonOffset & translucent yam_water volume');
 
   // 6. hud.ts [data-today-quick] aria-pressed sync & pure-Hebrew .hud-today-pill exit button.
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(
     hudSrc.includes('class="hud-today-pill" data-ref="todayPill" hidden')
       && hudSrc.includes("שכבת ימינו · יציאה")
       && !/[A-Za-z]/.test('שכבת ימינו · יציאה')
       && !/[A-Za-z]/.test('המקום בימינו · יציאה')
-      && hudSrc.includes("for (const button of this.element.querySelectorAll<HTMLElement>('[data-today-quick]')) {")
+      && (hudSrc.includes("for (const button of this.element.querySelectorAll<HTMLElement>('[data-today-quick]')) {")
+        || hudSrc.includes("for (const button of this.drawer.querySelectorAll<HTMLElement>('[data-today-quick]')) {"))
       && hudSrc.includes("button.setAttribute('aria-pressed', String(todayActive));")
       && hudSrc.includes("click(this.ref('todayPill'), () => {")
       && hudSrc.includes("this.actions.setPresentDay('off');"),
-    'hud.ts missing [data-today-quick] aria-pressed sync or pure-Hebrew .hud-today-pill exit button',
+    'hud.ts/hudDrawers.ts missing [data-today-quick] aria-pressed sync or pure-Hebrew .hud-today-pill exit button',
   );
   console.log('  PASS  hud.ts [data-today-quick] aria-pressed sync & pure-Hebrew .hud-today-pill exit button');
 
@@ -9598,8 +9600,8 @@ async function checkPass67(vite) {
   assert.deepEqual(shaarAscii, shaarCurly, "Expected Sha'ar and Sha’ar to return identical matches");
   console.log(`  PASS  sourcesView.ts findSources() maqaf/hyphen parity (מצפון-מערב=${nwHyphen}, קלרמון-גאנו=${clermont}, אבשלום-גורני=${avshalom}, רמב"ם=${rambam}, Sha'ar==Sha’ar)`);
 
-  // 7. hud.ts: auto-loads ensureHebrewSources() on Hebrew search input in listSources()
-  const hudSrc = read('src/ui/hud.ts');
+  // 7. hudDrawers.ts: auto-loads ensureHebrewSources() on Hebrew search input in listSources()
+  const hudSrc = read('src/ui/hudDrawers.ts');
   const listStart = hudSrc.indexOf('private listSources(): void {');
   const listEnd = listStart >= 0 ? hudSrc.indexOf('\n  private ', listStart + 10) : -1;
   const listBody = listStart >= 0 && listEnd > listStart ? hudSrc.slice(listStart, listEnd) : '';
@@ -11493,7 +11495,7 @@ async function checkPass83(vite) {
       && esSrc.includes("soundSettings: 'Ajustes de sonido'"),
     'One or more locales (yi/fr/ru/es) missing soundSettings key',
   );
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hudDrawers.ts');
   assert.ok(
     hudSrc.includes('<details class="hud-sound-dropdown" data-ref="audioDropdown">')
       && hudSrc.includes('data-ref="audioDropdownSummary"')
@@ -11501,7 +11503,7 @@ async function checkPass83(vite) {
       && hudSrc.includes('data-ref="audioMixer"')
       && hudSrc.includes('data-mix-bus="master"')
       && hudSrc.includes("this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');"),
-    'hud.ts missing unlocked audioDropdown wrapping audioMixer with master bus or state sync',
+    'hudDrawers.ts missing unlocked audioDropdown wrapping audioMixer with master bus or state sync',
   );
   const dropdownIdx = hudSrc.indexOf('data-ref="audioDropdown"');
   const mixerIdx = hudSrc.indexOf('data-ref="audioMixer"');
@@ -13490,9 +13492,9 @@ async function checkShareLinks(vite) {
     assert.ok(view.shittosPanel(lang).includes('data-share-shittah=""'));
   }
   assert.equal(view.sourceOfStop('sheni-soreg'), 'sheni_soreg_chel');
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(hudSrc.includes('data-ref="cardShare"') && hudSrc.includes('buildSourceShareUrl(') && hudSrc.includes('buildShittahShareUrl(')
-    && hudSrc.includes('shareItem(this.actions.viewUrl()') && !hudSrc.includes('navigator.clipboard'), 'hud.ts must share through shareLink.ts');
+    && hudSrc.includes('shareItem(this.actions.viewUrl()') && !hudSrc.includes('navigator.clipboard'), 'hud.ts/hudDrawers.ts must share through shareLink.ts');
   const studioSrc = read('src/ui/keilimInspectorUi.ts');
   assert.ok(studioSrc.includes('data-ki-share') && studioSrc.includes('buildKeilimShareUrl('), 'the Keilim Studio must have a share button');
   const theaterSrc = read('src/ui/storyTheater.ts');
@@ -15011,6 +15013,7 @@ async function main() {
     await checkKorbanPesachWalk(vite);
     await checkWalkKeys(vite);
     await checkDeferredStartup(vite);
+    await checkLazyHudDrawers(vite);
     await checkListenIn(vite);
     await checkCoplanarAudit();
     await checkOfflineManifestIntegrity(vite);
@@ -16979,14 +16982,14 @@ async function checkPass115ImmersiveUi(vite) {
   assert.ok(mainSrc.includes("hud.toast(t(lang, 'welcomeExploreToast'), 4500)"),
     'main.ts must show a quiet welcomeExploreToast instead of auto-arming the 4-card walkthrough');
 
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(hudSrc.includes('data-ref="immersiveUi"')
     && hudSrc.includes('data-ref="cardToggle"')
     && hudSrc.includes("this.element.dataset.ui = immersiveOn ? 'immersive' : 'full';")
     && hudSrc.includes('is-chrome-quiet')
     && hudSrc.includes('window.clearTimeout(this.helpTimer);')
     && hudSrc.includes('window.clearTimeout(this.chromeIdleTimer);'),
-  'hud.ts missing immersiveUi toggle, cardToggle, data-ui, is-chrome-quiet, or timer cleanup');
+  'hud.ts/hudDrawers.ts missing immersiveUi toggle, cardToggle, data-ui, is-chrome-quiet, or timer cleanup');
 
   const storySrc = read('src/ui/storyTheater.ts');
   assert.ok(storySrc.includes("from '../engine/narrator'")
@@ -17029,6 +17032,7 @@ async function checkPass115ImmersiveUi(vite) {
 
   for (const rel of [
     'src/ui/hud.ts',
+    'src/ui/hudDrawers.ts',
     'src/ui/storyTheater.ts',
     'src/ui/guidedTourBar.ts',
     'src/ui/playthroughOverlay.ts',
@@ -17286,12 +17290,12 @@ async function checkItemShittosAndTourLocation(vite) {
   assert.ok(rowsEn.includes('src-row-shittos') && rowsHe.includes('src-row-shittos') && !/[A-Za-z]/.test(stripHtml(rowsHe)),
     'sourceRows must render shittos count pill cleanly in EN and pure HE');
 
-  // 4. hud.ts syncShittah uses card.dataset.option & Tour location/minimap remain visible
-  const hudSrc = read('src/ui/hud.ts');
+  // 4. hud.ts/hudDrawers.ts syncShittah uses card.dataset.option & Tour location/minimap remain visible
+  const hudSrc = read('src/ui/hudDrawers.ts');
   assert.ok(hudSrc.includes('values[Number(card.dataset.option)] === shittah[key]'),
-    'hud.ts syncShittah must index by card.dataset.option so duplicate detail/tab Shittah cards sync accurately');
+    'hudDrawers.ts syncShittah must index by card.dataset.option so duplicate detail/tab Shittah cards sync accurately');
   assert.ok(hudSrc.includes('data-ref="tourHere"') && hudSrc.includes('syncTourLocation()'),
-    'hud.ts must render live Tour location card');
+    'hudDrawers.ts must render live Tour location card');
   const gtCss = read('src/styles/guidedTour.css');
   assert.ok(!gtCss.includes('body.guided-tour-active .temple-minimap { display: none !important; }'),
     'guidedTour.css must keep .temple-minimap visible during Guided Tours');
@@ -17780,7 +17784,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
 async function checkPass124UnifiedSideRail(vite) {
   console.log('\nPass #124: Unified Side Rail (Desktop & Landscape), Mobile Bottom Thumb Dock, Views Panel & Shittos Granular Switcher (v1.27.0)');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   const svSrc = read('src/ui/sourcesView.ts');
   const cssSrc = read('src/styles/main.css');
 
@@ -18242,7 +18246,7 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   const changelogMod = await vite.ssrLoadModule('/src/data/changelog.ts');
 
   // 1. Zero static imports of locales/yi* outside dynamic import() in src/data/i18n.ts
-  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
+  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
     const src = read(rel);
     assert.doesNotMatch(src, /^\s*import\s+(?!type\b)[\s\S]*?from\s+['"][^'"]*locales\/yi/m, `${rel} must not statically import locales/yi*`);
   }
@@ -18395,7 +18399,7 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   assert.ok(!read('src/data/shittos.ts').includes('Rashi on Tamid 26b'), 'shittos.ts must not cite non-existent Rashi on Tamid 26b');
 
   // 8. Feedback Reproducibility Diagnostics Guard
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hudDrawers.ts');
   assert.ok(hudSrc.includes('shareUrl: this.actions.viewUrl()'), 'feedbackContext must capture exact camera viewUrl()');
   assert.ok(hudSrc.includes('this.actions.feedbackDiagnostics?.()'), 'feedbackContext must merge feedbackDiagnostics()');
   const mainSrc = read('src/main.ts');
@@ -18839,13 +18843,14 @@ async function checkTopBarScrollLock(vite) {
   assert.equal(typeof guardMod.installViewportScrollLock, 'function', 'scrollGuard.ts must export installViewportScrollLock');
 
   const hudSrc = read('src/ui/hud.ts');
+  const hudDrawersSrc = read('src/ui/hudDrawers.ts');
   assert.ok(
     hudSrc.includes('installViewportScrollLock(root, this.element)') && hudSrc.includes('this.disposeViewportLock();'),
     'hud.ts must install and dispose installViewportScrollLock',
   );
   assert.ok(
-    /openShittah\([\s\S]*?choice\.focus\(\{\s*preventScroll:\s*true\s*\}\);/.test(hudSrc),
-    'hud.ts openShittah must use focus({ preventScroll: true })',
+    /openShittah\([\s\S]*?choice\.focus\(\{\s*preventScroll:\s*true\s*\}\);/.test(hudDrawersSrc),
+    'hudDrawers.ts openShittah must use focus({ preventScroll: true })',
   );
 
   const uiDir = path.join(ROOT, 'src/ui');
@@ -19081,7 +19086,7 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
   const yiPar = await vite.ssrLoadModule('/src/data/locales/yiParsha.ts');
 
   // 1. Zero static value imports of locales/{fr,es,ru,yi}* across core runtime modules
-  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
+  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
     const src = read(rel);
     assert.doesNotMatch(
       src,
@@ -20736,7 +20741,7 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
   }
 
   // 7. Settings Quality URL sync & WebGPU active summary + fallback notification
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(
     mainSrc.includes("url.searchParams.set('q', quality);")
       && mainSrc.includes('if (nextHref === window.location.href) window.location.reload();')
@@ -24399,12 +24404,12 @@ async function checkUxAuditWave2(vite) {
   assert.ok(read('src/ui/sourcesView.ts').includes('data-shittos-mode="presets" aria-selected="true"')
     && read('src/ui/sourcesView.ts').includes('const isOpen = zoneIdx++ === 0;'),
     'sourcesView.ts must default to Presets and open only the first granular accordion');
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(hudSrc.includes('data-shittos-view="presets"') && hudSrc.includes("private shittosViewMode: ShittosViewMode = 'presets';")
     && hudSrc.includes('data-ref="rendererSummary"') && hudSrc.includes('moment.hebrewDate.formatted[lang]')
     && !hudSrc.includes("import { formatHebrewDate } from '../data/liveSchedule'")
     && hudSrc.includes('data-retry-source') && hudSrc.includes('data-retry-comparison'),
-    'hud.ts must default Shittos to Presets, expose rendererSummary, use 6-lang hebrewDate.formatted without static liveSchedule import, and render load-error retry buttons');
+    'hud.ts/hudDrawers.ts must default Shittos to Presets, expose rendererSummary, use 6-lang hebrewDate.formatted without static liveSchedule import, and render load-error retry buttons');
 
   // 3. Passport & Command Palette 6-lang completeness (UX-009, UX-023)
   const passportSrc = read('src/ui/passportModal.ts');
@@ -24538,11 +24543,11 @@ async function checkUxAuditWave3(vite) {
     'playthroughOverlay.ts must rebind ask_dir to KeyR');
   assert.ok(read('src/ui/keilimInspectorUi.ts').includes('data-ki-export'),
     'keilimInspectorUi.ts must render GLB export button');
-  const hudSrc = read('src/ui/hud.ts');
+  const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
   assert.ok(hudSrc.includes('data-mix-bus="master"') && hudSrc.includes('data-ref="walkMenu"')
     && hudSrc.includes('hud-brand-heading') && hudSrc.includes('data-ref="offlineClassroom"')
     && hudSrc.includes("event.code === 'KeyL'"),
-    'hud.ts missing Wave 3 master bus, walkMenu, active h1, offlineClassroom, or KeyL shortcut');
+    'hud.ts/hudDrawers.ts missing Wave 3 master bus, walkMenu, active h1, offlineClassroom, or KeyL shortcut');
   assert.ok(read('translate.html').includes('class="rv-skip-link"')
     && read('src/review/main.ts').includes('<main id="rv-main" tabindex="-1">'),
     '/translate must always expose rv-skip-link and <main id="rv-main" tabindex="-1">');
@@ -25199,7 +25204,7 @@ async function checkAccountsSharingLoaderAdminUx(vite) {
   assert.match(baseCss, /\.loader-ultra-low-btn\s*\{[^}]*max-width: 100%/);
 
   // A source card is written anew when its full text arrives. The focused control must get the focus back.
-  assert.ok(read('src/ui/hud.ts').split('holdFocus(').length - 1 >= 1 && read('src/ui/hud.ts').includes('focusSourceCard'), 'hud.ts must hold the focus of a source card');
+  assert.ok(read('src/ui/hudDrawers.ts').split('holdFocus(').length - 1 >= 1 && read('src/ui/hud.ts').includes('focusSourceCard'), 'hudDrawers.ts/hud.ts must hold the focus of a source card');
 
   // ---- Share links ----
   const { shiurShareUrl, shiurIssues, decodeShiurHash } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
@@ -26607,6 +26612,7 @@ const DEFERRED_MODULES = [
   'src/data/sources.ts',
   'src/engine/assetLibrary.ts',
   'src/styles/main.css',
+  'src/ui/hudDrawers.ts',
 ];
 
 async function checkDeferredStartup(vite) {
@@ -26640,8 +26646,8 @@ async function checkDeferredStartup(vite) {
       .filter((tag) => tag.startsWith('<script') || /rel="(?:modulepreload|stylesheet)"/.test(tag))
       .map((tag) => /(?:src|href)="\.?\/?([^"]+)"/.exec(tag)?.[1]).filter(Boolean);
     assert.ok(critical.length > 5, 'dist/index.html must list the files of the start');
-    const late = critical.filter((file) => /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology)-[\w-]+\.js$/i.test(file));
-    assert.deepEqual(late, [], 'dist/index.html must not preload the words of the readings, the vessels or the models');
+    const late = critical.filter((file) => /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology|hudDrawers)-[\w-]+\.js$/i.test(file));
+    assert.deepEqual(late, [], 'dist/index.html must not preload the words of the readings, the vessels, the models, or the closed HUD drawers');
     const styles = critical.filter((file) => file.endsWith('.css'));
     const styleBytes = styles.reduce((sum, file) => sum + fs.statSync(path.join(ROOT, 'dist', file)).size, 0);
     assert.ok(styles.length === 1 && styleBytes < 40_000, `Only base.css may block the first paint, not ${styleBytes} bytes in ${styles.length} files`);
@@ -27887,7 +27893,7 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
     const festSrc = read('src/builders/festivalStaging.ts');
     const tslSrcP1 = read('src/materials/tslShaders.ts');
     const mainSrcP1 = read('src/main.ts');
-    const hudSrcP1 = read('src/ui/hud.ts');
+    const hudSrcP1 = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
     assert.ok(
       erasSrc.includes('SHARED_DETAIL_MAPS.beatenGoldNormal.value')
         && erasSrc.includes('function royalStoaSunbeams()')
@@ -28046,6 +28052,242 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
     assert.ok(guards <= 3, `Expected <= 3 defensive tslFallback guards in tslShaders.ts, found ${guards}`);
     console.log(`  PASS  VFX upgrades (Karis bloom, GTAO/bilateral/multi-bounce, analytic 3-light Air-Light & multi-scatter plumes; ${guards} <= 3 guards) verified`);
   }
+}
+
+async function checkLazyHudDrawers(vite) {
+  console.log('\nTrack C: Lazy HUD Drawers split (src/ui/hud.ts -> src/ui/hudDrawers.ts)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const hudSrc = read('src/ui/hud.ts');
+  const drawersSrc = read('src/ui/hudDrawers.ts');
+
+  // 1. Static graph isolation & zero runtime circularity
+  const startup = startupModules();
+  assert.ok(!startup.has('src/ui/hudDrawers.ts'), 'src/main.ts static import graph must not pull in src/ui/hudDrawers.ts');
+  assert.doesNotMatch(hudSrc, /^\s*import\s+(?!type\b)[^;'"]*hudDrawers/m, 'src/ui/hud.ts must only dynamically import hudDrawers.ts');
+  assert.ok(hudSrc.includes("import('./hudDrawers')"), 'src/ui/hud.ts must lazy-load ./hudDrawers via dynamic import()');
+  assert.doesNotMatch(drawersSrc, /^\s*import\s+(?!type\b)[^;'"]*['"]\.\/hud['"]/m, 'src/ui/hudDrawers.ts must use type-only imports from ./hud so hud.ts stays in main chunk');
+  assert.doesNotMatch(drawersSrc, /^\s*import\s+(?!type\b)[^;'"]*accountModal/m, 'src/ui/hudDrawers.ts must not statically import accountModal');
+
+  // 2. Pure Hebrew & zero raw symbol glyphs in lazy drawer copy and module
+  checkInlineHeLiterals(path.join(ROOT, 'src/ui/hudDrawers.ts'));
+  const loadingCopyMatch = hudSrc.match(/he:\s*\{\s*loading:\s*'([^']+)',\s*failed:\s*'([^']+)',\s*retry:\s*'([^']+)'/);
+  assert.ok(loadingCopyMatch, 'src/ui/hud.ts must define Hebrew DRAWER_LOADING_COPY');
+  for (const text of loadingCopyMatch.slice(1)) {
+    assertPureHebrewValue(text, `hud.ts DRAWER_LOADING_COPY.he (${text})`);
+  }
+
+  // 3. Built dist/ verification: hudDrawers stays in its own async chunk, NOT preloaded in index.html, and listed in offline-manifest.json
+  const distHtmlPath = path.join(ROOT, 'dist/index.html');
+  const distAssetsDir = path.join(ROOT, 'dist/assets');
+  if (fs.existsSync(distHtmlPath) && fs.existsSync(distAssetsDir)) {
+    const distHtml = fs.readFileSync(distHtmlPath, 'utf8');
+    const assetFiles = fs.readdirSync(distAssetsDir);
+    const drawerChunks = assetFiles.filter((f) => /^hudDrawers-[\w-]+\.js$/.test(f));
+    assert.equal(drawerChunks.length, 1, `Expected 1 async hudDrawers-*.js chunk in dist/assets, found: ${JSON.stringify(drawerChunks)}`);
+    assert.ok(!/hudDrawers-[\w-]+\.js/i.test(distHtml), 'dist/index.html must not preload hudDrawers-*.js');
+    const manifestPath = path.join(ROOT, 'dist/offline-manifest.json');
+    if (fs.existsSync(manifestPath)) {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const chunkRel = `assets/${drawerChunks[0]}`;
+      for (const listName of ['assets', 'desktopAssets', 'mobileAssets']) {
+        assert.ok(manifest[listName].includes(chunkRel), `dist/offline-manifest.json ${listName} must include ${chunkRel}`);
+      }
+    }
+    const mainChunkFile = assetFiles.find((f) => /^main-[\w-]+\.js$/.test(f));
+    assert.ok(mainChunkFile, 'Expected main-*.js chunk in dist/assets');
+    const mainJs = fs.readFileSync(path.join(distAssetsDir, mainChunkFile), 'utf8');
+    assert.ok(!mainJs.includes('appsQuestTitle') && !mainJs.includes('shortcutsGroupNav') && !mainJs.includes('settingsGroupView'),
+      'assets/main-*.js must not inline Settings drawer / AppsModal / ShortcutsModal markup');
+  }
+
+  // 4. Behavioral before-load & after-load state machine test on TempleHUD
+  const savedGlobals = Object.fromEntries(
+    ['window', 'document', 'HTMLElement', 'Element'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]),
+  );
+  try {
+    class MockEl {
+      constructor(tag = 'div') {
+        this.tagName = tag.toUpperCase();
+        this.dataset = {};
+        this.style = { setProperty() {}, removeProperty() {} };
+        this.hidden = false;
+        this.inert = false;
+        this.textContent = '';
+        this.innerHTML = '';
+        this.isConnected = true;
+        this.classes = new Set();
+        this.attrs = new Map();
+        this.focused = false;
+        this.classList = {
+          add: (...xs) => xs.forEach((x) => this.classes.add(x)),
+          remove: (...xs) => xs.forEach((x) => this.classes.delete(x)),
+          toggle: (x, force) => (force === undefined ? (this.classes.has(x) ? (this.classes.delete(x), false) : (this.classes.add(x), true)) : (force ? (this.classes.add(x), true) : (this.classes.delete(x), false))),
+          contains: (x) => this.classes.has(x),
+        };
+      }
+      setAttribute(k, v) { this.attrs.set(k, String(v)); }
+      getAttribute(k) { return this.attrs.get(k) ?? null; }
+      focus() { this.focused = true; globalThis.document.activeElement = this; }
+      blur() { this.focused = false; }
+      closest() { return null; }
+      contains(node) { return node === this; }
+      getClientRects() { return [{ width: 44, height: 44 }]; }
+      querySelector() { return null; }
+      querySelectorAll() { return []; }
+      addEventListener() {}
+      replaceChildren() { this.innerHTML = ''; }
+    }
+    const body = new MockEl('body');
+    globalThis.Element = MockEl;
+    globalThis.HTMLElement = MockEl;
+    globalThis.document = { body, activeElement: body, contains: () => true };
+    globalThis.window = {
+      location: { hostname: 'localhost', search: '' },
+      innerWidth: 1280,
+      innerHeight: 720,
+      clearTimeout() {},
+      setTimeout: () => 1,
+      cancelAnimationFrame() {},
+      requestAnimationFrame: () => 1,
+    };
+
+    const { TempleHUD } = await vite.ssrLoadModule('/src/ui/hud.ts');
+    const hudEl = new MockEl('div');
+    const drawerEl = new MockEl('aside');
+    drawerEl.dataset.view = 'tour';
+    drawerEl.inert = true;
+    const refs = new Map([
+      ['drawer', drawerEl],
+      ['drawerTitle', new MockEl('h2')],
+      ['exploreSubtabs', new MockEl('div')],
+      ['inspectorClose', new MockEl('button')],
+      ['sheetHandle', new MockEl('button')],
+      ['drawerLoading', new MockEl('div')],
+      ['tip', new MockEl('p')],
+      ['toast', new MockEl('p')],
+      ['eraTrigger', new MockEl('button')],
+      ['eraMenu', new MockEl('div')],
+    ]);
+    const calls = [];
+    let resolveLoad;
+    const mockDrawers = {
+      mounted: false,
+      mount() { this.mounted = true; calls.push('mount'); },
+      onShowTab(tab) { calls.push(`onShowTab:${tab}`); },
+      onDrawerOpened() { calls.push('onDrawerOpened'); },
+      openSourceDetail(id, focus) { calls.push(`openSourceDetail:${id}:${focus}`); },
+      openShittah(key) { calls.push(`openShittah:${key}`); },
+      openShortcuts() { calls.push('openShortcuts'); },
+      focusSourceCard() { calls.push('focusSourceCard'); },
+      backFromSource() { calls.push('backFromSource'); },
+      onSourceCategoryChanged() { calls.push('onSourceCategoryChanged'); },
+      syncMeasuring(on) { calls.push(`syncMeasuring:${on}`); },
+      syncSourceBack() { calls.push('syncSourceBack'); },
+      cancelSheetDrag() {},
+      hasOpenModal() { return false; },
+      closeModals() { calls.push('closeModals'); },
+      setWide(w) { calls.push(`setWide:${w}`); },
+      sync() { calls.push('drawers.sync'); },
+      dispose() { calls.push('drawers.dispose'); },
+    };
+
+    const hud = Object.assign(Object.create(TempleHUD.prototype), {
+      element: hudEl,
+      refs,
+      written: new Map(),
+      lang: 'en',
+      currentMode: 'full',
+      drawerOpen: false,
+      disposed: false,
+      drawers: null,
+      drawersPromise: null,
+      tab: 'tour',
+      lastExploreTab: 'tour',
+      guideList: 'daily',
+      category: 'all',
+      scope: 'all',
+      shownSource: null,
+      measuring: false,
+      sheet: 'normal',
+      dock: 'bottom',
+      drawerOpener: null,
+      placement: null,
+      lastTap: null,
+      pendingShittahKey: null,
+      pendingFocusSourceCard: false,
+      pendingModal: null,
+      compact: { matches: false },
+      landscapeShort: { matches: false },
+      film: { mode: 'explore', walking: false, viewSerial: 1, flyTo() {}, flyToPoi() {} },
+      actions: {
+        state: { era: 'bayis_shlishi', sequence: null, studyModalOpen: false, sanctuaryCutaway: false, rishonBroadWall: true },
+        loadEvents() { calls.push('loadEvents'); },
+        refresh() {},
+        playSequence() {},
+        setEra() {},
+        templeMeters: (v) => v,
+      },
+      wakeChrome() {},
+      sync() {},
+    });
+    hud.ensureDrawersLoaded = function () {
+      return (this.drawersPromise ??= new Promise((res) => { resolveLoad = res; }).then((d) => {
+        this.drawers = d;
+        this.hideDrawerLoading();
+        d.mount();
+        this.syncTabs();
+        this.reconcilePendingDrawerActions(d);
+        return d;
+      }));
+    };
+
+    // Before drawer chunk finishes loading:
+    hud.setSourceCategory('vessels');
+    assert.equal(hud.category, 'vessels', 'setSourceCategory before load must store category');
+    hud.setMeasuring(true);
+    assert.equal(hud.measuring, true, 'setMeasuring before load must store state');
+
+    // Open Shittos drawer before chunk loads
+    assert.equal(hud.openTab('shittos'), true);
+    assert.equal(hud.drawerOpen, true);
+    assert.equal(drawerEl.dataset.view, 'shittos');
+    assert.equal(drawerEl.inert, false);
+    assert.equal(refs.get('drawerLoading').hidden, false, 'Accessible loading status must show while chunk loads');
+
+    // Switch to openSource('menorah') before chunk resolves — latest intent must win
+    assert.equal(hud.openSource('menorah'), true);
+    assert.equal(drawerEl.dataset.view, 'detail');
+    assert.equal(hud.shownSource, 'menorah');
+    assert.equal(hud.pendingFocusSourceCard, true);
+
+    // Resolve the async drawer chunk and verify pending reconciliation
+    resolveLoad(mockDrawers);
+    await hud.drawersPromise;
+    assert.equal(refs.get('drawerLoading').hidden, true, 'Loading slot must hide once drawers mount');
+    assert.ok(calls.includes('mount'), 'Drawer chunk must mount');
+    assert.ok(calls.includes('openSourceDetail:menorah:true'), 'Pending openSource must render and focus after chunk loads');
+    assert.ok(calls.includes('onDrawerOpened'), 'onDrawerOpened must fire after mount');
+
+    // After drawer chunk is loaded: operations run synchronously
+    calls.length = 0;
+    assert.equal(hud.openTab('views'), true);
+    assert.deepEqual(calls.filter((c) => c.startsWith('onShowTab')), ['onShowTab:views']);
+    hud.setSourceCategory('altar');
+    assert.ok(calls.includes('onSourceCategoryChanged'));
+    hud.setMeasuring(false);
+    assert.ok(calls.includes('syncMeasuring:false'));
+    hud.openShittah('lechemShape');
+    assert.ok(calls.includes('openShittah:lechemShape'));
+    hud.onKey({ code: 'Escape', key: 'Escape', target: body, defaultPrevented: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, preventDefault() { this.defaultPrevented = true; } });
+    assert.equal(hud.drawerOpen, false, 'Escape must close open drawer');
+    assert.equal(drawerEl.inert, true, 'Closed drawer must be inert');
+  } finally {
+    for (const [k, desc] of Object.entries(savedGlobals)) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  }
+  console.log('  PASS  Track C: hudDrawers isolated async chunk, non-preloaded in index.html, pure HE copy & before/after load state machine verified');
 }
 
 main().catch((err) => {
