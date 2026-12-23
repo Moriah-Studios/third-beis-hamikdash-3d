@@ -8690,13 +8690,14 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   const gateFloor = pavingTopY(gateS);
   const [gx, gz] = toWorld(gateS, 4.2);
   const gateFoot = drawnTerrainHeightAt(gx, gz) - 5.5;
-  // North pier (`d ∈ [1.55, 2.75]`) stays strictly outside `RISHON_WALLS[0]` (`d = 1.40`); south pier (`d ∈ [6.65, 8.30]`)
+  // North pier (`d ∈ [1.55, 2.75]`) stays strictly outside `RISHON_WALLS[0]` (`d = 1.40`); south pier (`d ∈ [6.65, 8.30]`).
+  // Open cedar gate leaves & bronze bands swing wide parallel to the inner jambs (`leafYaw = ±0.14 rad`) so BOTH stay > 1.30 m strictly clear of `ir-david-rishon-stone`!
   for (const [pierD, pierW, doorSign] of [[2.15, 1.20, -1], [7.48, 1.65, 1]] as const) {
     arch.box('stone', [3.0, gateFloor + 7.2 - gateFoot, pierW], [gateS, (gateFloor + 7.2 + gateFoot) * 0.5, pierD]);
     arch.box('stonePale', [3.2, 0.26, pierW + 0.18], [gateS, gateFloor + 7.32, pierD]);
-    const leafYaw = doorSign * -1.32;
-    const lx = gateS - 0.30 + Math.cos(leafYaw) * 0.84;
-    const lz = 4.70 + doorSign * 1.92 - Math.sin(leafYaw) * 0.84;
+    const leafYaw = doorSign * 0.14;
+    const lx = gateS - 0.12;
+    const lz = doorSign < 0 ? 2.94 : 6.46;
     arch.add('cedar', new THREE.BoxGeometry(1.55, 4.15, 0.18).rotateY(leafYaw).translate(lx, gateFloor + 2.08, lz));
     arch.add('bronze', new THREE.BoxGeometry(1.58, 0.12, 0.22).rotateY(leafYaw).translate(lx, gateFloor + 1.05, lz));
     arch.add('bronze', new THREE.BoxGeometry(1.58, 0.12, 0.22).rotateY(leafYaw).translate(lx, gateFloor + 3.05, lz));
@@ -8706,18 +8707,19 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   arch.box('stone', [3.0, 2.05, 6.3], [gateS, gateFloor + 6.12, 4.90]);
   arch.box('stonePale', [3.2, 0.24, 6.5], [gateS, gateFloor + 7.24, 4.90]);
 
-  // Level dressed-ashlar stone plinth blocks embedded into the sloped walkway beneath all 4 braziers (`M-C`: 0.000 m rim float!)
+  // Level dressed-ashlar stone plinth blocks (0.94×0.94 m, flush under the 0.84 m brazier base) embedded into the sloped
+  // walkway, leaving a 2.41 m open central lane (`d ∈ [3.42, 5.83]`) so all actors clear every brazier & plinth by >= 30 cm!
   const brazierSpecs: readonly (readonly [number, number])[] = [
     [gateS + 2.4, 2.95],
-    [gateS + 2.4, 6.15],
+    [gateS + 2.4, 6.30],
     [gateS + 9.2, 2.95],
-    [gateS + 9.2, 6.15],
+    [gateS + 9.2, 6.30],
   ];
   const brazierPlinthTops: number[] = [];
   for (const [bs, bd] of brazierSpecs) {
     const topY = pavingTopY(bs) + 0.08;
     const plinthH = 0.52;
-    arch.box('stonePale', [1.06, plinthH, 1.06], [bs, topY - plinthH * 0.5, bd]);
+    arch.box('stonePale', [0.94, plinthH, 0.94], [bs, topY - plinthH * 0.5, bd]);
     brazierPlinthTops.push(topY);
   }
 
@@ -8817,13 +8819,13 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
     return rig;
   };
 
-  const scout = walkInLand('pilgrim_biblical', 36.2, 42.4, 3.55, undefined, 0x2f3b4d);
+  const scout = walkInLand('pilgrim_biblical', 36.2, 42.4, 4.05, undefined, 0x2f3b4d);
   levelHold(stage, scout, buildShieldedLampProp(true), 'right', () => {
     scout.rightArm.rotation.x = -0.58;
     scout.rightForearm.rotation.x = -0.78;
   });
 
-  const king = walkInLand('king_shlomo', 33.8, 40.0, 4.35, { en: 'King Tzidkiyahu', he: 'צדקיהו המלך' });
+  const king = walkInLand('king_shlomo', 33.8, 40.0, 4.62, { en: 'King Tzidkiyahu', he: 'צדקיהו המלך' });
   levelHold(stage, king, buildShieldedLampProp(true), 'right', () => {
     king.rightArm.rotation.x = -0.56;
     king.rightForearm.rotation.x = -0.82;
@@ -8832,13 +8834,13 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   const guard1 = walkInLand('pilgrim_biblical', 31.4, 37.6, 5.20, { en: 'Royal Retinue', he: 'אנשי המלך' }, 0x443930);
   equipPlainGuard(stage, guard1, false);
 
-  const guard2 = walkInLand('pilgrim_biblical', 30.8, 37.0, 3.35, undefined, 0x38433c);
+  const guard2 = walkInLand('pilgrim_biblical', 30.8, 37.0, 4.02, undefined, 0x38433c);
   levelHold(stage, guard2, buildShieldedLampProp(true), 'right', () => {
     guard2.rightArm.rotation.x = -0.54;
     guard2.rightForearm.rotation.x = -0.76;
   });
 
-  const companion = walkInLand('pilgrim_biblical', 28.4, 34.6, 4.40, undefined, 0x4c4036);
+  const companion = walkInLand('pilgrim_biblical', 28.4, 34.6, 4.68, undefined, 0x4c4036);
   const bag = new PropModel();
   bag.oval('campcloth', [0.18, 0.21, 0.14], [0, -0.05, 0.04]);
   stage.grip(bag.finish('Retinue bundle'), leftPalm(companion));

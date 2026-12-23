@@ -29467,6 +29467,79 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
           assert.equal(brazierChecks, 4, 'Scene 2 must check all 4 gate braziers');
         }
       }
+      // Check Scene 2 gate cedar leaves & bronze bands stay >= 5 cm strictly clear of built `ir-david-rishon-stone` wall!
+      const irDavidStone = cityCtrl.group.getObjectByName('ir-david-rishon-stone');
+      assert.ok(irDavidStone && irDavidStone.isMesh, 'Scene 2 test could not locate ir-david-rishon-stone mesh');
+      stage.update(0, 0);
+      stage.group.updateMatrixWorld(true);
+      const ax2 = -48, az2 = 680, bx2 = 78, bz2 = 650;
+      const wLen2 = Math.hypot(bx2 - ax2, bz2 - az2);
+      const ux2 = (bx2 - ax2) / wLen2, uz2 = (bz2 - az2) / wLen2;
+      const nx2 = -uz2, nz2 = ux2;
+      const towardWallDir = new T.Vector3(-nx2, 0, -nz2);
+      let leafVertsChecked = 0;
+      const lv = new T.Vector3();
+      const gateFloorApprox = drawnTerrainHeightAt(54.1, 659.9) + 0.30;
+      gateMasonry2.traverse((o) => {
+        if (!o.isMesh) return;
+        const hex = o.material?.color?.getHex?.();
+        // Cedar (0x865033) & bronze (0xad733e) leaf/band parts below lintel (y < gateFloor + 4.4 m)
+        if (hex !== 0x865033 && hex !== 0xad733e) return;
+        const posAttr = o.geometry.getAttribute('position');
+        for (let i = 0; i < posAttr.count; i++) {
+          lv.fromBufferAttribute(posAttr, i).applyMatrix4(o.matrixWorld);
+          if (lv.y > gateFloorApprox + 4.4) continue; // skip overhead lintel beam
+          leafVertsChecked++;
+          const dFromWall = (lv.x - ax2) * nx2 + (lv.z - az2) * nz2;
+          assert.ok(dFromWall >= 1.40 + 0.05,
+            `Scene 2 gate leaf/band vertex penetrates RISHON_WALLS[0] (d=${dFromWall.toFixed(3)} m)`);
+          ray.set(lv, towardWallDir);
+          ray.far = 0.05;
+          assert.equal(ray.intersectObject(irDavidStone, false).length, 0,
+            `Scene 2 gate leaf/band vertex within 5 cm of ir-david-rishon-stone`);
+          // Also check point is not already inside ir-david-rishon-stone by casting back from outer air
+          const probe = lv.clone().addScaledVector(towardWallDir, -0.5);
+          ray.set(probe, towardWallDir);
+          ray.far = 0.55;
+          assert.equal(ray.intersectObject(irDavidStone, false).length, 0,
+            `Scene 2 gate leaf/band vertex intersects ir-david-rishon-stone`);
+        }
+      });
+      assert.ok(leafVertsChecked >= 48, `Expected >= 48 gate leaf/band vertices checked, got ${leafVertsChecked}`);
+
+      // Check EVERY Scene 2 actor cylinder (r = 0.28 m) clears ALL 4 braziers (r = 0.50 m) AND 0.94×0.94 m plinths by >= 10 cm across t = 0..12.5 s!
+      const brazierCoords = [];
+      stage.group.traverse((obj) => {
+        if (obj.userData.storyBrazier) {
+          const b = obj.userData.storyBrazier;
+          const bs = (b.x - ax2) * ux2 + (b.z - az2) * uz2;
+          const bd = (b.x - ax2) * nx2 + (b.z - az2) * nz2;
+          brazierCoords.push({ x: b.x, z: b.z, s: bs, d: bd });
+        }
+      });
+      assert.equal(brazierCoords.length, 4, 'Expected 4 Scene 2 braziers for actor-clearance sweep');
+      for (let ti = 0; ti <= 50; ti++) {
+        const t = (ti / 50) * 12.5;
+        stage.update(t, t);
+        stage.group.updateMatrixWorld(true);
+        stage.group.traverse((obj) => {
+          if (!obj.userData.storyActor) return;
+          obj.getWorldPosition(v);
+          const as = (v.x - ax2) * ux2 + (v.z - az2) * uz2;
+          const ad = (v.x - ax2) * nx2 + (v.z - az2) * nz2;
+          for (const bc of brazierCoords) {
+            const dsPlinth = Math.max(0, Math.abs(as - bc.s) - 0.47);
+            const ddPlinth = Math.max(0, Math.abs(ad - bc.d) - 0.47);
+            const distToPlinth = Math.hypot(dsPlinth, ddPlinth);
+            const distToBowl = Math.hypot(v.x - bc.x, v.z - bc.z) - 0.50;
+            assert.ok(distToPlinth - 0.28 >= 0.10,
+              `Scene 2 actor at t=${t.toFixed(2)}s clears plinth by only ${((distToPlinth - 0.28) * 100).toFixed(1)} cm (need >= 10 cm)`);
+            assert.ok(distToBowl - 0.28 >= 0.10,
+              `Scene 2 actor at t=${t.toFixed(2)}s clears brazier bowl by only ${((distToBowl - 0.28) * 100).toFixed(1)} cm (need >= 10 cm)`);
+          }
+        });
+      }
+
       // Check all Gan HaMelech trees sit flush on rendered terrace surfaces & strictly outside Jerusalem (`level === 0`)
       for (const tr of gardenGroup.userData.ganTrees) {
         assert.equal(kedushahZoneAt('bayis_rishon', tr.x / AMAH, tr.z / AMAH).level, 0, `Gan HaMelech tree at (${tr.x}, ${tr.z}) must sit strictly in level 0 (outside)`);
