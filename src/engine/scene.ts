@@ -17,7 +17,6 @@ import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
@@ -3454,82 +3453,219 @@ class GodraysPass extends Pass {
   }
 }
 
-const BLUR_X = new THREE.Vector2(1, 0);
-const BLUR_Y = new THREE.Vector2(0, 1);
+
+export interface BloomControl {
+  enabled: boolean;
+  strength: number;
+  radius: number;
+  threshold: number;
+  setSize(width: number, height: number): void;
+  dispose(): void;
+}
 
 /**
- * UnrealBloomPass that reads the chain and leaves its glow in its own target, instead of adding it onto the
- * full-size picture with one more draw. FilmicGradePass adds the glow in the draw that grades and tone maps.
- * The steps up to the glow are those of three r188, unchanged.
+ * Self-contained Karis-weighted 13-tap dual-filter bloom (Jimenez/CoD:AW downsample + fused 3x3 tent upsample).
+ * Suppresses sub-pixel gold specular fireflies in the Heichal/Devir and reduces pass count & bandwidth vs
+ * separable Gaussian UnrealBloomPass. Leaves its glow in `up[0]` for FilmicGradePass to add.
  */
-class ChainBloomPass extends UnrealBloomPass {
+class ChainBloomPass extends Pass implements BloomControl {
   private readonly chain: PostChain;
   private readonly bloomQuad = new FullScreenQuad();
-  private readonly prevClearColor = new THREE.Color();
+  private readonly down: THREE.WebGLRenderTarget[] = [];
+  private readonly up: THREE.WebGLRenderTarget[] = [];
+  private readonly downMat: THREE.ShaderMaterial;
+  private readonly upMat: THREE.ShaderMaterial;
+  strength: number;
+  radius: number;
+  threshold: number;
+  smoothWidth = 0.9;
 
-  constructor(chain: PostChain, resolution: THREE.Vector2, strength: number, radius: number, threshold: number) {
-    super(resolution, strength, radius, threshold);
+  constructor(
+    chain: PostChain, type: THREE.TextureDataType, strength: number, radius: number, threshold: number,
+  ) {
+    super();
     this.chain = chain;
+    this.strength = strength;
+    this.radius = radius;
+    this.threshold = threshold;
+    this.needsSwap = false;
+    const targetOpts = {
+      type,
+      depthBuffer: false,
+      stencilBuffer: false,
+      generateMipmaps: false,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+    };
+    for (let i = 0; i < 5; i++) this.down.push(new THREE.WebGLRenderTarget(16, 16, targetOpts));
+    for (let i = 0; i < 4; i++) this.up.push(new THREE.WebGLRenderTarget(16, 16, targetOpts));
+    this.downMat = new THREE.ShaderMaterial({
+      name: 'karis-bloom-down',
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+      uniforms: {
+        uSrc: { value: null },
+        uTexel: { value: new THREE.Vector2(1 / 16, 1 / 16) },
+        uFirst: { value: 1 },
+        uThreshold: { value: threshold },
+        uSmoothWidth: { value: this.smoothWidth },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        uniform sampler2D uSrc;
+        uniform vec2 uTexel;
+        uniform float uFirst, uThreshold, uSmoothWidth;
+        float tbLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+        vec3 S(vec2 uv) { return clamp(texture2D(uSrc, uv).rgb, vec3(0.0), vec3(64.0)); }
+        void main() {
+          vec3 a = S(vUv + uTexel * vec2(-2.0,  2.0));
+          vec3 b = S(vUv + uTexel * vec2( 0.0,  2.0));
+          vec3 c = S(vUv + uTexel * vec2( 2.0,  2.0));
+          vec3 d = S(vUv + uTexel * vec2(-2.0,  0.0));
+          vec3 e = S(vUv);
+          vec3 f = S(vUv + uTexel * vec2( 2.0,  0.0));
+          vec3 g = S(vUv + uTexel * vec2(-2.0, -2.0));
+          vec3 h = S(vUv + uTexel * vec2( 0.0, -2.0));
+          vec3 i = S(vUv + uTexel * vec2( 2.0, -2.0));
+          vec3 j = S(vUv + uTexel * vec2(-1.0,  1.0));
+          vec3 k = S(vUv + uTexel * vec2( 1.0,  1.0));
+          vec3 l = S(vUv + uTexel * vec2(-1.0, -1.0));
+          vec3 m = S(vUv + uTexel * vec2( 1.0, -1.0));
+          vec3 r;
+          if (uFirst > 0.5) {
+            vec3 g0 = (j + k + l + m) * 0.25;
+            vec3 g1 = (a + b + d + e) * 0.25;
+            vec3 g2 = (b + c + e + f) * 0.25;
+            vec3 g3 = (d + e + g + h) * 0.25;
+            vec3 g4 = (e + f + h + i) * 0.25;
+            float w0 = 0.5 / (1.0 + tbLuma(g0));
+            float w1 = 0.125 / (1.0 + tbLuma(g1));
+            float w2 = 0.125 / (1.0 + tbLuma(g2));
+            float w3 = 0.125 / (1.0 + tbLuma(g3));
+            float w4 = 0.125 / (1.0 + tbLuma(g4));
+            r = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4);
+            float br = tbLuma(r);
+            r *= smoothstep(uThreshold, uThreshold + max(uSmoothWidth, 1e-4), br);
+          } else {
+            r = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+          }
+          gl_FragColor = vec4(max(r, vec3(0.0)), 1.0);
+        }`,
+    });
+    this.upMat = new THREE.ShaderMaterial({
+      name: 'karis-bloom-up',
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+      uniforms: {
+        tBase: { value: null },
+        tLow: { value: null },
+        uTexel: { value: new THREE.Vector2(1 / 16, 1 / 16) },
+        uRadiusScale: { value: 1 },
+        uBaseWeight: { value: 0.28 },
+        uUpWeight: { value: 0.72 },
+        uFinalGain: { value: 1 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        uniform sampler2D tBase, tLow;
+        uniform vec2 uTexel;
+        uniform float uRadiusScale, uBaseWeight, uUpWeight, uFinalGain;
+        void main() {
+          vec2 t = uTexel * uRadiusScale;
+          vec3 tent = texture2D(tLow, vUv).rgb * 4.0;
+          tent += (texture2D(tLow, vUv + vec2(t.x, 0.0)).rgb
+                 + texture2D(tLow, vUv - vec2(t.x, 0.0)).rgb
+                 + texture2D(tLow, vUv + vec2(0.0, t.y)).rgb
+                 + texture2D(tLow, vUv - vec2(0.0, t.y)).rgb) * 2.0;
+          tent += texture2D(tLow, vUv + t).rgb
+                + texture2D(tLow, vUv - t).rgb
+                + texture2D(tLow, vUv + vec2(t.x, -t.y)).rgb
+                + texture2D(tLow, vUv + vec2(-t.x, t.y)).rgb;
+          tent *= 0.0625;
+          vec3 base = texture2D(tBase, vUv).rgb;
+          gl_FragColor = vec4(max(base * uBaseWeight + tent * uUpWeight, vec3(0.0)) * uFinalGain, 1.0);
+        }`,
+    });
   }
 
   /** The glow of the last frame that this pass drew, for FilmicGradePass to add. */
   get glow(): THREE.Texture {
-    return this.renderTargetsHorizontal[0]!.texture;
+    return this.up[0]!.texture;
+  }
+
+  override setSize(width: number, height: number): void {
+    let w = Math.max(1, Math.floor(width / 2));
+    let h = Math.max(1, Math.floor(height / 2));
+    for (let i = 0; i < this.down.length; i++) {
+      this.down[i]!.setSize(w, h);
+      if (i < this.up.length) this.up[i]!.setSize(w, h);
+      w = Math.max(1, Math.floor(w / 2));
+      h = Math.max(1, Math.floor(h / 2));
+    }
   }
 
   override render(renderer: THREE.WebGLRenderer): void {
     const source = this.chain.color;
     if (!source) return;
-    renderer.getClearColor(this.prevClearColor);
-    const prevClearAlpha = renderer.getClearAlpha();
+    const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
     renderer.autoClear = false;
-    renderer.setClearColor(this.clearColor, 0);
     const quad = this.bloomQuad;
     try {
-      // 1. Bright areas.
-      const highPass = this.highPassUniforms as Record<string, THREE.IUniform>;
-      highPass.tDiffuse!.value = source;
-      highPass.luminosityThreshold!.value = this.threshold;
-      quad.material = this.materialHighPassFilter;
-      renderer.setRenderTarget(this.renderTargetBright);
-      renderer.clear();
-      quad.render(renderer);
-      // 2. Blur each mip, across and then down.
-      let input = this.renderTargetBright;
-      for (let i = 0; i < this.nMips; i++) {
-        const blur = this.separableBlurMaterials[i]!;
-        const across = this.renderTargetsHorizontal[i]!;
-        const down = this.renderTargetsVertical[i]!;
-        quad.material = blur;
-        blur.uniforms.colorTexture!.value = input.texture;
-        blur.uniforms.direction!.value = BLUR_X;
-        renderer.setRenderTarget(across);
-        renderer.clear();
+      // 1. 5-level Karis-weighted Jimenez 13-tap downsample pyramid (starts at half-res).
+      const srcImg = source.image as { width?: number; height?: number } | undefined;
+      let srcTex: THREE.Texture = source;
+      let srcW = Math.max(1, srcImg?.width || this.down[0]!.width * 2);
+      let srcH = Math.max(1, srcImg?.height || this.down[0]!.height * 2);
+      quad.material = this.downMat;
+      this.downMat.uniforms.uThreshold!.value = this.threshold;
+      this.downMat.uniforms.uSmoothWidth!.value = this.smoothWidth;
+      for (let i = 0; i < this.down.length; i++) {
+        const dst = this.down[i]!;
+        this.downMat.uniforms.uSrc!.value = srcTex;
+        (this.downMat.uniforms.uTexel!.value as THREE.Vector2).set(1 / srcW, 1 / srcH);
+        this.downMat.uniforms.uFirst!.value = i === 0 ? 1 : 0;
+        renderer.setRenderTarget(dst);
         quad.render(renderer);
-        blur.uniforms.colorTexture!.value = across.texture;
-        blur.uniforms.direction!.value = BLUR_Y;
-        renderer.setRenderTarget(down);
-        renderer.clear();
-        quad.render(renderer);
-        input = down;
+        srcTex = dst.texture;
+        srcW = dst.width;
+        srcH = dst.height;
       }
-      // 3. Composite the mips into the glow. The blend onto the picture is left to FilmicGradePass.
-      quad.material = this.compositeMaterial;
-      this.compositeMaterial.uniforms.bloomStrength!.value = this.strength;
-      this.compositeMaterial.uniforms.bloomRadius!.value = this.radius;
-      this.compositeMaterial.uniforms.bloomTintColors!.value = this.bloomTintColors;
-      renderer.setRenderTarget(this.renderTargetsHorizontal[0]!);
-      renderer.clear();
-      quad.render(renderer);
+      // 2. Fused 3x3 tent upsample + combine back to half-res `up[0]`.
+      const rClamped = THREE.MathUtils.clamp(this.radius, 0, 1);
+      quad.material = this.upMat;
+      this.upMat.uniforms.uRadiusScale!.value = 0.65 + 0.70 * rClamped;
+      this.upMat.uniforms.uBaseWeight!.value = 0.28;
+      this.upMat.uniforms.uUpWeight!.value = 0.55 + 0.37 * rClamped;
+      for (let i = this.up.length - 1; i >= 0; i--) {
+        const base = this.down[i]!;
+        const low = i === this.up.length - 1 ? this.down[i + 1]! : this.up[i + 1]!;
+        this.upMat.uniforms.tBase!.value = base.texture;
+        this.upMat.uniforms.tLow!.value = low.texture;
+        (this.upMat.uniforms.uTexel!.value as THREE.Vector2).set(1 / low.width, 1 / low.height);
+        this.upMat.uniforms.uFinalGain!.value = i === 0 ? this.strength * 0.58 : 1;
+        renderer.setRenderTarget(this.up[i]!);
+        quad.render(renderer);
+      }
     } finally {
-      renderer.setClearColor(this.prevClearColor, prevClearAlpha);
+      renderer.setRenderTarget(prevTarget);
       renderer.autoClear = prevAutoClear;
     }
   }
 
   override dispose(): void {
-    super.dispose();
+    for (const rt of this.down) rt.dispose();
+    for (const rt of this.up) rt.dispose();
+    this.downMat.dispose();
+    this.upMat.dispose();
     this.bloomQuad.dispose();
   }
 }
@@ -3656,6 +3792,11 @@ class ContactShadePass extends Pass {
       tShafts: { value: null },
       uShaftOn: { value: 0 },
       uShaftColor: { value: new THREE.Color(1.0, 0.9, 0.72) },
+      uAoDepthScale: { value: 256.0 },
+      uCamPos: { value: new THREE.Vector3() },
+      uAirLightGain: { value: 0.0 },
+      uFirePos: SHARED_FIRE_LIGHTS.uPos,
+      uFireCol: SHARED_FIRE_LIGHTS.uCol,
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -3663,11 +3804,16 @@ class ContactShadePass extends Pass {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tDiffuse, tAo, tDepth, tShafts;
-      uniform float uAmount, uSamples, uFar, uContactShadow, uDaylight, uShaftOn;
-      uniform vec3 uSunViewDir, uClipMin, uClipMax, uShaftColor;
+      uniform float uAmount, uSamples, uFar, uContactShadow, uDaylight, uShaftOn, uAoDepthScale, uAirLightGain;
+      uniform vec3 uSunViewDir, uClipMin, uClipMax, uShaftColor, uCamPos;
+      uniform vec3 uFirePos[3], uFireCol[3];
       uniform mat4 uProj, uInvProj, uCamWorld;
       uniform vec2 uTexel;
       float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+      float tbBayer4(ivec2 c) {
+        int a = c.x & 1; int b = c.y & 1; int d = (c.x >> 1) & 1; int e = (c.y >> 1) & 1;
+        return float((a ^ b) * 8 + b * 4 + (d ^ e) * 2 + e) * 0.0625;
+      }
       vec3 tbViewPos(vec2 uvCoord, float depthVal) {
         vec4 clip = vec4(uvCoord * 2.0 - 1.0, depthVal * 2.0 - 1.0, 1.0);
         vec4 view = uInvProj * clip;
@@ -3693,94 +3839,176 @@ class ContactShadePass extends Pass {
         vec2 invSize = 1.0 / vec2(depthSize);
         ivec2 at = min(ivec2(vUv * vec2(depthSize)), depthSize - 1);
         float cDepth = texelFetch(tDepth, at, 0).r;
+        if (cDepth >= 0.9999) {
+          gl_FragColor = vec4(1.0, 0.0, uAoDepthScale > 1.5 ? 1.0 : 6e4, 1.0);
+          return;
+        }
         float ao = 1.0;
         float contactHit = 0.0;
-        if (cDepth < 0.9999) {
-          vec3 pHere = tbViewPos((vec2(at) + 0.5) * invSize, cDepth);
-          float dist = -pHere.z;
-          vec3 viewN = tbTexelNormal(at, pHere, invSize);
-          float jitter = tbIgn(gl_FragCoord.xy);
-          // Screen-space GTAO inside CONTACT_BOX using IGN-rotated golden-angle horizon taps.
-          vec3 wHere = (uCamWorld * vec4(pHere, 1.0)).xyz;
-          bool inBox = all(greaterThanEqual(wHere, uClipMin)) && all(lessThanEqual(wHere, uClipMax));
-          if (inBox && dist > 0.15 && dist < uFar) {
-            float radiusW = clamp(dist * ${CONTACT_REACH.perMetre.toFixed(3)}, ${CONTACT_REACH.near.toFixed(1)}, ${CONTACT_REACH.far.toFixed(1)});
-            float projScale = abs(uProj[1][1]) * 0.5 / max(dist, 0.25);
-            float radiusUv = clamp(radiusW * projScale, 2.0 * uTexel.y, 0.09);
-            float aspect = uTexel.x / max(uTexel.y, 1e-6);
-            int taps = int(clamp(uSamples, 4.0, 16.0));
-            float occ = 0.0;
-            float baseAngle = jitter * 6.2831853;
-            for (int i = 0; i < 16; i++) {
-              if (i >= taps) break;
-              float fi = (float(i) + 0.5) / float(taps);
-              float ang = baseAngle + float(i) * 2.3999632;
-              vec2 dir = vec2(cos(ang) * aspect, sin(ang));
-              vec2 suv = vUv + dir * (radiusUv * sqrt(fi));
-              if (suv.x <= 0.0 || suv.x >= 1.0 || suv.y <= 0.0 || suv.y >= 1.0) continue;
-              float sd = texture2D(tDepth, suv).r;
-              if (sd >= 0.9999) continue;
-              vec3 delta = tbViewPos(suv, sd) - pHere;
-              float dLen = length(delta);
-              if (dLen < 0.015 || dLen > radiusW * 1.45) continue;
-              float nd = dot(viewN, delta / dLen);
-              float falloff = 1.0 - smoothstep(radiusW * 0.35, radiusW * 1.45, dLen);
-              occ += max(0.0, nd - 0.06) * falloff;
-            }
-            float distFade = 1.0 - smoothstep(uFar * 0.6, uFar, dist);
-            ao = clamp(1.0 - (occ / float(taps)) * ${CONTACT_REACH.strength.toFixed(2)} * distFade, 0.22, 1.0);
-          }
-          // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
-          if (uContactShadow > 0.01 && uDaylight > 0.01) {
-            float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
-            if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
-              float reach = clamp(dist * 0.022, 0.40, 0.95);
-              float stepLen = reach / 8.0;
-              vec3 startP = pHere + viewN * (0.015 + dist * 0.0008);
-              for (int s = 1; s <= 8; s++) {
-                vec3 rayP = startP + uSunViewDir * (stepLen * (float(s) - 0.5 + 0.5 * jitter));
-                vec4 rayClip = uProj * vec4(rayP, 1.0);
-                vec2 rayUv = rayClip.xy / max(rayClip.w, 1e-5) * 0.5 + 0.5;
-                if (rayUv.x <= 0.0 || rayUv.x >= 1.0 || rayUv.y <= 0.0 || rayUv.y >= 1.0) break;
-                float sampleD = texture2D(tDepth, rayUv).r;
-                if (sampleD >= 0.9999) continue;
-                vec3 occP = tbViewPos(rayUv, sampleD);
-                float dz = occP.z - rayP.z;
-                float bias = 0.022 + dist * 0.0014;
-                if (dz > bias && dz < reach * 0.85) {
-                  float edge = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
-                  float fade = smoothstep(0.0, 0.04, edge);
-                  contactHit = max(contactHit, (1.0 - float(s - 1) / 8.5) * fade * ndlGate);
+        vec3 pHere = tbViewPos((vec2(at) + 0.5) * invSize, cDepth);
+        float dist = -pHere.z;
+        vec3 viewN = tbTexelNormal(at, pHere, invSize);
+        vec3 V = normalize(-pHere);
+        if (dot(viewN, V) < 0.0) viewN = -viewN;
+        float jitter = tbIgn(gl_FragCoord.xy);
+        ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+        float turn = fract(tbBayer4(cell) + 0.03125);
+        float start = fract((float((cell.x - cell.y) & 3) + 0.5) * 0.25);
+        // 2-slice horizon-arc GTAO inside CONTACT_BOX (same tap budget: high 12 -> 2x3x2, ultra 16 -> 2x4x2).
+        vec3 wHere = (uCamWorld * vec4(pHere, 1.0)).xyz;
+        bool inBox = all(greaterThanEqual(wHere, uClipMin)) && all(lessThanEqual(wHere, uClipMax));
+        if (inBox && dist > 0.15 && dist < uFar) {
+          float radiusW = clamp(dist * ${CONTACT_REACH.perMetre.toFixed(3)}, ${CONTACT_REACH.near.toFixed(1)}, ${CONTACT_REACH.far.toFixed(1)});
+          float projScale = abs(uProj[1][1]) * 0.5 / max(dist, 0.25);
+          float radiusUvY = clamp(radiusW * projScale, 2.0 * invSize.y, 0.09);
+          float rPx = max(radiusUvY * float(depthSize.y), 3.0);
+          int steps = int(clamp(floor(uSamples * 0.25 + 0.5), 3.0, 6.0));
+          float vis = 0.0;
+          for (int s = 0; s < 2; s++) {
+            float phi = (float(s) + turn) * 1.5707963;
+            vec2 dir = vec2(cos(phi), sin(phi));
+            vec3 dirV = vec3(dir, 0.0);
+            vec3 ortho = dirV - V * dot(dirV, V);
+            vec3 axis = cross(ortho, V);
+            axis /= max(length(axis), 1e-5);
+            vec3 projN = viewN - axis * dot(viewN, axis);
+            float projLen = length(projN);
+            float cosN = clamp(dot(projN, V) / max(projLen, 1e-5), -1.0, 1.0);
+            float n = (dot(ortho, projN) < 0.0 ? -1.0 : 1.0) * acos(cosN);
+            float sinN = sin(n);
+            float low0 = cos(n + 1.5707963);
+            float low1 = cos(n - 1.5707963);
+            float h0 = low0;
+            float h1 = low1;
+            for (int k = 0; k < 6; k++) {
+              if (k >= steps) break;
+              float t = (float(k) + start) / float(steps);
+              vec2 offUv = dir * (1.5 + t * t * max(rPx - 1.5, 0.0)) * invSize;
+              vec2 uvA = vUv + offUv;
+              if (uvA.x > 0.0 && uvA.x < 1.0 && uvA.y > 0.0 && uvA.y < 1.0) {
+                float dA = texture2D(tDepth, uvA).r;
+                if (dA < 0.9999) {
+                  vec3 a = tbViewPos(uvA, dA) - pHere;
+                  float la = length(vec3(a.xy, a.z * 1.45));
+                  float wa = clamp((radiusW - la) / max(radiusW * 0.6, 1e-3), 0.0, 1.0);
+                  h0 = max(h0, mix(low0, dot(a, V) / max(length(a), 1e-5), wa));
                 }
+              }
+              vec2 uvB = vUv - offUv;
+              if (uvB.x > 0.0 && uvB.x < 1.0 && uvB.y > 0.0 && uvB.y < 1.0) {
+                float dB = texture2D(tDepth, uvB).r;
+                if (dB < 0.9999) {
+                  vec3 b = tbViewPos(uvB, dB) - pHere;
+                  float lb = length(vec3(b.xy, b.z * 1.45));
+                  float wb = clamp((radiusW - lb) / max(radiusW * 0.6, 1e-3), 0.0, 1.0);
+                  h1 = max(h1, mix(low1, dot(b, V) / max(length(b), 1e-5), wb));
+                }
+              }
+            }
+            float a1 = n + min(acos(clamp(h0, -1.0, 1.0)) - n, 1.5707963);
+            float a0 = n + max(-acos(clamp(h1, -1.0, 1.0)) - n, -1.5707963);
+            float arc = (cosN + 2.0 * a0 * sinN - cos(2.0 * a0 - n)) + (cosN + 2.0 * a1 * sinN - cos(2.0 * a1 - n));
+            vis += projLen * arc * 0.25;
+          }
+          vis = clamp(vis * 0.5 / 0.97, 0.0, 1.0);
+          float distFade = 1.0 - smoothstep(uFar * 0.6, uFar, dist);
+          float sunFacing = smoothstep(0.10, 0.55, dot(viewN, uSunViewDir));
+          float sunRelief = 1.0 - 0.38 * uDaylight * sunFacing;
+          ao = clamp(mix(1.0, pow(vis, 1.15), distFade * sunRelief), 0.20, 1.0);
+        }
+        // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
+        if (uContactShadow > 0.01 && uDaylight > 0.01) {
+          float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
+          if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
+            float reach = clamp(dist * 0.022, 0.40, 0.95);
+            float stepLen = reach / 8.0;
+            vec3 startP = pHere + viewN * (0.015 + dist * 0.0008);
+            for (int s = 1; s <= 8; s++) {
+              vec3 rayP = startP + uSunViewDir * (stepLen * (float(s) - 0.5 + 0.5 * jitter));
+              vec4 rayClip = uProj * vec4(rayP, 1.0);
+              vec2 rayUv = rayClip.xy / max(rayClip.w, 1e-5) * 0.5 + 0.5;
+              if (rayUv.x <= 0.0 || rayUv.x >= 1.0 || rayUv.y <= 0.0 || rayUv.y >= 1.0) break;
+              float sampleD = texture2D(tDepth, rayUv).r;
+              if (sampleD >= 0.9999) continue;
+              vec3 occP = tbViewPos(rayUv, sampleD);
+              float dz = occP.z - rayP.z;
+              float bias = 0.022 + dist * 0.0014;
+              if (dz > bias && dz < reach * 0.70) {
+                float edge = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
+                float fade = smoothstep(0.0, 0.04, edge);
+                contactHit = max(contactHit, (1.0 - float(s - 1) / 8.5) * fade * ndlGate);
               }
             }
           }
         }
-        gl_FragColor = vec4(ao, contactHit, 0.0, 1.0);
+        float outZ = uAoDepthScale > 1.5 ? min(dist / uAoDepthScale, 1.0) : dist;
+        gl_FragColor = vec4(ao, contactHit, outZ, 1.0);
       }
       #else
       void main() {
         vec4 c = texture2D(tDiffuse, vUv);
         float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
+        float cDepth = texture2D(tDepth, vUv).r;
         vec2 aoCs = vec2(1.0, 0.0);
-        if (light < 5.0) {
-          vec2 off = uTexel * 0.75;
-          vec2 s0 = texture2D(tAo, vUv + vec2(-off.x, -off.y)).rg;
-          vec2 s1 = texture2D(tAo, vUv + vec2( off.x, -off.y)).rg;
-          vec2 s2 = texture2D(tAo, vUv + vec2(-off.x,  off.y)).rg;
-          vec2 s3 = texture2D(tAo, vUv + vec2( off.x,  off.y)).rg;
-          aoCs = (s0 + s1 + s2 + s3) * 0.25;
+        if (cDepth < 0.9999 && light < 5.0) {
+          float zHere = -tbViewPos(vUv, cDepth).z;
+          vec2 aoSize = 1.0 / uTexel;
+          vec2 hp = vUv * aoSize - 0.5;
+          vec2 b = floor(hp);
+          vec2 f = hp - b;
+          vec2 aoSum = vec2(0.0);
+          float wSum = 0.0;
+          for (int k = 0; k < 4; k++) {
+            vec2 o2 = vec2(float(k & 1), float(k >> 1));
+            vec2 tc = (clamp(b + o2, vec2(0.0), aoSize - 1.0) + 0.5) * uTexel;
+            vec3 s = texture2D(tAo, tc).rgb;
+            float zk = s.b * uAoDepthScale;
+            float w = mix(1.0 - f.x, f.x, o2.x) * mix(1.0 - f.y, f.y, o2.y)
+              / (1.0 + 35.0 * abs(zk - zHere) / max(zHere, 0.25));
+            aoSum += s.rg * w;
+            wSum += w;
+          }
+          aoCs = aoSum / max(wSum, 1e-5);
         }
-        float ao = aoCs.x;
+        const float bnc = 0.35;
+        float m = aoCs.x;
+        float ma = 2.0404 * bnc - 0.3324;
+        float mb = 0.6417 - 4.7951 * bnc;
+        float mc = 2.7552 * bnc + 0.6903;
+        float aoBounce = clamp(max(m, ((m * ma + mb) * m + mc) * m), 0.0, 1.0);
         float contactHit = aoCs.y;
         float k = uAmount * mix(0.30, 1.0, 1.0 - smoothstep(0.45, 2.2, light)) * (1.0 - smoothstep(2.0, 5.0, light));
         // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
-        vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
+        vec3 shade = mix(vec3(1.0), pow(vec3(aoBounce), vec3(0.92, 1.0, 1.06)), k);
         float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
         shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
         vec3 col = c.rgb * shade;
         // The sun shafts, added after the shade as the separate GodraysPass did. A uniform gate, so no read when off.
         if (uShaftOn > 0.5) col += uShaftColor * (texture2D(tShafts, vUv).r * ${SHAFT_MAX.toFixed(2)});
+        // Analytic 3-light volumetric fire air-light (closed-form equiangular atan integral, zero raymarch).
+        if (uAirLightGain > 0.0005) {
+          vec3 viewRay = tbViewPos(vUv, cDepth < 0.9999 ? cDepth : 0.9999);
+          float t1 = cDepth < 0.9999 ? min(length(viewRay), 160.0) : 160.0;
+          vec3 rd = normalize((uCamWorld * vec4(viewRay, 0.0)).xyz);
+          vec3 airSum = vec3(0.0);
+          for (int fi = 0; fi < 3; fi++) {
+            vec3 fc = uFireCol[fi];
+            if (fc.r + fc.g + fc.b <= 1e-4) continue;
+            vec3 q = uFirePos[fi] - uCamPos;
+            float qLen = length(q);
+            float distFade = 1.0 - smoothstep(55.0, 145.0, qLen);
+            if (distFade <= 0.0) continue;
+            float bDot = dot(q, rd);
+            float h = sqrt(max(dot(q, q) - bDot * bDot, 0.0) + 2.56);
+            float integ = max(atan((t1 - bDot) / h) - atan(-bDot / h), 0.0) / h;
+            float yNear = uCamPos.y + rd.y * clamp(bDot, 0.0, t1);
+            float hFade = exp(-0.045 * max(yNear - 4.5, 0.0));
+            float mu = dot(rd, q / max(qLen, 1e-4));
+            float phase = 0.7975 / pow(max(1.2025 - 0.90 * mu, 0.05), 1.5);
+            airSum += fc * (integ * hFade * phase * distFade);
+          }
+          col += min(airSum * uAirLightGain, vec3(0.45));
+        }
         gl_FragColor = vec4(col, c.a);
       }
       #endif`,
@@ -3797,6 +4025,10 @@ class ContactShadePass extends Pass {
   private readonly chain: PostChain;
   /** Drawn between the AO and the composite, and added in the composite, while it is enabled. */
   shafts: GodraysPass | null = null;
+
+  setAirLight(gain: number): void {
+    this.shade.uniforms.uAirLightGain!.value = gain;
+  }
 
   setSunDirection(dir: THREE.Vector3, moon = 0): void {
     this.sunDirWorld.copy(dir).normalize();
@@ -3833,7 +4065,10 @@ class ContactShadePass extends Pass {
     }
   }
 
-  constructor(source: ParticleRenderPass, camera: THREE.PerspectiveCamera, chain: PostChain) {
+  constructor(
+    source: ParticleRenderPass, camera: THREE.PerspectiveCamera, chain: PostChain,
+    aoType: THREE.TextureDataType = THREE.UnsignedByteType,
+  ) {
     super();
     this.source = source;
     this.camera = camera;
@@ -3843,12 +4078,18 @@ class ContactShadePass extends Pass {
     this.aoRenderTarget = new THREE.WebGLRenderTarget(16, 16, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
-      type: THREE.UnsignedByteType,
+      type: aoType,
       depthBuffer: false,
     });
+    const depthScale = aoType === THREE.HalfFloatType ? 1.0 : 256.0;
+    this.shade.uniforms.uAoDepthScale!.value = depthScale;
     this.aoMat = this.shade.clone();
     this.aoMat.name = 'contact-shade-ao';
     this.aoMat.defines = { TB_AO_HALF_RES: '' };
+    this.aoMat.uniforms.uAoDepthScale!.value = depthScale;
+    // Bind directly to live shared firelight uniform objects (zero per-frame array copying).
+    this.shade.uniforms.uFirePos = SHARED_FIRE_LIGHTS.uPos;
+    this.shade.uniforms.uFireCol = SHARED_FIRE_LIGHTS.uCol;
     this.aoQuad = new FullScreenQuad(this.aoMat);
   }
 
@@ -3874,6 +4115,10 @@ class ContactShadePass extends Pass {
     if (shafts) (this.shade.uniforms.uShaftColor!.value as THREE.Color).copy(shafts.shaftColor);
     this.shade.uniforms.tDiffuse!.value = this.chain.color ?? readBuffer.texture;
     this.shade.uniforms.tAo!.value = this.aoRenderTarget.texture;
+    this.shade.uniforms.tDepth!.value = this.source.depthTexture;
+    (this.shade.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
+    (this.shade.uniforms.uCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
+    (this.shade.uniforms.uCamPos!.value as THREE.Vector3).copy(this.tmpCamPos);
     this.shade.uniforms.uContactShadow!.value = contactShadow;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.screen.render(renderer);
@@ -3926,13 +4171,6 @@ THREE.ShaderChunk.colorspace_fragment += /* glsl */ `
   gl_FragColor.rgb *= tbShare;
 #endif
 `;
-
-/**
- * Weight of each blur of the bloom at half size, against its weight at full size. The blurs reach over 6, 20, 56,
- * 144 and 352 pixels at full size, and over 12, 40, 112, 288 and 704 at half. Each one at full size is shared
- * between the two at half size that lie around it.
- */
-const HALF_BLOOM = [1.60, 1.12, 1.09, 1.07, 0.22] as const;
 
 function markLightLayer(material: THREE.Material): void {
   const { isShaderMaterial, defines } = material as THREE.ShaderMaterial;
@@ -4391,7 +4629,7 @@ export class TempleEngine {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   composer: EffectComposer | null = null;
-  bloom: UnrealBloomPass;
+  bloom: BloomControl;
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
   contactShade: ContactShadePass | null = null;
   private particlePass: ParticleRenderPass | null = null;
@@ -4837,8 +5075,9 @@ export class TempleEngine {
       strength: 0.25,
       radius: 0.55,
       threshold: 2.4,
+      setSize() {},
       dispose() {},
-    } as unknown as UnrealBloomPass;
+    };
     if (!this.webgpu && !isFastPreset(initialQuality)) {
       this.ensureComposer();
     }
@@ -4861,7 +5100,7 @@ export class TempleEngine {
     this.particlePass = new ParticleRenderPass(this.scene, this.camera, chain, targetFormat);
     this.particlePass.exact = this.visibility.exact;
     this.composer.addPass(this.particlePass);
-    this.contactPass = new ContactShadePass(this.particlePass, this.camera, chain);
+    this.contactPass = new ContactShadePass(this.particlePass, this.camera, chain, targetFormat.type);
     this.contactShade = this.contactPass;
     this.composer.addPass(this.contactPass);
     // The shafts are drawn and added inside ContactShadePass, at a quarter of the size.
@@ -4870,24 +5109,10 @@ export class TempleEngine {
     const prevStrength = this.bloom.strength;
     const prevThreshold = this.bloom.threshold;
     const prevEnabled = this.bloom.enabled;
-    const bloom = new ChainBloomPass(chain, new THREE.Vector2(16, 16), prevStrength, 0.55, prevThreshold);
+    const bloom = new ChainBloomPass(chain, targetFormat.type, prevStrength, 0.55, prevThreshold);
     this.bloom = bloom;
     this.bloom.enabled = prevEnabled;
-    if (targetFormat.type === THREE.UnsignedByteType) {
-      for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
-        ...this.bloom.renderTargetsVertical]) {
-        buffer.texture.type = THREE.UnsignedByteType;
-      }
-    }
-    // Ease in above the threshold, so highlights do not pop while the camera moves.
-    (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
-    // A glow has no fine detail, so half of the resolution in each direction is enough.
-    const setBloomSize = this.bloom.setSize.bind(this.bloom);
-    this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
-    // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
-    // again, so that the halo keeps the width that it has at full size.
-    HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
-    this.composer.addPass(this.bloom);
+    this.composer.addPass(bloom);
     // Bloom blend, filmic grade, tone mapping, sRGB and FXAA, in two full-size draws.
     this.filmicGrade = new FilmicGradePass(chain, bloom, targetFormat.type === THREE.UnsignedByteType);
     this.composer.addPass(this.filmicGrade);
@@ -5067,7 +5292,16 @@ export class TempleEngine {
         enabled: !stereo && post.ssgiEnabled,
         resolutionScale: post.ssgiScale,
       },
+      airLightGain: stereo ? 0 : this.computeAirLightGain(),
     });
+  }
+
+  private computeAirLightGain(): number {
+    if (this.studioEnvironmentActive || this.visibility.getEra() !== 'bayis_shlishi') return 0;
+    const duskW = THREE.MathUtils.smoothstep(SHARED_FIRE_LIGHTS.uLampGlow.value, 0.22, 0.95);
+    const outW = 1 - THREE.MathUtils.smoothstep(this.interior, 0.2, 0.75);
+    const weatherBoost = 1 + 0.55 * SHARED_WEATHER.uRain.value;
+    return 0.018 * duskW * outW * weatherBoost;
   }
 
   setTimeOfDay(name: TimeOfDay): void {
@@ -6257,6 +6491,7 @@ export class TempleEngine {
       // ContactShadePass draws the shafts, and they need a sky to come from: a closed Heichal or Devir shows none.
       const outdoors = this.visibility.exteriorVisible;
       const post = this.activePostProfile();
+      this.contactPass!.setAirLight(this.computeAirLightGain());
       this.godrays?.prepare(this.contactPass!.enabled && post.godraysEnabled && outdoors && this.interior < 0.25 && this.light.moon < 0.5);
       this.particlePass!.outdoors = outdoors;
       this.composer!.render(0);

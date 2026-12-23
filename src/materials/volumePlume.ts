@@ -165,6 +165,15 @@ vec3 plumeBlackbody(float t) {
   return hue * exp(-7.2 * (1000.0 / t - 1000.0 / 1900.0));
 }
 
+float plumeHg(float mu, float g) {
+  float g2 = g * g;
+  return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * mu, 1e-3), 1.5);
+}
+
+float plumePhase(float mu, float k) {
+  return mix(plumeHg(mu, 0.55 * k), plumeHg(mu, -0.20 * k), 0.30);
+}
+
 /** The spine at height h (0 to 1), in widths of the box. */
 vec2 plumeSpine(float h) {
   #if PLUME_MODE == 1
@@ -256,31 +265,45 @@ void main() {
   float t = t0 + dt * plumeJitter(gl_FragCoord.xy);
 
   #if PLUME_MODE != 1
-    // Henyey-Greenstein, forward (g = 0.55): the rims shine when the sun stands behind the smoke.
+    // Dual-lobe Henyey-Greenstein 3-octave multi-scattering phase (precomputed once per ray).
     float facing = dot(normalize(ray * uAspect), vSunLocal);
-    float rim = 0.6975 / pow(max(1.3025 - 1.1 * facing, 1e-3), 1.5);
-    float scatter = 0.72 + 0.28 * min(rim, 3.2);
+    float ph0 = min(plumePhase(facing, 1.0), 3.2);
+    float ph1 = min(plumePhase(facing, 0.55), 2.4);
+    float ph2 = min(plumePhase(facing, 0.30), 1.8);
   #endif
 
   vec4 accum = vec4(0.0);
+  float T = 1.0;
   float middle = 0.0, weight = 0.0;
   for (int i = 0; i < ${MAX_STEPS}; i++) {
-    if (float(i) >= steps || accum.a > 0.96) break;
+    if (float(i) >= steps || T < 0.04) break;
     vec3 p = vCamLocal + ray * t;
     float density = plumeDensity(p, fine);
     if (density > 0.004) {
       // What touches the camera fades out.
       density *= smoothstep(0.3, 1.7, t * reach);
       float h = p.y + 0.5;
+      float sig = density * sigma;
+      float tr = exp(-max(sig, 1e-4) * stride);
+      float cover = T * (1.0 - tr);
       #if PLUME_MODE == 1
         float heat = density * mix(0.78, 1.08, h);
-        vec3 light = plumeBlackbody(mix(1180.0, 2380.0, smoothstep(0.04, 0.95, heat)));
-        light *= mix(uColorB, uColorA, smoothstep(0.25, 0.85, heat)) * max(uIntensity, 1.0);
+        // Thin-shell flame skin accentuates curling edges without blowing out thick incandescent cores.
+        float skin = exp(-pow((heat - 0.50) / 0.16, 2.0));
+        float heart = smoothstep(0.48, 0.98, heat);
+        vec3 L = plumeBlackbody(mix(1220.0, 2450.0, smoothstep(0.04, 0.95, heat)))
+          * mix(uColorB, uColorA, smoothstep(0.22, 0.85, heat))
+          * (0.72 + 0.45 * skin + 0.55 * heart)
+          * max(uIntensity, 1.0);
+        accum.rgb += cover * L * (1.0 + 0.18 / max(sig, 0.18));
       #else
-        // One look towards the sun tells how deep in the smoke this point lies.
+        // One look towards the sun feeds 3-octave multi-scattering for luminous volumetric smoke & ketores.
         vec3 above = p + vSunLocal * 0.11 / uAspect;
-        float shade = exp(-plumeDensity(above, false) * uDensity * 0.16);
-        vec3 light = mix(uColorB, uColorA, 0.25 + 0.75 * shade) * (uAmbient + uSunColor * shade * scatter);
+        float od = plumeDensity(above, false) * uDensity * 0.18;
+        float sunScatter = (ph0 * exp(-od) + 0.45 * ph1 * exp(-od * 0.30) + 0.20 * ph2 * exp(-od * 0.09)) * 0.58;
+        float shade = exp(-od * 0.85);
+        vec3 amb = uAmbient * mix(0.68, 1.05, smoothstep(0.0, 0.85, h));
+        vec3 light = mix(uColorB, uColorA, 0.25 + 0.75 * shade) * (amb + uSunColor * sunScatter);
         #if PLUME_MODE == 0
           vec3 from = p * uAspect - uSource;
           light += uGlow * exp(-dot(from, from) * 26.0);
@@ -288,11 +311,12 @@ void main() {
           light = mix(light, light * 1.14 + 0.02, smoothstep(0.45, 1.0, h));
           light += uGlow * exp(-h * 13.0);
         #endif
+        accum.rgb += cover * light;
       #endif
-      float cover = (1.0 - exp(-density * sigma * stride)) * (1.0 - accum.a);
-      accum += vec4(light * cover, cover);
       middle += t * cover;
       weight += cover;
+      T *= tr;
+      accum.a = 1.0 - T;
     }
     t += dt;
   }

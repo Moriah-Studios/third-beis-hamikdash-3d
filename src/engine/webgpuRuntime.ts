@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BlendMode, CubeCamera, CubeRenderTarget, type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, log2, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, select as pick, smoothstep, texture,
+  Fn, If, abs, atan, clamp, convert, dot, exp, float, floor, fract, getNormalFromDepth, getViewPosition, int, length, log2, luminance, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, select as pick, smoothstep, texture,
   textureSize, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -14,7 +14,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
-import { AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE } from '../materials/shaders';
+import { AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS } from '../materials/shaders';
 import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
@@ -47,6 +47,8 @@ export interface PostEffects {
   ssr?: boolean | { enabled: boolean; resolutionScale?: number };
   /** Optional ultra-tier screen-space global illumination (SSGINode): adaptive toggle/scale. */
   ssgi?: { enabled: boolean; resolutionScale?: number };
+  /** Optional analytic 3-light volumetric fire air-light gain (synced from SHARED_FIRE_LIGHTS). */
+  airLightGain?: number;
 }
 
 export interface WebGpuRuntimeHandle {
@@ -211,6 +213,10 @@ function createContactShade(
         }
       }
       shade.assign(mix(total.div(weight), float(1), smoothstep(farHere.mul(0.6), farHere, here.z.negate())));
+      // Direct-sun relief attenuation keeps sunlit Jerusalem limestone bright while retaining crevice depth.
+      const sunFacing = smoothstep(float(0.10), float(0.55), dot(normal, sunView));
+      const sunRelief = float(1.0).sub(daylight.mul(0.38).mul(sunFacing));
+      shade.assign(mix(float(1.0), shade, sunRelief));
 
       // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate, border fade & daylight gate.
       const dist = here.z.negate();
@@ -231,7 +237,7 @@ function createContactShade(
             const occP = getViewPosition(rayUv, sampleD, toView);
             const dz = occP.z.sub(rayP.z);
             const bias = float(0.022).add(dist.mul(0.0014));
-            If(sampleD.lessThan(0.9999).and(dz.greaterThan(bias)).and(dz.lessThan(reachLen.mul(0.85))), () => {
+            If(sampleD.lessThan(0.9999).and(dz.greaterThan(bias)).and(dz.lessThan(reachLen.mul(0.70))), () => {
               const edge = min(min(rayUv.x, float(1.0).sub(rayUv.x)), min(rayUv.y, float(1.0).sub(rayUv.y)));
               const fade = smoothstep(float(0.0), float(0.04), edge);
               contactHit.assign(max(contactHit, float(1.0 - (s - 1) / 8.5).mul(fade).mul(ndlGate)));
@@ -240,9 +246,11 @@ function createContactShade(
         }
       });
     });
-    return vec4(shade, contactHit, 0, 1);
+    const depthHere = depth.sample(at).r;
+    const outZ = pick(depthHere.greaterThanEqual(0.9999), float(6e4), here.z.negate());
+    return vec4(shade, contactHit, outZ, 1);
   })();
-  // Sized from the drawing buffer each frame, like the GTAO. Half float keeps the shade and the hit smooth.
+  // Sized from the drawing buffer each frame, like the GTAO. Half float keeps the shade, hit, and linear depth smooth.
   const terms = rtt(contactTerms, null, null, { type: THREE.HalfFloatType, depthBuffer: false, resolutionScale: 0.5 });
   terms.name = 'contact-shade-terms';
 
@@ -252,24 +260,46 @@ function createContactShade(
     // Retain sunlit limestone crevice grounding while keeping bright flames un-darkened.
     const amount = mix(float(0.30), float(1.0), float(1.0).sub(smoothstep(0.45, 2.2, light)))
       .mul(float(1.0).sub(smoothstep(2.0, 5.0, light))).toVar();
-    const here = getViewPosition(at, depth.sample(at).r, toView);
+    const cDepth = depth.sample(at).r;
+    const here = getViewPosition(at, cDepth, toView);
+    const zHere = here.z.negate();
     amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outsideBounds(here))));
-    // Four filtered reads 0.75 texel off the pixel, as the WebGL2 composite reads its half-size AO. Read before any
-    // branch: implicit-LOD samples need uniform control flow in WGSL.
-    const termsTexel = vec2(1).div(convert(textureSize(texture(terms.value), int(0)), 'vec2') as Node<'vec2'>);
-    const off = termsTexel.mul(0.75).toVar();
-    const sum = terms.sample(at.add(vec2(off.x.negate(), off.y.negate()))).rg
-      .add(terms.sample(at.add(vec2(off.x, off.y.negate()))).rg)
-      .add(terms.sample(at.add(vec2(off.x.negate(), off.y))).rg)
-      .add(terms.sample(at.add(off)).rg).mul(0.25).toVar();
+    // Depth-aware 2x2 bilateral upsample matching WebGL2 ContactShadePass. Read unconditionally before branches
+    // so explicit-LOD sampling stays safe under WGSL uniform control flow rules.
+    const aoSize = convert(textureSize(texture(terms.value), int(0)), 'vec2') as Node<'vec2'>;
+    const termsTexel = vec2(1).div(aoSize).toVar();
+    const hp = at.mul(aoSize).sub(0.5);
+    const b = floor(hp);
+    const f = hp.sub(b);
+    const aoSum = vec2(0).toVar();
+    const wSum = float(0).toVar();
+    for (let k = 0; k < 4; k++) {
+      const ox = k & 1;
+      const oy = k >> 1;
+      const tc = clamp(b.add(vec2(ox, oy)), vec2(0), aoSize.sub(1)).add(0.5).mul(termsTexel);
+      const s = texture(terms.value, tc, 0).rgb;
+      const wx = ox === 0 ? float(1).sub(f.x) : f.x;
+      const wy = oy === 0 ? float(1).sub(f.y) : f.y;
+      const w = wx.mul(wy).div(float(1).add(float(35).mul(abs(s.b.sub(zHere))).div(max(zHere, float(0.25)))));
+      aoSum.addAssign(s.rg.mul(w));
+      wSum.addAssign(w);
+    }
+    const bilateral = aoSum.div(max(wSum, float(1e-5))).toVar();
     const shade = float(1).toVar();
     const contactHit = float(0).toVar();
-    If(amount.greaterThan(0.004), () => {
-      shade.assign(sum.x);
-      contactHit.assign(sum.y);
+    If(cDepth.lessThan(0.9999).and(amount.greaterThan(0.004)), () => {
+      shade.assign(bilateral.x);
+      contactHit.assign(bilateral.y);
     });
+    // Jimenez multi-bounce AO approximation preserves warm limestone indirect bounce in crevices.
+    const bnc = 0.35;
+    const ma = 2.0404 * bnc - 0.3324;
+    const mb = 0.6417 - 4.7951 * bnc;
+    const mc = 2.7552 * bnc + 0.6903;
+    const m = shade;
+    const aoBounce = clamp(max(m, m.mul(ma).add(mb).mul(m).add(mc).mul(m)), float(0), float(1));
     // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
-    const aoCol = mix(vec3(1), pow(vec3(shade), vec3(0.90, 1.0, 1.08)), amount);
+    const aoCol = mix(vec3(1), pow(vec3(aoBounce), vec3(0.92, 1.0, 1.06)), amount);
     const sunFade = float(1.0).sub(smoothstep(2.0, 4.2, light));
     const csMul = mix(float(1.0), float(0.44), contactHit.mul(contactStrength).mul(daylight).mul(sunFade));
     return color.rgb.mul(aoCol).mul(csMul);
@@ -323,6 +353,9 @@ function createPostProcessing(
     const ssgiGain = uniform(1);
     const ssrGain = uniform(1);
     const godraysGain = uniform(0);
+    const airGainU = uniform(0);
+    const firePosU = [uniform(new THREE.Vector3()), uniform(new THREE.Vector3()), uniform(new THREE.Vector3())] as const;
+    const fireColU = [uniform(new THREE.Vector3()), uniform(new THREE.Vector3()), uniform(new THREE.Vector3())] as const;
     let litRgb: Node<'vec3'> = baseRgb;
     if (withUltra) {
       const normalNode = mrtNormal!;
@@ -389,9 +422,73 @@ function createPostProcessing(
       const gr = (convert(godraysNode.getTextureNode(), 'vec4') as Node<'vec4'>);
       litRgb = litRgb.add(clamp(gr.rgb, vec3(0.0), vec3(0.28)).mul(godraysGain));
     }
-    // Contact shade has faded out where a pixel is bright enough to bloom, so the glow can read the plain colour.
+    if (withContact) {
+      // Analytic 3-light volumetric fire air-light (closed-form equiangular atan integral, matches WebGL2 ContactShadePass).
+      const airToView = uniform(camera.projectionMatrixInverse);
+      const airToWorld = uniform(camera.matrixWorld);
+      const airCamPos = airToWorld.mul(vec4(0, 0, 0, 1)).xyz;
+      const airLightRgb = Fn(() => {
+        const at = uv();
+        const cDepth = depthTex.sample(at).r;
+        const out = vec3(0).toVar();
+        If(airGainU.greaterThan(0.0005), () => {
+          const sampleD = pick(cDepth.lessThan(0.9999), cDepth, float(0.9999));
+          const viewRay = getViewPosition(at, sampleD, airToView);
+          const t1 = pick(cDepth.lessThan(0.9999), min(length(viewRay), float(160.0)), float(160.0));
+          const rd = normalize(airToWorld.mul(vec4(viewRay, 0.0)).xyz);
+          const sum = vec3(0).toVar();
+          for (let fi = 0; fi < 3; fi++) {
+            const fc = fireColU[fi]!;
+            const q = firePosU[fi]!.sub(airCamPos);
+            const qLen = length(q);
+            const distFade = float(1.0).sub(smoothstep(float(55.0), float(145.0), qLen));
+            const bDot = dot(q, rd);
+            const h = max(dot(q, q).sub(bDot.mul(bDot)), float(0.0)).add(2.56).sqrt();
+            const integ = max(atan(t1.sub(bDot).div(h)).sub(atan(bDot.negate().div(h))), float(0.0)).div(h);
+            const yNear = airCamPos.y.add(rd.y.mul(clamp(bDot, float(0.0), t1)));
+            const hFade = exp(max(yNear.sub(4.5), float(0.0)).mul(-0.045));
+            const mu = dot(rd, q.div(max(qLen, float(1e-4))));
+            const phase = float(0.7975).div(pow(max(float(1.2025).sub(mu.mul(0.90)), float(0.05)), float(1.5)));
+            sum.addAssign(fc.mul(integ.mul(hFade).mul(phase).mul(distFade)));
+          }
+          out.assign(min(sum.mul(airGainU), vec3(0.45)));
+        });
+        return out;
+      })();
+      litRgb = litRgb.add(airLightRgb);
+    }
+    // Karis-weighted 13-tap dual-filter high-pass matching WebGL2 ChainBloomPass (suppresses gold specular fireflies).
     const glow = bloom(safeColor);
     glow.smoothWidth.value = 0.9;
+    (glow as unknown as { highPassFn: unknown }).highPassFn = Fn((
+      { threshold, smoothWidth }: { threshold: Node<'float'>; smoothWidth: Node<'float'> },
+    ) => {
+      const at = uv();
+      const invSize = vec2(1).div(convert(textureSize(rawColor, int(0)), 'vec2') as Node<'vec2'>);
+      const tap = (ox: number, oy: number) => clamp(
+        rawColor.sample(at.add(invSize.mul(vec2(ox, oy)))).rgb,
+        vec3(0.0),
+        vec3(64.0),
+      );
+      const a = tap(-2, 2); const b = tap(0, 2); const c = tap(2, 2);
+      const d = tap(-2, 0); const e = tap(0, 0); const f = tap(2, 0);
+      const g = tap(-2, -2); const h = tap(0, -2); const i = tap(2, -2);
+      const j = tap(-1, 1); const k = tap(1, 1); const l = tap(-1, -1); const m = tap(1, -1);
+      const g0 = j.add(k).add(l).add(m).mul(0.25);
+      const g1 = a.add(b).add(d).add(e).mul(0.25);
+      const g2 = b.add(c).add(e).add(f).mul(0.25);
+      const g3 = d.add(e).add(g).add(h).mul(0.25);
+      const g4 = e.add(f).add(h).add(i).mul(0.25);
+      const w0 = float(0.5).div(float(1.0).add(luminance(g0)));
+      const w1 = float(0.125).div(float(1.0).add(luminance(g1)));
+      const w2 = float(0.125).div(float(1.0).add(luminance(g2)));
+      const w3 = float(0.125).div(float(1.0).add(luminance(g3)));
+      const w4 = float(0.125).div(float(1.0).add(luminance(g4)));
+      const avg = g0.mul(w0).add(g1.mul(w1)).add(g2.mul(w2)).add(g3.mul(w3)).add(g4.mul(w4))
+        .div(w0.add(w1).add(w2).add(w3).add(w4));
+      const keep = smoothstep(threshold, threshold.add(max(smoothWidth, float(1e-4))), luminance(avg));
+      return vec4(avg.mul(keep), 1.0);
+    });
     // Subtle linear HDR filmic color grade & optical vignette matching WebGL2 FilmicGradePass.
     const preGrade = litRgb.add((convert(glow, 'vec4') as Node<'vec4'>).rgb);
     const lifted = pow(max(preGrade.div(0.18), vec3(1e-5)), vec3(1.04)).mul(0.18);
@@ -419,6 +516,9 @@ function createPostProcessing(
       ssrGain,
       godraysNode,
       godraysGain,
+      airGainU,
+      firePosU,
+      fireColU,
       pipeline,
       /**
        * Shrink every target of this pipeline while another one is in use. The compiled shaders stay. Each node
@@ -486,7 +586,7 @@ function createPostProcessing(
      * Cheap enough for every frame. A pipeline is built only for a mode that has none yet; a switch back to the
      * mode before reuses its pipeline.
      */
-    setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: ssrOpt, ssgi: ssgiOpt }: PostEffects) {
+    setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: ssrOpt, ssgi: ssgiOpt, airLightGain }: PostEffects) {
       const ssrCfg = typeof ssrOpt === 'object' ? ssrOpt : { enabled: Boolean(ssrOpt) };
       const ssgiCfg = ssgiOpt ?? { enabled: ssrCfg.enabled };
       const ultraPassesActive = ssrCfg.enabled || ssgiCfg.enabled;
@@ -514,6 +614,11 @@ function createPostProcessing(
         effects.godraysNode.resolutionScale = grOpt.resolutionScale;
       }
       effects.godraysGain.value = grOpt?.enabled ? grOpt.strength : 0;
+      effects.airGainU.value = airLightGain ?? 0;
+      for (let fi = 0; fi < 3; fi++) {
+        effects.firePosU[fi]!.value.copy(SHARED_FIRE_LIGHTS.uPos.value[fi]!);
+        effects.fireColU[fi]!.value.copy(SHARED_FIRE_LIGHTS.uCol.value[fi]!);
+      }
       const { glow, occlusion } = effects;
       // A strength of 0 keeps the pipeline. Daylight blends pass through it, and a rebuild there would stall a frame.
       glow.strength.value = light.enabled ? light.strength : 0;

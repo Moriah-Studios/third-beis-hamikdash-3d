@@ -27516,6 +27516,94 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
     );
     console.log('  PASS  UE5 Wave 1 (HWRT Lumen/TSR/VSM, physical firelight + embers, Halachic PBR, dawn mist, Timelapse & cook-time Nanite) verified');
   }
+
+  // VFX Forge cherry-pick upgrades: Karis dual-filter bloom, GTAO/bilateral/multi-bounce, analytic Air-Light & multi-scatter volume plumes
+  {
+    const sceneSrc = read('src/engine/scene.ts');
+    const webgpuSrc = read('src/engine/webgpuRuntime.ts');
+    const volSrc = read('src/materials/volumePlume.ts');
+    const tslSrc = read('src/materials/tslShaders.ts');
+
+    // 1. Self-contained Karis dual-filter bloom (zero UnrealBloomPass dependency) + FilmicGradePass .glow contract
+    assert.ok(
+      !sceneSrc.includes('UnrealBloomPass.js')
+        && sceneSrc.includes('export interface BloomControl')
+        && sceneSrc.includes('class ChainBloomPass extends Pass implements BloomControl')
+        && sceneSrc.includes("'karis-bloom-down'")
+        && sceneSrc.includes("'karis-bloom-up'")
+        && sceneSrc.includes('this.bloomPass.glow')
+        && !sceneSrc.includes('HALF_BLOOM'),
+      'scene.ts must replace UnrealBloomPass with self-contained Karis dual-filter ChainBloomPass feeding FilmicGradePass.glow',
+    );
+    assert.ok(
+      webgpuSrc.includes('highPassFn')
+        && webgpuSrc.includes('rawColor.sample(')
+        && webgpuSrc.includes('textureSize(rawColor, int(0))')
+        && webgpuSrc.includes('luminance(g0)')
+        && webgpuSrc.includes('luminance(avg)'),
+      'webgpuRuntime.ts must configure Karis-weighted 13-tap highPassFn on BloomNode via PassTextureNode sampling',
+    );
+
+    // 2. ContactShadePass horizon-arc GTAO + depth-aware 2x2 bilateral upsample + Jimenez multi-bounce + analytic 3-light Air-Light
+    const contactBlock = sceneSrc.slice(sceneSrc.indexOf('class ContactShadePass extends Pass'), sceneSrc.indexOf('export type QualityPreset'));
+    assert.ok(
+      contactBlock.includes('tbBayer4')
+        && contactBlock.includes('sunRelief')
+        && contactBlock.includes('uAoDepthScale')
+        && contactBlock.includes('aoBounce')
+        && contactBlock.includes('uAirLightGain')
+        && contactBlock.includes('uFirePos')
+        && contactBlock.includes('uFireCol')
+        && contactBlock.includes('atan((t1 - bDot) / h)')
+        && contactBlock.includes('this.source.depthTexture')
+        && !/overrideMaterial|MeshNormalMaterial|\.render\(this\.scene/.test(contactBlock),
+      'ContactShadePass must implement 2-slice GTAO, bilateral depth upsample, multi-bounce AO & gated analytic Air-Light with zero extra scene draws',
+    );
+    assert.ok(
+      sceneSrc.includes('private computeAirLightGain(): number')
+        && sceneSrc.includes("if (this.studioEnvironmentActive || this.visibility.getEra() !== 'bayis_shlishi') return 0;")
+        && sceneSrc.includes('this.contactPass!.setAirLight(this.computeAirLightGain())')
+        && sceneSrc.includes('airLightGain: stereo ? 0 : this.computeAirLightGain()'),
+      'scene.ts must gate analytic Air-Light off in Keilim Studio, earlier eras, indoors, and VR across both WebGL2 and WebGPU',
+    );
+    assert.equal((sceneSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'scene.ts must add zero PointLights');
+    assert.ok(
+      webgpuSrc.includes('resolutionScale: 0.5')
+        && webgpuSrc.includes('aoBounce')
+        && webgpuSrc.includes('sunRelief')
+        && webgpuSrc.includes('airLightGain')
+        && webgpuSrc.includes('const airCamPos = airToWorld.mul(vec4(0, 0, 0, 1)).xyz;')
+        && !webgpuSrc.includes('cameraPosition')
+        && webgpuSrc.includes('SHARED_FIRE_LIGHTS.uPos')
+        && webgpuSrc.includes('SHARED_FIRE_LIGHTS.uCol')
+        && webgpuSrc.includes('atan(t1.sub(bDot).div(h))'),
+      'webgpuRuntime.ts must mirror bilateral depth upsample, sun relief, multi-bounce AO & analytic 3-light Air-Light using airCamPos (never post cameraPosition)',
+    );
+
+    // 3. VolumePlume 3-octave dual-lobe multi-scattering, analytic transmittance & thin-shell fire skin (WebGL2 + TSL)
+    assert.ok(
+      volSrc.includes('plumeHg')
+        && volSrc.includes('plumePhase')
+        && volSrc.includes('sunScatter')
+        && volSrc.includes('float tr = exp(-max(sig, 1e-4) * stride);')
+        && volSrc.includes('float skin = exp(-pow((heat - 0.50) / 0.16, 2.0));'),
+      'volumePlume.ts must implement dual-lobe 3-octave multi-scattering, analytic integration & thin-shell fire skin',
+    );
+    const plumeTsl = tslSrc.slice(tslSrc.indexOf('const createVolumePlume ='), tslSrc.indexOf('const createSunbeamMaterial ='));
+    assert.ok(
+      plumeTsl.includes('screenCoordinate.xy')
+        && plumeTsl.includes('const sunLocal = normalize(vec3(dot(bx, sun), dot(by, sun), dot(bz, sun)));')
+        && plumeTsl.includes('plumePhase')
+        && plumeTsl.includes('sunScatter')
+        && plumeTsl.includes('fire ? alpha.mul(0.62) : alpha'),
+      'tslShaders.ts createVolumePlume must mirror IGN jitter, basis-projected sunLocal, 3-octave multi-scattering & analytic integration',
+    );
+
+    // Verify zero new defensive tslFallback guards
+    const guards = (tslSrc.match(/tslFallback\s*=\s*true/g) ?? []).length;
+    assert.ok(guards <= 3, `Expected <= 3 defensive tslFallback guards in tslShaders.ts, found ${guards}`);
+    console.log(`  PASS  VFX upgrades (Karis bloom, GTAO/bilateral/multi-bounce, analytic 3-light Air-Light & multi-scatter plumes; ${guards} <= 3 guards) verified`);
+  }
 }
 
 main().catch((err) => {

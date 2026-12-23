@@ -41,6 +41,7 @@ import {
   positionView,
   positionViewDirection,
   saturate,
+  screenCoordinate,
   dFdx,
   dFdy,
   sign,
@@ -2352,32 +2353,70 @@ export function createTslSceneBridge(options: {
       const t1 = min(min(hi.x, min(hi.y, hi.z)), min(float(1), depthFrac));
       const span = max(float(0), t1.sub(t0));
       const stride = span.div(20);
+      const jitter = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
       const trans = float(1).toVar();
       const rgb = vec3(0).toVar();
-      const viewDir = normalize(positionWorld.sub(cameraPosition));
-      const sunPhase = dot(sun, viewDir).mul(0.25).add(0.75);
-      const lightTint = ambient.add(sunColor.mul(sunPhase));
+      const bx = normalize(modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz);
+      const by = normalize(modelWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz);
+      const bz = normalize(modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz);
+      const sunLocal = normalize(vec3(dot(bx, sun), dot(by, sun), dot(bz, sun)));
+      const facing = dot(normalize(ray.mul(aspect)), sunLocal);
+      const plumeHg = (g: number) => {
+        const g2 = g * g;
+        return float(1 - g2).div(pow(max(float(1 + g2).sub(facing.mul(2 * g)), float(1e-3)), float(1.5)));
+      };
+      const plumePhase = (k: number) => mix(plumeHg(0.55 * k), plumeHg(-0.20 * k), float(0.30));
+      const ph0 = min(plumePhase(1.0), float(3.2));
+      const ph1 = min(plumePhase(0.55), float(2.4));
+      const ph2 = min(plumePhase(0.30), float(1.8));
       const sigma = densityScale.mul(min(intensity, float(1)));
+      const evalKetoresDens = (pt: Node<'vec3'>) => {
+        const hh = pt.y.add(0.5);
+        const qq = pt.mul(aspect);
+        const wall = smoothstep(vec3(0), vec3(0.07), vec3(0.5).sub(abs(pt)));
+        const room = wall.x.mul(wall.y).mul(wall.z);
+        const from = qq.sub(sourceLocal);
+        const aside = length(vec2(from.x.mul(0.8), from.z));
+        const bank = exp(pow(hh.sub(0.20).div(0.24), float(2)).negate()).mul(smoothstep(0.06, 0.30, aside));
+        const veil = smoothstep(0.34, 0.88, hh);
+        const sight = float(1).sub(exp(pow(from.z.div(0.15), float(2)).negate()).mul(float(1).sub(smoothstep(0.30, 0.52, hh))).mul(0.82));
+        const fill = float(0.16).add(bank.mul(0.80)).add(veil.mul(0.62)).mul(sight);
+        const drift = vec3(sin(time.mul(0.11)).mul(0.22), time.mul(rise).negate(), cos(time.mul(0.09)).mul(0.22));
+        const n = sampleNoise3(qq.mul(5.2).mul(billow).add(drift.mul(5.2)).add(3.7));
+        return room.mul(fill).mul(smoothstep(0.30, 0.68, n.add(fill.sub(0.5).mul(0.10))));
+      };
+      const evalSmokeDens = (pt: Node<'vec3'>) => {
+        const hh = pt.y.add(0.5);
+        const qq = pt.mul(aspect);
+        const spine = vec2(curveX, curveZ).mul(hh.mul(hh).sub(0.5));
+        const off = qq.xz.sub(spine);
+        const rad = mix(radiusPair.x, radiusPair.y, pow(max(hh, 1e-4), float(0.72)));
+        const r = length(off).div(max(rad, 1e-4));
+        const ends = smoothstep(0, 0.045, hh).mul(float(1).sub(smoothstep(0.50, 1, hh)));
+        const s = vec3(off.x, qq.y.sub(time.mul(rise)), off.y).mul(vec3(1, 0.82, 1)).mul(6.2).mul(billow);
+        const n = sampleNoise3(s);
+        return saturate(float(1).sub(r).mul(mix(1.7, 1.15, hh)).add(n.sub(0.5).mul(mix(1.5, 2.3, hh)))).mul(ends).mul(smoothstep(1.35, 0.9, r)).mul(mix(1.0, 0.62, hh));
+      };
       Loop(20, ({ i }) => {
-        const p = eye.add(ray.mul(t0.add(float(i).add(0.5).mul(stride))));
+        const p = eye.add(ray.mul(t0.add(float(i).add(jitter).mul(stride))));
         const h = p.y.add(0.5);
         const q = p.mul(aspect);
         if (ketores) {
-          const wall = smoothstep(vec3(0), vec3(0.07), vec3(0.5).sub(abs(p)));
-          const room = wall.x.mul(wall.y).mul(wall.z);
+          const dens = evalKetoresDens(p);
+          const above = p.add(sunLocal.mul(0.11).div(aspect));
+          const od = evalKetoresDens(above).mul(densityScale).mul(0.18);
+          const sunScatter = ph0.mul(exp(od.negate()))
+            .add(ph1.mul(0.45).mul(exp(od.mul(-0.30))))
+            .add(ph2.mul(0.20).mul(exp(od.mul(-0.09)))).mul(0.58);
+          const shade = exp(od.mul(-0.85));
+          const amb = ambient.mul(mix(float(0.68), float(1.05), smoothstep(0.0, 0.85, h)));
+          const light = mix(b, a, float(0.25).add(shade.mul(0.75))).mul(amb.add(sunColor.mul(sunScatter)));
           const from = q.sub(sourceLocal);
-          const aside = length(vec2(from.x.mul(0.8), from.z));
-          const bank = exp(pow(h.sub(0.20).div(0.24), float(2)).negate()).mul(smoothstep(0.06, 0.30, aside));
-          const veil = smoothstep(0.34, 0.88, h);
-          const sight = float(1).sub(exp(pow(from.z.div(0.15), float(2)).negate()).mul(float(1).sub(smoothstep(0.30, 0.52, h))).mul(0.82));
-          const fill = float(0.16).add(bank.mul(0.80)).add(veil.mul(0.62)).mul(sight);
-          const drift = vec3(sin(time.mul(0.11)).mul(0.22), time.mul(rise).negate(), cos(time.mul(0.09)).mul(0.22));
-          const n = sampleNoise3(q.mul(5.2).mul(billow).add(drift.mul(5.2)).add(3.7));
-          const dens = room.mul(fill).mul(smoothstep(0.30, 0.68, n.add(fill.sub(0.5).mul(0.10))));
-          const opacity = float(1).sub(exp(dens.mul(stride).mul(sigma).negate()));
-          const col = mix(b, a, h.mul(0.55).add(0.35)).mul(lightTint).add(glow.mul(exp(length(from).mul(-3.2)).mul(0.45)));
-          rgb.addAssign(col.mul(trans).mul(opacity));
-          trans.mulAssign(float(1).sub(opacity));
+          const sig = dens.mul(sigma);
+          const tr = exp(max(sig, float(1e-4)).mul(stride).negate());
+          const cover = trans.mul(float(1).sub(tr));
+          rgb.addAssign(cover.mul(light.add(glow.mul(exp(dot(from, from).mul(-26.0))))));
+          trans.mulAssign(tr);
         } else if (fire) {
           // Local +Y flows toward the altar; bow follows 4*h*(1-h) - 0.5 matching GLSL plumeSpine.
           const spine = vec2(curveX, curveZ).mul(h.mul(float(1).sub(h)).mul(4).sub(0.5));
@@ -2388,29 +2427,38 @@ export function createTslSceneBridge(options: {
           const s = vec3(off.x, q.y.sub(time.mul(rise)).mul(0.42), off.y).mul(6.4).mul(billow);
           const n = sampleNoise3(s);
           const dens = saturate(float(1).sub(r.mul(1.05)).mul(0.95).add(n.sub(0.5).mul(1.6))).mul(ends).mul(smoothstep(1.35, 0.95, r));
-          const opacity = float(1).sub(exp(dens.mul(stride).mul(sigma).negate()));
-          // Hottest white-gold core near the +Y altar end and center of the flame tongue.
-          const heat = saturate(dens.mul(0.75).add(h.mul(0.45)));
-          const col = mix(b, a, heat).mul(float(1.15).add(heat.mul(0.65)));
-          rgb.addAssign(col.mul(trans).mul(opacity));
-          trans.mulAssign(float(1).sub(opacity));
+          const sig = dens.mul(sigma);
+          const tr = exp(max(sig, float(1e-4)).mul(stride).negate());
+          const cover = trans.mul(float(1).sub(tr));
+          // Thin-shell flame skin accentuates curling tongues without blowing out thick incandescent cores.
+          const heat = saturate(dens.mul(mix(float(0.78), float(1.08), h)));
+          const skin = exp(pow(heat.sub(0.50).div(0.16), float(2)).negate());
+          const heart = smoothstep(0.48, 0.98, heat);
+          const L = mix(b, a, smoothstep(0.22, 0.85, heat))
+            .mul(float(0.72).add(skin.mul(0.45)).add(heart.mul(0.55)))
+            .mul(max(intensity, float(1.0)));
+          rgb.addAssign(cover.mul(L.mul(float(1.0).add(float(0.18).div(max(sig, float(0.18)))))));
+          trans.mulAssign(tr);
         } else {
-          const spine = vec2(curveX, curveZ).mul(h.mul(h).sub(0.5));
-          const off = q.xz.sub(spine);
-          const rad = mix(radiusPair.x, radiusPair.y, pow(max(h, 1e-4), float(0.72)));
-          const r = length(off).div(max(rad, 1e-4));
-          const ends = smoothstep(0, 0.045, h).mul(float(1).sub(smoothstep(0.50, 1, h)));
-          const s = vec3(off.x, q.y.sub(time.mul(rise)), off.y).mul(vec3(1, 0.82, 1)).mul(6.2).mul(billow);
-          const n = sampleNoise3(s);
-          const dens = saturate(float(1).sub(r).mul(mix(1.7, 1.15, h)).add(n.sub(0.5).mul(mix(1.5, 2.3, h)))).mul(ends).mul(smoothstep(1.35, 0.9, r)).mul(mix(1.0, 0.62, h));
-          const opacity = float(1).sub(exp(dens.mul(stride).mul(sigma).negate()));
-          const col = mix(b, a, n.mul(0.65).add(h.mul(0.25))).mul(lightTint).add(glow.mul(float(1).sub(smoothstep(0, 0.35, h))).mul(0.55));
-          rgb.addAssign(col.mul(trans).mul(opacity));
-          trans.mulAssign(float(1).sub(opacity));
+          const dens = evalSmokeDens(p);
+          const above = p.add(sunLocal.mul(0.11).div(aspect));
+          const od = evalSmokeDens(above).mul(densityScale).mul(0.18);
+          const sunScatter = ph0.mul(exp(od.negate()))
+            .add(ph1.mul(0.45).mul(exp(od.mul(-0.30))))
+            .add(ph2.mul(0.20).mul(exp(od.mul(-0.09)))).mul(0.58);
+          const shade = exp(od.mul(-0.85));
+          const amb = ambient.mul(mix(float(0.68), float(1.05), smoothstep(0.0, 0.85, h)));
+          const litSmoke = mix(b, a, float(0.25).add(shade.mul(0.75))).mul(amb.add(sunColor.mul(sunScatter)));
+          const lifted = mix(litSmoke, litSmoke.mul(1.14).add(0.02), smoothstep(0.45, 1.0, h));
+          const sig = dens.mul(sigma);
+          const tr = exp(max(sig, float(1e-4)).mul(stride).negate());
+          const cover = trans.mul(float(1).sub(tr));
+          rgb.addAssign(cover.mul(lifted.add(glow.mul(exp(h.mul(-13.0))))));
+          trans.mulAssign(tr);
         }
       });
       const alpha = float(1).sub(trans);
-      return vec4(rgb.div(max(alpha, 1e-5)), alpha);
+      return vec4(rgb.div(max(alpha, 1e-5)), fire ? alpha.mul(0.62) : alpha);
     })();
     bridgeShaderHandle(src, mat);
     return mat;
