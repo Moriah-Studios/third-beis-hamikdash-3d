@@ -2,7 +2,10 @@
 #include "TemplePackData.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "CollisionQueryParams.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -305,6 +308,27 @@ void UTemplePackFxComponent::BindWater(USceneComponent *Root)
         if (!Node || Node->ComponentTags.IsEmpty())
             continue;
         const FString Name = Node->ComponentTags[0].ToString().ToLower();
+        // Convert the custom-shader Fire Lion (ari-ravutz, Yoma 21b) into glowing translucent HDR fire.
+        if (Name.Contains(TEXT("ari-ravutz")))
+        {
+            const bool bCore = Name.Contains(TEXT("core"));
+            Mesh->SetCastShadow(false);
+            Mesh->bCastContactShadow = false;
+            Mesh->SetTranslucentSortPriority(bCore ? 2 : 1);
+            const FLinearColor FireCol = bCore
+                ? FLinearColor(6.2f, 3.4f, 0.65f, 0.86f)
+                : FLinearColor(3.6f, 0.95f, 0.10f, 0.54f);
+            for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+            {
+                auto Tint = Mesh->CreateDynamicMaterialInstance(Slot, Surface);
+                if (!Tint)
+                    continue;
+                Tint->SetTextureParameterValue(TEXT("SlateUI"), White);
+                Tint->SetVectorParameterValue(TEXT("TintColorAndOpacity"), FireCol);
+                FireStatues.Add(FFireStatue{Mesh, Tint, Mesh->GetRelativeScale3D(), bCore, FireStatues.Num() * 1.3});
+            }
+            continue;
+        }
         const bool Named = Name.Contains(TEXT("water")) || Name.Contains(TEXT("stream")) ||
             Name.Contains(TEXT("kiyor")) || Name.Contains(TEXT("shiloach")) || Name.Contains(TEXT("mikveh"));
         // Do not recolour pool coping, stone steps, bronze vessels or water gates.
@@ -384,6 +408,321 @@ void UTemplePackFxComponent::Animate(bool bCreate)
     }
 }
 
+void UTemplePackFxComponent::BindLivingPeople(USceneComponent *Root)
+{
+    if (!Root)
+        return;
+    UWorld *World = GetWorld();
+    TArray<USceneComponent *> Children;
+    Root->GetChildrenComponents(true, Children);
+
+    auto ClassifyPart = [](const FString &LowerName, EPersonPartRole &OutRole, bool &OutSeated) -> bool
+    {
+        if (!LowerName.StartsWith(TEXT("har-habayis:")) && !LowerName.StartsWith(TEXT("har-habayis-far:")))
+            return false;
+        const int32 ColonIdx = LowerName.Find(TEXT(":"));
+        const FString Part = (ColonIdx >= 0 ? LowerName.Mid(ColonIdx + 1) : LowerName).TrimStartAndEnd();
+        if (Part == TEXT("flame") || Part == TEXT("steam") || Part == TEXT("coin")
+            || Part == TEXT("stone") || Part == TEXT("bronze") || Part == TEXT("wares"))
+            return false;
+        OutSeated = (Part == TEXT("seated") || Part == TEXT("sacredseated"));
+        if (Part == TEXT("head") || Part == TEXT("flathat") || Part == TEXT("spodik")
+            || Part == TEXT("kippah") || Part == TEXT("serugah") || Part == TEXT("sacredhead")
+            || Part == TEXT("shorn") || Part == TEXT("bare") || Part == TEXT("childhead")
+            || Part == TEXT("womanveil") || Part == TEXT("womansheitel") || Part == TEXT("womanhat")
+            || Part == TEXT("man") || Part == TEXT("elder"))
+            OutRole = EPersonPartRole::Head;
+        else if (Part == TEXT("arm") || Part == TEXT("sleeve") || Part == TEXT("hand"))
+            OutRole = EPersonPartRole::Arm;
+        else if (Part == TEXT("foot"))
+            OutRole = EPersonPartRole::Foot;
+        else if (Part == TEXT("rod") || Part == TEXT("cage") || Part == TEXT("basket")
+                 || Part == TEXT("satchel") || Part == TEXT("scroll") || Part == TEXT("patch"))
+            OutRole = EPersonPartRole::Prop;
+        else
+            OutRole = EPersonPartRole::Body;
+        return true;
+    };
+
+    struct FPendingPart
+    {
+        UInstancedStaticMeshComponent *Ism = nullptr;
+        int32 Index = INDEX_NONE;
+        FTransform RestWorld = FTransform::Identity;
+        EPersonPartRole Role = EPersonPartRole::Body;
+        bool bSeated = false;
+    };
+    TArray<FPendingPart> PendingParts;
+    TSet<UInstancedStaticMeshComponent *> IsmSet;
+    TArray<const AActor *> IgnoreActors;
+    IgnoreActors.Add(Root->GetOwner());
+
+    for (USceneComponent *Child : Children)
+    {
+        if (!Child || !Child->IsVisible())
+            continue;
+        if (auto Ism = Cast<UInstancedStaticMeshComponent>(Child))
+        {
+            USceneComponent *TagNode = Ism->GetAttachParent();
+            if (!TagNode || TagNode->ComponentTags.IsEmpty())
+                continue;
+            const FString LowerName = TagNode->ComponentTags[0].ToString().ToLower();
+            EPersonPartRole Role = EPersonPartRole::Body;
+            bool bSeated = false;
+            if (!ClassifyPart(LowerName, Role, bSeated))
+                continue;
+            const int32 Count = Ism->GetInstanceCount();
+            if (Count <= 0)
+                continue;
+            IsmSet.Add(Ism);
+            for (int32 I = 0; I < Count; ++I)
+            {
+                FTransform InstWorld;
+                if (Ism->GetInstanceTransform(I, InstWorld, true))
+                    PendingParts.Add(FPendingPart{Ism, I, InstWorld, Role, bSeated});
+            }
+            continue;
+        }
+        // Individual sculpted/articulated figures (Kohanim/Levi'im on Mizbeach, ramp, duchan).
+        if (!Child->ComponentTags.IsEmpty())
+        {
+            bool bHasBody = false;
+            bool bHasRootJoint = false;
+            for (USceneComponent *Sub : Child->GetAttachChildren())
+            {
+                if (!Sub || Sub->ComponentTags.IsEmpty())
+                    continue;
+                const FString SubTag = Sub->ComponentTags[0].ToString().ToLower();
+                if (SubTag == TEXT("body"))
+                    bHasBody = true;
+                else if (SubTag == TEXT("joint: root"))
+                    bHasRootJoint = true;
+            }
+            if (bHasBody && bHasRootJoint)
+                StandaloneFigures.Add(FStandaloneFigure{Child, Child->GetRelativeTransform(), StandaloneFigures.Num() * 1.73});
+        }
+    }
+
+    // Sort body parts first so each cluster pivots on its torso/robe anchor.
+    PendingParts.Sort([](const FPendingPart &A, const FPendingPart &B) {
+        return static_cast<uint8>(A.Role) < static_cast<uint8>(B.Role);
+    });
+
+    constexpr double ClusterXY2 = 42.0 * 42.0;
+    constexpr double ClusterZ = 195.0;
+    constexpr int32 MaxClusters = 900;
+    struct FBuildCluster
+    {
+        FVector Pivot = FVector::ZeroVector;
+        float YawRad = 0.f;
+        TArray<FPendingPart> Parts;
+    };
+    TArray<FBuildCluster> Built;
+    for (const FPendingPart &Part : PendingParts)
+    {
+        const FVector Pos = Part.RestWorld.GetLocation();
+        int32 Match = INDEX_NONE;
+        for (int32 C = 0; C < Built.Num(); ++C)
+        {
+            const double DX = Pos.X - Built[C].Pivot.X;
+            const double DY = Pos.Y - Built[C].Pivot.Y;
+            if (DX * DX + DY * DY <= ClusterXY2 && FMath::Abs(Pos.Z - Built[C].Pivot.Z) <= ClusterZ)
+            {
+                Match = C;
+                break;
+            }
+        }
+        if (Match == INDEX_NONE)
+        {
+            if (Built.Num() >= MaxClusters)
+                continue;
+            Match = Built.Num();
+            FBuildCluster NewCluster;
+            NewCluster.Pivot = Pos;
+            NewCluster.YawRad = FMath::DegreesToRadians(static_cast<float>(Part.RestWorld.Rotator().Yaw));
+            Built.Add(MoveTemp(NewCluster));
+        }
+        else if (Pos.Z < Built[Match].Pivot.Z)
+        {
+            Built[Match].Pivot.Z = Pos.Z;
+        }
+        Built[Match].Parts.Add(Part);
+    }
+
+    for (int32 C = 0; C < Built.Num(); ++C)
+    {
+        const FBuildCluster &Src = Built[C];
+        FPersonCluster Cls;
+        Cls.Pivot = Src.Pivot;
+        Cls.BaseYawRad = Src.YawRad;
+        Cls.Phase = double(C) * 1.937 + 0.41;
+        for (const FPendingPart &P : Src.Parts)
+            if (P.bSeated)
+                Cls.bSeated = true;
+        const FQuat BaseYawQuat(FVector::UpVector, Cls.BaseYawRad);
+        const FQuat InvYawQuat = BaseYawQuat.Inverse();
+        for (const FPendingPart &P : Src.Parts)
+        {
+            FPersonPartRef Ref;
+            Ref.Ism = P.Ism;
+            Ref.InstanceIndex = P.Index;
+            Ref.LocalOffset = InvYawQuat.RotateVector(P.RestWorld.GetLocation() - Cls.Pivot);
+            Ref.LocalRot = (InvYawQuat * P.RestWorld.GetRotation()).GetNormalized();
+            Ref.RestScale = P.RestWorld.GetScale3D();
+            Ref.Role = P.Role;
+            Ref.SideSign = Ref.LocalOffset.Y >= 0.0 ? 1.f : -1.f;
+            Cls.Parts.Add(Ref);
+        }
+
+        // Bind-time clearance trace so standing strollers only patrol open paved lanes.
+        const uint32 Hash = static_cast<uint32>(C) * 2654435761u;
+        if (!Cls.bSeated && World && (Hash % 100u) < 45u)
+        {
+            const FVector Axis(FMath::Cos(Cls.BaseYawRad), FMath::Sin(Cls.BaseYawRad), 0.0);
+            const FVector ProbeStart = Cls.Pivot + FVector(0.0, 0.0, 95.0);
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(TempleCrowdPath), false);
+            for (const AActor *Ign : IgnoreActors)
+                if (Ign) Params.AddIgnoredActor(Ign);
+            FHitResult FwdHit, BackHit, FloorFwd, FloorBack;
+            const bool bWallFwd = World->LineTraceSingleByChannel(FwdHit, ProbeStart, ProbeStart + Axis * 180.0, ECC_Visibility, Params);
+            const bool bWallBack = World->LineTraceSingleByChannel(BackHit, ProbeStart, ProbeStart - Axis * 180.0, ECC_Visibility, Params);
+            const FVector EndFwd = Cls.Pivot + Axis * 140.0;
+            const FVector EndBack = Cls.Pivot - Axis * 140.0;
+            const bool bFloorFwd = World->LineTraceSingleByChannel(FloorFwd, EndFwd + FVector(0, 0, 120), EndFwd - FVector(0, 0, 120), ECC_Visibility, Params)
+                && FloorFwd.ImpactNormal.Z >= 0.55f && FMath::Abs(FloorFwd.ImpactPoint.Z - Cls.Pivot.Z) <= 32.0;
+            const bool bFloorBack = World->LineTraceSingleByChannel(FloorBack, EndBack + FVector(0, 0, 120), EndBack - FVector(0, 0, 120), ECC_Visibility, Params)
+                && FloorBack.ImpactNormal.Z >= 0.55f && FMath::Abs(FloorBack.ImpactPoint.Z - Cls.Pivot.Z) <= 32.0;
+            if (!bWallFwd && !bWallBack && bFloorFwd && bFloorBack)
+            {
+                Cls.bStroller = true;
+                Cls.WalkAxis = Axis;
+                Cls.WalkSpanCm = 140.0 + double(Hash % 120u);
+                Cls.WalkSpeedCm = 95.0 + double((Hash >> 8) % 35u);
+            }
+        }
+        PersonClusters.Add(MoveTemp(Cls));
+    }
+
+    for (UInstancedStaticMeshComponent *Ism : IsmSet)
+        AnimatedIsms.AddUnique(Ism);
+}
+
+void UTemplePackFxComponent::AnimatePeople()
+{
+    if (PersonClusters.IsEmpty() && StandaloneFigures.IsEmpty())
+        return;
+
+    for (const FStandaloneFigure &Fig : StandaloneFigures)
+    {
+        USceneComponent *Comp = Fig.Root.Get();
+        if (!Comp)
+            continue;
+        const double T = Seconds + Fig.Phase;
+        const float Breath = 1.f + 0.010f * static_cast<float>(FMath::Sin(T * 1.9));
+        const float SwayYaw = 3.2f * static_cast<float>(FMath::Sin(T * 0.55));
+        const float SwayPitch = 1.1f * static_cast<float>(FMath::Sin(T * 0.92 + 0.7));
+        FTransform Cur = Fig.Rest;
+        Cur.SetRotation((Fig.Rest.GetRotation() * FRotator(SwayPitch, SwayYaw, 0.f).Quaternion()).GetNormalized());
+        const FVector BaseScale = Fig.Rest.GetScale3D();
+        Cur.SetScale3D(FVector(BaseScale.X, BaseScale.Y, BaseScale.Z * Breath));
+        Comp->SetRelativeTransform(Cur);
+    }
+
+    if (PersonClusters.IsEmpty())
+        return;
+
+    TSet<UInstancedStaticMeshComponent *> DirtyIsms;
+    for (const FPersonCluster &Cls : PersonClusters)
+    {
+        const double T = Seconds + Cls.Phase;
+        double WalkOffset = 0.0;
+        double YawOffset = 0.0;
+        double StrideAmp = 0.0;
+        double StepPhase = 0.0;
+        if (Cls.bStroller && Cls.WalkSpeedCm > 1.0 && Cls.WalkSpanCm > 1.0)
+        {
+            const double LegDur = Cls.WalkSpanCm / Cls.WalkSpeedCm;
+            constexpr double TurnDur = 0.9;
+            const double Period = 2.0 * (LegDur + TurnDur);
+            const double Mod = FMath::Fmod(T, Period);
+            if (Mod < LegDur)
+            {
+                const double U = Mod / LegDur;
+                WalkOffset = (U - 0.5) * Cls.WalkSpanCm;
+                YawOffset = 0.0;
+                StrideAmp = FMath::Clamp(FMath::Min(U, 1.0 - U) * 8.0, 0.0, 1.0);
+            }
+            else if (Mod < LegDur + TurnDur)
+            {
+                const double U = (Mod - LegDur) / TurnDur;
+                const double Ease = U * U * (3.0 - 2.0 * U);
+                WalkOffset = 0.5 * Cls.WalkSpanCm;
+                YawOffset = UE_DOUBLE_PI * Ease;
+                StrideAmp = 0.0;
+            }
+            else if (Mod < 2.0 * LegDur + TurnDur)
+            {
+                const double U = (Mod - LegDur - TurnDur) / LegDur;
+                WalkOffset = (0.5 - U) * Cls.WalkSpanCm;
+                YawOffset = UE_DOUBLE_PI;
+                StrideAmp = FMath::Clamp(FMath::Min(U, 1.0 - U) * 8.0, 0.0, 1.0);
+            }
+            else
+            {
+                const double U = (Mod - 2.0 * LegDur - TurnDur) / TurnDur;
+                const double Ease = U * U * (3.0 - 2.0 * U);
+                WalkOffset = -0.5 * Cls.WalkSpanCm;
+                YawOffset = UE_DOUBLE_PI * (1.0 + Ease);
+                StrideAmp = 0.0;
+            }
+            StepPhase = T * 5.6;
+        }
+        const double Sway = Cls.bStroller ? 0.0 : FMath::Sin(T * 0.72) * 0.035;
+        const double Breath = 1.0 + 0.012 * FMath::Sin(T * 1.85);
+        const double Bob = StrideAmp * 2.2 * FMath::Abs(FMath::Sin(StepPhase));
+        const double HeadGlance = FMath::Sin(T * 0.61 + Cls.Phase * 0.3) * (Cls.bStroller ? 0.08 : 0.15);
+        const FQuat ClusterYawQuat(FVector::UpVector, Cls.BaseYawRad + YawOffset + Sway);
+        const FVector ClusterBasePos = Cls.Pivot + Cls.WalkAxis * WalkOffset + FVector(0.0, 0.0, Bob);
+
+        for (const FPersonPartRef &Part : Cls.Parts)
+        {
+            UInstancedStaticMeshComponent *Ism = Part.Ism.Get();
+            if (!Ism || Part.InstanceIndex < 0 || Part.InstanceIndex >= Ism->GetInstanceCount())
+                continue;
+            FVector Local = Part.LocalOffset;
+            FQuat ExtraRot = FQuat::Identity;
+            FVector Scale = Part.RestScale;
+            if (Part.Role == EPersonPartRole::Head)
+            {
+                ExtraRot = FQuat(FVector::UpVector, HeadGlance);
+            }
+            else if (Part.Role == EPersonPartRole::Arm)
+            {
+                const double Swing = StrideAmp * Part.SideSign * 0.27 * FMath::Sin(StepPhase);
+                ExtraRot = FQuat(FVector::RightVector, Swing);
+                Local.X += StrideAmp * Part.SideSign * 7.5 * FMath::Sin(StepPhase);
+            }
+            else if (Part.Role == EPersonPartRole::Foot)
+            {
+                const double Stride = StrideAmp * Part.SideSign * FMath::Sin(StepPhase);
+                Local.X += Stride * 11.0;
+                Local.Z += FMath::Max(0.0, StrideAmp * Part.SideSign * FMath::Cos(StepPhase)) * 3.5;
+            }
+            else if (Part.Role == EPersonPartRole::Body)
+            {
+                Scale.Z *= static_cast<float>(Breath);
+            }
+            const FVector WorldPos = ClusterBasePos + ClusterYawQuat.RotateVector(Local);
+            const FQuat WorldRot = (ClusterYawQuat * ExtraRot * Part.LocalRot).GetNormalized();
+            Ism->UpdateInstanceTransform(Part.InstanceIndex, FTransform(WorldRot, WorldPos, Scale), true, false, true);
+            DirtyIsms.Add(Ism);
+        }
+    }
+    for (UInstancedStaticMeshComponent *Ism : DirtyIsms)
+        if (Ism)
+            Ism->MarkRenderStateDirty();
+}
+
 void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction *Function)
 {
     Super::TickComponent(Delta, Type, Function);
@@ -396,6 +735,24 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
             Item.Material->SetVectorParameterValue(TEXT("TintColorAndOpacity"),
                 FLinearColor(.08f, .26f + .03f * Wave, .37f + .04f * Wave, .52f));
         }
+    for (auto &Statue : FireStatues)
+    {
+        if (!Statue.Mesh.IsValid() || !Statue.Material.IsValid())
+            continue;
+        const double T = Seconds + Statue.Phase;
+        const float Flicker = 1.f + 0.10f * static_cast<float>(FMath::Sin(T * 5.7))
+            + 0.06f * static_cast<float>(FMath::Cos(T * 11.3));
+        const float Breath = 1.f + 0.015f * static_cast<float>(FMath::Sin(T * 2.4));
+        Statue.Mesh->SetRelativeScale3D(FVector(
+            Statue.RestScale.X * (1.f + 0.008f * static_cast<float>(FMath::Sin(T * 2.4))),
+            Statue.RestScale.Y * (1.f + 0.008f * static_cast<float>(FMath::Sin(T * 2.4))),
+            Statue.RestScale.Z * Breath));
+        const FLinearColor BaseCol = Statue.bCore
+            ? FLinearColor(6.2f, 3.4f, 0.65f, 0.86f)
+            : FLinearColor(3.6f, 0.95f, 0.10f, 0.54f);
+        Statue.Material->SetVectorParameterValue(TEXT("TintColorAndOpacity"),
+            FLinearColor(BaseCol.R * Flicker, BaseCol.G * Flicker, BaseCol.B * Flicker, BaseCol.A));
+    }
     for (auto &Fire : FireLights)
     {
         if (!Fire.Light.IsValid())
@@ -414,6 +771,12 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
                 Fire.JitterCm * 0.45f * FMath::Sin(T * 8.3)));
         }
     }
+    PeopleTickAccum += Delta;
+    if (PeopleTickAccum >= 1.0 / 30.0)
+    {
+        PeopleTickAccum = 0.0;
+        AnimatePeople();
+    }
     Animate(false);
 }
 
@@ -422,6 +785,16 @@ void UTemplePackFxComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
     for (auto &Item : Imported)
         if (Item.Mesh.IsValid() && !bDestroyingHierarchy)
             Item.Mesh->SetRelativeLocation(Item.Rest);
+    for (auto &Statue : FireStatues)
+        if (Statue.Mesh.IsValid() && !bDestroyingHierarchy)
+            Statue.Mesh->SetRelativeScale3D(Statue.RestScale);
+    for (auto &Fig : StandaloneFigures)
+        if (Fig.Root.IsValid() && !bDestroyingHierarchy)
+            Fig.Root->SetRelativeTransform(Fig.Rest);
+    FireStatues.Reset();
+    PersonClusters.Reset();
+    StandaloneFigures.Reset();
+    AnimatedIsms.Reset();
     for (auto &Fire : FireLights)
         if (Fire.Light.IsValid() && !bDestroyingHierarchy)
             Fire.Light->DestroyComponent();

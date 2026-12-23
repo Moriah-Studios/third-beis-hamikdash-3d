@@ -87,10 +87,10 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     // Jerusalem (~750 m ASL) clear Mediterranean atmosphere with warm limestone ground bounce and ozone Chappuis parity.
     Air->BottomRadius = 6360.0f;
     Air->GroundAlbedo = FColor(214, 196, 166);
-    Air->RayleighScatteringScale = 0.022f;
+    Air->RayleighScatteringScale = 0.026f;
     Air->MieScatteringScale = 0.0028f;
     Air->MieAnisotropy = 0.78f;
-    Air->OtherAbsorptionScale = 1.0f; // UE5 ozone/Chappuis absorption scale (OtherAbsorption slot).
+    Air->OtherAbsorptionScale = 0.001881f; // Earth ozone Chappuis absorption (km^-1); 1.0 was 531x too strong.
     Air->MultiScatteringFactor = 1.0f;
     Air->AerialPespectiveViewDistanceScale = 0.85f;
     // Crisp Jerusalem dry-air aerial perspective: 140 m clear foreground keeps the entire Temple Mount sharp and warm.

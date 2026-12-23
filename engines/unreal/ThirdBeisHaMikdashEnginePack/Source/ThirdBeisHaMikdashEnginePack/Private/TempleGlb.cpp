@@ -272,6 +272,33 @@ void FTempleGlb::Prepare(const FString &Source)
             Require(V["buffer"].Int() == 0 && Offset(V) <= Original - V["byteLength"].Int());
     }
     ExpandAttributes(Doc, Bin);
+    RawImages.Reset();
+    {
+        auto ImgViews = Doc["bufferViews"].List(true);
+        for (J Img : Doc["images"].List(true))
+        {
+            FTempleGlbImage OutImg;
+            if (Img["bufferView"].Has())
+            {
+                const int32 VIdx = Img["bufferView"].Int();
+                if (ImgViews.IsValidIndex(VIdx))
+                {
+                    J BV = ImgViews[VIdx];
+                    const int64 Start = Offset(BV);
+                    const int64 Len = BV["byteLength"].Int();
+                    if (Start >= 0 && Len > 0 && Start + Len <= Bin.Num())
+                    {
+                        OutImg.Compressed.Append(Bin.GetData() + Start, int32(Len));
+                        const FString Mime = Img.Get("mimeType").ToLower();
+                        OutImg.bPng = Mime.Contains(TEXT("png"))
+                            || (Len >= 8 && OutImg.Compressed[0] == 0x89 && OutImg.Compressed[1] == 0x50
+                                && OutImg.Compressed[2] == 0x4E && OutImg.Compressed[3] == 0x47);
+                    }
+                }
+            }
+            RawImages.Add(MoveTemp(OutImg));
+        }
+    }
     auto Buffer = MakeShared<FJsonObject>();
     Buffer->SetNumberField(TEXT("byteLength"), Bin.Num());
     Doc.Obj()->SetArrayField(TEXT("buffers"), {MakeShared<FJsonValueObject>(Buffer)});
@@ -297,6 +324,12 @@ void FTempleGlb::Prepare(const FString &Source)
     auto Meshes = Doc["meshes"].List();
     MeshCount = Meshes.Num();
     Require(MeshCount > 0);
+    MeshMaterials.SetNum(MeshCount);
+    for (int32 I = 0; I < MeshCount; ++I)
+    {
+        for (J Prim : Meshes[I]["primitives"].List(true))
+            MeshMaterials[I].Add(Prim["material"].Has() ? Prim["material"].Int() : INDEX_NONE);
+    }
     auto Input = Doc["nodes"].List();
     Nodes.SetNum(Input.Num());
     for (int32 I = 0; I < Input.Num(); ++I)
@@ -362,8 +395,69 @@ void FTempleGlb::Prepare(const FString &Source)
         return false;
     };
 
+    auto TexList = Doc["textures"].List(true);
+    auto SamplerList = Doc["samplers"].List(true);
+    auto ResolveTex = [&](J TexInfo, int32 &OutImg, bool &OutClampS, bool &OutClampT)
+    {
+        if (!TexInfo.Has() || !TexInfo["index"].Has())
+            return;
+        const int32 TexIdx = TexInfo["index"].Int();
+        if (!TexList.IsValidIndex(TexIdx))
+            return;
+        J TexObj = TexList[TexIdx];
+        if (TexObj["source"].Has())
+        {
+            const int32 ImgIdx = TexObj["source"].Int();
+            if (RawImages.IsValidIndex(ImgIdx) && !RawImages[ImgIdx].Compressed.IsEmpty())
+                OutImg = ImgIdx;
+        }
+        if (TexObj["sampler"].Has())
+        {
+            const int32 SampIdx = TexObj["sampler"].Int();
+            if (SamplerList.IsValidIndex(SampIdx))
+            {
+                J Samp = SamplerList[SampIdx];
+                if (Samp["wrapS"].Has())
+                    OutClampS = Samp["wrapS"].Int() == 33071;
+                if (Samp["wrapT"].Has())
+                    OutClampT = Samp["wrapT"].Int() == 33071;
+            }
+        }
+    };
+
+    Materials.Reset();
     for (auto Material : Doc["materials"].List(true))
     {
+        FTempleGlbMaterial MatInfo;
+        MatInfo.Name = Material.Get("name");
+        MatInfo.AlphaMode = Material.Get("alphaMode", TEXT("OPAQUE"));
+        if (Material["alphaCutoff"].Has())
+            MatInfo.AlphaCutoff = float(Material["alphaCutoff"].Num());
+        MatInfo.bDoubleSided = Material["doubleSided"].Has() && Material["doubleSided"].Flag();
+        if (J MatExtPre = Material["extensions"]; MatExtPre.Has() && MatExtPre.Obj().IsValid())
+        {
+            MatInfo.bUnlit = MatExtPre["KHR_materials_unlit"].Has();
+            float EmissiveMult = 1.f;
+            if (J EmExt = MatExtPre["KHR_materials_emissive_strength"]; EmExt.Has() && EmExt["emissiveStrength"].Has())
+                EmissiveMult = FMath::Max(0.f, float(EmExt["emissiveStrength"].Num()));
+            if (J Em = Material["emissiveFactor"]; Em.Has() && Em.V.IsValid() && Em.V->Type == EJson::Array)
+            {
+                auto EA = Em.V->AsArray();
+                if (EA.Num() >= 3)
+                    MatInfo.EmissiveFactor = FLinearColor(
+                        float(EA[0]->AsNumber()) * EmissiveMult,
+                        float(EA[1]->AsNumber()) * EmissiveMult,
+                        float(EA[2]->AsNumber()) * EmissiveMult, 1.f);
+            }
+        }
+        else if (J Em = Material["emissiveFactor"]; Em.Has() && Em.V.IsValid() && Em.V->Type == EJson::Array)
+        {
+            auto EA = Em.V->AsArray();
+            if (EA.Num() >= 3)
+                MatInfo.EmissiveFactor = FLinearColor(
+                    float(EA[0]->AsNumber()), float(EA[1]->AsNumber()), float(EA[2]->AsNumber()), 1.f);
+        }
+
         // Strip heavy optional glTF shader extensions so runtime Shipping builds reuse the single fast pre-cooked
         // MI_Default_* PBR master shader instead of JIT-compiling M_Sheen/M_ClearCoat/M_SpecularGlossiness on Vulkan.
         if (J MatExt = Material["extensions"]; MatExt.Has() && MatExt.Obj().IsValid())
@@ -376,7 +470,7 @@ void FTempleGlb::Prepare(const FString &Source)
                 Material.Obj()->RemoveField(TEXT("extensions"));
         }
 
-        const FString Name = Material.Get("name");
+        const FString Name = MatInfo.Name;
         const FString Lower = Name.ToLower();
 
         // Preserve foot/figure contact shadow decals as unlit/transparent grounding planes.
@@ -386,8 +480,50 @@ void FTempleGlb::Prepare(const FString &Source)
                                     Lower.Contains(TEXT("figure-shadow")) ||
                                     Lower.Contains(TEXT("ao-disc")) ||
                                     Lower.Contains(TEXT("foot-ao"));
+        auto RecordTexturesAndPush = [&]()
+        {
+            ResolveTex(Material["normalTexture"], MatInfo.NormalImage, MatInfo.NormalClampS, MatInfo.NormalClampT);
+            ResolveTex(Material["occlusionTexture"], MatInfo.OcclusionImage, MatInfo.OccClampS, MatInfo.OccClampT);
+            ResolveTex(Material["emissiveTexture"], MatInfo.EmissiveImage, MatInfo.EmissiveClampS, MatInfo.EmissiveClampT);
+            if (J Norm = Material["normalTexture"]; Norm.Has() && Norm["scale"].Has())
+                MatInfo.NormalScale = float(Norm["scale"].Num());
+            if (J Occ = Material["occlusionTexture"]; Occ.Has() && Occ["strength"].Has())
+                MatInfo.OcclusionStrength = float(Occ["strength"].Num());
+            if (J PbrRead = Material["pbrMetallicRoughness"]; PbrRead.Has())
+            {
+                ResolveTex(PbrRead["baseColorTexture"], MatInfo.BaseColorImage, MatInfo.BaseClampS, MatInfo.BaseClampT);
+                ResolveTex(PbrRead["metallicRoughnessTexture"], MatInfo.MetallicRoughnessImage, MatInfo.MRClampS, MatInfo.MRClampT);
+                if (J BT = PbrRead["baseColorTexture"]; BT.Has() && BT["extensions"].Has())
+                {
+                    if (J Xf = BT["extensions"]["KHR_texture_transform"]; Xf.Has())
+                    {
+                        if (J Sc = Xf["scale"]; Sc.Has() && Sc.V.IsValid() && Sc.V->Type == EJson::Array && Sc.V->AsArray().Num() >= 2)
+                            MatInfo.BaseUvScale = FVector2f(float(Sc.V->AsArray()[0]->AsNumber()), float(Sc.V->AsArray()[1]->AsNumber()));
+                        if (J Of = Xf["offset"]; Of.Has() && Of.V.IsValid() && Of.V->Type == EJson::Array && Of.V->AsArray().Num() >= 2)
+                            MatInfo.BaseUvOffset = FVector2f(float(Of.V->AsArray()[0]->AsNumber()), float(Of.V->AsArray()[1]->AsNumber()));
+                    }
+                }
+                if (J BC = PbrRead["baseColorFactor"]; BC.Has() && BC.V.IsValid() && BC.V->Type == EJson::Array)
+                {
+                    auto CA = BC.V->AsArray();
+                    if (CA.Num() >= 3)
+                        MatInfo.BaseColorFactor = FLinearColor(
+                            float(CA[0]->AsNumber()), float(CA[1]->AsNumber()), float(CA[2]->AsNumber()),
+                            CA.Num() >= 4 ? float(CA[3]->AsNumber()) : 1.f);
+                }
+                if (PbrRead["metallicFactor"].Has())
+                    MatInfo.MetallicFactor = float(PbrRead["metallicFactor"].Num());
+                if (PbrRead["roughnessFactor"].Has())
+                    MatInfo.RoughnessFactor = float(PbrRead["roughnessFactor"].Num());
+            }
+            MatInfo.bDoubleSided = Material["doubleSided"].Has() && Material["doubleSided"].Flag();
+            Materials.Add(MoveTemp(MatInfo));
+        };
         if (bContactShadow)
+        {
+            RecordTexturesAndPush();
             continue;
+        }
 
         const bool bCloth = Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain"));
         const bool bTapestry = Name.Contains(TEXT("Tapestry"));
@@ -461,7 +597,10 @@ void FTempleGlb::Prepare(const FString &Source)
 
         auto Pbr = Material["pbrMetallicRoughness"];
         if (!Pbr.Has())
+        {
+            RecordTexturesAndPush();
             continue;
+        }
 
         const bool bWater = Lower.Contains(TEXT("water"));
         const bool bGoldFloor = Name.Contains(TEXT("inFloor")) || Name.Contains(TEXT("goldFloor")) ||
@@ -470,7 +609,8 @@ void FTempleGlb::Prepare(const FString &Source)
                                Lower.Contains(TEXT("kiyor-basin")) || Lower.Contains(TEXT("stream-edge"));
         const bool bGold = Lower.Contains(TEXT("gold")) || Lower.Contains(TEXT("zahav")) ||
                            Lower.Contains(TEXT("tzitz")) || Name.Contains(TEXT("inGold")) ||
-                           Name.Contains(TEXT("inCarved")) || Name.Contains(TEXT("inSatin"));
+                           Name.Contains(TEXT("inCarved")) || Name.Contains(TEXT("inSatin")) ||
+                           Lower.Contains(TEXT("heichal-wall")) || Lower.Contains(TEXT("devir-wall"));
         const bool bBronzeSilver = Lower.Contains(TEXT("bronze")) || Lower.Contains(TEXT("silver")) ||
                                    Lower.Contains(TEXT("nikanor")) || Lower.Contains(TEXT("kesef")) ||
                                    Lower.Contains(TEXT("brass")) || Lower.Contains(TEXT("copper")) ||
@@ -480,11 +620,20 @@ void FTempleGlb::Prepare(const FString &Source)
                              Lower.Contains(TEXT("wave")) || Lower.Contains(TEXT("opus"));
         const bool bCedarWood = Lower.Contains(TEXT("cedar")) || Lower.Contains(TEXT("wood")) ||
                                 Lower.Contains(TEXT("timber")) || Lower.Contains(TEXT("coffer"));
-        const bool bLimestone = Lower.Contains(TEXT("limestone")) || Lower.Contains(TEXT("pavement")) ||
+        const bool bAltPlaster = Lower.Contains(TEXT("whitewash")) || Lower.Contains(TEXT("soot")) ||
+                                 Lower.Contains(TEXT("tapuach")) || HasToken(Lower, TEXT("ash")) ||
+                                 HasToken(Lower, TEXT("ashes")) || Lower.Contains(TEXT("plaster")) ||
+                                 Lower.Contains(TEXT("hearth"));
+        const bool bLimestone = bAltPlaster ||
+                                Lower.Contains(TEXT("limestone")) || Lower.Contains(TEXT("pavement")) ||
                                 Lower.Contains(TEXT("courtyard")) || Lower.Contains(TEXT("stone")) ||
                                 Lower.Contains(TEXT("evenhashtiyah")) || Lower.Contains(TEXT("masonry")) ||
                                 Lower.Contains(TEXT("ashlar")) || Lower.Contains(TEXT("bedrock")) ||
-                                Lower.Contains(TEXT("sikra"));
+                                Lower.Contains(TEXT("sikra")) || Lower.Contains(TEXT("altar")) ||
+                                Lower.Contains(TEXT("mizbeach")) || Lower.Contains(TEXT("stair")) ||
+                                Lower.Contains(TEXT("step")) || Lower.Contains(TEXT("ramp")) ||
+                                Lower.Contains(TEXT("wall")) || Lower.Contains(TEXT("facade")) ||
+                                HasToken(Lower, TEXT("sid"));
 
         // Keep brushed Sanctuary gold floor micro-relief whisper-subtle so reflections stay smooth.
         if (bGoldFloor && Normal.Has())
@@ -594,7 +743,7 @@ void FTempleGlb::Prepare(const FString &Source)
         else if (bLimestone)
         {
             Metal = 0.0;
-            Rough = 0.82;
+            Rough = bAltPlaster ? 0.94 : 0.84;
             bWriteMetal = bWriteRough = true;
         }
 
@@ -640,6 +789,7 @@ void FTempleGlb::Prepare(const FString &Source)
             Pbr.Obj()->SetNumberField(TEXT("metallicFactor"), Metal);
         if (bWriteRough)
             Pbr.Obj()->SetNumberField(TEXT("roughnessFactor"), Rough);
+        RecordTexturesAndPush();
     }
     FString Json = Doc.Dump();
     FTCHARToUTF8 Utf(*Json);
