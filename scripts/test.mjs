@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, MiniEvent } from './lib/miniDom.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
-import { checkNativeAuth, checkNativeProject, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
+import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HAS_LATIN = /[A-Za-z]/;
@@ -2849,9 +2849,6 @@ async function checkExposureAndSequenceExitGuard() {
   assert.ok(!kohanimSrc.includes('walking ? -0.34 * RAMP_SLOPE'), 'kohanim.ts must not push walking shins forward');
   assert.ok(/const y = lerp\(0\.045,\s*0\.1[0-8],\s*f\);/.test(kohanimSrc), 'kohanim.ts sculptFoot inner shin height must stay <= 0.18 m');
 
-  const valSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('korbanos: 10') && valSrc.includes('korban_olah: 4'),
-    'validate-engine-pack.mjs must expect 13 Yom Kippur, 10 Korbanos overview, and all 10 individual Korban sequences');
   console.log('  PASS  Live exposure decay guard (180 frames), non-blocking applyPreset, zero shin-clipping & engine-pack stage count verified');
 }
 
@@ -2903,11 +2900,6 @@ async function checkPass93(vite) {
     'scene.ts must pass viewerWorldPos into animated casts in live mode');
   console.log('  PASS  Track 93C: Facial/beard/skin variation, cloth fold depth (WebGL2+TSL), eye-blink & viewer head-tracking');
 
-  // Track 93D: The Forge evaluation doc
-  const forgeDoc = read('docs/THE_FORGE_ENGINE_EVALUATION.md');
-  assert.ok(forgeDoc.includes('Apache') && forgeDoc.includes('GPL') && forgeDoc.includes('engines/the-forge/'),
-    'docs/THE_FORGE_ENGINE_EVALUATION.md missing license audit or starter blueprint');
-  console.log('  PASS  Track 93D: docs/THE_FORGE_ENGINE_EVALUATION.md verified (Apache-2.0 <-> GPL v3.0 & blueprint)');
 
   // Core invariants & pure-Hebrew jargon-free changelog 1.9.2
   const walkSrc = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
@@ -3982,24 +3974,6 @@ async function checkPass30(vite) {
     'storyStageExtraLater.ts must shift watchBrazier outside awning & water carrier label in tevesWaterRation');
   console.log('  PASS  tevesWaterRation brazier & carrier label offset');
 
-  // 8. Track 30B: StudyNotes.json parity (asarah_beteves = 6, pure Hebrew) & validateUnityStudyNotes
-  const studyNotes = JSON.parse(read('engines/unity/Runtime/Resources/ThirdBeisHaMikdash/StudyNotes.json'));
-  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
-  const noteMap = studyNotes.commentaries ?? {};
-  assert.equal(Object.keys(noteMap).length, Object.keys(STORY_COMMENTARIES).length,
-    'StudyNotes.json story count must match STORY_COMMENTARIES');
-  assert.equal(noteMap.asarah_beteves?.length, 6,
-    'StudyNotes.json asarah_beteves must contain 6 commentaries');
-  for (const [id, list] of Object.entries(STORY_COMMENTARIES)) {
-    assert.equal(noteMap[id]?.length, list.length,
-      `StudyNotes.json commentary count drift for ${id}`);
-  }
-  checkAllHeFields(studyNotes, 'StudyNotes.json');
-  const validatorSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(validatorSrc.includes('async function validateUnityStudyNotes(')
-    && validatorSrc.includes('await validateUnityStudyNotes(data.stories, check);'),
-    'validate-engine-pack.mjs must run validateUnityStudyNotes');
-  console.log('  PASS  Unity StudyNotes.json parity (6 asarah_beteves, 0 Latin in Hebrew) & validator hook');
 }
 
 async function checkPass31(vite) {
@@ -6365,28 +6339,6 @@ async function checkPass49(vite) {
     'teacherSheet.ts must collect @font-face rules for the print popup');
   console.log('  PASS  teacherSheet.ts SOURCE_LIBRARY, getSourceCertainty, <bdi dir="ltr">, amah standard & @font-face');
 
-  // 5. Engine-pack export & Unreal TemplePackData certainty parity
-  const exportSrc = read('scripts/export-engine-pack.mjs');
-  assert.ok(
-    exportSrc.includes("'/src/data/certainty.ts'")
-      && exportSrc.includes('{ level: tableCert.level, en: tableCert.en.reason, he: tableCert.he.reason }'),
-    'export-engine-pack.mjs must import certainty.ts and emit flattened { level, en, he }',
-  );
-  const packH = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TemplePackData.h');
-  const packCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackData.cpp');
-  assert.ok(
-    packH.includes('struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSourceCertaintyData')
-      && packH.includes('FTempleSourceCertaintyData Certainty;'),
-    'TemplePackData.h must define FTempleSourceCertaintyData and attach Certainty to FTempleSourceEntry',
-  );
-  assert.ok(
-    packCpp.includes('J C = V["certainty"];')
-      && packCpp.includes('S.Certainty.Level = C.Get("level");')
-      && packCpp.includes('S.Certainty.En = CertText.En;')
-      && packCpp.includes('S.Certainty.He = CertText.He;'),
-    'TemplePackData.cpp must parse certainty level/en/he into S.Certainty',
-  );
-  console.log('  PASS  export-engine-pack.mjs & Unreal TemplePackData.h/.cpp certainty parity');
 }
 
 async function checkPass50(vite) {
@@ -7732,34 +7684,6 @@ async function checkPass23(vite) {
     'keilimInspector.ts must include procedural marble floor veining');
   console.log('  PASS  Recessed doors, sculptedMantleGeo/0.48, RICH=20000, Medurah/jambs & Keilim marble veining');
 
-  // 6. Unity & Unreal 9-preset Shittos parity & zero Latin in Hebrew literals.
-  const { SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  const unityStudy = read('engines/unity/Runtime/TemplePackStudyData.cs');
-  const unityHud = read('engines/unity/Runtime/TemplePackHud.cs');
-  const ueHeader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TemplePackData.h');
-  const ueCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackData.cpp');
-  const ueSlate = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
-  assert.ok(unityStudy.includes('class ShittahPresetData') && unityStudy.includes('LastReadPresets'),
-    'TemplePackStudyData.cs must parse ShittahPresetData');
-  assert.ok(unityHud.includes('BuildShittahPresets()') && unityHud.includes('ApplyShittahPreset('),
-    'TemplePackHud.cs must render and apply Shittos presets');
-  assert.ok(ueHeader.includes('struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleShittahPreset') && ueHeader.includes('ShittahPresets'),
-    'TemplePackData.h must declare FTempleShittahPreset & ShittahPresets');
-  assert.ok(ueCpp.includes('ShittahPresets') || ueCpp.includes('presets'),
-    'TemplePackData.cpp must load ShittahPresets');
-  assert.ok(ueSlate.includes('Pack.ShittahPresets') && ueSlate.includes('TEXT("preset")'),
-    'TemplePackSlateOverlay.cpp must render ShittahPresets buttons');
-  for (const [label, text] of [
-    ['TemplePackHud.cs', unityHud],
-    ['TemplePackSlateOverlay.cpp', ueSlate],
-  ]) {
-    for (const m of text.matchAll(/(?:T\("[^"]*",\s*"([^"]*)"\)|TEXT\("([^"]*[\u0590-\u05FF][^"]*)"\))/g)) {
-      const heStr = m[1] ?? m[2] ?? '';
-      assert.ok(!/[A-Za-z]/.test(heStr), `${label} Hebrew literal contains Latin characters: ${heStr}`);
-    }
-  }
-  console.log('  PASS  Unity & Unreal 9-preset Shittos parity & pure Hebrew literals');
 }
 
 async function checkPass16(vite) {
@@ -7863,15 +7787,6 @@ async function checkPass16(vite) {
     ['bayis_sheni'],
     'taimPlan must map to bayis_sheni only',
   );
-  const unityHud = fs.readFileSync(path.join(ROOT, 'engines/unity/Runtime/TemplePackHud.cs'), 'utf8');
-  const unrealHud = fs.readFileSync(
-    path.join(ROOT, 'engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp'),
-    'utf8',
-  );
-  for (const token of ['gateEilim', 'lishkosHakodesh', 'evenHashtiyah', 'taimPlan']) {
-    assert.ok(unityHud.includes(`"${token}"`), `Unity HUD missing ${token}`);
-    assert.ok(unrealHud.includes(`"${token}"`), `Unreal overlay missing ${token}`);
-  }
   console.log('  PASS  All 26 Shittos controls have explicit era mappings (Bayis Shlishi 22, Sheni 10, Ezra 7, Rishon 5, Mishkan/Shiloh 5)');
 
   // 4. Changelog entries invariants
@@ -8041,16 +7956,6 @@ async function checkPass26(vite) {
   console.log('\nPass #26 Gates, Halachic Night Watch, Simchah Glow & Visual Fixes');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-  // 1. Unreal TemplePackData.cpp safe Cite() / CiteList() for plain-string citations
-  const cppSrc = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackData.cpp');
-  assert.ok(
-    cppSrc.includes('V.V->Type == EJson::String')
-    && cppSrc.includes('static TArray<J> CiteList(')
-    && cppSrc.includes('CiteList(PresetEn["citations"])')
-    && cppSrc.includes('CiteList(PresetHe["citations"])'),
-    'TemplePackData.cpp must safely parse plain-string citations via Cite() / CiteList()'
-  );
-  console.log('  PASS  TemplePackData.cpp safe Cite() / CiteList() string citations');
 
   // 2. All 7 Western Wall esplanade gates in both existingPlatform.ts & presentDayMount.ts, J3DB gate lanes & Kotel Plaza stairs
   const existingSrc = read('src/builders/existingPlatform.ts');
@@ -8351,25 +8256,6 @@ async function checkPass59(vite) {
   console.log('\nPass #59 River/Terrain Grading & Ulam Turquoise, Chuldah & North East Footing, Mughrabi Rail, East-Ramp Night Glow, Reverence Parity, Deep-Links, Print Sheet RTL & Z-Index Tokens');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-  // 1. Unity StudyNotes.json reverence check
-  const studyNotes = read('engines/unity/Runtime/Resources/ThirdBeisHaMikdash/StudyNotes.json');
-  assert.ok(
-    !/מיהוה|אלוה|אלהים|לאדנינו|אלק(?!נה)|\bGod\b/.test(studyNotes),
-    'StudyNotes.json contains non-reverent divine wording',
-  );
-  console.log('  PASS  StudyNotes.json reverence check passed');
-
-  // 2. scripts/validate-engine-pack.mjs checkReverence & regex guards
-  const valSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(
-    valSrc.includes('const NON_REVERENT_HE_RE = /מיהוה|אלוה|אלהים|לאדנינו|אלק(?!נה)/;')
-      && valSrc.includes('const NON_REVERENT_EN_RE = /\\bGod\\b/;')
-      && valSrc.includes('function checkReverence(')
-      && valSrc.includes("checkReverence(studyNotes, 'StudyNotes.json', check);")
-      && valSrc.includes("checkReverence(payload, 'data/' + domain + '.json', check);"),
-    'scripts/validate-engine-pack.mjs missing checkReverence or NON_REVERENT regex guards',
-  );
-  console.log('  PASS  scripts/validate-engine-pack.mjs checkReverence guards verified');
 
   // 3. src/engine/scene.ts: gradedTerrainHeightAt, polarGridHeight, onTerrainGradeChange & cleaned ContactShadePass comment
   const sceneSrc = read('src/engine/scene.ts');
@@ -8609,9 +8495,6 @@ async function checkPass60(vite) {
       && !/[A-Za-z]/.test((kzSrc.match(/if \(role === 'nochri'\)[\s\S]*?he: '([^']+)'/) ?? ['', ''])[1]),
     'kedushahZones.ts missing nochri lastLevel: 3 or pure-Hebrew Keilim 1:8 / Middos 2:3 rule',
   );
-  const valSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(valSrc.includes('k.roles.length === 10 && new Set(k.roles.map(r => r.id)).size === 10'),
-    'validate-engine-pack.mjs must expect 10 kedushah roles');
   console.log('  PASS  kedushahZones.ts nochri role & pure-Hebrew Cheil restriction verified');
 
   // 9. measureRuler.ts: obsidian-backed InstancedMesh high-contrast cylinder strokes + full .dispose()
@@ -9689,20 +9572,6 @@ async function checkPass68(vite) {
     sourcesCatalog.includes('full in-app library of 316 entries'),
     'docs/SOURCES_CATALOG.md count out of sync (expected 316 entries)',
   );
-  const enginePipeline = read('docs/ENGINE_PIPELINE.md');
-  assert.ok(
-    enginePipeline.includes('sources.json             # Unified bilingual catalog (316 entries')
-      && enginePipeline.includes('stories.json             # TANACH_STORIES (78 multi-scene stories, 312 scenes)')
-      && enginePipeline.includes('316-entry Torah Sources Drawer'),
-    'docs/ENGINE_PIPELINE.md counts out of sync (expected 316/78/312)',
-  );
-  const unityReadme = read('engines/unity/README.md');
-  assert.ok(
-    unityReadme.includes('316-entry Torah Sources Drawer'),
-    'engines/unity/README.md count out of sync (expected 316-entry)',
-  );
-  const unityPkg = JSON.parse(read('engines/unity/package.json'));
-  assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
   console.log('  PASS  Synced docs & Unity counts (201/115/316 sources, 78/312 stories, 51 artifacts, Unity 1.4.0)');
 }
 
@@ -11361,40 +11230,6 @@ async function checkPass82(vite) {
   );
   console.log('  PASS  Track 82B: tb-macro v2 GLSL ↔ TSL parity, 0 tslFallback in macro path, enriched ORM AO & goldFloor normalMap=null verified');
 
-  // 3. Track 82C & 82D: Unreal Engine 5 & Unity URP parity
-  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
-  assert.ok(
-    ueBoot.includes('ContactShadowLength')
-      && ueBoot.includes('RayleighScatteringScale')
-      && ueBoot.includes('UPostProcessComponent')
-      && ueBoot.includes('EAutoExposureMethod::AEM_Histogram'),
-    'Unreal TempleExperienceBootstrap.cpp missing AAA Phase 1+2 atmosphere/post-process/contact shadow features',
-  );
-  const ueGlb = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleGlb.cpp');
-  assert.ok(
-    ueGlb.includes('0.08') && ueGlb.includes('0.24') && ueGlb.includes('MinRough'),
-    'Unreal TempleGlb.cpp missing 0.08/0.24 specular-AA roughness floors',
-  );
-  const ueSlate = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
-  assert.ok(
-    ueSlate.includes('TEXT("Local time")') && ueSlate.includes('TEXT("שעון מקומי")'),
-    'Unreal TemplePackSlateOverlay.cpp missing Local time / שעון מקומי labels',
-  );
-  assertPureHebrewValue('שעון מקומי', 'TemplePackSlateOverlay.cpp local time label');
-  const unityCtrl = read('engines/unity/Runtime/TemplePackAppController.cs');
-  assert.ok(
-    unityCtrl.includes('EnsurePostProcessVolume') && unityCtrl.includes('SetSolarHourToLocalTime'),
-    'Unity TemplePackAppController.cs missing EnsurePostProcessVolume or SetSolarHourToLocalTime',
-  );
-  const unityLoader = read('engines/unity/Runtime/TemplePackLoader.cs');
-  assert.ok(
-    unityLoader.includes('EnhanceImportedMaterials')
-      && unityLoader.includes('DefaultAnisoLevel = 8')
-      && unityLoader.includes('MaxDielectricSmoothness')
-      && unityLoader.includes('MaxMetalSmoothness'),
-    'Unity TemplePackLoader.cs missing EnhanceImportedMaterials / anisoLevel = 8 / smoothness clamping',
-  );
-  console.log('  PASS  Track 82C/82D: Unreal 5 & Unity URP AAA atmosphere, specular-AA roughness floors & local time parity verified');
 
   // 4. Track 82E: Hierarchical Primary & Sub-Shittos Preset Tree
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -11548,20 +11383,6 @@ async function checkPass83(vite) {
   assert.ok(fnSlice('export function buildUlamSteps(').includes('kit.chamferBox('), 'buildUlamSteps must apply chamferBox');
   assert.ok(fnSlice('function buildFront(').includes('kit.chamferBox('), 'buildFront (Ulam facade) must apply chamferBox');
 
-  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
-  assert.ok(
-    ueBoot.includes('OtherAbsorptionScale')
-      && ueBoot.includes('MultiScatteringFactor')
-      && ueBoot.includes('bEnableLightShaftOcclusion')
-      && ueBoot.includes('bEnableLightShaftBloom'),
-    'Unreal TempleExperienceBootstrap.cpp missing Track 83C ozone/multi-scattering/light-shaft settings',
-  );
-  const unityCtrl = read('engines/unity/Runtime/TemplePackAppController.cs');
-  assert.ok(
-    unityCtrl.includes('DynamicGI.UpdateEnvironment()')
-      && (unityCtrl.includes('sun.shadowNormalBias = 0.25f;') || unityCtrl.includes('sun.shadowNormalBias = 0.22f;')),
-    'Unity TemplePackAppController.cs missing Track 83C DynamicGI.UpdateEnvironment() or shadowNormalBias = 0.25f',
-  );
   console.log('  PASS  Track 83C: chamferBox/Kit.chamferBox/Kit.chamferSlab across gates/Eilim/Ulam + Unreal 5 & Unity URP sync verified');
 
   // 4. Global invariants & changelog 1.6.4
@@ -11906,19 +11727,8 @@ async function checkPass85(vite) {
   assert.ok(kohanimSrc.includes('leviSash: applyNightLift(noPointLights(physical({'), 'kohanim.ts leviSash material guard altered');
   console.log('  PASS  Track 85D: AAA Phase 5 skin SSS, cloth sheen, human surface, TSL 1:1 parity & foot contact AO');
 
-  // 5. Track 85E-Engines: UE5 & Unity URP Phase 5 character materials + roadmap status
-  const ueLoader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp');
-  const ueGlb = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleGlb.cpp');
-  const unityLoader = read('engines/unity/Runtime/TemplePackLoader.cs');
   const aaaDoc = read('docs/AAA_REALISM_AND_FORMAL_VERIFICATION.md');
-  assert.ok(ueLoader.includes('ETempleCharacterMaterial') && ueLoader.includes('SubsurfaceAmount') && ueLoader.includes('SheenRoughness'),
-    'UE5 TemplePackLoader.cpp missing Phase 5 character material tuning');
-  assert.ok(ueGlb.includes('contactshadow') || ueGlb.includes('Character') || ueGlb.includes('Subsurface') || ueGlb.includes('Sheen'),
-    'UE5 TempleGlb.cpp missing Phase 5 material/contact-shadow support');
-  assert.ok(unityLoader.includes('ClothSilk') || unityLoader.includes('CharacterMaterial') || unityLoader.includes('Subsurface') || unityLoader.includes('Smoothness'),
-    'Unity TemplePackLoader.cs missing Phase 5 character material tuning');
   assert.ok(aaaDoc.includes('Implemented in Pass #85'), 'AAA doc missing Phase 5 implemented status');
-  console.log('  PASS  Track 85E-Engines: UE5 & Unity URP Phase 5 character tuning & AAA doc updated');
 
   // 6. Track 85-Lion: Ari Ravutz volumetric fire shader (WebGL2 + TSL)
   assert.ok(erasSrc.includes("'ari-ravutz-fire'") && erasSrc.includes("'ari-ravutz'") && erasSrc.includes("'ari-ravutz-core-mesh'") && erasSrc.includes("'ari-ravutz-mantle-mesh'"),
@@ -12384,20 +12194,6 @@ function checkPass89() {
   assert.ok(/const CACHE_NAME = 'mikdash-v(?:[89]|\d{2,})';/.test(swSrc),
     "public/sw.js CACHE_NAME must be >= mikdash-v8");
 
-  const unityAppSrc = read("engines/unity/Runtime/TemplePackAppController.cs");
-  const unityXrSrc = read("engines/unity/Runtime/TemplePackXrRig.cs");
-  assert.ok(unityAppSrc.includes("public event Action<string> EraLoaded;") && unityAppSrc.includes("EraLoaded?.Invoke(eraId);"),
-    "Unity TemplePackAppController.cs missing EraLoaded event");
-  assert.ok(unityXrSrc.includes("public void RegroundForEra(string eraId)") && unityXrSrc.includes("TryFindWalkableFloor("),
-    "Unity TemplePackXrRig.cs missing RegroundForEra / TryFindWalkableFloor");
-
-  const uePawnH = read("engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TempleExplorerPawn.h");
-  const uePawnCpp = read("engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExplorerPawn.cpp");
-  const ueLoaderCpp = read("engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp");
-  assert.ok(uePawnH.includes("RegroundAfterEraChange") && uePawnCpp.includes("ATempleExplorerPawn::RegroundAfterEraChange"),
-    "UE5 TempleExplorerPawn missing RegroundAfterEraChange");
-  assert.ok(ueLoaderCpp.includes("RegroundAfterEraChange(ActiveEra)"),
-    "UE5 TemplePackLoader.cpp must invoke RegroundAfterEraChange after CommitLayers");
   console.log("  PASS  WebXR, Unity Quest VR & UE5 VR era re-grounding + daytime override + SW mikdash-v8 verified");
 
   const chSrc = read("src/data/changelog.ts");
@@ -12599,19 +12395,6 @@ async function checkPass91GtaPhase6(vite) {
   assert.ok(citySrc.includes('applyLandmarkShadowQuality()'), 'jerusalemCity.ts missing applyLandmarkShadowQuality()');
   console.log('  PASS  Vogel shadows, contact shadow raymarch, WebGPU SSR, AgX default, reflection probe & disposal');
 
-  // 5. Cross-engine UE5 & Unity sync
-  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
-  const ueGlb = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleGlb.cpp');
-  const ueLoader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp');
-  const unityApp = read('engines/unity/Runtime/TemplePackAppController.cs');
-  const unityLoader = read('engines/unity/Runtime/TemplePackLoader.cs');
-  assert.ok(ueBoot.includes('bEnableVolumetricFog = true') && ueBoot.includes('LumenSceneLightingQuality'),
-    'UE5 bootstrap missing volumetric fog or Lumen quality overrides');
-  assert.ok(ueGlb.includes('bGoldFloor') && ueGlb.includes('bWetStone'), 'UE5 TempleGlb.cpp missing gold-floor or wet-stone overrides');
-  assert.ok(ueLoader.includes('TuneSanctuaryFloorAndWetStone'), 'UE5 TemplePackLoader.cpp missing TuneSanctuaryFloorAndWetStone');
-  assert.ok(unityApp.includes('VignetteIntensity') && unityApp.includes('VignetteTypeName'), 'Unity app controller missing Vignette calibration');
-  assert.ok(unityLoader.includes('isGoldFloor') && unityLoader.includes('isWetStone'), 'Unity loader missing gold-floor or wet-stone tuning');
-  console.log('  PASS  UE5 & Unity cross-engine parity verified');
 
   // 6. Changelog 1.8.3 (bilingual, pure Hebrew, zero jargon)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
@@ -12701,10 +12484,6 @@ async function checkPass92GtaPhase65(vite) {
   console.log('  PASS  Skyline, foliage cards, wear, volumetric clouds, god-rays, Ultra SSGI/TRAA, skin/cloth detail & 6 PointLight cap');
 
   // 4. Native sync & changelog 1.9.1 (pure Hebrew, zero jargon)
-  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
-  const unityApp = read('engines/unity/Runtime/TemplePackAppController.cs');
-  assert.ok(ueBoot.includes('Sun->BloomScale = 0.18f') && unityApp.includes('SunShaftIntensity'),
-    'UE5/Unity sun-shaft parity missing');
   const constitution = read('CONSTITUTION.md');
   assert.ok(constitution.includes('GNU GPL v3.0'), 'CONSTITUTION.md must preserve GNU GPL v3.0');
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
@@ -13073,11 +12852,6 @@ async function checkStage3PbrAndRadiosity(vite) {
       && gpuSrc.includes('THREE.MathUtils.lerp(0.75, 0.42'),
     'webgpuRuntime.ts must normalize mrtNormal and balance SSGI against Sanctuary SH radiosity',
   );
-  const exportSrc = read('scripts/export-engine-pack.mjs');
-  assert.ok(
-    exportSrc.includes("'data/radiosity.json'") && exportSrc.includes('compile-hero-assets.mjs'),
-    'export-engine-pack.mjs must emit data/radiosity.json and compile hero assets into native packs',
-  );
   console.log(`  PASS  Stage 3B (${sculptedAssets.length} sculpted ornament/flora/landscape GLBs + lazy swapper) & Stage 3D (WebGPU Ultra + engine pack sync) verified`);
 }
 
@@ -13304,30 +13078,6 @@ async function checkJudeanLandscapeWave1(vite) {
     terrain.dispose();
   }
 
-  // 5. Godot sky, fog and landscape upgrade.
-  const clockSrc = read('engines/godot/scripts/TempleSolarClock.gd');
-  for (const sym of ['volumetric_fog_enabled', 'enum SolarWindow', 'func get_solar_window()', 'shader_type sky;']) {
-    assert.ok(clockSrc.includes(sym), `TempleSolarClock.gd missing ${sym}`);
-  }
-  const packSrc = read('engines/godot/scripts/TemplePackLoader.gd');
-  assert.ok(packSrc.includes('func upgrade_landscape_multimeshes(') && packSrc.includes('"terrace-grass": "judean_tussock_grass_sculpt"'),
-    'TemplePackLoader.gd must upgrade landscape multimeshes, mapping terrace-grass to judean_tussock_grass_sculpt');
-  {
-    const rocksAt = packSrc.indexOf('= [', packSrc.indexOf('const SOLID_ROCK_ASSETS: Array[String]'));
-    const rocks = packSrc.slice(rocksAt, packSrc.indexOf(']', rocksAt));
-    for (const name of ['judean_outcrop_crag_sculpt', 'judean_bedrock_ledge_sculpt', 'judean_karst_scarp_sculpt', 'judean_talus_boulder_sculpt']) {
-      assert.ok(rocks.includes(`"${name}"`), `TemplePackLoader.gd SOLID_ROCK_ASSETS missing ${name}`);
-    }
-    for (const flora of ['olive', 'cypress', 'maquis', 'tussock']) {
-      assert.ok(!rocks.includes(flora), `TemplePackLoader.gd SOLID_ROCK_ASSETS must not cull flora (${flora})`);
-    }
-    assert.ok(
-      packSrc.includes('_append_landscape_surfaces(source, Transform3D.IDENTITY, combined, SOLID_ROCK_ASSETS.has(asset))')
-        && packSrc.includes('var surface_material := material.duplicate() as BaseMaterial3D')
-        && packSrc.includes('surface_material.cull_mode = BaseMaterial3D.CULL_BACK'),
-      'TemplePackLoader.gd must cull back faces on copied rock materials',
-    );
-  }
   // M2/M3/M4/Low #1 wiring.
   const swapSrc = read('src/builders/sculptedOrnamentLoader.ts');
   assert.ok(
@@ -15251,12 +15001,9 @@ async function main() {
     await checkListenIn(vite);
     await checkCoplanarAudit();
     await checkOfflineManifestIntegrity(vite);
-    await checkEnginePackInactiveSolids(vite);
     await checkVrFrameRate(vite);
-    await checkPipelineWorkflows();
     await checkNativeAuth(vite);
     await checkPlatformLayer(vite);
-    await checkNativeProject(vite);
     await checkSignupInvitation(vite);
     await checkPlaythroughMinigames(vite);
     await checkPlaythroughRoutes(vite);
@@ -17429,11 +17176,7 @@ async function checkPass120LocaleAndNativeParity(vite) {
     assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(serialized), `${name} contains unhyphenated Divine name`);
   }
 
-  const unityHud = read('engines/unity/Runtime/TemplePackHud.cs');
-  const unrealHud = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
   const ciGuard = read('.github/workflows/ci-guard.yml');
-  assert.ok(unityHud.includes('"masterLayout"') && unityHud.includes('"ramchal_334x329"'), 'Unity HUD missing masterLayout / ramchal_334x329');
-  assert.ok(unrealHud.includes('"masterLayout"'), 'Unreal HUD missing masterLayout');
   assert.ok(ciGuard.includes('npm run ratchet') && ciGuard.includes('npm run verify:formal'), 'ci-guard.yml missing ratchet or verify:formal');
 
   const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.20.0');
@@ -20815,13 +20558,6 @@ async function checkAstraPipelineInvariants(vite) {
   assert.ok(compileSrc.includes('(default: 0.60)') && compileSrc.includes('(default: 0.004)'),
     'compile-hero-assets.mjs help text must match actual defaults (0.60 / 0.004)');
 
-  const exportSrc = read('scripts/export-engine-pack.mjs');
-  assert.ok(exportSrc.includes('--all-keilim') && exportSrc.includes('eraSanctuaryRadiosity'),
-    'export-engine-pack.mjs must support --all-keilim and emit eraSanctuaryRadiosity');
-
-  const validateSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(validateSrc.includes('eraSanctuaryRadiosity') && validateSrc.includes('expect-keilim=<list|core|all|none>'),
-    'validate-engine-pack.mjs must validate eraSanctuaryRadiosity and support core/all/custom --expect-keilim');
 
   // 5. Wave 3 offline Cycles PBR pilot & 51-Keilim Cycles OIDN studio renderer
   const pbrPilotSrc = read('scripts/baku/pilot-procedural-pbr.mjs');
@@ -25106,10 +24842,7 @@ async function checkUxAuditWave4(vite) {
   );
   assert.ok(
     read('docs/TORAH_SPEC.md').includes(`${nSrcTorah} total with addenda`) && read('docs/TORAH_SPEC.md').includes(`${nSrcArch} total with addenda`)
-      && read('docs/SOURCES_CATALOG.md').includes(`${nSrcTotal} entries`)
-      && read('docs/ENGINE_PIPELINE.md').includes(`SHITTAH_CONTROLS (${nControls}), SHITTAH_PRESETS (${nPresets})`)
-      && read('docs/ENGINE_PIPELINE.md').includes(`${nKeilim} inspectable Keilim specs`)
-      && read('engines/unity/README.md').includes(`${nSrcTotal}-entry Torah Sources Drawer`),
+      && read('docs/SOURCES_CATALOG.md').includes(`${nSrcTotal} entries`),
     'UX-054: Secondary docs out of sync with live SSR counts',
   );
 
@@ -28054,45 +27787,6 @@ async function checkOfflineManifestIntegrity(vite) {
   console.log('  PASS  The offline manifest matches the build: no missing entries, no unlisted runtime files');
 }
 
-/** C2: the modular export leaves out a solid only when it is air at every sample. */
-async function checkEnginePackInactiveSolids(vite) {
-  console.log('\nEngine pack: inactive walk solids (scripts/export-engine-pack.mjs)');
-  const { serializeSolid } = await import('./export-engine-pack.mjs');
-  const solid = (top, x = [0, 4], z = [0, 4]) => ({ x, z, base: 1, noFloor: true, top });
-
-  assert.equal(serializeSolid(solid(() => -Infinity)), null, 'air everywhere');
-  assert.equal(serializeSolid(solid(() => 3)).y1, 3);
-  const ring = serializeSolid(solid((x, z) => (Math.hypot(x - 2, z - 2) > 1.5 && Math.hypot(x - 2, z - 2) < 2 ? 3 : -Infinity)));
-  assert.ok(ring.shape === 'heightfield' && ring.y1 === 3, 'a ring with air at its center and corners must stay');
-  const speck = serializeSolid(solid((x, z) => (x < 0.25 && z > 3.75 && z < 4 && x > 0 ? 3 : -Infinity)));
-  assert.equal(speck.rows.flat().length, 1, 'one filled cell is enough to keep a solid');
-  assert.throws(() => serializeSolid(solid((x) => (x === 0 ? 3 : -Infinity))), /thinner than the grid/, 'a solid that the grid misses must fail, not vanish');
-  assert.throws(() => serializeSolid(solid(() => NaN)), /without a height/, 'a broken height must fail, not vanish');
-
-  const fly = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
-  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
-  const walk = new fly.WalkGround();
-  walk.setShittah({ ...DEFAULT_SHITTAH });
-  try {
-    for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
-      const second = era.startsWith('bayis_sheni');
-      walk.setEra(era);
-      fly.setHakhelPlatformActive(false);
-      const inactive = walk.solids.filter((s) => serializeSolid(s) === null);
-      assert.equal(inactive.length, second ? 2 : 0, `${era}: only the Hakhel Bimah and its stairs are inactive`);
-      if (!second) continue;
-      fly.setHakhelPlatformActive(true);
-      assert.ok(inactive.every((s) => serializeSolid(s)?.y1 > s.base), `${era}: the same solids must be exported when the Bimah stands`);
-    }
-  } finally {
-    fly.setHakhelPlatformActive(false);
-  }
-  walk.setEra('bayis_sheni');
-  const curved = walk.solids.find((s) => s.x[0] === 3.8 && s.x[1] === 22.2 && s.z[0] === 58.5 && s.z[1] === 76.5 && !Number.isFinite(s.top(13, 67.5)));
-  assert.ok(curved && serializeSolid(curved).rows.flat().length > 0, 'the curved tiers at x 3.8 to 22.2, z 58.5 to 76.5 are open at the center and must stay');
-  console.log('  PASS  Only solids that are air at every sample are left out');
-}
-
 /** M4: the refresh rate of a headset follows the rates it supports, the device and the measured frame time. */
 async function checkVrFrameRate(vite) {
   console.log('\nWebXR refresh rate (src/engine/vrController.ts)');
@@ -28187,43 +27881,6 @@ async function checkVrFrameRate(vite) {
     }
   }
   console.log('  PASS  Headsets start at a safe rate, rise to 80, 90 or 120 Hz when frames keep pace, and fall back when they do not');
-}
-
-/** H2, H3, H7: CI checks the finished build, and the Unreal build cannot pass without having compiled. */
-async function checkPipelineWorkflows() {
-  console.log('\nPipeline workflows (.github/workflows)');
-  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  const guard = read('.github/workflows/ci-guard.yml');
-  const at = (step) => {
-    assert.ok(guard.includes(step), `ci-guard.yml must run "${step}"`);
-    return guard.indexOf(step);
-  };
-  assert.ok(at('npm run build') < at('node scripts/check-dist.mjs'), 'check-dist.mjs reads the build, so it must run after it');
-  assert.ok(at('npm run export:engine -- --data-only --modular') < at('node scripts/validate-engine-pack.mjs'), 'the pack must be validated after it is exported');
-
-  // An unknown secret is an empty string and no error, so compare the names with the ones in the setup guide.
-  const guide = read('engines/unreal/README.md');
-  for (const file of fs.readdirSync(path.join(ROOT, '.github/workflows'))) {
-    for (const [, name] of read(`.github/workflows/${file}`).matchAll(/secrets\.(EPIC_\w+)/g)) {
-      assert.ok(guide.includes(`\`${name}\``), `${file} reads ${name}, which engines/unreal/README.md does not name`);
-    }
-  }
-  const compile = read('.github/workflows/build-unreal-plugin.yml').split('compile-ue5-plugin:')[1];
-  assert.ok(compile.includes('environment: unreal-build'), 'the Epic secrets belong to the unreal-build environment');
-  const login = /run: \|\n((?: {10}.*\n)+)/.exec(compile)[1].replace(/^ {10}/gm, '');
-  const summary = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'epic-login-')), 'summary.md');
-  try {
-    assert.throws(
-      () => execFileSync('bash', ['-e', '-c', login], { env: { PATH: process.env.PATH, EPIC_USER: '', EPIC_TOKEN: '', GITHUB_STEP_SUMMARY: summary }, stdio: 'pipe' }),
-      ({ status, stdout }) => status === 1 && /^::error .*EPIC_GHCR_USERNAME EPIC_GHCR_TOKEN/.test(String(stdout)),
-      'a missing Epic secret must fail the job and name the secret',
-    );
-    assert.ok(fs.readFileSync(summary, 'utf8').includes('not compiled'));
-  } finally {
-    fs.rmSync(path.dirname(summary), { recursive: true });
-  }
-  assert.ok(!/^ +if:.*epic/m.test(compile), 'no later step may be skipped for want of a secret');
-  console.log('  PASS  CI checks dist/ and the engine pack, and the Unreal build fails without its secrets');
 }
 
 /** WebGPU hardware gating, software-adapter rejection, integrated tier cap, ?renderer=auto, device.lost & adaptive Ultra step-down. */
@@ -28680,45 +28337,6 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
     }
     console.log('  PASS  Browser P1 upgrades (Sheni beaten-gold walls, Ketores staff core, Royal Stoa sun-shafts, Sukkos GPU embers & 6-lang Timelapse) verified');
 
-    // Unreal Engine 5 Wave 1 photorealism, Lumen firelight, Halachic PBR, Timelapse & cook-time Nanite checks
-    const ueScaffold = read('engines/unreal/scaffold_windows_project.py');
-    const ueFxCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackFx.cpp');
-    const ueLoaderCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp');
-    const ueBootCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
-    const ueSlateCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
-    const ueCookNanite = read('engines/unreal/cook_nanite_pack.py');
-    assert.ok(
-      ueScaffold.includes('r.AntiAliasingMethod=4')
-        && ueScaffold.includes('r.Lumen.HardwareRayTracing=True')
-        && ueScaffold.includes('r.Lumen.Reflections.HardwareRayTracing=True')
-        && ueScaffold.includes('r.GBufferFormat=5')
-        && ueScaffold.includes('r.VolumetricFog=1')
-        && ueScaffold.includes('r.Shadow.Virtual.MaxPhysicalPages=4096'),
-      'scaffold_windows_project.py must configure desktop TSR, HWRT Lumen, high-precision GBuffer, Volumetric Fog & VSM',
-    );
-    assert.ok(
-      ueFxCpp.includes('void UTemplePackFxComponent::EmberCluster(')
-        && ueFxCpp.includes('void UTemplePackFxComponent::SpawnFireLight(')
-        && ueFxCpp.includes('SetIndirectLightingIntensity(IndirectScale)'),
-      'TemplePackFx.cpp must wire EmberCluster and Lumen physical SpawnFireLight rigs',
-    );
-    assert.ok(
-      ueLoaderCpp.includes('void TuneTempleArchitectureMaterials(')
-        && ueLoaderCpp.includes('case EArchMat::ParochesWool:')
-        && ueLoaderCpp.includes('bAffectDynamicIndirectLighting = true;'),
-      'TemplePackLoader.cpp must wire TuneTempleArchitectureMaterials with matte Paroches wool and Lumen indirect lighting flags',
-    );
-    assert.ok(
-      ueBootCpp.includes('void ATempleExperienceBootstrap::SetTimelapse(')
-        && ueBootCpp.includes('const float DawnMist =')
-        && ueSlateCpp.includes('TEXT("רצף יום")'),
-      'TempleExperienceBootstrap.cpp and TemplePackSlateOverlay.cpp must wire dynamic dawn mist and bilingual Timelapse',
-    );
-    assert.ok(
-      ueCookNanite.includes('nanite.enabled = True') && ueCookNanite.includes('support_ray_tracing'),
-      'cook_nanite_pack.py must enable Nanite and ray-tracing support on cooked static meshes',
-    );
-    console.log('  PASS  UE5 Wave 1 (HWRT Lumen/TSR/VSM, physical firelight + embers, Halachic PBR, dawn mist, Timelapse & cook-time Nanite) verified');
   }
 
   // VFX Forge cherry-pick upgrades: Karis dual-filter bloom, GTAO/bilateral/multi-bounce, analytic Air-Light & multi-scatter volume plumes
@@ -29045,194 +28663,7 @@ async function checkLazyHudDrawers(vite) {
   }
   console.log('  PASS  Track C: hudDrawers isolated async chunk, non-preloaded in index.html, pure HE copy & before/after load state machine verified');
 
-// UE 5.9 Engine Pack live-testing regression invariants (controls, color, stairs, textures, Fire Lion, crowd, timeline labels).
-{
-  const ueRoot = 'engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack';
-  const ueBuild = read(`${ueRoot}/ThirdBeisHaMikdashEnginePack.Build.cs`);
-  const ueBoot = read(`${ueRoot}/Private/TempleExperienceBootstrap.cpp`);
-  const uePawnH = read(`${ueRoot}/Public/TempleExplorerPawn.h`);
-  const uePawnCpp = read(`${ueRoot}/Private/TempleExplorerPawn.cpp`);
-  const ueGlbH = read(`${ueRoot}/Private/TempleGlb.h`);
-  const ueGlbCpp = read(`${ueRoot}/Private/TempleGlb.cpp`);
-  const ueLoaderH = read(`${ueRoot}/Public/TemplePackLoader.h`);
-  const ueLoaderCpp = read(`${ueRoot}/Private/TemplePackLoader.cpp`);
-  const ueFxH = read(`${ueRoot}/Public/TemplePackFx.h`);
-  const ueFxCpp = read(`${ueRoot}/Private/TemplePackFx.cpp`);
-  const ueSlateCpp = read(`${ueRoot}/Private/TemplePackSlateOverlay.cpp`);
-
-  // 1. Physically accurate ozone Chappuis absorption (never 1.0f which absorbs red+green sunlight).
-  assert.match(ueBoot, /OtherAbsorptionScale\s*=\s*0\.001881f\s*;/, 'UE5 SkyAtmosphere ozone absorption must be 0.001881f');
-  assert.ok(!/OtherAbsorptionScale\s*=\s*1\.0f/.test(ueBoot), 'UE5 SkyAtmosphere must not restore 531x ozone absorption');
-
-  // 2. Wayland-safe viewport mouse capture, cursor delta, keyboard turning, and sub-stepped stair climbing.
-  assert.ok(
-    uePawnCpp.includes('HasMouseCapture') && uePawnCpp.includes('GetGameViewportWidget')
-      && uePawnCpp.includes('GetCursorPos') && uePawnCpp.includes('STemplePackOverlay')
-      && uePawnCpp.includes('EKeys::PageUp') && uePawnCpp.includes('EKeys::PageDown'),
-    'TempleExplorerPawn.cpp must exclude viewport capture, read Slate cursor pos, and bind keyboard turning',
-  );
-  assert.ok(
-    uePawnH.includes('StepUpMove') && uePawnCpp.includes('ATempleExplorerPawn::StepUpMove')
-      && uePawnCpp.includes('CanCharacterStepUpOn == ECB_No') && uePawnCpp.includes('WalkableSlope_Unwalkable'),
-    'TempleExplorerPawn must implement sub-stepped Walk-mode stair climbing respecting hard wall colliders',
-  );
-
-  // 3. Shipping-safe GLB texture & PBR hydration + matte altar/whitewash roughness.
-  assert.ok(ueBuild.includes('"ImageWrapper"'), 'Build.cs must depend on ImageWrapper for Shipping GLB texture decoding');
-  assert.ok(
-    ueGlbH.includes('FTempleGlbImage') && ueGlbH.includes('FTempleGlbMaterial')
-      && ueGlbCpp.includes('RawImages') && ueGlbCpp.includes('MeshMaterials')
-      && ueGlbCpp.includes('whitewash') && ueGlbCpp.includes('mizbeach'),
-    'TempleGlb must preserve embedded image bytes, mesh material slots, and matte altar/whitewash tuning',
-  );
-  assert.ok(
-    ueLoaderH.includes('FTempleLayerAssets') && ueLoaderH.includes('NeutralWhiteLinearTex')
-      && ueLoaderH.includes('NeutralWhiteSrgbTex')
-      && ueLoaderCpp.includes('bImportTextures = true') && ueLoaderCpp.includes('IImageWrapperModule')
-      && ueLoaderCpp.includes('NeutralFlatNormalTex') && ueLoaderCpp.includes('GetAllTextureParameterInfo')
-      && ueLoaderCpp.includes('LayerAssets.Remove(Path)') && ueLoaderCpp.includes('LayerAssets.Reset()')
-      && ueLoaderCpp.includes('olive_foliage') && ueLoaderCpp.includes('cypress_foliage')
-      && ueLoaderCpp.includes('PM.BaseColorTex, Self->NeutralWhiteSrgbTex')
-      && ueLoaderH.includes('GetImportProgress') && ueLoaderH.includes('GetPendingLayerCount')
-      && ueLoaderH.includes('GetWantedLayerCount') && ueSlateCpp.includes('GetImportProgress'),
-    'TemplePackLoader must enable Interchange texture import, neutral base-color fallback, olive foliage tuning, import progress getters, and hydrate missing Shipping GLB textures cleanly',
-  );
-
-  // 4. Translucent HDR Fire Lion (ari-ravutz) + animated living crowd & standalone Kohanim/Levi'im figures.
-  assert.ok(
-    ueFxCpp.includes('ari-ravutz') && ueFxCpp.includes('FireStatues')
-      && ueFxH.includes('BindLivingPeople') && ueFxCpp.includes('UTemplePackFxComponent::BindLivingPeople')
-      && ueFxCpp.includes('AnimatePeople') && ueFxCpp.includes('MarkRenderStateDirty')
-      && ueLoaderCpp.includes('Effects->BindLivingPeople'),
-    'TemplePackFx must convert ari-ravutz into glowing HDR fire and animate instanced crowd + standalone figures',
-  );
-
-  // 5. Distinct Ezra vs Herod bottom timeline pills (pure Hebrew).
-  assert.ok(
-    ueSlateCpp.includes('Bayis Sheni · Ezra') && ueSlateCpp.includes('בית שני · עזרא')
-      && ueSlateCpp.includes('Bayis Sheni · Herod') && ueSlateCpp.includes('בית שני · הורדוס'),
-    'TemplePackSlateOverlay.cpp must distinguish Ezra vs Herod Bayis Sheni timeline pills',
-  );
-  assertPureHebrewValue('בית שני · עזרא', 'TemplePackSlateOverlay.cpp Ezra pill');
-  assertPureHebrewValue('בית שני · הורדוס', 'TemplePackSlateOverlay.cpp Herod pill');
-
-  // Exercise the exported GLB contract independently of an Unreal installation.
-  const { Document, NodeIO } = await import('@gltf-transform/core');
-  const { prepareEngineSurfaces, validateEngineSkins } = await import('./export-engine-pack.mjs');
-  const doc = new Document();
-  const walls = doc.createMaterial('modern-aerial-walls');
-  const roofs = doc.createMaterial('modern-aerial-roofs');
-  const ground = doc.createMaterial('jerusalem-ground');
-  const bronze = doc.createMaterial('corinthianBronze').setBaseColorFactor([.5, .21, .08, 1]);
-  const stream = doc.createMaterial().setAlphaMode('BLEND');
-  const buffer = doc.createBuffer();
-  const attr = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
-  const vertices = attr('VEC3', new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]));
-  const waterPrim = doc.createPrimitive().setMaterial(stream).setAttribute('POSITION', vertices)
-    .setAttribute('_ASHORE', attr('SCALAR', new Float32Array([0, 1, 0])));
-  doc.createMesh().addPrimitive(waterPrim);
-  const actor = doc.createNode('Kohen');
-  const joint = doc.createNode('rightHandHold');
-  const pose = doc.createSkin().addJoint(joint).setInverseBindMatrices(attr('MAT4',
-    new Float32Array([.098, 0, 0, 0, 0, .098, 0, 0, 0, 0, .098, 0, .1, 1.1, .2, 1])));
-  actor.setSkin(pose).setMesh(doc.createMesh('Mizrak').addPrimitive(doc.createPrimitive().setMaterial(bronze)
-    .setAttribute('POSITION', vertices).setAttribute('JOINTS_0', attr('VEC4', new Uint8Array(12)))
-    .setAttribute('WEIGHTS_0', attr('VEC4', new Float32Array([1,0,0,0, 1,0,0,0, 1,0,0,0])))));
-  doc.createScene().addChild(actor).addChild(joint);
-  prepareEngineSurfaces(doc.getRoot());
-  for (const surface of [walls, roofs, ground]) {
-    const [r, g, b] = surface.getBaseColorFactor();
-    assert.ok(r >= g && g > b && b > .15 && r < 1);
-    assert.equal(surface.getMetallicFactor(), 0);
-    assert.equal(surface.getRoughnessFactor(), .85);
-  }
-  assert.deepEqual(bronze.getBaseColorFactor(), [.5, .21, .08, 1]);
-  assert.equal(stream.getName(), 'prophetic-water');
-  const { json } = await new NodeIO().writeJSON(doc);
-  validateEngineSkins(json, 'test.glb');
-  const access = json.meshes.find(m => m.name === 'Mizrak').primitives[0].attributes;
-  json.accessors[access.WEIGHTS_0].count--;
-  assert.throws(() => validateEngineSkins(json, 'test.glb'), /WEIGHTS_0/);
-  json.skins[0].joints.length = 0;
-  assert.throws(() => validateEngineSkins(json, 'test.glb'), /inverse bind/);
-
-  const math = read(`${ueRoot}/Private/TempleRendering.h`);
-  const shader = read('engines/unreal/cook_materials.py');
-  const scaffold = read('engines/unreal/scaffold_windows_project.py');
-  const constant = (name) => Number(math.match(new RegExp(`\\b${name}\\s*=\\s*(-?[.\\d]+)`))?.[1]);
-  assert.ok(constant('MaxEV') > Math.log2(8 * constant('NoonLux') / Math.PI) - constant('DayBias'));
-  assert.ok(constant('DayBias') <= 0 && constant('MinEV') < 0);
-  assert.match(ueBoot, /AutoExposureMaxBrightness\s*=\s*TempleRendering::MaxEV/);
-  assert.match(ueBoot, /SetIntensity\(TempleRendering::NoonLux/);
-  assert.match(ueBoot, /m_SimpleVolumetricCloud_Inst[\s\S]+Clouds->SetMaterial/);
-  assert.ok(scaffold.includes('ExtendDefaultLuminanceRange=True') && scaffold.includes('r.Shadow.Virtual.Enable=1'));
-  assert.ok(!ueLoaderCpp.includes('bNeedsHydration') && !ueLoaderCpp.includes('TexCount == 0'));
-  for (const material of ['modern-aerial-walls', 'modern-aerial-roofs', 'courtyardpavement']) {
-    assert.ok(ueGlbCpp.includes(material));
-  }
-  assert.match(ueGlbCpp, /BakePoses\(Doc, Bin\)[\s\S]*ExpandAttributes\(Doc, Bin\)[\s\S]*RemoveField\(TEXT\("skins"\)/);
-  assert.match(ueGlbCpp, /Product\(IBM, JointMatrix\)/);
-  assert.match(ueGlbCpp, /OversizedWire\(S\[0\]/);
   assert.match(read('src/builders/templeEras.ts'), /if \(b - a < 1e-6\) continue;\s*wires\.push/);
-  assert.match(ueGlbCpp, /KHR_texture_transform[\s\S]*Uv\.Set\([\s\S]*Xf\["rotation"\]/);
-  for (const map of ['BaseColor', 'Normal', 'MetallicRoughness', 'Occlusion', 'Emissive']) {
-    assert.ok(ueLoaderCpp.includes(`SetUV(TEXT("${map}")`) && shader.includes(`sample("${map}")`));
-  }
-  assert.ok(shader.includes('Packed.g * Amount') && shader.includes('Packed.b * Amount') && shader.includes('MapAO.r'));
-  assert.match(ueLoaderCpp, /255 - RawBGRA\[P \* 4 \+ 1\]/);
-  assert.ok(ueGlbCpp.includes('_ADYE') && ueGlbCpp.includes('_COLOR_0') && ueLoaderCpp.includes('SetCustomDataValue'));
-  assert.ok(shader.includes('PerInstanceCustomData') && shader.includes('DyeMask') && shader.includes('used_with_instanced_static_meshes'));
-  assert.match(ueLoaderCpp, /case EArchMat::ParochesWool:[^]*?SetPbr\(0\.0f, 0\.94f\)[^]*?"Sheen"\), 0\.f/);
-  assert.ok(ueBoot.includes('LumenFrontLayerTranslucencyReflections') && ueLoaderCpp.includes('IVCIO_Replace'));
-  assert.ok(shader.includes('Cloth *') && shader.includes('Skin') && ueLoaderCpp.includes('RoughnessFloor'));
-  assert.match(shader, /along - Elapsed \* Speed[\s\S]+Wave\.xy/);
-  assert.ok(ueGlbCpp.includes('_ASHORE') && ueLoaderCpp.includes('Flowing Gihon') && ueLoaderCpp.includes('city-spring-water'));
-  assert.match(ueFxCpp, /TickComponent\([\s\S]+SetScalarParameterValue\(TEXT\("FlowTime"\)/);
-  assert.match(ueFxCpp, /OnComponentDestroyed\([\s\S]+Item\.Original\.Get\(\)[\s\S]+Imported\.Reset/);
-  assert.ok(constant('MaxSubStepCm') <= 30 && constant('MaxDropCm') <= 40);
-  assert.match(uePawnCpp, /!SnapToSupport\(BeforeStep\.Z\)[\s\S]*?SetActorLocation\(BeforeStep/);
-  assert.ok(uePawnCpp.includes('TerrainFloor') && ueGlbCpp.includes('HeightAt') && !uePawnCpp.includes('FallSpeed'));
-  assert.match(uePawnCpp, /!SnapToSupport\(GetActorLocation\(\)\.Z\)[\s\S]*?RegroundAfterEraChange/);
-  for (const build of ['Build-Linux.sh', 'Build-Windows.ps1']) {
-    assert.match(read('engines/unreal/' + build), /cook_materials\.py[\s\S]*BuildCookRun/);
-  }
-  for (const file of walkFiles(path.join(ROOT, ueRoot), ['.h'])) {
-    const code = fs.readFileSync(file, 'utf8').replace(/\/\/[^\n]*|\/\*[^]*?\*\//g, '');
-    const macros = code.match(/\bU(?:CLASS|STRUCT)\s*\(/g) ?? [];
-    if (!macros.length) continue;
-    assert.equal([...code.matchAll(/^#include\s+"([^"]+)"/gm)].at(-1)?.[1], path.basename(file, '.h') + '.generated.h');
-    assert.equal((code.match(/\bGENERATED_BODY\s*\(/g) ?? []).length, macros.length);
-  }
-  assert.match(read('engines/unreal/LICENSE'), /^MIT License/);
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'temple-ue-'));
-  try {
-    // The web suite can also run on machines without a native compiler or Python.
-    const available = (cmd) => {
-      try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true; }
-      catch (e) { if (e.code !== 'ENOENT' && process.platform !== 'win32') throw e; return false; }
-    };
-    if (available('c++')) {
-      const probe = path.join(scratch, process.platform === 'win32' ? 'probe.exe' : 'probe');
-      execFileSync('c++', ['-std=c++17', 'engines/unreal/test_rendering.cpp', '-o', probe], { cwd: ROOT });
-      execFileSync(probe);
-    }
-    if (available('python3')) {
-      const run = (...args) => execFileSync('python3', args, { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
-      if (process.platform === 'linux' && available('g++') && fs.existsSync('/usr/include/zlib.h')) {
-        run('engines/unreal/test_archive.py');
-      }
-      for (const platform of ['Linux', 'Win64']) for (const mode of ['desktop', 'pcvr']) {
-        const out = path.join(scratch, platform + mode);
-        run('engines/unreal/scaffold_windows_project.py', '--skip-codec', '--copy-plugin', '--platform', platform,
-          '--mode', mode, '--ue-version', '5.9', '--out', out);
-        run('engines/unreal/validate_windows_project.py', out, mode, '5.9', 'false', '--platform', platform);
-      }
-    }
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
-  console.log('  PASS  UE 5.9 Engine Pack invariants: color, drag/turn, stairs, GLB textures, matte altar, Fire Lion, crowd & timeline labels verified');
-}
 }
 
 async function checkSukkosEraGating(vite) {

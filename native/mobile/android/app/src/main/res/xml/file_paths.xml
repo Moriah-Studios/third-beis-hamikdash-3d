@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The one folder that the app hands files from. See exportFile() in MikdashNativePlugin.java. -->
-<paths>
-    <cache-path name="exports" path="exports/" />
-</paths>
