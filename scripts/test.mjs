@@ -29260,6 +29260,12 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
   assert.equal(SOURCE_INDEX_MAP.tzidkiyahu_escape_cave.citationCount, SOURCE_MAP.tzidkiyahu_escape_cave.citations.length);
   assert.equal(SOURCE_ENTRIES_HE.tzidkiyahu_escape_cave?.citations?.length, SOURCE_MAP.tzidkiyahu_escape_cave.citations.length);
   assert.equal(SOURCE_CERTAINTY.tzidkiyahu_escape_cave?.level, 'locked');
+  assert.match(SOURCE_CERTAINTY.tzidkiyahu_escape_cave.en.reason, /Melachim II 25:4–5.*Yirmiyahu 39:4–5.*52:7–8/,
+    'M-A: certainty.ts must cite Melachim II 25:5, Yirmiyahu 39:5 & 52:8 for Arvos Yericho');
+  assert.match(SOURCE_CERTAINTY.tzidkiyahu_escape_cave.he.reason, /מלכים ב׳ כ״ה, ד׳–ה׳.*ירמיהו ל״ט, ד׳–ה׳.*נ״ב, ז׳–ח׳/,
+    'M-A: certainty.ts HE must cite Melachim II 25:5, Yirmiyahu 39:5 & 52:8 for Arvos Yericho');
+  assert.doesNotMatch(JSON.stringify(STORY_COMMENTARIES.tzidkiyahu_escape), /teshuvah|תשובה/i,
+    'M-A: R. Yosef Kara commentary must not attribute an editorial teshuvah reflection to his text');
   assert.match(SOURCE_MAP.tzidkiyahu_escape_cave.summary, /Chizkiyahu/i, 'Source card must distinguish from Chizkiyahu’s Tunnel');
   assert.match(SOURCE_MAP.tzidkiyahu_escape_cave.summary, /Archaeological Context/i, 'Source card must label northern quarry under Archaeological Context');
   assert.match(SOURCE_MAP.tzidkiyahu_escape_cave.summary, /multiple periods/i, 'Source card must acknowledge multiple periods of quarry use');
@@ -29371,60 +29377,111 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
       }
     }
 
-    // 3b. H3 Scene 2 (Sha'ar Bein HaChomosayim integrated with RISHON_WALLS[0] + exact actor/brazier/tree grounding)
-    stage.group.matrix.identity();
-    stage.group.updateMatrixWorld(true);
-    stage.setScene('tzidkiyahu_two_walls_gate', (x, z, y = 0) => ground.stand(x, z, y) ?? [x, 0, z]);
-    const walkwayMesh = stage.group.getObjectByName('Sha’ar Bein HaChomosayim paved walkway');
-    const gardenGroup = stage.group.getObjectByName('Gan HaMelech terraced grove');
-    assert.ok(walkwayMesh && walkwayMesh.isMesh, 'Scene 2 missing continuous sloped walkway mesh');
-    assert.ok(gardenGroup && Array.isArray(gardenGroup.userData.ganTrees) && gardenGroup.userData.ganTrees.length >= 7, 'Scene 2 missing Gan HaMelech trees');
-    for (const scale of AMAH_SCALES) {
-      stage.group.matrix.copy(placed(scale));
+    // 3b. H-A & M-C Scene 2 (Sha'ar Bein HaChomosayim integrated cleanly along tower-free RISHON_WALLS[0] span,
+    // verified against REAL built jerusalemCity First Temple walls/towers + 360-deg level brazier plinth grounding!)
+    const { buildJerusalemCity } = await vite.ssrLoadModule('/src/builders/jerusalemCity.ts');
+    const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+    const savedDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const pen2 = new Proxy({}, {
+      get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+        ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+        : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })),
+      set: () => true,
+    });
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 1, height: 1, getContext: () => pen2 }) } });
+    const cityMats = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 1 } }, 'low');
+    const cityCtrl = buildJerusalemCity(cityMats, {});
+    cityCtrl.setEra('bayis_rishon');
+    cityCtrl.group.updateMatrixWorld(true);
+    const cityMeshes = [];
+    cityCtrl.group.traverse((o) => { if (o.isMesh && o.visible) cityMeshes.push(o); });
+    const dirs8 = Array.from({ length: 8 }, (_, k) => new T.Vector3(Math.cos((k * Math.PI) / 4), 0, Math.sin((k * Math.PI) / 4)));
+
+    try {
+      stage.group.matrix.identity();
       stage.group.updateMatrixWorld(true);
-      for (const sec of [0, 5, 11]) {
-        stage.update(sec, sec);
+      stage.setScene('tzidkiyahu_two_walls_gate', (x, z, y = 0) => ground.stand(x, z, y) ?? [x, 0, z]);
+      const walkwayMesh = stage.group.getObjectByName('Sha’ar Bein HaChomosayim paved walkway');
+      const gateMasonry2 = stage.group.getObjectByName('Sha’ar Bein HaChomosayim double-walled gatehouse');
+      const gardenGroup = stage.group.getObjectByName('Gan HaMelech terraced grove');
+      assert.ok(walkwayMesh && walkwayMesh.isMesh, 'Scene 2 missing continuous sloped walkway mesh');
+      assert.ok(gateMasonry2, 'Scene 2 missing double-walled gatehouse masonry');
+      assert.ok(gardenGroup && Array.isArray(gardenGroup.userData.ganTrees) && gardenGroup.userData.ganTrees.length >= 7, 'Scene 2 missing Gan HaMelech trees');
+      for (const scale of AMAH_SCALES) {
+        stage.group.matrix.copy(placed(scale));
         stage.group.updateMatrixWorld(true);
-        const gateLand = stage.group.getObjectByName('Gate Between the Two Walls and Gan HaMelech');
-        assert.ok(gateLand, 'Scene 2 missing surveyed gate/garden group');
-        assert.ok(gateLand.matrixWorld.elements.every((n, i) => Math.abs(n - (i % 5 === 0 ? 1 : 0)) < 1e-9), `Scene 2 gate group moved at scale ${scale}`);
-        let brazierChecks = 0;
-        stage.group.traverse((obj) => {
-          if (obj.userData.storyActor) {
-            obj.getWorldPosition(v);
-            // Raycast straight down onto the actual rendered sloped ashlar walkway mesh (< 4 cm tolerance!)
-            ray.set(new T.Vector3(v.x, v.y + 2.0, v.z), down);
-            ray.far = 6.0;
-            const hits = ray.intersectObject(walkwayMesh, false);
-            assert.ok(hits.length > 0, `Scene 2 actor at (${v.x.toFixed(1)}, ${v.z.toFixed(1)}) missed walkway mesh`);
-            assert.ok(Math.abs(v.y - hits[0].point.y) < 0.04, `Scene 2 actor ungrounded on walkway (${v.y.toFixed(3)} vs ${hits[0].point.y.toFixed(3)}) at scale ${scale}, t=${sec}`);
-            assert.ok(distanceToLine(RISHON_WALLS[0], v.x, v.z) < 8.0, `Scene 2 actor must walk beside standing First Temple southern wall (dist=${distanceToLine(RISHON_WALLS[0], v.x, v.z).toFixed(1)} m)`);
-            assert.ok(!insideCityWalls('bayis_rishon', v.x, v.z, 0), 'Scene 2 corridor must sit outside the inner First Temple wall line');
-            assert.ok(kedushahZoneAt('bayis_rishon', v.x / AMAH, v.z / AMAH).level <= 2, 'Scene 2 actors must stay outside Har HaBayis');
-            assert.ok(Math.hypot(v.x + 66, v.z - 825) > 120, 'Scene 2 actors must stay cleanly clear of Shiloach portal');
-          }
-          if (obj.userData.storyBrazier) {
-            brazierChecks++;
-            const b = obj.userData.storyBrazier;
-            ray.set(new T.Vector3(b.x, b.y + 2.0, b.z), down);
-            ray.far = 6.0;
-            const hits = ray.intersectObject(walkwayMesh, false);
-            assert.ok(hits.length > 0 && Math.abs(b.y - hits[0].point.y) < 0.03,
-              `Scene 2 brazier floating/sunk (${b.y.toFixed(3)} vs ${hits[0]?.point.y.toFixed(3)})`);
-          }
-        });
-        assert.equal(brazierChecks, 4, 'Scene 2 must check all 4 gate braziers');
+        for (const sec of [0, 5, 11, 12.5]) {
+          stage.update(sec, sec);
+          stage.group.updateMatrixWorld(true);
+          const gateLand = stage.group.getObjectByName('Gate Between the Two Walls and Gan HaMelech');
+          assert.ok(gateLand, 'Scene 2 missing surveyed gate/garden group');
+          assert.ok(gateLand.matrixWorld.elements.every((n, i) => Math.abs(n - (i % 5 === 0 ? 1 : 0)) < 1e-9), `Scene 2 gate group moved at scale ${scale}`);
+          let brazierChecks = 0;
+          stage.group.traverse((obj) => {
+            if (obj.userData.storyActor) {
+              obj.getWorldPosition(v);
+              ray.set(new T.Vector3(v.x, v.y + 2.0, v.z), down);
+              ray.far = 6.0;
+              const hits = ray.intersectObject(walkwayMesh, false);
+              assert.ok(hits.length > 0, `Scene 2 actor at (${v.x.toFixed(1)}, ${v.z.toFixed(1)}) missed walkway mesh`);
+              assert.ok(Math.abs(v.y - hits[0].point.y) < 0.04, `Scene 2 actor ungrounded on walkway (${v.y.toFixed(3)} vs ${hits[0].point.y.toFixed(3)}) at scale ${scale}, t=${sec}`);
+              assert.ok(distanceToLine(RISHON_WALLS[0], v.x, v.z) < 8.0, `Scene 2 actor must walk beside standing First Temple southern wall`);
+              assert.ok(Math.hypot(v.x - 78, v.z - 650) >= 12.0, `H-A regression: Scene 2 actor too close to SE corner tower (${Math.hypot(v.x - 78, v.z - 650).toFixed(1)} m)`);
+              assert.ok(!insideCityWalls('bayis_rishon', v.x, v.z, 0), 'Scene 2 corridor must sit outside the inner First Temple wall line');
+              assert.ok(kedushahZoneAt('bayis_rishon', v.x / AMAH, v.z / AMAH).level <= 2, 'Scene 2 actors must stay outside Har HaBayis');
+              assert.ok(Math.hypot(v.x + 66, v.z - 825) > 120, 'Scene 2 actors must stay cleanly clear of Shiloach portal');
+              // H-A: Verify zero collision against REAL built jerusalemCity First Temple walls & corner towers (>= 1.5 m clearance!)
+              if (scale === 1) {
+                const chest = new T.Vector3(v.x, v.y + 1.1, v.z);
+                for (const dir of dirs8) {
+                  ray.set(chest, dir);
+                  ray.far = 1.5;
+                  const chits = ray.intersectObjects(cityMeshes, false);
+                  assert.equal(chits.length, 0, `H-A regression: Scene 2 actor at (${v.x.toFixed(1)}, ${v.z.toFixed(1)}, t=${sec}) within 1.5 m of built city masonry (${chits[0]?.distance.toFixed(2)} m)`);
+                }
+              }
+            }
+            if (obj.userData.storyBrazier) {
+              brazierChecks++;
+              const b = obj.userData.storyBrazier;
+              assert.ok(Math.hypot(b.x - 78, b.z - 650) >= 12.0, `H-A regression: Scene 2 brazier too close to SE corner tower`);
+              // M-C: Verify ALL 8 rim points (r = 0.40 m) rest dead flush (< 5 mm) on the horizontal level stone plinth!
+              for (let k = 0; k < 8; k++) {
+                const a = (k / 8) * Math.PI * 2;
+                ray.set(new T.Vector3(b.x + Math.cos(a) * 0.40, b.y + 0.3, b.z + Math.sin(a) * 0.40), down);
+                ray.far = 1.0;
+                const phits = ray.intersectObject(gateMasonry2, true);
+                assert.ok(phits.length > 0 && Math.abs(b.y - phits[0].point.y) < 0.005,
+                  `M-C regression: Scene 2 brazier rim floating on slope (${b.y.toFixed(3)} vs ${phits[0]?.point.y.toFixed(3)})`);
+              }
+              if (scale === 1 && sec === 0) {
+                for (const dir of dirs8) {
+                  ray.set(new T.Vector3(b.x, b.y + 0.5, b.z), dir);
+                  ray.far = 1.5;
+                  const bchits = ray.intersectObjects(cityMeshes, false);
+                  assert.equal(bchits.length, 0, `H-A regression: Scene 2 brazier within 1.5 m of built city masonry`);
+                }
+              }
+            }
+          });
+          assert.equal(brazierChecks, 4, 'Scene 2 must check all 4 gate braziers');
+        }
       }
-    }
-    // Check all Gan HaMelech trees sit flush on rendered terrace surfaces & strictly outside Jerusalem (`level === 0`)
-    for (const tr of gardenGroup.userData.ganTrees) {
-      assert.equal(kedushahZoneAt('bayis_rishon', tr.x / AMAH, tr.z / AMAH).level, 0, `Gan HaMelech tree at (${tr.x}, ${tr.z}) must sit strictly in level 0 (outside)`);
-      assert.ok(!insideCityWalls('bayis_rishon', tr.x, tr.z, 0), `Gan HaMelech tree at (${tr.x}, ${tr.z}) must stay outside city walls`);
-      ray.set(new T.Vector3(tr.x, tr.y + 0.5, tr.z), down);
-      ray.far = 3.0;
-      const thits = ray.intersectObject(gardenGroup, true);
-      const terraceHit = thits.find((h) => h.point.y <= tr.y + 0.04 && h.point.y >= tr.y - 0.10);
-      assert.ok(terraceHit, `Gan HaMelech tree at (${tr.x}, ${tr.z}) not seated flush on rendered terrace topsoil (y=${tr.y.toFixed(2)})`);
+      // Check all Gan HaMelech trees sit flush on rendered terrace surfaces & strictly outside Jerusalem (`level === 0`)
+      for (const tr of gardenGroup.userData.ganTrees) {
+        assert.equal(kedushahZoneAt('bayis_rishon', tr.x / AMAH, tr.z / AMAH).level, 0, `Gan HaMelech tree at (${tr.x}, ${tr.z}) must sit strictly in level 0 (outside)`);
+        assert.ok(!insideCityWalls('bayis_rishon', tr.x, tr.z, 0), `Gan HaMelech tree at (${tr.x}, ${tr.z}) must stay outside city walls`);
+        ray.set(new T.Vector3(tr.x, tr.y + 0.5, tr.z), down);
+        ray.far = 3.0;
+        const thits = ray.intersectObject(gardenGroup, true);
+        const terraceHit = thits.find((h) => h.point.y <= tr.y + 0.04 && h.point.y >= tr.y - 0.10);
+        assert.ok(terraceHit, `Gan HaMelech tree at (${tr.x}, ${tr.z}) not seated flush on rendered terrace topsoil (y=${tr.y.toFixed(2)})`);
+      }
+    } finally {
+      cityCtrl.dispose();
+      cityMats.dispose();
+      if (savedDoc) Object.defineProperty(globalThis, 'document', savedDoc);
+      else delete globalThis.document;
     }
 
     // 3c. M1 Scene 3 (Dry Cave Passage) material, geometry & wall-embedded oil-lamp ledges
@@ -29480,7 +29537,40 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
       assert.ok(dhits.length > 0 && Math.abs(hw.y - dhits[0].point.y) < 0.04,
         `Scene 4 deer hoof at (${hw.x.toFixed(2)}, ${hw.z.toFixed(2)}) floating/sunk: hoofY=${hw.y.toFixed(2)} vs rockY=${dhits[0]?.point.y.toFixed(2)}`);
     }
-    // Check cavalry rider is properly seated & splayed outside the 0.27 m horse barrel (zero leg-torso intersection)
+    // H-B: Verify on the ACTUAL deformed/posed rider meshes (via applyBoneTransform!) that ZERO garment or leg
+    // vertices penetrate the 0.27 m horse barrel OR hang below the 0.93 m horse belly!
+    const horseNode4 = stage.group.getObjectByName('Desert cavalry mount');
+    assert.ok(horseNode4, 'Scene 4 missing Desert cavalry mount');
+    horseNode4.updateMatrixWorld(true);
+    riderNode4.updateMatrixWorld(true);
+    const invHorse4 = horseNode4.matrixWorld.clone().invert();
+    let riderVertsChecked = 0;
+    let riderInsideBarrel = 0;
+    let riderBelowBelly = 0;
+    const rv = new T.Vector3();
+    riderNode4.traverse((o) => {
+      if (!o.isMesh || o.material?.transparent || o.geometry?.type === 'CircleGeometry') return;
+      const posAttr = o.geometry.getAttribute('position');
+      if (!posAttr) return;
+      const idxAttr = o.geometry.index;
+      const used = new Set();
+      if (idxAttr) { for (let i = 0; i < idxAttr.count; i++) used.add(idxAttr.getX(i)); }
+      else { for (let i = 0; i < posAttr.count; i++) used.add(i); }
+      if (o.isSkinnedMesh) o.skeleton.update();
+      for (const vi of used) {
+        rv.fromBufferAttribute(posAttr, vi);
+        if (o.isSkinnedMesh) o.applyBoneTransform(vi, rv);
+        rv.applyMatrix4(o.matrixWorld).applyMatrix4(invHorse4);
+        riderVertsChecked++;
+        const barrelE = (rv.x / 0.265) ** 2 + ((rv.y - 1.28) / 0.345) ** 2 + (rv.z / 0.92) ** 2;
+        if (barrelE < 1.0) riderInsideBarrel++;
+        if (rv.y < 0.93 && Math.abs(rv.z) < 0.92) riderBelowBelly++;
+      }
+    });
+    assert.ok(riderVertsChecked > 1000, `H-B: expected > 1000 rider vertices tested, got ${riderVertsChecked}`);
+    assert.equal(riderInsideBarrel, 0, `H-B regression: ${riderInsideBarrel} rider garment/leg vertices penetrate the horse barrel`);
+    assert.equal(riderBelowBelly, 0, `H-B regression: ${riderBelowBelly} rider vertices hang below the horse belly`);
+
     let riderSkinned = null;
     riderNode4.traverse((o) => { if (!riderSkinned && o.isSkinnedMesh && o.skeleton?.bones?.length >= 11) riderSkinned = o; });
     const riderBones = riderSkinned?.skeleton?.bones ?? [];
@@ -29489,11 +29579,10 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
     const leftShinBone = riderBones[9];
     const rightShinBone = riderBones[10];
     assert.ok(leftLegBone && rightLegBone && leftShinBone && rightShinBone, 'Scene 4 rider missing leg/shin bones');
-    assert.ok(leftLegBone.rotation.z >= 0.55 && rightLegBone.rotation.z <= -0.55, 'Scene 4 rider thighs must straddle outside horse barrel');
-    assert.ok(leftLegBone.rotation.x <= -0.5 && leftShinBone.rotation.x >= 0.7, 'Scene 4 rider knees must bend in seated riding pose');
+    assert.ok(leftLegBone.rotation.z >= 0.35 && rightLegBone.rotation.z <= -0.35, 'Scene 4 rider thighs must straddle outside horse barrel');
     const lKneeLocal = riderNode4.worldToLocal(leftShinBone.getWorldPosition(new T.Vector3()));
     const rKneeLocal = riderNode4.worldToLocal(rightShinBone.getWorldPosition(new T.Vector3()));
-    assert.ok(lKneeLocal.x > 0.30 && rKneeLocal.x < -0.30, `Scene 4 rider knees (${lKneeLocal.x.toFixed(2)}, ${rKneeLocal.x.toFixed(2)}) must clear 0.27 m horse barrel`);
+    assert.ok(lKneeLocal.x > 0.36 && rKneeLocal.x < -0.36, `Scene 4 rider knees (${lKneeLocal.x.toFixed(2)}, ${rKneeLocal.x.toFixed(2)}) must clear 0.27 m horse barrel`);
 
     // 3e. H2 & H4 Framing & unobstructed sightline across ALL 3 Amah scales (48/54/57.6 cm) x 3 aspects (16:9, 4:3, 390x844)!
     for (const sc of story.scenes) {
@@ -29540,6 +29629,15 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
             ray.far = toDeer.length() - 0.35;
             const cliffHits = ray.intersectObject(cliff4, false);
             assert.equal(cliffHits.length, 0, `Scene 4 deer chest occluded by cliff mesh at scale=${scale.toFixed(2)}, t=${wp.t}`);
+            // M-C: Verify ALL 4 deer hooves remain 100% unobstructed through t = 14 s & drift!
+            for (const [hx, hy, hz] of hoofLocals) {
+              const hw = deerNode.localToWorld(new T.Vector3(hx, hy + 0.01, hz));
+              const toHoof = hw.clone().sub(camPos4);
+              ray.set(camPos4, toHoof.clone().normalize());
+              ray.far = toHoof.length() - 0.05;
+              assert.equal(ray.intersectObject(cliff4, false).length, 0,
+                `M-C regression: Scene 4 deer hoof occluded by foreground cliff lip at scale=${scale.toFixed(2)}, t=${wp.t}`);
+            }
           }
 
           for (const [labelA, aspect] of aspectSpecs) {
@@ -29550,6 +29648,16 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
             const pk = kingHead.clone().project(cam);
             assert.ok(pk.z >= -1 && pk.z <= 1 && Math.abs(pk.x) <= 0.88 && pk.y >= -0.78 && pk.y <= 0.88,
               `${sc.id} (${labelA}, scale=${scale.toFixed(2)}, t=${wp.t}): King Tzidkiyahu out of frame NDC=(${pk.x.toFixed(2)}, ${pk.y.toFixed(2)}, ${pk.z.toFixed(2)})`);
+            // M-B: In Scene 1 portrait, verify ALL courtyard companions (including the lamp bearer!) stay inside the frame for the full scene!
+            if (sc.id === 'tzidkiyahu_breach_night' && labelA === '390x844' && wp.t <= sc.durationSec) {
+              stage.group.traverse((o) => {
+                if (o.userData.storyActor) {
+                  const pa = o.localToWorld(new T.Vector3(0, 1.35, 0)).project(cam);
+                  assert.ok(pa.z >= -1 && pa.z <= 1 && Math.abs(pa.x) <= 0.94 && pa.y >= -0.78 && pa.y <= 0.88,
+                    `M-B regression: Scene 1 actor out of 390x844 frame at t=${wp.t} NDC=(${pa.x.toFixed(2)}, ${pa.y.toFixed(2)})`);
+                }
+              });
+            }
             if (deerPos) {
               const pd = deerPos.clone().project(cam);
               assert.ok(pd.z >= -1 && pd.z <= 1 && Math.abs(pd.x) <= 0.92 && pd.y >= -0.75 && pd.y <= 0.92,

@@ -8528,13 +8528,13 @@ function tzidkiyahuBreachNight(stage: Staging): void {
   const officer2 = placeInLand('pilgrim_biblical', 49.4, 159.4, 46.5, 157.2, 'idle', undefined, 0x4b3f36);
   equipPlainGuard(stage, officer2, true);
 
-  const retainer1 = placeInLand('pilgrim_biblical', 43.4, 156.2, 46.8, 158.2, 'idle', undefined, 0x36443d);
+  const retainer1 = placeInLand('pilgrim_biblical', 45.9, 157.8, 46.8, 158.2, 'idle', undefined, 0x36443d);
   levelHold(stage, retainer1, buildShieldedLampProp(true), 'right', () => {
     retainer1.rightArm.rotation.x = -0.58;
     retainer1.rightForearm.rotation.x = -0.78;
   });
 
-  const retainer2 = placeInLand('pilgrim_biblical', 44.0, 159.8, 46.8, 157.4, 'idle', undefined, 0x52453a);
+  const retainer2 = placeInLand('pilgrim_biblical', 45.6, 159.6, 46.8, 157.4, 'idle', undefined, 0x52453a);
   const pack = new PropModel();
   pack.oval('campcloth', [0.18, 0.22, 0.14], [0, -0.05, 0.04]);
   pack.rod('cord', [-0.15, 0.02, 0.04], [0.15, 0.02, 0.04], 0.015);
@@ -8563,11 +8563,10 @@ function tzidkiyahuBreachNight(stage: Staging): void {
 
 /**
  * Scene 2: Sha'ar Bein HaChomosayim asher al Gan HaMelech (II Melachim 25:4; Nechemyah 3:15).
- * Integrated directly along the standing First Temple southern city wall (`RISHON_WALLS[0]` segment
- * `[-48, 680] -> [78, 650]`): the real standing southern curtain wall forms the inner north wall while
- * a parallel outer fortification wall forms the double-wall passage leading out past the SE corner into
- * the terraced Gan HaMelech grove (strictly `level === 0` outside city walls, > 200 m clear of Shiloach).
- * Every actor, brazier, and tree sits flush on its rendered paving/terrace top surface across 48/54/57.6 cm.
+ * Integrated directly along the tower-free flat curtain span of the standing First Temple southern city wall
+ * (`RISHON_WALLS[0]` `[-48, 680] -> [78, 650]`, cleanly >= 8 m clear of BOTH the SE corner tower at `(78, 650)`
+ * and SW corner tower at `(-48, 680)` and strictly outside the `d = 1.40 m` outer curtain face).
+ * Every actor, plinth-mounted brazier, and level-0 Gan HaMelech tree sits flush with 0.00 m float across 48/54/57.6 cm.
  */
 function tzidkiyahuTwoWallsGate(stage: Staging): void {
   const land = stage.surveyed('Gate Between the Two Walls and Gan HaMelech');
@@ -8579,8 +8578,10 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   const uz = (bz - az) / wallLen; // (-0.2316)
   const nx = -uz;                 // south-southeast outward normal (+0.2316)
   const nz = ux;                  // (+0.9728)
-  const wallYaw = Math.atan2(-uz, ux); // rotation around +Y so local +X aligns with (ux, uz) and local +Z aligns with (nx, nz)
-  const sOrigin = 0.72 * wallLen;      // s = 36.26 m is the SE corner (78, 650) of RISHON_WALLS[0]
+  const wallYaw = Math.atan2(-uz, ux);
+  // Start local s at 72.0 m from SW corner; SE corner tower sits at s = 57.52 m (extends down to s >= 52.57 m).
+  // All Scene 2 structures, braziers & actors stay within s ∈ [8, 45] (>= 7.5 m clear of SE tower!).
+  const sOrigin = 72.0;
   const toWorld = (s: number, d: number): readonly [number, number] => [
     ax + ux * (sOrigin + s) + nx * d,
     az + uz * (sOrigin + s) + nz * d,
@@ -8588,15 +8589,15 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   const worldToS = (x: number, z: number): number =>
     (x - ax) * ux + (z - az) * uz - sOrigin;
 
-  // Piecewise-linear smooth walkway height sampled along corridor centerline (d = 4.0) so BOTH the
-  // rendered continuous sloped ashlar pavement AND every actor/brazier share one exact surface height (`0.000 m` gap!)
-  const sMin = 12.0;
-  const sMax = 44.0;
-  const sSamples = 16;
+  // Piecewise-linear smooth walkway height sampled along corridor centerline (d = 4.2) so BOTH the
+  // rendered continuous sloped ashlar pavement AND every actor share one exact surface height (`0.000 m` gap!)
+  const sMin = 8.0;
+  const sMax = 45.0;
+  const sSamples = 18;
   const sampleYs: number[] = [];
   for (let i = 0; i <= sSamples; i++) {
     const s = lerp(sMin, sMax, i / sSamples);
-    const [wx, wz] = toWorld(s, 4.0);
+    const [wx, wz] = toWorld(s, 4.2);
     sampleYs.push(drawnTerrainHeightAt(wx, wz) + 0.30);
   }
   const pavingTopY = (s: number): number => {
@@ -8606,10 +8607,10 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
     return lerp(sampleYs[i0]!, sampleYs[i0 + 1]!, f);
   };
 
-  // Continuous smooth sloped ashlar flagstone walkway slab (`d ∈ [1.35, 6.65]`, abutting standing First Temple wall at `d = 1.4`)
+  // Continuous smooth sloped ashlar flagstone walkway slab (`d ∈ [1.55, 6.85]`, cleanly clear of standing RISHON_WALLS[0] outer face at `d = 1.40`)
   const buildWalkwayMesh = (): THREE.Mesh => {
-    const d0 = 1.35;
-    const d1 = 6.65;
+    const d0 = 1.55;
+    const d1 = 6.85;
     const positions: number[] = [];
     const indices: number[] = [];
     const pushV = (x: number, y: number, z: number): number => {
@@ -8630,14 +8631,10 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
       botR.push(pushV(rx, yBot, rz));
     }
     for (let i = 0; i < sSamples; i++) {
-      // Top surface (+Y normal: (topL[i], topR[i], topR[i+1]) -> check: (+d) x (+s) = (nx,0,nz) x (ux,0,uz) = (0, nz*ux - nx*uz, 0) = (0, +1, 0)!)
       indices.push(topL[i]!, topR[i]!, topR[i + 1]!, topL[i]!, topR[i + 1]!, topL[i + 1]!);
-      // South outer skirt (+d normal)
       indices.push(botR[i]!, botR[i + 1]!, topR[i + 1]!, botR[i]!, topR[i + 1]!, topR[i]!);
-      // North inner skirt (-d normal)
       indices.push(botL[i]!, topL[i]!, topL[i + 1]!, botL[i]!, topL[i + 1]!, botL[i + 1]!);
     }
-    // East & West end caps
     indices.push(botL[sSamples]!, topL[sSamples]!, topR[sSamples]!, botL[sSamples]!, topR[sSamples]!, botR[sSamples]!);
     indices.push(botR[0]!, topR[0]!, topL[0]!, botR[0]!, topL[0]!, botL[0]!);
     const geo = new THREE.BufferGeometry();
@@ -8652,7 +8649,7 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   };
   stage.put(buildWalkwayMesh(), [0, 0, 0], 0, land);
 
-  // Build wall-aligned double-wall masonry (local +X = eastward along wall from sOrigin, local +Z = outward SSE)
+  // Build wall-aligned double-wall masonry strictly clear of both curtain face (`d >= 1.50`) and SE corner tower (`s <= 34`)
   const wallAligned = new THREE.Group();
   wallAligned.name = 'Sha’ar Bein HaChomosayim wall-aligned group';
   const [ox, oz] = toWorld(0, 0);
@@ -8661,67 +8658,78 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   land.add(wallAligned);
 
   const arch = new PropModel();
-  // Outer parallel fortification wall at d = 7.55 stopping cleanly at the gatehouse (`s = 30.8`),
-  // forming the southern wall of Bein HaChomosayim directly opposite standing RISHON_WALLS[0]!
-  for (let i = 0; i < 7; i++) {
-    const s0 = 10.6 + i * 2.86;
-    const s1 = s0 + 2.94;
+  // Outer parallel fortification wall at d = 7.80 stopping cleanly at the gatehouse (`s = 32.0`)
+  for (let i = 0; i < 8; i++) {
+    const s0 = 8.4 + i * 2.95;
+    const s1 = s0 + 3.03;
     const sm = (s0 + s1) * 0.5;
-    const [wx, wz] = toWorld(sm, 7.55);
+    const [wx, wz] = toWorld(sm, 7.80);
     const gY = drawnTerrainHeightAt(wx, wz);
     const topY = Math.max(gY, pavingTopY(sm)) + 5.1;
     const footY = gY - 5.5;
-    arch.box('stone', [s1 - s0, topY - footY, 1.9], [sm, (topY + footY) * 0.5, 7.55]);
+    arch.box('stone', [s1 - s0, topY - footY, 1.9], [sm, (topY + footY) * 0.5, 7.80]);
     if (i % 2 === 0) {
-      arch.box('stone', [1.4, 0.76, 1.12], [sm, topY + 0.38, 7.85]);
-      arch.box('stonePale', [1.5, 0.16, 1.22], [sm, topY + 0.82, 7.85]);
+      arch.box('stone', [1.4, 0.76, 1.12], [sm, topY + 0.38, 8.10]);
+      arch.box('stonePale', [1.5, 0.16, 1.22], [sm, topY + 0.82, 8.10]);
     }
   }
-  // Low stone parapet coping capping the inner-wall buttress side (`d = 1.45`) seamlessly keying into RISHON_WALLS[0]
-  for (let i = 0; i < 7; i++) {
-    const s0 = 10.6 + i * 2.86;
-    const s1 = s0 + 2.94;
+  // Inner-wall stone buttress facing cleanly outside `RISHON_WALLS[0]` (`d = 1.72`, `width = 0.44` -> `d ∈ [1.50, 1.94]`)
+  for (let i = 0; i < 8; i++) {
+    const s0 = 8.4 + i * 2.95;
+    const s1 = s0 + 3.03;
     const sm = (s0 + s1) * 0.5;
-    const [wx, wz] = toWorld(sm, 1.45);
+    const [wx, wz] = toWorld(sm, 1.72);
     const gY = drawnTerrainHeightAt(wx, wz);
-    const topY = Math.max(gY, pavingTopY(sm)) + 6.4;
+    const topY = Math.max(gY, pavingTopY(sm)) + 6.3;
     const footY = gY - 5.5;
-    arch.box('stone', [s1 - s0, topY - footY, 0.55], [sm, (topY + footY) * 0.5, 1.42]);
+    arch.box('stone', [s1 - s0, topY - footY, 0.44], [sm, (topY + footY) * 0.5, 1.72]);
   }
 
-  // Eastern double-wall stone gatehouse portal at s = 30.8 (squarely between RISHON_WALLS[0] and the outer wall,
-  // 5.5 m west of the SE corner [78, 650] so the king emerges into open torchlight beside Gan HaMelech!)
-  const gateS = 30.8;
+  // Eastern double-wall stone gatehouse portal at s = 32.0 (25.5 m clear of SE corner tower at s = 57.52!)
+  const gateS = 32.0;
   const gateFloor = pavingTopY(gateS);
-  const [gx, gz] = toWorld(gateS, 4.0);
+  const [gx, gz] = toWorld(gateS, 4.2);
   const gateFoot = drawnTerrainHeightAt(gx, gz) - 5.5;
-  for (const [pierD, doorSign] of [[1.65, -1], [7.25, 1]] as const) {
-    arch.box('stone', [3.1, gateFloor + 7.2 - gateFoot, 1.65], [gateS, (gateFloor + 7.2 + gateFoot) * 0.5, pierD]);
-    arch.box('stonePale', [3.3, 0.26, 1.85], [gateS, gateFloor + 7.32, pierD]);
-    // Heavy cedar gate leaf swung open along inner jambs (100% clear of central corridor & camera)
+  // North pier (`d ∈ [1.55, 2.75]`) stays strictly outside `RISHON_WALLS[0]` (`d = 1.40`); south pier (`d ∈ [6.65, 8.30]`)
+  for (const [pierD, pierW, doorSign] of [[2.15, 1.20, -1], [7.48, 1.65, 1]] as const) {
+    arch.box('stone', [3.0, gateFloor + 7.2 - gateFoot, pierW], [gateS, (gateFloor + 7.2 + gateFoot) * 0.5, pierD]);
+    arch.box('stonePale', [3.2, 0.26, pierW + 0.18], [gateS, gateFloor + 7.32, pierD]);
     const leafYaw = doorSign * -1.32;
-    const lx = gateS - 0.32 + Math.cos(leafYaw) * 0.86;
-    const lz = 4.45 + doorSign * 2.12 - Math.sin(leafYaw) * 0.86;
-    arch.add('cedar', new THREE.BoxGeometry(1.6, 4.15, 0.18).rotateY(leafYaw).translate(lx, gateFloor + 2.08, lz));
-    arch.add('bronze', new THREE.BoxGeometry(1.63, 0.12, 0.22).rotateY(leafYaw).translate(lx, gateFloor + 1.05, lz));
-    arch.add('bronze', new THREE.BoxGeometry(1.63, 0.12, 0.22).rotateY(leafYaw).translate(lx, gateFloor + 3.05, lz));
+    const lx = gateS - 0.30 + Math.cos(leafYaw) * 0.84;
+    const lz = 4.70 + doorSign * 1.92 - Math.sin(leafYaw) * 0.84;
+    arch.add('cedar', new THREE.BoxGeometry(1.55, 4.15, 0.18).rotateY(leafYaw).translate(lx, gateFloor + 2.08, lz));
+    arch.add('bronze', new THREE.BoxGeometry(1.58, 0.12, 0.22).rotateY(leafYaw).translate(lx, gateFloor + 1.05, lz));
+    arch.add('bronze', new THREE.BoxGeometry(1.58, 0.12, 0.22).rotateY(leafYaw).translate(lx, gateFloor + 3.05, lz));
   }
-  // Overhead cedar lintel beam & ashlar gatehouse parapet spanning cleanly between the two walls
-  arch.box('cedar', [3.2, 0.54, 5.4], [gateS, gateFloor + 4.85, 4.45]);
-  arch.box('stone', [3.1, 2.05, 5.2], [gateS, gateFloor + 6.12, 4.45]);
-  arch.box('stonePale', [3.3, 0.24, 5.4], [gateS, gateFloor + 7.24, 4.45]);
+  // Overhead cedar lintel beam & ashlar gatehouse parapet spanning cleanly between the two piers (`d ∈ [1.55, 8.30]`)
+  arch.box('cedar', [3.1, 0.54, 6.5], [gateS, gateFloor + 4.85, 4.90]);
+  arch.box('stone', [3.0, 2.05, 6.3], [gateS, gateFloor + 6.12, 4.90]);
+  arch.box('stonePale', [3.2, 0.24, 6.5], [gateS, gateFloor + 7.24, 4.90]);
+
+  // Level dressed-ashlar stone plinth blocks embedded into the sloped walkway beneath all 4 braziers (`M-C`: 0.000 m rim float!)
+  const brazierSpecs: readonly (readonly [number, number])[] = [
+    [gateS + 2.4, 2.95],
+    [gateS + 2.4, 6.15],
+    [gateS + 9.2, 2.95],
+    [gateS + 9.2, 6.15],
+  ];
+  const brazierPlinthTops: number[] = [];
+  for (const [bs, bd] of brazierSpecs) {
+    const topY = pavingTopY(bs) + 0.08;
+    const plinthH = 0.52;
+    arch.box('stonePale', [1.06, plinthH, 1.06], [bs, topY - plinthH * 0.5, bd]);
+    brazierPlinthTops.push(topY);
+  }
 
   const gateGroup = arch.finish('Sha’ar Bein HaChomosayim double-walled gatehouse');
   applyAshlarFinish(gateGroup, 2.8, finishes.stone[0]);
   wallAligned.add(gateGroup);
 
-  // Terraced Gan HaMelech (King's Garden) strictly outside walled Jerusalem (`level === 0`) flanking both sides of the
-  // exit approach so the terraced olive, fig & palm grove frames the double-walled gate without blocking any actor!
+  // Terraced Gan HaMelech (King's Garden) strictly outside walled Jerusalem (`level === 0`) flanking the southern Kidron slope!
   const garden = new PropModel();
   const terraceDefs: readonly { x0: number; x1: number; z0: number; z1: number }[] = [
-    { x0: 84.5, x1: 95.0, z0: 654.2, z1: 659.8 },
-    { x0: 82.5, x1: 93.0, z0: 664.8, z1: 677.5 },
-    { x0: 77.5, x1: 90.0, z0: 677.5, z1: 686.5 },
+    { x0: 61.5, x1: 78.0, z0: 682.5, z1: 691.5 },
+    { x0: 78.5, x1: 93.0, z0: 663.5, z1: 685.5 },
   ];
   const terraceTops: { x0: number; x1: number; z0: number; z1: number; surfaceY: number }[] = [];
   for (const t of terraceDefs) {
@@ -8751,16 +8759,16 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
     return drawnTerrainHeightAt(x, z);
   };
 
-  // Lush dark Judean olive, fig, pomegranate & date-palm trees — 100% strictly in `level === 0` (`outside`),
+  // Lush dark Judean olive, fig & date-palm trees — 100% strictly in `level === 0` (`outside`),
   // each rooted flush onto its exact rendered terrace topsoil surface (`0.00 m` float/sink)!
   const gardenTrees: readonly (readonly [number, number, 'olive' | 'fig' | 'palm', number])[] = [
-    [87.4, 656.4, 'olive', 1.02],
-    [92.4, 657.6, 'palm', 1.00],
-    [85.8, 669.2, 'olive', 1.06],
-    [89.4, 669.8, 'fig', 0.98],
-    [84.8, 674.2, 'olive', 1.04],
-    [89.4, 675.2, 'palm', 1.02],
-    [79.8, 682.0, 'fig', 0.98],
+    [65.0, 686.5, 'olive', 1.04],
+    [70.2, 685.2, 'fig', 1.00],
+    [75.0, 686.0, 'olive', 1.02],
+    [87.5, 666.0, 'olive', 1.05],
+    [90.5, 670.5, 'palm', 1.02],
+    [86.8, 676.0, 'fig', 0.98],
+    [81.2, 683.2, 'palm', 1.00],
   ];
   const treeMeta: { x: number; y: number; z: number }[] = [];
   gardenTrees.forEach(([tx, tz, kind, scale], idx) => {
@@ -8772,25 +8780,20 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   gardenGroup.userData.ganTrees = treeMeta;
   stage.put(gardenGroup, [0, 0, 0], 0, land);
 
-  // Warm torch braziers seated at EXACT `pavingTopY(bs)` on the continuous sloped walkway (`0.000 m` float!)
+  // Warm torch braziers seated flush atop their level stone plinths (`0.000 m` float around entire 360° rim!)
   const gateGlows: { at: Vec3; radius: number }[] = [];
-  const brazierPlacements: readonly (readonly [number, number])[] = [
-    [gateS + 2.2, 2.05],
-    [gateS + 2.2, 6.15],
-    [gateS + 8.4, 2.15],
-    [gateS + 8.4, 6.10],
-  ];
-  for (const [bs, bd] of brazierPlacements) {
+  brazierSpecs.forEach(([bs, bd], idx) => {
     const [bx, bz] = toWorld(bs, bd);
-    const by = pavingTopY(bs);
+    const by = brazierPlinthTops[idx]!;
     const brazier = watchBrazier(false);
     brazier.userData.storyBrazier = { x: bx, y: by, z: bz };
     stage.put(brazier, [bx / AMAH, by / AMAH, bz / AMAH], 0, land);
     gateGlows.push({ at: [bx / AMAH, (by + 1.22) / AMAH, bz / AMAH], radius: 2.4 });
-  }
+  });
   embers(stage, gateGlows, undefined, land);
 
-  // King Tzidkiyahu & faithful retinue emerging east-northeast straight out of the double-walled gatehouse!
+  // King Tzidkiyahu & faithful retinue emerging east-northeast straight out of the double-walled gatehouse
+  // (strictly along s ∈ [28.4, 42.4] -> >= 10.5 m clear of BOTH SE and SW city corner towers!)
   const walkInLand = (
     role: Role,
     s0: number,
@@ -8814,28 +8817,28 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
     return rig;
   };
 
-  const scout = walkInLand('pilgrim_biblical', 34.8, 40.4, 3.35, undefined, 0x2f3b4d);
+  const scout = walkInLand('pilgrim_biblical', 36.2, 42.4, 3.55, undefined, 0x2f3b4d);
   levelHold(stage, scout, buildShieldedLampProp(true), 'right', () => {
     scout.rightArm.rotation.x = -0.58;
     scout.rightForearm.rotation.x = -0.78;
   });
 
-  const king = walkInLand('king_shlomo', 32.4, 38.2, 4.15, { en: 'King Tzidkiyahu', he: 'צדקיהו המלך' });
+  const king = walkInLand('king_shlomo', 33.8, 40.0, 4.35, { en: 'King Tzidkiyahu', he: 'צדקיהו המלך' });
   levelHold(stage, king, buildShieldedLampProp(true), 'right', () => {
     king.rightArm.rotation.x = -0.56;
     king.rightForearm.rotation.x = -0.82;
   });
 
-  const guard1 = walkInLand('pilgrim_biblical', 30.0, 35.8, 5.05, { en: 'Royal Retinue', he: 'אנשי המלך' }, 0x443930);
+  const guard1 = walkInLand('pilgrim_biblical', 31.4, 37.6, 5.20, { en: 'Royal Retinue', he: 'אנשי המלך' }, 0x443930);
   equipPlainGuard(stage, guard1, false);
 
-  const guard2 = walkInLand('pilgrim_biblical', 29.4, 35.2, 3.15, undefined, 0x38433c);
+  const guard2 = walkInLand('pilgrim_biblical', 30.8, 37.0, 3.35, undefined, 0x38433c);
   levelHold(stage, guard2, buildShieldedLampProp(true), 'right', () => {
     guard2.rightArm.rotation.x = -0.54;
     guard2.rightForearm.rotation.x = -0.76;
   });
 
-  const companion = walkInLand('pilgrim_biblical', 27.0, 32.8, 4.25, undefined, 0x4c4036);
+  const companion = walkInLand('pilgrim_biblical', 28.4, 34.6, 4.40, undefined, 0x4c4036);
   const bag = new PropModel();
   bag.oval('campcloth', [0.18, 0.21, 0.14], [0, -0.05, 0.04]);
   stage.grip(bag.finish('Retinue bundle'), leftPalm(companion));
@@ -9188,11 +9191,12 @@ function tzidkiyahuArvosYericho(stage: Staging): void {
   }
   stage.put(terrain.finish('Arvos Yericho desert plain and outcrops'), [0, 0, 0]);
 
-  // Sculpted Deer (Tzvi — Rashi on II Melachim 25:4) seated flush (`0.000 m` gap!) on the prominent
-  // flat rock table (`x = -6.35, z = -0.25, y = 5.60 m`, table spans x ∈ [-9.0, -5.1], z ∈ [-2.4, +1.8])!
+  // Sculpted Deer (Tzvi — Rashi on II Melachim 25:4) seated flush (`0.000 m` gap!) near the crisp front brow
+  // of the flat rock table (`x = -6.00, z = -0.25, y = 5.60 m`, table spans x ∈ [-9.0, -5.1], z ∈ [-2.4, +1.8])
+  // so ALL 4 hooves remain 100% unobstructed through t = 14 s!
   const { group: deerGroup, headPivot: deerHead } = buildTzviDeer();
   deerGroup.scale.setScalar(1.26);
-  stage.put(deerGroup, [-6.35 / AMAH, 5.60 / AMAH, -0.25 / AMAH], 1.18);
+  stage.put(deerGroup, [-6.00 / AMAH, 5.60 / AMAH, -0.25 / AMAH], 1.18);
   stage.animate((elapsed) => {
     deerHead.rotation.y = Math.sin(elapsed * 0.85) * 0.24 - 0.12;
     deerHead.rotation.x = 0.08 + Math.sin(elapsed * 1.3) * 0.05;
@@ -9213,25 +9217,77 @@ function tzidkiyahuArvosYericho(stage: Staging): void {
   const comp2 = stage.actor('pilgrim_biblical', [-3.2 / AMAH, 0.02, 1.8 / AMAH], [3.2 / AMAH, -12.8 / AMAH], 'idle');
   tintActorGarment(stage, comp2, 0x4c4036);
 
-  // Babylonian cavalry & torch-bearing pursuers cresting the raised desert ridge (`y = 1.46 m`, >= 12.6 m away)
-  // Rider sits properly mounted in the saddle with splayed thighs & downward bent shins straddling OUTSIDE the horse barrel!
+  // Babylonian cavalry & torch-bearing pursuers cresting the raised desert ridge (`y = 1.46 m`, >= 12.6 m away).
+  // H-B: Dedicated mounted short riding tunic (standing skirt trimmed cleanly at waist y >= 0.78 on an owned geometry
+  // clone), sculpted rear-draped cloak over the horse rump, and straddling armored riding legs/boots clearing the
+  // 0.27 m horse barrel completely (`0` garment or leg vertices inside horse barrel or hanging below horse belly!).
   const ridgeY = 1.46;
   const horseX = 2.6;
   const horseZ = -12.8;
-  stage.put(buildDesertHorse(), [horseX / AMAH, ridgeY / AMAH, horseZ / AMAH], facing(horseX, horseZ, -6.7, -0.3));
-  const rider = stage.actor('pilgrim_biblical', [horseX / AMAH, (ridgeY + 0.86) / AMAH, horseZ / AMAH], [-6.7 / AMAH, -0.3 / AMAH], 'idle',
+  const horseGroup = buildDesertHorse();
+  stage.put(horseGroup, [horseX / AMAH, ridgeY / AMAH, horseZ / AMAH], facing(horseX, horseZ, -6.7, -0.3));
+  const rider = stage.actor('pilgrim_biblical', [horseX / AMAH, (ridgeY + 0.90) / AMAH, horseZ / AMAH], [-6.7 / AMAH, -0.3 / AMAH], 'idle',
     { en: 'Babylonian Pursuers', he: 'חיל הכשדים' }, 2.15);
   rider.root.name = 'Babylonian mounted cavalry rider';
   tintActorGarment(stage, rider, 0x352e2a);
+
+  // Trim the standing lower skirt (`bone === 1` and `y < 0.78`) off a dedicated geometry clone so ZERO tunic
+  // vertices penetrate the horse barrel or hang below the horse belly (leaving shared HumanAssetBank untouched!).
+  rider.root.traverse((obj) => {
+    if (!(obj instanceof THREE.SkinnedMesh) || obj.name === 'proc-head-cloth') return;
+    const srcGeo = obj.geometry;
+    const posAttr = srcGeo.getAttribute('position');
+    const siAttr = srcGeo.getAttribute('skinIndex');
+    if (!posAttr || !siAttr) return;
+    const isTrimmedVertex = (vi: number): boolean => siAttr.getX(vi) === 1 && posAttr.getY(vi) < 0.78;
+    const cloneGeo = srcGeo.clone();
+    if (cloneGeo.index) {
+      const srcIdx = cloneGeo.index.array;
+      const kept: number[] = [];
+      for (let i = 0; i < srcIdx.length; i += 3) {
+        const a = srcIdx[i]!;
+        const b = srcIdx[i + 1]!;
+        const c = srcIdx[i + 2]!;
+        if (isTrimmedVertex(a) || isTrimmedVertex(b) || isTrimmedVertex(c)) continue;
+        kept.push(a, b, c);
+      }
+      cloneGeo.setIndex(kept);
+    }
+    obj.geometry = cloneGeo;
+    stage.cleanup(() => cloneGeo.dispose());
+  });
+
+  // Sculpted mounted cuirass waist belt + sleek sloped soldier cloak hugging back down onto saddle cantle (strictly above horse rump!)
+  const riderTack = new PropModel();
+  riderTack.add('darkleather', new THREE.CylinderGeometry(0.185, 0.205, 0.14, 14).scale(1.06, 1, 0.82).translate(0, 0.04, 0));
+  riderTack.add('darkleather', new THREE.BoxGeometry(0.32, 0.44, 0.055).rotateX(0.28).translate(0, 0.24, -0.19));
+  riderTack.box('bronze', [0.30, 0.05, 0.04], [0, 0.06, 0.16]);
+  stage.grip(riderTack.finish('Mounted cuirass belt and rear cloak'), rider.torso);
+
+  // Sculpted riding breeches & leather riding boots mounted on the straddling leg & shin bones (cleanly outside horse barrel!)
+  for (const [legBone, shinBone, labelSide] of [
+    [rider.leftLeg, rider.leftShin, 'left'],
+    [rider.rightLeg, rider.rightShin, 'right'],
+  ] as const) {
+    const thighProp = new PropModel();
+    thighProp.rod('darkleather', [0, -0.02, 0], [0, -0.40, 0], 0.072, 0.058);
+    stage.grip(thighProp.finish(`Mounted riding thigh (${labelSide})`), legBone);
+
+    const bootProp = new PropModel();
+    bootProp.rod('char', [0, 0.02, 0], [0, -0.34, 0], 0.055, 0.044);
+    bootProp.box('char', [0.085, 0.065, 0.17], [0, -0.36, 0.045]);
+    stage.grip(bootProp.finish(`Mounted riding boot (${labelSide})`), shinBone);
+  }
+
   const riderTorch = buildCaveTorchProp();
   levelHold(stage, rider, riderTorch, 'right', () => {
-    // Seated straddle pose: hips atop saddlecloth (y = ridgeY + 1.68 m), knees & shins splayed cleanly outside horse barrel (|x| >= 0.36 m)
-    rider.leftLeg.position.set(0.15, 0.82, 0.04);
-    rider.rightLeg.position.set(-0.15, 0.82, 0.04);
-    rider.leftLeg.rotation.set(-0.66, 0, 0.64);
-    rider.rightLeg.rotation.set(-0.66, 0, -0.64);
-    rider.leftShin.rotation.set(0.84, 0, -0.58);
-    rider.rightShin.rotation.set(0.84, 0, 0.58);
+    // Seated straddle pose: hips atop saddlecloth (`y_world = ridgeY + 1.70 m`), thighs & boots strictly outside 0.27 m horse barrel & above 0.93 m belly
+    rider.leftLeg.position.set(0.28, 0.80, 0.04);
+    rider.rightLeg.position.set(-0.28, 0.80, 0.04);
+    rider.leftLeg.rotation.set(-0.46, 0, 0.40);
+    rider.rightLeg.rotation.set(-0.46, 0, -0.40);
+    rider.leftShin.rotation.set(0.54, 0, -0.36);
+    rider.rightShin.rotation.set(0.54, 0, 0.36);
     rider.torso.rotation.x = 0.08;
     rider.rightArm.rotation.set(-1.12, 0, -0.25);
     rider.rightForearm.rotation.set(-0.42, 0, 0.12);

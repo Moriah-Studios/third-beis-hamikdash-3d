@@ -3490,8 +3490,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
-          { t: 0, pos: [74, -40.5, 344], target: [98, -45.5, 329], fov: 52 },
-          { t: 11, pos: [81, -43.0, 338], target: [101, -45.2, 328], fov: 48 },
+          { t: 0, pos: [72, -40.2, 347], target: [97.4, -45.5, 329.6], fov: 55 },
+          { t: 11, pos: [78, -42.4, 341], target: [98.0, -45.2, 329.2], fov: 52 },
         ],
       },
       {
@@ -3515,8 +3515,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
-          { t: 0, pos: [194.8, -129.6, 1384.0], target: [158.0, -138.0, 1365.4], fov: 56 },
-          { t: 11, pos: [186.2, -131.0, 1379.6], target: [166.5, -137.0, 1363.2], fov: 52 },
+          { t: 0, pos: [166.8, -130.8, 1400.2], target: [119.0, -141.2, 1374.4], fov: 56 },
+          { t: 11, pos: [155.0, -132.8, 1394.4], target: [126.0, -140.2, 1372.6], fov: 52 },
         ],
       },
       {
@@ -3565,8 +3565,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
-          { t: 0, pos: [10, 11.4, 51], target: [-4.2, 6.2, -4.6], fov: 59 },
-          { t: 12, pos: [8.5, 10.6, 45], target: [-4.4, 6.1, -4.4], fov: 57 },
+          { t: 0, pos: [10, 13.0, 51], target: [-4.0, 6.2, -4.4], fov: 59 },
+          { t: 12, pos: [8.5, 12.6, 45], target: [-4.2, 6.1, -4.2], fov: 57 },
         ],
       },
     ],
