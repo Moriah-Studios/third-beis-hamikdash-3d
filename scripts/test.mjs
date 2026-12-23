@@ -28663,6 +28663,7 @@ async function checkLazyHudDrawers(vite) {
   }
   console.log('  PASS  Track C: hudDrawers isolated async chunk, non-preloaded in index.html, pure HE copy & before/after load state machine verified');
 
+  assert.match(read('src/builders/templeEras.ts'), /if \(b - a < 1e-6\) continue;\s*wires\.push/);
 }
 
 async function checkSukkosEraGating(vite) {

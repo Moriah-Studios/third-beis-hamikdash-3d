@@ -5274,6 +5274,8 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
             let [ya, yb] = [n0, n1];
             if (a < -2.5) { ya = n0 + ((-2.5 - a) / run) * (n1 - n0); a = -2.5; }
             if (b > 2.5) { yb = n0 + ((2.5 - (b - run)) / run) * (n1 - n0); b = 2.5; }
+            // At i = -3 clipping leaves a point. A zero-length link decomposes to a unit-scale cylinder.
+            if (b - a < 1e-6) continue;
             wires.push(turn.clone().multiply(link([lean * a, ya, 2.6], [lean * b, yb, 2.6], 0.024)));
           }
         }
