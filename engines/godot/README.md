@@ -4,9 +4,9 @@ Runtime template that loads the Third Beis HaMikdash GLB models and bilingual To
 
 ## Quick start
 
-1. Download `third-beis-hamikdash-engine-pack-v1.4.0-godot.zip` and its `.sha256` file from the [v1.4.0 release](https://github.com/shliachtx/third-beis-hamikdash-3d/releases/tag/v1.4.0):
+1. Download `third-beis-hamikdash-engine-pack-v1.4.0-godot.zip` and its `.sha256` file from the [v1.4.0 release](https://github.com/Moriah-Studios/third-beis-hamikdash-3d/releases/tag/v1.4.0):
    ```text
-   https://github.com/shliachtx/third-beis-hamikdash-3d/releases/download/v1.4.0/third-beis-hamikdash-engine-pack-v1.4.0-godot.zip
+   https://github.com/Moriah-Studios/third-beis-hamikdash-3d/releases/download/v1.4.0/third-beis-hamikdash-engine-pack-v1.4.0-godot.zip
    ```
    Check the ZIP against the `.sha256` file, then unzip it to `res://engine-pack/`.
    The `-godot.zip` archive has no required glTF geometry extensions, so Godot 4.3 opens it directly. (The default `-meshopt.zip` and `-desktop-hd.zip` archives need a meshopt decoder that Godot 4.3 does not include.)

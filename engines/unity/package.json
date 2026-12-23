@@ -23,7 +23,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/shliachtx/third-beis-hamikdash-3d.git"
+    "url": "https://github.com/Moriah-Studios/third-beis-hamikdash-3d.git"
   },
   "dependencies": {
     "com.unity.cloud.gltfast": "6.10.1",

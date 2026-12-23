@@ -15,7 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 GAME = "ThirdBeisHaMikdash"
 PLUGIN = GAME + "EnginePack"
-RELEASES = "https://github.com/shliachtx/third-beis-hamikdash-3d/releases/download"
+RELEASES = "https://github.com/Moriah-Studios/third-beis-hamikdash-3d/releases/download"
 NOTO_HEBREW_BASE = "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansHebrew"
 NOTO_HEBREW_FONTS = {
     "NotoSansHebrew-Regular.ttf": "a7fa16fffb27bedb060a0866267c29e9859aeb9c21cc33f5b3aaf6eb062eca85",

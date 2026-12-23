@@ -221,7 +221,7 @@ Target UPM package: `engines/unity/` (`app.mikdash` — Desktop, Mobile, Meta Qu
 1. **Install via Unity Package Manager (Git URL):**
    - In **Unity 6 (URP template)**, open **Window → Package Manager → + → Add package from git URL…** and enter:
      ```text
-     https://github.com/shliachtx/third-beis-hamikdash-3d.git?path=/engines/unity
+     https://github.com/Moriah-Studios/third-beis-hamikdash-3d.git?path=/engines/unity
      ```
    - `com.unity.cloud.gltfast` installs automatically and `ThirdBeisHaMikdash.EnginePack.asmdef` automatically defines `GLTFAST` via `versionDefines` (no manual Scripting Define Symbols required).
    - Also install `com.unity.meshopt.decompress` (via **Add package by name** or the setup window below) so glTFast decodes the compressed `-meshopt.zip` GLBs.

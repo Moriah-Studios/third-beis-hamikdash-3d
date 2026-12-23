@@ -15757,7 +15757,7 @@ async function checkPass117LanguageReview(vite) {
     const authEnv = {
       ASSETS: mockAssets,
       DB: testDb,
-      GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d',
+      GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d',
       REVIEW_PR_TOKEN: 'test-pr-token',
       GOOGLE_CLIENT_ID: clientId,
       GOOGLE_CLIENT_SECRET: clientSecret,
@@ -16271,7 +16271,7 @@ async function checkPass117LanguageReview(vite) {
     const pwOnlyEnv = {
       ASSETS: mockAssets,
       DB: testDb,
-      GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d',
+      GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d',
       SESSION_SECRET: sessionSecret,
       REVIEW_ADMIN_EMAILS: 'pw-admin@mikdash.app',
       REVIEW_ADMIN_PASSWORD: 'AdminBootstrapPassword!9',
@@ -21640,7 +21640,7 @@ async function checkOpusReviewFixes(vite) {
   const env = {
     ASSETS: mockAssets,
     DB: d1,
-    GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d',
+    GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d',
     GITHUB_TOKEN: 'gh-test-token',
     PRIVATE_GITHUB_REPO: 'shliachtx/private-feedback-test',
     PRIVATE_GITHUB_TOKEN: 'gh-private-token',
@@ -25476,7 +25476,7 @@ async function checkAdminUsersDashboard(vite) {
     if (u.startsWith('https://api.github.com/repos/')) {
       const parsed = JSON.parse(String(init?.body ?? '{}'));
       ghCalls.push({ url: u, body: parsed });
-      return new Response(JSON.stringify({ number: 700 + ghCalls.length, html_url: `https://github.com/shliachtx/third-beis-hamikdash-3d/issues/${700 + ghCalls.length}` }), {
+      return new Response(JSON.stringify({ number: 700 + ghCalls.length, html_url: `https://github.com/Moriah-Studios/third-beis-hamikdash-3d/issues/${700 + ghCalls.length}` }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -25484,7 +25484,7 @@ async function checkAdminUsersDashboard(vite) {
     return origFetch(input, init);
   };
   try {
-    const fbEnv = { ...env, GITHUB_TOKEN: 'gh-test-token', GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d' };
+    const fbEnv = { ...env, GITHUB_TOKEN: 'gh-test-token', GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d' };
     // (a) Anonymous feedback with personal info
     const anonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
       method: 'POST',

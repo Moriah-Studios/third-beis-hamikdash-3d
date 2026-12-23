@@ -241,7 +241,7 @@ interface Report {
   context: Context;
 }
 
-const DEFAULT_REPO = 'shliachtx/third-beis-hamikdash-3d';
+const DEFAULT_REPO = 'Moriah-Studios/third-beis-hamikdash-3d';
 const FEEDBACK_PATH = '/api/feedback';
 const DEFAULT_ORIGIN = 'https://mikdash.app';
 const LEGACY_ORIGIN = 'https://mikdash.farbreng.org';
