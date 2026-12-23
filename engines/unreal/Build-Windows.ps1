@@ -68,6 +68,7 @@ if ($CookNanite) {
 if ($LASTEXITCODE) { throw 'BuildCookRun failed' }
 $windows = Join-Path $archive 'Windows'
 if (!(Test-Path "$windows\$game.exe")) { throw 'Missing packaged launcher' }
+if (!(Test-Path "$windows\$game\Content\TempleFonts\NotoSansHebrew-Regular.ttf")) { throw 'Missing staged Hebrew font TempleFonts/NotoSansHebrew-Regular.ttf' }
 if ($BundlePack) {
     foreach ($entry in 'manifest.json','data','models','LICENSE') {
         if (!(Test-Path "$windows\$game\Content\TemplePack\$entry")) { throw "Missing staged $entry" }

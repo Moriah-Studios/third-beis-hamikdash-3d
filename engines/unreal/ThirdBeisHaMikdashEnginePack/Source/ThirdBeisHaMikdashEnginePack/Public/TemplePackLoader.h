@@ -158,6 +158,16 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     void CancelPending();
     void ResetNodes();
     void RemoveLayer(const FString &Path);
+    struct FQueuedImport
+    {
+        FString Path;
+        TWeakObjectPtr<USceneComponent> Layer;
+        TSharedPtr<FTempleGlb> File;
+    };
+    TArray<FQueuedImport> ImportQueue;
+    bool bImportBusy = false;
     void Mount(FString Path, USceneComponent *Parent);
+    void EnqueueImport(FString Path, USceneComponent *Layer, TSharedPtr<FTempleGlb> File);
+    void PumpImportQueue();
     void Import(FString Path, USceneComponent *Layer, TSharedPtr<FTempleGlb> File);
 };

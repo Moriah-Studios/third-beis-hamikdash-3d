@@ -17,6 +17,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -103,7 +104,7 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Fog->VolumetricFogDistance = 24000.0f;
     // Warm sunlit Jerusalem limestone bounce in the lower sky hemisphere (keep bLowerHemisphereIsBlack=false so shadows stay warm).
     Sky->bRealTimeCapture = true;
-    Sky->SetIntensity(1.15f);
+    Sky->Intensity = 1.15f;
     Sky->bLowerHemisphereIsBlack = false;
     Sky->LowerHemisphereColor = FLinearColor(0.46f, 0.39f, 0.29f, 1.0f);
     // Unbound filmic tone curve, Lumen GI & reflections, balanced bloom, SSAO, vignette, and clamped auto-exposure.
@@ -159,6 +160,8 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
 void ATempleExperienceBootstrap::BeginPlay()
 {
     Super::BeginPlay();
+    std::fprintf(stderr, "TemplePack: Bootstrap BeginPlay\n");
+    std::fflush(stderr);
     auto PC = GetWorld()->GetFirstPlayerController();
     if (!PC || !PC->IsLocalController())
         return;
@@ -175,6 +178,8 @@ void ATempleExperienceBootstrap::BeginPlay()
     Account->OnAccountChanged.AddDynamic(this, &ATempleExperienceBootstrap::OnAccountUpdated);
     Account->Initialize(ApiBaseUrl);
     SetGraphicsQuality(GraphicsQuality);
+    std::fprintf(stderr, "TemplePack: GraphicsQuality ready\n");
+    std::fflush(stderr);
     SetSolarHour(SolarHour);
     const FVector Start = Loader->GetActorLocation() + FVector(12500, 0, 4200);
     const FRotator Facing(0, 180, 0);
@@ -199,7 +204,17 @@ void ATempleExperienceBootstrap::BeginPlay()
     if (PackDirectory.IsEmpty())
         PackDirectory = ATemplePackLoader::BundledPackDirectory();
     if (!PackDirectory.IsEmpty())
-        Ready(true, PackDirectory);
+    {
+        std::fprintf(stderr, "TemplePack: Deferring bundled pack load (%s) until first frame presents\n", TCHAR_TO_UTF8(*PackDirectory));
+        std::fflush(stderr);
+        const FString BundledPath = PackDirectory;
+        TWeakObjectPtr<ATempleExperienceBootstrap> WeakSelf(this);
+        FTimerHandle LaunchTimer;
+        GetWorld()->GetTimerManager().SetTimer(LaunchTimer, [WeakSelf, BundledPath]() {
+            if (WeakSelf.IsValid())
+                WeakSelf->Ready(true, BundledPath);
+        }, 0.15f, false);
+    }
     else
     {
         Downloader = NewObject<UTemplePackDownloader>(this);
@@ -268,9 +283,12 @@ void ATempleExperienceBootstrap::SetGraphicsQuality(int32 Level)
 
         if (GraphicsQuality < 0)
         {
-            // Auto: benchmark actual CPU/GPU and enable TSR Dynamic Resolution targeting 60 FPS.
-            Settings->RunHardwareBenchmark(10, 1.0f, 1.0f);
-            Settings->ApplyHardwareBenchmarkResults();
+            // Auto: benchmark actual CPU/GPU once (reuse cached benchmark on subsequent launches) + TSR Dynamic Resolution.
+            if (Settings->GetLastGPUBenchmarkResult() <= 0.f)
+            {
+                Settings->RunHardwareBenchmark(4, 1.0f, 1.0f);
+                Settings->ApplyHardwareBenchmarkResults();
+            }
             Settings->SetDynamicResolutionEnabled(true);
             const int32 Detected = Settings->GetOverallScalabilityLevel();
             SetCVarInt(TEXT("r.DynamicRes.OperationMode"), 2);

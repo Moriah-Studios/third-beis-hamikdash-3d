@@ -176,7 +176,8 @@ r.DynamicRes.FrameTimeBudget=16.6
 r.Streaming.PoolSize=2048
 r.Streaming.LimitPoolSizeToVRAM=1
 r.ShaderPipelineCache.Enabled=1
-r.PSOPrecaching=1"""
+r.PSOPrecaching=1
+r.PSOPrecache.ProxyCreationWhenPSOReady=0"""
     else:
         desktop_ultra = """r.AntiAliasingMethod=4
 r.RayTracing=True
@@ -198,7 +199,8 @@ r.DynamicRes.FrameTimeBudget=16.6
 r.Streaming.PoolSize=2048
 r.Streaming.LimitPoolSizeToVRAM=1
 r.ShaderPipelineCache.Enabled=1
-r.PSOPrecaching=1"""
+r.PSOPrecaching=1
+r.PSOPrecache.ProxyCreationWhenPSOReady=0"""
     ue_minor = int(args.ue_version.split(".")[1])
     megalights_section = "" if (vr or ue_minor < 8 or args.platform == "Linux") else """
 [SystemSettings]

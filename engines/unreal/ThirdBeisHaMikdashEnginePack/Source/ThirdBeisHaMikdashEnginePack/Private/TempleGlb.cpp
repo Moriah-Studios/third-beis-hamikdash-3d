@@ -278,9 +278,14 @@ void FTempleGlb::Prepare(const FString &Source)
     {
         TArray<TSharedPtr<FJsonValue>> Keep;
         for (J E : Doc[K].List(true))
-            if (E.Str() != "EXT_meshopt_compression" && E.Str() != "KHR_mesh_quantization" &&
-                E.Str() != "EXT_mesh_gpu_instancing")
+        {
+            const FString ExtName = E.Str();
+            if (ExtName != "EXT_meshopt_compression" && ExtName != "KHR_mesh_quantization" &&
+                ExtName != "EXT_mesh_gpu_instancing" && ExtName != "KHR_materials_sheen" &&
+                ExtName != "KHR_materials_clearcoat" && ExtName != "KHR_materials_ior" &&
+                ExtName != "KHR_materials_specular")
                 Keep.Add(E.V);
+        }
         if (Keep.Num())
             Doc.Obj()->SetArrayField(UTF8_TO_TCHAR(K), Keep);
         else
@@ -358,6 +363,18 @@ void FTempleGlb::Prepare(const FString &Source)
 
     for (auto Material : Doc["materials"].List(true))
     {
+        // Strip heavy optional glTF shader extensions so runtime Shipping builds reuse the single fast pre-cooked
+        // MI_Default_* PBR master shader instead of JIT-compiling M_Sheen/M_ClearCoat/M_SpecularGlossiness on Vulkan.
+        if (J MatExt = Material["extensions"]; MatExt.Has() && MatExt.Obj().IsValid())
+        {
+            MatExt.Obj()->RemoveField(TEXT("KHR_materials_sheen"));
+            MatExt.Obj()->RemoveField(TEXT("KHR_materials_clearcoat"));
+            MatExt.Obj()->RemoveField(TEXT("KHR_materials_ior"));
+            MatExt.Obj()->RemoveField(TEXT("KHR_materials_specular"));
+            if (MatExt.Obj()->Values.IsEmpty())
+                Material.Obj()->RemoveField(TEXT("extensions"));
+        }
+
         const FString Name = Material.Get("name");
         const FString Lower = Name.ToLower();
 

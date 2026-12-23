@@ -28,6 +28,7 @@
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
+#include <cstdio>
 
 namespace
 {
@@ -135,7 +136,8 @@ ETempleCharacterMaterial ClassifyCharacterMaterial(const FString &RawName)
     return ETempleCharacterMaterial::None;
 }
 
-void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName)
+void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName,
+                                TMap<UMaterialInterface *, UMaterialInstanceDynamic *> &MidCache)
 {
     if (!MeshComp || !MeshComp->GetStaticMesh())
         return;
@@ -170,9 +172,15 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
         }
 
         bIsCharacterMesh = true;
+        if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
+        {
+            MeshComp->SetMaterial(Slot, *Existing);
+            continue;
+        }
         UMaterialInstanceDynamic *MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
         if (!MID)
             continue;
+        MidCache.Add(Mat, MID);
 
         switch (Kind)
         {
@@ -243,7 +251,8 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
     }
 }
 
-void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString &NodeName)
+void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString &NodeName,
+                                   TMap<UMaterialInterface *, UMaterialInstanceDynamic *> &MidCache)
 {
     if (!MeshComp || !MeshComp->GetStaticMesh())
         return;
@@ -262,11 +271,17 @@ void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString
                                LowerMat.Contains(TEXT("kiyor-basin")) || LowerMat.Contains(TEXT("stream-edge"));
         if (!bGoldFloor && !bWetStone)
             continue;
+        if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
+        {
+            MeshComp->SetMaterial(Slot, *Existing);
+            continue;
+        }
         UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
         if (!MID)
             MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
         if (!MID)
             continue;
+        MidCache.Add(Mat, MID);
         if (bGoldFloor)
         {
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.96f);
@@ -285,7 +300,8 @@ void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString
     }
 }
 
-void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName)
+void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName,
+                                     TMap<UMaterialInterface *, UMaterialInstanceDynamic *> &MidCache)
 {
     if (!MeshComp || !MeshComp->GetStaticMesh())
         return;
@@ -346,11 +362,17 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
         if (Kind == EArchMat::None)
             continue;
 
+        if (UMaterialInstanceDynamic **Existing = MidCache.Find(Mat))
+        {
+            MeshComp->SetMaterial(Slot, *Existing);
+            continue;
+        }
         UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
         if (!MID)
             MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
         if (!MID)
             continue;
+        MidCache.Add(Mat, MID);
 
         auto SetPbr = [MID](float Metal, float Rough) {
             MID->SetScalarParameterValue(TEXT("Metallic"), Metal);
@@ -547,6 +569,7 @@ void ATemplePackLoader::CancelPending()
                 RemoveLayer(Path);
     RequestedEra.Reset();
     Wanted.Reset();
+    ImportQueue.Reset();
     for (const auto &Entry : MountedLayers)
         if (Entry.Value.IsValid() && !Entry.Value->GetOwner()->IsHidden() &&
             !Entry.Key.StartsWith(TEXT("models/keilim/")))
@@ -707,12 +730,16 @@ void ATemplePackLoader::CommitLayers()
     }
     Notify();
     OnLayersChanged.Broadcast();
+    std::fprintf(stderr, "TemplePack: CommitLayers complete for %s\n", TCHAR_TO_UTF8(*ActiveEra));
+    std::fflush(stderr);
 }
 
 void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
 {
     if (MountedLayers.FindRef(Path).IsValid())
         return;
+    std::fprintf(stderr, "TemplePack: Mounting %s\n", TCHAR_TO_UTF8(*Path));
+    std::fflush(stderr);
     auto Actor = GetWorld()->SpawnActor<AActor>();
     if (!Actor)
     {
@@ -748,9 +775,29 @@ void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
                 Weak->FailedLayer(Path, Path + TEXT(" ") + Failure);
                 return;
             }
-            Weak->Import(Path, Ticket.Get(), File);
+            Weak->EnqueueImport(Path, Ticket.Get(), File);
         });
     });
+}
+void ATemplePackLoader::EnqueueImport(FString Path, USceneComponent *Layer, TSharedPtr<FTempleGlb> File)
+{
+    ImportQueue.Add(FQueuedImport{MoveTemp(Path), Layer, MoveTemp(File)});
+    PumpImportQueue();
+}
+void ATemplePackLoader::PumpImportQueue()
+{
+    if (bImportBusy)
+        return;
+    while (!ImportQueue.IsEmpty())
+    {
+        FQueuedImport Next = MoveTemp(ImportQueue[0]);
+        ImportQueue.RemoveAt(0);
+        if (!Next.Layer.IsValid() || MountedLayers.FindRef(Next.Path) != Next.Layer)
+            continue;
+        bImportBusy = true;
+        Import(MoveTemp(Next.Path), Next.Layer.Get(), MoveTemp(Next.File));
+        return;
+    }
 }
 void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<FTempleGlb> File)
 {
@@ -758,15 +805,20 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
     auto Source = UInterchangeManager::CreateSourceData(File->Temporary);
     if (!Source)
     {
+        bImportBusy = false;
         FailedLayer(Path, TEXT("Interchange could not create source data for ") + Path);
+        PumpImportQueue();
         return;
     }
     FImportAssetParameters Params;
     Params.bIsAutomated = true;
-    // Clone UE's cooked DefaultGLTFAssetsPipeline (or DefaultAssetsPipeline) so pre-cooked glTF Material Instances
-    // (/InterchangeAssets/gltf/MaterialInstances/MI_Default_*) and all embedded textures + vertex colors bind in Shipping.
+    // Clone ONE single cooked glTF/Assets pipeline (never stack two full pipelines in OverridePipelines)
+    // and force ImportAsMaterialInstances so Shipping reuses cooked /InterchangeAssets/gltf/MI_Default_* shaders.
     UInterchangeGenericAssetsPipeline *TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
-        nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFAssetsPipeline.DefaultGLTFAssetsPipeline"));
+        nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline"));
+    if (!TemplatePipeline)
+        TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
+            nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFAssetsPipeline.DefaultGLTFAssetsPipeline"));
     if (!TemplatePipeline)
         TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
             nullptr, TEXT("/Interchange/Pipelines/DefaultAssetsPipeline.DefaultAssetsPipeline"));
@@ -791,24 +843,14 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         }
         if (AssetsPipeline->MaterialPipeline)
         {
-            // Force Material Instances so runtime Shipping builds reuse cooked /InterchangeAssets/gltf/MI_* shaders
-            // with full baseColor/normal/metallicRoughness/AO textures instead of compiling new graphs (disabled in Shipping).
             AssetsPipeline->MaterialPipeline->bImportMaterials = true;
             AssetsPipeline->MaterialPipeline->MaterialImport = EInterchangeMaterialImportOption::ImportAsMaterialInstances;
         }
         Params.OverridePipelines.Add(FSoftObjectPath(AssetsPipeline.Get()));
     }
-    // Also attach cooked glTF material/asset pipeline if present in the pak so glTF PBR material parents always resolve.
-    for (const TCHAR *GltfPipePath : {
-             TEXT("/Interchange/Pipelines/DefaultGLTFMaterialPipeline.DefaultGLTFMaterialPipeline"),
-             TEXT("/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline")})
-    {
-        if (UObject *GltfPipe = StaticLoadObject(UObject::StaticClass(), nullptr, GltfPipePath))
-        {
-            Params.OverridePipelines.Add(FSoftObjectPath(GltfPipe));
-            break;
-        }
-    }
+    std::fprintf(stderr, "TemplePack: Interchange start %s (template=%s)\n",
+        TCHAR_TO_UTF8(*Path), TemplatePipeline ? TCHAR_TO_UTF8(*TemplatePipeline->GetName()) : "new");
+    std::fflush(stderr);
     FString Destination = TEXT("/Game/TempleRuntime/") + FGuid::NewGuid().ToString();
     auto Result = Manager.ImportAssetAsync(Destination, Source, Params);
     TWeakObjectPtr<ATemplePackLoader> Weak(this);
@@ -816,6 +858,8 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
     Result->OnDone([Weak, Ticket, Path, File, Destination, AssetsPipeline](auto &Done) {
         TMap<int32, UStaticMesh *> Meshes;
         const TArray<UObject *> Imported = Done.GetImportedObjects();
+        std::fprintf(stderr, "TemplePack: Interchange done %s (objs=%d)\n", TCHAR_TO_UTF8(*Path), Imported.Num());
+        std::fflush(stderr);
         TArray<FString> SampleNames;
         for (UObject *Asset : Imported)
         {
@@ -834,9 +878,15 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                     Meshes.Add(0, Mesh);
             }
         }
-        if (!Weak.IsValid() || !Ticket.IsValid() || Weak->MountedLayers.FindRef(Path) != Ticket)
+        if (!Weak.IsValid())
             return;
         auto Self = Weak.Get();
+        Self->bImportBusy = false;
+        if (!Ticket.IsValid() || Self->MountedLayers.FindRef(Path) != Ticket)
+        {
+            Self->PumpImportQueue();
+            return;
+        }
 #if WITH_EDITOR
         if (Self->bEnableNaniteOnImportedMeshes)
             for (auto& Entry : Meshes)
@@ -865,8 +915,10 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             Self->FailedLayer(Path, FString::Printf(
                 TEXT("Interchange mesh mapping failed for %s (meshes %d/%d, objs %d: %s)"),
                 *Path, Meshes.Num(), File->MeshCount, Imported.Num(), *Sample));
+            Self->PumpImportQueue();
             return;
         }
+        TMap<UMaterialInterface *, UMaterialInstanceDynamic *> MidCache;
         TArray<USceneComponent *> Nodes;
         for (auto &N : File->Nodes)
         {
@@ -893,9 +945,9 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                     M->SetStaticMesh(Meshes.FindRef(N.Mesh));
                     M->SetCanEverAffectNavigation(false);
                 }
-                TuneCharacterMeshMaterials(M, N.Name);
-                TuneSanctuaryFloorAndWetStone(M, N.Name);
-                TuneTempleArchitectureMaterials(M, N.Name);
+                TuneCharacterMeshMaterials(M, N.Name, MidCache);
+                TuneSanctuaryFloorAndWetStone(M, N.Name, MidCache);
+                TuneTempleArchitectureMaterials(M, N.Name, MidCache);
             }
         }
         for (int I = 0; I < Nodes.Num(); ++I)
@@ -938,6 +990,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         }
         else
             Self->CommitLayers();
+        Self->PumpImportQueue();
     });
 }
 void ATemplePackLoader::ResetNodes()

@@ -13,6 +13,7 @@
 #include "GameFramework/FloatingPawnMovement.h"
 #include "GameFramework/PlayerController.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Layout/WidgetPath.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputCoreTypes.h"
 #include "MotionControllerComponent.h"
@@ -133,7 +134,18 @@ void ATempleExplorerPawn::Tick(float Dt)
     if (!Loader.IsValid())
         Loader = Cast<ATemplePackLoader>(UGameplayStatics::GetActorOfClass(this, ATemplePackLoader::StaticClass()));
     const bool bRulerActive = Loader.IsValid() && Loader->bRuler;
-    const bool bUiCapture = !VR && FSlateApplication::IsInitialized() && FSlateApplication::Get().HasAnyMouseCaptor();
+    bool bUiCapture = !VR && FSlateApplication::IsInitialized() && FSlateApplication::Get().HasAnyMouseCaptor();
+    if (!bUiCapture && !VR && FSlateApplication::IsInitialized() && !bDragging && !bPanning)
+    {
+        // Ignore viewport drags/wheel zoom when the cursor is hovering over a Slate HUD panel or open drawer.
+        const FWidgetPath UnderCursor = FSlateApplication::Get().LocateWindowUnderMouse(
+            FSlateApplication::Get().GetCursorPos(), FSlateApplication::Get().GetInteractiveTopLevelWindows());
+        if (UnderCursor.IsValid())
+        {
+            const FName TopType = UnderCursor.GetLastWidget()->GetType();
+            bUiCapture = TopType != TEXT("SViewport") && TopType != TEXT("SGameLayerManager") && TopType != TEXT("SWindow");
+        }
+    }
     const bool bRightDown = !VR && PC->IsInputKeyDown(EKeys::RightMouseButton);
     const bool bLeftDown = !VR && !bRulerActive && PC->IsInputKeyDown(EKeys::LeftMouseButton);
     const bool bMidDown = !VR && PC->IsInputKeyDown(EKeys::MiddleMouseButton);
