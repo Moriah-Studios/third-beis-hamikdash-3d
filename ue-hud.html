@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" translate="no" class="notranslate">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="google" content="notranslate" />
+    <meta name="googlebot" content="notranslate" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>The Third Beis HaMikdash · UE5 HUD</title>
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <!-- Transparent before stylesheets load so UE5 WebBrowserWidget never flashes an opaque frame. -->
+    <style>
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent !important;
+        color: #f3ead6;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body translate="no" class="notranslate is-ready ue-hud-body">
+    <div id="ui" tabindex="-1"></div>
+    <script type="module" src="./src/ueHud/main.ts"></script>
+  </body>
+</html>

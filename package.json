@@ -12,6 +12,7 @@
     "test:boot": "node scripts/test-boot.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "build:ue-hud": "tsc --noEmit && vite build --config vite.ue-hud.config.ts",
     "build:native": "tsc --noEmit && vite build --mode native && node scripts/bake-native-architecture.mjs",
     "preview": "vite preview",
     "ratchet": "node scripts/ratchet.mjs",

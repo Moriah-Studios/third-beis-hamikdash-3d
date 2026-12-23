@@ -14981,6 +14981,7 @@ async function main() {
     await checkPass143UserAccountsAndCustomTours(vite);
     await checkPass144StoryStagingAndCameras(vite);
     await checkPass146TzidkiyahuEscapeAndCave(vite);
+    await checkPass147UeHudBridgeAndBundle(vite);
     await checkCityExpansionAcrossEras(vite);
     await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
@@ -29430,6 +29431,247 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
   assert.ok((read('src/materials/tslShaders.ts').match(/tslFallback\s*=\s*true/g) ?? []).length <= 3);
 
   console.log('  PASS  Pass #146: tzidkiyahu_escape (C1/H1-H5/M1-M4/L1: 4 scenes, 6 langs, 48/54/57.6 cm surveyedCamera + raycast grounding + deer hooves + mounted rider + X-Ray depth/endpoints/disposal) verified');
+}
+
+async function checkPass147UeHudBridgeAndBundle(vite) {
+  console.log('\nPass #147: UE5 Website-Quality HUD Bridge, Zero-Three.js Shims & dist-ue-hud Output');
+
+  const {
+    UE_BRIDGE_PROTOCOL_VERSION,
+    UeHudBridge,
+    lightingPresetForHour,
+    parseUeInboundEvent,
+    ueCmToWorldMeters,
+    worldMetersToUeCm,
+  } = await vite.ssrLoadModule('/src/ueHud/bridge.ts');
+  const { UeFilmController } = await vite.ssrLoadModule('/src/ueHud/shims/flythroughShim.ts');
+  const { INSPECTABLE_KEILIM, INSPECTABLE_KLI_IDS } = await vite.ssrLoadModule('/src/ueHud/shims/keilimCatalogShim.ts');
+  const { PASSPORT_KEILIM_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
+
+  // 1. Bidirectional bridge round-trips: UE UObject transport, WebView2 fallback, queue fallback,
+  //    pointerOverUi deduplication, withRemoteSync echo suppression & inbound validation.
+  const ueDelivered = [];
+  const ueHost = { ue: { mikdash: { send(json) { ueDelivered.push(JSON.parse(json)); } } } };
+  const bridge = new UeHudBridge(ueHost);
+  assert.equal(bridge.transport, 'ue');
+
+  bridge.emit({ type: 'ready', mode: 'desktop', lang: 'en', version: '0.1.0', protocol: UE_BRIDGE_PROTOCOL_VERSION });
+  bridge.emit({ type: 'setEra', eraId: 'bayis_sheni', fly: true });
+  bridge.emit({ type: 'setShittah', patch: { menorahBranches: 'curved' } });
+  bridge.emit({ type: 'vrCommand', action: 'locomotion', value: 'teleport' });
+  assert.equal(ueDelivered.length, 4);
+  assert.equal(ueDelivered[0].v, 1);
+  assert.equal(ueDelivered[1].eraId, 'bayis_sheni');
+  assert.equal(ueDelivered[2].patch.menorahBranches, 'curved');
+  assert.equal(ueDelivered[3].action, 'locomotion');
+  assert.equal(typeof ueHost.mikdashUeEmit, 'function');
+  assert.equal(typeof ueHost.__mikdashUeReceive, 'function');
+
+  // Deduplicated pointerOverUi transitions (dedup tracks BOTH over and modalOpen — M1)
+  assert.ok(bridge.setPointerOverUi(false, false));
+  assert.equal(bridge.setPointerOverUi(false, false), null, 'duplicate pointerOverUi(false, false) must be suppressed');
+  assert.ok(bridge.setPointerOverUi(true, false));
+  assert.equal(bridge.setPointerOverUi(true, false), null, 'duplicate pointerOverUi(true, false) must be suppressed');
+  assert.ok(bridge.setPointerOverUi(true, true), 'modalOpen false->true transition must NOT be suppressed');
+  assert.equal(bridge.setPointerOverUi(true, true), null, 'duplicate pointerOverUi(true, true) must be suppressed');
+  assert.ok(bridge.setPointerOverUi(false, false));
+
+  // Remote sync echo suppression
+  const beforeSync = ueDelivered.length;
+  bridge.withRemoteSync(() => {
+    assert.equal(bridge.isApplyingRemoteSync, true);
+    assert.equal(bridge.emit({ type: 'setEra', eraId: 'mishkan', fly: true }), null);
+  });
+  assert.equal(bridge.isApplyingRemoteSync, false);
+  assert.equal(ueDelivered.length, beforeSync, 'withRemoteSync must suppress outbound echoes');
+
+  // Inbound JSON string & object reception + strict schema validation (H3, H6)
+  const received = [];
+  bridge.onReceive((ev) => received.push(ev));
+  assert.equal(ueHost.__mikdashUeReceive(JSON.stringify({ type: 'pickSource', sourceId: 'menorah' })), true);
+  assert.equal(ueHost.__mikdashUeReceive({ type: 'rulerMeasurement', meters: 14.4, amos: 30, label: 'Heichal' }), true);
+  assert.equal(ueHost.__mikdashUeReceive({ type: 'vrState', active: true, locomotion: 'smooth', snapAngle: 45 }), true);
+  assert.equal(ueHost.__mikdashUeReceive({
+    type: 'stateSync',
+    era: 'bayis_rishon',
+    cutaway: true,
+    labels: true,
+    sequenceId: 'tamid',
+    stageIndex: 2,
+    sequenceTime: 4.5,
+    sequencePlaying: true,
+  }), true);
+  assert.equal(ueHost.__mikdashUeReceive({ type: 'accountToken', token: 'tok_123', apiBaseUrl: 'https://api.mikdash.app' }), true);
+  assert.equal(ueHost.__mikdashUeReceive({ type: 'openModal', name: 'search' }), true);
+  assert.equal(ueHost.__mikdashUeReceive({ type: 'toast', message: 'Shalom' }), true);
+
+  // Strict schema rejection for malformed/out-of-range/unknown inbound payloads (H3 + nested Shittah value domain)
+  for (const bad of [
+    '{not valid json',
+    null,
+    { type: 'unknownEvent' },
+    { type: 'stateSync', era: 'invalid_era' },
+    { type: 'stateSync', solarHour: Number.NaN },
+    { type: 'stateSync', solarHour: 42 },
+    { type: 'stateSync', fps: Number.POSITIVE_INFINITY },
+    { type: 'stateSync', shittah: { fakeShittahKey: 'bad' } },
+    { type: 'stateSync', shittah: { amahStandard: 'not_a_valid_amah' } },
+    { type: 'stateSync', shittah: { menorahBranches: 'zigzag_invalid' } },
+    { type: 'stateSync', sequenceId: 'tamid_v2', sequencePlaying: true },
+    { type: 'stateSync', stageIndex: -1 },
+    { type: 'vrState', active: true, snapAngle: 99 },
+    { type: 'rulerMeasurement', meters: 'bad' },
+    { type: 'openModal', name: 'evilModal' },
+    { type: 'toast', message: '   ' },
+    { type: 'accountToken', token: 'tok', apiBaseUrl: 'javascript:alert(1)' },
+  ]) {
+    assert.equal(ueHost.__mikdashUeReceive(bad), false, `Malformed payload must be rejected: ${JSON.stringify(bad)}`);
+  }
+  assert.equal(parseUeInboundEvent(null), null);
+  assert.equal(received.length, 7);
+  // Valid nested shittah options still succeed cleanly after invalid payloads were rejected
+  assert.equal(ueHost.__mikdashUeReceive({
+    type: 'stateSync',
+    shittah: { amahStandard: 'chazon_ish', menorahBranches: 'curved' },
+  }), true);
+  assert.equal(received.length, 8);
+  assert.equal(received[7].shittah.amahStandard, 'chazon_ish');
+  assert.equal(received[7].shittah.menorahBranches, 'curved');
+  assert.equal(received[0].sourceId, 'menorah');
+  assert.equal(received[1].amos, 30);
+  assert.equal(received[3].sequenceId, 'tamid');
+  assert.equal(received[3].stageIndex, 2);
+
+  // WebView2 & fallback queue transports
+  const wvDelivered = [];
+  const wvBridge = new UeHudBridge({ chrome: { webview: { postMessage(json) { wvDelivered.push(JSON.parse(json)); } } } });
+  assert.equal(wvBridge.transport, 'webview2');
+  wvBridge.emit({ type: 'toggleCutaway', on: true });
+  assert.equal(wvDelivered.length, 1);
+  assert.equal(wvDelivered[0].type, 'toggleCutaway');
+  wvBridge.dispose();
+
+  const qHost = {};
+  const qBridge = new UeHudBridge(qHost);
+  assert.equal(qBridge.transport, 'queue');
+  qBridge.emit({ type: 'toggleRuler', on: true });
+  assert.equal(qHost.__mikdashUeOutbox.length, 1);
+  qBridge.dispose();
+
+  // Coordinate conversions (glTF meters <-> Unreal cm) & lighting presets
+  const metersPt = [12.5, 4.25, -18.75];
+  const ueCm = worldMetersToUeCm(metersPt);
+  assert.deepEqual(ueCm, [1250, -1875, 425]);
+  assert.deepEqual(ueCmToWorldMeters(ueCm), metersPt);
+  assert.equal(lightingPresetForHour(7), 'tamid_morning');
+  assert.equal(lightingPresetForHour(12), 'midday');
+  assert.equal(lightingPresetForHour(16), 'tamid_afternoon');
+  assert.equal(lightingPresetForHour(22), 'twilight');
+
+  // 2. Zero-Three.js shims: UeFilmController (+ M3 flyToView dedup) + keilimCatalogShim
+  bridge.clearOutbox();
+  const film = new UeFilmController({ bridge, initialEra: 'bayis_shlishi' });
+  assert.ok(film.chapters.length > 0 && film.duration > 0);
+  film.setWalking(true);
+  film.setMode('cinematic');
+  film.seek(15);
+  film.suppressNextFlyToView(100);
+  film.flyToPoi('menorah');
+  assert.equal(bridge.getOutbox().filter((m) => m.type === 'flyToView').length, 0, 'suppressNextFlyToView must deduplicate source flyToView');
+  film.flyToPoi('menorah');
+  film.travelTo(10, 20);
+  const filmTypes = bridge.getOutbox().map((m) => m.type);
+  assert.ok(filmTypes.includes('setMode'), 'UeFilmController must emit setMode');
+  assert.ok(filmTypes.includes('filmCommand'), 'UeFilmController must emit filmCommand');
+  assert.ok(filmTypes.includes('flyToView'), 'UeFilmController must emit flyToView');
+  assert.equal(INSPECTABLE_KEILIM.length, PASSPORT_KEILIM_IDS.length, 'keilimCatalogShim must cover all vessels');
+  for (const id of PASSPORT_KEILIM_IDS) assert.ok(INSPECTABLE_KLI_IDS.has(id), `keilimCatalogShim missing ${id}`);
+  bridge.dispose();
+
+  // 3. Static invariants across src/ueHud/: zero Three.js/3D imports, zero innerHTML sinks (H3), zero fake 0-byte GLB (H5)
+  const ueFiles = walkFiles(path.join(ROOT, 'src/ueHud'), ['.ts', '.tsx', '.js', '.mjs']);
+  assert.ok(ueFiles.length >= 6, 'Expected UE HUD source files under src/ueHud/');
+  const valueImportRe = /(?:^|\n)\s*(?:import(?!\s+type\b)[\s\S]*?from\s+['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\))/g;
+  for (const file of ueFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(ROOT, file);
+    assert.ok(!/\.innerHTML\s*=/.test(src), `Forbidden innerHTML assignment in ${rel} (H3)`);
+    assert.ok(!/new\s+ArrayBuffer\s*\(\s*0\s*\)/.test(src), `Forbidden 0-byte fake GLB buffer in ${rel} (H5)`);
+    for (const m of src.matchAll(valueImportRe)) {
+      const spec = m[1] ?? m[2] ?? '';
+      assert.ok(!/^three(?:\/|$)/.test(spec), `Forbidden three import in ${rel}: ${spec}`);
+      assert.ok(!/builders\/|materials\/|engine\/(?:scene|vrController|webgpuRuntime)/.test(spec),
+        `Forbidden 3D module value import in ${rel}: ${spec}`);
+    }
+  }
+
+  // Pure Hebrew & Yiddish (zero Latin) check on vrToolbar.ts, ueAccountDialog.ts & main.ts fallback labels
+  for (const relPath of ['src/ueHud/vrToolbar.ts', 'src/ueHud/ueAccountDialog.ts']) {
+    const fileSrc = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    for (const locale of ['he', 'yi']) {
+      const m = new RegExp(`\\b${locale}:\\s*\\{([\\s\\S]*?)\\n  \\},`).exec(fileSrc);
+      assert.ok(m, `Missing ${locale} copy block in ${relPath}`);
+      for (const strM of m[1].matchAll(/:\s*'([^']*)'/g)) {
+        assert.ok(!HAS_LATIN.test(strM[1]), `Latin character in ${locale} copy (${relPath}): ${JSON.stringify(strM[1])}`);
+      }
+    }
+  }
+  const ueMainSrcPre = fs.readFileSync(path.join(ROOT, 'src/ueHud/main.ts'), 'utf8');
+  const defaultAcctMatch = /DEFAULT_ACCOUNT_NAME[\s\S]*?\{([\s\S]*?)\};/.exec(ueMainSrcPre);
+  assert.ok(defaultAcctMatch, 'Missing DEFAULT_ACCOUNT_NAME in src/ueHud/main.ts');
+  for (const locale of ['he', 'yi']) {
+    const lm = new RegExp(`\\b${locale}:\\s*'([^']+)'`).exec(defaultAcctMatch[1]);
+    assert.ok(lm && !HAS_LATIN.test(lm[1]), `DEFAULT_ACCOUNT_NAME.${locale} must be pure non-Latin: ${lm?.[1]}`);
+  }
+  assert.ok(/finally\s*\{\s*window\.requestAnimationFrame\(tick\)/.test(ueMainSrcPre),
+    'src/ueHud/main.ts tick() must re-arm requestAnimationFrame inside finally');
+
+  // H4 doc check: loopback HTTP server documented, no file:/// direct mount recommendation
+  const bridgeDoc = fs.readFileSync(path.join(ROOT, 'docs/UE5_HUD_BRIDGE.md'), 'utf8');
+  assert.ok(bridgeDoc.includes('http://127.0.0.1:'), 'docs/UE5_HUD_BRIDGE.md must document loopback HTTP mount (H4)');
+  assert.ok(!/file:\/\/\//.test(bridgeDoc), 'docs/UE5_HUD_BRIDGE.md must not recommend file:/// direct mount (H4)');
+
+  // Stale /auth/me race guard (monotonic seq + AbortController) & stacked Account Tab/Shift+Tab trap in capture phase
+  const ueMainSrc = fs.readFileSync(path.join(ROOT, 'src/ueHud/main.ts'), 'utf8');
+  assert.ok(ueMainSrc.includes('accountTokenSeq') && ueMainSrc.includes('AbortController') && ueMainSrc.includes('reqSeq !== accountTokenSeq'),
+    'src/ueHud/main.ts must guard /auth/me with monotonic sequence + AbortController');
+  assert.ok(ueMainSrc.includes('ueAccountDialog.handleKeyDown(event)'),
+    'src/ueHud/main.ts must delegate capture-phase Tab/Shift+Tab/Escape to ueAccountDialog before CommandPalette');
+
+  // 4. Built dist-ue-hud/ verification — NEVER skipped (L3): build on-demand if missing or stale
+  const distUeDir = path.join(ROOT, 'dist-ue-hud');
+  const distUeIndex = path.join(distUeDir, 'index.html');
+  const latestSrcMtime = Math.max(
+    ...walkFiles(path.join(ROOT, 'src/ueHud'), ['.ts', '.css']).map((f) => fs.statSync(f).mtimeMs),
+    fs.statSync(path.join(ROOT, 'ue-hud.html')).mtimeMs,
+    fs.statSync(path.join(ROOT, 'vite.ue-hud.config.ts')).mtimeMs,
+  );
+  if (!fs.existsSync(distUeIndex) || fs.statSync(distUeIndex).mtimeMs < latestSrcMtime) {
+    const { build } = await import('vite');
+    await build({ configFile: path.join(ROOT, 'vite.ue-hud.config.ts'), logLevel: 'silent' });
+  }
+  assert.ok(fs.existsSync(distUeIndex), 'dist-ue-hud/index.html must exist after build');
+  const html = fs.readFileSync(distUeIndex, 'utf8');
+  assert.ok(html.includes('./assets/'), 'dist-ue-hud/index.html must use relative ./assets/ paths');
+  assert.ok(!/https?:\/\//i.test(html), 'dist-ue-hud/index.html must contain zero external CDN URLs');
+  assert.ok(fs.existsSync(path.join(distUeDir, 'terms.html')), 'dist-ue-hud/terms.html must exist (L1)');
+  assert.ok(fs.existsSync(path.join(distUeDir, 'privacy.html')), 'dist-ue-hud/privacy.html must exist (L1)');
+
+  const cssAssets = walkFiles(path.join(distUeDir, 'assets'), ['.css']);
+  const allCss = cssAssets.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  assert.ok(/(^|[;{\s])backdrop-filter\s*:\s*none\s*!important/.test(allCss),
+    'dist-ue-hud CSS must preserve unprefixed backdrop-filter:none!important after minification (M4)');
+
+  const jsAssets = walkFiles(path.join(distUeDir, 'assets'), ['.js']);
+  assert.ok(jsAssets.length > 0, 'dist-ue-hud/assets must contain built JS chunks');
+  for (const jsFile of jsAssets) {
+    const code = fs.readFileSync(jsFile, 'utf8');
+    for (const forbidden of [/\bWebGLRenderer\b/, /\bWebGPURenderer\b/, /\btempleArchitecture\b/, /\bjerusalemCity\b/, /\btempleEras\b/, /from\s*["']three(?:\/|["'])/]) {
+      assert.ok(!forbidden.test(code), `${path.basename(jsFile)} contains forbidden 3D marker ${forbidden}`);
+    }
+  }
+
+  console.log('  PASS  Pass #147: UE5 HUD bridge round-trips, H3 schema/XSS, H4 loopback doc, M4 unprefixed no-blur, zero-Three.js & dist-ue-hud bundle verified');
 }
 
 main().catch((err) => {

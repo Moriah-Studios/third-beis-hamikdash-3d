@@ -1,0 +1,1213 @@
+/*
+ * UE5 Desktop Transparent Pass-Through + VR 3D Study Tablet (`?ueMode=vr`) overlay styles.
+ *
+ * Layered cleanly after `src/styles/base.css`, `src/styles/main.css`, and `src/styles/classroom.css`
+ * without modifying any shared web stylesheet.
+ */
+
+/* ============================================================================
+ * 1. Global Transparent Pass-Through & Zero Blur-Over-Transparency (Desktop + VR)
+ * ============================================================================ */
+
+:root,
+html,
+body.ue-hud-body,
+body.ue-mode-vr {
+  --panel-blur-xs: none;
+  --panel-blur-sm: none;
+  --panel-blur-md: none;
+  --panel-blur-lg: none;
+  --panel-blur-xl: none;
+  --panel-blur-sat: none;
+}
+
+html,
+body.ue-hud-body,
+body.ue-hud-body #ui {
+  background: transparent !important;
+}
+
+html,
+body.ue-hud-body,
+body.ue-hud-body #ui,
+body.ue-hud-body #ui > .hud {
+  pointer-events: none;
+}
+
+/* Eliminate blur-over-transparency artifacts in UE5 CEF / UWidgetComponent compositing (M4). */
+body.ue-hud-body *,
+body.ue-hud-body *::before,
+body.ue-hud-body *::after,
+body.ue-mode-vr *,
+body.ue-mode-vr *::before,
+body.ue-mode-vr *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.ue-hud-body .hud-panel,
+body.ue-hud-body .hud-top,
+body.ue-hud-body .hud-rail,
+body.ue-hud-body .hud-modes-float,
+body.ue-hud-body .hud-drawer,
+body.ue-hud-body .hud-era-menu,
+body.ue-hud-body .hud-stage,
+body.ue-hud-body .hud-timeline,
+body.ue-hud-body .hud-restore,
+body.ue-hud-body .story-theater,
+body.ue-hud-body .st-commentary,
+body.ue-hud-body .temple-minimap,
+body.ue-hud-body .listen-in,
+body.ue-hud-body .listen-near {
+  background: rgba(12, 10, 8, 0.94);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  body.ue-hud-body .hud-panel,
+  body.ue-hud-body .hud-top,
+  body.ue-hud-body .hud-rail,
+  body.ue-hud-body .hud-modes-float,
+  body.ue-hud-body .hud-drawer,
+  body.ue-hud-body .hud-era-menu,
+  body.ue-hud-body .hud-stage,
+  body.ue-hud-body .hud-timeline,
+  body.ue-hud-body .hud-restore,
+  body.ue-hud-body .story-theater,
+  body.ue-hud-body .st-commentary,
+  body.ue-hud-body .temple-minimap,
+  body.ue-hud-body .ue-vr-dock,
+  body.ue-hud-body .ue-ruler-pill,
+  body.ue-hud-body .listen-in,
+  body.ue-hud-body .listen-near {
+    background: #0d0b08;
+  }
+}
+
+/* Hide broken web-only Settings controls (0-byte GLB export, WebGL/WebGPU switcher) in UE5 HUD (H5). */
+body.ue-hud-body [data-ref='export'],
+body.ue-hud-body .hud-setting-row:has([data-ref='renderer']),
+body.ue-hud-body [data-ref='rendererSummary'] {
+  display: none !important;
+}
+
+/* Overscroll containment on all modal & stage scroll regions (M5). */
+body.ue-hud-body .pp-body,
+body.ue-hud-body .pp-modal,
+body.ue-hud-body .fb-form,
+body.ue-hud-body .fb-dialog,
+body.ue-hud-body .fb-modal,
+body.ue-hud-body .stage-body,
+body.ue-hud-body .hud-stage,
+body.ue-hud-body .apps-body,
+body.ue-hud-body .acct-body,
+body.ue-hud-body .cmdp-list,
+body.ue-hud-body .st-commentary-body,
+body.ue-hud-body .hud-drawer {
+  overscroll-behavior: contain;
+}
+
+/* Keep ratio counters (e.g. 1/8, 9/8) strictly LTR-isolated inside RTL locales (M5). */
+body.ue-hud-body .st-count {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Interactive overlays explicitly reclaim pointer input over transparent backdrop. */
+body.ue-hud-body .hud-top,
+body.ue-hud-body .hud-rail,
+body.ue-hud-body .hud-modes-float,
+body.ue-hud-body .hud-drawer,
+body.ue-hud-body .hud-era-menu,
+body.ue-hud-body .hud-live,
+body.ue-hud-body .hud-live-more,
+body.ue-hud-body .hud-live-promo,
+body.ue-hud-body .hud-live-day,
+body.ue-hud-body .hud-stage,
+body.ue-hud-body .hud-timeline,
+body.ue-hud-body .hud-restore,
+body.ue-hud-body .hud-walk-exit,
+body.ue-hud-body .hud-today-pill,
+body.ue-hud-body .hud-pad,
+body.ue-hud-body .temple-minimap,
+body.ue-hud-body .ue-vr-dock,
+body.ue-hud-body .ue-ruler-pill,
+body.ue-hud-body .listen-in,
+body.ue-hud-body .listen-near,
+body.ue-hud-body .story-theater,
+body.ue-hud-body .st-commentary,
+body.ue-hud-body .classroom-bar,
+body.ue-hud-body .cmp-bar {
+  pointer-events: auto;
+}
+
+body.ue-hud-body .hud:not(.has-drawer) .hud-drawer {
+  pointer-events: none;
+}
+
+/* Ensure coarse/mobile viewports meet >= 44x44 px touch target floors and clean landscape scrolling (M6). */
+@media (max-width: 820px), (max-height: 500px) {
+  /* Prevent desktop min-width:821px mask-image from blanking scrolled Sources list at 844x390 landscape. */
+  body.ue-hud-body .hud-drawer :is(.src-tour, .src-catalog, .src-catalog > ul, .src-detail, .src-panel) {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  body.ue-hud-body .src-catalog > ul {
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud.has-drawer .hud-live-row {
+    display: none !important;
+  }
+
+  /* M-B: Keep mobile Film title card (and its Share button) strictly above Mode Dock & Timeline. */
+  body.ue-hud-body:not(.ue-mode-vr) .hud[data-camera='cinematic'] .hud-modes-float {
+    bottom: calc(var(--hud-base) + 28px) !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud[data-camera='cinematic'][data-mode='full'] .hud-card {
+    bottom: calc(var(--hud-base) + 92px) !important;
+    pointer-events: auto;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud[data-camera='cinematic'] .hud-card-share {
+    pointer-events: auto;
+  }
+
+  /* M-C: Wrap compact Avodah header actions cleanly on mobile so Classroom/Realistic/Voice never hide under title. */
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage.is-compact > header {
+    flex-wrap: wrap !important;
+    row-gap: 6px !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage.is-compact > header .stage-head {
+    flex: 1 1 100% !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage.is-compact > header .stage-head-actions {
+    flex: 1 1 100% !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    overflow-x: visible !important;
+    gap: 6px !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage > header,
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage > footer {
+    flex: none !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage > .stage-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage > footer .stage-dots {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    scrollbar-width: thin;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage > footer .stage-dots button {
+    flex: 0 0 44px !important;
+  }
+}
+
+@media (max-height: 500px) {
+  /* M-B (landscape): Clear Mode Dock above 72px Timeline (or above compact Avodah stage when both are active)
+   * and keep Film card strictly above Mode Dock. */
+  body.ue-hud-body:not(.ue-mode-vr) .hud[data-camera='cinematic'] .hud-modes-float {
+    bottom: 86px !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud.has-stage[data-camera='cinematic'] .hud-modes-float {
+    bottom: calc(var(--hud-base, 14px) + var(--hud-stage-h, 0px) + 8px) !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud[data-camera='cinematic'][data-mode='full'] .hud-card {
+    bottom: 148px !important;
+  }
+  /* M-D (landscape): Give expanded Avodah enough vertical budget so Prev/Play/Next stay unclipped >= 44x44 px,
+   * and hide Mode Dock while expanded Avodah fills the 390px height so .hud-top stays uncovered. */
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-stage:not(.is-compact),
+  body.ue-hud-body:not(.ue-mode-vr) .hud.has-live .hud-stage:not(.is-compact) {
+    max-height: calc(100vh - 64px) !important;
+    max-height: calc(100dvh - 64px) !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud:has(.hud-stage:not(.is-compact):not([hidden])) .hud-modes-float {
+    display: none !important;
+  }
+}
+
+@media (pointer: coarse), (max-width: 820px), (max-height: 500px) {
+  body.ue-hud-body:not(.ue-mode-vr) :is(
+    button,
+    a[href],
+    summary,
+    input:not([type='hidden']),
+    select,
+    [role='button'],
+    [role='tab'],
+    [role='option']
+  ):not([hidden]):not(:disabled) {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    box-sizing: border-box;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) :is(
+    a[href],
+    .src-expand,
+    .src-report,
+    .hud-license-link,
+    .hud-related-link
+  ):not([hidden]) {
+    display: inline-flex !important;
+    align-items: center;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) summary:not([hidden]) {
+    display: flex !important;
+    align-items: center;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud-play:not([hidden]) {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud-play::before {
+    inset: 12px 11px 12px 15px;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) [dir='rtl'] .hud-play:not(.is-playing)::before {
+    inset: 12px 15px 12px 11px;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud-play.is-playing::before {
+    inset: 12px;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud-scrub,
+  body.ue-hud-body:not(.ue-mode-vr) input[type='range'] {
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-time-track {
+    height: auto !important;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-time-stops {
+    position: static !important;
+    inset: auto !important;
+    height: auto !important;
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 4px;
+    pointer-events: auto !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-time-stop {
+    position: relative !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    flex: 1 0 44px;
+    width: 44px !important;
+    height: 44px !important;
+    border: 1px solid rgba(224, 190, 90, 0.3) !important;
+    border-radius: 6px;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud .hud-time-stop::after {
+    width: 8px;
+    height: 8px;
+    bottom: auto;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud-more,
+  body.ue-hud-body:not(.ue-mode-vr) .hud-quick {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  body.ue-hud-body:not(.ue-mode-vr) .hud[data-ui='immersive'] .hud-live {
+    height: auto !important;
+  }
+}
+
+/* ============================================================================
+ * 2. Ruler Measurement Pill (UE5 -> JS `rulerMeasurement`)
+ * ============================================================================ */
+
+.ue-ruler-pill {
+  position: absolute;
+  z-index: var(--z-overlay-bar, 32);
+  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 8px 10px 8px 16px;
+  border: 1px solid rgba(224, 190, 90, 0.58);
+  border-radius: 999px;
+  background: rgba(14, 11, 8, 0.96);
+  color: var(--hud-ivory, #f6efe0);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+[dir='rtl'] .ue-ruler-pill {
+  transform: translateX(50%);
+  padding: 8px 16px 8px 10px;
+}
+
+.ue-ruler-pill[hidden] {
+  display: none !important;
+}
+
+.ue-ruler-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  font: 500 0.9rem/1.3 var(--font-ui);
+}
+
+.ue-ruler-value {
+  color: var(--hud-gold, #e0be5a);
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-ruler-note,
+.ue-ruler-prompt {
+  color: var(--hud-dim, #cdc2ac);
+  font-size: 0.84rem;
+}
+
+.ue-ruler-close {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid rgba(224, 190, 90, 0.35);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--hud-ivory, #f6efe0);
+  cursor: pointer;
+}
+
+.ue-ruler-close:hover {
+  border-color: var(--hud-gold, #e0be5a);
+  color: var(--hud-gold, #e0be5a);
+}
+
+/* ============================================================================
+ * 3. VR 3D Study Tablet Layout (`?ueMode=vr`, 1024x768 / 1280x800 UWidgetComponent)
+ * ============================================================================ */
+
+html.ue-mode-vr,
+body.ue-mode-vr {
+  --hud-rail-w: 92px;
+  --hud-edge: 12px;
+  --ue-vr-dock-h: 82px;
+  /* Reserve >= 390px start column at 1024px so drawer never overlaps mode dock, stage, or minimap. */
+  --hud-drawer: min(500px, calc(100% - var(--hud-rail-w) - 420px));
+  --hud-base: calc(var(--ue-vr-dock-h) + 20px);
+}
+
+/* Desktop keyboard/mouse control hint is irrelevant in VR Study Tablet mode. */
+body.ue-mode-vr .hud-help {
+  display: none !important;
+}
+
+/* Diegetic high-contrast dark-gold floating Study Tablet frame */
+body.ue-mode-vr #ui {
+  position: fixed;
+  inset: 8px;
+  width: auto;
+  height: auto;
+  border-radius: 20px;
+  border: 2px solid rgba(224, 190, 90, 0.72);
+  background: linear-gradient(165deg, rgba(17, 14, 10, 0.98) 0%, rgba(10, 9, 13, 0.99) 100%) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 228, 158, 0.16),
+    0 18px 42px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+body.ue-mode-vr #ui > .hud {
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * 4. VR Universal >= 52x52 px Laser-Pointer Hit Targets (H1)
+ * ============================================================================ */
+
+body.ue-mode-vr :is(
+  button,
+  a[href],
+  summary,
+  input:not([type='hidden']),
+  select,
+  textarea,
+  [role='button'],
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='slider'],
+  .st-scrub
+):not([hidden]) {
+  min-width: 52px !important;
+  min-height: 52px !important;
+  box-sizing: border-box;
+}
+
+/* Ensure inline elements honor >= 52x52 px box dimensions cleanly. */
+body.ue-mode-vr :is(
+  a[href],
+  .src-expand,
+  .src-report,
+  .pt-src-link,
+  .hud-related-link,
+  .hud-license-link
+):not([hidden]) {
+  display: inline-flex !important;
+  align-items: center;
+  padding-inline: 10px;
+}
+
+body.ue-mode-vr summary:not([hidden]) {
+  display: flex !important;
+  align-items: center;
+  padding-block: 6px;
+}
+
+body.ue-mode-vr .era-matrix {
+  min-height: 52px !important;
+  display: flex;
+  align-items: center;
+}
+
+/* Explicit overrides for controls that set fixed small width/height in shared stylesheets. */
+body.ue-mode-vr :is(
+  .acct-close,
+  .pp-close,
+  .fb-close,
+  .cmdp-close,
+  .cmp-close,
+  .cmp-collapse,
+  .cmp-swap,
+  .st-commentary-close,
+  .li-icon,
+  .hud-restore,
+  .ue-ruler-close,
+  .src-pills-cue,
+  .mm-zoom,
+  [data-apps='close'],
+  [data-ref='stagePrev'],
+  [data-ref='stageNext']
+):not([hidden]) {
+  width: auto !important;
+  height: auto !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+}
+
+body.ue-mode-vr .hud-play:not([hidden]) {
+  width: 52px !important;
+  height: 52px !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+}
+
+body.ue-mode-vr .hud-play::before {
+  inset: 15px 14px 15px 18px;
+}
+
+body.ue-mode-vr [dir='rtl'] .hud-play:not(.is-playing)::before {
+  inset: 15px 18px 15px 14px;
+}
+
+body.ue-mode-vr .hud-play.is-playing::before {
+  inset: 15px;
+}
+
+/* Sliders & timeline scrubbers >= 52px tall in VR. */
+body.ue-mode-vr input[type='range'] {
+  height: 52px !important;
+  min-height: 52px !important;
+}
+
+body.ue-mode-vr .hud-scrub {
+  height: 52px !important;
+  display: flex;
+  align-items: center;
+}
+
+body.ue-mode-vr .hud-scrub i {
+  top: 22px;
+}
+
+/* Checkboxes (e.g. Feedback modal) get a clean 52x52 px hit area. */
+body.ue-mode-vr input[type='checkbox'] {
+  width: 52px !important;
+  height: 52px !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+  padding: 14px;
+  flex: none;
+  accent-color: var(--hud-gold, #e0be5a);
+  cursor: pointer;
+}
+
+/* Time-of-day solar stops: convert 14x14 absolute dots into a clean row of >= 52x52 px VR buttons. */
+body.ue-mode-vr .hud .hud-time {
+  flex-wrap: wrap;
+}
+
+body.ue-mode-vr .hud .hud-time-track {
+  height: auto !important;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.ue-mode-vr .hud .hud-time-stops {
+  position: static !important;
+  inset: auto !important;
+  height: auto !important;
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto !important;
+}
+
+body.ue-mode-vr .hud .hud-time-stop {
+  position: relative !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  flex: 1 0 52px;
+  width: 52px !important;
+  height: 52px !important;
+  border: 1px solid rgba(224, 190, 90, 0.34) !important;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+body.ue-mode-vr .hud .hud-time-stop::after {
+  width: 10px;
+  height: 10px;
+  bottom: auto;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--hud-gold, #e0be5a);
+}
+
+/* Stage & Story dot bars: >= 52x52 px per dot with clean horizontal scrolling if many stages. */
+body.ue-mode-vr .stage-dots {
+  overflow-x: auto;
+  gap: 6px;
+  scrollbar-width: thin;
+}
+
+body.ue-mode-vr .stage-dots button {
+  flex: 0 0 52px !important;
+  min-width: 52px !important;
+  height: 52px !important;
+}
+
+body.ue-mode-vr .st-scrub {
+  height: 52px !important;
+  min-height: 52px !important;
+  padding: 23px 0 !important;
+}
+
+body.ue-mode-vr .st-scrub::before {
+  top: 23px !important;
+}
+
+body.ue-mode-vr .st-dots {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+
+body.ue-mode-vr .st-dot {
+  flex: none;
+  width: 52px !important;
+  height: 52px !important;
+}
+
+body.ue-mode-vr .st-dot::after {
+  width: 14px;
+  height: 14px;
+}
+
+/* Compact button groups inside Stage, Story, Listen In, Sources, and Modals */
+body.ue-mode-vr .hud .hud-stage > header button,
+body.ue-mode-vr .hud .hud-stage > header .hud-realism-stage button,
+body.ue-mode-vr .st-controls .pt-mini-btn,
+body.ue-mode-vr .st-commentary-toggle,
+body.ue-mode-vr .hud-card-share,
+body.ue-mode-vr .hud-chapters button,
+body.ue-mode-vr .src-pills button,
+body.ue-mode-vr .li-chip,
+body.ue-mode-vr .li-tabs [role='tab'],
+body.ue-mode-vr .li-lines button,
+body.ue-mode-vr .li-source,
+body.ue-mode-vr .cmdp-cat,
+body.ue-mode-vr .classroom-bar button {
+  padding-inline: 10px;
+}
+
+body.ue-mode-vr .hud-card-share {
+  pointer-events: auto;
+}
+
+body.ue-mode-vr .li-icon.li-play {
+  min-width: 56px !important;
+}
+
+/* ============================================================================
+ * 5. VR Zero-Overlap Safe-Zone Grid (C2, H2, H9)
+ *
+ * Inside `#ui` (1008x752 at 1024x768; 1264x784 at 1280x800):
+ *  - Right/End edge: `.hud-rail` (top 12px..bottom 100px, width 92px)
+ *  - Bottom edge:    `.ue-vr-dock` (bottom 10px, height 82px)
+ *  - Row 1 (y 12..72):   `.hud-top` (inline-start)
+ *  - Row 2 (y 80..140):  `.hud-modes-float` (inline-start, NEVER collides with bottom bars!)
+ *  - Row 3 (y 148..178): `.ue-vr-status-pill` (inline-start)
+ *  - Row 4 (y 184..236): `.hud-live-row` (inline-start)
+ *  - End Drawer:         `.hud-drawer` (top 80px..bottom 100px, beside rail)
+ *  - Lower canvas zone:  Film timeline / Avodah stage / Listen In / Story Theater / Classroom / Minimap
+ * ============================================================================ */
+
+body.ue-mode-vr .hud-top {
+  top: 12px;
+  inset-inline-start: var(--hud-edge);
+  max-width: calc(100% - var(--hud-rail-w) - 36px);
+  min-height: 60px;
+  padding: 4px 8px 4px 12px;
+  border-radius: 10px;
+  border-color: rgba(224, 190, 90, 0.56);
+  background: rgba(16, 13, 10, 0.96);
+}
+
+body.ue-mode-vr [dir='rtl'] .hud-top {
+  padding: 4px 12px 4px 8px;
+}
+
+body.ue-mode-vr .hud-brand-trigger {
+  min-height: 52px;
+  padding: 4px 8px;
+}
+
+body.ue-mode-vr .hud-top-actions {
+  gap: 6px;
+}
+
+body.ue-mode-vr .hud .hud-top-actions button,
+body.ue-mode-vr .hud .hud-top-actions :is(.hud-search-btn, .hud-account-btn, .hud-quick-sound, .hud-quick) {
+  width: auto;
+  height: auto;
+  min-width: 52px !important;
+  min-height: 52px !important;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+body.ue-mode-vr .hud .hud-top-actions .hud-icon:not(.hud-search-btn) {
+  width: 52px;
+  padding: 0;
+}
+
+/* Mode dock anchored cleanly in Row 2 (y 80..140) so bottom-zone Film/Avodah/ListenIn/Story NEVER collide! */
+body.ue-mode-vr .hud-modes-float,
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-modes-float,
+body.ue-mode-vr .hud.has-stage .hud-modes-float {
+  top: 80px !important;
+  bottom: auto !important;
+  inset-inline-start: var(--hud-edge) !important;
+  inset-inline-end: auto !important;
+  max-width: calc(100% - var(--hud-rail-w) - 36px);
+  padding: 4px;
+  border-radius: 10px;
+  border-color: rgba(224, 190, 90, 0.52);
+  background: rgba(16, 13, 10, 0.96);
+}
+
+body.ue-mode-vr .hud.has-drawer .hud-modes-float {
+  max-width: calc(100% - var(--hud-rail-w) - var(--hud-drawer) - 44px);
+}
+
+body.ue-mode-vr .hud .hud-modes-float .hud-modes button {
+  min-width: 52px !important;
+  min-height: 52px !important;
+  padding: 0 11px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  border-radius: 7px;
+}
+
+body.ue-mode-vr .hud .hud-modes-float .hud-modes button.hud-listen {
+  width: 52px;
+  padding: 0;
+}
+
+body.ue-mode-vr .hud:lang(he) .hud-modes-float .hud-modes button,
+body.ue-mode-vr .hud:lang(yi) .hud-modes-float .hud-modes button {
+  font-size: 0.96rem;
+}
+
+/* VR status readout pill positioned in Row 3 (y 148..178) */
+.ue-vr-status-pill {
+  position: absolute;
+  z-index: var(--z-hud-bar, 20);
+  top: 148px;
+  inset-inline-start: var(--hud-edge);
+  display: block;
+  max-width: calc(100% - var(--hud-rail-w) - 44px);
+  padding: 5px 14px;
+  border: 1px solid rgba(224, 190, 90, 0.34);
+  border-radius: 999px;
+  background: rgba(20, 16, 11, 0.94);
+  color: var(--hud-gold, #e0be5a);
+  font: 600 0.82rem/1.3 var(--font-ui);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+
+body.ue-mode-vr #ui:has(.hud.has-drawer) .ue-vr-status-pill {
+  max-width: calc(100% - var(--hud-rail-w) - var(--hud-drawer) - 48px);
+}
+
+body.ue-mode-vr .ue-vr-status-pill:lang(he),
+body.ue-mode-vr .ue-vr-status-pill:lang(yi) {
+  font-family: var(--font-hebrew);
+  font-size: 0.94rem;
+  letter-spacing: 0;
+}
+
+.ue-vr-status-pill[hidden] {
+  display: none !important;
+}
+
+/* Live Now row positioned cleanly in Row 4 (y 184..236) */
+body.ue-mode-vr .hud-live-row {
+  top: 184px !important;
+  inset-inline-start: var(--hud-edge);
+  max-width: calc(100% - var(--hud-rail-w) - 44px);
+}
+
+body.ue-mode-vr .hud.has-drawer .hud-live-row {
+  max-width: calc(100% - var(--hud-rail-w) - var(--hud-drawer) - 48px);
+}
+
+/* Hide lower-priority status/live chips when tall study panels occupy the start column. */
+body.ue-mode-vr.has-listen-in :is(.hud-live-row, .ue-vr-status-pill),
+body.ue-mode-vr.has-listen-in .hud-card,
+body.ue-mode-vr.story-active :is(.hud-live-row, .ue-vr-status-pill, .temple-minimap),
+body.ue-mode-vr.is-classroom :is(.hud-live-row, .ue-vr-status-pill),
+body.ue-mode-vr #ui:has(.hud[data-camera='cinematic'].has-drawer) :is(.hud-live-row, .ue-vr-status-pill),
+body.ue-mode-vr #ui:has(.hud-stage:not(.is-compact):not([hidden])) :is(.hud-live-row, .ue-vr-status-pill),
+body.ue-mode-vr:has(.cmp-bar:not([hidden])) :is(.hud-live-row, .ue-vr-status-pill) {
+  display: none !important;
+}
+
+/* Era menu dropdown below top bar, clear of VR dock (H-A: viewport height, NOT .hud-brand 100%). */
+body.ue-mode-vr .hud-era-menu {
+  top: calc(100% + 8px) !important;
+  min-width: 280px;
+  padding: 6px;
+  background: #0d0b08 !important;
+  max-height: calc(100vh - var(--ue-vr-dock-h) - 130px) !important;
+  max-height: calc(100dvh - var(--ue-vr-dock-h) - 130px) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: calc(var(--z-drawer, 42) + 8) !important;
+}
+
+body.ue-mode-vr .hud.has-era-menu .hud-top {
+  z-index: calc(var(--z-drawer, 42) + 8) !important;
+}
+
+/* Ruler pill in open top-end area beside rail (never collides with top bar or mode dock) */
+body.ue-mode-vr .ue-ruler-pill {
+  top: 12px;
+  inset-inline-end: calc(12px + var(--hud-rail-w) + 12px);
+  inset-inline-start: auto;
+  transform: none !important;
+  max-width: min(360px, calc(100% - var(--hud-rail-w) - 520px));
+}
+
+body.ue-mode-vr [dir='rtl'] .ue-ruler-pill {
+  transform: none !important;
+}
+
+/* Navigation Rail */
+body.ue-mode-vr .hud-rail {
+  top: 12px;
+  bottom: calc(var(--ue-vr-dock-h) + 18px);
+  inset-inline-end: 12px;
+  width: var(--hud-rail-w);
+  padding: 8px 5px;
+  gap: 6px;
+  border-radius: 12px;
+  border-color: rgba(224, 190, 90, 0.56);
+  background: rgba(16, 13, 10, 0.96);
+}
+
+body.ue-mode-vr .hud .hud-rail-btn {
+  width: 80px;
+  min-width: 52px;
+  min-height: 54px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+body.ue-mode-vr .hud:lang(he) .hud-rail-btn,
+body.ue-mode-vr .hud:lang(yi) .hud-rail-btn {
+  font-size: 0.9rem;
+}
+
+body.ue-mode-vr .hud-rail-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Right/End Drawer */
+body.ue-mode-vr .hud-drawer {
+  top: 80px;
+  bottom: calc(var(--ue-vr-dock-h) + 18px);
+  inset-inline-end: calc(12px + var(--hud-rail-w) + 10px);
+  width: var(--hud-drawer);
+  border-radius: 12px;
+  border-color: rgba(224, 190, 90, 0.56);
+  background: rgba(14, 11, 9, 0.98);
+}
+
+/* Minimap (Explore / Walk / Drawer / Film / Avodah / Classroom safe zones) */
+body.ue-mode-vr .hud > .temple-minimap {
+  top: auto !important;
+  bottom: calc(var(--ue-vr-dock-h) + 18px) !important;
+  inset-inline-end: calc(12px + var(--hud-rail-w) + 12px) !important;
+  inset-inline-start: auto !important;
+  min-width: 210px;
+  border-color: rgba(224, 190, 90, 0.52);
+  border-radius: 10px;
+}
+
+body.ue-mode-vr .hud.has-drawer > .temple-minimap {
+  inset-inline-end: auto !important;
+  inset-inline-start: var(--hud-edge) !important;
+  bottom: calc(var(--ue-vr-dock-h) + 18px) !important;
+}
+
+/* Film mode: timeline strictly above VR dock; title card & minimap strictly above timeline (H2). */
+body.ue-mode-vr .hud-timeline {
+  bottom: calc(var(--ue-vr-dock-h) + 18px) !important;
+  inset-inline-start: var(--hud-edge) !important;
+  inset-inline-end: calc(12px + var(--hud-rail-w) + 12px) !important;
+  left: auto;
+  right: auto;
+  border-radius: 10px;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'].has-drawer .hud-timeline {
+  inset-inline-end: calc(12px + var(--hud-rail-w) + var(--hud-drawer) + 22px) !important;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card {
+  inset-inline-start: var(--hud-edge) !important;
+  bottom: calc(var(--ue-vr-dock-h) + 188px) !important;
+  max-width: min(460px, calc(100% - var(--hud-rail-w) - 270px)) !important;
+  max-height: 236px;
+  padding: 8px 14px !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card-he {
+  font-size: 1.24rem;
+  line-height: 1.15;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card-title {
+  font-size: 0.96rem;
+  line-height: 1.2;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card-dim {
+  margin-top: 2px !important;
+  font-size: 0.74rem;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card-caption {
+  margin-top: 3px !important;
+  font-size: 0.88rem;
+  line-height: 1.25;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card-source {
+  margin-top: 2px !important;
+  font-size: 0.8rem;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] .hud-card-share {
+  margin-top: 4px;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'].has-drawer .hud-card {
+  max-width: calc(100% - var(--hud-rail-w) - var(--hud-drawer) - 44px) !important;
+  max-height: 320px;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'] > .temple-minimap {
+  bottom: calc(var(--ue-vr-dock-h) + 188px) !important;
+  inset-inline-end: calc(12px + var(--hud-rail-w) + 12px) !important;
+  inset-inline-start: auto !important;
+}
+
+body.ue-mode-vr .hud[data-camera='cinematic'].has-drawer > .temple-minimap {
+  display: none !important;
+}
+
+/* Avodah / Stage player: strictly above VR dock, clear of Mode Dock, Drawer & Minimap (H2). */
+body.ue-mode-vr .hud-stage {
+  inset-inline-start: var(--hud-edge) !important;
+  bottom: calc(var(--ue-vr-dock-h) + 18px) !important;
+  width: min(560px, calc(100% - var(--hud-rail-w) - 270px)) !important;
+  max-height: calc(100% - var(--ue-vr-dock-h) - 266px) !important;
+  border-radius: 10px;
+}
+
+body.ue-mode-vr .hud-stage:not(.is-compact) {
+  max-height: calc(100% - var(--ue-vr-dock-h) - 168px) !important;
+}
+
+body.ue-mode-vr .hud.has-drawer .hud-stage {
+  width: calc(100% - var(--hud-rail-w) - var(--hud-drawer) - 44px) !important;
+}
+
+body.ue-mode-vr .hud.has-stage.has-drawer > .temple-minimap {
+  display: none !important;
+}
+
+/* Listen In panel: cleanly slotted between Mode Dock (y 140) and VR Dock (bottom 100),
+ * or above Film Timeline when in Film mode so the Film Play button is never covered (H2). */
+body.ue-mode-vr .listen-in {
+  top: 148px !important;
+  bottom: calc(var(--ue-vr-dock-h) + 18px) !important;
+  inset-inline-start: var(--hud-edge) !important;
+  width: min(460px, calc(100% - var(--hud-rail-w) - 260px)) !important;
+  height: auto !important;
+  z-index: calc(var(--z-overlay-bar, 32) + 2);
+}
+
+body.ue-mode-vr:has(.hud[data-camera='cinematic']) .listen-in {
+  top: 148px !important;
+  bottom: calc(var(--ue-vr-dock-h) + 188px) !important;
+  height: auto !important;
+}
+
+body.ue-mode-vr:has(.hud.has-drawer) .listen-in {
+  width: calc(100% - var(--hud-rail-w) - var(--hud-drawer) - 44px) !important;
+}
+
+body.ue-mode-vr:has(.listen-in:not([hidden])) .hud.has-drawer > .temple-minimap,
+body.ue-mode-vr:has(.cmp-bar:not([hidden])) .hud.has-drawer > .temple-minimap {
+  display: none !important;
+}
+
+body.ue-mode-vr .listen-near {
+  bottom: calc(var(--ue-vr-dock-h) + 18px) !important;
+  inset-inline-start: var(--hud-edge) !important;
+}
+
+/* Story Theater + Commentary: strictly above VR quick-controls dock with ZERO overlap (C2). */
+body.ue-mode-vr .story-theater {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: calc(var(--ue-vr-dock-h) + 28px) !important;
+  transform: translateX(-50%) !important;
+  z-index: calc(var(--z-drawer, 42) + 4) !important;
+  width: min(860px, calc(100vw - 44px)) !important;
+  max-height: calc(100vh - var(--ue-vr-dock-h) - 126px) !important;
+  max-height: calc(100dvh - var(--ue-vr-dock-h) - 126px) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+}
+
+body.ue-mode-vr .story-theater .st-top {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+
+body.ue-mode-vr .story-theater .st-controls {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+
+body.ue-mode-vr .st-commentary {
+  width: min(760px, calc(100vw - 48px)) !important;
+  max-height: min(36vh, 260px, calc(100dvh - var(--st-commentary-bottom, 320px) - 92px)) !important;
+  z-index: calc(var(--z-drawer, 42) + 5) !important;
+}
+
+/* Classroom bar: strictly above VR dock, clear of header & minimap (H9). */
+body.ue-mode-vr .classroom-bar {
+  bottom: calc(var(--ue-vr-dock-h) + 28px) !important;
+  max-width: calc(100vw - 44px) !important;
+  z-index: calc(var(--z-drawer, 42) + 3) !important;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+body.ue-mode-vr.is-classroom .hud > .temple-minimap {
+  bottom: calc(var(--ue-vr-dock-h) + 124px) !important;
+}
+
+/* Compare Shittos bar: mounted on body (viewport coords), strictly between Mode Dock (155px) and VR Dock (bottom 110px). */
+body.ue-mode-vr .cmp-bar {
+  top: 162px !important;
+  bottom: calc(var(--ue-vr-dock-h) + 28px) !important;
+  inset-inline-start: calc(8px + var(--hud-edge)) !important;
+  width: min(410px, calc(100vw - var(--hud-rail-w) - 270px)) !important;
+  max-height: none !important;
+}
+
+body.ue-mode-vr:has(.hud.has-drawer) .cmp-bar {
+  width: min(380px, calc(100vw - var(--hud-rail-w) - var(--hud-drawer) - 60px)) !important;
+}
+
+/* Hide VR restore button collision by anchoring clearly inside tablet frame. */
+body.ue-mode-vr .hud:is([data-mode='hidden'], [data-mode='cinema']) > .hud-restore {
+  top: 12px;
+  inset-inline-end: 12px;
+}
+
+/* ============================================================================
+ * 6. Dedicated VR Quick-Controls Dock (L2 truncation-free across all 6 langs)
+ * ============================================================================ */
+
+.ue-vr-dock {
+  position: absolute;
+  z-index: calc(var(--z-drawer, 42) + 2);
+  bottom: 10px;
+  inset-inline: 12px;
+  min-height: var(--ue-vr-dock-h, 82px);
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 190, 90, 0.62);
+  background: rgba(16, 13, 9, 0.98);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+.ue-vr-dock[hidden] {
+  display: none !important;
+}
+
+.ue-vr-dock-group {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.ue-vr-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 52px;
+  min-height: 60px;
+  padding: 5px 7px;
+  border: 1px solid rgba(224, 190, 90, 0.34);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--hud-ivory, #f6efe0);
+  font: 500 0.8rem/1.15 var(--font-ui);
+  cursor: pointer;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.ue-vr-dock:lang(he) .ue-vr-btn,
+.ue-vr-dock:lang(yi) .ue-vr-btn {
+  font-family: var(--font-hebrew);
+  font-size: 0.92rem;
+}
+
+.ue-vr-btn svg {
+  flex: none;
+  color: var(--hud-gold, #e0be5a);
+}
+
+.ue-vr-btn:hover {
+  border-color: rgba(224, 190, 90, 0.78);
+  background: rgba(224, 190, 90, 0.14);
+}
+
+.ue-vr-btn[aria-pressed='true'] {
+  border-color: rgba(224, 190, 90, 0.85);
+  background: rgba(224, 190, 90, 0.22);
+  color: #fff9ec;
+}
+
+.ue-vr-btn-accent {
+  border-color: rgba(224, 190, 90, 0.56);
+  background: rgba(224, 190, 90, 0.12);
+}
+
+.ue-vr-btn-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: start;
+}
+
+.ue-vr-btn-text small {
+  font-size: 0.7rem;
+  line-height: 1.15;
+  color: var(--hud-dim, #cdc2ac);
+  white-space: normal;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+.ue-vr-btn-text strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+.ue-vr-dock:lang(he) .ue-vr-btn-text small,
+.ue-vr-dock:lang(yi) .ue-vr-btn-text small {
+  font-size: 0.8rem;
+}
+
+.ue-vr-dock:lang(he) .ue-vr-btn-text strong,
+.ue-vr-dock:lang(yi) .ue-vr-btn-text strong {
+  font-size: 0.92rem;
+}
+
+@media (max-width: 900px) {
+  .ue-vr-dock-group {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  html.ue-mode-vr,
+  body.ue-mode-vr {
+    --ue-vr-dock-h: 144px;
+  }
+}
