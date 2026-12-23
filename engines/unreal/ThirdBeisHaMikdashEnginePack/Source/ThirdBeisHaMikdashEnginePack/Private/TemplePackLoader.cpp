@@ -94,6 +94,7 @@ ETempleCharacterMaterial ClassifyCharacterMaterial(const FString &RawName)
     // Exclude Mishkan tent coverings and non-character props from human classification.
     if (Lower.Contains(TEXT("goat-hair")) || Lower.Contains(TEXT("ram-skin")) ||
         Lower.Contains(TEXT("tachash")) || Lower.Contains(TEXT("yerios")) ||
+        Lower.Contains(TEXT("paroch")) || Lower.Contains(TEXT("tapestry")) ||
         Lower.Contains(TEXT("tzeltzal")) || Lower.Contains(TEXT("cymbal")) ||
         Lower.Contains(TEXT("wick")))
         return ETempleCharacterMaterial::None;
@@ -200,10 +201,13 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
         switch (Kind)
         {
         case ETempleCharacterMaterial::Skin:
+            MID->SetScalarParameterValue(TEXT("Skin"), 1.f);
             // Satin skin with warm coral-amber wrap/subsurface tint so faces stay natural under Jerusalem sun.
             MID->SetScalarParameterValue(TEXT("Roughness"), 0.54f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.54f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.42f);
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("SubsurfaceAmount"), 0.35f);
             MID->SetVectorParameterValue(TEXT("SubsurfaceColor"), FLinearColor(0.95f, 0.46f, 0.34f, 1.0f));
             MID->SetVectorParameterValue(TEXT("WrapTint"), FLinearColor(0.95f, 0.46f, 0.34f, 1.0f));
@@ -211,40 +215,56 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
         case ETempleCharacterMaterial::Eye:
             // Glossy cornea for live sky/sun catch-lights.
             MID->SetScalarParameterValue(TEXT("Roughness"), 0.09f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.09f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.65f);
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("ClearCoat"), 1.0f);
             MID->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.03f);
             break;
         case ETempleCharacterMaterial::Hair:
             // Matte anisotropic hair, brows, and beards with sculptural root-to-tip depth.
             MID->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.85f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.20f);
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("Anisotropy"), 0.45f);
             MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
             break;
         case ETempleCharacterMaterial::ClothSilk:
+            MID->SetScalarParameterValue(TEXT("Cloth"), 1.f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), .78f);
             // Satin-silk bekishe / lapelled coat sheen without flat black crush.
-            MID->SetScalarParameterValue(TEXT("Roughness"), 0.68f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.78f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.78f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.45f);
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("Sheen"), 0.38f);
             MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.55f);
             break;
         case ETempleCharacterMaterial::ClothWoven:
+            MID->SetScalarParameterValue(TEXT("Cloth"), 1.f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), .78f);
             // Woven Tashbetz linen, Techeiles wool, Argaman & period garments.
             MID->SetScalarParameterValue(TEXT("Roughness"), 0.86f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.86f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.28f);
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("Sheen"), 0.55f);
             MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.65f);
             break;
         case ETempleCharacterMaterial::ClothVelvet:
+            MID->SetScalarParameterValue(TEXT("Cloth"), 1.f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), .78f);
             // Plush velvet kippot, spodik crowns, and trim.
-            MID->SetScalarParameterValue(TEXT("Roughness"), 0.90f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.88f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.88f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.22f);
             MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
             MID->SetScalarParameterValue(TEXT("Sheen"), 0.72f);
             MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.80f);
             break;
@@ -431,22 +451,25 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
         switch (Kind)
         {
         case EArchMat::ParochesWool:
-            SetPbr(0.0f, 0.92f);
-            MID->SetScalarParameterValue(TEXT("Specular"), 0.22f);
-            MID->SetScalarParameterValue(TEXT("Sheen"), 0.65f);
+            SetPbr(0.0f, 0.94f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), .94f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.f);
+            MID->SetScalarParameterValue(TEXT("Sheen"), 0.f);
             MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.75f);
             break;
         case EArchMat::Gold:
         {
             const bool bWallPlate = LowerMat.Contains(TEXT("wall")) || LowerMat.Contains(TEXT("satin"));
             SetPbr(0.95f, bWallPlate ? 0.34f : 0.27f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), bWallPlate ? .24f : .18f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.72f);
             break;
         }
         case EArchMat::BronzeSilver:
         {
             const bool bSilver = LowerMat.Contains(TEXT("silver")) || LowerMat.Contains(TEXT("kesef"));
-            SetPbr(0.92f, bSilver ? 0.24f : 0.29f);
+            SetPbr(bSilver ? 0.92f : 0.82f, bSilver ? 0.24f : 0.34f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), bSilver ? .16f : .23f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.70f);
             break;
         }
@@ -465,6 +488,7 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
             break;
         case EArchMat::AshlarStone:
             SetPbr(0.0f, 0.85f);
+            MID->SetScalarParameterValue(TEXT("RoughnessFloor"), .62f);
             MID->SetScalarParameterValue(TEXT("Specular"), 0.26f);
             MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
             break;
@@ -759,19 +783,22 @@ void ATemplePackLoader::CommitLayers()
         if (Match)
             ActiveRules.Add(&R);
     }
+    if (IsValid(Effects.Get()))
+        Effects->DestroyComponent();
     ResetNodes();
     RebuildColliders();
     DiscoverVfxAnchors();
     auto Main = MountedLayers.FindChecked(FindModel(Pack.Manifest.Eras, ActiveEra)->Path).Get();
-    auto Previous = Effects.Get();
     Effects = Part<UTemplePackFxComponent>(Main->GetOwner(), Main);
-    Effects->Build(ActiveEra, Anchors, Pack.WaterPath, Pack.Assembly.BaseAmahMeters, RootComponent);
     for (const auto &Path : Wanted)
     {
         USceneComponent *LayerComp = MountedLayers.FindChecked(Path).Get();
         Effects->BindWater(LayerComp);
+        if (auto *SurveyRoot = SurveyLayers.FindRef(Path).Get())
+            Effects->BindWater(SurveyRoot);
         Effects->BindLivingPeople(LayerComp);
     }
+    Effects->Build(ActiveEra, Anchors, Pack.WaterPath, Pack.Assembly.BaseAmahMeters, RootComponent);
     // Do not let the bootstrap add opaque placeholder shapes over native effects.
     if (auto Host = Cast<ATempleExperienceBootstrap>(UGameplayStatics::GetActorOfClass(
         this, ATempleExperienceBootstrap::StaticClass())))
@@ -789,8 +816,6 @@ void ATemplePackLoader::CommitLayers()
     }
     for (const auto &Path : Wanted)
         MountedLayers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(false);
-    if (IsValid(Previous))
-        Previous->DestroyComponent();
 
     TArray<FString> Paths;
     MountedLayers.GetKeys(Paths);
@@ -925,6 +950,15 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 SetBoolProp(CommonObj, TEXT("bRemoveDegenerates"), false);
                 SetBoolProp(CommonObj, TEXT("bBakeMeshes"), false);
                 SetBoolProp(CommonObj, TEXT("bImportLods"), false);
+                SetBoolProp(CommonObj, TEXT("bRecomputeTangents"), true);
+                SetBoolProp(CommonObj, TEXT("bUseMikkTSpace"), true);
+                // The city and crowds rely on source vertex colour, including the dye mask.
+                if (auto *Option = FindFProperty<FEnumProperty>(CommonObj->GetClass(), TEXT("VertexColorImportOption")))
+                {
+                    const int64 Replace = Option->GetEnum()->GetValueByNameString(TEXT("IVCIO_Replace"));
+                    if (Replace != INDEX_NONE)
+                        Option->GetUnderlyingProperty()->SetIntPropertyValue(Option->ContainerPtrToValuePtr<void>(CommonObj), Replace);
+                }
             }
         }
         if (AssetsPipeline->MeshPipeline)
@@ -1095,15 +1129,16 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             Self->NeutralFlatNormalTex = MakeSolidTex(Self, 255, 128, 128, 255, false, TC_Normalmap);
 
         FTempleLayerAssets &Assets = Self->LayerAssets.FindOrAdd(Path);
+        Assets.Terrain = File->Terrain;
         TMap<int32, UTexture2D *> DecodedTexCache;
-        TMap<int32, UMaterialInstanceDynamic *> HydratedMatCache;
+        TMap<int64, UMaterialInstanceDynamic *> HydratedMatCache;
         IImageWrapperModule &ImageWrapperMod = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 
         auto DecodeGlbTexture = [&](int32 ImgIdx, uint8 UsageTag, bool bClampS, bool bClampT) -> UTexture2D *
         {
             if (!File->RawImages.IsValidIndex(ImgIdx) || File->RawImages[ImgIdx].Compressed.IsEmpty())
                 return nullptr;
-            const int32 CacheKey = (ImgIdx << 2) | (UsageTag & 3);
+            const int32 CacheKey = (ImgIdx << 4) | (UsageTag & 3) | (bClampS ? 4 : 0) | (bClampT ? 8 : 0);
             if (UTexture2D **Found = DecodedTexCache.Find(CacheKey))
                 return *Found;
             const FTempleGlbImage &Img = File->RawImages[ImgIdx];
@@ -1327,10 +1362,23 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             return CachedParamMaps.Add(Key, Map);
         };
 
-        auto PickParentMaterial = [](const FTempleGlbMaterial &GM) -> UMaterialInterface *
+        TMap<FString, UMaterialInterface *> TempleParents;
+        auto PickParentMaterial = [&](const FTempleGlbMaterial &GM) -> UMaterialInterface *
         {
             const bool bBlend = GM.AlphaMode == TEXT("BLEND");
             const bool bMask = GM.AlphaMode == TEXT("MASK");
+            if (!GM.bUnlit)
+            {
+                FString Name = bBlend ? TEXT("M_Temple_TRANSLUCENT") : bMask ? TEXT("M_Temple_MASKED") : TEXT("M_Temple_OPAQUE");
+                if (GM.bDoubleSided) Name += TEXT("_DS");
+                if (!TempleParents.Contains(Name))
+                {
+                    const FString Asset = FString::Printf(TEXT("/Game/TempleMaterials/%s.%s"), *Name, *Name);
+                    TempleParents.Add(Name, LoadObject<UMaterialInterface>(nullptr, *Asset, nullptr, LOAD_NoWarn));
+                }
+                if (auto *Parent = TempleParents.FindRef(Name)) return Parent;
+            }
+            // Standalone plugin projects without the generated hosts retain Interchange parents.
             const TCHAR *ObjPath = nullptr;
             if (GM.bUnlit)
             {
@@ -1371,18 +1419,6 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             return Loaded;
         };
 
-        auto IsMissingUserTex = [](UMaterialInterface *Mat, const FName &ParamName) -> bool
-        {
-            if (!Mat)
-                return true;
-            UTexture *Bound = nullptr;
-            if (!Mat->GetTextureParameterValue(FMaterialParameterInfo(ParamName), Bound) || !Bound)
-                return true;
-            const FString PathName = Bound->GetPathName();
-            return PathName.StartsWith(TEXT("/InterchangeAssets/")) || PathName.StartsWith(TEXT("/Engine/"));
-        };
-
-        int32 HydratedCount = 0;
         TMap<UMaterialInterface *, UMaterialInstanceDynamic *> MidCache;
         TArray<USceneComponent *> Nodes;
         for (auto &N : File->Nodes)
@@ -1403,7 +1439,16 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                     ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                     ISM->SetStaticMesh(SM);
                     ISM->SetCanEverAffectNavigation(false);
+                    if (!N.InstanceColors.IsEmpty()) ISM->SetNumCustomDataFloats(3);
                     ISM->AddInstances(N.Instances, false);
+                    for (int32 I = 0; I < N.InstanceColors.Num(); ++I)
+                    {
+                        const FLinearColor &Color = N.InstanceColors[I];
+                        ISM->SetCustomDataValue(I, 0, Color.R, false);
+                        ISM->SetCustomDataValue(I, 1, Color.G, false);
+                        ISM->SetCustomDataValue(I, 2, Color.B, false);
+                    }
+                    if (!N.InstanceColors.IsEmpty()) ISM->MarkRenderStateDirty();
                     M = ISM;
                 }
                 else
@@ -1429,25 +1474,29 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                             continue;
                         const FTempleGlbMaterial &GM = File->Materials[GlbMatIdx];
                         SlotNames[Slot] = GM.Name;
-                        UMaterialInterface *CurMat = M->GetMaterial(Slot);
-                        const bool bHasDeclaredTex = GM.BaseColorImage != INDEX_NONE
-                            || GM.NormalImage != INDEX_NONE
-                            || GM.MetallicRoughnessImage != INDEX_NONE
-                            || GM.OcclusionImage != INDEX_NONE
-                            || GM.EmissiveImage != INDEX_NONE;
-                        bool bNeedsHydration = (TexCount == 0 && (bHasDeclaredTex || GM.RoughnessFactor >= 0.7f));
-                        if (!bNeedsHydration && bHasDeclaredTex)
+                        const FTemplePrimitive &Prim = File->Primitives[N.Mesh][Slot];
+                        // Classify per primitive. A water gate, coping, basin or the
+                        // crimson channel bed must keep its own material.
+                        const FString Name = N.Name.ToLower();
+                        if ((Prim.bShore && GM.AlphaMode == TEXT("BLEND")) ||
+                            GM.Name == TEXT("Flowing Gihon") || GM.Name == TEXT("city-spring-water") ||
+                            Name.EndsWith(TEXT("-water")) || Name.StartsWith(TEXT("water:")) ||
+                            (GM.AlphaMode == TEXT("BLEND") && GM.Name.Contains(TEXT("water"))))
                         {
-                            if ((GM.BaseColorImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("BaseColorTexture")))
-                                || (GM.NormalImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("NormalTexture")))
-                                || (GM.MetallicRoughnessImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("MetallicRoughnessTexture")))
-                                || (GM.OcclusionImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("OcclusionTexture")))
-                                || (GM.EmissiveImage != INDEX_NONE && IsMissingUserTex(CurMat, TEXT("EmissiveTexture"))))
-                                bNeedsHydration = true;
+                            const TCHAR *Flow = Name.Contains(TEXT("falling")) ? TEXT("Fall")
+                                : GM.Name == TEXT("Flowing Gihon") ? TEXT("Path")
+                                : Name.Contains(TEXT("river")) || Name.Contains(TEXT("stream")) ? TEXT("River")
+                                : Name.Contains(TEXT("amah")) || Name.Contains(TEXT("aqueduct")) ? TEXT("Channel")
+                                : Name.Contains(TEXT("shiloach")) ? TEXT("Shiloach")
+                                : Name.Contains(TEXT("kiyor")) || Name == TEXT("era-surface") ? TEXT("Basin")
+                                : TEXT("Pool");
+                            M->ComponentTags.Add(FName(*FString::Printf(TEXT("Water%d_%s"), Slot, Flow)));
                         }
-                        if (!bNeedsHydration)
-                            continue;
-                        if (UMaterialInstanceDynamic **CachedMid = HydratedMatCache.Find(GlbMatIdx))
+                        // Hydrate every primitive. Texture imports on unrelated meshes
+                        // say nothing about this slot's factors, colours or data maps.
+                        const int64 Key = int64(GlbMatIdx)*16 + 8*int(Prim.bAlpha) + int(Prim.bColor) +
+                            2*int(Prim.bDye) + 4*int(!N.InstanceColors.IsEmpty());
+                        if (UMaterialInstanceDynamic **CachedMid = HydratedMatCache.Find(Key))
                         {
                             M->SetMaterial(Slot, *CachedMid);
                             continue;
@@ -1477,8 +1526,18 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                             MID->SetTextureParameterValue(PM.OccTex, Self->NeutralWhiteLinearTex);
                         if (UTexture2D *EmTex = DecodeGlbTexture(GM.EmissiveImage, 0, GM.EmissiveClampS, GM.EmissiveClampT))
                             MID->SetTextureParameterValue(PM.EmissiveTex, EmTex);
+                        else if (Self->NeutralWhiteSrgbTex)
+                            MID->SetTextureParameterValue(PM.EmissiveTex, Self->NeutralWhiteSrgbTex);
 
                         MID->SetVectorParameterValue(PM.BaseColorVec, GM.BaseColorFactor);
+                        MID->SetScalarParameterValue(TEXT("Opacity"), GM.BaseColorFactor.A);
+                        MID->SetScalarParameterValue(TEXT("HasVertexColor"), Prim.bColor ? 1.f : 0.f);
+                        MID->SetScalarParameterValue(TEXT("HasVertexAlpha"), Prim.bAlpha && !Prim.bDye ? 1.f : 0.f);
+                        MID->SetScalarParameterValue(TEXT("HasInstanceTint"), N.InstanceColors.IsEmpty() ? 0.f : 1.f);
+                        MID->SetScalarParameterValue(TEXT("UseDyeMask"), Prim.bDye ? 1.f : 0.f);
+                        MID->SetScalarParameterValue(TEXT("Roof"), GM.Name == TEXT("modern-aerial-roofs") ? 1.f : 0.f);
+                        MID->SetScalarParameterValue(TEXT("Paving"), GM.Name.Contains(TEXT("courtyardPavement")) ? 1.f : 0.f);
+                        MID->SetScalarParameterValue(TEXT("bUseBaseColorTexture"), GM.BaseColorImage != INDEX_NONE ? 1.f : 0.f);
                         MID->SetVectorParameterValue(PM.EmissiveVec, GM.EmissiveFactor);
                         MID->SetScalarParameterValue(PM.MetallicScalar, GM.MetallicFactor);
                         MID->SetScalarParameterValue(PM.RoughnessScalar, GM.RoughnessFactor);
@@ -1486,16 +1545,24 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                         MID->SetScalarParameterValue(PM.OccStrengthScalar, GM.OcclusionStrength);
                         if (GM.AlphaMode == TEXT("MASK"))
                             MID->SetScalarParameterValue(PM.AlphaCutoffScalar, GM.AlphaCutoff);
-                        if (!PM.BaseColorTilingVec.IsNone()
-                            && (!FMath::IsNearlyEqual(GM.BaseUvScale.X, 1.f) || !FMath::IsNearlyEqual(GM.BaseUvScale.Y, 1.f)
-                                || !FMath::IsNearlyEqual(GM.BaseUvOffset.X, 0.f) || !FMath::IsNearlyEqual(GM.BaseUvOffset.Y, 0.f)))
+                        auto SetUV = [&](const FString &Map, const TempleRendering::UvTransform &UV) {
+                            MID->SetVectorParameterValue(FName(*(Map + TEXT("U"))), FLinearColor(UV.u[0], UV.u[1], UV.u[2]));
+                            MID->SetVectorParameterValue(FName(*(Map + TEXT("V"))), FLinearColor(UV.v[0], UV.v[1], UV.v[2]));
+                            MID->SetScalarParameterValue(FName(*(Map + TEXT("UVIndex"))), UV.channel == 1 ? 1.f : 0.f);
+                        };
+                        SetUV(TEXT("BaseColor"), GM.BaseUv);
+                        SetUV(TEXT("Normal"), GM.NormalUv);
+                        SetUV(TEXT("MetallicRoughness"), GM.MRUv);
+                        SetUV(TEXT("Occlusion"), GM.OccUv);
+                        SetUV(TEXT("Emissive"), GM.EmissiveUv);
+                        if (!PM.BaseColorTilingVec.IsNone())
                             MID->SetVectorParameterValue(PM.BaseColorTilingVec,
-                                FLinearColor(GM.BaseUvScale.X, GM.BaseUvScale.Y, GM.BaseUvOffset.X, GM.BaseUvOffset.Y));
+                                FLinearColor(GM.BaseUv.u[0], GM.BaseUv.v[1], GM.BaseUv.u[2], GM.BaseUv.v[2]));
                         // Set standard parameter aliases too so both M_Default and MI_Default_* pick them up.
                         MID->SetScalarParameterValue(TEXT("Metallic"), GM.MetallicFactor);
                         MID->SetScalarParameterValue(TEXT("Roughness"), GM.RoughnessFactor);
                         Assets.Materials.Add(MID);
-                        HydratedMatCache.Add(GlbMatIdx, MID);
+                        HydratedMatCache.Add(Key, MID);
                         M->SetMaterial(Slot, MID);
                         ++HydratedCount;
                     }
@@ -1541,6 +1608,8 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         if (Ticket->IsAttachedTo(Self->InspectionRoot))
         {
             Ticket->GetOwner()->SetActorHiddenInGame(false);
+            if (IsValid(Self->Effects.Get()))
+                Self->Effects->BindWater(Ticket.Get());
             if (auto Key = Self->Pack.KliCameras.Find(Self->InspectedKli))
                 if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Self, 0)))
                 {
@@ -1682,6 +1751,24 @@ void ATemplePackLoader::DiscoverVfxAnchors()
                 }
             }
 }
+bool ATemplePackLoader::TerrainFloor(const FVector &World, double &FloorZ) const
+{
+    for (const auto &Entry : LayerAssets)
+    {
+        if (!Entry.Value.Terrain) continue;
+        const auto Layer = MountedLayers.FindRef(Entry.Key);
+        if (!Layer.IsValid() || Layer->GetOwner()->IsHidden()) continue;
+        const FTransform &Transform = Layer->GetComponentTransform();
+        FVector Local = Transform.InverseTransformPosition(World);
+        if (Entry.Value.Terrain->HeightAt(Local, Local.Z))
+        {
+            FloorZ = Transform.TransformPosition(Local).Z;
+            return true;
+        }
+    }
+    return false;
+}
+
 void ATemplePackLoader::ConfigureTempleAtmosphere()
 {
     if (FindComponentByClass<USkyAtmosphereComponent>())
@@ -1690,7 +1777,7 @@ void ATemplePackLoader::ConfigureTempleAtmosphere()
     auto Sun = Part<UDirectionalLightComponent>(this, RootComponent);
     Sun->SetAtmosphereSunLight(true);
     Sun->SetWorldRotation(FRotator(-28, -35, 0));
-    Sun->SetIntensity(10.5f);
+    Sun->SetIntensity(TempleRendering::NoonLux * .8f);
     Sun->SetLightColor(FLinearColor(1.f, .84f, .68f));
     Sun->ContactShadowLength = 0.045f;
     Sun->ContactShadowCastingIntensity = 0.85f;

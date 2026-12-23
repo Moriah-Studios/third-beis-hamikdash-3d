@@ -101,9 +101,10 @@ find "$engine/Content/Slate/Fonts" -maxdepth 2 -type f \( -iname "*hebrew*.ttf" 
 
 # The cooker loads the freshly generated C++ project's editor modules.
 "$build" "${game}Editor" Linux Development "-Project=$project" -WaitMutex
+editor_cmd="$engine/Binaries/Linux/UnrealEditor-Cmd"
+[[ -x $editor_cmd ]] || fail "Missing executable $editor_cmd for material generation"
+"$editor_cmd" "$project" "-ExecutePythonScript=$scripts/cook_materials.py" -unattended -nop4 -nosplash -NullRHI
 if [[ $cook_nanite == true ]]; then
-    editor_cmd="$engine/Binaries/Linux/UnrealEditor-Cmd"
-    [[ -x $editor_cmd ]] || fail "Missing executable $editor_cmd for --cook-nanite"
     "$editor_cmd" "$project" "-ExecutePythonScript=$scripts/cook_nanite_pack.py" -unattended -nop4 -nosplash -NullRHI
 fi
 "$uat" BuildCookRun "-project=$project" -noP4 -platform=Linux "-clientconfig=$config" \

@@ -29116,6 +29116,121 @@ async function checkLazyHudDrawers(vite) {
   assertPureHebrewValue('בית שני · עזרא', 'TemplePackSlateOverlay.cpp Ezra pill');
   assertPureHebrewValue('בית שני · הורדוס', 'TemplePackSlateOverlay.cpp Herod pill');
 
+  // Exercise the exported GLB contract independently of an Unreal installation.
+  const { Document, NodeIO } = await import('@gltf-transform/core');
+  const { prepareEngineSurfaces, validateEngineSkins } = await import('./export-engine-pack.mjs');
+  const doc = new Document();
+  const walls = doc.createMaterial('modern-aerial-walls');
+  const roofs = doc.createMaterial('modern-aerial-roofs');
+  const ground = doc.createMaterial('jerusalem-ground');
+  const bronze = doc.createMaterial('corinthianBronze').setBaseColorFactor([.5, .21, .08, 1]);
+  const stream = doc.createMaterial().setAlphaMode('BLEND');
+  const buffer = doc.createBuffer();
+  const attr = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+  const vertices = attr('VEC3', new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]));
+  const waterPrim = doc.createPrimitive().setMaterial(stream).setAttribute('POSITION', vertices)
+    .setAttribute('_ASHORE', attr('SCALAR', new Float32Array([0, 1, 0])));
+  doc.createMesh().addPrimitive(waterPrim);
+  const actor = doc.createNode('Kohen');
+  const joint = doc.createNode('rightHandHold');
+  const pose = doc.createSkin().addJoint(joint).setInverseBindMatrices(attr('MAT4',
+    new Float32Array([.098, 0, 0, 0, 0, .098, 0, 0, 0, 0, .098, 0, .1, 1.1, .2, 1])));
+  actor.setSkin(pose).setMesh(doc.createMesh('Mizrak').addPrimitive(doc.createPrimitive().setMaterial(bronze)
+    .setAttribute('POSITION', vertices).setAttribute('JOINTS_0', attr('VEC4', new Uint8Array(12)))
+    .setAttribute('WEIGHTS_0', attr('VEC4', new Float32Array([1,0,0,0, 1,0,0,0, 1,0,0,0])))));
+  doc.createScene().addChild(actor).addChild(joint);
+  prepareEngineSurfaces(doc.getRoot());
+  for (const surface of [walls, roofs, ground]) {
+    const [r, g, b] = surface.getBaseColorFactor();
+    assert.ok(r >= g && g > b && b > .15 && r < 1);
+    assert.equal(surface.getMetallicFactor(), 0);
+    assert.equal(surface.getRoughnessFactor(), .85);
+  }
+  assert.deepEqual(bronze.getBaseColorFactor(), [.5, .21, .08, 1]);
+  assert.equal(stream.getName(), 'prophetic-water');
+  const { json } = await new NodeIO().writeJSON(doc);
+  validateEngineSkins(json, 'test.glb');
+  const access = json.meshes.find(m => m.name === 'Mizrak').primitives[0].attributes;
+  json.accessors[access.WEIGHTS_0].count--;
+  assert.throws(() => validateEngineSkins(json, 'test.glb'), /WEIGHTS_0/);
+  json.skins[0].joints.length = 0;
+  assert.throws(() => validateEngineSkins(json, 'test.glb'), /inverse bind/);
+
+  const math = read(`${ueRoot}/Private/TempleRendering.h`);
+  const shader = read('engines/unreal/cook_materials.py');
+  const scaffold = read('engines/unreal/scaffold_windows_project.py');
+  const constant = (name) => Number(math.match(new RegExp(`\\b${name}\\s*=\\s*(-?[.\\d]+)`))?.[1]);
+  assert.ok(constant('MaxEV') > Math.log2(8 * constant('NoonLux') / Math.PI) - constant('DayBias'));
+  assert.ok(constant('DayBias') <= 0 && constant('MinEV') < 0);
+  assert.match(ueBoot, /AutoExposureMaxBrightness\s*=\s*TempleRendering::MaxEV/);
+  assert.match(ueBoot, /SetIntensity\(TempleRendering::NoonLux/);
+  assert.match(ueBoot, /m_SimpleVolumetricCloud_Inst[\s\S]+Clouds->SetMaterial/);
+  assert.ok(scaffold.includes('ExtendDefaultLuminanceRange=True') && scaffold.includes('r.Shadow.Virtual.Enable=1'));
+  assert.ok(!ueLoaderCpp.includes('bNeedsHydration') && !ueLoaderCpp.includes('TexCount == 0'));
+  for (const material of ['modern-aerial-walls', 'modern-aerial-roofs', 'courtyardpavement']) {
+    assert.ok(ueGlbCpp.includes(material));
+  }
+  assert.match(ueGlbCpp, /BakePoses\(Doc, Bin\)[\s\S]*ExpandAttributes\(Doc, Bin\)[\s\S]*RemoveField\(TEXT\("skins"\)/);
+  assert.match(ueGlbCpp, /Product\(IBM, JointMatrix\)/);
+  assert.match(ueGlbCpp, /OversizedWire\(S\[0\]/);
+  assert.match(read('src/builders/templeEras.ts'), /if \(b - a < 1e-6\) continue;\s*wires\.push/);
+  assert.match(ueGlbCpp, /KHR_texture_transform[\s\S]*Uv\.Set\([\s\S]*Xf\["rotation"\]/);
+  for (const map of ['BaseColor', 'Normal', 'MetallicRoughness', 'Occlusion', 'Emissive']) {
+    assert.ok(ueLoaderCpp.includes(`SetUV(TEXT("${map}")`) && shader.includes(`sample("${map}")`));
+  }
+  assert.ok(shader.includes('Packed.g * Amount') && shader.includes('Packed.b * Amount') && shader.includes('MapAO.r'));
+  assert.match(ueLoaderCpp, /255 - RawBGRA\[P \* 4 \+ 1\]/);
+  assert.ok(ueGlbCpp.includes('_ADYE') && ueGlbCpp.includes('_COLOR_0') && ueLoaderCpp.includes('SetCustomDataValue'));
+  assert.ok(shader.includes('PerInstanceCustomData') && shader.includes('DyeMask') && shader.includes('used_with_instanced_static_meshes'));
+  assert.match(ueLoaderCpp, /case EArchMat::ParochesWool:[^]*?SetPbr\(0\.0f, 0\.94f\)[^]*?"Sheen"\), 0\.f/);
+  assert.ok(ueBoot.includes('LumenFrontLayerTranslucencyReflections') && ueLoaderCpp.includes('IVCIO_Replace'));
+  assert.ok(shader.includes('Cloth *') && shader.includes('Skin') && ueLoaderCpp.includes('RoughnessFloor'));
+  assert.match(shader, /along - Elapsed \* Speed[\s\S]+Wave\.xy/);
+  assert.ok(ueGlbCpp.includes('_ASHORE') && ueLoaderCpp.includes('Flowing Gihon') && ueLoaderCpp.includes('city-spring-water'));
+  assert.match(ueFxCpp, /TickComponent\([\s\S]+SetScalarParameterValue\(TEXT\("FlowTime"\)/);
+  assert.match(ueFxCpp, /OnComponentDestroyed\([\s\S]+Item\.Original\.Get\(\)[\s\S]+Imported\.Reset/);
+  assert.ok(constant('MaxSubStepCm') <= 30 && constant('MaxDropCm') <= 40);
+  assert.match(uePawnCpp, /!SnapToSupport\(BeforeStep\.Z\)[\s\S]*?SetActorLocation\(BeforeStep/);
+  assert.ok(uePawnCpp.includes('TerrainFloor') && ueGlbCpp.includes('HeightAt') && !uePawnCpp.includes('FallSpeed'));
+  assert.match(uePawnCpp, /!SnapToSupport\(GetActorLocation\(\)\.Z\)[\s\S]*?RegroundAfterEraChange/);
+  for (const build of ['Build-Linux.sh', 'Build-Windows.ps1']) {
+    assert.match(read('engines/unreal/' + build), /cook_materials\.py[\s\S]*BuildCookRun/);
+  }
+  for (const file of walkFiles(path.join(ROOT, ueRoot), ['.h'])) {
+    const code = fs.readFileSync(file, 'utf8').replace(/\/\/[^\n]*|\/\*[^]*?\*\//g, '');
+    const macros = code.match(/\bU(?:CLASS|STRUCT)\s*\(/g) ?? [];
+    if (!macros.length) continue;
+    assert.equal([...code.matchAll(/^#include\s+"([^"]+)"/gm)].at(-1)?.[1], path.basename(file, '.h') + '.generated.h');
+    assert.equal((code.match(/\bGENERATED_BODY\s*\(/g) ?? []).length, macros.length);
+  }
+  assert.match(read('engines/unreal/LICENSE'), /^MIT License/);
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'temple-ue-'));
+  try {
+    // The web suite can also run on machines without a native compiler or Python.
+    const available = (cmd) => {
+      try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true; }
+      catch (e) { if (e.code !== 'ENOENT' && process.platform !== 'win32') throw e; return false; }
+    };
+    if (available('c++')) {
+      const probe = path.join(scratch, process.platform === 'win32' ? 'probe.exe' : 'probe');
+      execFileSync('c++', ['-std=c++17', 'engines/unreal/test_rendering.cpp', '-o', probe], { cwd: ROOT });
+      execFileSync(probe);
+    }
+    if (available('python3')) {
+      const run = (...args) => execFileSync('python3', args, { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+      if (process.platform === 'linux' && available('g++') && fs.existsSync('/usr/include/zlib.h')) {
+        run('engines/unreal/test_archive.py');
+      }
+      for (const platform of ['Linux', 'Win64']) for (const mode of ['desktop', 'pcvr']) {
+        const out = path.join(scratch, platform + mode);
+        run('engines/unreal/scaffold_windows_project.py', '--skip-codec', '--copy-plugin', '--platform', platform,
+          '--mode', mode, '--ue-version', '5.9', '--out', out);
+        run('engines/unreal/validate_windows_project.py', out, mode, '5.9', 'false', '--platform', platform);
+      }
+    }
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
   console.log('  PASS  UE 5.9 Engine Pack invariants: color, drag/turn, stairs, GLB textures, matte altar, Fire Lion, crowd & timeline labels verified');
 }
 }

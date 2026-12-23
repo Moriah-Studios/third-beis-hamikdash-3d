@@ -51,7 +51,6 @@ private:
     void Strafe(float V) { Stick.Y = V; }
     void TurnStick(float V) { TurnAxis = V; }
     bool bTurnHeld = false;
-    bool bOnWalkGround = false;
-    float FallSpeed = 0;
+    bool SnapToSupport(double PreviousZ);
     bool StepUpMove(const FVector& DeltaXY);
 };

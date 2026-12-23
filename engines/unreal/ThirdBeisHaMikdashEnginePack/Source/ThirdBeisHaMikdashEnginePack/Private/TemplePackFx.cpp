@@ -221,7 +221,7 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
         // Balanced warm firelight calibrated to UE5 default SkyAtmosphere luminance scale (no fog glare blowout).
         SpawnFireLight(
             Fires[I] * U + FVector(0., 0., R * 0.68),
-            I == 0 ? (Tent ? 18.f : 28.f) : 10.f,
+            I == 0 ? (Tent ? 450.f : 1200.f) : 260.f,
             2100.f,
             I == 0 ? (Tent ? 900.f : 1400.f) : 800.f,
             static_cast<float>(R * 0.55),
@@ -242,7 +242,7 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
     {
         // Warm golden Lumen bounce light centered over the 7-branched Menorah inside the Heichal.
         const FVector MenorahCenter = (MenorahSum / double(Lamps.Num())) * U + FVector(0., 0., U * 0.25);
-        SpawnFireLight(MenorahCenter, 14.f, 2200.f, 1400.f, 38.f, 1.6f, 0.20f, true, 1.5f, 9.3);
+        SpawnFireLight(MenorahCenter, 36.f, 2200.f, 1400.f, 38.f, 1.6f, 0.20f, true, 1.5f, 9.3);
     }
     for (int32 I = 0; I < Incense.Num(); ++I)
     {
@@ -253,24 +253,27 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
         SpawnFireLight(P * U + FVector(0., 0., U * 0.14), 3.5f, 1950.f, 280.f, 14.f, 1.1f, 0.15f, false, 0.6f, 17.5 + I);
     }
 
-    if (Third)
+    if (Third && !bHasStream)
         Stream(Path, AmahMeters);
-    if (First)
-        Basin(FVector(-38, 46, 7.98) * U, U * (15. / UE_DOUBLE_PI - 1. / 6.));
-    else if (Tent)
-        Basin(FVector(-80, 3.8, .04 + 1.86 * 1.2) * U, U * 1.39 * 1.2);
-    else if (Ezra)
-        Basin(FVector(-35, 16.5, 16.04 + 1.86 * 1.3) * U, U * 1.39 * 1.3);
-    else
-        Basin((Third ? FVector(-24, 16, 6.756) : FVector(-35, 16.5, 18.796)) * U, U * 1.813);
-    if (Ezra)
+    if (!bHasBasin)
+    {
+        if (First)
+            Basin(FVector(-38, 46, 7.98) * U, U * (15. / UE_DOUBLE_PI - 1. / 6.));
+        else if (Tent)
+            Basin(FVector(-80, 3.8, .04 + 1.86 * 1.2) * U, U * 1.39 * 1.2);
+        else if (Ezra)
+            Basin(FVector(-35, 16.5, 16.04 + 1.86 * 1.3) * U, U * 1.39 * 1.3);
+        else
+            Basin((Third ? FVector(-24, 16, 6.756) : FVector(-35, 16.5, 18.796)) * U, U * 1.813);
+    }
+    if (!bHasShiloach && Ezra)
         Pool(FVector(-1300, 62600, -6184), 1490, 1590);
-    else if (Third || Era == "bayis_sheni")
+    else if (!bHasShiloach && (Third || Era == "bayis_sheni"))
         Pool(FVector(-1200, 63000, -6234), 1620, 1820);
 
-    Batches[Amber].Color = FLinearColor(3.2f, 0.85f, 0.08f, .52f);
-    Batches[Core].Color = FLinearColor(6.5f, 3.8f, 0.9f, .86f);
-    Batches[Embers].Color = FLinearColor(5.5f, 1.9f, 0.25f, .84f);
+    Batches[Amber].Color = FLinearColor(4800.f, 1275.f, 120.f, .52f);
+    Batches[Core].Color = FLinearColor(9750.f, 5700.f, 1350.f, .86f);
+    Batches[Embers].Color = FLinearColor(8250.f, 2850.f, 375.f, .84f);
     Batches[Smoke].Color = FLinearColor(.78f, .74f, .68f, .052f);
     Batches[Water].Color = Batches[SurveyWater].Color = FLinearColor(.08f, .27f, .38f, .54f);
     for (auto &B : Batches)
@@ -288,8 +291,9 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
         B.Points.SetNum(B.Rest.Num());
         B.Normals.Init(FVector::UpVector, B.Rest.Num());
         B.UV.Init(FVector2D(.5, .5), B.Rest.Num());
-        B.Tint = Mesh->CreateDynamicMaterialInstance(0, Surface && White ? Surface.Get() : Solid.Get());
-        if (B.Tint.IsValid() && White)
+        const bool bFlow = FlowingWater && (&B == &Batches[Water] || &B == &Batches[SurveyWater]);
+        B.Tint = Mesh->CreateDynamicMaterialInstance(0, bFlow ? FlowingWater.Get() : Surface && White ? Surface.Get() : Solid.Get());
+        if (!bFlow && B.Tint.IsValid() && White)
             B.Tint->SetTextureParameterValue(TEXT("SlateUI"), White);
     }
     Animate(true);
@@ -297,27 +301,29 @@ void UTemplePackFxComponent::Build(const FString &Era, const TArray<FTempleVfxAn
 
 void UTemplePackFxComponent::BindWater(USceneComponent *Root)
 {
+    if (!FlowingWater)
+        FlowingWater = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/TempleMaterials/M_FlowingWater.M_FlowingWater"), nullptr, LOAD_NoWarn);
     TArray<USceneComponent *> Children;
     Root->GetChildrenComponents(true, Children);
     for (auto Child : Children)
     {
         auto Mesh = Cast<UStaticMeshComponent>(Child);
-        if (!Mesh || !Mesh->IsVisible() || !Surface || !White)
+        if (!Mesh || !Mesh->IsVisible())
             continue;
         auto Node = Mesh->GetAttachParent();
-        if (!Node || Node->ComponentTags.IsEmpty())
-            continue;
-        const FString Name = Node->ComponentTags[0].ToString().ToLower();
+        const FString Name = Node && !Node->ComponentTags.IsEmpty()
+            ? Node->ComponentTags[0].ToString().ToLower() : FString();
         // Convert the custom-shader Fire Lion (ari-ravutz, Yoma 21b) into glowing translucent HDR fire.
-        if (Name.Contains(TEXT("ari-ravutz")))
+        if (Surface && White && Name.Contains(TEXT("ari-ravutz")))
         {
             const bool bCore = Name.Contains(TEXT("core"));
             Mesh->SetCastShadow(false);
             Mesh->bCastContactShadow = false;
             Mesh->SetTranslucentSortPriority(bCore ? 2 : 1);
             const FLinearColor FireCol = bCore
-                ? FLinearColor(6.2f, 3.4f, 0.65f, 0.86f)
-                : FLinearColor(3.6f, 0.95f, 0.10f, 0.54f);
+                ? FLinearColor(9300.f, 5100.f, 975.f, 0.86f)
+                : FLinearColor(5400.f, 1425.f, 150.f, 0.54f);
             for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
             {
                 auto Tint = Mesh->CreateDynamicMaterialInstance(Slot, Surface);
@@ -329,24 +335,29 @@ void UTemplePackFxComponent::BindWater(USceneComponent *Root)
             }
             continue;
         }
-        const bool Named = Name.Contains(TEXT("water")) || Name.Contains(TEXT("stream")) ||
-            Name.Contains(TEXT("kiyor")) || Name.Contains(TEXT("shiloach")) || Name.Contains(TEXT("mikveh"));
-        // Do not recolour pool coping, stone steps, bronze vessels or water gates.
-        if (!Named || Name.Contains(TEXT("stone")) || Name.Contains(TEXT("pave")) || Name.Contains(TEXT("gate")) ||
-            Name.Contains(TEXT("steps")) || Name.Contains(TEXT("shish")))
-            continue;
-        const FVector Extent = Mesh->Bounds.BoxExtent;
-        if (!Name.Contains(TEXT("water")) && !Name.Contains(TEXT("stream")) &&
-            Extent.Z > .12 * FMath::Min(Extent.X, Extent.Y))
-            continue;
+        if (!FlowingWater || Mesh->ComponentTags.IsEmpty()) continue;
         for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
         {
-            auto Tint = Mesh->CreateDynamicMaterialInstance(Slot, Surface);
-            if (!Tint)
-                continue;
-            Tint->SetTextureParameterValue(TEXT("SlateUI"), White);
-            Tint->SetVectorParameterValue(TEXT("TintColorAndOpacity"), Batches[Water].Color);
-            Imported.Add(FImportedWater{Mesh, Tint, FVector::ZeroVector, Imported.Num() * 1.71});
+            const FString Prefix = FString::Printf(TEXT("Water%d_"), Slot);
+            const FName *Tag = Mesh->ComponentTags.FindByPredicate([&](const FName &T) {
+                return T.ToString().StartsWith(Prefix);
+            });
+            if (!Tag) continue;
+            const FString Flow = Tag->ToString().Mid(Prefix.Len());
+            auto *Original = Mesh->GetMaterial(Slot);
+            auto *Tint = Mesh->CreateDynamicMaterialInstance(Slot, FlowingWater);
+            if (!Tint) continue;
+            const bool Falls = Flow == TEXT("Fall");
+            const bool Path = Flow == TEXT("Path");
+            bHasStream |= Flow == TEXT("River");
+            bHasBasin |= Flow == TEXT("Basin");
+            bHasShiloach |= Flow == TEXT("Shiloach");
+            const bool Current = Flow == TEXT("River") || Flow == TEXT("Channel");
+            const float Speed = Falls ? 1.35f : Path ? .29f : Current ? .36f : .085f;
+            Tint->SetScalarParameterValue(TEXT("FlowSpeed"), Speed);
+            Tint->SetScalarParameterValue(TEXT("UsePath"), Path ? 1.f : 0.f);
+            Tint->SetVectorParameterValue(TEXT("FlowDirection"), Falls ? FLinearColor(0, 0, -1) : FLinearColor(1, 0, 0));
+            Imported.Add(FImportedWater{Mesh, Tint, Original, Slot});
         }
     }
 }
@@ -359,6 +370,11 @@ void UTemplePackFxComponent::Animate(bool bCreate)
         if (!B.Mesh.IsValid())
             continue;
         const bool Wet = Layer >= Water;
+        if (Wet && FlowingWater && B.Tint.IsValid())
+        {
+            B.Tint->SetScalarParameterValue(TEXT("FlowTime"), float(Seconds));
+            if (!bCreate) continue; // do not re-upload the same water vertices per frame
+        }
         for (int32 I = 0; I < B.Rest.Num(); ++I)
         {
             const auto &V = B.Rest[I];
@@ -390,7 +406,7 @@ void UTemplePackFxComponent::Animate(bool bCreate)
                 P.Z += V.Height * (Layer == Smoke ? 1. : 1. + .14 * FMath::Sin(T) + .08 * FMath::Cos(T * 1.7));
             }
         }
-        if (B.Tint.IsValid())
+        if (B.Tint.IsValid() && !(Wet && FlowingWater))
         {
             FLinearColor C = B.Color;
             if (Wet)
@@ -727,14 +743,10 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
 {
     Super::TickComponent(Delta, Type, Function);
     Seconds += Delta;
+    Imported.RemoveAllSwap([](const FImportedWater &Item) { return !Item.Mesh.IsValid(); });
     for (auto &Item : Imported)
-        if (Item.Mesh.IsValid() && Item.Material.IsValid())
-        {
-            const double Wave = FMath::Sin(Item.Phase + Seconds * 1.85);
-            Item.Mesh->SetRelativeLocation(Item.Rest + FVector(0, 0, Wave * .48));
-            Item.Material->SetVectorParameterValue(TEXT("TintColorAndOpacity"),
-                FLinearColor(.08f, .26f + .03f * Wave, .37f + .04f * Wave, .52f));
-        }
+        if (Item.Material.IsValid())
+            Item.Material->SetScalarParameterValue(TEXT("FlowTime"), float(Seconds));
     for (auto &Statue : FireStatues)
     {
         if (!Statue.Mesh.IsValid() || !Statue.Material.IsValid())
@@ -748,8 +760,8 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
             Statue.RestScale.Y * (1.f + 0.008f * static_cast<float>(FMath::Sin(T * 2.4))),
             Statue.RestScale.Z * Breath));
         const FLinearColor BaseCol = Statue.bCore
-            ? FLinearColor(6.2f, 3.4f, 0.65f, 0.86f)
-            : FLinearColor(3.6f, 0.95f, 0.10f, 0.54f);
+            ? FLinearColor(9300.f, 5100.f, 975.f, 0.86f)
+            : FLinearColor(5400.f, 1425.f, 150.f, 0.54f);
         Statue.Material->SetVectorParameterValue(TEXT("TintColorAndOpacity"),
             FLinearColor(BaseCol.R * Flicker, BaseCol.G * Flicker, BaseCol.B * Flicker, BaseCol.A));
     }
@@ -783,8 +795,9 @@ void UTemplePackFxComponent::TickComponent(float Delta, ELevelTick Type, FActorC
 void UTemplePackFxComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
 {
     for (auto &Item : Imported)
-        if (Item.Mesh.IsValid() && !bDestroyingHierarchy)
-            Item.Mesh->SetRelativeLocation(Item.Rest);
+        if (Item.Mesh.IsValid() && !bDestroyingHierarchy && Item.Mesh->GetMaterial(Item.Slot) == Item.Material.Get())
+            Item.Mesh->SetMaterial(Item.Slot, Item.Original.Get());
+    Imported.Reset();
     for (auto &Statue : FireStatues)
         if (Statue.Mesh.IsValid() && !bDestroyingHierarchy)
             Statue.Mesh->SetRelativeScale3D(Statue.RestScale);

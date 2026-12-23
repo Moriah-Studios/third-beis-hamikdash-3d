@@ -58,9 +58,11 @@ $project = Join-Path $hostDir "$game.uproject"
 # The cooker needs the editor modules for a newly generated C++ project.
 & "$engine\Build\BatchFiles\Build.bat" ThirdBeisHaMikdashEditor Win64 Development "-Project=$project" -WaitMutex
 if ($LASTEXITCODE) { throw 'Editor target failed' }
+$editorCmd = Join-Path $engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
+if (!(Test-Path $editorCmd)) { throw "Missing $editorCmd for material generation" }
+& $editorCmd $project "-ExecutePythonScript=$(Join-Path $PSScriptRoot 'cook_materials.py')" -unattended -nop4 -nosplash -NullRHI
+if ($LASTEXITCODE) { throw 'Material generation failed' }
 if ($CookNanite) {
-    $editorCmd = Join-Path $engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
-    if (!(Test-Path $editorCmd)) { throw "Missing $editorCmd for -CookNanite" }
     & $editorCmd $project "-ExecutePythonScript=$(Join-Path $PSScriptRoot 'cook_nanite_pack.py')" -unattended -nop4 -nosplash -NullRHI
     if ($LASTEXITCODE) { throw 'Cook-time Nanite import failed' }
 }

@@ -1,4 +1,5 @@
 #include "TempleExplorerPawn.h"
+#include "TempleRendering.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "TemplePackLoader.h"
@@ -307,6 +308,17 @@ void ATempleExplorerPawn::Tick(float Dt)
                     FMath::Clamp(Camera->GetRelativeRotation().Pitch + KeyPitch * 65.f * Dt, -85.f, 85.f), 0.f, 0.f));
         }
     }
+    if (bWalk)
+    {
+        Movement->StopMovementImmediately();
+        ConsumeMovementInputVector();
+        if (!SnapToSupport(GetActorLocation().Z))
+        {
+            RegroundAfterEraChange(Loader.IsValid() ? Loader->ActiveEra : FString());
+            if (!SnapToSupport(GetActorLocation().Z))
+                return;
+        }
+    }
     // Mouse wheel zoom / dolly forward-back along camera sightline (matches website scroll zoom).
     if (!VR && !bUiCapture)
     {
@@ -356,8 +368,6 @@ void ATempleExplorerPawn::Tick(float Dt)
     const float RightInput = Stick.Y + Pair(EKeys::D, EKeys::A) + Axis(EKeys::Gamepad_LeftX);
     if (!bWalk)
     {
-        bOnWalkGround = false;
-        FallSpeed = 0;
         AddMovementInput(View.Vector(), FwdInput);
         AddMovementInput(FRotationMatrix(View).GetUnitAxis(EAxis::Y), RightInput);
         const bool bRiseSpace = (!Loader.IsValid() || !Loader->Program()) && PC->IsInputKeyDown(EKeys::SpaceBar);
@@ -369,28 +379,52 @@ void ATempleExplorerPawn::Tick(float Dt)
     const FVector MoveDir = (View.Vector() * FwdInput + FRotationMatrix(View).GetUnitAxis(EAxis::Y) * RightInput).GetClampedToMaxSize(1.f);
     if (!MoveDir.IsNearlyZero())
         StepUpMove(MoveDir * (Movement->MaxSpeed * Dt));
-    FallSpeed = FMath::Min(1200.f, FallSpeed + Dt * 980.f);
+}
+
+static bool IsUnwalkableWall(const UPrimitiveComponent* Comp)
+{
+    return Comp && (Comp->CanCharacterStepUpOn == ECB_No
+        || Comp->GetWalkableSlopeOverride().GetWalkableSlopeBehavior() == WalkableSlope_Unwalkable);
+}
+
+// A capsule sweep can still touch the rim when the centre is over a precipice.
+// Require support under the feet. Local walk solids take precedence over the
+// terrain above a tunnel, even when the player is well below the surface.
+bool ATempleExplorerPawn::SnapToSupport(double PreviousZ)
+{
+    using namespace TempleRendering;
+    const double Half = CastChecked<UCapsuleComponent>(GetRootComponent())->GetScaledCapsuleHalfHeight();
+    const FVector Here = GetActorLocation();
+    const FVector Feet(Here.X, Here.Y, PreviousZ - Half);
     FHitResult Hit;
-    AddActorWorldOffset(FVector(0, 0, -FallSpeed * Dt), true, &Hit);
-    bOnWalkGround = Hit.IsValidBlockingHit() && Hit.ImpactNormal.Z >= 0.55f;
-    if (Hit.IsValidBlockingHit())
-        FallSpeed = 0;
+    const bool Solid = GetWorld()->LineTraceSingleByChannel(Hit,
+        Feet + FVector::UpVector * (MaxRiseCm + 0.5), Feet - FVector::UpVector * (MaxDropCm + 0.5),
+        ECC_Pawn, FCollisionQueryParams(NAME_None, false, this));
+    double FloorZ = Hit.ImpactPoint.Z;
+    if (Solid)
+    {
+        if (!Supported(Hit.IsValidBlockingHit(), IsUnwalkableWall(Hit.GetComponent()),
+                       Hit.ImpactNormal.Z, FloorZ - Feet.Z))
+            return false;
+    }
+    else if (!Loader.IsValid() || !Loader->TerrainFloor(Here, FloorZ)
+             || !Supported(true, false, 1., FloorZ - Feet.Z))
+        return false;
+
+    const double Target = FloorZ + Half;
+    AddActorWorldOffset(FVector(0, 0, Target - Here.Z), true, &Hit);
+    // A rounded capsule can stand slightly high on the edge of a stair.
+    return GetActorLocation().Z >= Target - 0.5 && GetActorLocation().Z <= Target + MaxRiseCm;
 }
 
 bool ATempleExplorerPawn::StepUpMove(const FVector& DeltaXY)
 {
-    constexpr double MaxStepHeight = 42.0;
-    constexpr double StepDownSnap = 38.0;
-    constexpr double MaxSubStepCm = 14.0;
+    constexpr double MaxStepHeight = TempleRendering::MaxRiseCm;
+    constexpr double MaxSubStepCm = TempleRendering::MaxSubStepCm;
     const FVector Horizontal(DeltaXY.X, DeltaXY.Y, 0.0);
     const double Dist = Horizontal.Size();
     if (Dist < KINDA_SMALL_NUMBER)
         return false;
-
-    auto IsUnwalkableWall = [](const UPrimitiveComponent* Comp) -> bool {
-        return Comp && (Comp->CanCharacterStepUpOn == ECB_No
-            || Comp->GetWalkableSlopeOverride().GetWalkableSlopeBehavior() == WalkableSlope_Unwalkable);
-    };
 
     const int32 Steps = FMath::Max(1, FMath::CeilToInt(Dist / MaxSubStepCm));
     const FVector SubDelta = Horizontal / static_cast<double>(Steps);
@@ -425,8 +459,6 @@ bool ATempleExplorerPawn::StepUpMove(const FVector& DeltaXY)
                         && !IsUnwalkableWall(DownHit.GetComponent()))
                     {
                         bStepped = true;
-                        bOnWalkGround = true;
-                        FallSpeed = 0.f;
                     }
                 }
                 if (!bStepped)
@@ -446,21 +478,10 @@ bool ATempleExplorerPawn::StepUpMove(const FVector& DeltaXY)
                 }
             }
         }
-        else if (bOnWalkGround)
+        if (!SnapToSupport(BeforeStep.Z))
         {
-            const FVector BeforeDown = GetActorLocation();
-            FHitResult DownHit;
-            AddActorWorldOffset(FVector(0.0, 0.0, -StepDownSnap), true, &DownHit);
-            if (DownHit.IsValidBlockingHit()
-                && DownHit.ImpactNormal.Z >= 0.55f
-                && !IsUnwalkableWall(DownHit.GetComponent()))
-            {
-                FallSpeed = 0.f;
-            }
-            else
-            {
-                SetActorLocation(BeforeDown, false, nullptr, ETeleportType::TeleportPhysics);
-            }
+            SetActorLocation(BeforeStep, false, nullptr, ETeleportType::TeleportPhysics);
+            break;
         }
         if ((GetActorLocation() - BeforeStep).SizeSquared2D() > 1e-4)
             bMoved = true;
@@ -485,9 +506,13 @@ void ATempleExplorerPawn::RegroundAfterEraChange(const FString& EraId)
     auto TraceFloor = [&](double X, double Y, FHitResult& OutHit) -> bool {
         const FVector Start(X, Y, 6000.0);
         const FVector End(X, Y, -4000.0);
-        return World->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, Params)
-               && OutHit.bBlockingHit
-               && OutHit.ImpactNormal.Z >= 0.55f;
+        if (World->LineTraceSingleByChannel(OutHit, Start, End, ECC_Pawn, Params))
+            return OutHit.IsValidBlockingHit() && !IsUnwalkableWall(OutHit.GetComponent())
+                && OutHit.ImpactNormal.Z >= 0.55f;
+        double GroundZ;
+        if (!Loader.IsValid() || !Loader->TerrainFloor(Start, GroundZ)) return false;
+        OutHit.ImpactPoint = FVector(X, Y, GroundZ);
+        return true;
     };
 
     auto TryFindClearFloor = [&](double X, double Y, FVector& OutLocation) -> bool {
@@ -511,7 +536,6 @@ void ATempleExplorerPawn::RegroundAfterEraChange(const FString& EraId)
             if (Cur.Z < MinZ)
             {
                 SetActorLocation(FVector(Cur.X, Cur.Y, MinZ), false, nullptr, ETeleportType::TeleportPhysics);
-                FallSpeed = 0.f;
                 if (Movement)
                     Movement->Velocity = FVector::ZeroVector;
             }
@@ -604,7 +628,6 @@ void ATempleExplorerPawn::RegroundAfterEraChange(const FString& EraId)
     if (bFound)
     {
         SetActorLocation(TargetLoc, false, nullptr, ETeleportType::TeleportPhysics);
-        FallSpeed = 0.f;
         if (Movement)
             Movement->Velocity = FVector::ZeroVector;
     }

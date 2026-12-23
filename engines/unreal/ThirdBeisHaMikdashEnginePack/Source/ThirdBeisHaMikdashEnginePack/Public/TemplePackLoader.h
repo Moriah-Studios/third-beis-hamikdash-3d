@@ -5,6 +5,7 @@
 #include "TemplePackLoader.generated.h"
 
 struct FTempleGlb;
+struct FTempleTerrain;
 class UTexture2D;
 class UMaterialInstanceDynamic;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTempleChanged);
@@ -18,6 +19,7 @@ struct FTempleLayerAssets
     TArray<TObjectPtr<UTexture2D>> Textures;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
+    TSharedPtr<FTempleTerrain> Terrain;
 };
 
 UCLASS(Blueprintable)
@@ -26,6 +28,7 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     GENERATED_BODY()
   public:
     static FString BundledPackDirectory();
+    bool TerrainFloor(const FVector &World, double &FloorZ) const;
     ATemplePackLoader();
     UPROPERTY(EditAnywhere, Category = "Temple")
     bool bEnableNaniteOnImportedMeshes = false;

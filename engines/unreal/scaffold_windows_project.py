@@ -99,8 +99,8 @@ def generate(args):
         write(descriptor, json.dumps(metadata, indent=2))
     pack_plugin = {"Name": PLUGIN, "Enabled": True}
     plugins = [pack_plugin, {"Name": "Niagara", "Enabled": True}, {"Name": "OpenXR", "Enabled": vr}]
-    if args.cook_nanite:
-        plugins.append({"Name": "PythonScriptPlugin", "Enabled": True})
+    for editor_plugin in ("PythonScriptPlugin", "EditorScriptingUtilities"):
+        plugins.append({"Name": editor_plugin, "Enabled": True, "TargetAllowList": ["Editor"]})
     project = {
         "FileVersion": 3, "EngineAssociation": args.ue_version,
         "Modules": [{"Name": GAME, "Type": "Runtime", "LoadingPhase": "Default"}],
@@ -157,8 +157,7 @@ DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
     elif args.platform == "Linux":
         # Linux Vulkan: Software Lumen (Global Distance Fields) avoids NVIDIA Vulkan SM6 HWRT/MegaLights NVVM failures
         # while retaining full Lumen GI, Lumen Reflections, Virtual Shadow Maps, Volumetric Fog/Clouds, and TSR.
-        desktop_ultra = """r.AntiAliasingMethod=4
-r.RayTracing=False
+        desktop_ultra = """r.RayTracing=False
 r.Lumen.HardwareRayTracing=False
 r.Lumen.Reflections.HardwareRayTracing=False
 r.Lumen.Reflections.MaxRoughnessToTrace=0.6
@@ -179,8 +178,7 @@ r.ShaderPipelineCache.Enabled=1
 r.PSOPrecaching=1
 r.PSOPrecache.ProxyCreationWhenPSOReady=0"""
     else:
-        desktop_ultra = """r.AntiAliasingMethod=4
-r.RayTracing=True
+        desktop_ultra = """r.RayTracing=True
 r.Lumen.HardwareRayTracing=True
 r.Lumen.Reflections.HardwareRayTracing=True
 r.Lumen.HardwareRayTracing.LightingMode=2
@@ -215,6 +213,13 @@ GlobalDefaultGameMode=/Script/{PLUGIN}.TempleExperienceGameMode
 {graphics}
 
 [/Script/Engine.RendererSettings]
+r.DefaultFeature.AutoExposure=True
+r.DefaultFeature.AutoExposure.Method=0
+r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True
+r.DefaultFeature.AutoExposure.Bias=-0.35
+r.AntiAliasingMethod=4
+r.VolumetricCloud=1
+r.Lumen.TranslucencyReflections.FrontLayer.EnableForProject=1
 r.GenerateMeshDistanceFields=True
 r.DynamicGlobalIlluminationMethod=1
 r.ReflectionMethod=1
@@ -243,6 +248,8 @@ InternationalizationPreset=All
 +CulturesToStage=en
 +CulturesToStage=he
 +MapsToCook=(FilePath="/Engine/Maps/Entry")
++DirectoriesToAlwaysCook=(Path="/Game/TempleMaterials")
++DirectoriesToAlwaysCook=(Path="/Engine/EngineSky/VolumetricClouds")
 +DirectoriesToAlwaysCook=(Path="/Interchange")
 +DirectoriesToAlwaysCook=(Path="/InterchangeAssets")
 +DirectoriesToAlwaysStageAsNonUFS=(Path="TempleFonts")

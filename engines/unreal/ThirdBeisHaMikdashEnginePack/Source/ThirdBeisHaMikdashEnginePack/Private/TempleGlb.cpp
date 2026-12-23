@@ -148,61 +148,6 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
     Doc.Obj()->SetArrayField(TEXT("bufferViews"), Output);
 }
 
-static void ReadGpuInstances(J NodeVal, J Doc, const TArray<uint8> &Bin, TArray<FTransform> &OutInstances)
-{
-    J Ext = NodeVal["extensions"];
-    if (!Ext.Has())
-        return;
-    J Inst = Ext["EXT_mesh_gpu_instancing"];
-    if (!Inst.Has() || !Inst["attributes"].Has())
-        return;
-    J Attrs = Inst["attributes"];
-    auto Accessors = Doc["accessors"].List();
-    auto Views = Doc["bufferViews"].List();
-
-    auto ReadFloatVec = [&](const char *Name, int32 ExpectedChannels, TArray<float> &Out, int32 &OutCount) -> bool {
-        if (!Attrs[Name].Has())
-            return false;
-        const int32 AccIdx = Attrs[Name].Int();
-        Require(Accessors.IsValidIndex(AccIdx));
-        J A = Accessors[AccIdx];
-        const int32 Count = A["count"].Int();
-        const int32 ViewIdx = A["bufferView"].Int();
-        const int32 CompType = A["componentType"].Int();
-        Require(Count > 0 && Views.IsValidIndex(ViewIdx) && CompType == 5126);
-        J B = Views[ViewIdx];
-        const int32 Stride = B["byteStride"].Has() ? B["byteStride"].Int() : ExpectedChannels * 4;
-        const int64 Start = int64(Offset(B)) + Offset(A);
-        Require(Stride >= ExpectedChannels * 4 &&
-                Start + int64(Count - 1) * Stride + ExpectedChannels * 4 <= Bin.Num());
-        Out.SetNumUninitialized(Count * ExpectedChannels);
-        for (int32 I = 0; I < Count; ++I)
-            FMemory::Memcpy(Out.GetData() + I * ExpectedChannels, Bin.GetData() + Start + int64(I) * Stride, ExpectedChannels * 4);
-        OutCount = Count;
-        return true;
-    };
-
-    TArray<float> Pos, Rot, Scl;
-    int32 CountPos = 0, CountRot = 0, CountScl = 0;
-    const bool bPos = ReadFloatVec("TRANSLATION", 3, Pos, CountPos);
-    const bool bRot = ReadFloatVec("ROTATION", 4, Rot, CountRot);
-    const bool bScl = ReadFloatVec("SCALE", 3, Scl, CountScl);
-    const int32 Count = FMath::Max3(CountPos, CountRot, CountScl);
-    if (Count <= 0)
-        return;
-    OutInstances.Reserve(Count);
-    for (int32 I = 0; I < Count; ++I)
-    {
-        FTransform T = FTransform::Identity;
-        if (bPos && I < CountPos)
-            T.SetLocation(GltfMetersToUnrealCm(FVector(Pos[I * 3], Pos[I * 3 + 1], Pos[I * 3 + 2])));
-        if (bRot && I < CountRot)
-            T.SetRotation(FQuat(-Rot[I * 4], -Rot[I * 4 + 2], -Rot[I * 4 + 1], Rot[I * 4 + 3]).GetNormalized());
-        if (bScl && I < CountScl)
-            T.SetScale3D(FVector(Scl[I * 3], Scl[I * 3 + 2], Scl[I * 3 + 1]));
-        OutInstances.Add(T);
-    }
-}
 static FTransform Local(J V)
 {
     if (V["matrix"].Has())
@@ -233,7 +178,322 @@ static FTransform Local(J V)
     }
     return T;
 }
+// Read the original meshopt-decoded streams before dropping private attributes.
+// Snapshot offsets, not pointers into Bin (appending a baked stream can move it).
+struct FAttribute
+{
+    int32 Start = 0, Stride = 0, Count = 0, Channels = 0, Width = 0;
+    bool bSigned = false;
+    float Divisor = 1.f;
+
+    FAttribute(const TArray<J> &Accessors, const TArray<J> &Views, J Ref, const TArray<uint8> &Bin)
+    {
+        if (!Ref.Has()) return;
+        Require(Accessors.IsValidIndex(Ref.Int()));
+        J A = Accessors[Ref.Int()];
+        const int32 View = A["bufferView"].Int(), Type = A["componentType"].Int();
+        Require(Views.IsValidIndex(View) && !A["sparse"].Has() && ((Type >= 5120 && Type <= 5123) || Type == 5126));
+        const FString Kind = A["type"].Str();
+        Channels = Kind == "MAT4" ? 16 : Kind == "VEC4" ? 4 : Kind == "VEC3" ? 3 : Kind == "VEC2" ? 2 : Kind == "SCALAR" ? 1 : 0;
+        Width = Type == 5126 ? 4 : Type < 5122 ? 1 : 2;
+        bSigned = Type == 5120 || Type == 5122;
+        if (Width != 4 && A["normalized"].Flag())
+            Divisor = float((1 << (Width * 8 - int(bSigned))) - 1);
+        J B = Views[View];
+        Count = A["count"].Int();
+        Stride = B["byteStride"].Has() ? B["byteStride"].Int() : Channels * Width;
+        Require(Count > 0 && Channels && Stride >= Channels * Width &&
+                int64(Offset(A)) + int64(Count - 1)*Stride + Channels*Width <= B["byteLength"].Int() &&
+                int64(Offset(B)) + B["byteLength"].Int() <= Bin.Num());
+        Start = Offset(B) + Offset(A);
+    }
+
+    void Read(const TArray<uint8> &Bin, int32 Index, float *Out, int32 Size) const
+    {
+        Require(Index >= 0 && Index < Count && Channels == Size);
+        const uint8 *Src = Bin.GetData() + Start + Index * Stride;
+        if (Width == 4)
+            FMemory::Memcpy(Out, Src, Channels * 4);
+        else
+            for (int32 K = 0; K < Channels; ++K)
+            {
+                int32 Value = 0;
+                FMemory::Memcpy(&Value, Src + K * Width, Width);
+                if (bSigned) Value = Width == 1 ? int8(Value) : int16(Value);
+                Out[K] = FMath::Max(-1.f, float(Value) / Divisor);
+            }
+    }
+};
+
+static void ReadGpuInstances(J NodeVal, J Doc, const TArray<uint8> &Bin, FTempleNode &Node)
+{
+    J Ext = NodeVal["extensions"];
+    if (!Ext.Has() || !Ext["EXT_mesh_gpu_instancing"].Has()) return;
+    J Attrs = Ext["EXT_mesh_gpu_instancing"]["attributes"];
+    const auto Accessors = Doc["accessors"].List();
+    const auto Views = Doc["bufferViews"].List();
+    FAttribute Pos(Accessors, Views, Attrs["TRANSLATION"], Bin);
+    FAttribute Rot(Accessors, Views, Attrs["ROTATION"], Bin);
+    FAttribute Scl(Accessors, Views, Attrs["SCALE"], Bin);
+    FAttribute Color(Accessors, Views, Attrs["_COLOR_0"], Bin);
+    const int32 Count = FMath::Max3(Pos.Count, Rot.Count, Scl.Count);
+    Require(Count > 0 && Count <= 2000000 && (!Color.Count || Color.Channels == 3 || Color.Channels == 4));
+    Node.Instances.Reserve(Count);
+    const bool bWire = Node.Name == TEXT("machbar") || Node.Name == TEXT("machbar-10");
+    for (int32 I = 0; I < Count; ++I)
+    {
+        float P[3]{}, R[4]{0, 0, 0, 1}, S[3]{1, 1, 1}, C[4]{1, 1, 1, 1};
+        if (Pos.Count) Pos.Read(Bin, I, P, 3);
+        if (Rot.Count) Rot.Read(Bin, I, R, 4);
+        if (Scl.Count) Scl.Read(Bin, I, S, 3);
+        if (bWire && TempleRendering::OversizedWire(S[0], S[1], S[2])) continue;
+        Node.Instances.Emplace(FQuat(-R[0], -R[2], -R[1], R[3]).GetNormalized(),
+            GltfMetersToUnrealCm(FVector(P[0], P[1], P[2])), FVector(S[0], S[2], S[1]));
+        if (Color.Count)
+        {
+            Color.Read(Bin, I, C, Color.Channels);
+            Node.InstanceColors.Emplace(C[0], C[1], C[2], C[3]);
+        }
+    }
+    if (Node.Instances.IsEmpty()) Node.Mesh = INDEX_NONE;
+}
+
+// The crowd shader dyes only clothing. Preserve its scalar mask in the
+// unused alpha of the opaque vertex colour before stripping private streams.
+static void PrepareColors(J Doc, TArray<uint8> &Bin, TArray<TArray<FTemplePrimitive>> &Primitives)
+{
+    const auto Accessors = Doc["accessors"].List();
+    const auto Views = Doc["bufferViews"].List();
+    auto OutViews = Doc["bufferViews"].V->AsArray();
+    auto OutAccessors = Doc["accessors"].V->AsArray();
+    for (J Mesh : Doc["meshes"].List())
+    {
+        auto &Slots = Primitives.AddDefaulted_GetRef();
+        for (J Prim : Mesh["primitives"].List())
+        {
+            J Attr = Prim["attributes"];
+            auto &Slot = Slots.AddDefaulted_GetRef();
+            Slot.bColor = Attr["COLOR_0"].Has();
+            if (Slot.bColor)
+            {
+                const int32 Idx = Attr["COLOR_0"].Int();
+                Require(Accessors.IsValidIndex(Idx));
+                Slot.bAlpha = Accessors[Idx]["type"].Str() == TEXT("VEC4");
+            }
+            Slot.bDye = Attr["_ADYE"].Has();
+            Slot.bShore = Attr["_ASHORE"].Has();
+            if (!Slot.bDye) continue;
+            FAttribute Dye(Accessors, Views, Attr["_ADYE"], Bin);
+            FAttribute RGB(Accessors, Views, Attr["COLOR_0"], Bin);
+            Require(Dye.Count <= (536870912 - Bin.Num())/16 && (!RGB.Count || RGB.Channels == 3 || RGB.Channels == 4));
+            auto View = MakeShared<FJsonObject>();
+            View->SetNumberField(TEXT("buffer"), 0);
+            View->SetNumberField(TEXT("byteOffset"), Bin.Num());
+            View->SetNumberField(TEXT("byteLength"), Dye.Count*16);
+            const int32 OffsetBytes = Bin.AddUninitialized(Dye.Count*16);
+            for (int32 I = 0; I < Dye.Count; ++I)
+            {
+                float RGBA[4]{1, 1, 1, 1};
+                if (RGB.Count) RGB.Read(Bin, I, RGBA, RGB.Channels);
+                Dye.Read(Bin, I, RGBA+3, 1);
+                FMemory::Memcpy(Bin.GetData()+OffsetBytes+I*16, RGBA, 16);
+            }
+            auto A = MakeShared<FJsonObject>();
+            A->SetNumberField(TEXT("bufferView"), OutViews.Num());
+            A->SetNumberField(TEXT("componentType"), 5126);
+            A->SetStringField(TEXT("type"), TEXT("VEC4"));
+            A->SetNumberField(TEXT("count"), Dye.Count);
+            Attr.Obj()->SetNumberField(TEXT("COLOR_0"), OutAccessors.Num());
+            OutViews.Add(MakeShared<FJsonValueObject>(View));
+            OutAccessors.Add(MakeShared<FJsonValueObject>(A));
+        }
+    }
+    Doc.Obj()->SetArrayField(TEXT("accessors"), OutAccessors);
+    Doc.Obj()->SetArrayField(TEXT("bufferViews"), OutViews);
+}
+
+// Each occurrence of a shared mesh may have a different skeleton and pose.
+// Bake in the mesh's own glTF metre space. Interchange applies its Y/Z swap
+// and centimetre conversion once, just as it does for the architecture.
+static void BakePoses(J Doc, TArray<uint8> &Bin)
+{
+    using namespace TempleRendering;
+    const auto Input = Doc["nodes"].List();
+    const auto Skins = Doc["skins"].List(true);
+    if (Skins.IsEmpty()) return;
+    const auto Meshes = Doc["meshes"].List();
+    const auto Accessors = Doc["accessors"].List();
+    const auto Views = Doc["bufferViews"].List();
+    auto OutMeshes = Doc["meshes"].V->AsArray();
+    auto OutViews = Doc["bufferViews"].V->AsArray();
+    auto OutAccessors = Doc["accessors"].V->AsArray();
+    TArray<int32> Parents;
+    Parents.Init(INDEX_NONE, Input.Num());
+    TSet<int32> Used;
+    for (int32 I = 0; I < Input.Num(); ++I)
+    {
+        if (Input[I]["mesh"].Has() && !Input[I]["skin"].Has()) Used.Add(Input[I]["mesh"].Int());
+        for (J C : Input[I]["children"].List(true))
+        {
+            Require(Parents.IsValidIndex(C.Int()) && Parents[C.Int()] == INDEX_NONE);
+            Parents[C.Int()] = I;
+        }
+    }
+    auto World = [&](int32 Idx) {
+        FMatrix Result = FMatrix::Identity;
+        int32 Depth = 0;
+        for (; Idx != INDEX_NONE; Idx = Parents[Idx])
+        {
+            Require(Input.IsValidIndex(Idx) && ++Depth <= 256);
+            Result = Result * Local(Input[Idx]).ToMatrixWithScale();
+        }
+        return Result;
+    };
+    // Undo Local's basis conversion for the palette, including translation.
+    auto Gltf = [](const FMatrix &Value) {
+        Matrix Out;
+        constexpr int Order[] = {0, 2, 1, 3};
+        for (int I = 0; I < 4; ++I)
+            for (int K = 0; K < 4; ++K)
+                Out.m[I*4+K] = Value.M[Order[I]][Order[K]] * (I == 3 && K < 3 ? .01 : 1.);
+        return Out;
+    };
+    auto Stream = [&](const TArray<float> &Data, bool bBounds) {
+        const int32 Bytes = Data.Num() * 4;
+        Require(Bytes <= 536870912 - Bin.Num());
+        auto View = MakeShared<FJsonObject>();
+        View->SetNumberField(TEXT("buffer"), 0);
+        View->SetNumberField(TEXT("byteOffset"), Bin.Num());
+        View->SetNumberField(TEXT("byteLength"), Bytes);
+        Bin.Append(reinterpret_cast<const uint8 *>(Data.GetData()), Bytes);
+        auto A = MakeShared<FJsonObject>();
+        A->SetNumberField(TEXT("bufferView"), OutViews.Num());
+        OutViews.Add(MakeShared<FJsonValueObject>(View));
+        A->SetNumberField(TEXT("componentType"), 5126);
+        A->SetStringField(TEXT("type"), TEXT("VEC3"));
+        A->SetNumberField(TEXT("count"), Data.Num()/3);
+        if (bBounds)
+        {
+            TArray<TSharedPtr<FJsonValue>> Lo, Hi;
+            for (int K = 0; K < 3; ++K)
+            {
+                float Min = Data[K], Max = Data[K];
+                for (int I = K + 3; I < Data.Num(); I += 3)
+                {
+                    Min = FMath::Min(Min, Data[I]);
+                    Max = FMath::Max(Max, Data[I]);
+                }
+                Lo.Add(MakeShared<FJsonValueNumber>(Min));
+                Hi.Add(MakeShared<FJsonValueNumber>(Max));
+            }
+            A->SetArrayField(TEXT("min"), Lo);
+            A->SetArrayField(TEXT("max"), Hi);
+        }
+        return OutAccessors.Add(MakeShared<FJsonValueObject>(A));
+    };
+    for (int32 I = 0; I < Input.Num(); ++I)
+    {
+        J Node = Input[I];
+        if (!Node["skin"].Has()) continue;
+        const int32 MeshIdx = Node["mesh"].Int(), SkinIdx = Node["skin"].Int();
+        Require(Meshes.IsValidIndex(MeshIdx) && Skins.IsValidIndex(SkinIdx));
+        J Skin = Skins[SkinIdx];
+        FAttribute Bind(Accessors, Views, Skin["inverseBindMatrices"], Bin);
+        const FMatrix Inverse = World(I).Inverse();
+        TArray<Matrix> Palette;
+        for (J Joint : Skin["joints"].List())
+        {
+            Matrix JointMatrix = Gltf(World(Joint.Int()) * Inverse);
+            if (Bind.Count)
+            {
+                float Values[16];
+                Bind.Read(Bin, Palette.Num(), Values, 16);
+                Matrix IBM;
+                for (int K = 0; K < 16; ++K) IBM.m[K] = Values[K];
+                JointMatrix = Product(IBM, JointMatrix);
+            }
+            Palette.Add(JointMatrix);
+        }
+        J Original = Meshes[MeshIdx];
+        const auto Weights = (Node["weights"].Has() ? Node : Original)["weights"].List(true);
+        TArray<TSharedPtr<FJsonValue>> Primitives;
+        for (J Prim : Original["primitives"].List())
+        {
+            J Attr = Prim["attributes"];
+            FAttribute Positions(Accessors, Views, Attr["POSITION"], Bin);
+            FAttribute Normals(Accessors, Views, Attr["NORMAL"], Bin);
+            FAttribute Indices(Accessors, Views, Attr["JOINTS_0"], Bin);
+            FAttribute Influences(Accessors, Views, Attr["WEIGHTS_0"], Bin);
+            const int32 Count = Positions.Count;
+            Require(Count > 0 && Count <= (536870912 - Bin.Num()) / 24 && !Attr["JOINTS_1"].Has());
+            TArray<FAttribute> Morphs;
+            for (J Target : Prim["targets"].List(true))
+                Morphs.Emplace(Accessors, Views, Target["POSITION"], Bin);
+            TArray<float> P, N;
+            P.SetNumUninitialized(Count*3);
+            if (Normals.Count) N.SetNumUninitialized(Count*3);
+            for (int32 V = 0; V < Count; ++V)
+            {
+                float *Point = P.GetData()+V*3;
+                float *Normal = Normals.Count ? N.GetData()+V*3 : nullptr;
+                float Joints[4], Influence[4];
+                Positions.Read(Bin, V, Point, 3);
+                if (Normal) Normals.Read(Bin, V, Normal, 3);
+                Indices.Read(Bin, V, Joints, 4);
+                Influences.Read(Bin, V, Influence, 4);
+                for (int32 K = 0; K < Morphs.Num() && K < Weights.Num(); ++K)
+                    if (Morphs[K].Count && Weights[K].Num() != 0)
+                    {
+                        float Delta[3];
+                        Morphs[K].Read(Bin, V, Delta, 3);
+                        for (int D = 0; D < 3; ++D) Point[D] += float(Weights[K].Num()) * Delta[D];
+                    }
+                Require(Pose(Palette.GetData(), Palette.Num(), Joints, Influence, Point, Normal));
+            }
+            auto Copy = MakeShared<FJsonObject>();
+            Copy->Values = Prim.Obj()->Values;
+            auto Attributes = MakeShared<FJsonObject>();
+            Attributes->Values = Attr.Obj()->Values;
+            Attributes->SetNumberField(TEXT("POSITION"), Stream(P, true));
+            if (Normals.Count) Attributes->SetNumberField(TEXT("NORMAL"), Stream(N, false));
+            Attributes->RemoveField(TEXT("TANGENT")); // regenerate in the posed basis
+            Copy->SetObjectField(TEXT("attributes"), Attributes);
+            Copy->RemoveField(TEXT("targets"));
+            Primitives.Add(MakeShared<FJsonValueObject>(Copy));
+        }
+        auto Mesh = MakeShared<FJsonObject>();
+        Mesh->SetArrayField(TEXT("primitives"), Primitives);
+        const int32 Dest = Used.Contains(MeshIdx) ? OutMeshes.AddDefaulted() : MeshIdx;
+        Used.Add(MeshIdx);
+        OutMeshes[Dest] = MakeShared<FJsonValueObject>(Mesh);
+        Node.Obj()->SetNumberField(TEXT("mesh"), Dest);
+        Node.Obj()->RemoveField(TEXT("skin"));
+        Node.Obj()->RemoveField(TEXT("weights"));
+    }
+    Doc.Obj()->SetArrayField(TEXT("meshes"), OutMeshes);
+    Doc.Obj()->SetArrayField(TEXT("accessors"), OutAccessors);
+    Doc.Obj()->SetArrayField(TEXT("bufferViews"), OutViews);
+}
 } // namespace Temple
+bool FTempleTerrain::HeightAt(const FVector &Point, double &Z) const
+{
+    const auto *Cell = Cells.Find(FIntPoint(FMath::FloorToInt(Point.X / 3200.), FMath::FloorToInt(Point.Y / 3200.)));
+    if (!Cell) return false;
+    for (int32 Index : *Cell)
+    {
+        const auto &Face = Faces[Index];
+        const FVector A(Points[Face.X]), B(Points[Face.Y]), C(Points[Face.Z]);
+        const FVector N = FVector::CrossProduct(B-A, C-A);
+        if (FMath::Abs(N.Z) < 1.e-6 || FMath::Abs(N.Z) < .55 * N.Size()) continue;
+        const double U = FVector::CrossProduct(Point-A, C-A).Z / N.Z;
+        const double V = FVector::CrossProduct(B-A, Point-A).Z / N.Z;
+        if (U < -1.e-6 || V < -1.e-6 || U + V > 1.000001) continue;
+        Z = A.Z + U * (B.Z - A.Z) + V * (C.Z - A.Z);
+        return true;
+    }
+    return false;
+}
+
 FTempleGlb::~FTempleGlb()
 {
     if (!Temporary.IsEmpty())
@@ -271,6 +531,8 @@ void FTempleGlb::Prepare(const FString &Source)
         else
             Require(V["buffer"].Int() == 0 && Offset(V) <= Original - V["byteLength"].Int());
     }
+    BakePoses(Doc, Bin);
+    PrepareColors(Doc, Bin, Primitives);
     ExpandAttributes(Doc, Bin);
     RawImages.Reset();
     {
@@ -342,7 +604,7 @@ void FTempleGlb::Prepare(const FString &Source)
         {
             Node.Mesh = V["mesh"].Int();
             Require(Meshes.IsValidIndex(Node.Mesh));
-            ReadGpuInstances(V, Doc, Bin, Node.Instances);
+            ReadGpuInstances(V, Doc, Bin, Node);
         }
         for (J C : V["children"].List(true))
         {
@@ -356,6 +618,65 @@ void FTempleGlb::Prepare(const FString &Source)
         int Depth = 0;
         for (int32 I = Node.Parent; I >= 0; I = Nodes[I].Parent)
             Require(++Depth <= 256);
+    }
+    for (const FTempleNode &Node : Nodes)
+    {
+        if (Node.Name != TEXT("ground") || Node.Mesh == INDEX_NONE) continue;
+        FTransform ToLayer = Node.Local;
+        for (int32 P = Node.Parent; P >= 0; P = Nodes[P].Parent)
+            ToLayer *= Nodes[P].Local;
+        const auto Views = Doc["bufferViews"].List();
+        const auto Accessors = Doc["accessors"].List();
+        for (J Prim : Meshes[Node.Mesh]["primitives"].List())
+        {
+            if (!Prim["indices"].Has()) continue;
+            FAttribute Positions(Accessors, Views, Prim["attributes"]["POSITION"], Bin);
+            const int32 Index = Prim["indices"].Int();
+            Require(Accessors.IsValidIndex(Index));
+            J A = Accessors[Index];
+            const int32 Type = A["componentType"].Int(), Count = A["count"].Int();
+            Require((Type == 5125 || Type == 5123 || Type == 5121) && Count % 3 == 0 &&
+                    Count <= 3000000 && Positions.Count <= 1000000 && Views.IsValidIndex(A["bufferView"].Int()));
+            const int32 Width = Type == 5125 ? 4 : Type == 5123 ? 2 : 1;
+            J B = Views[A["bufferView"].Int()];
+            Require(int64(Offset(A)) + Count*Width <= B["byteLength"].Int());
+            const uint8 *Indices = Bin.GetData() + Offset(B) + Offset(A);
+            Terrain = MakeShared<FTempleTerrain>();
+            for (int32 I = 0; I < Positions.Count; ++I)
+            {
+                float Pt[3];
+                Positions.Read(Bin, I, Pt, 3);
+                const FVector Pos = ToLayer.TransformPosition(GltfMetersToUnrealCm(FVector(Pt[0], Pt[1], Pt[2])));
+                Require(!Pos.ContainsNaN() && Pos.GetAbsMax() <= 1.e7);
+                Terrain->Points.Add(FVector3f(Pos));
+            }
+            int32 Entries = 0;
+            for (int32 I = 0; I < Count; I += 3)
+            {
+                FIntVector Face(0, 0, 0);
+                FIntPoint Lo(MAX_int32, MAX_int32), Hi(MIN_int32, MIN_int32);
+                for (int32 K = 0; K < 3; ++K)
+                {
+                    FMemory::Memcpy(&Face[K], Indices + (I+K)*Width, Width);
+                    Require(Terrain->Points.IsValidIndex(Face[K]));
+                    const FVector3f &Vertex = Terrain->Points[Face[K]];
+                    for (int32 Axis = 0; Axis < 2; ++Axis)
+                    {
+                        const int32 Cell = FMath::FloorToInt(Vertex[Axis] / 3200.f);
+                        Lo[Axis] = FMath::Min(Lo[Axis], Cell);
+                        Hi[Axis] = FMath::Max(Hi[Axis], Cell);
+                    }
+                }
+                const int32 Id = Terrain->Faces.Add(Face);
+                for (int32 X = Lo.X; X <= Hi.X; ++X)
+                    for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y)
+                    {
+                        Require(++Entries <= 4000000);
+                        Terrain->Cells.FindOrAdd(FIntPoint(X, Y)).Add(Id);
+                    }
+            }
+            break;
+        }
     }
     TArray<TSharedPtr<FJsonValue>> Flat, Roots;
     for (int32 I = 0; I < MeshCount; ++I)
@@ -397,10 +718,21 @@ void FTempleGlb::Prepare(const FString &Source)
 
     auto TexList = Doc["textures"].List(true);
     auto SamplerList = Doc["samplers"].List(true);
-    auto ResolveTex = [&](J TexInfo, int32 &OutImg, bool &OutClampS, bool &OutClampT)
+    auto ResolveTex = [&](J TexInfo, int32 &OutImg, bool &OutClampS, bool &OutClampT, TempleRendering::UvTransform &Uv)
     {
         if (!TexInfo.Has() || !TexInfo["index"].Has())
             return;
+        if (TexInfo["texCoord"].Has()) Uv.channel = TexInfo["texCoord"].Int();
+        if (J Ext = TexInfo["extensions"]; Ext.Has() && Ext["KHR_texture_transform"].Has())
+        {
+            J Xf = Ext["KHR_texture_transform"];
+            auto Scale = Xf["scale"].List(true);
+            auto OffsetUV = Xf["offset"].List(true);
+            if (Xf["texCoord"].Has()) Uv.channel = Xf["texCoord"].Int();
+            Uv.Set(Scale.Num() == 2 ? Scale[0].Num() : 1, Scale.Num() == 2 ? Scale[1].Num() : 1,
+                   OffsetUV.Num() == 2 ? OffsetUV[0].Num() : 0, OffsetUV.Num() == 2 ? OffsetUV[1].Num() : 0,
+                   Xf["rotation"].Has() ? Xf["rotation"].Num() : 0);
+        }
         const int32 TexIdx = TexInfo["index"].Int();
         if (!TexList.IsValidIndex(TexIdx))
             return;
@@ -458,8 +790,7 @@ void FTempleGlb::Prepare(const FString &Source)
                     float(EA[0]->AsNumber()), float(EA[1]->AsNumber()), float(EA[2]->AsNumber()), 1.f);
         }
 
-        // Strip heavy optional glTF shader extensions so runtime Shipping builds reuse the single fast pre-cooked
-        // MI_Default_* PBR master shader instead of JIT-compiling M_Sheen/M_ClearCoat/M_SpecularGlossiness on Vulkan.
+        // All hosts cook the common PBR parents. Avoid extra Interchange shader permutations.
         if (J MatExt = Material["extensions"]; MatExt.Has() && MatExt.Obj().IsValid())
         {
             MatExt.Obj()->RemoveField(TEXT("KHR_materials_sheen"));
@@ -482,27 +813,17 @@ void FTempleGlb::Prepare(const FString &Source)
                                     Lower.Contains(TEXT("foot-ao"));
         auto RecordTexturesAndPush = [&]()
         {
-            ResolveTex(Material["normalTexture"], MatInfo.NormalImage, MatInfo.NormalClampS, MatInfo.NormalClampT);
-            ResolveTex(Material["occlusionTexture"], MatInfo.OcclusionImage, MatInfo.OccClampS, MatInfo.OccClampT);
-            ResolveTex(Material["emissiveTexture"], MatInfo.EmissiveImage, MatInfo.EmissiveClampS, MatInfo.EmissiveClampT);
+            ResolveTex(Material["normalTexture"], MatInfo.NormalImage, MatInfo.NormalClampS, MatInfo.NormalClampT, MatInfo.NormalUv);
+            ResolveTex(Material["occlusionTexture"], MatInfo.OcclusionImage, MatInfo.OccClampS, MatInfo.OccClampT, MatInfo.OccUv);
+            ResolveTex(Material["emissiveTexture"], MatInfo.EmissiveImage, MatInfo.EmissiveClampS, MatInfo.EmissiveClampT, MatInfo.EmissiveUv);
             if (J Norm = Material["normalTexture"]; Norm.Has() && Norm["scale"].Has())
                 MatInfo.NormalScale = float(Norm["scale"].Num());
             if (J Occ = Material["occlusionTexture"]; Occ.Has() && Occ["strength"].Has())
                 MatInfo.OcclusionStrength = float(Occ["strength"].Num());
             if (J PbrRead = Material["pbrMetallicRoughness"]; PbrRead.Has())
             {
-                ResolveTex(PbrRead["baseColorTexture"], MatInfo.BaseColorImage, MatInfo.BaseClampS, MatInfo.BaseClampT);
-                ResolveTex(PbrRead["metallicRoughnessTexture"], MatInfo.MetallicRoughnessImage, MatInfo.MRClampS, MatInfo.MRClampT);
-                if (J BT = PbrRead["baseColorTexture"]; BT.Has() && BT["extensions"].Has())
-                {
-                    if (J Xf = BT["extensions"]["KHR_texture_transform"]; Xf.Has())
-                    {
-                        if (J Sc = Xf["scale"]; Sc.Has() && Sc.V.IsValid() && Sc.V->Type == EJson::Array && Sc.V->AsArray().Num() >= 2)
-                            MatInfo.BaseUvScale = FVector2f(float(Sc.V->AsArray()[0]->AsNumber()), float(Sc.V->AsArray()[1]->AsNumber()));
-                        if (J Of = Xf["offset"]; Of.Has() && Of.V.IsValid() && Of.V->Type == EJson::Array && Of.V->AsArray().Num() >= 2)
-                            MatInfo.BaseUvOffset = FVector2f(float(Of.V->AsArray()[0]->AsNumber()), float(Of.V->AsArray()[1]->AsNumber()));
-                    }
-                }
+                ResolveTex(PbrRead["baseColorTexture"], MatInfo.BaseColorImage, MatInfo.BaseClampS, MatInfo.BaseClampT, MatInfo.BaseUv);
+                ResolveTex(PbrRead["metallicRoughnessTexture"], MatInfo.MetallicRoughnessImage, MatInfo.MRClampS, MatInfo.MRClampT, MatInfo.MRUv);
                 if (J BC = PbrRead["baseColorFactor"]; BC.Has() && BC.V.IsValid() && BC.V->Type == EJson::Array)
                 {
                     auto CA = BC.V->AsArray();
@@ -517,6 +838,23 @@ void FTempleGlb::Prepare(const FString &Source)
                     MatInfo.RoughnessFactor = float(PbrRead["roughnessFactor"].Num());
             }
             MatInfo.bDoubleSided = Material["doubleSided"].Has() && Material["doubleSided"].Flag();
+            // Aerial shader inputs are private to the web renderer. The walls
+            // already carry linear stone variation in COLOR_0. Roofs do not.
+            if (Lower == TEXT("modern-aerial-walls") || Lower == TEXT("modern-aerial-roofs"))
+            {
+                MatInfo.MetallicFactor = 0.f;
+                MatInfo.RoughnessFactor = 0.85f;
+                if (MatInfo.BaseColorImage == INDEX_NONE)
+                    MatInfo.BaseColorFactor = Lower.EndsWith(TEXT("roofs"))
+                        ? FLinearColor(.54f, .405f, .29f) : FLinearColor(.97f, .94f, .89f);
+            }
+            else if (Lower == TEXT("jerusalem-ground") && MatInfo.BaseColorImage == INDEX_NONE)
+                MatInfo.BaseColorFactor = FLinearColor(.46f, .37f, .24f);
+            else if (Lower.Contains(TEXT("courtyardpavement")))
+            {
+                MatInfo.BaseColorFactor *= FLinearColor(.84f, .79f, .72f);
+                MatInfo.RoughnessFactor = .86f;
+            }
             Materials.Add(MoveTemp(MatInfo));
         };
         if (bContactShadow)
@@ -525,7 +863,7 @@ void FTempleGlb::Prepare(const FString &Source)
             continue;
         }
 
-        const bool bCloth = Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain"));
+        const bool bCloth = Lower.Contains(TEXT("yerios")) || Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain"));
         const bool bTapestry = Name.Contains(TEXT("Tapestry"));
         const bool bOpaque = Material.Get("alphaMode", TEXT("OPAQUE")) == TEXT("OPAQUE");
         const bool bExplicitDoubleSided = Material["doubleSided"].Has() && Material["doubleSided"].Flag();
@@ -680,13 +1018,13 @@ void FTempleGlb::Prepare(const FString &Source)
         else if (bCharSilk)
         {
             Metal = 0.0;
-            Rough = 0.68;
+            Rough = 0.78;
             bWriteMetal = bWriteRough = true;
         }
         else if (bCharVelvet)
         {
             Metal = 0.0;
-            Rough = 0.90;
+            Rough = 0.88;
             bWriteMetal = bWriteRough = true;
         }
         else if (bCharCloth)

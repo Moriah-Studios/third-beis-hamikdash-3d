@@ -30,6 +30,8 @@ assert project["EngineAssociation"] == version
 assert project["Modules"][0]["Name"] == game
 plugins = {item["Name"]: item for item in project["Plugins"]}
 assert plugins[plugin]["Enabled"] and plugins["Niagara"]["Enabled"] and plugins["OpenXR"]["Enabled"] == vr
+for tool in ("PythonScriptPlugin", "EditorScriptingUtilities"):
+    assert plugins[tool]["Enabled"] and plugins[tool]["TargetAllowList"] == ["Editor"]
 descriptor = json.loads(check(f"Plugins/{plugin}/{plugin}.uplugin", version + ".0"))
 assert args.platform in descriptor["SupportedTargetPlatforms"]
 for suffix in ("", "Editor"):
@@ -41,11 +43,14 @@ check(f"Source/{game}/{game}.h", "CoreMinimal.h")
 check(f"Source/{game}/{game}.cpp", "IMPLEMENT_PRIMARY_GAME_MODULE")
 engine = check("Config/DefaultEngine.ini", "GameDefaultMap=/Engine/Maps/Entry",
                f"GlobalDefaultGameMode=/Script/{plugin}.TempleExperienceGameMode",
+               "r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True",
+               "r.DefaultFeature.AutoExposure.Bias=-0.35", "r.Shadow.Virtual.Enable=1",
+               "r.AntiAliasingMethod=4", "r.VolumetricCloud=1",
+               "r.Lumen.TranslucencyReflections.FrontLayer.EnableForProject=1",
                "r.DynamicGlobalIlluminationMethod=1", "r.ReflectionMethod=1",
                "r.Nanite.ProjectEnabled=True", "r.SupportSkyAtmosphere=True")
 if not vr:
     check("Config/DefaultEngine.ini",
-          "r.AntiAliasingMethod=4",
           "r.GBufferFormat=5",
           "r.VolumetricFog=1",
           "r.Shadow.Virtual.MaxPhysicalPages=4096",
@@ -78,6 +83,8 @@ else:
           "DefaultGraphicsRHI=DefaultGraphicsRHI_DX12", "+D3D12TargetedShaderFormats=PCD3D_SM6")
     assert "LinuxTargetPlatform" not in engine
 settings = check("Config/DefaultGame.ini", f"ProjectName={game}", f"bStartInVR={vr}",
+                 '+DirectoriesToAlwaysCook=(Path="/Game/TempleMaterials")',
+                 '+DirectoriesToAlwaysCook=(Path="/Engine/EngineSky/VolumetricClouds")',
                  'ProjectDisplayedTitle="Third Beis HaMikdash 3D"', "ReleaseTag=")
 assert ('+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' in settings) == offline
 assert (root / "Content/TemplePack/manifest.json").is_file() == offline

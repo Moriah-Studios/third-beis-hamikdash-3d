@@ -63,12 +63,17 @@ private:
     TObjectPtr<UTexture2D> White;
     UPROPERTY()
     TObjectPtr<UMaterialInterface> Solid;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> FlowingWater;
+    bool bHasStream = false;
+    bool bHasBasin = false;
+    bool bHasShiloach = false;
     struct FImportedWater
     {
         TWeakObjectPtr<UStaticMeshComponent> Mesh;
         TWeakObjectPtr<UMaterialInstanceDynamic> Material;
-        FVector Rest;
-        double Phase;
+        TWeakObjectPtr<UMaterialInterface> Original;
+        int32 Slot;
     };
     struct FFireStatue
     {

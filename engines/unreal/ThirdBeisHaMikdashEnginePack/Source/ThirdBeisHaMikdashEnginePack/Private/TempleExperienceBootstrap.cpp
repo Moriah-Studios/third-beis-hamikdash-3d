@@ -1,4 +1,5 @@
 #include "TempleExperienceBootstrap.h"
+#include "TempleRendering.h"
 #include "TempleAccountClient.h"
 #include "TempleExplorerPawn.h"
 #include "TemplePackDownloader.h"
@@ -74,7 +75,17 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Sun->SetUseTemperature(true);
     Moon->SetUseTemperature(true);
     // Screen-space contact shadows keep thin vessel legs, Menorah branches, columns, and character feet grounded.
-    Sun->ContactShadowLength = 0.045f;
+    Sun->DynamicShadowDistanceMovableLight = 35000.f;
+    Sun->DynamicShadowCascades = 4;
+    Sun->ContactShadowLength = 0.035f;
+    Sun->bCastCloudShadows = true;
+    Sun->CloudShadowStrength = 0.35f;
+    if (auto* CloudMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"),
+        nullptr, LOAD_NoWarn))
+        Clouds->SetMaterial(CloudMaterial);
+    else
+        Clouds->SetVisibility(false);
     Sun->ContactShadowCastingIntensity = 0.85f;
     Moon->ContactShadowLength = 0.025f;
     Moon->ContactShadowCastingIntensity = 0.65f;
@@ -87,8 +98,8 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     // Jerusalem (~750 m ASL) clear Mediterranean atmosphere with warm limestone ground bounce and ozone Chappuis parity.
     Air->BottomRadius = 6360.0f;
     Air->GroundAlbedo = FColor(214, 196, 166);
-    Air->RayleighScatteringScale = 0.026f;
-    Air->MieScatteringScale = 0.0028f;
+    Air->RayleighScatteringScale = 0.0331f;
+    Air->MieScatteringScale = 0.0021f;
     Air->MieAnisotropy = 0.78f;
     Air->OtherAbsorptionScale = 0.001881f; // Earth ozone Chappuis absorption (km^-1); 1.0 was 531x too strong.
     Air->MultiScatteringFactor = 1.0f;
@@ -104,7 +115,7 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Fog->VolumetricFogDistance = 24000.0f;
     // Warm sunlit Jerusalem limestone bounce in the lower sky hemisphere (keep bLowerHemisphereIsBlack=false so shadows stay warm).
     Sky->bRealTimeCapture = true;
-    Sky->Intensity = 1.15f;
+    Sky->Intensity = 1.0f;
     Sky->bLowerHemisphereIsBlack = false;
     Sky->LowerHemisphereColor = FLinearColor(0.46f, 0.39f, 0.29f, 1.0f);
     // Unbound filmic tone curve, Lumen GI & reflections, balanced bloom, SSAO, vignette, and clamped auto-exposure.
@@ -121,6 +132,8 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     PP.LumenFinalGatherQuality = 1.5f;
     PP.bOverride_LumenReflectionQuality = true;
     PP.LumenReflectionQuality = 1.5f;
+    PP.bOverride_LumenFrontLayerTranslucencyReflections = true;
+    PP.LumenFrontLayerTranslucencyReflections = true;
     PP.bOverride_ToneCurveAmount = true;
     PP.ToneCurveAmount = 1.0f;
     PP.bOverride_FilmSlope = true;
@@ -146,11 +159,17 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     PP.bOverride_AutoExposureMethod = true;
     PP.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
     PP.bOverride_AutoExposureBias = true;
-    PP.AutoExposureBias = 0.45f;
+    PP.AutoExposureBias = TempleRendering::DayBias;
     PP.bOverride_AutoExposureMinBrightness = true;
-    PP.AutoExposureMinBrightness = 0.25f;
+    PP.AutoExposureMinBrightness = TempleRendering::MinEV;
     PP.bOverride_AutoExposureMaxBrightness = true;
-    PP.AutoExposureMaxBrightness = 1.8f;
+    PP.AutoExposureMaxBrightness = TempleRendering::MaxEV;
+    PP.bOverride_HistogramLogMin = PP.bOverride_HistogramLogMax = true;
+    PP.HistogramLogMin = -6.f;
+    PP.HistogramLogMax = 22.f;
+    PP.bOverride_AutoExposureSpeedUp = PP.bOverride_AutoExposureSpeedDown = true;
+    PP.AutoExposureSpeedUp = 8.f;
+    PP.AutoExposureSpeedDown = 3.f;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     Shape = Sphere.Object;
@@ -350,10 +369,10 @@ void ATempleExperienceBootstrap::SetSolarHour(float Hour)
     const FVector ToSun(-FMath::Sin(Angle), FMath::Sin(Lat)*FMath::Cos(Angle), FMath::Cos(Lat)*FMath::Cos(Angle));
     Sun->SetWorldRotation((-ToSun).Rotation());
     Moon->SetWorldRotation(ToSun.Rotation());
-    // Calibrated to UE5 default SkyAtmosphere lux scale (ExtendDefaultLuminanceRange=False: bright sunlit Jerusalem stone).
+    // Incident lux. Keep a twilight overlap as the two lights cross the horizon.
     const float SunZ = static_cast<float>(ToSun.Z);
-    Sun->SetIntensity(18.0f * FMath::Max(0.f, SunZ));
-    Moon->SetIntensity(0.35f * FMath::Max(0.f, -SunZ));
+    Sun->SetIntensity(TempleRendering::NoonLux * FMath::SmoothStep(-0.08f, 0.52f, SunZ));
+    Moon->SetIntensity(TempleRendering::MoonLux * (1.f - FMath::SmoothStep(-0.25f, 0.02f, SunZ)));
     Sun->SetTemperature(3100.f + 2500.f * FMath::Clamp(SunZ * 1.8f, 0.f, 1.f));
     Moon->SetTemperature(7200.f - 600.f * SunZ);
     // Low-sun golden-hour god-rays and dawn Kidron Valley mist bank (burns off cleanly by midday).
@@ -361,12 +380,12 @@ void ATempleExperienceBootstrap::SetSolarHour(float Hour)
     const float DawnMist = (SolarHour >= 4.75f && SolarHour <= 8.5f)
         ? FMath::SmoothStep(4.75f, 6.0f, SolarHour) * (1.f - FMath::SmoothStep(6.8f, 8.5f, SolarHour))
         : 0.f;
-    Sun->BloomScale = FMath::Lerp(0.12f, 0.26f, GoldenBand);
+    Sun->BloomScale = FMath::Lerp(0.025f, 0.09f, GoldenBand);
     if (PostProcess)
     {
         const float NightAlpha = 1.f - FMath::SmoothStep(-0.08f, 0.12f, SunZ);
         PostProcess->Settings.BloomIntensity = FMath::Lerp(0.18f, 0.32f, FMath::Max(NightAlpha, GoldenBand * 0.7f));
-        PostProcess->Settings.AutoExposureBias = FMath::Lerp(0.45f, 0.95f, NightAlpha);
+        PostProcess->Settings.AutoExposureBias = FMath::Lerp(TempleRendering::DayBias, 0.30f, NightAlpha);
     }
     if (Fog)
     {
@@ -376,8 +395,8 @@ void ATempleExperienceBootstrap::SetSolarHour(float Hour)
         const float DawnAlpha = FMath::SmoothStep(-0.12f, 0.08f, SunZ);
         const float DayAlpha = FMath::SmoothStep(0.06f, 0.45f, SunZ);
         Fog->SetFogInscatteringColor(FMath::Lerp(FMath::Lerp(NightAir, GoldenAir, DawnAlpha), MiddayAir, DayAlpha));
-        Fog->SetFogDensity(FMath::Lerp(0.00050f, 0.0022f, FMath::Max(DawnMist, GoldenBand * 0.40f)));
-        Fog->VolumetricFogExtinctionScale = FMath::Lerp(0.30f, 0.75f, FMath::Max(GoldenBand, DawnMist * 0.85f));
+        Fog->SetFogDensity(FMath::Lerp(0.00025f, 0.0012f, FMath::Max(DawnMist, GoldenBand * 0.40f)));
+        Fog->VolumetricFogExtinctionScale = FMath::Lerp(0.20f, 0.53f, FMath::Max(GoldenBand, DawnMist * 0.85f));
     }
     int32 Next = SolarHour < 5.5f ? 4 : 0;
     while (Next < 4 && SolarHour >= Services[Next].Until)

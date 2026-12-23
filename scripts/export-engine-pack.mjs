@@ -1056,6 +1056,55 @@ function kliPartPaths(json, expectedNames, filename) {
 }
 
 // Load the codecs once per Stage 2 run, only when geometry or texture optimization is active.
+// onBeforeCompile aerial samples are unavailable outside the web renderer.
+// Keep linear vertex colour on facades, and supply the absent roof/ground tint
+// before dedup can merge the otherwise-white materials with unrelated objects.
+export function prepareEngineSurfaces(root) {
+  const stone = new Map([
+    ['modern-aerial-walls', [0.97, 0.94, 0.89, 1]],
+    ['modern-aerial-roofs', [0.54, 0.405, 0.29, 1]],
+    ['jerusalem-ground', [0.46, 0.37, 0.24, 1]],
+  ]);
+  for (const material of root.listMaterials()) {
+    const factor = stone.get(material.getName());
+    if (factor && !material.getBaseColorTexture()) {
+      material.setBaseColorFactor(factor).setMetallicFactor(0).setRoughnessFactor(0.85);
+    }
+  }
+  for (const mesh of root.listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      const mat = prim.getMaterial();
+      if (prim.getAttribute('_ASHORE') && mat?.getAlphaMode() === 'BLEND' && !mat.getName()) {
+        mat.setName('prophetic-water');
+      }
+    }
+  }
+}
+
+// Preserve rigged exports for animation-capable clients. A static importer must
+// evaluate each skin before dropping joints, including the held instruments.
+export function validateEngineSkins(json, filename) {
+  for (const node of json.nodes ?? []) {
+    if (node.skin == null) continue;
+    const skin = json.skins?.[node.skin];
+    const bind = json.accessors?.[skin?.inverseBindMatrices];
+    const mesh = json.meshes?.[node.mesh];
+    if (!mesh?.primitives?.length || !skin?.joints?.length || skin.joints.some((j) => !json.nodes[j])
+        || (skin.inverseBindMatrices != null && (bind?.type !== 'MAT4' || bind.count !== skin.joints.length))) {
+      throw new Error(`${filename}: invalid skin or inverse bind matrices for ${node.name}`);
+    }
+    for (const { attributes } of mesh.primitives) {
+      const count = json.accessors[attributes.POSITION]?.count;
+      for (const semantic of ['JOINTS_0', 'WEIGHTS_0']) {
+        const stream = json.accessors[attributes[semantic]];
+        if (!count || stream?.type !== 'VEC4' || stream.count !== count) {
+          throw new Error(`${filename}: invalid ${semantic} for ${node.name}`);
+        }
+      }
+    }
+  }
+}
+
 async function createGlbOptimizer({ compression, textures }) {
   const [
     { Logger, NodeIO },
@@ -1087,6 +1136,7 @@ async function createGlbOptimizer({ compression, textures }) {
     const hasGeometry = root.listMeshes().length > 0 || root.listAccessors().length > 0;
     const hasTextures = root.listTextures().length > 0;
 
+    prepareEngineSurfaces(root);
     // Keep the original triangle topology of masonry, stairs and cutaway shells.
     const transforms = [
       dedup(),
@@ -1149,6 +1199,7 @@ async function createGlbOptimizer({ compression, textures }) {
     const data = await io.writeBinary(document);
     const json = readGlbJson(data, filename);
 
+    validateEngineSkins(json, filename);
     const meshoptExt = EXTMeshoptCompression.EXTENSION_NAME;
     if (compression === 'meshopt' && hasGeometry && !json.extensionsUsed?.includes(meshoptExt)) {
       throw new Error(`${filename}: missing ${meshoptExt} after compression`);
