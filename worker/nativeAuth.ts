@@ -398,8 +398,12 @@ async function donePage(request: Request, url: URL, deps: NativeAuthDeps): Promi
     const value = url.searchParams.get(name) ?? '';
     if (rule.test(value)) params.set(name, value);
   }
+  const codeParam = params.get('code') ?? '';
   const query = params.toString().replaceAll('&', '&amp;');
   const nonce = deps.randomBase64Url(16);
+  const codeBlock = codeParam
+    ? `<section class="code-box"><p class="hint">On desktop (Unreal / Linux / Windows), copy this sign-in code or the page address into the app:</p><p class="hint" lang="he" dir="rtl">במחשב שולחני יש להעתיק את קוד ההתחברות אל היישום:</p><code class="code">${codeParam}</code></section>`
+    : '';
   return new Response(`<!doctype html>
 <html lang="en">
 <head>
@@ -409,11 +413,14 @@ async function donePage(request: Request, url: URL, deps: NativeAuthDeps): Promi
 <title>Return to the app</title>
 <style nonce="${nonce}">
 body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#0b0a0d;color:#f3ead6;font:18px/1.6 system-ui,sans-serif}
-main{max-width:26rem;padding:1.5rem;text-align:center}
+main{max-width:28rem;padding:1.5rem;text-align:center}
 h1{font-size:1.5rem;margin:0 0 .5rem}
 p{margin:.5rem 0}
 a{display:inline-block;margin:1.25rem 0;padding:.8rem 1.6rem;min-height:44px;box-sizing:border-box;border-radius:.6rem;background:#d9b45b;color:#17130a;font-weight:600;text-decoration:none}
 a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.code-box{margin-top:1.25rem;padding:1rem;border-radius:.6rem;border:1px solid rgba(217,180,91,.35);background:rgba(255,255,255,.04)}
+.hint{font-size:.88rem;color:#cdc2ac}
+.code{display:block;margin-top:.6rem;padding:.55rem .75rem;border-radius:.45rem;background:#17130d;color:#f6d878;font:600 .9rem/1.4 ui-monospace,monospace;word-break:break-all;user-select:all}
 </style>
 </head>
 <body>
@@ -422,6 +429,7 @@ a:focus-visible{outline:3px solid #fff;outline-offset:3px}
 <p>Tap the button to go back to Beis HaMikdash 3D.</p>
 <p lang="he" dir="rtl">לחצו על הכפתור כדי לחזור ליישום בית המקדש.</p>
 <a href="${APP_CALLBACK}${query ? `?${query}` : ''}">Open the app · <span lang="he" dir="rtl">פתיחת היישום</span></a>
+${codeBlock}
 </main>
 </body>
 </html>`, {

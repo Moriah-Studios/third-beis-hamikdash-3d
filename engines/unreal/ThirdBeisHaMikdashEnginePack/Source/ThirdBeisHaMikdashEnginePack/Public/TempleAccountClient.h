@@ -105,6 +105,8 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Temple|Account")
     bool bSyncing = false;
     UPROPERTY(BlueprintReadOnly, Category="Temple|Account")
+    bool bGoogleAuthPending = false;
+    UPROPERTY(BlueprintReadOnly, Category="Temple|Account")
     FTempleAccountUser User;
     UPROPERTY(BlueprintReadOnly, Category="Temple|Account")
     FTempleLearningPassport Passport;
@@ -137,6 +139,12 @@ public:
     UFUNCTION(BlueprintCallable, Category="Temple|Account")
     void Register(FString Email, FString Password, FString DisplayName, bool bEmailConsent = false);
     UFUNCTION(BlueprintCallable, Category="Temple|Account")
+    void StartGoogleSignIn();
+    UFUNCTION(BlueprintCallable, Category="Temple|Account")
+    void CompleteGoogleSignIn(FString CallbackUrlOrCode);
+    UFUNCTION(BlueprintCallable, Category="Temple|Account")
+    void CancelGoogleSignIn();
+    UFUNCTION(BlueprintCallable, Category="Temple|Account")
     void Logout(bool bAllSessions = false);
     UFUNCTION(BlueprintCallable, Category="Temple|Account")
     void RefreshCloudData(bool bApplyRemotePrefs = false);
@@ -160,6 +168,8 @@ public:
 
 private:
     FString BearerToken;
+    FString PendingGoogleState;
+    FString PendingGoogleVerifier;
     TArray<TSharedPtr<class IHttpRequest, ESPMode::ThreadSafe>> ActiveRequests;
 
     FString SessionFilePath() const;

@@ -75,7 +75,8 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
             for (auto &P : Primitive["attributes"].Obj()->Values)
             {
                 const FString AttrKey = JsonKey(P.Key);
-                if (AttrKey.StartsWith(TEXT("_")))
+                if (AttrKey.StartsWith(TEXT("_")) || AttrKey.StartsWith(TEXT("JOINTS_")) ||
+                    AttrKey.StartsWith(TEXT("WEIGHTS_")))
                 {
                     RemoveAttrs.Add(AttrKey);
                     continue;
@@ -84,7 +85,7 @@ static void ExpandAttributes(J Doc, TArray<uint8> &Bin)
                 Require(Accessors.IsValidIndex(Index));
                 J A = Accessors[Index];
                 int32 Type = A["componentType"].Int();
-                if (Type == 5126 || AttrKey.StartsWith(TEXT("JOINTS_")))
+                if (Type == 5126)
                     continue;
                 Require(Type >= 5120 && Type <= 5123);
                 int32 Width = Type < 5122 ? 1 : 2;

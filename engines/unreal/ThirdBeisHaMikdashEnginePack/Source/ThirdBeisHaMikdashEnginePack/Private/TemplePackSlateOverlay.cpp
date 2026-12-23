@@ -9,8 +9,10 @@
 #include "Fonts/CompositeFont.h"
 #include "Framework/Text/TextLayout.h"
 #include "GameFramework/Pawn.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
+#include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/Input/SButton.h"
@@ -20,6 +22,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace
@@ -27,21 +30,197 @@ namespace
 // Documentary HUD palette synced 1:1 with web src/styles/main.css tokens.
 const FLinearColor Gold = FLinearColor::FromSRGBColor(FColor(224, 190, 90));          // --hud-gold (#e0be5a)
 const FLinearColor GoldBright = FLinearColor::FromSRGBColor(FColor(246, 216, 120));   // badge highlight (#f6d878)
-const FLinearColor Obsidian = FLinearColor::FromSRGBColor(FColor(11, 9, 7, 240));     // rail & top bar rgba(11,9,7,0.94)
-const FLinearColor Glass = FLinearColor::FromSRGBColor(FColor(13, 11, 8, 224));       // --hud-glass rgba(13,11,8,0.88)
-const FLinearColor MenuGlass = FLinearColor::FromSRGBColor(FColor(14, 12, 9, 250));   // .hud-era-menu rgba(14,12,9,0.98)
-const FLinearColor Surface = FLinearColor::FromSRGBColor(FColor(23, 19, 13, 232));    // recessed card (#17130d)
-const FLinearColor CardShade = FLinearColor::FromSRGBColor(FColor(13, 11, 8, 214));   // .hud-card backdrop
+const FLinearColor Obsidian = FLinearColor::FromSRGBColor(FColor(12, 10, 8, 236));     // rail & top bar rgba(12,10,8,0.92)
+const FLinearColor Glass = FLinearColor::FromSRGBColor(FColor(14, 12, 9, 222));       // --hud-glass rgba(14,12,9,0.87)
+const FLinearColor MenuGlass = FLinearColor::FromSRGBColor(FColor(15, 13, 10, 248));  // .hud-era-menu rgba(15,13,10,0.97)
+const FLinearColor Surface = FLinearColor::FromSRGBColor(FColor(24, 20, 15, 232));    // recessed card (#18140f)
+const FLinearColor CardShade = FLinearColor::FromSRGBColor(FColor(13, 11, 8, 198));   // .hud-card backdrop
 const FLinearColor Ivory = FLinearColor::FromSRGBColor(FColor(246, 239, 224));        // --hud-ivory (#f6efe0)
-const FLinearColor Dim = FLinearColor::FromSRGBColor(FColor(205, 194, 172));          // --hud-dim (#cdc2ac)
+const FLinearColor Dim = FLinearColor::FromSRGBColor(FColor(196, 185, 164));          // --hud-dim (#c4b9a4)
 const FLinearColor LiveGreen = FLinearColor::FromSRGBColor(FColor(79, 208, 138));     // .is-following .live-dot (#4fd08a)
-const FLinearColor Hairline(Gold.R, Gold.G, Gold.B, .42f);                            // --hud-hair
-const FLinearColor SubtleHair(Gold.R, Gold.G, Gold.B, .22f);
-const FLinearColor ActiveFill(Gold.R, Gold.G, Gold.B, .18f);
-const FLinearColor HoverFill(Gold.R, Gold.G, Gold.B, .12f);
+const FLinearColor Hairline(Gold.R, Gold.G, Gold.B, .30f);                            // subtle warm gold panel border
+const FLinearColor IdleBorder(Ivory.R, Ivory.G, Ivory.B, .13f);                       // restrained idle control border
+const FLinearColor SubtleHair(Gold.R, Gold.G, Gold.B, .18f);
+const FLinearColor ActiveFill(Gold.R, Gold.G, Gold.B, .17f);
+const FLinearColor HoverFill(Ivory.R, Ivory.G, Ivory.B, .08f);
 const FLinearColor PressedFill(Gold.R, Gold.G, Gold.B, .26f);
-const FLinearColor PillBase(Ivory.R, Ivory.G, Ivory.B, .06f);
-const FLinearColor DarkInk = FLinearColor::FromSRGBColor(FColor(26, 20, 9));
+const FLinearColor PillBase(Ivory.R, Ivory.G, Ivory.B, .05f);
+const FLinearColor DarkInk = FLinearColor::FromSRGBColor(FColor(26, 22, 16));
+const FLinearColor GoogleBg = FLinearColor::FromSRGBColor(FColor(248, 245, 238));
+const FLinearColor GoogleBgHover = FLinearColor::FromSRGBColor(FColor(255, 253, 248));
+const FLinearColor GoogleBlue = FLinearColor::FromSRGBColor(FColor(66, 133, 244));
+const FLinearColor GoogleGreen = FLinearColor::FromSRGBColor(FColor(52, 168, 83));
+const FLinearColor GoogleYellow = FLinearColor::FromSRGBColor(FColor(251, 188, 5));
+const FLinearColor GoogleRed = FLinearColor::FromSRGBColor(FColor(234, 67, 53));
+
+enum class ETempleIcon : uint8
+{
+    ChevronDown,
+    ChevronUp,
+    ChevronLeft,
+    ChevronRight,
+    Play,
+    Pause,
+    Close,
+    Explore,
+    Shittos,
+    Avodah,
+    Views,
+    Sources,
+    Settings,
+    GoogleG
+};
+
+// Crisp anti-aliased vector icon leaf widget (zero ASCII fallbacks, HiDPI sharp on every OS/font).
+class STempleVectorIcon : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(STempleVectorIcon)
+        : _Icon(ETempleIcon::ChevronDown)
+        , _Size(14.f)
+        , _Color(Gold)
+        , _Thickness(1.6f)
+    {}
+        SLATE_ARGUMENT(ETempleIcon, Icon)
+        SLATE_ARGUMENT(float, Size)
+        SLATE_ARGUMENT(FLinearColor, Color)
+        SLATE_ARGUMENT(float, Thickness)
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments &InArgs)
+    {
+        Icon = InArgs._Icon;
+        Size = InArgs._Size;
+        Color = InArgs._Color;
+        Thickness = InArgs._Thickness;
+        SetVisibility(EVisibility::HitTestInvisible);
+    }
+
+    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(Size, Size); }
+
+    virtual int32 OnPaint(const FPaintArgs &Args, const FGeometry &AllottedGeometry, const FSlateRect &MyCullingRect,
+                          FSlateWindowElementList &OutDrawElements, int32 LayerId, const FWidgetStyle &InWidgetStyle,
+                          bool bParentEnabled) const override
+    {
+        const FVector2D DimPx = AllottedGeometry.GetLocalSize();
+        const float W = DimPx.X > 1.f ? DimPx.X : Size;
+        const float H = DimPx.Y > 1.f ? DimPx.Y : Size;
+        const auto Pt = [&](float Nx, float Ny) { return FVector2D(Nx * W, Ny * H); };
+        const auto Stroke = [&](const TArray<FVector2D> &Pts, FLinearColor Tint, float Th = -1.f) {
+            FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Pts,
+                                         ESlateDrawEffect::None, Tint, true, Th > 0.f ? Th : Thickness);
+        };
+        const auto Arc = [&](float Cx, float Cy, float Rx, float Ry, float Deg0, float Deg1, int32 Segs, FLinearColor Tint, float Th = -1.f) {
+            TArray<FVector2D> Pts;
+            Pts.Reserve(Segs + 1);
+            for (int32 I = 0; I <= Segs; ++I)
+            {
+                const float A = FMath::DegreesToRadians(FMath::Lerp(Deg0, Deg1, float(I) / float(Segs)));
+                Pts.Add(Pt(Cx + FMath::Cos(A) * Rx, Cy + FMath::Sin(A) * Ry));
+            }
+            Stroke(Pts, Tint, Th);
+        };
+
+        switch (Icon)
+        {
+        case ETempleIcon::ChevronDown:
+            Stroke({Pt(0.20f, 0.36f), Pt(0.50f, 0.66f), Pt(0.80f, 0.36f)}, Color);
+            break;
+        case ETempleIcon::ChevronUp:
+            Stroke({Pt(0.20f, 0.64f), Pt(0.50f, 0.34f), Pt(0.80f, 0.64f)}, Color);
+            break;
+        case ETempleIcon::ChevronLeft:
+            Stroke({Pt(0.64f, 0.20f), Pt(0.34f, 0.50f), Pt(0.64f, 0.80f)}, Color);
+            break;
+        case ETempleIcon::ChevronRight:
+            Stroke({Pt(0.36f, 0.20f), Pt(0.66f, 0.50f), Pt(0.36f, 0.80f)}, Color);
+            break;
+        case ETempleIcon::Play:
+            // Filled crisp play triangle via nested strokes + sharp outline
+            Stroke({Pt(0.32f, 0.20f), Pt(0.78f, 0.50f), Pt(0.32f, 0.80f), Pt(0.32f, 0.20f)}, Color, Thickness);
+            Stroke({Pt(0.39f, 0.31f), Pt(0.66f, 0.50f), Pt(0.39f, 0.69f), Pt(0.39f, 0.31f)}, Color, Thickness);
+            Stroke({Pt(0.45f, 0.41f), Pt(0.56f, 0.50f), Pt(0.45f, 0.59f), Pt(0.45f, 0.41f)}, Color, Thickness);
+            break;
+        case ETempleIcon::Pause:
+            Stroke({Pt(0.34f, 0.22f), Pt(0.34f, 0.78f)}, Color, 2.4f);
+            Stroke({Pt(0.66f, 0.22f), Pt(0.66f, 0.78f)}, Color, 2.4f);
+            break;
+        case ETempleIcon::Close:
+            Stroke({Pt(0.24f, 0.24f), Pt(0.76f, 0.76f)}, Color);
+            Stroke({Pt(0.76f, 0.24f), Pt(0.24f, 0.76f)}, Color);
+            break;
+        case ETempleIcon::Explore:
+            // Compass ring + diamond needle
+            Arc(0.50f, 0.50f, 0.40f, 0.40f, 0.f, 360.f, 20, Color, 1.4f);
+            Stroke({Pt(0.66f, 0.34f), Pt(0.55f, 0.55f), Pt(0.34f, 0.66f), Pt(0.45f, 0.45f), Pt(0.66f, 0.34f)}, Color, 1.4f);
+            break;
+        case ETempleIcon::Shittos:
+            // Three architectural slider tracks with offset markers
+            Stroke({Pt(0.14f, 0.26f), Pt(0.86f, 0.26f)}, Color, 1.3f);
+            Arc(0.34f, 0.26f, 0.09f, 0.09f, 0.f, 360.f, 10, Color, 1.6f);
+            Stroke({Pt(0.14f, 0.52f), Pt(0.86f, 0.52f)}, Color, 1.3f);
+            Arc(0.68f, 0.52f, 0.09f, 0.09f, 0.f, 360.f, 10, Color, 1.6f);
+            Stroke({Pt(0.14f, 0.78f), Pt(0.86f, 0.78f)}, Color, 1.3f);
+            Arc(0.44f, 0.78f, 0.09f, 0.09f, 0.f, 360.f, 10, Color, 1.6f);
+            break;
+        case ETempleIcon::Avodah:
+            // Stylized 7-branch Menorah silhouette
+            Stroke({Pt(0.50f, 0.16f), Pt(0.50f, 0.86f)}, Color, 1.5f);
+            Stroke({Pt(0.30f, 0.86f), Pt(0.70f, 0.86f)}, Color, 1.6f);
+            Arc(0.50f, 0.36f, 0.34f, 0.24f, 0.f, 180.f, 14, Color, 1.3f);
+            Arc(0.50f, 0.32f, 0.22f, 0.16f, 0.f, 180.f, 12, Color, 1.3f);
+            Stroke({Pt(0.16f, 0.20f), Pt(0.16f, 0.36f)}, Color, 1.3f);
+            Stroke({Pt(0.84f, 0.20f), Pt(0.84f, 0.36f)}, Color, 1.3f);
+            Stroke({Pt(0.28f, 0.20f), Pt(0.28f, 0.32f)}, Color, 1.3f);
+            Stroke({Pt(0.72f, 0.20f), Pt(0.72f, 0.32f)}, Color, 1.3f);
+            break;
+        case ETempleIcon::Views:
+            // Clean documentary eye / camera aperture
+            Arc(0.50f, 0.64f, 0.42f, 0.34f, 210.f, 330.f, 14, Color, 1.4f);
+            Arc(0.50f, 0.36f, 0.42f, 0.34f, 30.f, 150.f, 14, Color, 1.4f);
+            Arc(0.50f, 0.50f, 0.13f, 0.13f, 0.f, 360.f, 12, Color, 1.5f);
+            break;
+        case ETempleIcon::Sources:
+            // Open sefer (two book pages with center spine)
+            Stroke({Pt(0.50f, 0.24f), Pt(0.50f, 0.82f)}, Color, 1.4f);
+            Stroke({Pt(0.50f, 0.26f), Pt(0.26f, 0.20f), Pt(0.12f, 0.24f), Pt(0.12f, 0.78f), Pt(0.28f, 0.75f), Pt(0.50f, 0.82f)}, Color, 1.4f);
+            Stroke({Pt(0.50f, 0.26f), Pt(0.74f, 0.20f), Pt(0.88f, 0.24f), Pt(0.88f, 0.78f), Pt(0.72f, 0.75f), Pt(0.50f, 0.82f)}, Color, 1.4f);
+            break;
+        case ETempleIcon::Settings:
+            // Crisp gear: inner hub + outer ring + 8 radial teeth
+            Arc(0.50f, 0.50f, 0.14f, 0.14f, 0.f, 360.f, 12, Color, 1.4f);
+            Arc(0.50f, 0.50f, 0.31f, 0.31f, 0.f, 360.f, 16, Color, 1.4f);
+            for (int32 I = 0; I < 8; ++I)
+            {
+                const float A = FMath::DegreesToRadians(I * 45.f);
+                Stroke({Pt(0.50f + FMath::Cos(A) * 0.32f, 0.50f + FMath::Sin(A) * 0.32f),
+                        Pt(0.50f + FMath::Cos(A) * 0.43f, 0.50f + FMath::Sin(A) * 0.43f)}, Color, 1.7f);
+            }
+            break;
+        case ETempleIcon::GoogleG:
+            // Crisp 4-color Google G mark
+            Arc(0.50f, 0.50f, 0.36f, 0.36f, -45.f, 0.f, 6, GoogleRed, 2.6f);
+            Arc(0.50f, 0.50f, 0.36f, 0.36f, 215.f, 315.f, 10, GoogleRed, 2.6f);
+            Arc(0.50f, 0.50f, 0.36f, 0.36f, 145.f, 218.f, 8, GoogleYellow, 2.6f);
+            Arc(0.50f, 0.50f, 0.36f, 0.36f, 45.f, 148.f, 10, GoogleGreen, 2.6f);
+            Arc(0.50f, 0.50f, 0.36f, 0.36f, -5.f, 48.f, 8, GoogleBlue, 2.6f);
+            Stroke({Pt(0.50f, 0.50f), Pt(0.86f, 0.50f)}, GoogleBlue, 2.5f);
+            break;
+        }
+        return LayerId + 1;
+    }
+
+private:
+    ETempleIcon Icon = ETempleIcon::ChevronDown;
+    float Size = 14.f;
+    FLinearColor Color = Gold;
+    float Thickness = 1.6f;
+};
+
+TSharedRef<SWidget> VectorIcon(ETempleIcon Icon, float Size = 14.f, FLinearColor Color = Gold, float Thickness = 1.6f)
+{
+    return SNew(STempleVectorIcon).Icon(Icon).Size(Size).Color(Color).Thickness(Thickness);
+}
 
 FString FindFirstExistingFont(const TArray<FString> &Candidates)
 {
@@ -138,79 +317,42 @@ constexpr FRailItemDef PrimaryRailItems[] = {
     {TEXT("sources"), TEXT("Sources"), TEXT("מקורות")},
 };
 
-// Pure-Slate geometric icons (zero Unicode glyph dependencies, guaranteed crisp on every font/OS).
+// Crisp anti-aliased vector rail icons matching mikdash.app's documentary SVG rail.
 TSharedRef<SWidget> RailIcon(const FString &Id, bool Selected)
 {
-    static const FSlateRoundedBoxBrush RingIdle(FLinearColor::Transparent, 7.f, Dim, 1.5f);
-    static const FSlateRoundedBoxBrush RingGold(FLinearColor::Transparent, 7.f, Gold, 1.5f);
-    static const FSlateRoundedBoxBrush FrameIdle(FLinearColor::Transparent, 2.f, Dim, 1.4f);
-    static const FSlateRoundedBoxBrush FrameGold(FLinearColor::Transparent, 2.f, Gold, 1.4f);
-    static const FSlateColorBrush BarIdle(Dim);
-    static const FSlateColorBrush BarGold(Gold);
-    static const FSlateRoundedBoxBrush DotIdle(Dim, 2.5f);
-    static const FSlateRoundedBoxBrush DotGold(Gold, 2.5f);
-    const FSlateBrush *Ring = Selected ? &RingGold : &RingIdle;
-    const FSlateBrush *Frame = Selected ? &FrameGold : &FrameIdle;
-    const FSlateBrush *Bar = Selected ? &BarGold : &BarIdle;
-    const FSlateBrush *Dot = Selected ? &DotGold : &DotIdle;
+    const FLinearColor Tint = Selected ? Gold : Dim;
+    if (Id == TEXT("explore")) return VectorIcon(ETempleIcon::Explore, 17.f, Tint, 1.5f);
+    if (Id == TEXT("shittos")) return VectorIcon(ETempleIcon::Shittos, 17.f, Tint, 1.5f);
+    if (Id == TEXT("avodah")) return VectorIcon(ETempleIcon::Avodah, 18.f, Tint, 1.5f);
+    if (Id == TEXT("views")) return VectorIcon(ETempleIcon::Views, 17.f, Tint, 1.5f);
+    if (Id == TEXT("sources")) return VectorIcon(ETempleIcon::Sources, 17.f, Tint, 1.5f);
+    return VectorIcon(ETempleIcon::Settings, 17.f, Tint, 1.5f);
+}
 
-    if (Id == TEXT("explore"))
-    {
-        return SNew(SBox).WidthOverride(15.f).HeightOverride(15.f)
-        [
-            SNew(SBorder).BorderImage(Ring).HAlign(HAlign_Center).VAlign(VAlign_Center)
-            [SNew(SBox).WidthOverride(5.f).HeightOverride(5.f)[SNew(SBorder).BorderImage(Dot)]]
-        ];
-    }
-    if (Id == TEXT("shittos"))
-    {
-        return SNew(SBox).WidthOverride(15.f).HeightOverride(14.f)
-        [
-            SNew(SVerticalBox)
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 1)[SNew(SBox).HeightOverride(1.6f)[SNew(SBorder).BorderImage(Bar)]]
-            + SVerticalBox::Slot().AutoHeight().Padding(2, 3, 2, 1)[SNew(SBox).HeightOverride(1.6f)[SNew(SBorder).BorderImage(Bar)]]
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[SNew(SBox).HeightOverride(1.6f)[SNew(SBorder).BorderImage(Bar)]]
-        ];
-    }
-    if (Id == TEXT("avodah"))
-    {
-        return SNew(SBox).WidthOverride(15.f).HeightOverride(15.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
-        [
-            SNew(SVerticalBox)
-            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 2)
-              [SNew(SBox).WidthOverride(5.f).HeightOverride(5.f)[SNew(SBorder).BorderImage(Dot)]]
-            + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-              [SNew(SBox).WidthOverride(11.f).HeightOverride(7.f)[SNew(SBorder).BorderImage(Ring)]]
-        ];
-    }
-    if (Id == TEXT("views"))
-    {
-        return SNew(SBox).WidthOverride(15.f).HeightOverride(14.f)
-        [
-            SNew(SVerticalBox)
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 3)
-              [SNew(SBox).HeightOverride(5.f)[SNew(SBorder).BorderImage(Frame)]]
-            + SVerticalBox::Slot().AutoHeight().Padding(2, 0)
-              [SNew(SBox).HeightOverride(2.f)[SNew(SBorder).BorderImage(Bar)]]
-            + SVerticalBox::Slot().AutoHeight().Padding(4, 2, 4, 0)
-              [SNew(SBox).HeightOverride(2.f)[SNew(SBorder).BorderImage(Bar)]]
-        ];
-    }
-    if (Id == TEXT("sources"))
-    {
-        return SNew(SBox).WidthOverride(16.f).HeightOverride(14.f)
-        [
-            SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 1, 0)[SNew(SBorder).BorderImage(Frame)]
-            + SHorizontalBox::Slot().FillWidth(1).Padding(1, 0, 0, 0)[SNew(SBorder).BorderImage(Frame)]
-        ];
-    }
-    // Settings: crisp bordered square with centered hub dot
-    return SNew(SBox).WidthOverride(15.f).HeightOverride(15.f)
-    [
-        SNew(SBorder).BorderImage(Frame).HAlign(HAlign_Center).VAlign(VAlign_Center)
-        [SNew(SBox).WidthOverride(5.f).HeightOverride(5.f)[SNew(SBorder).BorderImage(Dot)]]
-    ];
+const FSliderStyle &TimelineSliderStyle()
+{
+    static const FSlateRoundedBoxBrush TrackIdle(FLinearColor(Ivory.R, Ivory.G, Ivory.B, 0.16f), 2.f);
+    static const FSlateRoundedBoxBrush TrackHover(FLinearColor(Gold.R, Gold.G, Gold.B, 0.34f), 2.f);
+    static const FSlateRoundedBoxBrush ThumbIdle(Gold, 6.f, DarkInk, 1.f);
+    static const FSlateRoundedBoxBrush ThumbHover(GoldBright, 7.f, DarkInk, 1.f);
+    static const FSliderStyle Style = FSliderStyle()
+        .SetNormalBarImage(TrackIdle)
+        .SetHoveredBarImage(TrackHover)
+        .SetDisabledBarImage(TrackIdle)
+        .SetNormalThumbImage(ThumbIdle)
+        .SetHoveredThumbImage(ThumbHover)
+        .SetDisabledThumbImage(ThumbIdle)
+        .SetBarThickness(3.f);
+    return Style;
+}
+
+const FButtonStyle &GoogleButtonStyle()
+{
+    static const FButtonStyle Style = FButtonStyle()
+        .SetNormal(FSlateRoundedBoxBrush(GoogleBg, 6.f, FLinearColor(0.f, 0.f, 0.f, 0.12f), 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(GoogleBgHover, 6.f, Gold, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(Ivory, 6.f, Gold, 1.f));
+    return Style;
 }
 
 // Match READING_ERAS in src/ui/sourcesView.ts, including its Bayis Shlishi fallback.
@@ -238,30 +380,30 @@ bool ShittahAppliesToEra(const FString &Key, const FString &Era)
 const FButtonStyle &DocButton(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 3.f, Hairline, 1.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 3.f, Gold, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 3.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(PillBase, 6.f, IdleBorder, 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 6.f, Hairline, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 6.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 3.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 6.f, Gold, 1.f));
     return Active ? Selected : Normal;
 }
 
 const FButtonStyle &GoldSolidButton(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 2.f, FLinearColor::Transparent, 0.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 2.f, SubtleHair, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 2.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 5.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 5.f, IdleBorder, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 5.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 2.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 5.f, Hairline, 1.f));
     return Active ? Selected : Normal;
 }
 
 const FButtonStyle &CapsuleButtonStyle(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(PillBase, 14.f, SubtleHair, 1.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 14.f, Gold, 1.f))
+        .SetNormal(FSlateRoundedBoxBrush(PillBase, 14.f, IdleBorder, 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 14.f, Hairline, 1.f))
         .SetPressed(FSlateRoundedBoxBrush(PressedFill, 14.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
         .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 14.f, Gold, 1.f));
@@ -271,68 +413,68 @@ const FButtonStyle &CapsuleButtonStyle(bool Active)
 const FButtonStyle &RailButtonStyle(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 4.f, FLinearColor::Transparent, 0.f))
-        .SetHovered(FSlateRoundedBoxBrush(FLinearColor(1.f, 1.f, 1.f, 0.06f), 4.f, SubtleHair, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 4.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 7.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 7.f, IdleBorder, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 7.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 4.f, Hairline, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 7.f, Hairline, 1.f));
     return Active ? Selected : Normal;
 }
 
 const FButtonStyle &BrandTriggerStyle(bool Open)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 6.f, FLinearColor::Transparent, 0.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 6.f, Hairline, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 6.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 7.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 7.f, IdleBorder, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 7.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(HoverFill, 6.f, Hairline, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(HoverFill, 7.f, Hairline, 1.f));
     return Open ? Selected : Normal;
 }
 
 const FButtonStyle &RowButtonStyle(bool Active)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(Ivory.R, Ivory.G, Ivory.B, 0.035f), 4.f, SubtleHair, 1.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 4.f, Hairline, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 4.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(Ivory.R, Ivory.G, Ivory.B, 0.03f), 6.f, IdleBorder, 1.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 6.f, Hairline, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 6.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 4.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 6.f, Gold, 1.f));
     return Active ? Selected : Normal;
 }
 
 const FButtonStyle &EraMenuRowStyle(bool Current)
 {
     static const FButtonStyle Normal = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor::Transparent, 7.f, FLinearColor::Transparent, 0.f))
-        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 7.f, Hairline, 1.f))
-        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 7.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(FLinearColor::Transparent, 8.f, FLinearColor::Transparent, 0.f))
+        .SetHovered(FSlateRoundedBoxBrush(HoverFill, 8.f, IdleBorder, 1.f))
+        .SetPressed(FSlateRoundedBoxBrush(PressedFill, 8.f, Gold, 1.f));
     static const FButtonStyle Selected = FButtonStyle(Normal)
-        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 7.f, Gold, 1.f));
+        .SetNormal(FSlateRoundedBoxBrush(ActiveFill, 8.f, Gold, 1.f));
     return Current ? Selected : Normal;
 }
 
-TSharedRef<SWidget> GlassPanel(TSharedRef<SWidget> Body, FMargin Pad = FMargin(12, 8), bool bObsidian = false, float Radius = 4.f)
+TSharedRef<SWidget> GlassPanel(TSharedRef<SWidget> Body, FMargin Pad = FMargin(12, 8), bool bObsidian = false, float Radius = 8.f)
 {
-    static const FSlateRoundedBoxBrush GlassBrush(Glass, 4.f, Hairline, 1.f);
-    static const FSlateRoundedBoxBrush ObsidianBrush(Obsidian, 4.f, Hairline, 1.f);
-    static const FSlateRoundedBoxBrush MenuBrush(MenuGlass, 10.f, Hairline, 1.f);
-    const FSlateBrush *Brush = Radius >= 9.f ? &MenuBrush : (bObsidian ? &ObsidianBrush : &GlassBrush);
+    static const FSlateRoundedBoxBrush GlassBrush(Glass, 8.f, Hairline, 1.f);
+    static const FSlateRoundedBoxBrush ObsidianBrush(Obsidian, 8.f, Hairline, 1.f);
+    static const FSlateRoundedBoxBrush MenuBrush(MenuGlass, 12.f, Hairline, 1.f);
+    const FSlateBrush *Brush = Radius >= 10.f ? &MenuBrush : (bObsidian ? &ObsidianBrush : &GlassBrush);
     return SNew(SBorder).BorderImage(Brush).Padding(Pad)
         .OnMouseButtonDown_Lambda([](const FGeometry &, const FPointerEvent &) { return FReply::Handled(); })
         [Body];
 }
 
-TSharedRef<SWidget> InsetBox(TSharedRef<SWidget> Body, FMargin Pad = FMargin(10, 8))
+TSharedRef<SWidget> InsetBox(TSharedRef<SWidget> Body, FMargin Pad = FMargin(11, 9))
 {
-    static const FSlateRoundedBoxBrush Background(Surface, 3.f, SubtleHair, 1.f);
+    static const FSlateRoundedBoxBrush Background(Surface, 7.f, IdleBorder, 1.f);
     return SNew(SBorder).BorderImage(&Background).Padding(Pad)[Body];
 }
 
 TSharedRef<SWidget> GoldBadge(const FString &Text)
 {
-    static const FSlateRoundedBoxBrush PillBrush(ActiveFill, 12.f, Gold, 1.f);
-    return SNew(SBorder).BorderImage(&PillBrush).Padding(FMargin(9, 2))
+    static const FSlateRoundedBoxBrush PillBrush(ActiveFill, 12.f, Hairline, 1.f);
+    return SNew(SBorder).BorderImage(&PillBrush).Padding(FMargin(10, 3))
     [
         SNew(STextBlock).Text(FText::FromString(Text))
             .Font(DocFont(true, 9))
@@ -372,6 +514,14 @@ FString LocalizedAccountError(const FString &Code, bool bHe)
         return bHe ? TEXT("הסיסמה חייבת להכיל לפחות 8 תווים") : TEXT("Password must be at least 8 characters");
     if (Code == TEXT("email_in_use") || Code == TEXT("http_409"))
         return bHe ? TEXT("כתובת הדוא״ל כבר רשומה") : TEXT("That email is already registered");
+    if (Code == TEXT("oauth_cancelled"))
+        return bHe ? TEXT("ההתחברות בוטלה") : TEXT("Google sign-in was cancelled");
+    if (Code == TEXT("invalid_google_code") || Code == TEXT("missing_google_code") || Code == TEXT("invalid_grant"))
+        return bHe ? TEXT("קוד ההתחברות אינו תקף או שפג תוקפו · נסה שוב") : TEXT("Invalid or expired Google sign-in code · try again");
+    if (Code == TEXT("oauth_state_mismatch"))
+        return bHe ? TEXT("קישור ההתחברות אינו תואם להפעלה זו · נסה שוב") : TEXT("Sign-in link did not match this request · try again");
+    if (Code == TEXT("browser_launch_failed"))
+        return bHe ? TEXT("לא ניתן לפתוח את הדפדפן באופן אוטומטי") : TEXT("Could not open your browser automatically");
     if (Code == TEXT("network_error"))
         return bHe ? TEXT("לא ניתן להתחבר לשרת · בדוק את החיבור") : TEXT("Could not reach server · check connection");
     return bHe ? TEXT("שגיאת חשבון · נסה שוב") : (TEXT("Account error: ") + Code);
@@ -640,6 +790,29 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
                 Host->Account->Login(InputEmail, InputPassword);
             InputPassword.Reset();
         }
+        if (Id == "authGoogleStart" && IsValid(Host->Account))
+        {
+            InputGoogleCode.Reset();
+            Host->Account->StartGoogleSignIn();
+        }
+        if (Id == "authGoogleComplete" && IsValid(Host->Account))
+        {
+            Host->Account->CompleteGoogleSignIn(InputGoogleCode);
+            InputGoogleCode.Reset();
+        }
+        if (Id == "authGooglePaste" && IsValid(Host->Account))
+        {
+            FString Clip;
+            FPlatformApplicationMisc::ClipboardPaste(Clip);
+            InputGoogleCode = Clip.TrimStartAndEnd();
+            Host->Account->CompleteGoogleSignIn(InputGoogleCode);
+            InputGoogleCode.Reset();
+        }
+        if (Id == "authGoogleCancel" && IsValid(Host->Account))
+        {
+            InputGoogleCode.Reset();
+            Host->Account->CancelGoogleSignIn();
+        }
         if (Id == "authSync" && IsValid(Host->Account))
             Host->Account->SyncStateNow(bHebrew ? TEXT("he") : TEXT("en"), L->Options.FindRef(TEXT("amahStandard")),
                                         L->bRealistic ? TEXT("realistic") : TEXT("classroom"));
@@ -787,7 +960,7 @@ TSharedRef<SWidget> STemplePackOverlay::EraMenuCard(ATemplePackLoader *Loader)
                 [Row]
         ];
     }
-    return SNew(SBox).MinDesiredWidth(268.f).MaxDesiredWidth(320.f)[GlassPanel(List, FMargin(6, 6), false, 10.f)];
+    return SNew(SBox).MinDesiredWidth(268.f).MaxDesiredWidth(320.f)[GlassPanel(List, FMargin(8, 8), false, 12.f)];
 }
 
 TSharedRef<SWidget> STemplePackOverlay::LivePillRow()
@@ -821,7 +994,7 @@ TSharedRef<SWidget> STemplePackOverlay::LivePillRow()
 TSharedRef<SWidget> STemplePackOverlay::TitleCard(ATemplePackLoader *Loader)
 {
     static const FSlateColorBrush GoldAccent(Gold);
-    static const FSlateRoundedBoxBrush ShadeBrush(CardShade, 2.f, FLinearColor::Transparent, 0.f);
+    static const FSlateRoundedBoxBrush ShadeBrush(CardShade, 6.f, IdleBorder, 1.f);
     auto TextCol = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
           [SNew(STextBlock).Text(FText::FromString(ActiveEraHebrewTitle(Loader)))
@@ -851,8 +1024,8 @@ TSharedRef<SWidget> STemplePackOverlay::TitleCard(ATemplePackLoader *Loader)
 TSharedRef<SWidget> STemplePackOverlay::ModesFloatPill(ATemplePackLoader *Loader)
 {
     const bool bWalk = IsWalking();
-    static const FSlateRoundedBoxBrush SegBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 2.f, Hairline, 1.f);
-    auto ModeSeg = SNew(SBorder).BorderImage(&SegBrush).Padding(FMargin(1))
+    static const FSlateRoundedBoxBrush SegBrush(PillBase, 6.f, IdleBorder, 1.f);
+    auto ModeSeg = SNew(SBorder).BorderImage(&SegBrush).Padding(FMargin(2))
     [
         SNew(SHorizontalBox)
         + SHorizontalBox::Slot().AutoWidth()
@@ -870,7 +1043,7 @@ TSharedRef<SWidget> STemplePackOverlay::ModesFloatPill(ATemplePackLoader *Loader
           [Button(bHebrew ? TEXT("חתך") : TEXT("Cutaway"), TEXT("action"), TEXT("cut"), Loader->bCutaway)]
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)
           [Button(bHebrew ? TEXT("סרגל") : TEXT("Ruler"), TEXT("action"), TEXT("ruler"), Loader->bRuler)];
-    return GlassPanel(Row, FMargin(4, 4), true, 4.f);
+    return GlassPanel(Row, FMargin(6, 5), true, 8.f);
 }
 
 TSharedRef<SWidget> STemplePackOverlay::VerticalRail(ATemplePackLoader *Loader)
@@ -885,7 +1058,7 @@ TSharedRef<SWidget> STemplePackOverlay::VerticalRail(ATemplePackLoader *Loader)
     Col->AddSlot().AutoHeight().Padding(0, 2)
         [RailButton(bHebrew ? TEXT("הגדרות") : TEXT("Settings"), TEXT("settings"),
                     Loader->bPanelOpen && RailTab == TEXT("settings"))];
-    return SNew(SBox).WidthOverride(76.f)[GlassPanel(Col, FMargin(4, 6), true, 4.f)];
+    return SNew(SBox).WidthOverride(76.f)[GlassPanel(Col, FMargin(4, 8), true, 8.f)];
 }
 
 void STemplePackOverlay::Rebuild()
@@ -919,16 +1092,15 @@ void STemplePackOverlay::Rebuild()
     auto BrandRow = SNew(SHorizontalBox)
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
           [SNew(STextBlock).Text(FText::FromString(ActiveEraHebrewTitle(L)))
-              .Font(DocFont(true, 12)).ColorAndOpacity(Gold)]
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 0, 0)
-          [SNew(STextBlock).Text(FText::FromString(bEraMenuOpen ? TEXT("^") : TEXT("v")))
-              .Font(DocFont(true, 9)).ColorAndOpacity(Gold)];
+              .Font(DocFont(true, 13)).ColorAndOpacity(Gold)]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(7, 1, 0, 0)
+          [VectorIcon(bEraMenuOpen ? ETempleIcon::ChevronUp : ETempleIcon::ChevronDown, 12.f, Gold, 1.8f)];
     auto BrandStack = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()[BrandRow];
     if (!bHebrew)
         BrandStack->AddSlot().AutoHeight().Padding(0, 1, 0, 0)
             [SNew(STextBlock).Text(FText::FromString(ActiveEraTitle(L)))
-                .Font(DocFont(false, 9)).ColorAndOpacity(Ivory)];
+                .Font(DocFont(false, 9)).ColorAndOpacity(Dim)];
 
     const bool bSignedIn = IsValid(Host->Account) && Host->Account->bSignedIn;
     const FString AccountBtnLabel = bSignedIn
@@ -955,7 +1127,7 @@ void STemplePackOverlay::Rebuild()
 
     // 2. Main Left/Center Canvas Workspace (completely unobstructed when drawer is closed!)
     auto Workspace = SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible);
-    Workspace->AddSlot().AutoHeight()[GlassPanel(TopBar, FMargin(10, 6), true, 4.f)];
+    Workspace->AddSlot().AutoHeight()[GlassPanel(TopBar, FMargin(12, 7), true, 8.f)];
 
     // Second row: Era picker dropdown (when open) OR Live Avodah pill + Status banner
     auto SubHeader = SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible);
@@ -1033,7 +1205,15 @@ void STemplePackOverlay::Rebuild()
             + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
               [Caption(DrawerTitle, bHebrew, true, false, 12)]
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-              [Button(TEXT("×"), TEXT("action"), TEXT("panel"))];
+            [
+                SNew(SBox).WidthOverride(28.f).HeightOverride(28.f)
+                [
+                    SNew(SButton).IsFocusable(false).ButtonStyle(&GoldSolidButton(false))
+                        .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                        .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("panel")); return FReply::Handled(); })
+                        [VectorIcon(ETempleIcon::Close, 12.f, Dim, 1.7f)]
+                ]
+            ];
 
         auto DrawerBox = SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(4, 2, 4, 6)[DrawerHeader];
@@ -1054,7 +1234,7 @@ void STemplePackOverlay::Rebuild()
             [SAssignNew(Scroll, SScrollBox) + SScrollBox::Slot()[SAssignNew(Menu, SVerticalBox)]];
         BuildDrawerContent(L);
         Scroll->SetScrollOffset(Offset);
-        DrawerWidget = SNew(SBox).WidthOverride(390.f)[GlassPanel(DrawerBox, FMargin(12, 10), false, 4.f)];
+        DrawerWidget = SNew(SBox).WidthOverride(390.f)[GlassPanel(DrawerBox, FMargin(14, 12), false, 8.f)];
     }
 
     // 4. Root Horizontal Shell: Workspace + [Drawer] + Vertical Rail (mirrored for Hebrew RTL)
@@ -1087,14 +1267,8 @@ TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader
     static const FButtonStyle PlayStyleOn = FButtonStyle()
         .SetNormal(PlayCircle).SetHovered(PlayCircle).SetPressed(PlayCircle);
 
-    static const FSlateColorBrush PauseBarBrush(Gold);
-    TSharedRef<SWidget> PlayIcon = bSweeping
-        ? StaticCastSharedRef<SWidget>(
-            SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().AutoWidth().Padding(1, 0)[SNew(SBox).WidthOverride(2.5f).HeightOverride(10.f)[SNew(SBorder).BorderImage(&PauseBarBrush)]]
-            + SHorizontalBox::Slot().AutoWidth().Padding(2, 0, 1, 0)[SNew(SBox).WidthOverride(2.5f).HeightOverride(10.f)[SNew(SBorder).BorderImage(&PauseBarBrush)]])
-        : StaticCastSharedRef<SWidget>(
-            SNew(STextBlock).Text(FText::FromString(TEXT(">"))).Font(DocFont(true, 11)).ColorAndOpacity(Gold));
+    TSharedRef<SWidget> PlayIcon = VectorIcon(
+        bSweeping ? ETempleIcon::Pause : ETempleIcon::Play, 13.f, Gold, 1.6f);
 
     auto Transport = SNew(SHorizontalBox)
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
@@ -1107,12 +1281,13 @@ TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader
                     [PlayIcon]
             ]
         ]
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
           [SNew(STextBlock).Font(DocFont(true, 10)).ColorAndOpacity(Gold).Text(this, &STemplePackOverlay::ClockShortLabel)]
         + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(4, 0)
         [
-            SNew(SSlider).MinValue(0.f).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
-                .SliderHandleColor(Gold).IsFocusable(false)
+            SNew(SSlider).Style(&TimelineSliderStyle())
+                .MinValue(0.f).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
+                .IsFocusable(false)
                 .Value_Lambda([this] { return Host.IsValid() ? Host->SolarHour : 12.f; })
                 .OnValueChanged_Lambda([this](float Hour) {
                     if (Host.IsValid())
@@ -1122,7 +1297,7 @@ TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader
                     }
                 })
         ]
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)
           [SNew(STextBlock).Font(DocFont(false, 9)).ColorAndOpacity(Dim).Text(FText::FromString(TEXT("24:00")))];
 
     auto EraPills = SNew(SHorizontalBox);
@@ -1148,7 +1323,7 @@ TSharedRef<SWidget> STemplePackOverlay::BottomTimeline(ATemplePackLoader *Loader
     auto Col = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Transport]
         + SVerticalBox::Slot().AutoHeight()[SNew(SScrollBox).Orientation(Orient_Horizontal) + SScrollBox::Slot()[EraPills]];
-    return GlassPanel(Col, FMargin(12, 8), false, 4.f);
+    return GlassPanel(Col, FMargin(14, 10), false, 8.f);
 }
 
 void STemplePackOverlay::BuildTimeControls(ATemplePackLoader *Loader)
@@ -1167,8 +1342,9 @@ void STemplePackOverlay::BuildTimeControls(ATemplePackLoader *Loader)
           [SNew(STextBlock).Font(DocFont(true, 11)).Text(this, &STemplePackOverlay::ClockLabel).ColorAndOpacity(Gold)]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 6)
         [
-            SNew(SSlider).MinValue(0.f).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
-                .SliderHandleColor(Gold).IsFocusable(false)
+            SNew(SSlider).Style(&TimelineSliderStyle())
+                .MinValue(0.f).MaxValue(23.75f).StepSize(.25f).MouseUsesStep(true)
+                .IsFocusable(false)
                 .Value_Lambda([this] { return Host.IsValid() ? Host->SolarHour : 12.f; })
                 .OnValueChanged_Lambda([this](float Hour) {
                     if (Host.IsValid())
@@ -1521,6 +1697,55 @@ void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
 
     if (!Acc->bSignedIn)
     {
+        // Primary Google Sign-In button matching .acct-btn-google on mikdash.app
+        auto GoogleBtnContent = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
+              [VectorIcon(ETempleIcon::GoogleG, 16.f, GoogleBlue, 2.5f)]
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+              [SNew(STextBlock)
+                  .Text(FText::FromString(bHebrew ? TEXT("המשך עם חשבון גוגל") : TEXT("Continue with Google")))
+                  .Font(DocFont(true, 10)).ColorAndOpacity(DarkInk)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)
+        [
+            SNew(SButton).IsFocusable(false).ButtonStyle(&GoogleButtonStyle())
+                .ContentPadding(FMargin(14, 9)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                .OnClicked_Lambda([this] { Choose(TEXT("action"), TEXT("authGoogleStart")); return FReply::Handled(); })
+                [GoogleBtnContent]
+        ];
+
+        if (Acc->bGoogleAuthPending)
+        {
+            auto GoogleStep = SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+                  [Caption(bHebrew
+                      ? TEXT("סיים את ההתחברות בדפדפן, ולאחר מכן העתק את הכתובת או הקוד מהדף והדבק כאן:")
+                      : TEXT("Finish Google sign-in in your browser, then copy the Return-to-app page address (or code) and paste it here:"),
+                      bHebrew, false, false, 9)]
+                + SVerticalBox::Slot().AutoHeight()
+                  [InputField(bHebrew ? TEXT("הדבק קישור או קוד התחברות…") : TEXT("Paste return URL or sign-in code…"),
+                              InputGoogleCode, false,
+                              [this](const FText &V) { InputGoogleCode = V.ToString(); })]
+                + SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 4)
+                  [Button(bHebrew ? TEXT("הדבק מהלוח והתחבר") : TEXT("Paste from clipboard & Sign in"),
+                          TEXT("action"), TEXT("authGooglePaste"), true)]
+                + SVerticalBox::Slot().AutoHeight()
+                [
+                    SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 3, 0)
+                      [Button(bHebrew ? TEXT("אשר קוד") : TEXT("Complete sign-in"), TEXT("action"), TEXT("authGoogleComplete"), false)]
+                    + SHorizontalBox::Slot().AutoWidth()
+                      [Button(bHebrew ? TEXT("ביטול") : TEXT("Cancel"), TEXT("action"), TEXT("authGoogleCancel"), false)]
+                ];
+            Menu->AddSlot().AutoHeight().Padding(2, 0, 6, 10)[InsetBox(GoogleStep, FMargin(10, 9))];
+        }
+
+        auto OrDivider = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[HDivider()]
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0)
+              [Caption(bHebrew ? TEXT("או בדוא״ל") : TEXT("or with email"), bHebrew, false, true, 9)]
+            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[HDivider()];
+        Menu->AddSlot().AutoHeight().Padding(4, 2, 8, 8)[OrDivider];
+
         auto ModeRow = SNew(SHorizontalBox)
             + SHorizontalBox::Slot().FillWidth(1).Padding(1)
               [Button(bHebrew ? TEXT("התחברות") : TEXT("Sign in"), TEXT("action"), TEXT("authModeLogin"), !bRegisterMode)]
@@ -1647,10 +1872,27 @@ TSharedRef<SWidget> STemplePackOverlay::Cinema(ATemplePackLoader *Loader)
     auto Action = [&](FString Label, FString Id, bool Active = false) {
         Row->AddSlot().AutoWidth().Padding(2)[Button(Label, TEXT("action"), Id, Active)];
     };
-    Action(bHebrew ? TEXT("הקודם") : TEXT("Prev"), TEXT("prev"));
+    auto IconAction = [&](ETempleIcon Icon, FString Label, FString Id, bool bIconAfter = false) {
+        auto Content = SNew(SHorizontalBox);
+        if (!bIconAfter)
+            Content->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 5, 0)
+                [VectorIcon(Icon, 11.f, Ivory, 1.6f)];
+        Content->AddSlot().AutoWidth().VAlign(VAlign_Center)[Caption(Label, bHebrew, false, false, 10)];
+        if (bIconAfter)
+            Content->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(5, 0, 0, 0)
+                [VectorIcon(Icon, 11.f, Ivory, 1.6f)];
+        Row->AddSlot().AutoWidth().Padding(2)
+        [
+            SNew(SButton).IsFocusable(false).ButtonStyle(&DocButton(false))
+                .ContentPadding(FMargin(10, 5)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                .OnClicked_Lambda([this, Id] { Choose(TEXT("action"), Id); return FReply::Handled(); })
+                [Content]
+        ];
+    };
+    IconAction(bHebrew ? ETempleIcon::ChevronRight : ETempleIcon::ChevronLeft, bHebrew ? TEXT("הקודם") : TEXT("Prev"), TEXT("prev"), false);
     Action(Loader->bPlaying ? (bHebrew ? TEXT("השהה") : TEXT("Pause")) : (bHebrew ? TEXT("הפעל") : TEXT("Play")),
            TEXT("toggle"), true);
-    Action(bHebrew ? TEXT("הבא") : TEXT("Next"), TEXT("next"));
+    IconAction(bHebrew ? ETempleIcon::ChevronLeft : ETempleIcon::ChevronRight, bHebrew ? TEXT("הבא") : TEXT("Next"), TEXT("next"), true);
     if (P->Mode == "story")
         Action(bHebrew ? TEXT("מפרשים") : TEXT("Commentaries"), TEXT("notes"), Loader->bCommentaries);
     if (P->Mode == "sequence")
@@ -1709,5 +1951,5 @@ TSharedRef<SWidget> STemplePackOverlay::Cinema(ATemplePackLoader *Loader)
             [SNew(SBox).MaxDesiredHeight(260)[InsetBox(SNew(SScrollBox) + SScrollBox::Slot()[Content], FMargin(6, 4))]];
     }
     Column->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2)[Row];
-    return SNew(SBox).WidthOverride(700)[GlassPanel(Column, FMargin(14, 10), false, 4.f)];
+    return SNew(SBox).WidthOverride(700)[GlassPanel(Column, FMargin(16, 12), false, 8.f)];
 }

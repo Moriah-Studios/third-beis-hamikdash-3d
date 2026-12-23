@@ -64,6 +64,7 @@ private:
     FString InputEmail;
     FString InputPassword;
     FString InputDisplayName;
+    FString InputGoogleCode;
     FString InputBookmarkTitle;
     FString InputPresetName;
     FString Study;

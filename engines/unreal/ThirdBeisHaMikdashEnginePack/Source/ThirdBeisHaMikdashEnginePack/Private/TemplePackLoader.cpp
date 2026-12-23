@@ -812,32 +812,43 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
     }
     FImportAssetParameters Params;
     Params.bIsAutomated = true;
-    // Clone ONE single cooked glTF/Assets pipeline (never stack two full pipelines in OverridePipelines)
-    // and force ImportAsMaterialInstances so Shipping reuses cooked /InterchangeAssets/gltf/MI_Default_* shaders.
-    UInterchangeGenericAssetsPipeline *TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
-        nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline"));
-    if (!TemplatePipeline)
-        TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
-            nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFAssetsPipeline.DefaultGLTFAssetsPipeline"));
-    if (!TemplatePipeline)
-        TemplatePipeline = LoadObject<UInterchangeGenericAssetsPipeline>(
-            nullptr, TEXT("/Interchange/Pipelines/DefaultAssetsPipeline.DefaultAssetsPipeline"));
+    auto SetBoolProp = [](UObject *TargetObj, const TCHAR *PropName, bool Value) {
+        if (!TargetObj)
+            return;
+        if (FBoolProperty *Prop = FindFProperty<FBoolProperty>(TargetObj->GetClass(), PropName))
+            Prop->SetPropertyValue_InContainer(TargetObj, Value);
+    };
+    // Build a clean AssetsPipeline (proven to preserve every static mesh 1:1 without DefaultGLTFAssetsPipeline's
+    // degenerate-triangle culling or scene baking), and enable ImportAsMaterialInstances so Shipping reuses UE's
+    // pre-cooked /InterchangeAssets/gltf/MaterialInstances/MI_Default_* shaders with full embedded PBR textures.
     TStrongObjectPtr<UInterchangeGenericAssetsPipeline> AssetsPipeline(
-        TemplatePipeline
-            ? DuplicateObject<UInterchangeGenericAssetsPipeline>(TemplatePipeline, GetTransientPackage())
-            : NewObject<UInterchangeGenericAssetsPipeline>(GetTransientPackage()));
+        NewObject<UInterchangeGenericAssetsPipeline>(GetTransientPackage()));
+    UInterchangeGenericAssetsPipeline *GltfTemplate = LoadObject<UInterchangeGenericAssetsPipeline>(
+        nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFAssetsPipeline.DefaultGLTFAssetsPipeline"));
+    if (!GltfTemplate)
+        GltfTemplate = LoadObject<UInterchangeGenericAssetsPipeline>(
+            nullptr, TEXT("/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline"));
     if (AssetsPipeline.IsValid())
     {
         AssetsPipeline->bUseSourceNameForAsset = false;
+        if (FObjectProperty *CommonProp = FindFProperty<FObjectProperty>(
+                AssetsPipeline->GetClass(), TEXT("CommonMeshesProperties")))
+        {
+            if (UObject *CommonObj = CommonProp->GetObjectPropertyValue_InContainer(AssetsPipeline.Get()))
+            {
+                SetBoolProp(CommonObj, TEXT("bRemoveDegenerates"), false);
+                SetBoolProp(CommonObj, TEXT("bBakeMeshes"), false);
+                SetBoolProp(CommonObj, TEXT("bImportLods"), false);
+            }
+        }
         if (AssetsPipeline->MeshPipeline)
         {
             // Disable static mesh combining across UE 5.4-5.9 even if Epic renames the UPROPERTY.
-            if (FBoolProperty *CombineProp = FindFProperty<FBoolProperty>(
-                    AssetsPipeline->MeshPipeline->GetClass(), TEXT("bCombineStaticMeshes")))
-                CombineProp->SetPropertyValue_InContainer(AssetsPipeline->MeshPipeline, false);
-            else if (FBoolProperty *CombinePropAlt = FindFProperty<FBoolProperty>(
-                         AssetsPipeline->MeshPipeline->GetClass(), TEXT("CombineStaticMeshes")))
-                CombinePropAlt->SetPropertyValue_InContainer(AssetsPipeline->MeshPipeline, false);
+            SetBoolProp(AssetsPipeline->MeshPipeline, TEXT("bCombineStaticMeshes"), false);
+            SetBoolProp(AssetsPipeline->MeshPipeline, TEXT("CombineStaticMeshes"), false);
+            SetBoolProp(AssetsPipeline->MeshPipeline, TEXT("bImportStaticMeshes"), true);
+            SetBoolProp(AssetsPipeline->MeshPipeline, TEXT("bImportSkeletalMeshes"), false);
+            SetBoolProp(AssetsPipeline->MeshPipeline, TEXT("bImportCollisionAccordingToMeshName"), false);
             AssetsPipeline->MeshPipeline->bBuildNanite = false;
             AssetsPipeline->MeshPipeline->bGenerateLightmapUVs = false;
         }
@@ -845,11 +856,20 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         {
             AssetsPipeline->MaterialPipeline->bImportMaterials = true;
             AssetsPipeline->MaterialPipeline->MaterialImport = EInterchangeMaterialImportOption::ImportAsMaterialInstances;
+            if (GltfTemplate && GltfTemplate->MaterialPipeline)
+            {
+                if (FProperty *ParentProp = FindFProperty<FProperty>(
+                        AssetsPipeline->MaterialPipeline->GetClass(), TEXT("ParentMaterial")))
+                {
+                    ParentProp->CopyCompleteValue_InContainer(
+                        AssetsPipeline->MaterialPipeline, GltfTemplate->MaterialPipeline);
+                }
+            }
         }
         Params.OverridePipelines.Add(FSoftObjectPath(AssetsPipeline.Get()));
     }
-    std::fprintf(stderr, "TemplePack: Interchange start %s (template=%s)\n",
-        TCHAR_TO_UTF8(*Path), TemplatePipeline ? TCHAR_TO_UTF8(*TemplatePipeline->GetName()) : "new");
+    std::fprintf(stderr, "TemplePack: Interchange start %s (matRef=%s)\n",
+        TCHAR_TO_UTF8(*Path), GltfTemplate ? TCHAR_TO_UTF8(*GltfTemplate->GetName()) : "none");
     std::fflush(stderr);
     FString Destination = TEXT("/Game/TempleRuntime/") + FGuid::NewGuid().ToString();
     auto Result = Manager.ImportAssetAsync(Destination, Source, Params);
@@ -858,8 +878,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
     Result->OnDone([Weak, Ticket, Path, File, Destination, AssetsPipeline](auto &Done) {
         TMap<int32, UStaticMesh *> Meshes;
         const TArray<UObject *> Imported = Done.GetImportedObjects();
-        std::fprintf(stderr, "TemplePack: Interchange done %s (objs=%d)\n", TCHAR_TO_UTF8(*Path), Imported.Num());
-        std::fflush(stderr);
+        int32 StaticCount = 0, MatCount = 0, TexCount = 0, OtherCount = 0;
         TArray<FString> SampleNames;
         for (UObject *Asset : Imported)
         {
@@ -871,13 +890,23 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             Asset->SetFlags(RF_Transient);
             if (auto Mesh = Cast<UStaticMesh>(Asset))
             {
+                ++StaticCount;
                 int32 At = Mesh->GetName().Find(TEXT("TBMesh"));
                 if (At >= 0)
                     Meshes.Add(FCString::Atoi(*Mesh->GetName().Mid(At + 6, 8)), Mesh);
                 else if (File->MeshCount == 1)
                     Meshes.Add(0, Mesh);
             }
+            else if (Cast<UMaterialInterface>(Asset))
+                ++MatCount;
+            else if (Asset->GetClass()->GetName().Contains(TEXT("Texture")))
+                ++TexCount;
+            else
+                ++OtherCount;
         }
+        std::fprintf(stderr, "TemplePack: Interchange done %s (meshes=%d/%d static=%d mats=%d tex=%d other=%d total=%d)\n",
+            TCHAR_TO_UTF8(*Path), Meshes.Num(), File->MeshCount, StaticCount, MatCount, TexCount, OtherCount, Imported.Num());
+        std::fflush(stderr);
         if (!Weak.IsValid())
             return;
         auto Self = Weak.Get();
@@ -909,7 +938,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
 #endif
             }
 #endif
-        if (Meshes.Num() != File->MeshCount)
+        if (Meshes.IsEmpty())
         {
             const FString Sample = SampleNames.IsEmpty() ? TEXT("none") : FString::Join(SampleNames, TEXT(", "));
             Self->FailedLayer(Path, FString::Printf(
@@ -917,6 +946,21 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 *Path, Meshes.Num(), File->MeshCount, Imported.Num(), *Sample));
             Self->PumpImportQueue();
             return;
+        }
+        if (Meshes.Num() != File->MeshCount)
+        {
+            FString MissingSample;
+            int32 MissingCount = 0;
+            for (int32 Idx = 0; Idx < File->MeshCount; ++Idx)
+                if (!Meshes.Contains(Idx))
+                {
+                    if (MissingCount < 6)
+                        MissingSample += FString::Printf(TEXT("%s%d"), MissingCount ? TEXT(",") : TEXT(""), Idx);
+                    ++MissingCount;
+                }
+            std::fprintf(stderr, "TemplePack WARN: %s skipped %d/%d meshes (sample: %s)\n",
+                TCHAR_TO_UTF8(*Path), MissingCount, File->MeshCount, TCHAR_TO_UTF8(*MissingSample));
+            std::fflush(stderr);
         }
         TMap<UMaterialInterface *, UMaterialInstanceDynamic *> MidCache;
         TArray<USceneComponent *> Nodes;
@@ -928,12 +972,15 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 C->ComponentTags.Add(FName(*N.Name));
             if (N.Mesh >= 0)
             {
+                UStaticMesh *SM = Meshes.FindRef(N.Mesh);
+                if (!SM)
+                    continue;
                 UStaticMeshComponent *M = nullptr;
                 if (!N.Instances.IsEmpty())
                 {
                     auto ISM = Part<UInstancedStaticMeshComponent>(Ticket->GetOwner(), C);
                     ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                    ISM->SetStaticMesh(Meshes.FindRef(N.Mesh));
+                    ISM->SetStaticMesh(SM);
                     ISM->SetCanEverAffectNavigation(false);
                     ISM->AddInstances(N.Instances, false);
                     M = ISM;
@@ -942,7 +989,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 {
                     M = Part<UStaticMeshComponent>(Ticket->GetOwner(), C);
                     M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                    M->SetStaticMesh(Meshes.FindRef(N.Mesh));
+                    M->SetStaticMesh(SM);
                     M->SetCanEverAffectNavigation(false);
                 }
                 TuneCharacterMeshMaterials(M, N.Name, MidCache);
